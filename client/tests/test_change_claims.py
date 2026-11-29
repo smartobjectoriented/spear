@@ -8,8 +8,10 @@ exist on disk.
 """
 import unittest
 
+from runtime import work_phase
 from runtime.agent_notes import (
-    announced_but_unmade_change, conclude_demand, is_write_request, make_it_demand,
+    announced_but_unmade_change, conclude_demand, gated_conclude_demand,
+    is_write_request, make_it_demand,
     unsupported_change_claim,
 )
 
@@ -218,3 +220,38 @@ class WriteNudgeForbidsAllReading(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConcludeNudgeFollowsTheWriteGate(unittest.TestCase):
+    """Asked to fix gic.c on a turn bound to a standard, a run spent its first
+    rounds on standard.search, was told to make one edit and call nothing else,
+    and had that edit refused because it had not read gic.c. The nudge has to
+    name the step that opens the gate, not order an edit the gate refuses."""
+
+    def _ledger(self):
+        found = work_phase.WorkPhaseLedger()
+        found.engage(authority_bound=True, write_requested=True)
+
+        return found
+
+    def test_no_gate_keeps_the_plain_demand(self):
+        self.assertIsNone(gated_conclude_demand(None))
+        self.assertIsNone(gated_conclude_demand(work_phase.WorkPhaseLedger()))
+
+    def test_unread_implementation_asks_for_the_read(self):
+        found = self._ledger()
+        found.evidence.observe_authority(["arm-ddi0487:d1.2"], 1)
+
+        demand = gated_conclude_demand(found)
+        self.assertIn("read_file", demand)
+        self.assertIn(work_phase.PLAN_TOOL, demand)
+        self.assertNotIn("Call NO other tool", demand)
+
+    def test_both_halves_read_asks_for_the_plan(self):
+        found = self._ledger()
+        found.evidence.observe_authority(["arm-ddi0487:d1.2"], 1)
+        found.evidence.observe_implementation(["so3/devices/irq/gic.c"])
+
+        demand = gated_conclude_demand(found)
+        self.assertIn(f"Record the plan now with {work_phase.PLAN_TOOL}", demand)
+        self.assertNotIn("read_file", demand)

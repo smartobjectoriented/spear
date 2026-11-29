@@ -502,6 +502,43 @@ def carried_obligations(context, question) -> tuple:
     return prior if is_write_request(question) else ()
 
 
+def gated_conclude_demand(phase) -> str | None:
+    """The conclude nudge for a write request whose write gate is still shut.
+
+    `conclude_demand` orders one edit and no other call. Under an engaged work
+    phase that order cannot be obeyed until the gate opens: a turn told to edit
+    before it had read the file it was to change had its edit refused, its plan
+    refused for want of evidence, and ended with the change described but not
+    made. So the nudge names the one step that opens the gate instead.
+
+    Returns None when there is no gate, or when it is open.
+    """
+    if phase is None or not getattr(phase, "engaged", False):
+        return None
+
+    decision = phase.may_write()
+
+    if decision.allowed:
+        return None
+
+    if decision.reason == work_phase.NO_IMPLEMENTATION:
+        step = ("Read the lines you will change, in the source file itself, "
+                "with read_file. Then record the plan with "
+                f"{work_phase.PLAN_TOOL}, then make the edit.")
+    elif decision.reason == work_phase.NO_AUTHORITY:
+        step = ("Retrieve the requirement the change answers to from the "
+                "authoritative source. Then record the plan with "
+                f"{work_phase.PLAN_TOOL}, then make the edit.")
+    else:
+        step = (f"Record the plan now with {work_phase.PLAN_TOOL}, then make "
+                "the edit.")
+
+    return ("You have investigated enough. The user asked you to change the "
+            "code, so this turn is not finished until a file changes, but the "
+            "write gate is still shut: " + decision.message + " " + step
+            + " Do NOT report the task as done -- nothing has been written yet.")
+
+
 def conclude_demand(question: str, is_write: bool | None = None) -> str:
     """The nudge that ends a turn which has only been reading.
 

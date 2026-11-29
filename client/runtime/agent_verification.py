@@ -497,6 +497,15 @@ def project_build_runs(context, tool_log):
     if commands is None or not (turn_changed_files(context, tool_log) or source_changed):
         return ()
 
+    # A tree without what the build needs cannot be judged by it: running the
+    # command only reports the absence, and the turn was told its change broke
+    # the build and went looking for a kernel to download.
+
+    missing = getattr(commands, "missing", None)
+
+    if missing is not None and missing(root):
+        return ()
+
     state = getattr(context, "working_state", None)
     generation = (getattr(state, "mutation_generation", 0),
                   getattr(context, "core_source_epoch", None))

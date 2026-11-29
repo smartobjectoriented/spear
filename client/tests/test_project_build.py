@@ -251,6 +251,31 @@ class ProjectVerificationGateTests(unittest.TestCase):
         project_build_gap(context, self.LOG)
         self.assertEqual(calls, ["run-tests", "run-tests"])
 
+    def test_a_tree_without_what_the_build_requires_is_not_judged(self):
+        """An OpenCN worktree has no attached kernel: a build that starts with
+        `cd linux/linux` was run there and the turn told it broke the tree."""
+
+        calls = []
+        declared = project_build.declared({
+            "build_commands": ["cd linux/linux && make"],
+            "build_requires": ["linux/linux"]})
+
+        with tempfile.TemporaryDirectory() as root:
+            context = self.context(
+                lambda command: (calls.append(command), ("failed", "no dir"))[1],
+                declared)
+            context.project_root = root
+
+            self.assertEqual(project_build_runs(context, self.LOG), ())
+            self.assertEqual(project_build_gap(context, self.LOG), ("", ""))
+            self.assertEqual(calls, [])
+
+            Path(root, "linux/linux").mkdir(parents=True)
+            context.working_state.mutation_generation = 2
+
+            self.assertEqual(project_build_gap(context, self.LOG),
+                             ("cd linux/linux && make", "no dir"))
+
 
 if __name__ == "__main__":
     unittest.main()

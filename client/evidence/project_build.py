@@ -52,10 +52,19 @@ class ProjectCommands:
     # its build and leave its tests to be probed. Empty means `source`.
     build_source: str = ""
     test_source: str = ""
+    # Paths, relative to the tree, that the declared commands need. A git
+    # worktree of OpenCN has no attached kernel, so a build that starts with
+    # `cd linux/linux` cannot run there, whatever the change.
+    requires: tuple = ()
 
     def verifies(self):
         """The commands a writing turn must survive, in order."""
         return tuple(item for item in (self.build, self.test) if item)
+
+    def missing(self, root):
+        """The required paths absent from the tree at ``root``."""
+        return tuple(path for path in self.requires
+                     if not os.path.exists(os.path.join(root or ".", path)))
 
     @property
     def configured(self):
@@ -237,8 +246,10 @@ def declared(spec):
         return ""
 
     build, test = first("build_commands"), first("test_commands")
+    requires = tuple(str(path) for path in spec.get("build_requires") or ()
+                     if path)
 
-    return (ProjectCommands(build, test, "projects.json")
+    return (ProjectCommands(build, test, "projects.json", requires=requires)
             if build or test else None)
 
 
@@ -264,7 +275,8 @@ def commands(root, *, spec=None, cache_dir=None, refresh=False,
     test, test_source = ((stated.test, stated.source) if stated.test
                          else (found.test, found.source))
 
-    return ProjectCommands(build, test, stated.source, build_source, test_source)
+    return ProjectCommands(build, test, stated.source, build_source, test_source,
+                           stated.requires)
 
 
 def _probed(root, cache_dir, refresh, infer_unittest):

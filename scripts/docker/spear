@@ -335,10 +335,12 @@ fi
 
 # Added to the default, not instead of it: the SO3 user space is built with
 # the musl toolchain its build system makes, the kernel with /opt/toolchains.
+# A named directory comes first on the PATH, so that its compiler wins over a
+# same-named one in the default.
 
 case " ${TOOLCHAINS[*]} " in
     *" none "*) TOOLCHAINS=() ;;
-    *) [ -d /opt/toolchains ] && TOOLCHAINS=(/opt/toolchains "${TOOLCHAINS[@]}") ;;
+    *) [ -d /opt/toolchains ] && TOOLCHAINS=("${TOOLCHAINS[@]}" /opt/toolchains) ;;
 esac
 TOOLPATH=""
 BOUND=""

@@ -15,6 +15,11 @@ SOURCE = "\n".join([
     "}",                           # 6
     "",                            # 7
     "static void other(void)",     # 8
+    "{",                           # 9
+    "\tarmv8_switch_to_el2(a, b, 0, 0, entry,",  # 10
+    "\t\t\t    ES_TO_AARCH64);",  # 11
+    "\t/* the program loop */",     # 12
+    "}",                           # 13
 ]) + "\n"
 
 
@@ -25,7 +30,7 @@ class References(unittest.TestCase):
         path = Path(self.root, "arch/kernel/smp.c")
         path.parent.mkdir(parents=True)
         path.write_text(SOURCE)
-        self.log = ["terminal {\"command\": \"sed -n '1,8p' arch/kernel/smp.c\"}"]
+        self.log = ["terminal {\"command\": \"sed -n '1,13p' arch/kernel/smp.c\"}"]
 
     def tearDown(self):
         self.temp.cleanup()
@@ -56,6 +61,31 @@ class References(unittest.TestCase):
                        "ipi_setup_sgi() (unknown.c:2)",          # untouched file
                        "RS, bits [47:44] and ipi_setup_sgi [7:2]"):  # a bit range
             self.assertEqual(self.check(answer), (answer, []), answer)
+
+    def test_an_english_word_is_not_a_symbol(self):
+        """"the userspace program (streamer.c:76)" was moved to the line
+        whose comment said "program", away from a right reference."""
+        for answer in ("hardcoded in the userspace program (smp.c:9).",
+                       "launches QEMU (smp.c:9)."):
+            self.assertEqual(self.check(answer), (answer, []), answer)
+
+    def test_a_call_quoted_whole_stands_on_its_first_line(self):
+        answer = ("then armv8_switch_to_el2(a, b, 0, 0, entry, ES_TO_AARCH64) "
+                  "(smp.c:10).")
+
+        self.assertEqual(self.check(answer), (answer, []))
+
+    def test_a_range_holding_the_symbol_stands(self):
+        """A range was rewritten to 650-650 because its last line held the
+        symbol and its first did not."""
+        for answer in ("armv8_switch_to_el2 and ES_TO_AARCH64 (smp.c:9-11).",
+                       "ES_TO_AARCH64 (smp.c:9–11)."):
+            self.assertEqual(self.check(answer), (answer, []), answer)
+
+    def test_a_range_is_never_rewritten(self):
+        answer = "request_percpu_irq (smp.c:6-8)."
+
+        self.assertEqual(self.check(answer), (answer, []))
 
     def test_files_the_turn_did_not_touch_are_not_opened(self):
         answer = "ipi_setup_sgi() (smp.c:2)"

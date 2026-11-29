@@ -76,6 +76,11 @@ class References(unittest.TestCase):
 
         self.assertEqual(self.check(answer), (answer, []))
 
+    def test_a_statement_inside_a_function_is_not_moved_to_its_name(self):
+        answer = "ipi_setup_sgi checks the request (smp.c:5)."
+
+        self.assertEqual(self.check(answer), (answer, []))
+
     def test_a_call_quoted_whole_stands_on_its_first_line(self):
         answer = ("then armv8_switch_to_el2(a, b, 0, 0, entry, ES_TO_AARCH64) "
                   "(smp.c:10).")

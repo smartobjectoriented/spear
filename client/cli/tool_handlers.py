@@ -8,7 +8,7 @@ import shlex
 import hashlib
 from pathlib import Path
 from runtime import progress_monitor, work_phase
-from harness import tool_router, web_fetch
+from harness import tool_registry, tool_router, web_fetch
 from harness.tool_primitives import CommandClassification, ExecutionMode, PathPolicyError
 from runtime.tracing import EventStatus, EventType
 from harness.tool_router import (
@@ -141,6 +141,48 @@ def _already_in_evidence(context, command):
             + " are already above in this conversation, and nothing has been "
               "written since. Read them there. Widen the range, open a "
               "different file, or move on.)\n")
+
+
+def _forget_unshown_read(context, command, result, status):
+    """Unmark the blocks a read marked, when the model was not shown them.
+
+    The blocks are marked before the command runs, from the window it asks
+    for. A result longer than the bash result policy allows reaches the model
+    as a preview of its first characters: `sed -n '1,320p'` of a bbclass put
+    some forty lines in front of the model, and the narrower read that
+    followed was refused as already in evidence, three times, until the turn
+    was declared stalled. A refused or failed command showed nothing at all.
+    """
+    blocks = progress_monitor.read_evidence(command)
+
+    if not blocks:
+        return
+
+    policy = _bash_result_policy()
+    shown_whole = (status == "ok" and len(result) <= policy.model_context_chars
+                   and not result.startswith(("ERROR", "CANCELLED")))
+
+    if shown_whole:
+        return
+
+    seen = context.cache.get(REGIONS_READ, {})
+
+    for block in blocks:
+        seen.pop(block, None)
+
+
+_BASH_POLICY = []
+
+
+def _bash_result_policy():
+    """The result policy the router applies to bash, looked up once."""
+    if not _BASH_POLICY:
+        spec = next((spec for spec in tool_registry.native_tool_specs()
+                     if spec.name == "bash"), None)
+        _BASH_POLICY.append(spec.result_policy if spec is not None
+                            else tool_registry.ToolResultPolicy())
+
+    return _BASH_POLICY[0]
 
 
 def _mutation_generation(context):
@@ -390,6 +432,8 @@ def _registered_command(context, command):
 
     if command_result.status == "denied":
         context.cache.setdefault(DENIED_COMMANDS, set()).add(cmd)
+
+    _forget_unshown_read(context, cmd, result, command_result.status)
 
     if not result.startswith(("ERROR", "CANCELLED")):
         _note_files_read(context.cache, cmd)

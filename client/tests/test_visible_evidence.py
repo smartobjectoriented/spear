@@ -101,6 +101,43 @@ class WindowedReads(unittest.TestCase):
         self.assertIn("ALREADY IN EVIDENCE", self.read("r3", dropped={"r1"}))
 
 
+class AReadCutForTheModelIsNotEvidence(unittest.TestCase):
+    """`sed -n '1,320p'` of a bbclass reached the model as a 2000-character
+    preview; the narrower read that followed was refused as already in
+    evidence until the turn was declared stalled."""
+
+    def setUp(self):
+        self.cache = {}
+        self.context = SimpleNamespace(cache=self.cache,
+                                       metadata={"tool_call_id": "r1"},
+                                       evidence_available=lambda shown_by: True)
+
+    def first_read(self, result, status="ok"):
+        command = f"sed -n '1,320p' {SOURCE}"
+        self.assertEqual(tool_handlers._already_in_evidence(self.context, command), "")
+        tool_handlers._forget_unshown_read(self.context, command, result, status)
+
+    def again(self):
+        return tool_handlers._already_in_evidence(
+            self.context, f"sed -n '55,140p' {SOURCE}")
+
+    def test_a_result_cut_for_the_model_leaves_its_lines_unread(self):
+        limit = tool_handlers._bash_result_policy().model_context_chars
+        self.first_read("x" * (limit + 1))
+
+        self.assertEqual(self.again(), "")
+
+    def test_a_refused_read_leaves_its_lines_unread(self):
+        self.first_read("command denied", status="denied")
+
+        self.assertEqual(self.again(), "")
+
+    def test_a_result_shown_whole_still_counts(self):
+        self.first_read("short\n")
+
+        self.assertIn("ALREADY IN EVIDENCE", self.again())
+
+
 class TheRuntimeRecordsWhatWasNotSent(unittest.TestCase):
     def test_a_compacted_result_is_reported_as_not_in_context(self):
         seen_dropped = []

@@ -366,6 +366,12 @@ if [ -n "$TOOLPATH" ]; then
     ENVS+=(-e "PATH=$TOOLPATH:${IMAGE_PATH:-/usr/local/bin:/usr/bin:/bin}")
 fi
 
+# The harness runs each command in a sandbox of its own, which binds these
+# directories too and keeps their entries on its PATH.
+
+BOUND="${BOUND# }"
+[ -n "$BOUND" ] && ENVS+=(-e "SPEAR_TOOLCHAINS=${BOUND// /:}")
+
 mkdir -p "$STATE/home"
 TTY=(-i); [ -t 0 ] && TTY=(-i -t)
 

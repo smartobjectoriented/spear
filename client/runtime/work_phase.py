@@ -45,6 +45,7 @@ round number.
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -274,6 +275,12 @@ _NO_TEST_POSSIBLE = re.compile(
 #: `src/a/b.c`, `./src/a/b.c` or just `b.c` for a file the turn plainly read.
 _PATH = re.compile(r"[\w.\-/]*\w\.[A-Za-z0-9_+]{1,8}\b")
 
+#: A quotation long enough to be a statement and not a name.
+_QUOTE = re.compile(r'["\u201c]([^"\u201d]{24,})["\u201d]')
+
+#: The leaders a comment puts in front of each line of its text.
+_COMMENT_LEADER = re.compile(r"(?m)^[ \t]*(?:/\*+|\*+/?|//+|#+)?[ \t]?")
+
 
 def _sections(text):
     return {found for found in _SECTION.findall(text or "")}
@@ -285,6 +292,11 @@ def _handles(text):
 
 def _basename(path):
     return (path or "").rstrip("/").rsplit("/", 1)[-1]
+
+
+def _flat(text):
+    """Text as prose: comment leaders gone, whitespace collapsed."""
+    return " ".join(_COMMENT_LEADER.sub("", text or "").split())
 
 
 @dataclass
@@ -360,6 +372,45 @@ class EvidenceState:
 
             if any(deeper.startswith(section + ".") for deeper in read):
                 return True
+
+        return False
+
+    def backs_contract(self, citation):
+        """Does the citation quote the tree's own statement of a requirement?
+
+        A bound standard does not govern everything in the tree. A GIC driver
+        on a corpus bound to the Arm architecture manual documents in its own
+        comments how an SGI must be completed, and the manual is silent on it;
+        a gate that accepted only the manual refused every plan for that fix.
+        So a verbatim quotation from a file read this turn backs a requirement
+        too. It has to be in the file as written: a paraphrase, or a file that
+        was not read, still backs nothing.
+        """
+        quotes = [_flat(found).rstrip(".\u2026 ")
+                  for found in _QUOTE.findall(citation or "")]
+        quotes = [quote for quote in quotes if len(quote) >= 24]
+
+        if not quotes:
+            return False
+
+        named = {_basename(found) for found in _PATH.findall(citation)}
+
+        for path in self.implementation_files:
+            if _basename(path) not in named:
+                continue
+
+            for candidate in (path, os.path.join(self.root or "", path)):
+                try:
+                    with open(candidate, encoding="utf-8",
+                              errors="replace") as handle:
+                        text = _flat(handle.read())
+                except OSError:
+                    continue
+
+                if any(quote in text for quote in quotes):
+                    return True
+
+                break
 
         return False
 
@@ -1090,7 +1141,8 @@ class WorkPhaseLedger:
         # refused as unread, and the requirement it answered stayed silent.
         if item.bound_to:
             pass
-        elif not self.evidence.backs_requirement(item.requirement_evidence):
+        elif not (self.evidence.backs_requirement(item.requirement_evidence)
+                  or self.evidence.backs_contract(item.requirement_evidence)):
             # Naming what IS held, not only what is missing. A refusal that
             # says "not retrieved" and stops leaves the model to guess whether
             # the fault is the spelling, the section or the retrieval, and a
@@ -1099,8 +1151,10 @@ class WorkPhaseLedger:
             return ItemVerdict(
                 item, False,
                 f"the cited provision {item.requirement_evidence!r} is not "
-                f"among the evidence this session holds. Retrieve it, or cite "
-                f"one of: {self.evidence.summary()}")
+                f"among the evidence this session holds. Retrieve it, cite "
+                f"one of: {self.evidence.summary()}, or, when the tree itself "
+                f"states the requirement, quote that statement verbatim and "
+                f"name the file you read it in")
 
         # A requirement that says WHEN is not satisfied by code that emits the
         # right thing eventually. The provision's own condition is quoted back

@@ -309,6 +309,42 @@ class BubblewrapSandbox:
 
         return argv
 
+    def _toolchain_dirs(self) -> list[str]:
+        """The toolchain directories to bind: the spec's, and the launcher's.
+
+        The launcher binds each directory it was given with --toolchains into
+        the container and names them in SPEAR_TOOLCHAINS; a directory the
+        sandbox did not bind would leave its compilers on the PATH and
+        unreachable.
+        """
+        named = os.environ.get("SPEAR_TOOLCHAINS", "").split(":")
+        found = []
+
+        for extra in (*self.spec.toolchain_dirs, *named):
+            if extra and extra not in found and Path(extra).is_dir():
+                found.append(extra)
+
+        return found
+
+    def _command_path(self) -> str:
+        """The sandbox PATH: the caller's toolchain entries, then the spec's.
+
+        --clearenv drops the PATH the launcher built, and with it every
+        cross-compiler it put there: a session asked to build SO3 found no
+        aarch64-none-elf-gcc and fell back on the host gcc. An entry is kept
+        only when it lies under a bound toolchain directory, in the caller's
+        order, so the toolchain the operator named first still wins.
+        """
+        roots = [root.rstrip("/") + "/" for root in self._toolchain_dirs()]
+        kept = []
+
+        for entry in os.environ.get("PATH", "").split(":"):
+            if (entry and entry not in kept
+                    and any(entry.startswith(root) for root in roots)):
+                kept.append(entry)
+
+        return ":".join([*kept, self.spec.path])
+
     def _host_read_argv(self, profile: "ExecutionProfile | None") -> list[str]:
         """Expose the vetted outside paths, read-only, at their own path.
 
@@ -356,7 +392,7 @@ class BubblewrapSandbox:
             "--unshare-uts",
             "--unshare-net",
             "--clearenv",
-            "--setenv", "PATH", self.spec.path,
+            "--setenv", "PATH", self._command_path(),
             "--setenv", "HOME", self.spec.home,
             "--setenv", "TMPDIR", self.spec.tmpdir,
             "--setenv", "LANG", self.spec.locale,
@@ -405,9 +441,8 @@ class BubblewrapSandbox:
         # with the compiler sitting right there. Read-only: a toolchain is
         # something the build reads, never something it writes.
 
-        for extra in self.spec.toolchain_dirs:
-            if Path(extra).is_dir():
-                argv.extend(["--ro-bind", extra, extra])
+        for extra in self._toolchain_dirs():
+            argv.extend(["--ro-bind", extra, extra])
 
         argv.extend(self._host_read_argv(profile))
 

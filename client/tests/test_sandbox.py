@@ -802,6 +802,58 @@ class ToolchainReachableInsideTheSandboxTests(unittest.TestCase):
         self.assertIn(("/opt/toolchains", "/opt/toolchains"), pairs)
 
 
+class LauncherToolchainsReachTheSandboxTests(unittest.TestCase):
+    """--clearenv dropped the PATH the launcher built: a session asked to build
+    SO3 found no aarch64-none-elf-gcc and fell back on the host gcc."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.named = os.path.join(self.tmp.name, "tc")
+        self.bin = os.path.join(self.named, "aarch64-linux-musl", "bin")
+        os.makedirs(self.bin)
+        self.saved = {key: os.environ.get(key)
+                      for key in ("PATH", "SPEAR_TOOLCHAINS")}
+
+    def tearDown(self):
+        for key, value in self.saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+        self.tmp.cleanup()
+
+    def _argv(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            return BubblewrapSandbox().build_argv(
+                Workspace.from_path(tmp), ["/bin/true"])
+
+    def _env(self, argv, name):
+        return next(argv[i + 2] for i, a in enumerate(argv)
+                    if a == "--setenv" and argv[i + 1] == name)
+
+    def test_a_named_toolchain_is_bound_and_first_on_the_path(self):
+        os.environ["SPEAR_TOOLCHAINS"] = self.named
+        os.environ["PATH"] = f"{self.bin}:/somewhere/else/bin:/usr/bin"
+
+        argv = self._argv()
+        pairs = [(argv[i + 1], argv[i + 2]) for i, a in enumerate(argv)
+                 if a == "--ro-bind" and i + 2 < len(argv)]
+
+        self.assertIn((self.named, self.named), pairs)
+        self.assertEqual(self._env(argv, "PATH"),
+                         f"{self.bin}:{SandboxSpec().path}")
+
+    def test_without_toolchains_the_path_is_the_spec_s(self):
+        os.environ.pop("SPEAR_TOOLCHAINS", None)
+        os.environ["PATH"] = f"{self.bin}:/usr/bin"
+
+        path = self._env(self._argv(), "PATH")
+
+        self.assertNotIn(self.bin, path)
+        self.assertTrue(path.endswith(SandboxSpec().path))
+
+
 def _git_tree(root):
     """A committed repository with a submodule-shaped checkout beside it."""
     git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t"]

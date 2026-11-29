@@ -69,10 +69,15 @@ class SFTExportConfiguration:
     max_approximate_tokens: int = 32768
     project_filters: tuple[str, ...] = ()
     superseded_memory_ids: tuple[str, ...] = ()
+    trim_tool_context: bool = True
+    kept_recent_tool_results: int = 4
 
     def __post_init__(self) -> None:
         if self.profile not in {item.value for item in ExportProfile}:
             raise ValueError(f"unsupported SFT export profile: {self.profile}")
+
+        if self.kept_recent_tool_results < 0:
+            raise ValueError("kept recent tool results must not be negative")
 
         if self.max_approximate_tokens <= 0:
             raise ValueError("max approximate tokens must be positive")
@@ -253,6 +258,48 @@ def _openai_context(turn: TrainingTurn) -> list[dict[str, object]]:
             raise SFTDatasetError(f"unsupported canonical message role: {role!r}")
 
     return result
+
+
+def _approximate_tokens(messages, tools) -> int:
+    chars = len(_canonical_bytes({"messages": list(messages), "tools": list(tools)}).decode("utf-8"))
+
+    # Dependency-free, explicitly approximate heuristic.  The estimate is
+    # deliberately conservative for code/JSON-heavy tool trajectories.
+
+    return max(1, math.ceil(chars / 3.5))
+
+
+def elided_tool_output(chars: int) -> str:
+    return f"[tool output elided for length: {chars} characters]"
+
+
+def trim_tool_context(messages, tools, budget, keep_recent):
+    """The context with its oldest tool outputs elided until it fits.
+
+    A tool-call target depends on the latest results, so the last
+    `keep_recent` stay whole, and so do the calls, the system prompt, the
+    user's words and the target. Returns the messages and how many outputs
+    were elided, or None when even that does not fit.
+    """
+
+    trimmed = list(messages)
+    tool_indexes = [index for index, item in enumerate(trimmed[:-1])
+                    if item.get("role") == "tool"]
+    candidates = tool_indexes[:max(0, len(tool_indexes) - keep_recent)]
+    elided = 0
+
+    for index in candidates:
+        if _approximate_tokens(trimmed, tools) <= budget:
+            break
+
+        content = str(trimmed[index].get("content", ""))
+        trimmed[index] = {**trimmed[index], "content": elided_tool_output(len(content))}
+        elided += 1
+
+    if _approximate_tokens(trimmed, tools) > budget:
+        return None
+
+    return tuple(trimmed), elided
 
 
 def _target_message(turn: TrainingTurn) -> dict[str, object]:
@@ -565,17 +612,29 @@ class SFTDatasetBuilder:
         target_changed = _canonical_bytes(target) != unredacted_target
         _validate_structure(messages, tools, len(messages) - 1)
 
+        budget = self.configuration.max_approximate_tokens
+        flags: list[str] = []
+
+        # A final answer may rest on any earlier read, and training it on a
+        # context whose evidence was cut teaches citations from nothing. A
+        # tool-call target depends on the latest results, which are kept.
+
+        if (_approximate_tokens(messages, tools) > budget
+                and self.configuration.trim_tool_context
+                and sample_type != SFTSampleType.FINAL_RESPONSE):
+            fitted = trim_tool_context(messages, tools, budget,
+                                       self.configuration.kept_recent_tool_results)
+
+            if fitted is not None:
+                messages = fitted[0]
+                _validate_structure(messages, tools, len(messages) - 1)
+                flags.append("context_trimmed")
+
         trainer = {"messages": messages, "tools": tools}
         chars = len(_canonical_bytes(trainer).decode("utf-8"))
-
-        # Dependency-free, explicitly approximate heuristic.  The estimate is
-        # deliberately conservative for code/JSON-heavy tool trajectories.
-
-        approx_tokens = max(1, math.ceil(chars / 3.5))
-        length_status = (LengthStatus.OVERLONG if approx_tokens >
-                         self.configuration.max_approximate_tokens else
-                         LengthStatus.EXPORTABLE)
-        flags: list[str] = []
+        approx_tokens = _approximate_tokens(messages, tools)
+        length_status = (LengthStatus.OVERLONG if approx_tokens > budget
+                         else LengthStatus.EXPORTABLE)
         review = ReviewStatus.AUTO_APPROVED
 
         if target_changed:
@@ -873,6 +932,8 @@ class SFTDatasetBuilder:
                     "maximum": max(lengths, default=0), "kind": "approximate_tokens",
                 },
             },
+            "context_trimmed": sum("context_trimmed" in item.review_flags
+                                   for item in approved),
             "small_sample_warning": (len(approved) < 100),
         }
 

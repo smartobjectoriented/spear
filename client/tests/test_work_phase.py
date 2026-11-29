@@ -8,6 +8,9 @@ could pass because the rule happened to fit the text rather than because the
 mechanism is sound.
 """
 
+import os
+import shutil
+import tempfile
 import unittest
 
 from runtime import work_phase
@@ -293,6 +296,59 @@ class CitationsAreMatchedAgainstWhatWasRead(unittest.TestCase):
         self.assertTrue(ledger.evidence.backs_implementation(SOURCE))
         self.assertTrue(ledger.evidence.backs_implementation("handshake.c"))
         self.assertFalse(ledger.evidence.backs_implementation(OTHER_SOURCE))
+
+
+class TheTreeMayStateItsOwnRequirement(unittest.TestCase):
+    """A GIC driver on a corpus bound to the Arm architecture manual documents
+    in its own comments how an SGI must be completed; the manual is silent on
+    it, and every plan for the fix was refused as citing nothing retrieved."""
+
+    RULE = ("For GICv2 SGIs, EOIR/DIR writes MUST include the source CPU "
+            "bits [12:10] from the IAR")
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.root, "src/link"))
+
+        with open(os.path.join(self.root, SOURCE), "w") as handle:
+            handle.write("static void eoi(u32 iar)\n{\n\t/*\n"
+                         "\t * For GICv2 SGIs, EOIR/DIR writes MUST include\n"
+                         "\t * the source CPU bits [12:10] from the IAR --\n"
+                         "\t * otherwise the SGI stays active.\n\t */\n}\n")
+
+        self.ledger = WorkPhaseLedger()
+        self.ledger.engage(authority_bound=True, write_requested=True,
+                           root=self.root)
+        self.ledger.observe_call(authority_keys={CLAUSE_B}, authority_units=1)
+
+    def tearDown(self):
+        shutil.rmtree(self.root)
+
+    def test_a_verbatim_quote_from_a_file_read_backs_it(self):
+        self.ledger.observe_call(implementation_paths={SOURCE})
+
+        self.assertTrue(self.ledger.evidence.backs_contract(
+            f'{SOURCE}: "{self.RULE}..."'))
+
+    def test_a_paraphrase_backs_nothing(self):
+        self.ledger.observe_call(implementation_paths={SOURCE})
+
+        self.assertFalse(self.ledger.evidence.backs_contract(
+            f'{SOURCE}: "an SGI must always be completed with the full IAR"'))
+
+    def test_a_file_not_read_backs_nothing(self):
+        self.ledger.observe_call(implementation_paths={OTHER_SOURCE})
+
+        self.assertFalse(self.ledger.evidence.backs_contract(
+            f'{SOURCE}: "{self.RULE}"'))
+
+    def test_the_plan_is_accepted_on_the_quote(self):
+        self.ledger.observe_call(implementation_paths={SOURCE})
+
+        outcome = self.ledger.record_plan([good_item(
+            requirement_evidence=f'comment in {SOURCE}: "{self.RULE}"')])
+
+        self.assertTrue(outcome.any_accepted, outcome.report())
 
 
 class NewEvidenceSendsTheTurnBackToPlan(unittest.TestCase):

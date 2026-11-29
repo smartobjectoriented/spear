@@ -114,6 +114,27 @@ def is_write_request_text(question):
     return is_write_request(question or "")
 
 
+def governs_this_corpus(binding):
+    """Does the session's corpus declare this standard as one that governs it?
+
+    The binding belongs to the state directory, so every corpus of an image
+    shares it. A corpus whose projects.json entry lists its `standards` is
+    governed by those alone: Infrabase, a build system in an image bound to
+    the Arm architecture manual, had a question about which files an attach
+    records bound to the manual by the word "record", and the answers that
+    followed were withheld for naming BitBake. Without the key, every corpus
+    is governed by the active standard, as before.
+    """
+    from cli import session_workspace
+
+    declared = (session_workspace.PROJECT_SPEC or {}).get("standards")
+
+    if declared is None:
+        return True
+
+    return getattr(binding, "standard_id", "") in set(declared)
+
+
 def standard_binding_for(question):
     """The active binding, but only for a turn that engages it.
 
@@ -144,7 +165,7 @@ def standard_binding_for(question):
 
     context, STANDARD_READ_CONTEXT = STANDARD_READ_CONTEXT, ""
 
-    if binding is None:
+    if binding is None or not governs_this_corpus(binding):
         return None
 
     try:

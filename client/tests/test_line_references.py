@@ -18,7 +18,7 @@ SOURCE = "\n".join([
     "{",                           # 9
     "\tarmv8_switch_to_el2(a, b, 0, 0, entry,",  # 10
     "\t\t\t    ES_TO_AARCH64);",  # 11
-    "\t/* the program loop */",     # 12
+    "\t/* the program loop: can */",  # 12
     "}",                           # 13
 ]) + "\n"
 
@@ -68,6 +68,13 @@ class References(unittest.TestCase):
         for answer in ("hardcoded in the userspace program (smp.c:9).",
                        "launches QEMU (smp.c:9)."):
             self.assertEqual(self.check(answer), (answer, []), answer)
+
+    def test_part_of_a_quoted_pin_name_is_not_a_symbol(self):
+        """`can-turn` gave "can", and smp.c:956 was moved to the next line
+        holding the word."""
+        answer = "`can-turn` is held at 0 (smp.c:9)."
+
+        self.assertEqual(self.check(answer), (answer, []))
 
     def test_a_call_quoted_whole_stands_on_its_first_line(self):
         answer = ("then armv8_switch_to_el2(a, b, 0, 0, entry, ES_TO_AARCH64) "

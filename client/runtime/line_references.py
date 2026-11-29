@@ -32,7 +32,7 @@ _REFERENCE = re.compile(
 
 #: The symbol a reference is about: the identifier closest before it.
 
-_SYMBOL = re.compile(r"(`?)([A-Za-z_][A-Za-z0-9_]{2,})(`?)(\(\))?")
+_SYMBOL = re.compile(r"(`?)([A-Za-z_][A-Za-z0-9_]{2,})(`?)(\(\))?(?![\w-])")
 
 _PATH_TOKEN = re.compile(r"(?:[\w.+-]+/)+[\w.+-]+\.[A-Za-z]{1,4}")
 
@@ -80,8 +80,9 @@ def _symbols_before(text, start):
 
     window = text[max(0, start - 80):start]
 
-    return [name for quote, name, _, call in _SYMBOL.findall(window)
-            if name.lower() not in _KEYWORDS and _code_shaped(quote, name, call)]
+    return [name for opening, name, closing, call in _SYMBOL.findall(window)
+            if name.lower() not in _KEYWORDS
+            and _code_shaped(opening and closing, name, call)]
 
 
 class _Lines:

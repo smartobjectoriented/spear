@@ -45,6 +45,21 @@ class EngagementTests(unittest.TestCase):
                          "commit and push"):
             self.assertFree(question)
 
+    def test_a_number_or_an_integer_type_is_not_a_term(self):
+        """Asked how a HAL mux works, "0..vector_nr-1" and "u32" bound the
+        turn to the architecture manual, which then withheld the answer."""
+        self.assertFree(
+            "In opencn-ng, how does the mux component work? How do I load it, "
+            "what are the pin names and the exported function name to addf, "
+            "and what exactly happens when the selector pin holds a value "
+            "outside 0..vector_nr-1, including very large u32 values?")
+
+    def test_a_term_carrying_a_digit_still_binds(self):
+        for question in ("Explain how the different AVP2 records work",
+                         "explain how the ICC_SGI1R_EL1 fields are laid out",
+                         "how does the 3DES block work?"):
+            self.assertEngages(question)
+
     def test_naming_the_standard_binds(self):
         for question in ("summarise the EXAMPLE-STD-1.0 conformance rules",
                          "what does EXAMPLE-STD-1.0 say about it?",

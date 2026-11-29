@@ -24,15 +24,15 @@ _WINDOW = 3
 
 #: `path/to/file.c:123`, or `:123` continuing the file named last -- the
 #: bare form only after a space or a bracket, so that a bit range such as
-#: [47:44] is never read as one.
+#: [47:44] is never read as one. A range `:123-130` is one reference.
 
 _REFERENCE = re.compile(
     r"(?:(?P<path>(?:[\w.+-]+/)*[\w.+-]+\.[A-Za-z]{1,4})|(?<=[\s(]))"
-    r":(?P<line>\d{1,6})(?![\d:\]])")
+    r":(?P<line>\d{1,6})(?:\s*[-–]\s*(?P<end>\d{1,6}))?(?![\d:\]])")
 
 #: The symbol a reference is about: the identifier closest before it.
 
-_SYMBOL = re.compile(r"`?([A-Za-z_][A-Za-z0-9_]{2,})`?(?:\(\))?")
+_SYMBOL = re.compile(r"(`?)([A-Za-z_][A-Za-z0-9_]{2,})(`?)(\(\))?")
 
 _PATH_TOKEN = re.compile(r"(?:[\w.+-]+/)+[\w.+-]+\.[A-Za-z]{1,4}")
 
@@ -67,14 +67,21 @@ def _resolve(cited, candidates):
     return matches[0] if len(matches) == 1 else None
 
 
-def _symbol_before(text, start):
-    """The identifier the reference at `start` is about, if one is beside it."""
+def _code_shaped(quote, name, call):
+    """A name only code would spell: `program` or QEMU in a sentence is a
+    word, and a line holding the word is no evidence of where the code is."""
+
+    return bool(quote or call or "_" in name or any(c.isdigit() for c in name)
+                or re.search(r"[a-z][A-Z]", name))
+
+
+def _symbols_before(text, start):
+    """The identifiers the reference at `start` may be about, nearest last."""
 
     window = text[max(0, start - 80):start]
-    names = [name for name in _SYMBOL.findall(window)
-             if name.lower() not in _KEYWORDS and not name.isdigit()]
 
-    return names[-1] if names else None
+    return [name for quote, name, _, call in _SYMBOL.findall(window)
+            if name.lower() not in _KEYWORDS and _code_shaped(quote, name, call)]
 
 
 class _Lines:
@@ -114,22 +121,30 @@ def check(answer, root, tool_log):
             continue
 
         number = int(match.group("line"))
-        symbol = _symbol_before(answer, match.start())
+        end = int(match.group("end") or number)
+        symbols = _symbols_before(answer, match.start())
         content = lines.get(path)
 
-        if not symbol or not content or not 0 < number <= len(content) + _WINDOW:
+        if not symbols or not content or not 0 < number <= len(content) + _WINDOW:
             continue
 
-        def holds(n):
+        def holds(n, name):
             return 0 < n <= len(content) and re.search(
-                rf"\b{re.escape(symbol)}\b", content[n - 1])
+                rf"\b{re.escape(name)}\b", content[n - 1])
 
-        if holds(number):
+        # A call quoted whole names its callee first and its last argument
+        # nearest; the statement can span lines. Any name the answer put
+        # beside the reference that the cited lines hold makes it right.
+
+        if any(holds(n, name) for name in symbols
+               for n in range(number, max(number, end) + 1)):
             continue
 
-        near = [n for n in range(number - _WINDOW, number + _WINDOW + 1) if holds(n)]
+        symbol = symbols[-1]
+        near = [n for n in range(number - _WINDOW, number + _WINDOW + 1)
+                if holds(n, symbol)]
 
-        if len(near) != 1:
+        if len(near) != 1 or end != number:
             continue
 
         out.append(answer[position:match.start("line")])

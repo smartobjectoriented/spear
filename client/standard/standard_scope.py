@@ -104,7 +104,14 @@ _ABOUT_FORMAT = re.compile(
 # a list of nouns somebody maintained -- the term is the document's, not the
 # language's. "Explain how the different XYZ work and how it should be parsed"
 # is a question this corpus settles and nothing else does.
-_NAMES_A_TERM = re.compile(r"(?<![\w.])(?:[A-Z]{2,8}[0-9]*s?|\w*\d\w*)(?![\w])")
+#
+# A number is not a name, nor is a C integer type: "a selector outside
+# 0..vector_nr-1, including very large u32 values" asked about a HAL
+# component and was bound to the architecture manual for its "0".
+
+_NAMES_A_TERM = re.compile(
+    r"(?<![\w.])(?!(?:[us](?:8|16|32|64)|u?int(?:8|16|32|64)(?:_t)?)(?![\w]))"
+    r"(?:[A-Z]{2,8}[0-9]*s?|\w*[A-Za-z_]\w*\d\w*|\d+[A-Za-z_]\w*)(?![\w])")
 
 # The document itself, named as the authority being asked about. "standard"
 # alone is ordinary English and is deliberately not enough anywhere in this

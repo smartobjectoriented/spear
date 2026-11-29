@@ -59,6 +59,7 @@ from cli import (
     conversation_sessions, corpus_search, model_io, session_workspace,
     standard_session,
 )
+from cli.cut_turn import cut_turn_reply
 from cli.chat_settings import (
     APP_DIR, CHECKPOINT_ROOT, CONTEXT_ENGINE, LEARNED_RULES_FILE,
     LLAMA_SERVER_URL, RESULT_STORE, RULES_BUDGET, SESSION_STORE,
@@ -1643,6 +1644,14 @@ def main():
 
             continue
 
+        def keep_cut_turn(response, reason):
+            reply = cut_turn_reply(response, runtime_tool_log(task_result), str(reason))
+
+            if reply:
+                history.append({"role": "user", "content": user_input})
+                history.append({"role": "assistant", "content": reply})
+                save_history(history)
+
         if task_result.status == TaskStatus.INTERRUPTED:
             # Not an error, and not nothing. Stopping a turn on purpose is an
             # ordinary thing to do, so it does not get the red marker a
@@ -1659,6 +1668,8 @@ def main():
             print(f"\n{C_DIM}⏺ Interrupted after {calls} tool call(s) — back "
                   f"to the prompt. Anything the turn changed is still on "
                   f"disk.{C_RST}\n")
+
+            keep_cut_turn(partial, "interrupted")
 
             continue
 
@@ -1715,15 +1726,7 @@ def main():
             # saying what happened, so the next turn knows.
 
             if not task_result.final_response:
-                if runtime_tool_log(task_result):
-                    note = (f"[turn cut: {task_result.terminal_reason} after "
-                            f"{len(runtime_tool_log(task_result))} tool calls. "
-                            f"Work already done this turn:\n"
-                            + "\n".join(runtime_tool_log(task_result)[-3:])[:1200]
-                            + "\n]")
-                    history.append({"role": "user", "content": user_input})
-                    history.append({"role": "assistant", "content": note})
-                    save_history(history)
+                keep_cut_turn("", task_result.terminal_reason)
 
                 continue
 

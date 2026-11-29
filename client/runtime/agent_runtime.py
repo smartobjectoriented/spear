@@ -47,6 +47,7 @@ from runtime.agent_notes import (
     _past_wall_fraction, _repeated_result, _round_was_all_refused,
     _tool_activity, _with_refusal_note, _with_repeat_note, _write_round_tools,
     announced_but_unmade_change, carried_obligations, conclude_demand,
+    gated_conclude_demand,
     looks_like_preamble, make_it_demand, may_demand_write,
     standard_policy_for, strip_fabrications, turn_evidence,
     validate_agent_turn, wants_write, write_demand,
@@ -1624,14 +1625,14 @@ class AgentRuntime(CodingCoreMixin, FinalizationMixin, ModelTurnMixin,
                              or investigate_rounds >= _investigation_ceiling(
                                  round_limit))):
                     nudged = True
+                    asked = _asked(context.conversation)
+                    write = wants_write(context, asked)
+                    demand = ((gated_conclude_demand(phase) if write else None)
+                              or conclude_demand(asked, write))
 
                     context.conversation.append(ConversationMessage(
-                        "user", (TextBlock(
-                            conclude_demand(
-                                _asked(context.conversation),
-                                wants_write(context, _asked(context.conversation)))
-                            + turn_evidence(tool_log)
-                        ),), authored_by="harness"))
+                        "user", (TextBlock(demand + turn_evidence(tool_log)),),
+                        authored_by="harness"))
                     context.trace.emit(
                         EventType.RETRY, context.task_id,
                         status=EventStatus.DETECTED,

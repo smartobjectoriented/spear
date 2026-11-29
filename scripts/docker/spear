@@ -15,7 +15,8 @@
 #           [--reds USER@HOST [--key FILE] [--port N] | --endpoint URL
 #            | --provider anthropic [--model NAME]]
 #           [--tree NAME | --corpus PATH]
-#           [--mount HOST_DIR:PATH]... [--state DIR] [--build TAG]
+#           [--mount HOST_DIR:PATH]... [--toolchains DIR]... [--state DIR]
+#           [--build TAG]
 #           [-- harness args, e.g. --ask, --auto, --fresh]
 #
 #   --image     the image to run; default ghcr.io/smartobjectoriented/spear-reds
@@ -35,6 +36,11 @@
 #               machine is bound. --list prints them.
 #   --mount     bind another checkout over a baked tree: HOST_DIR:PATH, with
 #               PATH the tree's path under /corpora. Repeatable.
+#   --toolchains  a directory of cross compilers on this machine, bound
+#               read-only at the same path, its compilers' bin directories
+#               first on the PATH. Repeatable; default /opt/toolchains when
+#               it exists, none with --toolchains none. Without it SPEAR can
+#               edit a kernel but not build it.
 #   --state     where conversations, knowledge, audit and the logins land on
 #               this machine (default ~/.spear/state)
 #   --list      print the image's corpora and exit
@@ -97,9 +103,10 @@ LIST=0
 INSTALL=0
 BUILD=""
 MOUNTS=()
+TOOLCHAINS=()
 ARGS=()
 
-usage() { sed -n '2,67p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,73p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die() { echo "spear: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
@@ -115,6 +122,7 @@ while [ $# -gt 0 ]; do
         --tree)     TREE="$2"; shift 2 ;;
         --corpus)   CORPUS="$2"; shift 2 ;;
         --mount)    MOUNTS+=("$2"); shift 2 ;;
+        --toolchains) TOOLCHAINS+=("$2"); shift 2 ;;
         --state)    STATE="$2"; shift 2 ;;
         --list)     LIST=1; shift ;;
         --install)  INSTALL=1; shift ;;
@@ -322,6 +330,32 @@ else
     done <<< "$REGISTRY"
 fi
 
+# The cross compilers of this machine, where they are installed: a link in
+# /usr/local/bin names their real path, which must resolve the same inside.
+
+[ ${#TOOLCHAINS[@]} -eq 0 ] && [ -d /opt/toolchains ] && TOOLCHAINS=(/opt/toolchains)
+[ " ${TOOLCHAINS[*]} " = " none " ] && TOOLCHAINS=()
+TOOLPATH=""
+
+for dir in "${TOOLCHAINS[@]}"; do
+    [ -d "$dir" ] || die "--toolchains wants an existing directory, not '$dir'"
+    dir="$(readlink -f "$dir")"
+    BINDS+=(-v "$dir:$dir:ro")
+
+    while read -r bin; do
+        TOOLPATH="${TOOLPATH:+$TOOLPATH:}$bin"
+    done < <(find "$dir" -maxdepth 6 -type f -name '*-gcc' -path '*/bin/*' \
+                 -printf '%h\n' 2>/dev/null | sort -u)
+done
+
+ENVS=()
+
+if [ -n "$TOOLPATH" ]; then
+    IMAGE_PATH="$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE" \
+                  | sed -n 's/^PATH=//p')"
+    ENVS+=(-e "PATH=$TOOLPATH:${IMAGE_PATH:-/usr/local/bin:/usr/bin:/bin}")
+fi
+
 mkdir -p "$STATE/home"
 TTY=(-i); [ -t 0 ] && TTY=(-i -t)
 
@@ -377,6 +411,7 @@ exec docker run --rm --name "$NAME" "${TTY[@]}" \
     "${BACKEND[@]}" \
     -e "SPEAR_STATE_DIR=/state" \
     -e "HOME=/state/home" \
+    "${ENVS[@]}" \
     -v "$STATE:/state" \
     "${INDEX[@]}" \
     "${BINDS[@]}" \

@@ -80,9 +80,17 @@ def _symbols_before(text, start):
 
     window = text[max(0, start - 80):start]
 
-    return [name for opening, name, closing, call in _SYMBOL.findall(window)
+    return [(name, window[match.end():]) for match in _SYMBOL.finditer(window)
+            for opening, name, closing, call in [match.groups()]
             if name.lower() not in _KEYWORDS
             and _code_shaped(opening and closing, name, call)]
+
+
+#: What may stand between a name and a reference that locates the name
+#: itself. "spindle_fsm_active sees the overheat (spindle.c:802)" locates the
+#: test inside the function, not the function, and must not be moved.
+
+_BESIDE = re.compile(r"[\s`(),]*(?:(?:at|in|on|line)\s+)?[\s`(]*")
 
 
 class _Lines:
@@ -123,7 +131,8 @@ def check(answer, root, tool_log):
 
         number = int(match.group("line"))
         end = int(match.group("end") or number)
-        symbols = _symbols_before(answer, match.start())
+        named = _symbols_before(answer, match.start())
+        symbols = [name for name, _ in named]
         content = lines.get(path)
 
         if not symbols or not content or not 0 < number <= len(content) + _WINDOW:
@@ -141,7 +150,11 @@ def check(answer, root, tool_log):
                for n in range(number, max(number, end) + 1)):
             continue
 
-        symbol = symbols[-1]
+        symbol, gap = named[-1]
+
+        if not _BESIDE.fullmatch(gap):
+            continue
+
         near = [n for n in range(number - _WINDOW, number + _WINDOW + 1)
                 if holds(n, symbol)]
 

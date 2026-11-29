@@ -38,9 +38,9 @@
 #               PATH the tree's path under /corpora. Repeatable.
 #   --toolchains  a directory of cross compilers on this machine, bound
 #               read-only at the same path, its compilers' bin directories
-#               first on the PATH. Repeatable; default /opt/toolchains when
-#               it exists, none with --toolchains none. Without it SPEAR can
-#               edit a kernel but not build it.
+#               first on the PATH. Repeatable, and added to /opt/toolchains,
+#               bound whenever it exists; --toolchains none binds nothing.
+#               Without one SPEAR can edit a kernel but not build it.
 #   --state     where conversations, knowledge, audit and the logins land on
 #               this machine (default ~/.spear/state)
 #   --list      print the image's corpora and exit
@@ -333,13 +333,21 @@ fi
 # The cross compilers of this machine, where they are installed: a link in
 # /usr/local/bin names their real path, which must resolve the same inside.
 
-[ ${#TOOLCHAINS[@]} -eq 0 ] && [ -d /opt/toolchains ] && TOOLCHAINS=(/opt/toolchains)
-[ " ${TOOLCHAINS[*]} " = " none " ] && TOOLCHAINS=()
+# Added to the default, not instead of it: the SO3 user space is built with
+# the musl toolchain its build system makes, the kernel with /opt/toolchains.
+
+case " ${TOOLCHAINS[*]} " in
+    *" none "*) TOOLCHAINS=() ;;
+    *) [ -d /opt/toolchains ] && TOOLCHAINS=(/opt/toolchains "${TOOLCHAINS[@]}") ;;
+esac
 TOOLPATH=""
+BOUND=""
 
 for dir in "${TOOLCHAINS[@]}"; do
     [ -d "$dir" ] || die "--toolchains wants an existing directory, not '$dir'"
     dir="$(readlink -f "$dir")"
+    case " $BOUND " in *" $dir "*) continue ;; esac
+    BOUND="$BOUND $dir"
     BINDS+=(-v "$dir:$dir:ro")
 
     while read -r bin; do

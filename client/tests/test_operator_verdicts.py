@@ -5,6 +5,7 @@ answer called bad kept the automatic final_success label of its episode
 and stayed a positive example.
 """
 
+import dataclasses
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +47,32 @@ class Journal(unittest.TestCase):
 
         self.assertEqual(self.store.latest_episode_id(), "episode_b")
         self.assertIsNone(self.store.latest_episode_id("another-session"))
+
+    def test_a_verdict_goes_to_the_episode_of_the_exchange_it_rates(self):
+        from cli.rag_chat import exchange_episode
+
+        for name in ("kept", "undone"):
+            self.store.save_episode(dataclasses.replace(
+                answered(f"episode_{name}"), session_id=f"session_{name}"))
+
+        # /undo dropped the last exchange: the history now ends on the one
+        # before, while the last session run is still the undone one.
+
+        history = [{"role": "user", "content": "q"},
+                   {"role": "assistant", "content": "a", "session_id": "session_kept"}]
+
+        self.assertEqual(exchange_episode(self.store, history, "session_undone"),
+                         "episode_kept")
+
+        # A direct command's answer has no episode, and a history saved before
+        # answers carried their session falls back to the last one.
+
+        history[-1]["session_id"] = None
+        self.assertIsNone(exchange_episode(self.store, history, "session_undone"))
+
+        del history[-1]["session_id"]
+        self.assertEqual(exchange_episode(self.store, history, "session_undone"),
+                         "episode_undone")
 
     def test_a_bad_answer_is_never_an_sft_target(self):
         self.store.save_episode(answered("episode_a"))

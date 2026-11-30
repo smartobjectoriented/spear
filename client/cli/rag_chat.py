@@ -301,6 +301,17 @@ def session_command(argument, history, lock):
     return history
 
 
+def exchange_episode(store, history, last_session_id):
+    """The training episode of the exchange at the end of the history.
+
+    It is the one its answer was recorded with, not the last one run: /undo
+    and a direct command both leave the last session pointing at an answer
+    that is no longer the one being rated."""
+
+    session_id = history[-1].get("session_id", last_session_id)
+    return store.latest_episode_id(session_id) if session_id else None
+
+
 def main():
     global TRACE_PROVIDER, TRACE_MODEL
 
@@ -521,7 +532,8 @@ def main():
                         else 2000)
                 entry = f"[tool result]\n{result[:kept]}"
                 history.append({"role": "user", "content": user_input})
-                history.append({"role": "assistant", "content": entry})
+                history.append({"role": "assistant", "content": entry,
+                                "session_id": None})
                 archive_entry({"role": "user", "content": user_input})
                 archive_entry({"role": "assistant", "content": entry})
                 save_history(history)
@@ -811,9 +823,10 @@ def main():
 
                 recorded = False
 
-                if TRAINING_STORE is not None and last_session_id:
+                if TRAINING_STORE is not None:
                     try:
-                        episode_id = TRAINING_STORE.latest_episode_id(last_session_id)
+                        episode_id = exchange_episode(TRAINING_STORE, history,
+                                                      last_session_id)
 
                         if episode_id:
                             TRAINING_STORE.record_verdict(episode_id, user_input[1:])
@@ -862,9 +875,10 @@ def main():
 
             episode_id = None
 
-            if TRAINING_STORE is not None and last_session_id:
+            if TRAINING_STORE is not None:
                 try:
-                    episode_id = TRAINING_STORE.latest_episode_id(last_session_id)
+                    episode_id = exchange_episode(TRAINING_STORE, history,
+                                                  last_session_id)
 
                     if episode_id:
                         TRAINING_STORE.record_correction(episode_id, text)
@@ -1649,7 +1663,8 @@ def main():
 
             if reply:
                 history.append({"role": "user", "content": user_input})
-                history.append({"role": "assistant", "content": reply})
+                history.append({"role": "assistant", "content": reply,
+                                "session_id": last_session_id})
                 save_history(history)
 
         if task_result.status == TaskStatus.INTERRUPTED:
@@ -1811,7 +1826,8 @@ def main():
         archive_entry({"role": "user", "content": user_record})
 
         if full_response:
-            history.append({"role": "assistant", "content": full_response})
+            history.append({"role": "assistant", "content": full_response,
+                            "session_id": last_session_id})
             archive_entry({"role": "assistant", "content": full_response})
 
         if len(history) > MAX_HISTORY:

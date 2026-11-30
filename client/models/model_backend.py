@@ -452,8 +452,15 @@ def complete_raw_messages(client, *, model: str, messages, tools, max_tokens: in
                 extra = (getattr(delta, "reasoning_content", None)
                          or (getattr(delta, "model_extra", None) or {}).get("reasoning_content"))
 
+                # Thinking is output too: without the tick, the liveness
+                # watchdog cancels a turn whose model reasons past its limit
+                # while the server is streaming.
+
                 if extra:
                     reasoning.append(str(extra))
+
+                    if on_token:
+                        on_token()
 
                 for item in getattr(delta, "tool_calls", None) or ():
                     slot = calls.setdefault(item.index, {"id": None, "name": "", "arguments": []})

@@ -236,6 +236,31 @@ class TheCoreStatesNoSampling(unittest.TestCase):
         self.assertIn("RemoteProtocolError", turn.error)
         self.assertEqual(Completions.calls, 3)
 
+    def test_reasoning_counts_as_a_sign_of_life(self):
+        from models.model_backend import complete_raw_messages
+
+        def thinking():
+            for _ in range(3):
+                delta = SimpleNamespace(content=None, tool_calls=None,
+                                        reasoning_content="hm")
+                yield SimpleNamespace(usage=None, choices=[
+                    SimpleNamespace(finish_reason=None, delta=delta)])
+
+        class Completions:
+            def create(self, **kwargs):
+                return thinking()
+
+        ticks = []
+        client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+        turn = complete_raw_messages(client, model="qwen3",
+                                     messages=[{"role": "user", "content": "x"}],
+                                     tools=[], max_tokens=64,
+                                     on_token=lambda: ticks.append(1))
+
+        self.assertEqual(turn.reasoning, "hmhmhm")
+        self.assertEqual(len(ticks), 3)
+
+
 class AProbedMakefileIsNotAPromiseOfTests(unittest.TestCase):
     def probe(self, makefile):
         root = tempfile.mkdtemp()

@@ -105,8 +105,23 @@ container reaches it through an SSH tunnel you open on your machine.
    file rather than on every command line: ``~/.config/spear/local.conf``
    (``client/local.conf`` when the launcher runs from the repository), one
    shell assignment per line.  ``REDS_HOST`` and ``SPEAR_REDS_KEY`` there
-   save the two options above, ``SPEAR_IMAGE`` saves ``--image``.  Without
-   the script, the same run by hand:
+   save the two options above, ``SPEAR_IMAGE`` saves ``--image``.
+
+   A site that serves its image from a private registry hands over that
+   file as ``workstation.conf``, with the registry's ``registry-ca.crt``
+   beside it when the certificate is its own.  Steps 2 and 3 are then one
+   command, to run again to update the image:
+
+   .. code-block:: console
+
+      $ scripts/spear-client-setup.sh <site>/workstation.conf
+
+   It trusts the certificate, logs in (``SPEAR_REGISTRY_USER`` from the file,
+   the password from ``SPEAR_REGISTRY_PASSWORD`` or asked), pulls the image,
+   installs the launcher and copies the file to ``local.conf``, keeping a
+   different one as ``local.conf.bak``.
+
+   Without the launcher, the same run by hand:
 
    .. code-block:: console
 

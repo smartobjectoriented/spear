@@ -25,13 +25,13 @@ from runtime.agent_context import AgentContext, AgentResult, RuntimeTerminalReas
 from runtime.agent_verification import project_build_runs
 
 
-# The most one model response may generate. The core reserves far more for
-# its context arithmetic, and a response that degenerates -- one tool call
-# whose arguments repeat until the limit -- ran to that reservation: 65536
-# tokens and eleven minutes for one call. The longest legitimate response
-# measured, a whole-file write, was under 11000. A response cut here ends as
-# truncated, which the core already retries and then reports.
-RESPONSE_MAX_TOKENS = int(os.environ.get("SPEAR_RESPONSE_MAX_TOKENS", "16384"))
+# The most one model response may generate, reasoning included. It stays
+# below the core's reservation, which a degenerate response -- one tool call
+# whose arguments repeat until the limit -- used to run to. Reasoning counts
+# against it: on long kernel and libc traces the model thinks for more than
+# 16384 tokens, and every such turn was cut before it acted or answered. A
+# response cut here ends as truncated, which the core retries and reports.
+RESPONSE_MAX_TOKENS = int(os.environ.get("SPEAR_RESPONSE_MAX_TOKENS", "49152"))
 
 
 def _core_envelope(record) -> ToolResultEnvelope:

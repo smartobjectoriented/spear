@@ -1003,13 +1003,15 @@ def main():
             if writing:
                 max_tool_rounds *= 2
             else:
-                # The sixty rounds a question is said to need, actually given
-                # to it. On the writing budget a question that found nothing
-                # to conclude from kept searching until the operator stopped
-                # it; closing the tool window is what asks for the answer.
+                # A question gets the base budget, not the writing one: a
+                # question that found nothing to conclude from kept searching
+                # until the operator stopped it, and the reading-round nudge
+                # asks for the answer long before this. Sixty rounds and
+                # eighty calls cut deep kernel and libc traces before any
+                # answer was written.
 
                 max_tool_rounds = int(
-                    os.environ.get("SPEAR_QUESTION_ROUNDS", "60"))
+                    os.environ.get("SPEAR_QUESTION_ROUNDS", str(max_tool_rounds)))
 
         max_commands = int(os.environ.get("SPEAR_MAX_COMMANDS", "500"))
 
@@ -1024,7 +1026,7 @@ def main():
                 max_commands *= 2
             else:
                 max_commands = int(
-                    os.environ.get("SPEAR_QUESTION_COMMANDS", "80"))
+                    os.environ.get("SPEAR_QUESTION_COMMANDS", str(max_commands)))
 
         working_state = WorkingState.start(
             new_task_id(), user_input,
@@ -1292,7 +1294,7 @@ def main():
                 # and was armed nowhere, the same way the cancellation token
                 # was: a mechanism written, wired and never switched on.
                 BudgetKind.WALL_TIME_MS: BudgetLimit(
-                    int(os.environ.get("SPEAR_MAX_TURN_SECONDS", "1800")) * 1000),
+                    int(os.environ.get("SPEAR_MAX_TURN_SECONDS", "7200")) * 1000),
                 BudgetKind.CHILD_AGENT_CALLS: BudgetLimit(3),
                 BudgetKind.CHILD_MODEL_TURNS: BudgetLimit(24),
             },

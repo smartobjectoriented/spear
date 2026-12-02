@@ -83,6 +83,19 @@ class AuthorizationResult:
         return self.result is None
 
 
+def _observe_commands() -> frozenset[str]:
+    """Programs the deployment declares as observers, from the environment.
+
+    An observer reads the workspace and writes only under $TMPDIR: a query
+    against the build system, an emulator that runs a test program. Declared
+    in SPEAR_OBSERVE_COMMANDS (names separated by spaces or commas), it is
+    treated as read-only, so SAFE runs it like `grep`.
+    """
+    names = re.split(r"[\s,]+", os.environ.get("SPEAR_OBSERVE_COMMANDS", ""))
+
+    return frozenset(name for name in names if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", name))
+
+
 class CommandPolicy:
     """Conservative command classifier used before execution.
 
@@ -97,7 +110,7 @@ class CommandPolicy:
         "readlink", "basename", "dirname", "md5sum", "sha256sum", "diff", "sort",
         "uniq", "cut", "sed", "tr", "printf", "nl", "tac", "rev", "column",
         "realpath", "nproc", "uname", "date", "id",
-    })
+    }) | _observe_commands()
 
     # `sed -i` edits in place. It is refused rather than granted workspace
     # write: edit_file shows a diff and refuses a file not read this turn,

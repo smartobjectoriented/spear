@@ -1,5 +1,6 @@
 """The command policy: classification, authorization and the read floor."""
 
+import os
 import sys
 import tempfile
 import unittest
@@ -1014,3 +1015,46 @@ class StageAndRedirectionParsingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ObserveCommandsTests(unittest.TestCase):
+    """SPEAR_OBSERVE_COMMANDS makes a deployment's observers read-only."""
+
+    def test_declared_observer_runs_in_safe(self):
+        import importlib
+        import harness.command_policy as module
+
+        previous = os.environ.get("SPEAR_OBSERVE_COMMANDS")
+        os.environ["SPEAR_OBSERVE_COMMANDS"] = "so3-run, ib-query"
+
+        try:
+            reloaded = importlib.reload(module)
+            policy = reloaded.CommandPolicy()
+            safe = DEFAULT_CAPABILITY_POLICY.for_mode(ExecutionMode.SAFE)
+
+            for command in ("ib-query -e uboot IB_STORAGE_MODE",
+                            "so3-run --script 'send prog' - <<'EOF'\nint main(void){return 0;}\nEOF"):
+                self.assertTrue(policy.classify(command).required_capabilities <= safe, command)
+
+            self.assertFalse(policy.classify("cat > x.c <<'EOF'\nx\nEOF").required_capabilities <= safe)
+        finally:
+            if previous is None:
+                os.environ.pop("SPEAR_OBSERVE_COMMANDS", None)
+            else:
+                os.environ["SPEAR_OBSERVE_COMMANDS"] = previous
+
+            importlib.reload(module)
+
+    def test_names_with_shell_syntax_are_ignored(self):
+        import harness.command_policy as module
+
+        previous = os.environ.get("SPEAR_OBSERVE_COMMANDS")
+        os.environ["SPEAR_OBSERVE_COMMANDS"] = "ok-tool;rm -rf"
+
+        try:
+            self.assertEqual(module._observe_commands(), frozenset())
+        finally:
+            if previous is None:
+                os.environ.pop("SPEAR_OBSERVE_COMMANDS", None)
+            else:
+                os.environ["SPEAR_OBSERVE_COMMANDS"] = previous

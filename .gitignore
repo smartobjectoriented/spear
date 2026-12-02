@@ -16,14 +16,11 @@
 /client/lib64
 /client/share/
 /client/pyvenv.cfg
-/qwen3-finetune/.venv/
 
 # ─────────────────────────────────────────────────────────────────────────
-# Caches reconstructibles : index vectoriel (index_corpus.py) et cache
-# HuggingFace datasets du fine-tuning (fichiers .arrow, répertoires hachés).
+# Cache reconstructible : index vectoriel (index_corpus.py).
 # ─────────────────────────────────────────────────────────────────────────
 /client/chromadb/
-/qwen3-finetune/models/datasets/
 
 # ─────────────────────────────────────────────────────────────────────────
 # Données d'exécution : transcriptions de conversation et journal d'audit.

@@ -15,9 +15,7 @@ coder is the 2.5 line.
 - The `~/soo/so3/.edgem-rules.md` per-corpus orientation map.
 - ✅ RAG + rules + skills + history.
 - ❌ NOT the QLoRA adapter (v2/v3) — it is tied to the Qwen3.6-A3B base.
-  The SO3 knowledge still reaches the model via RAG. (Re-QLoRA the Coder-32B
-  later if you want a parametric boost — same `qwen3-finetune/cloud` pipeline,
-  new BASE_MODEL.)
+  The SO3 knowledge still reaches the model via RAG.
 
 ## Steps on the GPU box
 1. Build llama.cpp with CUDA (Blackwell = sm_120, needs CUDA ≥ 12.8):

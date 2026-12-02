@@ -1,6 +1,6 @@
 """The patch tool never rewrites literal text it only approximately matched.
 
-Three corruptions reproduced from FT-3A runs (ft4-design/REPORT.md §10): added
+Three corruptions reproduced from benchmark runs: added
 lines of a .patch file sent without their '+', a context block whose ' '
 marker line was sent empty, and diff-prefixed text matched against plain C.
 Each one used to be accepted by a fuzzy strategy and written as a successful
@@ -51,7 +51,7 @@ SOURCE = """static int foo_probe(struct device *dev)
 
 
 class Reproductions(unittest.TestCase):
-    """The three FT-3A corruptions are refused and leave the file as it was."""
+    """The three reproduced corruptions are refused and leave the file as it was."""
 
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())

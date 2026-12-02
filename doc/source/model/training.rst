@@ -173,8 +173,7 @@ Will it fit?
 ============
 
 ``TrainingHardwareReport.classify()`` gives a coarse verdict for a 4-bit QLoRA
-run of the dense 27B source: ``LIKELY_FITS`` from 96 GiB, the card the FT-4 and
-FT-5 runs completed on; ``MAY_FIT`` from 48 GiB, which means *try a short run
+run of the dense 27B source: ``LIKELY_FITS`` from 96 GiB; ``MAY_FIT`` from 48 GiB, which means *try a short run
 first*, not *go*; below that, ``LIKELY_DOES_NOT_FIT``.
 
 The operator surface
@@ -222,11 +221,3 @@ quantizes them at load: 4-bit does not reduce the disk a run needs.
    (``pip freeze``) before installing it, so its previous state can be
    restored.
 
-Related material
-================
-
-``qwen3-finetune/`` holds the experiment side: the LoRA trainers, the pod
-scripts and the corpus tooling (``scripts/merge_corpora.py``; the builders that
-read a deployment's own sources are deployment-specific and not shipped).  It
-is a working area, not a
-product surface — the governed path is the one described above.

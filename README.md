@@ -103,7 +103,6 @@ make -C doc html          # doc/build/html/index.html
 | `server/` | the generic inference server component (llama.cpp launcher, model fetch, embedding) |
 | `doc/` | the Sphinx documentation published at the link above |
 | `docker/`, `scripts/` | the container image and the release, configuration and image scripts |
-| `qwen3-finetune/` | the fine-tuning machinery — a QLoRA trainer, a merge-and-quantize step, a load preflight |
 
 ## Status
 

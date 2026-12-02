@@ -57,10 +57,10 @@ BUILD_SUFFIXES = (".o", ".a", ".so", ".ko", ".elf", ".bin", ".img", ".itb",
 
 #: What the Dockerfile copies out of the repository itself, whatever a build
 #: chose to bake. Kept in step with the COPY lines there by hand, because the
-#: alternative is a registry that promises two corpora the image deliberately
-#: does not carry -- llama.cpp-next and qwen3-finetune are gigabytes of venv
-#: and build artefacts, excluded on purpose, and every container then opened
-#: with two "missing" lines that were never going to be anything else.
+#: alternative is a registry that promises corpora the image deliberately
+#: does not carry -- llama.cpp-next is gigabytes of build artefacts, excluded
+#: on purpose, and every container then opened with "missing" lines that were
+#: never going to be anything else.
 FROM_REPO = ("spear/claude", "spear/corpora")
 
 

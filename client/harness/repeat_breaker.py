@@ -1,6 +1,6 @@
 """Stop a turn that keeps making the same successful call to no effect.
 
-The Hermes streak guard only appends a "do not repeat" note: in an FT-3A run
+The Hermes streak guard only appends a "do not repeat" note: in one benchmark run
 the model wrote the same one-line file 486 times in a row, each call
 succeeding with a byte-identical result, and ignored the note until the round
 budget ended the turn. Nobody is at the keyboard during a core turn.

@@ -177,8 +177,8 @@ class TrainingHardwareReport:
     def classify(self) -> "TrainingHardwareReport":
         """Coarse feasibility of a 4-bit QLoRA run of the dense 27B source.
 
-        The one measured point is a 96 GiB card, on which the FT-4 and FT-5
-        runs completed; below it this cannot say more than MAY_FIT, which
+        The one measured point is a 96 GiB card, on which a full run
+        completed; below it this cannot say more than MAY_FIT, which
         means "run the load preflight", not "go".
         """
         if self.total_vram_gib is None:

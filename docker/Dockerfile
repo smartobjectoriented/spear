@@ -116,7 +116,7 @@ COPY --from=repo docker/projects.docker.json $APP/projects.json
 # `notes` is empty unless build.sh found one, and the corpus is then simply
 # absent from the image.
 #
-# Deliberately NOT baked: llama.cpp-next, qwen3-finetune and src -- gigabytes
+# Deliberately NOT baked: llama.cpp-next and src -- gigabytes
 # of venvs and build artefacts whose retrieval value is small -- and models/
 # and the served GGUFs, which are weights, not corpus.
 #

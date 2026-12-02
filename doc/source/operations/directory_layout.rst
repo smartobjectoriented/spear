@@ -48,10 +48,6 @@ Top level
    * - ``llama.cpp-next/``
      - The ``llama.cpp`` checkout and build providing ``llama-server``, when
        built locally.  Not tracked.
-   * - ``qwen3-finetune/``
-     - The fine-tuning working area: LoRA trainers, GPU-host scripts, corpus
-       builders and the load preflight.  The *governed* training path lives in
-       the application instead (:doc:`/model/training`).
    * - ``corpora/``
      - Small trees indexed as their own corpora (``musl-headers``,
        ``posix-api``) — they answer questions no product tree contains.  Only

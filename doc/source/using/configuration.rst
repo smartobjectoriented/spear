@@ -89,8 +89,9 @@ Endpoint and model
    * - ``--max-tokens`` · ``SPEAR_MAX_TOKENS``
      - cap on one reply
    * - ``SPEAR_RESPONSE_MAX_TOKENS``
-     - cap on one model response of a coding turn (default 16384); a response
-       cut there is retried and then reported as truncated, never as complete
+     - cap on one model response of a coding turn, reasoning included
+       (default 49152); a response cut there is retried and then reported as
+       truncated, never as complete
    * - ``ANTHROPIC_API_KEY``
      - Anthropic credential; an ``ant auth login`` session is used when it is
        unset
@@ -165,10 +166,16 @@ Permissions and execution
      - accept host absolute paths into the launch directory
    * - ``--max-commands`` · ``SPEAR_MAX_COMMANDS``
      - tool calls per task (default 500, doubled for a change request unless
-       set; a question gets ``SPEAR_QUESTION_COMMANDS``, default 80)
+       set; ``SPEAR_QUESTION_COMMANDS`` overrides it for a question)
    * - ``--max-tool-rounds`` · ``SPEAR_MAX_TOOL_ROUNDS``
      - model rounds per task (default 250, doubled for a change request unless
-       set; a question gets ``SPEAR_QUESTION_ROUNDS``, default 60)
+       set; ``SPEAR_QUESTION_ROUNDS`` overrides it for a question)
+   * - ``SPEAR_MAX_TURN_SECONDS``
+     - wall-clock limit of one turn (default 7200)
+   * - ``SPEAR_OBSERVE_COMMANDS``
+     - programs the deployment declares as observers (names separated by
+       spaces or commas): they read the workspace and write only under
+       ``$TMPDIR``, so they run as read-only commands, in SAFE too
    * - ``SPEAR_REFUSAL_REPEATS``
      - how many times a turn may repeat an operation already refused before
        it is stopped (default 5)

@@ -16,9 +16,12 @@ back is what SPEAR already records under SPEAR_STATE_DIR:
     audit/tool-results/result_<sha>     the output a result was cut from
 
 Transport: MCP over HTTP, the JSON response form of the streamable transport,
-which is what a ChatGPT connector speaks. Unlike the corpus server (stdio only,
-cli/corpus_mcp.py), this one must listen, so it binds to the loopback by
-default and answers only a request that carries its token, either in the path
+which is what a ChatGPT connector speaks. Both protocol eras are served on the
+one endpoint: a 2026-07-28 client (server/discover, its version on every
+request) and an earlier one (an initialize handshake). Unlike the corpus
+server (stdio only, cli/corpus_mcp.py), this one must listen, so it binds to
+the loopback by default and answers only a request that carries its token,
+either in the path
 (/mcp/<token>, for a client that cannot set a header) or as a bearer
 credential. Reaching it from ChatGPT takes an HTTPS tunnel the operator opens
 to that port; the bridge never opens one.
@@ -34,6 +37,7 @@ flags are always given, and a client may add only the flags --allow-arg names
 from __future__ import annotations
 
 import argparse
+import base64
 import hmac
 import json
 import os
@@ -54,12 +58,32 @@ if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
 SERVER_NAME = "spear-bridge"
-PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+SERVER_INFO = {"name": SERVER_NAME, "version": "2"}
+
+# Modern revisions carry their version on every request; legacy ones open a
+# session with initialize. The bridge serves both on the same endpoint.
+
+MODERN_VERSIONS = ("2026-07-28",)
+LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+SUPPORTED_VERSIONS = MODERN_VERSIONS + LEGACY_VERSIONS
+
+META_VERSION = "io.modelcontextprotocol/protocolVersion"
+META_CLIENT = "io.modelcontextprotocol/clientInfo"
+META_SERVER = "io.modelcontextprotocol/serverInfo"
+
+LIST_TTL_MS = 300000
+
+# A request that names an Origin is refused unless it is one of these: no
+# page in a browser drives the bridge. --allow-origin adds to them.
+
+DEFAULT_ORIGINS = ("https://chatgpt.com", "https://chat.openai.com")
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
+HEADER_MISMATCH = -32020
+UNSUPPORTED_VERSION = -32022
 
 DEFAULT_PORT = 8765
 MAX_BODY = 4 * 1024 * 1024
@@ -455,6 +479,42 @@ TOOLS = (
 )
 
 
+# What each tool does to the world, for a client deciding whether to ask
+# first. A turn started by send runs SPEAR's own tools: it can edit and delete
+# files, run commands, and search and fetch from the public web; an answer
+# sent mid-turn can be the approval that lets it. Every reader only reads
+# what SPEAR recorded on this machine.
+
+_READER = {"readOnlyHint": True, "destructiveHint": False,
+           "idempotentHint": True, "openWorldHint": False}
+ANNOTATIONS = {
+    "start_session": ("Start SPEAR session", {
+        "readOnlyHint": False, "destructiveHint": False,
+        "idempotentHint": False, "openWorldHint": False}),
+    "send": ("Send to SPEAR session", {
+        "readOnlyHint": False, "destructiveHint": True,
+        "idempotentHint": False, "openWorldHint": True}),
+    "wait": ("Wait for SPEAR turn", _READER),
+    "read_output": ("Read SPEAR console", _READER),
+    "interrupt": ("Interrupt SPEAR turn", {
+        "readOnlyHint": False, "destructiveHint": True,
+        "idempotentHint": True, "openWorldHint": False}),
+    "stop_session": ("Stop SPEAR session", {
+        "readOnlyHint": False, "destructiveHint": True,
+        "idempotentHint": True, "openWorldHint": False}),
+    "list_sessions": ("List SPEAR sessions", _READER),
+    "tool_results": ("SPEAR tool results", _READER),
+    "transcript": ("SPEAR transcript", _READER),
+    "result": ("SPEAR stored result", _READER),
+    "trace": ("SPEAR runtime trace", _READER),
+    "model_turns": ("SPEAR model turns", _READER),
+}
+TOOLS = tuple({**tool, "title": ANNOTATIONS[tool["name"]][0],
+               "annotations": dict(ANNOTATIONS[tool["name"]][1])}
+              for tool in TOOLS)
+TOOL_NAMES = frozenset(tool["name"] for tool in TOOLS)
+
+
 class Bridge:
     """The tools, over the sessions this bridge started."""
 
@@ -655,7 +715,7 @@ class Bridge:
         return self._session_file(arguments, "turns_file")
 
     def call(self, name, arguments):
-        if name not in {tool["name"] for tool in TOOLS}:
+        if name not in TOOL_NAMES:
             raise ToolError(f"unknown tool: {name}")
 
         if not isinstance(arguments, dict):
@@ -684,77 +744,282 @@ def _paged_json(value, arguments):
     return {"json": body, "cursor": end, "total_chars": len(text), "more": more}
 
 
-def handle(bridge, message):
-    """The response to one JSON-RPC message, or None when it gets none."""
+INSTRUCTIONS = (
+    "Drives real SPEAR sessions. start_session, then send; poll wait while "
+    "state is 'running'. A question SPEAR asks mid-turn is answered with send. "
+    "tool_results, model_turns and transcript give every intermediate step in "
+    "full; follow 'cursor' while 'more'.")
 
-    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
-        return _error(None, INVALID_REQUEST, "not a JSON-RPC 2.0 message")
 
-    method, ident = message.get("method"), message.get("id")
-    params = message.get("params") or {}
+class Reply:
+    """What one POST is answered with, and what is logged about it."""
 
-    if ident is None or not isinstance(method, str):
+    def __init__(self, status, body=None, **log):
+        self.status = status
+        self.body = body
+        self.log = log
+
+
+def _printable(value, limit=64):
+    text = "".join(c for c in str(value) if c.isprintable() and c != " ")
+
+    return text[:limit] or "-"
+
+
+def _client_name(info):
+    if not isinstance(info, dict):
         return None
 
-    if not isinstance(params, dict):
-        return _error(ident, INVALID_PARAMS, "params must be an object")
+    return _printable(f"{info.get('name', '?')}/{info.get('version', '?')}")
+
+
+def _header_value(value):
+    """An Mcp-Name value, Base64 sentinel decoded; None when malformed."""
+
+    if value.startswith("=?base64?") and value.endswith("?="):
+        try:
+            return base64.b64decode(value[9:-2], validate=True).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return None
+
+    return value
+
+
+def _era(method, header_version, meta_version):
+    """'legacy' or 'modern', and the version the request is served at.
+
+    An initialize opens a legacy session whatever else it carries. Any other
+    request is modern when its _meta names a version, or when its header names
+    one no handshake revision has; without either it is a legacy request, and
+    a missing header means 2025-03-26, as the earlier revisions allow.
+    """
 
     if method == "initialize":
+        return "legacy", None
+
+    if meta_version is not None:
+        return "modern", meta_version
+
+    if header_version is None:
+        return "legacy", "2025-03-26"
+
+    if header_version in LEGACY_VERSIONS:
+        return "legacy", header_version
+
+    return "modern", header_version
+
+
+def respond(bridge, message, headers):
+    """The Reply to one JSON-RPC message posted with `headers` (lower-cased)."""
+
+    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
+        return Reply(400, _error(None, INVALID_REQUEST, "not a JSON-RPC 2.0 message"),
+                     rpc="invalid")
+
+    method, ident = message.get("method"), message.get("id")
+
+    # A notification, or a response from a client: accepted with no body.
+
+    if not isinstance(method, str) or "id" not in message:
+        return Reply(202, None, method=_printable(method), rpc="notification")
+
+    params = message.get("params")
+
+    if params is None:
+        params = {}
+
+    if not isinstance(params, dict):
+        return Reply(400, _error(ident, INVALID_PARAMS, "params must be an object"),
+                     method=_printable(method), rpc=INVALID_PARAMS)
+
+    meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+    meta_version = meta.get(META_VERSION)
+    header_version = headers.get("mcp-protocol-version")
+    era, version = _era(method, header_version, meta_version)
+    log = {"era": era, "method": _printable(method), "version": version,
+           "client": _client_name(meta.get(META_CLIENT) or params.get("clientInfo"))}
+
+    if era == "modern":
+        failure = _modern_failure(method, params, headers, header_version, meta_version)
+
+        if failure:
+            return Reply(400, _error(ident, *failure), rpc=failure[0], **log)
+
+        # What a strict server would refuse but a client in the field may
+        # leave out is served, and named in the log.
+
+        missing = [name for name, absent in (
+            ("_meta", not meta), ("Mcp-Method", "mcp-method" not in headers))
+            if absent]
+        log["lenient"] = ",".join(missing) or None
+
+    reply = _dispatch(bridge, method, ident, params, era == "modern", log)
+    code = reply.get("error", {}).get("code") if "error" in reply else None
+
+    if code is None:
+        return Reply(200, reply, **log)
+
+    log["rpc"] = code
+
+    # A modern server answers an unknown method 404 with its JSON-RPC body,
+    # so a client tells it apart from a server that hosts no MCP endpoint.
+
+    return Reply(404 if era == "modern" and code == METHOD_NOT_FOUND else 200,
+                 reply, **log)
+
+
+def _modern_failure(method, params, headers, header_version, meta_version):
+    """The (code, message, data) a modern request is refused with, or None."""
+
+    version = meta_version or header_version
+
+    if header_version is not None and meta_version is not None \
+            and header_version != meta_version:
+        return (HEADER_MISMATCH, "Header mismatch: MCP-Protocol-Version header "
+                f"'{_printable(header_version)}' does not match body "
+                f"'{_printable(meta_version)}'")
+
+    if version not in MODERN_VERSIONS:
+        return (UNSUPPORTED_VERSION, "Unsupported protocol version",
+                {"supported": list(SUPPORTED_VERSIONS),
+                 "requested": version if isinstance(version, str) else None})
+
+    sent = headers.get("mcp-method")
+
+    if sent is not None and sent != method:
+        return (HEADER_MISMATCH, "Header mismatch: Mcp-Method header does not "
+                "match the body method")
+
+    named = headers.get("mcp-name")
+
+    if named is not None and method == "tools/call" \
+            and _header_value(named) != params.get("name"):
+        return (HEADER_MISMATCH, "Header mismatch: Mcp-Name header does not "
+                "match the body name")
+
+    return None
+
+
+def _dispatch(bridge, method, ident, params, modern, log):
+    if method == "initialize":
         asked = params.get("protocolVersion")
-        version = asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
+        version = asked if asked in LEGACY_VERSIONS else LEGACY_VERSIONS[0]
+        log["version"] = version
 
         return _result(ident, {
             "protocolVersion": version, "capabilities": {"tools": {}},
-            "serverInfo": {"name": SERVER_NAME, "version": "1"},
-            "instructions": (
-                "Drives real SPEAR sessions. start_session, then send; poll "
-                "wait while state is 'running'. A question SPEAR asks mid-turn "
-                "is answered with send. tool_results, model_turns and transcript "
-                "give every intermediate step in full; follow 'cursor' while "
-                "'more'."),
-        })
+            "serverInfo": SERVER_INFO, "instructions": INSTRUCTIONS}, False)
+
+    if method == "server/discover":
+        return _result(ident, {
+            "supportedVersions": list(SUPPORTED_VERSIONS),
+            "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS,
+            "ttlMs": LIST_TTL_MS, "cacheScope": "public"}, True)
 
     if method == "ping":
-        return _result(ident, {})
+        return _result(ident, {}, modern)
 
     if method == "tools/list":
-        return _result(ident, {"tools": list(TOOLS)})
+        log["tools"] = len(TOOLS)
+        listed = {"tools": list(TOOLS)}
+
+        if modern:
+            listed.update(ttlMs=LIST_TTL_MS, cacheScope="public")
+
+        return _result(ident, listed, modern)
 
     if method == "tools/call":
+        name, arguments = params.get("name"), params.get("arguments")
+        log["tool"] = _printable(name)
+
+        if name not in TOOL_NAMES:
+            return _error(ident, INVALID_PARAMS, f"Unknown tool: {_printable(name)}")
+
+        if arguments is not None and not isinstance(arguments, dict):
+            return _error(ident, INVALID_PARAMS, "arguments must be an object")
+
         try:
-            value = bridge.call(params.get("name"), params.get("arguments") or {})
+            value = bridge.call(name, arguments or {})
         except ToolError as exc:
-            return _result(ident, _content(str(exc), error=True))
+            log["tool_error"] = True
+
+            return _result(ident, _content(str(exc), error=True), modern)
         except Exception as exc:
+            log["tool_error"] = True
+
             return _result(ident, _content(
-                f"bridge failure: {type(exc).__name__}: {exc}", error=True))
+                f"bridge failure: {type(exc).__name__}: {exc}", error=True), modern)
 
-        return _result(ident, _content(json.dumps(value, ensure_ascii=False, indent=1)))
+        return _result(ident, _content(json.dumps(value, ensure_ascii=False, indent=1)),
+                       modern)
 
-    return _error(ident, METHOD_NOT_FOUND, f"method not found: {method}")
+    return _error(ident, METHOD_NOT_FOUND, f"Method not found: {_printable(method)}")
 
 
 def _content(text, error=False):
     return {"content": [{"type": "text", "text": text}], "isError": error}
 
 
-def _result(ident, result):
+def _result(ident, result, modern):
+    """A JSON-RPC result; a modern one carries resultType and the server's name."""
+
+    if modern:
+        result = {**result, "resultType": "complete",
+                  "_meta": {META_SERVER: SERVER_INFO}}
+
     return {"jsonrpc": "2.0", "id": ident, "result": result}
 
 
-def _error(ident, code, text):
-    return {"jsonrpc": "2.0", "id": ident, "error": {"code": code, "message": text}}
+def _error(ident, code, text, data=None):
+    error = {"code": code, "message": text}
+
+    if data is not None:
+        error["data"] = data
+
+    return {"jsonrpc": "2.0", "id": ident, "error": error}
 
 
-def make_handler(bridge, token):
+def log_exchange(reply, started):
+    """One line per POST: never a header, the token, arguments or a result."""
+
+    fields = {"http": reply.status, **reply.log}
+    fields.setdefault("rpc", "ok")
+    fields["ms"] = int((time.monotonic() - started) * 1000)
+    text = " ".join(f"{key}={value}" for key, value in fields.items()
+                    if value is not None)
+    sys.stderr.write(f"[{SERVER_NAME}] mcp {text}\n")
+    sys.stderr.flush()
+
+
+def _accepts_json(headers):
+    accept = headers.get("accept")
+
+    if accept is None:
+        return True
+
+    kinds = {part.split(";", 1)[0].strip().lower() for part in accept.split(",")}
+
+    return bool(kinds & {"application/json", "application/*", "*/*"})
+
+
+def make_handler(bridge, token, origins=DEFAULT_ORIGINS):
+    allowed_origins = {origin.rstrip("/").lower() for origin in origins}
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, fmt, *args):
-            # Never the path: it may carry the token.
+        def log_request(self, code="-", size="-"):
+            # Every POST gets its own line from log_exchange; the request line
+            # holds the path, which may hold the token.
 
+            pass
+
+        def log_message(self, fmt, *args):
             sys.stderr.write(f"[{SERVER_NAME}] {self.command} "
                              f"{args[1] if len(args) > 1 else ''}\n")
+
+        def _headers(self):
+            return {key.lower(): value.strip() for key, value in self.headers.items()}
 
         def _authorised(self):
             path = self.path.split("?", 1)[0].rstrip("/")
@@ -770,24 +1035,56 @@ def make_handler(bridge, token):
 
             return hmac.compare_digest(given.encode(), token.encode())
 
-        def _send(self, status, body=b"", kind="application/json"):
+        def _origin_refused(self):
+            origin = self.headers.get("Origin")
+
+            if origin is None or origin.rstrip("/").lower() in allowed_origins:
+                return False
+
+            reply = Reply(403, _error(None, INVALID_REQUEST, "Origin not allowed"),
+                          rpc="origin", origin=_printable(origin))
+            self._answer(reply, time.monotonic())
+
+            return True
+
+        def _send(self, status, body=b"", kind="application/json", extra=()):
             self.send_response(status)
-            self.send_header("Content-Type", kind)
+
+            if body:
+                self.send_header("Content-Type", kind)
+
+            for name, value in extra:
+                self.send_header(name, value)
+
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
+        def _answer(self, reply, started):
+            body = b"" if reply.body is None else json.dumps(
+                reply.body, ensure_ascii=False).encode("utf-8")
+            self._send(reply.status, body)
+            log_exchange(reply, started)
+
         def do_GET(self):
             allowed = self._authorised()
 
-            # No server-initiated stream: every answer is the response to a POST.
+            if allowed and self._origin_refused():
+                return
 
-            self._send(404 if allowed is None else 401 if not allowed else 405)
+            # No server-initiated stream and no session to end: every answer
+            # is the response to a POST.
+
+            if allowed:
+                self._send(405, extra=(("Allow", "POST"),))
+            else:
+                self._send(404 if allowed is None else 401)
 
         def do_DELETE(self):
             self.do_GET()
 
         def do_POST(self):
+            started = time.monotonic()
             allowed = self._authorised()
 
             if not allowed:
@@ -795,29 +1092,63 @@ def make_handler(bridge, token):
 
                 return
 
-            length = int(self.headers.get("Content-Length") or 0)
+            if self._origin_refused():
+                return
 
-            if length > MAX_BODY:
-                self._send(413)
+            headers = self._headers()
+
+            try:
+                length = int(headers.get("content-length") or 0)
+            except ValueError:
+                length = -1
+
+            if length < 0 or length > MAX_BODY:
+                self._answer(Reply(413 if length > MAX_BODY else 400, None,
+                                   rpc="body"), started)
+
+                return
+
+            raw = self.rfile.read(length)
+            kind = headers.get("content-type", "application/json")
+
+            if "json" not in kind.split(";", 1)[0].lower():
+                self._answer(Reply(415, None, rpc="content-type"), started)
+
+                return
+
+            if not _accepts_json(headers):
+                self._answer(Reply(406, None, rpc="accept"), started)
 
                 return
 
             try:
-                message = json.loads(self.rfile.read(length))
+                message = json.loads(raw)
             except ValueError:
-                self._send(200, json.dumps(_error(None, PARSE_ERROR, "not JSON")).encode())
+                self._answer(Reply(400, _error(None, PARSE_ERROR, "Parse error"),
+                                   rpc=PARSE_ERROR), started)
 
                 return
 
             if isinstance(message, list):
-                answers = [a for a in (handle(bridge, m) for m in message) if a]
+                self._answer(self._batch(message, headers), started)
             else:
-                answers = handle(bridge, message)
+                self._answer(respond(bridge, message, headers), started)
 
-            if not answers:
-                self._send(202)
-            else:
-                self._send(200, json.dumps(answers, ensure_ascii=False).encode("utf-8"))
+        def _batch(self, messages, headers):
+            # Only 2025-03-26 allowed a batch; a later version is one message
+            # per POST.
+
+            if not messages or headers.get("mcp-protocol-version", "2025-03-26") \
+                    not in ("2025-03-26", "2024-11-05"):
+                return Reply(400, _error(None, INVALID_REQUEST,
+                                         "a batch is not allowed at this version"),
+                             rpc=INVALID_REQUEST, method="batch")
+
+            replies = [respond(bridge, m, headers) for m in messages]
+            bodies = [r.body for r in replies if r.status != 202 and r.body]
+
+            return Reply(200 if bodies else 202, bodies or None, era="legacy",
+                         method="batch", size=len(messages))
 
     return Handler
 
@@ -854,6 +1185,9 @@ def main(argv=None):
                         help="a spear-chat flag a client may add (repeatable)")
     parser.add_argument("--state-dir",
                         default=os.environ.get("SPEAR_STATE_DIR") or str(APP_DIR))
+    parser.add_argument("--allow-origin", action="append", default=[],
+                        help="an Origin a request may carry besides ChatGPT's "
+                             "(repeatable)")
     parser.add_argument("--launcher", default=str(APP_DIR / "spear-chat.sh"))
     parser.add_argument("--new-token", action="store_true",
                         help="replace the stored token (invalidates the old URL)")
@@ -873,10 +1207,12 @@ def main(argv=None):
                     spear_args=options.spear_arg,
                     allowed=options.allow_arg if options.allow_arg is not None
                     else DEFAULT_ALLOWED)
-    server = ThreadingHTTPServer((options.host, options.port), make_handler(bridge, token))
+    server = ThreadingHTTPServer((options.host, options.port), make_handler(
+        bridge, token, DEFAULT_ORIGINS + tuple(options.allow_origin)))
     server.daemon_threads = True
 
     print(f"{SERVER_NAME}: MCP on http://{options.host}:{options.port}/mcp/<token>")
+    print(f"  protocol   : {', '.join(SUPPORTED_VERSIONS)}")
     print(f"  token      : {token_origin}")
     print(f"  roots      : {', '.join(map(str, bridge.roots))}")
     print(f"  state      : {state_dir}")

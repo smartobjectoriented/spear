@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import os
 import sys
@@ -233,6 +235,271 @@ class HttpTest(unittest.TestCase):
                                                  "method": "notifications/initialized"})
 
         self.assertEqual((202, b""), (status, body))
+
+
+MODERN = "2026-07-28"
+
+
+def modern_meta(version=MODERN):
+    return {"_meta": {
+        "io.modelcontextprotocol/protocolVersion": version,
+        "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
+        "io.modelcontextprotocol/clientCapabilities": {}}}
+
+
+class ProtocolTest(unittest.TestCase):
+    """Modern (server/discover, per-request version) and legacy (initialize)
+    clients on the same endpoint, and the HTTP answers each era expects."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        launcher = base / "fake-chat"
+        launcher.write_text(f"#!{sys.executable}\n{FAKE_CHAT}")
+        launcher.chmod(0o755)
+        (base / "work").mkdir()
+        self.bridge = bridge_module.Bridge(
+            launcher=launcher, roots=[base / "work"], state_dir=base / "state",
+            log_root=base / "state" / "bridge" / "sessions")
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0), bridge_module.make_handler(self.bridge, "s3cret"))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/mcp/s3cret"
+        self.log = io.StringIO()
+        self.stderr, sys.stderr = sys.stderr, self.log
+
+    def tearDown(self):
+        sys.stderr = self.stderr
+        self.server.shutdown()
+        self.server.server_close()
+        self.bridge.close()
+        self.tmp.cleanup()
+
+    def http(self, body, headers=None, method="POST", raw=None):
+        data = raw if raw is not None else (
+            None if body is None else json.dumps(body).encode())
+        request = urllib.request.Request(
+            self.url, data=data, method=method,
+            headers={"Content-Type": "application/json",
+                     "Accept": "application/json, text/event-stream",
+                     **(headers or {})})
+
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                status, payload = response.status, response.read()
+                got = response.headers
+        except urllib.error.HTTPError as exc:
+            status, payload, got = exc.code, exc.read(), exc.headers
+
+        return status, (json.loads(payload) if payload else None), got
+
+    def modern(self, method, params=None, version=MODERN, headers=None):
+        body = {"jsonrpc": "2.0", "id": 7, "method": method,
+                "params": {**modern_meta(version), **(params or {})}}
+        sent = {"MCP-Protocol-Version": version, "Mcp-Method": method}
+
+        if method == "tools/call":
+            sent["Mcp-Name"] = params["name"]
+
+        return self.http(body, {**sent, **(headers or {})})
+
+    def legacy(self, method, params=None, version="2025-06-18"):
+        body = {"jsonrpc": "2.0", "id": 3, "method": method, "params": params or {}}
+
+        return self.http(body, {"MCP-Protocol-Version": version} if version else None)
+
+    def test_server_discover_answers_a_modern_client(self):
+        status, body, _ = self.modern("server/discover")
+        result = body["result"]
+
+        self.assertEqual(200, status)
+        self.assertEqual("complete", result["resultType"])
+        self.assertEqual(MODERN, result["supportedVersions"][0])
+        self.assertIn("2025-11-25", result["supportedVersions"])
+        self.assertEqual({"tools": {}}, result["capabilities"])
+        self.assertIn("ttlMs", result)
+        self.assertIn(result["cacheScope"], ("public", "private"))
+        self.assertEqual("spear-bridge",
+                         result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"])
+
+    def test_server_discover_by_header_alone_is_served(self):
+        # What the tunnel recorded: the probe named its version only in the
+        # header.
+
+        status, body, _ = self.http(
+            {"jsonrpc": "2.0", "id": 1, "method": "server/discover"},
+            {"MCP-Protocol-Version": MODERN})
+
+        self.assertEqual(200, status)
+        self.assertIn(MODERN, body["result"]["supportedVersions"])
+
+    def test_initialize_negotiates_a_legacy_version(self):
+        for asked, agreed in (("2025-06-18", "2025-06-18"),
+                              ("2024-11-05", "2024-11-05"),
+                              (MODERN, "2025-11-25"), ("1999-01-01", "2025-11-25")):
+            status, body, _ = self.legacy("initialize", {
+                "protocolVersion": asked, "capabilities": {},
+                "clientInfo": {"name": "legacy", "version": "1"}}, version=None)
+
+            self.assertEqual(200, status)
+            self.assertEqual(agreed, body["result"]["protocolVersion"])
+            self.assertEqual({"tools": {}}, body["result"]["capabilities"])
+            self.assertNotIn("resultType", body["result"])
+
+    def test_tools_are_listed_to_both_eras_with_their_annotations(self):
+        modern = self.modern("tools/list")[1]["result"]
+        legacy = self.legacy("tools/list")[1]["result"]
+
+        self.assertEqual("complete", modern["resultType"])
+        self.assertIn("ttlMs", modern)
+        self.assertNotIn("resultType", legacy)
+        self.assertEqual(modern["tools"], legacy["tools"])
+        self.assertEqual(12, len(modern["tools"]))
+
+        for tool in modern["tools"]:
+            hints = tool["annotations"]
+
+            for hint in ("readOnlyHint", "destructiveHint", "openWorldHint",
+                         "idempotentHint"):
+                self.assertIsInstance(hints[hint], bool, (tool["name"], hint))
+
+            self.assertTrue(tool["title"])
+            self.assertEqual("object", tool["inputSchema"]["type"])
+
+    def test_annotations_say_what_each_tool_does(self):
+        hints = {tool["name"]: tool["annotations"] for tool in bridge_module.TOOLS}
+        readers = {"wait", "read_output", "list_sessions", "tool_results",
+                   "transcript", "result", "trace", "model_turns"}
+
+        for name in readers:
+            self.assertTrue(hints[name]["readOnlyHint"], name)
+            self.assertFalse(hints[name]["destructiveHint"], name)
+            self.assertFalse(hints[name]["openWorldHint"], name)
+
+        # A turn edits and deletes files, runs commands and reaches the web,
+        # and the message may be the approval that lets it.
+
+        self.assertEqual({"readOnlyHint": False, "destructiveHint": True,
+                          "idempotentHint": False, "openWorldHint": True},
+                         hints["send"])
+
+        for name in ("interrupt", "stop_session"):
+            self.assertFalse(hints[name]["readOnlyHint"], name)
+            self.assertTrue(hints[name]["destructiveHint"], name)
+
+        self.assertFalse(hints["start_session"]["readOnlyHint"])
+        self.assertFalse(hints["start_session"]["idempotentHint"])
+
+    def test_a_tool_call_runs_in_both_eras(self):
+        status, body, _ = self.modern("tools/call", {"name": "list_sessions",
+                                                     "arguments": {}})
+
+        self.assertEqual(200, status)
+        self.assertEqual("complete", body["result"]["resultType"])
+        self.assertFalse(body["result"]["isError"])
+
+        status, body, _ = self.legacy("tools/call", {"name": "start_session",
+                                                     "arguments": {}})
+        started = json.loads(body["result"]["content"][0]["text"])
+
+        self.assertEqual("idle", started["state"])
+        self.assertNotIn("resultType", body["result"])
+
+    def test_an_unsupported_version_is_named_with_the_supported_ones(self):
+        status, body, _ = self.modern("tools/list", version="1900-01-01")
+
+        self.assertEqual(400, status)
+        self.assertEqual(-32022, body["error"]["code"])
+        self.assertEqual("1900-01-01", body["error"]["data"]["requested"])
+        self.assertIn(MODERN, body["error"]["data"]["supported"])
+
+        status, body, _ = self.legacy("tools/list", version="1900-01-01")
+
+        self.assertEqual((400, -32022), (status, body["error"]["code"]))
+
+    def test_headers_that_contradict_the_body_are_refused(self):
+        for headers in ({"MCP-Protocol-Version": "2025-11-25"},
+                        {"Mcp-Method": "tools/call"}):
+            status, body, _ = self.modern("tools/list", headers=headers)
+
+            self.assertEqual((400, -32020), (status, body["error"]["code"]), headers)
+
+        status, body, _ = self.modern("tools/call", {"name": "list_sessions"},
+                                      headers={"Mcp-Name": "send"})
+
+        self.assertEqual((400, -32020), (status, body["error"]["code"]))
+
+    def test_a_base64_mcp_name_is_decoded_before_comparison(self):
+        encoded = "=?base64?" + base64.b64encode(b"list_sessions").decode() + "?="
+        status, _, _ = self.modern("tools/call", {"name": "list_sessions"},
+                                   headers={"Mcp-Name": encoded})
+
+        self.assertEqual(200, status)
+
+    def test_an_unknown_method_is_404_to_a_modern_client_only(self):
+        status, body, _ = self.modern("resources/list")
+
+        self.assertEqual((404, -32601), (status, body["error"]["code"]))
+
+        status, body, _ = self.legacy("resources/list")
+
+        self.assertEqual((200, -32601), (status, body["error"]["code"]))
+
+    def test_an_unknown_tool_is_invalid_params(self):
+        status, body, _ = self.modern("tools/call", {"name": "rm_rf", "arguments": {}})
+
+        self.assertEqual((200, -32602), (status, body["error"]["code"]))
+
+    def test_malformed_requests_get_http_errors(self):
+        status, body, _ = self.http(None, raw=b"{not json")
+
+        self.assertEqual((400, -32700), (status, body["error"]["code"]))
+        self.assertEqual(415, self.http(None, {"Content-Type": "text/plain"},
+                                        raw=b"{}")[0])
+        self.assertEqual(406, self.http({"jsonrpc": "2.0", "id": 1, "method": "ping"},
+                                        {"Accept": "text/html"})[0])
+
+        status, body, _ = self.http([{"jsonrpc": "2.0", "id": 1, "method": "ping"}],
+                                    {"MCP-Protocol-Version": MODERN})
+
+        self.assertEqual(400, status)
+
+    def test_a_2025_03_26_batch_is_still_answered(self):
+        status, body, _ = self.http(
+            [{"jsonrpc": "2.0", "id": 1, "method": "ping"},
+             {"jsonrpc": "2.0", "method": "notifications/initialized"}])
+
+        self.assertEqual(200, status)
+        self.assertEqual([{"jsonrpc": "2.0", "id": 1, "result": {}}], body)
+
+    def test_get_and_delete_are_not_allowed(self):
+        for method in ("GET", "DELETE"):
+            status, _, headers = self.http(None, method=method)
+
+            self.assertEqual(405, status)
+            self.assertEqual("POST", headers["Allow"])
+
+    def test_a_foreign_origin_is_refused(self):
+        call = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+
+        self.assertEqual(403, self.http(call, {"Origin": "https://evil.example"})[0])
+        self.assertEqual(200, self.http(call, {"Origin": "https://chatgpt.com"})[0])
+
+    def test_the_log_names_the_exchange_and_nothing_secret(self):
+        self.modern("tools/list")
+        self.modern("tools/call", {"name": "start_session",
+                                   "arguments": {"cwd": "/hidden-argument"}},
+                    headers={"Authorization": "Bearer header-secret"})
+        log = self.log.getvalue()
+
+        self.assertIn("method=tools/list", log)
+        self.assertIn(f"version={MODERN}", log)
+        self.assertIn("tools=12", log)
+        self.assertIn("tool=start_session", log)
+        self.assertIn("client=test/1", log)
+
+        for secret in ("s3cret", "header-secret", "/hidden-argument", "Bearer"):
+            self.assertNotIn(secret, log)
 
 
 class TokenTest(unittest.TestCase):

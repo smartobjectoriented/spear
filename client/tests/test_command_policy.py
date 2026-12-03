@@ -1117,3 +1117,66 @@ class DeferredRunnerTests(unittest.TestCase):
                             CommandClassification.DANGEROUS)
         self.assertNotEqual(self.policy.classify("builtin cd src && ls").classification,
                             CommandClassification.DANGEROUS)
+
+
+class LaunchedCommandsAreJudgedTests(unittest.TestCase):
+    """A program run by another program, by a callback, an alias, a tar
+    option, an awk program file or an expansion is judged or refused."""
+
+    REFUSED = (
+        "stdbuf -o0 rm -rf src", "taskset -c 0 rm -rf src", "ionice -c3 rm -rf src",
+        "chrt -i 0 rm -rf src", "setsid rm -rf src", "flock lock rm -rf src",
+        "prlimit --nofile=1024 rm -rf src", "unshare -r rm -rf src",
+        "nsenter -t 1 rm -rf src", "watch -n1 rm -rf src",
+        "script -c 'rm -rf src' /dev/null", "mapfile -C 'rm -rf src' -c 1 arr < file",
+        "shopt -s expand_aliases; alias ll='rm -rf src'; ll",
+        "tar -xf a.tar --to-command='rm -rf src'", "tar -I 'rm -rf src' -xf a.tar",
+        "tar --use-compress-program='rm -rf src' -xf a.tar", "awk -f prog.awk file",
+        "x=rm; $x -rf src", "$(echo rm) -rf src", "`echo rm` -rf src",
+        "taskset -p 1234", "flock -c 'rm -rf src' lock", "prlimit --nofile rm -rf src",
+    )
+
+    # What the classifier allowed before and still allows, with what it
+    # needs: a launcher wrapping a reader reads, one wrapping a build writes.
+
+    ALLOWED = (
+        ("true; stdbuf -o0 cat file", False), ("true; taskset -c 0 make", True),
+        ("true; flock lock make", True), ("true; mapfile -t arr < file", False),
+        ("CC=gcc; $CC -c file.c", True), ("echo $(date) && make CC=$(which gcc)", True),
+    )
+
+    def setUp(self):
+        self.policy = CommandPolicy()
+
+    def test_the_command_inside_is_judged_or_refused(self):
+        # Wrapped in a compound command these ran with write, the removal
+        # never judged: `true; stdbuf -o0 rm -rf src` deleted src.
+
+        for command in self.REFUSED:
+            for form in (command, f"true; {command}"):
+                with self.subTest(command=form):
+                    assessment = self.policy.classify(form)
+
+                    self.assertEqual(assessment.classification,
+                                     CommandClassification.DANGEROUS)
+                    self.assertFalse(self.policy.authorize(assessment,
+                                                           ExecutionMode.AUTO).allowed)
+
+    def test_legitimate_uses_still_run(self):
+        for command, writes in self.ALLOWED:
+            with self.subTest(command=command):
+                assessment = self.policy.classify(command)
+                decision = self.policy.authorize(assessment, ExecutionMode.AUTO)
+
+                self.assertTrue(decision.allowed, assessment.reason)
+                self.assertEqual(Capability.WORKSPACE_WRITE in decision.granted_capabilities,
+                                 writes)
+
+    def test_a_refusal_names_the_way_out(self):
+        for command, way in (("true; awk -f prog.awk file", "inline"),
+                             ("true; $(echo rm) -rf src", "literally"),
+                             ("true; $UNSET -rf src", "literally"),
+                             ("true; tar -I x -xf a.tar", "-z, -j or -J"),
+                             ("true; watch -n1 make", "run the command itself")):
+            with self.subTest(command=command):
+                self.assertIn(way, self.policy.classify(command).reason)

@@ -179,6 +179,17 @@ class CommandPolicy:
         "run the command itself as its own stage, where it is judged as "
         "written: '{name}' runs code this cannot read, so it is refused")
 
+    # These run their command under conditions this does not model: other
+    # namespaces, a terminal re-run every few seconds, a recorded session.
+
+    _UNMODELLED_LAUNCHERS = frozenset({"unshare", "nsenter", "watch", "script"})
+
+    # tar options that run a program: to receive each extracted file, to
+    # (de)compress, at a checkpoint, between volumes, or as the remote shell.
+
+    _TAR_RUNS = re.compile(r"--(?:to-command|use-compress-program|checkpoint-action|"
+                           r"info-script|new-volume-script|rsh-command|rmt-command)(?:=|$)")
+
     # An awk program that starts a command runs what this cannot read.
 
     _AWK_BINS = frozenset({"awk", "gawk", "mawk", "nawk"})
@@ -195,7 +206,8 @@ class CommandPolicy:
     # for write on every pipeline that merely changes directory.
 
     SHELL_BUILTINS = frozenset({"cd", ".", "source", "export", "set", "unset",
-                                "echo", "true", "false", "test", "[", "read"})
+                                "echo", "true", "false", "test", "[", "read",
+                                "mapfile", "readarray"})
     NETWORK_BINS = frozenset({"curl", "wget"})
     SSH_BINS = frozenset({"ssh", "scp", "sftp"})
     CONTAINER_BINS = frozenset({"docker", "podman"})
@@ -741,6 +753,45 @@ class CommandPolicy:
         if binary in self._DEFERRED_RUNNERS:
             return self._DEFERRED_HINT.format(name=binary)
 
+        if binary in self._UNMODELLED_LAUNCHERS:
+            return (f"run the command itself: '{binary}' runs it under conditions "
+                    f"this does not model, so it is refused")
+
+        # mapfile's -C names a callback run every -c lines; the rest of it
+        # only reads.
+
+        if binary in ("mapfile", "readarray") and any(
+                re.match(r"-[^-]*C", arg) for arg in argv[1:]):
+            return (f"read the lines with '{binary}' alone and run the command "
+                    f"as its own stage: -C runs a callback this cannot read")
+
+        # With expand_aliases, an alias is a command named by another word,
+        # which runs its body unseen.
+
+        if binary == "shopt" and "expand_aliases" in argv[1:] and "-u" not in argv[1:]:
+            return ("write the command itself instead of an alias: expanded "
+                    "aliases run bodies this cannot read")
+
+        if binary == "tar" and any(
+                self._TAR_RUNS.match(arg)
+                or (re.match(r"-[^-]", arg) and re.search(r"[IF]", arg))
+                or (index == 1 and not arg.startswith("-") and re.search(r"[IF]", arg))
+                for index, arg in enumerate(argv[1:], 1)):
+            return ("decompress with tar's own -z, -j or -J and run any other "
+                    "command as its own stage: this option makes tar run a "
+                    "program this cannot read")
+
+        # A program file is to awk what a script file is to bash: what it
+        # runs is not in the command, and where it is read from depends on
+        # a directory this does not know.
+
+        if binary in self._AWK_BINS and any(
+                arg in ("-f", "--file", "-E", "--exec", "-i", "--include")
+                or re.match(r"--(?:file|exec|include)=", arg)
+                or re.match(r"-[fEi].", arg) for arg in argv[1:]):
+            return ("pass the awk program inline (awk '...'), where it is read: "
+                    "a program file runs what this cannot read")
+
         if not self._is_module_test_run(argv) and (
                 self._runs_code(binary)
                 or ("/" in argv[0] and not self._is_workspace_program(argv[0]))):
@@ -927,6 +978,20 @@ class CommandPolicy:
         earns no write: the tree stays read-only and the write fails there.
         """
         return any(not target.startswith("$") for target in cls._redirect_targets(command))
+
+    @classmethod
+    def _literal_program(cls, word: str, command: str) -> str:
+        """The program `$NAME` names when `command` assigns NAME a literal
+        value, or ""."""
+        variable = re.fullmatch(r"\$(?:\{(\w+)\}|(\w+))", word)
+
+        if not variable:
+            return ""
+
+        values = {match.group(1): next(group for group in match.groups()[1:] if group is not None)
+                  for match in cls._LITERAL_ASSIGNMENT.finditer(command)}
+
+        return values.get(variable.group(1) or variable.group(2), "")
 
     @classmethod
     def _redirect_targets(cls, command: str) -> "list[str]":
@@ -1377,11 +1442,23 @@ class CommandPolicy:
         redirect_reads = False
         operands_only = False
 
+        previous = ""
+
         for stage in stages:
             token = stage.strip()
 
             if not token:
                 continue
+
+            # A program named by `$(...)` runs what the substitution prints.
+            # The splitter leaves the `$` as a stage of its own and the
+            # program's operands after the `)`, so it is seen at the `(`.
+
+            if token == "(" and re.fullmatch(r"(?:[A-Za-z_]\w*=\S*\s+)*\$", previous):
+                danger = danger or ("name the program literally: a program named by a "
+                                    "substitution runs what it prints, which this cannot read.")
+
+            previous = token
 
             if token in self._SEPARATORS:
                 stdin_from_pipeline = token == "|"
@@ -1442,6 +1519,13 @@ class CommandPolicy:
                 if not token:
                     continue
 
+            # A program named by a backquoted substitution runs what it
+            # prints.
+
+            if re.match(r"(?:[A-Za-z_]\w*=\S*\s+)*`", token):
+                danger = danger or ("name the program literally: a program named by a "
+                                    "substitution runs what it prints, which this cannot read.")
+
             # A stage whose quoting does not close cannot be read, and what
             # cannot be read does not run.
 
@@ -1495,13 +1579,24 @@ class CommandPolicy:
             if not argv:
                 continue
 
-            # In a script handed to a shell, a program that is an expansion
-            # runs what it expands to, unseen.
+            # A program that is an expansion runs what it expands to, unseen:
+            # in a script handed to a shell, and in the command itself, which
+            # is a script handed to bash. A variable the command assigned a
+            # literal value names that program, and is judged as it.
 
-            if depth and argv[0].startswith("$"):
-                danger = danger or (f"'{argv[0]}' runs a program this cannot read, so the "
-                                    f"pipeline that contains it cannot run.")
-                continue
+            if argv == ("$",):
+                continue                  # the `$` of `$(...)`, judged at its `(`
+
+            if argv[0].startswith("$"):
+                program = None if depth else self._literal_program(argv[0], command)
+
+                if not program:
+                    danger = danger or (f"name the program literally: '{argv[0]}' runs a "
+                                        f"program this cannot read, so the pipeline that "
+                                        f"contains it cannot run.")
+                    continue
+
+                argv = (program, *argv[1:])
 
             binary = Path(argv[0]).name
 
@@ -1583,6 +1678,21 @@ class CommandPolicy:
         "command": ({"-p"}, ()),
         "time": ({"-p"}, ()),
         "builtin": (set(), ()),
+        "stdbuf": (set(), ("-i", "--input", "-o", "--output", "-e", "--error")),
+        "setsid": ({"-c", "--ctty", "-f", "--fork", "-w", "--wait"}, ()),
+        "taskset": ({"-a", "--all-tasks", "-c", "--cpu-list"}, ()),
+        "ionice": ({"-t", "--ignore"}, ("-c", "--class", "-n", "--classdata")),
+        "chrt": ({"-a", "--all-tasks", "-b", "--batch", "-d", "--deadline", "-f", "--fifo",
+                  "-i", "--idle", "-o", "--other", "-r", "--rr", "-R", "--reset-on-fork",
+                  "-v", "--verbose"},
+                 ("-T", "--sched-runtime", "-P", "--sched-period", "-D", "--sched-deadline")),
+        "flock": ({"-s", "--shared", "-x", "-e", "--exclusive", "-n", "--nb", "--nonblock",
+                   "-o", "--close", "-F", "--no-fork", "--verbose"},
+                  ("-w", "--wait", "--timeout", "-E", "--conflict-exit-code")),
+        "prlimit": ({"--noheadings", "--raw", "--verbose"},
+                    ("--as", "--core", "--cpu", "--data", "--fsize", "--locks", "--memlock",
+                     "--msgqueue", "--nice", "--nofile", "--nproc", "--rss", "--rtprio",
+                     "--rttime", "--sigpending", "--stack")),
         "xargs": ({"-0", "--null", "-r", "--no-run-if-empty", "-t", "--verbose", "-x",
                    "--exit", "-o", "--open-tty"},
                   ("-n", "--max-args", "-L", "--max-lines", "-P", "--max-procs", "-s",
@@ -1590,6 +1700,28 @@ class CommandPolicy:
                    "--replace")),
     }
     _LAUNCHERS = frozenset(_LAUNCHER_OPTIONS)
+
+    # Operands a launcher takes before the command it runs: taskset's mask or
+    # CPU list, chrt's priority, flock's lock file.
+
+    _LAUNCHER_OPERANDS = {"taskset": 1, "chrt": 1, "flock": 1}
+
+    # Options that make a launcher act on another process, or run a shell
+    # script, instead of the command that follows: what runs is not read.
+
+    _LAUNCHER_REFUSED = {
+        "taskset": {"-p", "--pid"},
+        "chrt": {"-p", "--pid", "-m", "--max"},
+        "ionice": {"-p", "--pid", "-P", "--pgid", "-u", "--uid"},
+        "prlimit": {"-p", "--pid", "-o", "--output"},
+        "flock": {"-u", "--unlock", "-c", "--command"},
+    }
+
+    # prlimit's resource options print the limit when given no value, so
+    # only the attached form (`--nofile=1024`) sets one.
+
+    _ATTACHED_ONLY = frozenset({"prlimit"})
+
     _SCRIPT_SHELLS = frozenset({"bash", "sh", "dash", "ash", "ksh", "mksh", "zsh"})
     _MAX_UNWRAP = 4
     _DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
@@ -1620,6 +1752,12 @@ class CommandPolicy:
             if name == "command" and option in ("-v", "-V"):
                 return "argv", tuple(argv)
 
+            if option in self._LAUNCHER_REFUSED.get(name, ()):
+                return "", f"{name} {option}"
+
+            if option in valued and name in self._ATTACHED_ONLY:
+                return "", f"{name} {option} without a value"
+
             if option in valued and rest:
                 rest.pop(0)
             elif not (option in flags
@@ -1637,7 +1775,12 @@ class CommandPolicy:
         while name == "env" and rest and self._ASSIGNMENT.match(rest[0]):
             rest.pop(0)
 
-        return "argv", tuple(rest) if rest else tuple(argv)
+        operands = self._LAUNCHER_OPERANDS.get(name, 0)
+
+        if len(rest) <= operands:
+            return "argv", tuple(argv)
+
+        return "argv", tuple(rest[operands:])
 
     def _shell_script(self, argv: Sequence[str], raw: str = "") -> "tuple[str, object]":
         """The script of `bash -c SCRIPT`; any other use of the shell unchanged.

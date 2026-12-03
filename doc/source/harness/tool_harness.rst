@@ -89,7 +89,12 @@ Decision layer — *what may run at all*
    * - ``CommandPolicy.classify()``
      - Classifies a command into a ``CommandAssessment``:
        ``READ_ONLY``, ``WORKSPACE_MUTATING``, ``SHELL_COMPLEX`` or
-       ``DANGEROUS``.
+       ``DANGEROUS``.  The read-only programs are an allowlist, which a
+       deployment extends with its own observers through
+       ``SPEAR_OBSERVE_COMMANDS``: programs that read the workspace and write
+       only under ``$TMPDIR``, such as a build-system query or an emulator
+       that runs a test program.  They then run in ``SAFE`` like ``grep``, so
+       the model can observe a result instead of deducing it.
    * - ``CommandPolicy.authorize()`` → ``AuthorizationResult``
      - The outcome: the granted capabilities, or a terminal ``denied`` /
        ``cancelled`` result; in ``ASK`` the confirmation is asked here.

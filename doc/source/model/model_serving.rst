@@ -21,8 +21,8 @@ turns the deployment's ``config/server.conf`` into this command line:
 
    llama-server
        --model <runtime>/models/gguf/Qwen3.8-27B-Q8_0.gguf
-       --ctx-size 262144
-       --parallel 1
+       --ctx-size 786432
+       --parallel 3
        --n-gpu-layers 99
        --flash-attn on
        --cache-type-k q8_0  --cache-type-v q8_0
@@ -48,8 +48,10 @@ The flags that matter
 ``--cache-type-k q8_0 --cache-type-v q8_0``
    Quantised KV cache.  Buys context length at a small quality cost.
 
-``--ctx-size 262144``
-   The length the model was trained at.  A window past it is served with YaRN:
+``--ctx-size 786432`` with ``--parallel 3``
+   ``llama-server`` divides the context between its slots, so this is three
+   slots of 262144 tokens each, the length the model was trained at.  A slot
+   longer than that would be served with YaRN:
    ``serve.sh`` adds the RoPE scaling and overrides the GGUF's
    ``context_length`` when ``SPEAR_SERVER_CTX`` exceeds
    ``SPEAR_SERVER_NATIVE_CTX``, because ``llama-server`` otherwise caps each
@@ -59,9 +61,12 @@ The flags that matter
    (10 000 by default) so a single verbose build log cannot evict the
    conversation.
 
-``--parallel 1``
-   One slot.  This is a single-user assistant; concurrency would only fragment
-   the KV cache.
+``--parallel``
+   Concurrent sessions.  Three slots let several people, or a benchmark and a
+   person, use the server at once: each runs at about 28 tokens/s instead of
+   38 for one slot alone, for about 84 tokens/s in all, and the card keeps
+   room to spare (about 57 GB of 96).  Set ``SPEAR_SERVER_CTX`` to the number
+   of slots times the per-slot window, since the context is shared.
 
 The launcher holds no flag values
 =================================

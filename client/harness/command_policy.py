@@ -167,6 +167,18 @@ class CommandPolicy:
     _VERSIONED_INTERPRETER = re.compile(
         r"(?:python|pypy|perl|ruby|lua|php|tclsh|node)\d[\d.]*")
 
+    # These run code the stage does not show: eval its arguments joined into
+    # a script, coproc a command in the background, trap a handler later.
+    # Wrapped in a compound command they passed as unknown programs, with
+    # write, and the `rm` they carried was never judged. Their arguments are
+    # not read here (eval concatenates and expands them first), so they are
+    # refused, naming the way out.
+
+    _DEFERRED_RUNNERS = frozenset({"eval", "coproc", "trap"})
+    _DEFERRED_HINT = (
+        "run the command itself as its own stage, where it is judged as "
+        "written: '{name}' runs code this cannot read, so it is refused")
+
     # An awk program that starts a command runs what this cannot read.
 
     _AWK_BINS = frozenset({"awk", "gawk", "mawk", "nawk"})
@@ -726,6 +738,9 @@ class CommandPolicy:
         if self._syntax_check(argv):
             return ""
 
+        if binary in self._DEFERRED_RUNNERS:
+            return self._DEFERRED_HINT.format(name=binary)
+
         if not self._is_module_test_run(argv) and (
                 self._runs_code(binary)
                 or ("/" in argv[0] and not self._is_workspace_program(argv[0]))):
@@ -889,10 +904,13 @@ class CommandPolicy:
         return CommandClassification.READ_ONLY
 
     # A literal assignment: `F=x`, `F='x'`. A value built from a substitution
-    # is not known before the command runs.
+    # is not known before the command runs: the unquoted form needs at least
+    # one character, and every form must end the word. With zero characters
+    # allowed, `F=$(echo x)` read as `F=""`, and `>> $F` then earned write.
 
     _LITERAL_ASSIGNMENT = re.compile(
-        r"(?:^|[\s;&|(])([A-Za-z_]\w*)=(?:'([^']*)'|\"([^\"$`]*)\"|([^\s;&|()<>'\"$`]*))")
+        r"(?:^|[\s;&|(])([A-Za-z_]\w*)=(?:'([^']*)'|\"([^\"$`]*)\"|([^\s;&|()<>'\"$`]+))"
+        r"(?=$|[\s;&|()<>])")
 
     @classmethod
     def _writes_via_redirection(cls, command: str) -> bool:
@@ -923,8 +941,10 @@ class CommandPolicy:
 
         # A `>` inside quotes is text, not an operator: `grep "chip->ops"`
         # read as a redirection to `ops"` cost a read-only search the tree.
+        # Nor is `\>`, a literal character; `\\>` is an escaped backslash
+        # followed by a real redirection, and stays one.
 
-        for match in re.finditer(r"(?<![=])\d*>{1,2}\|?(&?)\s*([^\s;|&()<>]*)",
+        for match in re.finditer(r"(?<![=])(?<!(?<!\\)\\)\d*>{1,2}\|?(&?)\s*([^\s;|&()<>]*)",
                                  _mask_quoted(command)):
             duplicate, _ = match.groups()
             start, end = match.span(2)
@@ -939,10 +959,13 @@ class CommandPolicy:
 
             variable = re.match(r"\$(?:\{(\w+)\}|(\w+))", target)
 
+            # An empty value leaves the destination unknown: bash refuses the
+            # redirection as ambiguous and writes nothing.
+
             if variable:
                 name = variable.group(1) or variable.group(2)
 
-                if name in values:
+                if values.get(name):
                     target = values[name] + target[variable.end():]
 
             if target not in cls._REDIRECT_SINKS:
@@ -1139,6 +1162,44 @@ class CommandPolicy:
         parts.append("".join(current))
 
         return parts
+
+    @staticmethod
+    def _without_backquotes(token: str) -> str:
+        """`token` with each backquoted substitution replaced by one word.
+
+        Their bodies are judged on their own (`_substitutions`). Left in the
+        stage, shlex split them at their spaces: `` F=`echo x` `` read as the
+        assignment `F=`echo` followed by a program named `x``, an unknown
+        program granted write, which `>> $F` then used.
+        """
+        out, quote, index = [], "", 0
+
+        while index < len(token):
+            char = token[index]
+
+            if char == "\\" and quote != "'":
+                out.append(token[index:index + 2])
+                index += 2
+
+                continue
+
+            if char in "'\"" and quote in ("", char):
+                quote = "" if quote else char
+            elif char == "`" and quote != "'":
+                end = index + 1
+
+                while end < len(token) and token[end] != "`":
+                    end += 2 if token[end] == "\\" else 1
+
+                out.append("_")
+                index = end + 1
+
+                continue
+
+            out.append(char)
+            index += 1
+
+        return "".join(out)
 
     @staticmethod
     def _substitutions(command: str) -> "list[str] | None":
@@ -1385,7 +1446,7 @@ class CommandPolicy:
             # cannot be read does not run.
 
             try:
-                argv = tuple(shlex.split(token, posix=True))
+                argv = tuple(shlex.split(self._without_backquotes(token), posix=True))
             except ValueError:
                 danger = danger or (f"its quoting cannot be read ({token[:40]!r}): "
                                     f"close every quote, or write the text with write_file.")
@@ -1521,6 +1582,7 @@ class CommandPolicy:
         "exec": ({"-c", "-l", "-cl", "-lc"}, ("-a",)),
         "command": ({"-p"}, ()),
         "time": ({"-p"}, ()),
+        "builtin": (set(), ()),
         "xargs": ({"-0", "--null", "-r", "--no-run-if-empty", "-t", "--verbose", "-x",
                    "--exit", "-o", "--open-tty"},
                   ("-n", "--max-args", "-L", "--max-lines", "-P", "--max-procs", "-s",
@@ -2005,6 +2067,10 @@ class CommandPolicy:
         if self._syntax_check(argv):
             return self._assessment(command, argv, CommandClassification.READ_ONLY,
                                     capabilities=(Capability.FILESYSTEM_READ,))
+
+        if binary in self._DEFERRED_RUNNERS:
+            return self._assessment(command, argv, CommandClassification.DANGEROUS,
+                                    self._stage_danger(argv, 0))
 
         if binary in self._AWK_BINS and self._stage_danger(argv, 0):
             return self._assessment(command, argv, CommandClassification.DANGEROUS,

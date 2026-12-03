@@ -928,6 +928,28 @@ class StageAndRedirectionParsingTests(unittest.TestCase):
         self.assertFalse(self.writes("echo P >> $UNSET"))
         self.assertFalse(self.writes("F=/dev/null; echo P > $F"))
 
+    def test_a_computed_or_empty_value_earns_no_write(self):
+        # Read as an empty literal, a substitution resolved `$F` to "", which
+        # counted as a known file and handed the command a writable tree.
+
+        for command in ("F=$(echo out.txt); echo x >> $F", "F=`echo out.txt`; echo x >> $F",
+                        "F=out.txt$(echo x); echo x >> $F", 'F=""; echo x >> $F',
+                        "F=''; echo x > $F", "echo x >> $F"):
+            with self.subTest(command=command):
+                self.assertFalse(self.writes(command))
+                self.assertEqual(CommandPolicy._redirect_targets(command), ["$F"])
+
+        self.assertEqual(CommandPolicy._redirect_targets("F=out.txt; echo x >> $F"), ["out.txt"])
+
+    def test_a_backquoted_value_is_one_word_and_its_body_is_judged(self):
+        self.assertFalse(self.writes("F=`echo out.txt`; echo x"))
+        self.assertEqual(self.policy.classify("F=`rm -rf src`").classification,
+                         CommandClassification.DANGEROUS)
+
+    def test_an_escaped_angle_bracket_is_text(self):
+        self.assertFalse(self.writes("echo hi \\> out.txt"))
+        self.assertEqual(CommandPolicy._redirect_targets("echo a\\\\>f"), ["f"])
+
     def test_builds_and_tests_are_told_from_other_writers(self):
         for command in ("make -j8", "cd linux && make 2>&1 | tail", ". ./env.sh && bitbake rootfs",
                         "./scripts/build.sh -c rootfs", "ib-build.sh", "cmake --build build",
@@ -1058,3 +1080,40 @@ class ObserveCommandsTests(unittest.TestCase):
                 os.environ.pop("SPEAR_OBSERVE_COMMANDS", None)
             else:
                 os.environ["SPEAR_OBSERVE_COMMANDS"] = previous
+
+
+class DeferredRunnerTests(unittest.TestCase):
+    """eval, coproc and trap run code their stage does not show."""
+
+    def setUp(self):
+        self.policy = CommandPolicy()
+
+    def test_refused_inside_a_compound_command(self):
+        # Wrapped this way they passed as unknown programs, with write, and
+        # the removal they carried was never judged.
+
+        for command in ('true; eval "rm -rf src"', "true; coproc rm -rf src",
+                        'true; trap "rm -rf src" EXIT', "ls | eval rm",
+                        'cd src && eval "rm -rf x"', 'true; builtin eval "rm -rf src"'):
+            with self.subTest(command=command):
+                assessment = self.policy.classify(command)
+
+                self.assertEqual(assessment.classification, CommandClassification.DANGEROUS)
+                self.assertIn("run the command itself", assessment.reason)
+                self.assertFalse(self.policy.authorize(assessment, ExecutionMode.AUTO).allowed)
+
+    def test_refused_alone_naming_the_way_out(self):
+        for command in ('eval "rm -rf src"', "coproc rm -rf src", 'trap "rm -rf src" EXIT'):
+            with self.subTest(command=command):
+                assessment = self.policy.classify(command)
+
+                self.assertEqual(assessment.classification, CommandClassification.DANGEROUS)
+                self.assertTrue(assessment.reason.startswith("run the command itself"))
+
+    def test_a_sourced_script_and_builtin_stay_usable(self):
+        # What a sourced script or a Makefile evaluates is not judged here.
+
+        self.assertNotEqual(self.policy.classify(". ./env.sh && make").classification,
+                            CommandClassification.DANGEROUS)
+        self.assertNotEqual(self.policy.classify("builtin cd src && ls").classification,
+                            CommandClassification.DANGEROUS)

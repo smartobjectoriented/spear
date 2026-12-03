@@ -422,11 +422,14 @@ def main():
              line (returns fast), but once more lines are pending (a paste) we
              widen the gap to 0.4 s and keep reading until it drains."""
         first = input(PROMPT)
-
-        if not sys.stdin.isatty():
-            return first.strip()
-
         PSTART, PEND = "\x1b[200~", "\x1b[201~"
+
+        # A pipe has no paste timing to go by, so a line is a message, unless
+        # the writer brackets a multi-line one with the paste markers: that is
+        # how a driving process (cli/chatgpt_bridge.py) sends one whole.
+
+        if not sys.stdin.isatty() and PSTART not in first:
+            return first.strip()
 
         if PSTART in first:                          # ── A) bracketed paste
             buf = first.split(PSTART, 1)[1]

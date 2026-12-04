@@ -975,6 +975,11 @@ def main():
 
             continue
 
+        # Said before anything is prepared: the retrieval, the context
+        # selection and the planning call come first, and on a piped session
+        # nothing else showed for them until the model's own spinner.
+        print(f"{C_DIM}  ⎿  Preparing request…{C_RST}", flush=True)
+
         # 30 rounds was the figure that cut a turn one step short of its own
         # last step: the model had written the chapter and still owed the
         # toctree line when the budget ended. A round is one model call with

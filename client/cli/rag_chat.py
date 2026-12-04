@@ -406,7 +406,8 @@ def main():
     except Exception:                                # noqa: BLE001
         n_mem = 0
 
-    banner(collection, history, n_rules, model_name, n_mem)
+    banner(collection, history, n_rules, model_name, n_mem,
+           thinking=getattr(backend, "thinking_label", None))
     legacy = legacy_notes_notice()
 
     if legacy:

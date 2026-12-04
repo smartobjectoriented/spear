@@ -88,6 +88,11 @@ Endpoint and model
      - sampling temperature (default 0.25)
    * - ``--max-tokens`` · ``SPEAR_MAX_TOKENS``
      - cap on one reply
+   * - ``--thinking`` · ``SPEAR_THINKING``
+     - ``unrestricted`` (default), ``off`` or ``bounded``: the model's
+       reasoning in coding-core calls (:doc:`/model/backends`)
+   * - ``--thinking-budget`` · ``SPEAR_THINKING_BUDGET``
+     - reasoning tokens per model call, with ``bounded`` only; no default
    * - ``SPEAR_RESPONSE_MAX_TOKENS``
      - cap on one model response of a coding turn, reasoning included
        (default 49152); a response cut there is retried and then reported as

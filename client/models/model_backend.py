@@ -19,6 +19,8 @@ from typing import Callable, Literal, Mapping, Protocol, Sequence
 import httpx
 from openai import APIConnectionError, APIStatusError, APITimeoutError
 
+from models.thinking import ThinkingConfigurationError, ThinkingPolicy
+
 
 class ModelBackendConfigurationError(RuntimeError):
     """A provider cannot be used before a local configuration prerequisite."""
@@ -164,6 +166,7 @@ class OpenAICompatibleBackend:
         temperature: float | None = None,
         max_tokens: int | None = None,
         sleep_fn: Callable[[float], None] = time.sleep,
+        thinking: ThinkingPolicy | None = None,
     ):
         self.client = client
         self.model = model or os.environ.get("SPEAR_MODEL_NAME", "qwen3")
@@ -174,6 +177,13 @@ class OpenAICompatibleBackend:
             os.environ.get("SPEAR_MAX_TOKENS", "8192")
         )
         self._sleep = sleep_fn
+
+        try:
+            self.thinking = thinking or ThinkingPolicy.from_env()
+        except ThinkingConfigurationError as exc:
+            raise ModelBackendConfigurationError(str(exc)) from None
+
+        self.thinking_label = self.thinking.describe()
 
     def _sampling(self) -> dict[str, object]:
         """The sampling fields sent with each request.
@@ -201,7 +211,8 @@ class OpenAICompatibleBackend:
         """The agent core's call: its own history, Hermes' request shape."""
         return complete_raw_messages(self.client, model=self.model, messages=messages,
                                      tools=tools, max_tokens=max_tokens,
-                                     on_token=on_token, sleep=self._sleep)
+                                     on_token=on_token, sleep=self._sleep,
+                                     thinking=self.thinking)
 
     def discover_model_name(self) -> str | None:
         try:
@@ -399,7 +410,8 @@ class RawTurn:
 
 def complete_raw_messages(client, *, model: str, messages, tools, max_tokens: int,
                           on_token=None, sleep=time.sleep,
-                          timeout: float = 1800.0, attempts: int = 3) -> RawTurn:
+                          timeout: float = 1800.0, attempts: int = 3,
+                          thinking=None) -> RawTurn:
     """One streamed chat completion with exactly the given messages.
 
     The request is the one Hermes Agent sends a custom OpenAI-compatible
@@ -410,12 +422,20 @@ def complete_raw_messages(client, *, model: str, messages, tools, max_tokens: in
     retried up to `attempts` times with Hermes' jittered backoff (2 s base,
     doubling, 60 s cap, up to 50% jitter; agent/retry_utils.py). A server
     still loading its model is waited for, as SPEAR always has.
+
+    The one addition is the operator's thinking profile, which says nothing
+    when it is unrestricted.
     """
     import random
 
+    thinking = thinking or ThinkingPolicy()
     kwargs = {"model": model, "messages": list(messages), "max_tokens": max_tokens,
               "stream": True, "stream_options": {"include_usage": True},
               "timeout": timeout}
+    fields = thinking.request_fields()
+
+    if fields:
+        kwargs["extra_body"] = dict(fields)
 
     if tools:
         kwargs["tools"] = list(tools)
@@ -616,6 +636,21 @@ class AnthropicBackend:
         self.max_tokens = max_tokens if max_tokens is not None else int(
             os.environ.get("SPEAR_MAX_TOKENS", "8192")
         )
+
+        # Every request here disables thinking; a budget it cannot apply is
+        # refused rather than dropped.
+
+        try:
+            thinking = ThinkingPolicy.from_env()
+        except ThinkingConfigurationError as exc:
+            raise ModelBackendConfigurationError(str(exc)) from None
+
+        if thinking.profile == "bounded":
+            raise ModelBackendConfigurationError(
+                "SPEAR_THINKING=bounded is not supported by the Anthropic backend, "
+                "whose requests disable thinking: use off or unrestricted")
+
+        self.thinking_label = "off (this backend disables thinking)"
 
         # What the previous call sent, kept only to recognise what repeats.
         # A first call marks nothing: there is no prior turn to compare

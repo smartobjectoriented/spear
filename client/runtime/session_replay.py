@@ -117,6 +117,10 @@ class RecordingBackend:
     def max_tokens(self):
         return getattr(self.inner, "max_tokens", None)
 
+    @property
+    def thinking_label(self):
+        return getattr(self.inner, "thinking_label", None)
+
     def complete(self, **kwargs):
         turn = self.inner.complete(**kwargs)
 

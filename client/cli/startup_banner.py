@@ -339,7 +339,17 @@ def _corpus_summary(corpora):
     return f"{total} chunks across {len(corpora)} corpora ({names})"
 
 
-def banner(collection, history, n_rules, model_name, n_mem=0):
+def thinking_row():
+    """The thinking profile every core call is sent with, as configured."""
+    from models.thinking import ThinkingConfigurationError, ThinkingPolicy
+
+    try:
+        return ThinkingPolicy.from_env().describe()
+    except ThinkingConfigurationError as exc:
+        return f"invalid ({exc})"
+
+
+def banner(collection, history, n_rules, model_name, n_mem=0, thinking=None):
     cwd = os.getcwd()
     home = os.path.expanduser("~")
 
@@ -347,7 +357,7 @@ def banner(collection, history, n_rules, model_name, n_mem=0):
         cwd = "~" + cwd[len(home):]
 
     rows = [
-        f"{C_DIM}model:{C_RST}    {model_name} + RAG",
+        f"{C_DIM}model:{C_RST}    {model_name} + RAG   {C_DIM}thinking:{C_RST} {thinking or thinking_row()}",
         f"{C_DIM}corpus:{C_RST}   {session_workspace.PROJECT}  {C_DIM}·{C_RST}  "
         + (_corpus_summary(collection) if collection else "no RAG")
         + f"  {C_DIM}·{C_RST}  {n_rules} rules",

@@ -200,6 +200,38 @@ model's thinking mode. ``SPEAR_SAMPLING=server`` sends none of them, so the
 server's own configuration applies — which is what the coding core always
 does.
 
+Thinking
+********
+
+How much the model may reason before it answers is the operator's choice,
+made per session with ``--thinking`` (``SPEAR_THINKING``). It applies to every
+call of the :term:`coding core`:
+
+``unrestricted`` (default)
+   The request says nothing about thinking; the server's chat template and
+   configuration decide. This is SPEAR's behaviour before the setting existed.
+
+``off``
+   The chat template's ``enable_thinking`` is set to false: the model answers
+   or calls a tool without reasoning first.
+
+``bounded``
+   ``thinking_budget_tokens`` is sent with every call, and llama.cpp closes the
+   reasoning once that many tokens are spent; the answer or the tool call
+   follows it. The budget is ``--thinking-budget`` (``SPEAR_THINKING_BUDGET``)
+   and has no default: ``bounded`` without a budget does not start.
+
+The budget bounds the reasoning of one call. It is neither the reply cap
+(``SPEAR_RESPONSE_MAX_TOKENS``, reasoning and answer together, whose cut is
+reported as truncated) nor the context window. A profile that cannot be
+applied — an unknown name, a budget without ``bounded``, ``bounded`` on the
+Anthropic backend, whose requests always disable thinking — stops the session
+at startup instead of being replaced by another. The startup banner names the
+profile in force.
+
+The normative and general runtime is not concerned: it disables thinking
+unless ``SPEAR_SAMPLING=server`` (`Sampling`_).
+
 Recording and replaying
 ***********************
 

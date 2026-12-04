@@ -55,7 +55,7 @@ class MachineStandard(unittest.TestCase):
             self.assertTrue(standard_session.governs_this_corpus(self.arm))
 
     def test_a_project_s_declared_standards_still_decide(self):
-        with self.project("infrabase", {"standards": ["NIST-RS274NGC"]}, registered=True):
+        with self.project("buildsys", {"standards": ["NIST-RS274NGC"]}, registered=True):
             self.assertFalse(standard_session.governs_this_corpus(self.arm))
 
     def test_an_operator_selection_binds_an_unregistered_tree(self):

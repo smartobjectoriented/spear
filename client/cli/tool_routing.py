@@ -33,7 +33,7 @@ from cli.tool_handlers import (
     _registered_remember, _registered_save_skill,
     _registered_search_corpus, _registered_search_history,
     _registered_search_internet, _registered_write_file, _workspace_label,
-    _write_gate_closed,
+    _write_gate_closed, turn_restriction,
 )
 
 
@@ -164,15 +164,14 @@ def coding_host(agent_context, cache, record):
     def run(command, script, timeout, output_chars):
         ctx = context()
 
+        restriction = turn_restriction(ctx)
+
         with LIVENESS.bounded(timeout + 30):
             result = run_cmd_result(
                 command, need_confirm=False, cancellation=ctx.cancellation,
                 exec_cmd=script, timeout=timeout, output_chars=output_chars,
-                cwd=command_cwd[0],
-                execution_mode=(ExecutionMode.SAFE
-                                if ctx.read_only or _write_gate_closed(ctx)
-                                or ctx.role in {"explorer", "reviewer", "planning"}
-                                else None))
+                cwd=command_cwd[0], restriction=restriction,
+                execution_mode=ExecutionMode.SAFE if restriction[0] else None)
         status = {"ok": "ok", "failed": "ok", "denied": "denied",
                   "cancelled": "cancelled", "timeout": "timeout"}.get(result.status, "error")
 
@@ -438,7 +437,8 @@ def _execution_context(agent_context, cache, *, task_id=None, trace=None,
                     else None),
         metadata={"standard_binding": getattr(agent_context, "standard_binding", None),
                   "tool_call_id": tool_call_id,
-                  "execution_core": getattr(agent_context, "execution_core", "legacy")},
+                  "execution_core": getattr(agent_context, "execution_core", "legacy"),
+                  "read_only_reason": getattr(agent_context, "read_only_reason", "")},
     )
 
     return execution_context

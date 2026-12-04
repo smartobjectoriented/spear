@@ -429,6 +429,10 @@ class TaskController:
         context.tools = view.definitions
         context.read_only = view.read_only
         context.advisory = view.advisory
+        context.read_only_reason = (
+            getattr(self.tool_exposure_policy, "read_only_reason",
+                    lambda _objective: "")(request.objective)
+            if view.read_only else "")
 
         if request.role_aware_tools:
             self._record_toolset(request, context, view)

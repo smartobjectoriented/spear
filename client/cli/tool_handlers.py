@@ -346,8 +346,10 @@ def _registered_command(context, command):
         return _classified_handler_result(settled)
 
     reads_before = set(context.cache.get(READ_PATHS, set()))
+    restriction = turn_restriction(context)
     command_result = run_cmd_result(
         cmd, need_confirm=False, cancellation=context.cancellation,
+        restriction=restriction,
         # The read-only roles have always run this way. A turn the USER told
         # not to change anything now does too: dropping the write tools from
         # the view is not enough on its own, because bash can write with
@@ -358,11 +360,7 @@ def _registered_command(context, command):
         # own: a turn refused an edit reached for `sed -i` within two rounds,
         # which is the same write through a different door. SAFE closes the
         # door rather than the doorway.
-        execution_mode=(ExecutionMode.SAFE
-                        if context.read_only
-                        or _write_gate_closed(context)
-                        or context.role in {"explorer", "reviewer", "planning"}
-                        else None),
+        execution_mode=ExecutionMode.SAFE if restriction[0] else None,
     )
 
     result = command_result_text(command_result)
@@ -1077,6 +1075,28 @@ def _registered_search_history(context, args):
 WORK_PHASE = object()
 
 
+def turn_restriction(context):
+    """Why this turn's commands run without workspace write: (kind, reason).
+
+    kind is "role", "request" or "gate", or "" when nothing restricts the
+    turn and the session's own mode decides. The reason is what a refusal
+    quotes, so that it never blames the launch mode for a turn's limit.
+    """
+    role = getattr(context, "role", "main")
+
+    if role in {"explorer", "reviewer", "planning"}:
+        return "role", f"the {role} role only reads"
+
+    if getattr(context, "read_only", False):
+        reason = (getattr(context, "metadata", None) or {}).get("read_only_reason")
+        return "request", reason or "the request prohibits changes"
+
+    if _write_gate_closed(context):
+        return "gate", "the investigation gate has not opened yet"
+
+    return "", ""
+
+
 def _write_gate_closed(context):
     """Is the turn's lifecycle still holding the writes back?
 
@@ -1322,8 +1342,8 @@ NETWORK_ENABLED = "--no-network" not in sys.argv[1:]
 READ_ONLY_VIOLATIONS = object()
 READ_ONLY_REFUSAL = (
     "The user explicitly requested a read-only task. Do not try another way "
-    "to modify or test the file. Answer the original question using the "
-    "evidence already collected."
+    "to modify the file. Answer the original question using the evidence "
+    "already collected."
 )
 
 ADVISORY_REFUSAL = (

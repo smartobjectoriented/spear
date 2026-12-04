@@ -827,8 +827,35 @@ def _session_cleanup(cmd, cwd):
     return tuple(targets), ""
 
 
+def _restricted_refusal(result, missing, restriction):
+    """A refusal that names the turn's limit, not the session's launch mode.
+
+    The capability hint offers --ask or --auto, which a session launched
+    --auto already has: the model was told to ask for a mode it was in, and
+    the operator saw a banner that contradicted the refusal.
+    """
+    kind, reason = restriction
+    names = ", ".join(sorted(capability.value for capability in missing))
+    advice = {
+        "request": ("Do not try another spelling of the change: answer with "
+                    "what you found and what you would change. A test run "
+                    "(pytest, python3 -m unittest) still runs, with the trees "
+                    "read-only. A later request that does not prohibit changes "
+                    "can make them."),
+        "gate": ("Writes open once the planned change is recorded and its "
+                 "sources read; continue the investigation first."),
+        "role": "Report what you found to the main agent instead.",
+    }.get(kind, "")
+
+    return replace(result, summary=(
+        f"required capabilities are not allowed: {names} for this turn, "
+        f"because {reason}. The session's {EXECUTION_MODE.value} mode does not "
+        f"lift a limit the turn itself set. {advice}").rstrip())
+
+
 def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=None,
-                   exec_cmd=None, timeout=None, output_chars=None, cwd=None):
+                   exec_cmd=None, timeout=None, output_chars=None, cwd=None,
+                   restriction=("", "")):
     """Return the security substrate's structured command result.
 
     `cmd` is what is classified and authorised. `exec_cmd`, when given, is
@@ -836,7 +863,9 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
     (the terminal's carried-over session), never anything the policy did not
     judge -- and judged as the script it runs in. `timeout` replaces the
     sandbox's default for this call. `cwd` is where the command starts, for
-    reading the relative paths it names.
+    reading the relative paths it names. `restriction` is the turn's own
+    limit, (kind, reason) from tool_handlers.turn_restriction, when
+    `execution_mode` narrows the session's mode for it.
     """
     # The coding core's control plane answers gateway commands before they
     # get here. One that arrives anyway came from a runtime that has no
@@ -852,6 +881,22 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
                   else COMMAND_POLICY.classify(cmd))
     authorization = COMMAND_POLICY.authorize(assessment, mode,
                                                approve=confirm)
+    missing = (assessment.required_capabilities
+               - COMMAND_POLICY.available_capabilities(mode))
+    read_only_test = False
+
+    # A turn told not to change anything may still run the tests it asked
+    # for: under the session's own mode, with the trees mounted read-only, so
+    # the run can change nothing the prohibition covers.
+
+    if (not authorization.allowed and restriction[0] == "request"
+            and EXECUTION_MODE != ExecutionMode.SAFE
+            and missing <= {Capability.WORKSPACE_WRITE}
+            and write_protection.is_test_run(cmd)):
+        widened = COMMAND_POLICY.authorize(assessment, EXECUTION_MODE, approve=confirm)
+
+        if widened.allowed:
+            authorization, read_only_test = widened, True
 
     # A command that only removes what this session created gets the
     # authority delete_file has, no more (provenance.py): every object it
@@ -908,11 +953,16 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
                 required_capabilities=assessment.required_capabilities,
                 granted_capabilities=authorization.granted_capabilities)
 
+        if (restriction[0] and missing and authorization.result.status == "denied"
+                and assessment.classification != CommandClassification.DANGEROUS
+                and missing <= COMMAND_POLICY.available_capabilities(EXECUTION_MODE)):
+            return _restricted_refusal(authorization.result, missing, restriction)
+
         return authorization.result
 
     granted_capabilities = authorization.granted_capabilities
 
-    if authored:
+    if authored or read_only_test:
         granted_capabilities = granted_capabilities - {Capability.WORKSPACE_WRITE}
 
     builds = COMMAND_POLICY.builds(cmd)

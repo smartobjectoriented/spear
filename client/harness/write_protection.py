@@ -407,6 +407,12 @@ def started() -> float:
     return _STARTED
 
 
+def is_test_run(command: str) -> bool:
+    """Does the command run a test runner (pytest, unittest)?"""
+
+    return any(word in _TEST_RUNNERS for word in _words(command))
+
+
 def authored_test_modules(command: str, roots, *, cwd: str | None = None,
                           aliases=None) -> tuple[str, ...]:
     """The modules a test run imports that changed since SPEAR started.

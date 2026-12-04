@@ -187,6 +187,8 @@ class AgentContext:
     #: one. Same boundary; the refusals say so instead of citing a
     #: prohibition the user never wrote.
     advisory: bool = False
+    #: What in the request made the turn read-only, quoted in refusals.
+    read_only_reason: str = ""
 
     #: How this tree builds and tests itself, and where it lives. A writing
     #: turn is not finished until these pass; without them the harness can

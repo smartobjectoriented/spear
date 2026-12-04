@@ -22,7 +22,8 @@ from harness.tool_registry import (CODING_TOOL_NAMES, ToolCategory, ToolMutabili
 READ_ONLY_RULE_ID = "task:read_only"
 READ_ONLY_RULE = (
     "READ-ONLY TASK: The user explicitly prohibited changes. Do not edit, "
-    "repair, compile, or run tests. Gather only the evidence needed to answer "
+    "repair or compile. Run tests only if the user asked for them: they run "
+    "with the trees read-only. Gather only the evidence needed to answer "
     "the stated question, then answer immediately."
 )
 
@@ -126,10 +127,22 @@ class ToolExposurePolicy:
     # Evaluated BEFORE _MUTATION, which would otherwise find the word
     # "editing" inside "without editing" and conclude the opposite.
 
+    #
+    # "read-only" is the task's own mode only when nothing names a thing it
+    # describes: "read-only" alone, "a read-only pass", "stay read-only". The
+    # MCP "read-only methods" or "the read-only command `watch`" describe an
+    # object, and a request to implement one is a writing task.
+
     _GENERIC_OBJECT = (r"(?:\s+(?:any\s+)?(?:files?|anything|the\s+"
                        r"(?:code|files?|repository|repo|tree|workspace|project)))?")
+    _TASK_NOUN = (r"(?:pass|task|review|investigation|analysis|audit|mode|session|"
+                  r"turn|run|inspection|access|question|request|look|check|"
+                  r"exploration|survey|diagnosis|assessment|answer)e?s?")
     _READ_ONLY_INTENT = re.compile(
-        r"\bread[-\s]only\b"
+        r"\b(?:be|stay|remain|keep\s+(?:it|this|everything)|work|act|operate|"
+        r"proceed|strictly|purely|only)\s+read[-\s]only\b"
+        r"|\bread[-\s]only\b(?=\s*(?:[.,;:!)]|$)|\s+(?:and|then|please)\b|\s+"
+        + _TASK_NOUN + r"\b)"
         r"|\bwithout\s+(?:editing|modifying|changing|writing|touching)"
         + _GENERIC_OBJECT + r"\s*(?:[.,;!]|$)"
         r"|\b(?:do\s+not|don'?t|never)\s+"
@@ -150,8 +163,25 @@ class ToolExposurePolicy:
         new turn with its own reading.
         """
 
-        return (bool(cls._READ_ONLY_INTENT.search(objective or ""))
-                or cls.advisory_intent(objective))
+        return bool(cls.read_only_reason(objective))
+
+    @classmethod
+    def read_only_reason(cls, objective: str) -> str:
+        """What in the request made the turn read-only, or "" when nothing did.
+
+        Quoted back in a refusal, so that the model and the operator see that
+        the turn's own words withheld the write, not the session's mode.
+        """
+
+        found = cls._READ_ONLY_INTENT.search(objective or "")
+
+        if found:
+            return f"the request says \"{found.group(0).strip()}\""
+
+        if cls.advisory_intent(objective):
+            return "the request asks whether or how to change something, not for the change"
+
+        return ""
 
     @classmethod
     def advisory_intent(cls, objective: str) -> bool:

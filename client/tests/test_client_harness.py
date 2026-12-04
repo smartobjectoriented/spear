@@ -113,7 +113,7 @@ class RagChatWorkspaceIntegrationTests(unittest.TestCase):
         """
 
         self.assertIn("read-only task", self.tool_handlers.READ_ONLY_REFUSAL)
-        self.assertIn("Do not try another way to modify or test",
+        self.assertIn("Do not try another way to modify the file",
                       self.tool_handlers.READ_ONLY_REFUSAL)
         self.assertIn("Answer the original question",
                       self.tool_handlers.READ_ONLY_REFUSAL)

@@ -8,6 +8,7 @@
 #     spear-connect stop
 #     spear-connect restart [--safe | --ask | --auto] [--spear-arg ARG]...
 #     spear-connect logs [bridge | tunnel] [-f]
+#     spear-connect watch [SESSION_ID] [--once] [--tail CHARS]
 #     spear-connect setup
 #
 # start (the default) checks the checkout and the state, starts what is not
@@ -19,6 +20,11 @@
 # --ask lets it edit and run tests once ChatGPT approves each action, --auto
 # lets it act without asking. The mode holds until the bridge is restarted;
 # a restart without one keeps it.
+#
+# watch follows a session ChatGPT drives: its console, the messages sent to
+# it and its state, read through the bridge's read-only tools. Without an id
+# it follows the newest running session and waits when there is none. It
+# runs the checkout's own client/cli/bridge_watch.py, and Ctrl-C ends only it.
 #
 # The tunnel is the one created on platform.openai.com: its id and a runtime
 # API key with Tunnels Use, asked once (setup, or the first start) and kept in
@@ -429,7 +435,11 @@ WHICH=""
 
 case "${1:-}" in
     start|status|stop|restart|logs|setup) ACTION="$1"; shift ;;
-    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    watch)
+        shift
+        exec "$PY" "$SRC/client/cli/bridge_watch.py" --state-dir "$STATE" --url "$URL" "$@"
+        ;;
+    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
 while [ $# -gt 0 ]; do

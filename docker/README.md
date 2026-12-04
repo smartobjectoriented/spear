@@ -212,6 +212,7 @@ spear-connect              # in the container: bridge + tunnel, then the status
 spear-connect status       # both ready? the mode, the checkout's commit
 spear-connect logs [-f]    # $SPEAR_STATE_DIR/connect/logs/{bridge,tunnel}.log
 spear-connect restart      # after a change to the bridge itself
+spear-connect watch [ID]   # follow a session ChatGPT drives (read-only)
 spear-connect stop
 ```
 
@@ -254,6 +255,34 @@ broken edit cannot break the session that made it. The bridge runs from a
 snapshot too: `spear-connect restart` picks up a change to the bridge. No
 rebuild is needed for Python changes; a rebuild (`build-tiered.sh code`)
 is only for the image's own scripts.
+
+**Watching a session.** `spear-connect watch` follows the newest running
+session ChatGPT started, and waits for one when there is none; `spear-connect
+watch <id>` follows that one until it ends (ids: `list_sessions`, or the
+directories under `state/bridge/sessions/`). It shows the console as SPEAR
+prints it (model responses, tool calls and their results, refusals), the
+messages ChatGPT sent, in place before the output they caused, and each
+change of state (running, idle, exited). `--tail N` sets how much earlier
+console is shown first (`-1`: all of it), `--once` prints and stops.
+
+It only reads: the bridge's read-only tools (`list_sessions`, `read_output`,
+`transcript`) over its loopback endpoint, with the bridge's token from
+`state/bridge/token` (never printed), and the record of sent messages beside
+the console. No listener is opened and nothing is sent to the session; Ctrl-C
+ends the watcher alone. The messages are recorded by the bridge since the
+version that writes `inputs.jsonl`; under an older bridge, until its next
+`spear-connect restart`, the watcher shows each turn's request from the
+audit instead, and an answer given mid-turn does not appear.
+
+`watch` runs `client/cli/bridge_watch.py` from the checkout, standard library
+only, so the checkout's `docker/spear-connect` has it before any rebuild:
+
+```sh
+docker exec -it <container> /opt/llm/spear/docker/spear-connect watch
+```
+
+The `spear-connect` installed in the image (`/usr/local/bin`) gains `watch`
+at the next image build (`build-tiered.sh code`).
 
 Testing without OpenAI: `SPEAR_CONNECT_LOCAL_PROXY=1 spear-connect` runs
 tunnel-client's own local control plane, with no credential, and

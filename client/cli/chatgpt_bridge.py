@@ -149,6 +149,10 @@ class SpearProcess:
         self.log_dir = log_dir
         self.trace_file = log_dir / "trace.jsonl"
         self.turns_file = log_dir / "turns.jsonl"
+        # What was sent, as sent: the console of a piped session never echoes
+        # it, and an operator following the session (spear-connect watch)
+        # needs the question beside its answer.
+        self.inputs_file = log_dir / "inputs.jsonl"
         self.raw = ""
         self.prompts = 0
         self.sent = 0
@@ -223,6 +227,12 @@ class SpearProcess:
 
             if not busy:
                 self.sent += 1
+
+            with open(self.inputs_file, "a", encoding="utf-8") as record:
+                record.write(json.dumps({
+                    "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "text": text,
+                    "mid_turn": busy, "console_chars": len(clean(self.raw))},
+                    ensure_ascii=False) + "\n")
 
         self.process.stdin.write(data.encode("utf-8"))
         self.process.stdin.flush()

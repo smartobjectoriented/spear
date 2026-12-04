@@ -466,7 +466,11 @@ class TheStandaloneLauncherNeedsOnlyDocker(unittest.TestCase):
 
     def test_without_harness_args_it_opens_a_shell_in_this_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = self.docker_recording(tmp)
+
+            # This directory is in the SPEAR checkout, which is otherwise
+            # bound at its own fixed path (test_spear_connect).
+
+            env = {**self.docker_recording(tmp), "SPEAR_SOURCE": "none"}
             result = self.run_it("--state", f"{tmp}/state", env=env)
             sent = (Path(tmp) / "run").read_text().split("\n")
 

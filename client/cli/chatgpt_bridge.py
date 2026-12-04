@@ -387,13 +387,15 @@ TOOLS = (
     {"name": "start_session",
      "description": (
          "Start a SPEAR chat session (spear-chat, the real launcher, sandbox "
-         "included) in a working directory. Returns a session id and the "
-         "console up to the first prompt."),
+         "included) in a working directory. Waits up to wait_seconds for its "
+         "first prompt and returns a session id and the console; while state "
+         "is 'running' it is still starting: poll wait."),
      "inputSchema": {"type": "object", "properties": {
          "cwd": {"type": "string", "description": "Working directory; must be "
                  "under a root the bridge serves. Default: the first root."},
          "args": {"type": "array", "items": {"type": "string"},
-                  "description": "Extra spear-chat flags the operator allows."}},
+                  "description": "Extra spear-chat flags the operator allows."},
+         "wait_seconds": {"type": "integer", "minimum": 0, "maximum": MAX_WAIT}},
          "additionalProperties": False}},
     {"name": "send",
      "description": (
@@ -618,7 +620,7 @@ class Bridge:
         with self.lock:
             self.sessions[session_id] = process
 
-        process.wait(arguments.get("wait_seconds", MAX_WAIT))
+        process.wait(min(int(arguments.get("wait_seconds", DEFAULT_WAIT)), MAX_WAIT))
 
         return {**process.describe(), **self._output(process, 0)}
 
@@ -1043,6 +1045,7 @@ def make_handler(bridge, token, origins=DEFAULT_ORIGINS):
 
             reply = Reply(403, _error(None, INVALID_REQUEST, "Origin not allowed"),
                           rpc="origin", origin=_printable(origin))
+            self.close_connection = True
             self._answer(reply, time.monotonic())
 
             return True
@@ -1087,7 +1090,11 @@ def make_handler(bridge, token, origins=DEFAULT_ORIGINS):
             started = time.monotonic()
             allowed = self._authorised()
 
+            # A refusal leaves the body unread: on a kept connection it would
+            # be taken for the next request.
+
             if not allowed:
+                self.close_connection = True
                 self._send(404 if allowed is None else 401)
 
                 return

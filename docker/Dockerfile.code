@@ -4,7 +4,15 @@
 # Every layer below it is content that changes rarely and weighs tens of GB; the
 # code changes often and weighs a few MB. Laid last, a new harness is one new
 # layer to push and to pull, and the content layers keep their digests.
+#
+# The tools come first, so that they stay one unchanged layer under every new
+# code. A finished image can be the content too, when its content image is not
+# at hand: the code it carries is removed first, so a module deleted since is
+# not left behind for an import to find.
 
 ARG CONTENT_IMAGE
 FROM ${CONTENT_IMAGE}
+COPY --from=tools / /
+RUN cd /opt/spear/client && rm -rf agent cli context evidence harness models \
+        normative retrieval runtime standard training eval deploy
 COPY --from=code / /

@@ -1,0 +1,493 @@
+#!/bin/bash
+# Make SPEAR in this container reachable from ChatGPT: the MCP bridge on the
+# loopback, serving the SPEAR checkout, and OpenAI's tunnel-client carrying
+# the plugin's traffic to it.
+#
+#     spear-connect [start] [--safe | --ask | --auto] [--spear-arg ARG]...
+#     spear-connect status
+#     spear-connect stop
+#     spear-connect restart [--safe | --ask | --auto] [--spear-arg ARG]...
+#     spear-connect logs [bridge | tunnel] [-f]
+#     spear-connect setup
+#
+# start (the default) checks the checkout and the state, starts what is not
+# running, waits until both answer and prints the status. Run again, it starts
+# nothing twice.
+#
+# The permission mode of the sessions ChatGPT starts is the operator's, given
+# here and never by ChatGPT: --safe (the default) lets SPEAR read and propose,
+# --ask lets it edit and run tests once ChatGPT approves each action, --auto
+# lets it act without asking. The mode holds until the bridge is restarted;
+# a restart without one keeps it.
+#
+# The tunnel is the one created on platform.openai.com: its id and a runtime
+# API key with Tunnels Use, asked once (setup, or the first start) and kept in
+# $SPEAR_STATE_DIR/connect, the key in a file only you can read. A key in
+# CONTROL_PLANE_API_KEY is used instead, and not kept.
+#
+# Both programs run detached from the terminal: closing a shell leaves them
+# running, and they end with the container.
+
+set -e
+
+SRC="${SPEAR_SOURCE:-/opt/llm/spear}"
+STATE="${SPEAR_STATE_DIR:-/state}"
+CONF="$STATE/connect"
+LOGS="$CONF/logs"
+RUN="${SPEAR_CONNECT_RUN:-/tmp/spear-connect}"
+PORT="${SPEAR_BRIDGE_PORT:-8765}"
+PY="${SPEAR_PYTHON:-/opt/spear/client/bin/python}"
+TUNNEL_CLIENT="${TUNNEL_CLIENT:-tunnel-client}"
+URL="http://127.0.0.1:$PORT/mcp"
+
+# For tests: tunnel-client's own in-memory control plane instead of OpenAI's,
+# which needs no credential and reaches the bridge the same way.
+
+LOCAL_PROXY="${SPEAR_CONNECT_LOCAL_PROXY:-0}"
+
+BOLD="" DIM="" RED="" GREEN="" OFF=""
+[ -t 1 ] && BOLD=$'\e[1m' DIM=$'\e[2m' RED=$'\e[31m' GREEN=$'\e[32m' OFF=$'\e[0m'
+
+die() { echo "spear-connect: $*" >&2; exit 1; }
+say() { echo "spear-connect: $*"; }
+
+# ── what is running ───────────────────────────────────────────────────
+
+# A recorded pid is ours only while it is alive and still runs what we
+# started: a pid reused by another program is never signalled.
+
+alive() {
+    local pid
+    pid="$(cat "$RUN/$1.pid" 2>/dev/null)" || return 1
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+    tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "$2" || return 1
+    echo "$pid"
+}
+
+bridge_pid() { alive bridge "chatgpt_bridge.py"; }
+tunnel_pid() { alive tunnel "$CONF/tunnel-client.yaml"; }
+
+# Held by a process this container did not start: another container on the
+# same state directory.
+
+held_elsewhere() { ! flock -n "$CONF/$1.lock" true 2>/dev/null; }
+
+# The bridge's own rule: the variable, else the file it creates.
+
+token() { [ -n "${SPEAR_BRIDGE_TOKEN:-}" ] && echo "$SPEAR_BRIDGE_TOKEN" || cat "$STATE/bridge/token" 2>/dev/null; }
+
+# One JSON-RPC request to the bridge, on the 2026-07-28 protocol.
+
+rpc() {
+    local method="$1" params="${2:-}"
+    curl -s -m 10 -H "Authorization: Bearer $(token)" \
+        -H 'Content-Type: application/json' \
+        -H 'Accept: application/json, text/event-stream' \
+        -H 'MCP-Protocol-Version: 2026-07-28' -H "Mcp-Method: $method" \
+        "$URL" -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$method\",\"params\":{${params:+$params,}\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"spear-connect\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+}
+
+tool_count() {
+    rpc tools/list | "$PY" -c 'import json, sys; print(len(json.load(sys.stdin)["result"]["tools"]))' 2>/dev/null
+}
+
+bridge_ready() { rpc server/discover | grep -q '"supportedVersions"'; }
+
+tunnel_ready() {
+    if [ "$LOCAL_PROXY" = 1 ]; then
+        local mcp
+        mcp="$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["mcp_url"])' \
+               "$RUN/proxy.json" 2>/dev/null)" || return 1
+        rpc_through "$mcp"
+    else
+        local health
+        health="$(cat "$RUN/tunnel-health.url" 2>/dev/null)" || return 1
+        curl -sf -m 5 "$health/readyz" >/dev/null
+    fi
+}
+
+# Through the local proxy no token is sent: tunnel-client adds it.
+
+rpc_through() {
+    curl -s -m 10 -H 'Content-Type: application/json' \
+        -H 'Accept: application/json, text/event-stream' \
+        -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' "$1" \
+        -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}' \
+        | grep -q '"tools"'
+}
+
+wait_for() {
+    local seconds="$1"; shift
+    local deadline=$((SECONDS + seconds))
+
+    until "$@"; do
+        [ "$SECONDS" -lt "$deadline" ] || return 1
+        sleep 0.5
+    done
+}
+
+# ── checks ────────────────────────────────────────────────────────────
+
+check_source() {
+    [ -f "$SRC/client/cli/chatgpt_bridge.py" ] \
+        || die "no SPEAR checkout with the bridge at $SRC: run spear from a host with the checkout (SPEAR_SOURCE)"
+    git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1 \
+        || die "$SRC is not a git checkout: the bind of the host checkout is missing"
+    [ -w "$SRC/client" ] || die "$SRC is read-only here: SPEAR could not change its harness"
+}
+
+check_state() {
+    [ -d "$STATE" ] && [ -w "$STATE" ] || die "the state directory $STATE is missing or read-only"
+    mkdir -p "$CONF" "$LOGS" "$RUN"
+    chmod 700 "$CONF" "$RUN"
+}
+
+# The bridge's token, kept where it already was: a bridge started by hand
+# from the checkout kept it under the home's own state directory.
+
+keep_token() {
+    local former="$STATE/home/.local/state/spear/bridge/token"
+
+    if [ ! -s "$STATE/bridge/token" ] && [ -s "$former" ]; then
+        mkdir -p "$STATE/bridge"
+        chmod 700 "$STATE/bridge"
+        install -m 600 "$former" "$STATE/bridge/token"
+    fi
+}
+
+# ── credentials ───────────────────────────────────────────────────────
+
+tunnel_id() {
+    sed -n 's/^TUNNEL_ID=//p' "$CONF/tunnel.conf" 2>/dev/null | tail -1
+}
+
+ask_tunnel_id() {
+    local id="${SPEAR_TUNNEL_ID:-}"
+
+    if [ -z "$id" ]; then
+        [ -t 0 ] || die "no tunnel id: run spear-connect setup, or set SPEAR_TUNNEL_ID"
+        echo "The tunnel's id is on https://platform.openai.com/settings/organization/tunnels" >&2
+        read -r -p "Tunnel id (tunnel_...): " id
+    fi
+
+    case "$id" in
+        tunnel_*) ;;
+        *) die "'$id' is not a tunnel id (tunnel_...)" ;;
+    esac
+
+    printf 'TUNNEL_ID=%s\n' "$id" > "$CONF/tunnel.conf"
+}
+
+ask_key() {
+    local key=""
+
+    [ -t 0 ] || die "no runtime API key: run spear-connect setup, or set CONTROL_PLANE_API_KEY"
+    echo "A runtime API key with Tunnels Use: https://platform.openai.com/settings/organization/api-keys" >&2
+    read -r -s -p "API key (not shown): " key
+    echo >&2
+    [ -n "$key" ] || die "no key given"
+    (umask 077 && printf '%s\n' "$key" > "$CONF/control-plane.key")
+    say "kept in $CONF/control-plane.key, readable by you only" >&2
+}
+
+# The key tunnel-client is told to read: the kept file, or the variable of
+# this run. Neither ever appears in a log or on a command line.
+
+key_ref() {
+    if [ -s "$CONF/control-plane.key" ]; then
+        echo "file:$CONF/control-plane.key"
+    elif [ -n "${CONTROL_PLANE_API_KEY:-}" ]; then
+        echo "env:CONTROL_PLANE_API_KEY"
+    elif [ "$LOCAL_PROXY" = 1 ]; then
+        (umask 077 && echo local-proxy > "$RUN/local.key")
+        echo "file:$RUN/local.key"
+    else
+        ask_key
+        echo "file:$CONF/control-plane.key"
+    fi
+}
+
+write_profile() {
+    local id="$1" key="$2" health="127.0.0.1:0"
+
+    # The bridge's token reaches it as a header read from a file, so that it
+    # is in no URL tunnel-client reports.
+
+    (umask 077 && printf 'Bearer %s\n' "$(token)" > "$CONF/bridge.auth")
+
+    cat > "$CONF/tunnel-client.yaml" <<EOF
+# Written by spear-connect at each start, from tunnel.conf: no secret here.
+config_version: 1
+control_plane:
+  tunnel_id: "$id"
+  api_key: "$key"
+health:
+  listen_addr: "$health"
+  url_file: "$RUN/tunnel-health.url"
+log:
+  level: info
+  format: struct-text
+mcp:
+  server_urls:
+    - channel: main
+      url: "$URL"
+  extra_headers:
+    Authorization: "file:$CONF/bridge.auth"
+EOF
+}
+
+# ── start ─────────────────────────────────────────────────────────────
+
+rotate() {
+    if [ -f "$1" ] && [ "$(stat -c %s "$1")" -gt 10485760 ]; then
+        mv -f "$1" "$1.1"
+    fi
+
+    echo "== $(date -Iseconds) $2 ==" >> "$1"
+}
+
+start_bridge() {
+    local pid app args=()
+
+    if pid="$(bridge_pid)"; then
+        local running
+        running="$(cat "$RUN/mode" 2>/dev/null || true)"
+        [ -z "$MODE_GIVEN" ] || [ "$running" = "${MODE[*]}" ] \
+            || say "the bridge already runs with '${running:-default}': spear-connect restart ${MODE[*]} to change it"
+        return 0
+    fi
+
+    held_elsewhere bridge \
+        && die "a bridge already serves $STATE from another container: stop it there first"
+
+    if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
+        die "port $PORT is held by another program (another container's bridge?): stop it, or set SPEAR_BRIDGE_PORT"
+    fi
+
+    app="$(spear-chat-source --snapshot)" || die "could not take the code of $SRC"
+
+    if [ "${MODE[*]}" = "--auto" ]; then
+        say "${BOLD}auto mode${OFF}: sessions started from ChatGPT will edit and run commands without asking"
+    fi
+
+    for arg in "${MODE[@]}"; do
+        args+=("--spear-arg=$arg")
+    done
+
+    rotate "$LOGS/bridge.log" "bridge ${MODE[*]:-(default mode)} from $(git -C "$SRC" describe --always --dirty 2>/dev/null)"
+
+    # The bridge runs a snapshot of the checkout's code, like the sessions it
+    # starts: a change to the checkout reaches it at the next restart.
+
+    SPEAR_SOURCE="$SRC" setsid flock -n -E 75 "$CONF/bridge.lock" \
+        "$PY" "$app/cli/chatgpt_bridge.py" --host 127.0.0.1 --port "$PORT" \
+        --root "$SRC" --state-dir "$STATE" --launcher /usr/local/bin/spear-chat-source \
+        "${args[@]}" >> "$LOGS/bridge.log" 2>&1 < /dev/null &
+    echo $! > "$RUN/bridge.pid"
+    printf '%s' "${MODE[*]}" > "$RUN/mode"
+
+    if ! wait_for 20 bridge_ready; then
+        tail -n 15 "$LOGS/bridge.log" >&2
+        die "the bridge did not answer on $URL (log: $LOGS/bridge.log)"
+    fi
+}
+
+start_tunnel() {
+    local id key
+
+    if tunnel_pid >/dev/null; then
+        return 0
+    fi
+
+    held_elsewhere tunnel \
+        && die "a tunnel-client already runs for $STATE from another container: stop it there first"
+    command -v "$TUNNEL_CLIENT" >/dev/null || die "tunnel-client is not installed in this image"
+
+    id="$(tunnel_id)"
+
+    if [ -z "$id" ]; then
+        if [ "$LOCAL_PROXY" = 1 ]; then
+            id="tunnel_22222222222222222222222222222222"
+        else
+            ask_tunnel_id
+            id="$(tunnel_id)"
+        fi
+    fi
+
+    key="$(key_ref)"
+    write_profile "$id" "$key"
+    rm -f "$RUN/tunnel-health.url" "$RUN/proxy.json"
+    rotate "$LOGS/tunnel.log" "tunnel $id"
+
+    if [ "$LOCAL_PROXY" = 1 ]; then
+        setsid flock -n -E 75 "$CONF/tunnel.lock" \
+            "$TUNNEL_CLIENT" dev proxy --profile-file "$CONF/tunnel-client.yaml" \
+            --response-timeout 130s \
+            --tunnel-id "$id" --url-file "$RUN/proxy.json" \
+            --health-url-file "$RUN/tunnel-health.url" \
+            >> "$LOGS/tunnel.log" 2>&1 < /dev/null &
+    else
+        setsid flock -n -E 75 "$CONF/tunnel.lock" \
+            "$TUNNEL_CLIENT" run --config "$CONF/tunnel-client.yaml" \
+            >> "$LOGS/tunnel.log" 2>&1 < /dev/null &
+    fi
+
+    echo $! > "$RUN/tunnel.pid"
+
+    if ! wait_for 60 tunnel_ready; then
+        tail -n 20 "$LOGS/tunnel.log" >&2
+        tunnel_pid >/dev/null \
+            && die "tunnel-client runs but is not ready (log: $LOGS/tunnel.log)"
+        die "tunnel-client stopped (log: $LOGS/tunnel.log)"
+    fi
+}
+
+# ── stop ──────────────────────────────────────────────────────────────
+
+# The whole process group a start made (flock and what it runs), first
+# asked, then made to.
+
+stop_one() {
+    local name="$1" pid
+    pid="$(alive "$name" "$2")" || { rm -f "$RUN/$name.pid"; return 0; }
+    kill -TERM -- "-$pid" 2>/dev/null || true
+
+    if ! wait_for 15 eval "! kill -0 -- -$pid 2>/dev/null"; then
+        kill -KILL -- "-$pid" 2>/dev/null || true
+    fi
+
+    rm -f "$RUN/$name.pid"
+    [ "$QUIET" = 1 ] || say "$name stopped"
+}
+
+stop_all() {
+    stop_one tunnel "$CONF/tunnel-client.yaml"
+    stop_one bridge "chatgpt_bridge.py"
+    rm -f "$RUN/mode" "$RUN/tunnel-health.url" "$RUN/proxy.json"
+}
+
+# ── status ────────────────────────────────────────────────────────────
+
+status() {
+    local pid tools mode id rc=0
+    mode="$(cat "$RUN/mode" 2>/dev/null || true)"
+    id="$(tunnel_id)"
+
+    echo "${BOLD}SPEAR connect${OFF}  ${DIM}checkout${OFF} $SRC" \
+         "${DIM}($(git -C "$SRC" rev-parse --abbrev-ref HEAD 2>/dev/null)" \
+         "$(git -C "$SRC" describe --always --dirty 2>/dev/null))${OFF}"
+
+    if pid="$(bridge_pid)"; then
+        tools="$(tool_count || true)"
+
+        if [ -n "$tools" ]; then
+            echo "  bridge  ${GREEN}ready${OFF}    pid $pid  $URL  $tools tools  mode ${mode:-safe (default)}"
+        else
+            echo "  bridge  ${RED}running, not answering${OFF}  pid $pid  $URL"
+            rc=1
+        fi
+    elif held_elsewhere bridge; then
+        echo "  bridge  ${RED}held by another container${OFF} on $STATE"
+        rc=1
+    else
+        echo "  bridge  stopped"
+        rc=1
+    fi
+
+    if pid="$(tunnel_pid)"; then
+        if tunnel_ready; then
+            if [ "$LOCAL_PROXY" = 1 ]; then
+                echo "  tunnel  ${GREEN}ready${OFF}    pid $pid  local test proxy, no OpenAI"
+            else
+                echo "  tunnel  ${GREEN}ready${OFF}    pid $pid  $id  health $(cat "$RUN/tunnel-health.url")"
+            fi
+        else
+            echo "  tunnel  ${RED}running, not ready${OFF}  pid $pid  $id"
+            rc=1
+        fi
+    elif held_elsewhere tunnel; then
+        echo "  tunnel  ${RED}held by another container${OFF} on $STATE"
+        rc=1
+    else
+        echo "  tunnel  stopped${id:+  ($id)}"
+        rc=1
+    fi
+
+    echo "  ${DIM}logs    $LOGS/bridge.log, $LOGS/tunnel.log${OFF}"
+
+    return "$rc"
+}
+
+# ── arguments ─────────────────────────────────────────────────────────
+
+ACTION=start
+MODE=()
+MODE_GIVEN=""
+QUIET=0
+FOLLOW=0
+WHICH=""
+
+case "${1:-}" in
+    start|status|stop|restart|logs|setup) ACTION="$1"; shift ;;
+    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+esac
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --safe)      MODE=(); MODE_GIVEN=1; shift ;;
+        --ask)       MODE=(--ask); MODE_GIVEN=1; shift ;;
+        --auto)      MODE=(--auto); MODE_GIVEN=1; shift ;;
+        --spear-arg) [ $# -ge 2 ] || die "--spear-arg needs a value"
+                     MODE+=("$2"); MODE_GIVEN=1; shift 2 ;;
+        --quiet)     QUIET=1; shift ;;
+        -f)          FOLLOW=1; shift ;;
+        bridge|tunnel) WHICH="$1"; shift ;;
+        *) die "unknown argument: $1 (spear-connect --help)" ;;
+    esac
+done
+
+case "$ACTION" in
+    start)
+        check_source
+        check_state
+        keep_token
+
+        start_bridge
+        start_tunnel
+        status
+        ;;
+    restart)
+        check_source
+        check_state
+        keep_token
+        [ -n "$MODE_GIVEN" ] || read -r -a MODE <<< "$(cat "$RUN/mode" 2>/dev/null || true)"
+        QUIET=1 stop_all
+        start_bridge
+        start_tunnel
+        status
+        ;;
+    stop)
+        mkdir -p "$RUN"
+        stop_all
+        ;;
+    status)
+        mkdir -p "$RUN"
+        status
+        ;;
+    logs)
+        files=("$LOGS/bridge.log" "$LOGS/tunnel.log")
+        [ -n "$WHICH" ] && files=("$LOGS/$WHICH.log")
+
+        if [ "$FOLLOW" = 1 ]; then
+            exec tail -n 40 -F "${files[@]}"
+        fi
+
+        tail -n 40 "${files[@]}"
+        ;;
+    setup)
+        check_state
+        ask_tunnel_id
+        ask_key
+        say "tunnel $(tunnel_id) set; spear-connect restart applies it"
+        ;;
+esac

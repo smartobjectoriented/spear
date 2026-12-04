@@ -1,7 +1,13 @@
 #!/bin/bash
 # Fail loudly on the two things that make this container useless in silence.
 set -e
-APP=/opt/spear/client
+
+# The interpreter and its packages are the image's. The code it runs is the
+# image's too, unless SPEAR_APP names another tree of the same layout:
+# spear-chat-source points it at a snapshot of a checkout's code.
+
+PY=/opt/spear/client/bin/python
+APP="${SPEAR_APP:-/opt/spear/client}"
 
 # 1. bubblewrap. Docker's default seccomp profile blocks clone(CLONE_NEWUSER),
 #    so bwrap cannot start -- and the harness then refuses EVERY command with
@@ -49,7 +55,7 @@ fi
 
 # Report what actually resolved, so a missing tree is visible at startup and
 # not three questions later as an empty retrieval.
-"$APP/bin/python" - <<'PY'
+"$PY" - <<'PY'
 import os, sys
 sys.path.insert(0, "/opt/spear/client")
 from cli import chat_settings, corpus_registry, corpus_search
@@ -117,7 +123,7 @@ PY
 # The binding is computed by the harness, never written by hand: it carries
 # fingerprints of the corpus and of the retrieval configuration, and a
 # fabricated one passes inspection and fails later.
-"$APP/bin/python" - <<'PYSTD'
+"$PY" - <<'PYSTD'
 import sys
 sys.path.insert(0, "/opt/spear/client")
 from cli import chat_settings
@@ -166,4 +172,4 @@ if [ -d "$ONNX" ] && [ ! -e "$HOME/.cache/chroma/onnx_models" ]; then
         && ln -s "$ONNX" "$HOME/.cache/chroma/onnx_models" 2>/dev/null || true
 fi
 
-exec "$APP/bin/python" "$APP/cli/rag_chat.py" "$@"
+exec "$PY" "$APP/cli/rag_chat.py" "$@"

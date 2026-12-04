@@ -69,6 +69,11 @@
 # or REDS_HOST and SPEAR_REDS_KEY for an inference host. An option overrides
 # the file.
 #
+# The checkout of SPEAR this script belongs to (or SPEAR_SOURCE in the file)
+# is bound read-write at /opt/llm/spear, whatever the current directory:
+# spear-connect serves it to ChatGPT, and SPEAR may change its own harness
+# there. SPEAR_SOURCE=none binds nothing.
+#
 # spear-docker.sh is the other launcher: for a workstation that has the
 # repository and mounts its own registered trees. This one is for everyone else.
 set -e
@@ -106,7 +111,7 @@ MOUNTS=()
 TOOLCHAINS=()
 ARGS=()
 
-usage() { sed -n '2,73p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,78p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die() { echo "spear: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
@@ -292,8 +297,24 @@ else
     [ -n "$PROVIDER" ] && ARGS=(--provider "$PROVIDER" ${MODEL:+--model "$MODEL"} "${ARGS[@]}")
 fi
 
+# The SPEAR checkout: this script's own repository when it is one with the
+# bridge, through the link ~/.local/bin/spear may be.
+
+SOURCE="${SPEAR_SOURCE:-}"
+SOURCE_AT=/opt/llm/spear
+
+if [ -z "$SOURCE" ]; then
+    own="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+    [ -d "$own/.git" ] && [ -f "$own/client/cli/chatgpt_bridge.py" ] && SOURCE="$own"
+fi
+
+[ "$SOURCE" = none ] && SOURCE=""
+[ -z "$SOURCE" ] || [ -d "$SOURCE/.git" ] || die "SPEAR_SOURCE is not a git checkout: '$SOURCE'"
+[ -n "$SOURCE" ] && SOURCE="$(readlink -f "$SOURCE")"
+
 # Your own checkouts over the baked trees, at the baked paths.
 BINDS=()
+[ -n "$SOURCE" ] && BINDS+=(-v "$SOURCE:$SOURCE_AT")
 for spec in "${MOUNTS[@]}"; do
     host="${spec%%:*}"; rel="${spec#*:}"
     [ "$host" != "$spec" ] && [ -d "$host" ] || die "--mount wants HOST_DIR:PATH with an existing HOST_DIR, not '$spec'"
@@ -314,6 +335,8 @@ elif [ -n "$TREE" ]; then
     [ -n "$rel" ] || die "the image has no corpus named '$TREE' (--list names them)"
     BINDS+=(-v "$PWD:/corpora/$rel")
     WORKDIR="/corpora/$rel"
+elif [ -n "$SOURCE" ] && { [ "$PWD" = "$SOURCE" ] || [ "${PWD#"$SOURCE"/}" != "$PWD" ]; }; then
+    WORKDIR="$SOURCE_AT${PWD#"$SOURCE"}"
 else
     BINDS+=(-v "$PWD:$PWD")
     WORKDIR="$PWD"
@@ -427,6 +450,7 @@ exec docker run --rm --name "$NAME" "${TTY[@]}" \
     "${BACKEND[@]}" \
     -e "SPEAR_STATE_DIR=/state" \
     -e "HOME=/state/home" \
+    ${SOURCE:+-e "SPEAR_SOURCE=$SOURCE_AT"} \
     "${ENVS[@]}" \
     -v "$STATE:/state" \
     "${INDEX[@]}" \

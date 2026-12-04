@@ -23,6 +23,10 @@ echo
 echo "Commands:"
 echo "  ${BOLD}spear-chat${OFF}   SPEAR on this tree (--ask, --safe, --auto)"
 
+if [ -f "${SPEAR_SOURCE:-/opt/llm/spear}/client/cli/chatgpt_bridge.py" ]; then
+    echo "  ${BOLD}spear-connect${OFF} SPEAR's checkout to ChatGPT (status, stop, restart, logs)"
+fi
+
 if [ -x /opt/claude/.local/bin/claude ]; then
     echo "  ${BOLD}claude${OFF}       Claude Code on this tree"
 
@@ -56,6 +60,17 @@ PS1='\[\e[1;32m\]spear\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]$(__spear_branch)\$ '
 
 alias ls='ls --color=auto'
 alias grep='grep --color=auto'
+
+# The container's own shell ends the container: what spear-connect started is
+# stopped first, so that the bridge ends its sessions and the tunnel says
+# goodbye. docker stop sends TERM, which an interactive shell would ignore
+# without a trap, and an exit from that trap does not run the EXIT trap.
+
+if [ $$ = 1 ]; then
+    __spear_connect_stop() { spear-connect stop --quiet >/dev/null 2>&1; }
+    trap '__spear_connect_stop; exit 143' TERM
+    trap __spear_connect_stop EXIT
+fi
 RC
 
 exec bash --rcfile "$RC" -i

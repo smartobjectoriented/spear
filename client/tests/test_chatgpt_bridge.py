@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import os
+import socket
 import sys
 import tempfile
 import textwrap
@@ -218,6 +219,27 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(401, self.post("/mcp/wrong", call)[0])
         self.assertEqual(401, self.post("/mcp", call)[0])
         self.assertEqual(404, self.post("/other", call)[0])
+
+    def test_a_refusal_closes_the_connection_rather_than_read_the_body_as_a_request(self):
+        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        request = (f"POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+                   f"Content-Length: {len(body)}\r\n\r\n{body}").encode()
+
+        with socket.create_connection(self.server.server_address, timeout=5) as sock:
+            sock.sendall(request)
+            answer = b""
+
+            while chunk := sock.recv(4096):
+                answer += chunk
+
+        self.assertTrue(answer.startswith(b"HTTP/1.1 401") or answer.startswith(b"HTTP/1.0 401"))
+        self.assertEqual(answer.count(b"HTTP/1."), 1)
+
+    def test_starting_a_session_waits_no_longer_than_any_other_call(self):
+        start = next(t for t in bridge_module.TOOLS if t["name"] == "start_session")
+        wait = start["inputSchema"]["properties"]["wait_seconds"]
+
+        self.assertEqual(wait["maximum"], bridge_module.MAX_WAIT)
 
     def test_tools_are_listed_by_path_token_and_by_bearer(self):
         call = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}

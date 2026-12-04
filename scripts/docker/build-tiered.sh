@@ -154,16 +154,18 @@ PY
 }
 
 RUNTIME="spear:$VERSION-runtime"
+TOOLS="spear:$VERSION-tools"
 CODE="spear:$VERSION-code"
 
-# The harness's targets: the runtime and the code alone. With arguments, only
-# those targets: everything but the harness tier rebuilds the code, never the
-# runtime, which a pruned build cache would otherwise rebuild from scratch.
+# The harness's targets: the runtime, the tools and the code alone. With
+# arguments, only those targets: everything but the harness tier rebuilds the
+# tools and the code, never the runtime, which a pruned build cache would
+# otherwise rebuild from scratch.
 
 build_harness() {
     local target tag targets=("$@")
 
-    [ "${#targets[@]}" -gt 0 ] || targets=(runtime code)
+    [ "${#targets[@]}" -gt 0 ] || targets=(runtime tools code)
 
     for target in "${targets[@]}"; do
         tag="spear:$VERSION-$target"
@@ -181,16 +183,18 @@ build_harness() {
 # $1 = the content image, $2 = the image it becomes with the code on top. The
 # content image's labels are inherited; only the build date is new, and
 # spear.content names the content, so the launcher keeps the index volume it
-# filled from it across code updates.
+# filled from it across code updates. $3, when given, is that name instead:
+# the content of a finished image laid on again is the one it already names.
 
 lay_code() {
     echo "== laying $CODE on $1 -> $2 =="
     docker build -f "$REPO/docker/Dockerfile.code" \
         "${ATTEST[@]}" \
         --build-arg "CONTENT_IMAGE=$1" \
+        --build-context "tools=docker-image://$TOOLS" \
         --build-context "code=docker-image://$CODE" \
         --label "$LABEL.built=$(date -Iseconds)" \
-        --label "$LABEL.content=$(docker image inspect -f '{{.Id}}' "$1")" \
+        --label "$LABEL.content=${3:-$(docker image inspect -f '{{.Id}}' "$1")}" \
         -t "$2" "$EMPTY"
     echo "built $2"
 }
@@ -203,16 +207,27 @@ harness)
     ;;
 
 code)
-    build_harness code
+    build_harness tools code
     exists "$RUNTIME" && lay_code "$RUNTIME" "spear:$VERSION-harness"
     [ "${#LAY[@]}" -gt 0 ] || LAY=("spear:$VERSION-base" "spear:$VERSION-project")
 
+    # A pulled image comes without its content image. It becomes the content
+    # image itself, once: Dockerfile.code replaces the code it carries, and
+    # the next build lays on it again rather than on its own result.
+
     for image in "${LAY[@]}"; do
         if exists "$image-content"; then
-            lay_code "$image-content" "$image"
+            :
+        elif exists "$image"; then
+            echo "   $image-content not found -- $image becomes it"
+            docker tag "$image" "$image-content"
         else
-            echo "   $image-content not found -- $image left as it is"
+            echo "   neither $image-content nor $image found -- nothing laid"
+            continue
         fi
+
+        lay_code "$image-content" "$image" \
+            "$(docker image inspect -f '{{ index .Config.Labels "spear.content" }}' "$image-content")"
     done
     ;;
 
@@ -279,7 +294,7 @@ base)
         --label "$LABEL.built=$(date -Iseconds)" \
         --label "$LABEL.redistributable=$REDIST" \
         -t "$TAG-content" "$APP"
-    build_harness code
+    build_harness tools code
     lay_code "$TAG-content" "$TAG"
     ;;
 
@@ -347,7 +362,7 @@ project)
         --label "$LABEL.built=$(date -Iseconds)" \
         --label "$LABEL.redistributable=false" \
         -t "$TAG-content" "$APP"
-    build_harness code
+    build_harness tools code
     lay_code "$TAG-content" "$TAG"
     ;;
 esac

@@ -71,6 +71,8 @@ CORE_VOCABULARY = (
 #: parsing prose. Generic on purpose: the class says what kind of rule
 #: refused, never how the rule decides.
 POLICY_CLASSES = (
+    ("capability", re.compile(r"required capabilities are not allowed|"
+                              r"commands are disabled in safe mode")),
     ("control_plane_override", re.compile(r"control-plane override|name is built at run time")),
     ("deletion_set", re.compile(r"deletion set holds protected or pre-existing content|"
                                 r"git clean")),
@@ -108,8 +110,12 @@ class SpearHost:
     def __init__(self, *, workspace_root: str, authorize: Callable,
                  resolve: Callable, write: Callable, delete: Callable,
                  run: Callable, record: Callable, collation_locale: str | None = None,
-                 capabilities=None, knowledge=None):
+                 capabilities=None, knowledge=None, authorization_state=None):
         self.workspace_root = workspace_root
+        # What decides whether a refused capability could be granted now: the
+        # session's mode and the turn's own limit. The core stops a turn that
+        # keeps asking for one while this stays the same (agent/loop.py).
+        self._authorization_state = authorization_state
         # What this turn may reach beyond its tools, by the command that
         # addresses it (host_commands): its external capabilities
         # (capability_gateway.Gateway) and its workspace knowledge
@@ -134,6 +140,9 @@ class SpearHost:
         self._session = {"cwd": None, "last": None}
         # The path the delete_file call being authorised asked for, as written.
         self._deleting = ""
+
+    def authorization_state(self):
+        return self._authorization_state() if self._authorization_state else None
 
     @staticmethod
     def _short(message: str) -> str:

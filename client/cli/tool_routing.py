@@ -206,7 +206,10 @@ def coding_host(agent_context, cache, record):
                      resolve=resolve, write=write, delete=delete, run=run,
                      record=recorded, collation_locale=SandboxSpec().locale,
                      capabilities=gateway,
-                     knowledge=getattr(agent_context, "knowledge_door", None))
+                     knowledge=getattr(agent_context, "knowledge_door", None),
+                     authorization_state=lambda: (
+                         str(session_workspace.EXECUTION_MODE),
+                         turn_restriction(context())[0]))
 
 
 def _core_only(context, args):

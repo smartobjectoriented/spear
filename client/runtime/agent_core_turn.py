@@ -289,7 +289,8 @@ class CodingCoreMixin:
         def record(item):
             nonlocal did_modify
             breaker.observe(item.name, dict(item.arguments), item.result,
-                            item.refused or (not item.ok and "refused" in item.result[:300]))
+                            item.refused or (not item.ok and "refused" in item.result[:300]),
+                            authorization=getattr(host, "authorization_state", lambda: None)())
             repeats.observe(item.name, dict(item.arguments), item.result,
                             item.ok and not item.refused)
             envelope = _core_envelope(item)

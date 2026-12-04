@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -208,10 +210,23 @@ class TheCoreStatesNoSampling(unittest.TestCase):
         complete_raw_messages(client, model="qwen3", messages=[{"role": "user", "content": "x"}],
                               tools=[], max_tokens=65536)
 
+        # The one addition asks llama.cpp for its token counts; it samples nothing.
+
+        self.assertEqual({"timings_per_token": True}, sent.pop("extra_body"))
         self.assertEqual(set(sent), {"model", "messages", "max_tokens", "stream",
                                      "stream_options", "timeout"})
         self.assertEqual(sent["max_tokens"], 65536)
         self.assertEqual(sent["timeout"], 1800.0)
+
+        sent.clear()
+
+        with mock.patch.dict(os.environ, {"SPEAR_TOKEN_TIMINGS": "0"}):
+            complete_raw_messages(client, model="qwen3", messages=[{"role": "user",
+                                                                    "content": "x"}],
+                                  tools=[], max_tokens=65536)
+
+        self.assertEqual(set(sent), {"model", "messages", "max_tokens", "stream",
+                                     "stream_options", "timeout"})
 
     def test_a_stream_cut_mid_answer_fails_the_turn(self):
         import httpx

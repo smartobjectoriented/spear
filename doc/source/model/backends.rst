@@ -223,7 +223,9 @@ call of the :term:`coding core`:
 
 The budget bounds the reasoning of one call. It is neither the reply cap
 (``SPEAR_RESPONSE_MAX_TOKENS``, reasoning and answer together, whose cut is
-reported as truncated) nor the context window. A profile that cannot be
+reported as truncated) nor the context window. A call whose reasoning
+reached the budget is reported on the console as it happens, and so is a
+server that let the reasoning run past it. A profile that cannot be
 applied — an unknown name, a budget without ``bounded``, ``bounded`` on the
 Anthropic backend, whose requests always disable thinking — stops the session
 at startup instead of being replaced by another. The startup banner names the
@@ -231,6 +233,25 @@ profile in force.
 
 The normative and general runtime is not concerned: it disables thinking
 unless ``SPEAR_SAMPLING=server`` (`Sampling`_).
+
+What each call measured
+***********************
+
+Every coding-core call is a ``model_call_started`` / ``model_call_finished``
+span in the trace, with the task and session it belongs to. The finished
+event carries what llama.cpp reported for the call: time to first token,
+prompt and cached prompt tokens, prefill and generation time and throughput,
+generated tokens split into reasoning, answer and tool call, the stop reason,
+the thinking profile, whether the budget was reached, whether the call was
+cancelled or timed out, and the running totals of the task. A value the
+server did not report is ``null`` and named in ``unavailable``; none is
+estimated. The split asks the server for ``timings_per_token``, which changes
+no token; ``SPEAR_TOKEN_TIMINGS=0`` leaves it out for a server that refuses
+it. No reasoning or answer text is written to the trace. ``--record`` keeps
+the same measurements beside each recorded turn.
+
+A call the operator cancels closes its stream at the next token, which frees
+the server's slot at once.
 
 Recording and replaying
 ***********************

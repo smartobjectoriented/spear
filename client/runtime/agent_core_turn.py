@@ -13,7 +13,7 @@ from runtime.session_store import SessionEventType
 import json
 
 from models.model_backend import (
-    ConversationMessage, ModelToolCall, ModelTurn, StopReason, TextBlock, ToolResultBlock,
+    CANCELLED_WHILE_STREAMING, ConversationMessage, ModelToolCall, ModelTurn, StopReason, TextBlock, ToolResultBlock,
     ToolUseBlock,
 )
 from runtime.tracing import EventStatus, EventType, new_action_id
@@ -229,6 +229,40 @@ def _relative_to(context):
 
 
 
+
+def _measured(context, span, raw, totals):
+    """One core call into the trace, measured: never its text or reasoning."""
+    metrics = dict(getattr(raw, "metrics", None) or {})
+    usage = getattr(raw, "usage", None) or {}
+    totals["model_calls"] += 1
+
+    for name in ("generated_tokens", "reasoning_tokens"):
+        totals[name] += metrics.get(name) or 0
+
+    reached = metrics.get("reasoning_budget_reached")
+    thinking = metrics.get("thinking") or {}
+    totals["reasoning_budget_reached"] += bool(reached)
+    metadata = dict(metrics, purpose="coding_core", task_totals=dict(totals),
+                    tool_calls=len(raw.calls))
+
+    if raw.error and not metrics.get("cancelled"):
+        span.fail(raw.error, provider=context.provider, model=context.model,
+                  metadata=metadata)
+    else:
+        span.finish(status=EventStatus.CANCELLED if metrics.get("cancelled") else EventStatus.OK,
+                    input_tokens=usage.get("prompt_tokens"),
+                    output_tokens=usage.get("completion_tokens"),
+                    provider=context.provider, model=context.model, metadata=metadata)
+
+    if reached:
+        context.observer.notice("reasoning_budget_reached", {
+            "budget": thinking.get("budget"), "finish_reason": raw.finish_reason,
+            "tool_calls": len(raw.calls)})
+    elif (thinking.get("profile") == "bounded" and metrics.get("reasoning_tokens") is not None
+          and metrics["reasoning_tokens"] > thinking["budget"] + 1):
+        context.observer.notice("reasoning_budget_not_enforced", {
+            "budget": thinking.get("budget"), "reasoning_tokens": metrics["reasoning_tokens"]})
+
 class CodingCoreMixin:
     """Implementation turns, run by the agent core (agent/)."""
 
@@ -344,16 +378,33 @@ class CodingCoreMixin:
         history, request = _core_history(context.conversation)
         host = context.coding_host(context, cache, record)
 
+        totals = {"model_calls": 0, "generated_tokens": 0, "reasoning_tokens": 0,
+                  "reasoning_budget_reached": 0}
+        streaming = ({"stop": lambda: context.cancellation.is_cancelled}
+                     if getattr(backend, "streams_cancellably", False) else {})
+
         def model(messages, tools, max_tokens):
             label = "Thinking…" if len(messages) <= 2 + len(history) else "Analyzing results…"
             recorder = self._begin_core_turn(context, messages, bool(tools))
+            span = context.trace.start_span(
+                EventType.MODEL_CALL_STARTED, EventType.MODEL_CALL_FINISHED,
+                EventType.MODEL_CALL_FAILED, context.task_id,
+                session_id=context.session_id, provider=context.provider,
+                model=context.model,
+                metadata={"purpose": "coding_core", "use_tools": bool(tools),
+                          "message_count": len(messages),
+                          "max_tokens": min(max_tokens, RESPONSE_MAX_TOKENS),
+                          "thinking": getattr(backend, "thinking_label", None),
+                          "raw_content_recorded": False})
 
             try:
                 with context.observer.model_activity(label) as tick:
                     raw = backend.complete_messages(
                         messages, tools, max_tokens=min(max_tokens, RESPONSE_MAX_TOKENS),
-                        on_token=tick)
+                        on_token=tick, **streaming)
             except Exception as exc:
+                span.fail(exc, provider=context.provider, model=context.model)
+
                 if recorder is not None:
                     try:
                         recorder.fail_model_turn(
@@ -363,6 +414,8 @@ class CodingCoreMixin:
                         context.training_recorder = None
 
                 raise
+
+            _measured(context, span, raw, totals)
 
             if recorder is not None:
                 try:
@@ -397,6 +450,12 @@ class CodingCoreMixin:
                 cancelled=lambda: (context.cancellation.is_cancelled
                                    or breaker.tripped is not None
                                    or repeats.tripped is not None))
+
+            # A stream closed because the operator cancelled is the
+            # cancellation, not a model failure.
+
+            if core.stop == "model_error" and core.error == CANCELLED_WHILE_STREAMING:
+                core.stop = "cancelled"
 
             if breaker.tripped is not None and core.stop == "cancelled" \
                     and not context.cancellation.is_cancelled:

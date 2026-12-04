@@ -398,6 +398,7 @@ class TraceSpan:
             return None
 
         self._closed = True
+        fields.setdefault("session_id", self.started.session_id)
 
         return self.emitter.emit(
             self.finished_type,
@@ -414,6 +415,7 @@ class TraceSpan:
             return None
 
         self._closed = True
+        fields.setdefault("session_id", self.started.session_id)
         category = type(error).__name__ if isinstance(error, BaseException) else "error"
 
         return self.emitter.emit(

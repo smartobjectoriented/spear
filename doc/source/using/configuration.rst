@@ -93,6 +93,8 @@ Endpoint and model
        reasoning in coding-core calls (:doc:`/model/backends`)
    * - ``--thinking-budget`` · ``SPEAR_THINKING_BUDGET``
      - reasoning tokens per model call, with ``bounded`` only; no default
+   * - ``SPEAR_TOKEN_TIMINGS``
+     - ``0`` stops asking llama.cpp for per-token counts (default: asked)
    * - ``SPEAR_RESPONSE_MAX_TOKENS``
      - cap on one model response of a coding turn, reasoning included
        (default 49152); a response cut there is retried and then reported as

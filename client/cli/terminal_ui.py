@@ -420,6 +420,14 @@ class CliRuntimeObserver:
                   f"(wrote={metadata.get('wrote')}, "
                   f"write_request={metadata.get('write_request')}, "
                   f"redirects={spent}){C_RST}")
+        elif kind == "reasoning_budget_reached":
+            print(f"  {C_DIM}↪ reasoning budget reached ({metadata.get('budget')} tokens): "
+                  f"the model was made to stop thinking and "
+                  f"{'call a tool' if metadata.get('tool_calls') else 'answer'}{C_RST}")
+        elif kind == "reasoning_budget_not_enforced":
+            print(f"  {C_WARN}⚠ the server did not enforce the reasoning budget: "
+                  f"{metadata.get('reasoning_tokens')} reasoning tokens for a budget of "
+                  f"{metadata.get('budget')}{C_RST}")
         elif kind == "wall_time_wrap_up":
             print(f"  {C_DIM}↪ four fifths of the time budget spent — asking "
                   f"for a landing{C_RST}")

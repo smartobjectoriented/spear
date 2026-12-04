@@ -106,6 +106,8 @@ class RecordingBackend:
                 handle.write(json.dumps({
                     "kind": "raw_turn", "text": turn.text,
                     "calls": list(turn.calls), "finish_reason": turn.finish_reason,
+                    "usage": dict(turn.usage) if turn.usage else None,
+                    "metrics": dict(turn.metrics) if getattr(turn, "metrics", None) else None,
                 }, ensure_ascii=False) + "\n")
 
         return turn
@@ -116,6 +118,10 @@ class RecordingBackend:
     @property
     def max_tokens(self):
         return getattr(self.inner, "max_tokens", None)
+
+    @property
+    def streams_cancellably(self):
+        return getattr(self.inner, "streams_cancellably", False)
 
     @property
     def thinking_label(self):

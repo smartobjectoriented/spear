@@ -206,6 +206,19 @@ def standard_row():
     except OSError:
         return None
 
+    from cli.standard_session import machine_binding_applies
+
+    if not machine_binding_applies():
+        names = " + ".join(f"{sid} {rev}" for sid, rev in STANDARD_OPERATOR.bound_names())
+
+        if not names:
+            return (f"{C_DIM}standard:{C_RST} none bound  {C_DIM}·{C_RST}  "
+                    f"{C_DIM}/standard list, /standard use <id> <revision>{C_RST}")
+
+        return (f"{C_DIM}standard:{C_RST} none here  {C_DIM}· the machine's "
+                f"{names} governs registered projects; this tree is not one "
+                f"(/standard use <id> <revision> binds it for this session){C_RST}")
+
     # A binding the store can no longer honour is a startup fact too. Raising
     # here would take the banner down; saying nothing would leave it to be
     # discovered from the first normative answer that comes out empty.

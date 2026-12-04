@@ -146,7 +146,8 @@ except Exception:
     bound = None
 
 if bound is not None:
-    print(f"standards: bound {bound.standard_id} {bound.revision}")
+    print(f"standards: bound {bound.standard_id} {bound.revision} for registered "
+          f"projects; other trees open unbound")
 elif len(ingested) == 1:
     standard_id, revision = ingested[0]
     try:

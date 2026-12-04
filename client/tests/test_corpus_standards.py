@@ -22,14 +22,20 @@ QUESTION = "Which fields does the register record?"
 
 class ACorpusDeclaresItsStandards(unittest.TestCase):
     def setUp(self):
-        self.saved = (session_workspace.PROJECT_SPEC,
+        self.saved = (session_workspace.PROJECT_SPEC, session_workspace.PROJECT,
                       standard_session.STANDARD_ENGAGED_BEFORE)
         standard_session.STANDARD_ENGAGED_BEFORE = False
+        session_workspace.PROJECT = "so3"
         patches = (
             patch.object(standard_session.STANDARD_OPERATOR, "active_binding",
                          return_value=ARM),
             patch.object(standard_session.STANDARD_OPERATOR, "companion_bindings",
                          return_value=[]),
+            patch.object(standard_session.STANDARD_OPERATOR, "selected_this_session",
+                         False),
+            # A registered project: an unregistered tree is governed by no
+            # standard unless the operator binds one (test_machine_standard).
+            patch("cli.corpus_registry.load_projects", return_value={"so3": {}}),
         )
 
         for item in patches:
@@ -37,7 +43,7 @@ class ACorpusDeclaresItsStandards(unittest.TestCase):
             self.addCleanup(item.stop)
 
     def tearDown(self):
-        (session_workspace.PROJECT_SPEC,
+        (session_workspace.PROJECT_SPEC, session_workspace.PROJECT,
          standard_session.STANDARD_ENGAGED_BEFORE) = self.saved
 
     def bound(self, spec):

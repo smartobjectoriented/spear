@@ -35,6 +35,10 @@ class StandardOperator:
         self._active_path = store.root / ".active-binding.json"
         # Where ingest and rebuild report their phases; see standard_progress.
         self.progress = progress
+        # The operator bound a standard in this process (/standard use or
+        # add). The binding file is the machine's; this is what says the
+        # session itself asked for it.
+        self.selected_this_session = False
 
     def active_binding(self) -> StandardBinding | None:
         if not self._active_path.exists():
@@ -87,6 +91,7 @@ class StandardOperator:
         )
         self._write_active(binding)
         self._register_profile(binding)
+        self.selected_this_session = True
 
         return binding
 
@@ -143,6 +148,7 @@ class StandardOperator:
                       if item.standard_id != standard_id]
         self._write_active(active, [*companions, binding])
         self._register_profile(binding)
+        self.selected_this_session = True
 
         return binding
 
@@ -264,6 +270,16 @@ class StandardOperator:
             "schema_version": 1,
             "active": None,
         }))
+
+    def bound_names(self) -> list[tuple[str, str]]:
+        """(id, revision) of the active standard and its companions, as the
+        binding file records them: no verification, so nothing slow."""
+
+        raw = self._read_raw()
+        entries = [raw.get("active"), *(raw.get("companions") or ())]
+
+        return [(str(item.get("standard_id")), str(item.get("revision")))
+                for item in entries if isinstance(item, dict) and item.get("standard_id")]
 
     def _read_raw(self) -> dict:
         try:

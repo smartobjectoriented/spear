@@ -115,24 +115,58 @@ def is_write_request_text(question):
 
 
 def governs_this_corpus(binding):
-    """Does the session's corpus declare this standard as one that governs it?
+    """Does the machine's binding govern the session's workspace?
 
     The binding belongs to the state directory, so every corpus of an image
     shares it. A corpus whose projects.json entry lists its `standards` is
     governed by those alone: Infrabase, a build system in an image bound to
     the Arm architecture manual, had a question about which files an attach
     records bound to the manual by the word "record", and the answers that
-    followed were withheld for naming BitBake. Without the key, every corpus
-    is governed by the active standard, as before.
+    followed were withheld for naming BitBake. Without the key, a registered
+    project is governed by the active standard, as before.
+
+    An unregistered tree declares nothing, so nothing ties it to the
+    machine's standard: SPEAR working on its own Python harness was bound to
+    the Arm architecture manual. It is governed only when the operator binds
+    a standard in this session.
     """
     from cli import session_workspace
 
-    declared = (session_workspace.PROJECT_SPEC or {}).get("standards")
-
-    if declared is None:
+    if getattr(STANDARD_OPERATOR, "selected_this_session", False):
         return True
 
-    return getattr(binding, "standard_id", "") in set(declared)
+    declared = (session_workspace.PROJECT_SPEC or {}).get("standards")
+
+    if declared is not None:
+        return getattr(binding, "standard_id", "") in set(declared)
+
+    return workspace_registered()
+
+
+def workspace_registered():
+    """Is the session's project one projects.json declares?"""
+    from cli import session_workspace
+    from cli.corpus_registry import load_projects
+
+    try:
+        return bool(session_workspace.PROJECT) and session_workspace.PROJECT in load_projects()
+    except Exception:
+        return False
+
+
+def machine_binding_applies():
+    """governs_this_corpus() without opening the binding, where the answer
+    does not depend on which standard it is: startup and every turn ask it
+    before the binding's verification, which takes minutes on a large one."""
+    from cli import session_workspace
+
+    if getattr(STANDARD_OPERATOR, "selected_this_session", False):
+        return True
+
+    if (session_workspace.PROJECT_SPEC or {}).get("standards") is not None:
+        return True
+
+    return workspace_registered()
 
 
 def standard_binding_for(question):
@@ -148,6 +182,10 @@ def standard_binding_for(question):
     produced is not something to discover from the answer.
     """
     global STANDARD_ENGAGED_BEFORE, STANDARD_READ_CONTEXT
+
+    if not machine_binding_applies():
+        STANDARD_READ_CONTEXT = ""
+        return None
 
     try:
         binding = STANDARD_OPERATOR.active_binding()

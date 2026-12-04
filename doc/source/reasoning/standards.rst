@@ -401,6 +401,14 @@ answers from two different editions without noticing.
    decides how every normative claim in the session is grounded, and it is
    shared machine-wide.
 
+The machine's binding governs the **registered projects** (and, for one that
+lists ``standards`` in ``projects.json``, only those). A session in a tree no
+project declares -- SPEAR's own checkout, a scratch directory -- opens
+unbound: the banner names the machine's binding and says it does not apply
+here, no standard is checked at startup and no turn is grounded in it.
+``/standard use`` (or ``/standard add``) in that session binds it there, for
+the rest of the session.
+
 ``/standard`` is an *operator* command. It is typed in the session and is never
 reachable by the model: the agent cannot rebind the document it is being held
 to.

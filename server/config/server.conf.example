@@ -39,11 +39,11 @@ SPEAR_SERVER_CTX=32768
 # When SPEAR_SERVER_CTX exceeds it, serve.sh enables YaRN with the ratio as
 # scale factor. Unset: the window is served as asked, with no scaling -- right
 # as long as it stays within the trained length.
-#SPEAR_SERVER_NATIVE_CTX=262144
+#SPEAR_SERVER_NATIVE_CTX=1048576
 # Required with it: the model's GGUF `general.architecture`. llama-server caps
 # a slot at the trained length read from `<arch>.context_length`, so serve.sh
 # overrides that key -- and needs its name.
-#SPEAR_SERVER_ARCH=qwen35
+#SPEAR_SERVER_ARCH=qwen4exp
 
 # ---------------------------------------------------------------- optional
 

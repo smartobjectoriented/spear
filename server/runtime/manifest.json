@@ -1,9 +1,9 @@
 {
   "spear_runtime_manifest": 1,
   "profile": {
-    "name": "qwen38-27b-q8-cuda13",
-    "description": "The deployment this manifest was measured against: one 96 GB Blackwell card, CUDA 13, a Q8_0 Qwen3.8-27B served at its native 262144 tokens, and a bge-m3 embedding worker whose vectors were shown bit-identical to the worker it replaced.",
-    "validated": "2026-11-11",
+    "name": "qwen4-35b-a3b-q8-cuda13",
+    "description": "The deployment this manifest was measured against: one 96 GB Blackwell card, CUDA 13, a Q8_0 Qwen4-35B-A3B served in slots of 262144 tokens, and a bge-m3 embedding worker whose vectors were shown bit-identical to the worker it replaced.",
+    "validated": "2026-12-05",
     "notes": "A profile, not a requirement. Nothing here names a host, an account, a card or a filesystem path: the machine-specific values (root, GPU UUID, port) are supplied to bootstrap-runtime.sh, never written here."
   },
   "layout": {
@@ -28,11 +28,11 @@
   },
   "llama_cpp": {
     "repository": "https://github.com/ggml-org/llama.cpp",
-    "revision": "0ec4027a2a0183de87c007069adddc06e665f7de",
-    "describe": "b12020",
-    "build_number": 12020,
-    "commit_short": "0ec4027a2",
-    "committed": "2026-10-30",
+    "revision": "489b7443e8611f256bef3bdd0d3344ec4510060d",
+    "describe": "b12020-993-g489b7443e",
+    "build_number": 13013,
+    "commit_short": "489b7443e",
+    "committed": "2026-12-05",
     "binary": "build/bin/llama-server",
     "cmake": {
       "GGML_CUDA": "ON",
@@ -44,19 +44,29 @@
     "revision_policy": "An immutable commit, never a branch. A moving ref is not a reproducibility contract: the binary that serves today would differ from the one measured, with nothing recording that it changed."
   },
   "model": {
-    "family": "qwen3.8",
+    "family": "qwen4",
     "quantisation": "Q8_0",
-    "architecture": "qwen35",
-    "repository": "ggml-org/Qwen3.8-27B-GGUF",
-    "revision": "a316ea527fde32c12487be7574e2db5ac2ad2a7e",
+    "architecture": "qwen4exp",
+    "repository": "ggml-org/Qwen4-35B-A3B-GGUF",
+    "revision": "d41263c4956a3c8eaec6b6f3b7139b0f82fb7f2e",
     "directory": "",
-    "first_shard": "Qwen3.8-27B-Q8_0.gguf",
-    "total_bytes": 28595763648,
+    "first_shard": "Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf",
+    "total_bytes": 49003965856,
     "shards": [
       {
-        "name": "Qwen3.8-27B-Q8_0.gguf",
-        "size": 28595763648,
-        "sha256": "aab65c67ef0dad127960efef9247f1832bca105faa1c7a052cc039b223cf86a1"
+        "name": "Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf",
+        "size": 10948032,
+        "sha256": "b03df4acf9c15005f646f0fe5800e08f6612d8e91542037c5efec740752afe97"
+      },
+      {
+        "name": "Qwen4-35B-A3B-Q8_0-00002-of-00003.gguf",
+        "size": 42619392576,
+        "sha256": "3c4409015f3c39342f41797094ba5d0789c4001c8cf5ad0162292f9737146ff7"
+      },
+      {
+        "name": "Qwen4-35B-A3B-Q8_0-00003-of-00003.gguf",
+        "size": 6373625248,
+        "sha256": "1711040e2f336c3772a028c25efd184327278ee07461ae4f2e913da883f15a8d"
       }
     ],
     "integrity_policy": "Size is the cheap check and runs every time; sha256 reads the whole file and runs only when asked for. The hash is the one recorded when this file was fetched at the pinned revision, so a file can be proven rather than assumed -- a truncated or half-resumed download has the wrong size, but a corrupted one does not."
@@ -80,8 +90,8 @@
   },
   "server_defaults": {
     "SPEAR_SERVER_CTX": "262144",
-    "SPEAR_SERVER_NATIVE_CTX": "262144",
-    "SPEAR_SERVER_ARCH": "qwen35",
+    "SPEAR_SERVER_NATIVE_CTX": "1048576",
+    "SPEAR_SERVER_ARCH": "qwen4exp",
     "SPEAR_SERVER_PARALLEL": "1",
     "SPEAR_SERVER_NGL": "99",
     "SPEAR_SERVER_THREADS": "16",

@@ -13,14 +13,15 @@ the ports, the sampling it sends, the smoke test — is :ref:`backends`.
 Current profile
 ===============
 
-The profile is ``server/runtime/manifest.json``: Qwen3.8-27B, a dense model,
-in Q8_0, one 28.6 GB file, on a 96 GB card.  ``server/inference/serve.sh``
+The profile is ``server/runtime/manifest.json``: Qwen4-35B-A3B, a mixture of
+experts with about 3.8B parameters active per token, in Q8_0, three shards of
+49 GB in all, on a 96 GB card.  ``server/inference/serve.sh``
 turns the deployment's ``config/server.conf`` into this command line:
 
 .. code-block:: console
 
    llama-server
-       --model <runtime>/models/gguf/Qwen3.8-27B-Q8_0.gguf
+       --model <runtime>/models/gguf/Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf
        --ctx-size 786432
        --parallel 3
        --n-gpu-layers 99
@@ -31,9 +32,12 @@ turns the deployment's ``config/server.conf`` into this command line:
        --threads 16
 
 The reference deployment points ``SPEAR_SERVER_LLAMA_BIN`` at a wrapper that
-adds the model card's reasoning and sampling settings: ``--reasoning-format
-auto --no-reasoning-preserve``, medium reasoning effort, ``--temp 1.0
---top-p 0.95 --top-k 20 --min-p 0``.
+adds the model card's sampling settings: ``--reasoning-format auto
+--no-reasoning-preserve``, ``--temp 1.0 --top-p 0.95 --top-k 20 --min-p 0``.
+It sets no reasoning effort: the card's default (high) applies, and the
+Qwen4 template refuses a request that turns thinking off
+(``enable_thinking=false``, as SPEAR's planning call does) while the server
+also names an effort.
 
 The flags that matter
 =====================
@@ -50,8 +54,9 @@ The flags that matter
 
 ``--ctx-size 786432`` with ``--parallel 3``
    ``llama-server`` divides the context between its slots, so this is three
-   slots of 262144 tokens each, the length the model was trained at.  A slot
-   longer than that would be served with YaRN:
+   slots of 262144 tokens each, well within the 1048576 tokens the model was
+   trained at.  A slot longer than the trained length would be served with
+   YaRN:
    ``serve.sh`` adds the RoPE scaling and overrides the GGUF's
    ``context_length`` when ``SPEAR_SERVER_CTX`` exceeds
    ``SPEAR_SERVER_NATIVE_CTX``, because ``llama-server`` otherwise caps each

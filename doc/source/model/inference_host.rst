@@ -26,7 +26,7 @@ What you are building
    ~/spear/            checkout (tens of MB)        spear-chat --reds
    ~/spear-runtime/                                   │  SSH tunnel
      llama.cpp/        pinned build                   │  127.0.0.1:8082
-     models/gguf/      the weights, 27 GiB            ▼
+     models/gguf/      the weights, 46 GiB            ▼
      embed/            embedding worker venv   ◄──── ssh … run-worker.sh
      config/           server.conf, gpu.conf
      log/
@@ -63,7 +63,7 @@ over SSH.  Nothing on the host is exposed but ``sshd``.
        ``python3-dev``, ``curl``, ``wget``
      -
    * - Disk, under the account's home
-     - ~40 GB: model 28.6 GB, embedder venv 5 GB, embedder cache 4.3 GB,
+     - ~60 GB: model 49 GB, embedder venv 5 GB, embedder cache 4.3 GB,
        llama.cpp build 1 GB
      -
    * - RAM
@@ -73,9 +73,9 @@ over SSH.  Nothing on the host is exposed but ``sshd``.
      - one account that owns the checkout and the runtime
      - see below
 
-**Sizing the GPU.**  The profile serves Qwen3.8-27B Q8_0: 26.6 GiB of
-weights, and the KV cache of the 262 144-token window beside them.  Measured:
-36.9 of 97.9 GB in use.  On a smaller card, lower ``SPEAR_SERVER_CTX``
+**Sizing the GPU.**  The profile serves Qwen4-35B-A3B Q8_0: 46 GiB of
+weights, and the KV cache of three 262 144-token slots beside them.  Measured:
+48.8 of 97.9 GB in use.  On a smaller card, lower ``SPEAR_SERVER_CTX``
 (step 4).
 
 **The account.**  Everything below lives in one account's home and needs no
@@ -150,13 +150,13 @@ is the deployment's from then on; no later bootstrap overwrites it.  Every key
 is described in ``server/config/server.conf.example``.  The ones to review:
 
 ``SPEAR_SERVER_CTX=262144``
-   The context window: the length the model was trained at.  Lower it if the
-   card is smaller.
+   The context window of one slot, a quarter of the length the model was
+   trained at.  Lower it if the card is smaller.
 
-``SPEAR_SERVER_NATIVE_CTX=262144`` and ``SPEAR_SERVER_ARCH=qwen35``
+``SPEAR_SERVER_NATIVE_CTX=1048576`` and ``SPEAR_SERVER_ARCH=qwen4exp``
    The trained length and the model architecture.  Only a window past the
    first uses them: ``serve.sh`` then adds YaRN RoPE scaling **and** overrides
-   ``qwen35.context_length``, because ``llama-server`` caps each slot at the
+   ``qwen4exp.context_length``, because ``llama-server`` caps each slot at the
    trained length it reads from the GGUF.  YaRN is static — it applies to
    short prompts too — which is why it is switched on only past that length.
 

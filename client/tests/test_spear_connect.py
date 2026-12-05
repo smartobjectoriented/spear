@@ -170,6 +170,60 @@ class SpearConnect(unittest.TestCase):
         self.assertIn("restart --auto", result.stdout)
         self.assertIn("mode safe (default)", result.stdout)
 
+    def test_the_thinking_profile_reaches_the_bridge_and_the_status(self):
+        result = self.connect("--thinking", "bounded", "--thinking-budget", "4096")
+        bridge = " ".join(tool_processes(str(self.source)))
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("--thinking=bounded --thinking-budget=4096", bridge)
+        self.assertRegex(result.stdout,
+                         r"thinking\s+bounded, 4096 reasoning tokens per model call")
+        self.assertIn("thinking   : bounded, 4096",
+                      (self.state / "connect" / "logs" / "bridge.log").read_text())
+
+    def test_the_thinking_profile_outlives_a_restart_and_a_stop(self):
+        self.connect("--thinking", "bounded", "--thinking-budget", "4096")
+        self.connect("restart")
+        self.assertIn("--thinking-budget=4096", " ".join(tool_processes(str(self.source))))
+
+        self.connect("stop")
+        self.assertRegex(self.connect("status").stdout,
+                         r"thinking\s+bounded, 4096 .*at the next start")
+        self.connect("start")
+        self.assertIn("--thinking-budget=4096", " ".join(tool_processes(str(self.source))))
+
+    def test_unrestricted_stays_available_and_is_the_default(self):
+        self.connect()
+        self.assertRegex(self.connect("status").stdout, r"thinking\s+unrestricted")
+
+        self.connect("restart", "--thinking", "bounded", "--thinking-budget", "4096")
+        self.connect("restart", "--thinking", "unrestricted")
+        bridge = " ".join(tool_processes(str(self.source)))
+
+        self.assertIn("--thinking=unrestricted", bridge)
+        self.assertNotIn("--thinking-budget", bridge)
+        self.assertEqual("unrestricted\n",
+                         (self.state / "connect" / "thinking").read_text())
+
+    def test_a_profile_that_does_not_hold_starts_nothing(self):
+        for args in (("--thinking", "bounded"), ("--thinking", "unrestricted",
+                                                 "--thinking-budget", "4096"),
+                     ("--thinking-budget", "4096"), ("--thinking", "maximal"),
+                     ("--thinking", "bounded", "--thinking-budget", "lots")):
+            with self.subTest(args=args):
+                result = self.connect(*args)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("thinking", result.stderr)
+                self.assertEqual([], tool_processes(str(self.source)))
+
+    def test_a_start_asking_another_profile_does_not_change_the_running_one(self):
+        self.connect()
+        result = self.connect("--thinking", "bounded", "--thinking-budget", "4096")
+
+        self.assertIn("restart --thinking bounded --thinking-budget 4096", result.stdout)
+        self.assertRegex(result.stdout, r"thinking\s+unrestricted")
+
     def test_a_pid_that_is_not_ours_is_never_signalled(self):
         stranger = subprocess.Popen(["sleep", "300"])
         self.run_dir.mkdir(mode=0o700)

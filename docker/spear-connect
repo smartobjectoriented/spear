@@ -4,9 +4,11 @@
 # the plugin's traffic to it.
 #
 #     spear-connect [start] [--safe | --ask | --auto] [--spear-arg ARG]...
+#                   [--thinking PROFILE [--thinking-budget N]]
 #     spear-connect status
 #     spear-connect stop
 #     spear-connect restart [--safe | --ask | --auto] [--spear-arg ARG]...
+#                   [--thinking PROFILE [--thinking-budget N]]
 #     spear-connect logs [bridge | tunnel] [-f]
 #     spear-connect watch [SESSION_ID] [--once] [--tail CHARS]
 #     spear-connect setup
@@ -20,6 +22,13 @@
 # --ask lets it edit and run tests once ChatGPT approves each action, --auto
 # lets it act without asking. The mode holds until the bridge is restarted;
 # a restart without one keeps it.
+#
+# How long the model may think in those sessions is the operator's as well:
+# --thinking unrestricted (the default), off, or bounded with
+# --thinking-budget N reasoning tokens per model call. It applies to the
+# coding core's calls only. The profile a bridge is started with is kept in
+# $SPEAR_STATE_DIR/connect/thinking, so it outlives a restart of the bridge
+# or of the container, until a start or restart names another.
 #
 # watch follows a session ChatGPT drives: its console, the messages sent to
 # it and its state, read through the bridge's read-only tools. Without an id
@@ -71,6 +80,38 @@ alive() {
 }
 
 bridge_pid() { alive bridge "chatgpt_bridge.py"; }
+
+# ── thinking profile ──────────────────────────────────────────────────
+
+# "PROFILE [BUDGET]", as given, else as kept, else unrestricted. A profile
+# that does not hold is an error here, never a quiet change of profile.
+
+thinking_wanted() {
+    if [ -n "$THINK_GIVEN" ]; then
+        case "$THINK_PROFILE" in
+            unrestricted|off)
+                [ -z "$THINK_BUDGET" ] \
+                    || die "--thinking-budget applies only to --thinking bounded" ;;
+            bounded)
+                [[ "$THINK_BUDGET" =~ ^[1-9][0-9]*$ ]] \
+                    || die "--thinking bounded needs --thinking-budget N, reasoning tokens per model call" ;;
+            "") die "--thinking-budget needs --thinking bounded" ;;
+            *)  die "--thinking $THINK_PROFILE: expected unrestricted, off or bounded" ;;
+        esac
+
+        echo "$THINK_PROFILE${THINK_BUDGET:+ $THINK_BUDGET}"
+    else
+        cat "$CONF/thinking" 2>/dev/null || echo unrestricted
+    fi
+}
+
+describe_thinking() {
+    case "$1" in
+        bounded\ *) echo "bounded, ${1#bounded } reasoning tokens per model call" ;;
+        off)        echo "off (enable_thinking=false)" ;;
+        *)          echo "unrestricted (the server's default)" ;;
+    esac
+}
 tunnel_pid() { alive tunnel "$CONF/tunnel-client.yaml"; }
 
 # Held by a process this container did not start: another container on the
@@ -253,13 +294,17 @@ rotate() {
 }
 
 start_bridge() {
-    local pid app args=()
+    local pid app args=() thinking
+    thinking="$(thinking_wanted)" || exit 1
 
     if pid="$(bridge_pid)"; then
         local running
         running="$(cat "$RUN/mode" 2>/dev/null || true)"
         [ -z "$MODE_GIVEN" ] || [ "$running" = "${MODE[*]}" ] \
             || say "the bridge already runs with '${running:-default}': spear-connect restart ${MODE[*]} to change it"
+        running="$(cat "$RUN/thinking" 2>/dev/null || true)"
+        [ -z "$THINK_GIVEN" ] || [ "$running" = "$thinking" ] \
+            || say "the bridge already runs with thinking '${running:-unknown}': spear-connect restart --thinking $THINK_PROFILE${THINK_BUDGET:+ --thinking-budget $THINK_BUDGET} to change it"
         return 0
     fi
 
@@ -280,6 +325,10 @@ start_bridge() {
         args+=("--spear-arg=$arg")
     done
 
+    read -r profile budget <<< "$thinking"
+    args+=("--thinking=$profile")
+    [ -z "$budget" ] || args+=("--thinking-budget=$budget")
+
     rotate "$LOGS/bridge.log" "bridge ${MODE[*]:-(default mode)} from $(git -C "$SRC" describe --always --dirty 2>/dev/null)"
 
     # The bridge runs a snapshot of the checkout's code, like the sessions it
@@ -291,11 +340,14 @@ start_bridge() {
         "${args[@]}" >> "$LOGS/bridge.log" 2>&1 < /dev/null &
     echo $! > "$RUN/bridge.pid"
     printf '%s' "${MODE[*]}" > "$RUN/mode"
+    printf '%s' "$thinking" > "$RUN/thinking"
 
     if ! wait_for 20 bridge_ready; then
         tail -n 15 "$LOGS/bridge.log" >&2
         die "the bridge did not answer on $URL (log: $LOGS/bridge.log)"
     fi
+
+    printf '%s\n' "$thinking" > "$CONF/thinking"
 }
 
 start_tunnel() {
@@ -369,10 +421,24 @@ stop_one() {
 stop_all() {
     stop_one tunnel "$CONF/tunnel-client.yaml"
     stop_one bridge "chatgpt_bridge.py"
-    rm -f "$RUN/mode" "$RUN/tunnel-health.url" "$RUN/proxy.json"
+    rm -f "$RUN/mode" "$RUN/thinking" "$RUN/tunnel-health.url" "$RUN/proxy.json"
 }
 
 # ── status ────────────────────────────────────────────────────────────
+
+# What the running bridge gives its sessions; when it is stopped, what the
+# next start will.
+
+thinking_status() {
+    local running kept
+    kept="$(cat "$CONF/thinking" 2>/dev/null || echo unrestricted)"
+
+    if running="$(cat "$RUN/thinking" 2>/dev/null)" && bridge_pid > /dev/null; then
+        echo "  thinking  $(describe_thinking "$running")  ${DIM}coding-core calls of the sessions ChatGPT starts${OFF}"
+    else
+        echo "  thinking  $(describe_thinking "$kept")  ${DIM}at the next start${OFF}"
+    fi
+}
 
 status() {
     local pid tools mode id rc=0
@@ -419,6 +485,7 @@ status() {
         rc=1
     fi
 
+    thinking_status
     echo "  ${DIM}logs    $LOGS/bridge.log, $LOGS/tunnel.log${OFF}"
 
     return "$rc"
@@ -429,6 +496,9 @@ status() {
 ACTION=start
 MODE=()
 MODE_GIVEN=""
+THINK_GIVEN=""
+THINK_PROFILE=""
+THINK_BUDGET=""
 QUIET=0
 FOLLOW=0
 WHICH=""
@@ -439,7 +509,7 @@ case "${1:-}" in
         shift
         exec "$PY" "$SRC/client/cli/bridge_watch.py" --state-dir "$STATE" --url "$URL" "$@"
         ;;
-    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
 while [ $# -gt 0 ]; do
@@ -449,6 +519,12 @@ while [ $# -gt 0 ]; do
         --auto)      MODE=(--auto); MODE_GIVEN=1; shift ;;
         --spear-arg) [ $# -ge 2 ] || die "--spear-arg needs a value"
                      MODE+=("$2"); MODE_GIVEN=1; shift 2 ;;
+        --thinking)  [ $# -ge 2 ] || die "--thinking needs a profile"
+                     THINK_PROFILE="$2"; THINK_GIVEN=1; shift 2 ;;
+        --thinking=*) THINK_PROFILE="${1#*=}"; THINK_GIVEN=1; shift ;;
+        --thinking-budget) [ $# -ge 2 ] || die "--thinking-budget needs a number"
+                     THINK_BUDGET="$2"; THINK_GIVEN=1; shift 2 ;;
+        --thinking-budget=*) THINK_BUDGET="${1#*=}"; THINK_GIVEN=1; shift ;;
         --quiet)     QUIET=1; shift ;;
         -f)          FOLLOW=1; shift ;;
         bridge|tunnel) WHICH="$1"; shift ;;
@@ -461,6 +537,7 @@ case "$ACTION" in
         check_source
         check_state
         keep_token
+        thinking_wanted > /dev/null
 
         start_bridge
         start_tunnel
@@ -471,6 +548,7 @@ case "$ACTION" in
         check_state
         keep_token
         [ -n "$MODE_GIVEN" ] || read -r -a MODE <<< "$(cat "$RUN/mode" 2>/dev/null || true)"
+        thinking_wanted > /dev/null
         QUIET=1 stop_all
         start_bridge
         start_tunnel

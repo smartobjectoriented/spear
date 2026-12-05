@@ -234,6 +234,17 @@ profile in force.
 The normative and general runtime is not concerned: it disables thinking
 unless ``SPEAR_SAMPLING=server`` (`Sampling`_).
 
+Sessions started from ChatGPT cannot pass ``--thinking``: their profile is the
+one the operator gives the bridge, which states it in every session's
+environment::
+
+   spear-connect restart --auto --thinking bounded --thinking-budget 4096
+   spear-connect restart --thinking unrestricted
+
+``spear-connect`` keeps the profile in ``$SPEAR_STATE_DIR/connect/thinking``,
+so a restart of the bridge or of the container keeps it until another is
+named, and ``spear-connect status`` shows it.
+
 What each call measured
 ***********************
 

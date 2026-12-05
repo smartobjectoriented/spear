@@ -30,8 +30,14 @@ What a client may pass to spear-chat is bounded by the operator: --spear-arg
 flags are always given, and a client may add only the flags --allow-arg names
 (by default the corpus and session flags, never a permission mode).
 
+How long the model may think is the operator's too: --thinking and
+--thinking-budget (else SPEAR_THINKING and SPEAR_THINKING_BUDGET) are checked
+when the bridge starts, and every session it launches gets that profile
+stated in its environment, never inherited by accident. A client cannot
+change it: --thinking is not a flag it may pass.
+
     spear-bridge [--port 8765] [--root DIR]... [--spear-arg ARG]...
-                 [--allow-arg FLAG]...
+                 [--allow-arg FLAG]... [--thinking PROFILE [--thinking-budget N]]
 """
 
 from __future__ import annotations
@@ -56,6 +62,8 @@ APP_DIR = Path(__file__).resolve().parent.parent
 
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
+
+from models.thinking import PROFILES, ThinkingConfigurationError, ThinkingPolicy  # noqa: E402
 
 SERVER_NAME = "spear-bridge"
 SERVER_INFO = {"name": SERVER_NAME, "version": "2"}
@@ -531,8 +539,9 @@ class Bridge:
     """The tools, over the sessions this bridge started."""
 
     def __init__(self, *, launcher, roots, state_dir, log_root,
-                 spear_args=(), allowed=DEFAULT_ALLOWED, env=None):
+                 spear_args=(), allowed=DEFAULT_ALLOWED, env=None, thinking=None):
         self.launcher = str(launcher)
+        self.thinking = thinking
         self.roots = [Path(root).resolve() for root in roots]
         self.audit = AuditReader(state_dir)
         self.log_root = Path(log_root)
@@ -625,6 +634,7 @@ class Bridge:
         env.update({"PYTHONUNBUFFERED": "1", "SPEAR_TRACE": "1",
                     "SPEAR_TRACE_FILE": str(log_dir / "trace.jsonl"),
                     "SPEAR_RECORD_TURNS": str(log_dir / "turns.jsonl")})
+        env.update(self._thinking_env(env))
         process = SpearProcess(session_id, command, cwd, env, log_dir)
 
         with self.lock:
@@ -632,7 +642,24 @@ class Bridge:
 
         process.wait(min(int(arguments.get("wait_seconds", DEFAULT_WAIT)), MAX_WAIT))
 
-        return {**process.describe(), **self._output(process, 0)}
+        return {**process.describe(), **self._thinking_field(),
+                **self._output(process, 0)}
+
+    def _thinking_env(self, env):
+        """The profile the operator gave the bridge, stated for the session."""
+        if self.thinking is None:
+            return {}
+
+        env.pop("SPEAR_THINKING_BUDGET", None)
+        stated = {"SPEAR_THINKING": self.thinking.profile}
+
+        if self.thinking.budget is not None:
+            stated["SPEAR_THINKING_BUDGET"] = str(self.thinking.budget)
+
+        return stated
+
+    def _thinking_field(self):
+        return {"thinking": self.thinking.describe()} if self.thinking is not None else {}
 
     def send(self, arguments):
         process = self._session(arguments)
@@ -1189,6 +1216,15 @@ def load_token(path):
     return token
 
 
+def operator_thinking(profile, budget, environ=None):
+    """The profile the bridge gives its sessions: the flags, else the
+    environment, else unrestricted. One that does not hold raises."""
+    if profile or budget is not None:
+        return ThinkingPolicy(profile or "unrestricted", budget)
+
+    return ThinkingPolicy.from_env(environ)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="spear-bridge", description=__doc__.split("\n\n")[0])
     parser.add_argument("--host", default="127.0.0.1")
@@ -1206,9 +1242,19 @@ def main(argv=None):
                         help="an Origin a request may carry besides ChatGPT's "
                              "(repeatable)")
     parser.add_argument("--launcher", default=str(APP_DIR / "spear-chat.sh"))
+    parser.add_argument("--thinking", choices=PROFILES,
+                        help="the thinking profile of every session (default: "
+                             "SPEAR_THINKING, else unrestricted)")
+    parser.add_argument("--thinking-budget", type=int,
+                        help="reasoning tokens per model call, with --thinking bounded")
     parser.add_argument("--new-token", action="store_true",
                         help="replace the stored token (invalidates the old URL)")
     options = parser.parse_args(argv)
+
+    try:
+        thinking = operator_thinking(options.thinking, options.thinking_budget)
+    except ThinkingConfigurationError as exc:
+        parser.error(str(exc))
 
     state_dir = Path(options.state_dir)
     token_file = state_dir / "bridge" / "token"
@@ -1223,7 +1269,7 @@ def main(argv=None):
                     state_dir=state_dir, log_root=state_dir / "bridge" / "sessions",
                     spear_args=options.spear_arg,
                     allowed=options.allow_arg if options.allow_arg is not None
-                    else DEFAULT_ALLOWED)
+                    else DEFAULT_ALLOWED, thinking=thinking)
     server = ThreadingHTTPServer((options.host, options.port), make_handler(
         bridge, token, DEFAULT_ORIGINS + tuple(options.allow_origin)))
     server.daemon_threads = True
@@ -1233,6 +1279,7 @@ def main(argv=None):
     print(f"  token      : {token_origin}")
     print(f"  roots      : {', '.join(map(str, bridge.roots))}")
     print(f"  state      : {state_dir}")
+    print(f"  thinking   : {thinking.describe()}")
     print("  For ChatGPT, expose this port through an HTTPS tunnel and add "
           "https://<tunnel>/mcp/<token> as a connector (no authentication).")
     sys.stdout.flush()

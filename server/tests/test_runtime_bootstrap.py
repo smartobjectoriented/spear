@@ -120,8 +120,8 @@ class TheManifestIsAContract(unittest.TestCase):
         defaults = MANIFEST["server_defaults"]
 
         self.assertEqual(defaults["SPEAR_SERVER_CTX"], "262144")
-        self.assertEqual(defaults["SPEAR_SERVER_NATIVE_CTX"], "262144")
-        self.assertEqual(defaults["SPEAR_SERVER_ARCH"], "qwen35")
+        self.assertEqual(defaults["SPEAR_SERVER_NATIVE_CTX"], "1048576")
+        self.assertEqual(defaults["SPEAR_SERVER_ARCH"], "qwen4exp")
         self.assertEqual(defaults["SPEAR_SERVER_PARALLEL"], "1")
         self.assertEqual(defaults["SPEAR_SERVER_NGL"], "99")
         self.assertEqual(defaults["SPEAR_SERVER_THREADS"], "16")

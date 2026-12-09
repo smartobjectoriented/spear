@@ -34,7 +34,7 @@ from harness.workspace import SandboxSpec, Workspace, effective_mount_root
 
 _STATE_CREDENTIALS = ("bridge/token", "bridge/events/subscriptions.json",
                       "connect/bridge.auth", "connect/control-plane.key",
-                      "connect/tunnel-client.yaml")
+                      "connect/tunnel-client.yaml", "connect/gitlab.token")
 _HOME_CREDENTIALS = (".ssh", ".gnupg", ".aws", ".docker", ".kube", ".netrc",
                      ".pgpass", ".git-credentials", ".claude.json",
                      ".claude/.credentials.json", ".codex", ".config/gh",
@@ -54,6 +54,18 @@ def credential_paths() -> "tuple[str, ...]":
             path = os.path.normpath(os.path.join(base, name))
 
             if os.path.lexists(path) and path not in found:
+                found.append(path)
+
+    # The operator-configured GitLab token file, wherever it is. It is the
+    # one credential whose location is operator-chosen, so it is added by
+    # name, not by list: both the normalized path and the resolved one
+    # (a symlink must not be a way round the check), when they exist.
+    token_file = os.environ.get("SPEAR_GITLAB_TOKEN_FILE", "").strip()
+
+    if token_file:
+        for path in {os.path.normpath(token_file),
+                     os.path.normpath(os.path.realpath(token_file))}:
+            if path not in found:
                 found.append(path)
 
     return tuple(found)
@@ -276,6 +288,17 @@ class CommandPolicy:
     _GIT_PUBLISH_REF = re.compile(
         r"^HEAD:refs/heads/(?:fix|feature|feat)/[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 
+    # GitLab's fixed push options for creating a merge request with automatic
+    # merge. These are the ONLY options that may accompany the publication;
+    # no arbitrary option, no bypass of CI/approvals. The option is spelled
+    # as two words -- `-o` and its value -- because git reads them that way.
+
+    _GIT_MERGE_REQUEST_OPTIONS = (
+        "-o merge_request.create",
+        "-o merge_request.target=main",
+        "-o merge_request.merge_when_pipeline_succeeds",
+    )
+
     def _git_subcommand_tail(self, argv: Sequence[str]) -> "tuple[str, tuple[str, ...]] | None":
         """(subcommand, everything after it) of a readable git argv, or None.
 
@@ -304,10 +327,12 @@ class CommandPolicy:
     def _validated_git_publish_form(self, argv: Sequence[str]) -> bool:
         """Whether argv publishes the current branch without force.
 
-        Only ``git push [--dry-run] origin HEAD:refs/heads/fix/<name>`` --
-        also feature/ and feat/ prefixes.  No force, no delete, no other
-        remote, no other refspec, no options of git's choosing: every other
-        form keeps the generic `git push` treatment (remote:write).
+        ``git push [--dry-run] [-o merge_request.OPTION]... origin
+        HEAD:refs/heads/fix/<name>`` -- also feature/ and feat/ prefixes, and
+        any number of GitLab's three fixed merge-request options, each once
+        and in any order. No force, no delete, no other remote, no other
+        refspec, no option outside those three: every other form keeps the
+        generic `git push` treatment (remote:write).
         """
         parsed = self._git_subcommand_tail(argv)
 
@@ -316,11 +341,46 @@ class CommandPolicy:
 
         tail = list(parsed[1])
 
-        if tail[:1] == ["--dry-run"]:
-            tail = tail[1:]
+        # --dry-run and the merge-request options may be interleaved; take
+        # them all out and require that only the fixed words remain.
+
+        seen: list[str] = []
+
+        while tail and tail[0] in ("--dry-run", "-o"):
+            if tail[0] == "--dry-run":
+                tail = tail[1:]
+                continue
+
+            # `-o` pairs with its value; the value must be one of the three
+            # fixed GitLab options, and each may appear only once.
+
+            if len(tail) < 2:
+                return False
+
+            option = tail[1]
+
+            if ("-o " + option) not in self._GIT_MERGE_REQUEST_OPTIONS or option in seen:
+                return False
+
+            seen.append(option)
+            tail = tail[2:]
 
         return (len(tail) == 2 and tail[0] == "origin"
                 and self._GIT_PUBLISH_REF.match(tail[1]) is not None)
+
+    def _validated_git_fetch_form(self, argv: Sequence[str]) -> bool:
+        """Whether argv is exactly ``git fetch origin main``.
+
+        The one fetch that may verify what origin's main holds after a
+        merge: no refspec, no refmap, no second remote, no flag, no prune.
+        Every other fetch keeps the generic network-write treatment.
+        """
+        parsed = self._git_subcommand_tail(argv)
+
+        if parsed is None or parsed[0] != "fetch":
+            return False
+
+        return parsed[1] == ("origin", "main")
 
     def _noninteractive_git_write_form(self, argv: Sequence[str]) -> "tuple[str, ...] | None":
         """The argv tail of an allowed commit/merge, or None.
@@ -520,6 +580,7 @@ class CommandPolicy:
         Capability.NETWORK,
         Capability.REMOTE_WRITE,
         Capability.GIT_PUBLISH,
+        Capability.GIT_FETCH_VERIFY,
         Capability.SSH,
         Capability.GPU,
         Capability.CONTAINER_RUNTIME,
@@ -766,6 +827,15 @@ class CommandPolicy:
                 return frozenset({Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE})
 
             if subcommand in self.GIT_NETWORK_WRITE:
+                # The one verification fetch allowed: exactly
+                # `git fetch origin main`, reading what origin's main holds
+                # after a merge. It gets the network and git:fetch-verify --
+                # not remote:write, which stays the generic fetch grant.
+
+                if self._validated_git_fetch_form(argv):
+                    return frozenset({Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE,
+                                      Capability.NETWORK, Capability.GIT_FETCH_VERIFY})
+
                 return frozenset({
                     Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE, Capability.NETWORK,
                 })

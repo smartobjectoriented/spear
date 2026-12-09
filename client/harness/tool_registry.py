@@ -516,6 +516,53 @@ def native_tool_specs() -> tuple[ToolSpec, ...]:
             ToolCategory.WEB, ToolMutability.READ_ONLY, ("network",),
             handler_key="fetch_url",
         ),
+
+        # The one GitLab surface: the operator-configured project's merge
+        # requests, through the controller-side adapter (harness/gitlab_mr.py).
+        # The model supplies an iid and nothing else -- never a URL, a
+        # project, a token or a mode. Both tools are web-category so
+        # --no-network and the offline build withhold them; merge additionally
+        # carries the dedicated gitlab:merge capability, so generic remote
+        # write authorization is never a merge grant.
+        ToolSpec(
+            "gitlab_mr_status",
+            "Read the current state of ONE merge request of the project this "
+            "session is configured for: state, source/target branch, head "
+            "SHA, detailed_merge_status, the head pipeline's status and SHA, "
+            "the merge request's web URL and, when it was merged, its merge "
+            "commit. `iid` is the merge request's number. Read-only; no "
+            "other project or endpoint is reachable.",
+            {"type": "object", "properties": {
+                "iid": {"type": "integer",
+                        "description": "the merge request iid, e.g. 27"},
+            }, "required": ["iid"]},
+            ToolCategory.WEB, ToolMutability.READ_ONLY,
+            roles=frozenset({"main"}), handler_key="gitlab_mr_status",
+        ),
+
+        ToolSpec(
+            "gitlab_mr_merge",
+            "Merge ONE merge request of the configured project after "
+            "re-reading it. `expected_sha` is the full 40-hex head SHA just "
+            "verified with gitlab_mr_status -- the merge is refused if the "
+            "head moved. The harness requires the merge request to be open, "
+            "non-draft, from a feature/fix/feat branch into main, in the "
+            "configured project, with a SUCCESSFUL pipeline for that exact "
+            "SHA and a mergeable status; approvals, CI and branch protection "
+            "are never bypassed. The result reports the merge request's "
+            "actual state after the API call: accepted-but-pending is not a "
+            "merge.",
+            {"type": "object", "properties": {
+                "iid": {"type": "integer",
+                        "description": "the merge request iid, e.g. 27"},
+                "expected_sha": string(
+                    "the full 40-hex head SHA the just-verified status read "
+                    "reported"),
+            }, "required": ["iid", "expected_sha"]},
+            ToolCategory.WEB, ToolMutability.MUTATING,
+            ("gitlab:merge",), ("ask", "auto"),
+            roles=frozenset({"main"}), handler_key="gitlab_mr_merge",
+        ),
     )
 
     return specs

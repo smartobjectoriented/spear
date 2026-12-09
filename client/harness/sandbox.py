@@ -374,16 +374,29 @@ class BubblewrapSandbox:
     GIT_KNOWN_HOSTS = "/etc/ssh/ssh_known_hosts"
 
     def _git_publish_argv(self, profile: "ExecutionProfile | None") -> list[str]:
-        """Let the one validated `git push` authenticate, and nothing else.
+        """Let the validated `git push` and the one `git fetch origin main`
+        authenticate through the launcher's ssh agent, and nothing else.
 
-        The push gets the launcher's ssh agent socket and its known_hosts,
-        never a key: the sandbox has no HOME of its own and masks every
-        credential store. Host keys are checked strictly against that file,
-        and the repository's own hooks and ssh command are overridden, since
-        both could otherwise run with the agent.
+        The publication and the verification fetch get the agent socket and
+        its known_hosts, never a key: the sandbox has no HOME of its own and
+        masks every credential store. Host keys are checked strictly against
+        that file, and the repository's own hooks and ssh command are
+        overridden, since both could otherwise run with the agent. The
+        verification fetch reads main after a merge; no arbitrary command, no
+        chained script, gains the agent.
         """
 
-        if profile is None or Capability.GIT_PUBLISH not in profile.capabilities:
+        if profile is None:
+            return []
+
+        # Chained commands never get the agent, even when one of the pieces
+        # has a git capability: a complex shell can invoke arbitrary code.
+
+        if profile.shell_complex:
+            return []
+
+        if not (Capability.GIT_PUBLISH in profile.capabilities
+                or Capability.GIT_FETCH_VERIFY in profile.capabilities):
             return []
 
         agent = os.environ.get("SSH_AUTH_SOCK", "")

@@ -30,7 +30,8 @@ from cli.terminal_ui import (
 from cli.tool_handlers import (
     NETWORK_ENABLED, SANDBOX_DOWN, WORK_PHASE, _classified_handler_result,
     _effect_metadata, _registered_append_file, _registered_command, _registered_delete_file,
-    _registered_edit_file, _registered_fetch_url, _registered_plan_change,
+    _registered_edit_file, _registered_fetch_url, _registered_gitlab_mr_merge,
+    _registered_gitlab_mr_status, _registered_plan_change,
     _registered_remember, _registered_save_skill,
     _registered_search_corpus, _registered_search_history,
     _registered_search_internet, _registered_write_file, _workspace_label,
@@ -426,6 +427,8 @@ def build_tool_registry():
         "search_corpus": _registered_search_corpus,
         "search_internet": _registered_search_internet,
         "fetch_url": _registered_fetch_url,
+        "gitlab_mr_status": _registered_gitlab_mr_status,
+        "gitlab_mr_merge": _registered_gitlab_mr_merge,
         "read_file": _core_only,
         "search_files": _core_only,
         "patch": _core_only,

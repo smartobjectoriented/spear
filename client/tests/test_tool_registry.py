@@ -85,7 +85,7 @@ class ToolRegistryTests(unittest.TestCase):
         self.assertEqual([item.name for item in native_tool_specs()], [
             "bash", "edit_file", "write_file", "append_file", "delete_file",
             "remember", "plan_change", "search_corpus", "search_internet",
-            "fetch_url",
+            "fetch_url", "gitlab_mr_status", "gitlab_mr_merge",
         ])
 
     def test_non_command_requires_handler_but_command_is_router_owned(self):

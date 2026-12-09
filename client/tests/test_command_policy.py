@@ -1067,6 +1067,74 @@ class StageAndRedirectionParsingTests(unittest.TestCase):
             "cd linux && git push --dry-run origin HEAD:refs/heads/fix/lctp"),
             [("cd", ("linux",)), ("git", ())])
 
+    def test_gitlab_merge_request_options_are_accepted(self):
+        """The fixed GitLab push options accompany the one publication."""
+        base = "origin HEAD:refs/heads/fix/lctp"
+        options = ["-o", "merge_request.create",
+                   "-o", "merge_request.target=main",
+                   "-o", "merge_request.merge_when_pipeline_succeeds"]
+
+        for prefix in ((), ("--dry-run",)):
+            command = "git push " + " ".join([*prefix, *options, base])
+            with self.subTest(command=command):
+                assessment = self.policy.classify(command)
+                self.assertEqual(assessment.classification,
+                                 CommandClassification.READ_ONLY, command)
+                self.assertIn(Capability.GIT_PUBLISH,
+                              assessment.required_capabilities, command)
+                self.assertNotIn(Capability.REMOTE_WRITE,
+                                 assessment.required_capabilities, command)
+                self.assertIsNotNone(self.policy.git_writes(command), command)
+
+    def test_other_options_targets_and_forces_keep_remote_write(self):
+        """Every push option outside the fixed three is a generic push."""
+        base = "origin HEAD:refs/heads/fix/lctp"
+
+        for command in (
+            "git push -o ci.skip " + base,
+            "git push -o merge_request.target=dev " + base,
+            "git push -o merge_request.create -o merge_request.create " + base,
+            "git push -o push_option=anything " + base,
+            "git push -o merge_request.create " + base.replace("fix/lctp", "fix/lctp:refs/heads/fix/other"),
+            "git push --force " + base,
+            "git push --delete " + base,
+        ):
+            with self.subTest(command=command):
+                assessment = self.policy.classify(command)
+                self.assertNotIn(Capability.GIT_PUBLISH,
+                                 assessment.required_capabilities, command)
+                self.assertIsNone(self.policy.git_writes(command), command)
+
+    def test_the_exact_verification_fetch_gets_its_own_capability(self):
+        """`git fetch origin main` reads the merged main; nothing else does."""
+        assessment = self.policy.classify("git fetch origin main")
+        self.assertEqual(assessment.classification,
+                         CommandClassification.WORKSPACE_MUTATING)
+        self.assertEqual(assessment.required_capabilities, frozenset({
+            Capability.FILESYSTEM_READ,
+            Capability.WORKSPACE_WRITE,
+            Capability.NETWORK,
+            Capability.GIT_FETCH_VERIFY,
+        }))
+        self.assertNotIn(Capability.REMOTE_WRITE, assessment.required_capabilities)
+
+        for command in ("git fetch", "git fetch origin", "git fetch origin main dev",
+                        "git fetch upstream main", "git fetch --prune origin main",
+                        "git fetch origin main:refs/heads/main"):
+            with self.subTest(command=command):
+                other = self.policy.classify(command)
+                self.assertNotIn(Capability.GIT_FETCH_VERIFY,
+                                 other.required_capabilities, command)
+
+    def test_the_verification_fetch_is_denied_without_network(self):
+        safe = self.policy.available_capabilities(ExecutionMode.SAFE)
+        self.assertNotIn(Capability.GIT_FETCH_VERIFY, safe)
+
+        assessment = self.policy.classify("git fetch origin main")
+        outcome = self.policy.authorize(assessment, ExecutionMode.SAFE)
+        self.assertIsNotNone(outcome.result)
+        self.assertEqual(outcome.result.status, "denied")
+
     def test_other_push_forms_keep_remote_write_and_no_git_directory(self):
         for command in (
             "git push",

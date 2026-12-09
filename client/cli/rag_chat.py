@@ -34,7 +34,7 @@ from models.model_backend import (
 )
 from runtime.cancellation import CancellationSource
 from harness.checkpoint import CheckpointManager
-from harness.tool_primitives import ExecutionMode
+from harness.tool_primitives import Capability, ExecutionMode
 from runtime.tracing import EventStatus, EventType, new_task_id
 from runtime.working_state import StateEventType, WorkingState
 from context.context_engine import ContextLayer
@@ -1807,6 +1807,12 @@ def main():
                     # from the registry itself, which still holds them, so the flag
                     # would have been honoured on the legacy path only.
                     web_enabled=NETWORK_ENABLED,
+                    gitlab_merge_enabled=(
+                        NETWORK_ENABLED
+                        and bool(os.environ.get("SPEAR_GITLAB_PROJECT", ""))
+                            and Capability.GITLAB_MERGE
+                            in session_workspace.CAPABILITY_POLICY.for_mode(
+                                session_workspace.EXECUTION_MODE)),
                     enable_explorer=benchmark_toggle("explorer", default=False),
                     enable_reviewer=benchmark_toggle("reviewer", default=False),
                     enable_planning=benchmark_toggle("planning"),

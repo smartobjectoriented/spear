@@ -1351,6 +1351,295 @@ def _offline_refusal(tool):
             f"for another route.")
 
 
+# ── GitLab merge requests (harness.gitlab_mr) ─────────────────────────
+#
+# The typed model surface for the controller-side adapter. The model names
+# an iid and nothing else: the project, the endpoint and the token come from
+# operator configuration only, and never appear in these handlers' inputs,
+# outputs or audit records.
+
+#: The client cache, keyed on nothing (one configured project per session).
+#: Built on first use; a configuration error is cached too, so a missing
+#: token refuses every call instead of being retried against the network.
+_GITLAB_CLIENT = []
+
+
+def _gitlab_client():
+    """The session's adapter, built from operator configuration once."""
+    if _GITLAB_CLIENT:
+        return _GITLAB_CLIENT[0]
+
+    from harness.gitlab_mr import GitLabMRConfigError, GitLabMRClient
+
+    try:
+        _GITLAB_CLIENT.append(GitLabMRClient.from_env())
+    except GitLabMRConfigError as exc:
+        # The adapter's own message: fixed, sanitized, no token, no
+        # raw response. It says what to configure, which is actionable.
+        raise
+
+    return _GITLAB_CLIENT[0]
+
+
+#: Set by tests to inject a mocked client; an empty list means "build from
+#: env". Kept separate from the cache so a test never mutates session state.
+GITLAB_CLIENT_OVERRIDE = None
+
+
+def _gitlab_operation(verb, *, no_network, run):
+    """One adapter call with the session's gates applied, in order.
+
+    Gates, in the order they refuse: the session's offline flag, the turn
+    restriction (a read-only, planning or gate-held turn may not change
+    anything, and a merge is the largest change here), the capability
+    policy (which --no-network empties), and then the adapter's own
+    mode/authorization check. Nothing is retried after a merge call, and no
+    failure text carries anything but the adapter's sanitized messages.
+    """
+    if not NETWORK_ENABLED or no_network:
+        return _classified_handler_result(
+            _offline_refusal(f"gitlab_mr_{verb}"),
+            status=ToolResultStatus.DENIED,
+        )
+
+    if GITLAB_CLIENT_OVERRIDE is not None:
+        client = GITLAB_CLIENT_OVERRIDE
+    else:
+        try:
+            client = _gitlab_client()
+        except Exception as exc:
+            # The adapter's own message is fixed and sanitized -- it names
+            # what to configure, never the token. Anything else gets a fixed
+            # fallback, because an unexpected exception could carry anything.
+            text = (str(exc)
+                    if type(exc).__name__.startswith("GitLabMR")
+                    else "the GitLab configuration is not usable")
+
+            return _classified_handler_result(
+                f"ERROR gitlab_mr_{verb}: {text}",
+                status=ToolResultStatus.DENIED,
+            )
+
+    try:
+        return run(client)
+    except Exception as exc:
+        # Only the adapter's exceptions reach here; every one of them is
+        # sanitized at its source. A type name that is not the adapter's
+        # gets a fixed message, because an unexpected exception could carry
+        # anything.
+        if type(exc).__name__.startswith(("GitLabMRDenied", "GitLabMRBlocked",
+                                          "GitLabMRAuthError",
+                                          "GitLabMRConfigError",
+                                          "GitLabMRError")):
+            text = str(exc)
+        else:
+            text = f"the GitLab API call failed ({type(exc).__name__})"
+
+        return _classified_handler_result(
+            f"ERROR gitlab_mr_{verb}: {text}",
+            status=(ToolResultStatus.DENIED
+                    if type(exc).__name__ == "GitLabMRDenied"
+                    else ToolResultStatus.FAILED),
+        )
+
+
+def _registered_gitlab_mr_status(context, args):
+    iid = args.get("iid")
+    print()
+    tool_use("GitLab", f"status !{iid}", color=C_TOOL)
+
+    # The session's capability policy, ASK/AUTO only: --no-network empties
+    # every mode's grants, so an ASK/AUTO session without the network
+    # capability refuses the read here, before any call. SAFE keeps its
+    # existing web semantics -- the --no-network flag is what withholds the
+    # web tools there (checked in `_gitlab_operation`), and the mode adds
+    # nothing on top.
+    mode = session_workspace.EXECUTION_MODE
+    from harness.tool_primitives import Capability
+
+    if mode is not ExecutionMode.SAFE and (
+            Capability.NETWORK not in session_workspace.CAPABILITY_POLICY.for_mode(mode)):
+        return _classified_handler_result(
+            _offline_refusal("gitlab_mr_status"),
+            status=ToolResultStatus.DENIED,
+        )
+
+    def run(client):
+        view = client.status(iid, no_network=False)
+        return _classified_handler_result(
+            f"OK: merge request !{view['iid']} — " + _gitlab_view_text(view),
+            metadata={"gitlab_mr": "status", "iid": view["iid"]},
+        )
+
+    result = _gitlab_operation("status", no_network=False, run=run)
+
+    tool_result(result.text.splitlines()[0] if result.text else "")
+    print()
+
+    return result
+
+
+def _gitlab_view_text(view):
+    """The sanitized status view as one line of stable key: value pairs."""
+    keys = ("state", "source_branch", "target_branch", "sha",
+            "detailed_merge_status", "pipeline_status", "pipeline_sha",
+            "merged_commit_sha", "web_url")
+
+    return ", ".join(f"{key}={view.get(key)}" for key in keys)
+
+
+def _operator_gitlab_checks(iid):
+    def run(client):
+        view = client.checks(iid)
+        return _classified_handler_result(
+            f"OK: merge request !{iid} checks: " +
+            ", ".join(f"{key}={value}" for key, value in view.items()))
+    return _gitlab_operation("checks", no_network=False, run=run)
+
+
+def _registered_gitlab_mr_merge(context, args):
+    return _gitlab_merge(context, args, skip_ci=False)
+
+
+def _registered_gitlab_mr_merge_skip_ci(context, args, *, cancel_pending_pipeline_id=None):
+    """Operator-only entry to the CI exception.
+
+    A separate keyword and a separate handler -- never an argument the
+    model's registry could carry -- so a `--skip-ci` flag reaching this
+    function can only have been typed by the operator at `!gitlab`.
+    Everything else is the ordinary merge: same capability check, same
+    ask-mode confirmation, same audit, same adapter gates.
+    """
+    return _gitlab_merge(context, args, skip_ci=True,
+                         cancel_pending_pipeline_id=cancel_pending_pipeline_id)
+
+
+def _gitlab_merge(context, args, *, skip_ci, cancel_pending_pipeline_id=None):
+    iid = args.get("iid")
+    sha = args.get("expected_sha") or ""
+    print()
+    tool_use("GitLab", f"merge !{iid} {str(sha)[:12]}…", color=C_TOOL)
+
+    # A read-only or gate-held turn does not merge. The router refuses this
+    # for a mutating spec, and the handler is called directly by the
+    # operator command and by the coding host too, so the turn's own
+    # restriction is checked here as well: same answer, one door. A None
+    # context -- the operator command, outside any turn -- carries no
+    # restriction of its own; everything else it still crosses is checked.
+    if context is not None:
+        restriction = turn_restriction(context)
+
+        if restriction[0]:
+            return _classified_handler_result(
+                f"ERROR gitlab_mr_merge: refused — {restriction[1]}",
+                status=ToolResultStatus.DENIED,
+            )
+
+    # The session's own capability policy: what --no-network empties, and
+    # what the mode grants. The adapter asks again for its own authorization;
+    # this is the session's boundary, and it is the one that says no in safe
+    # mode even before the adapter is reached.
+    mode = session_workspace.EXECUTION_MODE
+    granted = session_workspace.CAPABILITY_POLICY.for_mode(mode)
+    from harness.tool_primitives import Capability
+
+    if Capability.GITLAB_MERGE not in granted:
+        audit_denied_mutation("gitlab_mr_merge", "gitlab:merge capability "
+                              f"not granted in {mode} mode")
+
+        return _classified_handler_result(
+            f"ERROR gitlab_mr_merge: the gitlab:merge capability is not "
+            f"granted in {mode} mode",
+            status=ToolResultStatus.DENIED,
+        )
+
+    # ASK: the operator's confirmation, through the same authorization every
+    # mutation here uses. `confirm()` is the session's own prompt, so the
+    # approval is real and audited -- the handler never grants itself one.
+    # The operator command does NOT set anything for its own call: typing
+    # `!gitlab merge` is a request like any other, and in ask mode the prompt
+    # comes here for both callers alike.
+    confirmed = False
+
+    if mode == "ask":
+        prompt = (
+            f"Merge GitLab merge request !{iid} at {sha[:12]}… into main "
+            f"(all preconditions re-checked by the harness)"
+        )
+
+        if skip_ci:
+            prompt = (
+                f"CI EXCEPTION: merge GitLab merge request !{iid} at "
+                f"{sha[:12]}… into main with the pipeline requirement "
+                f"waived; the project's merge-if-pipeline-succeeds "
+                f"setting is temporarily relaxed and always restored"
+            )
+
+        if cancel_pending_pipeline_id is not None:
+            prompt += f"; cancel exact pending pipeline {cancel_pending_pipeline_id}"
+        blocked = authorize_mutation(
+            f"{prompt}?", action="gitlab_mr_merge", command=f"!{iid} {sha}")
+
+        if blocked is not None:
+            audit_denied_mutation("gitlab_mr_merge", blocked.summary)
+
+            return _classified_handler_result(
+                f"ERROR gitlab_mr_merge: {blocked.to_legacy_text()}",
+                status=ToolResultStatus.DENIED,
+            )
+
+        confirmed = True
+
+    def run(client):
+        if skip_ci:
+            result = client.merge_skip_ci(
+                iid, sha, mode=mode, operator_confirmed=confirmed,
+                capability=mode == ExecutionMode.AUTO, no_network=False,
+                cancel_pending_pipeline_id=cancel_pending_pipeline_id,
+            )
+        else:
+            result = client.merge(
+                iid, sha, mode=mode, operator_confirmed=confirmed,
+                capability=mode == ExecutionMode.AUTO, no_network=False,
+            )
+
+        text = (f"{'OK' if result.get('merged') else 'PENDING'}: "
+                f"merge request !{iid} — {result.get('message')} "
+                f"(state={result.get('state')}, "
+                f"merged_commit_sha={result.get('merged_commit_sha')})")
+
+        if skip_ci:
+            text += (" (CI exception: --skip-ci; project CI setting restored and verified)"
+                     if result.get("ci_setting_restored") else
+                     " (CI exception: --skip-ci; project CI setting unchanged)")
+
+        return _classified_handler_result(
+            text, mutation=bool(result.get("merged")),
+            metadata={"gitlab_mr": "merge_skip_ci" if skip_ci else "merge",
+                      "iid": iid,
+                      "merged": bool(result.get("merged"))},
+        )
+
+    result = _gitlab_operation("merge", no_network=False, run=run)
+
+    # Every attempt that reached this point was authorized (the capability
+    # and, in ask mode, the confirmation passed). The audit records them
+    # too -- a merge that was blocked by a precondition, refused by the API
+    # or failed on the network is exactly what the trail has to show, not
+    # only the ones that worked. The text is the adapter's own sanitized
+    # message: no response body, no headers, no token.
+    session_workspace.audit_mutation_result(
+        "gitlab_mr_merge", result.text,
+        command=f"!{iid} {sha}" + (" --skip-ci" if skip_ci else "") +
+        (f" --cancel-pending-ci={cancel_pending_pipeline_id}"
+         if cancel_pending_pipeline_id is not None else ""))
+
+    tool_result(result.text.splitlines()[0] if result.text else "")
+    print()
+
+    return result
+
+
 def _registered_search_internet(context, args):
     if not NETWORK_ENABLED:
         return _classified_handler_result(_offline_refusal("search_internet"))

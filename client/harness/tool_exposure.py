@@ -222,6 +222,7 @@ class ToolExposurePolicy:
         web_enabled: bool = False, memory_write_enabled: bool = False,
         standard_bound: bool = False, prior_scope: str | None = None,
         toolset: str | None = None, retrieval_available: bool = True,
+        gitlab_merge_enabled: bool = False,
     ) -> ToolView:
         """The tools a role may see for this objective.
 
@@ -290,6 +291,7 @@ class ToolExposurePolicy:
                     continue
             elif tool.mutability == ToolMutability.MUTATING and (
                     read_only or (tool.category != ToolCategory.MEMORY
+                                  and tool.name != "gitlab_mr_merge"
                                   and not mutation)):
                 continue
 
@@ -304,6 +306,18 @@ class ToolExposurePolicy:
                 continue
 
             if tool.category == ToolCategory.WEB and not web_enabled:
+                continue
+
+            # The GitLab merge tool is exposed by configuration, never by
+            # guessing from wording: `merge` is not in the mutation verb
+            # list, and a task that says "merge !27" without any listed
+            # verb would hide the one tool that does it. The caller grants
+            # it when the operator configured a project; every gate behind
+            # it -- mode, capability, the turn's restriction, the adapter's
+            # preconditions -- still applies. A read-only turn keeps it
+            # hidden, like every mutating tool.
+
+            if tool.name == "gitlab_mr_merge" and not gitlab_merge_enabled:
                 continue
 
             # Corpus retrieval answers from an index; a turn with none

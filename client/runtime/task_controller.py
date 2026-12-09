@@ -83,6 +83,12 @@ class TaskRequest:
     coding_core: bool = False
     #: Whether a corpus index is attached for search_corpus to search.
     retrieval_available: bool = True
+    #: Whether the operator configured a GitLab project, which is what
+    #: exposes the merge tool at all. Configuration, not intent: the merge
+    #: is offered when the operator set one up, and every gate behind it --
+    #: mode, capability, the turn's restriction, the adapter's own
+    #: preconditions -- still applies.
+    gitlab_merge_enabled: bool = False
     enable_review_repair: bool = False
     standard_binding: Mapping[str, object] | None = None
 
@@ -387,6 +393,7 @@ class TaskController:
                     context.conversation, standard_bound=bound),
                 toolset="coding" if coding else None,
                 retrieval_available=request.retrieval_available,
+                gitlab_merge_enabled=request.gitlab_merge_enabled,
             )
         else:
             # Controlled ablation: expose the same registry definitions in
@@ -403,6 +410,8 @@ class TaskController:
                 if (context.standard_binding is not None
                     or not spec.name.startswith("standard."))
                 if not (read_only and spec.mutability == ToolMutability.MUTATING)
+                if (request.gitlab_merge_enabled
+                    or spec.name != "gitlab_mr_merge")
             )
             chars = sum(
                 len(item.name) + len(item.description) + len(str(item.input_schema))

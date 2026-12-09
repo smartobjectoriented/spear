@@ -1138,6 +1138,31 @@ class GitPublishCredentialTests(unittest.TestCase):
         self.env["SSH_AUTH_SOCK"] = str(self.known_hosts)
         self.assertNotIn("SSH_AUTH_SOCK", self.argv(*self.PUBLISH))
 
+    def test_fetch_profile_gets_the_agent(self):
+        """`git fetch origin main` authenticates through the same scoped agent."""
+        fetch_caps = (Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE,
+                      Capability.NETWORK, Capability.GIT_FETCH_VERIFY)
+        argv = self.argv(*fetch_caps)
+        socket_at = argv.index(BubblewrapSandbox.GIT_AGENT_SOCKET)
+        self.assertEqual(argv[socket_at - 2:socket_at], ["--bind", self.env["SSH_AUTH_SOCK"]])
+        self.assertIn(str(self.known_hosts), argv)
+
+    def test_shell_complex_never_gets_the_agent(self):
+        """Chained commands with git capabilities are denied the agent.
+
+        A complex shell can invoke arbitrary code, so even when one piece
+        has a git capability the whole command does not reach the agent.
+        """
+        for caps in (
+            (*self.PUBLISH, Capability.SHELL_COMPLEX),
+            (Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE,
+             Capability.NETWORK, Capability.GIT_FETCH_VERIFY, Capability.SHELL_COMPLEX),
+        ):
+            with self.subTest(caps=frozenset(caps)):
+                argv = self.argv(*caps)
+                self.assertNotIn("SSH_AUTH_SOCK", argv)
+                self.assertNotIn(str(self.known_hosts), argv)
+
 
 if __name__ == "__main__":
     unittest.main()

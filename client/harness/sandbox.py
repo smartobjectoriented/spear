@@ -13,6 +13,7 @@ import select
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 import time
@@ -369,6 +370,49 @@ class BubblewrapSandbox:
 
         return argv
 
+    GIT_AGENT_SOCKET = "/run/spear/ssh-agent.sock"
+    GIT_KNOWN_HOSTS = "/etc/ssh/ssh_known_hosts"
+
+    def _git_publish_argv(self, profile: "ExecutionProfile | None") -> list[str]:
+        """Let the one validated `git push` authenticate, and nothing else.
+
+        The push gets the launcher's ssh agent socket and its known_hosts,
+        never a key: the sandbox has no HOME of its own and masks every
+        credential store. Host keys are checked strictly against that file,
+        and the repository's own hooks and ssh command are overridden, since
+        both could otherwise run with the agent.
+        """
+
+        if profile is None or Capability.GIT_PUBLISH not in profile.capabilities:
+            return []
+
+        agent = os.environ.get("SSH_AUTH_SOCK", "")
+        known_hosts = os.path.expanduser(
+            os.environ.get("SPEAR_GIT_KNOWN_HOSTS", "~/.ssh/known_hosts"))
+
+        try:
+            if not agent or not stat.S_ISSOCK(os.stat(agent).st_mode):
+                return []
+        except OSError:
+            return []
+
+        if not os.path.isfile(known_hosts):
+            return []
+
+        ssh = ("ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes "
+               f"-o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile={self.GIT_KNOWN_HOSTS}")
+
+        return [
+            "--bind", agent, self.GIT_AGENT_SOCKET,
+            "--dir", "/etc/ssh",
+            "--ro-bind", known_hosts, self.GIT_KNOWN_HOSTS,
+            "--setenv", "SSH_AUTH_SOCK", self.GIT_AGENT_SOCKET,
+            "--setenv", "GIT_SSH_COMMAND", ssh,
+            "--setenv", "GIT_CONFIG_COUNT", "1",
+            "--setenv", "GIT_CONFIG_KEY_0", "core.hooksPath",
+            "--setenv", "GIT_CONFIG_VALUE_0", "/dev/null",
+        ]
+
     def build_argv(
         self,
         workspace: Workspace,
@@ -488,6 +532,8 @@ class BubblewrapSandbox:
                     "--dir", "/etc/ssl/certs",
                     "--ro-bind", str(ca_bundle), "/etc/ssl/certs/ca-certificates.crt",
                 ])
+
+        argv.extend(self._git_publish_argv(profile))
 
         # Everything that had to be placed under /etc is placed; seal it.  This
         # must stay after the network files, which are bound into it above.

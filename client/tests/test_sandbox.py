@@ -1093,5 +1093,51 @@ class OutputTreesAndNamedFilesTests(unittest.TestCase):
                                     aliases={"/workspace": str(self.root)}), ["gen.h"])
 
 
+class GitPublishCredentialTests(unittest.TestCase):
+    """Only the validated push reaches the ssh agent, and never a key."""
+
+    PUBLISH = (Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE,
+               Capability.NETWORK, Capability.GIT_PUBLISH)
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        base = Path(self.temp.name)
+        self.workspace = Workspace.from_path(base)
+        self.agent = socket.socket(socket.AF_UNIX)
+        self.agent.bind(str(base / "agent.sock"))
+        self.known_hosts = base / "known_hosts"
+        self.known_hosts.write_text("gitlab.com ssh-ed25519 AAAA\n", encoding="utf-8")
+        self.env = {"SSH_AUTH_SOCK": str(base / "agent.sock"),
+                    "SPEAR_GIT_KNOWN_HOSTS": str(self.known_hosts)}
+
+    def tearDown(self):
+        self.agent.close()
+        self.temp.cleanup()
+
+    def argv(self, *capabilities):
+        with patch.dict(os.environ, self.env):
+            return BubblewrapSandbox().build_argv(
+                self.workspace, ["git", "push", "origin", "HEAD:refs/heads/fix/x"],
+                ExecutionProfile.from_capabilities(capabilities),
+                backend=NetworkBackend.SLIRP4NETNS)
+
+    def test_publish_gets_the_agent_and_the_known_hosts(self):
+        argv = self.argv(*self.PUBLISH)
+        socket_at = argv.index(BubblewrapSandbox.GIT_AGENT_SOCKET)
+        self.assertEqual(argv[socket_at - 2:socket_at], ["--bind", self.env["SSH_AUTH_SOCK"]])
+        self.assertIn(str(self.known_hosts), argv)
+        self.assertLess(argv.index(BubblewrapSandbox.GIT_KNOWN_HOSTS), argv.index("--remount-ro"))
+        self.assertIn("core.hooksPath", argv)
+
+    def test_any_other_network_command_gets_nothing(self):
+        argv = self.argv(Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE, Capability.NETWORK)
+        self.assertNotIn("SSH_AUTH_SOCK", argv)
+        self.assertNotIn(str(self.known_hosts), argv)
+
+    def test_no_agent_means_no_credentials(self):
+        self.env["SSH_AUTH_SOCK"] = str(self.known_hosts)
+        self.assertNotIn("SSH_AUTH_SOCK", self.argv(*self.PUBLISH))
+
+
 if __name__ == "__main__":
     unittest.main()

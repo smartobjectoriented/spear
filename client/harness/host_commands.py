@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 import shlex
 
-NAMES = ("spear-capability", "spear-knowledge")
+NAMES = ("spear-capability", "spear-knowledge", "spear-status")
 
 #: Longest command answered; arguments are at most one JSON object.
 MAX_COMMAND_CHARS = 65_536

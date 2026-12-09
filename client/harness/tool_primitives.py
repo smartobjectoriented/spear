@@ -41,6 +41,14 @@ class Capability(StrEnum):
     GPU = "gpu"
     SSH = "ssh"
     REMOTE_WRITE = "remote:write"
+    #: Publishing a branch to the named remote: pushing what the workspace
+    #: already holds, to the remote the workspace's own `origin` names. Kept
+    #: apart from remote:write on purpose -- remote:write is refused in every
+    #: mode, while this is confirmable in ASK and granted in AUTO. Only the
+    #: exact argv form the policy validates (a non-force push of HEAD to
+    #: refs/heads/fix/<name>) ever carries it; a generic `git push` keeps
+    #: remote:write and its refusal.
+    GIT_PUBLISH = "git:publish"
     CONTAINER_RUNTIME = "container-runtime"
     SECRETS = "secrets"
 
@@ -73,10 +81,13 @@ class CapabilityPolicy:
         the one mode that granted it — the day AUTO did too, `--no-network`
         would have become a flag that quietly did nothing in the very mode
         where it matters most.
+
+        git:publish goes with the network it publishes over: a session with
+        no network must not publish a branch either.
         """
-        return CapabilityPolicy(self.safe - {Capability.NETWORK},
-                                self.ask - {Capability.NETWORK},
-                                self.auto - {Capability.NETWORK})
+        return CapabilityPolicy(self.safe - {Capability.NETWORK, Capability.GIT_PUBLISH},
+                                self.ask - {Capability.NETWORK, Capability.GIT_PUBLISH},
+                                self.auto - {Capability.NETWORK, Capability.GIT_PUBLISH})
 
 
 DEFAULT_CAPABILITY_POLICY = CapabilityPolicy(
@@ -99,6 +110,7 @@ DEFAULT_CAPABILITY_POLICY = CapabilityPolicy(
         Capability.WORKSPACE_WRITE,
         Capability.SHELL_COMPLEX,
         Capability.NETWORK,
+        Capability.GIT_PUBLISH,
     }),
     # AUTO is ASK without the prompt, so it cannot grant LESS than ASK. It did:
     # network was in ask and not in auto, so `-y` — reached for precisely to
@@ -112,6 +124,7 @@ DEFAULT_CAPABILITY_POLICY = CapabilityPolicy(
         Capability.WORKSPACE_WRITE,
         Capability.SHELL_COMPLEX,
         Capability.NETWORK,
+        Capability.GIT_PUBLISH,
     }),
 )
 

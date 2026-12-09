@@ -23,8 +23,9 @@ from cli.session_workspace import (
     audit_mutation_result, audit_rejected_mutation, authorize_mutation,
     command_result_text, edit_file, find_file,
     preserve_third_party_header, resolve_path, run_cmd_result,
-    safe_mode_refusal,
+    safe_mode_refusal, verify_change, verify_delete, verify_write,
 )
+from harness.mutation_boundary import MutationEffect, MutationOutcome
 from cli.standard_session import standard_url_refusal
 from cli.terminal_ui import (
     C_ACCENT, C_BOLD, C_DIM, C_ERR, C_OK, C_RST, C_TOOL, Spinner,
@@ -234,6 +235,49 @@ def _was_read_this_turn(cache, fpath):
     return os.path.realpath(fpath) in cache.get(READ_PATHS, set())
 
 
+def _effect_metadata(outcome: MutationOutcome) -> dict:
+    """The observed effect of one mutation, as structured metadata.
+
+    The router, the recorder and the evidence plane read these instead of
+    the text: `mutation_effect` is the verdict (changed / noop / partial /
+    unverified / failed), `mutation_observed` whether the file was seen to
+    change, `mutation_recovery_failed` whether the checkpoint could not
+    record an observed change. A NOOP carries no affected path: nothing was
+    observed to change, so nothing is counted as changed.
+    """
+    meta = {"mutation_effect": outcome.effect.value,
+            "mutation_path": outcome.path,
+            "mutation_observed": outcome.observed,
+            "mutation_recovery_failed": outcome.recovery_failed}
+
+    if outcome.detail:
+        meta["mutation_detail"] = outcome.detail[:240]
+
+    return meta
+
+
+def _observed_paths(fpath, ok: bool, outcome: MutationOutcome | None) -> tuple[str, ...]:
+    """The paths one mutation's OBSERVED effect names, for the handler result.
+
+    Only a verified change names a path. A NOOP names none -- the file held
+    exactly what it held before, and the evidence plane must not count it as
+    changed. A partial, unverified or recovery-failed mutation that was seen
+    to change the file still names it: the tree moved, recovery and the
+    evidence have to know, and the verdict metadata says what the movement
+    was. A failure with nothing observed names nothing.
+    """
+    if outcome is None:
+        return (_workspace_label(fpath),) if (ok and fpath is not None) else ()
+
+    if outcome.effect == MutationEffect.CHANGED and not outcome.recovery_failed:
+        return (_workspace_label(outcome.path),)
+
+    if outcome.observed:
+        return (_workspace_label(outcome.path),)
+
+    return ()
+
+
 def _classified_handler_result(
     text, *, mutation=False, affected_paths=(), read_paths=(), metadata=None,
     status=None, exit_code=None,
@@ -347,9 +391,17 @@ def _registered_command(context, command):
 
     reads_before = set(context.cache.get(READ_PATHS, set()))
     restriction = turn_restriction(context)
+
+    # The command's observed writes are measured here too, by the same watch
+    # the coding core's terminal port runs: a named destination whose state
+    # changed is an observed effect, and a named destination whose state did
+    # not is a truthful zero -- the conservative "potentially mutating" guess
+    # below stands only for what could not be named.
+
+    effects: dict = {}
     command_result = run_cmd_result(
         cmd, need_confirm=False, cancellation=context.cancellation,
-        restriction=restriction,
+        restriction=restriction, effects=effects,
         # The read-only roles have always run this way. A turn the USER told
         # not to change anything now does too: dropping the write tools from
         # the view is not enough on its own, because bash can write with
@@ -450,11 +502,14 @@ def _registered_command(context, command):
     # the invalidation cannot live only in the mutation handlers. The command
     # itself stays cached: re-running a write is worse than re-reading.
     #
-    # Nothing here measures what a command wrote -- the sandbox reports no
-    # such thing -- so a non-read-only command that RAN is declared
-    # potentially mutating and treated as though it had written, whatever its
-    # exit code. A read-only one is measured: the classifier is the
-    # measurement, and its count is a truthful zero.
+    # Where the watch could name the command's destinations, its observation
+    # is the measurement: an identical write to a named file is a truthful
+    # zero, and the observed writes travel with the result. Where it could
+    # not -- no workspace watch, or destinations the parse could not name --
+    # a non-read-only command that RAN is still declared potentially
+    # mutating and treated as though it had written, whatever its exit code.
+    # A read-only one is measured: the classifier is the measurement, and its
+    # count is a truthful zero.
     #
     # The decision itself is `invalidates_reads`, which the router also uses
     # for its generation counter. One function, one answer: there is no state
@@ -463,9 +518,22 @@ def _registered_command(context, command):
 
     mutating = (COMMAND_POLICY.classify(cmd).classification
                 != CommandClassification.READ_ONLY)
+
+    # What the watch saw is the measurement; what it could not name keeps the
+    # conservative treatment. Named destinations whose state did not change
+    # are a truthful zero, and the observed writes are reported so the router
+    # and the read cache answer from the same fact.
+
+    seen = effects.get("written")
+    measured = seen is not None
+
     metadata = {
         "execution_status": command_result.status,
-        **({"potentially_mutating": True} if mutating else {"mutation_count": 0}),
+        **({"potentially_mutating": True} if mutating and not measured
+           else {"mutation_count": len(seen or ())} if mutating
+           else {"mutation_count": 0}),
+        **({"observed_writes": [[stage, _workspace_label(path)]
+                                for stage, path in seen]} if seen else {}),
         **({"read_only_violations": context.cache[READ_ONLY_VIOLATIONS]}
            if context.cache.get(READ_ONLY_VIOLATIONS) else {}),
     }
@@ -583,6 +651,9 @@ def _registered_edit_file(context, args):
     print()
     tool_use("Update", path, color=C_ACCENT)
 
+    fpath = None
+    ok, outcome = False, None
+
     if diff and not old_text:
         render_diff(diff)
 
@@ -604,24 +675,42 @@ def _registered_edit_file(context, args):
             )
 
             if blocked is None:
-                _capture_checkpoint_path(context, fpath)
-                result = apply_unified_diff(fpath, diff)
+                if not _capture_checkpoint_path(context, fpath):
+                    audit_rejected_mutation("apply_patch", "checkpoint capture failed",
+                                            paths=(fpath,))
+                    result = (f"ERROR: the checkpoint could not capture {path} before "
+                              f"the patch, so the change could not be made "
+                              f"rollback-able; nothing was written")
+                else:
+                    def apply_diff():
+                        # The applier's own ERROR text is the verdict; its OK
+                        # line is not a failure, and the observed change -- not
+                        # either string -- is what success rests on.
+                        verdict = apply_unified_diff(fpath, diff)
+                        return "" if verdict.startswith("OK") else verdict
 
-                if result.startswith("OK"):
-                    _record_mutation(context, fpath)
-
-                audit_mutation_result("apply_patch", result, paths=(fpath,))
+                    result, ok, outcome = verify_change(
+                        context, "apply_patch", str(fpath), apply_diff,
+                        verb="patch",
+                        success=f"OK: {path} patched (verified changed)")
             else:
                 result = blocked.to_legacy_text()
     else:
         show_diff(old_text, new_text)
         result = edit_file(path, old_text, new_text, execution_context=context)
+        ok = result.startswith("OK")
 
     tool_result(result)
     print()
-    affected = (_workspace_label(resolve_path(path)),) if result.startswith("OK") else ()
 
-    return _classified_handler_result(result, mutation=True, affected_paths=affected)
+    # The affected path follows the OBSERVED effect, not the text: only a
+    # verified change names a file, a NOOP names none, and a failure that
+    # changed the file anyway names it with the verdict beside it.
+    affected = _observed_paths(fpath, ok, outcome)
+    meta = _effect_metadata(outcome) if outcome is not None else {}
+
+    return _classified_handler_result(result, mutation=ok, affected_paths=affected,
+                                      metadata=meta)
 
 
 def _registered_append_file(context, args):
@@ -672,22 +761,44 @@ def _registered_append_file(context, args):
     elif (blocked := authorize_mutation(
             f"Append to {C_BOLD}{path}{C_RST} ?", action="append_file",
             paths=(fpath,))) is None:
-        _capture_checkpoint_path(context, fpath)
+        if not _capture_checkpoint_path(context, fpath):
+            audit_rejected_mutation("append_file", "checkpoint capture failed",
+                                    paths=(fpath,))
+            result = (f"ERROR: the checkpoint could not capture {path} before "
+                      f"the append, so the change could not be made "
+                      f"rollback-able; nothing was written")
+        else:
+            # The bytes the append should leave, read before it runs. A file
+            # that cannot be read is still appended to -- the append is not
+            # conditioned on the probe -- and the readback then compares
+            # unequal to everything, so the outcome says UNVERIFIED rather than
+            # claiming a change nobody observed.
 
-        with open(fpath, "a", encoding="utf-8") as stream:
-            stream.write("\n" + content + "\n")
+            try:
+                with open(fpath, "rb") as _probe:
+                    intended = _probe.read() + ("\n" + content + "\n").encode("utf-8")
+            except OSError:
+                intended = None
 
-        result = f"OK: appended to {path}"
-        _record_mutation(context, fpath)
-        audit_mutation_result("append_file", result, paths=(fpath,))
+            def append_lines():
+                with open(fpath, "a", encoding="utf-8") as stream:
+                    stream.write("\n" + content + "\n")
+
+            result, ok, outcome = verify_write(
+                context, "append_file", str(fpath), intended, append_lines,
+                verb="append",
+                success=f"OK: appended to {path} (verified)")
     else:
         result = blocked.to_legacy_text()
+        ok, outcome = False, None
 
     tool_result(result)
     print()
-    affected = (_workspace_label(fpath),) if fpath and result.startswith("OK") else ()
+    affected = _observed_paths(fpath, ok, outcome)
+    meta = _effect_metadata(outcome) if outcome is not None else {}
 
-    return _classified_handler_result(result, mutation=True, affected_paths=affected)
+    return _classified_handler_result(result, mutation=ok, affected_paths=affected,
+                                      metadata=meta)
 
 
 def named_link(path):
@@ -733,6 +844,7 @@ def _delete_session_tree(context, path, fpath):
 
     blocked = authorize_mutation(
         f"Delete the directory {C_BOLD}{path}{C_RST} ?", action="delete_file", paths=(fpath,))
+    ok, outcome = False, None
 
     if blocked is not None:
         result = blocked.to_legacy_text()
@@ -740,21 +852,26 @@ def _delete_session_tree(context, path, fpath):
         count = sum(len(subdirectories) + len(files)
                     for _, subdirectories, files in os.walk(fpath, followlinks=False))
 
-        try:
+        def remove_tree():
             shutil.rmtree(fpath)
-            result = (f"OK: deleted the directory {path} and the {count} objects this "
-                      f"session created in it")
-            _forget_cached_reads(context)
-        except OSError as exc:
-            result = f"ERROR: could not delete {path}: {exc.strerror}"
 
-        audit_mutation_result("delete_file", result, paths=(fpath,))
+        # The absence of the tree is the success; a removal that failed
+        # partway is a PARTIAL, and the observed effect is still recorded.
+        result, ok, outcome = verify_delete(
+            context, "delete_file", str(fpath), remove_tree,
+            verb="delete", tree=True, invalidate_only=True)
+
+        if ok and result.startswith("OK: deleted"):
+            result = (f"OK: deleted the directory {path} and the {count} objects "
+                      f"this session created in it (verified absent)")
 
     tool_result(result)
     print()
-    affected = (_workspace_label(fpath),) if result.startswith("OK") else ()
+    affected = _observed_paths(fpath, ok, outcome)
+    meta = _effect_metadata(outcome) if outcome is not None else {}
 
-    return _classified_handler_result(result, mutation=True, affected_paths=affected)
+    return _classified_handler_result(result, mutation=ok, affected_paths=affected,
+                                      metadata=meta)
 
 
 def _registered_delete_file(context, args):
@@ -818,30 +935,37 @@ def _registered_delete_file(context, args):
 
         link = os.readlink(fpath) if os.path.islink(fpath) else None
 
-        if link is None:
-            _capture_checkpoint_path(context, fpath)
+        if link is None and not _capture_checkpoint_path(context, fpath):
+            # Without a captured original there is nothing for /undo to
+            # restore, so the deletion is not made: a delete that cannot be
+            # taken back is exactly what the checkpoint exists to prevent.
+            audit_rejected_mutation("delete_file", "checkpoint capture failed",
+                                    paths=(fpath,))
+            result = (f"ERROR: the checkpoint could not capture {path} before "
+                      f"the deletion, so it could not be made rollback-able; "
+                      f"nothing was deleted")
+        else:
+            # The path's absence is the success -- verified from the filesystem,
+            # never from the unlink call's silence.
+            result, ok, outcome = verify_delete(
+                context, "delete_file", str(fpath),
+                lambda: os.remove(fpath), verb="delete",
+                invalidate_only=link is not None)
 
-        try:
-            os.remove(fpath)
-            result = (f"OK: deleted {path}" if link is None
-                      else f"OK: deleted the link {path} (it pointed to {link})")
-
-            if link is None:
-                _record_mutation(context, fpath)
-            else:
-                _forget_cached_reads(context)
-        except OSError as exc:
-            result = f"ERROR: could not delete {path}: {exc.strerror}"
-
-        audit_mutation_result("delete_file", result, paths=(fpath,))
+            if (link is not None and ok and result.startswith("OK: deleted")
+                    and "RECOVERY FAILED" not in result):
+                result = f"OK: deleted the link {path} (it pointed to {link}) (verified absent)"
     else:
         result = blocked.to_legacy_text()
+        ok, outcome = False, None
 
     tool_result(result)
     print()
-    affected = (_workspace_label(fpath),) if result.startswith("OK") else ()
+    affected = _observed_paths(fpath, ok, outcome)
+    meta = _effect_metadata(outcome) if outcome is not None else {}
 
-    return _classified_handler_result(result, mutation=True, affected_paths=affected)
+    return _classified_handler_result(result, mutation=ok, affected_paths=affected,
+                                      metadata=meta)
 
 
 def _registered_write_file(context, args):
@@ -910,21 +1034,33 @@ def _registered_write_file(context, args):
         )
 
         if blocked is None:
-            _capture_checkpoint_path(context, fpath)
-            result = apply_unified_diff(fpath, content)
+            if not _capture_checkpoint_path(context, fpath):
+                audit_rejected_mutation("apply_patch", "checkpoint capture failed",
+                                        paths=(fpath,))
+                result = (f"ERROR: the checkpoint could not capture {path} before "
+                          f"the patch, so the change could not be made "
+                          f"rollback-able; nothing was written")
+                ok, outcome = False, None
+            else:
+                def apply_diff():
+                    verdict = apply_unified_diff(fpath, content)
+                    return "" if verdict.startswith("OK") else verdict
 
-            if result.startswith("OK"):
-                _record_mutation(context, fpath)
-
-            audit_mutation_result("apply_patch", result, paths=(fpath,))
+                result, ok, outcome = verify_change(
+                    context, "apply_patch", str(fpath), apply_diff,
+                    verb="patch",
+                    success=f"OK: {path} patched (verified changed)")
         else:
             result = blocked.to_legacy_text()
+            ok, outcome = False, None
 
         tool_result(result)
         print()
-        affected = (_workspace_label(fpath),) if result.startswith("OK") else ()
+        affected = _observed_paths(fpath, ok, outcome)
+        meta = _effect_metadata(outcome) if outcome is not None else {}
 
-        return _classified_handler_result(result, mutation=True, affected_paths=affected)
+        return _classified_handler_result(result, mutation=ok, affected_paths=affected,
+                                          metadata=meta)
 
     exists = os.path.isfile(fpath)
 
@@ -979,31 +1115,44 @@ def _registered_write_file(context, args):
 
     blocked = authorize_mutation(
         f"{verb} {C_BOLD}{path}{C_RST} ?", action="write_file", paths=(fpath,))
+    ok, outcome = False, None
 
     if blocked is None:
-        try:
-            _capture_checkpoint_path(context, fpath)
-            os.makedirs(os.path.dirname(fpath) or ".", exist_ok=True)
+        if not _capture_checkpoint_path(context, fpath):
+            audit_rejected_mutation("write_file", "checkpoint capture failed",
+                                    paths=(fpath,))
+            result = (f"ERROR: the checkpoint could not capture {path} before "
+                      f"the write, so the change could not be made "
+                      f"rollback-able; nothing was written")
+        else:
+            intended = content + "\n"
 
-            with open(fpath, "w", encoding="utf-8") as stream:
-                stream.write(content + "\n")
+            def write_contents():
+                os.makedirs(os.path.dirname(fpath) or ".", exist_ok=True)
 
-            result = f"OK: {path} written ({lines} lines)"
-            _record_mutation(context, fpath)
-        except OSError as exc:
-            result = f"ERROR: could not write {path}: {exc}"
+                with open(fpath, "w", encoding="utf-8") as stream:
+                    stream.write(intended)
 
-        audit_mutation_result("write_file", result, paths=(fpath,))
+            # Success rests on the readback: the exact intended bytes are
+            # verified on disk before the model is told the file was written.
+            result, ok, outcome = verify_write(
+                context, "write_file", str(fpath), intended, write_contents,
+                verb="write",
+                success=f"OK: {path} written ({lines} lines, verified)")
     else:
         result = blocked.to_legacy_text()
 
     tool_result(result)
     print()
-    affected = (_workspace_label(fpath),) if result.startswith("OK") else ()
-    metadata = {"created_paths": affected} if not exists and affected else {}
+
+    # Only a verified write counts as an affected path: a NOOP or a refusal
+    # names nothing the evidence plane should count as changed.
+    affected = _observed_paths(fpath, ok, outcome)
+    meta = _effect_metadata(outcome) if outcome is not None else {}
+    metadata = {**meta, "created_paths": affected} if not exists and affected else meta
 
     return _classified_handler_result(
-        result, mutation=True, affected_paths=affected, metadata=metadata,
+        result, mutation=ok, affected_paths=affected, metadata=metadata,
     )
 
 
@@ -1236,10 +1385,10 @@ def _fetch_url_to_disk(context, url, save_as):
     except PathPolicyError as exc:
         audit_rejected_mutation("fetch_url", str(exc), paths=(save_as,))
 
-        return f"ERROR fetch_url: {exc}"
+        return f"ERROR fetch_url: {exc}", False, None
 
     if os.path.isdir(fpath):
-        return f"ERROR fetch_url: '{save_as}' is a directory."
+        return f"ERROR fetch_url: '{save_as}' is a directory.", False, None
 
     from harness import target_policy
 
@@ -1248,7 +1397,7 @@ def _fetch_url_to_disk(context, url, save_as):
     if protected:
         audit_rejected_mutation("fetch_url", "protected target", paths=(fpath,))
 
-        return f"ERROR fetch_url: {protected}."
+        return f"ERROR fetch_url: {protected}.", False, None
 
     with Spinner("Downloading…"):
         data, content_type, final_url = web_fetch.download(url)
@@ -1260,22 +1409,35 @@ def _fetch_url_to_disk(context, url, save_as):
     )
 
     if blocked is not None:
-        return blocked.to_legacy_text()
+        return blocked.to_legacy_text(), False, None
 
-    _capture_checkpoint_path(context, fpath)
-    os.makedirs(os.path.dirname(fpath) or ".", exist_ok=True)
+    if not _capture_checkpoint_path(context, fpath):
+        audit_rejected_mutation("fetch_url", "checkpoint capture failed",
+                                paths=(fpath,))
+        return (f"ERROR: the checkpoint could not capture {save_as} before the "
+                f"download was saved, so the change could not be made "
+                f"rollback-able; nothing was written", False, None)
 
-    with open(fpath, "wb") as handle:
-        handle.write(data)
+    def save_document():
+        os.makedirs(os.path.dirname(fpath) or ".", exist_ok=True)
 
-    _record_mutation(context, fpath)
-    digest = hashlib.sha256(data).hexdigest()
-    result = (f"OK: saved {len(data)} bytes to {save_as}\n"
-              f"  {content_type} from {final_url}\n"
-              f"  sha256 {digest}")
-    audit_mutation_result("fetch_url", result, paths=(fpath,))
+        with open(fpath, "wb") as handle:
+            handle.write(data)
 
-    return result
+    # Success rests on the readback: the exact downloaded bytes are
+    # verified on disk before anything claims the file was saved.
+    result, ok, outcome = verify_write(
+        context, "fetch_url", str(fpath), data, save_document,
+        verb="save",
+        success=f"OK: saved {len(data)} bytes to {save_as} (verified)")
+
+    if result.startswith("OK:"):
+        digest = hashlib.sha256(data).hexdigest()
+        result = (f"{result}\n"
+                  f"  {content_type} from {final_url}\n"
+                  f"  sha256 {digest}")
+
+    return result, ok, outcome
 
 
 def _registered_fetch_url(context, args):
@@ -1303,14 +1465,17 @@ def _registered_fetch_url(context, args):
 
     print()
     tool_use("Web", f"{url} → {save_as}" if save_as else url, color=C_TOOL)
-    mutation, affected = False, ()
+    mutation, affected, meta = False, (), {}
+
+    outcome = None
 
     try:
         if save_as:
-            result = _fetch_url_to_disk(context, url, save_as)
-            mutation = result.startswith("OK:")
-            affected = ((_workspace_label(resolve_path(save_as)),) if mutation
-                        else ())
+            result, mutation, outcome = _fetch_url_to_disk(context, url, save_as)
+            affected = _observed_paths(resolve_path(save_as), mutation, outcome)
+
+            if outcome is not None:
+                meta = _effect_metadata(outcome)
         else:
             with Spinner("Reading the page…"):
                 result = web_fetch.fetch(url, pages=pages or None).render()
@@ -1325,7 +1490,7 @@ def _registered_fetch_url(context, args):
     print()
 
     return _classified_handler_result(result, mutation=mutation,
-                                      affected_paths=affected)
+                                      affected_paths=affected, metadata=meta)
 
 # --no-network is a promise about the SESSION, not about the shell alone.
 # search_internet and fetch_url reach the internet from this very process,

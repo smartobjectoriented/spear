@@ -10,6 +10,12 @@ byte-identical successful result are the same evidence four times: the turn
 is stopped, truthfully, as `repeated_success_loop`. A failed or refused call
 never counts here (refusal_breaker owns those); any other call, a changed
 result, or a poller resets the count.
+
+The monitor also watches for a different kind of stall: a turn that keeps
+reading and searching without implementing. That is not an identical-call
+loop -- the calls differ, the results differ -- but it is still a stall when
+the turn has gathered enough evidence and still has not changed anything.
+The caller uses the monitor's evidence summary to redirect such a turn.
 """
 
 from __future__ import annotations

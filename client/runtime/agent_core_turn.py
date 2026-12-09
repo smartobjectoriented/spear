@@ -18,8 +18,10 @@ from models.model_backend import (
 )
 from runtime.tracing import EventStatus, EventType, new_action_id
 from harness.tool_router import ToolResultEnvelope, ToolResultStatus
+from harness.mutation_boundary import MutationEffect
 from harness.tool_registry import COMMAND_TOOLS
 from harness import refusal_breaker, repeat_breaker
+from models.model_backend import CALL_METRICS
 from runtime.working_state import StateEventType, TerminalStatus
 from runtime.agent_context import AgentContext, AgentResult, RuntimeTerminalReason
 from runtime.agent_verification import project_build_runs
@@ -33,22 +35,122 @@ from runtime.agent_verification import project_build_runs
 # response cut here ends as truncated, which the core retries and reports.
 RESPONSE_MAX_TOKENS = int(os.environ.get("SPEAR_RESPONSE_MAX_TOKENS", "49152"))
 
+#: A replayed call's provider timings and throughput: they describe the
+#: live call the recording captured, so they enter a replayed span only
+#: under one name that says they were recorded. The span's own duration
+#: stays measured by the trace, on every path.
+PROVIDER_TIMING_FIELDS = frozenset({
+    "ttft_ms", "prefill_ms", "generation_ms", "wall_ms", "started", "ended",
+    "prompt_tokens_per_s", "generation_tokens_per_s",
+})
+
+#: The metric fields the harness measures one call by: everything the
+#: call meter itself reports. A recording's metrics may carry anything --
+#: the file is operator-supplied -- so a replayed span takes only these,
+#: and none of them is a prompt or a reasoning text.
+CORE_METRIC_FIELDS = frozenset(CALL_METRICS) | {
+    "started", "ended", "wall_ms", "finish_reason", "attempts", "cancelled",
+    "timed_out", "error", "thinking", "reasoning_budget_reached", "unavailable",
+}
+
+
+def _effective_cap(backend) -> int:
+    """The per-call cap one model call sends: the backend's own validated
+    cap when it carries one -- a replay runs under its recording's cap --
+    and the process-wide one otherwise."""
+    cap = getattr(backend, "response_cap", None)
+
+    return cap if isinstance(cap, int) and not isinstance(cap, bool) else RESPONSE_MAX_TOKENS
+
 
 def _core_envelope(record) -> ToolResultEnvelope:
-    """An agent-core call as SPEAR's working state and evidence record it."""
+    """An agent-core call as SPEAR's working state and evidence record it.
+
+    The record's metadata carries the observed effect of a file mutation
+    (mutation_effect / mutation_observed / mutation_recovery_failed), set by
+    the host ports the control plane runs. The envelope reports what was
+    OBSERVED, not what the tool claimed: a mutation whose effect was partial,
+    unverified or a recovery failure is not a success, however the tool
+    answered, and the observed effect travels as the affected paths with the
+    verdict beside them.
+    """
+    meta = dict(record.metadata or {})
+    effect = str(meta.get("mutation_effect") or "")
+    failed = effect in (MutationEffect.PARTIAL.value, MutationEffect.UNVERIFIED.value,
+                        MutationEffect.FAILED.value) or bool(meta.get("mutation_recovery_failed"))
+    observed = bool(meta.get("mutation_observed"))
+
     status = (ToolResultStatus.DENIED if record.refused
               else ToolResultStatus.TIMEOUT if record.timed_out
-              else ToolResultStatus.OK if record.ok else ToolResultStatus.FAILED)
+              else ToolResultStatus.OK if record.ok and not failed
+              else ToolResultStatus.FAILED)
     text = record.result or ""
 
+    # A NOOP names no path: nothing was observed to change, so nothing is
+    # counted as changed. An observed effect of a failed mutation keeps its
+    # path -- the tree moved, and recovery and the evidence must see it.
+    if effect == MutationEffect.NOOP.value:
+        paths = ()
+    elif failed or observed:
+        paths = tuple(record.changed_paths) or (
+            (str(meta.get("mutation_path")),) if meta.get("mutation_path") else ())
+    else:
+        paths = tuple(record.changed_paths)
+
     return ToolResultEnvelope(
-        record.call_id, new_action_id(record.name), record.name, record.ok, status,
+        record.call_id, new_action_id(record.name), record.name,
+        record.ok and not failed, status,
         text, text, "command" if record.name in COMMAND_TOOLS else "file",
         0.0, len(text.encode("utf-8", "replace")), exit_code=record.exit_code,
-        mutation=bool(record.changed_paths), affected_paths=tuple(record.changed_paths),
+        mutation=bool(paths), affected_paths=paths,
         read_paths=tuple(record.read_paths),
-        error_category=None if record.ok else status.value,
-        error_summary=None if record.ok else text[:240])
+        error_category=None if status == ToolResultStatus.OK else status.value,
+        error_summary=None if status == ToolResultStatus.OK else text[:240])
+
+
+def _record_observed_change(item) -> bool:
+    """Whether one core record's OBSERVED effect changed a file.
+
+    Read from the effect verdict the host ports attach, never from the tool's
+    own claim: a NOOP changed nothing, a failure with nothing observed
+    changed nothing, and a partial, unverified or recovery-failed mutation
+    that was seen to move the file did change it -- the change is real even
+    where the mutation is not a success.
+    """
+    meta = dict(item.metadata or {})
+    effect = str(meta.get("mutation_effect") or "")
+
+    if effect:
+        if effect == MutationEffect.NOOP.value:
+            return False
+
+        if effect == MutationEffect.CHANGED.value:
+            return not meta.get("mutation_recovery_failed")
+
+        return bool(meta.get("mutation_observed"))
+
+    return bool(item.changed_paths)
+
+
+def _failed_effect(item) -> str:
+    """The verdict of a mutation whose effect is not a verified completion.
+
+    Empty for everything that is not a file mutation, for a NOOP (no change
+    was claimed or observed, and nothing is unverified about that), and for a
+    fully recorded CHANGED effect. Partial, unverified, failed and a
+    checkpoint that could not record an observed change all name themselves.
+    """
+    meta = dict(item.metadata or {})
+    effect = str(meta.get("mutation_effect") or "")
+
+    if effect in (MutationEffect.PARTIAL.value, MutationEffect.UNVERIFIED.value,
+                  MutationEffect.FAILED.value):
+        return effect
+
+    if meta.get("mutation_recovery_failed"):
+        return "recovery_failed"
+
+    return ""
 
 
 def _core_history(conversation) -> tuple[list[dict], str]:
@@ -230,7 +332,7 @@ def _relative_to(context):
 
 
 
-def _measured(context, span, raw, totals):
+def _measured(context, span, raw, totals, *, replayed=False):
     """One core call into the trace, measured: never its text or reasoning."""
     metrics = dict(getattr(raw, "metrics", None) or {})
     usage = getattr(raw, "usage", None) or {}
@@ -242,8 +344,24 @@ def _measured(context, span, raw, totals):
     reached = metrics.get("reasoning_budget_reached")
     thinking = metrics.get("thinking") or {}
     totals["reasoning_budget_reached"] += bool(reached)
-    metadata = dict(metrics, purpose="coding_core", task_totals=dict(totals),
-                    tool_calls=len(raw.calls))
+
+    if replayed:
+        # A recording is a file, and its metrics may carry anything. Only
+        # the fields the harness itself measures by enter the trace, and
+        # the provider's timings and throughput go in under one name that
+        # says they were recorded: they describe the live call the
+        # recording captured, while the span's own duration stays measured
+        # here and nowhere is a prompt or reasoning text kept.
+        recorded = {name: metrics[name] for name in sorted(PROVIDER_TIMING_FIELDS)
+                    if name in metrics}
+        metrics = {name: value for name, value in metrics.items()
+                   if name in CORE_METRIC_FIELDS and name not in recorded}
+        metadata = dict(metrics, purpose="coding_core", task_totals=dict(totals),
+                        tool_calls=len(raw.calls), replayed=True,
+                        recorded_provider_metrics=recorded)
+    else:
+        metadata = dict(metrics, purpose="coding_core", task_totals=dict(totals),
+                        tool_calls=len(raw.calls))
 
     if raw.error and not metrics.get("cancelled"):
         span.fail(raw.error, provider=context.provider, model=context.model,
@@ -313,6 +431,7 @@ class CodingCoreMixin:
         trajectory = context.session_trajectory
         cache: dict[Any, Any] = {}
         did_modify = False
+        failed_effects: list[str] = []
 
         if context.core_evidence is None:
             context.core_evidence = []
@@ -327,6 +446,13 @@ class CodingCoreMixin:
                             authorization=getattr(host, "authorization_state", lambda: None)())
             repeats.observe(item.name, dict(item.arguments), item.result,
                             item.ok and not item.refused)
+
+            # The comparison runs after the breakers have seen the call and
+            # before anything else does: it changes no verdict, stops no
+            # turn, and reports the first divergence or the absence of
+            # proof -- once -- while the session carries on.
+            compare_results(item)
+
             envelope = _core_envelope(item)
             generation_before = context.working_state.mutation_generation
             self._record_tool_result(context, envelope)
@@ -351,8 +477,24 @@ class CodingCoreMixin:
                         "stage": "tool_result", "error_category": type(exc).__name__})
                     context.training_recorder = None
 
-            if item.changed_paths:
+            # A modification is an OBSERVED effect, not a claimed one: a
+            # NOOP and a failure with nothing observed do not modify, and a
+            # failed mutation that changed the file anyway does -- the tree
+            # moved, and the verdict metadata says what moved.
+            if _record_observed_change(item):
                 did_modify = True
+
+            # A mutation whose effect was not verified is named here, on the
+            # way out: the answer cannot claim a verified completion over
+            # one, whatever the checks later ran.
+
+            failed_effect = _failed_effect(item)
+
+            if failed_effect:
+                failed_effects.append(failed_effect)
+                context.observer.notice("mutation_effect_unverified", {
+                    "tool": item.name, "effect": failed_effect,
+                    "call_id": item.call_id})
 
             tool_log.append(completion.canonical_entry(item, _relative_to(context)))
             context.core_evidence.append(completion.evidence(item, _relative_to(context)))
@@ -383,24 +525,108 @@ class CodingCoreMixin:
         streaming = ({"stop": lambda: context.cancellation.is_cancelled}
                      if getattr(backend, "streams_cancellably", False) else {})
 
+        from runtime.session_replay import ReplayBackend
+
+        # The conditions this session runs under are read off the backend,
+        # once: a replay carries its recording's validated window and cap,
+        # a live backend none, and the process-wide cap stands for it.
+        replayed = isinstance(backend, ReplayBackend)
+        cap = _effective_cap(backend)
+
+        # A coding recording holds what its calls produced beside what the
+        # model said: a live run records the expectations, a replay checks
+        # its own results against them. The host's verdicts stand whatever
+        # the comparison says -- a divergent result is the finding, not a
+        # fault -- and a recording that holds none says so rather than
+        # agreeing with itself.
+        comparison = getattr(backend, "comparison", None)
+        record_expectation = getattr(backend, "record_tool_result", None)
+        comparison_state = {"unavailable": False, "first": None}
+
+        def _notice(evidence, kind):
+            """The evidence, once, and nowhere a result could be.
+
+            A divergence is reported once -- the first is the finding --
+            and an unavailable comparison is reported once as what it is:
+            the absence of proof, never a match. The notice carries the
+            position, the identity and the category, and nothing else: no
+            result, no argument, no fingerprint.
+            """
+            if kind == "divergence":
+                if comparison_state["first"] is not None:
+                    return
+
+                comparison_state["first"] = evidence
+            elif kind == "unavailable":
+                if comparison_state["unavailable"]:
+                    return
+
+                comparison_state["unavailable"] = True
+
+            context.observer.notice(
+                f"replay_result_{kind}",
+                {"category": evidence["category"],
+                 "position": evidence["position"],
+                 "tool": evidence["name"],
+                 "call_id": evidence["call_id"]})
+
+        def compare_results(item):
+            if comparison is not None:
+                evidence = comparison.check(item)
+
+                if evidence is not None:
+                    _notice(evidence,
+                            "divergence" if evidence["category"] in
+                            ("identity", "verdict", "content") else "unavailable")
+
+            if record_expectation is not None:
+                try:
+                    record_expectation(item)
+                except Exception as exc:
+                    context.observer.notice("recording_error", {
+                        "stage": "tool_result",
+                        "error_category": type(exc).__name__})
+
         def model(messages, tools, max_tokens):
+            # The redirect is checked before the model is called: a turn that
+            # has gathered enough evidence is sent back to the work it should
+            # be doing, not asked for another observation.
+            ledger = cache.get("observation_ledger")
+
+            if ledger is not None:
+                redirect = ledger.redirect()
+
+                if redirect:
+                    messages.append({"role": "user", "content": redirect})
+                    context.observer.notice("evidence_redirect", {"tool_calls": len(messages)})
+
             label = "Thinking…" if len(messages) <= 2 + len(history) else "Analyzing results…"
             recorder = self._begin_core_turn(context, messages, bool(tools))
+
+            # The cap is the backend's own -- a replay runs under its
+            # recording's validated cap -- applied once and declared on the
+            # span it is sent under.
+            effective = min(max_tokens, cap)
+            span_metadata = {"purpose": "coding_core", "use_tools": bool(tools),
+                             "message_count": len(messages),
+                             "max_tokens": effective,
+                             "thinking": getattr(backend, "thinking_label", None),
+                             "raw_content_recorded": False}
+
+            if replayed:
+                span_metadata["replayed"] = True
+
             span = context.trace.start_span(
                 EventType.MODEL_CALL_STARTED, EventType.MODEL_CALL_FINISHED,
                 EventType.MODEL_CALL_FAILED, context.task_id,
                 session_id=context.session_id, provider=context.provider,
                 model=context.model,
-                metadata={"purpose": "coding_core", "use_tools": bool(tools),
-                          "message_count": len(messages),
-                          "max_tokens": min(max_tokens, RESPONSE_MAX_TOKENS),
-                          "thinking": getattr(backend, "thinking_label", None),
-                          "raw_content_recorded": False})
+                metadata=span_metadata)
 
             try:
                 with context.observer.model_activity(label) as tick:
                     raw = backend.complete_messages(
-                        messages, tools, max_tokens=min(max_tokens, RESPONSE_MAX_TOKENS),
+                        messages, tools, max_tokens=effective,
                         on_token=tick, **streaming)
             except Exception as exc:
                 span.fail(exc, provider=context.provider, model=context.model)
@@ -415,7 +641,7 @@ class CodingCoreMixin:
 
                 raise
 
-            _measured(context, span, raw, totals)
+            _measured(context, span, raw, totals, replayed=replayed)
 
             if recorder is not None:
                 try:
@@ -435,7 +661,17 @@ class CodingCoreMixin:
         # states none -- that threshold is negative, and every turn stopped
         # after its first reply. Such a window gets a quarter of itself.
 
+        # A replayed session runs under its recording's own conditions, read
+        # off the backend, never under whatever window this process settled
+        # on; the live path keeps the reservation above unchanged.
         window = context.context_limit
+
+        if replayed:
+            recorded_window = getattr(backend, "context_window", None)
+
+            if isinstance(recorded_window, int) and not isinstance(recorded_window, bool):
+                window = recorded_window
+
         max_tokens = (core_loop.MAX_TOKENS if not window or window > 2 * core_loop.MAX_TOKENS
                       else window // 4)
 
@@ -494,6 +730,16 @@ class CodingCoreMixin:
             verdict = completion.decide(
                 context.core_evidence, project_runs=project, project_commands=commands,
                 answer=core.final, generated=_generated_in(root), root=root)
+
+            # A mutation whose effect was never verified is decided here too,
+            # not only at the completion gate: whatever the checks ran after
+            # it, the answer cannot be qualified as VERIFIED.
+
+            if verdict.state == "VERIFIED" and failed_effects:
+                verdict = replace(verdict, state="UNVERIFIED", reason=(
+                    "a mutation's effect was not verified ("
+                    + ", ".join(failed_effects) + "): what landed is not shown "
+                    "to be the intended change"))
 
             return epoch, project, verdict
 
@@ -554,6 +800,7 @@ class CodingCoreMixin:
                                       summary=core.error or core.stop)
 
         context.core_verdict = verdict
+        context.failed_effects = tuple(failed_effects)
         final = completion.qualify(core.final, verdict)
 
         result = self._result(

@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import fcntl
+import json
 import select
 import shlex
 import time
@@ -125,6 +126,32 @@ from cli.turn_context import (
 
 TRACE_PROVIDER = None
 TRACE_MODEL = None
+
+
+# The per-turn tool budget /budget set for the session; None leaves
+# SPEAR_MAX_COMMANDS in charge.
+TURN_BUDGET = {"session": None}
+
+
+def parse_budget_command(line):
+    """(limit, request) for a /budget line, or None when it is malformed.
+
+    "/budget" shows the limit ("show", ""), "/budget off" clears it
+    (None, ""), "/budget N" sets it for every turn (N, ""), and
+    "/budget N <request>" bounds that one request (N, request).
+    """
+    parts = line.split(None, 2)
+
+    if len(parts) == 1:
+        return "show", ""
+
+    if parts[1] in ("off", "default"):
+        return (None, "") if len(parts) == 2 else None
+
+    if not parts[1].isdigit() or int(parts[1]) < 1:
+        return None
+
+    return int(parts[1]), (parts[2].strip() if len(parts) == 3 else "")
 
 
 def operator_training_controller():
@@ -301,6 +328,56 @@ def session_command(argument, history, lock):
     return history
 
 
+def _record_terminal_reason(turn_index, terminal_reason, recorded):
+    """How a turn ended, as one line of SPEAR_RECORD_TURNS.
+
+    The bridge starts every session with a turn recording (its
+    turns.jsonl) so a supervisor can read the run back; the reason a turn
+    ended is the one fact the recording never carried. Appended here, it is
+    a line a reader of turns.jsonl can take at its face value -- and nothing
+    else is printed, so a console scraper still finds only the banner it
+    already parsed. An unwritable or absent file must not cost the session:
+    the reason is a record, not a gate.
+
+    `recorded` guards the one turn that ends twice -- a budget-ceiling turn
+    whose partial answer then runs to completion: the first, abnormal ending
+    is the one that happened. It holds this turn's number, so a later turn
+    that ends the same way still records; a caller that skips the call skips
+    both the record and the guard.
+    """
+    path = os.environ.get(session_replay.RECORD_ENV, "").strip()
+
+    if not path:
+        return
+
+    if terminal_reason is None:
+        # The turn ended with no reason to state: the controller was
+        # interrupted before it produced a result. Said plainly, because a
+        # missing reason is not a completed turn.
+
+        terminal_reason = "no_reason_recorded"
+
+    reason = str(terminal_reason)
+
+    # One record per turn, not per reason: the turn that ends twice (a
+    # budget ceiling, then its completed answer) keeps the ending that
+    # happened, while a later turn ending the same way still records.
+
+    if recorded and recorded[-1] == turn_index:
+        return
+
+    recorded.append(turn_index)
+
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps({
+                "kind": "turn_end", "turn": turn_index,
+                "terminal_reason": reason,
+            }, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 def exchange_episode(store, history, last_session_id):
     """The training episode of the exchange at the end of the history.
 
@@ -310,6 +387,27 @@ def exchange_episode(store, history, last_session_id):
 
     session_id = history[-1].get("session_id", last_session_id)
     return store.latest_episode_id(session_id) if session_id else None
+
+
+def _note_recording_window(backend, window):
+    """Hand the settled window to a recording that was opened before it.
+
+    A recording cannot carry the effective window when it is opened: the
+    backend exists first, and the window is resolved from the process after
+    it. The recorder restates its header once, so a replay of this session
+    finds the window the session actually planned against.
+    """
+    note = getattr(backend, "note_context_window", None)
+
+    if note is None:
+        return
+
+    try:
+        note(window)
+    except OSError:
+        # A header that cannot be restated must not cost the session; the
+        # recording keeps the conditions it had at open.
+        pass
 
 
 def main():
@@ -351,16 +449,25 @@ def main():
     except ModelBackendConfigurationError as exc:
         print(f"{C_ERR}Model backend configuration error: {exc}{C_RST}")
         return
+    except session_replay.ReplayConditionsError as exc:
+        # A recording whose conditions are missing or invalid is a refused
+        # start, never a fallback: the operator states the fix in the message.
+        print(f"{C_ERR}Replay conditions error: {exc}{C_RST}")
+        return
 
     TRACE_PROVIDER = provider
 
     # An explicit SPEAR_CTX (or --ctx) wins; otherwise the server is asked.
-    # A replay contacts no server, so it keeps what it was given.
+    # A replay contacts no server: create_model_backend has already set the
+    # window and the reply cap from the recording's conditions, so the
+    # runtime plans against the window the session actually ran under.
 
     if not os.environ.get(session_replay.REPLAY_ENV, "").strip():
         model_io.CTX_LIMIT, model_io.CTX_SOURCE = resolve_context_window(
             os.environ, LLAMA_SERVER_URL, provider=provider)
-        print(f"  context window: {model_io.CTX_LIMIT} ({model_io.CTX_SOURCE})")
+        _note_recording_window(backend, model_io.CTX_LIMIT)
+
+    print(f"  context window: {model_io.CTX_LIMIT} ({model_io.CTX_SOURCE})")
 
     history = load_history()
     n_rules = base_prompt.count("\n## Rule: ")
@@ -490,6 +597,17 @@ def main():
 
     last_session_id = None
 
+    # The number of model turns the session has answered, the turn_end
+    # records carry: a supervisor reads them per turn, and a repeated
+    # number is the signal that a record is missing or stale.
+
+    turn_index = 0
+
+    # The reasons this session has already recorded: one guard for the
+    # turn that ends twice, so the ending that happened is the one kept.
+
+    recorded_reasons = []
+
     while True:
         STATUS.end_turn()
 
@@ -504,6 +622,13 @@ def main():
 
         if not user_input:
             continue
+
+        # Every top-level entry gets its number here, before the command
+        # branches, so /budget and the question after it count 1 and 2 the
+        # way the bridge counts them. A record is still emitted only past
+        # controller.run, for the submission that reached the model.
+
+        turn_index += 1
 
         if user_input.lower() in ("quit", "exit", "q"):
             break
@@ -545,6 +670,31 @@ def main():
             continue
 
         # ── /slash commands ──
+
+        turn_budget = TURN_BUDGET["session"]
+
+        if user_input == "/budget" or user_input.startswith("/budget "):
+            parsed = parse_budget_command(user_input)
+
+            if parsed is None:
+                print(f"{C_ERR}Usage: /budget N | /budget off | /budget N <request>"
+                      f"{C_RST}\n")
+                continue
+
+            limit, request = parsed
+
+            if not request:
+                if limit != "show":
+                    TURN_BUDGET["session"] = limit
+
+                current = TURN_BUDGET["session"]
+                print(f"{C_DIM}  tool budget per turn: "
+                      f"{current if current else 'default (SPEAR_MAX_COMMANDS)'}"
+                      f"{C_RST}\n")
+                continue
+
+            # A budget for this turn alone, with the request it bounds.
+            turn_budget, user_input = limit, request
 
         if user_input == "/standard" or user_input.startswith("/standard "):
             # Explicit operator branch: ingestion and revision changes never
@@ -945,6 +1095,11 @@ def main():
   is needed (read, grep, ...) and runs it before handing the
   question to the LLM together with the result.
 
+{C_BOLD}Turn bound:{C_RST}
+  /budget N           At most N tool calls per turn (lowers SPEAR_MAX_COMMANDS)
+  /budget N <request> Run one request under at most N tool calls
+  /budget off         Back to the default
+
 {C_BOLD}Operator fine-tuning control (never sent to the LLM):{C_RST}
   /finetune status
   /finetune doctor [--remote]
@@ -1036,6 +1191,11 @@ def main():
             else:
                 max_commands = int(
                     os.environ.get("SPEAR_QUESTION_COMMANDS", str(max_commands)))
+
+        # The operator's or the supervisor's /budget only lowers the limit:
+        # an exhausted turn stops on tool_budget_exhausted, never on success.
+        if turn_budget:
+            max_commands = min(max_commands, turn_budget)
 
         working_state = WorkingState.start(
             new_task_id(), user_input,
@@ -1303,7 +1463,7 @@ def main():
                 # and was armed nowhere, the same way the cancellation token
                 # was: a mechanism written, wired and never switched on.
                 BudgetKind.WALL_TIME_MS: BudgetLimit(
-                    int(os.environ.get("SPEAR_MAX_TURN_SECONDS", "7200")) * 1000),
+                    int(os.environ.get("SPEAR_MAX_TURN_SECONDS", "14400")) * 1000),
                 BudgetKind.CHILD_AGENT_CALLS: BudgetLimit(3),
                 BudgetKind.CHILD_MODEL_TURNS: BudgetLimit(24),
             },
@@ -1668,6 +1828,19 @@ def main():
                   f"the turn already changed is still on disk.{C_RST}\n")
 
             continue
+
+        # What the turn ended with, recorded for the submission this prompt
+        # opened under the number it was already given when it was read:
+        # each first-level submission carries exactly one record -- never
+        # one per reply the turn made along the way. The helper's guard
+        # makes a turn that ends twice (budget ceiling, then a complete
+        # answer) keep the ending that actually happened.
+
+        _record_terminal_reason(
+            turn_index,
+            task_result.terminal_reason if task_result else None,
+            recorded_reasons,
+        )
 
         def keep_cut_turn(response, reason):
             reply = cut_turn_reply(response, runtime_tool_log(task_result), str(reason))

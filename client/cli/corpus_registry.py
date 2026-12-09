@@ -136,6 +136,20 @@ def load_projects():
             spec["kind"] = spec.get("kind", "generic")
             projects[name] = spec
 
+    # A mounted source checkout can carry newer, explicit per-project
+    # normative scope than the baked image. Keep the image's paths, index
+    # names and content settings; only overlay declared standards.
+    source = os.environ.get("SPEAR_SOURCE")
+    if source:
+        local = _read_registry(os.path.join(source, "client", "projects.json"))
+        for name, spec in projects.items():
+            declared = local.get(name)
+            if isinstance(declared, dict) and "standards" in declared:
+                standards = declared["standards"]
+                if isinstance(standards, list) and all(
+                        isinstance(item, str) and item.strip() for item in standards):
+                    spec["standards"] = list(standards)
+
     for spec in projects.values():
         spec["path"] = resolve_corpus_path(spec["path"])
 
@@ -494,12 +508,20 @@ def resolve_project_at_startup():
                   f"{', '.join(projects) or 'none'}){C_RST}")
             sys.exit(1)
 
-    # cwd inside a registered corpus → use it
+    # cwd inside a registered corpus → use it. Same rule as /cd: a
+    # directory the corpus excludes is not part of it. Without this the
+    # two disagreed -- launching in opencn-ng/linux took the excluded
+    # opencn-ng corpus's RAG, while /cd to the same path federated the
+    # corpora registered below it.
 
     found = detect_project(projects)
 
     if found:
-        return {"name": found, **projects[found]}
+        cwd = os.path.realpath(os.getcwd())
+
+        if (os.path.realpath(projects[found]["path"]) == cwd
+                or not excludes_path(projects[found], cwd)):
+            return {"name": found, **projects[found]}
 
     # cwd ABOVE registered corpora → an umbrella session: tools stay HERE, and
     # every part below is federated. The prefix machinery in federated_corpora

@@ -25,6 +25,16 @@ echo "  ${BOLD}spear-chat${OFF}   SPEAR on this tree (--ask, --safe, --auto)"
 
 if [ -f "${SPEAR_SOURCE:-/opt/llm/spear}/client/cli/chatgpt_bridge.py" ]; then
     echo "  ${BOLD}spear-connect${OFF} SPEAR's checkout to ChatGPT (status, stop, restart, logs)"
+
+    # What a normal launch suffices for: the connect watcher runs from
+    # here, so that opening a shell is the whole act. The launcher binds
+    # the checkout's own docker/spear-connect over the image's copy when
+    # it bound a checkout, so the version that runs is the one the
+    # checkout carries. An unconfigured state (no tunnel id, no key) makes
+    # the start fail quietly and nothing is started; a bridge or tunnel
+    # that already runs is kept, never restarted. Sessions are never
+    # touched: they belong to spear-chat.
+    (spear-connect start --quiet </dev/null >/dev/null 2>&1 &)
 fi
 
 if [ -x /opt/claude/.local/bin/claude ]; then

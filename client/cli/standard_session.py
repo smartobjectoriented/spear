@@ -163,8 +163,9 @@ def machine_binding_applies():
     if getattr(STANDARD_OPERATOR, "selected_this_session", False):
         return True
 
-    if (session_workspace.PROJECT_SPEC or {}).get("standards") is not None:
-        return True
+    declared = (session_workspace.PROJECT_SPEC or {}).get("standards")
+    if declared is not None:
+        return bool(declared)
 
     return workspace_registered()
 

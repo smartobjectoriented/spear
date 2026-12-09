@@ -7,6 +7,8 @@ lifecycle (start, idempotence, stop, restart) and its handling of secrets are
 checked without Docker and without OpenAI.
 """
 
+import http.server
+import json
 import os
 import re
 import shutil
@@ -16,6 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -122,6 +125,9 @@ class SpearConnect(unittest.TestCase):
     def pid(self, name):
         return int((self.run_dir / f"{name}.pid").read_text())
 
+    def keep_the_mode(self):
+        return (self.state / "connect" / "mode").read_text()
+
     def test_start_brings_up_both_and_reports_them_ready(self):
         result = self.connect()
 
@@ -160,7 +166,7 @@ class SpearConnect(unittest.TestCase):
         self.connect("restart")
         status = self.connect("status")
 
-        self.assertIn("mode --ask", status.stdout)
+        self.assertIn("mode ask", status.stdout)
         self.assertIn("--spear-arg=--ask", " ".join(tool_processes(str(self.source))))
 
     def test_a_start_asking_another_mode_does_not_change_the_running_one(self):
@@ -169,6 +175,214 @@ class SpearConnect(unittest.TestCase):
 
         self.assertIn("restart --auto", result.stdout)
         self.assertIn("mode safe (default)", result.stdout)
+        self.assertEqual("safe\n", self.keep_the_mode())
+
+    # ── the permission mode outlives the runtime directory ────────────
+
+    def test_the_default_mode_is_kept_on_a_new_state(self):
+        result = self.connect()
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual("safe\n", self.keep_the_mode())
+        self.assertIn("mode safe (default)", result.stdout)
+
+    def test_the_chosen_mode_is_kept_and_reaches_the_next_bridge(self):
+        for flag, mode in (("--auto", "auto"), ("--ask", "ask"), ("--safe", "safe")):
+            with self.subTest(flag=flag):
+                self.connect("stop")
+                self.connect(flag)
+
+                self.assertEqual(f"{mode}\n", self.keep_the_mode())
+
+        self.connect("stop")
+        self.connect("--auto")
+        self.connect("restart")
+        self.assertIn("--spear-arg=--auto",
+                      " ".join(tool_processes(str(self.source))))
+
+    def test_the_kept_mode_survives_a_stop(self):
+        self.connect("--auto")
+        self.connect("stop")
+
+        self.assertEqual("auto\n", self.keep_the_mode())
+        self.assertRegex(self.connect("status").stdout,
+                         r"bridge\s+stopped.*mode auto at the next start")
+
+        self.connect("start")
+        self.assertIn("--spear-arg=--auto",
+                      " ".join(tool_processes(str(self.source))))
+
+    def test_the_mode_outlives_the_loss_of_the_runtime_directory(self):
+        # A container restart takes the runtime directory with it, and keeps
+        # the state: the next start must give the bridge the mode it had.
+
+        self.connect("--auto")
+        self.connect("stop")
+
+        shutil.rmtree(self.run_dir, ignore_errors=True)
+        result = self.connect()
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("--spear-arg=--auto",
+                      " ".join(tool_processes(str(self.source))))
+        self.assertIn("mode auto", result.stdout)
+        self.assertEqual("auto\n", self.keep_the_mode())
+
+    def test_a_restart_after_the_runtime_directory_is_lost_keeps_the_mode(self):
+        self.connect("--ask")
+        self.connect("stop")
+        shutil.rmtree(self.run_dir, ignore_errors=True)
+
+        result = self.connect("restart")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("--spear-arg=--ask",
+                      " ".join(tool_processes(str(self.source))))
+        self.assertIn("mode ask", result.stdout)
+
+    def test_a_mode_recorded_only_in_the_runtime_directory_is_migrated(self):
+        self.connect("--ask")
+        self.connect("stop")
+        (self.state / "connect" / "mode").unlink()
+        shutil.rmtree(self.run_dir, ignore_errors=True)
+        self.run_dir.mkdir(mode=0o700)
+        (self.run_dir / "mode").write_text("--auto")
+
+        result = self.connect()
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("--spear-arg=--auto",
+                      " ".join(tool_processes(str(self.source))))
+        self.assertEqual("auto\n", self.keep_the_mode())
+
+    def test_a_legacy_mode_survives_a_restart_that_deletes_the_runtime_directory(self):
+        # The restart reads the mode before stopping the bridge and deletes
+        # the runtime record after: only the migration in between saves it.
+
+        self.connect("--auto")
+        self.connect("stop")
+        (self.state / "connect" / "mode").unlink()
+        shutil.rmtree(self.run_dir, ignore_errors=True)
+        self.run_dir.mkdir(mode=0o700)
+        (self.run_dir / "mode").write_text("--auto")
+
+        result = self.connect("restart")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("--spear-arg=--auto",
+                      " ".join(tool_processes(str(self.source))))
+        self.assertIn("mode auto", result.stdout)
+        self.assertEqual("auto\n", self.keep_the_mode())
+
+    def test_a_legacy_mode_survives_a_stop(self):
+        self.connect("--ask")
+        self.connect("stop")
+        (self.state / "connect" / "mode").unlink()
+        shutil.rmtree(self.run_dir, ignore_errors=True)
+        self.run_dir.mkdir(mode=0o700)
+        (self.run_dir / "mode").write_text("--ask")
+
+        result = self.connect("stop")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertFalse((self.run_dir / "mode").exists())
+        self.assertEqual("ask\n", self.keep_the_mode())
+
+    def test_a_legacy_record_that_is_no_mode_stops_without_being_migrated(self):
+        # stop must not fail on a corrupt record nor carry it over: the next
+        # start is where mode_wanted rejects it.
+
+        self.connect("stop")
+        shutil.rmtree(self.run_dir, ignore_errors=True)
+        self.run_dir.mkdir(mode=0o700)
+        (self.run_dir / "mode").write_text("--auto --ask")
+
+        result = self.connect("stop")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertFalse((self.state / "connect" / "mode").exists())
+
+        # The record is again where a start will find it: mode_wanted
+        # rejects it rather than falling back to safe.
+
+        (self.run_dir / "mode").write_text("--auto --ask")
+        result = self.connect()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a permission mode", result.stderr)
+
+    def test_an_empty_runtime_record_is_the_safe_mode(self):
+        self.connect()
+        self.connect("stop")
+        (self.state / "connect" / "mode").unlink()
+        shutil.rmtree(self.run_dir, ignore_errors=True)
+        self.run_dir.mkdir(mode=0o700)
+        (self.run_dir / "mode").write_text("")
+
+        result = self.connect()
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("mode safe (default)", result.stdout)
+        self.assertEqual("safe\n", self.keep_the_mode())
+
+    def test_a_runtime_record_that_is_no_mode_starts_nothing(self):
+        self.connect()
+        self.connect("stop")
+        (self.state / "connect" / "mode").unlink()
+        shutil.rmtree(self.run_dir, ignore_errors=True)
+        self.run_dir.mkdir(mode=0o700)
+        (self.run_dir / "mode").write_text("--auto --ask")
+
+        result = self.connect()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a permission mode", result.stderr)
+        self.assertEqual([], tool_processes(str(self.source)))
+
+    def test_an_empty_kept_mode_is_corrupt_and_starts_nothing(self):
+        self.connect()
+        self.connect("stop")
+        (self.state / "connect" / "mode").write_text("")
+
+        result = self.connect()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a permission mode", result.stderr)
+        self.assertEqual([], tool_processes(str(self.source)))
+
+    def test_a_kept_mode_that_is_no_mode_starts_nothing(self):
+        self.connect()
+        self.connect("stop")
+        (self.state / "connect" / "mode").write_text("yolo\n")
+
+        result = self.connect()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a permission mode", result.stderr)
+        self.assertEqual([], tool_processes(str(self.source)))
+
+    def test_the_status_of_a_bridge_held_elsewhere_names_no_mode_it_cannot_see(self):
+        self.connect("--auto")
+        self.connect("stop")
+
+        # Another container holds the bridge lock here; no bridge of ours
+        # runs, and status may claim nothing about the mode it runs with.
+
+        holder = subprocess.Popen(
+            ["flock", "-x", str(self.state / "connect" / "bridge.lock"),
+             "sleep", "60"])
+
+        try:
+            time.sleep(0.2)
+            result = self.connect("status")
+        finally:
+            holder.kill()
+            holder.wait()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stdout,
+                         r"bridge\s+held by another container.*"
+                         r"mode auto at the next start here")
 
     def test_the_thinking_profile_reaches_the_bridge_and_the_status(self):
         result = self.connect("--thinking", "bounded", "--thinking-budget", "4096")
@@ -217,12 +431,145 @@ class SpearConnect(unittest.TestCase):
                 self.assertIn("thinking", result.stderr)
                 self.assertEqual([], tool_processes(str(self.source)))
 
+    def test_an_empty_kept_profile_is_corrupt_and_starts_nothing(self):
+        self.connect("--thinking", "bounded", "--thinking-budget", "4096")
+        self.connect("stop")
+        (self.state / "connect" / "thinking").write_text("")
+
+        result = self.connect()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is empty", result.stderr)
+        self.assertEqual([], tool_processes(str(self.source)))
+
+    def test_a_corrupt_kept_profile_is_refused_and_names_no_default(self):
+        self.connect("--thinking", "bounded", "--thinking-budget", "4096")
+        self.connect("stop")
+        (self.state / "connect" / "thinking").write_text("bounded 4096 --maximal\n")
+
+        result = self.connect()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a whole thinking profile", result.stderr)
+        self.assertNotIn("thinking   : unrestricted", result.stdout)
+        self.assertEqual([], tool_processes(str(self.source)))
+
+    def test_a_restart_refuses_a_corrupt_kept_profile_and_stops_nothing(self):
+        # The refusal must come before the restart's stop: a running bridge
+        # is left running, not stopped into a start that would be refused.
+
+        self.connect("--thinking", "bounded", "--thinking-budget", "4096")
+        running = self.pid("bridge")
+        (self.state / "connect" / "thinking").write_text("yolo\n")
+
+        result = self.connect("restart")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a whole thinking profile", result.stderr)
+        self.assertEqual(running, self.pid("bridge"))
+
+    def test_an_explicit_profile_still_replaces_a_corrupt_kept_one(self):
+        self.connect("--thinking", "bounded", "--thinking-budget", "4096")
+        self.connect("stop")
+        (self.state / "connect" / "thinking").write_text("yolo\n")
+
+        result = self.connect("--thinking", "bounded", "--thinking-budget", "8192")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("--thinking=bounded --thinking-budget=8192",
+                      " ".join(tool_processes(str(self.source))))
+        self.assertEqual("bounded 8192\n",
+                         (self.state / "connect" / "thinking").read_text())
+
+    def test_the_status_shows_a_corrupt_kept_profile_as_corrupt(self):
+        self.connect("--thinking", "bounded", "--thinking-budget", "4096")
+        self.connect("stop")
+        (self.state / "connect" / "thinking").write_text("yolo\n")
+
+        result = self.connect("status")
+
+        self.assertRegex(result.stdout, r"thinking\s+not a thinking profile")
+        self.assertNotRegex(result.stdout, r"thinking\s+unrestricted")
+
     def test_a_start_asking_another_profile_does_not_change_the_running_one(self):
         self.connect()
         result = self.connect("--thinking", "bounded", "--thinking-budget", "4096")
 
         self.assertIn("restart --thinking bounded --thinking-budget 4096", result.stdout)
         self.assertRegex(result.stdout, r"thinking\s+unrestricted")
+
+    # ── the served context of the model server, shown for visibility ──
+
+    def serve(self, props, models):
+        """A local model server: serves the two documents status asks for.
+
+        A route left out of the mapping answers 404, the way an endpoint the
+        server does not carry does. Returns the API base (…/v1) to point
+        SPEAR_API_BASE at.
+        """
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            routes = {}
+
+            def do_GET(self):
+                body = Handler.routes.get(self.path)
+                if body is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(body).encode("utf-8"))
+
+            def log_message(self, *args):
+                pass
+
+        Handler.routes = {"/props": props, "/v1/models": models}
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(),
+                                 thread.join(timeout=5)))
+        return f"http://127.0.0.1:{server.server_port}/v1"
+
+    def test_status_shows_the_served_window_and_labels_the_training_limit(self):
+        api = self.serve({"default_generation_settings": {"n_ctx": 262144}},
+                         {"data": [{"id": "qwen4", "meta": {"n_ctx_train": 1048576}}]})
+        result = self.connect("status", env={**self.env, "SPEAR_API_BASE": api})
+
+        self.assertRegex(result.stdout, r"inference context\s+262144 tokens served")
+        self.assertRegex(result.stdout,
+                         r"model training limit 1048576 tokens .*not allocated")
+
+        # The trained length is a ceiling the weights carry, never the
+        # window the server serves: it must not be reported as served.
+
+        self.assertNotIn("1048576 tokens served", result.stdout)
+
+    def test_a_training_limit_alone_is_never_reported_as_served_context(self):
+        api = self.serve({"default_generation_settings": {"model": "qwen4"}},
+                         {"data": [{"id": "qwen4", "meta": {"n_ctx_train": 1048576}}]})
+        result = self.connect("status", env={**self.env, "SPEAR_API_BASE": api})
+
+        self.assertRegex(result.stdout, r"inference context unavailable")
+        self.assertRegex(result.stdout, r"training limit 1048576 is not allocated")
+        self.assertNotIn("1048576 tokens served", result.stdout)
+
+    def test_an_unreachable_model_server_never_makes_status_fail(self):
+        # With both up, status is ready and returns 0; an unreachable model
+        # server may only add its line, never turn that code into a failure.
+
+        self.connect()
+        baseline = self.connect("status")
+        self.assertEqual(baseline.returncode, 0, baseline.stderr + baseline.stdout)
+
+        dead = f"http://127.0.0.1:{free_port()}/v1"
+        result = self.connect("status", env={**self.env, "SPEAR_API_BASE": dead})
+
+        self.assertEqual(result.returncode, baseline.returncode)
+        self.assertRegex(result.stdout,
+                         r"inference context unavailable.*not answering")
 
     def test_a_pid_that_is_not_ours_is_never_signalled(self):
         stranger = subprocess.Popen(["sleep", "300"])

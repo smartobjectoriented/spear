@@ -16,14 +16,15 @@ FROM ubuntu:24.04 AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# bubblewrap is not optional: the harness runs every command in it. The build
+# bubblewrap is not optional: the harness runs every command in it, and
+# slirp4netns is its network when a command is granted one. The build
 # tools are there because a sandboxed command is often `make`. The second block
 # is bitbake's host prerequisites; without a generated en_US.UTF-8 bitbake
 # refuses to start.
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-venv python3-dev \
-        bubblewrap ca-certificates curl git openssh-client \
+        bubblewrap slirp4netns ca-certificates curl git openssh-client \
         build-essential cmake ninja-build pkg-config \
         ripgrep less file \
         locales \
@@ -152,7 +153,8 @@ COPY --chmod=0755 --from=repo docker/spear-claude-export /usr/local/bin/spear-cl
 
 COPY --chmod=0755 --from=repo docker/spear-shell docker/spear-chat docker/spear-where \
     docker/spear-bake-state docker/spear-claude-context docker/spear-knowledge \
-    docker/spear-claude-setup docker/spear-chat-source docker/spear-connect /usr/local/bin/
+    docker/spear-claude-setup docker/spear-chat-source docker/spear-connect \
+    docker/spear-supervisor /usr/local/bin/
 COPY --from=repo docker/claude-managed-settings.json /etc/claude-code/managed-settings.json
 COPY --chmod=0755 --from=repo docker/claude-launcher /usr/local/bin/claude
 

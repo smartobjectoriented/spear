@@ -284,6 +284,43 @@ docker exec -it <container> /opt/llm/spear/docker/spear-connect watch
 The `spear-connect` installed in the image (`/usr/local/bin`) gains `watch`
 at the next image build (`build-tiered.sh code`).
 
+**Statistics on a session.** `spear-connect stats [ID]` shows one bridge
+session, one shot, and exits — `watch` as a summary. From the container,
+before the command is wired into the image's `spear-connect`:
+
+```sh
+docker exec -it <container> /opt/llm/spear/client/bin/python \
+    /opt/llm/spear/client/cli/bridge_stats.py [SESSION_ID] \
+    --state-dir "$SPEAR_STATE_DIR" --url http://127.0.0.1:8765/mcp
+```
+
+(inside the container the script needs no `--state-dir`/`--url`: its
+defaults are the image's.) Without an id it shows the newest session still
+running, or the newest one at all when none is running; an id names its
+session, and an unknown id is an error, not a selection. It is the
+checkout's `client/cli/bridge_stats.py`, standard library only, and reads
+only the bridge's read-only tools (`list_sessions`, `tool_results`) with the
+bridge's token from `state/bridge/token` (never printed).
+
+What it shows, and what the record does not keep:
+
+- **state, started, cwd, messages sent** — the bridge's own record of the
+  session (`list_sessions`).
+- **elapsed** — measured now, from the recorded start, while the session is
+  not exited. An exited session keeps no end time, so its elapsed is
+  `unavailable`; this is a wall-time span, not a measure of the work.
+- **tool calls** — the audit sessions the bridge recorded for that bridge
+  session, counted by each call's *recorded* status (the `status` the
+  trajectory kept, e.g. `ok`, `error`; a call with no recorded status is
+  counted under `no status recorded`). When no audit session is recorded yet
+  (the session just started, or the recorder has not written), the count is
+  `unavailable`; a recorded audit with no calls says `0 recorded`.
+
+What it never shows, because the record does not keep it: any token usage
+and any per-model time. Both would be guesses; the summary labels such
+quantities `unavailable` instead of inventing them. `stats` writes nothing:
+no file under the state directory and no message to the session.
+
 Testing without OpenAI: `SPEAR_CONNECT_LOCAL_PROXY=1 spear-connect` runs
 tunnel-client's own local control plane, with no credential, and
 `/tmp/spear-connect/proxy.json` names the MCP URL that reaches the bridge
@@ -319,6 +356,29 @@ cannot.
 Neither flag grants the container new privileges on the host: both are about
 letting an *unprivileged* namespace be created inside it. The sandbox is still
 what confines the model's commands, and it is still doing its job.
+
+A command granted the network runs it through slirp4netns, which opens
+`/dev/net/tun`: the launchers pass `--device /dev/net/tun` when the host has
+it. Without the device, or without the helper in the image, every networked
+command fails before it starts.
+
+## What a sandboxed command may do
+
+Interpreters, shell scripts and programs by path run like `make`, confined by
+the sandbox's mounts: they write the declared trees and the session's /tmp,
+nothing else. Every session has one private /tmp, the same for bash and for
+the file tools, removed when it ends. Privilege, deletion, credentials,
+operator prohibitions and protected targets are still judged by the policy.
+In `--auto`, a scope inferred from the request is reported, not enforced; an
+explicit grant ("you may modify the related modules") widens the scope in
+every mode.
+
+The time budgets are generous by default and set from the environment:
+`SPEAR_TURN_LIVENESS` (900 s without a sign of life),
+`SPEAR_HARNESS_STEP_ALLOWANCE` (300 s), `SPEAR_MAX_TURN_SECONDS` (14400 s) and
+`SPEAR_STALL_THRESHOLD` (8 actions without progress).
+`SPEAR_SANDBOX_NETWORK=all` gives every command the sandbox's network, not
+only the clients the policy knows; `--no-network` still closes it.
 
 ## Refreshing the index
 

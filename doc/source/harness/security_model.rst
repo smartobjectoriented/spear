@@ -63,6 +63,12 @@ read as the value the command assigned it, ``x>>file`` read without its
 spaces, and ``cp src dir/`` judged on ``dir/src`` (``request_scope.py``). **A terminal command cannot make a change the file
 tools would refuse.**
 
+An explicit grant in the request ("you may modify the related modules", "you
+may add a new module") widens the scope in every mode, and an explicit
+prohibition ("do not change X") refuses in every mode. In AUTO, the scope
+inferred from the request — the family of the named target, the project
+boundary — is reported (logger ``spear.scope``) rather than enforced.
+
 **Project scope.** A command that searches outside the project (``find`` or
 a recursive ``grep`` rooted elsewhere, ``locate``), or names a path of the
 home directory outside it, is refused unless the operator named that path:
@@ -105,6 +111,18 @@ A launcher this cannot read (an option it does not know, ``env -S``, words
 after a ``-c`` script, a script the outer shell expands, a program that is
 an expansion) is refused.
 
+**Interpreters and scripts.** Python (a script, ``-c``, a here-document), a
+shell script file, another interpreter and a program by path run like a
+build: inside the sandbox, writing the declared trees and the session's
+``/tmp``, with the protected files, generated trees and git state above bound
+read-only. What the sandbox does not confine stays judged by the policy:
+privilege (``sudo``, ``mount``), deletion and renaming by name (``rm``,
+``mv``, ``find -delete``), credentials, and a command handed over where it
+cannot be read (``eval``, ``trap``, ``watch``, an awk ``system()``, ``tar
+--to-command``). A start-state file is changed by the checkpointed file tools
+rather than a shell write, but a program can still rewrite it, as ``make``
+can.
+
 **Git metadata.** A repository's own state — a ``.git`` directory, a ``.git``
 file (a worktree's or a submodule's) and the git directory it names, or any
 directory holding git's ``HEAD`` beside its ``objects`` — is never edited by a
@@ -133,7 +151,19 @@ roots or inside git's own state; no writable directory ahead of the system's
 command runs. Otherwise the repository stays read-only and the git command
 fails there. What git changes in the worktree is judged like any other
 write: a protected file it names and the generated trees stay read-only
-under it. ``reset``, ``commit``, ``config`` and the rest keep no records.
+under it. Two noninteractive forms are also allowed and keep their records:
+``commit -m`` / ``commit --message`` with a nonempty message and nothing
+else — staged files only, no ``-a``, ``--amend``, ``--no-verify``, pathspec
+or interactive flag — and ``merge --ff-only`` of one named ref. Every other
+``commit`` or ``merge`` form, ``reset`` and ``config`` keep no records.
+
+One publication is allowed as well, and keeps its records: the exact form
+``git push [--dry-run] origin HEAD:refs/heads/fix/<name>`` -- also
+``feature/`` and ``feat/`` -- of a plain branch name, with no force, no
+delete, no other remote or refspec. It carries the separate ``git:publish``
+capability (confirmed in ASK, granted in AUTO, taken away with the network
+by ``--no-network``); every other ``push`` form keeps ``remote:write`` and
+its refusal in every mode.
 
 **Read-only and advisory turns.** A turn that only asks to be told something,
 or is told not to change anything, keeps its reading tools and runs its
@@ -176,6 +206,7 @@ Capabilities
        GPU               = "gpu"
        SSH               = "ssh"
        REMOTE_WRITE      = "remote:write"
+       GIT_PUBLISH       = "git:publish"
        CONTAINER_RUNTIME = "container-runtime"
        SECRETS           = "secrets"
 
@@ -206,6 +237,10 @@ The default policy:
      - yes
      - yes
    * - ``network``
+     - no
+     - **confirmed**
+     - **yes**
+   * - ``git:publish``
      - no
      - **confirmed**
      - **yes**

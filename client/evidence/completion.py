@@ -53,12 +53,47 @@ class Evidence:
     refused: bool = False
     timed_out: bool = False
     output: str = ""                # a command's output, its tail
+    # (stage, file) for each destination the harness saw the command change,
+    # or None when it did not look (cli/tool_routing.py, metadata "written").
+    written: tuple[tuple[int, str], ...] | None = None
+    #: The effect verdict of a file mutation whose completion this may not
+    #: stand for ("partial", "unverified", "failed", or a checkpoint that
+    #: could not record an observed change). An observed change stays in the
+    #: timeline -- the tree moved, and later checks must prove the moved
+    #: tree -- but decide() never returns VERIFIED over one.
+    failed_effect: str = ""
 
 
 def evidence(record: ToolRecord, label=lambda path: path) -> Evidence:
-    changed = (tuple(label(path) for path in record.changed_paths)
-               if record.name in WRITE_TOOLS + ("delete_file",) and not record.refused else ())
-    output = ""
+    meta = record.metadata or {}
+    effect = str(meta.get("mutation_effect") or "")
+    failed_effect = ""
+
+    changed: tuple[str, ...] = ()
+
+    if record.name in WRITE_TOOLS + ("delete_file",) and not record.refused:
+        changed = tuple(label(path) for path in record.changed_paths)
+
+        if effect == "noop":
+            # Nothing was observed to change: the call may have run, but it
+            # changed no file, and the evidence plane counts no file.
+            changed = ()
+        elif effect and effect != "changed":
+            failed_effect = effect
+
+            if meta.get("mutation_observed"):
+                # The observed change is kept even where the mutation itself
+                # is a failure: the tree moved, and every check after it
+                # speaks to the moved tree.
+                path = str(meta.get("mutation_path") or "")
+
+                if path and label(path) not in changed:
+                    changed += (label(path),)
+
+    if record.metadata is not None and meta.get("mutation_recovery_failed"):
+        failed_effect = failed_effect or "recovery_failed"
+
+    output, written = "", None
 
     if record.name == "terminal":
         try:
@@ -66,8 +101,14 @@ def evidence(record: ToolRecord, label=lambda path: path) -> Evidence:
         except (ValueError, AttributeError):
             output = ""
 
+        seen = meta.get("written")
+
+        if seen is not None:
+            written = tuple((int(stage), label(path)) for stage, path in seen)
+
     return Evidence(record.name, changed, record.command, record.exit_code,
-                    record.refused, record.timed_out, output)
+                    record.refused, record.timed_out, output, written,
+                    failed_effect)
 
 
 def changed_files(log) -> tuple[str, ...]:
@@ -100,6 +141,7 @@ class Check:
     passed: bool
     epoch: int          # the source epoch it ran in
     index: int          # the call it belongs to, in log order
+    stage: str = ""     # the stage's own words, when one stage is the check
 
 
 # A lone & ends a list and runs it in the background; the & of 2>&1, &> and |&
@@ -111,10 +153,16 @@ _CHECKERS = frozenset({"ls", "readlink", "test", "[", "stat", "file", "realpath"
 
 
 def _stages(command: str):
-    """(argv, the separator after it) for each stage, in order."""
+    """(argv, the separator after it) for each stage, in order.
+
+    A here-document body is the data a stage reads, not stages of its own:
+    read as commands, its lines named files and checks that never ran.
+    """
     from context import request_scope
+    from harness.command_policy import CommandPolicy
     import shlex
 
+    command = CommandPolicy._strip_heredoc_bodies(command)
     parts = _SEPARATOR.split(command.replace("\\;", "+"))
 
     for index in range(0, len(parts), 2):
@@ -160,6 +208,92 @@ def _in_tree(path: str, root: str) -> str | None:
         return path[len(root.rstrip("/")) + 1:]
 
     return None
+
+
+# The destinations of one command the harness looks at before and after it
+# runs: a parse names them, the file system says whether they changed.
+
+WATCHED_TARGETS = 64
+_UNNAMEABLE = re.compile(r"[$`*?\[{~]")
+
+_CWD_MOVER = re.compile(r"\b(?:cd|pushd|popd)\b")
+
+# The words that make a stage's running conditional or repeated. A cd
+# somewhere inside one of them is entered -- or not -- at run time, and the
+# parse cannot say which; the text around it is not the shell's control
+# flow. Matched as whole words, so `make test` and a file named f.do do not
+# count; a word that appears in an argument does, and that is the safe
+# direction: the observation goes inconclusive, never wrong.
+_SHELL_STRUCTURE = re.compile(
+    r"\b(?:if|then|elif|else|fi|for|while|until|do|done|case|esac)\b")
+
+
+def write_targets(command: str, cwd: str) -> tuple[tuple[int, str], ...] | None:
+    """(stage, absolute path) for each file the command's stages name as
+    written, each at the last stage that names it, resolved from where that
+    stage runs; None when one of them cannot be named that way.
+
+    The last stage is the cautious one: a write seen after the command is
+    placed after every check that ran before that stage. A `cd` that may
+    fail and still let the next stage run leaves the directory unknown.
+
+    A cd the parse cannot resolve to where the shell goes leaves the whole
+    observation inconclusive (None), never a guess: one inside a conditional
+    or a loop, whose entry the shell decides at run time and may never take,
+    and one whose operand walks `..` through a symlink, which the shell
+    resolves against the link's target and the text does not.
+    """
+    import os
+    from context import request_scope
+    from harness.command_policy import CommandPolicy
+
+    # A cd whose entry is not decided here is not followed: read as a stage
+    # of its own, `then cd sub` is the cd of an if body the shell may skip.
+    # Matched in the text, not only as a stage head: `case x in x) cd sub;;`
+    # parses as a stage headed `case`, and its cd is one the shell decides
+    # at run time whether to take.
+    stripped = CommandPolicy._strip_heredoc_bodies(command)
+
+    if _CWD_MOVER.search(stripped) and _SHELL_STRUCTURE.search(stripped):
+        return None
+
+    where, found = cwd, {}
+
+    for position, (argv, after) in enumerate(_stages(command)):
+        if argv[0].startswith(("(", "{")):
+            return None
+
+        if argv[0] in ("cd", "pushd", "popd"):
+            operands = [arg for arg in argv[1:] if not arg.startswith("-")]
+            target = operands[-1] if operands and argv[0] != "popd" else None
+            if not (where and target and after in ("&&", "")
+                    and not _UNNAMEABLE.search(target)):
+                where = None
+                continue
+
+            entered = os.path.normpath(os.path.join(where, target))
+
+            # `..` lands where the shell's path resolution puts it: through
+            # a symlink, at the parent of the link's target, not the parent
+            # the text names. When the two answers differ the directory is
+            # unknown.
+            if ".." in target.split("/") \
+                    and os.path.realpath(os.path.join(where, target)) != entered:
+                return None
+
+            where = entered
+            continue
+
+        for path in request_scope._shell_destinations(argv):
+            if _UNNAMEABLE.search(path) or (not path.startswith("/") and not where):
+                return None
+
+            found[os.path.normpath(os.path.join(where or "/", path))] = position
+
+    if len(found) > WATCHED_TARGETS:
+        return None
+
+    return tuple((stage, path) for path, stage in found.items())
 
 
 def _kind(argv) -> str | None:
@@ -222,6 +356,7 @@ def timeline(log, generated=generated_path, root=""):
     from context import request_scope
     from runtime.agent_verification import _VERIFYING
     from evidence.verification import VerificationPolicy
+    from harness.command_policy import CommandPolicy
 
     policy = VerificationPolicy()
     epoch, checks, changed = 0, [], []
@@ -246,8 +381,13 @@ def timeline(log, generated=generated_path, root=""):
         masked = False
 
         for position, (argv, after) in enumerate(stages):
-            writes = [path for path in (_in_tree(item, root) for item in
-                                        request_scope._shell_destinations(argv))
+            # What the harness saw change stands for what the words say: a
+            # refused write, a stage skipped after a failed &&, a write the
+            # sandbox kept off the tree all name a file and change nothing.
+
+            named = (request_scope._shell_destinations(argv) if item.written is None
+                     else [path for stage, path in item.written if stage == position])
+            writes = [path for path in (_in_tree(path, root) for path in named)
                       if path and not generated(path)]
 
             if writes:
@@ -273,15 +413,18 @@ def timeline(log, generated=generated_path, root=""):
                 passed = passed and not re.search(r"No such file|cannot access",
                                                   item.output or "")
 
-            checks.append(Check(item.command, kind, passed, epoch, index))
+            checks.append(Check(item.command, kind, passed, epoch, index, " ".join(argv)))
 
         # What the verification policy counts as a check and no stage kind
         # names -- running the program just changed, a linter -- still counts,
-        # as a run of the tree as it stands after the command.
+        # as a run of the tree as it stands after the command. What a
+        # here-document feeds a stage is read as data here too: a `make` line
+        # written into a file is no build.
 
         if not any(background) and not any(check.index == index and check.kind != "check"
                                            for check in checks):
-            category, _ = policy.classify_command(item.command, changed_paths=tuple(changed))
+            category, _ = policy.classify_command(
+                CommandPolicy._strip_heredoc_bodies(item.command), changed_paths=tuple(changed))
 
             if category in _VERIFYING:
                 passed = ran and not (masked and _FAILURE.search(item.output or ""))
@@ -336,6 +479,7 @@ def verification_runs(log, policy=None) -> list[tuple[str, bool]]:
     ran (not refused), finished (not timed out), and exited 0."""
     from runtime.agent_verification import _VERIFYING
     from evidence.verification import VerificationPolicy
+    from harness.command_policy import CommandPolicy
 
     policy = policy or VerificationPolicy()
     changed = changed_files(log)
@@ -345,7 +489,8 @@ def verification_runs(log, policy=None) -> list[tuple[str, bool]]:
         if item.changed:
             runs, after_change = [], True
         elif item.name == "terminal" and after_change and item.command:
-            category, _ = policy.classify_command(item.command, changed_paths=changed)
+            category, _ = policy.classify_command(
+                CommandPolicy._strip_heredoc_bodies(item.command), changed_paths=changed)
 
             if category in _VERIFYING:
                 runs.append((item.command, not item.refused and not item.timed_out
@@ -470,8 +615,23 @@ def decide(log, *, project_runs=(), project_commands=None, answer="",
 
     epoch, checks, changed = timeline(log, generated, root)
 
+    # A mutation whose effect was partial, unverified or a recovery failure
+    # keeps its observed change in the timeline above -- the tree moved --
+    # but no completion stands on it: what landed was never shown to be the
+    # whole change the tool claimed.
+
+    failed = [item for item in log if item.failed_effect]
+
     if not changed:
         return Verdict("NO_CHANGE", ())
+
+    if failed:
+        files = ", ".join(changed)
+        return Verdict("UNVERIFIED", changed, (
+            f"{files} changed, but a mutation this turn could not be verified "
+            f"({', '.join(item.failed_effect for item in failed)}): what landed "
+            f"is not shown to be the intended change. The turn is not a "
+            f"verified completion."))
 
     files = ", ".join(changed)
     project = project_evidence(project_runs, project_commands, epoch)
@@ -490,9 +650,14 @@ def decide(log, *, project_runs=(), project_commands=None, answer="",
     earlier = ([check for check in checks if check.epoch < epoch and check.passed]
                + [run for run in project if run.source_epoch < epoch
                   and run.status == PASSED])
-    runs = list(dict.fromkeys((check.command, check.passed) for check in final
-                              if check.kind not in ("clean", "check")
-                              and check not in harness))
+    ran = [check for check in final if check.kind not in ("clean", "check")
+           and check not in harness]
+    runs = list(dict.fromkeys((check.command, check.passed) for check in ran))
+
+    # A failure is named by the stage that failed, not by the head of the
+    # command it ran in, which may be the write that preceded it.
+
+    named = {(check.command, check.passed): check.stage or check.command for check in ran}
 
     if not runs and not harness:
         if earlier:
@@ -512,7 +677,7 @@ def decide(log, *, project_runs=(), project_commands=None, answer="",
         if not runs[-1][1]:
             return Verdict("UNVERIFIED", changed, (
                 f"{files} changed, and the last verification to run did not "
-                f"pass: `{runs[-1][0][:120]}`. The change above is not shown "
+                f"pass: `{named[runs[-1]][:120]}`. The change above is not shown "
                 f"to work as written."))
 
         declared = tuple(getattr(project_commands, "verifies", lambda: ())())

@@ -413,6 +413,52 @@ class CdMovesTheCorpusTest(unittest.TestCase):
         from cli.operator_input import completion_candidates
         self.assertEqual(["/cd"], completion_candidates("/c", "/c")[:1])
 
+    def _startup(self, rel, *args):
+        """resolve_project_at_startup() from inside `rel` under the tree."""
+        argv, pf = sys.argv, self.corpus_registry.PROJECTS_FILE
+        prev = os.getcwd()
+        self.addCleanup(os.chdir, prev)
+        os.chdir(os.path.join(self.root, rel))
+        sys.argv = ["spear-chat", *args]
+        try:
+            return self.corpus_registry.resolve_project_at_startup()
+        finally:
+            sys.argv, self.corpus_registry.PROJECTS_FILE = argv, pf
+
+    def test_starting_inside_an_excluded_directory_agrees_with_cd(self):
+        """The startup rule and /cd were not the same rule: launching in the
+        excluded linux/ took opencn-ng's RAG (which excludes linux/), while
+        /cd to the same path federated the corpora registered below it."""
+        started = self._startup("linux")
+        walked = self.corpus_registry.corpus_at(f"{self.root}/linux")
+        self.assertEqual((walked["name"], walked.get("corpora")),
+                         (started["name"], started.get("corpora")))
+        self.assertEqual("workspace:linux", started["name"])
+
+    def test_starting_in_an_excluded_leaf_is_ad_hoc_like_cd(self):
+        started = self._startup("qemu")
+        walked = self.corpus_registry.corpus_at(f"{self.root}/qemu")
+        self.assertEqual((walked["name"], walked["path"]),
+                         (started["name"], started["path"]))
+        self.assertEqual("adhoc:qemu", started["name"])
+
+    def test_starting_in_a_registered_corpus_wins_over_the_excluded_parent(self):
+        """linux/usr IS inside opencn-ng, which excludes ./linux — but
+        opencn-usr is registered on that exact tree, so it is the corpus,
+        exactly as /cd lands on it."""
+        self.assertEqual("opencn-usr", self._startup("linux/usr")["name"])
+        self.assertEqual("opencn-usr",
+                         self.corpus_registry.corpus_at(f"{self.root}/linux/usr")["name"])
+
+    def test_starting_in_a_plain_subdirectory_still_uses_the_corpus(self):
+        self.assertEqual("opencn-ng", self._startup("doc")["name"])
+
+    def test_explicit_corpus_and_here_are_untouched(self):
+        """The exclusion check must not shadow an explicit choice."""
+        self.assertEqual("opencn-ng-linux",
+                         self._startup("linux", "--corpus", "opencn-ng-linux")["name"])
+        self.assertTrue(self._startup("doc", "--here")["name"].startswith("adhoc:"))
+
 
 class CorpusCommandTest(unittest.TestCase):
     """/corpus and the `spear-corpus` CLI are one implementation.

@@ -53,6 +53,8 @@ def free_port():
 
 @unittest.skipIf(Client is None, "the MCP Python SDK (mcp>=2) is not installed")
 class SdkInteropTest(unittest.TestCase):
+    EXTRA_ARGS = ()
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -67,7 +69,8 @@ class SdkInteropTest(unittest.TestCase):
         cls.process = subprocess.Popen(
             [SPEAR_PYTHON, str(CLIENT_DIR / "cli" / "chatgpt_bridge.py"),
              "--port", str(port), "--root", str(base / "work"),
-             "--state-dir", str(base / "state"), "--launcher", str(launcher)],
+             "--state-dir", str(base / "state"), "--launcher", str(launcher),
+             *cls.EXTRA_ARGS],
             env={**os.environ, "SPEAR_BRIDGE_TOKEN": TOKEN},
             stdout=cls.log, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 15
@@ -109,7 +112,7 @@ class SdkInteropTest(unittest.TestCase):
         version, tools, answer, stopped = asyncio.run(self.exercise(mode))
 
         self.assertEqual(expected_version, version)
-        self.assertEqual(12, len(tools))
+        self.assertEqual(14, len(tools))
 
         for tool in tools:
             hints = tool.annotations
@@ -132,6 +135,17 @@ class SdkInteropTest(unittest.TestCase):
     def test_a_legacy_client_initializes(self):
         self.check("legacy", "2025-11-25")
         self.assertIn("era=legacy method=initialize", self.bridge_log())
+
+
+class SdkInteropWithEventsTest(SdkInteropTest):
+    """The same client, the bridge announcing events: the extension's
+    capability is one an SDK client that does not use it accepts."""
+
+    EXTRA_ARGS = ("--event-group", "supervision")
+
+    def test_the_bridge_says_events_are_on(self):
+        self.check("auto", "2026-07-28")
+        self.assertIn("events     : supervision", self.bridge_log())
 
 
 if __name__ == "__main__":

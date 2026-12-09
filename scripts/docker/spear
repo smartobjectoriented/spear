@@ -90,7 +90,7 @@ for conf in "$HERE/../../client/local.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/s
     fi
 done
 
-VERSION="$("$HERE/../spearversion.sh" 2>/dev/null || echo 0.3.0)"
+VERSION="$("$HERE/../spearversion.sh" 2>/dev/null || echo 0.4.0)"
 IMAGE="${SPEAR_IMAGE:-ghcr.io/smartobjectoriented/spear-reds:$VERSION-reds}"
 REDS_HOST="${REDS_HOST:-}"
 REDS_KEY="${SPEAR_REDS_KEY:-}"
@@ -185,6 +185,31 @@ EOF
 fi
 
 command -v docker >/dev/null || die "docker is not installed"
+
+# The SPEAR checkout: this script's own repository when it is one with the
+# bridge, through the link ~/.local/bin/spear may be. Resolved here, before
+# the tunnel section: the watcher's checker and every bind below derive
+# from it, and none of them may run against an empty SOURCE.
+
+SOURCE="${SPEAR_SOURCE:-}"
+SOURCE_AT=/opt/llm/spear
+
+if [ -z "$SOURCE" ]; then
+    own="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+    [ -d "$own/.git" ] && [ -f "$own/client/cli/chatgpt_bridge.py" ] && SOURCE="$own"
+    # A copied launcher in ~/.local/bin is no longer beside its checkout.
+    # Keep self-evolution available from other projects on a workstation
+    # with the conventional SPEAR checkout; an explicit setting wins.
+    if [ -z "$SOURCE" ] && [ -d /opt/llm/spear/.git ] \
+            && [ -f /opt/llm/spear/client/cli/chatgpt_bridge.py ]; then
+        SOURCE=/opt/llm/spear
+    fi
+fi
+
+[ "$SOURCE" = none ] && SOURCE=""
+[ -z "$SOURCE" ] || [ -d "$SOURCE/.git" ] || die "SPEAR_SOURCE is not a git checkout: '$SOURCE'"
+[ -n "$SOURCE" ] && SOURCE="$(readlink -f "$SOURCE")"
+
 [ "$PULL" = 1 ] && docker pull "$IMAGE"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE here; add --pull, or docker login first"
 
@@ -227,6 +252,177 @@ fi
 BACKEND=()
 WHY=""
 
+# ── the inference tunnel keeps itself up ────────────────────────────────
+#
+# A VPN drop or a laptop suspend kills the SSH forward without closing its
+# listener: the port stays held, nothing answers, and every SPEAR request
+# hangs. So the tunnel is not opened once and trusted -- an effective
+# connectivity check (a GET on /models, not a liveness probe) decides, and
+# a supervision loop re-opens it with a bounded backoff for as long as the
+# launcher's container runs. The loop ends with the container: it is a
+# child of this script, and it exits when its parent does.
+
+TUNNEL_LOG="$STATE/tunnel-watch.log"
+TUNNEL_PID="$STATE/tunnel-watch.pid"
+TUNNEL_DIR="$STATE/reds-tunnel"
+TUNNEL_CM="$TUNNEL_DIR/cm"
+TUNNEL_FWD="$TUNNEL_DIR/forward"
+
+tunnel_answers() { curl -sf -m 5 "$ENDPOINT/models" >/dev/null 2>&1; }
+
+SSH_KEEP_OPTS=(-o ConnectTimeout=12 -o ExitOnForwardFailure=yes \
+               -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+[ -n "$REDS_KEY" ] && SSH_KEEP_OPTS+=(-o IdentitiesOnly=yes -i "$REDS_KEY")
+
+# The loop's own recovery, handed to network_watch as its callback: one
+# redial per backoff window, while this script's container lives.
+#
+# Ownership is the ControlMaster socket: it lives in a private directory
+# named after the exact endpoint (host and port), and only a master THIS
+# launcher opened with -M -S answers on it. Recovery ends the tunnel with
+# `ssh -O exit` on that socket -- never a PID, never a port scan -- and a
+# port held by anything else is reported, never signalled. The one-time
+# migration for an old unmanaged tunnel on that port: end it by hand once.
+#
+# The callback runs under /bin/sh with no functions from this script, so
+# it execs a small script written next to the state.
+
+# The one place the launcher's tunnel becomes a ControlMaster: a socket
+# named for the exact endpoint, so recovery can end THIS tunnel with
+# ssh -O exit and nothing else. Records the forward it serves.
+
+tunnel_open_master() {
+    mkdir -p "$TUNNEL_DIR" && chmod 700 "$TUNNEL_DIR"
+    TUNNEL_CM="$TUNNEL_DIR/cm-$(printf '%s' "$REDS_HOST" | tr -c 'A-Za-z0-9._-' '_')-$LPORT"
+    rm -f "$TUNNEL_CM"
+
+    ssh "${SSH_KEEP_OPTS[@]}" -M -S "$TUNNEL_CM" \
+        -L "$LPORT:localhost:$REDS_PORT" -N -f "$REDS_HOST" || {
+        rm -f "$TUNNEL_CM"
+        return 1
+    }
+
+    printf '%s\n' "$REDS_HOST $LPORT $REDS_PORT" > "$TUNNEL_FWD"
+}
+
+tunnel_recover_cmd() {
+    mkdir -p "$TUNNEL_DIR"
+    chmod 700 "$TUNNEL_DIR"
+
+    local cm_name
+    cm_name="cm-$(printf '%s' "$REDS_HOST" | tr -c 'A-Za-z0-9._-' '_')-$LPORT"
+    TUNNEL_CM="$TUNNEL_DIR/$cm_name"
+
+    cat > "$TUNNEL_DIR/recover.sh" <<EOF
+#!/bin/sh
+# Written by spear: one redial of the ssh forward :$LPORT -> $REDS_HOST:$REDS_PORT.
+end() { echo "spear tunnel: \$*" >> "$TUNNEL_LOG"; }
+
+if curl -sf -m 5 '$ENDPOINT/models' >/dev/null 2>&1; then exit 0; fi
+
+if [ -S "$TUNNEL_CM" ] && ssh ${SSH_KEEP_OPTS[*]} -S "$TUNNEL_CM" -O check '$REDS_HOST' >/dev/null 2>&1; then
+    fwd="\$(cat "$TUNNEL_FWD" 2>/dev/null)"
+    if [ "\$fwd" != "$REDS_HOST $LPORT $REDS_PORT" ]; then
+        end "the master on the tunnel socket serves a different endpoint; not touching it"
+        exit 1
+    fi
+
+    ssh ${SSH_KEEP_OPTS[*]} -S "$TUNNEL_CM" -O exit '$REDS_HOST' 2>>"$TUNNEL_LOG"
+    i=0
+    while [ -S "$TUNNEL_CM" ] && [ \$i -lt 10 ]; do sleep 1; i=\$((i + 1)); done
+    rm -f "$TUNNEL_CM"
+elif [ -S "$TUNNEL_CM" ]; then
+    # A socket no master answers on: a dead master's remains.
+    rm -f "$TUNNEL_CM"
+fi
+
+if (exec 3<>/dev/tcp/127.0.0.1/$LPORT) 2>/dev/null; then
+    end "port $LPORT is held by a process this launcher does not own; not signalled (end it once by hand, then the next window re-opens)"
+    exit 1
+fi
+
+if ! ssh ${SSH_KEEP_OPTS[*]} -M -S "$TUNNEL_CM" -L '$LPORT:localhost:$REDS_PORT' -N -f '$REDS_HOST' 2>>"$TUNNEL_LOG"; then
+    end "ssh forward did not open (is $REDS_HOST reachable, VPN? key authorised?)"
+    rm -f "$TUNNEL_CM"
+    exit 1
+fi
+
+printf '%s\n' "$REDS_HOST $LPORT $REDS_PORT" > "$TUNNEL_FWD"
+end "tunnel re-opened :$LPORT -> $REDS_HOST:$REDS_PORT"
+EOF
+    chmod 700 "$TUNNEL_DIR/recover.sh"
+
+    # bash, not /bin/sh: the port probe uses /dev/tcp, which dash lacks.
+    printf '%s\n' "exec /bin/bash '$TUNNEL_DIR/recover.sh'"
+}
+
+# The checker lives in this repository, under client/cli. $HERE is the repo's
+# scripts/docker only while this file is run from the repository (or a link to
+# it); an installed copy under ~/.local/bin resolves $HERE there instead, so
+# the resolved checkout is asked where its own client/cli/network_watch.py is.
+
+resolve_watch_py() {
+    local cand="$HERE/../../client/cli/network_watch.py"
+
+    if [ -f "$cand" ]; then
+        readlink -f "$cand"
+        return 0
+    fi
+
+    [ -n "$SOURCE" ] || return 1
+    cand="$SOURCE/client/cli/network_watch.py"
+    [ -f "$cand" ] || return 1
+    readlink -f "$cand"
+}
+
+WATCH_PY="$(resolve_watch_py || true)"
+
+start_tunnel_watch() {
+    local py
+
+    if [ -z "$WATCH_PY" ]; then
+        # A missing watcher is said, not passed: this run then has no
+        # automatic tunnel recovery, and the operator should know that
+        # before the first VPN drop, not after.
+        echo "spear: no network_watch.py beside $0 or in SPEAR_SOURCE ($SOURCE): no tunnel watcher is started" >&2
+        return 0
+    fi
+
+    for py in python3 /opt/spear/client/bin/python; do
+        command -v "$py" >/dev/null 2>&1 && break
+    done
+    command -v "$py" >/dev/null 2>&1 || {
+        echo "spear: no python to run the tunnel watcher: none found on PATH" >&2
+        return 0
+    }
+
+    # One watch per state directory, held by a real lock rather than a
+    # recorded pid: the watcher runs under flock for its whole life, so
+    # two launchers cannot redial the same port against each other --
+    # the second finds the lock held and starts nothing. Nothing shared is
+    # written before that lock is taken, so a losing launcher cannot
+    # disturb the winner's recovery script, socket metadata or port.
+
+    mkdir -p "$TUNNEL_DIR"
+    chmod 700 "$TUNNEL_DIR"
+
+    if ! ( flock -n 200 || exit 1
+           # The recovery script and its command line are written INSIDE
+           # the lock, never outside it, so no other launcher can race
+           # their writing.
+           RECOVER_CMD="$(tunnel_recover_cmd)"
+           SPEAR_NET_CHECK_INFERENCE="$ENDPOINT" \
+           SPEAR_NET_RECOVER_CMD="$RECOVER_CMD" \
+           nohup setsid "$py" "$WATCH_PY" watch \
+               >>"$TUNNEL_LOG" 2>&1 &
+           echo $! > "$TUNNEL_PID" ) 200>"$TUNNEL_DIR/watch.lock"; then
+        echo "spear: a tunnel watcher already holds $TUNNEL_DIR: nothing started here" >&2
+        return 0
+    fi
+
+    echo "spear: the inference tunnel re-opens itself while this runs (log: $TUNNEL_LOG)" >&2
+}
+
 backend() {
     if [ -n "$PROVIDER" ]; then
         [ "$PROVIDER" = anthropic ] || die "--provider knows anthropic, not '$PROVIDER'"
@@ -264,14 +460,20 @@ backend() {
 
             # A tunnel that died with the VPN keeps its port, and a new one
             # then fails to bind: say that, not "is the host reachable?".
+            # The holder is reported, never signalled: only the ControlMaster
+            # this launcher opens is ever ended, by the watcher's recovery.
 
             if (exec 3<>"/dev/tcp/127.0.0.1/$LPORT") 2>/dev/null; then
                 held=$(ss -ltnpH "sport = :$LPORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1)
-                WHY="port $LPORT is held by a tunnel that no longer answers${held:+ ($held)}: end it and run spear again"
+                WHY="port $LPORT is held by a tunnel that no longer answers${held:+ ($held)}: end it once by hand and run spear again"
                 return 1
             fi
 
-            if ! ssh "${SSH_OPTS[@]}" -L "$LPORT:localhost:$REDS_PORT" -N -f "$REDS_HOST"; then
+            # The forward is opened as a ControlMaster on a socket named for
+            # the exact endpoint: the watcher's recovery can then end THIS
+            # tunnel with ssh -O exit, and nothing else.
+
+            if ! tunnel_open_master; then
                 WHY="tunnel failed: is $REDS_HOST reachable (VPN?) and your key authorised?"
                 return 1
             fi
@@ -281,6 +483,11 @@ backend() {
             WHY="the tunnel is up but nothing answers on $REDS_HOST:$REDS_PORT"
             return 1
         fi
+
+        # From here the tunnel works, and keeps working: the watcher is
+        # started whether this run opened the tunnel or found one up.
+
+        start_tunnel_watch
     fi
 
     BACKEND=(-e "SPEAR_API_BASE=$ENDPOINT" -e "SPEAR_MODEL_NAME=$MODEL_NAME")
@@ -297,24 +504,21 @@ else
     [ -n "$PROVIDER" ] && ARGS=(--provider "$PROVIDER" ${MODEL:+--model "$MODEL"} "${ARGS[@]}")
 fi
 
-# The SPEAR checkout: this script's own repository when it is one with the
-# bridge, through the link ~/.local/bin/spear may be.
-
-SOURCE="${SPEAR_SOURCE:-}"
-SOURCE_AT=/opt/llm/spear
-
-if [ -z "$SOURCE" ]; then
-    own="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
-    [ -d "$own/.git" ] && [ -f "$own/client/cli/chatgpt_bridge.py" ] && SOURCE="$own"
-fi
-
-[ "$SOURCE" = none ] && SOURCE=""
-[ -z "$SOURCE" ] || [ -d "$SOURCE/.git" ] || die "SPEAR_SOURCE is not a git checkout: '$SOURCE'"
-[ -n "$SOURCE" ] && SOURCE="$(readlink -f "$SOURCE")"
-
 # Your own checkouts over the baked trees, at the baked paths.
 BINDS=()
 [ -n "$SOURCE" ] && BINDS+=(-v "$SOURCE:$SOURCE_AT")
+
+# The checkout's own spear-connect over the image's copy, read-only: the
+# container's shell runs spear-connect from PATH, and a launch against a
+# checkout must connect with the checkout's version, never the copy the
+# image was built with -- the image's copy goes stale the moment the
+# checkout moves.
+if [ -n "$SOURCE" ] && [ -x "$SOURCE/docker/spear-connect" ]; then
+    BINDS+=(-v "$SOURCE/docker/spear-connect:/usr/local/bin/spear-connect:ro")
+fi
+if [ -n "$SOURCE" ] && [ -x "$SOURCE/docker/spear-shell" ]; then
+    BINDS+=(-v "$SOURCE/docker/spear-shell:/usr/local/bin/spear-shell:ro")
+fi
 for spec in "${MOUNTS[@]}"; do
     host="${spec%%:*}"; rel="${spec#*:}"
     [ "$host" != "$spec" ] && [ -d "$host" ] || die "--mount wants HOST_DIR:PATH with an existing HOST_DIR, not '$spec'"
@@ -325,6 +529,7 @@ done
 # directory -- over the baked tree it is a checkout of, or at its own path.
 if [ -n "$CORPUS" ]; then
     WORKDIR="/corpora/${CORPUS#/corpora/}"
+    LAUNCH_ROOT="$WORKDIR"
 elif [ -n "$TREE" ]; then
     rel=""
 
@@ -335,11 +540,14 @@ elif [ -n "$TREE" ]; then
     [ -n "$rel" ] || die "the image has no corpus named '$TREE' (--list names them)"
     BINDS+=(-v "$PWD:/corpora/$rel")
     WORKDIR="/corpora/$rel"
+    LAUNCH_ROOT="$WORKDIR"
 elif [ -n "$SOURCE" ] && { [ "$PWD" = "$SOURCE" ] || [ "${PWD#"$SOURCE"/}" != "$PWD" ]; }; then
     WORKDIR="$SOURCE_AT${PWD#"$SOURCE"}"
+    LAUNCH_ROOT="$SOURCE_AT"
 else
     BINDS+=(-v "$PWD:$PWD")
     WORKDIR="$PWD"
+    LAUNCH_ROOT="$WORKDIR"
 
     while read -r name rel; do
         [ -n "$rel" ] || continue
@@ -348,6 +556,7 @@ else
             "$HOME/$rel/"*)
                 BINDS[${#BINDS[@]}-1]="$HOME/$rel:/corpora/$rel"
                 WORKDIR="/corpora/$rel${PWD#"$HOME/$rel"}"
+                LAUNCH_ROOT="/corpora/$rel"
                 break ;;
         esac
     done <<< "$REGISTRY"
@@ -439,16 +648,23 @@ fi
 # The three --security-opt are what bubblewrap, the harness's sandbox, needs
 # to start inside a container; without them it refuses every command.
 
+# slirp4netns, the sandbox's network for a command granted one, opens
+# /dev/net/tun; without the device every such command fails to start.
+
+TUN=(); [ -c /dev/net/tun ] && TUN=(--device /dev/net/tun)
+
 exec docker run --rm --name "$NAME" "${TTY[@]}" \
     --security-opt seccomp=unconfined \
     --security-opt apparmor=unconfined \
     --security-opt systempaths=unconfined \
+    "${TUN[@]}" \
     --memory "$MEMORY" --memory-swap "$MEMORY" --pids-limit 4096 \
     -e SPEAR_RESOURCE_CONTROL=delegated \
     --network host \
     --user "$(id -u):$(id -g)" \
     "${BACKEND[@]}" \
     -e "SPEAR_STATE_DIR=/state" \
+    -e "SPEAR_LAUNCH_ROOT=$LAUNCH_ROOT" \
     -e "HOME=/state/home" \
     ${SOURCE:+-e "SPEAR_SOURCE=$SOURCE_AT"} \
     "${ENVS[@]}" \

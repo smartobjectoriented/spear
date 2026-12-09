@@ -3,6 +3,7 @@
 import os
 import re
 import sys
+import math
 import signal
 import time
 import difflib
@@ -40,18 +41,17 @@ def interruptible(source):
     stop = threading.Event()
 
     def watchdog():
-        """Cancel a turn that has gone quiet, since it cannot cancel itself."""
+        """Cancel a turn that has gone quiet, since it cannot cancel itself.
+
+        One poll is one `LIVENESS.watchdog`: the decision and the
+        cooperative cancellation request are a single act against one
+        snapshot of the liveness state, so a step closing between the two
+        cannot leave the turn cancelled by an allowance that no longer
+        exists. The console and trace notices are said afterwards, outside
+        any lock."""
         while not stop.wait(5):
-            if LIVENESS.silent_for() < TURN_LIVENESS_SECONDS:
-                continue
-
-            if source.cancel(f"no sign of life for "
-                             f"{int(LIVENESS.silent_for())}s"):
-                print(f"\n{C_DIM}⏺ nothing has happened for "
-                      f"{TURN_LIVENESS_SECONDS}s — stopping this turn{C_RST}",
-                      flush=True)
-
-            return
+            if watchdog_notice(LIVENESS.watchdog(source, TURN_LIVENESS_SECONDS)):
+                return
 
     LIVENESS.touch()
     watcher = threading.Thread(target=watchdog, daemon=True)
@@ -73,6 +73,48 @@ def interruptible(source):
     finally:
         stop.set()
         signal.signal(signal.SIGINT, previous)
+
+def watchdog_notice(decision):
+    """Say the watchdog's decision -- console, then the append-only trace
+    for a step overrun -- and report whether the turn was cancelled.
+
+    Said OUTSIDE the lock the decision was taken under: the notice must
+    never be the reason another thread waits on the liveness state, and a
+    failed print must not swallow the cancellation that already landed.
+    The silent-provider message is the historical one, kept distinct from
+    a step overrun, which names the step and how long it ran."""
+    if decision is None:
+        return False
+
+    if decision[0] == "overrun":
+        _, name, elapsed, task_id = decision
+
+        try:
+            print(f"\n{C_DIM}⏺ the harness's {name} has run for "
+                  f"{int(elapsed)}s — stopping this turn{C_RST}",
+                  flush=True)
+        except Exception:
+            pass
+
+        trace_harness_overrun(name, elapsed, task_id or "unknown")
+
+        return True
+
+    # The threshold the decision was taken under, carried in the decision
+    # itself: the configured global may be a different setting by the time
+    # the notice is said, and a message that quotes it would name a
+    # threshold that never cancelled anything.
+    _, threshold = decision
+
+    try:
+        print(f"\n{C_DIM}⏺ nothing has happened for "
+              f"{threshold}s — stopping this turn{C_RST}",
+              flush=True)
+    except Exception:
+        pass
+
+    return True
+
 
 C_TOOL = "\033[36m"
 C_WARN = "\033[33m"
@@ -347,6 +389,20 @@ class Liveness:
         self.at = time.monotonic()
         self.until = 0.0
 
+        # The harness step in flight, if any: a named piece of the harness's
+        # own work (authorization, a write, a delete, the post-tool evidence)
+        # that may take longer than the turn's silence threshold without
+        # being a hung model. The whole step state is one tuple --
+        # (name, deadline, task_id, started) -- published and restored as a
+        # unit under `_step_lock`, so the watchdog never judges a
+        # half-updated state or a step that has already closed. The
+        # allowance is finite and belongs to the step itself: unlike a
+        # command's `until`, which the sandbox may end, an overrun is this
+        # watchdog's to cancel by name.
+        self._step = None
+        self._step_lock = threading.Lock()
+        self.step_allowance = 120.0
+
     def touch(self):
         self.at = time.monotonic()
 
@@ -360,12 +416,137 @@ class Liveness:
         try:
             yield
         finally:
-            self.until = 0.0
-            self.touch()
+            # The heartbeat and the clearing of `until` are one act under
+            # the lock: clearing first would leave a window where the turn
+            # has no bound and a stale clock, and a watchdog checking in
+            # that window would read the command's own silence as the
+            # turn's.
+            with self._step_lock:
+                self.until = 0.0
+                self.at = time.monotonic()
 
-    def silent_for(self):
-        now = time.monotonic()
+    @contextmanager
+    def harness_step(self, name, seconds=None, task_id=None):
+        """A named step of the harness's own work that may take longer than
+        the turn's silence threshold without being a hung model.
+
+        Like `bounded`, the step is alive until its own allowance; unlike a
+        command, which the sandbox ends when it overruns, an overrun is this
+        watchdog's to end, and the step's name is what it must say. The
+        step's whole state -- name, deadline, task id, start -- is one tuple,
+        published and restored as a unit under the lock, so the watchdog
+        never judges it half-updated and a closing step is simply gone.
+        Steps nest -- an authorization inside a write -- and the outer
+        step's own state comes back when the inner one closes."""
+        allowance = self.step_allowance if seconds is None else seconds
+
+        # The effective allowance is held to the rule, whichever door it
+        # came in: a caller's explicit value AND the configured default
+        # alike. None is the sentinel for "use the default", not an
+        # invalid allowance in itself.
+        if not _finite_positive(allowance):
+            raise ValueError(f"harness step allowance must be finite and "
+                             f"positive, got {allowance!r}")
+
+        started = time.monotonic()
+        step = (name, started + allowance, task_id, started)
+
+        with self._step_lock:
+            previous = self._step
+            self._step = step
+
+        try:
+            yield
+        finally:
+            # The heartbeat is taken inside the same critical section that
+            # restores the step state, so a watchdog never sees a turn
+            # between "step gone" and "clock refreshed" -- a window it
+            # would read as the harness going quiet.
+            with self._step_lock:
+                self.at = time.monotonic()
+                self._step = previous
+
+    def overrun(self, *, now=None):
+        """(step, seconds, task_id) when a harness step is past its own
+        deadline, else None."""
+        with self._step_lock:
+            step = self._step
+
+        if step is None:
+            return None
+
+        name, deadline, task_id, started = step
+        now = time.monotonic() if now is None else now
+
+        return (name, now - started, task_id) if now > deadline else None
+
+    def watchdog(self, source, threshold, *, now=None):
+        """One watchdog decision, asked and taken in the same critical
+        section: the snapshot is read under the lock and the cooperative
+        cancellation is requested before it is released, so a step closing
+        between the check and the request cannot leave the turn cancelled
+        by an allowance that no longer exists. Returns a notice for the
+        console and the trace -- `("overrun", name, elapsed, task_id)` or
+        `("silent", threshold)` -- or None when the turn keeps going. A
+        silent decision carries the threshold it was taken under, so the
+        notice quotes the setting that actually cancelled the turn and
+        not whatever the global reads when it is said."""
+        now = time.monotonic() if now is None else now
+
+        with self._step_lock:
+            step = self._step
+
+            if step is not None and now > step[1]:
+                name, _, task_id, started = step
+                elapsed = now - started
+
+                if source.cancel(f"harness step {name} overrun: "
+                                 f"{int(elapsed)}s"):
+                    return ("overrun", name, elapsed, task_id)
+
+                return None
+
+            if step is None:
+                silent = (0.0 if now < self.until
+                          else now - max(self.at, self.until))
+            else:
+                silent = 0.0   # within its own deadline: the harness is working
+
+            if silent < threshold:
+                return None
+
+            if source.cancel(f"no sign of life for {int(silent)}s"):
+                return ("silent", threshold)
+
+            return None
+
+    def silent_for(self, *, now=None):
+        now = time.monotonic() if now is None else now
+
+        # A harness step within its own deadline is the harness working,
+        # not the provider silent: it counts as life whatever the turn's
+        # clock says. Past the deadline the watchdog's overrun branch owns
+        # the turn, and the silence clock restarts from that deadline --
+        # an overrun is cancelled at the step's allowance.
+        with self._step_lock:
+            step = self._step
+
+        if step is not None:
+            return 0.0 if now < step[1] else now - step[1]
+
         return 0.0 if now < self.until else now - max(self.at, self.until)
+
+
+def _finite_positive(seconds):
+    """A step allowance must be a finite, positive number: `float()` alone
+    accepts inf and nan, and an infinite allowance would never overrun --
+    the very hang the step exists to end."""
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return False
+
+    return math.isfinite(value) and value > 0
 
 
 LIVENESS = Liveness()
@@ -373,7 +554,36 @@ LIVENESS = Liveness()
 # How long a turn may show no sign of life before it is cancelled. Generous:
 # a long build or a slow first token is not a hang, and the cancellation is
 # cooperative anyway -- it asks the runtime to stop at its next poll point.
-TURN_LIVENESS_SECONDS = int(os.environ.get("SPEAR_TURN_LIVENESS", "300"))
+TURN_LIVENESS_SECONDS = int(os.environ.get("SPEAR_TURN_LIVENESS", "900"))
+
+# How long one harness step may take before the watchdog ends the turn and
+# says which step. A scope check measured 1,106 s of `authorize` that the
+# turn threshold read as provider silence; the allowance is the harness's
+# own budget for that work, kept apart from the model's. A setting that is
+# not a finite positive number -- float() alone would accept inf or nan --
+# falls back to the default rather than arming a step that never overruns.
+_step_allowance = os.environ.get("SPEAR_HARNESS_STEP_ALLOWANCE", "300")
+LIVENESS.step_allowance = (float(_step_allowance)
+                           if _finite_positive(_step_allowance) else 300.0)
+
+
+# The append-only trace notice for a step that overran its allowance, written
+# on the same infrastructure the runtime's own stall detection uses. Imported
+# here rather than at the top: terminal_ui is the CLI's lowest layer, and the
+# trace stack (chat_settings) imports from this one.
+def trace_harness_overrun(name, elapsed, task_id="unknown"):
+    from cli.chat_settings import TRACE
+    from runtime.tracing import EventType, EventStatus
+
+    # Rounded, not truncated: the elapsed comes from a difference of
+    # monotonic clocks, and a step checked exactly at its allowance can
+    # come out a hair under it -- truncating then reported 4999 ms for a
+    # 5 s allowance.
+    TRACE.emit(EventType.STALLED_DETECTED, task_id,
+               status=EventStatus.DETECTED, tool_name=name,
+               duration_ms=round(elapsed * 1000),
+               metadata={"harness_step": name,
+                         "elapsed_seconds": int(elapsed)})
 
 
 class CliRuntimeObserver:
@@ -488,6 +698,21 @@ class CliRuntimeObserver:
                 print(f"  {C_DIM}↪ the answer cited the standard without "
                       f"reading it — {metadata.get('tool_name')} run for it"
                       f"{C_RST}")
+        elif kind == "replay_result_divergence":
+            # The first divergence is the finding: where the replay's call
+            # stopped matching the recording -- its position, tool and id,
+            # and the kind of gap. No result, no argument travels here.
+            print(f"  {C_DIM}↪ replay diverged at call {metadata.get('position')} "
+                  f"({metadata.get('category')}) — {metadata.get('tool')} "
+                  f"[{metadata.get('call_id')}]; the recording's result was "
+                  f"not reproduced{C_RST}")
+        elif kind == "replay_result_unavailable":
+            # An old recording that holds no comparable result: the absence
+            # of proof, said once and never read as agreement.
+            print(f"  {C_WARN}⚠ replay comparison unavailable at call "
+                  f"{metadata.get('position')} ({metadata.get('category')}) — "
+                  f"{metadata.get('tool')} [{metadata.get('call_id')}]: no "
+                  f"recorded result to check against{C_RST}")
         elif kind == "tool_exception":
             tool_result(str(metadata.get("error_summary") or "tool failed"))
             print()

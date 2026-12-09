@@ -24,11 +24,17 @@ sys.path.insert(0, str(ROOT))
 from cli import session_workspace, tool_routing
 from agent import dispatch, tools
 from runtime.cancellation import NEVER_CANCELLED
+from harness import session_scratch
 from harness.tool_primitives import ExecutionMode
 
 NAMES = ("read_file", "search_files", "patch", "write_file", "delete_file", "terminal")
 
 
+# The outside trees here are host temporary directories, which the session's
+# own /tmp would otherwise stand for (session_scratch.py): for these boundary
+# checks /tmp/... keeps naming the host.
+
+@patch.object(session_scratch, "to_host", lambda path: None)
 class ControlPlane(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(dir=str(session_workspace.WORKSPACE.root))

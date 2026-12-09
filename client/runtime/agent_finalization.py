@@ -320,6 +320,21 @@ class FinalizationMixin:
         if claim_note:
             response = (response or "") + claim_note
 
+        # A mutation whose effect was not verified names itself in the answer
+        # too: the turn is not a verified completion, and the reader -- model
+        # or operator -- has to see which verdict failed, not a summary that
+        # claims the change.
+
+        failed = tuple(getattr(context, "failed_effects", ()) or ())
+
+        if failed:
+            response = (response or "") + (
+                "\n\n⚠ NOT A VERIFIED COMPLETION: a mutation this turn could "
+                "not be verified (" + ", ".join(failed) + "). What landed on "
+                "disk is not shown to be the intended change; observed "
+                "effects stay recorded for rollback, but none of them may be "
+                "reported as a completed change.")
+
         # File:line references are checked against the files this turn
         # touched; a counted number that drifted by a line or two is corrected
         # in the answer, which says so.

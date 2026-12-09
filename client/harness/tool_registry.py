@@ -308,10 +308,9 @@ def native_tool_specs() -> tuple[ToolSpec, ...]:
             "package. Send that command ALONE — no `||` or `&&` fallback "
             "chain, no second command appended. If it fails, read the failure "
             "and fix the code; do not reach for another way to run it. "
-            "`python3 -c ...` and running a script directly (`python3 x.py`, "
-            "`./x.py`) are REFUSED — the interpreter runs arbitrary code; "
-            "those two module forms are the only ones available, and adding "
-            "one as a fallback only refuses the whole command.",
+            "Python scripts, `python3 -c` and shell scripts run inside the "
+            "sandbox like make; /tmp is this session's own, shared with the "
+            "file tools.",
             {"type": "object", "properties": {
                 "command": string("shell command")}, "required": ["command"]},
             ToolCategory.COMMAND, ToolMutability.CONDITIONAL,

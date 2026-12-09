@@ -376,7 +376,7 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn("ttlMs", modern)
         self.assertNotIn("resultType", legacy)
         self.assertEqual(modern["tools"], legacy["tools"])
-        self.assertEqual(12, len(modern["tools"]))
+        self.assertEqual(14, len(modern["tools"]))
 
         for tool in modern["tools"]:
             hints = tool["annotations"]
@@ -391,7 +391,8 @@ class ProtocolTest(unittest.TestCase):
     def test_annotations_say_what_each_tool_does(self):
         hints = {tool["name"]: tool["annotations"] for tool in bridge_module.TOOLS}
         readers = {"wait", "read_output", "list_sessions", "tool_results",
-                   "transcript", "result", "trace", "model_turns"}
+                   "transcript", "result", "trace", "model_turns",
+                   "supervisor_status"}
 
         for name in readers:
             self.assertTrue(hints[name]["readOnlyHint"], name)
@@ -411,6 +412,13 @@ class ProtocolTest(unittest.TestCase):
 
         self.assertFalse(hints["start_session"]["readOnlyHint"])
         self.assertFalse(hints["start_session"]["idempotentHint"])
+
+        # Starting the local supervisor is a process launch, like
+        # start_session: neither read-only nor idempotent.
+
+        self.assertFalse(hints["supervisor_start"]["readOnlyHint"])
+        self.assertFalse(hints["supervisor_start"]["idempotentHint"])
+        self.assertFalse(hints["supervisor_start"]["openWorldHint"])
 
     def test_a_tool_call_runs_in_both_eras(self):
         status, body, _ = self.modern("tools/call", {"name": "list_sessions",
@@ -516,7 +524,7 @@ class ProtocolTest(unittest.TestCase):
 
         self.assertIn("method=tools/list", log)
         self.assertIn(f"version={MODERN}", log)
-        self.assertIn("tools=12", log)
+        self.assertIn("tools=14", log)
         self.assertIn("tool=start_session", log)
         self.assertIn("client=test/1", log)
 

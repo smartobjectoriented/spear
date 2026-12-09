@@ -10,7 +10,7 @@ from runtime.session_store import InFlightOperation, SessionEventType, SessionSn
 from models.model_backend import ConversationMessage
 from runtime.tracing import EventStatus, EventType
 from harness.tool_router import ToolResultEnvelope, ToolResultStatus
-from evidence.verification import CompletionVerificationStatus, VerificationEvidence
+from evidence.verification import (CompletionEvaluation, CompletionVerificationStatus, VerificationEvidence)
 from runtime.working_state import (
     ActionKind, StateEventType, StateSource, TerminalStatus, VerificationOutcome,
 )
@@ -224,6 +224,20 @@ class RecordingMixin:
         evaluation = context.verification_policy.evaluate_completion(
             context.working_state,
         )
+
+        # A mutation whose effect was never verified is a failure of this
+        # generation, whatever the checks that followed it said: the turn is
+        # not a verified completion, and the checkpoint stays active so the
+        # operator can roll it back. Observed effects stay recorded -- the
+        # tree moved -- but success is not reportable over one.
+
+        if evaluation.status == CompletionVerificationStatus.VERIFIED \
+                and tuple(getattr(context, "failed_effects", ()) or ()):
+            evaluation = CompletionEvaluation(
+                CompletionVerificationStatus.FAILED, evaluation.mutation_generation,
+                evaluation.evidence,
+                "a mutation's effect was not verified: "
+                + ", ".join(getattr(context, "failed_effects", ())))
 
         if context.review_required and (
             evaluation.status != CompletionVerificationStatus.VERIFIED

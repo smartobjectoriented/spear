@@ -173,12 +173,31 @@ Permissions and execution
      - accept host absolute paths into the launch directory
    * - ``--max-commands`` · ``SPEAR_MAX_COMMANDS``
      - tool calls per task (default 500, doubled for a change request unless
-       set; ``SPEAR_QUESTION_COMMANDS`` overrides it for a question)
+       set; ``SPEAR_QUESTION_COMMANDS`` overrides it for a question). A call
+       past it is refused before it runs, and the turn ends on
+       ``tool_budget_exhausted`` with a handoff, never as a success
+   * - ``/budget N`` · ``/budget N <request>`` · ``/budget off``
+     - lower that limit to N for every following turn, or for one request
+       only (the local supervisor's ``max_tool_calls``)
+   * - ``SPEAR_REPEAT_OBSERVATIONS``
+     - equivalent reads of an unchanged target allowed per turn, whichever
+       tool makes them (``read_file``, ``sed -n``, ``cat``, ``head``,
+       ``grep``); the next is refused (default 3, 0 disables)
    * - ``--max-tool-rounds`` · ``SPEAR_MAX_TOOL_ROUNDS``
      - model rounds per task (default 250, doubled for a change request unless
        set; ``SPEAR_QUESTION_ROUNDS`` overrides it for a question)
    * - ``SPEAR_MAX_TURN_SECONDS``
-     - wall-clock limit of one turn (default 7200)
+     - wall-clock limit of one turn (default 14400)
+   * - ``SPEAR_TURN_LIVENESS``
+     - seconds a turn may show no sign of life before it is cancelled
+       (default 900); a running command is judged by its own timeout
+   * - ``SPEAR_HARNESS_STEP_ALLOWANCE``
+     - seconds one harness step (authorization, a write) may take (default 300)
+   * - ``SPEAR_STALL_THRESHOLD``
+     - actions without progress before a turn is declared stalled (default 8)
+   * - ``SPEAR_SANDBOX_NETWORK``
+     - ``all`` gives every sandboxed command the network, not only the
+       clients the policy knows; ``--no-network`` still closes it
    * - ``SPEAR_OBSERVE_COMMANDS``
      - programs the deployment declares as observers (names separated by
        spaces or commas): they read the workspace and write only under

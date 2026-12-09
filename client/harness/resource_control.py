@@ -82,6 +82,13 @@ class ExecutionProfile:
         if Capability.REMOTE_WRITE in granted and not network:
             raise ValueError("remote:write requires network")
 
+        # Publishing a branch is a network act: without the network there is
+        # no remote to publish to, and the profile must not silently route it
+        # to a closed sandbox that reports success.
+
+        if Capability.GIT_PUBLISH in granted and not network:
+            raise ValueError("git:publish requires network")
+
         if host_read_paths and Capability.HOST_READ not in granted:
             raise ValueError("outside paths require host:read")
 

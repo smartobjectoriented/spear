@@ -6,7 +6,6 @@ optional slirp4netns network and the resource limits it applies.
 
 from __future__ import annotations
 
-import atexit
 import fcntl
 import json
 import os
@@ -21,7 +20,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Sequence
 
-from harness import write_protection
+from harness import session_scratch, write_protection
 from harness.resource_control import (
     CgroupLimits,
     ExecutionProfile,
@@ -166,24 +165,17 @@ class BubblewrapSandbox:
         it — since the binary vanishes between the two calls, and it forces
         every such check into a single unwieldy command line.
 
-        A per-session directory is bound instead. It is created once, lives
-        outside the workspace so it never pollutes the tree, is unique per
-        sandbox instance so two sessions cannot see each other, and is removed
-        when the process exits. SPEAR_SANDBOX_EPHEMERAL_TMP=1 restores the
-        per-command tmpfs.
+        The session's scratch (session_scratch.py) is bound instead: one per
+        process, outside the workspace, private to the session, removed at
+        exit, and the same directory the file tools map /tmp onto.
         """
 
-        if os.environ.get("SPEAR_SANDBOX_EPHEMERAL_TMP") == "1":
-            return ["--tmpfs", self.spec.tmpdir]
+        scratch = session_scratch.directory()
 
-        if self._session_tmpdir is None:
-            try:
-                self._session_tmpdir = tempfile.mkdtemp(prefix="spear-sandbox-")
-            except OSError:
-                return ["--tmpfs", self.spec.tmpdir]   # degrade, never fail
+        if scratch is None:
+            return ["--tmpfs", self.spec.tmpdir]   # degrade, never fail
 
-            atexit.register(shutil.rmtree, self._session_tmpdir,
-                            ignore_errors=True)
+        self._session_tmpdir = str(scratch)
 
         return ["--bind", self._session_tmpdir, self.spec.tmpdir]
 
@@ -356,10 +348,24 @@ class BubblewrapSandbox:
         if profile is None or not profile.host_read_paths:
             return []
 
+        from harness.command_policy import credential_paths
+
         argv: list[str] = []
 
         for path in profile.host_read_paths:
             argv.extend(["--ro-bind-try", path, path])
+
+        # What the command named was vetted; what lies under it was not. The
+        # credentials a bound directory holds are covered, so `cd /state &&
+        # cat connect/control-plane.key` meets an empty file.
+
+        for secret in credential_paths():
+            if any(secret.startswith(path.rstrip("/") + "/")
+                   for path in profile.host_read_paths):
+                if os.path.isdir(secret):
+                    argv.extend(["--tmpfs", secret])
+                else:
+                    argv.extend(["--ro-bind", "/dev/null", secret])
 
         return argv
 
@@ -451,6 +457,19 @@ class BubblewrapSandbox:
         # the later bind is the one in force.
 
         argv.extend(self._workspace_mount_argv(workspace, profile))
+
+        # A bind that reaches the sessions' scratch (a read of the home
+        # directory) gets an empty tmpfs laid over it, so no session's /tmp
+        # shows through. Nothing is created where no bind reaches.
+
+        scratch_parent = session_scratch.parent()
+
+        if self._session_tmpdir and any(
+                flag in ("--bind", "--ro-bind", "--bind-try", "--ro-bind-try")
+                and scratch_parent.is_relative_to(argv[index + 2])
+                for index, flag in enumerate(argv[:-2])):
+            argv.extend(["--tmpfs", str(scratch_parent)])
+
         argv.extend(["--chdir", self.mount_root(workspace, profile)])
 
         if network_files is not None:

@@ -115,9 +115,25 @@ def create_model_backend(argv):
     # A replayed session needs no provider at all: no login is offered, no
     # server is contacted, no key is read. Checked before anything else so a
     # replay costs nothing and can run offline.
+    #
+    # The replay is classified by what it holds, before anything is asked of
+    # a provider: turns of raw core calls (complete_messages) mark a session
+    # that ran the agent core, and such a recording is refused here unless
+    # its conditions are stated -- the conditions configure the runtime
+    # (window, reply cap, and with them the planning window the context is
+    # computed against) before the first call. Everything else is an
+    # ordinary session: a recording older than conditions opens as before.
 
     if os.environ.get(session_replay.REPLAY_ENV, "").strip():
-        return session_replay.wrap(None), provider
+        backend = session_replay.wrap(None, coding=False)
+
+        if backend.raw_turns and not backend.conditions:
+            session_replay.refuse_without_conditions(backend)
+
+        if backend.conditions:
+            backend.apply_runtime_conditions()
+
+        return backend, provider
 
     if provider == "anthropic":
         offer_anthropic_login()

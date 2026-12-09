@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import harness.sandbox
+import harness.session_scratch
 
 from harness.resource_control import (
     CgroupAvailability,
@@ -55,6 +56,8 @@ class ExecutionProfileTests(unittest.TestCase):
             ExecutionProfile.from_capabilities({Capability.SSH})
         with self.assertRaises(ValueError):
             ExecutionProfile.from_capabilities({Capability.REMOTE_WRITE})
+        with self.assertRaises(ValueError):
+            ExecutionProfile.from_capabilities({Capability.GIT_PUBLISH})
 
     def test_sensitive_profiles_are_representable_but_not_sandbox_implemented(self):
         network = ExecutionProfile.from_capabilities({Capability.NETWORK})
@@ -329,7 +332,7 @@ class SystemdScopeRunnerTests(unittest.TestCase):
 
         source = Path(harness.sandbox.__file__).read_text()
         self.assertIn('prefix="spear-slirp-"', source)
-        self.assertIn('prefix="spear-sandbox-"', source)
+        self.assertIn('"spear" / "scratch"', Path(harness.session_scratch.__file__).read_text())
 
     def test_unit_name_never_embeds_caller_data(self):
         name = SystemdScopeRunner.unit_name()

@@ -1,30 +1,36 @@
 #!/bin/sh
-# Print the SPEAR release version, e.g. "0.2.0".
+# Print the SPEAR release version, e.g. "0.4.0".
 #
-# The version is derived from the git release tag (vX.Y.Z) of the tree this
-# script belongs to, so it never has to be bumped by hand. Only the base
-# version is kept: the "-<commits>-g<hash>" and "-dirty" suffixes git-describe
-# adds on a commit past the tag are stripped, so both the tagged commit and
-# development on top of v0.2.0 report "0.2.0". An "-rc" suffix is kept.
+# SPEAR_VERSION below is the version this tree is released as: the release
+# commit sets it before the tag is cut, so a tree prepared for a release
+# reports that release even while the latest tag it carries is older.
 #
-# When the tree carries no git metadata (a tarball export, a container image,
-# a copy without .git), the SPEAR_VERSION_FALLBACK constant below is printed
-# instead. It is bumped with every release -- see
+# The latest git release tag (vX.Y.Z) wins when it is at least as recent, with
+# only its base version kept: the "-<commits>-g<hash>" and "-dirty" suffixes
+# git-describe adds past the tag are stripped, an "-rc" suffix is kept. A tree
+# without git metadata (a tarball, a container image) prints SPEAR_VERSION. See
 # doc/source/contributing/release_process.rst.
 #
-# Used by the banner the entry points print (scripts/common/banner.sh) and by
-# the documentation (doc/source/conf.py).
+# Used by the banner the entry points print (scripts/common/banner.sh), the
+# image scripts and the documentation (doc/source/conf.py).
 #
 # Usage: spearversion.sh
 
-SPEAR_VERSION_FALLBACK="0.3.0"
+SPEAR_VERSION="0.4.0"
 
 _tree=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 
 if _v=$(git -C "$_tree" describe --tags --match 'v[0-9]*' 2>/dev/null) && [ -n "$_v" ]; then
 	_v=$(printf '%s' "$_v" | sed -e 's/-[0-9][0-9]*-g[0-9a-f]*$//' -e 's/-dirty$//')
-	printf '%s\n' "${_v#v}"
-	exit 0
+	_v=${_v#v}
+
+	# Compare the X.Y.Z bases only: sort -V ranks "0.4.0" before "0.4.0-rc1".
+
+	_newest=$(printf '%s\n%s\n' "${_v%%-*}" "${SPEAR_VERSION%%-*}" | sort -V | tail -n 1)
+	if [ "$_newest" = "${_v%%-*}" ]; then
+		printf '%s\n' "$_v"
+		exit 0
+	fi
 fi
 
-printf '%s\n' "$SPEAR_VERSION_FALLBACK"
+printf '%s\n' "$SPEAR_VERSION"

@@ -30,7 +30,7 @@ from typing import Callable, Mapping
 
 from agent.host import CommandOutcome, ToolRecord
 from agent.tools import usable_dir
-from harness import host_commands
+from harness import host_commands, session_scratch
 
 #: How a refusal reads to the model: what was refused and why, in a line.
 REFUSED = "refused: {}"
@@ -110,7 +110,8 @@ class SpearHost:
     def __init__(self, *, workspace_root: str, authorize: Callable,
                  resolve: Callable, write: Callable, delete: Callable,
                  run: Callable, record: Callable, collation_locale: str | None = None,
-                 capabilities=None, knowledge=None, authorization_state=None):
+                 capabilities=None, knowledge=None, authorization_state=None,
+                 status=None):
         self.workspace_root = workspace_root
         # What decides whether a refused capability could be granted now: the
         # session's mode and the turn's own limit. The core stops a turn that
@@ -123,6 +124,7 @@ class SpearHost:
         # never reaches a shell.
         self.capabilities = capabilities
         self.knowledge = knowledge
+        self.status = status
         # The locale the sandboxed commands run under (LANG/LC_ALL), so a
         # listing the core makes itself is ordered the way the model's own
         # `ls` in that sandbox would order it.
@@ -169,6 +171,18 @@ class SpearHost:
         return self._session["cwd"] or self.workspace_root
 
     def authorize(self, name: str, arguments: Mapping[str, object]) -> str | None:
+        # The core's search runs ripgrep on the path as written, which for
+        # /tmp would be the host's. The call is pointed at the session's
+        # scratch instead, the /tmp every other tool sees.
+        if name == "search_files" and isinstance(arguments, dict):
+            where = str(arguments.get("path") or "")
+
+            if where.startswith(session_scratch.SANDBOX_TMP):
+                resolved, _ = self._resolved(where, "read")
+
+                if resolved and session_scratch.contains(resolved):
+                    arguments["path"] = str(resolved)
+
         # scope_reason is the legacy tools' way past a scope refusal. The
         # core's schemas do not offer it, so it opens nothing here.
         arguments = {key: value for key, value in arguments.items()
@@ -256,12 +270,16 @@ class SpearHost:
     def _answer(self, command: str) -> CommandOutcome:
         """A host command's answer, whatever is wrong with it."""
         name = host_commands.recognised(command)
-        door = {"spear-capability": self.capabilities, "spear-knowledge": self.knowledge}[name]
+        door = {"spear-capability": self.capabilities, "spear-knowledge": self.knowledge,
+                "spear-status": self.status}[name]
 
         if door is None:
-            code, text = 1, ("No external capability is available in this workspace."
-                             if name == "spear-capability"
-                             else "No workspace knowledge is available to this turn.")
+            code, text = 1, {"spear-capability": "No external capability is available "
+                                                 "in this workspace.",
+                             "spear-knowledge": "No workspace knowledge is available "
+                                                "to this turn.",
+                             "spear-status": "The runtime status is not available "
+                                             "to this turn."}[name]
         else:
             try:
                 code, text = door.run(command)

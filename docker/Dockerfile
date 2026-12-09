@@ -27,7 +27,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # refuses to start, and the message blames the host rather than the image.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-venv python3-dev \
-        bubblewrap ca-certificates curl git openssh-client \
+        bubblewrap slirp4netns ca-certificates curl git openssh-client \
         build-essential cmake ninja-build pkg-config \
         ripgrep less file \
         locales \

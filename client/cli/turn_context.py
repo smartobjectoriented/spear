@@ -625,6 +625,11 @@ def select_turn_context(*, user_input, turn_scope, binding, write, project_spec,
         out["coding_context"] = "".join(out[key] for key in ("global_rules", "project_rules",
                                                              "memories", "skills", "knowledge"))
 
+        if on_core:
+            from harness import runtime_status
+
+            out["coding_context"] += runtime_status.HINT
+
         if out["knowledge"] and on_core:
             out["knowledge_door"] = workspace_knowledge.Door(store, workspace.workspace_id)
             store.audit("knowledge_selected", {

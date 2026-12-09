@@ -12,6 +12,7 @@ import re
 import uuid
 from typing import Sequence
 
+from harness.command_policy import CommandPolicy
 from harness.tool_registry import COMMAND_TOOLS
 from evidence import project_build
 from runtime import work_order
@@ -98,7 +99,12 @@ def _verification_runs(tool_log: Sequence[str], policy=None) -> list[tuple[str, 
             # {"command": "..."} matches nothing.
             found = re.search(r'"command"\s*:\s*"(.*)"\s*\}?\s*$', head)
             command = _unescaped(found.group(1)) if found else ""
-            category, _ = policy.classify_command(command, changed_paths=changed)
+
+            # A here-document body is data the command writes, not commands it
+            # runs: a `make` line inside `cat > notes <<EOF` builds nothing.
+
+            category, _ = policy.classify_command(
+                CommandPolicy._strip_heredoc_bodies(command), changed_paths=changed)
 
             if category in _VERIFYING:
                 found = _EXIT_CODE_RE.search(output)

@@ -109,12 +109,7 @@ class BashDescriptionTests(unittest.TestCase):
         bash = next(item for item in native_tool_specs() if item.name == "bash")
 
         self.assertIn("python3 -m unittest discover -s tests", bash.description)
-        self.assertIn("REFUSED", bash.description)
         self.assertIn("python3 -c", bash.description)
-
-        # Alone: a `||` chain with `python3 -c` in it refuses the whole
-        # command, so a fallback is not a safety net, it is the failure.
-
         self.assertIn("ALONE", bash.description)
         self.assertIn("fallback", bash.description)
 

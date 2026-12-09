@@ -1,6 +1,7 @@
 """What the chat client does around a turn: diffs, evidence, records and rules."""
 
 import contextlib
+import subprocess
 import io
 import json
 import os
@@ -17,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from runtime import agent_notes, agent_verification
 
 from harness.tool_primitives import ExecutionMode, ToolResult, shell_argv
+from harness import session_scratch
 from harness.sandbox import BubblewrapSandbox
 from harness.workspace import Workspace
 
@@ -273,28 +275,35 @@ class SessionTmpdirTests(unittest.TestCase):
         self.assertIn("kept", second.stdout)
 
     def test_two_sessions_do_not_share_their_tmp(self):
+        # A session is a process: its sandboxes share one /tmp, and another
+        # process gets a /tmp of its own.
+
         BubblewrapSandbox().run(
             self.workspace, shell_argv("echo x > /tmp/leak"))
-        other = BubblewrapSandbox().run(
+        same = BubblewrapSandbox().run(
             self.workspace,
             shell_argv("test -e /tmp/leak && echo SHARED || echo private"))
-        self.assertIn("private", other.stdout)
+        self.assertIn("SHARED", same.stdout)
+        other = subprocess.run(
+            [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+             "from harness import session_scratch; print(session_scratch.directory())",
+             str(Path(__file__).resolve().parent.parent)],
+            capture_output=True, text=True, check=True).stdout.strip()
+        self.assertNotEqual(other, str(session_scratch.directory()))
+        self.assertFalse(Path(other, "leak").exists())
+
+    def test_obsolete_switches_do_not_restore_the_per_command_tmpfs(self):
+        with patch.dict(os.environ, {"SPEAR_SANDBOX_EPHEMERAL_TMP": "1",
+                                     "SPEAR_HARNESS_PROFILE": "standard"}):
+            argv = BubblewrapSandbox().build_argv(self.workspace, ["/bin/true"])
+
+        self.assertIn(str(session_scratch.directory()), argv)
 
     def test_the_host_tmp_is_never_written_to_directly(self):
         sandbox = BubblewrapSandbox()
         sandbox.run(self.workspace,
                     shell_argv("touch /tmp/spear-host-leak-marker"))
         self.assertFalse(Path("/tmp/spear-host-leak-marker").exists())
-
-    @patch.dict(os.environ, {"SPEAR_SANDBOX_EPHEMERAL_TMP": "1"})
-    def test_the_per_command_tmpfs_can_be_restored(self):
-        argv = BubblewrapSandbox().build_argv(
-            self.workspace, ["/bin/true"])
-        index = argv.index("--tmpfs")
-        self.assertIn("/tmp", [argv[i + 1] for i, t in enumerate(argv)
-                               if t == "--tmpfs"])
-        self.assertIsNotNone(index)
-
 
 class SandboxDownStopsBlindEditsTests(unittest.TestCase):
     """A sandbox that is unavailable does not come back mid-turn.

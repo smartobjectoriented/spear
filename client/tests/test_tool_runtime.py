@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+from harness import session_scratch
 from harness.command_policy import CommandPolicy
 from harness.resource_control import DEFAULT_RESOURCE_LIMITS, ExecutionProfile
 from harness.tool_primitives import (
@@ -28,6 +29,11 @@ from harness.tool_runtime import AuditLogger, CommandRunner
 from harness.workspace import Workspace
 
 
+# The outside trees here are host temporary directories, which the session's
+# own /tmp would otherwise stand for (session_scratch.py): for these boundary
+# checks /tmp/... keeps naming the host.
+
+@patch.object(session_scratch, "to_host", lambda path: None)
 class WorkspaceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -104,6 +110,11 @@ class ToolResultTests(unittest.TestCase):
         self.assertEqual(ToolResult("denied", "blocked").to_legacy_text(), "ERROR: blocked")
 
 
+# The outside trees here are host temporary directories, which the session's
+# own /tmp would otherwise stand for (session_scratch.py): for these boundary
+# checks /tmp/... keeps naming the host.
+
+@patch.object(session_scratch, "to_host", lambda path: None)
 class MultiRootWorkspaceTests(unittest.TestCase):
     """A workspace may declare extra roots beyond the launch directory."""
 

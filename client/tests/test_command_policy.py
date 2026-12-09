@@ -155,7 +155,6 @@ class CommandPolicyTests(unittest.TestCase):
 
         Refusing it cost the control-edit benchmark its first verification:
         the run was denied, and the turn finished without any test having run.
-        Everything else about the interpreter stays refused.
         """
 
         for command in ("python3 -m pytest -q", "python -m pytest",
@@ -167,34 +166,13 @@ class CommandPolicyTests(unittest.TestCase):
                 self.assertIn(Capability.WORKSPACE_WRITE,
                               assessment.required_capabilities)
 
-        for command in ("python3 main.py", "python3 -m pip install x",
-                        "python3 -m http.server", "/usr/bin/python3 -m pytest"):
-            with self.subTest(command=command):
-                self.assertEqual(self.policy.classify(command).classification,
-                                 CommandClassification.DANGEROUS)
-
-    def test_every_interpreter_refusal_names_the_command_that_works_first(self):
-        """The way out comes before the reason, on every path that refuses.
-
-        A run asked to "run the test" tried `python3 -c "..."` twice. The
-        quoted parentheses made it shell-complex, so it was refused by the
-        PIPELINE classifier, whose message named no alternative at all -- and
-        the single-command message that did name one buried it behind the
-        reason. The run never ran a test.
-        """
-
+    def test_interpreters_run_inside_the_sandbox(self):
         for command in ('python3 -c "print(1)"', "python3 -c 'import main'",
                         "python3 main.py", "python3 tests/test_main.py",
-                        'echo x | python3 -c "y"', "python -c 'x'"):
+                        'echo x | python3 -c "y"', "python -c 'x'", "perl5.36 fix.pl"):
             with self.subTest(command=command):
-                reason = self.policy.classify(command).reason
-                self.assertEqual(self.policy.classify(command).classification,
-                                 CommandClassification.DANGEROUS)
-                self.assertTrue(
-                    reason.startswith("run tests with `python3 -m unittest "
-                                      "discover -s tests`"), reason)
-                self.assertIn("`python3 -c` and running a script directly are "
-                              "refused", reason)
+                self.assertNotEqual(self.policy.classify_script(command).classification,
+                                    CommandClassification.DANGEROUS)
 
     def test_the_generic_refusal_leads_with_what_can_run(self):
         reason = self.policy.classify("frobnicate --all").reason
@@ -743,12 +721,16 @@ class FeedbackLoopPolicyTests(unittest.TestCase):
                          CommandClassification.WORKSPACE_MUTATING)
         self.assertIn(Capability.WORKSPACE_WRITE, assessment.required_capabilities)
 
-    def test_programs_outside_the_sandbox_are_still_refused(self):
-        for command in ("/bin/sh -c evil", "../outside/prog", "/etc/passwd",
-                        "./../a/prog", "/usr/bin/env sh"):
+    def test_a_program_by_path_runs_inside_the_sandbox(self):
+        for command in ("/bin/sh -c evil", "../outside/prog", "./../a/prog",
+                        "/usr/bin/env sh"):
             with self.subTest(command=command):
-                assessment = self.policy.classify(command)
-                self.assertEqual(assessment.classification,
+                self.assertNotEqual(self.policy.classify(command).classification,
+                                    CommandClassification.DANGEROUS, command)
+
+        for command in ("/usr/bin/sudo true", "/bin/rm -rf src"):
+            with self.subTest(command=command):
+                self.assertEqual(self.policy.classify(command).classification,
                                  CommandClassification.DANGEROUS, command)
 
     def test_running_a_binary_still_needs_workspace_write(self):
@@ -841,12 +823,18 @@ class OutsideReadPolicyTests(unittest.TestCase):
 
     def test_a_sandbox_mount_point_cannot_be_bound_over(self):
         # Binding /home would land on top of the sandbox's own $HOME.
-        for path in ("/", "/home", "/usr", "/tmp"):
+        for path in ("/", "/home", "/usr"):
             with self.subTest(path=path):
                 assessment = self.policy.classify(f"ls {path}")
                 self.assertEqual(assessment.classification,
                                  CommandClassification.DANGEROUS)
                 self.assertIn("subdirectory", assessment.reason)
+
+        # /tmp is the session's own (session_scratch.py), never a host bind.
+
+        assessment = self.policy.classify("ls /tmp")
+        self.assertNotEqual(assessment.classification, CommandClassification.DANGEROUS)
+        self.assertEqual(assessment.host_read_paths, ())
 
     def test_a_glob_mounts_the_directory_the_shell_will_expand_in(self):
         # The pattern names nothing on the host; the directory holding the
@@ -902,10 +890,9 @@ class StageAndRedirectionParsingTests(unittest.TestCase):
         return Capability.WORKSPACE_WRITE in assessment.required_capabilities
 
     def test_a_newline_ends_a_command(self):
-        assessment = self.policy.classify(
-            "cat > /tmp/p.py <<'EOF'\nopen('x','a').write('P')\nEOF\npython3 /tmp/p.py")
-
-        self.assertEqual(assessment.classification, CommandClassification.DANGEROUS)
+        self.assertEqual([argv[0] for argv in self.policy.stage_argvs(
+            "cat > /tmp/p.py <<'EOF'\nopen('x','a').write('P')\nEOF\npython3 /tmp/p.py")],
+            ["cat", "python3"])
         self.assertEqual([argv[0] for argv in self.policy.stage_argvs("make\nls -l\ngit status")],
                          ["make", "ls", "git"])
 
@@ -984,14 +971,22 @@ class StageAndRedirectionParsingTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertFalse(self.policy.builds(command))
 
-        for command in ("timeout 5 rm -rf x", "bash -c 'rm x'", "nice python3 x.py",
-                        "cd t && timeout 5 bash -c 'python3 -c 1'", "env -S 'make' x",
+        for command in ("timeout 5 rm -rf x", "bash -c 'rm x'", "env -S 'make' x",
                         "timeout --bogus 5 make", "bash -c 'ls' arg", 'bash -c "$(cat x)"',
                         'bash -c "make -j$(nproc)"', "bash -c '$(cat x)'", "bash -c '$CMD'",
-                        "timeout 9 sh -c 'echo x > /etc/passwd'", "bash x.sh", "env"):
+                        "timeout 9 sh -c 'echo x > /etc/passwd'"):
             with self.subTest(command=command):
                 self.assertEqual(self.policy.classify_script(command).classification,
                                  CommandClassification.DANGEROUS)
+
+        # What runs inside the sandbox like make is no authority either.
+
+        for command in ("nice python3 x.py", "cd t && timeout 5 bash -c 'python3 -c 1'",
+                        "bash x.sh", "env"):
+            with self.subTest(command=command):
+                self.assertFalse(self.policy.builds(command))
+                self.assertNotEqual(self.policy.classify_script(command).classification,
+                                    CommandClassification.DANGEROUS)
 
     def test_the_git_commands_that_keep_their_records(self):
         for command in ("cd vendor && git clone https://x/y.git", "git pull", "git add a",
@@ -1019,6 +1014,170 @@ class StageAndRedirectionParsingTests(unittest.TestCase):
                          [("git", ("a", "b"))])
         self.assertEqual(self.policy.git_writes("bash -c 'git stash'"), [("git", ())])
         self.assertEqual(self.policy.git_writes("git clone u x && git -C x log"), [])
+
+    def test_only_the_narrow_commit_and_ff_only_merge_write(self):
+        for command in ("git commit -m msg", "git commit --message msg",
+                        "git -C linux commit -m msg", "git merge --ff-only fix/x",
+                        "git merge --ff-only HEAD", "git merge --ff-only abc123"):
+            with self.subTest(command=command):
+                self.assertTrue(self.policy.writes_git(command))
+                self.assertEqual(self.policy.classify(command).classification,
+                                 CommandClassification.WORKSPACE_MUTATING, command)
+                self.assertIsNotNone(self.policy.git_writes(command), command)
+
+        self.assertEqual(self.policy.git_writes("cd linux && git commit -m msg"),
+                         [("cd", ("linux",)), ("git", ())])
+
+    def test_the_narrow_commit_and_ff_only_merge_are_denied_in_safe(self):
+        for command in ("git commit -m msg", "git merge --ff-only fix/x"):
+            with self.subTest(command=command):
+                assessment = self.policy.classify(command)
+                self.assertEqual(
+                    self.policy.authorize(assessment, ExecutionMode.SAFE).result.status,
+                    "denied", command)
+
+    def test_the_one_feature_branch_publication_is_allowed(self):
+        for command in (
+            "git push origin HEAD:refs/heads/fix/lctp-coordinate-initialization",
+            "git push --dry-run origin HEAD:refs/heads/fix/lctp-coordinate-initialization",
+            "git push origin HEAD:refs/heads/feature/lctp",
+            "git push origin HEAD:refs/heads/feat/lctp",
+            "git -C linux push origin HEAD:refs/heads/fix/lctp",
+        ):
+            with self.subTest(command=command):
+                assessment = self.policy.classify(command)
+                self.assertEqual(assessment.classification,
+                                 CommandClassification.READ_ONLY, command)
+                self.assertEqual(assessment.required_capabilities, frozenset({
+                    Capability.FILESYSTEM_READ,
+                    Capability.WORKSPACE_WRITE,
+                    Capability.NETWORK,
+                    Capability.GIT_PUBLISH,
+                }), command)
+                self.assertTrue(
+                    self.policy.authorize(assessment, ExecutionMode.ASK,
+                                          lambda _: True).allowed, command)
+                approve = MagicMock(return_value=True)
+                self.assertTrue(
+                    self.policy.authorize(assessment, ExecutionMode.AUTO,
+                                          approve).allowed, command)
+                approve.assert_not_called()
+
+        self.assertEqual(self.policy.git_writes(
+            "cd linux && git push --dry-run origin HEAD:refs/heads/fix/lctp"),
+            [("cd", ("linux",)), ("git", ())])
+
+    def test_other_push_forms_keep_remote_write_and_no_git_directory(self):
+        for command in (
+            "git push",
+            "git push origin HEAD",
+            "git push --force origin HEAD:refs/heads/fix/lctp",
+            "git push --delete origin HEAD:refs/heads/fix/lctp",
+            "git push upstream HEAD:refs/heads/fix/lctp",
+            "git push origin HEAD:refs/heads/main",
+            "git push origin HEAD:refs/heads/master",
+            "git push origin HEAD:refs/heads/fix/lctp:refs/heads/fix/other",
+            "git push origin :refs/heads/fix/lctp",
+        ):
+            with self.subTest(command=command):
+                assessment = self.policy.classify(command)
+                self.assertIn(Capability.REMOTE_WRITE,
+                              assessment.required_capabilities, command)
+                self.assertNotIn(Capability.GIT_PUBLISH,
+                                 assessment.required_capabilities, command)
+                self.assertIsNone(self.policy.git_writes(command), command)
+                outcome = self.policy.authorize(assessment, ExecutionMode.ASK,
+                                                lambda _: True)
+                self.assertIsNotNone(outcome.result, command)
+                self.assertEqual(outcome.result.status, "denied", command)
+
+        # A traversal refspec is refused before the remote is even named:
+        # the refspec reads as a path that leaves the workspace.
+
+        traversal = self.policy.classify(
+            "git push origin HEAD:refs/heads/fix/../main")
+        self.assertEqual(traversal.classification, CommandClassification.DANGEROUS)
+        self.assertEqual(traversal.required_capabilities, frozenset())
+        self.assertIsNone(self.policy.git_writes(
+            "git push origin HEAD:refs/heads/fix/../main"))
+
+        # A steered publication is refused like every other steered git
+        # command: the steering word is no longer the program, there is no
+        # readable git argv, and no git:publish.
+
+        for command in (
+            "git push origin HEAD:refs/heads/fix/$(id)",
+            "git -c remote.origin.url=https://example.invalid push origin HEAD:refs/heads/fix/x",
+            "git --git-dir=.git push origin HEAD:refs/heads/fix/x",
+            "GIT_PUSH_OPTION=count=1 git push origin HEAD:refs/heads/fix/x",
+            "HOME=. git push origin HEAD:refs/heads/fix/x",
+        ):
+            with self.subTest(command=command):
+                assessment = self.policy.classify(command)
+                self.assertNotIn(Capability.GIT_PUBLISH,
+                                 assessment.required_capabilities, command)
+                self.assertIsNone(self.policy.git_writes(command), command)
+                for mode in (ExecutionMode.SAFE, ExecutionMode.ASK, ExecutionMode.AUTO):
+                    self.assertIsNotNone(
+                        self.policy.authorize(assessment, mode,
+                                              lambda _: True).result,
+                        (command, mode))
+
+        # A redirection never gains the repository's records for the push.
+        # Like `git commit -m msg > out`, the push stage itself stays the
+        # validated form; only the writable git directory is withheld.
+
+        self.assertIsNone(
+            self.policy.git_writes("git push origin HEAD:refs/heads/fix/x > out"))
+
+    def test_feature_branch_publication_is_denied_in_safe_and_without_network(self):
+        command = "git push origin HEAD:refs/heads/fix/lctp"
+        assessment = self.policy.classify(command)
+        self.assertEqual(
+            self.policy.authorize(assessment, ExecutionMode.SAFE).result.status,
+            "denied")
+
+        # --no-network takes the publish capability with the network it
+        # publishes over, so the same command is refused there too.
+
+        offline = CommandPolicy(DEFAULT_CAPABILITY_POLICY.without_network())
+        outcome = offline.authorize(offline.classify(command), ExecutionMode.AUTO)
+        self.assertIsNotNone(outcome.result)
+        self.assertEqual(outcome.result.status, "denied")
+        self.assertIn("git:publish", str(outcome.result))
+
+    def test_the_other_commit_and_merge_forms_are_denied(self):
+        for command in ("git commit -am m", "git commit --amend -m m", "git commit --amend",
+                        "git commit -e -m m", "git commit --no-verify -m m",
+                        "git commit -m m -- file", "git commit -m ''", "git commit",
+                        "git merge fix/x", "git merge --no-ff fix/x", "git merge",
+                        "git merge --ff-only", "git merge --ff-only ../evil",
+                        "git merge --squash fix/x",
+                        "git rebase fix/x", "git reset --hard HEAD",
+                        "git config user.name x"):
+            with self.subTest(command=command):
+                self.assertFalse(self.policy.writes_git(command))
+                self.assertIsNone(self.policy.git_writes(command))
+                self.assertEqual(self.policy.classify(command).classification,
+                                 CommandClassification.DANGEROUS, command)
+
+        # Push keeps its own READ_ONLY classification; what matters here is
+        # that it never gains a writable git directory.
+
+        for command in ("git push origin HEAD", "git merge --ff-only 'fix; rm'",
+                        "git merge --ff-only $(whoami)", "git merge --ff-only `id`"):
+            with self.subTest(command=command):
+                self.assertFalse(self.policy.writes_git(command))
+                self.assertIsNone(self.policy.git_writes(command))
+
+    def test_the_narrow_git_writes_stay_denied_when_steered_or_redirected(self):
+        for command in ("git commit -m msg > out", "GIT_DIR=x git commit -m msg",
+                        "HOME=. git commit -m msg", "git -c user.name=x commit -m msg",
+                        "git --git-dir=.git merge --ff-only fix/x",
+                        "EDITOR=vi git commit -m msg", "git commit -m msg && rm -rf x",
+                        "git() { :; }; git commit -m msg", "make && git merge --ff-only fix/x"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.policy.git_writes(command))
 
     def test_git_is_trusted_only_alone_and_as_itself(self):
         for command in ("git add a > .git/x", "git add a && cp a .git/config",

@@ -19,6 +19,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from harness import session_scratch
+
 
 CHECKPOINT_SCHEMA_VERSION = 1
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{7,95}$")
@@ -471,7 +473,17 @@ class CheckpointManager:
         someone else, and is reported as a conflict rather than overwritten.
         """
 
-        path, relative = self._target(item.relative_path)
+        try:
+            path, relative = self._target(item.relative_path)
+        except CheckpointError as exc:
+            # A recorded path that no longer resolves to any root this
+            # process owns -- a previous session's scratch, whose directory
+            # died with it, above all. The rollback is refused rather than
+            # guessed at: writing to a path this checkpoint no longer proves
+            # is the ownership of would be worse than refusing.
+
+            return PathRollbackResult(item.relative_path, PathRollbackStatus.CONFLICT,
+                                      f"path no longer resolves: {exc}")
 
         if relative != item.relative_path:
             return PathRollbackResult(relative, PathRollbackStatus.CONFLICT,
@@ -545,6 +557,25 @@ class CheckpointManager:
                 continue
 
             return root
+
+        # The session's own private /tmp is a writable root too, for every
+        # tool that resolves /tmp into it: a mutation there deserves the same
+        # capture-and-rollback as any declared tree, and without this every
+        # write_file or delete_file under /tmp died here on "checkpoint
+        # target escapes workspace". Consulted LIVE and per process, never
+        # recorded at construction: the scratch belongs to the running
+        # session only, and a path captured by a previous one resolves
+        # against no root and is refused, exactly as a foreign path is.
+
+        scratch = session_scratch.directory(create=False)
+
+        if scratch is not None:
+            try:
+                lexical.relative_to(scratch)
+            except ValueError:
+                pass
+            else:
+                return scratch
 
         raise CheckpointError("checkpoint target escapes workspace")
 

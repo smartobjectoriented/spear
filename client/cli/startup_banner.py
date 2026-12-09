@@ -30,7 +30,7 @@ PERMISSIONS  (what the assistant may do to your files)
   --auto                 run edits and commands without asking; network is
                          available. Aliases: -y, --yolo, --bypass-permissions.
   --no-network           no network in any mode, the web tools included.
-  --single-root          restrict writes to the launch directory. By default
+  --single-root         restrict writes to the launch directory. By default
                          the registered corpora are writable too, each mounted
                          at /workspaces/<name> — a path that works in the
                          terminal and the file tools alike. Relative paths always

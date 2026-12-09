@@ -30,14 +30,31 @@ What a client may pass to spear-chat is bounded by the operator: --spear-arg
 flags are always given, and a client may add only the flags --allow-arg names
 (by default the corpus and session flags, never a permission mode).
 
+The local supervisor is offered too, bounded the same way (SUP-MCP-01):
+supervisor_status reads its durable state, supervisor_start launches an
+explicit, finite, operator-authored plan through the spear-supervisor
+launcher -- never with a key in its arguments. The reviewer, the repair
+architect and their credential stay controller-side: the choice is the
+caller's and explicit, the configuration is the bridge's own environment,
+and the OpenAI key reaches the supervisor only through the launcher's
+process environment, never a tool argument, the tool's answer, the log or
+the worker. A start is refused while another supervisor runs.
+
 How long the model may think is the operator's too: --thinking and
 --thinking-budget (else SPEAR_THINKING and SPEAR_THINKING_BUDGET) are checked
 when the bridge starts, and every session it launches gets that profile
 stated in its environment, never inherited by accident. A client cannot
 change it: --thinking is not a flag it may pass.
 
+Events: the end of each turn of a session started in a supervision group is
+offered as the MCP event spear.turn.finished (bridge_subscriptions), so a
+supervisor is woken by a signed webhook instead of polling. The groups are the
+operator's (--event-group, or <state>/bridge/event-groups); without one the
+bridge announces no events.
+
     spear-bridge [--port 8765] [--root DIR]... [--spear-arg ARG]...
                  [--allow-arg FLAG]... [--thinking PROFILE [--thinking-budget N]]
+                 [--event-group NAME]... [--event-callback-host HOST]...
 """
 
 from __future__ import annotations
@@ -63,7 +80,14 @@ APP_DIR = Path(__file__).resolve().parent.parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
+from cli import bridge_events, bridge_subscriptions, bridge_webhooks  # noqa: E402
 from models.thinking import PROFILES, ThinkingConfigurationError, ThinkingPolicy  # noqa: E402
+
+# The reasons a turn may end with, as the runtime states them: the bridge's
+# reader must accept exactly what the producer writes, so the vocabulary is
+# read from its source rather than copied. agent_context is already on this
+# import path through models.thinking, so naming it adds no new dependency.
+from runtime.agent_context import RuntimeTerminalReason  # noqa: E402
 
 SERVER_NAME = "spear-bridge"
 SERVER_INFO = {"name": SERVER_NAME, "version": "2"}
@@ -146,11 +170,182 @@ def page(text, cursor, max_chars):
     return text[cursor:end], end, end < len(text)
 
 
+class TurnRecording:
+    """The session's turns.jsonl, read for the reason a turn ended.
+
+    The session appends one `{"kind": "turn_end", "turn": N, ...}` line per
+    completed submission; this class reads from a byte offset and returns
+    only the reason of the turn the bridge submitted -- never a stale one.
+
+    A cursor is only meaningful for the file that produced it, so the cursor
+    carries the file's identity -- device and inode -- as well as the
+    position its own end stood at. A replacement file of any size, a
+    truncate and rewrite, or a copy over the top then fails the identity
+    check and reads as no reason, instead of being read from the same
+    offset.
+    """
+
+    # The reasons a reader is allowed to state: the runtime's own vocabulary,
+    # so a reason the producer writes is never dropped here for not being on
+    # a list this file would have to keep in step. A turn that ends with no
+    # reason -- the producer's "no_reason_recorded" placeholder, an empty
+    # field, an unknown value -- is a turn with no reason to expose.
+
+    KNOWN_REASONS = frozenset(reason.value for reason in RuntimeTerminalReason)
+
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def _identity(self, stat_result):
+        """What makes this file this file: device and inode.
+
+        Not the size or the mtime: those change as the recording grows, and
+        a growing recording is the normal case. Device and inode change only
+        when the file is replaced, which is what must be caught.
+        """
+
+        return (stat_result.st_dev, stat_result.st_ino)
+
+    # What the cursor carries. None is no cursor at all -- a recording that
+    # could not be read. A tuple whose first element is 0 and whose identity
+    # is (0, 0, 0, 0) is a recording that does not exist yet: a legitimate
+    # creation, read from the first byte. Anything else is the end of a file
+    # that is there, with its identity, and reason() checks the identity on
+    # the descriptor it reads so a replacement cannot pass for it.
+
+    _MISSING = (0, (0, 0, 0, 0))
+
+    def end(self):
+        """The cursor for the next submission, or None if there is none.
+
+        The cursor is the file's own end -- the position a line appended
+        next starts at, which is not necessarily its byte length (a file
+        whose last line has no newline is not ended) -- together with its
+        identity. An absent recording is a session that has not written a
+        turn yet: its creation is legitimate, so the cursor is the empty
+        file's own and reason() reads the first line written. A file that
+        cannot be read at all -- a permission error, a directory -- is a
+        failed read, not a fresh session, and yields no cursor rather than
+        a confident 0.
+        """
+
+        try:
+            stat_result = self.path.stat()
+        except FileNotFoundError:
+            return self._MISSING
+        except OSError:
+            return None
+
+        try:
+            with open(self.path, "rb") as handle:
+                fd_stat = os.fstat(handle.fileno())
+
+                if self._identity(fd_stat) != self._identity(stat_result):
+                    # The file changed between stat and open: no trustworthy
+                    # end to hand over.
+                    return None
+
+                handle.seek(0, os.SEEK_END)
+                position = handle.tell()
+        except OSError:
+            return None
+
+        return position, self._identity(fd_stat)
+
+    def reason(self, cursor):
+        """The reason a turn ended with, from the bytes after the cursor.
+
+        The cursor names the file it was taken from and the position it had
+        then, so the window is the bytes this submission's own turn appended
+        -- read up to the size the file has now -- and a later submission's
+        marker cannot appear in it. A file replaced, truncated or rewritten
+        under the cursor reads as no reason. Only one complete turn_end in
+        that window is taken; none if the window is ambiguous, holds a line
+        that is not a record, or carries a reason this reader does not know.
+        """
+
+        if cursor is None:
+            return None
+
+        if cursor == self._MISSING:
+            # A recording that did not exist when the cursor was taken: the
+            # file was created legitimately, so the window is everything from
+            # the first byte -- bounded by the size observed at read time, as
+            # for any other cursor. A replacement of a file that was there is
+            # caught by the identity check below, which this path skips only
+            # because there was no identity to carry.
+            start = 0
+            expected_identity = None
+        else:
+            start, expected_identity = cursor
+
+        try:
+            with open(self.path, "rb") as handle:
+                fd_stat = os.fstat(handle.fileno())
+
+                # The identity is verified on the descriptor that was read,
+                # not on the path that was named: a file swapped between the
+                # stat and the open cannot pass for the one meant. A cursor
+                # taken on an absent file carries no identity to check.
+
+                if expected_identity is not None and \
+                        self._identity(fd_stat) != expected_identity:
+                    return None
+
+                if fd_stat.st_size < start:
+                    # Truncated under the cursor: the marker is lost.
+                    return None
+
+                handle.seek(start)
+                tail = handle.read(fd_stat.st_size - start)
+        except OSError:
+            return None
+
+        if len(tail) != fd_stat.st_size - start:
+            # The window closed before the size read: a short read, so the
+            # last line may be half written. No reason rather than a stale
+            # or partial one.
+            return None
+
+        found = None
+
+        for line in tail.splitlines():
+            if not line.strip():
+                continue
+
+            try:
+                record = json.loads(line)
+            except (ValueError, UnicodeDecodeError):
+                # A line that is not a record: a partial write, or a file
+                # rewritten under the cursor. Either way, no reason to take.
+                return None
+
+            if record.get("kind") != "turn_end":
+                continue
+
+            if found is not None:
+                # Ambiguous: two markers for one submission.
+                return None
+
+            reason = record.get("terminal_reason")
+
+            if not isinstance(reason, str) or reason not in self.KNOWN_REASONS:
+                # Empty, absent, or a reason this reader does not know: the
+                # turn ended with no reason this reader may state.
+                return None
+
+            found = reason
+
+        return found
+
+
 class SpearProcess:
     """One spear-chat run on pipes, its console kept whole."""
 
-    def __init__(self, session_id, command, cwd, env, log_dir):
+    def __init__(self, session_id, command, cwd, env, log_dir, sink=None,
+                 group=None):
         self.session_id = session_id
+        self.group = group
         self.command = command
         self.cwd = str(cwd)
         self.started = time.time()
@@ -164,7 +359,21 @@ class SpearProcess:
         self.raw = ""
         self.prompts = 0
         self.sent = 0
+
+        # Where the session's turn recording stood when its last submitted
+        # turn was sent (and what that turn was), so the turn_end the
+        # session appends for it can be found -- and only that one.
+
+        self._pending = None
+        self._last_reason = None
         self.lock = threading.Condition()
+        self.tracker = bridge_events.TurnTracker(session_id, sink=sink, group=group)
+
+        # The turn recording, read for the reason the last submitted turn
+        # ended with; never written by the bridge.
+
+        self._turns = TurnRecording(log_dir / "turns.jsonl")
+
         self.console = open(log_dir / "console.log", "a", encoding="utf-8")
 
         # Its own process group, so an interrupt reaches the whole turn as
@@ -194,6 +403,10 @@ class SpearProcess:
                 self.prompts += (tail + text).count(PROMPT_MARK) - tail.count(PROMPT_MARK)
                 self.console.write(text)
                 self.console.flush()
+                # The reader is the first to see the prompt come back, and may
+                # be the only one: a turn may end with no call but it.
+
+                self._observe_locked()
                 self.lock.notify_all()
 
         self.process.wait()
@@ -201,6 +414,7 @@ class SpearProcess:
 
         with self.lock:
             self.console.close()
+            self._observe_locked()
             self.lock.notify_all()
 
     @property
@@ -215,6 +429,58 @@ class SpearProcess:
         # first prompt is the session being ready.
 
         return "idle" if self.prompts > self.sent else "running"
+
+    def _observe_locked(self):
+        """The state, and the end of the open turn whenever it has ended.
+
+        One call site for every thread that may see the turn leave 'running'
+        (the wait, the send, the stop, the reader at exit, the poll), and all
+        of them under the one lock, so the end of a turn is emitted once,
+        from whichever of them saw it first. A turn ends when its prompt
+        comes back ('idle'), or when the session stopped on it ('exited').
+        Nothing ends the session's first prompt: no turn was sent yet.
+        """
+        state = self.state()
+
+        if state == "idle":
+            self._turn_reason_locked(state)
+            self.tracker.finish(bridge_events.OUTCOME_IDLE)
+        elif state != "running":
+            # The session left on the open turn: the end is the interrupt
+            # the bridge marked for it, else the exit.
+
+            outcome = (bridge_events.OUTCOME_INTERRUPTED
+                       if self.tracker.marked_interrupted
+                       else bridge_events.OUTCOME_EXITED)
+            self.tracker.finish(outcome)
+
+        return state
+
+    def _turn_reason_locked(self, state):
+        """The reason of the turn that just ended, from the recording.
+
+        Only a turn_end the session appended after this submission's own
+        cursor: the number it carries must be the one the bridge submitted
+        (no joining by counting), and the file whole -- replaced, truncated
+        or ambiguous leaves the turn with no reason rather than a stale one.
+        A turn still running, or one that ended with no marker, gets none.
+        """
+        if state != "idle" or self._pending is None:
+            return None
+
+        reason = self._turns.reason(self._pending)
+
+        # Kept for as long as the session lives: the turn it answers for is
+        # over, and a question asked next has not earned a reason yet.
+
+        self._last_reason = reason
+        self._pending = None
+
+        return reason
+
+    def observe(self):
+        with self.lock:
+            return self._observe_locked()
 
     def send(self, message):
         if not self.alive:
@@ -231,10 +497,28 @@ class SpearProcess:
         # so it awaits no prompt of its own either.
 
         with self.lock:
-            busy = self.state() == "running"
+            # The send itself may be the first to see the turn end.
+
+            busy = self._observe_locked() == "running"
 
             if not busy:
+                # A message to an idle session is a submitted turn; one sent
+                # while a turn runs is its answer, and ends with it.
+
                 self.sent += 1
+                self.tracker.start_turn()
+
+                # The reason describe() showed belonged to a turn that is
+                # now closed by this submission: clear it before anything
+                # exposes it, so an open turn never shows a stale one.
+
+                self._last_reason = None
+
+                # The recording's end as this submission left it: only a
+                # turn_end appended after it belongs to this turn. One sent
+                # mid-turn changes nothing, and keeps the one before.
+
+                self._pending = self._turns.end()
 
             with open(self.inputs_file, "a", encoding="utf-8") as record:
                 record.write(json.dumps({
@@ -251,7 +535,7 @@ class SpearProcess:
         deadline = time.monotonic() + seconds
 
         with self.lock:
-            while self.state() == "running":
+            while self._observe_locked() == "running":
                 left = deadline - time.monotonic()
 
                 if left <= 0:
@@ -259,13 +543,20 @@ class SpearProcess:
 
                 self.lock.wait(min(left, 1.0))
 
-            return self.state()
+            return self._observe_locked()
 
     def text(self):
         with self.lock:
             return clean(self.raw)
 
     def interrupt(self):
+        # The mark rides the lock with the observation, so an interrupt
+        # either ends the turn it reached or marked nothing.
+
+        with self.lock:
+            if self.state() == "running":
+                self.tracker.mark_interrupted()
+
         if self.alive:
             os.killpg(self.process.pid, signal.SIGINT)
 
@@ -289,12 +580,97 @@ class SpearProcess:
             except subprocess.TimeoutExpired:
                 os.killpg(self.process.pid, signal.SIGKILL)
 
+        # The turn an interrupted or stopped session was on ends here.
+
+        self.observe()
+
     def describe(self):
+        # Additive: the tracker's observation of the turns -- how many
+        # opened, the last one's outcome, and any turn still open. A
+        # client that reads it (the local supervisor) verifies its own
+        # dispatch against it; one that does not (spear-connect watch,
+        # ChatGPT's tools/list consumers) sees more keys it ignores. An
+        # older bridge answers without them, and no existing key changes.
+
         return {"session": self.session_id, "state": self.state(),
                 "cwd": self.cwd, "command": self.command,
                 "started": time.strftime("%Y-%m-%dT%H:%M:%S",
                                          time.localtime(self.started)),
-                "messages_sent": self.sent, "console_chars": len(self.text())}
+                "messages_sent": self.sent, "console_chars": len(self.text()),
+                **({"group": self.group} if self.group else {}),
+                **({"last_terminal_reason": self._last_reason}
+                   if self._last_reason else {}),
+                **self.tracker.describe()}
+
+
+# ── the local supervisor over this bridge (SUP-MCP-01) ─────────────────
+#
+# The supervisor (docker/spear-supervisor -> client/cli/local_supervisor.py)
+# drives an explicit, finite, operator-authored plan over a bridge session,
+# one authorized item at a time. The bridge offers it two bounded tools:
+# supervisor_status, which reads the durable state, and supervisor_start,
+# which launches a named plan through the same launcher the operator's
+# terminal uses. No credential is ever accepted in a tool argument: the
+# reviewer and repair choices are explicit and validated here against the
+# bridge's own environment, and the OpenAI key, when a configuration names
+# one, reaches the supervisor only through the launcher's process
+# environment. The answer never carries the key, a token, the plan's text
+# or console output: the launcher's own stdout and log are what they are
+# (ids, states, counts), and the bridge's log names the tool, not arguments.
+
+SUPERVISOR_LAUNCHER = "/usr/local/bin/spear-supervisor"
+REVIEWERS = ("predicate", "local", "openai")
+REPAIRS = ("", "local", "openai")
+MAX_REVIEWER_WAIT = 10
+
+# What a supervisor status may carry from state.json: the durable document
+# the supervisor itself writes (ids, states, counts, reasons). Read here
+# rather than shelled out to, so the tool answers with one bounded read.
+
+
+def supervisor_alive(pid_file):
+    """The pid recorded in `pid_file`, while it still runs the supervisor.
+
+    The same discipline as spear-status and spear-supervisor's own
+    `alive()`: a recorded pid is ours only while it is alive and still
+    runs local_supervisor.py; a pid reused by another program is not
+    reported as one.
+    """
+    try:
+        pid = int(Path(pid_file).read_text(encoding="utf-8").strip())
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ")
+    except (ValueError, OSError):
+        return None
+
+    return pid if pid > 0 and b"local_supervisor.py" in cmdline else None
+
+
+def supervisor_state(state_dir):
+    """The persisted supervisor state, as ids, states and counts only."""
+    try:
+        record = json.loads((Path(state_dir) / "supervisor" / "state.json")
+                            .read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+    if not isinstance(record, dict):
+        return None
+
+    return {"controller": record.get("controller"),
+            "plan_fingerprint": str(record.get("plan_fingerprint") or "")[:16],
+            "session": record.get("session"),
+            "stop_reason": record.get("stop_reason"),
+            "items": [{"id": item.get("id"), "state": item.get("state"),
+                       "turn": item.get("turn"),
+                       "expected_turn": item.get("expected_turn")}
+                      for item in record.get("items") or ()
+                      if isinstance(item, dict)]}
+
+
+def supervisor_run_dir(env=None):
+    """The runtime directory the launcher records its supervisor pid in."""
+    return Path((env if env is not None else os.environ)
+                .get("SPEAR_SUPERVISOR_RUN", "/tmp/spear-supervisor"))
 
 
 class AuditReader:
@@ -413,6 +789,10 @@ TOOLS = (
                  "under a root the bridge serves. Default: the first root."},
          "args": {"type": "array", "items": {"type": "string"},
                   "description": "Extra spear-chat flags the operator allows."},
+         "group": {"type": "string", "description": (
+             "A supervision group the operator authorized: the end of each "
+             "turn of the session is then sent as a spear.turn.finished event "
+             "to the subscribers of that group.")},
          "wait_seconds": {"type": "integer", "minimum": 0, "maximum": MAX_WAIT}},
          "additionalProperties": False}},
     {"name": "send",
@@ -496,6 +876,43 @@ TOOLS = (
          "session": {"type": "string"}, "cursor": {"type": "integer"},
          "max_chars": {"type": "integer", "minimum": 1000, "maximum": MAX_CHARS}},
          "required": ["session"], "additionalProperties": False}},
+    {"name": "supervisor_status",
+     "description": (
+         "The local supervisor's state: whether one runs, its pid, and the "
+         "durable state of its plan -- controller state, stop reason and "
+         "each item's id, state and turn. Ids, states and counts only; never "
+         "the plan's text or any console output. A tool call with no "
+         "arguments."),
+     "inputSchema": {"type": "object", "properties": {},
+                     "additionalProperties": False}},
+    {"name": "supervisor_start",
+     "description": (
+         "Start the local supervisor over an explicit, finite, "
+         "operator-authored plan: the same launcher an operator's terminal "
+         "uses (spear-supervisor start). The plan names the worker session; "
+         "it must exist on this machine and pass the supervisor's own plan "
+         "validation. The reviewer is an explicit choice -- 'predicate' "
+         "(the plan's own acceptance predicates), 'local' (the operator's "
+         "loopback endpoint) or 'openai' (the separate API provider) -- and "
+         "is checked against this machine's configuration, never defaulted. "
+         "No credential may be given here: an 'openai' reviewer needs the "
+         "key in the bridge's own environment. Refused while another "
+         "supervisor runs. The answer carries the worker session, the "
+         "plan's fingerprint and the item count -- never the plan's text."),
+     "inputSchema": {"type": "object", "properties": {
+         "plan_path": {"type": "string", "description": "Absolute path to the "
+                 "operator's plan JSON document."},
+         "reviewer": {"enum": ["predicate", "local", "openai"],
+                      "description": "Who judges a finished turn; explicit, "
+                      "never defaulted."},
+         "repair": {"enum": ["local", "openai"],
+                    "description": "The bounded-recovery repair architect, a "
+                    "separate explicit choice; absent means no retry is ever "
+                    "requested."},
+         "interval": {"type": "integer", "minimum": 1, "maximum": MAX_REVIEWER_WAIT,
+                      "description": "Seconds between the supervisor's polls "
+                      "(default 5)."}},
+         "required": ["plan_path", "reviewer"], "additionalProperties": False}},
 )
 
 
@@ -528,6 +945,10 @@ ANNOTATIONS = {
     "result": ("SPEAR stored result", _READER),
     "trace": ("SPEAR runtime trace", _READER),
     "model_turns": ("SPEAR model turns", _READER),
+    "supervisor_status": ("Supervisor state", _READER),
+    "supervisor_start": ("Start the local supervisor", {
+        "readOnlyHint": False, "destructiveHint": False,
+        "idempotentHint": False, "openWorldHint": False}),
 }
 TOOLS = tuple({**tool, "title": ANNOTATIONS[tool["name"]][0],
                "annotations": dict(ANNOTATIONS[tool["name"]][1])}
@@ -539,17 +960,40 @@ class Bridge:
     """The tools, over the sessions this bridge started."""
 
     def __init__(self, *, launcher, roots, state_dir, log_root,
-                 spear_args=(), allowed=DEFAULT_ALLOWED, env=None, thinking=None):
+                 spear_args=(), allowed=DEFAULT_ALLOWED, env=None, thinking=None,
+                 event_sink=None, event_service=None):
         self.launcher = str(launcher)
         self.thinking = thinking
         self.roots = [Path(root).resolve() for root in roots]
+        self.state_dir = Path(state_dir)
         self.audit = AuditReader(state_dir)
         self.log_root = Path(log_root)
         self.spear_args = list(spear_args)
         self.allowed = set(allowed)
         self.env = dict(os.environ if env is None else env)
+        # Each completion event goes to the MCP event service, which delivers
+        # it to the subscribers of the session's group, and to a sink a test
+        # may give. Both are called under the session's lock: neither blocks.
+
+        self.event_service = event_service
+        self.groups = event_service.groups if event_service else frozenset()
+        sinks = [sink for sink in (event_sink, event_service and event_service.publish)
+                 if sink]
+        self.event_sink = (None if not sinks else sinks[0] if len(sinks) == 1
+                           else lambda event: [sink(event) for sink in sinks])
         self.sessions = {}
         self.lock = threading.Lock()
+
+        if event_service:
+            event_service.attach(self.session_group)
+
+    def session_group(self, session_id):
+        """The supervision group of a live session of this bridge, or None."""
+
+        with self.lock:
+            process = self.sessions.get(session_id)
+
+        return process.group if process is not None and process.alive else None
 
     def _session(self, arguments):
         name = arguments.get("session")
@@ -619,6 +1063,14 @@ class Bridge:
     # ── the tools ──
 
     def start_session(self, arguments):
+        group = arguments.get("group")
+
+        if group is not None and group not in self.groups:
+            raise ToolError(f"group {str(group)[:64]!r} is not a supervision group "
+                            "the operator authorized"
+                            + (f" (authorized: {', '.join(sorted(self.groups))})"
+                               if self.groups else " (none is: events are off)"))
+
         cwd = self._cwd(arguments.get("cwd"))
         command = [self.launcher, *self.spear_args, *self._args(arguments.get("args"))]
         session_id = uuid.uuid4().hex[:12]
@@ -633,9 +1085,15 @@ class Bridge:
 
         env.update({"PYTHONUNBUFFERED": "1", "SPEAR_TRACE": "1",
                     "SPEAR_TRACE_FILE": str(log_dir / "trace.jsonl"),
-                    "SPEAR_RECORD_TURNS": str(log_dir / "turns.jsonl")})
+                    "SPEAR_RECORD_TURNS": str(log_dir / "turns.jsonl"),
+                    "SPEAR_BRIDGE_SESSION": session_id})
+
+        if group:
+            env["SPEAR_BRIDGE_GROUP"] = group
+
         env.update(self._thinking_env(env))
-        process = SpearProcess(session_id, command, cwd, env, log_dir)
+        process = SpearProcess(session_id, command, cwd, env, log_dir,
+                               sink=self.event_sink, group=group)
 
         with self.lock:
             self.sessions[session_id] = process
@@ -711,6 +1169,19 @@ class Bridge:
 
         return {"bridge_sessions": mine, "audit_sessions": self.audit.list()}
 
+    def events(self):
+        """The completion events of the bridge's sessions: a recent window,
+        per session, as the trackers keep them."""
+        out = []
+
+        with self.lock:
+            trackers = [process.tracker for process in self.sessions.values()]
+
+        for tracker in trackers:
+            out.extend(tracker.events())
+
+        return out
+
     def tool_results(self, arguments):
         recorded = [self.audit.tool_results(audit_id)
                     for audit_id in self._audit_ids(arguments)]
@@ -722,8 +1193,28 @@ class Bridge:
 
         for audit_id in self._audit_ids(arguments):
             snapshot = self.audit.snapshot(audit_id)
+            # The model's conversation may append tool output to the user
+            # message. The immutable TASK_STARTED event records the actual
+            # request before any such augmentation.
+            task_id = snapshot.get("task_id")
+            state = snapshot.get("working_state") or {}
+            events = [event for event in state.get("events") or ()
+                      if isinstance(event, dict)
+                      and event.get("event_type") == "task_started"]
+            original_request = None
+            if (snapshot.get("session_id") == audit_id
+                    and isinstance(task_id, str) and task_id
+                    and state.get("task_id") == task_id and len(events) == 1):
+                event = events[0]
+                data = event.get("data") or {}
+                objective = data.get("objective") if isinstance(data, dict) else None
+                if (event.get("source") == "user"
+                        and event.get("task_id") == task_id
+                        and isinstance(objective, str) and objective.strip()):
+                    original_request = objective
             out.append({"audit_session": audit_id,
-                        "task_id": snapshot.get("task_id"),
+                        "task_id": task_id,
+                        "original_request": original_request,
                         "conversation": snapshot.get("conversation") or []})
 
         return _paged_json(out, arguments)
@@ -733,6 +1224,225 @@ class Bridge:
                                arguments.get("cursor", 0), _limit(arguments))
 
         return {"result": text, "cursor": end, "more": more}
+
+    # ── the local supervisor (SUP-MCP-01) ──
+
+    def _plan(self, arguments):
+        """The operator's plan document: an explicit path, read and validated.
+
+        Only the launcher is asked to run it; what the bridge needs for the
+        checks below is the plan's session and shape, which the supervisor
+        module's own validation states (the same code the CLI and the
+        launcher run). The plan's text never appears in the answer.
+        """
+        requested = arguments.get("plan_path")
+
+        if not isinstance(requested, str) or not requested.strip():
+            raise ToolError("supervisor_start needs plan_path: the explicit, "
+                            "finite, operator-authored plan JSON document")
+
+        path = Path(requested).expanduser().resolve()
+
+        if not path.is_file():
+            raise ToolError(f"the plan {path} does not exist")
+
+        try:
+            from cli import local_supervisor
+        except ImportError as exc:  # pragma: no cover -- shipped together
+            raise ToolError(f"the supervisor is not available: {exc}") from exc
+
+        try:
+            plan = local_supervisor.validate_plan(
+                json.loads(path.read_text(encoding="utf-8")))
+        except (ValueError, local_supervisor.PlanError) as exc:
+            raise ToolError(f"the plan {path} is not a runnable plan: {exc}")
+
+        return path, plan
+
+    def _reviewer(self, arguments):
+        """The explicit reviewer choice, checked against this bridge's own
+        configuration. The caller may only SELECT -- a configuration the
+        environment does not hold is refused here, never filled in, never
+        silently switched. The OpenAI key is read from this process's
+        environment when and only when the operator's configuration names
+        it, and reaches the supervisor only through the launcher's env."""
+        reviewer = arguments.get("reviewer")
+
+        if reviewer not in REVIEWERS:
+            raise ToolError(f"reviewer must be one of {REVIEWERS}, explicitly "
+                            "named; there is no default")
+
+        env = self.env
+        api_base = (env.get("SPEAR_API_BASE") or "").strip()
+        model = (env.get("SPEAR_MODEL_NAME")
+                 or env.get("SPEAR_SUPERVISOR_OPENAI_MODEL") or "").strip()
+        key = (env.get("SPEAR_SUPERVISOR_OPENAI_API_KEY") or "").strip()
+
+        if reviewer == "local":
+            # The operator's own loopback endpoint: never a default, never
+            # a remote host. Checked here as the reviewer module checks it,
+            # before anything launches.
+            if not api_base or not model:
+                raise ToolError("the reviewer 'local' needs the bridge's own "
+                                "configuration: SPEAR_API_BASE and "
+                                "SPEAR_MODEL_NAME are not both set")
+
+            from cli import local_supervisor_review as review
+
+            try:
+                review.validate_endpoint(api_base, model)
+            except review.ReviewConfigError as exc:
+                raise ToolError(f"the reviewer 'local' is not configurable: {exc}")
+
+            return reviewer, {"SPEAR_API_BASE": api_base,
+                              "SPEAR_MODEL_NAME": model}
+
+        if reviewer == "openai":
+            # A separate, explicitly selected provider: the model must be
+            # named and the key must be in the bridge's environment. The
+            # key is never a tool argument and never echoed; it travels to
+            # the supervisor only through the launcher's process env.
+            if not model:
+                raise ToolError("the reviewer 'openai' needs SPEAR_SUPERVISOR_"
+                                "OPENAI_MODEL in the bridge's environment: "
+                                "there is no default model")
+
+            if not key:
+                raise ToolError("the reviewer 'openai' needs "
+                                "SPEAR_SUPERVISOR_OPENAI_API_KEY in the "
+                                "bridge's environment: the key is the "
+                                "operator's, set where the bridge runs; it "
+                                "is never accepted in a tool argument")
+
+            return reviewer, {"SPEAR_SUPERVISOR_OPENAI_MODEL": model}
+
+        return reviewer, {}
+
+    def _repair(self, arguments):
+        """The bounded-recovery repair architect: a separate explicit
+        choice, never implied by the reviewer's. Same configuration rules."""
+        repair = arguments.get("repair") or ""
+
+        if repair not in REPAIRS:
+            raise ToolError(f"repair must be one of {REPAIRS} (absent or "
+                            "'local' or 'openai'); there is no default")
+
+        if not repair:
+            return repair, {}
+
+        env = self.env
+        api_base = (env.get("SPEAR_API_BASE") or "").strip()
+        model = (env.get("SPEAR_MODEL_NAME")
+                 or env.get("SPEAR_SUPERVISOR_OPENAI_MODEL") or "").strip()
+        key = (env.get("SPEAR_SUPERVISOR_OPENAI_API_KEY") or "").strip()
+
+        if repair == "local":
+            if not api_base or not model:
+                raise ToolError("the repair architect 'local' needs the "
+                                "bridge's own configuration: SPEAR_API_BASE "
+                                "and SPEAR_MODEL_NAME are not both set")
+
+            return repair, {"SPEAR_API_BASE": api_base,
+                            "SPEAR_MODEL_NAME": model}
+
+        if not model:
+            raise ToolError("the repair architect 'openai' needs "
+                            "SPEAR_SUPERVISOR_OPENAI_MODEL in the bridge's "
+                            "environment: there is no default model")
+
+        if not key:
+            raise ToolError("the repair architect 'openai' needs "
+                            "SPEAR_SUPERVISOR_OPENAI_API_KEY in the bridge's "
+                            "environment: it is never accepted in a tool "
+                            "argument")
+
+        return repair, {"SPEAR_SUPERVISOR_OPENAI_MODEL": model}
+
+    def _launcher(self, env):
+        """The launcher's own environment, the bridge's plus the caller's.
+
+        A launch from the bridge must not carry the bridge's own secret or
+        event plumbing into the supervisor process: the supervisor reads
+        the token from the state file, exactly as the operator's terminal
+        launch does. SPEAR_BRIDGE_TOKEN is popped; the state directory the
+        launcher defaults to is this bridge's, and the URL the supervisor
+        reads is this bridge's loopback endpoint.
+        """
+        launch_env = dict(self.env)
+
+        launch_env.pop("SPEAR_BRIDGE_TOKEN", None)
+        launch_env.update(env)
+        launch_env.setdefault("SPEAR_STATE_DIR", str(self.state_dir))
+        launch_env.setdefault("SPEAR_SUPERVISOR_RUN",
+                              str(supervisor_run_dir(self.env)))
+
+        return launch_env
+
+    def _supervisor_start(self, arguments, *, launcher=None):
+        from cli import local_supervisor
+
+        plan_path, plan = self._plan(arguments)
+        reviewer, reviewer_env = self._reviewer(arguments)
+        repair, repair_env = self._repair(arguments)
+        launcher = launcher or SUPERVISOR_LAUNCHER
+
+        if not Path(launcher).is_file():
+            raise ToolError(f"the supervisor launcher {launcher} is not in "
+                            "this image")
+
+        # One supervisor at a time: the recorded pid, while it still runs
+        # the supervisor, is a running one. The launcher's own check
+        # (supervisor_pid) and the supervisor's locks are the enforcement;
+        # this is the same refusal at the tool's own door.
+
+        pid_file = supervisor_run_dir(self.env) / "supervisor.pid"
+
+        if supervisor_alive(pid_file) is not None:
+            raise ToolError("a supervisor already runs: stop it first "
+                            "(spear-supervisor stop), or read supervisor_status")
+
+        command = [launcher, "start", "--plan", str(plan_path),
+                   "--worker", plan["session"],
+                   "--reviewer", reviewer, "--interval",
+                   str(min(MAX_REVIEWER_WAIT, int(arguments.get("interval", 5))))]
+
+        if repair:
+            command += ["--repair", repair]
+
+        # The launcher's stdout is what it says (a started pid, a refusal)
+        # and its stderr what it warns: bounded, and what the operator's
+        # terminal sees. The answer carries neither the plan's text nor
+        # any environment: the key, when one was configured, stays in the
+        # child's environment only.
+
+        env = self._launcher({**reviewer_env, **repair_env})
+        done = subprocess.run(command, cwd=str(self.roots[0]) if self.roots else None,
+                              env=env, capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, timeout=60, check=False)
+        stdout = (done.stdout or "").strip()[-2000:]
+        stderr = (done.stderr or "").strip()[-2000:]
+
+        if done.returncode != 0:
+            raise ToolError(f"the supervisor refused to start "
+                            f"(exit {done.returncode}): {stderr or stdout}")
+
+        started = supervisor_alive(pid_file)
+
+        return {"state": "started" if started else "unknown",
+                "pid": started, "session": plan["session"],
+                "plan_fingerprint": local_supervisor.plan_fingerprint(plan)[:16],
+                "reviewer": reviewer, "repair": repair or None,
+                "items": len(plan["items"]), "output": stdout}
+
+    def supervisor_start(self, arguments):
+        return self._supervisor_start(arguments)
+
+    def supervisor_status(self, arguments):
+        pid_file = supervisor_run_dir(self.env) / "supervisor.pid"
+        pid = supervisor_alive(pid_file)
+
+        return {"running": pid is not None, "pid": pid,
+                "state": supervisor_state(self.state_dir)}
 
     def _session_file(self, arguments, attribute):
         process = self._session(arguments)
@@ -769,6 +1479,9 @@ class Bridge:
         for process in running:
             process.stop(grace=5)
 
+        if self.event_service:
+            self.event_service.close()
+
 
 def _limit(arguments):
     return max(1000, min(int(arguments.get("max_chars", DEFAULT_CHARS)), MAX_CHARS))
@@ -788,6 +1501,24 @@ INSTRUCTIONS = (
     "state is 'running'. A question SPEAR asks mid-turn is answered with send. "
     "tool_results, model_turns and transcript give every intermediate step in "
     "full; follow 'cursor' while 'more'.")
+EVENTS_INSTRUCTIONS = (
+    " Events: start_session with a supervision group, and subscribe to "
+    "spear.turn.finished for that group: each turn's end is delivered without "
+    "polling. The event carries no console; read it with read_output.")
+
+
+def instructions(bridge):
+    return INSTRUCTIONS + (EVENTS_INSTRUCTIONS if _events(bridge) else "")
+
+
+def _events(bridge):
+    return getattr(bridge, "event_service", None)
+
+
+def capabilities(bridge):
+    service = _events(bridge)
+
+    return {"tools": {}, **(service.capabilities() if service else {})}
 
 
 class Reply:
@@ -848,8 +1579,20 @@ def _era(method, header_version, meta_version):
     return "modern", header_version
 
 
-def respond(bridge, message, headers):
-    """The Reply to one JSON-RPC message posted with `headers` (lower-cased)."""
+# The fixed categories the safe exchange log may name for a refused
+# events/subscribe: the three reasons this bridge itself rejects with, and
+# nothing derived from a request.
+
+_DENIAL_CATEGORIES = {
+    "an authenticated principal is required": "principal_required",
+    "not a supervision group the operator authorized": "group_not_authorized",
+    "not a supervised session of this group": "session_not_in_group",
+}
+
+
+def respond(bridge, message, headers, principal=None):
+    """The Reply to one JSON-RPC message posted with `headers` (lower-cased),
+    by the authenticated `principal` (None: no event subscription)."""
 
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
         return Reply(400, _error(None, INVALID_REQUEST, "not a JSON-RPC 2.0 message"),
@@ -892,7 +1635,7 @@ def respond(bridge, message, headers):
             if absent]
         log["lenient"] = ",".join(missing) or None
 
-    reply = _dispatch(bridge, method, ident, params, era == "modern", log)
+    reply = _dispatch(bridge, method, ident, params, era == "modern", log, principal)
     code = reply.get("error", {}).get("code") if "error" in reply else None
 
     if code is None:
@@ -931,7 +1674,8 @@ def _modern_failure(method, params, headers, header_version, meta_version):
 
     named = headers.get("mcp-name")
 
-    if named is not None and method == "tools/call" \
+    if named is not None \
+            and (method == "tools/call" or method in bridge_subscriptions.NAMED_METHODS) \
             and _header_value(named) != params.get("name"):
         return (HEADER_MISMATCH, "Header mismatch: Mcp-Name header does not "
                 "match the body name")
@@ -939,21 +1683,43 @@ def _modern_failure(method, params, headers, header_version, meta_version):
     return None
 
 
-def _dispatch(bridge, method, ident, params, modern, log):
+def _dispatch(bridge, method, ident, params, modern, log, principal=None):
     if method == "initialize":
         asked = params.get("protocolVersion")
         version = asked if asked in LEGACY_VERSIONS else LEGACY_VERSIONS[0]
         log["version"] = version
 
         return _result(ident, {
-            "protocolVersion": version, "capabilities": {"tools": {}},
-            "serverInfo": SERVER_INFO, "instructions": INSTRUCTIONS}, False)
+            "protocolVersion": version, "capabilities": capabilities(bridge),
+            "serverInfo": SERVER_INFO, "instructions": instructions(bridge)}, False)
 
     if method == "server/discover":
         return _result(ident, {
             "supportedVersions": list(SUPPORTED_VERSIONS),
-            "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS,
+            "capabilities": capabilities(bridge), "instructions": instructions(bridge),
             "ttlMs": LIST_TTL_MS, "cacheScope": "public"}, True)
+
+    # Without the service, events/* is an unknown method, as the extension
+    # asks of a server that does not offer it.
+
+    if method in bridge_subscriptions.METHODS and _events(bridge):
+        log["event"] = _printable(params.get("name"))
+
+        try:
+            return _result(ident, _events(bridge).handle(method, params, principal),
+                           modern)
+        except bridge_subscriptions.EventError as exc:
+            # The safe log learns which refusal this was, from a fixed
+            # allowlist of the known reasons only: never the request, its
+            # arguments, the data or any reason of our own making.
+
+            if exc.code == bridge_subscriptions.FORBIDDEN \
+                    and method == "events/subscribe":
+                reason = exc.data.get("reason") if isinstance(exc.data, dict) \
+                    else None
+                log["deny"] = _DENIAL_CATEGORIES.get(reason, "unknown")
+
+            return _error(ident, exc.code, exc.message, exc.data)
 
     if method == "ping":
         return _result(ident, {}, modern)
@@ -1043,6 +1809,7 @@ def _accepts_json(headers):
 
 def make_handler(bridge, token, origins=DEFAULT_ORIGINS):
     allowed_origins = {origin.rstrip("/").lower() for origin in origins}
+    principal = bridge_subscriptions.principal_for(token)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -1176,7 +1943,7 @@ def make_handler(bridge, token, origins=DEFAULT_ORIGINS):
             if isinstance(message, list):
                 self._answer(self._batch(message, headers), started)
             else:
-                self._answer(respond(bridge, message, headers), started)
+                self._answer(respond(bridge, message, headers, principal), started)
 
         def _batch(self, messages, headers):
             # Only 2025-03-26 allowed a batch; a later version is one message
@@ -1188,7 +1955,7 @@ def make_handler(bridge, token, origins=DEFAULT_ORIGINS):
                                          "a batch is not allowed at this version"),
                              rpc=INVALID_REQUEST, method="batch")
 
-            replies = [respond(bridge, m, headers) for m in messages]
+            replies = [respond(bridge, m, headers, principal) for m in messages]
             bodies = [r.body for r in replies if r.status != 202 and r.body]
 
             return Reply(200 if bodies else 202, bodies or None, era="legacy",
@@ -1214,6 +1981,52 @@ def load_token(path):
             stream.write(token + "\n")
 
     return token
+
+
+def event_groups(given, path):
+    """The supervision groups the operator authorized: --event-group, and one
+    per line of <state>/bridge/event-groups, the file that keeps them across
+    restarts. None of them: events are off."""
+
+    groups = set(given)
+
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        lines = []
+
+    groups.update(line.strip() for line in lines
+                  if line.strip() and not line.lstrip().startswith("#"))
+    wrong = sorted(group for group in groups
+                   if not bridge_subscriptions.GROUP.match(group))
+
+    if wrong:
+        raise ValueError(f"not a group name: {', '.join(wrong)}")
+
+    return groups
+
+
+def event_service(groups, state_dir, token, options):
+    """The MCP event service, or None when no group is authorized."""
+
+    if not groups:
+        return None
+
+    context = None
+
+    if options.event_ca_file:
+        import ssl
+
+        context = ssl.create_default_context(cafile=options.event_ca_file)
+
+    transport = bridge_webhooks.Transport(
+        allow_private=options.event_allow_private, context=context,
+        hosts=options.event_callback_host)
+
+    return bridge_subscriptions.EventService(
+        groups=groups, path=state_dir / "bridge" / "events" / "subscriptions.json",
+        principal=bridge_subscriptions.principal_for(token), transport=transport,
+        callback_hosts=options.event_callback_host)
 
 
 def operator_thinking(profile, budget, environ=None):
@@ -1249,6 +2062,20 @@ def main(argv=None):
                         help="reasoning tokens per model call, with --thinking bounded")
     parser.add_argument("--new-token", action="store_true",
                         help="replace the stored token (invalidates the old URL)")
+    parser.add_argument("--event-group", action="append", default=[],
+                        help="a supervision group whose turn ends are offered "
+                             "as MCP events (repeatable; also read from "
+                             "<state>/bridge/event-groups)")
+    parser.add_argument("--event-callback-host", action="append", default=[],
+                        help="a host webhook callbacks may go to (repeatable; "
+                             "'.example.com' for its subdomains; default: any "
+                             "public host)")
+    parser.add_argument("--event-allow-private", action="store_true",
+                        help="test receivers only: allow callbacks to private "
+                             "and loopback addresses")
+    parser.add_argument("--event-ca-file",
+                        help="test receivers only: the CA their certificate is "
+                             "checked against")
     options = parser.parse_args(argv)
 
     try:
@@ -1265,11 +2092,18 @@ def main(argv=None):
     token = os.environ.get("SPEAR_BRIDGE_TOKEN") or load_token(token_file)
     token_origin = ("SPEAR_BRIDGE_TOKEN" if os.environ.get("SPEAR_BRIDGE_TOKEN")
                     else token_file)
+
+    try:
+        groups = event_groups(options.event_group, state_dir / "bridge" / "event-groups")
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    events = event_service(groups, state_dir, token, options)
     bridge = Bridge(launcher=options.launcher, roots=options.root or [os.getcwd()],
                     state_dir=state_dir, log_root=state_dir / "bridge" / "sessions",
                     spear_args=options.spear_arg,
                     allowed=options.allow_arg if options.allow_arg is not None
-                    else DEFAULT_ALLOWED, thinking=thinking)
+                    else DEFAULT_ALLOWED, thinking=thinking, event_service=events)
     server = ThreadingHTTPServer((options.host, options.port), make_handler(
         bridge, token, DEFAULT_ORIGINS + tuple(options.allow_origin)))
     server.daemon_threads = True
@@ -1280,6 +2114,9 @@ def main(argv=None):
     print(f"  roots      : {', '.join(map(str, bridge.roots))}")
     print(f"  state      : {state_dir}")
     print(f"  thinking   : {thinking.describe()}")
+    print(f"  events     : {', '.join(sorted(groups)) if groups else 'off'}"
+          + (" (private callbacks allowed: test only)"
+             if events and options.event_allow_private else ""))
     print("  For ChatGPT, expose this port through an HTTPS tunnel and add "
           "https://<tunnel>/mcp/<token> as a connector (no authentication).")
     sys.stdout.flush()

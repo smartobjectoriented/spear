@@ -110,6 +110,12 @@ class AgentContext:
     #: changed, by any tool (completion.timeline), once judged.
     core_source_epoch: int | None = None
     core_source_changed: tuple[str, ...] = ()
+    #: The verdicts of this turn's mutations whose effect was not verified
+    #: ("partial", "unverified", "failed", "recovery_failed"), in call order.
+    #: A turn carrying any of these is never a verified completion, however
+    #: its checks went: what landed was never shown to be the change asked
+    #: for. Set by the core path as it records; read by the completion gate.
+    failed_effects: tuple[str, ...] = ()
     #: A MIXED turn's project-side normative configuration: the project spec
     #: holding `normative_checks` / `normative_applicability`, where it was
     #: declared, and the confined runner a bound check runs through,

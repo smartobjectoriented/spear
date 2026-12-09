@@ -63,6 +63,18 @@ class LookingIsNotVerifying(unittest.TestCase):
         self.assertIn("no build, no test, no lint",
                       unverified_write_note(log))
 
+    def test_a_here_document_body_is_not_a_build(self):
+        log = [EDIT, bash("cat > notes.txt <<'EOF'\\nmake\\npytest\\nEOF")]
+
+        self.assertEqual(_verification_runs(log), [])
+        self.assertIn("no build, no test, no lint", unverified_write_note(log))
+
+    def test_a_build_after_a_here_document_still_counts(self):
+        log = [EDIT, bash("cat > notes.txt <<'EOF'\\nx\\nEOF\\nmake", "built")]
+
+        self.assertEqual(len(_verification_runs(log)), 1)
+        self.assertEqual(unverified_write_note(log), "")
+
     def test_a_passing_build_says_nothing(self):
         log = [EDIT, bash("cmake --build build/host", "[100%] Built target v492c")]
 

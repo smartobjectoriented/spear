@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from models.model_backend import ToolResultBlock
 from runtime.cancellation import NEVER_CANCELLED
-from harness.tool_primitives import ExecutionMode
+from harness.tool_primitives import ExecutionMode, PathPolicyError
 from runtime.tracing import new_action_id, new_task_id
 from runtime.agent_runtime import AgentRuntime
 from runtime.session_store import SessionEventType
@@ -18,9 +18,10 @@ from harness.tool_router import (
 from cli import session_workspace
 from cli.chat_settings import RESULT_STORE, STANDARD_TOOL_SERVICE, TRACE
 from cli.session_workspace import (
-    _ROUTER_MUTATION_DENIALS, _capture_checkpoint_path, _record_mutation,
-    announce_router_refusal, audit_denied_mutation, audit_mutation_result,
+    _ROUTER_MUTATION_DENIALS, _capture_checkpoint_path,
+    announce_router_refusal, audit_denied_mutation,
     authorize_mutation, resolve_path, run_cmd_result, safe_mode_refusal,
+    verify_write,
 )
 from cli.terminal_ui import (
     C_ACCENT, C_BOLD, C_RST, C_TOOL, LIVENESS, tool_result, tool_step,
@@ -28,7 +29,7 @@ from cli.terminal_ui import (
 )
 from cli.tool_handlers import (
     NETWORK_ENABLED, SANDBOX_DOWN, WORK_PHASE, _classified_handler_result,
-    _registered_append_file, _registered_command, _registered_delete_file,
+    _effect_metadata, _registered_append_file, _registered_command, _registered_delete_file,
     _registered_edit_file, _registered_fetch_url, _registered_plan_change,
     _registered_remember, _registered_save_skill,
     _registered_search_corpus, _registered_search_history,
@@ -47,6 +48,27 @@ _CORE_LABELS = {"read_file": "Read", "search_files": "Search", "patch": "Update"
                 "write_file": "Write", "delete_file": "Delete", "terminal": "Terminal"}
 
 
+class _HarnessStep:
+    """Enter a named harness step on the liveness clock, so the watchdog
+    judges it by its own allowance and names it if it overruns. The task id
+    travels with the step, so an overrun's trace notice names the turn it
+    interrupted -- not whatever turn happened to open a step last."""
+
+    def __init__(self, liveness, name, task_id):
+        self.liveness = liveness
+        self.name = name
+        self.task_id = task_id
+        self.context = None
+
+    def __enter__(self):
+        self.context = self.liveness.harness_step(
+            self.name, task_id=self.task_id)
+        return self.context.__enter__()
+
+    def __exit__(self, *exc):
+        return self.context.__exit__(*exc)
+
+
 def _core_summary(name, arguments):
     if name == "terminal":
         return str(arguments.get("command") or "")
@@ -60,9 +82,34 @@ def coding_host(agent_context, cache, record):
     from harness.control_plane import SpearHost
     from agent.host import CommandOutcome
 
-    # Where the terminal call last authorized runs, for the command it runs.
+    # Where the terminal call last authorized runs, for the command it runs,
+    # and what the last command run was seen to write, for its record.
 
     command_cwd = [None]
+    written = [None]
+    # The observed effect of the mutation the current call ran, as the
+    # record metadata _effect_metadata() gives it. The core runs one call at
+    # a time, authorize -> port -> after_tool, so one slot, emptied when a
+    # call starts and when its record is taken, can never hand one call's
+    # effect to another: a refused or interrupted call leaves it empty.
+    call_effect = {}
+    # Calls this turn let run, against the turn's max_tool_actions. The core
+    # checks its bound only between model rounds, so a batch could overrun
+    # it; refusing here stops the call before any side effect.
+    executed = [0]
+    # The same lines or search, whichever tool asks again for them
+    # (observation_ledger); what the current call would observe, if anything.
+    from harness import observation_ledger
+
+    ledger = observation_ledger.Ledger()
+
+    # The core's model loop reads this to redirect a circling turn: a turn
+    # that re-observes the same ground without changing anything is sent
+    # back to the evidence it already holds and asked to make the edit or
+    # run the change, not to observe again.
+    cache["observation_ledger"] = ledger
+
+    observing = [None]
 
     def context():
         return _execution_context(agent_context, cache,
@@ -70,21 +117,86 @@ def coding_host(agent_context, cache, record):
                                   cancellation=getattr(agent_context, "cancellation", None),
                                   phase_ledger=getattr(agent_context, "work_phase", None))
 
+    def step(name):
+        """Mark a piece of the harness's own work -- authorization, a write,
+        a delete, the post-tool evidence -- as in flight, so the watchdog
+        judges it by its own allowance and names it if it overruns. The turn
+        threshold alone read a 1,106 s scope check as provider silence and
+        cancelled the turn with a message that pointed at the model."""
+
+        return _HarnessStep(LIVENESS, name,
+                            getattr(agent_context, "task_id", None))
+
     def authorize(name, arguments, cwd=None):
         tool_step(_CORE_LABELS.get(name, name), _core_summary(name, arguments),
                   color=C_ACCENT if name in ("patch", "write_file", "delete_file") else C_TOOL)
-        ctx = context()
 
-        if cwd:
-            ctx.metadata = {**ctx.metadata, "command_cwd": cwd}
+        with step("authorize"):
+            ctx = context()
 
-        if name == "terminal":
-            command_cwd[0] = cwd
+            if cwd:
+                start = (session_workspace.session_start(cwd)[0]
+                         if name == "terminal" else cwd)
+                ctx.metadata = {**ctx.metadata, "command_cwd": start}
 
-        return TOOL_ROUTER.authorize(ctx, name, arguments)
+            if name == "terminal":
+                command_cwd[0] = cwd
+
+            call_effect.clear()
+            observing[0] = None
+            limit = getattr(agent_context, "max_tool_actions", 0) or 0
+
+            if limit and executed[0] >= limit:
+                observer = getattr(agent_context, "observer", None)
+
+                if observer is not None:
+                    observer.notice("tool_budget_refused", {
+                        "tool": name, "executed": executed[0], "limit": limit})
+
+                return (f"the turn's tool budget is spent: {executed[0]} of "
+                        f"{limit} calls ran. Nothing more runs this turn; "
+                        f"stop calling tools and give the handoff: what is "
+                        f"done, what remains, and the next step.")
+
+            refusal = TOOL_ROUTER.authorize(ctx, name, arguments)
+
+            if refusal is not None:
+                return refusal
+
+            keys = observation_ledger.observations(
+                name, arguments, cwd=cwd or str(session_workspace.WORKSPACE.root),
+                resolve=lambda path: resolve(path, "read"), generation=ledger.generation)
+            repeated = ledger.refusal(keys)
+
+            if repeated:
+                # The turn asked for ground it already holds. That counts
+                # towards the circling redirect like any other stale
+                # observation: a turn whose requests keep being refused for
+                # unchanged targets is sent back to the evidence it has.
+                ledger.refused()
+
+                return repeated
+
+            observing[0] = keys
+
+            if keys:
+                ledger.observed(keys, name if name != "terminal"
+                                else str(arguments.get("command")).split()[0])
+            executed[0] += 1
+
+            return None
 
     def resolve(path, purpose):
-        return str(resolve_path(path))
+        try:
+            return str(resolve_path(path))
+        except PathPolicyError:
+            outside = (session_workspace.outside_read(path)
+                       if purpose in ("read", "workdir") else None)
+
+            if outside is None:
+                raise
+
+            return outside
 
     def write(resolved, content, action):
         label = _workspace_label(Path(resolved))
@@ -114,38 +226,48 @@ def coding_host(agent_context, cache, record):
 
         from harness import control_overrides
 
-        try:
-            with open(resolved, encoding="utf-8", errors="replace") as handle:
-                before = handle.read()
-        except OSError:
-            before = ""
+        with step("write"):
+            try:
+                with open(resolved, encoding="utf-8", errors="replace") as handle:
+                    before = handle.read()
+            except OSError:
+                before = ""
 
-        override = control_overrides.content_refusal(before, content)
+            override = control_overrides.content_refusal(before, content)
 
-        if override:
-            return override
+            if override:
+                return override
 
-        blocked = authorize_mutation(f"Modify {C_BOLD}{label}{C_RST} ?",
-                                     action=action, paths=(Path(resolved),))
+            blocked = authorize_mutation(f"Modify {C_BOLD}{label}{C_RST} ?",
+                                         action=action, paths=(Path(resolved),))
 
-        if blocked is not None:
-            return blocked.to_legacy_text()
+            if blocked is not None:
+                return blocked.to_legacy_text()
 
-        _capture_checkpoint_path(context(), Path(resolved))
+            if not _capture_checkpoint_path(context(), Path(resolved)):
+                audit_rejected_mutation(action, "checkpoint capture failed",
+                                        paths=(resolved,))
+                return ("the checkpoint could not capture the file before the "
+                        "write, so the change could not be made rollback-able; "
+                        "nothing was written")
 
-        try:
-            os.makedirs(os.path.dirname(resolved), exist_ok=True)
+            def write_contents():
+                os.makedirs(os.path.dirname(resolved), exist_ok=True)
 
-            with open(resolved, "w", encoding="utf-8", errors="surrogateescape",
-                      newline="") as handle:
-                handle.write(content)
-        except OSError as exc:
-            return str(exc)
+                with open(resolved, "w", encoding="utf-8",
+                          errors="surrogateescape", newline="") as handle:
+                    handle.write(content)
 
-        _record_mutation(context(), Path(resolved))
-        audit_mutation_result(action, f"OK: {label}", paths=(Path(resolved),))
+            # The port's success is the OBSERVED effect, like every other
+            # mutation here: the intended bytes are verified on disk before
+            # the core is told the write landed.
+            text, ok, outcome = verify_write(
+                context(), action, resolved, content, write_contents,
+                verb="write", success=f"OK: {label} written (verified)")
 
-        return None
+        call_effect.update(_effect_metadata(outcome))
+
+        return None if ok else text
 
     def delete(resolved, reason):
         from harness import target_policy
@@ -158,20 +280,35 @@ def coding_host(agent_context, cache, record):
         if protected:
             return protected
 
-        result = _registered_delete_file(context(), {"path": resolved, "reason": reason})
+        with step("delete"):
+            result = _registered_delete_file(context(), {"path": resolved, "reason": reason})
+
+        call_effect.update({key: value for key, value in (result.metadata or {}).items()
+                            if key.startswith("mutation_")})
+
         return None if result.status == ToolResultStatus.OK else result.text
 
     def run(command, script, timeout, output_chars):
         ctx = context()
 
         restriction = turn_restriction(ctx)
+        effects = {}
+        written[0] = None
 
         with LIVENESS.bounded(timeout + 30):
             result = run_cmd_result(
                 command, need_confirm=False, cancellation=ctx.cancellation,
                 exec_cmd=script, timeout=timeout, output_chars=output_chars,
                 cwd=command_cwd[0], restriction=restriction,
-                execution_mode=ExecutionMode.SAFE if restriction[0] else None)
+                execution_mode=ExecutionMode.SAFE if restriction[0] else None,
+                effects=effects)
+
+        from harness import session_scratch
+
+        session_scratch.sweep_wrappers()
+
+        if "written" in effects:
+            written[0] = (command, effects["written"])
         status = {"ok": "ok", "failed": "ok", "denied": "denied",
                   "cancelled": "cancelled", "timeout": "timeout"}.get(result.status, "error")
 
@@ -181,14 +318,41 @@ def coding_host(agent_context, cache, record):
     def recorded(item):
         code = f" (exit {item.exit_code})" if item.exit_code not in (None, 0) else ""
 
-        if item.refused:
-            tool_step_result("refused" + code)
-        elif not item.ok:
-            tool_step_result("failed" + code)
-        elif code:
-            tool_step_result("ok" + code)
+        with step("recorded evidence"):
+            if item.refused:
+                tool_step_result("refused" + code)
+            elif not item.ok:
+                tool_step_result("failed" + code)
+            elif code:
+                tool_step_result("ok" + code)
 
-        record(item)
+            # The evidence plane counts a shell write only where it was seen
+            # to land (completion.timeline); a record with none seen says so.
+
+            if item.name == "terminal":
+                seen, written[0] = written[0], None
+
+                if seen is not None and seen[0] == item.command:
+                    item.metadata["written"] = [list(pair) for pair in seen[1]]
+
+            # And a file mutation's record carries the OBSERVED effect its
+            # port measured, so the record says what landed rather than what
+            # the tool claimed.
+            effect = dict(call_effect)
+            call_effect.clear()
+            keys, observing[0] = observing[0], None
+
+            # Anything but a read may have changed what a directory search
+            # would find; a file read is keyed on the file's own state.
+            if not item.refused and keys is None and item.name in (
+                    "terminal", "write_file", "patch", "delete_file"):
+                ledger.changed()
+
+            if (item.name in ("write_file", "patch", "delete_file") and effect
+                    and not item.refused):
+                item.metadata.update(effect)
+
+            record(item)
 
     from harness.workspace import SandboxSpec
 
@@ -202,7 +366,9 @@ def coding_host(agent_context, cache, record):
 
         gateway.may_mutate = may_mutate
 
-    return SpearHost(workspace_root=str(session_workspace.WORKSPACE.root), authorize=authorize,
+    from harness import runtime_status
+
+    host = SpearHost(workspace_root=str(session_workspace.WORKSPACE.root), authorize=authorize,
                      resolve=resolve, write=write, delete=delete, run=run,
                      record=recorded, collation_locale=SandboxSpec().locale,
                      capabilities=gateway,
@@ -210,6 +376,33 @@ def coding_host(agent_context, cache, record):
                      authorization_state=lambda: (
                          str(session_workspace.EXECUTION_MODE),
                          turn_restriction(context())[0]))
+    host.status = runtime_status.Door(lambda: _runtime_facts(agent_context, host, context))
+
+    return host
+
+
+def _runtime_facts(agent_context, host, context):
+    """What spear-status states of this session: no key, no token."""
+    backend = getattr(agent_context, "backend", None)
+    restriction = turn_restriction(context())
+    workspace = session_workspace.WORKSPACE
+    network = os.environ.get("SPEAR_SANDBOX_NETWORK", "") or "per command, as granted"
+
+    return {
+        "code": str(Path(session_workspace.__file__).resolve().parents[1]),
+        "mode": str(session_workspace.EXECUTION_MODE)
+                + (f"; this turn: {restriction[0]} ({restriction[1]})" if restriction[0] else ""),
+        "model": getattr(backend, "model", None) or getattr(agent_context, "model", ""),
+        "endpoint": (str(getattr(getattr(backend, "client", None), "base_url", "") or "")
+                     or os.environ.get("SPEAR_API_BASE", "")),
+        "thinking": getattr(backend, "thinking_label", ""),
+        "workspace": ", ".join(str(root) for root in workspace.roots) + " (writable)"
+                     if workspace is not None else "",
+        "cwd": host.command_cwd({}),
+        "sandbox": (f"bubblewrap; network {network}; resource control "
+                    f"{os.environ.get('SPEAR_RESOURCE_CONTROL', 'systemd')}"),
+        "state_dir": session_workspace.STATE_DIR,
+    }
 
 
 def _core_only(context, args):

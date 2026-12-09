@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 from dataclasses import dataclass, field
 from typing import Mapping
+
 from harness.tool_registry import COMMAND_TOOLS
 
 
@@ -158,7 +160,8 @@ class ProgressObservation:
 
 @dataclass
 class ProgressMonitor:
-    stall_threshold: int = 4
+    stall_threshold: int = field(default_factory=lambda: int(
+        os.environ.get("SPEAR_STALL_THRESHOLD", "8")))
     _last_fingerprint: str | None = field(default=None, init=False, repr=False)
     _without_progress: int = field(default=0, init=False, repr=False)
     _evidence: set[str] = field(default_factory=set, init=False, repr=False)

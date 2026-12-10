@@ -959,6 +959,19 @@ def main():
 
             continue
 
+        if user_input == "/trajectory" or user_input.startswith("/trajectory "):
+            from runtime.trajectory_learning import EpisodeStore
+            store = EpisodeStore(os.path.join(STATE_DIR, "trajectory-learning.sqlite3"))
+            query = user_input[len("/trajectory"):].strip()
+            try:
+                print((store.recall(session_workspace.PROJECT_ROOT, query) or
+                       "(no similar recorded trajectories)") if query else
+                      store.inspect(session_workspace.PROJECT_ROOT))
+            except Exception as exc:
+                print(f"Trajectory memory unavailable ({type(exc).__name__})")
+            print()
+            continue
+
         if user_input == "/knowledge" or user_input.startswith("/knowledge "):
             print(knowledge_command(user_input[len("/knowledge"):].strip()) + "\n")
 
@@ -1584,6 +1597,10 @@ def main():
             phase_contexts[context_selection.MIXED_PREPASS]["context_items"] = \
                 context_items_for(phase_contexts[context_selection.MIXED_PREPASS])
 
+        from runtime.trajectory_learning import EpisodeStore
+        learning_store = (EpisodeStore(os.path.join(STATE_DIR, "trajectory-learning.sqlite3"))
+                          if os.environ.get("SPEAR_TRAJECTORY_LEARNING", "1") != "0"
+                          else None)
         agent_context = AgentContext(
             cancellation=turn_cancellation.token,
             # The operator writes in ordinary language; a verb list only
@@ -1603,6 +1620,7 @@ def main():
             coding_host=lambda ctx, cache, record: coding_host(ctx, cache, record),
             coding_context=chosen["coding_context"],
             coding_retrieval=chosen["retrieval"],
+            trajectory_learning_store=learning_store,
             task_scope=pending_scope,
             capability_gateway=chosen.get("gateway"),
             knowledge_door=chosen.get("knowledge_door"),

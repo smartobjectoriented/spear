@@ -168,8 +168,10 @@ def terminal(host: Host, state, call_id, args):
     # directory printed by a command. Tilde uses the sandbox's HOME, which
     # is not necessarily the host's; do not compare that ambiguous case.
     key = None
+    at_root = False
     if not str(cwd).startswith("~"):
         target = os.path.join(start, cwd)
+        at_root = os.path.realpath(target) == os.path.realpath(host.workspace_root)
         key = _causal_fingerprint(json.dumps([command, target, timeout],
                                              ensure_ascii=True))
     carried = session["env"]
@@ -191,6 +193,7 @@ def terminal(host: Host, state, call_id, args):
                             exit_code=exit_code, timed_out=timed_out,
                             metadata={"causal_command_key": key,
                                       "causal_env_key": env_key,
+                                      "causal_at_root": at_root,
                                       "causal_executed": bool(parsed and parsed[2])
                                       and exit_code is not None and exit_code >= 0
                                       and not timed_out})

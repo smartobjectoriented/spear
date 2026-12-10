@@ -876,6 +876,10 @@ class TaskController:
             result.terminal_reason.value, tuple(warnings),
         )
 
+        if getattr(context, "trajectory_learning_collector", None) is not None:
+            from runtime.trajectory_learning import finalize_context
+            finalize_context(context, result, status.value)
+
         if context.training_recorder is not None:
             episode = None
 

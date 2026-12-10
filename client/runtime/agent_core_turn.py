@@ -442,6 +442,8 @@ class CodingCoreMixin:
         scope_monitor = None
         progress_review = None
         causal_review = None
+        learning = None
+        learning_store = None
         pending_advisory = {}
 
         def take_advisory(item):
@@ -495,7 +497,7 @@ class CodingCoreMixin:
                 did_modify = True
 
             verified = False
-            if exploration is not None or progress_review is not None:
+            if exploration is not None or progress_review is not None or learning is not None:
                 # An inspection, a failed check or a no-op is not progress.
                 verified = bool(
                     evidence is not None and evidence.executed
@@ -558,6 +560,15 @@ class CodingCoreMixin:
                                        session_id=context.session_id,
                                        action_id=envelope.action_id, metadata=metadata)
 
+            if learning is not None:
+                try:
+                    learning.observe(item, changed=changed, verified=verified,
+                                     generation_before=generation_before,
+                                     generation_after=context.working_state.mutation_generation)
+                except Exception as exc:
+                    context.observer.notice("trajectory_learning_error", {
+                        "stage": "observe", "error_category": type(exc).__name__})
+
             ledger = cache.get("observation_ledger")
             if ledger is not None and item.metadata.get("observation_only"):
                 reminder = ledger.redirect()
@@ -603,13 +614,31 @@ class CodingCoreMixin:
         replayed = isinstance(backend, ReplayBackend)
         if not replayed and causal.enabled():
             causal_review = causal.CausalReview()
+        history, request = _core_history(context.conversation)
+        learning_note = ""
+        learning_store = getattr(context, "trajectory_learning_store", None)
+        if (learning_store is not None and not replayed
+                and context.role == "main" and context.project_root and request):
+            from runtime.trajectory_learning import EpisodeCollector
+            try:
+                learning = context.trajectory_learning_collector
+                if learning is None:
+                    learning = EpisodeCollector(context.project_root, request)
+                    context.trajectory_learning_collector = learning
+                    context.trajectory_learning_note = learning_store.recall(context.project_root, request)
+                    if context.trajectory_learning_note:
+                        context.observer.notice("trajectory_learning_recalled", {})
+                learning_note = context.trajectory_learning_note
+            except Exception as exc:
+                context.observer.notice("trajectory_learning_error", {
+                    "stage": "recall", "error_category": type(exc).__name__})
         system = core_prompt.build(
             cwd=getattr(context, "project_root", "") or os.getcwd(),
             tool_names=names, model=getattr(backend, "model", None) or context.model or "",
             project_rules=context.coding_context + focus_note,
             retrieved_context=getattr(context, "coding_retrieval", ""),
-            reasoning_guidance=causal.GUIDANCE if causal_review is not None else "")
-        history, request = _core_history(context.conversation)
+            reasoning_guidance="\n\n".join(part for part in (
+                causal.GUIDANCE if causal_review is not None else "", learning_note) if part))
         host = context.coding_host(context, cache, record)
 
         totals = {"model_calls": 0, "generated_tokens": 0, "reasoning_tokens": 0,
@@ -729,6 +758,8 @@ class CodingCoreMixin:
                 raise
 
             _measured(context, span, raw, totals, replayed=replayed)
+            if learning is not None:
+                learning.counts["model_calls"] += 1
 
             if recorder is not None:
                 try:
@@ -880,10 +911,14 @@ class CodingCoreMixin:
             if context.working_state.terminal_status == TerminalStatus.RUNNING:
                 context.apply_state_event(StateEventType.TASK_INTERRUPTED, summary=summary)
 
-            return self._result(context, RuntimeTerminalReason.INTERRUPTED, "",
-                                transcript, tool_log, trajectory, did_modify, False,
-                                None, cache, error_category=FailureKind.INTERRUPTED.value,
-                                error_summary=summary)
+            result = self._result(context, RuntimeTerminalReason.INTERRUPTED, "",
+                                  transcript, tool_log, trajectory, did_modify, False,
+                                  None, cache, error_category=FailureKind.INTERRUPTED.value,
+                                  error_summary=summary)
+            if not defer_completion and learning is not None:
+                from runtime.trajectory_learning import finalize_context
+                finalize_context(context, result, "interrupted")
+            return result
 
         if reason in (RuntimeTerminalReason.STALLED, RuntimeTerminalReason.MODEL_FAILURE,
                       RuntimeTerminalReason.INVALID_TURN, RuntimeTerminalReason.INTERRUPTED) \
@@ -924,5 +959,12 @@ class CodingCoreMixin:
 
         if not defer_completion:
             self.complete(context, result)
+            if learning is not None:
+                from runtime.trajectory_learning import finalize_context
+                status = ("interrupted" if reason == RuntimeTerminalReason.INTERRUPTED
+                          else "budget_exhausted" if result.budget_exhausted
+                          else "failed" if reason != RuntimeTerminalReason.COMPLETED
+                          else "blocked" if result.completion_deferred else "completed")
+                finalize_context(context, result, status)
 
         return result

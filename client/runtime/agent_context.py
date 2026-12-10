@@ -102,6 +102,10 @@ class AgentContext:
     coding_host: Any = None
     coding_context: str = ""
     coding_retrieval: str = ""
+    #: Optional local observational memory, injected by the live CLI only.
+    trajectory_learning_store: Any = None
+    trajectory_learning_collector: Any = None
+    trajectory_learning_note: str = ""
     #: The agent core path's verdict, once decided (completion.Verdict).
     core_verdict: Any = None
     #: The agent core path's structured evidence (completion.Evidence), one

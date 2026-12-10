@@ -63,6 +63,62 @@ class CoreTurn(unittest.TestCase):
         context.coding_host = lambda ctx, cache, record: _Recording(host, record)
         return AgentRuntime().run(context), context
 
+    def test_trajectory_learning_across_real_core_turns(self):
+        from runtime.trajectory_learning import EpisodeStore
+        from models.model_backend import ConversationMessage, TextBlock
+        with tempfile.TemporaryDirectory() as root:
+            script = Path(root, "ethercat-check.sh")
+            script.write_text("#!/bin/sh\nexit 2\n")
+            script.chmod(0o755)
+            store = EpisodeStore(str(Path(root, "memory.sqlite3")))
+            request = "Diagnose EtherCAT kernel baseline compiler failure"
+            def run(task_id, raw_turns, memory=store, deferred=False):
+                backend = Backend(raw_turns)
+                context = make_context(backend, task_id=task_id, rounds=10, actions=10,
+                    conversation=[ConversationMessage("user", (TextBlock(request),))])
+                context.execution_core = "coding"
+                context.tools = TOOLS
+                context.project_root = root
+                context.trajectory_learning_store = memory
+                host = Host(root)
+                context.coding_host = lambda ctx, cache, record: _Recording(host, record)
+                runtime = AgentRuntime()
+                result = runtime.run(context, defer_completion=deferred)
+                if deferred:
+                    from runtime.task_controller import TaskController, TaskRequest, TaskStatus
+                    self.assertEqual(store.recent(root), [])
+                    result = runtime.complete(context, result)
+                    TaskController._result(TaskRequest(request, context, (root,)),
+                                           TaskStatus.COMPLETED, result)
+                return result, context
+            first, context = run("task_first", [
+                turn("", call("check", "terminal", command="./ethercat-check.sh")),
+                turn("The compiler diagnostic is reproduced.")], deferred=True)
+            self.assertTrue(any(k == "trajectory_learning_recorded" for k, _ in context.observer.notices))
+            self.assertFalse(first.did_modify)
+            note = store.recall(root, request)
+            self.assertIn("./ethercat-check.sh exited 2", note)
+            second, context = run("task_second", [turn("No new check performed.")])
+            self.assertIn("Past trajectory observations", str(context.backend.requests[0]))
+            self.assertIn("not current evidence", str(context.backend.requests[0]))
+            self.assertTrue(any(k == "trajectory_learning_recalled" for k, _ in context.observer.notices))
+            self.assertEqual(len(second.trajectory), 0)
+            _, context = run("task_disabled", [turn("No memory.")], memory=None)
+            self.assertNotIn("Past trajectory observations", str(context.backend.requests[0]))
+
+            class Unavailable:
+                def recall(self, *args):
+                    raise OSError("unavailable")
+                def record(self, *args):
+                    raise OSError("unavailable")
+            result, context = run("task_unavailable", [
+                turn("", call("check2", "terminal", command="./ethercat-check.sh")),
+                turn("Still completed.")], memory=Unavailable())
+            self.assertEqual(result.terminal_reason, RuntimeTerminalReason.COMPLETED)
+            errors = [m["stage"] for k, m in context.observer.notices
+                      if k == "trajectory_learning_error"]
+            self.assertEqual(errors, ["recall", "record"])
+
     def test_exploration_advisory_reaches_model_without_halting(self):
         from harness.exploration_monitor import ExplorationMonitor
         with patch("harness.exploration_monitor.ExplorationMonitor",

@@ -608,6 +608,7 @@ def main():
 
     recorded_reasons = []
     pending_contract = None
+    pending_scope = None
 
     while True:
         STATUS.end_turn()
@@ -673,6 +674,25 @@ def main():
         # ── /slash commands ──
 
         turn_budget = TURN_BUDGET["session"]
+
+        if user_input == "/scope" or user_input.startswith("/scope "):
+            from runtime.task_scope import parse_scope
+            payload = user_input[len("/scope"):].strip()
+            if payload == "off":
+                pending_scope = None
+                print("Task focus cleared.")
+            elif not payload:
+                print("Usage: /scope <JSON> | /scope off")
+                if pending_scope:
+                    print(pending_scope.prompt_note())
+            else:
+                try:
+                    pending_scope = parse_scope(payload, session_workspace.PROJECT_ROOT)
+                    print("Advisory task focus armed for next task.")
+                    print(pending_scope.prompt_note())
+                except (ValueError, TypeError) as exc:
+                    print(f"Invalid task focus: {exc}; previous focus unchanged.")
+            continue
 
         if user_input == "/contract" or user_input.startswith("/contract "):
             from cli.task_contract_input import parse_contract
@@ -1117,6 +1137,10 @@ def main():
   is needed (read, grep, ...) and runs it before handing the
   question to the LLM together with the result.
 
+{C_BOLD}Operator task focus (one-shot, advisory only):{C_RST}
+  /scope <JSON>       Set objective, focus paths and non-goals for next task
+  /scope off          Clear the pending focus
+
 {C_BOLD}Operator task contract (one-shot, never sent to the model):{C_RST}
   /contract <JSON>    Bind scoped checks to the next task in this project
   /contract off       Clear the pending contract
@@ -1156,6 +1180,11 @@ def main():
                   f"send it to the model as text.{C_RST}\n")
 
             continue
+
+        if (pending_scope is not None and pending_scope.root
+                != os.path.realpath(session_workspace.PROJECT_ROOT)):
+            print("Discarding task focus for previous project; redeclare if useful.")
+            pending_scope = None
 
         if (pending_contract is not None and pending_contract[0]
                 != os.path.realpath(session_workspace.PROJECT_ROOT)):
@@ -1529,10 +1558,13 @@ def main():
             print(f"{C_DIM}  ⎿  external capabilities are not available to this turn: a "
                   f"standard-bound change runs on the legacy runtime{C_RST}")
 
+        focus_note = pending_scope.prompt_note() if pending_scope is not None else ""
+
         def context_items_for(rendered):
             return build_task_context_items(
                 system_instructions=system_instructions, system_source=system_source,
                 global_rules=rendered["global_rules"], project_rules=rendered["project_rules"],
+                task_focus=focus_note,
                 tool_guide=TOOL_GUIDE,
                 tool_guide_source=(TOOL_GUIDE_FILE if os.path.isfile(TOOL_GUIDE_FILE)
                                    else "built_in_tool_guide"),
@@ -1565,6 +1597,7 @@ def main():
             # control plane), and the project context its prompt carries.
             coding_host=lambda ctx, cache, record: coding_host(ctx, cache, record),
             coding_context=chosen["coding_context"],
+            task_scope=pending_scope,
             capability_gateway=chosen.get("gateway"),
             knowledge_door=chosen.get("knowledge_door"),
             workspace_context=workspace,
@@ -1642,6 +1675,10 @@ def main():
                 standard_session.STANDARD_PRIOR_REQUIREMENTS
                 if requirement_set.refers_back(user_input) else None),
         )
+        if pending_scope is not None:
+            print("Active advisory task focus: " + pending_scope.scope_id)
+            pending_scope = None
+
         if pending_contract is not None:
             from runtime.task_contract_integration import attach_contract_integration
             contract_root, declaration = pending_contract

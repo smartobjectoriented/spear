@@ -249,6 +249,21 @@ class ContextRuntimeIntegrationTests(unittest.TestCase):
         from cli import turn_context
         cls.turn_context = turn_context
 
+    def test_operator_focus_has_separate_context_provenance(self):
+        items = self.turn_context.build_task_context_items(
+            system_instructions="system", system_source="test",
+            global_rules="", project_rules="project",
+            tool_guide="", tool_guide_source="test",
+            memories="", skills="", working_directory="cwd",
+            working_state=WorkingState.start("focus_task", "test"),
+            retrieval="", retrieval_source="test", task_focus="Focus on the regression")
+        focus = next(item for item in items if item.item_id == "task:operator-focus")
+        self.assertEqual(focus.source, "operator_task_focus")
+        self.assertEqual(focus.content, "Focus on the regression")
+        self.assertTrue(focus.protected)
+        self.assertEqual(next(item.content for item in items if item.item_id == "project:rules"),
+                         "project")
+
     def test_simple_provider_neutral_turn_preserves_layers_and_message_types(self):
         from models.model_backend import ConversationMessage, ModelTurn, StopReason, TextBlock
 

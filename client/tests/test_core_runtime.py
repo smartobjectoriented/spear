@@ -37,7 +37,7 @@ class Backend(ScriptedBackend):
 
 
 class CoreTurn(unittest.TestCase):
-    def run_turn(self, raw_turns, *, write_requested=None, read_only=False, contract=None, project_commands=None, project_verifier=None):
+    def run_turn(self, raw_turns, *, write_requested=None, read_only=False, contract=None, project_commands=None, project_verifier=None, scope=None):
         self.root = tempfile.mkdtemp()
         Path(self.root, "a.sh").write_text("#!/bin/sh\necho alpha\n")
         Path(self.root, "a.sh").chmod(0o755)
@@ -49,6 +49,9 @@ class CoreTurn(unittest.TestCase):
         context.read_only = read_only
         context.tools = TOOLS
         context.project_root = self.root
+        if scope is not None:
+            from runtime.task_scope import parse_scope
+            context.task_scope = parse_scope(json.dumps(scope), self.root)
         context.project_commands = project_commands
         context.project_verifier = project_verifier
         if contract is not None:
@@ -86,6 +89,25 @@ class CoreTurn(unittest.TestCase):
                 turn("Done.")], write_requested=False, read_only=True)
         self.assertFalse(any(kind == "exploration_advisory" for kind, _ in context.observer.notices))
         self.assertFalse(any("[Harness advisory]" in str(m) for m in context.backend.requests))
+
+    def test_task_focus_does_not_deny_outside_reads_writes_or_shell(self):
+        result, context = self.run_turn([
+            turn("", call("r1", "read_file", path="a.sh")),
+            turn("", call("p1", "patch", path="a.sh", old_string="alpha", new_string="beta")),
+            turn("", call("t1", "terminal", command="echo gamma > outside.txt")),
+            turn("", call("t2", "terminal", command="./a.sh")),
+            turn("Necessary extension explained.")],
+            scope={"id": "focus", "objective": "Fix the test",
+                   "focus": ["tests/"], "non_goals": ["Unrelated repair"]},
+            write_requested=True)
+        self.assertIn("beta", Path(self.root, "a.sh").read_text())
+        self.assertEqual(Path(self.root, "outside.txt").read_text(), "gamma\n")
+        notices = [m for kind, m in context.observer.notices if kind == "task_scope_advisory"]
+        self.assertTrue(any("a.sh" in m["paths"] for m in notices))
+        self.assertIn("Operator task focus", str(context.backend.requests[0]))
+        self.assertTrue(any("Task focus review" in str(m) for m in context.backend.requests))
+        self.assertFalse(any("Task focus review" in e for e in result.tool_log))
+        self.assertTrue(result.did_modify)
 
     def test_contract_failure_vetoes_generic_success(self):
         from evidence.task_contract import CheckSpec

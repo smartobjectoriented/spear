@@ -439,6 +439,7 @@ class CodingCoreMixin:
         breaker = refusal_breaker.RefusalBreaker()
         repeats = repeat_breaker.RepeatBreaker()
         exploration = None
+        scope_monitor = None
         pending_advisory = {}
 
         def take_advisory(item):
@@ -508,6 +509,17 @@ class CodingCoreMixin:
                     pending_advisory[item.call_id] = advice.diagnostic()
                     context.observer.notice("exploration_advisory", exploration.to_dict())
 
+            if scope_monitor is not None and changed:
+                outside = scope_monitor.observe(envelope.affected_paths)
+                if outside:
+                    advice = scope_monitor.diagnostic(outside)
+                    previous = pending_advisory.get(item.call_id)
+                    pending_advisory[item.call_id] = (previous + "\n" + advice
+                                                      if previous else advice)
+                    context.observer.notice("task_scope_advisory", {
+                        "scope_id": scope_monitor.scope.scope_id,
+                        "paths": list(outside)})
+
             # A mutation whose effect was not verified is named here, on the
             # way out: the answer cannot claim a verified completion over
             # one, whatever the checks later ran.
@@ -537,10 +549,12 @@ class CodingCoreMixin:
             "parameters": dict(tool.input_schema)}} for tool in context.tools]
         names = [item["function"]["name"] for item in definitions]
         backend = context.backend
+        scope = getattr(context, "task_scope", None)
+        focus_note = scope.prompt_note() if scope is not None else ""
         system = core_prompt.build(
             cwd=getattr(context, "project_root", "") or os.getcwd(),
             tool_names=names, model=getattr(backend, "model", None) or context.model or "",
-            project_rules=context.coding_context)
+            project_rules=context.coding_context + focus_note)
         history, request = _core_history(context.conversation)
         host = context.coding_host(context, cache, record)
 
@@ -555,6 +569,9 @@ class CodingCoreMixin:
         # once: a replay carries its recording's validated window and cap,
         # a live backend none, and the process-wide cap stands for it.
         replayed = isinstance(backend, ReplayBackend)
+        if scope is not None and not replayed:
+            from runtime.task_scope import ScopeMonitor
+            scope_monitor = ScopeMonitor(scope)
         if not replayed and not getattr(context, "read_only", False):
             from harness.exploration_monitor import ExplorationMonitor
             from runtime.agent_notes import wants_write, _asked
@@ -712,7 +729,7 @@ class CodingCoreMixin:
                 request=request, tool_definitions=definitions,
                 max_iterations=rounds, max_tool_calls=calls,
                 context_window=window, max_tokens=max_tokens,
-                advisory=take_advisory if exploration is not None else None,
+                advisory=take_advisory if (exploration is not None or scope_monitor is not None) else None,
                 cancelled=lambda: (context.cancellation.is_cancelled
                                    or breaker.tripped is not None
                                    or repeats.tripped is not None))

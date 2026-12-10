@@ -201,6 +201,8 @@ class AgentContext:
     #: default, which means no contract integration: the runtime takes the
     #: generic path unchanged.
     contract_integration: Any = None
+    #: Optional operator task focus, behavioral guidance only.
+    task_scope: Any = None
 
     #: The task contract evaluation for this turn, computed at the coding
     #: judge after the final source epoch is established. None when no

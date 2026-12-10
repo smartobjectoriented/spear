@@ -60,7 +60,7 @@ def build_task_context_items(
     *, system_instructions, system_source, global_rules, project_rules,
     tool_guide, tool_guide_source,
     memories, skills, working_directory, working_state, retrieval,
-    retrieval_source,
+    retrieval_source, task_focus="",
 ):
     """Collect current prompt fragments with provenance in legacy render order."""
     specs = (
@@ -100,6 +100,12 @@ def build_task_context_items(
         truncatable=item_id != "system:answer-scope",
     ) for (item_id, layer, source, content, priority, protected, freshness, reason)
         in specs if content]
+    if task_focus:
+        items.append(ContextItem(
+            item_id="task:operator-focus", layer=ContextLayer.TASK_WORKING_STATE,
+            source="operator_task_focus", content=task_focus, priority=100,
+            protected=True, freshness=Freshness.CURRENT,
+            inclusion_reason="operator's current objective and advisory focus"))
     items.append(working_state_context_item(working_state))
 
     if retrieval:

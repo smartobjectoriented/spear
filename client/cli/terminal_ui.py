@@ -614,6 +614,9 @@ class CliRuntimeObserver:
         elif kind == "exploration_advisory":
             print(f"  {C_DIM}↪ strategy advisory: {metadata.get('actions')} actions "
                   f"without observed change or relevant successful verification{C_RST}")
+        elif kind == "task_scope_advisory":
+            print(f"  {C_DIM}↪ task focus review: observed change outside initial "
+                  f"focus; checking relevance, not restricting access{C_RST}")
         elif kind == "investigation_nudge":
             print(f"  {C_DIM}↪ enough investigation — asking the model "
                   f"to conclude{C_RST}")

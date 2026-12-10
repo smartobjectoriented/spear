@@ -37,7 +37,7 @@ class Backend(ScriptedBackend):
 
 
 class CoreTurn(unittest.TestCase):
-    def run_turn(self, raw_turns, *, write_requested=None, read_only=False):
+    def run_turn(self, raw_turns, *, write_requested=None, read_only=False, contract=None, project_commands=None):
         self.root = tempfile.mkdtemp()
         Path(self.root, "a.sh").write_text("#!/bin/sh\necho alpha\n")
         Path(self.root, "a.sh").chmod(0o755)
@@ -49,6 +49,10 @@ class CoreTurn(unittest.TestCase):
         context.read_only = read_only
         context.tools = TOOLS
         context.project_root = self.root
+        context.project_commands = project_commands
+        if contract is not None:
+            from runtime.task_contract_integration import attach_contract_integration
+            attach_contract_integration(context, *contract)
         host = Host(self.root)
         context.coding_host = lambda ctx, cache, record: _Recording(host, record)
         return AgentRuntime().run(context), context
@@ -81,6 +85,37 @@ class CoreTurn(unittest.TestCase):
                 turn("Done.")], write_requested=False, read_only=True)
         self.assertFalse(any(kind == "exploration_advisory" for kind, _ in context.observer.notices))
         self.assertFalse(any("[Harness advisory]" in str(m) for m in context.backend.requests))
+
+    def test_contract_failure_vetoes_generic_success(self):
+        from evidence.task_contract import CheckSpec
+        from runtime.task_contract_runner import CheckRun, CheckRunStatus, DeclaredCheck, TaskContractDeclaration
+        from evidence.project_build import ProjectCommands
+        declaration = TaskContractDeclaration("scope", (
+            DeclaredCheck(CheckSpec("accept", True, "specific behavior"), "acceptance"),))
+        calls = []
+        def runner(command):
+            calls.append(command)
+            return CheckRun(CheckRunStatus.COMPLETED, exit_code=1)
+        result, context = self.run_turn([
+            turn("", call("p1", "patch", path="a.sh", old_string="alpha", new_string="beta")),
+            turn("", call("t1", "terminal", command="./a.sh")),
+            turn("Done.")], contract=(declaration, runner),
+            project_commands=ProjectCommands(build="make", source="probe"))
+        self.assertEqual(calls, ["acceptance"])
+        self.assertIn("TASK CONTRACT — FAILED", result.final_response)
+        self.assertEqual(context.core_verdict.state, "UNVERIFIED")
+        self.assertTrue(result.completion_deferred)
+
+    def test_contract_pass_is_scoped_not_generic_verification(self):
+        from evidence.task_contract import CheckSpec
+        from runtime.task_contract_runner import CheckRun, CheckRunStatus, DeclaredCheck, TaskContractDeclaration
+        declaration = TaskContractDeclaration("scope", (
+            DeclaredCheck(CheckSpec("accept", True, "specific behavior"), "acceptance"),))
+        result, context = self.run_turn([
+            turn("", call("p1", "patch", path="a.sh", old_string="alpha", new_string="beta")),
+            turn("Done.")], contract=(declaration, lambda _: CheckRun(CheckRunStatus.COMPLETED, exit_code=0)))
+        self.assertIn("TASK CONTRACT — VERIFIED", result.final_response)
+        self.assertEqual(context.core_verdict.state, "UNVERIFIED")
 
     def test_a_change_without_a_check_is_unverified_in_the_answer(self):
         result, context = self.run_turn([

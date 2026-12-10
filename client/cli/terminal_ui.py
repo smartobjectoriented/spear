@@ -611,6 +611,9 @@ class CliRuntimeObserver:
         if kind == "verification_nudge":
             print(f"  {C_DIM}↪ nothing ran after the change — "
                   f"asking for verification{C_RST}")
+        elif kind == "exploration_advisory":
+            print(f"  {C_DIM}↪ strategy advisory: {metadata.get('actions')} actions "
+                  f"without observed change or relevant successful verification{C_RST}")
         elif kind == "investigation_nudge":
             print(f"  {C_DIM}↪ enough investigation — asking the model "
                   f"to conclude{C_RST}")

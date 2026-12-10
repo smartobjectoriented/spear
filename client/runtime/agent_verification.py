@@ -524,6 +524,16 @@ def project_build_runs(context, tool_log):
     phase = getattr(context, "work_phase", None)
 
     for command in commands.verifies():
+        # A declared task contract replaces the auto-probed generic checks:
+        # the operator said what verifies this turn, and a probed guess
+        # standing beside it is noise the verdict reads as a second, weaker
+        # standard. Configured project commands (projects.json) are never
+        # suppressed -- they are the project's own verification, and the
+        # contract runs its own declared commands separately.
+        from runtime.task_contract_integration import should_suppress_generic_check
+        if should_suppress_generic_check(context, command):
+            continue
+
         # Already taken, at this exact state, with a pass. Re-running it
         # cannot say anything new and a real run spent minutes doing so.
         if (phase is not None and getattr(phase, "engaged", False)

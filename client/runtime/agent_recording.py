@@ -239,6 +239,26 @@ class RecordingMixin:
                 "a mutation's effect was not verified: "
                 + ", ".join(getattr(context, "failed_effects", ())))
 
+        # An absent, stale or incomplete declared contract cannot finalize
+        # a checkpoint, even if generic evidence or a later bench passed.
+        from runtime.task_contract_integration import contract_prevents_completion
+        contract_evaluation = getattr(context, "_contract_evaluation", None)
+        if contract_prevents_completion(context, contract_evaluation):
+            result.terminal_status = context.working_state.terminal_status
+            result.verification_outcome = (
+                VerificationOutcome.FAILED if contract_evaluation is not None
+                and contract_evaluation.outcome.value == "failed"
+                else VerificationOutcome.NOT_RUN)
+            result.completion_deferred = True
+            return result
+
+        if (getattr(context, "contract_integration", None) is not None
+                and getattr(getattr(context, "core_verdict", None), "state", None)
+                == "UNVERIFIED"):
+            evaluation = CompletionEvaluation(
+                CompletionVerificationStatus.UNVERIFIED, evaluation.mutation_generation,
+                evaluation.evidence, "generic verification remains unproven")
+
         if context.review_required and (
             evaluation.status != CompletionVerificationStatus.VERIFIED
             or not context.working_state.current_review_accepted

@@ -369,6 +369,9 @@ class FinalizationMixin:
         build_ok = (None if commands is None or not turn_changed_files(context, tool_log)
                     or unjudged else not broken)
 
+        if getattr(context, "contract_integration", None) is not None and not runs:
+            build_ok = None
+
         # The harness just ran the project's own build and tests against the
         # code this turn wrote. That IS a verification of this generation, and
         # recording it is what stops the turn from demanding the model run the
@@ -438,6 +441,19 @@ class FinalizationMixin:
         if order:
             response = (response or "") + work_order.record(
                 order, list(turn_changed_files(context, tool_log)), missing)
+
+        # The task contract's record, when this turn carried a declaration.
+        # One line per scoped check, including blocked and failed: the reader
+        # sees what was declared and what each check actually said, and a
+        # passed contract never upgrades the verdict beyond its own scope.
+        from runtime.task_contract_integration import (
+            contract_blocks_finalization, contract_note,
+        )
+        evaluation = getattr(context, "_contract_evaluation", None)
+
+        if getattr(context, "contract_integration", None) is not None:
+            response = (response or "") + contract_note(evaluation)
+            response = (response or "") + contract_blocks_finalization(context)
 
         return AgentResult(
             task_id=context.task_id,

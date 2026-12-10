@@ -133,6 +133,40 @@ def verify_project_command(command):
                       if result.exit_code is not None else detail)
 
 
+def run_task_contract_check(command, *, cancellation=None):
+    """Execute a declared check in a source-read-only sandbox.
+
+    Unlike the legacy project verifier, never infer exit 0 from status alone
+    and never fall back to the host. Builds may use the sandbox's temporary
+    storage, but must not change the delivered source.
+    """
+    from runtime.task_contract_runner import CheckRun, CheckRunStatus
+
+    def blocked(reason):
+        return CheckRun(CheckRunStatus.BLOCKED, blocked_reason=reason)
+
+    workspace = session_workspace.WORKSPACE
+    if workspace is None:
+        return blocked("no workspace boundary for task contract")
+    if getattr(cancellation, "is_cancelled", False):
+        return blocked("check cancelled")
+    profile = ExecutionProfile.from_capabilities(
+        {Capability.FILESYSTEM_READ, Capability.SHELL_COMPLEX})
+    availability = PROJECT_VERIFY_RUNNER.ensure_sandbox(workspace, profile)
+    if not availability.ok:
+        return blocked("sandbox unavailable")
+    result = PROJECT_VERIFY_RUNNER.run_sandboxed(
+        workspace, shell_argv(command), profile, availability=availability,
+        cancellation=cancellation)
+    code = result.exit_code
+    if result.status == "ok" and type(code) is int and code == 0:
+        return CheckRun(CheckRunStatus.COMPLETED, exit_code=code)
+    if result.status == "failed" and type(code) is int and code > 0 and code not in (126, 127):
+        return CheckRun(CheckRunStatus.COMPLETED, exit_code=code)
+    return blocked("check did not produce a trustworthy completed exit status "
+                   f"({result.status})")
+
+
 def run_normative_check(command):
     """Run a project check bound to a normative provision, confined.
 

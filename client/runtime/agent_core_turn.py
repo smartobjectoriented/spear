@@ -831,6 +831,25 @@ class CodingCoreMixin:
 
         context.core_verdict = verdict
         context.failed_effects = tuple(failed_effects)
+
+        # Run the task contract checks at the coding judge, after the final
+        # source epoch is established. This is where the contract evaluation
+        # happens: the epoch is now final, and the contract checks run against
+        # the tree state that the turn just left.
+        from runtime.task_contract_integration import (
+            get_contract_evaluation, record_contract_verification,
+        )
+        evaluation = get_contract_evaluation(context)
+        context._contract_evaluation = evaluation
+
+        if evaluation is not None:
+            record_contract_verification(context, evaluation)
+            from runtime.task_contract_integration import contract_prevents_completion
+            if contract_prevents_completion(context, evaluation):
+                verdict = replace(verdict, state="UNVERIFIED",
+                                  reason="declared task contract did not verify")
+                context.core_verdict = verdict
+
         final = completion.qualify(core.final, verdict)
 
         result = self._result(

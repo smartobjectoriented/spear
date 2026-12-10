@@ -196,6 +196,17 @@ class AgentContext:
     #: What in the request made the turn read-only, quoted in refusals.
     read_only_reason: str = ""
 
+    #: The trusted task contract declaration and typed check executor. Set by
+    #: the caller (CLI, controller, or test) before the turn runs. Absent by
+    #: default, which means no contract integration: the runtime takes the
+    #: generic path unchanged.
+    contract_integration: Any = None
+
+    #: The task contract evaluation for this turn, computed at the coding
+    #: judge after the final source epoch is established. None when no
+    #: contract is declared, or before the judge runs.
+    _contract_evaluation: Any = None
+
     #: How this tree builds and tests itself, and where it lives. A writing
     #: turn is not finished until these pass; without them the harness can
     #: only report that it does not know.

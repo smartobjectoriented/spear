@@ -712,7 +712,8 @@ class BubblewrapSandbox:
         stderr = decode_command_output(completed.stderr)[: self.max_output_chars]
 
         if completed.returncode == 0:
-            return ToolResult("ok", "bubblewrap sandbox command completed", stdout, stderr)
+            return ToolResult("ok", "bubblewrap sandbox command completed", stdout, stderr,
+                              exit_code=completed.returncode)
 
         # A sandbox ended by a signal, with a resource contract active, is the
         # cgroup's doing: the kernel OOM-kills the process over the cap (SIGKILL)

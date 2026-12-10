@@ -87,7 +87,7 @@ from cli.operator_input import (
 )
 from cli.project_checks import (
     INFER_TEST_COMMAND, _as_list, _record_bench_answer,
-    run_normative_check, run_project_bench, verify_project_command,
+    run_normative_check, run_project_bench, verify_project_command, run_task_contract_check,
 )
 from cli.reply_edits import (
     block_fits_target, extract_code_block_with_language, guess_target_file,
@@ -607,6 +607,7 @@ def main():
     # turn that ends twice, so the ending that happened is the one kept.
 
     recorded_reasons = []
+    pending_contract = None
 
     while True:
         STATUS.end_turn()
@@ -672,6 +673,27 @@ def main():
         # ── /slash commands ──
 
         turn_budget = TURN_BUDGET["session"]
+
+        if user_input == "/contract" or user_input.startswith("/contract "):
+            from cli.task_contract_input import parse_contract
+            payload = user_input[len("/contract"):].strip()
+            if payload == "off":
+                pending_contract = None
+                print("Task contract cleared.")
+            elif not payload:
+                print("Usage: /contract <JSON> | /contract off")
+                if pending_contract:
+                    print("Pending contract: " + pending_contract[1].contract_id)
+            else:
+                try:
+                    declaration = parse_contract(payload)
+                    pending_contract = (os.path.realpath(session_workspace.PROJECT_ROOT),
+                                        declaration)
+                    print(f"Task contract {declaration.contract_id} armed for next task "
+                          f"({len(declaration.checks)} checks).")
+                except (ValueError, TypeError) as exc:
+                    print(f"Invalid task contract: {exc}")
+            continue
 
         if user_input == "/budget" or user_input.startswith("/budget "):
             parsed = parse_budget_command(user_input)
@@ -1095,6 +1117,10 @@ def main():
   is needed (read, grep, ...) and runs it before handing the
   question to the LLM together with the result.
 
+{C_BOLD}Operator task contract (one-shot, never sent to the model):{C_RST}
+  /contract <JSON>    Bind scoped checks to the next task in this project
+  /contract off       Clear the pending contract
+
 {C_BOLD}Turn bound:{C_RST}
   /budget N           At most N tool calls per turn (lowers SPEAR_MAX_COMMANDS)
   /budget N <request> Run one request under at most N tool calls
@@ -1129,6 +1155,12 @@ def main():
                   f"{C_DIM} — /tools lists them, or start the line with // to "
                   f"send it to the model as text.{C_RST}\n")
 
+            continue
+
+        if (pending_contract is not None and pending_contract[0]
+                != os.path.realpath(session_workspace.PROJECT_ROOT)):
+            pending_contract = None
+            print("Task contract refused: project root changed; declare it again.")
             continue
 
         # Said before anything is prepared: the retrieval, the context
@@ -1610,6 +1642,15 @@ def main():
                 standard_session.STANDARD_PRIOR_REQUIREMENTS
                 if requirement_set.refers_back(user_input) else None),
         )
+        if pending_contract is not None:
+            from runtime.task_contract_integration import attach_contract_integration
+            contract_root, declaration = pending_contract
+            pending_contract = None
+            attach_contract_integration(
+                agent_context, declaration,
+                lambda command: run_task_contract_check(
+                    command, cancellation=agent_context.cancellation))
+
         session_handle.append(
             SessionEventType.SESSION_STARTED, working_state.task_id,
             {"provider": TRACE_PROVIDER, "model": TRACE_MODEL},

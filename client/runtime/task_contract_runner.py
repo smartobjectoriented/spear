@@ -226,6 +226,10 @@ class ContractRunner:
         if self._cache_key == key:
             return tuple(self._cache.values()), False
 
+        # Seeing a different key invalidates the old cache even if this
+        # next run is interrupted or mixed.
+        self._cache_key = None
+        self._cache = MappingProxyType({})
         observations: dict[str, Observation] = {}
         for declared in self._declaration.checks:
             # Capture before each command: the observation must be stamped

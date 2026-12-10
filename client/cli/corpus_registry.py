@@ -138,12 +138,19 @@ def load_projects():
 
     # A mounted source checkout can carry newer, explicit per-project
     # normative scope than the baked image. Keep the image's paths, index
-    # names and content settings; only overlay declared standards.
+    # names and content settings; overlay declared standards and attach
+    # explicitly declared corpus relationships whose targets are registered.
     source = os.environ.get("SPEAR_SOURCE")
     if source:
         local = _read_registry(os.path.join(source, "client", "projects.json"))
         for name, spec in projects.items():
             declared = local.get(name)
+            if isinstance(declared, dict):
+                attached = declared.get("corpora")
+                if isinstance(attached, list) and all(isinstance(n, str) for n in attached):
+                    spec["corpora"] = list(dict.fromkeys(
+                        list(spec.get("corpora") or []) +
+                        [n for n in attached if n in projects and n != name]))
             if isinstance(declared, dict) and "standards" in declared:
                 standards = declared["standards"]
                 if isinstance(standards, list) and all(
@@ -605,7 +612,7 @@ def handle_corpus_command(args, current=None):
     # scan, or `add c /tree --kind k` would read k as a second path.
 
     valued = {"--min", "--kind", "--indexer", "--prompt-file", "--collection",
-              "--family", "--share-family"}
+              "--family", "--share-family", "--exclude"}
 
     for a in it:
         head, sep, tail = a.partition("=")
@@ -693,6 +700,16 @@ def handle_corpus_command(args, current=None):
                     return "invalid project family: " + opts[option]
                 previous, _ = project_families({"families": spec.get(key)})
                 spec[key] = list(dict.fromkeys(previous + values))
+
+        if "exclude" in opts:
+            # Keep deliberate index exclusions when a registered corpus is
+            # reused in a new deployment. These are retrieval settings only.
+            values = [v.strip() for v in opts["exclude"].split(",")]
+            if any(not v or os.path.isabs(v) or ".." in v.split("/")
+                   or os.path.normpath(v) == "." for v in values):
+                return "invalid corpus exclusion (use relative paths)"
+            spec["exclude"] = list(dict.fromkeys(
+                list(spec.get("exclude", ())) + values))
 
         if "--autoindex" in flags:
             spec["autoindex"] = True

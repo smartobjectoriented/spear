@@ -6,6 +6,7 @@ Hybrid tool system: explicit !commands + auto-detection + LLM tool calls.
 """
 
 import os
+import faulthandler
 import re
 import sys
 import fcntl
@@ -854,7 +855,11 @@ def main():
             # Root, destination collection and exclusions all come from
             # reindex_command(): each of the three was got wrong here once.
 
-            subprocess.run(reindex_command())
+            result = subprocess.run(reindex_command())
+            if result.returncode != 0:
+                print(f"Reindex failed (exit {result.returncode}); "
+                      "the index may be incomplete. Inspect the indexer output.")
+                continue
             collection = init_chromadb()
             corpus_search.COLLECTION = collection
 
@@ -2106,4 +2111,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # Preserve a Python stack on native extension crashes in remote sessions.
+    # This is diagnostic only; it neither catches nor restarts a fatal signal.
+    faulthandler.enable()
     main()

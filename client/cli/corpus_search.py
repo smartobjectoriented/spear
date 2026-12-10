@@ -651,86 +651,51 @@ class LayeredIndex:
         return getattr(self._own, name)
 
 
-def archive_index(rec):
-    """Embed one archive record for search_history (incremental)."""
-    content = (rec.get("content") or "")[:1500]
+_archive_warning = False
 
-    if len(content) < 40:
-        return
 
+def _archive_operation(action, **payload):
+    """Best-effort semantic archive, isolated from native crashes.
+
+    A child failure must not be confused with an empty search or a successful
+    deletion. The append-only JSONL trace is written before indexing.
+    """
+    import json
+    request = {"db_path": DB_PATH, "action": action, **payload}
     try:
-        coll = _db().get_or_create_collection(
-            name=ARCHIVE_COLLECTION, metadata={"hnsw:space": "cosine"})
-        rid = hashlib.md5((rec.get("ts", "") + content[:80]).encode()).hexdigest()[:16]
-        coll.upsert(ids=[rid], documents=[content],
-                    metadatas=[{"ts": rec.get("ts", ""),
-                                "role": rec.get("role", ""),
-                                "project": session_workspace.PROJECT}])
-    except Exception:
-        pass   # search index is best-effort, never break the chat
+        result = subprocess.run(
+            [sys.executable, os.path.join(APP_DIR, "cli", "archive_worker.py")],
+            input=json.dumps(request, ensure_ascii=False), text=True,
+            capture_output=True, timeout=45)
+        if result.returncode != 0:
+            return None
+        value = json.loads(result.stdout)["result"]
+        return value if isinstance(value, str) else None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return None
+
+
+def archive_index(rec):
+    """Index a record without risking the interactive process."""
+    global _archive_warning
+    if len((rec.get("content") or "")[:1500]) < 40:
+        return
+    record = {"ts": rec.get("ts", ""), "role": rec.get("role", ""),
+              "content": (rec.get("content") or "")[:1500]}
+    if _archive_operation("index", record=record, project=session_workspace.PROJECT) is None:
+        if not _archive_warning:
+            print(f"{C_WARN}History search index unavailable; JSONL archive retained.{C_RST}")
+            _archive_warning = True
 
 
 def archive_forget(pattern):
-    """Remove archive-search entries whose text matches `pattern` (regex,
-    case-insensitive). Prunes the SEARCH INDEX only — the append-only
-    history-archive.jsonl trace on disk is never touched."""
-
-    try:
-        coll = _db().get_collection(ARCHIVE_COLLECTION)
-    except Exception:
-        return "(history index empty)"
-
-    got = coll.get(include=["documents"])
-    rx = re.compile(pattern, re.I)
-    victims = [i for i, d in zip(got["ids"], got["documents"]) if rx.search(d or "")]
-
-    if victims:
-        coll.delete(ids=victims)
-
-    return f"removed {len(victims)} entries (index now {coll.count()})"
+    result = _archive_operation("forget", pattern=pattern)
+    return result if result is not None else "(history index unavailable; no deletion confirmed)"
 
 
 def archive_search(query, n=5):
-    try:
-        coll = _db().get_collection(ARCHIVE_COLLECTION)
-    except Exception:
-        return "(history index empty)"
-
-    if coll.count() == 0:
-        return "(history index empty)"
-
-    # over-fetch, then filter: drop self-echoes (the query itself, just
-    # indexed), dedupe, and rank entries holding REAL tool output first —
-    # the archive also contains past hallucinated answers, and grounded
-    # excerpts are the antidote, not more model prose.
-
-    r = coll.query(query_texts=[query],
-                   n_results=min(4 * n, coll.count()),
-                   include=["documents", "metadatas", "distances"])
-    seen, hits = set(), []
-
-    for doc, meta, dist in zip(r["documents"][0], r["metadatas"][0],
-                               r["distances"][0]):
-        if dist < 0.05:                       # the query echoing itself
-            continue
-
-        key = doc[:120]
-
-        if key in seen:
-            continue
-
-        seen.add(key)
-        hits.append((0 if "[tool]" in doc or "$ " in doc else 1, dist,
-                     doc, meta))
-
-    hits.sort(key=lambda h: (h[0], h[1]))
-    out = []
-
-    for _, _, doc, meta in hits[:n]:
-        out.append(f"[{meta.get('ts','?')} · {meta.get('role','?')}"
-                   f" · {meta.get('project', meta.get('checkout','?'))}]\n{doc[:400]}")
-
-    return "\n\n".join(out) if out else "(no match)"
+    result = _archive_operation("search", query=query, n=n)
+    return result if result is not None else "(history search index unavailable)"
 
 
 def corpus_property(name, default=None):

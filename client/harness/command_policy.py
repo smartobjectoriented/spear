@@ -2153,7 +2153,7 @@ class CommandPolicy:
     # no file. `tee` qualifies for a file outside the generated trees.
 
     _BESIDE_A_BUILD = SHELL_BUILTINS | READ_ONLY_BINS | frozenset({
-        "printf", "nproc", "sleep", "wait", "date", "uname"})
+        "printf", "nproc", "sleep", "wait", "date", "uname", "exit"})
     _OUTPUT_PATH = re.compile(r"(?:^|/)(?:generated|build/tmp)(?:/|$)")
 
     def _writes_output(self, path: str) -> bool:

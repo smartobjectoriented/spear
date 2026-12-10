@@ -949,6 +949,17 @@ class StageAndRedirectionParsingTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertFalse(self.policy.builds(command))
 
+    def test_preserving_build_exit_status_does_not_remove_build_output_access(self):
+        command = ('make -j2 target >/tmp/build.log 2>&1; rc=$?; '
+                   'tail -65 /tmp/build.log; echo EXIT=$rc; exit "$rc"')
+        self.assertTrue(self.policy.builds(command))
+        self.assertIn(Capability.WORKSPACE_WRITE,
+                      self.policy.classify_script(command).required_capabilities)
+        self.assertFalse(self.policy.builds(
+            'make; cp x generated/y; rc=$?; exit "$rc"'))
+        self.assertFalse(self.policy.builds(
+            'make > generated/log; rc=$?; exit "$rc"'))
+
     def test_a_launcher_is_judged_by_what_it_runs(self):
         for command in ("./scripts/updiff.sh linux", "cd t && . ./env.sh && updiff.sh linux 2>&1 | tail",
                         "timeout 600 ./scripts/updiff.sh linux", "timeout -k5 -sKILL 1m bitbake linux",

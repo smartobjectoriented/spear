@@ -500,6 +500,36 @@ class CorpusCommandTest(unittest.TestCase):
         self.assertEqual(f"{self.root}/tree/agency",
                          self._registry()["agency"]["path"])
 
+    def test_source_federation_can_recover_registered_corpus_missing_from_image(self):
+        from unittest.mock import patch
+        self._write({
+            "agency": {"path": f"{self.root}/tree/agency", "collection": "image_id",
+                       "corpora": [], "exclude": ["./vendor"]},
+            "linux": {"path": f"{self.root}/tree/linux"}})
+        source = Path(self.root, "source")
+        (source / "client").mkdir(parents=True)
+        (source / "client" / "projects.json").write_text(json.dumps({
+            "agency": {"path": "/different/host/path", "collection": "host_id",
+                       "corpora": ["linux", "unregistered", "agency"]}}))
+        with patch.dict(os.environ, {"SPEAR_SOURCE": str(source)}), patch.object(
+                self.corpus_registry, "user_projects_file", return_value=None):
+            spec = self.corpus_registry.load_projects()["agency"]
+        self.assertEqual(spec["corpora"], ["linux"])
+        self.assertEqual(spec["collection"], "image_id")
+        self.assertEqual(spec["path"], f"{self.root}/tree/agency")
+        self.assertEqual(spec["exclude"], ["./vendor"])
+
+    def test_add_preserves_and_extends_index_exclusions(self):
+        path = f"{self.root}/tree/agency"
+        self._corpus("add", "agency", path, "--exclude", "./vendor,./build")
+        self._corpus("add", "agency", path, "--exclude", "./build,./third_party")
+        self.assertEqual(self._registry()["agency"]["exclude"],
+                         ["./vendor", "./build", "./third_party"])
+        out = self._corpus("add", "agency", path, "--exclude", "../outside")
+        self.assertIn("invalid corpus exclusion", out)
+        self.assertEqual(self._registry()["agency"]["exclude"],
+                         ["./vendor", "./build", "./third_party"])
+
     def test_add_can_declare_existing_collection_and_family_sharing(self):
         path = f"{self.root}/tree/agency"
         out = self._corpus("add", "agency", path, "--collection", "adhoc_12345678",

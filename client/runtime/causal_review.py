@@ -11,7 +11,10 @@ import shlex
 
 GUIDANCE = (
     "For a nontrivial failure, reason experimentally: establish the baseline and "
-    "the relevant acceptance check; identify competing causal hypotheses and "
+    "the relevant acceptance check; distinguish a tool refusal or execution "
+    "environment failure from a compiler or test result. A refused command "
+    "did not test the source. Use the exact diagnostic and a direct, supported "
+    "build invocation before exploring unrelated files. Identify competing causal hypotheses and "
     "predict what would distinguish them. Prefer the smallest informative probe "
     "and vary one factor when feasible. Reuse project rules, skills, retrieval "
     "and verified knowledge before guessing build commands. Preserve the actual "
@@ -53,7 +56,7 @@ def possibly_masked(item):
 @dataclass(frozen=True)
 class Observation:
     call_id: str
-    exit_code: int
+    exit_code: int | None
     before: int
     after: int
     environment: str | None
@@ -85,6 +88,13 @@ class Comparison:
 
     def diagnostic(self):
         c, p = self.current, self.previous
+        if self.kind == "not_executed":
+            return ("Causal review: the terminal did not establish a completed "
+                    "experiment. This is not evidence of a source defect. "
+                    "Inspect the exact refusal or execution diagnostic; if the "
+                    "check matters, choose a direct supported invocation and "
+                    "preserve its status. Do not change production code merely "
+                    "to work around an unexecuted check.")
         if self.kind == "inconclusive_status":
             return ("Causal review: shell exit 0 may belong to a trailing print, "
                     "fallback or output filter rather than the intended check. "
@@ -119,7 +129,8 @@ class CausalReview:
     def __init__(self, capacity=64, max_initial=2, max_repeated=3, max_transitions=8):
         self.capacity = max(1, capacity)
         self.limits = {"initial_failure": max_initial, "repeated_failure": max_repeated,
-                       "transition": max_transitions, "inconclusive_status": 2}
+                       "transition": max_transitions, "inconclusive_status": 2,
+                       "not_executed": 2}
         self.counts = dict.fromkeys(self.limits, 0)
         self._seen = OrderedDict()
 
@@ -130,9 +141,15 @@ class CausalReview:
         meta = item.metadata or {}
         code = item.exit_code
         key = meta.get("causal_command_key")
-        if (item.name != "terminal" or item.refused or item.timed_out
-                or not meta.get("causal_executed") or not key
-                or type(code) is not int or code < 0):
+        if item.name != "terminal":
+            return None
+        if item.refused or item.timed_out or not meta.get("causal_executed"):
+            kind = "not_executed"
+            if self.counts[kind] >= self.limits[kind]:
+                return None
+            self.counts[kind] += 1
+            return Comparison(kind, Observation(item.call_id, None, before, after, None))
+        if not key or type(code) is not int or code < 0:
             return None
         current = Observation(item.call_id, code, before, after,
                               meta.get("causal_env_key"))

@@ -71,8 +71,12 @@ class CausalReviewTests(unittest.TestCase):
     def test_denied_timeout_cancelled_unknown_do_not_replace_baseline(self):
         review = CausalReview()
         review.observe(record("a"), 0, 0)
-        for item in (record("denied", refused=True), record("timeout", timed_out=True),
-                     record("cancel", 130, metadata={"causal_executed": False}),
+        for item in (record("denied", refused=True), record("timeout", timed_out=True)):
+            note = review.observe(item, 0, 0)
+            self.assertEqual(note.kind, "not_executed")
+            self.assertIsNone(note.metadata()["exit_code"])
+            self.assertIn("not evidence of a source defect", note.diagnostic())
+        for item in (record("cancel", 130, metadata={"causal_executed": False}),
                      record("unknown", None), record("wrapper", -1),
                      record("ambiguous", key=None)):
             self.assertIsNone(review.observe(item, 0, 0))

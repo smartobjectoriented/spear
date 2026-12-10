@@ -484,6 +484,7 @@ class MixedOrchestrator:
 
         if implementation is not None:
             context.coding_context = implementation["coding_context"]
+            context.coding_retrieval = implementation.get("retrieval", "")
 
         # Only the implementation may reach the external capabilities its
         # workspace admits; the passes on either side of it never do.

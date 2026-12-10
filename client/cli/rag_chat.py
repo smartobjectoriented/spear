@@ -1597,6 +1597,7 @@ def main():
             # control plane), and the project context its prompt carries.
             coding_host=lambda ctx, cache, record: coding_host(ctx, cache, record),
             coding_context=chosen["coding_context"],
+            coding_retrieval=chosen["retrieval"],
             task_scope=pending_scope,
             capability_gateway=chosen.get("gateway"),
             knowledge_door=chosen.get("knowledge_door"),

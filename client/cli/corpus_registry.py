@@ -604,7 +604,8 @@ def handle_corpus_command(args, current=None):
     # positionals and `scan --min 500` would read 500 as the directory to
     # scan, or `add c /tree --kind k` would read k as a second path.
 
-    valued = {"--min", "--kind", "--indexer", "--prompt-file"}
+    valued = {"--min", "--kind", "--indexer", "--prompt-file", "--collection",
+              "--family", "--share-family"}
 
     for a in it:
         head, sep, tail = a.partition("=")
@@ -678,6 +679,20 @@ def handle_corpus_command(args, current=None):
         for option, key in (("indexer", "indexer"), ("prompt_file", "prompt_file")):
             if opts.get(option):
                 spec[key] = opts[option]
+
+        if "collection" in opts:
+            collection = opts["collection"]
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,62}", collection):
+                return "invalid collection name"
+            spec["collection"] = collection
+
+        for option, key in (("family", "families"), ("share_family", "shared_families")):
+            if option in opts:
+                values, bad = project_families({"families": opts[option].split(",")})
+                if bad or not values:
+                    return "invalid project family: " + opts[option]
+                previous, _ = project_families({"families": spec.get(key)})
+                spec[key] = list(dict.fromkeys(previous + values))
 
         if "--autoindex" in flags:
             spec["autoindex"] = True

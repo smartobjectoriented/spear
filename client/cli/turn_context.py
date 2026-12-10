@@ -636,8 +636,21 @@ def select_turn_context(*, user_input, turn_scope, binding, write, project_spec,
 
             out["coding_context"] += runtime_status.HINT
 
-        if out["knowledge"] and on_core:
+        if on_core and (out["knowledge"] or write):
+            # A new workspace must be able to learn its first fact. Proposals
+            # remain inert until reviewed by the operator.
             out["knowledge_door"] = workspace_knowledge.Door(store, workspace.workspace_id)
+        if on_core and write:
+            out["coding_context"] += (
+                "\n\n## Learning from this task\n"
+                "When a durable project fact or reusable build procedure is established "
+                "by concrete evidence, consider proposing it via "
+                "spear-knowledge propose '<JSON with kind, subject, statement, tags>'. "
+                "Include the conditions and relevant source path in the statement. "
+                "Do not record transient failures, guesses or secrets. Proposals are "
+                "not active knowledge until reviewed; no extra work is required "
+                "merely to produce a proposal.\n")
+        if out["knowledge"] and on_core:
             store.audit("knowledge_selected", {
                 "workspace": workspace.workspace_id, "phase": phase, "mode": known.mode,
                 "shown": [record.record_id for record in known.shown],

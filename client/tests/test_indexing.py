@@ -500,6 +500,18 @@ class CorpusCommandTest(unittest.TestCase):
         self.assertEqual(f"{self.root}/tree/agency",
                          self._registry()["agency"]["path"])
 
+    def test_add_can_declare_existing_collection_and_family_sharing(self):
+        path = f"{self.root}/tree/agency"
+        out = self._corpus("add", "agency", path, "--collection", "adhoc_12345678",
+                           "--family", "infrabase", "--share-family", "infrabase")
+        self.assertIn("registered 'agency'", out)
+        spec = self._registry()["agency"]
+        self.assertEqual(spec["collection"], "adhoc_12345678")
+        self.assertEqual(spec["families"], ["infrabase"])
+        self.assertEqual(spec["shared_families"], ["infrabase"])
+        self._corpus("add", "agency", path)
+        self.assertEqual(self._registry()["agency"], spec)
+
     def test_add_defaults_to_the_current_directory(self):
         cwd = os.getcwd()
         self.addCleanup(os.chdir, cwd)
@@ -1315,6 +1327,22 @@ class UmbrellaSessionTests(unittest.TestCase):
         self.corpus_search = corpus_search
         self.session_workspace = session_workspace
         self.turn_context = turn_context
+
+    def test_family_shared_corpus_is_attached_only_to_declared_family(self):
+        from unittest.mock import patch
+        projects = {"ib": {"shared_families": ["infrabase"]},
+                    "global": {"shared": True}, "other": {}}
+        with patch.object(self.corpus_search, "_cli_values", return_value=[]):
+            self.assertEqual(self.corpus_search.attached_corpus_names(
+                {"families": ["infrabase"]}, projects), ["ib", "global"])
+            self.assertEqual(self.corpus_search.attached_corpus_names(
+                {"families": ["other"]}, projects), ["global"])
+            self.assertEqual(self.corpus_search.attached_corpus_names(
+                {}, projects), ["global"])
+        with patch.object(self.corpus_search, "_cli_values",
+                          side_effect=lambda flag: ["ib"] if flag == "--without" else []):
+            self.assertEqual(self.corpus_search.attached_corpus_names(
+                {"families": ["infrabase"]}, projects), ["global"])
 
     def test_the_federation_survives_a_spec_that_is_not_in_the_registry(self):
         """An umbrella spec is synthesised, so a lookup by name finds nothing.

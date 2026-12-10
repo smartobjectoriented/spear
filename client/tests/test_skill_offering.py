@@ -51,7 +51,7 @@ class Offering(unittest.TestCase):
         self.root = tempfile.mkdtemp()
 
     def offered(self, request, *, project="", registered=False, scope="IMPLEMENTATION",
-                binding=None, write=True):
+                binding=None, write=True, retrieval=""):
         projects = {project: {"path": self.root}} if registered else {}
 
         with mock.patch.multiple(
@@ -65,13 +65,18 @@ class Offering(unittest.TestCase):
             _, selections, rendered = turn_context.select_turn_context(
                 user_input=request, turn_scope=scope, binding=binding, write=write,
                 project_spec=projects.get(project, {}), project_commands=None,
-                history_text="", memories="", skills=knowledge_commands.library_skills(), retrieval="",
+                history_text="", memories="", skills=knowledge_commands.library_skills(), retrieval=retrieval,
                 system_instructions="", system_source="", tool_guide="",
                 working_directory="")
 
         return ({phase: sorted(item.item_id for item in selection.selected
                                if item.bucket == "skills")
                  for phase, selection in selections.items()}, rendered, selections)
+
+    def test_coding_selection_retains_retrieval_separately_from_rules(self):
+        _, rendered, _ = self.offered("Fix the build.", retrieval="RAG_MARKER")
+        self.assertIn("RAG_MARKER", rendered[cs.IMPLEMENTATION]["retrieval"])
+        self.assertNotIn("RAG_MARKER", rendered[cs.IMPLEMENTATION]["coding_context"])
 
     def test_every_eligible_skill_is_offered_whatever_the_request_says(self):
         for request in ("Clean up parse() and make it readable.",

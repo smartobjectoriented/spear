@@ -82,7 +82,8 @@ def attached_corpus_names(spec, projects):
 
     Three sources, in this order:
       - `"corpora": [...]` on the project -- a federation of ONE tree's parts;
-      - every corpus marked `"shared": true` -- cross-cutting knowledge that
+      - every corpus marked `"shared": true` or explicitly shared with one
+        of this project's declared families -- cross-cutting knowledge that
         belongs to no single tree (the build system, an API reference). This is
         what lets `ib` answer a build question in whatever tree you happen to
         be standing in, without redeclaring it in all 22 projects;
@@ -91,8 +92,11 @@ def attached_corpus_names(spec, projects):
     sentence: a session that does not want it says so and pays nothing.
     """
     names = list(spec.get("corpora") or [])
+    from context.workspace_context import project_families
+    families = set(project_families(spec)[0])
     names += [n for n, sub in projects.items()
-              if sub.get("shared") and n not in names]
+              if n not in names and (sub.get("shared") or families.intersection(
+                  project_families({"families": sub.get("shared_families")})[0]))]
     names += [n for n in _cli_values("--with") if n not in names]
     dropped = set(_cli_values("--without"))
 

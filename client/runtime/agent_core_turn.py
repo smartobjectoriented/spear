@@ -440,6 +440,7 @@ class CodingCoreMixin:
         repeats = repeat_breaker.RepeatBreaker()
         exploration = None
         scope_monitor = None
+        progress_review = None
         pending_advisory = {}
 
         def take_advisory(item):
@@ -491,7 +492,8 @@ class CodingCoreMixin:
             if changed:
                 did_modify = True
 
-            if exploration is not None:
+            verified = False
+            if exploration is not None or progress_review is not None:
                 # An inspection, a failed check or a no-op is not progress.
                 verified = bool(
                     evidence is not None and evidence.executed
@@ -501,6 +503,7 @@ class CodingCoreMixin:
                         "static_analysis", "execution")
                     and evidence.mutation_generation ==
                     context.working_state.mutation_generation)
+            if exploration is not None:
                 advice = exploration.observe(
                     item.name, dict(item.arguments), item.result,
                     ok=envelope.status == ToolResultStatus.OK,
@@ -519,6 +522,25 @@ class CodingCoreMixin:
                     context.observer.notice("task_scope_advisory", {
                         "scope_id": scope_monitor.scope.scope_id,
                         "paths": list(outside)})
+
+            if progress_review is not None:
+                outside_focus = bool(changed and scope is not None
+                                     and scope.outside_focus(envelope.affected_paths))
+                review = progress_review.observe(
+                    changed=changed, verified=verified,
+                    ok=envelope.status == ToolResultStatus.OK, outside=outside_focus)
+                if review is not None:
+                    advice = review.diagnostic()
+                    previous = pending_advisory.get(item.call_id)
+                    pending_advisory[item.call_id] = (previous + "\n" + advice
+                                                      if previous else advice)
+                    context.observer.notice("objective_review", {
+                        "total_actions": progress_review.total,
+                        "interval_actions": review.actions,
+                        "observed_mutations": review.changes,
+                        "successful_checks": review.successful_checks,
+                        "failed_actions": review.failed_actions,
+                        "outside_focus": review.outside_focus})
 
             # A mutation whose effect was not verified is named here, on the
             # way out: the answer cannot claim a verified completion over
@@ -554,7 +576,8 @@ class CodingCoreMixin:
         system = core_prompt.build(
             cwd=getattr(context, "project_root", "") or os.getcwd(),
             tool_names=names, model=getattr(backend, "model", None) or context.model or "",
-            project_rules=context.coding_context + focus_note)
+            project_rules=context.coding_context + focus_note,
+            retrieved_context=getattr(context, "coding_retrieval", ""))
         history, request = _core_history(context.conversation)
         host = context.coding_host(context, cache, record)
 
@@ -577,6 +600,8 @@ class CodingCoreMixin:
             from runtime.agent_notes import wants_write, _asked
             if wants_write(context, _asked(context.conversation)):
                 exploration = ExplorationMonitor(implementation_task=True)
+                from runtime.progress_review import ProgressReview
+                progress_review = ProgressReview()
         cap = _effective_cap(backend)
 
         # A coding recording holds what its calls produced beside what the
@@ -729,7 +754,8 @@ class CodingCoreMixin:
                 request=request, tool_definitions=definitions,
                 max_iterations=rounds, max_tool_calls=calls,
                 context_window=window, max_tokens=max_tokens,
-                advisory=take_advisory if (exploration is not None or scope_monitor is not None) else None,
+                advisory=take_advisory if (exploration is not None or scope_monitor is not None
+                                           or progress_review is not None) else None,
                 cancelled=lambda: (context.cancellation.is_cancelled
                                    or breaker.tripped is not None
                                    or repeats.tripped is not None))

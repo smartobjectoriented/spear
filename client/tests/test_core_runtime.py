@@ -7,6 +7,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,25 +28,59 @@ class Backend(ScriptedBackend):
     def __init__(self, raw_turns):
         super().__init__([text_turn("legacy loop must not be used")])
         self.raw = list(raw_turns)
+        self.requests = []
         self.model = "qwen3"
 
     def complete_messages(self, messages, tools, *, max_tokens, on_token=None):
+        self.requests.append(json.loads(json.dumps(messages)))
         return self.raw.pop(0)
 
 
 class CoreTurn(unittest.TestCase):
-    def run_turn(self, raw_turns):
+    def run_turn(self, raw_turns, *, write_requested=None, read_only=False):
         self.root = tempfile.mkdtemp()
         Path(self.root, "a.sh").write_text("#!/bin/sh\necho alpha\n")
         Path(self.root, "a.sh").chmod(0o755)
         backend = Backend(raw_turns)
         context = make_context(backend, rounds=10, actions=10)
         context.execution_core = "coding"
+        if write_requested is not None:
+            context._write_request = write_requested
+        context.read_only = read_only
         context.tools = TOOLS
         context.project_root = self.root
         host = Host(self.root)
         context.coding_host = lambda ctx, cache, record: _Recording(host, record)
         return AgentRuntime().run(context), context
+
+    def test_exploration_advisory_reaches_model_without_halting(self):
+        from harness.exploration_monitor import ExplorationMonitor
+        with patch("harness.exploration_monitor.ExplorationMonitor",
+                   side_effect=lambda **kw: ExplorationMonitor(threshold=3, **kw)):
+            result, context = self.run_turn([
+                turn("", call("c1", "terminal", command="echo first")),
+                turn("", call("c2", "terminal", command="echo second")),
+                turn("", call("c3", "terminal", command="echo third")),
+                turn("", call("c4", "patch", path="a.sh", old_string="alpha", new_string="beta")),
+                turn("", call("c5", "terminal", command="./a.sh")),
+                turn("Done.")], write_requested=True)
+        notices = [m for kind, m in context.observer.notices if kind == "exploration_advisory"]
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0]["actions"], 3)
+        self.assertTrue(any("[Harness advisory]" in str(m) for m in context.backend.requests))
+        self.assertFalse(any("[Harness advisory]" in e for e in result.tool_log))
+        self.assertTrue(result.did_modify)
+
+    def test_read_only_turn_gets_no_exploration_advisory(self):
+        from harness.exploration_monitor import ExplorationMonitor
+        with patch("harness.exploration_monitor.ExplorationMonitor",
+                   side_effect=lambda **kw: ExplorationMonitor(threshold=2, **kw)):
+            result, context = self.run_turn([
+                turn("", call("c1", "terminal", command="echo first")),
+                turn("", call("c2", "terminal", command="echo second")),
+                turn("Done.")], write_requested=False, read_only=True)
+        self.assertFalse(any(kind == "exploration_advisory" for kind, _ in context.observer.notices))
+        self.assertFalse(any("[Harness advisory]" in str(m) for m in context.backend.requests))
 
     def test_a_change_without_a_check_is_unverified_in_the_answer(self):
         result, context = self.run_turn([

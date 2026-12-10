@@ -105,6 +105,14 @@ class Loop(unittest.TestCase):
         users = [m for m in result.messages if m["role"] == "user"]
         self.assertEqual(len(users), 1)
 
+    def test_advisory_is_visible_to_model_not_recorded_as_evidence(self):
+        result = self.run_loop([turn("", call("c1", "read_file", path="a.txt")),
+                                turn("Done.")],
+                               advisory=lambda record: "Reassess uncertainty.")
+        self.assertIn("[Harness advisory] Reassess uncertainty.", self.sent()[-1]["content"])
+        self.assertNotIn("Reassess uncertainty", result.records[0].result)
+        self.assertEqual(result.final, "Done.")
+
     def test_arguments_are_resent_compact_and_sorted(self):
         self.run_loop([turn("", {"id": "c1", "name": "terminal",
                                  "arguments": '{"timeout": 5, "command": "true"}'}),

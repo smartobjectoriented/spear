@@ -438,6 +438,11 @@ class CodingCoreMixin:
 
         breaker = refusal_breaker.RefusalBreaker()
         repeats = repeat_breaker.RepeatBreaker()
+        exploration = None
+        pending_advisory = {}
+
+        def take_advisory(item):
+            return pending_advisory.pop(item.call_id, None)
 
         def record(item):
             nonlocal did_modify
@@ -481,8 +486,27 @@ class CodingCoreMixin:
             # NOOP and a failure with nothing observed do not modify, and a
             # failed mutation that changed the file anyway does -- the tree
             # moved, and the verdict metadata says what moved.
-            if _record_observed_change(item):
+            changed = _record_observed_change(item)
+            if changed:
                 did_modify = True
+
+            if exploration is not None:
+                # An inspection, a failed check or a no-op is not progress.
+                verified = bool(
+                    evidence is not None and evidence.executed
+                    and evidence.proves_change and evidence.outcome.value == "passed"
+                    and evidence.category.value in (
+                        "build", "unit_test", "integration_test", "lint",
+                        "static_analysis", "execution")
+                    and evidence.mutation_generation ==
+                    context.working_state.mutation_generation)
+                advice = exploration.observe(
+                    item.name, dict(item.arguments), item.result,
+                    ok=envelope.status == ToolResultStatus.OK,
+                    mutation=changed, verification=verified)
+                if advice is not None:
+                    pending_advisory[item.call_id] = advice.diagnostic()
+                    context.observer.notice("exploration_advisory", exploration.to_dict())
 
             # A mutation whose effect was not verified is named here, on the
             # way out: the answer cannot claim a verified completion over
@@ -531,6 +555,11 @@ class CodingCoreMixin:
         # once: a replay carries its recording's validated window and cap,
         # a live backend none, and the process-wide cap stands for it.
         replayed = isinstance(backend, ReplayBackend)
+        if not replayed and not getattr(context, "read_only", False):
+            from harness.exploration_monitor import ExplorationMonitor
+            from runtime.agent_notes import wants_write, _asked
+            if wants_write(context, _asked(context.conversation)):
+                exploration = ExplorationMonitor(implementation_task=True)
         cap = _effective_cap(backend)
 
         # A coding recording holds what its calls produced beside what the
@@ -683,6 +712,7 @@ class CodingCoreMixin:
                 request=request, tool_definitions=definitions,
                 max_iterations=rounds, max_tool_calls=calls,
                 context_window=window, max_tokens=max_tokens,
+                advisory=take_advisory if exploration is not None else None,
                 cancelled=lambda: (context.cancellation.is_cancelled
                                    or breaker.tripped is not None
                                    or repeats.tripped is not None))

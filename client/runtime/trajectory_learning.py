@@ -110,13 +110,18 @@ def _fingerprint(root, relative):
 
 
 class EpisodeCollector:
-    def __init__(self, root, request):
+    def __init__(self, root, request, strategy_trial=None):
+        self.strategy_trial = strategy_trial
         self.root = os.path.realpath(root)
         self.tokens = _request_digests(request)
         self.counts = dict.fromkeys(COUNTS, 0)
         self.candidates = {}
 
     def observe(self, item, *, changed, verified, generation_before, generation_after):
+        if self.strategy_trial is not None:
+            self.strategy_trial.observe(item, changed=changed,
+                                        generation_before=generation_before,
+                                        generation_after=generation_after)
         c = self.counts
         c["actions"] += 1
         mutated = changed or generation_after != generation_before
@@ -156,11 +161,14 @@ class EpisodeCollector:
 
     def finish(self, *, task_id, reason, verdict, model_calls, task_status=None):
         status = task_status or (reason if reason in TASK_STATUSES else "failed")
-        return {"schema_version": SCHEMA_VERSION, "task_id": task_id,
-                "token_digests": self.tokens, "reason": reason, "verdict": verdict,
-                "task_status": status, "counts": {**self.counts, "model_calls": model_calls},
-                "candidates": list(self.candidates.values())
-                if reason == status == "completed" else []}
+        episode = {"schema_version": SCHEMA_VERSION, "task_id": task_id,
+                   "token_digests": self.tokens, "reason": reason, "verdict": verdict,
+                   "task_status": status, "counts": {**self.counts, "model_calls": model_calls},
+                   "candidates": list(self.candidates.values())
+                   if reason == status == "completed" else []}
+        if self.strategy_trial is not None:
+            episode["strategy_trial"] = self.strategy_trial.finish(status=status, reason=reason)
+        return episode
 
 
 def _valid(episode):
@@ -195,8 +203,12 @@ def _valid(episode):
                 or type(item["exit_code"]) is not int or not 0 <= item["exit_code"] <= 255
                 or not isinstance(item["action_id"], str) or not ID.fullmatch(item["action_id"])):
             return False
-    return set(episode) == {"schema_version", "task_id", "token_digests", "reason",
-                            "verdict", "task_status", "counts", "candidates"}
+    fields = {"schema_version", "task_id", "token_digests", "reason",
+              "verdict", "task_status", "counts", "candidates"}
+    if "strategy_trial" in episode:
+        from runtime.strategy_learning import valid_trial
+        return set(episode) == fields | {"strategy_trial"} and valid_trial(episode["strategy_trial"], episode)
+    return set(episode) == fields
 
 
 class EpisodeStore:
@@ -336,7 +348,7 @@ def finalize_context(context, result, status):
         episode = collector.finish(task_id=context.task_id, reason=result.terminal_reason.value,
                                    verdict=verdict, model_calls=collector.counts["model_calls"],
                                    task_status=status)
-        if episode["counts"]["actions"] and store.record(context.project_root, episode):
+        if (episode["counts"]["actions"] or "strategy_trial" in episode) and store.record(context.project_root, episode):
             context.observer.notice("trajectory_learning_recorded", {
                 "actions": episode["counts"]["actions"], "reason": episode["reason"]})
     except Exception as exc:

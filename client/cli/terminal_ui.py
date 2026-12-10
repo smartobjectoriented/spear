@@ -614,6 +614,11 @@ class CliRuntimeObserver:
         elif kind == "exploration_advisory":
             print(f"  {C_DIM}↪ strategy advisory: {metadata.get('actions')} actions "
                   f"without observed change or relevant successful verification{C_RST}")
+        elif kind == "strategy_review":
+            print(f"  {C_DIM}↪ H8 strategy review: {metadata.get('actions')} actions{C_RST}")
+        elif kind == "strategy_experiment":
+            print(f"  {C_DIM}↪ H8 {metadata.get('case')} {metadata.get('mode')}: "
+                  f"advice={metadata.get('advice')}{C_RST}")
         elif kind == "trajectory_learning_recalled":
             print(f"  {C_DIM}↪ trajectory memory: relevant past observations{C_RST}")
         elif kind == "trajectory_learning_recorded":

@@ -610,6 +610,7 @@ def main():
     recorded_reasons = []
     pending_contract = None
     pending_scope = None
+    pending_strategy = None
 
     while True:
         STATUS.end_turn()
@@ -675,6 +676,29 @@ def main():
         # ── /slash commands ──
 
         turn_budget = TURN_BUDGET["session"]
+
+        if user_input == "/strategy" or user_input.startswith("/strategy "):
+            from runtime.strategy_learning import parse_spec, report
+            from runtime.trajectory_learning import EpisodeStore
+            payload = user_input[len("/strategy"):].strip()
+            if payload == "off":
+                pending_strategy = None
+                print("Pending strategy experiment cleared.")
+            elif not payload:
+                try:
+                    store = EpisodeStore(os.path.join(STATE_DIR, "trajectory-learning.sqlite3"))
+                    print(report(store.recent(session_workspace.PROJECT_ROOT)))
+                    if pending_strategy is not None:
+                        print("Pending: " + pending_strategy.case + " " + pending_strategy.mode)
+                except Exception as exc:
+                    print(f"Strategy memory unavailable ({type(exc).__name__})")
+            else:
+                try:
+                    pending_strategy = parse_spec(payload, session_workspace.PROJECT_ROOT)
+                    print("Strategy experiment armed: " + pending_strategy.case + " " + pending_strategy.mode)
+                except (ValueError, TypeError) as exc:
+                    print(f"Invalid strategy experiment: {exc}; previous experiment unchanged.")
+            continue
 
         if user_input == "/scope" or user_input.startswith("/scope "):
             from runtime.task_scope import parse_scope
@@ -1199,6 +1223,11 @@ def main():
 
             continue
 
+        if (pending_strategy is not None and pending_strategy.root
+                != os.path.realpath(session_workspace.PROJECT_ROOT)):
+            print("Discarding strategy experiment for previous project.")
+            pending_strategy = None
+
         if (pending_scope is not None and pending_scope.root
                 != os.path.realpath(session_workspace.PROJECT_ROOT)):
             print("Discarding task focus for previous project; redeclare if useful.")
@@ -1599,7 +1628,8 @@ def main():
 
         from runtime.trajectory_learning import EpisodeStore
         learning_store = (EpisodeStore(os.path.join(STATE_DIR, "trajectory-learning.sqlite3"))
-                          if os.environ.get("SPEAR_TRAJECTORY_LEARNING", "1") != "0"
+                          if pending_strategy is not None or
+                          os.environ.get("SPEAR_TRAJECTORY_LEARNING", "1") != "0"
                           else None)
         agent_context = AgentContext(
             cancellation=turn_cancellation.token,
@@ -1621,6 +1651,7 @@ def main():
             coding_context=chosen["coding_context"],
             coding_retrieval=chosen["retrieval"],
             trajectory_learning_store=learning_store,
+            strategy_spec=pending_strategy,
             task_scope=pending_scope,
             capability_gateway=chosen.get("gateway"),
             knowledge_door=chosen.get("knowledge_door"),
@@ -1702,6 +1733,7 @@ def main():
         if pending_scope is not None:
             print("Active advisory task focus: " + pending_scope.scope_id)
             pending_scope = None
+        pending_strategy = None
 
         if pending_contract is not None:
             from runtime.task_contract_integration import attach_contract_integration

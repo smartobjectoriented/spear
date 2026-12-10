@@ -119,6 +119,49 @@ class CoreTurn(unittest.TestCase):
                       if k == "trajectory_learning_error"]
             self.assertEqual(errors, ["recall", "record"])
 
+    def test_h8_strategy_trial_transfer_and_hidden_oracle(self):
+        from runtime.trajectory_learning import EpisodeStore
+        from runtime.strategy_learning import ExperimentSpec
+        from models.model_backend import ConversationMessage, TextBlock
+        with tempfile.TemporaryDirectory() as root:
+            store = EpisodeStore(str(Path(root, "memory.sqlite3")))
+            for name in ("calibrate.sh", "heldout.sh"):
+                p = Path(root, name)
+                p.write_text("#!/bin/sh\necho ORACLE_MARKER\nexit 2\n")
+                p.chmod(0o755)
+            def run(task, case, mode, calls):
+                backend = Backend(calls + [turn("Observed.")])
+                context = make_context(backend, task_id=task, rounds=10, actions=10,
+                    conversation=[ConversationMessage("user", (TextBlock("Diagnose the current check."),))])
+                context.execution_core = "coding"
+                context.tools = TOOLS
+                context.project_root = root
+                context.trajectory_learning_store = store
+                context.strategy_spec = ExperimentSpec(root, case, "check", mode,
+                    ("./calibrate.sh" if case == "calibration" else "./heldout.sh",),
+                    2, "ORACLE_MARKER")
+                host = Host(root)
+                context.coding_host = lambda ctx, cache, record: _Recording(host, record)
+                result = AgentRuntime().run(context)
+                return result, context
+            run("focused", "calibration", "baseline", [
+                turn("", call("check", "terminal", command="./calibrate.sh"))])
+            run("explore", "calibration", "baseline", [
+                turn("", call("inspect", "terminal", command="ls")),
+                turn("", call("check", "terminal", command="./calibrate.sh"))])
+            _, baseline = run("base", "heldout", "baseline", [])
+            _, adaptive = run("adapt", "heldout", "adaptive", [
+                turn("", call("check", "terminal", command="./heldout.sh"))])
+            self.assertNotIn("H8 learned strategy", str(baseline.backend.requests[0]))
+            self.assertIn("H8 learned strategy", str(adaptive.backend.requests[0]))
+            self.assertNotIn("ORACLE_MARKER", str(adaptive.backend.requests[0]))
+            self.assertNotIn("./heldout.sh", str(adaptive.backend.requests[0]))
+            episodes = {e["task_id"]: e for e in store.recent(root)}
+            self.assertTrue(episodes["adapt"]["strategy_trial"]["passed"])
+            self.assertEqual(episodes["adapt"]["strategy_trial"]["recommendation"], "focused")
+            self.assertFalse(episodes["base"]["strategy_trial"]["passed"])
+            self.assertEqual(episodes["base"]["counts"]["actions"], 0)
+
     def test_exploration_advisory_reaches_model_without_halting(self):
         from harness.exploration_monitor import ExplorationMonitor
         with patch("harness.exploration_monitor.ExplorationMonitor",

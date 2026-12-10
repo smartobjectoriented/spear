@@ -106,6 +106,7 @@ class AgentContext:
     trajectory_learning_store: Any = None
     trajectory_learning_collector: Any = None
     trajectory_learning_note: str = ""
+    strategy_spec: Any = None
     #: The agent core path's verdict, once decided (completion.Verdict).
     core_verdict: Any = None
     #: The agent core path's structured evidence (completion.Evidence), one

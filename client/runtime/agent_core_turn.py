@@ -565,6 +565,16 @@ class CodingCoreMixin:
                     learning.observe(item, changed=changed, verified=verified,
                                      generation_before=generation_before,
                                      generation_after=context.working_state.mutation_generation)
+                    trial = learning.strategy_trial
+                    if trial is not None and trial.coach is not None:
+                        note = trial.coach.observe(item)
+                        if note:
+                            previous = pending_advisory.get(item.call_id)
+                            pending_advisory[item.call_id] = (previous + "\n" + note
+                                                              if previous else note)
+                            context.observer.notice("strategy_review", {
+                                "actions": trial.coach.actions,
+                                "probe_seen": trial.coach.probe_seen})
                 except Exception as exc:
                     context.observer.notice("trajectory_learning_error", {
                         "stage": "observe", "error_category": type(exc).__name__})
@@ -625,9 +635,24 @@ class CodingCoreMixin:
                 if learning is None:
                     learning = EpisodeCollector(context.project_root, request)
                     context.trajectory_learning_collector = learning
-                    context.trajectory_learning_note = learning_store.recall(context.project_root, request)
-                    if context.trajectory_learning_note:
-                        context.observer.notice("trajectory_learning_recalled", {})
+                    spec = getattr(context, "strategy_spec", None)
+                    trial = None
+                    if spec is not None and spec.root == os.path.realpath(context.project_root):
+                        from runtime.strategy_learning import Trial, recommendation
+                        # Both experimental arms omit H7 recall. Capture stays
+                        # enabled, and H6 and the normal tool permissions are unchanged.
+                        selected, note = "none", ""
+                        if spec.mode == "adaptive":
+                            selected, note = recommendation(learning_store.recent(context.project_root), spec)
+                        trial = Trial(spec, selected)
+                        context.trajectory_learning_note = note
+                        context.observer.notice("strategy_experiment", {
+                            "case": spec.case, "mode": spec.mode, "advice": selected})
+                    else:
+                        context.trajectory_learning_note = learning_store.recall(context.project_root, request)
+                        if context.trajectory_learning_note:
+                            context.observer.notice("trajectory_learning_recalled", {})
+                    learning.strategy_trial = trial
                 learning_note = context.trajectory_learning_note
             except Exception as exc:
                 context.observer.notice("trajectory_learning_error", {

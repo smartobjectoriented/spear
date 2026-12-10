@@ -452,7 +452,8 @@ class CodingCoreMixin:
                             item.refused or (not item.ok and "refused" in item.result[:300]),
                             authorization=getattr(host, "authorization_state", lambda: None)())
             repeats.observe(item.name, dict(item.arguments), item.result,
-                            item.ok and not item.refused)
+                            item.ok and not item.refused,
+                            observation_only=bool(item.metadata.get("observation_only")))
 
             # The comparison runs after the breakers have seen the call and
             # before anything else does: it changes no verdict, stops no
@@ -541,6 +542,15 @@ class CodingCoreMixin:
                         "successful_checks": review.successful_checks,
                         "failed_actions": review.failed_actions,
                         "outside_focus": review.outside_focus})
+
+            ledger = cache.get("observation_ledger")
+            if ledger is not None and item.metadata.get("observation_only"):
+                reminder = ledger.redirect()
+                if reminder:
+                    previous = pending_advisory.get(item.call_id)
+                    pending_advisory[item.call_id] = (previous + "\n" + reminder
+                                                      if previous else reminder)
+                    context.observer.notice("evidence_redirect", {"tool": item.name})
 
             # A mutation whose effect was not verified is named here, on the
             # way out: the answer cannot claim a verified completion over
@@ -659,18 +669,6 @@ class CodingCoreMixin:
                         "error_category": type(exc).__name__})
 
         def model(messages, tools, max_tokens):
-            # The redirect is checked before the model is called: a turn that
-            # has gathered enough evidence is sent back to the work it should
-            # be doing, not asked for another observation.
-            ledger = cache.get("observation_ledger")
-
-            if ledger is not None:
-                redirect = ledger.redirect()
-
-                if redirect:
-                    messages.append({"role": "user", "content": redirect})
-                    context.observer.notice("evidence_redirect", {"tool_calls": len(messages)})
-
             label = "Thinking…" if len(messages) <= 2 + len(history) else "Analyzing results…"
             recorder = self._begin_core_turn(context, messages, bool(tools))
 
@@ -754,8 +752,7 @@ class CodingCoreMixin:
                 request=request, tool_definitions=definitions,
                 max_iterations=rounds, max_tool_calls=calls,
                 context_window=window, max_tokens=max_tokens,
-                advisory=take_advisory if (exploration is not None or scope_monitor is not None
-                                           or progress_review is not None) else None,
+                advisory=take_advisory,
                 cancelled=lambda: (context.cancellation.is_cancelled
                                    or breaker.tripped is not None
                                    or repeats.tripped is not None))

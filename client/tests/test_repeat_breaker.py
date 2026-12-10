@@ -59,6 +59,17 @@ class Counting(unittest.TestCase):
 
         self.assertIsNone(breaker.tripped)
 
+    def test_pure_observations_do_not_trip_the_breaker(self):
+        breaker = repeat_breaker.RepeatBreaker(limit=4)
+        for name, args, observation in (
+                ("read_file", {"path": "a"}, False),
+                ("search_files", {"pattern": "x"}, False),
+                ("terminal", {"command": "cat a"}, True)):
+            for _ in range(10):
+                self.assertFalse(breaker.observe(name, args, "same", True,
+                                                 observation_only=observation))
+        self.assertIsNone(breaker.tripped)
+
     def test_a_poller_may_repeat(self):
         breaker = repeat_breaker.RepeatBreaker(limit=4)
 

@@ -160,6 +160,27 @@ class Envelope(unittest.TestCase):
         return error
 
 
+class RepeatedObservationsAreAdvisory(Envelope):
+    def test_ledger_reminds_but_does_not_deny(self):
+        from harness.observation_ledger import Ledger, observations
+        ledger = Ledger()
+        keys = observations("read_file", {"path": "a.txt"}, cwd=self.root,
+                            resolve=lambda p: os.path.join(self.root, p), generation=0)
+        for i in range(4):
+            ledger.observed(keys, "read_file")
+        self.assertIn("reading remains available", ledger.redirect())
+        self.assertEqual(ledger.redirect(), "")
+
+    def test_repeated_native_reads_are_not_refused_by_the_host(self):
+        call = self.spear_session()
+        for _ in range(8):
+            text, record = call("read_file", path="a.txt")
+            self.assertFalse(record.refused, text)
+            self.assertTrue(record.ok, text)
+            self.assertIn("alpha", json.loads(text)["content"])
+            self.assertTrue(record.metadata["observation_only"])
+
+
 @unittest.skipUnless(SANDBOX, "needs the bubblewrap sandbox")
 class AllowedCallsAreTransparent(Envelope):
     """Items 1-6, 10 and 14-15: what the model reads is the reference host's."""

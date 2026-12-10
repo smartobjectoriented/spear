@@ -179,10 +179,10 @@ Permissions and execution
    * - ``/budget N`` · ``/budget N <request>`` · ``/budget off``
      - lower that limit to N for every following turn, or for one request
        only (the local supervisor's ``max_tool_calls``)
-   * - ``SPEAR_REPEAT_OBSERVATIONS``
-     - equivalent reads of an unchanged target allowed per turn, whichever
-       tool makes them (``read_file``, ``sed -n``, ``cat``, ``head``,
-       ``grep``); the next is refused (default 3, 0 disables)
+   * - ``SPEAR_EVIDENCE_REDIRECTS``
+     - number of advisory reminders about repeated unchanged observations
+       per turn (default 2, 0 disables). Repeated reads and searches still
+       execute; the old ``SPEAR_REPEAT_OBSERVATIONS`` refusal is removed.
    * - ``--max-tool-rounds`` · ``SPEAR_MAX_TOOL_ROUNDS``
      - model rounds per task (default 250, doubled for a change request unless
        set; ``SPEAR_QUESTION_ROUNDS`` overrides it for a question)

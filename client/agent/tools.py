@@ -405,31 +405,8 @@ def read_file(state: dict, display: str, resolved: str, offset=1,
                           "binary files.")
 
     dedup_key = (resolved, offset, limit)
-    cached_mtime = state["dedup"].get(dedup_key)
-
-    if cached_mtime is not None:
-        try:
-            if os.path.getmtime(resolved) == cached_mtime:
-                hits = state["dedup_hits"].get(dedup_key, 0) + 1
-                state["dedup_hits"][dedup_key] = hits
-
-                if hits >= 2:
-                    return tool_error(
-                        f"BLOCKED: You have called read_file on this exact "
-                        f"region {hits + 1} times and the file has NOT changed. "
-                        "STOP calling read_file for this path — the content "
-                        "from your earlier read_file result in this "
-                        "conversation is still current. Proceed with your task "
-                        "using the information you already have.",
-                        path=display, already_read=hits + 1)
-
-                return json.dumps({"status": "unchanged",
-                                   "message": UNCHANGED_MESSAGE, "path": display,
-                                   "dedup": True, "content_returned": False},
-                                  ensure_ascii=False)
-        except OSError:
-            pass
-
+    # A deliberate re-read must return current content, not a refusal or
+    # a reference to context that may have been compacted.
     result = _read_window(display, resolved, offset, limit, collation)
     content = result.get("content") or ""
 
@@ -471,8 +448,6 @@ def read_file(state: dict, display: str, resolved: str, offset=1,
     else:
         state["last_key"], state["consecutive"] = read_key, 1
 
-    count = state["consecutive"]
-
     try:
         mtime = os.path.getmtime(resolved)
         state["dedup"][dedup_key] = mtime
@@ -483,20 +458,6 @@ def read_file(state: dict, display: str, resolved: str, offset=1,
     # file_state.record_read: a read is partial when it started past line 1
     # or did not reach the end.
     _record_read(state, resolved, partial=offset > 1 or bool(result.get("truncated")))
-
-    if count >= 4:
-        return tool_error(
-            f"BLOCKED: You have read this exact file region {count} times in a "
-            "row. The content has NOT changed. You already have this "
-            "information. STOP re-reading and proceed with your task.",
-            path=display, already_read=count)
-
-    if count >= 3:
-        result["_warning"] = (
-            f"You have read this exact file region {count} times consecutively. "
-            "The content has not changed since your last read. Use the "
-            "information you already have. If you are stuck in a loop, stop "
-            "reading and proceed with writing or responding.")
 
     return json.dumps(result, ensure_ascii=False)
 
@@ -647,15 +608,6 @@ def search(state: dict, cwd: str, path_arg: str, resolved: str, pattern: str, *,
     else:
         state["last_key"], state["consecutive"] = search_key, 1
 
-    count = state["consecutive"]
-
-    if count >= 4:
-        return tool_error(
-            f"BLOCKED: You have run this exact search {count} times in a row. "
-            "The results have NOT changed. You already have this information. "
-            "STOP re-searching and proceed with your task.",
-            pattern=pattern, already_searched=count)
-
     if not os.path.exists(resolved):
         parent = os.path.dirname(path_arg) or "."
         query = os.path.basename(path_arg)
@@ -763,11 +715,6 @@ def search(state: dict, cwd: str, path_arg: str, resolved: str, pattern: str, *,
             if hint:
                 result["warning"] = (hint if not result.get("warning")
                                      else f"{result['warning']} {hint}")
-
-    if count >= 3:
-        result["_warning"] = (
-            f"You have run this exact search {count} times consecutively. The "
-            "results have not changed. Use the information you already have.")
 
     text = json.dumps(result, ensure_ascii=False)
 

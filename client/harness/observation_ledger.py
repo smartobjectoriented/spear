@@ -1,19 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 heig-vd
-"""The same observation, made again through another tool.
+"""Track repeated observations across tools for advisory reasoning.
 
-The core refuses a third read_file of an unchanged region, but the same
-lines read with `sed -n`, `cat`, `head` or `grep` are new calls to it: one
-turn spent most of 285 calls alternating between them. Each read-only call
-is reduced here to what it observes -- a line range of a file at its
-current state, or a search of a target -- so read_file(x, 1, 80) and
-`sed -n 1,80p x` are the same observation, and a third one of an unchanged
-target is refused before it runs.
-
-A file's own state is part of its key, so any change to it makes the next
-read new. A search over a directory has no such state: it is keyed on the
-turn's change generation instead, which every mutation and every command
-that is not itself a read moves on.
+Equivalent unchanged reads and searches may indicate circling, but a
+re-read can be legitimate. The coding runtime never refuses a read merely
+because this ledger has seen it before.
 """
 
 from __future__ import annotations
@@ -21,8 +12,6 @@ from __future__ import annotations
 import os
 import re
 import shlex
-
-LIMIT = int(os.environ.get("SPEAR_REPEAT_OBSERVATIONS", "3"))
 
 #: How many times one turn may be sent back to the evidence it already holds.
 #: Bounded like every other redirect: a redirect costs a round, and one that
@@ -176,8 +165,7 @@ def observations(name: str, arguments, *, cwd: str, resolve,
 class Ledger:
     """Equivalent observations this turn, and the change generation."""
 
-    def __init__(self, limit: int = LIMIT, redirects: int = REDIRECTS):
-        self.limit = limit
+    def __init__(self, redirects: int = REDIRECTS):
         self.redirects = max(0, int(redirects))
         self.seen: dict = {}
         self.generation = 0
@@ -195,30 +183,6 @@ class Ledger:
 
         return "this target"
 
-    def refusal(self, keys) -> str:
-        """Why this call would observe nothing new, or ""."""
-        if not keys or self.limit < 1:
-            return ""
-
-        if any(self.seen.get(key, (0, ()))[0] < self.limit - 1 for key in keys):
-            return ""
-
-        count, tools = max((self.seen[key] for key in keys), key=lambda entry: entry[0])
-        target = self._describe(keys[0])
-
-        # The refusal names what to do with the evidence already held, not
-        # only what is wrong with the call. A turn that reached this point
-        # had read this region and was about to read it again: it has what
-        # it asked for, and reading it once more is the observation the turn
-        # does not have -- the change.
-        return (f"this would observe {target} again, unchanged since it was "
-                f"observed {count} times this turn ({', '.join(sorted(tools))}). "
-                f"The earlier result is still current. You already have this "
-                f"evidence: act on it -- make the edit, run the change, or "
-                f"answer from it. Read a different region only if the answer "
-                f"is genuinely not there; change the file only if the evidence "
-                f"does not show the change is needed.")
-
     def observed(self, keys, tool: str) -> None:
         """One call's observations, and the run of them gained no new ground.
 
@@ -235,23 +199,11 @@ class Ledger:
             count, tools = self.seen.get(key, (0, frozenset()))
             self.seen[key] = (count + 1, tools | {tool})
 
-    def refused(self) -> None:
-        """One call the ledger refused: it wanted ground it already had.
-
-        A refusal is the clearest signal there is -- the call asked for an
-        observation the turn already holds, and was told so. It counts as a
-        stale observation like any other, so a turn whose requests keep being
-        refused for unchanged targets trips the redirect before the refusal
-        breaker's hard stop does.
-        """
-        self._stale += 1
-
     def redirect(self) -> str:
         """The evidence the turn already holds, as a demand to use it, or "".
 
-        A turn that has spent STALE observations in a row re-observing ground
-        it already had -- or asking for it and being refused -- with nothing
-        changed in between, is not gathering evidence: it is circling.
+        A run of STALE successful repeated observations may indicate circling.
+        The model can decide whether more observation is useful.
         Bounded like every redirect in the runtime, and disabled with
         SPEAR_EVIDENCE_REDIRECTS=0.
         """
@@ -264,15 +216,12 @@ class Ledger:
         known = ", ".join(self._describe(key) for key in sorted(self.seen)[:6])
 
         return (
-            "You have spent the last calls observing ground you already "
-            "observed, and nothing has changed since: this is not evidence "
-            "gathering any more, it is circling. You already hold this "
-            f"evidence: {known}. Stop observing. Use what you have -- make "
-            "the change with patch or write_file, run the build or tests "
-            "that check it, or answer from what the files say. Another read "
-            "of the same region will not add anything; if the answer is "
-            "genuinely not in what you have read, name what is missing and "
-            "say what you could not establish.")
+            "Recent successful observations repeat unchanged ground: "
+            f"{known}. Reassess whether another read is useful. If a specific "
+            "fact remains unclear, read it or choose a more discriminating "
+            "experiment; otherwise use the evidence already obtained. "
+            "This is advisory: reading remains available and no edit is "
+            "required merely to demonstrate progress.")
 
     def changed(self) -> None:
         self.generation += 1

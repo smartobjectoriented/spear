@@ -167,22 +167,9 @@ def coding_host(agent_context, cache, record):
             keys = observation_ledger.observations(
                 name, arguments, cwd=cwd or str(session_workspace.WORKSPACE.root),
                 resolve=lambda path: resolve(path, "read"), generation=ledger.generation)
-            repeated = ledger.refusal(keys)
-
-            if repeated:
-                # The turn asked for ground it already holds. That counts
-                # towards the circling redirect like any other stale
-                # observation: a turn whose requests keep being refused for
-                # unchanged targets is sent back to the evidence it has.
-                ledger.refused()
-
-                return repeated
-
+            # Re-observing an unchanged file is not an authorization
+            # violation. Record the observation only after it succeeds.
             observing[0] = keys
-
-            if keys:
-                ledger.observed(keys, name if name != "terminal"
-                                else str(arguments.get("command")).split()[0])
             executed[0] += 1
 
             return None
@@ -342,6 +329,10 @@ def coding_host(agent_context, cache, record):
             effect = dict(call_effect)
             call_effect.clear()
             keys, observing[0] = observing[0], None
+            if keys and item.ok and not item.refused:
+                ledger.observed(keys, item.name if item.name != "terminal"
+                                else str(item.arguments.get("command")).split()[0])
+                item.metadata["observation_only"] = True
 
             # Anything but a read may have changed what a directory search
             # would find; a file read is keyed on the file's own state.

@@ -136,6 +136,27 @@ def load_projects():
             spec["kind"] = spec.get("kind", "generic")
             projects[name] = spec
 
+    # A mounted source checkout can carry newer, explicit per-project
+    # normative scope than the baked image. Keep the image's paths, index
+    # names and content settings; overlay declared standards and attach
+    # explicitly declared corpus relationships whose targets are registered.
+    source = os.environ.get("SPEAR_SOURCE")
+    if source:
+        local = _read_registry(os.path.join(source, "client", "projects.json"))
+        for name, spec in projects.items():
+            declared = local.get(name)
+            if isinstance(declared, dict):
+                attached = declared.get("corpora")
+                if isinstance(attached, list) and all(isinstance(n, str) for n in attached):
+                    spec["corpora"] = list(dict.fromkeys(
+                        list(spec.get("corpora") or []) +
+                        [n for n in attached if n in projects and n != name]))
+            if isinstance(declared, dict) and "standards" in declared:
+                standards = declared["standards"]
+                if isinstance(standards, list) and all(
+                        isinstance(item, str) and item.strip() for item in standards):
+                    spec["standards"] = list(standards)
+
     for spec in projects.values():
         spec["path"] = resolve_corpus_path(spec["path"])
 
@@ -494,12 +515,20 @@ def resolve_project_at_startup():
                   f"{', '.join(projects) or 'none'}){C_RST}")
             sys.exit(1)
 
-    # cwd inside a registered corpus → use it
+    # cwd inside a registered corpus → use it. Same rule as /cd: a
+    # directory the corpus excludes is not part of it. Without this the
+    # two disagreed -- launching in opencn-ng/linux took the excluded
+    # opencn-ng corpus's RAG, while /cd to the same path federated the
+    # corpora registered below it.
 
     found = detect_project(projects)
 
     if found:
-        return {"name": found, **projects[found]}
+        cwd = os.path.realpath(os.getcwd())
+
+        if (os.path.realpath(projects[found]["path"]) == cwd
+                or not excludes_path(projects[found], cwd)):
+            return {"name": found, **projects[found]}
 
     # cwd ABOVE registered corpora → an umbrella session: tools stay HERE, and
     # every part below is federated. The prefix machinery in federated_corpora
@@ -582,7 +611,8 @@ def handle_corpus_command(args, current=None):
     # positionals and `scan --min 500` would read 500 as the directory to
     # scan, or `add c /tree --kind k` would read k as a second path.
 
-    valued = {"--min", "--kind", "--indexer", "--prompt-file"}
+    valued = {"--min", "--kind", "--indexer", "--prompt-file", "--collection",
+              "--family", "--share-family", "--exclude"}
 
     for a in it:
         head, sep, tail = a.partition("=")
@@ -656,6 +686,30 @@ def handle_corpus_command(args, current=None):
         for option, key in (("indexer", "indexer"), ("prompt_file", "prompt_file")):
             if opts.get(option):
                 spec[key] = opts[option]
+
+        if "collection" in opts:
+            collection = opts["collection"]
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,62}", collection):
+                return "invalid collection name"
+            spec["collection"] = collection
+
+        for option, key in (("family", "families"), ("share_family", "shared_families")):
+            if option in opts:
+                values, bad = project_families({"families": opts[option].split(",")})
+                if bad or not values:
+                    return "invalid project family: " + opts[option]
+                previous, _ = project_families({"families": spec.get(key)})
+                spec[key] = list(dict.fromkeys(previous + values))
+
+        if "exclude" in opts:
+            # Keep deliberate index exclusions when a registered corpus is
+            # reused in a new deployment. These are retrieval settings only.
+            values = [v.strip() for v in opts["exclude"].split(",")]
+            if any(not v or os.path.isabs(v) or ".." in v.split("/")
+                   or os.path.normpath(v) == "." for v in values):
+                return "invalid corpus exclusion (use relative paths)"
+            spec["exclude"] = list(dict.fromkeys(
+                list(spec.get("exclude", ())) + values))
 
         if "--autoindex" in flags:
             spec["autoindex"] = True

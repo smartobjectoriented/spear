@@ -54,11 +54,10 @@ class ReadFile(unittest.TestCase):
         self.assertEqual(payload["error"], "File not found: a.tx")
         self.assertIn("./a.txt", payload["similar_files"])
 
-    def test_repeat_is_a_stub_then_blocked(self):
-        self.read()
-
-        self.assertEqual(self.read()["status"], "unchanged")
-        self.assertIn("BLOCKED", self.read()["error"])
+    def test_repeat_returns_current_content_without_blocking(self):
+        expected = self.read()["content"]
+        for _ in range(8):
+            self.assertEqual(self.read()["content"], expected)
 
     def test_a_compaction_makes_the_read_new_again(self):
         self.read()
@@ -109,11 +108,11 @@ class Search(unittest.TestCase):
 
         self.assertIn("matches_text", self.search("needle")[0])
 
-    def test_same_search_four_times_is_blocked(self):
-        for _ in range(3):
-            self.search("foo")
-
-        self.assertIn("BLOCKED", self.search("foo")[0]["error"])
+    def test_repeated_searches_run_and_return_current_results(self):
+        for _ in range(8):
+            self.assertEqual(self.search("foo")[0]["total_count"], 3)
+        Path(self.root, "y.h").write_text("foo\nfoo\n")
+        self.assertEqual(self.search("foo")[0]["total_count"], 4)
 
 
 class Patch(unittest.TestCase):

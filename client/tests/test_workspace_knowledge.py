@@ -580,6 +580,20 @@ class ThroughTheSession(unittest.TestCase):
 
         return rendered
 
+    def test_empty_workspace_can_propose_its_first_fact(self):
+        import shlex
+        rendered = self.turn(A)[cs.IMPLEMENTATION]
+        door = rendered["knowledge_door"]
+        self.assertIsNotNone(door)
+        self.assertIn("Learning from this task", rendered["coding_context"])
+        status, output = door.run("spear-knowledge propose " + shlex.quote(json.dumps({
+            "kind": "BUILD_FACT", "subject": "test target",
+            "statement": "The native test target is make check."})))
+        self.assertEqual(status, 0)
+        self.assertIn("PROPOSED", self.command(A, "list --proposed"))
+        self.assertNotIn("The native test target is make check.",
+                         self.turn(A)[cs.IMPLEMENTATION]["coding_context"])
+
     def test_the_command_records_lists_and_revokes_for_this_workspace(self):
         out = self.command(A, 'add --kind build --subject "boot image" '
                               'The boot image is rootfs.cpio.')

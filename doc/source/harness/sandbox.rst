@@ -86,10 +86,11 @@ Filesystem
    * - ``/dev``
      - minimal device set
    * - ``/tmp``
-     - by default a private per-session host directory, outside the
-       workspace, removed when the session ends; a fresh tmpfs per command
-       with ``SPEAR_SANDBOX_EPHEMERAL_TMP=1``, or when that directory cannot
-       be created
+     - a private per-session host directory (mode 0700, under
+       ``~/.cache/spear/scratch``), outside the workspace and removed when
+       the session ends; the file tools map ``/tmp/...`` onto the same
+       directory, and no other session's is reachable. A fresh tmpfs per
+       command only when that directory cannot be created
    * - ``/home``, ``/home/sandbox``
      - empty directories
    * - ``/etc``

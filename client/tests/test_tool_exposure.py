@@ -43,7 +43,7 @@ class ToolExposureTests(unittest.TestCase):
         full_cost = AgentRuntime._tool_schema_tokens(
             self.registry.definitions_for_model(), True,
         )
-        self.assertEqual(len(self.registry.definitions_for_model()), 10)
+        self.assertEqual(len(self.registry.definitions_for_model()), 12)
         self.assertLess(view.schema_token_estimate, full_cost)
 
     def test_read_only_role_views_match_trusted_specs(self):
@@ -83,7 +83,9 @@ class ToolExposureTests(unittest.TestCase):
                           "fetch https://nvlpubs.nist.gov/nistpubs/IR/x.pdf",
                           "read this page and summarise it",
                           "explain the architecture",
-                          "correct main.py"):
+                          "correct main.py",
+                          "Implement the monitor; do not limit genuine read-only tasks.",
+                          "Implement H2.1; read-only tasks must be exempt."):
             view = self.policy.select(self.registry, AgentRole.MAIN,
                                       objective=objective, web_enabled=True)
             self.assertIn("search_internet", view.names, objective)

@@ -9,12 +9,23 @@ the model as Hermes' tool_error JSON with the host's short reason.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import secrets
 from typing import Mapping
 
 from . import tools
 from .host import Host, ToolRecord
+
+# Equality within this process is all H6 needs. Do not persist an
+# unsalted fingerprint of an exported environment or a command.
+_CAUSAL_KEY = secrets.token_bytes(32)
+
+
+def _causal_fingerprint(value: str) -> str:
+    return hashlib.blake2b(value.encode("utf-8", "surrogatepass"),
+                           key=_CAUSAL_KEY, digest_size=32).hexdigest()
 
 
 def _refused(name, arguments, call_id, reason):
@@ -153,16 +164,39 @@ def terminal(host: Host, state, call_id, args):
             return text, ToolRecord(call_id, "terminal", args, text, False, refused=True,
                                     command=command)
 
+    # The starting directory is the requested cd target, not the final
+    # directory printed by a command. Tilde uses the sandbox's HOME, which
+    # is not necessarily the host's; do not compare that ambiguous case.
+    key = None
+    at_root = False
+    if not str(cwd).startswith("~"):
+        target = os.path.join(start, cwd)
+        at_root = os.path.realpath(target) == os.path.realpath(host.workspace_root)
+        key = _causal_fingerprint(json.dumps([command, target, timeout],
+                                             ensure_ascii=True))
+    carried = session["env"]
+    env_key = _causal_fingerprint(carried) if carried else None
+
     outcome = host.run_command(
-        command, tools.session_script(command, cwd, session["env"], timeout, start),
+        command, tools.session_script(command, cwd, carried, timeout, start),
         timeout=timeout + 15, output_chars=tools.MAX_OUTPUT_CHARS + 30_000)
+    # A completed session snapshot establishes that the shell reached its
+    # post-command bookkeeping. A wrapper/cd failure, cancellation, or
+    # missing snapshot cannot establish a comparable command observation.
+    parsed = tools._parse_session(outcome.output) if outcome.status == "ok" else None
     text, exit_code, timed_out = tools.terminal_from_outcome(
         command, outcome, session, host.workspace_root, timeout, workdir)
 
     return text, ToolRecord(call_id, "terminal", args, text,
                             outcome.status == "ok" and exit_code == 0,
                             refused=outcome.status == "denied", command=command,
-                            exit_code=exit_code, timed_out=timed_out)
+                            exit_code=exit_code, timed_out=timed_out,
+                            metadata={"causal_command_key": key,
+                                      "causal_env_key": env_key,
+                                      "causal_at_root": at_root,
+                                      "causal_executed": bool(parsed and parsed[2])
+                                      and exit_code is not None and exit_code >= 0
+                                      and not timed_out})
 
 
 HANDLERS = {"read_file": read_file, "search_files": search_files, "patch": patch,

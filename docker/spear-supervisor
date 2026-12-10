@@ -1,0 +1,440 @@
+#!/bin/bash
+# The local supervisor as a detached process: worker, start, status, stop,
+# logs.
+#
+#     spear-supervisor worker [--cwd DIR] [--group GROUP]
+#     spear-supervisor start --plan PLAN.json [--worker SESSION]
+#                           [--reviewer predicate|local|openai]
+#                           [--repair local|openai]
+#                           [--api-base URL] [--model NAME] [--interval S]
+#     spear-supervisor status
+#     spear-supervisor stop
+#     spear-supervisor logs [-f]
+#
+# worker starts a SPEAR session through the bridge, as ChatGPT would, and
+# prints its id: the session a plan names. It is the operator's action; the
+# supervisor itself never starts a session.
+#
+# start runs client/cli/local_supervisor.py --run detached, under the
+# canonical per-worker lease and the controller lock the supervisor itself
+# takes, so no second controller dispatches to the same worker. The plan is
+# the operator's: an explicit, finite JSON document naming the worker
+# session and its ordered work items. The supervisor never starts, stops or
+# interrupts a session, and never needs the ChatGPT tunnel.
+#
+# This is process lifecycle only. It does NOT survive a container restart
+# unless the operator launches it again from their own persistent
+# configuration; a process started here ends with the container, like
+# spear-connect's. It performs no destructive action, restarts nothing, and
+# touches no worker permission mode.
+#
+# The state lives under $SPEAR_STATE_DIR/supervisor (canonical, durable,
+# atomic). Logs go to $SPEAR_STATE_DIR/supervisor/logs/supervisor.log and
+# carry no token and no plan text: the supervisor's own journal records ids,
+# states and counts only.
+
+set -e
+
+SRC="${SPEAR_SOURCE:-/opt/llm/spear}"
+IMAGE_APP="${SPEAR_IMAGE_APP:-/opt/spear/client}"
+STATE="${SPEAR_STATE_DIR:-/state}"
+CONF="$STATE/supervisor"
+LOGS="$CONF/logs"
+RUN="${SPEAR_SUPERVISOR_RUN:-/tmp/spear-supervisor}"
+PY="${SPEAR_PYTHON:-/opt/spear/client/bin/python}"
+PORT="${SPEAR_BRIDGE_PORT:-8765}"
+URL="${SPEAR_BRIDGE_URL:-http://127.0.0.1:$PORT/mcp}"
+
+BOLD="" DIM="" RED="" GREEN="" OFF=""
+[ -t 1 ] && BOLD=$'\e[1m' DIM=$'\e[2m' RED=$'\e[31m' GREEN=$'\e[32m' OFF=$'\e[0m'
+
+die() { echo "spear-supervisor: $*" >&2; exit 1; }
+say() { echo "spear-supervisor: $*"; }
+
+# ── what is running ───────────────────────────────────────────────────
+
+# A recorded pid is ours only while it is alive and still runs what we
+# started: a pid reused by another program is never signalled.
+
+alive() {
+    local pid
+    pid="$(cat "$RUN/$1.pid" 2>/dev/null)" || return 1
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+    tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "$2" || return 1
+    echo "$pid"
+}
+
+supervisor_pid() { alive supervisor "local_supervisor.py"; }
+
+# ── checks ────────────────────────────────────────────────────────────
+
+# The checkout's supervisor when one is bound, as spear-connect serves the
+# checkout's bridge; the image's own otherwise.
+
+check_source() {
+    if [ -f "$SRC/client/cli/local_supervisor.py" ]; then
+        APP="$SRC/client"
+    elif [ -f "$IMAGE_APP/cli/local_supervisor.py" ]; then
+        APP="$IMAGE_APP"
+    else
+        die "no supervisor in $SRC/client nor in $IMAGE_APP: set SPEAR_SOURCE"
+    fi
+}
+
+# The session a plan names, read from the plan itself.
+
+plan_session() {
+    "$PY" -c 'import json, sys; print(json.load(open(sys.argv[1])).get("session", ""))' "$1" 2>/dev/null
+}
+
+# A state directory holds one plan's run. Started with another plan, the
+# run it holds is kept under runs/ when it is over -- done, blocked or
+# stopped -- and refused while it is still going or awaits a review.
+
+archive_finished() {
+    "$PY" - "$APP" "$CONF" "$1" <<'PY'
+import json, sys, time
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from cli import local_supervisor
+
+conf, plan = Path(sys.argv[2]), sys.argv[3]
+
+try:
+    state = json.loads((conf / "state.json").read_text())
+except (OSError, ValueError):
+    sys.exit(0)
+
+wanted = local_supervisor.plan_fingerprint(local_supervisor.load_plan(plan))
+
+if state.get("plan_fingerprint") == wanted:
+    sys.exit(0)
+
+if state.get("controller") not in ("done", "blocked", "stopped"):
+    sys.exit(f"spear-supervisor: the state holds another plan's run, still "
+             f"{state.get('controller')}: finish or stop it first")
+
+kept = conf / "runs" / time.strftime("%Y%m%d-%H%M%S")
+kept.mkdir(parents=True)
+
+for name in ("state.json", "journal.jsonl"):
+    if (conf / name).exists():
+        (conf / name).rename(kept / name)
+
+print(f"spear-supervisor: the previous run ({state.get('controller')}) is kept in {kept}")
+PY
+}
+
+# ── worker ────────────────────────────────────────────────────────────
+
+start_worker() {
+    check_state
+    token_present || die "no bridge token at $STATE/bridge/token: start the bridge first (spear-connect start)"
+
+    "$PY" - "$APP" "$URL" "$STATE" "$WORKER_CWD" "$GROUP" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from cli import bridge_watch
+
+url, state, cwd, group = sys.argv[2:6]
+client = bridge_watch.Client(url, bridge_watch.load_token(state))
+arguments = {"wait_seconds": 20, "args": ["--fresh", "--single-root"]}
+
+if cwd:
+    arguments["cwd"] = cwd
+
+if group:
+    arguments["group"] = group
+
+# A session takes minutes to open on a new image; the supervisor dispatches
+# only into an idle one, so this waits until it is, a page at a time.
+
+try:
+    session = client.call("start_session", arguments)
+    name = session["session"]
+    print(f"spear-supervisor: worker session {name} starting", file=sys.stderr)
+
+    for _ in range(30):
+        if session.get("state") != "running":
+            break
+
+        session = {**session, **client.call("wait", {"session": name, "wait_seconds": 20})}
+except (bridge_watch.WatchError, bridge_watch.BridgeUnreachable) as exc:
+    sys.exit(f"spear-supervisor: {exc}")
+
+if session.get("state") != "idle":
+    last = bridge_watch.Client.call(client, "read_output", {"session": name, "cursor": 0})
+    tail = "\n".join(line for line in (last.get("output") or "").splitlines()[-3:])
+    sys.exit(f"spear-supervisor: worker session {name} is {session.get('state')}, "
+             f"not idle:\n{tail}")
+
+print(f"spear-supervisor: worker session {name} idle, in {session.get('cwd')}",
+      file=sys.stderr)
+print(name)
+PY
+}
+
+check_state() {
+    [ -d "$STATE" ] && [ -w "$STATE" ] || die "the state directory $STATE is missing or read-only"
+    mkdir -p "$CONF" "$LOGS" "$RUN"
+    chmod 700 "$CONF" "$LOGS" "$RUN"
+}
+
+# The bridge's token, read where spear-connect keeps it. Never echoed, never
+# logged: the supervisor reads it from the same file the bridge writes.
+
+token_present() {
+    [ -n "${SPEAR_BRIDGE_TOKEN:-}" ] && return 0
+    [ -s "$STATE/bridge/token" ]
+}
+
+rotate() {
+    if [ -f "$1" ] && [ "$(stat -c %s "$1")" -gt 10485760 ]; then
+        mv -f "$1" "$1.1"
+    fi
+    echo "== $(date -Iseconds) $2 ==" >> "$1"
+}
+
+# ── start ─────────────────────────────────────────────────────────────
+
+start_supervisor() {
+    local pid session args=()
+
+    [ -n "$PLAN" ] || die "start needs --plan PLAN.json: the supervisor drives an explicit operator-authored plan"
+    [ -f "$PLAN" ] || die "the plan $PLAN does not exist"
+    session="$(plan_session "$PLAN")"
+    [ -n "$session" ] || die "the plan $PLAN names no worker session"
+    [ -z "$WORKER" ] || [ "$WORKER" = "$session" ] \
+        || die "the plan drives session $session, not $WORKER"
+
+    if pid="$(supervisor_pid)"; then
+        say "a supervisor already runs (pid $pid): stop it first, or inspect with status"
+        return 0
+    fi
+
+    check_state
+    token_present || die "no bridge token at $STATE/bridge/token: is the bridge configured? (spear-connect status)"
+    archive_finished "$PLAN" || exit 1
+
+    # The reviewer is the operator's explicit choice, never a default: with
+    # --reviewer local the endpoint and the served model must both be named,
+    # and the supervisor refuses a configuration it cannot reach locally.
+    # --reviewer openai is a separate provider: the model must be named and
+    # the key comes from the operator's own environment (never logged, never
+    # passed to the worker); the launch below inherits it for the
+    # supervisor process only. --repair openai (SUP-GPT-02c2) is a separate
+    # explicit choice too, for bounded-recovery corrective instructions,
+    # with the same key and model configuration -- never implied by the
+    # reviewer's.
+
+    if [ "$REVIEWER" = local ]; then
+        [ -n "$API_BASE" ] || API_BASE="${SPEAR_API_BASE:-}"
+        [ -n "$MODEL" ] || MODEL="${SPEAR_MODEL_NAME:-}"
+        [ -n "$API_BASE" ] || die "--reviewer local needs --api-base (or SPEAR_API_BASE): the local endpoint"
+        [ -n "$MODEL" ] || die "--reviewer local needs --model (or SPEAR_MODEL_NAME): the served model; there is no default fallback"
+        args+=(--reviewer local --api-base "$API_BASE" --model "$MODEL")
+    elif [ "$REVIEWER" = openai ]; then
+        [ -n "$MODEL" ] || MODEL="${SPEAR_SUPERVISOR_OPENAI_MODEL:-}"
+        [ -n "$MODEL" ] || die "--reviewer openai needs --model (or SPEAR_SUPERVISOR_OPENAI_MODEL): the model to call; there is no default"
+        [ -n "${SPEAR_SUPERVISOR_OPENAI_API_KEY:-}" ] || die "--reviewer openai needs SPEAR_SUPERVISOR_OPENAI_API_KEY in your environment: the key is the operator's, set per invocation; it is never read from disk, logged or passed to the worker"
+        args+=(--reviewer openai --model "$MODEL")
+    else
+        args+=(--reviewer predicate)
+    fi
+
+    if [ "$REPAIR" = local ]; then
+        # SUP-LOCAL-03: the local architect is the operator's own
+        # loopback endpoint with the explicitly named served model --
+        # no key, no cloud, never implied by the reviewer's choice.
+        # A plan item only retries with max_attempts > 1 AND this flag.
+
+        [ -n "$API_BASE" ] || API_BASE="${SPEAR_API_BASE:-}"
+        [ -n "$MODEL" ] || MODEL="${SPEAR_MODEL_NAME:-}"
+        [ -n "$API_BASE" ] || die "--repair local needs --api-base (or SPEAR_API_BASE): the local endpoint"
+        [ -n "$MODEL" ] || die "--repair local needs --model (or SPEAR_MODEL_NAME): the architect's model; there is no default"
+        args+=(--repair local --api-base "$API_BASE" --model "$MODEL")
+    elif [ "$REPAIR" = openai ]; then
+        # The repair architect needs its own explicit selection and the
+        # same configuration; a plan item only retries with max_attempts >
+        # 1 AND this flag. The model argument also names the architect's
+        # model; there is no default and no fallback.
+
+        [ -n "$MODEL" ] || MODEL="${SPEAR_SUPERVISOR_OPENAI_MODEL:-}"
+        [ -n "$MODEL" ] || die "--repair openai needs --model (or SPEAR_SUPERVISOR_OPENAI_MODEL): the architect's model; there is no default"
+        [ -n "${SPEAR_SUPERVISOR_OPENAI_API_KEY:-}" ] || die "--repair openai needs SPEAR_SUPERVISOR_OPENAI_API_KEY in your environment: the key is the operator's, set per invocation; it is never read from disk, logged or passed to the worker"
+        args+=(--repair openai --model "$MODEL")
+    fi
+
+    rotate "$LOGS/supervisor.log" "supervisor start (plan $(basename "$PLAN"), worker $session, reviewer $REVIEWER)"
+
+    # Detached, under its own session, so closing the shell leaves it running
+    # and it ends with the container. The supervisor's own locks (the
+    # controller lock and the per-worker lease) refuse a second controller;
+    # this launcher adds no lock of its own to duplicate them.
+
+    setsid "$PY" "$APP/cli/local_supervisor.py" "$(readlink -f "$PLAN")" \
+        --state-dir "$STATE" --url "$URL" --interval "$INTERVAL" \
+        --run "${args[@]}" >> "$LOGS/supervisor.log" 2>&1 < /dev/null &
+    echo $! > "$RUN/supervisor.pid"
+
+    say "started (pid $(cat "$RUN/supervisor.pid")); logs: $LOGS/supervisor.log"
+}
+
+# ── stop ──────────────────────────────────────────────────────────────
+
+# The process group the start made: asked first (the supervisor records a
+# durable operator stop on SIGTERM through its own handling), then made to.
+
+stop_supervisor() {
+    local pid plan
+
+    if ! pid="$(supervisor_pid)"; then
+        rm -f "$RUN/supervisor.pid"
+        say "no supervisor runs"
+        return 0
+    fi
+
+    # Ask the supervisor to stop durably before signalling the group: the
+    # run is durable, and a stop the supervisor records is the clean end.
+    # The plan path is read from the running process's own command line --
+    # it is the first non-flag argument -- so a stop needs no argument here.
+
+    mapfile -d '' -t argv < "/proc/$pid/cmdline" 2>/dev/null || argv=()
+    plan=""
+    for arg in "${argv[@]:1}"; do
+        case "$arg" in
+            --*) ;;
+            *) plan="$arg"; break ;;
+        esac
+    done
+
+    if [ -n "$plan" ] && [ -f "$plan" ]; then
+        "$PY" "$APP/cli/local_supervisor.py" "$plan" \
+            --state-dir "$STATE" --url "$URL" --stop >/dev/null 2>&1 || true
+    fi
+
+    kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+
+    local deadline=$((SECONDS + 15))
+    while [ "$SECONDS" -lt "$deadline" ] && kill -0 "$pid" 2>/dev/null; do
+        sleep 0.5
+    done
+
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+    fi
+
+    rm -f "$RUN/supervisor.pid"
+    say "stopped"
+}
+
+# ── status ────────────────────────────────────────────────────────────
+
+status() {
+    if pid="$(supervisor_pid)"; then
+        mapfile -d '' -t argv < "/proc/$pid/cmdline" 2>/dev/null || argv=()
+        echo "  supervisor ${GREEN}running${OFF}  pid $pid  plan ${argv[2]:-?}"
+    else
+        echo "  supervisor stopped"
+    fi
+
+    if [ -f "$CONF/state.json" ]; then
+        "$PY" - "$CONF/state.json" <<'EOF' 2>/dev/null || true
+import json, sys
+state = json.load(open(sys.argv[1]))
+items = state.get("items") or []
+print("  state     %s%s, worker %s" % (state.get("controller"),
+      " (%s)" % state["stop_reason"] if state.get("stop_reason") else "",
+      state.get("session")))
+for item in items:
+    verdict = item.get("verdict")
+    told = verdict.get("verdict") if isinstance(verdict, dict) else verdict
+    print("    %-10s %-9s %s" % (item.get("id"), item.get("state"),
+          "" if told is None else "verdict %s" % told))
+EOF
+    else
+        echo "  state     none yet (start a plan first)"
+    fi
+
+    echo "  ${DIM}logs    $LOGS/supervisor.log${OFF}"
+}
+
+# ── arguments ─────────────────────────────────────────────────────────
+
+ACTION=start
+PLAN=""
+WORKER=""
+REVIEWER=predicate
+REPAIR=""
+API_BASE=""
+MODEL=""
+INTERVAL=5
+FOLLOW=0
+WORKER_CWD=""
+GROUP=""
+
+case "${1:-}" in
+    worker|start|status|stop|logs) ACTION="$1"; shift ;;
+    -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    "") die "usage: spear-supervisor worker [--cwd DIR] | start --plan PLAN.json [--reviewer predicate|local|openai] | status | stop | logs [-f]" ;;
+esac
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --plan)      [ $# -ge 2 ] || die "--plan needs a value"; PLAN="$2"; shift 2 ;;
+        --plan=*)    PLAN="${1#*=}"; shift ;;
+        --cwd)       [ $# -ge 2 ] || die "--cwd needs a directory"; WORKER_CWD="$2"; shift 2 ;;
+        --cwd=*)     WORKER_CWD="${1#*=}"; shift ;;
+        --group)     [ $# -ge 2 ] || die "--group needs a value"; GROUP="$2"; shift 2 ;;
+        --group=*)   GROUP="${1#*=}"; shift ;;
+        --worker)    [ $# -ge 2 ] || die "--worker needs a value"; WORKER="$2"; shift 2 ;;
+        --worker=*)  WORKER="${1#*=}"; shift ;;
+        --reviewer)  [ $# -ge 2 ] || die "--reviewer needs predicate, local or openai"; REVIEWER="$2"; shift 2 ;;
+        --reviewer=*) REVIEWER="${1#*=}"; shift ;;
+        --repair)    [ $# -ge 2 ] || die "--repair needs local or openai"; REPAIR="$2"; shift 2 ;;
+        --repair=*)  REPAIR="${1#*=}"; shift ;;
+        --api-base)  [ $# -ge 2 ] || die "--api-base needs a value"; API_BASE="$2"; shift 2 ;;
+        --api-base=*) API_BASE="${1#*=}"; shift ;;
+        --model)     [ $# -ge 2 ] || die "--model needs a value"; MODEL="$2"; shift 2 ;;
+        --model=*)   MODEL="${1#*=}"; shift ;;
+        --interval)  [ $# -ge 2 ] || die "--interval needs a number"; INTERVAL="$2"; shift 2 ;;
+        --interval=*) INTERVAL="${1#*=}"; shift ;;
+        -f)          FOLLOW=1; shift ;;
+        *) die "unknown argument: $1 (spear-supervisor --help)" ;;
+    esac
+done
+
+case "$REVIEWER" in
+    predicate|local|openai) ;;
+    *) die "--reviewer $REVIEWER: expected predicate, local or openai" ;;
+esac
+
+case "$REPAIR" in
+    ""|local|openai) ;;
+    *) die "--repair $REPAIR: expected local or openai" ;;
+esac
+
+check_source
+
+case "$ACTION" in
+    worker)
+        start_worker
+        ;;
+    start)
+        start_supervisor
+        ;;
+    status)
+        mkdir -p "$RUN"
+        status
+        ;;
+    stop)
+        stop_supervisor
+        ;;
+    logs)
+        mkdir -p "$RUN"
+        if [ "$FOLLOW" = 1 ]; then
+            exec tail -n 40 -F "$LOGS/supervisor.log"
+        fi
+        tail -n 40 "$LOGS/supervisor.log"
+        ;;
+esac

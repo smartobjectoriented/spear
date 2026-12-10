@@ -118,12 +118,13 @@ class PlanningService:
         )
 
         try:
-            turn = context.backend.complete(
-                system="Create a concise implementation plan without mutating anything.",
-                conversation=(ConversationMessage("user", (TextBlock(
-                    json.dumps(prompt, ensure_ascii=False, sort_keys=True)
-                ),)),), tools=(), use_tools=False, on_token=None,
-            )
+            with context.observer.model_activity("Planning…") as tick:
+                turn = context.backend.complete(
+                    system="Create a concise implementation plan without mutating anything.",
+                    conversation=(ConversationMessage("user", (TextBlock(
+                        json.dumps(prompt, ensure_ascii=False, sort_keys=True)
+                    ),)),), tools=(), use_tools=False, on_token=tick,
+                )
         except Exception as exc:
             span.fail(exc, provider=context.provider, model=context.model)
 

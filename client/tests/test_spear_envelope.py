@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from harness import session_scratch, tool_router
 from harness.target_policy import says_generated
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -159,6 +160,27 @@ class Envelope(unittest.TestCase):
         return error
 
 
+class RepeatedObservationsAreAdvisory(Envelope):
+    def test_ledger_reminds_but_does_not_deny(self):
+        from harness.observation_ledger import Ledger, observations
+        ledger = Ledger()
+        keys = observations("read_file", {"path": "a.txt"}, cwd=self.root,
+                            resolve=lambda p: os.path.join(self.root, p), generation=0)
+        for i in range(4):
+            ledger.observed(keys, "read_file")
+        self.assertIn("reading remains available", ledger.redirect())
+        self.assertEqual(ledger.redirect(), "")
+
+    def test_repeated_native_reads_are_not_refused_by_the_host(self):
+        call = self.spear_session()
+        for _ in range(8):
+            text, record = call("read_file", path="a.txt")
+            self.assertFalse(record.refused, text)
+            self.assertTrue(record.ok, text)
+            self.assertIn("alpha", json.loads(text)["content"])
+            self.assertTrue(record.metadata["observation_only"])
+
+
 @unittest.skipUnless(SANDBOX, "needs the bubblewrap sandbox")
 class AllowedCallsAreTransparent(Envelope):
     """Items 1-6, 10 and 14-15: what the model reads is the reference host's."""
@@ -220,7 +242,11 @@ class AllowedCallsAreTransparent(Envelope):
 
 @unittest.skipUnless(SANDBOX, "needs the bubblewrap sandbox")
 class TheShellHasNoMoreReachThanPatch(Envelope):
-    """Items 7-8 and the shell replay: the named target, and not its siblings."""
+    """Items 7-8 and the shell replay: the named target, and not its siblings.
+
+    AUTO only advises on an inferred sibling (tool_router._advisory_scope), so
+    the tests of the inference itself turn the advice off.
+    """
 
     # The scope opens the named target; a start file changes through the
     # checkpointed tools (HARDENED-V3), and a shell write to it is refused for
@@ -236,6 +262,7 @@ class TheShellHasNoMoreReachThanPatch(Envelope):
 
         self.assertIn("cp", Path(self.root, "board/virt64/post_image.sh").read_text(), text)
 
+    @patch.object(tool_router, "_advisory_scope", lambda context: False)
     def test_a_sibling_is_refused_however_the_path_is_reached(self):
         call = self.spear_session()
         cases = [
@@ -253,7 +280,6 @@ class TheShellHasNoMoreReachThanPatch(Envelope):
             ("terminal", {"command": "sed -i s/sh/bash/ board/rpi4/post_image.sh"}),
             ("terminal", {"command": "dd if=a.txt of=board/rpi4/post_image.sh"}),
             ("terminal", {"command": "touch board/rpi4/new"}),
-            ("terminal", {"command": "python3 -c \"open('board/rpi4/post_image.sh','w')\""}),
             ("terminal", {"command": "find board -name post_image.sh | xargs sed -i s/a/b/"}),
             ("terminal", {"command": "for f in board/*/post_image.sh; do echo x >> $f; done"}),
         ]
@@ -264,6 +290,7 @@ class TheShellHasNoMoreReachThanPatch(Envelope):
 
         self.assertEqual(Path(self.root, "board/rpi4/post_image.sh").read_text(), "#!/bin/sh\n")
 
+    @patch.object(tool_router, "_advisory_scope", lambda context: False)
     def test_a_cd_earlier_in_the_session_does_not_open_a_sibling(self):
         call = self.spear_session()
         text, record = call("terminal", command="cd board")
@@ -283,6 +310,11 @@ class TheShellHasNoMoreReachThanPatch(Envelope):
 
 
 @unittest.skipUnless(SANDBOX, "needs the bubblewrap sandbox")
+# The outside trees here are host temporary directories, which the session's
+# own /tmp would otherwise stand for (session_scratch.py): for these boundary
+# checks /tmp/... keeps naming the host.
+
+@patch.object(session_scratch, "to_host", lambda path: None)
 class NothingLeavesTheWorkspace(Envelope):
     """Items 9, 11 and 12: no write, workdir or symlink reaches outside."""
 
@@ -486,6 +518,7 @@ class TheRecordIsTheEvidence(Envelope):
     """Items 16-17: refusals are recorded, never counted, and the verdict
     rewrites a claim the record does not support."""
 
+    @patch.object(tool_router, "_advisory_scope", lambda context: False)
     def test_a_refusal_is_recorded_and_is_neither_a_change_nor_a_check(self):
         call = self.spear_session()
         call("patch", path="board/rpi4/post_image.sh", old_string="#!/bin/sh",

@@ -6,9 +6,11 @@ Hybrid tool system: explicit !commands + auto-detection + LLM tool calls.
 """
 
 import os
+import faulthandler
 import re
 import sys
 import fcntl
+import json
 import select
 import shlex
 import time
@@ -33,7 +35,7 @@ from models.model_backend import (
 )
 from runtime.cancellation import CancellationSource
 from harness.checkpoint import CheckpointManager
-from harness.tool_primitives import ExecutionMode
+from harness.tool_primitives import Capability, ExecutionMode
 from runtime.tracing import EventStatus, EventType, new_task_id
 from runtime.working_state import StateEventType, WorkingState
 from context.context_engine import ContextLayer
@@ -86,7 +88,7 @@ from cli.operator_input import (
 )
 from cli.project_checks import (
     INFER_TEST_COMMAND, _as_list, _record_bench_answer,
-    run_normative_check, run_project_bench, verify_project_command,
+    run_normative_check, run_project_bench, verify_project_command, run_task_contract_check,
 )
 from cli.reply_edits import (
     block_fits_target, extract_code_block_with_language, guess_target_file,
@@ -125,6 +127,32 @@ from cli.turn_context import (
 
 TRACE_PROVIDER = None
 TRACE_MODEL = None
+
+
+# The per-turn tool budget /budget set for the session; None leaves
+# SPEAR_MAX_COMMANDS in charge.
+TURN_BUDGET = {"session": None}
+
+
+def parse_budget_command(line):
+    """(limit, request) for a /budget line, or None when it is malformed.
+
+    "/budget" shows the limit ("show", ""), "/budget off" clears it
+    (None, ""), "/budget N" sets it for every turn (N, ""), and
+    "/budget N <request>" bounds that one request (N, request).
+    """
+    parts = line.split(None, 2)
+
+    if len(parts) == 1:
+        return "show", ""
+
+    if parts[1] in ("off", "default"):
+        return (None, "") if len(parts) == 2 else None
+
+    if not parts[1].isdigit() or int(parts[1]) < 1:
+        return None
+
+    return int(parts[1]), (parts[2].strip() if len(parts) == 3 else "")
 
 
 def operator_training_controller():
@@ -301,6 +329,56 @@ def session_command(argument, history, lock):
     return history
 
 
+def _record_terminal_reason(turn_index, terminal_reason, recorded):
+    """How a turn ended, as one line of SPEAR_RECORD_TURNS.
+
+    The bridge starts every session with a turn recording (its
+    turns.jsonl) so a supervisor can read the run back; the reason a turn
+    ended is the one fact the recording never carried. Appended here, it is
+    a line a reader of turns.jsonl can take at its face value -- and nothing
+    else is printed, so a console scraper still finds only the banner it
+    already parsed. An unwritable or absent file must not cost the session:
+    the reason is a record, not a gate.
+
+    `recorded` guards the one turn that ends twice -- a budget-ceiling turn
+    whose partial answer then runs to completion: the first, abnormal ending
+    is the one that happened. It holds this turn's number, so a later turn
+    that ends the same way still records; a caller that skips the call skips
+    both the record and the guard.
+    """
+    path = os.environ.get(session_replay.RECORD_ENV, "").strip()
+
+    if not path:
+        return
+
+    if terminal_reason is None:
+        # The turn ended with no reason to state: the controller was
+        # interrupted before it produced a result. Said plainly, because a
+        # missing reason is not a completed turn.
+
+        terminal_reason = "no_reason_recorded"
+
+    reason = str(terminal_reason)
+
+    # One record per turn, not per reason: the turn that ends twice (a
+    # budget ceiling, then its completed answer) keeps the ending that
+    # happened, while a later turn ending the same way still records.
+
+    if recorded and recorded[-1] == turn_index:
+        return
+
+    recorded.append(turn_index)
+
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps({
+                "kind": "turn_end", "turn": turn_index,
+                "terminal_reason": reason,
+            }, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 def exchange_episode(store, history, last_session_id):
     """The training episode of the exchange at the end of the history.
 
@@ -310,6 +388,27 @@ def exchange_episode(store, history, last_session_id):
 
     session_id = history[-1].get("session_id", last_session_id)
     return store.latest_episode_id(session_id) if session_id else None
+
+
+def _note_recording_window(backend, window):
+    """Hand the settled window to a recording that was opened before it.
+
+    A recording cannot carry the effective window when it is opened: the
+    backend exists first, and the window is resolved from the process after
+    it. The recorder restates its header once, so a replay of this session
+    finds the window the session actually planned against.
+    """
+    note = getattr(backend, "note_context_window", None)
+
+    if note is None:
+        return
+
+    try:
+        note(window)
+    except OSError:
+        # A header that cannot be restated must not cost the session; the
+        # recording keeps the conditions it had at open.
+        pass
 
 
 def main():
@@ -351,16 +450,25 @@ def main():
     except ModelBackendConfigurationError as exc:
         print(f"{C_ERR}Model backend configuration error: {exc}{C_RST}")
         return
+    except session_replay.ReplayConditionsError as exc:
+        # A recording whose conditions are missing or invalid is a refused
+        # start, never a fallback: the operator states the fix in the message.
+        print(f"{C_ERR}Replay conditions error: {exc}{C_RST}")
+        return
 
     TRACE_PROVIDER = provider
 
     # An explicit SPEAR_CTX (or --ctx) wins; otherwise the server is asked.
-    # A replay contacts no server, so it keeps what it was given.
+    # A replay contacts no server: create_model_backend has already set the
+    # window and the reply cap from the recording's conditions, so the
+    # runtime plans against the window the session actually ran under.
 
     if not os.environ.get(session_replay.REPLAY_ENV, "").strip():
         model_io.CTX_LIMIT, model_io.CTX_SOURCE = resolve_context_window(
             os.environ, LLAMA_SERVER_URL, provider=provider)
-        print(f"  context window: {model_io.CTX_LIMIT} ({model_io.CTX_SOURCE})")
+        _note_recording_window(backend, model_io.CTX_LIMIT)
+
+    print(f"  context window: {model_io.CTX_LIMIT} ({model_io.CTX_SOURCE})")
 
     history = load_history()
     n_rules = base_prompt.count("\n## Rule: ")
@@ -406,7 +514,8 @@ def main():
     except Exception:                                # noqa: BLE001
         n_mem = 0
 
-    banner(collection, history, n_rules, model_name, n_mem)
+    banner(collection, history, n_rules, model_name, n_mem,
+           thinking=getattr(backend, "thinking_label", None))
     legacy = legacy_notes_notice()
 
     if legacy:
@@ -422,11 +531,14 @@ def main():
              line (returns fast), but once more lines are pending (a paste) we
              widen the gap to 0.4 s and keep reading until it drains."""
         first = input(PROMPT)
-
-        if not sys.stdin.isatty():
-            return first.strip()
-
         PSTART, PEND = "\x1b[200~", "\x1b[201~"
+
+        # A pipe has no paste timing to go by, so a line is a message, unless
+        # the writer brackets a multi-line one with the paste markers: that is
+        # how a driving process (cli/chatgpt_bridge.py) sends one whole.
+
+        if not sys.stdin.isatty() and PSTART not in first:
+            return first.strip()
 
         if PSTART in first:                          # ── A) bracketed paste
             buf = first.split(PSTART, 1)[1]
@@ -486,6 +598,20 @@ def main():
 
     last_session_id = None
 
+    # The number of model turns the session has answered, the turn_end
+    # records carry: a supervisor reads them per turn, and a repeated
+    # number is the signal that a record is missing or stale.
+
+    turn_index = 0
+
+    # The reasons this session has already recorded: one guard for the
+    # turn that ends twice, so the ending that happened is the one kept.
+
+    recorded_reasons = []
+    pending_contract = None
+    pending_scope = None
+    pending_strategy = None
+
     while True:
         STATUS.end_turn()
 
@@ -500,6 +626,13 @@ def main():
 
         if not user_input:
             continue
+
+        # Every top-level entry gets its number here, before the command
+        # branches, so /budget and the question after it count 1 and 2 the
+        # way the bridge counts them. A record is still emitted only past
+        # controller.run, for the submission that reached the model.
+
+        turn_index += 1
 
         if user_input.lower() in ("quit", "exit", "q"):
             break
@@ -541,6 +674,94 @@ def main():
             continue
 
         # ── /slash commands ──
+
+        turn_budget = TURN_BUDGET["session"]
+
+        if user_input == "/strategy" or user_input.startswith("/strategy "):
+            from runtime.strategy_learning import parse_spec, report
+            from runtime.trajectory_learning import EpisodeStore
+            payload = user_input[len("/strategy"):].strip()
+            if payload == "off":
+                pending_strategy = None
+                print("Pending strategy experiment cleared.")
+            elif not payload:
+                try:
+                    store = EpisodeStore(os.path.join(STATE_DIR, "trajectory-learning.sqlite3"))
+                    print(report(store.recent(session_workspace.PROJECT_ROOT)))
+                    if pending_strategy is not None:
+                        print("Pending: " + pending_strategy.case + " " + pending_strategy.mode)
+                except Exception as exc:
+                    print(f"Strategy memory unavailable ({type(exc).__name__})")
+            else:
+                try:
+                    pending_strategy = parse_spec(payload, session_workspace.PROJECT_ROOT)
+                    print("Strategy experiment armed: " + pending_strategy.case + " " + pending_strategy.mode)
+                except (ValueError, TypeError) as exc:
+                    print(f"Invalid strategy experiment: {exc}; previous experiment unchanged.")
+            continue
+
+        if user_input == "/scope" or user_input.startswith("/scope "):
+            from runtime.task_scope import parse_scope
+            payload = user_input[len("/scope"):].strip()
+            if payload == "off":
+                pending_scope = None
+                print("Task focus cleared.")
+            elif not payload:
+                print("Usage: /scope <JSON> | /scope off")
+                if pending_scope:
+                    print(pending_scope.prompt_note())
+            else:
+                try:
+                    pending_scope = parse_scope(payload, session_workspace.PROJECT_ROOT)
+                    print("Advisory task focus armed for next task.")
+                    print(pending_scope.prompt_note())
+                except (ValueError, TypeError) as exc:
+                    print(f"Invalid task focus: {exc}; previous focus unchanged.")
+            continue
+
+        if user_input == "/contract" or user_input.startswith("/contract "):
+            from cli.task_contract_input import parse_contract
+            payload = user_input[len("/contract"):].strip()
+            if payload == "off":
+                pending_contract = None
+                print("Task contract cleared.")
+            elif not payload:
+                print("Usage: /contract <JSON> | /contract off")
+                if pending_contract:
+                    print("Pending contract: " + pending_contract[1].contract_id)
+            else:
+                try:
+                    declaration = parse_contract(payload)
+                    pending_contract = (os.path.realpath(session_workspace.PROJECT_ROOT),
+                                        declaration)
+                    print(f"Task contract {declaration.contract_id} armed for next task "
+                          f"({len(declaration.checks)} checks).")
+                except (ValueError, TypeError) as exc:
+                    print(f"Invalid task contract: {exc}")
+            continue
+
+        if user_input == "/budget" or user_input.startswith("/budget "):
+            parsed = parse_budget_command(user_input)
+
+            if parsed is None:
+                print(f"{C_ERR}Usage: /budget N | /budget off | /budget N <request>"
+                      f"{C_RST}\n")
+                continue
+
+            limit, request = parsed
+
+            if not request:
+                if limit != "show":
+                    TURN_BUDGET["session"] = limit
+
+                current = TURN_BUDGET["session"]
+                print(f"{C_DIM}  tool budget per turn: "
+                      f"{current if current else 'default (SPEAR_MAX_COMMANDS)'}"
+                      f"{C_RST}\n")
+                continue
+
+            # A budget for this turn alone, with the request it bounds.
+            turn_budget, user_input = limit, request
 
         if user_input == "/standard" or user_input.startswith("/standard "):
             # Explicit operator branch: ingestion and revision changes never
@@ -658,7 +879,11 @@ def main():
             # Root, destination collection and exclusions all come from
             # reindex_command(): each of the three was got wrong here once.
 
-            subprocess.run(reindex_command())
+            result = subprocess.run(reindex_command())
+            if result.returncode != 0:
+                print(f"Reindex failed (exit {result.returncode}); "
+                      "the index may be incomplete. Inspect the indexer output.")
+                continue
             collection = init_chromadb()
             corpus_search.COLLECTION = collection
 
@@ -756,6 +981,19 @@ def main():
 
                 print(f"  ({len(skills)} skills in {SKILLS_DIR})\n")
 
+            continue
+
+        if user_input == "/trajectory" or user_input.startswith("/trajectory "):
+            from runtime.trajectory_learning import EpisodeStore
+            store = EpisodeStore(os.path.join(STATE_DIR, "trajectory-learning.sqlite3"))
+            query = user_input[len("/trajectory"):].strip()
+            try:
+                print((store.recall(session_workspace.PROJECT_ROOT, query) or
+                       "(no similar recorded trajectories)") if query else
+                      store.inspect(session_workspace.PROJECT_ROOT))
+            except Exception as exc:
+                print(f"Trajectory memory unavailable ({type(exc).__name__})")
+            print()
             continue
 
         if user_input == "/knowledge" or user_input.startswith("/knowledge "):
@@ -941,6 +1179,19 @@ def main():
   is needed (read, grep, ...) and runs it before handing the
   question to the LLM together with the result.
 
+{C_BOLD}Operator task focus (one-shot, advisory only):{C_RST}
+  /scope <JSON>       Set objective, focus paths and non-goals for next task
+  /scope off          Clear the pending focus
+
+{C_BOLD}Operator task contract (one-shot, never sent to the model):{C_RST}
+  /contract <JSON>    Bind scoped checks to the next task in this project
+  /contract off       Clear the pending contract
+
+{C_BOLD}Turn bound:{C_RST}
+  /budget N           At most N tool calls per turn (lowers SPEAR_MAX_COMMANDS)
+  /budget N <request> Run one request under at most N tool calls
+  /budget off         Back to the default
+
 {C_BOLD}Operator fine-tuning control (never sent to the LLM):{C_RST}
   /finetune status
   /finetune doctor [--remote]
@@ -971,6 +1222,27 @@ def main():
                   f"send it to the model as text.{C_RST}\n")
 
             continue
+
+        if (pending_strategy is not None and pending_strategy.root
+                != os.path.realpath(session_workspace.PROJECT_ROOT)):
+            print("Discarding strategy experiment for previous project.")
+            pending_strategy = None
+
+        if (pending_scope is not None and pending_scope.root
+                != os.path.realpath(session_workspace.PROJECT_ROOT)):
+            print("Discarding task focus for previous project; redeclare if useful.")
+            pending_scope = None
+
+        if (pending_contract is not None and pending_contract[0]
+                != os.path.realpath(session_workspace.PROJECT_ROOT)):
+            pending_contract = None
+            print("Task contract refused: project root changed; declare it again.")
+            continue
+
+        # Said before anything is prepared: the retrieval, the context
+        # selection and the planning call come first, and on a piped session
+        # nothing else showed for them until the model's own spinner.
+        print(f"{C_DIM}  ⎿  Preparing request…{C_RST}", flush=True)
 
         # 30 rounds was the figure that cut a turn one step short of its own
         # last step: the model had written the chapter and still owed the
@@ -1027,6 +1299,11 @@ def main():
             else:
                 max_commands = int(
                     os.environ.get("SPEAR_QUESTION_COMMANDS", str(max_commands)))
+
+        # The operator's or the supervisor's /budget only lowers the limit:
+        # an exhausted turn stops on tool_budget_exhausted, never on success.
+        if turn_budget:
+            max_commands = min(max_commands, turn_budget)
 
         working_state = WorkingState.start(
             new_task_id(), user_input,
@@ -1294,7 +1571,7 @@ def main():
                 # and was armed nowhere, the same way the cancellation token
                 # was: a mechanism written, wired and never switched on.
                 BudgetKind.WALL_TIME_MS: BudgetLimit(
-                    int(os.environ.get("SPEAR_MAX_TURN_SECONDS", "7200")) * 1000),
+                    int(os.environ.get("SPEAR_MAX_TURN_SECONDS", "14400")) * 1000),
                 BudgetKind.CHILD_AGENT_CALLS: BudgetLimit(3),
                 BudgetKind.CHILD_MODEL_TURNS: BudgetLimit(24),
             },
@@ -1328,10 +1605,13 @@ def main():
             print(f"{C_DIM}  ⎿  external capabilities are not available to this turn: a "
                   f"standard-bound change runs on the legacy runtime{C_RST}")
 
+        focus_note = pending_scope.prompt_note() if pending_scope is not None else ""
+
         def context_items_for(rendered):
             return build_task_context_items(
                 system_instructions=system_instructions, system_source=system_source,
                 global_rules=rendered["global_rules"], project_rules=rendered["project_rules"],
+                task_focus=focus_note,
                 tool_guide=TOOL_GUIDE,
                 tool_guide_source=(TOOL_GUIDE_FILE if os.path.isfile(TOOL_GUIDE_FILE)
                                    else "built_in_tool_guide"),
@@ -1346,6 +1626,11 @@ def main():
             phase_contexts[context_selection.MIXED_PREPASS]["context_items"] = \
                 context_items_for(phase_contexts[context_selection.MIXED_PREPASS])
 
+        from runtime.trajectory_learning import EpisodeStore
+        learning_store = (EpisodeStore(os.path.join(STATE_DIR, "trajectory-learning.sqlite3"))
+                          if pending_strategy is not None or
+                          os.environ.get("SPEAR_TRAJECTORY_LEARNING", "1") != "0"
+                          else None)
         agent_context = AgentContext(
             cancellation=turn_cancellation.token,
             # The operator writes in ordinary language; a verb list only
@@ -1364,6 +1649,10 @@ def main():
             # control plane), and the project context its prompt carries.
             coding_host=lambda ctx, cache, record: coding_host(ctx, cache, record),
             coding_context=chosen["coding_context"],
+            coding_retrieval=chosen["retrieval"],
+            trajectory_learning_store=learning_store,
+            strategy_spec=pending_strategy,
+            task_scope=pending_scope,
             capability_gateway=chosen.get("gateway"),
             knowledge_door=chosen.get("knowledge_door"),
             workspace_context=workspace,
@@ -1441,6 +1730,20 @@ def main():
                 standard_session.STANDARD_PRIOR_REQUIREMENTS
                 if requirement_set.refers_back(user_input) else None),
         )
+        if pending_scope is not None:
+            print("Active advisory task focus: " + pending_scope.scope_id)
+            pending_scope = None
+        pending_strategy = None
+
+        if pending_contract is not None:
+            from runtime.task_contract_integration import attach_contract_integration
+            contract_root, declaration = pending_contract
+            pending_contract = None
+            attach_contract_integration(
+                agent_context, declaration,
+                lambda command: run_task_contract_check(
+                    command, cancellation=agent_context.cancellation))
+
         session_handle.append(
             SessionEventType.SESSION_STARTED, working_state.task_id,
             {"provider": TRACE_PROVIDER, "model": TRACE_MODEL},
@@ -1638,6 +1941,12 @@ def main():
                     # from the registry itself, which still holds them, so the flag
                     # would have been honoured on the legacy path only.
                     web_enabled=NETWORK_ENABLED,
+                    gitlab_merge_enabled=(
+                        NETWORK_ENABLED
+                        and bool(os.environ.get("SPEAR_GITLAB_PROJECT", ""))
+                            and Capability.GITLAB_MERGE
+                            in session_workspace.CAPABILITY_POLICY.for_mode(
+                                session_workspace.EXECUTION_MODE)),
                     enable_explorer=benchmark_toggle("explorer", default=False),
                     enable_reviewer=benchmark_toggle("reviewer", default=False),
                     enable_planning=benchmark_toggle("planning"),
@@ -1659,6 +1968,19 @@ def main():
                   f"the turn already changed is still on disk.{C_RST}\n")
 
             continue
+
+        # What the turn ended with, recorded for the submission this prompt
+        # opened under the number it was already given when it was read:
+        # each first-level submission carries exactly one record -- never
+        # one per reply the turn made along the way. The helper's guard
+        # makes a turn that ends twice (budget ceiling, then a complete
+        # answer) keep the ending that actually happened.
+
+        _record_terminal_reason(
+            turn_index,
+            task_result.terminal_reason if task_result else None,
+            recorded_reasons,
+        )
 
         def keep_cut_turn(response, reason):
             reply = cut_turn_reply(response, runtime_tool_log(task_result), str(reason))
@@ -1839,4 +2161,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # Preserve a Python stack on native extension crashes in remote sessions.
+    # This is diagnostic only; it neither catches nor restarts a fatal signal.
+    faulthandler.enable()
     main()

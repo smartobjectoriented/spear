@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
+from harness import session_scratch
 from harness.tool_primitives import PathNotFoundError, PathPolicyError
 
 
@@ -194,9 +195,9 @@ class Workspace:
         hint = f" Writable trees: {listed}."
 
         if readable_elsewhere:
-            hint += (" Anywhere else is READ-ONLY and reachable from bash by "
-                     "absolute path (cat/sed/ls/grep), not from the file tools."
-                     " To make a tree writable, declare it as a corpus.")
+            hint += (" Anywhere else is READ-ONLY and reachable by absolute path,"
+                     " from bash (cat/sed/ls/grep) and from read_file and"
+                     " search_files. To make a tree writable, declare it as a corpus.")
 
         return hint
 
@@ -293,6 +294,14 @@ class Workspace:
         if not value:
             raise PathPolicyError("path is empty")
 
+        scratch = self._scratch_path(Path(value).expanduser())
+
+        if scratch is not None:
+            if must_exist and not scratch.exists():
+                raise PathNotFoundError(f"path does not exist: {value}")
+
+            return scratch
+
         candidate, from_mount = self._from_mount_path(Path(value).expanduser())
         resolved = (candidate if candidate.is_absolute() else self.root / candidate).resolve(
             strict=False
@@ -332,6 +341,30 @@ class Workspace:
 
         return resolved
 
+    def _scratch_path(self, candidate: Path) -> Path | None:
+        """A /tmp path, resolved inside the session's scratch, or None.
+
+        The commands see the scratch at /tmp, so the file tools accept the
+        same name for the same file. Containment is checked after symlinks
+        are followed: a link out of the scratch is an escape like any other.
+        """
+        host = session_scratch.to_host(candidate)
+
+        # A declared tree that itself lives under the host's /tmp keeps its
+        # own path: the sandbox mounts it there, over the scratch.
+
+        if host is None or any(Path(os.path.normpath(candidate)).is_relative_to(root)
+                               for root in self.roots):
+            return None
+
+        root = session_scratch.directory()
+        resolved = host.resolve(strict=False)
+
+        if root is None or not (resolved == root or resolved.is_relative_to(root)):
+            raise PathPolicyError("path escapes the session's /tmp")
+
+        return resolved
+
     def relative(self, path: str | Path) -> str:
         # Audit callers may hold an already-resolved absolute Path even when
         # user-supplied absolute paths are disabled.  This helper only formats
@@ -341,6 +374,11 @@ class Workspace:
         resolved = (candidate if candidate.is_absolute() else self.root / candidate).resolve(
             strict=False
         )
+        scratch = session_scratch.label(resolved)
+
+        if scratch is not None and self._containing_root(resolved) is None:
+            return scratch
+
         containing = self._containing_root(resolved)
 
         if containing is None:

@@ -88,6 +88,13 @@ Endpoint and model
      - sampling temperature (default 0.25)
    * - ``--max-tokens`` · ``SPEAR_MAX_TOKENS``
      - cap on one reply
+   * - ``--thinking`` · ``SPEAR_THINKING``
+     - ``unrestricted`` (default), ``off`` or ``bounded``: the model's
+       reasoning in coding-core calls (:doc:`/model/backends`)
+   * - ``--thinking-budget`` · ``SPEAR_THINKING_BUDGET``
+     - reasoning tokens per model call, with ``bounded`` only; no default
+   * - ``SPEAR_TOKEN_TIMINGS``
+     - ``0`` stops asking llama.cpp for per-token counts (default: asked)
    * - ``SPEAR_RESPONSE_MAX_TOKENS``
      - cap on one model response of a coding turn, reasoning included
        (default 49152); a response cut there is retried and then reported as
@@ -166,12 +173,35 @@ Permissions and execution
      - accept host absolute paths into the launch directory
    * - ``--max-commands`` · ``SPEAR_MAX_COMMANDS``
      - tool calls per task (default 500, doubled for a change request unless
-       set; ``SPEAR_QUESTION_COMMANDS`` overrides it for a question)
+       set; ``SPEAR_QUESTION_COMMANDS`` overrides it for a question). A call
+       past it is refused before it runs, and the turn ends on
+       ``tool_budget_exhausted`` with a handoff, never as a success
+   * - ``/budget N`` · ``/budget N <request>`` · ``/budget off``
+     - lower that limit to N for every following turn, or for one request
+       only (the local supervisor's ``max_tool_calls``)
+   * - ``SPEAR_CAUSAL_REVIEW``
+     - experimental reasoning guidance and bounded comparisons of observed
+       command exit results in live coding turns (default 1, 0 disables).
+       Advisory only; does not change permissions or verification.
+   * - ``SPEAR_EVIDENCE_REDIRECTS``
+     - number of advisory reminders about repeated unchanged observations
+       per turn (default 2, 0 disables). Repeated reads and searches still
+       execute; the old ``SPEAR_REPEAT_OBSERVATIONS`` refusal is removed.
    * - ``--max-tool-rounds`` · ``SPEAR_MAX_TOOL_ROUNDS``
      - model rounds per task (default 250, doubled for a change request unless
        set; ``SPEAR_QUESTION_ROUNDS`` overrides it for a question)
    * - ``SPEAR_MAX_TURN_SECONDS``
-     - wall-clock limit of one turn (default 7200)
+     - wall-clock limit of one turn (default 14400)
+   * - ``SPEAR_TURN_LIVENESS``
+     - seconds a turn may show no sign of life before it is cancelled
+       (default 900); a running command is judged by its own timeout
+   * - ``SPEAR_HARNESS_STEP_ALLOWANCE``
+     - seconds one harness step (authorization, a write) may take (default 300)
+   * - ``SPEAR_STALL_THRESHOLD``
+     - actions without progress before a turn is declared stalled (default 8)
+   * - ``SPEAR_SANDBOX_NETWORK``
+     - ``all`` gives every sandboxed command the network, not only the
+       clients the policy knows; ``--no-network`` still closes it
    * - ``SPEAR_OBSERVE_COMMANDS``
      - programs the deployment declares as observers (names separated by
        spaces or commas): they read the workspace and write only under

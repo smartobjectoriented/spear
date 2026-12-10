@@ -413,6 +413,52 @@ class CdMovesTheCorpusTest(unittest.TestCase):
         from cli.operator_input import completion_candidates
         self.assertEqual(["/cd"], completion_candidates("/c", "/c")[:1])
 
+    def _startup(self, rel, *args):
+        """resolve_project_at_startup() from inside `rel` under the tree."""
+        argv, pf = sys.argv, self.corpus_registry.PROJECTS_FILE
+        prev = os.getcwd()
+        self.addCleanup(os.chdir, prev)
+        os.chdir(os.path.join(self.root, rel))
+        sys.argv = ["spear-chat", *args]
+        try:
+            return self.corpus_registry.resolve_project_at_startup()
+        finally:
+            sys.argv, self.corpus_registry.PROJECTS_FILE = argv, pf
+
+    def test_starting_inside_an_excluded_directory_agrees_with_cd(self):
+        """The startup rule and /cd were not the same rule: launching in the
+        excluded linux/ took opencn-ng's RAG (which excludes linux/), while
+        /cd to the same path federated the corpora registered below it."""
+        started = self._startup("linux")
+        walked = self.corpus_registry.corpus_at(f"{self.root}/linux")
+        self.assertEqual((walked["name"], walked.get("corpora")),
+                         (started["name"], started.get("corpora")))
+        self.assertEqual("workspace:linux", started["name"])
+
+    def test_starting_in_an_excluded_leaf_is_ad_hoc_like_cd(self):
+        started = self._startup("qemu")
+        walked = self.corpus_registry.corpus_at(f"{self.root}/qemu")
+        self.assertEqual((walked["name"], walked["path"]),
+                         (started["name"], started["path"]))
+        self.assertEqual("adhoc:qemu", started["name"])
+
+    def test_starting_in_a_registered_corpus_wins_over_the_excluded_parent(self):
+        """linux/usr IS inside opencn-ng, which excludes ./linux — but
+        opencn-usr is registered on that exact tree, so it is the corpus,
+        exactly as /cd lands on it."""
+        self.assertEqual("opencn-usr", self._startup("linux/usr")["name"])
+        self.assertEqual("opencn-usr",
+                         self.corpus_registry.corpus_at(f"{self.root}/linux/usr")["name"])
+
+    def test_starting_in_a_plain_subdirectory_still_uses_the_corpus(self):
+        self.assertEqual("opencn-ng", self._startup("doc")["name"])
+
+    def test_explicit_corpus_and_here_are_untouched(self):
+        """The exclusion check must not shadow an explicit choice."""
+        self.assertEqual("opencn-ng-linux",
+                         self._startup("linux", "--corpus", "opencn-ng-linux")["name"])
+        self.assertTrue(self._startup("doc", "--here")["name"].startswith("adhoc:"))
+
 
 class CorpusCommandTest(unittest.TestCase):
     """/corpus and the `spear-corpus` CLI are one implementation.
@@ -453,6 +499,48 @@ class CorpusCommandTest(unittest.TestCase):
         self.assertIn("registered 'agency'", out)
         self.assertEqual(f"{self.root}/tree/agency",
                          self._registry()["agency"]["path"])
+
+    def test_source_federation_can_recover_registered_corpus_missing_from_image(self):
+        from unittest.mock import patch
+        self._write({
+            "agency": {"path": f"{self.root}/tree/agency", "collection": "image_id",
+                       "corpora": [], "exclude": ["./vendor"]},
+            "linux": {"path": f"{self.root}/tree/linux"}})
+        source = Path(self.root, "source")
+        (source / "client").mkdir(parents=True)
+        (source / "client" / "projects.json").write_text(json.dumps({
+            "agency": {"path": "/different/host/path", "collection": "host_id",
+                       "corpora": ["linux", "unregistered", "agency"]}}))
+        with patch.dict(os.environ, {"SPEAR_SOURCE": str(source)}), patch.object(
+                self.corpus_registry, "user_projects_file", return_value=None):
+            spec = self.corpus_registry.load_projects()["agency"]
+        self.assertEqual(spec["corpora"], ["linux"])
+        self.assertEqual(spec["collection"], "image_id")
+        self.assertEqual(spec["path"], f"{self.root}/tree/agency")
+        self.assertEqual(spec["exclude"], ["./vendor"])
+
+    def test_add_preserves_and_extends_index_exclusions(self):
+        path = f"{self.root}/tree/agency"
+        self._corpus("add", "agency", path, "--exclude", "./vendor,./build")
+        self._corpus("add", "agency", path, "--exclude", "./build,./third_party")
+        self.assertEqual(self._registry()["agency"]["exclude"],
+                         ["./vendor", "./build", "./third_party"])
+        out = self._corpus("add", "agency", path, "--exclude", "../outside")
+        self.assertIn("invalid corpus exclusion", out)
+        self.assertEqual(self._registry()["agency"]["exclude"],
+                         ["./vendor", "./build", "./third_party"])
+
+    def test_add_can_declare_existing_collection_and_family_sharing(self):
+        path = f"{self.root}/tree/agency"
+        out = self._corpus("add", "agency", path, "--collection", "adhoc_12345678",
+                           "--family", "infrabase", "--share-family", "infrabase")
+        self.assertIn("registered 'agency'", out)
+        spec = self._registry()["agency"]
+        self.assertEqual(spec["collection"], "adhoc_12345678")
+        self.assertEqual(spec["families"], ["infrabase"])
+        self.assertEqual(spec["shared_families"], ["infrabase"])
+        self._corpus("add", "agency", path)
+        self.assertEqual(self._registry()["agency"], spec)
 
     def test_add_defaults_to_the_current_directory(self):
         cwd = os.getcwd()
@@ -1269,6 +1357,22 @@ class UmbrellaSessionTests(unittest.TestCase):
         self.corpus_search = corpus_search
         self.session_workspace = session_workspace
         self.turn_context = turn_context
+
+    def test_family_shared_corpus_is_attached_only_to_declared_family(self):
+        from unittest.mock import patch
+        projects = {"ib": {"shared_families": ["infrabase"]},
+                    "global": {"shared": True}, "other": {}}
+        with patch.object(self.corpus_search, "_cli_values", return_value=[]):
+            self.assertEqual(self.corpus_search.attached_corpus_names(
+                {"families": ["infrabase"]}, projects), ["ib", "global"])
+            self.assertEqual(self.corpus_search.attached_corpus_names(
+                {"families": ["other"]}, projects), ["global"])
+            self.assertEqual(self.corpus_search.attached_corpus_names(
+                {}, projects), ["global"])
+        with patch.object(self.corpus_search, "_cli_values",
+                          side_effect=lambda flag: ["ib"] if flag == "--without" else []):
+            self.assertEqual(self.corpus_search.attached_corpus_names(
+                {"families": ["infrabase"]}, projects), ["global"])
 
     def test_the_federation_survives_a_spec_that_is_not_in_the_registry(self):
         """An umbrella spec is synthesised, so a lookup by name finds nothing.

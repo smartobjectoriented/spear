@@ -10,7 +10,7 @@ from runtime.session_store import InFlightOperation, SessionEventType, SessionSn
 from models.model_backend import ConversationMessage
 from runtime.tracing import EventStatus, EventType
 from harness.tool_router import ToolResultEnvelope, ToolResultStatus
-from evidence.verification import CompletionVerificationStatus, VerificationEvidence
+from evidence.verification import (CompletionEvaluation, CompletionVerificationStatus, VerificationEvidence)
 from runtime.working_state import (
     ActionKind, StateEventType, StateSource, TerminalStatus, VerificationOutcome,
 )
@@ -224,6 +224,40 @@ class RecordingMixin:
         evaluation = context.verification_policy.evaluate_completion(
             context.working_state,
         )
+
+        # A mutation whose effect was never verified is a failure of this
+        # generation, whatever the checks that followed it said: the turn is
+        # not a verified completion, and the checkpoint stays active so the
+        # operator can roll it back. Observed effects stay recorded -- the
+        # tree moved -- but success is not reportable over one.
+
+        if evaluation.status == CompletionVerificationStatus.VERIFIED \
+                and tuple(getattr(context, "failed_effects", ()) or ()):
+            evaluation = CompletionEvaluation(
+                CompletionVerificationStatus.FAILED, evaluation.mutation_generation,
+                evaluation.evidence,
+                "a mutation's effect was not verified: "
+                + ", ".join(getattr(context, "failed_effects", ())))
+
+        # An absent, stale or incomplete declared contract cannot finalize
+        # a checkpoint, even if generic evidence or a later bench passed.
+        from runtime.task_contract_integration import contract_prevents_completion
+        contract_evaluation = getattr(context, "_contract_evaluation", None)
+        if contract_prevents_completion(context, contract_evaluation):
+            result.terminal_status = context.working_state.terminal_status
+            result.verification_outcome = (
+                VerificationOutcome.FAILED if contract_evaluation is not None
+                and contract_evaluation.outcome.value == "failed"
+                else VerificationOutcome.NOT_RUN)
+            result.completion_deferred = True
+            return result
+
+        if (getattr(context, "contract_integration", None) is not None
+                and getattr(getattr(context, "core_verdict", None), "state", None)
+                == "UNVERIFIED"):
+            evaluation = CompletionEvaluation(
+                CompletionVerificationStatus.UNVERIFIED, evaluation.mutation_generation,
+                evaluation.evidence, "generic verification remains unproven")
 
         if context.review_required and (
             evaluation.status != CompletionVerificationStatus.VERIFIED

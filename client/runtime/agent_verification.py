@@ -12,6 +12,7 @@ import re
 import uuid
 from typing import Sequence
 
+from harness.command_policy import CommandPolicy
 from harness.tool_registry import COMMAND_TOOLS
 from evidence import project_build
 from runtime import work_order
@@ -98,7 +99,12 @@ def _verification_runs(tool_log: Sequence[str], policy=None) -> list[tuple[str, 
             # {"command": "..."} matches nothing.
             found = re.search(r'"command"\s*:\s*"(.*)"\s*\}?\s*$', head)
             command = _unescaped(found.group(1)) if found else ""
-            category, _ = policy.classify_command(command, changed_paths=changed)
+
+            # A here-document body is data the command writes, not commands it
+            # runs: a `make` line inside `cat > notes <<EOF` builds nothing.
+
+            category, _ = policy.classify_command(
+                CommandPolicy._strip_heredoc_bodies(command), changed_paths=changed)
 
             if category in _VERIFYING:
                 found = _EXIT_CODE_RE.search(output)
@@ -518,6 +524,16 @@ def project_build_runs(context, tool_log):
     phase = getattr(context, "work_phase", None)
 
     for command in commands.verifies():
+        # A declared task contract replaces the auto-probed generic checks:
+        # the operator said what verifies this turn, and a probed guess
+        # standing beside it is noise the verdict reads as a second, weaker
+        # standard. Configured project commands (projects.json) are never
+        # suppressed -- they are the project's own verification, and the
+        # contract runs its own declared commands separately.
+        from runtime.task_contract_integration import should_suppress_generic_check
+        if should_suppress_generic_check(context, command):
+            continue
+
         # Already taken, at this exact state, with a pass. Re-running it
         # cannot say anything new and a real run spent minutes doing so.
         if (phase is not None and getattr(phase, "engaged", False)

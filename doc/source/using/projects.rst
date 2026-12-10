@@ -136,7 +136,9 @@ its mount point (:doc:`/start/container`).
        naming it (:ref:`context_selection`)
 
 The :term:`standard binding` itself is **not** a project key: it is machine-wide, set
-with ``/standard use`` (:ref:`standards`).
+with ``/standard use`` (:ref:`standards`). It governs registered projects only:
+a tree with no entry here opens unbound unless the operator binds it in the
+session.
 
 .. important::
 

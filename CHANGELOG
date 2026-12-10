@@ -1,4 +1,21 @@
-Unreleased
+v0.4.0 (7 dec 2026)
+
+	•	A coding turn's tool limit (SPEAR_MAX_COMMANDS) is enforced before
+		each call runs, not only between model rounds, and /budget N lowers
+		it for the session or for one request; the local supervisor sets it
+		per plan item with max_tool_calls. An exhausted turn ends on
+		tool_budget_exhausted with a handoff.
+
+	•	The same lines or search observed a third time through any tool --
+		read_file, sed -n, cat, head, grep -- on an unchanged target is
+		refused before it runs (SPEAR_REPEAT_OBSERVATIONS).
+
+	•	A file mutation's observed effect is attached to its own tool record
+		only, as metadata: recording a coding-core write no longer crashed
+		the turn.
+
+	•	"Reuse x.py and its config, do not add a loop" no longer reads x.py
+		as a file the operator forbade.
 
 	•	A corpus declares max_files in the registry when it is larger than
 		the indexer's file cap: a kernel tree made /reindex refuse, with no

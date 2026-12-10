@@ -13,11 +13,14 @@ import os
 import re
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from enum import StrEnum
 from typing import Callable, Literal, Mapping, Protocol, Sequence
 
 import httpx
 from openai import APIConnectionError, APIStatusError, APITimeoutError
+
+from models.thinking import ThinkingConfigurationError, ThinkingPolicy
 
 
 class ModelBackendConfigurationError(RuntimeError):
@@ -164,6 +167,7 @@ class OpenAICompatibleBackend:
         temperature: float | None = None,
         max_tokens: int | None = None,
         sleep_fn: Callable[[float], None] = time.sleep,
+        thinking: ThinkingPolicy | None = None,
     ):
         self.client = client
         self.model = model or os.environ.get("SPEAR_MODEL_NAME", "qwen3")
@@ -174,6 +178,16 @@ class OpenAICompatibleBackend:
             os.environ.get("SPEAR_MAX_TOKENS", "8192")
         )
         self._sleep = sleep_fn
+
+        try:
+            self.thinking = thinking or ThinkingPolicy.from_env()
+        except ThinkingConfigurationError as exc:
+            raise ModelBackendConfigurationError(str(exc)) from None
+
+        self.thinking_label = self.thinking.describe()
+
+    #: The agent core's calls take `stop`, polled while the reply streams.
+    streams_cancellably = True
 
     def _sampling(self) -> dict[str, object]:
         """The sampling fields sent with each request.
@@ -197,11 +211,12 @@ class OpenAICompatibleBackend:
         }
 
     def complete_messages(self, messages, tools, *, max_tokens: int,
-                          on_token=None) -> "RawTurn":
+                          on_token=None, stop=None) -> "RawTurn":
         """The agent core's call: its own history, Hermes' request shape."""
         return complete_raw_messages(self.client, model=self.model, messages=messages,
                                      tools=tools, max_tokens=max_tokens,
-                                     on_token=on_token, sleep=self._sleep)
+                                     on_token=on_token, sleep=self._sleep,
+                                     thinking=self.thinking, stop=stop)
 
     def discover_model_name(self) -> str | None:
         try:
@@ -395,11 +410,106 @@ class RawTurn:
     reasoning: str = ""
     usage: Mapping[str, int] | None = None
     error: str | None = None
+    metrics: Mapping[str, object] | None = None
+
+
+CANCELLED_WHILE_STREAMING = "cancelled while the model was answering"
+
+#: What one call is measured by. A value the server did not report stays
+#: None and is named in "unavailable": nothing is estimated.
+CALL_METRICS = (
+    "ttft_ms", "prompt_tokens", "cached_prompt_tokens", "prefill_tokens", "prefill_ms",
+    "generation_ms", "prompt_tokens_per_s", "generation_tokens_per_s",
+    "generated_tokens", "reasoning_tokens", "answer_tokens", "tool_call_tokens",
+)
+
+
+class _CallMeter:
+    """The measurements of one streamed call, from what llama.cpp reports.
+
+    With timings_per_token every chunk carries predicted_n, the tokens
+    generated so far, so each token is counted with the part of the reply
+    (reasoning, answer, tool call) whose chunk released it. Tags the server
+    holds back (the end of thinking, tool-call markup) count with the part
+    that follows them.
+    """
+
+    def __init__(self, thinking):
+        self.thinking = thinking
+        self.started = time.time()
+        self.t0 = time.monotonic()
+        self.first = None
+        self.parts = {"reasoning": 0, "answer": 0, "tool_call": 0}
+        self.seen_n = 0
+        self.per_token = False
+        self.timings = None
+        self.usage = None
+
+    def chunk(self, chunk, part):
+        timings = (getattr(chunk, "model_extra", None) or {}).get("timings")
+
+        if timings:
+            self.timings = timings
+
+        if part is None:
+            return
+
+        if self.first is None:
+            self.first = time.monotonic()
+
+        count = (timings or {}).get("predicted_n")
+
+        if isinstance(count, int):
+            self.per_token = True
+            self.parts[part] += max(0, count - self.seen_n)
+            self.seen_n = max(self.seen_n, count)
+
+    def result(self, *, finish, attempts, cancelled=False, timed_out=False, error=None):
+        timings, usage = self.timings or {}, self.usage or {}
+        generated = usage.get("completion_tokens", timings.get("predicted_n"))
+        found = {
+            "ttft_ms": None if self.first is None else round((self.first - self.t0) * 1000, 1),
+            "prompt_tokens": usage.get("prompt_tokens"),
+            "cached_prompt_tokens": timings.get("cache_n", usage.get("cached_tokens")),
+            "prefill_tokens": timings.get("prompt_n"),
+            "prefill_ms": timings.get("prompt_ms"),
+            "generation_ms": timings.get("predicted_ms"),
+            "prompt_tokens_per_s": timings.get("prompt_per_second"),
+            "generation_tokens_per_s": timings.get("predicted_per_second"),
+            "generated_tokens": generated,
+        }
+
+        if self.per_token and not cancelled:
+            found.update({"reasoning_tokens": self.parts["reasoning"],
+                          "answer_tokens": self.parts["answer"],
+                          "tool_call_tokens": self.parts["tool_call"]})
+
+        metrics = {name: found.get(name) for name in CALL_METRICS}
+        ended = time.time()
+        metrics.update({
+            "started": datetime.fromtimestamp(self.started, timezone.utc).isoformat(
+                timespec="milliseconds"),
+            "ended": datetime.fromtimestamp(ended, timezone.utc).isoformat(
+                timespec="milliseconds"),
+            "wall_ms": round((time.monotonic() - self.t0) * 1000, 1),
+            "finish_reason": finish, "attempts": attempts,
+            "cancelled": cancelled, "timed_out": timed_out, "error": error,
+            "thinking": self.thinking.as_metadata(),
+            "reasoning_budget_reached": self.thinking.reached(metrics["reasoning_tokens"]),
+            "unavailable": [name for name in CALL_METRICS if metrics[name] is None],
+        })
+
+        return metrics
+
+
+def _token_timings_requested() -> bool:
+    return os.environ.get("SPEAR_TOKEN_TIMINGS", "1").strip().lower() not in ("0", "off", "no")
 
 
 def complete_raw_messages(client, *, model: str, messages, tools, max_tokens: int,
                           on_token=None, sleep=time.sleep,
-                          timeout: float = 1800.0, attempts: int = 3) -> RawTurn:
+                          timeout: float = 1800.0, attempts: int = 3,
+                          thinking=None, stop=None) -> RawTurn:
     """One streamed chat completion with exactly the given messages.
 
     The request is the one Hermes Agent sends a custom OpenAI-compatible
@@ -410,30 +520,62 @@ def complete_raw_messages(client, *, model: str, messages, tools, max_tokens: in
     retried up to `attempts` times with Hermes' jittered backoff (2 s base,
     doubling, 60 s cap, up to 50% jitter; agent/retry_utils.py). A server
     still loading its model is waited for, as SPEAR always has.
+
+    Two additions change no token: the operator's thinking profile, and
+    llama.cpp's timings_per_token for the measurements (SPEAR_TOKEN_TIMINGS=0
+    leaves it out, for a server that refuses it). `stop`, polled at each
+    chunk, closes the stream: the server then frees its slot at once.
     """
     import random
 
+    thinking = thinking or ThinkingPolicy()
     kwargs = {"model": model, "messages": list(messages), "max_tokens": max_tokens,
               "stream": True, "stream_options": {"include_usage": True},
               "timeout": timeout}
+    fields = dict(thinking.request_fields())
+
+    if _token_timings_requested():
+        fields["timings_per_token"] = True
+
+    if fields:
+        kwargs["extra_body"] = fields
 
     if tools:
         kwargs["tools"] = list(tools)
 
     failure = "model call failed"
     attempt = 0
+    meter = _CallMeter(thinking)
+    timed_out = False
 
     while attempt < attempts:
+        meter = _CallMeter(thinking)
+
         try:
             stream = client.chat.completions.create(**kwargs)
             text, reasoning, calls, finish, usage = [], [], {}, None, None
 
             for chunk in stream:
+                if stop is not None and stop():
+                    close = getattr(stream, "close", None)
+
+                    if close:
+                        close()
+
+                    return RawTurn("".join(text), (), None, "".join(reasoning), usage,
+                                   error=CANCELLED_WHILE_STREAMING,
+                                   metrics=meter.result(finish=None, attempts=attempt + 1,
+                                                        cancelled=True))
+
                 if getattr(chunk, "usage", None):
+                    details = getattr(chunk.usage, "prompt_tokens_details", None)
                     usage = {"prompt_tokens": getattr(chunk.usage, "prompt_tokens", 0),
                              "completion_tokens": getattr(chunk.usage, "completion_tokens", 0)}
+                    meter.usage = dict(usage, cached_tokens=getattr(details, "cached_tokens",
+                                                                    None))
 
                 if not getattr(chunk, "choices", None):
+                    meter.chunk(chunk, None)
                     continue
 
                 choice = chunk.choices[0]
@@ -441,10 +583,14 @@ def complete_raw_messages(client, *, model: str, messages, tools, max_tokens: in
                 delta = getattr(choice, "delta", None)
 
                 if delta is None:
+                    meter.chunk(chunk, None)
                     continue
+
+                part = None
 
                 if getattr(delta, "content", None):
                     text.append(delta.content)
+                    part = "answer"
 
                     if on_token:
                         on_token()
@@ -458,12 +604,14 @@ def complete_raw_messages(client, *, model: str, messages, tools, max_tokens: in
 
                 if extra:
                     reasoning.append(str(extra))
+                    part = part or "reasoning"
 
                     if on_token:
                         on_token()
 
                 for item in getattr(delta, "tool_calls", None) or ():
                     slot = calls.setdefault(item.index, {"id": None, "name": "", "arguments": []})
+                    part = "tool_call"
 
                     if getattr(item, "id", None):
                         slot["id"] = item.id
@@ -480,24 +628,29 @@ def complete_raw_messages(client, *, model: str, messages, tools, max_tokens: in
                     if on_token:
                         on_token()
 
+                meter.chunk(chunk, part)
+
             return RawTurn("".join(text), tuple(
                 {"id": slot["id"] or f"call_{index}", "name": slot["name"],
                  "arguments": "".join(slot["arguments"])}
-                for index, slot in sorted(calls.items())), finish, "".join(reasoning), usage)
+                for index, slot in sorted(calls.items())), finish, "".join(reasoning), usage,
+                metrics=meter.result(finish=finish, attempts=attempt + 1))
         except APIStatusError as exc:
             if exc.status_code == 503 and "loading" in str(exc).lower():
                 sleep(5)
                 continue
 
             if exc.status_code < 500 and exc.status_code not in (408, 429):
-                return RawTurn("", (), None, error=f"HTTP {exc.status_code}: {exc}")
+                error = f"HTTP {exc.status_code}: {exc}"
+                return RawTurn("", (), None, error=error, metrics=meter.result(
+                    finish=None, attempts=attempt + 1, error=error))
 
             failure = f"HTTP {exc.status_code}: {exc}"
         except (APIConnectionError, APITimeoutError, httpx.TransportError) as exc:
             # The SDK wraps transport errors raised when the request is sent,
             # not those raised while the stream is read: a connection cut
             # mid-answer surfaces as a bare httpx error.
-
+            timed_out = isinstance(exc, (APITimeoutError, httpx.TimeoutException))
             failure = f"{type(exc).__name__}: {exc}"
 
         attempt += 1
@@ -506,7 +659,8 @@ def complete_raw_messages(client, *, model: str, messages, tools, max_tokens: in
             delay = min(2 * 2 ** (attempt - 1), 60)
             sleep(delay + random.uniform(0, delay * 0.5))
 
-    return RawTurn("", (), None, error=failure)
+    return RawTurn("", (), None, error=failure, metrics=meter.result(
+        finish=None, attempts=attempt, timed_out=timed_out, error=failure))
 
 
 def anthropic_credentials_available() -> bool:
@@ -616,6 +770,21 @@ class AnthropicBackend:
         self.max_tokens = max_tokens if max_tokens is not None else int(
             os.environ.get("SPEAR_MAX_TOKENS", "8192")
         )
+
+        # Every request here disables thinking; a budget it cannot apply is
+        # refused rather than dropped.
+
+        try:
+            thinking = ThinkingPolicy.from_env()
+        except ThinkingConfigurationError as exc:
+            raise ModelBackendConfigurationError(str(exc)) from None
+
+        if thinking.profile == "bounded":
+            raise ModelBackendConfigurationError(
+                "SPEAR_THINKING=bounded is not supported by the Anthropic backend, "
+                "whose requests disable thinking: use off or unrestricted")
+
+        self.thinking_label = "off (this backend disables thinking)"
 
         # What the previous call sent, kept only to recognise what repeats.
         # A first call marks nothing: there is no prior turn to compare

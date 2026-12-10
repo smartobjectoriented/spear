@@ -1,0 +1,1052 @@
+#!/bin/bash
+# Make SPEAR in this container reachable from ChatGPT: the MCP bridge on the
+# loopback, serving the SPEAR checkout, and OpenAI's tunnel-client carrying
+# the plugin's traffic to it.
+#
+# spear-connect start [--safe | --ask | --auto] [--spear-arg ARG]...
+#                   [--thinking PROFILE [--thinking-budget N]]
+#                   [--net-watch | --no-net-watch]
+#     spear-connect status
+#     spear-connect stop
+#     spear-connect restart [--safe | --ask | --auto] [--spear-arg ARG]...
+#                   [--thinking PROFILE [--thinking-budget N]]
+#     spear-connect logs [bridge | tunnel] [-f]
+#     spear-connect watch [SESSION_ID] [--once] [--tail CHARS]
+#     spear-connect setup
+#
+# start (the default) checks the checkout and the state, starts what is not
+# running, waits until both answer and prints the status. Run again, it starts
+# nothing twice.
+#
+# Alongside them runs a watcher: it checks EFFECTIVELY -- the tunnel's health
+# endpoint and the bridge's handshake, never process liveness -- and re-opens
+# the MCP tunnel-client when the network went away and came back (a VPN drop,
+# a laptop suspend), after consecutive failed checks, with a bounded backoff.
+# The bridge and the sessions it serves are never restarted by it. --net-watch
+# (the default) starts it with start and restart; --no-net-watch leaves this
+# run without one, and spear-connect stop ends it either way.
+#
+# The permission mode of the sessions ChatGPT starts is the operator's, given
+# here and never by ChatGPT: --safe (the default) lets SPEAR read and propose,
+# --ask lets it edit and run tests once ChatGPT approves each action, --auto
+# lets it act without asking. The mode a bridge is started with is kept in
+# $SPEAR_STATE_DIR/connect/mode, so it outlives a restart of the bridge or of
+# the container, until a start or restart names another. A mode recorded only
+# in the runtime directory (the former place) is migrated once, and a bridge
+# that already runs with another mode is never overwritten: the kept mode
+# then applies at the next restart.
+#
+# How long the model may think in those sessions is the operator's as well:
+# --thinking unrestricted (the default), off, or bounded with
+# --thinking-budget N reasoning tokens per model call. It applies to the
+# coding core's calls only. The profile a bridge is started with is kept in
+# $SPEAR_STATE_DIR/connect/thinking, so it outlives a restart of the bridge
+# or of the container, until a start or restart names another.
+#
+# watch follows a session ChatGPT drives: its console, the messages sent to
+# it and its state, read through the bridge's read-only tools. Without an id
+# it follows the newest running session and waits when there is none. It
+# runs the checkout's own client/cli/bridge_watch.py, and Ctrl-C ends only it.
+#
+# The tunnel is the one created on platform.openai.com: its id and a runtime
+# API key with Tunnels Use, asked once (setup, or the first start) and kept in
+# $SPEAR_STATE_DIR/connect, the key in a file only you can read. A key in
+# CONTROL_PLANE_API_KEY is used instead, and not kept.
+#
+# Both programs run detached from the terminal: closing a shell leaves them
+# running, and they end with the container.
+
+set -e
+
+SRC="${SPEAR_SOURCE:-/opt/llm/spear}"
+STATE="${SPEAR_STATE_DIR:-/state}"
+CONF="$STATE/connect"
+LOGS="$CONF/logs"
+RUN="${SPEAR_CONNECT_RUN:-/tmp/spear-connect}"
+PORT="${SPEAR_BRIDGE_PORT:-8765}"
+PY="${SPEAR_PYTHON:-/opt/spear/client/bin/python}"
+TUNNEL_CLIENT="${TUNNEL_CLIENT:-tunnel-client}"
+URL="http://127.0.0.1:$PORT/mcp"
+
+# For tests: tunnel-client's own in-memory control plane instead of OpenAI's,
+# which needs no credential and reaches the bridge the same way.
+
+LOCAL_PROXY="${SPEAR_CONNECT_LOCAL_PROXY:-0}"
+
+BOLD="" DIM="" RED="" GREEN="" OFF=""
+[ -t 1 ] && BOLD=$'\e[1m' DIM=$'\e[2m' RED=$'\e[31m' GREEN=$'\e[32m' OFF=$'\e[0m'
+
+die() { echo "spear-connect: $*" >&2; exit 1; }
+say() { echo "spear-connect: $*"; }
+
+# ── what is running ───────────────────────────────────────────────────
+
+# A recorded pid is ours only while it is alive and still runs what we
+# started: a pid reused by another program is never signalled.
+
+alive() {
+    local pid
+    pid="$(cat "$RUN/$1.pid" 2>/dev/null)" || return 1
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+    tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "$2" || return 1
+    echo "$pid"
+}
+
+bridge_pid() { alive bridge "chatgpt_bridge.py"; }
+
+# ── permission mode ───────────────────────────────────────────────────
+
+# "safe", "ask" or "auto", as given, else as kept in the state directory,
+# else as recorded in the runtime directory (the former place, migrated
+# once), else safe. A kept file that exists must hold one of the three; an
+# empty one is corrupt, and an error here, never a quiet change of mode.
+# Only the legacy runtime file accepts the empty record as safe.
+
+mode_wanted() {
+    local value
+
+    if [ -n "$MODE_GIVEN" ]; then
+        # The flags as given; the canonical one is the first that names it.
+
+        for value in "${MODE[@]}"; do
+            case "$value" in
+                --safe) value=safe ;;
+                --ask)  value=ask ;;
+                --auto) value=auto ;;
+                *)      continue ;;
+            esac
+
+            echo "$value"
+            return 0
+        done
+
+        echo safe
+        return 0
+    fi
+
+    if [ -f "$CONF/mode" ]; then
+        value="$(cat "$CONF/mode")"
+    elif [ -f "$RUN/mode" ]; then
+        value="$(cat "$RUN/mode")"
+
+        case "$value" in
+            "")     value=safe ;;
+            --safe) value=safe ;;
+            --ask)  value=ask ;;
+            --auto) value=auto ;;
+            *) die "$RUN/mode holds '$value', not a permission mode (safe, ask or auto): give --safe, --ask or --auto" ;;
+        esac
+    else
+        value=safe
+    fi
+
+    case "$value" in
+        safe|ask|auto) echo "$value" ;;
+        *) die "$CONF/mode holds '$value', not a permission mode (safe, ask or auto): give --safe, --ask or --auto" ;;
+    esac
+}
+
+# What a running bridge was started with, as recorded in the runtime
+# directory. An empty record means safe; a record that is not there, or
+# cannot be read, is empty here: no claim is then made about the mode the
+# bridge runs with.
+
+running_mode() {
+    local value
+
+    if [ ! -f "$RUN/mode" ]; then
+        echo ""
+        return 0
+    fi
+
+    value="$(cat "$RUN/mode" 2>/dev/null)" || { echo ""; return 0; }
+
+    case "$value" in
+        "")     echo safe ;;
+        --safe) echo safe ;;
+        --ask)  echo ask ;;
+        --auto) echo auto ;;
+        *)      echo "" ;;
+    esac
+}
+
+# The flag a mode is given to the bridge as.
+
+mode_flag() { echo "--$1"; }
+
+# The legacy runtime record is copied to the state directory before the
+# runtime directory is lost -- stop_all deletes $RUN/mode, and a restart
+# reaches it before the bridge reads the mode again. An existing persistent
+# file, even an empty or corrupt one, is never overwritten. A record that
+# holds no mode is left where it is, for mode_wanted to reject on start.
+
+migrate_legacy_mode() {
+    local value
+
+    [ -f "$CONF/mode" ] && return 0
+    [ -f "$RUN/mode" ] || return 0
+
+    value="$(cat "$RUN/mode")"
+
+    case "$value" in
+        "")       value=safe ;;
+        --safe)   value=safe ;;
+        --ask)    value=ask ;;
+        --auto)   value=auto ;;
+        *)        return 0 ;;
+    esac
+
+    printf '%s\n' "$value" > "$CONF/mode"
+}
+
+# ── thinking profile ──────────────────────────────────────────────────
+
+# Checks "PROFILE [BUDGET]" -- the rule a flag and a kept record are both
+# held to. It echoes the profile when it holds, and dies when it does not:
+# a record that does not hold is an error here, never a quiet change of
+# profile.
+
+check_thinking() {
+    local profile="$1" budget="$2"
+
+    case "$profile" in
+        unrestricted|off)
+            [ -z "$budget" ] \
+                || die "--thinking-budget applies only to --thinking bounded"
+            ;;
+        bounded)
+            [[ "$budget" =~ ^[1-9][0-9]*$ ]] \
+                || die "--thinking bounded needs --thinking-budget N, reasoning tokens per model call"
+            ;;
+        "") die "--thinking-budget needs --thinking bounded" ;;
+        *)  die "--thinking $profile: expected unrestricted, off or bounded" ;;
+    esac
+
+    echo "$profile${budget:+ $budget}"
+}
+
+# "PROFILE [BUDGET]", as given, else as kept, else unrestricted. A kept
+# record is held to the same rule as a flag: one that does not hold is an
+# error here, never the quiet default. An empty or corrupt $CONF/thinking is
+# refused; the default applies only where no record exists at all.
+
+thinking_wanted() {
+    local kept
+
+    if [ -n "$THINK_GIVEN" ]; then
+        check_thinking "$THINK_PROFILE" "$THINK_BUDGET"
+    elif [ -f "$CONF/thinking" ]; then
+        kept="$(cat "$CONF/thinking")" \
+            || die "$CONF/thinking cannot be read: give --thinking unrestricted, off or bounded --thinking-budget N"
+
+        [ -n "$kept" ] \
+            || die "$CONF/thinking is empty, not a thinking profile: give --thinking to choose again"
+
+        # A kept record is at most two words, PROFILE [BUDGET], exactly
+        # what a start writes. A subshell holds check_thinking's die, so
+        # the refusal can name the file; anything else is refused as kept.
+
+        set -- $kept
+        [ $# -le 2 ] \
+            || die "$CONF/thinking holds '$kept', which is not a whole thinking profile: give --thinking unrestricted, off or bounded --thinking-budget N"
+
+        ( check_thinking "$1" "${2:-}" ) > /dev/null 2>&1 \
+            || die "$CONF/thinking holds '$kept', which is not a whole thinking profile: give --thinking unrestricted, off or bounded --thinking-budget N"
+
+        echo "$kept"
+    else
+        echo unrestricted
+    fi
+}
+
+describe_thinking() {
+    case "$1" in
+        bounded\ *) echo "bounded, ${1#bounded } reasoning tokens per model call" ;;
+        off)        echo "off (enable_thinking=false)" ;;
+        unrestricted)
+                    echo "unrestricted (the server's default)" ;;
+        *)          echo "${RED}not a thinking profile ('$1')${OFF}: nothing a bridge can be given, a start refuses it until --thinking names one" ;;
+    esac
+}
+tunnel_pid() { alive tunnel "$CONF/tunnel-client.yaml"; }
+
+# Held by a process this container did not start: another container on the
+# same state directory.
+
+held_elsewhere() { ! flock -n "$CONF/$1.lock" true 2>/dev/null; }
+
+# The bridge's own rule: the variable, else the file it creates.
+
+token() { [ -n "${SPEAR_BRIDGE_TOKEN:-}" ] && echo "$SPEAR_BRIDGE_TOKEN" || cat "$STATE/bridge/token" 2>/dev/null; }
+
+# One JSON-RPC request to the bridge, on the 2026-07-28 protocol.
+
+rpc() {
+    local method="$1" params="${2:-}"
+    curl -s -m 10 -H "Authorization: Bearer $(token)" \
+        -H 'Content-Type: application/json' \
+        -H 'Accept: application/json, text/event-stream' \
+        -H 'MCP-Protocol-Version: 2026-07-28' -H "Mcp-Method: $method" \
+        "$URL" -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$method\",\"params\":{${params:+$params,}\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"spear-connect\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+}
+
+tool_count() {
+    rpc tools/list | "$PY" -c 'import json, sys; print(len(json.load(sys.stdin)["result"]["tools"]))' 2>/dev/null
+}
+
+bridge_ready() { rpc server/discover | grep -q '"supportedVersions"'; }
+
+# Is the tunnel connected UPSTREAM, not merely alive locally?
+#
+# /readyz proves the daemon started and listens; it stays green through a
+# VPN drop while the control-plane connection is gone -- the exact outage
+# that showed as "the tunnel-client has not been seen for 300 seconds".
+# The daemon's own admin server carries the real evidence:
+# commands_poll_last_successful_timestamp_seconds on /metrics, the unix
+# time of the last successful control-plane poll.
+#
+# Prints "fresh <age>", "stale <age>", or "unknown". Unknown means the
+# metric is absent, unreadable, or impossible (a timestamp from beyond
+# the clock-skew grace): an older tunnel-client, or a failed scrape.
+# Unknown never triggers a restart -- the watcher falls back to what
+# /readyz can prove -- but status says so, plainly.
+#
+# Freshness semantics (whether the poll keeps advancing while idle, or
+# only after a command arrives) are verified by the real VPN experiment;
+# the window is deliberately generous for that reason.
+
+TUNNEL_POLL_MAX_AGE="${SPEAR_TUNNEL_POLL_MAX_AGE:-600}"
+TUNNEL_POLL_SKEW_GRACE=120
+
+tunnel_poll_age() {
+    local base raw now
+    base="$(cat "$RUN/tunnel-health.url" 2>/dev/null)" || return 1
+    base="${base%/readyz}"; base="${base%/healthz}"; base="${base%/health}"
+
+    now="$(date +%s)"
+
+    # One sample per line: name[{labels}] value. Optional labels and
+    # scientific notation are both accepted; anything else is skipped.
+
+    raw="$(curl -sf -m 5 "$base/metrics" 2>/dev/null | awk -v now="$now" -v skew="$TUNNEL_POLL_SKEW_GRACE" '
+        $1 ~ /^commands_poll_last_successful_timestamp_seconds(\{|[ \t]*$)/ &&
+        $NF ~ /^[0-9]+([.][0-9]*)?([eE][-+]?[0-9]+)?$/ {
+            age = now - int($NF)
+            if (age < -skew) next
+            if (age < 0) age = 0
+            print age
+        }' 2>/dev/null || true)"
+
+    [ -n "$raw" ] || return 1
+    echo "$raw"
+}
+
+tunnel_upstream() {
+    local age
+    if age="$(tunnel_poll_age)"; then
+        if [ "$age" -le "$TUNNEL_POLL_MAX_AGE" ]; then
+            echo "fresh ${age}s"
+        else
+            echo "stale ${age}s"
+        fi
+    else
+        echo unknown
+    fi
+}
+
+tunnel_ready() {
+    if [ "$LOCAL_PROXY" = 1 ]; then
+        local mcp
+        mcp="$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["mcp_url"])' \
+               "$RUN/proxy.json" 2>/dev/null)" || return 1
+        rpc_through "$mcp"
+    else
+        local health state
+        health="$(cat "$RUN/tunnel-health.url" 2>/dev/null)" || return 1
+        curl -sf -m 5 "$health/readyz" >/dev/null || return 1
+
+        # Stale upstream is the outage this checks for. Unknown (no
+        # readable metric) stays ready-on-readyz rather than flapping a
+        # tunnel this build simply cannot measure.
+
+        state="$(tunnel_upstream)"
+        case "$state" in stale*) return 1 ;; esac
+        return 0
+    fi
+}
+
+# Through the local proxy no token is sent: tunnel-client adds it.
+
+rpc_through() {
+    curl -s -m 10 -H 'Content-Type: application/json' \
+        -H 'Accept: application/json, text/event-stream' \
+        -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' "$1" \
+        -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}' \
+        | grep -q '"tools"'
+}
+
+wait_for() {
+    local seconds="$1"; shift
+    local deadline=$((SECONDS + seconds))
+
+    until "$@"; do
+        [ "$SECONDS" -lt "$deadline" ] || return 1
+        sleep 0.5
+    done
+}
+
+# ── checks ────────────────────────────────────────────────────────────
+
+check_source() {
+    [ -f "$SRC/client/cli/chatgpt_bridge.py" ] \
+        || die "no SPEAR checkout with the bridge at $SRC: run spear from a host with the checkout (SPEAR_SOURCE)"
+    git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1 \
+        || die "$SRC is not a git checkout: the bind of the host checkout is missing"
+    [ -w "$SRC/client" ] || die "$SRC is read-only here: SPEAR could not change its harness"
+}
+
+check_state() {
+    [ -d "$STATE" ] && [ -w "$STATE" ] || die "the state directory $STATE is missing or read-only"
+    mkdir -p "$CONF" "$LOGS" "$RUN"
+    chmod 700 "$CONF" "$RUN"
+}
+
+# The bridge's token, kept where it already was: a bridge started by hand
+# from the checkout kept it under the home's own state directory.
+
+keep_token() {
+    local former="$STATE/home/.local/state/spear/bridge/token"
+
+    if [ ! -s "$STATE/bridge/token" ] && [ -s "$former" ]; then
+        mkdir -p "$STATE/bridge"
+        chmod 700 "$STATE/bridge"
+        install -m 600 "$former" "$STATE/bridge/token"
+    fi
+}
+
+# ── credentials ───────────────────────────────────────────────────────
+
+tunnel_id() {
+    sed -n 's/^TUNNEL_ID=//p' "$CONF/tunnel.conf" 2>/dev/null | tail -1
+}
+
+ask_tunnel_id() {
+    local id="${SPEAR_TUNNEL_ID:-}"
+
+    if [ -z "$id" ]; then
+        [ -t 0 ] || die "no tunnel id: run spear-connect setup, or set SPEAR_TUNNEL_ID"
+        echo "The tunnel's id is on https://platform.openai.com/settings/organization/tunnels" >&2
+        read -r -p "Tunnel id (tunnel_...): " id
+    fi
+
+    case "$id" in
+        tunnel_*) ;;
+        *) die "'$id' is not a tunnel id (tunnel_...)" ;;
+    esac
+
+    printf 'TUNNEL_ID=%s\n' "$id" > "$CONF/tunnel.conf"
+}
+
+ask_key() {
+    local key=""
+
+    [ -t 0 ] || die "no runtime API key: run spear-connect setup, or set CONTROL_PLANE_API_KEY"
+    echo "A runtime API key with Tunnels Use: https://platform.openai.com/settings/organization/api-keys" >&2
+    read -r -s -p "API key (not shown): " key
+    echo >&2
+    [ -n "$key" ] || die "no key given"
+    (umask 077 && printf '%s\n' "$key" > "$CONF/control-plane.key")
+    say "kept in $CONF/control-plane.key, readable by you only" >&2
+}
+
+# The key tunnel-client is told to read: the kept file, or the variable of
+# this run. Neither ever appears in a log or on a command line.
+
+key_ref() {
+    if [ -s "$CONF/control-plane.key" ]; then
+        echo "file:$CONF/control-plane.key"
+    elif [ -n "${CONTROL_PLANE_API_KEY:-}" ]; then
+        echo "env:CONTROL_PLANE_API_KEY"
+    elif [ "$LOCAL_PROXY" = 1 ]; then
+        (umask 077 && echo local-proxy > "$RUN/local.key")
+        echo "file:$RUN/local.key"
+    else
+        ask_key
+        echo "file:$CONF/control-plane.key"
+    fi
+}
+
+write_profile() {
+    local id="$1" key="$2" health="127.0.0.1:0"
+
+    # The bridge's token reaches it as a header read from a file, so that it
+    # is in no URL tunnel-client reports.
+
+    (umask 077 && printf 'Bearer %s\n' "$(token)" > "$CONF/bridge.auth")
+
+    cat > "$CONF/tunnel-client.yaml" <<EOF
+# Written by spear-connect at each start, from tunnel.conf: no secret here.
+config_version: 1
+control_plane:
+  tunnel_id: "$id"
+  api_key: "$key"
+health:
+  listen_addr: "$health"
+  url_file: "$RUN/tunnel-health.url"
+log:
+  level: info
+  format: struct-text
+mcp:
+  server_urls:
+    - channel: main
+      url: "$URL"
+  extra_headers:
+    Authorization: "file:$CONF/bridge.auth"
+EOF
+}
+
+# ── start ─────────────────────────────────────────────────────────────
+
+rotate() {
+    if [ -f "$1" ] && [ "$(stat -c %s "$1")" -gt 10485760 ]; then
+        mv -f "$1" "$1.1"
+    fi
+
+    echo "== $(date -Iseconds) $2 ==" >> "$1"
+}
+
+start_bridge() {
+    local pid app args=() thinking chosen running launch_root source_root
+    thinking="$(thinking_wanted)" || exit 1
+    chosen="$(mode_wanted)" || exit 1
+
+    if pid="$(bridge_pid)"; then
+        running="$(running_mode)"
+
+        # A bridge that already runs keeps the mode it was started with, and
+        # the kept mode is never overwritten with what runs. What the
+        # operator asks for now is honoured at the next restart; when what
+        # runs and what is kept agree, the record migrates unchanged.
+
+        if [ -n "$running" ] && [ "$running" != "$chosen" ]; then
+            if [ -n "$MODE_GIVEN" ]; then
+                say "the bridge already runs with '$running': spear-connect restart $(mode_flag "$chosen") to change it"
+            else
+                say "the bridge already runs with '$running': the kept mode '$chosen' applies at the next restart"
+            fi
+        elif [ -n "$running" ]; then
+            printf '%s\n' "$running" > "$CONF/mode"
+        fi
+
+        running="$(cat "$RUN/thinking" 2>/dev/null || true)"
+        [ -z "$THINK_GIVEN" ] || [ "$running" = "$thinking" ] \
+            || say "the bridge already runs with thinking '${running:-unknown}': spear-connect restart --thinking $THINK_PROFILE${THINK_BUDGET:+ --thinking-budget $THINK_BUDGET} to change it"
+        return 0
+    fi
+
+    held_elsewhere bridge \
+        && die "a bridge already serves $STATE from another container: stop it there first"
+
+    # The port is probed by opening it on a file descriptor of a subshell
+    # that ends here; a program already holding it makes the open fail.
+
+    local probe="/dev/tcp/127.0.0.1/$PORT"
+
+    if (exec 3<>"$probe") 2>/dev/null; then
+        die "port $PORT is held by another program (another container's bridge?): stop it, or set SPEAR_BRIDGE_PORT"
+    fi
+
+    app="$(spear-chat-source --snapshot)" || die "could not take the code of $SRC"
+
+    if [ "$chosen" = "auto" ]; then
+        say "${BOLD}auto mode${OFF}: sessions started from ChatGPT will edit and run commands without asking"
+    fi
+
+    # The bridge is given the canonical flag of the chosen mode (safe gives
+    # none, as before), then the further --spear-arg flags the operator gave.
+
+    [ "$chosen" = safe ] || args+=("--spear-arg=$(mode_flag "$chosen")")
+
+    for arg in "${EXTRA_ARGS[@]}"; do
+        args+=("--spear-arg=$arg")
+    done
+
+    read -r profile budget <<< "$thinking"
+    args+=(--thinking="$profile")
+    [ -z "$budget" ] || args+=("--thinking-budget=$budget")
+
+    rotate "$LOGS/bridge.log" "bridge $chosen mode from $(git -C "$SRC" describe --always --dirty 2>/dev/null)"
+
+    # The bridge runs a snapshot of the checkout's code, like the sessions it
+    # starts: a change to the checkout reaches it at the next restart.
+    # The launcher's selected workspace is the default session directory;
+    # the SPEAR checkout remains available for generic harness development.
+    source_root="$(realpath -e "$SRC")" || die "SPEAR checkout unavailable"
+    launch_root="$(realpath -e "${SPEAR_LAUNCH_ROOT:-$SRC}")" \
+        || die "launch workspace unavailable: ${SPEAR_LAUNCH_ROOT:-$SRC}"
+    [ -d "$launch_root" ] || die "not a launch workspace: $launch_root"
+    args+=("--root=$launch_root")
+    [ "$launch_root" = "$source_root" ] || args+=("--root=$source_root")
+
+    SPEAR_SOURCE="$SRC" setsid flock -n -E 75 "$CONF/bridge.lock" \
+        "$PY" "$app/cli/chatgpt_bridge.py" --host 127.0.0.1 --port "$PORT" \
+        --state-dir "$STATE" --launcher /usr/local/bin/spear-chat-source \
+        "${args[@]}" >> "$LOGS/bridge.log" 2>&1 < /dev/null &
+    echo $! > "$RUN/bridge.pid"
+
+    # The runtime record keeps the flag form the status and the migration
+    # read; an empty one means safe, as it always has.
+
+    printf '%s' "$([ "$chosen" = safe ] || mode_flag "$chosen")" > "$RUN/mode"
+    printf '%s' "$thinking" > "$RUN/thinking"
+
+    if ! wait_for 20 bridge_ready; then
+        tail -n 15 "$LOGS/bridge.log" >&2
+        die "the bridge did not answer on $URL (log: $LOGS/bridge.log)"
+    fi
+
+    printf '%s\n' "$chosen" > "$CONF/mode"
+    printf '%s\n' "$thinking" > "$CONF/thinking"
+}
+
+start_tunnel() {
+    local id key
+
+    if tunnel_pid >/dev/null; then
+        return 0
+    fi
+
+    held_elsewhere tunnel \
+        && die "a tunnel-client already runs for $STATE from another container: stop it there first"
+    command -v "$TUNNEL_CLIENT" >/dev/null || die "tunnel-client is not installed in this image"
+
+    id="$(tunnel_id)"
+
+    if [ -z "$id" ]; then
+        if [ "$LOCAL_PROXY" = 1 ]; then
+            id="tunnel_22222222222222222222222222222222"
+        else
+            ask_tunnel_id
+            id="$(tunnel_id)"
+        fi
+    fi
+
+    key="$(key_ref)"
+    write_profile "$id" "$key"
+    rm -f "$RUN/tunnel-health.url" "$RUN/proxy.json"
+    rotate "$LOGS/tunnel.log" "tunnel $id"
+
+    if [ "$LOCAL_PROXY" = 1 ]; then
+        setsid flock -n -E 75 "$CONF/tunnel.lock" \
+            "$TUNNEL_CLIENT" dev proxy --profile-file "$CONF/tunnel-client.yaml" \
+            --response-timeout 130s \
+            --tunnel-id "$id" --url-file "$RUN/proxy.json" \
+            --health-url-file "$RUN/tunnel-health.url" \
+            >> "$LOGS/tunnel.log" 2>&1 < /dev/null &
+    else
+        setsid flock -n -E 75 "$CONF/tunnel.lock" \
+            "$TUNNEL_CLIENT" run --config "$CONF/tunnel-client.yaml" \
+            >> "$LOGS/tunnel.log" 2>&1 < /dev/null &
+    fi
+
+    echo $! > "$RUN/tunnel.pid"
+
+    if ! wait_for 60 tunnel_ready; then
+        tail -n 20 "$LOGS/tunnel.log" >&2
+        tunnel_pid >/dev/null \
+            && die "tunnel-client runs but is not ready (log: $LOGS/tunnel.log)"
+        die "tunnel-client stopped (log: $LOGS/tunnel.log)"
+    fi
+}
+
+# ── supervision ────────────────────────────────────────────────────────
+
+# A tunnel-client that is alive is not a tunnel that works: a VPN drop or a
+# laptop suspend leaves it running while its control-plane connection is
+# gone, and status then lies ("ready" from liveness alone). The supervise
+# loop checks EFFECTIVELY -- the health endpoint answering, the bridge
+# answering -- and after consecutive failures restarts the TUNNEL ONLY:
+# the bridge and every session it serves are preserved through any number
+# of tunnel restarts. Backoff doubles 5s .. 60s and resets on recovery.
+
+SUPERVISE_CHECK_INTERVAL=5
+SUPERVISE_FAIL_BEFORE_RESTART=3
+SUPERVISE_BACKOFF_START=5
+SUPERVISE_BACKOFF_MAX=60
+
+supervise() {
+    command -v "$TUNNEL_CLIENT" >/dev/null || die "tunnel-client is not installed in this image"
+
+    echo $$ > "$RUN/supervise.pid"
+    say "supervision: watching the MCP tunnel; a broken tunnel is restarted, never the bridge"
+
+    local failures=0 backoff=$SUPERVISE_BACKOFF_START
+
+    while :; do
+        if tunnel_ready && bridge_ready; then
+            [ "$failures" -gt 0 ] && say "supervision: the MCP tunnel answers again (upstream: $(tunnel_upstream))"
+            failures=0
+            backoff=$SUPERVISE_BACKOFF_START
+        else
+            failures=$((failures + 1))
+
+            if [ "$failures" -ge "$SUPERVISE_FAIL_BEFORE_RESTART" ]; then
+                say "supervision: the MCP tunnel is not answering (${failures} checks; upstream: $(tunnel_upstream)); restarting tunnel-client only (the bridge keeps running)"
+                QUIET=1 stop_one tunnel "$CONF/tunnel-client.yaml"
+
+                # A start that cannot run -- credentials gone, another
+                # container holds the lock -- must not end the watcher:
+                # the subshell holds start_tunnel's die away from this
+                # loop, and the next backoff window tries again.
+
+                if ! ( start_tunnel ); then
+                    say "supervision: the restart did not take; trying again in ${backoff}s"
+                fi
+
+                failures=0
+                backoff=$((backoff * 2))
+                [ "$backoff" -le "$SUPERVISE_BACKOFF_MAX" ] || backoff=$SUPERVISE_BACKOFF_MAX
+                sleep "$backoff"
+            fi
+        fi
+
+        sleep "$SUPERVISE_CHECK_INTERVAL"
+    done
+}
+
+# One watcher per state directory, held by the same flock rule the bridge
+# and the tunnel keep: a second start finds the lock held and starts
+# nothing. The watcher ends with the container -- it is a child of the
+# container's process namespace, and `stop` ends it by name.
+
+start_supervision() {
+    held_elsewhere supervise && { say "supervision already runs for $STATE"; return 0; }
+
+    rm -f "$RUN/supervise.pid"
+
+    setsid flock -n -E 75 "$CONF/supervise.lock" \
+        bash "$0" supervise >> "$LOGS/tunnel.log" 2>&1 < /dev/null &
+
+    if ! wait_for 5 test -s "$RUN/supervise.pid"; then
+        say "supervision did not start (log: $LOGS/tunnel.log)"
+    fi
+}
+
+# ── stop ──────────────────────────────────────────────────────────────
+
+# The whole process group a start made (flock and what it runs), first
+# asked, then made to.
+
+stop_one() {
+    local name="$1" pid
+    pid="$(alive "$name" "$2")" || { rm -f "$RUN/$name.pid"; return 0; }
+    kill -TERM -- "-$pid" 2>/dev/null || true
+
+    if ! wait_for 15 eval "! kill -0 -- -$pid 2>/dev/null"; then
+        kill -KILL -- "-$pid" 2>/dev/null || true
+    fi
+
+    rm -f "$RUN/$name.pid"
+    [ "$QUIET" = 1 ] || say "$name stopped"
+}
+
+# Only the runtime records go: the mode and the thinking profile are kept in
+# the state directory, where a stop must not touch them.
+
+stop_all() {
+    # The watcher first: a stop that ends the tunnel under it would
+    # otherwise see one restart attempt and try to start what was told
+    # to stop.
+
+    if pid="$(alive supervise "spear-connect supervise")"; then
+        kill -TERM -- "-$pid" 2>/dev/null || true
+        wait_for 5 eval "! kill -0 -- -$pid 2>/dev/null" \
+            || kill -KILL -- "-$pid" 2>/dev/null || true
+        rm -f "$RUN/supervise.pid"
+    fi
+    stop_one tunnel "$CONF/tunnel-client.yaml"
+    stop_one bridge "chatgpt_bridge.py"
+    rm -f "$RUN/mode" "$RUN/thinking" "$RUN/tunnel-health.url" "$RUN/proxy.json"
+}
+
+# ── status ────────────────────────────────────────────────────────────
+
+# What the running bridge gives its sessions; when it is stopped or held
+# elsewhere, what the next start here will.
+
+thinking_status() {
+    local running kept
+
+    # An unreadable or empty kept record is shown as the invalid state it
+    # is: status never turns it into the default, which a start would refuse.
+
+    if [ -f "$CONF/thinking" ]; then
+        kept="$(cat "$CONF/thinking")" || kept=""
+    else
+        kept="unrestricted"
+    fi
+
+    if running="$(cat "$RUN/thinking" 2>/dev/null)" && bridge_pid > /dev/null; then
+        echo "  thinking  $(describe_thinking "$running")  ${DIM}coding-core calls of the sessions ChatGPT starts${OFF}"
+    else
+        echo "  thinking  $(describe_thinking "$kept")  ${DIM}at the next start${OFF}"
+    fi
+}
+
+# Read-only diagnostic: the window the model server actually serves, next to
+# the model's trained length, which is a training limit and not what the
+# server has allocated. SPEAR (client/cli/model_io.py) is the only reader of
+# these values for real work; this line is visibility only, never a setting:
+# it sets nothing, starts nothing, and cannot make status fail.
+
+context_status() {
+    local api root props models served trained py out
+
+    api="${SPEAR_API_BASE:-http://127.0.0.1:8080/v1}"
+    api="${api%/}"
+    root="${api%/v1}"
+
+    py="$PY"
+    command -v "$py" >/dev/null 2>&1 || py="python3"
+    command -v "$py" >/dev/null 2>&1 || py=""
+
+    # Short timeouts, two requests at most: the diagnostic stays out of the
+    # way of a status the operator is waiting on.
+    props="$(curl -fsS --max-time 3 "$root/props" 2>/dev/null || true)"
+    models="$(curl -fsS --max-time 3 "$api/models" 2>/dev/null || true)"
+
+    if [ -z "$py" ]; then
+        echo "  inference context ${RED}unavailable${OFF}  ${DIM}no python to read the answers${OFF}"
+        return 0
+    fi
+
+    served="$(printf '%s' "$props" | "$py" -c '
+import json, sys
+try:
+    v = (json.load(sys.stdin).get("default_generation_settings") or {}).get("n_ctx")
+except Exception:
+    v = None
+if isinstance(v, int):
+    print(v)
+' 2>/dev/null || true)"
+
+    # n_ctx_train is the model's trained length: a ceiling the weights carry,
+    # not the window the server serves. Never read as served context.
+    trained="$(printf '%s' "$models" | "$py" -c '
+import json, sys
+try:
+    data = json.load(sys.stdin).get("data") or ()
+except Exception:
+    data = ()
+for item in data:
+    if not isinstance(item, dict):
+        continue
+    v = item.get("n_ctx_train")
+    if not isinstance(v, int):
+        v = (item.get("meta") or {}).get("n_ctx_train")
+    if isinstance(v, int):
+        print(v)
+        break
+' 2>/dev/null || true)"
+
+    if [ -n "$served" ]; then
+        out="  inference context ${GREEN}${served}${OFF} tokens served"
+        if [ -n "$trained" ]; then
+            out="$out; model training limit ${trained} tokens ${DIM}(not allocated)${OFF}"
+        fi
+        echo "$out"
+    elif [ -n "$trained" ]; then
+        echo "  inference context ${RED}unavailable${OFF}  ${DIM}server reported no served window; training limit ${trained} is not allocated${OFF}"
+    elif [ -z "$props" ]; then
+        echo "  inference context ${RED}unavailable${OFF}  ${DIM}model server at $root not answering${OFF}"
+    else
+        echo "  inference context ${RED}unavailable${OFF}  ${DIM}$root/props reported no default_generation_settings.n_ctx${OFF}"
+    fi
+
+    return 0
+}
+
+status() {
+    local pid tools mode id rc=0 live kept upstream
+    id="$(tunnel_id)"
+
+    echo "${BOLD}SPEAR connect${OFF}  ${DIM}checkout${OFF} $SRC" \
+         "${DIM}($(git -C "$SRC" rev-parse --abbrev-ref HEAD 2>/dev/null)" \
+         "$(git -C "$SRC" describe --always --dirty 2>/dev/null))${OFF}"
+
+    if pid="$(bridge_pid)"; then
+        tools="$(tool_count || true)"
+
+        live="$(running_mode)"
+        [ -n "$live" ] || live="unknown"
+        [ "$live" = safe ] && live="safe (default)"
+
+        if [ -n "$tools" ]; then
+            echo "  bridge  ${GREEN}ready${OFF}    pid $pid  $URL  $tools tools  mode $live"
+        else
+            echo "  bridge  ${RED}running, not answering${OFF}  pid $pid  $URL"
+            rc=1
+        fi
+    else
+        # A bridge held by another container says nothing about the mode that
+        # container runs: only what the next start here would give it.
+
+        kept="$(cat "$CONF/mode" 2>/dev/null || true)"
+        [ -n "$kept" ] || kept="safe (default)"
+
+        if held_elsewhere bridge; then
+            echo "  bridge  ${RED}held by another container${OFF} on $STATE  ${DIM}mode $kept at the next start here${OFF}"
+            rc=1
+        else
+            echo "  bridge  stopped  ${DIM}mode $kept at the next start${OFF}"
+            rc=1
+        fi
+    fi
+
+    if pid="$(tunnel_pid)"; then
+        if tunnel_ready; then
+            if [ "$LOCAL_PROXY" = 1 ]; then
+                echo "  tunnel  ${GREEN}ready${OFF}    pid $pid  local test proxy, no OpenAI"
+            else
+                upstream="$(tunnel_upstream)"
+                case "$upstream" in
+                    "fresh "*)
+                        echo "  tunnel  ${GREEN}ready${OFF}    pid $pid  $id  upstream poll ${upstream#fresh } ago" ;;
+                    *)
+                        echo "  tunnel  ${GREEN}ready${OFF}    pid $pid  $id  ${DIM}upstream poll not measurable (older tunnel-client?); ready on /readyz alone${OFF}" ;;
+                esac
+            fi
+        else
+            echo "  tunnel  ${RED}not answering${OFF}  pid $pid  $id  ${DIM}liveness is not readiness; the watcher re-opens it${OFF}"
+            rc=1
+        fi
+    elif held_elsewhere tunnel; then
+        echo "  tunnel  ${RED}held by another container${OFF} on $STATE"
+        rc=1
+    else
+        echo "  tunnel  stopped${id:+  ($id)}"
+        rc=1
+    fi
+
+    # The watcher's own state: alive and watching, or stopped. Its pid is
+    # its own record, verified the same way every other pid here is.
+
+    if pid="$(alive supervise "spear-connect supervise")"; then
+        echo "  watch   ${GREEN}running${OFF}    pid $pid  ${DIM}re-opens the MCP tunnel, never the bridge${OFF}"
+    else
+        echo "  watch   stopped  ${DIM}at the next spear-connect start or restart${OFF}"
+    fi
+
+    thinking_status
+    context_status
+    echo "  ${DIM}logs    $LOGS/bridge.log, $LOGS/tunnel.log${OFF}"
+
+    return "$rc"
+}
+
+# ── arguments ─────────────────────────────────────────────────────────
+
+ACTION=start
+MODE=()
+MODE_GIVEN=""
+EXTRA_ARGS=()
+THINK_GIVEN=""
+THINK_PROFILE=""
+THINK_BUDGET=""
+NET_WATCH=1
+QUIET=0
+FOLLOW=0
+WHICH=""
+
+case "${1:-}" in
+    start|status|stop|restart|logs|setup) ACTION="$1"; shift ;;
+    watch)
+        shift
+        exec "$PY" "$SRC/client/cli/bridge_watch.py" --state-dir "$STATE" --url "$URL" "$@"
+        ;;
+    -h|--help) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    supervise)
+        # The watcher's own mode: an operator never types it; start
+        # launches it detached, and it ends with the container or with
+        # spear-connect stop.
+        mkdir -p "$CONF" "$LOGS" "$RUN"
+        check_state
+        keep_token
+        supervise
+        ;;
+esac
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --safe)      MODE=(); MODE_GIVEN=1; shift ;;
+        --ask)       MODE=(--ask); MODE_GIVEN=1; shift ;;
+        --auto)      MODE=(--auto); MODE_GIVEN=1; shift ;;
+        --spear-arg) [ $# -ge 2 ] || die "--spear-arg needs a value"
+                     EXTRA_ARGS+=("$2"); shift 2 ;;
+        --thinking)  [ $# -ge 2 ] || die "--thinking needs a profile"
+                     THINK_PROFILE="$2"; THINK_GIVEN=1; shift 2 ;;
+        --thinking=*) THINK_PROFILE="${1#*=}"; THINK_GIVEN=1; shift ;;
+        --thinking-budget) [ $# -ge 2 ] || die "--thinking-budget needs a number"
+                     THINK_BUDGET="$2"; THINK_GIVEN=1; shift 2 ;;
+        --thinking-budget=*) THINK_BUDGET="${1#*=}"; THINK_GIVEN=1; shift ;;
+        --net-watch)  NET_WATCH=1; shift ;;
+        --no-net-watch) NET_WATCH=0; shift ;;
+        --quiet)     QUIET=1; shift ;;
+        -f)          FOLLOW=1; shift ;;
+        bridge|tunnel) WHICH="$1"; shift ;;
+        *) die "unknown argument: $1 (spear-connect --help)" ;;
+    esac
+done
+
+case "$ACTION" in
+    start)
+        check_source
+        check_state
+        keep_token
+        thinking_wanted > /dev/null
+        mode_wanted > /dev/null
+
+        start_bridge
+        start_tunnel
+        if [ "$NET_WATCH" = 1 ]; then start_supervision; fi
+        status
+        ;;
+    restart)
+        check_source
+        check_state
+        keep_token
+        thinking_wanted > /dev/null
+        mode_wanted > /dev/null
+        migrate_legacy_mode
+        QUIET=1 stop_all
+        start_bridge
+        start_tunnel
+        if [ "$NET_WATCH" = 1 ]; then start_supervision; fi
+        status
+        ;;
+    stop)
+        mkdir -p "$RUN"
+        migrate_legacy_mode
+        stop_all
+        ;;
+    status)
+        mkdir -p "$RUN"
+        status
+        ;;
+    logs)
+        files=("$LOGS/bridge.log" "$LOGS/tunnel.log")
+        [ -n "$WHICH" ] && files=("$LOGS/$WHICH.log")
+
+        if [ "$FOLLOW" = 1 ]; then
+            exec tail -n 40 -F "${files[@]}"
+        fi
+
+        tail -n 40 "${files[@]}"
+        ;;
+    setup)
+        check_state
+        ask_tunnel_id
+        ask_key
+        say "tunnel $(tunnel_id) set; spear-connect restart applies it"
+        ;;
+esac

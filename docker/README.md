@@ -198,6 +198,134 @@ The reference layout binds your corpus roots and
 `/opt/llm/spear` under `/corpora`. With `--corpora DIR`, that one directory
 becomes `/corpora` and must hold the four names above (whichever you have).
 
+## ChatGPT: `spear-connect`
+
+ChatGPT reaches SPEAR through the MCP bridge (`client/cli/chatgpt_bridge.py`)
+and OpenAI's Secure MCP Tunnel. The image carries the tunnel's `tunnel-client`,
+pinned by version and checksum in `Dockerfile.harness`. The launcher binds the
+SPEAR checkout it belongs to, read-write, at `/opt/llm/spear`, so the bridge
+serves the checkout as it is on the host, with its git state:
+
+```sh
+spear                      # on the host, from anywhere
+spear-connect              # in the container: bridge + tunnel, then the status
+spear-connect status       # both ready? the mode, the checkout's commit
+spear-connect logs [-f]    # $SPEAR_STATE_DIR/connect/logs/{bridge,tunnel}.log
+spear-connect restart      # after a change to the bridge itself
+spear-connect watch [ID]   # follow a session ChatGPT drives (read-only)
+spear-connect stop
+```
+
+`spear-connect` is idempotent: run again, it starts nothing twice. A second
+container on the same state is refused rather than given a second bridge.
+Both programs run detached: closing an extra `docker exec` shell leaves them
+up. Leaving the container's own shell, or `docker stop`, stops them first.
+
+**Credentials.** The tunnel is the existing one on platform.openai.com: no
+tunnel and no ChatGPT plugin is created. The first `spear-connect` (or
+`spear-connect setup`) asks for the tunnel id and for a runtime API key with
+*Tunnels Use*. The key is read without echo and kept in
+`~/.spear/state/connect/control-plane.key`, mode 0600 in a 0700 directory.
+`CONTROL_PLANE_API_KEY`, if set, is used instead and nothing is kept. The
+bridge keeps its own token (`state/bridge/token`; a token from a bridge
+started by hand is taken over). tunnel-client reads both from files, so no
+secret reaches the image, the repository, a build argument, a command line or
+a log. The bridge listens on 127.0.0.1 only.
+
+**What ChatGPT may do** is decided here, never by ChatGPT. Sessions start
+in the default `--safe` mode: SPEAR reads and proposes. To let ChatGPT have
+SPEAR work on its own harness, choose the mode for that session explicitly:
+
+```sh
+spear-connect restart --ask    # edits and test runs, each approved in ChatGPT
+spear-connect restart --auto   # no approval: a dedicated development session only
+spear-connect restart --safe   # back to the default
+```
+
+The mode holds until the next restart that names another one. Neither mode
+removes the sandbox: commands still run in bubblewrap, confined to the
+working tree. ChatGPT itself cannot ask for a permission flag: the bridge
+refuses them in `start_session`.
+
+**Self-evolution.** Each session ChatGPT starts runs `spear-chat-source`: a
+snapshot of the checkout's harness code, named by its content hash, on the
+image's interpreter, index, rules and skills. A change SPEAR makes to its
+harness takes effect in the next session, never in the one running, so a
+broken edit cannot break the session that made it. The bridge runs from a
+snapshot too: `spear-connect restart` picks up a change to the bridge. No
+rebuild is needed for Python changes; a rebuild (`build-tiered.sh code`)
+is only for the image's own scripts.
+
+**Watching a session.** `spear-connect watch` follows the newest running
+session ChatGPT started, and waits for one when there is none; `spear-connect
+watch <id>` follows that one until it ends (ids: `list_sessions`, or the
+directories under `state/bridge/sessions/`). It shows the console as SPEAR
+prints it (model responses, tool calls and their results, refusals), the
+messages ChatGPT sent, in place before the output they caused, and each
+change of state (running, idle, exited). `--tail N` sets how much earlier
+console is shown first (`-1`: all of it), `--once` prints and stops.
+
+It only reads: the bridge's read-only tools (`list_sessions`, `read_output`,
+`transcript`) over its loopback endpoint, with the bridge's token from
+`state/bridge/token` (never printed), and the record of sent messages beside
+the console. No listener is opened and nothing is sent to the session; Ctrl-C
+ends the watcher alone. The messages are recorded by the bridge since the
+version that writes `inputs.jsonl`; under an older bridge, until its next
+`spear-connect restart`, the watcher shows each turn's request from the
+audit instead, and an answer given mid-turn does not appear.
+
+`watch` runs `client/cli/bridge_watch.py` from the checkout, standard library
+only, so the checkout's `docker/spear-connect` has it before any rebuild:
+
+```sh
+docker exec -it <container> /opt/llm/spear/docker/spear-connect watch
+```
+
+The `spear-connect` installed in the image (`/usr/local/bin`) gains `watch`
+at the next image build (`build-tiered.sh code`).
+
+**Statistics on a session.** `spear-connect stats [ID]` shows one bridge
+session, one shot, and exits — `watch` as a summary. From the container,
+before the command is wired into the image's `spear-connect`:
+
+```sh
+docker exec -it <container> /opt/llm/spear/client/bin/python \
+    /opt/llm/spear/client/cli/bridge_stats.py [SESSION_ID] \
+    --state-dir "$SPEAR_STATE_DIR" --url http://127.0.0.1:8765/mcp
+```
+
+(inside the container the script needs no `--state-dir`/`--url`: its
+defaults are the image's.) Without an id it shows the newest session still
+running, or the newest one at all when none is running; an id names its
+session, and an unknown id is an error, not a selection. It is the
+checkout's `client/cli/bridge_stats.py`, standard library only, and reads
+only the bridge's read-only tools (`list_sessions`, `tool_results`) with the
+bridge's token from `state/bridge/token` (never printed).
+
+What it shows, and what the record does not keep:
+
+- **state, started, cwd, messages sent** — the bridge's own record of the
+  session (`list_sessions`).
+- **elapsed** — measured now, from the recorded start, while the session is
+  not exited. An exited session keeps no end time, so its elapsed is
+  `unavailable`; this is a wall-time span, not a measure of the work.
+- **tool calls** — the audit sessions the bridge recorded for that bridge
+  session, counted by each call's *recorded* status (the `status` the
+  trajectory kept, e.g. `ok`, `error`; a call with no recorded status is
+  counted under `no status recorded`). When no audit session is recorded yet
+  (the session just started, or the recorder has not written), the count is
+  `unavailable`; a recorded audit with no calls says `0 recorded`.
+
+What it never shows, because the record does not keep it: any token usage
+and any per-model time. Both would be guesses; the summary labels such
+quantities `unavailable` instead of inventing them. `stats` writes nothing:
+no file under the state directory and no message to the session.
+
+Testing without OpenAI: `SPEAR_CONNECT_LOCAL_PROXY=1 spear-connect` runs
+tunnel-client's own local control plane, with no credential, and
+`/tmp/spear-connect/proxy.json` names the MCP URL that reaches the bridge
+through it.
+
 ## Corpus paths are relative, on purpose
 
 `docker/projects.docker.json` is generated by `build.sh` from this machine's
@@ -228,6 +356,29 @@ cannot.
 Neither flag grants the container new privileges on the host: both are about
 letting an *unprivileged* namespace be created inside it. The sandbox is still
 what confines the model's commands, and it is still doing its job.
+
+A command granted the network runs it through slirp4netns, which opens
+`/dev/net/tun`: the launchers pass `--device /dev/net/tun` when the host has
+it. Without the device, or without the helper in the image, every networked
+command fails before it starts.
+
+## What a sandboxed command may do
+
+Interpreters, shell scripts and programs by path run like `make`, confined by
+the sandbox's mounts: they write the declared trees and the session's /tmp,
+nothing else. Every session has one private /tmp, the same for bash and for
+the file tools, removed when it ends. Privilege, deletion, credentials,
+operator prohibitions and protected targets are still judged by the policy.
+In `--auto`, a scope inferred from the request is reported, not enforced; an
+explicit grant ("you may modify the related modules") widens the scope in
+every mode.
+
+The time budgets are generous by default and set from the environment:
+`SPEAR_TURN_LIVENESS` (900 s without a sign of life),
+`SPEAR_HARNESS_STEP_ALLOWANCE` (300 s), `SPEAR_MAX_TURN_SECONDS` (14400 s) and
+`SPEAR_STALL_THRESHOLD` (8 actions without progress).
+`SPEAR_SANDBOX_NETWORK=all` gives every command the sandbox's network, not
+only the clients the policy knows; `--no-network` still closes it.
 
 ## Refreshing the index
 

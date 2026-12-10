@@ -101,6 +101,12 @@ class AgentContext:
     #: the project context its system prompt carries. Set by the client.
     coding_host: Any = None
     coding_context: str = ""
+    coding_retrieval: str = ""
+    #: Optional local observational memory, injected by the live CLI only.
+    trajectory_learning_store: Any = None
+    trajectory_learning_collector: Any = None
+    trajectory_learning_note: str = ""
+    strategy_spec: Any = None
     #: The agent core path's verdict, once decided (completion.Verdict).
     core_verdict: Any = None
     #: The agent core path's structured evidence (completion.Evidence), one
@@ -110,6 +116,12 @@ class AgentContext:
     #: changed, by any tool (completion.timeline), once judged.
     core_source_epoch: int | None = None
     core_source_changed: tuple[str, ...] = ()
+    #: The verdicts of this turn's mutations whose effect was not verified
+    #: ("partial", "unverified", "failed", "recovery_failed"), in call order.
+    #: A turn carrying any of these is never a verified completion, however
+    #: its checks went: what landed was never shown to be the change asked
+    #: for. Set by the core path as it records; read by the completion gate.
+    failed_effects: tuple[str, ...] = ()
     #: A MIXED turn's project-side normative configuration: the project spec
     #: holding `normative_checks` / `normative_applicability`, where it was
     #: declared, and the confined runner a bound check runs through,
@@ -187,6 +199,21 @@ class AgentContext:
     #: one. Same boundary; the refusals say so instead of citing a
     #: prohibition the user never wrote.
     advisory: bool = False
+    #: What in the request made the turn read-only, quoted in refusals.
+    read_only_reason: str = ""
+
+    #: The trusted task contract declaration and typed check executor. Set by
+    #: the caller (CLI, controller, or test) before the turn runs. Absent by
+    #: default, which means no contract integration: the runtime takes the
+    #: generic path unchanged.
+    contract_integration: Any = None
+    #: Optional operator task focus, behavioral guidance only.
+    task_scope: Any = None
+
+    #: The task contract evaluation for this turn, computed at the coding
+    #: judge after the final source epoch is established. None when no
+    #: contract is declared, or before the judge runs.
+    _contract_evaluation: Any = None
 
     #: How this tree builds and tests itself, and where it lives. A writing
     #: turn is not finished until these pass; without them the harness can

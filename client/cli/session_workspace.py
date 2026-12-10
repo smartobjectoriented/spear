@@ -18,6 +18,10 @@ from harness.tool_primitives import (
 from harness.tool_runtime import CommandRunner
 from harness.workspace import SandboxSpec, Workspace, effective_mount_root
 from harness import attach_control, provenance, target_policy, write_protection
+from harness.mutation_boundary import (
+    MutationEffect, MutationOutcome, delete_and_verify, observe_change,
+    write_and_verify,
+)
 from runtime.tracing import EventStatus, EventType, new_action_id
 from cli.chat_settings import AUDIT_LOGGER, STATE_DIR
 from cli import conversation_sessions
@@ -250,6 +254,37 @@ BYPASS_PERMISSIONS = EXECUTION_MODE == ExecutionMode.AUTO
 def resolve_path(path):
     """Resolve a filesystem tool path inside the canonical workspace."""
     return WORKSPACE.resolve(str(path).strip().strip("'\""))
+
+
+def outside_read(path):
+    """The path a read beyond the declared trees reaches, or None.
+
+    The terminal may read outside the trees by absolute path, vetted
+    (CommandPolicy._outside_read_target); read_file and search_files reach
+    the same paths under the same vetting. They read on this side of the
+    sandbox, where no mask hides a credential, so a directory holding one is
+    refused whole.
+    """
+
+    from harness.command_policy import credential_paths
+
+    value = os.path.expanduser(str(path).strip().strip("'\""))
+
+    if not value.startswith("/"):
+        return None
+
+    literal = os.path.normpath(value)
+    _, refusal = COMMAND_POLICY._outside_read_target(literal)
+
+    if refusal:
+        raise PathPolicyError(refusal)
+
+    if any(secret.startswith(literal.rstrip("/") + "/") for secret in credential_paths()):
+        raise PathPolicyError(
+            f"{literal} holds credentials: name the file you need under it, or "
+            f"search it with grep in the terminal, where they are masked.")
+
+    return literal
 
 
 def confirm(prompt):
@@ -624,79 +659,6 @@ def _stages_where(cmd, cwd, host):
         yield directory, argv
 
 
-def _sourced_refusal(cmd, cwd):
-    """Why `cmd` may not source a script, or "".
-
-    `. ./x.sh` runs the script's commands in the shell itself, none of them
-    judged. A script from the start state (env.sh) is the project's own; one
-    written or changed in this session is the model's, and would run what
-    the model may not.
-    """
-    host = _host_paths()
-
-    for directory, argv in _stages_where(cmd, cwd, host):
-        if argv[0] not in (".", "source") or len(argv) < 2:
-            continue
-
-        word = argv[1]
-
-        if _UNREAD_WORD.search(word) or (directory is None and not word.startswith("/")):
-            return (f"'{argv[0]} {word}': which script it runs cannot be read here, so "
-                    f"the command cannot run")
-
-        path = os.path.normpath(os.path.join(directory or "/", host(word)))
-
-        try:
-            changed = os.path.getmtime(path) >= write_protection.started()
-        except OSError:
-            continue
-
-        if changed or provenance.created(path):
-            return (f"'{argv[0]} {word}' runs a script written in this session, whose "
-                    f"commands would run unjudged: run them as commands instead")
-
-    return ""
-
-
-def _authored_programs(cmd, cwd):
-    """The programs `cmd` runs by path that this session made.
-
-    A binary the session compiled, a script of the project it rewrote, or
-    anything it put in its scratch, runs code the model wrote: `gcc -o t t.c
-    && ./t` did what `python3 t.py` was refused. Such a program gets what a
-    test module the session wrote gets: the trees read-only. A program of the
-    start state, unchanged, runs as it always did.
-    """
-    host = _host_paths()
-    found = []
-
-    for directory, argv in _stages_where(cmd, cwd, host):
-        program = argv[0]
-
-        if "/" not in program:
-            continue
-
-        if directory is None or _UNREAD_WORD.search(program):
-            found.append(program)
-            continue
-
-        path = os.path.normpath(os.path.join(directory, host(program)))
-
-        if path.startswith(("/tmp/", SandboxSpec().tmpdir.rstrip("/") + "/")) or (
-                provenance.known(path) and (not os.path.lexists(path) or provenance.created(path)
-                                            or _changed_since_start(path))):
-            found.append(path)
-
-    return tuple(found)
-
-
-def _changed_since_start(path):
-    try:
-        return os.path.getmtime(path) >= write_protection.started()
-    except OSError:
-        return False
-
-
 def _git_clean_targets(cmd, cwd):
     """(objects, refusal) for the `git clean` stages of `cmd`.
 
@@ -827,8 +789,83 @@ def _session_cleanup(cmd, cwd):
     return tuple(targets), ""
 
 
+def _restricted_refusal(result, missing, restriction):
+    """A refusal that names the turn's limit, not the session's launch mode.
+
+    The capability hint offers --ask or --auto, which a session launched
+    --auto already has: the model was told to ask for a mode it was in, and
+    the operator saw a banner that contradicted the refusal.
+    """
+    kind, reason = restriction
+    names = ", ".join(sorted(capability.value for capability in missing))
+    advice = {
+        "request": ("Do not try another spelling of the change: answer with "
+                    "what you found and what you would change. A command "
+                    "that needs only the workspace still runs, with the trees "
+                    "read-only. A later request that does not prohibit changes "
+                    "can make them."),
+        "gate": ("Writes open once the planned change is recorded and its "
+                 "sources read; continue the investigation first."),
+        "role": "Report what you found to the main agent instead.",
+    }.get(kind, "")
+
+    return replace(result, summary=(
+        f"required capabilities are not allowed: {names} for this turn, "
+        f"because {reason}. The session's {EXECUTION_MODE.value} mode does not "
+        f"lift a limit the turn itself set. {advice}").rstrip())
+
+
+_SESSION_CD = re.compile(r"^builtin cd -- (.+) \|\| exit 126$", re.M)
+
+
+def session_start(cwd):
+    """(where a terminal command starts, a path to bind for it, why it moved).
+
+    The session's directory is carried from one command to the next, but the
+    sandbox is built anew for each, binding outside the trees only what the
+    command names. A directory outside them that an earlier command entered
+    is bound read-only like a named one; a directory that is gone, or that
+    no read may reach, gives way to the workspace root rather than failing
+    every later command with exit 126.
+    """
+
+    root = effective_mount_root(WORKSPACE.root) if WORKSPACE is not None else None
+
+    if not cwd or root is None or os.path.normpath(cwd) == os.path.normpath(root):
+        return cwd, None, ""
+
+    if COMMAND_POLICY._inside_sandbox(cwd):
+        try:
+            reachable = resolve_path(cwd).is_dir()
+        except Exception:                   # noqa: BLE001
+            reachable = False
+
+        return (cwd, None, "") if reachable else (root, None, "it no longer exists")
+
+    target, refusal = COMMAND_POLICY._outside_read_target(cwd)
+
+    if target is not None and os.path.isdir(target):
+        return cwd, target, ""
+
+    return root, None, (refusal.rstrip(".") if refusal else "it no longer exists")
+
+
+def _start_elsewhere(script, cwd, start, reason):
+    """The session script, entering `start` where it would have failed on `cwd`."""
+
+    import shlex
+
+    notice = (f"spear: the session directory {cwd} is not reachable ({reason}); "
+              f"this command runs in {start}")
+    line = (f"{{ printf '%s\\n' {shlex.quote(notice)} >&2; "
+            f"builtin cd -- {shlex.quote(start)}; }} || exit 126")
+
+    return _SESSION_CD.sub(lambda _: line, script, count=1)
+
+
 def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=None,
-                   exec_cmd=None, timeout=None, output_chars=None, cwd=None):
+                   exec_cmd=None, timeout=None, output_chars=None, cwd=None,
+                   restriction=("", ""), effects=None):
     """Return the security substrate's structured command result.
 
     `cmd` is what is classified and authorised. `exec_cmd`, when given, is
@@ -836,7 +873,12 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
     (the terminal's carried-over session), never anything the policy did not
     judge -- and judged as the script it runs in. `timeout` replaces the
     sandbox's default for this call. `cwd` is where the command starts, for
-    reading the relative paths it names.
+    reading the relative paths it names. `restriction` is the turn's own
+    limit, (kind, reason) from tool_handlers.turn_restriction, when
+    `execution_mode` narrows the session's mode for it. `effects`, a dict
+    when given, receives under "written" the (stage, file) pairs of the
+    files the command names as written that it did change, when they could
+    all be named and looked at.
     """
     # The coding core's control plane answers gateway commands before they
     # get here. One that arrives anyway came from a runtime that has no
@@ -848,10 +890,41 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
                                     f"this runtime; nothing was run")
 
     mode = execution_mode or EXECUTION_MODE
+    start_bind = None
+
+    if exec_cmd and cwd:
+        start, start_bind, moved = session_start(cwd)
+
+        if moved:
+            exec_cmd = _start_elsewhere(exec_cmd, cwd, start, moved)
+
+        cwd = start
+
     assessment = (COMMAND_POLICY.classify_script(cmd) if exec_cmd
                   else COMMAND_POLICY.classify(cmd))
+
+    if start_bind and start_bind not in assessment.host_read_paths:
+        assessment = COMMAND_POLICY._with_host_reads(
+            assessment, (*assessment.host_read_paths, start_bind))
+
     authorization = COMMAND_POLICY.authorize(assessment, mode,
                                                approve=confirm)
+    missing = (assessment.required_capabilities
+               - COMMAND_POLICY.available_capabilities(mode))
+    read_only_test = False
+
+    # A turn told not to change anything may still run what it needs to look
+    # with -- a test, a script, a `sleep` -- under the session's own mode,
+    # with the trees mounted read-only: the mount, not a guess at what the
+    # command might write, keeps the prohibition.
+
+    if (not authorization.allowed and restriction[0] == "request"
+            and EXECUTION_MODE != ExecutionMode.SAFE
+            and missing <= {Capability.WORKSPACE_WRITE}):
+        widened = COMMAND_POLICY.authorize(assessment, EXECUTION_MODE, approve=confirm)
+
+        if widened.allowed:
+            authorization, read_only_test = widened, True
 
     # A command that only removes what this session created gets the
     # authority delete_file has, no more (provenance.py): every object it
@@ -872,32 +945,16 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
                     Capability.SHELL_COMPLEX}))
             authorization = COMMAND_POLICY.authorize(assessment, mode, approve=confirm)
 
-    # The other routes to a deletion or to unjudged commands: git clean
-    # removes only what this session created, and a script this session
-    # wrote is not sourced.
+    # The other route to a deletion: git clean removes only what this
+    # session created.
 
     if authorization.allowed and WORKSPACE is not None:
-        refusal = _sourced_refusal(cmd, cwd or str(WORKSPACE.root))
-        cleaned = ()
-
-        if not refusal:
-            cleaned, refusal = _git_clean_targets(cmd, cwd or str(WORKSPACE.root))
+        cleaned, refusal = _git_clean_targets(cmd, cwd or str(WORKSPACE.root))
 
         if refusal:
             authorization = AuthorizationResult(ToolResult("denied", f"command denied: {refusal}"))
         else:
             cleanup = tuple(cleanup) + cleaned
-
-    # A test runner is no authority: a test module this session wrote runs
-    # with the trees read-only, so it reaches nothing the model could not
-    # reach directly (write_protection.authored_test_modules).
-
-    authored = ()
-
-    if authorization.allowed and WORKSPACE is not None:
-        authored = write_protection.authored_test_modules(
-            cmd, WORKSPACE.roots, cwd=cwd or str(WORKSPACE.root))
-        authored += _authored_programs(cmd, cwd or str(WORKSPACE.root))
 
     if authorization.result is not None:
         if (assessment.classification != CommandClassification.READ_ONLY
@@ -908,12 +965,25 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
                 required_capabilities=assessment.required_capabilities,
                 granted_capabilities=authorization.granted_capabilities)
 
+        if (restriction[0] and missing and authorization.result.status == "denied"
+                and assessment.classification != CommandClassification.DANGEROUS
+                and missing <= COMMAND_POLICY.available_capabilities(EXECUTION_MODE)):
+            return _restricted_refusal(authorization.result, missing, restriction)
+
         return authorization.result
 
     granted_capabilities = authorization.granted_capabilities
 
-    if authored:
+    if read_only_test:
         granted_capabilities = granted_capabilities - {Capability.WORKSPACE_WRITE}
+
+    # SPEAR_SANDBOX_NETWORK=all: the operator gives every command the
+    # sandbox's network, not only the clients the policy knows (curl, git
+    # clone); --no-network still closes it.
+
+    if (os.environ.get("SPEAR_SANDBOX_NETWORK", "").strip().lower() == "all"
+            and Capability.NETWORK in COMMAND_POLICY.available_capabilities(mode)):
+        granted_capabilities = granted_capabilities | {Capability.NETWORK}
 
     builds = COMMAND_POLICY.builds(cmd)
     protected = ()
@@ -978,6 +1048,8 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
         objects_before = attach_control.present_start_objects() if watched and builds else []
         pristine_before = attach_control.pristine_state() if watched and builds else {}
         started = attach_control.now()
+        named = _watched_writes(cmd, cwd) if effects is not None else None
+        states = {path: _file_state(path) for _, path in named or ()}
 
         try:
             if timeout and default_timeout is not None:
@@ -997,6 +1069,9 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
             if default_chars is not None:
                 sandbox.max_output_chars = default_chars
 
+        if named is not None:
+            effects["written"] = _seen_writes(named, states)
+
         if watched:
             result = _attach_and_build_effects(cmd, result, mode, attach_before, objects_before,
                                                pristine_before, started, builds)
@@ -1010,6 +1085,9 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
         sandboxed = True
     else:
         result = availability
+
+        if effects is not None:
+            effects["written"] = ()
 
     # A read that left the declared trees is recorded even though it is
     # read-only: what the assistant looked at outside the workspace is exactly
@@ -1042,6 +1120,54 @@ def run_cmd_result(cmd, need_confirm=True, cancellation=None, execution_mode=Non
         return ToolResult("timeout", f"timed out ({timeout or 45}s){hint}")
 
     return result
+
+
+def _watched_writes(cmd, cwd):
+    """(stage, host path) for each file `cmd` names as written inside the
+    workspace, or None when they cannot all be named. One outside the
+    workspace is left out: a write there changes no delivered source."""
+    from evidence import completion
+
+    if WORKSPACE is None:
+        return None
+
+    targets = completion.write_targets(cmd, str(cwd or WORKSPACE.root))
+
+    if targets is None:
+        return None
+
+    found = []
+
+    for stage, path in targets:
+        host, _ = WORKSPACE._from_mount_path(Path(path))
+
+        if WORKSPACE._containing_root(host) is not None:
+            found.append((stage, str(host)))
+
+    return tuple(found)
+
+
+def _file_state(path):
+    """What tells one state of a file from the next; a file that cannot be
+    looked at compares unequal to everything, so it counts as changed."""
+    try:
+        state = os.stat(path)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return object()
+
+    return (state.st_mode, state.st_size, state.st_mtime_ns, state.st_ctime_ns, state.st_ino)
+
+
+def _seen_writes(named, states):
+    """The named files whose state is no longer the one recorded before.
+
+    A directory's own state stays the same when a file in it is
+    overwritten, so a directory named as a destination counts as changed.
+    """
+    return tuple((stage, path) for stage, path in named
+                 if os.path.isdir(path) or _file_state(path) != states[path])
 
 
 def _attach_and_build_effects(cmd, result, mode, attach_before, objects_before, pristine_before,
@@ -1291,15 +1417,26 @@ def edit_file(path, old_text, new_text, *, execution_context=None):
     if blocked is not None:
         return blocked.to_legacy_text()
 
-    _capture_checkpoint_path(execution_context, fpath)
-
-    with fpath.open("w", encoding="utf-8") as f:
-        f.write(new_content)
+    if not _capture_checkpoint_path(execution_context, fpath):
+        audit_rejected_mutation("edit_file", "checkpoint capture failed",
+                                paths=(fpath,))
+        return (f"ERROR: the checkpoint could not capture {path} before the "
+                f"edit, so the change could not be made rollback-able; "
+                f"nothing was written")
 
     note = " (matched ignoring indentation)" if mode == "fuzzy" else ""
-    result = f"OK: {relpath} updated{note}"
-    _record_mutation(execution_context, fpath)
-    audit_mutation_result("edit_file", result, paths=(fpath,))
+
+    def apply_edit():
+        with fpath.open("w", encoding="utf-8") as f:
+            f.write(new_content)
+
+    # Success rests on the readback, not on the write call: the intended
+    # bytes are verified on disk before the model is told the file changed.
+    result, _ok, _outcome = verify_write(
+        execution_context, "edit_file", str(fpath), new_content, apply_edit,
+        verb="edit",
+        success=f"OK: {relpath} updated{note} (verified)",
+    )
 
     return result
 
@@ -1503,13 +1640,26 @@ def is_excluded_path(p):
     return target_policy.is_snapshot(str(p))
 
 
-def _capture_checkpoint_path(context, path):
-    """Capture only after mutation authorization and immediately before I/O."""
+def _capture_checkpoint_path(context, path) -> bool:
+    """Capture only after mutation authorization and immediately before I/O.
+
+    False when the capture failed: the caller must NOT mutate, because a
+    change without a captured original is a change /undo cannot take back.
+    """
 
     if context is None or context.checkpoint_manager is None or context.checkpoint is None:
-        return
+        return True
 
-    item = context.checkpoint_manager.capture(context.checkpoint, path)
+    try:
+        item = context.checkpoint_manager.capture(context.checkpoint, path)
+    except Exception:
+        context.trace.emit(
+            EventType.CHECKPOINT_PATH_CAPTURED, context.task_id,
+            status=EventStatus.FAILED, action_id=context.action_id,
+            metadata={"capture_failed": True, "path": str(path)},
+        )
+        return False
+
     context.trace.emit(
         EventType.CHECKPOINT_PATH_CAPTURED, context.task_id,
         status=EventStatus.OK, action_id=context.action_id,
@@ -1517,6 +1667,8 @@ def _capture_checkpoint_path(context, path):
                   "path": item.relative_path,
                   "original_exists": item.original_exists},
     )
+
+    return True
 
 
 def _forget_cached_reads(context, keep=None):
@@ -1541,13 +1693,204 @@ def _forget_cached_reads(context, keep=None):
         del context.cache[key]
 
 
-def _record_mutation(context, path):
-    """One hook for "a file just changed": checkpoint it, and forget stale reads."""
+def _record_mutation(context, path) -> bool:
+    """One hook for "a file just changed": checkpoint it, and forget stale reads.
+
+    False when the checkpoint refused to record an observed effect. That is a
+    recovery failure -- /undo no longer holds what the file held before -- and
+    the caller must surface it as one, never leave it to a trace line.
+    """
     _forget_cached_reads(context)
 
     if context is None or context.checkpoint_manager is None or context.checkpoint is None:
-        return
+        return True
 
-    context.checkpoint_manager.record_mutation(
-        context.checkpoint, path, context.action_id or new_action_id("mutation"),
+    try:
+        context.checkpoint_manager.record_mutation(
+            context.checkpoint, path, context.action_id or new_action_id("mutation"),
+        )
+    except Exception:
+        # A checkpoint that refuses (a link, an uncaptured path, interference
+        # with the session's records) must not mask the observed effect: the
+        # write already landed and was verified, and the trail says so. The
+        # turn loses /undo for this path, and says so, rather than the model
+        # being told a false failure.
+        context.trace.emit(
+            EventType.CHECKPOINT_PATH_CAPTURED, context.task_id,
+            status=EventStatus.FAILED, action_id=context.action_id,
+            metadata={"record_failed": True, "path": str(path)},
+        )
+        return False
+
+    return True
+
+
+# ---------------------------------------------------------------------
+# The effect boundary's integration: one place where an observed effect
+# becomes a verdict for the model, a line in the audit trail, and a step of
+# the checkpoint/cache bookkeeping. Every file mutation -- the registry's
+# handlers and the coding core's host ports -- goes through it, so "the
+# write succeeded" means the same observed fact everywhere.
+
+#: What the model reads when the filesystem did not do what was asked.
+VERIFICATION_REFUSAL = ("ERROR: {verb} could not be verified on disk ({detail}). "
+                        "Nothing may be reported as changed that was not observed.")
+
+
+def _audit_observed_effect(action, outcome: MutationOutcome, path):
+    """The audit record of what was OBSERVED, not of what was asked.
+
+    A mutation whose effect could not be verified is recorded as failed
+    under that verdict's own name; a partial one says so in the summary,
+    because the trail is what tells whoever reads it the file may hold
+    half of a change.
+    """
+    statuses = {
+        MutationEffect.CHANGED: ("ok", f"{outcome.path}: {outcome.detail or 'observed'}"),
+        MutationEffect.NOOP: ("ok", "no change observed: " + outcome.detail),
+        MutationEffect.FAILED: ("failed", outcome.detail),
+        MutationEffect.PARTIAL: ("failed", "PARTIAL mutation: " + outcome.detail),
+        MutationEffect.UNVERIFIED: ("failed", "verification failed: " + outcome.detail),
+    }
+    status, summary = statuses[outcome.effect]
+
+    AUDIT_LOGGER.record_mutation(
+        action=action, mode=EXECUTION_MODE, workspace=WORKSPACE, paths=(path,),
+        approved=True, result=ToolResult(status, summary[:500]),
     )
+
+
+def record_effect(context, action, path, outcome: MutationOutcome, *,
+                  invalidate_only: bool = False) -> MutationOutcome:
+    """Record an observed effect of `action` on `path`; the outcome comes back.
+
+    A CHANGED or NOOP outcome is a success the model may read as one; every
+    other is a failure, and the refusal names the verdict. The checkpoint and
+    the read caches follow the OBSERVATION, not the verdict: a partial or
+    unverified mutation that was seen to change the file still invalidates
+    the turn's reads and still lands in the checkpoint, so /undo and the
+    recovery path work from what actually happened. `invalidate_only` is for
+    a target the checkpoint does not hold (a session-created tree, a
+    symbolic link): its observation still empties the turn's stale reads,
+    but there is no captured original to record against.
+
+    A checkpoint that refuses to record an OBSERVED effect is a recovery
+    failure: the outcome carries it (recovery_failed), /undo no longer holds
+    the pre-mutation state, and nothing may promise it does. A NOOP needs no
+    recording -- there is no change to recover from -- so it stays a success
+    even when the checkpoint refused.
+    """
+    _audit_observed_effect(action, outcome, path)
+
+    recorded = True
+
+    if outcome.observed:
+        if invalidate_only:
+            _forget_cached_reads(context)
+        else:
+            recorded = _record_mutation(context, path)
+
+    if outcome.observed and not recorded:
+        return replace(outcome, recovery_failed=True,
+                       detail=(outcome.detail + " -- and the checkpoint could not record "
+                               "the change, so /undo does not hold what the file held "
+                               "before").strip(" -"))
+
+    return outcome
+
+
+RECOVERY_REFUSAL = (
+    "ERROR: {verb} landed on disk ({detail}), but the checkpoint could not "
+    "record it: /undo does NOT hold the file's previous content. The change "
+    "cannot be reported as a verified completion.")
+
+
+def mutation_text(outcome: MutationOutcome, *, verb: str,
+                  success: str) -> tuple[str, bool]:
+    """(what the model reads, whether it counts as success) for one outcome.
+
+    `success` is the OK line for a CHANGED effect; a NOOP says plainly that
+    nothing was observed to change, and every failure says the effect was
+    not verified -- with the observed effect kept visible when there was one,
+    and a recovery failure saying so in as many words.
+    """
+    if outcome.effect == MutationEffect.CHANGED:
+        if outcome.recovery_failed:
+            return (RECOVERY_REFUSAL.format(verb=verb, detail=outcome.detail
+                                            or "content changed")
+                    + " Inspect the file before trusting it.", False)
+        return success, True
+
+    if outcome.effect == MutationEffect.NOOP:
+        return (f"OK (no change): {verb} left the file exactly as it was -- "
+                f"{outcome.detail}."), True
+
+    observed = (" The file WAS observed to change; /undo restores what it "
+                "held before." if outcome.observed else "")
+
+    return VERIFICATION_REFUSAL.format(verb=verb, detail=outcome.detail) + observed, False
+
+
+def verify_write(context, action, path, intended, raw_write, *, verb="write",
+                 success=None) -> tuple[str, bool, MutationOutcome]:
+    """The boundary for one file write: verify the intended bytes on disk,
+    then record and audit the effect. `intended` is the exact text the file
+    must hold (or None when only observation counts); `raw_write` performs
+    the real I/O. Returns (the text for the model, success, the outcome)."""
+    outcome = write_and_verify(path, intended, raw_write=raw_write)
+    outcome = record_effect(context, action, path, outcome)
+    text, ok = mutation_text(outcome, verb=verb,
+                             success=success or f"OK: {action} on {path} (verified)")
+
+    return text, ok, outcome
+
+
+def verify_delete(context, action, path, raw_delete, *, verb="delete", tree=False,
+                  invalidate_only: bool = False) -> tuple[str, bool, MutationOutcome]:
+    """The boundary for one deletion: verify the path's absence on disk,
+    then record and audit the effect. `invalidate_only` marks a target the
+    checkpoint does not hold (a symbolic link, a session-created tree)."""
+    outcome = delete_and_verify(path, raw_delete=raw_delete, tree=tree)
+    outcome = record_effect(context, action, path, outcome,
+                            invalidate_only=invalidate_only)
+
+    if outcome.effect == MutationEffect.CHANGED:
+        if outcome.recovery_failed:
+            return (f"OK but RECOVERY FAILED: {path} is verified absent, and the "
+                    f"checkpoint could not record the deletion -- /undo does NOT "
+                    f"hold the content that was there. The deletion is not a "
+                    f"verified completion.", False, outcome)
+        return f"OK: {verb}d {path} (verified absent)", True, outcome
+
+    if outcome.effect == MutationEffect.NOOP:
+        return (f"OK (no change): {path} was already absent; nothing was "
+                f"observed to change."), True, outcome
+
+    observed = (" Part of the tree may still be gone; /undo restores what "
+                "was captured before." if outcome.observed else "")
+
+    return (VERIFICATION_REFUSAL.format(verb=verb, detail=outcome.detail) + observed,
+            False, outcome)
+
+
+def verify_change(context, action, path, raw, *, verb="apply",
+                  success=None) -> tuple[str, bool, MutationOutcome]:
+    """The boundary for a mutation whose intended bytes are unknown (a diff
+    another program applied): the observed change is the only claim success
+    may rest on, and a claim of success without it is refused."""
+    outcome = observe_change(path, raw)
+    outcome = record_effect(context, action, path, outcome)
+
+    if outcome.effect == MutationEffect.CHANGED:
+        if outcome.recovery_failed:
+            return ((success or f"OK: {verb} applied (verified changed)")
+                    + "\n" + RECOVERY_REFUSAL.format(verb=verb, detail=outcome.detail),
+                    False, outcome)
+        return success or f"OK: {verb} applied (verified changed)", True, outcome
+
+    if outcome.effect == MutationEffect.NOOP:
+        return (f"OK (no change): {path} was observed unchanged; nothing was "
+                f"applied."), True, outcome
+
+    return (VERIFICATION_REFUSAL.format(verb=verb, detail=outcome.detail),
+            False, outcome)

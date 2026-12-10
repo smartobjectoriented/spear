@@ -14,6 +14,7 @@ from unittest.mock import ANY, MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+from harness import session_scratch
 from harness.resource_control import DEFAULT_CGROUP_LIMITS, DEFAULT_RESOURCE_LIMITS
 from harness.tool_primitives import (
     Capability,
@@ -27,6 +28,11 @@ from harness.tool_runtime import AuditLogger
 from harness.workspace import Workspace
 
 
+# The outside trees here are host temporary directories, which the session's
+# own /tmp would otherwise stand for (session_scratch.py): for these boundary
+# checks /tmp/... keeps naming the host.
+
+@patch.object(session_scratch, "to_host", lambda path: None)
 class RagChatWorkspaceIntegrationTests(unittest.TestCase):
     """Step 2 coverage: filesystem helpers must use the Workspace boundary."""
 
@@ -113,7 +119,7 @@ class RagChatWorkspaceIntegrationTests(unittest.TestCase):
         """
 
         self.assertIn("read-only task", self.tool_handlers.READ_ONLY_REFUSAL)
-        self.assertIn("Do not try another way to modify or test",
+        self.assertIn("Do not try another way to modify the file",
                       self.tool_handlers.READ_ONLY_REFUSAL)
         self.assertIn("Answer the original question",
                       self.tool_handlers.READ_ONLY_REFUSAL)

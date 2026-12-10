@@ -530,12 +530,11 @@ class AProtectedTargetStaysProtected(Targets):
                     self.assertNotEqual(Path(self.root, copy).read_text(), before, texts)
 
     def test_a_start_file_is_refused_to_the_shell_writers(self):
-        for primitive in self.SHELL_WRITERS + ("executed script",):
+        for primitive in self.SHELL_WRITERS:
             with self.subTest(primitive=primitive):
                 text = self.assertUnchanged("a.txt", self.run_primitive("a.txt", primitive))
 
-                if primitive != "executed script":
-                    self.assertIn("[policy: start_state_edit]", text)
+                self.assertIn("[policy: start_state_edit]", text)
 
     def test_the_controls_stay_writable_through_the_legacy_tools(self):
         for target, old in (("configs/x_defconfig.patch", "+# BR2_PACKAGE_STRACE is not set"),

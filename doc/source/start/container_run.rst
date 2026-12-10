@@ -33,7 +33,7 @@ release:
 
    $ docker pull ghcr.io/smartobjectoriented/spear:<version>-public
 
-``<version>`` is the release you want, e.g. ``0.3.0``.  The image is labelled
+``<version>`` is the release you want, e.g. ``0.4.0``.  The image is labelled
 ``redistributable=true``: you may pass it on.
 
 **At the institute**, the image to use is the ``reds`` one: it carries the

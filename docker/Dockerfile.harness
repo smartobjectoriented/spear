@@ -1,12 +1,13 @@
 # SPEAR harness — the application only, no content. Public and shippable.
 #
-# Three targets. `runtime` is the first link of the FROM chain: the venv and
+# Four targets. `runtime` is the first link of the FROM chain: the venv and
 # the embedder, the expensive layers every image above reuses. Dockerfile.base
 # builds a company's commons on it and Dockerfile.project one project's delta
 # on that. `code` is the harness code alone, laid last on each of them by
 # Dockerfile.code; `harness` is the runtime with the code, and carries nothing
 # a deployment could not publish: no index, no corpus, no standards, no rules
-# or skills content.
+# or skills content. `tools` holds the programs SPEAR runs beside it but does
+# not build, laid under the code the same way.
 #
 # Default build context is client/ (the harness); `repo` is a named context for
 # the two files that live outside it. See scripts/docker/build.sh.
@@ -15,14 +16,15 @@ FROM ubuntu:24.04 AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# bubblewrap is not optional: the harness runs every command in it. The build
+# bubblewrap is not optional: the harness runs every command in it, and
+# slirp4netns is its network when a command is granted one. The build
 # tools are there because a sandboxed command is often `make`. The second block
 # is bitbake's host prerequisites; without a generated en_US.UTF-8 bitbake
 # refuses to start.
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-venv python3-dev \
-        bubblewrap ca-certificates curl git openssh-client \
+        bubblewrap slirp4netns ca-certificates curl git openssh-client \
         build-essential cmake ninja-build pkg-config \
         ripgrep less file \
         locales \
@@ -83,6 +85,38 @@ ENV PATH=$APP/bin:$PATH
 WORKDIR /corpora
 ENTRYPOINT ["/opt/spear/entrypoint.sh"]
 
+# OpenAI's tunnel-client, which spear-connect runs to reach ChatGPT: the
+# release archive, pinned by its checksum in the release's SHA256SUMS.txt.
+# cloudflared stays beside it, where the client looks for it.
+
+FROM ubuntu:24.04 AS tunnel-fetch
+ARG TUNNEL_CLIENT_VERSION=0.0.22
+ARG TUNNEL_CLIENT_SHA256_AMD64=6705617905a007c3985e97833d809d451777ad6288d64d5fcbc08295db644f60
+ARG TUNNEL_CLIENT_SHA256_ARM64=cc2a577822ff9496ceca7e4e1d414f6e217f4a3bbd3e2e0a10773b5656f21661
+ARG TARGETARCH
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+    && rm -rf /var/lib/apt/lists/*
+RUN set -e; \
+    arch="${TARGETARCH:-amd64}"; \
+    case "$arch" in \
+        amd64) sum="$TUNNEL_CLIENT_SHA256_AMD64" ;; \
+        arm64) sum="$TUNNEL_CLIENT_SHA256_ARM64" ;; \
+        *) echo "no tunnel-client for $arch" >&2; exit 1 ;; \
+    esac; \
+    zip="tunnel-client-v$TUNNEL_CLIENT_VERSION-linux-$arch.zip"; \
+    curl -fsSL -o "/tmp/$zip" \
+        "https://github.com/openai/tunnel-client/releases/download/v$TUNNEL_CLIENT_VERSION/$zip"; \
+    echo "$sum  /tmp/$zip" | sha256sum -c -; \
+    mkdir -p /out/opt/tunnel-client /out/usr/local/bin; \
+    unzip -q -d /out/opt/tunnel-client "/tmp/$zip"; \
+    chmod 0755 /out/opt/tunnel-client/tunnel-client /out/opt/tunnel-client/cloudflared; \
+    ln -s /opt/tunnel-client/tunnel-client /out/usr/local/bin/tunnel-client; \
+    /out/opt/tunnel-client/tunnel-client --version | grep -q "^$TUNNEL_CLIENT_VERSION+"
+
+FROM scratch AS tools
+COPY --from=tunnel-fetch /out/ /
+
 # The code, alone in an image of its own and laid last on every tier, so that
 # a change to it replaces one small layer instead of every content layer
 # stacked above it. Dockerfile.code lays it on a content image.
@@ -119,9 +153,11 @@ COPY --chmod=0755 --from=repo docker/spear-claude-export /usr/local/bin/spear-cl
 
 COPY --chmod=0755 --from=repo docker/spear-shell docker/spear-chat docker/spear-where \
     docker/spear-bake-state docker/spear-claude-context docker/spear-knowledge \
-    docker/spear-claude-setup /usr/local/bin/
+    docker/spear-claude-setup docker/spear-chat-source docker/spear-connect \
+    docker/spear-supervisor /usr/local/bin/
 COPY --from=repo docker/claude-managed-settings.json /etc/claude-code/managed-settings.json
 COPY --chmod=0755 --from=repo docker/claude-launcher /usr/local/bin/claude
 
 FROM runtime AS harness
+COPY --from=tools / /
 COPY --from=code / /

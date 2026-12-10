@@ -41,6 +41,26 @@ class Capability(StrEnum):
     GPU = "gpu"
     SSH = "ssh"
     REMOTE_WRITE = "remote:write"
+    #: Publishing a branch to the named remote: pushing what the workspace
+    #: already holds, to the remote the workspace's own `origin` names. Kept
+    #: apart from remote:write on purpose -- remote:write is refused in every
+    #: mode, while this is confirmable in ASK and granted in AUTO. Only the
+    #: exact argv form the policy validates (a non-force push of HEAD to
+    #: refs/heads/fix/<name>) ever carries it; a generic `git push` keeps
+    #: remote:write and its refusal.
+    GIT_PUBLISH = "git:publish"
+    #: Reading the remote's main with the one exact `git fetch origin main`,
+    #: so a merged main can be verified through the same scoped ssh agent
+    #: that authenticated the publication. Like git:publish it is confirmable
+    #: in ASK and granted in AUTO, and only the exact standalone form carries
+    #: it: every other fetch keeps the generic network grant and no agent.
+    GIT_FETCH_VERIFY = "git:fetch-verify"
+    #: Merging a merge request through the one controller-side GitLab
+    #: adapter (harness/gitlab_mr.py), against the operator-configured
+    #: project only. Like git:publish it is confirmable in ASK and
+    #: granted in AUTO, and only the dedicated tool carries it: no shell
+    #: command, and no generic remote:write, ever grants a merge.
+    GITLAB_MERGE = "gitlab:merge"
     CONTAINER_RUNTIME = "container-runtime"
     SECRETS = "secrets"
 
@@ -73,10 +93,19 @@ class CapabilityPolicy:
         the one mode that granted it — the day AUTO did too, `--no-network`
         would have become a flag that quietly did nothing in the very mode
         where it matters most.
+
+        git:publish and git:fetch-verify go with the network they read or
+        publish over: a session with no network must not publish a branch or
+        verify a remote's main either.
         """
-        return CapabilityPolicy(self.safe - {Capability.NETWORK},
-                                self.ask - {Capability.NETWORK},
-                                self.auto - {Capability.NETWORK})
+        # gitlab:merge goes with it: a session with no network must not
+        # merge over the network either.
+        dropped = {Capability.NETWORK, Capability.GIT_PUBLISH,
+                   Capability.GIT_FETCH_VERIFY, Capability.GITLAB_MERGE}
+        return CapabilityPolicy(
+            self.safe - dropped,
+            self.ask - dropped,
+            self.auto - dropped)
 
 
 DEFAULT_CAPABILITY_POLICY = CapabilityPolicy(
@@ -99,6 +128,9 @@ DEFAULT_CAPABILITY_POLICY = CapabilityPolicy(
         Capability.WORKSPACE_WRITE,
         Capability.SHELL_COMPLEX,
         Capability.NETWORK,
+        Capability.GIT_PUBLISH,
+        Capability.GIT_FETCH_VERIFY,
+        Capability.GITLAB_MERGE,
     }),
     # AUTO is ASK without the prompt, so it cannot grant LESS than ASK. It did:
     # network was in ask and not in auto, so `-y` — reached for precisely to
@@ -112,6 +144,9 @@ DEFAULT_CAPABILITY_POLICY = CapabilityPolicy(
         Capability.WORKSPACE_WRITE,
         Capability.SHELL_COMPLEX,
         Capability.NETWORK,
+        Capability.GIT_PUBLISH,
+        Capability.GIT_FETCH_VERIFY,
+        Capability.GITLAB_MERGE,
     }),
 )
 

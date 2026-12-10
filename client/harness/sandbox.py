@@ -6,7 +6,6 @@ optional slirp4netns network and the resource limits it applies.
 
 from __future__ import annotations
 
-import atexit
 import fcntl
 import json
 import os
@@ -14,6 +13,7 @@ import select
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 import time
@@ -21,7 +21,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Sequence
 
-from harness import write_protection
+from harness import session_scratch, write_protection
 from harness.resource_control import (
     CgroupLimits,
     ExecutionProfile,
@@ -166,24 +166,17 @@ class BubblewrapSandbox:
         it — since the binary vanishes between the two calls, and it forces
         every such check into a single unwieldy command line.
 
-        A per-session directory is bound instead. It is created once, lives
-        outside the workspace so it never pollutes the tree, is unique per
-        sandbox instance so two sessions cannot see each other, and is removed
-        when the process exits. SPEAR_SANDBOX_EPHEMERAL_TMP=1 restores the
-        per-command tmpfs.
+        The session's scratch (session_scratch.py) is bound instead: one per
+        process, outside the workspace, private to the session, removed at
+        exit, and the same directory the file tools map /tmp onto.
         """
 
-        if os.environ.get("SPEAR_SANDBOX_EPHEMERAL_TMP") == "1":
-            return ["--tmpfs", self.spec.tmpdir]
+        scratch = session_scratch.directory()
 
-        if self._session_tmpdir is None:
-            try:
-                self._session_tmpdir = tempfile.mkdtemp(prefix="spear-sandbox-")
-            except OSError:
-                return ["--tmpfs", self.spec.tmpdir]   # degrade, never fail
+        if scratch is None:
+            return ["--tmpfs", self.spec.tmpdir]   # degrade, never fail
 
-            atexit.register(shutil.rmtree, self._session_tmpdir,
-                            ignore_errors=True)
+        self._session_tmpdir = str(scratch)
 
         return ["--bind", self._session_tmpdir, self.spec.tmpdir]
 
@@ -356,12 +349,82 @@ class BubblewrapSandbox:
         if profile is None or not profile.host_read_paths:
             return []
 
+        from harness.command_policy import credential_paths
+
         argv: list[str] = []
 
         for path in profile.host_read_paths:
             argv.extend(["--ro-bind-try", path, path])
 
+        # What the command named was vetted; what lies under it was not. The
+        # credentials a bound directory holds are covered, so `cd /state &&
+        # cat connect/control-plane.key` meets an empty file.
+
+        for secret in credential_paths():
+            if any(secret.startswith(path.rstrip("/") + "/")
+                   for path in profile.host_read_paths):
+                if os.path.isdir(secret):
+                    argv.extend(["--tmpfs", secret])
+                else:
+                    argv.extend(["--ro-bind", "/dev/null", secret])
+
         return argv
+
+    GIT_AGENT_SOCKET = "/run/spear/ssh-agent.sock"
+    GIT_KNOWN_HOSTS = "/etc/ssh/ssh_known_hosts"
+
+    def _git_publish_argv(self, profile: "ExecutionProfile | None") -> list[str]:
+        """Let the validated `git push` and the one `git fetch origin main`
+        authenticate through the launcher's ssh agent, and nothing else.
+
+        The publication and the verification fetch get the agent socket and
+        its known_hosts, never a key: the sandbox has no HOME of its own and
+        masks every credential store. Host keys are checked strictly against
+        that file, and the repository's own hooks and ssh command are
+        overridden, since both could otherwise run with the agent. The
+        verification fetch reads main after a merge; no arbitrary command, no
+        chained script, gains the agent.
+        """
+
+        if profile is None:
+            return []
+
+        # Chained commands never get the agent, even when one of the pieces
+        # has a git capability: a complex shell can invoke arbitrary code.
+
+        if profile.shell_complex:
+            return []
+
+        if not (Capability.GIT_PUBLISH in profile.capabilities
+                or Capability.GIT_FETCH_VERIFY in profile.capabilities):
+            return []
+
+        agent = os.environ.get("SSH_AUTH_SOCK", "")
+        known_hosts = os.path.expanduser(
+            os.environ.get("SPEAR_GIT_KNOWN_HOSTS", "~/.ssh/known_hosts"))
+
+        try:
+            if not agent or not stat.S_ISSOCK(os.stat(agent).st_mode):
+                return []
+        except OSError:
+            return []
+
+        if not os.path.isfile(known_hosts):
+            return []
+
+        ssh = ("ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes "
+               f"-o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile={self.GIT_KNOWN_HOSTS}")
+
+        return [
+            "--bind", agent, self.GIT_AGENT_SOCKET,
+            "--dir", "/etc/ssh",
+            "--ro-bind", known_hosts, self.GIT_KNOWN_HOSTS,
+            "--setenv", "SSH_AUTH_SOCK", self.GIT_AGENT_SOCKET,
+            "--setenv", "GIT_SSH_COMMAND", ssh,
+            "--setenv", "GIT_CONFIG_COUNT", "1",
+            "--setenv", "GIT_CONFIG_KEY_0", "core.hooksPath",
+            "--setenv", "GIT_CONFIG_VALUE_0", "/dev/null",
+        ]
 
     def build_argv(
         self,
@@ -451,6 +514,19 @@ class BubblewrapSandbox:
         # the later bind is the one in force.
 
         argv.extend(self._workspace_mount_argv(workspace, profile))
+
+        # A bind that reaches the sessions' scratch (a read of the home
+        # directory) gets an empty tmpfs laid over it, so no session's /tmp
+        # shows through. Nothing is created where no bind reaches.
+
+        scratch_parent = session_scratch.parent()
+
+        if self._session_tmpdir and any(
+                flag in ("--bind", "--ro-bind", "--bind-try", "--ro-bind-try")
+                and scratch_parent.is_relative_to(argv[index + 2])
+                for index, flag in enumerate(argv[:-2])):
+            argv.extend(["--tmpfs", str(scratch_parent)])
+
         argv.extend(["--chdir", self.mount_root(workspace, profile)])
 
         if network_files is not None:
@@ -469,6 +545,8 @@ class BubblewrapSandbox:
                     "--dir", "/etc/ssl/certs",
                     "--ro-bind", str(ca_bundle), "/etc/ssl/certs/ca-certificates.crt",
                 ])
+
+        argv.extend(self._git_publish_argv(profile))
 
         # Everything that had to be placed under /etc is placed; seal it.  This
         # must stay after the network files, which are bound into it above.
@@ -634,7 +712,8 @@ class BubblewrapSandbox:
         stderr = decode_command_output(completed.stderr)[: self.max_output_chars]
 
         if completed.returncode == 0:
-            return ToolResult("ok", "bubblewrap sandbox command completed", stdout, stderr)
+            return ToolResult("ok", "bubblewrap sandbox command completed", stdout, stderr,
+                              exit_code=completed.returncode)
 
         # A sandbox ended by a signal, with a resource contract active, is the
         # cgroup's doing: the kernel OOM-kills the process over the cap (SIGKILL)

@@ -7,6 +7,22 @@ CORPUS="$(spear-where 2>/dev/null)"
 BOLD="" DIM="" OFF=""
 [ -t 1 ] && BOLD=$'\e[1m' DIM=$'\e[2m' OFF=$'\e[0m'
 
+# The key a sandboxed `git push` signs with, held by an agent: the sandbox
+# gets the agent's socket for that one command, never the key. One agent per
+# container, shared by every shell opened in it.
+
+GIT_KEY="${SPEAR_GIT_SSH_KEY:-$HOME/.ssh/spear-git}"
+
+if [ -z "$SSH_AUTH_SOCK" ] && [ -r "$GIT_KEY" ]; then
+    export SSH_AUTH_SOCK=/tmp/spear-ssh-agent.sock
+    ssh-add -l >/dev/null 2>&1
+    if [ $? = 2 ]; then
+        rm -f "$SSH_AUTH_SOCK"
+        ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null && ssh-add -q "$GIT_KEY" </dev/null \
+            || unset SSH_AUTH_SOCK
+    fi
+fi
+
 # What the tree is comes first and apart: it is a fact about this directory,
 # not something to type.
 
@@ -22,6 +38,20 @@ fi
 echo
 echo "Commands:"
 echo "  ${BOLD}spear-chat${OFF}   SPEAR on this tree (--ask, --safe, --auto)"
+
+if [ -f "${SPEAR_SOURCE:-/opt/llm/spear}/client/cli/chatgpt_bridge.py" ]; then
+    echo "  ${BOLD}spear-connect${OFF} SPEAR's checkout to ChatGPT (status, stop, restart, logs)"
+
+    # What a normal launch suffices for: the connect watcher runs from
+    # here, so that opening a shell is the whole act. The launcher binds
+    # the checkout's own docker/spear-connect over the image's copy when
+    # it bound a checkout, so the version that runs is the one the
+    # checkout carries. An unconfigured state (no tunnel id, no key) makes
+    # the start fail quietly and nothing is started; a bridge or tunnel
+    # that already runs is kept, never restarted. Sessions are never
+    # touched: they belong to spear-chat.
+    (spear-connect start --quiet </dev/null >/dev/null 2>&1 &)
+fi
 
 if [ -x /opt/claude/.local/bin/claude ]; then
     echo "  ${BOLD}claude${OFF}       Claude Code on this tree"
@@ -56,6 +86,17 @@ PS1='\[\e[1;32m\]spear\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]$(__spear_branch)\$ '
 
 alias ls='ls --color=auto'
 alias grep='grep --color=auto'
+
+# The container's own shell ends the container: what spear-connect started is
+# stopped first, so that the bridge ends its sessions and the tunnel says
+# goodbye. docker stop sends TERM, which an interactive shell would ignore
+# without a trap, and an exit from that trap does not run the EXIT trap.
+
+if [ $$ = 1 ]; then
+    __spear_connect_stop() { spear-connect stop --quiet >/dev/null 2>&1; }
+    trap '__spear_connect_stop; exit 143' TERM
+    trap __spear_connect_stop EXIT
+fi
 RC
 
 exec bash --rcfile "$RC" -i

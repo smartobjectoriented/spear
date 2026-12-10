@@ -1,6 +1,8 @@
 import json
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from runtime.agent_roles import AgentRole, AgentRoleSpec, reviewer_role
@@ -35,6 +37,20 @@ from evidence.verification import VerificationPolicy
 from runtime.working_state import (
     StateEvent, StateEventType, StateSource, TerminalStatus, WorkingState,
 )
+
+
+# These scripted turns stall at the threshold they were written for; the
+# default is larger (progress_monitor.ProgressMonitor).
+
+_STALL = patch.dict(os.environ, {"SPEAR_STALL_THRESHOLD": "4"})
+
+
+def setUpModule():
+    _STALL.start()
+
+
+def tearDownModule():
+    _STALL.stop()
 
 
 class Recorder:

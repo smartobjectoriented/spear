@@ -19,6 +19,7 @@ from benchmarks.tasks import (
 from runtime.agent_roles import AgentRole
 from context.memory_store import MarkdownMemoryStore
 from evidence import project_build
+from harness import session_scratch
 from harness.tool_exposure import ToolExposurePolicy
 from harness.tool_registry import ToolRegistry, native_tool_specs
 from harness.command_policy import CommandPolicy
@@ -114,18 +115,14 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
     def test_every_fixture_test_runs_with_an_allowlisted_command(self):
         """The visible tests must be runnable by something the harness allows.
 
-        They were bare pytest functions and pytest is not a dependency here:
-        told to run the test, a run reached for `python3 -c`, which is
-        correctly refused, and finished having verified nothing. unittest is
-        in the standard library and `python -m unittest` is allowlisted.
+        They were bare pytest functions and pytest is not a dependency here.
+        unittest is in the standard library and `python -m unittest` runs.
         """
 
         policy = CommandPolicy()
         command = "python3 -m unittest discover"
         self.assertEqual(policy.classify(command).classification,
                          CommandClassification.WORKSPACE_MUTATING)
-        self.assertEqual(policy.classify('python3 -c "import main"').classification,
-                         CommandClassification.DANGEROUS)
 
         for task in TASKS:
             if not any(name.startswith("tests/") for name in task.files):
@@ -759,6 +756,11 @@ class ProjectVerifierConfinementTests(unittest.TestCase):
             self.assertIn("FAIL", detail)
 
 
+# The outside trees here are host temporary directories, which the session's
+# own /tmp would otherwise stand for (session_scratch.py): for these boundary
+# checks /tmp/... keeps naming the host.
+
+@patch.object(session_scratch, "to_host", lambda path: None)
 class SingleRootBoundaryTests(unittest.TestCase):
     """The property `--single-root` buys, asserted where it is decided.
 

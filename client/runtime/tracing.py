@@ -51,6 +51,7 @@ class EventType(StrEnum):
     ROLLBACK_CONFLICT = "rollback_conflict"
     RETRY = "retry"
     BUDGET_EXHAUSTED = "budget_exhausted"
+    CAUSAL_REVIEW = "causal_review"
     REPEATED_ACTION_DETECTED = "repeated_action_detected"
     REPEATED_REFUSAL_STOPPED = "repeated_refusal_stopped"
     REPEATED_SUCCESS_STOPPED = "repeated_success_stopped"
@@ -398,6 +399,7 @@ class TraceSpan:
             return None
 
         self._closed = True
+        fields.setdefault("session_id", self.started.session_id)
 
         return self.emitter.emit(
             self.finished_type,
@@ -414,6 +416,7 @@ class TraceSpan:
             return None
 
         self._closed = True
+        fields.setdefault("session_id", self.started.session_id)
         category = type(error).__name__ if isinstance(error, BaseException) else "error"
 
         return self.emitter.emit(

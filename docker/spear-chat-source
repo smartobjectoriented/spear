@@ -1,0 +1,69 @@
+#!/bin/bash
+# SPEAR running the code of a checkout of SPEAR as it is now, on the image's
+# interpreter, packages and content (registry, index, rules, skills). It is
+# what a session started from ChatGPT runs: a change SPEAR makes to its own
+# harness is in the next session, and never under the one that made it.
+#
+#     spear-chat-source [spear-chat options]     a session
+#     spear-chat-source --snapshot               only print the snapshot's path
+#
+# SPEAR_SOURCE names the checkout, /opt/llm/spear by default.
+#
+# The code is copied, not linked: the harness finds its registry and content
+# beside its own files through their real path, so a link would lead it back
+# into the checkout, whose registry names this machine's trees, not the image's.
+
+set -e
+
+SRC="${SPEAR_SOURCE:-/opt/llm/spear}"
+IMAGE_APP="${SPEAR_IMAGE_APP:-/opt/spear/client}"
+SNAPSHOTS="${SPEAR_SNAPSHOTS:-/tmp/spear-app}"
+
+# The code directories, as Dockerfile.harness copies them into the image.
+
+CODE=(agent cli context evidence harness models normative retrieval runtime
+      standard training eval deploy)
+
+die() { echo "spear-chat-source: $*" >&2; exit 1; }
+
+[ -f "$SRC/client/cli/rag_chat.py" ] || die "no SPEAR checkout at $SRC (set SPEAR_SOURCE)"
+
+shopt -s nullglob
+cd "$SRC/client"
+members=()
+
+for entry in "${CODE[@]}" *.md; do
+    [ -e "$entry" ] && members+=("$entry")
+done
+
+# One snapshot per state of the code, named by the hash of what it holds and
+# renamed into place whole: sessions started together share it, and none
+# sees one half written.
+
+mkdir -p "$SNAPSHOTS"
+work="$(mktemp -d "$SNAPSHOTS/.new.XXXXXX")"
+tar -cf "$work/code.tar" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+    --exclude=__pycache__ --exclude='*.pyc' "${members[@]}"
+app="$SNAPSHOTS/$(sha256sum "$work/code.tar" | cut -c1-16)"
+
+if [ ! -d "$app" ]; then
+    mkdir "$work/app"
+    tar -xf "$work/code.tar" -C "$work/app"
+
+    for entry in "$IMAGE_APP"/*; do
+        [ -e "$work/app/${entry##*/}" ] || ln -s "$entry" "$work/app/${entry##*/}"
+    done
+
+    mv -T "$work/app" "$app" 2>/dev/null || [ -d "$app" ]
+fi
+
+rm -rf "$work"
+
+if [ "${1:-}" = --snapshot ]; then
+    echo "$app"
+    exit 0
+fi
+
+cd - >/dev/null
+export SPEAR_APP="$app"
+exec spear-chat "$@"

@@ -243,6 +243,29 @@ class ToolExecutionContext:
 #: the trail shows them next to the write they allowed.
 _SCOPE_REASONS_KEY = "__scope_reasons__"
 
+#: Scope diagnostics AUTO reports instead of enforcing.
+_SCOPE_ADVISORIES_KEY = "__scope_advisories__"
+
+#: The command refusals that come from inferring what the request is about.
+#: A prohibition the operator stated, a protected target, and a shell write
+#: over a start-state file (outside the checkpoint) still refuse.
+_ADVISORY_COMMAND_CATEGORIES = frozenset({"outside_project", "outside_requested_scope"})
+
+
+def _advisory_scope(context) -> bool:
+    """Inferred scope advises rather than refuses in a session whose operator
+    granted AUTO."""
+    return str(context.execution_mode or "") == "auto"
+
+
+def _note_scope_advisory(context, tool, target, refusal) -> None:
+    import logging
+
+    context.cache.setdefault(_SCOPE_ADVISORIES_KEY, []).append(
+        {"tool": tool, "target": str(target)[:300], "advice": refusal[:500]})
+    logging.getLogger("spear.scope").info("scope advisory for %s %s: %s",
+                                          tool, str(target)[:200], refusal[:300])
+
 
 class ToolRouter:
     """Routes registered calls; concrete semantics remain in handlers."""
@@ -339,7 +362,23 @@ class ToolRouter:
             target = next((arguments[key] for key in ("path", "file_path", "file")
                            if isinstance(arguments.get(key), str)), "")
             reason = arguments.get("scope_reason")
+
+            # A file the operator said not to change: no reason lifts that.
+            refusal = request_scope.prohibited_write_refusal(context.scope, target)
+
+            if refusal:
+                return self._early_failure(
+                    context, tool_call_id, action_id, name, started,
+                    ToolResultStatus.DENIED, "outside_requested_scope",
+                    f"ERROR: '{name}' refused: {refusal}",
+                    spec.category.value, (),
+                )
+
             refusal = request_scope.sibling_write_refusal(context.scope, target)
+
+            if refusal and _advisory_scope(context):
+                _note_scope_advisory(context, name, target, refusal)
+                refusal = ""
 
             if refusal and not (isinstance(reason, str) and reason.strip()):
                 return self._early_failure(
@@ -367,8 +406,17 @@ class ToolRouter:
                 and isinstance(arguments.get("command"), str)):
             from context import request_scope
 
-            refusal = request_scope.outside_project_refusal(
-                arguments["command"], context.scope)
+            def advised(refusal, category):
+                """The refusal, or "" once noted when it is only advice."""
+                if (refusal and category in _ADVISORY_COMMAND_CATEGORIES
+                        and _advisory_scope(context)):
+                    _note_scope_advisory(context, name, arguments["command"], refusal)
+                    return ""
+
+                return refusal
+
+            refusal = advised(request_scope.outside_project_refusal(
+                arguments["command"], context.scope), "outside_project")
             category = "outside_project"
 
             # And what it writes: the shell obeys the target scope edit_file
@@ -382,6 +430,10 @@ class ToolRouter:
                     cwd=(context.metadata or {}).get("command_cwd"))
                 category = "outside_requested_scope"
 
+                # A prohibition the operator stated is not advice.
+                if not refusal.startswith("the operator said not to change"):
+                    refusal = advised(refusal, category)
+
             # And the files no tool may change -- generated output, snapshot
             # and third-party copies -- are as protected from a redirection,
             # cp, tee or ln as from edit_file. The policy is the target's.
@@ -394,6 +446,16 @@ class ToolRouter:
 
                 for target in request_scope.shell_write_targets(
                         arguments["command"], context.scope, cwd=cwd):
+                    # The scan of a tree a writer is fed from could not be
+                    # finished in the time a gate may take: the writes cannot
+                    # be named, so they cannot be judged -- refused.
+                    refusal = advised(request_scope.scan_cut_refusal(target),
+                                      "outside_requested_scope")
+
+                    if refusal:
+                        category = "outside_requested_scope"
+                        break
+
                     refusal = target_policy.refusal(target, deleting=target in removed)
 
                     if refusal:

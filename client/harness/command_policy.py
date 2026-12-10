@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import AbstractSet, Callable, Sequence
 
-from harness import control_overrides, target_policy
+from harness import control_overrides, session_scratch, target_policy
 from harness.tool_primitives import (
     DEFAULT_CAPABILITY_POLICY,
     Capability,
@@ -24,6 +24,59 @@ from harness.tool_primitives import (
     ToolResult,
 )
 from harness.workspace import SandboxSpec, Workspace, effective_mount_root
+
+
+# Credentials that sit beside what a read may be granted: SPEAR's own, in
+# its state directory, and the usual stores of a home directory. A read that
+# names one is refused; a read of a directory holding one gets it masked in
+# the sandbox, since a bound directory shows everything under it, whatever
+# the command spells.
+
+_STATE_CREDENTIALS = ("bridge/token", "bridge/events/subscriptions.json",
+                      "connect/bridge.auth", "connect/control-plane.key",
+                      "connect/tunnel-client.yaml", "connect/gitlab.token")
+_HOME_CREDENTIALS = (".ssh", ".gnupg", ".aws", ".docker", ".kube", ".netrc",
+                     ".pgpass", ".git-credentials", ".claude.json",
+                     ".claude/.credentials.json", ".codex", ".config/gh",
+                     ".bash_history")
+
+
+def credential_paths() -> "tuple[str, ...]":
+    """The credential files and directories present on this machine."""
+    states = {os.environ.get("SPEAR_STATE_DIR", ""), os.path.expanduser("~/.spear/state")}
+    bases = [(state, _STATE_CREDENTIALS) for state in states]
+    bases += [(home, _HOME_CREDENTIALS)
+              for home in {os.path.expanduser("~"), os.environ.get("HOME", "")}]
+    found = []
+
+    for base, names in bases:
+        for name in names if base else ():
+            path = os.path.normpath(os.path.join(base, name))
+
+            if os.path.lexists(path) and path not in found:
+                found.append(path)
+
+    # The operator-configured GitLab token file, wherever it is. It is the
+    # one credential whose location is operator-chosen, so it is added by
+    # name, not by list: both the normalized path and the resolved one
+    # (a symlink must not be a way round the check), when they exist.
+    token_file = os.environ.get("SPEAR_GITLAB_TOKEN_FILE", "").strip()
+
+    if token_file:
+        for path in {os.path.normpath(token_file),
+                     os.path.normpath(os.path.realpath(token_file))}:
+            if path not in found:
+                found.append(path)
+
+    return tuple(found)
+
+
+def holds_credentials(path: str) -> bool:
+    """True for a credential path, or a path inside one."""
+    path = os.path.normpath(path)
+
+    return any(path == secret or path.startswith(secret + "/")
+               for secret in credential_paths())
 
 
 # A redirection that duplicates a descriptor: `>&2`, the `>&1` of `2>&1`.
@@ -109,7 +162,7 @@ class CommandPolicy:
         "wc", "stat", "file", "pwd", "tree", "du", "df", "which", "type",
         "readlink", "basename", "dirname", "md5sum", "sha256sum", "diff", "sort",
         "uniq", "cut", "sed", "tr", "printf", "nl", "tac", "rev", "column",
-        "realpath", "nproc", "uname", "date", "id",
+        "realpath", "nproc", "uname", "date", "id", "findmnt",
     }) | _observe_commands()
 
     # `sed -i` edits in place. It is refused rather than granted workspace
@@ -131,34 +184,31 @@ class CommandPolicy:
     WORKSPACE_MUTATING_BINS = frozenset({"make", "cmake", "ninja", "pytest", "tee",
                                          "gcc", "cc", "g++", "c++", "clang", "clang++"})
 
-    # `python -m pytest` is the spelling a model reaches for, and the program
-    # it runs is `pytest`, which is allowed on its own. Refusing the module
-    # form cost the control-edit benchmark its first verification: the run was
-    # denied, the model retried with something else, and the turn finished
-    # with no test ever having run. Only the test runners are recognised, and
-    # only as a bare binary name: `-c`, a script path, `-m` anything else, or
-    # an interpreter named by path all run arbitrary code and stay refused.
+    # `python -m pytest` and `python -m unittest` are recognised as test runs
+    # (builds(), the read-only test path of a turn that may not write).
 
     _PYTHON_BINS = frozenset({"python", "python3"})
     _PYTHON_TEST_MODULES = frozenset({"pytest", "unittest"})
 
-    # Said FIRST, and said on every path that can refuse an interpreter. A run
-    # tried `python3 -c` twice and never saw this: the quoted parentheses made
-    # the command shell-complex, so it was refused by the pipeline classifier,
-    # whose message named no alternative at all -- and the single-command
-    # message that did name one buried it after the reason.
-
-    _PYTHON_HINT = (
-        "run tests with `python3 -m unittest discover -s tests` (or "
-        "`python3 -m pytest` where pytest is installed). `python3 -c` and "
-        "running a script directly are refused: the interpreter runs arbitrary "
-        "code, and the two module forms above are the only ones that run here")
     DANGEROUS_BINS = frozenset({
         "sudo", "su", "doas", "rm", "mv", "dd", "mkfs", "mount", "umount", "chmod",
         "chown", "kill", "pkill", "shutdown", "reboot", "rsync", "python", "python3",
         "bash", "sh", "zsh", "fish", "env",
         "dash", "ash", "ksh", "mksh", "csh", "tcsh", "busybox", "pypy", "pypy3",
         "perl", "ruby", "node", "nodejs", "php", "lua", "tclsh", "Rscript",
+    })
+
+    # What only runs code: the sandbox's mounts are its boundary, as they are
+    # for `make`, and it runs like any program that writes the workspace.
+    # Privilege and removal stay judged by name.
+
+    _CODE_RUNNERS = frozenset({
+        "python", "python3", "pypy", "pypy3", "perl", "ruby", "node", "nodejs",
+        "php", "lua", "tclsh", "Rscript", "env", "bash", "sh", "zsh", "fish",
+        "dash", "ash", "ksh", "mksh", "csh", "tcsh",
+        # Confined the same way: modes inside the mounts, the sandbox's own
+        # PID namespace.
+        "chmod", "chown", "kill", "pkill",
     })
 
     # Every interpreter is one program whatever its version: refused as
@@ -168,11 +218,7 @@ class CommandPolicy:
         r"(?:python|pypy|perl|ruby|lua|php|tclsh|node)\d[\d.]*")
 
     # These run code the stage does not show: eval its arguments joined into
-    # a script, coproc a command in the background, trap a handler later.
-    # Wrapped in a compound command they passed as unknown programs, with
-    # write, and the `rm` they carried was never judged. Their arguments are
-    # not read here (eval concatenates and expands them first), so they are
-    # refused, naming the way out.
+    # a script, coproc and trap a command at another time.
 
     _DEFERRED_RUNNERS = frozenset({"eval", "coproc", "trap"})
     _DEFERRED_HINT = (
@@ -220,7 +266,160 @@ class CommandPolicy:
 
     GIT_LOCAL_WRITE = frozenset({"add", "restore", "checkout", "switch", "stash", "clean"})
     GIT_NETWORK_ONLY = frozenset({"push"})
-    _SHELL_SYNTAX = re.compile(r"[|&;<>`$()\n]")
+    GIT_COMMIT = frozenset({"commit"})
+    GIT_MERGE = frozenset({"merge"})
+
+    # Noninteractive git write forms explicitly allowed by the harness.  These
+    # are narrower than the subcommand names above: they constrain the exact
+    # argv form so a commit or merge cannot become an editor, amend, reset,
+    # pathspec, hook-skipping or arbitrary-ref operation.
+
+    # A ref this accepts: ref syntax without shell metacharacters, no "." or
+    # ".." component, so neither a path nor a command can hide in the name.
+
+    _GIT_SAFE_REF = re.compile(r"^(?!-)[A-Za-z0-9_@][A-Za-z0-9._/@-]*\Z")
+
+    # The one publication this allows: HEAD of the current branch to a
+    # feature-branch ref of the workspace's own `origin`. The branch name is
+    # a single plain segment -- no slashes to climb, no ref tricks, no shell
+    # metacharacters -- so the refspec can only ever name refs/heads/fix/...,
+    # refs/heads/feature/... or refs/heads/feat/...
+
+    _GIT_PUBLISH_REF = re.compile(
+        r"^HEAD:refs/heads/(?:fix|feature|feat)/[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+
+    # GitLab's fixed push options for creating a merge request with automatic
+    # merge. These are the ONLY options that may accompany the publication;
+    # no arbitrary option, no bypass of CI/approvals. The option is spelled
+    # as two words -- `-o` and its value -- because git reads them that way.
+
+    _GIT_MERGE_REQUEST_OPTIONS = (
+        "-o merge_request.create",
+        "-o merge_request.target=main",
+        "-o merge_request.merge_when_pipeline_succeeds",
+    )
+
+    def _git_subcommand_tail(self, argv: Sequence[str]) -> "tuple[str, tuple[str, ...]] | None":
+        """(subcommand, everything after it) of a readable git argv, or None.
+
+        The subcommand is the first word that is not an option; -C takes the
+        word after it.  A git argv that git_command cannot read (-c,
+        --git-dir, --work-tree...) is not one.
+        """
+        if not argv or argv[0] != "git" or self.git_command(argv) is None:
+            return None
+
+        index = 1
+
+        while index < len(argv) and argv[index].startswith("-"):
+            if argv[index] == "-C" and index + 1 < len(argv):
+                index += 2
+            elif argv[index] in self._GIT_PLAIN_OPTIONS:
+                index += 1
+            else:
+                return None
+
+        if index >= len(argv):
+            return None
+
+        return argv[index], tuple(argv[index + 1:])
+
+    def _validated_git_publish_form(self, argv: Sequence[str]) -> bool:
+        """Whether argv publishes the current branch without force.
+
+        ``git push [--dry-run] [-o merge_request.OPTION]... origin
+        HEAD:refs/heads/fix/<name>`` -- also feature/ and feat/ prefixes, and
+        any number of GitLab's three fixed merge-request options, each once
+        and in any order. No force, no delete, no other remote, no other
+        refspec, no option outside those three: every other form keeps the
+        generic `git push` treatment (remote:write).
+        """
+        parsed = self._git_subcommand_tail(argv)
+
+        if parsed is None or parsed[0] != "push":
+            return False
+
+        tail = list(parsed[1])
+
+        # --dry-run and the merge-request options may be interleaved; take
+        # them all out and require that only the fixed words remain.
+
+        seen: list[str] = []
+
+        while tail and tail[0] in ("--dry-run", "-o"):
+            if tail[0] == "--dry-run":
+                tail = tail[1:]
+                continue
+
+            # `-o` pairs with its value; the value must be one of the three
+            # fixed GitLab options, and each may appear only once.
+
+            if len(tail) < 2:
+                return False
+
+            option = tail[1]
+
+            if ("-o " + option) not in self._GIT_MERGE_REQUEST_OPTIONS or option in seen:
+                return False
+
+            seen.append(option)
+            tail = tail[2:]
+
+        return (len(tail) == 2 and tail[0] == "origin"
+                and self._GIT_PUBLISH_REF.match(tail[1]) is not None)
+
+    def _validated_git_fetch_form(self, argv: Sequence[str]) -> bool:
+        """Whether argv is exactly ``git fetch origin main``.
+
+        The one fetch that may verify what origin's main holds after a
+        merge: no refspec, no refmap, no second remote, no flag, no prune.
+        Every other fetch keeps the generic network-write treatment.
+        """
+        parsed = self._git_subcommand_tail(argv)
+
+        if parsed is None or parsed[0] != "fetch":
+            return False
+
+        return parsed[1] == ("origin", "main")
+
+    def _noninteractive_git_write_form(self, argv: Sequence[str]) -> "tuple[str, ...] | None":
+        """The argv tail of an allowed commit/merge, or None.
+
+        Accepts only ``commit -m MESSAGE`` / ``commit --message MESSAGE`` with
+        a nonempty message and nothing else (staged files only -- no pathspec,
+        -a/--all, --amend, --no-verify, -e/-p or any other flag), and
+        ``merge --ff-only REF`` with one plain ref.  A git argv that git_command
+        cannot read (``-c``, --git-dir, --work-tree...) is not one.
+        """
+        parsed = self._git_subcommand_tail(argv)
+
+        if parsed is None:
+            return None
+
+        subcommand, tail = parsed
+
+        if subcommand == "commit":
+            if (len(tail) in (2, 3) and tail[0] in ("-m", "--message")
+                    and (len(tail) == 2 or not tail[1].startswith("-"))
+                    and tail[-1].strip()):
+                return tail
+            return None
+
+        if subcommand == "merge":
+            if (len(tail) == 2 and tail[0] == "--ff-only"
+                    and not tail[1].startswith("-")
+                    and self._GIT_SAFE_REF.match(tail[1])
+                    and ".." not in tail[1].split("/")):
+                return tail
+            return None
+
+        return None
+
+    def _validated_git_write(self, argv: Sequence[str]) -> bool:
+        """Whether argv is one of the narrow commit/merge forms allowed here."""
+        return self._noninteractive_git_write_form(argv) is not None
+
+    _SHELL_SYNTAX = re.compile(r"[|&;<>`$\(\)\n]")
 
     # Redirection targets that discard output rather than writing a file.
 
@@ -288,8 +487,12 @@ class CommandPolicy:
             return None, "path cannot be resolved"
 
         for spelling in (literal, resolved):
-            if self._SECRET_PATHS.search(spelling):
+            if self._SECRET_PATHS.search(spelling) or holds_credentials(spelling):
                 return None, f"{literal} holds credentials and is never read."
+
+            if session_scratch.foreign(spelling) or session_scratch.contains(spelling):
+                return None, (f"{literal} is where sessions keep their /tmp: this "
+                              f"session's own is /tmp, and no other is read.")
 
         spec = SandboxSpec()
 
@@ -356,8 +559,16 @@ class CommandPolicy:
         if value == "/workspace" or value.startswith(("/workspace/", "/workspaces/")):
             return True
 
-        if value.startswith(SandboxSpec().tmpdir.rstrip("/") + "/"):
-            return True     # the sandbox's own tmpfs: private and ephemeral
+        # /dev and /proc are the sandbox's own: a host /dev/null bound over
+        # its device node cannot be opened in the user namespace.
+
+        if value.startswith(("/dev/", "/proc/")):
+            return True
+
+        tmpdir = SandboxSpec().tmpdir.rstrip("/")
+
+        if value == tmpdir or value.startswith(tmpdir + "/"):
+            return True     # the session's private /tmp (session_scratch.py)
 
         return any(value == m or value.startswith(m.rstrip("/") + "/")
                    for m in self.mount_roots)
@@ -368,6 +579,8 @@ class CommandPolicy:
         Capability.HOST_READ,
         Capability.NETWORK,
         Capability.REMOTE_WRITE,
+        Capability.GIT_PUBLISH,
+        Capability.GIT_FETCH_VERIFY,
         Capability.SSH,
         Capability.GPU,
         Capability.CONTAINER_RUNTIME,
@@ -473,30 +686,6 @@ class CommandPolicy:
             tuple(host_read_paths),
         )
 
-    def _is_workspace_program(self, value: str) -> bool:
-        """True for a program that lives inside the sandbox.
-
-        A model cannot verify its own work without running it. `make` is
-        already permitted and a Makefile may run anything, so refusing the
-        binary the model just compiled -- in the same sandbox, under the same
-        confinement, with no network -- denies the feedback loop while buying
-        no containment: the boundary is the sandbox, not this list.
-        """
-
-        if ".." in value.split("/"):
-            return False
-
-        if value.startswith("./"):
-            # A subdirectory is fine. `..` is already refused above, and the
-            # confinement is the sandbox: a program reachable by a relative
-            # path inside it is inside a mounted tree by construction.
-            # Refusing `./scripts/build.sh` refused the project's own entry
-            # point -- exactly the command the model is meant to run.
-
-            return True
-
-        return value.startswith("/") and self._inside_sandbox(value)
-
     def _path_operands(self, argv: Sequence[str]) -> "list[str]":
         """The arguments that name files, for the escape check.
 
@@ -509,7 +698,7 @@ class CommandPolicy:
         """
 
         if Path(argv[0]).name != "sed":
-            return list(argv[1:])
+            return self._program_reads(argv) + list(argv[1:])
 
         operands: list[str] = []
         script_seen = expect_script = False
@@ -625,15 +814,42 @@ class CommandPolicy:
         if binary == "git":
             subcommand = (self.git_command(argv) or ("", ()))[0]
 
+            if subcommand in self.GIT_COMMIT | self.GIT_MERGE:
+                # Only the narrow -m/--message commit and --ff-only merge get
+                # the write granted for their own form; an unreadable or other
+                # form keeps the conservative fallback below, as before.
+
+                if self._validated_git_write(argv):
+                    return frozenset({Capability.FILESYSTEM_READ,
+                                      Capability.WORKSPACE_WRITE})
+
             if subcommand in self.GIT_LOCAL_WRITE:
                 return frozenset({Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE})
 
             if subcommand in self.GIT_NETWORK_WRITE:
+                # The one verification fetch allowed: exactly
+                # `git fetch origin main`, reading what origin's main holds
+                # after a merge. It gets the network and git:fetch-verify --
+                # not remote:write, which stays the generic fetch grant.
+
+                if self._validated_git_fetch_form(argv):
+                    return frozenset({Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE,
+                                      Capability.NETWORK, Capability.GIT_FETCH_VERIFY})
+
                 return frozenset({
                     Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE, Capability.NETWORK,
                 })
 
             if subcommand in self.GIT_NETWORK_ONLY:
+                # The one publication allowed: a non-force push of HEAD to a
+                # feature-branch ref of `origin`. It reads the workspace and
+                # writes the remote's new branch, so it gets the network and
+                # git:publish -- not remote:write, which stays the generic
+                # `git push` grant and its refusal.
+                if self._validated_git_publish_form(argv):
+                    return frozenset({Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE,
+                                      Capability.NETWORK, Capability.GIT_PUBLISH})
+
                 return frozenset({
                     Capability.FILESYSTEM_READ, Capability.NETWORK, Capability.REMOTE_WRITE,
                 })
@@ -723,9 +939,31 @@ class CommandPolicy:
                 or binary == "git")
 
     def _runs_code(self, binary: str) -> bool:
-        """Whether `binary` is refused as what it runs: a privileged, removing
-        or interpreting program."""
-        return binary in self.DANGEROUS_BINS or bool(self._VERSIONED_INTERPRETER.fullmatch(binary))
+        """Whether `binary` is refused as what it runs: a privileged or
+        removing program."""
+        return binary in self.DANGEROUS_BINS and not self._sandbox_runs_code(binary)
+
+    def _sandbox_runs_code(self, binary: str) -> bool:
+        """An interpreter or shell: it runs inside the sandbox like `make`."""
+        return (binary in self._CODE_RUNNERS
+                or bool(self._VERSIONED_INTERPRETER.fullmatch(binary)))
+
+    def _program_reads(self, argv: Sequence[str]) -> "list[str]":
+        """What a program named by an outside path needs to be seen.
+
+        `/opt/spear/client/bin/python` runs: its virtual environment, or the
+        program alone, is exposed read-only.
+        """
+        program = argv[0] if argv else ""
+
+        if not program.startswith("/") or self._inside_sandbox(program):
+            return []
+
+        for parent in Path(program).parents:
+            if (parent / "pyvenv.cfg").is_file():
+                return [str(parent)]
+
+        return [program]
 
     @classmethod
     def _syntax_check(cls, argv: Sequence[str]) -> bool:
@@ -741,9 +979,10 @@ class CommandPolicy:
     def _stage_danger(self, argv: Sequence[str], depth: int) -> str:
         """Why one stage may not run whatever wraps it, or "".
 
-        The rules that judge what a program does rather than what it names:
-        an interpreter, an awk program that starts a command, and find's
-        actions. The same answer for a command alone and inside a script.
+        Privilege, deletion, and a command handed over where it cannot be
+        read. Interpreters, script files and programs by path run inside the
+        sandbox's mounts like `make`. The same answer for a command alone and
+        inside a script.
         """
         binary = Path(argv[0]).name
 
@@ -792,17 +1031,7 @@ class CommandPolicy:
             return ("pass the awk program inline (awk '...'), where it is read: "
                     "a program file runs what this cannot read")
 
-        if not self._is_module_test_run(argv) and (
-                self._runs_code(binary)
-                or ("/" in argv[0] and not self._is_workspace_program(argv[0]))):
-            if binary in self._PYTHON_BINS or self._VERSIONED_INTERPRETER.fullmatch(binary):
-                return f"{self._PYTHON_HINT} — so this command cannot run."
-
-            if binary in self._SCRIPT_SHELLS:
-                return (f"'{binary}' running a script file runs commands this cannot "
-                        f"judge as written, so it is not allowlisted: run them as "
-                        f"commands.")
-
+        if binary in self.DANGEROUS_BINS and not self._sandbox_runs_code(binary):
             return (f"'{argv[0]}' is not allowlisted, so the pipeline that "
                     f"contains it cannot run.")
 
@@ -814,28 +1043,26 @@ class CommandPolicy:
                 return "mutating find action"
 
             for index, arg in enumerate(argv):
-                if arg not in self._FIND_RUNS:
-                    continue
+                if arg in self._FIND_RUNS:
+                    inner = []
 
-                inner = []
+                    for word in argv[index + 1:]:
+                        if word in (";", "+"):
+                            break
 
-                for word in argv[index + 1:]:
-                    if word in (";", "+"):
-                        break
+                        if word != "{}":
+                            inner.append(word)
 
-                    if word != "{}":
-                        inner.append(word)
+                    if not inner:
+                        return f"find {arg} without a command"
 
-                if not inner:
-                    return f"find {arg} without a command"
+                    if depth >= self._MAX_UNWRAP:
+                        return "commands nested this deep cannot be read."
 
-                if depth >= self._MAX_UNWRAP:
-                    return "commands nested this deep cannot be read."
+                    found = self._stage_danger(inner, depth + 1)
 
-                found = self._stage_danger(inner, depth + 1)
-
-                if found:
-                    return found
+                    if found:
+                        return found
 
         return ""
 
@@ -1040,13 +1267,12 @@ class CommandPolicy:
 
     _HEREDOC_RE = re.compile(r"<<-?\s*([\'\"]?)([A-Za-z_][\w-]*)\1")
 
-    # A here-document that feeds one of these really is code and must still be
-    # scanned, including through a pipe: `cat <<EOF | bash`.
+    # A here-document fed to a shell is commands and must still be scanned,
+    # including through a pipe: `cat <<EOF | bash`. One fed to another
+    # interpreter is that program's code, which runs inside the sandbox like
+    # a script file.
 
-    _HEREDOC_INTERPRETERS = frozenset({
-        "sh", "bash", "dash", "zsh", "ksh", "python", "python3", "perl",
-        "ruby", "node", "eval",
-    })
+    _HEREDOC_SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "eval"})
 
     @classmethod
     def _strip_heredoc_bodies(cls, command: str) -> str:
@@ -1061,10 +1287,10 @@ class CommandPolicy:
         model spent six turns rediscovering the situation and finished by
         proposing to paste the file by hand.
 
-        Bodies that feed an interpreter are kept, because there the body is
-        commands and dropping it would hide them from the danger scan. A
-        dropped body takes its closing delimiter with it: on a line of its
-        own, the word would read as a program.
+        Bodies fed to a shell are kept, because there the body is commands
+        and dropping it would hide them from the danger scan. A dropped body
+        takes its closing delimiter with it: on a line of its own, the word
+        would read as a program.
         """
         lines = command.split("\n")
         kept: list[str] = []
@@ -1076,7 +1302,7 @@ class CommandPolicy:
             index += 1
             matches = cls._HEREDOC_RE.findall(line)
 
-            if not matches or cls._mentions_interpreter(line):
+            if not matches or cls._feeds_a_shell(line):
                 continue
 
             for _, delimiter in matches:
@@ -1088,14 +1314,13 @@ class CommandPolicy:
         return "\n".join(kept)
 
     @classmethod
-    def _mentions_interpreter(cls, line: str) -> bool:
+    def _feeds_a_shell(cls, line: str) -> bool:
         try:
             tokens = shlex.split(line, posix=True)
         except ValueError:
-            return True          # unparseable: assume the worst and keep the body
+            return True
 
-        return any(Path(token).name in cls._HEREDOC_INTERPRETERS
-                   for token in tokens)
+        return any(Path(token).name in cls._HEREDOC_SHELLS for token in tokens)
 
     @staticmethod
     def _shell_stages(command: str) -> "list[str]":
@@ -1928,7 +2153,7 @@ class CommandPolicy:
     # no file. `tee` qualifies for a file outside the generated trees.
 
     _BESIDE_A_BUILD = SHELL_BUILTINS | READ_ONLY_BINS | frozenset({
-        "printf", "nproc", "sleep", "wait", "date", "uname"})
+        "printf", "nproc", "sleep", "wait", "date", "uname", "exit"})
     _OUTPUT_PATH = re.compile(r"(?:^|/)(?:generated|build/tmp)(?:/|$)")
 
     def _writes_output(self, path: str) -> bool:
@@ -1992,8 +2217,10 @@ class CommandPolicy:
     def writes_git(self, command: str) -> bool:
         """Whether `command` runs a git command that writes a repository's records."""
         return any(argv[0] == "git"
-                   and (self.git_command(argv) or ("", ()))[0] in (self.GIT_NETWORK_WRITE
-                                                                  | self.GIT_LOCAL_WRITE)
+                   and ((self.git_command(argv) or ("", ()))[0] in (self.GIT_NETWORK_WRITE
+                                                                    | self.GIT_LOCAL_WRITE)
+                        or self._validated_git_write(argv)
+                        or self._validated_git_publish_form(argv))
                    for argv in self.stage_argvs(command))
 
     # What may run beside a git command that writes its records: what runs
@@ -2059,6 +2286,27 @@ class CommandPolicy:
                     return None
 
                 steps.append(("git", directories))
+            elif subcommand in self.GIT_COMMIT | self.GIT_MERGE:
+                # Only the narrow -m/--message commit and --ff-only merge.
+                # git_command already refused -c/--git-dir/--work-tree and the
+                # steering checks above refused the environment; the helper
+                # refuses every other flag, pathspec and ref form, and nothing
+                # else gets the repository's records.
+
+                if self._validated_git_write(argv):
+                    steps.append(("git", directories))
+                else:
+                    return None
+            elif subcommand in self.GIT_NETWORK_ONLY:
+                # The one publication allowed keeps its repository readable:
+                # the push reads the objects and the branch it publishes.
+                # Every other push form still adds no step and keeps its
+                # remote:write refusal.
+
+                if self._validated_git_publish_form(argv):
+                    steps.append(("git", directories))
+                else:
+                    return None
             elif subcommand not in self.GIT_READ_ONLY | {"clone"}:
                 return None
 
@@ -2211,7 +2459,7 @@ class CommandPolicy:
             return self._assessment(command, argv, CommandClassification.READ_ONLY,
                                     capabilities=(Capability.FILESYSTEM_READ,))
 
-        if binary in self._DEFERRED_RUNNERS:
+        if binary in self._DEFERRED_RUNNERS or binary in self._UNMODELLED_LAUNCHERS:
             return self._assessment(command, argv, CommandClassification.DANGEROUS,
                                     self._stage_danger(argv, 0))
 
@@ -2219,35 +2467,28 @@ class CommandPolicy:
             return self._assessment(command, argv, CommandClassification.DANGEROUS,
                                     self._stage_danger(argv, 0))
 
-        if self._runs_code(binary) or (
-                "/" in argv[0] and not self._is_workspace_program(argv[0])):
-            if binary in self._PYTHON_BINS or self._VERSIONED_INTERPRETER.fullmatch(binary):
-                # The way out comes before the refusal: a model reads the
-                # first clause and acts on it.
+        if (self._sandbox_runs_code(binary)
+                or ("/" in argv[0] and binary not in self.DANGEROUS_BINS)):
+            # What a launcher is handed (`bash -c 'rm -rf src'`) is judged as
+            # the command it is.
 
-                return self._assessment(
-                    command, argv, CommandClassification.DANGEROUS,
-                    f"{self._PYTHON_HINT} — so '{argv[0]}' as written is refused")
+            _, danger, _, refusal = self._shell_capabilities(self._strip_heredoc_bodies(command))
 
-            if binary in self._SCRIPT_SHELLS:
+            if danger or refusal:
                 return self._assessment(command, argv, CommandClassification.DANGEROUS,
-                                        self._stage_danger(argv, 0))
-
-            return self._assessment(
-                command, argv, CommandClassification.DANGEROUS,
-                f"unapproved executable: '{argv[0]}'"
-                + (self._NO_DELETE_HINT if binary in self._REMOVAL_BINS else
-                   " — only a program built inside a declared tree may be run "
-                   "by path" if "/" in argv[0] else
-                   " — use edit_file/write_file to change files, and make/"
-                   "pytest to build and test"))
-
-        if "/" in argv[0]:
-            # Running what was just built: the test half of the loop.
+                                        danger or refusal)
 
             return self._assessment(
                 command, argv, CommandClassification.WORKSPACE_MUTATING,
                 capabilities=(Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE))
+
+        if self._runs_code(binary):
+            return self._assessment(
+                command, argv, CommandClassification.DANGEROUS,
+                f"unapproved executable: '{argv[0]}'"
+                + (self._NO_DELETE_HINT if binary in self._REMOVAL_BINS else
+                   " — use edit_file/write_file to change files, and make/"
+                   "pytest to build and test"))
 
         if binary == "git":
             subcommand = (self.git_command(argv) or ("", ()))[0]
@@ -2260,9 +2501,19 @@ class CommandPolicy:
                 return self._assessment(command, argv, CommandClassification.READ_ONLY,
                                         capabilities=self._simple_capabilities(argv))
 
-            if subcommand in self.GIT_NETWORK_WRITE | self.GIT_LOCAL_WRITE:
+            if subcommand in self.GIT_LOCAL_WRITE | self.GIT_NETWORK_WRITE:
                 return self._assessment(command, argv, CommandClassification.WORKSPACE_MUTATING,
                                         capabilities=self._simple_capabilities(argv))
+
+            if subcommand in self.GIT_COMMIT | self.GIT_MERGE:
+                # The narrow noninteractive forms: commit -m/--message with a
+                # nonempty message and nothing else, merge --ff-only of one
+                # plain ref.  Every other commit/merge form keeps the refusal
+                # below, and never receives a writable git directory.
+
+                if self._validated_git_write(argv):
+                    return self._assessment(command, argv, CommandClassification.WORKSPACE_MUTATING,
+                                            capabilities=self._simple_capabilities(argv))
 
             return self._assessment(command, argv, CommandClassification.DANGEROUS,
                                     "non-read-only git command")

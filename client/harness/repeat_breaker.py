@@ -8,8 +8,14 @@ budget ended the turn. Nobody is at the keyboard during a core turn.
 Four consecutive calls with the same tool, the same canonical arguments and a
 byte-identical successful result are the same evidence four times: the turn
 is stopped, truthfully, as `repeated_success_loop`. A failed or refused call
-never counts here (refusal_breaker owns those); any other call, a changed
-result, or a poller resets the count.
+never counts here (refusal_breaker owns those); pure observations and
+pollers reset the count, as does a changed result.
+
+The monitor also watches for a different kind of stall: a turn that keeps
+reading and searching without implementing. That is not an identical-call
+loop -- the calls differ, the results differ -- but it is still a stall when
+the turn has gathered enough evidence and still has not changed anything.
+The caller uses the monitor's evidence summary to redirect such a turn.
 """
 
 from __future__ import annotations
@@ -39,11 +45,13 @@ class RepeatBreaker:
         self.count = 0
         self.tripped: tuple[str, str] | None = None
 
-    def observe(self, name: str, arguments, result: str, ok: bool) -> bool:
+    def observe(self, name: str, arguments, result: str, ok: bool,
+                *, observation_only: bool = False) -> bool:
         if self.tripped is not None:
             return True
 
-        if not ok or is_stall_guard_repeatable(name):
+        if (not ok or observation_only or name in ("read_file", "search_files")
+                or is_stall_guard_repeatable(name)):
             self.last, self.count = None, 0
             return False
 

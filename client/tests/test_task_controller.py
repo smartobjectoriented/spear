@@ -279,7 +279,8 @@ class ReadOnlyScopeTests(unittest.TestCase):
         self.assertTrue(ToolExposurePolicy.read_only_intent(
             "Answer which file defines add without editing files."))
         self.assertIn("READ-ONLY TASK", READ_ONLY_RULE)
-        self.assertIn("Do not edit, repair, compile, or run tests", READ_ONLY_RULE)
+        self.assertIn("Do not edit, repair or compile", READ_ONLY_RULE)
+        self.assertIn("Run tests only if the user asked", READ_ONLY_RULE)
         self.assertIn("answer immediately", READ_ONLY_RULE)
         self.assertEqual(READ_ONLY_RULE_ID, "task:read_only")
 

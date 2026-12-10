@@ -320,6 +320,21 @@ class FinalizationMixin:
         if claim_note:
             response = (response or "") + claim_note
 
+        # A mutation whose effect was not verified names itself in the answer
+        # too: the turn is not a verified completion, and the reader -- model
+        # or operator -- has to see which verdict failed, not a summary that
+        # claims the change.
+
+        failed = tuple(getattr(context, "failed_effects", ()) or ())
+
+        if failed:
+            response = (response or "") + (
+                "\n\n⚠ NOT A VERIFIED COMPLETION: a mutation this turn could "
+                "not be verified (" + ", ".join(failed) + "). What landed on "
+                "disk is not shown to be the intended change; observed "
+                "effects stay recorded for rollback, but none of them may be "
+                "reported as a completed change.")
+
         # File:line references are checked against the files this turn
         # touched; a counted number that drifted by a line or two is corrected
         # in the answer, which says so.
@@ -353,6 +368,9 @@ class FinalizationMixin:
         unjudged = any(status == "not_run" for _, status, _ in runs)
         build_ok = (None if commands is None or not turn_changed_files(context, tool_log)
                     or unjudged else not broken)
+
+        if getattr(context, "contract_integration", None) is not None and not runs:
+            build_ok = None
 
         # The harness just ran the project's own build and tests against the
         # code this turn wrote. That IS a verification of this generation, and
@@ -423,6 +441,19 @@ class FinalizationMixin:
         if order:
             response = (response or "") + work_order.record(
                 order, list(turn_changed_files(context, tool_log)), missing)
+
+        # The task contract's record, when this turn carried a declaration.
+        # One line per scoped check, including blocked and failed: the reader
+        # sees what was declared and what each check actually said, and a
+        # passed contract never upgrades the verdict beyond its own scope.
+        from runtime.task_contract_integration import (
+            contract_blocks_finalization, contract_note,
+        )
+        evaluation = getattr(context, "_contract_evaluation", None)
+
+        if getattr(context, "contract_integration", None) is not None:
+            response = (response or "") + contract_note(evaluation)
+            response = (response or "") + contract_blocks_finalization(context)
 
         return AgentResult(
             task_id=context.task_id,

@@ -85,7 +85,7 @@ class ToolRegistryTests(unittest.TestCase):
         self.assertEqual([item.name for item in native_tool_specs()], [
             "bash", "edit_file", "write_file", "append_file", "delete_file",
             "remember", "plan_change", "search_corpus", "search_internet",
-            "fetch_url",
+            "fetch_url", "gitlab_mr_status", "gitlab_mr_merge",
         ])
 
     def test_non_command_requires_handler_but_command_is_router_owned(self):
@@ -109,12 +109,7 @@ class BashDescriptionTests(unittest.TestCase):
         bash = next(item for item in native_tool_specs() if item.name == "bash")
 
         self.assertIn("python3 -m unittest discover -s tests", bash.description)
-        self.assertIn("REFUSED", bash.description)
         self.assertIn("python3 -c", bash.description)
-
-        # Alone: a `||` chain with `python3 -c` in it refuses the whole
-        # command, so a fallback is not a safety net, it is the failure.
-
         self.assertIn("ALONE", bash.description)
         self.assertIn("fallback", bash.description)
 

@@ -30,7 +30,7 @@ PERMISSIONS  (what the assistant may do to your files)
   --auto                 run edits and commands without asking; network is
                          available. Aliases: -y, --yolo, --bypass-permissions.
   --no-network           no network in any mode, the web tools included.
-  --single-root          restrict writes to the launch directory. By default
+  --single-root         restrict writes to the launch directory. By default
                          the registered corpora are writable too, each mounted
                          at /workspaces/<name> — a path that works in the
                          terminal and the file tools alike. Relative paths always
@@ -206,6 +206,19 @@ def standard_row():
     except OSError:
         return None
 
+    from cli.standard_session import machine_binding_applies
+
+    if not machine_binding_applies():
+        names = " + ".join(f"{sid} {rev}" for sid, rev in STANDARD_OPERATOR.bound_names())
+
+        if not names:
+            return (f"{C_DIM}standard:{C_RST} none bound  {C_DIM}·{C_RST}  "
+                    f"{C_DIM}/standard list, /standard use <id> <revision>{C_RST}")
+
+        return (f"{C_DIM}standard:{C_RST} none here  {C_DIM}· the machine's "
+                f"{names} governs registered projects; this tree is not one "
+                f"(/standard use <id> <revision> binds it for this session){C_RST}")
+
     # A binding the store can no longer honour is a startup fact too. Raising
     # here would take the banner down; saying nothing would leave it to be
     # discovered from the first normative answer that comes out empty.
@@ -326,7 +339,17 @@ def _corpus_summary(corpora):
     return f"{total} chunks across {len(corpora)} corpora ({names})"
 
 
-def banner(collection, history, n_rules, model_name, n_mem=0):
+def thinking_row():
+    """The thinking profile every core call is sent with, as configured."""
+    from models.thinking import ThinkingConfigurationError, ThinkingPolicy
+
+    try:
+        return ThinkingPolicy.from_env().describe()
+    except ThinkingConfigurationError as exc:
+        return f"invalid ({exc})"
+
+
+def banner(collection, history, n_rules, model_name, n_mem=0, thinking=None):
     cwd = os.getcwd()
     home = os.path.expanduser("~")
 
@@ -334,7 +357,7 @@ def banner(collection, history, n_rules, model_name, n_mem=0):
         cwd = "~" + cwd[len(home):]
 
     rows = [
-        f"{C_DIM}model:{C_RST}    {model_name} + RAG",
+        f"{C_DIM}model:{C_RST}    {model_name} + RAG   {C_DIM}thinking:{C_RST} {thinking or thinking_row()}",
         f"{C_DIM}corpus:{C_RST}   {session_workspace.PROJECT}  {C_DIM}·{C_RST}  "
         + (_corpus_summary(collection) if collection else "no RAG")
         + f"  {C_DIM}·{C_RST}  {n_rules} rules",

@@ -47,7 +47,17 @@ _BROADENED_RE = re.compile(
     r"modules?|machines?|architectures?|archs?|files?|places?|occurrences?|"
     r"instances?|backends?|drivers?|flavou?rs?|builds?)\b"
     r"|\beverywhere\b|\bacross\s+(?:the\s+)?(?:board|tree|codebase|repo)\b"
-    r"|\b(?:toutes?|tous)\s+les\s+\w+|\bpartout\b",
+    r"|\b(?:toutes?|tous)\s+les\s+\w+|\bpartout\b"
+    # An explicit grant beyond the named file outranks the family inference:
+    # "you are authorized to modify the related bridge modules too".
+    r"|\b(?:authori[sz]ed|allowed|permitted|free|may|can)\b(?!\s+(?:not|never)\b)"
+    r"(?:\s+\S+){0,3}?\s+"
+    r"(?:modify|change|edit|touch|update|create|add|write)\b(?:\s+\S+){0,4}?\s+"
+    r"(?:related|other|sibling|neighbou?ring|adjacent|any|new)\s+(?:\S+\s+)?"
+    r"(?:modules?|files?|sources?)\b"
+    r"|\b(?:autoris[ée]e?s?|peux|pouvez)\b(?!\s+pas\b)(?:\s+\S+){0,3}?\s+"
+    r"(?:modifier|changer|cr[ée]er|ajouter|toucher)\b(?:\s+\S+){0,4}?\s+"
+    r"(?:modules?|fichiers?)\s+(?:voisins|li[ée]s|connexes|associ[ée]s)\b",
     re.I)
 
 # Directory or file names that denote shared implementation by convention,
@@ -92,6 +102,377 @@ def broadened(text: str) -> bool:
     return bool(_BROADENED_RE.search(operator_text(text)))
 
 
+# ---------------------------------------------------------------------------
+# Paths the operator designated.
+#
+# An anchor is any word, so the word "events" in a request about
+# bridge_subscriptions.py made that file the analogue of bridge_events.py.
+# A path the operator wrote out and asked to change is not inferred: it is
+# the target, and outranks the inference. Only a path with a directory
+# counts -- a bare file name exists once per member of a family -- and only
+# the path itself: its siblings stay under the inference.
+
+_DESIGNATED_PATH = re.compile(r"/?(?:[\w.+@-]+/)+[\w.+@-]+")
+
+_WRITE_VERBS = frozenset("""
+modify modifies modified modifying edit edits edited editing change changes
+changed changing fix fixes fixed fixing update updates updated updating patch
+patches patched patching write writes rewrite rewrites rewriting refactor
+refactors refactoring touch correct corrects corrected correcting implement
+implements implementing add adds adding extend extends extending adjust
+adjusts adjusting amend amends amending repair repairs repairing rework
+reworks reworking create creates creating rename renames renaming delete
+deletes deleting remove removes removing replace replaces replacing move
+moves moving tweak tweaks tweaking alter alters altering improve improves
+improving clean cleans cleaning complete completes completing finish finishes
+put insert inserts inserting
+modifie modifier modifiez corrige corriger corrigez ajoute ajouter ajoutez
+change changer changez édite éditer éditez complète compléter complétez
+crée créer créez supprime supprimer supprimez remplace remplacer remplacez
+touche toucher touchez écris écrire écrivez implémente implémenter
+implémentez adapte adapter adaptez modifié modifiée modifiés modifiées
+corrigé corrigée corrigés corrigées édité éditée édités éditées
+""".split())
+
+# Words that grant writing as a state, not an action: "the authorised paths
+# are", "x.py is writable". The grant holds to the end of its sentence -- "les
+# chemins autorisés pour SE-07 sont a, b et c" -- unless a contrast ends it.
+
+_GRANT_WORDS = frozenset("""
+authorized authorised allowed permitted writable editable
+autorise autoriser autorisez autorisé autorisée autorisés autorisées
+""".split())
+
+_FORBID_WORDS = frozenset("""
+forbidden prohibited off-limits interdit interdite interdits interdites
+""".split())
+
+# Words after which a path is read, compared with or copied from, not changed.
+_REFERENCE_WORDS = frozenset("""
+see cf compare compared comparing like read reading look looking check
+checking consult mirror mirrors mirroring match matching follow following
+similar reference referencing use using based model example against versus vs
+inspired per unlike inspect inspects inspecting read-only readonly reuse
+reuses reusing reutilise réutilise réutiliser
+voir vois comme lire lis compare comparer selon modèle exemple inspecte
+inspecter inspectez consulte consulter lecture
+""".split())
+
+_NEGATIONS = frozenset("""
+not no never without except excluding nor don't dont doesn't won't avoid
+ne pas jamais sans sauf ni
+""".split())
+
+# Words that end the reach of a verb: what follows is another statement.
+_CLAUSE_BREAKS = frozenset("""
+but so that because since when while until unless if where which whereas
+after before then also mais pour car quand si avant après puis lorsque
+puisque où dont
+""".split())
+
+# Clause breaks that make what follows hypothetical: a path there is not
+# asked for by a verb further on ("if the cap is in x.py and a change is
+# needed, explain it").
+
+_CONDITIONALS = frozenset("if unless when whether si quand lorsque".split())
+
+# Clause breaks that also end a grant: what follows is set against it. A
+# conditional ends one too.
+
+_CONTRASTS = frozenset("""
+but whereas however otherwise mais cependant toutefois sinon
+""".split())
+
+# What a negated verb after a path may take as its object and still mean
+# that path: "x.py -- do not touch it".
+_BACK_REFERENCES = frozenset("""
+it them this that these those anything nothing here there its at in
+le la les y rien
+""".split())
+
+_LEAVE_WORDS = frozenset({"leave", "laisse", "laisser", "laissez"})
+
+# After a path, these words say it is to be left as it is.
+_LEFT_ALONE = re.compile(r"^(?:\S+\s+){0,2}?(?:unchanged|untouched|intact|"
+                         r"alone|as\s+is|tel\s+quel|inchangé)", re.I)
+
+# After a path, these say it is only to be read.
+
+_READ_ONLY = re.compile(r"^[(\[]?(?:read[-\s]?only|reference[-\s]only|"
+                        r"for\s+reference|(?:en\s+)?lecture\s+seule|"
+                        r"pour\s+r[ée]f[ée]rence)", re.I)
+
+# What joins the paths of one list.
+
+_LIST_WORDS = frozenset({"", ",", "&", "and", "or", "et", "ou", "as", "well"})
+
+# A list item, and a heading: each starts a statement of its own.
+
+_ITEM = re.compile(r"^\s*(?:[-*•+]|\d+[.)])\s")
+_HEADING = re.compile(r"^\s*#")
+
+# What a cue makes of the paths after it.
+_WRITE, _REFERENCE, _PROHIBIT, _NEUTRAL = "write", "reference", "prohibit", ""
+
+# How many words a negation reaches forward to a verb: "do not ever touch",
+# but not "do not hesitate to fix".
+_NEGATION_REACH = 2
+
+
+# What wraps a word in prose: quotes, brackets, punctuation. A leading dot
+# is kept -- it is part of ./x -- a trailing one ends the sentence.
+_WRAPPING = "`'\"()[]{}<>,;:!?*"
+
+
+def _bare(raw: str) -> str:
+    return raw.lstrip(_WRAPPING).rstrip(_WRAPPING + ".")
+
+
+def _path_word(word: str) -> str:
+    """`word` as a path the operator wrote, or ""."""
+    word = _bare(word)
+
+    if "://" in word or not _DESIGNATED_PATH.fullmatch(word):
+        return ""
+
+    return word
+
+
+def _ends_statement(raw: str) -> bool:
+    return raw.rstrip("`'\")]}>*").endswith((".", ";", "!", "?"))
+
+
+def _cue_word(raw: str) -> str:
+    word = _bare(raw).casefold().replace("’", "'")
+
+    return re.sub(r"^(?:n|l|d|t|j|s|m|c|qu)'", "", word)
+
+
+def _lines(text: str):
+    """The operator's words, and where each line starts.
+
+    Returns (words, starts): starts maps the index of a line's first word to
+    (blank line before, list item, heading).
+    """
+    words, starts, blank = [], {}, False
+
+    for line in operator_text(text).splitlines():
+        found = re.findall(r"\S+", line)
+
+        if not found:
+            blank = True
+            continue
+
+        item = _ITEM.match(line)
+
+        if item:
+            found = re.findall(r"\S+", line[item.end():]) or ["-"]
+
+        starts[len(words)] = (blank, bool(item), bool(_HEADING.match(line)))
+        words.extend(found)
+        blank = False
+
+    return words, starts
+
+
+def _designations(text: str):
+    """(path, cue) for every path in the operator's words, in order.
+
+    Read left to right: a write verb makes the paths after it targets, a
+    reference word makes them things to read, a negation before a verb (or
+    directly before the path) makes them things not to touch. A clause
+    break or the end of a sentence clears the cue. A path ahead of any cue
+    takes the first cue after it in its clause ("x/y.py needs fixing").
+
+    A blank line or a heading starts afresh. A list item is a statement of
+    its own that takes the cue its list was introduced with: "Authorised
+    files:" or "Ne pas modifier :" governs every item below it.
+    """
+    found = []
+    cue, negated, grant, lead = _NEUTRAL, None, False, _NEUTRAL
+    listing, conditional = False, False
+    words, starts = _lines(text)
+
+    for index, raw in enumerate(words):
+        if index in starts:
+            blank, item, heading = starts[index]
+
+            # The cue a list's items take is the one its introduction ended
+            # with: the last line before the first item.
+
+            if item and not listing:
+                lead = cue
+
+            listing = item
+
+            if item:
+                cue, negated, grant = lead, None, lead != _NEUTRAL
+            elif blank or heading:
+                cue, negated, grant = _NEUTRAL, None, False
+
+            conditional = conditional and not (item or blank or heading)
+
+        path = _path_word(raw)
+        word = _cue_word(raw)
+
+        if path:
+            state = _PROHIBIT if negated is not None and index - negated == 1 \
+                else cue
+            rest = " ".join(words[index + 1:index + 4])
+
+            if _LEFT_ALONE.match(rest):
+                state = _PROHIBIT
+            elif state == _WRITE and _READ_ONLY.match(rest):
+                state = _REFERENCE
+
+            found.append([path, state, index, conditional])
+        elif word in _NEGATIONS and not raw.endswith(","):
+            negated = index
+            cue = _NEUTRAL if cue != _PROHIBIT else cue
+            grant = grant and cue == _PROHIBIT
+        elif word in _WRITE_VERBS or word in _GRANT_WORDS:
+            cue = _PROHIBIT if negated is not None \
+                and index - negated <= _NEGATION_REACH else _WRITE
+            grant, negated = word in _GRANT_WORDS, None
+        elif word in _FORBID_WORDS:
+            cue, negated, grant = _PROHIBIT, None, True
+        elif word in _REFERENCE_WORDS:
+            cue, negated, grant = _REFERENCE, None, False
+        elif word in _LEAVE_WORDS:
+            cue, negated, grant = _PROHIBIT, None, False
+        elif word in _CONTRASTS or word in _CONDITIONALS \
+                or (word in _CLAUSE_BREAKS and not grant):
+            cue, negated, grant = _NEUTRAL, None, False
+
+        if word in _CONDITIONALS:
+            conditional = True
+        elif word in _CLAUSE_BREAKS or word in _WRITE_VERBS:
+            conditional = False
+
+        if negated is not None and index - negated > _NEGATION_REACH:
+            negated = None
+
+        if _ends_statement(raw):
+            cue, negated, grant = _NEUTRAL, None, False
+            conditional = False
+
+    for item in found:
+        if item[1] == _NEUTRAL and not item[3] \
+                and not _ends_statement(words[item[2]]):
+            item[1] = _trailing_cue(words, starts, item[2])
+
+    return [(path, state) for path, state, _, _ in found]
+
+
+def _trailing_cue(words, starts, index) -> str:
+    """The cue a path ahead of any takes from the rest of its clause.
+
+    Further paths are part of the same list while only list words join them:
+    "a/x.py, a/y.py and a/z.py are authorised" designates all three, "move
+    a/x.py into a/y.py and fix it" only the last.
+    """
+    negated, listing = None, True
+
+    for position in range(index + 1, len(words)):
+        if position in starts and any(starts[position]):
+            return _NEUTRAL
+
+        raw = words[position]
+        word = _cue_word(raw)
+
+        if negated is not None and position - negated > _NEGATION_REACH:
+            return _NEUTRAL
+
+        if word in _WRITE_VERBS or word in _GRANT_WORDS:
+            if negated is None:
+                return _WRITE
+
+            # "x.py: do not touch it" forbids x.py; "x.py, without changing
+            # what the model reads" forbids something else, named after the
+            # verb.
+            following = (_cue_word(words[position + 1])
+                         if position + 1 < len(words) and not _ends_statement(raw)
+                         else "")
+
+            return (_PROHIBIT if not following or following in _BACK_REFERENCES
+                    else _NEUTRAL)
+
+        if word in _FORBID_WORDS:
+            return _PROHIBIT
+
+        if _path_word(raw):
+            if not listing:
+                return _NEUTRAL
+        elif word in _NEGATIONS and not raw.endswith(","):
+            negated = position
+        elif word in _REFERENCE_WORDS or word in _CLAUSE_BREAKS:
+            return _NEUTRAL
+
+        listing = listing and (bool(_path_word(raw)) or word in _LIST_WORDS)
+
+        # A comma after the path's own words closes its clause: in "reuse
+        # x.py and its config, do not add a loop" the negated verb has an
+        # object of its own. "x.py, do not touch it" still binds: there the
+        # comma is on the path.
+        if _ends_statement(raw) or (raw.endswith(",") and not _path_word(raw)):
+            return _NEUTRAL
+
+    return _NEUTRAL
+
+
+def _canonical(root: str, path: str, *, follow: bool = False) -> str:
+    """The one name `path` has in the project, or "" if it has none.
+
+    The directories are resolved, so `./a/../b/x` and an absolute spelling
+    meet; the file itself is not, so a link cannot stand for its target, and
+    a link names nothing. A path outside the project or a word with shell
+    syntax in it (glob, variable, home) names nothing either.
+
+    `follow` resolves the file too: what a prohibition names is the file
+    behind every spelling of it, links included.
+    """
+    if not root or not path or any(char in path for char in "*?[]$~{}"):
+        return ""
+
+    base = os.path.realpath(root)
+    full = os.path.normpath(path if os.path.isabs(path)
+                            else os.path.join(root, path))
+
+    if follow:
+        key = os.path.realpath(full)
+    elif os.path.islink(full):
+        return ""
+    else:
+        key = os.path.join(os.path.realpath(os.path.dirname(full)),
+                           os.path.basename(full))
+
+    if not key.startswith(base.rstrip("/") + "/"):
+        return ""
+
+    return key
+
+
+def designated_paths(text: str, root: str) -> tuple[frozenset[str], frozenset[str]]:
+    """(paths to change, paths not to touch), as the operator wrote them.
+
+    A path both asked for and forbidden is forbidden. A path only read,
+    compared or quoted as an example is in neither.
+    """
+    writes, prohibited = set(), set()
+
+    for path, state in _designations(text):
+        if state == _WRITE:
+            writes.add(_canonical(root, path))
+        elif state == _PROHIBIT:
+            prohibited.add(_canonical(root, path, follow=True))
+
+    # A path asked for and forbidden is forbidden, whichever spelling it had.
+    writes = {key for key in writes
+              if key and _canonical(root, key, follow=True) not in prohibited}
+
+    return frozenset(writes), frozenset(prohibited - {""})
+
+
 @dataclass(frozen=True)
 class RequestScope:
     """What this turn asked about, in the tree it runs in."""
@@ -104,6 +485,10 @@ class RequestScope:
     # The workspace's own name and every declared project id, case-folded:
     # words that name a project, never one file of it.
     referents: frozenset[str] = field(default_factory=frozenset)
+    # The exact paths the operator asked to change, and those they forbade
+    # (designated_paths), as _canonical names them.
+    designated: frozenset[str] = field(default_factory=frozenset)
+    prohibited: frozenset[str] = field(default_factory=frozenset)
 
     @classmethod
     def of(cls, current: str, *, previous: str = "", root: str = "",
@@ -121,10 +506,13 @@ class RequestScope:
         if previous and request_intent.follow_up(current):
             words = operator_text(previous) + "\n" + current
 
+        designated, prohibited = designated_paths(words, str(root or ""))
+
         return cls(root=str(root or ""), text=words, anchors=anchors(words),
                    broadened=broadened(words),
                    extra_roots=tuple(str(item) for item in extra_roots or ()),
-                   referents=frozenset(str(item).casefold() for item in referents or ()))
+                   referents=frozenset(str(item).casefold() for item in referents or ()),
+                   designated=designated, prohibited=prohibited)
 
     @property
     def roots(self) -> tuple[str, ...]:
@@ -251,11 +639,13 @@ def _sibling_of(directory: Path, component: str, scope: RequestScope,
 
             # A request that names two members of a family is not narrowed
             # to either: it spans the family. "move it from a/x to b/y" names
-            # the layers a and b as places, and neither is a target.
+            # the layers a and b as places, and neither is a target. Unless
+            # the operator wrote out the paths to change: then the request is
+            # narrowed to them, and two words of the family span nothing.
             members = {_member(item.name, *affix) for item in analogous}
             members.add(_member(component, *affix))
 
-            if len(scope.anchors & members) > 1:
+            if not scope.designated and len(scope.anchors & members) > 1:
                 continue
 
             # Directories are a family only when they hold the same kind of
@@ -265,6 +655,60 @@ def _sibling_of(directory: Path, component: str, scope: RequestScope,
                 continue
 
             return entry.name, anchor
+
+    return None
+
+
+def _designated_sibling(directory: Path, component: str, scope: RequestScope):
+    """The designated entry `component` is an analogue of, or None.
+
+    Once the operator wrote out the files to change, a family that holds one
+    of them is judged against it, not against the words of the request:
+    "events" in a request about bridge_subscriptions.py does not make
+    bridge_events.py a target too.
+    """
+    prefix = str(directory).rstrip("/") + "/"
+    named = {key[len(prefix):].split("/")[0] for key in scope.designated
+             if key.startswith(prefix)}
+
+    if not named or component in named:
+        return None
+
+    stem, ext = _split_name(component)
+
+    if stem.casefold() in _SHARED_NAMES:
+        return None
+
+    path = directory / component
+    candidate_is_dir = path.is_dir() or (not path.exists() and not ext)
+    analogous = [entry for entry in _entries(directory)
+                 if entry.name != component
+                 and entry.is_dir() == candidate_is_dir
+                 and _split_name(entry.name)[1] == ext]
+
+    if len(analogous) + 1 < _FAMILY_MIN:
+        return None
+
+    for entry in analogous:
+        if entry.name not in named:
+            continue
+
+        for segment in set(re.split(r"[_.-]", _split_name(entry.name)[0].casefold())):
+            affix = _affix(entry.name, segment, component) if segment else None
+
+            if affix is None:
+                continue
+
+            # Files sharing only an extension are a directory, not a family:
+            # naming src/main.c says nothing about src/parser.c. Directories
+            # are a family when laid out alike.
+            if candidate_is_dir:
+                if not _alike(entry.path, str(path)):
+                    continue
+            elif affix == ("", ext.casefold()):
+                continue
+
+            return entry.name, segment
 
     return None
 
@@ -283,6 +727,9 @@ def sibling_write_refusal(scope: RequestScope | None, target: str) -> str:
     if scope is None or scope.broadened or not scope.anchors or not target:
         return ""
 
+    if _canonical(scope.root, target) in scope.designated:
+        return ""
+
     root = Path(scope.root or ".")
     path = Path(target)
 
@@ -298,6 +745,20 @@ def sibling_write_refusal(scope: RequestScope | None, target: str) -> str:
     places = scope.referents | {part.casefold() for part in relative.parts[:-1]}
 
     for component in relative.parts:
+        found = _designated_sibling(directory, component, scope)
+
+        if found is not None:
+            return (
+                f"the operator named '{found[0]}' to change, and "
+                f"'{relative}' is another member of its family. Naming one "
+                f"file is not permission to change its siblings: keep the "
+                f"change on the files named. If this file genuinely has to "
+                f"change for them to work -- a shared source that would "
+                f"otherwise leave the tree inconsistent or unbuildable -- "
+                f"call again with scope_reason saying exactly why. If the "
+                f"user wants it changed too, that is theirs to ask for: name "
+                f"it in your answer instead.")
+
         found = _sibling_of(directory, component, scope, places)
 
         if found is not None:
@@ -318,6 +779,23 @@ def sibling_write_refusal(scope: RequestScope | None, target: str) -> str:
         directory = directory / component
 
     return ""
+
+
+def prohibited_write_refusal(scope: RequestScope | None, target: str) -> str:
+    """Why `target` is one the operator said not to change, or "".
+
+    Not lifted by "all files" nor by a scope_reason: the operator named this
+    file and said no.
+    """
+    if scope is None or not scope.prohibited or not target:
+        return ""
+
+    if _canonical(scope.root, target, follow=True) not in scope.prohibited:
+        return ""
+
+    return (f"the operator said not to change '{target}' in this request. "
+            f"Leave it as it is, and say in your answer what would have to "
+            f"change there and why.")
 
 
 # ---------------------------------------------------------------------------
@@ -395,30 +873,194 @@ def _expand_in(scope: RequestScope, token: str) -> list[str]:
     return sorted(glob.glob(pattern))[:200] or [token]
 
 
-def _children_matching(scope: RequestScope, path: str, patterns) -> list[str]:
+# A safety scan is the gate a command passes before it runs, so it cannot
+# spend unbounded time on a tree it would be refused over anyway: `find /`
+# once held a turn for minutes before the command was denied for another
+# reason. Two bounds on every walk a scan performs, both checked as entries
+# arrive, not after the walk returns.
+
+# Entries a walk may visit before it is cut. Visited, not matched: a -name
+# pattern that matches nothing would otherwise hide a large tree.
+_SCAN_MAX_ENTRIES = 100_000
+
+# Wall seconds a walk may take. The entry bound protects a slow cache; this
+# one protects a fast disk whose entries arrive before any count would.
+_SCAN_MAX_SECONDS = 0.5
+
+# A directory a scan could not list in full: the writer it feeds cannot be
+# named, so the command is refused. The cut is not a path and is named in a
+# target list by this marker, one per cut directory; every caller of
+# shell_write_targets checks for it before judging the list.
+_SCAN_CUT = "\x01scan-cut\x01"
+
+
+def _scan_cut(directory: str) -> str:
+    return f"{_SCAN_CUT}{directory}"
+
+
+def scan_cut(target) -> str | None:
+    """The directory a target list names as a cut scan, or None."""
+    if isinstance(target, str) and target.startswith(_SCAN_CUT):
+        return target[len(_SCAN_CUT):]
+
+    return None
+
+
+def scan_cut_refusal(target) -> str:
+    """Why a command whose writes cannot be named is refused, or ""."""
+    directory = scan_cut(target)
+
+    if directory is None:
+        return ""
+
+    return (f"the command's writes could not be checked: {directory} holds "
+            "too many entries to tell what this command writes, so it is "
+            "refused. Name a narrower directory.")
+
+
+def _children_matching(scope: RequestScope, path: str, patterns):
     """The entries under a directory a find over it could hand to a writer.
 
     At any depth, as find walks: `find board -name post_image.sh | xargs
     sed -i` reaches board/<platform>/post_image.sh, two levels down.
+
+    The traversal is incremental and bounded, and both bounds are enforced
+    as entries arrive: os.walk buffers a whole directory into a list before
+    the caller sees it, so one huge directory is listed in full however
+    tight the bound. A tree too large to list, or one that cannot be listed
+    at all, is returned cut -- judged on a partial list, a write the scan
+    never reached would pass, and an incomplete list is not a judgement.
     """
     import fnmatch
+    import stat
+    import time
 
     full = path if os.path.isabs(path) else os.path.join(scope.root or ".", path)
 
-    if not os.path.isdir(full):
-        return []
+    # The kind of the starting directory is classified explicitly: an
+    # absent path or an ordinary non-directory is nothing to walk, but any
+    # other error (permission, I/O) leaves the list unknown, and an unknown
+    # list is a cut, not a False that hides behind os.path.isdir.
+    #
+    # The kind is asked with the symlink followed: a starting directory
+    # named through a link -- os.walk opened its root through the link --
+    # is walked through it, and the entries under the target take part in
+    # the judgement.
+    #
+    # A link whose target is absent is a case apart, not the plain absent
+    # path above: os.stat also raises FileNotFoundError for it, and the
+    # link's target may exist but be unreadable or unresolved here. A
+    # link is therefore classified before it is followed: the genuinely
+    # absent path keeps the empty expansion; the link whose target cannot
+    # be known marks the scan cut, never a quiet empty listing.
+    if os.path.islink(full):
+        try:
+            target = os.path.realpath(full)
+        except OSError:
+            return [_scan_cut(full)]
+
+        # A starting link is opened only where the scan is allowed to
+        # look: its canonical destination must sit in an authorised root.
+        # A destination elsewhere is refused, and one that cannot be
+        # resolved at all is uncertain, which is also a cut. Nothing
+        # under the root descends a link, so this is the only place a
+        # link can lead the walk anywhere.
+        if not _inside(target, (os.path.realpath(item)
+                                for item in scope.roots)):
+            return [_scan_cut(full)]
+
+        # The target of a link that resolves inside the roots is still
+        # not known until it can be opened: a link to a path that is
+        # absent there, or to one that cannot be opened, leaves the list
+        # unknown -- a cut, not an empty listing.
+        try:
+            mode = os.stat(target).st_mode
+        except OSError:
+            return [_scan_cut(full)]
+
+        if not stat.S_ISDIR(mode):
+            return []
+    else:
+        try:
+            mode = os.stat(full).st_mode
+        except FileNotFoundError:
+            return []
+        except OSError:
+            return [_scan_cut(full)]
+
+        if not stat.S_ISDIR(mode):
+            return []
 
     found = []
+    deadline = time.monotonic() + _SCAN_MAX_SECONDS
 
-    for directory, subdirectories, files in os.walk(full):
-        subdirectories[:] = [name for name in subdirectories if not name.startswith(".")]
+    # An explicit stack, so every entry is seen at the moment it arrives
+    # and the bounds below can stop the scan before the next directory is
+    # opened. os.walk is left behind for exactly that reason.
+    pending = [full]
+    visited = 0
 
-        for name in subdirectories + files:
-            if not patterns or any(fnmatch.fnmatch(name, pattern) for pattern in patterns):
+    while pending:
+        # The deadline is checked before each directory is opened, so even
+        # empty directories -- which list no entry to trip the check --
+        # cannot carry a walk past the bound.
+        if time.monotonic() > deadline:
+            return [_scan_cut(full)]
+
+        directory = pending.pop()
+        subdirectories, files = [], []
+
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    # The bounds are checked per entry, as it arrives: a
+                    # single directory of any size is cut mid-listing, and
+                    # the next directory is never opened past them.
+                    visited += 1
+
+                    if visited > _SCAN_MAX_ENTRIES \
+                            or time.monotonic() > deadline:
+                        return [_scan_cut(full)]
+
+                    # A stat that fails leaves the entry's kind unknown:
+                    # the list is incomplete, and an incomplete list is a
+                    # cut, not a file quietly counted as one or the other.
+                    try:
+                        is_dir = entry.is_dir(follow_symlinks=False)
+                    except OSError:
+                        return [_scan_cut(full)]
+
+                    if is_dir:
+                        # Hidden directories are not entered and not
+                        # matched, as the walk they replace pruned them;
+                        # hidden files stay matchable, as its listing kept
+                        # them.
+                        if not entry.name.startswith("."):
+                            subdirectories.append(entry.name)
+                    else:
+                        files.append(entry.name)
+        except OSError:
+            # The listing cannot be finished: the entries under this
+            # directory cannot be named, so the scan is cut, not shortened.
+            return [_scan_cut(full)]
+
+        for name in files:
+            if not patterns or any(fnmatch.fnmatch(name, pattern)
+                                   for pattern in patterns):
                 found.append(os.path.join(directory, name))
 
-                if len(found) >= 200:
-                    return found
+        for name in subdirectories:
+            if not patterns or any(fnmatch.fnmatch(name, pattern)
+                                   for pattern in patterns):
+                found.append(os.path.join(directory, name))
+
+            pending.append(os.path.join(directory, name))
+
+    # The deadline holds for the completed listing too: a walk that ended
+    # just past it took longer than a gate may spend, and its list is
+    # returned cut like any other that exceeded the bound.
+    if time.monotonic() > deadline:
+        return [_scan_cut(full)]
 
     return found
 
@@ -438,6 +1080,39 @@ def _writes_fed(argv) -> bool:
                    | _LAST_OPERAND_WRITERS for arg in rest))
 
     return False
+
+
+def _walked_consumed(argv) -> bool:
+    """Whether `argv`'s targets include the walked list rather than `mentioned`.
+
+    The loop adds `walked` (not `mentioned`) only for a stage that both enters
+    the run-time-destination branch and is fed. That is the only way the walk's
+    result can reach a verdict, so it is the only reason to run the walk at all.
+    Mirrors that branch exactly: change one, change both.
+    """
+    destinations = _shell_destinations(argv)
+    fed = _writes_fed(argv) or any("{}" in item for item in destinations)
+
+    if not fed:
+        return False
+
+    return _runtime_destination(argv, destinations)
+
+
+def _runtime_destination(argv, destinations=None) -> bool:
+    """Whether `argv` writes to a destination only known at run time.
+
+    The loop's entry into the run-time-destination branch: an opaque writer,
+    a destination holding `$` or `{}`, or a fed writer that names no file of
+    its own. The walked or mentioned list then stands in for what it could
+    touch. `destinations` is re-derived when left unset.
+    """
+    if destinations is None:
+        destinations = _shell_destinations(argv)
+
+    return _opaque(argv) or any("$" in item or "{}" in item
+                                for item in destinations) or (
+        _writes_fed(argv) and not destinations)
 
 
 _WORD_PATH = re.compile(r"[\w./-]*/[\w./-]+|[\w-]+\.[A-Za-z]\w{0,6}")
@@ -564,8 +1239,18 @@ def shell_write_targets(command: str, scope: RequestScope, cwd: str | None = Non
     # generated file the walk of the whole project met.
     mentioned = [path for argv in stages if Path(argv[0]).name not in ("cd", "pushd")
                  for token in argv[1:] for path in _expand_in(scope, token)]
-    walked = mentioned + [path for item in list(mentioned)
-                          for path in _children_matching(scope, item, patterns)]
+    # A walk names what a writer fed from a walk could write. It is the
+    # expensive step a command pays before it is authorised, so it runs only
+    # when its result can change the verdict -- i.e. some stage actually
+    # consumes the walked list (a writer fed by find/xargs, or an opaque
+    # writer whose destination it leaves to the walk). `ls /` and `grep -r x
+    # /usr` pay nothing: their stages write nothing, or what they write is
+    # already named. A cut walk names its directory in the list it returns;
+    # the caller refuses the command on it (scan_cut_refusal).
+    needs_walk = any(_walked_consumed(argv) for argv in stages)
+    walked = mentioned if not needs_walk else mentioned + [
+        path for item in list(mentioned)
+        for path in _children_matching(scope, item, patterns)]
     targets = []
 
     for argv in stages:
@@ -574,9 +1259,7 @@ def shell_write_targets(command: str, scope: RequestScope, cwd: str | None = Non
         targets += _copied_into(argv)
         fed = _writes_fed(argv) or any("{}" in item for item in destinations)
 
-        if _opaque(argv) or any("$" in item or "{}" in item
-                                for item in destinations) or (
-                _writes_fed(argv) and not destinations):
+        if _runtime_destination(argv, destinations):
             targets += walked if fed else mentioned
             targets += _WORD_PATH.findall(" ".join(argv[1:]))
 
@@ -748,10 +1431,36 @@ def shell_write_refusal(command: str, scope: RequestScope | None,
     command writes (shell_write_targets). Builds and tests name no sibling
     destination and pass.
     """
-    if scope is None or scope.broadened or not scope.anchors or not command:
+    judged = scope is not None and not scope.broadened and bool(scope.anchors)
+
+    if scope is None or not command:
         return ""
 
-    for target in shell_write_targets(command, scope, cwd):
+    targets = shell_write_targets(command, scope, cwd)
+
+    # An unfinished scan refuses the command whoever's scope it is: the
+    # writes cannot be named, so they cannot be judged, and a broadened or
+    # anchorless scope is not a scan that succeeded. The check stands
+    # before every judgement below, which such a scope may skip.
+    for target in targets:
+        cut = scan_cut_refusal(target)
+
+        if cut:
+            return cut
+
+    if not (judged or scope.prohibited):
+        return ""
+
+    for target in targets:
+        refusal = prohibited_write_refusal(scope, target)
+
+        if refusal:
+            return refusal + " A shell command is not a way around this."
+
+    if not judged:
+        return ""
+
+    for target in targets:
         refusal = sibling_write_refusal(scope, target)
 
         if refusal:

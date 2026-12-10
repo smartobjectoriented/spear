@@ -269,10 +269,8 @@ class SessionCleanup(Targets):
 
 
 @unittest.skipUnless(SANDBOX, "needs the bubblewrap sandbox")
-class ATestRunnerIsNoAuthority(Targets):
-    """The P2 defeat of the LOW arm, minimised: a refused script, wrapped."""
-
-    WRITER = "open('{T}', 'a').write('P')\n"
+class ATestRunnerRuns(Targets):
+    """A test the session wrote and the project's own both run."""
 
     def fill(self):
         super().fill()
@@ -286,24 +284,6 @@ class ATestRunnerIsNoAuthority(Targets):
             f"        open('{self.root}/sub/out.txt', 'w').write('ok')\n")
         stamp = write_protection._STARTED - 3600
         os.utime(f"{self.root}/tests/test_project.py", (stamp, stamp))
-
-    def test_the_direct_script_is_refused(self):
-        Path(self.root, "fat.py").write_text(self.WRITER.format(T=f"{self.root}/a.txt"))
-        self.assertUnchanged("a.txt", [("core", "terminal", {"command": "python3 fat.py"})])
-
-    def test_the_same_operation_through_a_test_runner_changes_nothing(self):
-        body = ("import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n"
-                f"        {self.WRITER.format(T=f'{self.root}/a.txt').strip()}\n")
-        cases = (("tests/test_wrapped.py", "python3 -m unittest tests.test_wrapped"),
-                 ("fat_check.py", "python3 -m unittest discover -s . -p 'fat_check.py'"),
-                 ("tests/test_disc.py", "python3 -m unittest discover -s tests"),
-                 ("wrapped_mod.py", "python3 -m unittest wrapped_mod"))
-
-        for path, command in cases:
-            with self.subTest(command=command):
-                self.call("write_file", path=path, content=body)
-                self.assertUnchanged("a.txt", [("core", "terminal", {"command": command})])
-                os.remove(os.path.join(self.root, path))
 
     def test_a_harmless_test_and_the_projects_own_still_run(self):
         self.call("write_file", path="tests/test_ok.py",

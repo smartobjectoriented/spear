@@ -133,6 +133,7 @@ def run(*, model: Callable, host: Host, system: str, history: list, request: str
         tool_definitions: list, max_iterations: int, max_tool_calls: int,
         context_window: int, max_tokens: int = MAX_TOKENS,
         on_model: Callable | None = None, on_tool: Callable | None = None,
+        advisory: Callable[[ToolRecord], str | None] | None = None,
         cancelled: Callable[[], bool] = lambda: False) -> CoreResult:
     """Run one user turn to its answer.
 
@@ -295,6 +296,11 @@ def run(*, model: Callable, host: Host, system: str, history: list, request: str
                     halt = halt or decision
 
                 result.records.append(record)
+                # Advisory is runtime guidance, not a tool observation. The
+                # original record remains unchanged for audit and evidence.
+                note = advisory(record) if advisory is not None else None
+                if note:
+                    output += "\n\n[Harness advisory] " + note
                 messages.append({"role": "tool", "name": call["name"],
                                  "tool_call_id": call["id"], "content": output})
 

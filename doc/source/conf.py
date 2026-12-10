@@ -70,11 +70,10 @@ copyright = u'2026, HEIG-VD/REDS'
 # |version| and |release|, also used in various other places throughout the
 # built documents.
 #
-# It is derived from the git release tag by the very same helper the scripts'
-# release banner uses (scripts/spearversion.sh), so the documentation never
-# has to be bumped by hand at release time. The helper falls back to its
-# SPEAR_VERSION_FALLBACK constant where the tree has no git metadata, which is
-# the case of the shallow checkout the documentation workflow builds from.
+# It comes from the very same helper the scripts' release banner uses
+# (scripts/spearversion.sh): its SPEAR_VERSION constant, or the git release tag
+# when that is as recent. The shallow checkout the documentation workflow
+# builds from has no tag, so the constant applies there.
 
 def _spear_version():
     helper = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'spearversion.sh'))

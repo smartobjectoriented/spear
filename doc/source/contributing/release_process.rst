@@ -73,12 +73,13 @@ scripts under ``scripts/docker``, ``spear-chat`` re-executes itself under
 
    [spear v0.3.0-rc1] spear-chat --reds --auto
 
-The version comes from ``scripts/spearversion.sh``, which reads the latest
-``v*`` release tag (``git describe``) and keeps only the base version: a tagged
-commit and development on top of ``v0.3.0-rc1`` both report ``0.3.0-rc1``;
-the ``-rcN`` suffix is kept.
-A tree without git metadata — a tarball, a container image — falls back to
-the ``SPEAR_VERSION_FALLBACK`` constant of that script.
+The version comes from ``scripts/spearversion.sh``. Its ``SPEAR_VERSION``
+constant is the version the tree is released as, set by the release commit
+before the tag is cut. The latest ``v*`` release tag (``git describe``) wins
+when it is at least as recent, with only its base version kept: a tagged commit
+and development on top of ``v0.3.0-rc1`` both report ``0.3.0-rc1``; the
+``-rcN`` suffix is kept. A tree without git metadata — a tarball, a container
+image — reports the constant.
 ``spearversion.sh`` can also be run on its own. The documentation derives its
 version from the same helper.
 
@@ -131,7 +132,7 @@ fast-forwarding.
 
    git checkout release/v0.2
    git cherry-pick <sha>          # or commit the fix directly
-   # bump SPEAR_VERSION_FALLBACK in scripts/spearversion.sh to 0.2.1
+   # bump SPEAR_VERSION in scripts/spearversion.sh to 0.2.1
 
    # optional: publish a candidate first
    git tag -a v0.2.1-rc1 -m "spear v0.2.1-rc1"
@@ -150,7 +151,7 @@ Cutting a new minor release (``vX.Y.0``)
 
 When ``main`` is ready for a new minor version, prepare it on ``main`` first (a
 commit carrying the ``CHANGELOG`` entry, the *Maintained versions* table and
-``SPEAR_VERSION_FALLBACK`` set to the version being cut), then branch off and
+``SPEAR_VERSION`` set to the version being cut), then branch off and
 tag:
 
 .. code-block:: sh
@@ -167,7 +168,7 @@ tag:
 The release notes are the version's ``CHANGELOG`` entry.
 
 A minor line may open with release candidates, as ``v0.3.0-rc1`` did. The
-release commit on ``main`` then sets ``SPEAR_VERSION_FALLBACK`` to the
+release commit on ``main`` then sets ``SPEAR_VERSION`` to the
 candidate (``0.3.0-rc1``) and its *Maintained versions* row to *Release
 candidate*; the branch is created the same way, and the tag and Release carry
 the candidate name, published as a pre-release:
@@ -193,12 +194,12 @@ drift silently otherwise):
   column of the line, and the *Status* column when a new minor line starts);
 * a ``CHANGELOG`` entry summarizing the release (same content as the GitHub
   Release notes, kept in the repository for offline reference);
-* ``SPEAR_VERSION_FALLBACK`` in ``scripts/spearversion.sh``, used only when the
-  tree carries no git metadata.
+* ``SPEAR_VERSION`` in ``scripts/spearversion.sh``, the version the tree
+  reports until a tag at least as recent is cut.
 
 Two version strings need **no** action: the entry points' release banner and
-the documentation version both derive from the release tag
-(``scripts/spearversion.sh``, reused by ``doc/source/conf.py``).
+the documentation version both come from
+``scripts/spearversion.sh``, reused by ``doc/source/conf.py``.
 
 Before tagging: check the tree
 ******************************
@@ -216,7 +217,7 @@ because an optional host (the remote embedding server) is unreachable is
 re-run once that host is back, not waved through.  The strict documentation
 build must be clean as well (:ref:`documentation`).
 
-Check ``SPEAR_VERSION_FALLBACK`` too: it must already read the version being
+Check ``SPEAR_VERSION`` too: it must already read the version being
 tagged, since the tagged tree is what a gitless copy reports. It appears twice
 in this page on purpose — bump it **in the release commit set** so the tag is
 right, and again when propagating to ``main`` so the next release does not

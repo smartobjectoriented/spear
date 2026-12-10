@@ -292,6 +292,9 @@ def handle_bang_command(cmd_line):
 
         return result
 
+    if cmd == "!gitlab":
+        return _handle_gitlab_command(arg)
+
     if cmd in ("!run", "!sh", "!exec"):
         if not arg:
             print(f"{C_ERR}Usage: !run <command>{C_RST}")
@@ -303,9 +306,125 @@ def handle_bang_command(cmd_line):
         return result
 
     print(f"{C_ERR}Unknown command: {cmd}{C_RST}")
-    print(f"Available: !read !ls !grep !find !edit !run !web")
+    print(f"Available: !read !ls !grep !find !edit !run !web !gitlab")
 
     return None
+
+
+def _handle_gitlab_command(arg):
+    """!gitlab status IID / !gitlab merge IID FULL_SHA [--skip-ci].
+
+    The same policy and the same handler the model's tools run through: the
+    offline, capability, turn and precondition gates all live in
+    `cli.tool_handlers`. The command is not a confirmation bypass: in ask
+    mode the handler still asks through `authorize_mutation`, exactly as a
+    model-driven call does.
+
+    `--skip-ci` is the operator-only explicit CI exception and is parsed
+    here, at operator input, into a separate handler keyword. It is not a
+    model-facing argument: the registry's `gitlab_mr_merge` spec carries no
+    such property, and the handler the model reaches never sees the flag.
+    """
+    words = arg.split()
+    usage = (f"{C_ERR}Usage: !gitlab status <iid>\n"
+             f"       !gitlab checks <iid>\n"
+             f"       !gitlab merge <iid> <full-40-hex-sha> [--skip-ci [--cancel-pending-ci=ID]]{C_RST}")
+
+    if not words:
+        print(usage)
+        return None
+
+    from cli import tool_handlers
+
+    action, *rest = words
+
+    if action == "checks" and len(rest) == 1:
+        iid = _gitlab_iid(rest[0])
+        if iid is None:
+            print(usage)
+            return None
+        result = tool_handlers._operator_gitlab_checks(iid)
+        print(result.text)
+        return result.text
+
+    if action == "status" and len(rest) == 1:
+        iid = _gitlab_iid(rest[0])
+
+        if iid is None:
+            print(usage)
+            return None
+
+        tool_use("GitLab", f"status !{iid}", color=C_TOOL)
+        result = tool_handlers._registered_gitlab_mr_status(
+            None, {"iid": iid})
+        print(result.text)
+
+        return result.text
+
+    if action == "merge" and len(rest) in (2, 3, 4):
+        skip_ci = False
+        cancel_id = None
+        if rest[-1].startswith("--cancel-pending-ci="):
+            cancel_id = _gitlab_iid(rest[-1].split("=", 1)[1])
+            if cancel_id is None:
+                print(usage)
+                return None
+            rest = rest[:-1]
+
+        if rest[-1] == "--skip-ci":
+            skip_ci = True
+            rest = rest[:-1]
+        if cancel_id is not None and not skip_ci:
+            print(usage)
+            return None
+
+        if len(rest) != 2:
+            print(usage)
+            return None
+
+        iid = _gitlab_iid(rest[0])
+        sha = rest[1].lower()
+
+        if iid is None or not re.fullmatch(r"[0-9a-f]{40}", sha):
+            print(usage)
+            return None
+
+        label = f"merge !{iid} {sha[:12]}…"
+
+        if skip_ci:
+            label += " --skip-ci"
+        if cancel_id is not None:
+            label += f" --cancel-pending-ci={cancel_id}"
+
+        tool_use("GitLab", label, color=C_TOOL)
+
+        # The same handler, the same policy, the same authorization: the
+        # command is not a way around any gate. In ask mode the handler still
+        # prompts through `authorize_mutation`; typing the command is not an
+        # approval, it is a request like any other. --skip-ci selects the
+        # operator-only exception handler, which passes the same gates and
+        # asks a prompt that says the exception out loud.
+        if skip_ci:
+            result = tool_handlers._registered_gitlab_mr_merge_skip_ci(
+                None, {"iid": iid, "expected_sha": sha},
+                cancel_pending_pipeline_id=cancel_id)
+        else:
+            result = tool_handlers._registered_gitlab_mr_merge(
+                None, {"iid": iid, "expected_sha": sha})
+
+        print(result.text)
+
+        return result.text
+
+    print(usage)
+    return None
+
+
+def _gitlab_iid(text):
+    if not re.fullmatch(r"[1-9][0-9]*", text or ""):
+        return None
+
+    return int(text)
 
 
 #: The slash commands, as the banner lists them and as Tab completes them:

@@ -60,7 +60,7 @@ def build_task_context_items(
     *, system_instructions, system_source, global_rules, project_rules,
     tool_guide, tool_guide_source,
     memories, skills, working_directory, working_state, retrieval,
-    retrieval_source,
+    retrieval_source, task_focus="",
 ):
     """Collect current prompt fragments with provenance in legacy render order."""
     specs = (
@@ -100,6 +100,12 @@ def build_task_context_items(
         truncatable=item_id != "system:answer-scope",
     ) for (item_id, layer, source, content, priority, protected, freshness, reason)
         in specs if content]
+    if task_focus:
+        items.append(ContextItem(
+            item_id="task:operator-focus", layer=ContextLayer.TASK_WORKING_STATE,
+            source="operator_task_focus", content=task_focus, priority=100,
+            protected=True, freshness=Freshness.CURRENT,
+            inclusion_reason="operator's current objective and advisory focus"))
     items.append(working_state_context_item(working_state))
 
     if retrieval:
@@ -625,8 +631,26 @@ def select_turn_context(*, user_input, turn_scope, binding, write, project_spec,
         out["coding_context"] = "".join(out[key] for key in ("global_rules", "project_rules",
                                                              "memories", "skills", "knowledge"))
 
-        if out["knowledge"] and on_core:
+        if on_core:
+            from harness import runtime_status
+
+            out["coding_context"] += runtime_status.HINT
+
+        if on_core and (out["knowledge"] or write):
+            # A new workspace must be able to learn its first fact. Proposals
+            # remain inert until reviewed by the operator.
             out["knowledge_door"] = workspace_knowledge.Door(store, workspace.workspace_id)
+        if on_core and write:
+            out["coding_context"] += (
+                "\n\n## Learning from this task\n"
+                "When a durable project fact or reusable build procedure is established "
+                "by concrete evidence, consider proposing it via "
+                "spear-knowledge propose '<JSON with kind, subject, statement, tags>'. "
+                "Include the conditions and relevant source path in the statement. "
+                "Do not record transient failures, guesses or secrets. Proposals are "
+                "not active knowledge until reviewed; no extra work is required "
+                "merely to produce a proposal.\n")
+        if out["knowledge"] and on_core:
             store.audit("knowledge_selected", {
                 "workspace": workspace.workspace_id, "phase": phase, "mode": known.mode,
                 "shown": [record.record_id for record in known.shown],

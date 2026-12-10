@@ -534,6 +534,7 @@ class TaskController:
             verdict = self._verify(context, agent_result, "bench")
 
             if (verdict is False
+                    and getattr(context, "contract_integration", None) is None
                     and context.working_state.current_round < context.max_model_rounds
                     and not context.cancellation.is_cancelled):
                 context.apply_state_event(

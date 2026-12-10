@@ -18,6 +18,8 @@ Infrastructure failures and missing exit status cannot pass.
 
 An explicit contract suppresses only auto-probed project commands.
 Configured project checks and other existing verification gates remain.
+A configured failure is reported, not an automatic invitation to repair
+unrelated code when a task contract is active.
 The contract result is displayed separately from generic verification:
 a scoped pass does not establish full project correctness. A failed,
 missing, stale or incomplete declared contract vetoes verified completion

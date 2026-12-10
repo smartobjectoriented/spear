@@ -37,7 +37,7 @@ class Backend(ScriptedBackend):
 
 
 class CoreTurn(unittest.TestCase):
-    def run_turn(self, raw_turns, *, write_requested=None, read_only=False, contract=None, project_commands=None):
+    def run_turn(self, raw_turns, *, write_requested=None, read_only=False, contract=None, project_commands=None, project_verifier=None):
         self.root = tempfile.mkdtemp()
         Path(self.root, "a.sh").write_text("#!/bin/sh\necho alpha\n")
         Path(self.root, "a.sh").chmod(0o755)
@@ -50,6 +50,7 @@ class CoreTurn(unittest.TestCase):
         context.tools = TOOLS
         context.project_root = self.root
         context.project_commands = project_commands
+        context.project_verifier = project_verifier
         if contract is not None:
             from runtime.task_contract_integration import attach_contract_integration
             attach_contract_integration(context, *contract)
@@ -105,6 +106,26 @@ class CoreTurn(unittest.TestCase):
         self.assertIn("TASK CONTRACT — FAILED", result.final_response)
         self.assertEqual(context.core_verdict.state, "UNVERIFIED")
         self.assertTrue(result.completion_deferred)
+
+    def test_configured_failure_reported_without_unrelated_repair(self):
+        from evidence.task_contract import CheckSpec
+        from runtime.task_contract_runner import CheckRun, CheckRunStatus, DeclaredCheck, TaskContractDeclaration
+        from evidence.project_build import ProjectCommands
+        declaration = TaskContractDeclaration("scope", (
+            DeclaredCheck(CheckSpec("accept", True, "specific behavior"), "acceptance"),))
+        calls = []
+        def project_verifier(command):
+            calls.append(command)
+            return "failed", "unrelated configured build failure"
+        result, context = self.run_turn([
+            turn("", call("p1", "patch", path="a.sh", old_string="alpha", new_string="beta")),
+            turn("Done.")], contract=(declaration, lambda _: CheckRun(CheckRunStatus.COMPLETED, exit_code=0)),
+            project_commands=ProjectCommands(build="make", source="projects.json"),
+            project_verifier=project_verifier)
+        self.assertEqual(calls, ["make"])
+        self.assertIn("TASK CONTRACT — VERIFIED", result.final_response)
+        self.assertEqual(context.core_verdict.state, "UNVERIFIED")
+        self.assertIn("project's own build failed", result.final_response)
 
     def test_contract_pass_is_scoped_not_generic_verification(self):
         from evidence.task_contract import CheckSpec

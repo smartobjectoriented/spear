@@ -777,7 +777,11 @@ class CodingCoreMixin:
             core, reason = run_pass(history, request, context.max_model_rounds,
                                     context.max_tool_actions)
             epoch, project, verdict = judge(core)
-            failed = repairable_failure(context, reason, project, verdict, breaker)
+            # A declared task contract does not waive configured failures,
+            # but it is not permission to repair an unrelated project build.
+            # Report the configured failure and let the operator decide.
+            failed = (None if getattr(context, "contract_integration", None) is not None
+                      else repairable_failure(context, reason, project, verdict, breaker))
             rounds = context.max_model_rounds - core.iterations
             calls = context.max_tool_actions - len(core.records)
 

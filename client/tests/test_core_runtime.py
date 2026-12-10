@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -37,12 +38,12 @@ class Backend(ScriptedBackend):
 
 
 class CoreTurn(unittest.TestCase):
-    def run_turn(self, raw_turns, *, write_requested=None, read_only=False, contract=None, project_commands=None, project_verifier=None, scope=None, retrieval=""):
+    def run_turn(self, raw_turns, *, write_requested=None, read_only=False, contract=None, project_commands=None, project_verifier=None, scope=None, retrieval="", trace=None):
         self.root = tempfile.mkdtemp()
         Path(self.root, "a.sh").write_text("#!/bin/sh\necho alpha\n")
         Path(self.root, "a.sh").chmod(0o755)
         backend = Backend(raw_turns)
-        context = make_context(backend, rounds=10, actions=10)
+        context = make_context(backend, rounds=10, actions=10, trace=trace)
         context.execution_core = "coding"
         if write_requested is not None:
             context._write_request = write_requested
@@ -108,6 +109,48 @@ class CoreTurn(unittest.TestCase):
                             for m in context.backend.requests))
         self.assertFalse(any("Objective review" in e for e in result.tool_log))
         self.assertIn("delta", Path(self.root, "a.sh").read_text())
+
+    def test_causal_review_observes_failure_change_success_without_changing_evidence(self):
+        from runtime.tracing import TraceEmitter, EventType
+        from tests.test_agent_runtime import MemoryRecorder
+        recorder = MemoryRecorder()
+        command = 'test "$(./a.sh)" = beta'
+        with patch.dict(os.environ, {"SPEAR_CAUSAL_REVIEW": "1"}):
+            result, context = self.run_turn([
+                turn("", call("before", "terminal", command=command)),
+                turn("", call("change", "patch", path="a.sh",
+                              old_string="alpha", new_string="beta")),
+                turn("", call("after", "terminal", command=command)),
+                turn("Done.")], write_requested=True, trace=TraceEmitter(recorder))
+        notices = [m for k, m in context.observer.notices if k == "causal_review"]
+        self.assertEqual([n["comparison"] for n in notices],
+                         ["initial_failure", "transition"])
+        self.assertEqual(notices[1]["previous_call_id"], "before")
+        self.assertEqual(notices[1]["exit_code"], 0)
+        self.assertGreater(notices[1]["generation_before"],
+                           notices[1]["previous_generation_after"])
+        self.assertTrue(any("not proof of a cause" in str(m)
+                            for m in context.backend.requests))
+        self.assertIn("Experimental reasoning", str(context.backend.requests[0]))
+        self.assertFalse(any("Causal review:" in e for e in result.tool_log))
+        self.assertEqual(len([e for e in recorder.events
+                              if e.event_type == EventType.CAUSAL_REVIEW]), 2)
+        self.assertTrue(result.did_modify)
+
+    def test_causal_review_read_only_and_opt_out(self):
+        turns = [turn("", call("a", "terminal", command="false")),
+                 turn("", call("b", "terminal", command="false")),
+                 turn("Diagnosed.")]
+        with patch.dict(os.environ, {"SPEAR_CAUSAL_REVIEW": "1"}):
+            result, context = self.run_turn(turns, read_only=True, write_requested=False)
+        self.assertFalse(result.did_modify)
+        self.assertEqual([m["comparison"] for k, m in context.observer.notices
+                          if k == "causal_review"], ["initial_failure", "repeated_failure"])
+        with patch.dict(os.environ, {"SPEAR_CAUSAL_REVIEW": "0"}):
+            result, context = self.run_turn(turns, read_only=True, write_requested=False)
+        self.assertFalse(any(k == "causal_review" for k, _ in context.observer.notices))
+        self.assertNotIn("Experimental reasoning", str(context.backend.requests[0]))
+        self.assertFalse(any("Causal review:" in str(m) for m in context.backend.requests))
 
     def test_selected_retrieval_reaches_coding_model_as_evidence(self):
         result, context = self.run_turn([turn("Done.")],

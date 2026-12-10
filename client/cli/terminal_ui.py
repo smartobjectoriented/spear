@@ -614,6 +614,9 @@ class CliRuntimeObserver:
         elif kind == "exploration_advisory":
             print(f"  {C_DIM}↪ strategy advisory: {metadata.get('actions')} actions "
                   f"without observed change or relevant successful verification{C_RST}")
+        elif kind == "causal_review":
+            print(f"  {C_DIM}↪ causal review: {metadata.get('comparison')}; "
+                  f"exit {metadata.get('exit_code')}; evaluating hypotheses{C_RST}")
         elif kind == "objective_review":
             print(f"  {C_DIM}↪ objective review: {metadata.get('total_actions')} actions; "
                   f"reassessing evidence and remaining uncertainty{C_RST}")

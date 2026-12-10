@@ -441,6 +441,7 @@ class CodingCoreMixin:
         exploration = None
         scope_monitor = None
         progress_review = None
+        causal_review = None
         pending_advisory = {}
 
         def take_advisory(item):
@@ -543,6 +544,20 @@ class CodingCoreMixin:
                         "failed_actions": review.failed_actions,
                         "outside_focus": review.outside_focus})
 
+            if causal_review is not None:
+                comparison_note = causal_review.observe(
+                    item, generation_before, context.working_state.mutation_generation)
+                if comparison_note is not None:
+                    previous = pending_advisory.get(item.call_id)
+                    note = comparison_note.diagnostic()
+                    pending_advisory[item.call_id] = (previous + "\n" + note
+                                                      if previous else note)
+                    metadata = comparison_note.metadata()
+                    context.observer.notice("causal_review", metadata)
+                    context.trace.emit(EventType.CAUSAL_REVIEW, context.task_id,
+                                       session_id=context.session_id,
+                                       action_id=envelope.action_id, metadata=metadata)
+
             ledger = cache.get("observation_ledger")
             if ledger is not None and item.metadata.get("observation_only"):
                 reminder = ledger.redirect()
@@ -583,11 +598,17 @@ class CodingCoreMixin:
         backend = context.backend
         scope = getattr(context, "task_scope", None)
         focus_note = scope.prompt_note() if scope is not None else ""
+        from runtime.session_replay import ReplayBackend
+        from runtime import causal_review as causal
+        replayed = isinstance(backend, ReplayBackend)
+        if not replayed and causal.enabled():
+            causal_review = causal.CausalReview()
         system = core_prompt.build(
             cwd=getattr(context, "project_root", "") or os.getcwd(),
             tool_names=names, model=getattr(backend, "model", None) or context.model or "",
             project_rules=context.coding_context + focus_note,
-            retrieved_context=getattr(context, "coding_retrieval", ""))
+            retrieved_context=getattr(context, "coding_retrieval", ""),
+            reasoning_guidance=causal.GUIDANCE if causal_review is not None else "")
         history, request = _core_history(context.conversation)
         host = context.coding_host(context, cache, record)
 
@@ -596,12 +617,9 @@ class CodingCoreMixin:
         streaming = ({"stop": lambda: context.cancellation.is_cancelled}
                      if getattr(backend, "streams_cancellably", False) else {})
 
-        from runtime.session_replay import ReplayBackend
-
         # The conditions this session runs under are read off the backend,
         # once: a replay carries its recording's validated window and cap,
         # a live backend none, and the process-wide cap stands for it.
-        replayed = isinstance(backend, ReplayBackend)
         if scope is not None and not replayed:
             from runtime.task_scope import ScopeMonitor
             scope_monitor = ScopeMonitor(scope)

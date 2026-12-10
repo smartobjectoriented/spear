@@ -179,6 +179,10 @@ Permissions and execution
    * - ``/budget N`` · ``/budget N <request>`` · ``/budget off``
      - lower that limit to N for every following turn, or for one request
        only (the local supervisor's ``max_tool_calls``)
+   * - ``SPEAR_CAUSAL_REVIEW``
+     - experimental reasoning guidance and bounded comparisons of observed
+       command exit results in live coding turns (default 1, 0 disables).
+       Advisory only; does not change permissions or verification.
    * - ``SPEAR_EVIDENCE_REDIRECTS``
      - number of advisory reminders about repeated unchanged observations
        per turn (default 2, 0 disables). Repeated reads and searches still

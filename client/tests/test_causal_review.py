@@ -79,6 +79,23 @@ class CausalReviewTests(unittest.TestCase):
         note = review.observe(record("b", 0), 1, 1)
         self.assertEqual(note.previous.call_id, "a")
 
+    def test_masked_zero_does_not_replace_negative_baseline(self):
+        review = CausalReview()
+        review.observe(record("a"), 0, 0)
+        masked = record("b", 0, command="make | tail -10")
+        masked.result = '{"output":"error", "hint":"exit_code 0 here is the status of the last pipeline command"}'
+        note = review.observe(masked, 0, 0)
+        self.assertEqual(note.kind, "inconclusive_status")
+        self.assertIn("Do not use it as a successful", note.diagnostic())
+        self.assertEqual(review.observe(record("c", 0), 1, 1).previous.call_id, "a")
+
+    def test_trailing_echo_status_is_inconclusive(self):
+        review = CausalReview()
+        note = review.observe(record("a", 0, command='make; echo "EXIT: $?"'), 0, 0)
+        self.assertEqual(note.kind, "inconclusive_status")
+        self.assertEqual(len(review._seen), 0)
+        self.assertIsNone(review.observe(record("b", 0, command='echo "a; b"'), 0, 0))
+
     def test_bounded_history_and_advisories(self):
         review = CausalReview(capacity=2, max_initial=1, max_repeated=1,
                               max_transitions=1)

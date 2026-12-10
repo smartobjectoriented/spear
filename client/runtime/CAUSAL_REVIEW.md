@@ -14,13 +14,16 @@ the causal trace. The trace links the original call IDs and exit codes
 with observed mutation generations and the comparison category.
 
 The monitor gives at most two initial-failure, three repeated-failure
-and eight exit-transition advisories per turn, with a 64-identity LRU.
+eight exit-transition and two ambiguous-status advisories per turn, with a 64-identity LRU.
 These are limits on advice, not on actions. The original tool response,
 permissions, tool budgets, and verification verdicts are unchanged.
 No extra model call is made. Replay turns do not receive H6 prompt
 guidance or advisories. Set SPEAR_CAUSAL_REVIEW=0 before starting the
 session to disable H6 guidance and monitoring.
 
+Known masked-success hints and trailing status-print/fallback patterns are
+treated as inconclusive and do not replace a baseline. This is a heuristic,
+not a complete shell parser; prefer direct checks that preserve the real exit.
 A nonzero exit is not necessarily a failure of the task (e.g. grep with
 no matches or an intentional negative test). A zero exit is not proof of
 the intended behavior. Identical exit codes do not prove identical

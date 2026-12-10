@@ -6,13 +6,16 @@ effects, not the complete filesystem or environment. Never change verification.
 from collections import OrderedDict
 from dataclasses import dataclass
 import os
+import json
+import shlex
 
 GUIDANCE = (
     "For a nontrivial failure, reason experimentally: establish the baseline and "
     "the relevant acceptance check; identify competing causal hypotheses and "
     "predict what would distinguish them. Prefer the smallest informative probe "
     "and vary one factor when feasible. Reuse project rules, skills, retrieval "
-    "and verified knowledge before guessing build commands. Rerun the same "
+    "and verified knowledge before guessing build commands. Preserve the actual "
+    "check exit status: avoid a trailing echo or a pipeline that hides failure. Rerun the same "
     "relevant check after a change; distinguish observations from inferences, "
     "consider confounders (environment, generated artifacts, concurrent changes), "
     "and state what remains uncertain. Do not mistake an exit code for proof of "
@@ -22,6 +25,29 @@ GUIDANCE = (
 
 def enabled():
     return os.environ.get("SPEAR_CAUSAL_REVIEW", "1") != "0"
+
+
+def possibly_masked(item):
+    """Recognize known ambiguous zero statuses, not a full shell parser."""
+    if item.exit_code != 0:
+        return False
+    try:
+        hint = json.loads(item.result).get("hint", "")
+    except (ValueError, AttributeError):
+        hint = ""
+    if isinstance(hint, str) and hint.startswith("exit_code 0 here"):
+        return True
+    # A trailing status print can make the outer command succeed even when
+    # the experiment failed. Treat it conservatively as inconclusive.
+    try:
+        lexer = shlex.shlex(item.command or "", posix=True, punctuation_chars=";&|")
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return False
+    separators = [i for i, token in enumerate(tokens) if token in (";", "||")]
+    return bool(separators and separators[-1] + 1 < len(tokens)
+                and tokens[separators[-1] + 1] in ("echo", "printf", "true"))
 
 
 @dataclass(frozen=True)
@@ -59,6 +85,12 @@ class Comparison:
 
     def diagnostic(self):
         c, p = self.current, self.previous
+        if self.kind == "inconclusive_status":
+            return ("Causal review: shell exit 0 may belong to a trailing print, "
+                    "fallback or output filter rather than the intended check. "
+                    "Do not use it as a successful experimental observation. "
+                    "If relevant, rerun the check directly or preserve its exit "
+                    "status explicitly; inspect the actual diagnostic.")
         if p is None:
             return (f"Causal review: observed command exit {c.exit_code}. If this failure "
                     "matters to the objective, identify the first relevant failing stage, "
@@ -87,7 +119,7 @@ class CausalReview:
     def __init__(self, capacity=64, max_initial=2, max_repeated=3, max_transitions=8):
         self.capacity = max(1, capacity)
         self.limits = {"initial_failure": max_initial, "repeated_failure": max_repeated,
-                       "transition": max_transitions}
+                       "transition": max_transitions, "inconclusive_status": 2}
         self.counts = dict.fromkeys(self.limits, 0)
         self._seen = OrderedDict()
 
@@ -104,6 +136,12 @@ class CausalReview:
             return None
         current = Observation(item.call_id, code, before, after,
                               meta.get("causal_env_key"))
+        if possibly_masked(item):
+            kind = "inconclusive_status"
+            if self.counts[kind] >= self.limits[kind]:
+                return None
+            self.counts[kind] += 1
+            return Comparison(kind, current)
         previous, last_repeat = self._seen.pop(key, (None, None))
         kind = None
         if previous is None and code != 0:

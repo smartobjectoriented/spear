@@ -137,7 +137,7 @@ class ToolExposurePolicy:
                        r"(?:code|files?|repository|repo|tree|workspace|project)))?")
     _TASK_NOUN = (r"(?:pass|task|review|investigation|analysis|audit|mode|session|"
                   r"turn|run|inspection|access|question|request|look|check|"
-                  r"exploration|survey|diagnosis|assessment|answer)e?s?")
+                  r"exploration|survey|diagnosis|assessment|answer)")
     _READ_ONLY_INTENT = re.compile(
         r"\b(?:be|stay|remain|keep\s+(?:it|this|everything)|work|act|operate|"
         r"proceed|strictly|purely|only)\s+read[-\s]only\b"

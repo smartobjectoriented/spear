@@ -83,7 +83,9 @@ class ToolExposureTests(unittest.TestCase):
                           "fetch https://nvlpubs.nist.gov/nistpubs/IR/x.pdf",
                           "read this page and summarise it",
                           "explain the architecture",
-                          "correct main.py"):
+                          "correct main.py",
+                          "Implement the monitor; do not limit genuine read-only tasks.",
+                          "Implement H2.1; read-only tasks must be exempt."):
             view = self.policy.select(self.registry, AgentRole.MAIN,
                                       objective=objective, web_enabled=True)
             self.assertIn("search_internet", view.names, objective)

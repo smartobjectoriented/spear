@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch, Mock
 
 from cli.task_contract_input import parse_contract
-from runtime.task_contract_runner import CheckRunStatus
+from task.task_contract_runner import CheckRunStatus
 from harness.tool_primitives import ToolResult
 
 

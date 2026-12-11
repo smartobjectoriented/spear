@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from typing import Callable
 
 from harness.checkpoint import Checkpoint, CheckpointManager
-from runtime.result_store import ResultStore
+from state.result_store import ResultStore
 
 
 def _digest(value: bytes | None) -> str | None:

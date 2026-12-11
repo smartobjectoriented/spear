@@ -13,8 +13,8 @@ import shutil
 import tempfile
 import unittest
 
-from runtime import work_phase
-from runtime.work_phase import GapItem, Phase, WorkPhaseLedger
+from task import work_phase
+from task.work_phase import GapItem, Phase, WorkPhaseLedger
 
 
 #: A fictional document, and the two provisions this suite plans against.

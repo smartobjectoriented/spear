@@ -9,8 +9,8 @@ from typing import Mapping, Sequence
 
 from runtime.budgets import BudgetExceeded, BudgetKind, BudgetManager
 from models.model_backend import ConversationMessage, StopReason, TextBlock
-from runtime.tracing import EventStatus, EventType
-from runtime.working_state import PlanStepStatus, StateEventType, StateSource
+from state.tracing import EventStatus, EventType
+from task.working_state import PlanStepStatus, StateEventType, StateSource
 
 
 @dataclass(frozen=True)
@@ -188,8 +188,8 @@ class PlanningService:
             metadata={"step_count": len(steps), "raw_content_recorded": False},
         )
 
-        from runtime.agent_runtime import AgentRuntime
-        from runtime.session_store import SessionEventType
+        from agent.integration.agent_runtime import AgentRuntime
+        from state.session_store import SessionEventType
 
         AgentRuntime.persist_session_event(
             context, SessionEventType.PLAN_RECORDED,

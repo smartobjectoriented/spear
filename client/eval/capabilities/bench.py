@@ -112,7 +112,7 @@ def discovery_bench(url, name):
 
 def latency_bench():
     from harness import capability_gateway as gw
-    from harness import mcp_provider
+    from harness.mcp import mcp_provider
 
     server = str(HERE.parent.parent / "tests" / "mcp_fixture_server.py")
     rows = {key: [] for key in ("connect+list", "cached list", "describe", "invoke")}

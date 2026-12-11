@@ -20,9 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from runtime import agent_verification
+from evidence import agent_verification
 from normative.requirement_set import Disposition, Requirement, RequirementSet
-from runtime.work_phase import WorkPhaseLedger
+from task.work_phase import WorkPhaseLedger
 
 SOURCE = "src/link/handshake.c"
 HANDLE = "std-0a1b2c3d4e5f"

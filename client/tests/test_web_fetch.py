@@ -11,8 +11,8 @@ from unittest.mock import MagicMock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from harness import web_fetch  # noqa: E402
-from harness.web_fetch import FetchRefused, fetch                     # noqa: E402
+from harness.web import web_fetch  # noqa: E402
+from harness.web.web_fetch import FetchRefused, fetch                     # noqa: E402
 
 
 def resolver(address):

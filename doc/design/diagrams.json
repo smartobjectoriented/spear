@@ -1,0 +1,2591 @@
+[
+  [
+    "Overview",
+    "SPEAR at a glance",
+    "Engineering reasoning, controlled action and evidence remain separate.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Operator",
+        "CLI or authenticated bridge",
+        "control"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Task controller",
+        "Classify request; select context",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Model + coding loop",
+        "Propose next action",
+        "model"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Answer / handoff",
+        "Evidence-qualified outcome",
+        "evidence"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Context sources",
+        "Rules, skills, history, RAG",
+        "data"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Normative runtime",
+        "Bound standards; cited provisions",
+        "norm"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "SpearHost",
+        "Policy, tools and monitoring",
+        "control"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Evidence plane",
+        "Observed effects; final-state checks",
+        "evidence"
+      ],
+      [
+        "i",
+        1,
+        2,
+        "Public Web",
+        "Native search and fetch",
+        "data"
+      ],
+      [
+        "j",
+        2,
+        2,
+        "Workspace + sandbox",
+        "Read, edit, build, test",
+        "data"
+      ],
+      [
+        "k",
+        3,
+        2,
+        "Persistent state",
+        "Trace, results, checkpoints",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "e",
+        "b"
+      ],
+      [
+        "b",
+        "f"
+      ],
+      [
+        "c",
+        "g"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "i",
+        "g"
+      ],
+      [
+        "g",
+        "j"
+      ],
+      [
+        "h",
+        "k"
+      ]
+    ],
+    "The model proposes; the harness enforces boundaries. Normative and implementation evidence have different authority."
+  ],
+  [
+    "Infrastructure",
+    "SPEAR infrastructure",
+    "Control clients, execution paths and independent evidence sources.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Operator / ChatGPT",
+        "CLI; MCP bridge; local supervisor",
+        "control"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Request routing",
+        "TaskController + answer_scope",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Model endpoint",
+        "OpenAI-compatible coding; provider-neutral normative",
+        "model"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Outcome",
+        "Answer, change, verification or blocker",
+        "evidence"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Workspace context",
+        "Rules, skills, knowledge, history, RAG",
+        "data"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Coding / normative / MIXED",
+        "Coding core; AgentRuntime; orchestration",
+        "control"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Tool Execution Host",
+        "Authorization, observation, advisory feedback",
+        "control"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Completion",
+        "Implementation and normative verdicts",
+        "evidence"
+      ],
+      [
+        "i",
+        0,
+        2,
+        "Licensed standards",
+        "Authoritative provisions",
+        "norm"
+      ],
+      [
+        "j",
+        1,
+        2,
+        "External capabilities",
+        "MCP stdio; knowledge; Web tools",
+        "data"
+      ],
+      [
+        "k",
+        2,
+        2,
+        "Execution environment",
+        "Workspace; Bubblewrap; resource limits",
+        "data"
+      ],
+      [
+        "l",
+        3,
+        2,
+        "State and audit",
+        "Sessions; results; trace; learning",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "b",
+        "f"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "h",
+        "d"
+      ],
+      [
+        "i",
+        "f"
+      ],
+      [
+        "j",
+        "g"
+      ],
+      [
+        "g",
+        "k"
+      ],
+      [
+        "h",
+        "l"
+      ],
+      [
+        "f",
+        "c"
+      ]
+    ],
+    "The runtime calls the model and dispatches its proposals. Web reads use the controller network; shell commands use the sandbox."
+  ],
+  [
+    "Deployment",
+    "Deployment and trust boundaries",
+    "The inference host is separate from the operator-side execution environment.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "ChatGPT / MCP client",
+        "Optional remote supervision",
+        "control"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Secure bridge tunnel",
+        "Authenticated session control",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "SPEAR Client",
+        "spear-chat / source snapshot",
+        "control"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "SPEAR Server",
+        "llama-server :8010; GPU",
+        "model"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Local supervisor",
+        "Finite plans; optional reviewer",
+        "control"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Loopback bridge",
+        "Session I/O; audit; events",
+        "control"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Runtime + sandbox",
+        "Model calls; local tool execution",
+        "data"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Embedding worker",
+        "Index-time document chunks via SSH",
+        "model"
+      ],
+      [
+        "i",
+        1,
+        2,
+        "State volume",
+        "Audit; history; supervisor journal",
+        "evidence"
+      ],
+      [
+        "j",
+        2,
+        2,
+        "Mounted project trees",
+        "Corpus index; local query embedding",
+        "data"
+      ],
+      [
+        "k",
+        3,
+        2,
+        "Public Internet",
+        "Controller Web; sandbox network",
+        "data"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "c",
+        "g"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "f",
+        "i"
+      ],
+      [
+        "g",
+        "j"
+      ],
+      [
+        "g",
+        "k"
+      ]
+    ],
+    "Remote inference commonly uses the local :8082 tunnel to :8010. Source-backed sessions do not hot-reload code."
+  ],
+  [
+    "Requests",
+    "Request routing",
+    "Classification and binding determine the execution path.",
+    [
+      [
+        "a",
+        1,
+        0,
+        "Current request",
+        "answer_scope; standard binding",
+        "control"
+      ],
+      [
+        "b",
+        0,
+        1,
+        "GENERAL / IMPLEMENTATION",
+        "Unbound coding path",
+        "control"
+      ],
+      [
+        "c",
+        1,
+        1,
+        "NORMATIVE",
+        "Bound standard question",
+        "norm"
+      ],
+      [
+        "d",
+        2,
+        1,
+        "MIXED",
+        "Bound implementation change",
+        "norm"
+      ],
+      [
+        "e",
+        0,
+        2,
+        "Coding core + SpearHost",
+        "Admitted tools; current observations",
+        "control"
+      ],
+      [
+        "f",
+        1,
+        2,
+        "AgentRuntime",
+        "Standard tools; provision records; guards",
+        "norm"
+      ],
+      [
+        "g",
+        2,
+        2,
+        "Normative pre-pass",
+        "Constraint packet and coverage",
+        "norm"
+      ],
+      [
+        "h",
+        0,
+        3,
+        "Implementation verdict",
+        "Canonical effects and checks",
+        "evidence"
+      ],
+      [
+        "i",
+        1,
+        3,
+        "Cited answer / withheld",
+        "Authority and answer guards",
+        "evidence"
+      ],
+      [
+        "j",
+        2,
+        3,
+        "Coding + post-check",
+        "Final-source adjudication; composite verdict",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "a",
+        "c"
+      ],
+      [
+        "a",
+        "d"
+      ],
+      [
+        "b",
+        "e"
+      ],
+      [
+        "c",
+        "f"
+      ],
+      [
+        "d",
+        "g"
+      ],
+      [
+        "e",
+        "h"
+      ],
+      [
+        "f",
+        "i"
+      ],
+      [
+        "g",
+        "j"
+      ]
+    ],
+    "A bound non-MIXED change follows the normative workflow. Self-improvement is not a fifth execution path."
+  ],
+  [
+    "Final_architecture",
+    "Runtime component map",
+    "Module ownership and the flow of control and observations.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Application",
+        "cli/rag_chat.py; bridge; operator",
+        "control"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "TaskController",
+        "Class, binding, lifecycle",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Context selection",
+        "context/; turn_context.py; RAG",
+        "data"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Model backend",
+        "models/; inference transport",
+        "model"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Normative runtime",
+        "AgentRuntime; ContextEngine",
+        "norm"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Coding integration",
+        "agent/integration/; callbacks",
+        "control"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Coding core",
+        "agent/loop.py; dispatch; guardrails",
+        "model"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Advisory feedback",
+        "exploration/ + learning/",
+        "control"
+      ],
+      [
+        "i",
+        0,
+        2,
+        "MIXED orchestration",
+        "Constraints; post-check",
+        "norm"
+      ],
+      [
+        "j",
+        1,
+        2,
+        "Tool Execution Host",
+        "Authorization; target policy; evidence",
+        "control"
+      ],
+      [
+        "k",
+        2,
+        2,
+        "Tool execution",
+        "File tools; sandbox; native Web",
+        "data"
+      ],
+      [
+        "l",
+        3,
+        2,
+        "Finalization + state",
+        "completion/; state/; evidence/",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "b",
+        "f"
+      ],
+      [
+        "c",
+        "g"
+      ],
+      [
+        "d",
+        "g"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "f",
+        "j"
+      ],
+      [
+        "i",
+        "j"
+      ],
+      [
+        "j",
+        "k"
+      ],
+      [
+        "k",
+        "l"
+      ],
+      [
+        "h",
+        "l"
+      ]
+    ],
+    "Feedback is advisory unless an explicit guard or budget enforces a stop. Explorer/Reviewer are separate optional roles."
+  ],
+  [
+    "Architecture_dark",
+    "Harness architecture and assurance",
+    "Current responsibilities; not a claim of a new security audit.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Default execution",
+        "Coding core or normative runtime",
+        "control"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Control plane",
+        "SpearHost; ToolRouter; tool exposure",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Hard boundaries",
+        "Capabilities; credentials; target policy",
+        "norm"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Execution",
+        "Bubblewrap; resource limits; Web controller",
+        "data"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Context + model",
+        "Rules; retrieval; history; model calls",
+        "model"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Advisory monitors",
+        "Progress; exploration; scope; causal review",
+        "control"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Enforced stops",
+        "Budgets; refusal breaker; cancellation",
+        "norm"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Canonical evidence",
+        "Effects; command status; verification",
+        "evidence"
+      ],
+      [
+        "i",
+        0,
+        2,
+        "Optional orchestration",
+        "Normative Explorer / Reviewer",
+        "model"
+      ],
+      [
+        "j",
+        1,
+        2,
+        "Optional learning trials",
+        "Trajectory recall; explicit oracle trials",
+        "control"
+      ],
+      [
+        "k",
+        2,
+        2,
+        "Persistence",
+        "Checkpoints; result store; trace",
+        "evidence"
+      ],
+      [
+        "l",
+        3,
+        2,
+        "Verdict",
+        "Final-state evidence, not model claims",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "d",
+        "h"
+      ],
+      [
+        "h",
+        "l"
+      ],
+      [
+        "k",
+        "l"
+      ],
+      [
+        "j",
+        "f"
+      ]
+    ],
+    "The advisory layer is not an authorization layer. Historical audit measurements do not validate new code."
+  ],
+  [
+    "Harness",
+    "Tool execution harness",
+    "Separate the decision, boundary, execution and observation layers.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Proposed call",
+        "Model tool schema + arguments",
+        "model"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Tool exposure / router",
+        "Role, read-only intent, capability gates",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "SpearHost",
+        "Resolve paths; target and command policy",
+        "control"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Decision",
+        "Authorize, confirm or refuse",
+        "norm"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Host commands",
+        "spear-status; knowledge; capability",
+        "data"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "File operations",
+        "Read/write/delete; protected paths",
+        "data"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "CommandRunner",
+        "Workspace; execution profile; Bubblewrap",
+        "data"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Native Web",
+        "Search/fetch through controller",
+        "data"
+      ],
+      [
+        "i",
+        1,
+        2,
+        "Observed effects",
+        "Mutation/checkpoint; command result",
+        "evidence"
+      ],
+      [
+        "j",
+        2,
+        2,
+        "Tool record + trace",
+        "Status, exit, paths; redaction",
+        "evidence"
+      ],
+      [
+        "k",
+        3,
+        2,
+        "Return to loop",
+        "Result + separate advisory",
+        "control"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "c",
+        "f"
+      ],
+      [
+        "c",
+        "g"
+      ],
+      [
+        "d",
+        "h"
+      ],
+      [
+        "f",
+        "i"
+      ],
+      [
+        "g",
+        "j"
+      ],
+      [
+        "i",
+        "j"
+      ],
+      [
+        "j",
+        "k"
+      ],
+      [
+        "h",
+        "k"
+      ],
+      [
+        "b",
+        "e"
+      ]
+    ],
+    "Host commands are not shell commands. Native Web is not a sandboxed terminal invocation."
+  ],
+  [
+    "Security",
+    "Security and authorization",
+    "Modes grant capabilities; target and credential protections remain separate.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "SAFE",
+        "Read-only; no shell network",
+        "norm"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "ASK",
+        "Confirm sensitive operations",
+        "norm"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "AUTO",
+        "Granted writes/network; no routine confirmation",
+        "norm"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Session restrictions",
+        "Read-only intent; offline; explicit budgets",
+        "norm"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "ToolRouter",
+        "Role and mode gates",
+        "control"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Target / command policy",
+        "Protected paths; command classification",
+        "control"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Workspace / host read",
+        "Authorized writes; eligible outside RO",
+        "control"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Credential protection",
+        "Refuse reads; mask stores; redact audit",
+        "norm"
+      ],
+      [
+        "i",
+        1,
+        2,
+        "Execute",
+        "File tool, host command or sandbox",
+        "data"
+      ],
+      [
+        "j",
+        2,
+        2,
+        "Refuse / confirm",
+        "Explicit reason; no silent downgrade",
+        "norm"
+      ],
+      [
+        "k",
+        3,
+        2,
+        "Refusal breaker",
+        "Repeated refused operation; enforced stop",
+        "control"
+      ]
+    ],
+    [
+      [
+        "a",
+        "e"
+      ],
+      [
+        "b",
+        "f"
+      ],
+      [
+        "c",
+        "g"
+      ],
+      [
+        "d",
+        "h"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "f",
+        "i"
+      ],
+      [
+        "g",
+        "j"
+      ],
+      [
+        "j",
+        "k"
+      ]
+    ],
+    "AUTO may report task-focus deviations rather than enforce them; it does not authorize credential access or unrestricted writes."
+  ],
+  [
+    "Sandbox",
+    "Sandbox filesystem and process boundaries",
+    "Shell execution is confined independently of model reasoning.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "CommandRunner",
+        "Classify; choose execution profile",
+        "control"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Systemd scope",
+        "Or delegated container cgroup",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Bubblewrap",
+        "User/PID/IPC/UTS/net namespaces",
+        "norm"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "prlimit + command",
+        "Limits inside sandbox",
+        "data"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Workspace roots",
+        "Bind RW or RO by profile",
+        "data"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Outside workdir",
+        "Eligible host path mounted RO",
+        "data"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Session scratch /tmp",
+        "Per-session bind; tmpfs fallback",
+        "data"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "System filesystem",
+        "Minimal /dev, /proc, sealed /etc, RO /usr",
+        "data"
+      ],
+      [
+        "i",
+        1,
+        2,
+        "Credentials",
+        "Protected stores masked / refused",
+        "norm"
+      ],
+      [
+        "j",
+        2,
+        2,
+        "Network namespace",
+        "slirp only when authorized",
+        "norm"
+      ],
+      [
+        "k",
+        3,
+        2,
+        "Observed result",
+        "Exit, stdout/stderr, affected paths",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "f",
+        "i"
+      ],
+      [
+        "c",
+        "g"
+      ],
+      [
+        "g",
+        "j"
+      ],
+      [
+        "d",
+        "h"
+      ],
+      [
+        "h",
+        "k"
+      ]
+    ],
+    "No unrestricted host filesystem mount. A missing remembered CWD can fall back to the workspace with a notice."
+  ],
+  [
+    "Network",
+    "Network paths",
+    "Controller Web tools and sandboxed command networking are distinct.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Native Web call",
+        "search_internet / fetch_url",
+        "model"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Controller policy",
+        "Network enabled; public URL checks for fetch",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Search / fetch",
+        "DDGS or configured Brave; bounded HTTP(S)",
+        "data"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Source result",
+        "URLs, snippets or extracted text",
+        "evidence"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Terminal call",
+        "Command policy; network capability",
+        "model"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Bubblewrap",
+        "Unshare net; child waits on release",
+        "norm"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Pin and verify",
+        "netns inode/type; owning userns; pidfd",
+        "norm"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "slirp4netns",
+        "Attach; wait ready; release child",
+        "data"
+      ],
+      [
+        "i",
+        1,
+        2,
+        "Offline / refused",
+        "No network when disabled",
+        "norm"
+      ],
+      [
+        "j",
+        2,
+        2,
+        "Failure path",
+        "Fail closed if attachment fails",
+        "norm"
+      ],
+      [
+        "k",
+        3,
+        2,
+        "Command network",
+        "DNS/TLS; host loopback blocked",
+        "data"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "f",
+        "i"
+      ],
+      [
+        "g",
+        "j"
+      ],
+      [
+        "h",
+        "k"
+      ]
+    ],
+    "Successful native fetch does not establish that DNS works inside the terminal sandbox."
+  ],
+  [
+    "Cgroup",
+    "Resource control",
+    "Kernel enforcement is distinct from model token and tool budgets.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Python controller",
+        "Outside per-command scope",
+        "control"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "SystemdScopeRunner",
+        "Transient spear-tool scope",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Bubblewrap + prlimit",
+        "Command and descendants",
+        "data"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Kernel limits",
+        "Memory, swap, tasks, CPU",
+        "norm"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Container runtime",
+        "Delegated resource control",
+        "control"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Container-wide cgroup",
+        "No per-command systemd scope",
+        "norm"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Default limits",
+        "6 GiB memory; 0 swap; 256 tasks; 800% CPU",
+        "norm"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Cleanup / timeout",
+        "Terminate scope or delegated process path",
+        "control"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "d",
+        "h"
+      ]
+    ],
+    "Defaults are from DEFAULT_CGROUP_LIMITS; older measurements at other limits are historical."
+  ],
+  [
+    "Layout",
+    "Source and state layout",
+    "Separate source, installed image, runtime snapshot and persistent state.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "client/agent + task",
+        "Coding core; task controller",
+        "control"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "client/harness + context",
+        "Policy; sandbox; tools; selection",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "client/normative + evidence",
+        "Standards; evidence; verification",
+        "norm"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "client/models + retrieval",
+        "Inference adapters; indexing",
+        "model"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "cli/ + bridge/ + supervisor/",
+        "REPL; remote sessions; plans",
+        "control"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "docker/ + scripts/",
+        "Image, launcher, tunnel, snapshot",
+        "data"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "server/ + llama.cpp-next/",
+        "Inference host; model runtime",
+        "model"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "doc/ + tests/",
+        "Sphinx, diagrams, validation",
+        "data"
+      ],
+      [
+        "i",
+        0,
+        2,
+        "/opt/spear/client",
+        "Installed image code",
+        "data"
+      ],
+      [
+        "j",
+        1,
+        2,
+        "/tmp/spear-app/<hash>",
+        "Source-backed immutable session snapshot",
+        "data"
+      ],
+      [
+        "k",
+        2,
+        2,
+        "/state (configured)",
+        "Audit, history, knowledge, bridge, supervisor",
+        "evidence"
+      ],
+      [
+        "l",
+        3,
+        2,
+        "experiments/",
+        "Historical experiments; not runtime",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "e"
+      ],
+      [
+        "b",
+        "f"
+      ],
+      [
+        "c",
+        "g"
+      ],
+      [
+        "d",
+        "h"
+      ],
+      [
+        "f",
+        "j"
+      ],
+      [
+        "e",
+        "i"
+      ],
+      [
+        "g",
+        "k"
+      ],
+      [
+        "h",
+        "l"
+      ]
+    ],
+    "Paths vary by deployment. Source edits are not automatically installed in the image or an already-running session."
+  ],
+  [
+    "Testing",
+    "Validation and evidence",
+    "Distinguish deterministic tests, live model experiments and documentation builds.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Deterministic tests",
+        "Scripted backends; policy and evidence",
+        "evidence"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Integration checks",
+        "Sandbox, network, cgroup; opt-in prerequisites",
+        "evidence"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Live model trials",
+        "Fixed task, snapshot, context and sampling",
+        "model"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Sphinx build",
+        "Strict warnings; figure and link checks",
+        "evidence"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Temporary state",
+        "No operator-state mutation",
+        "norm"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Observed execution",
+        "Exit status and relevant outputs",
+        "evidence"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Acceptance oracle",
+        "Correctness first; then cost and progress",
+        "norm"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Recorded outcome",
+        "Pass, fail, incomplete; explicit limitations",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "e"
+      ],
+      [
+        "b",
+        "f"
+      ],
+      [
+        "c",
+        "g"
+      ],
+      [
+        "d",
+        "h"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "g",
+        "h"
+      ]
+    ],
+    "A test count or successful tool status is not proof of semantic correctness. Live A/B trials require repeated runs."
+  ],
+  [
+    "Workflow",
+    "Bound-session engineering workflow",
+    "The normative work phases are not the unbound coding loop.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "INVESTIGATE",
+        "Read authoritative source and implementation",
+        "norm"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "PLAN",
+        "Requirement ledger; targets; checks",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "EDIT",
+        "Write gate and planned items",
+        "data"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "TEST",
+        "Relevant validation on changed state",
+        "evidence"
+      ],
+      [
+        "e",
+        1,
+        1,
+        "Replan when needed",
+        "Recorded failed validation; revised plan",
+        "control"
+      ],
+      [
+        "f",
+        2,
+        1,
+        "REVIEW",
+        "Report from ledger and current evidence",
+        "evidence"
+      ],
+      [
+        "g",
+        3,
+        1,
+        "Final outcome",
+        "Grounded verdict or unresolved blocker",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "d",
+        "g"
+      ],
+      [
+        "e",
+        "b"
+      ],
+      [
+        "c",
+        "f"
+      ],
+      [
+        "f",
+        "g"
+      ]
+    ],
+    "The phase gates apply to the bound-session workflow. MIXED uses its own pre-pass, coding pass and post-check."
+  ],
+  [
+    "Evidence",
+    "Evidence and authority",
+    "Normative claims and implementation observations are not interchangeable.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Bound standard",
+        "Document and revision",
+        "norm"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Standard tools",
+        "Search, fetch, structure, cite",
+        "norm"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Provision records",
+        "Identity, force, condition, citation",
+        "norm"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Normative guards",
+        "Grounded answer or withheld claim",
+        "evidence"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Current implementation",
+        "Source, tool outputs, observed changes",
+        "data"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Canonical tool records",
+        "Status, effects, exit and verification",
+        "evidence"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Final-state checks",
+        "Current generation; relevant predicates",
+        "evidence"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Implementation verdict",
+        "Verified, unverified or no change",
+        "evidence"
+      ],
+      [
+        "i",
+        1,
+        2,
+        "Prior history / RAG",
+        "Leads, not current observations",
+        "data"
+      ],
+      [
+        "j",
+        2,
+        2,
+        "MIXED adjudication",
+        "Constraint packet + final evidence",
+        "norm"
+      ],
+      [
+        "k",
+        3,
+        2,
+        "Composite verdict",
+        "Compliance only when demonstrated",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "i",
+        "j"
+      ],
+      [
+        "g",
+        "j"
+      ],
+      [
+        "j",
+        "k"
+      ],
+      [
+        "h",
+        "k"
+      ]
+    ],
+    "A cited provision establishes normative force; a tool result establishes only what was actually observed."
+  ],
+  [
+    "Mixed",
+    "MIXED orchestration",
+    "A change requested in the terms of a bound standard.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Request + binding",
+        "Named change and standard",
+        "control"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Normative pre-pass",
+        "Read-only standard tools",
+        "norm"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Constraint packet",
+        "Applicability, coverage, provisions",
+        "norm"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Coding pass",
+        "SpearHost; admitted coding tools",
+        "control"
+      ],
+      [
+        "e",
+        1,
+        1,
+        "Incomplete coverage",
+        "Explicit unresolved constraints",
+        "norm"
+      ],
+      [
+        "f",
+        2,
+        1,
+        "Post-check",
+        "Deterministic providers; final source",
+        "evidence"
+      ],
+      [
+        "g",
+        3,
+        1,
+        "Composite verdict",
+        "Implementation + normative status",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "c",
+        "e"
+      ],
+      [
+        "f",
+        "g"
+      ],
+      [
+        "d",
+        "f"
+      ]
+    ],
+    "An implementation success cannot substitute for normative evidence; incomplete proof yields NOT_DEMONSTRATED."
+  ],
+  [
+    "Exploration",
+    "Exploration and feedback",
+    "The coding loop selects actions; monitoring observes signals and returns advice.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Current objective",
+        "Request; selected history/RAG; rules",
+        "data"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Model call",
+        "agent/loop.py: run()",
+        "model"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "Tool proposal",
+        "Schema, arguments; deduplication",
+        "model"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "SpearHost / dispatch",
+        "Authorization and execution",
+        "control"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Next model call",
+        "Result plus separate advisory",
+        "model"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Advisory aggregation",
+        "pending_advisory; objective guidance",
+        "control"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Monitor suite",
+        "Progress, exploration, scope, causal",
+        "control"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Canonical record",
+        "Raw result; status; effects; generation",
+        "evidence"
+      ],
+      [
+        "i",
+        0,
+        2,
+        "Final answer / stop",
+        "Model completion or enforced bound",
+        "evidence"
+      ],
+      [
+        "j",
+        1,
+        2,
+        "Hard stops",
+        "Refusal guard; budgets; cancellation",
+        "norm"
+      ],
+      [
+        "k",
+        2,
+        2,
+        "Trajectory / strategy",
+        "Historical guidance; explicit oracle trials",
+        "control"
+      ],
+      [
+        "l",
+        3,
+        2,
+        "Completion evidence",
+        "Finalization; trace; acceptance",
+        "evidence"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "d",
+        "h"
+      ],
+      [
+        "h",
+        "g"
+      ],
+      [
+        "g",
+        "f"
+      ],
+      [
+        "f",
+        "e"
+      ],
+      [
+        "e",
+        "b"
+      ],
+      [
+        "e",
+        "i"
+      ],
+      [
+        "j",
+        "i"
+      ],
+      [
+        "k",
+        "g"
+      ],
+      [
+        "h",
+        "l"
+      ]
+    ],
+    "Monitors observe the same record; they do not choose actions. Hard stops are separate. Completion uses recorded evidence."
+  ],
+  [
+    "Supervision",
+    "Session bridge and local supervisor",
+    "External orchestration is distinct from the inner coding loop.",
+    [
+      [
+        "a",
+        0,
+        0,
+        "Operator / ChatGPT",
+        "Explicit session or plan request",
+        "control"
+      ],
+      [
+        "b",
+        1,
+        0,
+        "Authenticated bridge",
+        "Start/send/wait; read audit; interrupt",
+        "control"
+      ],
+      [
+        "c",
+        2,
+        0,
+        "SPEAR worker session",
+        "Image or source-backed snapshot",
+        "model"
+      ],
+      [
+        "d",
+        3,
+        0,
+        "Completed turn",
+        "Console; transcript; tool results",
+        "evidence"
+      ],
+      [
+        "e",
+        0,
+        1,
+        "Local supervisor",
+        "Finite operator-authored plan",
+        "control"
+      ],
+      [
+        "f",
+        1,
+        1,
+        "Dispatch / wait",
+        "One work item at a time",
+        "control"
+      ],
+      [
+        "g",
+        2,
+        1,
+        "Acceptance decision",
+        "Predicate; manual or optional local reviewer",
+        "norm"
+      ],
+      [
+        "h",
+        3,
+        1,
+        "Durable journal",
+        "State, item outcome, stop reason",
+        "evidence"
+      ],
+      [
+        "i",
+        1,
+        2,
+        "Next item",
+        "Only if accepted",
+        "control"
+      ],
+      [
+        "j",
+        2,
+        2,
+        "Blocked / rejected",
+        "Stop or await operator decision",
+        "norm"
+      ]
+    ],
+    [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "c",
+        "d"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "f",
+        "b"
+      ],
+      [
+        "d",
+        "h"
+      ],
+      [
+        "h",
+        "g"
+      ],
+      [
+        "g",
+        "j"
+      ],
+      [
+        "g",
+        "i"
+      ],
+      [
+        "i",
+        "f"
+      ]
+    ],
+    "A turn-finished event is not by itself a guarantee of automatic ChatGPT continuation. Local plans are finite and explicitly authorized."
+  ],
+  [
+    "Source_architecture",
+    "SPEAR source architecture",
+    "Implemented package boundaries: one directory per functional block.",
+    [
+      [
+        "cli",
+        0,
+        0,
+        "Interactive CLI",
+        "cli/",
+        "control"
+      ],
+      [
+        "task",
+        1,
+        0,
+        "Task Controller",
+        "task/",
+        "control"
+      ],
+      [
+        "context",
+        2,
+        0,
+        "Context Selection",
+        "context/",
+        "control"
+      ],
+      [
+        "retrieval",
+        3,
+        0,
+        "Retrieval / RAG",
+        "retrieval/",
+        "data"
+      ],
+      [
+        "deploy",
+        4,
+        0,
+        "Deployment Adapter",
+        "deploy/",
+        "data"
+      ],
+      [
+        "bridge",
+        0,
+        1,
+        "Session Bridge",
+        "bridge/",
+        "control"
+      ],
+      [
+        "classification",
+        1,
+        1,
+        "Request Classification",
+        "task/classification/",
+        "control"
+      ],
+      [
+        "agent",
+        2,
+        1,
+        "Coding Core",
+        "agent/",
+        "control"
+      ],
+      [
+        "normative",
+        3,
+        1,
+        "Normative Runtime",
+        "normative/",
+        "norm"
+      ],
+      [
+        "mixed",
+        4,
+        1,
+        "Mixed Orchestration",
+        "normative/mixed/",
+        "norm"
+      ],
+      [
+        "supervisor",
+        0,
+        2,
+        "Local Supervisor",
+        "supervisor/",
+        "control"
+      ],
+      [
+        "exploration",
+        1,
+        2,
+        "Exploration",
+        "exploration/",
+        "data"
+      ],
+      [
+        "runtime",
+        2,
+        2,
+        "Runtime Services",
+        "runtime/",
+        "control"
+      ],
+      [
+        "models",
+        3,
+        2,
+        "Model Backend",
+        "models/",
+        "model"
+      ],
+      [
+        "inference",
+        4,
+        2,
+        "Inference Service",
+        "server/inference/",
+        "model"
+      ],
+      [
+        "learning",
+        0,
+        3,
+        "Learning",
+        "learning/",
+        "evidence"
+      ],
+      [
+        "harness",
+        1,
+        3,
+        "Tool Execution Host",
+        "harness/",
+        "control"
+      ],
+      [
+        "sandbox",
+        2,
+        3,
+        "Workspace & Sandbox",
+        "harness/sandbox/",
+        "data"
+      ],
+      [
+        "web",
+        3,
+        3,
+        "Native Web Tools",
+        "harness/web/",
+        "data"
+      ],
+      [
+        "mcp",
+        4,
+        3,
+        "External MCP",
+        "harness/mcp/",
+        "data"
+      ],
+      [
+        "state",
+        0,
+        4,
+        "Persistent State",
+        "state/",
+        "evidence"
+      ],
+      [
+        "completion",
+        1,
+        4,
+        "Completion / Finalization",
+        "completion/",
+        "evidence"
+      ],
+      [
+        "evidence",
+        2,
+        4,
+        "Verification & Evidence",
+        "evidence/",
+        "evidence"
+      ],
+      [
+        "safeguards",
+        3,
+        4,
+        "Enforced Safeguards",
+        "harness/safeguards/",
+        "norm"
+      ],
+      [
+        "standard",
+        4,
+        4,
+        "Standards",
+        "standard/",
+        "norm"
+      ],
+      [
+        "training",
+        0,
+        5,
+        "Offline Training",
+        "training/",
+        "model"
+      ],
+      [
+        "embedding",
+        4,
+        5,
+        "Embedding Worker",
+        "server/embed/",
+        "model"
+      ]
+    ],
+    [],
+    "Package map, not a call graph. Paths are relative to client/ except server/. Experimental 03C is not enabled."
+  ]
+]

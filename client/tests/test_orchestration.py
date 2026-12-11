@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from runtime.agent_roles import explorer_role
-from runtime.agent_context import AgentContext
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_roles import explorer_role
+from agent.integration.agent_context import AgentContext
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.cancellation import CancellationScope, CancellationSource
 from runtime.compaction import CompactionPolicy
 from context.context_engine import ContextEngine, ContextItem, ContextLayer, Freshness
@@ -17,13 +17,13 @@ from runtime.orchestration import (
     ExplorationPolicy, ExplorationRequest, ExplorationService,
     ExplorationStatus,
 )
-from runtime.session_store import (
+from state.session_store import (
     FileSessionStore, SessionConfiguration, SessionEventType, SessionHandle,
     new_session_id,
 )
 from harness.tool_router import ToolResultEnvelope, ToolResultStatus
-from runtime.tracing import EventType, TraceEmitter
-from runtime.working_state import WorkingState
+from state.tracing import EventType, TraceEmitter
+from task.working_state import WorkingState
 
 
 class Recorder:

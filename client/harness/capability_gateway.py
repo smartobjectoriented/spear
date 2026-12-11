@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from harness import capabilities as cap
-from runtime.tracing import EventStatus, EventType
+from state.tracing import EventStatus, EventType
 
 COMMAND = "spear-capability"
 

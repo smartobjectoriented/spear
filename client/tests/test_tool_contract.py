@@ -28,7 +28,7 @@ def production_views():
     """The coding views SPEAR builds, for every role and turn shape."""
     sys.argv = sys.argv[:1]
     from cli import tool_routing
-    from runtime.agent_roles import AgentRole
+    from agent.integration.agent_roles import AgentRole
     from harness.tool_exposure import ToolExposurePolicy
 
     policy = ToolExposurePolicy()
@@ -37,8 +37,10 @@ def production_views():
         for objective in ("fix the build so the symlink survives a clean",
                           "which file defines add, without editing files"):
             for retrieval in (True, False):
-                yield policy.select(tool_routing.TOOL_REGISTRY, role, objective=objective,
-                                    toolset="coding", retrieval_available=retrieval)
+                for online in (True, False):
+                    yield policy.select(tool_routing.TOOL_REGISTRY, role, objective=objective,
+                                        toolset="coding", retrieval_available=retrieval,
+                                        web_enabled=online)
 
 
 def definitions(view):
@@ -116,6 +118,8 @@ class EachHandlerReadsEveryDeclaredArgument(unittest.TestCase):
         "write_file": {"path": "b.txt", "content": "z\n"},
         "delete_file": {"path": "c.txt", "reason": "obsolete"},
         "terminal": {"command": "pwd", "timeout": 5, "workdir": "sub"},
+        "search_internet": {"query": "technical docs"},
+        "fetch_url": {"url": "https://example.org/", "pages": "1-2"},
     }
 
     def setUp(self):
@@ -124,6 +128,11 @@ class EachHandlerReadsEveryDeclaredArgument(unittest.TestCase):
         for name in ("a.txt", "c.txt"):
             Path(self.root, name).write_text("x\n")
         self.host = BashHost(self.root)
+        def web(name, args):
+            for key in dispatch.ARGUMENTS[name]:
+                args.get(key)
+            return "public source", "ok"
+        self.host.web = web
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)

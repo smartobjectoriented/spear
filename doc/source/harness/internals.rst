@@ -91,3 +91,19 @@ or through the :term:`MIXED` orchestration when they ask for a change in the
 standard's terms. On the normative runtime, planning is deterministic and
 conservative; Explorer, Reviewer and reviewer repair are disabled unless the
 caller explicitly enables them.
+
+Coding-loop observation and supervision
+=======================================
+
+``agent/integration/agent_core_turn.py`` owns the integration between the coding loop and
+SpearHost, including the current objective, evidence record callback,
+progress/exploration advisories from ``exploration/`` and causal, trajectory
+and strategy guidance from ``learning/``.
+The model chooses the next call; deterministic observation does not prove
+semantic relevance. See :doc:`/harness/exploration` for module-level
+ownership and the controlled experimental protocol.
+
+The bridge and local supervisor are external to that loop. The supervisor
+dispatches work items and consumes completed-turn evidence; it is not
+the experimental Explorer or Reviewer role of the normative runtime.
+See :doc:`/using/supervision`.

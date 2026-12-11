@@ -11,10 +11,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from cli import session_workspace, tool_handlers
-from runtime.progress_monitor import action_fingerprint
+from exploration.progress_monitor import action_fingerprint
 from harness.tool_registry import native_tool_specs
 from harness.tool_primitives import ExecutionMode
-from harness.workspace import Workspace
+from harness.sandbox.workspace import Workspace
 
 
 FILE = "/home/operator/soo/so3/doc/source/user_space.rst"

@@ -773,7 +773,7 @@ def source_fingerprint(root: str) -> str:
     """
     import subprocess
 
-    from evidence.completion import generated_path
+    from completion.verdict import generated_path
 
     digest = hashlib.sha256()
 

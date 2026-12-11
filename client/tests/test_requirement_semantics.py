@@ -26,9 +26,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from normative import requirement_set
-from runtime import work_phase
+from task import work_phase
 from normative.requirement_set import Disposition, Requirement, RequirementSet
-from runtime.work_phase import WorkPhaseLedger
+from task.work_phase import WorkPhaseLedger
 
 SOURCE = "src/link/handshake.c"
 OTHER = "src/link/device.c"

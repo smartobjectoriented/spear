@@ -17,14 +17,14 @@ Glossary
 
    Coding core
       The standalone tool-calling loop that runs implementation requests, with
-      exactly six tools: ``read_file``, ``search_files``, ``patch``,
-      ``write_file``, ``delete_file`` and ``terminal``. It decides what to try
+      six filesystem/terminal tools: ``read_file``, ``search_files``, ``patch``,
+      ``write_file``, ``delete_file`` and ``terminal``, plus ``search_internet``
+      and ``fetch_url`` when admitted. It decides what to try
       next; it neither authorizes its own calls nor judges its own result.
 
    SpearHost
       The control plane the coding core runs against: every read, write and
-      command it asks for is authorized, resolved inside the workspace,
-      confined, checkpointed and audited here.
+      command it asks for is authorized and audited here; mutations are checked against writable roots and checkpointed where applicable. Eligible host reads and controller Web reads have their own boundaries.
 
    Control plane
       Everything that decides what a call may do and records what it did:

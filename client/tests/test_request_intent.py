@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from context import request_intent
+from task.classification import request_intent
 
 
 class Backend:
@@ -71,7 +71,7 @@ class TheFloorIsNeverLowered(unittest.TestCase):
 
 class InTheLoop(unittest.TestCase):
     def test_the_verb_list_being_silent_is_what_triggers_the_call(self):
-        from runtime import agent_notes
+        from agent.integration import agent_notes
 
         context = SimpleNamespace(backend=Backend("WRITE"), judge_intent=True,
                                   budget_manager=None,
@@ -84,7 +84,7 @@ class InTheLoop(unittest.TestCase):
         self.assertEqual(len(context.backend.calls), 1)
 
     def test_a_recognised_verb_costs_no_call_at_all(self):
-        from runtime import agent_notes
+        from agent.integration import agent_notes
 
         context = SimpleNamespace(backend=Backend("ASK"), judge_intent=True,
                                   budget_manager=None,
@@ -94,7 +94,7 @@ class InTheLoop(unittest.TestCase):
         self.assertEqual(context.backend.calls, [])
 
     def test_the_answer_is_decided_once_per_turn(self):
-        from runtime import agent_notes
+        from agent.integration import agent_notes
 
         context = SimpleNamespace(backend=Backend("WRITE"), judge_intent=True,
                                   budget_manager=None,
@@ -111,7 +111,7 @@ class AWriteVerbUsedAsANoun(unittest.TestCase):
     """"the GIC register write" names a thing; it asks for nothing."""
 
     def setUp(self):
-        from runtime.agent_notes import is_write_request
+        from agent.integration.agent_notes import is_write_request
 
         self.is_write = is_write_request
 

@@ -11,9 +11,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from harness.command_policy import CommandPolicy
+from harness.safeguards.command_policy import CommandPolicy
 from harness.tool_primitives import CommandClassification, ExecutionMode
-from harness.workspace import Workspace
+from harness.sandbox.workspace import Workspace
 from cli import session_workspace, terminal_ui, tool_handlers
 
 

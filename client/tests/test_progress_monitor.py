@@ -1,6 +1,6 @@
 import unittest
 
-from runtime.progress_monitor import ProgressMonitor, action_fingerprint, read_evidence
+from exploration.progress_monitor import ProgressMonitor, action_fingerprint, read_evidence
 
 
 class ProgressMonitorTests(unittest.TestCase):

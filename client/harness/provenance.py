@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 import threading
 
-from harness import target_policy
+from harness.safeguards import target_policy
 
 # A walk of a whole build tree is a few hundred thousand entries; past this
 # the root is left out of the inventory and nothing in it counts as created.

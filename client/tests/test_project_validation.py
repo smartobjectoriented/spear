@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from evidence import completion
-from evidence.completion import Evidence, ProjectValidationEvidence
+from completion import verdict as completion
+from completion.verdict import Evidence, ProjectValidationEvidence
 from evidence.project_build import ProjectCommands
 
 COMMANDS = ProjectCommands(build="cmake --build build", test="ctest --test-dir build",

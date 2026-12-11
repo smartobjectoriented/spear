@@ -10,8 +10,8 @@ from unittest.mock import MagicMock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
-from harness.command_policy import AuthorizationResult, CommandPolicy, ToolPolicy
-from harness.resource_control import ExecutionProfile
+from harness.safeguards.command_policy import AuthorizationResult, CommandPolicy, ToolPolicy
+from harness.sandbox.resource_control import ExecutionProfile
 from harness.tool_primitives import (
     Capability,
     CommandClassification,
@@ -19,7 +19,7 @@ from harness.tool_primitives import (
     ExecutionMode,
 )
 from harness.sandbox import BubblewrapSandbox
-from harness.workspace import Workspace
+from harness.sandbox.workspace import Workspace
 
 
 class SafeModeReadOnlyShellTests(unittest.TestCase):
@@ -194,7 +194,7 @@ class CommandPolicyTests(unittest.TestCase):
         SAFE refuses that capability, so each of these false positives cost a
         read-only session the command, and the model a round retrying it.
         """
-        from harness.command_policy import Capability
+        from harness.safeguards.command_policy import Capability
 
         for command in ("ls a 2>/dev/null; ls b",
                         "ls a 2>&1 | head",
@@ -213,7 +213,7 @@ class CommandPolicyTests(unittest.TestCase):
 
     def test_git_in_a_script_is_judged_like_git_alone(self):
         """A history change needs write wherever it sits in the command."""
-        from harness.command_policy import Capability
+        from harness.safeguards.command_policy import Capability
 
         for command in ("ls; git commit -am x", "true && git reset --hard",
                         "git status && git add a", "git -C sub checkout main; ls",
@@ -237,7 +237,7 @@ class CommandPolicyTests(unittest.TestCase):
 
     def test_a_loop_is_as_privileged_as_its_body(self):
         """A reserved word is not a program, and hides none either."""
-        from harness.command_policy import Capability
+        from harness.safeguards.command_policy import Capability
 
         for command in ("for f in a.c b.c; do echo == $f; grep -n rtdm $f; done",
                         "for f in $(grep -l x *.c | tr -d ' '); do g=${f%.c}; "
@@ -1282,7 +1282,7 @@ class ObserveCommandsTests(unittest.TestCase):
 
     def test_declared_observer_runs_in_safe(self):
         import importlib
-        import harness.command_policy as module
+        import harness.safeguards.command_policy as module
 
         previous = os.environ.get("SPEAR_OBSERVE_COMMANDS")
         os.environ["SPEAR_OBSERVE_COMMANDS"] = "so3-run, ib-query"
@@ -1306,7 +1306,7 @@ class ObserveCommandsTests(unittest.TestCase):
             importlib.reload(module)
 
     def test_names_with_shell_syntax_are_ignored(self):
-        import harness.command_policy as module
+        import harness.safeguards.command_policy as module
 
         previous = os.environ.get("SPEAR_OBSERVE_COMMANDS")
         os.environ["SPEAR_OBSERVE_COMMANDS"] = "ok-tool;rm -rf"

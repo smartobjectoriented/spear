@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 
 from models.model_backend import ConversationMessage, TextBlock
-from runtime.result_store import ResultStore
-from runtime.session_store import (
+from state.result_store import ResultStore
+from state.session_store import (
     FileSessionStore, SessionCompatibilityError, SessionConfiguration,
     SessionSnapshot, new_session_id, restore_session,
 )
@@ -31,7 +31,7 @@ from tests.standard_extraction_fixture import (
     extraction_pdf_bytes, legacy_canonical_units,
 )
 from harness.tool_registry import ToolRegistry
-from runtime.working_state import WorkingState
+from task.working_state import WorkingState
 
 
 SID, REV = "SYNTH-STD", "R1"

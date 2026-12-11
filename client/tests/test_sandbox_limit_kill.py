@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 from agent import tools as coding_tools
 from agent.host import CommandOutcome
-from harness.resource_control import DEFAULT_CGROUP_LIMITS, CgroupLimits
+from harness.sandbox.resource_control import DEFAULT_CGROUP_LIMITS, CgroupLimits
 from harness.sandbox import BubblewrapSandbox
 
 

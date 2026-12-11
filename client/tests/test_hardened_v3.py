@@ -20,8 +20,9 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from harness import control_overrides, control_plane, provenance, target_policy, write_protection
-from harness.command_policy import CommandClassification, CommandPolicy
+from harness.safeguards import control_overrides, target_policy, write_protection
+from harness import control_plane, provenance
+from harness.safeguards.command_policy import CommandClassification, CommandPolicy
 from tests.test_protected_targets import Targets, fingerprint
 from tests.test_spear_envelope import SANDBOX
 

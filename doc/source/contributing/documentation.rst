@@ -21,9 +21,11 @@ Layout
        <section>/*.rst              the chapters, one directory per section
        _static/theme_overrides.css  small readability overrides
        img/
-         spear.drawio               every diagram, one page each (source)
-         SPEAR-<Page>.drawio.png    the pages exported for the HTML build
-         261008_SPEAR_Overview.png  the overview figure, a standalone image
+         spear.drawio               editable pages generated from the spec
+         SPEAR-<Page>.svg           vector figures used by the manual
+     design/diagrams.json           canonical detailed diagram specifications
+     design/architecture_overview.svg  canonical hand-laid-out overview
+     design/generate_diagrams.py    deterministic renderer and freshness check
 
 ``doc/build/`` is generated: never edit it, never index it.
 
@@ -37,7 +39,7 @@ Writing a page
 * Every page carries a label (``.. _name:`` above its title), so a reference
   to it can be a ``:ref:`` that breaks the build if its target disappears.
 * Cross-references are absolute (``:doc:`/harness/sandbox```), and so are
-  image paths (``/img/SPEAR-Layout.drawio.png``): a relative reference changes
+  image paths (``/img/SPEAR-Layout.svg``): a relative reference changes
   meaning with the directory of the page that writes it.
 * ``index.rst`` follows the shared landing page: the logotype, one hidden
   numbered toctree, a centred title, and sections that list ``:ref:`` links.
@@ -53,7 +55,7 @@ Building
    $ make latexpdf             # -> build/latex/SPEAR.pdf
    $ xdg-open build/html/index.html
 
-Sphinx and the RTD theme come from the system Python (``/usr/bin/sphinx-build``),
+Sphinx and the RTD theme normally come from the system Python (``/usr/bin/sphinx-build``),
 not from the ``client/`` virtualenv, which carries only the application's
 runtime dependencies.  ``doc/requirements.txt`` lists the toolchain for anyone
 who prefers an isolated environment:
@@ -103,72 +105,44 @@ by hand (:ref:`release_process`).
 Diagrams
 ********
 
-``source/img/spear.drawio`` is the source of every diagram but the overview,
-and is edited directly in draw.io or the VS Code extension.  Each page the
-documentation uses is exported to ``SPEAR-<Page>.drawio.png`` (one file per
-page, named after the page), and the exported PNG is committed next to the
-``.drawio`` in the same change.  The overview figure of the introduction is a
-standalone raster image, not exported from ``spear.drawio``, and is replaced as
-a whole.
-
-Export with the drawio snap.  The snap is confined: it cannot read ``/opt``
-nor any hidden directory in ``$HOME`` (``~/.cache`` included), so the file is
-staged under ``~/snap/drawio/common`` and the PNG copied back:
+The architecture figures are defined in ``doc/design/diagrams.json``.
+Each page has a title, subtitle, typed boxes, grid positions, directed edges
+and a scope note. The renderer produces both the editable multipage
+``source/img/spear.drawio`` and the matching SVG figures. This keeps the
+diagram source and Sphinx output synchronized without a GUI or a font
+installation. The old PNG exports are superseded by the SVG figures.
 
 .. code-block:: console
 
-   $ cd doc/source/img
-   $ mkdir -p ~/snap/drawio/common/x && cp spear.drawio ~/snap/drawio/common/x/
-   $ xvfb-run -a drawio -x -f png --scale 1.5 --border 10 -p 6 \
-         -o ~/snap/drawio/common/x/SPEAR-Layout.drawio.png \
-         ~/snap/drawio/common/x/spear.drawio --no-sandbox --disable-gpu
-   $ cp ~/snap/drawio/common/x/SPEAR-Layout.drawio.png .
+   $ python3 doc/design/generate_diagrams.py
+   $ python3 doc/design/generate_diagrams.py --check
+   $ python3 doc/design/check_docs.py
 
-``-p`` is the 1-based page index, in the order of the pages in
-``spear.drawio``:
+Edit the JSON specification and regenerate both formats in the same change.
+The draw.io pages remain editable for inspection and design exploration;
+transfer any manual changes back into the canonical specification before
+regenerating. Check the rendered diagrams in the Sphinx HTML output.
+The offline preflight checks XML, freshness, explicit references, toctree reachability and basic diagram geometry. It does not replace the strict Sphinx build or establish semantic accuracy.
+The optional LaTeX/PDF build may require an SVG converter on the build host.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 10 40 10 40
+The pages cover the overview, infrastructure, deployment, request routing,
+runtime components, harness, security, sandbox, network, resources, source
+layout, testing, bound workflow, evidence, MIXED, exploration and supervision.
+The old standalone raster overview is retained as a historical asset but is
+not used as the current architecture.
+The opening Architecture illustration,
+``SPEAR-Architecture-Illustration-01.png``, is the approved generated raster
+image. Its 27 functional directory labels were checked against the actual
+source package map. It is not regenerated by the diagram renderer.
+The technical overview ``SPEAR-Architecture-01.svg`` is copied from the
+canonical vector source ``doc/design/architecture_overview.svg`` by that
+renderer and remains in the Source architecture section. The detailed
+package map remains editable in the multipage draw.io file. The earlier
+``SPEAR-Architecture-Illustration.png`` is retained as a historical asset.
+The raster illustration is explanatory; the technical diagrams and source
+code are authoritative for exact control flows.
 
-   * - ``-p``
-     - Page
-     - ``-p``
-     - Page
-   * - 1
-     - Harness
-     - 8
-     - Architecture_dark
-   * - 2
-     - Security
-     - 9
-     - Workflow
-   * - 3
-     - Sandbox
-     - 10
-     - Evidence
-   * - 4
-     - Network
-     - 11
-     - Final_architecture
-   * - 5
-     - Cgroup
-     - 12
-     - Infrastructure
-   * - 6
-     - Layout
-     - 13
-     - Requests
-   * - 7
-     - Testing
-     - 14
-     - Mixed
-   * - 15
-     - Deployment
-     - 
-     - 
-
-A page added or moved in ``spear.drawio`` shifts the indices after it.
-
-A non-snap ``drawio`` exporting headless can drop the labels and render boxes
-without their text; check the exported PNG before committing it.
+When a component is added, renamed or moved, update the source architecture
+map, the overview's directory labels and the Directory layout chapter in
+the same change. The offline preflight checks that the overview and package
+map name exactly the same nonempty source directories.

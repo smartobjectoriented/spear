@@ -4,8 +4,8 @@ import os
 import re
 import json
 from context import skill_library, workspace_context
-from context.memory_store import MemoryStoreError
-from runtime.tracing import EventStatus, EventType
+from state.memory_store import MemoryStoreError
+from state.tracing import EventStatus, EventType
 from cli import session_workspace
 from cli.chat_settings import STATE_DIR, TRACE, resource_dir
 from cli.corpus_registry import load_projects
@@ -59,7 +59,7 @@ def library_skills():
 
 def remember_fact(note):
     """/remember: the operator's statement, as workspace knowledge."""
-    from context import workspace_knowledge as wk
+    from state import workspace_knowledge as wk
 
     store, here = knowledge_store(TRACE), current_workspace().workspace_id
     statement = " ".join((note or "").split())
@@ -84,7 +84,7 @@ def remember_fact(note):
 
 def propose_knowledge(note):
     """The model's remember tool: a proposal, inert until the operator accepts it."""
-    from context import workspace_knowledge as wk
+    from state import workspace_knowledge as wk
 
     store, here = knowledge_store(TRACE), current_workspace().workspace_id
 
@@ -104,7 +104,7 @@ def propose_knowledge(note):
 
 def legacy_notes_notice():
     """One line when this corpus has legacy remembered notes not yet migrated."""
-    from context import knowledge_migration
+    from state import knowledge_migration
 
     if not os.path.isfile(session_workspace.MEMORIES_FILE) or os.path.isfile(
             knowledge_migration.marker(session_workspace.MEMORIES_FILE)):
@@ -127,7 +127,7 @@ _KNOWLEDGE_STORE = []
 def knowledge_store(trace=None, task_id="", session_id=None):
     """The workspace knowledge store, opened once per session; its audit goes
     to the trace this call names."""
-    from context import workspace_knowledge
+    from state import workspace_knowledge
 
     path = workspace_knowledge.default_path()
 
@@ -174,7 +174,7 @@ KNOWLEDGE_USAGE = (
 
 def knowledge_command(arguments: str, *, approve=None) -> str:
     """One /knowledge command, for this session's exact workspace."""
-    from context import workspace_knowledge as wk
+    from state import workspace_knowledge as wk
 
     store, workspace = knowledge_store(TRACE), current_workspace()
     here = workspace.workspace_id
@@ -291,7 +291,7 @@ def knowledge_command(arguments: str, *, approve=None) -> str:
             return text
 
         if verb == "migrate-remember":
-            from context import knowledge_migration
+            from state import knowledge_migration
 
             if set(rest) - {"--apply"}:
                 return "usage: /knowledge migrate-remember [--apply]  (without --apply: a dry run)"

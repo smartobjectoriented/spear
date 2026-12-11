@@ -199,7 +199,29 @@ def terminal(host: Host, state, call_id, args):
                                       and not timed_out})
 
 
-HANDLERS = {"read_file": read_file, "search_files": search_files, "patch": patch,
+def _web(host: Host, call_id, name, args):
+    allowed = {"search_internet": {"query"}, "fetch_url": {"url", "pages"}}[name]
+    required = "query" if name == "search_internet" else "url"
+    if set(args) - allowed or not isinstance(args.get(required), str) or not args[required].strip():
+        return _refused(name, args, call_id, "invalid read-only web arguments")
+    if not callable(getattr(host, "web", None)):
+        return _refused(name, args, call_id, "web access unavailable")
+    text, status = host.web(name, args)
+    return text, ToolRecord(call_id, name, args, text, status in ("ok", "cached"),
+                            refused=status == "denied", timed_out=status == "timeout",
+                            metadata={"source": "external_web", "web_status": status})
+
+
+def search_internet(host: Host, state, call_id, args):
+    return _web(host, call_id, "search_internet", args)
+
+
+def fetch_url(host: Host, state, call_id, args):
+    return _web(host, call_id, "fetch_url", args)
+
+
+HANDLERS = {"search_internet": search_internet, "fetch_url": fetch_url,
+            "read_file": read_file, "search_files": search_files, "patch": patch,
             "write_file": write_file, "delete_file": delete_file, "terminal": terminal}
 
 #: Every argument each handler reads. A schema may declare nothing else: an
@@ -212,6 +234,8 @@ ARGUMENTS = {
     "write_file": frozenset({"path", "content"}),
     "delete_file": frozenset({"path", "reason"}),
     "terminal": frozenset({"command", "timeout", "workdir"}),
+    "search_internet": frozenset({"query"}),
+    "fetch_url": frozenset({"url", "pages"}),
 }
 
 

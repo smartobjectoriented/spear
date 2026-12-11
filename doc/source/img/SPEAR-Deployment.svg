@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1216" height="665" viewBox="0 0 1216 665" role="img">
+<title>Deployment and trust boundaries</title><desc>The inference host is separate from the operator-side execution environment. Remote inference commonly uses the local :8082 tunnel to :8010. Source-backed sessions do not hot-reload code.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
+<rect width="1216" height="665" rx="12" fill="#FFFFFF"/>
+<rect x="0" y="0" width="1216" height="6" rx="3" fill="#254C70"/>
+<text x="34" y="38" font-family="Arial, DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#16395C" text-anchor="start">Deployment and trust boundaries</text>
+<text x="34" y="64" font-family="Arial, DejaVu Sans, sans-serif" font-size="15" font-weight="400" fill="#536579" text-anchor="start">The inference host is separate from the operator-side execution environment.</text>
+<path d="M288.00 172.00 L332.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M586.00 172.00 L630.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M884.00 172.00 L928.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M288.00 344.00 L332.00 344.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M586.00 344.00 L630.00 344.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M757.00 230.00 L757.00 286.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M884.00 344.00 L928.00 344.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M459.00 402.00 L459.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M757.00 402.00 L757.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M857.49 402.00 L954.51 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="34.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="35.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="47.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">ChatGPT / MCP client</text>
+<text x="47.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Optional remote supervision</text>
+<rect x="332.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="333.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="345.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Secure bridge tunnel</text>
+<text x="345.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Authenticated session control</text>
+<rect x="630.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="631.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="643.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">SPEAR Client</text>
+<text x="643.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">spear-chat / source snapshot</text>
+<rect x="928.0" y="114" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="929.0" y="123" width="4" height="98" rx="2" fill="#8063AA"/>
+<text x="941.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">SPEAR Server</text>
+<text x="941.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">llama-server :8010; GPU</text>
+<rect x="34.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="35.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="47.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Local supervisor</text>
+<text x="47.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Finite plans; optional reviewer</text>
+<rect x="332.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="333.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="345.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Loopback bridge</text>
+<text x="345.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Session I/O; audit; events</text>
+<rect x="630.0" y="286" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="631.0" y="295" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="643.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Runtime + sandbox</text>
+<text x="643.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Model calls; local tool</text>
+<text x="643.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">execution</text>
+<rect x="928.0" y="286" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="929.0" y="295" width="4" height="98" rx="2" fill="#8063AA"/>
+<text x="941.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Embedding worker</text>
+<text x="941.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Index-time document chunks via</text>
+<text x="941.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">SSH</text>
+<rect x="332.0" y="458" width="254" height="116" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="333.0" y="467" width="4" height="98" rx="2" fill="#708B45"/>
+<text x="345.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">State volume</text>
+<text x="345.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Audit; history; supervisor</text>
+<text x="345.0" y="521" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">journal</text>
+<rect x="630.0" y="458" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="631.0" y="467" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="643.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Mounted project trees</text>
+<text x="643.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Corpus index; local query</text>
+<text x="643.0" y="521" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">embedding</text>
+<rect x="928.0" y="458" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="929.0" y="467" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="941.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Public Internet</text>
+<text x="941.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Controller Web; sandbox network</text>
+<rect x="34" y="596" width="13" height="13" rx="3" fill="#E8F0F9" stroke="#4875A5"/>
+<text x="53" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Control / orchestration</text>
+<rect x="223.1" y="596" width="13" height="13" rx="3" fill="#F0EAF8" stroke="#8063AA"/>
+<text x="242.1" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Model / inference</text>
+<rect x="372.0" y="596" width="13" height="13" rx="3" fill="#E8F4F2" stroke="#45897E"/>
+<text x="391.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Tools / context</text>
+<rect x="517.0" y="596" width="13" height="13" rx="3" fill="#FFF1DF" stroke="#B57B35"/>
+<text x="536.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Authority / boundary</text>
+<rect x="686.0" y="596" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
+<text x="705.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
+<line x1="34" x2="1182" y1="621" y2="621" stroke="#D7E0E8"/>
+<text x="34" y="640" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Remote inference commonly uses the local :8082 tunnel to :8010. Source-backed sessions do not hot-reload code.</text>
+</svg>

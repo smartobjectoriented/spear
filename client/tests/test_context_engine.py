@@ -13,12 +13,12 @@ from context.context_engine import (
     working_state_context_item,
     working_state_projection,
 )
-from runtime.agent_context import AgentContext
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_context import AgentContext
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.compaction import CompactionPolicy
 from models.model_backend import ToolDefinition
-from runtime.tracing import EventType, TraceEmitter
-from runtime.working_state import (
+from state.tracing import EventType, TraceEmitter
+from task.working_state import (
     ActionKind,
     StateEvent,
     StateEventType,
@@ -395,7 +395,7 @@ class AnswerScopeRuleTests(unittest.TestCase):
         cls.turn_context = turn_context
 
     def items(self, base):
-        from runtime.working_state import WorkingState
+        from task.working_state import WorkingState
 
         return self.turn_context.build_task_context_items(
             system_instructions=base, system_source="probe",

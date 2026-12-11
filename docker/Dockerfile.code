@@ -14,5 +14,6 @@ ARG CONTENT_IMAGE
 FROM ${CONTENT_IMAGE}
 COPY --from=tools / /
 RUN cd /opt/spear/client && rm -rf agent cli context evidence harness models \
-        normative retrieval runtime standard training eval deploy
+        normative retrieval runtime standard training eval deploy \
+        bridge supervisor task exploration learning completion state
 COPY --from=code / /

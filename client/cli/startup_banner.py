@@ -9,7 +9,7 @@ from cli.chat_settings import (
     STANDARD_STORE,
 )
 from cli.knowledge_commands import SKILLS_DIR
-from cli.operator_input import OPERATOR_COMMANDS, SESSION_COMMANDS
+from cli.operator_input import OPERATOR_COMMANDS, SESSION_COMMANDS, local_operator_terminal
 from cli.project_checks import BENCH_DIR
 from cli.session_history import fresh_session
 from cli.terminal_ui import C_DIM, C_RST, C_WARN, Spinner
@@ -37,6 +37,13 @@ PERMISSIONS  (what the assistant may do to your files)
                          resolve in the launch directory and never reach them.
   --allow-absolute-paths accept host absolute paths into the launch directory.
                          Off by default; /workspace/... always works.
+
+LOCAL OPERATOR SHELL
+  !run CMD, !cp SRC DST, !CMD
+                         Direct container Bash on a local interactive TTY;
+                         not subject to assistant permissions or undo.
+  !sandbox CMD           Explicitly use the assistant's sandbox.
+                         Remote and piped input always stays sandboxed.
 
 MODEL
   --provider NAME        openai-compatible (default) or anthropic.
@@ -405,6 +412,11 @@ def banner(collection, history, n_rules, model_name, n_mem=0, thinking=None):
     # line, not in --help. "Operator-only" means the MODEL never reaches them;
     # it was never meant to mean the operator has to know they exist.
 
-    print(f"  {C_DIM}!read !ls !grep !find !edit !run !web   "
+    if local_operator_terminal():
+        print(f"  {C_WARN}Local !run / !cp / shell commands: direct container Bash; "
+              f"outside agent policy and undo. !sandbox uses agent safeguards.{C_RST}")
+    else:
+        print(f"  {C_DIM}Remote/non-interactive !commands: sandboxed.{C_RST}")
+    print(f"  {C_DIM}!read !ls !grep !find !edit !cp !run !sandbox !web   "
           f"{' '.join(SESSION_COMMANDS)}\n"
           f"  {' '.join(OPERATOR_COMMANDS)}{C_RST}\n")

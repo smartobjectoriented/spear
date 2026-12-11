@@ -23,10 +23,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from runtime import agent_verification
-from runtime import work_phase
+from evidence import agent_verification
+from task import work_phase
 from normative.requirement_set import Disposition, Requirement, RequirementSet
-from runtime.work_phase import WorkPhaseLedger
+from task.work_phase import WorkPhaseLedger
 
 ACCEPT = "src/link/handshake.c"
 QUERY = "src/link/query.c"

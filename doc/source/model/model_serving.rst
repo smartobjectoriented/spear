@@ -13,10 +13,10 @@ the ports, the sampling it sends, the smoke test — is :ref:`backends`.
 Current profile
 ===============
 
-The profile is ``server/runtime/manifest.json``: Qwen4-35B-A3B, a mixture of
+The checked-in model profile in ``server/runtime/manifest.json`` names Qwen4-35B-A3B, a mixture of
 experts with about 3.8B parameters active per token, in Q8_0, three shards of
 49 GB in all, on a 96 GB card.  ``server/inference/serve.sh``
-turns the deployment's ``config/server.conf`` into this command line:
+turns the deployment's ``config/server.conf`` into a command line. The following is an earlier three-slot reference configuration, not the current manifest default:
 
 .. code-block:: console
 
@@ -129,3 +129,15 @@ Checking it from a client
 The :ref:`smoke test <backends_smoke_test>` sends one request through the
 client's backend and confirms that serving and the backend contract are both
 healthy.
+
+Profile versus observed deployment
+==================================
+
+The checked-in runtime manifest specifies SPEAR_SERVER_CTX=262144 and
+SPEAR_SERVER_PARALLEL=1. The three-slot command above describes an earlier
+reference deployment, not an invariant of the current manifest. A source-backed
+session observed on 2026-12-11 reported Qwen4-35B-A3B Q8, a 1048576-token
+context window from the server properties, and bounded thinking at 12288
+reasoning tokens per model call. This is an observed session configuration,
+not a claim that every installation uses it. Freeze the effective deployment
+configuration, not just the model name, for reproducible experiments.

@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import harness.sandbox
 
-from harness.resource_control import ExecutionProfile
+from harness.sandbox.resource_control import ExecutionProfile
 from harness.tool_primitives import Capability, ExecutionMode, NetworkBackend, ToolResult
 from harness.sandbox import (
     CLONE_NEWNET,
@@ -26,7 +26,7 @@ from harness.sandbox import (
     NS_GET_USERNS,
     BubblewrapSandbox,
 )
-from harness.workspace import Workspace
+from harness.sandbox.workspace import Workspace
 
 
 class Slirp4netnsNetworkTests(unittest.TestCase):

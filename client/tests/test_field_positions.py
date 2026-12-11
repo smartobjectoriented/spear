@@ -8,7 +8,7 @@ beside them.
 import unittest
 
 from normative import normative_claims as nc
-from runtime import answer_repair as ar
+from completion import answer_repair as ar
 
 
 def evidence(*texts):

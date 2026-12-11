@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from models.model_backend import ConversationMessage, TextBlock
-from runtime.session_store import (
+from state.session_store import (
     FileSessionStore, SessionCompatibilityError, SessionConfiguration,
     SessionEventType, SessionSnapshot, new_session_id, restore_session,
 )
@@ -13,7 +13,7 @@ from standard.standard_retrieval import rebuild_lexical_index
 from standard.standard_store import StandardStore
 from standard.standard_vector_index import rebuild_vector_index
 from tests.standard_fixture import synthetic_pdf_bytes
-from runtime.working_state import WorkingState
+from task.working_state import WorkingState
 
 
 class StandardSessionTests(unittest.TestCase):

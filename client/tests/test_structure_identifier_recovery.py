@@ -40,7 +40,7 @@ from standard.standard_word_association import field_candidates
 from tests.standard_geometry_fixture import semantic_bitfield_pdf_bytes
 from harness.tool_registry import ToolRegistry
 from harness.tool_router import ToolExecutionContext
-from runtime.tracing import NullTraceRecorder, TraceEmitter
+from state.tracing import NullTraceRecorder, TraceEmitter
 
 SID, REV = "SEM", "R1"
 OPERATOR = "test-operator"

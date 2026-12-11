@@ -15,9 +15,9 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import harness.sandbox
-import harness.session_scratch
+import harness.sandbox.session_scratch
 
-from harness.resource_control import (
+from harness.sandbox.resource_control import (
     CgroupAvailability,
     CgroupLimits,
     DEFAULT_CGROUP_LIMITS,
@@ -28,8 +28,8 @@ from harness.resource_control import (
 )
 from harness.tool_primitives import Capability, NetworkBackend, ToolResult
 from harness.sandbox import BubblewrapSandbox
-from harness.tool_runtime import CommandRunner
-from harness.workspace import Workspace
+from harness.sandbox.tool_runtime import CommandRunner
+from harness.sandbox.workspace import Workspace
 
 
 class ExecutionProfileTests(unittest.TestCase):
@@ -332,7 +332,7 @@ class SystemdScopeRunnerTests(unittest.TestCase):
 
         source = Path(harness.sandbox.__file__).read_text()
         self.assertIn('prefix="spear-slirp-"', source)
-        self.assertIn('"spear" / "scratch"', Path(harness.session_scratch.__file__).read_text())
+        self.assertIn('"spear" / "scratch"', Path(harness.sandbox.session_scratch.__file__).read_text())
 
     def test_unit_name_never_embeds_caller_data(self):
         name = SystemdScopeRunner.unit_name()
@@ -453,7 +453,7 @@ class SystemdScopeRunnerTests(unittest.TestCase):
 
     def test_linger_is_never_enabled_automatically(self):
         runner = self.available_runner()
-        with patch("harness.resource_control.subprocess.run") as run:
+        with patch("harness.sandbox.resource_control.subprocess.run") as run:
             runner.availability_for(CgroupLimits(tasks_max=8))
         for call in run.call_args_list:
             self.assertNotIn("loginctl", " ".join(call.args[0]))
@@ -462,7 +462,7 @@ class SystemdScopeRunnerTests(unittest.TestCase):
 
     def test_terminate_uses_systemctl_kill_with_a_bounded_timeout(self):
         runner = self.available_runner()
-        with patch("harness.resource_control.subprocess.run") as run:
+        with patch("harness.sandbox.resource_control.subprocess.run") as run:
             run.return_value = subprocess.CompletedProcess([], 0, "", "")
             runner.terminate("spear-tool-abc.scope")
         run.assert_called_once()
@@ -475,7 +475,7 @@ class SystemdScopeRunnerTests(unittest.TestCase):
 
     def test_terminate_never_walks_pid_trees_or_writes_cgroup_kill(self):
         runner = self.available_runner()
-        with patch("harness.resource_control.subprocess.run") as run:
+        with patch("harness.sandbox.resource_control.subprocess.run") as run:
             run.return_value = subprocess.CompletedProcess([], 0, "", "")
             runner.terminate("spear-tool-abc.scope")
         rendered = " ".join(run.call_args.args[0])
@@ -488,7 +488,7 @@ class SystemdScopeRunnerTests(unittest.TestCase):
                        OSError("boom"),
                        subprocess.CompletedProcess([], 1, "", "no such unit")):
             with self.subTest(effect=type(effect).__name__):
-                with patch("harness.resource_control.subprocess.run") as run:
+                with patch("harness.sandbox.resource_control.subprocess.run") as run:
                     if isinstance(effect, subprocess.CompletedProcess):
                         run.return_value = effect
                     else:

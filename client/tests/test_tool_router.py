@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from runtime.agent_context import AgentContext
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_context import AgentContext
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.compaction import CompactionPolicy
 from context.context_engine import ContextEngine, ContextItem, ContextLayer
 from runtime.hooks import HookManager
@@ -12,7 +12,7 @@ from models.model_backend import (
     ConversationMessage, ModelToolCall, ModelTurn, StopReason, TextBlock,
     ToolResultBlock,
 )
-from runtime.result_store import ResultStore
+from state.result_store import ResultStore
 from harness.tool_registry import (
     ToolCategory, ToolMutability, ToolRegistry, ToolResultPolicy, ToolSpec,
 )
@@ -21,8 +21,8 @@ from harness.tool_router import (
     ToolResultStatus, ToolRouter, _REPEAT_KEY, action_signature,
     invalidates_reads,
 )
-from runtime.tracing import EventType, TraceEmitter
-from runtime.working_state import WorkingState
+from state.tracing import EventType, TraceEmitter
+from task.working_state import WorkingState
 
 
 class MemoryRecorder:
@@ -814,7 +814,7 @@ class ProductionCommandBoundaryTests(unittest.TestCase):
     def test_registered_bash_still_crosses_command_runner_and_sandbox_preflight(self):
         from unittest.mock import patch
         from harness.tool_primitives import ExecutionMode, ToolResult
-        from harness.workspace import Workspace
+        from harness.sandbox.workspace import Workspace
         from cli import session_workspace, tool_routing
 
         with tempfile.TemporaryDirectory() as temporary:

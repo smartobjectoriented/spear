@@ -12,7 +12,7 @@ from models.model_backend import (
     AnthropicBackend, ConversationMessage, ModelBackendConfigurationError,
     anthropic_credentials_available, OpenAICompatibleBackend, TextBlock,
 )
-from runtime import session_replay
+from state import session_replay
 from cli.chat_settings import APP_DIR, LLAMA_SERVER_URL
 from cli.terminal_ui import C_ACCENT, C_DIM, C_OK, C_RST, C_WARN
 from cli.tool_routing import TOOLS

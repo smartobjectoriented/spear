@@ -16,6 +16,7 @@
 #            | --provider anthropic [--model NAME]]
 #           [--tree NAME | --corpus PATH]
 #           [--mount HOST_DIR:PATH]... [--toolchains DIR]... [--state DIR]
+#           [--import-file HOST_FILE]...
 #           [--build TAG]
 #           [-- harness args, e.g. --ask, --auto, --fresh]
 #
@@ -36,6 +37,9 @@
 #               machine is bound. --list prints them.
 #   --mount     bind another checkout over a baked tree: HOST_DIR:PATH, with
 #               PATH the tree's path under /corpora. Repeatable.
+#   --import-file  expose one explicitly selected host file read-only at
+#               /imports/<basename> in the container. Repeatable; no host
+#               shell or home-directory mount is granted.
 #   --toolchains  a directory of cross compilers on this machine, bound
 #               read-only at the same path, its compilers' bin directories
 #               first on the PATH. Repeatable, and added to /opt/toolchains,
@@ -108,6 +112,7 @@ LIST=0
 INSTALL=0
 BUILD=""
 MOUNTS=()
+IMPORT_FILES=()
 TOOLCHAINS=()
 ARGS=()
 
@@ -127,6 +132,9 @@ while [ $# -gt 0 ]; do
         --tree)     TREE="$2"; shift 2 ;;
         --corpus)   CORPUS="$2"; shift 2 ;;
         --mount)    MOUNTS+=("$2"); shift 2 ;;
+        --import-file)
+            [ $# -ge 2 ] || die "--import-file requires an existing host file"
+            IMPORT_FILES+=("$2"); shift 2 ;;
         --toolchains) TOOLCHAINS+=("$2"); shift 2 ;;
         --state)    STATE="$2"; shift 2 ;;
         --list)     LIST=1; shift ;;
@@ -196,12 +204,12 @@ SOURCE_AT=/opt/llm/spear
 
 if [ -z "$SOURCE" ]; then
     own="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
-    [ -d "$own/.git" ] && [ -f "$own/client/cli/chatgpt_bridge.py" ] && SOURCE="$own"
+    [ -d "$own/.git" ] && [ -f "$own/client/bridge/chatgpt_bridge.py" ] && SOURCE="$own"
     # A copied launcher in ~/.local/bin is no longer beside its checkout.
     # Keep self-evolution available from other projects on a workstation
     # with the conventional SPEAR checkout; an explicit setting wins.
     if [ -z "$SOURCE" ] && [ -d /opt/llm/spear/.git ] \
-            && [ -f /opt/llm/spear/client/cli/chatgpt_bridge.py ]; then
+            && [ -f /opt/llm/spear/client/bridge/chatgpt_bridge.py ]; then
         SOURCE=/opt/llm/spear
     fi
 fi
@@ -523,6 +531,21 @@ for spec in "${MOUNTS[@]}"; do
     host="${spec%%:*}"; rel="${spec#*:}"
     [ "$host" != "$spec" ] && [ -d "$host" ] || die "--mount wants HOST_DIR:PATH with an existing HOST_DIR, not '$spec'"
     BINDS+=(-v "$(readlink -f "$host"):/corpora/${rel#/corpora/}")
+done
+
+# Import only files the host operator explicitly names. Docker's read-only
+# bind is the boundary, even for direct local shell commands in the container.
+# Reject ambiguous mount syntax and duplicate destinations before docker run.
+declare -A IMPORT_NAMES=()
+for file in "${IMPORT_FILES[@]}"; do
+    [ -f "$file" ] || die "--import-file requires an existing regular file: '$file'"
+    resolved="$(readlink -f -- "$file")"
+    name="$(basename -- "$file")"
+    case "$resolved" in *,*) die "--import-file does not support commas in paths" ;; esac
+    case "$name" in *,*) die "--import-file does not support commas in filenames" ;; esac
+    [ -z "${IMPORT_NAMES[$name]+set}" ] || die "duplicate import filename: '$name'"
+    IMPORT_NAMES[$name]=1
+    BINDS+=(--mount "type=bind,source=$resolved,target=/imports/$name,readonly")
 done
 
 # Where the work happens: the image's copy when one is named, else this

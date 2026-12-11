@@ -22,14 +22,14 @@ def imported_modules(tree):
 class ArchitectureBoundaryTests(unittest.TestCase):
     def test_runtime_layers_do_not_import_cli(self):
         lower_layers = (
-            "runtime/agent_runtime.py", "runtime/agent_context.py",
-            "runtime/agent_core_turn.py", "runtime/agent_finalization.py",
-            "runtime/agent_model_turn.py", "runtime/agent_notes.py",
-            "runtime/agent_recording.py", "runtime/agent_verification.py",
-            "runtime/task_controller.py",
+            "agent/integration/agent_runtime.py", "agent/integration/agent_context.py",
+            "agent/integration/agent_core_turn.py", "completion/agent_finalization.py",
+            "agent/integration/agent_model_turn.py", "agent/integration/agent_notes.py",
+            "evidence/agent_recording.py", "evidence/agent_verification.py",
+            "task/task_controller.py",
             "context/context_engine.py", "runtime/compaction.py",
             "harness/tool_registry.py", "harness/tool_router.py",
-            "runtime/session_store.py", "context/memory_store.py",
+            "state/session_store.py", "state/memory_store.py",
             "evidence/verification.py", "harness/checkpoint.py",
             "runtime/orchestration.py", "runtime/reviewer.py",
         )
@@ -38,7 +38,7 @@ class ArchitectureBoundaryTests(unittest.TestCase):
             self.assertNotIn("cli", imported_modules(tree), name)
 
     def test_task_controller_has_no_terminal_or_provider_construction(self):
-        tree = ast.parse((ROOT / "runtime/task_controller.py").read_text(encoding="utf-8"))
+        tree = ast.parse((ROOT / "task/task_controller.py").read_text(encoding="utf-8"))
         calls = {
             node.func.id for node in ast.walk(tree)
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)

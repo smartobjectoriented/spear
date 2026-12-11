@@ -39,7 +39,7 @@ echo
 echo "Commands:"
 echo "  ${BOLD}spear-chat${OFF}   SPEAR on this tree (--ask, --safe, --auto)"
 
-if [ -f "${SPEAR_SOURCE:-/opt/llm/spear}/client/cli/chatgpt_bridge.py" ]; then
+if [ -f "${SPEAR_SOURCE:-/opt/llm/spear}/client/bridge/chatgpt_bridge.py" ]; then
     echo "  ${BOLD}spear-connect${OFF} SPEAR's checkout to ChatGPT (status, stop, restart, logs)"
 
     # What a normal launch suffices for: the connect watcher runs from

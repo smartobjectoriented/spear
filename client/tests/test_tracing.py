@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from runtime.tracing import (
+from state.tracing import (
     EventStatus,
     EventType,
     JsonlTraceRecorder,
@@ -14,12 +14,12 @@ from runtime.tracing import (
     create_trace_emitter,
     new_task_id,
 )
-from runtime.agent_context import AgentContext
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_context import AgentContext
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.compaction import CompactionPolicy
 from context.context_engine import ContextEngine, ContextItem, ContextLayer
 from models.model_backend import ConversationMessage, TextBlock
-from runtime.working_state import WorkingState
+from task.working_state import WorkingState
 
 
 class MemoryRecorder:

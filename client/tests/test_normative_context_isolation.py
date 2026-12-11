@@ -37,7 +37,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from context import answer_scope
+from task.classification import answer_scope
 from evidence import code_evidence
 from normative import normative_claims
 

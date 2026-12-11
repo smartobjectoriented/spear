@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from agent.host import ToolRecord
-from runtime import trajectory_learning as tl
+from learning import trajectory_learning as tl
 
 
 def terminal(call="call1", code=2, command="./scripts/ethercat-check.sh", **kw):

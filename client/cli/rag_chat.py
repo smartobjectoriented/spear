@@ -23,32 +23,32 @@ from pathlib import Path
 if not __package__:
     sys.path[0] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-from context import answer_scope
+from task.classification import answer_scope
 from context import context_selection
 from retrieval import embedding
 from evidence import evidence_handles
 from context import skill_library
 from normative import requirement_set
-from runtime import work_phase
+from task import work_phase
 from models.model_backend import (
     ConversationMessage, ModelBackendConfigurationError, TextBlock,
 )
 from runtime.cancellation import CancellationSource
 from harness.checkpoint import CheckpointManager
 from harness.tool_primitives import Capability, ExecutionMode
-from runtime.tracing import EventStatus, EventType, new_task_id
-from runtime.working_state import StateEventType, WorkingState
+from state.tracing import EventStatus, EventType, new_task_id
+from task.working_state import StateEventType, WorkingState
 from context.context_engine import ContextLayer
 from context import workspace_context
 from context.workspace_context import project_families
 from runtime.compaction import CompactionMode, CompactionPolicy
-from runtime.agent_context import AgentContext
-from runtime.agent_runtime import AgentRuntime
-from runtime import session_replay
+from agent.integration.agent_context import AgentContext
+from agent.integration.agent_runtime import AgentRuntime
+from state import session_replay
 from runtime.budgets import BudgetKind, BudgetLimit, BudgetManager
 from evidence.diff_evidence import DiffEvidenceService
-from runtime.task_controller import TaskController, TaskRequest, TaskStatus
-from runtime.session_store import (
+from task.task_controller import TaskController, TaskRequest, TaskStatus
+from state.session_store import (
     SessionConfiguration, SessionEventType, SessionHandle, new_session_id,
 )
 from evidence.verification import VerificationHints, VerificationPolicy
@@ -84,7 +84,7 @@ from cli.model_io import (
 )
 from cli.operator_input import (
     PROMPT, auto_detect_and_run, corpus_mention_hint, handle_bang_command,
-    init_readline,
+    init_readline, local_operator_terminal,
 )
 from cli.project_checks import (
     INFER_TEST_COMMAND, _as_list, _record_bench_answer,
@@ -438,6 +438,8 @@ def main():
 
     focus = session_workspace.PROJECT_ROOT
     init_readline()
+    # Decide at session startup, not from the text of a submitted command.
+    local_shell = local_operator_terminal()
 
     system_instructions, system_source, global_rules, project_rules = corpus_prompt()
     base_prompt = system_instructions + global_rules + project_rules + TOOL_GUIDE
@@ -506,7 +508,7 @@ def main():
     model_name = f"{raw}  [{quant}]" if quant else raw
     model_name += f"  {C_DIM}({backend_label(provider, LLAMA_SERVER_URL)}){C_RST}"
 
-    from context import workspace_knowledge
+    from state import workspace_knowledge
 
     try:
         n_mem = len(knowledge_store(TRACE).list(current_workspace().workspace_id,
@@ -535,7 +537,7 @@ def main():
 
         # A pipe has no paste timing to go by, so a line is a message, unless
         # the writer brackets a multi-line one with the paste markers: that is
-        # how a driving process (cli/chatgpt_bridge.py) sends one whole.
+        # how a driving process (bridge/chatgpt_bridge.py) sends one whole.
 
         if not sys.stdin.isatty() and PSTART not in first:
             return first.strip()
@@ -645,7 +647,7 @@ def main():
         # ── !bang commands (direct tool use, no LLM) ──
 
         if user_input.startswith("!"):
-            result = handle_bang_command(user_input)
+            result = handle_bang_command(user_input, local_shell=local_shell)
 
             # A file read here is in front of the model for the next turn,
             # and may be the only place that turn names the bound standard.
@@ -678,8 +680,8 @@ def main():
         turn_budget = TURN_BUDGET["session"]
 
         if user_input == "/strategy" or user_input.startswith("/strategy "):
-            from runtime.strategy_learning import parse_spec, report
-            from runtime.trajectory_learning import EpisodeStore
+            from learning.strategy_learning import parse_spec, report
+            from learning.trajectory_learning import EpisodeStore
             payload = user_input[len("/strategy"):].strip()
             if payload == "off":
                 pending_strategy = None
@@ -701,7 +703,7 @@ def main():
             continue
 
         if user_input == "/scope" or user_input.startswith("/scope "):
-            from runtime.task_scope import parse_scope
+            from exploration.task_scope import parse_scope
             payload = user_input[len("/scope"):].strip()
             if payload == "off":
                 pending_scope = None
@@ -984,7 +986,7 @@ def main():
             continue
 
         if user_input == "/trajectory" or user_input.startswith("/trajectory "):
-            from runtime.trajectory_learning import EpisodeStore
+            from learning.trajectory_learning import EpisodeStore
             store = EpisodeStore(os.path.join(STATE_DIR, "trajectory-learning.sqlite3"))
             query = user_input[len("/trajectory"):].strip()
             try:
@@ -1320,6 +1322,7 @@ def main():
 
         # ── auto-detect → run tool → inject into LLM ──
 
+        self_improvement = answer_scope.standalone_self_improvement(user_input)
         extra, desc = auto_detect_and_run(user_input, collection)
 
         # ── RAG retrieval (skipped in ad-hoc mode) ──
@@ -1372,7 +1375,10 @@ def main():
         # select_turn_context adds itself.
         memories_ctx = ""
 
-        if collection is not None:
+        if self_improvement:
+            context, files = "", set()
+            retrieval_ctx, retrieval_source = "", "self_improvement_no_project_rag"
+        elif collection is not None:
             # The embedder is loaded lazily, on the first query of the session:
             # measured here, 10.98 s for that first call against 0.05 s for
             # every one after it, and 0.2-0.3 s for the whole pre-model phase
@@ -1425,7 +1431,7 @@ def main():
         else:
             user_msg = user_input
 
-        hist = sanitize_history(history[-HISTORY_INJECT:])
+        hist = [] if self_improvement else sanitize_history(history[-HISTORY_INJECT:])
 
         if hist and hist[-1]["role"] == "user":
             hist.pop()
@@ -1626,7 +1632,7 @@ def main():
             phase_contexts[context_selection.MIXED_PREPASS]["context_items"] = \
                 context_items_for(phase_contexts[context_selection.MIXED_PREPASS])
 
-        from runtime.trajectory_learning import EpisodeStore
+        from learning.trajectory_learning import EpisodeStore
         learning_store = (EpisodeStore(os.path.join(STATE_DIR, "trajectory-learning.sqlite3"))
                           if pending_strategy is not None or
                           os.environ.get("SPEAR_TRAJECTORY_LEARNING", "1") != "0"
@@ -1736,7 +1742,7 @@ def main():
         pending_strategy = None
 
         if pending_contract is not None:
-            from runtime.task_contract_integration import attach_contract_integration
+            from task.task_contract_integration import attach_contract_integration
             contract_root, declaration = pending_contract
             pending_contract = None
             attach_contract_integration(

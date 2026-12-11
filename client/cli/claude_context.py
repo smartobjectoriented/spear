@@ -87,7 +87,7 @@ def retrieved(index, prompt, corpus, room):
 
 def knowledge(prompt, workspace_id, root):
     """The workspace's active records, selected for a prompt as a turn's are."""
-    from context import workspace_knowledge
+    from state import workspace_knowledge
 
     store = workspace_knowledge.KnowledgeStore(
         workspace_knowledge.default_path(),
@@ -271,7 +271,7 @@ def knowledge_command(argv, out):
     """`spear-knowledge` as SPEAR's own turns have it, for the tree the
     current directory is in."""
     from cli import corpus_registry
-    from context import workspace_knowledge
+    from state import workspace_knowledge
 
     projects = corpus_registry.load_projects()
     workspace_id, _ = workspace(corpus_registry.detect_project(projects), os.getcwd(), projects)

@@ -17,8 +17,8 @@ from typing import Any, Mapping, Protocol
 from context.context_engine import (
     ContextEngine, ContextItem, ContextLayer, ContextRequest, Freshness,
 )
-from runtime.tracing import EventStatus, EventType, TraceEmitter, safe_value
-from runtime.working_state import WorkingState
+from state.tracing import EventStatus, EventType, TraceEmitter, safe_value
+from task.working_state import WorkingState
 
 
 COMPACTION_SCHEMA_VERSION = 1

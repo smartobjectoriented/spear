@@ -25,7 +25,7 @@ out by priority; the request, the runtime's own constraints and the constraint
 packet never are.
 
 The tool family follows the same decision, at the family level only: a change
-gets the :term:`coding core`'s six tools, a normative question the standard's tools,
+gets the :term:`coding core`'s admitted filesystem/terminal and Web tools, a normative question the standard's tools,
 and the MIXED post-check none. A turn on the coding core may also be offered
 the external capabilities its workspace admits (:ref:`capabilities`).
 
@@ -231,3 +231,13 @@ argument prints what has been taught so far.
 
    :ref:`Projects and corpora <projects>` · :ref:`Workspace knowledge
    <knowledge>` · :ref:`External capabilities <capabilities>`
+
+Retrieved context and independent requests
+******************************************
+
+The deterministic selector is not the retrieval ranker. The CLI can also
+supply indexed corpus passages to a coding turn as leads. The current
+standalone self-improvement heuristic suppresses project RAG, injected
+history and workspace knowledge text for recognized independent requests
+about SPEAR itself. It does not change the working directory, the permission
+mode or the standard binding. See :doc:`/harness/exploration`.

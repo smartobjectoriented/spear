@@ -573,7 +573,7 @@ LIVENESS.step_allowance = (float(_step_allowance)
 # trace stack (chat_settings) imports from this one.
 def trace_harness_overrun(name, elapsed, task_id="unknown"):
     from cli.chat_settings import TRACE
-    from runtime.tracing import EventType, EventStatus
+    from state.tracing import EventType, EventStatus
 
     # Rounded, not truncated: the elapsed comes from a difference of
     # monotonic clocks, and a step checked exactly at its allowance can

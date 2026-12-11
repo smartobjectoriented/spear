@@ -19,9 +19,9 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from runtime import agent_model_turn, agent_notes
+from agent.integration import agent_model_turn, agent_notes
 from cli import tool_handlers, tool_routing
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.compaction import CompactionPolicy
 from models.model_backend import ConversationMessage, TextBlock, ToolResultBlock
 from harness.tool_router import ToolResultEnvelope, ToolResultStatus

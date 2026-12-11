@@ -1,8 +1,8 @@
 """Which family of tools a turn is offered, decided at the family level.
 
   CODING      the coding core's surface -- read_file, search_files, patch,
-              write_file, delete_file, terminal -- exactly, never a subset
-              chosen per request.
+              write_file, delete_file, terminal, plus public web reads when
+              network is enabled.
   NORMATIVE   the normative runtime's tools for a bound standard.
   GENERAL     a request that names no subject: served by the same surface
               as the runtime it runs on, with no family added for it.
@@ -30,7 +30,11 @@ EXTERNAL_FAMILY = "EXTERNAL"
 EXTERNAL_PHASES = frozenset({IMPLEMENTATION, GENERAL, MIXED_IMPLEMENTATION})
 EVIDENCE_PROVIDERS = "ORCHESTRATOR_EVIDENCE_PROVIDERS"
 
+#: The coding core's surface. The two WEB tools are exposed to it only when
+#: the session allows network (see ToolExposurePolicy): a core turn with no
+#: web capability is still a CODING turn, not a different family.
 CODING_TOOLS = ("read_file", "search_files", "patch", "write_file", "delete_file", "terminal")
+WEB_CODING_TOOLS = CODING_TOOLS + ("search_internet", "fetch_url")
 
 
 class ToolContractError(RuntimeError):
@@ -80,7 +84,10 @@ class DeterministicToolSelector:
                                  "the orchestrator")
 
         if coding:
-            stray = set(names) - set(CODING_TOOLS)
+            # The web pair belongs to the coding core when the session
+            # exposes it; the rest of the coding surface is always inside
+            # the family. A name outside both is still a contract failure.
+            stray = set(names) - set(WEB_CODING_TOOLS)
 
             if stray:
                 raise ToolContractError(f"{phase}: tools outside the coding family: "
@@ -154,5 +161,6 @@ def phase_of(task_class: str, *, mixed_phase: str = "") -> str:
 
 __all__ = ["CODING_FAMILY", "NORMATIVE_FAMILY", "GENERAL_FAMILY", "EXTERNAL_FAMILY",
            "EXTERNAL_PHASES", "EVIDENCE_PROVIDERS",
-           "CODING_TOOLS", "ToolSelection", "ToolSelector", "DeterministicToolSelector",
-           "ToolContractError", "check_contract", "phase_of", "MIXED_IMPLEMENTATION"]
+           "CODING_TOOLS", "WEB_CODING_TOOLS", "ToolSelection", "ToolSelector",
+           "DeterministicToolSelector", "ToolContractError", "check_contract",
+           "phase_of", "MIXED_IMPLEMENTATION"]

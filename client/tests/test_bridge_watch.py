@@ -17,8 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cli import bridge_watch  # noqa: E402
-from cli import chatgpt_bridge as bridge_module  # noqa: E402
+from bridge import bridge_watch  # noqa: E402
+from bridge import chatgpt_bridge as bridge_module  # noqa: E402
 from tests.test_chatgpt_bridge import FAKE_CHAT  # noqa: E402
 
 TOKEN = "s3cret-watch-token"
@@ -159,7 +159,7 @@ class CommandLine(unittest.TestCase):
     def test_spear_connect_hands_watch_to_the_checkout_s_watcher(self):
         script = (ROOT.parent / "docker" / "spear-connect").read_text()
 
-        self.assertIn('exec "$PY" "$SRC/client/cli/bridge_watch.py"', script)
+        self.assertIn('exec "$PY" "$SRC/client/bridge/bridge_watch.py"', script)
         self.assertIn("spear-connect watch [SESSION_ID]", script)
 
     def test_ctrl_c_ends_only_the_watcher(self):

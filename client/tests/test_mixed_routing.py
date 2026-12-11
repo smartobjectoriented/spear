@@ -19,9 +19,9 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from context import answer_scope
+from task.classification import answer_scope
 from standard import standard_scope
-from runtime.agent_notes import is_write_request
+from agent.integration.agent_notes import is_write_request
 
 ARM = SimpleNamespace(standard_id="ARM-DDI0487", revision="M.c")
 STD = SimpleNamespace(standard_id="EXAMPLE-STD-1.0", revision="2024")

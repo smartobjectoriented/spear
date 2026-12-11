@@ -21,8 +21,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from harness import session_scratch, tool_router
-from harness.target_policy import says_generated
+from harness.sandbox import session_scratch
+from harness import tool_router
+from harness.safeguards.target_policy import says_generated
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,14 +32,14 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from evidence import completion
+from completion import verdict as completion
 from cli import rag_chat, session_workspace, tool_routing
 from agent import dispatch, tools
 from agent.host import CommandOutcome
 from runtime.cancellation import NEVER_CANCELLED
 from harness import provenance
 from harness.tool_primitives import ExecutionMode, decode_command_output
-from harness.workspace import Workspace
+from harness.sandbox.workspace import Workspace
 
 NAMES = ("read_file", "search_files", "patch", "write_file", "delete_file", "terminal")
 SANDBOX = shutil.which("bwrap") is not None
@@ -562,7 +563,7 @@ class TheVocabularyTableMatchesItsSources(unittest.TestCase):
         from harness import control_plane
 
         sources = "".join(Path(ROOT, name).read_text()
-                          for name in ("context/request_scope.py", "harness/command_policy.py"))
+                          for name in ("task/classification/request_scope.py", "harness/safeguards/command_policy.py"))
         sources = sources.replace('"\n', "").replace('f"', "").replace('    "', "")
         sources = " ".join(sources.split())
 

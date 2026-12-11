@@ -46,7 +46,7 @@
 # watch follows a session ChatGPT drives: its console, the messages sent to
 # it and its state, read through the bridge's read-only tools. Without an id
 # it follows the newest running session and waits when there is none. It
-# runs the checkout's own client/cli/bridge_watch.py, and Ctrl-C ends only it.
+# runs the checkout's own client/bridge/bridge_watch.py, and Ctrl-C ends only it.
 #
 # The tunnel is the one created on platform.openai.com: its id and a runtime
 # API key with Tunnels Use, asked once (setup, or the first start) and kept in
@@ -398,7 +398,7 @@ wait_for() {
 # ── checks ────────────────────────────────────────────────────────────
 
 check_source() {
-    [ -f "$SRC/client/cli/chatgpt_bridge.py" ] \
+    [ -f "$SRC/client/bridge/chatgpt_bridge.py" ] \
         || die "no SPEAR checkout with the bridge at $SRC: run spear from a host with the checkout (SPEAR_SOURCE)"
     git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1 \
         || die "$SRC is not a git checkout: the bind of the host checkout is missing"
@@ -556,7 +556,9 @@ start_bridge() {
         die "port $PORT is held by another program (another container's bridge?): stop it, or set SPEAR_BRIDGE_PORT"
     fi
 
-    app="$(spear-chat-source --snapshot)" || die "could not take the code of $SRC"
+    local source_launcher="$SRC/docker/spear-chat-source"
+    [ -x "$source_launcher" ] || die "missing source launcher $source_launcher"
+    app="$(SPEAR_SOURCE="$SRC" "$source_launcher" --snapshot)" || die "could not take the code of $SRC"
 
     if [ "$chosen" = "auto" ]; then
         say "${BOLD}auto mode${OFF}: sessions started from ChatGPT will edit and run commands without asking"
@@ -588,9 +590,10 @@ start_bridge() {
     args+=("--root=$launch_root")
     [ "$launch_root" = "$source_root" ] || args+=("--root=$source_root")
 
-    SPEAR_SOURCE="$SRC" setsid flock -n -E 75 "$CONF/bridge.lock" \
-        "$PY" "$app/cli/chatgpt_bridge.py" --host 127.0.0.1 --port "$PORT" \
-        --state-dir "$STATE" --launcher /usr/local/bin/spear-chat-source \
+    SPEAR_SOURCE="$SRC" SPEAR_SUPERVISOR_LAUNCHER="$SRC/docker/spear-supervisor" \
+        setsid flock -n -E 75 "$CONF/bridge.lock" \
+        "$PY" "$app/bridge/chatgpt_bridge.py" --host 127.0.0.1 --port "$PORT" \
+        --state-dir "$STATE" --launcher "$source_launcher" \
         "${args[@]}" >> "$LOGS/bridge.log" 2>&1 < /dev/null &
     echo $! > "$RUN/bridge.pid"
 
@@ -962,7 +965,7 @@ case "${1:-}" in
     start|status|stop|restart|logs|setup) ACTION="$1"; shift ;;
     watch)
         shift
-        exec "$PY" "$SRC/client/cli/bridge_watch.py" --state-dir "$STATE" --url "$URL" "$@"
+        exec "$PY" "$SRC/client/bridge/bridge_watch.py" --state-dir "$STATE" --url "$URL" "$@"
         ;;
     -h|--help) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     supervise)

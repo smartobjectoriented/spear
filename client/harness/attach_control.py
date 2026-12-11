@@ -35,7 +35,8 @@ import re
 import subprocess
 import time
 
-from harness import persistence_check, provenance, target_policy
+from harness.safeguards import persistence_check, target_policy
+from harness import provenance
 
 _MANIFEST = ".attach.sha256"
 _OWNER = ".attach.pf"

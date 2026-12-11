@@ -8,13 +8,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from evidence.task_contract import CheckSpec, ContractOutcome, CheckStatus
-from runtime.task_contract_runner import (
+from task.task_contract_runner import (
     CheckRun,
     CheckRunStatus,
     DeclaredCheck,
     TaskContractDeclaration,
 )
-from runtime.task_contract_integration import (
+from task.task_contract_integration import (
     ContractIntegration,
     attach_contract_integration,
     contract_blocks_finalization,

@@ -92,6 +92,13 @@ COPY models/ $APP/models/
 COPY normative/ $APP/normative/
 COPY retrieval/ $APP/retrieval/
 COPY runtime/ $APP/runtime/
+COPY bridge/ $APP/bridge/
+COPY supervisor/ $APP/supervisor/
+COPY task/ $APP/task/
+COPY exploration/ $APP/exploration/
+COPY learning/ $APP/learning/
+COPY completion/ $APP/completion/
+COPY state/ $APP/state/
 COPY standard/ $APP/standard/
 COPY training/ $APP/training/
 # rules.d/, skills/ and benches/ are CONTENT, and a deployment's own copy is

@@ -8,10 +8,10 @@ from runtime.cancellation import (
 )
 from harness.tool_registry import ToolCategory, ToolMutability, ToolRegistry, ToolSpec
 from harness.tool_router import ToolExecutionContext, ToolResultStatus, ToolRouter
-from runtime.tracing import TraceEmitter
+from state.tracing import TraceEmitter
 from harness.tool_primitives import ToolResult
-from harness.tool_runtime import CommandRunner
-from harness.workspace import Workspace
+from harness.sandbox.tool_runtime import CommandRunner
+from harness.sandbox.workspace import Workspace
 
 
 class CancellationTests(unittest.TestCase):

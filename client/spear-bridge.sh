@@ -6,7 +6,7 @@
 #
 # An MCP server on the loopback that starts spear-chat.sh itself, sandbox and
 # all, and serves back its console, its tool results in full and its trace.
-# See cli/chatgpt_bridge.py.
+# See bridge/chatgpt_bridge.py.
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -25,4 +25,4 @@ elif [ -r "$SCRIPT_DIR/machine.env" ]; then
 	. "$SCRIPT_DIR/machine.env"
 fi
 
-exec "$PY" "$SCRIPT_DIR/cli/chatgpt_bridge.py" "$@"
+exec "$PY" "$SCRIPT_DIR/bridge/chatgpt_bridge.py" "$@"

@@ -94,3 +94,14 @@ Practical consequences
 
    :ref:`Authoritative standards <standards>` · :ref:`Normative answer guards
    <guards>` · :ref:`What a turn is shown <context_selection>`
+
+Coding context and self-improvement
+************************************
+
+The coding path retains relevant prior conversation and may receive retrieved
+project passages and historical trajectory guidance. Its current objective
+is also included explicitly in the system prompt. Prior claims and results
+are not observations from the current turn. For the narrow standalone
+self-improvement heuristic, the CLI omits injected history and project RAG;
+the integration omits trajectory recall/collection. This is a context
+isolation mechanism, not a distinct agent. See :doc:`/harness/exploration`.

@@ -7,13 +7,13 @@ Introduction
 What SPEAR is
 =============
 
-.. figure:: /img/261008_SPEAR_Overview.png
+.. figure:: /img/SPEAR-Overview.svg
    :width: 100%
    :alt: SPEAR general architecture
 
    General architecture: the control plane routes each task to its lane --
    general, coding, normative or MIXED -- with the context selected for its
-   workspace; changes run on the coding core's six tools, external
+   workspace; changes run on the coding core's admitted filesystem, terminal and Web tools, external
    capabilities go through the gateway, and the project's own validation
    decides what is shown.
 
@@ -63,9 +63,13 @@ it or is explicitly generic: rules, skills, :term:`workspace knowledge`, project
 metadata and external capabilities, selected deterministically by workspace and
 request class, never by resemblance to the request (:ref:`context_selection`).
 
-It is **self-hosted**. No prompt, no source file and no command output leaves
-the machine unless a tool call is granted the ``network`` capability and routed
-through the sandbox's own network stack.
+It is **self-hostable**. In the remote-inference deployment, model prompts
+and the selected tool results they contain travel to the configured inference
+host. Indexing can send document chunks to the embedding worker over SSH.
+Native Web tools use the controller network; authorized terminal networking
+uses the sandbox's own network stack. The optional authenticated session bridge
+exposes session output and recorded results to its control client. See
+:ref:`deployment`, :doc:`/harness/network` and :doc:`/using/supervision`.
 
 Four request classes
 ====================

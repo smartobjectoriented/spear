@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1216" height="665" viewBox="0 0 1216 665" role="img">
+<title>Harness architecture and assurance</title><desc>Current responsibilities; not a claim of a new security audit. The advisory layer is not an authorization layer. Historical audit measurements do not validate new code.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
+<rect width="1216" height="665" rx="12" fill="#FFFFFF"/>
+<rect x="0" y="0" width="1216" height="6" rx="3" fill="#254C70"/>
+<text x="34" y="38" font-family="Arial, DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#16395C" text-anchor="start">Harness architecture and assurance</text>
+<text x="34" y="64" font-family="Arial, DejaVu Sans, sans-serif" font-size="15" font-weight="400" fill="#536579" text-anchor="start">Current responsibilities; not a claim of a new security audit.</text>
+<path d="M288.00 172.00 L332.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M586.00 172.00 L630.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M884.00 172.00 L928.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M288.00 344.00 L332.00 344.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M586.00 344.00 L630.00 344.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1055.00 230.00 L1055.00 286.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1055.00 402.00 L1055.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M884.00 516.00 L928.00 516.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M459.00 458.00 L459.00 402.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="34.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="35.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="47.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Default execution</text>
+<text x="47.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Coding core or normative</text>
+<text x="47.0" y="177" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">runtime</text>
+<rect x="332.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="333.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="345.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Control plane</text>
+<text x="345.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">SpearHost; ToolRouter; tool</text>
+<text x="345.0" y="177" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">exposure</text>
+<rect x="630.0" y="114" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
+<rect x="631.0" y="123" width="4" height="98" rx="2" fill="#B57B35"/>
+<text x="643.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Hard boundaries</text>
+<text x="643.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Capabilities; credentials;</text>
+<text x="643.0" y="177" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">target policy</text>
+<rect x="928.0" y="114" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="929.0" y="123" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="941.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Execution</text>
+<text x="941.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Bubblewrap; resource limits;</text>
+<text x="941.0" y="177" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Web controller</text>
+<rect x="34.0" y="286" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="35.0" y="295" width="4" height="98" rx="2" fill="#8063AA"/>
+<text x="47.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Context + model</text>
+<text x="47.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Rules; retrieval; history;</text>
+<text x="47.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">model calls</text>
+<rect x="332.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="333.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="345.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Advisory monitors</text>
+<text x="345.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Progress; exploration; scope;</text>
+<text x="345.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">causal review</text>
+<rect x="630.0" y="286" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
+<rect x="631.0" y="295" width="4" height="98" rx="2" fill="#B57B35"/>
+<text x="643.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Enforced stops</text>
+<text x="643.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Budgets; refusal breaker;</text>
+<text x="643.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">cancellation</text>
+<rect x="928.0" y="286" width="254" height="116" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="929.0" y="295" width="4" height="98" rx="2" fill="#708B45"/>
+<text x="941.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Canonical evidence</text>
+<text x="941.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Effects; command status;</text>
+<text x="941.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">verification</text>
+<rect x="34.0" y="458" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="35.0" y="467" width="4" height="98" rx="2" fill="#8063AA"/>
+<text x="47.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Optional orchestration</text>
+<text x="47.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Normative Explorer / Reviewer</text>
+<rect x="332.0" y="458" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="333.0" y="467" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="345.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Optional learning trials</text>
+<text x="345.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Trajectory recall; explicit</text>
+<text x="345.0" y="521" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">oracle trials</text>
+<rect x="630.0" y="458" width="254" height="116" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="631.0" y="467" width="4" height="98" rx="2" fill="#708B45"/>
+<text x="643.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Persistence</text>
+<text x="643.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Checkpoints; result store;</text>
+<text x="643.0" y="521" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">trace</text>
+<rect x="928.0" y="458" width="254" height="116" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="929.0" y="467" width="4" height="98" rx="2" fill="#708B45"/>
+<text x="941.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Verdict</text>
+<text x="941.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Final-state evidence, not model</text>
+<text x="941.0" y="521" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">claims</text>
+<rect x="34" y="596" width="13" height="13" rx="3" fill="#E8F0F9" stroke="#4875A5"/>
+<text x="53" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Control / orchestration</text>
+<rect x="223.1" y="596" width="13" height="13" rx="3" fill="#F0EAF8" stroke="#8063AA"/>
+<text x="242.1" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Model / inference</text>
+<rect x="372.0" y="596" width="13" height="13" rx="3" fill="#E8F4F2" stroke="#45897E"/>
+<text x="391.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Tools / context</text>
+<rect x="517.0" y="596" width="13" height="13" rx="3" fill="#FFF1DF" stroke="#B57B35"/>
+<text x="536.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Authority / boundary</text>
+<rect x="686.0" y="596" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
+<text x="705.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
+<line x1="34" x2="1182" y1="621" y2="621" stroke="#D7E0E8"/>
+<text x="34" y="640" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">The advisory layer is not an authorization layer. Historical audit measurements do not validate new code.</text>
+</svg>

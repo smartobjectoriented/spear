@@ -5,7 +5,7 @@ from evidence.verification import (
     CompletionVerificationStatus, VerificationCategory, VerificationCoverage,
     VerificationHints, VerificationPolicy,
 )
-from runtime.working_state import (
+from task.working_state import (
     ActionKind, StateEvent, StateEventType, StateSource, VerificationOutcome,
     WorkingState,
 )

@@ -15,7 +15,7 @@
 # prints its id: the session a plan names. It is the operator's action; the
 # supervisor itself never starts a session.
 #
-# start runs client/cli/local_supervisor.py --run detached, under the
+# start runs client/supervisor/local_supervisor.py --run detached, under the
 # canonical per-worker lease and the controller lock the supervisor itself
 # takes, so no second controller dispatches to the same worker. The plan is
 # the operator's: an explicit, finite JSON document naming the worker
@@ -72,9 +72,9 @@ supervisor_pid() { alive supervisor "local_supervisor.py"; }
 # checkout's bridge; the image's own otherwise.
 
 check_source() {
-    if [ -f "$SRC/client/cli/local_supervisor.py" ]; then
+    if [ -f "$SRC/client/supervisor/local_supervisor.py" ]; then
         APP="$SRC/client"
-    elif [ -f "$IMAGE_APP/cli/local_supervisor.py" ]; then
+    elif [ -f "$IMAGE_APP/supervisor/local_supervisor.py" ]; then
         APP="$IMAGE_APP"
     else
         die "no supervisor in $SRC/client nor in $IMAGE_APP: set SPEAR_SOURCE"
@@ -96,7 +96,7 @@ archive_finished() {
 import json, sys, time
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from cli import local_supervisor
+from supervisor import local_supervisor
 
 conf, plan = Path(sys.argv[2]), sys.argv[3]
 
@@ -134,7 +134,7 @@ start_worker() {
     "$PY" - "$APP" "$URL" "$STATE" "$WORKER_CWD" "$GROUP" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
-from cli import bridge_watch
+from bridge import bridge_watch
 
 url, state, cwd, group = sys.argv[2:6]
 client = bridge_watch.Client(url, bridge_watch.load_token(state))
@@ -272,7 +272,7 @@ start_supervisor() {
     # controller lock and the per-worker lease) refuse a second controller;
     # this launcher adds no lock of its own to duplicate them.
 
-    setsid "$PY" "$APP/cli/local_supervisor.py" "$(readlink -f "$PLAN")" \
+    setsid "$PY" "$APP/supervisor/local_supervisor.py" "$(readlink -f "$PLAN")" \
         --state-dir "$STATE" --url "$URL" --interval "$INTERVAL" \
         --run "${args[@]}" >> "$LOGS/supervisor.log" 2>&1 < /dev/null &
     echo $! > "$RUN/supervisor.pid"
@@ -309,7 +309,7 @@ stop_supervisor() {
     done
 
     if [ -n "$plan" ] && [ -f "$plan" ]; then
-        "$PY" "$APP/cli/local_supervisor.py" "$plan" \
+        "$PY" "$APP/supervisor/local_supervisor.py" "$plan" \
             --state-dir "$STATE" --url "$URL" --stop >/dev/null 2>&1 || true
     fi
 

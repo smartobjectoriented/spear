@@ -4,7 +4,7 @@
 Security model
 ==============
 
-.. figure:: /img/SPEAR-Security.drawio.png
+.. figure:: /img/SPEAR-Security.svg
    :width: 100%
    :alt: Modes, capabilities and the authorization pipeline
 
@@ -35,6 +35,26 @@ The flags pass straight through ``spear-chat`` to ``rag_chat.py``, and the
 startup banner names the active mode plus the flags that reach the other two —
 that line is the only place most users will ever read them.
 
+Local operator boundary
+=======================
+
+The modes above govern the assistant and remote/non-interactive operator
+commands. A local interactive terminal has a separate, explicitly human
+shell route in ``cli/operator_input.py``. It requires both terminal streams
+to be TTYs and no ``SPEAR_BRIDGE_SESSION`` marker. The top-level CLI selects
+it at startup; the model tool dispatcher cannot request it. The MCP bridge
+launches children with pipes and a bridge marker, including sessions driven
+by the local supervisor.
+
+Local ``!cp``, ``!run`` and literal shell commands execute as the container
+user, outside Bubblewrap and agent checkpoints. They are not added to
+the model conversation. This is equivalent to using the container shell
+directly, not permission to execute on the laptop. ``!sandbox`` explicitly
+uses the agent boundary even at a local terminal. Specialised operator
+tools retain their own policy. The host launcher can expose an explicitly
+selected file through a read-only Docker bind (``--import-file``).
+See :doc:`/using/usage` for the commands and their limitations.
+
 .. _control_plane:
 
 The control plane in front of the coding core
@@ -45,8 +65,7 @@ itself: every read, write, deletion and command it asks for is a call on
 :term:`SpearHost`, and SpearHost applies the same rules this page describes to all of
 them, whichever tool asked.
 
-**Workspace containment.** Every path — and every command's working directory
-— is resolved, symbolic links included, and must land inside the workspace.
+**Workspace containment.** Paths are resolved, symbolic links included. Writes must land inside authorized roots; eligible host reads and outside working directories may be admitted read-only under host-read policy.
 A link cannot carry a write outside it, and ``delete_file`` removes a link, not
 what it points at.
 
@@ -71,7 +90,7 @@ boundary — is reported (logger ``spear.scope``) rather than enforced.
 
 **Project scope.** A command that searches outside the project (``find`` or
 a recursive ``grep`` rooted elsewhere, ``locate``), or names a path of the
-home directory outside it, is refused unless the operator named that path:
+home directory outside it, is subject to host-read and task-scope policy; AUTO may report inferred scope deviations rather than enforce them:
 another checkout is another project, not a source of this one's build.
 
 **Generated and protected trees.** Build outputs (``/generated/``,
@@ -470,3 +489,15 @@ The fail-closed rule in practice
 The tests assert this negatively — ``popen.assert_not_called()`` — because
 "the command did not run" is the property that matters, and it is easy to
 satisfy accidentally with a test that only checks the returned status.
+
+Current host-read and credential boundary
+=========================================
+
+The current AUTO path distinguishes task-focus guidance from hard permission
+gates. Eligible outside reads and existing outside terminal working
+directories may be admitted read-only; they do not enlarge the writable
+workspace. Credential stores are separately denied to file tools and masked
+when an enclosing directory is mounted for a command. Protected targets,
+destructive command classification and read-only intent remain separate
+checks. Native Web reads use the controller path, not the terminal network
+capability; see :doc:`/using/web_research`.

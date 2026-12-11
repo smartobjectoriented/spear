@@ -8,21 +8,22 @@ import readline
 import subprocess
 from dataclasses import replace
 from pathlib import Path
-from runtime import work_phase
-from harness.command_policy import AuthorizationResult, CommandPolicy, ToolPolicy
-from harness.resource_control import ExecutionProfile
+from task import work_phase
+from harness.safeguards.command_policy import AuthorizationResult, CommandPolicy, ToolPolicy
+from harness.sandbox.resource_control import ExecutionProfile
 from harness.sandbox import BubblewrapSandbox
 from harness.tool_primitives import (
     Capability, CommandClassification, DEFAULT_CAPABILITY_POLICY, ExecutionMode, PathPolicyError, ToolResult, shell_argv,
 )
-from harness.tool_runtime import CommandRunner
-from harness.workspace import SandboxSpec, Workspace, effective_mount_root
-from harness import attach_control, provenance, target_policy, write_protection
-from harness.mutation_boundary import (
+from harness.sandbox.tool_runtime import CommandRunner
+from harness.sandbox.workspace import SandboxSpec, Workspace, effective_mount_root
+from harness import attach_control, provenance
+from harness.safeguards import target_policy, write_protection
+from harness.safeguards.mutation_boundary import (
     MutationEffect, MutationOutcome, delete_and_verify, observe_change,
     write_and_verify,
 )
-from runtime.tracing import EventStatus, EventType, new_action_id
+from state.tracing import EventStatus, EventType, new_action_id
 from cli.chat_settings import AUDIT_LOGGER, STATE_DIR
 from cli import conversation_sessions
 from cli.corpus_registry import load_projects
@@ -266,7 +267,7 @@ def outside_read(path):
     refused whole.
     """
 
-    from harness.command_policy import credential_paths
+    from harness.safeguards.command_policy import credential_paths
 
     value = os.path.expanduser(str(path).strip().strip("'\""))
 
@@ -1126,7 +1127,7 @@ def _watched_writes(cmd, cwd):
     """(stage, host path) for each file `cmd` names as written inside the
     workspace, or None when they cannot all be named. One outside the
     workspace is left out: a write there changes no delivered source."""
-    from evidence import completion
+    from completion import verdict as completion
 
     if WORKSPACE is None:
         return None
@@ -1359,7 +1360,7 @@ def edit_file(path, old_text, new_text, *, execution_context=None):
     # A bad or incomplete path can fuzzy-resolve to a snapshot copy, generated
     # output or git metadata. The same policy every other mutation asks.
 
-    from harness import target_policy
+    from harness.safeguards import target_policy
 
     protected = target_policy.refusal(str(fpath), path)
 
@@ -1635,7 +1636,7 @@ def apply_unified_diff(fpath, diff_text):
 
 def is_excluded_path(p):
     """Snapshot copies we must NEVER auto-write into."""
-    from harness import target_policy
+    from harness.safeguards import target_policy
 
     return target_policy.is_snapshot(str(p))
 

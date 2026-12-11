@@ -8,12 +8,12 @@ from runtime.compaction import (
 )
 from context.context_engine import ContextItem, ContextLayer
 from models.model_backend import ConversationMessage, TextBlock, ToolUseBlock
-from runtime.session_store import (
+from state.session_store import (
     FileSessionStore, InFlightOperation, SessionCompatibilityError,
     SessionConfiguration, SessionError, SessionEvent, SessionEventType,
     SessionHandle, SessionSnapshot, new_session_id, restore_session,
 )
-from runtime.working_state import (
+from task.working_state import (
     StateEvent, StateEventType, StateSource, TerminalStatus, WorkingState,
 )
 

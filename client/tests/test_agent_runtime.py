@@ -6,12 +6,12 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from runtime.agent_context import AgentContext, RuntimeTerminalReason
-from runtime.agent_notes import (
+from agent.integration.agent_context import AgentContext, RuntimeTerminalReason
+from agent.integration.agent_notes import (
     _asked, conclude_demand, is_write_request, may_demand_write, wants_write,
 )
-from runtime.agent_verification import _record_project_verification
-from runtime.agent_runtime import AgentRuntime
+from evidence.agent_verification import _record_project_verification
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.compaction import (
     CompactionMode, CompactionPolicy, CompactionRequest, CompactionService,
 )
@@ -25,12 +25,12 @@ from models.model_backend import (
     ToolDefinition,
 )
 from evidence import project_build
-from runtime.tracing import EventType, TraceEmitter
-from runtime.session_store import (
+from state.tracing import EventType, TraceEmitter
+from state.session_store import (
     FileSessionStore, SessionConfiguration, SessionHandle, new_session_id,
 )
 from harness.tool_router import ToolResultEnvelope, ToolResultStatus
-from runtime.working_state import (
+from task.working_state import (
     ActionKind, StateEventType, StateSource, TerminalStatus, WorkingState,
 )
 from evidence.verification import CompletionVerificationStatus
@@ -291,7 +291,7 @@ class RoomToWorkIsNotRoomToRead(unittest.TestCase):
     def test_the_reading_allowance_is_capped_not_merely_scaled(self):
         """Measured: the ceiling rose to 500, the nudge moved to a hundred
         rounds, and a master run read for thirty minutes and wrote nothing."""
-        from runtime import agent_notes
+        from agent.integration import agent_notes
 
         self.assertEqual(agent_notes._investigation_ceiling(60), 12)
         self.assertEqual(agent_notes._investigation_ceiling(120), 24)
@@ -434,7 +434,7 @@ class ALoopThatAnnouncesItselfMustAlsoEnd(unittest.TestCase):
                       [kind for kind, _ in observer.notices])
 
     def test_the_third_identical_call_is_refused_outright(self):
-        from runtime import agent_notes
+        from agent.integration import agent_notes
         from harness.tool_router import ToolResultEnvelope, ToolResultStatus
 
         envelope = ToolResultEnvelope(
@@ -569,7 +569,7 @@ class AskingMoreThanOnce(unittest.TestCase):
                       "the round after the demand offers writing only")
 
     def test_and_not_forever(self):
-        from runtime import agent_runtime
+        from agent.integration import agent_runtime
 
         self.assertLessEqual(len(self.turn()),
                              agent_runtime.WRITE_REDIRECT_LIMIT)
@@ -1140,7 +1140,7 @@ class ReadOnlyIntentTests(unittest.TestCase):
         self.assertIn("write_request_unanswered", reasons)
 
     def test_a_read_only_turn_never_narrows_the_tools_to_the_writing_ones(self):
-        source = Path(__file__).resolve().parents[1] / "runtime/agent_runtime.py"
+        source = Path(__file__).resolve().parents[1] / "agent/integration/agent_runtime.py"
         text = source.read_text()
 
         for block in text.split("only_tools = _WRITE_TOOLS")[:-1]:
@@ -1861,8 +1861,8 @@ class ProductionWiringTests(unittest.TestCase):
 
     def test_real_transitional_tool_boundary_runs_without_cli_or_globals(self):
         from harness.tool_primitives import ExecutionMode
-        from harness.tool_runtime import AuditLogger
-        from harness.workspace import Workspace
+        from harness.sandbox.tool_runtime import AuditLogger
+        from harness.sandbox.workspace import Workspace
 
         backend = ScriptedBackend([
             tool_turn("write", "write_file", path="created.txt", content="value"),
@@ -1905,7 +1905,7 @@ class RefusalNoteTests(unittest.TestCase):
     def test_a_repeated_refusal_says_the_shell_is_not_the_way(self):
         from dataclasses import make_dataclass
 
-        from runtime.agent_notes import _REFUSAL_NOTICE, _with_refusal_note
+        from agent.integration.agent_notes import _REFUSAL_NOTICE, _with_refusal_note
 
         envelope = make_dataclass("Envelope", ["model_content"])("denied: x")
         noted = _with_refusal_note(envelope, _REFUSAL_NOTICE)
@@ -1926,7 +1926,7 @@ class ASearchOnlyStallIsSentToTheFiles(unittest.TestCase):
     WALL = "doc/source/components/plc/plc_micro5.rst: Emergency stop\n" * 30
 
     def test_the_turn_is_told_to_open_the_files(self):
-        from runtime.agent_runtime import READ_DEMAND
+        from agent.integration.agent_runtime import READ_DEMAND
 
         backend = ScriptedBackend(
             [tool_turn(str(i), "search_corpus", query=f"estop micro5 {i}")
@@ -1952,7 +1952,7 @@ class ASearchOnlyStallIsSentToTheFiles(unittest.TestCase):
             for message in context.conversation for block in message.content))
 
     def test_a_turn_that_read_a_file_is_not_redirected(self):
-        from runtime.agent_runtime import retrieval_only
+        from agent.integration.agent_runtime import retrieval_only
 
         self.assertTrue(retrieval_only(["search_corpus {}\nx", "standard.search {}\ny"]))
         self.assertFalse(retrieval_only(["search_corpus {}\nx", "bash {}\ny"]))

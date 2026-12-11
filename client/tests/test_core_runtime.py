@@ -14,9 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from runtime import agent_core_turn, agent_runtime
-from runtime.agent_context import RuntimeTerminalReason
-from runtime.agent_runtime import AgentRuntime
+from agent.integration import agent_core_turn, agent_runtime
+from agent.integration.agent_context import RuntimeTerminalReason
+from agent.integration.agent_runtime import AgentRuntime
 from models.model_backend import ToolDefinition
 from tests.test_agent_loop import Host, call, turn
 from tests.test_agent_runtime import ScriptedBackend, make_context, text_turn
@@ -52,19 +52,19 @@ class CoreTurn(unittest.TestCase):
         context.project_root = self.root
         context.coding_retrieval = retrieval
         if scope is not None:
-            from runtime.task_scope import parse_scope
+            from exploration.task_scope import parse_scope
             context.task_scope = parse_scope(json.dumps(scope), self.root)
         context.project_commands = project_commands
         context.project_verifier = project_verifier
         if contract is not None:
-            from runtime.task_contract_integration import attach_contract_integration
+            from task.task_contract_integration import attach_contract_integration
             attach_contract_integration(context, *contract)
         host = Host(self.root)
         context.coding_host = lambda ctx, cache, record: _Recording(host, record)
         return AgentRuntime().run(context), context
 
     def test_trajectory_learning_across_real_core_turns(self):
-        from runtime.trajectory_learning import EpisodeStore
+        from learning.trajectory_learning import EpisodeStore
         from models.model_backend import ConversationMessage, TextBlock
         with tempfile.TemporaryDirectory() as root:
             script = Path(root, "ethercat-check.sh")
@@ -85,7 +85,7 @@ class CoreTurn(unittest.TestCase):
                 runtime = AgentRuntime()
                 result = runtime.run(context, defer_completion=deferred)
                 if deferred:
-                    from runtime.task_controller import TaskController, TaskRequest, TaskStatus
+                    from task.task_controller import TaskController, TaskRequest, TaskStatus
                     self.assertEqual(store.recent(root), [])
                     result = runtime.complete(context, result)
                     TaskController._result(TaskRequest(request, context, (root,)),
@@ -120,8 +120,8 @@ class CoreTurn(unittest.TestCase):
             self.assertEqual(errors, ["recall", "record"])
 
     def test_h8_strategy_trial_transfer_and_hidden_oracle(self):
-        from runtime.trajectory_learning import EpisodeStore
-        from runtime.strategy_learning import ExperimentSpec
+        from learning.trajectory_learning import EpisodeStore
+        from learning.strategy_learning import ExperimentSpec
         from models.model_backend import ConversationMessage, TextBlock
         with tempfile.TemporaryDirectory() as root:
             store = EpisodeStore(str(Path(root, "memory.sqlite3")))
@@ -163,8 +163,8 @@ class CoreTurn(unittest.TestCase):
             self.assertEqual(episodes["base"]["counts"]["actions"], 0)
 
     def test_exploration_advisory_reaches_model_without_halting(self):
-        from harness.exploration_monitor import ExplorationMonitor
-        with patch("harness.exploration_monitor.ExplorationMonitor",
+        from exploration.exploration_monitor import ExplorationMonitor
+        with patch("exploration.exploration_monitor.ExplorationMonitor",
                    side_effect=lambda **kw: ExplorationMonitor(threshold=3, **kw)):
             result, context = self.run_turn([
                 turn("", call("c1", "terminal", command="echo first")),
@@ -181,8 +181,8 @@ class CoreTurn(unittest.TestCase):
         self.assertTrue(result.did_modify)
 
     def test_read_only_turn_gets_no_exploration_advisory(self):
-        from harness.exploration_monitor import ExplorationMonitor
-        with patch("harness.exploration_monitor.ExplorationMonitor",
+        from exploration.exploration_monitor import ExplorationMonitor
+        with patch("exploration.exploration_monitor.ExplorationMonitor",
                    side_effect=lambda **kw: ExplorationMonitor(threshold=2, **kw)):
             result, context = self.run_turn([
                 turn("", call("c1", "terminal", command="echo first")),
@@ -192,8 +192,8 @@ class CoreTurn(unittest.TestCase):
         self.assertFalse(any("[Harness advisory]" in str(m) for m in context.backend.requests))
 
     def test_objective_review_occurs_even_when_mutations_reset_exploration(self):
-        from runtime.progress_review import ProgressReview
-        with patch("runtime.progress_review.ProgressReview",
+        from exploration.progress_review import ProgressReview
+        with patch("exploration.progress_review.ProgressReview",
                    side_effect=lambda: ProgressReview(interval=3)):
             result, context = self.run_turn([
                 turn("", call("p1", "patch", path="a.sh", old_string="alpha", new_string="beta")),
@@ -210,7 +210,7 @@ class CoreTurn(unittest.TestCase):
         self.assertIn("delta", Path(self.root, "a.sh").read_text())
 
     def test_causal_review_observes_failure_change_success_without_changing_evidence(self):
-        from runtime.tracing import TraceEmitter, EventType
+        from state.tracing import TraceEmitter, EventType
         from tests.test_agent_runtime import MemoryRecorder
         recorder = MemoryRecorder()
         command = 'test "$(./a.sh)" = beta'
@@ -279,7 +279,7 @@ class CoreTurn(unittest.TestCase):
 
     def test_contract_failure_vetoes_generic_success(self):
         from evidence.task_contract import CheckSpec
-        from runtime.task_contract_runner import CheckRun, CheckRunStatus, DeclaredCheck, TaskContractDeclaration
+        from task.task_contract_runner import CheckRun, CheckRunStatus, DeclaredCheck, TaskContractDeclaration
         from evidence.project_build import ProjectCommands
         declaration = TaskContractDeclaration("scope", (
             DeclaredCheck(CheckSpec("accept", True, "specific behavior"), "acceptance"),))
@@ -299,7 +299,7 @@ class CoreTurn(unittest.TestCase):
 
     def test_configured_failure_reported_without_unrelated_repair(self):
         from evidence.task_contract import CheckSpec
-        from runtime.task_contract_runner import CheckRun, CheckRunStatus, DeclaredCheck, TaskContractDeclaration
+        from task.task_contract_runner import CheckRun, CheckRunStatus, DeclaredCheck, TaskContractDeclaration
         from evidence.project_build import ProjectCommands
         declaration = TaskContractDeclaration("scope", (
             DeclaredCheck(CheckSpec("accept", True, "specific behavior"), "acceptance"),))
@@ -319,7 +319,7 @@ class CoreTurn(unittest.TestCase):
 
     def test_contract_pass_is_scoped_not_generic_verification(self):
         from evidence.task_contract import CheckSpec
-        from runtime.task_contract_runner import CheckRun, CheckRunStatus, DeclaredCheck, TaskContractDeclaration
+        from task.task_contract_runner import CheckRun, CheckRunStatus, DeclaredCheck, TaskContractDeclaration
         declaration = TaskContractDeclaration("scope", (
             DeclaredCheck(CheckSpec("accept", True, "specific behavior"), "acceptance"),))
         result, context = self.run_turn([
@@ -397,7 +397,7 @@ class OneCodingLoop(unittest.TestCase):
 
     def test_no_legacy_mechanism_is_reached(self):
         from unittest.mock import patch
-        from runtime import agent_core_turn, agent_runtime
+        from agent.integration import agent_core_turn, agent_runtime
 
         def tripped(name):
             def fail(*args, **kwargs):

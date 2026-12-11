@@ -25,9 +25,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cli import local_supervisor as sup  # noqa: E402
-from cli import local_supervisor_review as rev  # noqa: E402
-from cli import local_supervisor_store as store  # noqa: E402
+from supervisor import local_supervisor as sup  # noqa: E402
+from supervisor import local_supervisor_review as rev  # noqa: E402
+from supervisor import local_supervisor_store as store  # noqa: E402
 
 
 ITEM = {"message": "Run the focused tests and confirm they pass.",

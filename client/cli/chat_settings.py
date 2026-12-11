@@ -2,11 +2,11 @@
 
 import os
 import sys
-from harness.tool_runtime import AuditLogger
-from runtime.tracing import create_trace_emitter
+from harness.sandbox.tool_runtime import AuditLogger
+from state.tracing import create_trace_emitter
 from context.context_engine import ContextEngine
-from runtime.result_store import ResultStore
-from runtime.session_store import FileSessionStore
+from state.result_store import ResultStore
+from state.session_store import FileSessionStore
 from training.training_store import TrainingStore
 from standard.standard_commands import StandardOperator
 from standard.standard_store import StandardStore
@@ -119,7 +119,7 @@ ROOT_DIR = os.path.dirname(APP_DIR)
 LLAMA_SERVER_URL = os.environ.get("SPEAR_API_BASE", "http://127.0.0.1:8080/v1")
 # A test run that names no index or state gets a temporary one: the defaults
 # are this checkout's own index and state, which no test may write.
-from runtime import state_paths
+from state import state_paths
 
 _TEST_STATE = state_paths.test_state_root()
 DB_PATH = (os.environ.get("SPEAR_DB_PATH")

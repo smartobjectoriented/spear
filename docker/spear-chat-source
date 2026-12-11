@@ -22,7 +22,8 @@ SNAPSHOTS="${SPEAR_SNAPSHOTS:-/tmp/spear-app}"
 # The code directories, as Dockerfile.harness copies them into the image.
 
 CODE=(agent cli context evidence harness models normative retrieval runtime
-      standard training eval deploy)
+      standard training eval deploy
+      bridge supervisor task exploration learning completion state)
 
 die() { echo "spear-chat-source: $*" >&2; exit 1; }
 
@@ -51,6 +52,9 @@ if [ ! -d "$app" ]; then
     tar -xf "$work/code.tar" -C "$work/app"
 
     for entry in "$IMAGE_APP"/*; do
+        case " ${CODE[*]} " in
+            *" ${entry##*/} "*) continue ;;
+        esac
         [ -e "$work/app/${entry##*/}" ] || ln -s "$entry" "$work/app/${entry##*/}"
     done
 

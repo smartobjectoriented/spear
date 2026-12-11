@@ -27,7 +27,7 @@ from typing import Iterable, Mapping, Sequence
 if not __package__:
     sys.path[0] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-from runtime.state_paths import standards_root
+from state.state_paths import standards_root
 from standard.standard_schema import canonical_json
 from standard.standard_store import StandardStore, StandardStoreError, candidate_id_for
 

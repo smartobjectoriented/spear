@@ -22,9 +22,9 @@ sys.path.insert(0, str(ROOT))
 from harness import capabilities as cap
 from harness import capability_gateway as gw
 from context import context_selection as cs
-from harness import mcp_provider
+from harness.mcp import mcp_provider
 from tests.test_capabilities import SERVER, config, gateway
-from runtime.tracing import EventType
+from state.tracing import EventType
 
 OWNER = "spear-capability invoke tracker/lookup_component '{\"name\": \"uart\"}'"
 

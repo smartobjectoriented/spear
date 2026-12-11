@@ -39,7 +39,7 @@ from harness.tool_registry import (
 from harness.tool_router import (
     ToolExecutionContext, ToolHandlerResult, ToolResultStatus, ToolRouter,
 )
-from runtime.tracing import TraceEmitter
+from state.tracing import TraceEmitter
 
 SCHEMA = {"type": "object", "properties": {"value": {"type": "string"}}}
 

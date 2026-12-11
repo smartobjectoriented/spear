@@ -263,8 +263,8 @@ class ReadingStillWorks(unittest.TestCase):
 
     def test_the_read_floor_survives_a_read_only_request(self):
         floor = ToolExposurePolicy.floor(
-            __import__("runtime.agent_roles", fromlist=["AgentRole"]).AgentRole.MAIN
-            if hasattr(__import__("runtime.agent_roles", fromlist=["AgentRole"]), "AgentRole")
+            __import__("agent.integration.agent_roles", fromlist=["AgentRole"]).AgentRole.MAIN
+            if hasattr(__import__("agent.integration.agent_roles", fromlist=["AgentRole"]), "AgentRole")
             else None, read_only=True)
 
         self.assertIn("bash", floor)

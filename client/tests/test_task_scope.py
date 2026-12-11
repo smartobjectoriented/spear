@@ -27,9 +27,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from runtime import agent_runtime
-from runtime.agent_notes import carried_obligations
-from runtime.agent_runtime import AgentRuntime
+from agent.integration import agent_runtime
+from agent.integration.agent_notes import carried_obligations
+from agent.integration.agent_runtime import AgentRuntime
 from models.model_backend import (
     ConversationMessage, TextBlock, ToolDefinition,
 )
@@ -280,7 +280,7 @@ class TheGateAndThePromptAskOneQuestion(unittest.TestCase):
         self.assertNotIn('getattr(context, "prior_clauses"', source)
 
     def test_the_prompt_reads_the_same_predicate(self):
-        from runtime import task_controller
+        from task import task_controller
 
         source = inspect.getsource(task_controller.TaskController.run)
 

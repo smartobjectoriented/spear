@@ -23,10 +23,10 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from runtime import progress_monitor
+from exploration import progress_monitor
 from cli import tool_handlers
 from harness import tool_router
-from runtime import work_phase
+from task import work_phase
 
 SOURCE = "src/link/handshake.c"
 

@@ -2,13 +2,13 @@
 
 import os
 import subprocess
-from harness.resource_control import ExecutionProfile
+from harness.sandbox.resource_control import ExecutionProfile
 from harness.sandbox import BubblewrapSandbox
 from harness.tool_primitives import Capability, PathPolicyError, shell_argv
-from harness.tool_runtime import CommandRunner
-from harness.workspace import Workspace
-from runtime.tracing import EventStatus, EventType, new_action_id, new_task_id
-from runtime.agent_runtime import AgentRuntime
+from harness.sandbox.tool_runtime import CommandRunner
+from harness.sandbox.workspace import Workspace
+from state.tracing import EventStatus, EventType, new_action_id, new_task_id
+from agent.integration.agent_runtime import AgentRuntime
 from evidence import project_build
 from cli import session_workspace
 from cli.chat_settings import TRACE, resource_dir
@@ -140,7 +140,7 @@ def run_task_contract_check(command, *, cancellation=None):
     and never fall back to the host. Builds may use the sandbox's temporary
     storage, but must not change the delivered source.
     """
-    from runtime.task_contract_runner import CheckRun, CheckRunStatus
+    from task.task_contract_runner import CheckRun, CheckRunStatus
 
     def blocked(reason):
         return CheckRun(CheckRunStatus.BLOCKED, blocked_reason=reason)

@@ -3,7 +3,7 @@
 import json
 
 from evidence.task_contract import CheckSpec
-from runtime.task_contract_runner import DeclaredCheck, TaskContractDeclaration
+from task.task_contract_runner import DeclaredCheck, TaskContractDeclaration
 
 
 def parse_contract(text):

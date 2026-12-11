@@ -2,13 +2,13 @@ import tempfile
 import unittest
 
 from runtime.budgets import BudgetExceeded, BudgetKind, BudgetLimit, BudgetManager
-from runtime.agent_context import RuntimeTerminalReason
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_context import RuntimeTerminalReason
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.compaction import ModelBackendSummarizer, StructuredCompactionState
 from models.model_backend import ModelTurn, StopReason
-from runtime.session_store import FileSessionStore, SessionConfiguration, SessionHandle, SessionSnapshot
+from state.session_store import FileSessionStore, SessionConfiguration, SessionHandle, SessionSnapshot
 from tests.test_agent_runtime import ScriptedBackend, make_context, text_turn
-from runtime.working_state import WorkingState
+from task.working_state import WorkingState
 
 
 class BudgetManagerTests(unittest.TestCase):

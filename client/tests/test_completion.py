@@ -14,12 +14,12 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from evidence import completion
+from completion import verdict as completion
 from evidence import project_build
 from cli import tool_routing
-from runtime import session_replay
+from state import session_replay
 from agent.host import ToolRecord
-from runtime.agent_roles import AgentRole
+from agent.integration.agent_roles import AgentRole
 from models.model_backend import OpenAICompatibleBackend
 from harness.tool_exposure import ToolExposurePolicy
 from harness.tool_registry import CODING_TOOL_NAMES
@@ -316,7 +316,7 @@ class TheHarnessLooksAtTheNamedFiles(unittest.TestCase):
 
     def setUp(self):
         from cli import session_workspace
-        from harness.workspace import Workspace
+        from harness.sandbox.workspace import Workspace
 
         self.session_workspace = session_workspace
         self.saved = session_workspace.WORKSPACE

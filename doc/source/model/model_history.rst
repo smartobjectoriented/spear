@@ -62,3 +62,7 @@ No fine-tune is served today
 No adapter is served.  The pipeline is kept for the thing that would justify
 one: **behaviour, not facts**.  What a governed dataset looks like, and what it
 takes to run a job on the card that also serves the model, is :doc:`/model/training`.
+
+The December 11 experimental sessions reported a 1048576-token context and
+bounded thinking at 12288 tokens per model call. The earlier 262144-token
+slot profile remains historical; the actual context is deployment-dependent.

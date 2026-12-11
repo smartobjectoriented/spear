@@ -30,3 +30,10 @@ Only these differ from the shared configuration:
 
 When the shared configuration changes, copy the file over and re-apply
 the differences above. Do not add project-specific styling or options.
+
+Architecture diagrams
+---------------------
+
+Edit doc/design/diagrams.json and run python3 doc/design/generate_diagrams.py
+from the checkout. The generated draw.io source and SVG exports must agree;
+use --check and python3 doc/design/check_docs.py before the strict Sphinx build.

@@ -20,9 +20,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from standard import standard_answer_policy
-from runtime.agent_context import AgentContext
-from runtime.agent_notes import standard_policy_for
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_context import AgentContext
+from agent.integration.agent_notes import standard_policy_for
+from agent.integration.agent_runtime import AgentRuntime
 from context.context_engine import ContextEngine, ContextItem, ContextLayer, Freshness
 from models.model_backend import (
     ConversationMessage, ModelToolCall, ModelTurn, StopReason, TextBlock,
@@ -30,8 +30,8 @@ from models.model_backend import (
 )
 from standard.standard_answer_policy import StandardAnswerPolicy, policy_for
 from harness.tool_router import ToolResultEnvelope, ToolResultStatus
-from runtime.tracing import TraceEmitter
-from runtime.working_state import WorkingState
+from state.tracing import TraceEmitter
+from task.working_state import WorkingState
 
 BINDING = {"standard_id": "EXAMPLE-STD-1.0", "revision": "2024"}
 REAL_ID = "std-5287d23d6932688558e46a628f8aaec2"

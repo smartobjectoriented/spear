@@ -4,7 +4,7 @@
 Testing
 =======
 
-.. figure:: /img/SPEAR-Testing.drawio.png
+.. figure:: /img/SPEAR-Testing.svg
    :width: 100%
    :alt: Test topology
 
@@ -19,7 +19,7 @@ Everything uses the application's own virtualenv:
 
    $ cd ~/spear/client
 
-   $ ./bin/python -m compileall -q agent cli context evidence harness models normative retrieval runtime standard training
+   $ ./bin/python -m compileall -q agent cli context evidence harness models normative retrieval runtime standard training eval deploy
    $ PYTHONPATH=. ./bin/python -m unittest discover -s tests -p "test_*.py"
    Ran … tests — OK (skipped=…)
 
@@ -28,7 +28,12 @@ covers the :term:`coding core` and its :term:`control plane`, the evidence plane
 verdicts, the :term:`normative runtime` and the :term:`MIXED` orchestration, workspace context,
 knowledge and capabilities, sessions, verification, checkpoints, the tool
 architecture and the security substrate — with scripted backends; it does not
-require a real model API.
+require a real model API.  The web pair (``test_web_search``, ``test_web_fetch``,
+``test_coding_web``) and the local supervisor (``test_local_supervisor``,
+``test_local_supervisor_review``, ``test_local_supervisor_ops``,
+``test_bridge_supervisor``) are part of the same always-on set: they run
+against a fake transport and test-private temporary directories, with no live
+bridge and no network.
 
 A test never touches the operator's own state.  One that names no state
 directory is given a temporary one (``state_paths.test_state_root``), removed

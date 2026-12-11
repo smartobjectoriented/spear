@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import unittest
 
-from runtime import answer_repair as ar
+from completion import answer_repair as ar
 from normative import normative_claims as nc
 
 

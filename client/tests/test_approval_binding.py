@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import unittest
 
-from harness import approval_binding as ab
+from harness.safeguards import approval_binding as ab
 from normative import provision_identity as pi
 
 UNIT = {

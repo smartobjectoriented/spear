@@ -175,7 +175,7 @@ class TheOrganisationIsNamedOnlyWhereItMustBe(unittest.TestCase):
                "infra" + "base")
 
     JUSTIFIED = {
-        "client/harness/command_policy.py":
+        "client/harness/safeguards/command_policy.py":
             "a measured incident: the entry points a path check refused",
         "client/retrieval/index_dir.py":
             "measured incidents -- the snapshot suffixes a real build system "

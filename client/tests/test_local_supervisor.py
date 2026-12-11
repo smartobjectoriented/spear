@@ -22,9 +22,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cli import bridge_watch  # noqa: E402
-from cli import local_supervisor as sup  # noqa: E402
-from cli import local_supervisor_store as store  # noqa: E402
+from bridge import bridge_watch  # noqa: E402
+from supervisor import local_supervisor as sup  # noqa: E402
+from supervisor import local_supervisor_store as store  # noqa: E402
 
 
 def plan(items=None, session="sess0001", group="supervision"):
@@ -1163,7 +1163,7 @@ class CommandLineTest(SupervisorCase):
 
         import io  # noqa: PLC0415
 
-        from cli import local_supervisor_review as rev  # noqa: PLC0415
+        from supervisor import local_supervisor_review as rev  # noqa: PLC0415
 
         self.bridge = FakeBridge(output="", turns=["all tests pass\n"])
         document = plan([{"message": "one",
@@ -1301,7 +1301,7 @@ while True:
 
         from http.server import ThreadingHTTPServer
 
-        from cli import chatgpt_bridge as bridge_module
+        from bridge import chatgpt_bridge as bridge_module
 
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)

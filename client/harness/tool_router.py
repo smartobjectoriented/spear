@@ -12,10 +12,10 @@ from typing import Any, Callable, Mapping
 from runtime.cancellation import CancellationToken, NEVER_CANCELLED, OperationCancelled
 from harness.checkpoint import Checkpoint, CheckpointManager
 from runtime.hooks import HookManager, ToolHookEvent
-from runtime.result_store import ResultStore
+from state.result_store import ResultStore
 from harness.tool_registry import (
     ToolCategory, ToolMutability, ToolRegistry, ToolSpec)
-from runtime.tracing import EventStatus, EventType, TraceEmitter, new_action_id
+from state.tracing import EventStatus, EventType, TraceEmitter, new_action_id
 
 
 class ToolResultStatus(StrEnum):
@@ -357,7 +357,7 @@ class ToolRouter:
 
         if (context.scope is not None and isinstance(arguments, Mapping)
                 and spec.mutability == ToolMutability.MUTATING):
-            from context import request_scope
+            from task.classification import request_scope
 
             target = next((arguments[key] for key in ("path", "file_path", "file")
                            if isinstance(arguments.get(key), str)), "")
@@ -404,7 +404,7 @@ class ToolRouter:
         if (context.scope is not None and spec.category == ToolCategory.COMMAND
                 and isinstance(arguments, Mapping)
                 and isinstance(arguments.get("command"), str)):
-            from context import request_scope
+            from task.classification import request_scope
 
             def advised(refusal, category):
                 """The refusal, or "" once noted when it is only advice."""
@@ -438,7 +438,7 @@ class ToolRouter:
             # and third-party copies -- are as protected from a redirection,
             # cp, tee or ln as from edit_file. The policy is the target's.
             if not refusal:
-                from harness import target_policy
+                from harness.safeguards import target_policy
 
                 cwd = (context.metadata or {}).get("command_cwd")
                 removed = set(request_scope.shell_removal_targets(

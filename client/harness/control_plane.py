@@ -30,7 +30,8 @@ from typing import Callable, Mapping
 
 from agent.host import CommandOutcome, ToolRecord
 from agent.tools import usable_dir
-from harness import host_commands, session_scratch
+from harness import host_commands
+from harness.sandbox import session_scratch
 
 #: How a refusal reads to the model: what was refused and why, in a line.
 REFUSED = "refused: {}"
@@ -111,7 +112,7 @@ class SpearHost:
                  resolve: Callable, write: Callable, delete: Callable,
                  run: Callable, record: Callable, collation_locale: str | None = None,
                  capabilities=None, knowledge=None, authorization_state=None,
-                 status=None):
+                 status=None, web=None):
         self.workspace_root = workspace_root
         # What decides whether a refused capability could be granted now: the
         # session's mode and the turn's own limit. The core stops a turn that
@@ -135,6 +136,7 @@ class SpearHost:
         self._delete = delete
         self._run = run
         self._record = record
+        self._web = web
         # The core's terminal session as its results show it (agent/tools.py
         # terminal_from_outcome): `cwd`, where a command without workdir
         # starts, and `last`, where the last command finished. A command's
@@ -251,6 +253,17 @@ class SpearHost:
         directory, refusal = self._resolved(os.path.dirname(candidate), "write")
 
         return not refusal and os.path.islink(os.path.join(directory, os.path.basename(candidate)))
+
+    def web(self, name: str, arguments: Mapping[str, object]) -> tuple[str, str]:
+        allowed = {"search_internet": {"query"}, "fetch_url": {"url", "pages"}}
+        if name not in allowed or set(arguments) - allowed[name]:
+            return "ERROR: unsupported read-only web arguments", "denied"
+        if self._web is None:
+            return "ERROR: web access is unavailable in this host", "denied"
+        try:
+            return self._web(name, arguments)
+        except Exception as exc:
+            return f"ERROR: web operation failed ({type(exc).__name__})", "failed"
 
     def run_command(self, command: str, script: str, *, timeout: int,
                     output_chars: int) -> CommandOutcome:

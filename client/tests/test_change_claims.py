@@ -8,8 +8,8 @@ exist on disk.
 """
 import unittest
 
-from runtime import work_phase
-from runtime.agent_notes import (
+from task import work_phase
+from agent.integration.agent_notes import (
     announced_but_unmade_change, conclude_demand, gated_conclude_demand,
     is_write_request, make_it_demand,
     unsupported_change_claim,

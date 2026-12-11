@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from runtime.agent_roles import AgentRole
+from agent.integration.agent_roles import AgentRole
 from standard.standard_commands import StandardCommandError, StandardOperator, handle_standard_command
 from standard.standard_ingest import ingest_pdf
 from standard.standard_review import (

@@ -5,8 +5,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from runtime.agent_roles import explorer_role, reviewer_role
-from context.memory_store import (
+from agent.integration.agent_roles import explorer_role, reviewer_role
+from state.memory_store import (
     MarkdownMemoryStore, MemoryRecord, MemoryScope, MemorySource,
     MemoryStoreError,
 )
@@ -105,7 +105,7 @@ class MemoryStoreTests(unittest.TestCase):
         import tempfile
 
         from cli import knowledge_commands, session_workspace, tool_handlers
-        from context import workspace_knowledge as wk
+        from state import workspace_knowledge as wk
 
         database = os.path.join(tempfile.mkdtemp(), "knowledge.sqlite3")
         knowledge_commands._KNOWLEDGE_STORE.clear()

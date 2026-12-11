@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from context import context_selection as cs
-from context import workspace_knowledge as wk
+from state import workspace_knowledge as wk
 from tests.test_capabilities import SERVER, config, gateway
 
 A, B = "alpha-fw", "beta-fw"

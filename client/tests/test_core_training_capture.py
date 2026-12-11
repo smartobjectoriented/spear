@@ -8,7 +8,7 @@ import json
 import unittest
 
 from models.model_backend import RawTurn, StopReason, ToolResultBlock, ToolUseBlock
-from runtime.agent_core_turn import _canonical_conversation, _model_turn
+from agent.integration.agent_core_turn import _canonical_conversation, _model_turn
 
 MESSAGES = [
     {"role": "system", "content": "you are the core"},

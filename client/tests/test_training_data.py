@@ -5,10 +5,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_runtime import AgentRuntime
 from harness.checkpoint import CheckpointManager
 from context.context_engine import ContextItem, ContextLayer, Freshness
-from runtime.task_controller import TaskController, TaskRequest, TaskStatus
+from task.task_controller import TaskController, TaskRequest, TaskStatus
 from tests.test_agent_runtime import (
     GroundedToolExecutor, ScriptedBackend, make_context, text_turn, tool_turn,
 )
@@ -19,7 +19,7 @@ from training.training_data import (
 )
 from training.training_store import TrainingStore, TrainingStoreError
 from evidence.verification import CompletionVerificationStatus
-from runtime.working_state import StateEventType
+from task.working_state import StateEventType
 
 
 def make_controller(context, store, **kwargs):

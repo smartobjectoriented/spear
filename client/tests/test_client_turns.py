@@ -15,12 +15,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from runtime import agent_notes, agent_verification
+from agent.integration import agent_notes
+from evidence import agent_verification
 
 from harness.tool_primitives import ExecutionMode, ToolResult, shell_argv
-from harness import session_scratch
+from harness.sandbox import session_scratch
 from harness.sandbox import BubblewrapSandbox
-from harness.workspace import Workspace
+from harness.sandbox.workspace import Workspace
 
 
 class ShowDiffTests(unittest.TestCase):

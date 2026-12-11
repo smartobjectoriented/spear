@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 import re
 
-from context import answer_scope
+from task.classification import answer_scope
 from dataclasses import dataclass
 
-from runtime.agent_roles import AgentRole, AgentRoleSpec
+from agent.integration.agent_roles import AgentRole, AgentRoleSpec
 from models.model_backend import ToolDefinition
 from harness.tool_registry import (CODING_TOOL_NAMES, ToolCategory, ToolMutability,
                            ToolRegistry, coding_schemas)
@@ -186,8 +186,8 @@ class ToolExposurePolicy:
     @classmethod
     def advisory_intent(cls, objective: str) -> bool:
         """A question about a change that asks for none, and prohibits none."""
-        from context import request_intent
-        from runtime.agent_notes import _WRITE_REQUEST_RE
+        from task.classification import request_intent
+        from agent.integration.agent_notes import _WRITE_REQUEST_RE
 
         if cls._READ_ONLY_INTENT.search(objective or ""):
             return False
@@ -240,13 +240,14 @@ class ToolExposurePolicy:
         )
 
         # The task type picks the vocabulary. A coding turn gets the coding
-        # tools only; every other view keeps the tools it always had and never
-        # sees the coding ones.
+        # tools and native public Web reads when online; other views retain
+        # their existing vocabulary.
 
         if toolset == "coding":
             candidates = tuple(
                 tool for tool in candidates
-                if tool.name in self._CODING_READ + self._CODING_WRITE)
+                if tool.name in self._CODING_READ + self._CODING_WRITE
+                or tool.name in ("search_internet", "fetch_url"))
         else:
             candidates = tuple(tool for tool in candidates
                                if tool.name not in CODING_TOOL_NAMES)
@@ -326,7 +327,8 @@ class ToolExposurePolicy:
             if tool.name == "search_corpus" and not retrieval_available:
                 continue
 
-            if tool.name == "fetch_url" and not self._NETWORK_INTENT.search(objective):
+            if (tool.name == "fetch_url" and toolset != "coding"
+                    and not self._NETWORK_INTENT.search(objective)):
                 continue
 
             # Memory still needs a sign the task calls for it: `remember`

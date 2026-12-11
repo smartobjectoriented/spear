@@ -1,7 +1,7 @@
 import json
 import tempfile
 import unittest
-from runtime import agent_notes
+from agent.integration import agent_notes
 from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
@@ -217,7 +217,7 @@ class OpenAICompatibleBackendTests(unittest.TestCase):
 
     def test_fake_backend_four_turn_scenario_uses_spear_tools_and_policy(self):
         from harness.tool_primitives import ExecutionMode
-        from harness.workspace import Workspace
+        from harness.sandbox.workspace import Workspace
         from cli import session_workspace, tool_routing
 
         with tempfile.TemporaryDirectory() as temporary:
@@ -761,7 +761,7 @@ class AnthropicBackendTests(unittest.TestCase):
 
     def test_agent_loop_gate_executes_only_valid_tool_use_turns(self):
         from harness.tool_primitives import ExecutionMode
-        from harness.workspace import Workspace
+        from harness.sandbox.workspace import Workspace
         from cli import rag_chat, session_workspace, tool_routing
 
         sentinel = ModelToolCall("write", "write_file", {

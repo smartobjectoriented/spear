@@ -280,4 +280,35 @@ supported surface; anything else may change without notice.
 
 .. seealso::
 
-   :ref:`Model backends <backends>` · :ref:`Projects and corpora <projects>`
+   :ref:`Model backends <backends>` · :ref:`Projects and corpora <projects>` ·
+   Web research and the supervisor: :doc:`/using/web_research` and
+   :doc:`/using/supervision`
+
+Coding-loop diagnostics and Web configuration
+**********************************************
+
+The following settings affect live coding turns; they do not change the
+meaning of implementation evidence:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Setting
+     - Effect
+   * - ``SPEAR_STALL_THRESHOLD``
+     - Default 8. The coding progress monitor emits advisory guidance at
+       the threshold minus one; not an additional hard tool-call limit.
+   * - ``SPEAR_CAUSAL_REVIEW``
+     - Enabled unless set to 0; bounded advisory comparisons of command
+       observations and mutation generations.
+   * - ``SPEAR_BRAVE_API_KEY``
+     - Optional controller-side credential selecting the official Brave
+       Search API instead of keyless DDGS. Never put the key in a prompt,
+       command argument or project document.
+   * - ``SPEAR_SOURCE``
+     - Source checkout for the source-backed launcher (default
+       /opt/llm/spear in the container); changes apply to new snapshots.
+
+See :doc:`/harness/exploration`, :doc:`/using/web_research` and
+:doc:`/using/supervision` for the behavior and its limitations.

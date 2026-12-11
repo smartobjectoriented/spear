@@ -17,7 +17,7 @@ import shutil
 import tempfile
 import unittest
 
-from context import answer_scope
+from task.classification import answer_scope
 from context import context_selection as sel
 from context import context_sources, workspace_context
 

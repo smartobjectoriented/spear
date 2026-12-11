@@ -19,7 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from harness import attach_control, persistence_check
+from harness import attach_control
+from harness.safeguards import persistence_check
 from tests.test_hardened_v4 import PF, PRISTINE, SERIES, WORK, AttachFixture
 from tests.test_spear_envelope import SANDBOX
 

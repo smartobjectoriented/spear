@@ -26,10 +26,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cli import bridge_events  # noqa: E402
-from cli import local_supervisor as sup  # noqa: E402
-from cli import local_supervisor_review as rev  # noqa: E402
-from cli import local_supervisor_store as store  # noqa: E402
+from bridge import bridge_events  # noqa: E402
+from supervisor import local_supervisor as sup  # noqa: E402
+from supervisor import local_supervisor_review as rev  # noqa: E402
+from supervisor import local_supervisor_store as store  # noqa: E402
 from tests.test_local_supervisor import FakeBridge, plan  # noqa: E402
 
 LAUNCHER = ROOT.parent / "docker" / "spear-supervisor"

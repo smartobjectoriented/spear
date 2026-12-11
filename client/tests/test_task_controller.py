@@ -3,13 +3,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.budgets import BudgetKind, BudgetLimit, BudgetManager
 from runtime.cancellation import CancellationSource
 from harness.checkpoint import CheckpointManager, CheckpointStatus
 from evidence.diff_evidence import DiffEvidence
 from models.model_backend import ModelTurn, StopReason
-from runtime.task_controller import TaskController, TaskRequest, TaskStatus
+from task.task_controller import TaskController, TaskRequest, TaskStatus
 from tests.test_agent_runtime import (
     GroundedToolExecutor, ScriptedBackend, make_context, text_turn, tool_turn,
 )
@@ -18,7 +18,7 @@ from tests.test_reviewer import finding, review_json
 from tests.test_orchestration import final_report
 from harness.tool_registry import ToolCategory, ToolRegistry, native_tool_specs
 from evidence.verification import CompletionVerificationStatus
-from runtime.working_state import StateEventType
+from task.working_state import StateEventType
 
 
 def registry():
@@ -287,14 +287,14 @@ class ReadOnlyScopeTests(unittest.TestCase):
         # One definition, used by the controller and inherited by the child
         # roles -- never re-inferred from the wording a second time.
 
-        controller = Path(__file__).resolve().parents[1] / "runtime/task_controller.py"
+        controller = Path(__file__).resolve().parents[1] / "task/task_controller.py"
         orchestration = Path(__file__).resolve().parents[1] / "runtime/orchestration.py"
         self.assertIn("READ_ONLY_RULE_ID", controller.read_text())
         self.assertIn("view.read_only", controller.read_text())
         self.assertIn("READ_ONLY_RULE_ID", orchestration.read_text())
 
     def test_the_explorer_inherits_the_scope_rule(self):
-        from runtime.agent_context import AgentContext
+        from agent.integration.agent_context import AgentContext
         from context.context_engine import ContextItem, ContextLayer, Freshness
         from runtime.orchestration import ExplorationRequest, ExplorationService
         from harness.tool_exposure import READ_ONLY_RULE, READ_ONLY_RULE_ID

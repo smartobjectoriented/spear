@@ -1,0 +1,278 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2300" height="1530" viewBox="0 0 2300 1530"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#536b81"/></marker><marker id="back" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0L0 5L10 10Z" fill="#536b81"/></marker></defs>
+<rect x="0" y="0" width="2300" height="1530" rx="0" fill="#ffffff" stroke="none" stroke-width="0"/>
+<rect x="34" y="30" width="10" height="85" rx="5" fill="#2378c4" stroke="none" stroke-width="0"/>
+<text x="62" y="70" font-family="DejaVu Sans, sans-serif" font-size="42" font-weight="700" fill="#112c47" text-anchor="start">SPEAR — Source architecture</text>
+<text x="62" y="108" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="400" fill="#536b81" text-anchor="start">ARCHITECTURE-01  |  Implemented package layout • 27 functional blocks</text>
+<rect x="320" y="145" width="1590" height="1315" rx="18" fill="#f8fafc" stroke="#9fb5ca" stroke-width="2"/>
+<text x="345" y="178" font-family="DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#182d42" text-anchor="start">SPEAR Client</text>
+<text x="635" y="178" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="500" fill="#526b81" text-anchor="start">Python source root: client/</text>
+<rect x="1940" y="145" width="325" height="730" rx="16" fill="#faf7ff" stroke="#c5b6e0" stroke-width="2"/>
+<text x="1960" y="178" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#584383" text-anchor="start">SPEAR Server</text>
+<text x="1960" y="202" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#8264bd" text-anchor="start">server/</text>
+<text x="35" y="160" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#61758a" text-anchor="start">CONTROL CLIENTS</text>
+<text x="350" y="214" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#61758a" text-anchor="start">INTERACTION &amp; CONTROL</text>
+<text x="710" y="390" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#61758a" text-anchor="start">REQUEST ROUTING</text>
+<text x="350" y="690" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#61758a" text-anchor="start">ADVISORY FEEDBACK &amp; RUNTIME</text>
+<text x="350" y="936" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#61758a" text-anchor="start">KNOWLEDGE &amp; EXECUTION</text>
+<text x="1510" y="936" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#61758a" text-anchor="start">EVIDENCE &amp; STATE</text>
+<rect x="35" y="182" width="250" height="108" rx="12" fill="#f4f6f9" stroke="#8192a4" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="51" y="211" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">Operator terminal</text>
+<text x="51" y="238" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">spear → container shell</text>
+<text x="51" y="260" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">then run spear-chat</text>
+<rect x="35" y="335" width="250" height="104" rx="12" fill="#f4f6f9" stroke="#8192a4" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="51" y="364" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">ChatGPT / MCP</text>
+<text x="51" y="391" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Remote session control</text>
+<text x="51" y="413" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Optional HTTPS tunnel</text>
+<rect x="35" y="962" width="250" height="106" rx="12" fill="#f4f6f9" stroke="#8192a4" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="51" y="991" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">Project sources</text>
+<text x="51" y="1018" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Git repositories</text>
+<text x="51" y="1040" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Code, docs, build outputs</text>
+<rect x="35" y="1090" width="250" height="106" rx="12" fill="#fff6e5" stroke="#c48c35" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="51" y="1119" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">Licensed standards</text>
+<text x="51" y="1146" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Authoritative provisions</text>
+<text x="51" y="1168" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Versioned records</text>
+<rect x="35" y="1218" width="250" height="106" rx="12" fill="#f4f6f9" stroke="#8192a4" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="51" y="1247" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">Public Web</text>
+<text x="51" y="1274" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Untrusted external</text>
+<text x="51" y="1296" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">research material</text>
+<rect x="350" y="335" width="315" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="351" y="336" width="7" height="110" rx="3.5" fill="#4279b7"/>
+<text x="370" y="366" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Session Bridge</text>
+<text x="370" y="392" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">bridge/</text>
+<text x="370" y="418" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">MCP session control</text>
+<text x="370" y="440" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Launches spear-chat</text>
+<rect x="350" y="490" width="315" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="351" y="491" width="7" height="110" rx="3.5" fill="#4279b7"/>
+<text x="370" y="521" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Local Supervisor</text>
+<text x="370" y="547" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">supervisor/</text>
+<text x="370" y="573" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Finite plan &amp; acceptance</text>
+<text x="370" y="595" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Drives the local bridge</text>
+<rect x="710" y="235" width="345" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="711" y="236" width="7" height="110" rx="3.5" fill="#4279b7"/>
+<text x="730" y="266" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Interactive CLI</text>
+<text x="730" y="292" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">cli/</text>
+<text x="730" y="318" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">spear-chat in the container</text>
+<text x="730" y="340" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Local or bridge-launched</text>
+<rect x="1100" y="235" width="345" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="1101" y="236" width="7" height="110" rx="3.5" fill="#4279b7"/>
+<text x="1120" y="266" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Task Controller</text>
+<text x="1120" y="292" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">task/</text>
+<text x="1120" y="318" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Task lifecycle &amp; dispatch</text>
+<text x="1120" y="340" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Objective and working state</text>
+<rect x="1490" y="235" width="385" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="1491" y="236" width="7" height="110" rx="3.5" fill="#4279b7"/>
+<text x="1510" y="266" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Context Selection</text>
+<text x="1510" y="292" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">context/</text>
+<text x="1510" y="318" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Rules, history, skills, knowledge</text>
+<text x="1510" y="340" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Project context and retrieval</text>
+<rect x="1100" y="400" width="345" height="90" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="1101" y="401" width="7" height="88" rx="3.5" fill="#4279b7"/>
+<text x="1120" y="431" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">Request Classification</text>
+<text x="1120" y="457" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">task/classification/</text>
+<rect x="710" y="550" width="345" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="711" y="551" width="7" height="110" rx="3.5" fill="#4279b7"/>
+<text x="730" y="581" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Coding Core</text>
+<text x="730" y="607" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">agent/</text>
+<text x="730" y="633" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Loop + agent/integration/</text>
+<text x="730" y="655" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">GENERAL / IMPLEMENTATION</text>
+<rect x="1100" y="550" width="345" height="112" rx="12" fill="#fff6e5" stroke="#c48c35" stroke-width="2"/>
+<rect x="1101" y="551" width="7" height="110" rx="3.5" fill="#c48c35"/>
+<text x="1120" y="581" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Normative Runtime</text>
+<text x="1120" y="607" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#c48c35" text-anchor="start">normative/</text>
+<text x="1120" y="633" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Bound standards &amp; provisions</text>
+<text x="1120" y="655" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">NORMATIVE</text>
+<rect x="1490" y="550" width="385" height="112" rx="12" fill="#fff6e5" stroke="#c48c35" stroke-width="2"/>
+<rect x="1491" y="551" width="7" height="110" rx="3.5" fill="#c48c35"/>
+<text x="1510" y="581" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Mixed Orchestration</text>
+<text x="1510" y="607" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#c48c35" text-anchor="start">normative/mixed/</text>
+<text x="1510" y="633" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Normative pre-pass → coding</text>
+<text x="1510" y="655" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Deterministic post-check</text>
+<rect x="350" y="720" width="315" height="174" rx="12" fill="#eff8f1" stroke="#59976b" stroke-width="2"/>
+<rect x="351" y="721" width="7" height="172" rx="3.5" fill="#59976b"/>
+<text x="370" y="751" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Learning</text>
+<text x="370" y="777" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#59976b" text-anchor="start">learning/</text>
+<text x="370" y="803" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Causal review</text>
+<text x="370" y="825" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Trajectory learning</text>
+<text x="370" y="847" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Strategy learning</text>
+<text x="370" y="869" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Historical guidance</text>
+<rect x="710" y="720" width="345" height="174" rx="12" fill="#eaf8f8" stroke="#32959b" stroke-width="2"/>
+<rect x="711" y="721" width="7" height="172" rx="3.5" fill="#32959b"/>
+<text x="730" y="751" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Exploration</text>
+<text x="730" y="777" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#32959b" text-anchor="start">exploration/</text>
+<text x="730" y="803" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Exploration monitor</text>
+<text x="730" y="825" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Progress monitor / review</text>
+<text x="730" y="847" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Scope monitor</text>
+<rect x="730" y="852" width="305" height="31" rx="6" fill="#fff8e9" stroke="#c48c35" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="882" y="873" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#9b671d" text-anchor="middle">03C checkpoint • not active</text>
+<rect x="1100" y="720" width="345" height="174" rx="12" fill="#f4f6f9" stroke="#8192a4" stroke-width="2"/>
+<rect x="1101" y="721" width="7" height="172" rx="3.5" fill="#8192a4"/>
+<text x="1120" y="751" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Runtime Services</text>
+<text x="1120" y="777" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#8192a4" text-anchor="start">runtime/</text>
+<text x="1120" y="803" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Budgets and cancellation</text>
+<text x="1120" y="825" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Shared orchestration services</text>
+<text x="1120" y="847" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Planning and model-turn support</text>
+<rect x="1490" y="720" width="385" height="174" rx="12" fill="#f4efff" stroke="#8264bd" stroke-width="2"/>
+<rect x="1491" y="721" width="7" height="172" rx="3.5" fill="#8264bd"/>
+<text x="1510" y="751" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Model Backend</text>
+<text x="1510" y="777" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#8264bd" text-anchor="start">models/</text>
+<text x="1510" y="803" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Model API and thinking config</text>
+<text x="1510" y="825" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">OpenAI-compatible coding</text>
+<text x="1510" y="847" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Provider-neutral normative</text>
+<rect x="1960" y="240" width="285" height="145" rx="12" fill="#f4efff" stroke="#8264bd" stroke-width="2"/>
+<rect x="1961" y="241" width="7" height="143" rx="3.5" fill="#8264bd"/>
+<text x="1980" y="271" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">Inference Service</text>
+<text x="1980" y="297" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#8264bd" text-anchor="start">server/inference/</text>
+<text x="1980" y="323" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">llama-server</text>
+<text x="1980" y="345" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Qwen4-35B-A3B</text>
+<text x="1980" y="367" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Model inference only</text>
+<rect x="1960" y="675" width="285" height="145" rx="12" fill="#f4efff" stroke="#8264bd" stroke-width="2"/>
+<rect x="1961" y="676" width="7" height="143" rx="3.5" fill="#8264bd"/>
+<text x="1980" y="706" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">Embedding Worker</text>
+<text x="1980" y="732" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#8264bd" text-anchor="start">server/embed/</text>
+<text x="1980" y="758" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">SSH indexing worker</text>
+<text x="1980" y="780" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Returns document vectors</text>
+<text x="1980" y="802" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Separate from fine-tuning</text>
+<rect x="350" y="960" width="315" height="106" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="351" y="961" width="7" height="104" rx="3.5" fill="#4279b7"/>
+<text x="370" y="991" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Retrieval / RAG</text>
+<text x="370" y="1017" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">retrieval/</text>
+<text x="370" y="1043" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Index and query embeddings</text>
+<rect x="350" y="1090" width="315" height="106" rx="12" fill="#fff6e5" stroke="#c48c35" stroke-width="2"/>
+<rect x="351" y="1091" width="7" height="104" rx="3.5" fill="#c48c35"/>
+<text x="370" y="1121" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Standards</text>
+<text x="370" y="1147" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#c48c35" text-anchor="start">standard/</text>
+<text x="370" y="1173" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Ingest, store, retrieve</text>
+<rect x="350" y="1220" width="315" height="106" rx="12" fill="#f4f6f9" stroke="#8192a4" stroke-width="2"/>
+<rect x="351" y="1221" width="7" height="104" rx="3.5" fill="#8192a4"/>
+<text x="370" y="1251" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Deployment Adapter</text>
+<text x="370" y="1277" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#8192a4" text-anchor="start">deploy/</text>
+<text x="370" y="1303" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Remote embedding client</text>
+<rect x="710" y="960" width="735" height="366" rx="14" fill="#eaf3ff" stroke="#4279b7" stroke-width="2"/>
+<text x="730" y="991" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="700" fill="#182d42" text-anchor="start">Tool Execution Host</text>
+<text x="730" y="1018" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">harness/</text>
+<text x="730" y="1043" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">SpearHost, ToolRouter, capability gateway and tool exposure.</text>
+<rect x="730" y="1070" width="335" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="731" y="1071" width="7" height="110" rx="3.5" fill="#4279b7"/>
+<text x="750" y="1101" font-family="DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#182d42" text-anchor="start">Workspace &amp; Sandbox</text>
+<text x="750" y="1127" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">harness/sandbox/</text>
+<text x="750" y="1153" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">File and terminal execution</text>
+<text x="750" y="1175" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Isolation and resource control</text>
+<rect x="1090" y="1070" width="335" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="1091" y="1071" width="7" height="110" rx="3.5" fill="#4279b7"/>
+<text x="1110" y="1101" font-family="DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#182d42" text-anchor="start">Native Web Tools</text>
+<text x="1110" y="1127" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">harness/web/</text>
+<text x="1110" y="1153" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">search_internet / fetch_url</text>
+<text x="1110" y="1175" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Controller network</text>
+<rect x="730" y="1198" width="335" height="108" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
+<rect x="731" y="1199" width="7" height="106" rx="3.5" fill="#4279b7"/>
+<text x="750" y="1229" font-family="DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#182d42" text-anchor="start">External MCP</text>
+<text x="750" y="1255" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">harness/mcp/</text>
+<text x="750" y="1281" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Authorized external tools</text>
+<rect x="1090" y="1198" width="335" height="108" rx="10" fill="#f7fbff" stroke="#9db6ce" stroke-width="1.5"/>
+<text x="1110" y="1228" font-family="DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#182d42" text-anchor="start">Enforced safeguards</text>
+<text x="1110" y="1254" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">harness/safeguards/</text>
+<text x="1110" y="1276" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="400" fill="#34495e" text-anchor="start">Policy and enforced guards</text>
+<rect x="1490" y="960" width="385" height="106" rx="12" fill="#eff8f1" stroke="#59976b" stroke-width="2"/>
+<rect x="1491" y="961" width="7" height="104" rx="3.5" fill="#59976b"/>
+<text x="1510" y="991" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Verification &amp; Evidence</text>
+<text x="1510" y="1017" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#59976b" text-anchor="start">evidence/</text>
+<text x="1510" y="1043" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Canonical records, checks</text>
+<rect x="1490" y="1090" width="385" height="106" rx="12" fill="#eff8f1" stroke="#59976b" stroke-width="2"/>
+<rect x="1491" y="1091" width="7" height="104" rx="3.5" fill="#59976b"/>
+<text x="1510" y="1121" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">Completion / Finalization</text>
+<text x="1510" y="1147" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#59976b" text-anchor="start">completion/</text>
+<text x="1510" y="1173" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Verdict, outcome, blocker</text>
+<rect x="1490" y="1220" width="385" height="106" rx="12" fill="#eff8f1" stroke="#59976b" stroke-width="2"/>
+<rect x="1491" y="1221" width="7" height="104" rx="3.5" fill="#59976b"/>
+<text x="1510" y="1251" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Persistent State</text>
+<text x="1510" y="1277" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#59976b" text-anchor="start">state/</text>
+<text x="1510" y="1303" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Sessions, results, trace, knowledge</text>
+<rect x="1490" y="1345" width="385" height="98" rx="12" fill="#f4efff" stroke="#8264bd" stroke-width="2"/>
+<rect x="1491" y="1346" width="7" height="96" rx="3.5" fill="#8264bd"/>
+<text x="1510" y="1376" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Offline Training</text>
+<text x="1510" y="1402" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#8264bd" text-anchor="start">training/</text>
+<text x="1510" y="1428" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Curated datasets; non-live</text>
+<polyline points="285,236 307,236 307,224 882,224 882,235" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="285,387 350,387" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="291.475" y="356" width="49.05" height="19" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="316" y="369" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="600" fill="#425a70" text-anchor="middle">HTTPS</text>
+<polyline points="507,490 507,447" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="520.655" y="460" width="78.69" height="19" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="560" y="473" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="600" fill="#425a70" text-anchor="middle">local MCP</text>
+<polyline points="665,375 687,375 687,291 710,291" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="1055,291 1100,291" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="1445,291 1490,291" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<polyline points="1272,347 1272,400" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="1272,490 1272,514 882,514 882,550" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="801.4" y="493" width="217.2" height="21" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="910" y="508" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#425a70" text-anchor="middle">GENERAL / IMPLEMENTATION</text>
+<polyline points="1272,490 1272,550" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="1230.09" y="522" width="83.82" height="20" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="1272" y="536" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="600" fill="#425a70" text-anchor="middle">NORMATIVE</text>
+<polyline points="1272,514 1682,514 1682,550" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="1654.625" y="493" width="54.74999999999999" height="21" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="1682" y="508" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#425a70" text-anchor="middle">MIXED</text>
+<polyline points="882,662 882,720" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="908.16" y="692" width="139.68" height="20" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="978" y="706" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="600" fill="#425a70" text-anchor="middle">observe / advise</text>
+<polyline points="507,720 507,700 760,700 760,662" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" stroke-dasharray="7 6"/>
+<rect x="513.605" y="702" width="152.79" height="19" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="590" y="715" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="600" fill="#425a70" text-anchor="middle">historical guidance</text>
+<polyline points="1055,606 1076,606 1076,678 1682,678 1682,720" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<polyline points="1445,606 1468,606 1468,678" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="1682,662 1682,678" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="1245.675" y="658" width="208.64999999999998" height="21" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="1350" y="673" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#425a70" text-anchor="middle">model calls / responses</text>
+<polyline points="1875,780 1895,780 1895,310 1960,310" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="1995.1" y="422" width="205.79999999999998" height="23" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="2098" y="439" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="600" fill="#425a70" text-anchor="middle">SSH inference tunnel</text>
+<text x="2098" y="463" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="500" fill="#584383" text-anchor="middle">8082 → 8010</text>
+<polyline points="285,1015 350,1015" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="285,1143 350,1143" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="1090,1126 1077,1126 1077,1340 302,1340 302,1270 285,1270" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" stroke-dasharray="7 6"/>
+<rect x="738.19" y="1322" width="163.61999999999998" height="20" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="820" y="1336" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="600" fill="#425a70" text-anchor="middle">public Web requests</text>
+<polyline points="710,606 690,606 690,1000 710,1000" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
+<rect x="459.225" y="639" width="191.54999999999998" height="21" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="555" y="654" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#425a70" text-anchor="middle">authorized tool calls</text>
+<polyline points="1445,1005 1490,1005" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="1682,1066 1682,1090" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="1682,1196 1682,1220" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="1682,1326 1682,1345" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" stroke-dasharray="7 6"/>
+<polyline points="350,1273 337,1273 337,1040 350,1040" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" stroke-dasharray="7 6"/>
+<polyline points="665,1273 680,1273 680,1400 1458,1400 1458,1455 2280,1455 2280,748 2245,748" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" marker-start="url(#back)" stroke-dasharray="7 6"/>
+<rect x="918.08" y="1379" width="303.84" height="22" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
+<text x="1070" y="1395" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="600" fill="#425a70" text-anchor="middle">SSH embedding requests / vectors</text>
+<rect x="1940" y="905" width="325" height="540" rx="12" fill="#f7f9fb" stroke="#c2ccd6" stroke-width="1.5"/>
+<text x="1960" y="940" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Reading the diagram</text>
+<text x="1960" y="975" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Boxes with directory labels:</text>
+<text x="1960" y="1000" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">one implemented source package.</text>
+<text x="1960" y="1025" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start"></text>
+<text x="1960" y="1050" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Paths inside the container</text>
+<text x="1960" y="1075" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">are relative to client/.</text>
+<text x="1960" y="1100" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start"></text>
+<text x="1960" y="1125" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Dashed rectangles: external</text>
+<text x="1960" y="1150" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">clients, data or experiment.</text>
+<text x="1960" y="1175" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start"></text>
+<text x="1960" y="1200" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Arrows show selected flows.</text>
+<text x="1960" y="1225" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Retrieval enriches context;</text>
+<text x="1960" y="1250" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">standards supply provisions.</text>
+<text x="1960" y="1275" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start"></text>
+<text x="1960" y="1300" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">03C is a historical candidate,</text>
+<text x="1960" y="1325" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">not active in this runtime.</text>
+<text x="1960" y="1350" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start"></text>
+<text x="1960" y="1375" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Training is an offline process;</text>
+<text x="1960" y="1400" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">embedding is a separate service.</text>
+<rect x="35" y="1475" width="2230" height="38" rx="8" fill="#f4f7fa" stroke="#d6dfe7" stroke-width="1"/>
+<rect x="55" y="1485" width="22" height="18" rx="4" fill="#edf5ff" stroke="#4279b7" stroke-width="1"/>
+<text x="88" y="1500" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="600" fill="#182d42" text-anchor="start">Implementation / control</text>
+<rect x="450" y="1485" width="22" height="18" rx="4" fill="#fff6e5" stroke="#c48c35" stroke-width="1"/>
+<text x="483" y="1500" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="600" fill="#182d42" text-anchor="start">Normative</text>
+<rect x="735" y="1485" width="22" height="18" rx="4" fill="#eaf8f8" stroke="#32959b" stroke-width="1"/>
+<text x="768" y="1500" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="600" fill="#182d42" text-anchor="start">Exploration</text>
+<rect x="1030" y="1485" width="22" height="18" rx="4" fill="#eff8f1" stroke="#59976b" stroke-width="1"/>
+<text x="1063" y="1500" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="600" fill="#182d42" text-anchor="start">Learning / evidence</text>
+<rect x="1430" y="1485" width="22" height="18" rx="4" fill="#f4efff" stroke="#8264bd" stroke-width="1"/>
+<text x="1463" y="1500" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="600" fill="#182d42" text-anchor="start">Models / offline training</text>
+<text x="2245" y="1500" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#536b81" text-anchor="end">IMPLEMENTED</text>
+</svg>

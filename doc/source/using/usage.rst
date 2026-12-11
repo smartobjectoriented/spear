@@ -103,7 +103,71 @@ In-chat reference
 
 Direct tools, no model in the loop:
 
-   ``!read`` ``!ls`` ``!grep`` ``!find`` ``!edit`` ``!run`` ``!web``
+   ``!read`` ``!ls`` ``!grep`` ``!find`` ``!edit`` ``!cp`` ``!run`` ``!sandbox`` ``!web``
+
+Local operator shell
+--------------------
+
+A real interactive terminal (both input and output are TTYs, with no
+bridge session marker) can run explicit shell commands directly in the
+container's Bash, without a model turn or Bubblewrap:
+
+.. code-block:: bash
+
+   !cp "source file.bin" destination.bin
+   !run ls -la /tmp
+   !mkdir -p results
+
+``!run``, ``!sh``, ``!exec``, ``!cp`` and otherwise unrecognised
+literal bang commands use this local route. Existing specialised commands
+(``!read``, ``!ls``, ``!grep``, ``!find``, ``!edit``, ``!web``,
+``!gitlab``) retain their tool semantics. Use ``!sandbox <command>`` to
+explicitly request the agent's sandbox and policy.
+
+.. warning::
+
+   Local shell commands have the container user's normal permissions,
+   including writes to mounted checkouts. They are outside the agent's
+   SAFE/ASK/AUTO and network policy, checkpoints and undo. The command
+   and its output are not added to the model conversation. Each command
+   starts in the launch workspace; shell state such as ``cd`` does not
+   persist between commands.
+
+Remote and piped sessions
+-------------------------
+
+MCP bridge sessions (including the local supervisor) and non-interactive
+input never select the direct shell. Their ``!cp``, ``!run`` and
+``!sandbox`` use the existing policy, audit and Bubblewrap boundary,
+as do all model-generated terminal calls. A copy needs filesystem read
+and workspace write: AUTO permits it, ASK requires approval, SAFE refuses
+it. Explicit removal or backup/rename options remain refused in this
+route. No generic bang-command fallback is provided to remote input.
+
+Importing a host file
+---------------------
+
+The local shell is inside Docker, not the laptop's Bash. To expose a
+specific file from the laptop, launch the container on the host with
+the checkout's updated launcher:
+
+.. code-block:: bash
+
+   spear --import-file "$HOME/Downloads/example.png"
+
+Then, in the container, start ``spear-chat-source`` (or the rebuilt
+``spear-chat``) and copy the file:
+
+.. code-block:: bash
+
+   !cp /imports/example.png ./doc/source/img/example.png
+
+The import is a read-only Docker bind of that one file, not a mount of
+the whole home directory. The option is repeatable; basenames must be
+distinct. Select only files intended to be accessible to SPEAR. A remote
+AUTO session can read the imported file by absolute path under its
+normal host-read policy. No remote host-shell execution is introduced.
+A running container must be relaunched to add an import.
 
 Session commands:
 
@@ -191,15 +255,15 @@ Four routes reach the network, and all of them disappear under
 #. The model's own ``search_internet`` and ``fetch_url`` tool calls.
 
 ``search_internet`` finds pages and ``fetch_url`` reads one — HTML, PDF or
-plain text — or saves it to disk.  Both run in the chat process rather than in
+plain text.  Both run in the chat process rather than in
 the sandboxed shell, so reading works even in safe mode; but ``fetch_url`` is
 http/https only and refuses any host resolving to a private, loopback or
 link-local address.  It reaches the internet, not the LAN the assistant happens
 to sit on.  A long PDF comes back in slices, and the result names the ``pages``
-range that continues it.  ``save_as=<path>`` downloads the file itself, never a
-truncated one, and is a mutation — so it obeys the permission mode like any
-write.  That is the route to a document you mean to ingest as a standard.  The
-pair is described from the :term:`harness` side in :ref:`the-web-pair`.
+range that continues it.  The coding-core fetch is read-only. The legacy registered tool may accept ``save_as=<path>`` for a separately authorized, complete download.  The
+provider selection (Brave when ``SPEAR_BRAVE_API_KEY`` is configured, the
+keyless DDGS backends otherwise) and the evidence limitations are described in
+:doc:`/using/web_research`; from the :term:`harness` side, in :ref:`the-web-pair`.
 
 What the assistant learns
 =========================
@@ -235,7 +299,7 @@ On every path:
 
 * the permission mode decides whether anything is written or run at all
   (:doc:`/harness/security_model`);
-* every path a tool touches must resolve inside the workspace, and a shell
+* writes must resolve inside authorized roots; eligible outside reads are read-only and credentials are protected. A shell
   command is held to the same write scope as the file tools;
 * generated files and snapshot or third-party copies are never written;
 * every mutation is checkpointed (the file's earlier content is kept under the

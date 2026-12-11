@@ -19,7 +19,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from harness import session_scratch
+from harness.sandbox import session_scratch
 
 
 CHECKPOINT_SCHEMA_VERSION = 1

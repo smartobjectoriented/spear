@@ -15,7 +15,7 @@ from __future__ import annotations
 import inspect
 import unittest
 
-from runtime import agent_runtime
+from agent.integration import agent_runtime
 from standard import standard_answer_policy
 
 
@@ -78,7 +78,7 @@ class BothCallSitesSupplyIt(unittest.TestCase):
 class TheRepairStaysOneShot(unittest.TestCase):
 
     def test_a_refused_repair_is_not_retried(self):
-        from runtime import answer_repair
+        from completion import answer_repair
         from normative import normative_claims
 
         asked = []

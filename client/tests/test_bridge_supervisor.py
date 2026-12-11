@@ -26,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cli import chatgpt_bridge as bridge_module  # noqa: E402
+from bridge import chatgpt_bridge as bridge_module  # noqa: E402
 
 # A stand-in for /usr/local/bin/spear-supervisor: prints what it was given
 # (argv, and the environment as a key's PRESENCE only), then exits 0 or 1.

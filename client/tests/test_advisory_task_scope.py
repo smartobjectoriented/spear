@@ -1,7 +1,7 @@
 import json
 import tempfile
 import unittest
-from runtime.task_scope import parse_scope, ScopeMonitor
+from exploration.task_scope import parse_scope, ScopeMonitor
 
 
 class TaskScopeTests(unittest.TestCase):

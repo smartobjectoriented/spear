@@ -8,9 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from runtime import session_replay
+from state import session_replay
 from models.model_backend import ModelToolCall, ModelTurn, RawTurn, StopReason
-from runtime.session_replay import (RecordingBackend, ReplayBackend,
+from state.session_replay import (RecordingBackend, ReplayBackend,
                                     ReplayConditionsError,
                                     EXHAUSTED_TEXT)
 
@@ -354,7 +354,7 @@ class HeaderConditions(unittest.TestCase):
         were -- the cap is read off the replay instance, never applied
         globally."""
         from cli import model_io
-        from runtime import agent_core_turn
+        from agent.integration import agent_core_turn
 
         write_jsonl(self.path, [
             {"kind": "header", "model": "fake-model", **CONDITIONS},
@@ -388,7 +388,7 @@ class HeaderConditions(unittest.TestCase):
         """A recording with no conditions at all is a legacy session: it
         opens as before and changes nothing about the process."""
         from cli import model_io
-        from runtime import agent_core_turn
+        from agent.integration import agent_core_turn
 
         write_jsonl(self.path, [
             {"kind": "header", "model": "old-model"},
@@ -584,7 +584,7 @@ class HeaderConditions(unittest.TestCase):
 
     def test_the_restated_conditions_reach_the_runtime_too(self):
         from cli import model_io
-        from runtime import agent_core_turn
+        from agent.integration import agent_core_turn
 
         write_jsonl(self.path, [
             {"kind": "header", "model": "old-model"},
@@ -644,7 +644,7 @@ class ProviderIsNeverConstructed(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         self.path = str(Path(self.dir.name) / "run.jsonl")
         from cli import model_io
-        from runtime import agent_core_turn
+        from agent.integration import agent_core_turn
 
         saved = (model_io.CTX_LIMIT, model_io.CTX_SOURCE,
                  agent_core_turn.RESPONSE_MAX_TOKENS,
@@ -809,7 +809,7 @@ class CodingReplayRunsOnTheRealEmitter(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         self.path = str(Path(self.dir.name) / "run.jsonl")
 
-        from runtime import agent_core_turn
+        from agent.integration import agent_core_turn
 
         self.saved_cap = agent_core_turn.RESPONSE_MAX_TOKENS
         self.addCleanup(
@@ -828,9 +828,9 @@ class CodingReplayRunsOnTheRealEmitter(unittest.TestCase):
 
         from agent import loop as core_loop
         from models.model_backend import ToolDefinition
-        from runtime import agent_core_turn
-        from runtime.agent_runtime import AgentRuntime
-        from runtime.tracing import TraceEmitter
+        from agent.integration import agent_core_turn
+        from agent.integration.agent_runtime import AgentRuntime
+        from state.tracing import TraceEmitter
         from tests.test_agent_loop import Host
         from tests.test_agent_runtime import make_context
 
@@ -1163,7 +1163,7 @@ class TheRealCoreRoundTripsToolResults(unittest.TestCase):
         self.addCleanup(lambda: shutil.rmtree(self.root, ignore_errors=True))
         Path(self.root, "note.txt").write_text("alpha\n")
 
-        from runtime import agent_core_turn
+        from agent.integration import agent_core_turn
 
         # An ambient cap that differs from the recording's: the replay must
         # run under the instance's, as the emitter test already proves for
@@ -1198,8 +1198,8 @@ class TheRealCoreRoundTripsToolResults(unittest.TestCase):
         """One real coding run: real emitter, real host, real core loop."""
         from agent import loop as core_loop
         from models.model_backend import ToolDefinition
-        from runtime.agent_runtime import AgentRuntime
-        from runtime.tracing import TraceEmitter
+        from agent.integration.agent_runtime import AgentRuntime
+        from state.tracing import TraceEmitter
         from tests.test_agent_runtime import RecordingObserver, make_context
 
         notices = []
@@ -1294,7 +1294,7 @@ class TheRealCoreRoundTripsToolResults(unittest.TestCase):
                         f"report: {report}")
 
         # The core finished for real, under the recording's reason.
-        from runtime.agent_context import RuntimeTerminalReason
+        from agent.integration.agent_context import RuntimeTerminalReason
 
         self.assertEqual(replayed.terminal_reason,
                          RuntimeTerminalReason.COMPLETED)
@@ -1470,8 +1470,8 @@ class HistoricalStructuralReplay(unittest.TestCase):
 
         from agent import dispatch
         from models.model_backend import ToolDefinition
-        from runtime.agent_runtime import AgentRuntime
-        from runtime.tracing import TraceEmitter
+        from agent.integration.agent_runtime import AgentRuntime
+        from state.tracing import TraceEmitter
         from tests.test_agent_runtime import RecordingObserver, make_context
 
         self.captures = []

@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import Mapping, Sequence
 
 from harness.tool_router import ToolResultEnvelope
-from runtime.working_state import VerificationOutcome, WorkingState
+from task.working_state import VerificationOutcome, WorkingState
 from harness.tool_registry import COMMAND_TOOLS
 
 

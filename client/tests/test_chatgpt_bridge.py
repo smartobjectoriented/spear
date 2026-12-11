@@ -20,8 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cli import chatgpt_bridge as bridge_module  # noqa: E402
-from runtime.result_store import ResultStore  # noqa: E402
+from bridge import chatgpt_bridge as bridge_module  # noqa: E402
+from state.result_store import ResultStore  # noqa: E402
 
 # A stand-in for spear-chat at a pipe: rag_chat's prompt, a line per message
 # unless bracketed, a question that is answered mid-turn, and its argv echoed.

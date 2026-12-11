@@ -8,7 +8,7 @@ This page records the production profile of the harness: what is on by
 default, what is optional, what is experimental. It describes the
 implementation, not a promise of model quality.
 
-.. figure:: /img/SPEAR-Architecture_dark.drawio.png
+.. figure:: /img/SPEAR-Architecture_dark.svg
    :width: 100%
    :alt: The agent harness in one picture: layers, roles and boundaries
 
@@ -84,7 +84,7 @@ Security and provider boundary
 
 All command execution still passes ``ToolRouter``'s authorization and the
 CommandPolicy/CommandRunner/Bubblewrap boundary — the coding core's included,
-through :term:`SpearHost`. The two host commands, ``spear-capability`` and
+through :term:`SpearHost`. The host commands, including ``spear-capability`` and
 ``spear-knowledge``, are answered by SpearHost and never reach a shell; the MCP
 providers behind the first run on the host, outside the sandbox, under the
 gateway's read/write policy. Read-only child roles receive
@@ -108,3 +108,9 @@ authorization in ``CapabilityPolicy`` and ``CommandPolicy``
 long-context benchmark scoring and repair quality need more model evidence.
 ToolSearch, parallel agents, model routing, new retrieval, and new planning or
 review capabilities are deliberately not implemented.
+
+.. seealso::
+
+   The web pair the audit counts as part of the tool layer
+   (:doc:`/using/web_research`) and the session bridge and local supervisor
+   that drive a session from outside it (:doc:`/using/supervision`).

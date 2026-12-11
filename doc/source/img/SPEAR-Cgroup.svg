@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1216" height="493" viewBox="0 0 1216 493" role="img">
+<title>Resource control</title><desc>Kernel enforcement is distinct from model token and tool budgets. Defaults are from DEFAULT_CGROUP_LIMITS; older measurements at other limits are historical.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
+<rect width="1216" height="493" rx="12" fill="#FFFFFF"/>
+<rect x="0" y="0" width="1216" height="6" rx="3" fill="#254C70"/>
+<text x="34" y="38" font-family="Arial, DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#16395C" text-anchor="start">Resource control</text>
+<text x="34" y="64" font-family="Arial, DejaVu Sans, sans-serif" font-size="15" font-weight="400" fill="#536579" text-anchor="start">Kernel enforcement is distinct from model token and tool budgets.</text>
+<path d="M288.00 172.00 L332.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M586.00 172.00 L630.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M884.00 172.00 L928.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M288.00 344.00 L332.00 344.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M586.00 344.00 L630.00 344.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M884.00 344.00 L928.00 344.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1055.00 230.00 L1055.00 286.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="34.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="35.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="47.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Python controller</text>
+<text x="47.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Outside per-command scope</text>
+<rect x="332.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="333.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="345.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">SystemdScopeRunner</text>
+<text x="345.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Transient spear-tool scope</text>
+<rect x="630.0" y="114" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="631.0" y="123" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="643.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Bubblewrap + prlimit</text>
+<text x="643.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Command and descendants</text>
+<rect x="928.0" y="114" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
+<rect x="929.0" y="123" width="4" height="98" rx="2" fill="#B57B35"/>
+<text x="941.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Kernel limits</text>
+<text x="941.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Memory, swap, tasks, CPU</text>
+<rect x="34.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="35.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="47.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Container runtime</text>
+<text x="47.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Delegated resource control</text>
+<rect x="332.0" y="286" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
+<rect x="333.0" y="295" width="4" height="98" rx="2" fill="#B57B35"/>
+<text x="345.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Container-wide cgroup</text>
+<text x="345.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">No per-command systemd scope</text>
+<rect x="630.0" y="286" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
+<rect x="631.0" y="295" width="4" height="98" rx="2" fill="#B57B35"/>
+<text x="643.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Default limits</text>
+<text x="643.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">6 GiB memory; 0 swap; 256</text>
+<text x="643.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">tasks; 800% CPU</text>
+<rect x="928.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="929.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="941.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Cleanup / timeout</text>
+<text x="941.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Terminate scope or delegated</text>
+<text x="941.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">process path</text>
+<rect x="34" y="424" width="13" height="13" rx="3" fill="#E8F0F9" stroke="#4875A5"/>
+<text x="53" y="435" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Control / orchestration</text>
+<rect x="223.1" y="424" width="13" height="13" rx="3" fill="#F0EAF8" stroke="#8063AA"/>
+<text x="242.1" y="435" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Model / inference</text>
+<rect x="372.0" y="424" width="13" height="13" rx="3" fill="#E8F4F2" stroke="#45897E"/>
+<text x="391.0" y="435" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Tools / context</text>
+<rect x="517.0" y="424" width="13" height="13" rx="3" fill="#FFF1DF" stroke="#B57B35"/>
+<text x="536.0" y="435" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Authority / boundary</text>
+<rect x="686.0" y="424" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
+<text x="705.0" y="435" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
+<line x1="34" x2="1182" y1="449" y2="449" stroke="#D7E0E8"/>
+<text x="34" y="468" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Defaults are from DEFAULT_CGROUP_LIMITS; older measurements at other limits are historical.</text>
+</svg>

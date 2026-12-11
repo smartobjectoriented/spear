@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import chromadb
 
 from cli import bake_state
-from context import workspace_knowledge as wk
+from state import workspace_knowledge as wk
 
 
 class Registry(unittest.TestCase):

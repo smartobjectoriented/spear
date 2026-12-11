@@ -5,9 +5,9 @@ import unittest
 from runtime.compaction import StructuredCompactionState
 from models.model_backend import ModelTurn, StopReason
 from runtime.planning import PlanStepDefinition, PlanningPolicy, PlanningService
-from runtime.session_store import FileSessionStore, SessionConfiguration, SessionSnapshot
+from state.session_store import FileSessionStore, SessionConfiguration, SessionSnapshot
 from tests.test_agent_runtime import ScriptedBackend, make_context
-from runtime.working_state import (
+from task.working_state import (
     ActionKind, PlanStepStatus, StateEvent, StateEventType, StateSource,
     StateTransitionError, WorkingState,
 )

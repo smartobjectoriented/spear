@@ -45,7 +45,7 @@ class CodingCore(unittest.TestCase):
 
 class RequestClasses(unittest.TestCase):
     def test_every_class_is_documented(self):
-        from context import answer_scope
+        from task.classification import answer_scope
 
         text = page("overview/architecture.rst")
 
@@ -56,8 +56,8 @@ class RequestClasses(unittest.TestCase):
 
 class Verdicts(unittest.TestCase):
     def test_every_implementation_state_is_documented(self):
-        from evidence import completion
-        from evidence.completion import Evidence
+        from completion import verdict as completion
+        from completion.verdict import Evidence
 
         states = {
             completion.decide([]).state,

@@ -165,7 +165,7 @@ class TheNewNameIsTheOneThatWorks(unittest.TestCase):
                    "/tmp/spear-probe-corpora", "/tmp/spear-probe-corpora")
 
     def test_a_runtime_limit(self):
-        self.check("runtime.agent_runtime", "CLAUSE_REDIRECT_LIMIT",
+        self.check("agent.integration.agent_runtime", "CLAUSE_REDIRECT_LIMIT",
                    "SPEAR_CLAUSE_REDIRECTS", "9", 9)
 
     def tearDown(self):

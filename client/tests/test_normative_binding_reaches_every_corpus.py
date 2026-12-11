@@ -27,15 +27,15 @@ import unittest
 from pathlib import Path
 
 from normative import normative_precedence
-from runtime.agent_runtime import AgentRuntime
-from runtime.session_store import (FileSessionStore, SessionConfiguration,
+from agent.integration.agent_runtime import AgentRuntime
+from state.session_store import (FileSessionStore, SessionConfiguration,
                            SessionHandle, new_session_id)
 from standard.standard_ingest import ingest_pdf
 from standard.standard_retrieval import StandardRetrieval, rebuild_lexical_index
 from standard.standard_crossrefs import rebuild_cross_reference_index
 from standard.standard_store import StandardStore
 from standard.standard_tools import StandardToolService
-from runtime.task_controller import TaskController, TaskRequest
+from task.task_controller import TaskController, TaskRequest
 from tests.standard_fixture import synthetic_pdf_bytes
 from tests.test_agent_runtime import ScriptedBackend, make_context, text_turn
 from harness.tool_registry import ToolRegistry

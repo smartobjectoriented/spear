@@ -198,8 +198,8 @@ def main(argv=None):
     import chromadb
 
     from cli import chat_settings, corpus_registry, corpus_search
-    from context import workspace_knowledge as wk
-    from runtime import state_paths
+    from state import workspace_knowledge as wk
+    from state import state_paths
 
     shipped_registry = _read(corpus_registry.PROJECTS_FILE)
     merged, added = bake_registry(_read(f"{state}/projects.json"), shipped_registry,

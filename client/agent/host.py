@@ -76,5 +76,8 @@ class Host(Protocol):
                     output_chars: int) -> CommandOutcome:
         """Authorise `command` and run `script` (which wraps it) sandboxed."""
 
+    def web(self, name: str, arguments: Mapping[str, object]) -> tuple[str, str]:
+        """Read public web evidence; return (text, status), never write files."""
+
     def after_tool(self, record: ToolRecord) -> None:
         """Audit and evidence for one completed call."""

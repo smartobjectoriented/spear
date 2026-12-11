@@ -15,7 +15,7 @@ import unittest
 from tests.test_agent_loop import call, turn
 from tests.test_mixed_orchestration import (CODING, FIXED, OPAQUE, MixedTurn, fix, opaque,
                                             verdicts)
-from runtime.tracing import EventType
+from state.tracing import EventType
 
 from normative import normative_constraints as nc
 

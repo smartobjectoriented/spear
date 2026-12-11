@@ -14,8 +14,8 @@ from unittest.mock import ANY, MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
-from harness import session_scratch
-from harness.resource_control import DEFAULT_CGROUP_LIMITS, DEFAULT_RESOURCE_LIMITS
+from harness.sandbox import session_scratch
+from harness.sandbox.resource_control import DEFAULT_CGROUP_LIMITS, DEFAULT_RESOURCE_LIMITS
 from harness.tool_primitives import (
     Capability,
     ExecutionMode,
@@ -24,8 +24,8 @@ from harness.tool_primitives import (
     shell_argv,
 )
 from harness.sandbox import BubblewrapSandbox, SandboxAvailability
-from harness.tool_runtime import AuditLogger
-from harness.workspace import Workspace
+from harness.sandbox.tool_runtime import AuditLogger
+from harness.sandbox.workspace import Workspace
 
 
 # The outside trees here are host temporary directories, which the session's

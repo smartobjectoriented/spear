@@ -10,19 +10,19 @@ from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from typing import Callable, Mapping, Sequence
 
-from runtime.agent_roles import AgentRoleSpec, reviewer_role
-from runtime.agent_context import AgentContext, AgentResult, RuntimeTerminalReason
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_roles import AgentRoleSpec, reviewer_role
+from agent.integration.agent_context import AgentContext, AgentResult, RuntimeTerminalReason
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.cancellation import CancellationSource, linked_cancellation
 from runtime.compaction import CompactionPolicy
 from context.context_engine import ContextItem, ContextLayer, Freshness
 from evidence.diff_evidence import DiffEvidence
 from models.model_backend import ConversationMessage, ModelBackend, TextBlock, ToolDefinition
-from runtime.progress_monitor import ProgressMonitor
-from runtime.session_store import SessionEventType, SessionHandle
-from runtime.tracing import EventStatus, EventType
+from exploration.progress_monitor import ProgressMonitor
+from state.session_store import SessionEventType, SessionHandle
+from state.tracing import EventStatus, EventType
 from evidence.verification import CompletionEvaluation, CompletionVerificationStatus
-from runtime.working_state import StateEventType, StateSource, TerminalStatus, WorkingState
+from task.working_state import StateEventType, StateSource, TerminalStatus, WorkingState
 from runtime.budgets import BudgetManager
 
 
@@ -568,7 +568,7 @@ class ReviewService:
                 child.session_id, request.deduplication_key or "",
                 request.mutation_generation, status, verdict, 0.0,
                 terminal_reason=runtime.terminal_reason.value,
-                files_inspected=tuple(sorted(runtime.working_state.files_read)),
+                files_inspected=tuple(sorted(task.working_state.files_read)),
                 model_calls=runtime.model_calls, tool_calls=runtime.tool_actions,
                 diff_reference=request.diff.result_reference,
             )
@@ -587,7 +587,7 @@ class ReviewService:
                     blocking=True,
                 ),),
                 terminal_reason="malformed_review_output",
-                files_inspected=tuple(sorted(runtime.working_state.files_read)),
+                files_inspected=tuple(sorted(task.working_state.files_read)),
                 model_calls=runtime.model_calls, tool_calls=runtime.tool_actions,
                 diff_reference=request.diff.result_reference,
             )
@@ -623,7 +623,7 @@ class ReviewService:
             _strings(parsed.get("recommended_repairs")),
             tuple(sorted(set(_strings(parsed.get("evidence_references")))
                          & self._valid_evidence(request, child))),
-            tuple(sorted(runtime.working_state.files_read)),
+            tuple(sorted(task.working_state.files_read)),
             runtime.model_calls, runtime.tool_actions,
             runtime.terminal_reason.value, request.diff.result_reference,
         )
@@ -640,7 +640,7 @@ class ReviewService:
                 FindingSeverity.HIGH, FindingCategory.VERIFICATION_GAP,
                 "Reviewer output could not be validated.", blocking=True,
             ),), terminal_reason="malformed_review_output",
-            files_inspected=tuple(sorted(runtime.working_state.files_read)),
+            files_inspected=tuple(sorted(task.working_state.files_read)),
             model_calls=runtime.model_calls, tool_calls=runtime.tool_actions,
             diff_reference=request.diff.result_reference,
         )

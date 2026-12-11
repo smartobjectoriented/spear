@@ -17,8 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from evidence import completion
-from evidence.completion import Evidence
+from completion import verdict as completion
+from completion.verdict import Evidence
 
 
 def edit(path, tool="patch"):

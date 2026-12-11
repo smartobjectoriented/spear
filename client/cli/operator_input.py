@@ -1,6 +1,8 @@
 """Operator input outside the agent loop: !commands, hints, completion."""
 
 import os
+import subprocess
+import sys
 import re
 import atexit
 import readline
@@ -211,8 +213,39 @@ def auto_detect_and_run(user_msg, collection):
 
 # ── explicit !commands ───────────────────────────────────────────────
 
-def handle_bang_command(cmd_line):
-    """Handle !read, !ls, !grep, !edit, !run commands."""
+def local_operator_terminal():
+    """Only a real interactive terminal, never a bridge or piped input.
+
+    The bridge owns its session marker and uses pipes. Neither the model
+    dispatch nor a remote message can select the local shell route.
+    """
+    return ("SPEAR_BRIDGE_SESSION" not in os.environ
+            and sys.stdin.isatty() and sys.stdout.isatty())
+
+
+def _local_shell(command):
+    """Run a human's explicit shell command in the container, not Bubblewrap.
+
+    Inherit the terminal, not the model transcript. Do not return stdout:
+    local shell commands may contain private data and are not agent actions.
+    The working directory is the launch workspace, just as for !sandbox.
+    """
+    try:
+        result = subprocess.run(["/bin/bash", "-c", command],
+                                cwd=session_workspace.PROJECT_ROOT,
+                                check=False)
+        if result.returncode:
+            print(f"{C_WARN}Shell exit status: {result.returncode}{C_RST}")
+    except KeyboardInterrupt:
+        print()
+    except OSError as exc:
+        print(f"{C_ERR}Local shell: {exc}{C_RST}")
+    return None
+
+
+def handle_bang_command(cmd_line, *, local_shell=False):
+    """Dispatch explicit operator input; the default is the sandbox route."""
+    local_shell = local_shell and local_operator_terminal()
     parts = cmd_line.split(None, 1)
     cmd = parts[0].lower()
     arg = parts[1] if len(parts) > 1 else ""
@@ -295,18 +328,39 @@ def handle_bang_command(cmd_line):
     if cmd == "!gitlab":
         return _handle_gitlab_command(arg)
 
-    if cmd in ("!run", "!sh", "!exec"):
+    if cmd == "!cp":
         if not arg:
-            print(f"{C_ERR}Usage: !run <command>{C_RST}")
+            print(f"{C_ERR}Usage: !cp [options] <source> <destination>{C_RST}")
             return None
+
+        if local_shell:
+            return _local_shell(f"cp {arg}")
+
+        # Remote/piped input keeps the authorization, sandbox and audit path.
+        result = run_cmd(f"cp {arg}", need_confirm=False)
+        print(result)
+        return result
+
+    if cmd in ("!run", "!sh", "!exec", "!sandbox"):
+        if not arg:
+            print(f"{C_ERR}Usage: {cmd} <command>{C_RST}")
+            return None
+
+        if local_shell and cmd != "!sandbox":
+            return _local_shell(arg)
 
         result = run_cmd(arg, need_confirm=False)
         print(result)
 
         return result
 
+    # Other literal !commands are ordinary shell syntax only on a local TTY.
+    # Preserve case, quoting, expansions and pipelines exactly as entered.
+    if local_shell and cmd_line[1:].strip():
+        return _local_shell(cmd_line[1:])
+
     print(f"{C_ERR}Unknown command: {cmd}{C_RST}")
-    print(f"Available: !read !ls !grep !find !edit !run !web !gitlab")
+    print(f"Available: !read !ls !grep !find !edit !cp !run !sandbox !web !gitlab")
 
     return None
 

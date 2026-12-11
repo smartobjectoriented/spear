@@ -32,8 +32,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cli import bridge_events, bridge_subscriptions as subs, bridge_webhooks as hooks  # noqa: E402
-from cli import chatgpt_bridge as bridge_module  # noqa: E402
+from bridge import bridge_events, bridge_subscriptions as subs, bridge_webhooks as hooks  # noqa: E402
+from bridge import chatgpt_bridge as bridge_module  # noqa: E402
 from tests.test_chatgpt_bridge import FAKE_CHAT  # noqa: E402
 
 PRINCIPAL = subs.principal_for("s3cret")

@@ -4,7 +4,7 @@
 Resource control
 ================
 
-.. figure:: /img/SPEAR-Cgroup.drawio.png
+.. figure:: /img/SPEAR-Cgroup.svg
    :width: 100%
    :alt: One transient systemd user scope per command
 
@@ -453,3 +453,12 @@ tests, and correct on the only deployment host today.  A host-relative policy
 fairer across a heterogeneous fleet, at the cost of putting environment
 dependence into a security path.  The condition that should trigger that
 change is SPEAR running on a many-core host.
+
+Current defaults and historical measurements
+============================================
+
+The current DEFAULT_CGROUP_LIMITS in client/harness/sandbox/resource_control.py
+specifies 6 GiB memory, zero swap, 256 tasks and 800 percent CPU quota.
+Earlier measurements on this page at other limits describe their recorded
+configuration, not a new measurement of the current checkout. Model response,
+round and tool budgets are separate from kernel resource limits.

@@ -18,18 +18,18 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from context import request_intent
-from context import request_scope
-from runtime.agent_notes import (
+from task.classification import request_intent
+from task.classification import request_scope
+from agent.integration.agent_notes import (
     _WRITE_REQUEST_RE, conclude_demand, is_write_request, wants_write,
 )
-from runtime.agent_verification import unverified_write_note
+from evidence.agent_verification import unverified_write_note
 from models.model_backend import ConversationMessage, TextBlock
-from runtime.agent_roles import AgentRole
+from agent.integration.agent_roles import AgentRole
 from harness.tool_exposure import ToolExposurePolicy
 from harness.tool_registry import ToolRegistry, native_tool_specs
 from harness.tool_router import ToolExecutionContext, ToolRouter
-from runtime.tracing import TraceEmitter
+from state.tracing import TraceEmitter
 
 
 def registry():
@@ -1012,12 +1012,12 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
             ("Fix client/tests/test_advisory_scope.py: the test of the task "
              "follow-up fails since the rebase.",
              "client/tests/test_advisory_scope.py"),
-            ("Modify client/cli/bridge_subscriptions.py so that events of an "
+            ("Modify client/bridge/bridge_subscriptions.py so that events of an "
              "unknown type are dropped.",
-             "client/cli/bridge_subscriptions.py"),
-            ("In `client/cli/bridge_subscriptions.py`, add a filter: only the "
+             "client/bridge/bridge_subscriptions.py"),
+            ("In `client/bridge/bridge_subscriptions.py`, add a filter: only the "
              "events the subscriber asked for are delivered.",
-             "client/cli/bridge_subscriptions.py"),
+             "client/bridge/bridge_subscriptions.py"),
         )
 
         for text, target in cases:
@@ -1027,13 +1027,13 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
     def test_without_a_path_the_incidental_word_still_refuses(self):
         """The inference is unchanged where the operator named no path."""
         self.assertIn("events", self.refusal(
-            "Filter the events by type.", "client/cli/bridge_stats.py"))
+            "Filter the events by type.", "client/bridge/bridge_stats.py"))
 
     def test_relative_absolute_and_dotted_spellings_meet(self):
-        target = "client/cli/bridge_subscriptions.py"
+        target = "client/bridge/bridge_subscriptions.py"
 
         for spelling in (target, f"./{target}", f"{self.root}/{target}",
-                         f"client/tests/../cli/bridge_subscriptions.py"):
+                         f"client/tests/../bridge/bridge_subscriptions.py"):
             with self.subTest(spelling=spelling):
                 text = f"Update {spelling} so that events are filtered."
 
@@ -1041,13 +1041,13 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
                 self.assertEqual(self.refusal(text, str(self.root / target)), "")
 
     def test_several_designated_files_pass_and_their_family_does_not(self):
-        text = ("Fix client/cli/bridge_subscriptions.py and "
-                "client/cli/bridge_stats.py so that events are counted once.")
+        text = ("Fix client/bridge/bridge_subscriptions.py and "
+                "client/bridge/bridge_stats.py so that events are counted once.")
 
-        self.assertEqual(self.refusal(text, "client/cli/bridge_subscriptions.py"), "")
-        self.assertEqual(self.refusal(text, "client/cli/bridge_stats.py"), "")
+        self.assertEqual(self.refusal(text, "client/bridge/bridge_subscriptions.py"), "")
+        self.assertEqual(self.refusal(text, "client/bridge/bridge_stats.py"), "")
 
-        for sibling in ("client/cli/bridge_events.py", "client/cli/bridge_webhooks.py"):
+        for sibling in ("client/bridge/bridge_events.py", "client/bridge/bridge_webhooks.py"):
             with self.subTest(sibling=sibling):
                 self.assertTrue(self.refusal(text, sibling))
 
@@ -1055,11 +1055,11 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
         """Without a path, "stats" and "events" name two members and open the
         family; once the operator wrote out the file, they narrow nothing."""
         loose = "Fix the stats so that events are counted once."
-        narrow = "Fix client/cli/bridge_stats.py so that events are counted once."
+        narrow = "Fix client/bridge/bridge_stats.py so that events are counted once."
 
-        self.assertEqual(self.refusal(loose, "client/cli/bridge_webhooks.py"), "")
-        self.assertTrue(self.refusal(narrow, "client/cli/bridge_webhooks.py"))
-        self.assertTrue(self.refusal(narrow, "client/cli/bridge_events.py"))
+        self.assertEqual(self.refusal(loose, "client/bridge/bridge_webhooks.py"), "")
+        self.assertTrue(self.refusal(narrow, "client/bridge/bridge_webhooks.py"))
+        self.assertTrue(self.refusal(narrow, "client/bridge/bridge_events.py"))
 
     def test_a_designated_file_does_not_close_its_directory(self):
         (self.root / "src").mkdir()
@@ -1084,13 +1084,13 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
 
     def test_a_reference_only_mention_authorises_nothing(self):
         for text in (
-                "Fix client/cli/bridge_subscriptions.py; see "
-                "client/cli/bridge_events.py for how events are parsed.",
-                "Update client/cli/bridge_subscriptions.py like "
-                "client/cli/bridge_events.py does for events.",
-                "Read client/cli/bridge_events.py, then fix "
-                "client/cli/bridge_subscriptions.py so events are filtered.",
-                "Compare client/cli/bridge_events.py with the events spec."):
+                "Fix client/bridge/bridge_subscriptions.py; see "
+                "client/bridge/bridge_events.py for how events are parsed.",
+                "Update client/bridge/bridge_subscriptions.py like "
+                "client/bridge/bridge_events.py does for events.",
+                "Read client/bridge/bridge_events.py, then fix "
+                "client/bridge/bridge_subscriptions.py so events are filtered.",
+                "Compare client/bridge/bridge_events.py with the events spec."):
             with self.subTest(text=text):
                 scope = self.scope(text)
 
@@ -1099,20 +1099,20 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
 
                 if scope.designated:
                     self.assertTrue(request_scope.sibling_write_refusal(
-                        scope, "client/cli/bridge_events.py"))
+                        scope, "client/bridge/bridge_events.py"))
 
     def test_an_explicit_exclusion_is_refused_whatever_the_wording(self):
         cases = (
-            "Fix client/cli/bridge_subscriptions.py but do not touch "
-            "client/cli/bridge_events.py.",
-            "Fix client/cli/bridge_subscriptions.py, not client/cli/bridge_events.py.",
-            "Fix client/cli/bridge_subscriptions.py and leave "
-            "client/cli/bridge_events.py unchanged.",
-            "Modify client/cli/bridge_events.py. Actually, don't modify "
-            "client/cli/bridge_events.py at all.",
-            "Corrige client/cli/bridge_subscriptions.py, mais ne touche pas à "
-            "client/cli/bridge_events.py.",
-            "Update all files except client/cli/bridge_events.py.",
+            "Fix client/bridge/bridge_subscriptions.py but do not touch "
+            "client/bridge/bridge_events.py.",
+            "Fix client/bridge/bridge_subscriptions.py, not client/bridge/bridge_events.py.",
+            "Fix client/bridge/bridge_subscriptions.py and leave "
+            "client/bridge/bridge_events.py unchanged.",
+            "Modify client/bridge/bridge_events.py. Actually, don't modify "
+            "client/bridge/bridge_events.py at all.",
+            "Corrige client/bridge/bridge_subscriptions.py, mais ne touche pas à "
+            "client/bridge/bridge_events.py.",
+            "Update all files except client/bridge/bridge_events.py.",
         )
 
         for text in cases:
@@ -1120,17 +1120,17 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
                 scope = self.scope(text)
 
                 self.assertTrue(request_scope.prohibited_write_refusal(
-                    scope, "client/cli/bridge_events.py"))
+                    scope, "client/bridge/bridge_events.py"))
                 self.assertTrue(request_scope.shell_write_refusal(
-                    "sed -i s/a/b/ client/cli/bridge_events.py", scope))
+                    "sed -i s/a/b/ client/bridge/bridge_events.py", scope))
                 self.assertEqual(request_scope.prohibited_write_refusal(
-                    scope, "client/cli/bridge_subscriptions.py"), "")
+                    scope, "client/bridge/bridge_subscriptions.py"), "")
 
     def test_an_exclusion_holds_through_a_link(self):
         link = self.root / "client" / "cli" / "events_link.py"
         link.symlink_to(self.root / "client" / "cli" / "bridge_events.py")
-        scope = self.scope("Fix client/cli/bridge_subscriptions.py; do not "
-                           "change client/cli/bridge_events.py.")
+        scope = self.scope("Fix client/bridge/bridge_subscriptions.py; do not "
+                           "change client/bridge/bridge_events.py.")
 
         self.assertTrue(request_scope.prohibited_write_refusal(
             scope, "client/cli/events_link.py"))
@@ -1143,28 +1143,28 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
         self.assertEqual(scope.designated, frozenset())
 
     def test_negated_phrasings_that_are_not_prohibitions(self):
-        for text in ("Do not hesitate to fix client/cli/bridge_stats.py.",
-                     "No, fix client/cli/bridge_stats.py instead.",
-                     "Fix client/cli/bridge_stats.py so it does not crash when "
+        for text in ("Do not hesitate to fix client/bridge/bridge_stats.py.",
+                     "No, fix client/bridge/bridge_stats.py instead.",
+                     "Fix client/bridge/bridge_stats.py so it does not crash when "
                      "events arrive late."):
             with self.subTest(text=text):
                 scope = self.scope(text)
 
                 self.assertEqual(scope.prohibited, frozenset())
                 self.assertEqual(request_scope.sibling_write_refusal(
-                    scope, "client/cli/bridge_stats.py"), "")
+                    scope, "client/bridge/bridge_stats.py"), "")
 
     def test_a_path_ahead_of_its_verb_is_designated(self):
         self.assertEqual(self.refusal(
-            "client/cli/bridge_stats.py needs fixing: events are counted twice.",
-            "client/cli/bridge_stats.py"), "")
+            "client/bridge/bridge_stats.py needs fixing: events are counted twice.",
+            "client/bridge/bridge_stats.py"), "")
 
     def test_paths_outside_the_project_or_in_shell_syntax_designate_nothing(self):
         for text in ("Fix /etc/bridge/events.conf and the stats.",
                      "Fix ../outside/bridge_stats.py and the events.",
                      "Fix client/cli/bridge_*.py so that events are kept.",
-                     "Fix $ROOT/client/cli/bridge_events.py for the stats.",
-                     "Fix ~/client/cli/bridge_events.py for the stats."):
+                     "Fix $ROOT/client/bridge/bridge_events.py for the stats.",
+                     "Fix ~/client/bridge/bridge_events.py for the stats."):
             with self.subTest(text=text):
                 self.assertEqual(self.scope(text).designated, frozenset())
 
@@ -1178,42 +1178,42 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
     def test_a_path_in_tool_output_is_not_an_authorisation(self):
         text = ("Fix the stats so they are correct.\n"
                 "[Tools executed during this turn]\n"
-                "edit client/cli/bridge_events.py: modify client/cli/bridge_events.py")
+                "edit client/bridge/bridge_events.py: modify client/bridge/bridge_events.py")
 
         self.assertEqual(self.scope(text).designated, frozenset())
-        self.assertTrue(self.refusal(text, "client/cli/bridge_events.py"))
+        self.assertTrue(self.refusal(text, "client/bridge/bridge_events.py"))
 
     def test_a_bare_acceptance_carries_the_designation(self):
         scope = self.scope("yes, do it", previous=(
-            "Could you fix client/cli/bridge_subscriptions.py so that events "
+            "Could you fix client/bridge/bridge_subscriptions.py so that events "
             "are filtered?"))
 
         self.assertEqual(request_scope.sibling_write_refusal(
-            scope, "client/cli/bridge_subscriptions.py"), "")
+            scope, "client/bridge/bridge_subscriptions.py"), "")
         self.assertTrue(request_scope.sibling_write_refusal(
-            scope, "client/cli/bridge_events.py"))
+            scope, "client/bridge/bridge_events.py"))
 
     def test_shell_writes_obey_the_designation(self):
-        scope = self.scope("Modify client/cli/bridge_subscriptions.py so that "
+        scope = self.scope("Modify client/bridge/bridge_subscriptions.py so that "
                            "events of an unknown type are dropped.")
 
-        for command in ("sed -i s/a/b/ client/cli/bridge_subscriptions.py",
-                        "echo x >> client/cli/bridge_subscriptions.py",
-                        f"sed -i s/a/b/ {self.root}/client/cli/bridge_subscriptions.py"):
+        for command in ("sed -i s/a/b/ client/bridge/bridge_subscriptions.py",
+                        "echo x >> client/bridge/bridge_subscriptions.py",
+                        f"sed -i s/a/b/ {self.root}/client/bridge/bridge_subscriptions.py"):
             with self.subTest(command=command):
                 self.assertEqual(request_scope.shell_write_refusal(command, scope), "")
 
-        for command in ("sed -i s/a/b/ client/cli/bridge_events.py",
-                        "cp client/cli/bridge_subscriptions.py client/cli/bridge_events.py",
+        for command in ("sed -i s/a/b/ client/bridge/bridge_events.py",
+                        "cp client/bridge/bridge_subscriptions.py client/bridge/bridge_events.py",
                         "sed -i s/a/b/ client/cli/bridge_*.py"):
             with self.subTest(command=command):
                 self.assertTrue(request_scope.shell_write_refusal(command, scope))
 
     def test_the_router_lets_the_designated_file_through(self):
         router = ToolRouter(registry())
-        scope = self.scope("Modify client/cli/bridge_subscriptions.py so that "
+        scope = self.scope("Modify client/bridge/bridge_subscriptions.py so that "
                            "events of an unknown type are dropped; do not "
-                           "change client/cli/bridge_stats.py.")
+                           "change client/bridge/bridge_stats.py.")
 
         def edit(path, **extra):
             context = ToolExecutionContext(task_id="t", trace=TraceEmitter(),
@@ -1222,16 +1222,16 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
             return router.execute(context, "id", "edit_file", {
                 "path": path, "old_text": "x", "new_text": "y", **extra})
 
-        self.assertNotEqual(edit("client/cli/bridge_subscriptions.py").error_category,
+        self.assertNotEqual(edit("client/bridge/bridge_subscriptions.py").error_category,
                             "outside_requested_scope")
-        self.assertEqual(edit("client/cli/bridge_events.py").error_category,
+        self.assertEqual(edit("client/bridge/bridge_events.py").error_category,
                          "outside_requested_scope")
 
         # A stated reason opens a sibling, never a file the operator forbade.
-        self.assertNotEqual(edit("client/cli/bridge_events.py",
+        self.assertNotEqual(edit("client/bridge/bridge_events.py",
                                  scope_reason="shared parser").error_category,
                             "outside_requested_scope")
-        self.assertEqual(edit("client/cli/bridge_stats.py",
+        self.assertEqual(edit("client/bridge/bridge_stats.py",
                               scope_reason="shared counter").error_category,
                          "outside_requested_scope")
 
@@ -1240,8 +1240,8 @@ class ADesignatedPathOutranksTheInference(unittest.TestCase):
 # The operator's request of the SE-08C turn, as the bridge recorded it.
 _SE08C = (
     "SE-08C — Trace et plafond effectif du coding core. Écris avec l’outil "
-    "d’édition standard dans exactement client/runtime/session_replay.py, "
-    "client/runtime/agent_core_turn.py et client/tests/test_session_replay.py. "
+    "d’édition standard dans exactement client/state/session_replay.py, "
+    "client/agent/integration/agent_core_turn.py et client/tests/test_session_replay.py. "
     "Si une nécessité CLI subsiste, identifie le chemin et le défaut concret "
     "pour la supervision. Les autres chemins sont en lecture seule.\n\n"
     "SE-08B est validé (31 tests replay, cœur gelé, diff --check). "
@@ -1252,7 +1252,7 @@ _SE08C = (
 
 
 class AnAuthorisationInAnyPhrasingDesignates(unittest.TestCase):
-    """SE-08C named client/runtime/agent_core_turn.py among the files to
+    """SE-08C named client/agent/integration/agent_core_turn.py among the files to
     write ("Écris ... dans exactement a, b et c"), yet every edit of it was
     refused as the analogue of agent_model_turn.py: "écris" was no write
     verb, so the list was not designated and "model" from model() ruled. A
@@ -1263,9 +1263,9 @@ class AnAuthorisationInAnyPhrasingDesignates(unittest.TestCase):
                "agent_model_turn", "agent_notes", "agent_recording",
                "agent_roles", "agent_runtime", "agent_verification",
                "session_replay", "session_store", "tracing")
-    CORE = "client/runtime/agent_core_turn.py"
-    MODEL = "client/runtime/agent_model_turn.py"
-    REPLAY = "client/runtime/session_replay.py"
+    CORE = "client/agent/integration/agent_core_turn.py"
+    MODEL = "client/agent/integration/agent_model_turn.py"
+    REPLAY = "client/state/session_replay.py"
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

@@ -24,13 +24,13 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from runtime import agent_notes
+from agent.integration import agent_notes
 from cli import chat_settings, session_workspace, tool_handlers, tool_routing
-from runtime import work_phase
-from runtime.agent_roles import AgentRole
+from task import work_phase
+from agent.integration.agent_roles import AgentRole
 from harness.tool_exposure import ToolExposurePolicy
 from harness.tool_primitives import ExecutionMode
-from runtime.work_phase import Phase, WorkPhaseLedger
+from task.work_phase import Phase, WorkPhaseLedger
 
 CLAUSE = "4.2.1"
 SOURCE = "src/link/handshake.c"

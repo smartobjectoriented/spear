@@ -25,9 +25,9 @@ from models.model_backend import (  # noqa: E402
     CANCELLED_WHILE_STREAMING, complete_raw_messages,
 )
 from models.thinking import ThinkingPolicy  # noqa: E402
-from runtime.agent_context import RuntimeTerminalReason  # noqa: E402
-from runtime.agent_runtime import AgentRuntime  # noqa: E402
-from runtime.tracing import EventType, TraceEmitter  # noqa: E402
+from agent.integration.agent_context import RuntimeTerminalReason  # noqa: E402
+from agent.integration.agent_runtime import AgentRuntime  # noqa: E402
+from state.tracing import EventType, TraceEmitter  # noqa: E402
 from tests.test_agent_loop import Host, call, turn  # noqa: E402
 from tests.test_agent_runtime import MemoryRecorder, RecordingObserver, make_context  # noqa: E402
 from tests.test_core_runtime import TOOLS, Backend, _Recording  # noqa: E402

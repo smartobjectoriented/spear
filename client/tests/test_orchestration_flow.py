@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from runtime.agent_context import AgentContext
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_context import AgentContext
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.budgets import BudgetKind, BudgetLimit, BudgetManager
 from harness.checkpoint import CheckpointManager, CheckpointStatus, MutationType
 from context.context_engine import ContextEngine
@@ -15,16 +15,16 @@ from runtime.orchestration import (
 )
 from runtime.planning import PlanStepDefinition, PlanningService
 from runtime.reviewer import ReviewService, review_request_from_parent
-from runtime.session_store import (
+from state.session_store import (
     FileSessionStore, SessionConfiguration, SessionHandle, SessionSnapshot,
 )
 from tests.test_agent_runtime import (
     GroundedToolExecutor, ScriptedBackend, make_context, text_turn, tool_turn,
 )
 from tests.test_reviewer import ReadExecutor as ReviewExecutor, finding, review_json
-from runtime.tracing import TraceEmitter
+from state.tracing import TraceEmitter
 from evidence.verification import CompletionVerificationStatus, VerificationPolicy
-from runtime.working_state import PlanStepStatus, StateEventType, StateSource
+from task.working_state import PlanStepStatus, StateEventType, StateSource
 
 
 def task_budget():

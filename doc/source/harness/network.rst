@@ -16,7 +16,7 @@ commands only: the web pair runs in the chat process under its own boundary
 (``web_fetch.py``), and an :term:`external capability` provider is a host process
 reached through the capability gateway, not through this backend.
 
-.. figure:: /img/SPEAR-Network.drawio.png
+.. figure:: /img/SPEAR-Network.svg
    :width: 100%
    :alt: Timing-independent slirp4netns attachment
 
@@ -262,3 +262,12 @@ pidfd, terminates the scope, stops the helper and closes every descriptor.
 
 If the child's termination cannot be confirmed, the backend is poisoned for the
 lifetime of the sandbox object (see :doc:`/harness/tool_harness`).
+
+Native Web tools
+================
+
+The search and fetch pair is a controller-side service, not a command
+inside the slirp namespace. Its availability is controlled by network
+enablement and tool exposure; fetch separately validates public destinations.
+A successful native fetch does not establish sandbox DNS or TLS connectivity.
+See :doc:`/using/web_research`.

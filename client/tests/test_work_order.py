@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from runtime import work_order
+from task import work_order
 from models.model_backend import ConversationMessage, TextBlock
 
 ORDER = """# Task: EXAMPLE-STD-1.0 Acknowledge handling

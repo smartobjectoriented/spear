@@ -1,8 +1,8 @@
 import json
 import unittest
 
-from runtime.agent_roles import AgentRole, AgentRoleSpec, explorer_role
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_roles import AgentRole, AgentRoleSpec, explorer_role
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.budgets import BudgetKind, BudgetLimit, BudgetManager
 from models.model_backend import ModelTurn, StopReason
 from runtime.orchestration import (

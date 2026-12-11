@@ -200,7 +200,7 @@ becomes `/corpora` and must hold the four names above (whichever you have).
 
 ## ChatGPT: `spear-connect`
 
-ChatGPT reaches SPEAR through the MCP bridge (`client/cli/chatgpt_bridge.py`)
+ChatGPT reaches SPEAR through the MCP bridge (`client/bridge/chatgpt_bridge.py`)
 and OpenAI's Secure MCP Tunnel. The image carries the tunnel's `tunnel-client`,
 pinned by version and checksum in `Dockerfile.harness`. The launcher binds the
 SPEAR checkout it belongs to, read-write, at `/opt/llm/spear`, so the bridge
@@ -274,7 +274,7 @@ version that writes `inputs.jsonl`; under an older bridge, until its next
 `spear-connect restart`, the watcher shows each turn's request from the
 audit instead, and an answer given mid-turn does not appear.
 
-`watch` runs `client/cli/bridge_watch.py` from the checkout, standard library
+`watch` runs `client/bridge/bridge_watch.py` from the checkout, standard library
 only, so the checkout's `docker/spear-connect` has it before any rebuild:
 
 ```sh
@@ -290,7 +290,7 @@ before the command is wired into the image's `spear-connect`:
 
 ```sh
 docker exec -it <container> /opt/llm/spear/client/bin/python \
-    /opt/llm/spear/client/cli/bridge_stats.py [SESSION_ID] \
+    /opt/llm/spear/client/bridge/bridge_stats.py [SESSION_ID] \
     --state-dir "$SPEAR_STATE_DIR" --url http://127.0.0.1:8765/mcp
 ```
 
@@ -298,7 +298,7 @@ docker exec -it <container> /opt/llm/spear/client/bin/python \
 defaults are the image's.) Without an id it shows the newest session still
 running, or the newest one at all when none is running; an id names its
 session, and an unknown id is an error, not a selection. It is the
-checkout's `client/cli/bridge_stats.py`, standard library only, and reads
+checkout's `client/bridge/bridge_stats.py`, standard library only, and reads
 only the bridge's read-only tools (`list_sessions`, `tool_results`) with the
 bridge's token from `state/bridge/token` (never printed).
 

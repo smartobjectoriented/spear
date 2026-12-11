@@ -12,7 +12,7 @@ opens on a condition the runtime can check, and a stage that cannot open says
 so rather than proceeding on an assumption. External capabilities are not
 available on this path; the turn says so when its workspace has any.
 
-.. figure:: /img/SPEAR-Workflow.drawio.png
+.. figure:: /img/SPEAR-Workflow.svg
    :width: 100%
 
    The five stages, and the condition that opens each gate.

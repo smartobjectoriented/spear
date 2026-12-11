@@ -133,10 +133,14 @@ Network disabled
 
 *Symptom* — a fetch or a search fails, and nothing suggests a proxy.
 
-Network access is a property of the permission mode, and ``--no-network``
+Sandboxed command network access is a property of the permission mode, and ``--no-network``
 takes it away from every mode (:doc:`/harness/security_model`, *Execution
 modes*): a refusal means the session's mode has no network, or the session was
-launched with ``--no-network``.
+launched with ``--no-network``.  A search or a fetch that fails *with* network
+granted reports the provider's failure as its own outcome — "provider
+failure" is never reported as "no results" — and the model's own web tools
+(``search_internet`` / ``fetch_url``) are described in
+:doc:`/using/web_research`.
 
 Wrong writable root
 -------------------

@@ -28,7 +28,7 @@ The coding core
 ***************
 
 The coding core is a conventional tool-calling loop: the model reads, searches,
-edits and runs commands until it answers. It sees exactly six tools:
+edits and runs commands until it answers. The admitted surface starts with six filesystem/terminal tools and may include two native Web tools:
 
 .. list-table::
    :header-rows: 1
@@ -60,22 +60,27 @@ edits and runs commands until it answers. It sees exactly six tools:
      - run a shell command in the sandbox; output is capped at 50 000
        characters
 
-Nothing else is offered on an implementation turn: no standard tools, no
-retrieval tool, no web tool, no memory tool. A tool the model cannot see is a
-tool it cannot misuse, and every schema left out is context the model keeps.
+   * - ``search_internet``
+     - ``query``
+     - native public search; returns source URLs, titles and snippets
+   * - ``fetch_url``
+     - ``url``, optional ``pages``
+     - read a public HTTP(S) page or PDF; bounded extraction
+
+The Web pair is subject to tool exposure and the session's network setting.
+There are no standard tools on an unbound coding turn. Retrieval can supply
+context before the loop; it is not a coding-core search-corpus tool.
+See :doc:`/using/web_research`.
 
 External capabilities and workspace knowledge are reached through the
 terminal with the ``spear-capability`` and ``spear-knowledge`` host commands,
-which SpearHost answers itself, so the surface stays six tools
+which SpearHost answers itself, rather than running a shell
 (:doc:`/using/capabilities`, :doc:`/using/knowledge`).
 
 The loop ends when the model answers without calling a tool, when the round or
 tool budget runs out (``--max-tool-rounds``, ``--max-commands``), or when the
 conversation reaches half of the context window — the loop does not compact; it
-stops and asks for a summary instead. It also stops a turn that is going
-nowhere: a call repeated without progress trips the core's tool-call guardrail,
-and an operation refused again and again is stopped by the host's refusal
-breaker (:ref:`refusal_breaker`). Both end the turn as ``STALLED``.
+stops and asks for a summary instead. Enforced tool guardrails and repeated refusals can end a turn as STALLED. Successful repeated reads and exploration/progress advisories are not in themselves hard stops. See :doc:`/harness/exploration`.
 
 The core sends no sampling parameters, so the server's own sampling applies
 and ``--temp`` and ``--max-tokens`` serve the other paths, not this one. Its
@@ -86,14 +91,12 @@ reply cannot consume the turn.
 .. note::
 
    The coding core talks to an **OpenAI-compatible** endpoint. The Anthropic
-   backend serves the normative and general paths; it does not yet implement
+   backend serves the provider-neutral runtime; it does not yet implement
    the message interface the coding core uses.
 
 The coding core's request is built from the workspace's own context
 (:ref:`projects`) — its rules, project metadata, skills and active
-knowledge, and the external capabilities it admits — not from the retrieval
-corpus: an implementation turn reads the tree it is changing, through its
-tools. That context is selected deterministically, by workspace and request class,
+knowledge, and the external capabilities it admits — and, when available, retrieved corpus passages as leads. An implementation turn reads the tree it is changing through its tools. That context is selected deterministically, by workspace and request class,
 never by resemblance to the request; nothing scoped to another project reaches
 the turn, and every eligible skill is offered (:ref:`context_selection`).
 
@@ -107,9 +110,7 @@ Every call the coding core makes crosses SpearHost, whichever tool made it:
    and advisory turns, the write scope of the request, and the command policy.
 
 ``resolve``
-   every path — read, write, delete, or a command's ``workdir`` — must resolve
-   inside the workspace. Symbolic links are followed before the check, so a
-   link cannot point a write outside it.
+   writes and deletes are resolved against authorized roots; eligible host reads and read-only working directories may be admitted under host-read policy. Symbolic links and protected targets are checked.
 
 ``write`` / ``delete``
    the protected-target policy (generated output, snapshot and third-party
@@ -132,9 +133,7 @@ the model is pointed at a tool it actually has.
 Scope: what a turn may change
 =============================
 
-**Workspace containment.** A path that resolves outside the workspace's roots
-is refused, for reading as for writing; which roots the workspace has is
-described in :ref:`security_model`.
+**Workspace containment.** Writes are confined to authorized roots; outside reads require host-read policy and exclude protected credential stores. See :ref:`security_model`.
 
 **Write scope.** A request that names a target confines writes to that target
 and what genuinely belongs to it; a sibling file of the same family is not
@@ -171,7 +170,7 @@ Where a ``terminal`` call runs is decided in this order:
    earlier command is remembered, as in an interactive shell);
 #. otherwise the workspace root.
 
-A ``workdir`` outside the workspace is refused before anything runs. Commands
+An eligible existing outside workdir may be mounted read-only under host-read policy; a missing remembered directory falls back to the workspace root with a notice. Writes remain subject to authorization. Commands
 run in the Bubblewrap sandbox (:ref:`sandbox`); network access follows the
 session's permission mode (:ref:`security_model`).
 

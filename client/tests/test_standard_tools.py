@@ -4,8 +4,8 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from runtime.agent_roles import AgentRole
-from runtime.result_store import ResultStore
+from agent.integration.agent_roles import AgentRole
+from state.result_store import ResultStore
 from standard.standard_ingest import ingest_pdf
 from standard.standard_retrieval import rebuild_lexical_index
 from standard.standard_store import StandardStore
@@ -19,7 +19,7 @@ from harness.tool_registry import ToolRegistry, ToolResultPolicy
 from harness.tool_router import (
     ToolExecutionContext, ToolHandlerResult, ToolResultStatus, ToolRouter,
 )
-from runtime.tracing import NullTraceRecorder, TraceEmitter
+from state.tracing import NullTraceRecorder, TraceEmitter
 
 
 class StandardToolTests(unittest.TestCase):

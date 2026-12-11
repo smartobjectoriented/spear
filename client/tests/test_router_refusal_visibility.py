@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT))
 
 from harness.tool_primitives import ExecutionMode
 from cli import session_workspace, tool_routing
-from runtime.tracing import EventType, TraceEmitter
+from state.tracing import EventType, TraceEmitter
 
 # Nothing a refusal is allowed to suggest. A line that names one of these
 # reads as a menu, and the turn goes shopping.
@@ -268,7 +268,7 @@ class TheTraceAlreadyCarriedTheCategory(unittest.TestCase):
 
     def test_the_field_is_optional_on_the_event(self):
         """A reader that does not expect it is unaffected."""
-        from runtime.tracing import TraceEvent
+        from state.tracing import TraceEvent
 
         field = TraceEvent.__dataclass_fields__["error_category"]
 

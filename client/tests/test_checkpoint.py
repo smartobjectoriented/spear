@@ -11,7 +11,7 @@ from harness.checkpoint import (
     PathRollbackStatus, RollbackResult, RollbackStatus,
 )
 from runtime.cancellation import CancellationSource, NEVER_CANCELLED
-from runtime.tracing import TraceEmitter
+from state.tracing import TraceEmitter
 
 
 class CheckpointTests(unittest.TestCase):
@@ -170,7 +170,7 @@ class CheckpointTests(unittest.TestCase):
 
 class ProductionMutationCheckpointTests(unittest.TestCase):
     def setUp(self):
-        from harness.workspace import Workspace
+        from harness.sandbox.workspace import Workspace
         from cli import session_workspace, tool_handlers, tool_routing
         self.session_workspace = session_workspace
         self.tool_handlers = tool_handlers

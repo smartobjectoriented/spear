@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from agent import dispatch, tools
 from agent.host import ToolRecord, CommandOutcome
-from runtime.causal_review import CausalReview, enabled
+from learning.causal_review import CausalReview, enabled
 from tests.test_agent_loop import Host
 
 

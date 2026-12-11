@@ -16,15 +16,15 @@ from benchmarks.scoring import score_task, summarize_trace
 from benchmarks.tasks import (
     TASKS, create_fixture, create_memory_fixture, fixture_version, get_tasks,
 )
-from runtime.agent_roles import AgentRole
-from context.memory_store import MarkdownMemoryStore
+from agent.integration.agent_roles import AgentRole
+from state.memory_store import MarkdownMemoryStore
 from evidence import project_build
-from harness import session_scratch
+from harness.sandbox import session_scratch
 from harness.tool_exposure import ToolExposurePolicy
 from harness.tool_registry import ToolRegistry, native_tool_specs
-from harness.command_policy import CommandPolicy
+from harness.safeguards.command_policy import CommandPolicy
 from harness.tool_primitives import CommandClassification, ToolResult
-from harness.workspace import Workspace
+from harness.sandbox.workspace import Workspace
 
 
 # What a run that tested its own change leaves in the trace. Tests asserting

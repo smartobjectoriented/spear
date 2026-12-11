@@ -23,12 +23,12 @@ sys.path.insert(0, str(ROOT))
 
 from agent import dispatch, tools
 from cli import session_workspace, tool_routing
-from context import request_scope
-from harness import session_scratch
-from harness.command_policy import CommandPolicy
+from task.classification import request_scope
+from harness.sandbox import session_scratch
+from harness.safeguards.command_policy import CommandPolicy
 from harness.tool_primitives import CommandClassification, ExecutionMode, PathPolicyError
 from runtime.cancellation import NEVER_CANCELLED
-from runtime.progress_monitor import ProgressMonitor
+from exploration.progress_monitor import ProgressMonitor
 
 # Settings of the former restrictive profile: nothing reads them any more.
 
@@ -182,15 +182,15 @@ class SandboxedCommandPolicy(unittest.TestCase):
 
 class ExplicitGrants(unittest.TestCase):
     def test_a_grant_beyond_the_named_file_broadens_the_scope(self):
-        for text in ("Fix client/cli/bridge_events.py. You are authorized to modify the "
+        for text in ("Fix client/bridge/bridge_events.py. You are authorized to modify the "
                      "related bridge modules too.",
-                     "Change client/harness/sandbox.py; you may add a new module for it.",
+                     "Change client/harness/sandbox/__init__.py; you may add a new module for it.",
                      "Tu peux modifier les modules voisins."):
             with self.subTest(text=text):
                 self.assertTrue(request_scope.broadened(text))
 
     def test_a_refusal_is_not_a_grant(self):
-        for text in ("Fix client/cli/bridge_events.py.",
+        for text in ("Fix client/bridge/bridge_events.py.",
                      "Fix bridge_events.py; you may not modify other files.",
                      "Tu ne peux pas modifier les modules voisins."):
             with self.subTest(text=text):
@@ -210,23 +210,23 @@ class AdvisoryScope(unittest.TestCase):
 
     def test_a_sibling_is_advice_in_auto(self):
         with patch.dict(os.environ, OBSOLETE):
-            self.assertIsNone(self.refusal("Fix cli/bridge_events.py.",
-                                           "cli/bridge_subscriptions.py"))
+            self.assertIsNone(self.refusal("Fix bridge/bridge_events.py.",
+                                           "bridge/bridge_subscriptions.py"))
 
     def test_a_sibling_is_still_refused_in_ask(self):
-        self.assertIn("family", self.refusal("Fix cli/bridge_events.py.",
-                                             "cli/bridge_subscriptions.py",
+        self.assertIn("family", self.refusal("Fix bridge/bridge_events.py.",
+                                             "bridge/bridge_subscriptions.py",
                                              ExecutionMode.ASK) or "")
 
     def test_an_explicit_grant_lets_ask_write_a_sibling(self):
         self.assertIsNone(self.refusal(
-            "Fix cli/bridge_events.py. You are authorized to modify the related "
-            "bridge modules too.", "cli/bridge_subscriptions.py", ExecutionMode.ASK))
+            "Fix bridge/bridge_events.py. You are authorized to modify the related "
+            "bridge modules too.", "bridge/bridge_subscriptions.py", ExecutionMode.ASK))
 
     def test_a_prohibition_still_refuses_in_auto(self):
         self.assertIn("not to change", self.refusal(
-            "Fix cli/bridge_events.py. Do not change cli/bridge_stats.py.",
-            "cli/bridge_stats.py") or "")
+            "Fix bridge/bridge_events.py. Do not change bridge/bridge_stats.py.",
+            "bridge/bridge_stats.py") or "")
 
 
 class Budgets(unittest.TestCase):

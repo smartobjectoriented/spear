@@ -22,7 +22,7 @@ Two tool surfaces
 
 The registry serves two vocabularies, and a turn sees exactly one of them:
 
-**The coding core's six tools** (:doc:`/reasoning/implementation`) — on every
+**The coding core's filesystem, terminal and native Web tools** (:doc:`/reasoning/implementation`) — on every
 request with no standard engaged, and in the implementation pass of a
 :term:`MIXED` request (it needs an OpenAI-compatible endpoint). The core reaches
 the :term:`harness` through :term:`SpearHost` (``control_plane.py``), which
@@ -36,26 +36,27 @@ session where a standard is engaged, filtered further by what the turn asks
 about: a purely normative question is offered no tool that reaches a working
 tree.
 
-Neither surface sees the other's tools, and the :term:`coding core` never sees a
-normative one.
+The Web pair is shared, with a read-only schema on the coding path. The coding core never sees a normative tool.
 
 .. _the-web-pair:
 
 The web pair
 ============
 
-``search_internet`` finds pages; ``fetch_url`` reads one, or saves it with
-``save_as``.  Both run in the chat process rather than the sandboxed shell, so
+``search_internet`` finds pages; ``fetch_url`` reads one. The coding-core schema accepts only url and pages; the legacy registered tool can also save a file with separately authorized save_as.  Both run in the chat process rather than the sandboxed shell, so
 reading works in ``SAFE``; saving is a mutation and takes the ordinary write
 authorization.  A long PDF comes back in slices and each names the ``pages``
 range that continues it — told only that the answer was truncated, a model
 re-fetches the same url.
 
-Their exposure follows ``web_enabled`` alone, never the wording of the
-request: a tool the model cannot see is one it narrates instead of using.
+On the coding path their exposure follows network availability and the admitted role, not a vocabulary guess: a tool the model cannot see is one it narrates instead of using.
+The provider selection (Brave with ``SPEAR_BRAVE_API_KEY``, the keyless DDGS
+backends otherwise), the ``fetch_url`` boundary (http/https only, public
+addresses re-checked at every redirect) and the evidence limitations are in
+:doc:`/using/web_research`.
 
 
-.. figure:: /img/SPEAR-Harness.drawio.png
+.. figure:: /img/SPEAR-Harness.svg
    :width: 100%
    :alt: Tool execution harness architecture
 
@@ -67,7 +68,7 @@ The control plane and three layers
 
 A coding-core call first crosses the control plane, SpearHost
 (:ref:`control_plane`): workspace resolution, the router's hard gates and the
-target policy, and the two host commands it answers itself.  Below it, the
+target policy, and the host commands it answers itself.  Below it, the
 substrate is organised as three layers with a one-way dependency: the decision
 layer never knows how confinement works, and the execution layer never knows
 why a command was allowed.

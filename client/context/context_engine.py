@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any, Iterable, Mapping, Protocol
 
-from runtime.working_state import PlanStepStatus, WorkingState
+from task.working_state import PlanStepStatus, WorkingState
 
 
 class ContextError(ValueError):

@@ -27,10 +27,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from cli import session_workspace, tool_routing
-from context import request_scope
-from harness import target_policy, write_protection
+from task.classification import request_scope
+from harness.safeguards import target_policy, write_protection
 from harness.tool_primitives import ExecutionMode
-from harness.workspace import Workspace
+from harness.sandbox.workspace import Workspace
 from tests.test_spear_envelope import SANDBOX, Envelope
 
 

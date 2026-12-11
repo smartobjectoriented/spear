@@ -12,9 +12,9 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
-from harness import session_scratch
-from harness.command_policy import CommandPolicy
-from harness.resource_control import DEFAULT_RESOURCE_LIMITS, ExecutionProfile
+from harness.sandbox import session_scratch
+from harness.safeguards.command_policy import CommandPolicy
+from harness.sandbox.resource_control import DEFAULT_RESOURCE_LIMITS, ExecutionProfile
 from harness.tool_primitives import (
     Capability,
     ExecutionMode,
@@ -25,8 +25,8 @@ from harness.tool_primitives import (
     ToolResult,
     shell_argv,
 )
-from harness.tool_runtime import AuditLogger, CommandRunner
-from harness.workspace import Workspace
+from harness.sandbox.tool_runtime import AuditLogger, CommandRunner
+from harness.sandbox.workspace import Workspace
 
 
 # The outside trees here are host temporary directories, which the session's
@@ -232,7 +232,7 @@ class CommandRunnerTests(unittest.TestCase):
             workspace = Workspace.from_path(temporary)
             assessment = CommandPolicy().classify("pwd")
             runner = CommandRunner()
-            with patch("harness.tool_runtime.subprocess.run") as run:
+            with patch("harness.sandbox.tool_runtime.subprocess.run") as run:
                 run.return_value.returncode = 0
                 run.return_value.stdout = "ok"
                 run.return_value.stderr = ""

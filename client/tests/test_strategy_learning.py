@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 
 from agent.host import ToolRecord
-from runtime import strategy_learning as sl
-from runtime import trajectory_learning as tl
+from learning import strategy_learning as sl
+from learning import trajectory_learning as tl
 
 
 def terminal(call="a1", command="./check.sh", code=0, result=None,

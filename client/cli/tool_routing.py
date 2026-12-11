@@ -5,9 +5,9 @@ from pathlib import Path
 from models.model_backend import ToolResultBlock
 from runtime.cancellation import NEVER_CANCELLED
 from harness.tool_primitives import ExecutionMode, PathPolicyError
-from runtime.tracing import new_action_id, new_task_id
-from runtime.agent_runtime import AgentRuntime
-from runtime.session_store import SessionEventType
+from state.tracing import new_action_id, new_task_id
+from agent.integration.agent_runtime import AgentRuntime
+from state.session_store import SessionEventType
 from harness.tool_registry import (
     CODING_TOOL_NAMES, ToolCategory, ToolMutability, ToolRegistry,
     ToolSpec, coding_tool_specs, native_tool_specs,
@@ -46,7 +46,8 @@ from cli.tool_handlers import (
 # any other tool call here.
 
 _CORE_LABELS = {"read_file": "Read", "search_files": "Search", "patch": "Update",
-                "write_file": "Write", "delete_file": "Delete", "terminal": "Terminal"}
+                "write_file": "Write", "delete_file": "Delete", "terminal": "Terminal",
+                "search_internet": "Web search", "fetch_url": "Web read"}
 
 
 class _HarnessStep:
@@ -75,6 +76,10 @@ def _core_summary(name, arguments):
         return str(arguments.get("command") or "")
     if name == "search_files":
         return f"{arguments.get('pattern', '')}  {arguments.get('path') or '.'}"
+    if name == "search_internet":
+        return str(arguments.get("query") or "")
+    if name == "fetch_url":
+        return str(arguments.get("url") or "")
     return str(arguments.get("path") or "")
 
 
@@ -202,7 +207,7 @@ def coding_host(agent_context, cache, record):
         # belongs in the source the build copies from, and saying so is what
         # sends the model there.
 
-        from harness import target_policy
+        from harness.safeguards import target_policy
 
         protected = target_policy.refusal(resolved, label)
 
@@ -212,7 +217,7 @@ def coding_host(agent_context, cache, record):
         # And what the write would say: a line that throws a guard's
         # override switch is the operator's to write (control_overrides.py).
 
-        from harness import control_overrides
+        from harness.safeguards import control_overrides
 
         with step("write"):
             try:
@@ -258,7 +263,7 @@ def coding_host(agent_context, cache, record):
         return None if ok else text
 
     def delete(resolved, reason):
-        from harness import target_policy
+        from harness.safeguards import target_policy
 
         # A file no write may change may not be deleted either: deleted, it
         # could be written afresh, with nothing left to say it was protected.
@@ -291,7 +296,7 @@ def coding_host(agent_context, cache, record):
                 execution_mode=ExecutionMode.SAFE if restriction[0] else None,
                 effects=effects)
 
-        from harness import session_scratch
+        from harness.sandbox import session_scratch
 
         session_scratch.sweep_wrappers()
 
@@ -346,7 +351,7 @@ def coding_host(agent_context, cache, record):
 
             record(item)
 
-    from harness.workspace import SandboxSpec
+    from harness.sandbox.workspace import SandboxSpec
 
     gateway = getattr(agent_context, "capability_gateway", None)
 
@@ -358,11 +363,25 @@ def coding_host(agent_context, cache, record):
 
         gateway.may_mutate = may_mutate
 
+    def web(name, arguments):
+        # Reuse the same registered services and policy as the legacy tools.
+        # The coding core never accepts save_as: fetching here is read-only.
+        allowed = {"search_internet": {"query"}, "fetch_url": {"url", "pages"}}
+        if not NETWORK_ENABLED:
+            return "ERROR: network disabled for this session", "denied"
+        if name not in allowed or set(arguments) - allowed[name]:
+            return "ERROR: unsupported read-only web arguments", "denied"
+        handler = {"search_internet": _registered_search_internet,
+                   "fetch_url": _registered_fetch_url}[name]
+        with step("web"):
+            result = handler(context(), dict(arguments))
+        return str(result.text), result.status.value
+
     from harness import runtime_status
 
     host = SpearHost(workspace_root=str(session_workspace.WORKSPACE.root), authorize=authorize,
                      resolve=resolve, write=write, delete=delete, run=run,
-                     record=recorded, collation_locale=SandboxSpec().locale,
+                     record=recorded, collation_locale=SandboxSpec().locale, web=web,
                      capabilities=gateway,
                      knowledge=getattr(agent_context, "knowledge_door", None),
                      authorization_state=lambda: (
@@ -506,7 +525,7 @@ def _request_scope(agent_context):
     The previous operator turn is passed along so a bare acceptance ("yes,
     do it") inherits the target the question it accepts had named.
     """
-    from context import request_scope
+    from task.classification import request_scope
 
     root = getattr(session_workspace, "PROJECT_ROOT", None)
 

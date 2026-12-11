@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from cli import claude_context  # noqa: E402
-from context import workspace_knowledge  # noqa: E402
+from state import workspace_knowledge  # noqa: E402
 
 
 class FakeIndex:

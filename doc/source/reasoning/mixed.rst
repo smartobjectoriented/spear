@@ -10,7 +10,7 @@ does — and a change. SPEAR does not answer it with one loop doing two jobs. It
 runs three passes around the :term:`coding core` and judges the result on evidence the
 model cannot supply.
 
-.. figure:: /img/SPEAR-Mixed.drawio.png
+.. figure:: /img/SPEAR-Mixed.svg
    :width: 100%
    :alt: The MIXED pipeline: normative pre-pass, cited provisions, structural
          coverage, applicability, constraint packet, coding core, final source
@@ -162,7 +162,7 @@ project is not evidence of what a standard requires.
 ========================================
 
 The frozen coding core (:ref:`implementation_mode`) makes the change, with its
-six tools and :term:`SpearHost` around it — exactly as for any implementation request.
+admitted coding tools and :term:`SpearHost` around it — exactly as for any implementation request.
 The constraints are guidance to it, not a policy it is held to. Then the
 **final source state** is fixed: its fingerprint is taken, and the
 :term:`implementation evidence` of the turn is computed (:ref:`evidence_verdicts`).

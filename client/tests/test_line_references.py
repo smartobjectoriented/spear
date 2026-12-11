@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from runtime import line_references as lr
+from evidence import line_references as lr
 
 SOURCE = "\n".join([
     "#include <smp.h>",            # 1

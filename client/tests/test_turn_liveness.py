@@ -14,7 +14,7 @@ sys.argv = ["rag_chat", "--safe"]
 from cli import session_workspace, terminal_ui, tool_routing
 from agent.host import ToolRecord
 from harness.tool_primitives import ExecutionMode
-from harness.workspace import Workspace
+from harness.sandbox.workspace import Workspace
 from runtime.cancellation import CancellationSource, NEVER_CANCELLED
 
 
@@ -218,7 +218,7 @@ class TheHarnessStep(unittest.TestCase):
         at the function that feeds it: type, status, the task the step
         belonged to, the step's name and how long it ran."""
         from cli import chat_settings
-        from runtime.tracing import EventType, EventStatus, TraceEmitter
+        from state.tracing import EventType, EventStatus, TraceEmitter
 
         class Capturing:
             def __init__(self):

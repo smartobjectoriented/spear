@@ -915,7 +915,7 @@ class WriteRequiresPriorReadTest(unittest.TestCase):
     """
 
     def setUp(self):
-        from harness.workspace import Workspace
+        from harness.sandbox.workspace import Workspace
         from cli import session_workspace, tool_handlers, tool_routing
         self.session_workspace = session_workspace
         self.tool_handlers = tool_handlers
@@ -1040,7 +1040,7 @@ class EditFileTest(unittest.TestCase):
 
     def setUp(self):
         from harness.tool_primitives import ExecutionMode
-        from harness.workspace import Workspace
+        from harness.sandbox.workspace import Workspace
         from cli import session_workspace
         self.session_workspace = session_workspace
         self.tmp = tempfile.TemporaryDirectory()

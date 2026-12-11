@@ -10,7 +10,7 @@ from tests.test_agent_runtime import ScriptedBackend, make_context, text_turn
 from tests.test_preference_dataset import bad_turn, good_turn
 from tests.test_sft_dataset import episode
 from tests.test_training_data import make_controller
-from runtime.task_controller import TaskRequest, TaskStatus
+from task.task_controller import TaskRequest, TaskStatus
 from training.training_store import TrainingStore
 
 

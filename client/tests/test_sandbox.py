@@ -12,10 +12,10 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import harness.sandbox
-import harness.write_protection
+import harness.safeguards.write_protection
 
-from harness.command_policy import CommandPolicy
-from harness.resource_control import DEFAULT_RESOURCE_LIMITS, ExecutionProfile
+from harness.safeguards.command_policy import CommandPolicy
+from harness.sandbox.resource_control import DEFAULT_RESOURCE_LIMITS, ExecutionProfile
 from harness.tool_primitives import (
     Capability,
     ExecutionMode,
@@ -24,8 +24,8 @@ from harness.tool_primitives import (
     shell_argv,
 )
 from harness.sandbox import BubblewrapSandbox, SandboxAvailability
-from harness.tool_runtime import CommandRunner
-from harness.workspace import SandboxSpec, Workspace
+from harness.sandbox.tool_runtime import CommandRunner
+from harness.sandbox.workspace import SandboxSpec, Workspace
 
 
 class MultiRootSandboxMountTests(unittest.TestCase):
@@ -889,7 +889,7 @@ class GitMetadataIsReadOnlyTests(unittest.TestCase):
         self.write = ExecutionProfile.from_capabilities(
             {Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE, Capability.SHELL_COMPLEX})
         self.addCleanup(self.temp.cleanup)
-        harness.write_protection.forget()
+        harness.safeguards.write_protection.forget()
 
     def protected(self, argv):
         return [(argv[i + 1], argv[i + 2]) for i, token in enumerate(argv)
@@ -939,7 +939,7 @@ class GitMetadataIsReadOnlyTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "--separate-git-dir",
                         str(self.root / ".git/modules/inner"), str(self.root / "inner")],
                        check=True)
-        harness.write_protection.forget()
+        harness.safeguards.write_protection.forget()
 
         def binds(*unlocked):
             profile = ExecutionProfile.from_capabilities(
@@ -965,7 +965,7 @@ class GitMetadataIsReadOnlyTests(unittest.TestCase):
         sandbox.build_argv(self.workspace, ["true"], self.write)
         (self.root / "deep/vendor").mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(self.root / "deep/vendor")], check=True)
-        harness.write_protection.forget()
+        harness.safeguards.write_protection.forget()
         hosts = [host for host, _ in self.protected(
             sandbox.build_argv(self.workspace, ["true"], self.write))]
 
@@ -1022,8 +1022,8 @@ class OutputTreesAndNamedFilesTests(unittest.TestCase):
         (self.root / "tests/test_h.py").write_text(f"open('{self.root}/gen.h', 'a')\n")
         self.workspace = Workspace.from_path(self.root)
         self.addCleanup(self.temp.cleanup)
-        harness.write_protection.forget()
-        harness.write_protection.target_policy.forget_refused()
+        harness.safeguards.write_protection.forget()
+        harness.safeguards.write_protection.target_policy.forget_refused()
 
     def bound(self, **options):
         profile = ExecutionProfile.from_capabilities(
@@ -1034,7 +1034,7 @@ class OutputTreesAndNamedFilesTests(unittest.TestCase):
                       if token == "--ro-bind-try" and argv[i + 1].startswith(str(self.root)))
 
     def test_output_trees_are_found_by_name_and_place(self):
-        trees = harness.write_protection.trees(str(self.root))
+        trees = harness.safeguards.write_protection.trees(str(self.root))
 
         self.assertEqual(sorted(path[len(str(self.root)) + 1:] for path in trees.outputs),
                          ["build/tmp", "out/generated", "rootfs.0", "u-boot.back"])
@@ -1055,8 +1055,8 @@ class OutputTreesAndNamedFilesTests(unittest.TestCase):
             ["build/tmp", "out/generated", "rootfs.0", "u-boot.back"])
 
     def files(self, command, **options):
-        harness.write_protection.target_policy.forget_refused()
-        found = harness.write_protection.command_files(command, [self.root], cwd=str(self.root),
+        harness.safeguards.write_protection.target_policy.forget_refused()
+        found = harness.safeguards.write_protection.command_files(command, [self.root], cwd=str(self.root),
                                                        **options)
         return sorted(path[len(str(self.root)) + 1:] for path in found)
 
@@ -1071,11 +1071,11 @@ class OutputTreesAndNamedFilesTests(unittest.TestCase):
                 self.assertEqual(self.files(command), expected)
 
     def test_a_file_refused_earlier_stays_bound_except_for_a_build(self):
-        harness.write_protection.target_policy.refusal(str(self.root / "gen.h"))
-        found = harness.write_protection.command_files("echo P >> a.txt", [self.root])
+        harness.safeguards.write_protection.target_policy.refusal(str(self.root / "gen.h"))
+        found = harness.safeguards.write_protection.command_files("echo P >> a.txt", [self.root])
 
         self.assertEqual(found, (str(self.root / "gen.h"),))
-        self.assertEqual(harness.write_protection.command_files("make", [self.root], build=True), ())
+        self.assertEqual(harness.safeguards.write_protection.command_files("make", [self.root], build=True), ())
 
     def test_a_build_is_judged_on_its_own_words(self):
         self.assertEqual(self.files("patch -p1 < x.diff", build=True), [])

@@ -4,14 +4,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from runtime.tracing import EventType, TraceEmitter
-from runtime.agent_context import AgentContext
-from runtime.agent_runtime import AgentRuntime
+from state.tracing import EventType, TraceEmitter
+from agent.integration.agent_context import AgentContext
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.compaction import CompactionPolicy
 from context.context_engine import ContextEngine, ContextItem, ContextLayer
 from models.model_backend import ConversationMessage, TextBlock
 
-from runtime.working_state import (
+from task.working_state import (
     ActionKind,
     ActionStatus,
     DuplicateEventError,
@@ -448,8 +448,8 @@ class WorkingStateRuntimeIntegrationTests(unittest.TestCase):
     def test_scripted_task_uses_grounded_runtime_facts_without_prose_parsing(self):
         from models.model_backend import ModelTurn, StopReason
         from harness.tool_primitives import ExecutionMode
-        from harness.tool_runtime import AuditLogger
-        from harness.workspace import Workspace
+        from harness.sandbox.tool_runtime import AuditLogger
+        from harness.sandbox.workspace import Workspace
 
         class FakeBackend:
             model = "scripted-local"

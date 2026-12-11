@@ -20,10 +20,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from cli import session_workspace, tool_handlers  # noqa: E402
-from harness import write_protection  # noqa: E402
+from harness.safeguards import write_protection  # noqa: E402
 from harness.tool_exposure import ToolExposurePolicy  # noqa: E402
 from harness.tool_primitives import ExecutionMode, ToolResult  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from harness.sandbox.workspace import Workspace  # noqa: E402
 
 # The two requests of the failed bridge sessions, verbatim where it matters.
 
@@ -73,7 +73,7 @@ class SessionMode(unittest.TestCase):
                 self.assertEqual(mode, session_workspace.execution_mode_from_argv(argv))
 
     def test_the_bridge_puts_the_operator_mode_first_on_the_launcher_line(self):
-        from cli import chatgpt_bridge
+        from bridge import chatgpt_bridge
 
         with tempfile.TemporaryDirectory() as temporary:
             bridge = chatgpt_bridge.Bridge(launcher="/bin/true", roots=[temporary],

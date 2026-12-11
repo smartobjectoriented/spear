@@ -31,16 +31,16 @@ sys.path.insert(0, str(ROOT))
 
 from agent import dispatch, tools
 from cli import session_workspace, tool_routing
-from harness import session_scratch
+from harness.sandbox import session_scratch
 from harness.checkpoint import (
     CheckpointError, CheckpointManager, MutationType, PathRollbackStatus,
     RollbackStatus,
 )
 from harness.tool_primitives import ExecutionMode
 from harness.tool_router import ToolExecutionContext
-from harness.workspace import Workspace
+from harness.sandbox.workspace import Workspace
 from runtime.cancellation import NEVER_CANCELLED
-from runtime.tracing import TraceEmitter
+from state.tracing import TraceEmitter
 
 
 def _context(manager=None, checkpoint=None, objective="work in /tmp"):

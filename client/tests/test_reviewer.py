@@ -5,9 +5,9 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from runtime.agent_roles import AgentRole, AgentRoleSpec, reviewer_role
-from runtime.agent_context import AgentContext
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_roles import AgentRole, AgentRoleSpec, reviewer_role
+from agent.integration.agent_context import AgentContext
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.cancellation import CancellationScope, CancellationSource
 from harness.checkpoint import CheckpointManager, RollbackStatus
 from runtime.compaction import CompactionPolicy
@@ -17,12 +17,12 @@ from models.model_backend import (
     ConversationMessage, ModelToolCall, ModelTurn, StopReason, TextBlock,
     ToolDefinition,
 )
-from runtime.result_store import ResultStore
+from state.result_store import ResultStore
 from runtime.reviewer import (
     FindingCategory, ReviewExecutionStatus, ReviewPolicy, ReviewRepairPolicy,
     ReviewRequest, ReviewService, ReviewVerdict, review_request_from_parent,
 )
-from runtime.session_store import (
+from state.session_store import (
     FileSessionStore, SessionConfiguration, SessionEventType, SessionHandle,
     new_session_id,
 )
@@ -30,11 +30,11 @@ from harness.tool_registry import ToolRegistry, ToolSpec, native_tool_specs
 from harness.tool_router import (
     ToolExecutionContext, ToolResultEnvelope, ToolResultStatus, ToolRouter,
 )
-from harness.command_policy import CommandPolicy
+from harness.safeguards.command_policy import CommandPolicy
 from harness.tool_primitives import ExecutionMode
-from runtime.tracing import EventType, TraceEmitter
+from state.tracing import EventType, TraceEmitter
 from evidence.verification import VerificationPolicy
-from runtime.working_state import (
+from task.working_state import (
     StateEvent, StateEventType, StateSource, TerminalStatus, WorkingState,
 )
 
@@ -634,7 +634,7 @@ class ReviewerGenerationAndPersistenceTests(unittest.TestCase):
         add_verification(state)
         parent = parent_context(ScriptedBackend([]), state=state)
         parent.review_required = True
-        from runtime.agent_context import AgentResult, RuntimeTerminalReason
+        from agent.integration.agent_context import AgentResult, RuntimeTerminalReason
         result = AgentResult(
             state.task_id, TerminalStatus.RUNNING, RuntimeTerminalReason.COMPLETED,
             "done", state, 1, 1, 1, state.verification_outcome, (), (), (), (),

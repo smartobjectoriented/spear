@@ -7,10 +7,12 @@ import sys
 import shlex
 import hashlib
 from pathlib import Path
-from runtime import progress_monitor, work_phase
-from harness import tool_registry, tool_router, web_fetch
+from exploration import progress_monitor
+from task import work_phase
+from harness import tool_registry, tool_router
+from harness.web import web_fetch, web_search as web_search_provider
 from harness.tool_primitives import CommandClassification, ExecutionMode, PathPolicyError
-from runtime.tracing import EventStatus, EventType
+from state.tracing import EventStatus, EventType
 from harness.tool_router import (
     ToolHandlerResult, ToolResultStatus, invalidates_reads,
 )
@@ -25,7 +27,7 @@ from cli.session_workspace import (
     preserve_third_party_header, resolve_path, run_cmd_result,
     safe_mode_refusal, verify_change, verify_delete, verify_write,
 )
-from harness.mutation_boundary import MutationEffect, MutationOutcome
+from harness.safeguards.mutation_boundary import MutationEffect, MutationOutcome
 from cli.standard_session import standard_url_refusal
 from cli.terminal_ui import (
     C_ACCENT, C_BOLD, C_DIM, C_ERR, C_OK, C_RST, C_TOOL, Spinner,
@@ -35,26 +37,23 @@ from cli.terminal_ui import (
 
 
 def web_search(query, max_results=6):
-    """Web search via DuckDuckGo (ddgs package, no API key).
-    Returns formatted results (title, URL, snippet)."""
+    """Web search via the harness provider adapter (ddgs package, no API key).
+
+    Delegates to harness.web.web_search for bounded backend attempts, URL
+    validation and deduplication, then formats for display. The returned
+    layout is a contract with show_web_sources, which parses the numbered
+    lines to render the source list.
+    """
 
     try:
-        from ddgs import DDGS
-        results = list(DDGS().text(query, max_results=max_results))
-    except Exception as e:
+        results = web_search_provider.search_web(query, max_results=max_results)
+    except web_search_provider.SearchProviderError as e:
         return f"ERROR web search: {e}"
 
     if not results:
         return "(no results)"
 
-    out = []
-
-    for i, r in enumerate(results, 1):
-        out.append(f"[{i}] {r.get('title', '')}\n"
-                   f"    {r.get('href', '')}\n"
-                   f"    {r.get('body', '')}")
-
-    return "\n\n".join(out)
+    return web_search_provider.format_results(results)
 
 
 # Reserved key in the per-turn cache, holding the set of files whose CONTENT
@@ -422,7 +421,7 @@ def _registered_command(context, command):
     # this project keeps its own, and what was found there.
 
     if getattr(context, "scope", None) is not None:
-        from context import request_scope
+        from task.classification import request_scope
 
         result += request_scope.missing_command_hint(
             cmd, (command_result.stdout or "") + (command_result.stderr or ""),
@@ -581,7 +580,7 @@ def _protected_result(action, path, fpath, *, follow=True, deleting=False):
     The same question the coding core's write and delete ports ask: a file
     one tool may not change, no tool may.
     """
-    from harness import target_policy
+    from harness.safeguards import target_policy
 
     refusal = target_policy.refusal(str(fpath), path, follow=follow, deleting=deleting)
 
@@ -599,7 +598,7 @@ def _protected_result(action, path, fpath, *, follow=True, deleting=False):
 def _override_result(action, fpath, content, *, appending=False):
     """The refusal of a write that throws a guard's override switch, or None
     (control_overrides.py)."""
-    from harness import control_overrides
+    from harness.safeguards import control_overrides
 
     try:
         with open(fpath, encoding="utf-8", errors="replace") as handle:
@@ -1679,7 +1678,7 @@ def _fetch_url_to_disk(context, url, save_as):
     if os.path.isdir(fpath):
         return f"ERROR fetch_url: '{save_as}' is a directory.", False, None
 
-    from harness import target_policy
+    from harness.safeguards import target_policy
 
     protected = target_policy.refusal(str(fpath), save_as)
 

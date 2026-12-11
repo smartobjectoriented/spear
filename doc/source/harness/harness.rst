@@ -25,6 +25,7 @@ Read the pages in this order.  Each one assumes the one before it.
    resource_control
    final_harness_audit
    internals
+   exploration
 
 :doc:`tool_harness` is the spine: what a tool is, how one is selected, the
 control plane and the decision, boundary and execution layers a call passes,
@@ -41,3 +42,5 @@ merely runs slower than it should is the hardest to notice at all.
 :doc:`final_harness_audit` closes the section with the whole harness on one
 sheet: what is on by default, what is optional and what is experimental.
 :doc:`internals` is for contributors: who owns what inside the runtime.
+
+:doc:`exploration` maps the coding loop, deterministic observations, advisory feedback, enforced stops and the experimental protocol for diagnosing excessive exploration.

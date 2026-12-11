@@ -150,8 +150,7 @@ is the deployment's from then on; no later bootstrap overwrites it.  Every key
 is described in ``server/config/server.conf.example``.  The ones to review:
 
 ``SPEAR_SERVER_CTX=262144``
-   The context window of one slot, a quarter of the length the model was
-   trained at.  Lower it if the card is smaller.
+   The total context allocation in the manifest's single-slot configuration, a quarter of the native length. Deployments can choose a different total allocation and parallel count; the effective per-slot window is reported by the server.
 
 ``SPEAR_SERVER_NATIVE_CTX=1048576`` and ``SPEAR_SERVER_ARCH=qwen4exp``
    The trained length and the model architecture.  Only a window past the

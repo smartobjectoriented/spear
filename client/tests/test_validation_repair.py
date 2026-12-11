@@ -16,10 +16,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from evidence import project_build
-from runtime import agent_core_turn
-from runtime.agent_context import RuntimeTerminalReason
-from runtime.agent_runtime import AgentRuntime
-from runtime.tracing import EventType
+from agent.integration import agent_core_turn
+from agent.integration.agent_context import RuntimeTerminalReason
+from agent.integration.agent_runtime import AgentRuntime
+from state.tracing import EventType
 from tests.test_agent_loop import Host, call, turn
 from tests.test_core_runtime import TOOLS, Backend, _Recording
 from tests.test_agent_runtime import make_context

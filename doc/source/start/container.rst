@@ -669,3 +669,12 @@ The work itself is small -- about a day: a retrieve endpoint doing embedding
 and query in one round trip, a second port forward in ``spear-chat.sh``, ten
 ``PersistentClient`` call sites and five embedding ones.  Cheapness was never
 the question.
+
+Source-backed sessions and supervision
+======================================
+
+A packaged image session runs its installed code. The source-backed launcher
+copies the current checkout into a content-addressed code snapshot and uses
+the image's interpreter and content. A running session does not hot-reload
+changes. The optional authenticated session bridge and local supervisor
+operate on real worker sessions; see :doc:`/using/supervision`.

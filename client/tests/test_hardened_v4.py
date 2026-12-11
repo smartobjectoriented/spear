@@ -20,7 +20,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from harness import attach_control, control_plane, provenance, target_policy, write_protection
+from harness import attach_control, control_plane, provenance
+from harness.safeguards import target_policy, write_protection
 from tests.test_protected_targets import Targets, fingerprint
 from tests.test_spear_envelope import SANDBOX
 

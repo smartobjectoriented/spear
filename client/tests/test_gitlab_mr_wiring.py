@@ -23,14 +23,14 @@ from harness.tool_registry import (
 from harness.tool_router import (
     ToolExecutionContext, ToolResultStatus, ToolRouter,
 )
-from runtime.tracing import TraceEmitter
+from state.tracing import TraceEmitter
 
 from cli import operator_input, session_workspace, tool_handlers, tool_routing
 from harness.tool_exposure import ToolExposurePolicy
-from harness.command_policy import credential_paths, holds_credentials
+from harness.safeguards.command_policy import credential_paths, holds_credentials
 
-from runtime.agent_roles import AgentRole
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_roles import AgentRole
+from agent.integration.agent_runtime import AgentRuntime
 
 
 PROJECT = "mecatronyx/opencnc/opencn-ng"
@@ -576,7 +576,7 @@ class ExposureWiringTests(unittest.TestCase):
         self.assertNotIn("gitlab_mr_merge", view.names)
 
     def test_specialist_roles_never_see_either_tool(self):
-        from runtime.agent_roles import explorer_role, reviewer_role
+        from agent.integration.agent_roles import explorer_role, reviewer_role
 
         registry = tool_routing.TOOL_REGISTRY
         policy = ToolExposurePolicy()

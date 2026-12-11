@@ -1,20 +1,20 @@
 import tempfile
 import unittest
 
-from runtime.agent_context import AgentContext, RuntimeTerminalReason
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_context import AgentContext, RuntimeTerminalReason
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.cancellation import CancellationSource
 from context.context_engine import ContextEngine
 from runtime.failure_policy import FailureKind, RetryPolicy
-from runtime.session_store import (
+from state.session_store import (
     FileSessionStore, SessionConfiguration, SessionHandle, new_session_id,
     restore_session,
 )
 from tests.test_agent_runtime import (
     GroundedToolExecutor, ScriptedBackend, make_context, text_turn, tool_turn,
 )
-from runtime.tracing import TraceEmitter
-from runtime.working_state import TerminalStatus
+from state.tracing import TraceEmitter
+from task.working_state import TerminalStatus
 
 
 class RuntimeResumptionTests(unittest.TestCase):

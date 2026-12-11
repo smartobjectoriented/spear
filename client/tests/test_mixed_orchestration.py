@@ -31,17 +31,17 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from normative import normative_constraints as nc
-from runtime.agent_runtime import AgentRuntime
-from runtime.result_store import ResultStore
+from agent.integration.agent_runtime import AgentRuntime
+from state.result_store import ResultStore
 from standard.standard_tools import StandardToolService
-from runtime.task_controller import TaskController, TaskRequest
+from task.task_controller import TaskController, TaskRequest
 from tests.mixed_standard_fixture import REVISION, STANDARD_ID, build_store
 from tests.test_agent_loop import Host, call, turn
 from tests.test_agent_runtime import ScriptedBackend, make_context, text_turn
 from tests.test_core_runtime import _Recording
 from harness.tool_registry import ToolRegistry, coding_tool_specs, native_tool_specs
 from harness.tool_router import ToolExecutionContext, ToolRouter
-from runtime.tracing import EventType, TraceEmitter
+from state.tracing import EventType, TraceEmitter
 
 OBJECTIVE = ("Update the header implementation in record.py so it complies with "
              "the Rule 4.2.1 provisions of the standard.")
@@ -476,7 +476,7 @@ class NormativeAuthority(MixedTurn):
 
         def run_mixed(test, raw, **kwargs):
             from unittest.mock import patch
-            from runtime import agent_core_turn
+            from agent.integration import agent_core_turn
 
             real = agent_core_turn.project_build_runs
 
@@ -598,7 +598,7 @@ class TheNormativePassReadsOnlyTheBoundStandard(MixedTurn):
 
 class TheNormativePassIsIsolated(MixedTurn):
     def test_a_failed_pass_leaves_the_implementation_a_live_state(self):
-        from runtime.agent_runtime import AgentRuntime
+        from agent.integration.agent_runtime import AgentRuntime
         from unittest.mock import patch
 
         original = AgentRuntime.run
@@ -607,7 +607,7 @@ class TheNormativePassIsIsolated(MixedTurn):
             result = original(runtime, context, **kwargs)
 
             if context.execution_core == "legacy":
-                from runtime.working_state import StateEventType
+                from task.working_state import StateEventType
                 context.apply_state_event(StateEventType.TASK_FAILED, summary="guard")
 
             return result
@@ -659,7 +659,7 @@ class ThePacketHoldsWhatTheAnswerCites(unittest.TestCase):
 
 class ACitedSourceTheLedgerMissedComesFromTheStore(MixedTurn):
     def test_the_unit_is_read_from_the_bound_store(self):
-        from normative import mixed_orchestration
+        from normative.mixed import mixed_orchestration
         from types import SimpleNamespace
 
         unit = next(item for item in self.store.load_units(STANDARD_ID, REVISION)

@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1514" height="1181" viewBox="0 0 1514 1181" role="img">
+<title>SPEAR source architecture</title><desc>Implemented package boundaries: one directory per functional block. Package map, not a call graph. Paths are relative to client/ except server/. Experimental 03C is not enabled.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
+<rect width="1514" height="1181" rx="12" fill="#FFFFFF"/>
+<rect x="0" y="0" width="1514" height="6" rx="3" fill="#254C70"/>
+<text x="34" y="38" font-family="Arial, DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#16395C" text-anchor="start">SPEAR source architecture</text>
+<text x="34" y="64" font-family="Arial, DejaVu Sans, sans-serif" font-size="15" font-weight="400" fill="#536579" text-anchor="start">Implemented package boundaries: one directory per functional block.</text>
+<rect x="34.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="35.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="47.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Interactive CLI</text>
+<text x="47.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">cli/</text>
+<rect x="332.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="333.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="345.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Task Controller</text>
+<text x="345.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">task/</text>
+<rect x="630.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="631.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="643.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Context Selection</text>
+<text x="643.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">context/</text>
+<rect x="928.0" y="114" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="929.0" y="123" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="941.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Retrieval / RAG</text>
+<text x="941.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">retrieval/</text>
+<rect x="1226.0" y="114" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="1227.0" y="123" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="1239.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Deployment Adapter</text>
+<text x="1239.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">deploy/</text>
+<rect x="34.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="35.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="47.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Session Bridge</text>
+<text x="47.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">bridge/</text>
+<rect x="332.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="333.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="345.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Request Classification</text>
+<text x="345.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">task/classification/</text>
+<rect x="630.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="631.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="643.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Coding Core</text>
+<text x="643.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">agent/</text>
+<rect x="928.0" y="286" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
+<rect x="929.0" y="295" width="4" height="98" rx="2" fill="#B57B35"/>
+<text x="941.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Normative Runtime</text>
+<text x="941.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">normative/</text>
+<rect x="1226.0" y="286" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
+<rect x="1227.0" y="295" width="4" height="98" rx="2" fill="#B57B35"/>
+<text x="1239.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Mixed Orchestration</text>
+<text x="1239.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">normative/mixed/</text>
+<rect x="34.0" y="458" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="35.0" y="467" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="47.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Local Supervisor</text>
+<text x="47.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">supervisor/</text>
+<rect x="332.0" y="458" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="333.0" y="467" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="345.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Exploration</text>
+<text x="345.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">exploration/</text>
+<rect x="630.0" y="458" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="631.0" y="467" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="643.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Runtime Services</text>
+<text x="643.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">runtime/</text>
+<rect x="928.0" y="458" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="929.0" y="467" width="4" height="98" rx="2" fill="#8063AA"/>
+<text x="941.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Model Backend</text>
+<text x="941.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">models/</text>
+<rect x="1226.0" y="458" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="1227.0" y="467" width="4" height="98" rx="2" fill="#8063AA"/>
+<text x="1239.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Inference Service</text>
+<text x="1239.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">server/inference/</text>
+<rect x="34.0" y="630" width="254" height="116" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="35.0" y="639" width="4" height="98" rx="2" fill="#708B45"/>
+<text x="47.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Learning</text>
+<text x="47.0" y="675" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">learning/</text>
+<rect x="332.0" y="630" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="333.0" y="639" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="345.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Tool Execution Host</text>
+<text x="345.0" y="675" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">harness/</text>
+<rect x="630.0" y="630" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="631.0" y="639" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="643.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Workspace &amp; Sandbox</text>
+<text x="643.0" y="675" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">harness/sandbox/</text>
+<rect x="928.0" y="630" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="929.0" y="639" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="941.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Native Web Tools</text>
+<text x="941.0" y="675" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">harness/web/</text>
+<rect x="1226.0" y="630" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="1227.0" y="639" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="1239.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">External MCP</text>
+<text x="1239.0" y="675" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">harness/mcp/</text>
+<rect x="34.0" y="802" width="254" height="116" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="35.0" y="811" width="4" height="98" rx="2" fill="#708B45"/>
+<text x="47.0" y="824" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Persistent State</text>
+<text x="47.0" y="847" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">state/</text>
+<rect x="332.0" y="802" width="254" height="116" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="333.0" y="811" width="4" height="98" rx="2" fill="#708B45"/>
+<text x="345.0" y="824" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Completion / Finalization</text>
+<text x="345.0" y="847" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">completion/</text>
+<rect x="630.0" y="802" width="254" height="116" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="631.0" y="811" width="4" height="98" rx="2" fill="#708B45"/>
+<text x="643.0" y="824" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Verification &amp; Evidence</text>
+<text x="643.0" y="847" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">evidence/</text>
+<rect x="928.0" y="802" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
+<rect x="929.0" y="811" width="4" height="98" rx="2" fill="#B57B35"/>
+<text x="941.0" y="824" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Enforced Safeguards</text>
+<text x="941.0" y="847" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">harness/safeguards/</text>
+<rect x="1226.0" y="802" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
+<rect x="1227.0" y="811" width="4" height="98" rx="2" fill="#B57B35"/>
+<text x="1239.0" y="824" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Standards</text>
+<text x="1239.0" y="847" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">standard/</text>
+<rect x="34.0" y="974" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="35.0" y="983" width="4" height="98" rx="2" fill="#8063AA"/>
+<text x="47.0" y="996" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Offline Training</text>
+<text x="47.0" y="1019" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">training/</text>
+<rect x="1226.0" y="974" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="1227.0" y="983" width="4" height="98" rx="2" fill="#8063AA"/>
+<text x="1239.0" y="996" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Embedding Worker</text>
+<text x="1239.0" y="1019" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">server/embed/</text>
+<rect x="34" y="1112" width="13" height="13" rx="3" fill="#E8F0F9" stroke="#4875A5"/>
+<text x="53" y="1123" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Control / orchestration</text>
+<rect x="223.1" y="1112" width="13" height="13" rx="3" fill="#F0EAF8" stroke="#8063AA"/>
+<text x="242.1" y="1123" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Model / inference</text>
+<rect x="372.0" y="1112" width="13" height="13" rx="3" fill="#E8F4F2" stroke="#45897E"/>
+<text x="391.0" y="1123" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Tools / context</text>
+<rect x="517.0" y="1112" width="13" height="13" rx="3" fill="#FFF1DF" stroke="#B57B35"/>
+<text x="536.0" y="1123" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Authority / boundary</text>
+<rect x="686.0" y="1112" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
+<text x="705.0" y="1123" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
+<line x1="34" x2="1480" y1="1137" y2="1137" stroke="#D7E0E8"/>
+<text x="34" y="1156" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Package map, not a call graph. Paths are relative to client/ except server/. Experimental 03C is not enabled.</text>
+</svg>

@@ -4,7 +4,7 @@ import os
 import re
 import time
 from context import context_selection, context_sources, workspace_context
-from runtime.tracing import EventStatus, EventType
+from state.tracing import EventStatus, EventType
 from context.context_engine import (
     ContextItem, ContextLayer, Freshness, working_state_context_item,
 )
@@ -452,7 +452,7 @@ def capability_registry(trace=None, task_id="", session_id=None):
 
         from harness import capabilities
         from harness import capability_gateway
-        from harness import mcp_provider
+        from harness.mcp import mcp_provider
 
         configs, problems = capabilities.load_configs(CAPABILITIES_FILE)
         registry = (capability_gateway.Registry(configs, factory=mcp_provider.provider_for,
@@ -524,14 +524,15 @@ def select_turn_context(*, user_input, turn_scope, binding, write, project_spec,
     # The workspace's own knowledge, checked against its sources first. It
     # is one candidate, already this workspace's by construction: the store
     # is only ever asked for this exact identity.
-    from context import workspace_knowledge
+    from state import workspace_knowledge
 
     store = knowledge_store(trace, task_id, session_id)
     store.validate(workspace.workspace_id, workspace.root)
     known = workspace_knowledge.select(
         store.list(workspace.workspace_id, (workspace_knowledge.Lifecycle.ACTIVE,)), user_input)
 
-    if known.text:
+    from task.classification.answer_scope import standalone_self_improvement
+    if known.text and not standalone_self_improvement(user_input):
         shared.append(sel.Candidate("knowledge:workspace", sel.SourceType.WORKSPACE_KNOWLEDGE,
                                     "workspace knowledge", known.text, bucket="knowledge"))
 

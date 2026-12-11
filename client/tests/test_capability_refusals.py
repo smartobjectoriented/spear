@@ -16,10 +16,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from harness import control_plane, refusal_breaker  # noqa: E402
-from runtime.agent_context import RuntimeTerminalReason  # noqa: E402
-from runtime.agent_runtime import AgentRuntime  # noqa: E402
-from runtime.tracing import EventType, TraceEmitter  # noqa: E402
+from harness import control_plane
+from harness.safeguards import refusal_breaker  # noqa: E402
+from agent.integration.agent_context import RuntimeTerminalReason  # noqa: E402
+from agent.integration.agent_runtime import AgentRuntime  # noqa: E402
+from state.tracing import EventType, TraceEmitter  # noqa: E402
 from tests.test_agent_loop import Host, call, turn  # noqa: E402
 from tests.test_agent_runtime import MemoryRecorder, make_context  # noqa: E402
 from tests.test_core_runtime import TOOLS, Backend, _Recording  # noqa: E402

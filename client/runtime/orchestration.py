@@ -14,18 +14,18 @@ from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from typing import Callable, Mapping, Sequence
 
-from runtime.agent_roles import AgentRole, AgentRoleSpec, explorer_role, reviewer_role
-from runtime.agent_context import AgentContext, AgentResult, RuntimeTerminalReason
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_roles import AgentRole, AgentRoleSpec, explorer_role, reviewer_role
+from agent.integration.agent_context import AgentContext, AgentResult, RuntimeTerminalReason
+from agent.integration.agent_runtime import AgentRuntime
 from runtime.cancellation import CancellationSource, linked_cancellation
 from runtime.compaction import CompactionPolicy
 from context.context_engine import ContextItem, ContextLayer, Freshness
 from models.model_backend import ConversationMessage, ModelBackend, TextBlock, ToolDefinition
-from runtime.progress_monitor import ProgressMonitor
+from exploration.progress_monitor import ProgressMonitor
 from harness.tool_exposure import READ_ONLY_RULE_ID
-from runtime.session_store import SessionEventType, SessionHandle
-from runtime.tracing import EventStatus, EventType
-from runtime.working_state import StateEventType, StateSource, TerminalStatus, WorkingState
+from state.session_store import SessionEventType, SessionHandle
+from state.tracing import EventStatus, EventType
+from task.working_state import StateEventType, StateSource, TerminalStatus, WorkingState
 from runtime.budgets import BudgetExceeded, BudgetKind, BudgetLimit, BudgetManager
 
 

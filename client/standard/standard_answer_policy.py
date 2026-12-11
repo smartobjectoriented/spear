@@ -37,7 +37,7 @@ from standard import standard_tools
 from evidence import evidence_bootstrap
 from evidence import evidence_progress
 from evidence import evidence_recovery
-from runtime import answer_repair
+from completion import answer_repair
 from normative import normative_claims
 from normative import normative_precedence
 from evidence import provenance_guard

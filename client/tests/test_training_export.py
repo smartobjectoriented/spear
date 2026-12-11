@@ -7,7 +7,7 @@ from unittest.mock import patch
 from tests.test_sft_dataset import episode, turn
 from tests.test_agent_runtime import ScriptedBackend, make_context, text_turn
 from tests.test_training_data import make_controller
-from runtime.task_controller import TaskRequest, TaskStatus
+from task.task_controller import TaskRequest, TaskStatus
 from training.training_export import main
 from training.training_store import TrainingStore
 

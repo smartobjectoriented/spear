@@ -20,9 +20,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from context import request_scope
-from harness import control_plane, target_policy, write_protection
-from harness.command_policy import CommandPolicy
+from task.classification import request_scope
+from harness import control_plane
+from harness.safeguards import target_policy, write_protection
+from harness.safeguards.command_policy import CommandPolicy
 from harness.tool_primitives import Capability, CommandClassification
 from tests.test_protected_targets import Targets
 from tests.test_spear_envelope import SANDBOX
@@ -116,9 +117,9 @@ class ControlPlaneMetadata(unittest.TestCase):
                 self.assertEqual(target_policy.refusal(f"{self.root}/{name}"), "")
 
     def test_the_walk_finds_the_fingerprints_and_a_command_that_builds_is_spared(self):
-        from harness.resource_control import ExecutionProfile
+        from harness.sandbox.resource_control import ExecutionProfile
         from harness.sandbox import BubblewrapSandbox
-        from harness.workspace import Workspace
+        from harness.sandbox.workspace import Workspace
 
         write_protection.forget()
         found = write_protection.trees(self.root).control

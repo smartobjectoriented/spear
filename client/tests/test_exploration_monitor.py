@@ -1,5 +1,5 @@
 import unittest
-from harness.exploration_monitor import ExplorationMonitor, is_inspection, MAX_IDENTITIES
+from exploration.exploration_monitor import ExplorationMonitor, is_inspection, MAX_IDENTITIES
 
 
 class ExplorationTests(unittest.TestCase):

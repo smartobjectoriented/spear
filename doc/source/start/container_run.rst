@@ -176,6 +176,7 @@ container reaches it through an SSH tunnel you open on your machine.
       SPEAR image, in /corpora/<path of the corpus>
         corpus      <corpus name>
         spear-chat  SPEAR on this tree (--ask, --safe, --auto)
+        spear-connect  SPEAR's checkout to ChatGPT (status, stop, restart, logs)
         claude      Claude Code on this tree, with the rules, skills and index of the corpus
       spear:/corpora/<path of the corpus>$
 
@@ -187,7 +188,7 @@ container reaches it through an SSH tunnel you open on your machine.
    of its own, gets the rules that apply everywhere, and can search every
    corpus of the image.
 
-   Two commands are there:
+   Three commands are there:
 
    ``spear-chat``
       SPEAR, as the steps above start it.  It needs a model: the inference
@@ -201,6 +202,15 @@ container reaches it through an SSH tunnel you open on your machine.
          SPEAR_PROVIDER=anthropic
          SPEAR_MODEL=<model name>
          ANTHROPIC_API_KEY=<key>
+
+   ``spear-connect``
+      When the container has the SPEAR checkout bound (``SPEAR_SOURCE``,
+      ``/opt/llm/spear`` by default), opening a shell also starts the
+      ChatGPT session bridge and tunnel quietly in the background
+      (:doc:`/using/supervision`); the container's own PID-1 shell stops them on exit; an additional shell does not own their lifecycle.  The command
+      itself gives ``start``, ``status``, ``stop``, ``restart``, ``logs``,
+      ``watch`` and ``setup``.  An unconfigured state (no tunnel id, no key)
+      makes the start fail quietly and nothing is started.
 
    ``claude``
       Claude Code, when the image carries it.  It names no model and no key:

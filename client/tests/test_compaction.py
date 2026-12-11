@@ -12,12 +12,12 @@ from runtime.compaction import (
     StructuredCompactionState,
     validate_compaction,
 )
-from runtime.agent_context import AgentContext
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_context import AgentContext
+from agent.integration.agent_runtime import AgentRuntime
 from context.context_engine import ContextEngine, ContextItem, ContextLayer, ContextRequest, Freshness
 from models.model_backend import ToolDefinition
-from runtime.tracing import EventType, TraceEmitter
-from runtime.working_state import (
+from state.tracing import EventType, TraceEmitter
+from task.working_state import (
     ActionKind,
     PlanStepStatus,
     StateEvent,

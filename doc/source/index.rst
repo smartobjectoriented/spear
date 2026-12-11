@@ -61,7 +61,7 @@ Overview
 Using SPEAR
 ***********
 
-- :ref:`Using SPEAR <part_using>`: :ref:`spear-chat <usage>`, :ref:`Projects and corpora <projects>`, :ref:`Retrieval <retrieval>`, :ref:`Context selection <context_selection>`, :ref:`Context <context>`, :ref:`Workspace knowledge <knowledge>`, :ref:`External capabilities <capabilities>`, :ref:`Configuration reference <configuration>`
+- :ref:`Using SPEAR <part_using>`: :ref:`spear-chat <usage>`, :ref:`Projects and corpora <projects>`, :ref:`Retrieval <retrieval>`, :ref:`Context selection <context_selection>`, :ref:`Context <context>`, :ref:`Workspace knowledge <knowledge>`, :ref:`External capabilities <capabilities>`, :ref:`Web research <web_research>`, :ref:`Supervision <supervision>`, :ref:`Configuration reference <configuration>`
 
 .. rst-class:: left
 
@@ -75,7 +75,7 @@ Request modes and evidence
 The confined execution path
 ***************************
 
-- :ref:`The confined execution path <harness>`: :ref:`Tool execution harness <tool_harness>`, :ref:`Security model <security_model>`, :ref:`Sandbox <sandbox>`, :ref:`Network backend <network>`, :ref:`Resource control <resource_control>`, :ref:`Final harness audit <final_harness_audit>`, :ref:`Runtime internals <harness_internals>`
+- :ref:`The confined execution path <harness>`: :ref:`Tool execution harness <tool_harness>`, :ref:`Security model <security_model>`, :ref:`Sandbox <sandbox>`, :ref:`Network backend <network>`, :ref:`Resource control <resource_control>`, :ref:`Final harness audit <final_harness_audit>`, :ref:`Runtime internals <harness_internals>`, :ref:`Exploration, progress and learning <exploration>`
 
 .. rst-class:: left
 

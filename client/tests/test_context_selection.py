@@ -371,7 +371,7 @@ class ThroughTheOrchestration(unittest.TestCase):
         self.assertNotIn("NORMATIVE-ONLY", implementation)
 
     def test_each_pass_records_its_tool_family_and_the_packet(self):
-        from runtime.tracing import EventType
+        from state.tracing import EventType
 
         turn = self.run_turn()
         families = {event.metadata["phase"]: event.metadata

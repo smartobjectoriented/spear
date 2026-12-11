@@ -13,7 +13,7 @@ checkout itself mixes three quite different kinds of content — application
 code, multi-gigabyte model weights, and persistent state — so it is worth
 knowing which is which before running a ``find`` over it.
 
-.. figure:: /img/SPEAR-Layout.drawio.png
+.. figure:: /img/SPEAR-Layout.svg
    :width: 100%
    :alt: SPEAR checkout directory layout
 
@@ -32,7 +32,7 @@ Top level
      - The application **and** its Python virtualenv.  ``bin/python`` here is
        the interpreter every command in this documentation uses.
    * - ``server/``
-     - The generic inference server component (see `The server component`_).
+     - The SPEAR Server: inference and embedding services (see `The server component`_).
    * - ``scripts/``
      - Release, configuration and image scripts (``spear-configure``,
        ``spear-image``, ``spear-consolidate``, ``spearversion.sh``) and the
@@ -71,108 +71,144 @@ Top level
 The application
 ===============
 
-The code is one package per concern, imported from ``client/`` as their common
-root (``from evidence import completion``).  ``rag_chat`` and the other
-commands are run as files (``client/bin/python client/cli/rag_chat.py``); the
-launchers and the image do that for you.
+Every functional block in the source architecture has a corresponding
+directory. Imports are rooted at ``client/``; the application entry point
+remains ``cli/rag_chat.py``. The following table is the implemented layout,
+not a proposed package structure.
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 78
+   :widths: 32 68
 
    * - Package
-     - Role
+     - Responsibility
    * - ``cli/``
-     - The commands.  The chat client's entry point is ``rag_chat.py``
-       (startup, argument handling and the REPL loop); the rest of the client
-       is ``chat_settings.py`` (session flags and the paths derived from
-       them), ``corpus_registry.py`` (``projects.json`` and ``/corpus``),
-       ``session_workspace.py`` (the bound project, execution mode, command
-       policy and the file and command primitives), ``corpus_search.py``
-       (retrieval), ``tool_handlers.py`` and ``tool_routing.py`` (the tool
-       handlers, the registry and the coding core's host ports),
-       ``turn_context.py`` (rules and per-turn context selection),
-       ``knowledge_commands.py``, ``standard_session.py``,
-       ``session_history.py``, ``project_checks.py``, ``model_io.py``,
-       ``reply_edits.py``, ``operator_input.py``, ``startup_banner.py`` and
-       ``terminal_ui.py``.  Beside it: ``backend_select.py`` (the startup
-       backend picker), ``machine_config.py`` (``spear-configure``) and
-       ``finetune_commands.py``.
-   * - ``agent/``
-     - The coding core: its loop, tool dispatch, tools and prompt.  It imports
-       nothing of SPEAR and talks to a ``Host`` interface
-       (:doc:`/reasoning/implementation`).
-   * - ``harness/``
-     - The execution harness: ``control_plane.py`` (``SpearHost``),
-       the tool-execution substrate (``tool_primitives.py``,
-       ``command_policy.py``, ``workspace.py``, ``sandbox.py``,
-       ``resource_control.py``, and ``tool_runtime.py`` for the runner and
-       the audit log; none imports ``rag_chat``, so they can be tested in
-       isolation), ``tool_registry.py`` / ``tool_router.py`` (declarative
-       exposure and structured lifecycle), ``target_policy.py``,
-       ``refusal_breaker.py``, ``checkpoint.py``, and the external
-       capabilities (``capabilities.py``, ``capability_gateway.py``,
-       ``mcp_provider.py``).
-   * - ``runtime/``
-     - The provider-neutral model/tool loop of the normative and general
-       runtime (``agent_runtime.py``) and the task it runs
-       (``agent_context.py``); the rest of ``AgentRuntime`` comes from one
-       mixin module each: the coding-core turn wrapper
-       (``agent_core_turn.py``), the model call (``agent_model_turn.py``), the
-       end of a turn (``agent_finalization.py``) and what it records
-       (``agent_recording.py``), with the loop's notes and demands in
-       ``agent_notes.py`` and its change verification in
-       ``agent_verification.py``.  Also the UI-free task orchestration
-       (``task_controller.py``), grounded task truth and compaction (``working_state.py``, ``compaction.py``), sessions,
-       budgets and the runtime trace.
-   * - ``evidence/``
-     - The evidence plane: canonical evidence, source epochs and the
-       implementation verdict (``completion.py``), the project's own build and
-       test commands (``project_build.py``), and the evidence guards.
+     - Interactive REPL, startup, operator commands and UI adapters.
+   * - ``bridge/``
+     - MCP session bridge, event delivery, subscriptions and bridge client.
+   * - ``supervisor/``
+     - Local plan execution, acceptance review and supervisor journal.
+   * - ``task/``
+     - Task controller, working state, work orders, phases and task contracts.
+   * - ``task/classification/``
+     - Request intent, answer scope and request classification.
    * - ``context/``
-     - What a turn is given: deterministic context selection, the workspace
-       context, workspace knowledge (``workspace_knowledge.py``, with
-       ``knowledge_migration.py`` for legacy Markdown memories), skills, and
-       the request's class and scope (``answer_scope.py``,
-       ``request_scope.py``).
+     - Context selection, rules, skills and workspace context assembly.
+   * - ``agent/``
+     - Coding core: loop, dispatch, prompt and host interface. The
+       independent core is unchanged; ``agent/integration/`` contains its
+       SPEAR-specific runtime adapter, model turns and legacy orchestration.
    * - ``normative/``
-     - The MIXED pipeline (``mixed_orchestration.py``,
-       :doc:`/reasoning/mixed`), the constraint packet, structural coverage and
-       applicability, the source predicates and conformance-check bindings.
-   * - ``standard/``
-     - The normative store: ingestion, structure, semantic records, retrieval,
-       review and the standard's tools.
+     - Normative claims, constraints, coverage, predicates and provisions.
+   * - ``normative/mixed/``
+     - Mixed normative and implementation orchestration.
+   * - ``exploration/``
+     - Exploration, progress, objective review and task-focus monitoring.
+       These monitors remain advisory; the experimental 03C controller
+       has not been activated by this structural migration.
+   * - ``learning/``
+     - Causal review, trajectory learning and strategy learning.
+   * - ``runtime/``
+     - Shared budgets, cancellation, compaction, failure policy, hooks,
+       orchestration, planning and reviewer services.
    * - ``models/``
-     - Provider-neutral model turns (``ModelTurn``) and raw OpenAI-compatible
-       turns (``RawTurn``) for the coding core, in ``model_backend.py``;
-       operator-only control of the serving process and of a training host.
+     - Model backends, thinking policy and inference-service adapters.
    * - ``retrieval/``
-     - Embedding and corpus ingestion into Chroma (``index_corpus.py``,
-       ``index_dir.py``).
-   * - ``training/``
-     - The fine-tuning subsystem: capture, curation, governance, readiness,
-       frozen bundles and the operator control plane, none of it
-       model-visible (:doc:`/model/training`); ``python -m training`` is its
-       command line.
-   * - ``tests/``
-     - The test suite; see :doc:`/operations/testing`.
-   * - ``eval/``
-     - Evaluation harnesses that call no model, the retrieval one first
-       (``run_eval.py``): they measure what lands in the prompt.
-   * - ``benchmarks/``
-     - The real-model benchmark runner and its ablations
-       (``python -m benchmarks.runner``).
+     - Embeddings and corpus indexing.
+   * - ``standard/``
+     - Standards ingestion, structure, storage, retrieval and tools.
    * - ``deploy/``
-     - Installing the application on a machine: ``preflight.sh`` (a survey
-       that changes nothing), ``install.sh`` (the virtualenv, idempotent),
-       ``enable-sandbox.sh`` and its AppArmor profile for ``bwrap``.
+     - Deployment, installation and remote embedding adapter.
+   * - ``harness/``
+     - SpearHost, capability gateway, tool registry, exposure and router.
+   * - ``harness/sandbox/``
+     - Workspace, sandbox, command runner, scratch space and resource control.
+   * - ``harness/web/``
+     - Native Internet search and URL fetching.
+   * - ``harness/mcp/``
+     - External MCP capability provider.
+   * - ``harness/safeguards/``
+     - Authorization and command policy, mutation boundary, write protection,
+       target policy, persistence checks and enforced repeat/refusal guards.
+   * - ``evidence/``
+     - Canonical evidence, action recording, verification and project checks.
+   * - ``completion/``
+     - Completion verdict, turn finalization and constrained answer repair.
+   * - ``state/``
+     - Session persistence, replay, results, trace and workspace knowledge.
+       This is source code; the configured persistent state directory is
+       separate.
+   * - ``training/``
+     - Offline dataset capture, curation, governance and training control.
+   * - ``tests/``, ``eval/``, ``benchmarks/``
+     - Validation and evaluation, outside the live architecture.
    * - ``doc/``
-     - Two standalone notes kept beside the code, outside this manual.
+     - Standalone notes beside the code.
 
-Beside the packages, ``client/`` holds the launchers ``spear-chat.sh`` and
-``spear-corpus.sh`` (`Entry points`_), ``tool-guide.md`` (the tool usage guide
-handed to the model) and ``TRAINING_DATA.md`` (the operator's notes
-on the training-data workflow, :doc:`/model/training`).
+Source package tree
+-------------------
+
+The diagram at the beginning of :doc:`/overview/architecture` and the tree
+below describe the same 27 functional blocks. Representative entry modules
+are shown beside each package; other implementation files remain in the
+same package. The internal ``agent/integration/`` adapter is part of the
+Coding Core block, not a separate service.
+
+.. code-block:: text
+
+   spear/
+     client/                         SPEAR Client
+       cli/                          rag_chat.py
+       bridge/                       chatgpt_bridge.py, bridge_watch.py
+       supervisor/                   local_supervisor.py
+       task/                         task_controller.py, working_state.py
+         classification/             answer_scope.py, request_intent.py
+       context/                      context_selection.py, context_engine.py
+       agent/                        loop.py, host.py, dispatch.py
+         integration/                agent_core_turn.py, agent_runtime.py
+       normative/                    normative_constraints.py, normative_evidence.py
+         mixed/                      mixed_orchestration.py
+       exploration/                  exploration_monitor.py, progress_monitor.py,
+                                     progress_review.py, task_scope.py
+       learning/                     causal_review.py, trajectory_learning.py,
+                                     strategy_learning.py
+       runtime/                      budgets.py, cancellation.py, planning.py
+       models/                       model_backend.py, inference_service.py
+       retrieval/                    embedding.py, index_corpus.py
+       standard/                     standard_store.py, standard_retrieval.py
+       deploy/                       embed_worker.py
+       harness/                      control_plane.py, tool_router.py
+         sandbox/                    __init__.py, workspace.py, tool_runtime.py
+         web/                        web_search.py, web_fetch.py
+         mcp/                        mcp_provider.py
+         safeguards/                 command_policy.py, target_policy.py,
+                                     mutation_boundary.py, refusal_breaker.py
+       evidence/                     agent_recording.py, agent_verification.py
+       completion/                   verdict.py, agent_finalization.py
+       state/                        session_store.py, tracing.py, workspace_knowledge.py
+       training/                     training_controller.py, training_data.py
+     server/                         SPEAR Server
+       inference/                    serve.sh, install-llamacpp.sh
+       embed/                        worker.py, protocol.py
+
+The directory ``client/state/`` contains Python implementation files; it
+must not be confused with the mounted persistent state volume (normally
+``/state``). Likewise ``client/models/`` contains model adapters, not the
+GGUF weights. The server's configuration, runtime manifest and deployment
+scripts are support files, not additional reasoning components.
+
+The Docker code layer and the source-snapshot launcher include all these
+runtime packages. Existing immutable snapshots keep their original code;
+a new image or the updated source launcher is required to run the migrated
+layout. The migration changes module locations, not exploration policies
+or authorization semantics.
+
+Beside the packages, ``client/`` holds the launchers ``spear-chat.sh``,
+``spear-corpus.sh`` and ``spear-bridge.sh`` (`Entry points`_), ``tool-guide.md``
+(the tool usage guide handed to the model), ``LOCAL_SUPERVISOR.md`` (the local
+supervisor's full account, :doc:`/using/supervision`), ``GITLAB_MR.md`` and
+``TRAINING_DATA.md`` (the operator's notes on the training-data workflow,
+:doc:`/model/training`).
 
 The server component
 ====================

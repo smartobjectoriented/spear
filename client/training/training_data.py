@@ -25,7 +25,7 @@ from models.model_backend import (
 )
 from harness.tool_router import ToolResultEnvelope, ToolResultStatus
 from evidence.verification import CompletionVerificationStatus
-from runtime.working_state import ActionStatus, TerminalStatus, WorkingState
+from task.working_state import ActionStatus, TerminalStatus, WorkingState
 
 
 TRAINING_SCHEMA_VERSION = 1

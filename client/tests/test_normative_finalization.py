@@ -16,17 +16,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from normative import mixed_orchestration as mo
-from runtime.agent_context import RuntimeTerminalReason
-from runtime.agent_finalization import (
+from normative.mixed import mixed_orchestration as mo
+from agent.integration.agent_context import RuntimeTerminalReason
+from completion.agent_finalization import (
     DONE, FAILED, FINALIZATION_DEMAND, FINALIZATION_RETRY,
 )
-from runtime.agent_runtime import AgentRuntime
+from agent.integration.agent_runtime import AgentRuntime
 from models.model_backend import ModelToolCall, ModelTurn, StopReason, TextBlock
 from tests.test_agent_runtime import (GroundedToolExecutor, ScriptedBackend, make_context,
                                       text_turn, tool_turn)
 from tests.test_mixed_orchestration import PREPASS_ANSWER, SATISFIED_ALL, MixedTurn, fix
-from runtime.tracing import EventType
+from state.tracing import EventType
 
 WRITTEN = ("<tool_call>\n<function=standard.search>\n<parameter=query>\nacknowledge "
            "packet\n</parameter>\n</function>\n</tool_call>")

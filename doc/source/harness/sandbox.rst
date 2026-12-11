@@ -4,7 +4,7 @@
 Sandbox
 =======
 
-.. figure:: /img/SPEAR-Sandbox.drawio.png
+.. figure:: /img/SPEAR-Sandbox.svg
    :width: 100%
    :alt: Wrapper order and confinement
 
@@ -277,3 +277,13 @@ this kernel; running the thing can.
 ``preflight_network()`` exercises the complete pidfd + slirp path with
 ``/bin/true`` before the first real network use, so the first failure is
 observed on a trivial command rather than in the middle of the user's work.
+
+Working directory and protected stores
+======================================
+
+An existing remembered terminal directory outside the writable workspace may
+be bound read-only under the host-read policy. If the remembered directory no
+longer exists, the command path falls back to the workspace root with a
+notice. The session scratch directory remains separate from the project;
+credential stores under a mounted host directory are masked. The controller
+Web tools do not execute in this namespace.

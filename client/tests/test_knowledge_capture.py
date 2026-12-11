@@ -20,9 +20,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from context import knowledge_migration
-from context import workspace_knowledge as wk
-from context.memory_store import MarkdownMemoryStore, MemoryScope, MemorySource
+from state import knowledge_migration
+from state import workspace_knowledge as wk
+from state.memory_store import MarkdownMemoryStore, MemoryScope, MemorySource
 
 
 class Session(unittest.TestCase):

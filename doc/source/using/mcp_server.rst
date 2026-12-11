@@ -93,3 +93,18 @@ does the export and registers the server before it starts
 A rule scoped to a path is left out, since the path is one of the image and
 not of the reader's machine. Running the export again replaces the files it
 wrote before and touches no other.
+
+.. _corpus-mcp-vs-bridge:
+
+Not the session bridge
+**********************
+
+``spear-mcp`` is the corpus index served to any MCP client, over stdio, and it
+serves nothing but search.  It is a different server from the ChatGPT session
+bridge (``spear-bridge`` / ``spear-connect``, :ref:`bridge`): the bridge
+launches real ``spear-chat`` sessions over HTTP, starts and messages them and
+reads their turns back, and needs the loopback token and an operator-opened
+tunnel to reach ChatGPT.  Neither is the local supervisor (:ref:`local_supervisor`),
+though the bridge also serves its ``supervisor_status`` and ``supervisor_start``
+tools.  The corpus server never starts a session and the bridge is never a
+retrieval tool.

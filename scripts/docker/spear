@@ -630,6 +630,17 @@ BOUND="${BOUND# }"
 mkdir -p "$STATE/home"
 TTY=(-i); [ -t 0 ] && TTY=(-i -t)
 
+# Keep the host terminal's palette capability and opt-out in the container.
+# Forward only these display settings, and only for an interactive launch.
+TERMINAL_ENV=()
+if [ -t 0 ]; then
+    for var in TERM COLORTERM NO_COLOR; do
+        if [[ -v $var ]]; then
+            TERMINAL_ENV+=(-e "$var=${!var}")
+        fi
+    done
+fi
+
 # A name that says what the container is, for whoever attaches an editor to it.
 
 NAME="spear-$(printf '%s' "${WORKDIR##*/}" | tr -c 'A-Za-z0-9_.-' '-')-$$"
@@ -677,6 +688,7 @@ fi
 TUN=(); [ -c /dev/net/tun ] && TUN=(--device /dev/net/tun)
 
 exec docker run --rm --name "$NAME" "${TTY[@]}" \
+    "${TERMINAL_ENV[@]}" \
     --security-opt seccomp=unconfined \
     --security-opt apparmor=unconfined \
     --security-opt systempaths=unconfined \

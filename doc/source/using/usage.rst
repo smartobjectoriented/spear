@@ -242,6 +242,14 @@ Multi-line paste is supported; ``ctrl+c`` interrupts generation; ``Enter``
 confirms tool prompts; arrows, ``Home``/``End`` and ``ctrl+r`` come from
 readline. ``quit``, ``exit`` or ``q`` ends the session.
 
+In an interactive terminal, each submitted prompt has a blue-background
+**YOU** heading and highlighted input, including multiline pastes. The
+**SPEAR** heading is green; normal tool activity is muted and the answer
+uses the terminal's normal text color. Readline editing and history are
+unchanged. The new headings fall back to plain text for ``NO_COLOR`` or
+``TERM=dumb``. Piped sessions and the ChatGPT bridge retain their original
+prompt marker and output format.
+
 Web access
 ==========
 

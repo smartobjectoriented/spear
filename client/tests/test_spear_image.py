@@ -4,6 +4,7 @@ A fake `docker` on PATH records what it is asked, so nothing is built.
 """
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -93,6 +94,237 @@ class SpearImageTests(unittest.TestCase):
         result = self.run_image("run", "public")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(f"no such image: spear:{VERSION}-public", result.stderr)
+
+
+
+class RegistryRefreshTests(unittest.TestCase):
+    """Exercise the real CLI and push policy, without Docker or host config."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        scripts = root / "scripts"
+        docker_scripts = scripts / "docker"
+        docker_scripts.mkdir(parents=True)
+        (root / "client").mkdir()
+        self.cli = scripts / "spear-image"
+        shutil.copy2(SPEAR_IMAGE, self.cli)
+        shutil.copy2(REPO / "scripts/spearversion.sh", scripts / "spearversion.sh")
+        (scripts / "common").mkdir()
+        shutil.copy2(REPO / "scripts/common/image-project-config.sh",
+                     scripts / "common/image-project-config.sh")
+        shutil.copy2(REPO / "scripts/docker/push.sh", docker_scripts / "push.sh")
+        builder = docker_scripts / "build-tiered.sh"
+        builder.write_text('#!/bin/bash\necho "build $*" >> "$DOCKER_LOG"\n')
+        builder.chmod(0o755)
+        fake = root / "docker"
+        fake.write_text("""#!/bin/bash
+echo "docker $*" >> "$DOCKER_LOG"
+case "$1 $2" in
+    "image inspect")
+        case "$3" in
+            *"${MISSING_TIER:-no-missing-tier}"*) exit 1 ;;
+        esac
+        case "$*" in
+            *redistributable*) echo false ;;
+            *entity*) echo reds ;;
+            *profile*)
+                case "$3" in
+                    *-base*) echo base ;;
+                    *-project*) echo project ;;
+                esac ;;
+        esac ;;
+    "pull "*)
+        [ "${FAIL_PULL:-0}" = 0 ] || exit 12 ;;
+    "push "*)
+        [ "${FAIL_PUSH:-0}" = 0 ] || exit 13 ;;
+esac
+exit 0
+""")
+        fake.chmod(0o755)
+        self.log = root / "docker.log"
+        self.log.write_text("")
+        self.registry = "registry.example:5000/spear"
+        self.env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}",
+                        DOCKER_LOG=str(self.log),
+                        SPEAR_REGISTRY_IMAGE=self.registry,
+                        SPEAR_REDS_REGISTRY="registry.example:5000")
+        for key in ("MISSING_TIER", "FAIL_PULL", "FAIL_PUSH"):
+            self.env.pop(key, None)
+        self.version = subprocess.check_output(
+            [str(scripts / "spearversion.sh")], text=True).strip()
+
+    def run_image(self, *args, cwd=None):
+        return subprocess.run([str(self.cli), *args], env=self.env, cwd=cwd,
+                              capture_output=True, text=True, timeout=30)
+
+    def test_publish_builds_once_and_pushes_both(self):
+        result = self.run_image("publish")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        log = self.log.read_text()
+        self.assertEqual(log.count("build code "), 1)
+        self.assertIn(f"build code --tag spear:{self.version}-base "
+                      f"--tag spear:{self.version}-project", log)
+        for tier in ("base", "project"):
+            self.assertIn(f"docker push {self.registry}:{self.version}-{tier}", log)
+        self.assertNotIn("docker save", log)
+
+    def test_publish_one_tier(self):
+        result = self.run_image("publish", "project")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"build code --tag spear:{self.version}-project", self.log.read_text())
+        self.assertNotIn(f"docker push {self.registry}:{self.version}-base", self.log.read_text())
+
+    def test_missing_tier_stops_before_build_or_push(self):
+        self.env["MISSING_TIER"] = "-project"
+        result = self.run_image("publish")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no content or image", result.stderr)
+        self.assertNotIn("build code", self.log.read_text())
+        self.assertNotIn("docker push", self.log.read_text())
+
+    def test_missing_registry_stops_before_build(self):
+        self.env["SPEAR_REGISTRY_IMAGE"] = ""
+        result = self.run_image("publish")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SPEAR_REGISTRY_IMAGE", result.stderr)
+        self.assertEqual(self.log.read_text(), "")
+
+    def test_private_registry_policy_is_not_bypassed(self):
+        self.env["SPEAR_REDS_REGISTRY"] = "other.example"
+        result = self.run_image("publish")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Refusing to push", result.stderr)
+        self.assertNotIn("docker push", self.log.read_text())
+
+    def test_push_failure_stops_publication(self):
+        self.env["FAIL_PUSH"] = "1"
+        result = self.run_image("publish")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn(f"docker push {self.registry}:{self.version}-project", self.log.read_text())
+
+    def test_pull_refreshes_existing_local_tag(self):
+        result = self.run_image("pull", "project")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        log = self.log.read_text()
+        ref = f"{self.registry}:{self.version}-project"
+        self.assertIn(f"docker pull {ref}", log)
+        self.assertIn(f"docker tag {ref} spear:{self.version}-project", log)
+
+    def test_pull_failure_does_not_retag_or_fall_back(self):
+        self.env["FAIL_PULL"] = "1"
+        result = self.run_image("pull", "project")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("docker tag", self.log.read_text())
+        self.assertNotIn("docker load", self.log.read_text())
+
+
+class ProjectImageConfigTests(unittest.TestCase):
+    """Use the real builder and a fake Docker/staging backend."""
+
+    def setUp(self):
+        RegistryRefreshTests.setUp(self)
+        self.root = Path(self.temp.name)
+        self.project = self.root / "work" / "opencn-ng"
+        private = self.project / "spear-private"
+        private.mkdir(parents=True)
+        self.subdir = self.project / "src"
+        self.subdir.mkdir()
+        self.config = private / "local.conf"
+        self.config.write_text(
+            'export SPEAR_PROJECT_NAME=opencn-ng\n'
+            'export SPEAR_BAKE=opencn-ng,opencn-ng-linux,opencn-usr\n'
+            'export SPEAR_ENTITY=reds\n')
+        app = self.root / "client"
+        (app / "cli").mkdir()
+        (app / "cli/rag_chat.py").touch()
+        (app / "chromadb").mkdir()
+        (app / "projects.json").write_text("{}")
+        (app / "local.conf").write_text(
+            'export SPEAR_COMMONS=common\n'
+            'export SPEAR_BAKE=old-project\n'
+            'export SPEAR_PROJECT_TREES=/old/project/spear-private\n'
+            'export SPEAR_ENTITY=reds\n')
+        for key in ("SPEAR_APP", "SPEAR_TAG", "SPEAR_PROJECT_NAME",
+                    "SPEAR_FROM_BASE", "SPEAR_LICENSED", "SPEAR_STANDARDS_STORE",
+                    "SPEAR_CONTENT_TREES", "SPEAR_INDEX_DIR"):
+            self.env.pop(key, None)
+
+    run_image = RegistryRefreshTests.run_image
+
+    def real_builder(self):
+        scripts = self.root / "scripts/docker"
+        shutil.copy2(REPO / "scripts/docker/build-tiered.sh",
+                     scripts / "build-tiered.sh")
+        for name in ("gen-registry.py", "stage-content.py", "stage-index.py",
+                     "stage-corpora.py", "stage-standards.py", "stage-knowledge.py"):
+            p = scripts / name
+            p.write_text('#!/bin/bash\necho "$(basename "$0") $*" >> "$DOCKER_LOG"\n')
+            p.chmod(0o755)
+
+    def test_project_build_uses_nearest_config_and_machine_commons(self):
+        self.real_builder()
+        result = self.run_image("build", "project", cwd=self.subdir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        log = self.log.read_text()
+        self.assertIn(f"--tree {self.project}/spear-private", log)
+        self.assertIn("--bake common,opencn-ng,opencn-ng-linux,opencn-usr", log)
+        self.assertIn(f"-t spear:{self.version}-project-opencn-ng-content", log)
+        self.assertNotIn("old-project", log)
+
+    def test_base_build_does_not_use_project_settings(self):
+        self.real_builder()
+        result = self.run_image("build", "base", cwd=self.project)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        log = self.log.read_text()
+        self.assertIn("--bake common", log)
+        self.assertNotIn("opencn-ng", log)
+        self.assertIn(f"-t spear:{self.version}-base-content", log)
+
+    def test_project_build_flags_override_project_settings(self):
+        self.real_builder()
+        result = self.run_image("build", "project", "--bake", "other",
+                                "--tag", "spear:custom", cwd=self.project)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        log = self.log.read_text()
+        self.assertIn("--bake common,other", log)
+        self.assertIn("-t spear:custom-content", log)
+
+    def test_named_project_pull(self):
+        result = self.run_image("pull", "project", cwd=self.subdir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ref = f"{self.registry}:{self.version}-project-opencn-ng"
+        self.assertIn(f"docker tag {ref} spear:{self.version}-project-opencn-ng",
+                      self.log.read_text())
+
+    def test_named_project_publish_preserves_base_and_registry(self):
+        with self.config.open("a") as f:
+            f.write("export SPEAR_REGISTRY_IMAGE=other.example/spear\n"
+                    "export SPEAR_REDS_REGISTRY=other.example\n")
+        result = self.run_image("publish", cwd=self.project)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        log = self.log.read_text()
+        self.assertIn(f"build code --tag spear:{self.version}-base "
+                      f"--tag spear:{self.version}-project-opencn-ng", log)
+        self.assertIn(f"docker push {self.registry}:{self.version}-base", log)
+        self.assertIn(f"docker push {self.registry}:{self.version}-project-opencn-ng", log)
+        self.assertNotIn("other.example", log)
+
+    def test_invalid_project_name_fails_before_docker(self):
+        self.config.write_text("export SPEAR_PROJECT_NAME=bad/name\n")
+        result = self.run_image("pull", "project", cwd=self.project)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid SPEAR_PROJECT_NAME", result.stderr)
+        self.assertEqual(self.log.read_text(), "")
+
+    def test_unnamed_project_retains_existing_tag(self):
+        self.config.write_text("export SPEAR_BAKE=opencn-ng\n")
+        result = self.run_image("pull", "project", cwd=self.project)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"docker pull {self.registry}:{self.version}-project",
+                      self.log.read_text())
+
 
 
 class EnvShTests(unittest.TestCase):

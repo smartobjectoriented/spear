@@ -20,8 +20,8 @@ and have the same state you do.
 
 ## Get, run, update
 
-The two commands a colleague needs, and the one a maintainer adds. None takes
-an option: `client/local.conf` holds the settings — the registry, the shared
+The operator commands for colleagues and maintainers. No registry or build
+flags are needed: `client/local.conf` holds the settings — the registry, the shared
 tarball directory, and what each tier bakes.
 
 ```sh
@@ -33,6 +33,8 @@ spear-image run base --reds     # start a session against the model endpoint
 spear-image update base         # rebuild from local.conf, refresh the tarball, try to push
 spear-image get project         # the project image: base + a deployment's spear-private
 spear-image update project
+spear-image publish             # rebuild the code layer of base and project, then push
+spear-image pull project        # refresh an already installed project image
 ```
 
 Run a session **from the tree it is about**: the launch directory selects the
@@ -44,12 +46,63 @@ and answers without retrieval (`--with <name>` attaches a registered corpus).
 on the host, then `update`), because it takes hours and is not what a rebuild
 is for.
 
+For a harness-only change, run `spear-image publish` on the Docker build
+host. It reuses the existing content images (or the installed images when
+their content images are absent), builds the code once and publishes both
+tiers. `publish base` or `publish project` selects just one. It requires
+`SPEAR_REGISTRY_IMAGE`, refuses missing or mismatched tiers, and delegates
+private-image checks to `push.sh` without overriding them. A failed push is
+reported as an error; the two registry tags are not updated atomically.
+
+A colleague runs `spear-image pull project` on their Docker host, then starts
+a new container using the refreshed local tag. `pull base` and `pull all`
+are also supported. Unlike `get`, `pull` always contacts the registry and
+does not fall back to a tarball. Neither command removes existing containers,
+local state or project checkouts.
+
 Two settings in `local.conf` say where an image lives, tried in this order:
 
 - `SPEAR_REGISTRY_IMAGE` — the registry repository `get` pulls from and
-  `update` pushes to. Unset, both fall back to the tarball.
+  `update` pushes to; `publish` and `pull` require it. Unset, `get` and
+  `update` use the tarball.
 - `SPEAR_SHARE_DIR` — a directory of `spear-<tier>-<version>.tar.zst` tarballs
   a colleague can reach. Defaults to the SPEAR tree's parent.
+
+### Per-project configuration
+
+Keep machine settings (common corpora, registry and shared archive directory)
+in SPEAR's `client/local.conf`. Copy `client/project.local.conf.example` to
+`spear-private/local.conf` in a trusted project checkout. From that project or
+any of its subdirectories, `spear-image build project` finds the nearest such
+file, loads it after the machine settings and automatically selects its
+`spear-private` directory. Explicit build flags still take precedence.
+The file is sourced as Bash; use it only in trusted checkouts.
+
+For example, for OpenCN-NG:
+
+```sh
+# ~/opencn/opencn-ng/spear-private/local.conf
+export SPEAR_BAKE=opencn-ng,opencn-ng-linux,opencn-usr
+# Optional: use a distinct tag for this project.
+#export SPEAR_PROJECT_NAME=opencn-ng
+```
+
+The corpora must already be registered and indexed on the build host.
+Base and harness builds do not load project settings. `update project`
+uses the same configuration as `build project`. Project selection also
+applies to `get`, `pull`, `publish`, `inspect`, `run`, `save`, `push` and
+`erase` when they select the project tier, and to the default `build code`.
+For those selection operations, only the project name is used; registry
+policy and archive locations remain machine-wide.
+
+Without a name the existing `spear:<version>-project` tag is preserved.
+Set a unique `SPEAR_PROJECT_NAME` to keep multiple projects on the same
+host or registry: the local and registry tags become
+`<version>-project-<name>` and the archive becomes
+`spear-project-<name>-<version>.tar.zst`. Run project commands from the
+corresponding checkout. An explicit `--tag` is a one-off build override;
+subsequent tier commands still select the configured name. For a named
+image, use `spear-image run project` or pass its explicit tag to `spear --image`.
 
 The tiers themselves — `harness` → `base` → `project` — and what each carries
 are below under the lower-level `build` commands.

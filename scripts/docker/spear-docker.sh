@@ -253,6 +253,17 @@ echo "mounting ${#MOUNTS[@]} trees at their own paths · state $STATE · $API_BA
 # which would make the container unusable from a script or a CI job.
 TTY=(-i); [ -t 0 ] && TTY=(-i -t)
 
+# Keep the host terminal's palette capability and opt-out in the container.
+# Forward only these display settings, and only for an interactive launch.
+TERMINAL_ENV=()
+if [ -t 0 ]; then
+    for var in TERM COLORTERM NO_COLOR; do
+        if [[ -v $var ]]; then
+            TERMINAL_ENV+=(-e "$var=${!var}")
+        fi
+    done
+fi
+
 # --security-opt: bwrap must create a user namespace AND mount a fresh /proc
 # inside it. seccomp/apparmor cover the namespace; systempaths covers the mount
 # -- Docker masks paths under /proc and mounting proc over a masked proc fails
@@ -274,6 +285,7 @@ MEMORY="${SPEAR_CONTAINER_MEMORY:-8g}"
 TUN=(); [ -c /dev/net/tun ] && TUN=(--device /dev/net/tun)
 
 exec docker run --rm "${TTY[@]}" \
+    "${TERMINAL_ENV[@]}" \
     --security-opt seccomp=unconfined \
     --security-opt apparmor=unconfined \
     --security-opt systempaths=unconfined \

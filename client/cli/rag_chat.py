@@ -9,9 +9,7 @@ import os
 import faulthandler
 import re
 import sys
-import fcntl
 import json
-import select
 import shlex
 import time
 import subprocess
@@ -523,78 +521,6 @@ def main():
     if legacy:
         print(f"{C_DIM}  {legacy}{C_RST}")
 
-    def read_user_input():
-        """input() + RELIABLE multi-line paste capture. A big paste arrives as
-        many lines; the old flat 80 ms slurp dropped most of it (you'd see
-        "2 lines pasted" for a 50-line paste). Two robust paths:
-          A) bracketed-paste markers (ESC[200~ … ESC[201~) → read until the end
-             marker, independent of timing (bullet-proof when present);
-          B) no markers → a TWO-PHASE timing slurp: 0.05 s after a normal typed
-             line (returns fast), but once more lines are pending (a paste) we
-             widen the gap to 0.4 s and keep reading until it drains."""
-        first = input(PROMPT)
-        PSTART, PEND = "\x1b[200~", "\x1b[201~"
-
-        # A pipe has no paste timing to go by, so a line is a message, unless
-        # the writer brackets a multi-line one with the paste markers: that is
-        # how a driving process (bridge/chatgpt_bridge.py) sends one whole.
-
-        if not sys.stdin.isatty() and PSTART not in first:
-            return first.strip()
-
-        if PSTART in first:                          # ── A) bracketed paste
-            buf = first.split(PSTART, 1)[1]
-            parts = []
-
-            while PEND not in buf:
-                parts.append(buf)
-                nxt = sys.stdin.readline()
-
-                if not nxt:
-                    break
-
-                buf = nxt.rstrip("\n")
-
-            parts.append(buf.split(PEND, 1)[0])
-            text = "\n".join(parts).strip()
-        else:                                        # ── B) two-phase timing
-            # Read the rest with os.read on the raw fd, never with
-            # sys.stdin.readline(). The buffered reader pulls EVERYTHING
-            # pending into Python's own buffer and returns one line; select
-            # then looks at the kernel fd, finds it empty, and the loop exits
-            # while the remaining lines sit unreachable in that buffer. A
-            # three-line paste arrived as two.
-
-            fl = fcntl.fcntl(0, fcntl.F_GETFL)
-            fcntl.fcntl(0, fcntl.F_SETFL, fl | os.O_NONBLOCK)
-
-            try:
-                rest, gap = "", 0.05
-
-                while select.select([sys.stdin], [], [], gap)[0]:
-                    try:
-                        block = os.read(0, 65536)
-                    except BlockingIOError:
-                        break
-
-                    if not block:
-                        break
-
-                    rest += block.decode("utf-8", "replace")
-                    gap = 0.4                        # paste detected → tolerate gaps
-            finally:
-                fcntl.fcntl(0, fcntl.F_SETFL, fl)
-
-            lines = [first] + rest.splitlines()
-            text = "\n".join(lines).strip()
-
-        n = text.count("\n") + 1
-
-        if n > 1:
-            print(f"{C_DIM}  ({n} lines pasted){C_RST}")
-
-        return text
-
     # The session of the last answered turn: /good and /bad are recorded
     # against its training episode.
 
@@ -618,7 +544,7 @@ def main():
         STATUS.end_turn()
 
         try:
-            user_input = read_user_input()
+            user_input = terminal_ui.read_user_input(PROMPT)
         except KeyboardInterrupt:
             print(f"\n{C_DIM}(ctrl+d or « exit » to quit){C_RST}")
             continue
@@ -638,6 +564,8 @@ def main():
 
         if user_input.lower() in ("quit", "exit", "q"):
             break
+
+        terminal_ui.print_spear_heading()
 
         # The turn's clock starts here and runs until the answer. Every
         # activity that follows reads it rather than starting its own, so

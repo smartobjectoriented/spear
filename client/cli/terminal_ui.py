@@ -1,6 +1,8 @@
 """The operator's terminal: status line, spinners, interrupts and printing."""
 
 import os
+import fcntl
+import select
 import re
 import sys
 import math
@@ -125,6 +127,150 @@ C_DIM = "\033[2m"
 C_BOLD = "\033[1m"
 C_ACCENT = "\033[38;5;77m"    # the platform green
 C_CODE = "\033[38;5;114m"     # soft green for inline code
+
+
+# The interactive conversation is visually separate from the pipe protocol.
+# Never change the prompt marker consumed by the ChatGPT bridge.
+def interactive_chat():
+    return ("SPEAR_BRIDGE_SESSION" not in os.environ
+            and sys.stdin.isatty() and sys.stdout.isatty())
+
+
+def _chat_colors():
+    """Return background, user label, user text and assistant label styles."""
+    term = os.environ.get("TERM", "")
+    if "NO_COLOR" in os.environ or term in ("", "dumb"):
+        return None
+    if (os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")
+            or "direct" in term or "truecolor" in term):
+        return ("\033[48;2;37;59;80m", "\033[1;38;2;141;215;255m",
+                "\033[1;38;2;255;255;255m", "\033[1;38;2;117;214;176m")
+    if "256color" in term:
+        return ("\033[48;5;24m", "\033[1;38;5;117m",
+                "\033[1;38;5;255m", "\033[1;38;5;79m")
+    return ("\033[44m", "\033[1;96m", "\033[1;97m", "\033[1;92m")
+
+
+@contextmanager
+def operator_prompt(legacy_prompt):
+    """Style the actual Readline input, rather than echoing the prompt twice.
+
+    Readline must not count ANSI sequences as visible characters. Leave
+    the body style active through multiline paste capture, and always
+    restore the terminal before any tool, response or interruption notice.
+    """
+    if not interactive_chat():
+        yield legacy_prompt
+        return
+
+    colors = _chat_colors()
+    if colors is None:
+        print("\n> YOU", flush=True)
+        yield "  "
+        return
+
+    bg, label, body, _ = colors
+    print(f"\n{bg}{label}  ❯ YOU\033[K{C_RST}", flush=True)
+    try:
+        yield f"\001{bg}{body}\033[K\002  "
+    finally:
+        # The accepted line already ended with a newline. Clear the new
+        # line's background as well, without erasing the submitted text.
+        sys.stdout.write(C_RST + "\033[K")
+        sys.stdout.flush()
+
+
+def print_spear_heading():
+    """One assistant heading per accepted interactive entry."""
+    if not interactive_chat():
+        return
+    colors = _chat_colors()
+    if colors is None:
+        print("\n* SPEAR", flush=True)
+    else:
+        print(f"\n{colors[3]}◆ SPEAR{C_RST}", flush=True)
+
+
+def read_user_input(legacy_prompt):
+    """Keep input capture and display separate from the submitted text."""
+    with operator_prompt(legacy_prompt) as prompt:
+        text = _capture_user_input(prompt)
+    n = text.count("\n") + 1
+    if n > 1:
+        notice = f"  ({n} lines pasted)"
+        if interactive_chat() and _chat_colors() is None:
+            print(notice)
+        else:
+            print(f"{C_DIM}{notice}{C_RST}")
+    return text
+
+
+def _capture_user_input(prompt):
+    """input() + RELIABLE multi-line paste capture. A big paste arrives as
+    many lines; the old flat 80 ms slurp dropped most of it (you'd see
+    "2 lines pasted" for a 50-line paste). Two robust paths:
+      A) bracketed-paste markers (ESC[200~ … ESC[201~) → read until the end
+         marker, independent of timing (bullet-proof when present);
+      B) no markers → a TWO-PHASE timing slurp: 0.05 s after a normal typed
+         line (returns fast), but once more lines are pending (a paste) we
+         widen the gap to 0.4 s and keep reading until it drains."""
+    first = input(prompt)
+    PSTART, PEND = "\x1b[200~", "\x1b[201~"
+
+    # A pipe has no paste timing to go by, so a line is a message, unless
+    # the writer brackets a multi-line one with the paste markers: that is
+    # how a driving process (bridge/chatgpt_bridge.py) sends one whole.
+
+    if not sys.stdin.isatty() and PSTART not in first:
+        return first.strip()
+
+    if PSTART in first:                          # ── A) bracketed paste
+        buf = first.split(PSTART, 1)[1]
+        parts = []
+
+        while PEND not in buf:
+            parts.append(buf)
+            nxt = sys.stdin.readline()
+
+            if not nxt:
+                break
+
+            buf = nxt.rstrip("\n")
+
+        parts.append(buf.split(PEND, 1)[0])
+        text = "\n".join(parts).strip()
+    else:                                        # ── B) two-phase timing
+        # Read the rest with os.read on the raw fd, never with
+        # sys.stdin.readline(). The buffered reader pulls EVERYTHING
+        # pending into Python's own buffer and returns one line; select
+        # then looks at the kernel fd, finds it empty, and the loop exits
+        # while the remaining lines sit unreachable in that buffer. A
+        # three-line paste arrived as two.
+
+        fl = fcntl.fcntl(0, fcntl.F_GETFL)
+        fcntl.fcntl(0, fcntl.F_SETFL, fl | os.O_NONBLOCK)
+
+        try:
+            rest, gap = "", 0.05
+
+            while select.select([sys.stdin], [], [], gap)[0]:
+                try:
+                    block = os.read(0, 65536)
+                except BlockingIOError:
+                    break
+
+                if not block:
+                    break
+
+                rest += block.decode("utf-8", "replace")
+                gap = 0.4                        # paste detected → tolerate gaps
+        finally:
+            fcntl.fcntl(0, fcntl.F_SETFL, fl)
+
+        lines = [first] + rest.splitlines()
+        text = "\n".join(lines).strip()
+
+    return text
 
 
 # ── Claude Code-style UI ─────────────────────────────────────────────
@@ -775,12 +921,16 @@ def runtime_tool_log(task_result):
 
 
 def print_assistant(text):
-    """Assistant response: ⏺ bullet on the first line, indented continuation."""
+    """Assistant prose under the interactive heading; legacy bullets for pipes."""
     text = render_md(text.strip())
     close_tool_block()
 
     if not text:
         print(f"{C_DIM}⏺ (no response){C_RST}")
+        return
+
+    if interactive_chat():
+        print(text)
         return
 
     lines = text.split("\n")
@@ -826,7 +976,13 @@ def tool_use(name, arg, color=C_OK):
     arg = arg if vlen(arg) <= 90 else arg[:87] + "…"
 
     with terminal_output():
-        print(f"{color}⏺{C_RST} {C_BOLD}{name}{C_RST}({arg})", flush=True)
+        if interactive_chat() and color not in (C_WARN, C_ERR):
+            line = f"  ⎿ {name}: {arg}"
+            if _chat_colors() is not None:
+                line = f"{C_DIM}{line}{C_RST}"
+            print(line, flush=True)
+        else:
+            print(f"{color}⏺{C_RST} {C_BOLD}{name}{C_RST}({arg})", flush=True)
 
 
 def tool_result(text, max_lines=8):

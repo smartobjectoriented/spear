@@ -1,11 +1,13 @@
 #!/bin/bash
 # Manage SPEAR container images: one entry point over scripts/docker/.
 #
-#     spear-image build   <harness|base|project> ...        (tiered, see build-tiered.sh)
+#     spear-image build   <harness|code|base|project> ...        (tiered, see build-tiered.sh)
 #     spear-image build   <public|reds|private> [--bake a,b,...] [--knowledge a,b,...|all]
 #                         [--tag TAG]                         (legacy flat profiles)
 #     spear-image get     <base|project>                     (pull from the registry, else load the shared tarball)
 #     spear-image update  <base|project>                     (rebuild from local.conf, refresh the tarball, try to push)
+#     spear-image publish [base|project|all]                 (refresh code and push; default: both)
+#     spear-image pull    <base|project|all>                 (refresh local tags from registry)
 #     spear-image list
 #     spear-image inspect <public|reds|private|TAG>
 #     spear-image run     <public|reds|private|TAG> [spear-docker options] [-- harness args]
@@ -38,9 +40,10 @@ LABEL=ch.heig-vd.reds.spear
 CLIENT="$HERE/../client"
 if [ -r "$CLIENT/local.conf" ]; then . "$CLIENT/local.conf"
 elif [ -r "$CLIENT/machine.env" ]; then . "$CLIENT/machine.env"; fi
+. "$HERE/common/image-project-config.sh"
 
 usage() {
-    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 
@@ -50,7 +53,7 @@ die() { echo "spear-image: $*" >&2; exit 1; }
 image_of() {
     case "$1" in
         "") die "name an image: harness, base, project, public, reds, private or a tag" ;;
-        harness|base|project|public|reds|private) echo "spear:$VERSION-$1" ;;
+        harness|base|project|public|reds|private) echo "spear:$VERSION-$(spear_image_tier_suffix "$1")" ;;
         *:*) echo "$1" ;;
         *) die "'$1' is neither a profile (harness, base, project, public, reds, private) nor a tag" ;;
     esac
@@ -73,7 +76,22 @@ ZSTD_LEVEL="${SPEAR_ZSTD_LEVEL:-3}"
 # goes straight to the tarball and update does not push.
 REGISTRY_IMAGE="${SPEAR_REGISTRY_IMAGE:-}"
 
-tarball_of() { printf '%s/spear-%s-%s.tar.zst' "$SHARE_DIR" "$1" "$VERSION"; }
+# Explicit registry operations never silently fall back to an old local
+# image or tarball. The configured repository has no version tag.
+require_registry() {
+    [ -n "$REGISTRY_IMAGE" ] || die "set SPEAR_REGISTRY_IMAGE in client/local.conf"
+    command -v docker >/dev/null || die "docker is required; run this on the Docker host"
+}
+
+select_tiers() {
+    case "$1" in
+        base|project) TIERS=("$1") ;;
+        all) TIERS=(base project) ;;
+        *) die "expected base, project or all, not '$1'" ;;
+    esac
+}
+
+tarball_of() { printf '%s/spear-%s-%s.tar.zst' "$SHARE_DIR" "$(spear_image_tier_suffix "$1")" "$VERSION"; }
 
 # Labels moved to the neutral `spear.` namespace (build-tiered.sh); read it
 # first, falling back to the old one so images built before the rename still
@@ -90,6 +108,13 @@ label() {
 
 [ $# -gt 0 ] || usage 1
 action="$1"; shift
+
+# Build delegates project settings to build-tiered.sh. Other project
+# operations resolve the same project tag and archive.
+case "$action:${1:-}" in
+    get:project|update:project|inspect:project|run:project|save:project|push:project|erase:project|publish:|publish:all|publish:project|pull:all|pull:project)
+        spear_image_select_project ;;
+esac
 
 case "$action" in
     -h|--help|help)
@@ -128,12 +153,12 @@ case "$action" in
             "") die "get needs a tier: base or project" ;;
             *)  die "get takes a tier (base or project), not '$tier'" ;;
         esac
-        tag="spear:$VERSION-$tier"
+        tag="$(image_of "$tier")"
 
         if exists "$tag"; then echo "already present: $tag"; exit 0; fi
 
         if [ -n "$REGISTRY_IMAGE" ]; then
-            ref="$REGISTRY_IMAGE:$VERSION-$tier"
+            ref="$REGISTRY_IMAGE:$VERSION-$(spear_image_tier_suffix "$tier")"
             echo "pulling $ref ..."
             if docker pull "$ref"; then
                 docker tag "$ref" "$tag"
@@ -152,6 +177,64 @@ case "$action" in
         die "cannot get $tag: no registry hit and no tarball at $tb.
 Set SPEAR_REGISTRY_IMAGE or SPEAR_SHARE_DIR in client/local.conf, or put the tarball there." ;;
 
+    publish)
+        # Publish a code-only update, preserving the existing content images,
+        # their index identities and the private-image publication policy.
+        [ "$#" -le 1 ] || die "usage: spear-image publish [base|project|all]"
+        select_tiers "${1:-all}"
+        require_registry
+        build_args=()
+        for tier in "${TIERS[@]}"; do
+            tag="$(image_of "$tier")"
+            # build-tiered.sh code skips missing content. A publication must
+            # instead fail before building if any requested tier is missing.
+            if exists "$tag-content"; then
+                source_image="$tag-content"
+            elif exists "$tag"; then
+                source_image="$tag"
+            else
+                die "no content or image for $tag; build or get it first"
+            fi
+            [ "$(label "$source_image" profile)" = "$tier" ] \
+                || die "$source_image does not carry the $tier profile"
+            build_args+=(--tag "$tag")
+        done
+        "$DOCKER_SCRIPTS/build-tiered.sh" code "${build_args[@]}"
+        # Check every output before publishing either tier.
+        for tier in "${TIERS[@]}"; do
+            tag="$(image_of "$tier")"
+            exists "$tag" || die "build did not produce $tag"
+            [ "$(label "$tag" profile)" = "$tier" ] \
+                || die "$tag does not carry the $tier profile"
+        done
+        for tier in "${TIERS[@]}"; do
+            tag="$(image_of "$tier")"
+            ref="$REGISTRY_IMAGE:$VERSION-$(spear_image_tier_suffix "$tier")"
+            docker tag "$tag" "$ref"
+            echo "publishing $ref ..."
+            # Do not bypass the entity/redistributability checks.
+            "$DOCKER_SCRIPTS/push.sh" "$ref"
+            echo "published $ref"
+        done
+        ;;
+
+    pull)
+        # Unlike get, always consult the registry, even when a local tag
+        # already exists. Docker downloads only missing layers.
+        [ "$#" -eq 1 ] || die "usage: spear-image pull <base|project|all>"
+        select_tiers "$1"
+        require_registry
+        for tier in "${TIERS[@]}"; do
+            ref="$REGISTRY_IMAGE:$VERSION-$(spear_image_tier_suffix "$tier")"
+            tag="$(image_of "$tier")"
+            docker pull "$ref"
+            [ "$(label "$ref" profile)" = "$tier" ] \
+                || die "$ref does not carry the $tier profile"
+            docker tag "$ref" "$tag"
+            echo "refreshed $tag (from $ref)"
+        done
+        ;;
+
     update)
         # Rebuild a tier from this host's current state (local.conf drives the
         # contents -- no flags), then refresh the shared tarball and, if a
@@ -162,7 +245,7 @@ Set SPEAR_REGISTRY_IMAGE or SPEAR_SHARE_DIR in client/local.conf, or put the tar
             "") die "update needs a tier: base or project" ;;
             *)  die "update takes base or project, not '$tier'" ;;
         esac
-        tag="spear:$VERSION-$tier"
+        tag="$(image_of "$tier")"
 
         case "$tier" in
             base)
@@ -170,9 +253,8 @@ Set SPEAR_REGISTRY_IMAGE or SPEAR_SHARE_DIR in client/local.conf, or put the tar
                 exists "$harness" || "$DOCKER_SCRIPTS/build-tiered.sh" harness
                 "$DOCKER_SCRIPTS/build-tiered.sh" base ;;
             project)
-                exists "spear:$VERSION-base" \
-                    || die "no base image yet -- run 'spear-image get base' or 'spear-image update base' first"
-                "$DOCKER_SCRIPTS/build-tiered.sh" project ;;
+                # The builder checks the selected base's content image.
+                "$DOCKER_SCRIPTS/build-tiered.sh" project --tag "$tag" ;;
         esac
 
         command -v zstd >/dev/null || die "zstd is not installed"
@@ -184,7 +266,7 @@ Set SPEAR_REGISTRY_IMAGE or SPEAR_SHARE_DIR in client/local.conf, or put the tar
             "!! $tb carries licensed and customer material: not redistributable" >&2
 
         if [ -n "$REGISTRY_IMAGE" ]; then
-            ref="$REGISTRY_IMAGE:$VERSION-$tier"
+            ref="$REGISTRY_IMAGE:$VERSION-$(spear_image_tier_suffix "$tier")"
             docker tag "$tag" "$ref"
             echo "pushing $ref ..."
             if "$DOCKER_SCRIPTS/push.sh" "$ref"; then
@@ -229,7 +311,7 @@ Set SPEAR_REGISTRY_IMAGE or SPEAR_SHARE_DIR in client/local.conf, or put the tar
     save)
         image="$(image_of "$1")"
         exists "$image" || die "no such image: $image"
-        out="${2:-spear-$(label "$image" profile).tar.zst}"
+        out="${2:-spear-$(spear_image_tier_suffix "$(label "$image" profile)").tar.zst}"
         [ -e "$out" ] && die "$out exists; name another file or remove it"
         command -v zstd >/dev/null || die "zstd is not installed"
         echo "saving $image -> $out"

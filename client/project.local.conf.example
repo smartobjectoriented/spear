@@ -1,0 +1,25 @@
+# Copy to <project>/spear-private/local.conf on a trusted build host.
+# This is shell configuration, layered over SPEAR's client/local.conf
+# for project builds. Keep credentials and machine-specific paths out of Git.
+#
+# SPEAR_PROJECT_ROOT and SPEAR_PROJECT_CONFIG are set by the image scripts.
+# The project's own spear-private directory is selected automatically.
+# Uncomment only if additional content trees are needed:
+#export SPEAR_PROJECT_TREES="$SPEAR_PROJECT_ROOT/spear-private:/path/to/another/tree"
+
+# Corpora registered and indexed on the build host, to bake into this image.
+export SPEAR_BAKE=my-project,my-project-linux
+
+# Optional distinct image identity. With a name, the local and registry tag
+# is <version>-project-<name>; without one it stays <version>-project.
+# Use a unique name if several projects share a registry or build host.
+#export SPEAR_PROJECT_NAME=my-project
+
+# Optional project-specific base or entity; default to machine settings.
+#export SPEAR_FROM_BASE=spear:0.4.0-base
+#export SPEAR_ENTITY=reds
+#export SPEAR_STANDARDS_STORE=/path/to/standards
+#export SPEAR_LICENSED=0
+
+# Keep SPEAR_COMMONS, SPEAR_REGISTRY_IMAGE, entity registry variables and
+# SPEAR_SHARE_DIR in the machine's client/local.conf.

@@ -50,10 +50,16 @@ export SPEAR_BENCH_DIR=/path/to/spear-private/benches
 # base -- the knowledge-seed workspaces to bake, or "all" (was --knowledge).
 #export SPEAR_KNOWLEDGE=all
 
+# project -- defaults for builds without a project-specific configuration.
+# Prefer <project>/spear-private/local.conf for these choices; see
+# client/project.local.conf.example. The image scripts find the nearest such
+# file from the current directory and select its private tree automatically.
 # project -- this project's own spear-private content trees, colon separated
 # (was --tree), and the base it builds on (was --from; empty => spear:<ver>-base).
 #export SPEAR_PROJECT_TREES=/path/to/project/spear-private
 #export SPEAR_FROM_BASE=
+# Optional unique project image suffix (prefer setting this per project).
+#export SPEAR_PROJECT_NAME=my-project
 
 # Corpora to bake writable into the image rather than mount at run time (was
 # --bake). Empty => the trees stay mounted and live.
@@ -83,15 +89,25 @@ export SPEAR_BENCH_DIR=/path/to/spear-private/benches
 #     export SPEAR_<ENTITY>_REGISTRY=<registry-host>
 #export SPEAR_ACME_REGISTRY=registry.example.com
 
-# ==========================  get / update  =================================
+# =====================  get / update / publish / pull  =====================
 # `spear-image get <base|project>` fetches an image without your having to know
 # where it lives; `spear-image update <base|project>` rebuilds it from the
 # settings above, refreshes the shared tarball and tries to push. Two paths let
 # them find an image, tried in this order:
 #
+# spear-image publish [base|project|all] -- refresh the harness code layer
+# and push (both tiers by default); no content rebuild or tarball export.
+# spear-image pull <base|project|all> -- always pull and refresh local tags.
+#
 # SPEAR_REGISTRY_IMAGE -- the full registry repository, no tag: what get pulls
-# from and update pushes to. Unset => the tarball is the only path.
+# from and update pushes to. Required for publish and pull. If unset, get and
+# update use the tarball. Private images still require their entity's registry
+# to be configured above.
 #export SPEAR_REGISTRY_IMAGE=reds-gitlab.heig-vd.ch:5050/<group>/spear/spear
+#
+# REDS internal registry (uncomment on REDS workstations):
+#export SPEAR_REGISTRY_IMAGE=reds-ml-2.reds-heig-vd.in:5000/spear
+#export SPEAR_REDS_REGISTRY=reds-ml-2.reds-heig-vd.in:5000
 #
 # SPEAR_SHARE_DIR -- a directory of tarballs a colleague can reach, each named
 # spear-<tier>-<version>.tar.zst: get loads from it when the registry misses,

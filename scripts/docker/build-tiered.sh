@@ -72,6 +72,14 @@ elif [ -r "$APP/machine.env" ]; then
     . "$APP/machine.env"
 fi
 
+. "$REPO/scripts/common/image-project-config.sh"
+# Base and harness remain machine-wide; project builds layer local settings
+# on top. A default code refresh needs only the current project's name.
+case "$TIER" in
+    project) spear_image_project_config ;;
+    code) [ "$#" -gt 0 ] || spear_image_select_project ;;
+esac
+
 # The choices come from the configuration above; a flag below overrides it, and
 # --tree adds to any SPEAR_PROJECT_TREES already set.
 
@@ -209,7 +217,7 @@ harness)
 code)
     build_harness tools code
     exists "$RUNTIME" && lay_code "$RUNTIME" "spear:$VERSION-harness"
-    [ "${#LAY[@]}" -gt 0 ] || LAY=("spear:$VERSION-base" "spear:$VERSION-project")
+    [ "${#LAY[@]}" -gt 0 ] || LAY=("spear:$VERSION-base" "spear:$VERSION-$(spear_image_tier_suffix project)")
 
     # A pulled image comes without its content image. It becomes the content
     # image itself, once: Dockerfile.code replaces the code it carries, and
@@ -303,7 +311,7 @@ project)
     exists "$FROM_BASE-content" \
         || die "$FROM_BASE-content not found — build the base first: spear-image build base ..."
     [ "${#TREES[@]}" -gt 0 ] || die "project needs --tree DIR (the project's spear-private content)"
-    TAG="${TAG:-spear:$VERSION-project}"
+    TAG="${TAG:-spear:$VERSION-$(spear_image_tier_suffix project)}"
     HARNESS=""
 
     "$HERE/gen-registry.py" --profile private || echo "   (some corpora skipped)" >&2

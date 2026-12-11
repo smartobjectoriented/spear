@@ -58,11 +58,10 @@ Only ``scripts/`` goes on ``PATH``.  ``scripts/docker/`` holds a ``build.sh``,
 and a shell that has also sourced another tree's ``env.sh`` with a
 ``build.sh`` of its own would then have two.
 
-Base and project: get and update
----------------------------------
+Base and project: get, update and publish
+-----------------------------------------
 
-The tiered images — ``harness`` → ``base`` → ``project`` — have two
-option-free verbs over ``build``, so that neither you nor a colleague has to
+The tiered images — ``harness`` → ``base`` → ``project`` — have operator commands over ``build``, so that neither you nor a colleague has to
 remember where an image lives or which flags built it.  Everything they need is
 in ``client/local.conf``.
 
@@ -73,6 +72,8 @@ in ``client/local.conf``.
    $ spear-image update base         # rebuild from local.conf, refresh the tarball, try to push
    $ spear-image get project         # base + a deployment's spear-private
    $ spear-image update project
+   $ spear-image publish             # refresh code and publish both tiers
+   $ spear-image pull project        # refresh an installed image
 
 ``get`` is idempotent: an image already present is left alone.  It tries the
 registry first (``SPEAR_REGISTRY_IMAGE``, the full repository path), then a
@@ -86,6 +87,56 @@ push.  Re-indexing a corpus is a separate, deliberate step
 (`Refreshing the index`_): it takes hours, and a rebuild is not the place for
 it.  ``update base`` builds the harness first if it is missing; ``update
 project`` needs the base present and says so if it is not.
+
+For a code-only change, run ``spear-image publish`` on the Docker build
+host. It uses the existing content images (or the installed images when
+their content images are absent), rebuilds the harness layers once and
+publishes both tiers to ``SPEAR_REGISTRY_IMAGE``. It does not rebuild the
+corpora, re-index them or refresh shared tarballs. Select a single tier
+with ``publish base`` or ``publish project``. Missing or mismatched tiers
+are errors; the existing private-image publication checks remain in force.
+The two pushes are sequential, not atomic.
+
+On a colleague's Docker host, ``spear-image pull project`` always pulls the
+current release tag and refreshes its local alias, even when that alias
+already exists. ``pull base`` and ``pull all`` work in the same way.
+Both ``publish`` and ``pull`` require the configured registry; neither
+silently falls back to an archive. Start a new container after pulling,
+using the same state directory and project checkout as before.
+
+Project-specific configuration
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The machine's ``client/local.conf`` keeps the shared settings, including
+``SPEAR_COMMONS``, the registry and archive directory. Copy
+``client/project.local.conf.example`` to ``spear-private/local.conf`` in a
+trusted project checkout. Project builds locate the nearest such file
+from the current directory, including subdirectories, and source it after
+the machine settings. The project's private tree is selected automatically
+and explicit build flags take precedence. The file is trusted Bash code.
+
+For example, OpenCN-NG can use:
+
+.. code-block:: sh
+
+   # ~/opencn/opencn-ng/spear-private/local.conf
+   export SPEAR_BAKE=opencn-ng,opencn-ng-linux,opencn-usr
+   # Optional distinct project image identity:
+   #export SPEAR_PROJECT_NAME=opencn-ng
+
+From that checkout, run ``spear-image build project`` or
+``spear-image update project``. Corpora must already be registered and
+indexed on the build host. Base and harness builds remain machine-wide.
+
+Project-tier image operations and a default ``build code`` select the
+configured project name without changing the machine registry policy.
+Without a name, the historical ``spear:<version>-project`` tag remains.
+Set a unique ``SPEAR_PROJECT_NAME`` for each project sharing a build host
+or registry: local and registry tags become ``<version>-project-<name>``
+and the shared archive becomes ``spear-project-<name>-<version>.tar.zst``.
+An explicit ``--tag`` is a one-off build override. Use
+``spear-image run project`` or the explicit image tag with ``spear --image``
+to run a named image.
 
 The lower-level ``build`` commands, and the flat ``public``/``reds``/``private``
 profiles, follow.

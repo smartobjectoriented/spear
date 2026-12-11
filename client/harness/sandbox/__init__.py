@@ -250,7 +250,8 @@ class BubblewrapSandbox:
         around it already is adds nothing.
         """
         roots = [str(root) for root in workspace.roots]
-        unlocked = {os.path.realpath(path) for path in profile.git_dirs}
+        git_unlocked = {os.path.realpath(path) for path in profile.git_dirs}
+        unlocked = set(git_unlocked)
 
         # A cleanup removes what the session created; the directory it sits
         # in may lie in a tree bound read-only, and removing needs it writable.
@@ -267,7 +268,17 @@ class BubblewrapSandbox:
                 found.update(dict.fromkeys(trees.outputs, False))
                 found.update(dict.fromkeys(trees.control, False))
 
-        found.update(dict.fromkeys(profile.protected_paths, False))
+        # command_files() also returns previously refused git metadata.
+        # A validated git command must be able to replace its index, refs
+        # and lock files atomically. Binding one of those files separately
+        # defeats the repository-level grant (rename fails with EBUSY).
+        # Other repositories remain protected by trees.git, and unrelated
+        # protected files retain their individual read-only mounts. Cleanup
+        # grants do not get this exception.
+        found.update(dict.fromkeys(
+            (path for path in profile.protected_paths
+             if not write_protection.within(os.path.realpath(path), git_unlocked)),
+            False))
         found.update(dict.fromkeys(unlocked, True))
         kept: list[tuple[str, bool]] = []
 

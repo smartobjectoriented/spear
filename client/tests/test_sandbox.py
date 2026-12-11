@@ -960,6 +960,54 @@ class GitMetadataIsReadOnlyTests(unittest.TestCase):
                                                        ("--ro-bind-try", "store/sub"),
                                                        ("--ro-bind-try", "sub/.git")])
 
+    def test_authorized_git_can_replace_previously_protected_index(self):
+        from harness.safeguards import target_policy, write_protection
+        self.addCleanup(target_policy.forget_refused)
+        index = self.root / ".git/index"
+        unrelated = self.root / "gen.h"
+        unrelated.write_text("/* DO NOT EDIT */\n")
+        self.assertTrue(target_policy.refusal(str(index)))
+        self.assertTrue(target_policy.refusal(str(unrelated)))
+        self.assertTrue(target_policy.refusal(str(self.root / "store/sub/HEAD")))
+        command = "git add -- a.txt"
+        policy = CommandPolicy()
+        dirs = write_protection.git_dirs(policy.git_writes(command),
+                                         self.workspace.roots, cwd=str(self.root))
+        self.assertEqual(dirs, (str(self.root / ".git"),))
+        protected = write_protection.command_files(
+            command, self.workspace.roots, cwd=str(self.root))
+        self.assertIn(str(index), protected)
+        profile = ExecutionProfile.from_capabilities(
+            policy.classify(command).required_capabilities,
+            git_dirs=dirs, protected_paths=protected, guard_outputs=True)
+        sandbox = BubblewrapSandbox()
+        mounts = dict(sandbox._protected_paths(self.workspace, profile))
+        self.assertNotIn(str(index), mounts)
+        self.assertFalse(mounts[str(unrelated)])
+        self.assertFalse(mounts[str(self.root / "store/sub")])
+        # A generic writable program still cannot change repository state.
+        ordinary = ExecutionProfile.from_capabilities(
+            {Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE},
+            protected_paths=protected)
+        self.assertFalse(dict(sandbox._protected_paths(
+            self.workspace, ordinary))[str(self.root / ".git")])
+
+    def test_git_grant_does_not_unlock_nested_repository(self):
+        from harness.safeguards import write_protection
+        nested = self.root / ".git/modules/inner"
+        nested.parent.mkdir()
+        subprocess.run(["git", "init", "-q", "--separate-git-dir",
+                        str(nested), str(self.root / "inner")], check=True)
+        write_protection.forget()
+        profile = ExecutionProfile.from_capabilities(
+            {Capability.FILESYSTEM_READ, Capability.WORKSPACE_WRITE},
+            git_dirs=(str(self.root / ".git"),),
+            protected_paths=(str(self.root / ".git/index"),
+                             str(nested / "HEAD")))
+        mounts = dict(BubblewrapSandbox._protected_paths(self.workspace, profile))
+        self.assertNotIn(str(self.root / ".git/index"), mounts)
+        self.assertFalse(mounts[str(nested)])
+
     def test_a_new_repository_is_found_once_the_cache_is_dropped(self):
         sandbox = BubblewrapSandbox()
         sandbox.build_argv(self.workspace, ["true"], self.write)

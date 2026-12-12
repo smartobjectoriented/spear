@@ -215,7 +215,8 @@ def main(argv=None):
 
     copied = {}
 
-    if chat_settings.SHIPPED_DB_PATH and os.path.isdir(f"{state}/chromadb"):
+    target_index = chat_settings.PROJECT_DB_PATH or chat_settings.SHIPPED_DB_PATH
+    if target_index and os.path.isdir(f"{state}/chromadb"):
         wanted = {spec["collection"] for spec in merged.values()
                   if isinstance(spec, dict) and spec.get("collection")}
 
@@ -225,7 +226,7 @@ def main(argv=None):
         with tempfile.TemporaryDirectory() as scratch:
             shutil.copytree(f"{state}/chromadb", f"{scratch}/chromadb")
             copied = bake_index(chromadb.PersistentClient(path=f"{scratch}/chromadb"),
-                                chromadb.PersistentClient(path=chat_settings.SHIPPED_DB_PATH),
+                                chromadb.PersistentClient(path=target_index),
                                 wanted)
 
     for name, chunks in copied.items():
@@ -253,7 +254,7 @@ def main(argv=None):
     # touched: changing a file's mode copies it into the new layer, and the
     # index of an image is most of its size.
 
-    for root in filter(None, (chat_settings.SHIPPED_DB_PATH, str(common or ""))):
+    for root in filter(None, (target_index, str(common or ""))):
         for directory, _, files in os.walk(root):
             _open(directory, 0o777)
 

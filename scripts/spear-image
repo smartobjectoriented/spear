@@ -8,6 +8,7 @@
 #     spear-image update  <base|project>                     (rebuild from local.conf, refresh the tarball, try to push)
 #     spear-image publish [base|project|all]                 (refresh code and push; default: both)
 #     spear-image pull    <base|project|all>                 (refresh local tags from registry)
+#     spear-image init-project [--bake a,b] [--name NAME] [--refresh]
 #     spear-image list
 #     spear-image inspect <public|reds|private|TAG>
 #     spear-image run     <public|reds|private|TAG> [spear-docker options] [-- harness args]
@@ -117,6 +118,7 @@ case "$action:${1:-}" in
 esac
 
 case "$action" in
+    init-project) exec "$HERE/spear-init" "$@" ;;
     -h|--help|help)
         usage ;;
 

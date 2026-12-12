@@ -1,0 +1,4 @@
+#!/bin/bash
+# Expose only the standalone launcher through env.sh.
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+exec "$HERE/docker/spear" "$@"

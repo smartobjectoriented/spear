@@ -71,8 +71,15 @@ Two settings in `local.conf` say where an image lives, tried in this order:
 ### Per-project configuration
 
 Keep machine settings (common corpora, registry and shared archive directory)
-in SPEAR's `client/local.conf`. Copy `client/project.local.conf.example` to
-`spear-private/local.conf` in a trusted project checkout. From that project or
+in SPEAR's `client/local.conf`. From a trusted project root run
+`spear-init --bake a,b` (or `spear-image init-project --bake a,b`).
+For an existing configuration, run `spear-init --refresh`.
+This installs `env.sh` and `image.env` in spear-private, and the
+standalone launcher and tunnel watcher in `spear-private/scripts/`.
+Refresh migrates the old flat layout, preserving local.conf and
+project content; conflicting script copies are refused.
+Distribute these non-secret files with the project. A colleague can
+run `. spear-private/env.sh; spear --pull` without cloning SPEAR. From that project or
 any of its subdirectories, `spear-image build project` finds the nearest such
 file, loads it after the machine settings and automatically selects its
 `spear-private` directory. Explicit build flags still take precedence.
@@ -443,3 +450,43 @@ that layer and the ones after it are rebuilt.
 spear-index /path/to/tree        # updates chromadb/ on the workstation
 scripts/docker/build.sh --profile private
 ```
+
+### Independent retrieval indexes
+
+Project images inherit the base index and registry and add only their
+project collections in `chromadb-project`. The runtime searches personal,
+project, then base stores, retaining the existing cross-corpus fusion.
+The launcher reuses the base's content-keyed volume across project images.
+Existing single-store images still work. The selective stager copies only
+selected SQLite rows and HNSW segments (Chroma 1.5.x migrations), rebuilding
+FTS without a full database copy or VACUUM. Stop index writers before
+building. Unsupported schema versions fail explicitly. Rebuild the project
+on an existing base to adopt this layout; code-only publication cannot
+change an old content layer.
+
+### Consumer initialization without a SPEAR checkout
+
+For an existing project, distribute its actual spear-private directory
+together with its matching PROJECT image. The staged resources in an image
+are not a lossless archive of the private directory.
+
+For a new project, the REDS BASE image supplies the standalone initializer:
+
+```sh
+cd /path/to/new-project
+IMAGE=registry.example/spear:0.4.0-base
+docker pull "$IMAGE"
+docker run --rm --user "$(id -u):$(id -g)" \
+    -v "$PWD:/project" -w /project \
+    --entrypoint /opt/spear/bootstrap/scripts/spear-init \
+    "$IMAGE" --image "$IMAGE"
+. spear-private/env.sh
+spear
+```
+
+The kit is also in PROJECT images, for creating or refreshing launch files
+against an explicit image reference. It does not need a Docker socket or
+a SPEAR checkout. Local rules/skills/benches overlay shipped resources at
+chat startup. New corpora can be registered and indexed in the normal way.
+The kit and overlay support are in the CODE layer; no content rebuild is
+needed to add them to an existing image.

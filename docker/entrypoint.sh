@@ -2,12 +2,22 @@
 # Fail loudly on the two things that make this container useless in silence.
 set -e
 
+# Print before any Python import, resource overlay or sandbox probe. A cold
+# start can spend a long time in those steps before the banner is visible.
+printf '%s\n' '  Starting SPEAR... Please wait (the first launch may take a while).' >&2
+
 # The interpreter and its packages are the image's. The code it runs is the
 # image's too, unless SPEAR_APP names another tree of the same layout:
 # spear-chat-source points it at a snapshot of a checkout's code.
 
 PY=/opt/spear/client/bin/python
 APP="${SPEAR_APP:-/opt/spear/client}"
+
+# Merge local project resources over the image's common resources in a
+# session-local directory. Never overwrite the image or the host checkout.
+if [ -n "${SPEAR_PROJECT_PRIVATE:-}" ]; then
+    . /opt/spear/project-content.sh
+fi
 
 # 1. bubblewrap. Docker's default seccomp profile blocks clone(CLONE_NEWUSER),
 #    so bwrap cannot start -- and the harness then refuses EVERY command with
@@ -55,6 +65,7 @@ fi
 
 # Report what actually resolved, so a missing tree is visible at startup and
 # not three questions later as an empty retrieval.
+printf '%s\n' '  Checking corpora and indexes...' >&2
 "$PY" - <<'PY'
 import os, sys
 sys.path.insert(0, "/opt/spear/client")
@@ -173,4 +184,5 @@ if [ -d "$ONNX" ] && [ ! -e "$HOME/.cache/chroma/onnx_models" ]; then
         && ln -s "$ONNX" "$HOME/.cache/chroma/onnx_models" 2>/dev/null || true
 fi
 
+printf '%s\n' '  Loading the chat session...' >&2
 exec "$PY" "$APP/cli/rag_chat.py" "$@"

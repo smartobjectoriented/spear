@@ -129,6 +129,7 @@ case "$1 $2" in
         case "$*" in
             *redistributable*) echo false ;;
             *entity*) echo reds ;;
+            *".Id"*) echo sha256:1234567890abcdef ;;
             *profile*)
                 case "$3" in
                     *-base*) echo base ;;
@@ -269,7 +270,10 @@ class ProjectImageConfigTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         log = self.log.read_text()
         self.assertIn(f"--tree {self.project}/spear-private", log)
-        self.assertIn("--bake common,opencn-ng,opencn-ng-linux,opencn-usr", log)
+        self.assertIn("stage-index.py --bake opencn-ng,opencn-ng-linux,opencn-usr", log)
+        self.assertNotIn("stage-index.py --bake common,", log)
+        self.assertIn("--inherit-registry", log)
+        self.assertIn("--label spear.index.base=sha256:1234567890abcdef", log)
         self.assertIn(f"-t spear:{self.version}-project-opencn-ng-content", log)
         self.assertNotIn("old-project", log)
 
@@ -288,7 +292,7 @@ class ProjectImageConfigTests(unittest.TestCase):
                                 "--tag", "spear:custom", cwd=self.project)
         self.assertEqual(result.returncode, 0, result.stderr)
         log = self.log.read_text()
-        self.assertIn("--bake common,other", log)
+        self.assertIn("stage-index.py --bake other", log)
         self.assertIn("-t spear:custom-content", log)
 
     def test_named_project_pull(self):

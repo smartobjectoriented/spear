@@ -10,10 +10,12 @@
 # build context staged by scripts/docker/build-tiered.sh. The result is the
 # content image, <base>-content; Dockerfile.code lays the code on it.
 
-ARG RUNTIME_IMAGE
+# Valid lint default; build-tiered.sh supplies the real parent.
+ARG RUNTIME_IMAGE=scratch
 FROM ${RUNTIME_IMAGE}
 
 ARG APP=/opt/spear/client
+RUN test -x "$APP/bin/python"
 
 # The prebuilt index, cut to the commons corpora. ChromaDB opens its sqlite
 # read-write even to query, so it must be writable by whichever uid runs.

@@ -637,7 +637,7 @@
         1,
         2,
         "Tool Execution Host",
-        "Authorization; target policy; evidence",
+        "Tool registry: default/coding; shared gate; ToolRecord bridge prepared",
         "control"
       ],
       [
@@ -731,7 +731,7 @@
         1,
         0,
         "Control plane",
-        "SpearHost; ToolRouter; tool exposure",
+        "SpearHost; ToolRouter; ToolRecord bridge (transition); dispatch active",
         "control"
       ],
       [
@@ -873,7 +873,7 @@
         1,
         0,
         "Tool exposure / router",
-        "Role, read-only intent, capability gates",
+        "Default/coding specs; shared gate; prepared host execution port (not active)",
         "control"
       ],
       [
@@ -1043,7 +1043,7 @@
         0,
         1,
         "ToolRouter",
-        "Role and mode gates",
+        "Role, mode, target and toolset-scoped authorization",
         "control"
       ],
       [
@@ -2586,6 +2586,6 @@
       ]
     ],
     [],
-    "Package map, not a call graph. Paths are relative to client/ except server/. Experimental 03C is not enabled."
+    "Package map, not a call graph. Paths are relative to client/ except server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled."
   ]
 ]

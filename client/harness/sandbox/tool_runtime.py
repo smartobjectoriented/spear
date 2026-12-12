@@ -13,12 +13,10 @@ from __future__ import annotations
 import json
 import re
 import shlex
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from harness.safeguards.command_policy import CommandAssessment
 from harness.sandbox.resource_control import (
     DEFAULT_CGROUP_LIMITS,
     DEFAULT_RESOURCE_LIMITS,
@@ -33,8 +31,6 @@ from harness.tool_primitives import (
     NetworkBackend,
     PathPolicyError,
     ToolResult,
-    decode_command_output,
-    shell_argv,
 )
 from harness.sandbox.workspace import Workspace
 
@@ -134,63 +130,6 @@ class CommandRunner:
             kwargs["cancellation"] = cancellation
 
         return self.sandbox.run(workspace, argv, **kwargs)
-
-    def run_simple(self, assessment: CommandAssessment, workspace: Workspace) -> ToolResult:
-        if not assessment.argv:
-            return ToolResult("failed", "command has no argv")
-
-        try:
-            completed = subprocess.run(
-                list(assessment.argv),
-                cwd=workspace.root,
-                capture_output=True,
-                timeout=self.timeout_seconds,
-                shell=False,
-            )
-        except subprocess.TimeoutExpired:
-            return ToolResult("timeout", f"timed out after {self.timeout_seconds}s")
-        except OSError as exc:
-            return ToolResult("failed", f"could not run command: {exc}")
-
-        stdout = decode_command_output(completed.stdout)[: self.max_output_chars]
-        stderr = decode_command_output(completed.stderr)[: self.max_output_chars]
-
-        if completed.returncode == 0:
-            return ToolResult("ok", "command completed", stdout=stdout, stderr=stderr)
-
-        return ToolResult(
-            "failed", "command failed", stdout=stdout, stderr=stderr, exit_code=completed.returncode
-        )
-
-    def run_complex_approved(self, command: str, workspace: Workspace) -> ToolResult:
-        """ASK-only compatibility path; callers must authorize it first.
-
-        This deliberately uses an explicit shell argv rather than ``shell=True``.
-        It is not sandboxed and must never be used by safe or auto mode.
-        """
-
-        try:
-            completed = subprocess.run(
-                shell_argv(command, login=False),
-                cwd=workspace.root,
-                capture_output=True,
-                timeout=self.timeout_seconds,
-                shell=False,
-            )
-        except subprocess.TimeoutExpired:
-            return ToolResult("timeout", f"timed out after {self.timeout_seconds}s")
-        except OSError as exc:
-            return ToolResult("failed", f"could not run shell: {exc}")
-
-        stdout = decode_command_output(completed.stdout)[: self.max_output_chars]
-        stderr = decode_command_output(completed.stderr)[: self.max_output_chars]
-
-        if completed.returncode == 0:
-            return ToolResult("ok", "command completed", stdout=stdout, stderr=stderr)
-
-        return ToolResult(
-            "failed", "command failed", stdout=stdout, stderr=stderr, exit_code=completed.returncode
-        )
 
 
 _SECRET_ASSIGNMENT = re.compile(r"(?i)\b(api[_-]?key|token|password|secret)\s*=\s*[^\s]+")

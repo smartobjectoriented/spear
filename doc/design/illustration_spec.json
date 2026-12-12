@@ -1,0 +1,78 @@
+{
+  "title": "SPEAR architecture",
+  "subtitle": "ARCHITECTURE-01: SPEAR Client in the operator container, SPEAR Server on the inference host",
+  "output": "SPEAR-Architecture-Illustration-01.png",
+  "note": "Every labelled directory block is one source directory. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not directory blocks. SpearHost (harness/) is the client-side tool-execution and control-policy boundary, not the SPEAR Server and not the client/server boundary. exploration/ advises; learning/ guides causally; neither authorizes. EXPLORATION-03C is not active.",
+  "container": {
+    "label": "SPEAR Client - operator container",
+    "boxes": [
+      ["operator", null, "Operator terminal", "spear -> container shell", "actor"],
+      ["chat", null, "spear-chat", "launched inside the container", "actor"],
+      ["cli", "cli/", "Interactive CLI", "rag_chat.py", "control"],
+      ["bridge", "bridge/", "Session Bridge", "chatgpt_bridge.py", "control"],
+      ["supervisor", "supervisor/", "Local Supervisor", "local_supervisor.py", "control"],
+      ["task", "task/", "Task Controller", "task_controller.py", "control"],
+      ["classification", "task/classification/", "Request Classification", "answer_scope.py", "control"],
+      ["general_path", null, "General Implementation Path", "route: classification -> coding core -> SpearHost", "route"],
+      ["context", "context/", "Context Selection", "context_selection.py", "data"],
+      ["agent", "agent/", "Coding Core", "loop.py; integration/; hermes/", "control"],
+      ["normative", "normative/", "Normative Runtime", "AgentRuntime", "norm"],
+      ["mixed", "normative/mixed/", "Mixed Orchestration", "mixed_orchestration.py", "norm"],
+      ["exploration", "exploration/", "Exploration", "advisory monitors", "data"],
+      ["learning", "learning/", "Learning", "causal review; trajectories", "evidence"],
+      ["runtime", "runtime/", "Runtime Services", "budgets; cancellation", "control"],
+      ["models", "models/", "Model Backend", "model_backend.py", "model"],
+      ["retrieval", "retrieval/", "Retrieval / RAG", "index_corpus.py", "data"],
+      ["standard", "standard/", "Standards", "standard_store.py", "norm"],
+      ["harness", "harness/", "Tool Execution Host (SpearHost)", "control_plane.py; tool_router.py", "control"],
+      ["sandbox", "harness/sandbox/", "Workspace & Sandbox", "bubblewrap; workspace.py", "data"],
+      ["web", "harness/web/", "Native Web Tools", "web_search.py; web_fetch.py", "data"],
+      ["mcp", "harness/mcp/", "External MCP", "mcp_provider.py", "data"],
+      ["safeguards", "harness/safeguards/", "Enforced Safeguards", "command_policy.py; refusal_breaker.py", "norm"],
+      ["evidence", "evidence/", "Verification & Evidence", "agent_recording.py", "evidence"],
+      ["completion", "completion/", "Completion / Finalization", "verdict.py", "evidence"],
+      ["state", "state/", "Persistent State", "session_store.py", "evidence"],
+      ["training", "training/", "Offline Training", "training_controller.py", "model"]
+    ],
+    "edges": [
+      ["operator", "chat"],
+      ["chat", "cli"],
+      ["bridge", "cli"],
+      ["supervisor", "bridge"],
+      ["cli", "task"],
+      ["task", "classification"],
+      ["classification", "general_path"],
+      ["general_path", "agent"],
+      ["task", "context"],
+      ["agent", "harness"],
+      ["normative", "harness"],
+      ["mixed", "agent"],
+      ["exploration", "agent"],
+      ["learning", "evidence"],
+      ["models", "agent"],
+      ["retrieval", "context"],
+      ["harness", "sandbox"],
+      ["harness", "web"],
+      ["harness", "mcp"],
+      ["harness", "safeguards"],
+      ["completion", "evidence"],
+      ["task", "state"]
+    ]
+  },
+  "server": {
+    "label": "SPEAR Server - inference host",
+    "boxes": [
+      ["inference", "server/inference/", "Inference Service", "llama-server; spear-inference", "model"],
+      ["embedding", "server/embed/", "Embedding Worker", "worker.py", "model"]
+    ],
+    "edges": []
+  },
+  "cross_edges": [
+    ["models", "inference", "SSH tunnel: chat completions"],
+    ["retrieval", "embedding", "SSH: document chunks to embed"]
+  ],
+  "external": [
+    ["chatgpt", null, "ChatGPT", "MCP bridge client", "actor"],
+    ["endpoints", null, "Model endpoints", "OpenAI-compatible", "actor"]
+  ]
+}

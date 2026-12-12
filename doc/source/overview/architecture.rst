@@ -10,11 +10,17 @@ Architecture
          implemented functional source directories
 
    Illustrated overview of ARCHITECTURE-01. The 27 labeled functional
-   blocks correspond to implemented source directories. External actors,
-   data sources and deployment boundaries are not Python packages.
+   blocks correspond one-to-one to implemented source directories; the
+   ``agent/`` Coding Core block owns the nested ``agent/integration/``
+   adapter and the copied ``agent/hermes/`` code. External actors, data
+   sources, the spear-chat launch and the General Implementation Path are
+   routes and actors, not Python packages and not directory blocks.
    The local operator runs spear-chat inside the container; ChatGPT and
    the local supervisor use the Session Bridge. The technical diagrams
    below specify the actual control flows. EXPLORATION-03C is not active.
+   The editable source of this illustration is
+   ``doc/design/illustration_spec.json`` rendered by
+   ``doc/design/render_illustration.py``; edit both in the same change.
 
 The **SPEAR Client** runs in the operator container. From the host terminal,
 run ``spear`` to enter the container, then ``spear-chat`` to start a local
@@ -56,13 +62,14 @@ Source architecture
 
 The source tree follows the functional decomposition, including the
 exploration, learning, task, completion and state packages. See
-:doc:`/operations/directory_layout` for the full package inventory.
-The ``exploration/`` package owns advisory monitoring; ``learning/`` owns
-causal, trajectory and strategy guidance, independently of offline training.
-The shared runtime adapter remains in ``agent/integration/``; the normative
-logic and MIXED orchestration reside in ``normative/`` and
-``normative/mixed/``. EXPLORATION-03C is a historical experimental candidate,
-not active in the migrated runtime.
+:doc:`/operations/directory_layout` for the full package inventory and the
+block-to-directory mapping table. The ``exploration/`` package owns advisory
+monitoring; ``learning/`` owns causal, trajectory and strategy guidance,
+independently of offline training. The shared runtime adapter remains in
+``agent/integration/`` and the copied Hermes code in ``agent/hermes/``, both
+part of the Coding Core block; the normative logic and MIXED orchestration
+reside in ``normative/`` and ``normative/mixed/``. EXPLORATION-03C is a
+historical experimental candidate, not active in the migrated runtime.
 
 .. _infrastructure_overview:
 
@@ -160,6 +167,20 @@ and from whether a standard is engaged for the session:
 The class decides the path:
 
 **The coding core, behind SpearHost** — every request with no standard engaged.
+This is the **General Implementation Path**: request classification
+(``task/classification/``) routes ``GENERAL`` and ``IMPLEMENTATION`` requests
+through the Task Controller (``task/task_controller.py``) to the coding core
+(``agent/``), whose every call crosses :term:`SpearHost`. The coding view
+selects the dedicated ``coding`` namespace in ``ToolRegistry`` and passes that
+namespace to ``ToolRouter.authorize``; same-name native and Hermes tool
+contracts therefore remain isolated. The exposure layer projects the
+Hermes-compatible schema while the registry retains validation-only policy
+fields for the shared names. Handler execution still uses the
+coding dispatch path so its ``ToolRecord`` remains the source for evidence,
+training and replay. A typed ``envelope_to_record`` adapter is prepared and
+tested, but is not yet active in the live path. The cutover must preserve
+command sandboxing, refusal wording, repeat behavior and model-visible output.
+It is a route in the diagrams, not a directory block.
 A standalone tool-calling loop with six filesystem/terminal tools and the native Web pair when admitted; every call crosses
 :term:`SpearHost`, the control plane. The turn ends with :term:`implementation
 evidence` computed from the record of what the calls did, never from the

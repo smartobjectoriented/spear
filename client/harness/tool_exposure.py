@@ -235,8 +235,10 @@ class ToolExposurePolicy:
         role_name = spec.role if spec else role
         allowed = spec.allowed_tool_names if spec else None
 
+        registry_toolset = "coding" if toolset == "coding" else "default"
         candidates = registry.list_specs(
             role=role_name.value, model_visible=True, names=allowed,
+            toolset=registry_toolset,
         )
 
         # The task type picks the vocabulary. A coding turn gets the coding
@@ -365,8 +367,9 @@ class ToolExposurePolicy:
             selected = [tool for tool in selected
                         if tool.category not in answer_scope.LOCAL_CATEGORIES]
 
-        # The coding toolset's write_file is Hermes', whose schema differs
-        # from the legacy one sharing its name.
+        # The coding registry carries the validation contract. The model
+        # sees the Hermes-compatible schema projection; validation-only fields
+        # such as scope_reason/save_as remain available to the policy gate.
         overrides = coding_schemas() if toolset == "coding" else {}
         definitions = tuple(ToolDefinition(
             tool.name,

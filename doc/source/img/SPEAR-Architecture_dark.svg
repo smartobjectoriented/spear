@@ -22,8 +22,9 @@
 <rect x="332.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="333.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
 <text x="345.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Control plane</text>
-<text x="345.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">SpearHost; ToolRouter; tool</text>
-<text x="345.0" y="177" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">exposure</text>
+<text x="345.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">SpearHost; ToolRouter;</text>
+<text x="345.0" y="177" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">ToolRecord bridge (transition);</text>
+<text x="345.0" y="195" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">dispatch active</text>
 <rect x="630.0" y="114" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
 <rect x="631.0" y="123" width="4" height="98" rx="2" fill="#B57B35"/>
 <text x="643.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Hard boundaries</text>

@@ -36,7 +36,8 @@
 <rect x="34.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="35.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
 <text x="47.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">ToolRouter</text>
-<text x="47.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Role and mode gates</text>
+<text x="47.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Role, mode, target and</text>
+<text x="47.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">toolset-scoped authorization</text>
 <rect x="332.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="333.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
 <text x="345.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Target / command policy</text>

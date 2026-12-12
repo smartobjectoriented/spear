@@ -269,20 +269,29 @@ def check_contract(tool_definitions) -> None:
 def execute(host: Host, state, call_id: str, name: str,
             arguments: Mapping[str, object], available: tuple[str, ...]):
     """(what the model reads, the record) for one call."""
-    if name not in HANDLERS or name not in available:
-        # agent/conversation_loop.py's unknown-tool message.
-        text = tools.tool_error(f"Tool '{name}' does not exist. Available tools: "
-                                f"{', '.join(available)}")
-        record = ToolRecord(call_id, name, arguments, text, False, refused=True)
-        host.after_tool(record)
-        return text, record
+    delegated = getattr(host, "execute_tool", None)
 
-    refusal = host.authorize(name, arguments)
-
-    if refusal:
-        text, record = _refused(name, arguments, call_id, refusal)
+    if delegated is not None:
+        # The host owns the whole call -- authorization, execution and the
+        # record. This is the migration seam toward router-executed coding
+        # calls. It is a prepared seam: the port is optional, no live host
+        # supplies it yet, so the legacy sequence below stays authoritative.
+        text, record = delegated(host, state, call_id, name, arguments, available)
     else:
-        text, record = HANDLERS[name](host, state, call_id, dict(arguments))
+        if name not in HANDLERS or name not in available:
+            # agent/conversation_loop.py's unknown-tool message.
+            text = tools.tool_error(f"Tool '{name}' does not exist. Available tools: "
+                                    f"{', '.join(available)}")
+            record = ToolRecord(call_id, name, arguments, text, False, refused=True)
+            host.after_tool(record)
+            return text, record
+
+        refusal = host.authorize(name, arguments)
+
+        if refusal:
+            text, record = _refused(name, arguments, call_id, refusal)
+        else:
+            text, record = HANDLERS[name](host, state, call_id, dict(arguments))
 
     # registry.ToolRegistry._normalize_handler_result: every handler's string
     # result crosses the error-field cap on its way out of the dispatcher.

@@ -97,7 +97,10 @@ not a proposed package structure.
    * - ``agent/``
      - Coding core: loop, dispatch, prompt and host interface. The
        independent core is unchanged; ``agent/integration/`` contains its
-       SPEAR-specific runtime adapter, model turns and legacy orchestration.
+       SPEAR-specific runtime adapter, model turns and legacy orchestration,
+       and ``agent/hermes/`` the code copied from Hermes Agent under its MIT
+       licence (loop constants, guardrails, helpers). Both are part of the
+       Coding Core block, not separate services.
    * - ``normative/``
      - Normative claims, constraints, coverage, predicates and provisions.
    * - ``normative/mixed/``
@@ -151,8 +154,116 @@ Source package tree
 The diagram at the beginning of :doc:`/overview/architecture` and the tree
 below describe the same 27 functional blocks. Representative entry modules
 are shown beside each package; other implementation files remain in the
-same package. The internal ``agent/integration/`` adapter is part of the
-Coding Core block, not a separate service.
+same package. The internal ``agent/integration/`` adapter and the copied
+``agent/hermes/`` code are part of the Coding Core block, not separate
+services. Every block in the architecture figures maps one-to-one to one of
+these directories; the operator terminal, the spear-chat launch and the
+General Implementation Path are routes and external actors, not directory
+blocks.
+
+Block-to-directory mapping
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Every block and nested block of the source architecture figure, and of the
+opening illustration, with its single source directory. The
+``client/tests/test_architecture_diagram_consistency.py`` test enforces this
+table against the canonical diagram specification.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 34 36
+
+   * - Diagram block
+     - Source directory
+     - Notes
+   * - Interactive CLI
+     - ``client/cli/``
+     - ``spear-chat`` entry point
+   * - Session Bridge
+     - ``client/bridge/``
+     - ChatGPT bridge client
+   * - Local Supervisor
+     - ``client/supervisor/``
+     - drives the same bridge
+   * - Task Controller
+     - ``client/task/``
+     - routes by request class
+   * - Request Classification
+     - ``client/task/classification/``
+     - nested block of ``task/``
+   * - Context Selection
+     - ``client/context/``
+     -
+   * - Coding Core
+     - ``client/agent/``
+     - owns the nested ``agent/integration/`` adapter and the copied
+       ``agent/hermes/`` code
+   * - Normative Runtime
+     - ``client/normative/``
+     -
+   * - Mixed Orchestration
+     - ``client/normative/mixed/``
+     - nested block of ``normative/``
+   * - Exploration
+     - ``client/exploration/``
+     - advisory monitors; distinct from ``learning/``
+   * - Learning
+     - ``client/learning/``
+     - causal and trajectory guidance; distinct from ``exploration/``
+   * - Runtime Services
+     - ``client/runtime/``
+     -
+   * - Model Backend
+     - ``client/models/``
+     - adapters, not weights
+   * - Inference Service
+     - ``server/inference/``
+     - SPEAR Server side; not ``SpearHost``
+   * - Embedding Worker
+     - ``server/embed/``
+     - SPEAR Server side; not ``SpearHost``
+   * - Retrieval / RAG
+     - ``client/retrieval/``
+     -
+   * - Standards
+     - ``client/standard/``
+     -
+   * - Tool Execution Host
+     - ``client/harness/``
+     - implements ``SpearHost``; the client-side control-policy boundary,
+       not the client/server boundary
+   * - Workspace & Sandbox
+     - ``client/harness/sandbox/``
+     - nested block of ``harness/``
+   * - Native Web Tools
+     - ``client/harness/web/``
+     - nested block of ``harness/``
+   * - External MCP
+     - ``client/harness/mcp/``
+     - nested block of ``harness/``
+   * - Enforced Safeguards
+     - ``client/harness/safeguards/``
+     - nested block of ``harness/``
+   * - Verification & Evidence
+     - ``client/evidence/``
+     -
+   * - Completion / Finalization
+     - ``client/completion/``
+     -
+   * - Persistent State
+     - ``client/state/``
+     - code, not the mounted state volume
+   * - Offline Training
+     - ``client/training/``
+     - outside the live turn
+   * - General Implementation Path
+     - *no directory*
+     - a route: ``task/classification/`` -> ``task/task_controller.py`` ->
+       the coding core; explicitly not a block
+   * - Operator terminal, spear-chat launch, ChatGPT
+     - *no directory*
+     - external actors and launch path; ``client/spear-chat.sh`` and
+       ``scripts/docker/spear``; explicitly not blocks
 
 .. code-block:: text
 
@@ -166,6 +277,8 @@ Coding Core block, not a separate service.
        context/                      context_selection.py, context_engine.py
        agent/                        loop.py, host.py, dispatch.py
          integration/                agent_core_turn.py, agent_runtime.py
+         hermes/                     loop_constants.py, tool_guardrails.py,
+                                     think.py, file_helpers.py
        normative/                    normative_constraints.py, normative_evidence.py
          mixed/                      mixed_orchestration.py
        exploration/                  exploration_monitor.py, progress_monitor.py,

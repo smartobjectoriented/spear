@@ -7,13 +7,14 @@ from runtime.cancellation import NEVER_CANCELLED
 from harness.tool_primitives import ExecutionMode, PathPolicyError
 from state.tracing import new_action_id, new_task_id
 from agent.integration.agent_runtime import AgentRuntime
+from agent.host import ToolRecord
 from state.session_store import SessionEventType
 from harness.tool_registry import (
-    CODING_TOOL_NAMES, ToolCategory, ToolMutability, ToolRegistry,
+    CODING_TOOL_NAMES, COMMAND_TOOLS, ToolCategory, ToolMutability, ToolRegistry,
     ToolSpec, coding_tool_specs, native_tool_specs,
 )
 from harness.tool_router import (
-    ToolExecutionContext, ToolResultStatus, ToolRouter,
+    NOT_EXECUTED, ToolExecutionContext, ToolResultEnvelope, ToolResultStatus, ToolRouter,
 )
 from cli import session_workspace
 from cli.chat_settings import RESULT_STORE, STANDARD_TOOL_SERVICE, TRACE
@@ -44,6 +45,57 @@ from cli.tool_handlers import (
 # policy. The core (agent/) decides what to call and how results read; every
 # path, write, deletion and command it asks for crosses the same checks as
 # any other tool call here.
+
+def envelope_to_record(
+    envelope: ToolResultEnvelope,
+    *,
+    arguments: dict[str, object] | object,
+) -> ToolRecord:
+    """Project a router result into the core's canonical audit record.
+
+    The model reads model_content, not text (which may be the full stored
+    result). Coding ToolSpecs use a result policy above the Hermes output caps
+    so this projection preserves the exact string shown to the model.
+    """
+    metadata = dict(envelope.metadata or {})
+    effect = str(metadata.get("mutation_effect") or "")
+    failed = effect in {"partial", "unverified", "failed"} or bool(
+        metadata.get("mutation_recovery_failed")
+    )
+    observed = bool(metadata.get("mutation_observed"))
+
+    if effect == "noop":
+        changed_paths = ()
+    elif failed or observed:
+        changed_paths = tuple(envelope.affected_paths) or (
+            (str(metadata.get("mutation_path")),)
+            if metadata.get("mutation_path") else ()
+        )
+    else:
+        changed_paths = tuple(envelope.affected_paths)
+
+    original_arguments = dict(arguments)
+    command = (
+        str(original_arguments["command"])
+        if envelope.tool_name in COMMAND_TOOLS
+        and isinstance(original_arguments.get("command"), str)
+        else None
+    )
+    return ToolRecord(
+        envelope.tool_call_id,
+        envelope.tool_name,
+        original_arguments,
+        envelope.model_content,
+        envelope.success and not failed,
+        refused=envelope.status in NOT_EXECUTED,
+        changed_paths=changed_paths,
+        read_paths=tuple(envelope.read_paths),
+        command=command,
+        exit_code=envelope.exit_code,
+        timed_out=envelope.status == ToolResultStatus.TIMEOUT,
+        metadata=metadata,
+    )
+
 
 _CORE_LABELS = {"read_file": "Read", "search_files": "Search", "patch": "Update",
                 "write_file": "Write", "delete_file": "Delete", "terminal": "Terminal",
@@ -164,7 +216,7 @@ def coding_host(agent_context, cache, record):
                         f"stop calling tools and give the handoff: what is "
                         f"done, what remains, and the next step.")
 
-            refusal = TOOL_ROUTER.authorize(ctx, name, arguments)
+            refusal = TOOL_ROUTER.authorize(ctx, name, arguments, toolset="coding")
 
             if refusal is not None:
                 return refusal
@@ -444,8 +496,11 @@ def build_tool_registry():
         "patch": _core_only,
     }
 
-    for spec in native_tool_specs() + coding_tool_specs():
+    for spec in native_tool_specs():
         registry.register(spec, handlers.get(spec.name))
+
+    for spec in coding_tool_specs():
+        registry.register(spec, _core_only)
 
     hidden = (
         (ToolSpec(

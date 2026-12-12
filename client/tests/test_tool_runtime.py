@@ -13,7 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 from harness.sandbox import session_scratch
-from harness.safeguards.command_policy import CommandPolicy
 from harness.sandbox.resource_control import DEFAULT_RESOURCE_LIMITS, ExecutionProfile
 from harness.tool_primitives import (
     Capability,
@@ -227,20 +226,6 @@ class MultiRootWorkspaceTests(unittest.TestCase):
 
 
 class CommandRunnerTests(unittest.TestCase):
-    def test_simple_command_uses_shell_false(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            workspace = Workspace.from_path(temporary)
-            assessment = CommandPolicy().classify("pwd")
-            runner = CommandRunner()
-            with patch("harness.sandbox.tool_runtime.subprocess.run") as run:
-                run.return_value.returncode = 0
-                run.return_value.stdout = "ok"
-                run.return_value.stderr = ""
-                result = runner.run_simple(assessment, workspace)
-            self.assertTrue(result.ok)
-        self.assertFalse(run.call_args.kwargs["shell"])
-        self.assertEqual(run.call_args.args[0], ["pwd"])
-
     def test_network_preflight_cache_is_workspace_scoped_and_poison_aware(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

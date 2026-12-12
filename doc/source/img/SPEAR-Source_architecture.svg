@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1514" height="1181" viewBox="0 0 1514 1181" role="img">
-<title>SPEAR source architecture</title><desc>Implemented package boundaries: one directory per functional block. Package map, not a call graph. Paths are relative to client/ except server/. Experimental 03C is not enabled.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1514" height="1238" viewBox="0 0 1514 1238" role="img">
+<title>SPEAR source architecture</title><desc>Implemented package boundaries: one directory per functional block. Package map, not a call graph. Paths are relative to client/ except server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
-<rect width="1514" height="1181" rx="12" fill="#FFFFFF"/>
+<rect width="1514" height="1238" rx="12" fill="#FFFFFF"/>
 <rect x="0" y="0" width="1514" height="6" rx="3" fill="#254C70"/>
 <text x="34" y="38" font-family="Arial, DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#16395C" text-anchor="start">SPEAR source architecture</text>
 <text x="34" y="64" font-family="Arial, DejaVu Sans, sans-serif" font-size="15" font-weight="400" fill="#536579" text-anchor="start">Implemented package boundaries: one directory per functional block.</text>
@@ -124,5 +124,8 @@
 <rect x="686.0" y="1112" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
 <text x="705.0" y="1123" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
 <line x1="34" x2="1480" y1="1137" y2="1137" stroke="#D7E0E8"/>
-<text x="34" y="1156" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Package map, not a call graph. Paths are relative to client/ except server/. Experimental 03C is not enabled.</text>
+<text x="34" y="1156" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Package map, not a call graph. Paths are relative to client/ except server/. Every block is one source directory; the agent/</text>
+<text x="34" y="1175" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. The operator terminal, the</text>
+<text x="34" y="1194" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">spear-chat launch and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not</text>
+<text x="34" y="1213" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">enabled.</text>
 </svg>

@@ -16,7 +16,7 @@
         <mxCell id="a" value="&lt;b&gt;Proposed call&lt;/b&gt;&lt;br&gt;Model tool schema + arguments" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="b" value="&lt;b&gt;Tool exposure / router&lt;/b&gt;&lt;br&gt;Role, read-only intent, capability gates" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="b" value="&lt;b&gt;Tool exposure / router&lt;/b&gt;&lt;br&gt;Default/coding specs; shared gate; prepared host execution port (not active)" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="332.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="c" value="&lt;b&gt;SpearHost&lt;/b&gt;&lt;br&gt;Resolve paths; target and command policy" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
@@ -141,7 +141,7 @@
         <mxCell id="d" value="&lt;b&gt;Session restrictions&lt;/b&gt;&lt;br&gt;Read-only intent; offline; explicit budgets" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
           <mxGeometry x="928.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="e" value="&lt;b&gt;ToolRouter&lt;/b&gt;&lt;br&gt;Role and mode gates" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="e" value="&lt;b&gt;ToolRouter&lt;/b&gt;&lt;br&gt;Role, mode, target and toolset-scoped authorization" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="34.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="f" value="&lt;b&gt;Target / command policy&lt;/b&gt;&lt;br&gt;Protected paths; command classification" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
@@ -753,7 +753,7 @@
         <mxCell id="a" value="&lt;b&gt;Default execution&lt;/b&gt;&lt;br&gt;Coding core or normative runtime" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="b" value="&lt;b&gt;Control plane&lt;/b&gt;&lt;br&gt;SpearHost; ToolRouter; tool exposure" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="b" value="&lt;b&gt;Control plane&lt;/b&gt;&lt;br&gt;SpearHost; ToolRouter; ToolRecord bridge (transition); dispatch active" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="332.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="c" value="&lt;b&gt;Hard boundaries&lt;/b&gt;&lt;br&gt;Capabilities; credentials; target policy" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
@@ -1086,7 +1086,7 @@
         <mxCell id="i" value="&lt;b&gt;MIXED orchestration&lt;/b&gt;&lt;br&gt;Constraints; post-check" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
           <mxGeometry x="34.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="j" value="&lt;b&gt;Tool Execution Host&lt;/b&gt;&lt;br&gt;Authorization; target policy; evidence" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="j" value="&lt;b&gt;Tool Execution Host&lt;/b&gt;&lt;br&gt;Tool registry: default/coding; shared gate; ToolRecord bridge prepared" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="332.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="k" value="&lt;b&gt;Tool execution&lt;/b&gt;&lt;br&gt;File tools; sandbox; native Web" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
@@ -1933,7 +1933,7 @@
         <mxCell id="subtitle" value="Implemented package boundaries: one directory per functional block." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
           <mxGeometry x="34" y="50" width="1446" height="35" as="geometry" />
         </mxCell>
-        <mxCell id="note" value="Package map, not a call graph. Paths are relative to client/ except server/. Experimental 03C is not enabled." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
+        <mxCell id="note" value="Package map, not a call graph. Paths are relative to client/ except server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
           <mxGeometry x="34" y="1130" width="1446" height="58" as="geometry" />
         </mxCell>
         <mxCell id="cli" value="&lt;b&gt;Interactive CLI&lt;/b&gt;&lt;br&gt;cli/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">

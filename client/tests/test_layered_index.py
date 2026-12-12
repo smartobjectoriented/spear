@@ -51,5 +51,21 @@ class LayeredIndex(unittest.TestCase):
             self.index.get_collection(name="absent")
 
 
+    def test_project_and_base_are_federated_with_personal_priority(self):
+        project = chromadb.PersistentClient(path=f"{self.tmp.name}/project")
+        project.create_collection("baked").add(ids=["p"], embeddings=[[1.0, 1.0]])
+        project.create_collection("project-only")
+        self.shipped.create_collection("base-only")
+        index = corpus_search.LayeredIndex(self.own, project, self.shipped)
+        self.assertEqual(index.get_collection("baked").get()["ids"], ["p"])
+        self.assertEqual({c.name for c in index.list_collections()},
+                         {"baked", "project-only", "base-only"})
+        index.create_collection("personal")
+        self.assertEqual(self.own.get_collection("personal").count(), 0)
+        self.assertNotIn("personal", {c.name for c in project.list_collections()})
+        self.own.create_collection("baked").add(ids=["mine"], embeddings=[[1.0, 1.0]])
+        self.assertEqual(index.get_collection("baked").get()["ids"], ["mine"])
+
+
 if __name__ == "__main__":
     unittest.main()

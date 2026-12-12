@@ -160,6 +160,7 @@ os.makedirs(STATE_DIR, exist_ok=True)
 # the environment.
 
 SHIPPED_DB_PATH = os.environ.get("SPEAR_SHIPPED_DB_PATH") or ""
+PROJECT_DB_PATH = os.environ.get("SPEAR_PROJECT_DB_PATH") or ""
 
 if SHIPPED_DB_PATH and not os.environ.get("SPEAR_DB_PATH") and not _TEST_STATE:
     DB_PATH = f"{STATE_DIR}/chromadb"

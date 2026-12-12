@@ -6,18 +6,19 @@
 # spear-private is mounted on the base at run time, and this image exists only
 # when a self-contained, nothing-mounted project image is wanted.
 #
-# The index context is the FULL index for the commons plus this project's
-# corpora (stage-index.py bakes it), so it replaces the base's rather than
-# merging into it.
+# The project index is independent of the inherited base index. The runtime
+# resolves collections in personal, project, base order.
 #
 # BASE_IMAGE is the base's content image, <base>-content, not the base itself:
 # built on the code layer, every layer here would change with the code. The
 # result is <project>-content; Dockerfile.code lays the code on it.
 
-ARG BASE_IMAGE
+# Valid lint default; build-tiered.sh supplies the real parent.
+ARG BASE_IMAGE=scratch
 FROM ${BASE_IMAGE}
 
 ARG APP=/opt/spear/client
+RUN test -x "$APP/bin/python"
 
 # The project's content, merged over the base's commons.
 
@@ -25,10 +26,11 @@ COPY --from=rules . $APP/rules.d/
 COPY --from=skills . $APP/skills/
 COPY --from=benches . $APP/benches/
 
-# The registry overlay (commons + project corpora) and the full index.
+# The registry overlay (commons + project corpora) and project-only index.
 
 COPY --from=repo docker/projects.docker.json $APP/projects.json
-COPY --chmod=0777 --from=index . $APP/chromadb/
+COPY --chmod=0777 --from=index . $APP/chromadb-project/
+ENV SPEAR_PROJECT_DB_PATH=$APP/chromadb-project
 
 # The project's baked corpora, writable, at their registry-resolved paths.
 

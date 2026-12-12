@@ -1,0 +1,118 @@
+#!/bin/bash
+# Initialise or refresh the host-side SPEAR entry point of a trusted project.
+set -euo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+REPO="$(dirname "$HERE")"
+die() { echo "spear-init: $*" >&2; exit 1; }
+ROOT="$(pwd -P)"
+# Do not create a nested spear-private from inside an existing project.
+BAKE=""
+NAME=""
+REFRESH=0
+IMAGE=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --bake) [ $# -ge 2 ] || die "--bake needs a corpus list"; BAKE="$2"; shift 2 ;;
+        --name) [ $# -ge 2 ] || die "--name needs a project name"; NAME="$2"; shift 2 ;;
+        --refresh) REFRESH=1; shift ;;
+        --image) [ $# -ge 2 ] || die "--image needs an image reference"; IMAGE="$2"; shift 2 ;;
+        -h|--help)
+            echo "spear-init [--image IMAGE] [--bake a,b] [--name NAME] [--refresh]"
+            echo "Run at the project root. Existing local.conf and content are preserved."
+            exit 0 ;;
+        *) die "unknown option: $1" ;;
+    esac
+done
+[ "$ROOT" != "$REPO" ] || die "run from the project, not the SPEAR source checkout"
+# An extracted kit has no build host configuration. It must be told which
+# image supplied it, so a fresh project cannot accidentally select a
+# nonexistent project image instead of the REDS base.
+if [ -f "$REPO/.bootstrap-kit" ] && [ -z "$IMAGE" ]; then
+    die "standalone kit requires --image IMAGE (the base or project image)"
+fi
+case "$IMAGE" in *://*|*[[:space:]]*|-*) die "invalid image reference" ;; esac
+parent="$(dirname "$ROOT")"
+while [ "$parent" != / ]; do
+    [ ! -f "$parent/spear-private/local.conf" ] || die "run at $parent (project root)"
+    parent="$(dirname "$parent")"
+done
+PRIVATE="$ROOT/spear-private"
+[ ! -L "$PRIVATE" ] || die "spear-private must not be a symlink"
+mkdir -p "$PRIVATE"
+for dir in scripts rules.d skills benches; do
+    [ ! -L "$PRIVATE/$dir" ] || die "unexpected symlink: $PRIVATE/$dir"
+    mkdir -p "$PRIVATE/$dir"
+done
+[ ! -L "$PRIVATE/local.conf" ] || die "unexpected local.conf symlink"
+if [ ! -e "$PRIVATE/local.conf" ]; then
+    {
+        echo '# Trusted project settings. No credentials or personal paths.'
+        printf 'export SPEAR_BAKE=%q\n' "$BAKE"
+        [ -z "$NAME" ] || printf 'export SPEAR_PROJECT_NAME=%q\n' "$NAME"
+        echo '# Optional: export SPEAR_IMAGE=<explicit image reference>'
+    } > "$PRIVATE/local.conf"
+else
+    [ -z "$BAKE$NAME" ] || die "local.conf already exists; edit its settings explicitly"
+    echo "kept      $PRIVATE/local.conf"
+fi
+# Read the machine's registry, then project settings in the same order as
+# build-tiered. Never copy the machine configuration itself.
+if [ -r "$REPO/client/local.conf" ]; then
+    . "$REPO/client/local.conf"
+elif [ -r "$REPO/client/machine.env" ]; then
+    . "$REPO/client/machine.env"
+fi
+REGISTRY="${SPEAR_REGISTRY_IMAGE:-}"
+. "$HERE/common/image-project-config.sh"
+spear_image_project_config
+VERSION="$("$HERE/spearversion.sh")"
+TAG="$VERSION-$(spear_image_tier_suffix project)"
+# Only non-secret image names are generated.
+case "$REGISTRY" in *://*|*@*|*[[:space:]]*) die "invalid registry repository" ;; esac
+
+install_managed() {
+    local src="$1" dst="$2" mode="$3"
+    [ ! -L "$dst" ] || die "unexpected symlink: $dst"
+    if [ -e "$dst" ] && ! cmp -s "$src" "$dst" && [ "$REFRESH" = 0 ]; then
+        die "$dst differs; use --refresh to update the generated scripts"
+    fi
+    install -m "$mode" "$src" "$dst"
+    echo "installed $dst"
+}
+# Migrate the former flat layout only on an explicit refresh. Never
+# silently discard a conflicting file in the new scripts directory.
+for name in spear network_watch.py; do
+    old="$PRIVATE/$name"
+    new="$PRIVATE/scripts/$name"
+    [ ! -L "$old" ] && [ ! -L "$new" ] || die "unexpected script symlink: $name"
+    if [ -e "$old" ]; then
+        [ -f "$old" ] || die "not a regular file: $old"
+        [ "$REFRESH" = 1 ] || die "legacy script layout; run spear-init --refresh"
+        if [ -e "$new" ] && ! cmp -s "$old" "$new"; then
+            die "conflicting legacy and new scripts: $old and $new"
+        fi
+    fi
+done
+install_managed "$HERE/docker/spear" "$PRIVATE/scripts/spear" 755
+install_managed "$REPO/client/cli/network_watch.py" "$PRIVATE/scripts/network_watch.py" 644
+install_managed "$HERE/docker/project-env.sh" "$PRIVATE/env.sh" 644
+# Refresh image selection only; local.conf remains user-owned.
+[ ! -L "$PRIVATE/image.env" ] || die "unexpected image.env symlink"
+{
+    if [ -n "$IMAGE" ]; then
+        printf 'SPEAR_PROJECT_LOCAL_IMAGE=%q\n' "$IMAGE"
+        printf 'SPEAR_PROJECT_REGISTRY_IMAGE=%q\n' "$IMAGE"
+    else
+        printf 'SPEAR_PROJECT_LOCAL_IMAGE=%q\n' "spear:$TAG"
+        printf 'SPEAR_PROJECT_REGISTRY_IMAGE=%q\n' "${REGISTRY:+$REGISTRY:$TAG}"
+    fi
+} > "$PRIVATE/image.env"
+echo "wrote     $PRIVATE/image.env"
+# Only the two known generated legacy files are retired, after installation.
+for name in spear network_watch.py; do
+    if [ -f "$PRIVATE/$name" ]; then
+        rm -- "$PRIVATE/$name"
+        echo "migrated  $PRIVATE/$name -> scripts/$name"
+    fi
+done
+echo "Use: . spear-private/env.sh; spear [--pull]"

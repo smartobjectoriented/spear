@@ -10,7 +10,8 @@
 # at hand: the code it carries is removed first, so a module deleted since is
 # not left behind for an import to find.
 
-ARG CONTENT_IMAGE
+# Valid lint default; the build always supplies a runtime/content parent.
+ARG CONTENT_IMAGE=scratch
 FROM ${CONTENT_IMAGE}
 COPY --from=tools / /
 RUN cd /opt/spear/client && rm -rf agent cli context evidence harness models \

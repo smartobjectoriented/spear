@@ -4,7 +4,8 @@
 # Only scripts/ goes on PATH, not scripts/docker/. The latter holds a
 # build.sh, and a shell that has also sourced another tree's env.sh with a
 # build.sh of its own would then have two, the first one found winning. The
-# scripts in scripts/docker/ are reached through `spear-image` instead.
+# image commands in scripts/docker/ are reached through `spear-image`;
+# scripts/spear is the standalone launcher entry point.
 
 if [ ! -f "$PWD/env.sh" ] || [ ! -d "$PWD/scripts/docker" ]; then
 	echo "env.sh: source it from the SPEAR tree's root (. ./env.sh)" >&2

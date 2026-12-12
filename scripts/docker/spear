@@ -20,8 +20,8 @@
 #           [--build TAG]
 #           [-- harness args, e.g. --ask, --auto, --fresh]
 #
-#   --image     the image to run; default ghcr.io/smartobjectoriented/spear-reds
-#               at this release
+#   --image     override the configured image (project image when installed
+#               in spear-private, otherwise the release default)
 #   --pull      docker pull it first
 #   --reds      the inference host SPEAR talks to, as ssh names it; a tunnel
 #               is opened from this machine to its port (--port, default 8010)
@@ -86,7 +86,22 @@ set -e
 # script answers; from a copy of this file alone, the constant does.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-for conf in "$HERE/../../client/local.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf"; do
+# A project launcher lives in spear-private/scripts. Recognise the former
+# flat layout too, so distributed copies remain usable during migration.
+PROJECT_PRIVATE=""
+if [ "$(basename "$HERE")" = scripts ] && [ "$(basename "$(dirname "$HERE")")" = spear-private ] &&
+        [ -r "$HERE/../image.env" ] && [ -r "$HERE/../local.conf" ]; then
+    PROJECT_PRIVATE="$(cd "$HERE/.." && pwd -P)"
+elif [ "$(basename "$HERE")" = spear-private ] &&
+        [ -r "$HERE/image.env" ] && [ -r "$HERE/local.conf" ]; then
+    PROJECT_PRIVATE="$HERE"
+fi
+CONFIGS=()
+if [ -z "$PROJECT_PRIVATE" ]; then
+    CONFIGS+=("$HERE/../../client/local.conf")
+fi
+CONFIGS+=("${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf")
+for conf in "${CONFIGS[@]}"; do
     if [ -r "$conf" ]; then
         # shellcheck disable=SC1090
         . "$conf"
@@ -94,8 +109,27 @@ for conf in "$HERE/../../client/local.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/s
     fi
 done
 
+PROJECT_LOCAL_IMAGE=""
+PROJECT_REGISTRY_IMAGE=""
+PROJECT_IMAGE_OVERRIDE=""
+PROJECT_TREE=""
+if [ -n "$PROJECT_PRIVATE" ]; then
+    export SPEAR_PROJECT_ROOT="$(cd "$PROJECT_PRIVATE/.." && pwd -P)"
+    export SPEAR_PROJECT_CONFIG="$PROJECT_PRIVATE/local.conf"
+    . "$PROJECT_PRIVATE/image.env"
+    # Project identity takes precedence over a global default image. The
+    # personal configuration above still supplies inference and state.
+    unset SPEAR_IMAGE
+    . "$SPEAR_PROJECT_CONFIG"
+    PROJECT_IMAGE_OVERRIDE="${SPEAR_IMAGE:-}"
+    PROJECT_TREE="${SPEAR_PROJECT_TREE:-${SPEAR_BAKE%%,*}}"
+    PROJECT_LOCAL_IMAGE="$SPEAR_PROJECT_LOCAL_IMAGE"
+    PROJECT_REGISTRY_IMAGE="$SPEAR_PROJECT_REGISTRY_IMAGE"
+fi
+
 VERSION="$("$HERE/../spearversion.sh" 2>/dev/null || echo 0.4.0)"
-IMAGE="${SPEAR_IMAGE:-ghcr.io/smartobjectoriented/spear-reds:$VERSION-reds}"
+IMAGE="${SPEAR_IMAGE:-${PROJECT_REGISTRY_IMAGE:-${PROJECT_LOCAL_IMAGE:-ghcr.io/smartobjectoriented/spear-reds:$VERSION-reds}}}"
+IMAGE_EXPLICIT=0
 REDS_HOST="${REDS_HOST:-}"
 REDS_KEY="${SPEAR_REDS_KEY:-}"
 REDS_PORT="${REDS_PORT:-8010}"
@@ -121,7 +155,7 @@ die() { echo "spear: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --image)    IMAGE="$2"; shift 2 ;;
+        --image)    IMAGE="$2"; IMAGE_EXPLICIT=1; shift 2 ;;
         --pull)     PULL=1; shift ;;
         --reds)     REDS_HOST="$2"; PROVIDER=""; shift 2 ;;
         --key)      REDS_KEY="$2"; shift 2 ;;
@@ -218,7 +252,24 @@ fi
 [ -z "$SOURCE" ] || [ -d "$SOURCE/.git" ] || die "SPEAR_SOURCE is not a git checkout: '$SOURCE'"
 [ -n "$SOURCE" ] && SOURCE="$(readlink -f "$SOURCE")"
 
-[ "$PULL" = 1 ] && docker pull "$IMAGE"
+# A freshly built local image works before publication. Pulling explicitly
+# selects the registry and refreshes the same local alias for later starts.
+PROJECT_PULL_ALIAS=""
+if [ -n "$PROJECT_LOCAL_IMAGE" ] && [ -z "$PROJECT_IMAGE_OVERRIDE" ] && [ "$IMAGE_EXPLICIT" = 0 ]; then
+    if [ "$PULL" = 1 ]; then
+        [ -n "$PROJECT_REGISTRY_IMAGE" ] || die "no project registry configured; use --image or refresh spear-private"
+        IMAGE="$PROJECT_REGISTRY_IMAGE"
+        if [ "$PROJECT_LOCAL_IMAGE" != "$IMAGE" ]; then
+            PROJECT_PULL_ALIAS="$PROJECT_LOCAL_IMAGE"
+        fi
+    elif docker image inspect "$PROJECT_LOCAL_IMAGE" >/dev/null 2>&1; then
+        IMAGE="$PROJECT_LOCAL_IMAGE"
+    fi
+fi
+if [ "$PULL" = 1 ]; then
+    docker pull "$IMAGE"
+    [ -z "$PROJECT_PULL_ALIAS" ] || docker tag "$IMAGE" "$PROJECT_PULL_ALIAS"
+fi
 docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE here; add --pull, or docker login first"
 
 if [ -n "$BUILD" ]; then
@@ -234,7 +285,9 @@ if [ -n "$BUILD" ]; then
 
     # The container was started on another program than the image's own.
 
+    content_id="$(docker inspect -f '{{.Id}}' "$NAME")"
     docker commit --change 'ENTRYPOINT ["/opt/spear/entrypoint.sh"]' --change 'CMD []' \
+        --change "LABEL spear.content=sha256:$content_id" \
         --change 'USER root' "$NAME" "$BUILD" >/dev/null
     docker rm "$NAME" >/dev/null
     echo "built $BUILD"
@@ -370,7 +423,12 @@ EOF
 # the resolved checkout is asked where its own client/cli/network_watch.py is.
 
 resolve_watch_py() {
-    local cand="$HERE/../../client/cli/network_watch.py"
+    local cand="$HERE/network_watch.py"
+    if [ -f "$cand" ]; then
+        readlink -f "$cand"
+        return 0
+    fi
+    cand="$HERE/../../client/cli/network_watch.py"
 
     if [ -f "$cand" ]; then
         readlink -f "$cand"
@@ -564,6 +622,21 @@ elif [ -n "$TREE" ]; then
     BINDS+=(-v "$PWD:/corpora/$rel")
     WORKDIR="/corpora/$rel"
     LAUNCH_ROOT="$WORKDIR"
+elif [ -n "$PROJECT_TREE" ] && [ -n "${SPEAR_PROJECT_ROOT:-}" ] && \
+        { [ "$PWD" = "$SPEAR_PROJECT_ROOT" ] || [ "${PWD#"$SPEAR_PROJECT_ROOT"/}" != "$PWD" ]; }; then
+    rel=""
+    while read -r name path; do
+        if [ "$name" = "$PROJECT_TREE" ]; then rel="$path"; fi
+    done <<< "$REGISTRY"
+    [ -n "$rel" ] || die "the image has no project corpus '$PROJECT_TREE' (--list names them)"
+    BINDS+=(-v "$SPEAR_PROJECT_ROOT:/corpora/$rel")
+    WORKDIR="/corpora/$rel${PWD#"$SPEAR_PROJECT_ROOT"}"
+    LAUNCH_ROOT="/corpora/$rel"
+elif [ -n "$PROJECT_PRIVATE" ] && { [ "$PWD" = "$SPEAR_PROJECT_ROOT" ] ||
+        [ "${PWD#"$SPEAR_PROJECT_ROOT"/}" != "$PWD" ]; }; then
+    BINDS+=(-v "$SPEAR_PROJECT_ROOT:$SPEAR_PROJECT_ROOT")
+    WORKDIR="$PWD"
+    LAUNCH_ROOT="$SPEAR_PROJECT_ROOT"
 elif [ -n "$SOURCE" ] && { [ "$PWD" = "$SOURCE" ] || [ "${PWD#"$SOURCE"/}" != "$PWD" ]; }; then
     WORKDIR="$SOURCE_AT${PWD#"$SOURCE"}"
     LAUNCH_ROOT="$SOURCE_AT"
@@ -615,6 +688,14 @@ done
 
 ENVS=()
 
+# Local project resources are an overlay, not a replacement for the common
+# rules/skills/benches shipped in the selected image.
+if [ -n "$PROJECT_PRIVATE" ] && [ -z "$CORPUS" ] && [ -z "$TREE" ] &&
+        { [ "$PWD" = "$SPEAR_PROJECT_ROOT" ] ||
+          [ "${PWD#"$SPEAR_PROJECT_ROOT"/}" != "$PWD" ]; }; then
+    ENVS+=(-e "SPEAR_PROJECT_PRIVATE=$LAUNCH_ROOT/spear-private")
+fi
+
 if [ -n "$TOOLPATH" ]; then
     IMAGE_PATH="$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE" \
                   | sed -n 's/^PATH=//p')"
@@ -658,26 +739,28 @@ MEMORY="${SPEAR_CONTAINER_MEMORY:-$(awk '/^MemTotal:/ { printf "%dm", $2 * 3 / 4
 # every start, long enough for chromadb to give up waiting. A named volume
 # holds it instead, filled from the image once and reused while its content
 # stays the same -- the content image the code was laid on (spear.content),
-# so a new harness alone keeps the volume; volumes of earlier images are
-# removed when not in use.
+# so a new harness alone keeps the volume; base and project volumes have separate identities.
 
 INDEX=()
-SHIPPED="$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE" 2>/dev/null \
-    | sed -n 's/^SPEAR_SHIPPED_DB_PATH=//p')"
+IMAGE_ENV="$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE")"
+CONTENT="$(docker image inspect -f '{{ index .Config.Labels "spear.content" }}' "$IMAGE")"
+[ -n "$CONTENT" ] || CONTENT="$(docker image inspect -f '{{.Id}}' "$IMAGE")"
+BASE_CONTENT="$(docker image inspect -f '{{ index .Config.Labels "spear.index.base" }}' "$IMAGE")"
+[ -n "$BASE_CONTENT" ] || BASE_CONTENT="$CONTENT"
 
-if [ -n "$SHIPPED" ]; then
-    CONTENT="$(docker image inspect -f '{{ index .Config.Labels "spear.content" }}' "$IMAGE")"
-    [ -n "$CONTENT" ] || CONTENT="$(docker image inspect -f '{{.Id}}' "$IMAGE")"
-    VOLUME="spear-index-$(printf '%s' "$CONTENT" | cut -d: -f2 | cut -c1-12)"
+mount_index() {
+    local path="$1" identity="$2" volume
+    [ -n "$path" ] || return 0
+    volume="spear-index-$(printf '%s' "$identity" | cut -d: -f2 | cut -c1-12)"
+    docker volume inspect "$volume" >/dev/null 2>&1 \
+        || echo "spear: copying the image's index into the volume $volume, once" >&2
+    INDEX+=(-v "$volume:$path")
+}
 
-    for old in $(docker volume ls -q --filter name=spear-index-); do
-        [ "$old" = "$VOLUME" ] || docker volume rm "$old" >/dev/null 2>&1 || true
-    done
+mount_index "$(printf '%s\n' "$IMAGE_ENV" | sed -n 's/^SPEAR_SHIPPED_DB_PATH=//p')" "$BASE_CONTENT"
+mount_index "$(printf '%s\n' "$IMAGE_ENV" | sed -n 's/^SPEAR_PROJECT_DB_PATH=//p')" "$CONTENT"
+# Do not delete other projects' or base volumes when switching images.
 
-    docker volume inspect "$VOLUME" >/dev/null 2>&1 \
-        || echo "spear: copying the image's index into the volume $VOLUME, once" >&2
-    INDEX=(-v "$VOLUME:$SHIPPED")
-fi
 
 # The three --security-opt are what bubblewrap, the harness's sandbox, needs
 # to start inside a container; without them it refuses every command.

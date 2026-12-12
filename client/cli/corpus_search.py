@@ -7,7 +7,7 @@ import hashlib
 import subprocess
 from retrieval import embedding
 from cli import session_workspace
-from cli.chat_settings import APP_DIR, DB_PATH, SHIPPED_DB_PATH
+from cli.chat_settings import APP_DIR, DB_PATH, SHIPPED_DB_PATH, PROJECT_DB_PATH
 from cli.corpus_registry import corpora_below, load_projects
 from cli.terminal_ui import C_DIM, C_RST, C_WARN
 
@@ -617,35 +617,43 @@ def _db():
 
     own = chromadb.PersistentClient(path=DB_PATH)
 
-    if (SHIPPED_DB_PATH and os.path.isdir(SHIPPED_DB_PATH)
-            and os.path.realpath(SHIPPED_DB_PATH) != os.path.realpath(DB_PATH)):
-        return LayeredIndex(own, chromadb.PersistentClient(path=SHIPPED_DB_PATH))
-
-    return own
+    shipped = []
+    seen = {os.path.realpath(DB_PATH)}
+    for path in (PROJECT_DB_PATH, SHIPPED_DB_PATH):
+        if path and os.path.isfile(os.path.join(path, "chroma.sqlite3")):
+            resolved = os.path.realpath(path)
+            if resolved not in seen:
+                shipped.append(chromadb.PersistentClient(path=path))
+                seen.add(resolved)
+    return LayeredIndex(own, *shipped) if shipped else own
 
 
 class LayeredIndex:
-    """The user's index over the one an image ships.
+    """Personal index over zero or more shipped indexes, in priority order.
 
-    A collection is looked up in the user's first, so a corpus indexed again
-    by the user answers from that; everything that writes goes to the user's.
+    Only a missing collection falls through; a broken store is not silently
+    mistaken for a missing collection. All mutation methods target personal.
     """
 
-    def __init__(self, own, shipped):
+    def __init__(self, own, *shipped):
         self._own, self._shipped = own, shipped
 
     def get_collection(self, name, **kwargs):
-        try:
-            return self._own.get_collection(name, **kwargs)
-        except Exception:
-            return self._shipped.get_collection(name, **kwargs)
+        from chromadb.errors import NotFoundError
+        clients = (self._own, *self._shipped)
+        for client in clients[:-1]:
+            try:
+                return client.get_collection(name, **kwargs)
+            except NotFoundError:
+                pass
+        return clients[-1].get_collection(name, **kwargs)
 
     def list_collections(self):
-        mine = list(self._own.list_collections())
-        names = {collection.name for collection in mine}
-
-        return mine + [collection for collection in self._shipped.list_collections()
-                       if collection.name not in names]
+        found = {}
+        for client in (self._own, *self._shipped):
+            for collection in client.list_collections():
+                found.setdefault(collection.name, collection)
+        return list(found.values())
 
     def __getattr__(self, name):
         return getattr(self._own, name)

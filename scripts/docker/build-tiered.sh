@@ -316,28 +316,25 @@ project)
 
     "$HERE/gen-registry.py" --profile private || echo "   (some corpora skipped)" >&2
 
-    # Dockerfile.project COPIES this index over the base's, replacing it rather
-    # than merging -- so when the project bakes corpora the staged index must
-    # carry the base's commons too, or they lose their retrieval. With nothing
-    # to bake it stays empty and the base's index is kept untouched.
-    ALLBAKE=""
-    [ -n "$BAKE" ] && ALLBAKE="${COMMONS:+$COMMONS,}$BAKE"
+    # Keep the base's immutable index layer; export only the project delta.
     IDX="${SPEAR_INDEX_DIR:-$APP/chromadb}"
-    if [ -d "$IDX" ] && [ -n "$ALLBAKE" ]; then
-        "$HERE/stage-index.py" --bake "$ALLBAKE" --index "$IDX" "$STAGE/index"
+    if [ -d "$IDX" ] && [ -n "$BAKE" ]; then
+        "$HERE/stage-index.py" --bake "$BAKE" --index "$IDX" "$STAGE/index"
     else
         mkdir -p "$STAGE/index"
     fi
+
+    # Read the actual parent registry. It may have been built on another host.
+    docker run --rm --entrypoint cat "$FROM_BASE-content" /opt/spear/client/projects.json > "$STAGE/base-registry.json"
+    BASE_CONTENT_ID="$(docker image inspect -f '{{.Id}}' "$FROM_BASE-content")"
+    [ -n "$BASE_CONTENT_ID" ] || die "cannot identify base content"
 
     CONTENT=()
     for t in "${TREES[@]}"; do [ -d "$t" ] && CONTENT+=(--tree "$t") || die "not a directory: $t"; done
     "$HERE/stage-content.py" --bake "$BAKE" "${CONTENT[@]}" "$STAGE/content"
 
-    if [ -n "$BAKE" ]; then
-        "$HERE/stage-corpora.py" --bake "$BAKE" --restrict-registry "$STAGE/baked" || true
-    else
-        mkdir -p "$STAGE/baked"
-    fi
+    "$HERE/stage-corpora.py" --bake "$BAKE" --restrict-registry \
+        --inherit-registry "$STAGE/base-registry.json" "$STAGE/baked" || die "project corpus staging failed"
 
     # The project's own standards: a licensed document it is entitled to
     # (--licensed), from its own store (--standards), appended over the base's.
@@ -366,6 +363,7 @@ project)
         --build-context "standards=$STAGE/standards" \
         --build-context "manifest=$STAGE/manifest" \
         --label "$LABEL.profile=project" \
+        --label "$LABEL.index.base=$BASE_CONTENT_ID" \
         --label "$LABEL.entity=$ENTITY" \
         --label "$LABEL.built=$(date -Iseconds)" \
         --label "$LABEL.redistributable=false" \

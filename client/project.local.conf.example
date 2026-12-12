@@ -1,4 +1,5 @@
-# Copy to <project>/spear-private/local.conf on a trusted build host.
+# Created by spear-init at a trusted project root, or copied manually.
+# Use spear-init --refresh to refresh launch files without replacing this file.
 # This is shell configuration, layered over SPEAR's client/local.conf
 # for project builds. Keep credentials and machine-specific paths out of Git.
 #
@@ -23,3 +24,8 @@ export SPEAR_BAKE=my-project,my-project-linux
 
 # Keep SPEAR_COMMONS, SPEAR_REGISTRY_IMAGE, entity registry variables and
 # SPEAR_SHARE_DIR in the machine's client/local.conf.
+
+# Optional main corpus when the first SPEAR_BAKE entry is not the project root:
+#export SPEAR_PROJECT_TREE=my-project
+# Optional explicit runtime image override:
+#export SPEAR_IMAGE=registry.example/spear:0.4.0-project-my-project

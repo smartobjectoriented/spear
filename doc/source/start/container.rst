@@ -108,9 +108,80 @@ Project-specific configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The machine's ``client/local.conf`` keeps the shared settings, including
-``SPEAR_COMMONS``, the registry and archive directory. Copy
-``client/project.local.conf.example`` to ``spear-private/local.conf`` in a
-trusted project checkout. Project builds locate the nearest such file
+``SPEAR_COMMONS``, the registry and archive directory. From a trusted
+project root, the maintainer runs:
+
+.. code-block:: sh
+
+   spear-init --bake opencn-ng,opencn-ng-linux,opencn-usr
+   # For an existing spear-private/local.conf:
+   spear-init --refresh
+
+The alias ``spear-image init-project`` accepts the same options. The
+initializer creates ``spear-private`` with ``local.conf``, content
+directories, ``env.sh``, the standalone ``scripts/spear`` launcher, its
+``scripts/network_watch.py`` and generated ``image.env``. Existing
+configuration and content are preserved. ``--refresh`` updates the
+generated launch files and migrates the former flat script layout;
+conflicting copies are refused. The environment entry point stays at
+the project-private root; the registry reference and local tag follow the maintainer's
+configuration. No personal credentials are copied. Distribute those files
+with the project (only non-secret project settings).
+
+A colleague needs Docker, the project checkout and access to the registry
+and inference endpoint, not the SPEAR source checkout:
+
+.. code-block:: sh
+
+   . spear-private/env.sh
+   spear --pull
+
+Subsequent ``spear`` starts use the local image alias. Personal inference
+settings remain in ``~/.config/spear/local.conf``. The first corpus in
+``SPEAR_BAKE`` identifies the project root; override it with
+``SPEAR_PROJECT_TREE`` if needed. ``--image`` overrides the generated
+image selection.
+
+Starting a new project without a SPEAR checkout
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A BASE image contains the common REDS resources and the standalone
+initialization kit under ``/opt/spear/bootstrap``. A colleague with Docker
+and registry access can initialize a new project directly from that image:
+
+.. code-block:: sh
+
+   cd /path/to/new-project
+   IMAGE=registry.example/spear:0.4.0-base
+   docker pull "$IMAGE"
+   docker run --rm --user "$(id -u):$(id -g)" \
+       -v "$PWD:/project" -w /project \
+       --entrypoint /opt/spear/bootstrap/scripts/spear-init \
+       "$IMAGE" --image "$IMAGE"
+   . spear-private/env.sh
+   spear
+
+The initializer runs without Docker access inside the container and writes
+only the mounted project. The generated image reference points to the BASE
+image, not a project image that does not yet exist. Personal inference
+credentials remain in the host configuration. Register and index new
+corpora using the usual SPEAR commands; the initial directory is not
+itself a prebuilt index. Local rules, skills and benches overlay the
+image's resources at chat startup; restart spear-chat after changing them.
+
+The same kit is carried by PROJECT images. For an existing project,
+distribute its actual ``spear-private`` directory alongside the matching
+project image. This directory is the editable project source of truth.
+The image contains the selected, staged resources, not necessarily every
+file of the original private tree. Running the kit against a PROJECT
+image can create or refresh launch files, but cannot recover omitted
+project-specific files. Do not package machine-local credentials or
+arbitrary private files into an image merely to reconstruct that directory.
+
+The kit is part of the CODE layer. Adding or updating it requires a code
+refresh of the published base and project images, not rebuilding indexes.
+
+Project builds locate the nearest such file
 from the current directory, including subdirectories, and source it after
 the machine settings. The project's private tree is selected automatically
 and explicit build flags take precedence. The file is trusted Bash code.
@@ -123,6 +194,24 @@ For example, OpenCN-NG can use:
    export SPEAR_BAKE=opencn-ng,opencn-ng-linux,opencn-usr
    # Optional distinct project image identity:
    #export SPEAR_PROJECT_NAME=opencn-ng
+
+The base and project indexes are separate physical Chroma stores.
+A project build exports only its own selected collections and inherits
+the base's registry and index. At runtime collection lookup prefers the
+personal store, then the project, then the base; the existing ranking
+fusion operates across all available corpora. Old single-store images
+remain readable. The launcher uses separate content-keyed Docker volumes,
+so code-only updates and project switches do not copy the base index again
+or delete other projects' volumes.
+
+Index staging uses the local Chroma 1.5.x SQLite/HNSW schema (migration
+versions checked explicitly). It copies only selected database rows and
+vector segment directories, rebuilds their text-search indexes, and never
+opens the source with Chroma or recomputes embeddings. Stop index writers
+before building; an active journal/WAL or a changed source is refused.
+Unknown schemas fail closed rather than exporting unrelated data.
+Progress is printed during the expensive export phases. An existing base
+can be reused; only the project image must be rebuilt to adopt the split.
 
 From that checkout, run ``spear-image build project`` or
 ``spear-image update project``. Corpora must already be registered and

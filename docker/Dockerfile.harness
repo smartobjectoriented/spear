@@ -150,7 +150,16 @@ COPY deploy/ $APP/deploy/
 # Both live in the repo, not in client/, so they come from the `repo` context.
 
 COPY --chmod=0755 --from=repo scripts/docker/spear /opt/spear/spear
+# A base recipient can initialise a new project without the source checkout.
+# Keep the kit's relative layout identical to the maintainer's scripts.
+COPY --chmod=0755 --from=repo scripts/spear-init scripts/spearversion.sh /opt/spear/bootstrap/scripts/
+COPY --from=repo scripts/common/image-project-config.sh /opt/spear/bootstrap/scripts/common/
+COPY --chmod=0755 --from=repo scripts/docker/spear /opt/spear/bootstrap/scripts/docker/spear
+COPY --from=repo scripts/docker/project-env.sh /opt/spear/bootstrap/scripts/docker/project-env.sh
+COPY --from=repo client/cli/network_watch.py /opt/spear/bootstrap/client/cli/network_watch.py
+COPY --from=repo docker/bootstrap-kit /opt/spear/bootstrap/.bootstrap-kit
 COPY --chmod=0755 --from=repo docker/entrypoint.sh /opt/spear/entrypoint.sh
+COPY --from=repo docker/project-content.sh /opt/spear/project-content.sh
 COPY --chmod=0755 --from=repo docker/spear-mcp /usr/local/bin/spear-mcp
 COPY --chmod=0755 --from=repo docker/spear-claude-export /usr/local/bin/spear-claude-export
 

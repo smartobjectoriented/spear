@@ -172,6 +172,7 @@ def main() -> int:
     ap.add_argument("--restrict-registry", action="store_true",
                     help="drop from the image registry every corpus that was "
                          "neither baked nor carried by the repository itself")
+    ap.add_argument("--inherit-registry", type=pathlib.Path, help="registry carried by the base image")
     ap.add_argument("out")
     args = ap.parse_args()
 
@@ -183,7 +184,7 @@ def main() -> int:
 
     wanted = [n for n in args.bake.split(",") if n.strip()]
 
-    if not wanted:
+    if not wanted and not args.inherit_registry:
         print("   corpora  (none baked — the container expects them mounted)")
         return 0
 
@@ -230,8 +231,10 @@ def main() -> int:
         keep = set(wanted) | {
             n for n, spec in image.items()
             if str(spec.get("path", "")).startswith(FROM_REPO)}
+        inherited = json.loads(args.inherit_registry.read_text()) if args.inherit_registry else {}
+        kept = {**inherited, **{n: spec for n, spec in image.items() if n in keep}}
+        keep = set(kept)
         dropped = sorted(set(image) - keep)
-        kept = {n: spec for n, spec in image.items() if n in keep}
 
         # A federation may not name what the image does not carry.
         for spec in kept.values():

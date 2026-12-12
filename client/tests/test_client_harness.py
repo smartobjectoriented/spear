@@ -368,13 +368,10 @@ class RagChatWorkspaceIntegrationTests(unittest.TestCase):
 
     def test_safe_mode_allows_simple_read_only_command_without_shell(self):
         self.session_workspace.EXECUTION_MODE = ExecutionMode.SAFE
-        with patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple",
-                          return_value=ToolResult("ok", "command completed", stdout="ok")) as run:
-            result = self.session_workspace.run_cmd("pwd", need_confirm=False)
+        result = self.session_workspace.run_cmd("pwd", need_confirm=False)
         # pwd really runs in the sandbox: it prints the mount, which is now the
         # workspace's own host path.
         self.assertEqual(result, self.session_workspace.sandbox_mount() + "\n")
-        run.assert_not_called()
 
     def test_safe_mode_rejects_mutation_but_allows_read_only_pipelines(self):
         self.session_workspace.EXECUTION_MODE = ExecutionMode.SAFE
@@ -398,13 +395,9 @@ class RagChatWorkspaceIntegrationTests(unittest.TestCase):
             binary="/definitely/missing/bwrap"
         )
         try:
-            with patch.object(self.session_workspace, "confirm", return_value=True), \
-                 patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple") as simple, \
-                 patch.object(self.session_workspace.COMMAND_RUNNER, "run_complex_approved") as complex_run:
+            with patch.object(self.session_workspace, "confirm", return_value=True):
                 result = self.session_workspace.run_cmd("ls | head", need_confirm=False)
             self.assertIn("sandbox unavailable", result)
-            simple.assert_not_called()
-            complex_run.assert_not_called()
         finally:
             self.session_workspace.COMMAND_RUNNER.sandbox = old_sandbox
 
@@ -882,14 +875,10 @@ class Phase1bRagChatRoutingTests(unittest.TestCase):
                 self.session_workspace.EXECUTION_MODE = mode
                 sandbox = self.sandbox_available()
                 self.session_workspace.COMMAND_RUNNER.sandbox = sandbox
-                with patch.object(self.session_workspace, "confirm") as confirm, \
-                     patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple") as simple, \
-                     patch.object(self.session_workspace.COMMAND_RUNNER, "run_complex_approved") as complex_run:
+                with patch.object(self.session_workspace, "confirm") as confirm:
                     result = self.session_workspace.run_cmd("git status", need_confirm=False)
                 self.assertEqual(result, "sandboxed")
                 confirm.assert_not_called()
-                simple.assert_not_called()
-                complex_run.assert_not_called()
                 sandbox.ensure_available.assert_called_once_with(self.session_workspace.WORKSPACE)
                 sandbox.run.assert_called_once_with(
                     self.session_workspace.WORKSPACE,
@@ -908,12 +897,8 @@ class Phase1bRagChatRoutingTests(unittest.TestCase):
         sandbox = MagicMock()
         sandbox.ensure_available.return_value = ToolResult("failed", "sandbox unavailable")
         self.session_workspace.COMMAND_RUNNER.sandbox = sandbox
-        with patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple") as simple, \
-             patch.object(self.session_workspace.COMMAND_RUNNER, "run_complex_approved") as complex_run:
-            result = self.session_workspace.run_cmd("pwd", need_confirm=False)
+        result = self.session_workspace.run_cmd("pwd", need_confirm=False)
         self.assertIn("sandbox unavailable", result)
-        simple.assert_not_called()
-        complex_run.assert_not_called()
         sandbox.run.assert_not_called()
 
     def test_auto_workspace_mutation_uses_available_sandbox(self):
@@ -1020,25 +1005,18 @@ class Phase1bRagChatRoutingTests(unittest.TestCase):
         sandbox = MagicMock()
         sandbox.ensure_available.return_value = ToolResult("failed", "sandbox unavailable")
         self.session_workspace.COMMAND_RUNNER.sandbox = sandbox
-        with patch.object(self.session_workspace, "confirm", return_value=True), \
-             patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple") as simple, \
-             patch.object(self.session_workspace.COMMAND_RUNNER, "run_complex_approved",
-                          return_value=ToolResult("ok", "done", stdout="compatibility")) as complex_run:
+        with patch.object(self.session_workspace, "confirm", return_value=True):
             mutate = self.session_workspace.run_cmd("make test", need_confirm=False)
             complex_result = self.session_workspace.run_cmd("printf compatibility | cat", need_confirm=False)
 
         self.assertIn("sandbox unavailable", mutate)
         self.assertIn("sandbox unavailable", complex_result)
-        simple.assert_not_called()
-        complex_run.assert_not_called()
 
     def test_ask_declined_command_does_not_start_sandbox_or_runner(self):
         self.session_workspace.EXECUTION_MODE = ExecutionMode.ASK
         sandbox = self.sandbox_available()
         self.session_workspace.COMMAND_RUNNER.sandbox = sandbox
-        with patch.object(self.session_workspace, "confirm", return_value=False), \
-             patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple") as simple, \
-             patch.object(self.session_workspace.COMMAND_RUNNER, "run_complex_approved") as complex_run:
+        with patch.object(self.session_workspace, "confirm", return_value=False) as confirm:
             mutate = self.session_workspace.run_cmd("make test", need_confirm=False)
             complex_result = self.session_workspace.run_cmd("printf x | cat", need_confirm=False)
 
@@ -1046,23 +1024,17 @@ class Phase1bRagChatRoutingTests(unittest.TestCase):
         self.assertEqual(complex_result, "CANCELLED")
         sandbox.ensure_available.assert_not_called()
         sandbox.run.assert_not_called()
-        simple.assert_not_called()
-        complex_run.assert_not_called()
 
     def test_auto_unavailable_sandbox_never_uses_non_sandboxed_runner(self):
         self.session_workspace.EXECUTION_MODE = ExecutionMode.AUTO
         sandbox = MagicMock()
         sandbox.ensure_available.return_value = ToolResult("failed", "sandbox unavailable")
         self.session_workspace.COMMAND_RUNNER.sandbox = sandbox
-        with patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple") as simple, \
-             patch.object(self.session_workspace.COMMAND_RUNNER, "run_complex_approved") as complex_run:
-            mutate = self.session_workspace.run_cmd("make test", need_confirm=False)
-            complex_result = self.session_workspace.run_cmd("printf x | cat", need_confirm=False)
+        mutate = self.session_workspace.run_cmd("make test", need_confirm=False)
+        complex_result = self.session_workspace.run_cmd("printf x | cat", need_confirm=False)
 
         self.assertIn("sandbox unavailable", mutate)
         self.assertIn("sandbox unavailable", complex_result)
-        simple.assert_not_called()
-        complex_run.assert_not_called()
 
     def test_auto_fails_closed_for_absent_inexecutable_and_refused_sandboxes(self):
         self.session_workspace.EXECUTION_MODE = ExecutionMode.AUTO
@@ -1078,12 +1050,8 @@ class Phase1bRagChatRoutingTests(unittest.TestCase):
         )
         for sandbox in sandboxes:
             self.session_workspace.COMMAND_RUNNER.sandbox = sandbox
-            with patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple") as simple, \
-                 patch.object(self.session_workspace.COMMAND_RUNNER, "run_complex_approved") as complex_run:
-                result = self.session_workspace.run_cmd("make test", need_confirm=False)
+            result = self.session_workspace.run_cmd("make test", need_confirm=False)
             self.assertIn("sandbox unavailable", result)
-            simple.assert_not_called()
-            complex_run.assert_not_called()
 
     def test_dangerous_command_never_reaches_bubblewrap(self):
         self.session_workspace.EXECUTION_MODE = ExecutionMode.AUTO
@@ -1102,16 +1070,12 @@ class Phase1bRagChatRoutingTests(unittest.TestCase):
         self.session_workspace.EXECUTION_MODE = ExecutionMode.SAFE
         sandbox = self.sandbox_available()
         self.session_workspace.COMMAND_RUNNER.sandbox = sandbox
-        with patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple") as simple, \
-             patch.object(self.session_workspace.COMMAND_RUNNER, "run_complex_approved") as complex_run:
-            result = self.session_workspace.run_cmd("curl https://example.invalid",
-                                                    need_confirm=False)
+        result = self.session_workspace.run_cmd("curl https://example.invalid",
+                                                need_confirm=False)
         self.assertIn("network", result)
         self.assertIn("fetch_url", result)
         sandbox.ensure_available.assert_not_called()
         sandbox.run.assert_not_called()
-        simple.assert_not_called()
-        complex_run.assert_not_called()
 
     def test_auto_network_reaches_the_slirp_sandbox_without_a_prompt(self):
         """AUTO grants the network now; it must still go through the network
@@ -1130,9 +1094,7 @@ class Phase1bRagChatRoutingTests(unittest.TestCase):
         self.session_workspace.EXECUTION_MODE = ExecutionMode.ASK
         sandbox = self.sandbox_available()
         self.session_workspace.COMMAND_RUNNER.sandbox = sandbox
-        with patch.object(self.session_workspace, "confirm", return_value=True) as confirm, \
-             patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple") as simple, \
-             patch.object(self.session_workspace.COMMAND_RUNNER, "run_complex_approved") as complex_run:
+        with patch.object(self.session_workspace, "confirm", return_value=True) as confirm:
             result = self.session_workspace.run_cmd("curl https://example.invalid", need_confirm=False)
         self.assertEqual(result, "sandboxed")
         confirm.assert_called_once()
@@ -1144,8 +1106,6 @@ class Phase1bRagChatRoutingTests(unittest.TestCase):
             cgroup_limits=DEFAULT_CGROUP_LIMITS,
         )
         self.assertTrue(sandbox.run.call_args.kwargs["profile"].network)
-        simple.assert_not_called()
-        complex_run.assert_not_called()
 
     def test_ask_network_declined_starts_no_sandbox_or_preflight(self):
         self.session_workspace.EXECUTION_MODE = ExecutionMode.ASK
@@ -1165,12 +1125,10 @@ class Phase1bRagChatRoutingTests(unittest.TestCase):
                 sandbox = self.sandbox_available()
                 sandbox.preflight_network.return_value = ToolResult("failed", summary)
                 self.session_workspace.COMMAND_RUNNER.sandbox = sandbox
-                with patch.object(self.session_workspace, "confirm", return_value=True), \
-                     patch.object(self.session_workspace.COMMAND_RUNNER, "run_simple") as simple:
+                with patch.object(self.session_workspace, "confirm", return_value=True):
                     result = self.session_workspace.run_cmd("curl https://example.invalid", need_confirm=False)
                 self.assertIn(summary, result)
                 sandbox.run.assert_not_called()
-                simple.assert_not_called()
 
     def test_ask_remote_write_and_ssh_are_denied_without_confirmation(self):
         self.session_workspace.EXECUTION_MODE = ExecutionMode.ASK

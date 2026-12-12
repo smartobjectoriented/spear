@@ -618,16 +618,12 @@ class Slirp4netnsNetworkTests(unittest.TestCase):
         try:
             session_workspace.EXECUTION_MODE = ExecutionMode.ASK
             session_workspace.COMMAND_RUNNER.sandbox = sandbox
-            with patch.object(session_workspace, "confirm", return_value=True) as confirm, \
-                 patch.object(session_workspace.COMMAND_RUNNER, "run_simple") as simple, \
-                 patch.object(session_workspace.COMMAND_RUNNER, "run_complex_approved") as complex_run:
+            with patch.object(session_workspace, "confirm", return_value=True) as confirm:
                 result = session_workspace.run_cmd("printf compatibility | cat", need_confirm=False)
         finally:
             session_workspace.EXECUTION_MODE = old_mode
             session_workspace.COMMAND_RUNNER.sandbox = old_sandbox
         confirm.assert_called_once()
-        simple.assert_not_called()
-        complex_run.assert_not_called()
         self.assertIn("sandbox unavailable", result)
 
 

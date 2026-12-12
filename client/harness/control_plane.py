@@ -112,7 +112,7 @@ class SpearHost:
                  resolve: Callable, write: Callable, delete: Callable,
                  run: Callable, record: Callable, collation_locale: str | None = None,
                  capabilities=None, knowledge=None, authorization_state=None,
-                 status=None, web=None):
+                 status=None, web=None, execute_tool=None):
         self.workspace_root = workspace_root
         # What decides whether a refused capability could be granted now: the
         # session's mode and the turn's own limit. The core stops a turn that
@@ -137,6 +137,11 @@ class SpearHost:
         self._run = run
         self._record = record
         self._web = web
+        # The optional execution port (agent.host.ToolExecutingHost): when
+        # set, dispatch.execute delegates the whole call to it instead of the
+        # authorize-then-handler path. Prepared seam only -- nothing wires it
+        # to the router yet.
+        self._execute_tool = execute_tool
         # The core's terminal session as its results show it (agent/tools.py
         # terminal_from_outcome): `cwd`, where a command without workdir
         # starts, and `last`, where the last command finished. A command's
@@ -147,6 +152,28 @@ class SpearHost:
 
     def authorization_state(self):
         return self._authorization_state() if self._authorization_state else None
+
+    def execute_tool(self, host, state, call_id, name, arguments, available):
+        """The prepared execution port (agent.host.ToolExecutingHost).
+
+        The class-level method is only a sentinel: ``__getattribute__`` hides
+        it whenever no port was supplied at construction, so ``getattr`` in
+        ``dispatch.execute`` finds nothing and the legacy authorize-then-
+        handler path keeps running. That is what makes the seam optional --
+        and inert -- until the router migration supplies a callback.
+        """
+        if self._execute_tool is None:
+            raise RuntimeError("no execution port configured on this host")
+
+        return self._execute_tool(host, state, call_id, name, arguments, available)
+
+    def __getattribute__(self, name):
+        if name == "execute_tool" and \
+                object.__getattribute__(self, "__dict__").get("_execute_tool") is None:
+            raise AttributeError(
+                f"{type(self).__name__!r} object has no attribute {name!r}")
+
+        return object.__getattribute__(self, name)
 
     @staticmethod
     def _short(message: str) -> str:

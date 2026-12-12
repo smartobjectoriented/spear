@@ -38,6 +38,66 @@ tree.
 
 The Web pair is shared, with a read-only schema on the coding path. The coding core never sees a normative tool.
 
+Registry identity and execution views
+=====================================
+
+A registered tool is identified internally by the pair ``(name, toolset)``.
+The name is the model-visible function name; the toolset is an internal
+execution namespace carried by ``ToolSpec`` and is never sent to the model.
+The default toolset preserves existing callers. Two views may therefore
+register the same function name with different handlers without colliding.
+``get()``, ``handler()``, ``list_specs()`` and model-definition rendering
+select one exact toolset; lookup never falls back to another namespace.
+
+The coding view now selects its declarations from the ``coding`` toolset;
+the normative/native view continues to select ``default``. This is where
+same-name contracts such as native and Hermes-shaped ``write_file`` remain
+distinct. ``coding_host`` asks ``ToolRouter.authorize(..., toolset="coding")``
+to apply the same role, scope, mode and mutation gates to the coding schema.
+
+For shared names, the coding registry retains the native validation schema
+while ``ToolExposurePolicy`` projects the Hermes-compatible model schema.
+This keeps validation-only policy fields (for example ``scope_reason`` or
+the legacy Web ``save_as``) available to the gate without changing what the
+coding model is offered.
+
+Execution is intentionally still performed by ``agent/dispatch.py`` and its
+Hermes-compatible handlers. That path produces ``ToolRecord`` with the exact
+arguments, command, observed effects and result text consumed by evidence,
+training and replay. Moving execution itself behind ``ToolRouter.execute()``
+requires a separate result-contract migration; it is not implied by the
+registry and authorization change.
+
+The next migration step has a tested, typed ``envelope_to_record`` adapter in
+``cli/tool_routing.py``. It projects the router's model-visible
+``model_content``, status, exit code, read/affected paths and metadata into
+``ToolRecord``. It is not yet called by the live coding dispatch path:
+``agent/dispatch.py`` remains authoritative until command execution,
+preflight ordering, repeat policy and result parity are migrated together.
+Coding specs reserve a 120k-character model/result budget (above the current
+Hermes tool output caps) and do not store large outputs by reference, so the
+future adapter can preserve the exact string shown to the model.
+
+.. _host-execution-port:
+
+The optional host execution port
+================================
+
+``dispatch.execute`` accepts one further, prepared capability: a host that
+exposes ``execute_tool`` (the ``ToolExecutingHost`` protocol in
+``agent/host.py``) owns the whole call -- authorization, execution and the
+``ToolRecord`` it returns -- and the dispatcher delegates to it instead of
+the authorize-then-handler path, then applies the error cap and
+``after_tool`` exactly once as before. ``SpearHost`` carries the port as an
+optional constructor callback; a host constructed without one does not
+expose it, so ``dispatch.execute`` finds nothing and the legacy path runs
+unchanged.
+
+The port is a **migration seam, not active**: nothing wires the callback to
+``ToolRouter`` yet, and no live host supplies it. It is deliberately not
+part of the ``Host`` protocol, so no fake or test host is forced to grow the
+method; the router's command and repeat behaviour are untouched.
+
 .. _the-web-pair:
 
 The web pair

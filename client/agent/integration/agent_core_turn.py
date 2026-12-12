@@ -102,6 +102,7 @@ def _core_envelope(record) -> ToolResultEnvelope:
         record.ok and not failed, status,
         text, text, "command" if record.name in COMMAND_TOOLS else "file",
         0.0, len(text.encode("utf-8", "replace")), exit_code=record.exit_code,
+        metadata=meta,
         mutation=bool(paths), affected_paths=paths,
         read_paths=tuple(record.read_paths),
         error_category=None if status == ToolResultStatus.OK else status.value,

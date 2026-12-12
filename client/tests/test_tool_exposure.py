@@ -2,7 +2,7 @@ import unittest
 
 from agent.integration.agent_roles import AgentRole, explorer_role, planning_role, reviewer_role
 from harness.tool_exposure import ToolExposurePolicy
-from harness.tool_registry import ToolRegistry, native_tool_specs
+from harness.tool_registry import ToolRegistry, coding_tool_specs, native_tool_specs
 from agent.integration.agent_runtime import AgentRuntime
 
 
@@ -10,6 +10,8 @@ def registry():
     value = ToolRegistry()
     for spec in native_tool_specs():
         value.register(spec, None if spec.name == "bash" else lambda *_: None)
+    for spec in coding_tool_specs():
+        value.register(spec, lambda *_: None)
     return value
 
 
@@ -17,6 +19,33 @@ class ToolExposureTests(unittest.TestCase):
     def setUp(self):
         self.registry = registry()
         self.policy = ToolExposurePolicy()
+
+    def test_coding_view_uses_registered_coding_schemas(self):
+        from harness.tool_registry import coding_schemas
+
+        view = self.policy.select(
+            self.registry, AgentRole.MAIN,
+            objective="implement and test the fix",
+            toolset="coding", web_enabled=True,
+        )
+        definitions = {item.name: item.input_schema for item in view.definitions}
+        schemas = coding_schemas()
+        for name in ("read_file", "search_files", "patch", "terminal",
+                     "write_file", "search_internet", "fetch_url"):
+            self.assertEqual(definitions[name], schemas[name]["parameters"])
+        self.assertIn("delete_file", definitions)
+        # The policy gate keeps the native validation contract in both
+        # namespaces; the coding exposure projects Hermes' narrower schema.
+        self.assertEqual(
+            self.registry.get("write_file").input_schema,
+            self.registry.get("write_file", toolset="coding").input_schema,
+        )
+        native_view = self.policy.select(
+            self.registry, AgentRole.MAIN,
+            objective="implement and test the fix",
+        )
+        native_definitions = {item.name: item.input_schema for item in native_view.definitions}
+        self.assertNotEqual(native_definitions["write_file"], definitions["write_file"])
 
     def test_main_implementation_gets_mutation_but_not_unrequested_web_memory(self):
         view = self.policy.select(self.registry, AgentRole.MAIN,

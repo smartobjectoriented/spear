@@ -81,3 +81,21 @@ class Host(Protocol):
 
     def after_tool(self, record: ToolRecord) -> None:
         """Audit and evidence for one completed call."""
+
+
+class ToolExecutingHost(Protocol):
+    """An optional host capability, prepared but not yet active.
+
+    A host that exposes ``execute_tool`` owns the whole call -- authorization,
+    execution and the ``ToolRecord`` it returns -- and ``dispatch.execute``
+    delegates to it instead of running the authorize-then-handler path. It is
+    deliberately not part of :class:`Host`: a host that does not have it keeps
+    the legacy path, and no fake host is forced to grow the method. The seam
+    exists for the migration that moves execution behind the tool router; no
+    live path passes a callback through it yet.
+    """
+
+    def execute_tool(self, host, state, call_id: str, name: str,
+                     arguments: Mapping[str, object],
+                     available: tuple[str, ...]) -> tuple[str, ToolRecord]:
+        """(what the model reads, the record) for one call, fully executed."""

@@ -73,7 +73,7 @@
 <rect x="711" y="551" width="7" height="110" rx="3.5" fill="#4279b7"/>
 <text x="730" y="581" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Coding Core</text>
 <text x="730" y="607" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">agent/</text>
-<text x="730" y="633" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Loop + agent/integration/</text>
+<text x="730" y="633" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Loop + agent/integration/ + agent/hermes/</text>
 <text x="730" y="655" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">GENERAL / IMPLEMENTATION</text>
 <rect x="1100" y="550" width="345" height="112" rx="12" fill="#fff6e5" stroke="#c48c35" stroke-width="2"/>
 <rect x="1101" y="551" width="7" height="110" rx="3.5" fill="#c48c35"/>

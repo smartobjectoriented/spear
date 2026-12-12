@@ -207,7 +207,7 @@ class TheRouterRefusesWhoeverAsks(unittest.TestCase):
         source = inspect.getsource(router.execute)
         gate = source.index("self._policy_gate(")
         dispatch = source.index("spec.handler_key") if "spec.handler_key" in source \
-            else source.index("self.registry.handler(name)")
+            else source.index("self.registry.handler(name, toolset=toolset)")
 
         self.assertLess(gate, dispatch)
         # The gates themselves live in _policy_gate, the one place both the

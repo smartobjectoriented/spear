@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any, Callable, Mapping
 import re
@@ -61,6 +61,9 @@ class ToolSpec:
     roles: frozenset[str] = field(default_factory=lambda: frozenset({"main"}))
     model_visible: bool = True
     handler_key: str | None = None
+    # Registry namespace for distinct execution views. It is not model-visible.
+    # Kept last so existing positional ToolSpec construction remains valid.
+    toolset: str = "default"
 
     def __post_init__(self) -> None:
         # The name goes into a provider's tool schema verbatim, so it is held
@@ -80,6 +83,9 @@ class ToolSpec:
 
         if not self.roles:
             raise ValueError("tool roles cannot be empty")
+
+        if not isinstance(self.toolset, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", self.toolset):
+            raise ValueError(f"toolset must be a non-empty safe identifier: {self.toolset!r}")
 
         # What the router will enforce, checked where the mistake is made.
         #
@@ -128,11 +134,14 @@ class ToolRegistry:
     """An explicitly owned registry; registration order never affects output."""
 
     def __init__(self) -> None:
-        self._entries: dict[str, tuple[ToolSpec, ToolHandler | None]] = {}
+        self._entries: dict[tuple[str, str], tuple[ToolSpec, ToolHandler | None]] = {}
 
     def register(self, spec: ToolSpec, handler: ToolHandler | None) -> None:
-        if spec.name in self._entries:
-            raise ValueError(f"duplicate tool: {spec.name}")
+        key = (spec.name, spec.toolset)
+        if key in self._entries:
+            if spec.toolset == "default":
+                raise ValueError(f"duplicate tool: {spec.name}")
+            raise ValueError(f"duplicate tool: {spec.name} (toolset {spec.toolset!r})")
 
         # A command is dispatched through the caller's execution boundary
         # rather than a handler, which is why it alone may register without one.
@@ -140,29 +149,33 @@ class ToolRegistry:
         if spec.category != ToolCategory.COMMAND and handler is None:
             raise ValueError(f"tool {spec.name} requires a handler")
 
-        self._entries[spec.name] = (spec, handler)
+        self._entries[key] = (spec, handler)
 
-    def get(self, name: str) -> ToolSpec:
+    def get(self, name: str, *, toolset: str = "default") -> ToolSpec:
         try:
-            return self._entries[name][0]
+            return self._entries[(name, toolset)][0]
         except KeyError as exc:
             raise KeyError(f"unknown tool: {name}") from exc
 
-    def handler(self, name: str) -> ToolHandler | None:
+    def handler(self, name: str, *, toolset: str = "default") -> ToolHandler | None:
         try:
-            return self._entries[name][1]
+            return self._entries[(name, toolset)][1]
         except KeyError as exc:
             raise KeyError(f"unknown tool: {name}") from exc
 
     def list_specs(
         self, *, role: str | None = None, model_visible: bool | None = None,
         names: set[str] | frozenset[str] | None = None,
+        toolset: str = "default",
     ) -> tuple[ToolSpec, ...]:
         """The registered specs matching every filter given, in registration order."""
 
         specs = []
 
-        for name, (spec, _) in self._entries.items():
+        for (name, registered_toolset), (spec, _) in self._entries.items():
+            if registered_toolset != toolset:
+                continue
+
             if role is not None and role not in spec.roles:
                 continue
 
@@ -179,23 +192,26 @@ class ToolRegistry:
     def definitions_for_model(
         self, *, role: str = "main",
         names: set[str] | frozenset[str] | None = None,
+        toolset: str = "default",
     ) -> tuple[ToolDefinition, ...]:
         return tuple(
             ToolDefinition(spec.name, spec.description, dict(spec.input_schema))
             for spec in self.list_specs(
-                role=role, model_visible=True, names=names,
+                role=role, model_visible=True, names=names, toolset=toolset,
             )
         )
 
     def openai_definitions_for_model(
         self, *, role: str = "main",
         names: set[str] | frozenset[str] | None = None,
+        toolset: str = "default",
     ) -> list[dict[str, object]]:
         return [{"type": "function", "function": {
             "name": definition.name,
             "description": definition.description,
             "parameters": dict(definition.input_schema),
-        }} for definition in self.definitions_for_model(role=role, names=names)]
+        }} for definition in self.definitions_for_model(
+            role=role, names=names, toolset=toolset)]
 
 
 def _validate_schema(schema: Mapping[str, object]) -> None:
@@ -266,6 +282,13 @@ def coding_schemas() -> dict:
 
 
 def coding_tool_specs() -> tuple[ToolSpec, ...]:
+    """Coding-view declarations, isolated from same-name native contracts.
+
+    The Hermes-shaped tools come from agent/tool_schemas.json. Where the
+    coding view shares a native name (write_file, delete_file and Web), it
+    receives a separate ToolSpec in the coding toolset. delete_file has no
+    Hermes override, so it intentionally retains the native schema.
+    """
     schemas = coding_schemas()
     reading = frozenset({"main", "explorer", "reviewer", "planning"})
     shape = {
@@ -279,11 +302,31 @@ def coding_tool_specs() -> tuple[ToolSpec, ...]:
                      ("dynamic_command_policy",), ("safe", "ask", "auto"), reading),
     }
 
-    return tuple(
+    # Hermes tools cap their own output (file tools at 100k, terminal below
+    # that). Keep the router's model projection above those caps so its
+    # ToolRecord adapter can preserve exactly what the core would show.
+    coding_result_policy = ToolResultPolicy(
+        model_context_chars=120_000,
+        store_large_results=False,
+        preview_chars=120_000,
+    )
+    specs = [
         ToolSpec(name, schemas[name]["description"], schemas[name]["parameters"],
                  category, mutability, capabilities, modes, roles=roles,
-                 handler_key=name)
-        for name, (category, mutability, capabilities, modes, roles) in shape.items())
+                 handler_key=name, result_policy=coding_result_policy,
+                 toolset="coding")
+        for name, (category, mutability, capabilities, modes, roles) in shape.items()
+    ]
+
+    native = {spec.name: spec for spec in native_tool_specs()}
+    for name in ("write_file", "delete_file", "search_internet", "fetch_url"):
+        # Keep the native validation schema in the policy registry. The
+        # exposure layer projects the Hermes model schema separately; this
+        # preserves validation-only fields such as scope_reason and save_as.
+        specs.append(replace(
+            native[name], toolset="coding", result_policy=coding_result_policy))
+
+    return tuple(specs)
 
 
 def native_tool_specs() -> tuple[ToolSpec, ...]:

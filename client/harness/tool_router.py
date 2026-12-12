@@ -165,7 +165,7 @@ _REPEAT_KEY = object()
 
 
 def action_signature(name: str, arguments: Mapping[str, object] | object,
-                     generation: int = 0) -> str:
+                     generation: int = 0, *, toolset: str = "default") -> str:
     """The fingerprint of one call: its tool, its arguments, its generation.
 
     Canonical JSON, so `{"a": 1, "b": 2}` and `{"b": 2, "a": 1}` are the same
@@ -180,12 +180,16 @@ def action_signature(name: str, arguments: Mapping[str, object] | object,
     thirty-nine model calls; not one of those was new information.
     """
 
+    # Same visible name and arguments in two execution namespaces are not
+    # the same action. Keep the historical default signature byte-for-byte.
+    signature_name = name if toolset == "default" else f"{toolset}:{name}"
+
     try:
         rendered = json.dumps(arguments, sort_keys=True, default=str)
     except (TypeError, ValueError):
         rendered = repr(arguments)
 
-    return f"{generation}:{name}:{rendered}"
+    return f"{generation}:{signature_name}:{rendered}"
 
 
 @dataclass
@@ -277,7 +281,8 @@ class ToolRouter:
         self.hooks = hooks or HookManager()
 
     def authorize(self, context: ToolExecutionContext, name: str,
-                  arguments: Mapping[str, object]) -> str | None:
+                  arguments: Mapping[str, object], *,
+                  toolset: str = "default") -> str | None:
         """The hard-policy verdict alone: None to allow, or the refusal text.
 
         Exactly the gates `execute` applies before it runs anything --
@@ -288,13 +293,15 @@ class ToolRouter:
         It is what an execution core that runs its own tools asks first.
         """
         envelope = self._policy_gate(context, "authorize", new_action_id(name),
-                                     name, arguments, time.monotonic(), {})
+                                     name, arguments, time.monotonic(), {},
+                                     toolset=toolset)
 
         return None if envelope is None else envelope.text
 
     def _policy_gate(self, context: ToolExecutionContext, tool_call_id: str,
                      action_id: str, name: str, arguments: Mapping[str, object],
-                     started: float, gate: dict) -> ToolResultEnvelope | None:
+                     started: float, gate: dict, *,
+                     toolset: str = "default") -> ToolResultEnvelope | None:
         """The refusal envelope, or None with spec/arguments/keys in `gate`."""
 
         # The gates below all fail before the span opens, so a call that never
@@ -308,7 +315,7 @@ class ToolRouter:
             )
 
         try:
-            spec = self.registry.get(name)
+            spec = self.registry.get(name, toolset=toolset)
         except KeyError:
             return self._early_failure(
                 context, tool_call_id, action_id, name, started,
@@ -579,14 +586,15 @@ class ToolRouter:
 
     def execute(
         self, context: ToolExecutionContext, tool_call_id: str,
-        name: str, arguments: Mapping[str, object],
+        name: str, arguments: Mapping[str, object], *,
+        toolset: str = "default",
     ) -> ToolResultEnvelope:
         action_id = new_action_id(name)
         started = time.monotonic()
 
         gate: dict = {}
         refused = self._policy_gate(context, tool_call_id, action_id, name,
-                                    arguments, started, gate)
+                                    arguments, started, gate, toolset=toolset)
 
         if refused is not None:
             return refused
@@ -609,8 +617,9 @@ class ToolRouter:
         # generation. A call that keeps failing keeps failing whatever else
         # happened, so its identity does not.
 
-        fingerprint = action_signature(name, arguments, ledger["generation"])
-        failure_key = action_signature(name, arguments)
+        fingerprint = action_signature(
+            name, arguments, ledger["generation"], toolset=toolset)
+        failure_key = action_signature(name, arguments, toolset=toolset)
 
         if failures.get(failure_key, 0) >= MAX_FAILED_REPEATS:
             failures[failure_key] = failures.get(failure_key, 0) + 1
@@ -680,7 +689,7 @@ class ToolRouter:
                 else:
                     raw = context.command_executor(str(arguments["command"]))
             else:
-                handler = self.registry.handler(name)
+                handler = self.registry.handler(name, toolset=toolset)
 
                 if handler is None:
                     raise RuntimeError("registered tool has no handler")

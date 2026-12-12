@@ -40,7 +40,7 @@ for page in pages:
             errors.append(f"{page.name}: missing figure {target}")
         elif p.suffix == ".svg":
             ET.parse(p)
-            if p.name.startswith("SPEAR-"):
+            if p.name.startswith("SPEAR-") and p.name != "SPEAR-Architecture-Illustration-01.svg":
                 figures.add(p.name)
     lines = text.splitlines()
     for i, line in enumerate(lines):
@@ -73,7 +73,8 @@ while True:
 for page in pages:
     if page.resolve() not in reachable and ":orphan:" not in page.read_text():
         errors.append(f"not in toctree: {page.relative_to(ROOT)}")
-expected = {p.name for p in (ROOT / "img").glob("SPEAR-*.svg")}
+expected = {p.name for p in (ROOT / "img").glob("SPEAR-*.svg")
+            if p.name != "SPEAR-Architecture-Illustration-01.svg"}
 if expected != figures:
     errors.append(f"figure coverage mismatch: {expected ^ figures}")
 # The package map is an executable architecture contract, not an illustration

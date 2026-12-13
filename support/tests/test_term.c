@@ -268,10 +268,10 @@ static void test_keys(void)
 }
 
 /**
- * @brief Unbuffered reads: the paste slurp and the non-blocking switch.
+ * @brief Unbuffered reads and the non-blocking switch.
  */
 
-static void test_slurp(void)
+static void test_nonblocking(void)
 {
 	char byte;
 	int fds[2];
@@ -279,9 +279,6 @@ static void test_slurp(void)
 	if (pipe(fds) != 0)
 		sp_panic("pipe: %s", strerror(errno));
 
-	SP_EXPECT_STR(sp_term_slurp(fds[0], 0.01, 0.01), "");
-	SP_EXPECT_INT(write(fds[1], "second line\nthird \xFF line\n", 25), 25);
-	SP_EXPECT_STR(sp_term_slurp(fds[0], 0.05, 0.05), "second line\nthird \xEF\xBF\xBD line\n");
 	SP_EXPECT(!(fcntl(fds[0], F_GETFL) & O_NONBLOCK));
 
 	SP_EXPECT_INT(sp_term_set_nonblocking(fds[0], true), 0);
@@ -514,12 +511,14 @@ static void test_status(void)
 }
 
 /**
- * @brief Line input from a pipe: prompts, end of input, no history.
+ * @brief Line input from a pipe: prompts, a bracketed paste, end of input,
+ *        no history.
  */
 
 static void test_input_pipe(void)
 {
-	static const char data[] = "first line\nsecond\r\nthird\rno newline\nraw line\nlast";
+	static const char data[] = "first line\nsecond\r\nthird\rno newline\n"
+				   "\033[200~pasted\nlines\033[201~\nlast";
 	int fds[2];
 	char *out, *line;
 
@@ -530,11 +529,6 @@ static void test_input_pipe(void)
 	close(fds[1]);
 	dup2(fds[0], STDIN_FILENO);
 	close(fds[0]);
-
-	/* Line editing is asked for and must not be used: this is no terminal. */
-
-	sp_term_readline_init();
-	SP_EXPECT_STR(sp_term_readline_backend(), "libedit");
 
 	capture_begin();
 	line = sp_term_input("P> ");
@@ -550,7 +544,7 @@ static void test_input_pipe(void)
 	SP_EXPECT_STR(out, "\r\033[Kbusy\r\033[K" LEGACY_PROMPT);
 
 	SP_EXPECT_STR(sp_term_input(NULL), "third\rno newline");
-	SP_EXPECT_STR(sp_term_stdin_readline(), "raw line\n");
+	SP_EXPECT_STR(sp_term_input(""), "pasted\nlines");
 	SP_EXPECT_STR(sp_term_input(""), "last");
 	SP_EXPECT_INT(sp_term_history_length(), 0);
 
@@ -562,9 +556,6 @@ static void test_input_pipe(void)
 	SP_EXPECT_STR(sp_err_msg(), "EOF when reading a line");
 	SP_EXPECT_STR(out, "Q");
 	sp_err_clear();
-
-	SP_EXPECT_STR(sp_term_stdin_readline(), "");
-	SP_EXPECT(!sp_err());
 }
 
 /**
@@ -658,8 +649,8 @@ static const char *child_completer(void *ctx, const char *text, int state)
 
 	if (state == 0) {
 		next = 0;
-		report(sp_fmt("COMPLETE %s|%lld|%lld", sp_term_get_line_buffer(),
-			      (long long)sp_term_get_begidx(), (long long)sp_term_get_endidx()));
+		report(sp_fmt("COMPLETE %s|%lld", sp_term_get_line_buffer(),
+			      (long long)sp_term_get_endidx()));
 	}
 
 	while (next < (int)SP_ARRAY_LEN(commands)) {
@@ -679,10 +670,8 @@ static const char *child_completer(void *ctx, const char *text, int state)
 static _Noreturn void editor_child(void)
 {
 	sp_sigint_install();
-	sp_term_readline_init();
 	sp_term_set_completer_delims(" \t\n");
 	sp_term_set_completer(child_completer, NULL);
-	sp_term_parse_and_bind("tab: complete");
 
 	for (;;) {
 		char *line = sp_term_input(LEGACY_PROMPT);
@@ -767,9 +756,9 @@ static const char *child_wait(int master, int reports_fd, const char *marker)
 /**
  * @brief Types on the child's terminal once the editor is reading it.
  *
- * Between two lines the editor puts the terminal back in canonical mode,
- * where the kernel itself would handle erase and end-of-file keys typed
- * ahead: like a person, the test waits for the editor first.
+ * Between two lines the terminal is back in canonical mode, where the
+ * kernel itself would handle erase and end-of-file keys typed ahead: like
+ * a person, the test waits for the editor first.
  *
  * @param master  The terminal's master side.
  * @param keys    Bytes to send.
@@ -794,7 +783,8 @@ static void child_type(int master, const char *keys)
 
 /**
  * @brief Line editing on a pseudo-terminal: editing keys, history recall,
- *        pasted text, UTF-8, completion, interrupt and end of input.
+ *        pasted text, UTF-8, a line past the canonical limit, completion,
+ *        interrupt and end of input.
  */
 
 static void test_editor(void)
@@ -846,23 +836,37 @@ static void test_editor(void)
 	child_type(master, "caf\xC3\xA9 \xE6\x97\xA5\xE6\x9C\xAC\177\r");
 	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "VALUE \"caf\xC3\xA9 \xE6\x97\xA5\"");
 
+	/* Left, Delete, Ctrl+W, Ctrl+K and Ctrl+U edit in place. */
+
+	child_type(master, "abc\033[D\033[D\033[3~ one two\027three\001\013\025kept\r");
+	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "VALUE \"kept\"");
+	child_type(master, "x one two\027\001\006\013\r");
+	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "VALUE \"x\"");
+
+	child_type(master, sp_cat(sp_repeat("y", 5000), "\r", NULL));
+	SP_EXPECT_STR(child_wait(master, fds[0], NULL),
+		      sp_cat("VALUE \"", sp_repeat("y", 5000), "\"", NULL));
+
 	child_type(master, "\xC3\xA9 /sea\t");
-	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "COMPLETE \xC3\xA9 /sea|2|6");
-	child_type(master, " x\r");
+	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "COMPLETE \xC3\xA9 /sea|6");
+	child_type(master, "x\r");
 	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "VALUE \"\xC3\xA9 /search x\"");
 
+	/* Two candidates sharing no more than the word are listed. */
+
 	child_type(master, "/se\t");
-	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "COMPLETE /se|0|3");
+	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "COMPLETE /se|3");
+	SP_EXPECT(child_wait(master, fds[0], "/search  /session") != NULL);
 	child_type(master, "s\t");
-	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "COMPLETE /ses|0|4");
+	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "COMPLETE /ses|4");
 	child_type(master, "\r");
-	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "VALUE \"/session\"");
+	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "VALUE \"/session \"");
 
 	child_type(master, "abandoned\003");
 	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "INTERRUPTED");
 
 	child_type(master, "\004");
-	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "EOFError 5 Analyze trajectory now");
+	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "EOFError 8 Analyze trajectory now");
 
 	for (rounds = 0; rounds < 100 && waitpid(pid, &status, WNOHANG) == 0; rounds++)
 		nanosleep(&nap, NULL);
@@ -890,7 +894,7 @@ int main(void)
 	SP_RUN(test_ansi);
 	SP_RUN(test_prompt_escape);
 	SP_RUN(test_keys);
-	SP_RUN(test_slurp);
+	SP_RUN(test_nonblocking);
 	SP_RUN(test_environment);
 	SP_RUN(test_history);
 	SP_RUN(test_status);

@@ -2,13 +2,13 @@
 /*
  * The terminal: ANSI sequences and visible widths, tty modes, key reading,
  * the status line and its spinner, line input with editing, history and
- * completion (libedit), and password input.
+ * completion, and password input.
  *
  * Standard output is shared with a status line that a thread repaints:
  * everything a program prints while a status may be shown goes through
  * sp_term_write() / sp_term_printf() / sp_term_puts(), which take the line
- * back first. Line editing is off until sp_term_readline_init() is called,
- * and is only ever used when both standard input and output are terminals.
+ * back first. Lines are edited only when both standard input and output
+ * are terminals.
  */
 
 #ifndef SP_TERM_H
@@ -327,25 +327,6 @@ int sp_term_set_nonblocking(int fd, bool on);
  */
 
 ssize_t sp_term_read(int fd, void *buf, size_t size);
-
-/**
- * @brief Collects what arrives on a descriptor right after a line: the rest
- *        of a multi-line paste that carries no paste markers.
- *
- * Waits `gap` seconds for a first block; once one arrived, a paste is under
- * way and every later block is given `paste_gap` seconds. The descriptor is
- * read without blocking and gets its mode back before returning.
- *
- * @param fd         File descriptor, normally 0.
- * @param gap        Seconds to wait for the first block.
- * @param paste_gap  Seconds to wait for each block after the first.
- * @return The text read, invalid UTF-8 replaced by U+FFFD; "" when nothing
- *         came; NULL with a pending error.
- * @exception KeyboardInterrupt when SIGINT arrived while waiting.
- * @exception OSError when reading fails.
- */
-
-char *sp_term_slurp(int fd, double gap, double paste_gap);
 
 /** The keys sp_term_key_decode() tells apart. */
 
@@ -668,76 +649,26 @@ double sp_term_spinner_elapsed(const struct sp_term_spinner *spinner);
 void sp_term_spinner_stop(struct sp_term_spinner *spinner, const char *final_text);
 
 /**
- * @brief Turns line editing on for sp_term_input().
- *
- * Until then a line typed on a terminal is read as the kernel assembles
- * it. Nothing touches the terminal before the first line is read.
- */
-
-void sp_term_readline_init(void);
-
-/**
- * @brief Names the line-editing library, for code that binds keys in its syntax.
- *
- * @return "libedit".
- */
-
-const char *sp_term_readline_backend(void);
-
-/**
  * @brief Reads one line from standard input, after writing a prompt.
  *
- * When standard input and output are both terminals and line editing is
- * on, the line is edited with libedit: history, completion and pasted
- * text, which comes back in one piece with its newlines. The prompt's
- * escape sequences must then sit between the ignore markers. A non-empty
- * line is added to the history unless it repeats the last entry.
+ * When standard input and output are both terminals, the line is edited in
+ * place: cursor and word moves, deletion, history (up and down), completion
+ * (tab) and bracketed paste, whose text comes back whole with its newlines.
+ * Ctrl+C abandons the line, Ctrl+D on an empty line ends the input. The
+ * terminal is in raw mode for the read only, so no line length limit
+ * applies. A non-empty line is added to the history unless it repeats the
+ * last entry. The prompt's readline ignore markers are removed.
  *
- * Otherwise the prompt is written as it is on standard output (on
- * standard error for a terminal without line editing) and a line is read
- * from the stdin stream.
+ * From a pipe, the prompt is written on standard output and a line is read;
+ * text between the bracketed-paste markers comes back whole.
  *
  * @param prompt  Prompt, NULL for none.
  * @return The line without its newline; NULL with a pending error.
- * @exception EOFError at end of input before any character.
- * @exception KeyboardInterrupt when SIGINT arrived while waiting.
+ * @exception EOFError at end of input, or on Ctrl+D on an empty line.
+ * @exception KeyboardInterrupt on Ctrl+C, or when SIGINT arrived.
  */
 
 char *sp_term_input(const char *prompt);
-
-/**
- * @brief Reads one line from the stdin stream, newline kept.
- *
- * Shares its buffer with sp_term_input() when that reads from a pipe, so
- * the two can alternate on the same input.
- *
- * @return The line with its "\n" when it has one; "" at end of input; NULL
- *         with a pending error.
- * @exception KeyboardInterrupt when SIGINT arrived while waiting.
- * @exception OSError when reading fails.
- */
-
-char *sp_term_stdin_readline(void);
-
-/**
- * @brief Chooses whether the line editor handles bracketed paste.
- *
- * On by default: the editor turns the terminal mode on around each line,
- * and pasted text is inserted in the line whole, a pasted newline not
- * ending it.
- *
- * @param on  False to leave pasted text to the terminal's own handling.
- */
-
-void sp_term_set_bracketed_paste(bool on);
-
-/**
- * @brief Chooses whether sp_term_input() records edited lines in the history.
- *
- * @param on  True by default.
- */
-
-void sp_term_set_auto_history(bool on);
 
 /**
  * @brief Appends a line to the history.
@@ -861,8 +792,8 @@ typedef const char *(*sp_term_completer_fn)(void *ctx, const char *text, int sta
 /**
  * @brief Sets the function the completion key asks for candidates.
  *
- * The key itself is bound with sp_term_parse_and_bind(). When the
- * function offers nothing, the editor completes file names.
+ * Tab calls it with the word before the cursor and a state of 0, 1, 2...
+ * until it returns NULL.
  *
  * @param fn   Completer, NULL to remove it.
  * @param ctx  Passed to fn.
@@ -879,14 +810,6 @@ void sp_term_set_completer(sp_term_completer_fn fn, void *ctx);
 void sp_term_set_completer_delims(const char *delims);
 
 /**
- * @brief Reads the completion word delimiters.
- *
- * @return The delimiters in use.
- */
-
-const char *sp_term_get_completer_delims(void);
-
-/**
  * @brief The line being edited.
  *
  * @return Its text so far, "" outside of line editing.
@@ -895,47 +818,12 @@ const char *sp_term_get_completer_delims(void);
 const char *sp_term_get_line_buffer(void);
 
 /**
- * @brief Where the word being completed starts in the line.
- *
- * @return An index in code points, valid inside a completer.
- */
-
-int64_t sp_term_get_begidx(void);
-
-/**
  * @brief Where the word being completed ends in the line.
  *
  * @return An index in code points, valid inside a completer.
  */
 
 int64_t sp_term_get_endidx(void);
-
-/**
- * @brief Inserts text in the line being edited, at the cursor.
- *
- * @param text  Text to insert.
- */
-
-void sp_term_insert_text(const char *text);
-
-/**
- * @brief Repaints the line being edited.
- */
-
-void sp_term_redisplay(void);
-
-/**
- * @brief Gives the line editor one line of its configuration.
- *
- * In libedit's syntax ("bind ^I rl_complete"). "tab: complete",
- * "set editing-mode emacs|vi" and "set enable-bracketed-paste on|off"
- * are understood too. A line given before the editor starts is applied
- * when it does.
- *
- * @param line  Configuration line.
- */
-
-void sp_term_parse_and_bind(const char *line);
 
 /**
  * @brief Asks for a password without showing it.

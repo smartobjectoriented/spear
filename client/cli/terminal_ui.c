@@ -546,118 +546,6 @@ void terminal_ui_print_spear_heading(void)
 		say_flush("\n%s◆ SPEAR" C_RST, colors[3]);
 }
 
-/**
- * @brief Reads one line and the rest of a multiline paste.
- *
- * Bracketed-paste markers are read up to the end marker, whatever the timing.
- * Without them, the lines that follow within a short gap are a paste, and
- * once one came the gap widens until the paste drains. A pipe has no timing
- * to go by: a line is a message, unless the writer brackets it with the
- * markers.
- *
- * @param prompt  Prompt for the line editor.
- * @return The message, stripped; NULL with a pending error.
- */
-
-static char *capture_user_input(const char *prompt)
-{
-	static const char *pstart = "\x1b[200~";
-	static const char *pend = "\x1b[201~";
-	char *first = sp_term_input(prompt);
-	struct sp_strv *parts;
-	char *buf, *rest;
-
-	if (!first)
-		return NULL;
-
-	if (!isatty(0) && !sp_contains(first, pstart))
-		return sp_strip(first);
-
-	if (sp_contains(first, pstart)) {
-		sp_partition(first, pstart, NULL, &buf);
-		parts = sp_strv_new();
-
-		while (!sp_contains(buf, pend)) {
-			char *nxt;
-
-			sp_strv_push(parts, buf);
-			nxt = sp_term_stdin_readline();
-
-			if (!nxt)
-				return NULL;
-
-			if (!*nxt)
-				break;
-
-			buf = sp_rstrip_chars(nxt, "\n");
-		}
-
-		sp_partition(buf, pend, &buf, NULL);
-		sp_strv_push(parts, buf);
-
-		return sp_strip(sp_join("\n", parts));
-	}
-
-	rest = sp_term_slurp(0, 0.05, 0.4);
-
-	if (!rest)
-		return NULL;
-
-	parts = sp_strv_of(first, NULL);
-	sp_strv_extend(parts, sp_splitlines(rest, false));
-
-	return sp_strip(sp_join("\n", parts));
-}
-
-/**
- * @brief Reads one input line with the canonical line-length limit lifted.
- *
- * In canonical mode the line discipline delivers at most 4095 bytes of a line
- * and drops the rest; the line editor assembles the line itself and does not
- * need it. Cbreak mode holds for this one read only, and the exact previous
- * attributes come back as soon as it returns or fails. When cbreak cannot be
- * set, the read runs as before.
- *
- * @param prompt  Prompt for the line editor.
- * @return The message; NULL with a pending error.
- */
-
-static char *uncapped_input_line(const char *prompt)
-{
-	struct termios attrs;
-	bool captured = false;
-	struct sp_err_state *failure;
-	char *text;
-
-	if (!isatty(0))
-		return capture_user_input(prompt);
-
-	if (sp_term_getattr(0, &attrs) == 0) {
-		captured = true;
-
-		if (sp_term_setcbreak(0, NULL) < 0) {
-			sp_err_clear();
-			sp_term_setattr(0, TCSANOW, &attrs);
-			sp_err_clear();
-		}
-	} else {
-		sp_err_clear();
-	}
-
-	text = capture_user_input(prompt);
-
-	if (captured) {
-		failure = sp_err_fetch();
-
-		if (sp_term_setattr(0, TCSANOW, &attrs) < 0)
-			sp_err_clear();
-
-		sp_err_restore(failure);
-	}
-
-	return text;
-}
-
 char *terminal_ui_read_user_input(const char *legacy_prompt)
 {
 	struct terminal_ui_operator_prompt *state = terminal_ui_operator_prompt_enter(legacy_prompt);
@@ -666,13 +554,15 @@ char *terminal_ui_read_user_input(const char *legacy_prompt)
 	char *text, *notice;
 	size_t n;
 
-	text = uncapped_input_line(state->prompt);
+	text = sp_term_input(state->prompt);
 	failure = sp_err_fetch();
 	terminal_ui_operator_prompt_exit(state);
 	sp_err_restore(failure);
 
 	if (!text)
 		return NULL;
+
+	text = sp_strip(text);
 
 	n = sp_count(text, "\n") + 1;
 

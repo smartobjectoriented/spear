@@ -24,7 +24,6 @@ pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
 pkg_check_modules(SQLITE3 REQUIRED IMPORTED_TARGET sqlite3)
 pkg_check_modules(LIBXML2 REQUIRED IMPORTED_TARGET libxml-2.0)
 pkg_check_modules(OPENSSL REQUIRED IMPORTED_TARGET openssl)
-pkg_check_modules(LIBEDIT REQUIRED IMPORTED_TARGET libedit)
 
 if(SPEAR_GC)
   pkg_check_modules(BDWGC REQUIRED IMPORTED_TARGET bdw-gc)

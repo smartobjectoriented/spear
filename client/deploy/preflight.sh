@@ -56,7 +56,7 @@ for T in cc cmake pkg-config; do
     command -v $T >/dev/null && ok "$T present" || bad "$T missing — the harness cannot be built"
 done
 if command -v pkg-config >/dev/null; then
-    for L in libcurl libpcre2-8 sqlite3 libxml-2.0 openssl libedit bdw-gc; do
+    for L in libcurl libpcre2-8 sqlite3 libxml-2.0 openssl bdw-gc; do
         pkg-config --exists $L && ok "$L $(pkg-config --modversion $L)" || bad "$L missing (its -dev package)"
     done
 fi

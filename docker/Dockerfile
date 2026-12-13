@@ -26,7 +26,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake pkg-config ca-certificates \
         libcurl4-openssl-dev libpcre2-dev libsqlite3-dev libxml2-dev \
-        libssl-dev libedit-dev libgc-dev \
+        libssl-dev libgc-dev \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=repo CMakeLists.txt /src/
@@ -89,7 +89,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # They are not optional either: without a generated en_US.UTF-8 bitbake
 # refuses to start, and the message blames the host rather than the image.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        libcurl4t64 libpcre2-8-0 libsqlite3-0 libxml2 libssl3t64 libedit2 libgc1 libgomp1 \
+        libcurl4t64 libpcre2-8-0 libsqlite3-0 libxml2 libssl3t64 libgc1 libgomp1 \
         bubblewrap slirp4netns poppler-utils jq ca-certificates curl git openssh-client \
         build-essential cmake ninja-build pkg-config \
         ripgrep less file \

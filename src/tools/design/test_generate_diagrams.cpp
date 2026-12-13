@@ -144,11 +144,11 @@ static void test_illustration(void)
 	SP_EXPECT(!render_illustration_box("k", 0, 0, "t", "b", "nope", false));
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();
-	text = sp_fs_read_text("illustration_spec.json");
+	text = sp_fs_read_text("../../../doc/design/illustration_spec.json");
 	SP_EXPECT(text != NULL);
 	if (text)
 		SP_EXPECT_STR(render_illustration_render(sp_json_loads(text)),
-			      sp_fs_read_text("../source/img/SPEAR-Architecture-Illustration-01.svg"));
+			      sp_fs_read_text("../../../doc/source/img/SPEAR-Architecture-Illustration-01.svg"));
 	sp_err_clear();
 }
 

@@ -671,64 +671,64 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  "",
 	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
-	  "                               [--profile {paired_dpo,unpaired_outcome}]\n"
-	  "                               [--train-percent TRAIN_PERCENT]\n"
-	  "                               [--validation-percent VALIDATION_PERCENT]\n"
-	  "                               [--test-percent TEST_PERCENT]\n"
-	  "                               [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
-	  "                               [--project PROJECT]\n"
-	  "                               [--split {train,validation,test}]\n"
-	  "                               [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
-	  "                               [--allow-external-web] [--dry-run]\n"
-	  "                               [--report-only] [--rebuild-index]\n"
+	  "                                        [--profile {paired_dpo,unpaired_outcome}]\n"
+	  "                                        [--train-percent TRAIN_PERCENT]\n"
+	  "                                        [--validation-percent VALIDATION_PERCENT]\n"
+	  "                                        [--test-percent TEST_PERCENT]\n"
+	  "                                        [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
+	  "                                        [--project PROJECT]\n"
+	  "                                        [--split {train,validation,test}]\n"
+	  "                                        [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
+	  "                                        [--allow-external-web] [--dry-run]\n"
+	  "                                        [--report-only] [--rebuild-index]\n"
 	  "spear-training preference-export: error: argument --split: invalid choice: 'dev' (choose from 'train', 'validation', 'test')\n" },
 	{ "preference", "[\"--output\", \"o\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
 	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
-	  "                               [--profile {paired_dpo,unpaired_outcome}]\n"
-	  "                               [--train-percent TRAIN_PERCENT]\n"
-	  "                               [--validation-percent VALIDATION_PERCENT]\n"
-	  "                               [--test-percent TEST_PERCENT]\n"
-	  "                               [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
-	  "                               [--project PROJECT]\n"
-	  "                               [--split {train,validation,test}]\n"
-	  "                               [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
-	  "                               [--allow-external-web] [--dry-run]\n"
-	  "                               [--report-only] [--rebuild-index]\n"
+	  "                                        [--profile {paired_dpo,unpaired_outcome}]\n"
+	  "                                        [--train-percent TRAIN_PERCENT]\n"
+	  "                                        [--validation-percent VALIDATION_PERCENT]\n"
+	  "                                        [--test-percent TEST_PERCENT]\n"
+	  "                                        [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
+	  "                                        [--project PROJECT]\n"
+	  "                                        [--split {train,validation,test}]\n"
+	  "                                        [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
+	  "                                        [--allow-external-web] [--dry-run]\n"
+	  "                                        [--report-only] [--rebuild-index]\n"
 	  "spear-training preference-export: error: the following arguments are required: --source\n" },
 	{ "preference", "[]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
 	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
-	  "                               [--profile {paired_dpo,unpaired_outcome}]\n"
-	  "                               [--train-percent TRAIN_PERCENT]\n"
-	  "                               [--validation-percent VALIDATION_PERCENT]\n"
-	  "                               [--test-percent TEST_PERCENT]\n"
-	  "                               [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
-	  "                               [--project PROJECT]\n"
-	  "                               [--split {train,validation,test}]\n"
-	  "                               [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
-	  "                               [--allow-external-web] [--dry-run]\n"
-	  "                               [--report-only] [--rebuild-index]\n"
+	  "                                        [--profile {paired_dpo,unpaired_outcome}]\n"
+	  "                                        [--train-percent TRAIN_PERCENT]\n"
+	  "                                        [--validation-percent VALIDATION_PERCENT]\n"
+	  "                                        [--test-percent TEST_PERCENT]\n"
+	  "                                        [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
+	  "                                        [--project PROJECT]\n"
+	  "                                        [--split {train,validation,test}]\n"
+	  "                                        [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
+	  "                                        [--allow-external-web] [--dry-run]\n"
+	  "                                        [--report-only] [--rebuild-index]\n"
 	  "spear-training preference-export: error: the following arguments are required: --source, --output\n" },
 	{ "preference", "[\"--source\", \"s\", \"--output\", \"o\", \"--max-approximate-tokens\", \"1e3\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
 	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
-	  "                               [--profile {paired_dpo,unpaired_outcome}]\n"
-	  "                               [--train-percent TRAIN_PERCENT]\n"
-	  "                               [--validation-percent VALIDATION_PERCENT]\n"
-	  "                               [--test-percent TEST_PERCENT]\n"
-	  "                               [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
-	  "                               [--project PROJECT]\n"
-	  "                               [--split {train,validation,test}]\n"
-	  "                               [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
-	  "                               [--allow-external-web] [--dry-run]\n"
-	  "                               [--report-only] [--rebuild-index]\n"
+	  "                                        [--profile {paired_dpo,unpaired_outcome}]\n"
+	  "                                        [--train-percent TRAIN_PERCENT]\n"
+	  "                                        [--validation-percent VALIDATION_PERCENT]\n"
+	  "                                        [--test-percent TEST_PERCENT]\n"
+	  "                                        [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
+	  "                                        [--project PROJECT]\n"
+	  "                                        [--split {train,validation,test}]\n"
+	  "                                        [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
+	  "                                        [--allow-external-web] [--dry-run]\n"
+	  "                                        [--report-only] [--rebuild-index]\n"
 	  "spear-training preference-export: error: argument --max-approximate-tokens: invalid int value: '1e3'\n" },
 	{ "standards", "[\"--profile\", \"reds\", \"out\"]", false, -1,
 	  "{\"out\": \"out\", \"profile\": \"reds\", \"store\": null}",
@@ -1528,16 +1528,16 @@ static const struct text_case text_cases[] = {
 	  "                        registry carried by the base image\n" },
 	{ "preference", false, NULL,
 	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
-	  "                               [--profile {paired_dpo,unpaired_outcome}]\n"
-	  "                               [--train-percent TRAIN_PERCENT]\n"
-	  "                               [--validation-percent VALIDATION_PERCENT]\n"
-	  "                               [--test-percent TEST_PERCENT]\n"
-	  "                               [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
-	  "                               [--project PROJECT]\n"
-	  "                               [--split {train,validation,test}]\n"
-	  "                               [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
-	  "                               [--allow-external-web] [--dry-run]\n"
-	  "                               [--report-only] [--rebuild-index]\n" },
+	  "                                        [--profile {paired_dpo,unpaired_outcome}]\n"
+	  "                                        [--train-percent TRAIN_PERCENT]\n"
+	  "                                        [--validation-percent VALIDATION_PERCENT]\n"
+	  "                                        [--test-percent TEST_PERCENT]\n"
+	  "                                        [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
+	  "                                        [--project PROJECT]\n"
+	  "                                        [--split {train,validation,test}]\n"
+	  "                                        [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
+	  "                                        [--allow-external-web] [--dry-run]\n"
+	  "                                        [--report-only] [--rebuild-index]\n" },
 	{ "preference", false, "40",
 	  "usage: spear-training preference-export\n"
 	  "       [-h] --source SOURCE --output\n"

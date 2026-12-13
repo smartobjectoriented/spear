@@ -464,7 +464,7 @@ static int pin_standard(TaskController *self, AgentContext *context)
 	if (!context->session)
 		return 0;
 
-	events = context->session->store->get_events(context->session->session_id, 0);
+	events = context->session->store->events(context->session->session_id, 0);
 	if (!events)
 		return -1;
 

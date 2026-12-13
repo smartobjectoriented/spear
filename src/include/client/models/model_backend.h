@@ -342,35 +342,18 @@ public:
  * double. Call it through the model_backend_ functions below.
  */
 
-class ModelBackend {
+class ModelBackend : public Object {
 public:
-	void *self;       /**< The object behind; first argument of every entry. */
 	const char *kind; /**< Names the struct behind self, e.g. "openai_compatible_backend". */
 
-	/** Completes one canonical turn; see ModelBackend::get_complete(). */
-
-	ModelTurn *(*complete)(void *self, const char *system,
-				       const Vec *conversation,
-				       const Vec *tools, bool use_tools,
-				       model_backend_token_fn on_token, void *on_token_ctx);
 
 	/**
 	 * Completes one call on OpenAI-format messages; NULL when the backend
 	 * has no such entry. See ModelBackend::get_complete_messages().
 	 */
 
-	RawTurn *(*complete_messages)(void *self, const sp_val *messages,
-					      const sp_val *tools, int64_t max_tokens,
-					      model_backend_token_fn on_token, void *on_token_ctx,
-					      model_backend_stop_fn stop, void *stop_ctx);
 
-	/** The label of the model served; see ModelBackend::get_discover_model_name(). */
 
-	const char *(*discover_model_name)(void *self);
-
-	/** A named attribute of the backend; see ModelBackend::get_attr(). May be NULL. */
-
-	sp_val *(*attr)(void *self, const char *name);
 
 	/**
 	 * @brief Completes one turn of a canonical conversation.
@@ -388,9 +371,9 @@ public:
 	 *            HTTP status it does not handle.
 	 */
 
-	ModelTurn *get_complete(const char *system, const Vec *conversation,
+	virtual ModelTurn *complete(const char *system, const Vec *conversation,
 					const Vec *tools, bool use_tools,
-					model_backend_token_fn on_token, void *on_token_ctx);
+					model_backend_token_fn on_token, void *on_token_ctx) = 0;
 
 	/**
 	 * @brief Completes one call on the caller's own OpenAI-format history.
@@ -409,7 +392,7 @@ public:
 	 * @exception AttributeError when the backend has no complete_messages entry.
 	 */
 
-	RawTurn *get_complete_messages(const sp_val *messages, const sp_val *tools,
+	virtual RawTurn *complete_messages(const sp_val *messages, const sp_val *tools,
 					       int64_t max_tokens, model_backend_token_fn on_token,
 					       void *on_token_ctx, model_backend_stop_fn stop,
 					       void *stop_ctx);
@@ -420,7 +403,17 @@ public:
 	 * @return The name, or NULL when the provider could not be asked.
 	 */
 
-	const char *get_discover_model_name();
+	virtual const char *discover_model_name();
+
+	/**
+	 * @brief Reads an attribute of the backend, such as "model" or "max_tokens".
+	 *
+	 * @param name  The attribute.
+	 * @return Its value; NULL when the backend has no such attribute, the
+	 *         default for a backend that exposes none.
+	 */
+
+	virtual sp_val *attr(const char *name);
 
 	/**
 	 * @brief Reads an attribute of the backend by name, absent ones as None.
@@ -512,7 +505,7 @@ struct openai_compatible_backend_opts {
  * @brief The current llama.cpp/vLLM/Qwen contract behind the provider-neutral API.
  */
 
-class OpenaiCompatibleBackend {
+class OpenaiCompatibleBackend : public ModelBackend {
 public:
 	OpenaiClient *client;
 	const char *model;
@@ -531,7 +524,7 @@ public:
 	 *         pending, when the server cannot be asked or lists none.
 	 */
 
-	const char *discover_model_name();
+	const char *discover_model_name() override;
 
 	/**
 	 * @brief Completes one canonical turn with a streamed chat completion.
@@ -560,7 +553,7 @@ public:
 
 	ModelTurn *complete(const char *system, const Vec *conversation,
 				    const Vec *tools, bool use_tools,
-				    model_backend_token_fn on_token, void *on_token_ctx);
+				    model_backend_token_fn on_token, void *on_token_ctx) override;
 
 	/**
 	 * @brief The backend as the provider-neutral handle the harness passes around.
@@ -571,6 +564,32 @@ public:
 	 */
 
 	static ModelBackend *as_model_backend(OpenaiCompatibleBackend *self);
+
+	/**
+	 * @brief Handle entry: complete_messages of the OpenAI-compatible backend.
+	 *
+	 * @param messages      OpenAI-format messages.
+	 * @param tools         OpenAI tool declarations.
+	 * @param max_tokens    Reply cap.
+	 * @param on_token      Liveness tick.
+	 * @param on_token_ctx  Its context.
+	 * @param stop          Cancellation poll.
+	 * @param stop_ctx      Its context.
+	 * @return The raw turn; NULL with a pending error.
+	 */
+
+	RawTurn *complete_messages(const sp_val *messages, const sp_val *tools, int64_t max_tokens,
+				  model_backend_token_fn on_token, void *on_token_ctx,
+				  model_backend_stop_fn stop, void *stop_ctx) override;
+
+	/**
+	 * @brief Handle entry: the attributes of the OpenAI-compatible backend.
+	 *
+	 * @param name  Attribute name.
+	 * @return The value, or NULL when there is no such attribute.
+	 */
+
+	sp_val *attr(const char *name) override;
 };
 
 /**
@@ -697,7 +716,7 @@ struct anthropic_backend_opts {
  * translated at this boundary and nowhere else.
  */
 
-class AnthropicBackend {
+class AnthropicBackend : public ModelBackend {
 public:
 	AnthropicClient *client;
 	const char *model;
@@ -730,7 +749,7 @@ public:
 	 * @return The model name.
 	 */
 
-	const char *discover_model_name();
+	const char *discover_model_name() override;
 
 	/**
 	 * @brief The agent core's call: its OpenAI-format history, sent natively.
@@ -772,7 +791,7 @@ public:
 
 	ModelTurn *complete(const char *system, const Vec *conversation,
 				    const Vec *tools, bool use_tools,
-				    model_backend_token_fn on_token, void *on_token_ctx);
+				    model_backend_token_fn on_token, void *on_token_ctx) override;
 
 	/**
 	 * @brief The backend as the provider-neutral handle the harness passes around.
@@ -783,6 +802,32 @@ public:
 	 */
 
 	static ModelBackend *as_model_backend(AnthropicBackend *self);
+
+	/**
+	 * @brief Handle entry: the attributes of the Anthropic backend.
+	 *
+	 * @param name  Attribute name.
+	 * @return The value, or NULL when there is no such attribute.
+	 */
+
+	sp_val *attr(const char *name) override;
+
+	/**
+	 * @brief The harness's raw-turn entry, without stop: Anthropic has no stop callback.
+	 *
+	 * @param messages      OpenAI-format messages.
+	 * @param tools         OpenAI tool declarations.
+	 * @param max_tokens    Reply cap.
+	 * @param on_token      Liveness tick.
+	 * @param on_token_ctx  Its context.
+	 * @param stop          Ignored.
+	 * @param stop_ctx      Ignored.
+	 * @return The raw turn; NULL with a pending error.
+	 */
+
+	RawTurn *complete_messages(const sp_val *messages, const sp_val *tools, int64_t max_tokens,
+				  model_backend_token_fn on_token, void *on_token_ctx,
+				  model_backend_stop_fn stop, void *stop_ctx) override;
 };
 
 #endif

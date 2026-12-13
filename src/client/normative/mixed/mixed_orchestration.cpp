@@ -46,11 +46,29 @@
  * question goes to that backend unchanged.
  */
 
-struct metered {
-	ModelBackend face;    /**< What the passes are given. */
-	ModelBackend *inner;  /**< The backend being metered. */
-	sp_val *tokens;               /**< The record's token dict. */
-	const char *phase;            /**< Bucket the next request is counted in. */
+class Metered : public ModelBackend {
+public:
+	ModelBackend *inner; /**< The backend being metered. */
+	sp_val *tokens;      /**< The record's token dict. */
+	const char *phase;   /**< Bucket the next request is counted in. */
+
+	/**
+	 * @brief Meters a backend from the prepass on.
+	 *
+	 * @param inner   The backend to meter.
+	 * @param tokens  Dict the counts go in.
+	 */
+
+	Metered(ModelBackend *inner, sp_val *tokens);
+
+	ModelTurn *complete(const char *system, const Vec *conversation, const Vec *tools,
+			    bool use_tools, model_backend_token_fn on_token,
+			    void *on_token_ctx) override;
+	RawTurn *complete_messages(const sp_val *messages, const sp_val *tools, int64_t max_tokens,
+				   model_backend_token_fn on_token, void *on_token_ctx,
+				   model_backend_stop_fn stop, void *stop_ctx) override;
+	const char *discover_model_name() override;
+	sp_val *attr(const char *name) override;
 };
 
 /**
@@ -178,7 +196,7 @@ const char *mixed_orchestration_prepass_outcome(const AgentContext *normative,
  * @param usage  The request's token counts, or NULL.
  */
 
-static void metered_count(struct metered *self, const sp_val *usage)
+static void metered_count(Metered *self, const sp_val *usage)
 {
 	int64_t prompt = spv_as_int(spv_get(usage, "prompt_tokens"), 0);
 	sp_val *bucket = spv_get(self->tokens, self->phase);
@@ -203,7 +221,6 @@ static void metered_count(struct metered *self, const sp_val *usage)
 /**
  * @brief Completes a canonical turn on the metered backend, counting it.
  *
- * @param self          Metered backend.
  * @param system        System text.
  * @param conversation  Conversation.
  * @param tools         Tools offered.
@@ -213,13 +230,11 @@ static void metered_count(struct metered *self, const sp_val *usage)
  * @return The turn; NULL with a pending error.
  */
 
-static ModelTurn *metered_complete(void *self, const char *system,
-					   const Vec *conversation,
-					   const Vec *tools, bool use_tools,
-					   model_backend_token_fn on_token, void *on_token_ctx)
+ModelTurn *Metered::complete(const char *system, const Vec *conversation, const Vec *tools,
+			     bool use_tools, model_backend_token_fn on_token, void *on_token_ctx)
 {
-	struct metered *metered = static_cast<struct metered*>(self);
-	ModelTurn *turn = metered->inner->get_complete(system, conversation,
+	Metered *metered = this;
+	ModelTurn *turn = metered->inner->complete(system, conversation,
 							 tools, use_tools, on_token, on_token_ctx);
 
 	if (turn)
@@ -231,7 +246,6 @@ static ModelTurn *metered_complete(void *self, const char *system,
 /**
  * @brief Completes a call on raw messages on the metered backend, counting it.
  *
- * @param self          Metered backend.
  * @param messages      Message dicts.
  * @param tools         Tool declarations.
  * @param max_tokens    Reply cap.
@@ -242,14 +256,13 @@ static ModelTurn *metered_complete(void *self, const char *system,
  * @return The raw turn; NULL with a pending error.
  */
 
-static RawTurn *metered_complete_messages(void *self, const sp_val *messages,
-						  const sp_val *tools, int64_t max_tokens,
-						  model_backend_token_fn on_token,
-						  void *on_token_ctx, model_backend_stop_fn stop,
-						  void *stop_ctx)
+RawTurn *Metered::complete_messages(const sp_val *messages, const sp_val *tools,
+				    int64_t max_tokens, model_backend_token_fn on_token,
+				    void *on_token_ctx, model_backend_stop_fn stop,
+				    void *stop_ctx)
 {
-	struct metered *metered = static_cast<struct metered*>(self);
-	RawTurn *turn = metered->inner->get_complete_messages(messages, tools,
+	Metered *metered = this;
+	RawTurn *turn = metered->inner->complete_messages(messages, tools,
 								max_tokens, on_token, on_token_ctx,
 								stop, stop_ctx);
 
@@ -262,30 +275,24 @@ static RawTurn *metered_complete_messages(void *self, const sp_val *messages,
 /**
  * @brief Gives the model name of the metered backend.
  *
- * @param self  Metered backend.
  * @return What the backend it meters says.
  */
 
-static const char *metered_model_name(void *self)
+const char *Metered::discover_model_name()
 {
-	struct metered *metered = static_cast<struct metered*>(self);
-
-	return metered->inner->discover_model_name(metered->inner->self);
+	return this->inner->discover_model_name();
 }
 
 /**
  * @brief Reads a named attribute of the metered backend.
  *
- * @param self  Metered backend.
  * @param name  Attribute.
  * @return What the backend it meters says.
  */
 
-static sp_val *metered_attr(void *self, const char *name)
+sp_val *Metered::attr(const char *name)
 {
-	struct metered *metered = static_cast<struct metered*>(self);
-
-	return metered->inner->attr(metered->inner->self, name);
+	return this->inner->attr(name);
 }
 
 /**
@@ -293,25 +300,14 @@ static sp_val *metered_attr(void *self, const char *name)
  *
  * @param inner   Backend to meter.
  * @param tokens  Dict the counts go in.
- * @return The metered backend, in the "prepass" phase.
  */
 
-static struct metered *metered_new(ModelBackend *inner, sp_val *tokens)
+Metered::Metered(ModelBackend *inner, sp_val *tokens)
 {
-	struct metered *self = SP_NEW(struct metered);
-
-	self->inner = inner;
-	self->tokens = tokens;
-	self->phase = "prepass";
-	self->face = *inner;
-	self->face.self = self;
-	self->face.kind = "metered";
-	self->face.complete = inner->complete ? metered_complete : NULL;
-	self->face.complete_messages = inner->complete_messages ? metered_complete_messages : NULL;
-	self->face.discover_model_name = inner->discover_model_name ? metered_model_name : NULL;
-	self->face.attr = inner->attr ? metered_attr : NULL;
-
-	return self;
+	this->inner = inner;
+	this->tokens = tokens;
+	this->phase = "prepass";
+	this->kind = "metered";
 }
 
 /**
@@ -1210,7 +1206,7 @@ static CandidateFinding *advised(AgentContext *context,
 		files);
 
 	if (messages) {
-		RawTurn *turn = context->backend->get_complete_messages(messages, spv_list(),
+		RawTurn *turn = context->backend->complete_messages(messages, spv_list(),
 			MIXED_ORCHESTRATION_VERIFIER_MAX_TOKENS, NULL, NULL, NULL, NULL);
 
 		if (turn) {
@@ -1274,7 +1270,7 @@ static Vec *check(MixedOrchestrator *self, AgentContext *context,
 	messages = normative_constraints_verifier_messages(packet, files);
 
 	if (messages) {
-		RawTurn *turn = context->backend->get_complete_messages(messages, spv_list(),
+		RawTurn *turn = context->backend->complete_messages(messages, spv_list(),
 			MIXED_ORCHESTRATION_VERIFIER_MAX_TOKENS, NULL, NULL, NULL, NULL);
 
 		if (turn)
@@ -1465,7 +1461,7 @@ TaskResult *MixedOrchestrator::run(TaskRequest *request,
 	Vec *turn, *violated;
 	Map *records;
 	const StandardAnswerPolicy *policy;
-	struct metered *metered;
+	Metered *metered;
 	Strv *provisions, *instances, *unresolved;
 	const char *root, *question, *why, *brief, *before, *checked, *now, *answer;
 	Verdict *verdict;
@@ -1480,8 +1476,8 @@ TaskResult *MixedOrchestrator::run(TaskRequest *request,
 		return NULL;
 
 	turn = context->conversation->copy();
-	metered = metered_new(context->backend, record->tokens);
-	context->backend = &metered->face;
+	metered = new Metered(context->backend, record->tokens);
+	context->backend = metered;
 	context->mixed_record = record;
 
 	/* 1. The normative pass: the established runtime, read-only. */

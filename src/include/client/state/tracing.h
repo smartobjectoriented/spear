@@ -316,10 +316,8 @@ public:
  * A recorder that fails leaves an error pending; the emitter clears it.
  */
 
-class TraceRecorder {
+class TraceRecorder : public Object {
 public:
-	void (*record)(void *self, const TraceEvent *event);
-	void *self; /**< The recorder object, passed back to record. */
 
 	/**
 	 * @brief Hands an event to a recorder.
@@ -327,16 +325,15 @@ public:
 	 * @param event  The event to keep.
 	 */
 
-	void get_record(const TraceEvent *event);
+	virtual void record(const TraceEvent *event) = 0;
 };
 
 /**
  * @brief The recorder that keeps nothing.
  */
 
-class NullTraceRecorder {
+class NullTraceRecorder : public TraceRecorder {
 public:
-	TraceRecorder base; /**< The recorder interface of this object. */
 
 	/**
 	 * @brief Creates a recorder that keeps nothing.
@@ -352,16 +349,15 @@ public:
 	 * @param event  Ignored.
 	 */
 
-	void record(const TraceEvent *event);
+	void record(const TraceEvent *event) override;
 };
 
 /**
  * @brief Appends one event per line; recording failures are retained, not raised.
  */
 
-class JsonlTraceRecorder {
+class JsonlTraceRecorder : public TraceRecorder {
 public:
-	TraceRecorder base; /**< The recorder interface of this object. */
 	const char *path;
 	int64_t failure_count;      /**< Events that could not be written. */
 	const char *last_error;     /**< "Type: message" of the last failure, or NULL. */
@@ -384,11 +380,10 @@ public:
 	 * The parent directory is created when missing. A failure is counted in
 	 * failure_count and described in last_error; it never reaches the caller.
 	 *
-	 * @param self   The recorder.
 	 * @param event  The event to write.
 	 */
 
-	static void record(JsonlTraceRecorder *self, const TraceEvent *event);
+	void record(const TraceEvent *event) override;
 };
 
 /**
@@ -507,9 +502,8 @@ public:
  * @brief The span of a disabled emitter: closing it emits nothing.
  */
 
-class NullTraceSpan {
+class NullTraceSpan : public TraceSpan {
 public:
-	TraceSpan base; /**< A span without emitter, usable as any span. */
 
 	/**
 	 * @brief Creates a span that emits nothing.

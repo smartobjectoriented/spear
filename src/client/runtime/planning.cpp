@@ -389,7 +389,7 @@ static ModelTurn *complete_plan(AgentContext *context, const sp_val *prompt)
 	if (message) {
 		conversation = Vec::create();
 		conversation->push(message);
-		turn = context->backend->get_complete(
+		turn = context->backend->complete(
 			"Create a concise implementation plan without mutating anything.",
 			conversation, Vec::create(), false, activity->tick, activity->tick_ctx);
 	}

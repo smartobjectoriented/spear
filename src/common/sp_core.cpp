@@ -161,6 +161,18 @@ void *sp_alloc(size_t size)
 }
 
 /**
+ * @brief Allocates an object in the collected heap.
+ *
+ * @param size  Size of the object.
+ * @return Zeroed memory; never NULL.
+ */
+
+void *Object::operator new(size_t size)
+{
+	return sp_alloc(size);
+}
+
+/**
  * @brief Allocates zeroed, collected memory that the collector does not scan.
  *
  * The block must not hold pointers to collected memory: use it for text and

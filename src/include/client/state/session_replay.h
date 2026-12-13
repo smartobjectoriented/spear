@@ -23,6 +23,7 @@
 
 #include <pthread.h>
 
+#include <client/models/model_backend.h>
 #include <common/sp.h>
 
 class ModelBackend;
@@ -225,14 +226,13 @@ sp_val *session_replay_conditions_from_env(const Map *environment);
  * interrupted still leaves everything it got up to that point.
  */
 
-class RecordingBackend {
+class RecordingBackend : public ModelBackend {
 public:
 	ModelBackend *inner;   /**< The live backend. */
 	const char *path;              /**< The recording. */
 	sp_val *expected;              /**< A list; kept empty. */
 	sp_val *divergences;           /**< A list; kept empty. */
 	const char *result_key;        /**< The verification key read at open, or NULL. */
-	ModelBackend *backend; /**< This object as a model backend. */
 	pthread_mutex_t lock;          /**< Serializes the writes to the recording. */
 	int64_t result_index;          /**< Private. */
 
@@ -266,7 +266,7 @@ public:
 	 * @return The name, possibly NULL; a failure of the live backend stays pending.
 	 */
 
-	const char *discover_model_name();
+	const char *discover_model_name() override;
 
 	/**
 	 * @brief Runs one raw completion on the live backend and records it.
@@ -284,11 +284,7 @@ public:
 	 *            backend's own errors are propagated.
 	 */
 
-	static RawTurn *complete_messages(RecordingBackend *self,
-						  const sp_val *messages, const sp_val *tools,
-						  int64_t max_tokens, void (*on_token)(void *ctx),
-						  void *on_token_ctx, bool (*stop)(void *ctx),
-						  void *stop_ctx);
+	RawTurn *complete_messages(const sp_val *messages, const sp_val *tools, int64_t max_tokens, void (*on_token)(void *ctx), void *on_token_ctx, bool (*stop)(void *ctx), void *stop_ctx) override;
 
 	/**
 	 * @brief Keeps what one core call produced, beside the turn that asked it.
@@ -342,10 +338,7 @@ public:
 	 * @return The turn; NULL with the live backend's pending error.
 	 */
 
-	static ModelTurn *complete(RecordingBackend *self, const char *system,
-					   const Vec *conversation,
-					   const Vec *tools, bool use_tools,
-					   void (*on_token)(void *ctx), void *on_token_ctx);
+	ModelTurn *complete(const char *system, const Vec *conversation, const Vec *tools, bool use_tools, void (*on_token)(void *ctx), void *on_token_ctx) override;
 
 	/**
 	 * @brief Completes the header with the window the process settled on.
@@ -360,6 +353,15 @@ public:
 	 */
 
 	static void note_context_window(RecordingBackend *self, int64_t window);
+
+	/**
+	 * @brief The attributes a recording backend answers.
+	 *
+	 * @param name  "max_tokens", "streams_cancellably", "thinking_label" or "path".
+	 * @return The value, or NULL for any other name.
+	 */
+
+	sp_val *attr(const char *name) override;
 };
 
 /**
@@ -369,7 +371,7 @@ public:
  * recording holds what the model actually did.
  */
 
-class ReplayBackend {
+class ReplayBackend : public ModelBackend {
 public:
 	const char *path;
 	const char *model;          /**< From the header; "" when it states none. */
@@ -383,7 +385,6 @@ public:
 	sp_val *expected_results;   /**< A list of the recorded expectations (dicts). */
 	const char *result_key;     /**< The verification key read at open, or NULL. */
 	ResultComparison *comparison;
-	ModelBackend *backend; /**< This object as a model backend. */
 	pthread_mutex_t lock;
 
 	/**
@@ -463,7 +464,7 @@ public:
 	 * @return The recorded name, or "replay" when the header states none.
 	 */
 
-	const char *discover_model_name() const;
+	const char *discover_model_name() override;
 
 	/**
 	 * @brief The result divergences seen so far, first one first.
@@ -514,7 +515,7 @@ public:
 
 	ModelTurn *complete(const char *system, const Vec *conversation,
 				    const Vec *tools, bool use_tools,
-				    void (*on_token)(void *ctx), void *on_token_ctx);
+				    void (*on_token)(void *ctx), void *on_token_ctx) override;
 
 	/**
 	 * @brief Hands back the next recorded raw turn.
@@ -535,7 +536,16 @@ public:
 	RawTurn *complete_messages(const sp_val *messages, const sp_val *tools,
 					   int64_t max_tokens, void (*on_token)(void *ctx),
 					   void *on_token_ctx, bool (*stop)(void *ctx),
-					   void *stop_ctx);
+					   void *stop_ctx) override;
+
+	/**
+	 * @brief The attributes a replay backend answers.
+	 *
+	 * @param name  The attribute name.
+	 * @return The value, or NULL for a name the replay backend does not have.
+	 */
+
+	sp_val *attr(const char *name) override;
 };
 
 /**

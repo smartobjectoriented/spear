@@ -731,7 +731,7 @@ static SessionHandle *child_session_factory(void *ctx, enum agent_role role,
 	configuration->provider = parent->provider;
 	configuration->model = parent->model;
 
-	return SessionHandle::create(&chat_settings_session_store()->base,
+	return SessionHandle::create(chat_settings_session_store(),
 				  SessionStore::new_session_id(), configuration, 0);
 }
 
@@ -2604,7 +2604,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 							  session_workspace_execution_mode()));
 	configuration->provider = trace_provider;
 	configuration->model = trace_model;
-	session_handle = SessionHandle::create(&chat_settings_session_store()->base,
+	session_handle = SessionHandle::create(chat_settings_session_store(),
 					    SessionStore::new_session_id(), configuration, 0);
 	s->last_session_id = session_handle->session_id;
 
@@ -3179,7 +3179,7 @@ static char *discover_model_name(struct session *s)
 	int attempt;
 
 	for (attempt = 0; attempt < 3; attempt++) {
-		const char *discovered = s->backend->get_discover_model_name();
+		const char *discovered = s->backend->discover_model_name();
 
 		if (!discovered && sp_err()) {
 			sp_err_clear();

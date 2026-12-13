@@ -342,16 +342,8 @@ public:
  * failure.
  */
 
-class SessionStore {
+class SessionStore : public Object {
 public:
-	int (*append)(void *self, const SessionEvent *event);
-
-	/** Returns the events (SessionEvent *) after a sequence. */
-
-	Vec *(*events)(void *self, const char *session_id, int64_t after_sequence);
-	int (*save_snapshot)(void *self, const SessionSnapshot *snapshot);
-	SessionSnapshot *(*load_snapshot)(void *self, const char *session_id);
-	void *self; /**< The store object, passed back to the functions. */
 
 	/**
 	 * @brief Returns a new opaque session identifier.
@@ -368,7 +360,7 @@ public:
 	 * @return 0, or -1 with the store's pending error.
 	 */
 
-	int get_append(const SessionEvent *event);
+	virtual int append(const SessionEvent *event) = 0;
 
 	/**
 	 * @brief Reads a session's events from a store.
@@ -378,7 +370,7 @@ public:
 	 * @return The events (SessionEvent *); NULL with the store's pending error.
 	 */
 
-	Vec *get_events(const char *session_id, int64_t after_sequence);
+	virtual Vec *events(const char *session_id, int64_t after_sequence) = 0;
 
 	/**
 	 * @brief Saves a snapshot in a store.
@@ -387,7 +379,7 @@ public:
 	 * @return 0, or -1 with the store's pending error.
 	 */
 
-	int get_save_snapshot(const SessionSnapshot *snapshot);
+	virtual int save_snapshot(const SessionSnapshot *snapshot) = 0;
 
 	/**
 	 * @brief Loads a session's snapshot from a store.
@@ -396,7 +388,7 @@ public:
 	 * @return The snapshot; NULL with the store's pending error.
 	 */
 
-	SessionSnapshot *get_load_snapshot(const char *session_id);
+	virtual SessionSnapshot *load_snapshot(const char *session_id) = 0;
 
 	/**
 	 * @brief Restores a snapshot and replays the durable reducer events after it.
@@ -432,9 +424,8 @@ public:
  * @brief One private directory per opaque session: events JSONL and an atomic JSON snapshot.
  */
 
-class FileSessionStore {
+class FileSessionStore : public SessionStore {
 public:
-	SessionStore base;     /**< The store interface of this object. */
 	const char *root;
 	pthread_mutex_t lock;          /**< Recursive; serializes appends and saves. */
 	Map *last_sequence;  /**< Private: last sequence per session
@@ -456,7 +447,6 @@ public:
 	 * The line is flushed to disk before the call returns, and the log is kept
 	 * private (mode 0600).
 	 *
-	 * @param self   The store.
 	 * @param event  The event; its sequence must exceed the session's last one.
 	 * @return 0, or -1 with a pending error.
 	 * @exception SessionError for an invalid session id, a sequence that does
@@ -464,7 +454,7 @@ public:
 	 * @exception OSError when the log cannot be written.
 	 */
 
-	static int append(FileSessionStore *self, const SessionEvent *event);
+	int append(const SessionEvent *event) override;
 
 	/**
 	 * @brief Reads the log, tolerating only a torn final line.
@@ -478,12 +468,11 @@ public:
 	 *            sequence that does not increase.
 	 */
 
-	Vec *events(const char *session_id, int64_t after_sequence);
+	Vec *events(const char *session_id, int64_t after_sequence) override;
 
 	/**
 	 * @brief Replaces the snapshot atomically; a resume never reads a partial one.
 	 *
-	 * @param self      The store.
 	 * @param snapshot  The snapshot.
 	 * @return 0, or -1 with a pending error.
 	 * @exception SessionError for an invalid session id or a snapshot that
@@ -491,8 +480,7 @@ public:
 	 * @exception OSError when the file cannot be written.
 	 */
 
-	static int save_snapshot(FileSessionStore *self,
-				 const SessionSnapshot *snapshot);
+	int save_snapshot(const SessionSnapshot *snapshot) override;
 
 	/**
 	 * @brief Loads and validates a session's snapshot.
@@ -503,7 +491,7 @@ public:
 	 *            another session.
 	 */
 
-	SessionSnapshot *load_snapshot(const char *session_id);
+	SessionSnapshot *load_snapshot(const char *session_id) override;
 };
 
 /**

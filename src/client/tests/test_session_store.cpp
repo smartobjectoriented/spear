@@ -84,14 +84,14 @@ static void test_round_trip(void)
 	SP_EXPECT_INT(store->events("session_one", 1)->len, 1);
 
 	copy = FileSessionStore::create(copy_root);
-	SP_EXPECT_INT(FileSessionStore::save_snapshot(copy, snapshot), 0);
+	SP_EXPECT_INT(copy->save_snapshot(snapshot), 0);
 	SP_EXPECT_STR(sp_fs_read_text(sp_path_join(copy_root, "session_one", "snapshot.json",
 						   NULL)), reference_snapshot);
 	SP_EXPECT_INT(sp_fs_stat(sp_path_join(copy_root, "session_one", "snapshot.json", NULL),
 			     &info), 0);
 	SP_EXPECT_INT(info.mode & 0777, 0600);
-	SP_EXPECT_INT(FileSessionStore::append(copy, static_cast<const SessionEvent*>(events->items[0])), 0);
-	SP_EXPECT_INT(FileSessionStore::append(copy, static_cast<const SessionEvent*>(events->items[1])), 0);
+	SP_EXPECT_INT(copy->append(static_cast<const SessionEvent*>(events->items[0])), 0);
+	SP_EXPECT_INT(copy->append(static_cast<const SessionEvent*>(events->items[1])), 0);
 	SP_EXPECT_STR(sp_fs_read_text(sp_path_join(copy_root, "session_one", "events.jsonl",
 						   NULL)), reference_events);
 
@@ -100,11 +100,11 @@ static void test_round_trip(void)
 	payload = spv_dict_of("token", spv_str("secret"), NULL);
 	event = SessionEvent::create(SESSION_EVENT_TYPE_TASK_COMPLETED, "session_one", "task_one", 3,
 				  payload);
-	SP_EXPECT_INT(FileSessionStore::append(store, event), 0);
+	SP_EXPECT_INT(store->append(event), 0);
 	lines = sp_fs_read_lines(sp_path_join(session, "events.jsonl", NULL), false);
 	SP_EXPECT_INT(lines->len, 3);
 	SP_EXPECT(sp_contains(lines->items[2], "\"payload\": {\"token\": \"[REDACTED]\"}"));
-	SP_EXPECT_INT(FileSessionStore::append(store, event), -1);
+	SP_EXPECT_INT(store->append(event), -1);
 	SP_EXPECT(sp_err_is(&SessionError));
 	sp_err_clear();
 	SP_EXPECT(SessionEvent::create(SESSION_EVENT_TYPE_TASK_COMPLETED, "bad id", "task_one", 4,

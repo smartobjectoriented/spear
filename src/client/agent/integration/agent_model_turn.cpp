@@ -849,7 +849,7 @@ ModelTurn *model_turn_mixin_complete_model_turn(
 					EVENT_TYPE_MODEL_CALL_FAILED, context->task_id(),
 					&span_fields);
 
-	turn = context->backend->get_complete(system, selected,
+	turn = context->backend->complete(system, selected,
 				      narrowed(context->tools, opts->only_tools), use_tools,
 				      opts->on_token, opts->on_token_ctx);
 

@@ -278,30 +278,6 @@ ConversationMessage *ConversationMessage::of(const char *role, const char *autho
 }
 
 /**
- * @brief Completes one turn of a canonical conversation.
- *
- * @param system        The system text.
- * @param conversation  Vector of ConversationMessage *.
- * @param tools         Vector of ToolDefinition *; may be NULL.
- * @param use_tools     Whether the tools are offered on this turn.
- * @param on_token      Liveness tick; may be NULL.
- * @param on_token_ctx  Context of on_token.
- * @return The turn, whose stop_reason is STOP_REASON_ERROR and whose error
- *         is set when the provider failed in a way the backend reports;
- *         NULL with a pending error otherwise.
- * @exception Whatever the backend lets through, e.g. APIStatusError for an
- *            HTTP status it does not handle.
- */
-
-ModelTurn *ModelBackend::get_complete(const char *system, const Vec *conversation,
-					      const Vec *tools, bool use_tools,
-					      model_backend_token_fn on_token, void *on_token_ctx)
-{
-	return this->complete(this->self, system, conversation, tools, use_tools, on_token,
-			      on_token_ctx);
-}
-
-/**
  * @brief Completes one call on the caller's own OpenAI-format history.
  *
  * @param messages      List of message dicts ("role", "content", "tool_calls",
@@ -318,18 +294,14 @@ ModelTurn *ModelBackend::get_complete(const char *system, const Vec *conversatio
  * @exception AttributeError when the backend has no complete_messages entry.
  */
 
-RawTurn *ModelBackend::get_complete_messages(const sp_val *messages, const sp_val *tools,
+RawTurn *ModelBackend::complete_messages(const sp_val *messages, const sp_val *tools,
 						     int64_t max_tokens,
 						     model_backend_token_fn on_token,
 						     void *on_token_ctx, model_backend_stop_fn stop,
 						     void *stop_ctx)
 {
-	if (!this->complete_messages)
-		return static_cast<RawTurn*>(sp_raise(&AttributeError, "'%s' object has no attribute 'complete_messages'",
-				sp_or(this->kind, "model_backend")));
-
-	return this->complete_messages(this->self, messages, tools, max_tokens, on_token,
-				       on_token_ctx, stop, stop_ctx);
+	return static_cast<RawTurn*>(sp_raise(&AttributeError, "'%s' object has no attribute 'complete_messages'",
+			sp_or(this->kind, "model_backend")));
 }
 
 /**
@@ -338,9 +310,21 @@ RawTurn *ModelBackend::get_complete_messages(const sp_val *messages, const sp_va
  * @return The name, or NULL when the provider could not be asked.
  */
 
-const char *ModelBackend::get_discover_model_name()
+const char *ModelBackend::discover_model_name()
 {
-	return this->discover_model_name(this->self);
+	return NULL;
+}
+
+/**
+ * @brief Reads an attribute of the backend, such as "model" or "max_tokens".
+ *
+ * @param name  The attribute.
+ * @return NULL: the backend exposes no attribute unless it says otherwise.
+ */
+
+sp_val *ModelBackend::attr(const char *name)
+{
+	return NULL;
 }
 
 /**
@@ -359,10 +343,10 @@ const char *ModelBackend::get_discover_model_name()
 
 sp_val *ModelBackend::get_attr(const ModelBackend *self, const char *name)
 {
-	if (!self || !self->attr)
+	if (!self)
 		return NULL;
 
-	return self->attr(self->self, name);
+	return const_cast<ModelBackend *>(self)->attr(name);
 }
 
 /**
@@ -568,7 +552,7 @@ openai_compatible_backend_new(OpenaiClient *client,
 			      const struct openai_compatible_backend_opts *opts)
 {
 	static const struct openai_compatible_backend_opts defaults = {};
-	OpenaiCompatibleBackend *self = SP_NEW(OpenaiCompatibleBackend);
+	OpenaiCompatibleBackend *self = new OpenaiCompatibleBackend();
 
 	if (!opts)
 		opts = &defaults;
@@ -1134,31 +1118,8 @@ ModelTurn *OpenaiCompatibleBackend::complete(const char *system,
 }
 
 /**
- * @brief Handle entry: complete of the OpenAI-compatible backend.
- *
- * @param self          The OpenaiCompatibleBackend.
- * @param system        The system text.
- * @param conversation  Vector of ConversationMessage *.
- * @param tools         Vector of ToolDefinition *.
- * @param use_tools     Whether the tools are offered.
- * @param on_token      Liveness tick.
- * @param on_token_ctx  Its context.
- * @return The turn; NULL with a pending error.
- */
-
-static ModelTurn *openai_entry_complete(void *self, const char *system,
-						const Vec *conversation,
-						const Vec *tools, bool use_tools,
-						model_backend_token_fn on_token, void *on_token_ctx)
-{
-	return (static_cast<OpenaiCompatibleBackend*>(self))->complete(system, conversation, tools, use_tools,
-						  on_token, on_token_ctx);
-}
-
-/**
  * @brief Handle entry: complete_messages of the OpenAI-compatible backend.
  *
- * @param self          The OpenaiCompatibleBackend.
  * @param messages      OpenAI-format messages.
  * @param tools         OpenAI tool declarations.
  * @param max_tokens    Reply cap.
@@ -1169,39 +1130,28 @@ static ModelTurn *openai_entry_complete(void *self, const char *system,
  * @return The raw turn; NULL with a pending error.
  */
 
-static RawTurn *openai_entry_complete_messages(void *self, const sp_val *messages,
-						       const sp_val *tools, int64_t max_tokens,
-						       model_backend_token_fn on_token,
-						       void *on_token_ctx,
-						       model_backend_stop_fn stop, void *stop_ctx)
+RawTurn *OpenaiCompatibleBackend::complete_messages(const sp_val *messages,
+						    const sp_val *tools,
+						    int64_t max_tokens,
+						    model_backend_token_fn on_token,
+						    void *on_token_ctx,
+						    model_backend_stop_fn stop,
+						    void *stop_ctx)
 {
-	return openai_compatible_backend_complete_messages(static_cast<OpenaiCompatibleBackend*>(self), messages, tools, max_tokens,
+	return openai_compatible_backend_complete_messages(this, messages, tools, max_tokens,
 							   on_token, on_token_ctx, stop, stop_ctx);
-}
-
-/**
- * @brief Handle entry: discover_model_name of the OpenAI-compatible backend.
- *
- * @param self  The OpenaiCompatibleBackend.
- * @return The model name, or NULL.
- */
-
-static const char *openai_entry_discover(void *self)
-{
-	return (static_cast<OpenaiCompatibleBackend*>(self))->discover_model_name();
 }
 
 /**
  * @brief Handle entry: the attributes of the OpenAI-compatible backend.
  *
- * @param self  The OpenaiCompatibleBackend.
  * @param name  Attribute name.
  * @return The value, or NULL when there is no such attribute.
  */
 
-static sp_val *openai_entry_attr(void *self, const char *name)
+sp_val *OpenaiCompatibleBackend::attr(const char *name)
 {
-	OpenaiCompatibleBackend *backend = static_cast<OpenaiCompatibleBackend*>(self);
+	OpenaiCompatibleBackend *backend = this;
 
 	if (sp_streq(name, "model"))
 		return spv_str(backend->model);
@@ -1237,16 +1187,9 @@ static sp_val *openai_entry_attr(void *self, const char *name)
 
 ModelBackend *OpenaiCompatibleBackend::as_model_backend(OpenaiCompatibleBackend *self)
 {
-	ModelBackend *handle = SP_NEW(ModelBackend);
+	self->kind = "openai_compatible_backend";
 
-	handle->self = self;
-	handle->kind = "openai_compatible_backend";
-	handle->complete = openai_entry_complete;
-	handle->complete_messages = openai_entry_complete_messages;
-	handle->discover_model_name = openai_entry_discover;
-	handle->attr = openai_entry_attr;
-
-	return handle;
+	return self;
 }
 
 /**
@@ -2317,7 +2260,7 @@ AnthropicBackend *AnthropicBackend::create(AnthropicClient *client,
 						   const struct anthropic_backend_opts *opts)
 {
 	static const struct anthropic_backend_opts defaults = {};
-	AnthropicBackend *self = SP_NEW(AnthropicBackend);
+	AnthropicBackend *self = new AnthropicBackend();
 	struct anthropic_client_opts client_opts = { 0 };
 	ThinkingPolicy *thinking;
 	const char *key;
@@ -2685,76 +2628,15 @@ ModelTurn *AnthropicBackend::complete(const char *system, const Vec *conversatio
 }
 
 /**
- * @brief Handle entry: complete of the Anthropic backend.
- *
- * @param self          The AnthropicBackend.
- * @param system        The system text.
- * @param conversation  Vector of ConversationMessage *.
- * @param tools         Vector of ToolDefinition *.
- * @param use_tools     Whether the tools are offered.
- * @param on_token      Liveness tick.
- * @param on_token_ctx  Its context.
- * @return The turn; NULL with a pending error.
- */
-
-static ModelTurn *anthropic_entry_complete(void *self, const char *system,
-						   const Vec *conversation,
-						   const Vec *tools, bool use_tools,
-						   model_backend_token_fn on_token,
-						   void *on_token_ctx)
-{
-	return (static_cast<AnthropicBackend*>(self))->complete(system, conversation, tools, use_tools, on_token,
-					  on_token_ctx);
-}
-
-/**
- * @brief Handle entry: complete_messages of the Anthropic backend; stop is ignored.
- *
- * @param self          The AnthropicBackend.
- * @param messages      OpenAI-format messages.
- * @param tools         OpenAI tool declarations.
- * @param max_tokens    Reply cap.
- * @param on_token      Liveness tick.
- * @param on_token_ctx  Its context.
- * @param stop          Ignored.
- * @param stop_ctx      Ignored.
- * @return The raw turn; NULL with a pending error.
- */
-
-static RawTurn *anthropic_entry_complete_messages(void *self, const sp_val *messages,
-							  const sp_val *tools, int64_t max_tokens,
-							  model_backend_token_fn on_token,
-							  void *on_token_ctx,
-							  model_backend_stop_fn stop,
-							  void *stop_ctx)
-{
-	return (static_cast<AnthropicBackend*>(self))->complete_messages(messages, tools, max_tokens, on_token,
-						   on_token_ctx);
-}
-
-/**
- * @brief Handle entry: discover_model_name of the Anthropic backend.
- *
- * @param self  The AnthropicBackend.
- * @return The model name.
- */
-
-static const char *anthropic_entry_discover(void *self)
-{
-	return (static_cast<AnthropicBackend*>(self))->discover_model_name();
-}
-
-/**
  * @brief Handle entry: the attributes of the Anthropic backend.
  *
- * @param self  The AnthropicBackend.
  * @param name  Attribute name.
  * @return The value, or NULL when there is no such attribute.
  */
 
-static sp_val *anthropic_entry_attr(void *self, const char *name)
+sp_val *AnthropicBackend::attr(const char *name)
 {
-	AnthropicBackend *backend = static_cast<AnthropicBackend*>(self);
+	AnthropicBackend *backend = this;
 
 	if (sp_streq(name, "model"))
 		return spv_str(backend->model);
@@ -2772,6 +2654,27 @@ static sp_val *anthropic_entry_attr(void *self, const char *name)
 }
 
 /**
+ * @brief The harness's raw-turn entry, without stop: Anthropic has no stop callback.
+ *
+ * @param messages      OpenAI-format messages.
+ * @param tools         OpenAI tool declarations.
+ * @param max_tokens    Reply cap.
+ * @param on_token      Liveness tick.
+ * @param on_token_ctx  Its context.
+ * @param stop          Ignored.
+ * @param stop_ctx      Ignored.
+ * @return The raw turn; NULL with a pending error.
+ */
+
+RawTurn *AnthropicBackend::complete_messages(const sp_val *messages, const sp_val *tools,
+					     int64_t max_tokens, model_backend_token_fn on_token,
+					     void *on_token_ctx, model_backend_stop_fn stop,
+					     void *stop_ctx)
+{
+	return this->complete_messages(messages, tools, max_tokens, on_token, on_token_ctx);
+}
+
+/**
  * @brief The backend as the provider-neutral handle the harness passes around.
  *
  * @param self  The backend.
@@ -2781,14 +2684,7 @@ static sp_val *anthropic_entry_attr(void *self, const char *name)
 
 ModelBackend *AnthropicBackend::as_model_backend(AnthropicBackend *self)
 {
-	ModelBackend *handle = SP_NEW(ModelBackend);
+	self->kind = "anthropic_backend";
 
-	handle->self = self;
-	handle->kind = "anthropic_backend";
-	handle->complete = anthropic_entry_complete;
-	handle->complete_messages = anthropic_entry_complete_messages;
-	handle->discover_model_name = anthropic_entry_discover;
-	handle->attr = anthropic_entry_attr;
-
-	return handle;
+	return self;
 }

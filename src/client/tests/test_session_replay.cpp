@@ -60,15 +60,66 @@ static const char *const reference_recording =
 	"\"cb9294e90987aec8ccb3a2bc0df25f2f82a83060ac73c38c5c6b6b0ed289ae82\"}\n";
 
 /**
+ * @brief A backend that answers canned turns, the model a recording is made from.
+ */
+
+class FakeBackend : public ModelBackend {
+public:
+	/**
+	 * @brief Names the backend "fake".
+	 */
+
+	FakeBackend()
+	{
+		kind = "fake";
+	}
+
+	ModelTurn *complete(const char *system, const Vec *conversation, const Vec *tools,
+			    bool use_tools, model_backend_token_fn on_token,
+			    void *on_token_ctx) override;
+	RawTurn *complete_messages(const sp_val *messages, const sp_val *tools, int64_t max_tokens,
+				   model_backend_token_fn on_token, void *on_token_ctx,
+				   model_backend_stop_fn stop, void *stop_ctx) override;
+	sp_val *attr(const char *name) override;
+};
+
+/**
+ * @brief A backend without turns or attributes.
+ */
+
+class BareBackend : public ModelBackend {
+public:
+	/**
+	 * @brief Names the backend "bare".
+	 */
+
+	BareBackend()
+	{
+		kind = "bare";
+	}
+
+	/**
+	 * @brief Never called.
+	 *
+	 * @return NULL.
+	 */
+
+	ModelTurn *complete(const char *system, const Vec *conversation, const Vec *tools,
+			    bool use_tools, model_backend_token_fn on_token,
+			    void *on_token_ctx) override
+	{
+		return NULL;
+	}
+};
+
+/**
  * @brief The fake backend's canonical turn.
  *
  * @return One turn with one tool call.
  */
 
-static ModelTurn *fake_complete(void *self, const char *system,
-					const Vec *conversation,
-					const Vec *tools, bool use_tools,
-					model_backend_token_fn on_token, void *on_token_ctx)
+ModelTurn *FakeBackend::complete(const char *system, const Vec *conversation, const Vec *tools,
+				 bool use_tools, model_backend_token_fn on_token, void *on_token_ctx)
 {
 	Vec *calls = Vec::create();
 
@@ -84,10 +135,10 @@ static ModelTurn *fake_complete(void *self, const char *system,
  * @return One raw turn with one call.
  */
 
-static RawTurn *fake_complete_messages(void *self, const sp_val *messages,
-					       const sp_val *tools, int64_t max_tokens,
-					       model_backend_token_fn on_token, void *on_token_ctx,
-					       model_backend_stop_fn stop, void *stop_ctx)
+RawTurn *FakeBackend::complete_messages(const sp_val *messages, const sp_val *tools,
+				       int64_t max_tokens, model_backend_token_fn on_token,
+				       void *on_token_ctx, model_backend_stop_fn stop,
+				       void *stop_ctx)
 {
 	sp_val *call = spv_dict_of("id", spv_str("c2"), "name", spv_str("x"),
 				   "arguments", spv_str("{}"), NULL);
@@ -99,12 +150,11 @@ static RawTurn *fake_complete_messages(void *self, const sp_val *messages,
 /**
  * @brief The fake backend's attributes: its model and its conditions.
  *
- * @param self  Unused.
  * @param name  The attribute.
  * @return The value, or NULL.
  */
 
-static sp_val *fake_attr(void *self, const char *name)
+sp_val *FakeBackend::attr(const char *name)
 {
 	if (sp_streq(name, "model"))
 		return spv_str("m-\xc3\xa9");
@@ -121,10 +171,7 @@ static sp_val *fake_attr(void *self, const char *name)
 	return NULL;
 }
 
-static ModelBackend fake = {
-	.kind = "fake", .complete = fake_complete,
-	.complete_messages = fake_complete_messages, .attr = fake_attr,
-};
+static FakeBackend fake;
 
 /**
  * @brief Records a session, compares the file, and replays it.
@@ -147,13 +194,13 @@ static void test_record_and_replay(void)
 
 	recording = RecordingBackend::create(&fake, path);
 	SP_EXPECT(recording != NULL);
-	SP_EXPECT(recording->backend->get_complete("s", NULL, NULL, true, NULL, NULL));
-	SP_EXPECT(recording->backend->get_complete_messages(NULL, NULL, 10, NULL, NULL,
+	SP_EXPECT(recording->complete("s", NULL, NULL, true, NULL, NULL));
+	SP_EXPECT(recording->complete_messages(NULL, NULL, 10, NULL, NULL,
 						  NULL, NULL));
 	RecordingBackend::record_tool_result(recording, &item);
 	SP_EXPECT_STR(sp_fs_read_text(path), reference_recording);
-	SP_EXPECT(RecordingBackend::cast(recording->backend) == recording);
-	SP_EXPECT(ReplayBackend::cast(recording->backend) == NULL);
+	SP_EXPECT(RecordingBackend::cast(recording) == recording);
+	SP_EXPECT(ReplayBackend::cast(recording) == NULL);
 
 	replay = ReplayBackend::create(path, NULL);
 	SP_EXPECT(replay != NULL);
@@ -162,7 +209,7 @@ static void test_record_and_replay(void)
 		      "\"bounded\", \"thinking_budget\": 512}");
 	SP_EXPECT_STR(replay->thinking_label(),
 		      "bounded, 512 reasoning tokens per model call");
-	SP_EXPECT_STR(spv_as_str(ModelBackend::get_attr(replay->backend, "model")), "m-\xc3\xa9");
+	SP_EXPECT_STR(spv_as_str(ModelBackend::get_attr(replay, "model")), "m-\xc3\xa9");
 	SP_EXPECT_STR(replay->complete("", NULL, NULL, true, NULL, NULL)->text,
 		      "h\xc3\xa9");
 	SP_EXPECT_STR(replay->complete("", NULL, NULL, true, NULL, NULL)->text,
@@ -252,7 +299,7 @@ static void test_env_window(void)
 {
 	char *dir = sp_fs_mkdtemp("spear-test-replay-", NULL, NULL);
 	char *path = sp_path_join(dir, "rec.jsonl", NULL);
-	ModelBackend bare = { .kind = "bare", .attr = NULL };
+	BareBackend bare;
 	ReplayBackend *replay;
 
 	sp_env_set("SPEAR_CTX", " 4096 ");

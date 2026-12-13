@@ -1631,108 +1631,6 @@ SessionSnapshot *SessionSnapshot::from_val(const sp_val *raw)
 }
 
 /**
- * @brief Appends one event to a store.
- *
- * @param event  The event.
- * @return 0, or -1 with the store's pending error.
- */
-
-int SessionStore::get_append(const SessionEvent *event)
-{
-	return this->append(this->self, event);
-}
-
-/**
- * @brief Reads a session's events from a store.
- *
- * @param session_id      Session to read.
- * @param after_sequence  Only events with a greater sequence; 0 for all.
- * @return The events (SessionEvent *); NULL with the store's pending error.
- */
-
-Vec *SessionStore::get_events(const char *session_id, int64_t after_sequence)
-{
-	return this->events(this->self, session_id, after_sequence);
-}
-
-/**
- * @brief Saves a snapshot in a store.
- *
- * @param snapshot  The snapshot.
- * @return 0, or -1 with the store's pending error.
- */
-
-int SessionStore::get_save_snapshot(const SessionSnapshot *snapshot)
-{
-	return this->save_snapshot(this->self, snapshot);
-}
-
-/**
- * @brief Loads a session's snapshot from a store.
- *
- * @param session_id  Session to load.
- * @return The snapshot; NULL with the store's pending error.
- */
-
-SessionSnapshot *SessionStore::get_load_snapshot(const char *session_id)
-{
-	return this->load_snapshot(this->self, session_id);
-}
-
-/**
- * @brief The append entry of the store interface for a file store.
- *
- * @param self   The file store.
- * @param event  The event.
- * @return As FileSessionStore::append().
- */
-
-static int file_append(void *self, const SessionEvent *event)
-{
-	return FileSessionStore::append(static_cast<FileSessionStore*>(self), event);
-}
-
-/**
- * @brief The events entry of the store interface for a file store.
- *
- * @param self            The file store.
- * @param session_id      Session to read.
- * @param after_sequence  Only events with a greater sequence.
- * @return As FileSessionStore::events().
- */
-
-static Vec *file_events(void *self, const char *session_id, int64_t after_sequence)
-{
-	return (static_cast<FileSessionStore*>(self))->events(session_id, after_sequence);
-}
-
-/**
- * @brief The save entry of the store interface for a file store.
- *
- * @param self      The file store.
- * @param snapshot  The snapshot.
- * @return As FileSessionStore::save_snapshot().
- */
-
-static int file_save(void *self, const SessionSnapshot *snapshot)
-{
-	return FileSessionStore::save_snapshot(static_cast<FileSessionStore*>(self), snapshot);
-}
-
-/**
- * @brief The load entry of the store interface for a file store.
- *
- * @param self        The file store.
- * @param session_id  Session to load.
- * @return As FileSessionStore::load_snapshot().
- */
-
-static SessionSnapshot *file_load(void *self, const char *session_id)
-{
-	return (static_cast<FileSessionStore*>(self))->load_snapshot(session_id);
-}
-
-/**
  * @brief Opens a store, creating its directory (mode 0700) when missing.
  *
  * @param root  Directory of the store.
@@ -1742,7 +1640,7 @@ static SessionSnapshot *file_load(void *self, const char *session_id)
 
 FileSessionStore *FileSessionStore::create(const char *root)
 {
-	FileSessionStore *self = SP_NEW(FileSessionStore);
+	FileSessionStore *self = new FileSessionStore();
 	pthread_mutexattr_t attr;
 
 	self->root = sp_path_pure(root);
@@ -1755,11 +1653,6 @@ FileSessionStore *FileSessionStore::create(const char *root)
 	pthread_mutex_init(&self->lock, &attr);
 	pthread_mutexattr_destroy(&attr);
 	self->last_sequence = Map::create();
-	self->base.append = file_append;
-	self->base.events = file_events;
-	self->base.save_snapshot = file_save;
-	self->base.load_snapshot = file_load;
-	self->base.self = self;
 
 	return self;
 }
@@ -1882,7 +1775,6 @@ static int append_locked(FileSessionStore *self, const SessionEvent *event,
  * The line is flushed to disk before the call returns, and the log is kept
  * private (mode 0600).
  *
- * @param self   The store.
  * @param event  The event; its sequence must exceed the session's last one.
  * @return 0, or -1 with a pending error.
  * @exception SessionError for an invalid session id, a sequence that does
@@ -1890,9 +1782,9 @@ static int append_locked(FileSessionStore *self, const SessionEvent *event,
  * @exception OSError when the log cannot be written.
  */
 
-int FileSessionStore::append(FileSessionStore *self, const SessionEvent *event)
+int FileSessionStore::append(const SessionEvent *event)
 {
-	const char *directory = session_dir(self, event->session_id, true);
+	const char *directory = session_dir(this, event->session_id, true);
 	sp_val *value;
 	char *path, *data;
 	int rc;
@@ -1912,9 +1804,9 @@ int FileSessionStore::append(FileSessionStore *self, const SessionEvent *event)
 		return -1;
 
 	data = sp_cat(data, "\n", NULL);
-	pthread_mutex_lock(&self->lock);
-	rc = append_locked(self, event, path, data);
-	pthread_mutex_unlock(&self->lock);
+	pthread_mutex_lock(&this->lock);
+	rc = append_locked(this, event, path, data);
+	pthread_mutex_unlock(&this->lock);
 
 	if (rc < 0)
 		return -1;
@@ -2048,7 +1940,6 @@ Vec *FileSessionStore::events(const char *session_id, int64_t after_sequence)
 /**
  * @brief Replaces the snapshot atomically; a resume never reads a partial one.
  *
- * @param self      The store.
  * @param snapshot  The snapshot.
  * @return 0, or -1 with a pending error.
  * @exception SessionError for an invalid session id or a snapshot that
@@ -2056,10 +1947,9 @@ Vec *FileSessionStore::events(const char *session_id, int64_t after_sequence)
  * @exception OSError when the file cannot be written.
  */
 
-int FileSessionStore::save_snapshot(FileSessionStore *self,
-				    const SessionSnapshot *snapshot)
+int FileSessionStore::save_snapshot(const SessionSnapshot *snapshot)
 {
-	const char *directory = session_dir(self, snapshot->session_id, true);
+	const char *directory = session_dir(this, snapshot->session_id, true);
 	struct sp_atomic_opts opts = {
 		.prefix = "snapshot-", .suffix = ".tmp", .mode = 0600, .sync_dir = true,
 	};
@@ -2085,9 +1975,9 @@ int FileSessionStore::save_snapshot(FileSessionStore *self,
 	 * and leave the previous snapshot in place.
 	 */
 
-	pthread_mutex_lock(&self->lock);
+	pthread_mutex_lock(&this->lock);
 	rc = sp_fs_write_text_atomic(sp_path_div(directory, "snapshot.json", NULL), data, &opts);
-	pthread_mutex_unlock(&self->lock);
+	pthread_mutex_unlock(&this->lock);
 
 	return rc;
 }
@@ -2196,7 +2086,7 @@ SessionEvent *SessionHandle::append(enum session_event_type event_type, const ch
 	if (!event)
 		return NULL;
 
-	if (this->store->get_append(event) < 0) {
+	if (this->store->append(event) < 0) {
 		this->sequence -= 1;
 
 		if (sp_err_is(&SessionError) || !sp_err_is(&Exception))
@@ -2228,7 +2118,7 @@ int SessionHandle::save(const SessionSnapshot *snapshot)
 	    snapshot->sequence != this->sequence)
 		return SP_RAISE_INT(&SessionError, "snapshot does not match session handle");
 
-	if (this->store->get_save_snapshot(snapshot) < 0) {
+	if (this->store->save_snapshot(snapshot) < 0) {
 		if (sp_err_is(&SessionError) || !sp_err_is(&Exception))
 			return -1;
 
@@ -2365,7 +2255,7 @@ static int replay_events(SessionStore *store, const char *session_id,
 			 const SessionSnapshot *stored, WorkingState *state,
 			 InFlightOperation **in_flight, int64_t *sequence)
 {
-	Vec *events = store->get_events(session_id, stored->sequence);
+	Vec *events = store->events(session_id, stored->sequence);
 	size_t i;
 
 	if (!events)
@@ -2624,7 +2514,7 @@ int SessionStore::restore_session(const char *session_id, SessionConfiguration *
 	bool index_changed = false;
 	int64_t sequence;
 
-	stored = this->get_load_snapshot(session_id);
+	stored = this->load_snapshot(session_id);
 
 	if (!stored)
 		return -1;

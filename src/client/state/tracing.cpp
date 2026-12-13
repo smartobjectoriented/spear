@@ -619,29 +619,6 @@ sp_val *TraceEvent::to_val() const
 }
 
 /**
- * @brief Hands an event to a recorder.
- *
- * @param event  The event to keep.
- */
-
-void TraceRecorder::get_record(const TraceEvent *event)
-{
-	this->record(this->self, event);
-}
-
-/**
- * @brief The record entry of the recorder interface for a null recorder.
- *
- * @param self   The null recorder.
- * @param event  Ignored.
- */
-
-static void null_record(void *self, const TraceEvent *event)
-{
-	(static_cast<NullTraceRecorder*>(self))->record(event);
-}
-
-/**
  * @brief Creates a recorder that keeps nothing.
  *
  * @return The recorder.
@@ -649,10 +626,7 @@ static void null_record(void *self, const TraceEvent *event)
 
 NullTraceRecorder *NullTraceRecorder::create()
 {
-	NullTraceRecorder *self = SP_NEW(NullTraceRecorder);
-
-	self->base.record = null_record;
-	self->base.self = self;
+	NullTraceRecorder *self = new NullTraceRecorder();
 
 	return self;
 }
@@ -668,18 +642,6 @@ void NullTraceRecorder::record(const TraceEvent *event)
 }
 
 /**
- * @brief The record entry of the recorder interface for a JSONL recorder.
- *
- * @param self   The JSONL recorder.
- * @param event  The event to write.
- */
-
-static void jsonl_record(void *self, const TraceEvent *event)
-{
-	JsonlTraceRecorder::record(static_cast<JsonlTraceRecorder*>(self), event);
-}
-
-/**
  * @brief Creates a recorder that appends to a JSONL file.
  *
  * Nothing is opened or created before the first event.
@@ -690,10 +652,7 @@ static void jsonl_record(void *self, const TraceEvent *event)
 
 JsonlTraceRecorder *JsonlTraceRecorder::create(const char *path)
 {
-	JsonlTraceRecorder *self = SP_NEW(JsonlTraceRecorder);
-
-	self->base.record = jsonl_record;
-	self->base.self = self;
+	JsonlTraceRecorder *self = new JsonlTraceRecorder();
 	self->path = sp_path_pure(path);
 	self->failure_count = 0;
 	self->last_error = NULL;
@@ -708,11 +667,10 @@ JsonlTraceRecorder *JsonlTraceRecorder::create(const char *path)
  * The parent directory is created when missing. A failure is counted in
  * failure_count and described in last_error; it never reaches the caller.
  *
- * @param self   The recorder.
  * @param event  The event to write.
  */
 
-void JsonlTraceRecorder::record(JsonlTraceRecorder *self, const TraceEvent *event)
+void JsonlTraceRecorder::record(const TraceEvent *event)
 {
 	char *line;
 	int rc = -1;
@@ -725,12 +683,12 @@ void JsonlTraceRecorder::record(JsonlTraceRecorder *self, const TraceEvent *even
 	line = sp_json_dumps_ex(event->to_val(), SP_JSON_UNICODE | SP_JSON_COMPACT, -1);
 
 	if (line) {
-		pthread_mutex_lock(&self->lock);
+		pthread_mutex_lock(&this->lock);
 
-		if (sp_fs_mkdir(sp_path_parent(self->path), 0777, true, true) == 0)
-			rc = sp_fs_append_text(self->path, sp_cat(line, "\n", NULL));
+		if (sp_fs_mkdir(sp_path_parent(this->path), 0777, true, true) == 0)
+			rc = sp_fs_append_text(this->path, sp_cat(line, "\n", NULL));
 
-		pthread_mutex_unlock(&self->lock);
+		pthread_mutex_unlock(&this->lock);
 	}
 
 	if (rc == 0)
@@ -741,8 +699,8 @@ void JsonlTraceRecorder::record(JsonlTraceRecorder *self, const TraceEvent *even
 	 * their task. The counter is what makes the loss visible.
 	 */
 
-	self->failure_count += 1;
-	self->last_error = sp_cpslice(sp_fmt("%s: %s",
+	this->failure_count += 1;
+	this->last_error = sp_cpslice(sp_fmt("%s: %s",
 					     sp_err_type() ? sp_err_type()->name : "Exception",
 					     sp_err_msg()), 0, 240);
 	sp_err_clear();
@@ -759,8 +717,8 @@ TraceEmitter *TraceEmitter::create(TraceRecorder *recorder)
 {
 	TraceEmitter *self = SP_NEW(TraceEmitter);
 
-	self->recorder = recorder ? recorder : &NullTraceRecorder::create()->base;
-	self->enabled = self->recorder->record != null_record;
+	self->recorder = recorder ? recorder : NullTraceRecorder::create();
+	self->enabled = !dynamic_cast<NullTraceRecorder *>(self->recorder);
 
 	return self;
 }
@@ -771,7 +729,6 @@ TraceEmitter *TraceEmitter::create(TraceRecorder *recorder)
  * A failing recorder never affects the caller: the event that comes back is
  * then a bare one, with the type and the task only.
  *
- * @param self        The emitter.
  * @param event_type  What the event reports.
  * @param task_id     Task the event belongs to.
  * @param fields      The optional fields; NULL for none.
@@ -787,7 +744,7 @@ TraceEvent *TraceEmitter::emit(enum event_type event_type,
 		return NULL;
 
 	event = TraceEvent::create(event_type, task_id, fields);
-	this->recorder->get_record(event);
+	this->recorder->record(event);
 
 	/*
 	 * A custom recorder or malformed caller metadata is never allowed to
@@ -826,7 +783,7 @@ TraceSpan *TraceEmitter::start_span(enum event_type started_type,
 	TraceEvent *started;
 
 	if (!this->enabled)
-		return &NullTraceSpan::create()->base;
+		return NullTraceSpan::create();
 
 	if (fields)
 		started_fields = *fields;
@@ -978,9 +935,6 @@ NullTraceSpan *NullTraceSpan::create()
 {
 	NullTraceSpan *self = SP_NEW(NullTraceSpan);
 
-	self->base.emitter = NULL;
-	self->base.closed = false;
-
 	return self;
 }
 
@@ -1054,12 +1008,12 @@ TraceEmitter *tracing_create_trace_emitter(const char *default_path,
 	const char *path;
 
 	if (!tracing_tracing_enabled(environment))
-		return TraceEmitter::create(&NullTraceRecorder::create()->base);
+		return TraceEmitter::create(NullTraceRecorder::create());
 
 	path = env_lookup(environment, "SPEAR_TRACE_FILE");
 
 	if (sp_empty(path))
 		path = default_path;
 
-	return TraceEmitter::create(&JsonlTraceRecorder::create(path)->base);
+	return TraceEmitter::create(JsonlTraceRecorder::create(path));
 }

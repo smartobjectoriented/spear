@@ -852,74 +852,15 @@ static RawTurn *raw_turn_from_val(const sp_val *raw)
 }
 
 /**
- * @brief The complete entry of the backend interface for a recording backend.
- *
- * @param self          The recording backend.
- * @param system        The system text.
- * @param conversation  The conversation.
- * @param tools         The tools.
- * @param use_tools     Whether tools are offered.
- * @param on_token      Liveness tick.
- * @param on_token_ctx  Context of on_token.
- * @return As RecordingBackend::complete().
- */
-
-static ModelTurn *recording_complete(void *self, const char *system,
-					     const Vec *conversation,
-					     const Vec *tools, bool use_tools,
-					     model_backend_token_fn on_token, void *on_token_ctx)
-{
-	return RecordingBackend::complete(static_cast<RecordingBackend*>(self), system, conversation, tools, use_tools, on_token,
-					  on_token_ctx);
-}
-
-/**
- * @brief The complete_messages entry of the backend interface for a recording backend.
- *
- * @param self          The recording backend.
- * @param messages      The message history.
- * @param tools         The tool declarations.
- * @param max_tokens    Reply cap.
- * @param on_token      Liveness tick.
- * @param on_token_ctx  Context of on_token.
- * @param stop          Stop poll.
- * @param stop_ctx      Context of stop.
- * @return As RecordingBackend::complete_messages().
- */
-
-static RawTurn *recording_complete_messages(void *self, const sp_val *messages,
-						    const sp_val *tools, int64_t max_tokens,
-						    model_backend_token_fn on_token,
-						    void *on_token_ctx, model_backend_stop_fn stop,
-						    void *stop_ctx)
-{
-	return RecordingBackend::complete_messages(static_cast<RecordingBackend*>(self), messages, tools, max_tokens, on_token,
-						   on_token_ctx, stop, stop_ctx);
-}
-
-/**
- * @brief The discover_model_name entry of the backend interface for a recording backend.
- *
- * @param self  The recording backend.
- * @return As RecordingBackend::discover_model_name().
- */
-
-static const char *recording_discover(void *self)
-{
-	return (static_cast<RecordingBackend*>(self))->discover_model_name();
-}
-
-/**
  * @brief The attributes a recording backend answers.
  *
- * @param self  The recording backend.
  * @param name  "max_tokens", "streams_cancellably", "thinking_label" or "path".
  * @return The value, or NULL for any other name.
  */
 
-static sp_val *recording_attr(void *self, const char *name)
+sp_val *RecordingBackend::attr(const char *name)
 {
-	RecordingBackend *backend = static_cast<RecordingBackend*>(self);
+	RecordingBackend *backend = this;
 
 	if (sp_streq(name, "max_tokens"))
 		return backend->max_tokens();
@@ -951,8 +892,7 @@ static sp_val *recording_attr(void *self, const char *name)
 
 RecordingBackend *RecordingBackend::create(ModelBackend *inner, const char *path)
 {
-	RecordingBackend *self = SP_NEW(RecordingBackend);
-	ModelBackend *backend = SP_NEW(ModelBackend);
+	RecordingBackend *self = new RecordingBackend();
 	const sp_val *model = ModelBackend::get_attr(inner, "model");
 	char *directory, *text;
 	sp_val *header;
@@ -988,13 +928,7 @@ RecordingBackend *RecordingBackend::create(ModelBackend *inner, const char *path
 	if (!text || sp_fs_write_text(path, sp_cat(text, "\n", NULL)) < 0)
 		return NULL;
 
-	backend->self = self;
-	backend->kind = "recording_backend";
-	backend->complete = recording_complete;
-	backend->complete_messages = recording_complete_messages;
-	backend->discover_model_name = recording_discover;
-	backend->attr = recording_attr;
-	self->backend = backend;
+	self->kind = "recording_backend";
 
 	return self;
 }
@@ -1011,7 +945,7 @@ RecordingBackend *RecordingBackend::cast(ModelBackend *backend)
 	if (!backend || !sp_streq(backend->kind, "recording_backend"))
 		return NULL;
 
-	return static_cast<RecordingBackend*>(backend->self);
+	return static_cast<RecordingBackend*>(backend);
 }
 
 /**
@@ -1022,13 +956,12 @@ RecordingBackend *RecordingBackend::cast(ModelBackend *backend)
 
 const char *RecordingBackend::discover_model_name()
 {
-	return this->inner->get_discover_model_name();
+	return this->inner->discover_model_name();
 }
 
 /**
  * @brief Runs one raw completion on the live backend and records it.
  *
- * @param self          The recording backend.
  * @param messages      The caller's own message history (a list of dicts).
  * @param tools         The tool definitions (a list of dicts).
  * @param max_tokens    Token cap of the call.
@@ -1041,14 +974,12 @@ const char *RecordingBackend::discover_model_name()
  *            backend's own errors are propagated.
  */
 
-RawTurn *RecordingBackend::complete_messages(RecordingBackend *self,
-						     const sp_val *messages, const sp_val *tools,
-						     int64_t max_tokens,
-						     void (*on_token)(void *ctx),
-						     void *on_token_ctx, bool (*stop)(void *ctx),
-						     void *stop_ctx)
+RawTurn *RecordingBackend::complete_messages(const sp_val *messages, const sp_val *tools,
+					     int64_t max_tokens, void (*on_token)(void *ctx),
+					     void *on_token_ctx, bool (*stop)(void *ctx),
+					     void *stop_ctx)
 {
-	RawTurn *turn = self->inner->get_complete_messages(messages, tools,
+	RawTurn *turn = this->inner->complete_messages(messages, tools,
 								 max_tokens, on_token,
 								 on_token_ctx, stop, stop_ctx);
 	sp_val *line;
@@ -1063,9 +994,9 @@ RawTurn *RecordingBackend::complete_messages(RecordingBackend *self,
 			   "usage", spv_truthy(turn->usage) ? spv_copy(turn->usage) : NULL,
 			   "metrics", spv_truthy(turn->metrics) ? spv_copy(turn->metrics) : NULL,
 			   NULL);
-	pthread_mutex_lock(&self->lock);
-	rc = append_jsonl(self->path, line);
-	pthread_mutex_unlock(&self->lock);
+	pthread_mutex_lock(&this->lock);
+	rc = append_jsonl(this->path, line);
+	pthread_mutex_unlock(&this->lock);
 
 	return rc < 0 ? NULL : turn;
 }
@@ -1126,7 +1057,6 @@ const char *RecordingBackend::thinking_label() const
  * A recording that cannot be written does not cost the session: the failure
  * is dropped.
  *
- * @param self          The recording backend.
  * @param system        The system prompt.
  * @param conversation  The conversation (ConversationMessage *).
  * @param tools         The tools offered (ToolDefinition *).
@@ -1136,28 +1066,27 @@ const char *RecordingBackend::thinking_label() const
  * @return The turn; NULL with the live backend's pending error.
  */
 
-ModelTurn *RecordingBackend::complete(RecordingBackend *self, const char *system,
-					      const Vec *conversation,
-					      const Vec *tools, bool use_tools,
-					      void (*on_token)(void *ctx), void *on_token_ctx)
+ModelTurn *RecordingBackend::complete(const char *system, const Vec *conversation,
+				      const Vec *tools, bool use_tools,
+				      void (*on_token)(void *ctx), void *on_token_ctx)
 {
-	ModelTurn *turn = self->inner->get_complete(system, conversation, tools,
+	ModelTurn *turn = this->inner->complete(system, conversation, tools,
 							 use_tools, on_token, on_token_ctx);
 
 	if (!turn)
 		return NULL;
 
-	pthread_mutex_lock(&self->lock);
+	pthread_mutex_lock(&this->lock);
 
 	/*
 	 * A recording that cannot be written must not cost the user the
 	 * session it was recording.
 	 */
 
-	if (append_jsonl(self->path, turn_to_val(turn)) < 0 && sp_err_is(&OSError))
+	if (append_jsonl(this->path, turn_to_val(turn)) < 0 && sp_err_is(&OSError))
 		sp_err_clear();
 
-	pthread_mutex_unlock(&self->lock);
+	pthread_mutex_unlock(&this->lock);
 
 	return sp_err() ? NULL : turn;
 }
@@ -1233,74 +1162,15 @@ out:
 }
 
 /**
- * @brief The complete entry of the backend interface for a replay backend.
- *
- * @param self          The replay backend.
- * @param system        Ignored.
- * @param conversation  Counted.
- * @param tools         Ignored.
- * @param use_tools     Noted.
- * @param on_token      Liveness tick.
- * @param on_token_ctx  Context of on_token.
- * @return As ReplayBackend::complete().
- */
-
-static ModelTurn *replay_complete(void *self, const char *system,
-					  const Vec *conversation,
-					  const Vec *tools, bool use_tools,
-					  model_backend_token_fn on_token, void *on_token_ctx)
-{
-	return (static_cast<ReplayBackend*>(self))->complete(system, conversation, tools, use_tools, on_token,
-				       on_token_ctx);
-}
-
-/**
- * @brief The complete_messages entry of the backend interface for a replay backend.
- *
- * @param self          The replay backend.
- * @param messages      Ignored.
- * @param tools         Ignored.
- * @param max_tokens    Ignored.
- * @param on_token      Liveness tick.
- * @param on_token_ctx  Context of on_token.
- * @param stop          Ignored.
- * @param stop_ctx      Ignored.
- * @return As ReplayBackend::complete_messages().
- */
-
-static RawTurn *replay_complete_messages(void *self, const sp_val *messages,
-						 const sp_val *tools, int64_t max_tokens,
-						 model_backend_token_fn on_token,
-						 void *on_token_ctx, model_backend_stop_fn stop,
-						 void *stop_ctx)
-{
-	return (static_cast<ReplayBackend*>(self))->complete_messages(messages, tools, max_tokens, on_token,
-						on_token_ctx, stop, stop_ctx);
-}
-
-/**
- * @brief The discover_model_name entry of the backend interface for a replay backend.
- *
- * @param self  The replay backend.
- * @return As ReplayBackend::discover_model_name().
- */
-
-static const char *replay_discover(void *self)
-{
-	return (static_cast<const ReplayBackend*>(self))->discover_model_name();
-}
-
-/**
  * @brief The attributes a replay backend answers.
  *
- * @param self  The replay backend.
  * @param name  The attribute name.
  * @return The value, or NULL for a name the replay backend does not have.
  */
 
-static sp_val *replay_attr(void *self, const char *name)
+sp_val *ReplayBackend::attr(const char *name)
 {
-	ReplayBackend *backend = static_cast<ReplayBackend*>(self);
+	ReplayBackend *backend = this;
 	ThinkingPolicy *policy;
 
 	if (sp_streq(name, "model"))
@@ -1473,8 +1343,7 @@ static int apply_restated(ReplayBackend *self, const sp_val *conditions)
 
 ReplayBackend *ReplayBackend::create(const char *path, const sp_val *conditions)
 {
-	ReplayBackend *self = SP_NEW(ReplayBackend);
-	ModelBackend *backend = SP_NEW(ModelBackend);
+	ReplayBackend *self = new ReplayBackend();
 	const sp_val *header = spv_dict();
 	Strv *lines;
 	const char *text;
@@ -1588,13 +1457,7 @@ ReplayBackend *ReplayBackend::create(const char *path, const sp_val *conditions)
 	if (spv_truthy(conditions) && apply_restated(self, conditions) < 0)
 		return NULL;
 
-	backend->self = self;
-	backend->kind = "replay_backend";
-	backend->complete = replay_complete;
-	backend->complete_messages = replay_complete_messages;
-	backend->discover_model_name = replay_discover;
-	backend->attr = replay_attr;
-	self->backend = backend;
+	self->kind = "replay_backend";
 
 	return self;
 }
@@ -1611,7 +1474,7 @@ ReplayBackend *ReplayBackend::cast(ModelBackend *backend)
 	if (!backend || !sp_streq(backend->kind, "replay_backend"))
 		return NULL;
 
-	return static_cast<ReplayBackend*>(backend->self);
+	return static_cast<ReplayBackend*>(backend);
 }
 
 /**
@@ -1697,7 +1560,7 @@ bool ReplayBackend::apply_runtime_conditions()
  * @return The recorded name, or "replay" when the header states none.
  */
 
-const char *ReplayBackend::discover_model_name() const
+const char *ReplayBackend::discover_model_name()
 {
 	return sp_empty(this->model) ? "replay" : this->model;
 }
@@ -1885,7 +1748,7 @@ ModelBackend *session_replay_wrap(ModelBackend *backend, bool coding)
 			return NULL;
 		}
 
-		return replayed->backend;
+		return replayed;
 	}
 
 	record = sp_strip(sp_env_get(SESSION_REPLAY_RECORD_ENV, ""));
@@ -1893,7 +1756,7 @@ ModelBackend *session_replay_wrap(ModelBackend *backend, bool coding)
 	if (!sp_empty(record)) {
 		RecordingBackend *recording = RecordingBackend::create(backend, record);
 
-		return recording ? recording->backend : NULL;
+		return recording;
 	}
 
 	return backend;

@@ -93,6 +93,40 @@ void *sp_realloc(void *ptr, size_t size);
 #define SP_TEMP(T, ...) (&static_cast<const T &>((T)__VA_ARGS__))
 
 /**
+ * @brief Root of the polymorphic classes.
+ *
+ * An Object lives in the collected heap like everything sp_alloc() gives:
+ * new Derived() allocates it there, and nothing deletes it. Its destructor
+ * is virtual so that a derived class may still own something else.
+ */
+
+class Object {
+public:
+	/**
+	 * @brief Nothing to release: the collector reclaims the memory.
+	 */
+
+	virtual ~Object() {}
+
+	/**
+	 * @brief Allocates an object in the collected heap.
+	 *
+	 * @param size  Size of the object.
+	 * @return Zeroed memory; never NULL.
+	 */
+
+	static void *operator new(size_t size);
+
+	/**
+	 * @brief Does nothing: the collector reclaims the memory.
+	 *
+	 * @param ptr  The object's memory.
+	 */
+
+	static void operator delete(void *ptr) {}
+};
+
+/**
  * @brief Pointer to the first element of a temporary array of T built from a
  *        braced list: SP_ARRAY(float, { 1, 0 }).
  *

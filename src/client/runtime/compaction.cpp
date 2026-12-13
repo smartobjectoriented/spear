@@ -1256,7 +1256,7 @@ static ModelTurn *summarizer_call(ModelBackendSummarizer *self,
 	conversation = Vec::create();
 	conversation->push(message);
 
-	return self->backend->get_complete(
+	return self->backend->complete(
 				      "You compact agent context. Never emit hidden reasoning "
 				      "or chain-of-thought.",
 				      conversation, Vec::create(), false, NULL, NULL);

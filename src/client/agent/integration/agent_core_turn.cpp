@@ -1596,7 +1596,7 @@ static RawTurn *core_model(void *ctx, sp_val *messages, sp_val *tools,
 	if (activity) {
 		struct sp_err_state *saved;
 
-		raw = t->backend->get_complete_messages(messages, tools, effective,
+		raw = t->backend->complete_messages(messages, tools, effective,
 						      activity->tick, activity->tick_ctx,
 						      t->streams_cancellably ? stream_stop : NULL,
 						      t->streams_cancellably ? context : NULL);

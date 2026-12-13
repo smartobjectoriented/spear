@@ -743,7 +743,7 @@ sp_val *modeluse_harness_run_case(const char *question, ToolRegistry *registry,
 	spv_append(turn.messages,
 		   spv_dict_of("role", spv_str("user"), "content", spv_str(question), NULL));
 	turn.context = ToolExecutionContext::create(
-		"task_modeluse01", TraceEmitter::create(&NullTraceRecorder::create()->base), spv_dict());
+		"task_modeluse01", TraceEmitter::create(NullTraceRecorder::create()), spv_dict());
 	turn.context->metadata = spv_dict_of("standard_binding", binding, NULL);
 	turn.trace = spv_dict_of("question", spv_str(question), "calls", spv_list(), "answer",
 				 spv_str(""), "rounds", spv_int(0), "error", NULL,

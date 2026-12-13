@@ -396,7 +396,7 @@ sp_val *request_intent_judge(ModelBackend *backend, const char *question,
 
 	conversation = Vec::create();
 	conversation->push(message);
-	turn = backend->get_complete(REQUEST_INTENT_SYSTEM, conversation, Vec::create(),
+	turn = backend->complete(REQUEST_INTENT_SYSTEM, conversation, Vec::create(),
 				      false, NULL, NULL);
 
 	if (!turn) {

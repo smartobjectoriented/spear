@@ -78,7 +78,7 @@ static void test_span(void)
 	char *dir = sp_fs_mkdtemp("spear-test-trace-", NULL, NULL);
 	char *path = sp_path_join(dir, "sub", "t.jsonl", NULL);
 	JsonlTraceRecorder *recorder = JsonlTraceRecorder::create(path);
-	TraceEmitter *emitter = TraceEmitter::create(&recorder->base);
+	TraceEmitter *emitter = TraceEmitter::create(recorder);
 	struct trace_fields fields = { .session_id = "s1", .tool_name = "run" };
 	TraceSpan *span;
 	Strv *lines;

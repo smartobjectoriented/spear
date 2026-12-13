@@ -10,7 +10,7 @@
 # spear-stage-*), programs of the harness's own build that read the corpus
 # index -- so a checkout cannot build an image until it has three
 # machine-local things the repository deliberately does not carry: the built
-# programs (build/bin), a corpus registry (client/projects.json) and a
+# programs (bin/), a corpus registry (client/projects.json) and a
 # prebuilt index (client/vector-store). This sets them up, idempotently.
 #
 # What a build actually needs is narrow: the staging tools COPY an existing
@@ -63,7 +63,7 @@ done
 
 # ── the programs ─────────────────────────────────────────────────────────
 # Idempotent: CMake rebuilds what changed. The launchers and the image
-# scripts find the programs in build/bin, or through SPEAR_BIN_DIR.
+# scripts find the programs in bin/, or through SPEAR_BIN_DIR.
 
 if [ "$FULL" = 1 ]; then
     echo "   build     client/deploy/install.sh (full: harness, llama-server, embedding models)"
@@ -124,8 +124,8 @@ fi
 # ── report what a build would find ─────────────────────────────────────────
 
 echo
-[ -x "$BUILD/bin/spear-rag-chat" ] || die "the build produced no programs in $BUILD/bin"
-echo "   programs  $(find "$BUILD/bin" -maxdepth 1 -type f -name 'spear-*' | wc -l) in $BUILD/bin"
+[ -x "$REPO/bin/spear-rag-chat" ] || die "the build produced no programs in $REPO/bin"
+echo "   programs  $(find "$REPO/bin" -maxdepth 1 -type f -name 'spear-*' | wc -l) in $REPO/bin"
 
 ready=1
 [ -r "$APP/projects.json" ] || ready=0

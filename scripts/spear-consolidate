@@ -9,7 +9,7 @@
 # --apply nothing is written and the report says what would be.
 #
 # The next image built with --knowledge ships the result. The work is done by
-# the harness's own knowledge store (client/deploy/consolidate.h); SPEAR_APP,
+# the harness's own knowledge store (src/include/client/deploy/consolidate.h); SPEAR_APP,
 # when set, names the application directory it reads.
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 . "$REPO/scripts/common/spear-bin.sh"

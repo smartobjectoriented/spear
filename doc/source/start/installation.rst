@@ -54,7 +54,7 @@ register a project.
    $ client/deploy/install.sh
 
 The installer checks the system packages (and installs the missing ones with
-``apt-get`` when run as root), builds the programs into ``build/bin``, finds or
+``apt-get`` when run as root), builds the programs into ``bin/``, finds or
 builds a ``llama-server`` for the embeddings, and fetches the GGUF embedding
 models into ``~/.cache/spear/models`` (``SPEAR_EMBED_MODELS_DIR``).  It is
 idempotent. Check what the :term:`harness` needs before
@@ -93,7 +93,7 @@ On Debian or Ubuntu the packages are:
          libssl-dev libgc-dev \
          bubblewrap poppler-utils jq git curl
 
-The programs land in ``build/bin`` as ``spear-<name>``; ``BUILD`` names
+The programs land in ``bin/`` as ``spear-<name>``; ``BUILD`` names
 another build directory and ``JOBS`` the parallelism.  The CMake options:
 
 .. list-table::
@@ -114,7 +114,7 @@ another build directory and ``JOBS`` the parallelism.  The CMake options:
      - ``OFF``
      - treat compiler warnings as errors
 
-The launchers find the programs in ``build/bin`` of their own checkout, or in
+The launchers find the programs in ``bin/`` of their own checkout, or in
 ``SPEAR_BIN_DIR``, or on ``PATH`` after ``make install``.  The programs read
 their data files (prompts, tool schemas, rules) from the tree they were built
 from; ``SPEAR_ROOT`` points them at another.  Moving the tree therefore means

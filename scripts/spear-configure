@@ -1,6 +1,6 @@
 #!/bin/bash
 # Write client/local.conf, this machine's configuration, from what the machine
-# already has. See client/cli/machine_config.h, or spear-configure --help.
+# already has. See src/include/client/cli/machine_config.h, or spear-configure --help.
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 # The release this is: "[spear vX.Y.Z] <script> <args>" on stderr, once.
 [ -r "$REPO/scripts/common/banner.sh" ] && . "$REPO/scripts/common/banner.sh"

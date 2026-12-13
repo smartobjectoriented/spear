@@ -15,17 +15,18 @@ Language and layout
 
 C11 with the GNU extensions, built by CMake with ``-Wall -Wextra``
 (``SPEAR_WERROR=ON`` makes the warnings errors).  One functional block is one
-directory, and one module is a header and a source file beside it
-(``harness/tool_router.h``, ``harness/tool_router.c``).  Includes are rooted
-at ``client/`` (or ``server/``): ``#include "harness/tool_router.h"``.  What
-every module shares — strings, values, JSON, files, processes, HTTP, regular
-expressions — is the support library under ``support/`` (``sp.h`` and the
-``sp_*.h`` it is split into).
+directory, and one module is a source file in it with its header at the same
+place under ``src/include`` (``src/client/harness/tool_router.c``,
+``src/include/client/harness/tool_router.h``).  Includes are rooted at
+``src/include`` and use angle brackets: ``#include
+<client/harness/tool_router.h>``.  What every module shares — strings,
+values, JSON, files, processes, HTTP, regular expressions — is the common
+library, ``src/common/`` (``<common/sp.h>`` and the ``sp_*.h`` it is split
+into).
 
-A module that is a program declares it on a line of its own, at column 0:
-``SP_PROGRAM("spear-index-dir", index_dir_main)``.  The build turns each such
-line into an executable in ``build/bin``; ``git grep '^SP_PROGRAM('`` lists
-them all.
+Each program is one file of its own at the top of its component,
+``src/client/spear-<name>.c``, holding its ``main()``; the build makes it
+the executable ``bin/spear-<name>``.
 
 Style
 *****

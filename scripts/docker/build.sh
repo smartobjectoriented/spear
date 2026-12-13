@@ -24,7 +24,7 @@ REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 [ -r "$REPO/scripts/common/banner.sh" ] && . "$REPO/scripts/common/banner.sh"
 HERE="$REPO/scripts/docker"
 # The staging programs (spear-gen-registry, spear-stage-*), as the build installs them.
-BIN="${SPEAR_BIN_DIR:-$REPO/build/bin}"
+BIN="${SPEAR_BIN_DIR:-$REPO/bin}"
 APP="${SPEAR_APP:-$REPO/client}"
 
 # THE PROFILE decides what the image is allowed to carry, and it defaults to

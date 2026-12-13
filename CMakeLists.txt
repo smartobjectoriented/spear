@@ -33,13 +33,9 @@ if(SPEAR_BUILD_TESTS)
   enable_testing()
 endif()
 
-add_subdirectory(support)
-add_subdirectory(client)
-add_subdirectory(server)
+# Every program lands in bin/ at the top of the checkout, whatever the build
+# directory, where the launchers and sp_app_program() find it.
 
-# Build and documentation tools; they use the client library.
+set(SPEAR_BIN_DIR ${CMAKE_SOURCE_DIR}/bin CACHE PATH "Directory of the built programs")
 
-if(TARGET spearclient)
-  add_subdirectory(scripts/docker)
-  add_subdirectory(doc/design)
-endif()
+add_subdirectory(src)

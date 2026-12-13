@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Makes room in the supervisor's state directory for a new plan.
+ *
+ * A state directory holds one plan's run. Started with another plan, the run
+ * it holds is kept under runs/ when it is over (done, blocked or stopped) and
+ * refused while it is still going or awaits a review.
+ */
+
+#ifndef DEPLOY_SUPERVISOR_ARCHIVE_H
+#define DEPLOY_SUPERVISOR_ARCHIVE_H
+
+#include <common/sp.h>
+
+/**
+ * @brief Entry point of spear-supervisor-archive.
+ *
+ *     spear-supervisor-archive CONF PLAN
+ *
+ * CONF is the supervisor's state directory, PLAN the plan about to start.
+ * Nothing is moved when the state is unreadable or already holds that plan.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0 when the new plan may start, 1 when the state holds another
+ *         plan's run that is not over or the plan is invalid, 2 on a usage
+ *         error.
+ */
+
+int supervisor_archive_main(int argc, char **argv);
+
+#endif

@@ -104,3 +104,6 @@
 /docker/projects.docker.json
 /build*/
 /.cache/
+
+# The built programs.
+/bin/

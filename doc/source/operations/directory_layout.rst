@@ -28,11 +28,24 @@ Top level
 
    * - Path
      - Content
+   * - ``src/``
+     - All the source code: ``src/client/`` (one directory per functional
+       block of the application), ``src/server/`` (the SPEAR Server's
+       programs), ``src/common/`` (the library both link), ``src/tools/``
+       (build and documentation tools) and ``src/include/``, which holds
+       every header under the same tree (``src/include/client/cli/…``).
+       Each program is one file with its ``main()``:
+       ``src/client/spear-rag-chat.c``.
+   * - ``bin/``
+     - The programs, ``spear-<name>``, as the build leaves them.  Not tracked.
    * - ``client/``
-     - The application: the C sources of every functional block, the
-       launchers and the data files the programs read at run time.
+     - The application directory: the launchers, the configuration
+       (``local.conf``, ``projects.json``) and the data files the programs
+       read at run time (``rules.d/``, ``skills/``, ``agent/tool_schemas.json``,
+       ``eval/``), and the index (``vector-store/``).  No code.
    * - ``server/``
-     - The SPEAR Server: inference and embedding services (see `The server component`_).
+     - The SPEAR Server's configuration, scripts and runtime manifest (see
+       `The server component`_).
    * - ``scripts/``
      - Release, configuration and image scripts (``spear-configure``,
        ``spear-image``, ``spear-consolidate``, ``spearversion.sh``) and the
@@ -43,12 +56,8 @@ Top level
      - The container image: ``Dockerfile``, the entrypoint and the
        relative-path corpus registry.  It sits at the root rather than under
        ``client/`` because it draws on both (:doc:`/start/container`).
-   * - ``support/``
-     - The support library every program links (``sp_*.c``, ``sp_*.h``):
-       strings, values, JSON, processes, HTTP, regular expressions.
    * - ``build/``
-     - The CMake build tree (``make``); the programs land in ``build/bin``
-       as ``spear-<name>``.  Not tracked.
+     - The CMake build tree (``make``) and the test programs.  Not tracked.
    * - ``CMakeLists.txt``, ``Makefile``, ``cmake/``
      - The build: ``make`` is a thin front end to CMake
        (:ref:`installation`).
@@ -77,9 +86,11 @@ The application
 ===============
 
 Every functional block in the source architecture has a corresponding
-directory. Include paths are rooted at ``client/`` (``#include
-"retrieval/embedding.h"``); the chat is ``cli/rag_chat.c``, built as
-``spear-rag-chat``. The following table is the implemented layout,
+directory under ``src/client/``, and its headers sit in the same place under
+``src/include/client/``.  Include paths are rooted at ``src/include``
+(``#include <client/retrieval/embedding.h>``); the chat is
+``src/client/cli/rag_chat.c``, started by the ``main()`` of
+``src/client/spear-rag-chat.c``. The following table is the implemented layout,
 not a proposed package structure.
 
 .. list-table::
@@ -183,44 +194,44 @@ names one existing directory holding source files.
      - Source directory
      - Notes
    * - Interactive CLI
-     - ``client/cli/``
+     - ``src/client/cli/``
      - ``spear-chat`` entry point
    * - Session Bridge
-     - ``client/bridge/``
+     - ``src/client/bridge/``
      - ChatGPT bridge client
    * - Local Supervisor
-     - ``client/supervisor/``
+     - ``src/client/supervisor/``
      - drives the same bridge
    * - Task Controller
-     - ``client/task/``
+     - ``src/client/task/``
      - routes by request class
    * - Request Classification
-     - ``client/task/classification/``
+     - ``src/client/task/classification/``
      - nested block of ``task/``
    * - Context Selection
-     - ``client/context/``
+     - ``src/client/context/``
      -
    * - Coding Core
-     - ``client/agent/``
+     - ``src/client/agent/``
      - owns the nested ``agent/integration/`` adapter and the copied
        ``agent/hermes/`` code
    * - Normative Runtime
-     - ``client/normative/``
+     - ``src/client/normative/``
      -
    * - Mixed Orchestration
-     - ``client/normative/mixed/``
+     - ``src/client/normative/mixed/``
      - nested block of ``normative/``
    * - Exploration
-     - ``client/exploration/``
+     - ``src/client/exploration/``
      - advisory monitors; distinct from ``learning/``
    * - Learning
-     - ``client/learning/``
+     - ``src/client/learning/``
      - causal and trajectory guidance; distinct from ``exploration/``
    * - Runtime Services
-     - ``client/runtime/``
+     - ``src/client/runtime/``
      -
    * - Model Backend
-     - ``client/models/``
+     - ``src/client/models/``
      - adapters, not weights
    * - Inference Service
      - ``server/inference/``
@@ -229,38 +240,38 @@ names one existing directory holding source files.
      - ``server/embed/``
      - SPEAR Server side; not ``SpearHost``
    * - Retrieval / RAG
-     - ``client/retrieval/``
+     - ``src/client/retrieval/``
      -
    * - Standards
-     - ``client/standard/``
+     - ``src/client/standard/``
      -
    * - Tool Execution Host
-     - ``client/harness/``
+     - ``src/client/harness/``
      - implements ``SpearHost``; the client-side control-policy boundary,
        not the client/server boundary
    * - Workspace & Sandbox
-     - ``client/harness/sandbox/``
+     - ``src/client/harness/sandbox/``
      - nested block of ``harness/``
    * - Native Web Tools
-     - ``client/harness/web/``
+     - ``src/client/harness/web/``
      - nested block of ``harness/``
    * - External MCP
-     - ``client/harness/mcp/``
+     - ``src/client/harness/mcp/``
      - nested block of ``harness/``
    * - Enforced Safeguards
-     - ``client/harness/safeguards/``
+     - ``src/client/harness/safeguards/``
      - nested block of ``harness/``
    * - Verification & Evidence
-     - ``client/evidence/``
+     - ``src/client/evidence/``
      -
    * - Completion / Finalization
-     - ``client/completion/``
+     - ``src/client/completion/``
      -
    * - Persistent State
-     - ``client/state/``
+     - ``src/client/state/``
      - code, not the mounted state volume
    * - Offline Training
-     - ``client/training/``
+     - ``src/client/training/``
      - outside the live turn
    * - General Implementation Path
      - *no directory*
@@ -274,7 +285,7 @@ names one existing directory holding source files.
 .. code-block:: text
 
    spear/
-     client/                         SPEAR Client
+     src/client/                     SPEAR Client (headers: src/include/client/)
        cli/                          rag_chat.c
        bridge/                       chatgpt_bridge.c, bridge_watch.c
        supervisor/                   local_supervisor.c
@@ -306,14 +317,15 @@ names one existing directory holding source files.
        completion/                   verdict.c, agent_finalization.c
        state/                        session_store.c, tracing.c, workspace_knowledge.c
        training/                     training_controller.c, training_data.c
-     server/                         SPEAR Server
-       inference/                    serve.sh, install-llamacpp.sh
+     src/server/                     SPEAR Server (headers: src/include/server/)
        embed/                        worker.c, protocol.c
-     support/                        sp_*.c, sp_*.h: the support library
+     src/common/                     sp_*.c: the common library (headers: src/include/common/)
+     src/tools/                      image and documentation tools
+     server/inference/               serve.sh, install-llamacpp.sh
 
-The directory ``client/state/`` contains C source files; it
+The directory ``src/client/state/`` contains C source files; it
 must not be confused with the mounted persistent state volume (normally
-``/state``). Likewise ``client/models/`` contains model adapters, not the
+``/state``). Likewise ``src/client/models/`` contains model adapters, not the
 GGUF weights. The server's configuration, runtime manifest and deployment
 scripts are support files, not additional reasoning components.
 
@@ -596,10 +608,10 @@ arrangement, and the rest of this documentation uses the names:
      - ``client/spear-corpus.sh``
      - the corpus registry (``/corpus`` in the chat)
    * - ``spear-index``
-     - ``build/bin/spear-index-dir``
+     - ``bin/spear-index-dir``
      - index any tree
    * - ``spear-reindex``
-     - ``build/bin/spear-index-corpus``
+     - ``bin/spear-index-corpus``
      - rebuild a build-system corpus with the curated walk
    * - ``spear-server``
      - ``server/inference/serve.sh``
@@ -617,7 +629,7 @@ arrangement, and the rest of this documentation uses the names:
 answered before any server is started or any corpus resolved, so it costs
 nothing.  The launchers start the programs by absolute path
 (``scripts/common/spear-bin.sh``): ``SPEAR_BIN_DIR`` when it is set, else
-this checkout's ``build/bin``, else the programs ``make install`` put on
+this checkout's ``bin/``, else the programs ``make install`` put on
 ``PATH``.  The programs read their data files (prompts, tool schemas, rules)
 from the tree they were built from; ``SPEAR_ROOT`` names another one.
 

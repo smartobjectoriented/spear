@@ -64,7 +64,7 @@ CONF="$STATE/connect"
 LOGS="$CONF/logs"
 RUN="${SPEAR_CONNECT_RUN:-/tmp/spear-connect}"
 PORT="${SPEAR_BRIDGE_PORT:-8765}"
-SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/build/bin}"
+SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/bin}"
 TUNNEL_CLIENT="${TUNNEL_CLIENT:-tunnel-client}"
 URL="http://127.0.0.1:$PORT/mcp"
 
@@ -397,7 +397,7 @@ wait_for() {
 # ── checks ────────────────────────────────────────────────────────────
 
 check_source() {
-    [ -f "$SRC/client/bridge/chatgpt_bridge.h" ] \
+    [ -f "$SRC/src/include/client/bridge/chatgpt_bridge.h" ] \
         || die "no SPEAR checkout with the bridge at $SRC: run spear from a host with the checkout (SPEAR_SOURCE)"
     git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1 \
         || die "$SRC is not a git checkout: the bind of the host checkout is missing"
@@ -798,7 +798,7 @@ thinking_status() {
 
 # Read-only diagnostic: the window the model server actually serves, next to
 # the model's trained length, which is a training limit and not what the
-# server has allocated. SPEAR (client/cli/model_io.c) is the only reader of
+# server has allocated. SPEAR (src/client/cli/model_io.c) is the only reader of
 # these values for real work; this line is visibility only, never a setting:
 # it sets nothing, starts nothing, and cannot make status fail.
 

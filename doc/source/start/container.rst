@@ -351,9 +351,8 @@ Two build contexts
    on every build and would invalidate the embedder layers.
 
 ``repo`` (named) → the repository root
-   The sources the build stage compiles (``CMakeLists.txt``, ``cmake/``,
-   ``support/``, ``server/``, ``client/``, and the tools under
-   ``scripts/docker/`` and ``doc/design/``), the pinned ``manifest.json`` and
+   The sources the build stage compiles (``CMakeLists.txt``, ``cmake/`` and
+   ``src/``), the pinned ``manifest.json`` and
    scripts the ``llama-server`` and embedding-model stages use, ``corpora/``,
    ``docker/entrypoint.sh`` and the generated ``docker/projects.docker.json``
    are taken from it.  A named context is

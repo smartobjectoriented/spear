@@ -4,18 +4,16 @@
 #     SPEAR_BIN_DIR   the programs; each finds its siblings there too
 #     SPEAR_ROOT      the tree holding client/, server/ and scripts/
 #
-# An explicit SPEAR_BIN_DIR wins. Otherwise the CMake build of this checkout
-# (build/bin), the bin/ of a kit that carries a few programs (an image's
-# bootstrap kit), then the programs installed on the PATH.
+# An explicit SPEAR_BIN_DIR wins. Otherwise the bin/ of this tree, where the
+# build puts the programs (or where an image's bootstrap kit carries a few),
+# then the programs installed on the PATH.
 
 _spear_tree="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 : "${SPEAR_ROOT:=$_spear_tree}"
 export SPEAR_ROOT
 
 if [ -z "${SPEAR_BIN_DIR:-}" ]; then
-	if [ -x "$_spear_tree/build/bin/spear-rag-chat" ]; then
-		SPEAR_BIN_DIR="$_spear_tree/build/bin"
-	elif compgen -G "$_spear_tree/bin/spear-*" >/dev/null; then
+	if compgen -G "$_spear_tree/bin/spear-*" >/dev/null; then
 		SPEAR_BIN_DIR="$_spear_tree/bin"
 	elif _spear_prog="$(command -v spear-rag-chat 2>/dev/null)"; then
 		SPEAR_BIN_DIR="$(dirname "$(readlink -f "$_spear_prog")")"
@@ -34,7 +32,7 @@ spear_program() {
 		return 0
 	fi
 
-	echo "harness program missing: $1 (looked in ${SPEAR_BIN_DIR:-build/bin and the PATH})" >&2
+	echo "harness program missing: $1 (looked in ${SPEAR_BIN_DIR:-bin/ and the PATH})" >&2
 	echo "  build it: cmake -S $SPEAR_ROOT -B $SPEAR_ROOT/build && cmake --build $SPEAR_ROOT/build" >&2
 	return 1
 }

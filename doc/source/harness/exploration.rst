@@ -20,13 +20,13 @@ Where exploration actually happens
 
 There is no single exploration module responsible for all reads and searches.
 The action-selection policy is the model, invoked by
-``loop_run()`` in ``client/agent/loop.c``. It receives the current system prompt, history,
+``loop_run()`` in ``src/client/agent/loop.c``. It receives the current system prompt, history,
 request, tool schemas and accumulated tool responses. It proposes one or more
 calls; the loop deduplicates identical calls within a batch, validates and
 dispatches them, appends results, and asks the model again. A text-only final
 answer, a budget, cancellation or an enforced guard can end the loop.
 
-``client/agent/integration/agent_core_turn.c`` is the integration point. It assembles
+``src/client/agent/integration/agent_core_turn.c`` is the integration point. It assembles
 the prompt, connects the coding loop to SpearHost and observes canonical
 execution records. The ``record`` callback updates evidence and monitoring;
 ``pending_advisory`` is returned to the loop through its advisory callback.

@@ -461,7 +461,7 @@ change is SPEAR running on a many-core host.
 Current defaults and historical measurements
 ============================================
 
-The current defaults in ``client/harness/sandbox/resource_control.c``
+The current defaults in ``src/client/harness/sandbox/resource_control.c``
 (``resource_control_default_cgroup_limits()``) specify 6 GiB memory, zero swap, 256 tasks and 800 percent CPU quota.
 Earlier measurements on this page at other limits describe their recorded
 configuration, not a new measurement of the current checkout. Model response,

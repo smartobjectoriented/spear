@@ -72,7 +72,7 @@ Which trees are corpora, and how a path resolves, is the registry's business
 The vector store
 ================
 
-The store is SPEAR's own (``client/retrieval/vector_store.c``): a directory
+The store is SPEAR's own (``src/client/retrieval/vector_store.c``): a directory
 holding a SQLite catalogue of the collections and, per collection, the
 records in SQLite and the vectors and their HNSW graph in memory-mapped files.
 Any number of processes may read it while one writes a collection.  The
@@ -218,7 +218,7 @@ The client sends the semantics; the worker executes
 ---------------------------------------------------
 
 The client and the worker speak a versioned protocol, defined in
-``server/embed/protocol.h``.  Every field that decides what a vector *means*
+``src/include/server/embed/protocol.h``.  Every field that decides what a vector *means*
 travels in the request:
 
 .. list-table::

@@ -75,7 +75,7 @@ is a thin front end to CMake:
 
 ```sh
 client/deploy/install.sh         # system packages, the build, llama-server, embedding models
-make                             # or just the build: programs in build/bin/spear-*
+make                             # or just the build: programs in bin/spear-*
 make test                        # every test program, through ctest
 ```
 

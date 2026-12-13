@@ -37,7 +37,7 @@ set -e
 
 SRC="${SPEAR_SOURCE:-/opt/llm/spear}"
 IMAGE_BIN="${SPEAR_IMAGE_BIN:-/opt/spear/bin}"
-SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/build/bin}"
+SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/bin}"
 STATE="${SPEAR_STATE_DIR:-/state}"
 CONF="$STATE/supervisor"
 LOGS="$CONF/logs"

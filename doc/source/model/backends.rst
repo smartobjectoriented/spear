@@ -105,7 +105,7 @@ can be up at once.
        --local`` starts or reuses
      - ``client/spear-chat.sh`` (``SPEAR_API_BASE`` and the
        ``SPEAR_SERVER_PORT`` it passes to ``serve.sh``); also the default
-       ``SPEAR_API_BASE`` of ``client/cli/chat_settings.c`` and the port
+       ``SPEAR_API_BASE`` of ``src/client/cli/chat_settings.c`` and the port
        fallback of ``server/inference/serve.sh``
    * - 8081
      - on the client machine, the local end of the tunnel to a rented pod,
@@ -290,7 +290,7 @@ Every flag and variable above, with its default, is listed in the
 The provider interface
 **********************
 
-``client/models/model_backend.c`` normalises providers behind one interface,
+``src/client/models/model_backend.c`` normalises providers behind one interface,
 so the chat never branches on which model is answering.
 
 ``struct openai_compatible_backend``
@@ -360,7 +360,7 @@ has not been made.
 Authenticating against Anthropic
 ********************************
 
-The client (``client/models/anthropic_client.c``) resolves its credential in
+The client (``src/client/models/anthropic_client.c``) resolves its credential in
 one fixed order:
 
 .. code-block:: text

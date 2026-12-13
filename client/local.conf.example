@@ -22,8 +22,8 @@ export SPEAR_SKILLS_DIR=/path/to/spear-private/skills
 export SPEAR_BENCH_DIR=/path/to/spear-private/benches
 [ -r /path/to/spear-private/engagement.env ] && . /path/to/spear-private/engagement.env
 
-# The harness's programs, when they are not this checkout's build/bin.
-#export SPEAR_BIN_DIR=/path/to/spear/build/bin
+# The harness's programs, when they are not this checkout's bin/.
+#export SPEAR_BIN_DIR=/path/to/spear/bin
 
 # The embeddings endpoint (an OpenAI-compatible /v1/embeddings server). Unset,
 # spear-chat.sh starts llama-server on loopback with the GGUF models of

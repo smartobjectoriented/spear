@@ -73,7 +73,7 @@ REDS_FWD="$REDS_TUNNEL_DIR/forward"
 start_reds_tunnel_watch() {
     local watch
     watch="$(spear_program spear-network-watch 2>/dev/null)" || {
-        echo "spear-docker: no spear-network-watch in ${SPEAR_BIN_DIR:-build/bin}: no tunnel watcher is started" >&2
+        echo "spear-docker: no spear-network-watch in ${SPEAR_BIN_DIR:-bin/}: no tunnel watcher is started" >&2
         return 0
     }
 

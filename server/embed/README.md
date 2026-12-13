@@ -53,7 +53,7 @@ models (it is reused by later requests) before it runs the worker.
 By hand, the same thing is:
 
 ```sh
-make                                              # build/bin/spear-embed-server
+make                                              # bin/spear-embed-server
 server/scripts/fetch-embed-models.sh ~/spear-runtime/models/embed
 SPEAR_EMBED_MODELS_DIR=~/spear-runtime/models/embed \
     server/scripts/serve-embed.sh --detach        # prints the endpoint's URL
@@ -140,6 +140,6 @@ vectors of the PyTorch models the Python implementation computed with. An
 index built before the port is rebuilt, never extended
 (`doc/source/using/retrieval.rst`).
 
-`server/tests/test_embed_worker.c` checks the worker against a stand-in
+`src/server/tests/test_embed_worker.c` checks the worker against a stand-in
 endpoint: the request it sends, the header and body it writes, and the
 failures it reports.

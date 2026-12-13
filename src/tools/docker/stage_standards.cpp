@@ -180,7 +180,12 @@ static int stage_binding(const char *store, const char *out, const Strv *taken)
  * @brief Program entry: stages the documents a profile admits into OUT.
  *
  * @param argc  Argument count.
- * @param argv  Arguments: --profile public|reds|private [--store DIR] OUT.
+ * A public image takes the PUBLIC documents only. A reds image takes them
+ * and, without their PDF, the licensed ones whose manifest names --licensee
+ * (reds by default; an entity or a project name for the tiered images).
+ *
+ * @param argv  Arguments: --profile public|reds|private [--licensee NAME]
+ *              [--licensed-only] [--store DIR] OUT.
  * @return 0; 1 on an error; 2 on a command-line mistake.
  */
 
@@ -191,7 +196,8 @@ int stage_standards_main(int argc, char **argv)
 	Strv *taken = Strv::create(), *taken_origin = Strv::create();
 	Strv *left = Strv::create(), *left_origin = Strv::create();
 	Strv *licensed = Strv::create();
-	const char *store, *out, *profile;
+	const char *store, *out, *profile, *licensee_wanted;
+	bool licensed_only;
 	Vec *docs;
 	sp_val *args;
 	size_t i;
@@ -199,6 +205,11 @@ int stage_standards_main(int argc, char **argv)
 	ap->add("--profile", SP_TEMP(struct sp_args_opt, {
 		    .choices = Args::choices("public", "reds", "private", NULL),
 		    .required = true }));
+	ap->add("--licensee", SP_TEMP(struct sp_args_opt, {
+		    .help = "reds profile: whose licensed documents it carries (default: reds)" }));
+	ap->add("--licensed-only", SP_TEMP(struct sp_args_opt, {
+		    .action = SP_ARGS_STORE_TRUE,
+		    .help = "leave the PUBLIC documents out (a project image over its base)" }));
 	ap->add("--store", SP_TEMP(struct sp_args_opt, {
 		    .help = "the normative store (default: $SPEAR_STATE_DIR/standards)" }));
 	ap->add("out", SP_TEMP(struct sp_args_opt, {
@@ -209,6 +220,14 @@ int stage_standards_main(int argc, char **argv)
 
 	profile = Args::get_str(args, "profile");
 	store = Args::get_str(args, "store");
+	licensee_wanted = sp_or(Args::get_str(args, "licensee"), "reds");
+	licensed_only = Args::get_bool(args, "licensed_only");
+
+	if (!sp_empty(Args::get_str(args, "licensee")) && !sp_streq(profile, "reds")) {
+		fprintf(stderr, "spear-tools stage-standards: --licensee applies to --profile reds\n");
+
+		return 2;
+	}
 
 	if (sp_empty(store))
 		store = sp_path_join(sp_env_get("SPEAR_STATE_DIR",
@@ -239,8 +258,12 @@ int stage_standards_main(int argc, char **argv)
 	for (i = 0; i < docs->len; i++) {
 		const struct stage_standards_document *doc = static_cast<const struct stage_standards_document*>(docs->items[i]);
 		char *origin = field(doc->body, "source_origin", LICENSED);
+		char *licensee = field(doc->body, "licensed_to", "");
 		bool is_str = !spv_has(doc->body, "source_origin") ||
 			      spv_is_str(spv_get(doc->body, "source_origin"));
+		bool licensed_here = is_str && sp_streq(origin, LICENSED) &&
+				     sp_streq(profile, "reds") && sp_streq(licensee, licensee_wanted);
+		bool is_public = is_str && sp_streq(origin, PUBLIC);
 		char *name = sp_fmt("%s %s",
 				    field(doc->body, "standard_id",
 					  sp_path_name(sp_path_parent(doc->path))),
@@ -253,7 +276,18 @@ int stage_standards_main(int argc, char **argv)
 		 * somebody is about to hand to someone else.
 		 */
 
-		if (!sp_streq(profile, "private") && !(is_str && sp_streq(origin, PUBLIC))) {
+		if (!sp_empty(licensee))
+			origin = sp_fmt("%s, licensed to %s", origin, licensee);
+
+		/*
+		 * A licence held by the institute the image is for lets the document
+		 * in; one held by anybody else, or no licence said, keeps it out.
+		 */
+
+		if (licensed_only && is_public)
+			continue;
+
+		if (!sp_streq(profile, "private") && !is_public && !licensed_here) {
 			left->push(name);
 			left_origin->push(origin);
 			continue;
@@ -271,7 +305,13 @@ int stage_standards_main(int argc, char **argv)
 		taken->push(name);
 		taken_origin->push(origin);
 
-		if (is_str && sp_streq(origin, LICENSED)) {
+		/* The licensee's image carries the corpus, never the document itself. */
+
+		if (licensed_here && sp_fs_is_dir(sp_path_div(out, rel, "source", NULL)) &&
+		    sp_fs_rmtree(sp_path_div(out, rel, "source", NULL), false) < 0)
+			goto fail;
+
+		if (is_str && sp_streq(field(doc->body, "source_origin", LICENSED), LICENSED)) {
 			char *pdf = sp_path_div(out, rel, "source", NULL);
 			Strv *kept = Strv::create();
 

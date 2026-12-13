@@ -526,6 +526,7 @@ public:
 	enum human_validation_status human_validation_status;
 	const char *corpus_manifest_sha256;
 	const char *source_origin;	/**< defaults to "LICENSED_STANDARD" */
+	const char *licensed_to;	/**< who holds the licence; NULL when unsaid */
 	bool raw_pdf_retained;
 	int64_t corpus_schema_version;	/**< defaults to the schema version */
 	int64_t schema_version;		/**< defaults to the schema version */
@@ -552,7 +553,7 @@ public:
 	/**
 	 * @brief Serializes an ingestion manifest, fields in declaration order.
 	 *
-	 * @return A dict with one key per field.
+	 * @return A dict with one key per field; licensed_to only when set.
 	 */
 
 	sp_val *to_val() const;

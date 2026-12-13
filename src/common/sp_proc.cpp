@@ -99,43 +99,6 @@ struct child_plan {
 };
 
 /**
- * @brief Reading end of one of the child's output pipes, with what was read.
- */
-
-struct stream {
-	int fd;      /**< -1 once closed. */
-	bool piped;  /**< The stream was a pipe to begin with. */
-	bool closed; /**< Closed by the caller, as opposed to read to its end. */
-	bool eof;
-	char *data;
-	size_t len;
-	size_t cap;
-	size_t pos;  /**< First byte not yet handed out. */
-};
-
-/**
- * @brief A child process and the parent's ends of its pipes.
- */
-
-struct sp_popen {
-	const struct sp_strv *args;
-	const char *cmd;
-	pid_t pid;
-	pthread_mutex_t wait_lock; /**< Serialises waitpid() on the child. */
-	std::atomic<bool> exited;
-	int returncode;
-	int stdin_fd;
-	struct stream out;
-	struct stream err;
-	bool text;
-	enum sp_proc_errors errors;
-	const char *input;         /**< Bytes communicate() still has to write. */
-	size_t input_len;
-	size_t input_off;
-	bool communicating;
-};
-
-/**
  * @brief Point in time a wait gives up at.
  */
 
@@ -181,7 +144,7 @@ static int wake_pipe[2] = { -1, -1 };
 static pid_t wake_owner;
 
 static pthread_mutex_t exit_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct sp_vec *exit_hooks; /* struct exit_hook */
+static Vec *exit_hooks; /* struct exit_hook */
 static bool exit_registered;
 
 static const char *const signal_names[SIGNAL_MAX + 1] = {
@@ -405,13 +368,13 @@ static int set_cloexec(int fd, bool cloexec)
  * @return "['a', 'b']".
  */
 
-static char *list_repr(const struct sp_strv *items)
+static char *list_repr(const Strv *items)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	size_t i;
 
 	for (i = 0; i < items->len; i++)
-		sp_strv_push(parts, sp_repr(items->items[i]));
+		parts->push(sp_repr(items->items[i]));
 
 	return sp_cat("[", sp_join(", ", parts), "]", NULL);
 }
@@ -667,7 +630,7 @@ static int stream_fill(struct stream *s)
  * @param status  Status from waitpid().
  */
 
-static void set_returncode(struct sp_popen *proc, int status)
+static void set_returncode(Popen *proc, int status)
 {
 	proc->returncode = WIFSIGNALED(status) ? -WTERMSIG(status) : WEXITSTATUS(status);
 	proc->exited.store(true);
@@ -680,7 +643,7 @@ static void set_returncode(struct sp_popen *proc, int status)
  * @param flags  0 to block until the child exits, WNOHANG to only look.
  */
 
-static void reap(struct sp_popen *proc, int flags)
+static void reap(Popen *proc, int flags)
 {
 	int status = 0;
 	pid_t rc;
@@ -712,7 +675,7 @@ static void reap(struct sp_popen *proc, int flags)
  *         with KeyboardInterrupt pending.
  */
 
-static int wait_child(struct sp_popen *proc, const struct deadline *dl, bool interruptible)
+static int wait_child(Popen *proc, const struct deadline *dl, bool interruptible)
 {
 	struct pollfd pfd = { -1, POLLIN, 0 };
 	int backoff = 1;
@@ -776,7 +739,7 @@ static int wait_child(struct sp_popen *proc, const struct deadline *dl, bool int
  * @param proc  Handle.
  */
 
-static void interrupt_grace(struct sp_popen *proc)
+static void interrupt_grace(Popen *proc)
 {
 	struct sp_err_state *saved;
 	struct deadline dl;
@@ -936,17 +899,17 @@ static void close_span(int first, int last, int max_fd)
  *         the name under each directory of PATH.
  */
 
-static char **exec_candidates(const char *program, const struct sp_strv *env)
+static char **exec_candidates(const char *program, const Strv *env)
 {
-	struct sp_strv *found = sp_strv_new();
-	struct sp_strv *dirs;
+	Strv *found = Strv::create();
+	Strv *dirs;
 	const char *path = NULL;
 	size_t i;
 
 	if (strchr(program, '/')) {
-		sp_strv_push(found, program);
+		found->push(program);
 
-		return sp_strv_to_argv(found);
+		return Strv::to_argv(found);
 	}
 
 	if (env) {
@@ -967,27 +930,27 @@ static char **exec_candidates(const char *program, const struct sp_strv *env)
 		const char *dir = dirs->items[i];
 
 		if (!*dir)
-			sp_strv_push(found, program);
+			found->push(program);
 		else if (sp_endswith(dir, "/"))
-			sp_strv_push(found, sp_cat(dir, program, NULL));
+			found->push(sp_cat(dir, program, NULL));
 		else
-			sp_strv_push(found, sp_cat(dir, "/", program, NULL));
+			found->push(sp_cat(dir, "/", program, NULL));
 	}
 
-	return sp_strv_to_argv(found);
+	return Strv::to_argv(found);
 }
 
 /**
  * @brief Closes the pipes of a handle when it is collected.
  *
- * @param obj  The struct sp_popen.
+ * @param obj  The Popen.
  * @param ctx  Unused.
  */
 
 static void popen_finalize(void *obj, void *ctx)
 {
 	(void)ctx;
-	sp_popen_close(static_cast<sp_popen*>(obj));
+	Popen::close(static_cast<Popen*>(obj));
 }
 
 /**
@@ -1038,17 +1001,17 @@ static int plan_stream(enum sp_proc_stdio mode, int user_fd, bool output, int pi
  * @param argv  Program and arguments.
  * @param opts  Options, never NULL.
  * @return The handle; NULL with a pending error.
- * @exception OSError, SubprocessError, ValueError as sp_popen_new().
+ * @exception OSError, SubprocessError, ValueError as Popen::create().
  */
 
-static struct sp_popen *spawn(const struct sp_strv *argv, const struct sp_proc_opts *opts)
+static Popen *spawn(const Strv *argv, const struct sp_proc_opts *opts)
 {
 	enum sp_proc_stdio out_mode = opts->stdout_mode;
 	enum sp_proc_stdio err_mode = opts->stderr_mode;
 	struct child_plan plan;
 	struct spawn_failure failure = { 0, 0 };
-	struct sp_strv *args;
-	struct sp_popen *proc;
+	Strv *args;
+	Popen *proc;
 	int to_child[2] = { -1, -1 };
 	int from_out[2] = { -1, -1 };
 	int from_err[2] = { -1, -1 };
@@ -1063,31 +1026,31 @@ static struct sp_popen *spawn(const struct sp_strv *argv, const struct sp_proc_o
 	int err;
 
 	if (!argv || !argv->len)
-		return static_cast<sp_popen*>(sp_raise(&IndexError, "list index out of range"));
+		return static_cast<Popen*>(sp_raise(&IndexError, "list index out of range"));
 
 	if (opts->capture_output) {
 		if (out_mode != SP_PROC_INHERIT || err_mode != SP_PROC_INHERIT)
-			return static_cast<sp_popen*>(sp_raise(&ValueError, "stdout and stderr arguments may not be "
+			return static_cast<Popen*>(sp_raise(&ValueError, "stdout and stderr arguments may not be "
 						     "used with capture_output."));
 
 		out_mode = err_mode = SP_PROC_PIPE;
 	}
 
 	if (opts->stdin_mode == SP_PROC_STDOUT || out_mode == SP_PROC_STDOUT)
-		return static_cast<sp_popen*>(sp_raise(&ValueError, "STDOUT is only valid for stderr"));
+		return static_cast<Popen*>(sp_raise(&ValueError, "STDOUT is only valid for stderr"));
 
-	args = sp_strv_new();
+	args = Strv::create();
 
 	if (opts->shell) {
-		sp_strv_push(args, "/bin/sh");
-		sp_strv_push(args, "-c");
+		args->push("/bin/sh");
+		args->push("-c");
 	}
 
-	sp_strv_extend(args, argv);
+	args->extend(argv);
 
 	memset(&plan, 0, sizeof(plan));
-	plan.argv = sp_strv_to_argv(args);
-	plan.envp = opts->env ? sp_strv_to_argv(opts->env) : environ;
+	plan.argv = Strv::to_argv(args);
+	plan.envp = opts->env ? Strv::to_argv(opts->env) : environ;
 	plan.candidates = exec_candidates(args->items[0], opts->env);
 	plan.cwd = opts->cwd;
 	plan.pass = opts->pass_fds;
@@ -1184,17 +1147,17 @@ static struct sp_popen *spawn(const struct sp_strv *argv, const struct sp_proc_o
 
 		switch (failure.stage) {
 		case STAGE_EXEC:
-			return static_cast<sp_popen*>(sp_raise_errno(failure.err, args->items[0]));
+			return static_cast<Popen*>(sp_raise_errno(failure.err, args->items[0]));
 		case STAGE_CHDIR:
-			return static_cast<sp_popen*>(sp_raise_errno(failure.err, opts->cwd));
+			return static_cast<Popen*>(sp_raise_errno(failure.err, opts->cwd));
 		case STAGE_PREEXEC:
-			return static_cast<sp_popen*>(sp_raise(&SubprocessError, "Exception occurred in preexec_fn."));
+			return static_cast<Popen*>(sp_raise(&SubprocessError, "Exception occurred in preexec_fn."));
 		default:
-			return static_cast<sp_popen*>(sp_raise_errno(failure.err, NULL));
+			return static_cast<Popen*>(sp_raise_errno(failure.err, NULL));
 		}
 	}
 
-	proc = SP_NEW(struct sp_popen);
+	proc = SP_NEW(Popen);
 	proc->args = args;
 	proc->cmd = opts->shell && argv->len == 1 ? argv->items[0] : list_repr(argv);
 	proc->pid = pid;
@@ -1221,7 +1184,7 @@ fail:
 	close_fd(&report[1]);
 	close_fd(&devnull);
 
-	return static_cast<sp_popen*>(sp_raise_errno(err, NULL));
+	return static_cast<Popen*>(sp_raise_errno(err, NULL));
 }
 
 /**
@@ -1234,7 +1197,7 @@ fail:
  * @exception UnicodeDecodeError in strict text mode.
  */
 
-static struct sp_proc_result *make_result(struct sp_popen *proc, bool timed_out, double timeout)
+static struct sp_proc_result *make_result(Popen *proc, bool timed_out, double timeout)
 {
 	struct sp_proc_result *result = SP_NEW(struct sp_proc_result);
 	bool text = proc->text && !timed_out;
@@ -1303,7 +1266,7 @@ static sp_val *error_payload(const struct sp_proc_result *result)
  * @param proc  Handle whose stdin is ready for writing.
  */
 
-static void write_input(struct sp_popen *proc)
+static void write_input(Popen *proc)
 {
 	size_t left = proc->input_len - proc->input_off;
 	ssize_t n = write(proc->stdin_fd, proc->input + proc->input_off,
@@ -1332,7 +1295,7 @@ static void write_input(struct sp_popen *proc)
  * @exception OSError from poll(2) or read(2); KeyboardInterrupt in the main thread.
  */
 
-static int pump(struct sp_popen *proc, const struct deadline *dl)
+static int pump(Popen *proc, const struct deadline *dl)
 {
 	char chunk[READ_CHUNK];
 
@@ -1418,14 +1381,14 @@ static int pump(struct sp_popen *proc, const struct deadline *dl)
  * @param proc  Handle.
  */
 
-static void abandon(struct sp_popen *proc)
+static void abandon(Popen *proc)
 {
 	struct sp_err_state *saved = sp_err_fetch();
 	struct deadline forever = { true, 0 };
 
-	sp_popen_kill(proc);
+	proc->kill();
 	wait_child(proc, &forever, false);
-	sp_popen_close(proc);
+	Popen::close(proc);
 	sp_err_clear();
 	sp_err_restore(saved);
 }
@@ -1454,11 +1417,11 @@ static void abandon(struct sp_popen *proc)
  * @exception KeyboardInterrupt in the main thread.
  */
 
-struct sp_proc_result *sp_proc_run(const struct sp_strv *argv, const struct sp_proc_opts *opts)
+struct sp_proc_result *sp_proc_run(const Strv *argv, const struct sp_proc_opts *opts)
 {
 	struct sp_proc_opts o;
 	struct sp_proc_result *result;
-	struct sp_popen *proc;
+	Popen *proc;
 	double timeout;
 
 	if (opts)
@@ -1481,7 +1444,7 @@ struct sp_proc_result *sp_proc_run(const struct sp_strv *argv, const struct sp_p
 	if (!proc)
 		return NULL;
 
-	result = sp_popen_communicate(proc, o.input, o.input_len, timeout);
+	result = Popen::communicate(proc, o.input, o.input_len, timeout);
 
 	if (!result) {
 		abandon(proc);
@@ -1499,7 +1462,7 @@ struct sp_proc_result *sp_proc_run(const struct sp_strv *argv, const struct sp_p
 		return result;
 	}
 
-	sp_popen_close(proc);
+	Popen::close(proc);
 
 	if (o.check && sp_proc_check_returncode(result) < 0)
 		return NULL;
@@ -1521,7 +1484,7 @@ struct sp_proc_result *sp_proc_run(const struct sp_strv *argv, const struct sp_p
  * @exception OSError and the others of sp_proc_run().
  */
 
-char *sp_proc_check_output(const struct sp_strv *argv, const struct sp_proc_opts *opts)
+char *sp_proc_check_output(const Strv *argv, const struct sp_proc_opts *opts)
 {
 	struct sp_proc_opts o;
 	struct sp_proc_result *result;
@@ -1627,7 +1590,7 @@ struct sp_proc_result *sp_proc_err_result(void)
  *
  * The input, timeout, check and raise_timeout options are ignored here. The
  * pipes are closed when the handle is collected, but a child must be reaped
- * with sp_popen_wait(), sp_popen_poll() or sp_popen_communicate().
+ * with Popen::wait(), Popen::poll() or Popen::communicate().
  *
  * @param argv  Program and arguments.
  * @param opts  Options; NULL for the defaults.
@@ -1637,7 +1600,7 @@ struct sp_proc_result *sp_proc_err_result(void)
  * @exception ValueError when the options contradict each other.
  */
 
-struct sp_popen *sp_popen_new(const struct sp_strv *argv, const struct sp_proc_opts *opts)
+Popen *Popen::create(const Strv *argv, const struct sp_proc_opts *opts)
 {
 	struct sp_proc_opts o;
 
@@ -1652,25 +1615,23 @@ struct sp_popen *sp_popen_new(const struct sp_strv *argv, const struct sp_proc_o
 /**
  * @brief Process id of the child.
  *
- * @param proc  Handle.
  * @return The pid.
  */
 
-pid_t sp_popen_pid(const struct sp_popen *proc)
+pid_t Popen::get_pid() const
 {
-	return proc->pid;
+	return this->pid;
 }
 
 /**
  * @brief The command the child was started with.
  *
- * @param proc  Handle.
  * @return Program and arguments, the shell included when one was asked for.
  */
 
-const struct sp_strv *sp_popen_args(const struct sp_popen *proc)
+const Strv *Popen::get_args() const
 {
-	return proc->args;
+	return this->args;
 }
 
 /**
@@ -1678,10 +1639,10 @@ const struct sp_strv *sp_popen_args(const struct sp_popen *proc)
  *
  * @param proc  Handle.
  * @return true once the child has exited (`poll() is not None`); its code is
- *         then sp_popen_returncode().
+ *         then Popen::get_returncode().
  */
 
-bool sp_popen_poll(struct sp_popen *proc)
+bool Popen::poll(Popen *proc)
 {
 	if (!proc->exited.load() && pthread_mutex_trylock(&proc->wait_lock) == 0) {
 		reap(proc, WNOHANG);
@@ -1694,33 +1655,31 @@ bool sp_popen_poll(struct sp_popen *proc)
 /**
  * @brief Return code of the child: proc.returncode.
  *
- * @param proc  Handle.
  * @return The code once a poll, wait or communicate has seen the child exit;
- *         0 before that, so test sp_popen_poll() first.
+ *         0 before that, so test Popen::poll() first.
  */
 
-int sp_popen_returncode(const struct sp_popen *proc)
+int Popen::get_returncode() const
 {
-	return proc->exited.load() ? proc->returncode : 0;
+	return this->exited.load() ? this->returncode : 0;
 }
 
 /**
  * @brief Waits for the child to exit: proc.wait(timeout).
  *
- * @param proc     Handle.
  * @param timeout  Seconds to wait, or SP_NO_TIMEOUT.
  * @return true when the child has exited; false when the timeout passed
  *         first (where TimeoutExpired would be raised) or with a pending error.
  * @exception KeyboardInterrupt in the main thread.
  */
 
-bool sp_popen_wait(struct sp_popen *proc, double timeout)
+bool Popen::wait(double timeout)
 {
 	struct deadline dl = deadline_in(timeout);
-	int rc = wait_child(proc, &dl, true);
+	int rc = wait_child(this, &dl, true);
 
 	if (rc < 0)
-		interrupt_grace(proc);
+		interrupt_grace(this);
 
 	return rc == 1;
 }
@@ -1745,8 +1704,8 @@ bool sp_popen_wait(struct sp_popen *proc, double timeout)
  * @exception KeyboardInterrupt in the main thread; the child is left running.
  */
 
-struct sp_proc_result *sp_popen_communicate(struct sp_popen *proc, const char *input,
-					    size_t input_len, double timeout)
+struct sp_proc_result *Popen::communicate(Popen *proc, const char *input,
+					  size_t input_len, double timeout)
 {
 	struct deadline dl = deadline_in(timeout);
 	struct sp_proc_result *result;
@@ -1797,7 +1756,7 @@ struct sp_proc_result *sp_popen_communicate(struct sp_popen *proc, const char *i
 
 	proc->out.pos = proc->out.len;
 	proc->err.pos = proc->err.len;
-	sp_popen_close(proc);
+	Popen::close(proc);
 
 	return result;
 }
@@ -1807,18 +1766,17 @@ struct sp_proc_result *sp_popen_communicate(struct sp_popen *proc, const char *i
  *
  * Does nothing when the child has already exited.
  *
- * @param proc  Handle.
  * @param sig   Signal number.
  * @return 0, or -1 with a pending error.
  * @exception PermissionError, OSError from kill(2).
  */
 
-int sp_popen_send_signal(struct sp_popen *proc, int sig)
+int Popen::send_signal(int sig)
 {
-	if (sp_popen_poll(proc))
+	if (Popen::poll(this))
 		return 0;
 
-	if (kill(proc->pid, sig) < 0 && errno != ESRCH) {
+	if (::kill(this->pid, sig) < 0 && errno != ESRCH) {
 		sp_raise_errno(errno, NULL);
 
 		return -1;
@@ -1830,27 +1788,25 @@ int sp_popen_send_signal(struct sp_popen *proc, int sig)
 /**
  * @brief Sends SIGTERM to the child: proc.terminate().
  *
- * @param proc  Handle.
  * @return 0, or -1 with a pending error.
  * @exception OSError from kill(2).
  */
 
-int sp_popen_terminate(struct sp_popen *proc)
+int Popen::terminate()
 {
-	return sp_popen_send_signal(proc, SIGTERM);
+	return this->send_signal(SIGTERM);
 }
 
 /**
  * @brief Sends SIGKILL to the child: proc.kill().
  *
- * @param proc  Handle.
  * @return 0, or -1 with a pending error.
  * @exception OSError from kill(2).
  */
 
-int sp_popen_kill(struct sp_popen *proc)
+int Popen::kill()
 {
-	return sp_popen_send_signal(proc, SIGKILL);
+	return this->send_signal(SIGKILL);
 }
 
 /**
@@ -1858,57 +1814,52 @@ int sp_popen_kill(struct sp_popen *proc)
  *
  * For a child started with start_new_session or a process group of its own.
  *
- * @param proc  Handle.
  * @param sig   Signal number.
  * @return 0, or -1 with a pending error.
  * @exception ProcessLookupError when the group is gone; PermissionError, OSError.
  */
 
-int sp_popen_killpg(struct sp_popen *proc, int sig)
+int Popen::killpg(int sig)
 {
-	return sp_killpg(proc->pid, sig);
+	return sp_killpg(this->pid, sig);
 }
 
 /**
  * @brief Descriptor of the pipe to the child's stdin: proc.stdin.fileno().
  *
- * @param proc  Handle.
  * @return The descriptor; -1 when stdin is not a pipe or was closed.
  */
 
-int sp_popen_stdin_fd(const struct sp_popen *proc)
+int Popen::get_stdin_fd() const
 {
-	return proc->stdin_fd;
+	return this->stdin_fd;
 }
 
 /**
  * @brief Descriptor of the pipe from the child's stdout: proc.stdout.fileno().
  *
- * @param proc  Handle.
  * @return The descriptor; -1 when stdout is not a pipe or was closed.
  */
 
-int sp_popen_stdout_fd(const struct sp_popen *proc)
+int Popen::stdout_fd() const
 {
-	return proc->out.fd;
+	return this->out.fd;
 }
 
 /**
  * @brief Descriptor of the pipe from the child's stderr: proc.stderr.fileno().
  *
- * @param proc  Handle.
  * @return The descriptor; -1 when stderr is not a pipe or was closed.
  */
 
-int sp_popen_stderr_fd(const struct sp_popen *proc)
+int Popen::stderr_fd() const
 {
-	return proc->err.fd;
+	return this->err.fd;
 }
 
 /**
  * @brief Writes all the bytes to the child's stdin: proc.stdin.write() and flush().
  *
- * @param proc  Handle.
  * @param data  Bytes.
  * @param len   Number of bytes; 0 means strlen(data).
  * @return 0, or -1 with a pending error.
@@ -1917,15 +1868,15 @@ int sp_popen_stderr_fd(const struct sp_popen *proc)
  * @exception KeyboardInterrupt in the main thread.
  */
 
-int sp_popen_stdin_write(struct sp_popen *proc, const char *data, size_t len)
+int Popen::stdin_write(const char *data, size_t len)
 {
-	if (proc->stdin_fd < 0)
+	if (this->stdin_fd < 0)
 		return SP_RAISE_INT(&ValueError, "write to closed file");
 
 	if (!len)
 		len = strlen(data);
 
-	return sp_proc_fd_write(proc->stdin_fd, data, len);
+	return sp_proc_fd_write(this->stdin_fd, data, len);
 }
 
 /**
@@ -1934,7 +1885,7 @@ int sp_popen_stdin_write(struct sp_popen *proc, const char *data, size_t len)
  * @param proc  Handle.
  */
 
-void sp_popen_stdin_close(struct sp_popen *proc)
+void Popen::stdin_close(Popen *proc)
 {
 	close_fd(&proc->stdin_fd);
 }
@@ -1967,7 +1918,7 @@ static int stream_check(const struct stream *s)
  * @exception ValueError, UnicodeDecodeError, OSError, KeyboardInterrupt.
  */
 
-static char *stream_readline(struct sp_popen *proc, struct stream *s)
+static char *stream_readline(Popen *proc, struct stream *s)
 {
 	size_t scan = s->pos;
 	size_t end = 0;
@@ -2094,7 +2045,7 @@ static void stream_close(struct stream *s)
  * @exception OSError from read(2); KeyboardInterrupt in the main thread.
  */
 
-char *sp_popen_stdout_readline(struct sp_popen *proc)
+char *Popen::stdout_readline(Popen *proc)
 {
 	return stream_readline(proc, &proc->out);
 }
@@ -2103,11 +2054,11 @@ char *sp_popen_stdout_readline(struct sp_popen *proc)
  * @brief Reads one line of the child's stderr: proc.stderr.readline().
  *
  * @param proc  Handle.
- * @return As sp_popen_stdout_readline().
+ * @return As Popen::stdout_readline().
  * @exception ValueError, UnicodeDecodeError, OSError, KeyboardInterrupt.
  */
 
-char *sp_popen_stderr_readline(struct sp_popen *proc)
+char *Popen::stderr_readline(Popen *proc)
 {
 	return stream_readline(proc, &proc->err);
 }
@@ -2126,7 +2077,7 @@ char *sp_popen_stderr_readline(struct sp_popen *proc)
  * @exception OSError from read(2); KeyboardInterrupt in the main thread.
  */
 
-char *sp_popen_stdout_read(struct sp_popen *proc, size_t max, size_t *len)
+char *Popen::stdout_read(Popen *proc, size_t max, size_t *len)
 {
 	return stream_read(&proc->out, max, len);
 }
@@ -2137,11 +2088,11 @@ char *sp_popen_stdout_read(struct sp_popen *proc, size_t max, size_t *len)
  * @param proc  Handle.
  * @param max   Most bytes to return.
  * @param len   Receives the number of bytes; 0 at the end of the stream.
- * @return As sp_popen_stdout_read().
+ * @return As Popen::stdout_read().
  * @exception ValueError, OSError, KeyboardInterrupt.
  */
 
-char *sp_popen_stderr_read(struct sp_popen *proc, size_t max, size_t *len)
+char *Popen::stderr_read(Popen *proc, size_t max, size_t *len)
 {
 	return stream_read(&proc->err, max, len);
 }
@@ -2152,7 +2103,7 @@ char *sp_popen_stderr_read(struct sp_popen *proc, size_t max, size_t *len)
  * @param proc  Handle.
  */
 
-void sp_popen_stdout_close(struct sp_popen *proc)
+void Popen::stdout_close(Popen *proc)
 {
 	stream_close(&proc->out);
 }
@@ -2163,7 +2114,7 @@ void sp_popen_stdout_close(struct sp_popen *proc)
  * @param proc  Handle.
  */
 
-void sp_popen_stderr_close(struct sp_popen *proc)
+void Popen::stderr_close(Popen *proc)
 {
 	stream_close(&proc->err);
 }
@@ -2174,7 +2125,7 @@ void sp_popen_stderr_close(struct sp_popen *proc)
  * @param proc  Handle.
  */
 
-void sp_popen_close(struct sp_popen *proc)
+void Popen::close(Popen *proc)
 {
 	close_fd(&proc->stdin_fd);
 	close_fd(&proc->out.fd);
@@ -2915,7 +2866,7 @@ static void run_exit_hooks(void)
 		struct exit_hook *hook;
 
 		pthread_mutex_lock(&exit_lock);
-		hook = exit_hooks && exit_hooks->len ? static_cast<struct exit_hook *>(sp_vec_pop(exit_hooks, -1)) : NULL;
+		hook = exit_hooks && exit_hooks->len ? static_cast<struct exit_hook *>(exit_hooks->pop(-1)) : NULL;
 		pthread_mutex_unlock(&exit_lock);
 
 		if (!hook)
@@ -2951,9 +2902,9 @@ void sp_atexit(sp_atexit_fn fn, void *ctx)
 	pthread_mutex_lock(&exit_lock);
 
 	if (!exit_hooks)
-		exit_hooks = sp_vec_new();
+		exit_hooks = Vec::create();
 
-	sp_vec_push(exit_hooks, hook);
+	exit_hooks->push(hook);
 
 	if (!exit_registered) {
 		exit_registered = true;
@@ -2979,7 +2930,7 @@ void sp_atexit_unregister(sp_atexit_fn fn)
 		struct exit_hook *hook = static_cast<exit_hook*>(exit_hooks->items[i - 1]);
 
 		if (hook->fn == fn)
-			sp_vec_pop(exit_hooks, (int64_t)(i - 1));
+			exit_hooks->pop((int64_t)(i - 1));
 	}
 
 	pthread_mutex_unlock(&exit_lock);

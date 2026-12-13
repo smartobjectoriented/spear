@@ -27,12 +27,12 @@
  * @return The shared list: do not modify it.
  */
 
-const struct sp_strv *host_commands_names(void)
+const Strv *host_commands_names(void)
 {
-	static const struct sp_strv *names;
+	static const Strv *names;
 
 	if (!names)
-		names = sp_strv_of("spear-capability", "spear-knowledge", "spear-status", NULL);
+		names = Strv::of("spear-capability", "spear-knowledge", "spear-status", NULL);
 
 	return names;
 }
@@ -44,9 +44,9 @@ const struct sp_strv *host_commands_names(void)
  * @return The compiled pattern.
  */
 
-static struct sp_re *named(const char *name)
+static Re *named(const char *name)
 {
-	return sp_re_compile(sp_cat("(?:^|[;&|\\n\\r(`]|\\$\\()[ \\t]*", sp_re_escape(name),
+	return Re::compile(sp_cat("(?:^|[;&|\\n\\r(`]|\\$\\()[ \\t]*", Re::escape(name),
 				    "(?![\\w./-])", NULL),
 			     0);
 }
@@ -63,7 +63,7 @@ static struct sp_re *named(const char *name)
 
 const char *host_commands_recognised(const char *command)
 {
-	const struct sp_strv *names = host_commands_names();
+	const Strv *names = host_commands_names();
 	const char *text = sp_or(command, "");
 	const char *best = NULL;
 	ssize_t best_start = -1;
@@ -71,13 +71,13 @@ const char *host_commands_recognised(const char *command)
 
 	for (i = 0; i < names->len; i++) {
 		const char *name = names->items[i];
-		const struct sp_match *match = sp_re_search(named(name), text);
+		const Match *match = named(name)->search(text);
 		ssize_t start;
 
 		if (!match)
 			continue;
 
-		start = sp_match_start(match, 0);
+		start = Match::start(match, 0);
 
 		if (!best || start < best_start || (start == best_start && strcmp(name, best) < 0)) {
 			best = name;
@@ -118,10 +118,10 @@ static bool punctuation_only(const char *word)
  * @return The words, @p name first; an empty list when @p problem is set.
  */
 
-struct sp_strv *host_commands_words(const char *command, const char *name,
+Strv *host_commands_words(const char *command, const char *name,
 				    const char **problem)
 {
-	struct sp_strv *found;
+	Strv *found;
 	bool plain;
 	size_t i;
 
@@ -131,13 +131,13 @@ struct sp_strv *host_commands_words(const char *command, const char *name,
 		*problem = sp_fmt("%s: the command is longer than %d characters.", name,
 				  HOST_COMMANDS_MAX_COMMAND_CHARS);
 
-		return sp_strv_new();
+		return Strv::create();
 	}
 
 	if (command && strpbrk(command, "\n\r")) {
 		*problem = sp_fmt("%s takes one line; run it on its own.", name);
 
-		return sp_strv_new();
+		return Strv::create();
 	}
 
 	found = sp_shlex_tokens(command, PUNCTUATION);
@@ -149,7 +149,7 @@ struct sp_strv *host_commands_words(const char *command, const char *name,
 		*problem = sp_fmt("%s: %s.", name, sp_err_msg());
 		sp_err_clear();
 
-		return sp_strv_new();
+		return Strv::create();
 	}
 
 	plain = found->len > 0 && sp_streq(found->items[0], name);
@@ -164,7 +164,7 @@ struct sp_strv *host_commands_words(const char *command, const char *name,
 				  "redirection or a substitution.",
 				  name);
 
-		return sp_strv_new();
+		return Strv::create();
 	}
 
 	return found;
@@ -180,11 +180,11 @@ struct sp_strv *host_commands_words(const char *command, const char *name,
  * @return An "ok" outcome carrying the framed answer and @p code.
  */
 
-struct command_outcome *host_commands_session_outcome(int64_t code, const char *text)
+CommandOutcome *host_commands_session_outcome(int64_t code, const char *text)
 {
 	const char *body = sp_or(text, "");
 
-	return command_outcome_new("ok",
+	return CommandOutcome::create("ok",
 				   sp_fmt("%s\nexit %lld\nsize %zu\ncwd \n%s\n%s", TOOLS_MARK,
 					  (long long)code, sp_cplen(body), TOOLS_MARK, body),
 				   spv_int(code), "");

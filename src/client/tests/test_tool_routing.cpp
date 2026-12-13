@@ -23,11 +23,11 @@
  * @return The envelope.
  */
 
-static struct tool_result_envelope *envelope(const char *name, enum tool_result_status status,
+static ToolResultEnvelope *envelope(const char *name, enum tool_result_status status,
 					     bool success, sp_val *metadata,
-					     struct sp_strv *affected, sp_val *exit_code)
+					     Strv *affected, sp_val *exit_code)
 {
-	struct tool_result_envelope *e = tool_result_envelope_new();
+	ToolResultEnvelope *e = ToolResultEnvelope::create();
 
 	e->tool_call_id = "c1";
 	e->action_id = "a1";
@@ -39,8 +39,8 @@ static struct tool_result_envelope *envelope(const char *name, enum tool_result_
 	e->category = "command";
 	e->exit_code = exit_code;
 	e->metadata = metadata;
-	e->affected_paths = affected ? affected : sp_strv_new();
-	e->read_paths = sp_strv_of("r", NULL);
+	e->affected_paths = affected ? affected : Strv::create();
+	e->read_paths = Strv::of("r", NULL);
 
 	return e;
 }
@@ -51,7 +51,7 @@ static struct tool_result_envelope *envelope(const char *name, enum tool_result_
 
 static void test_envelope_to_record(void)
 {
-	struct tool_record *rec;
+	ToolRecord *rec;
 
 	rec = tool_routing_envelope_to_record(
 		envelope("terminal", TOOL_RESULT_STATUS_OK, true, spv_dict(), NULL, spv_int(0)),
@@ -63,7 +63,7 @@ static void test_envelope_to_record(void)
 
 	rec = tool_routing_envelope_to_record(
 		envelope("write_file", TOOL_RESULT_STATUS_OK, true,
-			 spv_dict_of("mutation_effect", spv_str("noop"), NULL), sp_strv_of("a", NULL),
+			 spv_dict_of("mutation_effect", spv_str("noop"), NULL), Strv::of("a", NULL),
 			 NULL),
 		spv_dict_of("path", spv_str("a"), NULL));
 	SP_EXPECT(rec->ok);
@@ -82,7 +82,7 @@ static void test_envelope_to_record(void)
 	rec = tool_routing_envelope_to_record(
 		envelope("patch", TOOL_RESULT_STATUS_OK, true,
 			 spv_dict_of("mutation_observed", spv_bool(true), NULL),
-			 sp_strv_of("x", "y", NULL), NULL),
+			 Strv::of("x", "y", NULL), NULL),
 		spv_dict());
 	SP_EXPECT(rec->ok);
 	SP_EXPECT_STR(sp_join(",", rec->changed_paths), "x,y");

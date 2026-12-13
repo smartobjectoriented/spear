@@ -27,7 +27,7 @@
 
 #include <common/sp.h>
 
-struct standard_binding;
+class StandardBinding;
 
 /**
  * @brief Tells whether a turn asks what the bound document defines or how it works.
@@ -58,7 +58,7 @@ bool standard_scope_asks_what_the_document_settles(const char *text);
  * @return The terms, all in lower case.
  */
 
-struct sp_set *standard_scope_identity_terms(const char *standard_id, const char *revision);
+Set *standard_scope_identity_terms(const char *standard_id, const char *revision);
 
 /**
  * @brief Tells whether this turn should carry the bound standard.
@@ -75,7 +75,7 @@ struct sp_set *standard_scope_identity_terms(const char *standard_id, const char
  * @return true when the turn engages the binding.
  */
 
-bool standard_scope_engages(const struct standard_binding *binding, const char *question,
+bool standard_scope_engages(const StandardBinding *binding, const char *question,
 			    bool engaged_before, const char *context);
 
 #endif

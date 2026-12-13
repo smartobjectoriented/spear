@@ -25,12 +25,12 @@
  * @return The ten counter names, from "actions" to "model_calls".
  */
 
-const struct sp_strv *trajectory_learning_counts(void)
+const Strv *trajectory_learning_counts(void)
 {
-	static struct sp_strv *counts;
+	static Strv *counts;
 
 	if (!counts)
-		counts = sp_strv_of("actions", "terminal", "refused", "incomplete", "masked",
+		counts = Strv::of("actions", "terminal", "refused", "incomplete", "masked",
 				    "actual_nonzero", "actual_zero", "mutations",
 				    "relevant_verification", "model_calls", NULL);
 
@@ -43,13 +43,13 @@ const struct sp_strv *trajectory_learning_counts(void)
  * @return The set of reasons.
  */
 
-const struct sp_set *trajectory_learning_reasons(void)
+const Set *trajectory_learning_reasons(void)
 {
-	static struct sp_set *reasons;
+	static Set *reasons;
 
 	if (!reasons)
 		reasons =
-			sp_set_of("completed", "refusal", "model_failure", "invalid_turn",
+			Set::of("completed", "refusal", "model_failure", "invalid_turn",
 				  "round_budget_exhausted", "tool_budget_exhausted", "interrupted",
 				  "runtime_failure", "stalled", "budget_exhausted", NULL);
 
@@ -62,12 +62,12 @@ const struct sp_set *trajectory_learning_reasons(void)
  * @return The set "NO_CHANGE", "UNVERIFIED", "VERIFIED".
  */
 
-const struct sp_set *trajectory_learning_verdicts(void)
+const Set *trajectory_learning_verdicts(void)
 {
-	static struct sp_set *verdicts;
+	static Set *verdicts;
 
 	if (!verdicts)
-		verdicts = sp_set_of("NO_CHANGE", "UNVERIFIED", "VERIFIED", NULL);
+		verdicts = Set::of("NO_CHANGE", "UNVERIFIED", "VERIFIED", NULL);
 
 	return verdicts;
 }
@@ -78,12 +78,12 @@ const struct sp_set *trajectory_learning_verdicts(void)
  * @return The set of statuses.
  */
 
-const struct sp_set *trajectory_learning_task_statuses(void)
+const Set *trajectory_learning_task_statuses(void)
 {
-	static struct sp_set *statuses;
+	static Set *statuses;
 
 	if (!statuses)
-		statuses = sp_set_of("completed", "failed", "interrupted", "blocked",
+		statuses = Set::of("completed", "failed", "interrupted", "blocked",
 				     "budget_exhausted", NULL);
 
 	return statuses;
@@ -95,12 +95,12 @@ const struct sp_set *trajectory_learning_task_statuses(void)
  * @return The set of stop words.
  */
 
-const struct sp_set *trajectory_learning_stop(void)
+const Set *trajectory_learning_stop(void)
 {
-	static struct sp_set *stop;
+	static Set *stop;
 
 	if (!stop)
-		stop = sp_set_from_strv(sp_split(
+		stop = Set::from_strv(sp_split(
 			"the and for from with that this then into when what where "
 			"which would should could please task check run use not you your are was "
 			"were has have had all can will does did only also now than its "
@@ -117,12 +117,12 @@ const struct sp_set *trajectory_learning_stop(void)
  * @return The fragments, lower case.
  */
 
-const struct sp_strv *trajectory_learning_sensitive(void)
+const Strv *trajectory_learning_sensitive(void)
 {
-	static struct sp_strv *sensitive;
+	static Strv *sensitive;
 
 	if (!sensitive)
-		sensitive = sp_strv_of("secret", "credential", "token", "passwd", "password",
+		sensitive = Strv::of("secret", "credential", "token", "passwd", "password",
 				       "private-key", "id_rsa", "id_ed25519", "auth-key", NULL);
 
 	return sensitive;
@@ -150,20 +150,20 @@ static char *digest(const char *value)
  * @return At most TRAJECTORY_LEARNING_MAX_TOKENS digests, in order.
  */
 
-static struct sp_strv *request_digests(const char *request)
+static Strv *request_digests(const char *request)
 {
-	struct sp_strv *words = sp_re_findall_p("[a-z0-9]{3,80}", 0,
+	Strv *words = Re::findall_p("[a-z0-9]{3,80}", 0,
 						sp_lower(sp_cpslice(request ? request : "", 0,
 								    16384)));
-	struct sp_set *digests = sp_set_new();
+	Set *digests = Set::create();
 	size_t i;
 
 	for (i = 0; words && i < words->len; i++) {
-		if (!sp_set_has(trajectory_learning_stop(), words->items[i]))
-			sp_set_add(digests, digest(words->items[i]));
+		if (!Set::has(trajectory_learning_stop(), words->items[i]))
+			Set::add(digests, digest(words->items[i]));
 	}
 
-	return sp_strv_slice(sp_set_sorted(digests), 0, TRAJECTORY_LEARNING_MAX_TOKENS);
+	return Strv::slice(digests->sorted(), 0, TRAJECTORY_LEARNING_MAX_TOKENS);
 }
 
 /**
@@ -176,7 +176,7 @@ static struct sp_strv *request_digests(const char *request)
 
 static bool safe_relative(const char *path)
 {
-	struct sp_strv *parts;
+	Strv *parts;
 	size_t i, j;
 
 	if (!path || sp_cplen(path) > 240 || !sp_endswith(path, ".sh"))
@@ -190,7 +190,7 @@ static bool safe_relative(const char *path)
 	for (i = 0; i < parts->len; i++) {
 		char *lower = sp_lower(parts->items[i]);
 
-		if (!sp_re_fullmatch_p(TRAJECTORY_LEARNING_PART, 0, parts->items[i]))
+		if (!Re::fullmatch_p(TRAJECTORY_LEARNING_PART, 0, parts->items[i]))
 			return false;
 
 		for (j = 0; j < trajectory_learning_sensitive()->len; j++) {
@@ -212,7 +212,7 @@ static bool safe_relative(const char *path)
 
 static bool str_matches(const sp_val *value, const char *pattern)
 {
-	return spv_is_str(value) && sp_re_fullmatch_p(pattern, 0, spv_as_str(value)) != NULL;
+	return spv_is_str(value) && Re::fullmatch_p(pattern, 0, spv_as_str(value)) != NULL;
 }
 
 /**
@@ -232,8 +232,8 @@ static bool str_matches(const sp_val *value, const char *pattern)
 static char *fingerprint(const char *root, const char *relative)
 {
 	static char block[65536];
-	struct sp_strv *parts;
-	struct sp_hash *hash;
+	Strv *parts;
+	Hash *hash;
 	struct stat before, after;
 	char *real, *result = NULL;
 	int directory = -1, fd = -1;
@@ -276,7 +276,7 @@ static char *fingerprint(const char *root, const char *relative)
 	    before.st_size > TRAJECTORY_LEARNING_MAX_SCRIPT_BYTES)
 		goto out;
 
-	hash = sp_hash_new(SP_HASH_SHA256);
+	hash = Hash::create(SP_HASH_SHA256);
 
 	for (;;) {
 		int64_t want = TRAJECTORY_LEARNING_MAX_SCRIPT_BYTES + 1 - total;
@@ -293,7 +293,7 @@ static char *fingerprint(const char *root, const char *relative)
 		if (total > TRAJECTORY_LEARNING_MAX_SCRIPT_BYTES)
 			goto out;
 
-		sp_hash_update(hash, block, (size_t)got);
+		Hash::update(hash, block, (size_t)got);
 	}
 
 	if (fstat(fd, &after) < 0 || total != before.st_size || before.st_size != after.st_size ||
@@ -303,7 +303,7 @@ static char *fingerprint(const char *root, const char *relative)
 	    before.st_ctim.tv_nsec != after.st_ctim.tv_nsec)
 		goto out;
 
-	result = sp_hash_hexdigest(hash);
+	result = hash->hexdigest();
 out:
 	if (fd >= 0)
 		close(fd);
@@ -322,10 +322,10 @@ out:
  * @return The collector.
  */
 
-struct episode_collector *episode_collector_new(const char *root, const char *request,
-						struct trial *strategy_trial)
+EpisodeCollector *EpisodeCollector::create(const char *root, const char *request,
+						   Trial *strategy_trial)
 {
-	struct episode_collector *self = SP_NEW(struct episode_collector);
+	EpisodeCollector *self = SP_NEW(EpisodeCollector);
 	size_t i;
 
 	self->strategy_trial = strategy_trial;
@@ -378,7 +378,6 @@ static bool is_true(const sp_val *value)
  * A script run directly from the root that changed nothing is remembered
  * with its fingerprint; no file content is kept.
  *
- * @param self               Collector.
  * @param item               Record of the call.
  * @param changed            Whether a change was observed.
  * @param verified           Whether the call is a relevant verification.
@@ -387,19 +386,18 @@ static bool is_true(const sp_val *value)
  * @return 0, or -1 with a pending error.
  */
 
-int episode_collector_observe(struct episode_collector *self, const struct tool_record *item,
-			      bool changed, bool verified, int64_t generation_before,
-			      int64_t generation_after)
+int EpisodeCollector::observe(const ToolRecord *item, bool changed, bool verified,
+			      int64_t generation_before, int64_t generation_after)
 {
-	sp_val *c = self->counts;
+	sp_val *c = this->counts;
 	const sp_val *meta;
 	sp_val *code;
 	bool mutated, terminal;
 	const char *command, *relative;
 	char *print;
 
-	if (self->strategy_trial)
-		trial_observe(self->strategy_trial, item, changed, generation_before,
+	if (this->strategy_trial)
+		this->strategy_trial->observe(item, changed, generation_before,
 			      generation_after);
 
 	bump(c, "actions", 1);
@@ -430,7 +428,7 @@ int episode_collector_observe(struct episode_collector *self, const struct tool_
 		return 0;
 	}
 
-	if (causal_review_possibly_masked(item)) {
+	if (CausalReview::possibly_masked(item)) {
 		bump(c, "masked", 1);
 
 		return 0;
@@ -446,15 +444,15 @@ int episode_collector_observe(struct episode_collector *self, const struct tool_
 	relative = command + 2;
 
 	if (!safe_relative(relative) ||
-	    (!spv_has(self->candidates, relative) &&
-	     spv_len(self->candidates) >= TRAJECTORY_LEARNING_MAX_CANDIDATES) ||
-	    !item->call_id || !sp_re_fullmatch_p(TRAJECTORY_LEARNING_ID, 0, item->call_id))
+	    (!spv_has(this->candidates, relative) &&
+	     spv_len(this->candidates) >= TRAJECTORY_LEARNING_MAX_CANDIDATES) ||
+	    !item->call_id || !Re::fullmatch_p(TRAJECTORY_LEARNING_ID, 0, item->call_id))
 		return 0;
 
-	print = fingerprint(self->root, relative);
+	print = fingerprint(this->root, relative);
 
 	if (print)
-		spv_set(self->candidates, relative,
+		spv_set(this->candidates, relative,
 			spv_dict_of("path", spv_str(relative), "sha256", spv_str(print),
 				    "exit_code", spv_int(code->u.i), "action_id",
 				    spv_str(item->call_id), NULL));
@@ -465,7 +463,6 @@ int episode_collector_observe(struct episode_collector *self, const struct tool_
 /**
  * @brief Closes the collection and renders the episode.
  *
- * @param self         Collector.
  * @param task_id      Identifier of the task.
  * @param reason       Reason the run stopped.
  * @param verdict      Core verdict of the task.
@@ -474,36 +471,35 @@ int episode_collector_observe(struct episode_collector *self, const struct tool_
  * @return The episode dict; scripts are kept only for a completed task.
  */
 
-sp_val *episode_collector_finish(const struct episode_collector *self, const char *task_id,
-				 const char *reason, const char *verdict, int64_t model_calls,
-				 const char *task_status)
+sp_val *EpisodeCollector::finish(const char *task_id, const char *reason, const char *verdict,
+				 int64_t model_calls, const char *task_status) const
 {
 	const char *status = task_status;
-	sp_val *counts = spv_copy(self->counts);
+	sp_val *counts = spv_copy(this->counts);
 	sp_val *candidates = spv_list();
 	sp_val *episode;
 	size_t i;
 
 	if (sp_empty(status))
 		status =
-			sp_set_has(trajectory_learning_task_statuses(), reason) ? reason : "failed";
+			Set::has(trajectory_learning_task_statuses(), reason) ? reason : "failed";
 
 	spv_set_int(counts, "model_calls", model_calls);
 
 	if (sp_streq(reason, status) && sp_streq(status, "completed")) {
-		for (i = 0; i < self->candidates->u.dict->len; i++)
-			spv_append(candidates, static_cast<sp_val*>(self->candidates->u.dict->entries[i].value));
+		for (i = 0; i < this->candidates->u.dict->len; i++)
+			spv_append(candidates, static_cast<sp_val*>(this->candidates->u.dict->entries[i].value));
 	}
 
 	episode = spv_dict_of("schema_version", spv_int(TRAJECTORY_LEARNING_SCHEMA_VERSION),
 			      "task_id", spv_str(task_id), "token_digests",
-			      spv_from_strv(self->tokens), "reason", spv_str(reason), "verdict",
+			      spv_from_strv(this->tokens), "reason", spv_str(reason), "verdict",
 			      spv_str(verdict), "task_status", spv_str(status), "counts", counts,
 			      "candidates", candidates, NULL);
 
-	if (self->strategy_trial)
+	if (this->strategy_trial)
 		spv_set(episode, "strategy_trial",
-			trial_finish(self->strategy_trial, status, reason));
+			this->strategy_trial->finish(status, reason));
 
 	return episode;
 }
@@ -530,9 +526,9 @@ static bool int_within(const sp_val *value, int64_t low, int64_t high)
  * @return true when the key sets are equal.
  */
 
-static bool has_exact_keys(const sp_val *d, const struct sp_strv *keys)
+static bool has_exact_keys(const sp_val *d, const Strv *keys)
 {
-	return spv_is_dict(d) && sp_set_eq(sp_set_from_strv(spv_keys(d)), sp_set_from_strv(keys));
+	return spv_is_dict(d) && (Set::from_strv(spv_keys(d)))->eq(Set::from_strv(keys));
 }
 
 /**
@@ -550,9 +546,9 @@ static bool valid(const sp_val *episode)
 						       "relevant_verification" };
 	static const char *const terminal_parts[] = { "incomplete", "masked", "actual_zero",
 						      "actual_nonzero" };
-	struct sp_strv *fields;
+	Strv *fields;
 	sp_val *task, *tokens, *c, *candidates, *reason, *verdict, *status, *item, *value;
-	struct sp_set *seen = sp_set_new();
+	Set *seen = Set::create();
 	int64_t terminal_sum = 0;
 	size_t i;
 
@@ -569,11 +565,11 @@ static bool valid(const sp_val *episode)
 	status = spv_get(episode, "task_status");
 
 	if (!str_matches(task, TRAJECTORY_LEARNING_ID) || !spv_is_str(reason) ||
-	    !sp_set_has(trajectory_learning_reasons(), spv_as_str(reason)) ||
+	    !Set::has(trajectory_learning_reasons(), spv_as_str(reason)) ||
 	    !spv_is_str(verdict) ||
-	    !sp_set_has(trajectory_learning_verdicts(), spv_as_str(verdict)) ||
+	    !Set::has(trajectory_learning_verdicts(), spv_as_str(verdict)) ||
 	    !spv_is_str(status) ||
-	    !sp_set_has(trajectory_learning_task_statuses(), spv_as_str(status)) ||
+	    !Set::has(trajectory_learning_task_statuses(), spv_as_str(status)) ||
 	    !spv_is_list(tokens) || spv_len(tokens) > TRAJECTORY_LEARNING_MAX_TOKENS)
 		return false;
 
@@ -581,10 +577,10 @@ static bool valid(const sp_val *episode)
 		if (!str_matches(item, TRAJECTORY_LEARNING_HEX))
 			return false;
 
-		sp_set_add(seen, spv_as_str(item));
+		Set::add(seen, spv_as_str(item));
 	}
 
-	if (sp_set_len(seen) != spv_len(tokens) || !has_exact_keys(c, trajectory_learning_counts()))
+	if (Set::len(seen) != spv_len(tokens) || !has_exact_keys(c, trajectory_learning_counts()))
 		return false;
 
 	for (i = 0; i < c->u.dict->len; i++) {
@@ -612,7 +608,7 @@ static bool valid(const sp_val *episode)
 	SPV_LIST_FOREACH(candidates, item) {
 		sp_val *path;
 
-		if (!has_exact_keys(item, sp_strv_of("path", "sha256", "exit_code", "action_id",
+		if (!has_exact_keys(item, Strv::of("path", "sha256", "exit_code", "action_id",
 						     NULL)))
 			return false;
 
@@ -625,11 +621,11 @@ static bool valid(const sp_val *episode)
 			return false;
 	}
 
-	fields = sp_strv_of("schema_version", "task_id", "token_digests", "reason", "verdict",
+	fields = Strv::of("schema_version", "task_id", "token_digests", "reason", "verdict",
 			    "task_status", "counts", "candidates", NULL);
 
 	if (spv_has(episode, "strategy_trial")) {
-		sp_strv_push(fields, "strategy_trial");
+		fields->push("strategy_trial");
 
 		return has_exact_keys(episode, fields) &&
 		       strategy_learning_valid_trial(spv_get(episode, "strategy_trial"), episode);
@@ -645,9 +641,9 @@ static bool valid(const sp_val *episode)
  * @return The store.
  */
 
-struct episode_store *episode_store_new(const char *db_path)
+EpisodeStore *EpisodeStore::create(const char *db_path)
 {
-	struct episode_store *self = SP_NEW(struct episode_store);
+	EpisodeStore *self = SP_NEW(EpisodeStore);
 
 	self->db_path = sp_path_abspath(db_path);
 
@@ -661,10 +657,10 @@ struct episode_store *episode_store_new(const char *db_path)
  * @return The connection; NULL with a pending error.
  */
 
-static struct sp_sql *store_open(struct episode_store *self)
+static Sql *store_open(EpisodeStore *self)
 {
 	struct sp_sql_opts opts = SP_SQL_OPTS_INIT;
-	struct sp_sql *db;
+	Sql *db;
 	int fd;
 
 	if (sp_fs_makedirs(sp_path_dirname(self->db_path), 0777, true) < 0)
@@ -675,26 +671,25 @@ static struct sp_sql *store_open(struct episode_store *self)
 	if (fd >= 0)
 		close(fd);
 	else if (errno != EEXIST)
-		return static_cast<struct sp_sql*>(sp_raise_errno(errno, self->db_path));
+		return static_cast<Sql*>(sp_raise_errno(errno, self->db_path));
 
 	opts.timeout = 1.0;
-	db = sp_sql_connect(self->db_path, &opts);
+	db = Sql::connect(self->db_path, &opts);
 
 	if (!db)
 		return NULL;
 
-	if (!sp_sql_execute(db,
+	if (!db->execute(
 			    "CREATE TABLE IF NOT EXISTS episodes (\n"
 			    "                seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL,\n"
 			    "                task TEXT NOT NULL, body TEXT NOT NULL, "
 			    "UNIQUE(workspace, task))",
 			    NULL) ||
-	    !sp_sql_execute(
-		    db, "CREATE INDEX IF NOT EXISTS episodes_workspace ON episodes(workspace, seq)",
+	    !db->execute("CREATE INDEX IF NOT EXISTS episodes_workspace ON episodes(workspace, seq)",
 		    NULL)) {
 		struct sp_err_state *state = sp_err_fetch();
 
-		sp_sql_close(db);
+		Sql::close(db);
 		sp_err_restore(state);
 
 		return NULL;
@@ -712,13 +707,13 @@ static struct sp_sql *store_open(struct episode_store *self)
  * @return 0 when committed; -1 with a pending error.
  */
 
-static int store_close(struct sp_sql *db)
+static int store_close(Sql *db)
 {
 	struct sp_err_state *state;
-	int rc = sp_sql_with_exit(db);
+	int rc = db->with_exit();
 
 	state = sp_err_fetch();
-	sp_sql_close(db);
+	Sql::close(db);
 	sp_err_restore(state);
 
 	return rc;
@@ -741,19 +736,18 @@ static char *workspace_of(const char *root)
 /**
  * @brief Stores an episode once per workspace and task, and prunes old ones.
  *
- * @param self     Store.
  * @param root     Project root identifying the workspace.
- * @param episode  Episode dict from episode_collector_finish().
+ * @param episode  Episode dict from EpisodeCollector::finish().
  * @return true when the episode was stored; false when it is invalid or
  *         already recorded, and with a pending error when the database fails.
  * @exception OSError when the database file cannot be created.
  * @exception SqliteError when the database fails.
  */
 
-bool episode_store_record(struct episode_store *self, const char *root, const sp_val *episode)
+bool EpisodeStore::record(const char *root, const sp_val *episode)
 {
-	struct sp_sql_cursor *cursor;
-	struct sp_sql *db;
+	SqlCursor *cursor;
+	Sql *db;
 	char *workspace;
 	bool inserted = false;
 
@@ -765,19 +759,18 @@ bool episode_store_record(struct episode_store *self, const char *root, const sp
 	if (!workspace)
 		return false;
 
-	db = store_open(self);
+	db = store_open(this);
 
 	if (!db)
 		return false;
 
-	cursor = sp_sql_execute(
-		db, "INSERT OR IGNORE INTO episodes(workspace,task,body) VALUES(?,?,?)",
+	cursor = db->execute("INSERT OR IGNORE INTO episodes(workspace,task,body) VALUES(?,?,?)",
 		spv_list_of(3, spv_str(workspace), spv_get(episode, "task_id"),
 			    spv_str(sp_json_dumps_ex(episode, SP_JSON_COMPACT, -1))));
 
-	if (cursor && sp_sql_rowcount(cursor) > 0) {
+	if (cursor && Sql::rowcount(cursor) > 0) {
 		inserted = true;
-		sp_sql_execute(db,
+		db->execute(
 			       "DELETE FROM episodes WHERE workspace=? AND seq NOT IN\n"
 			       "                (SELECT seq FROM episodes WHERE workspace=? "
 			       "ORDER BY seq DESC LIMIT ?)",
@@ -794,7 +787,6 @@ bool episode_store_record(struct episode_store *self, const char *root, const sp
 /**
  * @brief Reads the validated recent episodes of the exact workspace.
  *
- * @param self   Store.
  * @param root   Project root identifying the workspace.
  * @param limit  Most episodes to read, clamped to 1..TRAJECTORY_LEARNING_MAX_EPISODES;
  *               TRAJECTORY_LEARNING_MAX_EPISODES by default.
@@ -803,10 +795,10 @@ bool episode_store_record(struct episode_store *self, const char *root, const sp
  * @exception SqliteError when the database fails.
  */
 
-sp_val *episode_store_recent(struct episode_store *self, const char *root, int64_t limit)
+sp_val *EpisodeStore::recent(const char *root, int64_t limit)
 {
 	sp_val *rows, *row, *episodes = spv_list();
-	struct sp_sql *db;
+	Sql *db;
 	char *workspace = workspace_of(root);
 
 	if (!workspace)
@@ -818,20 +810,19 @@ sp_val *episode_store_recent(struct episode_store *self, const char *root, int64
 	if (limit > TRAJECTORY_LEARNING_MAX_EPISODES)
 		limit = TRAJECTORY_LEARNING_MAX_EPISODES;
 
-	db = store_open(self);
+	db = store_open(this);
 
 	if (!db)
 		return NULL;
 
-	rows = sp_sql_query_all(
-		db, "SELECT body FROM episodes WHERE workspace=? ORDER BY seq DESC LIMIT ?",
+	rows = db->query_all("SELECT body FROM episodes WHERE workspace=? ORDER BY seq DESC LIMIT ?",
 		spv_list_of(2, spv_str(workspace), spv_int(limit)));
 
 	if (store_close(db) < 0)
 		return NULL;
 
 	SPV_LIST_FOREACH(rows, row) {
-		sp_val *body = sp_sql_row_at(row, 0);
+		sp_val *body = Sql::row_at(row, 0);
 		sp_val *episode;
 
 		if (!spv_is_str(body) || sp_cplen(spv_as_str(body)) > 16384)
@@ -910,9 +901,9 @@ static int scored_cmp(const void *a, const void *b, void *ctx)
  * @return The note; "" when there is nothing to say.
  */
 
-static char *render(const char *root, const struct sp_vec *selected)
+static char *render(const char *root, const Vec *selected)
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	bool masked = false, blocked = false;
 	size_t i;
 
@@ -922,7 +913,7 @@ static char *render(const char *root, const struct sp_vec *selected)
 		sp_val *candidate;
 
 #define N(name) ((long long)spv_get_int(c, name, 0))
-		sp_strv_push(lines,
+		lines->push(
 			     sp_fmt("- Past task %s (%s, stop %s; core verdict %s): "
 				    "%lld actions, %lld completed model calls, "
 				    "%lld terminal, %lld refused, "
@@ -942,8 +933,7 @@ static char *render(const char *root, const struct sp_vec *selected)
 			char *print = fingerprint(root, spv_get_str(candidate, "path"));
 
 			if (print && sp_streq(print, spv_get_str(candidate, "sha256")))
-				sp_strv_push(
-					lines,
+				lines->push(
 					sp_fmt("  Prior direct invocation ./%s exited %lld "
 					       "(action %s); current script fingerprint matches "
 					       "the post-call observation.",
@@ -959,13 +949,13 @@ static char *render(const char *root, const struct sp_vec *selected)
 	/* Fixed advice derived from observed failure modes, not from model prose. */
 
 	if (masked)
-		sp_strv_push(lines,
+		lines->push(
 			     "Prior status masking was observed: prefer the direct check "
 			     "without a pipeline or trailing echo. A captured status must be "
 			     "the actual tool exit.");
 
 	if (blocked)
-		sp_strv_push(lines, "Prior refusals or incomplete executions were observed: "
+		lines->push("Prior refusals or incomplete executions were observed: "
 				    "separate the execution boundary from the source diagnostic "
 				    "before changing code.");
 
@@ -983,7 +973,6 @@ static char *render(const char *root, const struct sp_vec *selected)
  *
  * One slot is reserved for a relevant episode whose script is unchanged.
  *
- * @param self     Store.
  * @param root     Project root identifying the workspace.
  * @param request  Text of the new request.
  * @return The advisory note, "" when nothing is similar enough; NULL with a
@@ -992,28 +981,28 @@ static char *render(const char *root, const struct sp_vec *selected)
  * @exception SqliteError when the database fails.
  */
 
-char *episode_store_recall(struct episode_store *self, const char *root, const char *request)
+char *EpisodeStore::recall(const char *root, const char *request)
 {
-	struct sp_set *wanted = sp_set_from_strv(request_digests(request));
-	struct sp_vec *scored = sp_vec_new(), *selected = sp_vec_new();
+	Set *wanted = Set::from_strv(request_digests(request));
+	Vec *scored = Vec::create(), *selected = Vec::create();
 	sp_val *episodes, *episode;
 	bool any = false;
 	size_t i;
 
-	if (sp_set_len(wanted) < 2)
+	if (Set::len(wanted) < 2)
 		return (char*)"";
 
-	episodes = episode_store_recent(self, root, TRAJECTORY_LEARNING_MAX_EPISODES);
+	episodes = this->recent(root, TRAJECTORY_LEARNING_MAX_EPISODES);
 
 	if (!episodes)
 		return NULL;
 
 	SPV_LIST_FOREACH(episodes, episode) {
-		struct sp_set *previous = sp_set_from_strv(spv_to_strv(spv_get(episode,
+		Set *previous = Set::from_strv(spv_to_strv(spv_get(episode,
 										"token_digests")));
-		size_t shared = sp_set_len(sp_set_intersection(wanted, previous));
-		double score = (double)shared / (double)sp_set_len(sp_set_union(wanted, previous));
-		double coverage = (double)shared / (double)sp_set_len(wanted);
+		size_t shared = Set::len(wanted->intersection(previous));
+		double score = (double)shared / (double)Set::len(wanted->union_(previous));
+		double coverage = (double)shared / (double)Set::len(wanted);
 
 		/*
 		 * A concise follow-up can name the same task without repeating the
@@ -1029,14 +1018,14 @@ char *episode_store_recall(struct episode_store *self, const char *root, const c
 
 			s->score = score;
 			s->episode = episode;
-			sp_vec_push(scored, s);
+			scored->push(s);
 		}
 	}
 
-	sp_vec_sort(scored, scored_cmp, NULL);
+	scored->sort(scored_cmp, NULL);
 
 	for (i = 0; i < scored->len && i < TRAJECTORY_LEARNING_MAX_RECALL; i++)
-		sp_vec_push(selected, ((struct scored *)scored->items[i])->episode);
+		selected->push(((struct scored *)scored->items[i])->episode);
 
 	/*
 	 * A close but uninformative episode must not crowd out a reusable direct
@@ -1064,7 +1053,6 @@ char *episode_store_recall(struct episode_store *self, const char *root, const c
 /**
  * @brief Describes the most recent episodes for the operator.
  *
- * @param self   Store.
  * @param root   Project root identifying the workspace.
  * @param limit  Most episodes to show; 5 by default.
  * @return The note, or "(no recorded trajectories)"; NULL with a pending error.
@@ -1072,10 +1060,10 @@ char *episode_store_recall(struct episode_store *self, const char *root, const c
  * @exception SqliteError when the database fails.
  */
 
-char *episode_store_inspect(struct episode_store *self, const char *root, int64_t limit)
+char *EpisodeStore::inspect(const char *root, int64_t limit)
 {
-	sp_val *episodes = episode_store_recent(self, root, limit);
-	struct sp_vec *selected = sp_vec_new();
+	sp_val *episodes = this->recent(root, limit);
+	Vec *selected = Vec::create();
 	sp_val *episode;
 	char *text;
 
@@ -1083,7 +1071,7 @@ char *episode_store_inspect(struct episode_store *self, const char *root, int64_
 		return NULL;
 
 	SPV_LIST_FOREACH(episodes, episode)
-		sp_vec_push(selected, episode);
+		selected->push(episode);
 
 	text = render(root, selected);
 
@@ -1098,7 +1086,7 @@ char *episode_store_inspect(struct episode_store *self, const char *root, int64_
  * @param metadata  Event metadata dict.
  */
 
-static void notice(struct agent_context *context, const char *kind, const sp_val *metadata)
+static void notice(AgentContext *context, const char *kind, const sp_val *metadata)
 {
 	if (context->observer && context->observer->notice)
 		context->observer->notice(context->observer->self, kind, metadata);
@@ -1116,11 +1104,11 @@ static void notice(struct agent_context *context, const char *kind, const sp_val
  * @param status   Final task status.
  */
 
-void trajectory_learning_finalize_context(struct agent_context *context,
-					  const struct agent_result *result, const char *status)
+void trajectory_learning_finalize_context(AgentContext *context,
+					  const AgentResult *result, const char *status)
 {
-	struct episode_collector *collector = context->trajectory_learning_collector;
-	struct episode_store *store = context->trajectory_learning_store;
+	EpisodeCollector *collector = context->trajectory_learning_collector;
+	EpisodeStore *store = context->trajectory_learning_store;
 	const char *verdict;
 	sp_val *episode;
 
@@ -1131,14 +1119,13 @@ void trajectory_learning_finalize_context(struct agent_context *context,
 
 	context->trajectory_learning_collector = NULL;
 	verdict = context->core_verdict ? context->core_verdict->state : "UNVERIFIED";
-	episode = episode_collector_finish(
-		collector, agent_context_task_id(context),
+	episode = collector->finish(context->task_id(),
 		runtime_terminal_reason_str(result->terminal_reason), verdict,
 		spv_get_int(collector->counts, "model_calls", 0), status);
 
 	if ((spv_get_int(spv_get(episode, "counts"), "actions", 0) ||
 	     spv_has(episode, "strategy_trial")) &&
-	    episode_store_record(store, context->project_root, episode)) {
+	    store->record(context->project_root, episode)) {
 		notice(context, "trajectory_learning_recorded",
 		       spv_dict_of("actions", spv_get(spv_get(episode, "counts"), "actions"),
 				   "reason", spv_get(episode, "reason"), NULL));

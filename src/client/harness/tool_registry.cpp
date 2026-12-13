@@ -128,19 +128,18 @@ bool tool_mutability_parse(const char *value, enum tool_mutability *mutability)
  *            than the context limit.
  */
 
-struct tool_result_policy *tool_result_policy_new(int64_t model_context_chars,
-						  bool store_large_results,
-						  int64_t preview_chars)
+ToolResultPolicy *ToolResultPolicy::create(int64_t model_context_chars,
+						    bool store_large_results, int64_t preview_chars)
 {
-	struct tool_result_policy *self;
+	ToolResultPolicy *self;
 
 	if (model_context_chars < 1 || preview_chars < 1)
-		return static_cast<struct tool_result_policy*>(sp_raise(&ValueError, "tool result limits must be positive"));
+		return static_cast<ToolResultPolicy*>(sp_raise(&ValueError, "tool result limits must be positive"));
 
 	if (preview_chars > model_context_chars)
-		return static_cast<struct tool_result_policy*>(sp_raise(&ValueError, "preview_chars cannot exceed model_context_chars"));
+		return static_cast<ToolResultPolicy*>(sp_raise(&ValueError, "preview_chars cannot exceed model_context_chars"));
 
-	self = SP_NEW(struct tool_result_policy);
+	self = SP_NEW(ToolResultPolicy);
 	self->model_context_chars = model_context_chars;
 	self->store_large_results = store_large_results;
 	self->preview_chars = preview_chars;
@@ -157,12 +156,12 @@ struct tool_result_policy *tool_result_policy_new(int64_t model_context_chars,
  * @return The shared set: do not modify it.
  */
 
-const struct sp_set *tool_registry_valid_execution_modes(void)
+const Set *ToolRegistry::valid_execution_modes()
 {
-	static const struct sp_set *modes;
+	static const Set *modes;
 
 	if (!modes)
-		modes = sp_set_of("safe", "ask", "auto", NULL);
+		modes = Set::of("safe", "ask", "auto", NULL);
 
 	return modes;
 }
@@ -174,13 +173,13 @@ const struct sp_set *tool_registry_valid_execution_modes(void)
  * @return The literal.
  */
 
-static char *tuple_literal(const struct sp_strv *items)
+static char *tuple_literal(const Strv *items)
 {
-	struct sp_strv *quoted = sp_strv_new();
+	Strv *quoted = Strv::create();
 	size_t i;
 
 	for (i = 0; i < items->len; i++)
-		sp_strv_push(quoted, sp_repr(items->items[i]));
+		quoted->push(sp_repr(items->items[i]));
 
 	if (quoted->len == 1)
 		return sp_fmt("(%s,)", quoted->items[0]);
@@ -256,17 +255,17 @@ static int validate_schema(const sp_val *schema)
  *
  * @param self  Spec.
  * @return 0, or -1 with a pending error.
- * @exception ValueError as tool_spec_new() documents.
+ * @exception ValueError as ToolSpec::create() documents.
  */
 
-static int spec_check(const struct tool_spec *self)
+static int spec_check(const ToolSpec *self)
 {
-	struct sp_strv *unknown = sp_strv_new();
+	Strv *unknown = Strv::create();
 	size_t i;
 
 	/* The name goes into a provider's tool schema verbatim. */
 
-	if (!sp_re_fullmatch_p("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)?", 0, self->name))
+	if (!Re::fullmatch_p("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)?", 0, self->name))
 		return SP_RAISE_INT(&ValueError,
 				    "tool name must be a simple name or one-level dotted namespace");
 
@@ -281,10 +280,10 @@ static int spec_check(const struct tool_spec *self)
 	if (validate_schema(self->input_schema) < 0)
 		return -1;
 
-	if (!sp_set_len(self->roles))
+	if (!Set::len(self->roles))
 		return SP_RAISE_INT(&ValueError, "tool roles cannot be empty");
 
-	if (!self->toolset || !sp_re_fullmatch_p("[a-z][a-z0-9_]*", 0, self->toolset))
+	if (!self->toolset || !Re::fullmatch_p("[a-z][a-z0-9_]*", 0, self->toolset))
 		return SP_RAISE_INT(&ValueError, "toolset must be a non-empty safe identifier: %s",
 				    self->toolset ? sp_repr(self->toolset) : "None");
 
@@ -294,16 +293,16 @@ static int spec_check(const struct tool_spec *self)
 	 */
 
 	for (i = 0; i < self->execution_modes->len; i++) {
-		if (!sp_set_has(tool_registry_valid_execution_modes(),
+		if (!Set::has(ToolRegistry::valid_execution_modes(),
 				self->execution_modes->items[i]))
-			sp_strv_push(unknown, self->execution_modes->items[i]);
+			unknown->push(self->execution_modes->items[i]);
 	}
 
 	if (unknown->len)
 		return SP_RAISE_INT(&ValueError,
 				    "unknown execution mode(s) %s for tool '%s': choose from %s",
 				    tuple_literal(unknown), self->name,
-				    tuple_literal(sp_set_sorted(tool_registry_valid_execution_modes())));
+				    tuple_literal((ToolRegistry::valid_execution_modes())->sorted()));
 
 	/*
 	 * An empty declaration is unrestricted at the router, which for a tool
@@ -318,7 +317,7 @@ static int spec_check(const struct tool_spec *self)
 					    "run in safe mode",
 					    self->name);
 
-		if (sp_strv_contains(self->execution_modes, "safe"))
+		if (self->execution_modes->contains("safe"))
 			return SP_RAISE_INT(&ValueError,
 					    "mutating tool '%s' cannot declare 'safe': safe mode "
 					    "writes nothing",
@@ -354,14 +353,14 @@ static int spec_check(const struct tool_spec *self)
  *            declares no mode or declares "safe".
  */
 
-struct tool_spec *tool_spec_new(const char *name, const char *description, sp_val *input_schema,
-				enum tool_category category, enum tool_mutability mutability,
-				const struct sp_strv *required_capabilities,
-				const struct sp_strv *execution_modes,
-				const struct tool_spec_opts *opts)
+ToolSpec *ToolSpec::create(const char *name, const char *description, sp_val *input_schema,
+				   enum tool_category category, enum tool_mutability mutability,
+				   const Strv *required_capabilities,
+				   const Strv *execution_modes,
+				   const struct tool_spec_opts *opts)
 {
 	static const struct tool_spec_opts defaults = {};
-	struct tool_spec *self = SP_NEW(struct tool_spec);
+	ToolSpec *self = SP_NEW(ToolSpec);
 
 	if (!opts)
 		opts = &defaults;
@@ -371,20 +370,20 @@ struct tool_spec *tool_spec_new(const char *name, const char *description, sp_va
 	self->input_schema = input_schema;
 	self->category = category;
 	self->mutability = mutability;
-	self->required_capabilities = required_capabilities ? sp_strv_copy(required_capabilities)
-							    : sp_strv_new();
-	self->execution_modes = execution_modes ? sp_strv_copy(execution_modes) : sp_strv_new();
+	self->required_capabilities = required_capabilities ? required_capabilities->copy()
+							    : Strv::create();
+	self->execution_modes = execution_modes ? execution_modes->copy() : Strv::create();
 
 	if (opts->result_policy) {
-		self->result_policy = SP_NEW(struct tool_result_policy);
+		self->result_policy = SP_NEW(ToolResultPolicy);
 		*self->result_policy = *opts->result_policy;
 	} else {
-		self->result_policy = tool_result_policy_new(TOOL_RESULT_POLICY_MODEL_CONTEXT_CHARS,
+		self->result_policy = ToolResultPolicy::create(TOOL_RESULT_POLICY_MODEL_CONTEXT_CHARS,
 							     TOOL_RESULT_POLICY_STORE_LARGE_RESULTS,
 							     TOOL_RESULT_POLICY_PREVIEW_CHARS);
 	}
 
-	self->roles = opts->roles ? sp_set_copy(opts->roles) : sp_set_of("main", NULL);
+	self->roles = opts->roles ? opts->roles->copy() : Set::of("main", NULL);
 	self->model_visible = !opts->model_hidden;
 	self->handler_key = opts->handler_key;
 	self->toolset = opts->toolset ? opts->toolset : "default";
@@ -400,17 +399,9 @@ struct tool_spec *tool_spec_new(const char *name, const char *description, sp_va
  */
 
 struct registry_entry {
-	struct tool_spec *spec;
+	ToolSpec *spec;
 	tool_registry_handler_fn handler; /**< NULL for a command without one. */
 	void *handler_ctx;
-};
-
-/**
- * @brief The registry: entries keyed by name and toolset, in registration order.
- */
-
-struct tool_registry {
-	struct sp_map *entries; /**< entry_key() to struct registry_entry *. */
 };
 
 /**
@@ -432,11 +423,11 @@ static char *entry_key(const char *name, const char *toolset)
  * @return The registry.
  */
 
-struct tool_registry *tool_registry_new(void)
+ToolRegistry *ToolRegistry::create()
 {
-	struct tool_registry *self = SP_NEW(struct tool_registry);
+	ToolRegistry *self = SP_NEW(ToolRegistry);
 
-	self->entries = sp_map_new();
+	self->entries = Map::create();
 
 	return self;
 }
@@ -448,7 +439,6 @@ struct tool_registry *tool_registry_new(void)
  * the caller's execution boundary. A command with a handler runs through it,
  * like every other category.
  *
- * @param self         Registry.
  * @param spec         Declaration of the tool.
  * @param handler      Handler; NULL only for a command.
  * @param handler_ctx  Passed to @p handler.
@@ -457,13 +447,13 @@ struct tool_registry *tool_registry_new(void)
  *            or when a tool that is not a command has no handler.
  */
 
-int tool_registry_register(struct tool_registry *self, struct tool_spec *spec,
-			   tool_registry_handler_fn handler, void *handler_ctx)
+int ToolRegistry::register_(ToolSpec *spec, tool_registry_handler_fn handler,
+			    void *handler_ctx)
 {
 	char *key = entry_key(spec->name, spec->toolset);
 	struct registry_entry *entry;
 
-	if (sp_map_has(self->entries, key)) {
+	if (this->entries->has(key)) {
 		if (sp_streq(spec->toolset, "default"))
 			return SP_RAISE_INT(&ValueError, "duplicate tool: %s", spec->name);
 
@@ -484,7 +474,7 @@ int tool_registry_register(struct tool_registry *self, struct tool_spec *spec,
 	entry->spec = spec;
 	entry->handler = handler;
 	entry->handler_ctx = handler_ctx;
-	sp_map_set(self->entries, key, entry);
+	this->entries->set(key, entry);
 
 	return 0;
 }
@@ -499,10 +489,10 @@ int tool_registry_register(struct tool_registry *self, struct tool_spec *spec,
  * @exception KeyError when no such tool is registered in that toolset.
  */
 
-static struct registry_entry *find_entry(const struct tool_registry *self, const char *name,
+static struct registry_entry *find_entry(const ToolRegistry *self, const char *name,
 					 const char *toolset)
 {
-	struct registry_entry *entry = static_cast<struct registry_entry*>(sp_map_get(self->entries,
+	struct registry_entry *entry = static_cast<struct registry_entry*>(self->entries->get(
 						  entry_key(name, sp_or(toolset, "default"))));
 
 	if (!entry)
@@ -514,17 +504,15 @@ static struct registry_entry *find_entry(const struct tool_registry *self, const
 /**
  * @brief Looks a spec up.
  *
- * @param self     Registry.
  * @param name     Tool name.
  * @param toolset  Registry namespace; NULL reads as "default".
  * @return The spec; NULL with a pending error when there is none.
  * @exception KeyError when no such tool is registered in that toolset.
  */
 
-struct tool_spec *tool_registry_get(const struct tool_registry *self, const char *name,
-				    const char *toolset)
+ToolSpec *ToolRegistry::get(const char *name, const char *toolset) const
 {
-	struct registry_entry *entry = find_entry(self, name, toolset);
+	struct registry_entry *entry = find_entry(this, name, toolset);
 
 	return entry ? entry->spec : NULL;
 }
@@ -532,7 +520,6 @@ struct tool_spec *tool_registry_get(const struct tool_registry *self, const char
 /**
  * @brief Looks a tool's handler up.
  *
- * @param self         Registry.
  * @param name         Tool name.
  * @param toolset      Registry namespace; NULL reads as "default".
  * @param handler      Receives the handler, or NULL for a command registered
@@ -543,10 +530,10 @@ struct tool_spec *tool_registry_get(const struct tool_registry *self, const char
  * @exception KeyError when no such tool is registered in that toolset.
  */
 
-int tool_registry_handler(const struct tool_registry *self, const char *name, const char *toolset,
-			  tool_registry_handler_fn *handler, void **handler_ctx)
+int ToolRegistry::handler(const char *name, const char *toolset, tool_registry_handler_fn *handler,
+			  void **handler_ctx) const
 {
-	struct registry_entry *entry = find_entry(self, name, toolset);
+	struct registry_entry *entry = find_entry(this, name, toolset);
 
 	if (!entry)
 		return -1;
@@ -562,17 +549,15 @@ int tool_registry_handler(const struct tool_registry *self, const char *name, co
 /**
  * @brief Lists the registered specs matching every filter given.
  *
- * @param self  Registry.
  * @param opts  Filters; NULL keeps every spec of the "default" toolset.
- * @return A vector of struct tool_spec *, in registration order.
+ * @return A vector of ToolSpec *, in registration order.
  */
 
-struct sp_vec *tool_registry_list_specs(const struct tool_registry *self,
-					const struct tool_registry_list_specs_opts *opts)
+Vec *ToolRegistry::list_specs(const struct tool_registry_list_specs_opts *opts) const
 {
 	static const struct tool_registry_list_specs_opts defaults = {};
-	struct sp_vec *entries = sp_map_values(self->entries);
-	struct sp_vec *specs = sp_vec_new();
+	Vec *entries = Map::values(this->entries);
+	Vec *specs = Vec::create();
 	const char *toolset;
 	size_t i;
 
@@ -583,21 +568,21 @@ struct sp_vec *tool_registry_list_specs(const struct tool_registry *self,
 
 	for (i = 0; i < entries->len; i++) {
 		const struct registry_entry *entry = static_cast<const struct registry_entry*>(entries->items[i]);
-		struct tool_spec *spec = entry->spec;
+		ToolSpec *spec = entry->spec;
 
 		if (!sp_streq(spec->toolset, toolset))
 			continue;
 
-		if (opts->role && !sp_set_has(spec->roles, opts->role))
+		if (opts->role && !Set::has(spec->roles, opts->role))
 			continue;
 
 		if (opts->model_visible && spec->model_visible != spv_truthy(opts->model_visible))
 			continue;
 
-		if (opts->names && !sp_set_has(opts->names, spec->name))
+		if (opts->names && !Set::has(opts->names, spec->name))
 			continue;
 
-		sp_vec_push(specs, spec);
+		specs->push(spec);
 	}
 
 	return specs;
@@ -606,34 +591,31 @@ struct sp_vec *tool_registry_list_specs(const struct tool_registry *self,
 /**
  * @brief Gives the model-visible tools of a role, in canonical form.
  *
- * @param self     Registry.
  * @param role     Role the tools are for; NULL reads as "main".
  * @param names    Keep the tools named here; NULL keeps every name.
  * @param toolset  Registry namespace; NULL reads as "default".
- * @return A vector of struct tool_definition *, in registration order, each
+ * @return A vector of ToolDefinition *, in registration order, each
  *         with its own copy of the schema dict.
  */
 
-struct sp_vec *tool_registry_definitions_for_model(const struct tool_registry *self,
-						   const char *role,
-						   const struct sp_set *names,
-						   const char *toolset)
+Vec *ToolRegistry::definitions_for_model(const char *role, const Set *names,
+						   const char *toolset) const
 {
 	struct tool_registry_list_specs_opts opts = { 0 };
-	struct sp_vec *definitions = sp_vec_new();
-	struct sp_vec *specs;
+	Vec *definitions = Vec::create();
+	Vec *specs;
 	size_t i;
 
 	opts.role = sp_or(role, "main");
 	opts.model_visible = spv_bool(true);
 	opts.names = names;
 	opts.toolset = toolset;
-	specs = tool_registry_list_specs(self, &opts);
+	specs = this->list_specs(&opts);
 
 	for (i = 0; i < specs->len; i++) {
-		const struct tool_spec *spec = static_cast<const struct tool_spec*>(specs->items[i]);
+		const ToolSpec *spec = static_cast<const ToolSpec*>(specs->items[i]);
 
-		sp_vec_push(definitions, tool_definition_new(spec->name, spec->description,
+		definitions->push(ToolDefinition::create(spec->name, spec->description,
 							     spv_copy(spec->input_schema)));
 	}
 
@@ -643,7 +625,6 @@ struct sp_vec *tool_registry_definitions_for_model(const struct tool_registry *s
 /**
  * @brief Gives the same tools as chat-completion function declarations.
  *
- * @param self     Registry.
  * @param role     Role the tools are for; NULL reads as "main".
  * @param names    Keep the tools named here; NULL keeps every name.
  * @param toolset  Registry namespace; NULL reads as "default".
@@ -651,17 +632,15 @@ struct sp_vec *tool_registry_definitions_for_model(const struct tool_registry *s
  *         "parameters"}} dicts.
  */
 
-sp_val *tool_registry_openai_definitions_for_model(const struct tool_registry *self,
-						    const char *role,
-						    const struct sp_set *names,
-						    const char *toolset)
+sp_val *ToolRegistry::openai_definitions_for_model(const char *role, const Set *names,
+						   const char *toolset) const
 {
-	struct sp_vec *definitions = tool_registry_definitions_for_model(self, role, names, toolset);
+	Vec *definitions = this->definitions_for_model(role, names, toolset);
 	sp_val *out = spv_list();
 	size_t i;
 
 	for (i = 0; i < definitions->len; i++) {
-		const struct tool_definition *definition = static_cast<const struct tool_definition*>(definitions->items[i]);
+		const ToolDefinition *definition = static_cast<const ToolDefinition*>(definitions->items[i]);
 		sp_val *function = spv_dict_of("name", spv_str(definition->name), "description",
 					       spv_str(definition->description), "parameters",
 					       spv_copy(definition->input_schema), NULL);
@@ -682,12 +661,12 @@ sp_val *tool_registry_openai_definitions_for_model(const struct tool_registry *s
  * @return The shared list: do not modify it.
  */
 
-const struct sp_strv *tool_registry_coding_tool_names(void)
+const Strv *ToolRegistry::coding_tool_names()
 {
-	static const struct sp_strv *names;
+	static const Strv *names;
 
 	if (!names)
-		names = sp_strv_of("read_file", "search_files", "patch", "terminal", NULL);
+		names = Strv::of("read_file", "search_files", "patch", "terminal", NULL);
 
 	return names;
 }
@@ -701,12 +680,12 @@ const struct sp_strv *tool_registry_coding_tool_names(void)
  * @return The shared set: do not modify it.
  */
 
-const struct sp_set *tool_registry_command_tools(void)
+const Set *ToolRegistry::command_tools()
 {
-	static const struct sp_set *tools;
+	static const Set *tools;
 
 	if (!tools)
-		tools = sp_set_of("bash", "terminal", NULL);
+		tools = Set::of("bash", "terminal", NULL);
 
 	return tools;
 }
@@ -724,7 +703,7 @@ const struct sp_set *tool_registry_command_tools(void)
  * @exception JSONDecodeError when it is not valid JSON.
  */
 
-sp_val *tool_registry_coding_schemas(void)
+sp_val *ToolRegistry::coding_schemas()
 {
 	const char *text = sp_fs_read_text(sp_app_file("agent/tool_schemas.json"));
 	sp_val *data;
@@ -786,8 +765,8 @@ static sp_val *schema_field(const sp_val *schemas, const char *name, const char 
  * @return The copy; NULL with a pending error.
  */
 
-static struct tool_spec *respec(const struct tool_spec *spec, const char *toolset,
-				const struct tool_result_policy *result_policy)
+static ToolSpec *respec(const ToolSpec *spec, const char *toolset,
+				const ToolResultPolicy *result_policy)
 {
 	struct tool_spec_opts opts = { 0 };
 
@@ -797,7 +776,7 @@ static struct tool_spec *respec(const struct tool_spec *spec, const char *toolse
 	opts.handler_key = spec->handler_key;
 	opts.toolset = toolset;
 
-	return tool_spec_new(spec->name, spec->description, spec->input_schema, spec->category,
+	return ToolSpec::create(spec->name, spec->description, spec->input_schema, spec->category,
 			     spec->mutability, spec->required_capabilities, spec->execution_modes,
 			     &opts);
 }
@@ -810,14 +789,14 @@ static struct tool_spec *respec(const struct tool_spec *spec, const char *toolse
  * validation schema and are declared again in the "coding" toolset. All of
  * them take a result policy above the caps the coding tools apply themselves.
  *
- * @return A vector of struct tool_spec *; NULL with a pending error.
+ * @return A vector of ToolSpec *; NULL with a pending error.
  * @exception OSError when the schema file cannot be read.
  * @exception JSONDecodeError when it is not valid JSON.
  * @exception KeyError when it lacks one of the four tools.
  * @exception ValueError when one of its entries makes an invalid spec.
  */
 
-struct sp_vec *tool_registry_coding_tool_specs(void)
+Vec *ToolRegistry::coding_tool_specs()
 {
 	static const struct {
 		const char *name;
@@ -838,12 +817,12 @@ struct sp_vec *tool_registry_coding_tool_specs(void)
 	static const char *const shared[] = {
 		"write_file", "delete_file", "search_internet", "fetch_url",
 	};
-	sp_val *schemas = tool_registry_coding_schemas();
-	struct sp_set *reading = sp_set_of("main", "explorer", "reviewer", "planning", NULL);
-	struct tool_result_policy *coding_result_policy;
-	struct sp_vec *specs = sp_vec_new();
-	struct sp_vec *native;
-	struct sp_map *by_name;
+	sp_val *schemas = ToolRegistry::coding_schemas();
+	Set *reading = Set::of("main", "explorer", "reviewer", "planning", NULL);
+	ToolResultPolicy *coding_result_policy;
+	Vec *specs = Vec::create();
+	Vec *native;
+	Map *by_name;
 	size_t i;
 
 	if (!schemas)
@@ -854,13 +833,13 @@ struct sp_vec *tool_registry_coding_tool_specs(void)
 	 * stays above those caps so that it preserves what the core would show.
 	 */
 
-	coding_result_policy = tool_result_policy_new(120000, false, 120000);
+	coding_result_policy = ToolResultPolicy::create(120000, false, 120000);
 
 	for (i = 0; i < SP_ARRAY_LEN(shape); i++) {
 		struct tool_spec_opts opts = { 0 };
 		const sp_val *description = schema_field(schemas, shape[i].name, "description");
 		sp_val *parameters;
-		struct tool_spec *spec;
+		ToolSpec *spec;
 
 		if (!description && sp_err())
 			return NULL;
@@ -870,34 +849,34 @@ struct sp_vec *tool_registry_coding_tool_specs(void)
 		if (!parameters && sp_err())
 			return NULL;
 
-		opts.roles = shape[i].writes ? sp_set_of("main", NULL) : reading;
+		opts.roles = shape[i].writes ? Set::of("main", NULL) : reading;
 		opts.handler_key = shape[i].name;
 		opts.result_policy = coding_result_policy;
 		opts.toolset = "coding";
-		spec = tool_spec_new(shape[i].name, spv_to_str(description), parameters,
+		spec = ToolSpec::create(shape[i].name, spv_to_str(description), parameters,
 				     shape[i].category, shape[i].mutability,
-				     sp_strv_of(shape[i].capability, NULL),
-				     shape[i].writes ? sp_strv_of("ask", "auto", NULL)
-						     : sp_strv_of("safe", "ask", "auto", NULL),
+				     Strv::of(shape[i].capability, NULL),
+				     shape[i].writes ? Strv::of("ask", "auto", NULL)
+						     : Strv::of("safe", "ask", "auto", NULL),
 				     &opts);
 
 		if (!spec)
 			return NULL;
 
-		sp_vec_push(specs, spec);
+		specs->push(spec);
 	}
 
-	native = tool_registry_native_tool_specs();
+	native = ToolRegistry::native_tool_specs();
 
 	if (!native)
 		return NULL;
 
-	by_name = sp_map_new();
+	by_name = Map::create();
 
 	for (i = 0; i < native->len; i++) {
-		struct tool_spec *spec = static_cast<struct tool_spec*>(native->items[i]);
+		ToolSpec *spec = static_cast<ToolSpec*>(native->items[i]);
 
-		sp_map_set(by_name, spec->name, spec);
+		by_name->set(spec->name, spec);
 	}
 
 	/*
@@ -906,13 +885,13 @@ struct sp_vec *tool_registry_coding_tool_specs(void)
 	 */
 
 	for (i = 0; i < SP_ARRAY_LEN(shared); i++) {
-		struct tool_spec *spec = respec(static_cast<const struct tool_spec*>(sp_map_get(by_name, shared[i])), "coding",
+		ToolSpec *spec = respec(static_cast<const ToolSpec*>(by_name->get(shared[i])), "coding",
 						coding_result_policy);
 
 		if (!spec)
 			return NULL;
 
-		sp_vec_push(specs, spec);
+		specs->push(spec);
 	}
 
 	return specs;
@@ -947,19 +926,19 @@ static sp_val *required_object(sp_val *properties, sp_val *required)
  * @return true, or false with a pending error.
  */
 
-static bool add_spec(struct sp_vec *specs, const char *name, const char *description,
+static bool add_spec(Vec *specs, const char *name, const char *description,
 		     sp_val *input_schema, enum tool_category category,
-		     enum tool_mutability mutability, const struct sp_strv *required_capabilities,
-		     const struct sp_strv *execution_modes, const struct tool_spec_opts *opts)
+		     enum tool_mutability mutability, const Strv *required_capabilities,
+		     const Strv *execution_modes, const struct tool_spec_opts *opts)
 {
-	struct tool_spec *spec = tool_spec_new(name, description, input_schema, category,
+	ToolSpec *spec = ToolSpec::create(name, description, input_schema, category,
 					       mutability, required_capabilities, execution_modes,
 					       opts);
 
 	if (!spec)
 		return false;
 
-	sp_vec_push(specs, spec);
+	specs->push(spec);
 
 	return true;
 }
@@ -971,13 +950,13 @@ static bool add_spec(struct sp_vec *specs, const char *name, const char *descrip
  * plan_change, search_corpus, search_internet, fetch_url, gitlab_mr_status
  * and gitlab_mr_merge.
  *
- * @return A new vector of struct tool_spec *; NULL with a pending error.
+ * @return A new vector of ToolSpec *; NULL with a pending error.
  */
 
-struct sp_vec *tool_registry_native_tool_specs(void)
+Vec *ToolRegistry::native_tool_specs()
 {
-	struct sp_set *reading = sp_set_of("main", "explorer", "reviewer", "planning", NULL);
-	struct sp_vec *specs = sp_vec_new();
+	Set *reading = Set::of("main", "explorer", "reviewer", "planning", NULL);
+	Vec *specs = Vec::create();
 	struct tool_spec_opts opts;
 	sp_val *properties;
 	sp_val *required;
@@ -988,7 +967,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 	spv_set(properties, "command",
 		spv_dict_of("type", spv_str("string"), "description",
 			spv_str("shell command"), NULL));
-	required = spv_from_strv(sp_strv_of("command", NULL));
+	required = spv_from_strv(Strv::of("command", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.roles = reading;
 	opts.handler_key = "bash";
@@ -1005,8 +984,8 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		      "is this session's own, shared with the file tools.",
 		      required_object(properties, required),
 		      TOOL_CATEGORY_COMMAND, TOOL_MUTABILITY_CONDITIONAL,
-		      sp_strv_of("dynamic_command_policy", NULL),
-		      sp_strv_of("safe", "ask", "auto", NULL), &opts))
+		      Strv::of("dynamic_command_policy", NULL),
+		      Strv::of("safe", "ask", "auto", NULL), &opts))
 		return NULL;
 
 	/* edit_file */
@@ -1020,7 +999,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		spv_dict_of("type", spv_str("string"), NULL));
 	spv_set(properties, "scope_reason",
 		spv_dict_of("type", spv_str("string"), "description", spv_str(SCOPE_REASON), NULL));
-	required = spv_from_strv(sp_strv_of("path", "old_text", "new_text", NULL));
+	required = spv_from_strv(Strv::of("path", "old_text", "new_text", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.handler_key = "edit_file";
 
@@ -1030,8 +1009,8 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		      "write_file instead.",
 		      required_object(properties, required),
 		      TOOL_CATEGORY_FILE_WRITE, TOOL_MUTABILITY_MUTATING,
-		      sp_strv_of("workspace_write", NULL),
-		      sp_strv_of("ask", "auto", NULL), &opts))
+		      Strv::of("workspace_write", NULL),
+		      Strv::of("ask", "auto", NULL), &opts))
 		return NULL;
 
 	/* write_file */
@@ -1043,7 +1022,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		spv_dict_of("type", spv_str("string"), NULL));
 	spv_set(properties, "scope_reason",
 		spv_dict_of("type", spv_str("string"), "description", spv_str(SCOPE_REASON), NULL));
-	required = spv_from_strv(sp_strv_of("path", "content", NULL));
+	required = spv_from_strv(Strv::of("path", "content", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.handler_key = "write_file";
 
@@ -1052,8 +1031,8 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		      "the COMPLETE new file as content.",
 		      required_object(properties, required),
 		      TOOL_CATEGORY_FILE_WRITE, TOOL_MUTABILITY_MUTATING,
-		      sp_strv_of("workspace_write", NULL),
-		      sp_strv_of("ask", "auto", NULL), &opts))
+		      Strv::of("workspace_write", NULL),
+		      Strv::of("ask", "auto", NULL), &opts))
 		return NULL;
 
 	/* append_file */
@@ -1063,7 +1042,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		spv_dict_of("type", spv_str("string"), NULL));
 	spv_set(properties, "content",
 		spv_dict_of("type", spv_str("string"), NULL));
-	required = spv_from_strv(sp_strv_of("path", "content", NULL));
+	required = spv_from_strv(Strv::of("path", "content", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.handler_key = "append_file";
 
@@ -1071,8 +1050,8 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		      "Append content at the END of an existing file.",
 		      required_object(properties, required),
 		      TOOL_CATEGORY_FILE_WRITE, TOOL_MUTABILITY_MUTATING,
-		      sp_strv_of("workspace_write", NULL),
-		      sp_strv_of("ask", "auto", NULL), &opts))
+		      Strv::of("workspace_write", NULL),
+		      Strv::of("ask", "auto", NULL), &opts))
 		return NULL;
 
 	/* delete_file */
@@ -1083,7 +1062,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 	spv_set(properties, "reason",
 		spv_dict_of("type", spv_str("string"), "description",
 			spv_str("why this file should no longer exist"), NULL));
-	required = spv_from_strv(sp_strv_of("path", "reason", NULL));
+	required = spv_from_strv(Strv::of("path", "reason", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.handler_key = "delete_file";
 
@@ -1095,8 +1074,8 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		      "tree. Say why in `reason`.",
 		      required_object(properties, required),
 		      TOOL_CATEGORY_FILE_WRITE, TOOL_MUTABILITY_MUTATING,
-		      sp_strv_of("workspace_write", NULL),
-		      sp_strv_of("ask", "auto", NULL), &opts))
+		      Strv::of("workspace_write", NULL),
+		      Strv::of("ask", "auto", NULL), &opts))
 		return NULL;
 
 	/* remember */
@@ -1105,7 +1084,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 	spv_set(properties, "note",
 		spv_dict_of("type", spv_str("string"), "description",
 			spv_str("one concise sentence"), NULL));
-	required = spv_from_strv(sp_strv_of("note", NULL));
+	required = spv_from_strv(Strv::of("note", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.handler_key = "remember";
 
@@ -1115,8 +1094,8 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		      "and gotchas worth keeping \xe2\x80\x94 not for transient details.",
 		      required_object(properties, required),
 		      TOOL_CATEGORY_MEMORY, TOOL_MUTABILITY_MUTATING,
-		      sp_strv_of("persistent_memory_write", NULL),
-		      sp_strv_of("ask", "auto", NULL), &opts))
+		      Strv::of("persistent_memory_write", NULL),
+		      Strv::of("ask", "auto", NULL), &opts))
 		return NULL;
 
 	/* plan_change */
@@ -1174,7 +1153,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 	spv_set(properties, "new_evidence",
 		spv_dict_of("type", spv_str("string"), "description",
 			spv_str("what you found that invalidated it"), NULL));
-	required = spv_from_strv(sp_strv_of("requirement", "requirement_evidence",
+	required = spv_from_strv(Strv::of("requirement", "requirement_evidence",
 					    "current_behaviour", "implementation_evidence", "gap",
 					    "correction", "validation", NULL));
 	opts = (struct tool_spec_opts){ 0 };
@@ -1210,7 +1189,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 	properties = spv_dict();
 	spv_set(properties, "query",
 		spv_dict_of("type", spv_str("string"), NULL));
-	required = spv_from_strv(sp_strv_of("query", NULL));
+	required = spv_from_strv(Strv::of("query", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.roles = reading;
 	opts.handler_key = "search_corpus";
@@ -1234,7 +1213,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 	properties = spv_dict();
 	spv_set(properties, "query",
 		spv_dict_of("type", spv_str("string"), NULL));
-	required = spv_from_strv(sp_strv_of("query", NULL));
+	required = spv_from_strv(Strv::of("query", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.handler_key = "search_internet";
 
@@ -1244,7 +1223,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		      "never project recipe or version names.",
 		      required_object(properties, required),
 		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_READ_ONLY,
-		      sp_strv_of("network", NULL),
+		      Strv::of("network", NULL),
 		      NULL, &opts))
 		return NULL;
 
@@ -1259,7 +1238,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 	spv_set(properties, "save_as",
 		spv_dict_of("type", spv_str("string"), "description",
 			spv_str("Workspace path to write the file to. Downloads instead of reading."), NULL));
-	required = spv_from_strv(sp_strv_of("url", NULL));
+	required = spv_from_strv(Strv::of("url", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.handler_key = "fetch_url";
 
@@ -1272,7 +1251,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		      "http/https only, public addresses only.",
 		      required_object(properties, required),
 		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_READ_ONLY,
-		      sp_strv_of("network", NULL),
+		      Strv::of("network", NULL),
 		      NULL, &opts))
 		return NULL;
 
@@ -1282,7 +1261,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 	spv_set(properties, "iid",
 		spv_dict_of("type", spv_str("integer"), "description",
 			spv_str("the merge request iid, e.g. 27"), NULL));
-	required = spv_from_strv(sp_strv_of("iid", NULL));
+	required = spv_from_strv(Strv::of("iid", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.handler_key = "gitlab_mr_status";
 
@@ -1308,7 +1287,7 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 	spv_set(properties, "expected_sha",
 		spv_dict_of("type", spv_str("string"), "description",
 			spv_str("the full 40-hex head SHA the just-verified status read reported"), NULL));
-	required = spv_from_strv(sp_strv_of("iid", "expected_sha", NULL));
+	required = spv_from_strv(Strv::of("iid", "expected_sha", NULL));
 	opts = (struct tool_spec_opts){ 0 };
 	opts.handler_key = "gitlab_mr_merge";
 
@@ -1324,8 +1303,8 @@ struct sp_vec *tool_registry_native_tool_specs(void)
 		      "accepted-but-pending is not a merge.",
 		      required_object(properties, required),
 		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_MUTATING,
-		      sp_strv_of("gitlab:merge", NULL),
-		      sp_strv_of("ask", "auto", NULL), &opts))
+		      Strv::of("gitlab:merge", NULL),
+		      Strv::of("ask", "auto", NULL), &opts))
 		return NULL;
 
 	return specs;

@@ -21,21 +21,21 @@
  * @param resp  Response.
  */
 
-static void fake_server(void *ctx, struct sp_httpd_req *req, struct sp_httpd_resp *resp)
+static void fake_server(void *ctx, HttpdReq *req, HttpdResp *resp)
 {
 	size_t len;
-	char *raw = const_cast<char*>(sp_streq(req->method, "POST") ? sp_httpd_req_body(req, &len) : "");
+	char *raw = const_cast<char*>(sp_streq(req->method, "POST") ? req->body(&len) : "");
 	sp_val *body = raw && *raw ? sp_json_loads(raw) : NULL, *data = spv_list(), *t;
 
 	sp_err_clear();
 	if (sp_streq(req->path, "/v1/models")) {
-		sp_httpd_reply(resp, 200, "application/json", "{\"data\": [{\"id\": \"m\"}]}");
+		Httpd::reply(resp, 200, "application/json", "{\"data\": [{\"id\": \"m\"}]}");
 
 		return;
 	}
 
 	if (!sp_streq(req->path, "/v1/embeddings")) {
-		sp_httpd_reply(resp, 404, "text/plain", "no");
+		Httpd::reply(resp, 404, "text/plain", "no");
 
 		return;
 	}
@@ -46,7 +46,7 @@ static void fake_server(void *ctx, struct sp_httpd_req *req, struct sp_httpd_res
 							 spv_float(0)),
 					     NULL));
 
-	sp_httpd_reply(resp, 200, "application/json", sp_json_dumps(spv_dict_of("data", data, NULL)));
+	Httpd::reply(resp, 200, "application/json", sp_json_dumps(spv_dict_of("data", data, NULL)));
 }
 
 /**
@@ -108,7 +108,7 @@ static void test_requests(void)
 
 static void test_responses(void)
 {
-	struct protocol_request_fields f = { "m", sp_strv_of("a", NULL), "p", NULL, true, 2, false };
+	struct protocol_request_fields f = { "m", Strv::of("a", NULL), "p", NULL, true, 2, false };
 	sp_val *header;
 	struct sp_bytes body;
 	const char *raw;
@@ -146,8 +146,8 @@ static void test_responses(void)
 
 static void test_worker(void)
 {
-	struct sp_httpd *server = sp_httpd_new(NULL, fake_server, NULL);
-	struct sp_map *env = sp_map_new();
+	Httpd *server = Httpd::create(NULL, fake_server, NULL);
+	Map *env = Map::create();
 	char *dir = sp_fs_mkdtemp("test_embed_worker.", NULL, NULL), *outp, *errp;
 	const char *req = "{\"spear_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"ab\",\"c\"],"
 			  "\"prefix\":\"p:\",\"normalize\":false,\"trust_remote_code\":false,"
@@ -158,16 +158,16 @@ static void test_worker(void)
 	size_t count, dim;
 	float *v;
 
-	sp_map_set(env, "SPEAR_GPU_UUID", (void *)(" GPU-1 "));
+	env->set("SPEAR_GPU_UUID", (void *)(" GPU-1 "));
 	SP_EXPECT_STR(worker_pin_gpu(env), "GPU-1");
-	SP_EXPECT_STR(sp_map_get(env, "CUDA_VISIBLE_DEVICES"), "GPU-1");
+	SP_EXPECT_STR(env->get("CUDA_VISIBLE_DEVICES"), "GPU-1");
 	SP_EXPECT(worker_pin_gpu(env) == NULL);
 	SP_EXPECT_STR(worker_select_device(env, spv_bool(false)), "cpu");
-	sp_map_set(env, "SPEAR_EMBED_DEVICE", (void *)(" cuda "));
+	env->set("SPEAR_EMBED_DEVICE", (void *)(" cuda "));
 	SP_EXPECT_STR(worker_select_device(env, NULL), "cuda");
 
-	SP_EXPECT(sp_httpd_start(server) == 0);
-	sp_env_set(WORKER_URL_ENV, sp_fmt("http://127.0.0.1:%d", sp_httpd_port(server)));
+	SP_EXPECT(Httpd::start(server) == 0);
+	sp_env_set(WORKER_URL_ENV, sp_fmt("http://127.0.0.1:%d", server->get_port()));
 	outp = sp_path_join(dir, "out", NULL);
 	errp = sp_path_join(dir, "err", NULL);
 	sp_fs_write_text(sp_path_join(dir, "in", NULL), req);
@@ -198,7 +198,7 @@ static void test_worker(void)
 	SP_EXPECT_INT(worker_run(in, out, stderr, "cpu"), PROTOCOL_EXIT_PROTOCOL);
 	fclose(in);
 	fclose(out);
-	sp_httpd_close(server);
+	Httpd::close(server);
 	sp_fs_rmtree(dir, true);
 }
 

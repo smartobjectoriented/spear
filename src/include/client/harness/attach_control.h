@@ -22,7 +22,7 @@
 
 #include <common/sp.h>
 
-struct persistence_check_verification;
+class PersistenceCheckVerification;
 
 /**
  * @brief Identity of a pristine copy at one moment: a rewrite changes it.
@@ -40,7 +40,7 @@ struct attach_control_signature {
 struct attach_control_refresh_result {
 	const char *written; /**< Manifest written; "" when none was. */
 	const char *why;     /**< Why no manifest was written; "" when one was. */
-	struct persistence_check_verification *check; /**< The check; NULL when it did not run. */
+	PersistenceCheckVerification *check; /**< The check; NULL when it did not run. */
 };
 
 /**
@@ -62,7 +62,7 @@ bool attach_control_is_attach_metadata(const char *path);
  *         NULL for a file that could not be read.
  */
 
-struct sp_map *attach_control_snapshot(void);
+Map *attach_control_snapshot(void);
 
 /**
  * @brief Undoes what a command did to the attach state.
@@ -75,7 +75,7 @@ struct sp_map *attach_control_snapshot(void);
  * @return The paths the command changed and that were put back or removed.
  */
 
-struct sp_strv *attach_control_enforce(const struct sp_map *before, bool build);
+Strv *attach_control_enforce(const Map *before, bool build);
 
 /**
  * @brief The objects of the start state that still exist.
@@ -83,7 +83,7 @@ struct sp_strv *attach_control_enforce(const struct sp_map *before, bool build);
  * @return Their paths, in inventory order.
  */
 
-struct sp_strv *attach_control_present_start_objects(void);
+Strv *attach_control_present_start_objects(void);
 
 /**
  * @brief The objects of a list that no longer exist.
@@ -92,7 +92,7 @@ struct sp_strv *attach_control_present_start_objects(void);
  * @return Those that are gone, in the same order.
  */
 
-struct sp_strv *attach_control_removed_by(const struct sp_strv *before);
+Strv *attach_control_removed_by(const Strv *before);
 
 /**
  * @brief Whether the project marks a path as output a build may remove.
@@ -122,7 +122,7 @@ bool attach_control_build_owned(const char *path);
  * @exception TimeoutExpired when git does not answer in time.
  */
 
-struct sp_strv *attach_control_violations(const struct sp_strv *removed);
+Strv *attach_control_violations(const Strv *removed);
 
 /**
  * @brief Each pristine copy as it stands, to tell what a build then changed.
@@ -131,7 +131,7 @@ struct sp_strv *attach_control_violations(const struct sp_strv *removed);
  *         struct attach_control_signature *.
  */
 
-struct sp_map *attach_control_pristine_state(void);
+Map *attach_control_pristine_state(void);
 
 /**
  * @brief Pins what the persistence check starts from.
@@ -145,18 +145,18 @@ struct sp_map *attach_control_pristine_state(void);
  *                build; NULL for the first look.
  */
 
-void attach_control_pin_pristine(const struct sp_map *before);
+void attach_control_pin_pristine(const Map *before);
 
 /**
  * @brief The recipes a command runs updiff on.
  *
  * Recognises "updiff.sh X" and "bitbake X -c updiff".
  *
- * @param stages  The command's stages: a vector of struct sp_strv * argv.
+ * @param stages  The command's stages: a vector of Strv * argv.
  * @return The recipe names, in order; an empty stage names none.
  */
 
-struct sp_strv *attach_control_updiff_recipes(const struct sp_vec *stages);
+Strv *attach_control_updiff_recipes(const Vec *stages);
 
 /**
  * @brief Records the attached tree after a verified updiff of a recipe.

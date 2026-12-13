@@ -6,7 +6,7 @@
 
 #include <common/sp.h>
 
-struct task_contract_declaration;
+class TaskContractDeclaration;
 
 /**
  * @brief Parses the task contract the operator typed after /contract.
@@ -25,6 +25,6 @@ struct task_contract_declaration;
  *            raises (ValueError, TypeError).
  */
 
-struct task_contract_declaration *task_contract_input_parse_contract(const char *text);
+TaskContractDeclaration *task_contract_input_parse_contract(const char *text);
 
 #endif

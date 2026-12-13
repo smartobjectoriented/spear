@@ -20,11 +20,11 @@
  * @return The record.
  */
 
-static struct provision_record *rec(const char *section, const char *kind, int64_t ordinal,
+static ProvisionRecord *rec(const char *section, const char *kind, int64_t ordinal,
 				    const char *source, const char *text)
 {
-	struct provision_record *r =
-		provision_record_new(&provision_key_new(section, kind, spv_int(ordinal))->base);
+	ProvisionRecord *r =
+		ProvisionRecord::create(&ProvisionKey::create(section, kind, spv_int(ordinal))->base);
 
 	r->source_id = source;
 	r->text = text;
@@ -40,10 +40,10 @@ static struct provision_record *rec(const char *section, const char *kind, int64
  * @return The record.
  */
 
-static struct provision_record *row(int64_t row, const char *text)
+static ProvisionRecord *row(int64_t row, const char *text)
 {
-	struct provision_record *r =
-		provision_record_new(&table_row_key_new("8.5", "Table 8-1", row)->base);
+	ProvisionRecord *r =
+		ProvisionRecord::create(&TableRowKey::create("8.5", "Table 8-1", row)->base);
 
 	r->source_id = "t1";
 	r->text = text;
@@ -87,15 +87,15 @@ static void test_coverage(void)
 		"§8.5 as TableRow Table 8-1:1|SAME_TABLE|TableRow Table 8-1:1|Table Table 8-1 "
 		"of §8.5",
 	};
-	struct provision_record *r[8];
-	struct sp_vec *records = sp_vec_new(), *cited = sp_vec_new(), *found;
-	struct sp_map *declared = sp_map_new(), *bound = sp_map_new();
+	ProvisionRecord *r[8];
+	Vec *records = Vec::create(), *cited = Vec::create(), *found;
+	Map *declared = Map::create(), *bound = Map::create();
 	struct normative_coverage_statement no = { "NOT_APPLICABLE", "no acks", "projects.json" };
 	struct normative_coverage_statement yes = { "APPLICABLE", "b", "q" };
-	struct sp_vec *statements = sp_vec_new();
-	struct universe *u;
-	struct coverage *c;
-	struct applicability *a;
+	Vec *statements = Vec::create();
+	Universe *u;
+	Coverage *c;
+	Applicability *a;
 	const char *inst;
 	size_t i;
 
@@ -111,24 +111,24 @@ static void test_coverage(void)
 	r[7] = row(2, "2 Nack may be set");
 
 	for (i = 0; i < 8; i++)
-		sp_vec_push(records, r[i]);
+		records->push(r[i]);
 
-	u = universe_new(records, sp_json_loads(
+	u = Universe::create(records, sp_json_loads(
 				  "[{\"source_id\": \"u1\", \"heading_path\": [\"8\", \"8.4 Acks\"], "
 				  "\"unit_position\": 1}, {\"source_id\": \"u2\", \"heading_path\": "
 				  "[\"8\", \"8.4 Acks\"], \"unit_position\": 2}, {\"source_id\": \"u3\", "
 				  "\"heading_path\": [\"8\", \"8.4 Acks\"], \"unit_position\": 0}, "
 				  "{\"source_id\": \"t1\", \"unit_position\": 5}]"));
-	sp_vec_push(cited, r[0]);
-	sp_vec_push(cited, r[6]);
-	sp_vec_push(cited, r[5]);
-	c = normative_coverage_close(cited, u, sp_strv_of("a", "b", NULL));
+	cited->push(r[0]);
+	cited->push(r[6]);
+	cited->push(r[5]);
+	c = normative_coverage_close(cited, u, Strv::of("a", "b", NULL));
 	SP_EXPECT_INT(c->entries->len, SP_ARRAY_LEN(want));
 
 	for (i = 0; i < c->entries->len && i < SP_ARRAY_LEN(want); i++) {
-		const struct coverage_entry *e = static_cast<const struct coverage_entry*>(c->entries->items[i]);
+		const CoverageEntry *e = static_cast<const CoverageEntry*>(c->entries->items[i]);
 
-		SP_EXPECT_STR(sp_fmt("%s|%s|%s|%s|%s|%s", bare(coverage_entry_instance(e)), e->origin,
+		SP_EXPECT_STR(sp_fmt("%s|%s|%s|%s|%s|%s", bare(e->instance()), e->origin,
 				     e->coverage_reason, e->source_relation, bare(e->originating),
 				     e->parent),
 			      want[i]);
@@ -137,10 +137,10 @@ static void test_coverage(void)
 	SP_EXPECT(c->complete);
 	SP_EXPECT_STR(c->incomplete_reason, "");
 	SP_EXPECT_INT(c->retrieved->len, 2);
-	SP_EXPECT_INT(universe_resolve(u, "Rule 8.4-2")->len, 1);
-	found = universe_resolve(u, normative_coverage_instance_of(r[2]));
+	SP_EXPECT_INT(u->resolve("Rule 8.4-2")->len, 1);
+	found = u->resolve(normative_coverage_instance_of(r[2]));
 	SP_EXPECT(found->len == 1 && found->items[0] == r[2]);
-	SP_EXPECT_INT(universe_resolve(u, "Rule 8.4-2@zzz")->len, 0);
+	SP_EXPECT_INT(u->resolve("Rule 8.4-2@zzz")->len, 0);
 	found = normative_coverage_quoted("As §8.4: \"The header shall be 4 bytes long ... and "
 					  "is described here for testing.\" also §8.4 \"short\"",
 					  u);
@@ -152,20 +152,20 @@ static void test_coverage(void)
 		      "the request names §8.4");
 	SP_EXPECT_STR(normative_coverage_named_by("section 8.45", r[0]), "");
 
-	inst = coverage_entry_instance(static_cast<const struct coverage_entry*>(c->entries->items[0]));
-	sp_vec_push(statements, &no);
-	sp_map_set(declared, inst, statements);
-	a = normative_coverage_decide(static_cast<const struct coverage_entry*>(c->entries->items[0]), "", declared, bound);
+	inst = (static_cast<const CoverageEntry*>(c->entries->items[0]))->instance();
+	statements->push(&no);
+	declared->set(inst, statements);
+	a = normative_coverage_decide(static_cast<const CoverageEntry*>(c->entries->items[0]), "", declared, bound);
 	SP_EXPECT_STR(a->status, "NOT_APPLICABLE");
 	SP_EXPECT_STR(a->basis, "projects.json: no acks");
 	SP_EXPECT_STR(a->advisory, "POSSIBLY_APPLICABLE: cited by the normative pass");
-	sp_vec_push(statements, &yes);
-	a = normative_coverage_decide(static_cast<const struct coverage_entry*>(c->entries->items[0]), "", declared, bound);
+	statements->push(&yes);
+	a = normative_coverage_decide(static_cast<const CoverageEntry*>(c->entries->items[0]), "", declared, bound);
 	SP_EXPECT_STR(a->basis, "the project declares it both applicable and not applicable");
-	sp_map_set(bound, inst, sp_set_of("zz", "aa", NULL));
-	a = normative_coverage_decide(static_cast<const struct coverage_entry*>(c->entries->items[0]), "", NULL, bound);
+	bound->set(inst, Set::of("zz", "aa", NULL));
+	a = normative_coverage_decide(static_cast<const CoverageEntry*>(c->entries->items[0]), "", NULL, bound);
 	SP_EXPECT_STR(a->basis, "the project binds a conformance check to it (aa, zz)");
-	a = normative_coverage_decide(static_cast<const struct coverage_entry*>(c->entries->items[1]), "Rule 8.4-2", NULL, NULL);
+	a = normative_coverage_decide(static_cast<const CoverageEntry*>(c->entries->items[1]), "Rule 8.4-2", NULL, NULL);
 	SP_EXPECT_STR(a->status, "UNRESOLVED");
 	SP_EXPECT_STR(a->basis, "nothing deterministic establishes that it applies to this change");
 }

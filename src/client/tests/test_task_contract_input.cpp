@@ -30,12 +30,12 @@ static void expect_refused(const char *text, const struct sp_exc_type *type, con
 
 static void test_accepted(void)
 {
-	struct task_contract_declaration *declaration = task_contract_input_parse_contract(
+	TaskContractDeclaration *declaration = task_contract_input_parse_contract(
 		"{\"id\": \"c1\", \"checks\": ["
 		"{\"id\": \"build\", \"required\": true, \"scope\": \"src/\", \"command\": \"make\"}, "
 		"{\"id\": \"lint\", \"required\": false, \"scope\": \"all\", "
 		"\"command\": \"make lint\"}]}");
-	struct declared_check *check;
+	DeclaredCheck *check;
 
 	SP_EXPECT(declaration != NULL);
 
@@ -44,12 +44,12 @@ static void test_accepted(void)
 
 	SP_EXPECT_STR(declaration->contract_id, "c1");
 	SP_EXPECT_INT(declaration->checks->len, 2);
-	check = SP_VEC_AT(struct declared_check, declaration->checks, 0);
+	check = SP_VEC_AT(DeclaredCheck, declaration->checks, 0);
 	SP_EXPECT_STR(check->spec->check_id, "build");
 	SP_EXPECT(check->spec->required);
 	SP_EXPECT_STR(check->spec->scope, "src/");
 	SP_EXPECT_STR(check->command, "make");
-	check = SP_VEC_AT(struct declared_check, declaration->checks, 1);
+	check = SP_VEC_AT(DeclaredCheck, declaration->checks, 1);
 	SP_EXPECT_STR(check->spec->check_id, "lint");
 	SP_EXPECT(!check->spec->required);
 	SP_EXPECT_STR(check->command, "make lint");
@@ -63,7 +63,7 @@ static void test_limits_count_characters(void)
 {
 	char *text = sp_cat("{\"id\": \"", sp_repeat("\xC3\xA9", 128), "\", \"checks\": [" CHECK_B "]}",
 			    NULL);
-	struct task_contract_declaration *declaration = task_contract_input_parse_contract(text);
+	TaskContractDeclaration *declaration = task_contract_input_parse_contract(text);
 
 	SP_EXPECT(declaration != NULL);
 	SP_EXPECT(!sp_err());
@@ -98,11 +98,11 @@ static void test_contract_shape(void)
 
 static void test_too_many_checks(void)
 {
-	struct sp_strv *checks = sp_strv_new();
+	Strv *checks = Strv::create();
 	int i;
 
 	for (i = 0; i < 17; i++)
-		sp_strv_push(checks, CHECK_B);
+		checks->push(CHECK_B);
 
 	expect_refused(sp_cat("{\"id\": \"a\", \"checks\": [", sp_join(", ", checks), "]}", NULL),
 		       &ValueError, "declare 1 to 16 checks");

@@ -91,12 +91,12 @@ static sp_val *loads_or_none(const char *text)
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_guardrails_idempotent_tool_names(void)
+const Set *tool_guardrails_idempotent_tool_names(void)
 {
-	static struct sp_set *names;
+	static Set *names;
 
 	if (!names)
-		names = sp_set_of("read_file", "search_files", "web_search", "web_extract",
+		names = Set::of("read_file", "search_files", "web_search", "web_extract",
 				  "session_search", "skill_view", "skills_list",
 				  "browser_snapshot", "browser_console", "browser_get_images",
 				  "mcp_filesystem_read_file", "mcp_filesystem_read_text_file",
@@ -115,12 +115,12 @@ const struct sp_set *tool_guardrails_idempotent_tool_names(void)
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_guardrails_mutating_tool_names(void)
+const Set *tool_guardrails_mutating_tool_names(void)
 {
-	static struct sp_set *names;
+	static Set *names;
 
 	if (!names)
-		names = sp_set_of("terminal", "execute_code", "write_file", "patch", "todo_list",
+		names = Set::of("terminal", "execute_code", "write_file", "patch", "todo_list",
 				  "memory", "skill_manage", "browser_click", "browser_type",
 				  "browser_press", "browser_scroll", "browser_navigate",
 				  "send_message", "cronjob_manage", "delegate_task",
@@ -137,12 +137,12 @@ const struct sp_set *tool_guardrails_mutating_tool_names(void)
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_guardrails_stall_guard_repeatable_tools(void)
+const Set *tool_guardrails_stall_guard_repeatable_tools(void)
 {
-	static struct sp_set *names;
+	static Set *names;
 
 	if (!names)
-		names = sp_set_of("process_manage", NULL);
+		names = Set::of("process_manage", NULL);
 
 	return names;
 }
@@ -156,12 +156,12 @@ const struct sp_set *tool_guardrails_stall_guard_repeatable_tools(void)
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_guardrails_failure_tolerant_tool_names(void)
+const Set *tool_guardrails_failure_tolerant_tool_names(void)
 {
-	static struct sp_set *names;
+	static Set *names;
 
 	if (!names)
-		names = sp_set_of("terminal", "execute_code", "process_manage", "process",
+		names = Set::of("terminal", "execute_code", "process_manage", "process",
 				  "browser_navigate", "web_extract", NULL);
 
 	return names;
@@ -173,12 +173,12 @@ const struct sp_set *tool_guardrails_failure_tolerant_tool_names(void)
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_guardrails_progress_reset_tool_names(void)
+const Set *tool_guardrails_progress_reset_tool_names(void)
 {
-	static struct sp_set *names;
+	static Set *names;
 
 	if (!names)
-		names = sp_set_of("write_file", "patch", "terminal", "execute_code",
+		names = Set::of("write_file", "patch", "terminal", "execute_code",
 				  "browser_click", "browser_type", "browser_press",
 				  "browser_navigate", "process_manage", "process", "delegate_task",
 				  "send_message", "cronjob", "cronjob_manage", "todo", "todo_list",
@@ -199,7 +199,7 @@ const struct sp_set *tool_guardrails_progress_reset_tool_names(void)
 
 bool tool_guardrails_is_stall_guard_repeatable(const char *tool_name)
 {
-	if (sp_set_has(tool_guardrails_stall_guard_repeatable_tools(), tool_name))
+	if (Set::has(tool_guardrails_stall_guard_repeatable_tools(), tool_name))
 		return true;
 
 	return sp_endswith(tool_name, "_get_result") || sp_endswith(tool_name, "_poll");
@@ -211,9 +211,9 @@ bool tool_guardrails_is_stall_guard_repeatable(const char *tool_name)
  * @return The configuration.
  */
 
-struct tool_call_guardrail_config *tool_call_guardrail_config_new(void)
+ToolCallGuardrailConfig *ToolCallGuardrailConfig::create()
 {
-	struct tool_call_guardrail_config *cfg = SP_NEW(struct tool_call_guardrail_config);
+	ToolCallGuardrailConfig *cfg = SP_NEW(ToolCallGuardrailConfig);
 
 	cfg->warnings_enabled = true;
 	cfg->hard_stop_enabled = false;
@@ -226,7 +226,7 @@ struct tool_call_guardrail_config *tool_call_guardrail_config_new(void)
 	cfg->no_progress_block_after = 5;
 	cfg->idempotent_tools = tool_guardrails_idempotent_tool_names();
 	cfg->mutating_tools = tool_guardrails_mutating_tool_names();
-	cfg->loop_caps = loop_cap_config_new();
+	cfg->loop_caps = LoopCapConfig::create();
 
 	return cfg;
 }
@@ -267,11 +267,11 @@ static const sp_val *threshold_value(const sp_val *sub, const char *key, const s
  * @return The configuration.
  */
 
-struct tool_call_guardrail_config *tool_call_guardrail_config_from_mapping(const sp_val *data,
-									    const char *platform)
+ToolCallGuardrailConfig *ToolCallGuardrailConfig::from_mapping(const sp_val *data,
+									 const char *platform)
 {
-	struct tool_call_guardrail_config *defaults = tool_call_guardrail_config_new();
-	struct tool_call_guardrail_config *cfg = tool_call_guardrail_config_new();
+	ToolCallGuardrailConfig *defaults = ToolCallGuardrailConfig::create();
+	ToolCallGuardrailConfig *cfg = ToolCallGuardrailConfig::create();
 	const sp_val *warn_after, *hard_stop_after;
 	bool hard_stop_enabled, non_interactive;
 
@@ -320,7 +320,7 @@ struct tool_call_guardrail_config *tool_call_guardrail_config_from_mapping(const
 		positive_int(threshold_value(hard_stop_after, "idempotent_no_progress", data,
 					     "no_progress_block_after"),
 			     defaults->no_progress_block_after);
-	cfg->loop_caps = loop_cap_config_from_mapping(spv_get(data, "loop_caps"));
+	cfg->loop_caps = LoopCapConfig::from_mapping(spv_get(data, "loop_caps"));
 
 	return cfg;
 }
@@ -331,9 +331,9 @@ struct tool_call_guardrail_config *tool_call_guardrail_config_from_mapping(const
  * @return The caps.
  */
 
-struct loop_cap_config *loop_cap_config_new(void)
+LoopCapConfig *LoopCapConfig::create()
 {
-	struct loop_cap_config *caps = SP_NEW(struct loop_cap_config);
+	LoopCapConfig *caps = SP_NEW(LoopCapConfig);
 
 	caps->max_web_searches = DEFAULT_MAX_WEB_SEARCHES_PER_TURN;
 	caps->max_subagents = DEFAULT_MAX_SUBAGENTS_PER_TURN;
@@ -351,15 +351,15 @@ struct loop_cap_config *loop_cap_config_new(void)
  * @return The caps.
  */
 
-struct loop_cap_config *loop_cap_config_from_mapping(const sp_val *data)
+LoopCapConfig *LoopCapConfig::from_mapping(const sp_val *data)
 {
-	struct loop_cap_config *defaults, *caps;
+	LoopCapConfig *defaults, *caps;
 
 	if (!spv_is_dict(data))
-		return loop_cap_config_new();
+		return LoopCapConfig::create();
 
-	defaults = loop_cap_config_new();
-	caps = loop_cap_config_new();
+	defaults = LoopCapConfig::create();
+	caps = LoopCapConfig::create();
 	caps->max_web_searches = non_negative_int(spv_get(data, "max_web_searches"),
 						  defaults->max_web_searches);
 	caps->max_subagents = non_negative_int(spv_get(data, "max_subagents"),
@@ -403,9 +403,9 @@ static bool is_non_interactive_platform(const char *platform)
  * @return The observation.
  */
 
-struct identical_call_observation *identical_call_observation_new(void)
+IdenticalCallObservation *IdenticalCallObservation::create()
 {
-	return SP_NEW(struct identical_call_observation);
+	return SP_NEW(IdenticalCallObservation);
 }
 
 /**
@@ -416,10 +416,9 @@ struct identical_call_observation *identical_call_observation_new(void)
  * @return The signature.
  */
 
-struct tool_call_signature *tool_call_signature_new(const char *tool_name,
-						    const char *args_hash)
+ToolCallSignature *ToolCallSignature::create(const char *tool_name, const char *args_hash)
 {
-	struct tool_call_signature *sig = SP_NEW(struct tool_call_signature);
+	ToolCallSignature *sig = SP_NEW(ToolCallSignature);
 
 	sig->tool_name = tool_name;
 	sig->args_hash = args_hash;
@@ -436,8 +435,7 @@ struct tool_call_signature *tool_call_signature_new(const char *tool_name,
  * @exception TypeError when args is neither None, an empty value nor a dict.
  */
 
-struct tool_call_signature *tool_call_signature_from_call(const char *tool_name,
-							  const sp_val *args)
+ToolCallSignature *ToolCallSignature::from_call(const char *tool_name, const sp_val *args)
 {
 	char *canonical;
 
@@ -445,20 +443,19 @@ struct tool_call_signature *tool_call_signature_from_call(const char *tool_name,
 	if (!canonical)
 		return NULL;
 
-	return tool_call_signature_new(tool_name, sha256(canonical));
+	return ToolCallSignature::create(tool_name, sha256(canonical));
 }
 
 /**
  * @brief The signature as public metadata, without the argument values.
  *
- * @param self  The signature.
  * @return A dict with "tool_name" and "args_hash".
  */
 
-sp_val *tool_call_signature_to_metadata(const struct tool_call_signature *self)
+sp_val *ToolCallSignature::to_metadata() const
 {
-	return spv_dict_of("tool_name", spv_str(self->tool_name), "args_hash",
-			   spv_str(self->args_hash), NULL);
+	return spv_dict_of("tool_name", spv_str(this->tool_name), "args_hash",
+			   spv_str(this->args_hash), NULL);
 }
 
 /**
@@ -469,8 +466,7 @@ sp_val *tool_call_signature_to_metadata(const struct tool_call_signature *self)
  * @return true when both fields are equal, or both signatures are NULL.
  */
 
-bool tool_call_signature_eq(const struct tool_call_signature *a,
-			    const struct tool_call_signature *b)
+bool ToolCallSignature::eq(const ToolCallSignature *a, const ToolCallSignature *b)
 {
 	if (!a || !b)
 		return a == b;
@@ -485,7 +481,7 @@ bool tool_call_signature_eq(const struct tool_call_signature *a,
  * @return The tool name and the hash, separated by a newline.
  */
 
-static const char *signature_key(const struct tool_call_signature *sig)
+static const char *signature_key(const ToolCallSignature *sig)
 {
 	return sp_fmt("%s\n%s", sig->tool_name, sig->args_hash);
 }
@@ -496,9 +492,9 @@ static const char *signature_key(const struct tool_call_signature *sig)
  * @return The decision.
  */
 
-struct tool_guardrail_decision *tool_guardrail_decision_new(void)
+ToolGuardrailDecision *ToolGuardrailDecision::create()
 {
-	struct tool_guardrail_decision *d = SP_NEW(struct tool_guardrail_decision);
+	ToolGuardrailDecision *d = SP_NEW(ToolGuardrailDecision);
 
 	d->action = "allow";
 	d->code = "allow";
@@ -520,12 +516,12 @@ struct tool_guardrail_decision *tool_guardrail_decision_new(void)
  * @return The decision.
  */
 
-static struct tool_guardrail_decision *decision_of(const char *action, const char *code,
+static ToolGuardrailDecision *decision_of(const char *action, const char *code,
 						   const char *message, const char *tool_name,
 						   int64_t count,
-						   struct tool_call_signature *signature)
+						   ToolCallSignature *signature)
 {
-	struct tool_guardrail_decision *d = tool_guardrail_decision_new();
+	ToolGuardrailDecision *d = ToolGuardrailDecision::create();
 
 	d->action = action;
 	d->code = code;
@@ -546,8 +542,8 @@ static struct tool_guardrail_decision *decision_of(const char *action, const cha
  * @return The decision.
  */
 
-static struct tool_guardrail_decision *allow_decision(const char *tool_name, int64_t count,
-						      struct tool_call_signature *signature)
+static ToolGuardrailDecision *allow_decision(const char *tool_name, int64_t count,
+						      ToolCallSignature *signature)
 {
 	return decision_of("allow", "allow", "", tool_name, count, signature);
 }
@@ -555,43 +551,40 @@ static struct tool_guardrail_decision *allow_decision(const char *tool_name, int
 /**
  * @brief Whether the tool may run: the action is "allow" or "warn".
  *
- * @param self  The decision.
  * @return true when the call is not refused.
  */
 
-bool tool_guardrail_decision_allows_execution(const struct tool_guardrail_decision *self)
+bool ToolGuardrailDecision::allows_execution() const
 {
-	return sp_streq(self->action, "allow") || sp_streq(self->action, "warn");
+	return sp_streq(this->action, "allow") || sp_streq(this->action, "warn");
 }
 
 /**
  * @brief Whether the turn must stop: the action is "block" or "halt".
  *
- * @param self  The decision.
  * @return true for a hard stop.
  */
 
-bool tool_guardrail_decision_should_halt(const struct tool_guardrail_decision *self)
+bool ToolGuardrailDecision::should_halt() const
 {
-	return sp_streq(self->action, "block") || sp_streq(self->action, "halt");
+	return sp_streq(this->action, "block") || sp_streq(this->action, "halt");
 }
 
 /**
  * @brief The decision as metadata.
  *
- * @param self  The decision.
  * @return A dict with "action", "code", "message", "tool_name", "count" and,
  *         when there is a signature, "signature".
  */
 
-sp_val *tool_guardrail_decision_to_metadata(const struct tool_guardrail_decision *self)
+sp_val *ToolGuardrailDecision::to_metadata() const
 {
-	sp_val *data = spv_dict_of("action", spv_str(self->action), "code", spv_str(self->code),
-				   "message", spv_str(self->message), "tool_name",
-				   spv_str(self->tool_name), "count", spv_int(self->count), NULL);
+	sp_val *data = spv_dict_of("action", spv_str(this->action), "code", spv_str(this->code),
+				   "message", spv_str(this->message), "tool_name",
+				   spv_str(this->tool_name), "count", spv_int(this->count), NULL);
 
-	if (self->signature)
-		spv_set(data, "signature", tool_call_signature_to_metadata(self->signature));
+	if (this->signature)
+		spv_set(data, "signature", this->signature->to_metadata());
 
 	return data;
 }
@@ -761,14 +754,14 @@ out:
  * @return The controller.
  */
 
-struct tool_call_guardrail_controller *
-tool_call_guardrail_controller_new(struct tool_call_guardrail_config *config)
+ToolCallGuardrailController *
+tool_call_guardrail_controller_new(ToolCallGuardrailConfig *config)
 {
-	struct tool_call_guardrail_controller *self =
-		SP_NEW(struct tool_call_guardrail_controller);
+	ToolCallGuardrailController *self =
+		SP_NEW(ToolCallGuardrailController);
 
-	self->config = config ? config : tool_call_guardrail_config_new();
-	tool_call_guardrail_controller_reset_for_turn(self);
+	self->config = config ? config : ToolCallGuardrailConfig::create();
+	self->reset_for_turn();
 
 	return self;
 }
@@ -779,29 +772,28 @@ tool_call_guardrail_controller_new(struct tool_call_guardrail_config *config)
  * Called at the start of every turn, which is what makes the limits apply
  * within one turn rather than over the session.
  *
- * @param self  The controller.
  */
 
-void tool_call_guardrail_controller_reset_for_turn(struct tool_call_guardrail_controller *self)
+void ToolCallGuardrailController::reset_for_turn()
 {
-	self->exact_failure_counts = spv_dict();
-	self->same_tool_failure_counts = spv_dict();
-	self->progress_since_failure = spv_dict();
-	self->no_progress = spv_dict();
-	self->halt_decision = NULL;
+	this->exact_failure_counts = spv_dict();
+	this->same_tool_failure_counts = spv_dict();
+	this->progress_since_failure = spv_dict();
+	this->no_progress = spv_dict();
+	this->halt_decision = NULL;
 
 	/*
 	 * The consecutive streak of identical calls with identical results: any
 	 * other call or a changed result restarts it.
 	 */
 
-	self->identical_streak_sig = NULL;
-	self->identical_streak_result_hash = "";
-	self->identical_streak_count = 0;
-	self->identical_streak_first_call_id = "";
-	self->persisted_result_paths = spv_dict();
-	self->turn_web_search_count = 0;
-	self->turn_subagent_count = 0;
+	this->identical_streak_sig = NULL;
+	this->identical_streak_result_hash = "";
+	this->identical_streak_count = 0;
+	this->identical_streak_first_call_id = "";
+	this->persisted_result_paths = spv_dict();
+	this->turn_web_search_count = 0;
+	this->turn_subagent_count = 0;
 }
 
 /**
@@ -811,18 +803,18 @@ void tool_call_guardrail_controller_reset_for_turn(struct tool_call_guardrail_co
  * @return The last block or halt decision; NULL when there is none.
  */
 
-struct tool_guardrail_decision *
-tool_call_guardrail_controller_halt_decision(const struct tool_call_guardrail_controller *self)
+ToolGuardrailDecision *
+tool_call_guardrail_controller_halt_decision(const ToolCallGuardrailController *self)
 {
 	return self->halt_decision;
 }
 
-static struct tool_guardrail_decision *
-check_loop_cap(struct tool_call_guardrail_controller *self, const char *tool_name,
-	       const sp_val *args, struct tool_call_signature *signature);
-static bool is_idempotent(const struct tool_call_guardrail_controller *self,
+static ToolGuardrailDecision *
+check_loop_cap(ToolCallGuardrailController *self, const char *tool_name,
+	       const sp_val *args, ToolCallSignature *signature);
+static bool is_idempotent(const ToolCallGuardrailController *self,
 			  const char *tool_name);
-static const char *build_result_reference_stub(struct tool_call_guardrail_controller *self,
+static const char *build_result_reference_stub(ToolCallGuardrailController *self,
 					       const char *tool_name, const sp_val *args);
 
 /**
@@ -841,16 +833,16 @@ static const char *build_result_reference_stub(struct tool_call_guardrail_contro
  * @return An "allow" or a "block" decision, never NULL.
  */
 
-struct tool_guardrail_decision *
-tool_call_guardrail_controller_before_call(struct tool_call_guardrail_controller *self,
+ToolGuardrailDecision *
+tool_call_guardrail_controller_before_call(ToolCallGuardrailController *self,
 					   const char *tool_name, const sp_val *args)
 {
-	struct tool_call_signature *signature;
-	struct tool_guardrail_decision *decision;
+	ToolCallSignature *signature;
+	ToolGuardrailDecision *decision;
 	const char *key;
 	int64_t exact_count;
 
-	signature = tool_call_signature_from_call(tool_name, coerce_args(args));
+	signature = ToolCallSignature::from_call(tool_name, coerce_args(args));
 
 	/* The caps apply whether hard stops are enabled or not. */
 
@@ -925,20 +917,20 @@ tool_call_guardrail_controller_before_call(struct tool_call_guardrail_controller
  * @return The decision, never NULL.
  */
 
-struct tool_guardrail_decision *
-tool_call_guardrail_controller_after_call(struct tool_call_guardrail_controller *self,
+ToolGuardrailDecision *
+tool_call_guardrail_controller_after_call(ToolCallGuardrailController *self,
 					  const char *tool_name, const sp_val *args,
 					  const char *result, const sp_val *failed_val)
 {
-	struct tool_call_signature *signature;
-	struct tool_guardrail_decision *decision;
+	ToolCallSignature *signature;
+	ToolGuardrailDecision *decision;
 	const char *key, *hash;
 	sp_val *previous;
 	int64_t repeat_count;
 	bool failed;
 
 	args = coerce_args(args);
-	signature = tool_call_signature_from_call(tool_name, args);
+	signature = ToolCallSignature::from_call(tool_name, args);
 	key = signature_key(signature);
 	if (spv_is_none(failed_val))
 		failed = tool_guardrails_classify_tool_failure(tool_name, result, NULL);
@@ -968,7 +960,7 @@ tool_call_guardrail_controller_after_call(struct tool_call_guardrail_controller 
 		/* A run of distinct red commands is diagnosis for these tools, not a loop. */
 
 		same_tool_halt_eligible =
-			!sp_set_has(tool_guardrails_failure_tolerant_tool_names(), tool_name);
+			!Set::has(tool_guardrails_failure_tolerant_tool_names(), tool_name);
 		if (self->config->hard_stop_enabled && same_tool_halt_eligible &&
 		    same_count >= self->config->same_tool_failure_halt_after) {
 			decision = decision_of(
@@ -1009,9 +1001,9 @@ tool_call_guardrail_controller_after_call(struct tool_call_guardrail_controller 
 	 * counted: the next identical retry runs against changed state.
 	 */
 
-	if (sp_set_has(tool_guardrails_progress_reset_tool_names(), tool_name) ||
+	if (Set::has(tool_guardrails_progress_reset_tool_names(), tool_name) ||
 	    tool_result_classification_file_mutation_result_landed(tool_name, result)) {
-		struct sp_strv *sigs = spv_keys(self->exact_failure_counts);
+		Strv *sigs = spv_keys(self->exact_failure_counts);
 		size_t i;
 
 		for (i = 0; i < sigs->len; i++)
@@ -1052,13 +1044,13 @@ tool_call_guardrail_controller_after_call(struct tool_call_guardrail_controller 
  * @return true for an idempotent tool that is not also a mutating one.
  */
 
-static bool is_idempotent(const struct tool_call_guardrail_controller *self,
+static bool is_idempotent(const ToolCallGuardrailController *self,
 			  const char *tool_name)
 {
-	if (sp_set_has(self->config->mutating_tools, tool_name))
+	if (Set::has(self->config->mutating_tools, tool_name))
 		return false;
 
-	return sp_set_has(self->config->idempotent_tools, tool_name);
+	return Set::has(self->config->idempotent_tools, tool_name);
 }
 
 /**
@@ -1075,7 +1067,7 @@ static bool is_idempotent(const struct tool_call_guardrail_controller *self,
  */
 
 const char *
-tool_call_guardrail_controller_observe_identical_call(struct tool_call_guardrail_controller *self,
+tool_call_guardrail_controller_observe_identical_call(ToolCallGuardrailController *self,
 						      const char *tool_name, const sp_val *args,
 						      const char *result)
 {
@@ -1132,22 +1124,22 @@ static const char *ordinal_suffix(int64_t count)
  * @return The observation, never NULL.
  */
 
-struct identical_call_observation *
-tool_call_guardrail_controller_observe_call(struct tool_call_guardrail_controller *self,
+IdenticalCallObservation *
+tool_call_guardrail_controller_observe_call(ToolCallGuardrailController *self,
 					    const char *tool_name, const sp_val *args,
 					    const char *result, const char *tool_call_id,
 					    bool failed)
 {
-	struct identical_call_observation *obs = identical_call_observation_new();
-	struct tool_call_signature *signature;
+	IdenticalCallObservation *obs = IdenticalCallObservation::create();
+	ToolCallSignature *signature;
 	bool is_plain_str = result != NULL;
 	const char *hash;
 	int64_t count;
 
-	signature = tool_call_signature_from_call(tool_name, coerce_args(args));
+	signature = ToolCallSignature::from_call(tool_name, coerce_args(args));
 	hash = is_plain_str ? result_hash(result) : "";
 
-	if (is_plain_str && tool_call_signature_eq(self->identical_streak_sig, signature) &&
+	if (is_plain_str && ToolCallSignature::eq(self->identical_streak_sig, signature) &&
 	    sp_streq(self->identical_streak_result_hash, hash)) {
 		self->identical_streak_count++;
 	} else {
@@ -1200,17 +1192,15 @@ tool_call_guardrail_controller_observe_call(struct tool_call_guardrail_controlle
  * A later stub that refers to this result then carries the path, so that the
  * reference cannot dangle. Ignored when either argument is empty.
  *
- * @param self          The controller.
  * @param tool_call_id  Identifier of the call whose result was persisted.
  * @param file_path     Path of the file.
  */
 
-void tool_call_guardrail_controller_record_persisted_result(
-	struct tool_call_guardrail_controller *self, const char *tool_call_id,
-	const char *file_path)
+void ToolCallGuardrailController::record_persisted_result(const char *tool_call_id,
+							  const char *file_path)
 {
 	if (!sp_empty(tool_call_id) && !sp_empty(file_path))
-		spv_set_str(self->persisted_result_paths, tool_call_id, file_path);
+		spv_set_str(this->persisted_result_paths, tool_call_id, file_path);
 }
 
 /**
@@ -1225,7 +1215,7 @@ void tool_call_guardrail_controller_record_persisted_result(
  * @return The stub.
  */
 
-static const char *build_result_reference_stub(struct tool_call_guardrail_controller *self,
+static const char *build_result_reference_stub(ToolCallGuardrailController *self,
 					       const char *tool_name, const sp_val *args)
 {
 	const char *args_preview, *first_id, *ref, *spill_path;
@@ -1271,12 +1261,12 @@ static const char *build_result_reference_stub(struct tool_call_guardrail_contro
  *         counting an allowed call.
  */
 
-static struct tool_guardrail_decision *
-check_loop_cap(struct tool_call_guardrail_controller *self, const char *tool_name,
-	       const sp_val *args, struct tool_call_signature *signature)
+static ToolGuardrailDecision *
+check_loop_cap(ToolCallGuardrailController *self, const char *tool_name,
+	       const sp_val *args, ToolCallSignature *signature)
 {
-	struct loop_cap_config *caps = self->config->loop_caps;
-	struct tool_guardrail_decision *decision;
+	LoopCapConfig *caps = self->config->loop_caps;
+	ToolGuardrailDecision *decision;
 	int64_t cap, spawn_count;
 
 	if (sp_streq(tool_name, "web_search")) {
@@ -1336,10 +1326,10 @@ check_loop_cap(struct tool_call_guardrail_controller *self, const char *tool_nam
  * @return JSON text with "error" (the message) and "guardrail" (the metadata).
  */
 
-char *tool_guardrails_toolguard_synthetic_result(const struct tool_guardrail_decision *decision)
+char *tool_guardrails_toolguard_synthetic_result(const ToolGuardrailDecision *decision)
 {
 	sp_val *payload = spv_dict_of("error", spv_str(decision->message), "guardrail",
-				      tool_guardrail_decision_to_metadata(decision), NULL);
+				      decision->to_metadata(), NULL);
 
 	return sp_json_dumps_ex(payload, SP_JSON_UNICODE, -1);
 }
@@ -1356,7 +1346,7 @@ char *tool_guardrails_toolguard_synthetic_result(const struct tool_guardrail_dec
 
 const char *
 tool_guardrails_append_toolguard_guidance(const char *result,
-					  const struct tool_guardrail_decision *decision)
+					  const ToolGuardrailDecision *decision)
 {
 	bool halt = sp_streq(decision->action, "halt");
 	const char *label;

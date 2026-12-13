@@ -66,10 +66,10 @@ static void fixture(void)
 
 static void test_words(void)
 {
-	SP_EXPECT_STR(write_protection_within("/a/b/c", sp_strv_of("/a", "/a/b", "/a/bc", NULL)),
+	SP_EXPECT_STR(write_protection_within("/a/b/c", Strv::of("/a", "/a/b", "/a/bc", NULL)),
 		      "/a/b");
-	SP_EXPECT_STR(write_protection_within("/a/bc", sp_strv_of("/a/b", NULL)), "");
-	SP_EXPECT_STR(write_protection_within("/a/b", sp_strv_of("/a/b/", NULL)), "");
+	SP_EXPECT_STR(write_protection_within("/a/bc", Strv::of("/a/b", NULL)), "");
+	SP_EXPECT_STR(write_protection_within("/a/b", Strv::of("/a/b/", NULL)), "");
 	SP_EXPECT(write_protection_is_test_run("tox exec -- pytest -q"));
 	SP_EXPECT(write_protection_is_test_run("exec -m unittest tests.test_x"));
 	SP_EXPECT(!write_protection_is_test_run("cat pytest.ini"));
@@ -82,7 +82,7 @@ static void test_words(void)
 
 static void test_trees(void)
 {
-	struct protected_trees *trees;
+	ProtectedTrees *trees;
 
 	write_protection_forget();
 	trees = write_protection_trees(at("repo"));
@@ -107,7 +107,7 @@ static void test_trees(void)
  * @return The step.
  */
 
-static struct command_policy_git_step *step(const char *kind, struct sp_strv *words)
+static struct command_policy_git_step *step(const char *kind, Strv *words)
 {
 	struct command_policy_git_step *s = SP_NEW(struct command_policy_git_step);
 
@@ -123,28 +123,28 @@ static struct command_policy_git_step *step(const char *kind, struct sp_strv *wo
 
 static void test_git_dirs(void)
 {
-	struct sp_strv *roots = sp_strv_of(at("repo"), NULL);
-	struct sp_vec *steps = sp_vec_new();
-	struct sp_map *aliases = sp_map_new();
+	Strv *roots = Strv::of(at("repo"), NULL);
+	Vec *steps = Vec::create();
+	Map *aliases = Map::create();
 
-	sp_vec_push(steps, step("cd", sp_strv_of("wt", NULL)));
-	sp_vec_push(steps, step("git", sp_strv_new()));
+	steps->push(step("cd", Strv::of("wt", NULL)));
+	steps->push(step("git", Strv::create()));
 	SP_EXPECT_STR(sp_join(" ", write_protection_git_dirs(steps, roots, NULL, NULL)),
 		      sp_fmt("%s %s", at("repo/.git/worktrees/wt"), at("repo/.git")));
 
-	steps = sp_vec_new();
-	sp_vec_push(steps, step("git", sp_strv_of("src", NULL)));
+	steps = Vec::create();
+	steps->push(step("git", Strv::of("src", NULL)));
 	SP_EXPECT_STR(sp_join(" ", write_protection_git_dirs(steps, roots, NULL, NULL)),
 		      at("repo/.git"));
 
-	steps = sp_vec_new();
-	sp_vec_push(steps, step("cd", sp_strv_of("$X", NULL)));
-	sp_vec_push(steps, step("git", sp_strv_new()));
+	steps = Vec::create();
+	steps->push(step("cd", Strv::of("$X", NULL)));
+	steps->push(step("git", Strv::create()));
 	SP_EXPECT_INT(write_protection_git_dirs(steps, roots, NULL, NULL)->len, 0);
 
-	steps = sp_vec_new();
-	sp_vec_push(steps, step("git", sp_strv_new()));
-	sp_map_set(aliases, "/workspace", (void *)at("repo"));
+	steps = Vec::create();
+	steps->push(step("git", Strv::create()));
+	aliases->set("/workspace", (void *)at("repo"));
 	SP_EXPECT_STR(sp_join(" ", write_protection_git_dirs(steps, roots, "/workspace/src",
 							     aliases)),
 		      at("repo/.git"));
@@ -158,8 +158,8 @@ static void test_git_dirs(void)
 static void test_command_files(void)
 {
 	const char *command = "cat src/gen.h > generated/out.c; cp src/main.c rootfs.0/";
-	struct sp_strv *roots = sp_strv_of(at("repo"), NULL);
-	struct sp_strv *files;
+	Strv *roots = Strv::of(at("repo"), NULL);
+	Strv *files;
 
 	target_policy_forget_refused();
 	files = write_protection_command_files(command, roots, at("repo"), false, NULL);

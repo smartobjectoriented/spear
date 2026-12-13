@@ -13,25 +13,25 @@
 
 static void test_episodes(void)
 {
-	struct sp_vec *episodes = training_fixture_episodes();
-	const struct training_episode *gamma;
+	Vec *episodes = training_fixture_episodes();
+	const TrainingEpisode *gamma;
 
 	SP_EXPECT(episodes != NULL);
-	SP_EXPECT_STR(((struct training_episode *)episodes->items[0])->episode_id,
+	SP_EXPECT_STR(((TrainingEpisode *)episodes->items[0])->episode_id,
 		      "t-alpha-0c1a4e460dd41ac1");
-	SP_EXPECT_STR(((struct training_episode *)episodes->items[2])->episode_id,
+	SP_EXPECT_STR(((TrainingEpisode *)episodes->items[2])->episode_id,
 		      "t-beta--857e751071840823");
-	SP_EXPECT_STR(spv_as_str(spv_get(((struct training_episode *)episodes->items[1])
+	SP_EXPECT_STR(spv_as_str(spv_get(((TrainingEpisode *)episodes->items[1])
 					 ->training_metadata, "eligibility")),
 		      "failure_trajectory");
-	SP_EXPECT_STR(spv_as_str(spv_get(((struct training_episode *)episodes->items[4])
+	SP_EXPECT_STR(spv_as_str(spv_get(((TrainingEpisode *)episodes->items[4])
 					 ->training_metadata, "eligibility")),
 		      "incomplete");
-	gamma = static_cast<const struct training_episode*>(episodes->items[3]);
+	gamma = static_cast<const TrainingEpisode*>(episodes->items[3]);
 	SP_EXPECT_INT(gamma->turns->len, 3);
-	SP_EXPECT_STR(((struct training_turn *)gamma->turns->items[1])->tool_view_hash,
+	SP_EXPECT_STR(((TrainingTurn *)gamma->turns->items[1])->tool_view_hash,
 		      "2ac1793b401a7d86b519f2cc1f3848332116cd6c3b60a6963ae4bde2b5efcad4");
-	SP_EXPECT_STR(sft_dataset_hash(training_episode_to_val(gamma)),
+	SP_EXPECT_STR(sft_dataset_hash(gamma->to_val()),
 		      "29188399e788828dbfa05b1db9f75014735a443927a375fe022d468dcda4c8b8");
 }
 

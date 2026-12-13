@@ -155,34 +155,34 @@ struct runtime_observer *null_runtime_observer_new(void)
  * @brief A context holding the defaults and nothing else.
  *
  * Members without a default are NULL or 0 and must be set before
- * agent_context_post_init().
+ * AgentContext::post_init().
  *
  * @return A fresh context.
  */
 
-struct agent_context *agent_context_new(void)
+AgentContext *AgentContext::create()
 {
-	struct agent_context *self = SP_NEW(struct agent_context);
+	AgentContext *self = SP_NEW(AgentContext);
 
-	self->compaction_policy = compaction_policy_new(NULL);
-	self->dropped_tool_results = sp_set_new();
+	self->compaction_policy = CompactionPolicy::create(NULL);
+	self->dropped_tool_results = Set::create();
 	self->execution_core = "legacy";
 	self->coding_context = "";
 	self->coding_retrieval = "";
 	self->trajectory_learning_note = "";
-	self->core_source_changed = sp_strv_new();
-	self->failed_effects = sp_strv_new();
+	self->core_source_changed = Strv::create();
+	self->failed_effects = Strv::create();
 	self->normative_authority = "";
 	self->safety_margin = 768;
 	self->observer = null_runtime_observer_new();
 	self->task_trace_metadata = spv_dict();
 	self->cancellation = CANCELLATION_NEVER_CANCELLED;
-	self->retry_policy = retry_policy_new(NULL);
-	self->progress_monitor = progress_monitor_new();
-	self->result_references = sp_set_new();
-	self->session_tool_log = sp_strv_new();
+	self->retry_policy = RetryPolicy::create(NULL);
+	self->progress_monitor = ProgressMonitor::create();
+	self->result_references = Set::create();
+	self->session_tool_log = Strv::create();
 	self->session_trajectory = spv_list();
-	self->verification_policy = verification_policy_new(NULL);
+	self->verification_policy = VerificationPolicy::create(NULL);
 	self->role = "main";
 	self->exploration_reports = spv_list();
 	self->review_results = spv_list();
@@ -190,10 +190,10 @@ struct agent_context *agent_context_new(void)
 	self->tool_exposure = spv_dict();
 	self->read_only_reason = "";
 	self->project_root = "";
-	self->clauses_read = sp_strv_new();
-	self->prior_clauses = sp_strv_new();
+	self->clauses_read = Strv::create();
+	self->prior_clauses = Strv::create();
 	self->prior_answer = "";
-	self->standard_source_ids_used = sp_set_new();
+	self->standard_source_ids_used = Set::create();
 	self->last_compaction_round = -99;
 
 	return self;
@@ -209,26 +209,26 @@ struct agent_context *agent_context_new(void)
  * @return The name; "" when the backend states none.
  */
 
-static const char *backend_type_name(const struct model_backend *backend)
+static const char *backend_type_name(const ModelBackend *backend)
 {
-	struct sp_strv *words;
-	struct sp_buf *name;
+	Strv *words;
+	Buf *name;
 	size_t i;
 
 	if (!backend || sp_empty(backend->kind))
 		return "";
 
 	words = sp_split(backend->kind, "_");
-	name = sp_buf_new();
+	name = Buf::create();
 
 	for (i = 0; i < words->len; i++) {
 		if (strcmp(words->items[i], "openai") == 0)
-			sp_buf_add(name, "OpenAI");
+			name->add("OpenAI");
 		else
-			sp_buf_add(name, sp_capitalize(words->items[i]));
+			name->add(sp_capitalize(words->items[i]));
 	}
 
-	return sp_buf_str(name);
+	return name->str();
 }
 
 /**
@@ -238,15 +238,15 @@ static const char *backend_type_name(const struct model_backend *backend)
  * @return The name, possibly ""; NULL when the backend states none.
  */
 
-static const char *backend_model(struct model_backend *backend)
+static const char *backend_model(ModelBackend *backend)
 {
-	sp_val *value = model_backend_attr(backend, "model");
-	struct replay_backend *replay;
+	sp_val *value = ModelBackend::get_attr(backend, "model");
+	ReplayBackend *replay;
 
 	if (value)
 		return spv_as_str(value);
 
-	replay = replay_backend_cast(backend);
+	replay = ReplayBackend::cast(backend);
 
 	return replay ? replay->model : NULL;
 }
@@ -257,23 +257,22 @@ static const char *backend_model(struct model_backend *backend)
  * Names the provider and the model after the backend when they are unset,
  * and builds the budget manager from the two limits when there is none.
  *
- * @param self  Context to finish.
  * @return 0, or -1 with a pending error.
  * @exception ValueError when a limit is below 1 or the role is not a simple identifier.
  */
 
-int agent_context_post_init(struct agent_context *self)
+int AgentContext::post_init()
 {
-	if (self->max_model_rounds < 1)
+	if (this->max_model_rounds < 1)
 		return SP_RAISE_INT(&ValueError, "max_model_rounds must be positive");
 
-	if (self->max_tool_actions < 1)
+	if (this->max_tool_actions < 1)
 		return SP_RAISE_INT(&ValueError, "max_tool_actions must be positive");
 
-	if (self->context_limit < 1)
+	if (this->context_limit < 1)
 		return SP_RAISE_INT(&ValueError, "context_limit must be positive");
 
-	if (sp_empty(self->role) || !sp_isalnum(sp_replace(self->role, "_", "")))
+	if (sp_empty(this->role) || !sp_isalnum(sp_replace(this->role, "_", "")))
 		return SP_RAISE_INT(&ValueError, "role must be a simple non-empty identifier");
 
 	/*
@@ -281,17 +280,17 @@ int agent_context_post_init(struct agent_context *self)
 	 * it is, and an unlabelled trace is much harder to read afterwards.
 	 */
 
-	if (sp_empty(self->provider))
-		self->provider = backend_type_name(self->backend);
+	if (sp_empty(this->provider))
+		this->provider = backend_type_name(this->backend);
 
-	if (sp_empty(self->model))
-		self->model = backend_model(self->backend);
+	if (sp_empty(this->model))
+		this->model = backend_model(this->backend);
 
-	if (!self->budget_manager) {
-		self->budget_manager = budget_manager_from_legacy(
-			self->role, self->max_model_rounds, self->max_tool_actions, 0);
+	if (!this->budget_manager) {
+		this->budget_manager = BudgetManager::from_legacy(
+			this->role, this->max_model_rounds, this->max_tool_actions, 0);
 
-		if (!self->budget_manager)
+		if (!this->budget_manager)
 			return -1;
 	}
 
@@ -308,7 +307,7 @@ int agent_context_post_init(struct agent_context *self)
  * @param backend            Model backend to resume with.
  * @param context_engine     Composer of the model's input.
  * @param trace              Where the task's events go.
- * @param tools              Tools offered, struct tool_definition *.
+ * @param tools              Tools offered, ToolDefinition *.
  * @param tool_executor      Runs the tool calls.
  * @param tool_executor_ctx  State handed back to tool_executor.
  * @param context_limit      Window the runtime plans against.
@@ -317,20 +316,24 @@ int agent_context_post_init(struct agent_context *self)
  * @exception ValueError when the snapshot and the handle name different sessions.
  */
 
-struct agent_context *agent_context_from_session_snapshot(
-	const struct session_snapshot *snapshot, struct session_handle *session,
-	struct model_backend *backend, struct context_engine *context_engine,
-	struct trace_emitter *trace, struct sp_vec *tools,
-	agent_context_tool_executor_fn tool_executor, void *tool_executor_ctx,
-	int64_t context_limit, const struct agent_context_from_session_snapshot_opts *opts)
+AgentContext *AgentContext::from_session_snapshot(const SessionSnapshot *snapshot,
+							  SessionHandle *session,
+							  ModelBackend *backend,
+							  ContextEngine *context_engine,
+							  TraceEmitter *trace,
+							  Vec *tools,
+							  agent_context_tool_executor_fn tool_executor,
+							  void *tool_executor_ctx,
+							  int64_t context_limit,
+							  const struct agent_context_from_session_snapshot_opts *opts)
 {
 	static const struct agent_context_from_session_snapshot_opts defaults = {};
-	struct progress_monitor *progress;
-	struct checkpoint *checkpoint = NULL;
-	struct budget_manager *budget = NULL;
-	struct agent_context *self;
-	struct sp_buf *system_prompt;
-	struct sp_vec *items;
+	ProgressMonitor *progress;
+	Checkpoint *checkpoint = NULL;
+	BudgetManager *budget = NULL;
+	AgentContext *self;
+	Buf *system_prompt;
+	Vec *items;
 	int64_t max_rounds, max_tools;
 	size_t i;
 
@@ -338,12 +341,12 @@ struct agent_context *agent_context_from_session_snapshot(
 		opts = &defaults;
 
 	if (!sp_streq(snapshot->session_id, session->session_id))
-		return static_cast<struct agent_context*>(sp_raise(&ValueError, "snapshot and session handle do not match"));
+		return static_cast<AgentContext*>(sp_raise(&ValueError, "snapshot and session handle do not match"));
 
 	if (spv_truthy(snapshot->progress_state))
-		progress = progress_monitor_from_dict(snapshot->progress_state);
+		progress = ProgressMonitor::from_dict(snapshot->progress_state);
 	else
-		progress = progress_monitor_new();
+		progress = ProgressMonitor::create();
 
 	if (!progress)
 		return NULL;
@@ -360,7 +363,7 @@ struct agent_context *agent_context_from_session_snapshot(
 	 */
 
 	if (!sp_empty(snapshot->checkpoint_id) && opts->checkpoint_manager) {
-		checkpoint = checkpoint_manager_load(opts->checkpoint_manager,
+		checkpoint = opts->checkpoint_manager->load(
 						     snapshot->checkpoint_id, snapshot->task_id,
 						     snapshot->session_id);
 
@@ -368,27 +371,27 @@ struct agent_context *agent_context_from_session_snapshot(
 			return NULL;
 	}
 
-	system_prompt = sp_buf_new();
+	system_prompt = Buf::create();
 
 	for (i = 0; items && i < items->len; i++)
-		sp_buf_add(system_prompt, SP_VEC_AT(struct context_item, items, i)->content);
+		system_prompt->add(SP_VEC_AT(ContextItem, items, i)->content);
 
 	if (spv_truthy(snapshot->budget_state)) {
-		budget = budget_manager_from_val(snapshot->budget_state);
+		budget = BudgetManager::from_val(snapshot->budget_state);
 
 		if (!budget)
 			return NULL;
 	}
 
-	self = agent_context_new();
+	self = AgentContext::create();
 	self->working_state = snapshot->working_state;
 	self->backend = backend;
 	self->context_engine = context_engine;
 	self->trace = trace;
-	self->system_prompt = sp_strdup(sp_buf_str(system_prompt));
+	self->system_prompt = sp_strdup(system_prompt->str());
 	self->context_items = items;
-	self->conversation = snapshot->conversation ? sp_vec_copy(snapshot->conversation)
-						    : sp_vec_new();
+	self->conversation = snapshot->conversation ? snapshot->conversation->copy()
+						    : Vec::create();
 	self->tools = tools;
 	self->tool_executor = tool_executor;
 	self->tool_executor_ctx = tool_executor_ctx;
@@ -408,10 +411,10 @@ struct agent_context *agent_context_from_session_snapshot(
 	self->session = session;
 	self->progress_monitor = progress;
 	self->result_references = snapshot->result_references
-					  ? sp_set_from_strv(snapshot->result_references)
-					  : sp_set_new();
-	self->session_tool_log = snapshot->tool_log ? sp_strv_copy(snapshot->tool_log)
-						    : sp_strv_new();
+					  ? Set::from_strv(snapshot->result_references)
+					  : Set::create();
+	self->session_tool_log = snapshot->tool_log ? snapshot->tool_log->copy()
+						    : Strv::create();
 	self->session_trajectory = snapshot->trajectory ? spv_copy(snapshot->trajectory)
 							: spv_list();
 	self->task_trace_metadata = spv_dict_of("resumed", spv_bool(true),
@@ -435,9 +438,9 @@ struct agent_context *agent_context_from_session_snapshot(
 					 ? spv_copy(snapshot->standard_binding) : NULL;
 	self->standard_source_ids_used =
 		snapshot->standard_source_ids_used
-			? sp_set_from_strv(snapshot->standard_source_ids_used) : sp_set_new();
+			? Set::from_strv(snapshot->standard_source_ids_used) : Set::create();
 
-	if (agent_context_post_init(self) < 0)
+	if (self->post_init() < 0)
 		return NULL;
 
 	return self;
@@ -446,25 +449,23 @@ struct agent_context *agent_context_from_session_snapshot(
 /**
  * @brief The identifier of the task the context runs.
  *
- * @param self  Context to read.
  * @return The working state's task identifier.
  */
 
-const char *agent_context_task_id(const struct agent_context *self)
+const char *AgentContext::task_id() const
 {
-	return self->working_state->task_id;
+	return this->working_state->task_id;
 }
 
 /**
  * @brief The identifier of the session the task is persisted in.
  *
- * @param self  Context to read.
  * @return The identifier, or NULL without a session.
  */
 
-const char *agent_context_session_id(const struct agent_context *self)
+const char *AgentContext::session_id() const
 {
-	return self->session ? self->session->session_id : NULL;
+	return this->session ? this->session->session_id : NULL;
 }
 
 /**
@@ -473,26 +474,24 @@ const char *agent_context_session_id(const struct agent_context *self)
  * Applied first: the working state validates the transition, so a rejected
  * event is never traced or persisted as if it had happened.
  *
- * @param self        Context whose state changes.
  * @param event_type  Kind of event.
  * @param source      Who reports it; the harness unless stated otherwise.
  * @param data        The event's fields, a dict; NULL for none.
  * @return The applied event; NULL with a pending error when the state refused it.
  */
 
-struct state_event *agent_context_apply_state_event(struct agent_context *self,
-						    enum state_event_type event_type,
+StateEvent *AgentContext::apply_state_event(enum state_event_type event_type,
 						    enum state_source source, sp_val *data)
 {
-	struct working_state *state = self->working_state;
-	const char *task_id = agent_context_task_id(self);
+	WorkingState *state = this->working_state;
+	const char *task_id = this->task_id();
 	struct trace_fields fields = { 0 };
-	struct state_event *event;
+	StateEvent *event;
 
 	if (!data)
 		data = spv_dict();
 
-	event = state_event_create(event_type, task_id, source, data);
+	event = StateEvent::create(event_type, task_id, source, data);
 
 	if (!event)
 		return NULL;
@@ -502,32 +501,32 @@ struct state_event *agent_context_apply_state_event(struct agent_context *self,
 	 * rejected event is never traced or persisted as if it had happened.
 	 */
 
-	if (working_state_apply(state, event) < 0)
+	if (state->apply(event) < 0)
 		return NULL;
 
 	fields.status = EVENT_STATUS_OK;
 	fields.action_id = spv_as_str(spv_get(data, "action_id"));
 	fields.metadata = spv_dict_of(
-		"state_event_type", spv_str(state_event_type_str(event_type)),
+		"state_event_type", spv_str(StateEvent::type_str(event_type)),
 		"source", spv_str(state_source_str(source)),
 		"current_round", spv_int(state->current_round),
 		"action_count", spv_int((int64_t)state->actions->len),
 		"unresolved_failure_count",
-		spv_int((int64_t)working_state_unresolved_failures(state)->len),
+		spv_int((int64_t)state->unresolved_failures()->len),
 		"modified_file_count",
-		spv_int((int64_t)sp_set_len(
-			sp_set_union(state->modified_files, state->created_files))),
+		spv_int((int64_t)Set::len(
+			state->modified_files->union_(state->created_files))),
 		"terminal_status", spv_str(terminal_status_str(state->terminal_status)),
 		"raw_content_recorded", spv_bool(false), NULL);
-	trace_emitter_emit(self->trace, EVENT_TYPE_WORKING_STATE_UPDATED, task_id, &fields);
+	this->trace->emit(EVENT_TYPE_WORKING_STATE_UPDATED, task_id, &fields);
 
-	if (self->session) {
+	if (this->session) {
 		sp_val *payload = spv_dict_of(
 			"state_event_id", spv_str(event->event_id),
-			"state_event_type", spv_str(state_event_type_str(event_type)),
-			"state_event", state_event_to_val(event), NULL);
+			"state_event_type", spv_str(StateEvent::type_str(event_type)),
+			"state_event", event->to_val(), NULL);
 
-		if (!session_handle_append(self->session,
+		if (!this->session->append(
 					   SESSION_EVENT_TYPE_WORKING_STATE_TRANSITION, task_id,
 					   payload))
 			return NULL;
@@ -542,41 +541,39 @@ struct state_event *agent_context_apply_state_event(struct agent_context *self,
  * A rollback that did not fully succeed is recorded as a failed action, and
  * the outcome is persisted in the session.
  *
- * @param self  Context whose checkpoint is rolled back.
  * @return What the rollback did; NULL with a pending error on failure.
  * @exception RuntimeError when the task has no active checkpoint.
  */
 
-struct rollback_result *agent_context_rollback_checkpoint(struct agent_context *self)
+RollbackResult *AgentContext::rollback_checkpoint()
 {
-	const char *task_id = agent_context_task_id(self);
+	const char *task_id = this->task_id();
 	struct trace_fields fields = { 0 };
-	struct rollback_result *result;
+	RollbackResult *result;
 	const char *action_id;
 	sp_val *path_results;
 	size_t i;
 
-	if (!self->checkpoint_manager || !self->checkpoint)
-		return static_cast<struct rollback_result*>(sp_raise(&RuntimeError, "no active task checkpoint"));
+	if (!this->checkpoint_manager || !this->checkpoint)
+		return static_cast<RollbackResult*>(sp_raise(&RuntimeError, "no active task checkpoint"));
 
 	action_id = tracing_new_action_id("rollback");
 
-	fields.session_id = agent_context_session_id(self);
+	fields.session_id = this->session_id();
 	fields.status = EVENT_STATUS_STARTED;
 	fields.action_id = action_id;
-	fields.metadata = spv_dict_of("checkpoint_id", spv_str(self->checkpoint->checkpoint_id),
+	fields.metadata = spv_dict_of("checkpoint_id", spv_str(this->checkpoint->checkpoint_id),
 				      NULL);
-	trace_emitter_emit(self->trace, EVENT_TYPE_ROLLBACK_STARTED, task_id, &fields);
+	this->trace->emit(EVENT_TYPE_ROLLBACK_STARTED, task_id, &fields);
 
-	result = checkpoint_manager_rollback(self->checkpoint_manager, self->checkpoint, true);
+	result = this->checkpoint_manager->rollback(this->checkpoint, true);
 
 	if (!result)
 		return NULL;
 
-	if (!agent_context_apply_state_event(
-		    self, STATE_EVENT_TYPE_CHECKPOINT_STATUS_UPDATED, STATE_SOURCE_HARNESS,
-		    spv_dict_of("checkpoint_id", spv_str(self->checkpoint->checkpoint_id),
-				"status", spv_str(checkpoint_status_str(self->checkpoint->status)),
+	if (!this->apply_state_event(STATE_EVENT_TYPE_CHECKPOINT_STATUS_UPDATED, STATE_SOURCE_HARNESS,
+		    spv_dict_of("checkpoint_id", spv_str(this->checkpoint->checkpoint_id),
+				"status", spv_str(Checkpoint::status_str(this->checkpoint->status)),
 				NULL)))
 		return NULL;
 
@@ -591,31 +588,30 @@ struct rollback_result *agent_context_rollback_checkpoint(struct agent_context *
 						     ? FAILURE_KIND_CHECKPOINT_CONFLICT
 						     : FAILURE_KIND_RUNTIME_ERROR;
 
-		if (!agent_context_apply_state_event(
-			    self, STATE_EVENT_TYPE_ACTION_FAILED, STATE_SOURCE_HARNESS,
+		if (!this->apply_state_event(STATE_EVENT_TYPE_ACTION_FAILED, STATE_SOURCE_HARNESS,
 			    spv_dict_of("action_id", spv_str(action_id),
 					"kind", spv_str(action_kind_str(ACTION_KIND_TOOL)),
 					"name", spv_str("checkpoint_rollback"),
 					"observed_status", spv_str("failed"),
-					"category", spv_str(failure_kind_str(category)),
+					"category", spv_str(Failure::kind_str(category)),
 					"summary",
 					spv_str(sp_fmt("checkpoint rollback %s",
 						       rollback_status_str(result->status))),
 					"round_number",
-					spv_int(self->working_state->current_round), NULL)))
+					spv_int(this->working_state->current_round), NULL)))
 			return NULL;
 	}
 
 	fields = (struct trace_fields){ 0 };
-	fields.session_id = agent_context_session_id(self);
+	fields.session_id = this->session_id();
 	fields.status = result->status == ROLLBACK_STATUS_SUCCESS ? EVENT_STATUS_OK
 								   : EVENT_STATUS_FAILED;
 	fields.action_id = action_id;
 	fields.metadata = spv_dict_of(
-		"checkpoint_id", spv_str(self->checkpoint->checkpoint_id),
+		"checkpoint_id", spv_str(this->checkpoint->checkpoint_id),
 		"rollback_status", spv_str(rollback_status_str(result->status)),
 		"path_count", spv_int(result->paths ? (int64_t)result->paths->len : 0), NULL);
-	trace_emitter_emit(self->trace,
+	this->trace->emit(
 			   result->status == ROLLBACK_STATUS_CONFLICT ? EVENT_TYPE_ROLLBACK_CONFLICT
 								       : EVENT_TYPE_ROLLBACK_FINISHED,
 			   task_id, &fields);
@@ -623,15 +619,15 @@ struct rollback_result *agent_context_rollback_checkpoint(struct agent_context *
 	path_results = spv_list();
 
 	for (i = 0; result->paths && i < result->paths->len; i++) {
-		struct path_rollback_result *item =
-			SP_VEC_AT(struct path_rollback_result, result->paths, i);
+		PathRollbackResult *item =
+			SP_VEC_AT(PathRollbackResult, result->paths, i);
 
 		spv_append(path_results, spv_str(path_rollback_status_str(item->status)));
 	}
 
 	if (recording_mixin_persist_session(
-		    self, SESSION_EVENT_TYPE_ROLLBACK_RECORDED,
-		    spv_dict_of("checkpoint_id", spv_str(self->checkpoint->checkpoint_id),
+		    this, SESSION_EVENT_TYPE_ROLLBACK_RECORDED,
+		    spv_dict_of("checkpoint_id", spv_str(this->checkpoint->checkpoint_id),
 				"status", spv_str(rollback_status_str(result->status)),
 				"path_results", path_results, NULL),
 		    NULL, NULL) < 0)
@@ -646,18 +642,18 @@ struct rollback_result *agent_context_rollback_checkpoint(struct agent_context *
  * @return A fresh result; the caller fills the members that have no default.
  */
 
-struct agent_result *agent_result_new(void)
+AgentResult *AgentResult::create()
 {
-	struct agent_result *self = SP_NEW(struct agent_result);
+	AgentResult *self = SP_NEW(AgentResult);
 
 	self->task_id = "";
 	self->final_response = "";
-	self->conversation = sp_vec_new();
-	self->transcript = sp_strv_new();
-	self->tool_log = sp_strv_new();
+	self->conversation = Vec::create();
+	self->transcript = Strv::create();
+	self->tool_log = Strv::create();
 	self->trajectory = spv_list();
 	self->execution_cache = spv_dict();
-	self->changed_paths = sp_strv_new();
+	self->changed_paths = Strv::create();
 
 	return self;
 }

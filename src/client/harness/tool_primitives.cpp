@@ -202,15 +202,15 @@ bool network_backend_parse(const char *value, enum network_backend *backend)
  * @return The policy.
  */
 
-struct capability_policy *capability_policy_new(const struct sp_set *safe,
-						const struct sp_set *ask,
-						const struct sp_set *auto_)
+CapabilityPolicy *CapabilityPolicy::create(const Set *safe,
+						   const Set *ask,
+						   const Set *auto_)
 {
-	struct capability_policy *self = SP_NEW(struct capability_policy);
+	CapabilityPolicy *self = SP_NEW(CapabilityPolicy);
 
-	self->safe = safe ? sp_set_copy(safe) : sp_set_new();
-	self->ask = ask ? sp_set_copy(ask) : sp_set_new();
-	self->auto_ = auto_ ? sp_set_copy(auto_) : sp_set_new();
+	self->safe = safe ? safe->copy() : Set::create();
+	self->ask = ask ? ask->copy() : Set::create();
+	self->auto_ = auto_ ? auto_->copy() : Set::create();
 
 	return self;
 }
@@ -218,21 +218,19 @@ struct capability_policy *capability_policy_new(const struct sp_set *safe,
 /**
  * @brief Gives the capabilities a mode grants.
  *
- * @param self  Policy.
  * @param mode  Mode asked about.
  * @return The policy's own set for that mode: do not modify it.
  */
 
-struct sp_set *capability_policy_for_mode(const struct capability_policy *self,
-					  enum execution_mode mode)
+Set *CapabilityPolicy::for_mode(enum execution_mode mode) const
 {
 	if (mode == EXECUTION_MODE_SAFE)
-		return self->safe;
+		return this->safe;
 
 	if (mode == EXECUTION_MODE_ASK)
-		return self->ask;
+		return this->ask;
 
-	return self->auto_;
+	return this->auto_;
 }
 
 /**
@@ -242,22 +240,21 @@ struct sp_set *capability_policy_for_mode(const struct capability_policy *self,
  * work over: a session with no network must not publish a branch, verify a
  * remote's main or merge either.
  *
- * @param self  Policy.
  * @return A new policy; @p self is left as it was.
  */
 
-struct capability_policy *capability_policy_without_network(const struct capability_policy *self)
+CapabilityPolicy *CapabilityPolicy::without_network() const
 {
-	const struct sp_set *dropped = sp_set_of(
+	const Set *dropped = Set::of(
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_NETWORK),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_FETCH_VERIFY),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE), NULL);
-	struct capability_policy *out = SP_NEW(struct capability_policy);
+	CapabilityPolicy *out = SP_NEW(CapabilityPolicy);
 
-	out->safe = sp_set_difference(self->safe, dropped);
-	out->ask = sp_set_difference(self->ask, dropped);
-	out->auto_ = sp_set_difference(self->auto_, dropped);
+	out->safe = this->safe->difference(dropped);
+	out->ask = this->ask->difference(dropped);
+	out->auto_ = this->auto_->difference(dropped);
 
 	return out;
 }
@@ -273,12 +270,12 @@ struct capability_policy *capability_policy_without_network(const struct capabil
  * @return The shared default policy: do not modify it.
  */
 
-const struct capability_policy *tool_primitives_default_capability_policy(void)
+const CapabilityPolicy *tool_primitives_default_capability_policy(void)
 {
-	static const struct capability_policy *policy;
+	static const CapabilityPolicy *policy;
 
 	if (!policy) {
-		struct capability_policy *built = SP_NEW(struct capability_policy);
+		CapabilityPolicy *built = SP_NEW(CapabilityPolicy);
 
 		/*
 		 * SAFE grants shell:complex because what makes SAFE safe is the
@@ -286,14 +283,14 @@ const struct capability_policy *tool_primitives_default_capability_policy(void)
 		 * is mounted read-only, so a pipeline cannot write.
 		 */
 
-		built->safe = sp_set_of("filesystem:read", "host:read", "shell:complex", NULL);
-		built->ask = sp_set_of("filesystem:read", "host:read", "workspace:write",
+		built->safe = Set::of("filesystem:read", "host:read", "shell:complex", NULL);
+		built->ask = Set::of("filesystem:read", "host:read", "workspace:write",
 				       "shell:complex", "network", "git:publish",
 				       "git:fetch-verify", "gitlab:merge", NULL);
 
 		/* AUTO is ASK without the prompt, so it cannot grant less than ASK. */
 
-		built->auto_ = sp_set_of("filesystem:read", "host:read", "workspace:write",
+		built->auto_ = Set::of("filesystem:read", "host:read", "workspace:write",
 					 "shell:complex", "network", "git:publish",
 					 "git:fetch-verify", "gitlab:merge", NULL);
 		policy = built;
@@ -308,21 +305,21 @@ const struct capability_policy *tool_primitives_default_capability_policy(void)
  * The other fields start as: empty stdout and stderr, no exit code, no
  * changed path. Set them directly.
  *
- * @param status   One of the statuses of struct tool_result.
+ * @param status   One of the statuses of ToolResult.
  * @param summary  One-line account of the outcome; NULL reads as "".
  * @return The result.
  */
 
-struct tool_result *tool_result_new(const char *status, const char *summary)
+ToolResult *ToolResult::create(const char *status, const char *summary)
 {
-	struct tool_result *self = SP_NEW(struct tool_result);
+	ToolResult *self = SP_NEW(ToolResult);
 
 	self->status = status;
 	self->summary = sp_or(summary, "");
 	self->stdout = "";
 	self->stderr = "";
 	self->exit_code = NULL;
-	self->changed_paths = sp_strv_new();
+	self->changed_paths = Strv::create();
 
 	return self;
 }
@@ -330,13 +327,12 @@ struct tool_result *tool_result_new(const char *status, const char *summary)
 /**
  * @brief Tells whether the operation succeeded.
  *
- * @param self  Result.
  * @return true when the status is "ok".
  */
 
-bool tool_result_ok(const struct tool_result *self)
+bool ToolResult::ok() const
 {
-	return sp_streq(self->status, "ok");
+	return sp_streq(this->status, "ok");
 }
 
 /**
@@ -346,32 +342,31 @@ bool tool_result_ok(const struct tool_result *self)
  * "ERROR: summary", then stdout, stderr and "(exit N)" for a non-zero exit
  * code, each on its own line when present.
  *
- * @param self  Result.
  * @return The text.
  */
 
-char *tool_result_to_legacy_text(const struct tool_result *self)
+char *ToolResult::to_legacy_text() const
 {
-	struct sp_strv *pieces = sp_strv_new();
+	Strv *pieces = Strv::create();
 	const char *prefix;
 
-	if (sp_streq(self->status, "ok"))
+	if (sp_streq(this->status, "ok"))
 		prefix = "OK";
-	else if (sp_streq(self->status, "cancelled"))
+	else if (sp_streq(this->status, "cancelled"))
 		return sp_strdup("CANCELLED");
 	else
 		prefix = "ERROR";
 
-	sp_strv_push(pieces, sp_fmt("%s: %s", prefix, self->summary));
+	pieces->push(sp_fmt("%s: %s", prefix, this->summary));
 
-	if (!sp_empty(self->stdout))
-		sp_strv_push(pieces, self->stdout);
+	if (!sp_empty(this->stdout))
+		pieces->push(this->stdout);
 
-	if (!sp_empty(self->stderr))
-		sp_strv_push(pieces, self->stderr);
+	if (!sp_empty(this->stderr))
+		pieces->push(this->stderr);
 
-	if (self->exit_code && !spv_eq(self->exit_code, spv_int(0)))
-		sp_strv_push(pieces, sp_fmt("(exit %s)", spv_to_str(self->exit_code)));
+	if (this->exit_code && !spv_eq(this->exit_code, spv_int(0)))
+		pieces->push(sp_fmt("(exit %s)", spv_to_str(this->exit_code)));
 
 	return sp_join("\n", pieces);
 }
@@ -426,8 +421,8 @@ char *tool_primitives_decode_command_output(const uint8_t *data, size_t len)
  *         the command.
  */
 
-struct sp_strv *tool_primitives_shell_argv(const char *command, bool login)
+Strv *tool_primitives_shell_argv(const char *command, bool login)
 {
-	return sp_strv_of(tool_primitives_shell_binary(), login ? "-lc" : "-c",
+	return Strv::of(tool_primitives_shell_binary(), login ? "-lc" : "-c",
 			  sp_cat(TOOL_PRIMITIVES_PIPEFAIL_PRELUDE, command, NULL), NULL);
 }

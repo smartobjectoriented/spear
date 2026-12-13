@@ -24,8 +24,8 @@
 
 #include <client/runtime/budgets.h>
 
-struct model_backend;
-struct budget_manager;
+class ModelBackend;
+class BudgetManager;
 
 /**
  * @brief System prompt of the one-word WRITE / ASK classification.
@@ -63,7 +63,7 @@ char *request_intent_without_noun_uses(const char *text);
  * @return The stripped sentences, without those made of punctuation only.
  */
 
-struct sp_strv *request_intent_sentences(const char *text);
+Strv *request_intent_sentences(const char *text);
 
 /**
  * @brief Tells whether the message accepts what the previous answer proposed.
@@ -91,7 +91,7 @@ bool request_intent_follow_up(const char *text);
  * @return "write", "advisory" or "unknown".
  */
 
-const char *request_intent_mutation_intent(const char *text, const struct sp_re *write_pattern,
+const char *request_intent_mutation_intent(const char *text, const Re *write_pattern,
 					   bool answered);
 
 /**
@@ -102,7 +102,7 @@ const char *request_intent_mutation_intent(const char *text, const struct sp_re 
  * @return true when request_intent_mutation_intent() reads "advisory".
  */
 
-bool request_intent_advisory(const char *text, const struct sp_re *write_pattern);
+bool request_intent_advisory(const char *text, const Re *write_pattern);
 
 /**
  * @brief Tells whether an answer preceded the operator's latest message.
@@ -110,13 +110,13 @@ bool request_intent_advisory(const char *text, const struct sp_re *write_pattern
  * Tool results and harness nudges travel as user messages too; only text the
  * operator wrote is a turn of theirs.
  *
- * @param conversation  Vector of `struct conversation_message *`; NULL reads
+ * @param conversation  Vector of `ConversationMessage *`; NULL reads
  *                      as empty.
  * @return true when an assistant message sits between the operator's last two
  *         messages, or before the only one.
  */
 
-bool request_intent_answered(const struct sp_vec *conversation);
+bool request_intent_answered(const Vec *conversation);
 
 /**
  * @brief Asks the model whether this message asks for the code to change.
@@ -137,8 +137,8 @@ bool request_intent_answered(const struct sp_vec *conversation);
  * @exception KeyboardInterrupt when the call was interrupted.
  */
 
-sp_val *request_intent_judge(struct model_backend *backend, const char *question,
-			     struct budget_manager *budget_manager, enum budget_kind budget_kind);
+sp_val *request_intent_judge(ModelBackend *backend, const char *question,
+			     BudgetManager *budget_manager, enum budget_kind budget_kind);
 
 /**
  * @brief Raises the pattern's floor by the model's reading.

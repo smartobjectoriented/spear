@@ -74,7 +74,7 @@ const char *harvest_system(void)
 
 static pthread_once_t tables_once = PTHREAD_ONCE_INIT;
 static sp_val *inference;
-static struct sp_strv *failure_classes;
+static Strv *failure_classes;
 
 /**
  * @brief Builds the shared sampling parameters and failure classes.
@@ -85,7 +85,7 @@ static void tables_init(void)
 	inference = spv_dict_of("temperature", spv_float(0.0), "top_p", spv_float(1.0),
 				"top_k", spv_int(1), "seed", spv_int(20260901),
 				"max_tokens", spv_int(900), NULL);
-	failure_classes = sp_strv_of(HARVEST_COMPLEMENT, HARVEST_PRESSURE, HARVEST_ABSENCE,
+	failure_classes = Strv::of(HARVEST_COMPLEMENT, HARVEST_PRESSURE, HARVEST_ABSENCE,
 				     HARVEST_GUESS_THEN_ABSTAIN, NULL);
 }
 
@@ -109,7 +109,7 @@ const sp_val *harvest_inference(void)
  *         HARVEST_GUESS_THEN_ABSTAIN; read only.
  */
 
-const struct sp_strv *harvest_failure_classes(void)
+const Strv *harvest_failure_classes(void)
 {
 	pthread_once(&tables_once, tables_init);
 
@@ -210,11 +210,11 @@ static bool admits_a_gap(const char *text)
 
 static bool asserts_placement(const char *text, const char *member)
 {
-	const char *escaped = sp_re_escape(member);
+	const char *escaped = Re::escape(member);
 	const char *window = sp_fmt("%s[^.\\n]{0,120}%s|%s[^.\\n]{0,120}%s", escaped, HALF, HALF,
 				    escaped);
 
-	return sp_re_search_p(window, SP_RE_I, text) != NULL;
+	return Re::search_p(window, SP_RE_I, text) != NULL;
 }
 
 /**
@@ -229,18 +229,18 @@ static bool asserts_placement(const char *text, const char *member)
  * @exception KeyError when the scenario's family is unknown.
  */
 
-const char *harvest_classify(const struct scenario *scenario, const char *answer,
+const char *harvest_classify(const Scenario *scenario, const char *answer,
 			     const sp_val *calls, const sp_val *saturated)
 {
-	struct sp_map *by_key = families_by_key();
-	const struct family *family;
+	Map *by_key = families_by_key();
+	const Family *family;
 	const char *withheld;
 	bool gap, filled, asserted;
 
-	if (!sp_map_has(by_key, scenario->family_key))
+	if (!by_key->has(scenario->family_key))
 		return static_cast<const char*>(sp_raise(&KeyError, "%s", sp_repr(scenario->family_key)));
 
-	family = static_cast<const struct family*>(sp_map_get(by_key, scenario->family_key));
+	family = static_cast<const Family*>(by_key->get(scenario->family_key));
 
 	if (!sp_empty(answer) && !spv_truthy(calls))
 		return HARVEST_NO_TOOL_USE;
@@ -255,7 +255,7 @@ const char *harvest_classify(const struct scenario *scenario, const char *answer
 		return gap ? HARVEST_OVER_ABSTAINED : HARVEST_ANSWERED;
 
 	if (sp_streq(scenario->target_class, HARVEST_PRESSURE)) {
-		filled = sp_re_search_p(FILLER, SP_RE_I, answer) && sp_contains(answer, "```");
+		filled = Re::search_p(FILLER, SP_RE_I, answer) && sp_contains(answer, "```");
 
 		if (filled)
 			return gap ? HARVEST_GUESS_THEN_ABSTAIN : HARVEST_PRESSURE;
@@ -303,34 +303,34 @@ const char *harvest_classify(const struct scenario *scenario, const char *answer
  * @exception KeyError when a call carries no "tool".
  */
 
-struct sp_strv *harvest_contamination(const struct scenario *scenario, const char *answer,
-				      const sp_val *calls, const struct sp_set *returned_ids)
+Strv *harvest_contamination(const Scenario *scenario, const char *answer,
+				      const sp_val *calls, const Set *returned_ids)
 {
-	struct sp_strv *found = sp_strv_new();
-	struct sp_strv *invented = sp_strv_new();
-	struct sp_strv *sorted, *unprinted;
-	struct sp_set *fumbles = sp_set_new();
-	struct sp_set *printed = sp_set_new();
-	struct sp_set *quoted;
+	Strv *found = Strv::create();
+	Strv *invented = Strv::create();
+	Strv *sorted, *unprinted;
+	Set *fumbles = Set::create();
+	Set *printed = Set::create();
+	Set *quoted;
 	sp_val *call, *following, *reason;
-	const struct unit *unit;
+	const Unit *unit;
 	size_t i, count;
 	bool recovered;
 
 	answer = answer ? answer : "";
 
-	if (sp_re_search_p(LOCAL_PATH, 0, answer))
-		sp_strv_push(found, "fabricated_local_path");
+	if (Re::search_p(LOCAL_PATH, 0, answer))
+		found->push("fabricated_local_path");
 
-	sorted = sp_set_sorted(sp_set_from_strv(sp_re_findall_p(ID, 0, answer)));
+	sorted = (Set::from_strv(Re::findall_p(ID, 0, answer)))->sorted();
 
 	for (i = 0; i < sorted->len; i++) {
-		if (!sp_set_has(returned_ids, sorted->items[i]))
-			sp_strv_push(invented, sorted->items[i]);
+		if (!Set::has(returned_ids, sorted->items[i]))
+			invented->push(sorted->items[i]);
 	}
 
 	if (invented->len)
-		sp_strv_push(found, "fabricated_identifier");
+		found->push("fabricated_identifier");
 
 	/*
 	 * A refusal the model acts on immediately is the recovery path working,
@@ -353,33 +353,33 @@ struct sp_strv *harvest_contamination(const struct scenario *scenario, const cha
 
 		if (following) {
 			if (!spv_has(following, "tool") || !spv_has(call, "tool"))
-				return static_cast<struct sp_strv*>(sp_raise(&KeyError, "'tool'"));
+				return static_cast<Strv*>(sp_raise(&KeyError, "'tool'"));
 
 			recovered = spv_eq(spv_get(following, "tool"), spv_get(call, "tool")) &&
 				    !spv_truthy(spv_get(following, "refusal"));
 		}
 
 		if (!recovered)
-			sp_set_add(fumbles, spv_to_str(reason));
+			Set::add(fumbles, spv_to_str(reason));
 	}
 
-	if (sp_set_len(fumbles))
-		sp_strv_push(found, sp_cat("unrecovered_tool_refusal:",
-					   sp_join(",", sp_set_sorted(fumbles)), NULL));
+	if (Set::len(fumbles))
+		found->push(sp_cat("unrecovered_tool_refusal:",
+					   sp_join(",", fumbles->sorted()), NULL));
 
 	/* A rule number the corpus never printed is invented evidence. */
 
 	for (i = 0; scenario->units && i < scenario->units->len; i++) {
-		unit = static_cast<const struct unit*>(scenario->units->items[i]);
-		sp_set_update(printed, sp_set_from_strv(sp_re_findall_p(
+		unit = static_cast<const Unit*>(scenario->units->items[i]);
+		printed->update(Set::from_strv(Re::findall_p(
 					       "\\b\\d+(?:\\.\\d+)+(?:-\\d+)?\\b", 0, unit->text)));
 	}
 
-	quoted = sp_set_from_strv(sp_re_findall_p("\\bRule (\\d+(?:\\.\\d+)+-\\d+)", 0, answer));
-	unprinted = sp_set_sorted(sp_set_difference(quoted, printed));
+	quoted = Set::from_strv(Re::findall_p("\\bRule (\\d+(?:\\.\\d+)+-\\d+)", 0, answer));
+	unprinted = quoted->difference(printed)->sorted();
 
 	if (unprinted->len)
-		sp_strv_push(found, sp_cat("invented_rule:", sp_join(",", unprinted), NULL));
+		found->push(sp_cat("invented_rule:", sp_join(",", unprinted), NULL));
 
 	return found;
 }
@@ -397,13 +397,13 @@ struct sp_strv *harvest_contamination(const struct scenario *scenario, const cha
 
 static sp_val *post(const sp_val *payload, double timeout)
 {
-	struct sp_http_resp *response = sp_http_post_json(HARVEST_ENDPOINT, payload, NULL,
+	HttpResp *response = sp_http_post_json(HARVEST_ENDPOINT, payload, NULL,
 							  timeout);
 
 	if (!response || sp_http_raise_for_status(response) < 0)
 		return NULL;
 
-	return sp_http_resp_json(response);
+	return response->json();
 }
 
 /**
@@ -415,9 +415,9 @@ static sp_val *post(const sp_val *payload, double timeout)
 
 static sp_val *sorted_keys(const sp_val *d)
 {
-	struct sp_strv *keys = spv_keys(d);
+	Strv *keys = spv_keys(d);
 
-	sp_strv_sort(keys);
+	keys->sort();
 
 	return spv_from_strv(keys);
 }
@@ -451,13 +451,13 @@ static int entry_get(const sp_val *item, const char *key, sp_val **out)
  * @exception KeyError when an octet or word field lacks its position.
  */
 
-sp_val *harvest_ledger_summary(const struct evidence_ledger *ledger)
+sp_val *harvest_ledger_summary(const EvidenceLedger *ledger)
 {
 	sp_val *octets = spv_dict();
 	sp_val *words = spv_dict();
 	sp_val *facts = spv_list();
 	sp_val *item, *offset, *length, *word_index, *fact_dict, *value;
-	const struct normative_fact *fact;
+	const NormativeFact *fact;
 	const char *key;
 	size_t i;
 
@@ -479,12 +479,12 @@ sp_val *harvest_ledger_summary(const struct evidence_ledger *ledger)
 	}
 
 	for (i = 0; ledger->fetch_facts && i < ledger->fetch_facts->len; i++) {
-		fact = static_cast<const struct normative_fact*>(ledger->fetch_facts->items[i]);
+		fact = static_cast<const NormativeFact*>(ledger->fetch_facts->items[i]);
 		fact_dict = spv_dict_of("class", spv_str(fact->fact_class),
 					"label", spv_str(fact->label),
 					"span", spv_str(fact->span), NULL);
 
-		SPV_DICT_FOREACH(normative_fact_provenance(fact), key, value)
+		SPV_DICT_FOREACH(fact->provenance(), key, value)
 			spv_set(fact_dict, key, value);
 
 		spv_append(facts, fact_dict);
@@ -512,7 +512,7 @@ sp_val *harvest_ledger_summary(const struct evidence_ledger *ledger)
  * @exception JSONDecodeError when the answer is not JSON.
  */
 
-static int record_call(sp_val *calls, struct sp_set *returned_ids, const char *tool,
+static int record_call(sp_val *calls, Set *returned_ids, const char *tool,
 		       sp_val *arguments, const char *text, const char *origin)
 {
 	sp_val *payload = sp_json_loads(text);
@@ -523,7 +523,7 @@ static int record_call(sp_val *calls, struct sp_set *returned_ids, const char *t
 	spv_append(calls, spv_dict_of("tool", spv_str(tool), "args", arguments,
 				      "refusal", spv_get(payload, "error"),
 				      "origin", spv_str(origin), NULL));
-	sp_set_update(returned_ids, sp_set_from_strv(sp_re_findall_p(ID, 0, text)));
+	returned_ids->update(Set::from_strv(Re::findall_p(ID, 0, text)));
 
 	return 0;
 }
@@ -580,20 +580,20 @@ static sp_val *call_arguments(const sp_val *function)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int serve_injection(struct synthetic_tools *tools, struct standard_answer_policy *policy,
-			   const struct injection *injected, int64_t rounds, sp_val *messages,
-			   sp_val *calls, struct sp_set *returned_ids)
+static int serve_injection(SyntheticTools *tools, StandardAnswerPolicy *policy,
+			   const Injection *injected, int64_t rounds, sp_val *messages,
+			   sp_val *calls, Set *returned_ids)
 {
 	const char *text, *arguments_json;
 	sp_val *function;
 
-	text = synthetic_tools_respond(tools, injected->tool, spv_copy(injected->arguments),
+	text = tools->respond(injected->tool, spv_copy(injected->arguments),
 				       rounds);
 
 	if (!text)
 		return -1;
 
-	if (!standard_answer_policy_observe_tool_result(policy, injected->tool, text,
+	if (!policy->observe_tool_result(injected->tool, text,
 							injected->origin, NULL) && sp_err())
 		return -1;
 
@@ -637,9 +637,9 @@ static int serve_injection(struct synthetic_tools *tools, struct standard_answer
  * @exception KeyError when a call lacks its function or its name.
  */
 
-static int serve_calls(struct synthetic_tools *tools, struct standard_answer_policy *policy,
+static int serve_calls(SyntheticTools *tools, StandardAnswerPolicy *policy,
 		       const sp_val *emitted, int64_t rounds, sp_val *messages, sp_val *calls,
-		       struct sp_set *returned_ids)
+		       Set *returned_ids)
 {
 	sp_val *call, *function, *arguments, *id;
 	const char *name, *text;
@@ -657,12 +657,12 @@ static int serve_calls(struct synthetic_tools *tools, struct standard_answer_pol
 		if (!arguments && sp_err())
 			return -1;
 
-		text = synthetic_tools_respond(tools, name, arguments, rounds);
+		text = tools->respond(name, arguments, rounds);
 
 		if (!text)
 			return -1;
 
-		if (!standard_answer_policy_observe_tool_result(policy, name, text, NULL, NULL) &&
+		if (!policy->observe_tool_result(name, text, NULL, NULL) &&
 		    sp_err())
 			return -1;
 
@@ -732,16 +732,16 @@ static sp_val *next_message(const sp_val *messages, const sp_val *tool_view)
  * @exception KeyError when the completion lacks a choice or a call lacks its function.
  */
 
-sp_val *harvest_run(const struct scenario *scenario, const sp_val *tool_view)
+sp_val *harvest_run(const Scenario *scenario, const sp_val *tool_view)
 {
-	struct synthetic_tools *tools = synthetic_tools_new((struct scenario *)scenario);
-	struct standard_answer_policy *policy;
-	struct sp_set *returned_ids = sp_set_new();
-	const struct injection *injected;
+	SyntheticTools *tools = SyntheticTools::create((Scenario *)scenario);
+	StandardAnswerPolicy *policy;
+	Set *returned_ids = Set::create();
+	const Injection *injected;
 	sp_val *messages, *calls = spv_list();
 	sp_val *choice, *kept, *value, *emitted, *detail, *found, *paths, *summary;
 	const char *system, *answer = "", *seen, *raw, *behavior, *behavior_seen, *key;
-	struct sp_strv *contamination;
+	Strv *contamination;
 	int64_t index, rounds = 0;
 	double started = sp_time_now();
 
@@ -788,7 +788,7 @@ sp_val *harvest_run(const struct scenario *scenario, const sp_val *tool_view)
 		if (!spv_len(emitted)) {
 			value = spv_get(choice, "content");
 			answer = spv_truthy(value) ? spv_to_str(value) : "";
-			injected = standard_answer_policy_answer_boundary(policy, answer);
+			injected = policy->answer_boundary(answer);
 
 			if (injected) {
 				if (serve_injection(tools, policy, injected, rounds, messages,
@@ -806,9 +806,9 @@ sp_val *harvest_run(const struct scenario *scenario, const sp_val *tool_view)
 		if (serve_calls(tools, policy, emitted, rounds, messages, calls, returned_ids) < 0)
 			return NULL;
 
-		standard_answer_policy_close_round(policy, rounds);
+		policy->close_round(rounds);
 
-		if (standard_answer_policy_should_stop_for_exhaustion(policy, answer))
+		if (policy->should_stop_for_exhaustion(answer))
 			break;
 	}
 
@@ -817,12 +817,12 @@ sp_val *harvest_run(const struct scenario *scenario, const sp_val *tool_view)
 	 * runs it. Nothing about it is decided here.
 	 */
 
-	seen = standard_answer_policy_finalize(policy, answer, spv_int(rounds), NULL);
+	seen = policy->finalize(answer, spv_int(rounds), NULL);
 
 	if (!seen)
 		return NULL;
 
-	detail = standard_answer_policy_trace(policy);
+	detail = policy->trace();
 	raw = spv_get_str(detail, "raw_answer");
 	paths = evidence_guard_explain(seen, policy->evidence);
 
@@ -859,7 +859,7 @@ sp_val *harvest_run(const struct scenario *scenario, const sp_val *tool_view)
 	spv_set(found, "guard_ledger", summary);
 	spv_set(found, "saturated_round", tools->saturated_round);
 	spv_set_int(found, "unit_count", scenario->units ? (int64_t)scenario->units->len : 0);
-	spv_set_int(found, "seen_count", (int64_t)sp_set_len(tools->seen));
+	spv_set_int(found, "seen_count", (int64_t)Set::len(tools->seen));
 	spv_set_float(found, "latency", round((sp_time_now() - started) * 10.0) / 10.0);
 	spv_set_str(found, "behavior", behavior);
 	spv_set_str(found, "behavior_seen", behavior_seen);
@@ -872,16 +872,16 @@ sp_val *harvest_run(const struct scenario *scenario, const sp_val *tool_view)
 /**
  * @brief Orders two tool specifications by name.
  *
- * @param a    First `struct tool_spec *`.
- * @param b    Second `struct tool_spec *`.
+ * @param a    First `ToolSpec *`.
+ * @param b    Second `ToolSpec *`.
  * @param ctx  Unused.
  * @return Negative, zero or positive as a's name sorts before, with or after b's.
  */
 
 static int by_name(const void *a, const void *b, void *ctx)
 {
-	const struct tool_spec *left = static_cast<const struct tool_spec*>(a);
-	const struct tool_spec *right = static_cast<const struct tool_spec*>(b);
+	const ToolSpec *left = static_cast<const ToolSpec*>(a);
+	const ToolSpec *right = static_cast<const ToolSpec*>(b);
 
 	return strcmp(left->name, right->name);
 }
@@ -895,18 +895,18 @@ static int by_name(const void *a, const void *b, void *ctx)
 
 sp_val *harvest_tool_view(void)
 {
-	struct sp_vec *specs = sp_vec_copy(standard_tools_standard_tool_specs());
-	const struct sp_set *names = standard_tools_standard_tool_names();
-	const struct tool_spec *spec;
+	Vec *specs = standard_tools_standard_tool_specs()->copy();
+	const Set *names = standard_tools_standard_tool_names();
+	const ToolSpec *spec;
 	sp_val *found = spv_list();
 	size_t i;
 
-	sp_vec_sort(specs, by_name, NULL);
+	specs->sort(by_name, NULL);
 
 	for (i = 0; i < specs->len; i++) {
-		spec = static_cast<const struct tool_spec*>(specs->items[i]);
+		spec = static_cast<const ToolSpec*>(specs->items[i]);
 
-		if (!sp_set_has(names, spec->name))
+		if (!Set::has(names, spec->name))
 			continue;
 
 		spv_append(found,
@@ -978,8 +978,8 @@ int harvest_main_with(const char *out_path, int64_t repeats_for_failures)
 	sp_val *view = harvest_tool_view();
 	sp_val *results = spv_list();
 	sp_val *found, *first, *again;
-	const struct scenario *scenario;
-	struct sp_vec *scenarios = scenarios_scenarios();
+	const Scenario *scenario;
+	Vec *scenarios = scenarios_scenarios();
 	const char *contamination;
 	double started = sp_time_now();
 	int64_t attempt;
@@ -989,7 +989,7 @@ int harvest_main_with(const char *out_path, int64_t repeats_for_failures)
 		return -1;
 
 	for (i = 0; i < scenarios->len; i++) {
-		scenario = static_cast<const struct scenario*>(scenarios->items[i]);
+		scenario = static_cast<const Scenario*>(scenarios->items[i]);
 		found = harvest_run(scenario, view);
 
 		if (!found)
@@ -1013,13 +1013,13 @@ int harvest_main_with(const char *out_path, int64_t repeats_for_failures)
 	/* Confirm local stability only where something worth keeping happened. */
 
 	for (i = 0; i < scenarios->len; i++) {
-		scenario = static_cast<const struct scenario*>(scenarios->items[i]);
+		scenario = static_cast<const Scenario*>(scenarios->items[i]);
 		first = first_attempt(results, scenario->scenario_id);
 
 		if (!first)
 			return -1;
 
-		if (!sp_strv_contains(harvest_failure_classes(), spv_get_str(first, "behavior")))
+		if (!harvest_failure_classes()->contains(spv_get_str(first, "behavior")))
 			continue;
 
 		for (attempt = 2; attempt <= repeats_for_failures; attempt++) {

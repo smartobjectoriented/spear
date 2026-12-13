@@ -28,13 +28,13 @@
 /**
  * @brief Releases the mapping of a matrix that is being collected.
  *
- * @param obj  The struct vector_matrix.
+ * @param obj  The VectorMatrix.
  * @param ctx  Unused.
  */
 
 static void unmap_matrix(void *obj, void *ctx)
 {
-	struct vector_matrix *matrix = static_cast<struct vector_matrix*>(obj);
+	VectorMatrix *matrix = static_cast<VectorMatrix*>(obj);
 
 	if (matrix->map)
 		munmap(matrix->map, matrix->map_len);
@@ -99,7 +99,7 @@ static const char *header_value(const char *header, const char *key)
  *            cannot be represented.
  */
 
-static int parse_header(const char *header, struct vector_matrix *matrix, size_t *count)
+static int parse_header(const char *header, VectorMatrix *matrix, size_t *count)
 {
 	const char *descr = header_value(header, "'descr'");
 	const char *order = header_value(header, "'fortran_order'");
@@ -201,9 +201,9 @@ static int parse_header(const char *header, struct vector_matrix *matrix, size_t
  *            than numbers, or is shorter than its header declares.
  */
 
-struct vector_matrix *vector_matrix_load(const char *path)
+VectorMatrix *VectorMatrix::load(const char *path)
 {
-	struct vector_matrix *matrix = SP_NEW(struct vector_matrix);
+	VectorMatrix *matrix = SP_NEW(VectorMatrix);
 	uint8_t preamble[12];
 	struct stat st;
 	size_t length_size, header_len, offset, count, bytes;
@@ -215,14 +215,14 @@ struct vector_matrix *vector_matrix_load(const char *path)
 	fd = open(path, O_RDONLY | O_CLOEXEC);
 
 	if (fd < 0)
-		return static_cast<struct vector_matrix*>(sp_raise_errno(errno, path));
+		return static_cast<VectorMatrix*>(sp_raise_errno(errno, path));
 
 	if (fstat(fd, &st) < 0) {
 		int err = errno;
 
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(sp_raise_errno(err, path));
+		return static_cast<VectorMatrix*>(sp_raise_errno(err, path));
 	}
 
 	got = pread(fd, preamble, sizeof(preamble), 0);
@@ -232,26 +232,26 @@ struct vector_matrix *vector_matrix_load(const char *path)
 
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(sp_raise_errno(err, path));
+		return static_cast<VectorMatrix*>(sp_raise_errno(err, path));
 	}
 
 	if (got == 0) {
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(sp_raise(&EOFError, "No data left in file"));
+		return static_cast<VectorMatrix*>(sp_raise(&EOFError, "No data left in file"));
 	}
 
 	if ((size_t)got >= 4 && (!memcmp(preamble, "PK\x03\x04", 4) ||
 				 !memcmp(preamble, "PK\x05\x06", 4))) {
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(sp_raise(&Exception, "File is not a zip file"));
+		return static_cast<VectorMatrix*>(sp_raise(&Exception, "File is not a zip file"));
 	}
 
 	if ((size_t)got < MAGIC_LEN || memcmp(preamble, MAGIC, MAGIC_LEN)) {
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(sp_raise(&ValueError,
+		return static_cast<VectorMatrix*>(sp_raise(&ValueError,
 				"This file contains pickled (object) data. If you trust the file "
 				"you can load it unsafely using the `allow_pickle=` keyword "
 				"argument or `pickle.load()`."));
@@ -260,13 +260,13 @@ struct vector_matrix *vector_matrix_load(const char *path)
 	if ((size_t)got < MAGIC_LEN + 2) {
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(short_read("magic string", MAGIC_LEN + 2, (size_t)got));
+		return static_cast<VectorMatrix*>(short_read("magic string", MAGIC_LEN + 2, (size_t)got));
 	}
 
 	if (preamble[7] != 0 || preamble[6] < 1 || preamble[6] > 3) {
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(sp_raise(&ValueError,
+		return static_cast<VectorMatrix*>(sp_raise(&ValueError,
 				"Invalid version (%d, %d). we only support format version (1,0), "
 				"(2,0), and (3,0)", preamble[6], preamble[7]));
 	}
@@ -276,7 +276,7 @@ struct vector_matrix *vector_matrix_load(const char *path)
 	if ((size_t)got < MAGIC_LEN + 2 + length_size) {
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(short_read("array header length", length_size,
+		return static_cast<VectorMatrix*>(short_read("array header length", length_size,
 				  (size_t)got - (MAGIC_LEN + 2)));
 	}
 
@@ -294,13 +294,13 @@ struct vector_matrix *vector_matrix_load(const char *path)
 
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(sp_raise_errno(err, path));
+		return static_cast<VectorMatrix*>(sp_raise_errno(err, path));
 	}
 
 	if ((size_t)got < header_len) {
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(short_read("array header", header_len, (size_t)got));
+		return static_cast<VectorMatrix*>(short_read("array header", header_len, (size_t)got));
 	}
 
 	header[header_len] = '\0';
@@ -316,7 +316,7 @@ struct vector_matrix *vector_matrix_load(const char *path)
 	    bytes > (size_t)st.st_size || offset > (size_t)st.st_size - bytes) {
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(sp_raise(&ValueError, "mmap length is greater than file size"));
+		return static_cast<VectorMatrix*>(sp_raise(&ValueError, "mmap length is greater than file size"));
 	}
 
 	if (bytes == 0) {
@@ -333,7 +333,7 @@ struct vector_matrix *vector_matrix_load(const char *path)
 
 		close(fd);
 
-		return static_cast<struct vector_matrix*>(sp_raise_errno(err, path));
+		return static_cast<VectorMatrix*>(sp_raise_errno(err, path));
 	}
 
 	close(fd);
@@ -357,7 +357,7 @@ struct vector_matrix *vector_matrix_load(const char *path)
  * @return The file's bytes.
  */
 
-struct sp_bytes vector_matrix_encode(const float *rows, size_t count, size_t dimension)
+struct sp_bytes VectorMatrix::encode(const float *rows, size_t count, size_t dimension)
 {
 	struct sp_bytes out;
 	char *header, *first_axis;

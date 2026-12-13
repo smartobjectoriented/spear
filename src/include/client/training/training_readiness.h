@@ -8,10 +8,14 @@
 
 #include <common/sp.h>
 
-struct split_configuration;
-struct training_data_governance_policy;
-struct training_episode;
-struct training_store;
+class SplitConfiguration;
+class TrainingDataGovernancePolicy;
+class TrainingEpisode;
+class TrainingReadinessIndex;
+class TrainingReadinessPolicy;
+class TrainingReadinessReport;
+class TrainingStageReadiness;
+class TrainingStore;
 
 #define TRAINING_READINESS_READINESS_SCHEMA_VERSION 1
 #define TRAINING_READINESS_READINESS_POLICY_VERSION 1
@@ -82,79 +86,79 @@ training_strategy_recommendation_str(enum training_strategy_recommendation recom
  * @brief Verdict on one training stage.
  */
 
-struct training_stage_readiness {
+class TrainingStageReadiness {
+public:
 	const char *stage;           /**< "SFT", "UNPAIRED_PREFERENCE" or "PAIRED_PREFERENCE". */
 	const char *state;           /**< A readiness state value. */
 	const char *level;           /**< A readiness level value. */
-	struct sp_strv *reasons;     /**< What blocks the stage. */
-	struct sp_strv *warnings;    /**< What keeps it out of an experiment. */
+	Strv *reasons;     /**< What blocks the stage. */
+	Strv *warnings;    /**< What keeps it out of an experiment. */
 	sp_val *metrics;             /**< Dict of the figures the verdict rests on. */
+
+	/**
+	 * @brief Allocates a stage verdict with empty reasons, warnings and metrics.
+	 *
+	 * @return The new verdict.
+	 */
+
+	static TrainingStageReadiness *create();
+
+	/**
+	 * @brief Gives a stage verdict as a dict of its fields.
+	 *
+	 * @return A dict holding every field under its own name.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates a stage verdict with empty reasons, warnings and metrics.
- *
- * @return The new verdict.
- */
-
-struct training_stage_readiness *training_stage_readiness_new(void);
-
-/**
- * @brief Gives a stage verdict as a dict of its fields.
- *
- * @param self  Verdict to serialise.
- * @return A dict holding every field under its own name.
- */
-
-sp_val *training_stage_readiness_to_val(const struct training_stage_readiness *self);
 
 /**
  * @brief Readiness of the three training stages and the evidence behind it.
  */
 
-struct training_readiness_report {
+class TrainingReadinessReport {
+public:
 	int64_t schema_version;
 	int64_t policy_version;
-	struct training_stage_readiness *sft;
-	struct training_stage_readiness *unpaired_preference;
-	struct training_stage_readiness *paired_preference;
+	TrainingStageReadiness *sft;
+	TrainingStageReadiness *unpaired_preference;
+	TrainingStageReadiness *paired_preference;
 	const char *recommendation;      /**< A recommendation value. */
 	sp_val *governance;              /**< Dict: policy, origin_distribution, exclusions. */
 	sp_val *distribution;            /**< Dict of corpus distributions. */
 	sp_val *token_validation;        /**< Dict describing how lengths were checked. */
+
+	/**
+	 * @brief Allocates an empty report.
+	 *
+	 * @return The new report, with no stage and empty dicts.
+	 */
+
+	static TrainingReadinessReport *create();
+
+	/**
+	 * @brief Gives the report as the dict stored in readiness.json.
+	 *
+	 * @return A dict holding every field under its own name, stages included.
+	 */
+
+	sp_val *to_val() const;
+
+	/**
+	 * @brief Renders the report as the Markdown page shipped in a bundle.
+	 *
+	 * @return The Markdown text.
+	 */
+
+	char *to_markdown() const;
 };
-
-/**
- * @brief Allocates an empty report.
- *
- * @return The new report, with no stage and empty dicts.
- */
-
-struct training_readiness_report *training_readiness_report_new(void);
-
-/**
- * @brief Gives the report as the dict stored in readiness.json.
- *
- * @param self  Report to serialise.
- * @return A dict holding every field under its own name, stages included.
- */
-
-sp_val *training_readiness_report_to_val(const struct training_readiness_report *self);
-
-/**
- * @brief Renders the report as the Markdown page shipped in a bundle.
- *
- * @param self  Report to render.
- * @return The Markdown text.
- */
-
-char *training_readiness_report_to_markdown(const struct training_readiness_report *self);
 
 /**
  * @brief Operational thresholds; callers may set values for their experiment.
  */
 
-struct training_readiness_policy {
+class TrainingReadinessPolicy {
+public:
 	int64_t sft_smoke_train_samples;
 	int64_t sft_experiment_samples;
 	int64_t sft_experiment_split_groups;
@@ -173,47 +177,45 @@ struct training_readiness_policy {
 	double maximum_preference_class_ratio;
 	bool allow_preference_without_sft_baseline;
 	int64_t policy_version;
+
+	/**
+	 * @brief Allocates a policy with the default thresholds.
+	 *
+	 * @return The new policy.
+	 */
+
+	static TrainingReadinessPolicy *create();
+
+	/**
+	 * @brief Applies the checks a policy must pass once its fields are set.
+	 *
+	 * Call it after changing a policy, before using it.
+	 *
+	 * @return 0 when the thresholds are coherent, -1 with a pending error otherwise.
+	 * @exception ValueError when a count is negative, a rate is outside [0, 1] or
+	 *            the class ratio is below one.
+	 */
+
+	int validate() const;
+
+	/**
+	 * @brief Gives the policy as a dict of its thresholds.
+	 *
+	 * @return A dict holding every field under its own name.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates a policy with the default thresholds.
- *
- * @return The new policy.
- */
-
-struct training_readiness_policy *training_readiness_policy_new(void);
-
-/**
- * @brief Applies the checks a policy must pass once its fields are set.
- *
- * Call it after changing a policy, before using it.
- *
- * @param self  Policy to check.
- * @return 0 when the thresholds are coherent, -1 with a pending error otherwise.
- * @exception ValueError when a count is negative, a rate is outside [0, 1] or
- *            the class ratio is below one.
- */
-
-int training_readiness_policy_validate(const struct training_readiness_policy *self);
-
-/**
- * @brief Gives the policy as a dict of its thresholds.
- *
- * @param self  Policy to serialise.
- * @return A dict holding every field under its own name.
- */
-
-sp_val *training_readiness_policy_to_val(const struct training_readiness_policy *self);
 
 /**
  * @brief Judges each training stage on the data a store actually holds.
  */
 
 struct training_readiness_evaluator {
-	struct training_store *store;
-	struct training_readiness_policy *policy;
-	struct training_data_governance_policy *governance;
-	struct split_configuration *split;
+	TrainingStore *store;
+	TrainingReadinessPolicy *policy;
+	TrainingDataGovernancePolicy *governance;
+	SplitConfiguration *split;
 };
 
 /**
@@ -227,10 +229,10 @@ struct training_readiness_evaluator {
  */
 
 struct training_readiness_evaluator *
-training_readiness_evaluator_new(struct training_store *store,
-				 struct training_readiness_policy *policy,
-				 struct training_data_governance_policy *governance,
-				 struct split_configuration *split);
+training_readiness_evaluator_new(TrainingStore *store,
+				 TrainingReadinessPolicy *policy,
+				 TrainingDataGovernancePolicy *governance,
+				 SplitConfiguration *split);
 
 /**
  * @brief Builds the readiness report of the store.
@@ -247,7 +249,7 @@ training_readiness_evaluator_new(struct training_store *store,
  * @exception PreferenceDatasetError when the preference builder fails.
  */
 
-struct training_readiness_report *
+TrainingReadinessReport *
 training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 				      const sp_val *token_validation);
 
@@ -255,45 +257,43 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
  * @brief Cheap, rebuildable counters updated as episodes are sealed; never dataset truth.
  */
 
-struct training_readiness_index {
+class TrainingReadinessIndex {
+public:
 	const char *directory;       /**< root/datasets/readiness */
 	const char *path;            /**< directory/summary.json */
 	const char *checksum_path;   /**< directory/summary.sha256 */
+
+	/**
+	 * @brief Names the index of a training store; nothing is created yet.
+	 *
+	 * @param root  Root directory of the training store.
+	 * @return The new index.
+	 */
+
+	static TrainingReadinessIndex *create(const char *root);
+
+	/**
+	 * @brief Records one episode in the index and rewrites it atomically.
+	 *
+	 * @param episode  Episode just sealed.
+	 * @return 0 on success, -1 with a pending error on failure.
+	 * @exception ValueError when the existing index is corrupt or unsupported.
+	 * @exception OSError on a filesystem failure.
+	 */
+
+	int update_episode(const TrainingEpisode *episode);
+
+	/**
+	 * @brief Reads the index after verifying its checksum.
+	 *
+	 * @return The index dict (schema_version, episodes), empty when nothing was
+	 *         written yet; NULL with a pending error on failure.
+	 * @exception ValueError when the checksum disagrees or the schema is unsupported.
+	 * @exception OSError when one of the two files cannot be read.
+	 * @exception JSONDecodeError when the summary is not JSON.
+	 */
+
+	sp_val *load();
 };
-
-/**
- * @brief Names the index of a training store; nothing is created yet.
- *
- * @param root  Root directory of the training store.
- * @return The new index.
- */
-
-struct training_readiness_index *training_readiness_index_new(const char *root);
-
-/**
- * @brief Records one episode in the index and rewrites it atomically.
- *
- * @param self     Index.
- * @param episode  Episode just sealed.
- * @return 0 on success, -1 with a pending error on failure.
- * @exception ValueError when the existing index is corrupt or unsupported.
- * @exception OSError on a filesystem failure.
- */
-
-int training_readiness_index_update_episode(struct training_readiness_index *self,
-					    const struct training_episode *episode);
-
-/**
- * @brief Reads the index after verifying its checksum.
- *
- * @param self  Index.
- * @return The index dict (schema_version, episodes), empty when nothing was
- *         written yet; NULL with a pending error on failure.
- * @exception ValueError when the checksum disagrees or the schema is unsupported.
- * @exception OSError when one of the two files cannot be read.
- * @exception JSONDecodeError when the summary is not JSON.
- */
-
-sp_val *training_readiness_index_load(struct training_readiness_index *self);
 
 #endif

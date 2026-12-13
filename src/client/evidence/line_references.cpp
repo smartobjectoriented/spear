@@ -55,12 +55,12 @@ struct named_symbol {
  * @return The shared set.
  */
 
-static const struct sp_set *keywords(void)
+static const Set *keywords(void)
 {
-	static struct sp_set *words;
+	static Set *words;
 
 	if (!words)
-		words = sp_set_of("the", "and", "for", "case", "line", "lines", "file", "at", "in",
+		words = Set::of("the", "and", "for", "case", "line", "lines", "file", "at", "in",
 				  "see", "from", "with", "via", "then", "which", "calls", "call",
 				  "defined", "registered", "static", "void", "int", "return",
 				  "struct", "const", "unsigned", NULL);
@@ -76,13 +76,13 @@ static const struct sp_set *keywords(void)
  * @return The normalised paths.
  */
 
-static struct sp_set *candidates(const char *root, const struct sp_strv *tool_log)
+static Set *candidates(const char *root, const Strv *tool_log)
 {
-	struct sp_set *found = sp_set_new();
+	Set *found = Set::create();
 	size_t i, j;
 
 	for (i = 0; tool_log && i < tool_log->len; i++) {
-		struct sp_strv *tokens = sp_re_findall_p(PATH_TOKEN, 0, tool_log->items[i]);
+		Strv *tokens = Re::findall_p(PATH_TOKEN, 0, tool_log->items[i]);
 
 		for (j = 0; tokens && j < tokens->len; j++) {
 			const char *token = tokens->items[j];
@@ -91,7 +91,7 @@ static struct sp_set *candidates(const char *root, const struct sp_strv *tool_lo
 						   sp_path_join(sp_empty(root) ? "." : root, token, NULL);
 
 			if (sp_fs_is_file(path))
-				sp_set_add(found, sp_path_normpath(path));
+				Set::add(found, sp_path_normpath(path));
 		}
 	}
 
@@ -106,10 +106,10 @@ static struct sp_set *candidates(const char *root, const struct sp_strv *tool_lo
  * @return The file; NULL when none or several match.
  */
 
-static const char *resolve(const char *cited, const struct sp_set *candidates)
+static const char *resolve(const char *cited, const Set *candidates)
 {
 	const char *suffix, *match = NULL;
-	struct sp_strv *paths = sp_set_items(candidates);
+	Strv *paths = Set::items(candidates);
 	size_t count = 0, i;
 
 	cited = sp_lstrip_chars(cited, "./");
@@ -153,7 +153,7 @@ static bool code_shaped(bool quote, const char *name, bool call)
 			return true;
 	}
 
-	return sp_re_search_p("[a-z][A-Z]", 0, name) != NULL;
+	return Re::search_p("[a-z][A-Z]", 0, name) != NULL;
 }
 
 /**
@@ -164,22 +164,22 @@ static bool code_shaped(bool quote, const char *name, bool call)
  * @return The candidates (struct named_symbol *), in the order written.
  */
 
-static struct sp_vec *symbols_before(const char *text, size_t start)
+static Vec *symbols_before(const char *text, size_t start)
 {
 	char *window = sp_cpslice(sp_strndup(text, start), -80, SP_END);
-	struct sp_vec *matches = sp_re_finditer_p(SYMBOL, 0, window);
-	struct sp_vec *found = sp_vec_new();
+	Vec *matches = Re::finditer_p(SYMBOL, 0, window);
+	Vec *found = Vec::create();
 	size_t i;
 
 	for (i = 0; i < matches->len; i++) {
-		const struct sp_match *match = static_cast<const struct sp_match*>(matches->items[i]);
-		const char *opening = sp_match_group(match, 1);
-		const char *name = sp_match_group(match, 2);
-		const char *closing = sp_match_group(match, 3);
-		const char *call = sp_match_group(match, 4);
+		const Match *match = static_cast<const Match*>(matches->items[i]);
+		const char *opening = Match::group(match, 1);
+		const char *name = Match::group(match, 2);
+		const char *closing = Match::group(match, 3);
+		const char *call = Match::group(match, 4);
 		struct named_symbol *item;
 
-		if (sp_set_has(keywords(), sp_lower(name)))
+		if (Set::has(keywords(), sp_lower(name)))
 			continue;
 
 		if (!code_shaped(!sp_empty(opening) && !sp_empty(closing), name, !sp_empty(call)))
@@ -187,8 +187,8 @@ static struct sp_vec *symbols_before(const char *text, size_t start)
 
 		item = SP_NEW(struct named_symbol);
 		item->name = name;
-		item->gap = window + sp_match_end(match, 0);
-		sp_vec_push(found, item);
+		item->gap = window + Match::end(match, 0);
+		found->push(item);
 	}
 
 	return found;
@@ -197,14 +197,14 @@ static struct sp_vec *symbols_before(const char *text, size_t start)
 /**
  * @brief Gives the lines of a file, read once per check.
  *
- * @param files  Cache of the files already read (struct sp_strv * per path).
+ * @param files  Cache of the files already read (Strv * per path).
  * @param path   File to read.
  * @return Its lines; empty when it cannot be read.
  */
 
-static struct sp_strv *file_lines(struct sp_map *files, const char *path)
+static Strv *file_lines(Map *files, const char *path)
 {
-	struct sp_strv *lines = static_cast<struct sp_strv*>(sp_map_get(files, path));
+	Strv *lines = static_cast<Strv*>(files->get(path));
 	char *text;
 
 	if (lines)
@@ -216,10 +216,10 @@ static struct sp_strv *file_lines(struct sp_map *files, const char *path)
 		lines = sp_splitlines(text, false);
 	} else {
 		sp_err_clear();
-		lines = sp_strv_new();
+		lines = Strv::create();
 	}
 
-	sp_map_set(files, path, lines);
+	files->set(path, lines);
 
 	return lines;
 }
@@ -233,12 +233,12 @@ static struct sp_strv *file_lines(struct sp_map *files, const char *path)
  * @return true when it does.
  */
 
-static bool holds(const struct sp_strv *content, int64_t n, const char *name)
+static bool holds(const Strv *content, int64_t n, const char *name)
 {
 	if (n <= 0 || n > (int64_t)content->len)
 		return false;
 
-	return sp_re_search_p(sp_cat("\\b", sp_re_escape(name), "\\b", NULL), 0,
+	return Re::search_p(sp_cat("\\b", Re::escape(name), "\\b", NULL), 0,
 			      content->items[n - 1]) != NULL;
 }
 
@@ -258,34 +258,34 @@ static bool holds(const struct sp_strv *content, int64_t n, const char *name)
  */
 
 const char *line_references_check(const char *answer, const char *root,
-				  const struct sp_strv *tool_log, struct sp_vec **corrections)
+				  const Strv *tool_log, Vec **corrections)
 {
-	struct sp_set *touched = candidates(root, tool_log);
-	struct sp_vec *made = sp_vec_new();
-	struct sp_map *files = sp_map_new();
-	struct sp_buf *out = sp_buf_new();
-	struct sp_strv *notes;
-	struct sp_vec *matches;
+	Set *touched = candidates(root, tool_log);
+	Vec *made = Vec::create();
+	Map *files = Map::create();
+	Buf *out = Buf::create();
+	Strv *notes;
+	Vec *matches;
 	const char *current = NULL;
 	size_t position = 0, i, j;
 
 	if (corrections)
 		*corrections = made;
 
-	if (sp_empty(answer) || !sp_set_len(touched))
+	if (sp_empty(answer) || !Set::len(touched))
 		return answer;
 
-	matches = sp_re_finditer_p(REFERENCE, 0, answer);
+	matches = Re::finditer_p(REFERENCE, 0, answer);
 
 	for (i = 0; i < matches->len; i++) {
-		const struct sp_match *match = static_cast<const struct sp_match*>(matches->items[i]);
-		const char *cited = sp_match_named(match, "path");
+		const Match *match = static_cast<const Match*>(matches->items[i]);
+		const char *cited = Match::named(match, "path");
 		const char *path = cited ? resolve(cited, touched) : current;
 		const char *end_text, *symbol;
 		struct line_references_correction *correction;
 		struct named_symbol *last;
-		struct sp_strv *content;
-		struct sp_vec *named;
+		Strv *content;
+		Vec *named;
 		int64_t number, end, n, near = 0;
 		size_t found = 0;
 		bool right = false;
@@ -296,10 +296,10 @@ const char *line_references_check(const char *answer, const char *root,
 		if (!path)
 			continue;
 
-		number = sp_to_int(sp_match_named(match, "line"));
-		end_text = sp_match_named(match, "end");
+		number = sp_to_int(Match::named(match, "line"));
+		end_text = Match::named(match, "end");
 		end = sp_empty(end_text) ? number : sp_to_int(end_text);
-		named = symbols_before(answer, (size_t)sp_match_start(match, 0));
+		named = symbols_before(answer, (size_t)Match::start(match, 0));
 		content = file_lines(files, path);
 
 		if (!named->len || !content->len || !(number > 0 &&
@@ -325,7 +325,7 @@ const char *line_references_check(const char *answer, const char *root,
 		last = static_cast<struct named_symbol*>(named->items[named->len - 1]);
 		symbol = last->name;
 
-		if (!sp_re_fullmatch_p(BESIDE, 0, last->gap))
+		if (!Re::fullmatch_p(BESIDE, 0, last->gap))
 			continue;
 
 		for (n = number - WINDOW; n <= number + WINDOW; n++) {
@@ -340,36 +340,36 @@ const char *line_references_check(const char *answer, const char *root,
 		if (found != 1 || end != number)
 			continue;
 
-		sp_buf_addn(out, answer + position,
-			    (size_t)sp_match_start_named(match, "line") - position);
-		sp_buf_addf(out, "%lld", (long long)near);
-		position = (size_t)sp_match_end_named(match, "line");
+		out->addn(answer + position,
+			    (size_t)Match::start_named(match, "line") - position);
+		out->addf("%lld", (long long)near);
+		position = (size_t)Match::end_named(match, "line");
 
 		correction = SP_NEW(struct line_references_correction);
 		correction->name = cited ? cited : sp_path_basename(path);
 		correction->old_line = number;
 		correction->new_line = near;
 		correction->symbol = symbol;
-		sp_vec_push(made, correction);
+		made->push(correction);
 	}
 
 	if (!made->len)
 		return answer;
 
-	sp_buf_add(out, answer + position);
-	notes = sp_strv_new();
+	out->add(answer + position);
+	notes = Strv::create();
 
 	for (i = 0; i < made->len; i++) {
 		const struct line_references_correction *item = static_cast<const struct line_references_correction*>(made->items[i]);
 
-		sp_strv_push(notes, sp_fmt("%s:%lld \xE2\x86\x92 %lld (%s)", item->name,
+		notes->push(sp_fmt("%s:%lld \xE2\x86\x92 %lld (%s)", item->name,
 					   (long long)item->old_line, (long long)item->new_line,
 					   item->symbol));
 	}
 
-	sp_buf_add(out, "\n\nLine references corrected against the files: ");
-	sp_buf_add(out, sp_join(", ", notes));
-	sp_buf_add(out, ".");
+	out->add("\n\nLine references corrected against the files: ");
+	out->add(sp_join(", ", notes));
+	out->add(".");
 
-	return sp_buf_str(out);
+	return out->str();
 }

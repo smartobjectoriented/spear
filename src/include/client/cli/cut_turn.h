@@ -21,7 +21,7 @@
  *         (1200 characters at most); NULL when the turn left neither.
  */
 
-char *cut_turn_cut_turn_reply(const char *response, const struct sp_strv *tool_log,
+char *cut_turn_cut_turn_reply(const char *response, const Strv *tool_log,
 			      const char *reason);
 
 #endif

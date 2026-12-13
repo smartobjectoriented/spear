@@ -15,12 +15,12 @@
 
 #include <client/state/session_store.h>
 
-struct agent_context;
-struct agent_result;
-struct agent_runtime;
-struct in_flight_operation;
-struct tool_result_envelope;
-struct verification_evidence;
+class AgentContext;
+class AgentResult;
+class AgentRuntime;
+class InFlightOperation;
+class ToolResultEnvelope;
+class VerificationEvidence;
 
 /**
  * @brief Appends one event to the task's session and saves a snapshot behind it.
@@ -33,15 +33,15 @@ struct verification_evidence;
  * @param event_type    Kind of session event.
  * @param payload       The event's fields, a dict.
  * @param in_flight     Operation the event leaves unfinished, or NULL.
- * @param conversation  Conversation to snapshot, struct conversation_message *;
+ * @param conversation  Conversation to snapshot, ConversationMessage *;
  *                      NULL or empty takes the context's own.
  * @return 0, or -1 with a pending error when the session could not be written.
  */
 
-int recording_mixin_persist_session(struct agent_context *context,
+int recording_mixin_persist_session(AgentContext *context,
 				    enum session_event_type event_type, sp_val *payload,
-				    struct in_flight_operation *in_flight,
-				    const struct sp_vec *conversation);
+				    InFlightOperation *in_flight,
+				    const Vec *conversation);
 
 /**
  * @brief Persists an orchestration boundary through the canonical snapshot path.
@@ -52,7 +52,7 @@ int recording_mixin_persist_session(struct agent_context *context,
  * @return 0, or -1 with a pending error when the session could not be written.
  */
 
-int recording_mixin_persist_session_event(struct agent_context *context,
+int recording_mixin_persist_session_event(AgentContext *context,
 					  enum session_event_type event_type, sp_val *payload);
 
 /**
@@ -68,8 +68,8 @@ int recording_mixin_persist_session_event(struct agent_context *context,
  * @return 0, or -1 with a pending error when the state refused an event.
  */
 
-int recording_mixin_record_tool_result(struct agent_context *context,
-				       struct tool_result_envelope *envelope);
+int recording_mixin_record_tool_result(AgentContext *context,
+				       ToolResultEnvelope *envelope);
 
 /**
  * @brief Records one verification in the working state, the trace and the session.
@@ -82,8 +82,8 @@ int recording_mixin_record_tool_result(struct agent_context *context,
  * @return 0, or -1 with a pending error when the state or the session refused it.
  */
 
-int recording_mixin_record_verification(struct agent_context *context,
-					const struct verification_evidence *evidence);
+int recording_mixin_record_verification(AgentContext *context,
+					const VerificationEvidence *evidence);
 
 /**
  * @brief Completes a task: settles its verification, checkpoint and counters.
@@ -101,9 +101,9 @@ int recording_mixin_record_verification(struct agent_context *context,
  * @exception ValueError when the result belongs to another task.
  */
 
-struct agent_result *recording_mixin_complete(struct agent_runtime *self,
-					      struct agent_context *context,
-					      struct agent_result *result);
+AgentResult *recording_mixin_complete(AgentRuntime *self,
+					      AgentContext *context,
+					      AgentResult *result);
 
 /**
  * @brief Traces and persists the start of a task, once.
@@ -116,6 +116,6 @@ struct agent_result *recording_mixin_complete(struct agent_runtime *self,
  * @return 0, or -1 with a pending error when the session could not be written.
  */
 
-int recording_mixin_start_task(struct agent_context *context);
+int recording_mixin_start_task(AgentContext *context);
 
 #endif

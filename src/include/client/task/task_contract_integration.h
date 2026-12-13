@@ -12,44 +12,44 @@
 #include <common/sp.h>
 #include <client/task/task_contract_runner.h>
 
-struct agent_context;
+class AgentContext;
+class ContractIntegration;
 
 /**
  * @brief The trusted declaration and the typed check executor bound to a turn.
  */
 
-struct contract_integration {
-	struct task_contract_declaration *declaration;
+class ContractIntegration {
+public:
+	TaskContractDeclaration *declaration;
 	task_contract_runner_check_runner_fn executor;
 	void *executor_ctx;
+
+	/**
+	 * @brief Pairs a declaration with its executor.
+	 *
+	 * @param declaration   The contract to execute.
+	 * @param executor      Confined check executor; may be NULL.
+	 * @param executor_ctx  State handed to executor.
+	 * @return The integration.
+	 */
+
+	static ContractIntegration *create(TaskContractDeclaration *declaration,
+						   task_contract_runner_check_runner_fn executor,
+						   void *executor_ctx);
+
+	/**
+	 * @brief Creates a runner that reads its tree key from a context.
+	 *
+	 * The generation is the context's working state mutation generation and the
+	 * epoch its core source epoch, both read at each use.
+	 *
+	 * @param context  Turn whose tree the checks describe.
+	 * @return The runner.
+	 */
+
+	ContractRunner *make_runner(AgentContext *context) const;
 };
-
-/**
- * @brief Pairs a declaration with its executor.
- *
- * @param declaration   The contract to execute.
- * @param executor      Confined check executor; may be NULL.
- * @param executor_ctx  State handed to executor.
- * @return The integration.
- */
-
-struct contract_integration *contract_integration_new(
-	struct task_contract_declaration *declaration,
-	task_contract_runner_check_runner_fn executor, void *executor_ctx);
-
-/**
- * @brief Creates a runner that reads its tree key from a context.
- *
- * The generation is the context's working state mutation generation and the
- * epoch its core source epoch, both read at each use.
- *
- * @param self     Integration.
- * @param context  Turn whose tree the checks describe.
- * @return The runner.
- */
-
-struct contract_runner *contract_integration_make_runner(const struct contract_integration *self,
-							 struct agent_context *context);
 
 /**
  * @brief The context's current tree key.
@@ -58,7 +58,7 @@ struct contract_runner *contract_integration_make_runner(const struct contract_i
  * @return The list [mutation generation, core source epoch]; compare with spv_eq().
  */
 
-sp_val *task_contract_integration_tree_key(struct agent_context *context);
+sp_val *task_contract_integration_tree_key(AgentContext *context);
 
 /**
  * @brief Binds a contract to a turn and prepares its runner.
@@ -72,7 +72,7 @@ sp_val *task_contract_integration_tree_key(struct agent_context *context);
  */
 
 int task_contract_integration_attach_contract_integration(
-	struct agent_context *context, struct task_contract_declaration *declaration,
+	AgentContext *context, TaskContractDeclaration *declaration,
 	task_contract_runner_check_runner_fn executor, void *executor_ctx);
 
 /**
@@ -86,7 +86,7 @@ int task_contract_integration_attach_contract_integration(
  * @return True when the command must be skipped.
  */
 
-bool task_contract_integration_should_suppress_generic_check(struct agent_context *context,
+bool task_contract_integration_should_suppress_generic_check(AgentContext *context,
 							     const char *command);
 
 /**
@@ -94,12 +94,12 @@ bool task_contract_integration_should_suppress_generic_check(struct agent_contex
  *
  * @param context  Turn to evaluate.
  * @return The evaluation, or NULL when no contract is bound; test sp_err().
- * @exception TypeError as contract_runner_evaluate().
- * @exception ValueError as contract_runner_evaluate().
+ * @exception TypeError as ContractRunner::evaluate().
+ * @exception ValueError as ContractRunner::evaluate().
  */
 
-struct contract_evaluation *task_contract_integration_run_contract_checks(
-	struct agent_context *context);
+ContractEvaluation *task_contract_integration_run_contract_checks(
+	AgentContext *context);
 
 /**
  * @brief Evaluates the contract and records on the context what it was evaluated against.
@@ -108,12 +108,12 @@ struct contract_evaluation *task_contract_integration_run_contract_checks(
  *
  * @param context  Turn to evaluate.
  * @return The evaluation, or NULL when no contract is bound; test sp_err().
- * @exception TypeError as contract_runner_evaluate().
- * @exception ValueError as contract_runner_evaluate().
+ * @exception TypeError as ContractRunner::evaluate().
+ * @exception ValueError as ContractRunner::evaluate().
  */
 
-struct contract_evaluation *task_contract_integration_get_contract_evaluation(
-	struct agent_context *context);
+ContractEvaluation *task_contract_integration_get_contract_evaluation(
+	AgentContext *context);
 
 /**
  * @brief Whether the bound contract forbids reporting the turn complete.
@@ -124,7 +124,7 @@ struct contract_evaluation *task_contract_integration_get_contract_evaluation(
  */
 
 bool task_contract_integration_contract_prevents_completion(
-	struct agent_context *context, const struct contract_evaluation *evaluation);
+	AgentContext *context, const ContractEvaluation *evaluation);
 
 /**
  * @brief The contract's record appended to the turn's answer.
@@ -133,7 +133,7 @@ bool task_contract_integration_contract_prevents_completion(
  * @return One line per check and a closing statement, or "" without evaluation.
  */
 
-const char *task_contract_integration_contract_note(const struct contract_evaluation *evaluation);
+const char *task_contract_integration_contract_note(const ContractEvaluation *evaluation);
 
 /**
  * @brief The notice appended to an answer whose contract is not verified.
@@ -142,7 +142,7 @@ const char *task_contract_integration_contract_note(const struct contract_evalua
  * @return The notice, or "" when completion is not prevented.
  */
 
-const char *task_contract_integration_contract_blocks_finalization(struct agent_context *context);
+const char *task_contract_integration_contract_blocks_finalization(AgentContext *context);
 
 /**
  * @brief Records each check as verification evidence, without claiming coverage.
@@ -155,7 +155,7 @@ const char *task_contract_integration_contract_blocks_finalization(struct agent_
  * @return 0; -1 with a pending error raised while recording.
  */
 
-int task_contract_integration_record_contract_verification(struct agent_context *context,
-							   struct contract_evaluation *evaluation);
+int task_contract_integration_record_contract_verification(AgentContext *context,
+							   ContractEvaluation *evaluation);
 
 #endif

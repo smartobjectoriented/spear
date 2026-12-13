@@ -17,15 +17,15 @@
  * @return The skill.
  */
 
-static struct skill *make_skill(const char *name, const char *triggers)
+static Skill *make_skill(const char *name, const char *triggers)
 {
-	struct skill *skill = SP_NEW(struct skill);
+	Skill *skill = SP_NEW(Skill);
 
 	skill->name = name;
-	skill->extra = sp_map_new();
+	skill->extra = Map::create();
 
 	if (triggers)
-		sp_map_set(skill->extra, "triggers", (void *)triggers);
+		skill->extra->set("triggers", (void *)triggers);
 
 	return skill;
 }
@@ -33,16 +33,16 @@ static struct skill *make_skill(const char *name, const char *triggers)
 /**
  * @brief Gives the three skills of the tests.
  *
- * @return struct skill *: a with two triggers, b with none, c with one.
+ * @return Skill *: a with two triggers, b with none, c with one.
  */
 
-static struct sp_vec *library(void)
+static Vec *library(void)
 {
-	struct sp_vec *skills = sp_vec_new();
+	Vec *skills = Vec::create();
 
-	sp_vec_push(skills, make_skill("a", "[ 'make-test', \"ctest\" , ]"));
-	sp_vec_push(skills, make_skill("b", NULL));
-	sp_vec_push(skills, make_skill("c", "yocto"));
+	skills->push(make_skill("a", "[ 'make-test', \"ctest\" , ]"));
+	skills->push(make_skill("b", NULL));
+	skills->push(make_skill("c", "yocto"));
 
 	return skills;
 }
@@ -75,15 +75,15 @@ static sp_val *make_row(const char *phase, sp_val *eligible)
 
 static void test_triggers(void)
 {
-	struct sp_vec *skills = library();
+	Vec *skills = library();
 
-	SP_EXPECT_STR(sp_join(",", skill_gate_bench_triggers(static_cast<const struct skill*>(skills->items[0]))), "make-test,ctest");
-	SP_EXPECT_INT((int64_t)skill_gate_bench_triggers(static_cast<const struct skill*>(skills->items[1]))->len, 0);
-	SP_EXPECT_STR(sp_join(",", skill_gate_bench_triggers(static_cast<const struct skill*>(skills->items[2]))), "yocto");
-	SP_EXPECT(skill_gate_bench_triggered(static_cast<const struct skill*>(skills->items[0]), "Run make-test now"));
-	SP_EXPECT(!skill_gate_bench_triggered(static_cast<const struct skill*>(skills->items[0]), "run make-tests"));
-	SP_EXPECT(skill_gate_bench_triggered(static_cast<const struct skill*>(skills->items[0]), "use CTest"));
-	SP_EXPECT(!skill_gate_bench_triggered(static_cast<const struct skill*>(skills->items[2]), "non-yocto build"));
+	SP_EXPECT_STR(sp_join(",", skill_gate_bench_triggers(static_cast<const Skill*>(skills->items[0]))), "make-test,ctest");
+	SP_EXPECT_INT((int64_t)skill_gate_bench_triggers(static_cast<const Skill*>(skills->items[1]))->len, 0);
+	SP_EXPECT_STR(sp_join(",", skill_gate_bench_triggers(static_cast<const Skill*>(skills->items[2]))), "yocto");
+	SP_EXPECT(skill_gate_bench_triggered(static_cast<const Skill*>(skills->items[0]), "Run make-test now"));
+	SP_EXPECT(!skill_gate_bench_triggered(static_cast<const Skill*>(skills->items[0]), "run make-tests"));
+	SP_EXPECT(skill_gate_bench_triggered(static_cast<const Skill*>(skills->items[0]), "use CTest"));
+	SP_EXPECT(!skill_gate_bench_triggered(static_cast<const Skill*>(skills->items[2]), "non-yocto build"));
 }
 
 /**
@@ -92,7 +92,7 @@ static void test_triggers(void)
 
 static void test_choose(void)
 {
-	struct sp_vec *skills = library();
+	Vec *skills = library();
 	sp_val *row = make_row("plan", spv_list_of(3, spv_str("skill:b"), spv_str("skill:a"),
 						   spv_str("skill:c")));
 
@@ -117,13 +117,13 @@ static void test_choose(void)
 
 static void test_tally(void)
 {
-	struct sp_vec *skills = library(), *picks = sp_vec_new();
+	Vec *skills = library(), *picks = Vec::create();
 	sp_val *first = make_row("plan", spv_list_of(3, spv_str("skill:b"), spv_str("skill:a"),
 						     spv_str("skill:c")));
 	sp_val *second = make_row("act", spv_list_of(1, spv_str("skill:a")));
 
-	sp_vec_push(picks, skill_gate_bench_choose(first, "current", skills, spv_float(0.65), NULL));
-	sp_vec_push(picks, sp_strv_of("skill:a", NULL));
+	picks->push(skill_gate_bench_choose(first, "current", skills, spv_float(0.65), NULL));
+	picks->push(Strv::of("skill:a", NULL));
 	SP_EXPECT_STR(
 		sp_json_dumps_ex(skill_gate_bench_tally(
 					 spv_list_of(2, first, second), picks,

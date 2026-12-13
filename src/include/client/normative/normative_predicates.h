@@ -25,7 +25,9 @@
 
 #include <common/sp.h>
 
-struct constraint;
+class Constraint;
+class PredicateResult;
+class SourceFact;
 
 /* The predicates, as predicate_result.predicate names them. */
 
@@ -37,39 +39,39 @@ struct constraint;
  * @brief One place in the final source, as it reads, apart from what it means.
  */
 
-struct source_fact {
+class SourceFact {
+public:
 	const char *path;
 	sp_val *line;         /**< line number (int), or NULL when unknown */
 	const char *excerpt;  /**< the line, blanks collapsed, at most 200 code points */
 	const char *digest;   /**< first 16 hex digits of the excerpt's SHA-256 */
 	const char *symbol;   /**< the name assigned there, "" when none */
 	const char *observed; /**< the value read there, "" when none */
+
+	/**
+	 * @brief Creates a source fact from its fields, taken as given.
+	 *
+	 * @param path      File, relative to the project root.
+	 * @param line      Line number, or NULL.
+	 * @param excerpt   Text of the place.
+	 * @param digest    Digest of the excerpt.
+	 * @param symbol    Name assigned there; NULL reads as "".
+	 * @param observed  Value read there; NULL reads as "".
+	 * @return The fact.
+	 */
+
+	static SourceFact *create(const char *path, sp_val *line, const char *excerpt,
+					  const char *digest, const char *symbol,
+					  const char *observed);
+
+	/**
+	 * @brief Gives a source fact as a dict.
+	 *
+	 * @return {"path", "line", "excerpt", "digest", "symbol", "observed"}.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates a source fact from its fields, taken as given.
- *
- * @param path      File, relative to the project root.
- * @param line      Line number, or NULL.
- * @param excerpt   Text of the place.
- * @param digest    Digest of the excerpt.
- * @param symbol    Name assigned there; NULL reads as "".
- * @param observed  Value read there; NULL reads as "".
- * @return The fact.
- */
-
-struct source_fact *source_fact_new(const char *path, sp_val *line, const char *excerpt,
-				    const char *digest, const char *symbol,
-				    const char *observed);
-
-/**
- * @brief Gives a source fact as a dict.
- *
- * @param self  Fact.
- * @return {"path", "line", "excerpt", "digest", "symbol", "observed"}.
- */
-
-sp_val *source_fact_to_val(const struct source_fact *self);
 
 /**
  * @brief Builds the fact for one place of the source.
@@ -86,7 +88,7 @@ sp_val *source_fact_to_val(const struct source_fact *self);
  * @return The fact.
  */
 
-struct source_fact *normative_predicates_fact(const char *path, sp_val *line,
+SourceFact *normative_predicates_fact(const char *path, sp_val *line,
 					      const char *excerpt, const char *symbol,
 					      const char *observed);
 
@@ -94,28 +96,29 @@ struct source_fact *normative_predicates_fact(const char *path, sp_val *line,
  * @brief What a predicate read, and whether the constraint holds.
  */
 
-struct predicate_result {
+class PredicateResult {
+public:
 	const char *predicate; /**< one of the NORMATIVE_PREDICATES_* names */
 	const char *expected;  /**< what the provision states */
 	const char *observed;  /**< what the final source gives */
 	bool holds;
-	struct sp_vec *facts;  /**< struct source_fact *: every assigning site */
+	Vec *facts;  /**< SourceFact *: every assigning site */
+
+	/**
+	 * @brief Creates a predicate result from its fields.
+	 *
+	 * @param predicate  One of the NORMATIVE_PREDICATES_* names.
+	 * @param expected   What the provision states.
+	 * @param observed   What the final source gives.
+	 * @param holds      Whether they agree.
+	 * @param facts      Vector of SourceFact *; NULL gives an empty one.
+	 * @return The result.
+	 */
+
+	static PredicateResult *create(const char *predicate, const char *expected,
+					       const char *observed, bool holds,
+					       Vec *facts);
 };
-
-/**
- * @brief Creates a predicate result from its fields.
- *
- * @param predicate  One of the NORMATIVE_PREDICATES_* names.
- * @param expected   What the provision states.
- * @param observed   What the final source gives.
- * @param holds      Whether they agree.
- * @param facts      Vector of struct source_fact *; NULL gives an empty one.
- * @return The result.
- */
-
-struct predicate_result *predicate_result_new(const char *predicate, const char *expected,
-					      const char *observed, bool holds,
-					      struct sp_vec *facts);
 
 /**
  * @brief Decides a constraint from the final files, where it can be decided.
@@ -134,7 +137,7 @@ struct predicate_result *predicate_result_new(const char *predicate, const char 
  *         cannot be decided.
  */
 
-struct predicate_result *normative_predicates_evaluate(const struct constraint *constraint,
-						       const struct sp_map *files);
+PredicateResult *normative_predicates_evaluate(const Constraint *constraint,
+						       const Map *files);
 
 #endif

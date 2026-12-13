@@ -17,12 +17,12 @@
  * @return "standard.search" and "standard.fetch"; shared, never modified.
  */
 
-const struct sp_strv *evidence_recovery_prose_tools(void)
+const Strv *evidence_recovery_prose_tools(void)
 {
-	static struct sp_strv *tools;
+	static Strv *tools;
 
 	if (!tools)
-		tools = sp_strv_of("standard.search", "standard.fetch", NULL);
+		tools = Strv::of("standard.search", "standard.fetch", NULL);
 
 	return tools;
 }
@@ -38,12 +38,12 @@ const struct sp_strv *evidence_recovery_prose_tools(void)
  *         shared, never modified.
  */
 
-const struct sp_strv *evidence_recovery_injected(void)
+const Strv *evidence_recovery_injected(void)
 {
-	static struct sp_strv *origins;
+	static Strv *origins;
 
 	if (!origins)
-		origins = sp_strv_of(EVIDENCE_RECOVERY_EMPTY_STRUCTURE_RECOVERY,
+		origins = Strv::of(EVIDENCE_RECOVERY_EMPTY_STRUCTURE_RECOVERY,
 				     EVIDENCE_RECOVERY_ZERO_TOOL_BOOTSTRAP, "BOOTSTRAP", "RECOVERY",
 				     NULL);
 
@@ -98,7 +98,7 @@ bool evidence_recovery_is_empty_structure(const sp_val *payload)
 
 static bool model_issued(const sp_val *call)
 {
-	return !sp_strv_contains(evidence_recovery_injected(),
+	return !evidence_recovery_injected()->contains(
 				 spv_str_or(spv_get(call, "origin"), ""));
 }
 
@@ -147,7 +147,7 @@ sp_val *evidence_recovery_last_empty_structure(const sp_val *calls)
 bool evidence_recovery_should_recover(const char *question, const sp_val *calls, bool bound,
 				      bool already_fired, const char *answer)
 {
-	const struct sp_strv *prose = evidence_recovery_prose_tools();
+	const Strv *prose = evidence_recovery_prose_tools();
 	int64_t position = 0;
 	sp_val *index, *call;
 
@@ -169,7 +169,7 @@ bool evidence_recovery_should_recover(const char *question, const sp_val *calls,
 
 	SPV_LIST_FOREACH(calls, call) {
 		if (position++ > spv_as_int(index, 0) &&
-		    sp_strv_contains(prose, spv_str_or(spv_get(call, "tool"), "")))
+		    prose->contains(spv_str_or(spv_get(call, "tool"), "")))
 			return false;
 	}
 

@@ -32,7 +32,7 @@
 
 #include <client/agent/hermes/file_helpers.h>
 
-struct command_outcome;
+class CommandOutcome;
 
 /** @brief Most lines one read returns. */
 
@@ -439,7 +439,7 @@ struct tools_parse_session_result *tools_parse_session(const char *text);
  * @return The JSON the model reads.
  */
 
-char *tools_terminal_from_outcome(const char *command, const struct command_outcome *outcome,
+char *tools_terminal_from_outcome(const char *command, const CommandOutcome *outcome,
 				  sp_val *session, const char *root, int64_t timeout,
 				  const char *workdir, int64_t *exit_code, bool *timed_out);
 

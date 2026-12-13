@@ -21,7 +21,7 @@
  * @exception JSONDecodeError when the existing file is not JSON.
  */
 
-int topup_main_with(const char *path, const struct sp_strv *wanted);
+int topup_main_with(const char *path, const Strv *wanted);
 
 /**
  * @brief Program entry: topup_main_with() on argv[1] and the ids that follow it.

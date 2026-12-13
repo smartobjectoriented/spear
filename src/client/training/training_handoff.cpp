@@ -18,9 +18,9 @@ SP_EXC_DEFINE(TrainingResourceError, RuntimeError);
  * @exception OSError when the parent directory cannot be created.
  */
 
-struct training_resource_lease *training_resource_lease_new(const char *path)
+TrainingResourceLease *TrainingResourceLease::create(const char *path)
 {
-	struct training_resource_lease *self = SP_NEW(struct training_resource_lease);
+	TrainingResourceLease *self = SP_NEW(TrainingResourceLease);
 
 	self->path = sp_path_resolve(path, false);
 
@@ -39,7 +39,6 @@ struct training_resource_lease *training_resource_lease_new(const char *path)
  * The file is created exclusively: the create either wins or fails, so two
  * jobs cannot both believe they hold the card.
  *
- * @param self      Lease.
  * @param job_id    Job taking the GPU.
  * @param gpu_uuid  Identity of the GPU taken.
  * @return 0 on success, -1 with a pending error on failure.
@@ -48,8 +47,7 @@ struct training_resource_lease *training_resource_lease_new(const char *path)
  * @exception OSError on another filesystem failure.
  */
 
-int training_resource_lease_acquire(struct training_resource_lease *self, const char *job_id,
-				    const char *gpu_uuid)
+int TrainingResourceLease::acquire(const char *job_id, const char *gpu_uuid)
 {
 	struct sp_err_state *state;
 	char *payload;
@@ -69,7 +67,7 @@ int training_resource_lease_acquire(struct training_resource_lease *self, const 
 	 * two jobs cannot both believe they hold the card.
 	 */
 
-	fd = sp_fd_open(self->path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+	fd = sp_fd_open(this->path, O_WRONLY | O_CREAT | O_EXCL, 0600);
 
 	if (fd < 0) {
 		if (sp_err_is(&FileExistsError)) {
@@ -130,7 +128,6 @@ static const char *kind_name(const sp_val *value)
 /**
  * @brief Gives the lease back; only its holder may.
  *
- * @param self    Lease.
  * @param job_id  Job releasing the GPU.
  * @return 0 on success, -1 with a pending error on failure.
  * @exception TrainingResourceError when the lease is unreadable or held by
@@ -138,9 +135,9 @@ static const char *kind_name(const sp_val *value)
  * @exception OSError when the file cannot be removed.
  */
 
-int training_resource_lease_release(struct training_resource_lease *self, const char *job_id)
+int TrainingResourceLease::release(const char *job_id)
 {
-	char *text = sp_fs_read_text(self->path);
+	char *text = sp_fs_read_text(this->path);
 	sp_val *value = NULL;
 
 	if (text)
@@ -168,20 +165,19 @@ int training_resource_lease_release(struct training_resource_lease *self, const 
 	if (!spv_eq(spv_get(value, "job_id"), job_id ? spv_str(job_id) : NULL))
 		return SP_RAISE_INT(&TrainingResourceError, "lease owner mismatch");
 
-	return sp_fs_unlink(self->path, false);
+	return sp_fs_unlink(this->path, false);
 }
 
 /**
  * @brief Tells who holds the lease.
  *
- * @param self  Lease.
  * @return The dict stored in the lease (job_id, gpu_uuid), or NULL when it is
  *         free or unreadable. Never leaves an error pending.
  */
 
-sp_val *training_resource_lease_owner(const struct training_resource_lease *self)
+sp_val *TrainingResourceLease::owner() const
 {
-	char *text = sp_fs_read_text(self->path);
+	char *text = sp_fs_read_text(this->path);
 	sp_val *value = NULL;
 
 	if (text)
@@ -202,9 +198,9 @@ sp_val *training_resource_lease_owner(const struct training_resource_lease *self
  * @return The new result.
  */
 
-struct handoff_result *handoff_result_new(void)
+HandoffResult *HandoffResult::create()
 {
-	struct handoff_result *self = SP_NEW(struct handoff_result);
+	HandoffResult *self = SP_NEW(HandoffResult);
 
 	self->message = "";
 
@@ -222,10 +218,10 @@ struct handoff_result *handoff_result_new(void)
  * @return The result.
  */
 
-static struct handoff_result *make_result(bool ok, bool was_running, bool stopped_by_job,
+static HandoffResult *make_result(bool ok, bool was_running, bool stopped_by_job,
 					  bool restart_required, const char *message)
 {
-	struct handoff_result *result = handoff_result_new();
+	HandoffResult *result = HandoffResult::create();
 
 	result->ok = ok;
 	result->was_running = was_running;
@@ -244,11 +240,11 @@ static struct handoff_result *make_result(bool ok, bool was_running, bool stoppe
  * @return The new handoff.
  */
 
-struct training_resource_handoff *
+TrainingResourceHandoff *
 training_resource_handoff_new(struct inference_service_controller *controller,
-			      struct training_resource_lease *lease)
+			      TrainingResourceLease *lease)
 {
-	struct training_resource_handoff *self = SP_NEW(struct training_resource_handoff);
+	TrainingResourceHandoff *self = SP_NEW(TrainingResourceHandoff);
 
 	self->controller = controller;
 	self->lease = lease;
@@ -263,7 +259,6 @@ training_resource_handoff_new(struct inference_service_controller *controller,
  * one that cannot be positively identified. A stop that fails releases the
  * lease again and is reported in the result, not raised.
  *
- * @param self      Handoff.
  * @param job_id    Job asking for the GPU.
  * @param gpu_uuid  Identity of the GPU.
  * @return The result; NULL with a pending error on failure.
@@ -271,20 +266,18 @@ training_resource_handoff_new(struct inference_service_controller *controller,
  * @exception TrainingResourceError when the lease cannot be taken.
  */
 
-struct handoff_result *training_resource_handoff_acquire(struct training_resource_handoff *self,
-							 const char *job_id,
-							 const char *gpu_uuid)
+HandoffResult *TrainingResourceHandoff::acquire(const char *job_id, const char *gpu_uuid)
 {
-	struct inference_service_result *result =
-		inference_service_controller_status(self->controller);
-	struct inference_service_result *stopped;
+	InferenceServiceResult *result =
+		inference_service_controller_status(this->controller);
+	InferenceServiceResult *stopped;
 	enum gpu_workload_owner owner = GPU_WORKLOAD_OWNER_BUSY_BY_MANAGED_INFERENCE;
 
 	if (!result)
 		return NULL;
 
-	if (self->controller->owner)
-		owner = *self->controller->owner;
+	if (this->controller->owner)
+		owner = *this->controller->owner;
 
 	/*
 	 * Two refusals before anything is touched: a workload that is not ours
@@ -299,7 +292,7 @@ struct handoff_result *training_resource_handoff_acquire(struct training_resourc
 		return make_result(false, false, false, false,
 				   "inference service identity is not verified");
 
-	if (self->lease && training_resource_lease_acquire(self->lease, job_id, gpu_uuid) < 0)
+	if (this->lease && this->lease->acquire(job_id, gpu_uuid) < 0)
 		return NULL;
 
 	/*
@@ -310,7 +303,7 @@ struct handoff_result *training_resource_handoff_acquire(struct training_resourc
 	if (sp_streq(result->status, "STOPPED"))
 		return make_result(true, false, false, false, "inference was already stopped");
 
-	stopped = inference_service_controller_stop(self->controller);
+	stopped = inference_service_controller_stop(this->controller);
 
 	if (stopped && !sp_streq(stopped->status, "STOPPED"))
 		sp_raise(&InferenceServiceError, "inference did not stop");
@@ -326,7 +319,7 @@ struct handoff_result *training_resource_handoff_acquire(struct training_resourc
 		 * it would block every later job from a card nothing handed over.
 		 */
 
-		if (self->lease && training_resource_lease_release(self->lease, job_id) < 0) {
+		if (this->lease && this->lease->release(job_id) < 0) {
 			if (!sp_err_is(&Exception))
 				return NULL;
 
@@ -345,17 +338,15 @@ struct handoff_result *training_resource_handoff_acquire(struct training_resourc
  * Called from job cleanup paths that must complete: a failed restart or lease
  * release is reported in the returned metadata so the job still closes.
  *
- * @param self     Handoff.
  * @param job_id   Job that held the GPU.
  * @param handoff  Handoff metadata recorded on the job, a dict.
  * @return A new dict: handoff plus restart_attempted, restart_result and, on
  *         failure, restart_error or lease_release. Never leaves an error pending.
  */
 
-sp_val *training_resource_handoff_restore(struct training_resource_handoff *self,
-					  const char *job_id, const sp_val *handoff)
+sp_val *TrainingResourceHandoff::restore(const char *job_id, const sp_val *handoff)
 {
-	struct inference_service_result *result;
+	InferenceServiceResult *result;
 	sp_val *updated = spv_copy(handoff);
 
 	if (!spv_is_dict(updated))
@@ -379,7 +370,7 @@ sp_val *training_resource_handoff_restore(struct training_resource_handoff *self
 	 */
 
 	spv_set_bool(updated, "restart_attempted", true);
-	result = inference_service_controller_start(self->controller);
+	result = inference_service_controller_start(this->controller);
 
 	if (result) {
 		spv_set_str(updated, "restart_result",
@@ -398,7 +389,7 @@ sp_val *training_resource_handoff_restore(struct training_resource_handoff *self
 	 * with the card either way.
 	 */
 
-	if (self->lease && training_resource_lease_release(self->lease, job_id) < 0) {
+	if (this->lease && this->lease->release(job_id) < 0) {
 		if (!sp_err_is(&Exception))
 			return NULL;
 

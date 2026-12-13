@@ -47,10 +47,10 @@
  * @return The compiled pattern.
  */
 
-static const struct sp_re *cached_re(const struct sp_re **slot, const char *pattern, int flags)
+static const Re *cached_re(const Re **slot, const char *pattern, int flags)
 {
 	if (!*slot)
-		*slot = sp_re_compile(pattern, flags);
+		*slot = Re::compile(pattern, flags);
 
 	return *slot;
 }
@@ -61,9 +61,9 @@ static const struct sp_re *cached_re(const struct sp_re **slot, const char *patt
  * @return The compiled pattern.
  */
 
-static const struct sp_re *section_re(void)
+static const Re *section_re(void)
 {
-	static const struct sp_re *re;
+	static const Re *re;
 
 	return cached_re(&re, SECTION_PATTERN, SP_RE_M);
 }
@@ -96,9 +96,9 @@ static const char *block_text(const struct content_block *block)
 	const char *text = "";
 
 	if (block->kind == CONTENT_BLOCK_TEXT)
-		text = ((const struct text_block *)block)->text;
+		text = ((const TextBlock *)block)->text;
 	else if (block->kind == CONTENT_BLOCK_TOOL_RESULT)
-		text = ((const struct tool_result_block *)block)->content;
+		text = ((const ToolResultBlock *)block)->content;
 
 	return text ? text : "";
 }
@@ -110,35 +110,35 @@ static const char *block_text(const struct content_block *block)
  * it has at least two lettered sections: a file read for reference is not a
  * task list.
  *
- * @param conversation  History entries (struct conversation_message *); may be NULL.
+ * @param conversation  History entries (ConversationMessage *); may be NULL.
  * @return The file's text, or "" when the turn has no work order.
  */
 
-const char *work_order_find(const struct sp_vec *conversation)
+const char *work_order_find(const Vec *conversation)
 {
-	static const struct sp_re *read_re;
+	static const Re *read_re;
 	size_t i, j;
 
 	for (i = conversation ? conversation->len : 0; i-- > 0;) {
-		const struct conversation_message *message =
-			SP_VEC_AT(struct conversation_message, conversation, i);
+		const ConversationMessage *message =
+			SP_VEC_AT(ConversationMessage, conversation, i);
 
 		for (j = 0; message->content && j < message->content->len; j++) {
 			const char *text =
 				block_text(SP_VEC_AT(struct content_block, message->content, j));
-			struct sp_match *found;
+			Match *found;
 			const char *body;
 
 			if (!strstr(text, "[file: "))
 				continue;
 
-			found = sp_re_search(cached_re(&read_re, READ_BLOCK_PATTERN, SP_RE_S),
+			found = cached_re(&read_re, READ_BLOCK_PATTERN, SP_RE_S)->search(
 					     text);
 			if (!found)
 				continue;
 
-			body = sp_match_group(found, 2);
-			if (sp_re_finditer(section_re(), body)->len >= 2)
+			body = Match::group(found, 2);
+			if (Re::finditer(section_re(), body)->len >= 2)
 				return body;
 		}
 	}
@@ -156,27 +156,27 @@ const char *work_order_find(const struct sp_vec *conversation)
 
 sp_val *work_order_sections(const char *text)
 {
-	static const struct sp_re *file_re;
+	static const Re *file_re;
 	sp_val *found = spv_list();
-	struct sp_vec *marks;
+	Vec *marks;
 	size_t index, k;
 
 	text = text ? text : "";
-	marks = sp_re_finditer(section_re(), text);
+	marks = Re::finditer(section_re(), text);
 
 	for (index = 0; index < marks->len; index++) {
-		const struct sp_match *mark = SP_VEC_AT(struct sp_match, marks, index);
+		const Match *mark = SP_VEC_AT(Match, marks, index);
 		size_t end = index + 1 < marks->len ?
-				     (size_t)sp_match_start(SP_VEC_AT(struct sp_match, marks,
+				     (size_t)Match::start(SP_VEC_AT(Match, marks,
 								     index + 1), 0) :
 				     strlen(text);
-		size_t start = (size_t)sp_match_end(mark, 0);
+		size_t start = (size_t)Match::end(mark, 0);
 		char *body = sp_strndup(text + start, end > start ? end - start : 0);
-		struct sp_strv *names;
+		Strv *names;
 		sp_val *files = spv_list();
 
-		names = sp_re_findall(cached_re(&file_re, FILE_PATTERN, 0),
-				      sp_cat(sp_match_group(mark, 2), "\n", body, NULL));
+		names = Re::findall(cached_re(&file_re, FILE_PATTERN, 0),
+				      sp_cat(Match::group(mark, 2), "\n", body, NULL));
 
 		for (k = 0; k < names->len; k++) {
 			const char *base = base_name(names->items[k]);
@@ -185,8 +185,8 @@ sp_val *work_order_sections(const char *text)
 				spv_append(files, spv_str(base));
 		}
 
-		spv_append(found, spv_dict_of("label", spv_str(sp_match_group(mark, 1)),
-					      "title", spv_str(sp_match_group(mark, 2)),
+		spv_append(found, spv_dict_of("label", spv_str(Match::group(mark, 1)),
+					      "title", spv_str(Match::group(mark, 2)),
 					      "files", files, NULL));
 	}
 
@@ -204,30 +204,30 @@ sp_val *work_order_sections(const char *text)
 
 sp_val *work_order_acceptance(const char *text)
 {
-	static const struct sp_re *head_re, *stop_re, *acceptance_re;
+	static const Re *head_re, *stop_re, *acceptance_re;
 	sp_val *checks = spv_list();
-	struct sp_match *head, *stop;
-	struct sp_vec *lines;
+	Match *head, *stop;
+	Vec *lines;
 	const char *body;
 	size_t i;
 
 	text = text ? text : "";
-	head = sp_re_search(cached_re(&head_re, ACCEPTANCE_HEAD_PATTERN, SP_RE_M | SP_RE_I),
+	head = cached_re(&head_re, ACCEPTANCE_HEAD_PATTERN, SP_RE_M | SP_RE_I)->search(
 			    text);
 	if (!head)
 		return checks;
 
-	body = text + sp_match_end(head, 0);
-	stop = sp_re_search(cached_re(&stop_re, "^#{1,4}\\s+\\S", SP_RE_M), body);
+	body = text + Match::end(head, 0);
+	stop = cached_re(&stop_re, "^#{1,4}\\s+\\S", SP_RE_M)->search(body);
 	if (stop)
-		body = sp_strndup(body, (size_t)sp_match_start(stop, 0));
+		body = sp_strndup(body, (size_t)Match::start(stop, 0));
 
-	lines = sp_re_finditer(cached_re(&acceptance_re, ACCEPTANCE_PATTERN, SP_RE_M), body);
+	lines = Re::finditer(cached_re(&acceptance_re, ACCEPTANCE_PATTERN, SP_RE_M), body);
 	for (i = 0; i < lines->len; i++) {
-		const struct sp_match *found = SP_VEC_AT(struct sp_match, lines, i);
+		const Match *found = SP_VEC_AT(Match, lines, i);
 
-		spv_append(checks, spv_dict_of("label", spv_str(sp_match_group(found, 1)),
-					       "check", spv_str(sp_match_group(found, 2)),
+		spv_append(checks, spv_dict_of("label", spv_str(Match::group(found, 1)),
+					       "check", spv_str(Match::group(found, 2)),
 					       NULL));
 	}
 
@@ -298,13 +298,13 @@ sp_val *work_order_unmet(const char *text, work_order_run_fn run, void *ctx)
  * @return The set of base names.
  */
 
-static struct sp_set *written_names(const struct sp_strv *changed)
+static Set *written_names(const Strv *changed)
 {
-	struct sp_set *written = sp_set_new();
+	Set *written = Set::create();
 	size_t i;
 
 	for (i = 0; changed && i < changed->len; i++)
-		sp_set_add(written, base_name(changed->items[i]));
+		Set::add(written, base_name(changed->items[i]));
 
 	return written;
 }
@@ -317,12 +317,12 @@ static struct sp_set *written_names(const struct sp_strv *changed)
  * @return True when one of its files was written.
  */
 
-static bool section_written(const sp_val *item, const struct sp_set *written)
+static bool section_written(const sp_val *item, const Set *written)
 {
 	sp_val *file;
 
 	SPV_LIST_FOREACH(spv_get(item, "files"), file) {
-		if (sp_set_has(written, spv_as_str(file)))
+		if (Set::has(written, spv_as_str(file)))
 			return true;
 	}
 
@@ -337,9 +337,9 @@ static bool section_written(const sp_val *item, const struct sp_set *written)
  * @return The untouched sections, as work_order_sections() gives them.
  */
 
-sp_val *work_order_unaddressed(const char *text, const struct sp_strv *changed)
+sp_val *work_order_unaddressed(const char *text, const Strv *changed)
 {
-	struct sp_set *written = written_names(changed);
+	Set *written = written_names(changed);
 	sp_val *sections = work_order_sections(text);
 	sp_val *untouched = spv_list();
 	sp_val *item;
@@ -361,7 +361,7 @@ sp_val *work_order_unaddressed(const char *text, const struct sp_strv *changed)
 
 static char *name(const sp_val *item)
 {
-	struct sp_strv *files;
+	Strv *files;
 
 	if (spv_truthy(spv_get(item, "check"))) {
 		sp_val *printed = spv_get(item, "output");
@@ -377,7 +377,7 @@ static char *name(const sp_val *item)
 	files = spv_to_strv(spv_get(item, "files"));
 
 	return sp_fmt("%s (%s)", spv_to_str(spv_get(item, "label")),
-		      sp_join(", ", sp_strv_slice(files, 0, 3)));
+		      sp_join(", ", Strv::slice(files, 0, 3)));
 }
 
 /**
@@ -389,11 +389,11 @@ static char *name(const sp_val *item)
 
 static char *names(const sp_val *missing)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	sp_val *item;
 
 	SPV_LIST_FOREACH(missing, item)
-		sp_strv_push(parts, name(item));
+		parts->push(name(item));
 
 	return sp_join("; ", parts);
 }
@@ -443,31 +443,31 @@ const char *work_order_demand(const sp_val *missing)
 
 static const char *record_checks(const sp_val *checks, const sp_val *missing)
 {
-	struct sp_set *failed = sp_set_new();
-	struct sp_strv *passed = sp_strv_new();
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_strv *unverified;
+	Set *failed = Set::create();
+	Strv *passed = Strv::create();
+	Strv *lines = Strv::create();
+	Strv *unverified;
 	const sp_val *gated = NULL;
 	sp_val *item;
 
 	SPV_LIST_FOREACH(missing, item)
-		sp_set_add(failed, spv_to_str(spv_get(item, "label")));
+		Set::add(failed, spv_to_str(spv_get(item, "label")));
 
-	if (!sp_set_has(failed, WORK_ORDER_GATE)) {
+	if (!Set::has(failed, WORK_ORDER_GATE)) {
 		SPV_LIST_FOREACH(checks, item) {
 			const char *label = spv_get_str(item, "label");
 
-			if (!sp_set_has(failed, label) && !sp_streq(label, WORK_ORDER_GATE))
-				sp_strv_push(passed, label);
+			if (!Set::has(failed, label) && !sp_streq(label, WORK_ORDER_GATE))
+				passed->push(label);
 		}
 	}
 
-	sp_strv_push(lines, "WORK ORDER TALLY (written by the harness by running the "
+	lines->push("WORK ORDER TALLY (written by the harness by running the "
 			    "order's own acceptance checks; the model neither sees "
 			    "nor writes it)");
 
 	if (passed->len)
-		sp_strv_push(lines, sp_cat("Sections whose check passes: ",
+		lines->push(sp_cat("Sections whose check passes: ",
 					   sp_join(", ", passed), NULL));
 
 	if (!spv_len(missing))
@@ -479,20 +479,20 @@ static const char *record_checks(const sp_val *checks, const sp_val *missing)
 	}
 
 	if (gated) {
-		unverified = sp_strv_new();
-		sp_strv_push(lines, sp_fmt("The order's gate check fails, so no section is "
+		unverified = Strv::create();
+		lines->push(sp_fmt("The order's gate check fails, so no section is "
 					   "verified: `%s`",
 					   sp_cpslice(spv_get_str(gated, "check"), 0, 90)));
 
 		SPV_LIST_FOREACH(missing, item) {
 			if (!sp_streq(spv_get_str(item, "label"), WORK_ORDER_GATE))
-				sp_strv_push(unverified, spv_to_str(spv_get(item, "label")));
+				unverified->push(spv_to_str(spv_get(item, "label")));
 		}
 
-		sp_strv_push(lines, sp_cat("Sections not verified: ", sp_join(", ", unverified),
+		lines->push(sp_cat("Sections not verified: ", sp_join(", ", unverified),
 					   NULL));
 	} else {
-		sp_strv_push(lines, sp_cat("Sections whose check fails: ", names(missing), NULL));
+		lines->push(sp_cat("Sections whose check fails: ", names(missing), NULL));
 	}
 
 	return sp_cat("\n\n---\n", sp_join("\n", lines), NULL);
@@ -510,14 +510,14 @@ static const char *record_checks(const sp_val *checks, const sp_val *missing)
  * @return The tally, or "" when nothing is missing.
  */
 
-const char *work_order_record(const char *text, const struct sp_strv *changed,
+const char *work_order_record(const char *text, const Strv *changed,
 			      const sp_val *missing)
 {
-	struct sp_strv *done = sp_strv_new();
-	struct sp_strv *silent = sp_strv_new();
-	struct sp_strv *lines = sp_strv_new();
+	Strv *done = Strv::create();
+	Strv *silent = Strv::create();
+	Strv *lines = Strv::create();
 	sp_val *untouched = spv_list();
-	struct sp_set *written;
+	Set *written;
 	sp_val *listed, *item;
 
 	if (missing) {
@@ -538,26 +538,26 @@ const char *work_order_record(const char *text, const struct sp_strv *changed,
 		const char *label = spv_get_str(item, "label");
 
 		if (has_files && section_written(item, written))
-			sp_strv_push(done, label);
+			done->push(label);
 		else if (has_files)
 			spv_append(untouched, item);
 		else
-			sp_strv_push(silent, label);
+			silent->push(label);
 	}
 
-	sp_strv_push(lines, "WORK ORDER TALLY (written by the harness from the diff; the "
+	lines->push("WORK ORDER TALLY (written by the harness from the diff; the "
 			    "model neither sees nor writes it)");
 
 	if (done->len)
-		sp_strv_push(lines, sp_cat("Sections with a write this turn: ",
+		lines->push(sp_cat("Sections with a write this turn: ",
 					   sp_join(", ", done), NULL));
 
 	if (spv_len(untouched))
-		sp_strv_push(lines, sp_cat("Sections whose files were never written to: ",
+		lines->push(sp_cat("Sections whose files were never written to: ",
 					   names(untouched), NULL));
 
 	if (silent->len)
-		sp_strv_push(lines, sp_cat("Sections naming no file, not tracked: ",
+		lines->push(sp_cat("Sections naming no file, not tracked: ",
 					   sp_join(", ", silent), NULL));
 
 	if (!spv_len(untouched))

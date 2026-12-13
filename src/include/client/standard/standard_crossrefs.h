@@ -7,9 +7,9 @@
 #include <common/sp.h>
 #include <client/standard/standard_progress.h>
 
-struct standard_cross_reference_index_manifest;
-struct standard_document_unit;
-struct standard_store;
+class StandardCrossReferenceIndexManifest;
+class StandardDocumentUnit;
+class StandardStore;
 
 #define STANDARD_CROSSREFS_RESOLVER_VERSION "standard-crossrefs-v1"
 
@@ -24,7 +24,7 @@ struct standard_store;
  * @return true when the unit anchors its section; false when it has none.
  */
 
-bool standard_crossrefs_section_anchor(const struct standard_document_unit *unit);
+bool standard_crossrefs_section_anchor(const StandardDocumentUnit *unit);
 
 /** Options of standard_crossrefs_rebuild_cross_reference_index(). */
 
@@ -52,9 +52,9 @@ struct standard_crossrefs_rebuild_cross_reference_index_opts {
  * @exception StandardSchemaError when the manifest cannot be built.
  */
 
-struct standard_cross_reference_index_manifest *
+StandardCrossReferenceIndexManifest *
 standard_crossrefs_rebuild_cross_reference_index(
-	struct standard_store *store, const char *standard_id, const char *revision,
+	StandardStore *store, const char *standard_id, const char *revision,
 	const struct standard_crossrefs_rebuild_cross_reference_index_opts *opts);
 
 #endif

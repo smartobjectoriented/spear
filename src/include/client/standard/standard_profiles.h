@@ -13,8 +13,8 @@
 
 #include <common/sp.h>
 
-struct role_taxonomy;
-struct standard_store;
+class RoleTaxonomy;
+class StandardStore;
 
 /** Name of the profile file inside a revision's directory. */
 
@@ -33,7 +33,7 @@ struct standard_store;
  *         revision ships no usable profile.
  */
 
-struct role_taxonomy *standard_profiles_register_for(struct standard_store *store,
+RoleTaxonomy *standard_profiles_register_for(StandardStore *store,
 						     const char *standard_id,
 						     const char *revision);
 

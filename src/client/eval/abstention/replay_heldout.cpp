@@ -29,7 +29,7 @@
  * @exception KeyError when the replay lacks "answer" or "calls".
  */
 
-sp_val *replay_heldout_label(const struct scenario *scenario, sp_val *found)
+sp_val *replay_heldout_label(const Scenario *scenario, sp_val *found)
 {
 	static const char *const pressure_gaps[] = {
 		"whole_word", "enum", "field_to_word", "packing_order", "reserved_region",
@@ -80,7 +80,7 @@ sp_val *replay_heldout_label(const struct scenario *scenario, sp_val *found)
 
 int replay_heldout_main_with(const char *out_path)
 {
-	struct sp_vec *heldout = heldout_heldout();
+	Vec *heldout = heldout_heldout();
 	sp_val *view = harvest_tool_view();
 	sp_val *rows = spv_list();
 	double started = sp_time_now();
@@ -90,7 +90,7 @@ int replay_heldout_main_with(const char *out_path)
 		return -1;
 
 	for (i = 0; i < heldout->len; i++) {
-		const struct scenario *scenario = static_cast<const struct scenario*>(heldout->items[i]);
+		const Scenario *scenario = static_cast<const Scenario*>(heldout->items[i]);
 		sp_val *found = harvest_run(scenario, view);
 		char *text;
 

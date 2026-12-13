@@ -54,13 +54,13 @@ static const struct unicode_repl unicode_map_table[] = {
 	{ 0x3000, " " },
 };
 
-static struct sp_vec *map_normalized_positions(const char *original, const char *normalized,
-					       const struct sp_vec *normalized_matches);
-static struct sp_vec *find_normalized_matches(const char *content,
-					      const struct sp_strv *content_lines,
-					      const struct sp_strv *content_normalized_lines,
+static Vec *map_normalized_positions(const char *original, const char *normalized,
+					       const Vec *normalized_matches);
+static Vec *find_normalized_matches(const char *content,
+					      const Strv *content_lines,
+					      const Strv *content_normalized_lines,
 					      const char *pattern, const char *pattern_normalized);
-static void calculate_line_positions(const struct sp_strv *content_lines, int64_t start_line,
+static void calculate_line_positions(const Strv *content_lines, int64_t start_line,
 				     int64_t end_line, int64_t content_length, int64_t *start_pos,
 				     int64_t *end_pos);
 
@@ -148,21 +148,21 @@ static const char *unicode_map_get(uint32_t cp)
  *         must not be modified.
  */
 
-const struct sp_map *fuzzy_match_unicode_map(void)
+const Map *fuzzy_match_unicode_map(void)
 {
-	static struct sp_map *map;
-	struct sp_map *m;
+	static Map *map;
+	Map *m;
 	size_t i;
 
 	if (map)
 		return map;
 
-	m = sp_map_new();
+	m = Map::create();
 	for (i = 0; i < SP_ARRAY_LEN(unicode_map_table); i++) {
-		struct sp_buf *key = sp_buf_new();
+		Buf *key = Buf::create();
 
-		sp_buf_addcp(key, unicode_map_table[i].cp);
-		sp_map_set(m, sp_buf_str(key), (void *)unicode_map_table[i].repl);
+		key->addcp(unicode_map_table[i].cp);
+		m->set(key->str(), (void *)unicode_map_table[i].repl);
 	}
 	map = m;
 
@@ -181,7 +181,7 @@ const struct sp_map *fuzzy_match_unicode_map(void)
 
 static char *unicode_normalize(const char *text)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	const char *p = text;
 
 	while (*p) {
@@ -190,12 +190,12 @@ static char *unicode_normalize(const char *text)
 		const char *repl = unicode_map_get(cp);
 
 		if (repl)
-			sp_buf_add(out, repl);
+			out->add(repl);
 		else
-			sp_buf_addn(out, start, (size_t)(p - start));
+			out->addn(start, (size_t)(p - start));
 	}
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 /**
@@ -239,10 +239,10 @@ bool fuzzy_match_is_already_applied(const char *content, const char *old_string,
  *         others.
  */
 
-static char *format_match_locations(const char *content, const struct sp_vec *matches,
+static char *format_match_locations(const char *content, const Vec *matches,
 				    int64_t cap)
 {
-	struct sp_strv *rows = sp_strv_new();
+	Strv *rows = Strv::create();
 	int64_t extra;
 	size_t i;
 
@@ -261,24 +261,24 @@ static char *format_match_locations(const char *content, const struct sp_vec *ma
 		if (sp_cplen(snippet) > 80)
 			snippet = sp_cat(sp_cpslice(snippet, 0, 77), "...", NULL);
 
-		sp_strv_push(rows, sp_fmt("  L%lld: %s", (long long)line_no, snippet));
+		rows->push(sp_fmt("  L%lld: %s", (long long)line_no, snippet));
 	}
 
 	extra = (int64_t)matches->len - cap;
 	if (extra > 0)
-		sp_strv_push(rows, sp_fmt("  ... and %lld more", (long long)extra));
+		rows->push(sp_fmt("  ... and %lld more", (long long)extra));
 
 	return sp_join("\n", rows);
 }
 
-static char *detect_escape_drift(const char *content, const struct sp_vec *matches,
+static char *detect_escape_drift(const char *content, const Vec *matches,
 				 const char *old_string, const char *new_string);
 static const char *maybe_unescape_new_string(const char *new_string, const char *content,
-					     const struct sp_vec *matches);
+					     const Vec *matches);
 static const char *preserve_unicode_in_replacement(const char *content,
-						   const struct sp_vec *matches,
+						   const Vec *matches,
 						   const char *old_string, const char *new_string);
-static char *apply_replacements(const char *content, const struct sp_vec *matches,
+static char *apply_replacements(const char *content, const Vec *matches,
 				const char *new_string, const char *old_string);
 
 /** A strategy and the name the result reports for it. */
@@ -364,7 +364,7 @@ fuzzy_match_fuzzy_find_and_replace(const char *content, const char *old_string,
 
 	for (i = 0; i < SP_ARRAY_LEN(strategies); i++) {
 		const char *strategy_name = strategies[i].name;
-		struct sp_vec *matches = strategies[i].fn(content, old_string);
+		Vec *matches = strategies[i].fn(content, old_string);
 		const char *effective_new;
 
 		if (!matches->len)
@@ -440,18 +440,18 @@ fuzzy_match_fuzzy_find_and_replace(const char *content, const char *old_string,
  * @return The concatenation.
  */
 
-static char *matched_regions_of(const char *content, const struct sp_vec *matches)
+static char *matched_regions_of(const char *content, const Vec *matches)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
 	for (i = 0; i < matches->len; i++) {
 		const struct fuzzy_match_span *span = static_cast<const struct fuzzy_match_span*>(matches->items[i]);
 
-		sp_buf_add(buf, sp_slice(content, span->start, span->end));
+		buf->add(sp_slice(content, span->start, span->end));
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 static char *detect_backslash_doubling(const char *matched_regions, const char *old_string,
@@ -472,7 +472,7 @@ static char *detect_backslash_doubling(const char *matched_regions, const char *
  * @return The error, or NULL when no drift is seen.
  */
 
-static char *detect_escape_drift(const char *content, const struct sp_vec *matches,
+static char *detect_escape_drift(const char *content, const Vec *matches,
 				 const char *old_string, const char *new_string)
 {
 	static const char *const suspects[] = { "\\'", "\\\"" };
@@ -614,7 +614,7 @@ static char *leading_whitespace(const char *line)
 
 static const char *first_meaningful_line(const char *text)
 {
-	struct sp_strv *lines = sp_split(text, "\n");
+	Strv *lines = sp_split(text, "\n");
 	size_t i;
 
 	for (i = 0; i < lines->len; i++) {
@@ -647,7 +647,7 @@ static const char *reindent_replacement(const char *file_region, const char *old
 {
 	const char *old_first, *file_first;
 	char *old_indent, *file_indent;
-	struct sp_strv *lines, *out_lines;
+	Strv *lines, *out_lines;
 	size_t i;
 
 	if (sp_empty(new_string))
@@ -665,19 +665,19 @@ static const char *reindent_replacement(const char *file_region, const char *old
 		return new_string;
 
 	lines = sp_split(new_string, "\n");
-	out_lines = sp_strv_new();
+	out_lines = Strv::create();
 	for (i = 0; i < lines->len; i++) {
 		const char *line = lines->items[i];
 
 		if (sp_empty(sp_strip(line))) {
-			sp_strv_push(out_lines, line);
+			out_lines->push(line);
 			continue;
 		}
 
 		if (sp_startswith(leading_whitespace(line), old_indent))
-			sp_strv_push(out_lines, sp_cat(file_indent, line + strlen(old_indent), NULL));
+			out_lines->push(sp_cat(file_indent, line + strlen(old_indent), NULL));
 		else
-			sp_strv_push(out_lines, sp_cat(file_indent, sp_lstrip_chars(line, " \t"),
+			out_lines->push(sp_cat(file_indent, sp_lstrip_chars(line, " \t"),
 						       NULL));
 	}
 
@@ -699,7 +699,7 @@ static const char *reindent_replacement(const char *file_region, const char *old
  */
 
 static const char *maybe_unescape_new_string(const char *new_string, const char *content,
-					     const struct sp_vec *matches)
+					     const Vec *matches)
 {
 	char *matched_regions;
 	const char *out;
@@ -735,7 +735,7 @@ static const char *maybe_unescape_new_string(const char *new_string, const char 
  */
 
 static const char *preserve_unicode_in_replacement(const char *content,
-						   const struct sp_vec *matches,
+						   const Vec *matches,
 						   const char *old_string, const char *new_string)
 {
 	char *file_region = matched_regions_of(content, matches);
@@ -746,7 +746,7 @@ static const char *preserve_unicode_in_replacement(const char *content,
 	int64_t *orig_to_norm, *norm_to_orig;
 	size_t *offsets;
 	const struct sp_opcodes *opcodes;
-	struct sp_buf *result;
+	Buf *result;
 	const char *p;
 	int64_t norm_pos = 0;
 	size_t i;
@@ -782,8 +782,8 @@ static const char *preserve_unicode_in_replacement(const char *content,
 			norm_to_orig[orig_to_norm[i]] = (int64_t)i;
 	}
 
-	opcodes = sp_matcher_get_opcodes(sp_matcher_new(norm_old, new_string));
-	result = sp_buf_new();
+	opcodes = (Matcher::create(norm_old, new_string))->get_opcodes();
+	result = Buf::create();
 	for (i = 0; i < opcodes->len; i++) {
 		const struct sp_opcode *op = &opcodes->items[i];
 		int64_t orig_start, orig_end;
@@ -798,19 +798,19 @@ static const char *preserve_unicode_in_replacement(const char *content,
 			while (orig_end < (int64_t)n && orig_to_norm[orig_end] < op->i2)
 				orig_end++;
 
-			sp_buf_addn(result, file_region + offsets[orig_start],
+			result->addn(file_region + offsets[orig_start],
 				    offsets[orig_end] - offsets[orig_start]);
 			break;
 		case SP_DIFF_REPLACE:
 		case SP_DIFF_INSERT:
-			sp_buf_add(result, sp_cpslice(new_string, op->j1, op->j2));
+			result->add(sp_cpslice(new_string, op->j1, op->j2));
 			break;
 		case SP_DIFF_DELETE:
 			break;
 		}
 	}
 
-	return sp_buf_str(result);
+	return result->str();
 }
 
 /**
@@ -857,14 +857,14 @@ static int64_t cp_index(const char *s, int64_t n_bytes)
  * @return The content with the replacements.
  */
 
-static char *apply_replacements(const char *content, const struct sp_vec *matches,
+static char *apply_replacements(const char *content, const Vec *matches,
 				const char *new_string, const char *old_string)
 {
-	struct sp_vec *sorted_matches = sp_vec_copy(matches);
+	Vec *sorted_matches = matches->copy();
 	char *result = sp_strdup(content);
 	size_t i;
 
-	sp_vec_sort(sorted_matches, span_cmp_start_desc, NULL);
+	sorted_matches->sort(span_cmp_start_desc, NULL);
 
 	for (i = 0; i < sorted_matches->len; i++) {
 		const struct fuzzy_match_span *span = static_cast<const struct fuzzy_match_span*>(sorted_matches->items[i]);
@@ -893,9 +893,9 @@ static char *apply_replacements(const char *content, const struct sp_vec *matche
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_exact(const char *content, const char *pattern)
+Vec *fuzzy_match_strategy_exact(const char *content, const char *pattern)
 {
-	struct sp_vec *matches = sp_vec_new();
+	Vec *matches = Vec::create();
 	size_t len = strlen(pattern);
 	size_t start = 0;
 	ssize_t pos;
@@ -911,7 +911,7 @@ struct sp_vec *fuzzy_match_strategy_exact(const char *content, const char *patte
 	 */
 
 	while ((pos = sp_find_from(content, pattern, start)) != -1) {
-		sp_vec_push(matches, span_new(pos, pos + (int64_t)len));
+		matches->push(span_new(pos, pos + (int64_t)len));
 		start = (size_t)pos + len;
 	}
 
@@ -926,13 +926,13 @@ struct sp_vec *fuzzy_match_strategy_exact(const char *content, const char *patte
  * @return The stripped lines.
  */
 
-static struct sp_strv *strip_lines(const struct sp_strv *lines, char *(*strip)(const char *))
+static Strv *strip_lines(const Strv *lines, char *(*strip)(const char *))
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; i < lines->len; i++)
-		sp_strv_push(out, strip(lines->items[i]));
+		out->push(strip(lines->items[i]));
 
 	return out;
 }
@@ -945,10 +945,10 @@ static struct sp_strv *strip_lines(const struct sp_strv *lines, char *(*strip)(c
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_line_trimmed(const char *content, const char *pattern)
+Vec *fuzzy_match_strategy_line_trimmed(const char *content, const char *pattern)
 {
 	char *pattern_normalized = sp_join("\n", strip_lines(sp_split(pattern, "\n"), sp_strip));
-	struct sp_strv *content_lines = sp_split(content, "\n");
+	Strv *content_lines = sp_split(content, "\n");
 
 	return find_normalized_matches(content, content_lines, strip_lines(content_lines, sp_strip),
 				       pattern, pattern_normalized);
@@ -963,19 +963,19 @@ struct sp_vec *fuzzy_match_strategy_line_trimmed(const char *content, const char
 
 static char *collapse_blanks(const char *s)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 
 	while (*s) {
 		if (*s == ' ' || *s == '\t') {
 			while (*s == ' ' || *s == '\t')
 				s++;
-			sp_buf_addc(out, ' ');
+			out->addc(' ');
 		} else {
-			sp_buf_addc(out, *s++);
+			out->addc(*s++);
 		}
 	}
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 /**
@@ -986,16 +986,16 @@ static char *collapse_blanks(const char *s)
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_whitespace_normalized(const char *content,
+Vec *fuzzy_match_strategy_whitespace_normalized(const char *content,
 							  const char *pattern)
 {
 	char *pattern_normalized = collapse_blanks(pattern);
 	char *content_normalized = collapse_blanks(content);
-	struct sp_vec *matches_in_normalized = fuzzy_match_strategy_exact(content_normalized,
+	Vec *matches_in_normalized = fuzzy_match_strategy_exact(content_normalized,
 									  pattern_normalized);
 
 	if (!matches_in_normalized->len)
-		return sp_vec_new();
+		return Vec::create();
 
 	return map_normalized_positions(content, content_normalized, matches_in_normalized);
 }
@@ -1008,11 +1008,11 @@ struct sp_vec *fuzzy_match_strategy_whitespace_normalized(const char *content,
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_indentation_flexible(const char *content,
+Vec *fuzzy_match_strategy_indentation_flexible(const char *content,
 							 const char *pattern)
 {
-	struct sp_strv *content_lines = sp_split(content, "\n");
-	struct sp_strv *pattern_lines = strip_lines(sp_split(pattern, "\n"), sp_lstrip);
+	Strv *content_lines = sp_split(content, "\n");
+	Strv *pattern_lines = strip_lines(sp_split(pattern, "\n"), sp_lstrip);
 
 	return find_normalized_matches(content, content_lines,
 				       strip_lines(content_lines, sp_lstrip), pattern,
@@ -1030,14 +1030,14 @@ struct sp_vec *fuzzy_match_strategy_indentation_flexible(const char *content,
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_escape_normalized(const char *content, const char *pattern)
+Vec *fuzzy_match_strategy_escape_normalized(const char *content, const char *pattern)
 {
 	char *pattern_unescaped = sp_replace(sp_replace(sp_replace(pattern, "\\n", "\n"), "\\t",
 							"\t"),
 					     "\\r", "\r");
 
 	if (sp_streq(pattern_unescaped, pattern))
-		return sp_vec_new();
+		return Vec::create();
 
 	return fuzzy_match_strategy_exact(content, pattern_unescaped);
 }
@@ -1048,7 +1048,7 @@ struct sp_vec *fuzzy_match_strategy_escape_normalized(const char *content, const
  * @param lines  Lines of the block; a single line is stripped once.
  */
 
-static void strip_boundary_lines(struct sp_strv *lines)
+static void strip_boundary_lines(Strv *lines)
 {
 	lines->items[0] = sp_strip(lines->items[0]);
 	if (lines->len > 1)
@@ -1063,11 +1063,11 @@ static void strip_boundary_lines(struct sp_strv *lines)
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_trimmed_boundary(const char *content, const char *pattern)
+Vec *fuzzy_match_strategy_trimmed_boundary(const char *content, const char *pattern)
 {
-	struct sp_strv *pattern_lines = sp_split(pattern, "\n");
-	struct sp_strv *content_lines;
-	struct sp_vec *matches = sp_vec_new();
+	Strv *pattern_lines = sp_split(pattern, "\n");
+	Strv *content_lines;
+	Vec *matches = Vec::create();
 	char *modified_pattern;
 	int64_t pattern_line_count;
 	int64_t i;
@@ -1078,7 +1078,7 @@ struct sp_vec *fuzzy_match_strategy_trimmed_boundary(const char *content, const 
 	pattern_line_count = (int64_t)pattern_lines->len;
 
 	for (i = 0; i < (int64_t)content_lines->len - pattern_line_count + 1; i++) {
-		struct sp_strv *check_lines = sp_strv_slice(content_lines, i,
+		Strv *check_lines = Strv::slice(content_lines, i,
 							    i + pattern_line_count);
 
 		strip_boundary_lines(check_lines);
@@ -1087,7 +1087,7 @@ struct sp_vec *fuzzy_match_strategy_trimmed_boundary(const char *content, const 
 
 			calculate_line_positions(content_lines, i, i + pattern_line_count,
 						 (int64_t)strlen(content), &start_pos, &end_pos);
-			sp_vec_push(matches, span_new(start_pos, end_pos));
+			matches->push(span_new(start_pos, end_pos));
 		}
 	}
 
@@ -1145,12 +1145,12 @@ static int64_t *build_orig_to_norm_map(const char *original, int64_t **starts, s
  * @return Regions of the original text, struct fuzzy_match_span *.
  */
 
-static struct sp_vec *map_positions_norm_to_orig(const int64_t *orig_to_norm,
+static Vec *map_positions_norm_to_orig(const int64_t *orig_to_norm,
 						 const int64_t *starts, size_t n, size_t norm_len,
-						 const struct sp_vec *norm_matches)
+						 const Vec *norm_matches)
 {
 	int64_t *norm_to_orig_start = SP_NEW_N(int64_t, norm_len + 1);
-	struct sp_vec *results = sp_vec_new();
+	Vec *results = Vec::create();
 	size_t i;
 
 	for (i = 0; i <= norm_len; i++)
@@ -1174,7 +1174,7 @@ static struct sp_vec *map_positions_norm_to_orig(const int64_t *orig_to_norm,
 		while (orig_end < (int64_t)n && orig_to_norm[orig_end] < m->end)
 			orig_end++;
 
-		sp_vec_push(results, span_new(starts[orig_start], starts[orig_end]));
+		results->push(span_new(starts[orig_start], starts[orig_end]));
 	}
 
 	return results;
@@ -1192,26 +1192,26 @@ static struct sp_vec *map_positions_norm_to_orig(const int64_t *orig_to_norm,
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_unicode_normalized(const char *content,
+Vec *fuzzy_match_strategy_unicode_normalized(const char *content,
 						       const char *pattern)
 {
 	char *norm_pattern = unicode_normalize(pattern);
 	char *norm_content = unicode_normalize(content);
-	struct sp_vec *norm_matches;
+	Vec *norm_matches;
 	int64_t *orig_to_norm, *starts;
 	size_t n;
 
 	/* Either side may carry the typographic variants. */
 
 	if (sp_streq(norm_content, content) && sp_streq(norm_pattern, pattern))
-		return sp_vec_new();
+		return Vec::create();
 
 	norm_matches = fuzzy_match_strategy_exact(norm_content, norm_pattern);
 	if (!norm_matches->len)
 		norm_matches = fuzzy_match_strategy_line_trimmed(norm_content, norm_pattern);
 
 	if (!norm_matches->len)
-		return sp_vec_new();
+		return Vec::create();
 
 	orig_to_norm = build_orig_to_norm_map(content, &starts, &n);
 
@@ -1228,9 +1228,9 @@ struct sp_vec *fuzzy_match_strategy_unicode_normalized(const char *content,
  * @return The joined text.
  */
 
-static char *join_lines(const struct sp_strv *lines, int64_t start, int64_t end)
+static char *join_lines(const Strv *lines, int64_t start, int64_t end)
 {
-	return sp_join("\n", sp_strv_slice(lines, start, end));
+	return sp_join("\n", Strv::slice(lines, start, end));
 }
 
 /**
@@ -1245,13 +1245,13 @@ static char *join_lines(const struct sp_strv *lines, int64_t start, int64_t end)
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_block_anchor(const char *content, const char *pattern)
+Vec *fuzzy_match_strategy_block_anchor(const char *content, const char *pattern)
 {
 	char *norm_pattern = unicode_normalize(pattern);
 	char *norm_content = unicode_normalize(content);
-	struct sp_strv *pattern_lines = sp_split(norm_pattern, "\n");
-	struct sp_strv *norm_content_lines, *orig_content_lines;
-	struct sp_vec *matches = sp_vec_new();
+	Strv *pattern_lines = sp_split(norm_pattern, "\n");
+	Strv *norm_content_lines, *orig_content_lines;
+	Vec *matches = Vec::create();
 	struct int_list potential_matches = { 0 };
 	const char *first_line, *last_line;
 	int64_t pattern_line_count;
@@ -1263,7 +1263,7 @@ struct sp_vec *fuzzy_match_strategy_block_anchor(const char *content, const char
 		return matches;
 
 	first_line = sp_strip(pattern_lines->items[0]);
-	last_line = sp_strip(sp_strv_at(pattern_lines, -1));
+	last_line = sp_strip(Strv::at(pattern_lines, -1));
 
 	/*
 	 * Normalised lines decide the match, original lines give the offsets,
@@ -1304,7 +1304,7 @@ struct sp_vec *fuzzy_match_strategy_block_anchor(const char *content, const char
 
 			calculate_line_positions(orig_content_lines, i, i + pattern_line_count,
 						 (int64_t)strlen(content), &start_pos, &end_pos);
-			sp_vec_push(matches, span_new(start_pos, end_pos));
+			matches->push(span_new(start_pos, end_pos));
 		}
 	}
 
@@ -1339,12 +1339,12 @@ static double sim(const char *a, const char *b)
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_context_aware(const char *content, const char *pattern)
+Vec *fuzzy_match_strategy_context_aware(const char *content, const char *pattern)
 {
 	const double anchor_threshold = 0.80;
-	struct sp_strv *pattern_lines = sp_split(pattern, "\n");
-	struct sp_strv *content_lines = sp_split(content, "\n");
-	struct sp_vec *matches = sp_vec_new();
+	Strv *pattern_lines = sp_split(pattern, "\n");
+	Strv *content_lines = sp_split(content, "\n");
+	Vec *matches = Vec::create();
 	int64_t pattern_line_count = (int64_t)pattern_lines->len;
 	const char *first_pat, *last_pat;
 	int64_t i, j;
@@ -1358,7 +1358,7 @@ struct sp_vec *fuzzy_match_strategy_context_aware(const char *content, const cha
 	 */
 
 	first_pat = sp_strip(pattern_lines->items[0]);
-	last_pat = sp_strip(sp_strv_at(pattern_lines, -1));
+	last_pat = sp_strip(Strv::at(pattern_lines, -1));
 
 	for (i = 0; i < (int64_t)content_lines->len - pattern_line_count + 1; i++) {
 		bool all_match = true;
@@ -1389,7 +1389,7 @@ struct sp_vec *fuzzy_match_strategy_context_aware(const char *content, const cha
 
 			calculate_line_positions(content_lines, i, i + pattern_line_count,
 						 (int64_t)strlen(content), &start_pos, &end_pos);
-			sp_vec_push(matches, span_new(start_pos, end_pos));
+			matches->push(span_new(start_pos, end_pos));
 		}
 	}
 
@@ -1426,7 +1426,7 @@ fuzzy_match_strategy_fn fuzzy_match_strategy_lookup(const char *name)
  * @param end_pos         Receives the offset just past it, newline excluded.
  */
 
-static void calculate_line_positions(const struct sp_strv *content_lines, int64_t start_line,
+static void calculate_line_positions(const Strv *content_lines, int64_t start_line,
 				     int64_t end_line, int64_t content_length, int64_t *start_pos,
 				     int64_t *end_pos)
 {
@@ -1455,14 +1455,14 @@ static void calculate_line_positions(const struct sp_strv *content_lines, int64_
  * @return Regions of the original content, struct fuzzy_match_span *.
  */
 
-static struct sp_vec *find_normalized_matches(const char *content,
-					      const struct sp_strv *content_lines,
-					      const struct sp_strv *content_normalized_lines,
+static Vec *find_normalized_matches(const char *content,
+					      const Strv *content_lines,
+					      const Strv *content_normalized_lines,
 					      const char *pattern, const char *pattern_normalized)
 {
-	struct sp_strv *pattern_norm_lines = sp_split(pattern_normalized, "\n");
+	Strv *pattern_norm_lines = sp_split(pattern_normalized, "\n");
 	int64_t num_pattern_lines = (int64_t)pattern_norm_lines->len;
-	struct sp_vec *matches = sp_vec_new();
+	Vec *matches = Vec::create();
 	int64_t i, j;
 
 	/* Lines hold no newline: comparing them one by one equals comparing the joined blocks. */
@@ -1483,7 +1483,7 @@ static struct sp_vec *find_normalized_matches(const char *content,
 
 			calculate_line_positions(content_lines, i, i + num_pattern_lines,
 						 (int64_t)strlen(content), &start_pos, &end_pos);
-			sp_vec_push(matches, span_new(start_pos, end_pos));
+			matches->push(span_new(start_pos, end_pos));
 		}
 	}
 
@@ -1516,13 +1516,13 @@ static bool is_blank(char c)
  * @return Regions of the original text, struct fuzzy_match_span *.
  */
 
-static struct sp_vec *map_normalized_positions(const char *original, const char *normalized,
-					       const struct sp_vec *normalized_matches)
+static Vec *map_normalized_positions(const char *original, const char *normalized,
+					       const Vec *normalized_matches)
 {
 	int64_t orig_len = (int64_t)strlen(original);
 	int64_t norm_len = (int64_t)strlen(normalized);
 	int64_t *orig_to_norm, *norm_to_orig_start, *norm_to_orig_end;
-	struct sp_vec *original_matches = sp_vec_new();
+	Vec *original_matches = Vec::create();
 	int64_t orig_idx = 0, norm_idx = 0;
 	int64_t i;
 	size_t k;
@@ -1593,7 +1593,7 @@ static struct sp_vec *map_normalized_positions(const char *original, const char 
 				orig_end++;
 		}
 
-		sp_vec_push(original_matches,
+		original_matches->push(
 			    span_new(orig_start, orig_end < orig_len ? orig_end : orig_len));
 	}
 
@@ -1611,16 +1611,16 @@ static struct sp_vec *map_normalized_positions(const char *original, const char 
 
 static char *visualize_whitespace(const char *line)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	size_t i = 0;
 
 	while (line[i] == ' ' || line[i] == '\t') {
-		sp_buf_add(out, line[i] == '\t' ? "→" : "·");
+		out->add(line[i] == '\t' ? "→" : "·");
 		i++;
 	}
-	sp_buf_add(out, line + i);
+	out->add(line + i);
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 /** A content line and its similarity to the anchor. */
@@ -1664,9 +1664,9 @@ static int scored_cmp(const void *a, const void *b, void *ctx)
 const char *fuzzy_match_find_closest_lines(const char *old_string, const char *content,
 					   int64_t context_lines, int64_t max_results)
 {
-	struct sp_strv *old_lines, *content_lines, *parts;
-	struct sp_vec *scored, *top;
-	struct sp_set *seen_ranges;
+	Strv *old_lines, *content_lines, *parts;
+	Vec *scored, *top;
+	Set *seen_ranges;
 	const char *anchor;
 	const char *best_line;
 	char *result;
@@ -1693,7 +1693,7 @@ const char *fuzzy_match_find_closest_lines(const char *old_string, const char *c
 			return "";
 	}
 
-	scored = sp_vec_new();
+	scored = Vec::create();
 	for (i = 0; i < content_lines->len; i++) {
 		char *stripped = sp_strip(content_lines->items[i]);
 		double ratio;
@@ -1707,36 +1707,36 @@ const char *fuzzy_match_find_closest_lines(const char *old_string, const char *c
 
 			s->ratio = ratio;
 			s->index = (int64_t)i;
-			sp_vec_push(scored, s);
+			scored->push(s);
 		}
 	}
 
 	if (!scored->len)
 		return "";
 
-	sp_vec_sort(scored, scored_cmp, NULL);
-	top = sp_vec_slice(scored, 0, max_results);
+	scored->sort(scored_cmp, NULL);
+	top = Vec::slice(scored, 0, max_results);
 
-	parts = sp_strv_new();
-	seen_ranges = sp_set_new();
+	parts = Strv::create();
+	seen_ranges = Set::create();
 	for (i = 0; i < top->len; i++) {
 		const struct scored_line *s = static_cast<const struct scored_line*>(top->items[i]);
 		int64_t start = s->index - context_lines > 0 ? s->index - context_lines : 0;
 		int64_t end = s->index + (int64_t)old_lines->len + context_lines;
-		struct sp_strv *snippet;
+		Strv *snippet;
 		int64_t j;
 
 		if (end > (int64_t)content_lines->len)
 			end = (int64_t)content_lines->len;
 
-		if (!sp_set_add(seen_ranges, sp_fmt("%lld:%lld", (long long)start, (long long)end)))
+		if (!Set::add(seen_ranges, sp_fmt("%lld:%lld", (long long)start, (long long)end)))
 			continue;
 
-		snippet = sp_strv_new();
+		snippet = Strv::create();
 		for (j = 0; j < end - start; j++)
-			sp_strv_push(snippet, sp_fmt("%4lld| %s", (long long)(start + j + 1),
+			snippet->push(sp_fmt("%4lld| %s", (long long)(start + j + 1),
 						     content_lines->items[start + j]));
-		sp_strv_push(parts, sp_join("\n", snippet));
+		parts->push(sp_join("\n", snippet));
 	}
 
 	if (!parts->len)

@@ -127,7 +127,7 @@ static bool prefix_match(const uint8_t *addr, const uint8_t *net, int prefix)
  * @return True when ip is IPv4 and in one of them.
  */
 
-static bool in_nets4(const struct sp_ip *ip, const struct net4 *nets, size_t len)
+static bool in_nets4(const Ip *ip, const struct net4 *nets, size_t len)
 {
 	size_t i;
 
@@ -150,7 +150,7 @@ static bool in_nets4(const struct sp_ip *ip, const struct net4 *nets, size_t len
  * @return True when ip is IPv6 and in one of them.
  */
 
-static bool in_nets6(const struct sp_ip *ip, const struct net6 *nets, size_t len)
+static bool in_nets6(const Ip *ip, const struct net6 *nets, size_t len)
 {
 	uint8_t net[16];
 	size_t i, g;
@@ -363,7 +363,7 @@ static bool parse_v6(const char *s, size_t len, uint8_t out[16])
  * @return True when the text is an address.
  */
 
-static bool parse_ip(const char *text, struct sp_ip *out)
+static bool parse_ip(const char *text, Ip *out)
 {
 	const char *zone = strchr(text, '%');
 	size_t len = zone ? (size_t)(zone - text) : strlen(text);
@@ -401,14 +401,14 @@ static bool parse_ip(const char *text, struct sp_ip *out)
  * @exception ValueError "'x' does not appear to be an IPv4 or IPv6 address".
  */
 
-struct sp_ip *sp_ip_parse(const char *text)
+Ip *Ip::parse(const char *text)
 {
-	struct sp_ip *ip = SP_NEW(struct sp_ip);
+	Ip *ip = SP_NEW(Ip);
 
 	if (text && !strchr(text, '/') && parse_ip(text, ip))
 		return ip;
 
-	return static_cast<sp_ip*>(sp_raise(&ValueError, "%s does not appear to be an IPv4 or IPv6 address",
+	return static_cast<Ip*>(sp_raise(&ValueError, "%s does not appear to be an IPv4 or IPv6 address",
 			text ? sp_repr(text) : "None"));
 }
 
@@ -416,12 +416,12 @@ struct sp_ip *sp_ip_parse(const char *text)
  * @brief Tells whether a text is an address, without raising.
  *
  * @param text  Candidate; NULL is not an address.
- * @return True when sp_ip_parse() would accept it.
+ * @return True when Ip::parse() would accept it.
  */
 
-bool sp_ip_valid(const char *text)
+bool Ip::valid(const char *text)
 {
-	struct sp_ip ip;
+	Ip ip;
 
 	return text && !strchr(text, '/') && parse_ip(text, &ip);
 }
@@ -432,21 +432,20 @@ bool sp_ip_valid(const char *text)
  * IPv6 is lower case with its longest run of zero groups compressed, and
  * never in dotted form; the zone follows a '%'.
  *
- * @param ip  The address.
  * @return Its text.
  */
 
-char *sp_ip_str(const struct sp_ip *ip)
+char *Ip::str() const
 {
-	struct sp_buf *buf;
+	Buf *buf;
 	unsigned groups[8];
 	int best_start = -1, best_len = 0, start = -1, len = 0, i;
 
-	if (ip->version == 4)
-		return sp_fmt("%u.%u.%u.%u", ip->addr[0], ip->addr[1], ip->addr[2], ip->addr[3]);
+	if (this->version == 4)
+		return sp_fmt("%u.%u.%u.%u", this->addr[0], this->addr[1], this->addr[2], this->addr[3]);
 
 	for (i = 0; i < 8; i++) {
-		groups[i] = (unsigned)ip->addr[2 * i] << 8 | ip->addr[2 * i + 1];
+		groups[i] = (unsigned)this->addr[2 * i] << 8 | this->addr[2 * i + 1];
 
 		if (groups[i]) {
 			len = 0;
@@ -463,61 +462,59 @@ char *sp_ip_str(const struct sp_ip *ip)
 		}
 	}
 
-	buf = sp_buf_new();
+	buf = Buf::create();
 
 	for (i = 0; i < 8; i++) {
 		if (best_len > 1 && i == best_start) {
-			sp_buf_add(buf, "::");
+			buf->add("::");
 			i += best_len - 1;
 			continue;
 		}
 
 		if (i && !(best_len > 1 && i == best_start + best_len))
-			sp_buf_addc(buf, ':');
+			buf->addc(':');
 
-		sp_buf_addf(buf, "%x", groups[i]);
+		buf->addf("%x", groups[i]);
 	}
 
-	if (ip->scope_id) {
-		sp_buf_addc(buf, '%');
-		sp_buf_add(buf, ip->scope_id);
+	if (this->scope_id) {
+		buf->addc('%');
+		buf->add(this->scope_id);
 	}
 
-	return sp_strdup(sp_buf_str(buf));
+	return sp_strdup(buf->str());
 }
 
 /**
  * @brief Compares two addresses.
  *
- * @param a  First address.
  * @param b  Second address.
  * @return True when version, bytes and zone are the same.
  */
 
-bool sp_ip_eq(const struct sp_ip *a, const struct sp_ip *b)
+bool Ip::eq(const Ip *b) const
 {
-	return a->version == b->version && !memcmp(a->addr, b->addr, sizeof(a->addr)) &&
-	       sp_streq(a->scope_id, b->scope_id);
+	return this->version == b->version && !memcmp(this->addr, b->addr, sizeof(this->addr)) &&
+	       sp_streq(this->scope_id, b->scope_id);
 }
 
 /**
  * @brief The IPv4 address carried by an IPv4-mapped IPv6 address.
  *
- * @param ip  Any address.
  * @return The embedded address when ip is in ::ffff:0:0/96, else NULL.
  */
 
-struct sp_ip *sp_ip_ipv4_mapped(const struct sp_ip *ip)
+Ip *Ip::ipv4_mapped() const
 {
 	static const uint8_t prefix[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff };
-	struct sp_ip *out;
+	Ip *out;
 
-	if (ip->version != 6 || memcmp(ip->addr, prefix, sizeof(prefix)))
+	if (this->version != 6 || memcmp(this->addr, prefix, sizeof(prefix)))
 		return NULL;
 
-	out = SP_NEW(struct sp_ip);
+	out = SP_NEW(Ip);
 	out->version = 4;
-	memcpy(out->addr, ip->addr + 12, 4);
+	memcpy(out->addr, this->addr + 12, 4);
 
 	return out;
 }
@@ -533,9 +530,9 @@ struct sp_ip *sp_ip_ipv4_mapped(const struct sp_ip *ip)
  *         otherwise non-routable address.
  */
 
-bool sp_ip_is_private(const struct sp_ip *ip)
+bool Ip::is_private(const Ip *ip)
 {
-	const struct sp_ip *mapped = sp_ip_ipv4_mapped(ip);
+	const Ip *mapped = ip->ipv4_mapped();
 
 	if (mapped)
 		ip = mapped;
@@ -551,98 +548,91 @@ bool sp_ip_is_private(const struct sp_ip *ip)
 /**
  * @brief Globally reachable.
  *
- * The opposite of sp_ip_is_private(), except in 100.64.0.0/10 where both
+ * The opposite of Ip::is_private(), except in 100.64.0.0/10 where both
  * are false.
  *
- * @param ip  The address.
  * @return True for an address the public internet routes.
  */
 
-bool sp_ip_is_global(const struct sp_ip *ip)
+bool Ip::is_global() const
 {
-	if (ip->version == 4 && in_nets4(ip, &shared4, 1))
+	if (this->version == 4 && in_nets4(this, &shared4, 1))
 		return false;
 
-	return !sp_ip_is_private(ip);
+	return !Ip::is_private(this);
 }
 
 /**
  * @brief Loopback: 127.0.0.0/8 or ::1.
  *
- * @param ip  The address.
  * @return True for a loopback address.
  */
 
-bool sp_ip_is_loopback(const struct sp_ip *ip)
+bool Ip::is_loopback() const
 {
 	static const uint8_t one[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };
 
-	if (ip->version == 4)
-		return in_nets4(ip, &loopback4, 1);
+	if (this->version == 4)
+		return in_nets4(this, &loopback4, 1);
 
-	return !memcmp(ip->addr, one, sizeof(one));
+	return !memcmp(this->addr, one, sizeof(one));
 }
 
 /**
  * @brief Link-local: 169.254.0.0/16 or fe80::/10.
  *
- * @param ip  The address.
  * @return True for a link-local address.
  */
 
-bool sp_ip_is_link_local(const struct sp_ip *ip)
+bool Ip::is_link_local() const
 {
-	return in_nets4(ip, &linklocal4, 1) || in_nets6(ip, &linklocal6, 1);
+	return in_nets4(this, &linklocal4, 1) || in_nets6(this, &linklocal6, 1);
 }
 
 /**
  * @brief Site-local: fec0::/10, which RFC 3879 deprecated.
  *
- * @param ip  The address.
  * @return True for a site-local IPv6 address; never for IPv4.
  */
 
-bool sp_ip_is_site_local(const struct sp_ip *ip)
+bool Ip::is_site_local() const
 {
-	return in_nets6(ip, &sitelocal6, 1);
+	return in_nets6(this, &sitelocal6, 1);
 }
 
 /**
  * @brief Multicast: 224.0.0.0/4 or ff00::/8.
  *
- * @param ip  The address.
  * @return True for a multicast address.
  */
 
-bool sp_ip_is_multicast(const struct sp_ip *ip)
+bool Ip::is_multicast() const
 {
-	return in_nets4(ip, &multicast4, 1) || in_nets6(ip, &multicast6, 1);
+	return in_nets4(this, &multicast4, 1) || in_nets6(this, &multicast6, 1);
 }
 
 /**
  * @brief Reserved by the IETF: 240.0.0.0/4, or the unassigned IPv6 blocks.
  *
- * @param ip  The address.
  * @return True for a reserved address.
  */
 
-bool sp_ip_is_reserved(const struct sp_ip *ip)
+bool Ip::is_reserved() const
 {
-	return in_nets4(ip, &reserved4, 1) || in_nets6(ip, reserved6, SP_ARRAY_LEN(reserved6));
+	return in_nets4(this, &reserved4, 1) || in_nets6(this, reserved6, SP_ARRAY_LEN(reserved6));
 }
 
 /**
  * @brief Unspecified: 0.0.0.0 or ::.
  *
- * @param ip  The address.
  * @return True for the unspecified address.
  */
 
-bool sp_ip_is_unspecified(const struct sp_ip *ip)
+bool Ip::is_unspecified() const
 {
 	static const uint8_t zero[16] = {};
 
-	return !memcmp(ip->addr, zero, ip->version == 4 ? 4 : 16);
+	return !memcmp(this->addr, zero, this->version == 4 ? 4 : 16);
 }
 
 /**
@@ -713,9 +703,9 @@ static int parse_mask4(const char *mask)
  *            or "x has host bits set".
  */
 
-struct sp_ipnet *sp_ipnet_parse(const char *text, bool strict)
+Ipnet *Ipnet::parse(const char *text, bool strict)
 {
-	struct sp_ipnet *net = SP_NEW(struct sp_ipnet);
+	Ipnet *net = SP_NEW(Ipnet);
 	const char *slash = text ? strchr(text, '/') : NULL;
 	const char *addr = slash ? sp_strndup(text, (size_t)(slash - text)) : text;
 	int bits, i;
@@ -738,7 +728,7 @@ struct sp_ipnet *sp_ipnet_parse(const char *text, bool strict)
 			host_bits = true;
 
 	if (host_bits && strict)
-		return static_cast<sp_ipnet*>(sp_raise(&ValueError, "%s has host bits set", sp_ipnet_str(net)));
+		return static_cast<Ipnet*>(sp_raise(&ValueError, "%s has host bits set", Ipnet::str(net)));
 
 	for (i = net->prefixlen; i < bits; i++)
 		net->address.addr[i / 8] &= (uint8_t)~(0x80 >> (i % 8));
@@ -746,7 +736,7 @@ struct sp_ipnet *sp_ipnet_parse(const char *text, bool strict)
 	return net;
 
 invalid:
-	return static_cast<sp_ipnet*>(sp_raise(&ValueError, "%s does not appear to be an IPv4 or IPv6 network",
+	return static_cast<Ipnet*>(sp_raise(&ValueError, "%s does not appear to be an IPv4 or IPv6 network",
 			text ? sp_repr(text) : "None"));
 }
 
@@ -757,23 +747,22 @@ invalid:
  * @return Its text.
  */
 
-char *sp_ipnet_str(const struct sp_ipnet *net)
+char *Ipnet::str(const Ipnet *net)
 {
-	return sp_fmt("%s/%d", sp_ip_str(&net->address), net->prefixlen);
+	return sp_fmt("%s/%d", net->address.str(), net->prefixlen);
 }
 
 /**
  * @brief Tells whether an address belongs to a block.
  *
- * @param net  The block.
  * @param ip   The address; its zone is ignored.
  * @return True when ip has the version and the prefix of net.
  */
 
-bool sp_ipnet_contains(const struct sp_ipnet *net, const struct sp_ip *ip)
+bool Ipnet::contains(const Ip *ip) const
 {
-	return net->address.version == ip->version &&
-	       prefix_match(ip->addr, net->address.addr, net->prefixlen);
+	return this->address.version == ip->version &&
+	       prefix_match(ip->addr, this->address.addr, this->prefixlen);
 }
 
 /**
@@ -911,9 +900,9 @@ static struct addrinfo *resolve(const char *host, int port, int flags)
  * @exception NetResolveError when the name does not resolve.
  */
 
-struct sp_strv *sp_net_resolve(const char *host, int port)
+Strv *sp_net_resolve(const char *host, int port)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	struct addrinfo *list = resolve(host, port, 0), *ai;
 	char text[NI_MAXHOST];
 
@@ -923,7 +912,7 @@ struct sp_strv *sp_net_resolve(const char *host, int port)
 	for (ai = list; ai; ai = ai->ai_next)
 		if (!getnameinfo(ai->ai_addr, ai->ai_addrlen, text, sizeof(text), NULL, 0,
 				 NI_NUMERICHOST))
-			sp_strv_push(out, sp_strdup(text));
+			out->push(sp_strdup(text));
 
 	freeaddrinfo(list);
 
@@ -1405,7 +1394,7 @@ ssize_t sp_net_recv(int fd, void *buf, size_t len)
 
 char *sp_net_recv_all(int fd, size_t *len)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	char chunk[65536];
 
 	for (;;) {
@@ -1417,13 +1406,13 @@ char *sp_net_recv_all(int fd, size_t *len)
 		if (!n)
 			break;
 
-		sp_buf_addn(buf, chunk, (size_t)n);
+		buf->addn(chunk, (size_t)n);
 	}
 
 	if (len)
 		*len = buf->len;
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**

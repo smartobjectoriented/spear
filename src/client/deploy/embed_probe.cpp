@@ -44,9 +44,9 @@ int embed_probe_main(int argc, char **argv)
 {
 	struct sp_proc_opts opts = { .timeout = 900, .capture_output = true,
 				     .raise_timeout = true };
-	struct vector_store_vectors *vectors;
+	VectorStoreVectors *vectors;
 	struct sp_proc_result *done;
-	struct sp_strv *texts, *command;
+	Strv *texts, *command;
 	struct sp_bytes request;
 	sp_val *semantics;
 
@@ -62,12 +62,12 @@ int embed_probe_main(int argc, char **argv)
 				"max_seq_length", spv_int(EMBEDDING_MAX_SEQ),
 				"normalize", spv_bool(true), "batch_size", spv_int(1),
 				"trust_remote_code", spv_bool(false), NULL);
-	texts = sp_strv_new();
-	sp_strv_push(texts, "a short probe");
+	texts = Strv::create();
+	texts->push("a short probe");
 	request = embedding_protocol_request(texts, semantics);
 
-	command = sp_strv_new();
-	sp_strv_push(command, argv[2]);
+	command = Strv::create();
+	command->push(argv[2]);
 	opts.input = (const char *)request.data;
 	opts.input_len = request.len;
 	done = sp_proc_run(command, &opts);

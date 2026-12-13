@@ -2,7 +2,7 @@
 /*
  * The Bubblewrap sandbox that runs authorized commands.
  *
- * struct bubblewrap_sandbox confines an already-authorized argv: its mounts,
+ * BubblewrapSandbox confines an already-authorized argv: its mounts,
  * its optional slirp4netns network and the resource limits it applies. It is
  * fail-closed: a contract that cannot be honoured yields a "failed" result,
  * never an unconfined execution.
@@ -17,8 +17,9 @@
 #include <client/harness/sandbox/workspace.h>
 #include <client/harness/tool_primitives.h>
 
-struct cancellation_token;
-struct tool_result;
+class BubblewrapSandbox;
+class CancellationToken;
+class ToolResult;
 
 /**
  * @brief ioctl returning a descriptor for the user namespace that owns a
@@ -93,23 +94,121 @@ const char *sandbox_availability_str(enum sandbox_availability availability);
  * last two fields are the sandbox's own state: read them, do not set them.
  */
 
-struct bubblewrap_sandbox {
+class BubblewrapSandbox {
+public:
 	const char *binary;                        /**< Default "bwrap". */
 	const char *slirp_binary;                  /**< Default "slirp4netns". */
 	const char *prlimit_binary;                /**< Default "/usr/bin/prlimit". */
 	int64_t timeout_seconds;                   /**< Wall timeout of a command; default 45. */
 	int64_t max_output_chars;                  /**< Kept per stream; default 10000. */
 	int64_t network_ready_timeout_seconds;     /**< Bound on a network setup wait; default 5. */
-	struct sandbox_spec *spec;                 /**< Filesystem and environment contract. */
-	struct systemd_scope_runner *scope_runner; /**< Enforces the cgroup limits. */
+	SandboxSpec *spec;                 /**< Filesystem and environment contract. */
+	SystemdScopeRunner *scope_runner; /**< Enforces the cgroup limits. */
 	enum sandbox_availability availability;    /**< Starts unknown. */
 	bool network_containment_failed;           /**< A child was not proven dead: no network. */
 	sp_val *slirp_pinned_namespaces;           /**< Bool once probed, NULL before. */
 	const char *session_tmpdir;                /**< Host directory bound at /tmp, or NULL. */
+
+	/**
+	 * @brief Creates a sandbox whose availability is still unknown.
+	 *
+	 * @param opts  Overrides; NULL for the defaults.
+	 * @return The sandbox.
+	 */
+
+	static BubblewrapSandbox *create(const struct bubblewrap_sandbox_opts *opts);
+
+	/**
+	 * @brief Preflights once and retains both success and terminal failures.
+	 *
+	 * @param workspace  Workspace the preflight command runs in.
+	 * @return An "ok" result when the sandbox is usable, a "failed" one when it
+	 *         is not; NULL with a pending error on failure of the preflight run.
+	 * @exception OSError as BubblewrapSandbox::run().
+	 */
+
+	ToolResult *ensure_available(const Workspace *workspace);
+
+	/**
+	 * @brief The host directory bound at /tmp, once the first command made it.
+	 *
+	 * @return The directory; NULL (no error pending) before the first argv, or
+	 *         when the session has no scratch and a tmpfs is used instead.
+	 */
+
+	const char *get_session_tmpdir() const;
+
+	/**
+	 * @brief The path the primary workspace answers to inside the sandbox.
+	 *
+	 * The tree's own host path by default, so a build tree configured outside
+	 * keeps working inside; the neutral mount when that path is unsafe, when
+	 * SPEAR_SANDBOX_IDENTITY_MOUNT=0, or when the profile grants no workspace
+	 * access at all.
+	 *
+	 * @param workspace  The workspace.
+	 * @param profile    Execution contract; NULL for the legacy read/write bind.
+	 * @return The mount path.
+	 */
+
+	const char *mount_root(const Workspace *workspace,
+			       const ExecutionProfile *profile) const;
+
+	/**
+	 * @brief Executes an argv in Bubblewrap and contains ordinary execution errors.
+	 *
+	 * The cgroup limits default to no contract: the sandbox is a mechanism, and
+	 * the production contract belongs to struct tool_runtime_command_runner. An
+	 * active contract that cannot be honoured fails before anything is spawned.
+	 * On timeout or cancellation the scope, then the process, are stopped with
+	 * bounded waits only.
+	 *
+	 * @param workspace     Workspace to mount as the profile grants.
+	 * @param command_argv  Command to confine.
+	 * @param profile       Execution contract; NULL for the legacy read/write
+	 *                      bind without network.
+	 * @param backend       NETWORK_BACKEND_CLOSED, or NETWORK_BACKEND_SLIRP4NETNS
+	 *                      for the pidfd and slirp4netns coordinated run.
+	 * @param opts          Limits and cancellation; NULL for none of them.
+	 * @return The result: "ok", "failed", "timeout" or "cancelled", with the
+	 *         decoded and bounded output; NULL with a pending error on failure.
+	 * @exception OSError when the workspace root no longer resolves while the
+	 *            argv is built for the closed backend.
+	 */
+
+	ToolResult *run(const Workspace *workspace,
+				const Strv *command_argv,
+				const ExecutionProfile *profile,
+				enum network_backend backend,
+				const struct bubblewrap_sandbox_run_opts *opts);
+
+	/**
+	 * @brief Runs a real, minimal sandbox rather than probing Bubblewrap's version.
+	 *
+	 * The command checks the working directory, its writability, HOME and
+	 * TMPDIR. The availability becomes available or refused accordingly.
+	 *
+	 * @param workspace  Workspace the preflight command runs in.
+	 * @return An "ok" or "failed" result carrying the command's output; NULL
+	 *         with a pending error on failure.
+	 * @exception OSError as BubblewrapSandbox::run().
+	 */
+
+	ToolResult *preflight(const Workspace *workspace);
+
+	/**
+	 * @brief Exercises the complete pidfd and slirp path before a network use.
+	 *
+	 * @param workspace  Workspace the probe command runs in.
+	 * @return An "ok" result, or the status of the failed run with its summary
+	 *         prefixed; NULL with a pending error on failure.
+	 */
+
+	ToolResult *preflight_network(const Workspace *workspace);
 };
 
 /**
- * @brief Optional arguments of bubblewrap_sandbox_new().
+ * @brief Optional arguments of BubblewrapSandbox::create().
  *
  * A NULL or zero member keeps its default; set the field of the returned
  * sandbox to force a literal zero.
@@ -122,59 +221,9 @@ struct bubblewrap_sandbox_opts {
 	int64_t timeout_seconds;
 	int64_t max_output_chars;
 	int64_t network_ready_timeout_seconds;
-	struct sandbox_spec *spec;                 /**< Default: sandbox_spec_new(). */
-	struct systemd_scope_runner *scope_runner; /**< Default: a runner with its defaults. */
+	SandboxSpec *spec;                 /**< Default: SandboxSpec::create(). */
+	SystemdScopeRunner *scope_runner; /**< Default: a runner with its defaults. */
 };
-
-/**
- * @brief Creates a sandbox whose availability is still unknown.
- *
- * @param opts  Overrides; NULL for the defaults.
- * @return The sandbox.
- */
-
-struct bubblewrap_sandbox *bubblewrap_sandbox_new(const struct bubblewrap_sandbox_opts *opts);
-
-/**
- * @brief Preflights once and retains both success and terminal failures.
- *
- * @param self       The sandbox; its availability is updated.
- * @param workspace  Workspace the preflight command runs in.
- * @return An "ok" result when the sandbox is usable, a "failed" one when it
- *         is not; NULL with a pending error on failure of the preflight run.
- * @exception OSError as bubblewrap_sandbox_run().
- */
-
-struct tool_result *bubblewrap_sandbox_ensure_available(struct bubblewrap_sandbox *self,
-							const struct workspace *workspace);
-
-/**
- * @brief The host directory bound at /tmp, once the first command made it.
- *
- * @param self  The sandbox.
- * @return The directory; NULL (no error pending) before the first argv, or
- *         when the session has no scratch and a tmpfs is used instead.
- */
-
-const char *bubblewrap_sandbox_session_tmpdir(const struct bubblewrap_sandbox *self);
-
-/**
- * @brief The path the primary workspace answers to inside the sandbox.
- *
- * The tree's own host path by default, so a build tree configured outside
- * keeps working inside; the neutral mount when that path is unsafe, when
- * SPEAR_SANDBOX_IDENTITY_MOUNT=0, or when the profile grants no workspace
- * access at all.
- *
- * @param self       The sandbox.
- * @param workspace  The workspace.
- * @param profile    Execution contract; NULL for the legacy read/write bind.
- * @return The mount path.
- */
-
-const char *bubblewrap_sandbox_mount_root(const struct bubblewrap_sandbox *self,
-					  const struct workspace *workspace,
-					  const struct execution_profile *profile);
 
 /**
  * @brief Resolver and certificate files bound under /etc for a network run.
@@ -191,7 +240,7 @@ struct sandbox_network_files {
  */
 
 struct bubblewrap_sandbox_build_argv_opts {
-	const struct resource_limits *resource_limits;     /**< Through prlimit when active. */
+	const ResourceLimits *resource_limits;     /**< Through prlimit when active. */
 	const struct sandbox_network_files *network_files; /**< NULL: no network files. */
 	sp_val *info_fd;                                   /**< Int for --info-fd, or NULL. */
 	sp_val *block_fd;                                  /**< Int for --block-fd, or NULL. */
@@ -220,78 +269,20 @@ struct bubblewrap_sandbox_build_argv_opts {
  * @exception OSError when the workspace root no longer resolves.
  */
 
-struct sp_strv *
-bubblewrap_sandbox_build_argv(struct bubblewrap_sandbox *self, const struct workspace *workspace,
-			      const struct sp_strv *command_argv,
-			      const struct execution_profile *profile, enum network_backend backend,
+Strv *
+bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspace,
+			      const Strv *command_argv,
+			      const ExecutionProfile *profile, enum network_backend backend,
 			      const struct bubblewrap_sandbox_build_argv_opts *opts);
 
 /**
- * @brief Optional arguments of bubblewrap_sandbox_run().
+ * @brief Optional arguments of BubblewrapSandbox::run().
  */
 
 struct bubblewrap_sandbox_run_opts {
-	const struct resource_limits *resource_limits; /**< NULL: no per-process limit. */
-	const struct cgroup_limits *cgroup_limits;     /**< NULL: no contract, hence no scope. */
-	struct cancellation_token *cancellation;       /**< Polled during the run; NULL: never. */
+	const ResourceLimits *resource_limits; /**< NULL: no per-process limit. */
+	const CgroupLimits *cgroup_limits;     /**< NULL: no contract, hence no scope. */
+	CancellationToken *cancellation;       /**< Polled during the run; NULL: never. */
 };
-
-/**
- * @brief Executes an argv in Bubblewrap and contains ordinary execution errors.
- *
- * The cgroup limits default to no contract: the sandbox is a mechanism, and
- * the production contract belongs to struct tool_runtime_command_runner. An
- * active contract that cannot be honoured fails before anything is spawned.
- * On timeout or cancellation the scope, then the process, are stopped with
- * bounded waits only.
- *
- * @param self          The sandbox.
- * @param workspace     Workspace to mount as the profile grants.
- * @param command_argv  Command to confine.
- * @param profile       Execution contract; NULL for the legacy read/write
- *                      bind without network.
- * @param backend       NETWORK_BACKEND_CLOSED, or NETWORK_BACKEND_SLIRP4NETNS
- *                      for the pidfd and slirp4netns coordinated run.
- * @param opts          Limits and cancellation; NULL for none of them.
- * @return The result: "ok", "failed", "timeout" or "cancelled", with the
- *         decoded and bounded output; NULL with a pending error on failure.
- * @exception OSError when the workspace root no longer resolves while the
- *            argv is built for the closed backend.
- */
-
-struct tool_result *bubblewrap_sandbox_run(struct bubblewrap_sandbox *self,
-					   const struct workspace *workspace,
-					   const struct sp_strv *command_argv,
-					   const struct execution_profile *profile,
-					   enum network_backend backend,
-					   const struct bubblewrap_sandbox_run_opts *opts);
-
-/**
- * @brief Runs a real, minimal sandbox rather than probing Bubblewrap's version.
- *
- * The command checks the working directory, its writability, HOME and
- * TMPDIR. The availability becomes available or refused accordingly.
- *
- * @param self       The sandbox; its availability is updated.
- * @param workspace  Workspace the preflight command runs in.
- * @return An "ok" or "failed" result carrying the command's output; NULL
- *         with a pending error on failure.
- * @exception OSError as bubblewrap_sandbox_run().
- */
-
-struct tool_result *bubblewrap_sandbox_preflight(struct bubblewrap_sandbox *self,
-						 const struct workspace *workspace);
-
-/**
- * @brief Exercises the complete pidfd and slirp path before a network use.
- *
- * @param self       The sandbox.
- * @param workspace  Workspace the probe command runs in.
- * @return An "ok" result, or the status of the failed run with its summary
- *         prefixed; NULL with a pending error on failure.
- */
-
-struct tool_result *bubblewrap_sandbox_preflight_network(struct bubblewrap_sandbox *self,
-							 const struct workspace *workspace);
 
 #endif

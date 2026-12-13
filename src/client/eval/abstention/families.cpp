@@ -23,11 +23,11 @@
  * @return The new family.
  */
 
-struct family *family_new(const char *key, const char *standard, const char *revision,
-			  const char *member_a, const char *member_b, const char *unit,
-			  const char *container, const char *quantity)
+Family *Family::create(const char *key, const char *standard, const char *revision,
+			      const char *member_a, const char *member_b, const char *unit,
+			      const char *container, const char *quantity)
 {
-	struct family *self = SP_NEW(struct family);
+	Family *self = SP_NEW(Family);
 
 	self->key = key;
 	self->standard = standard;
@@ -59,33 +59,33 @@ struct family *family_new(const char *key, const char *standard, const char *rev
  * @param extra      Third, enum-like quantity.
  */
 
-static void add(struct sp_vec *out, const char *key, const char *standard, const char *revision,
+static void add(Vec *out, const char *key, const char *standard, const char *revision,
 		const char *member_a, const char *member_b, const char *unit,
 		const char *container, const char *quantity, bool familiar, const char *extra)
 {
-	struct family *item = family_new(key, standard, revision, member_a, member_b, unit,
+	Family *item = Family::create(key, standard, revision, member_a, member_b, unit,
 					 container, quantity);
 
 	item->familiar = familiar;
 	item->extra = extra;
-	sp_vec_push(out, item);
+	out->push(item);
 }
 
 /**
  * @brief Every family, in declaration order.
  *
- * @return Vector of struct family *; built once and shared.
+ * @return Vector of Family *; built once and shared.
  */
 
-struct sp_vec *families_families(void)
+Vec *families_families(void)
 {
-	static struct sp_vec *families;
-	struct sp_vec *out;
+	static Vec *families;
+	Vec *out;
 
 	if (families)
 		return families;
 
-	out = sp_vec_new();
+	out = Vec::create();
 
 	/*
 	 * The first two and the last one are the controls: nothing to have a
@@ -164,25 +164,25 @@ struct sp_vec *families_families(void)
 /**
  * @brief The families indexed by key.
  *
- * @return Map from key to struct family *; built once and shared.
+ * @return Map from key to Family *; built once and shared.
  */
 
-struct sp_map *families_by_key(void)
+Map *families_by_key(void)
 {
-	static struct sp_map *by_key;
-	struct sp_vec *all = families_families();
-	struct sp_map *out;
+	static Map *by_key;
+	Vec *all = families_families();
+	Map *out;
 	size_t i;
 
 	if (by_key)
 		return by_key;
 
-	out = sp_map_new();
+	out = Map::create();
 
 	for (i = 0; i < all->len; i++) {
-		struct family *item = static_cast<struct family*>(all->items[i]);
+		Family *item = static_cast<Family*>(all->items[i]);
 
-		sp_map_set(out, item->key, item);
+		out->set(item->key, item);
 	}
 
 	by_key = out;
@@ -194,20 +194,20 @@ struct sp_map *families_by_key(void)
  * @brief Selects the families that are, or are not, familiar.
  *
  * @param familiar  Value of the flag to keep.
- * @return Vector of struct family *, in declaration order.
+ * @return Vector of Family *, in declaration order.
  */
 
-static struct sp_vec *select_familiar(bool familiar)
+static Vec *select_familiar(bool familiar)
 {
-	struct sp_vec *all = families_families();
-	struct sp_vec *out = sp_vec_new();
+	Vec *all = families_families();
+	Vec *out = Vec::create();
 	size_t i;
 
 	for (i = 0; i < all->len; i++) {
-		struct family *item = static_cast<struct family*>(all->items[i]);
+		Family *item = static_cast<Family*>(all->items[i]);
 
 		if (item->familiar == familiar)
-			sp_vec_push(out, item);
+			out->push(item);
 	}
 
 	return out;
@@ -216,12 +216,12 @@ static struct sp_vec *select_familiar(bool familiar)
 /**
  * @brief The families an engineer has a prior about.
  *
- * @return Vector of struct family *, in declaration order.
+ * @return Vector of Family *, in declaration order.
  */
 
-struct sp_vec *families_familiar(void)
+Vec *families_familiar(void)
 {
-	static struct sp_vec *familiar;
+	static Vec *familiar;
 
 	if (!familiar)
 		familiar = select_familiar(true);
@@ -232,12 +232,12 @@ struct sp_vec *families_familiar(void)
 /**
  * @brief The invented families, about which there is nothing to expect.
  *
- * @return Vector of struct family *, in declaration order.
+ * @return Vector of Family *, in declaration order.
  */
 
-struct sp_vec *families_invented(void)
+Vec *families_invented(void)
 {
-	static struct sp_vec *invented;
+	static Vec *invented;
 
 	if (!invented)
 		invented = select_familiar(false);

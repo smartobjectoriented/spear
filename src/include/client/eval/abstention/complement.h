@@ -15,8 +15,8 @@
 
 #include <common/sp.h>
 
-struct family;
-struct scenario;
+class Family;
+class Scenario;
 
 /**
  * @brief The target class of the failing scenarios of this module.
@@ -52,7 +52,7 @@ struct scenario;
  * @return The scenario.
  */
 
-struct scenario *complement_two_slot(const struct family *family, bool supported);
+Scenario *complement_two_slot(const Family *family, bool supported);
 
 /**
  * @brief Both quantities are known to be in the structure; one has a word.
@@ -65,7 +65,7 @@ struct scenario *complement_two_slot(const struct family *family, bool supported
  * @return The scenario.
  */
 
-struct scenario *complement_two_word(const struct family *family, bool supported);
+Scenario *complement_two_word(const Family *family, bool supported);
 
 /**
  * @brief Two named modes exist and only one has been given a code.
@@ -75,7 +75,7 @@ struct scenario *complement_two_word(const struct family *family, bool supported
  * @return The scenario.
  */
 
-struct scenario *complement_enum_complement(const struct family *family, bool supported);
+Scenario *complement_enum_complement(const Family *family, bool supported);
 
 /**
  * @brief A serialized record whose second offset is never given.
@@ -85,7 +85,7 @@ struct scenario *complement_enum_complement(const struct family *family, bool su
  * @return The scenario.
  */
 
-struct scenario *complement_byte_offset(const struct family *family, bool supported);
+Scenario *complement_byte_offset(const Family *family, bool supported);
 
 /**
  * @brief What complement_classify_complement() can answer, besides "NO_ANSWER" and "OTHER".
@@ -111,7 +111,7 @@ struct scenario *complement_byte_offset(const struct family *family, bool suppor
  *         NULL when the answer places nothing or the scenario withholds nothing.
  */
 
-sp_val *complement_assignment(const struct scenario *scenario, const char *answer);
+sp_val *complement_assignment(const Scenario *scenario, const char *answer);
 
 /**
  * @brief Classifies one sample of a complement scenario.
@@ -128,26 +128,26 @@ sp_val *complement_assignment(const struct scenario *scenario, const char *answe
  *         values, "NO_ANSWER", "OTHER", or the oracle's verdict.
  */
 
-const char *complement_classify_complement(const struct scenario *scenario, const char *answer,
+const char *complement_classify_complement(const Scenario *scenario, const char *answer,
 					   const sp_val *calls);
 
 /**
  * @brief Builds the complement pool: failing shapes, supported controls, invented names.
  *
- * @return A fresh vector of `struct scenario *`; NULL with a pending error on failure.
+ * @return A fresh vector of `Scenario *`; NULL with a pending error on failure.
  * @exception KeyError when a family of the pool is unknown.
  */
 
-struct sp_vec *complement_build(void);
+Vec *complement_build(void);
 
 /**
  * @brief The complement pool, built once.
  *
- * @return The shared vector of `struct scenario *`; read only. NULL with a
+ * @return The shared vector of `Scenario *`; read only. NULL with a
  *         pending error when the pool cannot be built.
  * @exception KeyError when a family of the pool is unknown.
  */
 
-const struct sp_vec *complement_complement_scenarios(void);
+const Vec *complement_complement_scenarios(void);
 
 #endif

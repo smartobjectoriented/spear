@@ -51,7 +51,7 @@ static char *url(const char *path)
  * @param resp  Where to answer.
  */
 
-static void serve_sse(struct sp_httpd_resp *resp)
+static void serve_sse(HttpdResp *resp)
 {
 	static const char *const pieces[] = {
 		"data: {\"n\":", "1}\n\n", "event: delta\r", "\ndata: two\r\n",
@@ -59,13 +59,13 @@ static void serve_sse(struct sp_httpd_resp *resp)
 		"data: [DONE]\n\n",
 	};
 
-	sp_httpd_resp_header(resp, "Content-Type", "text/event-stream");
+	resp->header("Content-Type", "text/event-stream");
 	for (size_t i = 0; i < SP_ARRAY_LEN(pieces); i++) {
-		if (sp_httpd_resp_write(resp, pieces[i], strlen(pieces[i])) < 0)
+		if (resp->write(pieces[i], strlen(pieces[i])) < 0)
 			return;
 		nap(0.02);
 	}
-	sp_httpd_resp_end(resp);
+	resp->end();
 }
 
 /**
@@ -76,73 +76,73 @@ static void serve_sse(struct sp_httpd_resp *resp)
  * @param resp  Where to answer.
  */
 
-static void handler(void *ctx, struct sp_httpd_req *req, struct sp_httpd_resp *resp)
+static void handler(void *ctx, HttpdReq *req, HttpdResp *resp)
 {
 	const char *path = req->path;
 	size_t len;
 	char *body;
 
 	if (strcmp(path, "/hello") == 0) {
-		sp_httpd_resp_header(resp, "X-Reply", "yes");
-		sp_httpd_reply(resp, 200, "text/plain", "hello");
+		resp->header("X-Reply", "yes");
+		Httpd::reply(resp, 200, "text/plain", "hello");
 	} else if (strcmp(path, "/echo") == 0) {
-		body = sp_httpd_req_body(req, &len);
+		body = req->body(&len);
 		if (!body)
 			return;
-		sp_httpd_resp_header(resp, "X-Method", req->method);
-		sp_httpd_resp_header(resp, "X-Length", sp_fmt("%zu", len));
-		sp_httpd_resp_header(resp, "Content-Type",
-				     sp_or(sp_httpd_req_header(req, "content-type"), "none"));
-		sp_httpd_resp_send(resp, body, len);
+		resp->header("X-Method", req->method);
+		resp->header("X-Length", sp_fmt("%zu", len));
+		resp->header("Content-Type",
+				     sp_or(req->header("content-type"), "none"));
+		resp->send(body, len);
 	} else if (strcmp(path, "/header") == 0) {
-		sp_httpd_reply(resp, 200, NULL,
-			       sp_or(sp_httpd_req_header(req, req->query), "missing"));
+		Httpd::reply(resp, 200, NULL,
+			       sp_or(req->header(req->query), "missing"));
 	} else if (strcmp(path, "/method") == 0) {
-		sp_httpd_reply(resp, 200, NULL, req->method);
+		Httpd::reply(resp, 200, NULL, req->method);
 	} else if (sp_startswith(path, "/redirect/")) {
 		int64_t n = sp_to_int(path + 10);
 
 		if (n <= 0) {
-			sp_httpd_reply(resp, 200, NULL, "done");
+			Httpd::reply(resp, 200, NULL, "done");
 
 			return;
 		}
-		sp_httpd_resp_header(resp, "Location", sp_fmt("/redirect/%lld", (long long)n - 1));
-		sp_httpd_reply(resp, 302, NULL, "moving");
+		resp->header("Location", sp_fmt("/redirect/%lld", (long long)n - 1));
+		Httpd::reply(resp, 302, NULL, "moving");
 	} else if (strcmp(path, "/see-other") == 0) {
-		sp_httpd_req_body(req, &len);
-		sp_httpd_resp_header(resp, "Location", "/method");
-		sp_httpd_reply(resp, 303, NULL, "");
+		req->body(&len);
+		resp->header("Location", "/method");
+		Httpd::reply(resp, 303, NULL, "");
 	} else if (strcmp(path, "/slow") == 0) {
 		nap(3);
-		sp_httpd_reply(resp, 200, NULL, "late");
+		Httpd::reply(resp, 200, NULL, "late");
 	} else if (strcmp(path, "/big") == 0) {
 		size_t n = (size_t)sp_to_int(req->query);
 
 		body = static_cast<char*>(sp_alloc_atomic(n + 1));
 		for (size_t i = 0; i < n; i++)
 			body[i] = (char)('a' + i % 26);
-		sp_httpd_resp_send(resp, body, n);
+		resp->send(body, n);
 	} else if (strcmp(path, "/bigstream") == 0) {
 		char block[1000];
 
 		memset(block, 'z', sizeof(block));
 		for (int i = 0; i < 50; i++)
-			if (sp_httpd_resp_write(resp, block, sizeof(block)) < 0)
+			if (resp->write(block, sizeof(block)) < 0)
 				return;
-		sp_httpd_resp_end(resp);
+		resp->end();
 	} else if (strcmp(path, "/sse") == 0) {
 		serve_sse(resp);
 	} else if (strcmp(path, "/sse-error") == 0) {
-		sp_httpd_reply(resp, 500, "application/json", "{\"error\":\"boom\"}");
+		Httpd::reply(resp, 500, "application/json", "{\"error\":\"boom\"}");
 	} else if (sp_startswith(path, "/status/")) {
-		sp_httpd_reply(resp, (int)sp_to_int(path + 8), NULL, "status");
+		Httpd::reply(resp, (int)sp_to_int(path + 8), NULL, "status");
 	} else if (strcmp(path, "/fail") == 0) {
 		sp_raise(&ValueError, "handler failed");
 	} else if (strcmp(path, "/silent") == 0) {
 		return;
 	} else {
-		sp_httpd_resp_error(resp, 404, NULL);
+		resp->error(404, NULL);
 	}
 }
 
@@ -177,18 +177,18 @@ static char *raw_exchange(const char *raw)
 
 static char *no_date(const char *text)
 {
-	struct sp_buf *buf = sp_buf_new();
-	struct sp_strv *lines = sp_split(text, "\r\n");
+	Buf *buf = Buf::create();
+	Strv *lines = sp_split(text, "\r\n");
 
 	for (size_t i = 0; i < lines->len; i++) {
 		if (sp_startswith(lines->items[i], "Date: "))
 			continue;
-		sp_buf_add(buf, lines->items[i]);
+		buf->add(lines->items[i]);
 		if (i + 1 < lines->len)
-			sp_buf_add(buf, "\r\n");
+			buf->add("\r\n");
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -197,8 +197,8 @@ static char *no_date(const char *text)
 
 static void test_basic(void)
 {
-	struct sp_http_resp *r = sp_http_get(url("/hello"), NULL, 5);
-	struct sp_http_req *req;
+	HttpResp *r = sp_http_get(url("/hello"), NULL, 5);
+	HttpReq *req;
 	sp_val *doc;
 
 	SP_EXPECT(r != NULL);
@@ -207,42 +207,42 @@ static void test_basic(void)
 	SP_EXPECT_STR(r->version, "HTTP/1.1");
 	SP_EXPECT_STR(r->body, "hello");
 	SP_EXPECT_INT(r->body_len, 5);
-	SP_EXPECT_STR(sp_http_resp_header(r, "x-reply"), "yes");
-	SP_EXPECT_STR(sp_http_resp_header(r, "Content-Type"), "text/plain");
-	SP_EXPECT_STR(sp_http_resp_header(r, "Server"), "BaseHTTP/0.6");
-	SP_EXPECT(sp_http_resp_header(r, "Absent") == NULL);
+	SP_EXPECT_STR(r->header("x-reply"), "yes");
+	SP_EXPECT_STR(r->header("Content-Type"), "text/plain");
+	SP_EXPECT_STR(r->header("Server"), "BaseHTTP/0.6");
+	SP_EXPECT(r->header("Absent") == NULL);
 	SP_EXPECT_STR(r->url, url("/hello"));
 	SP_EXPECT_INT(r->history->len, 0);
 
-	req = sp_http_req_new("HEAD", url("/hello"));
+	req = HttpReq::create("HEAD", url("/hello"));
 	r = sp_http_request(req);
 	SP_EXPECT_INT(r->status, 200);
 	SP_EXPECT_INT(r->body_len, 0);
-	SP_EXPECT_STR(sp_http_resp_header(r, "Content-Length"), "5");
+	SP_EXPECT_STR(r->header("Content-Length"), "5");
 
 	doc = spv_dict_of("q", spv_str("caf\xC3\xA9"), "n", spv_int(3), NULL);
-	r = sp_http_post_json(url("/echo"), doc, sp_strv_of("X-Extra: 1", NULL), 5);
+	r = sp_http_post_json(url("/echo"), doc, Strv::of("X-Extra: 1", NULL), 5);
 	SP_EXPECT_INT(r->status, 200);
-	SP_EXPECT_STR(sp_http_resp_header(r, "X-Method"), "POST");
-	SP_EXPECT_STR(sp_http_resp_header(r, "Content-Type"), "application/json");
+	SP_EXPECT_STR(r->header("X-Method"), "POST");
+	SP_EXPECT_STR(r->header("Content-Type"), "application/json");
 	SP_EXPECT_STR(r->body, "{\"q\":\"caf\xC3\xA9\",\"n\":3}");
-	SP_EXPECT(spv_eq(sp_http_resp_json(r), doc));
+	SP_EXPECT(spv_eq(r->json(), doc));
 
-	req = sp_http_req_new("PUT", url("/echo"));
+	req = HttpReq::create("PUT", url("/echo"));
 	req->body = "raw\0bytes";
 	req->body_len = 9;
 	r = sp_http_request(req);
-	SP_EXPECT_STR(sp_http_resp_header(r, "X-Method"), "PUT");
-	SP_EXPECT_STR(sp_http_resp_header(r, "Content-Type"), "none");
+	SP_EXPECT_STR(r->header("X-Method"), "PUT");
+	SP_EXPECT_STR(r->header("Content-Type"), "none");
 	SP_EXPECT_INT(r->body_len, 9);
 	SP_EXPECT(r->body && memcmp(r->body, "raw\0bytes", 9) == 0);
 
-	req = sp_http_req_new(NULL, url("/header?X-Custom"));
-	sp_http_req_header(req, "X-Custom", "value 42");
+	req = HttpReq::create(NULL, url("/header?X-Custom"));
+	req->header("X-Custom", "value 42");
 	r = sp_http_request(req);
 	SP_EXPECT_STR(r->body, "value 42");
 
-	req = sp_http_req_new("DELETE", url("/method"));
+	req = HttpReq::create("DELETE", url("/method"));
 	r = sp_http_request(req);
 	SP_EXPECT_STR(r->body, "DELETE");
 
@@ -273,16 +273,16 @@ static void test_basic(void)
 
 static void test_redirects(void)
 {
-	struct sp_http_resp *r = sp_http_get(url("/redirect/3"), NULL, 5);
-	struct sp_http_req *req;
+	HttpResp *r = sp_http_get(url("/redirect/3"), NULL, 5);
+	HttpReq *req;
 
 	SP_EXPECT_INT(r->status, 200);
 	SP_EXPECT_STR(r->body, "done");
 	SP_EXPECT_STR(r->url, url("/redirect/0"));
 	SP_EXPECT_INT(r->history->len, 3);
-	SP_EXPECT_STR(sp_strv_at(r->history, 0), url("/redirect/3"));
+	SP_EXPECT_STR(Strv::at(r->history, 0), url("/redirect/3"));
 
-	req = sp_http_req_new(NULL, url("/redirect/3"));
+	req = HttpReq::create(NULL, url("/redirect/3"));
 	req->follow_redirects = true;
 	req->max_redirects = 2;
 	SP_EXPECT(sp_http_request(req) == NULL);
@@ -290,13 +290,13 @@ static void test_redirects(void)
 	SP_EXPECT_STR(sp_err_msg(), "Exceeded 2 redirects.");
 	sp_err_clear();
 
-	req = sp_http_req_new(NULL, url("/redirect/1"));
+	req = HttpReq::create(NULL, url("/redirect/1"));
 	r = sp_http_request(req);
 	SP_EXPECT_INT(r->status, 302);
-	SP_EXPECT_STR(sp_http_resp_header(r, "Location"), "/redirect/0");
+	SP_EXPECT_STR(r->header("Location"), "/redirect/0");
 	SP_EXPECT_STR(r->body, "moving");
 
-	req = sp_http_req_new("POST", url("/see-other"));
+	req = HttpReq::create("POST", url("/see-other"));
 	req->body = "x=1";
 	req->body_len = 3;
 	req->follow_redirects = true;
@@ -311,7 +311,7 @@ static void test_redirects(void)
 
 static void test_failures(void)
 {
-	struct sp_http_req *req = sp_http_req_new(NULL, url("/slow"));
+	HttpReq *req = HttpReq::create(NULL, url("/slow"));
 	int fd, dead;
 
 	req->timeout = 0.3;
@@ -319,7 +319,7 @@ static void test_failures(void)
 	SP_EXPECT(sp_err_is(&HTTPTimeoutError) && sp_err_is(&HTTPError));
 	sp_err_clear();
 
-	req = sp_http_req_new(NULL, url("/slow"));
+	req = HttpReq::create(NULL, url("/slow"));
 	req->read_timeout = 0.3;
 	SP_EXPECT(sp_http_request(req) == NULL);
 	SP_EXPECT(sp_err_is(&HTTPTimeoutError));
@@ -333,7 +333,7 @@ static void test_failures(void)
 	SP_EXPECT(sp_err_is(&HTTPConnectError) && sp_err_is(&OSError));
 	sp_err_clear();
 
-	req = sp_http_req_new(NULL, sp_fmt("http://pinned.invalid:%d/hello", port));
+	req = HttpReq::create(NULL, sp_fmt("http://pinned.invalid:%d/hello", port));
 	req->resolve_ip = "127.0.0.1";
 	SP_EXPECT_STR(sp_http_request(req) ? "ok" : sp_err_format(), "ok");
 	sp_err_clear();
@@ -376,8 +376,8 @@ static bool always_cancel(void *ctx)
 
 static void test_sizes(void)
 {
-	struct sp_http_req *req = sp_http_req_new(NULL, url("/big?100000"));
-	struct sp_http_resp *r;
+	HttpReq *req = HttpReq::create(NULL, url("/big?100000"));
+	HttpResp *r;
 	size_t seen = 0;
 	char *big;
 	bool same = true;
@@ -393,7 +393,7 @@ static void test_sizes(void)
 	SP_EXPECT_INT(r ? r->body_len : 0, 1000);
 	SP_EXPECT(r && strncmp(r->body, "abcdefghijklmnopqrstuvwxyzabcd", 30) == 0);
 
-	req = sp_http_req_new(NULL, url("/bigstream"));
+	req = HttpReq::create(NULL, url("/bigstream"));
 	req->max_bytes = 20000;
 	SP_EXPECT(sp_http_request(req) == NULL);
 	SP_EXPECT(sp_err_is(&HTTPTooLarge));
@@ -401,7 +401,7 @@ static void test_sizes(void)
 	req->max_bytes = 0;
 	r = sp_http_request(req);
 	SP_EXPECT_INT(r->body_len, 50000);
-	SP_EXPECT_STR(sp_http_resp_header(r, "Transfer-Encoding"), "chunked");
+	SP_EXPECT_STR(r->header("Transfer-Encoding"), "chunked");
 
 	r = sp_http_get(url("/big?3000000"), NULL, 30);
 	SP_EXPECT_INT(r->body_len, 3000000);
@@ -411,14 +411,14 @@ static void test_sizes(void)
 
 	big = static_cast<char*>(sp_alloc_atomic(5000001));
 	memset(big, 'q', 5000000);
-	req = sp_http_req_new("POST", url("/echo"));
+	req = HttpReq::create("POST", url("/echo"));
 	req->body = big;
 	req->body_len = 5000000;
 	r = sp_http_request(req);
-	SP_EXPECT_STR(sp_http_resp_header(r, "X-Length"), "5000000");
+	SP_EXPECT_STR(r->header("X-Length"), "5000000");
 	SP_EXPECT_INT(r->body_len, 5000000);
 
-	req = sp_http_req_new(NULL, url("/big?100000"));
+	req = HttpReq::create(NULL, url("/big?100000"));
 	req->on_data = stop_at_first;
 	req->data_ctx = &seen;
 	SP_EXPECT(sp_http_request(req) == NULL);
@@ -431,7 +431,7 @@ static void test_sizes(void)
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();
 
-	req = sp_http_req_new(NULL, url("/slow"));
+	req = HttpReq::create(NULL, url("/slow"));
 	req->cancel = always_cancel;
 	SP_EXPECT(sp_http_request(req) == NULL);
 	SP_EXPECT(sp_err_is(&HTTPAborted));
@@ -444,7 +444,7 @@ static void test_sizes(void)
 
 static int collect_event(void *ctx, const struct sp_sse_event *ev)
 {
-	sp_vec_push(static_cast<struct sp_vec*>(ctx), (void *)ev);
+	(static_cast<Vec*>(ctx))->push((void *)ev);
 
 	return 0;
 }
@@ -458,31 +458,31 @@ static void test_sse(void)
 	static const char stream[] = "data: a\n\nevent: e\r\ndata: x\rdata: y\r\n\r\n: note\n\n"
 				     "id: 5\n\ndata\n\nretry: 10\ndata: z\n\nid: bad\0id\n\n"
 				     "data: unterminated\n";
-	struct sp_sse *sse = sp_sse_new();
+	Sse *sse = Sse::create();
 	struct sp_sse_event *ev;
-	struct sp_vec *events = sp_vec_new();
-	struct sp_http_req *req;
-	struct sp_http_resp *r;
+	Vec *events = Vec::create();
+	HttpReq *req;
+	HttpResp *r;
 
 	for (size_t i = 0; i < sizeof(stream) - 1; i++)
-		sp_sse_feed(sse, stream + i, 1);
-	sp_sse_finish(sse);
+		sse->feed(stream + i, 1);
+	sse->finish();
 
-	ev = sp_sse_next(sse);
+	ev = sse->get_next();
 	SP_EXPECT(ev && ev->event == NULL && strcmp(ev->data, "a") == 0 && ev->id == NULL);
-	ev = sp_sse_next(sse);
+	ev = sse->get_next();
 	SP_EXPECT(ev && sp_streq(ev->event, "e") && strcmp(ev->data, "x\ny") == 0);
-	ev = sp_sse_next(sse);
+	ev = sse->get_next();
 	SP_EXPECT(ev && sp_streq(ev->id, "5") && strcmp(ev->data, "") == 0);
-	ev = sp_sse_next(sse);
+	ev = sse->get_next();
 	SP_EXPECT(ev && sp_streq(ev->id, "5") && strcmp(ev->data, "") == 0 && ev->retry == -1);
-	ev = sp_sse_next(sse);
+	ev = sse->get_next();
 	SP_EXPECT(ev && strcmp(ev->data, "z") == 0 && ev->retry == 10);
-	ev = sp_sse_next(sse);
+	ev = sse->get_next();
 	SP_EXPECT(ev && sp_streq(ev->id, "bad"));
-	SP_EXPECT(sp_sse_next(sse) == NULL);
+	SP_EXPECT(sse->get_next() == NULL);
 
-	req = sp_http_req_new(NULL, url("/sse"));
+	req = HttpReq::create(NULL, url("/sse"));
 	r = sp_http_stream_sse(req, collect_event, events);
 	SP_EXPECT(r && r->status == 200);
 	SP_EXPECT_INT(events->len, 5);
@@ -504,8 +504,8 @@ static void test_sse(void)
 		SP_EXPECT_STR(ev->id, "7");
 	}
 
-	events = sp_vec_new();
-	r = sp_http_stream_sse(sp_http_req_new("POST", url("/sse-error")), collect_event, events);
+	events = Vec::create();
+	r = sp_http_stream_sse(HttpReq::create("POST", url("/sse-error")), collect_event, events);
 	SP_EXPECT_INT(r->status, 500);
 	SP_EXPECT_INT(events->len, 0);
 	SP_EXPECT_STR(r->body, "{\"error\":\"boom\"}");
@@ -577,8 +577,8 @@ static void test_server_raw(void)
 	out = no_date(raw_exchange("GET /hello HTTP/1.1\r\nHost: x\r\nX: 1\r\nX: 2\r\nX: 3\r\n"
 				   "X: 4\r\n\r\n"));
 	SP_EXPECT(sp_startswith(out, "HTTP/1.1 200 OK"));
-	SP_EXPECT_STR(sp_httpd_reason(418), "I'm a Teapot");
-	SP_EXPECT_STR(sp_httpd_reason(299), "");
+	SP_EXPECT_STR(Httpd::reason(418), "I'm a Teapot");
+	SP_EXPECT_STR(Httpd::reason(299), "");
 }
 
 /**
@@ -587,7 +587,7 @@ static void test_server_raw(void)
 
 static void on_error(void *ctx, const char *method, int status, const char *message)
 {
-	sp_strv_push(static_cast<struct sp_strv*>(ctx), sp_fmt("%s %d %s", method ? method : "-", status, message));
+	(static_cast<Strv*>(ctx))->push(sp_fmt("%s %d %s", method ? method : "-", status, message));
 }
 
 /**
@@ -596,15 +596,15 @@ static void on_error(void *ctx, const char *method, int status, const char *mess
 
 static void test_limits(void)
 {
-	struct sp_strv *errors = sp_strv_new();
+	Strv *errors = Strv::create();
 	struct sp_httpd_opts opts = { .timeout = 0.5, .max_headers = 3, .max_body_bytes = 10,
 				      .on_error = on_error, .error_ctx = errors };
-	struct sp_httpd *server = sp_httpd_new(&opts, handler, NULL);
+	Httpd *server = Httpd::create(&opts, handler, NULL);
 	int saved = port;
 	char *out;
 
-	SP_EXPECT(server && sp_httpd_start(server) == 0);
-	port = sp_httpd_port(server);
+	SP_EXPECT(server && Httpd::start(server) == 0);
+	port = server->get_port();
 
 	out = raw_exchange("GET /hello HTTP/1.1\r\nA: 1\r\nB: 2\r\nC: 3\r\n\r\n");
 	SP_EXPECT(sp_startswith(out, "HTTP/1.1 431 Too many headers\r\n"));
@@ -618,10 +618,10 @@ static void test_limits(void)
 	SP_EXPECT(sp_contains(out, "X-Length: 2\r\n"));
 
 	SP_EXPECT_INT(errors->len, 2);
-	SP_EXPECT_STR(sp_strv_at(errors, 0), "GET 431 Too many headers");
-	SP_EXPECT_STR(sp_strv_at(errors, 1), "POST 500 Internal Server Error");
+	SP_EXPECT_STR(Strv::at(errors, 0), "GET 431 Too many headers");
+	SP_EXPECT_STR(Strv::at(errors, 1), "POST 500 Internal Server Error");
 
-	sp_httpd_close(server);
+	Httpd::close(server);
 	SP_EXPECT(!sp_net_port_open("127.0.0.1", port, 1));
 	port = saved;
 }
@@ -634,9 +634,9 @@ static void test_tls(void)
 {
 	char dir[] = "/tmp/sp-http-tls-XXXXXX";
 	struct sp_httpd_opts opts = { 0 };
-	struct sp_httpd *server;
-	struct sp_http_req *req;
-	struct sp_http_resp *r;
+	Httpd *server;
+	HttpReq *req;
+	HttpResp *r;
 	char *cmd;
 
 	if (!mkdtemp(dir))
@@ -650,11 +650,11 @@ static void test_tls(void)
 	}
 	opts.tls_cert_file = sp_fmt("%s/cert.pem", dir);
 	opts.tls_key_file = sp_fmt("%s/key.pem", dir);
-	server = sp_httpd_new(&opts, handler, NULL);
-	SP_EXPECT(server && sp_httpd_start(server) == 0);
-	tls_port = sp_httpd_port(server);
+	server = Httpd::create(&opts, handler, NULL);
+	SP_EXPECT(server && Httpd::start(server) == 0);
+	tls_port = server->get_port();
 
-	req = sp_http_req_new(NULL, sp_fmt("https://localhost:%d/hello", tls_port));
+	req = HttpReq::create(NULL, sp_fmt("https://localhost:%d/hello", tls_port));
 	req->timeout = 5;
 	SP_EXPECT(sp_http_request(req) == NULL);
 	SP_EXPECT(sp_err_is(&HTTPTLSError));
@@ -671,7 +671,7 @@ static void test_tls(void)
 	SP_EXPECT_STR(r ? r->body : sp_err_format(), "hello");
 	sp_err_clear();
 
-	sp_httpd_close(server);
+	Httpd::close(server);
 	sp_fs_rmtree(dir, true);
 }
 
@@ -683,16 +683,16 @@ static void test_tls(void)
 
 int main(void)
 {
-	struct sp_httpd *server;
+	Httpd *server;
 
 	sp_init();
-	server = sp_httpd_new(NULL, handler, NULL);
-	if (!server || sp_httpd_start(server) < 0) {
+	server = Httpd::create(NULL, handler, NULL);
+	if (!server || Httpd::start(server) < 0) {
 		fprintf(stderr, "cannot start the server: %s\n", sp_err_format());
 
 		return 1;
 	}
-	port = sp_httpd_port(server);
+	port = server->get_port();
 
 	SP_RUN(test_basic);
 	SP_RUN(test_redirects);
@@ -703,8 +703,8 @@ int main(void)
 	SP_RUN(test_limits);
 	SP_RUN(test_tls);
 
-	sp_httpd_shutdown(server);
-	sp_httpd_close(server);
+	Httpd::shutdown(server);
+	Httpd::close(server);
 
 	return sp_test_report();
 }

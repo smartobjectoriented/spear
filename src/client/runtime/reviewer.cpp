@@ -288,23 +288,23 @@ bool finding_category_parse(const char *text, enum finding_category *out)
  *            outside [0, 1].
  */
 
-struct review_finding *review_finding_new(enum finding_severity severity,
-					  enum finding_category category,
-					  const char *description, const char *affected_path,
-					  const char *symbol, const char *requirement_reference,
-					  const char *evidence_reference, double confidence,
-					  bool blocking, const char *suggested_remediation)
+ReviewFinding *ReviewFinding::create(enum finding_severity severity,
+					     enum finding_category category,
+					     const char *description, const char *affected_path,
+					     const char *symbol, const char *requirement_reference,
+					     const char *evidence_reference, double confidence,
+					     bool blocking, const char *suggested_remediation)
 {
-	struct review_finding *self;
+	ReviewFinding *self;
 
 	if (sp_empty(sp_strip(sp_or(description, ""))))
-		return static_cast<struct review_finding*>(sp_raise(&ValueError, "review finding description cannot be empty"));
+		return static_cast<ReviewFinding*>(sp_raise(&ValueError, "review finding description cannot be empty"));
 
 	if (!(0 <= confidence && confidence <= 1))
-		return static_cast<struct review_finding*>(sp_raise(&ValueError,
+		return static_cast<ReviewFinding*>(sp_raise(&ValueError,
 				"review finding confidence must be between zero and one"));
 
-	self = SP_NEW(struct review_finding);
+	self = SP_NEW(ReviewFinding);
 	self->severity = severity;
 	self->category = category;
 	self->description = description;
@@ -322,24 +322,23 @@ struct review_finding *review_finding_new(enum finding_severity severity,
 /**
  * @brief Renders a finding as a dict.
  *
- * @param self  Finding.
  * @return A dict with one entry per field, in field order; severity and
  *         category are their serialized names.
  */
 
-sp_val *review_finding_to_val(const struct review_finding *self)
+sp_val *ReviewFinding::to_val() const
 {
 	return spv_dict_of(
-		"severity", spv_str(finding_severity_str(self->severity)),
-		"category", spv_str(finding_category_str(self->category)),
-		"description", spv_str(self->description),
-		"affected_path", spv_str(self->affected_path),
-		"symbol", spv_str(self->symbol),
-		"requirement_reference", spv_str(self->requirement_reference),
-		"evidence_reference", spv_str(self->evidence_reference),
-		"confidence", spv_float(self->confidence),
-		"blocking", spv_bool(self->blocking),
-		"suggested_remediation", spv_str(self->suggested_remediation), NULL);
+		"severity", spv_str(finding_severity_str(this->severity)),
+		"category", spv_str(finding_category_str(this->category)),
+		"description", spv_str(this->description),
+		"affected_path", spv_str(this->affected_path),
+		"symbol", spv_str(this->symbol),
+		"requirement_reference", spv_str(this->requirement_reference),
+		"evidence_reference", spv_str(this->evidence_reference),
+		"confidence", spv_float(this->confidence),
+		"blocking", spv_bool(this->blocking),
+		"suggested_remediation", spv_str(this->suggested_remediation), NULL);
 }
 
 /**
@@ -360,9 +359,9 @@ char *reviewer_new_review_id(void)
  * @return A copy; an empty list for NULL.
  */
 
-static struct sp_strv *strv_or_empty(const struct sp_strv *v)
+static Strv *strv_or_empty(const Strv *v)
 {
-	return v ? sp_strv_copy(v) : sp_strv_new();
+	return v ? v->copy() : Strv::create();
 }
 
 /**
@@ -380,13 +379,14 @@ static struct sp_strv *strv_or_empty(const struct sp_strv *v)
  *            the generation negative, or a budget not positive.
  */
 
-struct review_request *review_request_new(const char *parent_task_id,
-					  const char *original_objective,
-					  int64_t mutation_generation, struct diff_evidence *diff,
-					  const struct review_request_opts *opts)
+ReviewRequest *ReviewRequest::create(const char *parent_task_id,
+					     const char *original_objective,
+					     int64_t mutation_generation,
+					     DiffEvidence *diff,
+					     const struct review_request_opts *opts)
 {
 	static const struct review_request_opts defaults = REVIEW_REQUEST_OPTS_DEFAULT;
-	struct review_request *self = SP_NEW(struct review_request);
+	ReviewRequest *self = SP_NEW(ReviewRequest);
 	int64_t smallest;
 
 	if (!opts)
@@ -424,10 +424,10 @@ struct review_request *review_request_new(const char *parent_task_id,
 	self->deduplication_key = opts->deduplication_key;
 
 	if (sp_empty(parent_task_id) || sp_empty(sp_strip(sp_or(original_objective, ""))))
-		return static_cast<struct review_request*>(sp_raise(&ValueError, "review requires parent task and objective"));
+		return static_cast<ReviewRequest*>(sp_raise(&ValueError, "review requires parent task and objective"));
 
 	if (mutation_generation < 0)
-		return static_cast<struct review_request*>(sp_raise(&ValueError, "review mutation generation cannot be negative"));
+		return static_cast<ReviewRequest*>(sp_raise(&ValueError, "review mutation generation cannot be negative"));
 
 	smallest = self->max_model_turns;
 	if (self->max_tool_calls < smallest)
@@ -436,7 +436,7 @@ struct review_request *review_request_new(const char *parent_task_id,
 		smallest = self->context_limit;
 
 	if (smallest < 1)
-		return static_cast<struct review_request*>(sp_raise(&ValueError, "review budgets must be positive"));
+		return static_cast<ReviewRequest*>(sp_raise(&ValueError, "review budgets must be positive"));
 
 	/*
 	 * One review per mutation generation by default: reviewing the same
@@ -453,18 +453,17 @@ struct review_request *review_request_new(const char *parent_task_id,
 /**
  * @brief Lists the files the change touched.
  *
- * @param self  Request.
  * @return Modified, created, then deleted files, each once.
  */
 
-struct sp_strv *review_request_changed_files(const struct review_request *self)
+Strv *ReviewRequest::changed_files() const
 {
-	struct sp_strv *all = sp_strv_copy(self->modified_files);
+	Strv *all = this->modified_files->copy();
 
-	sp_strv_extend(all, self->created_files);
-	sp_strv_extend(all, self->deleted_files);
+	all->extend(this->created_files);
+	all->extend(this->deleted_files);
 
-	return sp_strv_unique(all);
+	return Strv::unique(all);
 }
 
 /**
@@ -473,13 +472,12 @@ struct sp_strv *review_request_changed_files(const struct review_request *self)
  * The parent's conversation is deliberately absent, which is what makes the
  * review independent.
  *
- * @param self  Request.
  * @return A dict with the objective, constraints, criteria, files, diff,
  *         verification and bench evidence, failures, checkpoint, references,
  *         exploration findings and review budget.
  */
 
-sp_val *review_request_context_payload(const struct review_request *self)
+sp_val *ReviewRequest::context_payload() const
 {
 	/*
 	 * The parent's conversation is deliberately absent: the reviewer judges
@@ -488,26 +486,26 @@ sp_val *review_request_context_payload(const struct review_request *self)
 	 */
 
 	return spv_dict_of(
-		"review_id", spv_str(self->review_id),
-		"objective", spv_str(self->original_objective),
-		"constraints", spv_from_strv(self->user_constraints),
-		"acceptance_criteria", spv_from_strv(self->acceptance_criteria),
-		"mutation_generation", spv_int(self->mutation_generation),
-		"changed_files", spv_from_strv(review_request_changed_files(self)),
-		"created_files", spv_from_strv(self->created_files),
-		"deleted_files", spv_from_strv(self->deleted_files),
-		"diff", diff_evidence_to_val(self->diff, true),
-		"verification_status", spv_str(self->verification_status),
-		"verification_evidence", self->verification_evidence,
-		"project_bench_evidence", self->project_bench_evidence,
-		"unresolved_failures", self->unresolved_failures,
-		"checkpoint", spv_dict_of("id", spv_str(self->checkpoint_id),
-					  "status", spv_str(self->checkpoint_status), NULL),
-		"result_references", spv_from_strv(self->result_references),
-		"exploration_findings", self->exploration_findings,
-		"review_budget", spv_dict_of("model_turns", spv_int(self->max_model_turns),
-					     "tool_calls", spv_int(self->max_tool_calls),
-					     "context_limit", spv_int(self->context_limit), NULL),
+		"review_id", spv_str(this->review_id),
+		"objective", spv_str(this->original_objective),
+		"constraints", spv_from_strv(this->user_constraints),
+		"acceptance_criteria", spv_from_strv(this->acceptance_criteria),
+		"mutation_generation", spv_int(this->mutation_generation),
+		"changed_files", spv_from_strv(this->changed_files()),
+		"created_files", spv_from_strv(this->created_files),
+		"deleted_files", spv_from_strv(this->deleted_files),
+		"diff", this->diff->to_val(true),
+		"verification_status", spv_str(this->verification_status),
+		"verification_evidence", this->verification_evidence,
+		"project_bench_evidence", this->project_bench_evidence,
+		"unresolved_failures", this->unresolved_failures,
+		"checkpoint", spv_dict_of("id", spv_str(this->checkpoint_id),
+					  "status", spv_str(this->checkpoint_status), NULL),
+		"result_references", spv_from_strv(this->result_references),
+		"exploration_findings", this->exploration_findings,
+		"review_budget", spv_dict_of("model_turns", spv_int(this->max_model_turns),
+					     "tool_calls", spv_int(this->max_tool_calls),
+					     "context_limit", spv_int(this->context_limit), NULL),
 		NULL);
 }
 
@@ -530,14 +528,14 @@ sp_val *review_request_context_payload(const struct review_request *self)
  * @return The result.
  */
 
-struct review_result *review_result_new(const char *review_id, const char *parent_task_id,
-					const char *child_task_id, const char *child_session_id,
-					const char *deduplication_key,
-					int64_t mutation_generation,
-					enum review_execution_status status,
-					enum review_verdict verdict, double confidence)
+ReviewResult *ReviewResult::create(const char *review_id, const char *parent_task_id,
+					   const char *child_task_id, const char *child_session_id,
+					   const char *deduplication_key,
+					   int64_t mutation_generation,
+					   enum review_execution_status status,
+					   enum review_verdict verdict, double confidence)
 {
-	struct review_result *self = SP_NEW(struct review_result);
+	ReviewResult *self = SP_NEW(ReviewResult);
 
 	self->review_id = review_id;
 	self->parent_task_id = parent_task_id;
@@ -548,17 +546,17 @@ struct review_result *review_result_new(const char *review_id, const char *paren
 	self->status = status;
 	self->verdict = verdict;
 	self->confidence = confidence;
-	self->blocking_findings = sp_vec_new();
-	self->non_blocking_findings = sp_vec_new();
-	self->requirement_coverage = sp_strv_new();
+	self->blocking_findings = Vec::create();
+	self->non_blocking_findings = Vec::create();
+	self->requirement_coverage = Strv::create();
 	self->verification_assessment = "";
-	self->suspected_regressions = sp_strv_new();
-	self->unrelated_changes = sp_strv_new();
-	self->test_gaps = sp_strv_new();
-	self->security_concerns = sp_strv_new();
-	self->recommended_repairs = sp_strv_new();
-	self->evidence_references = sp_strv_new();
-	self->files_inspected = sp_strv_new();
+	self->suspected_regressions = Strv::create();
+	self->unrelated_changes = Strv::create();
+	self->test_gaps = Strv::create();
+	self->security_concerns = Strv::create();
+	self->recommended_repairs = Strv::create();
+	self->evidence_references = Strv::create();
+	self->files_inspected = Strv::create();
 	self->terminal_reason = "completed";
 
 	return self;
@@ -567,18 +565,18 @@ struct review_result *review_result_new(const char *review_id, const char *paren
 /**
  * @brief Renders a list of findings.
  *
- * @param findings  struct review_finding * items.
+ * @param findings  ReviewFinding * items.
  * @return A list of finding dicts.
  */
 
-static sp_val *findings_to_val(const struct sp_vec *findings)
+static sp_val *findings_to_val(const Vec *findings)
 {
 	sp_val *list = spv_list();
 	size_t i;
 
 	for (i = 0; i < findings->len; i++)
-		spv_append(list, review_finding_to_val(SP_VEC_AT(struct review_finding, findings,
-								 i)));
+		spv_append(list, SP_VEC_AT(ReviewFinding, findings,
+								 i)->to_val());
 
 	return list;
 }
@@ -586,38 +584,37 @@ static sp_val *findings_to_val(const struct sp_vec *findings)
 /**
  * @brief Renders a result as the dict kept on the parent and persisted.
  *
- * @param self  Result.
  * @return A dict with one entry per field, in field order; enums are their
  *         serialized names and findings are dicts.
  */
 
-sp_val *review_result_to_val(const struct review_result *self)
+sp_val *ReviewResult::to_val() const
 {
 	return spv_dict_of(
-		"review_id", spv_str(self->review_id),
-		"parent_task_id", spv_str(self->parent_task_id),
-		"child_task_id", spv_str(self->child_task_id),
-		"child_session_id", spv_str(self->child_session_id),
-		"deduplication_key", spv_str(self->deduplication_key),
-		"mutation_generation", spv_int(self->mutation_generation),
-		"status", spv_str(review_execution_status_str(self->status)),
-		"verdict", spv_str(review_verdict_str(self->verdict)),
-		"confidence", spv_float(self->confidence),
-		"blocking_findings", findings_to_val(self->blocking_findings),
-		"non_blocking_findings", findings_to_val(self->non_blocking_findings),
-		"requirement_coverage", spv_from_strv(self->requirement_coverage),
-		"verification_assessment", spv_str(self->verification_assessment),
-		"suspected_regressions", spv_from_strv(self->suspected_regressions),
-		"unrelated_changes", spv_from_strv(self->unrelated_changes),
-		"test_gaps", spv_from_strv(self->test_gaps),
-		"security_concerns", spv_from_strv(self->security_concerns),
-		"recommended_repairs", spv_from_strv(self->recommended_repairs),
-		"evidence_references", spv_from_strv(self->evidence_references),
-		"files_inspected", spv_from_strv(self->files_inspected),
-		"model_calls", spv_int(self->model_calls),
-		"tool_calls", spv_int(self->tool_calls),
-		"terminal_reason", spv_str(self->terminal_reason),
-		"diff_reference", spv_str(self->diff_reference), NULL);
+		"review_id", spv_str(this->review_id),
+		"parent_task_id", spv_str(this->parent_task_id),
+		"child_task_id", spv_str(this->child_task_id),
+		"child_session_id", spv_str(this->child_session_id),
+		"deduplication_key", spv_str(this->deduplication_key),
+		"mutation_generation", spv_int(this->mutation_generation),
+		"status", spv_str(review_execution_status_str(this->status)),
+		"verdict", spv_str(review_verdict_str(this->verdict)),
+		"confidence", spv_float(this->confidence),
+		"blocking_findings", findings_to_val(this->blocking_findings),
+		"non_blocking_findings", findings_to_val(this->non_blocking_findings),
+		"requirement_coverage", spv_from_strv(this->requirement_coverage),
+		"verification_assessment", spv_str(this->verification_assessment),
+		"suspected_regressions", spv_from_strv(this->suspected_regressions),
+		"unrelated_changes", spv_from_strv(this->unrelated_changes),
+		"test_gaps", spv_from_strv(this->test_gaps),
+		"security_concerns", spv_from_strv(this->security_concerns),
+		"recommended_repairs", spv_from_strv(this->recommended_repairs),
+		"evidence_references", spv_from_strv(this->evidence_references),
+		"files_inspected", spv_from_strv(this->files_inspected),
+		"model_calls", spv_int(this->model_calls),
+		"tool_calls", spv_int(this->tool_calls),
+		"terminal_reason", spv_str(this->terminal_reason),
+		"diff_reference", spv_str(this->diff_reference), NULL);
 }
 
 /**
@@ -712,7 +709,7 @@ static const char *truthy_text(const sp_val *raw, const char *key)
  * @exception TypeError when the confidence is neither a number nor a string.
  */
 
-static struct review_finding *finding(const sp_val *raw, bool forced, bool forced_blocking)
+static ReviewFinding *finding(const sp_val *raw, bool forced, bool forced_blocking)
 {
 	enum finding_severity severity;
 	enum finding_category category;
@@ -721,29 +718,29 @@ static struct review_finding *finding(const sp_val *raw, bool forced, bool force
 	bool blocking;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct review_finding*>(sp_raise(&ValueError, "review finding must be an object"));
+		return static_cast<ReviewFinding*>(sp_raise(&ValueError, "review finding must be an object"));
 
 	text = sp_lower(spv_has(raw, "severity") ? spv_to_str(spv_get(raw, "severity"))
 						: "medium");
 	if (!finding_severity_parse(text, &severity))
-		return static_cast<struct review_finding*>(sp_raise(&ValueError, "%s is not a valid FindingSeverity", sp_repr(text)));
+		return static_cast<ReviewFinding*>(sp_raise(&ValueError, "%s is not a valid FindingSeverity", sp_repr(text)));
 
 	if (!spv_has(raw, "category"))
-		return static_cast<struct review_finding*>(sp_raise(&KeyError, "'category'"));
+		return static_cast<ReviewFinding*>(sp_raise(&KeyError, "'category'"));
 
 	text = sp_lower(spv_to_str(spv_get(raw, "category")));
 	if (!finding_category_parse(text, &category))
-		return static_cast<struct review_finding*>(sp_raise(&ValueError, "%s is not a valid FindingCategory", sp_repr(text)));
+		return static_cast<ReviewFinding*>(sp_raise(&ValueError, "%s is not a valid FindingCategory", sp_repr(text)));
 
 	if (!spv_has(raw, "description"))
-		return static_cast<struct review_finding*>(sp_raise(&KeyError, "'description'"));
+		return static_cast<ReviewFinding*>(sp_raise(&KeyError, "'description'"));
 
 	if (spv_has(raw, "confidence") && to_float(spv_get(raw, "confidence"), &confidence) < 0)
 		return NULL;
 
 	blocking = forced ? forced_blocking : spv_truthy(spv_get(raw, "blocking"));
 
-	return review_finding_new(severity, category, spv_to_str(spv_get(raw, "description")),
+	return ReviewFinding::create(severity, category, spv_to_str(spv_get(raw, "description")),
 				  truthy_text(raw, "affected_path"), truthy_text(raw, "symbol"),
 				  truthy_text(raw, "requirement_reference"),
 				  truthy_text(raw, "evidence_reference"), confidence, blocking,
@@ -759,9 +756,9 @@ static struct review_finding *finding(const sp_val *raw, bool forced, bool force
  * @return The strings, each at most 1000 characters.
  */
 
-static struct sp_strv *strings(const sp_val *value)
+static Strv *strings(const sp_val *value)
 {
-	struct sp_strv *result = sp_strv_new();
+	Strv *result = Strv::create();
 	sp_val *item;
 
 	if (!spv_is_list(value))
@@ -771,7 +768,7 @@ static struct sp_strv *strings(const sp_val *value)
 		const char *text = spv_to_str(item);
 
 		if (!sp_empty(sp_strip(text)))
-			sp_strv_push(result, sp_cpslice(text, 0, 1000));
+			result->push(sp_cpslice(text, 0, 1000));
 	}
 
 	return result;
@@ -785,14 +782,14 @@ static struct sp_strv *strings(const sp_val *value)
  * @param raw              Stored result.
  * @param key              List field.
  * @param forced_blocking  Blocking flag every finding of the list gets.
- * @return struct review_finding * items; NULL with a pending error.
+ * @return ReviewFinding * items; NULL with a pending error.
  * @exception TypeError when the field cannot be iterated.
  * @exception ValueError, KeyError as finding().
  */
 
-static struct sp_vec *stored_findings(const sp_val *raw, const char *key, bool forced_blocking)
+static Vec *stored_findings(const sp_val *raw, const char *key, bool forced_blocking)
 {
-	struct sp_vec *result = sp_vec_new();
+	Vec *result = Vec::create();
 	const sp_val *value;
 	sp_val *item;
 
@@ -804,23 +801,23 @@ static struct sp_vec *stored_findings(const sp_val *raw, const char *key, bool f
 	switch (spv_kind(value)) {
 	case SPV_LIST:
 		SPV_LIST_FOREACH(value, item) {
-			struct review_finding *found = finding(item, true, forced_blocking);
+			ReviewFinding *found = finding(item, true, forced_blocking);
 
 			if (!found)
 				return NULL;
 
-			sp_vec_push(result, found);
+			result->push(found);
 		}
 
 		return result;
 	case SPV_STR:
 	case SPV_DICT:
 		if (spv_len(value))
-			return static_cast<struct sp_vec*>(sp_raise(&ValueError, "review finding must be an object"));
+			return static_cast<Vec*>(sp_raise(&ValueError, "review finding must be an object"));
 
 		return result;
 	default:
-		return static_cast<struct sp_vec*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(value)));
+		return static_cast<Vec*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(value)));
 	}
 }
 
@@ -831,19 +828,19 @@ static struct sp_vec *stored_findings(const sp_val *raw, const char *key, bool f
  * @return "'a'", "'a' and 'b'", or "'a', 'b', and 'c'".
  */
 
-static char *quoted_list(const struct sp_strv *names)
+static char *quoted_list(const Strv *names)
 {
-	struct sp_strv *quoted = sp_strv_new();
+	Strv *quoted = Strv::create();
 	const char *last;
 	size_t i;
 
 	for (i = 0; i < names->len; i++)
-		sp_strv_push(quoted, sp_fmt("'%s'", names->items[i]));
+		quoted->push(sp_fmt("'%s'", names->items[i]));
 
 	if (quoted->len < 2)
 		return sp_join("", quoted);
 
-	last = sp_strv_pop(quoted, -1);
+	last = quoted->pop(-1);
 
 	if (quoted->len == 1)
 		return sp_fmt("%s and %s", quoted->items[0], last);
@@ -869,7 +866,7 @@ static int check_result_fields(const sp_val *raw)
 		"blocking_findings", "non_blocking_findings", "verification_assessment",
 		"model_calls", "tool_calls", "terminal_reason", "diff_reference",
 	};
-	struct sp_strv *keys = spv_keys(raw), *missing = sp_strv_new();
+	Strv *keys = spv_keys(raw), *missing = Strv::create();
 	size_t i, k;
 
 	for (k = 0; k < keys->len; k++) {
@@ -891,7 +888,7 @@ static int check_result_fields(const sp_val *raw)
 
 	for (i = 0; i < SP_ARRAY_LEN(required); i++)
 		if (!spv_has(raw, required[i]))
-			sp_strv_push(missing, required[i]);
+			missing->push(required[i]);
 
 	if (missing->len)
 		return SP_RAISE_INT(&TypeError,
@@ -907,7 +904,7 @@ static int check_result_fields(const sp_val *raw)
  *
  * The two finding lists restore the blocking split the validator decided.
  *
- * @param raw  Dict written by review_result_to_val().
+ * @param raw  Dict written by ReviewResult::to_val().
  * @return The result; NULL with a pending error on failure.
  * @exception KeyError when the status, the verdict or a finding's category or
  *            description is missing.
@@ -916,30 +913,30 @@ static int check_result_fields(const sp_val *raw)
  *            present.
  */
 
-struct review_result *review_result_from_val(const sp_val *raw)
+ReviewResult *ReviewResult::from_val(const sp_val *raw)
 {
-	struct sp_strv **lists[SP_ARRAY_LEN(result_list_fields)];
+	Strv **lists[SP_ARRAY_LEN(result_list_fields)];
 	enum review_execution_status status;
-	struct sp_vec *blocking, *non_blocking;
-	struct review_result *self;
+	Vec *blocking, *non_blocking;
+	ReviewResult *self;
 	enum review_verdict verdict;
 	const char *text;
 	size_t i;
 
 	if (!spv_has(raw, "status"))
-		return static_cast<struct review_result*>(sp_raise(&KeyError, "'status'"));
+		return static_cast<ReviewResult*>(sp_raise(&KeyError, "'status'"));
 
 	text = spv_to_str(spv_get(raw, "status"));
 	if (!review_execution_status_parse(text, &status))
-		return static_cast<struct review_result*>(sp_raise(&ValueError, "%s is not a valid ReviewExecutionStatus",
+		return static_cast<ReviewResult*>(sp_raise(&ValueError, "%s is not a valid ReviewExecutionStatus",
 				sp_repr(text)));
 
 	if (!spv_has(raw, "verdict"))
-		return static_cast<struct review_result*>(sp_raise(&KeyError, "'verdict'"));
+		return static_cast<ReviewResult*>(sp_raise(&KeyError, "'verdict'"));
 
 	text = spv_to_str(spv_get(raw, "verdict"));
 	if (!review_verdict_parse(text, &verdict))
-		return static_cast<struct review_result*>(sp_raise(&ValueError, "%s is not a valid ReviewVerdict", sp_repr(text)));
+		return static_cast<ReviewResult*>(sp_raise(&ValueError, "%s is not a valid ReviewVerdict", sp_repr(text)));
 
 	blocking = stored_findings(raw, "blocking_findings", true);
 	if (!blocking)
@@ -952,7 +949,7 @@ struct review_result *review_result_from_val(const sp_val *raw)
 	if (check_result_fields(raw) < 0)
 		return NULL;
 
-	self = review_result_new(spv_str_or(spv_get(raw, "review_id"), NULL),
+	self = ReviewResult::create(spv_str_or(spv_get(raw, "review_id"), NULL),
 				 spv_str_or(spv_get(raw, "parent_task_id"), NULL),
 				 spv_str_or(spv_get(raw, "child_task_id"), NULL),
 				 spv_str_or(spv_get(raw, "child_session_id"), NULL),
@@ -995,29 +992,28 @@ struct review_result *review_result_from_val(const sp_val *raw)
  * Findings and repairs only; the reviewer's transcript never reaches the
  * parent.
  *
- * @param self  Result.
  * @return A protected retrieved-context item whose payload is capped.
  */
 
-struct context_item *review_result_repair_context_item(const struct review_result *self)
+ContextItem *ReviewResult::repair_context_item() const
 {
-	struct context_item *item = context_item_new();
+	ContextItem *item = ContextItem::create();
 	sp_val *feedback;
 	char *text;
 
 	feedback = spv_dict_of(
-		"review_id", spv_str(self->review_id),
-		"mutation_generation", spv_int(self->mutation_generation),
-		"verdict", spv_str(review_verdict_str(self->verdict)),
-		"blocking_findings", findings_to_val(self->blocking_findings),
-		"recommended_repairs", spv_from_strv(self->recommended_repairs),
-		"evidence_references", spv_from_strv(self->evidence_references), NULL);
+		"review_id", spv_str(this->review_id),
+		"mutation_generation", spv_int(this->mutation_generation),
+		"verdict", spv_str(review_verdict_str(this->verdict)),
+		"blocking_findings", findings_to_val(this->blocking_findings),
+		"recommended_repairs", spv_from_strv(this->recommended_repairs),
+		"evidence_references", spv_from_strv(this->evidence_references), NULL);
 
 	text = sp_json_dumps_ex(feedback, SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1);
 
-	item->item_id = sp_fmt("review-feedback:%s", self->review_id);
+	item->item_id = sp_fmt("review-feedback:%s", this->review_id);
 	item->layer = CONTEXT_LAYER_RETRIEVED_CONTEXT;
-	item->source = sp_fmt("reviewer:%s", self->review_id);
+	item->source = sp_fmt("reviewer:%s", this->review_id);
 	item->content = sp_cat("Independent review feedback (structured; no reviewer transcript):\n",
 			       sp_cpslice(text, 0, 12000), NULL);
 	item->priority = 92;
@@ -1027,14 +1023,6 @@ struct context_item *review_result_repair_context_item(const struct review_resul
 
 	return item;
 }
-
-/**
- * @brief The policy holds no state; the member only gives the struct a size.
- */
-
-struct review_policy {
-	char unused;
-};
 
 /**
  * @brief Builds a review decision.
@@ -1060,9 +1048,9 @@ static struct review_decision *review_decision_new(bool should_review, const cha
  * @return The policy; it holds no state.
  */
 
-struct review_policy *review_policy_new(void)
+ReviewPolicy *ReviewPolicy::create()
 {
-	return SP_NEW(struct review_policy);
+	return SP_NEW(ReviewPolicy);
 }
 
 /**
@@ -1071,25 +1059,23 @@ struct review_policy *review_policy_new(void)
  * A change is reviewed when it spans files, was given criteria to meet,
  * touched code, or had a project bench run against it.
  *
- * @param self   Policy.
  * @param state  Working state of the task.
  * @return The decision.
  */
 
-struct review_decision *review_policy_decide(const struct review_policy *self,
-					     const struct working_state *state)
+struct review_decision *ReviewPolicy::decide(const WorkingState *state) const
 {
-	struct sp_set *changed;
-	struct sp_strv *paths;
+	Set *changed;
+	Strv *paths;
 	bool code = false, bench = false;
 	size_t i, j;
 
 	if (state->mutation_generation == 0)
 		return review_decision_new(false, "no grounded mutation");
 
-	changed = sp_set_union(sp_set_union(state->modified_files, state->created_files),
+	changed = state->modified_files->union_(state->created_files)->union_(
 			       state->deleted_files);
-	paths = sp_set_items(changed);
+	paths = Set::items(changed);
 
 	for (i = 0; i < paths->len && !code; i++) {
 		const char *lowered = sp_lower(paths->items[i]);
@@ -1099,7 +1085,7 @@ struct review_decision *review_policy_decide(const struct review_policy *self,
 	}
 
 	for (i = 0; i < state->verifications->len && !bench; i++)
-		bench = SP_VEC_AT(struct verification_record, state->verifications,
+		bench = SP_VEC_AT(VerificationRecord, state->verifications,
 				  i)->project_bench;
 
 	/*
@@ -1108,7 +1094,7 @@ struct review_decision *review_policy_decide(const struct review_policy *self,
 	 * project bench ran against it.
 	 */
 
-	if (sp_set_len(changed) > 1 || state->acceptance_criteria->len || code || bench)
+	if (Set::len(changed) > 1 || state->acceptance_criteria->len || code || bench)
 		return review_decision_new(true, "mutating coding/risk-bearing task");
 
 	return review_decision_new(false, "trivial non-code single-file mutation");
@@ -1119,21 +1105,19 @@ struct review_decision *review_policy_decide(const struct review_policy *self,
  *
  * A reviewable task completes only once verified and accepted.
  *
- * @param self          Policy.
  * @param state         Working state of the task.
  * @param verification  Completion evaluation of the current generation.
  * @return true when no review is due or the current one accepted verified work.
  */
 
-bool review_policy_completion_allowed(const struct review_policy *self,
-				      const struct working_state *state,
-				      const struct completion_evaluation *verification)
+bool ReviewPolicy::completion_allowed(const WorkingState *state,
+				      const CompletionEvaluation *verification) const
 {
-	if (!review_policy_decide(self, state)->should_review)
+	if (!this->decide(state)->should_review)
 		return true;
 
 	return verification->status == COMPLETION_VERIFICATION_STATUS_VERIFIED &&
-	       working_state_current_review_accepted(state);
+	       state->current_review_accepted();
 }
 
 /**
@@ -1145,14 +1129,14 @@ bool review_policy_completion_allowed(const struct review_policy *self,
  * @exception ValueError when maximum_cycles is negative.
  */
 
-struct review_repair_policy *review_repair_policy_new(int64_t maximum_cycles)
+ReviewRepairPolicy *ReviewRepairPolicy::create(int64_t maximum_cycles)
 {
-	struct review_repair_policy *self;
+	ReviewRepairPolicy *self;
 
 	if (maximum_cycles < 0)
-		return static_cast<struct review_repair_policy*>(sp_raise(&ValueError, "maximum repair cycles cannot be negative"));
+		return static_cast<ReviewRepairPolicy*>(sp_raise(&ValueError, "maximum repair cycles cannot be negative"));
 
-	self = SP_NEW(struct review_repair_policy);
+	self = SP_NEW(ReviewRepairPolicy);
 	self->maximum_cycles = maximum_cycles;
 
 	return self;
@@ -1161,17 +1145,15 @@ struct review_repair_policy *review_repair_policy_new(int64_t maximum_cycles)
 /**
  * @brief Tells whether a review result may start another repair cycle.
  *
- * @param self              Policy.
  * @param completed_cycles  Repair cycles already run.
  * @param result            Review result at hand.
  * @return true when repairs are required and cycles remain.
  */
 
-bool review_repair_policy_allows(const struct review_repair_policy *self,
-				 int64_t completed_cycles, const struct review_result *result)
+bool ReviewRepairPolicy::allows(int64_t completed_cycles, const ReviewResult *result) const
 {
 	return result->verdict == REVIEW_VERDICT_REPAIR_REQUIRED &&
-	       completed_cycles < self->maximum_cycles;
+	       completed_cycles < this->maximum_cycles;
 }
 
 /**
@@ -1188,13 +1170,14 @@ bool review_repair_policy_allows(const struct review_repair_policy *self,
  * @return The service.
  */
 
-struct review_service *review_service_new(
-	struct agent_runtime *runtime, struct agent_role_spec *role,
-	reviewer_child_session_factory_fn child_session_factory, void *child_session_factory_ctx,
-	reviewer_model_override_resolver_fn model_override_resolver,
-	void *model_override_resolver_ctx)
+ReviewService *ReviewService::create(AgentRuntime *runtime,
+					     AgentRoleSpec *role,
+					     reviewer_child_session_factory_fn child_session_factory,
+					     void *child_session_factory_ctx,
+					     reviewer_model_override_resolver_fn model_override_resolver,
+					     void *model_override_resolver_ctx)
 {
-	struct review_service *self = SP_NEW(struct review_service);
+	ReviewService *self = SP_NEW(ReviewService);
 
 	self->runtime = runtime;
 	self->role = role ? role : agent_roles_reviewer_role(NULL);
@@ -1211,19 +1194,18 @@ struct review_service *review_service_new(
  *
  * May be called from another thread than the one reviewing.
  *
- * @param self    Service.
  * @param reason  Why; NULL means "Reviewer cancelled".
  * @return true when a running review was cancelled by this call.
  */
 
-bool review_service_cancel_active(struct review_service *self, const char *reason)
+bool ReviewService::cancel_active(const char *reason)
 {
-	struct cancellation_source *source = self->active_cancellation;
+	CancellationSource *source = this->active_cancellation;
 
 	if (!source)
 		return false;
 
-	return cancellation_source_cancel(source, reason ? reason : "Reviewer cancelled",
+	return source->cancel(reason ? reason : "Reviewer cancelled",
 					  CANCELLATION_SCOPE_TASK);
 }
 
@@ -1239,8 +1221,8 @@ bool review_service_cancel_active(struct review_service *self, const char *reaso
  * @return 0, or -1 with a pending error when the stored result is malformed.
  */
 
-static int existing_result(const struct agent_context *parent, const char *key,
-			   struct review_result **out)
+static int existing_result(const AgentContext *parent, const char *key,
+			   ReviewResult **out)
 {
 	const char *completed = review_execution_status_str(REVIEW_EXECUTION_STATUS_COMPLETED);
 	sp_val *raw;
@@ -1250,7 +1232,7 @@ static int existing_result(const struct agent_context *parent, const char *key,
 	SPV_LIST_FOREACH(parent->review_results, raw) {
 		if (spv_eq(spv_get(raw, "deduplication_key"), spv_str(key)) &&
 		    spv_eq(spv_get(raw, "status"), spv_str(completed))) {
-			*out = review_result_from_val(raw);
+			*out = ReviewResult::from_val(raw);
 
 			return *out ? 0 : -1;
 		}
@@ -1273,11 +1255,11 @@ static int existing_result(const struct agent_context *parent, const char *key,
  *         not valid.
  */
 
-static struct context_item *child_item(const char *item_id, enum context_layer layer,
+static ContextItem *child_item(const char *item_id, enum context_layer layer,
 				       const char *source, const char *content, int64_t priority,
 				       const char *inclusion_reason, bool truncatable)
 {
-	struct context_item *item = context_item_new();
+	ContextItem *item = ContextItem::create();
 
 	item->item_id = item_id;
 	item->layer = layer;
@@ -1289,7 +1271,7 @@ static struct context_item *child_item(const char *item_id, enum context_layer l
 	item->inclusion_reason = inclusion_reason;
 	item->truncatable = truncatable;
 
-	if (context_item_validate(item) < 0)
+	if (item->validate() < 0)
 		return NULL;
 
 	return item;
@@ -1301,14 +1283,14 @@ static struct context_item *child_item(const char *item_id, enum context_layer l
  *
  * @param self     Service.
  * @param request  Review asked for.
- * @return struct context_item * items; NULL with a pending error.
+ * @return ContextItem * items; NULL with a pending error.
  */
 
-static struct sp_vec *context_items(struct review_service *self,
-				    const struct review_request *request)
+static Vec *context_items(ReviewService *self,
+				    const ReviewRequest *request)
 {
-	struct sp_vec *items = sp_vec_new();
-	struct context_item *item;
+	Vec *items = Vec::create();
+	ContextItem *item;
 	size_t i;
 
 	item = child_item(sp_fmt("reviewer-role:%s", request->review_id),
@@ -1318,7 +1300,7 @@ static struct sp_vec *context_items(struct review_service *self,
 	if (!item)
 		return NULL;
 
-	sp_vec_push(items, item);
+	items->push(item);
 
 	for (i = 0; i < request->project_rules->len; i++) {
 		item = child_item(sp_fmt("review-project-rule:%s:%zu", request->review_id, i),
@@ -1328,18 +1310,18 @@ static struct sp_vec *context_items(struct review_service *self,
 		if (!item)
 			return NULL;
 
-		sp_vec_push(items, item);
+		items->push(item);
 	}
 
 	item = child_item(sp_fmt("review-evidence:%s", request->review_id),
 			  CONTEXT_LAYER_TOOL_EVIDENCE, "grounded_review_request",
-			  sp_json_dumps_ex(review_request_context_payload(request),
+			  sp_json_dumps_ex(request->context_payload(),
 					   SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1),
 			  95, "authoritative requirements, diff, and verification evidence", true);
 	if (!item)
 		return NULL;
 
-	sp_vec_push(items, item);
+	items->push(item);
 
 	return items;
 }
@@ -1352,7 +1334,7 @@ static struct sp_vec *context_items(struct review_service *self,
  * @return The execution status.
  */
 
-static enum review_execution_status execution_status(const struct agent_result *result)
+static enum review_execution_status execution_status(const AgentResult *result)
 {
 	switch (result->terminal_reason) {
 	case RUNTIME_TERMINAL_REASON_INTERRUPTED:
@@ -1387,7 +1369,7 @@ static sp_val *parse_json(const char *text)
 	const char *fenced;
 	sp_val *parsed;
 
-	fenced = sp_match_group(sp_re_search_p("```(?:json)?\\s*(\\{.*\\})\\s*```", SP_RE_S, value),
+	fenced = Match::group(Re::search_p("```(?:json)?\\s*(\\{.*\\})\\s*```", SP_RE_S, value),
 				1);
 	parsed = sp_json_loads(fenced ? fenced : value);
 
@@ -1414,19 +1396,19 @@ static sp_val *parse_json(const char *text)
  * @return The result.
  */
 
-static struct review_result *base_result(const struct review_request *request,
-					 const struct agent_context *child,
-					 const struct agent_result *runtime,
+static ReviewResult *base_result(const ReviewRequest *request,
+					 const AgentContext *child,
+					 const AgentResult *runtime,
 					 enum review_execution_status status,
 					 enum review_verdict verdict, double confidence)
 {
-	struct review_result *result;
+	ReviewResult *result;
 
-	result = review_result_new(request->review_id, request->parent_task_id,
-				   runtime->task_id, agent_context_session_id(child),
+	result = ReviewResult::create(request->review_id, request->parent_task_id,
+				   runtime->task_id, child->session_id(),
 				   sp_or(request->deduplication_key, ""),
 				   request->mutation_generation, status, verdict, confidence);
-	result->files_inspected = sp_set_sorted(child->working_state->files_read);
+	result->files_inspected = child->working_state->files_read->sorted();
 	result->model_calls = runtime->model_calls;
 	result->tool_calls = runtime->tool_actions;
 	result->terminal_reason = runtime_terminal_reason_str(runtime->terminal_reason);
@@ -1445,17 +1427,17 @@ static struct review_result *base_result(const struct review_request *request,
  * @return The failed, blocked result.
  */
 
-static struct review_result *malformed_result(const struct review_request *request,
-					      const struct agent_context *child,
-					      const struct agent_result *runtime,
+static ReviewResult *malformed_result(const ReviewRequest *request,
+					      const AgentContext *child,
+					      const AgentResult *runtime,
 					      const char *description)
 {
-	struct review_result *result;
+	ReviewResult *result;
 
 	result = base_result(request, child, runtime, REVIEW_EXECUTION_STATUS_FAILED,
 			     REVIEW_VERDICT_BLOCKED, 0.0);
-	sp_vec_push(result->blocking_findings,
-		    review_finding_new(FINDING_SEVERITY_HIGH, FINDING_CATEGORY_VERIFICATION_GAP,
+	result->blocking_findings->push(
+		    ReviewFinding::create(FINDING_SEVERITY_HIGH, FINDING_CATEGORY_VERIFICATION_GAP,
 				       description, NULL, NULL, NULL, NULL, 0.5, true, NULL));
 	result->terminal_reason = "malformed_review_output";
 
@@ -1473,29 +1455,29 @@ static struct review_result *malformed_result(const struct review_request *reque
  * @return The set of references.
  */
 
-static struct sp_set *valid_evidence(const struct review_request *request,
-				     const struct agent_context *child)
+static Set *valid_evidence(const ReviewRequest *request,
+				     const AgentContext *child)
 {
 	static const char *const keys[] = { "result_reference", "action_id", "verification_id" };
-	struct sp_set *result = sp_set_from_strv(request->result_references);
+	Set *result = Set::from_strv(request->result_references);
 	const sp_val *lists[] = { request->verification_evidence, request->project_bench_evidence };
 	sp_val *item;
 	size_t i, k;
 
 	if (!sp_empty(request->diff->result_reference))
-		sp_set_add(result, request->diff->result_reference);
+		Set::add(result, request->diff->result_reference);
 
 	for (i = 0; i < SP_ARRAY_LEN(lists); i++)
 		SPV_LIST_FOREACH(lists[i], item)
 			for (k = 0; k < SP_ARRAY_LEN(keys); k++)
 				if (spv_truthy(spv_get(item, keys[k])))
-					sp_set_add(result, spv_to_str(spv_get(item, keys[k])));
+					Set::add(result, spv_to_str(spv_get(item, keys[k])));
 
 	for (i = 0; i < child->working_state->actions->len; i++)
-		sp_set_add(result, SP_VEC_AT(struct action_record, child->working_state->actions,
+		Set::add(result, SP_VEC_AT(ActionRecord, child->working_state->actions,
 					     i)->action_id);
 
-	sp_set_update(result, child->result_references);
+	result->update(child->result_references);
 
 	return result;
 }
@@ -1510,35 +1492,35 @@ static struct sp_set *valid_evidence(const struct review_request *request,
  *
  * @param request   Review asked for.
  * @param child     Runtime context of the reviewer.
- * @param findings  struct review_finding * items the reviewer returned.
+ * @param findings  ReviewFinding * items the reviewer returned.
  * @param verdict   Verdict it returned; updated in place.
  * @return The validated findings; NULL with a pending error.
  */
 
-static struct sp_vec *validate(const struct review_request *request,
-			       const struct agent_context *child, const struct sp_vec *findings,
+static Vec *validate(const ReviewRequest *request,
+			       const AgentContext *child, const Vec *findings,
 			       enum review_verdict *verdict)
 {
 	const char *verified = completion_verification_status_str(
 		COMPLETION_VERIFICATION_STATUS_VERIFIED);
-	struct sp_set *evidence = valid_evidence(request, child);
-	struct sp_set *changed = sp_set_from_strv(review_request_changed_files(request));
-	struct sp_set *requirements = sp_set_from_strv(request->user_constraints);
-	struct sp_vec *validated = sp_vec_new();
-	struct review_finding *added;
+	Set *evidence = valid_evidence(request, child);
+	Set *changed = Set::from_strv(request->changed_files());
+	Set *requirements = Set::from_strv(request->user_constraints);
+	Vec *validated = Vec::create();
+	ReviewFinding *added;
 	bool has_blocking = false;
 	size_t i;
 
-	sp_set_add(requirements, request->original_objective);
-	sp_set_update(requirements, sp_set_from_strv(request->acceptance_criteria));
-	sp_set_update(requirements, sp_set_from_strv(request->project_rules));
+	Set::add(requirements, request->original_objective);
+	requirements->update(Set::from_strv(request->acceptance_criteria));
+	requirements->update(Set::from_strv(request->project_rules));
 
 	for (i = 0; i < findings->len; i++) {
-		const struct review_finding *item = SP_VEC_AT(struct review_finding, findings, i);
-		bool cited = item->evidence_reference && sp_set_has(evidence,
+		const ReviewFinding *item = SP_VEC_AT(ReviewFinding, findings, i);
+		bool cited = item->evidence_reference && Set::has(evidence,
 								    item->evidence_reference);
 		bool required = item->requirement_reference &&
-				sp_set_has(requirements, item->requirement_reference);
+				Set::has(requirements, item->requirement_reference);
 		bool grounded, blocking;
 
 		/*
@@ -1546,7 +1528,7 @@ static struct sp_vec *validate(const struct review_request *request,
 		 * by a citation: the absence of evidence is the finding.
 		 */
 
-		grounded = (item->affected_path && sp_set_has(changed, item->affected_path)) ||
+		grounded = (item->affected_path && Set::has(changed, item->affected_path)) ||
 			   cited || required ||
 			   (item->category == FINDING_CATEGORY_VERIFICATION_GAP &&
 			    !sp_streq(request->verification_status, verified));
@@ -1565,7 +1547,7 @@ static struct sp_vec *validate(const struct review_request *request,
 		 * a finding never cites something that does not exist.
 		 */
 
-		added = review_finding_new(item->severity, item->category, item->description,
+		added = ReviewFinding::create(item->severity, item->category, item->description,
 					   item->affected_path, item->symbol,
 					   item->requirement_reference,
 					   cited ? item->evidence_reference : NULL, item->confidence,
@@ -1573,7 +1555,7 @@ static struct sp_vec *validate(const struct review_request *request,
 		if (!added)
 			return NULL;
 
-		sp_vec_push(validated, added);
+		validated->push(added);
 	}
 
 	/*
@@ -1582,7 +1564,7 @@ static struct sp_vec *validate(const struct review_request *request,
 	 */
 
 	if (request->diff->external_change_paths->len) {
-		added = review_finding_new(
+		added = ReviewFinding::create(
 			FINDING_SEVERITY_CRITICAL, FINDING_CATEGORY_UNSAFE_CHANGE,
 			"Workspace content differs from the last grounded task-owned mutation.",
 			request->diff->external_change_paths->items[0], NULL, NULL, NULL, 1.0, true,
@@ -1590,7 +1572,7 @@ static struct sp_vec *validate(const struct review_request *request,
 		if (!added)
 			return NULL;
 
-		sp_vec_push(validated, added);
+		validated->push(added);
 		*verdict = REVIEW_VERDICT_BLOCKED;
 	}
 
@@ -1600,9 +1582,9 @@ static struct sp_vec *validate(const struct review_request *request,
 	 */
 
 	if (request->mutation_generation > 0 && !sp_streq(request->verification_status, verified)) {
-		struct sp_strv *sorted = sp_set_sorted(evidence);
+		Strv *sorted = evidence->sorted();
 
-		added = review_finding_new(
+		added = ReviewFinding::create(
 			FINDING_SEVERITY_HIGH, FINDING_CATEGORY_VERIFICATION_GAP,
 			"Current mutation generation lacks successful full verification.", NULL,
 			NULL, NULL, sorted->len ? sorted->items[0] : NULL, 1.0, true,
@@ -1610,7 +1592,7 @@ static struct sp_vec *validate(const struct review_request *request,
 		if (!added)
 			return NULL;
 
-		sp_vec_push(validated, added);
+		validated->push(added);
 
 		if (*verdict == REVIEW_VERDICT_ACCEPT)
 			*verdict = REVIEW_VERDICT_REPAIR_REQUIRED;
@@ -1623,7 +1605,7 @@ static struct sp_vec *validate(const struct review_request *request,
 
 	for (i = 0; i < validated->len; i++)
 		has_blocking = has_blocking ||
-			       SP_VEC_AT(struct review_finding, validated, i)->blocking;
+			       SP_VEC_AT(ReviewFinding, validated, i)->blocking;
 
 	if (has_blocking && *verdict == REVIEW_VERDICT_ACCEPT)
 		*verdict = REVIEW_VERDICT_REPAIR_REQUIRED;
@@ -1643,9 +1625,9 @@ static struct sp_vec *validate(const struct review_request *request,
  * @return The failed, blocked result.
  */
 
-static struct review_result *result_from_malformed(const struct review_request *request,
-						   const struct agent_context *child,
-						   const struct agent_result *runtime)
+static ReviewResult *result_from_malformed(const ReviewRequest *request,
+						   const AgentContext *child,
+						   const AgentResult *runtime)
 {
 	return malformed_result(request, child, runtime,
 				"Reviewer output could not be validated.");
@@ -1664,19 +1646,19 @@ static struct review_result *result_from_malformed(const struct review_request *
  * @return The result; NULL with a pending error.
  */
 
-static struct review_result *result_of(const struct review_request *request,
-				       const struct agent_context *child,
-				       const struct agent_result *runtime)
+static ReviewResult *result_of(const ReviewRequest *request,
+				       const AgentContext *child,
+				       const AgentResult *runtime)
 {
-	struct sp_vec *findings = sp_vec_new();
+	Vec *findings = Vec::create();
 	enum review_verdict verdict;
 	sp_val *parsed, *raw_findings, *item;
 	const char *text;
 	double confidence = 0.5;
 
-	struct review_result *result;
-	struct sp_set *cited, *valid;
-	struct sp_strv *references;
+	ReviewResult *result;
+	Set *cited, *valid;
+	Strv *references;
 	enum review_execution_status status = execution_status(runtime);
 	size_t i;
 
@@ -1707,12 +1689,12 @@ static struct review_result *result_of(const struct review_request *request,
 	}
 
 	SPV_LIST_FOREACH(raw_findings, item) {
-		struct review_finding *found = finding(item, false, false);
+		ReviewFinding *found = finding(item, false, false);
 
 		if (!found)
 			goto malformed;
 
-		sp_vec_push(findings, found);
+		findings->push(found);
 	}
 
 	findings = validate(request, child, findings, &verdict);
@@ -1723,10 +1705,10 @@ static struct review_result *result_of(const struct review_request *request,
 			     confidence < 0.0 ? 0.0 : confidence > 1.0 ? 1.0 : confidence);
 
 	for (i = 0; i < findings->len; i++) {
-		struct review_finding *found = SP_VEC_AT(struct review_finding, findings, i);
+		ReviewFinding *found = SP_VEC_AT(ReviewFinding, findings, i);
 
-		sp_vec_push(found->blocking ? result->blocking_findings
-					    : result->non_blocking_findings, found);
+		(found->blocking ? result->blocking_findings
+					    : result->non_blocking_findings)->push(found);
 	}
 
 	result->requirement_coverage = strings(spv_get(parsed, "requirement_coverage"));
@@ -1741,15 +1723,15 @@ static struct review_result *result_of(const struct review_request *request,
 	result->security_concerns = strings(spv_get(parsed, "security_concerns"));
 	result->recommended_repairs = strings(spv_get(parsed, "recommended_repairs"));
 
-	cited = sp_set_new();
+	cited = Set::create();
 	valid = valid_evidence(request, child);
 	references = strings(spv_get(parsed, "evidence_references"));
 
 	for (i = 0; i < references->len; i++)
-		if (sp_set_has(valid, references->items[i]))
-			sp_set_add(cited, references->items[i]);
+		if (Set::has(valid, references->items[i]))
+			Set::add(cited, references->items[i]);
 
-	result->evidence_references = sp_set_sorted(cited);
+	result->evidence_references = cited->sorted();
 
 	return result;
 
@@ -1771,17 +1753,17 @@ malformed:
  * @return The blocked result, cancelled when the reviewer was cancelled.
  */
 
-static struct review_result *failed_result(const struct review_request *request,
-					   const struct agent_context *child,
+static ReviewResult *failed_result(const ReviewRequest *request,
+					   const AgentContext *child,
 					   const char *error_type)
 {
-	struct review_result *result;
+	ReviewResult *result;
 
-	result = review_result_new(request->review_id, request->parent_task_id,
-				   agent_context_task_id(child), agent_context_session_id(child),
+	result = ReviewResult::create(request->review_id, request->parent_task_id,
+				   child->task_id(), child->session_id(),
 				   sp_or(request->deduplication_key, ""),
 				   request->mutation_generation,
-				   cancellation_token_is_cancelled(child->cancellation)
+				   CancellationToken::is_cancelled(child->cancellation)
 					   ? REVIEW_EXECUTION_STATUS_CANCELLED
 					   : REVIEW_EXECUTION_STATUS_FAILED,
 				   REVIEW_VERDICT_BLOCKED, 0.0);
@@ -1811,25 +1793,25 @@ static struct review_result *failed_result(const struct review_request *request,
  * @return The context; NULL with a pending error.
  */
 
-static struct agent_context *child_context(
-	struct review_service *self, const struct review_request *request,
-	struct agent_context *parent, struct working_state *state, struct sp_vec *items,
-	struct model_backend *backend, struct cancellation_token *token,
-	const struct sp_vec *tools, reviewer_tool_executor_fn tool_executor,
-	void *tool_executor_ctx, struct budget_manager *budget_manager)
+static AgentContext *child_context(
+	ReviewService *self, const ReviewRequest *request,
+	AgentContext *parent, WorkingState *state, Vec *items,
+	ModelBackend *backend, CancellationToken *token,
+	const Vec *tools, reviewer_tool_executor_fn tool_executor,
+	void *tool_executor_ctx, BudgetManager *budget_manager)
 {
-	struct agent_context *child = agent_context_new();
-	struct conversation_message *message;
-	struct sp_strv *contents = sp_strv_new();
+	AgentContext *child = AgentContext::create();
+	ConversationMessage *message;
+	Strv *contents = Strv::create();
 	int64_t limit;
 	size_t i;
 
 	for (i = 0; i < items->len; i++)
-		sp_strv_push(contents, SP_VEC_AT(struct context_item, items, i)->content);
+		contents->push(SP_VEC_AT(ContextItem, items, i)->content);
 
-	message = conversation_message_of(
+	message = ConversationMessage::of(
 		"user", NULL,
-		text_block_new("Perform the independent review and return only the requested "
+		TextBlock::create("Perform the independent review and return only the requested "
 			       "JSON result."),
 		NULL);
 	if (!message)
@@ -1847,9 +1829,9 @@ static struct agent_context *child_context(
 	child->trace = parent->trace;
 	child->system_prompt = sp_join("", contents);
 	child->context_items = items;
-	child->conversation = sp_vec_new();
-	sp_vec_push(child->conversation, message);
-	child->tools = tools ? sp_vec_copy(tools) : sp_vec_new();
+	child->conversation = Vec::create();
+	child->conversation->push(message);
+	child->tools = tools ? tools->copy() : Vec::create();
 	child->tool_executor = tool_executor;
 	child->tool_executor_ctx = tool_executor_ctx;
 	child->max_model_rounds = request->max_model_turns < self->role->max_model_turns
@@ -1858,24 +1840,24 @@ static struct agent_context *child_context(
 				? request->max_tool_calls : self->role->max_tool_calls;
 	child->context_limit = limit;
 	child->output_reserve = parent->output_reserve;
-	child->compaction_policy = compaction_policy_new(NULL);
+	child->compaction_policy = CompactionPolicy::create(NULL);
 	child->provider = parent->provider;
 	child->model = sp_empty(self->role->model_override) ? parent->model
 							     : self->role->model_override;
 	child->cancellation = token;
-	child->progress_monitor = progress_monitor_new();
+	child->progress_monitor = ProgressMonitor::create();
 	child->role = agent_role_str(self->role->role);
 	child->checkpoint_manager = NULL;
 	child->checkpoint = NULL;
 	child->budget_manager = budget_manager;
 	child->task_trace_metadata = spv_dict_of(
 		"role", spv_str("reviewer"),
-		"parent_task_id", spv_str(agent_context_task_id(parent)),
+		"parent_task_id", spv_str(parent->task_id()),
 		"review_id", spv_str(request->review_id),
 		"mutation_generation", spv_int(request->mutation_generation),
 		"raw_content_recorded", spv_bool(false), NULL);
 
-	if (agent_context_post_init(child) < 0)
+	if (child->post_init() < 0)
 		return NULL;
 
 	return child;
@@ -1887,10 +1869,9 @@ static struct agent_context *child_context(
  * Both the request and the role cap the child, and the smaller wins. A review
  * that fails outright still yields a result, with a blocked verdict.
  *
- * @param self               Service.
  * @param request            What to review.
  * @param parent             Runtime context of the parent task.
- * @param tools              struct tool_definition * items exposed to the child.
+ * @param tools              ToolDefinition * items exposed to the child.
  * @param tool_executor      Executes the child's tool calls.
  * @param tool_executor_ctx  Passed to the executor.
  * @param budget_manager     Budget of the child; may be NULL.
@@ -1900,25 +1881,24 @@ static struct agent_context *child_context(
  *            was given.
  */
 
-struct review_result *review_service_review(struct review_service *self,
-					    const struct review_request *request,
-					    struct agent_context *parent,
-					    const struct sp_vec *tools,
+ReviewResult *ReviewService::review(const ReviewRequest *request,
+					    AgentContext *parent,
+					    const Vec *tools,
 					    reviewer_tool_executor_fn tool_executor,
 					    void *tool_executor_ctx,
-					    struct budget_manager *budget_manager)
+					    BudgetManager *budget_manager)
 {
-	const char *parent_task_id = agent_context_task_id(parent);
-	struct linked_cancellation_token *child_token;
-	struct cancellation_source *local_source;
-	struct agent_result *runtime_result;
-	struct review_result *result;
-	struct model_backend *backend;
-	struct working_state *state;
-	struct agent_context *child;
+	const char *parent_task_id = parent->task_id();
+	LinkedCancellationToken *child_token;
+	CancellationSource *local_source;
+	AgentResult *runtime_result;
+	ReviewResult *result;
+	ModelBackend *backend;
+	WorkingState *state;
+	AgentContext *child;
 	struct trace_fields fields;
 	enum event_type event;
-	struct sp_vec *items;
+	Vec *items;
 	double started;
 
 	/* A completed review of this generation already answers the question. */
@@ -1929,47 +1909,47 @@ struct review_result *review_service_review(struct review_service *self,
 	if (result)
 		return result;
 
-	state = working_state_start(
+	state = WorkingState::start(
 		sp_cat("task_", sp_uuid4_hex(), NULL),
 		sp_fmt("Independently review parent task %s", request->parent_task_id),
-		spv_int(request->max_model_turns < self->role->max_model_turns
-				? request->max_model_turns : self->role->max_model_turns),
-		spv_int(request->max_tool_calls < self->role->max_tool_calls
-				? request->max_tool_calls : self->role->max_tool_calls));
+		spv_int(request->max_model_turns < this->role->max_model_turns
+				? request->max_model_turns : this->role->max_model_turns),
+		spv_int(request->max_tool_calls < this->role->max_tool_calls
+				? request->max_tool_calls : this->role->max_tool_calls));
 	if (!state)
 		return NULL;
 
 	/*
 	 * Linked, not shared: cancelling the parent cancels the review, while
-	 * review_service_cancel_active() stops the review alone.
+	 * ReviewService::cancel_active() stops the review alone.
 	 */
 
 	cancellation_linked_cancellation(parent->cancellation, &local_source, &child_token);
-	self->active_cancellation = local_source;
+	this->active_cancellation = local_source;
 
-	items = context_items(self, request);
+	items = context_items(this, request);
 	if (!items)
 		return NULL;
 
 	backend = parent->backend;
 
-	if (!sp_empty(self->role->model_override)) {
-		if (!self->model_override_resolver)
-			return static_cast<struct review_result*>(sp_raise(&ValueError, "Reviewer model override requires a resolver"));
+	if (!sp_empty(this->role->model_override)) {
+		if (!this->model_override_resolver)
+			return static_cast<ReviewResult*>(sp_raise(&ValueError, "Reviewer model override requires a resolver"));
 
-		backend = self->model_override_resolver(self->model_override_resolver_ctx,
-							self->role->model_override);
+		backend = this->model_override_resolver(this->model_override_resolver_ctx,
+							this->role->model_override);
 		if (!backend)
 			return NULL;
 	}
 
-	child = child_context(self, request, parent, state, items, backend, &child_token->token,
+	child = child_context(this, request, parent, state, items, backend, &child_token->token,
 			      tools, tool_executor, tool_executor_ctx, budget_manager);
 	if (!child)
 		return NULL;
 
-	if (self->child_session_factory) {
-		child->session = self->child_session_factory(self->child_session_factory_ctx, parent,
+	if (this->child_session_factory) {
+		child->session = this->child_session_factory(this->child_session_factory_ctx, parent,
 							     state);
 		if (!child->session)
 			return NULL;
@@ -1978,25 +1958,25 @@ struct review_result *review_service_review(struct review_service *self,
 	started = monotonic_seconds();
 
 	fields = (struct trace_fields){
-		.session_id = agent_context_session_id(parent),
+		.session_id = parent->session_id(),
 		.status = EVENT_STATUS_STARTED,
 		.metadata = spv_dict_of("review_id", spv_str(request->review_id),
-					"child_task_id", spv_str(agent_context_task_id(child)),
-					"child_session_id", spv_str(agent_context_session_id(child)),
+					"child_task_id", spv_str(child->task_id()),
+					"child_session_id", spv_str(child->session_id()),
 					"mutation_generation", spv_int(request->mutation_generation),
 					"diff_bytes", spv_int(request->diff->byte_count),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(parent->trace, EVENT_TYPE_REVIEW_STARTED, parent_task_id, &fields);
+	parent->trace->emit(EVENT_TYPE_REVIEW_STARTED, parent_task_id, &fields);
 
 	/*
 	 * A review that fails outright still yields a result, and a failed
 	 * review is blocked rather than silently absent.
 	 */
 
-	runtime_result = agent_runtime_run(self->runtime, child, false);
+	runtime_result = AgentRuntime::run(this->runtime, child, false);
 	result = runtime_result ? result_of(request, child, runtime_result) : NULL;
-	self->active_cancellation = NULL;
+	this->active_cancellation = NULL;
 
 	if (!result) {
 		if (!sp_err_is(&Exception))
@@ -2010,7 +1990,7 @@ struct review_result *review_service_review(struct review_service *self,
 								    : EVENT_TYPE_REVIEW_FAILED;
 
 	fields = (struct trace_fields){
-		.session_id = agent_context_session_id(parent),
+		.session_id = parent->session_id(),
 		.status = event == EVENT_TYPE_REVIEW_FINISHED ? EVENT_STATUS_OK
 			: result->status == REVIEW_EXECUTION_STATUS_CANCELLED
 			? EVENT_STATUS_CANCELLED : EVENT_STATUS_FAILED,
@@ -2029,9 +2009,9 @@ struct review_result *review_service_review(struct review_service *self,
 			"terminal_reason", spv_str(result->terminal_reason),
 			"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(parent->trace, event, parent_task_id, &fields);
+	parent->trace->emit(event, parent_task_id, &fields);
 
-	if (review_service_ingest(parent, result) < 0)
+	if (ReviewService::ingest(parent, result) < 0)
 		return NULL;
 
 	return result;
@@ -2048,23 +2028,23 @@ struct review_result *review_service_review(struct review_service *self,
  * @return 0, or -1 with the pending error of the state or session event.
  */
 
-int review_service_ingest(struct agent_context *parent, const struct review_result *result)
+int ReviewService::ingest(AgentContext *parent, const ReviewResult *result)
 {
 	const char *verdict = review_verdict_str(result->verdict);
 	int64_t blocking_count = (int64_t)result->blocking_findings->len;
 	struct trace_fields fields;
 	enum event_type trace_type;
-	struct sp_vec *items;
+	Vec *items;
 	sp_val *raw, *data;
 
 	SPV_LIST_FOREACH(parent->review_results, raw)
 		if (spv_eq(spv_get(raw, "review_id"), spv_str(result->review_id)))
 			return 0;
 
-	spv_append(parent->review_results, review_result_to_val(result));
+	spv_append(parent->review_results, result->to_val());
 
-	items = sp_vec_copy(parent->context_items);
-	sp_vec_push(items, review_result_repair_context_item(result));
+	items = parent->context_items->copy();
+	items->push(result->repair_context_item());
 	parent->context_items = items;
 
 	data = spv_dict_of("review_id", spv_str(result->review_id),
@@ -2073,7 +2053,7 @@ int review_service_ingest(struct agent_context *parent, const struct review_resu
 			   "blocking_count", spv_int(blocking_count),
 			   "evidence_reference", spv_str(result->diff_reference), NULL);
 
-	if (!agent_context_apply_state_event(parent, STATE_EVENT_TYPE_REVIEW_RECORDED,
+	if (!parent->apply_state_event(STATE_EVENT_TYPE_REVIEW_RECORDED,
 					     STATE_SOURCE_HARNESS, data))
 		return -1;
 
@@ -2094,7 +2074,7 @@ int review_service_ingest(struct agent_context *parent, const struct review_resu
 		   ? EVENT_TYPE_REVIEW_REPAIR_REQUESTED : EVENT_TYPE_REVIEW_BLOCKED;
 
 	fields = (struct trace_fields){
-		.session_id = agent_context_session_id(parent),
+		.session_id = parent->session_id(),
 		.status = result->verdict == REVIEW_VERDICT_ACCEPT ? EVENT_STATUS_OK
 								   : EVENT_STATUS_DETECTED,
 		.metadata = spv_dict_of("review_id", spv_str(result->review_id),
@@ -2102,7 +2082,7 @@ int review_service_ingest(struct agent_context *parent, const struct review_resu
 					"blocking_count", spv_int(blocking_count),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(parent->trace, trace_type, agent_context_task_id(parent), &fields);
+	parent->trace->emit(trace_type, parent->task_id(), &fields);
 
 	return 0;
 }
@@ -2114,7 +2094,7 @@ int review_service_ingest(struct agent_context *parent, const struct review_resu
  * @return The dict.
  */
 
-static sp_val *verification_dict(const struct verification_record *item)
+static sp_val *verification_dict(const VerificationRecord *item)
 {
 	return spv_dict_of("verification_id", spv_str(item->verification_id),
 			   "category", spv_str(item->category),
@@ -2139,19 +2119,19 @@ static sp_val *verification_dict(const struct verification_record *item)
  * @exception ValueError when the recorded task cannot form a valid request.
  */
 
-struct review_request *reviewer_review_request_from_parent(
-	struct agent_context *parent, struct diff_evidence *diff,
-	const struct completion_evaluation *evaluation, const struct sp_strv *project_rules)
+ReviewRequest *reviewer_review_request_from_parent(
+	AgentContext *parent, DiffEvidence *diff,
+	const CompletionEvaluation *evaluation, const Strv *project_rules)
 {
 	struct review_request_opts opts = REVIEW_REQUEST_OPTS_DEFAULT;
-	const struct working_state *state = parent->working_state;
+	const WorkingState *state = parent->working_state;
 	sp_val *evidence = spv_list(), *bench = spv_list(), *exploration = spv_list();
 	sp_val *failures = spv_list(), *item;
-	struct sp_vec *unresolved = working_state_unresolved_failures(state);
+	Vec *unresolved = state->unresolved_failures();
 	size_t i;
 
 	for (i = 0; i < state->verifications->len; i++)
-		spv_append(evidence, verification_dict(SP_VEC_AT(struct verification_record,
+		spv_append(evidence, verification_dict(SP_VEC_AT(VerificationRecord,
 								 state->verifications, i)));
 
 	SPV_LIST_FOREACH(evidence, item)
@@ -2169,8 +2149,8 @@ struct review_request *reviewer_review_request_from_parent(
 			NULL));
 
 	for (i = 0; i < unresolved->len; i++) {
-		const struct failure_record *failure =
-			SP_VEC_AT(struct failure_record, unresolved, i);
+		const FailureRecord *failure =
+			SP_VEC_AT(FailureRecord, unresolved, i);
 
 		spv_append(failures, spv_dict_of("failure_id", spv_str(failure->failure_id),
 						 "category", spv_str(failure->category),
@@ -2181,18 +2161,18 @@ struct review_request *reviewer_review_request_from_parent(
 	opts.user_constraints = state->user_constraints;
 	opts.acceptance_criteria = state->acceptance_criteria;
 	opts.project_rules = project_rules;
-	opts.modified_files = sp_set_sorted(state->modified_files);
-	opts.created_files = sp_set_sorted(state->created_files);
-	opts.deleted_files = sp_set_sorted(state->deleted_files);
+	opts.modified_files = state->modified_files->sorted();
+	opts.created_files = state->created_files->sorted();
+	opts.deleted_files = state->deleted_files->sorted();
 	opts.verification_status = completion_verification_status_str(evaluation->status);
 	opts.verification_evidence = evidence;
 	opts.project_bench_evidence = bench;
 	opts.unresolved_failures = failures;
 	opts.checkpoint_id = state->checkpoint_id;
 	opts.checkpoint_status = state->checkpoint_status;
-	opts.result_references = sp_set_sorted(parent->result_references);
+	opts.result_references = parent->result_references->sorted();
 	opts.exploration_findings = exploration;
 
-	return review_request_new(agent_context_task_id(parent), state->objective,
+	return ReviewRequest::create(parent->task_id(), state->objective,
 				  state->mutation_generation, diff, &opts);
 }

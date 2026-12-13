@@ -29,7 +29,7 @@
  *         modified.
  */
 
-const struct sp_strv *standard_answer_policy_standard_tools(void)
+const Strv *StandardAnswerPolicy::standard_tools()
 {
 	return evidence_bootstrap_standard_tools();
 }
@@ -42,7 +42,7 @@ const struct sp_strv *standard_answer_policy_standard_tools(void)
  *         hold written as their string form.
  */
 
-char *standard_answer_policy_canonical_arguments(const sp_val *arguments)
+char *StandardAnswerPolicy::canonical_arguments(const sp_val *arguments)
 {
 	return sp_json_dumps_ex(spv_truthy(arguments) ? arguments : spv_dict(),
 				SP_JSON_SORT_KEYS | SP_JSON_DEFAULT_STR, -1);
@@ -57,9 +57,9 @@ char *standard_answer_policy_canonical_arguments(const sp_val *arguments)
  * @return The injection.
  */
 
-struct injection *injection_new(const char *tool, sp_val *arguments, const char *origin)
+Injection *Injection::create(const char *tool, sp_val *arguments, const char *origin)
 {
-	struct injection *self = SP_NEW(struct injection);
+	Injection *self = SP_NEW(Injection);
 
 	self->tool = tool;
 	self->arguments = arguments;
@@ -76,25 +76,25 @@ struct injection *injection_new(const char *tool, sp_val *arguments, const char 
  *         and no repair callback.
  */
 
-struct standard_answer_policy *standard_answer_policy_new(const char *question)
+StandardAnswerPolicy *StandardAnswerPolicy::create(const char *question)
 {
-	struct standard_answer_policy *self = SP_NEW(struct standard_answer_policy);
+	StandardAnswerPolicy *self = SP_NEW(StandardAnswerPolicy);
 
 	self->question = sp_or(question, "");
 	self->standard_id = "";
 	self->revision = "";
 	self->binding = NULL;
-	self->evidence = evidence_ledger_new();
-	self->provenance = provenance_ledger_new();
-	self->clauses = clause_ledger_new();
-	self->claim_evidence = normative_evidence_new();
-	self->code = code_read_ledger_new();
-	self->code_evidence = code_evidence_ledger_new();
-	self->progress = progress_tracker_new();
+	self->evidence = EvidenceLedger::create();
+	self->provenance = ProvenanceLedger::create();
+	self->clauses = ClauseLedger::create();
+	self->claim_evidence = NormativeEvidence::create();
+	self->code = CodeReadLedger::create();
+	self->code_evidence = CodeEvidenceLedger::create();
+	self->progress = ProgressTracker::create();
 	self->calls = spv_list();
 	self->round_results = spv_list();
 	self->issued = spv_list();
-	self->suppressed = sp_strv_new();
+	self->suppressed = Strv::create();
 	self->raw_answer = "";
 	self->evidence_guarded_answer = "";
 	self->conformance_findings = spv_list();
@@ -154,7 +154,6 @@ static bool accepted(const sp_val *payload)
  * A fetch is shown as rendered text, so its payload is the structured result
  * cut back to that rendering.
  *
- * @param self        Policy.
  * @param name        Name of the tool.
  * @param text        The result as the model was shown it; NULL reads as "".
  * @param origin      Who asked for the call; NULL for STANDARD_ANSWER_POLICY_MODEL.
@@ -164,16 +163,15 @@ static bool accepted(const sp_val *payload)
  *         the error sentinel: test sp_err().
  */
 
-sp_val *standard_answer_policy_observe_tool_result(struct standard_answer_policy *self,
-						   const char *name, const char *text,
-						   const char *origin, const char *structured)
+sp_val *StandardAnswerPolicy::observe_tool_result(const char *name, const char *text,
+						  const char *origin, const char *structured)
 {
 	sp_val *payload;
 	bool empty = false;
 
 	text = sp_or(text, "");
 	origin = origin ? origin : STANDARD_ANSWER_POLICY_MODEL;
-	provenance_ledger_observe(self->provenance, text);
+	this->provenance->observe(text);
 	payload = loads_or_none(text);
 
 	if (sp_err())
@@ -192,15 +190,15 @@ sp_val *standard_answer_policy_observe_tool_result(struct standard_answer_policy
 	/* Which clauses the model was actually shown. A refusal carries none. */
 
 	if (accepted(payload)) {
-		clause_ledger_observe(self->clauses, payload, text);
-		normative_evidence_observe(self->claim_evidence, payload);
+		this->clauses->observe(payload, text);
+		this->claim_evidence->observe(payload);
 
 		if (sp_streq(name, "standard.get_structure")) {
-			evidence_ledger_observe(self->evidence, payload);
+			this->evidence->observe(payload);
 		} else if (sp_streq(name, "standard.fetch")) {
 			sp_val *unit = spv_get(payload, "unit");
 
-			evidence_ledger_observe_fetch(self->evidence, payload);
+			this->evidence->observe_fetch(payload);
 
 			/*
 			 * The unit handed over is a flattened diagram row; the
@@ -208,15 +206,15 @@ sp_val *standard_answer_policy_observe_tool_result(struct standard_answer_policy
 			 * the store's own layout artifact.
 			 */
 
-			if (spv_is_dict(unit) && !sp_empty(self->standard_id) &&
-			    !sp_empty(self->revision)) {
-				struct sp_vec *cells = diagram_geometry_cells_for_unit(
-					unit, self->standard_id, self->revision);
+			if (spv_is_dict(unit) && !sp_empty(this->standard_id) &&
+			    !sp_empty(this->revision)) {
+				Vec *cells = diagram_geometry_cells_for_unit(
+					unit, this->standard_id, this->revision);
 
 				if (!cells)
 					return NULL;
 
-				evidence_ledger_observe_cells(self->evidence, cells);
+				this->evidence->observe_cells(cells);
 			}
 		}
 
@@ -227,9 +225,9 @@ sp_val *standard_answer_policy_observe_tool_result(struct standard_answer_policy
 	if (sp_streq(name, EVIDENCE_RECOVERY_STRUCTURE_TOOL))
 		empty = evidence_recovery_is_empty_structure(payload);
 
-	spv_append(self->calls, spv_dict_of("tool", spv_str(name), "origin", spv_str(origin),
+	spv_append(this->calls, spv_dict_of("tool", spv_str(name), "origin", spv_str(origin),
 					    "empty_structure", spv_bool(empty), NULL));
-	spv_append(self->round_results, spv_list_of(3, spv_str(name), spv_str(text), payload));
+	spv_append(this->round_results, spv_list_of(3, spv_str(name), spv_str(text), payload));
 
 	return payload;
 }
@@ -239,44 +237,41 @@ sp_val *standard_answer_policy_observe_tool_result(struct standard_answer_policy
  *
  * The evidence ledgers never see these.
  *
- * @param self       Policy.
  * @param name       Name of the tool.
  * @param arguments  Arguments of the call; may be NULL.
  * @param text       The result; NULL reads as "".
  */
 
-void standard_answer_policy_observe_code_read(struct standard_answer_policy *self,
-					      const char *name, const sp_val *arguments,
-					      const char *text)
+void StandardAnswerPolicy::observe_code_read(const char *name, const sp_val *arguments,
+					     const char *text)
 {
-	code_read_ledger_observe(self->code, name, arguments, sp_or(text, ""));
+	this->code->observe(name, arguments, sp_or(text, ""));
 
 	/*
 	 * From the result alone, and separately: this ledger answers whether
 	 * the model saw a name, which the file list cannot.
 	 */
 
-	code_evidence_ledger_observe(self->code_evidence, name, sp_or(text, ""));
+	this->code_evidence->observe(name, sp_or(text, ""));
 }
 
 /**
  * @brief Ends one round of retrieval: did it establish anything new?
  *
- * @param self         Policy.
  * @param round_index  Number of the round that ends.
  */
 
-void standard_answer_policy_close_round(struct standard_answer_policy *self, int64_t round_index)
+void StandardAnswerPolicy::close_round(int64_t round_index)
 {
-	sp_val *results = self->round_results;
+	sp_val *results = this->round_results;
 
-	self->round_results = spv_list();
+	this->round_results = spv_list();
 
 	if (spv_len(results))
-		progress_tracker_observe_round(self->progress, round_index, results, NULL);
+		this->progress->observe_round(round_index, results, NULL);
 
-	if (round_index > self->rounds)
-		self->rounds = round_index;
+	if (round_index > this->rounds)
+		this->rounds = round_index;
 }
 
 /**
@@ -287,14 +282,14 @@ void standard_answer_policy_close_round(struct standard_answer_policy *self, int
  * @return The injection; NULL when the same call was already issued.
  */
 
-static struct injection *issue(struct standard_answer_policy *self, struct injection *injection)
+static Injection *issue(StandardAnswerPolicy *self, Injection *injection)
 {
 	sp_val *key = spv_list_of(2, spv_str(injection->tool),
-				  spv_str(standard_answer_policy_canonical_arguments(
+				  spv_str(StandardAnswerPolicy::canonical_arguments(
 					  injection->arguments)));
 
 	if (spv_contains(self->issued, key)) {
-		sp_strv_push(self->suppressed, injection->origin);
+		self->suppressed->push(injection->origin);
 
 		return NULL;
 	}
@@ -310,23 +305,22 @@ static struct injection *issue(struct standard_answer_policy *self, struct injec
  * Unconditional on a bound turn: the turn engages the standard, so the
  * standard is what it should read first. Fires once.
  *
- * @param self  Policy.
  * @return The call to make; NULL when the opening already fired or the call
  *         was already issued this turn.
  */
 
-struct injection *standard_answer_policy_opening(struct standard_answer_policy *self)
+Injection *StandardAnswerPolicy::opening()
 {
 	const char *tool;
 	sp_val *arguments;
 
-	if (self->opening_fired)
+	if (this->opening_fired)
 		return NULL;
 
-	self->opening_fired = true;
-	evidence_bootstrap_route(self->question, &tool, &arguments);
+	this->opening_fired = true;
+	evidence_bootstrap_route(this->question, &tool, &arguments);
 
-	return issue(self, injection_new(tool, arguments, STANDARD_ANSWER_POLICY_OPENING_RETRIEVAL));
+	return issue(this, Injection::create(tool, arguments, STANDARD_ANSWER_POLICY_OPENING_RETRIEVAL));
 }
 
 /**
@@ -336,36 +330,34 @@ struct injection *standard_answer_policy_opening(struct standard_answer_policy *
  * that asked the structure registry, was told it holds nothing, and stopped
  * there. They cannot both fire for the same failure.
  *
- * @param self    Policy.
  * @param answer  The answer about to leave; NULL reads as "".
  * @return The call to make before answering; NULL when there is none.
  */
 
-struct injection *standard_answer_policy_answer_boundary(struct standard_answer_policy *self,
-							 const char *answer)
+Injection *StandardAnswerPolicy::answer_boundary(const char *answer)
 {
 	const char *tool;
 	sp_val *arguments;
 
 	answer = sp_or(answer, "");
 
-	if (evidence_bootstrap_should_bootstrap(self->question, self->calls, true,
-						self->bootstrap_fired, answer)) {
-		self->bootstrap_fired = true;
-		self->pre_bootstrap_answer = answer;
-		evidence_bootstrap_route(self->question, &tool, &arguments);
+	if (evidence_bootstrap_should_bootstrap(this->question, this->calls, true,
+						this->bootstrap_fired, answer)) {
+		this->bootstrap_fired = true;
+		this->pre_bootstrap_answer = answer;
+		evidence_bootstrap_route(this->question, &tool, &arguments);
 
-		return issue(self, injection_new(tool, arguments,
+		return issue(this, Injection::create(tool, arguments,
 						 STANDARD_ANSWER_POLICY_ZERO_TOOL_BOOTSTRAP));
 	}
 
-	if (evidence_recovery_should_recover(self->question, self->calls, true,
-					     self->recovery_fired, answer)) {
-		self->recovery_fired = true;
-		self->pre_recovery_answer = answer;
-		evidence_recovery_route(self->question, &tool, &arguments);
+	if (evidence_recovery_should_recover(this->question, this->calls, true,
+					     this->recovery_fired, answer)) {
+		this->recovery_fired = true;
+		this->pre_recovery_answer = answer;
+		evidence_recovery_route(this->question, &tool, &arguments);
 
-		return issue(self, injection_new(tool, arguments,
+		return issue(this, Injection::create(tool, arguments,
 						 STANDARD_ANSWER_POLICY_EMPTY_STRUCTURE_RECOVERY));
 	}
 
@@ -375,19 +367,17 @@ struct injection *standard_answer_policy_answer_boundary(struct standard_answer_
 /**
  * @brief Tells whether retrieval has stopped establishing anything at all.
  *
- * @param self    Policy.
  * @param answer  The answer so far; NULL reads as "".
  * @return true when the loop should stop; the policy then records that it
  *         stopped by exhaustion.
  */
 
-bool standard_answer_policy_should_stop_for_exhaustion(struct standard_answer_policy *self,
-						       const char *answer)
+bool StandardAnswerPolicy::should_stop_for_exhaustion(const char *answer)
 {
-	if (evidence_progress_should_terminate(self->progress, true, sp_or(answer, ""),
-					       self->calls)) {
-		self->exhaustion_fired = true;
-		self->stopped_by = STANDARD_ANSWER_POLICY_STOPPED_BY_EXHAUSTION;
+	if (evidence_progress_should_terminate(this->progress, true, sp_or(answer, ""),
+					       this->calls)) {
+		this->exhaustion_fired = true;
+		this->stopped_by = STANDARD_ANSWER_POLICY_STOPPED_BY_EXHAUSTION;
 
 		return true;
 	}
@@ -409,7 +399,7 @@ bool standard_answer_policy_should_stop_for_exhaustion(struct standard_answer_po
  * @return The answer after both guards; NULL with a pending error on failure.
  */
 
-static const char *rule_guards(struct standard_answer_policy *self, const char *text)
+static const char *rule_guards(StandardAnswerPolicy *self, const char *text)
 {
 	struct conformance_guard_guard_result *conformance;
 	struct normative_precedence_guard_result *precedence;
@@ -444,25 +434,25 @@ static const char *rule_guards(struct standard_answer_policy *self, const char *
  * @return The note naming every guard that fired.
  */
 
-static char *withheld_note(const struct standard_answer_policy *self)
+static char *withheld_note(const StandardAnswerPolicy *self)
 {
-	struct sp_strv *fired = sp_strv_new();
+	Strv *fired = Strv::create();
 	const char *why;
 
 	if (self->guard_fired)
-		sp_strv_push(fired, "the evidence guard (claims not supported by what was "
+		fired->push("the evidence guard (claims not supported by what was "
 				    "retrieved)");
 
 	if (self->conformance_fired)
-		sp_strv_push(fired, "the conformance guard (a verdict the turn was not entitled "
+		fired->push("the conformance guard (a verdict the turn was not entitled "
 				    "to)");
 
 	if (self->precedence_fired)
-		sp_strv_push(fired, "normative precedence (a requirement stated with no clause "
+		fired->push("normative precedence (a requirement stated with no clause "
 				    "behind it)");
 
 	if (self->provenance_fired)
-		sp_strv_push(fired, "the provenance guard (sources that cannot be traced)");
+		fired->push("the provenance guard (sources that cannot be traced)");
 
 	why = fired->len ? sp_join("; ", fired) : "the answer guards";
 
@@ -481,7 +471,6 @@ static char *withheld_note(const struct standard_answer_policy *self)
  * answer the guards removed entirely is replaced by a note saying so, and a
  * conformance turn ends with the record of what was read.
  *
- * @param self        Policy.
  * @param answer      The model's answer; NULL reads as "".
  * @param rounds      Int, rounds the loop ran; NULL keeps the count observed.
  * @param stopped_by  How the loop ended; NULL keeps what is recorded, and a
@@ -489,53 +478,53 @@ static char *withheld_note(const struct standard_answer_policy *self)
  * @return The answer to show; NULL with a pending error on failure.
  */
 
-char *standard_answer_policy_finalize(struct standard_answer_policy *self, const char *answer,
-				      const sp_val *rounds, const char *stopped_by)
+char *StandardAnswerPolicy::finalize(const char *answer, const sp_val *rounds,
+				     const char *stopped_by)
 {
 	struct evidence_guard_guard_result *evidence;
 	const char *text, *guarded, *evidence_guarded, *before_repair, *cleaned;
-	struct sp_strv *requested, *removed = NULL;
-	struct sp_set *permitted;
+	Strv *requested, *removed = NULL;
+	Set *permitted;
 	sp_val *claim_problems = NULL, *problems = NULL;
 	bool claims_fired = false, fired = false;
 
-	self->raw_answer = sp_or(answer, "");
+	this->raw_answer = sp_or(answer, "");
 
 	if (rounds)
-		self->rounds = spv_as_int(rounds, self->rounds);
+		this->rounds = spv_as_int(rounds, this->rounds);
 
-	if (stopped_by && !self->stopped_by)
-		self->stopped_by = stopped_by;
+	if (stopped_by && !this->stopped_by)
+		this->stopped_by = stopped_by;
 
-	text = self->raw_answer;
+	text = this->raw_answer;
 
 	/*
 	 * A loop that ends without the model saying anything still has to say
 	 * what it read.
 	 */
 
-	if (!*sp_strip(text) && self->stopped_by &&
-	    (sp_streq(self->stopped_by, STANDARD_ANSWER_POLICY_STOPPED_BY_BUDGET) ||
-	     sp_streq(self->stopped_by, STANDARD_ANSWER_POLICY_STOPPED_BY_EXHAUSTION))) {
-		text = evidence_progress_bounded_absence(self->question, self->evidence,
-							 self->progress, self->stopped_by,
-							 self->rounds,
-							 sp_set_sorted(self->provenance->source_ids));
+	if (!*sp_strip(text) && this->stopped_by &&
+	    (sp_streq(this->stopped_by, STANDARD_ANSWER_POLICY_STOPPED_BY_BUDGET) ||
+	     sp_streq(this->stopped_by, STANDARD_ANSWER_POLICY_STOPPED_BY_EXHAUSTION))) {
+		text = evidence_progress_bounded_absence(this->question, this->evidence,
+							 this->progress, this->stopped_by,
+							 this->rounds,
+							 this->provenance->source_ids->sorted());
 
 		if (!text)
 			return NULL;
 	}
 
-	evidence = evidence_guard_guard(text, self->evidence);
+	evidence = evidence_guard_guard(text, this->evidence);
 
 	if (!evidence)
 		return NULL;
 
-	self->evidence_guarded_answer = evidence->answer;
-	self->guard_fired = evidence->replaced;
-	self->guard_violations = spv_copy(evidence->violations);
+	this->evidence_guarded_answer = evidence->answer;
+	this->guard_fired = evidence->replaced;
+	this->guard_violations = spv_copy(evidence->violations);
 	evidence_guarded = evidence->answer;
-	guarded = rule_guards(self, evidence_guarded);
+	guarded = rule_guards(this, evidence_guarded);
 
 	if (!guarded)
 		return NULL;
@@ -547,10 +536,10 @@ char *standard_answer_policy_finalize(struct standard_answer_policy *self, const
 	 * ones the operator's request names.
 	 */
 
-	permitted = code_evidence_ledger_identifiers(self->code_evidence);
-	requested = normative_claims_identifiers_in(self->question);
-	guarded = normative_claims_guard(guarded, self->claim_evidence, self->question, permitted,
-					 self->binding, requested, &claim_problems, &claims_fired);
+	permitted = this->code_evidence->identifiers();
+	requested = normative_claims_identifiers_in(this->question);
+	guarded = normative_claims_guard(guarded, this->claim_evidence, this->question, permitted,
+					 this->binding, requested, &claim_problems, &claims_fired);
 
 	if (!guarded)
 		return NULL;
@@ -564,13 +553,13 @@ char *standard_answer_policy_finalize(struct standard_answer_policy *self, const
 
 	before_repair = evidence_guarded;
 
-	if (claims_fired && self->repair_ask && answer_repair_is_repairable(claim_problems)) {
+	if (claims_fired && this->repair_ask && answer_repair_is_repairable(claim_problems)) {
 		char *repaired;
 
-		self->repair_attempted = true;
-		repaired = answer_repair_attempt(self->question, before_repair,
-						 self->claim_evidence, claim_problems,
-						 self->repair_ask, self->repair_ask_ctx);
+		this->repair_attempted = true;
+		repaired = answer_repair_attempt(this->question, before_repair,
+						 this->claim_evidence, claim_problems,
+						 this->repair_ask, this->repair_ask_ctx);
 
 		if (!repaired && sp_err())
 			return NULL;
@@ -580,47 +569,47 @@ char *standard_answer_policy_finalize(struct standard_answer_policy *self, const
 		 * has removed what they attached to.
 		 */
 
-		self->repair_outcome = answer_repair_outcome(before_repair, repaired,
+		this->repair_outcome = answer_repair_outcome(before_repair, repaired,
 							     claim_problems);
 
 		if (!sp_empty(repaired) &&
-		    sp_streq(self->repair_outcome, ANSWER_REPAIR_REPAIR_ANSWERED)) {
+		    sp_streq(this->repair_outcome, ANSWER_REPAIR_REPAIR_ANSWERED)) {
 			sp_val *retry_problems = NULL;
 			bool retry_fired = false;
 			const char *checked;
 
-			checked = normative_claims_guard(repaired, self->claim_evidence,
-							 self->question, permitted, self->binding,
+			checked = normative_claims_guard(repaired, this->claim_evidence,
+							 this->question, permitted, this->binding,
 							 requested, &retry_problems, &retry_fired);
 
 			if (!checked)
 				return NULL;
 
 			if (!retry_fired) {
-				guarded = rule_guards(self, checked);
+				guarded = rule_guards(this, checked);
 
 				if (!guarded)
 					return NULL;
 
 				claim_problems = spv_list();
 				claims_fired = false;
-				self->repair_accepted = true;
+				this->repair_accepted = true;
 			} else {
 				claim_problems = spv_copy(retry_problems);
 			}
 		}
 	}
 
-	self->claims_fired = claims_fired;
-	self->claim_findings = claim_problems ? spv_copy(claim_problems) : spv_list();
-	cleaned = provenance_guard_guard(guarded, self->provenance, &problems, &removed, &fired);
+	this->claims_fired = claims_fired;
+	this->claim_findings = claim_problems ? spv_copy(claim_problems) : spv_list();
+	cleaned = provenance_guard_guard(guarded, this->provenance, &problems, &removed, &fired);
 
 	if (!cleaned)
 		return NULL;
 
-	self->provenance_fired = fired;
-	self->removed_provenance = removed ? spv_from_strv(removed) : spv_list();
-	self->problems = problems ? spv_copy(problems) : spv_list();
+	this->provenance_fired = fired;
+	this->removed_provenance = removed ? spv_from_strv(removed) : spv_list();
+	this->problems = problems ? spv_copy(problems) : spv_list();
 
 	/*
 	 * Three guards in series can remove all of an answer. What was removed
@@ -628,17 +617,17 @@ char *standard_answer_policy_finalize(struct standard_answer_policy *self, const
 	 * owed it.
 	 */
 
-	if (!*sp_strip(cleaned) && *sp_strip(self->raw_answer))
-		cleaned = withheld_note(self);
+	if (!*sp_strip(cleaned) && *sp_strip(this->raw_answer))
+		cleaned = withheld_note(this);
 
 	/*
 	 * Last, and only on a conformance turn: the record of what was and was
 	 * not looked at, built from ledgers and so never sanitised as prose.
 	 */
 
-	if (self->conformance_turn)
-		cleaned = conformance_mode_render(cleaned, self->clauses, self->code,
-						  self->standard_id, self->revision);
+	if (this->conformance_turn)
+		cleaned = conformance_mode_render(cleaned, this->clauses, this->code,
+						  this->standard_id, this->revision);
 
 	return cleaned ? sp_strdup(cleaned) : NULL;
 }
@@ -699,76 +688,75 @@ static sp_val *pick(const sp_val *items, const char *const *keys)
 
 static sp_val *values_of_kind(const sp_val *problems, const char *kind)
 {
-	struct sp_set *values = sp_set_new();
+	Set *values = Set::create();
 	sp_val *item;
 
 	SPV_LIST_FOREACH(problems, item) {
 		if (sp_streq(spv_get_str(item, "kind"), kind))
-			sp_set_add(values, spv_get_str(item, "value"));
+			Set::add(values, spv_get_str(item, "value"));
 	}
 
-	return spv_from_strv(sp_set_sorted(values));
+	return spv_from_strv(values->sorted());
 }
 
 /**
  * @brief Gives everything a diagnosis needs and nothing the user sees.
  *
- * @param self  Policy.
  * @return A dict of the turn's counters, flags, findings and answers.
  */
 
-sp_val *standard_answer_policy_trace(const struct standard_answer_policy *self)
+sp_val *StandardAnswerPolicy::trace() const
 {
 	static const char *const violation_keys[] = { "kind", "label", "detail", "reason", NULL };
 	static const char *const verdict_keys[] = { "kind", "clauses", "sentence", NULL };
 	static const char *const claim_keys[] = { "kind", "identifier", "asserted", "reference",
 						  "sentence", NULL };
-	sp_val *problems = self->problems ? self->problems : spv_list();
+	sp_val *problems = this->problems ? this->problems : spv_list();
 	sp_val *d = spv_dict(), *cells = spv_list(), *cell;
 	const char *key;
 
-	SPV_DICT_FOREACH(self->evidence->cell_fields, key, cell)
+	SPV_DICT_FOREACH(this->evidence->cell_fields, key, cell)
 		spv_append(cells, spv_get(cell, "label"));
 
 	(void)key;
 
-	spv_set_str(d, "standard_id", self->standard_id);
-	spv_set_str(d, "revision", self->revision);
-	spv_set_int(d, "rounds", self->rounds);
-	spv_set(d, "stopped_by", self->stopped_by ? spv_str(self->stopped_by) : NULL);
-	spv_set_int(d, "model_tool_calls", calls_from(self->calls, STANDARD_ANSWER_POLICY_MODEL));
+	spv_set_str(d, "standard_id", this->standard_id);
+	spv_set_str(d, "revision", this->revision);
+	spv_set_int(d, "rounds", this->rounds);
+	spv_set(d, "stopped_by", this->stopped_by ? spv_str(this->stopped_by) : NULL);
+	spv_set_int(d, "model_tool_calls", calls_from(this->calls, STANDARD_ANSWER_POLICY_MODEL));
 	spv_set_int(d, "opening_retrieval_calls",
-		    calls_from(self->calls, STANDARD_ANSWER_POLICY_OPENING_RETRIEVAL));
-	spv_set_bool(d, "opening_retrieval_triggered", self->opening_fired);
-	spv_set(d, "suppressed_injections", spv_from_strv(self->suppressed));
+		    calls_from(this->calls, STANDARD_ANSWER_POLICY_OPENING_RETRIEVAL));
+	spv_set_bool(d, "opening_retrieval_triggered", this->opening_fired);
+	spv_set(d, "suppressed_injections", spv_from_strv(this->suppressed));
 	spv_set_int(d, "zero_tool_bootstrap_calls",
-		    calls_from(self->calls, STANDARD_ANSWER_POLICY_ZERO_TOOL_BOOTSTRAP));
+		    calls_from(this->calls, STANDARD_ANSWER_POLICY_ZERO_TOOL_BOOTSTRAP));
 	spv_set_int(d, "empty_structure_recovery_calls",
-		    calls_from(self->calls, STANDARD_ANSWER_POLICY_EMPTY_STRUCTURE_RECOVERY));
-	spv_set_bool(d, "bootstrap_triggered", self->bootstrap_fired);
-	spv_set_bool(d, "empty_structure_recovery_triggered", self->recovery_fired);
-	spv_set_bool(d, "exhaustion_triggered", self->exhaustion_fired);
+		    calls_from(this->calls, STANDARD_ANSWER_POLICY_EMPTY_STRUCTURE_RECOVERY));
+	spv_set_bool(d, "bootstrap_triggered", this->bootstrap_fired);
+	spv_set_bool(d, "empty_structure_recovery_triggered", this->recovery_fired);
+	spv_set_bool(d, "exhaustion_triggered", this->exhaustion_fired);
 	spv_set(d, "pre_bootstrap_answer",
-		self->pre_bootstrap_answer ? spv_str(self->pre_bootstrap_answer) : NULL);
+		this->pre_bootstrap_answer ? spv_str(this->pre_bootstrap_answer) : NULL);
 	spv_set(d, "pre_recovery_answer",
-		self->pre_recovery_answer ? spv_str(self->pre_recovery_answer) : NULL);
-	spv_set_bool(d, "guard_replaced", self->guard_fired);
-	spv_set(d, "guard_violations", pick(self->guard_violations, violation_keys));
-	spv_set_bool(d, "conformance_guard_triggered", self->conformance_fired);
-	spv_set(d, "unentitled_verdicts", pick(self->conformance_findings, verdict_keys));
-	spv_set(d, "clauses_read", spv_from_strv(sp_set_sorted(self->clauses->sections)));
-	spv_set_bool(d, "conformance_turn", self->conformance_turn);
-	spv_set(d, "code_read", spv_from_strv(sp_set_sorted(self->code->files)));
-	spv_set(d, "code_tool_calls", spv_copy(self->code->tools));
-	spv_set(d, "code_identifiers", code_evidence_ledger_provenance(self->code_evidence));
-	spv_set_bool(d, "normative_precedence_triggered", self->precedence_fired);
-	spv_set(d, "ungrounded_requirements", pick(self->precedence_findings, verdict_keys));
-	spv_set_bool(d, "provenance_guard_triggered", self->provenance_fired);
+		this->pre_recovery_answer ? spv_str(this->pre_recovery_answer) : NULL);
+	spv_set_bool(d, "guard_replaced", this->guard_fired);
+	spv_set(d, "guard_violations", pick(this->guard_violations, violation_keys));
+	spv_set_bool(d, "conformance_guard_triggered", this->conformance_fired);
+	spv_set(d, "unentitled_verdicts", pick(this->conformance_findings, verdict_keys));
+	spv_set(d, "clauses_read", spv_from_strv(this->clauses->sections->sorted()));
+	spv_set_bool(d, "conformance_turn", this->conformance_turn);
+	spv_set(d, "code_read", spv_from_strv(this->code->files->sorted()));
+	spv_set(d, "code_tool_calls", spv_copy(this->code->tools));
+	spv_set(d, "code_identifiers", this->code_evidence->provenance());
+	spv_set_bool(d, "normative_precedence_triggered", this->precedence_fired);
+	spv_set(d, "ungrounded_requirements", pick(this->precedence_findings, verdict_keys));
+	spv_set_bool(d, "provenance_guard_triggered", this->provenance_fired);
 	spv_set(d, "fabricated_source_ids",
 		values_of_kind(problems, PROVENANCE_GUARD_FABRICATED_SOURCE_ID));
 	spv_set(d, "fabricated_urls", values_of_kind(problems, PROVENANCE_GUARD_FABRICATED_URL));
 	spv_set(d, "fabricated_paths", values_of_kind(problems, PROVENANCE_GUARD_FABRICATED_PATH));
-	spv_set(d, "removed_spans", self->removed_provenance);
+	spv_set(d, "removed_spans", this->removed_provenance);
 
 	/*
 	 * What the answer claimed against what the evidence says, and whether
@@ -776,16 +764,16 @@ sp_val *standard_answer_policy_trace(const struct standard_answer_policy *self)
 	 * say which check withheld a turn.
 	 */
 
-	spv_set_bool(d, "claims_guard_triggered", self->claims_fired);
-	spv_set(d, "claim_findings", pick(self->claim_findings, claim_keys));
-	spv_set_bool(d, "repair_attempted", self->repair_attempted);
-	spv_set_bool(d, "repair_accepted", self->repair_accepted);
-	spv_set_str(d, "repair_outcome", self->repair_outcome);
+	spv_set_bool(d, "claims_guard_triggered", this->claims_fired);
+	spv_set(d, "claim_findings", pick(this->claim_findings, claim_keys));
+	spv_set_bool(d, "repair_attempted", this->repair_attempted);
+	spv_set_bool(d, "repair_accepted", this->repair_accepted);
+	spv_set_str(d, "repair_outcome", this->repair_outcome);
 	spv_set(d, "diagram_cells", cells);
-	spv_set(d, "evidence_progress_by_round", self->progress->by_round);
-	spv_set_int(d, "consecutive_no_progress", self->progress->consecutive_no_progress);
-	spv_set_str(d, "raw_answer", self->raw_answer);
-	spv_set_str(d, "evidence_guarded_answer", self->evidence_guarded_answer);
+	spv_set(d, "evidence_progress_by_round", this->progress->by_round);
+	spv_set_int(d, "consecutive_no_progress", this->progress->consecutive_no_progress);
+	spv_set_str(d, "raw_answer", this->raw_answer);
+	spv_set_str(d, "evidence_guarded_answer", this->evidence_guarded_answer);
 
 	return d;
 }
@@ -799,9 +787,9 @@ sp_val *standard_answer_policy_trace(const struct standard_answer_policy *self)
  * @return @p policy.
  */
 
-static struct standard_answer_policy *with_repair(standard_answer_policy_repair_ask_fn repair_ask,
+static StandardAnswerPolicy *with_repair(standard_answer_policy_repair_ask_fn repair_ask,
 						  void *repair_ask_ctx,
-						  struct standard_answer_policy *policy)
+						  StandardAnswerPolicy *policy)
 {
 	policy->repair_ask = repair_ask;
 	policy->repair_ask_ctx = repair_ask_ctx;
@@ -842,19 +830,19 @@ static const char *identity_field(const sp_val *identity, const char *key)
  * @return The policy; NULL for an unbound turn.
  */
 
-struct standard_answer_policy *
+StandardAnswerPolicy *
 standard_answer_policy_policy_for(const sp_val *binding, const char *question,
 				  standard_answer_policy_repair_ask_fn repair_ask,
 				  void *repair_ask_ctx)
 {
-	struct standard_answer_policy *policy;
+	StandardAnswerPolicy *policy;
 	sp_val *identity;
 
 	if (!spv_truthy(binding))
 		return NULL;
 
 	identity = spv_copy(binding);
-	policy = standard_answer_policy_new(question);
+	policy = StandardAnswerPolicy::create(question);
 	policy->standard_id = identity_field(identity, "standard_id");
 	policy->revision = identity_field(identity, "revision");
 	policy->binding = identity;

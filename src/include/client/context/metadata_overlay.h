@@ -18,8 +18,9 @@
 
 #include <common/sp.h>
 
-struct provision_key;
-struct provision_record;
+class Correction;
+class ProvisionKey;
+class ProvisionRecord;
 
 /** Status of a correction against the current extraction. */
 
@@ -31,32 +32,33 @@ struct provision_record;
  * @brief One reviewer correction to one metadata field of one provision.
  */
 
-struct correction {
-	struct provision_key *key;
+class Correction {
+public:
+	ProvisionKey *key;
 	const char *field;
 	const char *value;
 	const char *reviewer;
 	const char *reviewed_at;
 	const char *provision_text_sha256; /**< hash of the text it was made against */
 	const char *reason;
+
+	/**
+	 * @brief Allocates an empty correction.
+	 *
+	 * @return A zeroed correction.
+	 */
+
+	static Correction *create();
+
+	/**
+	 * @brief Renders a correction as it is stored in an overlay document.
+	 *
+	 * @param self  Correction.
+	 * @return A dict with the provision identity and every other field.
+	 */
+
+	static sp_val *to_dict(const Correction *self);
 };
-
-/**
- * @brief Allocates an empty correction.
- *
- * @return A zeroed correction.
- */
-
-struct correction *correction_new(void);
-
-/**
- * @brief Renders a correction as it is stored in an overlay document.
- *
- * @param self  Correction.
- * @return A dict with the provision identity and every other field.
- */
-
-sp_val *correction_to_dict(const struct correction *self);
 
 /**
  * @brief Gives the fields a correction may change.
@@ -66,7 +68,7 @@ sp_val *correction_to_dict(const struct correction *self);
  * @return The set "content_type", "modality".
  */
 
-const struct sp_set *metadata_overlay_correctable(void);
+const Set *metadata_overlay_correctable(void);
 
 /**
  * @brief Reads the corrections of an overlay document.
@@ -75,13 +77,13 @@ const struct sp_set *metadata_overlay_correctable(void);
  *
  * @param document  Parsed overlay document, or a str value naming the JSON
  *                  file to read it from; NULL gives an empty overlay.
- * @return A map from the provision key's text to a struct sp_vec of
- *         struct correction *; NULL with a pending error on failure.
+ * @return A map from the provision key's text to a Vec of
+ *         Correction *; NULL with a pending error on failure.
  * @exception OSError when the file cannot be read.
  * @exception JSONDecodeError when the file is not JSON.
  */
 
-struct sp_map *metadata_overlay_load(const sp_val *document);
+Map *metadata_overlay_load(const sp_val *document);
 
 /**
  * @brief Tells whether a correction still applies to a provision.
@@ -92,8 +94,8 @@ struct sp_map *metadata_overlay_load(const sp_val *document);
  *         text changed since the review, else METADATA_OVERLAY_ACTIVE.
  */
 
-const char *metadata_overlay_status_of(const struct correction *correction,
-				       const struct provision_record *record);
+const char *metadata_overlay_status_of(const Correction *correction,
+				       const ProvisionRecord *record);
 
 /**
  * @brief Gives the metadata to act on: the extraction plus any live correction.
@@ -105,18 +107,18 @@ const char *metadata_overlay_status_of(const struct correction *correction,
  * @return A dict with the keys content_type and modality.
  */
 
-sp_val *metadata_overlay_effective(const struct provision_record *record,
-				   const struct sp_map *overlay);
+sp_val *metadata_overlay_effective(const ProvisionRecord *record,
+				   const Map *overlay);
 
 /**
  * @brief Lists every correction with its status.
  *
  * @param overlay  Overlay from metadata_overlay_load(); may be NULL.
- * @param records  Map from the provision key's text to struct provision_record *.
+ * @param records  Map from the provision key's text to ProvisionRecord *.
  * @return A list of dicts with the keys provision, field, value, reviewer and
  *         status, ordered by provision; empty for an empty overlay.
  */
 
-sp_val *metadata_overlay_report(const struct sp_map *overlay, const struct sp_map *records);
+sp_val *metadata_overlay_report(const Map *overlay, const Map *records);
 
 #endif

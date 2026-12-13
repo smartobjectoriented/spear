@@ -43,19 +43,19 @@ static void test_digests(void)
 		  "b4e77e387890384e31cce21ce6c47ec7f3094d75f01e79409d64682562a75762"
 		  "10f7468596b8f28e25d0159a248e4bef98b076f8fb77d040ff9834b99c97fe3d" },
 	};
-	struct sp_hash *h;
+	Hash *h;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		SP_EXPECT_STR(sp_hash_hex(cases[i].alg, "", 0), cases[i].empty);
-		SP_EXPECT_STR(sp_hash_hex(cases[i].alg, FOX, strlen(FOX)), cases[i].fox);
+		SP_EXPECT_STR(Hash::hex(cases[i].alg, "", 0), cases[i].empty);
+		SP_EXPECT_STR(Hash::hex(cases[i].alg, FOX, strlen(FOX)), cases[i].fox);
 
-		h = sp_hash_new(cases[i].alg);
-		sp_hash_update(h, FOX, 10);
-		sp_hash_update_str(h, FOX + 10);
-		SP_EXPECT_STR(sp_hash_hexdigest(h), cases[i].fox);
-		SP_EXPECT_INT(sp_hash_digest_size(h), strlen(cases[i].fox) / 2);
-		SP_EXPECT_INT(sp_hash_digest(h).len, strlen(cases[i].fox) / 2);
+		h = Hash::create(cases[i].alg);
+		Hash::update(h, FOX, 10);
+		h->update_str(FOX + 10);
+		SP_EXPECT_STR(h->hexdigest(), cases[i].fox);
+		SP_EXPECT_INT(h->digest_size(), strlen(cases[i].fox) / 2);
+		SP_EXPECT_INT(Hash::digest(h).len, strlen(cases[i].fox) / 2);
 	}
 
 	SP_EXPECT_STR(sp_sha256_hex(FOX), cases[3].fox);
@@ -73,20 +73,20 @@ static void test_digests(void)
 
 static void test_incremental(void)
 {
-	struct sp_hash *h = sp_hash_new(SP_HASH_SHA256), *copy;
+	Hash *h = Hash::create(SP_HASH_SHA256), *copy;
 	int i;
 
-	sp_hash_update(h, "abc", 3);
-	SP_EXPECT_STR(sp_hash_hexdigest(h),
+	Hash::update(h, "abc", 3);
+	SP_EXPECT_STR(h->hexdigest(),
 		      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-	copy = sp_hash_copy(h);
+	copy = h->copy();
 
 	for (i = 0; i < 100; i++)
-		sp_hash_update(h, "def", 3);
+		Hash::update(h, "def", 3);
 
-	SP_EXPECT_STR(sp_hash_hexdigest(h),
+	SP_EXPECT_STR(h->hexdigest(),
 		      "8f5c8cfab90b55c118ca9624fa11e15f90f28a037632f5feac798f00683b2d00");
-	SP_EXPECT_STR(sp_hash_hexdigest(copy),
+	SP_EXPECT_STR(copy->hexdigest(),
 		      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 }
 
@@ -97,7 +97,7 @@ static void test_incremental(void)
 static void test_blake2b(void)
 {
 	uint8_t key[32], big[300];
-	struct sp_hash *h;
+	Hash *h;
 	size_t i;
 
 	for (i = 0; i < sizeof(key); i++)
@@ -111,15 +111,15 @@ static void test_blake2b(void)
 		      "5309d4b9de7c253bb964ac09055a007e51b2b733");
 	SP_EXPECT_STR(sp_blake2b_hex("abc", 3, NULL, 0, 16), "cf4ab791c62b8d2b2109c90275287816");
 
-	h = sp_hash_blake2b("k", 1, 20);
+	h = Hash::blake2b("k", 1, 20);
 
 	for (i = 0; i < sizeof(big); i += 7)
-		sp_hash_update(h, big + i, sizeof(big) - i < 7 ? sizeof(big) - i : 7);
+		Hash::update(h, big + i, sizeof(big) - i < 7 ? sizeof(big) - i : 7);
 
-	SP_EXPECT_STR(sp_hash_hexdigest(h), "5309d4b9de7c253bb964ac09055a007e51b2b733");
-	SP_EXPECT_INT(sp_hash_digest_size(h), 20);
+	SP_EXPECT_STR(h->hexdigest(), "5309d4b9de7c253bb964ac09055a007e51b2b733");
+	SP_EXPECT_INT(h->digest_size(), 20);
 
-	SP_EXPECT(sp_hash_blake2b(NULL, 0, 0) == NULL && sp_err_is(&ValueError));
+	SP_EXPECT(Hash::blake2b(NULL, 0, 0) == NULL && sp_err_is(&ValueError));
 	SP_EXPECT_STR(sp_err_msg(), "digest_size must be between 1 and 64 bytes");
 	sp_err_clear();
 	SP_EXPECT(sp_blake2b_hex("", 0, big, 65, 32) == NULL);
@@ -136,28 +136,28 @@ static void test_hmac(void)
 	static const char signed_body[] = "msg_1.1700000000.{\"a\":1}";
 	char long_key[200];
 	struct sp_bytes mac;
-	struct sp_hmac *h;
+	Hmac *h;
 
 	memset(long_key, 'k', sizeof(long_key));
 
-	SP_EXPECT_STR(sp_hmac_hex(SP_HASH_SHA256, "key", 3,
+	SP_EXPECT_STR(Hmac::hex(SP_HASH_SHA256, "key", 3,
 				  "The quick brown fox jumps over the lazy dog", 43),
 		      "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8");
-	SP_EXPECT_STR(sp_hmac_hex(SP_HASH_SHA512, long_key, sizeof(long_key), "msg", 3),
+	SP_EXPECT_STR(Hmac::hex(SP_HASH_SHA512, long_key, sizeof(long_key), "msg", 3),
 		      "b5245971beb52a5a986812c4666a05c735bf5bb7aba32eae2192adad605df411"
 		      "2d6c285d1c46cf81ccb7ab8c2c3b7b3c6793216909b5add05223ed21f24cdb1e");
-	SP_EXPECT_STR(sp_hmac_hex(SP_HASH_MD5, "", 0, "", 0), "74e6f7298a9c2d168935f58c001bad88");
+	SP_EXPECT_STR(Hmac::hex(SP_HASH_MD5, "", 0, "", 0), "74e6f7298a9c2d168935f58c001bad88");
 
-	mac = sp_hmac_bytes(SP_HASH_SHA256, "secret", 6, signed_body, strlen(signed_body));
+	mac = Hmac::bytes(SP_HASH_SHA256, "secret", 6, signed_body, strlen(signed_body));
 	SP_EXPECT_STR(sp_b64encode(mac.data, mac.len),
 		      "Q5nZ7DiOGwijBBqvBVAK6c0zDr2JLkXI7TaV4f+Q2vY=");
 
-	h = sp_hmac_new(SP_HASH_SHA1, "key", 3);
-	sp_hmac_update(h, "part one, ", 10);
-	SP_EXPECT_STR(sp_hmac_hexdigest(h), "95b9b61931435aede473f0165b607a1d311a4363");
-	sp_hmac_update(h, "part two", 8);
-	SP_EXPECT_STR(sp_hmac_hexdigest(h), "b986a459958b86a816e677c0376a8ddb234da70b");
-	SP_EXPECT_INT(sp_hmac_digest(h).len, 20);
+	h = Hmac::create(SP_HASH_SHA1, "key", 3);
+	h->update("part one, ", 10);
+	SP_EXPECT_STR(h->hexdigest(), "95b9b61931435aede473f0165b607a1d311a4363");
+	h->update("part two", 8);
+	SP_EXPECT_STR(h->hexdigest(), "b986a459958b86a816e677c0376a8ddb234da70b");
+	SP_EXPECT_INT(h->digest().len, 20);
 
 	SP_EXPECT(sp_compare_digest("abc", 3, "abc", 3));
 	SP_EXPECT(!sp_compare_digest("abc", 3, "abd", 3));
@@ -315,39 +315,39 @@ static void test_tokens(void)
  * @return The values, separated by spaces.
  */
 
-static const char *sequence(struct sp_random *r)
+static const char *sequence(Random *r)
 {
-	struct sp_strv *letters =
-		sp_strv_of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", NULL);
-	struct sp_buf *out = sp_buf_new();
+	Strv *letters =
+		Strv::of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", NULL);
+	Buf *out = Buf::create();
 	size_t *picked;
 	size_t i;
 
-	sp_buf_addf(out, "%s ", sp_float_repr(sp_random_random(r)));
-	sp_buf_addf(out, "%s ", sp_float_repr(sp_random_random(r)));
-	sp_buf_addf(out, "%llu ", (unsigned long long)sp_random_getrandbits(r, 32));
-	sp_buf_addf(out, "%llu ", (unsigned long long)sp_random_getrandbits(r, 64));
-	sp_buf_addf(out, "%lld ", (long long)sp_random_randint(r, 1, 6));
-	sp_buf_addf(out, "%lld ", (long long)sp_random_randrange(r, 0, 100, 5));
-	sp_buf_addf(out, "%lld ", (long long)sp_random_randrange(r, 0, 1000000000000LL, 1));
-	sp_buf_addf(out, "%s ", sp_float_repr(sp_random_uniform(r, 1.5, 9.5)));
-	sp_buf_addf(out, "%s ", sp_random_choice_str(r, letters));
-	sp_random_shuffle_strv(r, letters);
-	sp_buf_addf(out, "%s ", sp_join("", letters));
+	out->addf("%s ", sp_float_repr(Random::random(r)));
+	out->addf("%s ", sp_float_repr(Random::random(r)));
+	out->addf("%llu ", (unsigned long long)Random::getrandbits(r, 32));
+	out->addf("%llu ", (unsigned long long)Random::getrandbits(r, 64));
+	out->addf("%lld ", (long long)r->randint(1, 6));
+	out->addf("%lld ", (long long)r->randrange(0, 100, 5));
+	out->addf("%lld ", (long long)r->randrange(0, 1000000000000LL, 1));
+	out->addf("%s ", sp_float_repr(Random::uniform(r, 1.5, 9.5)));
+	out->addf("%s ", r->choice_str(letters));
+	r->shuffle_strv(letters);
+	out->addf("%s ", sp_join("", letters));
 
-	picked = sp_random_sample(r, 10, 4);
+	picked = r->sample(10, 4);
 
 	for (i = 0; i < 4; i++)
-		sp_buf_addf(out, "%zu%s", picked[i], i < 3 ? "," : " ");
+		out->addf("%zu%s", picked[i], i < 3 ? "," : " ");
 
-	picked = sp_random_sample(r, 1000, 12);
+	picked = r->sample(1000, 12);
 
 	for (i = 0; i < 12; i++)
-		sp_buf_addf(out, "%zu%s", picked[i], i < 11 ? "," : " ");
+		out->addf("%zu%s", picked[i], i < 11 ? "," : " ");
 
-	sp_buf_add(out, sp_join("", sp_random_sample_strv(r, letters, 10)));
+	out->add(sp_join("", r->sample_strv(letters, 10)));
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 /**
@@ -356,73 +356,73 @@ static const char *sequence(struct sp_random *r)
 
 static void test_random(void)
 {
-	struct sp_random *r = sp_random_new_int(1);
-	struct sp_vec *vec = sp_vec_new();
+	Random *r = Random::new_int(1);
+	Vec *vec = Vec::create();
 	double x;
 	int i;
 
-	SP_EXPECT_STR(sequence(sp_random_new_int(0)),
+	SP_EXPECT_STR(sequence(Random::new_int(0)),
 		      "0.8444218515250481 0.7579544029403025 1806341205 4776171008201404212 5 75 "
 		      "913899456057 3.9265018086314196 h jeigabhcdf 4,1,8,6 "
 		      "700,338,483,573,103,362,444,323,625,655,934,209 dcfhaijbge");
-	SP_EXPECT_STR(sequence(sp_random_new_int(42)),
+	SP_EXPECT_STR(sequence(Random::new_int(42)),
 		      "0.6394267984578837 0.025010755222666936 1181241943 4117511471858006928 2 15 "
 		      "814655221101 8.637436541638763 b dfcebihagj 8,3,6,1 "
 		      "459,603,284,828,890,6,777,825,163,714,432,348 bcehgdjfai");
-	SP_EXPECT_STR(sequence(sp_random_new_int(-42)), sequence(sp_random_new_int(42)));
-	SP_EXPECT_STR(sequence(sp_random_new_int(1099511627783LL)),
+	SP_EXPECT_STR(sequence(Random::new_int(-42)), sequence(Random::new_int(42)));
+	SP_EXPECT_STR(sequence(Random::new_int(1099511627783LL)),
 		      "0.6137037779936511 0.8149162973309487 4058793509 10521851240000246337 6 75 "
 		      "140082890609 5.634516619161959 i eajibcdhgf 2,8,9,0 "
 		      "258,77,772,376,136,133,735,591,601,31,862,579 jecfbigadh");
-	SP_EXPECT_STR(sequence(sp_random_new_str("")),
+	SP_EXPECT_STR(sequence(Random::new_str("")),
 		      "0.9602256525641875 0.595411957851699 1666497616 13532181612435214026 2 50 "
 		      "686224820300 1.5581089835198778 j eihbcgdajf 6,0,3,5 "
 		      "942,323,213,248,178,898,949,828,846,332,249,403 faejhbcigd");
-	SP_EXPECT_STR(sequence(sp_random_new_str("spear")),
+	SP_EXPECT_STR(sequence(Random::new_str("spear")),
 		      "0.6260917069030331 0.29548612930659957 274324713 18190712103638308650 1 55 "
 		      "751564003553 2.014166309334059 a difachebjg 0,9,6,8 "
 		      "546,846,627,732,27,893,348,629,774,552,810,126 ejdghcibaf");
-	SP_EXPECT_STR(sequence(sp_random_new_str("s\xC3\xA9\xE4\xB8\xAD")),
+	SP_EXPECT_STR(sequence(Random::new_str("s\xC3\xA9\xE4\xB8\xAD")),
 		      "0.832619876088828 0.14751480649505067 79839666 12166203984377486535 3 55 "
 		      "196423823341 2.1945935310569062 c jadfhcigeb 6,3,5,4 "
 		      "788,342,220,892,918,24,118,454,689,430,358,753 cibaegfhjd");
 
-	sp_random_randrange(r, 5, 5, 1);
+	r->randrange(5, 5, 1);
 	SP_EXPECT(sp_err_is(&ValueError));
 	SP_EXPECT_STR(sp_err_msg(), "empty range in randrange(5, 5)");
 	sp_err_clear();
-	sp_random_randrange(r, 5, 1, 2);
+	r->randrange(5, 1, 2);
 	SP_EXPECT_STR(sp_err_msg(), "empty range in randrange(5, 1, 2)");
 	sp_err_clear();
-	sp_random_randrange(r, 1, 5, 0);
+	r->randrange(1, 5, 0);
 	SP_EXPECT_STR(sp_err_msg(), "zero step for randrange()");
 	sp_err_clear();
-	sp_random_randint(r, 3, 2);
+	r->randint(3, 2);
 	SP_EXPECT_STR(sp_err_msg(), "empty range in randrange(3, 3)");
 	sp_err_clear();
-	SP_EXPECT(sp_random_choice(r, 0) == -1 && sp_err_is(&IndexError));
+	SP_EXPECT(r->choice(0) == -1 && sp_err_is(&IndexError));
 	SP_EXPECT_STR(sp_err_msg(), "Cannot choose from an empty sequence");
 	sp_err_clear();
-	SP_EXPECT(sp_random_sample(r, 2, 3) == NULL);
+	SP_EXPECT(r->sample(2, 3) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "Sample larger than population or is negative");
 	sp_err_clear();
-	sp_random_getrandbits(r, -1);
+	Random::getrandbits(r, -1);
 	SP_EXPECT_STR(sp_err_msg(), "number of bits must be non-negative");
 	sp_err_clear();
-	SP_EXPECT_INT(sp_random_getrandbits(r, 0), 0);
+	SP_EXPECT_INT(Random::getrandbits(r, 0), 0);
 
 	for (i = 0; i < 100; i++) {
-		x = sp_random_uniform(NULL, 0, 2.5);
+		x = Random::uniform(NULL, 0, 2.5);
 		SP_EXPECT(x >= 0 && x <= 2.5);
 	}
 
-	x = sp_random_random(sp_random_new());
+	x = Random::random(Random::create());
 	SP_EXPECT(x >= 0 && x < 1);
 
-	sp_vec_push(vec, (void *)("x"));
-	sp_vec_push(vec, (void *)("y"));
-	sp_vec_push(vec, (void *)("z"));
-	sp_random_shuffle_vec(sp_random_new_int(3), vec);
+	vec->push((void *)("x"));
+	vec->push((void *)("y"));
+	vec->push((void *)("z"));
+	(Random::new_int(3))->shuffle_vec(vec);
 	SP_EXPECT_INT(vec->len, 3);
 }
 

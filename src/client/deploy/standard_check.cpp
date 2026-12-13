@@ -39,13 +39,13 @@ static const char *take_error_name(void)
 
 int standard_check_main(int argc, char **argv)
 {
-	struct standard_operator *operator_ = chat_settings_standard_operator();
-	struct standard_store_revision *only, *entry;
-	struct standard_binding *bound;
-	struct sp_vec *ingested;
+	StandardOperator *operator_ = chat_settings_standard_operator();
+	StandardStoreRevision *only, *entry;
+	StandardBinding *bound;
+	Vec *ingested;
 	size_t i;
 
-	ingested = standard_store_list_standards(operator_->store);
+	ingested = operator_->store->list_standards();
 	if (!ingested) {
 		printf("standards: store unavailable (%s)\n", take_error_name());
 
@@ -58,7 +58,7 @@ int standard_check_main(int argc, char **argv)
 		return 0;
 	}
 
-	bound = standard_operator_active_binding(operator_);
+	bound = operator_->active_binding();
 	if (sp_err()) {
 		sp_err_clear();
 		bound = NULL;
@@ -68,8 +68,8 @@ int standard_check_main(int argc, char **argv)
 		printf("standards: bound %s %s for registered projects; other trees open unbound\n",
 		       bound->standard_id, bound->revision);
 	} else if (ingested->len == 1) {
-		only = static_cast<struct standard_store_revision*>(ingested->items[0]);
-		bound = standard_operator_use(operator_, only->standard_id, only->revision);
+		only = static_cast<StandardStoreRevision*>(ingested->items[0]);
+		bound = operator_->use(only->standard_id, only->revision);
 		if (bound)
 			printf("standards: bound %s %s (the only one in this image)\n",
 			       bound->standard_id, bound->revision);
@@ -80,7 +80,7 @@ int standard_check_main(int argc, char **argv)
 		printf("standards: %zu available, none bound — /standard use <id> <revision>\n",
 		       ingested->len);
 		for (i = 0; i < ingested->len; i++) {
-			entry = static_cast<struct standard_store_revision*>(ingested->items[i]);
+			entry = static_cast<StandardStoreRevision*>(ingested->items[i]);
 			printf("           %s %s\n", entry->standard_id, entry->revision);
 		}
 	}

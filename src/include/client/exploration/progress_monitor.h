@@ -6,61 +6,113 @@
 
 #include <common/sp.h>
 
-/**
- * @brief Lists the blocks of a file a windowed read puts in front of the model.
- *
- * Every look at a file is one action, but each window of a long file is
- * content the task had not seen, and unseen content is progress. So a
- * windowed read yields its blocks as evidence.
- *
- * @param command  Shell command.
- * @return "<path>#L<line>" per block of 100 lines, or "<path>#tail<n>" for
- *         the last lines; empty when the command is not a windowed read.
- */
-
-struct sp_strv *progress_monitor_read_evidence(const char *command);
-
-/**
- * @brief Gives an action an identity, so the same action twice is recognisable.
- *
- * Reading one file with different programs is the same action; any other
- * command is identified by its normalised text.
- *
- * @param tool_name  Tool name.
- * @param arguments  Arguments of the call, a dict.
- * @return The fingerprint.
- */
-
-char *progress_monitor_action_fingerprint(const char *tool_name, const sp_val *arguments);
+class ProgressMonitor;
+class ProgressObservation;
 
 /**
  * @brief What the monitor concluded from one action.
  */
 
-struct progress_observation {
+class ProgressObservation {
+public:
 	const char *fingerprint;
 	bool repeated;
 	int64_t consecutive_without_progress;
 	bool stalled;
+
+	/**
+	 * @brief Allocates an empty observation.
+	 *
+	 * @return A zeroed observation.
+	 */
+
+	static ProgressObservation *create();
 };
-
-/**
- * @brief Allocates an empty observation.
- *
- * @return A zeroed observation.
- */
-
-struct progress_observation *progress_observation_new(void);
 
 /**
  * @brief Counts consecutive actions that gained nothing.
  */
 
-struct progress_monitor {
+class ProgressMonitor {
+public:
 	int64_t stall_threshold;
 	const char *last_fingerprint; /**< internal: NULL before the first action */
 	int64_t without_progress;     /**< internal */
-	struct sp_set *evidence;      /**< internal: everything the task has been shown */
+	Set *evidence;      /**< internal: everything the task has been shown */
+
+	/**
+	 * @brief Lists the blocks of a file a windowed read puts in front of the model.
+	 *
+	 * Every look at a file is one action, but each window of a long file is
+	 * content the task had not seen, and unseen content is progress. So a
+	 * windowed read yields its blocks as evidence.
+	 *
+	 * @param command  Shell command.
+	 * @return "<path>#L<line>" per block of 100 lines, or "<path>#tail<n>" for
+	 *         the last lines; empty when the command is not a windowed read.
+	 */
+
+	static Strv *read_evidence(const char *command);
+
+	/**
+	 * @brief Gives an action an identity, so the same action twice is recognisable.
+	 *
+	 * Reading one file with different programs is the same action; any other
+	 * command is identified by its normalised text.
+	 *
+	 * @param tool_name  Tool name.
+	 * @param arguments  Arguments of the call, a dict.
+	 * @return The fingerprint.
+	 */
+
+	static char *action_fingerprint(const char *tool_name, const sp_val *arguments);
+
+	/**
+	 * @brief Creates a monitor.
+	 *
+	 * The threshold is read from SPEAR_STALL_THRESHOLD and is 8 without it.
+	 *
+	 * @return The monitor; NULL with a pending error on failure.
+	 * @exception ValueError when the threshold is not a number or is below 2.
+	 */
+
+	static ProgressMonitor *create();
+
+	/**
+	 * @brief Records progress made outside an action.
+	 *
+	 * @param evidence  What was gained; NULL or "" only resets the count.
+	 */
+
+	void record_progress(const char *evidence);
+
+	/**
+	 * @brief Gives the number of consecutive actions without progress.
+	 *
+	 * @return The count.
+	 */
+
+	int64_t consecutive_without_progress() const;
+
+	/**
+	 * @brief Renders the monitor state for a session snapshot.
+	 *
+	 * @return A dict with the keys schema_version, stall_threshold,
+	 *         last_fingerprint, without_progress and evidence (sorted).
+	 */
+
+	sp_val *to_dict() const;
+
+	/**
+	 * @brief Restores a monitor from a session snapshot.
+	 *
+	 * @param raw  State written by ProgressMonitor::to_dict().
+	 * @return The monitor; NULL with a pending error on failure.
+	 * @exception ValueError when the state is not a version-1 dict or a field is
+	 *            of the wrong kind.
+	 */
+
+	static ProgressMonitor *from_dict(const sp_val *raw);
 };
 
 /**
@@ -72,7 +124,7 @@ struct progress_monitor {
  */
 
 struct progress_monitor_observe_action_opts {
-	const struct sp_strv *evidence; /**< paths and results the action produced */
+	const Strv *evidence; /**< paths and results the action produced */
 	bool mutation;
 	bool verification;
 	bool fruitless;            /**< the result had already been given to the turn */
@@ -82,17 +134,6 @@ struct progress_monitor_observe_action_opts {
 /** Initializer holding the default options: no evidence, read windows included. */
 
 #define PROGRESS_MONITOR_OBSERVE_ACTION_DEFAULTS { .include_read_windows = true }
-
-/**
- * @brief Creates a monitor.
- *
- * The threshold is read from SPEAR_STALL_THRESHOLD and is 8 without it.
- *
- * @return The monitor; NULL with a pending error on failure.
- * @exception ValueError when the threshold is not a number or is below 2.
- */
-
-struct progress_monitor *progress_monitor_new(void);
 
 /**
  * @brief Records one action and says whether the task is getting anywhere.
@@ -108,8 +149,8 @@ struct progress_monitor *progress_monitor_new(void);
  * @return The observation.
  */
 
-struct progress_observation *
-progress_monitor_observe_action(struct progress_monitor *self, const char *tool_name,
+ProgressObservation *
+progress_monitor_observe_action(ProgressMonitor *self, const char *tool_name,
 				const sp_val *arguments,
 				const struct progress_monitor_observe_action_opts *opts);
 
@@ -129,48 +170,9 @@ progress_monitor_observe_action(struct progress_monitor *self, const char *tool_
  * @return The observation.
  */
 
-struct progress_observation *
-progress_monitor_observe_core_result(struct progress_monitor *self, const char *tool_name,
+ProgressObservation *
+progress_monitor_observe_core_result(ProgressMonitor *self, const char *tool_name,
 				     const sp_val *arguments, const char *result, bool ok,
 				     bool mutation, bool verification);
-
-/**
- * @brief Records progress made outside an action.
- *
- * @param self      Monitor.
- * @param evidence  What was gained; NULL or "" only resets the count.
- */
-
-void progress_monitor_record_progress(struct progress_monitor *self, const char *evidence);
-
-/**
- * @brief Gives the number of consecutive actions without progress.
- *
- * @param self  Monitor.
- * @return The count.
- */
-
-int64_t progress_monitor_consecutive_without_progress(const struct progress_monitor *self);
-
-/**
- * @brief Renders the monitor state for a session snapshot.
- *
- * @param self  Monitor.
- * @return A dict with the keys schema_version, stall_threshold,
- *         last_fingerprint, without_progress and evidence (sorted).
- */
-
-sp_val *progress_monitor_to_dict(const struct progress_monitor *self);
-
-/**
- * @brief Restores a monitor from a session snapshot.
- *
- * @param raw  State written by progress_monitor_to_dict().
- * @return The monitor; NULL with a pending error on failure.
- * @exception ValueError when the state is not a version-1 dict or a field is
- *            of the wrong kind.
- */
-
-struct progress_monitor *progress_monitor_from_dict(const sp_val *raw);
 
 #endif

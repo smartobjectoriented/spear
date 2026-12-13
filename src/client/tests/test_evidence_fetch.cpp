@@ -30,8 +30,8 @@ static sp_val *payload(void)
 
 static void test_facts(void)
 {
-	struct sp_vec *facts = evidence_fetch_unit_facts(payload());
-	struct sp_strv *shown = sp_strv_new();
+	Vec *facts = evidence_fetch_unit_facts(payload());
+	Strv *shown = Strv::create();
 	size_t i;
 
 	SP_EXPECT_INT(spv_as_int(evidence_fetch_number(" Twelve "), -1), 12);
@@ -39,10 +39,10 @@ static void test_facts(void)
 	SP_EXPECT(!evidence_fetch_number("thirty"));
 
 	for (i = 0; i < facts->len; i++) {
-		const struct normative_fact *fact = static_cast<const struct normative_fact*>(facts->items[i]);
+		const NormativeFact *fact = static_cast<const NormativeFact*>(facts->items[i]);
 
-		sp_strv_push(shown, sp_fmt("%s/%s/%s/%s", fact->fact_class, fact->label,
-					   fact->statement, normative_fact_key(fact)));
+		shown->push(sp_fmt("%s/%s/%s/%s", fact->fact_class, fact->label,
+					   fact->statement, fact->key()));
 	}
 
 	SP_EXPECT_STR(sp_join("|", shown),
@@ -53,11 +53,11 @@ static void test_facts(void)
 		      "MEMBERSHIP/Alpha Field/5.1-4/alphafield|FIELD_LENGTH/Alpha Field/5.1-4/alphafield|"
 		      "MEMBERSHIP/Beta Field/5.1-4/betafield|FIELD_LENGTH/Beta Field/5.1-4/betafield|"
 		      "FIELD_LENGTH/Reserved/5.1-4/reserved");
-	SP_EXPECT_STR(((struct normative_fact *)facts->items[4])->span, "a 12-octet record");
+	SP_EXPECT_STR(((NormativeFact *)facts->items[4])->span, "a 12-octet record");
 
-	SP_EXPECT_STR(sp_join("|", sp_set_sorted(evidence_progress_evidence_signature(
+	SP_EXPECT_STR(sp_join("|", evidence_progress_evidence_signature(
 				       "standard.fetch", "see std-0123456789 and bfd-abcdef0123",
-				       payload(), NULL))),
+				       payload(), NULL)->sorted()),
 		      "fact:FIELD_LENGTH:alphafield:None:4:None:None:None:None:None|"
 		      "fact:FIELD_LENGTH:betafield:None:4:None:None:None:None:None|"
 		      "fact:FIELD_LENGTH:reserved:None:4:None:None:None:None:None|"
@@ -77,14 +77,14 @@ static void test_facts(void)
 
 static void test_progress(void)
 {
-	struct progress_tracker *tracker = progress_tracker_new();
-	struct evidence_ledger *ledger = evidence_ledger_new();
-	struct evidence_ledger *empty = evidence_ledger_new();
+	ProgressTracker *tracker = ProgressTracker::create();
+	EvidenceLedger *ledger = EvidenceLedger::create();
+	EvidenceLedger *empty = EvidenceLedger::create();
 	sp_val *round = sp_json_loads("[[\"standard.search\", \"std-0123456789ab\", {\"x\": 1}],"
 				      " [\"bash\", \"\", null]]");
 
-	SP_EXPECT(progress_tracker_observe_round(tracker, 1, round, NULL));
-	SP_EXPECT(!progress_tracker_observe_round(tracker, 2, spv_slice(round, 0, 1), NULL));
+	SP_EXPECT(tracker->observe_round(1, round, NULL));
+	SP_EXPECT(!tracker->observe_round(2, spv_slice(round, 0, 1), NULL));
 	SP_EXPECT_STR(sp_json_dumps(tracker->by_round),
 		      "[{\"round\": 1, \"tools\": [\"standard.search\"], \"new_evidence\": "
 		      "[\"source:std-0123456789ab\"], \"new_count\": 1, \"progress\": true, "
@@ -99,7 +99,7 @@ static void test_progress(void)
 	ledger->unresolved = sp_json_loads("{\"z\": \"Zeta\", \"y\": \"Eta\"}");
 	SP_EXPECT_STR(evidence_progress_bounded_absence(
 			      "Which bits hold the Status Word and Primary Value fields?", ledger,
-			      tracker, NULL, 0, sp_strv_of("std-1", "bfd-2", "std-3", NULL)),
+			      tracker, NULL, 0, Strv::of("std-1", "bfd-2", "std-3", NULL)),
 		      "Requested: Status Word, Primary Value.\n\nEstablished by the normative "
 		      "evidence retrieved:\n- Gamma \xE2\x80\x94 bits 3..0\n- Beta \xE2\x80\x94 bits "
 		      "15..8 of word 1\n- Alpha \xE2\x80\x94 bits 7..0 of word 1\n\nPresent in the "

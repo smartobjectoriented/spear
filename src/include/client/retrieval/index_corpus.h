@@ -17,6 +17,8 @@
 
 #include <common/sp.h>
 
+class IndexCorpusFile;
+
 /** @brief Name of the executable whose entry point is index_corpus_main(). */
 
 #define INDEX_CORPUS_PROGRAM "spear-corpus index"
@@ -45,9 +47,19 @@
  * @brief One file to index.
  */
 
-struct index_corpus_file {
+class IndexCorpusFile {
+public:
 	const char *path;    /**< Where to read it. */
 	const char *relpath; /**< Its path relative to the checkout, as indexed. */
+
+	/**
+	 * @brief Names the kind of a file after its extension.
+	 *
+	 * @param filepath  File.
+	 * @return The kind, "unknown" for an extension that has none.
+	 */
+
+	static const char *type(const char *filepath);
 };
 
 /**
@@ -56,7 +68,7 @@ struct index_corpus_file {
  * @return The extensions, dot included.
  */
 
-const struct sp_set *index_corpus_text_extensions(void);
+const Set *index_corpus_text_extensions(void);
 
 /**
  * @brief Gives the directory names the walk never enters.
@@ -64,7 +76,7 @@ const struct sp_set *index_corpus_text_extensions(void);
  * @return The names.
  */
 
-const struct sp_set *index_corpus_skip_dirs(void);
+const Set *index_corpus_skip_dirs(void);
 
 /**
  * @brief Gives the file names never indexed.
@@ -72,7 +84,7 @@ const struct sp_set *index_corpus_skip_dirs(void);
  * @return The names.
  */
 
-const struct sp_set *index_corpus_skip_names(void);
+const Set *index_corpus_skip_names(void);
 
 /**
  * @brief Gives the source trees whose .c and .h files are indexed too.
@@ -80,7 +92,7 @@ const struct sp_set *index_corpus_skip_names(void);
  * @return The prefixes, relative to the checkout, each ending with "/".
  */
 
-const struct sp_strv *index_corpus_source_dirs(void);
+const Strv *index_corpus_source_dirs(void);
 
 /**
  * @brief Gives the embedded third-party trees left out of the source trees.
@@ -88,7 +100,7 @@ const struct sp_strv *index_corpus_source_dirs(void);
  * @return The prefixes, relative to the checkout.
  */
 
-const struct sp_strv *index_corpus_source_skip(void);
+const Strv *index_corpus_source_skip(void);
 
 /**
  * @brief Gives the directory names skipped under scripts/, besides the general ones.
@@ -96,7 +108,7 @@ const struct sp_strv *index_corpus_source_skip(void);
  * @return The names.
  */
 
-const struct sp_set *index_corpus_scripts_skip_dirs(void);
+const Set *index_corpus_scripts_skip_dirs(void);
 
 /**
  * @brief Reads the tree and the collection out of command-line arguments.
@@ -110,7 +122,7 @@ const struct sp_set *index_corpus_scripts_skip_dirs(void);
  * @param collection  Receives the value of --collection; NULL when absent.
  */
 
-void index_corpus_parse_args(const struct sp_strv *argv, const char **root,
+void index_corpus_parse_args(const Strv *argv, const char **root,
 			     const char **collection);
 
 /**
@@ -121,7 +133,7 @@ void index_corpus_parse_args(const struct sp_strv *argv, const char **root,
  * @param argv  Arguments, program name excluded.
  */
 
-void index_corpus_configure(const struct sp_strv *argv);
+void index_corpus_configure(const Strv *argv);
 
 /**
  * @brief Gives the checkout being indexed.
@@ -136,7 +148,7 @@ const char *index_corpus_project_root(void);
  * @brief Gives the directory of the vector store.
  *
  * @return SPEAR_DB_PATH, else the store directory of the application
- *         directory (vector_store_dir_in()).
+ *         directory (VectorStore::dir_in()).
  */
 
 const char *index_corpus_db_path(void);
@@ -201,26 +213,17 @@ sp_val *index_corpus_chunk_text(const char *text, const char *filepath, int64_t 
 const char *index_corpus_classify_file(const char *relpath);
 
 /**
- * @brief Names the kind of a file after its extension.
- *
- * @param filepath  File.
- * @return The kind, "unknown" for an extension that has none.
- */
-
-const char *index_corpus_file_type(const char *filepath);
-
-/**
  * @brief Walks the checkout for the files to index.
  *
  * In this order: build/, the source trees, home_assistant/, doc/, a few
  * files of the root, the image tree sources, then scripts/.
  *
- * @return The files (struct index_corpus_file *); NULL with a pending error
+ * @return The files (IndexCorpusFile *); NULL with a pending error
  *         on failure.
  * @exception OSError when a file of home_assistant/ cannot be examined.
  */
 
-struct sp_vec *index_corpus_collect_files(void);
+Vec *index_corpus_collect_files(void);
 
 /**
  * @brief Entry point of `spear-corpus index`: `[checkout] [--collection NAME]`.

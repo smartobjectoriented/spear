@@ -45,7 +45,7 @@ static const char *tool_guide;
  * @exception ModelBackendConfigurationError when the provider is neither of the two.
  */
 
-int model_io_model_provider_from_argv(const struct sp_strv *argv, const char **provider,
+int model_io_model_provider_from_argv(const Strv *argv, const char **provider,
 				      const char **model)
 {
 	const char *chosen = "openai-compatible";
@@ -100,7 +100,7 @@ int model_io_offer_anthropic_login(void)
 	char *answer;
 	char *ant;
 
-	if (model_backend_anthropic_credentials_available())
+	if (ModelBackend::anthropic_credentials_available())
 		return 0;
 
 	if (!sp_term_isatty(0))
@@ -143,7 +143,7 @@ int model_io_offer_anthropic_login(void)
 	 * way through.
 	 */
 
-	done = sp_proc_run(sp_strv_of(ant, "auth", "login", NULL), NULL);
+	done = sp_proc_run(Strv::of(ant, "auth", "login", NULL), NULL);
 
 	if (!done) {
 		char *reason;
@@ -158,7 +158,7 @@ int model_io_offer_anthropic_login(void)
 				    "could not run `ant auth login`: %s", reason);
 	}
 
-	if (!model_backend_anthropic_credentials_available())
+	if (!ModelBackend::anthropic_credentials_available())
 		return SP_RAISE_INT(&ModelBackendConfigurationError,
 				    "sign-in did not complete — check `ant auth status`");
 
@@ -179,15 +179,15 @@ int model_io_offer_anthropic_login(void)
  * @exception ReplayConditionsError when a recording of the agent core states no conditions.
  */
 
-struct model_backend *model_io_create_model_backend(const struct sp_strv *argv,
+ModelBackend *model_io_create_model_backend(const Strv *argv,
 						    const char **provider)
 {
 	struct openai_compatible_backend_opts openai_opts = { 0 };
 	struct anthropic_backend_opts anthropic_opts = { 0 };
-	struct openai_compatible_backend *compatible;
+	OpenaiCompatibleBackend *compatible;
 	struct openai_client_opts client_opts = { 0 };
-	struct anthropic_backend *anthropic;
-	struct openai_client *client;
+	AnthropicBackend *anthropic;
+	OpenaiClient *client;
 	const char *model;
 
 	if (model_io_model_provider_from_argv(argv, provider, &model) < 0)
@@ -206,13 +206,13 @@ struct model_backend *model_io_create_model_backend(const struct sp_strv *argv,
 	 */
 
 	if (!sp_empty(sp_strip(sp_env_get(SESSION_REPLAY_REPLAY_ENV, "")))) {
-		struct model_backend *backend = session_replay_wrap(NULL, false);
-		struct replay_backend *replay;
+		ModelBackend *backend = session_replay_wrap(NULL, false);
+		ReplayBackend *replay;
 
 		if (!backend)
 			return NULL;
 
-		replay = replay_backend_cast(backend);
+		replay = ReplayBackend::cast(backend);
 
 		if (replay) {
 			bool stated = spv_truthy(replay->conditions);
@@ -224,7 +224,7 @@ struct model_backend *model_io_create_model_backend(const struct sp_strv *argv,
 			}
 
 			if (stated)
-				replay_backend_apply_runtime_conditions(replay);
+				replay->apply_runtime_conditions();
 		}
 
 		return backend;
@@ -235,17 +235,17 @@ struct model_backend *model_io_create_model_backend(const struct sp_strv *argv,
 			return NULL;
 
 		anthropic_opts.model = !sp_empty(model) ? model : "claude-sonnet-5";
-		anthropic = anthropic_backend_new(NULL, &anthropic_opts);
+		anthropic = AnthropicBackend::create(NULL, &anthropic_opts);
 
 		if (!anthropic)
 			return NULL;
 
-		return session_replay_wrap(anthropic_backend_as_model_backend(anthropic), false);
+		return session_replay_wrap(AnthropicBackend::as_model_backend(anthropic), false);
 	}
 
 	client_opts.base_url = chat_settings_llama_server_url();
 	client_opts.api_key = "not-needed";
-	client = openai_client_new(&client_opts);
+	client = OpenaiClient::create(&client_opts);
 
 	if (!client)
 		return NULL;
@@ -256,7 +256,7 @@ struct model_backend *model_io_create_model_backend(const struct sp_strv *argv,
 	if (!compatible)
 		return NULL;
 
-	return session_replay_wrap(openai_compatible_backend_as_model_backend(compatible), false);
+	return session_replay_wrap(OpenaiCompatibleBackend::as_model_backend(compatible), false);
 }
 
 /**
@@ -391,8 +391,8 @@ void model_io_set_ctx_source(const char *source)
 
 static sp_val *fetch_json(const char *url, double timeout)
 {
-	struct sp_http_req *req = sp_http_req_new("GET", url);
-	struct sp_http_resp *resp;
+	HttpReq *req = HttpReq::create("GET", url);
+	HttpResp *resp;
 
 	req->connect_timeout = timeout;
 	req->read_timeout = timeout;
@@ -507,11 +507,11 @@ static sp_val *pick_models(const sp_val *data)
 int64_t model_io_served_context_window(const char *api_base, double timeout, const char **where)
 {
 	static const char *const paths[] = { "/props", "/v1/models" };
-	struct sp_strv *failures = sp_strv_new();
+	Strv *failures = Strv::create();
 	char *root;
 	size_t i;
 
-	root = sp_re_sub_p("/v1/?$", 0, "", sp_rstrip_chars(api_base ? api_base : "", "/"), 0);
+	root = Re::sub_p("/v1/?$", 0, "", sp_rstrip_chars(api_base ? api_base : "", "/"), 0);
 
 	if (!root) {
 		*where = sp_fmt("%s: %s", paths[0], sp_err_type()->name);
@@ -534,7 +534,7 @@ int64_t model_io_served_context_window(const char *api_base, double timeout, con
 				return 0;
 			}
 
-			sp_strv_push(failures, sp_fmt("%s: %s", paths[i], failure_name()));
+			failures->push(sp_fmt("%s: %s", paths[i], failure_name()));
 			sp_err_clear();
 			continue;
 		}
@@ -545,7 +545,7 @@ int64_t model_io_served_context_window(const char *api_base, double timeout, con
 			return spv_as_int(value, 0);
 		}
 
-		sp_strv_push(failures, sp_fmt("%s: no window stated", paths[i]));
+		failures->push(sp_fmt("%s: no window stated", paths[i]));
 	}
 
 	*where = sp_join("; ", failures);
@@ -780,30 +780,30 @@ sp_val *model_io_enforce_ctx_budget(const sp_val *messages, int64_t max_out)
  * The persisted text history is kept unchanged.
  *
  * @param history  A list of {"role", "content"} dicts.
- * @return A vector of struct conversation_message *; NULL with a pending error.
+ * @return A vector of ConversationMessage *; NULL with a pending error.
  */
 
-struct sp_vec *model_io_canonical_history(const sp_val *history)
+Vec *model_io_canonical_history(const sp_val *history)
 {
-	struct sp_vec *messages = sp_vec_new();
+	Vec *messages = Vec::create();
 	size_t i;
 
 	for (i = 0; i < spv_len(history); i++) {
 		const sp_val *message = spv_at(history, (int64_t)i);
 		const sp_val *role = spv_get(message, "role");
-		struct conversation_message *item;
+		ConversationMessage *item;
 
 		if (!role)
-			return static_cast<struct sp_vec*>(sp_raise(&KeyError, "'role'"));
+			return static_cast<Vec*>(sp_raise(&KeyError, "'role'"));
 
-		item = conversation_message_of(
+		item = ConversationMessage::of(
 			spv_str_or(role, ""), NULL,
-			text_block_new(spv_str_or(spv_get(message, "content"), "")), NULL);
+			TextBlock::create(spv_str_or(spv_get(message, "content"), "")), NULL);
 
 		if (!item)
 			return NULL;
 
-		sp_vec_push(messages, item);
+		messages->push(item);
 	}
 
 	return messages;
@@ -816,8 +816,8 @@ struct sp_vec *model_io_canonical_history(const sp_val *history)
 struct pending_call {
 	sp_val *index;     /**< The delta's index, as the server sent it. */
 	const char *id;    /**< NULL until a delta names it. */
-	struct sp_buf *name;
-	struct sp_buf *args;
+	Buf *name;
+	Buf *args;
 };
 
 /**
@@ -825,9 +825,9 @@ struct pending_call {
  */
 
 struct chat_stream {
-	struct spinner *spinner;
-	struct sp_buf *content;
-	struct sp_vec *calls; /**< Of struct pending_call *, in order of first sight. */
+	Spinner *spinner;
+	Buf *content;
+	Vec *calls; /**< Of struct pending_call *, in order of first sight. */
 	int64_t ntok;
 	char *last_line;
 	int64_t consec_repeats;
@@ -855,9 +855,9 @@ static struct pending_call *pending_call_for(struct chat_stream *stream, const s
 
 	call = SP_NEW(struct pending_call);
 	call->index = spv_copy(index);
-	call->name = sp_buf_new();
-	call->args = sp_buf_new();
-	sp_vec_push(stream->calls, call);
+	call->name = Buf::create();
+	call->args = Buf::create();
+	stream->calls->push(call);
 
 	return call;
 }
@@ -875,7 +875,7 @@ static struct pending_call *pending_call_for(struct chat_stream *stream, const s
 
 static bool repetition_loop(struct chat_stream *stream)
 {
-	struct sp_strv *parts = sp_rsplit_n(sp_rstrip(sp_buf_str(stream->content)), "\n", 1);
+	Strv *parts = sp_rsplit_n(sp_rstrip(stream->content->str()), "\n", 1);
 	char *line = sp_strip(parts->items[parts->len - 1]);
 
 	if (sp_cplen(line) <= 20)
@@ -917,11 +917,11 @@ static int on_chunk(void *ctx, sp_val *chunk)
 	text = spv_get(d, "content");
 
 	if (spv_truthy(text)) {
-		sp_buf_add(stream->content, spv_as_str(text));
+		stream->content->add(spv_as_str(text));
 		stream->ntok++;
 
 		if (sp_contains(spv_as_str(text), "\n") && repetition_loop(stream)) {
-			sp_buf_add(stream->content, "\n\n(repetition loop detected — "
+			stream->content->add("\n\n(repetition loop detected — "
 						    "response truncated)");
 
 			return 1;
@@ -945,10 +945,10 @@ static int on_chunk(void *ctx, sp_val *chunk)
 				const sp_val *arguments = spv_get(function, "arguments");
 
 				if (spv_truthy(name))
-					sp_buf_add(e->name, spv_as_str(name));
+					e->name->add(spv_as_str(name));
 
 				if (spv_truthy(arguments))
-					sp_buf_add(e->args, spv_as_str(arguments));
+					e->args->add(spv_as_str(arguments));
 			}
 		}
 
@@ -1009,8 +1009,8 @@ static int pause_for(double seconds)
  * @exception APIStatusError for any other error status of the server.
  */
 
-int model_io_chat_once(struct openai_client *client, const sp_val *messages, bool use_tools,
-		       struct spinner *spinner, char **text, sp_val **calls)
+int model_io_chat_once(OpenaiClient *client, const sp_val *messages, bool use_tools,
+		       Spinner *spinner, char **text, sp_val **calls)
 {
 	struct chat_stream stream = { 0 };
 	int64_t tool_parse_retries = 0;
@@ -1068,8 +1068,8 @@ int model_io_chat_once(struct openai_client *client, const sp_val *messages, boo
 		spv_set(request, "tools", tool_routing_tools());
 
 	stream.spinner = spinner;
-	stream.content = sp_buf_new();
-	stream.calls = sp_vec_new();
+	stream.content = Buf::create();
+	stream.calls = Vec::create();
 
 	/* About ten minutes at most, five seconds between tries. */
 
@@ -1078,7 +1078,7 @@ int model_io_chat_once(struct openai_client *client, const sp_val *messages, boo
 		int64_t status;
 		char *message;
 
-		if (openai_client_chat_completions_stream(client, request, on_chunk, &stream,
+		if (client->chat_completions_stream(request, on_chunk, &stream,
 							  &opened) == 0) {
 			streamed = true;
 			break;
@@ -1088,7 +1088,7 @@ int model_io_chat_once(struct openai_client *client, const sp_val *messages, boo
 			return -1;
 
 		if (sp_err_is(&APIStatusError)) {
-			status = openai_client_err_status_code();
+			status = OpenaiClient::err_status_code();
 			message = sp_lower(sp_err_msg());
 
 			if (status == 503 && sp_contains(message, "loading")) {
@@ -1157,7 +1157,7 @@ int model_io_chat_once(struct openai_client *client, const sp_val *messages, boo
 		return SP_RAISE_INT(&RuntimeError, "llama-server never became ready (still loading "
 						   "after ~10 min) — check llama-server.log");
 
-	sp_vec_sort(stream.calls, compare_calls, NULL);
+	stream.calls->sort(compare_calls, NULL);
 	*calls = spv_list();
 
 	for (i = 0; i < stream.calls->len; i++) {
@@ -1165,11 +1165,11 @@ int model_io_chat_once(struct openai_client *client, const sp_val *messages, boo
 		const char *id = !sp_empty(e->id) ? e->id : sp_fmt("call_%s", spv_to_str(e->index));
 
 		spv_append(*calls, spv_dict_of("id", spv_str(id), "name",
-					       spv_str(sp_buf_str(e->name)), "arguments",
-					       spv_str(sp_buf_str(e->args)), NULL));
+					       spv_str(e->name->str()), "arguments",
+					       spv_str(e->args->str()), NULL));
 	}
 
-	*text = sp_strdup(sp_buf_str(stream.content));
+	*text = sp_strdup(stream.content->str());
 
 	return 0;
 }

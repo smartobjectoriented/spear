@@ -214,7 +214,7 @@ static bool scheme_is_lettered(void)
  *            or fails.
  */
 
-static char *run(const struct sp_strv *command)
+static char *run(const Strv *command)
 {
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *completed;
@@ -239,7 +239,7 @@ static char *run(const struct sp_strv *command)
 
 	if (completed->returncode != 0) {
 		const char *err = completed->err ? completed->err : "";
-		struct sp_strv *detail = sp_splitlines(sp_strip(err), false);
+		Strv *detail = sp_splitlines(sp_strip(err), false);
 
 		return static_cast<char*>(sp_raise(&StandardIngestionError, "malformed or unsupported PDF: %s",
 				detail->len ? sp_cpslice(detail->items[detail->len - 1], 0, 240)
@@ -266,49 +266,49 @@ static char *run(const struct sp_strv *command)
  *            unknown or no page holds text.
  */
 
-int standard_ingest_extract_pdf_pages(const char *path, struct sp_strv **pages_out,
-				      struct sp_strv **warnings_out)
+int standard_ingest_extract_pdf_pages(const char *path, Strv **pages_out,
+				      Strv **warnings_out)
 {
 	char *source = sp_path_expanduser(path);
 	char *info, *text;
-	struct sp_match *match;
+	Match *match;
 	int64_t page_count = 0;
-	struct sp_strv *pages, *warnings = sp_strv_new();
+	Strv *pages, *warnings = Strv::create();
 	bool any = false;
 
 	if (!sp_fs_is_file(source) || sp_fs_is_link(source))
 		return SP_RAISE_INT(&StandardIngestionError,
 				    "PDF path must name a regular local file");
 
-	info = run(sp_strv_of("pdfinfo", source, NULL));
+	info = run(Strv::of("pdfinfo", source, NULL));
 	if (!info)
 		return -1;
 
-	match = sp_re_search_p("^Pages:\\s+(\\d+)\\s*$", SP_RE_M, info);
-	if (!match || !sp_parse_int(sp_match_group(match, 1), &page_count) || page_count < 1)
+	match = Re::search_p("^Pages:\\s+(\\d+)\\s*$", SP_RE_M, info);
+	if (!match || !sp_parse_int(Match::group(match, 1), &page_count) || page_count < 1)
 		return SP_RAISE_INT(&StandardIngestionError, "PDF page count is unavailable");
 
-	text = run(sp_strv_of("pdftotext", "-layout", "-enc", "UTF-8", source, "-", NULL));
+	text = run(Strv::of("pdftotext", "-layout", "-enc", "UTF-8", source, "-", NULL));
 	if (!text)
 		return -1;
 
 	pages = sp_split(text, "\f");
 	if (pages->len && sp_empty(sp_strip(pages->items[pages->len - 1])))
-		sp_strv_pop(pages, -1);
+		pages->pop(-1);
 
 	if ((int64_t)pages->len < page_count) {
 		while ((int64_t)pages->len < page_count)
-			sp_strv_push(pages, "");
-		sp_strv_push(warnings,
+			pages->push("");
+		warnings->push(
 			     "extractor returned fewer page boundaries than PDF metadata");
 	} else if ((int64_t)pages->len > page_count) {
-		pages = sp_strv_slice(pages, 0, page_count);
-		sp_strv_push(warnings, "extractor returned extra page boundaries; extras ignored");
+		pages = Strv::slice(pages, 0, page_count);
+		warnings->push("extractor returned extra page boundaries; extras ignored");
 	}
 
 	for (size_t i = 0; i < pages->len; i++) {
 		if (sp_empty(sp_strip(pages->items[i])))
-			sp_strv_push(warnings,
+			warnings->push(
 				     sp_fmt("page %zu yielded no extractable text", i + 1));
 		else
 			any = true;
@@ -348,7 +348,7 @@ static struct clause clause_parts(const char *number)
 {
 	struct clause out = { 0 };
 	int64_t letter = 0;
-	struct sp_strv *parts;
+	Strv *parts;
 	const char *component;
 
 	if (!number)
@@ -368,7 +368,7 @@ static struct clause clause_parts(const char *number)
 
 	component = letter ? LETTERED_COMPONENT : CLAUSE_COMPONENT;
 	for (size_t i = 0; i < parts->len; i++) {
-		if (!sp_re_fullmatch_p(component, 0, parts->items[i]))
+		if (!Re::fullmatch_p(component, 0, parts->items[i]))
 			return out;
 	}
 
@@ -473,23 +473,23 @@ struct line {
  * @brief Splits every page into its non-blank lines, with their spacing.
  *
  * @param pages  Text of each page.
- * @return One struct sp_vec * of struct line * per page.
+ * @return One Vec * of struct line * per page.
  */
 
-static struct sp_vec *page_lines_of(const struct sp_strv *pages)
+static Vec *page_lines_of(const Strv *pages)
 {
-	struct sp_vec *result = sp_vec_new();
+	Vec *result = Vec::create();
 
 	for (size_t number = 0; number < pages->len; number++) {
-		struct sp_strv *raw = sp_splitlines(pages->items[number], false);
-		struct sp_strv *stripped = sp_strv_new();
-		struct sp_vec *lines = sp_vec_new();
+		Strv *raw = sp_splitlines(pages->items[number], false);
+		Strv *stripped = Strv::create();
+		Vec *lines = Vec::create();
 		size_t total = 0, ordinal = 0;
 
 		for (size_t i = 0; i < raw->len; i++) {
 			char *s = sp_strip(raw->items[i]);
 
-			sp_strv_push(stripped, s);
+			stripped->push(s);
 			if (*s)
 				total++;
 		}
@@ -510,10 +510,10 @@ static struct sp_vec *page_lines_of(const struct sp_strv *pages)
 			line->blank_before = index ? blank : ISOLATED_GAP;
 			line->ordinal = (int64_t)ordinal++;
 			line->total = (int64_t)total;
-			sp_vec_push(lines, line);
+			lines->push(line);
 		}
 
-		sp_vec_push(result, lines);
+		result->push(lines);
 	}
 
 	return result;
@@ -526,20 +526,20 @@ static struct sp_vec *page_lines_of(const struct sp_strv *pages)
  * @return The limit, in characters.
  */
 
-static int64_t heading_gap_limit(const struct sp_vec *page_lines)
+static int64_t heading_gap_limit(const Vec *page_lines)
 {
 	size_t n = 0, k = 0, index;
 	int64_t *lengths, width;
 
 	for (size_t p = 0; p < page_lines->len; p++)
-		n += ((struct sp_vec *)page_lines->items[p])->len;
+		n += ((Vec *)page_lines->items[p])->len;
 
 	if (n == 0)
 		return HEADING_GAP_FLOOR;
 
 	lengths = SP_NEW_N(int64_t, n);
 	for (size_t p = 0; p < page_lines->len; p++) {
-		const struct sp_vec *lines = static_cast<const struct sp_vec*>(page_lines->items[p]);
+		const Vec *lines = static_cast<const Vec*>(page_lines->items[p]);
 
 		for (size_t i = 0; i < lines->len; i++)
 			lengths[k++] = (int64_t)sp_cplen(((struct line *)lines->items[i])->text);
@@ -576,7 +576,7 @@ static int64_t heading_gap_limit(const struct sp_vec *page_lines)
 
 static char *signature(const char *text)
 {
-	return sp_re_sub_p(DIGITS, 0, "#", sp_join(" ", sp_split(text, NULL)), 0);
+	return Re::sub_p(DIGITS, 0, "#", sp_join(" ", sp_split(text, NULL)), 0);
 }
 
 /**
@@ -586,12 +586,12 @@ static char *signature(const char *text)
  * @return The signatures of page furniture.
  */
 
-static struct sp_set *furniture_signatures(const struct sp_vec *page_lines)
+static Set *furniture_signatures(const Vec *page_lines)
 {
 	size_t page_count = page_lines->len;
-	struct sp_map *pages_seen = sp_map_new();	/* signature -> struct sp_set * of pages */
-	struct sp_map *occurrences = sp_map_new();	/* signature -> int64_t * */
-	struct sp_set *found = sp_set_new();
+	Map *pages_seen = Map::create();	/* signature -> Set * of pages */
+	Map *occurrences = Map::create();	/* signature -> int64_t * */
+	Set *found = Set::create();
 	double threshold;
 	const char *key;
 	void *value;
@@ -602,7 +602,7 @@ static struct sp_set *furniture_signatures(const struct sp_vec *page_lines)
 	threshold = fmax(FURNITURE_MIN_PAGES, ceil(FURNITURE_PAGE_SHARE * (double)page_count));
 
 	for (size_t p = 0; p < page_lines->len; p++) {
-		const struct sp_vec *lines = static_cast<const struct sp_vec*>(page_lines->items[p]);
+		const Vec *lines = static_cast<const Vec*>(page_lines->items[p]);
 
 		for (size_t i = 0; i < lines->len; i++) {
 			const struct line *line = static_cast<const struct line*>(lines->items[i]);
@@ -613,20 +613,20 @@ static struct sp_set *furniture_signatures(const struct sp_vec *page_lines)
 				continue;
 
 			sig = signature(line->text);
-			sp_set_add(static_cast<struct sp_set*>(sp_map_setdefault(pages_seen, sig, sp_set_new())),
+			Set::add(static_cast<Set*>(pages_seen->setdefault(sig, Set::create())),
 				   sp_int_str(line->page));
-			count = static_cast<int64_t*>(sp_map_setdefault(occurrences, sig, SP_NEW(int64_t)));
+			count = static_cast<int64_t*>(occurrences->setdefault(sig, SP_NEW(int64_t)));
 			(*count)++;
 		}
 	}
 
 	SP_MAP_FOREACH(pages_seen, key, value) {
-		size_t seen = sp_set_len(static_cast<const struct sp_set*>(value));
-		int64_t count = *(int64_t *)sp_map_get(occurrences, key);
+		size_t seen = Set::len(static_cast<const Set*>(value));
+		int64_t count = *(int64_t *)occurrences->get(key);
 
 		if ((double)seen >= threshold &&
 		    (double)count <= FURNITURE_MAX_PER_PAGE * (double)seen)
-			sp_set_add(found, key);
+			Set::add(found, key);
 	}
 
 	return found;
@@ -641,7 +641,7 @@ static struct sp_set *furniture_signatures(const struct sp_vec *page_lines)
 
 static bool is_page_target(const char *text)
 {
-	return sp_re_search_p(PAGE_TARGET, 0, text) != NULL;
+	return Re::search_p(PAGE_TARGET, 0, text) != NULL;
 }
 
 /** What the front-matter pass measured on one page. */
@@ -661,7 +661,7 @@ struct page_entry {
  * @return One flag per page number, index 0 unused.
  */
 
-static bool *front_matter_pages(const struct sp_vec *page_lines, const struct sp_set *furniture)
+static bool *front_matter_pages(const Vec *page_lines, const Set *furniture)
 {
 	size_t n = page_lines->len;
 	struct page_entry *entries = SP_NEW_N(struct page_entry, n + 2);
@@ -669,16 +669,16 @@ static bool *front_matter_pages(const struct sp_vec *page_lines, const struct sp
 	bool *seed = SP_NEW_N(bool, n + 2);
 
 	for (size_t p = 0; p < n; p++) {
-		const struct sp_vec *lines = static_cast<const struct sp_vec*>(page_lines->items[p]);
-		struct sp_vec *body = sp_vec_new();
+		const Vec *lines = static_cast<const Vec*>(page_lines->items[p]);
+		Vec *body = Vec::create();
 		struct page_entry *entry;
 		int64_t page;
 
 		for (size_t i = 0; i < lines->len; i++) {
 			const struct line *line = static_cast<const struct line*>(lines->items[i]);
 
-			if (!sp_set_has(furniture, signature(line->text)))
-				sp_vec_push(body, (void *)line);
+			if (!Set::has(furniture, signature(line->text)))
+				body->push((void *)line);
 		}
 
 		if (!body->len)
@@ -695,7 +695,7 @@ static bool *front_matter_pages(const struct sp_vec *page_lines, const struct sp
 			if (is_page_target(line->text))
 				entry->targets++;
 
-			if (i < 3 && sp_re_match_p(FRONT_MATTER_TITLE, SP_RE_I, line->text))
+			if (i < 3 && Re::match_p(FRONT_MATTER_TITLE, SP_RE_I, line->text))
 				entry->titled = true;
 		}
 		entry->total = (int64_t)body->len;
@@ -739,7 +739,7 @@ static bool *front_matter_pages(const struct sp_vec *page_lines, const struct sp
 
 struct block {
 	int64_t page;
-	struct sp_vec *lines;	/**< struct line * */
+	Vec *lines;	/**< struct line * */
 	int64_t blank_before;
 	bool is_furniture;
 	bool after_annex;
@@ -747,7 +747,7 @@ struct block {
 	int64_t cells;
 	enum standard_layout_kind layout_kind;
 	const char *section;	/**< NULL when the block opens no clause */
-	struct sp_strv *warnings;
+	Strv *warnings;
 };
 
 /**
@@ -760,7 +760,7 @@ struct block {
  * @return The block, not yet finished.
  */
 
-static struct block *block_new(int64_t page, struct sp_vec *lines, int64_t blank_before,
+static struct block *block_new(int64_t page, Vec *lines, int64_t blank_before,
 			       bool is_furniture)
 {
 	struct block *self = SP_NEW(struct block);
@@ -772,7 +772,7 @@ static struct block *block_new(int64_t page, struct sp_vec *lines, int64_t blank
 	self->text = "";
 	self->cells = 1;
 	self->layout_kind = STANDARD_LAYOUT_KIND_PROSE;
-	self->warnings = sp_strv_new();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -786,14 +786,14 @@ static struct block *block_new(int64_t page, struct sp_vec *lines, int64_t blank
 
 static struct block *block_finish(struct block *self)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 
 	self->cells = 0;
 	for (size_t i = 0; i < self->lines->len; i++) {
 		const struct line *line = static_cast<const struct line*>(self->lines->items[i]);
-		int64_t cells = (int64_t)sp_re_split_p(COLUMN_GAP, 0, line->text, 0)->len;
+		int64_t cells = (int64_t)Re::split_p(COLUMN_GAP, 0, line->text, 0)->len;
 
-		sp_strv_push(parts, line->text);
+		parts->push(line->text);
 		if (cells > self->cells)
 			self->cells = cells;
 	}
@@ -814,7 +814,7 @@ static struct block *block_finish(struct block *self)
 
 static struct block *block_slice(const struct block *self, int64_t start, int64_t stop)
 {
-	struct block *part = block_new(self->page, sp_vec_slice(self->lines, start, stop),
+	struct block *part = block_new(self->page, Vec::slice(self->lines, start, stop),
 				       start == 0 ? self->blank_before : 0, self->is_furniture);
 
 	part->after_annex = self->after_annex;
@@ -833,39 +833,39 @@ static struct block *block_slice(const struct block *self, int64_t start, int64_
  * @return The blocks (struct block *).
  */
 
-static struct sp_vec *blocks_of(const struct sp_vec *lines, const struct sp_set *furniture,
-				const struct sp_set *running)
+static Vec *blocks_of(const Vec *lines, const Set *furniture,
+				const Set *running)
 {
-	struct sp_vec *result = sp_vec_new();
+	Vec *result = Vec::create();
 	struct block *current = NULL;
 
 	for (size_t i = 0; i < lines->len; i++) {
 		struct line *line = static_cast<struct line*>(lines->items[i]);
-		bool is_furniture = sp_set_has(furniture, signature(line->text)) ||
-				    sp_set_has(running, sp_fmt("%lld:%lld", (long long)line->page,
+		bool is_furniture = Set::has(furniture, signature(line->text)) ||
+				    Set::has(running, sp_fmt("%lld:%lld", (long long)line->page,
 							       (long long)line->ordinal));
 		bool opens = line->blank_before > 0 || is_furniture ||
 			     (current && current->is_furniture) ||
-			     sp_re_match_p(numbered(), 0, line->text) ||
-			     sp_re_match_p(TABLE_RE, SP_RE_I, line->text) ||
-			     sp_re_match_p(FIGURE_RE, SP_RE_I, line->text) ||
-			     sp_re_match_p(STANDARD_INGEST_ANNEX, SP_RE_I, line->text);
+			     Re::match_p(numbered(), 0, line->text) ||
+			     Re::match_p(TABLE_RE, SP_RE_I, line->text) ||
+			     Re::match_p(FIGURE_RE, SP_RE_I, line->text) ||
+			     Re::match_p(STANDARD_INGEST_ANNEX, SP_RE_I, line->text);
 
 		if (!current || opens) {
-			struct sp_vec *own = sp_vec_new();
+			Vec *own = Vec::create();
 
 			if (current)
-				sp_vec_push(result, block_finish(current));
+				result->push(block_finish(current));
 
-			sp_vec_push(own, line);
+			own->push(line);
 			current = block_new(line->page, own, line->blank_before, is_furniture);
 		} else {
-			sp_vec_push(current->lines, line);
+			current->lines->push(line);
 		}
 	}
 
 	if (current)
-		sp_vec_push(result, block_finish(current));
+		result->push(block_finish(current));
 
 	return result;
 }
@@ -903,7 +903,7 @@ static bool ends_with_any(const char *text, const char *chars)
 
 static bool heading_layout_evidence(const struct block *block, const struct block *neighbour)
 {
-	const char *title = sp_match_group(sp_re_match_p(numbered(), 0, block->text), 2);
+	const char *title = Match::group(Re::match_p(numbered(), 0, block->text), 2);
 	char *first = sp_cpslice(title ? title : "", 0, 1);
 
 	return block->blank_before > 0 && block->lines->len == 1 &&
@@ -924,7 +924,7 @@ static bool annex_heading(const struct block *block)
 {
 	return block->blank_before > 0 && block->cells <= 2 &&
 	       sp_cplen(block->text) <= MAX_HEADING_CHARS &&
-	       !sp_re_search_p(DOT_LEADER, 0, block->text);
+	       !Re::search_p(DOT_LEADER, 0, block->text);
 }
 
 /**
@@ -937,13 +937,13 @@ static bool annex_heading(const struct block *block)
 static int64_t title_gap(const char *text)
 {
 	char *stripped = sp_strip(text);
-	struct sp_match *match = sp_re_match_p(numbered(), 0, stripped);
+	Match *match = Re::match_p(numbered(), 0, stripped);
 
 	if (!match)
 		return 1000000;
 
-	return (int64_t)sp_cplen(sp_slice(stripped, 0, sp_match_start(match, 2))) -
-	       (int64_t)sp_cplen(sp_match_group(match, 1));
+	return (int64_t)sp_cplen(sp_slice(stripped, 0, Match::start(match, 2))) -
+	       (int64_t)sp_cplen(Match::group(match, 1));
 }
 
 /**
@@ -962,13 +962,13 @@ static bool classify_heading(struct block *block, const struct clause *previous,
 			     const struct block *neighbour, int64_t gap_limit,
 			     const char **number, struct clause *parts)
 {
-	struct sp_match *match = sp_re_match_p(numbered(), 0, block->text);
+	Match *match = Re::match_p(numbered(), 0, block->text);
 	struct clause found;
 
 	if (!match)
 		return false;
 
-	*number = sp_match_group(match, 1);
+	*number = Match::group(match, 1);
 	found = clause_parts(*number);
 	if (found.n == 0)
 		return false;
@@ -982,7 +982,7 @@ static bool classify_heading(struct block *block, const struct clause *previous,
 	if (scheme_is_lettered() && found.n < 2)
 		return false;
 
-	if (block->cells >= 3 || sp_re_search_p(DOT_LEADER, 0, block->text))
+	if (block->cells >= 3 || Re::search_p(DOT_LEADER, 0, block->text))
 		return false;
 
 	/* The title sits under a column header rather than beside its number. */
@@ -1004,7 +1004,7 @@ static bool classify_heading(struct block *block, const struct clause *previous,
 		return false;
 
 	if (heading_layout_evidence(block, neighbour)) {
-		sp_strv_push(block->warnings, RESYNC);
+		block->warnings->push(RESYNC);
 		*parts = found;
 		return true;
 	}
@@ -1022,14 +1022,14 @@ static bool classify_heading(struct block *block, const struct clause *previous,
 
 static const char *contents_target(const char *text, int64_t *page)
 {
-	struct sp_match *match = sp_re_match_p(CONTENTS_TARGET, 0, text);
+	Match *match = Re::match_p(CONTENTS_TARGET, 0, text);
 
-	if (!match || clause_parts(sp_match_group(match, 1)).n == 0)
+	if (!match || clause_parts(Match::group(match, 1)).n == 0)
 		return NULL;
 
-	*page = sp_to_int(sp_match_group(match, 2));
+	*page = sp_to_int(Match::group(match, 2));
 
-	return sp_match_group(match, 1);
+	return Match::group(match, 1);
 }
 
 /**
@@ -1091,26 +1091,26 @@ static void tally(int64_t *keys, int64_t *counts, size_t *n, int64_t value)
  * @return false when no singly claimed heading is in the contents.
  */
 
-static bool printed_page_offset(const struct sp_vec *headings, const struct sp_map *targets,
+static bool printed_page_offset(const Vec *headings, const Map *targets,
 				int64_t *offset)
 {
-	struct sp_map *claims = sp_map_new();	/* section -> int64_t * */
+	Map *claims = Map::create();	/* section -> int64_t * */
 	int64_t *keys = SP_NEW_N(int64_t, headings->len + 1);
 	int64_t *counts = SP_NEW_N(int64_t, headings->len + 1);
 	size_t n = 0;
 
 	for (size_t i = 0; i < headings->len; i++) {
 		const struct block *block = static_cast<const struct block*>(headings->items[i]);
-		int64_t *count = static_cast<int64_t*>(sp_map_setdefault(claims, block->section, SP_NEW(int64_t)));
+		int64_t *count = static_cast<int64_t*>(claims->setdefault(block->section, SP_NEW(int64_t)));
 
 		(*count)++;
 	}
 
 	for (size_t i = 0; i < headings->len; i++) {
 		const struct block *block = static_cast<const struct block*>(headings->items[i]);
-		int64_t *target = static_cast<int64_t*>(sp_map_get(targets, block->section));
+		int64_t *target = static_cast<int64_t*>(targets->get(block->section));
 
-		if (*(int64_t *)sp_map_get(claims, block->section) == 1 && target)
+		if (*(int64_t *)claims->get(block->section) == 1 && target)
 			tally(keys, counts, &n, block->page - *target);
 	}
 
@@ -1162,23 +1162,23 @@ struct claim {
  * @param targets   Clause -> printed page (int64_t *) from the contents table.
  */
 
-static void drop_reopened_clauses(const struct sp_vec *headings, const struct sp_map *targets)
+static void drop_reopened_clauses(const Vec *headings, const Map *targets)
 {
 	int64_t offset = 0;
 	bool have_offset = printed_page_offset(headings, targets, &offset);
-	struct sp_map *claimed = sp_map_new();	/* section -> struct claim * */
+	Map *claimed = Map::create();	/* section -> struct claim * */
 
 	for (size_t order = 0; order < headings->len; order++) {
 		struct block *block = static_cast<struct block*>(headings->items[order]);
-		int64_t *target = static_cast<int64_t*>(sp_map_get(targets, block->section ? block->section : ""));
-		struct claim *held = static_cast<struct claim*>(sp_map_get(claimed, block->section));
+		int64_t *target = static_cast<int64_t*>(targets->get(block->section ? block->section : ""));
+		struct claim *held = static_cast<struct claim*>(claimed->get(block->section));
 		struct rank score;
 		struct block *loser;
 
 		score.v[0] = block->after_annex ? 1 : 0;
 		score.v[1] = (!target || !have_offset) ? 0
 						       : (block->page == *target + offset ? 0 : 1);
-		score.v[2] = sp_strv_contains(block->warnings, RESYNC) ? 1 : 0;
+		score.v[2] = block->warnings->contains(RESYNC) ? 1 : 0;
 		score.v[3] = title_gap(block->text);
 		score.v[4] = (int64_t)order;
 
@@ -1187,7 +1187,7 @@ static void drop_reopened_clauses(const struct sp_vec *headings, const struct sp
 
 			claim->block = block;
 			claim->score = score;
-			sp_map_set(claimed, block->section, claim);
+			claimed->set(block->section, claim);
 			continue;
 		}
 
@@ -1197,12 +1197,12 @@ static void drop_reopened_clauses(const struct sp_vec *headings, const struct sp
 
 			claim->block = block;
 			claim->score = score;
-			sp_map_set(claimed, block->section, claim);
+			claimed->set(block->section, claim);
 		}
 
 		loser->layout_kind = STANDARD_LAYOUT_KIND_PROSE;
 		loser->section = NULL;
-		sp_strv_push(loser->warnings, "clause number was already opened earlier");
+		loser->warnings->push("clause number was already opened earlier");
 	}
 }
 
@@ -1216,13 +1216,13 @@ static void drop_reopened_clauses(const struct sp_vec *headings, const struct sp
 
 static bool is_caption(const char *text, const char *reference)
 {
-	struct sp_match *match = sp_re_match_p(reference, SP_RE_I, text);
+	Match *match = Re::match_p(reference, SP_RE_I, text);
 	char *stripped;
 
 	if (!match)
 		return false;
 
-	if (sp_re_match_p(CAPTION_SEPARATOR, 0, text + sp_match_end(match, 0)))
+	if (Re::match_p(CAPTION_SEPARATOR, 0, text + Match::end(match, 0)))
 		return true;
 
 	stripped = sp_strip(text);
@@ -1239,7 +1239,7 @@ static bool is_caption(const char *text, const char *reference)
  * @param blocks  Blocks of one page (struct block *).
  */
 
-static void mark_columns(struct sp_vec *blocks)
+static void mark_columns(Vec *blocks)
 {
 	bool table_run = false;
 
@@ -1313,10 +1313,10 @@ static enum standard_modality modality_of(const char *text)
 		{ "\\bmust\\b", STANDARD_MODALITY_MUST },
 		{ "\\bmay\\b", STANDARD_MODALITY_MAY },
 	};
-	char *unquoted = sp_re_sub_p(QUOTED_SPAN, 0, " ", text, 0);
+	char *unquoted = Re::sub_p(QUOTED_SPAN, 0, " ", text, 0);
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(words); i++) {
-		if (sp_re_search_p(words[i].pattern, SP_RE_I, unquoted))
+		if (Re::search_p(words[i].pattern, SP_RE_I, unquoted))
 			return words[i].value;
 	}
 
@@ -1336,7 +1336,7 @@ static enum standard_content_type content_type_of(const char *text,
 						  enum standard_modality modality,
 						  bool *structured)
 {
-	struct sp_match *label;
+	Match *label;
 
 	*structured = false;
 	if (is_caption(text, TABLE_RE)) {
@@ -1351,11 +1351,11 @@ static enum standard_content_type content_type_of(const char *text,
 
 	/* The document says what this paragraph is; believe it over the keywords. */
 
-	label = sp_re_match_p(NORMATIVE_LABEL, SP_RE_I, text);
+	label = Re::match_p(NORMATIVE_LABEL, SP_RE_I, text);
 	if (label)
-		return label_content_type(sp_casefold(sp_match_group(label, 1)));
+		return label_content_type(sp_casefold(Match::group(label, 1)));
 
-	if (sp_re_search_p("\\bformula\\b|^\\s*equation\\s+", SP_RE_I, text)) {
+	if (Re::search_p("\\bformula\\b|^\\s*equation\\s+", SP_RE_I, text)) {
 		*structured = true;
 		return STANDARD_CONTENT_TYPE_FORMULA;
 	}
@@ -1366,14 +1366,14 @@ static enum standard_content_type content_type_of(const char *text,
 	if (modality == STANDARD_MODALITY_SHOULD)
 		return STANDARD_CONTENT_TYPE_RECOMMENDATION;
 
-	if (sp_re_search_p(DEFINED_AS, SP_RE_I, text) ||
-	    sp_re_search_p(DEFINITION_TERM, SP_RE_I, text))
+	if (Re::search_p(DEFINED_AS, SP_RE_I, text) ||
+	    Re::search_p(DEFINITION_TERM, SP_RE_I, text))
 		return STANDARD_CONTENT_TYPE_DEFINITION;
 
-	if (sp_re_search_p("\\bexample\\b", SP_RE_I, text))
+	if (Re::search_p("\\bexample\\b", SP_RE_I, text))
 		return STANDARD_CONTENT_TYPE_EXAMPLE;
 
-	if (sp_re_search_p("\\binformative\\b", SP_RE_I, text))
+	if (Re::search_p("\\binformative\\b", SP_RE_I, text))
 		return STANDARD_CONTENT_TYPE_INFORMATIVE;
 
 	return STANDARD_CONTENT_TYPE_UNKNOWN;
@@ -1386,19 +1386,19 @@ static enum standard_content_type content_type_of(const char *text,
  * @return LETTERED or STANDARD_INGEST_NUMBERED.
  */
 
-static const char *numbering_scheme(const struct sp_vec *page_lines)
+static const char *numbering_scheme(const Vec *page_lines)
 {
 	int64_t lettered = 0, digits = 0;
 
 	for (size_t p = 0; p < page_lines->len; p++) {
-		const struct sp_vec *lines = static_cast<const struct sp_vec*>(page_lines->items[p]);
+		const Vec *lines = static_cast<const Vec*>(page_lines->items[p]);
 
 		for (size_t i = 0; i < lines->len; i++) {
 			const char *text = ((struct line *)lines->items[i])->text;
 
-			if (sp_re_match_p(LETTERED_HEADING, 0, text))
+			if (Re::match_p(LETTERED_HEADING, 0, text))
 				lettered++;
-			else if (sp_re_match_p(DIGITS_HEADING, 0, text))
+			else if (Re::match_p(DIGITS_HEADING, 0, text))
 				digits++;
 		}
 	}
@@ -1417,21 +1417,21 @@ static const char *numbering_scheme(const struct sp_vec *page_lines)
  * @return "page:ordinal" of each.
  */
 
-static struct sp_set *running_headers(const struct sp_vec *page_lines)
+static Set *running_headers(const Vec *page_lines)
 {
-	struct sp_set *found = sp_set_new();
+	Set *found = Set::create();
 
 	for (size_t p = 0; p < page_lines->len; p++) {
-		const struct sp_vec *lines = static_cast<const struct sp_vec*>(page_lines->items[p]);
+		const Vec *lines = static_cast<const Vec*>(page_lines->items[p]);
 
 		for (size_t i = 0; i < lines->len && i < 3; i++) {
 			const struct line *line = static_cast<const struct line*>(lines->items[i]);
 
-			if (sp_re_match_p(RUNNING_HEADER, 0, line->text)) {
-				sp_set_add(found, sp_fmt("%lld:%lld", (long long)line->page,
+			if (Re::match_p(RUNNING_HEADER, 0, line->text)) {
+				Set::add(found, sp_fmt("%lld:%lld", (long long)line->page,
 							 (long long)line->ordinal));
 				if (line->ordinal == 1)
-					sp_set_add(found, sp_fmt("%lld:0", (long long)line->page));
+					Set::add(found, sp_fmt("%lld:0", (long long)line->page));
 
 				break;
 			}
@@ -1462,42 +1462,42 @@ struct prepared {
  * @param progress           Progress callback, or NULL.
  * @param progress_ctx       Context of the callback.
  * @param running            "page:ordinal" of the running headers.
- * @return The units (struct standard_document_unit *); NULL with a pending error.
+ * @return The units (StandardDocumentUnit *); NULL with a pending error.
  * @exception StandardSchemaError when a unit cannot be built.
  */
 
-static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const char *standard_id,
+static Vec *canonical_units_of(const Vec *page_lines, const char *standard_id,
 					 const char *revision, const char *pdf_sha256,
 					 const char *extractor_version,
 					 standard_progress_fn progress, void *progress_ctx,
-					 const struct sp_set *running)
+					 const Set *running)
 {
 	int64_t gap_limit = heading_gap_limit(page_lines);
-	struct sp_set *furniture = furniture_signatures(page_lines);
+	Set *furniture = furniture_signatures(page_lines);
 	bool *front_matter = front_matter_pages(page_lines, furniture);
-	struct sp_vec *prepared = sp_vec_new(), *headings = sp_vec_new(), *units = sp_vec_new();
-	struct sp_map *contents_targets = sp_map_new();	/* clause -> int64_t * */
+	Vec *prepared = Vec::create(), *headings = Vec::create(), *units = Vec::create();
+	Map *contents_targets = Map::create();	/* clause -> int64_t * */
 	struct clause previous = { 0 };
 	bool after_annex = false;
 	const char *current_section = NULL, *parent_source_id = NULL;
-	struct sp_map *heading_levels = sp_map_new();	/* level -> heading text */
+	Map *heading_levels = Map::create();	/* level -> heading text */
 	int64_t position = 0;
 	const struct block *previous_body = NULL;
 
 	for (size_t page_index = 0; page_index < page_lines->len; page_index++) {
-		struct sp_vec *blocks, *pending;
+		Vec *blocks, *pending;
 		const struct block *neighbour = NULL;
 		bool current_section_reset = false;
 
 		standard_progress_report(progress, progress_ctx, "structuring pages",
 					 spv_int((int64_t)page_index + 1),
 					 spv_int((int64_t)page_lines->len));
-		blocks = blocks_of(static_cast<const struct sp_vec*>(page_lines->items[page_index]), furniture, running);
+		blocks = blocks_of(static_cast<const Vec*>(page_lines->items[page_index]), furniture, running);
 		mark_columns(blocks);
-		pending = sp_vec_copy(blocks);
+		pending = blocks->copy();
 
 		while (pending->len) {
-			struct block *block = static_cast<struct block*>(sp_vec_pop(pending, 0));
+			struct block *block = static_cast<struct block*>(pending->pop(0));
 			bool is_front, is_toc;
 			struct prepared *item;
 
@@ -1512,7 +1512,7 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 				block->layout_kind = STANDARD_LAYOUT_KIND_TOC_ENTRY;
 			} else if (is_front) {
 				/* front matter keeps its layout */
-			} else if (sp_re_match_p(STANDARD_INGEST_ANNEX, SP_RE_I, block->text) &&
+			} else if (Re::match_p(STANDARD_INGEST_ANNEX, SP_RE_I, block->text) &&
 				   annex_heading(block->lines->len > 1 ? block_slice(block, 0, 1)
 								       : block)) {
 				/*
@@ -1525,7 +1525,7 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 				previous.n = 0;
 				current_section_reset = true;
 				after_annex = true;
-				sp_strv_push(block->warnings,
+				block->warnings->push(
 					     "annex or appendix heading resets clause numbering");
 			} else {
 				/*
@@ -1542,7 +1542,7 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 								gap_limit, &number, &parts);
 
 				if (heading && probe != block) {
-					sp_vec_insert(pending, 0, block_slice(block, 1, SP_END));
+					pending->insert(0, block_slice(block, 1, SP_END));
 					block = probe;
 				}
 
@@ -1550,7 +1550,7 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 					block->section = number;
 					previous = parts;
 					block->layout_kind = STANDARD_LAYOUT_KIND_HEADING;
-					sp_vec_push(headings, block);
+					headings->push(block);
 				}
 			}
 
@@ -1558,11 +1558,11 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 				int64_t page = 0;
 				const char *target = contents_target(block->text, &page);
 
-				if (target && !sp_map_has(contents_targets, target)) {
+				if (target && !contents_targets->has(target)) {
 					int64_t *value = SP_NEW(int64_t);
 
 					*value = page;
-					sp_map_set(contents_targets, target, value);
+					contents_targets->set(target, value);
 				}
 			}
 
@@ -1571,7 +1571,7 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 			item->is_front = is_front;
 			item->is_toc = is_toc;
 			item->resets = current_section_reset;
-			sp_vec_push(prepared, item);
+			prepared->push(item);
 			current_section_reset = false;
 
 			if (!block->is_furniture)
@@ -1584,10 +1584,10 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 	for (size_t i = 0; i < prepared->len; i++) {
 		const struct prepared *item = static_cast<const struct prepared*>(prepared->items[i]);
 		struct block *block = item->block;
-		struct standard_document_unit *unit;
+		StandardDocumentUnit *unit;
 		bool is_heading, excluded, structured, continuation;
 		const char *section;
-		struct sp_strv *heading_path = sp_strv_new(), *warnings;
+		Strv *heading_path = Strv::create(), *warnings;
 		enum standard_modality modality;
 		enum standard_content_type content_type;
 		char *source_id;
@@ -1596,7 +1596,7 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 
 		if (item->resets) {
 			current_section = NULL;
-			heading_levels = sp_map_new();
+			heading_levels = Map::create();
 			parent_source_id = NULL;
 		}
 
@@ -1605,16 +1605,16 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 
 		if (is_heading) {
 			int64_t level;
-			struct sp_map *kept = sp_map_new();
+			Map *kept = Map::create();
 			const char *key;
 			void *value;
 
 			current_section = block->section;
 			level = (int64_t)sp_count(current_section, ".") + 1;
-			sp_map_set(heading_levels, sp_int_str(level), (void *)block->text);
+			heading_levels->set(sp_int_str(level), (void *)block->text);
 			SP_MAP_FOREACH(heading_levels, key, value) {
 				if (sp_to_int(key) <= level)
-					sp_map_set(kept, key, value);
+					kept->set(key, value);
 			}
 			heading_levels = kept;
 		}
@@ -1622,10 +1622,10 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 		section = (excluded || item->is_front) ? NULL : current_section;
 		if (!(excluded || item->is_front)) {
 			for (int64_t level = 1; level <= MAX_CLAUSE_DEPTH + 1; level++) {
-				const char *text = static_cast<const char*>(sp_map_get(heading_levels, sp_int_str(level)));
+				const char *text = static_cast<const char*>(heading_levels->get(sp_int_str(level)));
 
 				if (text)
-					sp_strv_push(heading_path, text);
+					heading_path->push(text);
 			}
 		}
 
@@ -1657,13 +1657,13 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 		if (!source_id)
 			return NULL;
 
-		warnings = sp_strv_copy(block->warnings);
+		warnings = block->warnings->copy();
 		if (structured)
-			sp_strv_push(warnings, "complex visual structure requires human review");
-		if (sp_re_findall_p(LABEL_MARKER, SP_RE_I, block->text)->len > 1)
-			sp_strv_push(warnings, STANDARD_INGEST_COARSE_UNIT_WARNING);
+			warnings->push("complex visual structure requires human review");
+		if (Re::findall_p(LABEL_MARKER, SP_RE_I, block->text)->len > 1)
+			warnings->push(STANDARD_INGEST_COARSE_UNIT_WARNING);
 
-		unit = standard_document_unit_new();
+		unit = StandardDocumentUnit::create();
 		unit->source_id = source_id;
 		unit->standard_id = standard_id;
 		unit->revision = revision;
@@ -1674,10 +1674,10 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 		unit->modality = modality;
 		unit->text = block->text;
 		unit->parent_source_id = (is_heading || excluded) ? NULL : parent_source_id;
-		unit->cross_references = sp_strv_new();
+		unit->cross_references = Strv::create();
 		if (!excluded)
-			unit->cross_references = sp_strv_unique(
-				sp_re_findall_p(CROSS_REFERENCE, SP_RE_I, block->text));
+			unit->cross_references = Strv::unique(
+				Re::findall_p(CROSS_REFERENCE, SP_RE_I, block->text));
 		unit->source_pdf_sha256 = pdf_sha256;
 		unit->source_content_sha256 = standard_schema_source_content_sha256(block->text);
 		unit->extractor_version = extractor_version;
@@ -1691,10 +1691,10 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
 		unit->is_toc_entry = item->is_toc;
 		unit->possible_table_continuation = continuation;
 		unit->unit_position = position;
-		if (standard_document_unit_post_init(unit) < 0)
+		if (unit->post_init() < 0)
 			return NULL;
 
-		sp_vec_push(units, unit);
+		units->push(unit);
 
 		if (is_heading)
 			parent_source_id = source_id;
@@ -1720,29 +1720,29 @@ static struct sp_vec *canonical_units_of(const struct sp_vec *page_lines, const 
  *                           STANDARD_INGEST_EXTRACTOR_VERSION.
  * @param progress           Progress callback, or NULL.
  * @param progress_ctx       Context of the callback.
- * @return The units in reading order (struct standard_document_unit *); NULL
+ * @return The units in reading order (StandardDocumentUnit *); NULL
  *         with a pending error on failure.
  * @exception StandardSchemaError when a unit cannot be built, e.g. on a
  *            malformed PDF hash.
  */
 
-struct sp_vec *standard_ingest_canonical_units(const struct sp_strv *pages,
+Vec *standard_ingest_canonical_units(const Strv *pages,
 					       const char *standard_id, const char *revision,
 					       const char *pdf_sha256,
 					       const char *extractor_version,
 					       standard_progress_fn progress, void *progress_ctx)
 {
-	struct sp_vec *page_lines = page_lines_of(pages);
+	Vec *page_lines = page_lines_of(pages);
 	const char *chosen = numbering_scheme(page_lines);
 	const char *saved = scheme_enter(chosen);
-	struct sp_vec *units;
+	Vec *units;
 
 	units = canonical_units_of(page_lines, standard_id, revision, pdf_sha256,
 				   extractor_version ? extractor_version
 						     : STANDARD_INGEST_EXTRACTOR_VERSION,
 				   progress, progress_ctx,
 				   strcmp(chosen, LETTERED) == 0 ? running_headers(page_lines)
-								 : sp_set_new());
+								 : Set::create());
 	scheme_exit(saved);
 
 	return units;
@@ -1759,7 +1759,7 @@ struct sp_vec *standard_ingest_canonical_units(const struct sp_strv *pages,
 
 static int by_position(const void *a, const void *b, void *ctx)
 {
-	const struct standard_document_unit *x = static_cast<const struct standard_document_unit*>(a), *y = static_cast<const struct standard_document_unit*>(b);
+	const StandardDocumentUnit *x = static_cast<const StandardDocumentUnit*>(a), *y = static_cast<const StandardDocumentUnit*>(b);
 
 	return (x->unit_position > y->unit_position) - (x->unit_position < y->unit_position);
 }
@@ -1775,7 +1775,7 @@ static int by_position(const void *a, const void *b, void *ctx)
 
 static int by_page_id(const void *a, const void *b, void *ctx)
 {
-	const struct standard_document_unit *x = static_cast<const struct standard_document_unit*>(a), *y = static_cast<const struct standard_document_unit*>(b);
+	const StandardDocumentUnit *x = static_cast<const StandardDocumentUnit*>(a), *y = static_cast<const StandardDocumentUnit*>(b);
 
 	if (x->page != y->page)
 		return x->page < y->page ? -1 : 1;
@@ -1804,10 +1804,10 @@ static void count_name(sp_val *counts, const char *name)
 
 static sp_val *sorted_counts(const sp_val *counts)
 {
-	struct sp_strv *keys = spv_keys(counts);
+	Strv *keys = spv_keys(counts);
 	sp_val *out = spv_dict();
 
-	sp_strv_sort(keys);
+	keys->sort();
 	for (size_t i = 0; i < keys->len; i++)
 		spv_set(out, keys->items[i], spv_get(counts, keys->items[i]));
 
@@ -1821,60 +1821,60 @@ static sp_val *sorted_counts(const sp_val *counts)
  * position; for an older corpus only page-then-id order is available, so
  * those measures are approximate and reading_order_recoverable is false.
  *
- * @param units  Units of one corpus (struct standard_document_unit *).
+ * @param units  Units of one corpus (StandardDocumentUnit *).
  * @return A dict of counts and versions, from "extractor_version" to
  *         "content_type_counts"; heading_units is None when reading order is
  *         not recoverable.
  */
 
-sp_val *standard_ingest_extraction_diagnostics(const struct sp_vec *units)
+sp_val *standard_ingest_extraction_diagnostics(const Vec *units)
 {
 	bool ordered_known = units->len > 0;
-	struct sp_vec *ordered = sp_vec_copy(units);
-	struct sp_set *distinct = sp_set_new(), *invalid = sp_set_new();
-	struct sp_set *versions_set = sp_set_new();
+	Vec *ordered = units->copy();
+	Set *distinct = Set::create(), *invalid = Set::create();
+	Set *versions_set = Set::create();
 	struct clause *transitions = SP_NEW_N(struct clause, units->len + 1);
 	size_t nt = 0;
 	int64_t headings = 0, backwards = 0, duplicates = 0, schema = 0, pages = 0;
 	int64_t on_invalid = 0, without = 0, front = 0, toc = 0, furniture = 0, retrievable = 0;
 	int64_t columnar = 0, structured = 0, continuation = 0, tables = 0, figures = 0;
 	sp_val *anchors = spv_dict(), *modalities = spv_dict(), *types = spv_dict(), *value;
-	struct sp_strv *distinct_sorted, *versions;
+	Strv *distinct_sorted, *versions;
 	const char *name;
 
 	for (size_t i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (unit->schema_version < 2)
 			ordered_known = false;
 	}
 
-	sp_vec_sort(ordered, ordered_known ? by_position : by_page_id, NULL);
+	ordered->sort(ordered_known ? by_position : by_page_id, NULL);
 
 	for (size_t i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (unit->layout_kind == STANDARD_LAYOUT_KIND_HEADING)
 			headings++;
 
 		if (!sp_empty(unit->section))
-			sp_set_add(distinct, unit->section);
+			Set::add(distinct, unit->section);
 
-		sp_set_add(versions_set, unit->extractor_version);
+		Set::add(versions_set, unit->extractor_version);
 		if (unit->schema_version > schema)
 			schema = unit->schema_version;
 		if (unit->page > pages)
 			pages = unit->page;
 	}
 
-	distinct_sorted = sp_set_sorted(distinct);
+	distinct_sorted = distinct->sorted();
 	for (size_t i = 0; i < distinct_sorted->len; i++) {
 		if (clause_parts(distinct_sorted->items[i]).n == 0)
-			sp_set_add(invalid, distinct_sorted->items[i]);
+			Set::add(invalid, distinct_sorted->items[i]);
 	}
 
 	for (size_t i = 0; i < ordered->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(ordered->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(ordered->items[i]);
 		struct clause parts = clause_parts(unit->section);
 
 		if (parts.n && (nt == 0 || clause_cmp(&transitions[nt - 1], &parts) != 0))
@@ -1887,12 +1887,12 @@ sp_val *standard_ingest_extraction_diagnostics(const struct sp_vec *units)
 	}
 
 	for (size_t i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (standard_crossrefs_section_anchor(unit))
 			count_name(anchors, unit->section);
 
-		if (unit->section && sp_set_has(invalid, unit->section))
+		if (unit->section && Set::has(invalid, unit->section))
 			on_invalid++;
 		if (sp_empty(unit->section))
 			without++;
@@ -1925,7 +1925,7 @@ sp_val *standard_ingest_extraction_diagnostics(const struct sp_vec *units)
 			duplicates++;
 	}
 
-	versions = sp_set_sorted(versions_set);
+	versions = versions_set->sorted();
 
 	return spv_dict_of(
 		"extractor_version", spv_str(versions->len == 1 ? versions->items[0]
@@ -1936,7 +1936,7 @@ sp_val *standard_ingest_extraction_diagnostics(const struct sp_vec *units)
 		"page_count", spv_int(pages),
 		"heading_units", ordered_known ? spv_int(headings) : NULL,
 		"distinct_sections", spv_int((int64_t)distinct_sorted->len),
-		"invalid_section_ids", spv_int((int64_t)sp_set_len(invalid)),
+		"invalid_section_ids", spv_int((int64_t)Set::len(invalid)),
 		"units_on_invalid_sections", spv_int(on_invalid),
 		"units_without_section", spv_int(without),
 		"section_transitions", spv_int((int64_t)nt),
@@ -1978,18 +1978,18 @@ static int by_clause(const void *a, const void *b, void *ctx)
  * The contents table names each clause and the page it opens on. Comparing
  * the two is the one check on extraction that does not consult the extractor.
  *
- * @param units  Units of one corpus (struct standard_document_unit *).
+ * @param units  Units of one corpus (StandardDocumentUnit *).
  * @return A dict: contents_entries_with_a_page, headings_detected,
  *         clauses_in_both, printed_page_offset, page_agreement,
  *         page_disagreement, agreement_rate, advertised_not_detected,
  *         detected_not_advertised, disagreements.
  */
 
-sp_val *standard_ingest_verify_against_contents(const struct sp_vec *units)
+sp_val *standard_ingest_verify_against_contents(const Vec *units)
 {
-	struct sp_map *targets = sp_map_new();	/* clause -> int64_t * */
-	struct sp_map *headings = sp_map_new();	/* clause -> unit */
-	struct sp_vec *shared = sp_vec_new(), *advertised = sp_vec_new();
+	Map *targets = Map::create();	/* clause -> int64_t * */
+	Map *headings = Map::create();	/* clause -> unit */
+	Vec *shared = Vec::create(), *advertised = Vec::create();
 	int64_t *keys, *counts, offset = 0;
 	size_t n = 0;
 	bool have_offset;
@@ -1999,60 +1999,60 @@ sp_val *standard_ingest_verify_against_contents(const struct sp_vec *units)
 	void *value;
 
 	for (size_t i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (unit->is_toc_entry) {
 			int64_t page = 0;
 			const char *target = contents_target(unit->text, &page);
 
-			if (target && !sp_map_has(targets, target)) {
+			if (target && !targets->has(target)) {
 				int64_t *p = SP_NEW(int64_t);
 
 				*p = page;
-				sp_map_set(targets, target, p);
+				targets->set(target, p);
 			}
 		}
 	}
 
 	for (size_t i = 0; i < units->len; i++) {
-		struct standard_document_unit *unit = static_cast<struct standard_document_unit*>(units->items[i]);
+		StandardDocumentUnit *unit = static_cast<StandardDocumentUnit*>(units->items[i]);
 
 		if (unit->layout_kind == STANDARD_LAYOUT_KIND_HEADING && !sp_empty(unit->section))
-			sp_map_set(headings, unit->section, unit);
+			headings->set(unit->section, unit);
 	}
 
 	SP_MAP_FOREACH(targets, key, value) {
 		(void)value;
-		if (sp_map_has(headings, key))
-			sp_vec_push(shared, (void *)key);
+		if (headings->has(key))
+			shared->push((void *)key);
 		else
-			sp_vec_push(advertised, (void *)key);
+			advertised->push((void *)key);
 	}
 
 	SP_MAP_FOREACH(headings, key, value) {
 		(void)value;
-		if (!sp_map_has(targets, key))
+		if (!targets->has(key))
 			detected_only++;
 	}
 
-	sp_vec_sort(shared, by_clause, NULL);
-	sp_vec_sort(advertised, by_clause, NULL);
+	shared->sort(by_clause, NULL);
+	advertised->sort(by_clause, NULL);
 
 	keys = SP_NEW_N(int64_t, shared->len + 1);
 	counts = SP_NEW_N(int64_t, shared->len + 1);
 	for (size_t i = 0; i < shared->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(sp_map_get(headings, static_cast<const char*>(shared->items[i])));
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(headings->get(static_cast<const char*>(shared->items[i])));
 
 		tally(keys, counts, &n,
-		      unit->page - *(int64_t *)sp_map_get(targets, static_cast<const char*>(shared->items[i])));
+		      unit->page - *(int64_t *)targets->get(static_cast<const char*>(shared->items[i])));
 	}
 
 	have_offset = most_common(keys, counts, n, &offset);
 
 	for (size_t i = 0; i < shared->len; i++) {
 		const char *clause = static_cast<const char*>(shared->items[i]);
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(sp_map_get(headings, clause));
-		int64_t contents_page = *(int64_t *)sp_map_get(targets, clause);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(headings->get(clause));
+		int64_t contents_page = *(int64_t *)targets->get(clause);
 		int64_t expected = contents_page + (have_offset ? offset : 0);
 
 		spv_append(unit->page == expected ? agreed : disagreed,
@@ -2067,8 +2067,8 @@ sp_val *standard_ingest_verify_against_contents(const struct sp_vec *units)
 		spv_append(missing, spv_str(static_cast<const char*>(advertised->items[i])));
 
 	return spv_dict_of(
-		"contents_entries_with_a_page", spv_int((int64_t)sp_map_len(targets)),
-		"headings_detected", spv_int((int64_t)sp_map_len(headings)),
+		"contents_entries_with_a_page", spv_int((int64_t)Map::get_len(targets)),
+		"headings_detected", spv_int((int64_t)Map::get_len(headings)),
 		"clauses_in_both", spv_int((int64_t)shared->len),
 		"printed_page_offset", have_offset ? spv_int(offset) : NULL,
 		"page_agreement", spv_int((int64_t)spv_len(agreed)),
@@ -2103,7 +2103,7 @@ static char *utc_now_seconds(void)
 /**
  * @brief Builds the ingestion manifest of freshly extracted units.
  *
- * @param units                Units of the corpus (struct standard_document_unit *).
+ * @param units                Units of the corpus (StandardDocumentUnit *).
  * @param standard_id          Standard being ingested.
  * @param revision             Revision of that standard.
  * @param pdf_sha256           Hash of the source PDF.
@@ -2119,14 +2119,14 @@ static char *utc_now_seconds(void)
  *            document or carry a malformed hash.
  */
 
-struct standard_ingestion_manifest *standard_ingest_build_manifest(
-	const struct sp_vec *units, const char *standard_id, const char *revision,
+StandardIngestionManifest *standard_ingest_build_manifest(
+	const Vec *units, const char *standard_id, const char *revision,
 	const char *pdf_sha256, const char *filename, int64_t page_count,
-	const struct sp_strv *warnings, const char *source_origin, bool retain_pdf,
+	const Strv *warnings, const char *source_origin, bool retain_pdf,
 	const char *ingestion_timestamp)
 {
-	struct standard_ingestion_manifest *manifest = standard_ingestion_manifest_new();
-	struct sp_set *sections = sp_set_new();
+	StandardIngestionManifest *manifest = StandardIngestionManifest::create();
+	Set *sections = Set::create();
 
 	manifest->standard_id = standard_id;
 	manifest->revision = revision;
@@ -2138,10 +2138,10 @@ struct standard_ingestion_manifest *standard_ingest_build_manifest(
 	manifest->page_count = page_count;
 	manifest->canonical_unit_count = (int64_t)units->len;
 	for (size_t i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (!sp_empty(unit->section))
-			sp_set_add(sections, unit->section);
+			Set::add(sections, unit->section);
 
 		switch (unit->content_type) {
 		case STANDARD_CONTENT_TYPE_REQUIREMENT:
@@ -2161,15 +2161,15 @@ struct standard_ingestion_manifest *standard_ingest_build_manifest(
 			break;
 		}
 	}
-	manifest->section_count = (int64_t)sp_set_len(sections);
-	manifest->warnings = sp_strv_copy(warnings);
-	manifest->extraction_errors = sp_strv_new();
+	manifest->section_count = (int64_t)Set::len(sections);
+	manifest->warnings = warnings->copy();
+	manifest->extraction_errors = Strv::create();
 	manifest->human_validation_status = HUMAN_VALIDATION_STATUS_NOT_REVIEWED;
-	manifest->corpus_manifest_sha256 = standard_store_corpus_fingerprint(units);
+	manifest->corpus_manifest_sha256 = StandardStore::corpus_fingerprint(units);
 	manifest->source_origin = source_origin;
 	manifest->raw_pdf_retained = retain_pdf;
 	manifest->corpus_schema_version = STANDARD_SCHEMA_STANDARD_UNIT_SCHEMA_VERSION;
-	if (standard_ingestion_manifest_post_init(manifest) < 0)
+	if (manifest->post_init() < 0)
 		return NULL;
 
 	return manifest;
@@ -2196,9 +2196,9 @@ struct standard_ingest_extract_corpus_result *standard_ingest_extract_corpus(
 	struct standard_ingest_extract_corpus_result *result;
 	char *source = sp_path_expanduser(pdf_path), *pdf_sha;
 	struct sp_bytes *pdf_bytes;
-	struct sp_strv *pages, *warnings;
-	struct sp_vec *units;
-	struct standard_ingestion_manifest *manifest;
+	Strv *pages, *warnings;
+	Vec *units;
+	StandardIngestionManifest *manifest;
 
 	if (!opts)
 		opts = &defaults;
@@ -2247,11 +2247,11 @@ struct standard_ingest_extract_corpus_result *standard_ingest_extract_corpus(
  * @return A dict: retained, removed, added.
  */
 
-static sp_val *set_delta(const struct sp_set *a, const struct sp_set *b)
+static sp_val *set_delta(const Set *a, const Set *b)
 {
-	return spv_dict_of("retained", spv_int((int64_t)sp_set_len(sp_set_intersection(a, b))),
-			   "removed", spv_int((int64_t)sp_set_len(sp_set_difference(a, b))),
-			   "added", spv_int((int64_t)sp_set_len(sp_set_difference(b, a))), NULL);
+	return spv_dict_of("retained", spv_int((int64_t)Set::len(a->intersection(b))),
+			   "removed", spv_int((int64_t)Set::len(a->difference(b))),
+			   "added", spv_int((int64_t)Set::len(b->difference(a))), NULL);
 }
 
 /**
@@ -2259,30 +2259,30 @@ static sp_val *set_delta(const struct sp_set *a, const struct sp_set *b)
  *
  * Never returns any normative text.
  *
- * @param old        Units of the active corpus (struct standard_document_unit *).
+ * @param old        Units of the active corpus (StandardDocumentUnit *).
  * @param candidate  Units of the candidate corpus.
  * @return A dict: "old" and "candidate" diagnostics, then retained, removed
  *         and added counts under "source_ids" and "unit_text".
  */
 
-sp_val *standard_ingest_compare_extractions(const struct sp_vec *old,
-					    const struct sp_vec *candidate)
+sp_val *standard_ingest_compare_extractions(const Vec *old,
+					    const Vec *candidate)
 {
-	struct sp_set *old_ids = sp_set_new(), *new_ids = sp_set_new();
-	struct sp_set *old_manifest = sp_set_new(), *new_manifest = sp_set_new();
+	Set *old_ids = Set::create(), *new_ids = Set::create();
+	Set *old_manifest = Set::create(), *new_manifest = Set::create();
 
 	for (size_t i = 0; i < old->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(old->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(old->items[i]);
 
-		sp_set_add(old_ids, unit->source_id);
-		sp_set_add(old_manifest, unit->source_content_sha256);
+		Set::add(old_ids, unit->source_id);
+		Set::add(old_manifest, unit->source_content_sha256);
 	}
 
 	for (size_t i = 0; i < candidate->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(candidate->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(candidate->items[i]);
 
-		sp_set_add(new_ids, unit->source_id);
-		sp_set_add(new_manifest, unit->source_content_sha256);
+		Set::add(new_ids, unit->source_id);
+		Set::add(new_manifest, unit->source_content_sha256);
 	}
 
 	return spv_dict_of("old", standard_ingest_extraction_diagnostics(old),
@@ -2329,16 +2329,16 @@ static double monotonic(void)
  */
 
 const char *standard_ingest_ingest_candidate(
-	struct standard_store *store, const char *pdf_path, const char *standard_id,
+	StandardStore *store, const char *pdf_path, const char *standard_id,
 	const char *revision, const struct standard_ingest_ingest_candidate_opts *opts,
 	sp_val **diagnostics_out)
 {
 	static const struct standard_ingest_ingest_candidate_opts defaults = { 0 };
-	struct standard_ingestion_manifest *active_manifest;
-	struct sp_vec *active_units;
+	StandardIngestionManifest *active_manifest;
+	Vec *active_units;
 	struct standard_ingest_extract_corpus_opts extract = { 0 };
 	struct standard_ingest_extract_corpus_result *extracted;
-	struct standard_ingestion_manifest *manifest;
+	StandardIngestionManifest *manifest;
 	struct sp_bytes layout = { NULL, 0 };
 	bool have_layout = false;
 	double layout_seconds = 0;
@@ -2348,11 +2348,11 @@ const char *standard_ingest_ingest_candidate(
 	if (!opts)
 		opts = &defaults;
 
-	active_manifest = standard_store_load_manifest(store, standard_id, revision);
+	active_manifest = store->load_manifest(standard_id, revision);
 	if (!active_manifest)
 		return NULL;
 
-	active_units = standard_store_load_units(store, standard_id, revision);
+	active_units = store->load_units(standard_id, revision);
 	if (!active_units)
 		return NULL;
 
@@ -2398,7 +2398,7 @@ const char *standard_ingest_ingest_candidate(
 		"layout_artifact_bytes", have_layout ? spv_int((int64_t)layout.len) : NULL,
 		"comparison", standard_ingest_compare_extractions(active_units, extracted->units),
 		NULL);
-	candidate_id = standard_store_save_candidate(store, manifest, extracted->units, diagnostics,
+	candidate_id = store->save_candidate(manifest, extracted->units, diagnostics,
 						     have_layout ? &layout : NULL);
 	if (!candidate_id)
 		return NULL;
@@ -2427,14 +2427,14 @@ const char *standard_ingest_ingest_candidate(
  * @exception StandardCollisionError when the revision exists with another PDF.
  */
 
-struct standard_ingestion_manifest *standard_ingest_ingest_pdf(
-	struct standard_store *store, const char *pdf_path, const char *standard_id,
+StandardIngestionManifest *standard_ingest_ingest_pdf(
+	StandardStore *store, const char *pdf_path, const char *standard_id,
 	const char *revision, const struct standard_ingest_ingest_pdf_opts *opts)
 {
 	static const struct standard_ingest_ingest_pdf_opts defaults = { 0 };
 	char *source = sp_path_expanduser(pdf_path), *pdf_sha;
 	struct sp_bytes *bytes;
-	struct standard_ingestion_manifest *existing;
+	StandardIngestionManifest *existing;
 	struct standard_ingest_extract_corpus_opts extract = { 0 };
 	struct standard_ingest_extract_corpus_result *extracted;
 
@@ -2442,7 +2442,7 @@ struct standard_ingestion_manifest *standard_ingest_ingest_pdf(
 		opts = &defaults;
 
 	if (!sp_fs_is_file(source) || sp_fs_is_link(source))
-		return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardIngestionError, "PDF path must name a regular local file"));
+		return static_cast<StandardIngestionManifest*>(sp_raise(&StandardIngestionError, "PDF path must name a regular local file"));
 
 	bytes = sp_fs_read_bytes(source);
 	if (!bytes)
@@ -2452,7 +2452,7 @@ struct standard_ingestion_manifest *standard_ingest_ingest_pdf(
 
 	/* Reject a colliding revision before parsing potentially sensitive content. */
 
-	existing = standard_store_load_manifest(store, standard_id, revision);
+	existing = store->load_manifest(standard_id, revision);
 	if (!existing) {
 		if (!sp_err_is(&FileNotFoundError))
 			return NULL;
@@ -2461,7 +2461,7 @@ struct standard_ingestion_manifest *standard_ingest_ingest_pdf(
 	}
 
 	if (existing && !sp_streq(existing->source_pdf_sha256, pdf_sha))
-		return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardCollisionError,
+		return static_cast<StandardIngestionManifest*>(sp_raise(&StandardCollisionError,
 				"revision label already exists with different source PDF"));
 
 	extract.retain_pdf = opts->retain_pdf;
@@ -2475,7 +2475,7 @@ struct standard_ingestion_manifest *standard_ingest_ingest_pdf(
 
 	/* Identical reingestion returns the prior timestamp-bearing manifest. */
 
-	return standard_store_save_ingestion(store, extracted->manifest, extracted->units,
+	return store->save_ingestion(extracted->manifest, extracted->units,
 					     opts->retain_pdf ? &extracted->pdf_bytes : NULL,
 					     opts->progress, opts->progress_ctx);
 }

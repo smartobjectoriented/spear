@@ -17,23 +17,23 @@
 
 static void test_export_rules(void)
 {
-	struct sp_map *rules = sp_map_new();
-	struct sp_map *files;
+	Map *rules = Map::create();
+	Map *files;
 
-	sp_map_set(rules, "10-a.md", (void*)("---\nscope: global\n---\nBody A\n"));
-	sp_map_set(rules, "20-b.md", (void*)("---\nscope: corpus so3\npaths: src/x, y\n---\nBody B"));
-	sp_map_set(rules, "30-c.md", (void*)("---\nscope: corpus other\n---\nC"));
-	sp_map_set(rules, "x.txt", (void*)("---\nscope: global\n---\nno"));
-	sp_map_set(rules, "40-e.md", (void*)("---\nscope: global\n---\n"));
-	sp_map_set(rules, "fam.md", (void*)("---\nscope: family Fx\n---\nF"));
+	rules->set("10-a.md", (void*)("---\nscope: global\n---\nBody A\n"));
+	rules->set("20-b.md", (void*)("---\nscope: corpus so3\npaths: src/x, y\n---\nBody B"));
+	rules->set("30-c.md", (void*)("---\nscope: corpus other\n---\nC"));
+	rules->set("x.txt", (void*)("---\nscope: global\n---\nno"));
+	rules->set("40-e.md", (void*)("---\nscope: global\n---\n"));
+	rules->set("fam.md", (void*)("---\nscope: family Fx\n---\nF"));
 
-	files = claude_export_export_rules(rules, sp_set_of("so3", "family:fx", NULL));
+	files = claude_export_export_rules(rules, Set::of("so3", "family:fx", NULL));
 
-	SP_EXPECT_INT(sp_map_len(files), 3);
-	SP_EXPECT_STR(sp_map_get(files, ".claude/rules/spear-a.md"), "# a\n\nBody A\n");
-	SP_EXPECT_STR(sp_map_get(files, ".claude/rules/spear-b.md"),
+	SP_EXPECT_INT(Map::get_len(files), 3);
+	SP_EXPECT_STR(files->get(".claude/rules/spear-a.md"), "# a\n\nBody A\n");
+	SP_EXPECT_STR(files->get(".claude/rules/spear-b.md"),
 		      "---\npaths:\n  - \"src/x\"\n  - \"y\"\n---\n\n# b\n\nBody B\n");
-	SP_EXPECT_STR(sp_map_get(files, ".claude/rules/spear-fam.md"), "# fam\n\nF\n");
+	SP_EXPECT_STR(files->get(".claude/rules/spear-fam.md"), "# fam\n\nF\n");
 }
 
 /**
@@ -42,24 +42,24 @@ static void test_export_rules(void)
 
 static void test_export_skills(void)
 {
-	struct skill *skill = skill_new();
-	struct sp_vec *skills = sp_vec_new();
-	struct sp_map *files;
+	Skill *skill = Skill::create();
+	Vec *skills = Vec::create();
+	Map *files;
 	const char *want;
 
 	skill->name = "sk";
-	skill->scope = sp_strv_of("so3", NULL);
+	skill->scope = Strv::of("so3", NULL);
 	skill->description = sp_cat("a  b\n c: \"q\" \\ ", sp_repeat("x", 400), NULL);
 	skill->body = "\n body \n";
-	sp_vec_push(skills, skill);
+	skills->push(skill);
 
-	files = claude_export_export_skills(skills, sp_set_of("so3", NULL));
+	files = claude_export_export_skills(skills, Set::of("so3", NULL));
 	want = sp_cat("---\nname: sk\ndescription: \"a b c: \\\"q\\\" \\\\ ", sp_repeat("x", 286),
 		      "…\"\n---\n\nbody\n", NULL);
-	SP_EXPECT_STR(sp_map_get(files, ".claude/skills/sk/SKILL.md"), want);
+	SP_EXPECT_STR(files->get(".claude/skills/sk/SKILL.md"), want);
 
-	files = claude_export_export_skills(skills, sp_set_of("other", NULL));
-	SP_EXPECT_INT(sp_map_len(files), 0);
+	files = claude_export_export_skills(skills, Set::of("other", NULL));
+	SP_EXPECT_INT(Map::get_len(files), 0);
 }
 
 /**
@@ -69,10 +69,10 @@ static void test_export_skills(void)
 static void test_corpus_names(void)
 {
 	sp_val *projects = sp_json_loads("{\"m\": {\"corpora\": [\"a\", \"b\"]}}");
-	struct sp_set *names = claude_export_corpus_names(projects, "m",
-							  sp_strv_of("f1", NULL));
+	Set *names = claude_export_corpus_names(projects, "m",
+							  Strv::of("f1", NULL));
 
-	SP_EXPECT(sp_set_eq(names, sp_set_of("m", "a", "b", "family:f1", NULL)));
+	SP_EXPECT(names->eq(Set::of("m", "a", "b", "family:f1", NULL)));
 }
 
 /**
@@ -81,7 +81,7 @@ static void test_corpus_names(void)
 
 static void test_write_tar(void)
 {
-	struct sp_map *files = sp_map_new();
+	Map *files = Map::create();
 	const char *dir = sp_fs_mkdtemp(NULL, NULL, NULL);
 	const char *tar = sp_path_join(dir, "x.tar", NULL);
 	const char *long_name = sp_cat(".claude/skills/", sp_repeat("n", 120), "/SKILL.md", NULL);
@@ -89,21 +89,21 @@ static void test_write_tar(void)
 	struct sp_proc_result *r;
 	FILE *out;
 
-	sp_map_set(files, "b/two.md", (void*)("2\n"));
-	sp_map_set(files, "a/one.md", (void*)("one\n"));
-	sp_map_set(files, long_name, (void*)("long\n"));
+	files->set("b/two.md", (void*)("2\n"));
+	files->set("a/one.md", (void*)("one\n"));
+	files->set(long_name, (void*)("long\n"));
 
 	out = fopen(tar, "wb");
 	SP_EXPECT(claude_export_write_tar(files, out) == 0);
 	fclose(out);
 
 	SP_EXPECT_INT(sp_fs_getsize(tar) % 10240, 0);
-	r = sp_proc_run(sp_strv_of("tar", "-tf", tar, NULL), &opts);
+	r = sp_proc_run(Strv::of("tar", "-tf", tar, NULL), &opts);
 	SP_EXPECT(r && r->returncode == 0);
 	if (r)
 		SP_EXPECT_STR(r->out, sp_fmt("%s\na/one.md\nb/two.md\n", long_name));
 
-	r = sp_proc_run(sp_strv_of("tar", "-xOf", tar, "b/two.md", NULL), &opts);
+	r = sp_proc_run(Strv::of("tar", "-xOf", tar, "b/two.md", NULL), &opts);
 	SP_EXPECT(r && sp_streq(r->out, "2\n"));
 	sp_fs_rmtree(dir, true);
 }

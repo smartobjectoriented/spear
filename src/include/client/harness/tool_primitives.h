@@ -6,7 +6,7 @@
  * tool result, path-policy errors and the shell a complex command runs in.
  * Every other tool-execution module builds on these.
  *
- * A set of capabilities is a struct sp_set holding the strings
+ * A set of capabilities is a Set holding the strings
  * tool_primitives_capability_str() gives ("filesystem:read", "network", ...).
  */
 
@@ -14,6 +14,9 @@
 #define HARNESS_TOOL_PRIMITIVES_H
 
 #include <common/sp.h>
+
+class CapabilityPolicy;
+class ToolResult;
 
 /**
  * @brief The permission mode a session runs in.
@@ -184,48 +187,45 @@ bool network_backend_parse(const char *value, enum network_backend *backend);
  * modify one, build another policy.
  */
 
-struct capability_policy {
-	struct sp_set *safe;
-	struct sp_set *ask;
-	struct sp_set *auto_; /**< The AUTO mode's set; `auto` is a keyword. */
+class CapabilityPolicy {
+public:
+	Set *safe;
+	Set *ask;
+	Set *auto_; /**< The AUTO mode's set; `auto` is a keyword. */
+
+	/**
+	 * @brief Builds a policy from the capabilities each mode grants.
+	 *
+	 * @param safe   Capability values granted in SAFE; copied, NULL for none.
+	 * @param ask    Capability values granted in ASK; copied, NULL for none.
+	 * @param auto_  Capability values granted in AUTO; copied, NULL for none.
+	 * @return The policy.
+	 */
+
+	static CapabilityPolicy *create(const Set *safe, const Set *ask,
+						const Set *auto_);
+
+	/**
+	 * @brief Gives the capabilities a mode grants.
+	 *
+	 * @param mode  Mode asked about.
+	 * @return The policy's own set for that mode: do not modify it.
+	 */
+
+	Set *for_mode(enum execution_mode mode) const;
+
+	/**
+	 * @brief The same policy with the network taken out of every mode.
+	 *
+	 * git:publish, git:fetch-verify and gitlab:merge go with the network they
+	 * work over: a session with no network must not publish a branch, verify a
+	 * remote's main or merge either.
+	 *
+	 * @return A new policy; @p self is left as it was.
+	 */
+
+	CapabilityPolicy *without_network() const;
 };
-
-/**
- * @brief Builds a policy from the capabilities each mode grants.
- *
- * @param safe   Capability values granted in SAFE; copied, NULL for none.
- * @param ask    Capability values granted in ASK; copied, NULL for none.
- * @param auto_  Capability values granted in AUTO; copied, NULL for none.
- * @return The policy.
- */
-
-struct capability_policy *capability_policy_new(const struct sp_set *safe,
-						const struct sp_set *ask,
-						const struct sp_set *auto_);
-
-/**
- * @brief Gives the capabilities a mode grants.
- *
- * @param self  Policy.
- * @param mode  Mode asked about.
- * @return The policy's own set for that mode: do not modify it.
- */
-
-struct sp_set *capability_policy_for_mode(const struct capability_policy *self,
-					  enum execution_mode mode);
-
-/**
- * @brief The same policy with the network taken out of every mode.
- *
- * git:publish, git:fetch-verify and gitlab:merge go with the network they
- * work over: a session with no network must not publish a branch, verify a
- * remote's main or merge either.
- *
- * @param self  Policy.
- * @return A new policy; @p self is left as it was.
- */
-
-struct capability_policy *capability_policy_without_network(const struct capability_policy *self);
 
 /**
  * @brief Gives the policy a session starts from.
@@ -238,7 +238,7 @@ struct capability_policy *capability_policy_without_network(const struct capabil
  * @return The shared default policy: do not modify it.
  */
 
-const struct capability_policy *tool_primitives_default_capability_policy(void);
+const CapabilityPolicy *tool_primitives_default_capability_policy(void);
 
 /**
  * @brief Canonical internal representation of a tool operation result.
@@ -247,49 +247,48 @@ const struct capability_policy *tool_primitives_default_capability_policy(void);
  * "invalid_path", "not_found", "timeout" and "failed".
  */
 
-struct tool_result {
+class ToolResult {
+public:
 	const char *status;
 	const char *summary;
 	const char *stdout;            /**< "" by default. */
 	const char *stderr;            /**< "" by default. */
 	sp_val *exit_code;             /**< An int, or NULL when nothing exited. */
-	struct sp_strv *changed_paths; /**< Never NULL; empty by default. */
+	Strv *changed_paths; /**< Never NULL; empty by default. */
+
+	/**
+	 * @brief Builds a result with its required fields.
+	 *
+	 * The other fields start as: empty stdout and stderr, no exit code, no
+	 * changed path. Set them directly.
+	 *
+	 * @param status   One of the statuses of ToolResult.
+	 * @param summary  One-line account of the outcome; NULL reads as "".
+	 * @return The result.
+	 */
+
+	static ToolResult *create(const char *status, const char *summary);
+
+	/**
+	 * @brief Tells whether the operation succeeded.
+	 *
+	 * @return true when the status is "ok".
+	 */
+
+	bool ok() const;
+
+	/**
+	 * @brief Renders the string protocol used at the terminal and model boundary.
+	 *
+	 * "CANCELLED" alone for a cancelled result; otherwise "OK: summary" or
+	 * "ERROR: summary", then stdout, stderr and "(exit N)" for a non-zero exit
+	 * code, each on its own line when present.
+	 *
+	 * @return The text.
+	 */
+
+	char *to_legacy_text() const;
 };
-
-/**
- * @brief Builds a result with its required fields.
- *
- * The other fields start as: empty stdout and stderr, no exit code, no
- * changed path. Set them directly.
- *
- * @param status   One of the statuses of struct tool_result.
- * @param summary  One-line account of the outcome; NULL reads as "".
- * @return The result.
- */
-
-struct tool_result *tool_result_new(const char *status, const char *summary);
-
-/**
- * @brief Tells whether the operation succeeded.
- *
- * @param self  Result.
- * @return true when the status is "ok".
- */
-
-bool tool_result_ok(const struct tool_result *self);
-
-/**
- * @brief Renders the string protocol used at the terminal and model boundary.
- *
- * "CANCELLED" alone for a cancelled result; otherwise "OK: summary" or
- * "ERROR: summary", then stdout, stderr and "(exit N)" for a non-zero exit
- * code, each on its own line when present.
- *
- * @param self  Result.
- * @return The text.
- */
-
-char *tool_result_to_legacy_text(const struct tool_result *self);
 
 /** @brief A path the workspace policy refuses. Derives from ValueError. */
 
@@ -343,6 +342,6 @@ char *tool_primitives_decode_command_output(const uint8_t *data, size_t len);
  *         the command.
  */
 
-struct sp_strv *tool_primitives_shell_argv(const char *command, bool login);
+Strv *tool_primitives_shell_argv(const char *command, bool login);
 
 #endif

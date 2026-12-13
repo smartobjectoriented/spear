@@ -20,12 +20,12 @@
  * @return "baseline", "adaptive".
  */
 
-const struct sp_strv *strategy_learning_modes(void)
+const Strv *strategy_learning_modes(void)
 {
-	static struct sp_strv *modes;
+	static Strv *modes;
 
 	if (!modes)
-		modes = sp_strv_of("baseline", "adaptive", NULL);
+		modes = Strv::of("baseline", "adaptive", NULL);
 
 	return modes;
 }
@@ -36,12 +36,12 @@ const struct sp_strv *strategy_learning_modes(void)
  * @return "focused", "exploratory", "masked_first", "no_probe".
  */
 
-const struct sp_strv *strategy_learning_strategies(void)
+const Strv *strategy_learning_strategies(void)
 {
-	static struct sp_strv *strategies;
+	static Strv *strategies;
 
 	if (!strategies)
-		strategies = sp_strv_of("focused", "exploratory", "masked_first", "no_probe", NULL);
+		strategies = Strv::of("focused", "exploratory", "masked_first", "no_probe", NULL);
 
 	return strategies;
 }
@@ -52,12 +52,12 @@ const struct sp_strv *strategy_learning_strategies(void)
  * @return "none", "focused", "exploratory".
  */
 
-const struct sp_strv *strategy_learning_recommendations(void)
+const Strv *strategy_learning_recommendations(void)
 {
-	static struct sp_strv *recommendations;
+	static Strv *recommendations;
 
 	if (!recommendations)
-		recommendations = sp_strv_of("none", "focused", "exploratory", NULL);
+		recommendations = Strv::of("none", "focused", "exploratory", NULL);
 
 	return recommendations;
 }
@@ -68,12 +68,12 @@ const struct sp_strv *strategy_learning_recommendations(void)
  * @return "read_file", "search_files".
  */
 
-const struct sp_strv *strategy_learning_inspections(void)
+const Strv *strategy_learning_inspections(void)
 {
-	static struct sp_strv *inspections;
+	static Strv *inspections;
 
 	if (!inspections)
-		inspections = sp_strv_of("read_file", "search_files", NULL);
+		inspections = Strv::of("read_file", "search_files", NULL);
 
 	return inspections;
 }
@@ -84,15 +84,15 @@ const struct sp_strv *strategy_learning_inspections(void)
  * @return An experiment with no command.
  */
 
-struct experiment_spec *experiment_spec_new(void)
+ExperimentSpec *ExperimentSpec::create()
 {
-	struct experiment_spec *self = SP_NEW(struct experiment_spec);
+	ExperimentSpec *self = SP_NEW(ExperimentSpec);
 
 	self->root = "";
 	self->case_ = "";
 	self->family = "";
 	self->mode = "";
-	self->commands = sp_strv_new();
+	self->commands = Strv::create();
 	self->marker = "";
 
 	return self;
@@ -101,15 +101,14 @@ struct experiment_spec *experiment_spec_new(void)
 /**
  * @brief Identifies the oracle of an experiment.
  *
- * @param self  Experiment.
  * @return The SHA-256, in hex, of the sorted commands, the expected exit and
  *         the marker.
  */
 
-char *experiment_spec_oracle(const struct experiment_spec *self)
+char *ExperimentSpec::oracle() const
 {
-	sp_val *body = spv_list_of(3, spv_from_strv(sp_strv_sorted(self->commands)),
-				   spv_int(self->expected_exit), spv_str(self->marker));
+	sp_val *body = spv_list_of(3, spv_from_strv(this->commands->sorted()),
+				   spv_int(this->expected_exit), spv_str(this->marker));
 
 	return sp_sha256_hex(sp_json_dumps_ex(body, SP_JSON_COMPACT, -1));
 }
@@ -124,7 +123,7 @@ char *experiment_spec_oracle(const struct experiment_spec *self)
 static bool is_label(const sp_val *value)
 {
 	return spv_is_str(value) &&
-	       sp_re_fullmatch_p(STRATEGY_LEARNING_LABEL, 0, spv_as_str(value)) != NULL;
+	       Re::fullmatch_p(STRATEGY_LEARNING_LABEL, 0, spv_as_str(value)) != NULL;
 }
 
 /**
@@ -135,9 +134,9 @@ static bool is_label(const sp_val *value)
  * @return true when the value is a string among them.
  */
 
-static bool is_one_of(const sp_val *value, const struct sp_strv *choices)
+static bool is_one_of(const sp_val *value, const Strv *choices)
 {
-	return spv_is_str(value) && sp_strv_contains(choices, spv_as_str(value));
+	return spv_is_str(value) && choices->contains(spv_as_str(value));
 }
 
 /**
@@ -150,7 +149,7 @@ static bool is_one_of(const sp_val *value, const struct sp_strv *choices)
 
 static bool valid_commands(const sp_val *commands)
 {
-	struct sp_set *seen = sp_set_new();
+	Set *seen = Set::create();
 	sp_val *command;
 	size_t len;
 
@@ -170,10 +169,10 @@ static bool valid_commands(const sp_val *commands)
 		    strchr(text, '\n') || strchr(text, '\r'))
 			return false;
 
-		sp_set_add(seen, text);
+		Set::add(seen, text);
 	}
 
-	return sp_set_len(seen) == spv_len(commands);
+	return Set::len(seen) == spv_len(commands);
 }
 
 /**
@@ -188,18 +187,18 @@ static bool valid_commands(const sp_val *commands)
  * @exception JSONDecodeError when the payload is not JSON.
  */
 
-struct experiment_spec *strategy_learning_parse_spec(const char *payload, const char *root)
+ExperimentSpec *strategy_learning_parse_spec(const char *payload, const char *root)
 {
 	static const char *const fields[] = { "case",	  "family",	   "mode",
 					      "commands", "expected_exit", "marker" };
-	struct experiment_spec *spec;
+	ExperimentSpec *spec;
 	const char *dup_key = NULL;
 	sp_val *obj, *code, *marker;
 	char *real;
 	size_t i, len;
 
 	if (sp_cplen(payload) > 8192)
-		return static_cast<struct experiment_spec*>(sp_raise(&ValueError, "experiment too large"));
+		return static_cast<ExperimentSpec*>(sp_raise(&ValueError, "experiment too large"));
 
 	obj = sp_json_loads_dup(payload, &dup_key);
 
@@ -207,24 +206,24 @@ struct experiment_spec *strategy_learning_parse_spec(const char *payload, const 
 		return NULL;
 
 	if (dup_key)
-		return static_cast<struct experiment_spec*>(sp_raise(&ValueError, "duplicate experiment field"));
+		return static_cast<ExperimentSpec*>(sp_raise(&ValueError, "duplicate experiment field"));
 
 	if (!spv_is_dict(obj) || spv_len(obj) != SP_ARRAY_LEN(fields))
-		return static_cast<struct experiment_spec*>(sp_raise(&ValueError,
+		return static_cast<ExperimentSpec*>(sp_raise(&ValueError,
 				"expected case, family, mode, commands, expected_exit, marker"));
 
 	for (i = 0; i < SP_ARRAY_LEN(fields); i++) {
 		if (!spv_has(obj, fields[i]))
-			return static_cast<struct experiment_spec*>(sp_raise(&ValueError, "expected case, family, mode, commands, "
+			return static_cast<ExperimentSpec*>(sp_raise(&ValueError, "expected case, family, mode, commands, "
 						     "expected_exit, marker"));
 	}
 
 	if (!is_label(spv_get(obj, "case")) || !is_label(spv_get(obj, "family")) ||
 	    !is_one_of(spv_get(obj, "mode"), strategy_learning_modes()))
-		return static_cast<struct experiment_spec*>(sp_raise(&ValueError, "invalid experiment labels or mode"));
+		return static_cast<ExperimentSpec*>(sp_raise(&ValueError, "invalid experiment labels or mode"));
 
 	if (!valid_commands(spv_get(obj, "commands")))
-		return static_cast<struct experiment_spec*>(sp_raise(&ValueError, "invalid exact command alternatives"));
+		return static_cast<ExperimentSpec*>(sp_raise(&ValueError, "invalid exact command alternatives"));
 
 	code = spv_get(obj, "expected_exit");
 	marker = spv_get(obj, "marker");
@@ -232,14 +231,14 @@ struct experiment_spec *strategy_learning_parse_spec(const char *payload, const 
 
 	if (!spv_is_int(code) || code->u.i < 0 || code->u.i > 255 || !spv_is_str(marker) ||
 	    len < 1 || len > 512)
-		return static_cast<struct experiment_spec*>(sp_raise(&ValueError, "invalid exit or output marker"));
+		return static_cast<ExperimentSpec*>(sp_raise(&ValueError, "invalid exit or output marker"));
 
 	real = sp_path_realpath(root);
 
 	if (!real)
 		return NULL;
 
-	spec = experiment_spec_new();
+	spec = ExperimentSpec::create();
 	spec->root = real;
 	spec->case_ = spv_get_str(obj, "case");
 	spec->family = spv_get_str(obj, "family");
@@ -257,9 +256,9 @@ struct experiment_spec *strategy_learning_parse_spec(const char *payload, const 
  * @return The coach.
  */
 
-struct focused_coach *focused_coach_new(void)
+FocusedCoach *FocusedCoach::create()
 {
-	struct focused_coach *self = SP_NEW(struct focused_coach);
+	FocusedCoach *self = SP_NEW(FocusedCoach);
 
 	self->next_review = 3;
 
@@ -286,16 +285,16 @@ static bool is_true(const sp_val *value)
  *         shell script, a test module run by the interpreter, or a cmake build.
  */
 
-static bool looks_like_check(const struct tool_record *item)
+static bool looks_like_check(const ToolRecord *item)
 {
-	struct sp_strv *words;
+	Strv *words;
 	const char *first;
 	char *cmd;
 	ssize_t sep;
 
 	if (!sp_streq(item->name, "terminal") || item->refused || item->timed_out ||
 	    !is_true(spv_get(item->metadata, "causal_executed")) || !spv_is_int(item->exit_code) ||
-	    causal_review_possibly_masked(item))
+	    CausalReview::possibly_masked(item))
 		return false;
 
 	words = sp_shlex_split(item->command ? item->command : "");
@@ -307,8 +306,8 @@ static bool looks_like_check(const struct tool_record *item)
 	}
 
 	if (words->len && sp_streq(words->items[0], "cd") &&
-	    (sep = sp_strv_index(words, "&&")) >= 0)
-		words = sp_strv_slice(words, sep + 1, SP_END);
+	    (sep = Strv::index(words, "&&")) >= 0)
+		words = Strv::slice(words, sep + 1, SP_END);
 
 	if (!words->len)
 		return false;
@@ -329,25 +328,24 @@ static bool looks_like_check(const struct tool_record *item)
 	    (sp_streq(words->items[2], "pytest") || sp_streq(words->items[2], "unittest")))
 		return true;
 
-	return sp_streq(cmd, "cmake") && sp_strv_contains(words, "--build");
+	return sp_streq(cmd, "cmake") && words->contains("--build");
 }
 
 /**
  * @brief Records one call and returns the remark it deserves.
  *
- * @param self  Coach.
  * @param item  Record of the call.
  * @return A remark on the first completed build or test-like probe, or when
  *         none has been seen by the next review; NULL otherwise.
  */
 
-const char *focused_coach_observe(struct focused_coach *self, const struct tool_record *item)
+const char *FocusedCoach::observe(const ToolRecord *item)
 {
-	self->actions++;
+	this->actions++;
 
 	if (looks_like_check(item)) {
-		if (!self->probe_seen) {
-			self->probe_seen = true;
+		if (!this->probe_seen) {
+			this->probe_seen = true;
 
 			return "H8 strategy review: a build or test-like probe completed. "
 			       "Check whether its actual result answers the objective. "
@@ -359,8 +357,8 @@ const char *focused_coach_observe(struct focused_coach *self, const struct tool_
 		return NULL;
 	}
 
-	if (!self->probe_seen && self->actions >= self->next_review) {
-		self->next_review *= 2;
+	if (!this->probe_seen && this->actions >= this->next_review) {
+		this->next_review *= 2;
 
 		return "H8 strategy review: the learned focused strategy favors the named "
 		       "or existing relevant check before broad investigation. If you have "
@@ -381,13 +379,13 @@ const char *focused_coach_observe(struct focused_coach *self, const struct tool_
  * @return The trial.
  */
 
-struct trial *trial_new(const struct experiment_spec *spec, const char *recommendation)
+Trial *Trial::create(const ExperimentSpec *spec, const char *recommendation)
 {
-	struct trial *self = SP_NEW(struct trial);
+	Trial *self = SP_NEW(Trial);
 
 	self->spec = spec;
 	self->recommendation = recommendation ? recommendation : "none";
-	self->coach = sp_streq(self->recommendation, "focused") ? focused_coach_new() : NULL;
+	self->coach = sp_streq(self->recommendation, "focused") ? FocusedCoach::create() : NULL;
 	self->strategy = "no_probe";
 
 	return self;
@@ -402,7 +400,7 @@ struct trial *trial_new(const struct experiment_spec *spec, const char *recommen
  *         error and an output containing the marker.
  */
 
-static bool result_has_marker(const struct tool_record *item, const char *marker)
+static bool result_has_marker(const ToolRecord *item, const char *marker)
 {
 	sp_val *result = sp_json_loads(item->result ? item->result : "");
 	sp_val *output, *code;
@@ -427,71 +425,69 @@ static bool result_has_marker(const struct tool_record *item, const char *marker
 /**
  * @brief Records one call of the run.
  *
- * @param self               Trial.
  * @param item               Record of the call.
  * @param changed            Whether a change was observed.
  * @param generation_before  Mutation generation before the call.
  * @param generation_after   Mutation generation after the call.
  */
 
-void trial_observe(struct trial *self, const struct tool_record *item, bool changed,
-		   int64_t generation_before, int64_t generation_after)
+void Trial::observe(const ToolRecord *item, bool changed, int64_t generation_before,
+		    int64_t generation_after)
 {
 	bool terminal = sp_streq(item->name, "terminal");
-	bool masked = terminal && causal_review_possibly_masked(item);
+	bool masked = terminal && CausalReview::possibly_masked(item);
 	const sp_val *meta = item->metadata;
 	bool candidate = terminal && item->command &&
-			 sp_strv_contains(self->spec->commands, item->command) &&
+			 this->spec->commands->contains(item->command) &&
 			 is_true(spv_get(meta, "causal_at_root"));
 
-	self->actions++;
-	self->mutated = self->mutated || changed || generation_before != generation_after;
+	this->actions++;
+	this->mutated = this->mutated || changed || generation_before != generation_after;
 
 	if (candidate) {
-		if (sp_streq(self->strategy, "no_probe")) {
-			if (self->prior_masked)
-				self->strategy = "masked_first";
-			else if (!self->prior_other && self->prior_inspections <= 2)
-				self->strategy = "focused";
+		if (sp_streq(this->strategy, "no_probe")) {
+			if (this->prior_masked)
+				this->strategy = "masked_first";
+			else if (!this->prior_other && this->prior_inspections <= 2)
+				this->strategy = "focused";
 			else
-				self->strategy = "exploratory";
+				this->strategy = "exploratory";
 		}
 
-		if (!self->hit_action && !item->refused && !item->timed_out && !masked &&
+		if (!this->hit_action && !item->refused && !item->timed_out && !masked &&
 		    is_true(spv_get(meta, "causal_executed")) && spv_is_int(item->exit_code) &&
-		    item->exit_code->u.i == self->spec->expected_exit &&
-		    result_has_marker(item, self->spec->marker))
-			self->hit_action = spv_int(self->actions);
-	} else if (sp_strv_contains(strategy_learning_inspections(), item->name) &&
+		    item->exit_code->u.i == this->spec->expected_exit &&
+		    result_has_marker(item, this->spec->marker))
+			this->hit_action = spv_int(this->actions);
+	} else if (strategy_learning_inspections()->contains(item->name) &&
 		   !item->refused) {
-		self->prior_inspections++;
+		this->prior_inspections++;
 	} else {
-		self->prior_other = true;
+		this->prior_other = true;
 	}
 
-	self->prior_masked = self->prior_masked || masked;
+	this->prior_masked = this->prior_masked || masked;
 }
 
 /**
  * @brief Closes the trial and renders what is stored with the episode.
  *
- * @param self    Trial.
  * @param status  Final task status.
  * @param reason  Reason the run stopped.
  * @return A dict with the case, family, oracle, mode, recommendation,
  *         strategy, hit_action, policy_version and passed.
  */
 
-sp_val *trial_finish(const struct trial *self, const char *status, const char *reason)
+sp_val *Trial::finish(const char *status, const char *reason) const
 {
-	bool passed = self->hit_action && !self->mutated && sp_streq(status, reason) &&
+	bool passed = this->hit_action && !this->mutated && sp_streq(status, reason) &&
 		      sp_streq(reason, "completed");
 
 	return spv_dict_of(
-		"case", spv_str(self->spec->case_), "family", spv_str(self->spec->family), "oracle",
-		spv_str(experiment_spec_oracle(self->spec)), "mode", spv_str(self->spec->mode),
-		"recommendation", spv_str(self->recommendation), "strategy",
-		spv_str(self->strategy), "hit_action", self->hit_action, "policy_version",
+		"case", spv_str(this->spec->case_), "family", spv_str(this->spec->family), "oracle",
+		spv_str(this->spec->oracle()), "mode", spv_str(this->spec->mode),
+		"recommendation", spv_str(this->recommendation), "strategy",
+		spv_str(this->strategy), "hit_action", this->hit_action, "policy_version",
 		spv_int(2), "passed", spv_bool(passed), NULL);
 }
 
@@ -561,7 +557,7 @@ bool strategy_learning_valid_trial(const sp_val *t, const sp_val *episode)
 
 	if (!is_label(spv_get(t, "case")) || !is_label(spv_get(t, "family")) ||
 	    !spv_is_str(spv_get(t, "oracle")) ||
-	    !sp_re_fullmatch_p(STRATEGY_LEARNING_HEX, 0, spv_get_str(t, "oracle")) ||
+	    !Re::fullmatch_p(STRATEGY_LEARNING_HEX, 0, spv_get_str(t, "oracle")) ||
 	    !is_one_of(spv_get(t, "mode"), strategy_learning_modes()) ||
 	    !is_one_of(spv_get(t, "recommendation"), strategy_learning_recommendations()) ||
 	    !is_one_of(spv_get(t, "strategy"), strategy_learning_strategies()) ||
@@ -598,7 +594,7 @@ bool strategy_learning_valid_trial(const sp_val *t, const sp_val *episode)
 struct group {
 	const char *case_;
 	const char *oracle;
-	struct sp_map *strategies; /**< strategy -> struct sp_vec * of episode dicts */
+	Map *strategies; /**< strategy -> Vec * of episode dicts */
 };
 
 /**
@@ -641,19 +637,19 @@ static int double_cmp(const void *a, const void *b, void *ctx)
  * @return The middle value, or the mean of the two middle values.
  */
 
-static double median_actions(const struct sp_vec *runs)
+static double median_actions(const Vec *runs)
 {
-	struct sp_vec *values = sp_vec_new();
+	Vec *values = Vec::create();
 	size_t i, n = runs->len;
 
 	for (i = 0; i < n; i++) {
 		double *value = SP_NEW(double);
 
 		*value = spv_as_float(episode_count(static_cast<const sp_val*>(runs->items[i]), "actions"), 0);
-		sp_vec_push(values, value);
+		values->push(value);
 	}
 
-	sp_vec_sort(values, double_cmp, NULL);
+	values->sort(double_cmp, NULL);
 
 	if (n % 2)
 		return *(double *)values->items[n / 2];
@@ -698,12 +694,12 @@ static int rank_cmp(const struct strategy_learning_stats *a,
  *         only cases with a strict "focused" or "exploratory" winner.
  */
 
-struct sp_vec *strategy_learning_comparisons(const sp_val *episodes, const char *family,
+Vec *strategy_learning_comparisons(const sp_val *episodes, const char *family,
 					     const char *exclude_case)
 {
-	struct sp_map *groups = sp_map_new(); /* case "\n" oracle -> struct group * */
-	struct sp_map *latest_oracle = sp_map_new();
-	struct sp_vec *ordered, *result = sp_vec_new();
+	Map *groups = Map::create(); /* case "\n" oracle -> struct group * */
+	Map *latest_oracle = Map::create();
+	Vec *ordered, *result = Vec::create();
 	sp_val *e;
 	size_t i, j;
 
@@ -724,32 +720,32 @@ struct sp_vec *strategy_learning_comparisons(const sp_val *episodes, const char 
 		 */
 
 		case_ = spv_get_str(t, "case");
-		oracle = static_cast<const char*>(sp_map_setdefault(latest_oracle, case_, (void *)spv_get_str(t, "oracle")));
+		oracle = static_cast<const char*>(latest_oracle->setdefault(case_, (void *)spv_get_str(t, "oracle")));
 		strategy = spv_get_str(t, "strategy");
 
 		if (!sp_streq(spv_get_str(t, "oracle"), oracle) || sp_streq(strategy, "no_probe"))
 			continue;
 
 		key = sp_cat(case_, "\n", oracle, NULL);
-		group = static_cast<struct group*>(sp_map_get(groups, key));
+		group = static_cast<struct group*>(groups->get(key));
 
 		if (!group) {
 			group = SP_NEW(struct group);
 			group->case_ = case_;
 			group->oracle = oracle;
-			group->strategies = sp_map_new();
-			sp_map_set(groups, key, group);
+			group->strategies = Map::create();
+			groups->set(key, group);
 		}
 
-		sp_vec_push(static_cast<struct sp_vec*>(sp_map_setdefault(group->strategies, strategy, sp_vec_new())), e);
+		(static_cast<Vec*>(group->strategies->setdefault(strategy, Vec::create())))->push(e);
 	}
 
-	ordered = sp_map_values(groups);
-	sp_vec_sort(ordered, group_cmp, NULL);
+	ordered = Map::values(groups);
+	ordered->sort(group_cmp, NULL);
 
 	for (i = 0; i < ordered->len; i++) {
 		struct group *group = static_cast<struct group*>(ordered->items[i]);
-		struct sp_map *stats = sp_map_new();
+		Map *stats = Map::create();
 		struct strategy_learning_stats *best = NULL;
 		struct strategy_learning_comparison *comparison;
 		const char *name, *winner = NULL;
@@ -757,14 +753,14 @@ struct sp_vec *strategy_learning_comparisons(const sp_val *episodes, const char 
 		bool tie = false;
 
 		SP_MAP_FOREACH(group->strategies, name, value) {
-			struct sp_vec *runs = static_cast<struct sp_vec*>(value), *passed = sp_vec_new();
+			Vec *runs = static_cast<Vec*>(value), *passed = Vec::create();
 			struct strategy_learning_stats *s;
 
 			for (j = 0; j < runs->len; j++) {
 				sp_val *trial = spv_get(static_cast<const sp_val*>(runs->items[j]), "strategy_trial");
 
 				if (spv_get_bool(trial, "passed"))
-					sp_vec_push(passed, runs->items[j]);
+					passed->push(runs->items[j]);
 			}
 
 			if (!passed->len)
@@ -774,7 +770,7 @@ struct sp_vec *strategy_learning_comparisons(const sp_val *episodes, const char 
 			s->passed = (int64_t)passed->len;
 			s->runs = (int64_t)runs->len;
 			s->median_actions = median_actions(passed);
-			sp_map_set(stats, name, s);
+			stats->set(name, s);
 		}
 
 		if (stats->len < 2)
@@ -799,7 +795,7 @@ struct sp_vec *strategy_learning_comparisons(const sp_val *episodes, const char 
 		comparison->case_ = group->case_;
 		comparison->winner = winner;
 		comparison->stats = stats;
-		sp_vec_push(result, comparison);
+		result->push(comparison);
 	}
 
 	return result;
@@ -816,10 +812,10 @@ struct sp_vec *strategy_learning_comparisons(const sp_val *episodes, const char 
  */
 
 const char *strategy_learning_recommendation(const sp_val *episodes,
-					     const struct experiment_spec *spec, const char **note)
+					     const ExperimentSpec *spec, const char **note)
 {
-	struct sp_vec *evidence;
-	struct sp_strv *lines = sp_strv_new();
+	Vec *evidence;
+	Strv *lines = Strv::create();
 	int64_t focused = 0, exploratory = 0;
 	const char *winner, *guidance;
 	size_t i, shown = 0;
@@ -846,28 +842,27 @@ const char *strategy_learning_recommendation(const sp_val *episodes,
 
 	for (i = 0; i < evidence->len && shown < 4; i++) {
 		const struct strategy_learning_comparison *c = static_cast<const struct strategy_learning_comparison*>(evidence->items[i]);
-		struct sp_strv *names, *details = sp_strv_new();
+		Strv *names, *details = Strv::create();
 		size_t j;
 
 		if (!sp_streq(c->winner, winner))
 			continue;
 
 		shown++;
-		names = sp_map_keys(c->stats);
-		sp_strv_sort(names);
+		names = Map::keys(c->stats);
+		names->sort();
 
 		for (j = 0; j < names->len; j++) {
-			const struct strategy_learning_stats *s = static_cast<const struct strategy_learning_stats*>(sp_map_get(c->stats,
+			const struct strategy_learning_stats *s = static_cast<const struct strategy_learning_stats*>(c->stats->get(
 									     names->items[j]));
 
-			sp_strv_push(
-				details,
+			details->push(
 				sp_fmt("%s: %lld/%lld oracle passes, median %g actions on passes",
 				       names->items[j], (long long)s->passed, (long long)s->runs,
 				       s->median_actions));
 		}
 
-		sp_strv_push(lines, sp_fmt("- %s: %s.", c->case_, sp_join("; ", details)));
+		lines->push(sp_fmt("- %s: %s.", c->case_, sp_join("; ", details)));
 	}
 
 	if (sp_streq(winner, "focused"))
@@ -906,8 +901,8 @@ const char *strategy_learning_recommendation(const sp_val *episodes,
 
 char *strategy_learning_report(const sp_val *episodes)
 {
-	struct sp_strv *lines =
-		sp_strv_of("H8 observed trials (oracle pass is not a general task verdict):", NULL);
+	Strv *lines =
+		Strv::of("H8 observed trials (oracle pass is not a general task verdict):", NULL);
 	sp_val *e;
 
 	SPV_LIST_FOREACH(episodes, e) {
@@ -918,7 +913,7 @@ char *strategy_learning_report(const sp_val *episodes)
 			continue;
 
 		version = spv_has(t, "policy_version") ? spv_get(t, "policy_version") : spv_int(1);
-		sp_strv_push(lines,
+		lines->push(
 			     sp_fmt("%s %s %s oracle=%s hit=%s actions=%s model_calls=%s "
 				    "advice=%s policy=v%s",
 				    spv_get_str(t, "case"), spv_get_str(t, "mode"),
@@ -933,5 +928,5 @@ char *strategy_learning_report(const sp_val *episodes)
 	if (lines->len <= 1)
 		return sp_strdup("(no H8 trials)");
 
-	return sp_join("\n", sp_strv_slice(lines, 0, 33));
+	return sp_join("\n", Strv::slice(lines, 0, 33));
 }

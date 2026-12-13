@@ -12,7 +12,7 @@
 
 #include <common/sp.h>
 
-struct vector_store;
+class VectorStore;
 
 /**
  * @brief Name of the collection holding the history archive.
@@ -34,7 +34,7 @@ struct vector_store;
  * @exception Exception when the vector store fails.
  */
 
-int archive_worker_archive_index(struct vector_store *db, const sp_val *rec, const char *project);
+int archive_worker_archive_index(VectorStore *db, const sp_val *rec, const char *project);
 
 /**
  * @brief Removes the archive-search entries whose text matches a pattern.
@@ -50,7 +50,7 @@ int archive_worker_archive_index(struct vector_store *db, const sp_val *rec, con
  * @exception Exception when the vector store fails.
  */
 
-char *archive_worker_archive_forget(struct vector_store *db, const char *pattern);
+char *archive_worker_archive_forget(VectorStore *db, const char *pattern);
 
 /**
  * @brief Searches the history archive.
@@ -67,7 +67,7 @@ char *archive_worker_archive_forget(struct vector_store *db, const char *pattern
  * @exception Exception when the vector store fails.
  */
 
-char *archive_worker_archive_search(struct vector_store *db, const char *query, int64_t n);
+char *archive_worker_archive_search(VectorStore *db, const char *query, int64_t n);
 
 /**
  * @brief Entry point of the history-index worker.

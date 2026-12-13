@@ -197,8 +197,8 @@ static const char *const expected[] = {
 static void test_audit(void)
 {
 	sp_val *records = sp_json_loads(records_json);
-	struct sp_strv *held = spv_to_strv(sp_json_loads(held_json));
-	struct sp_strv *problems = validate_audit(records, held, 0.92);
+	Strv *held = spv_to_strv(sp_json_loads(held_json));
+	Strv *problems = validate_audit(records, held, 0.92);
 	size_t i;
 
 	SP_EXPECT(problems != NULL);
@@ -221,7 +221,7 @@ static void test_missing_key(void)
 	SP_EXPECT(validate_audit(spv_list_of(1, spv_dict()), NULL, 0.92) == NULL);
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();
-	SP_EXPECT(sp_set_has(validate_failure_classes(), "GUESS_THEN_ABSTAIN"));
+	SP_EXPECT(Set::has(validate_failure_classes(), "GUESS_THEN_ABSTAIN"));
 	SP_EXPECT_INT((int64_t)validate_required_fields()->len, 12);
 }
 
@@ -233,11 +233,11 @@ static void test_main(void)
 {
 	char path[] = "/tmp/test_validate_XXXXXX";
 	int fd = mkstemp(path);
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	sp_val *record;
 
 	SPV_LIST_FOREACH(sp_json_loads(records_json), record)
-		sp_strv_push(lines, sp_json_dumps(record));
+		lines->push(sp_json_dumps(record));
 
 	SP_EXPECT(fd >= 0);
 	close(fd);

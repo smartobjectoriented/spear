@@ -18,13 +18,16 @@
 
 #include <common/sp.h>
 
+class EvidenceFetchOrigin;
+class NormativeFact;
+
 /**
  * @brief Gives the modalities that require rather than describe.
  *
  * @return The shared set ("Rule", "Requirement"), never modified.
  */
 
-const struct sp_set *evidence_fetch_normative_modalities(void);
+const Set *evidence_fetch_normative_modalities(void);
 
 /**
  * @brief The fact classes, as stored in `fact_class`.
@@ -55,7 +58,8 @@ sp_val *evidence_fetch_number(const char *text);
  * them.
  */
 
-struct normative_fact {
+class NormativeFact {
+public:
 	const char *fact_class; /**< One of the EVIDENCE_FETCH_ fact classes. */
 	const char *label;      /**< The subject, as the document wrote it. */
 	const char *source_id;
@@ -71,60 +75,59 @@ struct normative_fact {
 	sp_val *octets;
 	sp_val *words;
 	sp_val *word_width;
+
+	/**
+	 * @brief Creates a fact with none of its numeric fields set.
+	 *
+	 * @param fact_class  One of the EVIDENCE_FETCH_ fact classes.
+	 * @param label       The subject.
+	 * @param source_id   Source unit the statement was read from.
+	 * @param section     Section of that unit.
+	 * @param page        Page of that unit; may be NULL.
+	 * @param statement   Identifier of the numbered statement.
+	 * @param span        The matched text.
+	 * @return The fact.
+	 */
+
+	static NormativeFact *create(const char *fact_class, const char *label,
+					     const char *source_id, const char *section,
+					     sp_val *page, const char *statement, const char *span);
+
+	/**
+	 * @brief Gives the key two spellings of the same label share.
+	 *
+	 * @return The label in lower case with everything but letters and digits removed.
+	 */
+
+	char *key() const;
+
+	/**
+	 * @brief Gives where the fact was stated.
+	 *
+	 * @return A dict with "source_id", "section", "page", "statement" and "span".
+	 */
+
+	sp_val *provenance() const;
 };
-
-/**
- * @brief Creates a fact with none of its numeric fields set.
- *
- * @param fact_class  One of the EVIDENCE_FETCH_ fact classes.
- * @param label       The subject.
- * @param source_id   Source unit the statement was read from.
- * @param section     Section of that unit.
- * @param page        Page of that unit; may be NULL.
- * @param statement   Identifier of the numbered statement.
- * @param span        The matched text.
- * @return The fact.
- */
-
-struct normative_fact *normative_fact_new(const char *fact_class, const char *label,
-					  const char *source_id, const char *section, sp_val *page,
-					  const char *statement, const char *span);
-
-/**
- * @brief Gives the key two spellings of the same label share.
- *
- * @param self  The fact.
- * @return The label in lower case with everything but letters and digits removed.
- */
-
-char *normative_fact_key(const struct normative_fact *self);
-
-/**
- * @brief Gives where the fact was stated.
- *
- * @param self  The fact.
- * @return A dict with "source_id", "section", "page", "statement" and "span".
- */
-
-sp_val *normative_fact_provenance(const struct normative_fact *self);
 
 /**
  * @brief Where the statement being read came from.
  */
 
-struct evidence_fetch_origin {
+class EvidenceFetchOrigin {
+public:
 	const char *source_id;
 	const char *section;
 	sp_val *page; /**< May be NULL. */
+
+	/**
+	 * @brief Creates an origin with "" strings and no page.
+	 *
+	 * @return The origin.
+	 */
+
+	static EvidenceFetchOrigin *create();
 };
-
-/**
- * @brief Creates an origin with "" strings and no page.
- *
- * @return The origin.
- */
-
-struct evidence_fetch_origin *evidence_fetch_origin_new(void);
 
 /**
  * @brief Gives every fact one numbered requirement states, and nothing more.
@@ -134,11 +137,11 @@ struct evidence_fetch_origin *evidence_fetch_origin_new(void);
  * @param statement_id  Identifier of the statement; "" by default.
  * @param modality      Its modality; a statement outside
  *                      evidence_fetch_normative_modalities() states no fact.
- * @return The facts (struct normative_fact *), in the order the patterns are tried.
+ * @return The facts (NormativeFact *), in the order the patterns are tried.
  */
 
-struct sp_vec *evidence_fetch_statement_facts(const char *text,
-					      const struct evidence_fetch_origin *origin,
+Vec *evidence_fetch_statement_facts(const char *text,
+					      const EvidenceFetchOrigin *origin,
 					      const char *statement_id, const char *modality);
 
 /**
@@ -146,11 +149,11 @@ struct sp_vec *evidence_fetch_statement_facts(const char *text,
  *
  * @param payload  The tool's result, in either shape it returns: a dict with a
  *                 "unit", or the unit itself.
- * @return The facts (struct normative_fact *); empty when the payload carries
+ * @return The facts (NormativeFact *); empty when the payload carries
  *         no unit text.
  */
 
-struct sp_vec *evidence_fetch_unit_facts(const sp_val *payload);
+Vec *evidence_fetch_unit_facts(const sp_val *payload);
 
 /**
  * @brief Gives the ranges a fetched diagram line prints beside a name.
@@ -160,9 +163,9 @@ struct sp_vec *evidence_fetch_unit_facts(const sp_val *payload);
  * position.
  *
  * @param payload  The tool's result, as for evidence_fetch_unit_facts().
- * @return The accepted ranges (struct parsed_bit_range *), in reading order.
+ * @return The accepted ranges (ParsedBitRange *), in reading order.
  */
 
-struct sp_vec *evidence_fetch_diagram_ranges(const sp_val *payload);
+Vec *evidence_fetch_diagram_ranges(const sp_val *payload);
 
 #endif

@@ -43,11 +43,11 @@ static const char *const build_output_prefixes[] = { "tmp", "downloads", "sstate
 
 struct cached_trees {
 	int64_t stamp;                 /**< modification time of the root, in ns */
-	struct protected_trees *found;
+	ProtectedTrees *found;
 };
 
 static pthread_mutex_t cache_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct sp_map *cache; /* root -> struct cached_trees * */
+static Map *cache; /* root -> struct cached_trees * */
 
 /*
  * A test runner runs the modules it imports, and a module this session wrote
@@ -79,13 +79,13 @@ __attribute__((constructor)) static void record_start(void)
  * @return The record, its three lists empty.
  */
 
-struct protected_trees *protected_trees_new(void)
+ProtectedTrees *ProtectedTrees::create()
 {
-	struct protected_trees *self = SP_NEW(struct protected_trees);
+	ProtectedTrees *self = SP_NEW(ProtectedTrees);
 
-	self->git = sp_strv_new();
-	self->outputs = sp_strv_new();
-	self->control = sp_strv_new();
+	self->git = Strv::create();
+	self->outputs = Strv::create();
+	self->control = Strv::create();
 
 	return self;
 }
@@ -119,19 +119,19 @@ static bool build_output(const char *name)
  * @return What the root holds.
  */
 
-static struct protected_trees *walk(const char *root)
+static ProtectedTrees *walk(const char *root)
 {
-	struct protected_trees *found = protected_trees_new();
-	struct sp_set *git = sp_set_new();
-	struct sp_strv *pending = sp_strv_of(root, NULL);
-	struct sp_vec *inside_flags = sp_vec_new();
+	ProtectedTrees *found = ProtectedTrees::create();
+	Set *git = Set::create();
+	Strv *pending = Strv::of(root, NULL);
+	Vec *inside_flags = Vec::create();
 
-	sp_vec_push(inside_flags, NULL);
+	inside_flags->push(NULL);
 
 	while (pending->len) {
 		const char *directory = pending->items[pending->len - 1];
 		bool inside = inside_flags->items[inside_flags->len - 1] != NULL;
-		struct sp_vec *entries;
+		Vec *entries;
 		bool configured = false;
 		size_t i;
 
@@ -145,33 +145,33 @@ static struct protected_trees *walk(const char *root)
 		}
 
 		for (i = 0; i < entries->len; i++) {
-			const struct sp_dirent *entry = static_cast<const struct sp_dirent*>(entries->items[i]);
+			const Dirent *entry = static_cast<const Dirent*>(entries->items[i]);
 
 			configured |= sp_streq(entry->name, ".config");
 		}
 
 		for (i = 0; i < entries->len; i++) {
-			const struct sp_dirent *entry = static_cast<const struct sp_dirent*>(entries->items[i]);
+			const Dirent *entry = static_cast<const Dirent*>(entries->items[i]);
 			bool output;
 
 			if (sp_streq(entry->name, ".git")) {
-				sp_set_add(git, entry->path);
+				Set::add(git, entry->path);
 
-				if (sp_dirent_is_file(entry, false)) {
+				if (entry->get_is_file(false)) {
 					const char *named = target_policy_gitdir_named_by(entry->path);
 
 					if (!named)
 						sp_err_clear();
 					else if (*named)
-						sp_set_add(git, named);
+						Set::add(git, named);
 				}
 
 				continue;
 			}
 
-			if (!sp_dirent_is_dir(entry, false)) {
+			if (!entry->get_is_dir(false)) {
 				if (!inside && *target_policy_fingerprinted_tree(entry->path))
-					sp_strv_push(found->control, entry->path);
+					found->control->push(entry->path);
 
 				continue;
 			}
@@ -180,7 +180,7 @@ static struct protected_trees *walk(const char *root)
 				 target_policy_is_snapshot(sp_cat(entry->path, "/", NULL));
 
 			if (output && !inside)
-				sp_strv_push(found->outputs, entry->path);
+				found->outputs->push(entry->path);
 
 			if (sp_streq(entry->name, "generated"))
 				continue;
@@ -190,15 +190,15 @@ static struct protected_trees *walk(const char *root)
 			    (sp_streq(entry->name, "build") && configured))
 				continue;
 
-			sp_strv_push(pending, entry->path);
-			sp_vec_push(inside_flags, output ? (void *)1 : NULL);
+			pending->push(entry->path);
+			inside_flags->push(output ? (void *)1 : NULL);
 		}
 	}
 
-	found->git = sp_set_items(git);
-	sp_strv_sort(found->git);
-	sp_strv_sort(found->outputs);
-	sp_strv_sort(found->control);
+	found->git = Set::items(git);
+	found->git->sort();
+	found->outputs->sort();
+	found->control->sort();
 
 	return found;
 }
@@ -214,22 +214,22 @@ static struct protected_trees *walk(const char *root)
  *         looked at.
  */
 
-struct protected_trees *write_protection_trees(const char *root)
+ProtectedTrees *write_protection_trees(const char *root)
 {
 	struct cached_trees *cached;
 	struct sp_stat state;
-	struct protected_trees *found;
+	ProtectedTrees *found;
 
 	root = root ? root : "";
 
 	if (sp_fs_stat(root, &state) < 0) {
 		sp_err_clear();
 
-		return protected_trees_new();
+		return ProtectedTrees::create();
 	}
 
 	pthread_mutex_lock(&cache_lock);
-	cached = static_cast<struct cached_trees*>(cache ? sp_map_get(cache, root) : NULL);
+	cached = static_cast<struct cached_trees*>(cache ? cache->get(root) : NULL);
 	pthread_mutex_unlock(&cache_lock);
 
 	if (cached && cached->stamp == state.mtime_ns)
@@ -242,9 +242,9 @@ struct protected_trees *write_protection_trees(const char *root)
 	pthread_mutex_lock(&cache_lock);
 
 	if (!cache)
-		cache = sp_map_new();
+		cache = Map::create();
 
-	sp_map_set(cache, root, cached);
+	cache->set(root, cached);
 	pthread_mutex_unlock(&cache_lock);
 
 	return found;
@@ -273,10 +273,10 @@ void write_protection_forget(void)
  * @return The candidates, in the order of the bases.
  */
 
-static struct sp_strv *candidates(const char *word, const struct sp_strv *bases,
-				  const struct sp_map *aliases)
+static Strv *candidates(const char *word, const Strv *bases,
+				  const Map *aliases)
 {
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 	size_t i;
 
 	if (sp_startswith(word, "/")) {
@@ -287,20 +287,20 @@ static struct sp_strv *candidates(const char *word, const struct sp_strv *bases,
 			SP_MAP_FOREACH(aliases, inside, host) {
 				if (sp_streq(word, inside) ||
 				    sp_startswith(word, sp_cat(sp_rstrip_chars(inside, "/"), "/", NULL))) {
-					sp_strv_push(found, sp_cat(static_cast<const char*>(host), word + strlen(inside), NULL));
+					found->push(sp_cat(static_cast<const char*>(host), word + strlen(inside), NULL));
 
 					return found;
 				}
 			}
 		}
 
-		sp_strv_push(found, word);
+		found->push(word);
 
 		return found;
 	}
 
 	for (i = 0; bases && i < bases->len; i++)
-		sp_strv_push(found, sp_path_join(bases->items[i], word, NULL));
+		found->push(sp_path_join(bases->items[i], word, NULL));
 
 	return found;
 }
@@ -338,15 +338,15 @@ static const char *resolved(const char *path)
  */
 
 static const char *entered(const char *directory, const char *word,
-			   const struct sp_strv *roots, const struct sp_map *aliases)
+			   const Strv *roots, const Map *aliases)
 {
 	const char *path;
 	bool git;
 
-	if (sp_empty(word) || sp_streq(word, "-") || sp_re_search_p("[$`~*?\\[\\]{}]", 0, word))
+	if (sp_empty(word) || sp_streq(word, "-") || Re::search_p("[$`~*?\\[\\]{}]", 0, word))
 		return "";
 
-	path = resolved(candidates(word, sp_strv_of(directory, NULL), aliases)->items[0]);
+	path = resolved(candidates(word, Strv::of(directory, NULL), aliases)->items[0]);
 
 	if (!sp_fs_is_dir(path) || !*write_protection_within(path, roots))
 		return "";
@@ -370,11 +370,11 @@ static const char *entered(const char *directory, const char *word,
  * @return The git directories, possibly none.
  */
 
-static struct sp_strv *repository(const char *directory, const struct sp_strv *roots)
+static Strv *repository(const char *directory, const Strv *roots)
 {
 	const char *top = write_protection_within(directory, roots);
 	const char *current = directory;
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 
 	for (;;) {
 		const char *dotgit = sp_path_join(current, ".git", NULL);
@@ -383,7 +383,7 @@ static struct sp_strv *repository(const char *directory, const struct sp_strv *r
 			return found;
 
 		if (sp_fs_is_dir(dotgit)) {
-			sp_strv_push(found, resolved(dotgit));
+			found->push(resolved(dotgit));
 
 			return found;
 		}
@@ -409,10 +409,10 @@ static struct sp_strv *repository(const char *directory, const struct sp_strv *r
 			common = sp_strip(sp_splitlines(common, true)->len
 						  ? sp_splitlines(common, true)->items[0]
 						  : "");
-			sp_strv_push(found, named);
+			found->push(named);
 
 			if (*common)
-				sp_strv_push(found, resolved(sp_path_join(named, common, NULL)));
+				found->push(resolved(sp_path_join(named, common, NULL)));
 
 			return found;
 		}
@@ -431,7 +431,7 @@ static struct sp_strv *repository(const char *directory, const struct sp_strv *r
  * followed through the cd and -C steps before it. Nothing when a step cannot
  * be followed, and nothing outside the roots.
  *
- * @param steps    What command_policy_git_writes() found, in order, as
+ * @param steps    What CommandPolicy::git_writes() found, in order, as
  *                 struct command_policy_git_step. NULL holds no step.
  * @param roots    The workspace's roots.
  * @param cwd      Directory the command starts in, when absolute; NULL, the
@@ -441,18 +441,18 @@ static struct sp_strv *repository(const char *directory, const struct sp_strv *r
  * @return The git directories, each once, in the order they were met.
  */
 
-struct sp_strv *write_protection_git_dirs(const struct sp_vec *steps,
-					  const struct sp_strv *roots, const char *cwd,
-					  const struct sp_map *aliases)
+Strv *write_protection_git_dirs(const Vec *steps,
+					  const Strv *roots, const char *cwd,
+					  const Map *aliases)
 {
-	struct sp_strv *real_roots = sp_strv_new();
-	struct sp_strv *found = sp_strv_new();
+	Strv *real_roots = Strv::create();
+	Strv *found = Strv::create();
 	const char *current;
 	size_t i;
 	size_t j;
 
 	for (i = 0; roots && i < roots->len; i++)
-		sp_strv_push(real_roots, resolved(roots->items[i]));
+		real_roots->push(resolved(roots->items[i]));
 
 	if (!real_roots->len)
 		return found;
@@ -468,13 +468,13 @@ struct sp_strv *write_protection_git_dirs(const struct sp_vec *steps,
 	for (i = 0; steps && i < steps->len; i++) {
 		const struct command_policy_git_step *step = static_cast<const struct command_policy_git_step*>(steps->items[i]);
 		const char *directory = current;
-		struct sp_strv *repos;
+		Strv *repos;
 
 		for (j = 0; step->words && j < step->words->len; j++) {
 			directory = entered(directory, step->words->items[j], real_roots, aliases);
 
 			if (!*directory)
-				return sp_strv_new();
+				return Strv::create();
 		}
 
 		if (sp_streq(step->kind, "cd")) {
@@ -488,8 +488,8 @@ struct sp_strv *write_protection_git_dirs(const struct sp_vec *steps,
 			const char *path = repos->items[j];
 
 			if (*write_protection_within(path, real_roots) && sp_fs_is_dir(path) &&
-			    !sp_strv_contains(found, path))
-				sp_strv_push(found, path);
+			    !found->contains(path))
+				found->push(path);
 		}
 	}
 
@@ -505,7 +505,7 @@ struct sp_strv *write_protection_git_dirs(const struct sp_vec *steps,
  * @return The root, or "" when none holds the path.
  */
 
-const char *write_protection_within(const char *path, const struct sp_strv *roots)
+const char *write_protection_within(const char *path, const Strv *roots)
 {
 	const char *best = "";
 	size_t i;
@@ -534,29 +534,29 @@ const char *write_protection_within(const char *path, const struct sp_strv *root
  * @return At most 2000 words, in order.
  */
 
-static struct sp_strv *words_of(const char *text)
+static Strv *words_of(const char *text)
 {
-	struct sp_strv *parts = sp_re_split_p(WORD_SPLIT, 0, text ? text : "", 0);
-	struct sp_strv *found = sp_strv_new();
+	Strv *parts = Re::split_p(WORD_SPLIT, 0, text ? text : "", 0);
+	Strv *found = Strv::create();
 	size_t i;
 
 	for (i = 0; parts && i < parts->len; i++) {
 		const char *word = parts->items[i];
 
-		if (!*word || sp_cplen(word) > 4096 || !sp_re_search_p("[\\w.]", 0, word))
+		if (!*word || sp_cplen(word) > 4096 || !Re::search_p("[\\w.]", 0, word))
 			continue;
 
-		sp_strv_push(found, word);
+		found->push(word);
 
 		/* A diff names its files under a/ and b/. */
 
 		if (sp_startswith(word, "a/") || sp_startswith(word, "b/"))
-			sp_strv_push(found, word + 2);
+			found->push(word + 2);
 
 		/* A dotted module (`-m unittest tests.test_x`) names the file it loads. */
 
-		if (!strchr(word, '/') && strchr(word, '.') && sp_re_fullmatch_p("[\\w.]+", 0, word))
-			sp_strv_push(found, sp_cat(sp_replace(word, ".", "/"), ".py", NULL));
+		if (!strchr(word, '/') && strchr(word, '.') && Re::fullmatch_p("[\\w.]+", 0, word))
+			found->push(sp_cat(sp_replace(word, ".", "/"), ".py", NULL));
 	}
 
 	if (found->len > MAX_WORDS)
@@ -582,7 +582,7 @@ static bool test_runner(const char *word)
  */
 
 struct test_walk {
-	struct sp_strv *found; /**< test modules found so far */
+	Strv *found; /**< test modules found so far */
 	size_t visited;        /**< directories visited */
 };
 
@@ -598,7 +598,7 @@ struct test_walk {
 static int visit_tests(void *ctx, struct sp_walk_entry *entry)
 {
 	struct test_walk *search = static_cast<struct test_walk*>(ctx);
-	struct sp_strv *kept = sp_strv_new();
+	Strv *kept = Strv::create();
 	size_t i;
 
 	search->visited++;
@@ -608,20 +608,20 @@ static int visit_tests(void *ctx, struct sp_walk_entry *entry)
 
 		if (!sp_startswith(name, ".") && !sp_streq(name, "build") &&
 		    !sp_streq(name, "node_modules"))
-			sp_strv_push(kept, name);
+			kept->push(name);
 	}
 
 	entry->dirnames->len = 0;
 
 	for (i = 0; i < kept->len; i++)
-		sp_strv_push(entry->dirnames, kept->items[i]);
+		entry->dirnames->push(kept->items[i]);
 
 	for (i = 0; i < entry->filenames->len; i++) {
 		const char *name = entry->filenames->items[i];
 
 		if (sp_endswith(name, ".py") &&
 		    (sp_startswith(name, "test") || sp_endswith(name, "_test.py")))
-			sp_strv_push(search->found, sp_path_join(entry->dirpath, name, NULL));
+			search->found->push(sp_path_join(entry->dirpath, name, NULL));
 	}
 
 	return search->visited > 2000 || search->found->len > MAX_SCANNED ? 1 : 0;
@@ -634,9 +634,9 @@ static int visit_tests(void *ctx, struct sp_walk_entry *entry)
  * @return At most 200 paths.
  */
 
-static struct sp_strv *test_files(const char *directory)
+static Strv *test_files(const char *directory)
 {
-	struct test_walk search = { .found = sp_strv_new(), .visited = 0 };
+	struct test_walk search = { .found = Strv::create(), .visited = 0 };
 
 	if (sp_fs_walk_each(directory, false, visit_tests, &search) < 0)
 		sp_err_clear();
@@ -652,10 +652,10 @@ static struct sp_strv *test_files(const char *directory)
  */
 
 struct reach {
-	const struct sp_strv *bases;  /**< directories a relative word is read from */
-	const struct sp_map *aliases; /**< path inside the sandbox -> host path */
-	struct sp_map *files;         /**< resolved file paths, in the order found */
-	struct sp_map *directories;   /**< resolved directory paths, in the order found */
+	const Strv *bases;  /**< directories a relative word is read from */
+	const Map *aliases; /**< path inside the sandbox -> host path */
+	Map *files;         /**< resolved file paths, in the order found */
+	Map *directories;   /**< resolved directory paths, in the order found */
 };
 
 /**
@@ -668,24 +668,24 @@ struct reach {
 
 static void resolve(struct reach *reach, const char *word, const char *extra)
 {
-	struct sp_strv *bases = extra ? sp_strv_of(extra, NULL) : sp_strv_new();
-	struct sp_strv *found;
+	Strv *bases = extra ? Strv::of(extra, NULL) : Strv::create();
+	Strv *found;
 	size_t i;
 
-	sp_strv_extend(bases, reach->bases);
+	bases->extend(reach->bases);
 	found = candidates(word, bases, reach->aliases);
 
 	for (i = 0; i < found->len; i++) {
 		const char *candidate = found->items[i];
 
 		if (sp_fs_is_file(candidate)) {
-			sp_map_set(reach->files, resolved(candidate), (void *)(""));
+			reach->files->set(resolved(candidate), (void *)(""));
 
 			return;
 		}
 
 		if (sp_fs_is_dir(candidate)) {
-			sp_map_set(reach->directories, resolved(candidate), (void *)(""));
+			reach->directories->set(resolved(candidate), (void *)(""));
 
 			return;
 		}
@@ -699,15 +699,15 @@ static void resolve(struct reach *reach, const char *word, const char *extra)
  * @return Its keys, in order.
  */
 
-static struct sp_strv *keys_of(const struct sp_map *map)
+static Strv *keys_of(const Map *map)
 {
-	struct sp_strv *keys = sp_strv_new();
+	Strv *keys = Strv::create();
 	const char *key;
 	void *value;
 
 	SP_MAP_FOREACH(map, key, value) {
 		(void)value;
-		sp_strv_push(keys, key);
+		keys->push(key);
 	}
 
 	return keys;
@@ -736,18 +736,18 @@ static struct sp_strv *keys_of(const struct sp_map *map)
  * @exception OSError when a named file vanishes while it is being sized.
  */
 
-struct sp_strv *write_protection_command_files(const char *command, const struct sp_strv *roots,
+Strv *write_protection_command_files(const char *command, const Strv *roots,
 					       const char *cwd, bool build,
-					       const struct sp_map *aliases)
+					       const Map *aliases)
 {
-	struct sp_strv *all_roots = roots ? sp_strv_copy(roots) : sp_strv_new();
-	struct sp_strv *bases = sp_strv_new();
-	struct sp_strv *readable;
-	struct sp_strv *named;
-	struct sp_strv *directories;
-	struct sp_strv *scanned = sp_strv_new();
-	struct sp_strv *words;
-	struct sp_strv *result = sp_strv_new();
+	Strv *all_roots = roots ? roots->copy() : Strv::create();
+	Strv *bases = Strv::create();
+	Strv *readable;
+	Strv *named;
+	Strv *directories;
+	Strv *scanned = Strv::create();
+	Strv *words;
+	Strv *result = Strv::create();
 	struct reach reach;
 	const char *key;
 	void *value;
@@ -759,7 +759,7 @@ struct sp_strv *write_protection_command_files(const char *command, const struct
 		cwd = candidates(cwd, NULL, aliases)->items[0];
 
 	if (!sp_empty(cwd))
-		sp_strv_push(bases, cwd);
+		bases->push(cwd);
 
 	words = words_of(command);
 
@@ -772,20 +772,20 @@ struct sp_strv *write_protection_command_files(const char *command, const struct
 			continue;
 
 		if (sp_empty(cwd) && !all_roots->len)
-			return static_cast<struct sp_strv*>(sp_raise(&IndexError, "list index out of range"));
+			return static_cast<Strv*>(sp_raise(&IndexError, "list index out of range"));
 
 		base = sp_path_join(sp_empty(cwd) ? all_roots->items[0] : cwd, words->items[i + 1],
 				    NULL);
 
 		if (sp_fs_is_dir(base))
-			sp_strv_push(bases, base);
+			bases->push(base);
 	}
 
-	sp_strv_extend(bases, all_roots);
+	bases->extend(all_roots);
 	reach.bases = bases;
 	reach.aliases = aliases;
-	reach.files = sp_map_new();
-	reach.directories = sp_map_new();
+	reach.files = Map::create();
+	reach.directories = Map::create();
 
 	for (i = 0; i < words->len; i++)
 		resolve(&reach, words->items[i], NULL);
@@ -799,17 +799,17 @@ struct sp_strv *write_protection_command_files(const char *command, const struct
 							     sp_path_basename(words->items[j]), NULL);
 
 			if (sp_fs_is_file(candidate))
-				sp_map_set(reach.files, resolved(candidate), (void *)(""));
+				reach.files->set(resolved(candidate), (void *)(""));
 		}
 	}
 
 	/* The tests a runner imports are code it runs, build or not. */
 
-	readable = sp_strv_copy(all_roots);
+	readable = all_roots->copy();
 
 	if (aliases) {
 		SP_MAP_FOREACH(aliases, key, value)
-			sp_strv_push(readable, static_cast<const char*>(value));
+			readable->push(static_cast<const char*>(value));
 	}
 
 	for (i = 0; i < words->len; i++)
@@ -831,27 +831,27 @@ struct sp_strv *write_protection_command_files(const char *command, const struct
 			return NULL;
 
 		if (size < SCAN_LIMIT)
-			sp_strv_push(scanned, path);
+			scanned->push(path);
 	}
 
 	if (tests) {
-		struct sp_strv *where = sp_strv_slice(directories, 0, 20);
+		Strv *where = Strv::slice(directories, 0, 20);
 
 		if (!where->len) {
 			if (sp_empty(cwd) && !all_roots->len)
-				return static_cast<struct sp_strv*>(sp_raise(&IndexError, "list index out of range"));
+				return static_cast<Strv*>(sp_raise(&IndexError, "list index out of range"));
 
-			sp_strv_push(where, sp_empty(cwd) ? all_roots->items[0] : cwd);
+			where->push(sp_empty(cwd) ? all_roots->items[0] : cwd);
 		}
 
 		for (i = 0; i < where->len; i++)
-			sp_strv_extend(scanned, test_files(where->items[i]));
+			scanned->extend(test_files(where->items[i]));
 	}
 
 	for (i = 0; i < scanned->len && i < MAX_SCANNED; i++) {
 		const char *path = scanned->items[i];
 		const char *text = sp_fs_read_text_limit(path, SCAN_LIMIT, SP_DECODE_REPLACE);
-		struct sp_strv *found;
+		Strv *found;
 
 		if (!text) {
 			if (!sp_err_is(&OSError))
@@ -868,10 +868,10 @@ struct sp_strv *write_protection_command_files(const char *command, const struct
 	}
 
 	if (!build) {
-		struct sp_strv *refused = sp_set_items(target_policy_refused_paths());
+		Strv *refused = Set::items(target_policy_refused_paths());
 
 		for (i = 0; i < refused->len; i++)
-			sp_map_set(reach.files, refused->items[i], (void *)(""));
+			reach.files->set(refused->items[i], (void *)(""));
 	}
 
 	SP_MAP_FOREACH(reach.files, key, value) {
@@ -888,7 +888,7 @@ struct sp_strv *write_protection_command_files(const char *command, const struct
 			return NULL;
 
 		if (*refusal)
-			sp_strv_push(result, key);
+			result->push(key);
 	}
 
 	return result;
@@ -914,7 +914,7 @@ double write_protection_started(void)
 
 bool write_protection_is_test_run(const char *command)
 {
-	struct sp_strv *words = words_of(command);
+	Strv *words = words_of(command);
 	size_t i;
 
 	for (i = 0; i < words->len; i++) {

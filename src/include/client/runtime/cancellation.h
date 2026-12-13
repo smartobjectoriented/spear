@@ -11,6 +11,10 @@
 
 #include <common/sp.h>
 
+class CancellationSource;
+class CancellationToken;
+class LinkedCancellationToken;
+
 /**
  * @brief How much a cancellation stops.
  */
@@ -70,146 +74,145 @@ struct cancellation_state;
  * a NULL token as never cancelled.
  */
 
-struct cancellation_token {
+class CancellationToken {
+public:
 	struct cancellation_state *state;		/**< Internal; NULL when linked. */
-	const struct cancellation_token *parent;	/**< Linked token only. */
-	const struct cancellation_token *local;		/**< Linked token only. */
+	const CancellationToken *parent;	/**< Linked token only. */
+	const CancellationToken *local;		/**< Linked token only. */
+
+	/**
+	 * @brief Creates a token nothing can cancel.
+	 *
+	 * @return The token, with a state of its own that no source owns.
+	 */
+
+	static CancellationToken *create();
+
+	/**
+	 * @brief Tells whether cancellation was requested.
+	 *
+	 * Safe to call from any thread.
+	 *
+	 * @param self  Token.
+	 * @return true once the token, or for a linked token either side, is cancelled.
+	 */
+
+	static bool is_cancelled(const CancellationToken *self);
+
+	/**
+	 * @brief Gives the reason of the cancellation.
+	 *
+	 * For a linked token the parent's reason wins when both sides are cancelled.
+	 *
+	 * @param self  Token.
+	 * @return The reason; NULL while not cancelled.
+	 */
+
+	static const char *reason(const CancellationToken *self);
+
+	/**
+	 * @brief Gives the scope of the cancellation.
+	 *
+	 * @param self  Token.
+	 * @return The scope; CANCELLATION_SCOPE_NONE while not cancelled.
+	 */
+
+	static enum cancellation_scope scope(const CancellationToken *self);
+
+	/**
+	 * @brief Raises when the token is cancelled.
+	 *
+	 * A missing reason reads "operation cancelled" and a missing scope is the task.
+	 *
+	 * @return 0 when not cancelled, -1 with a pending error otherwise.
+	 * @exception OperationCancelled when the token is cancelled.
+	 */
+
+	int raise_if_cancelled() const;
 };
-
-/**
- * @brief Creates a token nothing can cancel.
- *
- * @return The token, with a state of its own that no source owns.
- */
-
-struct cancellation_token *cancellation_token_new(void);
-
-/**
- * @brief Tells whether cancellation was requested.
- *
- * Safe to call from any thread.
- *
- * @param self  Token.
- * @return true once the token, or for a linked token either side, is cancelled.
- */
-
-bool cancellation_token_is_cancelled(const struct cancellation_token *self);
-
-/**
- * @brief Gives the reason of the cancellation.
- *
- * For a linked token the parent's reason wins when both sides are cancelled.
- *
- * @param self  Token.
- * @return The reason; NULL while not cancelled.
- */
-
-const char *cancellation_token_reason(const struct cancellation_token *self);
-
-/**
- * @brief Gives the scope of the cancellation.
- *
- * @param self  Token.
- * @return The scope; CANCELLATION_SCOPE_NONE while not cancelled.
- */
-
-enum cancellation_scope cancellation_token_scope(const struct cancellation_token *self);
-
-/**
- * @brief Raises when the token is cancelled.
- *
- * A missing reason reads "operation cancelled" and a missing scope is the task.
- *
- * @param self  Token.
- * @return 0 when not cancelled, -1 with a pending error otherwise.
- * @exception OperationCancelled when the token is cancelled.
- */
-
-int cancellation_token_raise_if_cancelled(const struct cancellation_token *self);
 
 /**
  * @brief Owner of a cancellation state: the only way to cancel its token.
  */
 
-struct cancellation_source {
+class CancellationSource {
+public:
 	struct cancellation_state *state;	/**< Internal. */
-	struct cancellation_token *token;	/**< View to hand out. */
+	CancellationToken *token;	/**< View to hand out. */
+
+	/**
+	 * @brief Creates a source and its token, not cancelled.
+	 *
+	 * @return The source.
+	 */
+
+	static CancellationSource *create();
+
+	/**
+	 * @brief Requests cancellation once.
+	 *
+	 * Safe to call from any thread. Later requests change neither the reason nor
+	 * the scope.
+	 *
+	 * @param reason  Why; NULL or blank reads "cancellation requested".
+	 * @param scope   What to stop; callers without a preference pass
+	 *                CANCELLATION_SCOPE_TASK.
+	 * @return true only for the first request; false with a pending error on failure.
+	 * @exception ValueError when the scope is not an actual scope.
+	 */
+
+	bool cancel(const char *reason, enum cancellation_scope scope);
 };
-
-/**
- * @brief Creates a source and its token, not cancelled.
- *
- * @return The source.
- */
-
-struct cancellation_source *cancellation_source_new(void);
-
-/**
- * @brief Requests cancellation once.
- *
- * Safe to call from any thread. Later requests change neither the reason nor
- * the scope.
- *
- * @param self    Source.
- * @param reason  Why; NULL or blank reads "cancellation requested".
- * @param scope   What to stop; callers without a preference pass
- *                CANCELLATION_SCOPE_TASK.
- * @return true only for the first request; false with a pending error on failure.
- * @exception ValueError when the scope is not an actual scope.
- */
-
-bool cancellation_source_cancel(struct cancellation_source *self, const char *reason,
-				enum cancellation_scope scope);
 
 /**
  * @brief A child token cancelled by either its parent or its private source.
  *
  * The link is one-way: cancelling a child never touches its parent. Pass
- * @c &linked->token wherever a struct cancellation_token is expected.
+ * @c &linked->token wherever a CancellationToken is expected.
  */
 
-struct linked_cancellation_token {
-	struct cancellation_token token;
+class LinkedCancellationToken {
+public:
+	CancellationToken token;
+
+	/**
+	 * @brief Links a local token under a parent token.
+	 *
+	 * @param parent  Token whose cancellation also cancels the child.
+	 * @param local   Token of the child's own source.
+	 * @return The linked token.
+	 */
+
+	static LinkedCancellationToken *create(const CancellationToken *parent,
+							const CancellationToken *local);
+
+	/**
+	 * @brief Tells whether the parent or the local token is cancelled.
+	 *
+	 * @param self  Linked token.
+	 * @return true when either side is cancelled.
+	 */
+
+	static bool is_cancelled(const LinkedCancellationToken *self);
+
+	/**
+	 * @brief Gives the reason of whichever side is cancelled, the parent first.
+	 *
+	 * @param self  Linked token.
+	 * @return The reason; NULL while neither side is cancelled.
+	 */
+
+	static const char *reason(const LinkedCancellationToken *self);
+
+	/**
+	 * @brief Gives the scope of whichever side is cancelled, the parent first.
+	 *
+	 * @param self  Linked token.
+	 * @return The scope; CANCELLATION_SCOPE_NONE while neither side is cancelled.
+	 */
+
+	static enum cancellation_scope scope(const LinkedCancellationToken *self);
 };
-
-/**
- * @brief Links a local token under a parent token.
- *
- * @param parent  Token whose cancellation also cancels the child.
- * @param local   Token of the child's own source.
- * @return The linked token.
- */
-
-struct linked_cancellation_token *linked_cancellation_token_new(
-	const struct cancellation_token *parent, const struct cancellation_token *local);
-
-/**
- * @brief Tells whether the parent or the local token is cancelled.
- *
- * @param self  Linked token.
- * @return true when either side is cancelled.
- */
-
-bool linked_cancellation_token_is_cancelled(const struct linked_cancellation_token *self);
-
-/**
- * @brief Gives the reason of whichever side is cancelled, the parent first.
- *
- * @param self  Linked token.
- * @return The reason; NULL while neither side is cancelled.
- */
-
-const char *linked_cancellation_token_reason(const struct linked_cancellation_token *self);
-
-/**
- * @brief Gives the scope of whichever side is cancelled, the parent first.
- *
- * @param self  Linked token.
- * @return The scope; CANCELLATION_SCOPE_NONE while neither side is cancelled.
- */
-
-enum cancellation_scope linked_cancellation_token_scope(
-	const struct linked_cancellation_token *self);
 
 /**
  * @brief Creates child-local cancellation linked one-way to a parent token.
@@ -219,9 +222,9 @@ enum cancellation_scope linked_cancellation_token_scope(
  * @param token   Receives the token to give the child.
  */
 
-void cancellation_linked_cancellation(const struct cancellation_token *parent,
-				      struct cancellation_source **source,
-				      struct linked_cancellation_token **token);
+void cancellation_linked_cancellation(const CancellationToken *parent,
+				      CancellationSource **source,
+				      LinkedCancellationToken **token);
 
 /**
  * @brief Gives the shared token that is never cancelled.
@@ -229,7 +232,7 @@ void cancellation_linked_cancellation(const struct cancellation_token *parent,
  * @return The same token on every call.
  */
 
-struct cancellation_token *cancellation_never_cancelled(void);
+CancellationToken *cancellation_never_cancelled(void);
 
 /** The shared token that is never cancelled, as an expression. */
 

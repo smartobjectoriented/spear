@@ -15,9 +15,9 @@
 #include <common/sp_args.h>
 #include <common/sp_test.h>
 
-#define PARSER(...) sp_args_new(SP_TEMP(struct sp_args_parser_opt, { __VA_ARGS__ }))
-#define ARG(p, names, ...) sp_args_add(p, names, SP_TEMP(struct sp_args_opt, { __VA_ARGS__ }))
-#define GARG(g, names, ...) sp_args_group_add(g, names, SP_TEMP(struct sp_args_opt, { __VA_ARGS__ }))
+#define PARSER(...) Args::create(SP_TEMP(struct sp_args_parser_opt, { __VA_ARGS__ }))
+#define ARG(p, names, ...) p->add(names, SP_TEMP(struct sp_args_opt, { __VA_ARGS__ }))
+#define GARG(g, names, ...) g->add(names, SP_TEMP(struct sp_args_opt, { __VA_ARGS__ }))
 #define FLAG(p, names, ...) ARG(p, names, .action = SP_ARGS_STORE_TRUE, __VA_ARGS__)
 #define LIST(p, names, ...) ARG(p, names, .action = SP_ARGS_APPEND, .dflt = spv_list(), __VA_ARGS__)
 
@@ -1809,9 +1809,9 @@ static const struct text_case text_cases[] = {
  * @return The parser.
  */
 
-static struct sp_args *supervisor_parser(void)
+static Args *supervisor_parser(void)
 {
-	struct sp_args *p = PARSER(
+	Args *p = PARSER(
 		.prog = "spear-supervisor",
 		.description = "Drive an operator-authored plan over a bridge-driven "
 			       "SPEAR session, one authorized item at a time.");
@@ -1825,10 +1825,10 @@ static struct sp_args *supervisor_parser(void)
 	FLAG(p, "--run", .help = "run to done or blocked, with bounded polling");
 	FLAG(p, "--status", .help = "print the persisted state and exit");
 	FLAG(p, "--journal", .help = "print the step journal and exit");
-	ARG(p, "--review", .choices = sp_args_choices("accept", "refuse", NULL),
+	ARG(p, "--review", .choices = Args::choices("accept", "refuse", NULL),
 	    .help = "the operator's verdict on the item awaiting review");
 	ARG(p, "--reviewer", .dflt = spv_str("predicate"),
-	    .choices = sp_args_choices("predicate", "local", "openai", NULL),
+	    .choices = Args::choices("predicate", "local", "openai", NULL),
 	    .help = "who judges a finished turn: the plan's own "
 		    "predicate (default), the local model at "
 		    "--api-base (SPEAR_API_BASE), or the OpenAI "
@@ -1840,7 +1840,7 @@ static struct sp_args *supervisor_parser(void)
 	ARG(p, "--api-base",
 	    .help = "the local OpenAI-compatible endpoint for "
 		    "--reviewer local (default SPEAR_API_BASE)");
-	ARG(p, "--repair", .choices = sp_args_choices("local", "openai", NULL),
+	ARG(p, "--repair", .choices = Args::choices("local", "openai", NULL),
 	    .help = "the bounded-recovery repair architect for "
 		    "opt-in items (max_attempts > 1): 'local' "
 		    "asks the operator's own loopback endpoint "
@@ -1874,9 +1874,9 @@ static struct sp_args *supervisor_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *bridge_parser(void)
+static Args *bridge_parser(void)
 {
-	struct sp_args *p = PARSER(
+	Args *p = PARSER(
 		.prog = "spear-bridge",
 		.description = "A SPEAR session driven over MCP, for an assistant that is not SPEAR.");
 
@@ -1891,7 +1891,7 @@ static struct sp_args *bridge_parser(void)
 	LIST(p, "--allow-origin", .help = "an Origin a request may carry besides ChatGPT's "
 					  "(repeatable)");
 	ARG(p, "--launcher", .dflt = spv_str("/app/spear-chat.sh"));
-	ARG(p, "--thinking", .choices = sp_args_choices("unrestricted", "off", "bounded", NULL),
+	ARG(p, "--thinking", .choices = Args::choices("unrestricted", "off", "bounded", NULL),
 	    .help = "the thinking profile of every session (default: "
 		    "SPEAR_THINKING, else unrestricted)");
 	ARG(p, "--thinking-budget", .type = &sp_args_type_int,
@@ -1917,19 +1917,19 @@ static struct sp_args *bridge_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *training_parser(void)
+static Args *training_parser(void)
 {
 	static const char *const names[] = { "readiness", "freeze" };
-	struct sp_args *p = PARSER(
+	Args *p = PARSER(
 		.prog = "spear-training",
 		.description = "Inspect readiness and freeze governed SPEAR training bundles.");
-	struct sp_args_arg *sub = sp_args_add_subparsers(
+	struct sp_args_arg *sub = Args::add_subparsers(
 		p, SP_TEMP(struct sp_args_sub_opt, { .dest = "command", .required = true }));
-	struct sp_args *item;
+	Args *item;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(names); i++) {
-		item = sp_args_add_parser(sub, names[i], NULL);
+		item = Args::add_parser(sub, names[i], NULL);
 		ARG(item, "--source", .required = true);
 		LIST(item, "--include-project");
 		LIST(item, "--exclude-project");
@@ -1941,21 +1941,21 @@ static struct sp_args *training_parser(void)
 		if (!strcmp(names[i], "freeze")) {
 			ARG(item, "--output", .required = true);
 			ARG(item, "--profile", .dflt = spv_str("qwen4_35b_a3b_sft"),
-			    .choices = sp_args_choices("qwen4_35b_a3b_sft", NULL));
-			sp_args_add(item, "--base-model", NULL);
-			sp_args_add(item, "--tokenizer-path", NULL);
+			    .choices = Args::choices("qwen4_35b_a3b_sft", NULL));
+			item->add("--base-model", NULL);
+			item->add("--tokenizer-path", NULL);
 			FLAG(item, "--hardware-report");
-			sp_args_add(item, "--target-hardware-json", NULL);
+			item->add("--target-hardware-json", NULL);
 			FLAG(item, "--dry-run");
 			FLAG(item, "--report-only");
 		}
 	}
 
-	item = sp_args_add_parser(sub, "inspect-bundle", NULL);
-	sp_args_add(item, "bundle", NULL);
-	item = sp_args_add_parser(sub, "validate-bundle", NULL);
-	sp_args_add(item, "bundle", NULL);
-	sp_args_add(item, "--source", NULL);
+	item = Args::add_parser(sub, "inspect-bundle", NULL);
+	item->add("bundle", NULL);
+	item = Args::add_parser(sub, "validate-bundle", NULL);
+	item->add("bundle", NULL);
+	item->add("--source", NULL);
 
 	return p;
 }
@@ -1967,9 +1967,9 @@ static struct sp_args *training_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *runner_parser(void)
+static Args *runner_parser(void)
 {
-	struct sp_args *p = PARSER(
+	Args *p = PARSER(
 		.description =
 			"CLI runner for real local-model trials and deterministic manifest output.\n"
 			"\n"
@@ -1979,7 +1979,7 @@ static struct sp_args *runner_parser(void)
 			"fixture/manifest/report plumbing and is not a quality measurement.\n");
 
 	ARG(p, "--configuration --config", .dflt = spv_str("full"),
-	    .choices = sp_args_choices("full", "production-default", "no-explorer", "no-reviewer",
+	    .choices = Args::choices("full", "production-default", "no-explorer", "no-reviewer",
 				       "no-planning", "no-compaction", "full-tools", "no-memory",
 				       "no-repair", NULL));
 	LIST(p, "--task", .dest = "tasks");
@@ -2002,9 +2002,9 @@ static struct sp_args *runner_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *watch_parser(void)
+static Args *watch_parser(void)
 {
-	struct sp_args *p = PARSER(
+	Args *p = PARSER(
 		.prog = "spear-connect watch",
 		.description = "Follow a SPEAR session started from ChatGPT (read-only).");
 
@@ -2028,9 +2028,9 @@ static struct sp_args *watch_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *configure_parser(void)
+static Args *configure_parser(void)
 {
-	struct sp_args *p = PARSER(
+	Args *p = PARSER(
 		.prog = "spear-configure",
 		.description = "Write client/local.conf from what this machine has.");
 
@@ -2053,9 +2053,9 @@ static struct sp_args *configure_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *corpora_parser(void)
+static Args *corpora_parser(void)
 {
-	struct sp_args *p = sp_args_new(NULL);
+	Args *p = Args::create(NULL);
 
 	ARG(p, "--bake", .dflt = spv_str(""), .help = "comma-separated corpus names");
 	FLAG(p, "--restrict-registry",
@@ -2063,7 +2063,7 @@ static struct sp_args *corpora_parser(void)
 		     "neither baked nor carried by the repository itself");
 	ARG(p, "--inherit-registry", .type = &sp_args_type_path,
 	    .help = "registry carried by the base image");
-	sp_args_add(p, "out", NULL);
+	p->add("out", NULL);
 
 	return p;
 }
@@ -2074,22 +2074,22 @@ static struct sp_args *corpora_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *preference_parser(void)
+static Args *preference_parser(void)
 {
-	struct sp_args *p = PARSER(
+	Args *p = PARSER(
 		.prog = "spear-training preference-export",
 		.description = "Mine grounded preference data from canonical SPEAR episodes.");
 
 	ARG(p, "--source", .required = true);
 	ARG(p, "--output", .required = true);
 	ARG(p, "--profile", .dflt = spv_str("paired_dpo"),
-	    .choices = sp_args_choices("paired_dpo", "unpaired_outcome", NULL));
+	    .choices = Args::choices("paired_dpo", "unpaired_outcome", NULL));
 	ARG(p, "--train-percent", .dflt = spv_int(90), .type = &sp_args_type_int);
 	ARG(p, "--validation-percent", .dflt = spv_int(5), .type = &sp_args_type_int);
 	ARG(p, "--test-percent", .dflt = spv_int(5), .type = &sp_args_type_int);
 	ARG(p, "--max-approximate-tokens", .dflt = spv_int(32768), .type = &sp_args_type_int);
 	LIST(p, "--project");
-	LIST(p, "--split", .choices = sp_args_choices("train", "validation", "test", NULL));
+	LIST(p, "--split", .choices = Args::choices("train", "validation", "test", NULL));
 	LIST(p, "--superseded-memory-id");
 	FLAG(p, "--allow-external-web");
 	FLAG(p, "--dry-run");
@@ -2105,11 +2105,11 @@ static struct sp_args *preference_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *standards_parser(void)
+static Args *standards_parser(void)
 {
-	struct sp_args *p = sp_args_new(NULL);
+	Args *p = Args::create(NULL);
 
-	ARG(p, "--profile", .choices = sp_args_choices("public", "reds", "private", NULL),
+	ARG(p, "--profile", .choices = Args::choices("public", "reds", "private", NULL),
 	    .required = true);
 	ARG(p, "--store", .dflt_set = true,
 	    .help = "the normative store (default: $SPEAR_STATE_DIR/standards)");
@@ -2145,15 +2145,15 @@ static sp_val *positive(void *ctx, const char *text)
  * @return The parser.
  */
 
-static struct sp_args *tool_parser(void)
+static Args *tool_parser(void)
 {
 	static const struct sp_args_type positive_type = { "positive", positive, NULL };
-	struct sp_args *p = PARSER(
+	Args *p = PARSER(
 		.prog = "tool",
 		.description = "Exercise every argument form.\n\n  kept   as typed",
 		.epilog = "See %(prog)s --version.",
 		.formatter = SP_ARGS_FMT_RAW_DESCRIPTION);
-	struct sp_args_group *g, *m, *r;
+	ArgsGroup *g, *m, *r;
 
 	ARG(p, "-v --verbose", .action = SP_ARGS_COUNT, .dflt = spv_int(0),
 	    .help = "more output (repeatable)");
@@ -2165,7 +2165,7 @@ static struct sp_args *tool_parser(void)
 	ARG(p, "--level", .dflt = spv_str("3"), .type = &positive_type,
 	    .help = "depth, 100%% positive (default: %(default)s)");
 	ARG(p, "--pair", .nargs = 2, .type = &sp_args_type_float,
-	    .metavar_tuple = sp_strv_of("LOW", "HIGH", NULL));
+	    .metavar_tuple = Strv::of("LOW", "HIGH", NULL));
 	ARG(p, "--maybe", .nargs = SP_ARGS_NARGS_OPTIONAL, .const_ = spv_str("yes"),
 	    .dflt = spv_str("no"));
 	ARG(p, "--many", .nargs = SP_ARGS_NARGS_ZERO_OR_MORE);
@@ -2177,16 +2177,16 @@ static struct sp_args *tool_parser(void)
 	    .dflt = spv_str("slow"));
 	ARG(p, "--flag-off", .action = SP_ARGS_STORE_FALSE, .dest = "flag");
 	ARG(p, "--hidden", .help = SP_ARGS_SUPPRESS);
-	g = sp_args_add_group(p, "output control", "How results are written.");
+	g = p->add_group("output control", "How results are written.");
 	GARG(g, "--format", .dflt = spv_str("text"),
-	     .choices = sp_args_choices("json", "text", NULL), .help = "one of %(choices)s");
-	m = sp_args_group_add_mutex(g, false);
+	     .choices = Args::choices("json", "text", NULL), .help = "one of %(choices)s");
+	m = g->add_mutex(false);
 	GARG(m, "--quiet", .action = SP_ARGS_STORE_TRUE);
 	GARG(m, "--loud", .action = SP_ARGS_STORE_TRUE);
-	r = sp_args_add_mutex(p, true);
+	r = p->add_mutex(true);
 	GARG(r, "--add", .type = &sp_args_type_int, .metavar = "N");
 	GARG(r, "--remove", .type = &sp_args_type_int, .metavar = "N");
-	sp_args_add(p, "first", NULL);
+	p->add("first", NULL);
 	ARG(p, "offset", .nargs = SP_ARGS_NARGS_OPTIONAL, .dflt = spv_float(0.0),
 	    .type = &sp_args_type_float);
 	ARG(p, "rest", .nargs = SP_ARGS_NARGS_REMAINDER);
@@ -2201,30 +2201,30 @@ static struct sp_args *tool_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *vcs_parser(void)
+static Args *vcs_parser(void)
 {
 	static int cmd_add, cmd_commit;
-	struct sp_args *p = PARSER(.prog = "vcs", .description = "Track files.",
+	Args *p = PARSER(.prog = "vcs", .description = "Track files.",
 				   .formatter = SP_ARGS_FMT_DEFAULTS);
 	struct sp_args_arg *sub;
-	struct sp_args *a, *c, *log;
+	Args *a, *c, *log;
 
 	ARG(p, "--repo", .dflt = spv_str("."), .help = "repository root");
 	ARG(p, "--jobs -j", .dflt = spv_int(2), .type = &sp_args_type_int, .help = "parallel jobs");
-	sub = sp_args_add_subparsers(p, SP_TEMP(struct sp_args_sub_opt, {
+	sub = Args::add_subparsers(p, SP_TEMP(struct sp_args_sub_opt, {
 		.title = "commands", .description = "What to do.", .dest = "command",
 		.metavar = "COMMAND" }));
-	a = sp_args_add_parser(sub, "add", SP_TEMP(struct sp_args_parser_opt, {
-		.help = "stage files", .aliases = sp_strv_of("a", NULL) }));
+	a = Args::add_parser(sub, "add", SP_TEMP(struct sp_args_parser_opt, {
+		.help = "stage files", .aliases = Strv::of("a", NULL) }));
 	ARG(a, "paths", .nargs = SP_ARGS_NARGS_ONE_OR_MORE);
 	FLAG(a, "--force -f");
-	sp_args_set_default(a, "func", spv_ptr(&cmd_add, "cmd_add"));
-	c = sp_args_add_parser(sub, "commit", SP_TEMP(struct sp_args_parser_opt, {
+	a->set_default("func", spv_ptr(&cmd_add, "cmd_add"));
+	c = Args::add_parser(sub, "commit", SP_TEMP(struct sp_args_parser_opt, {
 		.description = "Record.", .help = "record staged files" }));
 	ARG(c, "-m --message", .required = true);
 	FLAG(c, "--amend");
-	sp_args_set_default(c, "func", spv_ptr(&cmd_commit, "cmd_commit"));
-	log = sp_args_add_parser(sub, "log", NULL);
+	c->set_default("func", spv_ptr(&cmd_commit, "cmd_commit"));
+	log = Args::add_parser(sub, "log", NULL);
 	ARG(log, "-n", .dflt = spv_int(10), .type = &sp_args_type_int);
 	ARG(log, "revs", .nargs = SP_ARGS_NARGS_ZERO_OR_MORE,
 	    .dflt = spv_list_of(1, spv_str("HEAD")));
@@ -2239,13 +2239,13 @@ static struct sp_args *vcs_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *strict_parser(void)
+static Args *strict_parser(void)
 {
-	struct sp_args *p = PARSER(.prog = "strict", .usage = "%(prog)s [options] FILE...",
+	Args *p = PARSER(.prog = "strict", .usage = "%(prog)s [options] FILE...",
 				   .no_help = true, .no_abbrev = true, .no_exit = true);
 
 	ARG(p, "--alpha", .type = &sp_args_type_int);
-	sp_args_add(p, "--alphabet", NULL);
+	p->add("--alphabet", NULL);
 	ARG(p, "files", .nargs = SP_ARGS_NARGS_ZERO_OR_MORE, .metavar = "FILE");
 	ARG(p, "-n --number", .dflt = spv_int(-1), .type = &sp_args_type_int);
 
@@ -2259,9 +2259,9 @@ static struct sp_args *strict_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *words_parser(void)
+static Args *words_parser(void)
 {
-	struct sp_args *p = PARSER(
+	Args *p = PARSER(
 		.prog = "words",
 		.description =
 			"A state-of-the-art, well-known tool -- with dashes--everywhere and a "
@@ -2279,7 +2279,7 @@ static struct sp_args *words_parser(void)
 	ARG(p, "pos", .nargs = SP_ARGS_NARGS_ONE_OR_MORE, .type = &sp_args_type_int,
 	    .help = "well-known up-to-date foo--bar baz---qux values (%(nargs)s)");
 	ARG(p, "--x", .dflt = spv_str("\303\251"), .help = "default: %(default)s");
-	ARG(p, "--choice", .choices = sp_args_choices("a-b", "c", NULL), .help = "");
+	ARG(p, "--choice", .choices = Args::choices("a-b", "c", NULL), .help = "");
 	ARG(p, "--blank", .help = "   ");
 
 	return p;
@@ -2291,9 +2291,9 @@ static struct sp_args *words_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *raw_parser(void)
+static Args *raw_parser(void)
 {
-	struct sp_args *p = PARSER(.prog = "raw",
+	Args *p = PARSER(.prog = "raw",
 				   .description = "Line one\n  line two\n\n\n\nafter gaps",
 				   .formatter = SP_ARGS_FMT_RAW_TEXT);
 
@@ -2309,9 +2309,9 @@ static struct sp_args *raw_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *typed_parser(void)
+static Args *typed_parser(void)
 {
-	struct sp_args *p = PARSER(.prog = "typed", .formatter = SP_ARGS_FMT_METAVAR_TYPE);
+	Args *p = PARSER(.prog = "typed", .formatter = SP_ARGS_FMT_METAVAR_TYPE);
 
 	ARG(p, "--count", .type = &sp_args_type_int, .help = "how many");
 	ARG(p, "ratio", .type = &sp_args_type_float);
@@ -2326,19 +2326,19 @@ static struct sp_args *typed_parser(void)
  * @return The parser.
  */
 
-static struct sp_args *mutex_parser(void)
+static Args *mutex_parser(void)
 {
-	struct sp_args *p = PARSER(.prog = "mutex");
-	struct sp_args_group *g = sp_args_add_mutex(p, false);
+	Args *p = PARSER(.prog = "mutex");
+	ArgsGroup *g = p->add_mutex(false);
 
 	GARG(g, "--a", .action = SP_ARGS_STORE_TRUE);
 	GARG(g, "--b", .help = SP_ARGS_SUPPRESS);
 	GARG(g, "--c", .nargs = SP_ARGS_NARGS_OPTIONAL);
-	g = sp_args_add_mutex(p, true);
+	g = p->add_mutex(true);
 	GARG(g, "--only", .help = SP_ARGS_SUPPRESS);
 	GARG(g, "--d", .action = SP_ARGS_STORE_CONST, .const_ = spv_int(1));
-	g = sp_args_add_mutex(p, false);
-	sp_args_group_add(g, "--e", NULL);
+	g = p->add_mutex(false);
+	g->add("--e", NULL);
 	GARG(g, "target", .nargs = SP_ARGS_NARGS_OPTIONAL);
 
 	return p;
@@ -2351,11 +2351,11 @@ static struct sp_args *mutex_parser(void)
  * @return The parser; NULL for an unknown name.
  */
 
-static struct sp_args *make_parser(const char *name)
+static Args *make_parser(const char *name)
 {
 	static const struct {
 		const char *name;
-		struct sp_args *(*make)(void);
+		Args *(*make)(void);
 	} parsers[] = {
 		{ "supervisor", supervisor_parser }, { "bridge", bridge_parser },
 		{ "training", training_parser },     { "runner", runner_parser },
@@ -2406,7 +2406,7 @@ static int capture_begin(FILE *stream, int *saved)
 
 static char *capture_end(FILE *stream, int fd, int saved)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	char chunk[4096];
 	ssize_t n;
 
@@ -2416,11 +2416,11 @@ static char *capture_end(FILE *stream, int fd, int saved)
 	lseek(fd, 0, SEEK_SET);
 
 	while ((n = read(fd, chunk, sizeof(chunk))) > 0)
-		sp_buf_addn(buf, chunk, (size_t)n);
+		buf->addn(chunk, (size_t)n);
 
 	close(fd);
 
-	return sp_strdup(sp_buf_str(buf));
+	return sp_strdup(buf->str());
 }
 
 /**
@@ -2450,10 +2450,10 @@ static char *ns_json(const sp_val *ns)
 static void test_parse(void)
 {
 	const struct parse_case *c;
-	struct sp_strv *extras;
+	Strv *extras;
 	int out_fd, err_fd, out_saved, err_saved, status;
 	char *out, *err, *got;
-	struct sp_args *p;
+	Args *p;
 	sp_val *ns;
 	size_t i;
 
@@ -2469,9 +2469,9 @@ static void test_parse(void)
 		err_fd = capture_begin(stderr, &err_saved);
 
 		if (c->known)
-			ns = sp_args_parse_known(p, spv_to_strv(sp_json_loads(c->argv)), &extras);
+			ns = p->parse_known(spv_to_strv(sp_json_loads(c->argv)), &extras);
 		else
-			ns = sp_args_parse(p, spv_to_strv(sp_json_loads(c->argv)));
+			ns = p->parse(spv_to_strv(sp_json_loads(c->argv)));
 
 		if (ns) {
 			got = ns_json(ns);
@@ -2480,7 +2480,7 @@ static void test_parse(void)
 			got = sp_strdup(sp_err_msg());
 			sp_err_clear();
 		} else {
-			status = sp_args_exit_code();
+			status = Args::exit_code();
 		}
 
 		out = capture_end(stdout, out_fd, out_saved);
@@ -2509,14 +2509,14 @@ static void test_parse(void)
 static void test_texts(void)
 {
 	const struct text_case *c;
-	struct sp_args *p;
+	Args *p;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(text_cases); i++) {
 		c = &text_cases[i];
 		setenv("COLUMNS", c->columns ? c->columns : "80", 1);
 		p = make_parser(c->parser);
-		SP_EXPECT_STR(c->help ? sp_args_format_help(p) : sp_args_format_usage(p), c->text);
+		SP_EXPECT_STR(c->help ? p->format_help() : p->format_usage(), c->text);
 	}
 
 	unsetenv("COLUMNS");
@@ -2528,25 +2528,25 @@ static void test_texts(void)
 
 static void test_getters(void)
 {
-	struct sp_args *p = vcs_parser();
-	sp_val *ns = sp_args_parse(p, sp_strv_of("-j", "4", "add", "a.c", "b.c", NULL));
+	Args *p = vcs_parser();
+	sp_val *ns = p->parse(Strv::of("-j", "4", "add", "a.c", "b.c", NULL));
 
 	SP_EXPECT(ns && !sp_err());
-	SP_EXPECT_STR(sp_args_get_str(ns, "command"), "add");
-	SP_EXPECT_STR(sp_args_get_str(ns, "repo"), ".");
-	SP_EXPECT_INT(sp_args_get_int(ns, "jobs", 0), 4);
-	SP_EXPECT(!sp_args_get_bool(ns, "force"));
-	SP_EXPECT_STR(sp_join(",", sp_args_get_strv(ns, "paths")), "a.c,b.c");
-	SP_EXPECT(sp_args_get_ptr(ns, "func") != NULL);
-	SP_EXPECT(sp_args_has(ns, "func") && !sp_args_has(ns, "message"));
-	SP_EXPECT(sp_args_get_strv(ns, "repo") == NULL);
-	SP_EXPECT(sp_args_get_float(ns, "jobs", 0) == 4.0);
-	SP_EXPECT_STR(sp_args_prog(p), "vcs");
+	SP_EXPECT_STR(Args::get_str(ns, "command"), "add");
+	SP_EXPECT_STR(Args::get_str(ns, "repo"), ".");
+	SP_EXPECT_INT(Args::get_int(ns, "jobs", 0), 4);
+	SP_EXPECT(!Args::get_bool(ns, "force"));
+	SP_EXPECT_STR(sp_join(",", Args::get_strv(ns, "paths")), "a.c,b.c");
+	SP_EXPECT(Args::get_ptr(ns, "func") != NULL);
+	SP_EXPECT(Args::has(ns, "func") && !Args::has(ns, "message"));
+	SP_EXPECT(Args::get_strv(ns, "repo") == NULL);
+	SP_EXPECT(Args::get_float(ns, "jobs", 0) == 4.0);
+	SP_EXPECT_STR(p->get_prog(), "vcs");
 
-	ns = sp_args_parse(watch_parser(), sp_strv_new());
-	SP_EXPECT(sp_args_has(ns, "session") && sp_args_get(ns, "session") == NULL);
-	SP_EXPECT(sp_args_get_str(ns, "session") == NULL);
-	SP_EXPECT(sp_args_get_float(ns, "interval", 0) == 1.0);
+	ns = watch_parser()->parse(Strv::create());
+	SP_EXPECT(Args::has(ns, "session") && Args::get(ns, "session") == NULL);
+	SP_EXPECT(Args::get_str(ns, "session") == NULL);
+	SP_EXPECT(Args::get_float(ns, "interval", 0) == 1.0);
 }
 
 /**
@@ -2555,16 +2555,16 @@ static void test_getters(void)
 
 static void test_errors(void)
 {
-	struct sp_args *p = watch_parser();
+	Args *p = watch_parser();
 	int fd, saved;
 	char *err;
 
 	setenv("COLUMNS", "80", 1);
 	fd = capture_begin(stderr, &saved);
-	SP_EXPECT(sp_args_error(p, "a session id is %s", "letters and digits") == NULL);
+	SP_EXPECT(p->error("a session id is %s", "letters and digits") == NULL);
 	err = capture_end(stderr, fd, saved);
 	SP_EXPECT(sp_err_is(&SystemExit));
-	SP_EXPECT_INT(sp_args_exit_code(), 2);
+	SP_EXPECT_INT(Args::exit_code(), 2);
 	SP_EXPECT(!sp_err());
 	SP_EXPECT_STR(err,
 		      "usage: spear-connect watch [-h] [--state-dir STATE_DIR] [--url URL]\n"
@@ -2573,26 +2573,26 @@ static void test_errors(void)
 		      "spear-connect watch: error: a session id is letters and digits\n");
 	unsetenv("COLUMNS");
 
-	SP_EXPECT(sp_args_add(p, "--once", NULL) == NULL);
+	SP_EXPECT(p->add("--once", NULL) == NULL);
 	SP_EXPECT(sp_err_is(&ArgumentError));
 	SP_EXPECT_STR(sp_err_msg(), "argument --once: conflicting option string: --once");
 	sp_err_clear();
-	SP_EXPECT(sp_args_parse(p, sp_strv_new()) == NULL && sp_err_is(&ArgumentError));
+	SP_EXPECT(p->parse(Strv::create()) == NULL && sp_err_is(&ArgumentError));
 	sp_err_clear();
 
-	p = sp_args_new(NULL);
+	p = Args::create(NULL);
 	SP_EXPECT(ARG(p, "--level", .const_ = spv_int(1)) == NULL);
 	SP_EXPECT_STR(sp_err_format(), "ValueError: nargs must be '?' to supply const");
 	sp_err_clear();
 
-	p = sp_args_new(NULL);
-	SP_EXPECT(GARG(sp_args_add_mutex(p, false), "--must", .required = true) == NULL);
+	p = Args::create(NULL);
+	SP_EXPECT(GARG(p->add_mutex(false), "--must", .required = true) == NULL);
 	SP_EXPECT_STR(sp_err_format(), "ValueError: mutually exclusive arguments must be optional");
 	sp_err_clear();
 
-	SP_EXPECT_INT(sp_args_exit_code(), 1);
+	SP_EXPECT_INT(Args::exit_code(), 1);
 	sp_raise_with(&SystemExit, spv_int(3), "%s", "");
-	SP_EXPECT_INT(sp_args_exit_code(), 3);
+	SP_EXPECT_INT(Args::exit_code(), 3);
 }
 
 /**

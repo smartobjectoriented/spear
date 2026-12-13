@@ -20,27 +20,27 @@
  * @return The encoding.
  */
 
-static const char *enc(const struct sp_strv *v)
+static const char *enc(const Strv *v)
 {
-	struct sp_buf *out;
+	Buf *out;
 	size_t k;
 
 	if (!v)
 		return "(null)";
 
-	out = sp_buf_new();
+	out = Buf::create();
 
 	for (k = 0; k < v->len; k++) {
 		if (k)
-			sp_buf_add(out, ",");
+			out->add(",");
 
 		if (v->items[k])
-			sp_buf_add(out, sp_fmt("%zu:%s", strlen(v->items[k]), v->items[k]));
+			out->add(sp_fmt("%zu:%s", strlen(v->items[k]), v->items[k]));
 		else
-			sp_buf_add(out, "~");
+			out->add("~");
 	}
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 /**
@@ -50,21 +50,21 @@ static const char *enc(const struct sp_strv *v)
  * @return "<start>-<end> <groups> last=<n>", the groups encoded by enc().
  */
 
-static const char *mrepr(const struct sp_match *m)
+static const char *mrepr(const Match *m)
 {
-	struct sp_strv *all;
+	Strv *all;
 	size_t g;
 
 	if (!m)
 		return "-";
 
-	all = sp_strv_new();
+	all = Strv::create();
 
-	for (g = 0; g <= sp_match_ngroups(m); g++)
-		sp_strv_push(all, sp_match_group(m, g));
+	for (g = 0; g <= Match::ngroups(m); g++)
+		all->push(Match::group(m, g));
 
-	return sp_fmt("%zd-%zd %s last=%zu", sp_match_start(m, 0), sp_match_end(m, 0), enc(all),
-		      sp_match_lastindex(m));
+	return sp_fmt("%zd-%zd %s last=%zu", Match::start(m, 0), Match::end(m, 0), enc(all),
+		      Match::get_lastindex(m));
 }
 
 /**
@@ -191,7 +191,7 @@ static void test_search(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(search); i++) {
-		SP_EXPECT_STR(mrepr(sp_re_search_p(search[i].pattern, search[i].flags,
+		SP_EXPECT_STR(mrepr(Re::search_p(search[i].pattern, search[i].flags,
 						   search[i].s)), search[i].want);
 		SP_EXPECT(!sp_err());
 		sp_err_clear();
@@ -217,14 +217,14 @@ static void test_match(void)
 		{ "fullmatch", "[A-Za-z_][A-Za-z0-9_]*", 0, "foo_bar9", "0-8 8:foo_bar9 last=0" },
 		{ "fullmatch", "\\d+(?:\\.\\d+)*", 0, "1.2.3\n", "-" },
 	};
-	struct sp_match *m;
+	Match *m;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(match); i++) {
 		if (!strcmp(match[i].op, "match"))
-			m = sp_re_match_p(match[i].pattern, match[i].flags, match[i].s);
+			m = Re::match_p(match[i].pattern, match[i].flags, match[i].s);
 		else
-			m = sp_re_fullmatch_p(match[i].pattern, match[i].flags, match[i].s);
+			m = Re::fullmatch_p(match[i].pattern, match[i].flags, match[i].s);
 
 		SP_EXPECT_STR(mrepr(m), match[i].want);
 	}
@@ -263,7 +263,7 @@ static void test_findall(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(findall); i++)
-		SP_EXPECT_STR(enc(sp_re_findall_p(findall[i].pattern, findall[i].flags,
+		SP_EXPECT_STR(enc(Re::findall_p(findall[i].pattern, findall[i].flags,
 						  findall[i].s)), findall[i].want);
 }
 
@@ -321,11 +321,11 @@ static void test_sub(void)
 	size_t i, n;
 
 	for (i = 0; i < SP_ARRAY_LEN(sub); i++)
-		SP_EXPECT_STR(sp_re_sub_p(sub[i].pattern, sub[i].flags, sub[i].repl, sub[i].s,
+		SP_EXPECT_STR(Re::sub_p(sub[i].pattern, sub[i].flags, sub[i].repl, sub[i].s,
 					  sub[i].count), sub[i].want);
 
 	for (i = 0; i < SP_ARRAY_LEN(subn); i++) {
-		SP_EXPECT_STR(sp_re_subn_p(subn[i].pattern, subn[i].flags, subn[i].repl,
+		SP_EXPECT_STR(Re::subn_p(subn[i].pattern, subn[i].flags, subn[i].repl,
 					   subn[i].s, 0, &n), subn[i].want);
 		SP_EXPECT_INT(n, subn[i].n);
 	}
@@ -367,7 +367,7 @@ static void test_split(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(split); i++)
-		SP_EXPECT_STR(enc(sp_re_split_p(split[i].pattern, split[i].flags, split[i].s,
+		SP_EXPECT_STR(enc(Re::split_p(split[i].pattern, split[i].flags, split[i].s,
 						split[i].maxsplit)), split[i].want);
 }
 
@@ -389,8 +389,8 @@ static void test_escape(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(escape); i++) {
-		SP_EXPECT_STR(sp_re_escape(escape[i].s), escape[i].want);
-		SP_EXPECT(sp_re_fullmatch_p(sp_re_escape(escape[i].s), 0, escape[i].s) != NULL);
+		SP_EXPECT_STR(Re::escape(escape[i].s), escape[i].want);
+		SP_EXPECT(Re::fullmatch_p(Re::escape(escape[i].s), 0, escape[i].s) != NULL);
 	}
 }
 
@@ -421,7 +421,7 @@ static void test_errors(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(errors); i++) {
-		SP_EXPECT(!sp_re_compile(errors[i].pattern, 0));
+		SP_EXPECT(!Re::compile(errors[i].pattern, 0));
 		SP_EXPECT(sp_err_is(&ReError));
 		SP_EXPECT_STR(sp_err_msg(), errors[i].want);
 		sp_err_clear();
@@ -436,11 +436,11 @@ static void test_errors(void)
  * @return The doubled number as text.
  */
 
-static char *twice(const struct sp_match *m, void *ctx)
+static char *twice(const Match *m, void *ctx)
 {
 	(*(int *)ctx)++;
 
-	return sp_fmt("%lld", 2 * atoll(sp_match_group(m, 0)));
+	return sp_fmt("%lld", 2 * atoll(Match::group(m, 0)));
 }
 
 /**
@@ -449,60 +449,60 @@ static char *twice(const struct sp_match *m, void *ctx)
 
 static void test_objects(void)
 {
-	struct sp_re *re = sp_re_compile("(?P<y>\\d{4})-(?P<m>\\d\\d)(-(?P<d>\\d\\d))?", 0);
-	struct sp_match *m = sp_re_search(re, "on 2024-06 ok");
+	Re *re = Re::compile("(?P<y>\\d{4})-(?P<m>\\d\\d)(-(?P<d>\\d\\d))?", 0);
+	Match *m = re->search("on 2024-06 ok");
 	ssize_t start, end;
 	sp_val *dict;
 	int calls = 0;
 
-	SP_EXPECT(re == sp_re_compile("(?P<y>\\d{4})-(?P<m>\\d\\d)(-(?P<d>\\d\\d))?", 0));
-	SP_EXPECT_INT(sp_re_groups(re), 4);
-	SP_EXPECT_INT(sp_re_group_index(re, "d"), 4);
-	SP_EXPECT_STR(sp_match_named(m, "y"), "2024");
-	SP_EXPECT_INT(sp_match_start_named(m, "m"), 8);
-	SP_EXPECT_INT(sp_match_end_named(m, "m"), 10);
-	SP_EXPECT_INT(sp_match_lastindex(m), 2);
-	SP_EXPECT_STR(sp_match_lastgroup(m), "m");
-	SP_EXPECT_STR(enc(sp_match_groups(m)), "4:2024,2:06,~,~");
-	SP_EXPECT(!sp_match_span(m, 3, &start, &end) && start == -1 && end == -1);
-	SP_EXPECT_STR(sp_match_expand(m, "\\g<y>/\\g<m>"), "2024/06");
+	SP_EXPECT(re == Re::compile("(?P<y>\\d{4})-(?P<m>\\d\\d)(-(?P<d>\\d\\d))?", 0));
+	SP_EXPECT_INT(Re::groups(re), 4);
+	SP_EXPECT_INT(Re::group_index(re, "d"), 4);
+	SP_EXPECT_STR(Match::named(m, "y"), "2024");
+	SP_EXPECT_INT(Match::start_named(m, "m"), 8);
+	SP_EXPECT_INT(Match::end_named(m, "m"), 10);
+	SP_EXPECT_INT(Match::get_lastindex(m), 2);
+	SP_EXPECT_STR(Match::lastgroup(m), "m");
+	SP_EXPECT_STR(enc(Match::groups(m)), "4:2024,2:06,~,~");
+	SP_EXPECT(!m->get_span(3, &start, &end) && start == -1 && end == -1);
+	SP_EXPECT_STR(Match::expand(m, "\\g<y>/\\g<m>"), "2024/06");
 
-	dict = sp_match_groupdict(m);
+	dict = Match::groupdict(m);
 	SP_EXPECT_STR(spv_get_str(dict, "m"), "06");
 	SP_EXPECT(spv_is_none(spv_get(dict, "d")) && spv_len(dict) == 3);
 
-	SP_EXPECT_STR(mrepr(sp_re_search_at(sp_re_compile("(?<=a)b", 0), "ab", 1)),
+	SP_EXPECT_STR(mrepr((Re::compile("(?<=a)b", 0))->search_at("ab", 1)),
 		      "1-2 1:b last=0");
-	SP_EXPECT(!sp_re_search_at(sp_re_compile("^b", 0), "ab", 1));
-	SP_EXPECT_STR(mrepr(sp_re_match_at(sp_re_compile("b", 0), "ab", 1)), "1-2 1:b last=0");
-	SP_EXPECT_STR(mrepr(sp_re_fullmatch_at(sp_re_compile("a$", 0), "ba", 1)), "1-2 1:a last=0");
-	SP_EXPECT_INT(sp_match_lastindex(sp_re_search_p("((a)|b)+", 0, "ab")), 1);
+	SP_EXPECT(!(Re::compile("^b", 0))->search_at("ab", 1));
+	SP_EXPECT_STR(mrepr((Re::compile("b", 0))->match_at("ab", 1)), "1-2 1:b last=0");
+	SP_EXPECT_STR(mrepr((Re::compile("a$", 0))->fullmatch_at("ba", 1)), "1-2 1:a last=0");
+	SP_EXPECT_INT(Match::get_lastindex(Re::search_p("((a)|b)+", 0, "ab")), 1);
 
-	SP_EXPECT_STR(sp_re_sub_fn_p("\\d+", 0, twice, &calls, "a1b22c", 1), "a2b22c");
-	SP_EXPECT_STR(sp_re_sub_fn_p("\\d+", 0, twice, &calls, "a1b22c", 0), "a2b44c");
+	SP_EXPECT_STR(Re::sub_fn_p("\\d+", 0, twice, &calls, "a1b22c", 1), "a2b22c");
+	SP_EXPECT_STR(Re::sub_fn_p("\\d+", 0, twice, &calls, "a1b22c", 0), "a2b44c");
 	SP_EXPECT_INT(calls, 3);
 
-	SP_EXPECT(!sp_re_sub_p("(a)", 0, "\\g<zz>", "a", 0) && sp_err_is(&IndexError));
+	SP_EXPECT(!Re::sub_p("(a)", 0, "\\g<zz>", "a", 0) && sp_err_is(&IndexError));
 	SP_EXPECT_STR(sp_err_msg(), "unknown group name 'zz'");
 	sp_err_clear();
-	SP_EXPECT(!sp_re_sub_p("(a)", 0, "\\3", "a", 0) && sp_err_is(&ReError));
+	SP_EXPECT(!Re::sub_p("(a)", 0, "\\3", "a", 0) && sp_err_is(&ReError));
 	SP_EXPECT_STR(sp_err_msg(), "invalid group reference 3 at position 1");
 	sp_err_clear();
-	SP_EXPECT(!sp_re_findall_p("(a)(b)", 0, "ab") && sp_err_is(&ValueError));
+	SP_EXPECT(!Re::findall_p("(a)(b)", 0, "ab") && sp_err_is(&ValueError));
 	sp_err_clear();
 
-	SP_EXPECT_INT(sp_re_flags(sp_re_compile("(?i)a", 0)), 34);
-	SP_EXPECT_INT(sp_re_flags(sp_re_compile("x", SP_RE_A | SP_RE_M)), 264);
-	SP_EXPECT(!sp_re_compile("\xC3\xA9\xC3\xA9(", 0));
+	SP_EXPECT_INT(Re::get_flags(Re::compile("(?i)a", 0)), 34);
+	SP_EXPECT_INT(Re::get_flags(Re::compile("x", SP_RE_A | SP_RE_M)), 264);
+	SP_EXPECT(!Re::compile("\xC3\xA9\xC3\xA9(", 0));
 	SP_EXPECT_STR(sp_err_msg(), "missing ), unterminated subpattern at position 2");
 	sp_err_clear();
 
-	SP_EXPECT_STR(mrepr(sp_re_search_p("^$", 0, NULL)), "0-0 0: last=0");
-	SP_EXPECT_STR(sp_re_sub_p("x", 0, "y", NULL, 0), "");
-	SP_EXPECT_STR(enc(sp_re_split_p(",", 0, NULL, 0)), "0:");
-	SP_EXPECT(!sp_match_group(NULL, 0) && sp_match_start(NULL, 0) == -1);
-	SP_EXPECT_INT(sp_re_finditer_p("a|", 0, "baa")->len, 4);
-	SP_EXPECT_STR(mrepr(sp_re_search_p("b+", 0, "a\xFF" "bb")), "2-4 2:bb last=0");
+	SP_EXPECT_STR(mrepr(Re::search_p("^$", 0, NULL)), "0-0 0: last=0");
+	SP_EXPECT_STR(Re::sub_p("x", 0, "y", NULL, 0), "");
+	SP_EXPECT_STR(enc(Re::split_p(",", 0, NULL, 0)), "0:");
+	SP_EXPECT(!Match::group(NULL, 0) && Match::start(NULL, 0) == -1);
+	SP_EXPECT_INT(Re::finditer_p("a|", 0, "baa")->len, 4);
+	SP_EXPECT_STR(mrepr(Re::search_p("b+", 0, "a\xFF" "bb")), "2-4 2:bb last=0");
 }
 
 /**

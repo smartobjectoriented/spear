@@ -17,9 +17,9 @@ static void test_operator_identity(void)
 {
 	sp_env_set("SPEAR_OPERATOR", "  bob  ");
 
-	SP_EXPECT_STR(standard_semantic_store_operator_identity(NULL), "bob");
-	SP_EXPECT_STR(standard_semantic_store_operator_identity("  carol "), "carol");
-	SP_EXPECT(!standard_semantic_store_operator_identity("claude"));
+	SP_EXPECT_STR(StandardSemanticStore::operator_identity(NULL), "bob");
+	SP_EXPECT_STR(StandardSemanticStore::operator_identity("  carol "), "carol");
+	SP_EXPECT(!StandardSemanticStore::operator_identity("claude"));
 	SP_EXPECT(sp_err_is(&StandardSemanticError));
 	SP_EXPECT_STR(sp_err_msg(), "an assistant identity cannot approve a semantic promotion");
 	sp_err_clear();
@@ -31,11 +31,11 @@ static void test_operator_identity(void)
 
 static void test_manifest(void)
 {
-	SP_EXPECT(!standard_semantic_manifest_from_val(spv_dict()));
+	SP_EXPECT(!StandardSemanticManifest::from_val(spv_dict()));
 	SP_EXPECT_STR(sp_err_msg(), "malformed semantic manifest: 'schema_version'");
 	sp_err_clear();
 
-	SP_EXPECT(!standard_semantic_manifest_from_val(spv_list_of(1, spv_str("a"))));
+	SP_EXPECT(!StandardSemanticManifest::from_val(spv_list_of(1, spv_str("a"))));
 	SP_EXPECT_STR(sp_err_msg(), "malformed semantic manifest: list indices must be "
 		      "integers or slices, not str");
 	sp_err_clear();

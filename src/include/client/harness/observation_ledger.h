@@ -21,6 +21,18 @@
 
 #include <common/sp.h>
 
+class Ledger;
+
+/**
+ * @brief Resolves a path named by a tool call to the host path it reads.
+ *
+ * @param ctx   The caller's context.
+ * @param path  The path as the call wrote it.
+ * @return The resolved path; NULL with a pending error when policy refuses it.
+ */
+
+typedef const char *(*observation_ledger_resolve_fn)(void *ctx, const char *path);
+
 /**
  * Consecutive observations of ground already observed that trip the
  * redirect: one re-read can be a legitimate double-check, three in a row
@@ -41,16 +53,6 @@
  */
 
 int64_t observation_ledger_redirects(void);
-
-/**
- * @brief Resolves a path named by a tool call to the host path it reads.
- *
- * @param ctx   The caller's context.
- * @param path  The path as the call wrote it.
- * @return The resolved path; NULL with a pending error when policy refuses it.
- */
-
-typedef const char *(*observation_ledger_resolve_fn)(void *ctx, const char *path);
 
 /**
  * @brief The observations one call would make.
@@ -81,63 +83,61 @@ sp_val *observation_ledger_observations(const char *name, const sp_val *argument
 struct ledger_seen {
 	sp_val *key;          /**< The observation's key. */
 	int64_t count;        /**< Times it was observed. */
-	struct sp_set *tools; /**< Tools that observed it. */
+	Set *tools; /**< Tools that observed it. */
 };
 
 /**
  * @brief Equivalent observations this turn, and the change generation.
  */
 
-struct ledger {
+class Ledger {
+public:
 	int64_t redirects;   /**< Redirects allowed, never negative. */
-	struct sp_map *seen; /**< struct ledger_seen * by the text form of its key. */
+	Map *seen; /**< struct ledger_seen * by the text form of its key. */
 	int64_t generation;  /**< Incremented by every change to the workspace. */
 	int64_t stale;       /**< Consecutive calls that observed nothing new; private. */
 	int64_t redirected;  /**< Redirects already made; private. */
+
+	/**
+	 * @brief Builds an empty ledger.
+	 *
+	 * @param redirects  Redirects allowed, clamped to 0; callers wanting the
+	 *                   default pass observation_ledger_redirects().
+	 * @return The ledger.
+	 */
+
+	static Ledger *create(int64_t redirects);
+
+	/**
+	 * @brief Records one call's observations.
+	 *
+	 * A call that showed anything the turn did not hold is fresh and resets the
+	 * run of stale calls; a call whose every key was already seen counts
+	 * towards the redirect.
+	 *
+	 * @param keys  Keys from observation_ledger_observations(); NULL for none.
+	 * @param tool  Name of the tool that made the call.
+	 */
+
+	void observed(const sp_val *keys, const char *tool);
+
+	/**
+	 * @brief The evidence the turn already holds, as an advisory reminder.
+	 *
+	 * Given after OBSERVATION_LEDGER_STALE stale calls in a row, at most
+	 * `redirects` times a turn.
+	 *
+	 * @return The reminder; "" when none is due.
+	 */
+
+	const char *redirect();
+
+	/**
+	 * @brief Notes a change to the workspace: earlier observations of trees are stale.
+	 *
+	 */
+
+	void changed();
 };
-
-/**
- * @brief Builds an empty ledger.
- *
- * @param redirects  Redirects allowed, clamped to 0; callers wanting the
- *                   default pass observation_ledger_redirects().
- * @return The ledger.
- */
-
-struct ledger *ledger_new(int64_t redirects);
-
-/**
- * @brief Records one call's observations.
- *
- * A call that showed anything the turn did not hold is fresh and resets the
- * run of stale calls; a call whose every key was already seen counts
- * towards the redirect.
- *
- * @param self  The ledger.
- * @param keys  Keys from observation_ledger_observations(); NULL for none.
- * @param tool  Name of the tool that made the call.
- */
-
-void ledger_observed(struct ledger *self, const sp_val *keys, const char *tool);
-
-/**
- * @brief The evidence the turn already holds, as an advisory reminder.
- *
- * Given after OBSERVATION_LEDGER_STALE stale calls in a row, at most
- * `redirects` times a turn.
- *
- * @param self  The ledger.
- * @return The reminder; "" when none is due.
- */
-
-const char *ledger_redirect(struct ledger *self);
-
-/**
- * @brief Notes a change to the workspace: earlier observations of trees are stale.
- *
- * @param self  The ledger.
- */
-
-void ledger_changed(struct ledger *self);
 
 #endif

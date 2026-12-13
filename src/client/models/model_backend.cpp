@@ -85,9 +85,9 @@ bool stop_reason_parse(const char *value, enum stop_reason *out)
  * @return The tool call.
  */
 
-struct model_tool_call *model_tool_call_new(const char *id, const char *name, sp_val *arguments)
+ModelToolCall *ModelToolCall::create(const char *id, const char *name, sp_val *arguments)
 {
-	struct model_tool_call *self = SP_NEW(struct model_tool_call);
+	ModelToolCall *self = SP_NEW(ModelToolCall);
 
 	self->id = id;
 	self->name = name;
@@ -100,20 +100,20 @@ struct model_tool_call *model_tool_call_new(const char *id, const char *name, sp
  * @brief Builds a model turn.
  *
  * @param text         The model's text; NULL is stored as "".
- * @param tool_calls   Vector of struct model_tool_call *; NULL for none.
+ * @param tool_calls   Vector of ModelToolCall *; NULL for none.
  * @param stop_reason  Why the turn ended.
  * @param usage        Dict of token counts, or NULL.
  * @param error        Error text, or NULL.
  * @return The turn.
  */
 
-struct model_turn *model_turn_new(const char *text, struct sp_vec *tool_calls,
-				  enum stop_reason stop_reason, sp_val *usage, const char *error)
+ModelTurn *ModelTurn::create(const char *text, Vec *tool_calls,
+				     enum stop_reason stop_reason, sp_val *usage, const char *error)
 {
-	struct model_turn *self = SP_NEW(struct model_turn);
+	ModelTurn *self = SP_NEW(ModelTurn);
 
 	self->text = text ? text : "";
-	self->tool_calls = tool_calls ? tool_calls : sp_vec_new();
+	self->tool_calls = tool_calls ? tool_calls : Vec::create();
 	self->stop_reason = stop_reason;
 	self->usage = usage;
 	self->error = error;
@@ -130,10 +130,10 @@ struct model_turn *model_turn_new(const char *text, struct sp_vec *tool_calls,
  * @return The definition.
  */
 
-struct tool_definition *tool_definition_new(const char *name, const char *description,
-					    sp_val *input_schema)
+ToolDefinition *ToolDefinition::create(const char *name, const char *description,
+					       sp_val *input_schema)
 {
-	struct tool_definition *self = SP_NEW(struct tool_definition);
+	ToolDefinition *self = SP_NEW(ToolDefinition);
 
 	self->name = name;
 	self->description = description;
@@ -149,9 +149,9 @@ struct tool_definition *tool_definition_new(const char *name, const char *descri
  * @return The block.
  */
 
-struct text_block *text_block_new(const char *text)
+TextBlock *TextBlock::create(const char *text)
 {
-	struct text_block *self = SP_NEW(struct text_block);
+	TextBlock *self = SP_NEW(TextBlock);
 
 	self->kind = CONTENT_BLOCK_TEXT;
 	self->text = text ? text : "";
@@ -168,9 +168,9 @@ struct text_block *text_block_new(const char *text)
  * @return The block.
  */
 
-struct tool_use_block *tool_use_block_new(const char *id, const char *name, sp_val *arguments)
+ToolUseBlock *ToolUseBlock::create(const char *id, const char *name, sp_val *arguments)
 {
-	struct tool_use_block *self = SP_NEW(struct tool_use_block);
+	ToolUseBlock *self = SP_NEW(ToolUseBlock);
 
 	self->kind = CONTENT_BLOCK_TOOL_USE;
 	self->id = id;
@@ -189,10 +189,10 @@ struct tool_use_block *tool_use_block_new(const char *id, const char *name, sp_v
  * @return The block.
  */
 
-struct tool_result_block *tool_result_block_new(const char *tool_call_id, const char *content,
-						bool is_error)
+ToolResultBlock *ToolResultBlock::create(const char *tool_call_id, const char *content,
+						  bool is_error)
 {
-	struct tool_result_block *self = SP_NEW(struct tool_result_block);
+	ToolResultBlock *self = SP_NEW(ToolResultBlock);
 
 	self->kind = CONTENT_BLOCK_TOOL_RESULT;
 	self->tool_call_id = tool_call_id;
@@ -210,7 +210,7 @@ struct tool_result_block *tool_result_block_new(const char *tool_call_id, const 
  * @return true when one block has that kind.
  */
 
-static bool has_block(const struct sp_vec *content, enum content_block_kind kind)
+static bool has_block(const Vec *content, enum content_block_kind kind)
 {
 	size_t i;
 
@@ -233,20 +233,20 @@ static bool has_block(const struct sp_vec *content, enum content_block_kind kind
  *            a user message a tool call.
  */
 
-struct conversation_message *conversation_message_new(const char *role, struct sp_vec *content,
-						      const char *authored_by)
+ConversationMessage *ConversationMessage::create(const char *role, Vec *content,
+							 const char *authored_by)
 {
-	struct conversation_message *self = SP_NEW(struct conversation_message);
+	ConversationMessage *self = SP_NEW(ConversationMessage);
 
 	self->role = role;
-	self->content = content ? content : sp_vec_new();
+	self->content = content ? content : Vec::create();
 	self->authored_by = authored_by ? authored_by : "operator";
 
 	if (sp_streq(role, "assistant") && has_block(self->content, CONTENT_BLOCK_TOOL_RESULT))
-		return static_cast<struct conversation_message*>(sp_raise(&ValueError, "assistant messages cannot contain tool results"));
+		return static_cast<ConversationMessage*>(sp_raise(&ValueError, "assistant messages cannot contain tool results"));
 
 	if (sp_streq(role, "user") && has_block(self->content, CONTENT_BLOCK_TOOL_USE))
-		return static_cast<struct conversation_message*>(sp_raise(&ValueError, "user messages cannot contain tool calls"));
+		return static_cast<ConversationMessage*>(sp_raise(&ValueError, "user messages cannot contain tool calls"));
 
 	return self;
 }
@@ -258,33 +258,31 @@ struct conversation_message *conversation_message_new(const char *role, struct s
  * @param authored_by  "operator" or "harness"; NULL stands for "operator".
  * @param ...          The content blocks, in order, ended by NULL.
  * @return The message; NULL with a pending error.
- * @exception ValueError as conversation_message_new().
+ * @exception ValueError as ConversationMessage::create().
  */
 
-struct conversation_message *conversation_message_of(const char *role, const char *authored_by,
-						     ...)
+ConversationMessage *ConversationMessage::of(const char *role, const char *authored_by, ...)
 {
-	struct sp_vec *content = sp_vec_new();
+	Vec *content = Vec::create();
 	void *block;
 	va_list ap;
 
 	va_start(ap, authored_by);
 
 	while ((block = va_arg(ap, void *)))
-		sp_vec_push(content, block);
+		content->push(block);
 
 	va_end(ap);
 
-	return conversation_message_new(role, content, authored_by);
+	return ConversationMessage::create(role, content, authored_by);
 }
 
 /**
  * @brief Completes one turn of a canonical conversation.
  *
- * @param self          The backend.
  * @param system        The system text.
- * @param conversation  Vector of struct conversation_message *.
- * @param tools         Vector of struct tool_definition *; may be NULL.
+ * @param conversation  Vector of ConversationMessage *.
+ * @param tools         Vector of ToolDefinition *; may be NULL.
  * @param use_tools     Whether the tools are offered on this turn.
  * @param on_token      Liveness tick; may be NULL.
  * @param on_token_ctx  Context of on_token.
@@ -295,19 +293,17 @@ struct conversation_message *conversation_message_of(const char *role, const cha
  *            HTTP status it does not handle.
  */
 
-struct model_turn *model_backend_complete(struct model_backend *self, const char *system,
-					  const struct sp_vec *conversation,
-					  const struct sp_vec *tools, bool use_tools,
-					  model_backend_token_fn on_token, void *on_token_ctx)
+ModelTurn *ModelBackend::get_complete(const char *system, const Vec *conversation,
+					      const Vec *tools, bool use_tools,
+					      model_backend_token_fn on_token, void *on_token_ctx)
 {
-	return self->complete(self->self, system, conversation, tools, use_tools, on_token,
+	return this->complete(this->self, system, conversation, tools, use_tools, on_token,
 			      on_token_ctx);
 }
 
 /**
  * @brief Completes one call on the caller's own OpenAI-format history.
  *
- * @param self          The backend.
  * @param messages      List of message dicts ("role", "content", "tool_calls",
  *                      "tool_call_id").
  * @param tools         List of OpenAI tool declarations; NULL or empty for none.
@@ -322,31 +318,29 @@ struct model_turn *model_backend_complete(struct model_backend *self, const char
  * @exception AttributeError when the backend has no complete_messages entry.
  */
 
-struct raw_turn *model_backend_complete_messages(struct model_backend *self,
-						 const sp_val *messages, const sp_val *tools,
-						 int64_t max_tokens,
-						 model_backend_token_fn on_token,
-						 void *on_token_ctx, model_backend_stop_fn stop,
-						 void *stop_ctx)
+RawTurn *ModelBackend::get_complete_messages(const sp_val *messages, const sp_val *tools,
+						     int64_t max_tokens,
+						     model_backend_token_fn on_token,
+						     void *on_token_ctx, model_backend_stop_fn stop,
+						     void *stop_ctx)
 {
-	if (!self->complete_messages)
-		return static_cast<struct raw_turn*>(sp_raise(&AttributeError, "'%s' object has no attribute 'complete_messages'",
-				sp_or(self->kind, "model_backend")));
+	if (!this->complete_messages)
+		return static_cast<RawTurn*>(sp_raise(&AttributeError, "'%s' object has no attribute 'complete_messages'",
+				sp_or(this->kind, "model_backend")));
 
-	return self->complete_messages(self->self, messages, tools, max_tokens, on_token,
+	return this->complete_messages(this->self, messages, tools, max_tokens, on_token,
 				       on_token_ctx, stop, stop_ctx);
 }
 
 /**
  * @brief The name of the model the backend serves.
  *
- * @param self  The backend.
  * @return The name, or NULL when the provider could not be asked.
  */
 
-const char *model_backend_discover_model_name(struct model_backend *self)
+const char *ModelBackend::get_discover_model_name()
 {
-	return self->discover_model_name(self->self);
+	return this->discover_model_name(this->self);
 }
 
 /**
@@ -363,7 +357,7 @@ const char *model_backend_discover_model_name(struct model_backend *self)
  * @return The value, or NULL when the backend has no such attribute.
  */
 
-sp_val *model_backend_attr(const struct model_backend *self, const char *name)
+sp_val *ModelBackend::get_attr(const ModelBackend *self, const char *name)
 {
 	if (!self || !self->attr)
 		return NULL;
@@ -376,39 +370,39 @@ sp_val *model_backend_attr(const struct model_backend *self, const char *name)
  *
  * @param tools  List of OpenAI tool declarations: {"type": "function",
  *               "function": {"name", "description", "parameters"}}.
- * @return Vector of struct tool_definition *, sharing the schemas; NULL with
+ * @return Vector of ToolDefinition *, sharing the schemas; NULL with
  *         a pending error.
  * @exception KeyError when an item has no "function", or the function no
  *            "name" or "parameters".
  * @exception ValueError when "function" is not an object.
  */
 
-struct sp_vec *model_backend_canonical_tools_from_openai(const sp_val *tools)
+Vec *ModelBackend::canonical_tools_from_openai(const sp_val *tools)
 {
-	struct sp_vec *result = sp_vec_new();
+	Vec *result = Vec::create();
 	sp_val *item, *function, *name, *parameters, *description;
 
 	SPV_LIST_FOREACH(tools, item) {
 		if (!spv_has(item, "function"))
-			return static_cast<struct sp_vec*>(sp_raise(&KeyError, "'function'"));
+			return static_cast<Vec*>(sp_raise(&KeyError, "'function'"));
 
 		function = spv_get(item, "function");
 
 		if (!spv_is_dict(function))
-			return static_cast<struct sp_vec*>(sp_raise(&ValueError, "OpenAI tool definition has no function object"));
+			return static_cast<Vec*>(sp_raise(&ValueError, "OpenAI tool definition has no function object"));
 
 		if (!spv_has(function, "name"))
-			return static_cast<struct sp_vec*>(sp_raise(&KeyError, "'name'"));
+			return static_cast<Vec*>(sp_raise(&KeyError, "'name'"));
 
 		name = spv_get(function, "name");
 		description = spv_has(function, "description") ? spv_get(function, "description")
 							       : spv_str("");
 
 		if (!spv_has(function, "parameters"))
-			return static_cast<struct sp_vec*>(sp_raise(&KeyError, "'parameters'"));
+			return static_cast<Vec*>(sp_raise(&KeyError, "'parameters'"));
 
 		parameters = spv_get(function, "parameters");
-		sp_vec_push(result, tool_definition_new(spv_to_str(name), spv_to_str(description),
+		result->push(ToolDefinition::create(spv_to_str(name), spv_to_str(description),
 							parameters));
 	}
 
@@ -437,14 +431,14 @@ static const char written_call_re[] =
  * @return true when the text contains a written call.
  */
 
-bool model_backend_textual_tool_call(const char *text)
+bool ModelBackend::textual_tool_call(const char *text)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	if (!re)
-		re = sp_re_compile(written_call_re, 0);
+		re = Re::compile(written_call_re, 0);
 
-	return sp_re_search(re, text ? text : "") != NULL;
+	return re->search(text ? text : "") != NULL;
 }
 
 /**
@@ -543,16 +537,16 @@ static int env_int(const char *name, const char *dflt, int64_t *out)
  * @return The policy; NULL with a pending ModelBackendConfigurationError.
  */
 
-static struct thinking_policy *thinking_from_env(void)
+static ThinkingPolicy *thinking_from_env(void)
 {
-	struct thinking_policy *policy = thinking_policy_from_env(NULL);
+	ThinkingPolicy *policy = ThinkingPolicy::from_env(NULL);
 	char *message;
 
 	if (!policy && sp_err_is(&ThinkingConfigurationError)) {
 		message = sp_strdup(sp_err_msg());
 		sp_err_clear();
 
-		return static_cast<struct thinking_policy*>(sp_raise(&ModelBackendConfigurationError, "%s", message));
+		return static_cast<ThinkingPolicy*>(sp_raise(&ModelBackendConfigurationError, "%s", message));
 	}
 
 	return policy;
@@ -569,12 +563,12 @@ static struct thinking_policy *thinking_from_env(void)
  * @exception ValueError when SPEAR_TEMP or SPEAR_MAX_TOKENS is not a number.
  */
 
-struct openai_compatible_backend *
-openai_compatible_backend_new(struct openai_client *client,
+OpenaiCompatibleBackend *
+openai_compatible_backend_new(OpenaiClient *client,
 			      const struct openai_compatible_backend_opts *opts)
 {
 	static const struct openai_compatible_backend_opts defaults = {};
-	struct openai_compatible_backend *self = SP_NEW(struct openai_compatible_backend);
+	OpenaiCompatibleBackend *self = SP_NEW(OpenaiCompatibleBackend);
 
 	if (!opts)
 		opts = &defaults;
@@ -600,7 +594,7 @@ openai_compatible_backend_new(struct openai_client *client,
 	if (!self->thinking)
 		return NULL;
 
-	self->thinking_label = thinking_policy_describe(self->thinking);
+	self->thinking_label = self->thinking->describe();
 	self->streams_cancellably = true;
 
 	return self;
@@ -617,7 +611,7 @@ openai_compatible_backend_new(struct openai_client *client,
  * @return A fresh dict of request fields.
  */
 
-static sp_val *sampling(const struct openai_compatible_backend *self)
+static sp_val *sampling(const OpenaiCompatibleBackend *self)
 {
 	if (sp_streq(sp_lower(sp_strip(sp_env_get("SPEAR_SAMPLING", ""))), "server"))
 		return spv_dict();
@@ -652,8 +646,8 @@ static sp_val *sampling(const struct openai_compatible_backend *self)
  * @exception The ones of model_backend_complete_raw_messages().
  */
 
-struct raw_turn *
-openai_compatible_backend_complete_messages(struct openai_compatible_backend *self,
+RawTurn *
+openai_compatible_backend_complete_messages(OpenaiCompatibleBackend *self,
 					    const sp_val *messages, const sp_val *tools,
 					    int64_t max_tokens, model_backend_token_fn on_token,
 					    void *on_token_ctx, model_backend_stop_fn stop,
@@ -677,14 +671,13 @@ openai_compatible_backend_complete_messages(struct openai_compatible_backend *se
 /**
  * @brief Asks the server which model it serves.
  *
- * @param self  The backend.
  * @return The id of the first model the server lists; NULL, with no error
  *         pending, when the server cannot be asked or lists none.
  */
 
-const char *openai_compatible_backend_discover_model_name(struct openai_compatible_backend *self)
+const char *OpenaiCompatibleBackend::discover_model_name()
 {
-	sp_val *listing = openai_client_models_list(self->client);
+	sp_val *listing = this->client->models_list();
 	sp_val *data, *first;
 
 	if (!listing) {
@@ -731,17 +724,17 @@ static enum stop_reason openai_stop_reason(const char *value, bool has_calls)
 /**
  * @brief The OpenAI tool declarations of canonical tool definitions.
  *
- * @param tools  Vector of struct tool_definition *; may be NULL.
+ * @param tools  Vector of ToolDefinition *; may be NULL.
  * @return A fresh list.
  */
 
-static sp_val *openai_tools(const struct sp_vec *tools)
+static sp_val *openai_tools(const Vec *tools)
 {
 	sp_val *result = spv_list();
 	size_t i;
 
 	for (i = 0; tools && i < tools->len; i++) {
-		const struct tool_definition *tool = static_cast<const struct tool_definition*>(tools->items[i]);
+		const ToolDefinition *tool = static_cast<const ToolDefinition*>(tools->items[i]);
 
 		spv_append(result, spv_dict_of(
 			"type", spv_str("function"),
@@ -758,11 +751,11 @@ static sp_val *openai_tools(const struct sp_vec *tools)
  * @brief The OpenAI message list of a canonical conversation.
  *
  * @param system        The system text.
- * @param conversation  Vector of struct conversation_message *.
+ * @param conversation  Vector of ConversationMessage *.
  * @return A fresh list.
  */
 
-static sp_val *openai_messages(const char *system, const struct sp_vec *conversation)
+static sp_val *openai_messages(const char *system, const Vec *conversation)
 {
 	sp_val *messages = spv_list();
 	size_t i, j;
@@ -771,8 +764,8 @@ static sp_val *openai_messages(const char *system, const struct sp_vec *conversa
 					 NULL));
 
 	for (i = 0; conversation && i < conversation->len; i++) {
-		const struct conversation_message *message = static_cast<const struct conversation_message*>(conversation->items[i]);
-		struct sp_buf *text = sp_buf_new();
+		const ConversationMessage *message = static_cast<const ConversationMessage*>(conversation->items[i]);
+		Buf *text = Buf::create();
 		sp_val *calls = spv_list();
 		sp_val *results = spv_list();
 
@@ -780,9 +773,9 @@ static sp_val *openai_messages(const char *system, const struct sp_vec *conversa
 			const struct content_block *block = static_cast<const struct content_block*>(message->content->items[j]);
 
 			if (block->kind == CONTENT_BLOCK_TEXT) {
-				sp_buf_add(text, ((const struct text_block *)block)->text);
+				text->add(((const TextBlock *)block)->text);
 			} else if (block->kind == CONTENT_BLOCK_TOOL_USE) {
-				const struct tool_use_block *call = static_cast<const struct tool_use_block*>((const void *)block);
+				const ToolUseBlock *call = static_cast<const ToolUseBlock*>((const void *)block);
 
 				spv_append(calls, spv_dict_of(
 					"id", spv_str(call->id),
@@ -793,7 +786,7 @@ static sp_val *openai_messages(const char *system, const struct sp_vec *conversa
 						NULL),
 					NULL));
 			} else {
-				const struct tool_result_block *result = static_cast<const struct tool_result_block*>((const void *)block);
+				const ToolResultBlock *result = static_cast<const ToolResultBlock*>((const void *)block);
 
 				spv_append(results, spv_dict_of(
 					"role", spv_str("tool"),
@@ -804,7 +797,7 @@ static sp_val *openai_messages(const char *system, const struct sp_vec *conversa
 
 		if (sp_streq(message->role, "assistant")) {
 			sp_val *item = spv_dict_of("role", spv_str("assistant"),
-						   "content", spv_str(sp_buf_str(text)), NULL);
+						   "content", spv_str(text->str()), NULL);
 
 			if (spv_len(calls))
 				spv_set(item, "tool_calls", calls);
@@ -814,7 +807,7 @@ static sp_val *openai_messages(const char *system, const struct sp_vec *conversa
 			spv_extend(messages, results);
 		} else {
 			spv_append(messages, spv_dict_of("role", spv_str("user"),
-							 "content", spv_str(sp_buf_str(text)),
+							 "content", spv_str(text->str()),
 							 NULL));
 		}
 	}
@@ -829,8 +822,8 @@ static sp_val *openai_messages(const char *system, const struct sp_vec *conversa
 struct call_slot {
 	int64_t index;       /**< Position the server gave the call. */
 	const char *id;      /**< NULL until a delta carries one. */
-	struct sp_buf *name; /**< Name fragments, joined. */
-	struct sp_buf *arguments; /**< Argument fragments, joined. */
+	Buf *name; /**< Name fragments, joined. */
+	Buf *arguments; /**< Argument fragments, joined. */
 };
 
 /**
@@ -841,17 +834,17 @@ struct call_slot {
  * @return The slot.
  */
 
-static struct call_slot *call_slot_get(struct sp_map *calls, int64_t index)
+static struct call_slot *call_slot_get(Map *calls, int64_t index)
 {
 	char *key = sp_int_str(index);
-	struct call_slot *slot = static_cast<struct call_slot*>(sp_map_get(calls, key));
+	struct call_slot *slot = static_cast<struct call_slot*>(calls->get(key));
 
 	if (!slot) {
 		slot = SP_NEW(struct call_slot);
 		slot->index = index;
-		slot->name = sp_buf_new();
-		slot->arguments = sp_buf_new();
-		sp_map_set(calls, key, slot);
+		slot->name = Buf::create();
+		slot->arguments = Buf::create();
+		calls->set(key, slot);
 	}
 
 	return slot;
@@ -880,11 +873,11 @@ static int call_slot_cmp(const void *a, const void *b, void *ctx)
  * @return Vector of struct call_slot *.
  */
 
-static struct sp_vec *sorted_slots(const struct sp_map *calls)
+static Vec *sorted_slots(const Map *calls)
 {
-	struct sp_vec *slots = sp_map_values(calls);
+	Vec *slots = Map::values(calls);
 
-	sp_vec_sort(slots, call_slot_cmp, NULL);
+	slots->sort(call_slot_cmp, NULL);
 
 	return slots;
 }
@@ -896,7 +889,7 @@ static struct sp_vec *sorted_slots(const struct sp_map *calls)
  * @param item   The delta: {"index", "id", "function": {"name", "arguments"}}.
  */
 
-static void add_tool_delta(struct sp_map *calls, const sp_val *item)
+static void add_tool_delta(Map *calls, const sp_val *item)
 {
 	struct call_slot *slot = call_slot_get(calls, spv_get_int(item, "index", 0));
 	sp_val *function = spv_get(item, "function");
@@ -906,10 +899,10 @@ static void add_tool_delta(struct sp_map *calls, const sp_val *item)
 
 	if (function && !spv_is_none(function)) {
 		if (spv_truthy(spv_get(function, "name")))
-			sp_buf_add(slot->name, spv_to_str(spv_get(function, "name")));
+			slot->name->add(spv_to_str(spv_get(function, "name")));
 
 		if (spv_truthy(spv_get(function, "arguments")))
-			sp_buf_add(slot->arguments, spv_to_str(spv_get(function, "arguments")));
+			slot->arguments->add(spv_to_str(spv_get(function, "arguments")));
 	}
 }
 
@@ -918,8 +911,8 @@ static void add_tool_delta(struct sp_map *calls, const sp_val *item)
  */
 
 struct complete_state {
-	struct sp_buf *text;
-	struct sp_map *calls;      /**< str(index) -> struct call_slot *. */
+	Buf *text;
+	Map *calls;      /**< str(index) -> struct call_slot *. */
 	const char *finish_reason; /**< Last non-empty finish reason seen. */
 	model_backend_token_fn on_token;
 	void *on_token_ctx;
@@ -971,7 +964,7 @@ static int complete_chunk(void *ctx, sp_val *chunk)
 		return 0;
 
 	if (spv_truthy(spv_get(delta, "content"))) {
-		sp_buf_add(state->text, spv_to_str(spv_get(delta, "content")));
+		state->text->add(spv_to_str(spv_get(delta, "content")));
 
 		if (tick(state->on_token, state->on_token_ctx) < 0)
 			return -1;
@@ -996,10 +989,9 @@ static int complete_chunk(void *ctx, sp_val *chunk)
  * the request carries the backend's temperature and the fixed sampling
  * fields, with thinking disabled.
  *
- * @param self          The backend.
  * @param system        The system text.
- * @param conversation  Vector of struct conversation_message *.
- * @param tools         Vector of struct tool_definition *; may be NULL.
+ * @param conversation  Vector of ConversationMessage *.
+ * @param tools         Vector of ToolDefinition *; may be NULL.
  * @param use_tools     Whether the tools are offered on this turn.
  * @param on_token      Liveness tick, called for each text or tool-call
  *                      delta; may be NULL.
@@ -1013,17 +1005,16 @@ static int complete_chunk(void *ctx, sp_val *chunk)
  * @exception KeyboardInterrupt when interrupted.
  */
 
-struct model_turn *openai_compatible_backend_complete(struct openai_compatible_backend *self,
-						      const char *system,
-						      const struct sp_vec *conversation,
-						      const struct sp_vec *tools, bool use_tools,
-						      model_backend_token_fn on_token,
-						      void *on_token_ctx)
+ModelTurn *OpenaiCompatibleBackend::complete(const char *system,
+						     const Vec *conversation,
+						     const Vec *tools, bool use_tools,
+						     model_backend_token_fn on_token,
+						     void *on_token_ctx)
 {
-	struct complete_state state = { .text = sp_buf_new(), .calls = sp_map_new(),
+	struct complete_state state = { .text = Buf::create(), .calls = Map::create(),
 					.on_token = on_token, .on_token_ctx = on_token_ctx };
-	struct sp_vec *canonical_calls = sp_vec_new();
-	struct sp_vec *slots;
+	Vec *canonical_calls = Vec::create();
+	Vec *slots;
 	sp_val *kwargs, *arguments;
 	bool streamed = false, opened;
 	int malformed_retries = 0;
@@ -1031,11 +1022,11 @@ struct model_turn *openai_compatible_backend_complete(struct openai_compatible_b
 	int attempt;
 	size_t i;
 
-	kwargs = spv_dict_of("model", spv_str(self->model),
+	kwargs = spv_dict_of("model", spv_str(this->model),
 			     "messages", openai_messages(system, conversation),
-			     "max_tokens", spv_int(self->max_tokens),
+			     "max_tokens", spv_int(this->max_tokens),
 			     "stream", spv_bool(true), NULL);
-	spv_update(kwargs, sampling(self));
+	spv_update(kwargs, sampling(this));
 
 	if (use_tools)
 		spv_set(kwargs, "tools", openai_tools(tools));
@@ -1049,7 +1040,7 @@ struct model_turn *openai_compatible_backend_complete(struct openai_compatible_b
 	for (attempt = 0; attempt < 120; attempt++) {
 		opened = false;
 
-		if (openai_client_chat_completions_stream(self->client, kwargs, complete_chunk,
+		if (this->client->chat_completions_stream(kwargs, complete_chunk,
 							  &state, &opened) == 0) {
 			streamed = true;
 			break;
@@ -1058,18 +1049,18 @@ struct model_turn *openai_compatible_backend_complete(struct openai_compatible_b
 		if (opened) {
 			if (sp_err_is(&APIConnectionError) || sp_err_is(&APITimeoutError) ||
 			    sp_err_is(&openai_TransportError))
-				return model_turn_new(sp_buf_str(state.text), NULL,
+				return ModelTurn::create(state.text->str(), NULL,
 						      STOP_REASON_ERROR, NULL, take_error_line());
 
 			return NULL;
 		}
 
 		if (sp_err_is(&APIStatusError)) {
-			status = openai_client_err_status_code();
+			status = OpenaiClient::err_status_code();
 
 			if (status == 503 && sp_contains(sp_lower(sp_err_msg()), "loading")) {
 				sp_err_clear();
-				self->sleep(self->sleep_ctx, 5);
+				this->sleep(this->sleep_ctx, 5);
 				SP_PROPAGATE(NULL);
 				continue;
 			}
@@ -1079,14 +1070,14 @@ struct model_turn *openai_compatible_backend_complete(struct openai_compatible_b
 
 				if (malformed_retries <= 3) {
 					sp_err_clear();
-					self->sleep(self->sleep_ctx, 1);
+					this->sleep(this->sleep_ctx, 1);
 					SP_PROPAGATE(NULL);
 					continue;
 				}
 
 				sp_err_clear();
 
-				return model_turn_new(
+				return ModelTurn::create(
 					"", NULL, STOP_REASON_ERROR, NULL,
 					"model kept emitting an unparseable tool call");
 			}
@@ -1096,7 +1087,7 @@ struct model_turn *openai_compatible_backend_complete(struct openai_compatible_b
 
 		if (sp_err_is(&APIConnectionError)) {
 			sp_err_clear();
-			self->sleep(self->sleep_ctx, 5);
+			this->sleep(this->sleep_ctx, 5);
 			SP_PROPAGATE(NULL);
 			continue;
 		}
@@ -1105,15 +1096,15 @@ struct model_turn *openai_compatible_backend_complete(struct openai_compatible_b
 	}
 
 	if (!streamed)
-		return model_turn_new("", NULL, STOP_REASON_ERROR, NULL,
+		return ModelTurn::create("", NULL, STOP_REASON_ERROR, NULL,
 				      "model never became ready");
 
 	slots = sorted_slots(state.calls);
 
 	for (i = 0; i < slots->len; i++) {
 		struct call_slot *slot = static_cast<struct call_slot*>(slots->items[i]);
-		const char *raw = sp_buf_str(slot->arguments);
-		const char *label = !sp_empty(sp_buf_str(slot->name)) ? sp_buf_str(slot->name)
+		const char *raw = slot->arguments->str();
+		const char *label = !sp_empty(slot->name->str()) ? slot->name->str()
 								      : sp_int_str(slot->index);
 
 		arguments = sp_json_loads(sp_empty(raw) ? "{}" : raw);
@@ -1121,23 +1112,23 @@ struct model_turn *openai_compatible_backend_complete(struct openai_compatible_b
 		if (!arguments && sp_err_is(&JSONDecodeError)) {
 			sp_err_clear();
 
-			return model_turn_new(sp_buf_str(state.text), NULL, STOP_REASON_ERROR, NULL,
+			return ModelTurn::create(state.text->str(), NULL, STOP_REASON_ERROR, NULL,
 					      sp_fmt("invalid JSON arguments for tool %s", label));
 		}
 
 		SP_PROPAGATE(NULL);
 
 		if (!spv_is_dict(arguments))
-			return model_turn_new(sp_buf_str(state.text), NULL, STOP_REASON_ERROR, NULL,
+			return ModelTurn::create(state.text->str(), NULL, STOP_REASON_ERROR, NULL,
 					      sp_fmt("non-object arguments for tool %s", label));
 
-		sp_vec_push(canonical_calls,
-			    model_tool_call_new(slot->id ? slot->id
+		canonical_calls->push(
+			    ModelToolCall::create(slot->id ? slot->id
 							 : sp_fmt("call_%lld", (long long)slot->index),
-						sp_buf_str(slot->name), arguments));
+						slot->name->str(), arguments));
 	}
 
-	return model_turn_new(sp_buf_str(state.text), canonical_calls,
+	return ModelTurn::create(state.text->str(), canonical_calls,
 			      openai_stop_reason(state.finish_reason, canonical_calls->len > 0),
 			      NULL, NULL);
 }
@@ -1145,29 +1136,29 @@ struct model_turn *openai_compatible_backend_complete(struct openai_compatible_b
 /**
  * @brief Handle entry: complete of the OpenAI-compatible backend.
  *
- * @param self          The struct openai_compatible_backend.
+ * @param self          The OpenaiCompatibleBackend.
  * @param system        The system text.
- * @param conversation  Vector of struct conversation_message *.
- * @param tools         Vector of struct tool_definition *.
+ * @param conversation  Vector of ConversationMessage *.
+ * @param tools         Vector of ToolDefinition *.
  * @param use_tools     Whether the tools are offered.
  * @param on_token      Liveness tick.
  * @param on_token_ctx  Its context.
  * @return The turn; NULL with a pending error.
  */
 
-static struct model_turn *openai_entry_complete(void *self, const char *system,
-						const struct sp_vec *conversation,
-						const struct sp_vec *tools, bool use_tools,
+static ModelTurn *openai_entry_complete(void *self, const char *system,
+						const Vec *conversation,
+						const Vec *tools, bool use_tools,
 						model_backend_token_fn on_token, void *on_token_ctx)
 {
-	return openai_compatible_backend_complete(static_cast<struct openai_compatible_backend*>(self), system, conversation, tools, use_tools,
+	return (static_cast<OpenaiCompatibleBackend*>(self))->complete(system, conversation, tools, use_tools,
 						  on_token, on_token_ctx);
 }
 
 /**
  * @brief Handle entry: complete_messages of the OpenAI-compatible backend.
  *
- * @param self          The struct openai_compatible_backend.
+ * @param self          The OpenaiCompatibleBackend.
  * @param messages      OpenAI-format messages.
  * @param tools         OpenAI tool declarations.
  * @param max_tokens    Reply cap.
@@ -1178,39 +1169,39 @@ static struct model_turn *openai_entry_complete(void *self, const char *system,
  * @return The raw turn; NULL with a pending error.
  */
 
-static struct raw_turn *openai_entry_complete_messages(void *self, const sp_val *messages,
+static RawTurn *openai_entry_complete_messages(void *self, const sp_val *messages,
 						       const sp_val *tools, int64_t max_tokens,
 						       model_backend_token_fn on_token,
 						       void *on_token_ctx,
 						       model_backend_stop_fn stop, void *stop_ctx)
 {
-	return openai_compatible_backend_complete_messages(static_cast<struct openai_compatible_backend*>(self), messages, tools, max_tokens,
+	return openai_compatible_backend_complete_messages(static_cast<OpenaiCompatibleBackend*>(self), messages, tools, max_tokens,
 							   on_token, on_token_ctx, stop, stop_ctx);
 }
 
 /**
  * @brief Handle entry: discover_model_name of the OpenAI-compatible backend.
  *
- * @param self  The struct openai_compatible_backend.
+ * @param self  The OpenaiCompatibleBackend.
  * @return The model name, or NULL.
  */
 
 static const char *openai_entry_discover(void *self)
 {
-	return openai_compatible_backend_discover_model_name(static_cast<struct openai_compatible_backend*>(self));
+	return (static_cast<OpenaiCompatibleBackend*>(self))->discover_model_name();
 }
 
 /**
  * @brief Handle entry: the attributes of the OpenAI-compatible backend.
  *
- * @param self  The struct openai_compatible_backend.
+ * @param self  The OpenaiCompatibleBackend.
  * @param name  Attribute name.
  * @return The value, or NULL when there is no such attribute.
  */
 
 static sp_val *openai_entry_attr(void *self, const char *name)
 {
-	struct openai_compatible_backend *backend = static_cast<struct openai_compatible_backend*>(self);
+	OpenaiCompatibleBackend *backend = static_cast<OpenaiCompatibleBackend*>(self);
 
 	if (sp_streq(name, "model"))
 		return spv_str(backend->model);
@@ -1244,10 +1235,9 @@ static sp_val *openai_entry_attr(void *self, const char *name)
  *         the functions above.
  */
 
-struct model_backend *openai_compatible_backend_as_model_backend(
-	struct openai_compatible_backend *self)
+ModelBackend *OpenaiCompatibleBackend::as_model_backend(OpenaiCompatibleBackend *self)
 {
-	struct model_backend *handle = SP_NEW(struct model_backend);
+	ModelBackend *handle = SP_NEW(ModelBackend);
 
 	handle->self = self;
 	handle->kind = "openai_compatible_backend";
@@ -1272,11 +1262,11 @@ struct model_backend *openai_compatible_backend_as_model_backend(
  * @return The turn.
  */
 
-struct raw_turn *raw_turn_new(const char *text, sp_val *calls, const char *finish_reason,
-			      const char *reasoning, sp_val *usage, const char *error,
-			      sp_val *metrics)
+RawTurn *RawTurn::create(const char *text, sp_val *calls, const char *finish_reason,
+				 const char *reasoning, sp_val *usage, const char *error,
+				 sp_val *metrics)
 {
-	struct raw_turn *self = SP_NEW(struct raw_turn);
+	RawTurn *self = SP_NEW(RawTurn);
 
 	self->text = text ? text : "";
 	self->calls = calls ? calls : spv_list();
@@ -1301,12 +1291,12 @@ struct raw_turn *raw_turn_new(const char *text, sp_val *calls, const char *finis
  *         reasoning_tokens, answer_tokens, tool_call_tokens.
  */
 
-const struct sp_strv *model_backend_call_metrics(void)
+const Strv *ModelBackend::call_metrics()
 {
-	static struct sp_strv *names;
+	static Strv *names;
 
 	if (!names)
-		names = sp_strv_of("ttft_ms", "prompt_tokens", "cached_prompt_tokens",
+		names = Strv::of("ttft_ms", "prompt_tokens", "cached_prompt_tokens",
 				   "prefill_tokens", "prefill_ms", "generation_ms",
 				   "prompt_tokens_per_s", "generation_tokens_per_s",
 				   "generated_tokens", "reasoning_tokens", "answer_tokens",
@@ -1326,7 +1316,7 @@ const struct sp_strv *model_backend_call_metrics(void)
  */
 
 struct call_meter {
-	const struct thinking_policy *thinking;
+	const ThinkingPolicy *thinking;
 	double started;  /**< Wall-clock start, Unix seconds. */
 	double t0;       /**< Monotonic start. */
 	double first;    /**< Monotonic time of the first output; valid when has_first. */
@@ -1347,7 +1337,7 @@ struct call_meter {
  * @return The meter.
  */
 
-static struct call_meter *call_meter_new(const struct thinking_policy *thinking)
+static struct call_meter *call_meter_new(const ThinkingPolicy *thinking)
 {
 	struct call_meter *self = SP_NEW(struct call_meter);
 
@@ -1424,11 +1414,11 @@ static double round1(double value)
 
 static char *iso_utc_ms(double seconds)
 {
-	struct sp_datetime dt;
+	Datetime dt;
 
-	sp_datetime_fromtimestamp(seconds, true, &dt);
+	Datetime::fromtimestamp(seconds, true, &dt);
 
-	return sp_datetime_isoformat(&dt, 'T', "milliseconds");
+	return dt.isoformat('T', "milliseconds");
 }
 
 /**
@@ -1463,7 +1453,7 @@ static sp_val *call_meter_result(struct call_meter *self, const char *finish, in
 	sp_val *timings = self->timings ? self->timings : spv_dict();
 	sp_val *usage = self->usage ? self->usage : spv_dict();
 	sp_val *generated = get_or(usage, "completion_tokens", spv_get(timings, "predicted_n"));
-	const struct sp_strv *names = model_backend_call_metrics();
+	const Strv *names = ModelBackend::call_metrics();
 	sp_val *found, *metrics, *unavailable;
 	double ended;
 	size_t i;
@@ -1508,9 +1498,9 @@ static sp_val *call_meter_result(struct call_meter *self, const char *finish, in
 	spv_set_bool(metrics, "cancelled", cancelled);
 	spv_set_bool(metrics, "timed_out", timed_out);
 	spv_set(metrics, "error", error ? spv_str(error) : NULL);
-	spv_set(metrics, "thinking", thinking_policy_as_metadata(self->thinking));
+	spv_set(metrics, "thinking", self->thinking->as_metadata());
 	spv_set(metrics, "reasoning_budget_reached",
-		thinking_policy_reached(self->thinking, spv_get(metrics, "reasoning_tokens")));
+		self->thinking->reached(spv_get(metrics, "reasoning_tokens")));
 	spv_set(metrics, "unavailable", unavailable);
 
 	return metrics;
@@ -1534,9 +1524,9 @@ static bool token_timings_requested(void)
  */
 
 struct raw_state {
-	struct sp_buf *text;
-	struct sp_buf *reasoning;
-	struct sp_map *calls;  /**< str(index) -> struct call_slot *. */
+	Buf *text;
+	Buf *reasoning;
+	Map *calls;  /**< str(index) -> struct call_slot *. */
 	const char *finish;
 	sp_val *usage;
 	struct call_meter *meter;
@@ -1599,7 +1589,7 @@ static int raw_chunk(void *ctx, sp_val *chunk)
 	}
 
 	if (spv_truthy(spv_get(delta, "content"))) {
-		sp_buf_add(state->text, spv_to_str(spv_get(delta, "content")));
+		state->text->add(spv_to_str(spv_get(delta, "content")));
 		part = "answer";
 
 		if (tick(opts->on_token, opts->on_token_ctx) < 0)
@@ -1615,7 +1605,7 @@ static int raw_chunk(void *ctx, sp_val *chunk)
 	 */
 
 	if (spv_truthy(extra)) {
-		sp_buf_add(state->reasoning, spv_to_str(extra));
+		state->reasoning->add(spv_to_str(extra));
 		part = part ? part : "reasoning";
 
 		if (tick(opts->on_token, opts->on_token_ctx) < 0)
@@ -1666,22 +1656,22 @@ static int raw_chunk(void *ctx, sp_val *chunk)
  * @exception KeyboardInterrupt when interrupted.
  */
 
-struct raw_turn *
-model_backend_complete_raw_messages(struct openai_client *client, const char *model,
+RawTurn *
+model_backend_complete_raw_messages(OpenaiClient *client, const char *model,
 				    const sp_val *messages, const sp_val *tools,
 				    int64_t max_tokens,
 				    const struct model_backend_complete_raw_messages_opts *opts)
 {
 	static const struct model_backend_complete_raw_messages_opts defaults =
 		MODEL_BACKEND_COMPLETE_RAW_MESSAGES_OPTS_INIT;
-	const struct thinking_policy *thinking;
+	const ThinkingPolicy *thinking;
 	model_backend_sleep_fn sleep;
 	void *sleep_ctx;
 	sp_val *kwargs, *fields, *calls;
 	const char *failure = "model call failed";
 	struct call_meter *meter;
 	struct raw_state state;
-	struct sp_vec *slots;
+	Vec *slots;
 	bool timed_out = false, opened;
 	int64_t attempt = 0, status;
 	double delay;
@@ -1691,7 +1681,7 @@ model_backend_complete_raw_messages(struct openai_client *client, const char *mo
 	if (!opts)
 		opts = &defaults;
 
-	thinking = opts->thinking ? opts->thinking : thinking_policy_new(NULL, NULL);
+	thinking = opts->thinking ? opts->thinking : ThinkingPolicy::create(NULL, NULL);
 	sleep = opts->sleep ? opts->sleep : real_sleep;
 	sleep_ctx = opts->sleep ? opts->sleep_ctx : NULL;
 
@@ -1701,7 +1691,7 @@ model_backend_complete_raw_messages(struct openai_client *client, const char *mo
 			     "stream", spv_bool(true),
 			     "stream_options", spv_dict_of("include_usage", spv_bool(true), NULL),
 			     "timeout", spv_float(opts->timeout), NULL);
-	fields = thinking_policy_request_fields(thinking);
+	fields = thinking->request_fields();
 
 	if (token_timings_requested())
 		spv_set_bool(fields, "timings_per_token", true);
@@ -1717,19 +1707,19 @@ model_backend_complete_raw_messages(struct openai_client *client, const char *mo
 	while (attempt < opts->attempts) {
 		meter = call_meter_new(thinking);
 		memset(&state, 0, sizeof(state));
-		state.text = sp_buf_new();
-		state.reasoning = sp_buf_new();
-		state.calls = sp_map_new();
+		state.text = Buf::create();
+		state.reasoning = Buf::create();
+		state.calls = Map::create();
 		state.meter = meter;
 		state.opts = opts;
 		opened = false;
 
-		if (openai_client_chat_completions_stream(client, kwargs, raw_chunk, &state,
+		if (client->chat_completions_stream(kwargs, raw_chunk, &state,
 							  &opened) == 0) {
 			if (state.cancelled)
-				return raw_turn_new(
-					sp_buf_str(state.text), NULL, NULL,
-					sp_buf_str(state.reasoning), state.usage,
+				return RawTurn::create(
+					state.text->str(), NULL, NULL,
+					state.reasoning->str(), state.usage,
 					MODEL_BACKEND_CANCELLED_WHILE_STREAMING,
 					call_meter_result(meter, NULL, attempt + 1, true, false,
 							  NULL));
@@ -1744,18 +1734,18 @@ model_backend_complete_raw_messages(struct openai_client *client, const char *mo
 					"id", spv_str(slot->id ? slot->id
 							       : sp_fmt("call_%lld",
 									(long long)slot->index)),
-					"name", spv_str(sp_buf_str(slot->name)),
-					"arguments", spv_str(sp_buf_str(slot->arguments)), NULL));
+					"name", spv_str(slot->name->str()),
+					"arguments", spv_str(slot->arguments->str()), NULL));
 			}
 
-			return raw_turn_new(sp_buf_str(state.text), calls, state.finish,
-					    sp_buf_str(state.reasoning), state.usage, NULL,
+			return RawTurn::create(state.text->str(), calls, state.finish,
+					    state.reasoning->str(), state.usage, NULL,
 					    call_meter_result(meter, state.finish, attempt + 1,
 							      false, false, NULL));
 		}
 
 		if (sp_err_is(&APIStatusError)) {
-			status = openai_client_err_status_code();
+			status = OpenaiClient::err_status_code();
 
 			if (status == 503 && sp_contains(sp_lower(sp_err_msg()), "loading")) {
 				sp_err_clear();
@@ -1768,7 +1758,7 @@ model_backend_complete_raw_messages(struct openai_client *client, const char *mo
 				error = sp_fmt("HTTP %lld: %s", (long long)status, sp_err_msg());
 				sp_err_clear();
 
-				return raw_turn_new("", NULL, NULL, NULL, NULL, error,
+				return RawTurn::create("", NULL, NULL, NULL, NULL, error,
 						    call_meter_result(meter, NULL, attempt + 1,
 								      false, false, error));
 			}
@@ -1797,12 +1787,12 @@ model_backend_complete_raw_messages(struct openai_client *client, const char *mo
 			if (delay > 60)
 				delay = 60;
 
-			sleep(sleep_ctx, delay + sp_random_uniform(NULL, 0, delay * 0.5));
+			sleep(sleep_ctx, delay + Random::uniform(NULL, 0, delay * 0.5));
 			SP_PROPAGATE(NULL);
 		}
 	}
 
-	return raw_turn_new("", NULL, NULL, NULL, NULL, failure,
+	return RawTurn::create("", NULL, NULL, NULL, NULL, failure,
 			    call_meter_result(meter, NULL, attempt, false, timed_out, failure));
 }
 
@@ -1819,14 +1809,14 @@ model_backend_complete_raw_messages(struct openai_client *client, const char *mo
  * @return Whether a request could be authenticated.
  */
 
-bool model_backend_anthropic_credentials_available(void)
+bool ModelBackend::anthropic_credentials_available()
 {
-	struct anthropic_credentials *resolved;
+	AnthropicCredentials *resolved;
 
 	if (!sp_empty(sp_env_get("ANTHROPIC_API_KEY", NULL)))
 		return true;
 
-	resolved = anthropic_client_default_credentials(NULL);
+	resolved = AnthropicClient::default_credentials(NULL);
 
 	if (!resolved) {
 		if (sp_err_is(&Exception))
@@ -1842,7 +1832,7 @@ bool model_backend_anthropic_credentials_available(void)
 	 * error when there is nothing to mint from.
 	 */
 
-	if (!anthropic_credentials_token(resolved, false)) {
+	if (!resolved->get_token(false)) {
 		if (sp_err_is(&Exception))
 			sp_err_clear();
 
@@ -1918,33 +1908,33 @@ static char *stable_system_prefix(const char *previous, const char *current)
 
 static char *wire_name(const char *name)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	if (!re)
-		re = sp_re_compile("[^a-zA-Z0-9_-]", 0);
+		re = Re::compile("[^a-zA-Z0-9_-]", 0);
 
-	return sp_re_sub(re, "_", name ? name : "", 0);
+	return re->sub("_", name ? name : "", 0);
 }
 
 /**
  * @brief The tool payload of canonical definitions, recording renamed tools.
  *
  * @param self   The backend.
- * @param tools  Vector of struct tool_definition *; may be NULL.
+ * @param tools  Vector of ToolDefinition *; may be NULL.
  * @return A fresh list.
  */
 
-static sp_val *anthropic_tools(struct anthropic_backend *self, const struct sp_vec *tools)
+static sp_val *anthropic_tools(AnthropicBackend *self, const Vec *tools)
 {
 	sp_val *payload = spv_list();
 	size_t i;
 
 	for (i = 0; tools && i < tools->len; i++) {
-		const struct tool_definition *tool = static_cast<const struct tool_definition*>(tools->items[i]);
+		const ToolDefinition *tool = static_cast<const ToolDefinition*>(tools->items[i]);
 		char *wire = wire_name(tool->name);
 
 		if (!sp_streq(wire, tool->name))
-			sp_map_set(self->canonical_names, wire, (void *)tool->name);
+			self->canonical_names->set(wire, (void *)tool->name);
 
 		spv_append(payload, spv_dict_of("name", spv_str(wire),
 						"description", spv_str(tool->description),
@@ -1966,7 +1956,7 @@ static sp_val *anthropic_tools(struct anthropic_backend *self, const struct sp_v
  * @return payload, or a copy whose last entry carries a cache marker.
  */
 
-static sp_val *cached_tools(struct anthropic_backend *self, sp_val *payload)
+static sp_val *cached_tools(AnthropicBackend *self, sp_val *payload)
 {
 	bool repeated = self->previous_tools && spv_eq(payload, self->previous_tools);
 	sp_val *marked, *last;
@@ -1995,7 +1985,7 @@ static sp_val *cached_tools(struct anthropic_backend *self, sp_val *payload)
  * @return A str value, or a list of text blocks whose first is marked.
  */
 
-static sp_val *cached_system(struct anthropic_backend *self, const char *system)
+static sp_val *cached_system(AnthropicBackend *self, const char *system)
 {
 	char *stable = stable_system_prefix(self->previous_system, system);
 	const char *volatile_part;
@@ -2028,39 +2018,39 @@ static sp_val *cached_system(struct anthropic_backend *self, const char *system)
  * Empty text blocks are dropped and so are messages left without content:
  * the provider refuses both.
  *
- * @param conversation  Vector of struct conversation_message *.
+ * @param conversation  Vector of ConversationMessage *.
  * @return A fresh list; NULL with a pending error.
  * @exception ValueError for a block of an unknown kind.
  */
 
-static sp_val *anthropic_messages(const struct sp_vec *conversation)
+static sp_val *anthropic_messages(const Vec *conversation)
 {
 	sp_val *messages = spv_list();
 	size_t i, j;
 
 	for (i = 0; conversation && i < conversation->len; i++) {
-		const struct conversation_message *message = static_cast<const struct conversation_message*>(conversation->items[i]);
+		const ConversationMessage *message = static_cast<const ConversationMessage*>(conversation->items[i]);
 		sp_val *content = spv_list();
 
 		for (j = 0; j < message->content->len; j++) {
 			const struct content_block *block = static_cast<const struct content_block*>(message->content->items[j]);
 
 			if (block->kind == CONTENT_BLOCK_TEXT) {
-				const struct text_block *text = static_cast<const struct text_block*>((const void *)block);
+				const TextBlock *text = static_cast<const TextBlock*>((const void *)block);
 
 				if (!sp_empty(text->text))
 					spv_append(content, spv_dict_of("type", spv_str("text"),
 									"text", spv_str(text->text),
 									NULL));
 			} else if (block->kind == CONTENT_BLOCK_TOOL_USE) {
-				const struct tool_use_block *call = static_cast<const struct tool_use_block*>((const void *)block);
+				const ToolUseBlock *call = static_cast<const ToolUseBlock*>((const void *)block);
 
 				spv_append(content, spv_dict_of(
 					"type", spv_str("tool_use"), "id", spv_str(call->id),
 					"name", spv_str(wire_name(call->name)),
 					"input", spv_copy(call->arguments), NULL));
 			} else if (block->kind == CONTENT_BLOCK_TOOL_RESULT) {
-				const struct tool_result_block *result = static_cast<const struct tool_result_block*>((const void *)block);
+				const ToolResultBlock *result = static_cast<const ToolResultBlock*>((const void *)block);
 				sp_val *item = spv_dict_of(
 					"type", spv_str("tool_result"),
 					"tool_use_id", spv_str(result->tool_call_id),
@@ -2204,9 +2194,9 @@ static void from_wire_add(sp_val *out, const char *role, sp_val *blocks)
  * @exception TypeError when tool-call arguments are neither text nor empty.
  */
 
-static sp_val *from_wire(struct anthropic_backend *self, const sp_val *messages, char **system)
+static sp_val *from_wire(AnthropicBackend *self, const sp_val *messages, char **system)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	sp_val *out = spv_list();
 	sp_val *message, *call, *raw_content, *function, *raw, *arguments, *blocks;
 	const char *role, *content;
@@ -2224,7 +2214,7 @@ static sp_val *from_wire(struct anthropic_backend *self, const sp_val *messages,
 
 		if (sp_streq(role, "system") && !spv_len(out)) {
 			if (*content)
-				sp_strv_push(parts, content);
+				parts->push(content);
 		} else if (sp_streq(role, "assistant")) {
 			blocks = spv_list();
 
@@ -2323,13 +2313,13 @@ static int relay_text(void *ctx, const char *text)
  * @exception ValueError when SPEAR_MAX_TOKENS is not a number.
  */
 
-struct anthropic_backend *anthropic_backend_new(struct anthropic_client *client,
-						const struct anthropic_backend_opts *opts)
+AnthropicBackend *AnthropicBackend::create(AnthropicClient *client,
+						   const struct anthropic_backend_opts *opts)
 {
 	static const struct anthropic_backend_opts defaults = {};
-	struct anthropic_backend *self = SP_NEW(struct anthropic_backend);
+	AnthropicBackend *self = SP_NEW(AnthropicBackend);
 	struct anthropic_client_opts client_opts = { 0 };
-	struct thinking_policy *thinking;
+	ThinkingPolicy *thinking;
 	const char *key;
 
 	if (!opts)
@@ -2353,7 +2343,7 @@ struct anthropic_backend *anthropic_backend_new(struct anthropic_client *client,
 		return NULL;
 
 	if (sp_streq(thinking->profile, "bounded"))
-		return static_cast<struct anthropic_backend*>(sp_raise(&ModelBackendConfigurationError,
+		return static_cast<AnthropicBackend*>(sp_raise(&ModelBackendConfigurationError,
 				"SPEAR_THINKING=bounded is not supported by the Anthropic backend, "
 				"whose requests disable thinking: use off or unrestricted"));
 
@@ -2367,7 +2357,7 @@ struct anthropic_backend *anthropic_backend_new(struct anthropic_client *client,
 
 	self->previous_system = NULL;
 	self->previous_tools = NULL;
-	self->canonical_names = sp_map_new();
+	self->canonical_names = Map::create();
 
 	if (client) {
 		self->client = client;
@@ -2379,16 +2369,16 @@ struct anthropic_backend *anthropic_backend_new(struct anthropic_client *client,
 
 	if (!sp_empty(key)) {
 		client_opts.api_key = key;
-		self->client = anthropic_client_new(&client_opts);
-	} else if (model_backend_anthropic_credentials_available()) {
+		self->client = AnthropicClient::create(&client_opts);
+	} else if (ModelBackend::anthropic_credentials_available()) {
 		/*
 		 * A signed-in profile is active: construct bare and let the
 		 * client resolve and refresh it.
 		 */
 
-		self->client = anthropic_client_new(NULL);
+		self->client = AnthropicClient::create(NULL);
 	} else {
-		return static_cast<struct anthropic_backend*>(sp_raise(&ModelBackendConfigurationError,
+		return static_cast<AnthropicBackend*>(sp_raise(&ModelBackendConfigurationError,
 				"no Anthropic credential: export ANTHROPIC_API_KEY, or open a "
 				"session with `ant auth login`"));
 	}
@@ -2402,18 +2392,17 @@ struct anthropic_backend *anthropic_backend_new(struct anthropic_client *client,
 /**
  * @brief The selected model: this provider has no discovery to ask.
  *
- * @param self  The backend.
  * @return The model name.
  */
 
-const char *anthropic_backend_discover_model_name(struct anthropic_backend *self)
+const char *AnthropicBackend::discover_model_name()
 {
 	/*
 	 * The provider exposes no OpenAI-compatible /models discovery; the
 	 * selected model is the authoritative label.
 	 */
 
-	return self->model;
+	return this->model;
 }
 
 /**
@@ -2429,14 +2418,14 @@ const char *anthropic_backend_discover_model_name(struct anthropic_backend *self
  *         error when interrupted.
  */
 
-static sp_val *stream_final(struct anthropic_backend *self, const sp_val *kwargs,
+static sp_val *stream_final(AnthropicBackend *self, const sp_val *kwargs,
 			    model_backend_token_fn on_token, void *on_token_ctx, char **error)
 {
 	struct text_relay relay = { on_token, on_token_ctx };
 	sp_val *final;
 
 	*error = NULL;
-	final = anthropic_client_messages_stream(self->client, kwargs, relay_text, &relay, NULL,
+	final = self->client->messages_stream(kwargs, relay_text, &relay, NULL,
 						 NULL);
 
 	if (!final && sp_err_is(&Exception))
@@ -2452,7 +2441,6 @@ static sp_val *stream_final(struct anthropic_backend *self, const sp_val *kwargs
  * results travel in one user message, and same-role neighbours are merged.
  * Never fails for a provider error: it is reported in the turn.
  *
- * @param self          The backend.
  * @param messages      List of OpenAI-format message dicts.
  * @param tools         List of OpenAI tool declarations; NULL or empty for none.
  * @param max_tokens    Reply cap of this call.
@@ -2464,20 +2452,19 @@ static sp_val *stream_final(struct anthropic_backend *self, const sp_val *kwargs
  * @exception KeyboardInterrupt when interrupted.
  */
 
-struct raw_turn *anthropic_backend_complete_messages(struct anthropic_backend *self,
-						     const sp_val *messages, const sp_val *tools,
+RawTurn *AnthropicBackend::complete_messages(const sp_val *messages, const sp_val *tools,
 						     int64_t max_tokens,
 						     model_backend_token_fn on_token,
 						     void *on_token_ctx)
 {
 	sp_val *converted, *payload = spv_list(), *tool, *function, *parameters, *kwargs;
 	sp_val *final, *block, *text_value, *id, *input, *counts, *usage = NULL;
-	struct sp_buf *text = sp_buf_new();
+	Buf *text = Buf::create();
 	sp_val *calls = spv_list();
 	const char *name, *wire, *kind, *stop, *finish;
 	char *system = NULL, *error;
 
-	converted = from_wire(self, messages, &system);
+	converted = from_wire(this, messages, &system);
 
 	if (!converted)
 		return NULL;
@@ -2492,7 +2479,7 @@ struct raw_turn *anthropic_backend_complete_messages(struct anthropic_backend *s
 		wire = wire_name(name);
 
 		if (!sp_streq(wire, name))
-			sp_map_set(self->canonical_names, wire, (void *)name);
+			this->canonical_names->set(wire, (void *)name);
 
 		parameters = spv_get(function, "parameters");
 
@@ -2506,35 +2493,35 @@ struct raw_turn *anthropic_backend_complete_messages(struct anthropic_backend *s
 			"input_schema", spv_copy(parameters), NULL));
 	}
 
-	kwargs = spv_dict_of("model", spv_str(self->model), "max_tokens", spv_int(max_tokens),
+	kwargs = spv_dict_of("model", spv_str(this->model), "max_tokens", spv_int(max_tokens),
 			     "messages", converted,
 			     "thinking", spv_dict_of("type", spv_str("disabled"), NULL), NULL);
 
 	if (!sp_empty(system))
-		spv_set(kwargs, "system", cached_system(self, system));
+		spv_set(kwargs, "system", cached_system(this, system));
 
 	if (spv_len(payload))
-		spv_set(kwargs, "tools", cached_tools(self, payload));
+		spv_set(kwargs, "tools", cached_tools(this, payload));
 
-	final = stream_final(self, kwargs, on_token, on_token_ctx, &error);
+	final = stream_final(this, kwargs, on_token, on_token_ctx, &error);
 
 	if (!final)
-		return error ? raw_turn_new("", NULL, NULL, NULL, NULL, error, NULL) : NULL;
+		return error ? RawTurn::create("", NULL, NULL, NULL, NULL, error, NULL) : NULL;
 
 	SPV_LIST_FOREACH(spv_get(final, "content"), block) {
 		kind = spv_get_str(block, "type");
 
 		if (sp_streq(kind, "text")) {
 			text_value = spv_get(block, "text");
-			sp_buf_add(text, spv_truthy(text_value) ? spv_to_str(text_value) : "");
+			text->add(spv_truthy(text_value) ? spv_to_str(text_value) : "");
 		} else if (sp_streq(kind, "tool_use")) {
 			name = spv_truthy(spv_get(block, "name")) ?
 				       spv_to_str(spv_get(block, "name")) : "";
 			id = spv_get(block, "id");
 			input = spv_get(block, "input");
 
-			if (sp_map_has(self->canonical_names, name))
-				name = static_cast<const char*>(sp_map_get(self->canonical_names, name));
+			if (this->canonical_names->has(name))
+				name = static_cast<const char*>(this->canonical_names->get(name));
 
 			spv_append(calls, spv_dict_of(
 				"id", spv_truthy(id) ? spv_copy(id)
@@ -2567,7 +2554,7 @@ struct raw_turn *anthropic_backend_complete_messages(struct anthropic_backend *s
 
 	if (sp_streq(stop, "refusal") || sp_streq(stop, "model_context_window_exceeded") ||
 	    sp_streq(stop, "pause_turn"))
-		return raw_turn_new(sp_buf_str(text), NULL, NULL, NULL, usage,
+		return RawTurn::create(text->str(), NULL, NULL, NULL, usage,
 				    sp_fmt("Anthropic stopped with %s", stop), NULL);
 
 	if (sp_streq(stop, "tool_use"))
@@ -2577,16 +2564,15 @@ struct raw_turn *anthropic_backend_complete_messages(struct anthropic_backend *s
 	else
 		finish = "stop";
 
-	return raw_turn_new(sp_buf_str(text), calls, finish, NULL, usage, NULL, NULL);
+	return RawTurn::create(text->str(), calls, finish, NULL, usage, NULL, NULL);
 }
 
 /**
  * @brief Completes one canonical turn with a streamed message.
  *
- * @param self          The backend.
  * @param system        The system text.
- * @param conversation  Vector of struct conversation_message *.
- * @param tools         Vector of struct tool_definition *; may be NULL.
+ * @param conversation  Vector of ConversationMessage *.
+ * @param tools         Vector of ToolDefinition *; may be NULL.
  * @param use_tools     Whether the tools are offered on this turn.
  * @param on_token      Liveness tick, called for each text delta; may be NULL.
  * @param on_token_ctx  Context of on_token.
@@ -2597,15 +2583,14 @@ struct raw_turn *anthropic_backend_complete_messages(struct anthropic_backend *s
  * @exception KeyboardInterrupt when interrupted.
  */
 
-struct model_turn *anthropic_backend_complete(struct anthropic_backend *self, const char *system,
-					      const struct sp_vec *conversation,
-					      const struct sp_vec *tools, bool use_tools,
+ModelTurn *AnthropicBackend::complete(const char *system, const Vec *conversation,
+					      const Vec *tools, bool use_tools,
 					      model_backend_token_fn on_token, void *on_token_ctx)
 {
 	sp_val *tool_payload = NULL, *messages, *kwargs, *final, *block, *value, *call_id, *name;
 	sp_val *arguments, *provider_stop_val;
-	struct sp_buf *text = sp_buf_new();
-	struct sp_vec *calls = sp_vec_new();
+	Buf *text = Buf::create();
+	Vec *calls = Vec::create();
 	const char *block_type, *provider_stop, *canonical;
 	char *error;
 
@@ -2615,10 +2600,10 @@ struct model_turn *anthropic_backend_complete(struct anthropic_backend *self, co
 	 */
 
 	if (use_tools)
-		tool_payload = cached_tools(self, anthropic_tools(self, tools));
+		tool_payload = cached_tools(this, anthropic_tools(this, tools));
 
-	kwargs = spv_dict_of("model", spv_str(self->model), "max_tokens",
-			     spv_int(self->max_tokens), "system", cached_system(self, system),
+	kwargs = spv_dict_of("model", spv_str(this->model), "max_tokens",
+			     spv_int(this->max_tokens), "system", cached_system(this, system),
 			     NULL);
 	messages = anthropic_messages(conversation);
 
@@ -2631,10 +2616,10 @@ struct model_turn *anthropic_backend_complete(struct anthropic_backend *self, co
 	if (tool_payload)
 		spv_set(kwargs, "tools", tool_payload);
 
-	final = stream_final(self, kwargs, on_token, on_token_ctx, &error);
+	final = stream_final(this, kwargs, on_token, on_token_ctx, &error);
 
 	if (!final)
-		return error ? model_turn_new("", NULL, STOP_REASON_ERROR, NULL, error) : NULL;
+		return error ? ModelTurn::create("", NULL, STOP_REASON_ERROR, NULL, error) : NULL;
 
 	SPV_LIST_FOREACH(spv_get(final, "content"), block) {
 		block_type = spv_is_str(spv_get(block, "type")) ? spv_get_str(block, "type") : NULL;
@@ -2643,27 +2628,27 @@ struct model_turn *anthropic_backend_complete(struct anthropic_backend *self, co
 			value = spv_get(block, "text");
 
 			if (!spv_is_str(value))
-				return model_turn_new(sp_buf_str(text), NULL, STOP_REASON_ERROR,
+				return ModelTurn::create(text->str(), NULL, STOP_REASON_ERROR,
 						      anthropic_usage(final),
 						      "text block has no string text");
 
-			sp_buf_add(text, value->u.s);
+			text->add(value->u.s);
 		} else if (sp_streq(block_type, "tool_use")) {
 			call_id = spv_get(block, "id");
 			name = spv_get(block, "name");
 			arguments = spv_get(block, "input");
 
 			if (!spv_is_str(call_id) || !spv_is_str(name) || !spv_is_dict(arguments))
-				return model_turn_new(sp_buf_str(text), NULL, STOP_REASON_ERROR,
+				return ModelTurn::create(text->str(), NULL, STOP_REASON_ERROR,
 						      anthropic_usage(final),
 						      "tool_use block is malformed");
 
-			canonical = static_cast<const char*>(sp_map_has(self->canonical_names, name->u.s)
-					    ? sp_map_get(self->canonical_names, name->u.s)
+			canonical = static_cast<const char*>(this->canonical_names->has(name->u.s)
+					    ? this->canonical_names->get(name->u.s)
 					    : name->u.s);
-			sp_vec_push(calls, model_tool_call_new(call_id->u.s, canonical, arguments));
+			calls->push(ModelToolCall::create(call_id->u.s, canonical, arguments));
 		} else {
-			return model_turn_new(sp_buf_str(text), NULL, STOP_REASON_ERROR,
+			return ModelTurn::create(text->str(), NULL, STOP_REASON_ERROR,
 					      anthropic_usage(final),
 					      sp_fmt("unexpected Anthropic content block: %s",
 						     spv_repr(spv_get(block, "type"))));
@@ -2674,27 +2659,27 @@ struct model_turn *anthropic_backend_complete(struct anthropic_backend *self, co
 	provider_stop = spv_is_str(provider_stop_val) ? provider_stop_val->u.s : NULL;
 
 	if (sp_streq(provider_stop, "pause_turn"))
-		return model_turn_new(sp_buf_str(text), NULL, STOP_REASON_ERROR,
+		return ModelTurn::create(text->str(), NULL, STOP_REASON_ERROR,
 				      anthropic_usage(final),
 				      "unexpected Anthropic pause_turn with client-tools-only backend");
 
 	if (sp_streq(provider_stop, "tool_use") && !calls->len)
-		return model_turn_new(sp_buf_str(text), NULL, STOP_REASON_ERROR,
+		return ModelTurn::create(text->str(), NULL, STOP_REASON_ERROR,
 				      anthropic_usage(final),
 				      "Anthropic ended with tool_use but returned no tool calls");
 
 	if (calls->len && !sp_streq(provider_stop, "tool_use"))
-		return model_turn_new(sp_buf_str(text), NULL, STOP_REASON_ERROR,
+		return ModelTurn::create(text->str(), NULL, STOP_REASON_ERROR,
 				      anthropic_usage(final),
 				      sp_fmt("Anthropic returned tool calls with stop_reason %s",
 					     spv_repr(provider_stop_val)));
 
 	if (sp_streq(provider_stop, "model_context_window_exceeded"))
-		return model_turn_new(sp_buf_str(text), NULL, STOP_REASON_ERROR,
+		return ModelTurn::create(text->str(), NULL, STOP_REASON_ERROR,
 				      anthropic_usage(final),
 				      "Anthropic model context window exceeded");
 
-	return model_turn_new(sp_buf_str(text), calls,
+	return ModelTurn::create(text->str(), calls,
 			      anthropic_stop_reason(provider_stop, calls->len > 0),
 			      anthropic_usage(final), NULL);
 }
@@ -2702,30 +2687,30 @@ struct model_turn *anthropic_backend_complete(struct anthropic_backend *self, co
 /**
  * @brief Handle entry: complete of the Anthropic backend.
  *
- * @param self          The struct anthropic_backend.
+ * @param self          The AnthropicBackend.
  * @param system        The system text.
- * @param conversation  Vector of struct conversation_message *.
- * @param tools         Vector of struct tool_definition *.
+ * @param conversation  Vector of ConversationMessage *.
+ * @param tools         Vector of ToolDefinition *.
  * @param use_tools     Whether the tools are offered.
  * @param on_token      Liveness tick.
  * @param on_token_ctx  Its context.
  * @return The turn; NULL with a pending error.
  */
 
-static struct model_turn *anthropic_entry_complete(void *self, const char *system,
-						   const struct sp_vec *conversation,
-						   const struct sp_vec *tools, bool use_tools,
+static ModelTurn *anthropic_entry_complete(void *self, const char *system,
+						   const Vec *conversation,
+						   const Vec *tools, bool use_tools,
 						   model_backend_token_fn on_token,
 						   void *on_token_ctx)
 {
-	return anthropic_backend_complete(static_cast<struct anthropic_backend*>(self), system, conversation, tools, use_tools, on_token,
+	return (static_cast<AnthropicBackend*>(self))->complete(system, conversation, tools, use_tools, on_token,
 					  on_token_ctx);
 }
 
 /**
  * @brief Handle entry: complete_messages of the Anthropic backend; stop is ignored.
  *
- * @param self          The struct anthropic_backend.
+ * @param self          The AnthropicBackend.
  * @param messages      OpenAI-format messages.
  * @param tools         OpenAI tool declarations.
  * @param max_tokens    Reply cap.
@@ -2736,40 +2721,40 @@ static struct model_turn *anthropic_entry_complete(void *self, const char *syste
  * @return The raw turn; NULL with a pending error.
  */
 
-static struct raw_turn *anthropic_entry_complete_messages(void *self, const sp_val *messages,
+static RawTurn *anthropic_entry_complete_messages(void *self, const sp_val *messages,
 							  const sp_val *tools, int64_t max_tokens,
 							  model_backend_token_fn on_token,
 							  void *on_token_ctx,
 							  model_backend_stop_fn stop,
 							  void *stop_ctx)
 {
-	return anthropic_backend_complete_messages(static_cast<struct anthropic_backend*>(self), messages, tools, max_tokens, on_token,
+	return (static_cast<AnthropicBackend*>(self))->complete_messages(messages, tools, max_tokens, on_token,
 						   on_token_ctx);
 }
 
 /**
  * @brief Handle entry: discover_model_name of the Anthropic backend.
  *
- * @param self  The struct anthropic_backend.
+ * @param self  The AnthropicBackend.
  * @return The model name.
  */
 
 static const char *anthropic_entry_discover(void *self)
 {
-	return anthropic_backend_discover_model_name(static_cast<struct anthropic_backend*>(self));
+	return (static_cast<AnthropicBackend*>(self))->discover_model_name();
 }
 
 /**
  * @brief Handle entry: the attributes of the Anthropic backend.
  *
- * @param self  The struct anthropic_backend.
+ * @param self  The AnthropicBackend.
  * @param name  Attribute name.
  * @return The value, or NULL when there is no such attribute.
  */
 
 static sp_val *anthropic_entry_attr(void *self, const char *name)
 {
-	struct anthropic_backend *backend = static_cast<struct anthropic_backend*>(self);
+	AnthropicBackend *backend = static_cast<AnthropicBackend*>(self);
 
 	if (sp_streq(name, "model"))
 		return spv_str(backend->model);
@@ -2794,9 +2779,9 @@ static sp_val *anthropic_entry_attr(void *self, const char *name)
  *         functions above; its complete_messages entry ignores stop.
  */
 
-struct model_backend *anthropic_backend_as_model_backend(struct anthropic_backend *self)
+ModelBackend *AnthropicBackend::as_model_backend(AnthropicBackend *self)
 {
-	struct model_backend *handle = SP_NEW(struct model_backend);
+	ModelBackend *handle = SP_NEW(ModelBackend);
 
 	handle->self = self;
 	handle->kind = "anthropic_backend";

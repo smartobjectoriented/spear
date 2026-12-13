@@ -50,12 +50,12 @@
  *         never modified.
  */
 
-const struct sp_set *conformance_mode_code_tools(void)
+const Set *conformance_mode_code_tools(void)
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	if (!set)
-		set = sp_set_of("bash", "search_corpus", "read_file", "edit_file", NULL);
+		set = Set::of("bash", "search_corpus", "read_file", "edit_file", NULL);
 
 	return set;
 }
@@ -68,12 +68,12 @@ const struct sp_set *conformance_mode_code_tools(void)
  * @return The shared set of program names.
  */
 
-static const struct sp_set *reading_binary(void)
+static const Set *reading_binary(void)
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	if (!set)
-		set = sp_set_of("cat", "head", "tail", "sed", "awk", "less", "more", "bat", "nl",
+		set = Set::of("cat", "head", "tail", "sed", "awk", "less", "more", "bat", "nl",
 				"od", "hexdump", "xxd", "strings", "grep", "rg", "egrep", "fgrep",
 				"diff", NULL);
 
@@ -94,7 +94,7 @@ bool conformance_mode_is_conformance_turn(const char *question)
 {
 	const char *text = question ? question : "";
 
-	return sp_re_search_p(ASKS, SP_RE_I, text) && sp_re_search_p(CODE_SUBJECT, SP_RE_I, text);
+	return Re::search_p(ASKS, SP_RE_I, text) && Re::search_p(CODE_SUBJECT, SP_RE_I, text);
 }
 
 /**
@@ -103,12 +103,12 @@ bool conformance_mode_is_conformance_turn(const char *question)
  * @return The ledger.
  */
 
-struct code_read_ledger *code_read_ledger_new(void)
+CodeReadLedger *CodeReadLedger::create()
 {
-	struct code_read_ledger *self = SP_NEW(struct code_read_ledger);
+	CodeReadLedger *self = SP_NEW(CodeReadLedger);
 
 	self->tools = spv_dict();
-	self->files = sp_set_new();
+	self->files = Set::create();
 
 	return self;
 }
@@ -124,23 +124,23 @@ struct code_read_ledger *code_read_ledger_new(void)
  * @return The paths found.
  */
 
-static struct sp_strv *read_paths(const char *name, const char *value)
+static Strv *read_paths(const char *name, const char *value)
 {
-	struct sp_strv *found = sp_strv_new();
-	struct sp_strv *stages;
+	Strv *found = Strv::create();
+	Strv *stages;
 	size_t i;
 
 	if (!sp_streq(name, "bash"))
-		return sp_re_findall_p(SOURCE_PATH, 0, value);
+		return Re::findall_p(SOURCE_PATH, 0, value);
 
-	stages = sp_re_split_p("[|;&]+|&&", 0, value, 0);
+	stages = Re::split_p("[|;&]+|&&", 0, value, 0);
 
 	for (i = 0; i < stages->len; i++) {
-		struct sp_strv *words = sp_split(stages->items[i], NULL);
+		Strv *words = sp_split(stages->items[i], NULL);
 
 		if (words->len &&
-		    sp_set_has(reading_binary(), sp_strv_at(sp_rsplit_n(words->items[0], "/", 1), -1)))
-			sp_strv_extend(found, sp_re_findall_p(SOURCE_PATH, 0, stages->items[i]));
+		    Set::has(reading_binary(), Strv::at(sp_rsplit_n(words->items[0], "/", 1), -1)))
+			found->extend(Re::findall_p(SOURCE_PATH, 0, stages->items[i]));
 	}
 
 	return found;
@@ -154,7 +154,6 @@ static struct sp_strv *read_paths(const char *name, const char *value)
  * reading every file it had listed. A shell command is judged per stage, so
  * only stages that print a file's content are credited.
  *
- * @param self       Ledger to extend.
  * @param name       Tool called; one outside conformance_mode_code_tools()
  *                   is ignored.
  * @param arguments  The call's arguments, a dict; NULL for none.
@@ -162,17 +161,16 @@ static struct sp_strv *read_paths(const char *name, const char *value)
  * @return `self`.
  */
 
-struct code_read_ledger *code_read_ledger_observe(struct code_read_ledger *self,
-						  const char *name, const sp_val *arguments,
-						  const char *text)
+CodeReadLedger *CodeReadLedger::observe(const char *name, const sp_val *arguments,
+						 const char *text)
 {
 	const char *key;
 	sp_val *value;
 
-	if (!sp_set_has(conformance_mode_code_tools(), name))
-		return self;
+	if (!Set::has(conformance_mode_code_tools(), name))
+		return this;
 
-	spv_set_int(self->tools, name, spv_get_int(self->tools, name, 0) + 1);
+	spv_set_int(this->tools, name, spv_get_int(this->tools, name, 0) + 1);
 
 	/*
 	 * Only from the arguments: what the model was shown is what it asked
@@ -183,23 +181,22 @@ struct code_read_ledger *code_read_ledger_observe(struct code_read_ledger *self,
 		(void)key;
 
 		if (spv_is_str(value))
-			sp_set_update(self->files,
-				      sp_set_from_strv(read_paths(name, spv_as_str(value))));
+			this->files->update(
+				      Set::from_strv(read_paths(name, spv_as_str(value))));
 	}
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Tells whether any code-reading tool was called.
  *
- * @param self  Ledger to ask.
  * @return true when a file or a call was recorded.
  */
 
-bool code_read_ledger_read_anything(const struct code_read_ledger *self)
+bool CodeReadLedger::read_anything() const
 {
-	return sp_set_len(self->files) > 0 || spv_len(self->tools) > 0;
+	return Set::len(this->files) > 0 || spv_len(this->tools) > 0;
 }
 
 /**
@@ -213,8 +210,8 @@ bool code_read_ledger_read_anything(const struct code_read_ledger *self)
 
 static int section_order(const void *a, const void *b, void *ctx)
 {
-	struct sp_strv *left = sp_split((const char *)a, ".");
-	struct sp_strv *right = sp_split((const char *)b, ".");
+	Strv *left = sp_split((const char *)a, ".");
+	Strv *right = sp_split((const char *)b, ".");
 	size_t i;
 
 	for (i = 0; i < left->len && i < right->len; i++) {
@@ -235,21 +232,21 @@ static int section_order(const void *a, const void *b, void *ctx)
  * @return "§a, §b and N more", or "none".
  */
 
-static char *listed(const struct sp_set *sections)
+static char *listed(const Set *sections)
 {
-	struct sp_strv *items = sp_set_items(sections);
-	struct sp_vec *ordered = sp_vec_new();
-	struct sp_strv *shown = sp_strv_new();
+	Strv *items = Set::items(sections);
+	Vec *ordered = Vec::create();
+	Strv *shown = Strv::create();
 	char *text;
 	size_t i;
 
 	for (i = 0; i < items->len; i++)
-		sp_vec_push(ordered, (void *)items->items[i]);
+		ordered->push((void *)items->items[i]);
 
-	sp_vec_sort(ordered, section_order, NULL);
+	ordered->sort(section_order, NULL);
 
 	for (i = 0; i < ordered->len && i < 12; i++)
-		sp_strv_push(shown, sp_cat("§", ordered->items[i], NULL));
+		shown->push(sp_cat("§", ordered->items[i], NULL));
 
 	text = sp_join(", ", shown);
 
@@ -271,33 +268,33 @@ static char *listed(const struct sp_set *sections)
  * @return The record, several lines without a final newline.
  */
 
-char *conformance_mode_record(const char *answer, const struct clause_ledger *clauses,
-			      const struct code_read_ledger *code, const char *standard_id,
+char *conformance_mode_record(const char *answer, const ClauseLedger *clauses,
+			      const CodeReadLedger *code, const char *standard_id,
 			      const char *revision)
 {
-	struct sp_strv *parts = sp_strv_new();
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_set *read = sp_set_copy(clauses->sections);
-	struct sp_set *cited = conformance_guard_clauses_in(answer);
-	struct sp_strv *cited_items = sp_set_items(cited);
-	struct sp_strv *read_items = sp_set_items(read);
-	struct sp_set *cited_not_read = sp_set_new();
-	struct sp_set *read_not_cited = sp_set_new();
-	struct sp_strv *files = sp_set_sorted(code->files);
+	Strv *parts = Strv::create();
+	Strv *lines = Strv::create();
+	Set *read = clauses->sections->copy();
+	Set *cited = conformance_guard_clauses_in(answer);
+	Strv *cited_items = Set::items(cited);
+	Strv *read_items = Set::items(read);
+	Set *cited_not_read = Set::create();
+	Set *read_not_cited = Set::create();
+	Strv *files = code->files->sorted();
 	const char *name;
 	size_t i, j;
 
 	if (!sp_empty(standard_id))
-		sp_strv_push(parts, standard_id);
+		parts->push(standard_id);
 
 	if (!sp_empty(revision))
-		sp_strv_push(parts, revision);
+		parts->push(revision);
 
 	name = parts->len ? sp_join(" ", parts) : "the bound standard";
 
 	for (i = 0; i < cited_items->len; i++) {
-		if (!clause_ledger_covers(clauses, cited_items->items[i]))
-			sp_set_add(cited_not_read, cited_items->items[i]);
+		if (!clauses->covers(cited_items->items[i]))
+			Set::add(cited_not_read, cited_items->items[i]);
 	}
 
 	for (i = 0; i < read_items->len; i++) {
@@ -312,32 +309,32 @@ char *conformance_mode_record(const char *answer, const struct clause_ledger *cl
 		}
 
 		if (!assessed)
-			sp_set_add(read_not_cited, section);
+			Set::add(read_not_cited, section);
 	}
 
-	sp_strv_push(lines, "ASSESSMENT RECORD (written by the harness from the turn's own "
+	lines->push("ASSESSMENT RECORD (written by the harness from the turn's own "
 			    "tool log; the model neither sees nor writes it)");
-	sp_strv_push(lines, sp_fmt("Standard: %s", name));
-	sp_strv_push(lines, sp_fmt("Clauses read this turn: %s (%zu)", listed(read),
-				   sp_set_len(read)));
-	sp_strv_push(lines, sp_fmt("Clauses cited in the answer: %s (%zu)", listed(cited),
-				   sp_set_len(cited)));
+	lines->push(sp_fmt("Standard: %s", name));
+	lines->push(sp_fmt("Clauses read this turn: %s (%zu)", listed(read),
+				   Set::len(read)));
+	lines->push(sp_fmt("Clauses cited in the answer: %s (%zu)", listed(cited),
+				   Set::len(cited)));
 
-	if (sp_set_len(cited_not_read))
-		sp_strv_push(lines, sp_fmt("  cited but never read: %s — nothing in this turn "
+	if (Set::len(cited_not_read))
+		lines->push(sp_fmt("  cited but never read: %s — nothing in this turn "
 					   "backs those citations",
 					   listed(cited_not_read)));
 
-	if (sp_set_len(read_not_cited))
-		sp_strv_push(lines, sp_fmt("  read but not assessed: %s", listed(read_not_cited)));
+	if (Set::len(read_not_cited))
+		lines->push(sp_fmt("  read but not assessed: %s", listed(read_not_cited)));
 
 	if (files->len) {
-		char *shown = sp_join(", ", sp_strv_slice(files, 0, 8));
+		char *shown = sp_join(", ", Strv::slice(files, 0, 8));
 
 		if (files->len > 8)
 			shown = sp_fmt("%s and %zu more", shown, files->len - 8);
 
-		sp_strv_push(lines, sp_fmt("Source files read: %s (%zu)", shown, files->len));
+		lines->push(sp_fmt("Source files read: %s (%zu)", shown, files->len));
 	} else if (spv_len(code->tools)) {
 		int64_t calls = 0;
 		const char *tool;
@@ -348,21 +345,21 @@ char *conformance_mode_record(const char *answer, const struct clause_ledger *cl
 			calls += spv_as_int(count, 0);
 		}
 
-		sp_strv_push(lines, sp_fmt("Source files read: none identified (%lld code-reading "
+		lines->push(sp_fmt("Source files read: none identified (%lld code-reading "
 					   "calls named no source file)",
 					   (long long)calls));
 	} else {
-		sp_strv_push(lines, "Source files read: none");
+		lines->push("Source files read: none");
 	}
 
-	if (!code_read_ledger_read_anything(code))
-		sp_strv_push(lines, "Verdict: none can be issued — no source file was read, "
+	if (!code->read_anything())
+		lines->push("Verdict: none can be issued — no source file was read, "
 				    "so nothing above assesses the implementation");
-	else if (!sp_set_len(read))
-		sp_strv_push(lines, "Verdict: none can be issued — no clause of the "
+	else if (!Set::len(read))
+		lines->push("Verdict: none can be issued — no clause of the "
 				    "standard was read");
 	else
-		sp_strv_push(lines, "Verdict scope: at most the clauses read, on the files "
+		lines->push("Verdict scope: at most the clauses read, on the files "
 				    "read; nothing about the implementation as a whole");
 
 	return sp_join("\n", lines);
@@ -383,14 +380,14 @@ char *conformance_mode_record(const char *answer, const struct clause_ledger *cl
  * @return The rendered answer.
  */
 
-char *conformance_mode_render(const char *answer, const struct clause_ledger *clauses,
-			      const struct code_read_ledger *code, const char *standard_id,
+char *conformance_mode_render(const char *answer, const ClauseLedger *clauses,
+			      const CodeReadLedger *code, const char *standard_id,
 			      const char *revision)
 {
 	char *body = sp_rstrip(answer ? answer : "");
 	char *block = conformance_mode_record(body, clauses, code, standard_id, revision);
 
-	if (!code_read_ledger_read_anything(code)) {
+	if (!code->read_anything()) {
 		/*
 		 * Above everything else, because everything else looks like
 		 * an assessment and is not one.
@@ -406,9 +403,9 @@ char *conformance_mode_render(const char *answer, const struct clause_ledger *cl
 	return *body ? sp_fmt("%s\n\n---\n%s", body, block) : sp_fmt("---\n%s", block);
 }
 
-static struct sp_strv *sentences(const char *text);
+static Strv *sentences(const char *text);
 
-static struct sp_set *cited_in(const char *sentence);
+static Set *cited_in(const char *sentence);
 
 static bool covers(const char *cited, const char *carried);
 
@@ -427,12 +424,12 @@ static bool covers(const char *cited, const char *carried);
  * @return The carried clauses left unaddressed, in their order.
  */
 
-struct sp_strv *conformance_mode_unaddressed_clauses(const char *answer,
-						     const struct sp_strv *carried)
+Strv *conformance_mode_unaddressed_clauses(const char *answer,
+						     const Strv *carried)
 {
-	struct sp_strv *left = sp_strv_new();
-	struct sp_set *placed = sp_set_new();
-	struct sp_strv *parts, *one;
+	Strv *left = Strv::create();
+	Set *placed = Set::create();
+	Strv *parts, *one;
 	size_t i, j;
 
 	if (!carried || !carried->len)
@@ -441,13 +438,13 @@ struct sp_strv *conformance_mode_unaddressed_clauses(const char *answer,
 	parts = sentences(answer ? answer : "");
 
 	for (i = 0; i < parts->len; i++) {
-		if (!sp_re_search_p(SOURCE_PATH, 0, parts->items[i]))
+		if (!Re::search_p(SOURCE_PATH, 0, parts->items[i]))
 			continue;
 
-		sp_set_update(placed, cited_in(parts->items[i]));
+		placed->update(cited_in(parts->items[i]));
 	}
 
-	one = sp_set_items(placed);
+	one = Set::items(placed);
 
 	for (i = 0; i < carried->len; i++) {
 		bool addressed = false;
@@ -456,7 +453,7 @@ struct sp_strv *conformance_mode_unaddressed_clauses(const char *answer,
 			addressed = covers(one->items[j], carried->items[i]);
 
 		if (!addressed)
-			sp_strv_push(left, carried->items[i]);
+			left->push(carried->items[i]);
 	}
 
 	return left;
@@ -469,9 +466,9 @@ struct sp_strv *conformance_mode_unaddressed_clauses(const char *answer,
  * @return The citations.
  */
 
-static struct sp_set *cited_in(const char *sentence)
+static Set *cited_in(const char *sentence)
 {
-	return sp_set_from_strv(sp_re_findall_p(CITED, 0, sentence));
+	return Set::from_strv(Re::findall_p(CITED, 0, sentence));
 }
 
 /**
@@ -496,9 +493,9 @@ static bool covers(const char *cited, const char *carried)
 	if (sp_streq(cited, carried))
 		return true;
 
-	root = (char *)sp_strv_at(sp_split_n(cited, "-", 1), 0);
+	root = (char *)Strv::at(sp_split_n(cited, "-", 1), 0);
 	kin = sp_contains(cited, "-");
-	base = (char *)sp_strv_at(sp_split_n(carried, "-", 1), 0);
+	base = (char *)Strv::at(sp_split_n(carried, "-", 1), 0);
 
 	/* Two different rules of the same section. */
 
@@ -521,15 +518,15 @@ static bool covers(const char *cited, const char *carried)
  * @return The parts between sentence ends and line breaks, blank ones dropped.
  */
 
-static struct sp_strv *sentences(const char *text)
+static Strv *sentences(const char *text)
 {
-	struct sp_strv *parts = sp_re_split_p("(?<=[.!?])\\s+|\\n+", 0, text ? text : "", 0);
-	struct sp_strv *kept = sp_strv_new();
+	Strv *parts = Re::split_p("(?<=[.!?])\\s+|\\n+", 0, text ? text : "", 0);
+	Strv *kept = Strv::create();
 	size_t i;
 
 	for (i = 0; i < parts->len; i++) {
 		if (!sp_empty(sp_strip(parts->items[i])))
-			sp_strv_push(kept, parts->items[i]);
+			kept->push(parts->items[i]);
 	}
 
 	return kept;
@@ -543,14 +540,14 @@ static struct sp_strv *sentences(const char *text)
  * @return The message.
  */
 
-char *conformance_mode_clause_demand(const struct sp_strv *missing,
-				     const struct sp_strv *carried)
+char *conformance_mode_clause_demand(const Strv *missing,
+				     const Strv *carried)
 {
-	struct sp_strv *shown = sp_strv_new();
+	Strv *shown = Strv::create();
 	size_t i;
 
 	for (i = 0; i < missing->len && i < 10; i++)
-		sp_strv_push(shown, sp_cat("§", missing->items[i], NULL));
+		shown->push(sp_cat("§", missing->items[i], NULL));
 
 	return sp_fmt("This session established %zu clauses and your answer accounts for %lld of "
 		      "them. Not addressed: %s.\n\nFor each one, either make the code satisfy it "

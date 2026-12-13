@@ -61,7 +61,7 @@ static bool parse_value(const char *const *values, size_t count, const char *val
  * @return Its value, a static string.
  */
 
-const char *checkpoint_status_str(enum checkpoint_status status)
+const char *Checkpoint::status_str(enum checkpoint_status status)
 {
 	return status_values[status];
 }
@@ -74,7 +74,7 @@ const char *checkpoint_status_str(enum checkpoint_status status)
  * @return true when the value names a status.
  */
 
-bool checkpoint_status_parse(const char *value, enum checkpoint_status *out)
+bool Checkpoint::status_parse(const char *value, enum checkpoint_status *out)
 {
 	int found;
 
@@ -190,7 +190,7 @@ bool rollback_status_parse(const char *value, enum rollback_status *out)
 
 static char *now(void)
 {
-	return sp_datetime_now_iso(true, "milliseconds");
+	return Datetime::now_iso(true, "milliseconds");
 }
 
 /**
@@ -216,7 +216,7 @@ static char *digest(const struct sp_bytes *data)
 
 static const char *validate_id(const sp_val *value, const char *label)
 {
-	if (!spv_is_str(value) || !sp_re_fullmatch_p(ID, 0, spv_as_str(value)))
+	if (!spv_is_str(value) || !Re::fullmatch_p(ID, 0, spv_as_str(value)))
 		return static_cast<const char*>(sp_raise(&CheckpointError, "invalid %s", label));
 
 	return spv_as_str(value);
@@ -243,9 +243,9 @@ static int validate_id_str(const char *value, const char *label)
  * @return The path record; the caller fills the capture fields.
  */
 
-struct checkpoint_path *checkpoint_path_new(void)
+CheckpointPath *CheckpointPath::create()
 {
-	struct checkpoint_path *self = SP_NEW(struct checkpoint_path);
+	CheckpointPath *self = SP_NEW(CheckpointPath);
 
 	self->relative_path = "";
 	self->mutation_type = MUTATION_TYPE_NONE;
@@ -268,20 +268,19 @@ static sp_val *optional(const char *text)
 /**
  * @brief The path record as stored in the checkpoint metadata.
  *
- * @param self  The path record.
  * @return A dict with the record's eight fields, in declaration order.
  */
 
-sp_val *checkpoint_path_to_val(const struct checkpoint_path *self)
+sp_val *CheckpointPath::to_val() const
 {
-	return spv_dict_of("relative_path", spv_str(self->relative_path),
-			   "original_exists", spv_bool(self->original_exists),
-			   "original_hash", optional(self->original_hash),
-			   "blob_name", optional(self->blob_name),
-			   "original_mode", self->original_mode,
-			   "post_mutation_hash", optional(self->post_mutation_hash),
-			   "mutation_type", optional(mutation_type_str(self->mutation_type)),
-			   "action_id", optional(self->action_id), NULL);
+	return spv_dict_of("relative_path", spv_str(this->relative_path),
+			   "original_exists", spv_bool(this->original_exists),
+			   "original_hash", optional(this->original_hash),
+			   "blob_name", optional(this->blob_name),
+			   "original_mode", this->original_mode,
+			   "post_mutation_hash", optional(this->post_mutation_hash),
+			   "mutation_type", optional(mutation_type_str(this->mutation_type)),
+			   "action_id", optional(this->action_id), NULL);
 }
 
 /**
@@ -331,26 +330,26 @@ static const char *type_name(const sp_val *value)
  * @exception CheckpointError when a required field is missing or malformed.
  */
 
-struct checkpoint_path *checkpoint_path_from_val(const sp_val *raw)
+CheckpointPath *CheckpointPath::from_val(const sp_val *raw)
 {
 	static const char *const required[] = { "relative_path", "original_exists" };
-	struct checkpoint_path *self;
+	CheckpointPath *self;
 	const sp_val *mutation;
 	size_t i;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct checkpoint_path*>(sp_raise(&CheckpointError, "malformed checkpoint path: %s is not an object",
+		return static_cast<CheckpointPath*>(sp_raise(&CheckpointError, "malformed checkpoint path: %s is not an object",
 				type_name(raw)));
 
 	mutation = spv_get(raw, "mutation_type");
 
 	for (i = 0; i < SP_ARRAY_LEN(required); i++) {
 		if (!spv_has(raw, required[i]))
-			return static_cast<struct checkpoint_path*>(sp_raise(&CheckpointError, "malformed checkpoint path: '%s'",
+			return static_cast<CheckpointPath*>(sp_raise(&CheckpointError, "malformed checkpoint path: '%s'",
 					required[i]));
 	}
 
-	self = checkpoint_path_new();
+	self = CheckpointPath::create();
 	self->relative_path = spv_to_str(spv_get(raw, "relative_path"));
 	self->original_exists = spv_truthy(spv_get(raw, "original_exists"));
 	self->original_hash = optional_str(spv_get(raw, "original_hash"));
@@ -362,7 +361,7 @@ struct checkpoint_path *checkpoint_path_from_val(const sp_val *raw)
 	if (spv_truthy(mutation) &&
 	    (!spv_is_str(mutation) || !mutation_type_parse(spv_as_str(mutation),
 							    &self->mutation_type)))
-		return static_cast<struct checkpoint_path*>(sp_raise(&CheckpointError,
+		return static_cast<CheckpointPath*>(sp_raise(&CheckpointError,
 				"malformed checkpoint path: %s is not a valid MutationType",
 				spv_repr(mutation)));
 
@@ -375,16 +374,16 @@ struct checkpoint_path *checkpoint_path_from_val(const sp_val *raw)
  * @return The checkpoint; the caller fills its identity fields.
  */
 
-struct checkpoint *checkpoint_new(void)
+Checkpoint *Checkpoint::create()
 {
-	struct checkpoint *self = SP_NEW(struct checkpoint);
+	Checkpoint *self = SP_NEW(Checkpoint);
 
 	self->checkpoint_id = "";
 	self->task_id = "";
 	self->session_id = "";
 	self->created_at = "";
 	self->status = CHECKPOINT_STATUS_ACTIVE;
-	self->paths = sp_map_new();
+	self->paths = Map::create();
 
 	return self;
 }
@@ -392,25 +391,24 @@ struct checkpoint *checkpoint_new(void)
 /**
  * @brief The checkpoint as stored in metadata.json.
  *
- * @param self  The checkpoint.
  * @return A dict: schema_version, the identity fields, status and paths.
  */
 
-sp_val *checkpoint_to_val(const struct checkpoint *self)
+sp_val *Checkpoint::to_val() const
 {
 	sp_val *paths = spv_dict();
 	const char *key;
-	struct checkpoint_path *value;
+	CheckpointPath *value;
 
-	SP_MAP_FOREACH(self->paths, key, value)
-		spv_set(paths, key, checkpoint_path_to_val(value));
+	SP_MAP_FOREACH(this->paths, key, value)
+		spv_set(paths, key, value->to_val());
 
 	return spv_dict_of("schema_version", spv_int(CHECKPOINT_CHECKPOINT_SCHEMA_VERSION),
-			   "checkpoint_id", spv_str(self->checkpoint_id),
-			   "task_id", spv_str(self->task_id),
-			   "session_id", spv_str(self->session_id),
-			   "created_at", spv_str(self->created_at),
-			   "status", spv_str(checkpoint_status_str(self->status)),
+			   "checkpoint_id", spv_str(this->checkpoint_id),
+			   "task_id", spv_str(this->task_id),
+			   "session_id", spv_str(this->session_id),
+			   "created_at", spv_str(this->created_at),
+			   "status", spv_str(Checkpoint::status_str(this->status)),
 			   "paths", paths, NULL);
 }
 
@@ -424,31 +422,31 @@ sp_val *checkpoint_to_val(const struct checkpoint *self)
  *            key differs from its relative_path.
  */
 
-struct checkpoint *checkpoint_from_val(const sp_val *raw)
+Checkpoint *Checkpoint::from_val(const sp_val *raw)
 {
 	static const char *const ids[] = { "checkpoint_id", "task_id", "session_id" };
 	const char *found[SP_ARRAY_LEN(ids)];
-	struct checkpoint *self;
+	Checkpoint *self;
 	const sp_val *paths, *status, *value;
 	const char *key;
-	struct checkpoint_path *item;
+	CheckpointPath *item;
 	size_t i;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct checkpoint*>(sp_raise(&CheckpointError, "unsupported checkpoint schema"));
+		return static_cast<Checkpoint*>(sp_raise(&CheckpointError, "unsupported checkpoint schema"));
 
 	if (!spv_eq(spv_get(raw, "schema_version"), spv_int(CHECKPOINT_CHECKPOINT_SCHEMA_VERSION)))
-		return static_cast<struct checkpoint*>(sp_raise(&CheckpointError, "unsupported checkpoint schema"));
+		return static_cast<Checkpoint*>(sp_raise(&CheckpointError, "unsupported checkpoint schema"));
 
 	paths = spv_has(raw, "paths") ? spv_get(raw, "paths") : spv_dict();
 
 	if (!spv_is_dict(paths))
-		return static_cast<struct checkpoint*>(sp_raise(&CheckpointError,
+		return static_cast<Checkpoint*>(sp_raise(&CheckpointError,
 				"malformed checkpoint metadata: paths must be an object"));
 
 	for (i = 0; i < SP_ARRAY_LEN(ids); i++) {
 		if (!spv_has(raw, ids[i]))
-			return static_cast<struct checkpoint*>(sp_raise(&CheckpointError, "malformed checkpoint metadata: '%s'",
+			return static_cast<Checkpoint*>(sp_raise(&CheckpointError, "malformed checkpoint metadata: '%s'",
 					ids[i]));
 
 		found[i] = validate_id(spv_get(raw, ids[i]), ids[i]);
@@ -458,35 +456,35 @@ struct checkpoint *checkpoint_from_val(const sp_val *raw)
 	}
 
 	if (!spv_has(raw, "created_at"))
-		return static_cast<struct checkpoint*>(sp_raise(&CheckpointError, "malformed checkpoint metadata: 'created_at'"));
+		return static_cast<Checkpoint*>(sp_raise(&CheckpointError, "malformed checkpoint metadata: 'created_at'"));
 
 	if (!spv_has(raw, "status"))
-		return static_cast<struct checkpoint*>(sp_raise(&CheckpointError, "malformed checkpoint metadata: 'status'"));
+		return static_cast<Checkpoint*>(sp_raise(&CheckpointError, "malformed checkpoint metadata: 'status'"));
 
-	self = checkpoint_new();
+	self = Checkpoint::create();
 	self->checkpoint_id = found[0];
 	self->task_id = found[1];
 	self->session_id = found[2];
 	self->created_at = spv_to_str(spv_get(raw, "created_at"));
 	status = spv_get(raw, "status");
 
-	if (!spv_is_str(status) || !checkpoint_status_parse(spv_as_str(status), &self->status))
-		return static_cast<struct checkpoint*>(sp_raise(&CheckpointError,
+	if (!spv_is_str(status) || !Checkpoint::status_parse(spv_as_str(status), &self->status))
+		return static_cast<Checkpoint*>(sp_raise(&CheckpointError,
 				"malformed checkpoint metadata: %s is not a valid CheckpointStatus",
 				spv_repr(status)));
 
 	SPV_DICT_FOREACH(paths, key, value) {
-		item = checkpoint_path_from_val(value);
+		item = CheckpointPath::from_val(value);
 
 		if (!item)
 			return NULL;
 
-		sp_map_set(self->paths, key, item);
+		self->paths->set(key, item);
 	}
 
 	SP_MAP_FOREACH(self->paths, key, item) {
 		if (!sp_streq(key, item->relative_path))
-			return static_cast<struct checkpoint*>(sp_raise(&CheckpointError, "checkpoint path key mismatch"));
+			return static_cast<Checkpoint*>(sp_raise(&CheckpointError, "checkpoint path key mismatch"));
 	}
 
 	return self;
@@ -498,9 +496,9 @@ struct checkpoint *checkpoint_from_val(const sp_val *raw)
  * @return The result; the caller fills path and status.
  */
 
-struct path_rollback_result *path_rollback_result_new(void)
+PathRollbackResult *PathRollbackResult::create()
 {
-	struct path_rollback_result *self = SP_NEW(struct path_rollback_result);
+	PathRollbackResult *self = SP_NEW(PathRollbackResult);
 
 	self->path = "";
 
@@ -516,11 +514,11 @@ struct path_rollback_result *path_rollback_result_new(void)
  * @return The result.
  */
 
-static struct path_rollback_result *path_result(const char *path,
+static PathRollbackResult *path_result(const char *path,
 						enum path_rollback_status status,
 						const char *summary)
 {
-	struct path_rollback_result *self = path_rollback_result_new();
+	PathRollbackResult *self = PathRollbackResult::create();
 
 	self->path = path;
 	self->status = status;
@@ -535,12 +533,12 @@ static struct path_rollback_result *path_result(const char *path,
  * @return The result, with an empty list of paths.
  */
 
-struct rollback_result *rollback_result_new(void)
+RollbackResult *RollbackResult::create()
 {
-	struct rollback_result *self = SP_NEW(struct rollback_result);
+	RollbackResult *self = SP_NEW(RollbackResult);
 
 	self->checkpoint_id = "";
-	self->paths = sp_vec_new();
+	self->paths = Vec::create();
 
 	return self;
 }
@@ -548,26 +546,25 @@ struct rollback_result *rollback_result_new(void)
 /**
  * @brief The rollback result as a dict.
  *
- * @param self  The result.
  * @return A dict: checkpoint_id, status, and paths as a list of
  *         {path, status, summary}.
  */
 
-sp_val *rollback_result_to_val(const struct rollback_result *self)
+sp_val *RollbackResult::to_val() const
 {
 	sp_val *paths = spv_list();
 	size_t i;
 
-	for (i = 0; i < self->paths->len; i++) {
-		const struct path_rollback_result *item = static_cast<const struct path_rollback_result*>(self->paths->items[i]);
+	for (i = 0; i < this->paths->len; i++) {
+		const PathRollbackResult *item = static_cast<const PathRollbackResult*>(this->paths->items[i]);
 
 		spv_append(paths, spv_dict_of("path", spv_str(item->path),
 					      "status", spv_str(path_rollback_status_str(item->status)),
 					      "summary", optional(item->summary), NULL));
 	}
 
-	return spv_dict_of("checkpoint_id", spv_str(self->checkpoint_id),
-			   "status", spv_str(rollback_status_str(self->status)),
+	return spv_dict_of("checkpoint_id", spv_str(this->checkpoint_id),
+			   "status", spv_str(rollback_status_str(this->status)),
 			   "paths", paths, NULL);
 }
 
@@ -584,11 +581,11 @@ sp_val *rollback_result_to_val(const struct rollback_result *self)
  *            directory cannot be created.
  */
 
-struct checkpoint_manager *checkpoint_manager_new(const char *storage_root,
-						  const char *workspace,
-						  const struct sp_strv *extra_roots)
+CheckpointManager *CheckpointManager::create(const char *storage_root,
+						     const char *workspace,
+						     const Strv *extra_roots)
 {
-	struct checkpoint_manager *self = SP_NEW(struct checkpoint_manager);
+	CheckpointManager *self = SP_NEW(CheckpointManager);
 	size_t i;
 
 	self->storage_root = sp_path_resolve(storage_root, false);
@@ -602,14 +599,14 @@ struct checkpoint_manager *checkpoint_manager_new(const char *storage_root,
 		return NULL;
 
 	if (!sp_fs_is_dir(self->workspace))
-		return static_cast<struct checkpoint_manager*>(sp_raise(&CheckpointError, "workspace must be a directory"));
+		return static_cast<CheckpointManager*>(sp_raise(&CheckpointError, "workspace must be a directory"));
 
 	/*
 	 * The declared corpora are writable roots too, and a mutation there
 	 * deserves rollback like any other.
 	 */
 
-	self->extra_roots = sp_strv_new();
+	self->extra_roots = Strv::create();
 
 	for (i = 0; extra_roots && i < extra_roots->len; i++) {
 		const char *resolved = sp_path_resolve(extra_roots->items[i], true);
@@ -625,7 +622,7 @@ struct checkpoint_manager *checkpoint_manager_new(const char *storage_root,
 		}
 
 		if (sp_fs_is_dir(resolved) && !sp_streq(resolved, self->workspace))
-			sp_strv_push(self->extra_roots, resolved);
+			self->extra_roots->push(resolved);
 	}
 
 	if (sp_fs_mkdir(self->storage_root, 0700, true, true) < 0 ||
@@ -635,18 +632,17 @@ struct checkpoint_manager *checkpoint_manager_new(const char *storage_root,
 	return self;
 }
 
-static const char *directory_of(struct checkpoint_manager *self,
-				const struct checkpoint *checkpoint, bool create);
-static int save(struct checkpoint_manager *self, const struct checkpoint *checkpoint);
+static const char *directory_of(CheckpointManager *self,
+				const Checkpoint *checkpoint, bool create);
+static int save(CheckpointManager *self, const Checkpoint *checkpoint);
 static int atomic_write(const char *path, const struct sp_bytes *data, const sp_val *mode);
-static int require_active(const struct checkpoint *checkpoint);
-static const char *target_of(struct checkpoint_manager *self, const char *target,
+static int require_active(const Checkpoint *checkpoint);
+static const char *target_of(CheckpointManager *self, const char *target,
 			     const char **relative);
 
 /**
  * @brief Opens a new active checkpoint for a task and stores it.
  *
- * @param self        The manager.
  * @param task_id     Task identifier.
  * @param session_id  Session identifier.
  * @return The checkpoint; NULL with a pending error on failure.
@@ -654,23 +650,21 @@ static const char *target_of(struct checkpoint_manager *self, const char *target
  * @exception OSError when the checkpoint directory cannot be written.
  */
 
-struct checkpoint *checkpoint_manager_begin_checkpoint(struct checkpoint_manager *self,
-						       const char *task_id,
-						       const char *session_id)
+Checkpoint *CheckpointManager::begin_checkpoint(const char *task_id, const char *session_id)
 {
-	struct checkpoint *checkpoint;
+	Checkpoint *checkpoint;
 	const char *directory;
 
 	if (validate_id_str(task_id, "task_id") < 0 ||
 	    validate_id_str(session_id, "session_id") < 0)
 		return NULL;
 
-	checkpoint = checkpoint_new();
+	checkpoint = Checkpoint::create();
 	checkpoint->checkpoint_id = sp_cat("checkpoint_", sp_uuid4_hex(), NULL);
 	checkpoint->task_id = task_id;
 	checkpoint->session_id = session_id;
 	checkpoint->created_at = now();
-	directory = directory_of(self, checkpoint, true);
+	directory = directory_of(this, checkpoint, true);
 
 	if (!directory)
 		return NULL;
@@ -678,7 +672,7 @@ struct checkpoint *checkpoint_manager_begin_checkpoint(struct checkpoint_manager
 	if (sp_fs_mkdir(sp_path_div(directory, "blobs", NULL), 0700, false, false) < 0)
 		return NULL;
 
-	if (save(self, checkpoint) < 0)
+	if (save(this, checkpoint) < 0)
 		return NULL;
 
 	return checkpoint;
@@ -687,7 +681,6 @@ struct checkpoint *checkpoint_manager_begin_checkpoint(struct checkpoint_manager
 /**
  * @brief Loads a stored checkpoint by its identifier, whatever its session.
  *
- * @param self           The manager.
  * @param checkpoint_id  Identifier of the checkpoint.
  * @param task_id        Task the checkpoint must belong to; NULL for any.
  * @param session_id     Session the checkpoint must belong to; NULL for any.
@@ -697,12 +690,11 @@ struct checkpoint *checkpoint_manager_begin_checkpoint(struct checkpoint_manager
  *            another task or session.
  */
 
-struct checkpoint *checkpoint_manager_load(struct checkpoint_manager *self,
-					   const char *checkpoint_id, const char *task_id,
+Checkpoint *CheckpointManager::load(const char *checkpoint_id, const char *task_id,
 					   const char *session_id)
 {
-	struct sp_strv *matches;
-	struct checkpoint *checkpoint;
+	Strv *matches;
+	Checkpoint *checkpoint;
 	char *text;
 	sp_val *raw;
 
@@ -714,13 +706,13 @@ struct checkpoint *checkpoint_manager_load(struct checkpoint_manager *self,
 	 * so the id is searched for. Two matches would make it ambiguous.
 	 */
 
-	matches = sp_fs_glob(self->storage_root, sp_fmt("*/%s/metadata.json", checkpoint_id));
+	matches = sp_fs_glob(this->storage_root, sp_fmt("*/%s/metadata.json", checkpoint_id));
 
 	if (!matches)
 		return NULL;
 
 	if (matches->len != 1)
-		return static_cast<struct checkpoint*>(sp_raise(&CheckpointError, "checkpoint not found"));
+		return static_cast<Checkpoint*>(sp_raise(&CheckpointError, "checkpoint not found"));
 
 	text = sp_fs_read_text(matches->items[0]);
 
@@ -735,23 +727,23 @@ struct checkpoint *checkpoint_manager_load(struct checkpoint_manager *self,
 
 			sp_err_clear();
 
-			return static_cast<struct checkpoint*>(sp_raise(&CheckpointError, "malformed checkpoint metadata: %s",
+			return static_cast<Checkpoint*>(sp_raise(&CheckpointError, "malformed checkpoint metadata: %s",
 					message));
 		}
 
 		return NULL;
 	}
 
-	checkpoint = checkpoint_from_val(raw);
+	checkpoint = Checkpoint::from_val(raw);
 
 	if (!checkpoint)
 		return NULL;
 
 	if (task_id && !sp_streq(checkpoint->task_id, task_id))
-		return static_cast<struct checkpoint*>(sp_raise(&CheckpointError, "checkpoint belongs to another task"));
+		return static_cast<Checkpoint*>(sp_raise(&CheckpointError, "checkpoint belongs to another task"));
 
 	if (session_id && !sp_streq(checkpoint->session_id, session_id))
-		return static_cast<struct checkpoint*>(sp_raise(&CheckpointError, "checkpoint belongs to another session"));
+		return static_cast<Checkpoint*>(sp_raise(&CheckpointError, "checkpoint belongs to another session"));
 
 	return checkpoint;
 }
@@ -774,7 +766,6 @@ static bool irregular(const char *path)
  * The first capture of a path is its original: a later one returns the
  * existing record unchanged.
  *
- * @param self        The manager.
  * @param checkpoint  An active checkpoint.
  * @param target      Path to capture, absolute or relative to the workspace.
  * @return The path record; NULL with a pending error on failure.
@@ -784,11 +775,10 @@ static bool irregular(const char *path)
  * @exception OSError when the file or the storage cannot be read or written.
  */
 
-struct checkpoint_path *checkpoint_manager_capture(struct checkpoint_manager *self,
-						   struct checkpoint *checkpoint,
+CheckpointPath *CheckpointManager::capture(Checkpoint *checkpoint,
 						   const char *target)
 {
-	struct checkpoint_path *item;
+	CheckpointPath *item;
 	struct sp_bytes *data;
 	struct sp_stat status;
 	const char *path, *relative = NULL, *blob_name = NULL;
@@ -797,7 +787,7 @@ struct checkpoint_path *checkpoint_manager_capture(struct checkpoint_manager *se
 	if (require_active(checkpoint) < 0)
 		return NULL;
 
-	path = target_of(self, target, &relative);
+	path = target_of(this, target, &relative);
 
 	if (!path)
 		return NULL;
@@ -807,8 +797,8 @@ struct checkpoint_path *checkpoint_manager_capture(struct checkpoint_manager *se
 	 * quietly replace the state rollback restores.
 	 */
 
-	if (sp_map_has(checkpoint->paths, relative))
-		return static_cast<struct checkpoint_path*>(sp_map_get(checkpoint->paths, relative));
+	if (checkpoint->paths->has(relative))
+		return static_cast<CheckpointPath*>(checkpoint->paths->get(relative));
 
 	/*
 	 * Only regular files: a symlink or device would make restoring it mean
@@ -818,7 +808,7 @@ struct checkpoint_path *checkpoint_manager_capture(struct checkpoint_manager *se
 	exists = sp_fs_exists(path);
 
 	if (exists && irregular(path))
-		return static_cast<struct checkpoint_path*>(sp_raise(&CheckpointError, "only regular workspace files may be captured"));
+		return static_cast<CheckpointPath*>(sp_raise(&CheckpointError, "only regular workspace files may be captured"));
 
 	/* Blobs are content-addressed: identical files cost one copy between them. */
 
@@ -831,7 +821,7 @@ struct checkpoint_path *checkpoint_manager_capture(struct checkpoint_manager *se
 			return NULL;
 
 		blob_name = sp_cat(digest(data), ".blob", NULL);
-		directory = directory_of(self, checkpoint, false);
+		directory = directory_of(this, checkpoint, false);
 
 		if (!directory)
 			return NULL;
@@ -845,15 +835,15 @@ struct checkpoint_path *checkpoint_manager_capture(struct checkpoint_manager *se
 			return NULL;
 	}
 
-	item = checkpoint_path_new();
+	item = CheckpointPath::create();
 	item->relative_path = relative;
 	item->original_exists = exists;
 	item->original_hash = exists ? digest(data) : NULL;
 	item->blob_name = blob_name;
 	item->original_mode = exists ? spv_int(status.mode & 07777) : NULL;
-	sp_map_set(checkpoint->paths, relative, item);
+	checkpoint->paths->set(relative, item);
 
-	if (save(self, checkpoint) < 0)
+	if (save(this, checkpoint) < 0)
 		return NULL;
 
 	return item;
@@ -862,7 +852,6 @@ struct checkpoint_path *checkpoint_manager_capture(struct checkpoint_manager *se
 /**
  * @brief Records what a mutation left behind, so a rollback can detect interference.
  *
- * @param self           The manager.
  * @param checkpoint     An active checkpoint.
  * @param target         The mutated path, captured beforehand.
  * @param action_id      Action that made the mutation.
@@ -874,23 +863,22 @@ struct checkpoint_path *checkpoint_manager_capture(struct checkpoint_manager *se
  * @exception OSError when the file or the storage cannot be read or written.
  */
 
-int checkpoint_manager_record_mutation(struct checkpoint_manager *self,
-				       struct checkpoint *checkpoint, const char *target,
+int CheckpointManager::record_mutation(Checkpoint *checkpoint, const char *target,
 				       const char *action_id, enum mutation_type mutation_type)
 {
-	struct checkpoint_path *item;
+	CheckpointPath *item;
 	const char *path, *relative = NULL, *post_hash = NULL;
 	bool exists;
 
 	if (require_active(checkpoint) < 0)
 		return -1;
 
-	path = target_of(self, target, &relative);
+	path = target_of(this, target, &relative);
 
 	if (!path)
 		return -1;
 
-	item = static_cast<struct checkpoint_path*>(sp_map_get(checkpoint->paths, relative));
+	item = static_cast<CheckpointPath*>(checkpoint->paths->get(relative));
 
 	/*
 	 * Without a capture there is no original to restore, which is why the
@@ -929,36 +917,35 @@ int checkpoint_manager_record_mutation(struct checkpoint_manager *self,
 	item->mutation_type = mutation_type;
 	item->action_id = action_id;
 
-	return save(self, checkpoint);
+	return save(this, checkpoint);
 }
 
 /**
  * @brief Closes an active checkpoint: its changes are kept.
  *
- * @param self        The manager.
  * @param checkpoint  An active checkpoint.
  * @return 0 on success; -1 with a pending error on failure.
  * @exception CheckpointError when the checkpoint is not active.
  * @exception OSError when the storage cannot be written.
  */
 
-int checkpoint_manager_finalize(struct checkpoint_manager *self, struct checkpoint *checkpoint)
+int CheckpointManager::finalize(Checkpoint *checkpoint)
 {
 	if (require_active(checkpoint) < 0)
 		return -1;
 
 	checkpoint->status = CHECKPOINT_STATUS_FINALIZED;
 
-	return save(self, checkpoint);
+	return save(this, checkpoint);
 }
 
-static struct path_rollback_result *preflight(struct checkpoint_manager *self,
-					      const struct checkpoint *checkpoint,
-					      const struct checkpoint_path *item);
-static struct path_rollback_result *restore(struct checkpoint_manager *self,
-					    const struct checkpoint *checkpoint,
-					    const struct checkpoint_path *item,
-					    struct path_rollback_result *checked);
+static PathRollbackResult *preflight(CheckpointManager *self,
+					      const Checkpoint *checkpoint,
+					      const CheckpointPath *item);
+static PathRollbackResult *restore(CheckpointManager *self,
+					    const Checkpoint *checkpoint,
+					    const CheckpointPath *item,
+					    PathRollbackResult *checked);
 
 /**
  * @brief Whether a path result means the path cannot be restored.
@@ -981,7 +968,6 @@ static bool unrestorable(enum path_rollback_status status)
  * all_or_nothing, one such path refuses the whole rollback before anything
  * is written.
  *
- * @param self            The manager.
  * @param checkpoint      An active or conflicted checkpoint.
  * @param all_or_nothing  Refuse everything when one path cannot be restored;
  *                        callers wanting the default pass true.
@@ -991,16 +977,15 @@ static bool unrestorable(enum path_rollback_status status)
  * @exception OSError when the storage cannot be written.
  */
 
-struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *self,
-						    struct checkpoint *checkpoint,
+RollbackResult *CheckpointManager::rollback(Checkpoint *checkpoint,
 						    bool all_or_nothing)
 {
-	struct sp_vec *mutated = sp_vec_new();
-	struct sp_vec *checks = sp_vec_new();
-	struct rollback_result *result = rollback_result_new();
-	struct sp_vec *captured = sp_map_values(checkpoint->paths);
+	Vec *mutated = Vec::create();
+	Vec *checks = Vec::create();
+	RollbackResult *result = RollbackResult::create();
+	Vec *captured = Map::values(checkpoint->paths);
 	bool conflicts = false, all_back = true, any_conflict = false;
-	struct checkpoint_path *item;
+	CheckpointPath *item;
 	size_t i;
 
 	/*
@@ -1010,7 +995,7 @@ struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *s
 
 	if (checkpoint->status != CHECKPOINT_STATUS_ACTIVE &&
 	    checkpoint->status != CHECKPOINT_STATUS_CONFLICT)
-		return static_cast<struct rollback_result*>(sp_raise(&CheckpointError, "checkpoint is not rollback-eligible"));
+		return static_cast<RollbackResult*>(sp_raise(&CheckpointError, "checkpoint is not rollback-eligible"));
 
 	/*
 	 * Everything is checked before anything is written, so all_or_nothing can
@@ -1018,20 +1003,20 @@ struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *s
 	 */
 
 	for (i = 0; i < captured->len; i++) {
-		struct path_rollback_result *checked;
+		PathRollbackResult *checked;
 
-		item = static_cast<struct checkpoint_path*>(captured->items[i]);
+		item = static_cast<CheckpointPath*>(captured->items[i]);
 
 		if (item->mutation_type == MUTATION_TYPE_NONE)
 			continue;
 
-		checked = preflight(self, checkpoint, item);
+		checked = preflight(this, checkpoint, item);
 
 		if (!checked)
 			return NULL;
 
-		sp_vec_push(mutated, item);
-		sp_vec_push(checks, checked);
+		mutated->push(item);
+		checks->push(checked);
 		conflicts = conflicts || unrestorable(checked->status);
 	}
 
@@ -1040,7 +1025,7 @@ struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *s
 	if (conflicts && all_or_nothing) {
 		checkpoint->status = CHECKPOINT_STATUS_CONFLICT;
 
-		if (save(self, checkpoint) < 0)
+		if (save(this, checkpoint) < 0)
 			return NULL;
 
 		result->status = ROLLBACK_STATUS_CONFLICT;
@@ -1050,17 +1035,17 @@ struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *s
 	}
 
 	for (i = 0; i < mutated->len; i++) {
-		struct path_rollback_result *checked = static_cast<struct path_rollback_result*>(checks->items[i]);
-		struct path_rollback_result *done;
+		PathRollbackResult *checked = static_cast<PathRollbackResult*>(checks->items[i]);
+		PathRollbackResult *done;
 
-		item = static_cast<struct checkpoint_path*>(mutated->items[i]);
+		item = static_cast<CheckpointPath*>(mutated->items[i]);
 
 		if (unrestorable(checked->status)) {
-			sp_vec_push(result->paths, checked);
+			result->paths->push(checked);
 			continue;
 		}
 
-		done = restore(self, checkpoint, item, checked);
+		done = restore(this, checkpoint, item, checked);
 
 		if (!done) {
 			if (!sp_err_is(&OSError) && !sp_err_is(&CheckpointError))
@@ -1071,7 +1056,7 @@ struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *s
 			sp_err_clear();
 		}
 
-		sp_vec_push(result->paths, done);
+		result->paths->push(done);
 	}
 
 	/*
@@ -1081,7 +1066,7 @@ struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *s
 
 	for (i = 0; i < result->paths->len; i++) {
 		enum path_rollback_status status =
-			((struct path_rollback_result *)result->paths->items[i])->status;
+			((PathRollbackResult *)result->paths->items[i])->status;
 
 		if (status != PATH_ROLLBACK_STATUS_RESTORED &&
 		    status != PATH_ROLLBACK_STATUS_REMOVED_CREATED_FILE &&
@@ -1102,7 +1087,7 @@ struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *s
 		result->status = result->paths->len ? ROLLBACK_STATUS_PARTIAL : ROLLBACK_STATUS_FAILED;
 	}
 
-	if (save(self, checkpoint) < 0)
+	if (save(this, checkpoint) < 0)
 		return NULL;
 
 	return result;
@@ -1111,18 +1096,16 @@ struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *s
 /**
  * @brief The checkpoint as a dict, for display.
  *
- * @param self        The manager.
  * @param checkpoint  The checkpoint.
- * @return The same dict as checkpoint_to_val().
+ * @return The same dict as Checkpoint::to_val().
  */
 
-sp_val *checkpoint_manager_inspect(struct checkpoint_manager *self,
-				   const struct checkpoint *checkpoint)
+sp_val *CheckpointManager::inspect(const Checkpoint *checkpoint)
 {
-	return checkpoint_to_val(checkpoint);
+	return checkpoint->to_val();
 }
 
-static int validate_identity(struct checkpoint_manager *self, const struct checkpoint *checkpoint);
+static int validate_identity(CheckpointManager *self, const Checkpoint *checkpoint);
 
 /**
  * @brief Reads a captured original from its blob, checking its reference and hash.
@@ -1135,14 +1118,14 @@ static int validate_identity(struct checkpoint_manager *self, const struct check
  * @exception OSError when the blob cannot be read.
  */
 
-static struct sp_bytes *read_blob(struct checkpoint_manager *self,
-				  const struct checkpoint *checkpoint,
-				  const struct checkpoint_path *item)
+static struct sp_bytes *read_blob(CheckpointManager *self,
+				  const Checkpoint *checkpoint,
+				  const CheckpointPath *item)
 {
 	const char *directory;
 	struct sp_bytes *payload;
 
-	if (sp_empty(item->blob_name) || !sp_re_fullmatch_p(BLOB, 0, item->blob_name))
+	if (sp_empty(item->blob_name) || !Re::fullmatch_p(BLOB, 0, item->blob_name))
 		return static_cast<struct sp_bytes*>(sp_raise(&CheckpointError, "invalid checkpoint blob reference"));
 
 	directory = directory_of(self, checkpoint, false);
@@ -1167,7 +1150,6 @@ static struct sp_bytes *read_blob(struct checkpoint_manager *self,
  * NULL without a pending error means the file did not exist before the
  * task: test sp_err() to tell it from a failure.
  *
- * @param self           The manager.
  * @param checkpoint     The checkpoint, verified against the stored one.
  * @param relative_path  Key of a captured path.
  * @return The original content; NULL when there was none or on failure.
@@ -1176,16 +1158,15 @@ static struct sp_bytes *read_blob(struct checkpoint_manager *self,
  * @exception OSError when the blob cannot be read.
  */
 
-struct sp_bytes *checkpoint_manager_original_bytes(struct checkpoint_manager *self,
-						   struct checkpoint *checkpoint,
+struct sp_bytes *CheckpointManager::original_bytes(Checkpoint *checkpoint,
 						   const char *relative_path)
 {
-	const struct checkpoint_path *item;
+	const CheckpointPath *item;
 
-	if (validate_identity(self, checkpoint) < 0)
+	if (validate_identity(this, checkpoint) < 0)
 		return NULL;
 
-	item = static_cast<const struct checkpoint_path*>(sp_map_get(checkpoint->paths, relative_path));
+	item = static_cast<const CheckpointPath*>(checkpoint->paths->get(relative_path));
 
 	if (!item)
 		return static_cast<struct sp_bytes*>(sp_raise(&CheckpointError, "path is not captured by checkpoint"));
@@ -1193,7 +1174,7 @@ struct sp_bytes *checkpoint_manager_original_bytes(struct checkpoint_manager *se
 	if (!item->original_exists)
 		return NULL;
 
-	return read_blob(self, checkpoint, item);
+	return read_blob(this, checkpoint, item);
 }
 
 /**
@@ -1202,7 +1183,6 @@ struct sp_bytes *checkpoint_manager_original_bytes(struct checkpoint_manager *se
  * NULL without a pending error means the file does not exist now: test
  * sp_err() to tell it from a failure.
  *
- * @param self           The manager.
  * @param checkpoint     The checkpoint, verified against the stored one.
  * @param relative_path  Key of a captured path.
  * @return The current content; NULL when there is none or on failure.
@@ -1212,19 +1192,18 @@ struct sp_bytes *checkpoint_manager_original_bytes(struct checkpoint_manager *se
  * @exception OSError when the file cannot be read.
  */
 
-struct sp_bytes *checkpoint_manager_current_bytes(struct checkpoint_manager *self,
-						  struct checkpoint *checkpoint,
+struct sp_bytes *CheckpointManager::current_bytes(Checkpoint *checkpoint,
 						  const char *relative_path)
 {
 	const char *path, *resolved = NULL;
 
-	if (validate_identity(self, checkpoint) < 0)
+	if (validate_identity(this, checkpoint) < 0)
 		return NULL;
 
-	if (!sp_map_has(checkpoint->paths, relative_path))
+	if (!checkpoint->paths->has(relative_path))
 		return static_cast<struct sp_bytes*>(sp_raise(&CheckpointError, "path is not captured by checkpoint"));
 
-	path = target_of(self, relative_path, &resolved);
+	path = target_of(this, relative_path, &resolved);
 
 	if (!path)
 		return NULL;
@@ -1252,9 +1231,9 @@ struct sp_bytes *checkpoint_manager_current_bytes(struct checkpoint_manager *sel
  *            another task's or session's, or was created at another time.
  */
 
-static int validate_identity(struct checkpoint_manager *self, const struct checkpoint *checkpoint)
+static int validate_identity(CheckpointManager *self, const Checkpoint *checkpoint)
 {
-	struct checkpoint *loaded = checkpoint_manager_load(self, checkpoint->checkpoint_id,
+	Checkpoint *loaded = self->load(checkpoint->checkpoint_id,
 							     checkpoint->task_id,
 							     checkpoint->session_id);
 
@@ -1281,9 +1260,9 @@ static int validate_identity(struct checkpoint_manager *self, const struct check
  * @exception OSError when the current file cannot be read.
  */
 
-static struct path_rollback_result *preflight(struct checkpoint_manager *self,
-					      const struct checkpoint *checkpoint,
-					      const struct checkpoint_path *item)
+static PathRollbackResult *preflight(CheckpointManager *self,
+					      const Checkpoint *checkpoint,
+					      const CheckpointPath *item)
 {
 	const char *path, *relative = NULL, *current_hash = NULL;
 	bool exists;
@@ -1367,10 +1346,10 @@ static struct path_rollback_result *preflight(struct checkpoint_manager *self,
  * @exception OSError when the file cannot be removed or written.
  */
 
-static struct path_rollback_result *restore(struct checkpoint_manager *self,
-					    const struct checkpoint *checkpoint,
-					    const struct checkpoint_path *item,
-					    struct path_rollback_result *checked)
+static PathRollbackResult *restore(CheckpointManager *self,
+					    const Checkpoint *checkpoint,
+					    const CheckpointPath *item,
+					    PathRollbackResult *checked)
 {
 	const char *relative = NULL;
 	const char *path = target_of(self, item->relative_path, &relative);
@@ -1414,7 +1393,7 @@ static struct path_rollback_result *restore(struct checkpoint_manager *self,
  * @exception CheckpointError when the path lies under no writable root.
  */
 
-static const char *root_for(struct checkpoint_manager *self, const char *lexical)
+static const char *root_for(CheckpointManager *self, const char *lexical)
 {
 	const char *scratch;
 	size_t i;
@@ -1450,7 +1429,7 @@ static const char *root_for(struct checkpoint_manager *self, const char *lexical
  *            crosses a symlink, lies in the checkpoint storage, or is a root.
  */
 
-static const char *target_of(struct checkpoint_manager *self, const char *target,
+static const char *target_of(CheckpointManager *self, const char *target,
 			     const char **relative)
 {
 	const char *candidate, *lexical, *root, *probe, *resolved, *key;
@@ -1523,8 +1502,8 @@ static const char *target_of(struct checkpoint_manager *self, const char *target
  * @exception FileExistsError, OSError when it cannot be created.
  */
 
-static const char *directory_of(struct checkpoint_manager *self,
-				const struct checkpoint *checkpoint, bool create)
+static const char *directory_of(CheckpointManager *self,
+				const Checkpoint *checkpoint, bool create)
 {
 	const char *directory;
 
@@ -1555,7 +1534,7 @@ static const char *directory_of(struct checkpoint_manager *self,
  * @exception OSError when the metadata cannot be written.
  */
 
-static int save(struct checkpoint_manager *self, const struct checkpoint *checkpoint)
+static int save(CheckpointManager *self, const Checkpoint *checkpoint)
 {
 	const char *directory = directory_of(self, checkpoint, false);
 	char *text;
@@ -1564,7 +1543,7 @@ static int save(struct checkpoint_manager *self, const struct checkpoint *checkp
 	if (!directory)
 		return -1;
 
-	text = sp_json_dumps_ex(checkpoint_to_val(checkpoint), SP_JSON_SORT_KEYS, -1);
+	text = sp_json_dumps_ex(checkpoint->to_val(), SP_JSON_SORT_KEYS, -1);
 	data.data = (const uint8_t *)text;
 	data.len = strlen(text);
 
@@ -1628,7 +1607,7 @@ out:
  * @exception CheckpointError "checkpoint is not active".
  */
 
-static int require_active(const struct checkpoint *checkpoint)
+static int require_active(const Checkpoint *checkpoint)
 {
 	if (checkpoint->status != CHECKPOINT_STATUS_ACTIVE)
 		return SP_RAISE_INT(&CheckpointError, "checkpoint is not active");

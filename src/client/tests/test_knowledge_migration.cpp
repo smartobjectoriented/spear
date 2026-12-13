@@ -18,7 +18,7 @@ static void test_migrate(void)
 {
 	char *dir = sp_fs_mkdtemp("spear-test-migration-", NULL, NULL);
 	char *notes = sp_path_join(dir, "notes.md", NULL);
-	struct knowledge_store *store;
+	KnowledgeStore *store;
 	static const enum lifecycle wanted[] = { LIFECYCLE_PROPOSED, LIFECYCLE_ACTIVE };
 	sp_val *report, *marker;
 
@@ -26,7 +26,7 @@ static void test_migrate(void)
 			 "- [2024-01-03] I think it is broken today\n"
 			 "- [2024-01-02] the build uses make\n");
 	sp_fs_write_text(sp_cat(notes, ".metadata.json", NULL), "{bad\n");
-	store = knowledge_store_new(sp_path_join(dir, "k.sqlite3", NULL), NULL, false, NULL, NULL);
+	store = KnowledgeStore::create(sp_path_join(dir, "k.sqlite3", NULL), NULL, false, NULL, NULL);
 	SP_EXPECT(store != NULL);
 
 	report = knowledge_migration_migrate(store, "ws1", notes, false);
@@ -48,8 +48,8 @@ static void test_migrate(void)
 	report = knowledge_migration_migrate(store, "ws1", notes, true);
 	SP_EXPECT_INT(spv_get_int(spv_get(report, "counts"), "duplicate", -1), 2);
 	SP_EXPECT_INT(spv_get_int(spv_get(report, "counts"), "imported_unknown", -1), 0);
-	SP_EXPECT_INT(knowledge_store_list(store, "ws1", wanted, SP_ARRAY_LEN(wanted))->len, 2);
-	knowledge_store_close(store);
+	SP_EXPECT_INT(store->list("ws1", wanted, SP_ARRAY_LEN(wanted))->len, 2);
+	store->close();
 	sp_fs_rmtree(dir, true);
 }
 

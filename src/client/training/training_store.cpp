@@ -24,9 +24,9 @@ SP_EXC_DEFINE(TrainingStoreError, RuntimeError);
  * @exception OSError when a directory cannot be created or restricted.
  */
 
-struct training_store *training_store_new(const char *root)
+TrainingStore *TrainingStore::create(const char *root)
 {
-	struct training_store *self = SP_NEW(struct training_store);
+	TrainingStore *self = SP_NEW(TrainingStore);
 	const char *directories[4];
 	size_t i;
 
@@ -65,7 +65,7 @@ struct training_store *training_store_new(const char *root)
 
 static const char *validate_id(const char *episode_id)
 {
-	if (!episode_id || !sp_re_fullmatch_p(SAFE_ID, 0, episode_id))
+	if (!episode_id || !Re::fullmatch_p(SAFE_ID, 0, episode_id))
 		return static_cast<const char*>(sp_raise(&TrainingStoreError, "unsafe episode id"));
 
 	return episode_id;
@@ -143,7 +143,6 @@ static int atomic_write(const char *path, const char *content)
 /**
  * @brief Writes the draft of an episode still being recorded, atomically.
  *
- * @param self        Store.
  * @param episode_id  Identifier of the episode.
  * @param payload     Draft content, a dict.
  * @return Path of the draft file; NULL with a pending error on failure.
@@ -151,10 +150,9 @@ static int atomic_write(const char *path, const char *content)
  * @exception OSError when the file cannot be written.
  */
 
-const char *training_store_save_draft(struct training_store *self, const char *episode_id,
-				      const sp_val *payload)
+const char *TrainingStore::save_draft(const char *episode_id, const sp_val *payload)
 {
-	char *path = store_path(self->drafts, episode_id, ".json");
+	char *path = store_path(this->drafts, episode_id, ".json");
 
 	if (!path)
 		return NULL;
@@ -168,16 +166,15 @@ const char *training_store_save_draft(struct training_store *self, const char *e
 /**
  * @brief Removes an episode's draft; a missing draft is not an error.
  *
- * @param self        Store.
  * @param episode_id  Identifier of the episode.
  * @return 0 on success, -1 with a pending error on failure.
  * @exception TrainingStoreError when the identifier is unsafe.
  * @exception OSError when the file cannot be removed.
  */
 
-int training_store_discard_draft(struct training_store *self, const char *episode_id)
+int TrainingStore::discard_draft(const char *episode_id)
 {
-	char *path = store_path(self->drafts, episode_id, ".json");
+	char *path = store_path(this->drafts, episode_id, ".json");
 
 	if (!path)
 		return -1;
@@ -190,16 +187,15 @@ int training_store_discard_draft(struct training_store *self, const char *episod
  *
  * NULL is also the answer when no draft exists: test sp_err() to tell.
  *
- * @param self        Store.
  * @param episode_id  Identifier of the episode.
  * @return The draft dict, or NULL when there is none or on failure.
  * @exception TrainingStoreError when the identifier is unsafe, or the draft is
  *            unreadable, not valid JSON or not a version 1 draft.
  */
 
-sp_val *training_store_load_draft(struct training_store *self, const char *episode_id)
+sp_val *TrainingStore::load_draft(const char *episode_id)
 {
-	char *path = store_path(self->drafts, episode_id, ".json");
+	char *path = store_path(this->drafts, episode_id, ".json");
 	char *text;
 	sp_val *value = NULL;
 
@@ -293,7 +289,7 @@ static int entry_get(const sp_val *item, const char *key, sp_val **value)
  * @exception OSError when the lock file cannot be opened or locked.
  */
 
-static int store_lock(struct training_store *self)
+static int store_lock(TrainingStore *self)
 {
 	int lock = sp_fd_open(sp_path_div(self->manifests, ".store.lock", NULL),
 			      O_RDWR | O_CREAT, 0600);
@@ -374,7 +370,7 @@ static int append_durably(const char *path, int mode, const char *text)
  * @exception OSError on a filesystem failure.
  */
 
-static int save_locked(struct training_store *self, const struct training_episode *episode,
+static int save_locked(TrainingStore *self, const TrainingEpisode *episode,
 		       const char *path, const char *checksum_path, const char *content,
 		       const char *checksum, const sp_val *metadata)
 {
@@ -413,7 +409,7 @@ static int save_locked(struct training_store *self, const struct training_episod
 	 */
 
 	if (sp_fs_exists(manifest)) {
-		struct sp_strv *lines = sp_fs_read_lines(manifest, true);
+		Strv *lines = sp_fs_read_lines(manifest, true);
 		size_t i;
 
 		if (!lines)
@@ -453,7 +449,6 @@ static int save_locked(struct training_store *self, const struct training_episod
  * Saving identical content again changes nothing; the same identifier with
  * other content is refused. Concurrent writers are serialised by a lock file.
  *
- * @param self     Store.
  * @param episode  Episode to seal.
  * @return Path of the episode file; NULL with a pending error on failure.
  * @exception TrainingStoreError when the identifier is unsafe or an episode
@@ -462,8 +457,7 @@ static int save_locked(struct training_store *self, const struct training_episod
  * @exception OSError on a filesystem failure.
  */
 
-const char *training_store_save_episode(struct training_store *self,
-					const struct training_episode *episode)
+const char *TrainingStore::save_episode(const TrainingEpisode *episode)
 {
 	char *path;
 	char *checksum_path;
@@ -478,20 +472,20 @@ const char *training_store_save_episode(struct training_store *self,
 	 * before anything is written, not discovered later on load.
 	 */
 
-	if (!training_episode_from_val(training_episode_to_val(episode)))
+	if (!TrainingEpisode::from_val(episode->to_val()))
 		return NULL;
 
-	path = store_path(self->episodes, episode->episode_id, ".json");
+	path = store_path(this->episodes, episode->episode_id, ".json");
 
 	if (!path)
 		return NULL;
 
-	checksum_path = store_path(self->episodes, episode->episode_id, ".sha256");
+	checksum_path = store_path(this->episodes, episode->episode_id, ".sha256");
 
 	if (!checksum_path)
 		return NULL;
 
-	content = serialize(training_episode_to_val(episode));
+	content = serialize(episode->to_val());
 	checksum = sp_sha256_hex(content);
 	metadata = spv_dict_of("episode_id", spv_str(episode->episode_id),
 			       "task_id", spv_str(episode->task_id),
@@ -505,12 +499,12 @@ const char *training_store_save_episode(struct training_store *self,
 	 * concurrent writers cannot interleave and double-index an episode.
 	 */
 
-	lock = store_lock(self);
+	lock = store_lock(this);
 
 	if (lock < 0)
 		return NULL;
 
-	rc = save_locked(self, episode, path, checksum_path, content, checksum, metadata);
+	rc = save_locked(this, episode, path, checksum_path, content, checksum, metadata);
 	store_unlock(lock);
 
 	return rc < 0 ? NULL : path;
@@ -521,15 +515,14 @@ const char *training_store_save_episode(struct training_store *self,
  *
  * false is also returned on failure: test sp_err() to tell.
  *
- * @param self        Store.
  * @param episode_id  Identifier of the episode.
  * @return true when the episode file is there.
  * @exception TrainingStoreError when the identifier is unsafe.
  */
 
-bool training_store_exists(struct training_store *self, const char *episode_id)
+bool TrainingStore::exists(const char *episode_id)
 {
-	char *path = store_path(self->episodes, episode_id, ".json");
+	char *path = store_path(this->episodes, episode_id, ".json");
 
 	if (!path)
 		return false;
@@ -545,7 +538,7 @@ bool training_store_exists(struct training_store *self, const char *episode_id)
  * @return The episode; NULL with a pending error on failure.
  */
 
-static struct training_episode *load_verified(const char *path, const char *checksum_path)
+static TrainingEpisode *load_verified(const char *path, const char *checksum_path)
 {
 	struct sp_bytes *content = sp_fs_read_bytes(path);
 	char *expected;
@@ -560,38 +553,36 @@ static struct training_episode *load_verified(const char *path, const char *chec
 		return NULL;
 
 	if (strcmp(sp_sha256_hex_bytes(content->data, content->len), sp_strip(expected)) != 0)
-		return static_cast<struct training_episode*>(sp_raise(&TrainingStoreError, "training episode checksum mismatch"));
+		return static_cast<TrainingEpisode*>(sp_raise(&TrainingStoreError, "training episode checksum mismatch"));
 
 	raw = sp_json_loads((const char *)content->data);
 
 	if (sp_err())
 		return NULL;
 
-	return training_episode_from_val(raw);
+	return TrainingEpisode::from_val(raw);
 }
 
 /**
  * @brief Loads a sealed episode after verifying its checksum sidecar.
  *
- * @param self        Store.
  * @param episode_id  Identifier of the episode.
  * @return The episode; NULL with a pending error on failure.
  * @exception TrainingStoreError when the identifier is unsafe, the checksum
  *            disagrees, or the file is missing, unreadable or malformed.
  */
 
-struct training_episode *training_store_load_episode(struct training_store *self,
-						     const char *episode_id)
+TrainingEpisode *TrainingStore::load_episode(const char *episode_id)
 {
-	char *path = store_path(self->episodes, episode_id, ".json");
+	char *path = store_path(this->episodes, episode_id, ".json");
 	char *checksum_path;
-	struct training_episode *episode;
+	TrainingEpisode *episode;
 	char *message;
 
 	if (!path)
 		return NULL;
 
-	checksum_path = store_path(self->episodes, episode_id, ".sha256");
+	checksum_path = store_path(this->episodes, episode_id, ".sha256");
 
 	if (!checksum_path)
 		return NULL;
@@ -612,7 +603,7 @@ struct training_episode *training_store_load_episode(struct training_store *self
 	message = sp_strdup(sp_err_msg());
 	sp_err_clear();
 
-	return static_cast<struct training_episode*>(sp_raise(&TrainingStoreError, "could not load training episode: %s", message));
+	return static_cast<TrainingEpisode*>(sp_raise(&TrainingStoreError, "could not load training episode: %s", message));
 }
 
 /**
@@ -627,7 +618,7 @@ struct training_episode *training_store_load_episode(struct training_store *self
  * @exception OSError when the journal cannot be written.
  */
 
-static int append_entry(struct training_store *self, const char *episode_id, const char *name,
+static int append_entry(TrainingStore *self, const char *episode_id, const char *name,
 			sp_val *entry)
 {
 	char *at;
@@ -638,7 +629,7 @@ static int append_entry(struct training_store *self, const char *episode_id, con
 	if (!store_path(self->episodes, episode_id, ".json"))
 		return -1;
 
-	at = sp_datetime_now_iso(true, "seconds");
+	at = Datetime::now_iso(true, "seconds");
 
 	if (!at)
 		return -1;
@@ -669,11 +660,11 @@ static int append_entry(struct training_store *self, const char *episode_id, con
  * @exception OSError when the journal cannot be read.
  */
 
-static struct sp_vec *journal(struct training_store *self, const char *name)
+static Vec *journal(TrainingStore *self, const char *name)
 {
 	char *path = sp_path_div(self->manifests, name, NULL);
-	struct sp_vec *entries = sp_vec_new();
-	struct sp_strv *lines;
+	Vec *entries = Vec::create();
+	Strv *lines;
 	size_t i;
 
 	if (!sp_fs_exists(path))
@@ -696,7 +687,7 @@ static struct sp_vec *journal(struct training_store *self, const char *name)
 		}
 
 		if (spv_is_dict(item))
-			sp_vec_push(entries, item);
+			entries->push(item);
 	}
 
 	return entries;
@@ -708,7 +699,6 @@ static struct sp_vec *journal(struct training_store *self, const char *name)
  * Episodes are sealed by checksum, so a verdict given after the fact is kept
  * beside them in its own append-only journal.
  *
- * @param self        Store.
  * @param episode_id  Identifier of the episode.
  * @param verdict     "good" or "bad".
  * @return 0 on success, -1 with a pending error on failure.
@@ -716,14 +706,13 @@ static struct sp_vec *journal(struct training_store *self, const char *name)
  * @exception OSError when the journal cannot be written.
  */
 
-int training_store_record_verdict(struct training_store *self, const char *episode_id,
-				  const char *verdict)
+int TrainingStore::record_verdict(const char *episode_id, const char *verdict)
 {
 	if (!sp_streq(verdict, "good") && !sp_streq(verdict, "bad"))
 		return SP_RAISE_INT(&TrainingStoreError, "unknown verdict: %s",
 				    verdict ? verdict : "None");
 
-	return append_entry(self, episode_id, "operator-verdicts.jsonl",
+	return append_entry(this, episode_id, "operator-verdicts.jsonl",
 			    spv_dict_of("episode_id", spv_str(episode_id),
 					"verdict", spv_str(verdict), NULL));
 }
@@ -731,16 +720,15 @@ int training_store_record_verdict(struct training_store *self, const char *episo
 /**
  * @brief Gives the latest operator verdict on each episode that has one.
  *
- * @param self  Store.
  * @return Map from episode identifier to "good" or "bad" (values are
  *         const char *); NULL with a pending error on failure.
  * @exception OSError when the journal cannot be read.
  */
 
-struct sp_map *training_store_operator_verdicts(struct training_store *self)
+Map *TrainingStore::operator_verdicts()
 {
-	struct sp_map *verdicts = sp_map_new();
-	struct sp_vec *entries = journal(self, "operator-verdicts.jsonl");
+	Map *verdicts = Map::create();
+	Vec *entries = journal(this, "operator-verdicts.jsonl");
 	size_t i;
 
 	if (!entries)
@@ -751,7 +739,7 @@ struct sp_map *training_store_operator_verdicts(struct training_store *self)
 		const char *verdict = spv_get_str(item, "verdict");
 
 		if (sp_streq(verdict, "good") || sp_streq(verdict, "bad"))
-			sp_map_set(verdicts, spv_to_str(spv_get(item, "episode_id")),
+			verdicts->set(spv_to_str(spv_get(item, "episode_id")),
 				   (void *)verdict);
 	}
 
@@ -765,7 +753,6 @@ struct sp_map *training_store_operator_verdicts(struct training_store *self)
  * beside it, and the dataset builders turn the two into a target and a
  * preference pair over the same context.
  *
- * @param self        Store.
  * @param episode_id  Identifier of the episode.
  * @param text        Corrected answer; surrounding whitespace is dropped.
  * @return 0 on success, -1 with a pending error on failure.
@@ -774,8 +761,7 @@ struct sp_map *training_store_operator_verdicts(struct training_store *self)
  * @exception OSError when the journal cannot be written.
  */
 
-int training_store_record_correction(struct training_store *self, const char *episode_id,
-				     const char *text)
+int TrainingStore::record_correction(const char *episode_id, const char *text)
 {
 	char *stripped = sp_strip(text);
 
@@ -784,7 +770,7 @@ int training_store_record_correction(struct training_store *self, const char *ep
 				    "a correction is a non-empty answer of at most %d characters",
 				    TRAINING_STORE_MAX_CORRECTION_CHARS);
 
-	return append_entry(self, episode_id, "operator-corrections.jsonl",
+	return append_entry(this, episode_id, "operator-corrections.jsonl",
 			    spv_dict_of("episode_id", spv_str(episode_id),
 					"correction", spv_str(stripped), NULL));
 }
@@ -792,16 +778,15 @@ int training_store_record_correction(struct training_store *self, const char *ep
 /**
  * @brief Gives the latest operator correction of each episode that has one.
  *
- * @param self  Store.
  * @return Map from episode identifier to corrected answer (values are
  *         const char *); NULL with a pending error on failure.
  * @exception OSError when the journal cannot be read.
  */
 
-struct sp_map *training_store_operator_corrections(struct training_store *self)
+Map *TrainingStore::operator_corrections()
 {
-	struct sp_map *corrections = sp_map_new();
-	struct sp_vec *entries = journal(self, "operator-corrections.jsonl");
+	Map *corrections = Map::create();
+	Vec *entries = journal(this, "operator-corrections.jsonl");
 	size_t i;
 
 	if (!entries)
@@ -812,7 +797,7 @@ struct sp_map *training_store_operator_corrections(struct training_store *self)
 		const char *correction = spv_get_str(item, "correction");
 
 		if (correction && sp_strip(correction)[0])
-			sp_map_set(corrections, spv_to_str(spv_get(item, "episode_id")),
+			corrections->set(spv_to_str(spv_get(item, "episode_id")),
 				   (void *)correction);
 	}
 
@@ -824,15 +809,14 @@ struct sp_map *training_store_operator_corrections(struct training_store *self)
  *
  * NULL is also the answer when nothing matches: test sp_err() to tell.
  *
- * @param self        Store.
  * @param session_id  Session to restrict to; NULL for any.
  * @return The episode identifier, or NULL.
  * @exception OSError when the manifest cannot be read.
  */
 
-const char *training_store_latest_episode_id(struct training_store *self, const char *session_id)
+const char *TrainingStore::latest_episode_id(const char *session_id)
 {
-	struct sp_vec *entries = training_store_iterate_metadata(self, NULL);
+	Vec *entries = this->iterate_metadata(NULL);
 	size_t i;
 
 	if (!entries)
@@ -840,7 +824,7 @@ const char *training_store_latest_episode_id(struct training_store *self, const 
 
 	for (i = entries->len; i-- > 0;) {
 		const sp_val *item = static_cast<const sp_val*>(entries->items[i]);
-		struct training_episode *episode;
+		TrainingEpisode *episode;
 		const char *episode_id;
 		sp_val *value = NULL;
 
@@ -852,7 +836,7 @@ const char *training_store_latest_episode_id(struct training_store *self, const 
 		if (!session_id)
 			return episode_id;
 
-		episode = training_store_load_episode(self, episode_id);
+		episode = this->load_episode(episode_id);
 
 		if (!episode) {
 			if (!sp_err_is(&TrainingStoreError))
@@ -874,19 +858,17 @@ const char *training_store_latest_episode_id(struct training_store *self, const 
  *
  * A line torn by an interrupted append is skipped.
  *
- * @param self         Store.
  * @param eligibility  Keeps only the entries with this eligibility; NULL keeps all.
  * @return Vector of sp_val * dicts (episode_id, task_id, timestamp, checksum,
  *         eligibility); NULL with a pending error on failure.
  * @exception OSError when the manifest cannot be read.
  */
 
-struct sp_vec *training_store_iterate_metadata(struct training_store *self,
-					       const char *eligibility)
+Vec *TrainingStore::iterate_metadata(const char *eligibility)
 {
-	char *manifest = sp_path_div(self->manifests, "episodes.jsonl", NULL);
-	struct sp_vec *entries = sp_vec_new();
-	struct sp_strv *lines;
+	char *manifest = sp_path_div(this->manifests, "episodes.jsonl", NULL);
+	Vec *entries = Vec::create();
+	Strv *lines;
 	size_t i;
 
 	if (!sp_fs_exists(manifest))
@@ -922,7 +904,7 @@ struct sp_vec *training_store_iterate_metadata(struct training_store *self,
 				continue;
 		}
 
-		sp_vec_push(entries, item);
+		entries->push(item);
 	}
 
 	return entries;

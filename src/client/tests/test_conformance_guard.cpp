@@ -23,12 +23,12 @@ static sp_val *binding(void)
  * @return The ledger.
  */
 
-static struct clause_ledger *read_ledger(void)
+static ClauseLedger *read_ledger(void)
 {
-	struct clause_ledger *ledger = clause_ledger_new();
+	ClauseLedger *ledger = ClauseLedger::create();
 
-	sp_set_add(ledger->sections, "8.4.1.1");
-	sp_set_add(ledger->sections, "8.2");
+	Set::add(ledger->sections, "8.4.1.1");
+	Set::add(ledger->sections, "8.2");
 
 	return ledger;
 }
@@ -39,11 +39,11 @@ static struct clause_ledger *read_ledger(void)
 
 static void test_clauses_in(void)
 {
-	struct sp_strv *found = sp_set_sorted(conformance_guard_clauses_in(
-		"Rule 8.4.1.1-2 and §8.4 and Table 8.4.1-1, version 1.2, section 3.1"));
+	Strv *found = conformance_guard_clauses_in(
+		"Rule 8.4.1.1-2 and §8.4 and Table 8.4.1-1, version 1.2, section 3.1")->sorted();
 
 	SP_EXPECT_STR(sp_join(",", found), "3.1,8.4,8.4.1,8.4.1.1");
-	SP_EXPECT_INT(sp_set_len(conformance_guard_clauses_in(NULL)), 0);
+	SP_EXPECT_INT(Set::len(conformance_guard_clauses_in(NULL)), 0);
 }
 
 /**
@@ -52,7 +52,7 @@ static void test_clauses_in(void)
 
 static void test_bare_standard(void)
 {
-	struct sp_re *named = conformance_guard_bare_standard(binding());
+	Re *named = conformance_guard_bare_standard(binding());
 
 	SP_EXPECT(conformance_guard_names_standard_as_object(
 		"The code conforms to EXAMPLE-STD-1.0, see Rule 8.4.1.1-2.", named));
@@ -72,13 +72,13 @@ static void test_bare_standard(void)
 
 static void test_covers(void)
 {
-	struct clause_ledger *ledger = read_ledger();
+	ClauseLedger *ledger = read_ledger();
 
-	SP_EXPECT(clause_ledger_covers(ledger, "8.4.1"));
-	SP_EXPECT(clause_ledger_covers(ledger, "8.4.1.1"));
-	SP_EXPECT(!clause_ledger_covers(ledger, "8.4.1.1.2"));
-	SP_EXPECT(clause_ledger_covers(ledger, "8"));
-	SP_EXPECT(clause_ledger_knows_anything(ledger));
+	SP_EXPECT(ledger->covers("8.4.1"));
+	SP_EXPECT(ledger->covers("8.4.1.1"));
+	SP_EXPECT(!ledger->covers("8.4.1.1.2"));
+	SP_EXPECT(ledger->covers("8"));
+	SP_EXPECT(ledger->knows_anything());
 }
 
 /**
@@ -92,7 +92,7 @@ static void test_guard(void)
 			     "satisfied. It is not compliant overall. Everything handles correctly.";
 	struct conformance_guard_guard_result *result;
 	sp_val *found = conformance_guard_findings(answer, read_ledger(), binding());
-	struct sp_strv *replaced;
+	Strv *replaced;
 
 	SP_EXPECT_INT(spv_len(found), 3);
 	SP_EXPECT_STR(spv_get_str(spv_at(found, 0), "kind"), "UNSCOPED_VERDICT");
@@ -110,7 +110,7 @@ static void test_guard(void)
 		      "them. Rule 8.4.1.1-2 is satisfied: the encoder sets one bit.  It is not "
 		      "compliant overall.");
 
-	SP_EXPECT_STR(conformance_guard_sanitize("Fully compliant.\n\n\n\nok", clause_ledger_new(),
+	SP_EXPECT_STR(conformance_guard_sanitize("Fully compliant.\n\n\n\nok", ClauseLedger::create(),
 						 NULL, NULL, NULL, &replaced),
 		      "No compliance verdict is issued: no clause of the bound standard was read "
 		      "this turn.\n\nok");
@@ -128,13 +128,13 @@ static void test_guard(void)
 
 static void test_observe(void)
 {
-	struct clause_ledger *ledger = clause_ledger_new();
+	ClauseLedger *ledger = ClauseLedger::create();
 	sp_val *payload = sp_json_loads("{\"results\": [{\"section\": \" 7.2 \", \"text\": "
 					"\"see Rule 7.3.1-1\", \"heading_path\": [\"§5.5\", "
 					"\"x\"]}], \"section\": \"bad\"}");
 
-	SP_EXPECT(clause_ledger_observe(ledger, payload, "Section 6.1") == ledger);
-	SP_EXPECT_STR(sp_join(",", sp_set_sorted(ledger->sections)), "5.5,6.1,7.2,7.3.1");
+	SP_EXPECT(ledger->observe(payload, "Section 6.1") == ledger);
+	SP_EXPECT_STR(sp_join(",", ledger->sections->sorted()), "5.5,6.1,7.2,7.3.1");
 }
 
 /**

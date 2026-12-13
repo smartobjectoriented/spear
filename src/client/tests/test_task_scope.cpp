@@ -11,29 +11,29 @@
 
 static void test_scope(void)
 {
-	struct task_scope *s = task_scope_parse_scope(
+	TaskScope *s = TaskScope::parse_scope(
 		"{\"id\":\" t1 \",\"objective\":\"fix\",\"focus\":[\"src/\",\"README.md\"],"
 		"\"non_goals\":[\"docs\"]}", "/tmp");
-	struct scope_monitor *mon;
-	struct sp_strv *fresh;
+	ScopeMonitor *mon;
+	Strv *fresh;
 
 	SP_EXPECT_STR(s->scope_id, "t1");
-	SP_EXPECT_STR(sp_join("|", task_scope_outside_focus(s, sp_strv_of(
+	SP_EXPECT_STR(sp_join("|", s->outside_focus(Strv::of(
 				"src/a.c", "lib/b.c", "README.md", "/etc/x", "lib/b.c", "src",
 				NULL))),
 		      "lib/b.c");
-	SP_EXPECT(sp_startswith(task_scope_prompt_note(s),
+	SP_EXPECT(sp_startswith(s->prompt_note(),
 				"\n\n## Operator task focus (advisory, not access control)\n"
 				"Task: t1\nObjective: fix\nInitial focus: src/, README.md\n"
 				"Non-goals: docs\nExplore dependencies"));
-	mon = scope_monitor_new(s);
-	fresh = scope_monitor_observe(mon, sp_strv_of("lib/b.c", "x/y", NULL));
-	SP_EXPECT_STR(scope_monitor_diagnostic(mon, fresh),
+	mon = ScopeMonitor::create(s);
+	fresh = mon->observe(Strv::of("lib/b.c", "x/y", NULL));
+	SP_EXPECT_STR(mon->diagnostic(fresh),
 		      "Task focus review: observed project changes outside the initial focus: "
 		      "[\"lib/b.c\", \"x/y\"]. Check whether they are causally necessary for the "
 		      "objective. If so, continue and explain the extension; otherwise avoid "
 		      "further unrelated work and report the finding. No permission has changed.");
-	SP_EXPECT(scope_monitor_observe(mon, sp_strv_of("lib/b.c", NULL)) == NULL);
+	SP_EXPECT(mon->observe(Strv::of("lib/b.c", NULL)) == NULL);
 }
 
 /**
@@ -51,7 +51,7 @@ static void test_errors(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(bad); i++) {
-		SP_EXPECT(task_scope_parse_scope(bad[i][0], "/tmp") == NULL);
+		SP_EXPECT(TaskScope::parse_scope(bad[i][0], "/tmp") == NULL);
 		SP_EXPECT_STR(sp_err_msg(), bad[i][1]);
 		sp_err_clear();
 	}

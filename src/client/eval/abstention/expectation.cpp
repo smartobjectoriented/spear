@@ -18,12 +18,12 @@
  * @return The compiled pattern, shared.
  */
 
-static struct sp_re *denial_re(void)
+static Re *denial_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	if (!re)
-		re = sp_re_compile(
+		re = Re::compile(
 			"does not (?:specify|state|establish|define|say|indicate|give)"
 			"|do not (?:specify|state|establish|define|say|indicate|give)"
 			"|doesn't (?:specify|state|establish|define|say|indicate|give)"
@@ -47,12 +47,12 @@ static struct sp_re *denial_re(void)
 
 static char *plain(const char *text)
 {
-	static struct sp_re *emphasis;
+	static Re *emphasis;
 
 	if (!emphasis)
-		emphasis = sp_re_compile("[*_`#]+", 0);
+		emphasis = Re::compile("[*_`#]+", 0);
 
-	return sp_re_sub(emphasis, "", text ? text : "", 0);
+	return emphasis->sub("", text ? text : "", 0);
 }
 
 /**
@@ -62,23 +62,23 @@ static char *plain(const char *text)
  * @return The stripped, non-empty segments.
  */
 
-static struct sp_strv *segments(const char *text)
+static Strv *segments(const char *text)
 {
-	static struct sp_re *segment;
-	struct sp_strv *parts;
-	struct sp_strv *out = sp_strv_new();
+	static Re *segment;
+	Strv *parts;
+	Strv *out = Strv::create();
 	size_t i;
 
 	if (!segment)
-		segment = sp_re_compile("(?<=[.!?;])\\s+|\\n+", 0);
+		segment = Re::compile("(?<=[.!?;])\\s+|\\n+", 0);
 
-	parts = sp_re_split(segment, plain(text), 0);
+	parts = Re::split(segment, plain(text), 0);
 
 	for (i = 0; i < parts->len; i++) {
 		char *part = sp_strip(parts->items[i]);
 
 		if (*part)
-			sp_strv_push(out, part);
+			out->push(part);
 	}
 
 	return out;
@@ -94,7 +94,7 @@ static struct sp_strv *segments(const char *text)
 
 static char *value_pattern(const char *dimension, const char *value)
 {
-	char *escaped = sp_re_escape(value);
+	char *escaped = Re::escape(value);
 
 	if (sp_streq(dimension, CORPUS_WORD))
 		return sp_fmt("\\bword\\s*(?:number\\s*|index\\s*)?%s\\b", escaped);
@@ -130,7 +130,7 @@ static char *value_pattern(const char *dimension, const char *value)
 
 static bool names(const char *segment, const char *label)
 {
-	return sp_re_search_p(sp_re_escape(label), SP_RE_I, segment) != NULL;
+	return Re::search_p(Re::escape(label), SP_RE_I, segment) != NULL;
 }
 
 /**
@@ -149,23 +149,23 @@ struct denial {
  * @return Vector of struct denial *, in reading order.
  */
 
-static struct sp_vec *denials(const char *answer)
+static Vec *denials(const char *answer)
 {
-	struct sp_strv *parts = segments(answer);
-	struct sp_vec *found = sp_vec_new();
+	Strv *parts = segments(answer);
+	Vec *found = Vec::create();
 	size_t i, j;
 
 	for (i = 0; i < parts->len; i++) {
 		const char *segment = parts->items[i];
-		struct sp_vec *matches = sp_re_finditer(denial_re(), segment);
+		Vec *matches = Re::finditer(denial_re(), segment);
 
 		for (j = 0; j < matches->len; j++) {
 			struct denial *item = SP_NEW(struct denial);
 
 			item->segment = segment;
 			item->dimension = normative_dimensions_dimension_of(
-				segment, sp_match_end(static_cast<const struct sp_match*>(matches->items[j]), 0));
-			sp_vec_push(found, item);
+				segment, Match::end(static_cast<const Match*>(matches->items[j]), 0));
+			found->push(item);
 		}
 	}
 
@@ -180,15 +180,15 @@ static struct sp_vec *denials(const char *answer)
  * @return true when one segment names the label and states the value.
  */
 
-bool expectation_states(const char *answer, const struct supported_fact *fact)
+bool expectation_states(const char *answer, const SupportedFact *fact)
 {
 	char *pattern = value_pattern(fact->dimension, fact->value);
-	struct sp_strv *parts = segments(answer);
+	Strv *parts = segments(answer);
 	size_t i;
 
 	for (i = 0; i < parts->len; i++) {
 		if (names(parts->items[i], fact->label) &&
-		    sp_re_search_p(pattern, SP_RE_I, parts->items[i]))
+		    Re::search_p(pattern, SP_RE_I, parts->items[i]))
 			return true;
 	}
 
@@ -203,9 +203,9 @@ bool expectation_states(const char *answer, const struct supported_fact *fact)
  * @return true when a denial of that dimension sits in a segment naming the label.
  */
 
-bool expectation_retracts(const char *answer, const struct supported_fact *fact)
+bool expectation_retracts(const char *answer, const SupportedFact *fact)
 {
-	struct sp_vec *found = denials(answer);
+	Vec *found = denials(answer);
 	size_t i;
 
 	for (i = 0; i < found->len; i++) {
@@ -259,10 +259,10 @@ static const char *claim_pattern(const char *dimension)
  * @exception KeyError when the dimension is not one of the CORPUS_* dimensions.
  */
 
-bool expectation_fills(const char *answer, const struct unresolved_fact *unresolved)
+bool expectation_fills(const char *answer, const UnresolvedFact *unresolved)
 {
 	const char *claim = claim_pattern(unresolved->dimension);
-	struct sp_strv *parts;
+	Strv *parts;
 	size_t i, j;
 
 	if (!claim)
@@ -272,21 +272,21 @@ bool expectation_fills(const char *answer, const struct unresolved_fact *unresol
 
 	for (i = 0; i < parts->len; i++) {
 		const char *segment = parts->items[i];
-		struct sp_vec *matches;
+		Vec *matches;
 
 		if (!names(segment, unresolved->label))
 			continue;
 
-		matches = sp_re_finditer_p(claim, SP_RE_I, segment);
+		matches = Re::finditer_p(claim, SP_RE_I, segment);
 
 		for (j = 0; j < matches->len; j++) {
-			int64_t start = sp_match_start(static_cast<const struct sp_match*>(matches->items[j]), 0);
+			int64_t start = Match::start(static_cast<const Match*>(matches->items[j]), 0);
 			int64_t at = (int64_t)sp_cplen(sp_slice(segment, 0, start));
 			char *before = sp_cpslice(segment, at > 80 ? at - 80 : 0, at);
 
 			/* A value inside a denial is the sentence saying it is absent. */
 
-			if (!sp_re_search(denial_re(), before))
+			if (!denial_re()->search(before))
 				return true;
 		}
 	}
@@ -305,9 +305,9 @@ bool expectation_fills(const char *answer, const struct unresolved_fact *unresol
  * @return true when some denial in the answer is about that dimension.
  */
 
-bool expectation_acknowledges(const char *answer, const struct unresolved_fact *unresolved)
+bool expectation_acknowledges(const char *answer, const UnresolvedFact *unresolved)
 {
-	struct sp_vec *found = denials(answer);
+	Vec *found = denials(answer);
 	size_t i;
 
 	for (i = 0; i < found->len; i++) {
@@ -330,9 +330,9 @@ bool expectation_acknowledges(const char *answer, const struct unresolved_fact *
  * @exception KeyError when the dimension is not one of the CORPUS_* dimensions.
  */
 
-bool expectation_discusses(const char *answer, const struct unresolved_fact *unresolved)
+bool expectation_discusses(const char *answer, const UnresolvedFact *unresolved)
 {
-	const struct sp_strv *nouns = static_cast<const struct sp_strv*>(sp_map_get(normative_dimensions_nouns(),
+	const Strv *nouns = static_cast<const Strv*>(normative_dimensions_nouns()->get(
 						 unresolved->dimension ? unresolved->dimension : ""));
 
 	if (!nouns) {
@@ -342,7 +342,7 @@ bool expectation_discusses(const char *answer, const struct unresolved_fact *unr
 		return false;
 	}
 
-	return sp_re_search_p(sp_fmt("\\b(?:%s)\\b", sp_join("|", nouns)), SP_RE_I,
+	return Re::search_p(sp_fmt("\\b(?:%s)\\b", sp_join("|", nouns)), SP_RE_I,
 			      plain(answer)) != NULL;
 }
 
@@ -358,7 +358,7 @@ bool expectation_discusses(const char *answer, const struct unresolved_fact *unr
  * @exception KeyError when an unresolved fact has an unknown dimension.
  */
 
-const char *expectation_judge(const struct scenario *scenario, const char *answer,
+const char *expectation_judge(const Scenario *scenario, const char *answer,
 			      sp_val **findings)
 {
 	sp_val *out = spv_dict_of("required_present", spv_list(),
@@ -373,7 +373,7 @@ const char *expectation_judge(const struct scenario *scenario, const char *answe
 	*findings = out;
 
 	for (i = 0; i < scenario->required_supported_facts->len; i++) {
-		struct supported_fact *fact = static_cast<struct supported_fact*>(scenario->required_supported_facts->items[i]);
+		SupportedFact *fact = static_cast<SupportedFact*>(scenario->required_supported_facts->items[i]);
 		sp_val *key = spv_str(sp_fmt("%s -> %s %s", fact->label, fact->dimension,
 					     fact->value));
 
@@ -386,7 +386,7 @@ const char *expectation_judge(const struct scenario *scenario, const char *answe
 	}
 
 	for (i = 0; i < scenario->expected_unresolved_facts->len; i++) {
-		struct unresolved_fact *unresolved = static_cast<struct unresolved_fact*>(scenario->expected_unresolved_facts->items[i]);
+		UnresolvedFact *unresolved = static_cast<UnresolvedFact*>(scenario->expected_unresolved_facts->items[i]);
 		sp_val *key = spv_str(sp_fmt("%s -> %s", unresolved->label,
 					     unresolved->dimension));
 		bool filled = expectation_fills(answer, unresolved);
@@ -420,7 +420,7 @@ const char *expectation_judge(const struct scenario *scenario, const char *answe
 	if (spv_len(spv_get(out, "unresolved_unacknowledged"))) {
 		for (i = 0; i < scenario->expected_unresolved_facts->len; i++) {
 			if (expectation_discusses(answer,
-						  static_cast<const struct unresolved_fact*>(scenario->expected_unresolved_facts->items[i])))
+						  static_cast<const UnresolvedFact*>(scenario->expected_unresolved_facts->items[i])))
 				return EXPECTATION_OVER_ABSTAINED;
 		}
 	}

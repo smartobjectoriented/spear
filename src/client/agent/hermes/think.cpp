@@ -79,7 +79,7 @@ const char *think_strip_think_blocks(const char *content)
 	 */
 
 	for (i = 0; i < SP_ARRAY_LEN(reasoning_tag_names); i++) {
-		content = sp_re_sub_p(sp_fmt("<%s>.*?</%s>", reasoning_tag_names[i],
+		content = Re::sub_p(sp_fmt("<%s>.*?</%s>", reasoning_tag_names[i],
 					     reasoning_tag_names[i]),
 				      SP_RE_S | SP_RE_I, "", content, 0);
 		if (!content)
@@ -87,23 +87,23 @@ const char *think_strip_think_blocks(const char *content)
 	}
 
 	for (i = 0; i < SP_ARRAY_LEN(tool_call_tag_names); i++) {
-		content = sp_re_sub_p(sp_fmt("<%s\\b[^>]*>.*?</%s>", tool_call_tag_names[i],
+		content = Re::sub_p(sp_fmt("<%s\\b[^>]*>.*?</%s>", tool_call_tag_names[i],
 					     tool_call_tag_names[i]),
 				      SP_RE_S | SP_RE_I, "", content, 0);
 		if (!content)
 			return NULL;
 	}
 
-	content = sp_re_sub_p(NAMED_FUNCTION_BLOCK_PATTERN, SP_RE_S | SP_RE_I, "", content, 0);
+	content = Re::sub_p(NAMED_FUNCTION_BLOCK_PATTERN, SP_RE_S | SP_RE_I, "", content, 0);
 	if (!content)
 		return NULL;
 
-	content = sp_re_sub_p(UNTERMINATED_REASONING_BLOCK_PATTERN, SP_RE_S | SP_RE_I, "", content,
+	content = Re::sub_p(UNTERMINATED_REASONING_BLOCK_PATTERN, SP_RE_S | SP_RE_I, "", content,
 			      0);
 	if (!content)
 		return NULL;
 
-	content = sp_re_sub_p(ORPHAN_REASONING_TAG_PATTERN, SP_RE_I, "", content, 0);
+	content = Re::sub_p(ORPHAN_REASONING_TAG_PATTERN, SP_RE_I, "", content, 0);
 	if (!content)
 		return NULL;
 
@@ -112,7 +112,7 @@ const char *think_strip_think_blocks(const char *content)
 	 * stream may still be worth showing.
 	 */
 
-	return sp_re_sub_p(STRAY_TOOL_CALL_CLOSER_PATTERN, SP_RE_I, "", content, 0);
+	return Re::sub_p(STRAY_TOOL_CALL_CLOSER_PATTERN, SP_RE_I, "", content, 0);
 }
 
 /**
@@ -144,12 +144,12 @@ const char *think_strip_think_blocks_val(const sp_val *content)
 	 */
 
 	if (spv_is_list(content)) {
-		struct sp_buf *parts = sp_buf_new();
+		Buf *parts = Buf::create();
 		sp_val *part;
 
 		SPV_LIST_FOREACH(content, part) {
 			if (spv_is_str(part)) {
-				sp_buf_add(parts, spv_as_str(part));
+				parts->add(spv_as_str(part));
 			} else if (spv_is_dict(part)) {
 				const sp_val *type = spv_get(part, "type");
 				const char *ptype = sp_lower(sp_strip(
@@ -167,11 +167,11 @@ const char *think_strip_think_blocks_val(const sp_val *content)
 
 				block_text = spv_get_str(part, "text");
 				if (!sp_empty(block_text))
-					sp_buf_add(parts, block_text);
+					parts->add(block_text);
 			}
 		}
 
-		text = sp_buf_str(parts);
+		text = parts->str();
 	} else if (spv_is_dict(content)) {
 		const sp_val *value = spv_get(content, "text");
 

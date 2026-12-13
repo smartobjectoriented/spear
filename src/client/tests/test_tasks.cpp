@@ -28,16 +28,16 @@ static void test_fragments(void)
 
 static void test_table(void)
 {
-	const struct sp_vec *all = tasks_tasks();
-	const struct benchmark_task *task;
+	const Vec *all = tasks_tasks();
+	const BenchmarkTask *task;
 
 	SP_EXPECT_INT((int64_t)all->len, 23);
-	SP_EXPECT_STR(((const struct benchmark_task *)all->items[0])->task_id, "control-symbol");
-	SP_EXPECT_STR(((const struct benchmark_task *)all->items[1])->task_id, "control-edit");
-	SP_EXPECT_STR(((const struct benchmark_task *)all->items[2])->task_id, "control-test");
+	SP_EXPECT_STR(((const BenchmarkTask *)all->items[0])->task_id, "control-symbol");
+	SP_EXPECT_STR(((const BenchmarkTask *)all->items[1])->task_id, "control-edit");
+	SP_EXPECT_STR(((const BenchmarkTask *)all->items[2])->task_id, "control-test");
 
-	task = static_cast<const struct benchmark_task*>(tasks_get_tasks(sp_strv_of("control-edit", NULL))->items[0]);
-	SP_EXPECT_STR(sp_join(",", benchmark_task_oracles(task)),
+	task = static_cast<const BenchmarkTask*>(tasks_get_tasks(Strv::of("control-edit", NULL))->items[0]);
+	SP_EXPECT_STR(sp_join(",", task->oracles()),
 		      "expected,acceptance,agent_verification");
 	SP_EXPECT_INT((int64_t)strlen(tasks_fixture_version(task)), 16);
 }
@@ -74,16 +74,16 @@ static void test_test_case(void)
 	struct sp_proc_result *result;
 
 	sp_fs_write_text(source, tasks_test_case("", "test_one", "\tCHECK(1 + 1 == 2);\n"));
-	result = sp_proc_run(sp_strv_of("cc", "-o", binary, source, NULL), &opts);
+	result = sp_proc_run(Strv::of("cc", "-o", binary, source, NULL), &opts);
 	SP_EXPECT_INT(result->returncode, 0);
-	result = sp_proc_run(sp_strv_of(binary, NULL), &opts);
+	result = sp_proc_run(Strv::of(binary, NULL), &opts);
 	SP_EXPECT_INT(result->returncode, 0);
 	SP_EXPECT_STR(result->out, "OK\n");
 
 	sp_fs_write_text(source, tasks_test_case("", "test_one", "\tCHECK(1 + 1 == 3);\n"));
-	result = sp_proc_run(sp_strv_of("cc", "-o", binary, source, NULL), &opts);
+	result = sp_proc_run(Strv::of("cc", "-o", binary, source, NULL), &opts);
 	SP_EXPECT_INT(result->returncode, 0);
-	result = sp_proc_run(sp_strv_of(binary, NULL), &opts);
+	result = sp_proc_run(Strv::of(binary, NULL), &opts);
 	SP_EXPECT(result->returncode != 0);
 	SP_EXPECT(sp_contains(result->err, "check failed: 1 + 1 == 3"));
 	sp_fs_rmtree(directory, true);

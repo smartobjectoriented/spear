@@ -59,12 +59,12 @@ struct openai_wiring {
  * @return The set "127.0.0.1", "::1", "localhost".
  */
 
-const struct sp_set *local_supervisor_review_local_hosts(void)
+const Set *local_supervisor_review_local_hosts(void)
 {
-	static struct sp_set *hosts;
+	static Set *hosts;
 
 	if (!hosts)
-		hosts = sp_set_of("127.0.0.1", "::1", "localhost", NULL);
+		hosts = Set::of("127.0.0.1", "::1", "localhost", NULL);
 
 	return hosts;
 }
@@ -75,12 +75,12 @@ const struct sp_set *local_supervisor_review_local_hosts(void)
  * @return "pass", "fail", "ambiguous", in that order.
  */
 
-const struct sp_strv *local_supervisor_review_verdicts(void)
+const Strv *local_supervisor_review_verdicts(void)
 {
-	static struct sp_strv *verdicts;
+	static Strv *verdicts;
 
 	if (!verdicts)
-		verdicts = sp_strv_of("pass", "fail", "ambiguous", NULL);
+		verdicts = Strv::of("pass", "fail", "ambiguous", NULL);
 
 	return verdicts;
 }
@@ -91,12 +91,12 @@ const struct sp_strv *local_supervisor_review_verdicts(void)
  * @return "retry", "stop", in that order.
  */
 
-const struct sp_strv *local_supervisor_review_repair_actions(void)
+const Strv *local_supervisor_review_repair_actions(void)
 {
-	static struct sp_strv *actions;
+	static Strv *actions;
 
 	if (!actions)
-		actions = sp_strv_of("retry", "stop", NULL);
+		actions = Strv::of("retry", "stop", NULL);
 
 	return actions;
 }
@@ -108,12 +108,12 @@ const struct sp_strv *local_supervisor_review_repair_actions(void)
  * @return The literal.
  */
 
-static char *tuple_repr(const struct sp_strv *items)
+static char *tuple_repr(const Strv *items)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 
 	for (size_t i = 0; i < items->len; i++)
-		sp_strv_push(parts, sp_repr(items->items[i]));
+		parts->push(sp_repr(items->items[i]));
 
 	return sp_cat("(", sp_join(", ", parts), ")", NULL);
 }
@@ -168,7 +168,7 @@ static int resolve_timeout(const sp_val *given, double *out)
 
 const char *local_supervisor_review_validate_endpoint(const char *api_base, const char *model)
 {
-	struct sp_url *parsed;
+	Url *parsed;
 	const char *host;
 	char *base;
 
@@ -178,7 +178,7 @@ const char *local_supervisor_review_validate_endpoint(const char *api_base, cons
 		return static_cast<const char*>(sp_raise(&ReviewConfigError, "no review endpoint: set SPEAR_API_BASE or "
 				"--api-base to the local OpenAI-compatible endpoint"));
 
-	parsed = sp_url_split(base);
+	parsed = Url::split(base);
 
 	if (!parsed) {
 		if (!sp_err_is(&ValueError))
@@ -194,9 +194,9 @@ const char *local_supervisor_review_validate_endpoint(const char *api_base, cons
 		return static_cast<const char*>(sp_raise(&ReviewConfigError, "the review endpoint must be http(s), not %s",
 				sp_repr(parsed->scheme)));
 
-	host = sp_lower(sp_or(sp_url_hostname(parsed), ""));
+	host = sp_lower(sp_or(parsed->hostname(), ""));
 
-	if (!sp_set_has(local_supervisor_review_local_hosts(), host))
+	if (!Set::has(local_supervisor_review_local_hosts(), host))
 		return static_cast<const char*>(sp_raise(&ReviewConfigError,
 				"the review endpoint %s is not this machine: the local reviewer "
 				"never falls back to a remote endpoint", sp_repr(host)));
@@ -311,22 +311,22 @@ static const sp_val *calls_of(const sp_val *evidence)
 
 char *local_supervisor_review_evidence_text(const sp_val *evidence)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	const sp_val *calls = calls_of(evidence);
 
-	sp_strv_push(parts, get_text(evidence, "console", spv_str("")));
+	parts->push(get_text(evidence, "console", spv_str("")));
 
 	for (size_t i = 0; i < spv_len(calls); i++) {
 		const sp_val *call = spv_at(calls, (int64_t)i);
 
-		sp_strv_push(parts, sp_fmt("%s: %s", spv_to_str(spv_get(call, "tool")),
+		parts->push(sp_fmt("%s: %s", spv_to_str(spv_get(call, "tool")),
 					   spv_to_str(spv_get(call, "status"))));
 
 		if (spv_truthy(spv_get(call, "result")))
-			sp_strv_push(parts, spv_to_str(spv_get(call, "result")));
+			parts->push(spv_to_str(spv_get(call, "result")));
 	}
 
-	sp_strv_push(parts, get_text(evidence, "assistant_text", spv_str("")));
+	parts->push(get_text(evidence, "assistant_text", spv_str("")));
 
 	return sp_join("\n", parts);
 }
@@ -359,7 +359,7 @@ static char *accepts_json(const sp_val *item)
  * @return The joined prompt, cut from the front when over the bound.
  */
 
-static char *bound_prompt(const struct sp_strv *lines)
+static char *bound_prompt(const Strv *lines)
 {
 	char *prompt = sp_join("\n", lines);
 	int64_t limit = LOCAL_SUPERVISOR_REVIEW_MAX_PROMPT_CHARS;
@@ -385,9 +385,9 @@ static char *bound_prompt(const struct sp_strv *lines)
 char *local_supervisor_review_build_prompt(const sp_val *item, const sp_val *evidence)
 {
 	const sp_val *calls = calls_of(evidence);
-	struct sp_strv *lines;
+	Strv *lines;
 
-	lines = sp_strv_of("You are a careful, conservative acceptance reviewer for one",
+	lines = Strv::of("You are a careful, conservative acceptance reviewer for one",
 			   "finished work turn of a supervised session. Judge the work",
 			   "item below ONLY against the evidence recorded for THIS turn.",
 			   "",
@@ -397,44 +397,44 @@ char *local_supervisor_review_build_prompt(const sp_val *item, const sp_val *evi
 			   "the plan and may not suggest commands.",
 			   "", NULL);
 
-	sp_strv_push(lines, "=== EVIDENCE (this turn only) ===");
-	sp_strv_push(lines, sp_fmt("console slice (complete=%s, truncated=%s):",
+	lines->push("=== EVIDENCE (this turn only) ===");
+	lines->push(sp_fmt("console slice (complete=%s, truncated=%s):",
 				   get_text(evidence, "complete", spv_bool(false)),
 				   get_text(evidence, "truncated", spv_bool(false))));
-	sp_strv_push(lines, clip(spv_has(evidence, "console") ? spv_get(evidence, "console")
+	lines->push(clip(spv_has(evidence, "console") ? spv_get(evidence, "console")
 					: spv_str(""),
 				 LOCAL_SUPERVISOR_REVIEW_MAX_PROMPT_CHARS / 2));
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "recorded tool calls (index, tool, status, and the result the");
-	sp_strv_push(lines, "runtime recorded -- cut results are labelled):");
+	lines->push("");
+	lines->push("recorded tool calls (index, tool, status, and the result the");
+	lines->push("runtime recorded -- cut results are labelled):");
 
 	if (spv_len(calls)) {
 		for (size_t i = 0; i < spv_len(calls); i++) {
 			const sp_val *call = spv_at(calls, (int64_t)i);
 
-			sp_strv_push(lines, sp_fmt("  - [%s] %s: %s",
+			lines->push(sp_fmt("  - [%s] %s: %s",
 						   spv_to_str(spv_get(call, "index")),
 						   spv_to_str(spv_get(call, "tool")),
 						   spv_to_str(spv_get(call, "status"))));
 
 			if (spv_truthy(spv_get(call, "result")))
-				sp_strv_push(lines, sp_cat("      result: ",
+				lines->push(sp_cat("      result: ",
 							   clip(spv_get(call, "result"),
 								LOCAL_SUPERVISOR_REVIEW_RESULT_CHARS),
 							   NULL));
 		}
 	} else {
-		sp_strv_push(lines, "  (none recorded)");
+		lines->push("  (none recorded)");
 	}
 
 	if (spv_truthy(spv_get(evidence, "assistant_text"))) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, "the worker's own final text from this turn's audit");
-		sp_strv_push(lines, "(a claim, not proof):");
-		sp_strv_push(lines, clip(spv_get(evidence, "assistant_text"), 4000));
+		lines->push("");
+		lines->push("the worker's own final text from this turn's audit");
+		lines->push("(a claim, not proof):");
+		lines->push(clip(spv_get(evidence, "assistant_text"), 4000));
 	}
 
-	sp_strv_extend(lines, sp_strv_of(
+	lines->extend(Strv::of(
 		"", "=== WORK ITEM (the operator's authorized objective) ===",
 		"objective:",
 		clip(spv_has(item, "message") ? spv_get(item, "message") : spv_str(""), 4000),
@@ -480,15 +480,15 @@ char *local_supervisor_review_build_prompt(const sp_val *item, const sp_val *evi
 
 static sp_val *decode_answer(const char *text, const char *who)
 {
-	struct sp_match *fenced;
+	Match *fenced;
 	char *body = sp_strip(sp_or(text, ""));
 	sp_val *decoded;
 	ssize_t start, end;
 
-	fenced = sp_re_search_p("```(?:json)?\\s*(\\{.*?\\})\\s*```", SP_RE_S, body);
+	fenced = Re::search_p("```(?:json)?\\s*(\\{.*?\\})\\s*```", SP_RE_S, body);
 
 	if (fenced)
-		body = sp_strdup(sp_match_group(fenced, 1));
+		body = sp_strdup(Match::group(fenced, 1));
 
 	decoded = sp_json_loads(body);
 
@@ -543,10 +543,10 @@ static sp_val *decode_answer(const char *text, const char *who)
  * @return The citations.
  */
 
-static struct sp_strv *read_citations(const sp_val *raw)
+static Strv *read_citations(const sp_val *raw)
 {
-	struct sp_strv *kept = sp_strv_new();
-	struct sp_strv *found = sp_strv_new();
+	Strv *kept = Strv::create();
+	Strv *found = Strv::create();
 
 	for (size_t i = 0; spv_is_list(raw) && i < spv_len(raw); i++) {
 		const sp_val *entry = spv_at(raw, (int64_t)i);
@@ -555,13 +555,13 @@ static struct sp_strv *read_citations(const sp_val *raw)
 			continue;
 
 		if (kept->len < LOCAL_SUPERVISOR_REVIEW_MAX_CITATIONS)
-			sp_strv_push(kept, sp_cpslice(spv_to_str(entry), 0,
+			kept->push(sp_cpslice(spv_to_str(entry), 0,
 						      LOCAL_SUPERVISOR_REVIEW_MAX_CITATION_CHARS));
 	}
 
 	for (size_t i = 0; i < kept->len; i++)
 		if (*sp_strip(kept->items[i]))
-			sp_strv_push(found, kept->items[i]);
+			found->push(kept->items[i]);
 
 	return found;
 }
@@ -580,10 +580,10 @@ static struct sp_strv *read_citations(const sp_val *raw)
  */
 
 sp_val *local_supervisor_review_parse_verdict(const char *text,
-					      const struct sp_strv *recorded_tools)
+					      const Strv *recorded_tools)
 {
-	const struct sp_strv *verdicts = local_supervisor_review_verdicts();
-	struct sp_strv *citations;
+	const Strv *verdicts = local_supervisor_review_verdicts();
+	Strv *citations;
 	const sp_val *value;
 	sp_val *verdict;
 	char *rationale;
@@ -598,7 +598,7 @@ sp_val *local_supervisor_review_parse_verdict(const char *text,
 	rationale = clip(spv_has(verdict, "rationale") ? spv_get(verdict, "rationale")
 			 : spv_str(""), LOCAL_SUPERVISOR_REVIEW_MAX_RATIONALE_CHARS);
 
-	if (!spv_is_str(value) || !sp_strv_contains(verdicts, spv_as_str(value)))
+	if (!spv_is_str(value) || !verdicts->contains(spv_as_str(value)))
 		return spv_dict_of("verdict", spv_str("ambiguous"), "reviewer", spv_str("model"),
 				   "rationale", spv_str(rationale),
 				   "reason", spv_str(sp_fmt("verdict %s is not one of %s",
@@ -615,7 +615,7 @@ sp_val *local_supervisor_review_parse_verdict(const char *text,
 				   NULL);
 
 	for (size_t i = 0; i < citations->len; i++)
-		if (!recorded_tools || !sp_strv_contains(recorded_tools, citations->items[i]))
+		if (!recorded_tools || !recorded_tools->contains(citations->items[i]))
 			invented = true;
 
 	if (sp_streq(spv_as_str(value), "pass") && invented) {
@@ -652,12 +652,12 @@ sp_val *local_supervisor_review_parse_verdict(const char *text,
 static int http_opener(void *ctx, const struct local_supervisor_review_request *request,
 		       double timeout, int64_t *status, struct sp_bytes *body)
 {
-	struct sp_http_req *req = sp_http_req_new(request->method, request->url);
-	struct sp_strv *names = spv_keys(request->headers);
-	struct sp_http_resp *resp;
+	HttpReq *req = HttpReq::create(request->method, request->url);
+	Strv *names = spv_keys(request->headers);
+	HttpResp *resp;
 
 	for (size_t i = 0; i < names->len; i++)
-		sp_http_req_header(req, names->items[i],
+		req->header(names->items[i],
 				   spv_str_or(spv_get(request->headers, names->items[i]), ""));
 
 	req->body = request->body;
@@ -822,16 +822,16 @@ static int chat_completion(const char *url, const char *model, const char *promp
  * @return The text of every truthy "tool" of its calls.
  */
 
-static struct sp_strv *recorded_of(const sp_val *evidence)
+static Strv *recorded_of(const sp_val *evidence)
 {
-	struct sp_strv *recorded = sp_strv_new();
+	Strv *recorded = Strv::create();
 	const sp_val *calls = calls_of(evidence);
 
 	for (size_t i = 0; i < spv_len(calls); i++) {
 		const sp_val *tool = spv_get(spv_at(calls, (int64_t)i), "tool");
 
 		if (spv_truthy(tool))
-			sp_strv_push(recorded, spv_to_str(tool));
+			recorded->push(spv_to_str(tool));
 	}
 
 	return recorded;
@@ -1008,7 +1008,7 @@ static sp_val *responses_request(const struct openai_wiring *wiring, const char 
 
 static char *extract_output_text(const sp_val *reply)
 {
-	struct sp_strv *chunks = sp_strv_new();
+	Strv *chunks = Strv::create();
 	const sp_val *status, *output;
 	char *text;
 
@@ -1040,7 +1040,7 @@ static char *extract_output_text(const sp_val *reply)
 
 			if (spv_is_dict(content) && spv_is_str(type) &&
 			    sp_streq(spv_as_str(type), "output_text"))
-				sp_strv_push(chunks, text_of(spv_get(content, "text")));
+				chunks->push(text_of(spv_get(content, "text")));
 		}
 	}
 
@@ -1195,7 +1195,7 @@ char *local_supervisor_review_redact_secrets(const char *text)
 	char *value = sp_strdup(sp_or(text, ""));
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(patterns); i++)
-		value = sp_re_sub_p(patterns[i], i == 1 ? SP_RE_I : 0, "[redacted]", value, 0);
+		value = Re::sub_p(patterns[i], i == 1 ? SP_RE_I : 0, "[redacted]", value, 0);
 
 	return value;
 }
@@ -1233,9 +1233,9 @@ char *local_supervisor_review_build_repair_prompt(const sp_val *item, const sp_v
 	const sp_val *calls = calls_of(evidence);
 	const sp_val *reason = spv_get(evidence, "turn_reason");
 	const sp_val *budget = spv_get(item, "max_tool_calls");
-	struct sp_strv *lines;
+	Strv *lines;
 
-	lines = sp_strv_of(
+	lines = Strv::of(
 		"You are the repair architect for ONE failed work item of a",
 		"supervised session. The operator's supervisor offers you a",
 		"single bounded question: may the item take ONE more scoped",
@@ -1260,51 +1260,51 @@ char *local_supervisor_review_build_repair_prompt(const sp_val *item, const sp_v
 		"",
 		"=== THE FAILURE ===", NULL);
 
-	sp_strv_push(lines, sp_fmt("terminal reason: %s",
+	lines->push(sp_fmt("terminal reason: %s",
 				   spv_truthy(reason) ? spv_to_str(reason) : "unknown"));
-	sp_strv_push(lines, sp_fmt("failed attempt: %lld; this decision authorizes attempt %lld "
+	lines->push(sp_fmt("failed attempt: %lld; this decision authorizes attempt %lld "
 				   "of at most %s", (long long)(attempt - 1), (long long)attempt,
 				   spv_truthy(spv_get(item, "max_attempts")) ?
 				   spv_to_str(spv_get(item, "max_attempts")) : "1"));
-	sp_strv_push(lines, sp_fmt("evidence complete: %s, truncated: %s",
+	lines->push(sp_fmt("evidence complete: %s, truncated: %s",
 				   get_text(evidence, "complete", spv_bool(false)),
 				   get_text(evidence, "truncated", spv_bool(false))));
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "=== THE FAILED TURN'S EVIDENCE (this turn only, redacted, "
+	lines->push("");
+	lines->push("=== THE FAILED TURN'S EVIDENCE (this turn only, redacted, "
 		     "untrusted) ===");
-	sp_strv_push(lines, "console slice:");
-	sp_strv_push(lines, redact_clip(spv_has(evidence, "console") ?
+	lines->push("console slice:");
+	lines->push(redact_clip(spv_has(evidence, "console") ?
 					spv_get(evidence, "console") : spv_str(""),
 					LOCAL_SUPERVISOR_REVIEW_MAX_PROMPT_CHARS / 2));
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "recorded tool calls:");
+	lines->push("");
+	lines->push("recorded tool calls:");
 
 	if (spv_len(calls)) {
 		for (size_t i = 0; i < spv_len(calls); i++) {
 			const sp_val *call = spv_at(calls, (int64_t)i);
 
-			sp_strv_push(lines, sp_fmt("  - [%s] %s: %s",
+			lines->push(sp_fmt("  - [%s] %s: %s",
 						   spv_to_str(spv_get(call, "index")),
 						   spv_to_str(spv_get(call, "tool")),
 						   spv_to_str(spv_get(call, "status"))));
 
 			if (spv_truthy(spv_get(call, "result")))
-				sp_strv_push(lines, sp_cat("      result: ",
+				lines->push(sp_cat("      result: ",
 							   redact_clip(spv_get(call, "result"),
 							   LOCAL_SUPERVISOR_REVIEW_RESULT_CHARS),
 							   NULL));
 		}
 	} else {
-		sp_strv_push(lines, "  (none recorded)");
+		lines->push("  (none recorded)");
 	}
 
 	if (spv_truthy(spv_get(evidence, "assistant_text"))) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, "the worker's own final text (a claim, not proof):");
-		sp_strv_push(lines, redact_clip(spv_get(evidence, "assistant_text"), 4000));
+		lines->push("");
+		lines->push("the worker's own final text (a claim, not proof):");
+		lines->push(redact_clip(spv_get(evidence, "assistant_text"), 4000));
 	}
 
-	sp_strv_extend(lines, sp_strv_of(
+	lines->extend(Strv::of(
 		"", "=== THE WORK ITEM (unchanged; the retry is bounded TO it) ===",
 		"objective:",
 		clip(spv_has(item, "message") ? spv_get(item, "message") : spv_str(""), 4000),

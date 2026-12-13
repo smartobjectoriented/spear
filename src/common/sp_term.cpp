@@ -257,7 +257,7 @@ static size_t osc_len(const char *s)
 
 char *sp_term_strip_sgr(const char *s)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	size_t n;
 
 	for (s = sp_or(s, ""); *s; s += n) {
@@ -266,11 +266,11 @@ char *sp_term_strip_sgr(const char *s)
 		if (n)
 			continue;
 
-		sp_buf_addc(out, *s);
+		out->addc(*s);
 		n = 1;
 	}
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }
 
 /**
@@ -297,7 +297,7 @@ size_t sp_term_vlen(const char *s)
 
 char *sp_term_strip_ansi(const char *s)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	size_t n;
 
 	for (s = sp_or(s, ""); *s; s += n) {
@@ -312,10 +312,10 @@ char *sp_term_strip_ansi(const char *s)
 		n = 1;
 
 		if (*s != '\001' && *s != '\002')
-			sp_buf_addc(out, *s);
+			out->addc(*s);
 	}
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }
 
 /**
@@ -397,7 +397,7 @@ size_t sp_term_width(const char *s)
 
 char *sp_term_prompt_escape(const char *prompt)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	bool ignored = false;
 	const char *s;
 	size_t n;
@@ -409,9 +409,9 @@ char *sp_term_prompt_escape(const char *prompt)
 			n = osc_len(s);
 
 		if (n) {
-			sp_buf_addc(out, '\001');
-			sp_buf_addn(out, s, n);
-			sp_buf_addc(out, '\002');
+			out->addc('\001');
+			out->addn(s, n);
+			out->addc('\002');
 			continue;
 		}
 
@@ -420,11 +420,11 @@ char *sp_term_prompt_escape(const char *prompt)
 		else if (*s == '\002')
 			ignored = false;
 
-		sp_buf_addc(out, *s);
+		out->addc(*s);
 		n = 1;
 	}
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }
 
 /**
@@ -928,7 +928,7 @@ static size_t utf8_decode(const unsigned char *buf, size_t len, uint32_t *cp)
  * @param param  The parameter: 1 plus shift (1), alt (2) and ctrl (4).
  */
 
-static void key_modifiers(struct sp_term_key *key, int param)
+static void key_modifiers(TermKey *key, int param)
 {
 	if (param < 2)
 		return;
@@ -1032,7 +1032,7 @@ static enum sp_term_key_code letter_key(char final)
  * @return The bytes taken; 0 when the sequence is not complete yet.
  */
 
-static size_t decode_csi(const char *buf, size_t len, bool final, struct sp_term_key *key)
+static size_t decode_csi(const char *buf, size_t len, bool final, TermKey *key)
 {
 	int params[2] = { 0, 0 };
 	size_t i = 2, n = 0;
@@ -1082,7 +1082,7 @@ static size_t decode_csi(const char *buf, size_t len, bool final, struct sp_term
  * @return The bytes taken; 0 when more are needed.
  */
 
-static size_t decode_key(const char *buf, size_t len, bool final, struct sp_term_key *key)
+static size_t decode_key(const char *buf, size_t len, bool final, TermKey *key)
 {
 	unsigned char b = (unsigned char)buf[0];
 	size_t n;
@@ -1171,7 +1171,7 @@ static size_t decode_key(const char *buf, size_t len, bool final, struct sp_term
  * @return The bytes the key took; 0 when more bytes are needed to tell.
  */
 
-size_t sp_term_key_decode(const char *buf, size_t len, bool final, struct sp_term_key *key)
+size_t TermKey::decode(const char *buf, size_t len, bool final, TermKey *key)
 {
 	size_t n, kept;
 
@@ -1203,7 +1203,7 @@ size_t sp_term_key_decode(const char *buf, size_t len, bool final, struct sp_ter
  * @exception OSError when reading fails.
  */
 
-int sp_term_read_key(int fd, double timeout, struct sp_term_key *key)
+int sp_term_read_key(int fd, double timeout, TermKey *key)
 {
 	char buf[sizeof(key->seq) - 1];
 	size_t len = 0;
@@ -1230,7 +1230,7 @@ int sp_term_read_key(int fd, double timeout, struct sp_term_key *key)
 
 		len++;
 
-		if (sp_term_key_decode(buf, len, false, key))
+		if (TermKey::decode(buf, len, false, key))
 			return 1;
 
 		if (len == sizeof(buf))
@@ -1245,7 +1245,7 @@ int sp_term_read_key(int fd, double timeout, struct sp_term_key *key)
 			break;
 	}
 
-	sp_term_key_decode(buf, len, true, key);
+	TermKey::decode(buf, len, true, key);
 
 	return 1;
 }
@@ -1253,11 +1253,10 @@ int sp_term_read_key(int fd, double timeout, struct sp_term_key *key)
 /**
  * @brief Names a key: "up", "f5", "ctrl+c", "alt+x", "shift+tab", "é".
  *
- * @param key  Decoded key.
  * @return Modifiers in the order ctrl, alt, shift, then the key.
  */
 
-char *sp_term_key_name(const struct sp_term_key *key)
+char *TermKey::name() const
 {
 	static const char *const names[] = {
 		"none", /* SP_TERM_KEY_NONE */
@@ -1285,25 +1284,25 @@ char *sp_term_key_name(const struct sp_term_key *key)
 static_assert(SP_TERM_KEY_ENTER == 2 && SP_TERM_KEY_PASTE_START == 28 &&
 	      SP_TERM_KEY_UNKNOWN == 30,
 	      "the table follows the order of its enum");
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 
-	if (key->ctrl)
-		sp_buf_add(out, "ctrl+");
+	if (this->ctrl)
+		out->add("ctrl+");
 
-	if (key->alt)
-		sp_buf_add(out, "alt+");
+	if (this->alt)
+		out->add("alt+");
 
-	if (key->shift)
-		sp_buf_add(out, "shift+");
+	if (this->shift)
+		out->add("shift+");
 
-	if (key->code == SP_TERM_KEY_CHAR)
-		sp_buf_addcp(out, key->cp);
-	else if (key->code >= SP_TERM_KEY_F1 && key->code <= SP_TERM_KEY_F12)
-		sp_buf_addf(out, "f%d", (int)(key->code - SP_TERM_KEY_F1) + 1);
+	if (this->code == SP_TERM_KEY_CHAR)
+		out->addcp(this->cp);
+	else if (this->code >= SP_TERM_KEY_F1 && this->code <= SP_TERM_KEY_F12)
+		out->addf("f%d", (int)(this->code - SP_TERM_KEY_F1) + 1);
 	else
-		sp_buf_add(out, names[key->code]);
+		out->add(names[this->code]);
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }
 
 static pthread_mutex_t term_mutex;
@@ -1605,19 +1604,6 @@ void sp_term_bracketed_paste(int fd, bool on)
 	fd_write(fd, on ? SP_TERM_PASTE_ON : SP_TERM_PASTE_OFF);
 }
 
-/** A thread that repaints the status line at a fixed pace. */
-
-struct sp_term_ticker {
-	pthread_mutex_t lock;
-	pthread_cond_t cond;
-	bool stop;
-	bool done;
-	double interval;
-	sp_term_frame_fn frame;
-	void *ctx;
-	unsigned long thread;
-};
-
 /**
  * @brief Converts a delay into the absolute time a condition wait takes.
  *
@@ -1646,7 +1632,7 @@ static void deadline_in(double seconds, struct timespec *out)
 
 static void *ticker_run(void *arg)
 {
-	struct sp_term_ticker *ticker = static_cast<sp_term_ticker*>(arg);
+	TermTicker *ticker = static_cast<TermTicker*>(arg);
 	struct timespec until;
 	int64_t tick = 0;
 
@@ -1689,9 +1675,9 @@ static void *ticker_run(void *arg)
  * @exception RuntimeError when the thread cannot be created.
  */
 
-struct sp_term_ticker *sp_term_ticker_start(double interval, sp_term_frame_fn frame, void *ctx)
+TermTicker *TermTicker::start(double interval, sp_term_frame_fn frame, void *ctx)
 {
-	struct sp_term_ticker *ticker = SP_NEW(struct sp_term_ticker);
+	TermTicker *ticker = SP_NEW(TermTicker);
 	pthread_condattr_t attr;
 
 	pthread_mutex_init(&ticker->lock, NULL);
@@ -1704,7 +1690,7 @@ struct sp_term_ticker *sp_term_ticker_start(double interval, sp_term_frame_fn fr
 	ticker->ctx = ctx;
 
 	if (sp_thread_create(&ticker->thread, ticker_run, ticker) != 0)
-		return static_cast<sp_term_ticker*>(sp_raise(&RuntimeError, "can't start new thread"));
+		return static_cast<TermTicker*>(sp_raise(&RuntimeError, "can't start new thread"));
 
 	return ticker;
 }
@@ -1721,7 +1707,7 @@ struct sp_term_ticker *sp_term_ticker_start(double interval, sp_term_frame_fn fr
  *                 by itself.
  */
 
-void sp_term_ticker_stop(struct sp_term_ticker *ticker, double timeout)
+void TermTicker::get_stop(TermTicker *ticker, double timeout)
 {
 	struct timespec until;
 	bool done;
@@ -1752,15 +1738,6 @@ void sp_term_ticker_stop(struct sp_term_ticker *ticker, double timeout)
 		sp_thread_detach(ticker->thread);
 }
 
-/** An animated glyph and a label on the status line. */
-
-struct sp_term_spinner {
-	struct sp_term_ticker *ticker; /**< NULL when standard output is not a terminal. */
-	pthread_mutex_t lock;
-	const char *label;
-	double started;
-};
-
 /**
  * @brief Text of one spinner frame: the glyph in the accent colour, the label.
  *
@@ -1771,7 +1748,7 @@ struct sp_term_spinner {
 
 static char *spinner_frame(void *ctx, int64_t tick)
 {
-	struct sp_term_spinner *spinner = static_cast<sp_term_spinner*>(ctx);
+	TermSpinner *spinner = static_cast<TermSpinner*>(ctx);
 	int64_t count = (int64_t)sp_cplen(SP_TERM_SPINNER_FRAMES), at = tick % count;
 	const char *label;
 
@@ -1793,16 +1770,16 @@ static char *spinner_frame(void *ctx, int64_t tick)
  * @return The spinner, never NULL.
  */
 
-struct sp_term_spinner *sp_term_spinner_start(const char *label)
+TermSpinner *TermSpinner::start(const char *label)
 {
-	struct sp_term_spinner *spinner = SP_NEW(struct sp_term_spinner);
+	TermSpinner *spinner = SP_NEW(TermSpinner);
 
 	pthread_mutex_init(&spinner->lock, NULL);
 	spinner->label = sp_strdup(sp_or(label, ""));
 	spinner->started = mono_now();
 
 	if (sp_term_isatty(STDOUT_FILENO)) {
-		spinner->ticker = sp_term_ticker_start(SP_TERM_SPINNER_INTERVAL, spinner_frame,
+		spinner->ticker = TermTicker::start(SP_TERM_SPINNER_INTERVAL, spinner_frame,
 						       spinner);
 
 		if (!spinner->ticker)
@@ -1819,7 +1796,7 @@ struct sp_term_spinner *sp_term_spinner_start(const char *label)
  * @param label    New text, shown from the next frame.
  */
 
-void sp_term_spinner_update(struct sp_term_spinner *spinner, const char *label)
+void TermSpinner::update(TermSpinner *spinner, const char *label)
 {
 	if (!spinner)
 		return;
@@ -1836,7 +1813,7 @@ void sp_term_spinner_update(struct sp_term_spinner *spinner, const char *label)
  * @return Elapsed wall time.
  */
 
-double sp_term_spinner_elapsed(const struct sp_term_spinner *spinner)
+double TermSpinner::elapsed(const TermSpinner *spinner)
 {
 	return spinner ? mono_now() - spinner->started : 0.0;
 }
@@ -1848,12 +1825,12 @@ double sp_term_spinner_elapsed(const struct sp_term_spinner *spinner)
  * @param final_text  Left on the status line; NULL erases the line.
  */
 
-void sp_term_spinner_stop(struct sp_term_spinner *spinner, const char *final_text)
+void TermSpinner::stop(TermSpinner *spinner, const char *final_text)
 {
 	if (!spinner || !spinner->ticker)
 		return;
 
-	sp_term_ticker_stop(spinner->ticker, 1.0);
+	TermTicker::get_stop(spinner->ticker, 1.0);
 	spinner->ticker = NULL;
 
 	if (final_text)
@@ -1895,7 +1872,7 @@ static int stdin_getc(void)
 
 static char *stdin_line(void)
 {
-	struct sp_buf *line = sp_buf_new();
+	Buf *line = Buf::create();
 
 	for (;;) {
 		int c = stdin_getc();
@@ -1917,19 +1894,19 @@ static char *stdin_line(void)
 		}
 
 		if (c)
-			sp_buf_addc(line, (char)c);
+			line->addc((char)c);
 
 		if (c == '\n')
 			break;
 	}
 
-	return sp_strdup(sp_buf_str(line));
+	return sp_strdup(line->str());
 }
 
 /** History, completion and the line being edited, kept between lines. */
 
 static struct {
-	struct sp_strv *history;        /**< Entries, oldest first. */
+	Strv *history;        /**< Entries, oldest first. */
 	int64_t history_length;         /**< Entries kept in the file, negative for all. */
 	bool history_length_set;
 	const char *exit_path;          /**< History file written at exit, or NULL. */
@@ -1946,10 +1923,10 @@ static struct {
  * @return The entries, oldest first.
  */
 
-static struct sp_strv *history_entries(void)
+static Strv *history_entries(void)
 {
 	if (!editor.history)
-		editor.history = sp_strv_new();
+		editor.history = Strv::create();
 
 	return editor.history;
 }
@@ -1962,7 +1939,7 @@ static struct sp_strv *history_entries(void)
 
 void sp_term_history_add(const char *line)
 {
-	sp_strv_push(history_entries(), sp_strdup(sp_or(line, "")));
+	history_entries()->push(sp_strdup(sp_or(line, "")));
 
 }
 
@@ -1972,7 +1949,7 @@ void sp_term_history_add(const char *line)
 
 void sp_term_history_clear(void)
 {
-	sp_strv_clear(history_entries());
+	history_entries()->clear();
 }
 
 /**
@@ -1995,7 +1972,7 @@ int64_t sp_term_history_length(void)
 
 const char *sp_term_history_item(int64_t index)
 {
-	struct sp_strv *list = history_entries();
+	Strv *list = history_entries();
 
 	if (index < 1 || index > (int64_t)list->len)
 		return NULL;
@@ -2034,7 +2011,7 @@ int sp_term_history_remove(int64_t pos)
 	if (history_check(pos) < 0)
 		return -1;
 
-	sp_strv_pop(history_entries(), pos);
+	history_entries()->pop(pos);
 
 	return 0;
 }
@@ -2155,7 +2132,7 @@ int sp_term_history_read(const char *path)
 
 int sp_term_history_write(const char *path)
 {
-	struct sp_strv *lines = sp_split(sp_join("\n", history_entries()), "\n");
+	Strv *lines = sp_split(sp_join("\n", history_entries()), "\n");
 	const char *target = history_path(path);
 	char *tmp = sp_fmt("%s-%ld.tmp", target, (long)getpid());
 	int64_t keep = sp_term_history_get_length();
@@ -2164,7 +2141,7 @@ int sp_term_history_write(const char *path)
 	int fd, err = 0;
 
 	if (!history_entries()->len)
-		lines = sp_strv_new();
+		lines = Strv::create();
 
 	if (keep >= 0 && (int64_t)lines->len > keep)
 		first = lines->len - (size_t)keep;
@@ -2292,14 +2269,14 @@ static void tty_write(const char *s, size_t len)
 
 static char *edit_text(const struct line_edit *le, size_t start, size_t end)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	char bytes[4];
 	size_t i;
 
 	for (i = start; i < end; i++)
-		sp_buf_addn(out, bytes, sp_utf8_encode(le->cps[i], bytes));
+		out->addn(bytes, sp_utf8_encode(le->cps[i], bytes));
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }
 
 /**
@@ -2406,7 +2383,7 @@ static size_t word_end(const struct line_edit *le, size_t pos)
 
 static void edit_render(struct line_edit *le)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	int cols = 80, row, col, cur_row = 0, cur_col = 0;
 	char bytes[4];
 	size_t i;
@@ -2417,10 +2394,10 @@ static void edit_render(struct line_edit *le)
 	}
 
 	if (le->cursor_row)
-		sp_buf_addf(out, "\033[%dA", le->cursor_row);
+		out->addf("\033[%dA", le->cursor_row);
 
-	sp_buf_add(out, "\r\033[0m\033[J");
-	sp_buf_add(out, le->prompt);
+	out->add("\r\033[0m\033[J");
+	out->add(le->prompt);
 	row = le->prompt_width / cols;
 	col = le->prompt_width % cols;
 
@@ -2439,7 +2416,7 @@ static void edit_render(struct line_edit *le)
 		cp = le->cps[i];
 
 		if (cp == '\n') {
-			sp_buf_add(out, "\n");
+			out->add("\n");
 			row++;
 			col = 0;
 			continue;
@@ -2460,11 +2437,11 @@ static void edit_render(struct line_edit *le)
 		}
 
 		if (cp == '\t')
-			sp_buf_addf(out, "%*s", w, "");
+			out->addf("%*s", w, "");
 		else if (cp < 0x20 || cp == 0x7f)
-			sp_buf_addf(out, "^%c", cp == 0x7f ? '?' : (char)(cp + '@'));
+			out->addf("^%c", cp == 0x7f ? '?' : (char)(cp + '@'));
 		else
-			sp_buf_addn(out, bytes, sp_utf8_encode(cp, bytes));
+			out->addn(bytes, sp_utf8_encode(cp, bytes));
 
 		col += w;
 	}
@@ -2472,22 +2449,22 @@ static void edit_render(struct line_edit *le)
 	/* A full last row leaves the terminal waiting to wrap: wrap now. */
 
 	if (col >= cols) {
-		sp_buf_add(out, "\r\n");
+		out->add("\r\n");
 		row++;
 		col = 0;
 	}
 
 	if (row > cur_row)
-		sp_buf_addf(out, "\033[%dA", row - cur_row);
+		out->addf("\033[%dA", row - cur_row);
 
-	sp_buf_add(out, "\r");
+	out->add("\r");
 
 	if (cur_col)
-		sp_buf_addf(out, "\033[%dC", cur_col);
+		out->addf("\033[%dC", cur_col);
 
 	le->cursor_row = cur_row;
 	le->end_row = row;
-	tty_write(sp_buf_str(out), out->len);
+	tty_write(out->str(), out->len);
 }
 
 /**
@@ -2529,7 +2506,7 @@ static void edit_leave(struct line_edit *le, const char *mark)
 
 static void edit_browse(struct line_edit *le, int delta)
 {
-	struct sp_strv *list = history_entries();
+	Strv *list = history_entries();
 	size_t next;
 
 	if (le->browsing > list->len)
@@ -2553,7 +2530,7 @@ static void edit_browse(struct line_edit *le, int delta)
  * @return The prefix.
  */
 
-static char *common_prefix(const struct sp_strv *candidates)
+static char *common_prefix(const Strv *candidates)
 {
 	const char *first = candidates->items[0];
 	size_t n = strlen(first), i, j;
@@ -2584,10 +2561,10 @@ static char *common_prefix(const struct sp_strv *candidates)
 
 static void edit_complete(struct line_edit *le)
 {
-	struct sp_strv *candidates = sp_strv_new();
+	Strv *candidates = Strv::create();
 	size_t start = le->pos;
 	const char *candidate, *word;
-	struct sp_buf *out;
+	Buf *out;
 	char *replacement;
 	int state;
 
@@ -2604,7 +2581,7 @@ static void edit_complete(struct line_edit *le)
 		if (!candidate)
 			break;
 
-		sp_strv_push(candidates, sp_strdup(candidate));
+		candidates->push(sp_strdup(candidate));
 	}
 
 	sp_err_clear();
@@ -2630,13 +2607,13 @@ static void edit_complete(struct line_edit *le)
 
 	/* Below the text, then a new prompt under the list. */
 
-	out = sp_buf_new();
+	out = Buf::create();
 
 	if (le->end_row > le->cursor_row)
-		sp_buf_addf(out, "\033[%dB", le->end_row - le->cursor_row);
+		out->addf("\033[%dB", le->end_row - le->cursor_row);
 
-	sp_buf_addf(out, "\r\n%s\r\n", sp_join("  ", candidates));
-	tty_write(sp_buf_str(out), out->len);
+	out->addf("\r\n%s\r\n", sp_join("  ", candidates));
+	tty_write(out->str(), out->len);
 	le->cursor_row = 0;
 }
 
@@ -2649,7 +2626,7 @@ static void edit_complete(struct line_edit *le)
  *         EOFError or KeyboardInterrupt.
  */
 
-static int edit_key(struct line_edit *le, const struct sp_term_key *key)
+static int edit_key(struct line_edit *le, const TermKey *key)
 {
 	uint32_t c = key->ctrl && key->code == SP_TERM_KEY_CHAR ? key->cp : 0;
 
@@ -2781,7 +2758,7 @@ static char *edit_line(const char *prompt)
 	static bool restore_registered;
 	struct line_edit le = { 0 };
 	struct termios saved, raw;
-	struct sp_term_key key;
+	TermKey key;
 	struct sp_err_state *failure;
 	char *line = NULL;
 	int done = 0;
@@ -2869,7 +2846,7 @@ static char *prompt_unmark(const char *prompt)
 static char *piped_line(void)
 {
 	char *line = stdin_line(), *before, *rest;
-	struct sp_strv *parts;
+	Strv *parts;
 
 	if (!line)
 		return NULL;
@@ -2882,7 +2859,7 @@ static char *piped_line(void)
 	if (!sp_partition(line, SP_TERM_PASTE_START, &before, &rest))
 		return line;
 
-	parts = sp_strv_of(sp_cat(before, rest, NULL), NULL);
+	parts = Strv::of(sp_cat(before, rest, NULL), NULL);
 
 	while (!sp_contains(parts->items[parts->len - 1], SP_TERM_PASTE_END)) {
 		char *next = stdin_line();
@@ -2893,7 +2870,7 @@ static char *piped_line(void)
 		if (!*next)
 			break;
 
-		sp_strv_push(parts, sp_rstrip_chars(next, "\n"));
+		parts->push(sp_rstrip_chars(next, "\n"));
 	}
 
 	return sp_replace(sp_join("\n", parts), SP_TERM_PASTE_END, "");
@@ -2922,7 +2899,7 @@ static char *piped_line(void)
 char *sp_term_input(const char *prompt)
 {
 	char *line;
-	struct sp_strv *list;
+	Strv *list;
 
 	prompt = sp_or(prompt, "");
 	fflush(stderr);
@@ -3012,7 +2989,7 @@ int64_t sp_term_get_endidx(void)
 
 static char *fd_line(int fd)
 {
-	struct sp_buf *line = sp_buf_new();
+	Buf *line = Buf::create();
 
 	for (;;) {
 		char byte;
@@ -3025,13 +3002,13 @@ static char *fd_line(int fd)
 			break;
 
 		if (byte)
-			sp_buf_addc(line, byte);
+			line->addc(byte);
 
 		if (byte == '\n')
 			break;
 	}
 
-	return sp_strdup(sp_buf_str(line));
+	return sp_strdup(line->str());
 }
 
 /**

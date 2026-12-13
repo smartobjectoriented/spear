@@ -34,7 +34,7 @@ static void test_render(void)
 				       "\"started\": \"2026-01-01T00:00:00\", \"cwd\": \"/w\", "
 				       "\"messages_sent\": 2}");
 	sp_val *counts = sp_json_loads("{\"ok\": 3, \"error\": 1, \"denied\": 1}");
-	struct sp_strv *lines = bridge_stats_render(record, true, 5, counts);
+	Strv *lines = bridge_stats_render(record, true, 5, counts);
 
 	SP_EXPECT_STR(sp_join("|", lines),
 		      "session   s1|state     exited (0)|started   2026-01-01T00:00:00|elapsed   "

@@ -23,17 +23,17 @@
  * @exception OSError when the store cannot be listed.
  */
 
-struct sp_vec *stage_standards_documents(const char *root)
+Vec *stage_standards_documents(const char *root)
 {
-	struct sp_strv *manifests = sp_fs_glob(root, "*/*/manifest.json");
-	struct sp_vec *found;
+	Strv *manifests = sp_fs_glob(root, "*/*/manifest.json");
+	Vec *found;
 	size_t i;
 
 	if (!manifests)
 		return NULL;
 
 	sp_path_sort(manifests);
-	found = sp_vec_new();
+	found = Vec::create();
 
 	for (i = 0; i < manifests->len; i++) {
 		struct stage_standards_document *doc;
@@ -50,7 +50,7 @@ struct sp_vec *stage_standards_documents(const char *root)
 		doc = SP_NEW(struct stage_standards_document);
 		doc->path = sp_path_parent(manifests->items[i]);
 		doc->body = body;
-		sp_vec_push(found, doc);
+		found->push(doc);
 	}
 
 	return found;
@@ -102,11 +102,11 @@ static char *bound_name(const sp_val *item)
  * @exception OSError when the staged binding cannot be written.
  */
 
-static int stage_binding(const char *store, const char *out, const struct sp_strv *taken)
+static int stage_binding(const char *store, const char *out, const Strv *taken)
 {
 	char *binding = sp_path_div(store, ".active-binding.json", NULL);
 	sp_val *document, *active, *companions, *item, *kept, *value;
-	struct sp_buf *line;
+	Buf *line;
 	const char *key;
 	char *text, *bound;
 
@@ -127,7 +127,7 @@ static int stage_binding(const char *store, const char *out, const struct sp_str
 
 	bound = bound_name(active);
 
-	if (!sp_strv_contains(taken, bound)) {
+	if (!taken->contains(bound)) {
 		if (spv_truthy(active))
 			printf("   standards binding dropped (%s is not in this image) \xe2\x80\x94 the "
 			       "container opens unbound\n", bound);
@@ -139,7 +139,7 @@ static int stage_binding(const char *store, const char *out, const struct sp_str
 
 	SPV_LIST_FOREACH(spv_truthy(spv_get(document, "companions")) ?
 			 spv_get(document, "companions") : spv_list(), item) {
-		if (sp_strv_contains(taken, bound_name(item)))
+		if (taken->contains(bound_name(item)))
 			spv_append(companions, item);
 	}
 
@@ -164,14 +164,14 @@ static int stage_binding(const char *store, const char *out, const struct sp_str
 	if (!text || sp_fs_write_text(sp_path_div(out, ".active-binding.json", NULL), text))
 		return -1;
 
-	line = sp_buf_new();
-	sp_buf_addf(line, "   standards bound on open: %s", bound);
+	line = Buf::create();
+	line->addf("   standards bound on open: %s", bound);
 
 	SPV_LIST_FOREACH(companions, item)
-		sp_buf_addf(line, " + %s %s", field(item, "standard_id", "None"),
+		line->addf(" + %s %s", field(item, "standard_id", "None"),
 			    field(item, "revision", "None"));
 
-	printf("%s\n", sp_buf_str(line));
+	printf("%s\n", line->str());
 
 	return 0;
 }
@@ -186,29 +186,29 @@ static int stage_binding(const char *store, const char *out, const struct sp_str
 
 int stage_standards_main(int argc, char **argv)
 {
-	struct sp_args *ap = sp_args_new(NULL);
+	Args *ap = Args::create(NULL);
 	struct sp_copytree_opts copy = { .symlinks = true };
-	struct sp_strv *taken = sp_strv_new(), *taken_origin = sp_strv_new();
-	struct sp_strv *left = sp_strv_new(), *left_origin = sp_strv_new();
-	struct sp_strv *licensed = sp_strv_new();
+	Strv *taken = Strv::create(), *taken_origin = Strv::create();
+	Strv *left = Strv::create(), *left_origin = Strv::create();
+	Strv *licensed = Strv::create();
 	const char *store, *out, *profile;
-	struct sp_vec *docs;
+	Vec *docs;
 	sp_val *args;
 	size_t i;
 
-	sp_args_add(ap, "--profile", SP_TEMP(struct sp_args_opt, {
-		    .choices = sp_args_choices("public", "reds", "private", NULL),
+	ap->add("--profile", SP_TEMP(struct sp_args_opt, {
+		    .choices = Args::choices("public", "reds", "private", NULL),
 		    .required = true }));
-	sp_args_add(ap, "--store", SP_TEMP(struct sp_args_opt, {
+	ap->add("--store", SP_TEMP(struct sp_args_opt, {
 		    .help = "the normative store (default: $SPEAR_STATE_DIR/standards)" }));
-	sp_args_add(ap, "out", SP_TEMP(struct sp_args_opt, {
+	ap->add("out", SP_TEMP(struct sp_args_opt, {
 		    .help = "directory to stage into (emptied first)" }));
-	args = sp_args_parse_argv(ap, argc, argv);
+	args = ap->parse_argv(argc, argv);
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	profile = sp_args_get_str(args, "profile");
-	store = sp_args_get_str(args, "store");
+	profile = Args::get_str(args, "profile");
+	store = Args::get_str(args, "store");
 
 	if (sp_empty(store))
 		store = sp_path_join(sp_env_get("SPEAR_STATE_DIR",
@@ -216,7 +216,7 @@ int stage_standards_main(int argc, char **argv)
 				     "standards", NULL);
 
 	store = sp_path_pure(store);
-	out = sp_path_pure(sp_args_get_str(args, "out"));
+	out = sp_path_pure(Args::get_str(args, "out"));
 
 	if (sp_fs_exists(out) && sp_fs_rmtree(out, false))
 		goto fail;
@@ -234,7 +234,7 @@ int stage_standards_main(int argc, char **argv)
 	if (!docs)
 		goto fail;
 
-	copy.ignore = sp_strv_of("verified.json", NULL);
+	copy.ignore = Strv::of("verified.json", NULL);
 
 	for (i = 0; i < docs->len; i++) {
 		const struct stage_standards_document *doc = static_cast<const struct stage_standards_document*>(docs->items[i]);
@@ -254,8 +254,8 @@ int stage_standards_main(int argc, char **argv)
 		 */
 
 		if (!sp_streq(profile, "private") && !(is_str && sp_streq(origin, PUBLIC))) {
-			sp_strv_push(left, name);
-			sp_strv_push(left_origin, origin);
+			left->push(name);
+			left_origin->push(origin);
 			continue;
 		}
 
@@ -268,21 +268,21 @@ int stage_standards_main(int argc, char **argv)
 		if (!rel || !sp_fs_copytree(doc->path, sp_path_div(out, rel, NULL), &copy))
 			goto fail;
 
-		sp_strv_push(taken, name);
-		sp_strv_push(taken_origin, origin);
+		taken->push(name);
+		taken_origin->push(origin);
 
 		if (is_str && sp_streq(origin, LICENSED)) {
 			char *pdf = sp_path_div(out, rel, "source", NULL);
-			struct sp_strv *kept = sp_strv_new();
+			Strv *kept = Strv::create();
 
-			sp_strv_push(licensed, name);
+			licensed->push(name);
 
 			if (spv_truthy(spv_get(doc->body, "raw_pdf_retained")) && sp_fs_is_dir(pdf)) {
-				struct sp_strv *found = sp_fs_glob(pdf, "*.pdf");
+				Strv *found = sp_fs_glob(pdf, "*.pdf");
 				size_t j;
 
 				for (j = 0; found && j < found->len; j++)
-					sp_strv_push(kept, sp_path_name(found->items[j]));
+					kept->push(sp_path_name(found->items[j]));
 			}
 
 			if (kept->len)

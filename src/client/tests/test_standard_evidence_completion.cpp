@@ -43,16 +43,16 @@ static sp_val *units(void)
  * @return The pairs joined by ",".
  */
 
-static char *neighbours(const struct completion *c, const char *source_id)
+static char *neighbours(const Completion *c, const char *source_id)
 {
-	struct sp_vec *edges = relation_graph_neighbours(c->graph, source_id);
-	struct sp_strv *parts = sp_strv_new();
+	Vec *edges = c->graph->neighbours(source_id);
+	Strv *parts = Strv::create();
 	size_t i;
 
 	for (i = 0; i < edges->len; i++) {
 		const struct relation_graph_neighbour *edge = static_cast<const struct relation_graph_neighbour*>(edges->items[i]);
 
-		sp_strv_push(parts, sp_fmt("%s:%s", edge->relation, edge->target));
+		parts->push(sp_fmt("%s:%s", edge->relation, edge->target));
 	}
 
 	return sp_join(",", parts);
@@ -64,13 +64,13 @@ static char *neighbours(const struct completion *c, const char *source_id)
 
 static void test_bm25(void)
 {
-	struct bm25 *b = bm25_new(sp_strv_of("the cat sat", "the dog", "cat cat", NULL));
+	Bm25 *b = Bm25::create(Strv::of("the cat sat", "the dog", "cat cat", NULL));
 
-	SP_EXPECT(fabs(bm25_score(b, sp_strv_of("cat", "the", NULL), 0) - 0.8329178239797846) <
+	SP_EXPECT(fabs(b->score(Strv::of("cat", "the", NULL), 0) - 0.8329178239797846) <
 		  1e-15);
-	SP_EXPECT(fabs(bm25_score(b, sp_strv_of("cat", NULL), 2) - 0.7037487496727591) < 1e-15);
+	SP_EXPECT(fabs(b->score(Strv::of("cat", NULL), 2) - 0.7037487496727591) < 1e-15);
 	SP_EXPECT(fabs(b->average - 2.3333333333333335) < 1e-15);
-	bm25_score(b, sp_strv_of("cat", NULL), 7);
+	b->score(Strv::of("cat", NULL), 7);
 	SP_EXPECT(sp_err_is(&IndexError));
 	sp_err_clear();
 }
@@ -81,7 +81,7 @@ static void test_bm25(void)
 
 static void test_completion(void)
 {
-	struct completion *c = completion_new(units());
+	Completion *c = Completion::create(units());
 	sp_val *found;
 
 	SP_EXPECT(c != NULL);
@@ -90,13 +90,13 @@ static void test_completion(void)
 	SP_EXPECT_STR(neighbours(c, "std-b"), "EXPLICIT_REFERENCE:std-a");
 	SP_EXPECT_STR(neighbours(c, "std-x"), "");
 
-	found = completion_candidates(c, "AckV flag sender", sp_strv_of("std-b", NULL));
+	found = c->candidates("AckV flag sender", Strv::of("std-b", NULL));
 	SP_EXPECT_INT(spv_len(found), 1);
 	SP_EXPECT_STR(spv_get_str(spv_at(found, 0), "relation"), "EXPLICIT_REFERENCE");
 	SP_EXPECT_STR(spv_get_str(spv_at(found, 0), "reached_from"), "std-b");
 	SP_EXPECT(fabs(spv_get_float(spv_at(found, 0), "score", 0) - 1.74047705035402) < 1e-12);
 
-	found = completion_complete(c, "AckV flag", sp_strv_of("std-a", NULL), 2);
+	found = c->complete("AckV flag", Strv::of("std-a", NULL), 2);
 	SP_EXPECT_STR(sp_json_dumps(found),
 		      "[{\"source_id\": \"std-a\", \"role\": \"PRIMARY\", \"relation\": null}, "
 		      "{\"source_id\": \"std-c\", \"role\": \"COMPANION\", \"relation\": "
@@ -114,11 +114,11 @@ static void test_completion(void)
 
 static void test_structural_context(void)
 {
-	struct completion *c = completion_new(units());
+	Completion *c = Completion::create(units());
 
-	SP_EXPECT(fabs(completion_score(c, sp_strv_of("ackv", NULL), "std-e") -
+	SP_EXPECT(fabs(c->score(Strv::of("ackv", NULL), "std-e") -
 		       0.7617001984175223) < 1e-12);
-	SP_EXPECT(completion_score(c, sp_strv_of("ackv", NULL), "std-d") == 0.0);
+	SP_EXPECT(c->score(Strv::of("ackv", NULL), "std-d") == 0.0);
 }
 
 /**

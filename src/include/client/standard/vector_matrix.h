@@ -13,6 +13,8 @@
 
 #include <common/sp.h>
 
+class VectorMatrix;
+
 /** Element type of the matrices this harness writes: little-endian float32. */
 
 #define VECTOR_MATRIX_FLOAT32 "<f4"
@@ -25,7 +27,8 @@
  * only when descr is VECTOR_MATRIX_FLOAT32 and ndim is 2.
  */
 
-struct vector_matrix {
+class VectorMatrix {
+public:
 	const float *data;	/**< rows * dimension values in row order, inside the mapping */
 	size_t rows;		/**< first axis; 0 when the file declares no axis */
 	size_t dimension;	/**< second axis; 0 when the file declares fewer than two */
@@ -35,23 +38,37 @@ struct vector_matrix {
 	bool fortran_order;	/**< true when the file stores its values column first */
 	void *map;		/**< the mapping, released when the matrix is collected */
 	size_t map_len;		/**< bytes mapped */
+
+	/**
+	 * @brief Maps an array file read-only and reads its header.
+	 *
+	 * The values are not read: the file must only be long enough to hold what
+	 * its header declares.
+	 *
+	 * @param path  File to map.
+	 * @return The matrix; NULL with a pending error on failure.
+	 * @exception FileNotFoundError when the file does not exist.
+	 * @exception OSError when it cannot be opened or mapped.
+	 * @exception ValueError when it is not an array file, holds objects rather
+	 *            than numbers, or is shorter than its header declares.
+	 */
+
+	static VectorMatrix *load(const char *path);
+
+	/**
+	 * @brief The array file holding count rows of dimension float32 values.
+	 *
+	 * Deterministic: the same rows always give the same bytes, which is what
+	 * lets a checksum of the file identify the vectors.
+	 *
+	 * @param rows       count * dimension values in row order; may be NULL when count is 0.
+	 * @param count      Number of rows.
+	 * @param dimension  Values per row.
+	 * @return The file's bytes.
+	 */
+
+	static struct sp_bytes encode(const float *rows, size_t count, size_t dimension);
 };
-
-/**
- * @brief Maps an array file read-only and reads its header.
- *
- * The values are not read: the file must only be long enough to hold what
- * its header declares.
- *
- * @param path  File to map.
- * @return The matrix; NULL with a pending error on failure.
- * @exception FileNotFoundError when the file does not exist.
- * @exception OSError when it cannot be opened or mapped.
- * @exception ValueError when it is not an array file, holds objects rather
- *            than numbers, or is shorter than its header declares.
- */
-
-struct vector_matrix *vector_matrix_load(const char *path);
 
 /**
  * @brief One row of a float32 matrix of rank 2.
@@ -61,23 +78,9 @@ struct vector_matrix *vector_matrix_load(const char *path);
  * @return The row's matrix->dimension values.
  */
 
-static inline const float *vector_matrix_row(const struct vector_matrix *matrix, size_t row)
+static inline const float *vector_matrix_row(const VectorMatrix *matrix, size_t row)
 {
 	return matrix->data + row * matrix->dimension;
 }
-
-/**
- * @brief The array file holding count rows of dimension float32 values.
- *
- * Deterministic: the same rows always give the same bytes, which is what
- * lets a checksum of the file identify the vectors.
- *
- * @param rows       count * dimension values in row order; may be NULL when count is 0.
- * @param count      Number of rows.
- * @param dimension  Values per row.
- * @return The file's bytes.
- */
-
-struct sp_bytes vector_matrix_encode(const float *rows, size_t count, size_t dimension);
 
 #endif

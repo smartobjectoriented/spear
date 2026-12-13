@@ -13,10 +13,10 @@
 
 #include <common/sp.h>
 
-struct conversation_lock;
-struct training_store;
-struct training_controller;
-struct compaction_policy;
+class ConversationLock;
+class TrainingStore;
+class TrainingController;
+class CompactionPolicy;
 
 /**
  * @brief System instructions of a session whose corpus declares no prompt of its own.
@@ -103,7 +103,7 @@ struct rag_chat_parse_budget_command_result *rag_chat_parse_budget_command(const
  *            its validation raises (TrainingLauncherError).
  */
 
-struct training_controller *rag_chat_operator_training_controller(void);
+TrainingController *rag_chat_operator_training_controller(void);
 
 /**
  * @brief Builds the compaction policy of a task from the environment.
@@ -114,7 +114,7 @@ struct training_controller *rag_chat_operator_training_controller(void);
  *         holds a value the policy refuses.
  */
 
-struct compaction_policy *rag_chat_compaction_policy_from_environment(void);
+CompactionPolicy *rag_chat_compaction_policy_from_environment(void);
 
 /**
  * @brief Gives the session corpus's prompt and rules.
@@ -149,7 +149,7 @@ void rag_chat_reset_conversation_state(void);
  * @exception OSError when the lock file cannot be created.
  */
 
-int rag_chat_use_conversation(const char *name, struct conversation_lock *lock);
+int rag_chat_use_conversation(const char *name, ConversationLock *lock);
 
 /**
  * @brief Runs /session: lists, creates, switches to or removes a named conversation.
@@ -166,7 +166,7 @@ int rag_chat_use_conversation(const char *name, struct conversation_lock *lock);
  */
 
 sp_val *rag_chat_session_command(const char *argument, sp_val *history,
-				 struct conversation_lock *lock);
+				 ConversationLock *lock);
 
 /**
  * @brief Gives the training episode of the exchange at the end of the history.
@@ -185,7 +185,7 @@ sp_val *rag_chat_session_command(const char *argument, sp_val *history,
  *            raises.
  */
 
-const char *rag_chat_exchange_episode(struct training_store *store, const sp_val *history,
+const char *rag_chat_exchange_episode(TrainingStore *store, const sp_val *history,
 				      const char *last_session_id);
 
 /**

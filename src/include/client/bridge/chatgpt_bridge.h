@@ -34,11 +34,16 @@
 
 #include <client/bridge/bridge_events.h>
 
-struct sp_cond;
-struct sp_lock;
-struct sp_thread;
-struct event_service;
-struct thinking_policy;
+class AuditReader;
+class Bridge;
+class Cond;
+class EventService;
+class Lock;
+class Reply;
+class SpearProcess;
+class ThinkingPolicy;
+class Thread;
+class TurnRecording;
 
 /**
  * @brief How the server names itself.
@@ -146,7 +151,7 @@ sp_val *chatgpt_bridge_server_info(void);
  * @return The versions; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_modern_versions(void);
+const Strv *chatgpt_bridge_modern_versions(void);
 
 /**
  * @brief Lists the revisions that open a session with initialize.
@@ -154,7 +159,7 @@ const struct sp_strv *chatgpt_bridge_modern_versions(void);
  * @return The versions, newest first; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_legacy_versions(void);
+const Strv *chatgpt_bridge_legacy_versions(void);
 
 /**
  * @brief Lists every revision served: the modern ones, then the legacy ones.
@@ -162,7 +167,7 @@ const struct sp_strv *chatgpt_bridge_legacy_versions(void);
  * @return The versions; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_supported_versions(void);
+const Strv *chatgpt_bridge_supported_versions(void);
 
 /**
  * @brief Lists the origins a request may name when the operator adds none.
@@ -173,7 +178,7 @@ const struct sp_strv *chatgpt_bridge_supported_versions(void);
  * @return ChatGPT's origins; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_default_origins(void);
+const Strv *chatgpt_bridge_default_origins(void);
 
 /**
  * @brief Lists the flags a client may add when the operator names none.
@@ -184,7 +189,7 @@ const struct sp_strv *chatgpt_bridge_default_origins(void);
  * @return The flags; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_default_allowed(void);
+const Strv *chatgpt_bridge_default_allowed(void);
 
 /**
  * @brief Gives the spear-chat flags that are followed by a value.
@@ -192,7 +197,7 @@ const struct sp_strv *chatgpt_bridge_default_allowed(void);
  * @return The flags; shared, never modified.
  */
 
-const struct sp_set *chatgpt_bridge_takes_value(void);
+const Set *chatgpt_bridge_takes_value(void);
 
 /**
  * @brief Gives the program a supervisor is started through.
@@ -209,7 +214,7 @@ const char *chatgpt_bridge_supervisor_launcher(void);
  * @return "predicate", "local", "openai"; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_reviewers(void);
+const Strv *chatgpt_bridge_reviewers(void);
 
 /**
  * @brief Lists the repair architects a supervisor may be started with.
@@ -217,7 +222,7 @@ const struct sp_strv *chatgpt_bridge_reviewers(void);
  * @return "" (none), "local", "openai"; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_repairs(void);
+const Strv *chatgpt_bridge_repairs(void);
 
 /**
  * @brief Gives each tool's title and behaviour hints.
@@ -246,7 +251,7 @@ sp_val *chatgpt_bridge_tools(void);
  * @return The names; shared, never modified.
  */
 
-const struct sp_set *chatgpt_bridge_tool_names(void);
+const Set *chatgpt_bridge_tool_names(void);
 
 /**
  * @brief A tool call the bridge refuses; its message is the tool's answer.
@@ -305,60 +310,58 @@ struct turn_recording_cursor {
  * submission. The bridge never writes the file.
  */
 
-struct turn_recording {
+class TurnRecording {
+public:
 	const char *path;
+
+	/**
+	 * @brief Gives the reasons a reader is allowed to state.
+	 *
+	 * The runtime's own vocabulary of terminal reasons, read from its source
+	 * rather than copied.
+	 *
+	 * @return The reason values; shared, never modified.
+	 */
+
+	static const Set *known_reasons();
+
+	/**
+	 * @brief Names the recording of one session.
+	 *
+	 * @param path  Its turns.jsonl.
+	 * @return The reader.
+	 */
+
+	static TurnRecording *create(const char *path);
+
+	/**
+	 * @brief Takes the cursor for the next submission.
+	 *
+	 * An absent recording is a session that has not written a turn yet: its
+	 * cursor is the empty file's own. A file that cannot be read at all, or that
+	 * changed between being named and being opened, yields no cursor rather
+	 * than a confident 0.
+	 *
+	 * @return The cursor; NULL, with no error, when there is none.
+	 */
+
+	struct turn_recording_cursor *end() const;
+
+	/**
+	 * @brief Reads the reason a turn ended with, from the bytes after a cursor.
+	 *
+	 * The window is what the submission's own turn appended. A file replaced,
+	 * truncated or rewritten under the cursor reads as no reason. Only one
+	 * complete turn_end in the window is taken; none if the window is
+	 * ambiguous, holds a line that is not a record, or carries a reason that is
+	 * not a known one.
+	 *
+	 * @param cursor  The cursor taken at submission; NULL for none.
+	 * @return The reason; NULL, with no error, when none may be stated.
+	 */
+
+	const char *reason(const struct turn_recording_cursor *cursor) const;
 };
-
-/**
- * @brief Gives the reasons a reader is allowed to state.
- *
- * The runtime's own vocabulary of terminal reasons, read from its source
- * rather than copied.
- *
- * @return The reason values; shared, never modified.
- */
-
-const struct sp_set *turn_recording_known_reasons(void);
-
-/**
- * @brief Names the recording of one session.
- *
- * @param path  Its turns.jsonl.
- * @return The reader.
- */
-
-struct turn_recording *turn_recording_new(const char *path);
-
-/**
- * @brief Takes the cursor for the next submission.
- *
- * An absent recording is a session that has not written a turn yet: its
- * cursor is the empty file's own. A file that cannot be read at all, or that
- * changed between being named and being opened, yields no cursor rather
- * than a confident 0.
- *
- * @param self  The recording.
- * @return The cursor; NULL, with no error, when there is none.
- */
-
-struct turn_recording_cursor *turn_recording_end(const struct turn_recording *self);
-
-/**
- * @brief Reads the reason a turn ended with, from the bytes after a cursor.
- *
- * The window is what the submission's own turn appended. A file replaced,
- * truncated or rewritten under the cursor reads as no reason. Only one
- * complete turn_end in the window is taken; none if the window is
- * ambiguous, holds a line that is not a record, or carries a reason that is
- * not a known one.
- *
- * @param self    The recording.
- * @param cursor  The cursor taken at submission; NULL for none.
- * @return The reason; NULL, with no error, when none may be stated.
- */
-
-const char *turn_recording_reason(const struct turn_recording *self,
-				  const struct turn_recording_cursor *cursor);
 
 struct spear_process_child;
 
@@ -370,148 +373,140 @@ struct spear_process_child;
  * session ends.
  */
 
-struct spear_process {
+class SpearProcess {
+public:
 	const char *session_id;
 	const char *group;			/**< Supervision group; NULL for none. */
-	struct sp_strv *command;
+	Strv *command;
 	const char *cwd;
 	double started;				/**< Epoch seconds. */
 	const char *log_dir;
 	const char *trace_file;
 	const char *turns_file;
 	const char *inputs_file;		/**< What was sent, as sent. */
-	struct sp_buf *raw;			/**< The console as read, whole. */
+	Buf *raw;			/**< The console as read, whole. */
 	int64_t prompts;			/**< Prompt marks seen so far. */
 	int64_t sent;				/**< Turns submitted so far. */
 	struct turn_recording_cursor *pending;	/**< Recording's end at the open turn. */
 	const char *last_reason;		/**< Why the last turn ended; NULL if unknown. */
-	struct sp_cond *lock;
-	struct turn_tracker *tracker;
-	struct turn_recording *turns;
+	Cond *lock;
+	TurnTracker *tracker;
+	TurnRecording *turns;
 	FILE *console;				/**< console.log, appended as read. */
 	struct spear_process_child *process;	/**< The child and its pipes. */
-	struct sp_thread *reader;		/**< Thread reading the child's output. */
+	Thread *reader;		/**< Thread reading the child's output. */
+
+	/**
+	 * @brief Starts a session and the thread that reads its console.
+	 *
+	 * The child runs in a process group of its own, so an interrupt reaches the
+	 * whole turn as Ctrl-C at a terminal does, and nothing of the bridge.
+	 *
+	 * @param session_id  The bridge session id.
+	 * @param command     The launcher and its arguments.
+	 * @param cwd         Working directory of the session.
+	 * @param env         Its whole environment: a dict of name to text.
+	 * @param log_dir     Existing directory for console.log, inputs.jsonl and
+	 *                    the session's trace and turn recording.
+	 * @param sink        Takes each turn's end; NULL for none.
+	 * @param sink_ctx    Passed to the sink.
+	 * @param group       Supervision group; NULL for none.
+	 * @return The running session; NULL with a pending error.
+	 * @exception OSError when the console log cannot be opened or the launcher
+	 *            cannot be started.
+	 */
+
+	static SpearProcess *create(const char *session_id, const Strv *command,
+					    const char *cwd, const sp_val *env, const char *log_dir,
+					    bridge_events_sink_fn sink, void *sink_ctx,
+					    const char *group);
+
+	/**
+	 * @brief Tells whether the session's process still runs.
+	 *
+	 * @return True until it has exited.
+	 */
+
+	bool alive() const;
+
+	/**
+	 * @brief Names the session's state.
+	 *
+	 * Every message is answered by a prompt once its turn is over; the first
+	 * prompt is the session being ready.
+	 *
+	 * @return "idle", "running" or "exited (<status>)".
+	 */
+
+	char *state();
+
+	/**
+	 * @brief Reads the state and emits the end of the open turn if it has ended.
+	 *
+	 * @return The state, as SpearProcess::state().
+	 */
+
+	char *observe();
+
+	/**
+	 * @brief Writes a message to the session.
+	 *
+	 * A message to an idle session is a submitted turn; one sent while a turn
+	 * runs is the answer to the question it asks, and starts no turn of its own.
+	 * A multi-line message is sent as one bracketed paste. The message is also
+	 * recorded beside the console.
+	 *
+	 * @param message  The text; line ends are normalised.
+	 * @return True when a turn was running; false also on error, so test
+	 *         sp_err().
+	 * @exception chatgpt_bridge_ToolError when the session has exited.
+	 * @exception OSError when the record or the session's pipe cannot be written.
+	 */
+
+	bool send(const char *message);
+
+	/**
+	 * @brief Waits for the running turn to finish.
+	 *
+	 * @param seconds  Longest wait.
+	 * @return The state when the wait ended.
+	 */
+
+	char *wait(double seconds);
+
+	/**
+	 * @brief Gives the console so far, cleaned.
+	 *
+	 * @return The text, as chatgpt_bridge_clean() leaves it.
+	 */
+
+	char *text();
+
+	/**
+	 * @brief Interrupts the running turn, as Ctrl-C at the terminal.
+	 *
+	 */
+
+	void interrupt();
+
+	/**
+	 * @brief Ends the session: asks, then terminates, then kills.
+	 *
+	 * @param grace  Seconds given to each step (10 for a tool call).
+	 */
+
+	void stop(double grace);
+
+	/**
+	 * @brief Describes the session for list_sessions and start_session.
+	 *
+	 * @return A dict: session, state, cwd, command, started, messages_sent,
+	 *         console_chars, group and last_terminal_reason when there is one,
+	 *         and the tracker's observation of the turns.
+	 */
+
+	sp_val *describe();
 };
-
-/**
- * @brief Starts a session and the thread that reads its console.
- *
- * The child runs in a process group of its own, so an interrupt reaches the
- * whole turn as Ctrl-C at a terminal does, and nothing of the bridge.
- *
- * @param session_id  The bridge session id.
- * @param command     The launcher and its arguments.
- * @param cwd         Working directory of the session.
- * @param env         Its whole environment: a dict of name to text.
- * @param log_dir     Existing directory for console.log, inputs.jsonl and
- *                    the session's trace and turn recording.
- * @param sink        Takes each turn's end; NULL for none.
- * @param sink_ctx    Passed to the sink.
- * @param group       Supervision group; NULL for none.
- * @return The running session; NULL with a pending error.
- * @exception OSError when the console log cannot be opened or the launcher
- *            cannot be started.
- */
-
-struct spear_process *spear_process_new(const char *session_id, const struct sp_strv *command,
-					const char *cwd, const sp_val *env,
-					const char *log_dir, bridge_events_sink_fn sink,
-					void *sink_ctx, const char *group);
-
-/**
- * @brief Tells whether the session's process still runs.
- *
- * @param self  The session.
- * @return True until it has exited.
- */
-
-bool spear_process_alive(const struct spear_process *self);
-
-/**
- * @brief Names the session's state.
- *
- * Every message is answered by a prompt once its turn is over; the first
- * prompt is the session being ready.
- *
- * @param self  The session.
- * @return "idle", "running" or "exited (<status>)".
- */
-
-char *spear_process_state(struct spear_process *self);
-
-/**
- * @brief Reads the state and emits the end of the open turn if it has ended.
- *
- * @param self  The session.
- * @return The state, as spear_process_state().
- */
-
-char *spear_process_observe(struct spear_process *self);
-
-/**
- * @brief Writes a message to the session.
- *
- * A message to an idle session is a submitted turn; one sent while a turn
- * runs is the answer to the question it asks, and starts no turn of its own.
- * A multi-line message is sent as one bracketed paste. The message is also
- * recorded beside the console.
- *
- * @param self     The session.
- * @param message  The text; line ends are normalised.
- * @return True when a turn was running; false also on error, so test
- *         sp_err().
- * @exception chatgpt_bridge_ToolError when the session has exited.
- * @exception OSError when the record or the session's pipe cannot be written.
- */
-
-bool spear_process_send(struct spear_process *self, const char *message);
-
-/**
- * @brief Waits for the running turn to finish.
- *
- * @param self     The session.
- * @param seconds  Longest wait.
- * @return The state when the wait ended.
- */
-
-char *spear_process_wait(struct spear_process *self, double seconds);
-
-/**
- * @brief Gives the console so far, cleaned.
- *
- * @param self  The session.
- * @return The text, as chatgpt_bridge_clean() leaves it.
- */
-
-char *spear_process_text(struct spear_process *self);
-
-/**
- * @brief Interrupts the running turn, as Ctrl-C at the terminal.
- *
- * @param self  The session.
- */
-
-void spear_process_interrupt(struct spear_process *self);
-
-/**
- * @brief Ends the session: asks, then terminates, then kills.
- *
- * @param self   The session.
- * @param grace  Seconds given to each step (10 for a tool call).
- */
-
-void spear_process_stop(struct spear_process *self, double grace);
-
-/**
- * @brief Describes the session for list_sessions and start_session.
- *
- * @param self  The session.
- * @return A dict: session, state, cwd, command, started, messages_sent,
- *         console_chars, group and last_terminal_reason when there is one,
- *         and the tracker's observation of the turns.
- */
-
-sp_val *spear_process_describe(struct spear_process *self);
 
 /**
  * @brief Reads the pid a file records, while it still runs the supervisor.
@@ -549,341 +544,336 @@ char *chatgpt_bridge_supervisor_run_dir(const sp_val *env);
  *        written.
  */
 
-struct audit_reader {
+class AuditReader {
+public:
 	const char *state_dir;
 	const char *sessions;	/**< <state>/audit/sessions */
 	const char *results;	/**< <state>/audit/tool-results */
+
+	/**
+	 * @brief Names the audit of one state directory.
+	 *
+	 * @param state_dir  SPEAR's state directory.
+	 * @return The reader.
+	 */
+
+	static AuditReader *create(const char *state_dir);
+
+	/**
+	 * @brief Lists recorded sessions, most recently written first.
+	 *
+	 * @param since  Epoch seconds: only sessions written from then on; NULL for
+	 *               all.
+	 * @param limit  Most sessions to list (20 for a tool call).
+	 * @return A list of {"audit_session", "written"} dicts.
+	 */
+
+	sp_val *list(const sp_val *since, int64_t limit) const;
+
+	/**
+	 * @brief Reads a recorded session's snapshot.
+	 *
+	 * @param audit_id  The audit session id; NULL when the caller gave something
+	 *                  that is not a string.
+	 * @return The snapshot's JSON value; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError when the id is malformed, names no
+	 *            recorded session, or its snapshot cannot be read.
+	 */
+
+	sp_val *snapshot(const char *audit_id) const;
+
+	/**
+	 * @brief Reads the full text behind a result reference, checked against its
+	 *        hash.
+	 *
+	 * @param reference  A result_<sha256> reference; NULL when the caller gave
+	 *                   something that is not a string.
+	 * @return The stored text; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError when there is no store, no such
+	 *            result, or the store refuses the reference.
+	 */
+
+	char *result(const char *reference) const;
+
+	/**
+	 * @brief Lists every tool call of a recorded session, its result in full.
+	 *
+	 * The trajectory keeps what the model was shown; a reference names the
+	 * output it was cut from, and that output is returned when the store has it.
+	 *
+	 * @param audit_id  The audit session id.
+	 * @return A dict: audit_session, task_id, in_flight, calls; NULL with a
+	 *         pending error.
+	 * @exception chatgpt_bridge_ToolError as AuditReader::snapshot().
+	 */
+
+	sp_val *tool_results(const char *audit_id) const;
 };
-
-/**
- * @brief Names the audit of one state directory.
- *
- * @param state_dir  SPEAR's state directory.
- * @return The reader.
- */
-
-struct audit_reader *audit_reader_new(const char *state_dir);
-
-/**
- * @brief Lists recorded sessions, most recently written first.
- *
- * @param self   The reader.
- * @param since  Epoch seconds: only sessions written from then on; NULL for
- *               all.
- * @param limit  Most sessions to list (20 for a tool call).
- * @return A list of {"audit_session", "written"} dicts.
- */
-
-sp_val *audit_reader_list(const struct audit_reader *self, const sp_val *since, int64_t limit);
-
-/**
- * @brief Reads a recorded session's snapshot.
- *
- * @param self      The reader.
- * @param audit_id  The audit session id; NULL when the caller gave something
- *                  that is not a string.
- * @return The snapshot's JSON value; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError when the id is malformed, names no
- *            recorded session, or its snapshot cannot be read.
- */
-
-sp_val *audit_reader_snapshot(const struct audit_reader *self, const char *audit_id);
-
-/**
- * @brief Reads the full text behind a result reference, checked against its
- *        hash.
- *
- * @param self       The reader.
- * @param reference  A result_<sha256> reference; NULL when the caller gave
- *                   something that is not a string.
- * @return The stored text; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError when there is no store, no such
- *            result, or the store refuses the reference.
- */
-
-char *audit_reader_result(const struct audit_reader *self, const char *reference);
-
-/**
- * @brief Lists every tool call of a recorded session, its result in full.
- *
- * The trajectory keeps what the model was shown; a reference names the
- * output it was cut from, and that output is returned when the store has it.
- *
- * @param self      The reader.
- * @param audit_id  The audit session id.
- * @return A dict: audit_session, task_id, in_flight, calls; NULL with a
- *         pending error.
- * @exception chatgpt_bridge_ToolError as audit_reader_snapshot().
- */
-
-sp_val *audit_reader_tool_results(const struct audit_reader *self, const char *audit_id);
 
 /**
  * @brief What a bridge is built with besides what it requires.
  */
 
 struct bridge_opts {
-	const struct sp_strv *spear_args;	/**< Given to every session; NULL: none. */
-	const struct sp_strv *allowed;		/**< Flags a client may add; NULL: the default. */
+	const Strv *spear_args;	/**< Given to every session; NULL: none. */
+	const Strv *allowed;		/**< Flags a client may add; NULL: the default. */
 	const sp_val *env;			/**< Dict of name to text; NULL: the process's. */
-	struct thinking_policy *thinking;	/**< Profile of every session; NULL: unstated. */
+	ThinkingPolicy *thinking;	/**< Profile of every session; NULL: unstated. */
 	bridge_events_sink_fn event_sink;	/**< Takes every turn's end; NULL: none. */
 	void *event_sink_ctx;
-	struct event_service *event_service;	/**< NULL: events are off. */
+	EventService *event_service;	/**< NULL: events are off. */
 };
 
 /**
  * @brief The tools, over the sessions this bridge started.
  */
 
-struct bridge {
+class Bridge {
+public:
 	const char *launcher;
-	struct thinking_policy *thinking;
-	struct sp_strv *roots;			/**< Resolved directories sessions may run in. */
+	ThinkingPolicy *thinking;
+	Strv *roots;			/**< Resolved directories sessions may run in. */
 	const char *state_dir;
-	struct audit_reader *audit;
+	AuditReader *audit;
 	const char *log_root;
-	struct sp_strv *spear_args;
-	struct sp_set *allowed;
+	Strv *spear_args;
+	Set *allowed;
 	sp_val *env;				/**< Dict of name to text. */
-	struct event_service *event_service;
-	struct sp_set *groups;			/**< The service's groups; empty without one. */
+	EventService *event_service;
+	Set *groups;			/**< The service's groups; empty without one. */
 	bridge_events_sink_fn event_sink;	/**< Fans out to the service and opts' sink. */
 	void *event_sink_ctx;
-	struct sp_map *sessions;		/**< Session id -> struct spear_process *. */
-	struct sp_lock *lock;			/**< Guards sessions. */
+	Map *sessions;		/**< Session id -> SpearProcess *. */
+	Lock *lock;			/**< Guards sessions. */
+
+	/**
+	 * @brief Creates a bridge, and attaches it to its event service.
+	 *
+	 * @param launcher   The program a session is started with.
+	 * @param roots      Directories sessions may run in; the first is the
+	 *                   default.
+	 * @param state_dir  SPEAR's state directory.
+	 * @param log_root   Directory each session gets its log directory under.
+	 * @param opts       The rest; NULL for the defaults.
+	 * @return The bridge, with no session.
+	 */
+
+	static Bridge *create(const char *launcher, const Strv *roots,
+				     const char *state_dir, const char *log_root,
+				     const struct bridge_opts *opts);
+
+	/**
+	 * @brief Tells the supervision group of a live session of this bridge.
+	 *
+	 * @param session_id  A bridge session id.
+	 * @return The group; NULL for an unknown or exited session, or one in no
+	 *         group.
+	 */
+
+	const char *session_group(const char *session_id);
+
+	/**
+	 * @brief Tool start_session: starts a session and waits for its first prompt.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  cwd, args, group, wait_seconds.
+	 * @return The session's description, the thinking profile when one is
+	 *         stated, and the console from its start; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError for a group, a directory or a flag
+	 *            the operator does not allow.
+	 * @exception OSError when the session cannot be started.
+	 */
+
+	static sp_val *start_session(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool send: sends a message and waits for the turn to finish.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  session, message, wait_seconds.
+	 * @return The console the message produced, with a note when it was sent
+	 *         mid-turn; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError for an unknown or exited session, or
+	 *            an empty message.
+	 */
+
+	static sp_val *send(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool wait: waits for a running turn to finish.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  session, cursor, wait_seconds.
+	 * @return The console from the cursor; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError for an unknown session.
+	 */
+
+	static sp_val *wait(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool read_output: the session console from a cursor, paged.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  session, cursor, max_chars.
+	 * @return {session, state, output, cursor, more}; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError for an unknown session.
+	 */
+
+	static sp_val *read_output(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool interrupt: interrupts the running turn.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  session.
+	 * @return {session, state}; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError for an unknown session.
+	 */
+
+	static sp_val *interrupt(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool stop_session: ends a session.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  session.
+	 * @return {session, state}; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError for an unknown session.
+	 */
+
+	static sp_val *stop_session(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool list_sessions: the bridge's sessions and the recorded ones.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  None is read.
+	 * @return {bridge_sessions, audit_sessions}.
+	 */
+
+	static sp_val *list_sessions(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Gathers the completion events of the bridge's sessions.
+	 *
+	 * A recent window, per session, as the trackers keep them.
+	 *
+	 * @param self  The bridge.
+	 * @return A list of event dicts, session by session.
+	 */
+
+	static sp_val *events(Bridge *self);
+
+	/**
+	 * @brief Tool tool_results: every tool call made, with its complete result.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  session or audit_session, cursor, max_chars.
+	 * @return {json, cursor, total_chars, more}; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError when neither is named, or the audit
+	 *            cannot be read.
+	 */
+
+	static sp_val *tool_results(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool transcript: the conversation exactly as the model had it.
+	 *
+	 * Each recorded session also carries the request as first submitted, when
+	 * the audit holds exactly one start event that says so.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  session or audit_session, cursor, max_chars.
+	 * @return {json, cursor, total_chars, more}; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError when neither is named, or the audit
+	 *            cannot be read.
+	 */
+
+	static sp_val *transcript(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool result: the stored text of one result reference, paged.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  reference, cursor, max_chars.
+	 * @return {result, cursor, more}; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError as AuditReader::result().
+	 */
+
+	static sp_val *result(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool supervisor_start: starts the local supervisor over a plan.
+	 *
+	 * The plan is the operator's, read and validated; the reviewer and the
+	 * repair architect are explicit choices checked against the bridge's own
+	 * environment. A key, when a configuration names one, reaches the
+	 * supervisor only through the launcher's environment. Refused while another
+	 * supervisor runs.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  plan_path, reviewer, repair, interval.
+	 * @return {state, pid, session, plan_fingerprint, reviewer, repair, items,
+	 *         output}, never the plan's text; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError naming what is missing or refused.
+	 */
+
+	static sp_val *supervisor_start(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool Supervisor::status: whether a supervisor runs, and its state.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  None is read.
+	 * @return {running, pid, state}.
+	 */
+
+	static sp_val *supervisor_status(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool trace: the runtime trace of a session, as JSONL, paged.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  session, cursor, max_chars.
+	 * @return {jsonl, cursor, more, file}; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError for an unknown session.
+	 */
+
+	static sp_val *trace(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Tool model_turns: every model response of a session, paged.
+	 *
+	 * @param self       The bridge.
+	 * @param arguments  session, cursor, max_chars.
+	 * @return {jsonl, cursor, more, file}; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError for an unknown session.
+	 */
+
+	static sp_val *model_turns(Bridge *self, const sp_val *arguments);
+
+	/**
+	 * @brief Runs one tool by name.
+	 *
+	 * @param name       One of chatgpt_bridge_tool_names().
+	 * @param arguments  The tool's arguments; must be a dict.
+	 * @return What the tool answers; NULL with a pending error.
+	 * @exception chatgpt_bridge_ToolError for an unknown tool, arguments that
+	 *            are not an object, and whatever the tool refuses with.
+	 */
+
+	sp_val *call(const char *name, const sp_val *arguments);
+
+	/**
+	 * @brief Stops every session, then the event service.
+	 *
+	 * The sessions run in process groups of their own, so a signal to the
+	 * bridge does not reach them: the bridge ends them rather than orphan them.
+	 *
+	 */
+
+	void close();
 };
-
-/**
- * @brief Creates a bridge, and attaches it to its event service.
- *
- * @param launcher   The program a session is started with.
- * @param roots      Directories sessions may run in; the first is the
- *                   default.
- * @param state_dir  SPEAR's state directory.
- * @param log_root   Directory each session gets its log directory under.
- * @param opts       The rest; NULL for the defaults.
- * @return The bridge, with no session.
- */
-
-struct bridge *bridge_new(const char *launcher, const struct sp_strv *roots,
-			  const char *state_dir, const char *log_root,
-			  const struct bridge_opts *opts);
-
-/**
- * @brief Tells the supervision group of a live session of this bridge.
- *
- * @param self        The bridge.
- * @param session_id  A bridge session id.
- * @return The group; NULL for an unknown or exited session, or one in no
- *         group.
- */
-
-const char *bridge_session_group(struct bridge *self, const char *session_id);
-
-/**
- * @brief Tool start_session: starts a session and waits for its first prompt.
- *
- * @param self       The bridge.
- * @param arguments  cwd, args, group, wait_seconds.
- * @return The session's description, the thinking profile when one is
- *         stated, and the console from its start; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError for a group, a directory or a flag
- *            the operator does not allow.
- * @exception OSError when the session cannot be started.
- */
-
-sp_val *bridge_start_session(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool send: sends a message and waits for the turn to finish.
- *
- * @param self       The bridge.
- * @param arguments  session, message, wait_seconds.
- * @return The console the message produced, with a note when it was sent
- *         mid-turn; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError for an unknown or exited session, or
- *            an empty message.
- */
-
-sp_val *bridge_send(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool wait: waits for a running turn to finish.
- *
- * @param self       The bridge.
- * @param arguments  session, cursor, wait_seconds.
- * @return The console from the cursor; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError for an unknown session.
- */
-
-sp_val *bridge_wait(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool read_output: the session console from a cursor, paged.
- *
- * @param self       The bridge.
- * @param arguments  session, cursor, max_chars.
- * @return {session, state, output, cursor, more}; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError for an unknown session.
- */
-
-sp_val *bridge_read_output(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool interrupt: interrupts the running turn.
- *
- * @param self       The bridge.
- * @param arguments  session.
- * @return {session, state}; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError for an unknown session.
- */
-
-sp_val *bridge_interrupt(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool stop_session: ends a session.
- *
- * @param self       The bridge.
- * @param arguments  session.
- * @return {session, state}; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError for an unknown session.
- */
-
-sp_val *bridge_stop_session(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool list_sessions: the bridge's sessions and the recorded ones.
- *
- * @param self       The bridge.
- * @param arguments  None is read.
- * @return {bridge_sessions, audit_sessions}.
- */
-
-sp_val *bridge_list_sessions(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Gathers the completion events of the bridge's sessions.
- *
- * A recent window, per session, as the trackers keep them.
- *
- * @param self  The bridge.
- * @return A list of event dicts, session by session.
- */
-
-sp_val *bridge_events(struct bridge *self);
-
-/**
- * @brief Tool tool_results: every tool call made, with its complete result.
- *
- * @param self       The bridge.
- * @param arguments  session or audit_session, cursor, max_chars.
- * @return {json, cursor, total_chars, more}; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError when neither is named, or the audit
- *            cannot be read.
- */
-
-sp_val *bridge_tool_results(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool transcript: the conversation exactly as the model had it.
- *
- * Each recorded session also carries the request as first submitted, when
- * the audit holds exactly one start event that says so.
- *
- * @param self       The bridge.
- * @param arguments  session or audit_session, cursor, max_chars.
- * @return {json, cursor, total_chars, more}; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError when neither is named, or the audit
- *            cannot be read.
- */
-
-sp_val *bridge_transcript(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool result: the stored text of one result reference, paged.
- *
- * @param self       The bridge.
- * @param arguments  reference, cursor, max_chars.
- * @return {result, cursor, more}; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError as audit_reader_result().
- */
-
-sp_val *bridge_result(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool supervisor_start: starts the local supervisor over a plan.
- *
- * The plan is the operator's, read and validated; the reviewer and the
- * repair architect are explicit choices checked against the bridge's own
- * environment. A key, when a configuration names one, reaches the
- * supervisor only through the launcher's environment. Refused while another
- * supervisor runs.
- *
- * @param self       The bridge.
- * @param arguments  plan_path, reviewer, repair, interval.
- * @return {state, pid, session, plan_fingerprint, reviewer, repair, items,
- *         output}, never the plan's text; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError naming what is missing or refused.
- */
-
-sp_val *bridge_supervisor_start(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool supervisor_status: whether a supervisor runs, and its state.
- *
- * @param self       The bridge.
- * @param arguments  None is read.
- * @return {running, pid, state}.
- */
-
-sp_val *bridge_supervisor_status(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool trace: the runtime trace of a session, as JSONL, paged.
- *
- * @param self       The bridge.
- * @param arguments  session, cursor, max_chars.
- * @return {jsonl, cursor, more, file}; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError for an unknown session.
- */
-
-sp_val *bridge_trace(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Tool model_turns: every model response of a session, paged.
- *
- * @param self       The bridge.
- * @param arguments  session, cursor, max_chars.
- * @return {jsonl, cursor, more, file}; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError for an unknown session.
- */
-
-sp_val *bridge_model_turns(struct bridge *self, const sp_val *arguments);
-
-/**
- * @brief Runs one tool by name.
- *
- * @param self       The bridge.
- * @param name       One of chatgpt_bridge_tool_names().
- * @param arguments  The tool's arguments; must be a dict.
- * @return What the tool answers; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError for an unknown tool, arguments that
- *            are not an object, and whatever the tool refuses with.
- */
-
-sp_val *bridge_call(struct bridge *self, const char *name, const sp_val *arguments);
-
-/**
- * @brief Stops every session, then the event service.
- *
- * The sessions run in process groups of their own, so a signal to the
- * bridge does not reach them: the bridge ends them rather than orphan them.
- *
- * @param self  The bridge.
- */
-
-void bridge_close(struct bridge *self);
 
 /**
  * @brief Gives the instructions a client is told, events included when on.
@@ -892,7 +882,7 @@ void bridge_close(struct bridge *self);
  * @return The text.
  */
 
-char *chatgpt_bridge_instructions(const struct bridge *bridge);
+char *chatgpt_bridge_instructions(const Bridge *bridge);
 
 /**
  * @brief Gives the capabilities the server announces.
@@ -901,28 +891,29 @@ char *chatgpt_bridge_instructions(const struct bridge *bridge);
  * @return {"tools": {}}, and the event service's own when there is one.
  */
 
-sp_val *chatgpt_bridge_capabilities(const struct bridge *bridge);
+sp_val *chatgpt_bridge_capabilities(const Bridge *bridge);
 
 /**
  * @brief What one POST is answered with, and what is logged about it.
  */
 
-struct reply {
+class Reply {
+public:
 	int64_t status;	/**< HTTP status. */
 	sp_val *body;	/**< JSON body; NULL for none. */
 	sp_val *log;	/**< Fields of the exchange's log line, in order. */
+
+	/**
+	 * @brief Creates a reply.
+	 *
+	 * @param status  HTTP status.
+	 * @param body    JSON body; NULL for none.
+	 * @param log     Dict of log fields; NULL for none.
+	 * @return The reply.
+	 */
+
+	static Reply *create(int64_t status, sp_val *body, sp_val *log);
 };
-
-/**
- * @brief Creates a reply.
- *
- * @param status  HTTP status.
- * @param body    JSON body; NULL for none.
- * @param log     Dict of log fields; NULL for none.
- * @return The reply.
- */
-
-struct reply *reply_new(int64_t status, sp_val *body, sp_val *log);
 
 /**
  * @brief Answers one JSON-RPC message.
@@ -939,7 +930,7 @@ struct reply *reply_new(int64_t status, sp_val *body, sp_val *log);
  * @return The reply.
  */
 
-struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *message,
+Reply *chatgpt_bridge_respond(Bridge *bridge, const sp_val *message,
 				     const sp_val *headers, const char *principal);
 
 /**
@@ -951,7 +942,7 @@ struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *messag
  * @param started  Monotonic time the request arrived at, in seconds.
  */
 
-void chatgpt_bridge_log_exchange(const struct reply *reply, double started);
+void chatgpt_bridge_log_exchange(const Reply *reply, double started);
 
 /**
  * @brief The HTTP face of a bridge: what the server runs for each request.
@@ -974,9 +965,9 @@ struct chatgpt_bridge_handler;
  * @return The handler to serve requests with.
  */
 
-struct chatgpt_bridge_handler *chatgpt_bridge_make_handler(struct bridge *bridge,
+struct chatgpt_bridge_handler *chatgpt_bridge_make_handler(Bridge *bridge,
 							   const char *token,
-							   const struct sp_strv *origins);
+							   const Strv *origins);
 
 /**
  * @brief Reads the bridge's secret, creating it on first use.
@@ -1004,7 +995,7 @@ char *chatgpt_bridge_load_token(const char *path);
  * @exception ValueError naming what is not a group name.
  */
 
-struct sp_set *chatgpt_bridge_event_groups(const struct sp_strv *given, const char *path);
+Set *chatgpt_bridge_event_groups(const Strv *given, const char *path);
 
 /**
  * @brief The command line of spear-bridge, parsed.
@@ -1013,17 +1004,17 @@ struct sp_set *chatgpt_bridge_event_groups(const struct sp_strv *given, const ch
 struct chatgpt_bridge_options {
 	const char *host;
 	int64_t port;
-	struct sp_strv *root;
-	struct sp_strv *spear_arg;
-	struct sp_strv *allow_arg;		/**< NULL when the flag was never given. */
+	Strv *root;
+	Strv *spear_arg;
+	Strv *allow_arg;		/**< NULL when the flag was never given. */
 	const char *state_dir;
-	struct sp_strv *allow_origin;
+	Strv *allow_origin;
 	const char *launcher;
 	const char *thinking;			/**< NULL when not given. */
 	sp_val *thinking_budget;		/**< NULL when not given. */
 	bool new_token;
-	struct sp_strv *event_group;
-	struct sp_strv *event_callback_host;
+	Strv *event_group;
+	Strv *event_callback_host;
 	bool event_allow_private;		/**< Test receivers only. */
 	const char *event_ca_file;		/**< Test receivers only; NULL when not given. */
 };
@@ -1037,10 +1028,10 @@ struct chatgpt_bridge_options {
  * @param token      The bridge's token, which names the one subscriber.
  * @param options    The event options of the command line.
  * @return The service; NULL, with no error, when no group is authorized;
- *         NULL with a pending error as event_service_new().
+ *         NULL with a pending error as EventService::create().
  */
 
-struct event_service *chatgpt_bridge_event_service(const struct sp_set *groups,
+EventService *chatgpt_bridge_event_service(const Set *groups,
 						   const char *state_dir, const char *token,
 						   const struct chatgpt_bridge_options *options);
 
@@ -1057,7 +1048,7 @@ struct event_service *chatgpt_bridge_event_service(const struct sp_set *groups,
  * @exception ThinkingConfigurationError when the profile does not hold.
  */
 
-struct thinking_policy *chatgpt_bridge_operator_thinking(const char *profile,
+ThinkingPolicy *chatgpt_bridge_operator_thinking(const char *profile,
 							 const sp_val *budget,
 							 const sp_val *env);
 

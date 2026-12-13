@@ -26,22 +26,26 @@
 #include <client/evidence/evidence_progress.h>
 #include <client/evidence/evidence_recovery.h>
 
-struct evidence_ledger;
-struct provenance_ledger;
-struct clause_ledger;
-struct normative_evidence;
-struct code_read_ledger;
-struct code_evidence_ledger;
-struct progress_tracker;
+class ClauseLedger;
+class CodeEvidenceLedger;
+class CodeReadLedger;
+class EvidenceLedger;
+class Injection;
+class NormativeEvidence;
+class ProgressTracker;
+class ProvenanceLedger;
+class StandardAnswerPolicy;
 
 /**
- * @brief Gives the four normative tools, so a caller can filter without more includes.
+ * @brief Asks the model one question with no tools.
  *
- * @return The names evidence_bootstrap_standard_tools() gives; shared, never
- *         modified.
+ * @param ctx     Caller's context.
+ * @param prompt  The question.
+ * @return The model's text; NULL or "" when it has none. A pending error is
+ *         treated as no answer.
  */
 
-const struct sp_strv *standard_answer_policy_standard_tools(void);
+typedef const char *(*standard_answer_policy_repair_ask_fn)(void *ctx, const char *prompt);
 
 /**
  * @brief Who asked for a tool call: the model, or one of the policy's stages.
@@ -65,45 +69,25 @@ const struct sp_strv *standard_answer_policy_standard_tools(void);
 #define STANDARD_ANSWER_POLICY_STOPPED_BY_BUDGET EVIDENCE_PROGRESS_BUDGET
 #define STANDARD_ANSWER_POLICY_STOPPED_BY_EXHAUSTION EVIDENCE_PROGRESS_EXHAUSTED
 
-/**
- * @brief Gives a stable key for one tool call's arguments, order-independent.
- *
- * @param arguments  Arguments of the call; NULL or empty reads as an empty dict.
- * @return The arguments as JSON with sorted keys, values that JSON cannot
- *         hold written as their string form.
- */
-
-char *standard_answer_policy_canonical_arguments(const sp_val *arguments);
-
 /** @brief One deterministic tool call the policy wants made before answering. */
 
-struct injection {
+class Injection {
+public:
 	const char *tool;
 	sp_val *arguments;    /**< Dict of the call's arguments. */
 	const char *origin;   /**< The stage that asks for the call. */
+
+	/**
+	 * @brief Creates an injection.
+	 *
+	 * @param tool       Tool to call.
+	 * @param arguments  Dict of the call's arguments.
+	 * @param origin     The stage that asks for the call.
+	 * @return The injection.
+	 */
+
+	static Injection *create(const char *tool, sp_val *arguments, const char *origin);
 };
-
-/**
- * @brief Creates an injection.
- *
- * @param tool       Tool to call.
- * @param arguments  Dict of the call's arguments.
- * @param origin     The stage that asks for the call.
- * @return The injection.
- */
-
-struct injection *injection_new(const char *tool, sp_val *arguments, const char *origin);
-
-/**
- * @brief Asks the model one question with no tools.
- *
- * @param ctx     Caller's context.
- * @param prompt  The question.
- * @return The model's text; NULL or "" when it has none. A pending error is
- *         treated as no answer.
- */
-
-typedef const char *(*standard_answer_policy_repair_ask_fn)(void *ctx, const char *prompt);
 
 /**
  * @brief The deterministic lifecycle of one standard-bound turn.
@@ -113,7 +97,8 @@ typedef const char *(*standard_answer_policy_repair_ask_fn)(void *ctx, const cha
  * runtime and the evaluation runner cannot drift apart.
  */
 
-struct standard_answer_policy {
+class StandardAnswerPolicy {
+public:
 	const char *question;
 	const char *standard_id;
 	const char *revision;
@@ -125,9 +110,9 @@ struct standard_answer_policy {
 
 	sp_val *binding;
 
-	struct evidence_ledger *evidence;
-	struct provenance_ledger *provenance;
-	struct clause_ledger *clauses;
+	EvidenceLedger *evidence;
+	ProvenanceLedger *provenance;
+	ClauseLedger *clauses;
 
 	/**
 	 * The same retrievals as `clauses`, kept with their words, their
@@ -135,17 +120,17 @@ struct standard_answer_policy {
 	 * retrieved?" and cannot answer "does it agree?".
 	 */
 
-	struct normative_evidence *claim_evidence;
-	struct code_read_ledger *code;
+	NormativeEvidence *claim_evidence;
+	CodeReadLedger *code;
 
 	/**
 	 * The names the turn's own tool results put in front of the model.
 	 * Existence only: what the standard requires is `claim_evidence`.
 	 */
 
-	struct code_evidence_ledger *code_evidence;
+	CodeEvidenceLedger *code_evidence;
 	bool conformance_turn;   /**< The question asks whether code conforms. */
-	struct progress_tracker *progress;
+	ProgressTracker *progress;
 
 	sp_val *calls;           /**< List of {"tool", "origin", "empty_structure"} dicts. */
 	sp_val *round_results;   /**< List of [name, text, payload] of the open round. */
@@ -160,7 +145,7 @@ struct standard_answer_policy {
 	 */
 
 	sp_val *issued;
-	struct sp_strv *suppressed;   /**< Origins of the injections dropped as repeats. */
+	Strv *suppressed;   /**< Origins of the injections dropped as repeats. */
 	bool exhaustion_fired;
 	const char *stopped_by;       /**< One of the STOPPED_BY names, or NULL. */
 
@@ -199,133 +184,138 @@ struct standard_answer_policy {
 	sp_val *removed_provenance;     /**< List. */
 	int64_t rounds;
 	sp_val *problems;   /**< Internal: what the provenance guard last found; NULL before. */
+
+	/**
+	 * @brief Gives the four normative tools, so a caller can filter without more includes.
+	 *
+	 * @return The names evidence_bootstrap_standard_tools() gives; shared, never
+	 *         modified.
+	 */
+
+	static const Strv *standard_tools();
+
+	/**
+	 * @brief Gives a stable key for one tool call's arguments, order-independent.
+	 *
+	 * @param arguments  Arguments of the call; NULL or empty reads as an empty dict.
+	 * @return The arguments as JSON with sorted keys, values that JSON cannot
+	 *         hold written as their string form.
+	 */
+
+	static char *canonical_arguments(const sp_val *arguments);
+
+	/**
+	 * @brief Creates the policy of one turn.
+	 *
+	 * @param question  The user's question.
+	 * @return A policy with empty ledgers and lists, no binding, nothing fired
+	 *         and no repair callback.
+	 */
+
+	static StandardAnswerPolicy *create(const char *question);
+
+	/**
+	 * @brief Takes in one tool result, exactly as the model was shown it.
+	 *
+	 * Every ledger reads from here and none of them writes anywhere: the payload
+	 * is parsed, never modified, and a result that is not JSON or is a refusal
+	 * contributes nothing but its provenance.
+	 *
+	 * A fetch is shown as rendered text, so its payload is the structured result
+	 * cut back to that rendering.
+	 *
+	 * @param name        Name of the tool.
+	 * @param text        The result as the model was shown it; NULL reads as "".
+	 * @param origin      Who asked for the call; NULL for STANDARD_ANSWER_POLICY_MODEL.
+	 * @param structured  The envelope's whole text, for a fetch shown as rendered
+	 *                    text; NULL when there is none.
+	 * @return The parsed payload; NULL when the result is not JSON. NULL is also
+	 *         the error sentinel: test sp_err().
+	 */
+
+	sp_val *observe_tool_result(const char *name, const char *text, const char *origin,
+				    const char *structured);
+
+	/**
+	 * @brief Takes in any tool call at all, for which source files the model saw.
+	 *
+	 * The evidence ledgers never see these.
+	 *
+	 * @param name       Name of the tool.
+	 * @param arguments  Arguments of the call; may be NULL.
+	 * @param text       The result; NULL reads as "".
+	 */
+
+	void observe_code_read(const char *name, const sp_val *arguments, const char *text);
+
+	/**
+	 * @brief Ends one round of retrieval: did it establish anything new?
+	 *
+	 * @param round_index  Number of the round that ends.
+	 */
+
+	void close_round(int64_t round_index);
+
+	/**
+	 * @brief Gives the one retrieval to make before the model's first round.
+	 *
+	 * Unconditional on a bound turn: the turn engages the standard, so the
+	 * standard is what it should read first. Fires once.
+	 *
+	 * @return The call to make; NULL when the opening already fired or the call
+	 *         was already issued this turn.
+	 */
+
+	Injection *opening();
+
+	/**
+	 * @brief Decides, as the model is about to answer, on one deterministic call or none.
+	 *
+	 * The bootstrap is for a turn that called nothing, the recovery for a turn
+	 * that asked the structure registry, was told it holds nothing, and stopped
+	 * there. They cannot both fire for the same failure.
+	 *
+	 * @param answer  The answer about to leave; NULL reads as "".
+	 * @return The call to make before answering; NULL when there is none.
+	 */
+
+	Injection *answer_boundary(const char *answer);
+
+	/**
+	 * @brief Tells whether retrieval has stopped establishing anything at all.
+	 *
+	 * @param answer  The answer so far; NULL reads as "".
+	 * @return true when the loop should stop; the policy then records that it
+	 *         stopped by exhaustion.
+	 */
+
+	bool should_stop_for_exhaustion(const char *answer);
+
+	/**
+	 * @brief Gives the user-visible answer, and only what the evidence supports of it.
+	 *
+	 * Runs the evidence guard, the conformance and precedence guards, the claims
+	 * guard with at most one constrained rewrite, then the provenance guard. An
+	 * answer the guards removed entirely is replaced by a note saying so, and a
+	 * conformance turn ends with the record of what was read.
+	 *
+	 * @param answer      The model's answer; NULL reads as "".
+	 * @param rounds      Int, rounds the loop ran; NULL keeps the count observed.
+	 * @param stopped_by  How the loop ended; NULL keeps what is recorded, and a
+	 *                    value already recorded is never replaced.
+	 * @return The answer to show; NULL with a pending error on failure.
+	 */
+
+	char *finalize(const char *answer, const sp_val *rounds, const char *stopped_by);
+
+	/**
+	 * @brief Gives everything a diagnosis needs and nothing the user sees.
+	 *
+	 * @return A dict of the turn's counters, flags, findings and answers.
+	 */
+
+	sp_val *trace() const;
 };
-
-/**
- * @brief Creates the policy of one turn.
- *
- * @param question  The user's question.
- * @return A policy with empty ledgers and lists, no binding, nothing fired
- *         and no repair callback.
- */
-
-struct standard_answer_policy *standard_answer_policy_new(const char *question);
-
-/**
- * @brief Takes in one tool result, exactly as the model was shown it.
- *
- * Every ledger reads from here and none of them writes anywhere: the payload
- * is parsed, never modified, and a result that is not JSON or is a refusal
- * contributes nothing but its provenance.
- *
- * A fetch is shown as rendered text, so its payload is the structured result
- * cut back to that rendering.
- *
- * @param self        Policy.
- * @param name        Name of the tool.
- * @param text        The result as the model was shown it; NULL reads as "".
- * @param origin      Who asked for the call; NULL for STANDARD_ANSWER_POLICY_MODEL.
- * @param structured  The envelope's whole text, for a fetch shown as rendered
- *                    text; NULL when there is none.
- * @return The parsed payload; NULL when the result is not JSON. NULL is also
- *         the error sentinel: test sp_err().
- */
-
-sp_val *standard_answer_policy_observe_tool_result(struct standard_answer_policy *self,
-						   const char *name, const char *text,
-						   const char *origin, const char *structured);
-
-/**
- * @brief Takes in any tool call at all, for which source files the model saw.
- *
- * The evidence ledgers never see these.
- *
- * @param self       Policy.
- * @param name       Name of the tool.
- * @param arguments  Arguments of the call; may be NULL.
- * @param text       The result; NULL reads as "".
- */
-
-void standard_answer_policy_observe_code_read(struct standard_answer_policy *self,
-					      const char *name, const sp_val *arguments,
-					      const char *text);
-
-/**
- * @brief Ends one round of retrieval: did it establish anything new?
- *
- * @param self         Policy.
- * @param round_index  Number of the round that ends.
- */
-
-void standard_answer_policy_close_round(struct standard_answer_policy *self, int64_t round_index);
-
-/**
- * @brief Gives the one retrieval to make before the model's first round.
- *
- * Unconditional on a bound turn: the turn engages the standard, so the
- * standard is what it should read first. Fires once.
- *
- * @param self  Policy.
- * @return The call to make; NULL when the opening already fired or the call
- *         was already issued this turn.
- */
-
-struct injection *standard_answer_policy_opening(struct standard_answer_policy *self);
-
-/**
- * @brief Decides, as the model is about to answer, on one deterministic call or none.
- *
- * The bootstrap is for a turn that called nothing, the recovery for a turn
- * that asked the structure registry, was told it holds nothing, and stopped
- * there. They cannot both fire for the same failure.
- *
- * @param self    Policy.
- * @param answer  The answer about to leave; NULL reads as "".
- * @return The call to make before answering; NULL when there is none.
- */
-
-struct injection *standard_answer_policy_answer_boundary(struct standard_answer_policy *self,
-							 const char *answer);
-
-/**
- * @brief Tells whether retrieval has stopped establishing anything at all.
- *
- * @param self    Policy.
- * @param answer  The answer so far; NULL reads as "".
- * @return true when the loop should stop; the policy then records that it
- *         stopped by exhaustion.
- */
-
-bool standard_answer_policy_should_stop_for_exhaustion(struct standard_answer_policy *self,
-						       const char *answer);
-
-/**
- * @brief Gives the user-visible answer, and only what the evidence supports of it.
- *
- * Runs the evidence guard, the conformance and precedence guards, the claims
- * guard with at most one constrained rewrite, then the provenance guard. An
- * answer the guards removed entirely is replaced by a note saying so, and a
- * conformance turn ends with the record of what was read.
- *
- * @param self        Policy.
- * @param answer      The model's answer; NULL reads as "".
- * @param rounds      Int, rounds the loop ran; NULL keeps the count observed.
- * @param stopped_by  How the loop ended; NULL keeps what is recorded, and a
- *                    value already recorded is never replaced.
- * @return The answer to show; NULL with a pending error on failure.
- */
-
-char *standard_answer_policy_finalize(struct standard_answer_policy *self, const char *answer,
-				      const sp_val *rounds, const char *stopped_by);
-
-/**
- * @brief Gives everything a diagnosis needs and nothing the user sees.
- *
- * @param self  Policy.
- * @return A dict of the turn's counters, flags, findings and answers.
- */
-
-sp_val *standard_answer_policy_trace(const struct standard_answer_policy *self);
 
 /**
  * @brief Gives a policy for a turn bound to a standard, or none for every other turn.
@@ -342,7 +332,7 @@ sp_val *standard_answer_policy_trace(const struct standard_answer_policy *self);
  * @return The policy; NULL for an unbound turn.
  */
 
-struct standard_answer_policy *
+StandardAnswerPolicy *
 standard_answer_policy_policy_for(const sp_val *binding, const char *question,
 				  standard_answer_policy_repair_ask_fn repair_ask,
 				  void *repair_ask_ctx);

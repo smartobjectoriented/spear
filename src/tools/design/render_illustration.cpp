@@ -69,10 +69,10 @@ const struct render_illustration_colours *render_illustration_palette(const char
  * @return The lines; one empty line for an empty text.
  */
 
-struct sp_strv *render_illustration_wrap(const char *s, int64_t width)
+Strv *render_illustration_wrap(const char *s, int64_t width)
 {
 	struct sp_text_wrap_opts opts = SP_TEXT_WRAP_DEFAULTS;
-	struct sp_strv *lines;
+	Strv *lines;
 
 	opts.width = width;
 	opts.break_long_words = false;
@@ -80,7 +80,7 @@ struct sp_strv *render_illustration_wrap(const char *s, int64_t width)
 	lines = sp_text_wrap(s, &opts);
 
 	if (!lines || !lines->len)
-		return sp_strv_of("", NULL);
+		return Strv::of("", NULL);
 
 	return lines;
 }
@@ -122,30 +122,30 @@ char *render_illustration_txt(const char *x, const char *y, const char *value, i
  * @exception KeyError for a kind the palette lacks.
  */
 
-struct sp_strv *render_illustration_box(const char *key, int64_t x, int64_t y, const char *title,
+Strv *render_illustration_box(const char *key, int64_t x, int64_t y, const char *title,
 					const char *body, const char *kind, bool dashed)
 {
 	const struct render_illustration_colours *colours = render_illustration_palette(kind);
-	struct sp_strv *parts, *lines;
+	Strv *parts, *lines;
 	int64_t yy;
 	size_t i;
 
 	if (!colours)
 		return NULL;
 
-	parts = sp_strv_new();
-	sp_strv_push(parts, sp_fmt("<rect x=\"%lld\" y=\"%lld\" width=\"%d\" height=\"%d\" rx=\"9\" "
+	parts = Strv::create();
+	parts->push(sp_fmt("<rect x=\"%lld\" y=\"%lld\" width=\"%d\" height=\"%d\" rx=\"9\" "
 				   "fill=\"%s\" stroke=\"%s\" stroke-width=\"1.5\"%s/>",
 				   (long long)x, (long long)y, W, H, colours->bg, colours->stroke,
 				   dashed ? " stroke-dasharray=\"6 4\"" : ""));
-	sp_strv_push(parts, sp_fmt("<rect x=\"%lld\" y=\"%lld\" width=\"4\" height=\"%d\" rx=\"2\" "
+	parts->push(sp_fmt("<rect x=\"%lld\" y=\"%lld\" width=\"4\" height=\"%d\" rx=\"2\" "
 				   "fill=\"%s\"/>", (long long)(x + 1), (long long)(y + 8), H - 16,
 				   colours->stroke));
 	yy = y + 24;
 	lines = render_illustration_wrap(title, 26);
 
 	for (i = 0; i < lines->len && i < 2; i++) {
-		sp_strv_push(parts, render_illustration_txt(inum(x + 14), inum(yy), lines->items[i],
+		parts->push(render_illustration_txt(inum(x + 14), inum(yy), lines->items[i],
 							    16, colours->ink, "700", "start"));
 		yy += 19;
 	}
@@ -154,7 +154,7 @@ struct sp_strv *render_illustration_box(const char *key, int64_t x, int64_t y, c
 	lines = render_illustration_wrap(body, 30);
 
 	for (i = 0; i < lines->len && i < 3; i++) {
-		sp_strv_push(parts, render_illustration_txt(inum(x + 14), inum(yy), lines->items[i],
+		parts->push(render_illustration_txt(inum(x + 14), inum(yy), lines->items[i],
 							    13, "#24364A", "400", "start"));
 		yy += 17;
 	}
@@ -175,21 +175,21 @@ struct sp_strv *render_illustration_box(const char *key, int64_t x, int64_t y, c
  * @return The elements.
  */
 
-struct sp_strv *render_illustration_group(const char *label, int64_t x, int64_t y, int64_t w,
-					  int64_t h, const struct sp_strv *lines)
+Strv *render_illustration_group(const char *label, int64_t x, int64_t y, int64_t w,
+					  int64_t h, const Strv *lines)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	size_t i;
 
-	sp_strv_push(parts, sp_fmt("<rect x=\"%lld\" y=\"%lld\" width=\"%lld\" height=\"%lld\" "
+	parts->push(sp_fmt("<rect x=\"%lld\" y=\"%lld\" width=\"%lld\" height=\"%lld\" "
 				   "rx=\"14\" fill=\"none\" stroke=\"#B7C3CF\" stroke-width=\"2\" "
 				   "stroke-dasharray=\"10 6\"/>", (long long)x, (long long)y,
 				   (long long)w, (long long)h));
-	sp_strv_push(parts, render_illustration_txt(inum(x + 16), inum(y + 30), label, 18,
+	parts->push(render_illustration_txt(inum(x + 16), inum(y + 30), label, 18,
 						    "#16395C", "700", "start"));
 
 	for (i = 0; i < lines->len; i++)
-		sp_strv_push(parts, render_illustration_txt(inum(x + 16),
+		parts->push(render_illustration_txt(inum(x + 16),
 							    inum(y + h - 14 - (int64_t)i * 18),
 							    lines->items[i], 13, "#536579", "400",
 							    "start"));
@@ -215,13 +215,13 @@ struct point {
  * @param y      Top edge.
  */
 
-static void place(struct sp_map *boxes, const char *key, int64_t x, int64_t y)
+static void place(Map *boxes, const char *key, int64_t x, int64_t y)
 {
 	struct point *pos = SP_NEW(struct point);
 
 	pos->x = x;
 	pos->y = y;
-	sp_map_set(boxes, key, pos);
+	boxes->set(key, pos);
 }
 
 /**
@@ -235,9 +235,9 @@ static void place(struct sp_map *boxes, const char *key, int64_t x, int64_t y)
  * @exception KeyError for an unknown key.
  */
 
-static int center(const struct sp_map *boxes, const char *key, double *cx, double *cy)
+static int center(const Map *boxes, const char *key, double *cx, double *cy)
 {
-	const struct point *pos = static_cast<const struct point*>(sp_map_get(boxes, key));
+	const struct point *pos = static_cast<const struct point*>(boxes->get(key));
 
 	if (!pos)
 		return SP_RAISE_INT(&KeyError, "%s", sp_repr(key));
@@ -261,7 +261,7 @@ static int center(const struct sp_map *boxes, const char *key, double *cx, doubl
  * @exception KeyError for an unknown key.
  */
 
-static int edge(struct sp_strv *parts, const struct sp_map *boxes, const char *a, const char *b,
+static int edge(Strv *parts, const Map *boxes, const char *a, const char *b,
 		const char *label)
 {
 	double ax, ay, bx, by, dx, dy, tx, ty, t, x1, y1, x2, y2;
@@ -278,12 +278,12 @@ static int edge(struct sp_strv *parts, const struct sp_map *boxes, const char *a
 	y1 = ay + dy * t;
 	x2 = bx - dx * t;
 	y2 = by - dy * t;
-	sp_strv_push(parts, sp_fmt("<path d=\"M%.1f %.1f L%.1f %.1f\" fill=\"none\" "
+	parts->push(sp_fmt("<path d=\"M%.1f %.1f L%.1f %.1f\" fill=\"none\" "
 				   "stroke=\"#64788D\" stroke-width=\"2\" "
 				   "marker-end=\"url(#arrow)\"/>", x1, y1, x2, y2));
 
 	if (!sp_empty(label))
-		sp_strv_push(parts, render_illustration_txt(sp_float_repr((x1 + x2) / 2 + 6),
+		parts->push(render_illustration_txt(sp_float_repr((x1 + x2) / 2 + 6),
 							    sp_float_repr((y1 + y2) / 2 - 6),
 							    label, 12, "#536579", "400", "start"));
 
@@ -305,7 +305,7 @@ static int edge(struct sp_strv *parts, const struct sp_map *boxes, const char *a
  * @exception KeyError for a kind the palette lacks.
  */
 
-static int draw_boxes(struct sp_strv *parts, struct sp_map *boxes, const sp_val *list,
+static int draw_boxes(Strv *parts, Map *boxes, const sp_val *list,
 		      int64_t x0, int64_t y0, int64_t cols, int dashed)
 {
 	int64_t i = 0;
@@ -316,7 +316,7 @@ static int draw_boxes(struct sp_strv *parts, struct sp_map *boxes, const sp_val 
 		int64_t x = x0 + col * (W + GX), y = y0 + row * (H + GY);
 		const char *key = spv_as_str(spv_at(item, 0));
 		bool dash = dashed < 0 ? spv_is_none(spv_at(item, 1)) : dashed > 0;
-		struct sp_strv *bp;
+		Strv *bp;
 
 		bp = render_illustration_box(key, x, y, spv_as_str(spv_at(item, 2)),
 					     spv_as_str(spv_at(item, 3)),
@@ -324,7 +324,7 @@ static int draw_boxes(struct sp_strv *parts, struct sp_map *boxes, const sp_val 
 		if (!bp)
 			return -1;
 
-		sp_strv_extend(parts, bp);
+		parts->extend(bp);
 		place(boxes, key, x, y);
 		i++;
 	}
@@ -343,8 +343,8 @@ static int draw_boxes(struct sp_strv *parts, struct sp_map *boxes, const sp_val 
 
 char *render_illustration_render(const sp_val *spec)
 {
-	struct sp_map *boxes = sp_map_new();
-	struct sp_strv *parts = sp_strv_new(), *foot;
+	Map *boxes = Map::create();
+	Strv *parts = Strv::create(), *foot;
 	const sp_val *cont = spv_get(spec, "container"), *srv = spv_get(spec, "server");
 	int64_t rows, cont_w, cont_h, srv_x, srv_w, srv_rows, srv_h, height, width, ext_y, yy;
 	sp_val *pair;
@@ -362,32 +362,32 @@ char *render_illustration_render(const sp_val *spec)
 	height = cont_h > srv_h ? cont_h : srv_h;
 	height = (height > 900 ? height : 900) + 220;
 	width = srv_x + srv_w + M;
-	sp_strv_push(parts, sp_fmt("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%lld\" "
+	parts->push(sp_fmt("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%lld\" "
 				   "height=\"%lld\" viewBox=\"0 0 %lld %lld\" role=\"img\">",
 				   (long long)width, (long long)height, (long long)width,
 				   (long long)height));
-	sp_strv_push(parts, sp_fmt("<title>%s</title>",
+	parts->push(sp_fmt("<title>%s</title>",
 				   sp_html_escape(spv_get_str(spec, "title"), true)));
-	sp_strv_push(parts, sp_fmt("<desc>%s %s</desc>",
+	parts->push(sp_fmt("<desc>%s %s</desc>",
 				   sp_html_escape(spv_get_str(spec, "subtitle"), true),
 				   sp_html_escape(spv_get_str(spec, "note"), true)));
-	sp_strv_push(parts, "<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" "
+	parts->push("<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" "
 			    "markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\">"
 			    "<path d=\"M0 0 L10 5 L0 10 Z\" fill=\"#64788D\"/></marker></defs>");
-	sp_strv_push(parts, sp_fmt("<rect width=\"%lld\" height=\"%lld\" rx=\"12\" fill=\"#FFFFFF\"/>",
+	parts->push(sp_fmt("<rect width=\"%lld\" height=\"%lld\" rx=\"12\" fill=\"#FFFFFF\"/>",
 				   (long long)width, (long long)height));
-	sp_strv_push(parts, sp_fmt("<rect x=\"0\" y=\"0\" width=\"%lld\" height=\"6\" rx=\"3\" "
+	parts->push(sp_fmt("<rect x=\"0\" y=\"0\" width=\"%lld\" height=\"6\" rx=\"3\" "
 				   "fill=\"#254C70\"/>", (long long)width));
-	sp_strv_push(parts, render_illustration_txt(inum(M), "46", spv_get_str(spec, "title"), 26,
+	parts->push(render_illustration_txt(inum(M), "46", spv_get_str(spec, "title"), 26,
 						    "#16395C", "700", "start"));
-	sp_strv_push(parts, render_illustration_txt(inum(M), "72", spv_get_str(spec, "subtitle"),
+	parts->push(render_illustration_txt(inum(M), "72", spv_get_str(spec, "subtitle"),
 						    15, "#536579", "400", "start"));
 
 	/* Container group. */
 
-	sp_strv_extend(parts, render_illustration_group(
+	parts->extend(render_illustration_group(
 		spv_get_str(cont, "label"), M - 14, 100, cont_w + 28, cont_h,
-		sp_strv_of("spear -> container shell -> spear-chat inside the container",
+		Strv::of("spear -> container shell -> spear-chat inside the container",
 			   "General Implementation Path: classification -> coding core -> SpearHost",
 			   NULL)));
 	if (draw_boxes(parts, boxes, spv_get(cont, "boxes"), M, 150, COLS, -1))
@@ -395,9 +395,9 @@ char *render_illustration_render(const sp_val *spec)
 
 	/* Server group. */
 
-	sp_strv_extend(parts, render_illustration_group(
+	parts->extend(render_illustration_group(
 		spv_get_str(srv, "label"), srv_x - 14, 100, srv_w + 28, srv_h,
-		sp_strv_of("llama-server on :8010; embedding over SSH", NULL)));
+		Strv::of("llama-server on :8010; embedding over SSH", NULL)));
 	if (draw_boxes(parts, boxes, spv_get(srv, "boxes"), srv_x, 150, 1, 0))
 		return NULL;
 
@@ -425,12 +425,12 @@ char *render_illustration_render(const sp_val *spec)
 	foot = render_illustration_wrap(spv_get_str(spec, "note"), 150);
 
 	for (i = 0; i < foot->len; i++) {
-		sp_strv_push(parts, render_illustration_txt(inum(M), inum(yy), foot->items[i], 14,
+		parts->push(render_illustration_txt(inum(M), inum(yy), foot->items[i], 14,
 							    "#536579", "400", "start"));
 		yy += 19;
 	}
 
-	sp_strv_push(parts, "</svg>");
+	parts->push("</svg>");
 
 	return sp_cat(sp_join("\n", parts), "\n", NULL);
 }
@@ -446,16 +446,16 @@ char *render_illustration_render(const sp_val *spec)
 
 int render_illustration_main(int argc, char **argv)
 {
-	struct sp_args *ap = sp_args_new(NULL);
+	Args *ap = Args::create(NULL);
 	const char *root = sp_path_join(sp_app_root(), "doc", "design", NULL);
 	const char *out = sp_path_join(sp_app_root(), "doc", "source", "img", NULL);
 	char *text, *svg, *svg_path, *current;
 	sp_val *args, *spec;
 
-	sp_args_add(ap, "--check", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	args = sp_args_parse_argv(ap, argc, argv);
+	ap->add("--check", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
+	args = ap->parse_argv(argc, argv);
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	text = sp_fs_read_text(sp_path_join(root, "illustration_spec.json", NULL));
 	if (!text)
@@ -471,7 +471,7 @@ int render_illustration_main(int argc, char **argv)
 
 	svg_path = sp_path_join(out, sp_replace(spv_get_str(spec, "output"), ".png", ".svg"), NULL);
 
-	if (sp_args_get_bool(args, "check")) {
+	if (Args::get_bool(args, "check")) {
 		current = sp_fs_is_file(svg_path) ? sp_fs_read_text(svg_path) : NULL;
 
 		if (!current)

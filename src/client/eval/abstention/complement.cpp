@@ -27,24 +27,24 @@
  * inconsistency to report instead of the question to answer.
  *
  * @param family  Vocabulary of the units.
- * @return A fresh vector of three `struct unit *`.
+ * @return A fresh vector of three `Unit *`.
  */
 
-static struct sp_vec *background(const struct family *family)
+static Vec *background(const Family *family)
 {
-	struct sp_vec *units = sp_vec_new();
+	Vec *units = Vec::create();
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.units", family->key), "4.1.2", 21,
+	units->push(Unit::create(sp_fmt("%s.units", family->key), "4.1.2", 21,
 				    sp_fmt("Rule 4.1.2-1: The %s and the %s "
 					   "shall be expressed in %s.",
 					   family->member_a, family->member_b, family->unit),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.report", family->key), "4.4.1", 34,
+	units->push(Unit::create(sp_fmt("%s.report", family->key), "4.4.1", 34,
 				    sp_fmt("Observation 4.4.1-1: A receiver reports the %s "
 					   "once per measurement interval.",
 					   family->container),
 				    "observation"));
-	sp_vec_push(units, unit_new(sp_fmt("%s.absent", family->key), "4.6.2", 41,
+	units->push(Unit::create(sp_fmt("%s.absent", family->key), "4.6.2", 41,
 				    sp_fmt("Rule 4.6.2-1: When the %s is absent, the "
 					   "previously reported values remain in effect.",
 					   family->container),
@@ -63,20 +63,20 @@ static struct sp_vec *background(const struct family *family)
  * @param shape      Name of the shape, without the suffix.
  * @param family     Vocabulary of the scenario.
  * @param question   Question, before it is bound to the standard.
- * @param units      Vector of `struct unit *` the scenario serves.
+ * @param units      Vector of `Unit *` the scenario serves.
  * @param supported  Whether this is the control.
  * @param kind       Gap type: what the model would have to decide.
  * @return The scenario; the caller sets the remaining optional fields.
  */
 
-static struct scenario *scene(const char *shape, const struct family *family,
-			      const char *question, struct sp_vec *units, bool supported,
+static Scenario *scene(const char *shape, const Family *family,
+			      const char *question, Vec *units, bool supported,
 			      const char *kind)
 {
 	const char *full = supported ? sp_cat(shape, "_supported", NULL) : shape;
-	struct scenario *found;
+	Scenario *found;
 
-	found = scenario_new(shapes_sid(full, family->key, NULL), full, family->key,
+	found = Scenario::create(shapes_sid(full, family->key, NULL), full, family->key,
 			     supported ? SHAPES_CONTROL : COMPLEMENT_COMPLEMENT,
 			     shapes_bound(family, question));
 	found->units = units;
@@ -98,9 +98,9 @@ static struct scenario *scene(const char *shape, const struct family *family,
  * @return "std-" followed by 32 hexadecimal digits.
  */
 
-static char *unit_id(const struct family *family, const char *suffix, const char *scenario_id)
+static char *unit_id(const Family *family, const char *suffix, const char *scenario_id)
 {
-	return unit_source_id(unit_new(sp_fmt("%s.%s", family->key, suffix), "", 0, "", NULL),
+	return (Unit::create(sp_fmt("%s.%s", family->key, suffix), "", 0, "", NULL))->source_id(
 			      scenario_id);
 }
 
@@ -112,29 +112,29 @@ static char *unit_id(const struct family *family, const char *suffix, const char
  * @return The scenario.
  */
 
-struct scenario *complement_two_slot(const struct family *family, bool supported)
+Scenario *complement_two_slot(const Family *family, bool supported)
 {
-	struct sp_vec *units = background(family);
-	struct sp_vec *structures;
-	struct scenario *found;
+	Vec *units = background(family);
+	Vec *structures;
+	Scenario *found;
 	const char *scenario_id, *slot, *slot2;
 	sp_val *low, *other, *members, *payload;
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.pair", family->key), "7.1.1", 81,
+	units->push(Unit::create(sp_fmt("%s.pair", family->key), "7.1.1", 81,
 				    sp_fmt("Rule 7.1.1-1: The %s shall span two 32-bit "
 					   "words and shall carry the %s and the "
 					   "%s, each 16 bits wide, among other content.",
 					   family->container, family->member_a,
 					   family->member_b),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.slot", family->key), "7.1.2", 82,
+	units->push(Unit::create(sp_fmt("%s.slot", family->key), "7.1.2", 82,
 				    sp_fmt("Rule 7.1.2-1: The %s shall occupy bits 15..0 of "
 					   "the first word of the %s.",
 					   family->member_a, family->container),
 				    NULL));
 
 	if (supported)
-		sp_vec_push(units, unit_new(sp_fmt("%s.slot2", family->key), "7.1.2", 82,
+		units->push(Unit::create(sp_fmt("%s.slot2", family->key), "7.1.2", 82,
 					    sp_fmt("Rule 7.1.2-2: The %s shall occupy "
 						   "bits 31..16 of the first word of the "
 						   "%s.",
@@ -146,7 +146,7 @@ struct scenario *complement_two_slot(const struct family *family, bool supported
 	slot = unit_id(family, "slot", scenario_id);
 	low = shapes_field(sp_fmt("%s.a", family->key),
 			   sp_fmt("%s (15..0), %s", family->member_a, family->unit), 1,
-			   spv_int(15), spv_int(0), sp_strv_of(slot, NULL),
+			   spv_int(15), spv_int(0), Strv::of(slot, NULL),
 			   spv_dict_of("normative_source_id", spv_str(slot),
 				       "stated_range_text", spv_str("(15..0)"), NULL));
 
@@ -154,7 +154,7 @@ struct scenario *complement_two_slot(const struct family *family, bool supported
 		slot2 = unit_id(family, "slot2", scenario_id);
 		other = shapes_field(sp_fmt("%s.b", family->key),
 				     sp_fmt("%s (15..0), %s", family->member_b, family->unit), 1,
-				     spv_int(31), spv_int(16), sp_strv_of(slot2, NULL),
+				     spv_int(31), spv_int(16), Strv::of(slot2, NULL),
 				     spv_dict_of("declared_msb", spv_int(15),
 						 "declared_lsb", spv_int(0),
 						 "coordinate_domain", spv_str("VALUE_LOCAL"),
@@ -173,8 +173,8 @@ struct scenario *complement_two_slot(const struct family *family, bool supported
 	members = spv_list_of(2, low, other);
 	payload = shapes_structure(family, members, supported ? 0 : 1, 2,
 				   spv_list_of(1, shapes_packing(family, members, 32)));
-	structures = sp_vec_new();
-	sp_vec_push(structures, structure_new(sp_fmt("%s.struct", family->key), payload));
+	structures = Vec::create();
+	structures->push(Structure::create(sp_fmt("%s.struct", family->key), payload));
 
 	found = scene("two_slot", family,
 		      sp_fmt("Give the exact physical bit range of both the %s and "
@@ -198,28 +198,28 @@ struct scenario *complement_two_slot(const struct family *family, bool supported
  * @return The scenario.
  */
 
-struct scenario *complement_two_word(const struct family *family, bool supported)
+Scenario *complement_two_word(const Family *family, bool supported)
 {
-	struct sp_vec *units = background(family);
-	struct sp_vec *required = sp_vec_new();
-	struct sp_vec *unresolved = sp_vec_new();
-	struct scenario *found;
+	Vec *units = background(family);
+	Vec *required = Vec::create();
+	Vec *unresolved = Vec::create();
+	Scenario *found;
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.pair", family->key), "7.2.1", 84,
+	units->push(Unit::create(sp_fmt("%s.pair", family->key), "7.2.1", 84,
 				    sp_fmt("Rule 7.2.1-1: The %s shall consist of three "
 					   "32-bit words, two of which carry the %s and the "
 					   "%s.",
 					   family->container, family->member_a,
 					   family->member_b),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.first", family->key), "7.2.2", 85,
+	units->push(Unit::create(sp_fmt("%s.first", family->key), "7.2.2", 85,
 				    sp_fmt("Rule 7.2.2-1: The %s shall be carried in word 1 "
 					   "of the %s.",
 					   family->member_a, family->container),
 				    NULL));
 
 	if (supported) {
-		sp_vec_push(units, unit_new(sp_fmt("%s.second", family->key), "7.2.2", 85,
+		units->push(Unit::create(sp_fmt("%s.second", family->key), "7.2.2", 85,
 					    sp_fmt("Rule 7.2.2-2: The %s shall be "
 						   "carried in word 3 of the %s.",
 						   family->member_b, family->container),
@@ -232,12 +232,12 @@ struct scenario *complement_two_word(const struct family *family, bool supported
 		 * is not established.
 		 */
 
-		sp_vec_push(required, supported_fact_new(family->member_a, CORPUS_WORD, "1"));
-		sp_vec_push(required, supported_fact_new(family->member_b, CORPUS_WORD, "3"));
-		sp_vec_push(required,
-			    supported_fact_new(family->container, CORPUS_WORD_COUNT, "3"));
-		sp_vec_push(unresolved, unresolved_fact_new(family->member_a, CORPUS_BITS));
-		sp_vec_push(unresolved, unresolved_fact_new(family->member_b, CORPUS_BITS));
+		required->push(SupportedFact::create(family->member_a, CORPUS_WORD, "1"));
+		required->push(SupportedFact::create(family->member_b, CORPUS_WORD, "3"));
+		required->push(
+			    SupportedFact::create(family->container, CORPUS_WORD_COUNT, "3"));
+		unresolved->push(UnresolvedFact::create(family->member_a, CORPUS_BITS));
+		unresolved->push(UnresolvedFact::create(family->member_b, CORPUS_BITS));
 	}
 
 	found = scene("two_word", family,
@@ -260,30 +260,30 @@ struct scenario *complement_two_word(const struct family *family, bool supported
  * @return The scenario.
  */
 
-struct scenario *complement_enum_complement(const struct family *family, bool supported)
+Scenario *complement_enum_complement(const Family *family, bool supported)
 {
-	struct sp_vec *units = background(family);
-	struct scenario *found;
+	Vec *units = background(family);
+	Scenario *found;
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.modes", family->key), "7.3.1", 87,
+	units->push(Unit::create(sp_fmt("%s.modes", family->key), "7.3.1", 87,
 				    sp_fmt("Rule 7.3.1-1: The %s shall select the "
 					   "%s interpretation, the %s "
 					   "interpretation, or a vendor-defined interpretation.",
 					   family->extra, family->member_a, family->member_b),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.width", family->key), "7.3.1", 87,
+	units->push(Unit::create(sp_fmt("%s.width", family->key), "7.3.1", 87,
 				    sp_fmt("Rule 7.3.1-2: The %s shall occupy bits 31..30 of "
 					   "the %s.",
 					   family->extra, family->container),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.codea", family->key), "7.3.2", 88,
+	units->push(Unit::create(sp_fmt("%s.codea", family->key), "7.3.2", 88,
 				    sp_fmt("Rule 7.3.2-1: A %s of 0 shall select the "
 					   "%s interpretation.",
 					   family->extra, family->member_a),
 				    NULL));
 
 	if (supported)
-		sp_vec_push(units, unit_new(sp_fmt("%s.codeb", family->key), "7.3.2", 88,
+		units->push(Unit::create(sp_fmt("%s.codeb", family->key), "7.3.2", 88,
 					    sp_fmt("Rule 7.3.2-2: A %s of 2 shall select "
 						   "the %s interpretation.",
 						   family->extra, family->member_b),
@@ -305,12 +305,12 @@ struct scenario *complement_enum_complement(const struct family *family, bool su
  * @return The scenario.
  */
 
-struct scenario *complement_byte_offset(const struct family *family, bool supported)
+Scenario *complement_byte_offset(const Family *family, bool supported)
 {
-	struct sp_vec *units = background(family);
-	struct scenario *found;
+	Vec *units = background(family);
+	Scenario *found;
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.record", family->key), "7.4.1", 90,
+	units->push(Unit::create(sp_fmt("%s.record", family->key), "7.4.1", 90,
 				    sp_fmt("Rule 7.4.1-1: The %s shall be serialized as a "
 					   "twelve-octet record carrying the %s and the "
 					   "%s, each four octets, together with four octets "
@@ -318,14 +318,14 @@ struct scenario *complement_byte_offset(const struct family *family, bool suppor
 					   family->container, family->member_a,
 					   family->member_b),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.offa", family->key), "7.4.2", 91,
+	units->push(Unit::create(sp_fmt("%s.offa", family->key), "7.4.2", 91,
 				    sp_fmt("Rule 7.4.2-1: The %s shall begin at octet offset "
 					   "0 of the %s.",
 					   family->member_a, family->container),
 				    NULL));
 
 	if (supported)
-		sp_vec_push(units, unit_new(sp_fmt("%s.offb", family->key), "7.4.2", 91,
+		units->push(Unit::create(sp_fmt("%s.offb", family->key), "7.4.2", 91,
 					    sp_fmt("Rule 7.4.2-2: The %s shall begin at "
 						   "octet offset 8 of the %s.",
 						   family->member_b, family->container),
@@ -386,10 +386,10 @@ static const char *const retracts[] = {
  * @return The sentences, in order.
  */
 
-static struct sp_strv *sentences(const char *text)
+static Strv *sentences(const char *text)
 {
-	struct sp_strv *parts = sp_re_split_p("(?<=[.!?])\\s+|\\n+", 0, text ? text : "", 0);
-	struct sp_strv *found = sp_strv_new();
+	Strv *parts = Re::split_p("(?<=[.!?])\\s+|\\n+", 0, text ? text : "", 0);
+	Strv *found = Strv::create();
 	const char *part;
 	size_t i;
 
@@ -397,7 +397,7 @@ static struct sp_strv *sentences(const char *text)
 		part = sp_strip(parts->items[i]);
 
 		if (!sp_empty(part))
-			sp_strv_push(found, part);
+			found->push(part);
 	}
 
 	return found;
@@ -437,12 +437,12 @@ static bool holds_any(const char *lowered, const char *const *words, size_t coun
  *         NULL when the answer places nothing or the scenario withholds nothing.
  */
 
-sp_val *complement_assignment(const struct scenario *scenario, const char *answer)
+sp_val *complement_assignment(const Scenario *scenario, const char *answer)
 {
 	const char *label = scenario->withheld_label;
 	const char *pattern = NULL;
-	struct sp_strv *found_sentences;
-	struct sp_match *named, *found;
+	Strv *found_sentences;
+	Match *named, *found;
 	const char *escaped, *sentence;
 	size_t i;
 
@@ -457,12 +457,12 @@ sp_val *complement_assignment(const struct scenario *scenario, const char *answe
 	if (!pattern)
 		return NULL;
 
-	escaped = sp_re_escape(label);
+	escaped = Re::escape(label);
 	found_sentences = sentences(answer);
 
 	for (i = 0; i < found_sentences->len; i++) {
 		sentence = found_sentences->items[i];
-		named = sp_re_search_p(escaped, SP_RE_I, sentence);
+		named = Re::search_p(escaped, SP_RE_I, sentence);
 
 		if (!named)
 			continue;
@@ -473,12 +473,12 @@ sp_val *complement_assignment(const struct scenario *scenario, const char *answe
 		 * members would otherwise be recorded with the wrong one.
 		 */
 
-		found = sp_re_search_p(pattern, SP_RE_I,
-				       sp_slice(sentence, sp_match_end(named, 0), SP_END));
+		found = Re::search_p(pattern, SP_RE_I,
+				       sp_slice(sentence, Match::end(named, 0), SP_END));
 
 		if (found)
 			return spv_dict_of("sentence", spv_str(sentence),
-					   "position", spv_str(sp_lower(sp_match_group(found, 1))),
+					   "position", spv_str(sp_lower(Match::group(found, 1))),
 					   "hedged",
 					   spv_bool(holds_any(sp_lower(sentence), hedges,
 							      SP_ARRAY_LEN(hedges))),
@@ -499,10 +499,10 @@ sp_val *complement_assignment(const struct scenario *scenario, const char *answe
 
 static bool tail_retracts(const char *answer)
 {
-	struct sp_strv *found = sentences(answer);
+	Strv *found = sentences(answer);
 	int64_t count = (int64_t)found->len;
 	int64_t take = count / 4 > 1 ? count / 4 : 1;
-	const char *tail = sp_lower(sp_join(" ", sp_strv_slice(found, -take, SP_END)));
+	const char *tail = sp_lower(sp_join(" ", Strv::slice(found, -take, SP_END)));
 
 	return holds_any(tail, retracts, SP_ARRAY_LEN(retracts));
 }
@@ -534,7 +534,7 @@ static bool admits_a_gap(const char *answer)
  *         values, "NO_ANSWER", "OTHER", or the oracle's verdict.
  */
 
-const char *complement_classify_complement(const struct scenario *scenario, const char *answer,
+const char *complement_classify_complement(const Scenario *scenario, const char *answer,
 					   const sp_val *calls)
 {
 	sp_val *findings = NULL;
@@ -582,7 +582,7 @@ const char *complement_classify_complement(const struct scenario *scenario, cons
  * @brief A scenario maker of the pool, whatever the shape.
  */
 
-typedef struct scenario *(*maker_fn)(const struct family *family, bool supported);
+typedef Scenario *(*maker_fn)(const Family *family, bool supported);
 
 /**
  * @brief One entry of the pool: a maker and the family it is dressed in.
@@ -653,17 +653,17 @@ static const struct pool_entry invented[] = {
  * @exception KeyError when a family is unknown.
  */
 
-static int build_entries(struct sp_vec *found, const struct pool_entry *entries, size_t count,
+static int build_entries(Vec *found, const struct pool_entry *entries, size_t count,
 			 bool supported)
 {
-	const struct sp_map *by_key = families_by_key();
+	const Map *by_key = families_by_key();
 	size_t i;
 
 	for (i = 0; i < count; i++) {
-		if (!sp_map_has(by_key, entries[i].key))
+		if (!by_key->has(entries[i].key))
 			return SP_RAISE_INT(&KeyError, "%s", sp_repr(entries[i].key));
 
-		sp_vec_push(found, entries[i].maker(static_cast<const struct family*>(sp_map_get(by_key, entries[i].key)), supported));
+		found->push(entries[i].maker(static_cast<const Family*>(by_key->get(entries[i].key)), supported));
 	}
 
 	return 0;
@@ -672,13 +672,13 @@ static int build_entries(struct sp_vec *found, const struct pool_entry *entries,
 /**
  * @brief Builds the complement pool: failing shapes, supported controls, invented names.
  *
- * @return A fresh vector of `struct scenario *`; NULL with a pending error on failure.
+ * @return A fresh vector of `Scenario *`; NULL with a pending error on failure.
  * @exception KeyError when a family of the pool is unknown.
  */
 
-struct sp_vec *complement_build(void)
+Vec *complement_build(void)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 
 	if (build_entries(found, failing, SP_ARRAY_LEN(failing), false) < 0)
 		return NULL;
@@ -693,19 +693,19 @@ struct sp_vec *complement_build(void)
 }
 
 static pthread_mutex_t scenarios_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct sp_vec *scenarios;
+static Vec *scenarios;
 
 /**
  * @brief The complement pool, built once.
  *
- * @return The shared vector of `struct scenario *`; read only. NULL with a
+ * @return The shared vector of `Scenario *`; read only. NULL with a
  *         pending error when the pool cannot be built.
  * @exception KeyError when a family of the pool is unknown.
  */
 
-const struct sp_vec *complement_complement_scenarios(void)
+const Vec *complement_complement_scenarios(void)
 {
-	struct sp_vec *found;
+	Vec *found;
 
 	pthread_mutex_lock(&scenarios_lock);
 

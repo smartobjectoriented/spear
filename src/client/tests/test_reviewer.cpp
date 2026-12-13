@@ -13,12 +13,12 @@
 
 static void test_finding(void)
 {
-	SP_EXPECT(review_finding_new(FINDING_SEVERITY_LOW, FINDING_CATEGORY_TEST_GAP, "  ", NULL,
+	SP_EXPECT(ReviewFinding::create(FINDING_SEVERITY_LOW, FINDING_CATEGORY_TEST_GAP, "  ", NULL,
 				     NULL, NULL, NULL, 0.5, false, NULL) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "review finding description cannot be empty");
 	sp_err_clear();
 
-	SP_EXPECT(review_finding_new(FINDING_SEVERITY_LOW, FINDING_CATEGORY_TEST_GAP, "d", NULL,
+	SP_EXPECT(ReviewFinding::create(FINDING_SEVERITY_LOW, FINDING_CATEGORY_TEST_GAP, "d", NULL,
 				     NULL, NULL, NULL, 1.5, false, NULL) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "review finding confidence must be between zero and one");
 	sp_err_clear();
@@ -54,22 +54,22 @@ static void test_from_val(void)
 		{ sp_fmt("{%s, \"status\": \"completed\"}", base),
 		  "ReviewResult.__init__() missing 1 required positional argument: 'confidence'" },
 	};
-	struct review_result *r;
+	ReviewResult *r;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		SP_EXPECT(review_result_from_val(sp_json_loads(cases[i][0])) == NULL);
+		SP_EXPECT(ReviewResult::from_val(sp_json_loads(cases[i][0])) == NULL);
 		SP_EXPECT_STR(sp_err_msg(), cases[i][1]);
 		sp_err_clear();
 	}
 
-	r = review_result_from_val(sp_json_loads(sp_fmt(
+	r = ReviewResult::from_val(sp_json_loads(sp_fmt(
 		"{%s, \"status\": \"completed\", \"confidence\": 0.5, \"blocking_findings\": "
 		"[{\"severity\": \"HIGH\", \"category\": \"Test_Gap\", \"description\": \"d\", "
 		"\"blocking\": false, \"affected_path\": \"\", \"confidence\": 1}], "
 		"\"recommended_repairs\": [\"fix\", \" \"]}", base)));
 	SP_EXPECT(r != NULL);
-	SP_EXPECT_STR(review_result_repair_context_item(r)->content,
+	SP_EXPECT_STR(r->repair_context_item()->content,
 		      "Independent review feedback (structured; no reviewer transcript):\n"
 		      "{\"blocking_findings\": [{\"affected_path\": null, \"blocking\": true, "
 		      "\"category\": \"test_gap\", \"confidence\": 1.0, \"description\": \"d\", "
@@ -86,16 +86,16 @@ static void test_from_val(void)
 
 static void test_policy(void)
 {
-	struct working_state *state = working_state_start("t", "o", NULL, NULL);
-	struct review_policy *p = review_policy_new();
+	WorkingState *state = WorkingState::start("t", "o", NULL, NULL);
+	ReviewPolicy *p = ReviewPolicy::create();
 
-	SP_EXPECT_STR(review_policy_decide(p, state)->reason, "no grounded mutation");
+	SP_EXPECT_STR(p->decide(state)->reason, "no grounded mutation");
 	state->mutation_generation = 1;
-	sp_set_add(state->modified_files, "README.md");
-	SP_EXPECT_STR(review_policy_decide(p, state)->reason,
+	Set::add(state->modified_files, "README.md");
+	SP_EXPECT_STR(p->decide(state)->reason,
 		      "trivial non-code single-file mutation");
-	state->modified_files = sp_set_of("src/X.RS", NULL);
-	SP_EXPECT_STR(review_policy_decide(p, state)->reason, "mutating coding/risk-bearing task");
+	state->modified_files = Set::of("src/X.RS", NULL);
+	SP_EXPECT_STR(p->decide(state)->reason, "mutating coding/risk-bearing task");
 }
 
 /**
@@ -105,25 +105,25 @@ static void test_policy(void)
 static void test_request(void)
 {
 	struct review_request_opts opts = REVIEW_REQUEST_OPTS_DEFAULT;
-	struct diff_evidence *diff = diff_evidence_new("git", NULL, "", 0, false);
-	struct review_request *req;
+	DiffEvidence *diff = DiffEvidence::create("git", NULL, "", 0, false);
+	ReviewRequest *req;
 
-	opts.modified_files = sp_strv_of("a", "b", NULL);
-	opts.created_files = sp_strv_of("b", "c", NULL);
-	req = review_request_new("p", "o", 2, diff, &opts);
-	SP_EXPECT_STR(sp_join(",", review_request_changed_files(req)), "a,b,c");
+	opts.modified_files = Strv::of("a", "b", NULL);
+	opts.created_files = Strv::of("b", "c", NULL);
+	req = ReviewRequest::create("p", "o", 2, diff, &opts);
+	SP_EXPECT_STR(sp_join(",", req->changed_files()), "a,b,c");
 	SP_EXPECT_STR(req->deduplication_key, "review_generation_2");
 	SP_EXPECT_STR(req->verification_status, "unverified");
 
-	SP_EXPECT(review_request_new("", "o", 0, diff, NULL) == NULL);
+	SP_EXPECT(ReviewRequest::create("", "o", 0, diff, NULL) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "review requires parent task and objective");
 	sp_err_clear();
-	SP_EXPECT(review_request_new("p", "o", -1, diff, NULL) == NULL);
+	SP_EXPECT(ReviewRequest::create("p", "o", -1, diff, NULL) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "review mutation generation cannot be negative");
 	sp_err_clear();
 	opts = (struct review_request_opts)REVIEW_REQUEST_OPTS_DEFAULT;
 	opts.max_tool_calls = 0;
-	SP_EXPECT(review_request_new("p", "o", 0, diff, &opts) == NULL);
+	SP_EXPECT(ReviewRequest::create("p", "o", 0, diff, &opts) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "review budgets must be positive");
 	sp_err_clear();
 }

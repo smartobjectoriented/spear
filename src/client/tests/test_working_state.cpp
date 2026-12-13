@@ -126,7 +126,7 @@
 
 static void expect_refused(const char *log, const char *message)
 {
-	SP_EXPECT(working_state_from_json(log) == NULL);
+	SP_EXPECT(WorkingState::from_json(log) == NULL);
 	SP_EXPECT(sp_err_is(&SerializationError));
 	SP_EXPECT_STR(sp_err_msg(), message);
 	sp_err_clear();
@@ -138,28 +138,28 @@ static void expect_refused(const char *log, const char *message)
 
 static void test_round_trip(void)
 {
-	struct working_state *state = working_state_from_json(LOG);
-	struct sp_strv *failures;
+	WorkingState *state = WorkingState::from_json(LOG);
+	Strv *failures;
 
 	SP_EXPECT(state != NULL);
 	if (!state)
 		return;
 
-	SP_EXPECT_STR(working_state_to_json(state), LOG);
+	SP_EXPECT_STR(state->to_json(), LOG);
 	SP_EXPECT_INT(state->model_rounds, 1);
 	SP_EXPECT_INT(state->tool_actions, 3);
 	SP_EXPECT_INT(state->command_actions, 1);
 	SP_EXPECT_INT(state->mutation_generation, 1);
-	SP_EXPECT_INT(working_state_unresolved_failures(state)->len, 2);
-	SP_EXPECT_STR(verification_outcome_str(working_state_verification_outcome(state)),
+	SP_EXPECT_INT(state->unresolved_failures()->len, 2);
+	SP_EXPECT_STR(verification_outcome_str(state->verification_outcome()),
 		      "passed");
 	SP_EXPECT_STR(terminal_status_str(state->terminal_status), "completed");
-	SP_EXPECT_STR(sp_join(",", sp_set_sorted(working_state_relevant_files(state))),
+	SP_EXPECT_STR(sp_join(",", state->relevant_files()->sorted()),
 		      "src/a.c,src/b.c");
-	SP_EXPECT(working_state_current_review_accepted(state));
+	SP_EXPECT(state->current_review_accepted());
 
-	failures = sp_map_keys(state->failures);
-	sp_strv_sort(failures);
+	failures = Map::keys(state->failures);
+	failures->sort();
 	SP_EXPECT_STR(sp_join(",", failures), "failure:c1,verification:v1");
 }
 

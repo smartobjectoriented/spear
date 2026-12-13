@@ -96,7 +96,7 @@ const char *gen_identity_letter(char ch, double *advance)
 char *gen_identity_wordmark(const char *fill, double x, double y, double scale,
 			    double *advance)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	const char *word = "SPEAR", *p;
 	double cursor = 0.0;
 
@@ -104,7 +104,7 @@ char *gen_identity_wordmark(const char *fill, double x, double y, double scale,
 		double adv = 0.0;
 		const char *d = gen_identity_letter(*p, &adv);
 
-		sp_strv_push(parts, sp_fmt("<path d=\"%s\" transform=\"translate(%g 0)\"/>", d,
+		parts->push(sp_fmt("<path d=\"%s\" transform=\"translate(%g 0)\"/>", d,
 					   cursor));
 		cursor += adv + GEN_IDENTITY_TRACK;
 	}
@@ -150,12 +150,12 @@ char *gen_identity_svg(double view_w, double view_h, const char *body, const cha
  * @exception OSError when the file cannot be written.
  */
 
-static int write_svg(const char *out, struct sp_strv *written, const char *name, const char *text)
+static int write_svg(const char *out, Strv *written, const char *name, const char *text)
 {
 	if (sp_fs_write_text(sp_path_join(out, name, NULL), text))
 		return -1;
 
-	sp_strv_push(written, name);
+	written->push(name);
 
 	return 0;
 }
@@ -180,7 +180,7 @@ static int write_svg(const char *out, struct sp_strv *written, const char *name,
  * @exception OSError when the file cannot be written.
  */
 
-static int lockup(const char *out, struct sp_strv *written, const char *name,
+static int lockup(const char *out, Strv *written, const char *name,
 		  const char *mark_body, double mark_scale, double word_scale, double height,
 		  double gap, double pad)
 {
@@ -189,29 +189,29 @@ static int lockup(const char *out, struct sp_strv *written, const char *name,
 	double cap_h = GEN_IDENTITY_CAP_H * word_scale;
 	double word_y = (height - cap_h) / 2 - GEN_IDENTITY_CAP_TOP * word_scale;
 	double word_x = pad + GEN_IDENTITY_MARK_W * mark_scale + gap;
-	struct sp_strv *lines = sp_splitlines(mark_body, false);
-	struct sp_buf *mark = sp_buf_new();
+	Strv *lines = sp_splitlines(mark_body, false);
+	Buf *mark = Buf::create();
 	double w;
 	char *word;
 	size_t i;
 
 	word = gen_identity_wordmark(GEN_IDENTITY_INK, word_x, word_y, word_scale, &w);
-	sp_buf_addf(mark, "  <g transform=\"translate(%g %g) scale(%g)\">\n", pad, mark_y,
+	mark->addf("  <g transform=\"translate(%g %g) scale(%g)\">\n", pad, mark_y,
 		    mark_scale);
 
 	for (i = 0; i < lines->len; i++) {
 		if (i)
-			sp_buf_addc(mark, '\n');
-		sp_buf_addf(mark, "  %s", lines->items[i]);
+			mark->addc('\n');
+		mark->addf("  %s", lines->items[i]);
 	}
 
-	sp_buf_add(mark, "\n  </g>");
+	mark->add("\n  </g>");
 
 	/* The width rounds half to even, as the reference arithmetic does. */
 
 	return write_svg(out, written, name,
 		     gen_identity_svg(nearbyint(word_x + w + pad), height,
-				      sp_cat(sp_buf_str(mark), "\n", word, NULL),
+				      sp_cat(mark->str(), "\n", word, NULL),
 				      sp_contains(name, "horizontal") ? GEN_IDENTITY_NAME :
 									GEN_IDENTITY_FULL,
 				      GEN_IDENTITY_FULL));
@@ -228,7 +228,7 @@ static int lockup(const char *out, struct sp_strv *written, const char *name,
 int gen_identity_main(int argc, char **argv)
 {
 	const char *out = sp_path_join(sp_app_root(), "doc", "source", "img", NULL);
-	struct sp_strv *written = sp_strv_new();
+	Strv *written = Strv::create();
 	size_t i;
 
 	/* The mark alone: the sidebar (html_logo), and anywhere it stands at 64 px. */

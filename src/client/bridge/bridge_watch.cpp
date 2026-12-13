@@ -56,9 +56,9 @@ static char *text_of(const sp_val *value)
  * @return The client.
  */
 
-struct client *client_new(const char *url, const char *token)
+Client *Client::create(const char *url, const char *token)
 {
-	struct client *self = SP_NEW(struct client);
+	Client *self = SP_NEW(Client);
 
 	self->url = url;
 	self->token = token;
@@ -70,22 +70,22 @@ struct client *client_new(const char *url, const char *token)
  * @brief Calls one tool of the bridge and decodes its answer.
  *
  * Goes through the client's replacement when it has one, else through
- * client_call_base().
+ * Client::call_base().
  *
  * @param self       The client.
  * @param name       The tool.
  * @param arguments  Its arguments dict.
  * @return The JSON value the tool answered; NULL with a pending error.
  * @exception WatchError, BridgeUnreachable, JSONDecodeError as
- *            client_call_base().
+ *            Client::call_base().
  */
 
-sp_val *client_call(struct client *self, const char *name, const sp_val *arguments)
+sp_val *Client::get_call(const char *name, const sp_val *arguments)
 {
-	if (self->call)
-		return self->call(self->call_ctx, name, arguments);
+	if (this->call)
+		return this->call(this->call_ctx, name, arguments);
 
-	return client_call_base(self, name, arguments);
+	return this->call_base(name, arguments);
 }
 
 /**
@@ -105,7 +105,7 @@ sp_val *client_call(struct client *self, const char *name, const sp_val *argumen
  * @exception JSONDecodeError when the tool's text is not JSON.
  */
 
-sp_val *client_call_base(struct client *self, const char *name, const sp_val *arguments)
+sp_val *Client::call_base(const char *name, const sp_val *arguments)
 {
 	sp_val *meta = spv_dict_of(
 		"io.modelcontextprotocol/protocolVersion", spv_str(BRIDGE_WATCH_PROTOCOL),
@@ -117,17 +117,17 @@ sp_val *client_call_base(struct client *self, const char *name, const sp_val *ar
 	char *body = sp_json_dumps(spv_dict_of("jsonrpc", spv_str("2.0"), "id", spv_int(1),
 					       "method", spv_str("tools/call"), "params", params,
 					       NULL));
-	struct sp_http_req *request = sp_http_req_new("POST", self->url);
-	struct sp_http_resp *response;
-	struct sp_buf *text = sp_buf_new();
+	HttpReq *request = HttpReq::create("POST", this->url);
+	HttpResp *response;
+	Buf *text = Buf::create();
 	sp_val *reply, *result, *item;
 
-	sp_http_req_header(request, "Authorization", sp_cat("Bearer ", self->token, NULL));
-	sp_http_req_header(request, "Content-Type", "application/json");
-	sp_http_req_header(request, "Accept", "application/json, text/event-stream");
-	sp_http_req_header(request, "MCP-Protocol-Version", BRIDGE_WATCH_PROTOCOL);
-	sp_http_req_header(request, "Mcp-Method", "tools/call");
-	sp_http_req_header(request, "Mcp-Name", name);
+	request->header("Authorization", sp_cat("Bearer ", this->token, NULL));
+	request->header("Content-Type", "application/json");
+	request->header("Accept", "application/json, text/event-stream");
+	request->header("MCP-Protocol-Version", BRIDGE_WATCH_PROTOCOL);
+	request->header("Mcp-Method", "tools/call");
+	request->header("Mcp-Name", name);
 	request->body = body;
 	request->body_len = strlen(body);
 	request->connect_timeout = 30;
@@ -150,7 +150,7 @@ sp_val *client_call_base(struct client *self, const char *name, const sp_val *ar
 		sp_err_clear();
 
 		return static_cast<sp_val*>(sp_raise(&BridgeUnreachable, "no bridge at %s (%s): spear-connect status",
-				self->url, reason));
+				this->url, reason));
 	}
 
 	if (response->status >= 300) {
@@ -181,13 +181,13 @@ sp_val *client_call_base(struct client *self, const char *name, const sp_val *ar
 
 	SPV_LIST_FOREACH(spv_get(result, "content"), item) {
 		if (spv_has(item, "text"))
-			sp_buf_add(text, text_of(spv_get(item, "text")));
+			text->add(text_of(spv_get(item, "text")));
 	}
 
 	if (spv_truthy(spv_get(result, "isError")))
-		return static_cast<sp_val*>(sp_raise(&WatchError, "%s", sp_buf_str(text)));
+		return static_cast<sp_val*>(sp_raise(&WatchError, "%s", text->str()));
 
-	return sp_json_loads(sp_buf_str(text));
+	return sp_json_loads(text->str());
 }
 
 /**
@@ -281,11 +281,10 @@ static double monotonic_clock(void *ctx)
  * @return The follower.
  */
 
-struct follower *follower_new(struct client *client, const char *session,
-			      const char *state_dir, FILE *out, int64_t tail,
-			      const struct follower_opts *opts)
+Follower *Follower::create(Client *client, const char *session, const char *state_dir,
+				  FILE *out, int64_t tail, const struct follower_opts *opts)
 {
-	struct follower *self = SP_NEW(struct follower);
+	Follower *self = SP_NEW(Follower);
 
 	self->client = client;
 	self->live = opts && opts->live ? spv_truthy(opts->live) : isatty(fileno(out));
@@ -303,8 +302,8 @@ struct follower *follower_new(struct client *client, const char *session,
 	self->tail = tail;
 	self->state = NULL;
 	self->shown_inputs = 0;
-	self->shown_tasks = sp_set_new();
-	self->pending = sp_vec_new();
+	self->shown_tasks = Set::create();
+	self->pending = Vec::create();
 	self->checked_transcript = 0.0;
 
 	return self;
@@ -313,14 +312,13 @@ struct follower *follower_new(struct client *client, const char *session,
 /**
  * @brief Prints text and flushes.
  *
- * @param self  The follower.
  * @param text  What to print, as is.
  */
 
-void follower_write(struct follower *self, const char *text)
+void Follower::write(const char *text)
 {
-	fputs(text, self->out);
-	fflush(self->out);
+	fputs(text, this->out);
+	fflush(this->out);
 }
 
 /**
@@ -332,14 +330,14 @@ void follower_write(struct follower *self, const char *text)
  * @param text   The message.
  */
 
-static void add_message(struct sp_vec *found, sp_val *at, const char *kind, const char *text)
+static void add_message(Vec *found, sp_val *at, const char *kind, const char *text)
 {
 	struct follower_message *message = SP_NEW(struct follower_message);
 
 	message->at = at;
 	message->kind = kind;
 	message->text = text;
-	sp_vec_push(found, message);
+	found->push(message);
 }
 
 /**
@@ -354,10 +352,10 @@ static void add_message(struct sp_vec *found, sp_val *at, const char *kind, cons
  *         ValueError.
  */
 
-static struct sp_vec *transcript_requests(struct follower *self)
+static Vec *transcript_requests(Follower *self)
 {
-	struct sp_vec *found = sp_vec_new();
-	struct sp_buf *text = sp_buf_new();
+	Vec *found = Vec::create();
+	Buf *text = Buf::create();
 	sp_val *cursor = spv_int(0);
 	sp_val *tasks, *task;
 
@@ -367,7 +365,7 @@ static struct sp_vec *transcript_requests(struct follower *self)
 	self->checked_transcript = sp_time_monotonic();
 
 	for (;;) {
-		sp_val *page = client_call(self->client, "transcript",
+		sp_val *page = self->client->get_call("transcript",
 					   spv_dict_of("session", spv_str(self->session),
 						       "cursor", cursor,
 						       "max_chars", spv_int(BRIDGE_WATCH_PAGE),
@@ -383,7 +381,7 @@ static struct sp_vec *transcript_requests(struct follower *self)
 		}
 
 		if (spv_has(page, "json"))
-			sp_buf_add(text, text_of(spv_get(page, "json")));
+			text->add(text_of(spv_get(page, "json")));
 
 		if (spv_has(page, "cursor"))
 			cursor = spv_get(page, "cursor");
@@ -392,7 +390,7 @@ static struct sp_vec *transcript_requests(struct follower *self)
 			break;
 	}
 
-	tasks = text->len ? sp_json_loads(sp_buf_str(text)) : spv_list();
+	tasks = text->len ? sp_json_loads(text->str()) : spv_list();
 
 	if (!tasks && sp_err()) {
 		if (!sp_err_is(&ValueError))
@@ -408,7 +406,7 @@ static struct sp_vec *transcript_requests(struct follower *self)
 								     spv_get(task, "audit_session");
 		sp_val *message;
 
-		if (!sp_set_add(self->shown_tasks, spv_repr(key)))
+		if (!Set::add(self->shown_tasks, spv_repr(key)))
 			continue;
 
 		SPV_LIST_FOREACH(spv_get(task, "conversation"), message) {
@@ -423,11 +421,11 @@ static struct sp_vec *transcript_requests(struct follower *self)
 			if (spv_is_str(content)) {
 				request = sp_strdup(spv_as_str(content));
 			} else {
-				struct sp_strv *parts = sp_strv_new();
+				Strv *parts = Strv::create();
 
 				SPV_LIST_FOREACH(content, block) {
 					if (spv_is_dict(block))
-						sp_strv_push(parts, spv_has(block, "text") ?
+						parts->push(spv_has(block, "text") ?
 							     text_of(spv_get(block, "text")) : "");
 				}
 
@@ -455,10 +453,10 @@ static struct sp_vec *transcript_requests(struct follower *self)
  *         error.
  */
 
-static struct sp_vec *messages(struct follower *self)
+static Vec *messages(Follower *self)
 {
-	struct sp_vec *found = sp_vec_new();
-	struct sp_strv *lines;
+	Vec *found = Vec::create();
+	Strv *lines;
 	char *text = sp_fs_read_text(self->inputs);
 
 	if (!text) {
@@ -511,9 +509,9 @@ static struct sp_vec *messages(struct follower *self)
  * @param text  The message.
  */
 
-static void show_message(struct follower *self, const char *kind, const char *text)
+static void show_message(Follower *self, const char *kind, const char *text)
 {
-	follower_write(self, sp_fmt("\n\033[1;36m▶ %s:\033[0m %s\n", kind, sp_rstrip(text)));
+	self->write(sp_fmt("\n\033[1;36m▶ %s:\033[0m %s\n", kind, sp_rstrip(text)));
 }
 
 /**
@@ -522,10 +520,10 @@ static void show_message(struct follower *self, const char *kind, const char *te
  * @param self  The follower.
  */
 
-static void clear_live(struct follower *self)
+static void clear_live(Follower *self)
 {
 	if (self->live && !sp_empty(self->shown_live)) {
-		follower_write(self, "\r\033[K");
+		self->write("\r\033[K");
 		self->shown_live = "";
 	}
 }
@@ -534,14 +532,13 @@ static void clear_live(struct follower *self)
  * @brief Prints a line of the watcher's own, never mixed into the progress
  *        line.
  *
- * @param self  The follower.
  * @param text  The notice, without its frame.
  */
 
-void follower_notice(struct follower *self, const char *text)
+void Follower::notice(const char *text)
 {
-	clear_live(self);
-	follower_write(self, sp_fmt("\033[2m── %s ──\033[0m\n", text));
+	clear_live(this);
+	this->write(sp_fmt("\033[2m── %s ──\033[0m\n", text));
 }
 
 /**
@@ -571,19 +568,19 @@ static int by_position(const void *a, const void *b, void *ctx)
  * @param start  Console position of their first character.
  */
 
-static void finished(struct follower *self, const char *text, int64_t start)
+static void finished(Follower *self, const char *text, int64_t start)
 {
 	int64_t length = (int64_t)sp_cplen(text);
-	struct sp_vec *due = sp_vec_new();
+	Vec *due = Vec::create();
 
 	for (size_t i = 0; i < self->pending->len; i++) {
 		struct follower_message *message = static_cast<struct follower_message*>(self->pending->items[i]);
 
 		if (!message->at || spv_as_int(message->at, 0) <= start + length)
-			sp_vec_push(due, message);
+			due->push(message);
 	}
 
-	sp_vec_sort(due, by_position, NULL);
+	due->sort(by_position, NULL);
 
 	for (size_t i = 0; i < due->len; i++) {
 		struct follower_message *message = static_cast<struct follower_message*>(due->items[i]);
@@ -592,16 +589,16 @@ static void finished(struct follower *self, const char *text, int64_t start)
 		int64_t at = position - start > 0 ? position - start : 0;
 
 		clear_live(self);
-		follower_write(self, sp_cpslice(text, 0, at));
+		self->write(sp_cpslice(text, 0, at));
 		text = sp_cpslice(text, at, SP_END);
 		start += at;
 		show_message(self, message->kind, message->text);
-		sp_vec_pop(self->pending, sp_vec_index(self->pending, message));
+		self->pending->pop(Vec::index(self->pending, message));
 	}
 
 	if (*text) {
 		clear_live(self);
-		follower_write(self, text);
+		self->write(text);
 	}
 }
 
@@ -617,7 +614,7 @@ static void finished(struct follower *self, const char *text, int64_t start)
  * @param state  The session's state; NULL when unknown.
  */
 
-static void progress(struct follower *self, const char *line, const char *state)
+static void progress(Follower *self, const char *line, const char *state)
 {
 	double now;
 
@@ -634,7 +631,7 @@ static void progress(struct follower *self, const char *line, const char *state)
 			       sp_time_strftime("%H:%M:%S", sp_time_now(), true));
 
 		if (!sp_streq(shown, self->shown_live)) {
-			follower_write(self, sp_cat("\r\033[K", shown, NULL));
+			self->write(sp_cat("\r\033[K", shown, NULL));
 			self->shown_live = shown;
 		}
 
@@ -645,12 +642,12 @@ static void progress(struct follower *self, const char *line, const char *state)
 
 	if (*line && !sp_streq(line, self->live_printed) &&
 	    now - self->live_at >= FOLLOWER_LIVE_EVERY) {
-		follower_write(self, sp_fmt("… %s\n", sp_strip(line)));
+		self->write(sp_fmt("… %s\n", sp_strip(line)));
 		self->live_printed = line;
 		self->live_at = now;
 		self->progress_at = now;
 	} else if (sp_streq(state, "running") && now - self->progress_at >= FOLLOWER_HEARTBEAT) {
-		follower_notice(self, sp_fmt("%s: running, no new output for %llds", self->session,
+		self->notice(sp_fmt("%s: running, no new output for %llds", self->session,
 					     (long long)(now - self->progress_at)));
 		self->progress_at = now;
 	}
@@ -693,72 +690,71 @@ static int64_t chars_before(const char *text, ssize_t offset)
  * the next. Only finished lines advance the cursor; the unfinished one is
  * read again every time and shown as it is now.
  *
- * @param self  The follower.
  * @return The state; NULL when the bridge names none, or with a pending
  *         error, so test sp_err().
  * @exception WatchError when the bridge no longer has the session, and
- *            whatever client_call() raises.
+ *            whatever Client::get_call() raises.
  */
 
-const char *follower_poll(struct follower *self)
+const char *Follower::poll()
 {
 	sp_val *listed, *mine = NULL, *item, *page = NULL, *cursor, *given;
-	struct sp_vec *found;
-	struct sp_buf *buffer = sp_buf_new();
+	Vec *found;
+	Buf *buffer = Buf::create();
 	const char *text, *state;
 	bool aligned = true;
 	ssize_t cut;
 
-	listed = client_call(self->client, "list_sessions", spv_dict());
+	listed = this->client->get_call("list_sessions", spv_dict());
 
 	if (!listed)
 		return NULL;
 
 	SPV_LIST_FOREACH(spv_get(listed, "bridge_sessions"), item) {
-		if (sp_streq(spv_get_str(item, "session"), self->session)) {
+		if (sp_streq(spv_get_str(item, "session"), this->session)) {
 			mine = item;
 			break;
 		}
 	}
 
 	if (!mine)
-		return static_cast<const char*>(sp_raise(&WatchError, "the bridge has no session %s", self->session));
+		return static_cast<const char*>(sp_raise(&WatchError, "the bridge has no session %s", this->session));
 
-	if (!self->cursor) {
+	if (!this->cursor) {
 		sp_val *chars = spv_get(mine, "console_chars");
 		int64_t end = spv_truthy(chars) ? spv_as_int(chars, 0) : 0;
-		int64_t start = self->tail >= 0 ? (end - self->tail > 0 ? end - self->tail : 0) : 0;
+		int64_t start = this->tail >= 0 ? (end - this->tail > 0 ? end - this->tail : 0) : 0;
 
-		self->cursor = spv_int(start);
+		this->cursor = spv_int(start);
 		aligned = start == 0;
-		follower_write(self, sp_fmt("\033[2m── following %s in %s (started %s, %s messages "
+		this->write(sp_fmt("\033[2m── following %s in %s (started %s, %s messages "
 					    "sent)%s · Ctrl-C stops watching, not the session "
 					    "──\033[0m\n",
-					    self->session, text_of(spv_get(mine, "cwd")),
+					    this->session, text_of(spv_get(mine, "cwd")),
 					    text_of(spv_get(mine, "started")),
 					    text_of(spv_get(mine, "messages_sent")),
 					    start ? sp_fmt(" — last %lld chars",
-							   (long long)self->tail) : ""));
+							   (long long)this->tail) : ""));
 	}
 
-	found = messages(self);
+	found = messages(this);
 
 	if (!found)
 		return NULL;
 
-	sp_vec_extend(self->pending, found);
-	cursor = self->cursor;
+	this->pending->extend(found);
+	cursor = this->cursor;
 
 	for (;;) {
-		page = client_call(self->client, "read_output",
-				   spv_dict_of("session", spv_str(self->session), "cursor", cursor,
+		page = this->client->get_call("read_output",
+				   spv_dict_of("session", spv_str(this->session), "cursor", cursor,
 					       "max_chars", spv_int(BRIDGE_WATCH_PAGE), NULL));
 
 		if (!page)
 			return NULL;
 
 		if (spv_has(page, "output"))
-			sp_buf_add(buffer, text_of(spv_get(page, "output")));
+			buffer->add(text_of(spv_get(page, "output")));
 
 		if (spv_has(page, "cursor"))
 			cursor = spv_get(page, "cursor");
@@ -767,7 +763,7 @@ const char *follower_poll(struct follower *self)
 			break;
 	}
 
-	text = sp_buf_str(buffer);
+	text = buffer->str();
 
 	/* A tail that starts inside a line starts at the next one. */
 
@@ -775,7 +771,7 @@ const char *follower_poll(struct follower *self)
 		ssize_t newline = sp_find(text, "\n");
 		ssize_t skip = newline + 1;
 
-		self->cursor = spv_int(spv_as_int(self->cursor, 0) + chars_before(text, skip));
+		this->cursor = spv_int(spv_as_int(this->cursor, 0) + chars_before(text, skip));
 		text += skip;
 	}
 
@@ -784,9 +780,9 @@ const char *follower_poll(struct follower *self)
 	if (cut) {
 		int64_t length = chars_before(text, cut);
 
-		finished(self, sp_strndup(text, (size_t)cut), spv_as_int(self->cursor, 0));
-		self->cursor = spv_int(spv_as_int(self->cursor, 0) + length);
-		self->progress_at = self->clock(self->clock_ctx);
+		finished(this, sp_strndup(text, (size_t)cut), spv_as_int(this->cursor, 0));
+		this->cursor = spv_int(spv_as_int(this->cursor, 0) + length);
+		this->progress_at = this->clock(this->clock_ctx);
 	}
 
 	given = spv_get(page, "state");
@@ -796,12 +792,12 @@ const char *follower_poll(struct follower *self)
 
 	state = given ? spv_to_str(given) : NULL;
 
-	if (!same_text(state, self->state)) {
-		follower_notice(self, sp_fmt("%s: %s", self->session, state ? state : "None"));
-		self->state = state;
+	if (!same_text(state, this->state)) {
+		this->notice(sp_fmt("%s: %s", this->session, state ? state : "None"));
+		this->state = state;
 	}
 
-	progress(self, text + cut, state);
+	progress(this, text + cut, state);
 
 	return state;
 }
@@ -854,7 +850,7 @@ static int pause_for(const struct bridge_watch_watch_opts *opts, double seconds)
  * @exception KeyboardInterrupt when interrupted.
  */
 
-int bridge_watch_watch(struct client *client, const char *state_dir, const char *session,
+int bridge_watch_watch(Client *client, const char *state_dir, const char *session,
 		       const struct bridge_watch_watch_opts *opts)
 {
 	static const struct bridge_watch_watch_opts defaults = BRIDGE_WATCH_WATCH_OPTS_DEFAULT;
@@ -868,12 +864,12 @@ int bridge_watch_watch(struct client *client, const char *state_dir, const char 
 
 	for (;;) {
 		const char *current = session;
-		struct follower *follower;
+		Follower *follower;
 		int64_t failing = 0;
 		bool gone = false;
 
 		if (!current) {
-			sp_val *listed = client_call(client, "list_sessions", spv_dict());
+			sp_val *listed = client->get_call("list_sessions", spv_dict());
 
 			if (!listed) {
 				if (!sp_err_is(&BridgeUnreachable) || opts->once)
@@ -922,11 +918,11 @@ int bridge_watch_watch(struct client *client, const char *state_dir, const char 
 		}
 
 		waiting = false;
-		follower = follower_new(client, current, state_dir, out, tail,
+		follower = Follower::create(client, current, state_dir, out, tail,
 					SP_TEMP(struct follower_opts, { .live = opts->live }));
 
 		for (;;) {
-			const char *state = follower_poll(follower);
+			const char *state = follower->poll();
 
 			if (sp_err()) {
 				if (sp_err_is(&BridgeUnreachable)) {
@@ -934,7 +930,7 @@ int bridge_watch_watch(struct client *client, const char *state_dir, const char 
 						return -1;
 
 					if (!failing)
-						follower_notice(follower,
+						follower->notice(
 								sp_fmt("%s; retrying", sp_err_msg()));
 
 					sp_err_clear();
@@ -956,13 +952,13 @@ int bridge_watch_watch(struct client *client, const char *state_dir, const char 
 					return -1;
 
 				sp_err_clear();
-				follower_notice(follower, sp_fmt("%s is gone from the bridge", current));
+				follower->notice(sp_fmt("%s is gone from the bridge", current));
 				gone = true;
 				break;
 			}
 
 			if (failing) {
-				follower_notice(follower, "the bridge answers again");
+				follower->notice("the bridge answers again");
 				failing = 0;
 			}
 
@@ -1006,51 +1002,51 @@ int bridge_watch_main(int argc, char **argv)
 		.description = "Follow a SPEAR session started from ChatGPT (read-only).",
 	};
 	struct bridge_watch_watch_opts opts = BRIDGE_WATCH_WATCH_OPTS_DEFAULT;
-	struct sp_args *parser = sp_args_new(&popts);
+	Args *parser = Args::create(&popts);
 	const char *session, *state_dir, *token;
-	struct client *client;
+	Client *client;
 	sp_val *args;
 	int status;
 
-	sp_args_add(parser, "session", SP_TEMP(struct sp_args_opt, {
+	parser->add("session", SP_TEMP(struct sp_args_opt, {
 		.nargs = SP_ARGS_NARGS_OPTIONAL,
 		.help = "a bridge session id; default: the newest running one, waiting for "
 			"one if none" }));
-	sp_args_add(parser, "--state-dir", SP_TEMP(struct sp_args_opt, {
+	parser->add("--state-dir", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_env_get("SPEAR_STATE_DIR", "/state")) }));
-	sp_args_add(parser, "--url", SP_TEMP(struct sp_args_opt, {
+	parser->add("--url", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_env_get("SPEAR_BRIDGE_URL", bridge_watch_default_url())) }));
-	sp_args_add(parser, "--interval", SP_TEMP(struct sp_args_opt, { .dflt = spv_float(1.0),
+	parser->add("--interval", SP_TEMP(struct sp_args_opt, { .dflt = spv_float(1.0),
 		.type = &sp_args_type_float,
 		.help = "seconds between polls" }));
-	sp_args_add(parser, "--tail", SP_TEMP(struct sp_args_opt, { .dflt = spv_int(4000),
+	parser->add("--tail", SP_TEMP(struct sp_args_opt, { .dflt = spv_int(4000),
 		.type = &sp_args_type_int,
 		.help = "console characters shown from before the start (-1: all)" }));
-	sp_args_add(parser, "--once", SP_TEMP(struct sp_args_opt, {
+	parser->add("--once", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE, .help = "print what is there, then stop" }));
-	args = sp_args_parse_argv(parser, argc, argv);
+	args = parser->parse_argv(argc, argv);
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	session = sp_args_get_str(args, "session");
+	session = Args::get_str(args, "session");
 
 	if (session && !sp_isalnum(sp_replace(session, "-", ""))) {
-		sp_args_error(parser, "a session id is letters and digits");
+		parser->error("a session id is letters and digits");
 
-		return sp_args_exit_code();
+		return Args::exit_code();
 	}
 
 	sp_sigint_install();
-	state_dir = sp_args_get_str(args, "state_dir");
-	opts.interval = spv_as_float(sp_args_get(args, "interval"), 1.0);
-	opts.tail = sp_args_get_int(args, "tail", 4000);
-	opts.once = spv_truthy(sp_args_get(args, "once"));
+	state_dir = Args::get_str(args, "state_dir");
+	opts.interval = spv_as_float(Args::get(args, "interval"), 1.0);
+	opts.tail = Args::get_int(args, "tail", 4000);
+	opts.once = spv_truthy(Args::get(args, "once"));
 	token = bridge_watch_load_token(state_dir);
 	status = -1;
 
 	if (token) {
-		client = client_new(sp_args_get_str(args, "url"), token);
+		client = Client::create(Args::get_str(args, "url"), token);
 		status = bridge_watch_watch(client, state_dir, session, &opts);
 	}
 

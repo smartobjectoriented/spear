@@ -15,9 +15,9 @@
  * @return The compiled pattern, shared and never modified.
  */
 
-const struct sp_re *patch_guard_diff_hunk(void)
+const Re *patch_guard_diff_hunk(void)
 {
-	return sp_re_compile("^@@ -\\d+(,\\d+)? \\+\\d+(,\\d+)? @@", SP_RE_M);
+	return Re::compile("^@@ -\\d+(,\\d+)? \\+\\d+(,\\d+)? @@", SP_RE_M);
 }
 
 /**
@@ -26,9 +26,9 @@ const struct sp_re *patch_guard_diff_hunk(void)
  * @return The compiled pattern, shared and never modified.
  */
 
-const struct sp_re *patch_guard_diff_file(void)
+const Re *patch_guard_diff_file(void)
 {
-	return sp_re_compile("^(---|\\+\\+\\+) \\S", SP_RE_M);
+	return Re::compile("^(---|\\+\\+\\+) \\S", SP_RE_M);
 }
 
 /**
@@ -40,8 +40,8 @@ const struct sp_re *patch_guard_diff_file(void)
 
 bool patch_guard_is_unified_diff(const char *content)
 {
-	return sp_re_search(patch_guard_diff_hunk(), content) &&
-	       sp_re_search(patch_guard_diff_file(), content);
+	return patch_guard_diff_hunk()->search(content) &&
+	       patch_guard_diff_file()->search(content);
 }
 
 /**
@@ -82,15 +82,15 @@ static bool is_marker(const char *c)
  * @return The refusal for the first such pair; NULL when there is none.
  */
 
-char *patch_guard_marker_drift(const char *content, const struct sp_vec *matches,
+char *patch_guard_marker_drift(const char *content, const Vec *matches,
 			       const char *old_string)
 {
-	struct sp_strv *pattern_lines = sp_split(old_string, "\n");
+	Strv *pattern_lines = sp_split(old_string, "\n");
 	size_t i, j;
 
 	for (i = 0; i < matches->len; i++) {
 		const struct fuzzy_match_span *span = static_cast<const struct fuzzy_match_span*>(matches->items[i]);
-		struct sp_strv *found = sp_split(sp_slice(content, span->start, span->end), "\n");
+		Strv *found = sp_split(sp_slice(content, span->start, span->end), "\n");
 
 		for (j = 0; j < pattern_lines->len && j < found->len; j++) {
 			char *a = lead(pattern_lines->items[j]);

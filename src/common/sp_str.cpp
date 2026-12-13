@@ -112,18 +112,18 @@ char *sp_fmt(const char *fmt, ...)
 
 char *sp_cat(const char *first, ...)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *part;
 	va_list ap;
 
 	va_start(ap, first);
 
 	for (part = first; part; part = va_arg(ap, const char *))
-		sp_buf_add(buf, part);
+		buf->add(part);
 
 	va_end(ap);
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -459,7 +459,7 @@ bool sp_utf8_valid(const char *data, size_t len)
 
 char *sp_utf8_replace(const char *data, size_t len)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	char *copy = sp_strndup(data, len);
 	const char *p = copy, *end = copy + len;
 
@@ -468,12 +468,12 @@ char *sp_utf8_replace(const char *data, size_t len)
 		uint32_t cp = sp_utf8_next(&p);
 
 		if (cp == 0 || is_escaped_byte(cp, before, p) || (cp >= 0xD800 && cp <= 0xDFFF))
-			sp_buf_add(buf, "\xEF\xBF\xBD");
+			buf->add("\xEF\xBF\xBD");
 		else
-			sp_buf_addn(buf, before, (size_t)(p - before));
+			buf->addn(before, (size_t)(p - before));
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -625,7 +625,7 @@ uint32_t sp_cpat(const char *s, int64_t i)
 
 static char *map_case(const char *s, wint_t (*map)(wint_t))
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *p = nn(s);
 
 	while (*p) {
@@ -633,14 +633,14 @@ static char *map_case(const char *s, wint_t (*map)(wint_t))
 		uint32_t cp = sp_utf8_next(&p);
 
 		if (cp >= 0xD800 && cp <= 0xDFFF)
-			sp_buf_addn(buf, before, (size_t)(p - before));
+			buf->addn(before, (size_t)(p - before));
 		else if (cp < 0x80)
-			sp_buf_addc(buf, (char)(map == towlower ? tolower((int)cp) : toupper((int)cp)));
+			buf->addc((char)(map == towlower ? tolower((int)cp) : toupper((int)cp)));
 		else
-			sp_buf_addcp(buf, (uint32_t)map((wint_t)cp));
+			buf->addcp((uint32_t)map((wint_t)cp));
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -715,7 +715,7 @@ char *sp_capitalize(const char *s)
 
 char *sp_title(const char *s)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *p = nn(s);
 	bool in_word = false;
 
@@ -725,11 +725,11 @@ char *sp_title(const char *s)
 		char *one = sp_strndup(before, (size_t)(p - before));
 		bool alpha = cp < 0x80 ? isalpha((int)cp) != 0 : iswalpha((wint_t)cp) != 0;
 
-		sp_buf_add(buf, !alpha ? one : in_word ? sp_lower(one) : sp_upper(one));
+		buf->add(!alpha ? one : in_word ? sp_lower(one) : sp_upper(one));
 		in_word = alpha;
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -923,7 +923,7 @@ char *sp_removesuffix(const char *s, const char *suffix)
 
 char *sp_replace_n(const char *s, const char *old, const char *new_, int64_t count)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t lo;
 	const char *p, *hit;
 
@@ -939,27 +939,27 @@ char *sp_replace_n(const char *s, const char *old, const char *new_, int64_t cou
 			const char *before = p;
 
 			sp_utf8_next(&p);
-			sp_buf_add(buf, new_);
-			sp_buf_addn(buf, before, (size_t)(p - before));
+			buf->add(new_);
+			buf->addn(before, (size_t)(p - before));
 		}
 
 		if (count != 0)
-			sp_buf_add(buf, new_);
+			buf->add(new_);
 
-		sp_buf_add(buf, p);
+		buf->add(p);
 
-		return sp_buf_str(buf);
+		return buf->str();
 	}
 
 	for (p = s; count != 0 && (hit = strstr(p, old)); count--) {
-		sp_buf_addn(buf, p, (size_t)(hit - p));
-		sp_buf_add(buf, new_);
+		buf->addn(p, (size_t)(hit - p));
+		buf->add(new_);
 		p = hit + lo;
 	}
 
-	sp_buf_add(buf, p);
+	buf->add(p);
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -986,9 +986,9 @@ char *sp_replace(const char *s, const char *old, const char *new_)
  *         string without its trailing whitespace.
  */
 
-static struct sp_strv *split_whitespace(const char *s, int64_t maxsplit)
+static Strv *split_whitespace(const char *s, int64_t maxsplit)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	const char *p = s;
 
 	for (;;) {
@@ -1007,7 +1007,7 @@ static struct sp_strv *split_whitespace(const char *s, int64_t maxsplit)
 			break;
 
 		if (maxsplit == 0) {
-			sp_strv_push(out, sp_rstrip(p));
+			out->push(sp_rstrip(p));
 			break;
 		}
 
@@ -1020,7 +1020,7 @@ static struct sp_strv *split_whitespace(const char *s, int64_t maxsplit)
 				break;
 		}
 
-		sp_strv_push(out, sp_strndup(start, (size_t)(before - start)));
+		out->push(sp_strndup(start, (size_t)(before - start)));
 		p = before;
 		maxsplit--;
 	}
@@ -1039,9 +1039,9 @@ static struct sp_strv *split_whitespace(const char *s, int64_t maxsplit)
  * @exception ValueError when sep is "".
  */
 
-struct sp_strv *sp_split_n(const char *s, const char *sep, int64_t maxsplit)
+Strv *sp_split_n(const char *s, const char *sep, int64_t maxsplit)
 {
-	struct sp_strv *out;
+	Strv *out;
 	const char *p, *hit;
 	size_t lsep;
 
@@ -1053,16 +1053,16 @@ struct sp_strv *sp_split_n(const char *s, const char *sep, int64_t maxsplit)
 	lsep = strlen(sep);
 
 	if (!lsep)
-		return static_cast<sp_strv*>(sp_raise(&ValueError, "empty separator"));
+		return static_cast<Strv*>(sp_raise(&ValueError, "empty separator"));
 
-	out = sp_strv_new();
+	out = Strv::create();
 
 	for (p = s; maxsplit != 0 && (hit = strstr(p, sep)); maxsplit--) {
-		sp_strv_push(out, sp_strndup(p, (size_t)(hit - p)));
+		out->push(sp_strndup(p, (size_t)(hit - p)));
 		p = hit + lsep;
 	}
 
-	sp_strv_push(out, sp_strdup(p));
+	out->push(sp_strdup(p));
 
 	return out;
 }
@@ -1077,7 +1077,7 @@ struct sp_strv *sp_split_n(const char *s, const char *sep, int64_t maxsplit)
  * @exception ValueError when sep is "".
  */
 
-struct sp_strv *sp_split(const char *s, const char *sep)
+Strv *sp_split(const char *s, const char *sep)
 {
 	return sp_split_n(s, sep, -1);
 }
@@ -1094,9 +1094,9 @@ struct sp_strv *sp_split(const char *s, const char *sep)
  * @exception ValueError when sep is "".
  */
 
-struct sp_strv *sp_rsplit_n(const char *s, const char *sep, int64_t maxsplit)
+Strv *sp_rsplit_n(const char *s, const char *sep, int64_t maxsplit)
 {
-	struct sp_strv *out, *all;
+	Strv *out, *all;
 	size_t lsep, end;
 	ssize_t i;
 
@@ -1113,7 +1113,7 @@ struct sp_strv *sp_rsplit_n(const char *s, const char *sep, int64_t maxsplit)
 		if ((int64_t)all->len <= maxsplit + 1)
 			return all;
 
-		out = sp_strv_new();
+		out = Strv::create();
 		end = strlen(s);
 
 		for (i = 0; i < maxsplit; i++) {
@@ -1123,10 +1123,10 @@ struct sp_strv *sp_rsplit_n(const char *s, const char *sep, int64_t maxsplit)
 			end = strlen(head) - strlen(piece);
 		}
 
-		sp_strv_push(out, sp_rstrip(sp_lstrip(sp_strndup(s, end))));
+		out->push(sp_rstrip(sp_lstrip(sp_strndup(s, end))));
 
 		for (i = maxsplit - 1; i >= 0; i--)
-			sp_strv_push(out, all->items[all->len - 1 - (size_t)i]);
+			out->push(all->items[all->len - 1 - (size_t)i]);
 
 		return out;
 	}
@@ -1134,9 +1134,9 @@ struct sp_strv *sp_rsplit_n(const char *s, const char *sep, int64_t maxsplit)
 	lsep = strlen(sep);
 
 	if (!lsep)
-		return static_cast<sp_strv*>(sp_raise(&ValueError, "empty separator"));
+		return static_cast<Strv*>(sp_raise(&ValueError, "empty separator"));
 
-	out = sp_strv_new();
+	out = Strv::create();
 	end = strlen(s);
 
 	while (maxsplit-- > 0) {
@@ -1146,13 +1146,13 @@ struct sp_strv *sp_rsplit_n(const char *s, const char *sep, int64_t maxsplit)
 		if (hit < 0)
 			break;
 
-		sp_strv_push(out, sp_strndup(s + hit + lsep, end - (size_t)hit - lsep));
+		out->push(sp_strndup(s + hit + lsep, end - (size_t)hit - lsep));
 		end = (size_t)hit;
 	}
 
-	sp_strv_push(out, sp_strndup(s, end));
+	out->push(sp_strndup(s, end));
 
-	return sp_strv_reversed(out);
+	return Strv::reversed(out);
 }
 
 /**
@@ -1166,9 +1166,9 @@ struct sp_strv *sp_rsplit_n(const char *s, const char *sep, int64_t maxsplit)
  * @return The lines.
  */
 
-struct sp_strv *sp_splitlines(const char *s, bool keepends)
+Strv *sp_splitlines(const char *s, bool keepends)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	const char *p = nn(s), *start = p;
 
 	while (*p) {
@@ -1184,12 +1184,12 @@ struct sp_strv *sp_splitlines(const char *s, bool keepends)
 			continue;
 		}
 
-		sp_strv_push(out, sp_strndup(start, (size_t)((keepends ? p : eol) - start)));
+		out->push(sp_strndup(start, (size_t)((keepends ? p : eol) - start)));
 		start = p;
 	}
 
 	if (*start)
-		sp_strv_push(out, sp_strdup(start));
+		out->push(sp_strdup(start));
 
 	return out;
 }
@@ -1260,19 +1260,19 @@ bool sp_rpartition(const char *s, const char *sep, char **head, char **tail)
  * @return The joined text.
  */
 
-char *sp_join(const char *sep, const struct sp_strv *parts)
+char *sp_join(const char *sep, const Strv *parts)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
 	for (i = 0; parts && i < parts->len; i++) {
 		if (i)
-			sp_buf_add(buf, sep);
+			buf->add(sep);
 
-		sp_buf_add(buf, parts->items[i]);
+		buf->add(parts->items[i]);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1491,7 +1491,7 @@ bool sp_isidentifier(const char *s)
 static char *pad(const char *s, size_t width, char fill, size_t left_share_num)
 {
 	size_t len = sp_cplen(s), total, left, i;
-	struct sp_buf *buf;
+	Buf *buf;
 
 	s = nn(s);
 
@@ -1509,17 +1509,17 @@ static char *pad(const char *s, size_t width, char fill, size_t left_share_num)
 	else
 		left = total / 2 + (total & width & 1);
 
-	buf = sp_buf_new();
+	buf = Buf::create();
 
 	for (i = 0; i < left; i++)
-		sp_buf_addc(buf, fill);
+		buf->addc(fill);
 
-	sp_buf_add(buf, s);
+	buf->add(s);
 
 	for (i = left; i < total; i++)
-		sp_buf_addc(buf, fill);
+		buf->addc(fill);
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1601,13 +1601,13 @@ char *sp_zfill(const char *s, size_t width)
 
 char *sp_repeat(const char *s, size_t n)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
 	for (i = 0; i < n; i++)
-		sp_buf_add(buf, s);
+		buf->add(s);
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 #include "sp_repr_table.inc"
@@ -1650,42 +1650,42 @@ static bool repr_escapes(uint32_t cp)
 
 char *sp_repr(const char *s)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *p;
 	char quote;
 
 	s = nn(s);
 	quote = strchr(s, '\'') && !strchr(s, '"') ? '"' : '\'';
-	sp_buf_addc(buf, quote);
+	buf->addc(quote);
 
 	for (p = s; *p;) {
 		const char *before = p;
 		uint32_t cp = sp_utf8_next(&p);
 
 		if (cp == (uint32_t)quote || cp == '\\') {
-			sp_buf_addc(buf, '\\');
-			sp_buf_addc(buf, (char)cp);
+			buf->addc('\\');
+			buf->addc((char)cp);
 		} else if (cp == '\n') {
-			sp_buf_add(buf, "\\n");
+			buf->add("\\n");
 		} else if (cp == '\r') {
-			sp_buf_add(buf, "\\r");
+			buf->add("\\r");
 		} else if (cp == '\t') {
-			sp_buf_add(buf, "\\t");
+			buf->add("\\t");
 		} else if (repr_escapes(cp)) {
 			if (cp < 0x100)
-				sp_buf_addf(buf, "\\x%02x", cp);
+				buf->addf("\\x%02x", cp);
 			else if (cp < 0x10000)
-				sp_buf_addf(buf, "\\u%04x", cp);
+				buf->addf("\\u%04x", cp);
 			else
-				sp_buf_addf(buf, "\\U%08x", cp);
+				buf->addf("\\U%08x", cp);
 		} else {
-			sp_buf_addn(buf, before, (size_t)(p - before));
+			buf->addn(before, (size_t)(p - before));
 		}
 	}
 
-	sp_buf_addc(buf, quote);
+	buf->addc(quote);
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1699,7 +1699,7 @@ char *sp_repr(const char *s)
 static char *numeric_literal(const char *s)
 {
 	char *text = sp_strip(s);
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i, len = strlen(text);
 
 	for (i = 0; i < len; i++) {
@@ -1711,10 +1711,10 @@ static char *numeric_literal(const char *s)
 			continue;
 		}
 
-		sp_buf_addc(buf, text[i]);
+		buf->addc(text[i]);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1864,7 +1864,7 @@ char *sp_int_str(int64_t value)
 char *sp_float_repr(double value)
 {
 	char digits[32], sci[40];
-	struct sp_buf *buf;
+	Buf *buf;
 	int precision, exp10, ndigits, i;
 	char *mantissa_end;
 
@@ -1898,36 +1898,36 @@ char *sp_float_repr(double value)
 		ndigits--;
 
 	digits[ndigits] = '\0';
-	buf = sp_buf_new();
+	buf = Buf::create();
 
 	if (value < 0)
-		sp_buf_addc(buf, '-');
+		buf->addc('-');
 
 	if (exp10 < -4 || exp10 >= 16) {
-		sp_buf_addc(buf, digits[0]);
+		buf->addc(digits[0]);
 
 		if (ndigits > 1) {
-			sp_buf_addc(buf, '.');
-			sp_buf_add(buf, digits + 1);
+			buf->addc('.');
+			buf->add(digits + 1);
 		}
 
-		sp_buf_addf(buf, "e%c%02d", exp10 < 0 ? '-' : '+', abs(exp10));
+		buf->addf("e%c%02d", exp10 < 0 ? '-' : '+', abs(exp10));
 	} else if (exp10 < 0) {
-		sp_buf_add(buf, "0.");
+		buf->add("0.");
 
 		for (i = 0; i < -exp10 - 1; i++)
-			sp_buf_addc(buf, '0');
+			buf->addc('0');
 
-		sp_buf_add(buf, digits);
+		buf->add(digits);
 	} else {
 		for (i = 0; i <= exp10; i++)
-			sp_buf_addc(buf, i < ndigits ? digits[i] : '0');
+			buf->addc(i < ndigits ? digits[i] : '0');
 
-		sp_buf_addc(buf, '.');
-		sp_buf_add(buf, ndigits > exp10 + 1 ? digits + exp10 + 1 : "0");
+		buf->addc('.');
+		buf->add(ndigits > exp10 + 1 ? digits + exp10 + 1 : "0");
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1940,20 +1940,20 @@ char *sp_float_repr(double value)
 char *sp_thousands(int64_t value)
 {
 	char *digits = sp_fmt("%llu", (unsigned long long)(value < 0 ? -(uint64_t)value : (uint64_t)value));
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t len = strlen(digits), i;
 
 	if (value < 0)
-		sp_buf_addc(buf, '-');
+		buf->addc('-');
 
 	for (i = 0; i < len; i++) {
 		if (i && (len - i) % 3 == 0)
-			sp_buf_addc(buf, ',');
+			buf->addc(',');
 
-		sp_buf_addc(buf, digits[i]);
+		buf->addc(digits[i]);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1962,9 +1962,9 @@ char *sp_thousands(int64_t value)
  * @return The buffer.
  */
 
-struct sp_buf *sp_buf_new(void)
+Buf *Buf::create()
 {
-	struct sp_buf *buf = SP_NEW(struct sp_buf);
+	Buf *buf = SP_NEW(Buf);
 
 	buf->cap = 64;
 	buf->data = static_cast<char*>(sp_alloc_atomic(buf->cap));
@@ -1979,7 +1979,7 @@ struct sp_buf *sp_buf_new(void)
  * @param extra  Number of bytes about to be added, terminator excluded.
  */
 
-static void buf_reserve(struct sp_buf *buf, size_t extra)
+static void buf_reserve(Buf *buf, size_t extra)
 {
 	size_t need = buf->len + extra + 1;
 
@@ -1995,91 +1995,85 @@ static void buf_reserve(struct sp_buf *buf, size_t extra)
 /**
  * @brief Appends bytes to a buffer.
  *
- * @param buf  Buffer to extend.
  * @param s    Bytes to append.
  * @param n    Number of bytes.
  */
 
-void sp_buf_addn(struct sp_buf *buf, const char *s, size_t n)
+void Buf::addn(const char *s, size_t n)
 {
 	if (!n)
 		return;
 
-	buf_reserve(buf, n);
-	memcpy(buf->data + buf->len, s, n);
-	buf->len += n;
-	buf->data[buf->len] = '\0';
+	buf_reserve(this, n);
+	memcpy(this->data + this->len, s, n);
+	this->len += n;
+	this->data[this->len] = '\0';
 }
 
 /**
  * @brief Appends a string to a buffer.
  *
- * @param buf  Buffer to extend.
  * @param s    String to append; NULL appends nothing.
  */
 
-void sp_buf_add(struct sp_buf *buf, const char *s)
+void Buf::add(const char *s)
 {
 	if (s)
-		sp_buf_addn(buf, s, strlen(s));
+		this->addn(s, strlen(s));
 }
 
 /**
  * @brief Appends one byte to a buffer.
  *
- * @param buf  Buffer to extend.
  * @param c    Byte to append.
  */
 
-void sp_buf_addc(struct sp_buf *buf, char c)
+void Buf::addc(char c)
 {
-	sp_buf_addn(buf, &c, 1);
+	this->addn(&c, 1);
 }
 
 /**
  * @brief Appends one code point to a buffer, encoded in UTF-8.
  *
- * @param buf  Buffer to extend.
  * @param cp   Code point to append.
  */
 
-void sp_buf_addcp(struct sp_buf *buf, uint32_t cp)
+void Buf::addcp(uint32_t cp)
 {
 	char enc[4];
 
-	sp_buf_addn(buf, enc, sp_utf8_encode(cp, enc));
+	this->addn(enc, sp_utf8_encode(cp, enc));
 }
 
 /**
  * @brief Appends formatted text to a buffer.
  *
- * @param buf  Buffer to extend.
  * @param fmt  printf format.
  * @param ...  Arguments of the format.
  */
 
-void sp_buf_addf(struct sp_buf *buf, const char *fmt, ...)
+void Buf::addf(const char *fmt, ...)
 {
 	va_list ap;
 
 	va_start(ap, fmt);
-	sp_buf_add(buf, sp_vfmt(fmt, ap));
+	this->add(sp_vfmt(fmt, ap));
 	va_end(ap);
 }
 
 /**
  * @brief Gives the string a buffer has accumulated.
  *
- * @param buf  Buffer to read.
  * @return The buffer's own storage, not a copy: it stays valid until the next
  *         addition.
  */
 
-char *sp_buf_str(struct sp_buf *buf)
+char *Buf::str()
 {
-	buf->data[buf->len] = '\0';
+	this->data[this->len] = '\0';
 
-	return buf->data;
+	return this->data;
 }
 
 /**
@@ -2088,9 +2082,9 @@ char *sp_buf_str(struct sp_buf *buf)
  * @return The list.
  */
 
-struct sp_strv *sp_strv_new(void)
+Strv *Strv::create()
 {
-	return SP_NEW(struct sp_strv);
+	return SP_NEW(Strv);
 }
 
 /**
@@ -2101,16 +2095,16 @@ struct sp_strv *sp_strv_new(void)
  * @return The list.
  */
 
-struct sp_strv *sp_strv_of(const char *first, ...)
+Strv *Strv::of(const char *first, ...)
 {
-	struct sp_strv *v = sp_strv_new();
+	Strv *v = Strv::create();
 	const char *item;
 	va_list ap;
 
 	va_start(ap, first);
 
 	for (item = first; item; item = va_arg(ap, const char *))
-		sp_strv_push(v, item);
+		v->push(item);
 
 	va_end(ap);
 
@@ -2125,13 +2119,13 @@ struct sp_strv *sp_strv_of(const char *first, ...)
  * @return The list.
  */
 
-struct sp_strv *sp_strv_from_argv(int argc, char **argv)
+Strv *Strv::from_argv(int argc, char **argv)
 {
-	struct sp_strv *v = sp_strv_new();
+	Strv *v = Strv::create();
 	int i;
 
 	for (i = 0; i < argc; i++)
-		sp_strv_push(v, sp_strdup(argv[i]));
+		v->push(sp_strdup(argv[i]));
 
 	return v;
 }
@@ -2143,7 +2137,7 @@ struct sp_strv *sp_strv_from_argv(int argc, char **argv)
  * @return The array.
  */
 
-char **sp_strv_to_argv(const struct sp_strv *v)
+char **Strv::to_argv(const Strv *v)
 {
 	char **argv = SP_NEW_N(char *, (v ? v->len : 0) + 1);
 	size_t i;
@@ -2157,35 +2151,33 @@ char **sp_strv_to_argv(const struct sp_strv *v)
 /**
  * @brief Appends a string to a list.
  *
- * @param v  List to extend.
  * @param s  String to append; the pointer is stored, not a copy.
  */
 
-void sp_strv_push(struct sp_strv *v, const char *s)
+void Strv::push(const char *s)
 {
-	if (v->len == v->cap) {
-		v->cap = v->cap ? v->cap * 2 : 8;
-		v->items = static_cast<const char**>(sp_realloc(v->items, v->cap * sizeof(*v->items)));
+	if (this->len == this->cap) {
+		this->cap = this->cap ? this->cap * 2 : 8;
+		this->items = static_cast<const char**>(sp_realloc(this->items, this->cap * sizeof(*this->items)));
 	}
 
-	v->items[v->len++] = s;
+	this->items[this->len++] = s;
 }
 
 /**
  * @brief Appends every string of another list.
  *
- * @param v      List to extend.
  * @param other  Strings to append; may be NULL, may be v itself.
  */
 
-void sp_strv_extend(struct sp_strv *v, const struct sp_strv *other)
+void Strv::extend(const Strv *other)
 {
 	size_t i, n = other ? other->len : 0;
 
 	/* n is read first so that extending a vector with itself terminates. */
 
 	for (i = 0; i < n; i++)
-		sp_strv_push(v, other->items[i]);
+		this->push(other->items[i]);
 }
 
 /**
@@ -2207,41 +2199,39 @@ static bool norm_index(size_t len, int64_t *index)
 /**
  * @brief Inserts a string before a position.
  *
- * @param v      List to change.
  * @param index  Position; negative counts from the end, out of range is
  *               clamped to the nearest end.
  * @param s      String to insert.
  */
 
-void sp_strv_insert(struct sp_strv *v, int64_t index, const char *s)
+void Strv::insert(int64_t index, const char *s)
 {
 	int64_t end = index;
 
-	sp_slice_bounds(v->len, &index, &end);
-	sp_strv_push(v, NULL);
-	memmove(v->items + index + 1, v->items + index, (v->len - 1 - (size_t)index) * sizeof(*v->items));
-	v->items[index] = s;
+	sp_slice_bounds(this->len, &index, &end);
+	this->push(NULL);
+	memmove(this->items + index + 1, this->items + index, (this->len - 1 - (size_t)index) * sizeof(*this->items));
+	this->items[index] = s;
 }
 
 /**
  * @brief Removes the string at a position and returns it.
  *
- * @param v      List to change.
  * @param index  Position; negative counts from the end.
  * @return The string; NULL with a pending error on failure.
  * @exception IndexError when index is out of range.
  */
 
-const char *sp_strv_pop(struct sp_strv *v, int64_t index)
+const char *Strv::pop(int64_t index)
 {
 	const char *item;
 
-	if (!norm_index(v->len, &index))
+	if (!norm_index(this->len, &index))
 		return static_cast<const char*>(sp_raise(&IndexError, "pop index out of range"));
 
-	item = v->items[index];
-	memmove(v->items + index, v->items + index + 1, (v->len - 1 - (size_t)index) * sizeof(*v->items));
-	v->len--;
+	item = this->items[index];
+	memmove(this->items + index, this->items + index + 1, (this->len - 1 - (size_t)index) * sizeof(*this->items));
+	this->len--;
 
 	return item;
 }
@@ -2249,19 +2239,18 @@ const char *sp_strv_pop(struct sp_strv *v, int64_t index)
 /**
  * @brief Removes the first string equal to a value.
  *
- * @param v  List to change.
  * @param s  Value to remove.
  * @return false when the list did not hold it.
  */
 
-bool sp_strv_remove(struct sp_strv *v, const char *s)
+bool Strv::remove(const char *s)
 {
-	ssize_t index = sp_strv_index(v, s);
+	ssize_t index = Strv::index(this, s);
 
 	if (index < 0)
 		return false;
 
-	sp_strv_pop(v, index);
+	this->pop(index);
 
 	return true;
 }
@@ -2269,12 +2258,11 @@ bool sp_strv_remove(struct sp_strv *v, const char *s)
 /**
  * @brief Empties a list.
  *
- * @param v  List to empty.
  */
 
-void sp_strv_clear(struct sp_strv *v)
+void Strv::clear()
 {
-	v->len = 0;
+	this->len = 0;
 }
 
 /**
@@ -2285,7 +2273,7 @@ void sp_strv_clear(struct sp_strv *v)
  * @return The string; NULL when index is out of range.
  */
 
-const char *sp_strv_at(const struct sp_strv *v, int64_t index)
+const char *Strv::at(const Strv *v, int64_t index)
 {
 	if (!v || !norm_index(v->len, &index))
 		return NULL;
@@ -2301,7 +2289,7 @@ const char *sp_strv_at(const struct sp_strv *v, int64_t index)
  * @return Position of the first item equal to s; -1 when there is none.
  */
 
-ssize_t sp_strv_index(const struct sp_strv *v, const char *s)
+ssize_t Strv::index(const Strv *v, const char *s)
 {
 	size_t i;
 
@@ -2315,14 +2303,13 @@ ssize_t sp_strv_index(const struct sp_strv *v, const char *s)
 /**
  * @brief Tells whether a list holds a string.
  *
- * @param v  List to search; may be NULL.
  * @param s  Value to look for.
  * @return true when one item equals s.
  */
 
-bool sp_strv_contains(const struct sp_strv *v, const char *s)
+bool Strv::contains(const char *s) const
 {
-	return sp_strv_index(v, s) >= 0;
+	return Strv::index(this, s) >= 0;
 }
 
 /**
@@ -2333,7 +2320,7 @@ bool sp_strv_contains(const struct sp_strv *v, const char *s)
  * @return true when they are equal.
  */
 
-bool sp_strv_eq(const struct sp_strv *a, const struct sp_strv *b)
+bool Strv::eq(const Strv *a, const Strv *b)
 {
 	size_t la = a ? a->len : 0, lb = b ? b->len : 0, i;
 
@@ -2357,9 +2344,9 @@ bool sp_strv_eq(const struct sp_strv *a, const struct sp_strv *b)
  * @return The slice.
  */
 
-struct sp_strv *sp_strv_slice(const struct sp_strv *v, int64_t start, int64_t end)
+Strv *Strv::slice(const Strv *v, int64_t start, int64_t end)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	int64_t i;
 
 	if (!v)
@@ -2368,7 +2355,7 @@ struct sp_strv *sp_strv_slice(const struct sp_strv *v, int64_t start, int64_t en
 	sp_slice_bounds(v->len, &start, &end);
 
 	for (i = start; i < end; i++)
-		sp_strv_push(out, v->items[i]);
+		out->push(v->items[i]);
 
 	return out;
 }
@@ -2376,13 +2363,12 @@ struct sp_strv *sp_strv_slice(const struct sp_strv *v, int64_t start, int64_t en
 /**
  * @brief Copies a list; the strings themselves are shared.
  *
- * @param v  List to copy; may be NULL.
  * @return The copy.
  */
 
-struct sp_strv *sp_strv_copy(const struct sp_strv *v)
+Strv *Strv::copy() const
 {
-	return sp_strv_slice(v, 0, SP_END);
+	return Strv::slice(this, 0, SP_END);
 }
 
 /**
@@ -2392,19 +2378,19 @@ struct sp_strv *sp_strv_copy(const struct sp_strv *v)
  * @return The reversed copy.
  */
 
-struct sp_strv *sp_strv_reversed(const struct sp_strv *v)
+Strv *Strv::reversed(const Strv *v)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = v ? v->len : 0; i > 0; i--)
-		sp_strv_push(out, v->items[i - 1]);
+		out->push(v->items[i - 1]);
 
 	return out;
 }
 
 /**
- * @brief Orders two strings byte by byte, for sp_vec_sort().
+ * @brief Orders two strings byte by byte, for Vec::sort().
  *
  * @param a    First string.
  * @param b    Second string.
@@ -2422,28 +2408,26 @@ static int cmp_str(const void *a, const void *b, void *ctx)
 /**
  * @brief Sorts a list in place, in code-point order.
  *
- * @param v  List to sort.
  */
 
-void sp_strv_sort(struct sp_strv *v)
+void Strv::sort()
 {
-	struct sp_vec view = { (void **)v->items, v->len, v->cap };
+	Vec view = { (void **)this->items, this->len, this->cap };
 
-	sp_vec_sort(&view, cmp_str, NULL);
+	view.sort(cmp_str, NULL);
 }
 
 /**
  * @brief Copies a list and sorts the copy in code-point order.
  *
- * @param v  List to copy; may be NULL.
  * @return The sorted copy.
  */
 
-struct sp_strv *sp_strv_sorted(const struct sp_strv *v)
+Strv *Strv::sorted() const
 {
-	struct sp_strv *out = sp_strv_copy(v);
+	Strv *out = this->copy();
 
-	sp_strv_sort(out);
+	out->sort();
 
 	return out;
 }
@@ -2455,13 +2439,13 @@ struct sp_strv *sp_strv_sorted(const struct sp_strv *v)
  * @return The first occurrence of each string, in the order of the list.
  */
 
-struct sp_strv *sp_strv_unique(const struct sp_strv *v)
+Strv *Strv::unique(const Strv *v)
 {
-	struct sp_set *seen = sp_set_new();
+	Set *seen = Set::create();
 	size_t i;
 
 	for (i = 0; v && i < v->len; i++)
-		sp_set_add(seen, v->items[i]);
+		Set::add(seen, v->items[i]);
 
-	return sp_set_items(seen);
+	return Set::items(seen);
 }

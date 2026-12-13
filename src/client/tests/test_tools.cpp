@@ -91,7 +91,7 @@ static void test_parse_session(void)
 static void test_terminal_answers(void)
 {
 	sp_val *session = spv_dict_of("cwd", NULL, "env", spv_str(""), "last", NULL, NULL);
-	struct command_outcome *o;
+	CommandOutcome *o;
 	int64_t code;
 	bool timed_out;
 
@@ -102,7 +102,7 @@ static void test_terminal_answers(void)
 	SP_EXPECT_STR(tools_terminal_result("ls", "", spv_int(0), NULL, "/tmp"),
 		      "{\"output\": \"\", \"exit_code\": 0, \"error\": null, \"cwd\": \"/tmp\"}");
 
-	o = command_outcome_new("ok", TOOLS_MARK "\nexit 137\nsize 3\ncwd /tmp\n" TOOLS_MARK
+	o = CommandOutcome::create("ok", TOOLS_MARK "\nexit 137\nsize 3\ncwd /tmp\n" TOOLS_MARK
 				"\nabc", NULL, NULL);
 	SP_EXPECT_STR(tools_terminal_from_outcome("sleep 9", o, session, "/root", 5, NULL, &code,
 						  &timed_out),
@@ -114,7 +114,7 @@ static void test_terminal_answers(void)
 	SP_EXPECT(timed_out);
 	SP_EXPECT(spv_get(session, "last") == NULL);
 
-	o = command_outcome_new("ok", TOOLS_MARK "\nexit 0\nsize 0\ncwd /tmp\ndeclare -x A=\"b\"\n"
+	o = CommandOutcome::create("ok", TOOLS_MARK "\nexit 0\nsize 0\ncwd /tmp\ndeclare -x A=\"b\"\n"
 				TOOLS_MARK "\n", NULL, NULL);
 	SP_EXPECT_STR(tools_terminal_from_outcome("cd /tmp", o, session, "/", 5, NULL, &code,
 						  &timed_out),
@@ -122,12 +122,12 @@ static void test_terminal_answers(void)
 	SP_EXPECT_STR(spv_get_str(session, "cwd"), "/tmp");
 	SP_EXPECT_STR(spv_get_str(session, "env"), "declare -x A=\"b\"");
 
-	o = command_outcome_new("error", "boom\n", NULL, "");
+	o = CommandOutcome::create("error", "boom\n", NULL, "");
 	SP_EXPECT_STR(tools_terminal_from_outcome("x", o, spv_dict(), "/", 5, NULL, &code,
 						  &timed_out),
 		      "{\"output\": \"boom\", \"exit_code\": -1, \"error\": \"Command execution "
 		      "failed: no result\"}");
-	o = command_outcome_new("denied", "", NULL, "");
+	o = CommandOutcome::create("denied", "", NULL, "");
 	SP_EXPECT_STR(tools_terminal_from_outcome("x", o, spv_dict(), "/", 5, NULL, &code,
 						  &timed_out),
 		      "{\"output\": \"\", \"exit_code\": -1, \"error\": \"refused\", "

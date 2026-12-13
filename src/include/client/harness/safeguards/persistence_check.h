@@ -29,6 +29,8 @@
 
 #include <common/sp.h>
 
+class PersistenceCheckVerification;
+
 /**
  * @brief Seconds one reconstruction may take, unless the caller says otherwise.
  */
@@ -48,46 +50,45 @@
  *         not to be modified.
  */
 
-const struct sp_strv *persistence_check_patch(void);
+const Strv *persistence_check_patch(void);
 
 /**
  * @brief The result of one check. Immutable once built.
  */
 
-struct persistence_check_verification {
+class PersistenceCheckVerification {
+public:
 	bool verified;                 /**< PERSISTENCE_VERIFIED */
 	const char *reason;            /**< why the check failed; "" when it did not */
-	struct sp_strv *differences;   /**< one line per path that differs */
+	Strv *differences;   /**< one line per path that differs */
 	int64_t patches;               /**< number of patches in the series */
 	const char *base;              /**< digest of the pristine copy */
 	const char *series;            /**< digest of the series */
 	const char *reconstructed;     /**< digest of the compared state, rebuilt side */
 	const char *attached;          /**< digest of the compared state, attached side */
 	double seconds;                /**< how long the check took */
+
+	/**
+	 * @brief Builds a result with every other field at its default.
+	 *
+	 * @param verified  Whether the series reproduces the tree.
+	 * @param reason    Why it does not; NULL reads as "".
+	 * @return The result: no differences, no patches, empty digests, 0 seconds.
+	 */
+
+	static PersistenceCheckVerification *create(bool verified, const char *reason);
+
+	/**
+	 * @brief The result on one line, for the audit and the model.
+	 *
+	 * `PERSISTENCE_VERIFIED=true patches=3 differences=0 seconds=1.2 base=...`,
+	 * each digest cut to 16 characters, with ` reason=...` when there is one.
+	 *
+	 * @return The line.
+	 */
+
+	char *summary() const;
 };
-
-/**
- * @brief Builds a result with every other field at its default.
- *
- * @param verified  Whether the series reproduces the tree.
- * @param reason    Why it does not; NULL reads as "".
- * @return The result: no differences, no patches, empty digests, 0 seconds.
- */
-
-struct persistence_check_verification *persistence_check_verification_new(bool verified,
-									   const char *reason);
-
-/**
- * @brief The result on one line, for the audit and the model.
- *
- * `PERSISTENCE_VERIFIED=true patches=3 differences=0 seconds=1.2 base=...`,
- * each digest cut to 16 characters, with ` reason=...` when there is one.
- *
- * @param self  Result to write.
- * @return The line.
- */
-
-char *persistence_check_verification_summary(const struct persistence_check_verification *self);
 
 /**
  * @brief Digest of a tree: every object's path, kind and content.
@@ -111,7 +112,7 @@ char *persistence_check_tree_digest(const char *root);
  * @exception OSError when a patch cannot be read.
  */
 
-char *persistence_check_series_digest(const char *patch_dir, const struct sp_strv *listed);
+char *persistence_check_series_digest(const char *patch_dir, const Strv *listed);
 
 /**
  * @brief do_diffcompose's exclude list, read from the project's own class.
@@ -124,7 +125,7 @@ char *persistence_check_series_digest(const char *patch_dir, const struct sp_str
  *            list, or the list is not a literal one.
  */
 
-struct sp_strv *persistence_check_exclude_patterns(const char *project);
+Strv *persistence_check_exclude_patterns(const char *project);
 
 /**
  * @brief What differs between the attached tree and the rebuilt one.
@@ -144,8 +145,8 @@ struct sp_strv *persistence_check_exclude_patterns(const char *project);
  *            be read, or git could not be run.
  */
 
-struct sp_strv *persistence_check_differences(const char *attached, const char *rebuilt,
-					      const char *base, const struct sp_strv *patterns,
+Strv *persistence_check_differences(const char *attached, const char *rebuilt,
+					      const char *base, const Strv *patterns,
 					      double deadline, char **attached_digest,
 					      char **rebuilt_digest);
 
@@ -166,9 +167,9 @@ struct sp_strv *persistence_check_differences(const char *attached, const char *
  * @return The result. NULL only with a pending KeyboardInterrupt.
  */
 
-struct persistence_check_verification *
+PersistenceCheckVerification *
 persistence_check_verify(const char *tree, const char *base, const char *pinned,
-			 const struct sp_strv *patterns, const char *patch_dir,
-			 const struct sp_strv *listed, double timeout);
+			 const Strv *patterns, const char *patch_dir,
+			 const Strv *listed, double timeout);
 
 #endif

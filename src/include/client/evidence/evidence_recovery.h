@@ -38,7 +38,7 @@
  * @return "standard.search" and "standard.fetch"; shared, never modified.
  */
 
-const struct sp_strv *evidence_recovery_prose_tools(void);
+const Strv *evidence_recovery_prose_tools(void);
 
 /**
  * @brief Gives the origins of injected calls.
@@ -51,7 +51,7 @@ const struct sp_strv *evidence_recovery_prose_tools(void);
  *         shared, never modified.
  */
 
-const struct sp_strv *evidence_recovery_injected(void);
+const Strv *evidence_recovery_injected(void);
 
 /**
  * @brief Tells whether a standard.get_structure result offers no usable structure.

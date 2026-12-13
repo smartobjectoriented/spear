@@ -179,7 +179,7 @@ const char *session_history_trajectory_file(void)
 
 static int64_t append_and_count(const char *path, const sp_val *sample)
 {
-	struct sp_strv *lines;
+	Strv *lines;
 	char *line = sp_json_dumps_ex(sample, SP_JSON_UNICODE, -1);
 
 	if (!line)
@@ -219,7 +219,7 @@ int64_t session_history_save_trajectory(const char *question, const sp_val *traj
 					const char *source, const char *task_id)
 {
 	const char *path = session_history_trajectory_file();
-	char *timestamp = sp_datetime_now_iso(true, NULL);
+	char *timestamp = Datetime::now_iso(true, NULL);
 	sp_val *sample;
 
 	if (!timestamp)
@@ -291,7 +291,7 @@ int64_t session_history_save_experience(const char *question, const char *answer
 
 int session_history_archive_entry(const sp_val *entry)
 {
-	char *ts = sp_datetime_now_iso(false, "seconds");
+	char *ts = Datetime::now_iso(false, "seconds");
 	sp_val *rec;
 	char *line;
 

@@ -167,8 +167,8 @@ static void test_float_repr(void)
 
 static void test_containers(void)
 {
-	struct sp_map *m = sp_map_new();
-	struct sp_set *a = sp_set_of("x", "y", "z", NULL), *b = sp_set_of("y", "q", NULL);
+	Map *m = Map::create();
+	Set *a = Set::of("x", "y", "z", NULL), *b = Set::of("y", "q", NULL);
 	sp_val *d = spv_dict_of("a", spv_list_of(4, spv_int(1), spv_str("x"), NULL, spv_float(2.0)), NULL);
 	const char *name;
 	sp_val *value;
@@ -177,21 +177,21 @@ static void test_containers(void)
 
 	for (i = 0; i < 1000; i++) {
 		snprintf(key, sizeof(key), "k%d", i);
-		sp_map_set(m, key, m);
+		m->set(key, m);
 	}
 
-	sp_map_set(m, "k3", NULL);
-	SP_EXPECT_INT(sp_map_len(m), 1000);
-	SP_EXPECT(sp_map_has(m, "k3") && !sp_map_get(m, "k3"));
-	SP_EXPECT(sp_map_del(m, "k0") && !sp_map_has(m, "k0"));
+	m->set("k3", NULL);
+	SP_EXPECT_INT(Map::get_len(m), 1000);
+	SP_EXPECT(m->has("k3") && !m->get("k3"));
+	SP_EXPECT(m->del("k0") && !m->has("k0"));
 	SP_EXPECT_STR(m->entries[0].key, "k1");
-	SP_EXPECT(sp_map_get(m, "k999") == m);
+	SP_EXPECT(m->get("k999") == m);
 
-	SP_EXPECT_STR(sp_join(",", sp_set_items(sp_set_intersection(a, b))), "y");
-	SP_EXPECT_STR(sp_join(",", sp_set_sorted(sp_set_union(a, b))), "q,x,y,z");
-	SP_EXPECT_STR(sp_join(",", sp_set_items(sp_set_difference(a, b))), "x,z");
-	SP_EXPECT_STR(sp_join(",", sp_strv_sorted(sp_strv_of("b", "a", "C", NULL))), "C,a,b");
-	SP_EXPECT_STR(sp_join(",", sp_strv_unique(sp_strv_of("b", "a", "b", NULL))), "b,a");
+	SP_EXPECT_STR(sp_join(",", Set::items(a->intersection(b))), "y");
+	SP_EXPECT_STR(sp_join(",", a->union_(b)->sorted()), "q,x,y,z");
+	SP_EXPECT_STR(sp_join(",", Set::items(a->difference(b))), "x,z");
+	SP_EXPECT_STR(sp_join(",", (Strv::of("b", "a", "C", NULL))->sorted()), "C,a,b");
+	SP_EXPECT_STR(sp_join(",", Strv::unique(Strv::of("b", "a", "b", NULL))), "b,a");
 
 	SP_EXPECT_STR(spv_to_str(d), "{'a': [1, 'x', None, 2.0]}");
 

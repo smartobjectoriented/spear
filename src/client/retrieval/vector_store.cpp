@@ -95,30 +95,6 @@ struct vindex {
 	uint32_t visit_tag;
 };
 
-struct vector_store {
-	char *path;
-	bool readonly;
-	int mode; /**< enum db_mode of the databases when read-only. */
-	bool closed;
-	sqlite3 *catalog;
-	pthread_mutex_t lock;
-	vector_store_embed_fn embed;
-	void *embed_ctx;
-	struct sp_map *collections; /**< struct vector_collection * by id: one handle per collection. */
-};
-
-struct vector_collection {
-	struct vector_store *store;
-	char *name;
-	char *id;
-	sp_val *metadata;
-	enum vector_store_space space;
-	char *dir;
-	sqlite3 *db;
-	struct vindex *index;
-	pthread_mutex_t lock;
-};
-
 /**
  * @brief State of a collection as one transaction of items.sqlite3 sees it.
  */
@@ -317,18 +293,18 @@ static sp_val *col_json(sqlite3_stmt *st, int col)
 
 static char *file_uri(const char *path)
 {
-	struct sp_buf *b = sp_buf_new();
+	Buf *b = Buf::create();
 	const char *p;
 
-	sp_buf_add(b, "file:");
+	b->add("file:");
 	for (p = path; *p; p++) {
 		if (*p == '%' || *p == '?' || *p == '#')
-			sp_buf_addf(b, "%%%02X", (unsigned char)*p);
+			b->addf("%%%02X", (unsigned char)*p);
 		else
-			sp_buf_addc(b, *p);
+			b->addc(*p);
 	}
 
-	return sp_buf_str(b);
+	return b->str();
 }
 
 /**
@@ -541,7 +517,7 @@ static bool is_uuid(const char *s)
  * @return "l2", "cosine" or "ip".
  */
 
-const char *vector_store_space_str(enum vector_store_space space)
+const char *VectorStore::space_str(enum vector_store_space space)
 {
 	switch (space) {
 	case VECTOR_STORE_SPACE_COSINE:
@@ -561,7 +537,7 @@ const char *vector_store_space_str(enum vector_store_space space)
  * @return false when the name is none of the three.
  */
 
-bool vector_store_space_parse(const char *text, enum vector_store_space *space)
+bool VectorStore::space_parse(const char *text, enum vector_store_space *space)
 {
 	if (sp_streq(text, "l2"))
 		*space = VECTOR_STORE_SPACE_L2;
@@ -586,7 +562,7 @@ bool vector_store_space_parse(const char *text, enum vector_store_space *space)
  * @exception ValueError when a name is not a field.
  */
 
-int vector_store_include_parse(const struct sp_strv *names, unsigned *include)
+int VectorStore::include_parse(const Strv *names, unsigned *include)
 {
 	size_t i;
 	unsigned bits = 0;
@@ -628,7 +604,7 @@ int vector_store_include_parse(const struct sp_strv *names, unsigned *include)
  * @return Its dim components; NULL when index is out of range.
  */
 
-const float *vector_store_vectors_at(const struct vector_store_vectors *vectors, size_t index)
+const float *VectorStoreVectors::at(const VectorStoreVectors *vectors, size_t index)
 {
 	if (!vectors || index >= vectors->count)
 		return NULL;
@@ -639,42 +615,42 @@ const float *vector_store_vectors_at(const struct vector_store_vectors *vectors,
 /**
  * @brief Gives the embeddings a read included.
  *
- * @param result  Result of vector_collection_get().
+ * @param result  Result of VectorCollection::get().
  * @return One vector per id, in the order of "ids"; NULL when the embeddings
  *         were not included.
  */
 
-const struct vector_store_vectors *vector_store_result_embeddings(const sp_val *result)
+const VectorStoreVectors *VectorStore::result_embeddings(const sp_val *result)
 {
 	sp_val *v = spv_get(result, "embeddings");
 
 	if (spv_kind(v) != SPV_PTR || !sp_streq(v->tag, VECTOR_STORE_VECTORS_TAG))
 		return NULL;
 
-	return static_cast<const struct vector_store_vectors*>(v->u.ptr);
+	return static_cast<const VectorStoreVectors*>(v->u.ptr);
 }
 
 /**
  * @brief Converts a list of a result into strings, None staying NULL.
  *
- * For "ids" and "documents" of vector_collection_get(), and for one query's
- * list of vector_collection_query().
+ * For "ids" and "documents" of VectorCollection::get(), and for one query's
+ * list of VectorCollection::query().
  *
  * @param list  List of str and None values.
  * @return The strings in order, with a NULL item for each None; an empty
  *         vector when `list` is not a list.
  */
 
-struct sp_strv *vector_store_result_strings(const sp_val *list)
+Strv *VectorStore::result_strings(const sp_val *list)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	size_t i;
 
 	if (!spv_is_list(list))
 		return out;
 
 	for (i = 0; i < spv_len(list); i++)
-		sp_strv_push(out, spv_as_str(spv_at(list, (int64_t)i)));
+		out->push(spv_as_str(spv_at(list, (int64_t)i)));
 
 	return out;
 }
@@ -792,7 +768,7 @@ static int cand_cmp(const void *a, const void *b, void *ctx)
 
 static void cands_sort(struct cand *c, size_t n)
 {
-	struct sp_vec v = { 0 };
+	Vec v = { 0 };
 	struct cand *copy;
 	size_t i;
 
@@ -806,7 +782,7 @@ static void cands_sort(struct cand *c, size_t n)
 	for (i = 0; i < n; i++)
 		v.items[i] = &copy[i];
 
-	sp_vec_sort(&v, cand_cmp, NULL);
+	v.sort(cand_cmp, NULL);
 	for (i = 0; i < n; i++)
 		c[i] = *(struct cand *)v.items[i];
 }
@@ -1901,7 +1877,7 @@ static int check_collection_metadata(const sp_val *metadata, enum vector_store_s
 	}
 
 	v = spv_get(metadata, VECTOR_STORE_SPACE_KEY);
-	if (v && !vector_store_space_parse(spv_as_str(v), space))
+	if (v && !VectorStore::space_parse(spv_as_str(v), space))
 		return SP_RAISE_INT(&InvalidArgumentError,
 				    "Failed to parse hnsw parameters from segment metadata");
 
@@ -1978,21 +1954,21 @@ static char *json_path(const char *key, const char *op)
  * @param value   A str, an int, a float or a bool.
  */
 
-static void sql_eq(struct sp_buf *sql, sp_val *params, const char *path, const sp_val *value)
+static void sql_eq(Buf *sql, sp_val *params, const char *path, const sp_val *value)
 {
 	switch (spv_kind(value)) {
 	case SPV_BOOL:
-		sp_buf_addf(sql, "(json_type(metadata, ?) = '%s')", value->u.b ? "true" : "false");
+		sql->addf("(json_type(metadata, ?) = '%s')", value->u.b ? "true" : "false");
 		spv_append(params, spv_str(path));
 		break;
 	case SPV_STR:
-		sp_buf_add(sql, "(json_type(metadata, ?) = 'text' AND json_extract(metadata, ?) = ?)");
+		sql->add("(json_type(metadata, ?) = 'text' AND json_extract(metadata, ?) = ?)");
 		spv_append(params, spv_str(path));
 		spv_append(params, spv_str(path));
 		spv_append(params, (sp_val *)value);
 		break;
 	default:
-		sp_buf_add(sql, "(json_type(metadata, ?) IN ('integer', 'real') AND "
+		sql->add("(json_type(metadata, ?) IN ('integer', 'real') AND "
 				"json_extract(metadata, ?) = ?)");
 		spv_append(params, spv_str(path));
 		spv_append(params, spv_str(path));
@@ -2011,7 +1987,7 @@ static void sql_eq(struct sp_buf *sql, sp_val *params, const char *path, const s
  * @return 0; -1 with a pending ValueError when the filter is malformed.
  */
 
-static int compile_where(const sp_val *where, const char *op, struct sp_buf *sql, sp_val *params)
+static int compile_where(const sp_val *where, const char *op, Buf *sql, sp_val *params)
 {
 	const char *key = NULL, *k;
 	sp_val *value = NULL, *v;
@@ -2044,15 +2020,15 @@ static int compile_where(const sp_val *where, const char *op, struct sp_buf *sql
 					    "least two where expressions, got %s in %s.",
 					    spv_repr(value), op);
 
-		sp_buf_add(sql, "(");
+		sql->add("(");
 		for (i = 0; i < spv_len(value); i++) {
 			if (i)
-				sp_buf_add(sql, sp_streq(key, "$and") ? " AND " : " OR ");
+				sql->add(sp_streq(key, "$and") ? " AND " : " OR ");
 
 			if (compile_where(spv_at(value, (int64_t)i), op, sql, params) < 0)
 				return -1;
 		}
-		sp_buf_add(sql, ")");
+		sql->add(")");
 
 		return 0;
 	}
@@ -2095,7 +2071,7 @@ static int compile_where(const sp_val *where, const char *op, struct sp_buf *sql
 					    "%s, got %s in %s.",
 					    key, spv_to_str(v), op);
 
-		sp_buf_addf(sql, "(json_type(metadata, ?) IN ('integer', 'real') AND "
+		sql->addf("(json_type(metadata, ?) IN ('integer', 'real') AND "
 				 "json_extract(metadata, ?) %s ?)", cmp);
 		spv_append(params, spv_str(path));
 		spv_append(params, spv_str(path));
@@ -2112,11 +2088,11 @@ static int compile_where(const sp_val *where, const char *op, struct sp_buf *sql
 					    spv_repr(v), op);
 
 		if (sp_streq(key, "$ne"))
-			sp_buf_add(sql, "NOT COALESCE(");
+			sql->add("NOT COALESCE(");
 
 		sql_eq(sql, params, path, v);
 		if (sp_streq(key, "$ne"))
-			sp_buf_add(sql, ", 0)");
+			sql->add(", 0)");
 
 		return 0;
 	}
@@ -2144,14 +2120,14 @@ static int compile_where(const sp_val *where, const char *op, struct sp_buf *sql
 					    "values to be of the same type got %s in %s.",
 					    spv_repr(v), op);
 
-		sp_buf_add(sql, sp_streq(key, "$nin") ? "NOT COALESCE((" : "(");
+		sql->add(sp_streq(key, "$nin") ? "NOT COALESCE((" : "(");
 		for (i = 0; i < spv_len(v); i++) {
 			if (i)
-				sp_buf_add(sql, " OR ");
+				sql->add(" OR ");
 
 			sql_eq(sql, params, path, spv_at(v, (int64_t)i));
 		}
-		sp_buf_add(sql, sp_streq(key, "$nin") ? "), 0)" : ")");
+		sql->add(sp_streq(key, "$nin") ? "), 0)" : ")");
 
 		return 0;
 	}
@@ -2175,7 +2151,7 @@ static int compile_where(const sp_val *where, const char *op, struct sp_buf *sql
  * @return 0; -1 with a pending ValueError when the filter is malformed.
  */
 
-static int compile_where_document(const sp_val *where, const char *op, struct sp_buf *sql,
+static int compile_where_document(const sp_val *where, const char *op, Buf *sql,
 				  sp_val *params)
 {
 	const char *key = NULL, *k, *needle;
@@ -2210,15 +2186,15 @@ static int compile_where_document(const sp_val *where, const char *op, struct sp
 					    "least two where document expressions, got %s in %s.",
 					    spv_repr(value), op);
 
-		sp_buf_add(sql, "(");
+		sql->add("(");
 		for (i = 0; i < spv_len(value); i++) {
 			if (i)
-				sp_buf_add(sql, sp_streq(key, "$and") ? " AND " : " OR ");
+				sql->add(sp_streq(key, "$and") ? " AND " : " OR ");
 
 			if (compile_where_document(spv_at(value, (int64_t)i), op, sql, params) < 0)
 				return -1;
 		}
-		sp_buf_add(sql, ")");
+		sql->add(")");
 
 		return 0;
 	}
@@ -2237,16 +2213,16 @@ static int compile_where_document(const sp_val *where, const char *op, struct sp
 
 	needle = value->u.s;
 	negate = sp_streq(key, "$not_contains");
-	sp_buf_add(sql, negate ? "NOT COALESCE(" : "(");
+	sql->add(negate ? "NOT COALESCE(" : "(");
 	if (sp_cplen(needle) >= 3) {
-		sp_buf_add(sql, "seq IN (SELECT rowid FROM documents WHERE documents MATCH ?) AND "
+		sql->add("seq IN (SELECT rowid FROM documents WHERE documents MATCH ?) AND "
 				"instr(document, ?) > 0");
 		spv_append(params, spv_str(sp_cat("\"", sp_replace(needle, "\"", "\"\""), "\"", NULL)));
 	} else {
-		sp_buf_add(sql, "instr(document, ?) > 0");
+		sql->add("instr(document, ?) > 0");
 	}
 	spv_append(params, spv_str(needle));
-	sp_buf_add(sql, negate ? ", 0)" : ")");
+	sql->add(negate ? ", 0)" : ")");
 
 	return 0;
 }
@@ -2262,21 +2238,21 @@ static int compile_where_document(const sp_val *where, const char *op, struct sp
  * @return The clause, "1" when nothing selects; NULL with a pending error.
  */
 
-static char *compile_selection(const struct sp_strv *ids, const sp_val *where,
+static char *compile_selection(const Strv *ids, const sp_val *where,
 			       const sp_val *where_document, const char *op, sp_val *params)
 {
-	struct sp_buf *sql = sp_buf_new();
+	Buf *sql = Buf::create();
 	bool any = false;
 
 	if (ids) {
-		sp_buf_add(sql, "id IN (SELECT value FROM json_each(?))");
+		sql->add("id IN (SELECT value FROM json_each(?))");
 		spv_append(params, spv_str(sp_json_dumps_ex(spv_from_strv(ids), SP_JSON_UNICODE, -1)));
 		any = true;
 	}
 
 	if (where) {
 		if (any)
-			sp_buf_add(sql, " AND ");
+			sql->add(" AND ");
 
 		if (compile_where(where, op, sql, params) < 0)
 			return NULL;
@@ -2286,7 +2262,7 @@ static char *compile_selection(const struct sp_strv *ids, const sp_val *where,
 
 	if (where_document) {
 		if (any)
-			sp_buf_add(sql, " AND ");
+			sql->add(" AND ");
 
 		if (compile_where_document(where_document, op, sql, params) < 0)
 			return NULL;
@@ -2294,7 +2270,7 @@ static char *compile_selection(const struct sp_strv *ids, const sp_val *where,
 		any = true;
 	}
 
-	return const_cast<char*>(any ? sp_buf_str(sql) : "1");
+	return const_cast<char*>(any ? sql->str() : "1");
 }
 
 /* ---------------------------------------------------------------------- */
@@ -2363,15 +2339,15 @@ static int check_format(sqlite3 *db, const char *path)
  * @return The store; NULL with a pending error on failure.
  */
 
-static struct vector_store *store_open(const char *path, bool readonly, enum db_mode mode)
+static VectorStore *store_open(const char *path, bool readonly, enum db_mode mode)
 {
-	struct vector_store *s = SP_NEW(struct vector_store);
+	VectorStore *s = SP_NEW(VectorStore);
 	char *cat = path_join(path, VECTOR_STORE_CATALOG_FILE);
 
 	s->path = sp_strdup(path);
 	s->readonly = readonly;
 	s->mode = mode;
-	s->collections = sp_map_new();
+	s->collections = Map::create();
 	pthread_mutex_init(&s->lock, NULL);
 	s->catalog = db_open(cat, static_cast<db_mode>(readonly ? s->mode : DB_WRITE), false);
 	if (!s->catalog)
@@ -2406,12 +2382,12 @@ static struct vector_store *store_open(const char *path, bool readonly, enum db_
  *         only that one holds a store.
  */
 
-char *vector_store_dir_in(const char *parent)
+char *VectorStore::dir_in(const char *parent)
 {
 	char *current = sp_path_join(parent, VECTOR_STORE_DIR, NULL);
 	char *legacy = sp_path_join(parent, VECTOR_STORE_LEGACY_DIR, NULL);
 
-	return !sp_fs_exists(current) && vector_store_exists(legacy) ? legacy : current;
+	return !sp_fs_exists(current) && VectorStore::exists(legacy) ? legacy : current;
 }
 
 /**
@@ -2421,7 +2397,7 @@ char *vector_store_dir_in(const char *parent)
  * @return true when the catalogue file is there.
  */
 
-bool vector_store_exists(const char *path)
+bool VectorStore::exists(const char *path)
 {
 	struct stat st;
 
@@ -2433,7 +2409,7 @@ bool vector_store_exists(const char *path)
  * @brief Opens the store kept in a directory, creating both when missing.
  *
  * A store that exists but cannot be written is opened read-only, as
- * vector_store_open_readonly() does.
+ * VectorStore::open_readonly() does.
  *
  * @param path  Directory of the store.
  * @return The store; NULL with a pending error on failure.
@@ -2441,11 +2417,11 @@ bool vector_store_exists(const char *path)
  * @exception VectorStoreError when the files are of another format version.
  */
 
-struct vector_store *vector_store_open(const char *path)
+VectorStore *VectorStore::open(const char *path)
 {
 	char *cat = path_join(path, VECTOR_STORE_CATALOG_FILE);
 
-	if (vector_store_exists(path) && (access(path, W_OK) != 0 || access(cat, W_OK) != 0))
+	if (VectorStore::exists(path) && (access(path, W_OK) != 0 || access(cat, W_OK) != 0))
 		return store_open(path, true, DB_READ);
 
 	if (mkdir_p(path) < 0)
@@ -2466,10 +2442,10 @@ struct vector_store *vector_store_open(const char *path)
  * @exception VectorStoreError when the files are of another format version.
  */
 
-struct vector_store *vector_store_open_readonly(const char *path)
+VectorStore *VectorStore::open_readonly(const char *path)
 {
-	if (!vector_store_exists(path))
-		return static_cast<struct vector_store*>(sp_raise_with(&FileNotFoundError, spv_int(ENOENT), "no vector store in %s",
+	if (!VectorStore::exists(path))
+		return static_cast<VectorStore*>(sp_raise_with(&FileNotFoundError, spv_int(ENOENT), "no vector store in %s",
 				     path));
 
 	return store_open(path, true, DB_IMMUTABLE);
@@ -2481,7 +2457,7 @@ struct vector_store *vector_store_open_readonly(const char *path)
  * @param c  Collection.
  */
 
-static void coll_release(struct vector_collection *c)
+static void coll_release(VectorCollection *c)
 {
 	if (c->index) {
 		ix_close(c->index);
@@ -2502,25 +2478,25 @@ static void coll_release(struct vector_collection *c)
  * @param store  Store; NULL is accepted.
  */
 
-void vector_store_close(struct vector_store *store)
+void VectorStore::close(VectorStore *store)
 {
-	struct sp_vec *all;
+	Vec *all;
 	size_t i;
 
 	if (!store || store->closed)
 		return;
 
 	pthread_mutex_lock(&store->lock);
-	all = sp_map_values(store->collections);
+	all = Map::values(store->collections);
 	for (i = 0; i < all->len; i++) {
-		struct vector_collection *c = static_cast<struct vector_collection*>(all->items[i]);
+		VectorCollection *c = static_cast<VectorCollection*>(all->items[i]);
 
 		pthread_mutex_lock(&c->lock);
 		coll_release(c);
 		pthread_mutex_unlock(&c->lock);
 	}
 
-	sp_map_clear(store->collections);
+	store->collections->clear();
 	sqlite3_close(store->catalog);
 	store->catalog = NULL;
 	store->closed = true;
@@ -2530,25 +2506,23 @@ void vector_store_close(struct vector_store *store)
 /**
  * @brief Gives the directory a store was opened on.
  *
- * @param store  Store.
  * @return The path given at opening.
  */
 
-const char *vector_store_path(const struct vector_store *store)
+const char *VectorStore::get_path() const
 {
-	return store->path;
+	return this->path;
 }
 
 /**
  * @brief Tells whether a store was opened read-only.
  *
- * @param store  Store.
  * @return true when no call may change it.
  */
 
-bool vector_store_readonly(const struct vector_store *store)
+bool VectorStore::get_readonly() const
 {
-	return store->readonly;
+	return this->readonly;
 }
 
 /**
@@ -2557,17 +2531,15 @@ bool vector_store_readonly(const struct vector_store *store)
  * Applies to the collections obtained from this store, before and after the
  * call.
  *
- * @param store  Store.
  * @param fn     Embedding function; NULL restores
- *               vector_store_default_embedding_function().
+ *               VectorStore::default_embedding_function().
  * @param ctx    Context passed to fn.
  */
 
-void vector_store_set_embedding_function(struct vector_store *store, vector_store_embed_fn fn,
-					 void *ctx)
+void VectorStore::set_embedding_function(vector_store_embed_fn fn, void *ctx)
 {
-	store->embed = fn;
-	store->embed_ctx = ctx;
+	this->embed = fn;
+	this->embed_ctx = ctx;
 }
 
 /**
@@ -2585,8 +2557,7 @@ void vector_store_set_embedding_function(struct vector_store *store, vector_stor
  *            fails or does not serve the model.
  */
 
-float *vector_store_default_embedding_function(void *ctx, const struct sp_strv *texts,
-					       size_t *dim)
+float *VectorStore::default_embedding_function(void *ctx, const Strv *texts, size_t *dim)
 {
 	sp_val *semantics = spv_dict_of("model", spv_str(VECTOR_STORE_DEFAULT_MODEL),
 					"prefix", spv_str(""),
@@ -2594,7 +2565,7 @@ float *vector_store_default_embedding_function(void *ctx, const struct sp_strv *
 					"normalize", spv_bool(true),
 					"batch_size", spv_int(32),
 					"trust_remote_code", spv_bool(false), NULL);
-	struct vector_store_vectors *v = embedding_endpoint_embed(texts, semantics, false);
+	VectorStoreVectors *v = embedding_endpoint_embed(texts, semantics, false);
 
 	if (!v)
 		return NULL;
@@ -2614,10 +2585,10 @@ float *vector_store_default_embedding_function(void *ctx, const struct sp_strv *
  * @return The handle, its name and metadata refreshed.
  */
 
-static struct vector_collection *coll_handle(struct vector_store *store, const char *id,
+static VectorCollection *coll_handle(VectorStore *store, const char *id,
 					     const char *name, const char *metadata)
 {
-	struct vector_collection *c = static_cast<struct vector_collection*>(sp_map_get(store->collections, id));
+	VectorCollection *c = static_cast<VectorCollection*>(store->collections->get(id));
 	sp_val *md = metadata ? sp_json_loads(metadata) : NULL;
 	enum vector_store_space space = VECTOR_STORE_SPACE_L2;
 
@@ -2627,15 +2598,15 @@ static struct vector_collection *coll_handle(struct vector_store *store, const c
 	}
 
 	if (!c) {
-		c = SP_NEW(struct vector_collection);
+		c = SP_NEW(VectorCollection);
 		c->store = store;
 		c->id = sp_strdup(id);
 		c->dir = path_join(store->path, id);
 		pthread_mutex_init(&c->lock, NULL);
-		sp_map_set(store->collections, id, c);
+		store->collections->set(id, c);
 	}
 
-	vector_store_space_parse(spv_as_str(spv_get(md, VECTOR_STORE_SPACE_KEY)), &space);
+	VectorStore::space_parse(spv_as_str(spv_get(md, VECTOR_STORE_SPACE_KEY)), &space);
 	c->name = sp_strdup(name);
 	c->metadata = spv_is_dict(md) ? md : NULL;
 	c->space = space;
@@ -2650,7 +2621,7 @@ static struct vector_collection *coll_handle(struct vector_store *store, const c
  * @return 0; -1 with a pending VectorStoreError when it was closed.
  */
 
-static int store_check_open(const struct vector_store *store)
+static int store_check_open(const VectorStore *store)
 {
 	if (store->closed)
 		return SP_RAISE_INT(&VectorStoreError, "vector store %s is closed", store->path);
@@ -2667,7 +2638,7 @@ static int store_check_open(const struct vector_store *store)
  * @param store  Store, writable; its lock is held.
  */
 
-static void sweep_orphans(struct vector_store *store)
+static void sweep_orphans(VectorStore *store)
 {
 	DIR *d = opendir(store->path);
 	struct dirent *e;
@@ -2700,14 +2671,14 @@ static void sweep_orphans(struct vector_store *store)
  * @brief Lists the collections of a store.
  *
  * @param store  Store.
- * @return The collections in creation order (struct vector_collection *);
+ * @return The collections in creation order (VectorCollection *);
  *         NULL with a pending error on failure.
  * @exception VectorStoreError when the catalogue cannot be read.
  */
 
-struct sp_vec *vector_store_list_collections(struct vector_store *store)
+Vec *VectorStore::list_collections(VectorStore *store)
 {
-	struct sp_vec *out = sp_vec_new();
+	Vec *out = Vec::create();
 	sqlite3_stmt *st;
 	int rc;
 
@@ -2723,7 +2694,7 @@ struct sp_vec *vector_store_list_collections(struct vector_store *store)
 	}
 
 	while ((rc = sqlite3_step(st)) == SQLITE_ROW)
-		sp_vec_push(out, coll_handle(store, col_text(st, 0), col_text(st, 1), col_text(st, 2)));
+		out->push(coll_handle(store, col_text(st, 0), col_text(st, 1), col_text(st, 2)));
 
 	sqlite3_finalize(st);
 	if (rc != SQLITE_DONE)
@@ -2743,11 +2714,11 @@ struct sp_vec *vector_store_list_collections(struct vector_store *store)
  *         with one on failure.
  */
 
-static struct vector_collection *catalog_find(struct vector_store *store, const char *name)
+static VectorCollection *catalog_find(VectorStore *store, const char *name)
 {
 	sqlite3_stmt *st = db_prepare(store->catalog,
 				      "SELECT uuid, name, metadata FROM collections WHERE name = ?");
-	struct vector_collection *c = NULL;
+	VectorCollection *c = NULL;
 	int rc;
 
 	if (!st)
@@ -2775,10 +2746,9 @@ static struct vector_collection *catalog_find(struct vector_store *store, const 
  * @exception VectorStoreError when the store cannot be read.
  */
 
-struct vector_collection *vector_store_get_collection(struct vector_store *store,
-						      const char *name)
+VectorCollection *VectorStore::get_collection(VectorStore *store, const char *name)
 {
-	struct vector_collection *c;
+	VectorCollection *c;
 
 	if (store_check_open(store) < 0)
 		return NULL;
@@ -2802,10 +2772,10 @@ struct vector_collection *vector_store_get_collection(struct vector_store *store
  * @return The collection; NULL with a pending error on failure.
  */
 
-static struct vector_collection *catalog_create(struct vector_store *store, const char *name,
+static VectorCollection *catalog_create(VectorStore *store, const char *name,
 						const sp_val *metadata, bool existing)
 {
-	struct vector_collection *c;
+	VectorCollection *c;
 	char *id, *dir, *md_text = NULL;
 	enum vector_store_space space = VECTOR_STORE_SPACE_L2;
 	sqlite3 *items;
@@ -2821,7 +2791,7 @@ static struct vector_collection *catalog_create(struct vector_store *store, cons
 		sqlite3_exec(store->catalog, "ROLLBACK", NULL, NULL, NULL);
 		pthread_mutex_unlock(&store->lock);
 		if (c && !existing)
-			return static_cast<struct vector_collection*>(sp_raise(&InternalError, "Collection [%s] already exists", name));
+			return static_cast<VectorCollection*>(sp_raise(&InternalError, "Collection [%s] already exists", name));
 
 		return c;
 	}
@@ -2836,8 +2806,8 @@ static struct vector_collection *catalog_create(struct vector_store *store, cons
 	if (!items)
 		goto fail_dir;
 
-	vector_store_space_parse(spv_as_str(spv_get(metadata, VECTOR_STORE_SPACE_KEY)), &space);
-	if (db_exec(items, sp_cat(items_schema, "'", vector_store_space_str(space), "');", NULL)) < 0 ||
+	VectorStore::space_parse(spv_as_str(spv_get(metadata, VECTOR_STORE_SPACE_KEY)), &space);
+	if (db_exec(items, sp_cat(items_schema, "'", VectorStore::space_str(space), "');", NULL)) < 0 ||
 	    db_exec(items, "COMMIT") < 0) {
 		sqlite3_close(items);
 		goto fail_dir;
@@ -2892,7 +2862,7 @@ fail_unlocked_txn:
  * @return 0; -1 with a pending PermissionError when it is read-only.
  */
 
-static int store_check_writable(const struct vector_store *store)
+static int store_check_writable(const VectorStore *store)
 {
 	if (store_check_open(store) < 0)
 		return -1;
@@ -2910,7 +2880,6 @@ static int store_check_writable(const struct vector_store *store)
  * a letter or a digit. The distance is read from the metadata key
  * VECTOR_STORE_SPACE_KEY and cannot change afterwards.
  *
- * @param store     Store.
  * @param name      Collection name.
  * @param metadata  Dict of str, int, float and bool values kept with the
  *                  collection; NULL for none.
@@ -2921,17 +2890,15 @@ static int store_check_writable(const struct vector_store *store)
  * @exception PermissionError when the store is read-only.
  */
 
-struct vector_collection *vector_store_create_collection(struct vector_store *store,
-							 const char *name,
-							 const sp_val *metadata)
+VectorCollection *VectorStore::create_collection(const char *name, const sp_val *metadata)
 {
 	enum vector_store_space space;
 
 	if (check_name(name, "name") < 0 || check_collection_metadata(metadata, &space) < 0 ||
-	    store_check_writable(store) < 0)
+	    store_check_writable(this) < 0)
 		return NULL;
 
-	return catalog_create(store, name, metadata, false);
+	return catalog_create(this, name, metadata, false);
 }
 
 /**
@@ -2944,17 +2911,17 @@ struct vector_collection *vector_store_create_collection(struct vector_store *st
  * @param metadata  Metadata of a collection that has to be created; NULL for
  *                  none.
  * @return The collection; NULL with a pending error on failure.
- * @exception InvalidArgumentError as vector_store_create_collection().
+ * @exception InvalidArgumentError as VectorStore::create_collection().
  * @exception PermissionError when the collection is missing and the store is
  *            read-only.
  */
 
-struct vector_collection *vector_store_get_or_create_collection(struct vector_store *store,
+VectorCollection *VectorStore::get_or_create_collection(VectorStore *store,
 								const char *name,
 								const sp_val *metadata)
 {
 	enum vector_store_space space;
-	struct vector_collection *c;
+	VectorCollection *c;
 
 	if (check_name(name, "name") < 0 || check_collection_metadata(metadata, &space) < 0 ||
 	    store_check_open(store) < 0)
@@ -2985,9 +2952,9 @@ struct vector_collection *vector_store_get_or_create_collection(struct vector_st
  * @exception PermissionError when the store is read-only.
  */
 
-int vector_store_delete_collection(struct vector_store *store, const char *name)
+int VectorStore::delete_collection(VectorStore *store, const char *name)
 {
-	struct vector_collection *c;
+	VectorCollection *c;
 	sqlite3_stmt *st;
 	int rc;
 
@@ -3025,7 +2992,7 @@ int vector_store_delete_collection(struct vector_store *store, const char *name)
 		return -1;
 	}
 
-	sp_map_del(store->collections, c->id);
+	store->collections->del(c->id);
 	pthread_mutex_unlock(&store->lock);
 
 	pthread_mutex_lock(&c->lock);
@@ -3040,51 +3007,47 @@ int vector_store_delete_collection(struct vector_store *store, const char *name)
 /**
  * @brief Gives the name of a collection.
  *
- * @param self  Collection.
  * @return The name it was opened under, or was last renamed to through this
  *         handle.
  */
 
-const char *vector_collection_name(const struct vector_collection *self)
+const char *VectorCollection::get_name() const
 {
-	return self->name;
+	return this->name;
 }
 
 /**
  * @brief Gives the identifier of a collection, which a renaming keeps.
  *
- * @param self  Collection.
  * @return A UUID in its 36-character form.
  */
 
-const char *vector_collection_id(const struct vector_collection *self)
+const char *VectorCollection::get_id() const
 {
-	return self->id;
+	return this->id;
 }
 
 /**
  * @brief Gives the metadata kept with a collection.
  *
- * @param self  Collection.
  * @return The dict as it was when the handle was obtained or last modified
  *         through it; NULL when the collection has none.
  */
 
-sp_val *vector_collection_metadata(const struct vector_collection *self)
+sp_val *VectorCollection::get_metadata() const
 {
-	return self->metadata;
+	return this->metadata;
 }
 
 /**
  * @brief Gives the distance a collection ranks by.
  *
- * @param self  Collection.
  * @return The distance chosen at creation.
  */
 
-enum vector_store_space vector_collection_space(const struct vector_collection *self)
+enum vector_store_space VectorCollection::get_space() const
 {
-	return self->space;
+	return this->space;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -3098,9 +3061,9 @@ enum vector_store_space vector_collection_space(const struct vector_collection *
  * @return 0; -1 with a pending NotFoundError when it was deleted.
  */
 
-static int coll_alive(struct vector_collection *c)
+static int coll_alive(VectorCollection *c)
 {
-	struct vector_store *store = c->store;
+	VectorStore *store = c->store;
 	sqlite3_stmt *st;
 	int rc;
 
@@ -3137,7 +3100,7 @@ static int coll_alive(struct vector_collection *c)
 			return -1;
 
 		if (sqlite3_step(st) == SQLITE_ROW)
-			vector_store_space_parse((const char *)sqlite3_column_text(st, 0), &c->space);
+			VectorStore::space_parse((const char *)sqlite3_column_text(st, 0), &c->space);
 
 		sqlite3_finalize(st);
 	}
@@ -3153,7 +3116,7 @@ static int coll_alive(struct vector_collection *c)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int coll_state(struct vector_collection *c, struct coll_state *st)
+static int coll_state(VectorCollection *c, struct coll_state *st)
 {
 	sqlite3_stmt *q = db_prepare(c->db, "SELECT key, value FROM state");
 	int rc;
@@ -3194,7 +3157,7 @@ static int coll_state(struct vector_collection *c, struct coll_state *st)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int coll_state_save(struct vector_collection *c, const struct coll_state *st)
+static int coll_state_save(VectorCollection *c, const struct coll_state *st)
 {
 	sqlite3_stmt *q = db_prepare(c->db, "UPDATE state SET value = ? WHERE key = ?");
 	const char *keys[4] = { "dimension", "count", "generation", "next_slot" };
@@ -3231,7 +3194,7 @@ static int coll_state_save(struct vector_collection *c, const struct coll_state 
  *         generation was replaced meanwhile).
  */
 
-static int coll_index(struct vector_collection *c, const struct coll_state *st, bool writable)
+static int coll_index(VectorCollection *c, const struct coll_state *st, bool writable)
 {
 	char *dir;
 
@@ -3272,7 +3235,7 @@ static int coll_index(struct vector_collection *c, const struct coll_state *st, 
  * @return 0; -1 with a pending error on failure.
  */
 
-static int coll_begin_read(struct vector_collection *c, struct coll_state *st)
+static int coll_begin_read(VectorCollection *c, struct coll_state *st)
 {
 	if (db_exec(c->db, "BEGIN") < 0)
 		return -1;
@@ -3292,7 +3255,7 @@ static int coll_begin_read(struct vector_collection *c, struct coll_state *st)
  * @param c  Collection.
  */
 
-static void coll_end_read(struct vector_collection *c)
+static void coll_end_read(VectorCollection *c)
 {
 	sqlite3_exec(c->db, "COMMIT", NULL, NULL, NULL);
 }
@@ -3308,7 +3271,7 @@ static void coll_end_read(struct vector_collection *c)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int coll_begin_read_index(struct vector_collection *c, struct coll_state *st)
+static int coll_begin_read_index(VectorCollection *c, struct coll_state *st)
 {
 	int attempt;
 
@@ -3385,7 +3348,7 @@ static uint64_t ix_upper_need(const struct vindex *ix, uint64_t first, uint64_t 
  * @return 0; -1 with a pending error on failure.
  */
 
-static int coll_recover(struct vector_collection *c)
+static int coll_recover(VectorCollection *c)
 {
 	struct vindex *ix = c->index;
 	struct hnsw_header *h = ix_hdr(ix);
@@ -3393,7 +3356,7 @@ static int coll_recover(struct vector_collection *c)
 	uint32_t level, best_level = 0, n, i, kept, *links;
 	uint32_t tmp[2 * VECTOR_STORE_HNSW_M];
 	sqlite3_stmt *q;
-	struct sp_vec relink = { 0 };
+	Vec relink = { 0 };
 
 	if (clean > slots)
 		clean = slots;
@@ -3443,7 +3406,7 @@ static int coll_recover(struct vector_collection *c)
 		uint64_t *slot = static_cast<uint64_t*>(sp_alloc_atomic(sizeof(*slot)));
 
 		*slot = (uint64_t)sqlite3_column_int64(q, 0);
-		sp_vec_push(&relink, slot);
+		relink.push(slot);
 	}
 	sqlite3_finalize(q);
 
@@ -3486,7 +3449,7 @@ static int coll_recover(struct vector_collection *c)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int coll_rebuild(struct vector_collection *c, struct coll_state *st, struct vindex **old)
+static int coll_rebuild(VectorCollection *c, struct coll_state *st, struct vindex **old)
 {
 	struct vindex *src = c->index, *nix;
 	int64_t gen = st->generation + 1;
@@ -3611,7 +3574,7 @@ static void drop_generation(struct vindex *old)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int coll_begin_write(struct vector_collection *c, struct coll_state *st)
+static int coll_begin_write(VectorCollection *c, struct coll_state *st)
 {
 	if (db_exec(c->db, "BEGIN IMMEDIATE") < 0)
 		return -1;
@@ -3635,7 +3598,7 @@ static int coll_begin_write(struct vector_collection *c, struct coll_state *st)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int coll_writer_index(struct vector_collection *c, struct coll_state *st,
+static int coll_writer_index(VectorCollection *c, struct coll_state *st,
 			     struct vindex **old, uint64_t *free)
 {
 	struct hnsw_header *h;
@@ -3737,7 +3700,7 @@ static int ix_append(struct vindex *ix, uint64_t first, const float **vecs, size
  * @param slots  Slots (int64_t *).
  */
 
-static void coll_flag(struct vector_collection *c, const struct sp_vec *slots)
+static void coll_flag(VectorCollection *c, const Vec *slots)
 {
 	size_t i;
 
@@ -3756,7 +3719,7 @@ static void coll_flag(struct vector_collection *c, const struct sp_vec *slots)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int coll_maybe_rebuild(struct vector_collection *c)
+static int coll_maybe_rebuild(VectorCollection *c)
 {
 	struct coll_state st;
 	struct vindex *old = NULL, *old2 = NULL;
@@ -3811,10 +3774,10 @@ done:
  * @return texts->len * *dim values; NULL with a pending error on failure.
  */
 
-static float *coll_embed(struct vector_collection *c, const struct sp_strv *texts, size_t *dim)
+static float *coll_embed(VectorCollection *c, const Strv *texts, size_t *dim)
 {
 	vector_store_embed_fn fn = c->store->embed ? c->store->embed
-						   : vector_store_default_embedding_function;
+						   : VectorStore::default_embedding_function;
 	float *v;
 
 	*dim = 0;
@@ -3840,13 +3803,13 @@ static float *coll_embed(struct vector_collection *c, const struct sp_strv *text
  * @return 0; -1 with a pending ValueError when they are refused.
  */
 
-static int check_records(const struct sp_strv *ids, const struct sp_strv *documents,
+static int check_records(const Strv *ids, const Strv *documents,
 			 const sp_val *metadatas, const float *embeddings, size_t dim,
 			 const char *op)
 {
 	size_t n = ids ? ids->len : 0, i;
-	struct sp_set *seen = sp_set_new(), *dupset = sp_set_new();
-	struct sp_strv *dups = sp_strv_new();
+	Set *seen = Set::create(), *dupset = Set::create();
+	Strv *dups = Strv::create();
 
 	if (embeddings && dim == 0)
 		return SP_RAISE_INT(&ValueError,
@@ -3861,8 +3824,8 @@ static int check_records(const struct sp_strv *ids, const struct sp_strv *docume
 	for (i = 0; i < n; i++) {
 		const char *id = ids->items[i] ? ids->items[i] : "";
 
-		if (!sp_set_add(seen, id) && sp_set_add(dupset, id))
-			sp_strv_push(dups, id);
+		if (!Set::add(seen, id) && Set::add(dupset, id))
+			dups->push(id);
 	}
 
 	if (dups->len)
@@ -3871,19 +3834,19 @@ static int check_records(const struct sp_strv *ids, const struct sp_strv *docume
 
 	if ((documents && documents->len != n) ||
 	    (metadatas && (!spv_is_list(metadatas) || spv_len(metadatas) != n))) {
-		struct sp_buf *b = sp_buf_new();
+		Buf *b = Buf::create();
 
-		sp_buf_addf(b, "Unequal lengths for fields: ids: %zu", n);
+		b->addf("Unequal lengths for fields: ids: %zu", n);
 		if (embeddings)
-			sp_buf_addf(b, ", embeddings: %zu", n);
+			b->addf(", embeddings: %zu", n);
 
 		if (metadatas)
-			sp_buf_addf(b, ", metadatas: %zu", spv_len(metadatas));
+			b->addf(", metadatas: %zu", spv_len(metadatas));
 
 		if (documents)
-			sp_buf_addf(b, ", documents: %zu", documents->len);
+			b->addf(", documents: %zu", documents->len);
 
-		return SP_RAISE_INT(&ValueError, "%s in %s.", sp_buf_str(b), op);
+		return SP_RAISE_INT(&ValueError, "%s in %s.", b->str(), op);
 	}
 
 	for (i = 0; metadatas && i < n; i++)
@@ -3983,8 +3946,8 @@ static void bind_text_or_null(sqlite3_stmt *st, int idx, const char *s)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int coll_write(struct vector_collection *c, const struct sp_strv *ids,
-		      const struct sp_strv *documents, const sp_val *metadatas,
+static int coll_write(VectorCollection *c, const Strv *ids,
+		      const Strv *documents, const sp_val *metadatas,
 		      const float *embeddings, size_t dim, bool upsert)
 {
 	const char *op = upsert ? "upsert" : "add";
@@ -3994,7 +3957,7 @@ static int coll_write(struct vector_collection *c, const struct sp_strv *ids,
 	sqlite3_stmt *find = NULL, *ins = NULL, *upd = NULL;
 	const float **vecs;
 	size_t n = ids ? ids->len : 0, nvec = 0, i;
-	struct sp_vec *flag = sp_vec_new();
+	Vec *flag = Vec::create();
 	int rc;
 
 	if (check_records(ids, documents, metadatas, embeddings, dim, op) < 0 ||
@@ -4049,7 +4012,7 @@ static int coll_write(struct vector_collection *c, const struct sp_strv *ids,
 
 			old_slot = static_cast<int64_t*>(sp_alloc_atomic(sizeof(*old_slot)));
 			*old_slot = sqlite3_column_int64(find, 1);
-			sp_vec_push(flag, old_slot);
+			flag->push(old_slot);
 			stored_doc = col_text(find, 2);
 			stored_md = col_text(find, 3);
 			sqlite3_reset(upd);
@@ -4115,7 +4078,6 @@ fail:
  * Without embeddings the documents are embedded by the store's embedding
  * function, and every record then needs a document.
  *
- * @param self        Collection.
  * @param ids         One id per record, each of them once.
  * @param documents   One text per record, NULL items for records without
  *                    one; NULL for no documents.
@@ -4136,11 +4098,10 @@ fail:
  * @exception PermissionError when the store is read-only.
  */
 
-int vector_collection_add(struct vector_collection *self, const struct sp_strv *ids,
-			  const struct sp_strv *documents, const sp_val *metadatas,
-			  const float *embeddings, size_t dim)
+int VectorCollection::add(const Strv *ids, const Strv *documents,
+			  const sp_val *metadatas, const float *embeddings, size_t dim)
 {
-	return coll_write(self, ids, documents, metadatas, embeddings, dim, false);
+	return coll_write(this, ids, documents, metadatas, embeddings, dim, false);
 }
 
 /**
@@ -4151,25 +4112,23 @@ int vector_collection_add(struct vector_collection *self, const struct sp_strv *
  * a field that is not given is kept. A document given without an embedding
  * is embedded again. The record keeps its place in the insertion order.
  *
- * @param self        Collection.
  * @param ids         One id per record, each of them once.
- * @param documents   As vector_collection_add().
- * @param metadatas   As vector_collection_add().
- * @param embeddings  As vector_collection_add().
+ * @param documents   As VectorCollection::add().
+ * @param metadatas   As VectorCollection::add().
+ * @param embeddings  As VectorCollection::add().
  * @param dim         Components per vector; ignored without embeddings.
  * @return 0; -1 with a pending error on failure.
- * @exception ValueError as vector_collection_add().
- * @exception InvalidArgumentError as vector_collection_add().
- * @exception EmbeddingEndpointError as vector_collection_add().
+ * @exception ValueError as VectorCollection::add().
+ * @exception InvalidArgumentError as VectorCollection::add().
+ * @exception EmbeddingEndpointError as VectorCollection::add().
  * @exception NotFoundError when the collection was deleted.
  * @exception PermissionError when the store is read-only.
  */
 
-int vector_collection_upsert(struct vector_collection *self, const struct sp_strv *ids,
-			     const struct sp_strv *documents, const sp_val *metadatas,
-			     const float *embeddings, size_t dim)
+int VectorCollection::upsert(const Strv *ids, const Strv *documents,
+			     const sp_val *metadatas, const float *embeddings, size_t dim)
 {
-	return coll_write(self, ids, documents, metadatas, embeddings, dim, true);
+	return coll_write(this, ids, documents, metadatas, embeddings, dim, true);
 }
 
 /**
@@ -4180,7 +4139,7 @@ int vector_collection_upsert(struct vector_collection *self, const struct sp_str
  * @exception NotFoundError when the collection was deleted.
  */
 
-int64_t vector_collection_count(struct vector_collection *self)
+int64_t VectorCollection::count(VectorCollection *self)
 {
 	struct coll_state st;
 
@@ -4250,7 +4209,7 @@ static unsigned include_resolve(unsigned include, unsigned dflt)
  * @return The prepared statement, parameters bound; NULL with a pending error.
  */
 
-static sqlite3_stmt *coll_select(struct vector_collection *c, const char *select,
+static sqlite3_stmt *coll_select(VectorCollection *c, const char *select,
 				 const char *where, const char *tail, const sp_val *params)
 {
 	sqlite3_stmt *st = db_prepare(c->db, sp_cat(select, " WHERE ", where, " ", tail, NULL));
@@ -4266,7 +4225,7 @@ static sqlite3_stmt *coll_select(struct vector_collection *c, const char *select
  *
  * The result is a dict of parallel lists: "ids"; "documents" (str or None
  * each) and "metadatas" (dict or None each) when included, else None;
- * "embeddings" when included, read with vector_store_result_embeddings(),
+ * "embeddings" when included, read with VectorStore::result_embeddings(),
  * else None; and "included", the names of the fields included. Ids the
  * collection does not have are left out.
  *
@@ -4284,13 +4243,13 @@ static sqlite3_stmt *coll_select(struct vector_collection *c, const char *select
  * @exception NotFoundError when the collection was deleted.
  */
 
-sp_val *vector_collection_get(struct vector_collection *self,
+sp_val *VectorCollection::get(VectorCollection *self,
 			      const struct vector_store_get_opts *opts)
 {
 	struct vector_store_get_opts none = { 0 };
 	unsigned include;
 	sp_val *params = spv_list(), *ids, *docs, *metas, *result;
-	struct vector_store_vectors *vectors = NULL;
+	VectorStoreVectors *vectors = NULL;
 	struct coll_state st;
 	sqlite3_stmt *q;
 	char *where, *tail;
@@ -4379,7 +4338,7 @@ sp_val *vector_collection_get(struct vector_collection *self,
 		return NULL;
 
 	if (include & VECTOR_STORE_INCLUDE_EMBEDDINGS) {
-		vectors = SP_NEW(struct vector_store_vectors);
+		vectors = SP_NEW(VectorStoreVectors);
 		vectors->data = data;
 		vectors->count = n;
 		vectors->dim = n ? (size_t)st.dimension : 0;
@@ -4409,7 +4368,7 @@ sp_val *vector_collection_get(struct vector_collection *self,
  * @return The slots; NULL with a pending error on failure.
  */
 
-static uint32_t *coll_allowed(struct vector_collection *c, const char *where, const sp_val *params,
+static uint32_t *coll_allowed(VectorCollection *c, const char *where, const sp_val *params,
 			      uint64_t limit, struct accept *acc, size_t *n)
 {
 	sqlite3_stmt *q = coll_select(c, "SELECT slot FROM items", where, "", params);
@@ -4471,7 +4430,7 @@ static uint32_t *coll_allowed(struct vector_collection *c, const char *where, co
  * @exception NotFoundError when the collection was deleted.
  */
 
-sp_val *vector_collection_query(struct vector_collection *self,
+sp_val *VectorCollection::query(VectorCollection *self,
 				const struct vector_store_query_opts *opts)
 {
 	unsigned include;
@@ -4615,7 +4574,7 @@ done:
  *
  * @param self            Collection.
  * @param ids             Records to delete; NULL for no selection by id.
- * @param where           Metadata filter as in vector_collection_get(); NULL
+ * @param where           Metadata filter as in VectorCollection::get(); NULL
  *                        for none.
  * @param where_document  Document filter; NULL for none.
  * @return 0; -1 with a pending error on failure.
@@ -4625,11 +4584,11 @@ done:
  * @exception PermissionError when the store is read-only.
  */
 
-int vector_collection_delete(struct vector_collection *self, const struct sp_strv *ids,
-			     const sp_val *where, const sp_val *where_document)
+int VectorCollection::delete_(VectorCollection *self, const Strv *ids,
+			      const sp_val *where, const sp_val *where_document)
 {
 	sp_val *params = spv_list();
-	struct sp_vec *flag = sp_vec_new();
+	Vec *flag = Vec::create();
 	struct coll_state st;
 	struct vindex *old = NULL;
 	sqlite3_stmt *q;
@@ -4669,7 +4628,7 @@ int vector_collection_delete(struct vector_collection *self, const struct sp_str
 		int64_t *slot = static_cast<int64_t*>(sp_alloc_atomic(sizeof(*slot)));
 
 		*slot = sqlite3_column_int64(q, 0);
-		sp_vec_push(flag, slot);
+		flag->push(slot);
 	}
 
 	sqlite3_finalize(q);
@@ -4719,7 +4678,6 @@ fail:
 /**
  * @brief Renames a collection, replaces its metadata, or both.
  *
- * @param self      Collection.
  * @param name      New name; NULL to keep the current one.
  * @param metadata  New metadata; NULL to keep the current one. The distance
  *                  cannot be changed.
@@ -4730,10 +4688,9 @@ fail:
  * @exception PermissionError when the store is read-only.
  */
 
-int vector_collection_modify(struct vector_collection *self, const char *name,
-			     const sp_val *metadata)
+int VectorCollection::modify(const char *name, const sp_val *metadata)
 {
-	struct vector_store *store = self->store;
+	VectorStore *store = this->store;
 	enum vector_store_space space;
 	sqlite3_stmt *st;
 	char *md_text;
@@ -4746,7 +4703,7 @@ int vector_collection_modify(struct vector_collection *self, const char *name,
 		if (check_collection_metadata(metadata, &space) < 0)
 			return -1;
 
-		if (spv_has(metadata, VECTOR_STORE_SPACE_KEY) && space != self->space)
+		if (spv_has(metadata, VECTOR_STORE_SPACE_KEY) && space != this->space)
 			return SP_RAISE_INT(&ValueError,
 					    "Changing the distance function of a collection once it is "
 					    "created is not supported currently.");
@@ -4763,12 +4720,12 @@ int vector_collection_modify(struct vector_collection *self, const char *name,
 	if (!st)
 		goto fail;
 
-	sqlite3_bind_text(st, 1, self->id, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(st, 1, this->id, -1, SQLITE_TRANSIENT);
 	rc = sqlite3_step(st);
 	if (rc != SQLITE_ROW) {
 		sqlite3_finalize(st);
 		if (rc == SQLITE_DONE)
-			sp_raise(&NotFoundError, "Collection [%s] does not exist", self->name);
+			sp_raise(&NotFoundError, "Collection [%s] does not exist", this->name);
 		else
 			raise_sqlite(store->catalog, "modify");
 		goto fail;
@@ -4793,7 +4750,7 @@ int vector_collection_modify(struct vector_collection *self, const char *name,
 		goto fail;
 
 	sqlite3_bind_text(st, 1, name, -1, SQLITE_TRANSIENT);
-	sqlite3_bind_text(st, 2, self->id, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(st, 2, this->id, -1, SQLITE_TRANSIENT);
 	rc = sqlite3_step(st);
 	sqlite3_finalize(st);
 	if (rc == SQLITE_ROW) {
@@ -4807,7 +4764,7 @@ int vector_collection_modify(struct vector_collection *self, const char *name,
 
 	sqlite3_bind_text(st, 1, name, -1, SQLITE_TRANSIENT);
 	bind_text_or_null(st, 2, md_text);
-	sqlite3_bind_text(st, 3, self->id, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(st, 3, this->id, -1, SQLITE_TRANSIENT);
 	rc = sqlite3_step(st);
 	sqlite3_finalize(st);
 	if (rc != SQLITE_DONE) {
@@ -4818,7 +4775,7 @@ int vector_collection_modify(struct vector_collection *self, const char *name,
 	if (db_exec(store->catalog, "COMMIT") < 0)
 		goto fail;
 
-	coll_handle(store, self->id, name, md_text);
+	coll_handle(store, this->id, name, md_text);
 	pthread_mutex_unlock(&store->lock);
 
 	return 0;
@@ -4843,12 +4800,12 @@ fail_unlock:
  * @return 0; -1 with a pending RuntimeError for a symbolic link or a special file.
  */
 
-static int stamp_tree(const char *path, struct sp_buf *out)
+static int stamp_tree(const char *path, Buf *out)
 {
 	struct stat st;
 	DIR *d;
 	struct dirent *e;
-	struct sp_strv *names = sp_strv_new();
+	Strv *names = Strv::create();
 	size_t i;
 
 	if (lstat(path, &st) < 0)
@@ -4860,7 +4817,7 @@ static int stamp_tree(const char *path, struct sp_buf *out)
 	if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
 		return SP_RAISE_INT(&RuntimeError, "unexpected segment entry: %s", path);
 
-	sp_buf_addf(out, "%s %llu %lld %lld.%09ld %lld.%09ld\n", path, (unsigned long long)st.st_ino,
+	out->addf("%s %llu %lld %lld.%09ld %lld.%09ld\n", path, (unsigned long long)st.st_ino,
 		    (long long)st.st_size, (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec,
 		    (long long)st.st_ctim.tv_sec, st.st_ctim.tv_nsec);
 	if (!S_ISDIR(st.st_mode))
@@ -4869,12 +4826,12 @@ static int stamp_tree(const char *path, struct sp_buf *out)
 	d = opendir(path);
 	while (d && (e = readdir(d)))
 		if (strcmp(e->d_name, ".") && strcmp(e->d_name, ".."))
-			sp_strv_push(names, sp_strdup(e->d_name));
+			names->push(sp_strdup(e->d_name));
 
 	if (d)
 		closedir(d);
 
-	sp_strv_sort(names);
+	names->sort();
 	for (i = 0; i < names->len; i++)
 		if (stamp_tree(path_join(path, names->items[i]), out) < 0)
 			return -1;
@@ -5052,13 +5009,13 @@ static int check_inactive(const char *db_path)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int export_into(struct vector_store *src, const char *index, const char *out,
-		       const struct sp_strv *names, sp_val *counts)
+static int export_into(VectorStore *src, const char *index, const char *out,
+		       const Strv *names, sp_val *counts)
 {
-	struct sp_set *wanted = sp_set_from_strv(names);
+	Set *wanted = Set::from_strv(names);
 	sp_val *rows = spv_list(), *row;
-	struct sp_buf *before = sp_buf_new(), *after = sp_buf_new();
-	struct vector_store *dst;
+	Buf *before = Buf::create(), *after = Buf::create();
+	VectorStore *dst;
 	sqlite3_stmt *st;
 	char *cat = path_join(index, VECTOR_STORE_CATALOG_FILE);
 	size_t i;
@@ -5070,7 +5027,7 @@ static int export_into(struct vector_store *src, const char *index, const char *
 	while (sqlite3_step(st) == SQLITE_ROW) {
 		char *id = col_text(st, 0), *name = col_text(st, 1);
 
-		if (!sp_set_has(wanted, name))
+		if (!Set::has(wanted, name))
 			continue;
 
 		if (!is_uuid(id)) {
@@ -5128,7 +5085,7 @@ static int export_into(struct vector_store *src, const char *index, const char *
 	if (db_exec(dst->catalog, "PRAGMA wal_checkpoint(TRUNCATE)") < 0)
 		goto fail;
 
-	vector_store_close(dst);
+	VectorStore::close(dst);
 	if (check_integrity(path_join(out, VECTOR_STORE_CATALOG_FILE)) < 0)
 		return -1;
 
@@ -5163,14 +5120,14 @@ static int export_into(struct vector_store *src, const char *index, const char *
 	if (sp_err())
 		return -1;
 
-	if (!sp_streq(sp_buf_str(before), sp_buf_str(after)))
+	if (!sp_streq(before->str(), after->str()))
 		return SP_RAISE_INT(&RuntimeError,
 				    "source index changed during export; stop writers and retry");
 
 	return 0;
 
 fail:
-	vector_store_close(dst);
+	VectorStore::close(dst);
 
 	return -1;
 }
@@ -5195,13 +5152,13 @@ fail:
  * @exception FileNotFoundError when `index` holds no store.
  */
 
-sp_val *vector_store_export(const char *index, const char *out, const struct sp_strv *names)
+sp_val *VectorStore::export_(const char *index, const char *out, const Strv *names)
 {
-	struct vector_store *src;
+	VectorStore *src;
 	struct stat st;
 	sp_val *counts = spv_dict();
 
-	if (!vector_store_exists(index))
+	if (!VectorStore::exists(index))
 		return static_cast<sp_val*>(sp_raise_with(&FileNotFoundError, spv_int(ENOENT), "no vector store in %s",
 				     index));
 
@@ -5216,13 +5173,13 @@ sp_val *vector_store_export(const char *index, const char *out, const struct sp_
 		struct sp_err_state *err = sp_err_fetch();
 
 		rmtree(out);
-		vector_store_close(src);
+		VectorStore::close(src);
 		sp_err_restore(err);
 
 		return NULL;
 	}
 
-	vector_store_close(src);
+	VectorStore::close(src);
 
 	return counts;
 }

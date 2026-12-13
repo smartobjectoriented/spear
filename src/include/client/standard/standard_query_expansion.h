@@ -63,7 +63,7 @@
  * @return The shorthands, case-folded.
  */
 
-struct sp_set *standard_query_expansion_shorthands_in(const char *query);
+Set *standard_query_expansion_shorthands_in(const char *query);
 
 /**
  * @brief Gives the terms this corpus spells with a stem and a short suffix.
@@ -74,7 +74,7 @@ struct sp_set *standard_query_expansion_shorthands_in(const char *query);
  *         or when it has more than STANDARD_QUERY_EXPANSION_MAX_FAMILY members.
  */
 
-struct sp_strv *standard_query_expansion_family_for(const char *stem, const sp_val *vocabulary);
+Strv *standard_query_expansion_family_for(const char *stem, const sp_val *vocabulary);
 
 /**
  * @brief Gives the query terms, plus the corpus-native family terms they stand for.
@@ -94,7 +94,7 @@ struct sp_strv *standard_query_expansion_family_for(const char *stem, const sp_v
  * @return @p terms followed by the added terms.
  */
 
-struct sp_strv *standard_query_expansion_expand(const struct sp_strv *terms,
+Strv *standard_query_expansion_expand(const Strv *terms,
 						const sp_val *vocabulary,
 						const sp_val *document_frequency,
 						int64_t document_count, const char *query,

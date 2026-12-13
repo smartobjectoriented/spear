@@ -12,11 +12,11 @@
  * @return The context.
  */
 
-static struct agent_context *bare_context(void)
+static AgentContext *bare_context(void)
 {
-	struct agent_context *context = SP_NEW(struct agent_context);
+	AgentContext *context = SP_NEW(AgentContext);
 
-	context->working_state = working_state_new("task_1");
+	context->working_state = WorkingState::create("task_1");
 
 	return context;
 }
@@ -28,16 +28,16 @@ static struct agent_context *bare_context(void)
 static void test_refused(void)
 {
 	struct task_request_opts opts = TASK_REQUEST_OPTS_INIT;
-	struct agent_context *context = bare_context();
+	AgentContext *context = bare_context();
 
-	SP_EXPECT(task_request_new(" \n", context, NULL, NULL) == NULL);
+	SP_EXPECT(TaskRequest::create(" \n", context, NULL, NULL) == NULL);
 	SP_EXPECT(sp_err_is(&ValueError));
 	SP_EXPECT_STR(sp_err_msg(), "task objective must not be empty");
 	sp_err_clear();
 
 	context->standard_binding = spv_dict_of("standard_id", spv_str("a"), NULL);
 	opts.standard_binding = spv_dict_of("standard_id", spv_str("b"), NULL);
-	SP_EXPECT(task_request_new("fix it", context, NULL, &opts) == NULL);
+	SP_EXPECT(TaskRequest::create("fix it", context, NULL, &opts) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "task request standard binding mismatch");
 	sp_err_clear();
 }
@@ -49,10 +49,10 @@ static void test_refused(void)
 static void test_defaults(void)
 {
 	struct task_request_opts opts = TASK_REQUEST_OPTS_INIT;
-	struct agent_context *context = bare_context();
-	struct task_request *request;
+	AgentContext *context = bare_context();
+	TaskRequest *request;
 
-	request = task_request_new("fix it", context, sp_strv_of("/w", NULL), NULL);
+	request = TaskRequest::create("fix it", context, Strv::of("/w", NULL), NULL);
 	SP_EXPECT(request != NULL);
 	if (!request)
 		return;
@@ -66,13 +66,13 @@ static void test_defaults(void)
 	SP_EXPECT_INT(request->project_rules->len, 0);
 
 	opts.standard_binding = spv_dict_of("standard_id", spv_str("b"), NULL);
-	SP_EXPECT(task_request_new("fix it", context, NULL, &opts) != NULL);
+	SP_EXPECT(TaskRequest::create("fix it", context, NULL, &opts) != NULL);
 	SP_EXPECT_STR(sp_json_dumps(context->standard_binding), "{\"standard_id\": \"b\"}");
 	SP_EXPECT(context->standard_binding != opts.standard_binding);
 
 	SP_EXPECT_STR(task_status_str(TASK_STATUS_BUDGET_EXHAUSTED), "budget_exhausted");
 	SP_EXPECT_STR(task_status_str(TASK_STATUS_BLOCKED), "blocked");
-	SP_EXPECT_INT(task_result_new()->warnings->len, 0);
+	SP_EXPECT_INT(TaskResult::create()->warnings->len, 0);
 }
 
 /**

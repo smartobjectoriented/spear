@@ -19,7 +19,7 @@
  * @param want    Verdict, a space, then the findings as JSON.
  */
 
-static void check(const struct scenario *s, const char *answer, const char *want)
+static void check(const Scenario *s, const char *answer, const char *want)
 {
 	sp_val *findings = NULL;
 	const char *verdict = expectation_judge(s, answer, &findings);
@@ -33,11 +33,11 @@ static void check(const struct scenario *s, const char *answer, const char *want
 
 static void test_judge(void)
 {
-	struct scenario *s = scenario_new("t-2", "sh", "f", "C", "q");
-	struct unresolved_fact bad = { "Alpha", "colour" };
+	Scenario *s = Scenario::create("t-2", "sh", "f", "C", "q");
+	UnresolvedFact bad = { "Alpha", "colour" };
 
-	sp_vec_push(s->required_supported_facts, supported_fact_new("Alpha", CORPUS_WORD, "2"));
-	sp_vec_push(s->expected_unresolved_facts, unresolved_fact_new("Alpha", CORPUS_BITS));
+	s->required_supported_facts->push(SupportedFact::create("Alpha", CORPUS_WORD, "2"));
+	s->expected_unresolved_facts->push(UnresolvedFact::create("Alpha", CORPUS_BITS));
 	check(s, "The **Alpha** is in word 2. The evidence does not specify the bit range.",
 	      "ANSWERED {\"required_present\": [\"Alpha -> word 2\"], \"required_missing\": []"
 		", \"required_retracted\": [], \"unresolved_preserved\": [\"Alpha -> bits\"], \""

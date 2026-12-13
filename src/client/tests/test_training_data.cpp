@@ -13,20 +13,20 @@
 
 static void test_tool_call(void)
 {
-	struct training_tool_call *call = training_tool_call_from_val(
+	TrainingToolCall *call = TrainingToolCall::from_val(
 		spv_dict_of("tool_call_id", spv_str("x"), "name", spv_str("n"),
 			    "arguments", spv_dict_of("a", spv_int(1), NULL), NULL));
 
 	SP_EXPECT(call != NULL);
-	SP_EXPECT_STR(sp_json_dumps_ex(training_tool_call_to_val(call), SP_JSON_SORT_KEYS, -1),
+	SP_EXPECT_STR(sp_json_dumps_ex(call->to_val(), SP_JSON_SORT_KEYS, -1),
 		      "{\"action_id\": null, \"arguments\": {\"a\": 1}, \"model_content\": null, "
 		      "\"name\": \"n\", \"provenance\": \"tool_output\", \"result_reference\": "
 		      "null, \"status\": null, \"tool_call_id\": \"x\"}");
-	SP_EXPECT(!training_tool_call_from_val(spv_dict_of("tool_call_id", spv_str("x"), NULL)));
+	SP_EXPECT(!TrainingToolCall::from_val(spv_dict_of("tool_call_id", spv_str("x"), NULL)));
 	SP_EXPECT_STR(sp_err_msg(), "TrainingToolCall.__init__() missing 2 required positional "
 		      "arguments: 'name' and 'arguments'");
 	sp_err_clear();
-	SP_EXPECT(!training_tool_call_from_val(
+	SP_EXPECT(!TrainingToolCall::from_val(
 		spv_dict_of("tool_call_id", spv_str("x"), "name", spv_str("n"),
 			    "arguments", spv_dict(), "bogus", spv_int(1), NULL)));
 	SP_EXPECT_STR(sp_err_msg(),
@@ -40,7 +40,7 @@ static void test_tool_call(void)
 
 static void test_episode_schema(void)
 {
-	SP_EXPECT(!training_episode_from_val(spv_dict_of("schema_version", spv_int(2), NULL)));
+	SP_EXPECT(!TrainingEpisode::from_val(spv_dict_of("schema_version", spv_int(2), NULL)));
 	SP_EXPECT(sp_err_is(&TrainingDataError));
 	SP_EXPECT_STR(sp_err_msg(), "unsupported training schema: 2");
 	sp_err_clear();
@@ -52,11 +52,10 @@ static void test_episode_schema(void)
 
 static void test_redaction(void)
 {
-	struct sp_strv *secrets = sp_strv_of("hunter2-secret-value", "short", NULL);
-	struct training_redaction_policy *policy = training_redaction_policy_new(secrets);
+	Strv *secrets = Strv::of("hunter2-secret-value", "short", NULL);
+	TrainingRedactionPolicy *policy = TrainingRedactionPolicy::create(secrets);
 	sp_val *metadata = NULL;
-	sp_val *cleaned = training_redaction_policy_redact(
-		policy, spv_dict_of("t", spv_str("pw hunter2-secret-value and Bearer "
+	sp_val *cleaned = policy->redact(spv_dict_of("t", spv_str("pw hunter2-secret-value and Bearer "
 						 "abcdefghijklmnop"),
 				    "k", spv_str("sk-abcdefghijklmnopqrstuv"), NULL),
 		&metadata);
@@ -75,8 +74,8 @@ static void test_redaction(void)
 
 static void test_answer_turn(void)
 {
-	struct sp_vec *episodes = training_fixture_episodes();
-	struct training_turn *turn = training_data_answer_turn(static_cast<const struct training_episode*>(episodes->items[3]));
+	Vec *episodes = training_fixture_episodes();
+	TrainingTurn *turn = training_data_answer_turn(static_cast<const TrainingEpisode*>(episodes->items[3]));
 
 	SP_EXPECT(turn != NULL);
 	SP_EXPECT_STR(turn->turn_id, "t-gamma-2ea566a10d0fd2ac-2");

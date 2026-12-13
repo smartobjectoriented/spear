@@ -52,15 +52,15 @@
 #define UNPUNCTUATED "^\\s*(?:[-*+\xE2\x80\xA2]|\\d+[.)]|#|\\||```|>)"
 
 static pthread_once_t sets_once = PTHREAD_ONCE_INIT;
-static struct sp_set *repairable;
-static struct sp_set *not_repairable;
-static struct sp_set *conclusion_bearing;
-static struct sp_set *presentation_only;
+static Set *repairable;
+static Set *not_repairable;
+static Set *conclusion_bearing;
+static Set *presentation_only;
 
-static struct sp_strv *unit_lines(const struct normative_evidence *evidence, size_t limit);
-static struct sp_strv *grounded_lines(const struct normative_evidence *evidence,
+static Strv *unit_lines(const NormativeEvidence *evidence, size_t limit);
+static Strv *grounded_lines(const NormativeEvidence *evidence,
 				      const sp_val *problems);
-static struct sp_strv *preservation_lines(const sp_val *problems);
+static Strv *preservation_lines(const sp_val *problems);
 
 /**
  * @brief Builds the four sets of finding kinds, once.
@@ -74,17 +74,17 @@ static void sets_init(void)
 	 * the right one.
 	 */
 
-	repairable = sp_set_of(NORMATIVE_CLAIMS_INCOHERENT_CONCLUSION,
+	repairable = Set::of(NORMATIVE_CLAIMS_INCOHERENT_CONCLUSION,
 			       NORMATIVE_CLAIMS_STRENGTHENED_MODALITY,
 			       NORMATIVE_CLAIMS_UNGROUNDED_IDENTIFIER,
 			       NORMATIVE_CLAIMS_AMBIGUOUS_CITATION,
 			       NORMATIVE_CLAIMS_MISATTRIBUTED_FORCE,
 			       NORMATIVE_CLAIMS_MISPOSITIONED_FIELD, NULL);
-	not_repairable = sp_set_of(NORMATIVE_CLAIMS_UNSUPPORTED_CARDINALITY, NULL);
-	conclusion_bearing = sp_set_of(NORMATIVE_CLAIMS_INCOHERENT_CONCLUSION,
+	not_repairable = Set::of(NORMATIVE_CLAIMS_UNSUPPORTED_CARDINALITY, NULL);
+	conclusion_bearing = Set::of(NORMATIVE_CLAIMS_INCOHERENT_CONCLUSION,
 				       NORMATIVE_CLAIMS_STRENGTHENED_MODALITY,
 				       NORMATIVE_CLAIMS_MISATTRIBUTED_FORCE, NULL);
-	presentation_only = sp_set_of(NORMATIVE_CLAIMS_UNGROUNDED_IDENTIFIER,
+	presentation_only = Set::of(NORMATIVE_CLAIMS_UNGROUNDED_IDENTIFIER,
 				      NORMATIVE_CLAIMS_AMBIGUOUS_CITATION,
 				      NORMATIVE_CLAIMS_MISPOSITIONED_FIELD, NULL);
 }
@@ -97,7 +97,7 @@ static void sets_init(void)
  * @return The finding kinds; never NULL.
  */
 
-const struct sp_set *answer_repair_repairable(void)
+const Set *answer_repair_repairable(void)
 {
 	pthread_once(&sets_once, sets_init);
 
@@ -110,7 +110,7 @@ const struct sp_set *answer_repair_repairable(void)
  * @return The finding kinds; never NULL.
  */
 
-const struct sp_set *answer_repair_not_repairable(void)
+const Set *answer_repair_not_repairable(void)
 {
 	pthread_once(&sets_once, sets_init);
 
@@ -125,7 +125,7 @@ const struct sp_set *answer_repair_not_repairable(void)
  * @return The finding kinds; never NULL.
  */
 
-const struct sp_set *answer_repair_conclusion_bearing(void)
+const Set *answer_repair_conclusion_bearing(void)
 {
 	pthread_once(&sets_once, sets_init);
 
@@ -138,7 +138,7 @@ const struct sp_set *answer_repair_conclusion_bearing(void)
  * @return The finding kinds; never NULL.
  */
 
-const struct sp_set *answer_repair_presentation_only(void)
+const Set *answer_repair_presentation_only(void)
 {
 	pthread_once(&sets_once, sets_init);
 
@@ -194,16 +194,16 @@ static char *field(const sp_val *problem, const char *key)
 bool answer_repair_answers(const char *text)
 {
 	char *body = sp_strip(text);
-	struct sp_strv *sentences;
+	Strv *sentences;
 	char *opening;
 
 	if (sp_empty(body))
 		return false;
 
-	sentences = sp_re_split_p("(?<=[.!?])\\s+", 0, body, 0);
-	opening = sp_join(" ", sp_strv_slice(sentences, 0, OPENING_SENTENCES));
+	sentences = Re::split_p("(?<=[.!?])\\s+", 0, body, 0);
+	opening = sp_join(" ", Strv::slice(sentences, 0, OPENING_SENTENCES));
 
-	return !sp_re_search_p(DECLINES, SP_RE_I, opening);
+	return !Re::search_p(DECLINES, SP_RE_I, opening);
 }
 
 /**
@@ -215,7 +215,7 @@ bool answer_repair_answers(const char *text)
 
 static char *normalise(const char *token)
 {
-	return sp_lower(sp_re_sub_p("[-_\\s]", 0, "", token, 0));
+	return sp_lower(Re::sub_p("[-_\\s]", 0, "", token, 0));
 }
 
 /**
@@ -233,8 +233,8 @@ static char *normalise(const char *token)
 
 const char *answer_repair_repeats_flagged_identifier(const char *repaired, const sp_val *problems)
 {
-	struct sp_set *flagged = sp_set_new();
-	struct sp_strv *tokens;
+	Set *flagged = Set::create();
+	Strv *tokens;
 	const sp_val *problem;
 	const char *kind;
 	size_t i;
@@ -245,16 +245,16 @@ const char *answer_repair_repeats_flagged_identifier(const char *repaired, const
 
 		if (sp_streq(kind, NORMATIVE_CLAIMS_UNGROUNDED_IDENTIFIER) &&
 		    spv_truthy(spv_get(problem, "identifier")))
-			sp_set_add(flagged, normalise(spv_to_str(spv_get(problem, "identifier"))));
+			Set::add(flagged, normalise(spv_to_str(spv_get(problem, "identifier"))));
 	}
 
-	if (!sp_set_len(flagged))
+	if (!Set::len(flagged))
 		return NULL;
 
 	tokens = normative_claims_identifier_findall(repaired);
 
 	for (i = 0; tokens && i < tokens->len; i++) {
-		if (sp_set_has(flagged, normalise(tokens->items[i])))
+		if (Set::has(flagged, normalise(tokens->items[i])))
 			return tokens->items[i];
 	}
 
@@ -271,7 +271,7 @@ const char *answer_repair_repeats_flagged_identifier(const char *repaired, const
 
 bool answer_repair_interrupted(const char *text)
 {
-	struct sp_strv *all = sp_splitlines(text, false);
+	Strv *all = sp_splitlines(text, false);
 	const char *last = NULL;
 	size_t i;
 
@@ -280,10 +280,10 @@ bool answer_repair_interrupted(const char *text)
 			last = all->items[i];
 	}
 
-	if (!last || sp_re_match_p(UNPUNCTUATED, 0, last))
+	if (!last || Re::match_p(UNPUNCTUATED, 0, last))
 		return false;
 
-	return sp_re_search_p(CUT_OFF, 0, sp_rstrip(last)) != NULL;
+	return Re::search_p(CUT_OFF, 0, sp_rstrip(last)) != NULL;
 }
 
 /**
@@ -328,7 +328,7 @@ const char *answer_repair_outcome(const char *original, const char *repaired,
  * @exception KeyError when a finding has no "kind".
  */
 
-static bool kinds_within(const sp_val *problems, const struct sp_set *allowed)
+static bool kinds_within(const sp_val *problems, const Set *allowed)
 {
 	const sp_val *problem;
 	const char *kind;
@@ -340,7 +340,7 @@ static bool kinds_within(const sp_val *problems, const struct sp_set *allowed)
 
 		any = true;
 
-		if (!kind || !sp_set_has(allowed, kind))
+		if (!kind || !Set::has(allowed, kind))
 			within = false;
 	}
 
@@ -370,7 +370,7 @@ bool answer_repair_is_repairable(const sp_val *problems)
  */
 
 struct keyed_record {
-	const struct provision_record *record;
+	const ProvisionRecord *record;
 	const char *key;
 };
 
@@ -399,11 +399,11 @@ static int keyed_record_cmp(const void *a, const void *b, void *ctx)
  * @return Two-line entries, sorted by key.
  */
 
-static struct sp_strv *provision_lines(const struct normative_evidence *evidence)
+static Strv *provision_lines(const NormativeEvidence *evidence)
 {
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_vec *sorted = sp_vec_new();
-	const struct provision_record *record;
+	Strv *lines = Strv::create();
+	Vec *sorted = Vec::create();
+	const ProvisionRecord *record;
 	struct keyed_record *keyed;
 	bool reused;
 	char *cited;
@@ -411,12 +411,12 @@ static struct sp_strv *provision_lines(const struct normative_evidence *evidence
 
 	for (i = 0; i < evidence->provisions->instances->len; i++) {
 		keyed = SP_NEW(struct keyed_record);
-		keyed->record = static_cast<const struct provision_record*>(evidence->provisions->instances->entries[i].value);
-		keyed->key = provision_identity_key_str(keyed->record->key);
-		sp_vec_push(sorted, keyed);
+		keyed->record = static_cast<const ProvisionRecord*>(evidence->provisions->instances->entries[i].value);
+		keyed->key = ProvisionIdentityKey::str(keyed->record->key);
+		sorted->push(keyed);
 	}
 
-	sp_vec_sort(sorted, keyed_record_cmp, NULL);
+	sorted->sort(keyed_record_cmp, NULL);
 
 	for (i = 0; i < sorted->len; i++) {
 		record = SP_VEC_AT(struct keyed_record, sorted, i)->record;
@@ -435,9 +435,9 @@ static struct sp_strv *provision_lines(const struct normative_evidence *evidence
 		 * reuses it, so the model cites what a reader can find.
 		 */
 
-		reused = provision_ledger_instances_for(evidence->provisions, record->key)->len > 1;
-		cited = provision_record_rendered_citation(record, reused);
-		sp_strv_push(lines, sp_fmt("  [%s]  modality: %s\n      %s", cited, record->modality,
+		reused = evidence->provisions->instances_for(record->key)->len > 1;
+		cited = record->rendered_citation(reused);
+		lines->push(sp_fmt("  [%s]  modality: %s\n      %s", cited, record->modality,
 					   sp_cpslice(record->text, 0, 400)));
 	}
 
@@ -456,23 +456,23 @@ static struct sp_strv *provision_lines(const struct normative_evidence *evidence
  * @return Two-line entries, one per source, in retrieval order.
  */
 
-static struct sp_strv *unit_lines(const struct normative_evidence *evidence, size_t limit)
+static Strv *unit_lines(const NormativeEvidence *evidence, size_t limit)
 {
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_set *seen = sp_set_new();
-	const struct evidence_unit *unit;
+	Strv *lines = Strv::create();
+	Set *seen = Set::create();
+	const EvidenceUnit *unit;
 	char *text;
 	size_t i;
 
 	for (i = 0; evidence->units && i < evidence->units->len; i++) {
-		unit = SP_VEC_AT(struct evidence_unit, evidence->units, i);
+		unit = SP_VEC_AT(EvidenceUnit, evidence->units, i);
 
-		if (sp_set_has(seen, sp_or(unit->source_id, "")) || lines->len >= limit)
+		if (Set::has(seen, sp_or(unit->source_id, "")) || lines->len >= limit)
 			continue;
 
-		sp_set_add(seen, sp_or(unit->source_id, ""));
+		Set::add(seen, sp_or(unit->source_id, ""));
 		text = sp_join(" ", sp_split(unit->text, NULL));
-		sp_strv_push(lines, sp_fmt("  [\xC2\xA7%s, source %s]\n      %s",
+		lines->push(sp_fmt("  [\xC2\xA7%s, source %s]\n      %s",
 					   sp_or(unit->section, "?"), sp_or(unit->source_id, ""),
 					   sp_cpslice(text, 0, 400)));
 	}
@@ -488,9 +488,9 @@ static struct sp_strv *unit_lines(const struct normative_evidence *evidence, siz
  * @exception KeyError when a finding lacks a field its kind requires.
  */
 
-static struct sp_strv *finding_lines(const sp_val *problems)
+static Strv *finding_lines(const sp_val *problems)
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	char *first, *second, *third, *fourth;
 	const sp_val *problem, *value;
 	const char *kind;
@@ -505,7 +505,7 @@ static struct sp_strv *finding_lines(const sp_val *problems)
 			if (!first)
 				return NULL;
 
-			sp_strv_push(lines, sp_fmt(
+			lines->push(sp_fmt(
 				"  - `%s` is named in your answer and "
 				"appears in no evidence below. Do not use it again, and do "
 				"not substitute a variant spelling, an expansion or a "
@@ -521,12 +521,12 @@ static struct sp_strv *finding_lines(const sp_val *problems)
 			if (!second)
 				return NULL;
 
-			sp_strv_push(lines, sp_fmt(
+			lines->push(sp_fmt(
 				"  - Your conclusion states a %s; the "
 				"provision you cite establishes a %s. "
 				"Say what the provision says.", first, second));
 		} else if (sp_streq(kind, NORMATIVE_CLAIMS_INCOHERENT_CONCLUSION)) {
-			sp_strv_push(lines,
+			lines->push(
 				     "  - Your opening sentence contradicts the provision the "
 				     "answer relies on. The opening is the answer.");
 		} else if (sp_streq(kind, NORMATIVE_CLAIMS_AMBIGUOUS_CITATION)) {
@@ -536,14 +536,14 @@ static struct sp_strv *finding_lines(const sp_val *problems)
 				return NULL;
 
 			if (!spv_has(problem, "candidates"))
-				return static_cast<struct sp_strv*>(sp_raise(&KeyError, "'candidates'"));
+				return static_cast<Strv*>(sp_raise(&KeyError, "'candidates'"));
 
 			value = spv_get(problem, "candidates");
 
 			if (!spv_is_list(value))
-				return static_cast<struct sp_strv*>(sp_raise(&TypeError, "can only join an iterable"));
+				return static_cast<Strv*>(sp_raise(&TypeError, "can only join an iterable"));
 
-			sp_strv_push(lines, sp_fmt(
+			lines->push(sp_fmt(
 				"  - `%s` names several provisions "
 				"(%s). Name the kind.", first, sp_join(", ", spv_to_strv(value))));
 		} else if (sp_streq(kind, NORMATIVE_CLAIMS_MISATTRIBUTED_FORCE)) {
@@ -555,14 +555,14 @@ static struct sp_strv *finding_lines(const sp_val *problems)
 				return NULL;
 
 			if (!spv_is_str(spv_get(problem, "role")))
-				return static_cast<struct sp_strv*>(sp_raise(&AttributeError, "object has no attribute 'lower'"));
+				return static_cast<Strv*>(sp_raise(&AttributeError, "object has no attribute 'lower'"));
 
 			fourth = field(problem, "supported");
 
 			if (!fourth)
 				return NULL;
 
-			sp_strv_push(lines, sp_fmt(
+			lines->push(sp_fmt(
 				"  - You credited %s with "
 				"%s force; its role is "
 				"%s and it supports "
@@ -577,7 +577,7 @@ static struct sp_strv *finding_lines(const sp_val *problems)
 			if (!third)
 				return NULL;
 
-			sp_strv_push(lines, sp_fmt(
+			lines->push(sp_fmt(
 				"  - You placed %s at bit "
 				"%s; the description above places "
 				"it at %s. Copy the position from "
@@ -600,66 +600,66 @@ static struct sp_strv *finding_lines(const sp_val *problems)
  */
 
 char *answer_repair_prompt(const char *question, const char *rejected,
-			   const struct normative_evidence *evidence, const sp_val *problems)
+			   const NormativeEvidence *evidence, const sp_val *problems)
 {
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_strv *part;
+	Strv *lines = Strv::create();
+	Strv *part;
 
-	sp_strv_push(lines, "Your previous answer was rejected by deterministic validation.");
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, sp_fmt("QUESTION: %s", question ? question : "None"));
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "YOUR REJECTED ANSWER:");
-	sp_strv_push(lines, sp_fmt("  %s", sp_strip(rejected)));
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "WHY IT WAS REJECTED:");
+	lines->push("Your previous answer was rejected by deterministic validation.");
+	lines->push("");
+	lines->push(sp_fmt("QUESTION: %s", question ? question : "None"));
+	lines->push("");
+	lines->push("YOUR REJECTED ANSWER:");
+	lines->push(sp_fmt("  %s", sp_strip(rejected)));
+	lines->push("");
+	lines->push("WHY IT WAS REJECTED:");
 
 	part = finding_lines(problems);
 
 	if (!part)
 		return NULL;
 
-	sp_strv_extend(lines, part);
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "THE ONLY EVIDENCE YOU MAY USE -- no other source exists for this turn,");
-	sp_strv_push(lines, "and you cannot retrieve more:");
+	lines->extend(part);
+	lines->push("");
+	lines->push("THE ONLY EVIDENCE YOU MAY USE -- no other source exists for this turn,");
+	lines->push("and you cannot retrieve more:");
 
 	part = provision_lines(evidence);
 
 	if (!part)
 		return NULL;
 
-	sp_strv_extend(lines, part);
+	lines->extend(part);
 
 	part = grounded_lines(evidence, problems);
 
 	if (!part)
 		return NULL;
 
-	sp_strv_extend(lines, part);
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "Correct ONLY the problems listed above. Everything else in your");
-	sp_strv_push(lines, "answer that the provisions support must survive unchanged.");
+	lines->extend(part);
+	lines->push("");
+	lines->push("");
+	lines->push("Correct ONLY the problems listed above. Everything else in your");
+	lines->push("answer that the provisions support must survive unchanged.");
 
 	part = preservation_lines(problems);
 
 	if (!part)
 		return NULL;
 
-	sp_strv_extend(lines, part);
-	sp_strv_push(lines, "Open with the conclusion those provisions support, at their own");
-	sp_strv_push(lines, "modality -- a permission is not a requirement and a recommendation");
-	sp_strv_push(lines, "is not a rule -- and cite each provision by kind and number.");
-	sp_strv_push(lines, "Do not strengthen a provision's force. Do not introduce evidence");
-	sp_strv_push(lines, "that is not above; you cannot retrieve more.");
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "Do NOT replace a supported answer with 'cannot be determined', 'the");
-	sp_strv_push(lines, "provisions do not settle the question', 'insufficient evidence' or");
-	sp_strv_push(lines, "anything equivalent in order to avoid the problems listed. Where the");
-	sp_strv_push(lines, "provisions above directly establish what was asked, state it.");
-	sp_strv_push(lines, "Say the question is unsettled only if, after the corrections above,");
-	sp_strv_push(lines, "the provisions genuinely do not answer it.");
+	lines->extend(part);
+	lines->push("Open with the conclusion those provisions support, at their own");
+	lines->push("modality -- a permission is not a requirement and a recommendation");
+	lines->push("is not a rule -- and cite each provision by kind and number.");
+	lines->push("Do not strengthen a provision's force. Do not introduce evidence");
+	lines->push("that is not above; you cannot retrieve more.");
+	lines->push("");
+	lines->push("Do NOT replace a supported answer with 'cannot be determined', 'the");
+	lines->push("provisions do not settle the question', 'insufficient evidence' or");
+	lines->push("anything equivalent in order to avoid the problems listed. Where the");
+	lines->push("provisions above directly establish what was asked, state it.");
+	lines->push("Say the question is unsettled only if, after the corrections above,");
+	lines->push("the provisions genuinely do not answer it.");
 
 	return sp_join("\n", lines);
 }
@@ -678,11 +678,11 @@ char *answer_repair_prompt(const char *question, const char *rejected,
  * @exception KeyError when a finding has no "kind".
  */
 
-static struct sp_strv *grounded_lines(const struct normative_evidence *evidence,
+static Strv *grounded_lines(const NormativeEvidence *evidence,
 				      const sp_val *problems)
 {
 	const sp_val *problem;
-	struct sp_strv *forms;
+	Strv *forms;
 	bool flagged = false;
 	const char *kind;
 
@@ -697,20 +697,20 @@ static struct sp_strv *grounded_lines(const struct normative_evidence *evidence,
 	}
 
 	if (!flagged)
-		return sp_strv_new();
+		return Strv::create();
 
-	forms = normative_evidence_identifier_forms(evidence);
+	forms = evidence->identifier_forms();
 
 	if (!forms)
 		return NULL;
 
 	if (!forms->len)
-		return sp_strv_of("", "The evidence above names no field identifiers. Do not "
+		return Strv::of("", "The evidence above names no field identifiers. Do not "
 				      "introduce any.", NULL);
 
-	return sp_strv_of("", "The ONLY identifiers the evidence above contains, spelled as "
+	return Strv::of("", "The ONLY identifiers the evidence above contains, spelled as "
 			      "it spells them:",
-			  sp_cat("  ", sp_join(", ", sp_strv_slice(forms, 0, 40)), NULL),
+			  sp_cat("  ", sp_join(", ", Strv::slice(forms, 0, 40)), NULL),
 			  "Use no others, and add none of these merely to be more explicit.", NULL);
 }
 
@@ -722,17 +722,17 @@ static struct sp_strv *grounded_lines(const struct normative_evidence *evidence,
  * @exception KeyError when a finding has no "kind".
  */
 
-static struct sp_strv *preservation_lines(const sp_val *problems)
+static Strv *preservation_lines(const sp_val *problems)
 {
 	bool presentation = kinds_within(problems, answer_repair_presentation_only());
 
 	SP_PROPAGATE(NULL);
 
 	if (presentation)
-		return sp_strv_of("Your conclusion was not rejected -- only the wording noted",
+		return Strv::of("Your conclusion was not rejected -- only the wording noted",
 				  "above was. Keep the conclusion and fix that wording.", "", NULL);
 
-	return sp_strv_of("", NULL);
+	return Strv::of("", NULL);
 }
 
 /**
@@ -754,7 +754,7 @@ static struct sp_strv *preservation_lines(const sp_val *problems)
  */
 
 char *answer_repair_attempt(const char *question, const char *rejected,
-			    const struct normative_evidence *evidence, const sp_val *problems,
+			    const NormativeEvidence *evidence, const sp_val *problems,
 			    answer_repair_ask_fn ask, void *ctx)
 {
 	const char *repaired = NULL;

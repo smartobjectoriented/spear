@@ -32,7 +32,7 @@ static const char *take_err(void)
  * @return The joined text.
  */
 
-static const char *flat(const struct sp_strv *v)
+static const char *flat(const Strv *v)
 {
 	return v ? sp_join("|", v) : "(null)";
 }
@@ -44,9 +44,9 @@ static const char *flat(const struct sp_strv *v)
  * @return The joined text.
  */
 
-static const char *sorted(const struct sp_strv *v)
+static const char *sorted(const Strv *v)
 {
-	return v ? flat(sp_strv_sorted(v)) : "(null)";
+	return v ? flat(v->sorted()) : "(null)";
 }
 
 /**
@@ -96,14 +96,14 @@ static void test_ospath(void)
 	SP_EXPECT_STR(sp_path_relpath("/a", "/a"), ".");
 	SP_EXPECT(!sp_path_relpath("", NULL));
 	SP_EXPECT_STR(take_err(), "ValueError: no path specified");
-	SP_EXPECT_STR(sp_path_commonpath(sp_strv_of("/a/b/c", "/a/b/d", "/a/bc", NULL)), "/a");
-	SP_EXPECT_STR(sp_path_commonpath(sp_strv_of("a/./b", "a/b/c", NULL)), "a/b");
-	SP_EXPECT(!sp_path_commonpath(sp_strv_of("/a", "b", NULL)));
+	SP_EXPECT_STR(sp_path_commonpath(Strv::of("/a/b/c", "/a/b/d", "/a/bc", NULL)), "/a");
+	SP_EXPECT_STR(sp_path_commonpath(Strv::of("a/./b", "a/b/c", NULL)), "a/b");
+	SP_EXPECT(!sp_path_commonpath(Strv::of("/a", "b", NULL)));
 	SP_EXPECT_STR(take_err(), "ValueError: Can't mix absolute and relative paths");
-	SP_EXPECT(!sp_path_commonpath(sp_strv_new()));
+	SP_EXPECT(!sp_path_commonpath(Strv::create()));
 	SP_EXPECT_STR(take_err(), "ValueError: commonpath() arg is an empty sequence");
-	SP_EXPECT_STR(sp_path_commonprefix(sp_strv_of("interspecies", "interstellar", NULL)), "inters");
-	SP_EXPECT_STR(sp_path_commonprefix(sp_strv_of("\xC3\xA9" "a", "\xC3\xA8" "b", NULL)), "");
+	SP_EXPECT_STR(sp_path_commonprefix(Strv::of("interspecies", "interstellar", NULL)), "inters");
+	SP_EXPECT_STR(sp_path_commonprefix(Strv::of("\xC3\xA9" "a", "\xC3\xA8" "b", NULL)), "");
 
 	setenv("SPV", "val", 1);
 	unsetenv("SPNONE");
@@ -177,7 +177,7 @@ static void test_pure(void)
 
 	SP_EXPECT_STR(sp_path_as_uri("/a b/\xC3\xA9"), "file:///a%20b/%C3%A9");
 	{
-		struct sp_strv *v = sp_strv_of("a-b", "a/b", "a.b", "a", NULL);
+		Strv *v = Strv::of("a-b", "a/b", "a.b", "a", NULL);
 
 		sp_path_sort(v);
 		SP_EXPECT_STR(flat(v), "a|a/b|a-b|a.b");
@@ -210,7 +210,7 @@ static void test_fnmatch(void)
 	SP_EXPECT(!sp_fnmatch("d", "[a-c-e]"));
 	SP_EXPECT(sp_fnmatch("-", "[a-c-e]"));
 	SP_EXPECT(!sp_fnmatchcase("Ab", "ab"));
-	SP_EXPECT_STR(flat(sp_fnmatch_filter(sp_strv_of("a.c", "b.txt", "c.c", NULL), "*.c")),
+	SP_EXPECT_STR(flat(sp_fnmatch_filter(Strv::of("a.c", "b.txt", "c.c", NULL), "*.c")),
 		      "a.c|c.c");
 	SP_EXPECT_STR(sp_glob_escape("a*b?[c]"), "a[*]b[?][[]c]");
 }
@@ -243,15 +243,15 @@ static void make_tree(void)
  * @return The sorted description.
  */
 
-static const char *walk_text(const struct sp_vec *walk)
+static const char *walk_text(const Vec *walk)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; walk && i < walk->len; i++) {
 		const struct sp_walk_entry *e = static_cast<const struct sp_walk_entry*>(walk->items[i]);
 
-		sp_strv_push(out, sp_fmt("%s:%s:%s", e->dirpath, sorted(e->dirnames),
+		out->push(sp_fmt("%s:%s:%s", e->dirpath, sorted(e->dirnames),
 					 sorted(e->filenames)));
 	}
 
@@ -264,8 +264,8 @@ static const char *walk_text(const struct sp_vec *walk)
 
 static void test_glob_walk(void)
 {
-	struct sp_vec *walk;
-	struct sp_strv *dirs;
+	Vec *walk;
+	Strv *dirs;
 	size_t i;
 
 	SP_EXPECT_STR(sorted(sp_glob("a/*", false)), "a/1.txt|a/b|a/lnk");
@@ -299,14 +299,14 @@ static void test_glob_walk(void)
 	walk = sp_fs_walk("a", false);
 	SP_EXPECT_STR(walk_text(walk), "a/.h::4.txt|a/b/c::3.c|a/b:c:2.txt|a:.h|b|lnk:.5.txt|1.txt");
 	SP_EXPECT_STR(((struct sp_walk_entry *)walk->items[0])->dirpath, "a");
-	dirs = sp_strv_new();
+	dirs = Strv::create();
 	walk = sp_fs_walk("a", true);
 
 	for (i = 0; i < walk->len; i++)
-		sp_strv_push(dirs, ((struct sp_walk_entry *)walk->items[i])->dirpath);
+		dirs->push(((struct sp_walk_entry *)walk->items[i])->dirpath);
 
 	SP_EXPECT_STR(sorted(dirs), "a|a/.h|a/b|a/b/c|a/lnk|a/lnk/c");
-	walk = sp_fs_walk_skip("a", false, sp_set_of("b", NULL));
+	walk = sp_fs_walk_skip("a", false, Set::of("b", NULL));
 	SP_EXPECT_STR(walk_text(walk), "a/.h::4.txt|a:.h|lnk:.5.txt|1.txt");
 	SP_EXPECT_INT(sp_fs_walk("nope", false)->len, 0);
 	SP_EXPECT_STR(sorted(sp_fs_listdir("a")), ".5.txt|.h|1.txt|b|lnk");
@@ -471,7 +471,7 @@ static void test_tree_ops(void)
 static void test_env_os(void)
 {
 	sp_val *env;
-	struct sp_strv *envp;
+	Strv *envp;
 	char *tmp;
 
 	SP_EXPECT(sp_env_set("SP_T1", "v1") == 0);

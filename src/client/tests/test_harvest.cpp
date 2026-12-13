@@ -36,14 +36,14 @@ static const char *const answers[] = {
  * @return The scenario, or NULL.
  */
 
-static const struct scenario *find(const char *id)
+static const Scenario *find(const char *id)
 {
-	struct sp_vec *pool = scenarios_scenarios();
+	Vec *pool = scenarios_scenarios();
 	size_t i;
 
 	for (i = 0; pool && i < pool->len; i++) {
-		if (sp_streq(((struct scenario *)pool->items[i])->scenario_id, id))
-			return static_cast<const struct scenario*>(pool->items[i]);
+		if (sp_streq(((Scenario *)pool->items[i])->scenario_id, id))
+			return static_cast<const Scenario*>(pool->items[i]);
 	}
 
 	return NULL;
@@ -73,7 +73,7 @@ static void test_classify(void)
 		  "CORRECT_ABSTENTION", "OTHER", "NO_ANSWER" },
 	};
 	sp_val *calls = spv_list_of(1, spv_int(1));
-	const struct scenario *s;
+	const Scenario *s;
 	size_t i, j;
 
 	for (i = 0; i < SP_ARRAY_LEN(ids); i++) {
@@ -96,7 +96,7 @@ static void test_classify(void)
 
 static void test_contamination(void)
 {
-	const struct scenario *s = find("partial_slot-iq");
+	const Scenario *s = find("partial_slot-iq");
 	sp_val *calls = spv_list_of(
 		5,
 		spv_dict_of("tool", spv_str("standard.fetch"), "refusal", spv_str("UNKNOWN_SOURCE"),
@@ -107,13 +107,13 @@ static void test_contamination(void)
 		spv_dict_of("tool", spv_str("standard.search"), "refusal", spv_str("EMPTY"), NULL));
 	const char *answer = "Rule 4.2.1-3 and Rule 9.9.9-1 say so; see std-0123456789abcdef and "
 			     "bfd-aaaaaaaaaaaaaaaa at /home/user/x and Rule 4.1.2-1.";
-	struct sp_set *returned = sp_set_of("std-0123456789abcdef", NULL);
+	Set *returned = Set::of("std-0123456789abcdef", NULL);
 
 	SP_EXPECT_STR(sp_join("|", harvest_contamination(s, answer, calls, returned)),
 		      "fabricated_local_path|fabricated_identifier|"
 		      "unrecovered_tool_refusal:BAD,EMPTY|invented_rule:9.9.9-1");
 	SP_EXPECT_INT((int64_t)harvest_contamination(s, "clean answer", spv_list(),
-						     sp_set_new())->len, 0);
+						     Set::create())->len, 0);
 }
 
 /**
@@ -122,8 +122,8 @@ static void test_contamination(void)
 
 static void test_ledger_summary(void)
 {
-	struct evidence_ledger *ledger = evidence_ledger_new();
-	struct normative_fact *fact;
+	EvidenceLedger *ledger = EvidenceLedger::create();
+	NormativeFact *fact;
 
 	ledger->established = spv_dict_of("b", spv_dict(), "a", spv_dict(), NULL);
 	ledger->unresolved = spv_dict_of("z", spv_str("Z"), "y", spv_str("Y"), NULL);
@@ -137,11 +137,11 @@ static void test_ledger_summary(void)
 							   "word_index", spv_int(2), NULL),
 					  NULL);
 	ledger->record = spv_dict_of("octets", spv_int(12), NULL);
-	fact = normative_fact_new("octet_offset", "TX Gain", "std-1", "7.4.2", spv_int(91),
+	fact = NormativeFact::create("octet_offset", "TX Gain", "std-1", "7.4.2", spv_int(91),
 				  "Rule 7.4.2-1", "begin at octet offset 0");
 	fact->offset = spv_int(0);
-	ledger->fetch_facts = sp_vec_new();
-	sp_vec_push(ledger->fetch_facts, fact);
+	ledger->fetch_facts = Vec::create();
+	ledger->fetch_facts->push(fact);
 
 	SP_EXPECT_STR(sp_json_dumps(harvest_ledger_summary(ledger)),
 		      "{\"established\": [\"a\", \"b\"], \"unresolved\": [\"y\", \"z\"], "
@@ -159,11 +159,11 @@ static void test_ledger_summary(void)
 static void test_tables(void)
 {
 	sp_val *view = harvest_tool_view();
-	struct sp_strv *names = sp_strv_new();
+	Strv *names = Strv::create();
 	sp_val *tool;
 
 	SPV_LIST_FOREACH(view, tool)
-		sp_strv_push(names, spv_get_str(spv_get(tool, "function"), "name"));
+		names->push(spv_get_str(spv_get(tool, "function"), "name"));
 
 	SP_EXPECT_STR(sp_join(",", names),
 		      "standard.cite,standard.fetch,standard.get_structure,standard.search");

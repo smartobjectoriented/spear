@@ -206,7 +206,7 @@
  * @return Its JSON text.
  */
 
-static const char *decision(const struct write_decision *d)
+static const char *decision(const WriteDecision *d)
 {
 	return sp_json_dumps(spv_list_of(3, spv_bool(d->allowed), spv_str(d->reason),
 					 spv_str(d->message)));
@@ -219,9 +219,9 @@ static const char *decision(const struct write_decision *d)
  * @return The report as a JSON string.
  */
 
-static const char *report(const struct plan_acceptance *a)
+static const char *report(const PlanAcceptance *a)
 {
-	return sp_json_dumps(spv_str(plan_acceptance_report(a)));
+	return sp_json_dumps(spv_str(a->report()));
 }
 
 /**
@@ -230,11 +230,11 @@ static const char *report(const struct plan_acceptance *a)
  * @return The requirement set.
  */
 
-static struct requirement_set *contract(void)
+static RequirementSet *contract(void)
 {
-	struct requirement *crc = requirement_new("Rule 5.2.1-2");
-	struct requirement *status = requirement_new("Rule 6.1-1");
-	struct sp_vec *items = sp_vec_new();
+	Requirement *crc = Requirement::create("Rule 5.2.1-2");
+	Requirement *status = Requirement::create("Rule 6.1-1");
+	Vec *items = Vec::create();
 
 	crc->section = "5.2.1";
 	crc->source_id = "std-0123abcd99";
@@ -242,10 +242,10 @@ static struct requirement_set *contract(void)
 	crc->trigger = "when the CRC does not match";
 	status->section = "6.1";
 	status->statement = "Status shall be reported via report_status()";
-	sp_vec_push(items, crc);
-	sp_vec_push(items, status);
+	items->push(crc);
+	items->push(status);
 
-	return requirement_set_new(items, NULL);
+	return RequirementSet::create(items, NULL);
 }
 
 /**
@@ -254,7 +254,7 @@ static struct requirement_set *contract(void)
 
 static void test_validation_design(void)
 {
-	struct sp_set *read = sp_set_of("tests/rx_test.c", NULL);
+	Set *read = Set::of("tests/rx_test.c", NULL);
 
 	SP_EXPECT_STR(work_phase_validation_design("When a frame with CRC error is sent, expect "
 						   "it to be rejected; add test in test_rx.c",
@@ -288,24 +288,24 @@ static sp_val *one(const sp_val *item)
 
 static void test_ledger(void)
 {
-	struct work_phase_ledger *ledger = work_phase_ledger_new();
+	WorkPhaseLedger *ledger = WorkPhaseLedger::create();
 	sp_val *item, *other;
 
-	SP_EXPECT(work_phase_ledger_engage(ledger, true, true, "/src/proj",
-					   sp_strv_of("7.3", NULL), contract()));
-	SP_EXPECT_STR(sp_json_dumps(spv_from_strv(sp_set_sorted(ledger->evidence->authority_keys))),
+	SP_EXPECT(ledger->engage(true, true, "/src/proj",
+					   Strv::of("7.3", NULL), contract()));
+	SP_EXPECT_STR(sp_json_dumps(spv_from_strv(ledger->evidence->authority_keys->sorted())),
 		      EXP_1);
-	SP_EXPECT_STR(decision(work_phase_ledger_may_write(ledger, "rx.c")), EXP_2);
+	SP_EXPECT_STR(decision(ledger->may_write("rx.c")), EXP_2);
 
-	work_phase_ledger_observe_call(ledger, NULL, 0,
-				       sp_strv_of("src/rx.c", "/other/x.c",
+	ledger->observe_call(NULL, 0,
+				       Strv::of("src/rx.c", "/other/x.c",
 						  "/src/proj/lib/status.c", NULL));
 	SP_EXPECT_STR(phase_str(ledger->phase), "plan");
 	SP_EXPECT_INT(ledger->consecutive_without_evidence, 0);
-	work_phase_ledger_observe_call(ledger, NULL, 0, sp_strv_of("src/rx.c", NULL));
+	ledger->observe_call(NULL, 0, Strv::of("src/rx.c", NULL));
 	SP_EXPECT_INT(ledger->consecutive_without_evidence, 1);
 	SP_EXPECT_INT(ledger->calls_since_investigated, 1);
-	SP_EXPECT_STR(decision(work_phase_ledger_may_write(ledger, "rx.c")), EXP_5);
+	SP_EXPECT_STR(decision(ledger->may_write("rx.c")), EXP_5);
 
 	item = spv_dict_of("requirement", spv_str("reject bad CRC"),
 			   "requirement_evidence", spv_str("Rule 5.2.1-2"),
@@ -315,53 +315,52 @@ static void test_ledger(void)
 			   "validation",
 			   spv_str("When a frame with a bad CRC is sent, expect it to be dropped"),
 			   NULL);
-	SP_EXPECT_STR(report(work_phase_ledger_record_plan(
-			      ledger,
+	SP_EXPECT_STR(report(ledger->record_plan(
 			      spv_list_of(2, spv_copy(item),
 					  spv_dict_of("requirement", spv_str("x"), NULL)),
 			      NULL, NULL, NULL)),
 		      EXP_6);
 
 	spv_set_str(item, "correction", "call crc_check() in rx_frame() from rx.c");
-	SP_EXPECT_STR(report(work_phase_ledger_record_plan(ledger, one(item), NULL, NULL, NULL)),
+	SP_EXPECT_STR(report(ledger->record_plan(one(item), NULL, NULL, NULL)),
 		      EXP_7);
 	spv_set_str(item, "implementation_evidence", "src/rx.c and lib/status.c");
-	SP_EXPECT_STR(report(work_phase_ledger_record_plan(ledger, one(item), NULL, NULL, NULL)),
+	SP_EXPECT_STR(report(ledger->record_plan(one(item), NULL, NULL, NULL)),
 		      EXP_8);
-	SP_EXPECT_STR(report(work_phase_ledger_record_plan(ledger, one(item), NULL, NULL, NULL)),
+	SP_EXPECT_STR(report(ledger->record_plan(one(item), NULL, NULL, NULL)),
 		      EXP_9);
-	work_phase_ledger_observe_call(ledger, sp_strv_of("9.9", NULL), 0, NULL);
-	SP_EXPECT_STR(report(work_phase_ledger_record_plan(ledger, one(item), NULL, NULL, NULL)),
+	ledger->observe_call(Strv::of("9.9", NULL), 0, NULL);
+	SP_EXPECT_STR(report(ledger->record_plan(one(item), NULL, NULL, NULL)),
 		      "\"\"");
 
 	other = spv_copy(item);
 	spv_set_str(other, "requirement", "other");
 	spv_set_str(other, "requirement_evidence", "\xC2\xA7" "8.4 unknown");
 	spv_set_str(other, "implementation_evidence", "tx.c");
-	SP_EXPECT_STR(report(work_phase_ledger_record_plan(ledger, one(other), NULL, NULL, NULL)),
+	SP_EXPECT_STR(report(ledger->record_plan(one(other), NULL, NULL, NULL)),
 		      EXP_11);
 	SP_EXPECT_STR(phase_str(ledger->phase), "edit");
 
-	SP_EXPECT_STR(decision(work_phase_ledger_may_write(ledger, "rx.c")), EXP_13);
-	SP_EXPECT_STR(decision(work_phase_ledger_may_write(ledger, "tx.c")), EXP_14);
-	SP_EXPECT_STR(decision(work_phase_ledger_may_write(ledger, "")), EXP_15);
+	SP_EXPECT_STR(decision(ledger->may_write("rx.c")), EXP_13);
+	SP_EXPECT_STR(decision(ledger->may_write("tx.c")), EXP_14);
+	SP_EXPECT_STR(decision(ledger->may_write("")), EXP_15);
 
-	work_phase_ledger_note_write(ledger, sp_strv_of("src/rx.c", "tests/test_rx.c", NULL));
-	work_phase_ledger_note_validation(ledger, "make test", "failed", NULL);
-	SP_EXPECT(!work_phase_ledger_validation_exhausted(ledger, "make test"));
-	SP_EXPECT(!work_phase_ledger_already_validated(ledger, "make test"));
-	work_phase_ledger_note_validation(ledger, "make test", "passed",
-					  sp_strv_of("reject bad CRC", NULL));
-	SP_EXPECT(work_phase_ledger_already_validated(ledger, "make test"));
-	SP_EXPECT(!work_phase_ledger_contract_closed(ledger));
+	ledger->note_write(Strv::of("src/rx.c", "tests/test_rx.c", NULL));
+	ledger->note_validation("make test", "failed", NULL);
+	SP_EXPECT(!ledger->validation_exhausted("make test"));
+	SP_EXPECT(!ledger->already_validated("make test"));
+	ledger->note_validation("make test", "passed",
+					  Strv::of("reject bad CRC", NULL));
+	SP_EXPECT(ledger->already_validated("make test"));
+	SP_EXPECT(!ledger->contract_closed());
 
-	SP_EXPECT_STR(sp_json_dumps_ex(work_phase_ledger_to_val(ledger),
+	SP_EXPECT_STR(sp_json_dumps_ex(ledger->to_val(),
 				       SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1),
 		      EXP_18);
-	SP_EXPECT_STR(sp_json_dumps(work_phase_ledger_branch_gaps(ledger)), EXP_19);
+	SP_EXPECT_STR(sp_json_dumps(ledger->branch_gaps()), EXP_19);
 
-	work_phase_ledger_invalidate(ledger, "build broke", "reject bad CRC", "log");
-	SP_EXPECT_STR(decision(work_phase_ledger_may_write(ledger, "rx.c")), EXP_20);
+	ledger->invalidate("build broke", "reject bad CRC", "log");
+	SP_EXPECT_STR(decision(ledger->may_write("rx.c")), EXP_20);
 }
 
 /**
@@ -371,7 +370,7 @@ static void test_ledger(void)
 static void test_backs_contract(void)
 {
 	char dir[] = "/tmp/test_work_phase_XXXXXX";
-	struct evidence_state *evidence = evidence_state_new();
+	EvidenceState *evidence = EvidenceState::create();
 	char *path;
 	FILE *f;
 
@@ -388,16 +387,13 @@ static void test_backs_contract(void)
 	fclose(f);
 
 	evidence->root = dir;
-	evidence_state_observe_implementation(evidence, sp_strv_of("src/gic.c", NULL));
-	SP_EXPECT(evidence_state_backs_contract(
-		evidence, "gic.c says \xE2\x80\x9CThe handler must complete every SGI by writing "
+	evidence->observe_implementation(Strv::of("src/gic.c", NULL));
+	SP_EXPECT(evidence->backs_contract("gic.c says \xE2\x80\x9CThe handler must complete every SGI by writing "
 			  "the EOIR register\xE2\x80\xA6\xE2\x80\x9D"));
-	SP_EXPECT(!evidence_state_backs_contract(
-		evidence, "gic.c says \"The handler must complete every SGI by reading it\""));
-	SP_EXPECT(!evidence_state_backs_contract(
-		evidence, "x.c says \"The handler must complete every SGI by writing the EOIR\""));
-	SP_EXPECT(!evidence_state_backs_requirement(evidence, "see 5.2"));
-	SP_EXPECT_STR(evidence_state_summary(evidence, true, 0), " and 1 more");
+	SP_EXPECT(!evidence->backs_contract("gic.c says \"The handler must complete every SGI by reading it\""));
+	SP_EXPECT(!evidence->backs_contract("x.c says \"The handler must complete every SGI by writing the EOIR\""));
+	SP_EXPECT(!evidence->backs_requirement("see 5.2"));
+	SP_EXPECT_STR(evidence->summary(true, 0), " and 1 more");
 
 	unlink(sp_cat(path, "/gic.c", NULL));
 	rmdir(path);

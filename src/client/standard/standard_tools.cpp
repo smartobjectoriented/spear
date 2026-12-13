@@ -52,12 +52,12 @@ static const char *const structure_prefixes[] = { "bit-", "bfd-", "fld-", "pkg-"
  *         "standard.get_structure"; it must not be modified.
  */
 
-const struct sp_set *standard_tools_standard_tool_names(void)
+const Set *standard_tools_standard_tool_names(void)
 {
-	static struct sp_set *names;
+	static Set *names;
 
 	if (!names)
-		names = sp_set_of("standard.search", "standard.fetch", "standard.cite",
+		names = Set::of("standard.search", "standard.fetch", "standard.cite",
 				  "standard.get_structure", NULL);
 
 	return names;
@@ -72,12 +72,12 @@ const struct sp_set *standard_tools_standard_tool_names(void)
  * @return The policy of standard.fetch.
  */
 
-static struct tool_result_policy *fetch_policy(void)
+static ToolResultPolicy *fetch_policy(void)
 {
-	static struct tool_result_policy *policy;
+	static ToolResultPolicy *policy;
 
 	if (!policy)
-		policy = tool_result_policy_new(4000, true, 1800);
+		policy = ToolResultPolicy::create(4000, true, 1800);
 
 	return policy;
 }
@@ -166,7 +166,7 @@ static const char *or_str(const char *a, const char *b)
  * @return Its retrieval fingerprint, else its lexical index fingerprint.
  */
 
-static const char *retrieval_identity(const struct standard_binding *binding)
+static const char *retrieval_identity(const StandardBinding *binding)
 {
 	return or_str(binding->retrieval_fingerprint, binding->index_fingerprint);
 }
@@ -186,7 +186,7 @@ static sp_val *attach_table_rows(sp_val *fetched)
 	sp_val *unit = spv_get(fetched, "unit");
 	sp_val *neighbours = spv_get(fetched, "neighbors");
 	sp_val *units, *rows = NULL, *found;
-	struct sp_vec *tables;
+	Vec *tables;
 
 	if (!spv_is_dict(unit) || !evidence_graph_is_caption(unit))
 		return fetched;
@@ -202,7 +202,7 @@ static sp_val *attach_table_rows(sp_val *fetched)
 	tables = evidence_graph_tables_in(units);
 
 	if (tables->len)
-		rows = SP_VEC_AT(struct table, tables, 0)->rows;
+		rows = SP_VEC_AT(Table, tables, 0)->rows;
 
 	if (!spv_truthy(rows))
 		return fetched;
@@ -233,7 +233,7 @@ const char *standard_tools_configured_mode(const char *declared)
 {
 	const char *configured = sp_env_get("SPEAR_STANDARD_RETRIEVAL_MODE", NULL);
 	const char *fallback = or_str(declared, "hybrid");
-	const struct sp_strv *modes = standard_store_retrieval_modes();
+	const Strv *modes = StandardStore::retrieval_modes();
 	char *mode;
 
 	if (!configured)
@@ -246,7 +246,7 @@ const char *standard_tools_configured_mode(const char *declared)
 	if (!*mode)
 		return fallback;
 
-	if (!sp_strv_contains(modes, mode))
+	if (!modes->contains(mode))
 		return static_cast<const char*>(sp_raise(&StandardConfigurationError,
 				"SPEAR_STANDARD_RETRIEVAL_MODE=%s is not a retrieval mode; "
 				"expected one of %s",
@@ -325,7 +325,7 @@ static char *incomplete_marker(int64_t start, int64_t end, int64_t total)
  * @return Code points of the joined text.
  */
 
-static int64_t joined_length(const char *core, const struct sp_strv *lines)
+static int64_t joined_length(const char *core, const Strv *lines)
 {
 	int64_t total = (int64_t)sp_cplen(core);
 
@@ -363,7 +363,7 @@ char *standard_tools_render_fetch_for_model(const sp_val *fetched, int64_t budge
 	int64_t offset = text_offset < total ? text_offset : total;
 	const char *section, *page, *source, *body, *citation_line, *core;
 	const char *omitted = "- […] further entries omitted; the text above is complete";
-	struct sp_strv *parts, *extras;
+	Strv *parts, *extras;
 	int64_t overhead, room;
 	char *header;
 
@@ -419,14 +419,14 @@ char *standard_tools_render_fetch_for_model(const sp_val *fetched, int64_t budge
 		char *shown = sp_rstrip(sp_cpslice(body, 0, room));
 		int64_t next = offset + (int64_t)sp_cplen(shown);
 
-		parts = sp_strv_of(header, "", shown, "", incomplete_marker(offset, next, total),
+		parts = Strv::of(header, "", shown, "", incomplete_marker(offset, next, total),
 				   "", citation_line, NULL);
 	} else {
-		parts = sp_strv_of(header, "", body, "", citation_line, NULL);
+		parts = Strv::of(header, "", body, "", citation_line, NULL);
 	}
 
 	core = sp_join("\n", parts);
-	extras = sp_strv_new();
+	extras = Strv::create();
 
 	/*
 	 * Whatever room is left, and not one character more: every addition is
@@ -435,7 +435,7 @@ char *standard_tools_render_fetch_for_model(const sp_val *fetched, int64_t budge
 
 	for (size_t g = 0; g < SP_ARRAY_LEN(labels); g++) {
 		const char *label = sp_fmt("%s:", labels[g]);
-		struct sp_strv *group = sp_strv_new();
+		Strv *group = Strv::create();
 		sp_val *items;
 
 		if (!keys[g]) {
@@ -449,41 +449,41 @@ char *standard_tools_render_fetch_for_model(const sp_val *fetched, int64_t budge
 
 		for (size_t i = 0; spv_is_list(items) && i < spv_len(items); i++) {
 			sp_val *item = spv_at(items, (int64_t)i);
-			struct sp_strv *candidate;
+			Strv *candidate;
 			char *line;
 
 			if (!spv_is_dict(item))
 				continue;
 
 			line = unit_line(item);
-			candidate = sp_strv_copy(extras);
-			sp_strv_push(candidate, "");
-			sp_strv_push(candidate, label);
-			sp_strv_extend(candidate, group);
-			sp_strv_push(candidate, line);
+			candidate = extras->copy();
+			candidate->push("");
+			candidate->push(label);
+			candidate->extend(group);
+			candidate->push(line);
 
 			if (joined_length(core, candidate) <= budget) {
-				sp_strv_push(group, line);
+				group->push(line);
 				continue;
 			}
 
 			if (group->len) {
-				sp_strv_pop(candidate, -1);
-				sp_strv_push(candidate, omitted);
+				candidate->pop(-1);
+				candidate->push(omitted);
 
 				if (joined_length(core, candidate) <= budget)
-					sp_strv_push(group, omitted);
+					group->push(omitted);
 			}
 
 			break;
 		}
 
 		if (group->len) {
-			struct sp_strv *candidate = sp_strv_copy(extras);
+			Strv *candidate = extras->copy();
 
-			sp_strv_push(candidate, "");
-			sp_strv_push(candidate, label);
-			sp_strv_extend(candidate, group);
+			candidate->push("");
+			candidate->push(label);
+			candidate->extend(group);
 
 			if (joined_length(core, candidate) <= budget)
 				extras = candidate;
@@ -493,7 +493,7 @@ char *standard_tools_render_fetch_for_model(const sp_val *fetched, int64_t budge
 	if (!extras->len)
 		return (char *)core;
 
-	sp_strv_insert(extras, 0, core);
+	extras->insert(0, core);
 
 	return sp_join("\n", extras);
 }
@@ -548,20 +548,20 @@ sp_val *standard_tools_shown_fetch(const sp_val *fetched, const char *rendered)
 	sp_val *shown = spv_copy(fetched);
 	sp_val *unit = spv_get(fetched, "unit"), *raw;
 	const char *full;
-	struct sp_match *cut, *continued;
+	Match *cut, *continued;
 
 	unit = spv_is_dict(unit) ? spv_copy(unit) : spv_dict();
 	raw = spv_get(unit, "text");
 	full = spv_truthy(raw) ? text_of(raw) : "";
-	cut = sp_re_search_p("\\[INCOMPLETE: characters (\\d+)-(\\d+) of \\d+", 0, rendered);
-	continued = sp_re_search_p("continued from character (\\d+) of \\d+", 0, rendered);
+	cut = Re::search_p("\\[INCOMPLETE: characters (\\d+)-(\\d+) of \\d+", 0, rendered);
+	continued = Re::search_p("continued from character (\\d+) of \\d+", 0, rendered);
 
 	if (cut)
-		spv_set_str(unit, "text", sp_cpslice(full, sp_to_int(sp_match_group(cut, 1)),
-						     sp_to_int(sp_match_group(cut, 2))));
+		spv_set_str(unit, "text", sp_cpslice(full, sp_to_int(Match::group(cut, 1)),
+						     sp_to_int(Match::group(cut, 2))));
 	else if (continued)
 		spv_set_str(unit, "text",
-			    sp_cpslice(full, sp_to_int(sp_match_group(continued, 1)), SP_END));
+			    sp_cpslice(full, sp_to_int(Match::group(continued, 1)), SP_END));
 
 	spv_set(shown, "unit", unit);
 	spv_set(shown, "parent", kept_item(spv_get(fetched, "parent"), rendered));
@@ -688,15 +688,15 @@ static char *dump(const sp_val *value)
  * @return The result.
  */
 
-static struct tool_handler_result *refused(const sp_val *payload)
+static ToolHandlerResult *refused(const sp_val *payload)
 {
-	struct tool_handler_result *result;
+	ToolHandlerResult *result;
 	char *text = dump(standard_tool_refusal_to_dict(payload));
 
 	if (!text)
 		return NULL;
 
-	result = tool_handler_result_new(text);
+	result = ToolHandlerResult::create(text);
 	result->metadata = spv_dict_of(
 		"standard_event", spv_str("standard_tool_refused"),
 		"standard_refusal", spv_copy(spv_get(payload, "reason")), NULL);
@@ -716,7 +716,7 @@ static struct tool_handler_result *refused(const sp_val *payload)
  * @return 0, or -1 with a StandardToolRefusal pending.
  */
 
-static int require_owned(struct tool_execution_context *context, const char *source_id)
+static int require_owned(ToolExecutionContext *context, const char *source_id)
 {
 	if (context->cache && !evidence_handles_owns(context->cache, source_id)) {
 		standard_tool_refusal_raise(STANDARD_TOOLS_STALE_EVIDENCE_HANDLE,
@@ -748,7 +748,7 @@ static const char *source_id_of(const sp_val *arguments)
 
 	text = text_of(supplied);
 
-	if (sp_re_fullmatch_p(SOURCE_ID_PATTERN, 0, text))
+	if (Re::fullmatch_p(SOURCE_ID_PATTERN, 0, text))
 		return text;
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(structure_prefixes); i++)
@@ -776,16 +776,16 @@ static const char *source_id_of(const sp_val *arguments)
  * @return The spec; NULL with a pending error.
  */
 
-static struct tool_spec *standard_spec(const char *name, const char *description,
-				       sp_val *schema, const struct tool_result_policy *policy)
+static ToolSpec *standard_spec(const char *name, const char *description,
+				       sp_val *schema, const ToolResultPolicy *policy)
 {
 	struct tool_spec_opts opts = {
 		.result_policy = policy,
-		.roles = sp_set_of("main", NULL),
+		.roles = Set::of("main", NULL),
 		.handler_key = name,
 	};
 
-	return tool_spec_new(name, description, schema, TOOL_CATEGORY_RETRIEVAL,
+	return ToolSpec::create(name, description, schema, TOOL_CATEGORY_RETRIEVAL,
 			     TOOL_MUTABILITY_READ_ONLY, NULL, NULL, &opts);
 }
 
@@ -814,15 +814,15 @@ static sp_val *with_binding_properties(sp_val *properties)
 /**
  * @brief Declares the four standard tools.
  *
- * @return Vector of `struct tool_spec *`: search, fetch, get_structure and
+ * @return Vector of `ToolSpec *`: search, fetch, get_structure and
  *         cite, in that order.
  */
 
-struct sp_vec *standard_tools_standard_tool_specs(void)
+Vec *standard_tools_standard_tool_specs(void)
 {
 	sp_val *string = spv_dict_of("type", spv_str("string"), NULL);
-	struct sp_vec *specs = sp_vec_new();
-	struct tool_spec *spec;
+	Vec *specs = Vec::create();
+	ToolSpec *spec;
 	sp_val *properties;
 
 	properties = with_binding_properties(spv_dict_of(
@@ -835,12 +835,12 @@ struct sp_vec *standard_tools_standard_tool_specs(void)
 		"a stable source ID.",
 		spv_dict_of("type", spv_str("object"), "properties", properties,
 			    "required", spv_list_of(1, spv_str("query")), NULL),
-		tool_result_policy_new(8000, true, 4000));
+		ToolResultPolicy::create(8000, true, 4000));
 
 	if (!spec)
 		return NULL;
 
-	sp_vec_push(specs, spec);
+	specs->push(spec);
 	properties = with_binding_properties(spv_dict_of(
 		"source_id", string,
 		"include_parent", spv_dict_of("type", spv_str("boolean"), NULL),
@@ -863,7 +863,7 @@ struct sp_vec *standard_tools_standard_tool_specs(void)
 	if (!spec)
 		return NULL;
 
-	sp_vec_push(specs, spec);
+	specs->push(spec);
 	properties = with_binding_properties(spv_dict_of(
 		"definition_id", string, "source_candidate_id", string,
 		"require_structurally_complete", spv_dict_of("type", spv_str("boolean"), NULL),
@@ -884,12 +884,12 @@ struct sp_vec *standard_tools_standard_tool_specs(void)
 		"position); value_groups are segments of ONE value, packing_groups are "
 		"INDEPENDENT values sharing one container.",
 		spv_dict_of("type", spv_str("object"), "properties", properties, NULL),
-		tool_result_policy_new(8000, true, 4000));
+		ToolResultPolicy::create(8000, true, 4000));
 
 	if (!spec)
 		return NULL;
 
-	sp_vec_push(specs, spec);
+	specs->push(spec);
 	properties = with_binding_properties(spv_dict_of("source_id", string, NULL));
 	spec = standard_spec(
 		"standard.cite",
@@ -905,7 +905,7 @@ struct sp_vec *standard_tools_standard_tool_specs(void)
 	if (!spec)
 		return NULL;
 
-	sp_vec_push(specs, spec);
+	specs->push(spec);
 
 	return specs;
 }
@@ -914,28 +914,28 @@ struct sp_vec *standard_tools_standard_tool_specs(void)
  * @brief Gives the active binding first, then the companions bound beside it.
  *
  * @param context  Execution context; its metadata carries the binding.
- * @return Vector of struct standard_binding *; NULL with a pending error.
+ * @return Vector of StandardBinding *; NULL with a pending error.
  * @exception PermissionError when no standard is bound.
  * @exception StandardSchemaError when a binding is malformed.
  */
 
-static struct sp_vec *bindings_of(struct tool_execution_context *context)
+static Vec *bindings_of(ToolExecutionContext *context)
 {
 	sp_val *raw = spv_get(context->metadata, "standard_binding");
 	sp_val *companions;
-	struct standard_binding *binding;
-	struct sp_vec *bindings;
+	StandardBinding *binding;
+	Vec *bindings;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct sp_vec*>(sp_raise(&PermissionError, "no standard is bound to this task"));
+		return static_cast<Vec*>(sp_raise(&PermissionError, "no standard is bound to this task"));
 
-	binding = standard_binding_from_val(raw);
+	binding = StandardBinding::from_val(raw);
 
 	if (!binding)
 		return NULL;
 
-	bindings = sp_vec_new();
-	sp_vec_push(bindings, binding);
+	bindings = Vec::create();
+	bindings->push(binding);
 	companions = spv_get(raw, "companions");
 
 	for (size_t i = 0; spv_is_list(companions) && i < spv_len(companions); i++) {
@@ -944,12 +944,12 @@ static struct sp_vec *bindings_of(struct tool_execution_context *context)
 		if (!spv_is_dict(companion))
 			continue;
 
-		binding = standard_binding_from_val(companion);
+		binding = StandardBinding::from_val(companion);
 
 		if (!binding)
 			return NULL;
 
-		sp_vec_push(bindings, binding);
+		bindings->push(binding);
 	}
 
 	return bindings;
@@ -968,28 +968,28 @@ static struct sp_vec *bindings_of(struct tool_execution_context *context)
  *            bound or a revision that is not its bound one.
  */
 
-static struct standard_binding *binding_named(struct tool_execution_context *context,
+static StandardBinding *binding_named(ToolExecutionContext *context,
 					      const sp_val *arguments)
 {
-	struct sp_vec *bindings = bindings_of(context);
+	Vec *bindings = bindings_of(context);
 	sp_val *wanted, *revision;
-	struct standard_binding *binding;
+	StandardBinding *binding;
 
 	if (!bindings)
 		return NULL;
 
 	wanted = spv_get(arguments, "standard_id");
 	revision = spv_get(arguments, "revision");
-	binding = static_cast<struct standard_binding*>(bindings->items[0]);
+	binding = static_cast<StandardBinding*>(bindings->items[0]);
 
 	if (wanted) {
-		struct standard_binding *named = NULL;
-		struct sp_strv *ids = sp_strv_new();
+		StandardBinding *named = NULL;
+		Strv *ids = Strv::create();
 
 		for (size_t i = 0; i < bindings->len; i++) {
-			struct standard_binding *item = static_cast<struct standard_binding*>(bindings->items[i]);
+			StandardBinding *item = static_cast<StandardBinding*>(bindings->items[i]);
 
-			sp_strv_push(ids, item->standard_id);
+			ids->push(item->standard_id);
 
 			if (!named && spv_is_str(wanted) &&
 			    sp_streq(item->standard_id, spv_as_str(wanted)))
@@ -997,7 +997,7 @@ static struct standard_binding *binding_named(struct tool_execution_context *con
 		}
 
 		if (!named)
-			return static_cast<struct standard_binding*>(sp_raise(&PermissionError,
+			return static_cast<StandardBinding*>(sp_raise(&PermissionError,
 					"requested standard %s is not an active StandardBinding; "
 					"the bound standards are %s -- omit standard_id and "
 					"revision to use them all",
@@ -1007,11 +1007,11 @@ static struct standard_binding *binding_named(struct tool_execution_context *con
 	}
 
 	if (!wanted && revision) {
-		struct standard_binding *carrying = NULL;
+		StandardBinding *carrying = NULL;
 		size_t count = 0;
 
 		for (size_t i = 0; i < bindings->len; i++) {
-			struct standard_binding *item = static_cast<struct standard_binding*>(bindings->items[i]);
+			StandardBinding *item = static_cast<StandardBinding*>(bindings->items[i]);
 
 			if (spv_is_str(revision) &&
 			    sp_streq(item->revision, spv_as_str(revision))) {
@@ -1026,7 +1026,7 @@ static struct standard_binding *binding_named(struct tool_execution_context *con
 
 	if (revision && !(spv_is_str(revision) &&
 			  sp_streq(spv_as_str(revision), binding->revision)))
-		return static_cast<struct standard_binding*>(sp_raise(&PermissionError,
+		return static_cast<StandardBinding*>(sp_raise(&PermissionError,
 				"requested revision does not equal the active StandardBinding of "
 				"%s; the bound revisions are supplied by the task -- omit "
 				"standard_id and revision instead of restating them",
@@ -1046,13 +1046,13 @@ static struct standard_binding *binding_named(struct tool_execution_context *con
  * @return The merged results.
  */
 
-static struct sp_vec *interleave(const struct sp_vec *rankings, int64_t limit)
+static Vec *interleave(const Vec *rankings, int64_t limit)
 {
-	struct sp_vec *merged = sp_vec_new();
+	Vec *merged = Vec::create();
 	size_t longest = 0;
 
 	for (size_t i = 0; i < rankings->len; i++) {
-		struct sp_vec *items = static_cast<struct sp_vec*>(rankings->items[i]);
+		Vec *items = static_cast<Vec*>(rankings->items[i]);
 
 		if (items->len > longest)
 			longest = items->len;
@@ -1060,14 +1060,14 @@ static struct sp_vec *interleave(const struct sp_vec *rankings, int64_t limit)
 
 	for (size_t position = 0; position < longest; position++) {
 		for (size_t i = 0; i < rankings->len; i++) {
-			struct sp_vec *items = static_cast<struct sp_vec*>(rankings->items[i]);
+			Vec *items = static_cast<Vec*>(rankings->items[i]);
 
 			if (position < items->len)
-				sp_vec_push(merged, items->items[position]);
+				merged->push(items->items[position]);
 		}
 	}
 
-	return sp_vec_slice(merged, 0, limit);
+	return Vec::slice(merged, 0, limit);
 }
 
 /**
@@ -1080,10 +1080,10 @@ static struct sp_vec *interleave(const struct sp_vec *rankings, int64_t limit)
  * @return The service.
  */
 
-struct standard_tool_service *standard_tool_service_new(struct standard_store *store,
-							struct local_standard_embedder *embedder)
+StandardToolService *StandardToolService::create(StandardStore *store,
+							  struct local_standard_embedder *embedder)
 {
-	struct standard_tool_service *self = SP_NEW(struct standard_tool_service);
+	StandardToolService *self = SP_NEW(StandardToolService);
 
 	self->store = store;
 
@@ -1096,8 +1096,8 @@ struct standard_tool_service *standard_tool_service_new(struct standard_store *s
 		}
 	}
 
-	self->retrieval = standard_retrieval_new(store, embedder, NULL);
-	self->structures = standard_structure_access_new(store);
+	self->retrieval = StandardRetrieval::create(store, embedder, NULL);
+	self->structures = StandardStructureAccess::create(store);
 
 	return self;
 }
@@ -1113,17 +1113,17 @@ struct standard_tool_service *standard_tool_service_new(struct standard_store *s
  *            changed since binding.
  */
 
-static struct standard_binding *active_binding(struct standard_tool_service *self,
-					       struct tool_execution_context *context,
+static StandardBinding *active_binding(StandardToolService *self,
+					       ToolExecutionContext *context,
 					       const sp_val *arguments)
 {
-	struct standard_binding *binding = binding_named(context, arguments);
-	struct standard_binding *current;
+	StandardBinding *binding = binding_named(context, arguments);
+	StandardBinding *current;
 
 	if (!binding)
 		return NULL;
 
-	current = standard_store_binding(self->store, binding->standard_id, binding->revision,
+	current = self->store->binding(binding->standard_id, binding->revision,
 					 binding->bound_at);
 
 	if (!current)
@@ -1131,11 +1131,11 @@ static struct standard_binding *active_binding(struct standard_tool_service *sel
 
 	if (!sp_streq(binding->pdf_sha256, current->pdf_sha256) ||
 	    !sp_streq(binding->corpus_manifest_sha256, current->corpus_manifest_sha256))
-		return static_cast<struct standard_binding*>(sp_raise(&PermissionError,
+		return static_cast<StandardBinding*>(sp_raise(&PermissionError,
 				"active StandardBinding canonical source changed"));
 
 	if (!sp_streq(retrieval_identity(binding), retrieval_identity(current)))
-		return static_cast<struct standard_binding*>(sp_raise(&PermissionError, "active StandardBinding retrieval changed; "
+		return static_cast<StandardBinding*>(sp_raise(&PermissionError, "active StandardBinding retrieval changed; "
 				"fresh binding/retrieval required"));
 
 	return binding;
@@ -1154,11 +1154,11 @@ static struct standard_binding *active_binding(struct standard_tool_service *sel
  * @return The binding; NULL with a pending error.
  */
 
-static struct standard_binding *owner_of(struct standard_tool_service *self,
-					 struct tool_execution_context *context,
+static StandardBinding *owner_of(StandardToolService *self,
+					 ToolExecutionContext *context,
 					 const sp_val *arguments, const char *source_id)
 {
-	struct sp_vec *bindings;
+	Vec *bindings;
 
 	if (spv_get(arguments, "standard_id"))
 		return active_binding(self, context, arguments);
@@ -1172,9 +1172,9 @@ static struct standard_binding *owner_of(struct standard_tool_service *self,
 		return active_binding(self, context, arguments);
 
 	for (size_t i = 0; i < bindings->len; i++) {
-		struct standard_binding *binding = static_cast<struct standard_binding*>(bindings->items[i]);
+		StandardBinding *binding = static_cast<StandardBinding*>(bindings->items[i]);
 
-		if (!standard_retrieval_cite(self->retrieval, binding->standard_id,
+		if (!self->retrieval->cite(binding->standard_id,
 					     binding->revision, source_id)) {
 			if (sp_err_is(&KeyError)) {
 				sp_err_clear();
@@ -1202,11 +1202,10 @@ static struct standard_binding *owner_of(struct standard_tool_service *self,
  *            be read or the variable names no mode.
  */
 
-static const char *search_mode(struct standard_tool_service *self,
-			       const struct standard_binding *binding)
+static const char *search_mode(StandardToolService *self,
+			       const StandardBinding *binding)
 {
-	sp_val *settings = standard_store_load_retrieval_settings(
-		self->retrieval->store, binding->standard_id, binding->revision);
+	sp_val *settings = self->retrieval->store->load_retrieval_settings(binding->standard_id, binding->revision);
 	sp_val *declared;
 
 	if (!settings) {
@@ -1233,7 +1232,7 @@ static const char *search_mode(struct standard_tool_service *self,
  * @return Dict of the identities a result names.
  */
 
-static sp_val *binding_report(const struct standard_binding *binding)
+static sp_val *binding_report(const StandardBinding *binding)
 {
 	return spv_dict_of("standard_id", spv_str(binding->standard_id),
 			   "revision", spv_str(binding->revision),
@@ -1265,15 +1264,15 @@ static sp_val *binding_report(const struct standard_binding *binding)
  *            decided.
  */
 
-struct tool_handler_result *standard_tool_service_search(struct standard_tool_service *self,
-							 struct tool_execution_context *context,
-							 const sp_val *arguments)
+ToolHandlerResult *StandardToolService::search(StandardToolService *self,
+							ToolExecutionContext *context,
+							const sp_val *arguments)
 {
-	struct sp_vec *searched = sp_vec_new(), *responses, *rankings, *results;
-	struct standard_binding *binding;
-	struct standard_search_response *response;
-	struct tool_handler_result *result;
-	struct sp_strv *modes = sp_strv_new();
+	Vec *searched = Vec::create(), *responses, *rankings, *results;
+	StandardBinding *binding;
+	StandardSearchResponse *response;
+	ToolHandlerResult *result;
+	Strv *modes = Strv::create();
 	sp_val *raw_query, *section, *limit_value, *key, *payload, *list, *ids, *expanded;
 	const char *query, *retrieval_fingerprint, *key_text;
 	int64_t limit = 5, lexical = 0, vector = 0;
@@ -1285,15 +1284,15 @@ struct tool_handler_result *standard_tool_service_search(struct standard_tool_se
 		if (!binding)
 			return NULL;
 
-		sp_vec_push(searched, binding);
+		searched->push(binding);
 	} else {
-		struct sp_vec *bindings = bindings_of(context);
+		Vec *bindings = bindings_of(context);
 
 		if (!bindings)
 			return NULL;
 
 		for (size_t i = 0; i < bindings->len; i++) {
-			struct standard_binding *item = static_cast<struct standard_binding*>(bindings->items[i]);
+			StandardBinding *item = static_cast<StandardBinding*>(bindings->items[i]);
 
 			binding = active_binding(self, context,
 						 spv_dict_of("standard_id",
@@ -1302,17 +1301,17 @@ struct tool_handler_result *standard_tool_service_search(struct standard_tool_se
 			if (!binding)
 				return NULL;
 
-			sp_vec_push(searched, binding);
+			searched->push(binding);
 		}
 	}
 
-	binding = static_cast<struct standard_binding*>(searched->items[0]);
+	binding = static_cast<StandardBinding*>(searched->items[0]);
 	raw_query = spv_get(arguments, "query");
 	query = spv_truthy(raw_query) ? text_of(raw_query) : "";
 	section = spv_get(arguments, "section");
 
 	if (!*sp_strip(query))
-		return static_cast<struct tool_handler_result*>(standard_tool_refusal_raise(
+		return static_cast<ToolHandlerResult*>(standard_tool_refusal_raise(
 			STANDARD_TOOLS_INVALID_QUERY, "query must be non-empty text",
 			spv_dict_of("how", spv_str("call standard.search again with the wording "
 						   "to look for; a query that matches nothing "
@@ -1327,7 +1326,7 @@ struct tool_handler_result *standard_tool_service_search(struct standard_tool_se
 
 		sp_err_clear();
 
-		return static_cast<struct tool_handler_result*>(standard_tool_refusal_raise(
+		return static_cast<ToolHandlerResult*>(standard_tool_refusal_raise(
 			STANDARD_TOOLS_INVALID_QUERY, "limit must be a whole number",
 			spv_dict_of("how", spv_str("omit limit to take the default, or pass an "
 						   "integer"), NULL)));
@@ -1336,12 +1335,12 @@ struct tool_handler_result *standard_tool_service_search(struct standard_tool_se
 	retrieval_fingerprint = retrieval_identity(binding);
 
 	for (size_t i = 0; i < searched->len; i++) {
-		const char *mode = search_mode(self, static_cast<const struct standard_binding*>(searched->items[i]));
+		const char *mode = search_mode(self, static_cast<const StandardBinding*>(searched->items[i]));
 
 		if (!mode)
 			return NULL;
 
-		sp_strv_push(modes, mode);
+		modes->push(mode);
 	}
 
 	/* The turn's cache is keyed by text: the call and its retrieval identities. */
@@ -1349,7 +1348,7 @@ struct tool_handler_result *standard_tool_service_search(struct standard_tool_se
 	list = spv_list();
 
 	for (size_t i = 0; i < searched->len; i++)
-		spv_append(list, spv_list_of(2, spv_str(retrieval_identity(static_cast<const struct standard_binding*>(searched->items[i]))),
+		spv_append(list, spv_list_of(2, spv_str(retrieval_identity(static_cast<const StandardBinding*>(searched->items[i]))),
 					     spv_str(modes->items[i])));
 
 	key = spv_list_of(5, spv_str("standard.search"), list, spv_str(query),
@@ -1360,13 +1359,13 @@ struct tool_handler_result *standard_tool_service_search(struct standard_tool_se
 		return NULL;
 
 	if (context->cache && spv_has(context->cache, key_text))
-		return static_cast<struct tool_handler_result*>(spv_as_ptr(spv_get(context->cache, key_text)));
+		return static_cast<ToolHandlerResult*>(spv_as_ptr(spv_get(context->cache, key_text)));
 
-	responses = sp_vec_new();
-	rankings = sp_vec_new();
+	responses = Vec::create();
+	rankings = Vec::create();
 
 	for (size_t i = 0; i < searched->len; i++) {
-		struct standard_binding *item = static_cast<struct standard_binding*>(searched->items[i]);
+		StandardBinding *item = static_cast<StandardBinding*>(searched->items[i]);
 		struct standard_retrieval_search_opts opts = {
 			.section = section ? text_of(section) : NULL,
 			.limit = spv_int(limit),
@@ -1385,31 +1384,31 @@ struct tool_handler_result *standard_tool_service_search(struct standard_tool_se
 			message = sp_err_msg();
 			sp_err_clear();
 
-			return static_cast<struct tool_handler_result*>(standard_tool_refusal_raise(
+			return static_cast<ToolHandlerResult*>(standard_tool_refusal_raise(
 				STANDARD_TOOLS_INVALID_QUERY, message,
 				spv_dict_of("how", spv_str("reword the query, or omit limit to "
 							   "take the default"), NULL)));
 		}
 
-		sp_vec_push(responses, response);
-		sp_vec_push(rankings, response->results);
+		responses->push(response);
+		rankings->push(response->results);
 	}
 
-	response = static_cast<struct standard_search_response*>(responses->items[0]);
+	response = static_cast<StandardSearchResponse*>(responses->items[0]);
 	results = interleave(rankings, limit);
 	list = spv_list();
 	ids = spv_list();
 	expanded = spv_list();
 
 	for (size_t i = 0; i < results->len; i++) {
-		struct standard_search_result *item = static_cast<struct standard_search_result*>(results->items[i]);
+		StandardSearchResult *item = static_cast<StandardSearchResult*>(results->items[i]);
 
-		spv_append(list, standard_search_result_to_val(item));
+		spv_append(list, item->to_val());
 		spv_append(ids, spv_str(item->source_id));
 	}
 
 	for (size_t i = 0; i < responses->len; i++) {
-		struct standard_search_response *item = static_cast<struct standard_search_response*>(responses->items[i]);
+		StandardSearchResponse *item = static_cast<StandardSearchResponse*>(responses->items[i]);
 
 		lexical += item->lexical_candidate_count;
 		vector += item->vector_candidate_count;
@@ -1432,7 +1431,7 @@ struct tool_handler_result *standard_tool_service_search(struct standard_tool_se
 		sp_val *names = spv_list();
 
 		for (size_t i = 0; i < searched->len; i++) {
-			struct standard_binding *item = static_cast<struct standard_binding*>(searched->items[i]);
+			StandardBinding *item = static_cast<StandardBinding*>(searched->items[i]);
 
 			spv_append(names, spv_str(sp_fmt("%s %s", item->standard_id,
 							 item->revision)));
@@ -1446,7 +1445,7 @@ struct tool_handler_result *standard_tool_service_search(struct standard_tool_se
 	if (!text)
 		return NULL;
 
-	result = tool_handler_result_new(text);
+	result = ToolHandlerResult::create(text);
 	result->metadata = spv_dict_of(
 		"standard_event", spv_str("standard_search_completed"),
 		"standard_binding", spv_get(payload, "binding"),
@@ -1487,13 +1486,13 @@ struct tool_handler_result *standard_tool_service_search(struct standard_tool_se
  *            longer matches the store.
  */
 
-struct tool_handler_result *standard_tool_service_fetch(struct standard_tool_service *self,
-							struct tool_execution_context *context,
-							const sp_val *arguments)
+ToolHandlerResult *StandardToolService::fetch(StandardToolService *self,
+						       ToolExecutionContext *context,
+						       const sp_val *arguments)
 {
 	const char *source_id = source_id_of(arguments);
-	struct standard_binding *binding;
-	struct tool_handler_result *result;
+	StandardBinding *binding;
+	ToolHandlerResult *result;
 	sp_val *fetched, *metadata_binding;
 	bool include_parent = true;
 	int64_t offset = 0;
@@ -1514,7 +1513,7 @@ struct tool_handler_result *standard_tool_service_fetch(struct standard_tool_ser
 
 		sp_err_clear();
 
-		return static_cast<struct tool_handler_result*>(standard_tool_refusal_raise(
+		return static_cast<ToolHandlerResult*>(standard_tool_refusal_raise(
 			STANDARD_TOOLS_INVALID_SOURCE_ID,
 			"text_offset must be a non-negative integer",
 			spv_dict_of("how", spv_str("call again without text_offset, or with the "
@@ -1527,7 +1526,7 @@ struct tool_handler_result *standard_tool_service_fetch(struct standard_tool_ser
 	if (spv_has(arguments, "include_parent"))
 		include_parent = spv_truthy(spv_get(arguments, "include_parent"));
 
-	fetched = standard_retrieval_fetch(self->retrieval, binding->standard_id,
+	fetched = self->retrieval->fetch(binding->standard_id,
 					   binding->revision, source_id, include_parent, 1);
 
 	if (!fetched) {
@@ -1538,7 +1537,7 @@ struct tool_handler_result *standard_tool_service_fetch(struct standard_tool_ser
 
 		sp_err_clear();
 
-		return static_cast<struct tool_handler_result*>(standard_tool_refusal_raise(
+		return static_cast<ToolHandlerResult*>(standard_tool_refusal_raise(
 			STANDARD_TOOLS_SOURCE_NOT_FOUND,
 			"no canonical source unit has that id in this revision", source_recovery()));
 	}
@@ -1568,7 +1567,7 @@ struct tool_handler_result *standard_tool_service_fetch(struct standard_tool_ser
 		"corpus_manifest_sha256", spv_str(binding->corpus_manifest_sha256),
 		"index_fingerprint", spv_str(binding->index_fingerprint),
 		"retrieval_fingerprint", spv_str(retrieval_identity(binding)), NULL);
-	result = tool_handler_result_new(text);
+	result = ToolHandlerResult::create(text);
 	result->model_text = model_text;
 	result->metadata = spv_dict_of(
 		"standard_event", spv_str("standard_source_fetched"),
@@ -1598,14 +1597,14 @@ struct tool_handler_result *standard_tool_service_fetch(struct standard_tool_ser
  *            longer matches the store.
  */
 
-struct tool_handler_result *standard_tool_service_cite(struct standard_tool_service *self,
-						       struct tool_execution_context *context,
-						       const sp_val *arguments)
+ToolHandlerResult *StandardToolService::cite(StandardToolService *self,
+						      ToolExecutionContext *context,
+						      const sp_val *arguments)
 {
 	const char *source_id = source_id_of(arguments);
-	struct standard_binding *binding;
-	struct standard_citation *citation;
-	struct tool_handler_result *result;
+	StandardBinding *binding;
+	StandardCitation *citation;
+	ToolHandlerResult *result;
 	char *text;
 
 	if (!source_id)
@@ -1624,7 +1623,7 @@ struct tool_handler_result *standard_tool_service_cite(struct standard_tool_serv
 	if (require_owned(context, source_id) < 0)
 		return NULL;
 
-	citation = standard_retrieval_cite(self->retrieval, binding->standard_id,
+	citation = self->retrieval->cite(binding->standard_id,
 					   binding->revision, source_id);
 
 	if (!citation) {
@@ -1633,20 +1632,20 @@ struct tool_handler_result *standard_tool_service_cite(struct standard_tool_serv
 
 		sp_err_clear();
 
-		return static_cast<struct tool_handler_result*>(standard_tool_refusal_raise(
+		return static_cast<ToolHandlerResult*>(standard_tool_refusal_raise(
 			STANDARD_TOOLS_SOURCE_NOT_FOUND,
 			"no canonical source unit has that id in this revision", source_recovery()));
 	}
 
-	text = dump(standard_citation_to_val(citation));
+	text = dump(citation->to_val());
 
 	if (!text)
 		return NULL;
 
-	result = tool_handler_result_new(text);
+	result = ToolHandlerResult::create(text);
 	result->metadata = spv_dict_of(
 		"standard_source_ids", spv_list_of(1, spv_str(citation->source_id)),
-		"citation", standard_citation_to_val(citation), NULL);
+		"citation", citation->to_val(), NULL);
 
 	return result;
 }
@@ -1668,13 +1667,13 @@ struct tool_handler_result *standard_tool_service_cite(struct standard_tool_serv
  *            longer matches the store.
  */
 
-struct tool_handler_result *
-standard_tool_service_get_structure(struct standard_tool_service *self,
-				    struct tool_execution_context *context,
+ToolHandlerResult *
+standard_tool_service_get_structure(StandardToolService *self,
+				    ToolExecutionContext *context,
 				    const sp_val *arguments)
 {
-	struct standard_binding *binding = active_binding(self, context, arguments);
-	struct tool_handler_result *result;
+	StandardBinding *binding = active_binding(self, context, arguments);
+	ToolHandlerResult *result;
 	sp_val *definition_id, *candidate_id, *payload, *sources;
 	const char *event;
 	char *text;
@@ -1686,7 +1685,7 @@ standard_tool_service_get_structure(struct standard_tool_service *self,
 	candidate_id = spv_get(arguments, "source_candidate_id");
 
 	if (!definition_id && !candidate_id) {
-		payload = standard_structure_access_index(self->structures, binding->standard_id,
+		payload = self->structures->index(binding->standard_id,
 							  binding->revision);
 		event = "standard_structure_listed";
 		sources = spv_list();
@@ -1699,7 +1698,7 @@ standard_tool_service_get_structure(struct standard_tool_service *self,
 				spv_truthy(spv_get(arguments, "require_structurally_complete")),
 		};
 
-		payload = standard_structure_access_get(self->structures, binding->standard_id,
+		payload = self->structures->get(binding->standard_id,
 							binding->revision, &opts);
 		event = "standard_structure_fetched";
 		sources = payload ? spv_copy(spv_get(payload, "citation_source_ids")) : NULL;
@@ -1723,7 +1722,7 @@ standard_tool_service_get_structure(struct standard_tool_service *self,
 		if (!text)
 			return NULL;
 
-		result = tool_handler_result_new(text);
+		result = ToolHandlerResult::create(text);
 		result->metadata = spv_dict_of(
 			"standard_event", spv_str("standard_structure_refused"),
 			"structure_refusal", spv_copy(spv_get(refusal, "reason")),
@@ -1737,7 +1736,7 @@ standard_tool_service_get_structure(struct standard_tool_service *self,
 	if (!text)
 		return NULL;
 
-	result = tool_handler_result_new(text);
+	result = ToolHandlerResult::create(text);
 	result->metadata = spv_dict_of(
 		"standard_event", spv_str(event),
 		"standard_binding", spv_dict_of(
@@ -1754,9 +1753,9 @@ standard_tool_service_get_structure(struct standard_tool_service *self,
 /** One registered tool: the service and the handler it answers through. */
 
 struct answering {
-	struct standard_tool_service *service;
-	struct tool_handler_result *(*handler)(struct standard_tool_service *self,
-					       struct tool_execution_context *context,
+	StandardToolService *service;
+	ToolHandlerResult *(*handler)(StandardToolService *self,
+					       ToolExecutionContext *context,
 					       const sp_val *arguments);
 };
 
@@ -1773,11 +1772,11 @@ struct answering {
  * @return The result; NULL with a pending error other than a refusal.
  */
 
-static struct tool_handler_result *answer(void *ctx, struct tool_execution_context *context,
+static ToolHandlerResult *answer(void *ctx, ToolExecutionContext *context,
 					  const sp_val *arguments)
 {
 	struct answering *answering = static_cast<struct answering*>(ctx);
-	struct tool_handler_result *result;
+	ToolHandlerResult *result;
 
 	result = answering->handler(answering->service, context, arguments);
 
@@ -1806,36 +1805,34 @@ static struct tool_handler_result *answer(void *ctx, struct tool_execution_conte
  * result, and so that every source id a result shows is recorded as issued
  * during this turn.
  *
- * @param self      The service.
  * @param registry  Registry to add the tools to.
  * @return 0, or -1 with a pending error.
  * @exception ValueError when one of the tools is already registered.
  */
 
-int standard_tool_service_register(struct standard_tool_service *self,
-				   struct tool_registry *registry)
+int StandardToolService::register_(ToolRegistry *registry)
 {
-	struct sp_vec *specs = standard_tools_standard_tool_specs();
+	Vec *specs = standard_tools_standard_tool_specs();
 
 	if (!specs)
 		return -1;
 
 	for (size_t i = 0; i < specs->len; i++) {
-		struct tool_spec *spec = static_cast<struct tool_spec*>(specs->items[i]);
+		ToolSpec *spec = static_cast<ToolSpec*>(specs->items[i]);
 		struct answering *answering = SP_NEW(struct answering);
 
-		answering->service = self;
+		answering->service = this;
 
 		if (sp_streq(spec->name, "standard.search"))
-			answering->handler = standard_tool_service_search;
+			answering->handler = StandardToolService::search;
 		else if (sp_streq(spec->name, "standard.fetch"))
-			answering->handler = standard_tool_service_fetch;
+			answering->handler = StandardToolService::fetch;
 		else if (sp_streq(spec->name, "standard.cite"))
-			answering->handler = standard_tool_service_cite;
+			answering->handler = StandardToolService::cite;
 		else
 			answering->handler = standard_tool_service_get_structure;
 
-		if (tool_registry_register(registry, spec, answer, answering) < 0)
+		if (registry->register_(spec, answer, answering) < 0)
 			return -1;
 	}
 

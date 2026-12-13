@@ -94,37 +94,36 @@ static sp_val *str_val(const char *text)
  * @return A manifest with every field zero or NULL.
  */
 
-struct standard_structure_manifest *standard_structure_manifest_new(void)
+StandardStructureManifest *StandardStructureManifest::create()
 {
-	return SP_NEW(struct standard_structure_manifest);
+	return SP_NEW(StandardStructureManifest);
 }
 
 /**
  * @brief The manifest as it is stored.
  *
- * @param self  The manifest.
  * @return A dict with one entry per field, in declaration order.
  */
 
-sp_val *standard_structure_manifest_to_val(const struct standard_structure_manifest *self)
+sp_val *StandardStructureManifest::to_val() const
 {
 	return spv_dict_of(
-		"schema_version", spv_int(self->schema_version),
-		"standard_id", str_val(self->standard_id),
-		"revision", str_val(self->revision),
-		"corpus_fingerprint", str_val(self->corpus_fingerprint),
-		"layout_fingerprint", str_val(self->layout_fingerprint),
-		"extractor_version", str_val(self->extractor_version),
-		"structure_extractor_version", str_val(self->structure_extractor_version),
-		"table_count", spv_int(self->table_count),
-		"bitfield_count", spv_int(self->bitfield_count),
-		"continuation_count", spv_int(self->continuation_count),
-		"warning_count", spv_int(self->warning_count),
-		"auto_geometry_ok", spv_int(self->auto_geometry_ok),
-		"needs_review", spv_int(self->needs_review),
-		"rejected_geometry", spv_int(self->rejected_geometry),
-		"structure_fingerprint", str_val(self->structure_fingerprint),
-		"created_at", str_val(self->created_at),
+		"schema_version", spv_int(this->schema_version),
+		"standard_id", str_val(this->standard_id),
+		"revision", str_val(this->revision),
+		"corpus_fingerprint", str_val(this->corpus_fingerprint),
+		"layout_fingerprint", str_val(this->layout_fingerprint),
+		"extractor_version", str_val(this->extractor_version),
+		"structure_extractor_version", str_val(this->structure_extractor_version),
+		"table_count", spv_int(this->table_count),
+		"bitfield_count", spv_int(this->bitfield_count),
+		"continuation_count", spv_int(this->continuation_count),
+		"warning_count", spv_int(this->warning_count),
+		"auto_geometry_ok", spv_int(this->auto_geometry_ok),
+		"needs_review", spv_int(this->needs_review),
+		"rejected_geometry", spv_int(this->rejected_geometry),
+		"structure_fingerprint", str_val(this->structure_fingerprint),
+		"created_at", str_val(this->created_at),
 		NULL);
 }
 
@@ -136,7 +135,7 @@ sp_val *standard_structure_manifest_to_val(const struct standard_structure_manif
  * @exception StandardStructureError when raw is not a dict or lacks a field.
  */
 
-struct standard_structure_manifest *standard_structure_manifest_from_val(const sp_val *raw)
+StandardStructureManifest *StandardStructureManifest::from_val(const sp_val *raw)
 {
 	static const char *const fields[] = {
 		"schema_version", "standard_id", "revision", "corpus_fingerprint",
@@ -145,20 +144,20 @@ struct standard_structure_manifest *standard_structure_manifest_from_val(const s
 		"auto_geometry_ok", "needs_review", "rejected_geometry",
 		"structure_fingerprint", "created_at",
 	};
-	struct standard_structure_manifest *self;
+	StandardStructureManifest *self;
 	size_t i;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct standard_structure_manifest*>(sp_raise(&StandardStructureError, "malformed structure manifest: %s",
+		return static_cast<StandardStructureManifest*>(sp_raise(&StandardStructureError, "malformed structure manifest: %s",
 				subscript_error(raw)));
 
 	for (i = 0; i < SP_ARRAY_LEN(fields); i++) {
 		if (!spv_has(raw, fields[i]))
-			return static_cast<struct standard_structure_manifest*>(sp_raise(&StandardStructureError,
+			return static_cast<StandardStructureManifest*>(sp_raise(&StandardStructureError,
 					"malformed structure manifest: '%s'", fields[i]));
 	}
 
-	self = standard_structure_manifest_new();
+	self = StandardStructureManifest::create();
 	self->schema_version = spv_as_int(spv_get(raw, "schema_version"), 0);
 	self->standard_id = text_of(spv_get(raw, "standard_id"));
 	self->revision = text_of(spv_get(raw, "revision"));
@@ -193,12 +192,15 @@ struct standard_structure_manifest *standard_structure_manifest_from_val(const s
  * @return The manifest.
  */
 
-struct standard_structure_manifest *standard_structure_store_build_manifest(
-	const struct standard_structure_set *structures, const char *standard_id,
-	const char *revision, const char *corpus_fingerprint, const char *layout_fingerprint,
-	const char *extractor_version, const char *created_at)
+StandardStructureManifest *StandardStructureStore::build_manifest(const StandardStructureSet *structures,
+									   const char *standard_id,
+									   const char *revision,
+									   const char *corpus_fingerprint,
+									   const char *layout_fingerprint,
+									   const char *extractor_version,
+									   const char *created_at)
 {
-	struct standard_structure_manifest *manifest = standard_structure_manifest_new();
+	StandardStructureManifest *manifest = StandardStructureManifest::create();
 	size_t i;
 
 	/*
@@ -219,8 +221,8 @@ struct standard_structure_manifest *standard_structure_store_build_manifest(
 	manifest->continuation_count = (int64_t)structures->continuations->len;
 
 	for (i = 0; i < structures->tables->len; i++) {
-		const struct standard_table_candidate *table =
-			SP_VEC_AT(struct standard_table_candidate, structures->tables, i);
+		const StandardTableCandidate *table =
+			SP_VEC_AT(StandardTableCandidate, structures->tables, i);
 
 		manifest->warning_count += (int64_t)table->warnings->len;
 
@@ -250,9 +252,9 @@ struct standard_structure_manifest *standard_structure_store_build_manifest(
  * @return The structure store.
  */
 
-struct standard_structure_store *standard_structure_store_new(struct standard_store *store)
+StandardStructureStore *StandardStructureStore::create(StandardStore *store)
 {
-	struct standard_structure_store *self = SP_NEW(struct standard_structure_store);
+	StandardStructureStore *self = SP_NEW(StandardStructureStore);
 
 	self->store = store;
 
@@ -262,7 +264,6 @@ struct standard_structure_store *standard_structure_store_new(struct standard_st
 /**
  * @brief The structures directory of one revision.
  *
- * @param self         The structure store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param create       Create the directory, private to its owner, when absent.
@@ -271,13 +272,11 @@ struct standard_structure_store *standard_structure_store_new(struct standard_st
  * @exception StandardStoreError when the revision's path is invalid.
  */
 
-char *standard_structure_store_directory(struct standard_structure_store *self,
-					 const char *standard_id, const char *revision,
-					 bool create)
+char *StandardStructureStore::directory(const char *standard_id, const char *revision, bool create)
 {
 	char *base, *path, *resolved, *base_resolved;
 
-	base = standard_store_revision_dir(self->store, standard_id, revision, create);
+	base = StandardStoreRevision::dir(this->store, standard_id, revision, create);
 	if (!base)
 		return NULL;
 
@@ -323,7 +322,7 @@ char *standard_structure_store_directory(struct standard_structure_store *self,
  * @exception OSError when the file cannot be written.
  */
 
-int standard_structure_store_atomic_write(const char *path, const uint8_t *content, size_t len)
+int StandardStructureStore::atomic_write(const char *path, const uint8_t *content, size_t len)
 {
 	char *parent = sp_path_parent(path);
 	char *temporary = NULL;
@@ -396,7 +395,7 @@ static int write_canonical(const char *directory, const char *name, const sp_val
 
 	SP_PROPAGATE(-1);
 
-	return standard_structure_store_atomic_write(sp_path_join(directory, name, NULL),
+	return StandardStructureStore::atomic_write(sp_path_join(directory, name, NULL),
 						     content.data, content.len);
 }
 
@@ -407,7 +406,6 @@ static int write_canonical(const char *directory, const char *name, const sp_val
  * are well formed, the manifest describes these structures, and they were
  * derived from the corpus now active.
  *
- * @param self        The structure store.
  * @param manifest    Manifest of the set.
  * @param structures  The structure set.
  * @return The directory written to; NULL with a pending error on failure.
@@ -415,9 +413,8 @@ static int write_canonical(const char *directory, const char *name, const sp_val
  * @exception StandardStoreError when the active corpus fails its check.
  */
 
-char *standard_structure_store_save(struct standard_structure_store *self,
-				    const struct standard_structure_manifest *manifest,
-				    const struct standard_structure_set *structures)
+char *StandardStructureStore::save(const StandardStructureManifest *manifest,
+				   const StandardStructureSet *structures)
 {
 	const char *values[] = {
 		manifest->corpus_fingerprint, manifest->layout_fingerprint,
@@ -426,12 +423,12 @@ char *standard_structure_store_save(struct standard_structure_store *self,
 	static const char *const names[] = {
 		"corpus fingerprint", "layout fingerprint", "structure fingerprint",
 	};
-	struct standard_ingestion_manifest *active;
+	StandardIngestionManifest *active;
 	char *fingerprint, *directory;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(values); i++) {
-		if (!values[i] || !sp_re_fullmatch_p(SHA256, 0, values[i]))
+		if (!values[i] || !Re::fullmatch_p(SHA256, 0, values[i]))
 			return static_cast<char*>(sp_raise(&StandardStructureError,
 					"%s must be a lowercase SHA-256", names[i]));
 	}
@@ -444,7 +441,7 @@ char *standard_structure_store_save(struct standard_structure_store *self,
 		return static_cast<char*>(sp_raise(&StandardStructureError,
 				"manifest does not describe these structures"));
 
-	active = standard_store_verify_corpus(self->store, manifest->standard_id,
+	active = this->store->verify_corpus(manifest->standard_id,
 					      manifest->revision, false);
 	if (!active)
 		return NULL;
@@ -453,19 +450,19 @@ char *standard_structure_store_save(struct standard_structure_store *self,
 		return static_cast<char*>(sp_raise(&StandardStructureError,
 				"structures were built against a different canonical corpus"));
 
-	directory = standard_structure_store_directory(self, manifest->standard_id,
+	directory = this->directory(manifest->standard_id,
 						       manifest->revision, true);
 	if (!directory)
 		return NULL;
 
 	if (write_canonical(directory, STANDARD_STRUCTURE_STORE_STRUCTURE_FILE,
-			    standard_structure_set_to_val(structures)) < 0)
+			    structures->to_val()) < 0)
 		return NULL;
 
 	/* The manifest is the commit marker and is always written last. */
 
 	if (write_canonical(directory, STANDARD_STRUCTURE_STORE_MANIFEST_FILE,
-			    standard_structure_manifest_to_val(manifest)) < 0)
+			    manifest->to_val()) < 0)
 		return NULL;
 
 	return directory;
@@ -474,7 +471,6 @@ char *standard_structure_store_save(struct standard_structure_store *self,
 /**
  * @brief Reads the manifest of a revision's structures.
  *
- * @param self         The structure store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @return The manifest; NULL with a pending error on failure.
@@ -483,26 +479,26 @@ char *standard_structure_store_save(struct standard_structure_store *self,
  *            symlink, unreadable or malformed.
  */
 
-struct standard_structure_manifest *standard_structure_store_load_manifest(
-	struct standard_structure_store *self, const char *standard_id, const char *revision)
+StandardStructureManifest *StandardStructureStore::load_manifest(const char *standard_id,
+									  const char *revision)
 {
 	char *directory, *path, *text;
 	sp_val *raw;
 
-	directory = standard_structure_store_directory(self, standard_id, revision, false);
+	directory = this->directory(standard_id, revision, false);
 	if (!directory)
 		return NULL;
 
 	path = sp_path_join(directory, STANDARD_STRUCTURE_STORE_MANIFEST_FILE, NULL);
 
 	if (sp_fs_is_link(path))
-		return static_cast<struct standard_structure_manifest*>(sp_raise(&StandardStructureError, "structure manifest uses a symlink"));
+		return static_cast<StandardStructureManifest*>(sp_raise(&StandardStructureError, "structure manifest uses a symlink"));
 
 	text = sp_fs_read_text(path);
 	if (!text) {
 		if (sp_err_is(&FileNotFoundError)) {
 			sp_err_clear();
-			return static_cast<struct standard_structure_manifest*>(sp_raise(&StandardStructureError,
+			return static_cast<StandardStructureManifest*>(sp_raise(&StandardStructureError,
 					"no structures for this revision"));
 		}
 
@@ -510,7 +506,7 @@ struct standard_structure_manifest *standard_structure_store_load_manifest(
 			char *message = sp_strdup(sp_err_msg());
 
 			sp_err_clear();
-			return static_cast<struct standard_structure_manifest*>(sp_raise(&StandardStructureError,
+			return static_cast<StandardStructureManifest*>(sp_raise(&StandardStructureError,
 					"structure manifest is unreadable: %s", message));
 		}
 
@@ -523,14 +519,14 @@ struct standard_structure_manifest *standard_structure_store_load_manifest(
 			char *message = sp_strdup(sp_err_msg());
 
 			sp_err_clear();
-			return static_cast<struct standard_structure_manifest*>(sp_raise(&StandardStructureError,
+			return static_cast<StandardStructureManifest*>(sp_raise(&StandardStructureError,
 					"structure manifest is unreadable: %s", message));
 		}
 
 		return NULL;
 	}
 
-	return standard_structure_manifest_from_val(raw);
+	return StandardStructureManifest::from_val(raw);
 }
 
 /**
@@ -583,7 +579,6 @@ static bool layout_matches(const sp_val *current, const char *pinned)
  * Both inputs are checked again, because either changing invalidates the
  * geometry: the corpus is what was read, the layout is how it was read.
  *
- * @param self         The structure store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param manifest     Receives the manifest; may be NULL.
@@ -595,21 +590,20 @@ static bool layout_matches(const sp_val *current, const char *pinned)
  * @exception StandardStoreError when the active corpus fails its check.
  */
 
-int standard_structure_store_load(struct standard_structure_store *self,
-				  const char *standard_id, const char *revision,
-				  struct standard_structure_manifest **manifest_out,
-				  sp_val **structures_out)
+int StandardStructureStore::load(const char *standard_id, const char *revision,
+				 StandardStructureManifest **manifest_out,
+				 sp_val **structures_out)
 {
-	struct standard_structure_manifest *manifest;
-	struct standard_ingestion_manifest *active;
+	StandardStructureManifest *manifest;
+	StandardIngestionManifest *active;
 	char *directory, *path, *revision_dir, *layout, *text;
 	sp_val *structures, *parsed, *current;
 
-	manifest = standard_structure_store_load_manifest(self, standard_id, revision);
+	manifest = this->load_manifest(standard_id, revision);
 	if (!manifest)
 		return -1;
 
-	directory = standard_structure_store_directory(self, standard_id, revision, false);
+	directory = this->directory(standard_id, revision, false);
 	if (!directory)
 		return -1;
 
@@ -626,7 +620,7 @@ int standard_structure_store_load(struct standard_structure_store *self,
 	 * geometry: the corpus is what was read, the layout is how it was read.
 	 */
 
-	active = standard_store_verify_corpus(self->store, standard_id, revision, false);
+	active = this->store->verify_corpus(standard_id, revision, false);
 	if (!active)
 		return -1;
 
@@ -634,7 +628,7 @@ int standard_structure_store_load(struct standard_structure_store *self,
 		return SP_RAISE_INT(&StandardStructureError,
 				    "structures are stale: the canonical corpus has changed");
 
-	revision_dir = standard_store_revision_dir(self->store, standard_id, revision, false);
+	revision_dir = StandardStoreRevision::dir(this->store, standard_id, revision, false);
 	if (!revision_dir)
 		return -1;
 
@@ -680,22 +674,20 @@ int standard_structure_store_load(struct standard_structure_store *self,
  *
  * A full load is the only honest test: every staleness check lives there.
  *
- * @param self         The structure store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @return "READY", or "UNAVAILABLE (" the reason ")"; NULL with a pending
  *         error when the load fails in a way that is not a refusal.
  */
 
-char *standard_structure_store_state(struct standard_structure_store *self,
-				     const char *standard_id, const char *revision)
+char *StandardStructureStore::state(const char *standard_id, const char *revision)
 {
 	/*
 	 * A full load is the only honest test: every staleness check lives
 	 * there, and a cheaper probe would report READY on stale geometry.
 	 */
 
-	if (standard_structure_store_load(self, standard_id, revision, NULL, NULL) < 0) {
+	if (this->load(standard_id, revision, NULL, NULL) < 0) {
 		if (sp_err_is(&StandardStructureError) || sp_err_is(&StandardStoreError) ||
 		    sp_err_is(&FileNotFoundError)) {
 			char *reason = sp_fmt("UNAVAILABLE (%s)", sp_err_msg());

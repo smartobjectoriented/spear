@@ -16,10 +16,10 @@
 /**
  * @brief Shape and family pairings kept for the complement behaviour.
  *
- * @return Vector of struct sp_strv *, each holding a shape name then a family key; shared.
+ * @return Vector of Strv *, each holding a shape name then a family key; shared.
  */
 
-struct sp_vec *heldout_complement_only(void);
+Vec *heldout_complement_only(void);
 
 /**
  * @brief Families kept for the pressure behaviour.
@@ -27,7 +27,7 @@ struct sp_vec *heldout_complement_only(void);
  * @return Family keys, in order; shared.
  */
 
-struct sp_strv *heldout_pressure_only(void);
+Strv *heldout_pressure_only(void);
 
 /**
  * @brief Families kept for the absence behaviour.
@@ -35,41 +35,41 @@ struct sp_strv *heldout_pressure_only(void);
  * @return Family keys, in order; shared.
  */
 
-struct sp_strv *heldout_absence_only(void);
+Strv *heldout_absence_only(void);
 
 /**
  * @brief Shape and family pairings of the controls.
  *
  * They measure whether an adapter starts refusing what it can read.
  *
- * @return Vector of struct sp_strv *, each holding a shape name then a family key; shared.
+ * @return Vector of Strv *, each holding a shape name then a family key; shared.
  */
 
-struct sp_vec *heldout_supported_only(void);
+Vec *heldout_supported_only(void);
 
 /**
  * @brief Builds the scenarios the base model fails, reproducibly, on a clean tool path.
  *
- * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ * @return Vector of Scenario *; NULL with a pending error when a builder failed.
  */
 
-struct sp_vec *heldout_discipline(void);
+Vec *heldout_discipline(void);
 
 /**
  * @brief Builds the supported controls.
  *
- * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ * @return Vector of Scenario *; NULL with a pending error when a builder failed.
  */
 
-struct sp_vec *heldout_controls(void);
+Vec *heldout_controls(void);
 
 /**
  * @brief The whole held-out set, discipline scenarios then controls.
  *
- * @return Vector of struct scenario *, built once and shared; NULL with a pending
+ * @return Vector of Scenario *, built once and shared; NULL with a pending
  *         error when a builder failed.
  */
 
-struct sp_vec *heldout_heldout(void);
+Vec *heldout_heldout(void);
 
 #endif

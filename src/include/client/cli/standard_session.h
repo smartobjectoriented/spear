@@ -8,8 +8,8 @@
 
 #include <common/sp.h>
 
-struct requirement_set;
-struct standard_binding;
+class RequirementSet;
+class StandardBinding;
 
 /**
  * @brief Tells whether any turn of this session has engaged the bound standard.
@@ -58,7 +58,7 @@ void standard_session_set_standard_read_context(const char *text);
  * @return The section identifiers, in sorted order; empty at the start.
  */
 
-const struct sp_strv *standard_session_standard_prior_clauses(void);
+const Strv *standard_session_standard_prior_clauses(void);
 
 /**
  * @brief Sets the clauses the previous turn retrieved.
@@ -66,7 +66,7 @@ const struct sp_strv *standard_session_standard_prior_clauses(void);
  * @param clauses  The section identifiers; NULL for none.
  */
 
-void standard_session_set_standard_prior_clauses(const struct sp_strv *clauses);
+void standard_session_set_standard_prior_clauses(const Strv *clauses);
 
 /**
  * @brief Gives what the previous turn concluded.
@@ -96,7 +96,7 @@ void standard_session_set_standard_prior_answer(const char *answer);
  * @return The set; a new empty one at the start.
  */
 
-struct requirement_set *standard_session_standard_prior_requirements(void);
+RequirementSet *standard_session_standard_prior_requirements(void);
 
 /**
  * @brief Sets what the previous turn established.
@@ -104,7 +104,7 @@ struct requirement_set *standard_session_standard_prior_requirements(void);
  * @param requirements  The set; NULL for a new empty one.
  */
 
-void standard_session_set_standard_prior_requirements(struct requirement_set *requirements);
+void standard_session_set_standard_prior_requirements(RequirementSet *requirements);
 
 /**
  * @brief Refuses a fetch that stands in for the bound standard.
@@ -154,7 +154,7 @@ bool standard_session_is_write_request_text(const char *question);
  * @return The answer.
  */
 
-bool standard_session_governs_this_corpus(const struct standard_binding *binding);
+bool standard_session_governs_this_corpus(const StandardBinding *binding);
 
 /**
  * @brief Tells whether the session's project is one the project declarations name.

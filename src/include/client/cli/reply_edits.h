@@ -8,9 +8,9 @@
 
 #include <common/sp.h>
 
-struct agent_context;
-struct agent_runtime;
-struct model_backend;
+class AgentContext;
+class AgentRuntime;
+class ModelBackend;
 
 /**
  * @brief Pattern of a fenced code block: its language, then its content.
@@ -93,10 +93,10 @@ char *reply_edits_extract_code_block(const char *text);
  *
  * A language absent from the table is not evidence of anything.
  *
- * @return A map of language to its file extensions (struct sp_set *).
+ * @return A map of language to its file extensions (Set *).
  */
 
-const struct sp_map *reply_edits_block_language_extensions(void);
+const Map *reply_edits_block_language_extensions(void);
 
 /**
  * @brief Extensions of the files that must compile.
@@ -104,7 +104,7 @@ const struct sp_map *reply_edits_block_language_extensions(void);
  * @return The extensions, dot included.
  */
 
-const struct sp_set *reply_edits_compiled_source_extensions(void);
+const Set *reply_edits_compiled_source_extensions(void);
 
 /**
  * @brief Tells whether a printed block could plausibly be the target file.
@@ -132,7 +132,7 @@ bool reply_edits_block_fits_target(const char *block, const char *language, cons
  * @return The file's path, or NULL when none is meant or found.
  */
 
-const char *reply_edits_guess_target_file(const char *user_input, const struct sp_strv *tool_log);
+const char *reply_edits_guess_target_file(const char *user_input, const Strv *tool_log);
 
 /**
  * @brief Recovers the tool calls a model server leaked as raw text.
@@ -168,7 +168,7 @@ char *reply_edits_parse_json_tool_calls(const char *text, sp_val **calls);
  *
  * @param backend        Model backend of the session; not consulted.
  * @param system_prompt  System prompt of the turn; not consulted.
- * @param conversation   Messages so far (struct conversation_message *); not modified.
+ * @param conversation   Messages so far (ConversationMessage *); not modified.
  * @param rel            Path of the file, relative to the project root.
  * @param full_block     The rewrite the model printed.
  * @param executed       The turn's tool cache, a dict.
@@ -179,11 +179,11 @@ char *reply_edits_parse_json_tool_calls(const char *text, sp_val **calls);
  * @return True when at least one targeted edit was applied.
  */
 
-bool reply_edits_try_surgical_edits(struct model_backend *backend, const char *system_prompt,
-				    const struct sp_vec *conversation, const char *rel,
+bool reply_edits_try_surgical_edits(ModelBackend *backend, const char *system_prompt,
+				    const Vec *conversation, const char *rel,
 				    const char *full_block, sp_val *executed,
-				    struct sp_strv *tool_log, const struct sp_vec *context_items,
-				    struct agent_context *agent_context,
-				    struct agent_runtime *runtime);
+				    Strv *tool_log, const Vec *context_items,
+				    AgentContext *agent_context,
+				    AgentRuntime *runtime);
 
 #endif

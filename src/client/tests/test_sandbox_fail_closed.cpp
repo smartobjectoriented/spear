@@ -22,7 +22,7 @@
 struct fixture {
 	char *dir;                   /**< Scratch directory holding everything. */
 	char *calls;                 /**< One line per stand-in run. */
-	struct workspace *workspace; /**< Primary root under dir. */
+	Workspace *workspace; /**< Primary root under dir. */
 };
 
 /**
@@ -77,7 +77,7 @@ static struct fixture fixture(void)
 	fx.calls = sp_path_div(fx.dir, "calls", NULL);
 	root = sp_path_div(fx.dir, "ws", NULL);
 	sp_fs_makedirs(root, 0755, true);
-	fx.workspace = workspace_from_path(root, false, NULL);
+	fx.workspace = Workspace::from_path(root, false, NULL);
 
 	return fx;
 }
@@ -90,7 +90,7 @@ static struct fixture fixture(void)
  * @return The sandbox.
  */
 
-static struct bubblewrap_sandbox *sandbox(const char *bwrap, struct systemd_scope_runner *runner)
+static BubblewrapSandbox *sandbox(const char *bwrap, SystemdScopeRunner *runner)
 {
 	struct bubblewrap_sandbox_opts opts = { 0 };
 
@@ -98,7 +98,7 @@ static struct bubblewrap_sandbox *sandbox(const char *bwrap, struct systemd_scop
 	opts.timeout_seconds = 10;
 	opts.scope_runner = runner;
 
-	return bubblewrap_sandbox_new(&opts);
+	return BubblewrapSandbox::create(&opts);
 }
 
 /**
@@ -111,17 +111,16 @@ static struct bubblewrap_sandbox *sandbox(const char *bwrap, struct systemd_scop
  * @return The result, never NULL.
  */
 
-static struct tool_result *run_closed(struct bubblewrap_sandbox *sb, const struct fixture *fx,
-				      const struct execution_profile *profile,
+static ToolResult *run_closed(BubblewrapSandbox *sb, const struct fixture *fx,
+				      const ExecutionProfile *profile,
 				      const struct bubblewrap_sandbox_run_opts *opts)
 {
-	struct tool_result *result = bubblewrap_sandbox_run(
-		sb, fx->workspace, sp_strv_of("/bin/true", NULL), profile, NETWORK_BACKEND_CLOSED,
+	ToolResult *result = sb->run(fx->workspace, Strv::of("/bin/true", NULL), profile, NETWORK_BACKEND_CLOSED,
 		opts);
 
 	SP_EXPECT(result != NULL);
 
-	return result ? result : tool_result_new("error", sp_err_msg());
+	return result ? result : ToolResult::create("error", sp_err_msg());
 }
 
 /**
@@ -131,16 +130,16 @@ static struct tool_result *run_closed(struct bubblewrap_sandbox *sb, const struc
  * @return The profile.
  */
 
-static struct execution_profile *profile_with(int capability)
+static ExecutionProfile *profile_with(int capability)
 {
-	struct sp_set *caps = sp_set_of(
+	Set *caps = Set::of(
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_FILESYSTEM_READ),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE), NULL);
 
 	if (capability >= 0)
-		sp_set_add(caps, tool_primitives_capability_str(static_cast<tool_primitives_capability>(capability)));
+		Set::add(caps, tool_primitives_capability_str(static_cast<tool_primitives_capability>(capability)));
 
-	return execution_profile_new(caps, true, true, false);
+	return ExecutionProfile::create(caps, true, true, false);
 }
 
 /**
@@ -153,8 +152,8 @@ static struct execution_profile *profile_with(int capability)
 static void test_control_runs(void)
 {
 	struct fixture fx = fixture();
-	struct bubblewrap_sandbox *sb = sandbox(stand_in(&fx, "bwrap", "", 0755), NULL);
-	struct tool_result *result = run_closed(sb, &fx, NULL, NULL);
+	BubblewrapSandbox *sb = sandbox(stand_in(&fx, "bwrap", "", 0755), NULL);
+	ToolResult *result = run_closed(sb, &fx, NULL, NULL);
 
 	SP_EXPECT_STR(result->status, "ok");
 	SP_EXPECT_STR(calls(&fx), "bwrap\n");
@@ -169,8 +168,8 @@ static void test_bwrap_unavailable(void)
 {
 	struct fixture fx = fixture();
 	char *bwrap = sp_path_div(fx.dir, "bin", "bwrap", NULL);
-	struct bubblewrap_sandbox *sb = sandbox(bwrap, NULL);
-	struct tool_result *result = run_closed(sb, &fx, NULL, NULL);
+	BubblewrapSandbox *sb = sandbox(bwrap, NULL);
+	ToolResult *result = run_closed(sb, &fx, NULL, NULL);
 
 	SP_EXPECT_STR(result->status, "failed");
 	SP_EXPECT_STR(result->summary, "bubblewrap sandbox unavailable: bwrap is absent");
@@ -179,7 +178,7 @@ static void test_bwrap_unavailable(void)
 	/* Terminal: a later check does not try again, even once bwrap appears. */
 
 	stand_in(&fx, "bwrap", "", 0755);
-	result = bubblewrap_sandbox_ensure_available(sb, fx.workspace);
+	result = sb->ensure_available(fx.workspace);
 	SP_EXPECT_STR(result->status, "failed");
 	SP_EXPECT_STR(result->summary, "bubblewrap sandbox unavailable");
 	SP_EXPECT_STR(calls(&fx), "");
@@ -199,14 +198,14 @@ static void test_bwrap_unavailable(void)
 static void test_preflight_refused(void)
 {
 	struct fixture fx = fixture();
-	struct bubblewrap_sandbox *sb = sandbox(stand_in(&fx, "bwrap", "exit 1", 0755), NULL);
-	struct tool_result *result = bubblewrap_sandbox_ensure_available(sb, fx.workspace);
+	BubblewrapSandbox *sb = sandbox(stand_in(&fx, "bwrap", "exit 1", 0755), NULL);
+	ToolResult *result = sb->ensure_available(fx.workspace);
 
 	SP_EXPECT_STR(result->status, "failed");
 	SP_EXPECT_STR(result->summary, "bubblewrap sandbox refused by kernel or runtime");
 	SP_EXPECT_INT(sb->availability, SANDBOX_AVAILABILITY_REFUSED);
 
-	result = bubblewrap_sandbox_ensure_available(sb, fx.workspace);
+	result = sb->ensure_available(fx.workspace);
 	SP_EXPECT_STR(result->summary, "bubblewrap sandbox unavailable");
 	SP_EXPECT_STR(calls(&fx), "bwrap\n");
 	sp_fs_rmtree(fx.dir, true);
@@ -219,11 +218,11 @@ static void test_preflight_refused(void)
 static void test_prlimit_unavailable(void)
 {
 	struct fixture fx = fixture();
-	struct bubblewrap_sandbox *sb = sandbox(stand_in(&fx, "bwrap", "", 0755), NULL);
+	BubblewrapSandbox *sb = sandbox(stand_in(&fx, "bwrap", "", 0755), NULL);
 	struct bubblewrap_sandbox_run_opts opts = { 0 };
-	struct tool_result *result;
+	ToolResult *result;
 
-	opts.resource_limits = resource_limits_new(NULL, NULL, spv_int(10), NULL);
+	opts.resource_limits = ResourceLimits::create(NULL, NULL, spv_int(10), NULL);
 	sb->prlimit_binary = sp_path_div(fx.dir, "bin", "prlimit", NULL);
 	result = run_closed(sb, &fx, NULL, &opts);
 	SP_EXPECT_STR(result->status, "failed");
@@ -245,14 +244,14 @@ static void test_prlimit_unavailable(void)
  * @param state    Expected availability of the runner.
  */
 
-static void expect_cgroup_refusal(struct fixture *fx, struct systemd_scope_runner *runner,
+static void expect_cgroup_refusal(struct fixture *fx, SystemdScopeRunner *runner,
 				  const char *summary, enum cgroup_availability state)
 {
-	struct bubblewrap_sandbox *sb = sandbox(stand_in(fx, "bwrap", "", 0755), runner);
+	BubblewrapSandbox *sb = sandbox(stand_in(fx, "bwrap", "", 0755), runner);
 	struct bubblewrap_sandbox_run_opts opts = { 0 };
-	struct tool_result *result;
+	ToolResult *result;
 
-	opts.cgroup_limits = cgroup_limits_new(spv_int(256 << 20), NULL, NULL, NULL);
+	opts.cgroup_limits = CgroupLimits::create(spv_int(256 << 20), NULL, NULL, NULL);
 	result = run_closed(sb, fx, NULL, &opts);
 	SP_EXPECT_STR(result->status, "failed");
 	SP_EXPECT_STR(result->summary, summary);
@@ -273,28 +272,28 @@ static void test_cgroup_unavailable(void)
 	ro.systemd_run_binary = sp_path_div(fx.dir, "bin", "systemd-run", NULL);
 	ro.systemctl_binary = stand_in(&fx, "systemctl", "", 0755);
 	ro.runtime_dir = runtime;
-	expect_cgroup_refusal(&fx, systemd_scope_runner_new(&ro),
+	expect_cgroup_refusal(&fx, SystemdScopeRunner::create(&ro),
 			      "resource control unavailable: systemd-run is absent",
 			      CGROUP_AVAILABILITY_SYSTEMD_RUN_ABSENT);
 
 	ro.systemd_run_binary = stand_in(&fx, "systemd-run", "", 0755);
 	ro.systemctl_binary = stand_in(&fx, "systemctl", "", 0644);
-	expect_cgroup_refusal(&fx, systemd_scope_runner_new(&ro),
+	expect_cgroup_refusal(&fx, SystemdScopeRunner::create(&ro),
 			      "resource control unavailable: systemctl is absent",
 			      CGROUP_AVAILABILITY_SYSTEMCTL_ABSENT);
 
 	ro.systemctl_binary = stand_in(&fx, "systemctl", "", 0755);
-	expect_cgroup_refusal(&fx, systemd_scope_runner_new(&ro),
+	expect_cgroup_refusal(&fx, SystemdScopeRunner::create(&ro),
 			      "resource control unavailable: XDG_RUNTIME_DIR is invalid",
 			      CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE);
 
 	sp_fs_makedirs(runtime, 0700, true);
-	expect_cgroup_refusal(&fx, systemd_scope_runner_new(&ro),
+	expect_cgroup_refusal(&fx, SystemdScopeRunner::create(&ro),
 			      "resource control unavailable: user bus is absent",
 			      CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE);
 
 	sp_fs_write_text(sp_path_div(runtime, "bus", NULL), "");
-	expect_cgroup_refusal(&fx, systemd_scope_runner_new(&ro),
+	expect_cgroup_refusal(&fx, SystemdScopeRunner::create(&ro),
 			      "resource control unavailable: user bus is not a socket",
 			      CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE);
 	sp_fs_rmtree(fx.dir, true);
@@ -308,16 +307,16 @@ static void test_cgroup_delegated(void)
 {
 	struct fixture fx = fixture();
 	struct systemd_scope_runner_opts ro = { 0 };
-	struct systemd_scope_runner *runner;
-	struct bubblewrap_sandbox *sb;
+	SystemdScopeRunner *runner;
+	BubblewrapSandbox *sb;
 	struct bubblewrap_sandbox_run_opts opts = { 0 };
-	struct tool_result *result;
+	ToolResult *result;
 
 	ro.systemd_run_binary = sp_path_div(fx.dir, "bin", "systemd-run", NULL);
 	ro.systemctl_binary = ro.systemd_run_binary;
-	runner = systemd_scope_runner_new(&ro);
+	runner = SystemdScopeRunner::create(&ro);
 	sb = sandbox(stand_in(&fx, "bwrap", "", 0755), runner);
-	opts.cgroup_limits = cgroup_limits_new(spv_int(256 << 20), NULL, NULL, NULL);
+	opts.cgroup_limits = CgroupLimits::create(spv_int(256 << 20), NULL, NULL, NULL);
 	setenv("SPEAR_RESOURCE_CONTROL", "delegated", 1);
 	result = run_closed(sb, &fx, NULL, &opts);
 	unsetenv("SPEAR_RESOURCE_CONTROL");
@@ -343,9 +342,9 @@ static void test_unimplemented_capabilities(void)
 		{ TOOL_PRIMITIVES_CAPABILITY_SECRETS, "secrets" },
 	};
 	struct fixture fx = fixture();
-	struct bubblewrap_sandbox *sb = sandbox(stand_in(&fx, "bwrap", "", 0755), NULL);
-	struct execution_profile *network;
-	struct tool_result *result;
+	BubblewrapSandbox *sb = sandbox(stand_in(&fx, "bwrap", "", 0755), NULL);
+	ExecutionProfile *network;
+	ToolResult *result;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
@@ -377,11 +376,10 @@ static void test_unimplemented_capabilities(void)
  * @param summary  Expected summary.
  */
 
-static void expect_network_refusal(struct bubblewrap_sandbox *sb, const struct fixture *fx,
-				   const struct execution_profile *profile, const char *summary)
+static void expect_network_refusal(BubblewrapSandbox *sb, const struct fixture *fx,
+				   const ExecutionProfile *profile, const char *summary)
 {
-	struct tool_result *result = bubblewrap_sandbox_run(
-		sb, fx->workspace, sp_strv_of("/bin/true", NULL), profile,
+	ToolResult *result = sb->run(fx->workspace, Strv::of("/bin/true", NULL), profile,
 		NETWORK_BACKEND_SLIRP4NETNS, NULL);
 
 	SP_EXPECT(result != NULL);
@@ -400,8 +398,8 @@ static void expect_network_refusal(struct bubblewrap_sandbox *sb, const struct f
 static void test_network_unavailable(void)
 {
 	struct fixture fx = fixture();
-	struct bubblewrap_sandbox *sb = sandbox(stand_in(&fx, "bwrap", "", 0755), NULL);
-	struct execution_profile *network = profile_with(TOOL_PRIMITIVES_CAPABILITY_NETWORK);
+	BubblewrapSandbox *sb = sandbox(stand_in(&fx, "bwrap", "", 0755), NULL);
+	ExecutionProfile *network = profile_with(TOOL_PRIMITIVES_CAPABILITY_NETWORK);
 	const char *pinned_help = "echo '  --netns-type=TYPE --userns-path=PATH'";
 
 	network->network = true;

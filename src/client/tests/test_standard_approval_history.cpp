@@ -12,15 +12,15 @@
  * @return The event.
  */
 
-static struct standard_approval_event *sample(void)
+static StandardApprovalEvent *sample(void)
 {
-	struct standard_approval_event *event = standard_approval_event_new();
+	StandardApprovalEvent *event = StandardApprovalEvent::create();
 
 	event->candidate_id = "bit-0123456789abcdef";
 	event->standard_id = "std";
 	event->revision = "r1";
 	event->verdict = "APPROVED";
-	event->span_roles = sp_strv_of("FIELD", "RESERVED", NULL);
+	event->span_roles = Strv::of("FIELD", "RESERVED", NULL);
 	event->reviewer = "alice";
 	event->approved_at = "2026-01-01T00:00:00+00:00";
 	event->structure_fingerprint = sp_repeat("a", 64);
@@ -38,14 +38,14 @@ static struct standard_approval_event *sample(void)
 
 static void test_sealed(void)
 {
-	struct standard_approval_event *sealed =
-		standard_approval_event_sealed(sample(), "2026-02-02T00:00:00+00:00");
+	StandardApprovalEvent *sealed =
+		sample()->sealed("2026-02-02T00:00:00+00:00");
 
 	SP_EXPECT_STR(sealed->event_id, "evt-3a116b66fc40f5a0");
 	SP_EXPECT_STR(sealed->recorded_at, "2026-02-02T00:00:00+00:00");
-	SP_EXPECT_STR(evidence_status_str(standard_approval_event_evidence_status(sealed)),
+	SP_EXPECT_STR(evidence_status_str(sealed->evidence_status()),
 		      "PREDATES_EVIDENCE_BINDING");
-	SP_EXPECT_STR(spv_get_str(standard_approval_event_to_val(sealed), "evidence_status"),
+	SP_EXPECT_STR(spv_get_str(sealed->to_val(), "evidence_status"),
 		      "PREDATES_EVIDENCE_BINDING");
 }
 
@@ -60,8 +60,7 @@ static void test_sealed(void)
 
 static const char *refusal(const char *key, sp_val *value, bool remove)
 {
-	sp_val *raw = standard_approval_event_to_val(
-		standard_approval_event_sealed(sample(), "2026-02-02T00:00:00+00:00"));
+	sp_val *raw = sample()->sealed("2026-02-02T00:00:00+00:00")->to_val();
 	const char *message = "";
 
 	if (remove)
@@ -69,7 +68,7 @@ static const char *refusal(const char *key, sp_val *value, bool remove)
 	else if (key)
 		spv_set(raw, key, value);
 
-	if (!standard_approval_event_from_val(raw)) {
+	if (!StandardApprovalEvent::from_val(raw)) {
 		SP_EXPECT(sp_err_is(&StandardApprovalHistoryError));
 		message = sp_strdup(sp_err_msg());
 		sp_err_clear();
@@ -84,7 +83,7 @@ static const char *refusal(const char *key, sp_val *value, bool remove)
 
 static void test_from_val(void)
 {
-	struct standard_approval_event *event;
+	StandardApprovalEvent *event;
 	sp_val *raw;
 
 	SP_EXPECT_STR(refusal("event_type", spv_str("NOPE"), false),
@@ -96,21 +95,20 @@ static void test_from_val(void)
 		      "malformed approval event: int() argument must be a string, a bytes-like "
 		      "object or a real number, not 'NoneType'");
 
-	SP_EXPECT(!standard_approval_event_from_val(spv_list()));
+	SP_EXPECT(!StandardApprovalEvent::from_val(spv_list()));
 	SP_EXPECT_STR(sp_err_msg(), "malformed approval event: list indices must be integers "
 		      "or slices, not str");
 	sp_err_clear();
 
-	SP_EXPECT(!standard_approval_event_from_val(NULL));
+	SP_EXPECT(!StandardApprovalEvent::from_val(NULL));
 	SP_EXPECT_STR(sp_err_msg(), "malformed approval event: 'NoneType' object is not "
 		      "subscriptable");
 	sp_err_clear();
 
-	raw = standard_approval_event_to_val(
-		standard_approval_event_sealed(sample(), "2026-02-02T00:00:00+00:00"));
+	raw = sample()->sealed("2026-02-02T00:00:00+00:00")->to_val();
 	spv_set_str(raw, "notes", "");
 	spv_set_str(raw, "approval_schema_version", "7");
-	event = standard_approval_event_from_val(raw);
+	event = StandardApprovalEvent::from_val(raw);
 	SP_EXPECT(event != NULL);
 	SP_EXPECT(event && event->notes == NULL);
 	SP_EXPECT_INT(event ? event->approval_schema_version : 0, 7);

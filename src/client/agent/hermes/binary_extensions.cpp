@@ -23,12 +23,12 @@
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *binary_extensions_binary_extensions(void)
+const Set *binary_extensions_binary_extensions(void)
 {
-	static struct sp_set *extensions;
+	static Set *extensions;
 
 	if (!extensions)
-		extensions = sp_set_of(
+		extensions = Set::of(
 			/* Images */
 			".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp", ".tiff", ".tif",
 			/* Videos */
@@ -77,7 +77,7 @@ bool binary_extensions_has_binary_extension(const char *path)
 	if (dot == -1)
 		return false;
 
-	return sp_set_has(binary_extensions_binary_extensions(), sp_lower(path + dot));
+	return Set::has(binary_extensions_binary_extensions(), sp_lower(path + dot));
 }
 
 /**
@@ -90,12 +90,12 @@ bool binary_extensions_has_binary_extension(const char *path)
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *binary_extensions_opaque_document_extensions(void)
+const Set *binary_extensions_opaque_document_extensions(void)
 {
-	static struct sp_set *extensions;
+	static Set *extensions;
 
 	if (!extensions)
-		extensions = sp_set_of(".doc", ".docx", ".docm",
+		extensions = Set::of(".doc", ".docx", ".docm",
 				       ".xls", ".xlsx", ".xlsm", ".xlsb",
 				       ".ppt", ".pps", ".pot", ".pptx", ".pptm", ".ppsx", ".ppsm",
 				       ".odt", ".ods", ".odp",
@@ -120,7 +120,7 @@ bool binary_extensions_has_opaque_document_extension(const char *path)
 	if (dot == -1)
 		return false;
 
-	return sp_set_has(binary_extensions_opaque_document_extensions(), sp_lower(path + dot));
+	return Set::has(binary_extensions_opaque_document_extensions(), sp_lower(path + dot));
 }
 
 /**

@@ -30,18 +30,18 @@ static void test_fingerprint(void)
 static void test_dataset(void)
 {
 	char *root = sp_fs_mkdtemp("test-preference-", NULL, NULL);
-	struct training_store *store = training_fixture_store(sp_path_div(root, "store", NULL));
-	struct preference_dataset_builder *builder;
-	struct preference_build_result *result;
-	struct decision_context_index *index;
+	TrainingStore *store = training_fixture_store(sp_path_div(root, "store", NULL));
+	PreferenceDatasetBuilder *builder;
+	PreferenceBuildResult *result;
+	DecisionContextIndex *index;
 	const char *directory = NULL;
 	sp_val *loaded;
 
 	SP_EXPECT(store != NULL);
-	builder = preference_dataset_builder_new(store, NULL, training_redaction_policy_new(NULL),
+	builder = PreferenceDatasetBuilder::create(store, NULL, TrainingRedactionPolicy::create(NULL),
 						 NULL);
 	SP_EXPECT(builder != NULL);
-	result = preference_dataset_builder_materialize(builder, sp_path_div(root, "out", NULL),
+	result = builder->materialize(sp_path_div(root, "out", NULL),
 							false, false, &directory);
 	SP_EXPECT(result != NULL);
 	SP_EXPECT_INT(result ? result->paired->len : 0, 1);
@@ -58,9 +58,9 @@ static void test_dataset(void)
 
 	/* The index loads back, its checksum verified. */
 
-	SP_EXPECT_INT(preference_dataset_builder_rebuild_index(builder), 0);
-	index = decision_context_index_new(store->root);
-	loaded = decision_context_index_load(index);
+	SP_EXPECT_INT(builder->rebuild_index(), 0);
+	index = DecisionContextIndex::create(store->root);
+	loaded = index->load();
 	SP_EXPECT(loaded && spv_len(spv_get(loaded, "contexts")) > 0);
 	sp_fs_rmtree(root, true);
 }
@@ -71,10 +71,10 @@ static void test_dataset(void)
 
 static void test_configuration(void)
 {
-	struct preference_configuration *config = preference_configuration_new();
+	PreferenceConfiguration *config = PreferenceConfiguration::create();
 
 	config->profile = "listwise";
-	SP_EXPECT_INT(preference_configuration_validate(config), -1);
+	SP_EXPECT_INT(config->validate(), -1);
 	SP_EXPECT_STR(sp_err_msg(), "unsupported preference profile: listwise");
 	sp_err_clear();
 }

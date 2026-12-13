@@ -26,7 +26,7 @@ static char *js(const sp_val *v)
  * @return The review.
  */
 
-static struct standard_review *sample_review(void)
+static StandardReview *sample_review(void)
 {
 	sp_val *document = sp_json_loads(
 		"{\"rows\": [{\"source_id\": \"u1\", \"page\": 3, \"candidate_section\": \"4.1\", "
@@ -37,7 +37,7 @@ static struct standard_review *sample_review(void)
 		"\"review_status\": \"FAIL\", \"reviewed_at\": \"t\", \"reviewed_by\": \"bob\"}, "
 		"{\"source_id\": \"u3\", \"reason\": \"heading\"}]}");
 
-	return standard_review_new(NULL, "S", "1", document, "/x/review.json", "ann");
+	return StandardReview::create(NULL, "S", "1", document, "/x/review.json", "ann");
 }
 
 /**
@@ -46,14 +46,14 @@ static struct standard_review *sample_review(void)
 
 static void test_constants(void)
 {
-	SP_EXPECT_STR(sp_join(",", standard_review_human_verdicts()),
+	SP_EXPECT_STR(sp_join(",", StandardReview::human_verdicts()),
 		      "PASS,ACCEPTABLE_WARNING,FAIL,NEEDS_FOLLOWUP");
-	SP_EXPECT_STR(sp_join(",", standard_review_blocking_verdicts()), "FAIL,NEEDS_FOLLOWUP");
+	SP_EXPECT_STR(sp_join(",", StandardReview::blocking_verdicts()), "FAIL,NEEDS_FOLLOWUP");
 	sp_env_set("SPEAR_OPERATOR", "  op  ");
-	SP_EXPECT_STR(standard_review_default_reviewer(), "op");
+	SP_EXPECT_STR(StandardReview::default_reviewer(), "op");
 	sp_env_set("SPEAR_OPERATOR", "  ");
 	sp_env_set("USER", "u1");
-	SP_EXPECT_STR(standard_review_default_reviewer(), "u1");
+	SP_EXPECT_STR(StandardReview::default_reviewer(), "u1");
 }
 
 /**
@@ -62,52 +62,52 @@ static void test_constants(void)
 
 static void test_review(void)
 {
-	struct standard_review *review = sample_review();
-	struct sp_vec *items = standard_review_items(review);
-	struct review_item *item;
+	StandardReview *review = sample_review();
+	Vec *items = review->items();
+	ReviewItem *item;
 
 	SP_EXPECT_INT(items->len, 3);
-	SP_EXPECT_STR(((struct review_item *)items->items[1])->source_id, "c2");
-	SP_EXPECT(!review_item_reviewed(static_cast<const struct review_item*>(items->items[0])));
-	SP_EXPECT(review_item_reviewed(static_cast<const struct review_item*>(items->items[1])));
-	SP_EXPECT_STR(js(standard_review_select(review, false, false, NULL)), "[0, 1, 2]");
-	SP_EXPECT_STR(js(standard_review_select(review, true, false, NULL)), "[0, 2]");
-	SP_EXPECT_STR(js(standard_review_select(review, false, true, NULL)), "[1]");
-	SP_EXPECT_STR(js(standard_review_select(review, false, false, "heading")), "[0, 2]");
-	SP_EXPECT_STR(sp_join(",", standard_review_strata(review)), "heading,table");
-	SP_EXPECT_INT(standard_review_resume_at(review, sp_json_loads("[1, 0, 2]")), 1);
-	SP_EXPECT_INT(standard_review_resume_at(review, sp_json_loads("[1]")), 0);
-	SP_EXPECT_STR(js(standard_review_summary(review)),
+	SP_EXPECT_STR(((ReviewItem *)items->items[1])->source_id, "c2");
+	SP_EXPECT(!(static_cast<const ReviewItem*>(items->items[0]))->reviewed());
+	SP_EXPECT((static_cast<const ReviewItem*>(items->items[1]))->reviewed());
+	SP_EXPECT_STR(js(review->select(false, false, NULL)), "[0, 1, 2]");
+	SP_EXPECT_STR(js(review->select(true, false, NULL)), "[0, 2]");
+	SP_EXPECT_STR(js(review->select(false, true, NULL)), "[1]");
+	SP_EXPECT_STR(js(review->select(false, false, "heading")), "[0, 2]");
+	SP_EXPECT_STR(sp_join(",", review->strata()), "heading,table");
+	SP_EXPECT_INT(review->resume_at(sp_json_loads("[1, 0, 2]")), 1);
+	SP_EXPECT_INT(review->resume_at(sp_json_loads("[1]")), 0);
+	SP_EXPECT_STR(js(review->summary()),
 		      "{\"ACCEPTABLE_WARNING\": 0, \"FAIL\": 1, \"NEEDS_FOLLOWUP\": 0, "
 		      "\"PASS\": 0, \"TOTAL\": 3, \"UNREVIEWED\": 2}");
-	SP_EXPECT(!standard_review_is_complete(review));
-	SP_EXPECT_STR(js(standard_review_blocking(review)), "{\"FAIL\": 1}");
-	SP_EXPECT_STR(standard_review_approval_state(review), "REVIEW_INCOMPLETE");
+	SP_EXPECT(!review->is_complete());
+	SP_EXPECT_STR(js(review->blocking()), "{\"FAIL\": 1}");
+	SP_EXPECT_STR(review->approval_state(), "REVIEW_INCOMPLETE");
 
-	item = standard_review_record(review, 0, "PASS");
+	item = review->record(0, "PASS");
 	SP_EXPECT_STR(item->automated_verdict, "PASS");
 	SP_EXPECT_STR(item->automated_note, "ok");
 	SP_EXPECT_STR(item->review_status, "PASS");
 	SP_EXPECT_STR(item->reviewed_by, "ann");
-	standard_review_record(review, 2, "NEEDS_FOLLOWUP");
-	SP_EXPECT_STR(js(standard_review_summary(review)),
+	review->record(2, "NEEDS_FOLLOWUP");
+	SP_EXPECT_STR(js(review->summary()),
 		      "{\"ACCEPTABLE_WARNING\": 0, \"FAIL\": 1, \"NEEDS_FOLLOWUP\": 1, "
 		      "\"PASS\": 1, \"TOTAL\": 3, \"UNREVIEWED\": 0}");
-	SP_EXPECT(standard_review_is_complete(review));
-	SP_EXPECT_STR(js(standard_review_blocking(review)),
+	SP_EXPECT(review->is_complete());
+	SP_EXPECT_STR(js(review->blocking()),
 		      "{\"FAIL\": 1, \"NEEDS_FOLLOWUP\": 1}");
-	SP_EXPECT_STR(standard_review_approval_state(review), "APPROVAL_BLOCKED");
-	standard_review_record(review, 1, "PASS");
-	standard_review_record(review, 2, "PASS");
-	SP_EXPECT_STR(standard_review_approval_state(review), "ELIGIBLE_FOR_APPROVAL");
+	SP_EXPECT_STR(review->approval_state(), "APPROVAL_BLOCKED");
+	review->record(1, "PASS");
+	review->record(2, "PASS");
+	SP_EXPECT_STR(review->approval_state(), "ELIGIBLE_FOR_APPROVAL");
 
-	item = standard_review_clear(review, 0);
+	item = review->clear(0);
 	SP_EXPECT_STR(item->review_status, "UNREVIEWED");
-	SP_EXPECT(!review_item_reviewed(item));
+	SP_EXPECT(!item->reviewed());
 	SP_EXPECT(item->human_verdict == NULL);
-	SP_EXPECT_STR(standard_review_approval_state(review), "REVIEW_INCOMPLETE");
+	SP_EXPECT_STR(review->approval_state(), "REVIEW_INCOMPLETE");
 
-	SP_EXPECT(standard_review_record(review, 0, "MAYBE") == NULL);
+	SP_EXPECT(review->record(0, "MAYBE") == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "unknown human verdict: MAYBE");
 	sp_err_clear();
 }
@@ -121,8 +121,8 @@ static void test_main_unavailable(void)
 	char *root = sp_fs_mkdtemp("standard-review-", NULL, NULL);
 	char *path = sp_path_join(root, "out.txt", NULL);
 	FILE *out = fopen(path, "w");
-	int rc = standard_review_main_io(
-		sp_strv_of("--standard", "X", "--revision", "1", "--root", root, NULL), NULL, out);
+	int rc = StandardReview::main_io(
+		Strv::of("--standard", "X", "--revision", "1", "--root", root, NULL), NULL, out);
 
 	fclose(out);
 	SP_EXPECT_INT(rc, 2);

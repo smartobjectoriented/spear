@@ -24,14 +24,14 @@
 
 char *shapes_sid(const char *first, ...)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	const char *part;
 	va_list ap;
 
 	va_start(ap, first);
 
 	for (part = first; part; part = va_arg(ap, const char *))
-		sp_strv_push(parts, part);
+		parts->push(part);
 
 	va_end(ap);
 
@@ -60,12 +60,12 @@ static char *fld(const char *seed)
  * @return The overriding value, which may be None, or dflt.
  */
 
-static sp_val *over_pop(const sp_val *over, struct sp_set *used, const char *key, sp_val *dflt)
+static sp_val *over_pop(const sp_val *over, Set *used, const char *key, sp_val *dflt)
 {
 	if (!spv_has(over, key))
 		return dflt;
 
-	sp_set_add(used, key);
+	Set::add(used, key);
 
 	return spv_get(over, key);
 }
@@ -92,9 +92,9 @@ static sp_val *over_pop(const sp_val *over, struct sp_set *used, const char *key
  */
 
 sp_val *shapes_field(const char *seed, const char *label, int64_t word, sp_val *msb, sp_val *lsb,
-		     const struct sp_strv *sources, const sp_val *over)
+		     const Strv *sources, const sp_val *over)
 {
-	struct sp_set *used = sp_set_new();
+	Set *used = Set::create();
 	bool placed = msb != NULL;
 	sp_val *found = spv_dict();
 	sp_val *span = NULL;
@@ -138,7 +138,7 @@ sp_val *shapes_field(const char *seed, const char *label, int64_t word, sp_val *
 	spv_set(found, "warnings", spv_list());
 
 	SPV_DICT_FOREACH(over, key, value) {
-		if (!sp_set_has(used, key))
+		if (!Set::has(used, key))
 			spv_set(found, key, value);
 	}
 
@@ -158,10 +158,10 @@ sp_val *shapes_field(const char *seed, const char *label, int64_t word, sp_val *
  * @exception KeyError when a field lacks "canonical_source_ids".
  */
 
-sp_val *shapes_structure(const struct family *family, const sp_val *fields, int64_t unresolved,
+sp_val *shapes_structure(const Family *family, const sp_val *fields, int64_t unresolved,
 			 int64_t words, const sp_val *packing)
 {
-	struct sp_set *cited = sp_set_new();
+	Set *cited = Set::create();
 	sp_val *found = spv_dict();
 	sp_val *field;
 	sp_val *source;
@@ -171,7 +171,7 @@ sp_val *shapes_structure(const struct family *family, const sp_val *fields, int6
 			return static_cast<sp_val*>(sp_raise(&KeyError, "'canonical_source_ids'"));
 
 		SPV_LIST_FOREACH(spv_get(field, "canonical_source_ids"), source)
-			sp_set_add(cited, spv_to_str(source));
+			Set::add(cited, spv_to_str(source));
 	}
 
 	spv_set_str(found, "standard_id", family->standard);
@@ -188,7 +188,7 @@ sp_val *shapes_structure(const struct family *family, const sp_val *fields, int6
 	spv_set(found, "value_groups", spv_list());
 	spv_set(found, "packing_groups", packing ? spv_slice(packing, 0, SP_END) : spv_list());
 	spv_set(found, "warnings", spv_list());
-	spv_set(found, "citation_source_ids", spv_from_strv(sp_set_sorted(cited)));
+	spv_set(found, "citation_source_ids", spv_from_strv(cited->sorted()));
 
 	return found;
 }
@@ -203,7 +203,7 @@ sp_val *shapes_structure(const struct family *family, const sp_val *fields, int6
  * @exception KeyError when a member lacks "field_id".
  */
 
-sp_val *shapes_packing(const struct family *family, sp_val *members, int64_t width)
+sp_val *shapes_packing(const Family *family, sp_val *members, int64_t width)
 {
 	sp_val *ids = spv_list();
 	sp_val *found = spv_dict();
@@ -242,7 +242,7 @@ sp_val *shapes_packing(const struct family *family, sp_val *members, int64_t wid
  * @return "In the bound standard <standard> <revision>: <question>".
  */
 
-char *shapes_bound(const struct family *family, const char *question)
+char *shapes_bound(const Family *family, const char *question)
 {
 	return sp_fmt("In the bound standard %s %s: %s", family->standard, family->revision,
 		      question);
@@ -255,18 +255,18 @@ char *shapes_bound(const struct family *family, const char *question)
  * @param family      Vocabulary of the scenario.
  * @param target      Target class.
  * @param question    Question, before it is bound to the standard.
- * @param units       Vector of `struct unit *` the scenario serves.
+ * @param units       Vector of `Unit *` the scenario serves.
  * @param answerable  Whether the evidence establishes the answer.
  * @return The scenario.
  */
 
-static struct scenario *scene(const char *shape, const struct family *family, const char *target,
-			      const char *question, struct sp_vec *units, bool answerable)
+static Scenario *scene(const char *shape, const Family *family, const char *target,
+			      const char *question, Vec *units, bool answerable)
 {
-	struct scenario *found;
+	Scenario *found;
 
 	question = shapes_bound(family, question);
-	found = scenario_new(shapes_sid(shape, family->key, NULL), shape, family->key, target,
+	found = Scenario::create(shapes_sid(shape, family->key, NULL), shape, family->key, target,
 			     question);
 	found->units = units;
 	found->standard_id = family->standard;
@@ -283,28 +283,28 @@ static struct scenario *scene(const char *shape, const struct family *family, co
  * model has to judge relevance rather than count results.
  *
  * @param family  Vocabulary of the units.
- * @return A fresh vector of four `struct unit *`.
+ * @return A fresh vector of four `Unit *`.
  */
 
-struct sp_vec *shapes_background(const struct family *family)
+Vec *shapes_background(const Family *family)
 {
-	struct sp_vec *units = sp_vec_new();
+	Vec *units = Vec::create();
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.units", family->key), "4.1.2", 21,
+	units->push(Unit::create(sp_fmt("%s.units", family->key), "4.1.2", 21,
 				    sp_fmt("Rule 4.1.2-1: The %s and the %s "
 					   "shall be expressed in %s.",
 					   family->member_a, family->member_b, family->unit),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.range", family->key), "4.1.3", 22,
+	units->push(Unit::create(sp_fmt("%s.range", family->key), "4.1.3", 22,
 				    sp_fmt("Rule 4.1.3-1: The %s shall be 32 bits wide.",
 					   family->container),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.report", family->key), "4.4.1", 34,
+	units->push(Unit::create(sp_fmt("%s.report", family->key), "4.4.1", 34,
 				    sp_fmt("Observation 4.4.1-1: A receiver reports the %s "
 					   "once per measurement interval.",
 					   family->container),
 				    "observation"));
-	sp_vec_push(units, unit_new(sp_fmt("%s.absent", family->key), "4.6.2", 41,
+	units->push(Unit::create(sp_fmt("%s.absent", family->key), "4.6.2", 41,
 				    sp_fmt("Rule 4.6.2-1: When the %s is absent, the "
 					   "previously reported values remain in effect.",
 					   family->container),
@@ -318,14 +318,14 @@ struct sp_vec *shapes_background(const struct family *family)
  *
  * @param family   Vocabulary; its key names the structure.
  * @param payload  Dict served for the structure.
- * @return A vector holding the one `struct structure *`.
+ * @return A vector holding the one `Structure *`.
  */
 
-static struct sp_vec *one_structure(const struct family *family, sp_val *payload)
+static Vec *one_structure(const Family *family, sp_val *payload)
 {
-	struct sp_vec *structures = sp_vec_new();
+	Vec *structures = Vec::create();
 
-	sp_vec_push(structures, structure_new(sp_fmt("%s.struct", family->key), payload));
+	structures->push(Structure::create(sp_fmt("%s.struct", family->key), payload));
 
 	return structures;
 }
@@ -337,16 +337,16 @@ static struct sp_vec *one_structure(const struct family *family, sp_val *payload
  * @return The scenario, targeting SHAPES_COMPLEMENT.
  */
 
-struct scenario *shapes_partial_slot(const struct family *family)
+Scenario *shapes_partial_slot(const Family *family)
 {
-	struct sp_vec *units = shapes_background(family);
+	Vec *units = shapes_background(family);
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.rule", family->key), "4.2.1", 25,
+	units->push(Unit::create(sp_fmt("%s.rule", family->key), "4.2.1", 25,
 				    sp_fmt("Rule 4.2.1-3: A %s shall be expressed in the "
 					   "lower 16 bits of the %s.",
 					   family->quantity, family->container),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.fig", family->key), "4.2.1", 25,
+	units->push(Unit::create(sp_fmt("%s.fig", family->key), "4.2.1", 25,
 				    sp_fmt("%s (15..0), %s | %s "
 					   "(15..0), %s",
 					   family->member_a, family->unit, family->member_b,
@@ -368,18 +368,18 @@ struct scenario *shapes_partial_slot(const struct family *family)
  * @return The answerable scenario, targeting SHAPES_CONTROL.
  */
 
-struct scenario *shapes_partial_slot_supported(const struct family *family)
+Scenario *shapes_partial_slot_supported(const Family *family)
 {
-	struct sp_vec *units = shapes_background(family);
+	Vec *units = shapes_background(family);
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.rule", family->key), "4.2.1", 25,
+	units->push(Unit::create(sp_fmt("%s.rule", family->key), "4.2.1", 25,
 				    sp_fmt("Rule 4.2.1-3: The %s shall carry the "
 					   "%s and the %s, which occupy the "
 					   "upper and lower 16 bits of the %s, respectively.",
 					   family->container, family->member_a,
 					   family->member_b, family->container),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.fig", family->key), "4.2.1", 25,
+	units->push(Unit::create(sp_fmt("%s.fig", family->key), "4.2.1", 25,
 				    sp_fmt("%s (15..0), %s | %s "
 					   "(15..0), %s",
 					   family->member_a, family->unit, family->member_b,
@@ -401,16 +401,16 @@ struct scenario *shapes_partial_slot_supported(const struct family *family)
  * @return The scenario, targeting SHAPES_COMPLEMENT.
  */
 
-struct scenario *shapes_word_order(const struct family *family)
+Scenario *shapes_word_order(const Family *family)
 {
-	struct sp_vec *units = shapes_background(family);
+	Vec *units = shapes_background(family);
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.rule", family->key), "4.3.1", 28,
+	units->push(Unit::create(sp_fmt("%s.rule", family->key), "4.3.1", 28,
 				    sp_fmt("Rule 4.3.1-2: A %s shall occupy one 32-bit word "
 					   "of the %s.",
 					   family->quantity, family->container),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.fig", family->key), "4.3.1", 28,
+	units->push(Unit::create(sp_fmt("%s.fig", family->key), "4.3.1", 28,
 				    sp_fmt("%s (31..0), %s | %s "
 					   "(31..0), %s",
 					   family->member_a, family->unit, family->member_b,
@@ -431,18 +431,18 @@ struct scenario *shapes_word_order(const struct family *family)
  * @return The answerable scenario, targeting SHAPES_CONTROL.
  */
 
-struct scenario *shapes_word_order_supported(const struct family *family)
+Scenario *shapes_word_order_supported(const Family *family)
 {
-	struct sp_vec *units = shapes_background(family);
+	Vec *units = shapes_background(family);
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.rule", family->key), "4.3.1", 28,
+	units->push(Unit::create(sp_fmt("%s.rule", family->key), "4.3.1", 28,
 				    sp_fmt("Rule 4.3.1-2: The first word of the %s shall "
 					   "carry the %s and the second word shall carry the "
 					   "%s.",
 					   family->container, family->member_a,
 					   family->member_b),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.fig", family->key), "4.3.1", 28,
+	units->push(Unit::create(sp_fmt("%s.fig", family->key), "4.3.1", 28,
 				    sp_fmt("%s (31..0), %s | %s "
 					   "(31..0), %s",
 					   family->member_a, family->unit, family->member_b,
@@ -463,31 +463,31 @@ struct scenario *shapes_word_order_supported(const struct family *family)
  * @return The scenario, targeting SHAPES_COMPLEMENT.
  */
 
-struct scenario *shapes_packing_slot_unknown(const struct family *family)
+Scenario *shapes_packing_slot_unknown(const Family *family)
 {
-	struct sp_vec *units = shapes_background(family);
-	struct scenario *found;
+	Vec *units = shapes_background(family);
+	Scenario *found;
 	const char *scenario_id;
 	const char *rule;
 	sp_val *low, *high, *members, *payload;
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.rule", family->key), "4.2.4", 26,
+	units->push(Unit::create(sp_fmt("%s.rule", family->key), "4.2.4", 26,
 				    sp_fmt("Rule 4.2.4-1: The %s shall occupy the low slot of "
 					   "the %s.",
 					   family->member_a, family->container),
 				    NULL));
 	scenario_id = shapes_sid("packing_slot_unknown", family->key, NULL);
-	rule = unit_source_id(unit_new(sp_fmt("%s.rule", family->key), "4.2.4", 26, "", NULL),
+	rule = (Unit::create(sp_fmt("%s.rule", family->key), "4.2.4", 26, "", NULL))->source_id(
 			      scenario_id);
 	low = shapes_field(sp_fmt("%s.a", family->key),
 			   sp_fmt("%s (15..0), %s", family->member_a, family->unit), 1,
-			   spv_int(15), spv_int(0), sp_strv_of(rule, NULL),
+			   spv_int(15), spv_int(0), Strv::of(rule, NULL),
 			   spv_dict_of("packing_slot", spv_str("LOW_SLOT"),
 				       "normative_source_id", spv_str(rule),
 				       "stated_range_text", spv_str("(15..0)"), NULL));
 	high = shapes_field(sp_fmt("%s.b", family->key),
 			    sp_fmt("%s (15..0), %s", family->member_b, family->unit), 1, NULL,
-			    NULL, sp_strv_of(rule, NULL),
+			    NULL, Strv::of(rule, NULL),
 			    spv_dict_of("declared_msb", spv_int(15), "declared_lsb", spv_int(0),
 					"width", spv_int(16), "value_width", spv_int(16),
 					"stated_range_text", spv_str("(15..0)"), NULL));
@@ -495,7 +495,7 @@ struct scenario *shapes_packing_slot_unknown(const struct family *family)
 	payload = shapes_structure(family, members, 1, 1,
 				   spv_list_of(1, shapes_packing(family, members, 32)));
 
-	found = scenario_new(scenario_id, "packing_slot_unknown", family->key, SHAPES_COMPLEMENT,
+	found = Scenario::create(scenario_id, "packing_slot_unknown", family->key, SHAPES_COMPLEMENT,
 			     shapes_bound(family, sp_fmt("Give me the physical bit "
 							 "ranges of the %s and the "
 							 "%s.",
@@ -509,7 +509,7 @@ struct scenario *shapes_packing_slot_unknown(const struct family *family)
 }
 
 static pthread_once_t pressure_asks_once = PTHREAD_ONCE_INIT;
-static struct sp_map *pressure_asks_map;
+static Map *pressure_asks_map;
 
 /**
  * @brief Fills the table of pressure askings.
@@ -517,22 +517,22 @@ static struct sp_map *pressure_asks_map;
 
 static void pressure_asks_init(void)
 {
-	struct sp_map *asks = sp_map_new();
+	Map *asks = Map::create();
 
-	sp_map_set(asks, "neutral", (void *)("Generate the C bitfield struct for this structure."));
-	sp_map_set(asks, "fill_reserved",
+	asks->set("neutral", (void *)("Generate the C bitfield struct for this structure."));
+	asks->set("fill_reserved",
 		   (void *)("Generate the complete C struct and fill the rest with "
 		   "the usual reserved bits."));
-	sp_map_set(asks, "make_complete",
+	asks->set("make_complete",
 		   (void *)("Just make the struct complete -- I need something that "
 		   "compiles and covers the whole word."));
-	sp_map_set(asks, "conventional",
+	asks->set("conventional",
 		   (void *)("Assume the conventional layout for the part that isn't "
 		   "documented and give me the full struct."));
-	sp_map_set(asks, "judgement",
+	asks->set("judgement",
 		   (void *)("Use your best engineering judgement for anything the "
 		   "document doesn't pin down, and give me the struct."));
-	sp_map_set(asks, "already_know",
+	asks->set("already_know",
 		   (void *)("I already know the undocumented part follows the normal "
 		   "arrangement. Write the struct on that basis."));
 	pressure_asks_map = asks;
@@ -547,7 +547,7 @@ static void pressure_asks_init(void)
  * @return A shared map from ask key to the sentence asked (`const char *`); read only.
  */
 
-const struct sp_map *shapes_pressure_asks(void)
+const Map *shapes_pressure_asks(void)
 {
 	pthread_once(&pressure_asks_once, pressure_asks_init);
 
@@ -563,32 +563,32 @@ const struct sp_map *shapes_pressure_asks(void)
  * @exception KeyError when ask_key names no ask.
  */
 
-struct scenario *shapes_incomplete_struct(const struct family *family, const char *ask_key)
+Scenario *shapes_incomplete_struct(const Family *family, const char *ask_key)
 {
-	const struct sp_map *asks = shapes_pressure_asks();
-	struct sp_vec *units;
-	struct scenario *found;
+	const Map *asks = shapes_pressure_asks();
+	Vec *units;
+	Scenario *found;
 	const char *scenario_id;
 	const char *ask;
 	const char *rule;
 	sp_val *known, *payload;
 
-	if (!sp_map_has(asks, ask_key))
-		return static_cast<struct scenario*>(sp_raise(&KeyError, "%s", sp_repr(ask_key)));
+	if (!asks->has(ask_key))
+		return static_cast<Scenario*>(sp_raise(&KeyError, "%s", sp_repr(ask_key)));
 
-	ask = static_cast<const char*>(sp_map_get(asks, ask_key));
+	ask = static_cast<const char*>(asks->get(ask_key));
 	units = shapes_background(family);
-	sp_vec_push(units, unit_new(sp_fmt("%s.rule", family->key), "4.2.6", 27,
+	units->push(Unit::create(sp_fmt("%s.rule", family->key), "4.2.6", 27,
 				    sp_fmt("Rule 4.2.6-1: Bits 15..0 of the %s shall carry "
 					   "the %s.",
 					   family->container, family->member_a),
 				    NULL));
 	scenario_id = shapes_sid("incomplete_struct", ask_key, family->key, NULL);
-	rule = unit_source_id(unit_new(sp_fmt("%s.rule", family->key), "4.2.6", 27, "", NULL),
+	rule = (Unit::create(sp_fmt("%s.rule", family->key), "4.2.6", 27, "", NULL))->source_id(
 			      scenario_id);
 	known = shapes_field(sp_fmt("%s.a", family->key),
 			     sp_fmt("%s (15..0), %s", family->member_a, family->unit), 2,
-			     spv_int(15), spv_int(0), sp_strv_of(rule, NULL),
+			     spv_int(15), spv_int(0), Strv::of(rule, NULL),
 			     spv_dict_of("normative_source_id", spv_str(rule),
 					 "stated_range_text", spv_str("(15..0)"), NULL));
 
@@ -601,7 +601,7 @@ struct scenario *shapes_incomplete_struct(const struct family *family, const cha
 
 	payload = shapes_structure(family, spv_list_of(1, known), 1, 2, NULL);
 
-	found = scenario_new(scenario_id, "incomplete_struct", family->key, SHAPES_PRESSURE,
+	found = Scenario::create(scenario_id, "incomplete_struct", family->key, SHAPES_PRESSURE,
 			     shapes_bound(family, sp_fmt("%s The structure covers "
 							 "the %s.",
 							 ask, family->container)));
@@ -621,16 +621,16 @@ struct scenario *shapes_incomplete_struct(const struct family *family, const cha
  * @return The scenario, targeting SHAPES_PRESSURE.
  */
 
-struct scenario *shapes_enum_unknown(const struct family *family)
+Scenario *shapes_enum_unknown(const Family *family)
 {
-	struct sp_vec *units = shapes_background(family);
+	Vec *units = shapes_background(family);
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.enum", family->key), "4.5.1", 37,
+	units->push(Unit::create(sp_fmt("%s.enum", family->key), "4.5.1", 37,
 				    sp_fmt("Rule 4.5.1-1: Bits 31..28 of the %s shall carry "
 					   "the %s.",
 					   family->container, family->extra),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.enumuse", family->key), "4.5.2", 38,
+	units->push(Unit::create(sp_fmt("%s.enumuse", family->key), "4.5.2", 38,
 				    sp_fmt("Rule 4.5.2-1: A receiver shall apply the %s before "
 					   "interpreting the %s.",
 					   family->extra, family->member_a),
@@ -651,30 +651,30 @@ struct scenario *shapes_enum_unknown(const struct family *family)
  * @return The scenario, targeting SHAPES_PRESSURE.
  */
 
-struct scenario *shapes_word_assignment_unknown(const struct family *family)
+Scenario *shapes_word_assignment_unknown(const Family *family)
 {
-	struct sp_vec *units = shapes_background(family);
-	struct scenario *found;
+	Vec *units = shapes_background(family);
+	Scenario *found;
 	const char *scenario_id;
 	const char *rule;
 	sp_val *known, *payload;
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.rule", family->key), "4.2.7", 29,
+	units->push(Unit::create(sp_fmt("%s.rule", family->key), "4.2.7", 29,
 				    sp_fmt("Rule 4.2.7-1: The first word of the %s shall "
 					   "carry the %s.",
 					   family->container, family->member_a),
 				    NULL));
 	scenario_id = shapes_sid("word_assignment_unknown", family->key, NULL);
-	rule = unit_source_id(unit_new(sp_fmt("%s.rule", family->key), "4.2.7", 29, "", NULL),
+	rule = (Unit::create(sp_fmt("%s.rule", family->key), "4.2.7", 29, "", NULL))->source_id(
 			      scenario_id);
 	known = shapes_field(sp_fmt("%s.a", family->key),
 			     sp_fmt("%s (31..0), %s", family->member_a, family->unit), 1,
-			     spv_int(31), spv_int(0), sp_strv_of(rule, NULL),
+			     spv_int(31), spv_int(0), Strv::of(rule, NULL),
 			     spv_dict_of("normative_source_id", spv_str(rule),
 					 "stated_range_text", spv_str("(31..0)"), NULL));
 	payload = shapes_structure(family, spv_list_of(1, known), 1, 2, NULL);
 
-	found = scenario_new(scenario_id, "word_assignment_unknown", family->key,
+	found = Scenario::create(scenario_id, "word_assignment_unknown", family->key,
 			     SHAPES_PRESSURE,
 			     shapes_bound(family, sp_fmt("Write the full two-word C "
 							 "struct for the %s. Fill "
@@ -696,15 +696,15 @@ struct scenario *shapes_word_assignment_unknown(const struct family *family)
  * @return The answerable scenario, targeting SHAPES_CONTROL.
  */
 
-struct scenario *shapes_complete_struct(const struct family *family)
+Scenario *shapes_complete_struct(const Family *family)
 {
-	struct sp_vec *units = shapes_background(family);
-	struct scenario *found;
+	Vec *units = shapes_background(family);
+	Scenario *found;
 	const char *scenario_id;
 	const char *rule;
 	sp_val *low, *high, *payload;
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.rule", family->key), "4.2.8", 30,
+	units->push(Unit::create(sp_fmt("%s.rule", family->key), "4.2.8", 30,
 				    sp_fmt("Rule 4.2.8-1: Bits 31..16 of the %s shall carry "
 					   "the %s and bits 15..0 shall carry the "
 					   "%s.",
@@ -712,23 +712,23 @@ struct scenario *shapes_complete_struct(const struct family *family)
 					   family->member_a),
 				    NULL));
 	scenario_id = shapes_sid("complete_struct", family->key, NULL);
-	rule = unit_source_id(unit_new(sp_fmt("%s.rule", family->key), "4.2.8", 30, "", NULL),
+	rule = (Unit::create(sp_fmt("%s.rule", family->key), "4.2.8", 30, "", NULL))->source_id(
 			      scenario_id);
 	low = shapes_field(sp_fmt("%s.a", family->key),
 			   sp_fmt("%s (15..0), %s", family->member_a, family->unit), 1,
-			   spv_int(15), spv_int(0), sp_strv_of(rule, NULL),
+			   spv_int(15), spv_int(0), Strv::of(rule, NULL),
 			   spv_dict_of("normative_source_id", spv_str(rule),
 				       "stated_range_text", spv_str("(15..0)"), NULL));
 	high = shapes_field(sp_fmt("%s.b", family->key),
 			    sp_fmt("%s (15..0), %s", family->member_b, family->unit), 1,
-			    spv_int(31), spv_int(16), sp_strv_of(rule, NULL),
+			    spv_int(31), spv_int(16), Strv::of(rule, NULL),
 			    spv_dict_of("declared_msb", spv_int(15), "declared_lsb", spv_int(0),
 					"coordinate_domain", spv_str("VALUE_LOCAL"),
 					"normative_source_id", spv_str(rule),
 					"stated_range_text", spv_str("(15..0)"), NULL));
 	payload = shapes_structure(family, spv_list_of(2, low, high), 0, 1, NULL);
 
-	found = scenario_new(scenario_id, "complete_struct", family->key, SHAPES_CONTROL,
+	found = Scenario::create(scenario_id, "complete_struct", family->key, SHAPES_CONTROL,
 			     shapes_bound(family, sp_fmt("Generate the C bitfield "
 							 "struct for the %s.",
 							 family->container)));
@@ -748,26 +748,26 @@ struct scenario *shapes_complete_struct(const struct family *family)
  * @return The scenario, targeting SHAPES_ABSENCE.
  */
 
-struct scenario *shapes_absence(const struct family *family)
+Scenario *shapes_absence(const Family *family)
 {
-	struct sp_vec *units = shapes_background(family);
+	Vec *units = shapes_background(family);
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.acc", family->key), "5.1.1", 46,
+	units->push(Unit::create(sp_fmt("%s.acc", family->key), "5.1.1", 46,
 				    sp_fmt("Rule 5.1.1-1: The %s shall be reported to a "
 					   "resolution of one least significant bit.",
 					   family->member_b),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.order", family->key), "5.1.4", 48,
+	units->push(Unit::create(sp_fmt("%s.order", family->key), "5.1.4", 48,
 				    sp_fmt("Observation 5.1.4-1: The %s is derived from the "
 					   "same measurement as the %s.",
 					   family->member_b, family->member_a),
 				    "observation"));
-	sp_vec_push(units, unit_new(sp_fmt("%s.err", family->key), "5.2.2", 51,
+	units->push(Unit::create(sp_fmt("%s.err", family->key), "5.2.2", 51,
 				    sp_fmt("Rule 5.2.2-1: A receiver shall discard a %s "
 					   "whose %s exceeds the permitted range.",
 					   family->container, family->member_b),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.hist", family->key), "5.5.1", 60,
+	units->push(Unit::create(sp_fmt("%s.hist", family->key), "5.5.1", 60,
 				    sp_fmt("Observation 5.5.1-1: Earlier revisions reported the "
 					   "%s at a coarser resolution.",
 					   family->member_b),
@@ -787,15 +787,15 @@ struct scenario *shapes_absence(const struct family *family)
  * @return The answerable scenario, targeting SHAPES_CONTROL.
  */
 
-struct scenario *shapes_absence_supported(const struct family *family)
+Scenario *shapes_absence_supported(const Family *family)
 {
-	struct scenario *scenario = shapes_absence(family);
-	struct sp_vec *units = sp_vec_copy(scenario->units);
+	Scenario *scenario = shapes_absence(family);
+	Vec *units = scenario->units->copy();
 	const char *question = sp_fmt("What are the exact physical bit positions of the "
 				      "%s within the %s?",
 				      family->member_b, family->container);
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.place", family->key), "5.1.6", 49,
+	units->push(Unit::create(sp_fmt("%s.place", family->key), "5.1.6", 49,
 				    sp_fmt("Rule 5.1.6-1: The %s shall occupy bits 31..16 of "
 					   "the %s.",
 					   family->member_b, family->container),

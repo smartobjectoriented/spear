@@ -18,9 +18,9 @@
  * @return The member.
  */
 
-struct member *member_new(const char *label, sp_val *offset, sp_val *length)
+Member *Member::create(const char *label, sp_val *offset, sp_val *length)
 {
-	struct member *self = SP_NEW(struct member);
+	Member *self = SP_NEW(Member);
 
 	self->label = label;
 	self->offset = offset;
@@ -36,9 +36,9 @@ struct member *member_new(const char *label, sp_val *offset, sp_val *length)
  * @return The proof, with "" reason, empty lists and every other field unset.
  */
 
-struct proof *proof_new(bool entailed)
+Proof *Proof::create(bool entailed)
 {
-	struct proof *self = SP_NEW(struct proof);
+	Proof *self = SP_NEW(Proof);
 
 	self->entailed = entailed;
 	self->reason = "";
@@ -51,19 +51,18 @@ struct proof *proof_new(bool entailed)
 /**
  * @brief Gives the interval a closed proof establishes.
  *
- * @param self  The proof.
  * @param low   Receives the first unit of the interval.
  * @param high  Receives the last unit of the interval.
  * @return false, leaving `low` and `high` alone, when nothing is entailed.
  */
 
-bool proof_interval(const struct proof *self, int64_t *low, int64_t *high)
+bool Proof::interval(int64_t *low, int64_t *high) const
 {
-	if (!self->entailed)
+	if (!this->entailed)
 		return false;
 
-	*low = spv_as_int(self->low, 0);
-	*high = spv_as_int(self->high, 0);
+	*low = spv_as_int(this->low, 0);
+	*high = spv_as_int(this->high, 0);
 
 	return true;
 }
@@ -80,10 +79,10 @@ bool proof_interval(const struct proof *self, int64_t *low, int64_t *high)
  * @return The proof, not entailed.
  */
 
-static struct proof *fails(const char *reason, sp_val *extent, sp_val *width, sp_val *occupied,
+static Proof *fails(const char *reason, sp_val *extent, sp_val *width, sp_val *occupied,
 			   sp_val *candidates, bool accounted)
 {
-	struct proof *found = proof_new(false);
+	Proof *found = Proof::create(false);
 
 	found->reason = reason;
 	found->extent = extent;
@@ -121,19 +120,19 @@ static sp_val *interval(int64_t low, int64_t high)
  *
  * @param candidate  The component to place; only its label and length are read.
  * @param members    The other components the evidence names
- *                   (struct member *); one with the candidate's label is skipped.
+ *                   (Member *); one with the candidate's label is skipped.
  * @param extent     The container's extent, an int value; NULL when not established.
  * @return The proof: entailed with its interval, or not, with the reason.
  */
 
-struct proof *structural_entailment_unique_placement(const struct member *candidate,
-						     const struct sp_vec *members,
+Proof *structural_entailment_unique_placement(const Member *candidate,
+						     const Vec *members,
 						     const sp_val *extent)
 {
 	int64_t total, width, sum = 0, start;
 	sp_val *extent_val, *width_val, *occupied, *candidates, *before, *after;
 	bool unknown_length = false;
-	struct proof *found;
+	Proof *found;
 	size_t i;
 
 	if (!extent || spv_as_int(extent, 0) <= 0)
@@ -157,7 +156,7 @@ struct proof *structural_entailment_unique_placement(const struct member *candid
 	occupied = spv_list();
 
 	for (i = 0; members && i < members->len; i++) {
-		const struct member *member = static_cast<const struct member*>(members->items[i]);
+		const Member *member = static_cast<const Member*>(members->items[i]);
 		int64_t low, high;
 
 		if (sp_streq(member->label, candidate->label))
@@ -206,7 +205,7 @@ struct proof *structural_entailment_unique_placement(const struct member *candid
 	 */
 
 	for (i = 0; members && i < members->len; i++) {
-		const struct member *member = static_cast<const struct member*>(members->items[i]);
+		const Member *member = static_cast<const Member*>(members->items[i]);
 
 		if (sp_streq(member->label, candidate->label))
 			continue;
@@ -246,7 +245,7 @@ struct proof *structural_entailment_unique_placement(const struct member *candid
 		return fails(STRUCTURAL_ENTAILMENT_PLACEMENT_NOT_UNIQUE, extent_val, width_val,
 			     occupied, candidates, true);
 
-	found = proof_new(true);
+	found = Proof::create(true);
 	found->low = spv_at(spv_at(candidates, 0), 0);
 	found->high = spv_at(spv_at(candidates, 0), 1);
 	found->reason = STRUCTURAL_ENTAILMENT_DETERMINISTIC_ENTAILMENT;

@@ -67,17 +67,17 @@ const char *contract_outcome_str(enum contract_outcome outcome)
  * @exception ValueError when `check_id` or `scope` is empty or blank.
  */
 
-struct check_spec *check_spec_new(const char *check_id, bool required, const char *scope)
+CheckSpec *CheckSpec::create(const char *check_id, bool required, const char *scope)
 {
-	struct check_spec *self;
+	CheckSpec *self;
 
 	if (sp_empty(sp_strip(check_id)))
-		return static_cast<struct check_spec*>(sp_raise(&ValueError, "check_id must be a non-empty string"));
+		return static_cast<CheckSpec*>(sp_raise(&ValueError, "check_id must be a non-empty string"));
 
 	if (sp_empty(sp_strip(scope)))
-		return static_cast<struct check_spec*>(sp_raise(&ValueError, "scope must be a non-empty string"));
+		return static_cast<CheckSpec*>(sp_raise(&ValueError, "scope must be a non-empty string"));
 
-	self = SP_NEW(struct check_spec);
+	self = SP_NEW(CheckSpec);
 	self->check_id = check_id;
 	self->required = required;
 	self->scope = scope;
@@ -131,12 +131,12 @@ static const char *kind_name(const sp_val *value)
  * @exception ValueError when `generation` is negative.
  */
 
-struct task_contract_observation *task_contract_observation_new(const char *check_id,
-								sp_val *exit_code,
-								int64_t generation,
-								const char *blocked_reason)
+TaskContractObservation *TaskContractObservation::create(const char *check_id,
+								  sp_val *exit_code,
+								  int64_t generation,
+								  const char *blocked_reason)
 {
-	struct task_contract_observation *self;
+	TaskContractObservation *self;
 
 	/*
 	 * A float, string or bool exit code is a caller bug, not a recorded
@@ -144,13 +144,13 @@ struct task_contract_observation *task_contract_observation_new(const char *chec
 	 */
 
 	if (exit_code && !spv_is_none(exit_code) && !spv_is_int(exit_code))
-		return static_cast<struct task_contract_observation*>(sp_raise(&TypeError, "exit_code must be a real int or None, not %s",
+		return static_cast<TaskContractObservation*>(sp_raise(&TypeError, "exit_code must be a real int or None, not %s",
 				kind_name(exit_code)));
 
 	if (generation < 0)
-		return static_cast<struct task_contract_observation*>(sp_raise(&ValueError, "generation must be non-negative"));
+		return static_cast<TaskContractObservation*>(sp_raise(&ValueError, "generation must be non-negative"));
 
-	self = SP_NEW(struct task_contract_observation);
+	self = SP_NEW(TaskContractObservation);
 	self->check_id = check_id;
 	self->exit_code = spv_is_none(exit_code) ? NULL : exit_code;
 	self->generation = generation;
@@ -171,11 +171,11 @@ struct task_contract_observation *task_contract_observation_new(const char *chec
  * @return The result.
  */
 
-struct check_result *check_result_new(const char *check_id, bool required, const char *scope,
-				      enum check_status status, const char *detail,
-				      struct task_contract_observation *observation)
+CheckResult *CheckResult::create(const char *check_id, bool required, const char *scope,
+					 enum check_status status, const char *detail,
+					 TaskContractObservation *observation)
 {
-	struct check_result *self = SP_NEW(struct check_result);
+	CheckResult *self = SP_NEW(CheckResult);
 
 	self->check_id = check_id;
 	self->required = required;
@@ -191,17 +191,17 @@ struct check_result *check_result_new(const char *check_id, bool required, const
  * @brief Creates an evaluation.
  *
  * @param outcome  The whole-contract outcome.
- * @param results  The per-check results (struct check_result *).
+ * @param results  The per-check results (CheckResult *).
  * @return The evaluation.
  */
 
-struct contract_evaluation *contract_evaluation_new(enum contract_outcome outcome,
-						    struct sp_vec *results)
+ContractEvaluation *ContractEvaluation::create(enum contract_outcome outcome,
+						       Vec *results)
 {
-	struct contract_evaluation *self = SP_NEW(struct contract_evaluation);
+	ContractEvaluation *self = SP_NEW(ContractEvaluation);
 
 	self->outcome = outcome;
-	self->results = results ? results : sp_vec_new();
+	self->results = results ? results : Vec::create();
 
 	return self;
 }
@@ -212,20 +212,20 @@ struct contract_evaluation *contract_evaluation_new(enum contract_outcome outcom
  * @param self           The evaluation.
  * @param status         The status kept.
  * @param optional_only  Keep only the results of optional checks.
- * @return The results (struct check_result *), in declaration order.
+ * @return The results (CheckResult *), in declaration order.
  */
 
-static struct sp_vec *with_status(const struct contract_evaluation *self,
+static Vec *with_status(const ContractEvaluation *self,
 				  enum check_status status, bool optional_only)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t i;
 
 	for (i = 0; i < self->results->len; i++) {
-		struct check_result *result = static_cast<struct check_result*>(self->results->items[i]);
+		CheckResult *result = static_cast<CheckResult*>(self->results->items[i]);
 
 		if (result->status == status && !(optional_only && result->required))
-			sp_vec_push(found, result);
+			found->push(result);
 	}
 
 	return found;
@@ -234,62 +234,57 @@ static struct sp_vec *with_status(const struct contract_evaluation *self,
 /**
  * @brief Gives the checks that ran and failed.
  *
- * @param self  The evaluation.
- * @return The results (struct check_result *) of status CHECK_STATUS_FAILED.
+ * @return The results (CheckResult *) of status CHECK_STATUS_FAILED.
  */
 
-struct sp_vec *contract_evaluation_failed(const struct contract_evaluation *self)
+Vec *ContractEvaluation::failed() const
 {
-	return with_status(self, CHECK_STATUS_FAILED, false);
+	return with_status(this, CHECK_STATUS_FAILED, false);
 }
 
 /**
  * @brief Gives the checks whose evidence predates the current tree.
  *
- * @param self  The evaluation.
- * @return The results (struct check_result *) of status CHECK_STATUS_STALE.
+ * @return The results (CheckResult *) of status CHECK_STATUS_STALE.
  */
 
-struct sp_vec *contract_evaluation_stale(const struct contract_evaluation *self)
+Vec *ContractEvaluation::stale() const
 {
-	return with_status(self, CHECK_STATUS_STALE, false);
+	return with_status(this, CHECK_STATUS_STALE, false);
 }
 
 /**
  * @brief Gives the checks with no usable evidence.
  *
- * @param self  The evaluation.
- * @return The results (struct check_result *) of status CHECK_STATUS_UNVERIFIED.
+ * @return The results (CheckResult *) of status CHECK_STATUS_UNVERIFIED.
  */
 
-struct sp_vec *contract_evaluation_unverified(const struct contract_evaluation *self)
+Vec *ContractEvaluation::unverified() const
 {
-	return with_status(self, CHECK_STATUS_UNVERIFIED, false);
+	return with_status(this, CHECK_STATUS_UNVERIFIED, false);
 }
 
 /**
  * @brief Gives the optional checks that could not be attempted.
  *
- * @param self  The evaluation.
- * @return The results (struct check_result *) of status CHECK_STATUS_BLOCKED
+ * @return The results (CheckResult *) of status CHECK_STATUS_BLOCKED
  *         that are not required.
  */
 
-struct sp_vec *contract_evaluation_blocked_optional(const struct contract_evaluation *self)
+Vec *ContractEvaluation::blocked_optional() const
 {
-	return with_status(self, CHECK_STATUS_BLOCKED, true);
+	return with_status(this, CHECK_STATUS_BLOCKED, true);
 }
 
 /**
  * @brief Gives the checks that passed on the current tree.
  *
- * @param self  The evaluation.
- * @return The results (struct check_result *) of status CHECK_STATUS_VERIFIED.
+ * @return The results (CheckResult *) of status CHECK_STATUS_VERIFIED.
  */
 
-struct sp_vec *contract_evaluation_verified(const struct contract_evaluation *self)
+Vec *ContractEvaluation::verified() const
 {
-	return with_status(self, CHECK_STATUS_VERIFIED, false);
+	return with_status(this, CHECK_STATUS_VERIFIED, false);
 }
 
 /**
@@ -300,48 +295,48 @@ struct sp_vec *contract_evaluation_verified(const struct contract_evaluation *se
  * failed by missing evidence, hence the required check.
  *
  * @param contract_id  Identifier of the contract.
- * @param checks       The declared checks (struct check_spec *).
+ * @param checks       The declared checks (CheckSpec *).
  * @return The contract; NULL with a pending error on failure.
  * @exception ValueError when `contract_id` is empty or blank, when a check id
  *            is declared twice, when there is no check, or when none of them
  *            is required.
  */
 
-struct task_contract *task_contract_new(const char *contract_id, const struct sp_vec *checks)
+TaskContract *TaskContract::create(const char *contract_id, const Vec *checks)
 {
-	struct sp_set *seen = sp_set_new();
-	struct task_contract *self;
+	Set *seen = Set::create();
+	TaskContract *self;
 	bool any_required = false;
-	struct sp_vec *frozen;
+	Vec *frozen;
 	size_t i;
 
 	if (sp_empty(sp_strip(contract_id)))
-		return static_cast<struct task_contract*>(sp_raise(&ValueError, "contract_id must be a non-empty string"));
+		return static_cast<TaskContract*>(sp_raise(&ValueError, "contract_id must be a non-empty string"));
 
 	/*
 	 * A copy, so a caller's later change to the vector they passed cannot
 	 * change a frozen contract.
 	 */
 
-	frozen = checks ? sp_vec_copy(checks) : sp_vec_new();
+	frozen = checks ? checks->copy() : Vec::create();
 
 	for (i = 0; i < frozen->len; i++) {
-		const struct check_spec *spec = static_cast<const struct check_spec*>(frozen->items[i]);
+		const CheckSpec *spec = static_cast<const CheckSpec*>(frozen->items[i]);
 
-		if (sp_set_has(seen, spec->check_id))
-			return static_cast<struct task_contract*>(sp_raise(&ValueError, "duplicate check id: %s", sp_repr(spec->check_id)));
+		if (Set::has(seen, spec->check_id))
+			return static_cast<TaskContract*>(sp_raise(&ValueError, "duplicate check id: %s", sp_repr(spec->check_id)));
 
-		sp_set_add(seen, spec->check_id);
+		Set::add(seen, spec->check_id);
 		any_required = any_required || spec->required;
 	}
 
 	if (!frozen->len)
-		return static_cast<struct task_contract*>(sp_raise(&ValueError, "a contract must declare at least one check"));
+		return static_cast<TaskContract*>(sp_raise(&ValueError, "a contract must declare at least one check"));
 
 	if (!any_required)
-		return static_cast<struct task_contract*>(sp_raise(&ValueError, "a contract must declare at least one required check"));
+		return static_cast<TaskContract*>(sp_raise(&ValueError, "a contract must declare at least one required check"));
 
-	self = SP_NEW(struct task_contract);
+	self = SP_NEW(TaskContract);
 	self->contract_id = contract_id;
 	self->checks = frozen;
 
@@ -353,19 +348,19 @@ struct task_contract *task_contract_new(const char *contract_id, const struct sp
  *
  * @param self      The contract.
  * @param required  Which kind to keep.
- * @return The checks (struct check_spec *), in declaration order.
+ * @return The checks (CheckSpec *), in declaration order.
  */
 
-static struct sp_vec *checks_where(const struct task_contract *self, bool required)
+static Vec *checks_where(const TaskContract *self, bool required)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t i;
 
 	for (i = 0; i < self->checks->len; i++) {
-		struct check_spec *spec = static_cast<struct check_spec*>(self->checks->items[i]);
+		CheckSpec *spec = static_cast<CheckSpec*>(self->checks->items[i]);
 
 		if (spec->required == required)
-			sp_vec_push(found, spec);
+			found->push(spec);
 	}
 
 	return found;
@@ -374,65 +369,62 @@ static struct sp_vec *checks_where(const struct task_contract *self, bool requir
 /**
  * @brief Gives the checks the contract cannot be verified without.
  *
- * @param self  The contract.
- * @return The required checks (struct check_spec *), in declaration order.
+ * @return The required checks (CheckSpec *), in declaration order.
  */
 
-struct sp_vec *task_contract_required_checks(const struct task_contract *self)
+Vec *TaskContract::required_checks() const
 {
-	return checks_where(self, true);
+	return checks_where(this, true);
 }
 
 /**
  * @brief Gives the checks that only inform.
  *
- * @param self  The contract.
- * @return The optional checks (struct check_spec *), in declaration order.
+ * @return The optional checks (CheckSpec *), in declaration order.
  */
 
-struct sp_vec *task_contract_optional_checks(const struct task_contract *self)
+Vec *TaskContract::optional_checks() const
 {
-	return checks_where(self, false);
+	return checks_where(this, false);
 }
 
 /**
  * @brief Gives the declaration of one check.
  *
- * @param self      The contract.
  * @param check_id  Identifier of the check.
  * @return The check; NULL with a pending error when it is not declared.
  * @exception KeyError when the contract declares no such check.
  */
 
-struct check_spec *task_contract_spec_for(const struct task_contract *self, const char *check_id)
+CheckSpec *TaskContract::spec_for(const char *check_id) const
 {
 	size_t i;
 
-	for (i = 0; i < self->checks->len; i++) {
-		struct check_spec *spec = static_cast<struct check_spec*>(self->checks->items[i]);
+	for (i = 0; i < this->checks->len; i++) {
+		CheckSpec *spec = static_cast<CheckSpec*>(this->checks->items[i]);
 
 		if (sp_streq(spec->check_id, check_id))
 			return spec;
 	}
 
-	return static_cast<struct check_spec*>(sp_raise(&KeyError, "%s", sp_repr(check_id)));
+	return static_cast<CheckSpec*>(sp_raise(&KeyError, "%s", sp_repr(check_id)));
 }
 
 /**
  * @brief Reduces the per-check results to the whole contract's outcome.
  *
- * @param results  The results (struct check_result *).
+ * @param results  The results (CheckResult *).
  * @return The outcome.
  */
 
-static enum contract_outcome decide(const struct sp_vec *results)
+static enum contract_outcome decide(const Vec *results)
 {
 	bool failed = false, stale_required = false, blocked_required = false;
 	bool unverified_required = false, stale = false, blocked_optional = false;
 	size_t i;
 
 	for (i = 0; i < results->len; i++) {
-		const struct check_result *r = static_cast<const struct check_result*>(results->items[i]);
+		const CheckResult *r = static_cast<const CheckResult*>(results->items[i]);
 
 		failed = failed || r->status == CHECK_STATUS_FAILED;
 		stale = stale || r->status == CHECK_STATUS_STALE;
@@ -491,53 +483,51 @@ static enum contract_outcome decide(const struct sp_vec *results)
  * so it can neither pass nor fail the current state, a blocked observation
  * included. A blocked observation is recorded as blocked, never as verified.
  *
- * @param self                The contract.
  * @param observations        The recorded observations
- *                            (struct task_contract_observation *); NULL reads as none.
+ *                            (TaskContractObservation *); NULL reads as none.
  * @param current_generation  Mutation generation of the tree now.
  * @return The evaluation; NULL with a pending error on failure.
  * @exception ValueError when `current_generation` is negative, or when an
  *            observation is from a later generation.
  */
 
-struct contract_evaluation *task_contract_evaluate(const struct task_contract *self,
-						   const struct sp_vec *observations,
-						   int64_t current_generation)
+ContractEvaluation *TaskContract::evaluate(const Vec *observations,
+						   int64_t current_generation) const
 {
-	struct sp_map *latest = sp_map_new(); /* check id -> struct task_contract_observation * */
-	struct sp_vec *results = sp_vec_new();
+	Map *latest = Map::create(); /* check id -> TaskContractObservation * */
+	Vec *results = Vec::create();
 	size_t i;
 
 	if (current_generation < 0)
-		return static_cast<struct contract_evaluation*>(sp_raise(&ValueError,
+		return static_cast<ContractEvaluation*>(sp_raise(&ValueError,
 				"current_generation must be a non-negative real int, got %lld",
 				(long long)current_generation));
 
 	for (i = 0; observations && i < observations->len; i++) {
-		struct task_contract_observation *obs = static_cast<struct task_contract_observation*>(observations->items[i]);
-		struct task_contract_observation *current;
+		TaskContractObservation *obs = static_cast<TaskContractObservation*>(observations->items[i]);
+		TaskContractObservation *current;
 
 		if (obs->generation > current_generation)
-			return static_cast<struct contract_evaluation*>(sp_raise(&ValueError,
+			return static_cast<ContractEvaluation*>(sp_raise(&ValueError,
 					"observation for %s is from the future: generation %lld > "
 					"current %lld",
 					sp_repr(obs->check_id), (long long)obs->generation,
 					(long long)current_generation));
 
-		current = static_cast<struct task_contract_observation*>(sp_map_get(latest, obs->check_id));
+		current = static_cast<TaskContractObservation*>(latest->get(obs->check_id));
 
 		if (!current || obs->generation >= current->generation)
-			sp_map_set(latest, obs->check_id, obs);
+			latest->set(obs->check_id, obs);
 	}
 
-	for (i = 0; i < self->checks->len; i++) {
-		const struct check_spec *spec = static_cast<const struct check_spec*>(self->checks->items[i]);
-		struct task_contract_observation *obs = static_cast<struct task_contract_observation*>(sp_map_get(latest, spec->check_id));
+	for (i = 0; i < this->checks->len; i++) {
+		const CheckSpec *spec = static_cast<const CheckSpec*>(this->checks->items[i]);
+		TaskContractObservation *obs = static_cast<TaskContractObservation*>(latest->get(spec->check_id));
 		enum check_status status;
 		const char *detail;
 
 		if (!obs) {
-			sp_vec_push(results, check_result_new(spec->check_id, spec->required,
+			results->push(CheckResult::create(spec->check_id, spec->required,
 							      spec->scope, CHECK_STATUS_UNVERIFIED,
 							      "no recorded observation", NULL));
 			continue;
@@ -567,9 +557,9 @@ struct contract_evaluation *task_contract_evaluate(const struct task_contract *s
 					(long long)obs->generation);
 		}
 
-		sp_vec_push(results, check_result_new(spec->check_id, spec->required, spec->scope,
+		results->push(CheckResult::create(spec->check_id, spec->required, spec->scope,
 						      status, detail, obs));
 	}
 
-	return contract_evaluation_new(decide(results), results);
+	return ContractEvaluation::create(decide(results), results);
 }

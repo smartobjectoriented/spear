@@ -16,9 +16,9 @@
  * @return A zeroed correction.
  */
 
-struct correction *correction_new(void)
+Correction *Correction::create()
 {
-	return SP_NEW(struct correction);
+	return SP_NEW(Correction);
 }
 
 /**
@@ -28,9 +28,9 @@ struct correction *correction_new(void)
  * @return A dict with the provision identity and every other field.
  */
 
-sp_val *correction_to_dict(const struct correction *self)
+sp_val *Correction::to_dict(const Correction *self)
 {
-	const struct provision_identity_key *key = &self->key->base;
+	const ProvisionIdentityKey *key = &self->key->base;
 	sp_val *identity = spv_dict_of("section", spv_str(key->section), "kind",
 				       spv_str(key->kind), "ordinal", self->key->ordinal, NULL);
 
@@ -49,12 +49,12 @@ sp_val *correction_to_dict(const struct correction *self)
  * @return The set "content_type", "modality".
  */
 
-const struct sp_set *metadata_overlay_correctable(void)
+const Set *metadata_overlay_correctable(void)
 {
-	static struct sp_set *fields;
+	static Set *fields;
 
 	if (!fields)
-		fields = sp_set_of("content_type", "modality", NULL);
+		fields = Set::of("content_type", "modality", NULL);
 
 	return fields;
 }
@@ -81,15 +81,15 @@ static char *text_or_empty(const sp_val *entry, const char *key)
  *
  * @param document  Parsed overlay document, or a str value naming the JSON
  *                  file to read it from; NULL gives an empty overlay.
- * @return A map from the provision key's text to a struct sp_vec of
- *         struct correction *; NULL with a pending error on failure.
+ * @return A map from the provision key's text to a Vec of
+ *         Correction *; NULL with a pending error on failure.
  * @exception OSError when the file cannot be read.
  * @exception JSONDecodeError when the file is not JSON.
  */
 
-struct sp_map *metadata_overlay_load(const sp_val *document)
+Map *metadata_overlay_load(const sp_val *document)
 {
-	struct sp_map *found = sp_map_new();
+	Map *found = Map::create();
 	sp_val *corrections, *entry;
 
 	if (spv_is_str(document)) {
@@ -108,7 +108,7 @@ struct sp_map *metadata_overlay_load(const sp_val *document)
 		return found;
 
 	if (!spv_is_dict(document))
-		return static_cast<struct sp_map*>(sp_raise(&AttributeError, "object has no attribute 'get'"));
+		return static_cast<Map*>(sp_raise(&AttributeError, "object has no attribute 'get'"));
 
 	/* A null list of corrections is an empty overlay, like a missing one. */
 
@@ -118,20 +118,20 @@ struct sp_map *metadata_overlay_load(const sp_val *document)
 		corrections = spv_list();
 
 	if (!spv_is_list(corrections))
-		return static_cast<struct sp_map*>(sp_raise(&TypeError, "'%s' object is not iterable",
+		return static_cast<Map*>(sp_raise(&TypeError, "'%s' object is not iterable",
 				spv_is_dict(corrections) ? "dict" : "scalar"));
 
 	SPV_LIST_FOREACH(corrections, entry) {
 		sp_val *field = spv_get(entry, "field");
 		sp_val *identity;
-		struct correction *correction;
-		struct sp_vec *list;
+		Correction *correction;
+		Vec *list;
 		char *name;
 
 		if (!spv_is_dict(entry))
-			return static_cast<struct sp_map*>(sp_raise(&AttributeError, "object has no attribute 'get'"));
+			return static_cast<Map*>(sp_raise(&AttributeError, "object has no attribute 'get'"));
 
-		if (!spv_is_str(field) || !sp_set_has(metadata_overlay_correctable(),
+		if (!spv_is_str(field) || !Set::has(metadata_overlay_correctable(),
 						      spv_as_str(field)))
 			continue;
 
@@ -140,8 +140,8 @@ struct sp_map *metadata_overlay_load(const sp_val *document)
 		if (!spv_truthy(identity))
 			identity = spv_dict();
 
-		correction = correction_new();
-		correction->key = provision_key_new(text_or_empty(identity, "section"),
+		correction = Correction::create();
+		correction->key = ProvisionKey::create(text_or_empty(identity, "section"),
 						    text_or_empty(identity, "kind"),
 						    spv_get(identity, "ordinal"));
 		correction->field = spv_as_str(field);
@@ -150,9 +150,9 @@ struct sp_map *metadata_overlay_load(const sp_val *document)
 		correction->reviewed_at = text_or_empty(entry, "reviewed_at");
 		correction->provision_text_sha256 = text_or_empty(entry, "provision_text_sha256");
 		correction->reason = text_or_empty(entry, "reason");
-		name = provision_identity_key_str(&correction->key->base);
-		list = static_cast<struct sp_vec*>(sp_map_setdefault(found, name, sp_vec_new()));
-		sp_vec_push(list, correction);
+		name = ProvisionIdentityKey::str(&correction->key->base);
+		list = static_cast<Vec*>(found->setdefault(name, Vec::create()));
+		list->push(correction);
 	}
 
 	return found;
@@ -167,14 +167,14 @@ struct sp_map *metadata_overlay_load(const sp_val *document)
  *         text changed since the review, else METADATA_OVERLAY_ACTIVE.
  */
 
-const char *metadata_overlay_status_of(const struct correction *correction,
-				       const struct provision_record *record)
+const char *metadata_overlay_status_of(const Correction *correction,
+				       const ProvisionRecord *record)
 {
 	if (!record)
 		return METADATA_OVERLAY_UNKNOWN_PROVISION;
 
 	if (!sp_empty(correction->provision_text_sha256) &&
-	    !sp_streq(correction->provision_text_sha256, provision_record_text_sha256(record)))
+	    !sp_streq(correction->provision_text_sha256, record->text_sha256()))
 		return METADATA_OVERLAY_STALE;
 
 	return METADATA_OVERLAY_ACTIVE;
@@ -190,21 +190,21 @@ const char *metadata_overlay_status_of(const struct correction *correction,
  * @return A dict with the keys content_type and modality.
  */
 
-sp_val *metadata_overlay_effective(const struct provision_record *record,
-				   const struct sp_map *overlay)
+sp_val *metadata_overlay_effective(const ProvisionRecord *record,
+				   const Map *overlay)
 {
 	sp_val *values = spv_dict_of("content_type", spv_str(record->content_type), "modality",
 				     spv_str(record->modality), NULL);
-	struct sp_vec *corrections = NULL;
+	Vec *corrections = NULL;
 	size_t i;
 
 	/* Only a printed citation key can be the key of a correction. */
 
-	if (overlay && provision_key_of(record->key))
-		corrections = static_cast<struct sp_vec*>(sp_map_get(overlay, provision_identity_key_str(record->key)));
+	if (overlay && ProvisionKey::of(record->key))
+		corrections = static_cast<Vec*>(overlay->get(ProvisionIdentityKey::str(record->key)));
 
 	for (i = 0; corrections && i < corrections->len; i++) {
-		const struct correction *correction = static_cast<const struct correction*>(corrections->items[i]);
+		const Correction *correction = static_cast<const Correction*>(corrections->items[i]);
 
 		if (sp_streq(metadata_overlay_status_of(correction, record),
 			     METADATA_OVERLAY_ACTIVE))
@@ -218,29 +218,29 @@ sp_val *metadata_overlay_effective(const struct provision_record *record,
  * @brief Lists every correction with its status.
  *
  * @param overlay  Overlay from metadata_overlay_load(); may be NULL.
- * @param records  Map from the provision key's text to struct provision_record *.
+ * @param records  Map from the provision key's text to ProvisionRecord *.
  * @return A list of dicts with the keys provision, field, value, reviewer and
  *         status, ordered by provision; empty for an empty overlay.
  */
 
-sp_val *metadata_overlay_report(const struct sp_map *overlay, const struct sp_map *records)
+sp_val *metadata_overlay_report(const Map *overlay, const Map *records)
 {
 	sp_val *rows = spv_list();
-	struct sp_strv *keys;
+	Strv *keys;
 	size_t i, j;
 
 	if (!overlay)
 		return rows;
 
-	keys = sp_map_keys(overlay);
-	sp_strv_sort(keys);
+	keys = Map::keys(overlay);
+	keys->sort();
 
 	for (i = 0; i < keys->len; i++) {
-		const struct sp_vec *corrections = static_cast<const struct sp_vec*>(sp_map_get(overlay, keys->items[i]));
-		const struct provision_record *record = static_cast<const struct provision_record*>(sp_map_get(records, keys->items[i]));
+		const Vec *corrections = static_cast<const Vec*>(overlay->get(keys->items[i]));
+		const ProvisionRecord *record = static_cast<const ProvisionRecord*>(records->get(keys->items[i]));
 
 		for (j = 0; corrections && j < corrections->len; j++) {
-			const struct correction *correction = static_cast<const struct correction*>(corrections->items[j]);
+			const Correction *correction = static_cast<const Correction*>(corrections->items[j]);
 
 			spv_append(rows, spv_dict_of(
 				"provision", spv_str(keys->items[i]), "field",

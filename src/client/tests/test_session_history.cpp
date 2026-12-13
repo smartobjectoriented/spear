@@ -90,17 +90,17 @@ static void test_round_trip(void)
 
 static void test_rotation(void)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	sp_val *loaded;
 	int i;
 
-	sp_buf_add(buf, "[0");
+	buf->add("[0");
 
 	for (i = 1; i < 100; i++)
-		sp_buf_add(buf, sp_fmt(", %d", i));
+		buf->add(sp_fmt(", %d", i));
 
-	sp_buf_add(buf, "]");
-	sp_fs_write_text(history_path, sp_buf_str(buf));
+	buf->add("]");
+	sp_fs_write_text(history_path, buf->str());
 	loaded = session_history_load_history();
 	SP_EXPECT_INT(spv_len(loaded), 80);
 	SP_EXPECT_INT(spv_as_int(spv_at(loaded, 0), -1), 20);

@@ -71,11 +71,10 @@ struct site {
  * @return The fact.
  */
 
-struct source_fact *source_fact_new(const char *path, sp_val *line, const char *excerpt,
-				    const char *digest, const char *symbol,
-				    const char *observed)
+SourceFact *SourceFact::create(const char *path, sp_val *line, const char *excerpt,
+				       const char *digest, const char *symbol, const char *observed)
 {
-	struct source_fact *self = SP_NEW(struct source_fact);
+	SourceFact *self = SP_NEW(SourceFact);
 
 	self->path = sp_or(path, "");
 	self->line = line;
@@ -90,15 +89,14 @@ struct source_fact *source_fact_new(const char *path, sp_val *line, const char *
 /**
  * @brief Gives a source fact as a dict.
  *
- * @param self  Fact.
  * @return {"path", "line", "excerpt", "digest", "symbol", "observed"}.
  */
 
-sp_val *source_fact_to_val(const struct source_fact *self)
+sp_val *SourceFact::to_val() const
 {
-	return spv_dict_of("path", spv_str(self->path), "line", self->line,
-			   "excerpt", spv_str(self->excerpt), "digest", spv_str(self->digest),
-			   "symbol", spv_str(self->symbol), "observed", spv_str(self->observed),
+	return spv_dict_of("path", spv_str(this->path), "line", this->line,
+			   "excerpt", spv_str(this->excerpt), "digest", spv_str(this->digest),
+			   "symbol", spv_str(this->symbol), "observed", spv_str(this->observed),
 			   NULL);
 }
 
@@ -117,13 +115,13 @@ sp_val *source_fact_to_val(const struct source_fact *self)
  * @return The fact.
  */
 
-struct source_fact *normative_predicates_fact(const char *path, sp_val *line,
+SourceFact *normative_predicates_fact(const char *path, sp_val *line,
 					      const char *excerpt, const char *symbol,
 					      const char *observed)
 {
 	char *text = sp_cpslice(sp_join(" ", sp_split(sp_or(excerpt, ""), NULL)), 0, 200);
 
-	return source_fact_new(path, line, text, sp_slice(sp_sha256_hex(text), 0, 16), symbol,
+	return SourceFact::create(path, line, text, sp_slice(sp_sha256_hex(text), 0, 16), symbol,
 			       observed);
 }
 
@@ -134,38 +132,38 @@ struct source_fact *normative_predicates_fact(const char *path, sp_val *line,
  * @param expected   What the provision states.
  * @param observed   What the final source gives.
  * @param holds      Whether they agree.
- * @param facts      Vector of struct source_fact *; NULL gives an empty one.
+ * @param facts      Vector of SourceFact *; NULL gives an empty one.
  * @return The result.
  */
 
-struct predicate_result *predicate_result_new(const char *predicate, const char *expected,
-					      const char *observed, bool holds,
-					      struct sp_vec *facts)
+PredicateResult *PredicateResult::create(const char *predicate, const char *expected,
+						 const char *observed, bool holds,
+						 Vec *facts)
 {
-	struct predicate_result *self = SP_NEW(struct predicate_result);
+	PredicateResult *self = SP_NEW(PredicateResult);
 
 	self->predicate = sp_or(predicate, "");
 	self->expected = sp_or(expected, "");
 	self->observed = sp_or(observed, "");
 	self->holds = holds;
-	self->facts = facts ? facts : sp_vec_new();
+	self->facts = facts ? facts : Vec::create();
 
 	return self;
 }
 
-static const char *sentence_of(const struct constraint *constraint);
-static struct sp_set *keys_of(const char *subject);
+static const char *sentence_of(const Constraint *constraint);
+static Set *keys_of(const char *subject);
 static char *norm(const char *name);
 static int64_t number_of(const char *word);
 static sp_val *literal_of(const char *text);
-static struct predicate_result *decide_count(int64_t expected, const struct sp_set *keys,
-					     const struct sp_map *files);
-static struct predicate_result *decide_value(const sp_val *expected, const struct sp_set *keys,
-					     const struct sp_map *files);
-static struct predicate_result *decide_conditional(const sp_val *expected,
+static PredicateResult *decide_count(int64_t expected, const Set *keys,
+					     const Map *files);
+static PredicateResult *decide_value(const sp_val *expected, const Set *keys,
+					     const Map *files);
+static PredicateResult *decide_conditional(const sp_val *expected,
 						   const char *condition,
-						   const struct sp_set *keys,
-						   const struct sp_map *files);
+						   const Set *keys,
+						   const Map *files);
 
 /**
  * @brief Decides a constraint from the final files, where it can be decided.
@@ -184,12 +182,12 @@ static struct predicate_result *decide_conditional(const sp_val *expected,
  *         cannot be decided.
  */
 
-struct predicate_result *normative_predicates_evaluate(const struct constraint *constraint,
-						       const struct sp_map *files)
+PredicateResult *normative_predicates_evaluate(const Constraint *constraint,
+						       const Map *files)
 {
-	struct sp_match *count, *modal, *value, *condition;
+	Match *count, *modal, *value, *condition;
 	const char *sentence, *rest, *name;
-	struct sp_set *keys;
+	Set *keys;
 	sp_val *expected;
 
 	if (!sp_streq(constraint->modality, "SHALL") || !constraint->resolved)
@@ -198,41 +196,41 @@ struct predicate_result *normative_predicates_evaluate(const struct constraint *
 	sentence = sentence_of(constraint);
 
 	if (sp_empty(sentence) ||
-	    sp_re_search_p("\\b(?:shall|must)\\s+not\\b", SP_RE_I, sentence))
+	    Re::search_p("\\b(?:shall|must)\\s+not\\b", SP_RE_I, sentence))
 		return NULL;
 
-	count = sp_re_search_p(EXACT, SP_RE_I, sentence);
+	count = Re::search_p(EXACT, SP_RE_I, sentence);
 
 	if (count && sp_empty(constraint->condition)) {
-		modal = sp_re_search_p(MODAL, SP_RE_I, sentence);
+		modal = Re::search_p(MODAL, SP_RE_I, sentence);
 
-		if (!modal || sp_match_start(modal, 0) > sp_match_start(count, 0))
+		if (!modal || Match::start(modal, 0) > Match::start(count, 0))
 			return NULL;
 
-		keys = keys_of(sp_strndup(sentence, (size_t)sp_match_start(modal, 0)));
+		keys = keys_of(sp_strndup(sentence, (size_t)Match::start(modal, 0)));
 
-		if (!sp_set_len(keys))
+		if (!Set::len(keys))
 			return NULL;
 
-		return decide_count(number_of(sp_match_group(count, 1)), keys, files);
+		return decide_count(number_of(Match::group(count, 1)), keys, files);
 	}
 
-	value = sp_re_match_p(VALUE, SP_RE_I, sentence);
+	value = Re::match_p(VALUE, SP_RE_I, sentence);
 
 	if (!value)
 		return NULL;
 
-	rest = sp_strip(sp_rstrip_chars(sp_strip(sp_match_named(value, "rest")), "."));
+	rest = sp_strip(sp_rstrip_chars(sp_strip(Match::named(value, "rest")), "."));
 
 	if (!sp_empty(constraint->condition))
 		rest = sp_strip(sp_replace(rest, constraint->condition, ""));
 
-	keys = keys_of(sp_match_named(value, "subject"));
+	keys = keys_of(Match::named(value, "subject"));
 
-	if (!sp_empty(rest) || !sp_set_len(keys))
+	if (!sp_empty(rest) || !Set::len(keys))
 		return NULL;
 
-	expected = literal_of(sp_match_named(value, "value"));
+	expected = literal_of(Match::named(value, "value"));
 
 	if (!expected)
 		return NULL;
@@ -240,15 +238,15 @@ struct predicate_result *normative_predicates_evaluate(const struct constraint *
 	if (sp_empty(constraint->condition))
 		return decide_value(expected, keys, files);
 
-	condition = sp_re_match_p(CONDITION, SP_RE_I,
+	condition = Re::match_p(CONDITION, SP_RE_I,
 				  sp_rstrip_chars(sp_strip(constraint->condition), "."));
 
 	if (!condition)
 		return NULL;
 
-	name = sp_match_named(condition, "name");
+	name = Match::named(condition, "name");
 
-	if (sp_re_search_p(SEVERAL, 0, name))
+	if (Re::search_p(SEVERAL, 0, name))
 		return NULL;
 
 	return decide_conditional(expected, norm(name), keys, files);
@@ -261,19 +259,19 @@ struct predicate_result *normative_predicates_evaluate(const struct constraint *
  * @return Its one sentence carrying a modal verb, or "" when it has none or several.
  */
 
-static const char *sentence_of(const struct constraint *constraint)
+static const char *sentence_of(const Constraint *constraint)
 {
 	const char *text = sp_join(" ", sp_split(sp_or(constraint->requirement, ""), NULL));
-	struct sp_strv *parts, *kept = sp_strv_new();
+	Strv *parts, *kept = Strv::create();
 
 	if (!sp_empty(constraint->provision) && sp_startswith(text, constraint->provision))
 		text = sp_lstrip_chars(text + strlen(constraint->provision), " :.-");
 
-	parts = sp_re_split_p("(?<=\\.)\\s+(?=[A-Z])", 0, text, 0);
+	parts = Re::split_p("(?<=\\.)\\s+(?=[A-Z])", 0, text, 0);
 
 	for (size_t i = 0; parts && i < parts->len; i++) {
-		if (sp_re_search_p(MODAL, SP_RE_I, parts->items[i]))
-			sp_strv_push(kept, parts->items[i]);
+		if (Re::search_p(MODAL, SP_RE_I, parts->items[i]))
+			kept->push(parts->items[i]);
 	}
 
 	return kept->len == 1 ? sp_strip(kept->items[0]) : "";
@@ -315,36 +313,36 @@ static bool generic(const char *word)
  *         several things.
  */
 
-static struct sp_set *keys_of(const char *subject)
+static Set *keys_of(const char *subject)
 {
-	struct sp_set *found = sp_set_new();
-	struct sp_strv *words = sp_strv_new();
-	struct sp_strv *all;
+	Set *found = Set::create();
+	Strv *words = Strv::create();
+	Strv *all;
 
-	if (sp_re_search_p(SEVERAL, 0, subject))
+	if (Re::search_p(SEVERAL, 0, subject))
 		return found;
 
-	all = sp_re_findall_p("[A-Za-z][A-Za-z0-9_]*", 0, subject);
+	all = Re::findall_p("[A-Za-z][A-Za-z0-9_]*", 0, subject);
 
 	for (size_t i = 0; all && i < all->len; i++) {
 		if (!generic(sp_lower(all->items[i])))
-			sp_strv_push(words, all->items[i]);
+			words->push(all->items[i]);
 	}
 
 	for (size_t i = 0; i < words->len; i++) {
 		const char *key = norm(words->items[i]);
 
 		if (strlen(key) >= 3)
-			sp_set_add(found, key);
+			Set::add(found, key);
 	}
 
 	for (size_t size = 2; size <= 3; size++) {
 		for (size_t start = 0; start + size <= words->len; start++) {
-			const char *key = norm(sp_join("", sp_strv_slice(words, (int64_t)start,
+			const char *key = norm(sp_join("", Strv::slice(words, (int64_t)start,
 									 (int64_t)(start + size))));
 
 			if (strlen(key) >= 3)
-				sp_set_add(found, key);
+				Set::add(found, key);
 		}
 	}
 
@@ -361,14 +359,14 @@ static struct sp_set *keys_of(const char *subject)
 static char *norm(const char *name)
 {
 	const char *lowered = sp_lower(name);
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 
 	for (const char *p = lowered; *p; p++) {
 		if ((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9'))
-			sp_buf_addc(buf, *p);
+			buf->addc(*p);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -609,7 +607,7 @@ static bool unconditional(const char *path, const char *masked, const char *text
 		while (line_start > 0 && masked[line_start - 1] != '\n')
 			line_start--;
 
-		if (sp_re_search_p(CONTROL, 0, sp_strndup(masked + line_start, start - line_start)))
+		if (Re::search_p(CONTROL, 0, sp_strndup(masked + line_start, start - line_start)))
 			return false;
 
 		indent = indent_of(masked, text, line_start, start, NULL);
@@ -627,7 +625,7 @@ static bool unconditional(const char *path, const char *masked, const char *text
 			if (empty || width >= indent)
 				continue;
 
-			if (sp_re_match_p(CONTROL, 0, sp_lstrip(sp_strndup(masked + begin,
+			if (Re::match_p(CONTROL, 0, sp_lstrip(sp_strndup(masked + begin,
 									    end - begin))))
 				return false;
 
@@ -640,7 +638,7 @@ static bool unconditional(const char *path, const char *masked, const char *text
 		return true;
 	}
 
-	if (sp_re_search_p(CONTROL, 0, sp_strndup(masked + statement_start(masked, start),
+	if (Re::search_p(CONTROL, 0, sp_strndup(masked + statement_start(masked, start),
 						  start - statement_start(masked, start))))
 		return false;
 
@@ -654,7 +652,7 @@ static bool unconditional(const char *path, const char *masked, const char *text
 		if (opener == '{') {
 			size_t from = statement_start(masked, (size_t)at);
 
-			if (sp_re_search_p(CONTROL, 0, sp_strndup(masked + from, (size_t)at - from)))
+			if (Re::search_p(CONTROL, 0, sp_strndup(masked + from, (size_t)at - from)))
 				return false;
 		}
 
@@ -677,7 +675,7 @@ static const char *callee_of(const char *masked, size_t opener)
 						"sizeof" };
 	const char *head = sp_rstrip(sp_strndup(masked, opener));
 	size_t len = strlen(head), run = len;
-	struct sp_match *match;
+	Match *match;
 	const char *name;
 
 	/* Only the trailing run of word characters can hold the name. */
@@ -692,10 +690,10 @@ static const char *callee_of(const char *masked, size_t opener)
 		run--;
 	}
 
-	match = sp_re_search_p("([A-Za-z_]\\w*)$", 0, head + run);
+	match = Re::search_p("([A-Za-z_]\\w*)$", 0, head + run);
 
 	if (match) {
-		name = sp_match_group(match, 1);
+		name = Match::group(match, 1);
 
 		for (size_t i = 0; i < SP_ARRAY_LEN(keywords); i++) {
 			if (sp_streq(name, keywords[i]))
@@ -739,7 +737,7 @@ static bool pure(const char *name)
  * @return The line, "" past the end.
  */
 
-static const char *line_at(const struct sp_strv *lines, int64_t line)
+static const char *line_at(const Strv *lines, int64_t line)
 {
 	return line >= 1 && (size_t)line <= lines->len ? lines->items[line - 1] : "";
 }
@@ -757,31 +755,31 @@ static const char *line_at(const struct sp_strv *lines, int64_t line)
  * @return false when the subject is changed in a way that cannot be read.
  */
 
-static bool sites_of(const struct sp_set *keys, const struct sp_map *files, struct sp_vec **found)
+static bool sites_of(const Set *keys, const Map *files, Vec **found)
 {
-	*found = sp_vec_new();
+	*found = Vec::create();
 
 	for (size_t f = 0; f < files->len; f++) {
 		const char *path = files->entries[f].key;
 		const char *text = sp_or(static_cast<const char*>(files->entries[f].value), "");
 		const char *masked = masked_of(path, text);
-		struct sp_vec *matches = sp_re_finditer_p(ASSIGNMENT, 0, masked);
-		struct sp_vec *names;
-		struct sp_strv *lines = NULL;
-		struct sp_set *starts = sp_set_new();
+		Vec *matches = Re::finditer_p(ASSIGNMENT, 0, masked);
+		Vec *names;
+		Strv *lines = NULL;
+		Set *starts = Set::create();
 
 		for (size_t i = 0; i < matches->len; i++) {
-			const struct sp_match *match = static_cast<const struct sp_match*>(matches->items[i]);
-			const char *whole = sp_match_named(match, "target");
-			struct sp_strv *parts = sp_re_split_p("[ \\t]*(?:\\.|->)[ \\t]*", 0, whole, 0);
+			const Match *match = static_cast<const Match*>(matches->items[i]);
+			const char *whole = Match::named(match, "target");
+			Strv *parts = Re::split_p("[ \\t]*(?:\\.|->)[ \\t]*", 0, whole, 0);
 			const char *target = parts->items[parts->len - 1];
-			size_t target_at = (size_t)sp_match_start_named(match, "target");
+			size_t target_at = (size_t)Match::start_named(match, "target");
 			size_t start, line_start;
 			const char *head, *segment;
 			struct site *site;
 			ssize_t at, equals;
 
-			if (!sp_set_has(keys, norm(target)))
+			if (!Set::has(keys, norm(target)))
 				continue;
 
 			start = target_at + (size_t)sp_rfind(whole, target);
@@ -799,7 +797,7 @@ static bool sites_of(const struct sp_set *keys, const struct sp_map *files, stru
 			    !unconditional(path, masked, text, start))
 				return false;
 
-			sp_set_add(starts, sp_fmt("%zu", start));
+			Set::add(starts, sp_fmt("%zu", start));
 
 			if (!lines)
 				lines = sp_splitlines(text, false);
@@ -809,24 +807,24 @@ static bool sites_of(const struct sp_set *keys, const struct sp_map *files, stru
 			site->line = (int64_t)sp_count(sp_strndup(text, start), "\n") + 1;
 			site->text = line_at(lines, site->line);
 			site->target = target;
-			site->rhs = text + sp_match_end(match, 0);
-			site->size = sp_match_named(match, "size");
-			sp_vec_push(*found, site);
+			site->rhs = text + Match::end(match, 0);
+			site->size = Match::named(match, "size");
+			(*found)->push(site);
 		}
 
-		names = sp_re_finditer_p("[A-Za-z_]\\w*", 0, masked);
+		names = Re::finditer_p("[A-Za-z_]\\w*", 0, masked);
 
 		for (size_t i = 0; i < names->len; i++) {
-			const struct sp_match *match = static_cast<const struct sp_match*>(names->items[i]);
-			size_t name_at = (size_t)sp_match_start(match, 0);
-			const char *after = masked + sp_match_end(match, 0);
+			const Match *match = static_cast<const Match*>(names->items[i]);
+			size_t name_at = (size_t)Match::start(match, 0);
+			const char *after = masked + Match::end(match, 0);
 			size_t line_start = name_at;
 			const char *before, *follower;
 			ssize_t at;
 			char opener;
 
-			if (!sp_set_has(keys, norm(sp_match_group(match, 0))) ||
-			    sp_set_has(starts, sp_fmt("%zu", name_at)))
+			if (!Set::has(keys, norm(Match::group(match, 0))) ||
+			    Set::has(starts, sp_fmt("%zu", name_at)))
 				continue;
 
 			while (line_start > 0 && masked[line_start - 1] != '\n')
@@ -834,7 +832,7 @@ static bool sites_of(const struct sp_set *keys, const struct sp_map *files, stru
 
 			before = sp_strndup(masked + line_start, name_at - line_start);
 
-			if (sp_re_search_p(WRITES_BEFORE, 0, before) || !sp_re_match_p(READ, 0, after))
+			if (Re::search_p(WRITES_BEFORE, 0, before) || !Re::match_p(READ, 0, after))
 				return false;
 
 			follower = after + strspn(after, " \t");
@@ -848,7 +846,7 @@ static bool sites_of(const struct sp_set *keys, const struct sp_map *files, stru
 			}
 
 			if (*follower == ',' && !opener &&
-			    sp_re_search_p(PLAIN_ASSIGN, 0, sp_strndup(after, strcspn(after, "\n"))))
+			    Re::search_p(PLAIN_ASSIGN, 0, sp_strndup(after, strcspn(after, "\n"))))
 				return false;
 		}
 	}
@@ -866,8 +864,8 @@ static bool sites_of(const struct sp_set *keys, const struct sp_map *files, stru
 static int64_t elements_of(const char *rhs)
 {
 	const char *body = sp_lstrip(rhs);
-	struct sp_strv *parts = sp_strv_new();
-	struct sp_buf *current = sp_buf_new();
+	Strv *parts = Strv::create();
+	Buf *current = Buf::create();
 	char quote = 0, closing;
 	int depth = 0;
 
@@ -880,7 +878,7 @@ static int64_t elements_of(const char *rhs)
 		char c = body[index];
 
 		if (quote) {
-			sp_buf_addc(current, c);
+			current->addc(c);
 
 			if (c == quote)
 				quote = 0;
@@ -899,15 +897,15 @@ static int64_t elements_of(const char *rhs)
 			depth--;
 
 			if (depth == 0) {
-				struct sp_strv *items = sp_strv_new();
+				Strv *items = Strv::create();
 
-				if (c != closing || !sp_re_match_p(END, 0, body + index + 1))
+				if (c != closing || !Re::match_p(END, 0, body + index + 1))
 					return -1;
 
-				sp_strv_push(parts, sp_buf_str(current));
+				parts->push(current->str());
 
 				for (size_t i = 0; i < parts->len; i++)
-					sp_strv_push(items, sp_strip(parts->items[i]));
+					items->push(sp_strip(parts->items[i]));
 
 				if (items->len && sp_empty(items->items[items->len - 1]))
 					items->len--;
@@ -916,19 +914,19 @@ static int64_t elements_of(const char *rhs)
 					const char *item = items->items[i];
 
 					if (sp_empty(item) || item[0] == '*' || sp_streq(item, "...") ||
-					    sp_re_search_p("\\bfor\\b", 0, item))
+					    Re::search_p("\\bfor\\b", 0, item))
 						return -1;
 				}
 
 				return (int64_t)items->len;
 			}
 		} else if (c == ',' && depth == 1) {
-			sp_strv_push(parts, sp_buf_str(current));
-			current = sp_buf_new();
+			parts->push(current->str());
+			current = Buf::create();
 			continue;
 		}
 
-		sp_buf_addc(current, c);
+		current->addc(c);
 	}
 
 	return -1;
@@ -943,10 +941,10 @@ static int64_t elements_of(const char *rhs)
 
 static sp_val *scalar_of(const char *rhs)
 {
-	struct sp_match *match = sp_re_match_p("\\s*(" LITERAL ")", 0, rhs);
+	Match *match = Re::match_p("\\s*(" LITERAL ")", 0, rhs);
 
-	if (match && sp_re_match_p(END, 0, rhs + sp_match_end(match, 0)))
-		return literal_of(sp_match_group(match, 1));
+	if (match && Re::match_p(END, 0, rhs + Match::end(match, 0)))
+		return literal_of(Match::group(match, 1));
 
 	return NULL;
 }
@@ -962,24 +960,24 @@ static sp_val *scalar_of(const char *rhs)
 
 static bool ternary_of(const char *rhs, const char **name, sp_val **when_true)
 {
-	struct sp_match *inline_if = sp_re_match_p(
+	Match *inline_if = Re::match_p(
 		"\\s*(" LITERAL ")\\s+if\\s+([A-Za-z_][\\w.]*)\\s+else\\s+(" LITERAL ")", 0, rhs);
-	struct sp_match *c_like = sp_re_match_p(
+	Match *c_like = Re::match_p(
 		"\\s*\\(?\\s*([A-Za-z_][\\w.>-]*)\\s*\\)?\\s*\\?\\s*(" LITERAL ")\\s*:\\s*("
 		LITERAL ")", 0, rhs);
 
-	if (inline_if && sp_re_match_p(END, 0, rhs + sp_match_end(inline_if, 0))) {
-		*name = sp_match_group(inline_if, 2);
-		*when_true = literal_of(sp_match_group(inline_if, 1));
+	if (inline_if && Re::match_p(END, 0, rhs + Match::end(inline_if, 0))) {
+		*name = Match::group(inline_if, 2);
+		*when_true = literal_of(Match::group(inline_if, 1));
 
-		return literal_of(sp_match_group(inline_if, 3)) && *when_true;
+		return literal_of(Match::group(inline_if, 3)) && *when_true;
 	}
 
-	if (c_like && sp_re_match_p(END, 0, rhs + sp_match_end(c_like, 0))) {
-		*name = sp_match_group(c_like, 1);
-		*when_true = literal_of(sp_match_group(c_like, 2));
+	if (c_like && Re::match_p(END, 0, rhs + Match::end(c_like, 0))) {
+		*name = Match::group(c_like, 1);
+		*when_true = literal_of(Match::group(c_like, 2));
 
-		return literal_of(sp_match_group(c_like, 3)) && *when_true;
+		return literal_of(Match::group(c_like, 3)) && *when_true;
 	}
 
 	return false;
@@ -1016,10 +1014,10 @@ static void add_distinct(sp_val *values, sp_val *value)
  * @return The decision, or NULL when the sites do not give one count.
  */
 
-static struct predicate_result *decide_count(int64_t expected, const struct sp_set *keys,
-					     const struct sp_map *files)
+static PredicateResult *decide_count(int64_t expected, const Set *keys,
+					     const Map *files)
 {
-	struct sp_vec *facts = sp_vec_new(), *sites;
+	Vec *facts = Vec::create(), *sites;
 	sp_val *counts = spv_list();
 	int64_t observed;
 
@@ -1045,7 +1043,7 @@ static struct predicate_result *decide_count(int64_t expected, const struct sp_s
 		}
 
 		add_distinct(counts, spv_int(count));
-		sp_vec_push(facts, normative_predicates_fact(site->path, spv_int(site->line),
+		facts->push(normative_predicates_fact(site->path, spv_int(site->line),
 							     site->text, site->target,
 							     sp_int_str(count)));
 	}
@@ -1055,7 +1053,7 @@ static struct predicate_result *decide_count(int64_t expected, const struct sp_s
 
 	observed = spv_as_int(spv_at(counts, 0), 0);
 
-	return predicate_result_new(NORMATIVE_PREDICATES_EXACT_COUNT, sp_int_str(expected),
+	return PredicateResult::create(NORMATIVE_PREDICATES_EXACT_COUNT, sp_int_str(expected),
 				    sp_int_str(observed), observed == expected, facts);
 }
 
@@ -1068,10 +1066,10 @@ static struct predicate_result *decide_count(int64_t expected, const struct sp_s
  * @return The decision, or NULL when the sites do not give one literal.
  */
 
-static struct predicate_result *decide_value(const sp_val *expected, const struct sp_set *keys,
-					     const struct sp_map *files)
+static PredicateResult *decide_value(const sp_val *expected, const Set *keys,
+					     const Map *files)
 {
-	struct sp_vec *facts = sp_vec_new(), *sites;
+	Vec *facts = Vec::create(), *sites;
 	sp_val *values = spv_list();
 	sp_val *observed;
 
@@ -1086,7 +1084,7 @@ static struct predicate_result *decide_value(const sp_val *expected, const struc
 			return NULL;
 
 		add_distinct(values, value);
-		sp_vec_push(facts, normative_predicates_fact(site->path, spv_int(site->line),
+		facts->push(normative_predicates_fact(site->path, spv_int(site->line),
 							     site->text, site->target,
 							     spv_to_str(value)));
 	}
@@ -1096,7 +1094,7 @@ static struct predicate_result *decide_value(const sp_val *expected, const struc
 
 	observed = spv_at(values, 0);
 
-	return predicate_result_new(NORMATIVE_PREDICATES_VALUE_EQUALS, spv_to_str(expected),
+	return PredicateResult::create(NORMATIVE_PREDICATES_VALUE_EQUALS, spv_to_str(expected),
 				    spv_to_str(observed), spv_eq(observed, expected), facts);
 }
 
@@ -1110,12 +1108,12 @@ static struct predicate_result *decide_value(const sp_val *expected, const struc
  * @return The decision, or NULL when the sites do not give one value.
  */
 
-static struct predicate_result *decide_conditional(const sp_val *expected,
+static PredicateResult *decide_conditional(const sp_val *expected,
 						   const char *condition,
-						   const struct sp_set *keys,
-						   const struct sp_map *files)
+						   const Set *keys,
+						   const Map *files)
 {
-	struct sp_vec *facts = sp_vec_new(), *sites;
+	Vec *facts = Vec::create(), *sites;
 	sp_val *values = spv_list();
 	sp_val *observed;
 
@@ -1134,8 +1132,8 @@ static struct predicate_result *decide_conditional(const sp_val *expected,
 		}
 
 		if (!value && ternary) {
-			struct sp_strv *dotted = sp_split(name, ".");
-			struct sp_strv *arrowed = sp_split(dotted->items[dotted->len - 1], ">");
+			Strv *dotted = sp_split(name, ".");
+			Strv *arrowed = sp_split(dotted->items[dotted->len - 1], ">");
 
 			if (sp_streq(norm(arrowed->items[arrowed->len - 1]), condition))
 				value = when_true;
@@ -1145,7 +1143,7 @@ static struct predicate_result *decide_conditional(const sp_val *expected,
 			return NULL;
 
 		add_distinct(values, value);
-		sp_vec_push(facts, normative_predicates_fact(site->path, spv_int(site->line),
+		facts->push(normative_predicates_fact(site->path, spv_int(site->line),
 							     site->text, site->target,
 							     spv_to_str(value)));
 	}
@@ -1155,6 +1153,6 @@ static struct predicate_result *decide_conditional(const sp_val *expected,
 
 	observed = spv_at(values, 0);
 
-	return predicate_result_new(NORMATIVE_PREDICATES_CONDITIONAL_VALUE, spv_to_str(expected),
+	return PredicateResult::create(NORMATIVE_PREDICATES_CONDITIONAL_VALUE, spv_to_str(expected),
 				    spv_to_str(observed), spv_eq(observed, expected), facts);
 }

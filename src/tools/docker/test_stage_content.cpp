@@ -19,7 +19,7 @@
 static void test_header(void)
 {
 	sp_val *fields = stage_content_header("---\nscope: corpus a\nk:  v  \nscope: global\n---\nbody");
-	struct sp_strv *names;
+	Strv *names;
 
 	SP_EXPECT_STR(spv_get_str(fields, "scope"), "global");
 	SP_EXPECT_STR(spv_get_str(fields, "k"), "v");
@@ -38,7 +38,7 @@ static void test_header(void)
 
 static void test_verdicts(void)
 {
-	struct sp_set *corpora = sp_set_of("so3", "u", NULL), *families = sp_set_of("linux", "rtos", NULL);
+	Set *corpora = Set::of("so3", "u", NULL), *families = Set::of("linux", "rtos", NULL);
 	char *why = NULL;
 
 	SP_EXPECT(stage_content_rule_verdict(NULL, "---\nscope: corpus u so3 zz\n---\n", corpora,
@@ -99,20 +99,20 @@ static void test_registry(void)
 
 static void test_corpora(void)
 {
-	struct stage_corpora_excluder *e;
+	StageCorporaExcluder *e;
 
 	SP_EXPECT_STR(stage_corpora_human(0), "0 MB");
 	SP_EXPECT_STR(stage_corpora_human(524288), "0 MB");
 	SP_EXPECT_STR(stage_corpora_human(1572864), "2 MB");
 	SP_EXPECT_STR(stage_corpora_human(2621440), "2 MB");
 	SP_EXPECT_STR(stage_corpora_human(1000000000), "954 MB");
-	e = stage_corpora_excluder_new(sp_json_loads("[\"vendor\", \"a/b/\", \"./x//y\"]"));
-	SP_EXPECT(stage_corpora_excluder_skips(e, "src/vendor/x.c"));
-	SP_EXPECT(stage_corpora_excluder_skips(e, "a/b"));
-	SP_EXPECT(stage_corpora_excluder_skips(e, "a/b/c.c"));
-	SP_EXPECT(!stage_corpora_excluder_skips(e, "a/bc"));
-	SP_EXPECT(stage_corpora_excluder_skips(e, "x/y/z"));
-	SP_EXPECT(!stage_corpora_excluder_skips(e, "q/x/y"));
+	e = StageCorporaExcluder::create(sp_json_loads("[\"vendor\", \"a/b/\", \"./x//y\"]"));
+	SP_EXPECT(e->skips("src/vendor/x.c"));
+	SP_EXPECT(e->skips("a/b"));
+	SP_EXPECT(e->skips("a/b/c.c"));
+	SP_EXPECT(!e->skips("a/bc"));
+	SP_EXPECT(e->skips("x/y/z"));
+	SP_EXPECT(!e->skips("q/x/y"));
 }
 
 /**

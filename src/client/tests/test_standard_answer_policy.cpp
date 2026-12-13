@@ -10,10 +10,10 @@
 
 static void test_canonical_arguments(void)
 {
-	SP_EXPECT_STR(standard_answer_policy_canonical_arguments(
+	SP_EXPECT_STR(StandardAnswerPolicy::canonical_arguments(
 			      sp_json_loads("{\"b\": 1, \"a\": [1, \"x\"]}")),
 		      "{\"a\": [1, \"x\"], \"b\": 1}");
-	SP_EXPECT_STR(standard_answer_policy_canonical_arguments(NULL), "{}");
+	SP_EXPECT_STR(StandardAnswerPolicy::canonical_arguments(NULL), "{}");
 }
 
 /**
@@ -22,7 +22,7 @@ static void test_canonical_arguments(void)
 
 static void test_policy_for(void)
 {
-	struct standard_answer_policy *p;
+	StandardAnswerPolicy *p;
 
 	SP_EXPECT(!standard_answer_policy_policy_for(NULL, "q", NULL, NULL));
 	SP_EXPECT(!standard_answer_policy_policy_for(spv_dict(), "q", NULL, NULL));
@@ -43,33 +43,33 @@ static void test_policy_for(void)
 
 static void test_turn(void)
 {
-	struct standard_answer_policy *p = standard_answer_policy_policy_for(
+	StandardAnswerPolicy *p = standard_answer_policy_policy_for(
 		sp_json_loads("{\"standard_id\": \"EXAMPLE-STD-1.0\", \"revision\": 2024}"),
 		"How is ACK managed?", NULL, NULL);
-	struct injection *opening = standard_answer_policy_opening(p);
+	Injection *opening = p->opening();
 	sp_val *trace;
 	char *answer;
 
 	SP_EXPECT_STR(opening->tool, "standard.search");
 	SP_EXPECT_STR(sp_json_dumps(opening->arguments), "{\"query\": \"How is ACK managed?\"}");
 	SP_EXPECT_STR(opening->origin, "OPENING_RETRIEVAL");
-	SP_EXPECT(!standard_answer_policy_opening(p));
+	SP_EXPECT(!p->opening());
 
 	/* The bootstrap would repeat the opening call verbatim, so it is dropped. */
 
-	SP_EXPECT(!standard_answer_policy_answer_boundary(p, "It works."));
+	SP_EXPECT(!p->answer_boundary("It works."));
 	SP_EXPECT(p->bootstrap_fired);
 	SP_EXPECT_STR(sp_join(",", p->suppressed), "ZERO_TOOL_BOOTSTRAP");
 
-	SP_EXPECT(!standard_answer_policy_observe_tool_result(p, "standard.search", "not json",
+	SP_EXPECT(!p->observe_tool_result("standard.search", "not json",
 							      NULL, NULL));
 	SP_EXPECT(!sp_err());
 	SP_EXPECT_STR(sp_json_dumps(p->calls), "[{\"tool\": \"standard.search\", \"origin\": "
 					       "\"MODEL\", \"empty_structure\": false}]");
-	standard_answer_policy_close_round(p, 1);
-	SP_EXPECT(!standard_answer_policy_should_stop_for_exhaustion(p, ""));
+	p->close_round(1);
+	SP_EXPECT(!p->should_stop_for_exhaustion(""));
 
-	answer = standard_answer_policy_finalize(p, "", NULL,
+	answer = p->finalize("", NULL,
 						 STANDARD_ANSWER_POLICY_STOPPED_BY_BUDGET);
 	SP_EXPECT_STR(answer, "The retrieved normative evidence does not settle the question as "
 			      "asked. Navigation stopped after 1 rounds of retrieval; 0 distinct "
@@ -77,7 +77,7 @@ static void test_turn(void)
 			      "width is inferred here beyond what the evidence states. Nothing "
 			      "above is a guess.");
 
-	trace = standard_answer_policy_trace(p);
+	trace = p->trace();
 	SP_EXPECT_INT(spv_len(trace), 41);
 	SP_EXPECT_INT(spv_get_int(trace, "model_tool_calls", -1), 1);
 	SP_EXPECT_STR(spv_get_str(trace, "stopped_by"), "ROUND_BUDGET");

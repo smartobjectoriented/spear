@@ -108,7 +108,7 @@ remote_training_environment_new(const char *host, const char *remote_root,
 
 struct remote_training_environment *
 remote_training_environment_from_configuration(
-	const struct training_execution_configuration *value)
+	const TrainingExecutionConfiguration *value)
 {
 	struct remote_training_environment *self =
 		remote_training_environment_new(value->host, value->remote_root,
@@ -134,15 +134,15 @@ remote_training_environment_from_configuration(
  * @return The report.
  */
 
-struct remote_readiness_report *remote_readiness_report_new(const char *state,
-							    struct sp_strv *reasons,
-							    sp_val *checks, const char *host,
-							    const char *checked_at)
+RemoteReadinessReport *RemoteReadinessReport::create(const char *state,
+							      Strv *reasons,
+							      sp_val *checks, const char *host,
+							      const char *checked_at)
 {
-	struct remote_readiness_report *self = SP_NEW(struct remote_readiness_report);
+	RemoteReadinessReport *self = SP_NEW(RemoteReadinessReport);
 
 	self->state = state;
-	self->reasons = reasons ? reasons : sp_strv_new();
+	self->reasons = reasons ? reasons : Strv::create();
 	self->checks = checks;
 	self->host = host;
 	self->checked_at = checked_at;
@@ -154,19 +154,18 @@ struct remote_readiness_report *remote_readiness_report_new(const char *state,
 /**
  * @brief The report as a JSON-ready dict.
  *
- * @param self  The report.
  * @return A fresh dict with the keys state, reasons, checks, host,
  *         checked_at, schema_version, in that order; checks is copied deeply.
  */
 
-sp_val *remote_readiness_report_to_val(const struct remote_readiness_report *self)
+sp_val *RemoteReadinessReport::to_val() const
 {
-	return spv_dict_of("state", spv_str(self->state),
-			   "reasons", spv_from_strv(self->reasons),
-			   "checks", spv_deepcopy(self->checks),
-			   "host", spv_str(self->host),
-			   "checked_at", spv_str(self->checked_at),
-			   "schema_version", spv_int(self->schema_version), NULL);
+	return spv_dict_of("state", spv_str(this->state),
+			   "reasons", spv_from_strv(this->reasons),
+			   "checks", spv_deepcopy(this->checks),
+			   "host", spv_str(this->host),
+			   "checked_at", spv_str(this->checked_at),
+			   "schema_version", spv_int(this->schema_version), NULL);
 }
 
 /**
@@ -215,7 +214,7 @@ static int schema_int(const sp_val *value, int64_t *out)
 /**
  * @brief Reads a report back from its dict form.
  *
- * @param value  The dict, as remote_readiness_report_to_val() wrote it.
+ * @param value  The dict, as RemoteReadinessReport::to_val() wrote it.
  * @return The report; NULL with a pending error.
  * @exception ValueError when the schema version is not the current one, or
  *            is not a number.
@@ -223,9 +222,9 @@ static int schema_int(const sp_val *value, int64_t *out)
  * @exception TypeError when reasons or checks has the wrong shape.
  */
 
-struct remote_readiness_report *remote_readiness_report_from_val(const sp_val *value)
+RemoteReadinessReport *RemoteReadinessReport::from_val(const sp_val *value)
 {
-	struct sp_strv *reasons = sp_strv_new();
+	Strv *reasons = Strv::create();
 	sp_val *raw_reasons, *raw_checks, *item;
 	int64_t version;
 	size_t i, n;
@@ -234,40 +233,40 @@ struct remote_readiness_report *remote_readiness_report_from_val(const sp_val *v
 		return NULL;
 
 	if (version != REMOTE_READINESS_REMOTE_READINESS_SCHEMA_VERSION)
-		return static_cast<struct remote_readiness_report*>(sp_raise(&ValueError, "unsupported remote readiness schema"));
+		return static_cast<RemoteReadinessReport*>(sp_raise(&ValueError, "unsupported remote readiness schema"));
 
 	if (!spv_has(value, "state"))
-		return static_cast<struct remote_readiness_report*>(sp_raise(&KeyError, "'state'"));
+		return static_cast<RemoteReadinessReport*>(sp_raise(&KeyError, "'state'"));
 
 	raw_reasons = spv_has(value, "reasons") ? spv_get(value, "reasons") : spv_list();
 
 	if (spv_is_list(raw_reasons)) {
 		SPV_LIST_FOREACH(raw_reasons, item)
-			sp_strv_push(reasons, spv_to_str(item));
+			reasons->push(spv_to_str(item));
 	} else if (spv_is_str(raw_reasons)) {
 		n = sp_cplen(raw_reasons->u.s);
 
 		for (i = 0; i < n; i++)
-			sp_strv_push(reasons, sp_cpslice(raw_reasons->u.s, (int64_t)i,
+			reasons->push(sp_cpslice(raw_reasons->u.s, (int64_t)i,
 							 (int64_t)i + 1));
 	} else if (spv_is_dict(raw_reasons)) {
 		reasons = spv_keys(raw_reasons);
 	} else {
-		return static_cast<struct remote_readiness_report*>(sp_raise(&TypeError, "reasons is not iterable"));
+		return static_cast<RemoteReadinessReport*>(sp_raise(&TypeError, "reasons is not iterable"));
 	}
 
 	raw_checks = spv_has(value, "checks") ? spv_get(value, "checks") : spv_dict();
 
 	if (!spv_is_dict(raw_checks))
-		return static_cast<struct remote_readiness_report*>(sp_raise(&TypeError, "checks is not a mapping"));
+		return static_cast<RemoteReadinessReport*>(sp_raise(&TypeError, "checks is not a mapping"));
 
 	if (!spv_has(value, "host"))
-		return static_cast<struct remote_readiness_report*>(sp_raise(&KeyError, "'host'"));
+		return static_cast<RemoteReadinessReport*>(sp_raise(&KeyError, "'host'"));
 
 	if (!spv_has(value, "checked_at"))
-		return static_cast<struct remote_readiness_report*>(sp_raise(&KeyError, "'checked_at'"));
+		return static_cast<RemoteReadinessReport*>(sp_raise(&KeyError, "'checked_at'"));
 
-	return remote_readiness_report_new(spv_to_str(spv_get(value, "state")), reasons,
+	return RemoteReadinessReport::create(spv_to_str(spv_get(value, "state")), reasons,
 					   spv_copy(raw_checks),
 					   spv_to_str(spv_get(value, "host")),
 					   spv_to_str(spv_get(value, "checked_at")));
@@ -282,14 +281,14 @@ struct remote_readiness_report *remote_readiness_report_from_val(const sp_val *v
  * @return The report.
  */
 
-struct local_doctor_report *local_doctor_report_new(sp_val *checks, const char *state,
-						    struct sp_strv *reasons)
+LocalDoctorReport *LocalDoctorReport::create(sp_val *checks, const char *state,
+						      Strv *reasons)
 {
-	struct local_doctor_report *self = SP_NEW(struct local_doctor_report);
+	LocalDoctorReport *self = SP_NEW(LocalDoctorReport);
 
 	self->checks = checks;
 	self->state = state;
-	self->reasons = reasons ? reasons : sp_strv_new();
+	self->reasons = reasons ? reasons : Strv::create();
 
 	return self;
 }
@@ -297,16 +296,15 @@ struct local_doctor_report *local_doctor_report_new(sp_val *checks, const char *
 /**
  * @brief The report as a JSON-ready dict.
  *
- * @param self  The report.
  * @return A fresh dict with the keys checks, state, reasons, in that order;
  *         checks is copied deeply.
  */
 
-sp_val *local_doctor_report_to_val(const struct local_doctor_report *self)
+sp_val *LocalDoctorReport::to_val() const
 {
-	return spv_dict_of("checks", spv_deepcopy(self->checks),
-			   "state", spv_str(self->state),
-			   "reasons", spv_from_strv(self->reasons), NULL);
+	return spv_dict_of("checks", spv_deepcopy(this->checks),
+			   "state", spv_str(this->state),
+			   "reasons", spv_from_strv(this->reasons), NULL);
 }
 
 /**
@@ -317,7 +315,7 @@ sp_val *local_doctor_report_to_val(const struct local_doctor_report *self)
 
 static char *now(void)
 {
-	return sp_datetime_now_iso(true, "auto");
+	return Datetime::now_iso(true, "auto");
 }
 
 /**
@@ -400,19 +398,19 @@ static enum ssh_diagnosis diagnose_error(const char *stderr_text, int64_t return
  * @exception TrainingLauncherError when the configuration is invalid.
  */
 
-struct ssh_remote_probe *
-ssh_remote_probe_new(const struct training_execution_configuration *configuration,
-		     struct training_launcher_command_runner *runner, int64_t timeout)
+SshRemoteProbe *
+ssh_remote_probe_new(const TrainingExecutionConfiguration *configuration,
+		     TrainingLauncherCommandRunner *runner, int64_t timeout)
 {
-	struct ssh_remote_probe *self;
+	SshRemoteProbe *self;
 
-	if (training_execution_configuration_validate(configuration) < 0)
+	if (configuration->validate() < 0)
 		return NULL;
 
-	self = SP_NEW(struct ssh_remote_probe);
+	self = SP_NEW(SshRemoteProbe);
 	self->configuration = configuration;
 	self->environment = remote_training_environment_from_configuration(configuration);
-	self->runner = runner ? runner : training_launcher_command_runner_new();
+	self->runner = runner ? runner : TrainingLauncherCommandRunner::create();
 
 	/*
 	 * A diagnostic must never hang the operator's terminal, so the bound
@@ -434,13 +432,13 @@ ssh_remote_probe_new(const struct training_execution_configuration *configuratio
  * @return A fresh vector.
  */
 
-static struct sp_strv *ssh_argv(const struct ssh_remote_probe *self)
+static Strv *ssh_argv(const SshRemoteProbe *self)
 {
-	struct sp_strv *argv = sp_strv_of("ssh", NULL);
+	Strv *argv = Strv::of("ssh", NULL);
 
 	if (!sp_empty(self->configuration->ssh_identity_file)) {
-		sp_strv_push(argv, "-i");
-		sp_strv_push(argv, self->configuration->ssh_identity_file);
+		argv->push("-i");
+		argv->push(self->configuration->ssh_identity_file);
 	}
 
 	return argv;
@@ -461,18 +459,18 @@ static struct sp_strv *ssh_argv(const struct ssh_remote_probe *self)
  */
 
 static struct training_launcher_command_result *
-ssh(struct ssh_remote_probe *self, const char *script, const struct sp_strv *args)
+ssh(SshRemoteProbe *self, const char *script, const Strv *args)
 {
-	struct sp_strv *argv;
+	Strv *argv;
 	size_t i;
 
 	for (i = 0; i < args->len; i++) {
-		struct sp_match *m;
+		Match *m;
 
 		if (strchr(args->items[i], '\n'))
 			return static_cast<struct training_launcher_command_result*>(sp_raise(&TrainingLauncherError, "unsafe remote probe argument"));
 
-		m = sp_re_fullmatch_p(safe_value_re, 0, args->items[i]);
+		m = Re::fullmatch_p(safe_value_re, 0, args->items[i]);
 
 		if (!m) {
 			SP_PROPAGATE(NULL);
@@ -482,10 +480,10 @@ ssh(struct ssh_remote_probe *self, const char *script, const struct sp_strv *arg
 	}
 
 	argv = ssh_argv(self);
-	sp_strv_extend(argv, sp_strv_of("-o", "BatchMode=yes", "-o",
+	argv->extend(Strv::of("-o", "BatchMode=yes", "-o",
 					sp_fmt("ConnectTimeout=%lld", (long long)self->timeout),
 					"--", self->configuration->host, "sh", "-s", "--", NULL));
-	sp_strv_extend(argv, args);
+	argv->extend(args);
 
 	return training_launcher_command_runner_run(self->runner, argv, script, self->timeout + 5);
 }
@@ -509,7 +507,6 @@ static void set_detail(sp_val **detail, const char *text)
  * The alias is first resolved without connecting, which separates a host
  * that is not configured from one that is unreachable.
  *
- * @param self    The probe.
  * @param detail  Receives a dict {"detail": text} explaining the diagnosis;
  *                may be NULL.
  * @return The diagnosis; SSH_DIAGNOSIS_CONFIGURATION_FAILURE with a pending
@@ -518,10 +515,10 @@ static void set_detail(sp_val **detail, const char *text)
  *            which are diagnoses.
  */
 
-enum ssh_diagnosis ssh_remote_probe_diagnose_ssh(struct ssh_remote_probe *self, sp_val **detail)
+enum ssh_diagnosis SshRemoteProbe::diagnose_ssh(sp_val **detail)
 {
 	struct training_launcher_command_result *config, *result = NULL;
-	struct sp_strv *argv;
+	Strv *argv;
 	enum ssh_diagnosis diagnosis;
 
 	/*
@@ -529,9 +526,9 @@ enum ssh_diagnosis ssh_remote_probe_diagnose_ssh(struct ssh_remote_probe *self, 
 	 * host is not configured" from "this host is unreachable".
 	 */
 
-	argv = ssh_argv(self);
-	sp_strv_extend(argv, sp_strv_of("-G", "--", self->configuration->host, NULL));
-	config = training_launcher_command_runner_run(self->runner, argv, NULL, self->timeout);
+	argv = ssh_argv(this);
+	argv->extend(Strv::of("-G", "--", this->configuration->host, NULL));
+	config = training_launcher_command_runner_run(this->runner, argv, NULL, this->timeout);
 
 	if (config && config->returncode) {
 		diagnosis = diagnose_error(config->stderr_text, config->returncode);
@@ -545,13 +542,13 @@ enum ssh_diagnosis ssh_remote_probe_diagnose_ssh(struct ssh_remote_probe *self, 
 	}
 
 	if (config) {
-		argv = ssh_argv(self);
-		sp_strv_extend(argv, sp_strv_of("-o", "BatchMode=yes", "-o",
+		argv = ssh_argv(this);
+		argv->extend(Strv::of("-o", "BatchMode=yes", "-o",
 						sp_fmt("ConnectTimeout=%lld",
-						       (long long)self->timeout),
-						"--", self->configuration->host, "true", NULL));
-		result = training_launcher_command_runner_run(self->runner, argv, NULL,
-							      self->timeout + 2);
+						       (long long)this->timeout),
+						"--", this->configuration->host, "true", NULL));
+		result = training_launcher_command_runner_run(this->runner, argv, NULL,
+							      this->timeout + 2);
 	}
 
 	if (!result) {
@@ -662,7 +659,7 @@ static const char inspect_script[] =
 static sp_val *parse(const char *output)
 {
 	sp_val *result = spv_dict_of("gpu", spv_list(), "package", spv_dict(), NULL);
-	struct sp_strv *lines = sp_splitlines(output ? output : "", false);
+	Strv *lines = sp_splitlines(output ? output : "", false);
 	char *key, *value, *name, *version;
 	size_t i;
 
@@ -694,13 +691,13 @@ static sp_val *parse(const char *output)
 
 static bool interpreter_version(const char *value, int64_t *major, int64_t *minor)
 {
-	struct sp_match *m = sp_re_search_p("Python\\s+(\\d+)\\.(\\d+)", 0, value);
+	Match *m = Re::search_p("Python\\s+(\\d+)\\.(\\d+)", 0, value);
 
 	if (!m)
 		return false;
 
-	*major = sp_to_int(sp_match_group(m, 1));
-	*minor = sp_to_int(sp_match_group(m, 2));
+	*major = sp_to_int(Match::group(m, 1));
+	*minor = sp_to_int(Match::group(m, 2));
 
 	return true;
 }
@@ -716,14 +713,14 @@ static bool interpreter_version(const char *value, int64_t *major, int64_t *mino
 
 static bool package_version(const sp_val *value, int64_t *major, int64_t *minor)
 {
-	struct sp_match *m = sp_re_match_p("(\\d+)\\.(\\d+)", 0,
+	Match *m = Re::match_p("(\\d+)\\.(\\d+)", 0,
 					   spv_truthy(value) ? spv_to_str(value) : "");
 
 	if (!m)
 		return false;
 
-	*major = sp_to_int(sp_match_group(m, 1));
-	*minor = sp_to_int(sp_match_group(m, 2));
+	*major = sp_to_int(Match::group(m, 1));
+	*minor = sp_to_int(Match::group(m, 2));
 
 	return true;
 }
@@ -735,9 +732,9 @@ static bool package_version(const sp_val *value, int64_t *major, int64_t *minor)
  * @return The fields.
  */
 
-static struct sp_strv *gpu_fields(const sp_val *value)
+static Strv *gpu_fields(const sp_val *value)
 {
-	struct sp_strv *fields = sp_split(spv_to_str(value), ",");
+	Strv *fields = sp_split(spv_to_str(value), ",");
 	size_t i;
 
 	for (i = 0; i < fields->len; i++)
@@ -761,7 +758,7 @@ static struct sp_strv *gpu_fields(const sp_val *value)
 static bool free_vram(const sp_val *values, double *out)
 {
 	double total = 0.0, value;
-	struct sp_strv *fields;
+	Strv *fields;
 	sp_val *row;
 	int64_t index;
 
@@ -776,7 +773,7 @@ static bool free_vram(const sp_val *values, double *out)
 
 		index = fields->len >= 6 ? 3 : (fields->len >= 4 ? -2 : -1);
 
-		if (sp_parse_float(sp_strv_at(fields, index), &value))
+		if (sp_parse_float(Strv::at(fields, index), &value))
 			total += value / 1024;
 	}
 
@@ -795,7 +792,7 @@ static bool free_vram(const sp_val *values, double *out)
 
 static const char *hardware_capacity(const sp_val *values, const sp_val *requirement)
 {
-	struct sp_strv *fields;
+	Strv *fields;
 	double value, largest = 0.0;
 	bool any = false;
 	sp_val *row;
@@ -907,11 +904,11 @@ static const char *disk_capacity(const sp_val *value, const sp_val *requirement)
  * @return The report.
  */
 
-static struct remote_readiness_report *unknown_report(struct ssh_remote_probe *self,
+static RemoteReadinessReport *unknown_report(SshRemoteProbe *self,
 						      const char *reason, sp_val *checks)
 {
-	return remote_readiness_report_new(remote_readiness_state_str(REMOTE_READINESS_STATE_UNKNOWN),
-					   sp_strv_of(reason, NULL), checks,
+	return RemoteReadinessReport::create(remote_readiness_state_str(REMOTE_READINESS_STATE_UNKNOWN),
+					   Strv::of(reason, NULL), checks,
 					   self->configuration->host, now());
 }
 
@@ -922,13 +919,12 @@ static struct remote_readiness_report *unknown_report(struct ssh_remote_probe *s
  * examined. Otherwise every reason is collected before the verdict is
  * formed, and only the reasons that make a launch impossible block it.
  *
- * @param self  The probe.
  * @return The report; NULL with a pending error.
  * @exception TrainingLauncherError when a configured value is unsafe to pass
  *            to the remote script.
  */
 
-struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe *self)
+RemoteReadinessReport *SshRemoteProbe::inspect()
 {
 	static const char *const modules[] = { "torch", "transformers", "peft", "bitsandbytes" };
 	static const char *const hard[] = {
@@ -937,10 +933,10 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 		"transformers_missing", "peft_missing", "bitsandbytes_missing",
 		"model_revision_missing", "hardware_capacity_insufficient",
 	};
-	const struct training_execution_configuration *c = self->configuration;
+	const TrainingExecutionConfiguration *c = this->configuration;
 	const char *remote_shell = ssh_diagnosis_str(SSH_DIAGNOSIS_REMOTE_SHELL_FAILURE);
 	struct training_launcher_command_result *result;
-	struct sp_strv *reasons = sp_strv_new();
+	Strv *reasons = Strv::create();
 	enum ssh_diagnosis diagnosis;
 	sp_val *ssh_check = NULL, *checks, *ssh_entry, *parsed, *packages, *version;
 	const char *capacity, *state;
@@ -954,7 +950,7 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 	 * UNKNOWN rather than BLOCKED: the host was never actually examined.
 	 */
 
-	diagnosis = ssh_remote_probe_diagnose_ssh(self, &ssh_check);
+	diagnosis = this->diagnose_ssh(&ssh_check);
 	SP_PROPAGATE(NULL);
 
 	ssh_entry = spv_dict_of("status", spv_str(ssh_diagnosis_str(diagnosis)), NULL);
@@ -962,17 +958,17 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 	checks = spv_dict_of("ssh", ssh_entry, NULL);
 
 	if (diagnosis != SSH_DIAGNOSIS_OK)
-		return unknown_report(self, ssh_diagnosis_str(diagnosis), checks);
+		return unknown_report(this, ssh_diagnosis_str(diagnosis), checks);
 
-	result = ssh(self, inspect_script,
-		     sp_strv_of(c->remote_root, c->interpreter_executable, c->axolotl_executable,
+	result = ssh(this, inspect_script,
+		     Strv::of(c->remote_root, c->interpreter_executable, c->axolotl_executable,
 				c->cuda_visible_devices ? c->cuda_visible_devices : "", NULL));
 
 	if (!result) {
 		if (sp_err_is(&TimeoutError) || sp_err_is(&TimeoutExpired)) {
 			sp_err_clear();
 
-			return unknown_report(self, ssh_diagnosis_str(SSH_DIAGNOSIS_TIMEOUT),
+			return unknown_report(this, ssh_diagnosis_str(SSH_DIAGNOSIS_TIMEOUT),
 					      checks);
 		}
 
@@ -982,7 +978,7 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 							   spv_str(sp_err_type()->name), NULL));
 			sp_err_clear();
 
-			return unknown_report(self, remote_shell, checks);
+			return unknown_report(this, remote_shell, checks);
 		}
 
 		return NULL;
@@ -996,7 +992,7 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 						   spv_str("remote inspection exited nonzero"),
 						   NULL));
 
-		return unknown_report(self, remote_shell, checks);
+		return unknown_report(this, remote_shell, checks);
 	}
 
 	/*
@@ -1009,19 +1005,19 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 					   &major, &minor);
 
 	if (!have_version || major < 3 || (major == 3 && minor < 11))
-		sp_strv_push(reasons, have_version ? "python_too_old" : "python_unavailable");
+		reasons->push(have_version ? "python_too_old" : "python_unavailable");
 
 	if (!sp_streq(spv_get_str(parsed, "axolotl_available"), "yes"))
-		sp_strv_push(reasons, "axolotl_missing");
+		reasons->push("axolotl_missing");
 
 	if (!sp_streq(spv_get_str(parsed, "cuda"), "available"))
-		sp_strv_push(reasons, "cuda_unavailable");
+		reasons->push("cuda_unavailable");
 
 	if (!spv_truthy(spv_get(parsed, "gpu")))
-		sp_strv_push(reasons, "no_gpu");
+		reasons->push("no_gpu");
 
 	if (!sp_streq(spv_get_str(parsed, "training_root"), "usable"))
-		sp_strv_push(reasons, "training_root_unavailable");
+		reasons->push("training_root_unavailable");
 
 	packages = spv_get(parsed, "package");
 
@@ -1029,12 +1025,12 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 		version = spv_get(packages, modules[i]);
 
 		if (!version || sp_streq(spv_to_str(version), "missing"))
-			sp_strv_push(reasons, sp_fmt("%s_missing", modules[i]));
+			reasons->push(sp_fmt("%s_missing", modules[i]));
 	}
 
 	if (package_version(spv_get(packages, "torch"), &major, &minor) &&
 	    (major < 2 || (major == 2 && minor < 11)))
-		sp_strv_push(reasons, "pytorch_too_old");
+		reasons->push("pytorch_too_old");
 
 	/*
 	 * Free VRAM says whether the card is usable NOW; total VRAM says
@@ -1043,7 +1039,7 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 
 	if (c->minimum_free_vram_gib && free_vram(spv_get(parsed, "gpu"), &vram) &&
 	    vram < spv_as_float(c->minimum_free_vram_gib, 0.0))
-		sp_strv_push(reasons, "insufficient_current_free_vram");
+		reasons->push("insufficient_current_free_vram");
 
 	capacity = hardware_capacity(spv_get(parsed, "gpu"), c->minimum_free_vram_gib);
 	spv_set_str(checks, "hardware_capacity", capacity);
@@ -1059,13 +1055,13 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 	 */
 
 	if (sp_streq(capacity, "INSUFFICIENT"))
-		sp_strv_push(reasons, "hardware_capacity_insufficient");
+		reasons->push("hardware_capacity_insufficient");
 
 	spv_set_str(checks, "source_model_revision",
 		    !sp_empty(c->source_model_revision) ? "PINNED" : "MISSING");
 
 	if (sp_empty(c->source_model_revision))
-		sp_strv_push(reasons, "model_revision_missing");
+		reasons->push("model_revision_missing");
 
 	spv_set_str(checks, "environment_fingerprint", fingerprint(parsed));
 
@@ -1075,7 +1071,7 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 	 */
 
 	for (i = 0; i < SP_ARRAY_LEN(hard); i++) {
-		if (sp_strv_contains(reasons, hard[i]))
+		if (reasons->contains(hard[i]))
 			blocked = true;
 	}
 
@@ -1083,7 +1079,7 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 						   : REMOTE_READINESS_STATE_READY);
 	spv_set_str(checks, "environment_readiness", state);
 
-	return remote_readiness_report_new(state, sp_strv_unique(reasons), checks, c->host, now());
+	return RemoteReadinessReport::create(state, Strv::unique(reasons), checks, c->host, now());
 }
 
 /**
@@ -1101,13 +1097,13 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
  * @return The report. An invalid configuration is reported in it, not raised.
  */
 
-struct local_doctor_report *
-remote_readiness_local_doctor(struct training_store *store, const char *training_root,
-			      const struct training_execution_configuration *configuration,
+LocalDoctorReport *
+remote_readiness_local_doctor(TrainingStore *store, const char *training_root,
+			      const TrainingExecutionConfiguration *configuration,
 			      const char *model_revision)
 {
-	const struct training_execution_configuration *config;
-	struct sp_strv *reasons = sp_strv_new();
+	const TrainingExecutionConfiguration *config;
+	Strv *reasons = Strv::create();
 	sp_val *checks;
 	char *root;
 	bool pinned;
@@ -1134,7 +1130,7 @@ remote_readiness_local_doctor(struct training_store *store, const char *training
 						 ? "OK" : "NOT_YET_CREATED"), NULL),
 		NULL);
 
-	config = configuration ? configuration : training_execution_configuration_new();
+	config = configuration ? configuration : TrainingExecutionConfiguration::create();
 	pinned = !sp_empty(model_revision) || !sp_empty(config->source_model_revision);
 
 	spv_set_str(checks, "launcher", "ssh");
@@ -1145,23 +1141,23 @@ remote_readiness_local_doctor(struct training_store *store, const char *training
 	spv_set_str(checks, "model_revision", pinned ? "PINNED" : "MISSING");
 
 	if (!pinned)
-		sp_strv_push(reasons, "model_revision_missing");
+		reasons->push("model_revision_missing");
 
 	if (!configuration)
 		spv_set_str(checks, "configuration", "DEFAULTS_ONLY");
 
-	if (training_execution_configuration_validate(config) == 0) {
+	if (config->validate() == 0) {
 		spv_set_str(checks, "configuration_validation", "OK");
 	} else if (sp_err_is(&TrainingLauncherError)) {
 		spv_set_str(checks, "configuration_validation", "BLOCKED");
 		spv_set_str(checks, "configuration_detail", sp_err_msg());
 		sp_err_clear();
-		sp_strv_push(reasons, "invalid_execution_configuration");
+		reasons->push("invalid_execution_configuration");
 	} else {
 		return NULL;
 	}
 
-	return local_doctor_report_new(
+	return LocalDoctorReport::create(
 		checks,
 		remote_readiness_state_str(reasons->len ? REMOTE_READINESS_STATE_BLOCKED
 							: REMOTE_READINESS_STATE_READY),
@@ -1177,10 +1173,10 @@ remote_readiness_local_doctor(struct training_store *store, const char *training
  *         available and the launch gate stays closed.
  */
 
-struct remote_readiness_report *
-remote_readiness_load_cached_remote_readiness(struct training_store *store)
+RemoteReadinessReport *
+remote_readiness_load_cached_remote_readiness(TrainingStore *store)
 {
-	struct remote_readiness_report *report;
+	RemoteReadinessReport *report;
 	const char *text;
 	sp_val *value;
 
@@ -1191,7 +1187,7 @@ remote_readiness_load_cached_remote_readiness(struct training_store *store)
 
 	text = sp_fs_read_text(sp_path_join(store->root, "remote-readiness.json", NULL));
 	value = text ? sp_json_loads(text) : NULL;
-	report = value ? remote_readiness_report_from_val(value) : NULL;
+	report = value ? RemoteReadinessReport::from_val(value) : NULL;
 
 	if (!report && (sp_err_is(&OSError) || sp_err_is(&JSONDecodeError) ||
 			sp_err_is(&KeyError) || sp_err_is(&TypeError) || sp_err_is(&ValueError)))
@@ -1210,9 +1206,9 @@ remote_readiness_load_cached_remote_readiness(struct training_store *store)
  * @return The report, or NULL with no error pending.
  */
 
-struct remote_readiness_report *remote_readiness_load_cached_remote_readiness_at(const char *root)
+RemoteReadinessReport *remote_readiness_load_cached_remote_readiness_at(const char *root)
 {
-	struct training_store shim = { 0 };
+	TrainingStore shim = { 0 };
 
 	shim.root = sp_path_resolve(root, false);
 
@@ -1236,8 +1232,8 @@ struct remote_readiness_report *remote_readiness_load_cached_remote_readiness_at
  * @exception OSError when the file cannot be written.
  */
 
-char *remote_readiness_save_remote_readiness(struct training_store *store,
-					     const struct remote_readiness_report *report)
+char *remote_readiness_save_remote_readiness(TrainingStore *store,
+					     const RemoteReadinessReport *report)
 {
 	return remote_readiness_save_remote_readiness_at(store->root, report);
 }
@@ -1255,7 +1251,7 @@ char *remote_readiness_save_remote_readiness(struct training_store *store,
  */
 
 char *remote_readiness_save_remote_readiness_at(const char *root,
-						const struct remote_readiness_report *report)
+						const RemoteReadinessReport *report)
 {
 	char *resolved = sp_path_resolve(root, false);
 	char *path;
@@ -1265,7 +1261,7 @@ char *remote_readiness_save_remote_readiness_at(const char *root,
 
 	path = sp_path_join(resolved, "remote-readiness.json", NULL);
 
-	if (atomic_json(path, remote_readiness_report_to_val(report)) < 0)
+	if (atomic_json(path, report->to_val()) < 0)
 		return NULL;
 
 	return path;

@@ -49,16 +49,16 @@ static_assert(CONTEXT_LAYER_SYSTEM_RULES == 0 && CONTEXT_LAYER_PROJECT_RULES == 
 
 struct evictable_group {
 	int64_t key[4];          /**< tier, priority, freshness, first position */
-	struct sp_vec *indexes;  /**< positions of the members, as (void *)(index + 1) */
+	Vec *indexes;  /**< positions of the members, as (void *)(index + 1) */
 };
 
-static struct sp_vec *normalize(struct context_engine *self, const struct sp_vec *items);
-static struct sp_vec *evictable_groups(struct context_item **selected, size_t count);
+static Vec *normalize(ContextEngine *self, const Vec *items);
+static Vec *evictable_groups(ContextItem **selected, size_t count);
 static const char *exclusion_reason(enum context_layer layer);
-static char *truncate_content(struct context_engine *self, const char *content,
+static char *truncate_content(ContextEngine *self, const char *content,
 			      int64_t target_tokens);
-static struct sp_map *layer_statistics(const struct sp_vec *selected,
-				       const struct sp_vec *excluded);
+static Map *layer_statistics(const Vec *selected,
+				       const Vec *excluded);
 
 /**
  * @brief Gives the stored name of a layer.
@@ -142,9 +142,9 @@ bool freshness_parse(const char *value, enum freshness *out)
  * @return An estimator of three characters per token, marked approximate.
  */
 
-struct approximate_token_estimator *approximate_token_estimator_new(void)
+ApproximateTokenEstimator *ApproximateTokenEstimator::create()
 {
-	struct approximate_token_estimator *self = SP_NEW(struct approximate_token_estimator);
+	ApproximateTokenEstimator *self = SP_NEW(ApproximateTokenEstimator);
 
 	self->chars_per_token = 3;
 	self->approximate = true;
@@ -155,14 +155,12 @@ struct approximate_token_estimator *approximate_token_estimator_new(void)
 /**
  * @brief Estimates the tokens of a text.
  *
- * @param self     Estimator.
  * @param content  Text to measure, in code points.
  * @return 0 for an empty text, else length / chars_per_token + 1; -1 on error.
  * @exception ContextError when content is NULL.
  */
 
-int64_t approximate_token_estimator_estimate(const struct approximate_token_estimator *self,
-					     const char *content)
+int64_t ApproximateTokenEstimator::estimate(const char *content) const
 {
 	if (!content)
 		return SP_RAISE_INT(&ContextError, "token estimation requires text content");
@@ -170,20 +168,20 @@ int64_t approximate_token_estimator_estimate(const struct approximate_token_esti
 	if (!*content)
 		return 0;
 
-	return (int64_t)sp_cplen(content) / self->chars_per_token + 1;
+	return (int64_t)sp_cplen(content) / this->chars_per_token + 1;
 }
 
 /**
  * @brief Calls the approximate estimator through the estimator interface.
  *
- * @param self     The struct approximate_token_estimator.
+ * @param self     The ApproximateTokenEstimator.
  * @param content  Text to measure.
  * @return The token count; -1 with a pending error.
  */
 
 static int64_t approximate_estimate_thunk(void *self, const char *content)
 {
-	return approximate_token_estimator_estimate(static_cast<const struct approximate_token_estimator*>(self), content);
+	return (static_cast<const ApproximateTokenEstimator*>(self))->estimate(content);
 }
 
 /**
@@ -194,7 +192,7 @@ static int64_t approximate_estimate_thunk(void *self, const char *content)
  */
 
 struct token_estimator *
-approximate_token_estimator_as_estimator(struct approximate_token_estimator *self)
+approximate_token_estimator_as_estimator(ApproximateTokenEstimator *self)
 {
 	struct token_estimator *estimator = SP_NEW(struct token_estimator);
 
@@ -210,15 +208,15 @@ approximate_token_estimator_as_estimator(struct approximate_token_estimator *sel
  * @brief Allocates an item with the default field values.
  *
  * The caller fills in the identifier, layer, source and content, then calls
- * context_item_validate(): an item is only usable once it has passed.
+ * ContextItem::validate(): an item is only usable once it has passed.
  *
  * @return An item of priority 50, recent, unprotected, truncatable, with no
  *         estimate and the inclusion reason "available context".
  */
 
-struct context_item *context_item_new(void)
+ContextItem *ContextItem::create()
 {
-	struct context_item *self = SP_NEW(struct context_item);
+	ContextItem *self = SP_NEW(ContextItem);
 
 	self->priority = 50;
 	self->freshness = FRESHNESS_RECENT;
@@ -231,47 +229,46 @@ struct context_item *context_item_new(void)
 /**
  * @brief Checks the invariants every item must hold.
  *
- * @param self  Item.
  * @return 0 when the item is valid, -1 otherwise.
  * @exception ContextError naming the first field that is wrong.
  */
 
-int context_item_validate(const struct context_item *self)
+int ContextItem::validate() const
 {
-	if (sp_empty(self->item_id) || sp_empty(sp_strip(self->item_id)))
+	if (sp_empty(this->item_id) || sp_empty(sp_strip(this->item_id)))
 		return SP_RAISE_INT(&ContextError, "context item id must be a non-empty string");
 
-	if (!context_layer_str(self->layer))
+	if (!context_layer_str(this->layer))
 		return SP_RAISE_INT(&ContextError, "context item layer must be a ContextLayer");
 
-	if (sp_empty(self->source) || sp_empty(sp_strip(self->source)))
+	if (sp_empty(this->source) || sp_empty(sp_strip(this->source)))
 		return SP_RAISE_INT(&ContextError,
 				    "context item source must be a non-empty string");
 
-	if (!self->content)
+	if (!this->content)
 		return SP_RAISE_INT(&ContextError, "context item content must be text");
 
-	if (!*self->content && !self->reference)
+	if (!*this->content && !this->reference)
 		return SP_RAISE_INT(&ContextError, "context item needs content or a reference");
 
-	if (self->priority < 0 || self->priority > 100)
+	if (this->priority < 0 || this->priority > 100)
 		return SP_RAISE_INT(&ContextError,
 				    "context item priority must be between 0 and 100");
 
-	if (!freshness_str(self->freshness))
+	if (!freshness_str(this->freshness))
 		return SP_RAISE_INT(&ContextError, "context item freshness must be a Freshness");
 
-	if (self->token_estimate &&
-	    (!spv_is_int(self->token_estimate) || spv_as_int(self->token_estimate, 0) < 0))
+	if (this->token_estimate &&
+	    (!spv_is_int(this->token_estimate) || spv_as_int(this->token_estimate, 0) < 0))
 		return SP_RAISE_INT(&ContextError, "token estimate must be null or non-negative");
 
-	if (self->token_overhead < 0)
+	if (this->token_overhead < 0)
 		return SP_RAISE_INT(&ContextError, "token overhead must be non-negative");
 
-	if (sp_empty(self->inclusion_reason))
+	if (sp_empty(this->inclusion_reason))
 		return SP_RAISE_INT(&ContextError, "inclusion reason must be a non-empty string");
 
-	if (self->eviction_group && !*self->eviction_group)
+	if (this->eviction_group && !*this->eviction_group)
 		return SP_RAISE_INT(&ContextError,
 				    "eviction group must be null or non-empty text");
 
@@ -285,11 +282,11 @@ int context_item_validate(const struct context_item *self)
  *         output, a 768-token margin and no fixed input.
  */
 
-struct context_request *context_request_new(void)
+ContextRequest *ContextRequest::create()
 {
-	struct context_request *self = SP_NEW(struct context_request);
+	ContextRequest *self = SP_NEW(ContextRequest);
 
-	self->items = sp_vec_new();
+	self->items = Vec::create();
 	self->context_limit = 32768;
 	self->output_reserve = 8192;
 	self->safety_margin = 768;
@@ -300,25 +297,24 @@ struct context_request *context_request_new(void)
 /**
  * @brief Checks the invariants every request must hold.
  *
- * @param self  Request.
  * @return 0 when the request is valid, -1 otherwise.
  * @exception ContextError naming the first field that is wrong.
  */
 
-int context_request_validate(const struct context_request *self)
+int ContextRequest::validate() const
 {
 	const struct {
 		const char *name;
 		int64_t value;
 	} fields[] = {
-		{ "context_limit", self->context_limit },
-		{ "output_reserve", self->output_reserve },
-		{ "safety_margin", self->safety_margin },
-		{ "fixed_input_tokens", self->fixed_input_tokens },
+		{ "context_limit", this->context_limit },
+		{ "output_reserve", this->output_reserve },
+		{ "safety_margin", this->safety_margin },
+		{ "fixed_input_tokens", this->fixed_input_tokens },
 	};
 	size_t i;
 
-	if (!self->items)
+	if (!this->items)
 		return SP_RAISE_INT(&ContextError, "context request items must be a tuple");
 
 	for (i = 0; i < SP_ARRAY_LEN(fields); i++) {
@@ -327,7 +323,7 @@ int context_request_validate(const struct context_request *self)
 					    fields[i].name);
 	}
 
-	if (self->context_limit < 1)
+	if (this->context_limit < 1)
 		return SP_RAISE_INT(&ContextError, "context_limit must be positive");
 
 	return 0;
@@ -339,9 +335,9 @@ int context_request_validate(const struct context_request *self)
  * @return A zeroed record.
  */
 
-struct excluded_context_item *excluded_context_item_new(void)
+ExcludedContextItem *ExcludedContextItem::create()
 {
-	return SP_NEW(struct excluded_context_item);
+	return SP_NEW(ExcludedContextItem);
 }
 
 /**
@@ -350,9 +346,9 @@ struct excluded_context_item *excluded_context_item_new(void)
  * @return A zeroed record.
  */
 
-struct truncation_decision *truncation_decision_new(void)
+TruncationDecision *TruncationDecision::create()
 {
-	return SP_NEW(struct truncation_decision);
+	return SP_NEW(TruncationDecision);
 }
 
 /**
@@ -361,9 +357,9 @@ struct truncation_decision *truncation_decision_new(void)
  * @return The statistics.
  */
 
-struct layer_statistics *layer_statistics_new(void)
+LayerStatistics *LayerStatistics::create()
 {
-	return SP_NEW(struct layer_statistics);
+	return SP_NEW(LayerStatistics);
 }
 
 /**
@@ -372,14 +368,14 @@ struct layer_statistics *layer_statistics_new(void)
  * @return A snapshot with empty collections and zeroed counters.
  */
 
-struct context_snapshot *context_snapshot_new(void)
+ContextSnapshot *ContextSnapshot::create()
 {
-	struct context_snapshot *self = SP_NEW(struct context_snapshot);
+	ContextSnapshot *self = SP_NEW(ContextSnapshot);
 
-	self->selected_items = sp_vec_new();
-	self->excluded_items = sp_vec_new();
-	self->layer_statistics = sp_map_new();
-	self->truncation_decisions = sp_vec_new();
+	self->selected_items = Vec::create();
+	self->excluded_items = Vec::create();
+	self->layer_statistics = Map::create();
+	self->truncation_decisions = Vec::create();
 
 	return self;
 }
@@ -387,13 +383,12 @@ struct context_snapshot *context_snapshot_new(void)
 /**
  * @brief Tells whether the selection fits the window.
  *
- * @param self  Snapshot.
  * @return true when nothing overflows.
  */
 
-bool context_snapshot_within_budget(const struct context_snapshot *self)
+bool ContextSnapshot::within_budget() const
 {
-	return self->overflow_tokens == 0;
+	return this->overflow_tokens == 0;
 }
 
 /**
@@ -403,13 +398,13 @@ bool context_snapshot_within_budget(const struct context_snapshot *self)
  * @return The engine.
  */
 
-struct context_engine *context_engine_new(struct token_estimator *estimator)
+ContextEngine *ContextEngine::create(struct token_estimator *estimator)
 {
-	struct context_engine *self = SP_NEW(struct context_engine);
+	ContextEngine *self = SP_NEW(ContextEngine);
 
 	self->estimator = estimator ? estimator
 				    : approximate_token_estimator_as_estimator(
-					      approximate_token_estimator_new());
+					      ApproximateTokenEstimator::create());
 
 	return self;
 }
@@ -421,7 +416,7 @@ struct context_engine *context_engine_new(struct token_estimator *estimator)
  * @return The estimate.
  */
 
-static int64_t item_tokens(const struct context_item *item)
+static int64_t item_tokens(const ContextItem *item)
 {
 	return spv_as_int(item->token_estimate, 0);
 }
@@ -429,16 +424,14 @@ static int64_t item_tokens(const struct context_item *item)
 /**
  * @brief Estimates the input size of a request before eviction or truncation.
  *
- * @param self     Engine.
  * @param request  Request to measure.
  * @return Fixed input tokens plus every item's estimate; -1 on error.
  * @exception ContextError when an item is invalid or an identifier repeats.
  */
 
-int64_t context_engine_estimate_request_tokens(struct context_engine *self,
-					       const struct context_request *request)
+int64_t ContextEngine::estimate_request_tokens(const ContextRequest *request)
 {
-	struct sp_vec *normalized = normalize(self, request->items);
+	Vec *normalized = normalize(this, request->items);
 	int64_t total = request->fixed_input_tokens;
 	size_t i;
 
@@ -446,7 +439,7 @@ int64_t context_engine_estimate_request_tokens(struct context_engine *self,
 		return -1;
 
 	for (i = 0; i < normalized->len; i++)
-		total += item_tokens(SP_VEC_AT(struct context_item, normalized, i));
+		total += item_tokens(SP_VEC_AT(ContextItem, normalized, i));
 
 	return total;
 }
@@ -460,7 +453,7 @@ int64_t context_engine_estimate_request_tokens(struct context_engine *self,
  * @return The estimated input tokens.
  */
 
-static int64_t selected_total(int64_t fixed, struct context_item **selected, size_t count)
+static int64_t selected_total(int64_t fixed, ContextItem **selected, size_t count)
 {
 	int64_t total = fixed;
 	size_t i;
@@ -501,19 +494,17 @@ static int key_cmp(const int64_t *a, const int64_t *b, size_t count)
  * truncated only when what remains is protected or required and still too
  * large. A request that cannot fit is reported as overflowing.
  *
- * @param self     Engine.
  * @param request  Request to compose.
  * @return The snapshot; NULL with a pending error on failure.
  * @exception ContextError when an item is invalid or an identifier repeats.
  */
 
-struct context_snapshot *context_engine_compose(struct context_engine *self,
-						const struct context_request *request)
+ContextSnapshot *ContextEngine::compose(const ContextRequest *request)
 {
-	struct context_snapshot *snapshot = context_snapshot_new();
-	struct sp_vec *normalized = normalize(self, request->items);
-	struct context_item **selected;
-	struct excluded_context_item **excluded;
+	ContextSnapshot *snapshot = ContextSnapshot::create();
+	Vec *normalized = normalize(this, request->items);
+	ContextItem **selected;
+	ExcludedContextItem **excluded;
 	int64_t available, estimated;
 	size_t count, i;
 
@@ -527,11 +518,11 @@ struct context_snapshot *context_engine_compose(struct context_engine *self,
 	/* Indexed by original position, so the caller's order survives eviction. */
 
 	count = normalized->len;
-	selected = SP_NEW_N(struct context_item *, count + 1);
-	excluded = SP_NEW_N(struct excluded_context_item *, count + 1);
+	selected = SP_NEW_N(ContextItem *, count + 1);
+	excluded = SP_NEW_N(ExcludedContextItem *, count + 1);
 
 	for (i = 0; i < count; i++)
-		selected[i] = static_cast<struct context_item*>(normalized->items[i]);
+		selected[i] = static_cast<ContextItem*>(normalized->items[i]);
 
 	/*
 	 * First pass: drop whole groups, cheapest first, until it fits or
@@ -539,7 +530,7 @@ struct context_snapshot *context_engine_compose(struct context_engine *self,
 	 */
 
 	while (selected_total(request->fixed_input_tokens, selected, count) > available) {
-		struct sp_vec *groups = evictable_groups(selected, count);
+		Vec *groups = evictable_groups(selected, count);
 		struct evictable_group *lowest = NULL;
 
 		if (!groups->len)
@@ -555,7 +546,7 @@ struct context_snapshot *context_engine_compose(struct context_engine *self,
 		for (i = 0; i < lowest->indexes->len; i++) {
 			size_t index = (size_t)(uintptr_t)lowest->indexes->items[i] - 1;
 
-			excluded[index] = excluded_context_item_new();
+			excluded[index] = ExcludedContextItem::create();
 			excluded[index]->item = selected[index];
 			excluded[index]->reason = exclusion_reason(selected[index]->layer);
 			selected[index] = NULL;
@@ -570,14 +561,14 @@ struct context_snapshot *context_engine_compose(struct context_engine *self,
 	 */
 
 	while (selected_total(request->fixed_input_tokens, selected, count) > available) {
-		struct truncation_decision *decision;
-		struct context_item *item = NULL, *shorter;
+		TruncationDecision *decision;
+		ContextItem *item = NULL, *shorter;
 		int64_t best[4], excess, target, estimate;
 		size_t index = 0;
 		char *truncated;
 
 		for (i = 0; i < count; i++) {
-			struct context_item *candidate = selected[i];
+			ContextItem *candidate = selected[i];
 			int64_t key[4];
 
 			if (!candidate || !candidate->truncatable || !*candidate->content ||
@@ -608,8 +599,8 @@ struct context_snapshot *context_engine_compose(struct context_engine *self,
 		if (target < 1)
 			target = 1;
 
-		truncated = truncate_content(self, item->content, target);
-		estimate = self->estimator->estimate(self->estimator->self, truncated);
+		truncated = truncate_content(this, item->content, target);
+		estimate = this->estimator->estimate(this->estimator->self, truncated);
 		if (estimate < 0)
 			return NULL;
 
@@ -623,29 +614,29 @@ struct context_snapshot *context_engine_compose(struct context_engine *self,
 		if (estimate >= item_tokens(item))
 			break;
 
-		shorter = SP_NEW(struct context_item);
+		shorter = SP_NEW(ContextItem);
 		*shorter = *item;
 		shorter->content = truncated;
 		shorter->token_estimate = spv_int(estimate);
-		if (context_item_validate(shorter) < 0)
+		if (shorter->validate() < 0)
 			return NULL;
 
 		selected[index] = shorter;
 
-		decision = truncation_decision_new();
+		decision = TruncationDecision::create();
 		decision->item_id = item->item_id;
 		decision->original_tokens = item_tokens(item);
 		decision->selected_tokens = estimate;
 		decision->reason = "protected_or_required_item_truncated";
-		sp_vec_push(snapshot->truncation_decisions, decision);
+		snapshot->truncation_decisions->push(decision);
 	}
 
 	for (i = 0; i < count; i++) {
 		if (selected[i])
-			sp_vec_push(snapshot->selected_items, selected[i]);
+			snapshot->selected_items->push(selected[i]);
 
 		if (excluded[i])
-			sp_vec_push(snapshot->excluded_items, excluded[i]);
+			snapshot->excluded_items->push(excluded[i]);
 	}
 
 	estimated = selected_total(request->fixed_input_tokens, selected, count);
@@ -655,7 +646,7 @@ struct context_snapshot *context_engine_compose(struct context_engine *self,
 	snapshot->fixed_input_tokens = request->fixed_input_tokens;
 	snapshot->layer_statistics =
 		layer_statistics(snapshot->selected_items, snapshot->excluded_items);
-	snapshot->estimate_is_approximate = self->estimator->approximate;
+	snapshot->estimate_is_approximate = this->estimator->approximate;
 	snapshot->overflow_tokens = estimated > available ? estimated - available : 0;
 	snapshot->context_limit = request->context_limit;
 	snapshot->output_reserve = request->output_reserve;
@@ -668,34 +659,34 @@ struct context_snapshot *context_engine_compose(struct context_engine *self,
  * @brief Validates the items and gives each one a token estimate up front.
  *
  * @param self   Engine.
- * @param items  struct context_item *, as the request holds them.
+ * @param items  ContextItem *, as the request holds them.
  * @return Copies of the items, each with an estimate; NULL with a pending error.
  * @exception ContextError when an item is missing or invalid, or an
  *            identifier repeats.
  */
 
-static struct sp_vec *normalize(struct context_engine *self, const struct sp_vec *items)
+static Vec *normalize(ContextEngine *self, const Vec *items)
 {
-	struct sp_vec *result = sp_vec_new();
-	struct sp_set *ids = sp_set_new();
+	Vec *result = Vec::create();
+	Set *ids = Set::create();
 	size_t i;
 
 	for (i = 0; items && i < items->len; i++) {
-		const struct context_item *item = static_cast<const struct context_item*>(items->items[i]);
-		struct context_item *copy;
+		const ContextItem *item = static_cast<const ContextItem*>(items->items[i]);
+		ContextItem *copy;
 
 		if (!item)
-			return static_cast<struct sp_vec*>(sp_raise(&ContextError,
+			return static_cast<Vec*>(sp_raise(&ContextError,
 					"context requests may contain only ContextItem values"));
 
-		if (context_item_validate(item) < 0)
+		if (item->validate() < 0)
 			return NULL;
 
-		if (!sp_set_add(ids, item->item_id))
-			return static_cast<struct sp_vec*>(sp_raise(&ContextError, "duplicate context item id: %s",
+		if (!Set::add(ids, item->item_id))
+			return static_cast<Vec*>(sp_raise(&ContextError, "duplicate context item id: %s",
 					item->item_id));
 
-		copy = SP_NEW(struct context_item);
+		copy = SP_NEW(ContextItem);
 		*copy = *item;
 
 		if (!copy->token_estimate) {
@@ -708,7 +699,7 @@ static struct sp_vec *normalize(struct context_engine *self, const struct sp_vec
 			copy->token_estimate = spv_int(estimate + item->token_overhead);
 		}
 
-		sp_vec_push(result, copy);
+		result->push(copy);
 	}
 
 	return result;
@@ -726,12 +717,12 @@ static struct sp_vec *normalize(struct context_engine *self, const struct sp_vec
  * @return struct evictable_group *, in order of first member.
  */
 
-static struct sp_vec *evictable_groups(struct context_item **selected, size_t count)
+static Vec *evictable_groups(ContextItem **selected, size_t count)
 {
-	struct sp_map *grouped = sp_map_new();
-	struct sp_vec *result = sp_vec_new();
+	Map *grouped = Map::create();
+	Vec *result = Vec::create();
 	const char *name;
-	struct sp_vec *members;
+	Vec *members;
 	size_t i;
 
 	for (i = 0; i < count; i++) {
@@ -744,13 +735,13 @@ static struct sp_vec *evictable_groups(struct context_item **selected, size_t co
 		if (sp_empty(group))
 			group = sp_fmt("item:%zu", i);
 
-		members = static_cast<struct sp_vec*>(sp_map_get(grouped, group));
+		members = static_cast<Vec*>(grouped->get(group));
 		if (!members) {
-			members = sp_vec_new();
-			sp_map_set(grouped, group, members);
+			members = Vec::create();
+			grouped->set(group, members);
 		}
 
-		sp_vec_push(members, (void *)(uintptr_t)(i + 1));
+		members->push((void *)(uintptr_t)(i + 1));
 	}
 
 	SP_MAP_FOREACH(grouped, name, members) {
@@ -761,7 +752,7 @@ static struct sp_vec *evictable_groups(struct context_item **selected, size_t co
 
 		for (i = 0; i < members->len; i++) {
 			size_t index = (size_t)(uintptr_t)members->items[i] - 1;
-			const struct context_item *item = selected[index];
+			const ContextItem *item = selected[index];
 			int64_t key[4] = { eviction_tier[item->layer], item->priority,
 					   item->freshness, (int64_t)index };
 			size_t k;
@@ -786,7 +777,7 @@ static struct sp_vec *evictable_groups(struct context_item **selected, size_t co
 			continue;
 
 		group->indexes = members;
-		sp_vec_push(result, group);
+		result->push(group);
 	}
 
 	return result;
@@ -826,7 +817,7 @@ static const char *exclusion_reason(enum context_layer layer)
  * @return The shortened text; the start of the marker when even that is too long.
  */
 
-static char *truncate_content(struct context_engine *self, const char *content,
+static char *truncate_content(ContextEngine *self, const char *content,
 			      int64_t target_tokens)
 {
 	int64_t chars_per_token = self->estimator->chars_per_token;
@@ -850,33 +841,33 @@ static char *truncate_content(struct context_engine *self, const char *content,
 /**
  * @brief Counts the included and excluded items of every layer.
  *
- * @param selected  struct context_item * kept.
- * @param excluded  struct excluded_context_item * left out.
- * @return Layer name -> struct layer_statistics *, every layer present.
+ * @param selected  ContextItem * kept.
+ * @param excluded  ExcludedContextItem * left out.
+ * @return Layer name -> LayerStatistics *, every layer present.
  */
 
-static struct sp_map *layer_statistics(const struct sp_vec *selected,
-				       const struct sp_vec *excluded)
+static Map *layer_statistics(const Vec *selected,
+				       const Vec *excluded)
 {
-	struct sp_map *values = sp_map_new();
-	struct layer_statistics *current;
+	Map *values = Map::create();
+	LayerStatistics *current;
 	size_t i;
 
 	for (i = 0; i < LAYER_COUNT; i++)
-		sp_map_set(values, layer_names[i], layer_statistics_new());
+		values->set(layer_names[i], LayerStatistics::create());
 
 	for (i = 0; i < selected->len; i++) {
-		const struct context_item *item = static_cast<const struct context_item*>(selected->items[i]);
+		const ContextItem *item = static_cast<const ContextItem*>(selected->items[i]);
 
-		current = static_cast<struct layer_statistics*>(sp_map_get(values, layer_names[item->layer]));
+		current = static_cast<LayerStatistics*>(values->get(layer_names[item->layer]));
 		current->included_items++;
 		current->estimated_tokens += item_tokens(item);
 	}
 
 	for (i = 0; i < excluded->len; i++) {
-		const struct excluded_context_item *entry = static_cast<const struct excluded_context_item*>(excluded->items[i]);
+		const ExcludedContextItem *entry = static_cast<const ExcludedContextItem*>(excluded->items[i]);
 
-		current = static_cast<struct layer_statistics*>(sp_map_get(values, layer_names[entry->item->layer]));
+		current = static_cast<LayerStatistics*>(values->get(layer_names[entry->item->layer]));
 		current->excluded_items++;
 	}
 
@@ -890,10 +881,10 @@ static struct sp_map *layer_statistics(const struct sp_vec *selected,
  * @param heading  Heading of the section that starts.
  */
 
-static void add_section(struct sp_strv *lines, const char *heading)
+static void add_section(Strv *lines, const char *heading)
 {
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, heading);
+	lines->push("");
+	lines->push(heading);
 }
 
 /**
@@ -907,43 +898,43 @@ static void add_section(struct sp_strv *lines, const char *heading)
  * @exception ContextError when state is NULL.
  */
 
-char *context_engine_working_state_projection(const struct working_state *state)
+char *ContextEngine::working_state_projection(const WorkingState *state)
 {
-	struct sp_strv *lines;
-	struct sp_vec *pending = sp_vec_new();
-	struct sp_vec *failures;
-	struct plan_step *active, *step;
+	Strv *lines;
+	Vec *pending = Vec::create();
+	Vec *failures;
+	PlanStep *active, *step;
 	const char *step_id;
 	size_t i;
 
 	if (!state)
 		return static_cast<char*>(sp_raise(&ContextError, "working state projection requires WorkingState"));
 
-	lines = sp_strv_of("\n\n## Current task state", "",
+	lines = Strv::of("\n\n## Current task state", "",
 			   sp_fmt("Objective: %s", sp_or(state->objective, "")), NULL);
 
 	if (state->user_constraints->len) {
 		add_section(lines, "Constraints:");
 
 		for (i = 0; i < state->user_constraints->len; i++)
-			sp_strv_push(lines, sp_fmt("- %s", state->user_constraints->items[i]));
+			lines->push(sp_fmt("- %s", state->user_constraints->items[i]));
 	}
 
 	if (state->acceptance_criteria->len) {
 		add_section(lines, "Acceptance criteria:");
 
 		for (i = 0; i < state->acceptance_criteria->len; i++)
-			sp_strv_push(lines, sp_fmt("- %s", state->acceptance_criteria->items[i]));
+			lines->push(sp_fmt("- %s", state->acceptance_criteria->items[i]));
 	}
 
-	active = working_state_current_step(state);
+	active = state->current_step();
 
 	SP_MAP_FOREACH(state->plan_steps, step_id, step) {
 		(void)step_id;
 
 		if (step->status == PLAN_STEP_STATUS_PENDING ||
 		    step->status == PLAN_STEP_STATUS_BLOCKED)
-			sp_vec_push(pending, step);
+			pending->push(step);
 	}
 
 	if (active || pending->len) {
@@ -956,34 +947,34 @@ char *context_engine_working_state_projection(const struct working_state *state)
 				criteria = sp_fmt("; done when: %s",
 						  sp_join(", ", active->completion_criteria));
 
-			sp_strv_push(lines,
+			lines->push(
 				     sp_fmt("- [active] %s%s", active->description, criteria));
 		}
 
 		for (i = 0; i < pending->len; i++) {
 			const char *dependencies = "";
 
-			step = static_cast<struct plan_step*>(pending->items[i]);
+			step = static_cast<PlanStep*>(pending->items[i]);
 
 			if (step->dependencies->len)
 				dependencies = sp_fmt("; depends on: %s",
 						      sp_join(", ", step->dependencies));
 
-			sp_strv_push(lines, sp_fmt("- [%s] %s%s",
-						   plan_step_status_str(step->status),
+			lines->push(sp_fmt("- [%s] %s%s",
+						   PlanStep::status_str(step->status),
 						   step->description, dependencies));
 		}
 	}
 
-	failures = working_state_unresolved_failures(state);
+	failures = state->unresolved_failures();
 
 	if (failures && failures->len) {
 		add_section(lines, "Unresolved failures:");
 
 		for (i = 0; i < failures->len; i++) {
-			const struct failure_record *failure = static_cast<const struct failure_record*>(failures->items[i]);
+			const FailureRecord *failure = static_cast<const FailureRecord*>(failures->items[i]);
 
-			sp_strv_push(lines,
+			lines->push(
 				     sp_fmt("- %s: %s", failure->category, failure->summary));
 		}
 	}
@@ -992,7 +983,7 @@ char *context_engine_working_state_projection(const struct working_state *state)
 		add_section(lines, "Grounded discoveries:");
 
 		for (i = 0; i < state->discoveries->len; i++) {
-			const struct discovery *discovery = static_cast<const struct discovery*>(state->discoveries->items[i]);
+			const Discovery *discovery = static_cast<const Discovery*>(state->discoveries->items[i]);
 			const char *location = "";
 
 			if (!sp_empty(discovery->file_path)) {
@@ -1004,19 +995,19 @@ char *context_engine_working_state_projection(const struct working_state *state)
 				location = sp_cat(location, ")", NULL);
 			}
 
-			sp_strv_push(lines, sp_fmt("- %s%s", discovery->summary, location));
+			lines->push(sp_fmt("- %s%s", discovery->summary, location));
 		}
 	}
 
 	if (state->verifications->len) {
-		const struct verification_record *latest = static_cast<const struct verification_record*>(sp_vec_at(state->verifications, -1));
+		const VerificationRecord *latest = static_cast<const VerificationRecord*>(Vec::at(state->verifications, -1));
 		const char *summary = "";
 
 		if (!sp_empty(latest->summary))
 			summary = sp_cat(" \xE2\x80\x94 ", latest->summary, NULL);
 
 		add_section(lines, "Verification:");
-		sp_strv_push(lines,
+		lines->push(
 			     sp_fmt("- %s: %s (%s coverage, mutation generation %lld/%lld)%s",
 				    latest->kind, verification_outcome_str(latest->outcome),
 				    latest->coverage, (long long)latest->mutation_generation,
@@ -1025,7 +1016,7 @@ char *context_engine_working_state_projection(const struct working_state *state)
 
 	if (!sp_empty(state->checkpoint_id)) {
 		add_section(lines, "Recovery:");
-		sp_strv_push(lines, sp_fmt("- checkpoint %s",
+		lines->push(sp_fmt("- checkpoint %s",
 					   sp_empty(state->checkpoint_status)
 						   ? "unknown" : state->checkpoint_status));
 	}
@@ -1041,23 +1032,23 @@ char *context_engine_working_state_projection(const struct working_state *state)
  * @exception ContextError when state is NULL.
  */
 
-struct context_item *context_engine_working_state_context_item(const struct working_state *state)
+ContextItem *ContextEngine::working_state_context_item(const WorkingState *state)
 {
-	struct context_item *item = context_item_new();
+	ContextItem *item = ContextItem::create();
 
 	if (!state)
-		return static_cast<struct context_item*>(sp_raise(&ContextError, "working state projection requires WorkingState"));
+		return static_cast<ContextItem*>(sp_raise(&ContextError, "working state projection requires WorkingState"));
 
 	item->item_id = sp_fmt("working-state:%s", state->task_id);
 	item->layer = CONTEXT_LAYER_TASK_WORKING_STATE;
 	item->source = "working_state_projection";
-	item->content = context_engine_working_state_projection(state);
+	item->content = ContextEngine::working_state_projection(state);
 	item->priority = 100;
 	item->freshness = FRESHNESS_CURRENT;
 	item->protected_ = true;
 	item->inclusion_reason = "authoritative task truth";
 
-	if (!item->content || context_item_validate(item) < 0)
+	if (!item->content || item->validate() < 0)
 		return NULL;
 
 	return item;

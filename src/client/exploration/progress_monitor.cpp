@@ -23,7 +23,7 @@
 
 static char *normalise_command(const char *command)
 {
-	struct sp_strv *words = sp_shlex_split(command);
+	Strv *words = sp_shlex_split(command);
 
 	if (!words) {
 		sp_err_clear();
@@ -73,7 +73,7 @@ static const char *binary_name(const char *word)
 
 static const char *inspected_path(const char *command)
 {
-	struct sp_strv *argv = sp_shlex_split(command);
+	Strv *argv = sp_shlex_split(command);
 	const char *binary;
 	bool known = false;
 
@@ -133,11 +133,11 @@ static int64_t floordiv(int64_t a, int64_t b)
  *         the last lines; empty when the command is not a windowed read.
  */
 
-struct sp_strv *progress_monitor_read_evidence(const char *command)
+Strv *ProgressMonitor::read_evidence(const char *command)
 {
-	struct sp_strv *blocks = sp_strv_new();
+	Strv *blocks = Strv::create();
 	const char *path = inspected_path(command);
-	struct sp_strv *argv;
+	Strv *argv;
 	const char *binary;
 	bool have_start = false, have_end = false;
 	int64_t start = 0, end = 0, last;
@@ -155,16 +155,16 @@ struct sp_strv *progress_monitor_read_evidence(const char *command)
 	binary = binary_name(argv->items[0]);
 	if (sp_streq(binary, "sed")) {
 		for (size_t i = 1; i < argv->len; i++) {
-			struct sp_match *found = sp_re_search_p("^(\\d+)(?:,(\\d+|\\$))?p$",
+			Match *found = Re::search_p("^(\\d+)(?:,(\\d+|\\$))?p$",
 								SP_RE_A, argv->items[i]);
 			const char *second;
 
 			if (!found)
 				continue;
 
-			start = sp_to_int(sp_match_group(found, 1));
+			start = sp_to_int(Match::group(found, 1));
 			have_start = true;
-			second = sp_match_group(found, 2);
+			second = Match::group(found, 2);
 			if (!second) {
 				end = start;
 				have_end = true;
@@ -184,11 +184,11 @@ struct sp_strv *progress_monitor_read_evidence(const char *command)
 
 			if (sp_streq(item, "-n") && index < argv->len - 1)
 				count = argv->items[index + 1];
-			else if (sp_re_fullmatch_p("-n?[+-]?\\d+", SP_RE_A, item))
+			else if (Re::fullmatch_p("-n?[+-]?\\d+", SP_RE_A, item))
 				count = sp_lstrip_chars(item, "-n");
 		}
 
-		if (count && sp_re_fullmatch_p("[+-]?\\d+", SP_RE_A, count)) {
+		if (count && Re::fullmatch_p("[+-]?\\d+", SP_RE_A, count)) {
 			n = sp_to_int(count);
 			if (sp_streq(binary, "head")) {
 				start = 1;
@@ -204,7 +204,7 @@ struct sp_strv *progress_monitor_read_evidence(const char *command)
 				 * on, distinct from the head and from any numbered range.
 				 */
 
-				sp_strv_push(blocks, sp_fmt("%s#tail%lld", path,
+				blocks->push(sp_fmt("%s#tail%lld", path,
 							    (long long)(n < 0 ? -n : n)));
 
 				return blocks;
@@ -218,7 +218,7 @@ struct sp_strv *progress_monitor_read_evidence(const char *command)
 	last = have_end ? end : start + BLOCK;
 	for (int64_t block = floordiv(start - 1, BLOCK);
 	     block < floordiv((last > start ? last : start) - 1, BLOCK) + 1; block++)
-		sp_strv_push(blocks, sp_fmt("%s#L%lld", path, (long long)(block * BLOCK)));
+		blocks->push(sp_fmt("%s#L%lld", path, (long long)(block * BLOCK)));
 
 	return blocks;
 }
@@ -234,7 +234,7 @@ struct sp_strv *progress_monitor_read_evidence(const char *command)
  * @return The fingerprint.
  */
 
-char *progress_monitor_action_fingerprint(const char *tool_name, const sp_val *arguments)
+char *ProgressMonitor::action_fingerprint(const char *tool_name, const sp_val *arguments)
 {
 	sp_val *data = spv_copy(arguments);
 	const sp_val *command;
@@ -243,7 +243,7 @@ char *progress_monitor_action_fingerprint(const char *tool_name, const sp_val *a
 		data = spv_dict();
 
 	command = spv_get(data, "command");
-	if (sp_set_has(tool_registry_command_tools(), tool_name) && spv_is_str(command)) {
+	if (Set::has(ToolRegistry::command_tools(), tool_name) && spv_is_str(command)) {
 		const char *looked_at = inspected_path(command->u.s);
 
 		if (looked_at)
@@ -264,9 +264,9 @@ char *progress_monitor_action_fingerprint(const char *tool_name, const sp_val *a
  * @return A zeroed observation.
  */
 
-struct progress_observation *progress_observation_new(void)
+ProgressObservation *ProgressObservation::create()
 {
-	return SP_NEW(struct progress_observation);
+	return SP_NEW(ProgressObservation);
 }
 
 /**
@@ -277,18 +277,18 @@ struct progress_observation *progress_observation_new(void)
  * @exception ValueError when the threshold is below 2.
  */
 
-static struct progress_monitor *monitor_with_threshold(int64_t stall_threshold)
+static ProgressMonitor *monitor_with_threshold(int64_t stall_threshold)
 {
-	struct progress_monitor *self;
+	ProgressMonitor *self;
 
 	if (stall_threshold < 2)
-		return static_cast<struct progress_monitor*>(sp_raise(&ValueError, "stall_threshold must be at least 2"));
+		return static_cast<ProgressMonitor*>(sp_raise(&ValueError, "stall_threshold must be at least 2"));
 
-	self = SP_NEW(struct progress_monitor);
+	self = SP_NEW(ProgressMonitor);
 	self->stall_threshold = stall_threshold;
 	self->last_fingerprint = NULL;
 	self->without_progress = 0;
-	self->evidence = sp_set_new();
+	self->evidence = Set::create();
 
 	return self;
 }
@@ -320,7 +320,7 @@ static int parse_int_literal(const char *text, int64_t *out)
  * @exception ValueError when the threshold is not a number or is below 2.
  */
 
-struct progress_monitor *progress_monitor_new(void)
+ProgressMonitor *ProgressMonitor::create()
 {
 	int64_t threshold;
 
@@ -344,15 +344,15 @@ struct progress_monitor *progress_monitor_new(void)
  * @return The observation.
  */
 
-struct progress_observation *
-progress_monitor_observe_action(struct progress_monitor *self, const char *tool_name,
+ProgressObservation *
+progress_monitor_observe_action(ProgressMonitor *self, const char *tool_name,
 				const sp_val *arguments,
 				const struct progress_monitor_observe_action_opts *opts)
 {
 	static const struct progress_monitor_observe_action_opts defaults =
 		PROGRESS_MONITOR_OBSERVE_ACTION_DEFAULTS;
-	struct progress_observation *observation;
-	struct sp_strv *evidence = sp_strv_new();
+	ProgressObservation *observation;
+	Strv *evidence = Strv::create();
 	const sp_val *command = spv_get(arguments, "command");
 	bool new_evidence = false, progress, repeated;
 	char *fingerprint;
@@ -366,23 +366,23 @@ progress_monitor_observe_action(struct progress_monitor *self, const char *tool_
 	 * that produced any of those is not a repeat worth counting.
 	 */
 
-	fingerprint = progress_monitor_action_fingerprint(tool_name, arguments);
+	fingerprint = ProgressMonitor::action_fingerprint(tool_name, arguments);
 	if (opts->evidence)
-		sp_strv_extend(evidence, opts->evidence);
+		evidence->extend(opts->evidence);
 
 	/* A windowed read of lines not yet shown is progress of its own. */
 
-	if (opts->include_read_windows && sp_set_has(tool_registry_command_tools(), tool_name) &&
+	if (opts->include_read_windows && Set::has(ToolRegistry::command_tools(), tool_name) &&
 	    spv_is_str(command))
-		sp_strv_extend(evidence, progress_monitor_read_evidence(command->u.s));
+		evidence->extend(ProgressMonitor::read_evidence(command->u.s));
 
 	for (size_t i = 0; i < evidence->len; i++)
-		if (!sp_empty(evidence->items[i]) && !sp_set_has(self->evidence, evidence->items[i]))
+		if (!sp_empty(evidence->items[i]) && !Set::has(self->evidence, evidence->items[i]))
 			new_evidence = true;
 
 	for (size_t i = 0; i < evidence->len; i++)
 		if (!sp_empty(evidence->items[i]))
-			sp_set_add(self->evidence, evidence->items[i]);
+			Set::add(self->evidence, evidence->items[i]);
 
 	progress = opts->mutation || opts->verification || new_evidence;
 	repeated = sp_streq(fingerprint, self->last_fingerprint) && !progress;
@@ -402,7 +402,7 @@ progress_monitor_observe_action(struct progress_monitor *self, const char *tool_
 		self->without_progress = 0;
 
 	self->last_fingerprint = fingerprint;
-	observation = progress_observation_new();
+	observation = ProgressObservation::create();
 	observation->fingerprint = fingerprint;
 	observation->repeated = repeated;
 	observation->consecutive_without_progress = self->without_progress;
@@ -427,22 +427,22 @@ progress_monitor_observe_action(struct progress_monitor *self, const char *tool_
  * @return The observation.
  */
 
-struct progress_observation *
-progress_monitor_observe_core_result(struct progress_monitor *self, const char *tool_name,
+ProgressObservation *
+progress_monitor_observe_core_result(ProgressMonitor *self, const char *tool_name,
 				     const sp_val *arguments, const char *result, bool ok,
 				     bool mutation, bool verification)
 {
 	struct progress_monitor_observe_action_opts opts = { 0 };
 	char *body = sp_strip(result ? result : "");
-	struct sp_strv *evidence = sp_strv_new();
+	Strv *evidence = Strv::create();
 
 	if (ok && !sp_empty(body))
-		sp_strv_push(evidence, sp_cat("core-result:", sp_sha256_hex(body), NULL));
+		evidence->push(sp_cat("core-result:", sp_sha256_hex(body), NULL));
 
 	opts.evidence = evidence;
 	opts.mutation = mutation;
 	opts.verification = verification;
-	opts.fruitless = !evidence->len || sp_set_has(self->evidence, evidence->items[0]);
+	opts.fruitless = !evidence->len || Set::has(self->evidence, evidence->items[0]);
 	opts.include_read_windows = false;
 
 	return progress_monitor_observe_action(self, tool_name, arguments, &opts);
@@ -451,46 +451,43 @@ progress_monitor_observe_core_result(struct progress_monitor *self, const char *
 /**
  * @brief Records progress made outside an action.
  *
- * @param self      Monitor.
  * @param evidence  What was gained; NULL or "" only resets the count.
  */
 
-void progress_monitor_record_progress(struct progress_monitor *self, const char *evidence)
+void ProgressMonitor::record_progress(const char *evidence)
 {
 	if (!sp_empty(evidence))
-		sp_set_add(self->evidence, evidence);
+		Set::add(this->evidence, evidence);
 
-	self->without_progress = 0;
+	this->without_progress = 0;
 }
 
 /**
  * @brief Gives the number of consecutive actions without progress.
  *
- * @param self  Monitor.
  * @return The count.
  */
 
-int64_t progress_monitor_consecutive_without_progress(const struct progress_monitor *self)
+int64_t ProgressMonitor::consecutive_without_progress() const
 {
-	return self->without_progress;
+	return this->without_progress;
 }
 
 /**
  * @brief Renders the monitor state for a session snapshot.
  *
- * @param self  Monitor.
  * @return A dict with the keys schema_version, stall_threshold,
  *         last_fingerprint, without_progress and evidence (sorted).
  */
 
-sp_val *progress_monitor_to_dict(const struct progress_monitor *self)
+sp_val *ProgressMonitor::to_dict() const
 {
 	return spv_dict_of("schema_version", spv_int(1),
-			   "stall_threshold", spv_int(self->stall_threshold),
+			   "stall_threshold", spv_int(this->stall_threshold),
 			   "last_fingerprint",
-			   self->last_fingerprint ? spv_str(self->last_fingerprint) : NULL,
-			   "without_progress", spv_int(self->without_progress),
-			   "evidence", spv_from_strv(sp_set_sorted(self->evidence)), NULL);
+			   this->last_fingerprint ? spv_str(this->last_fingerprint) : NULL,
+			   "without_progress", spv_int(this->without_progress),
+			   "evidence", spv_from_strv(this->evidence->sorted()), NULL);
 }
 
 /**
@@ -531,21 +528,21 @@ static int threshold_value(const sp_val *value, int64_t *out)
 /**
  * @brief Restores a monitor from a session snapshot.
  *
- * @param raw  State written by progress_monitor_to_dict().
+ * @param raw  State written by ProgressMonitor::to_dict().
  * @return The monitor; NULL with a pending error on failure.
  * @exception ValueError when the state is not a version-1 dict or a field is
  *            of the wrong kind.
  */
 
-struct progress_monitor *progress_monitor_from_dict(const sp_val *raw)
+ProgressMonitor *ProgressMonitor::from_dict(const sp_val *raw)
 {
-	struct progress_monitor *monitor;
+	ProgressMonitor *monitor;
 	const sp_val *last, *count, *evidence, *item;
 	int64_t threshold;
 
 	if (!spv_is_dict(raw) || !spv_is_number(spv_get(raw, "schema_version")) ||
 	    spv_as_float(spv_get(raw, "schema_version"), 0) != 1)
-		return static_cast<struct progress_monitor*>(sp_raise(&ValueError, "unsupported progress monitor state"));
+		return static_cast<ProgressMonitor*>(sp_raise(&ValueError, "unsupported progress monitor state"));
 	if (threshold_value(spv_has(raw, "stall_threshold") ? spv_get(raw, "stall_threshold") :
 			    spv_int(4), &threshold) < 0)
 		return NULL;
@@ -556,23 +553,23 @@ struct progress_monitor *progress_monitor_from_dict(const sp_val *raw)
 
 	last = spv_get(raw, "last_fingerprint");
 	if (last && !spv_is_str(last))
-		return static_cast<struct progress_monitor*>(sp_raise(&ValueError, "invalid last action fingerprint"));
+		return static_cast<ProgressMonitor*>(sp_raise(&ValueError, "invalid last action fingerprint"));
 
 	count = spv_has(raw, "without_progress") ? spv_get(raw, "without_progress") : spv_int(0);
 	evidence = spv_has(raw, "evidence") ? spv_get(raw, "evidence") : spv_list();
 	if (!(spv_is_int(count) || spv_is_bool(count)) || spv_as_int(count, 0) < 0)
-		return static_cast<struct progress_monitor*>(sp_raise(&ValueError, "invalid progress count"));
+		return static_cast<ProgressMonitor*>(sp_raise(&ValueError, "invalid progress count"));
 
 	if (!spv_is_list(evidence))
-		return static_cast<struct progress_monitor*>(sp_raise(&ValueError, "invalid progress evidence"));
+		return static_cast<ProgressMonitor*>(sp_raise(&ValueError, "invalid progress evidence"));
 
 	SPV_LIST_FOREACH(evidence, item)
 		if (!spv_is_str(item))
-			return static_cast<struct progress_monitor*>(sp_raise(&ValueError, "invalid progress evidence"));
+			return static_cast<ProgressMonitor*>(sp_raise(&ValueError, "invalid progress evidence"));
 
 	monitor->last_fingerprint = last ? last->u.s : NULL;
 	monitor->without_progress = spv_is_bool(count) ? count->u.b : count->u.i;
-	monitor->evidence = sp_set_from_strv(spv_to_strv(evidence));
+	monitor->evidence = Set::from_strv(spv_to_strv(evidence));
 
 	return monitor;
 }

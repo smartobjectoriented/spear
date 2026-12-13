@@ -21,7 +21,7 @@
 
 #include <common/sp.h>
 
-struct command_outcome;
+class CommandOutcome;
 
 /**
  * @brief Gives the names of the host commands.
@@ -31,7 +31,7 @@ struct command_outcome;
  * @return The shared list: do not modify it.
  */
 
-const struct sp_strv *host_commands_names(void);
+const Strv *host_commands_names(void);
 
 /**
  * @brief Longest command answered, in code points; arguments are at most one
@@ -67,7 +67,7 @@ const char *host_commands_recognised(const char *command);
  * @return The words, @p name first; an empty list when @p problem is set.
  */
 
-struct sp_strv *host_commands_words(const char *command, const char *name,
+Strv *host_commands_words(const char *command, const char *name,
 				    const char **problem);
 
 /**
@@ -80,6 +80,6 @@ struct sp_strv *host_commands_words(const char *command, const char *name,
  * @return An "ok" outcome carrying the framed answer and @p code.
  */
 
-struct command_outcome *host_commands_session_outcome(int64_t code, const char *text);
+CommandOutcome *host_commands_session_outcome(int64_t code, const char *text);
 
 #endif

@@ -67,7 +67,7 @@ static const char *split_entry(const char *entry, char **head, char **output)
 {
 	sp_partition(entry, "\n", head, output);
 
-	return sp_strv_at(sp_split_n(*head, " ", 1), 0);
+	return Strv::at(sp_split_n(*head, " ", 1), 0);
 }
 
 /**
@@ -81,26 +81,26 @@ static const char *split_entry(const char *entry, char **head, char **output)
  * @return The paths, first occurrences in order.
  */
 
-struct sp_strv *agent_verification_changed_files(const struct sp_strv *tool_log)
+Strv *agent_verification_changed_files(const Strv *tool_log)
 {
-	struct sp_strv *result = sp_strv_new();
+	Strv *result = Strv::create();
 	size_t i;
 
 	for (i = 0; tool_log && i < tool_log->len; i++) {
 		char *head, *output;
 		const char *name = split_entry(tool_log->items[i], &head, &output);
-		struct sp_match *match;
+		Match *match;
 
-		if (!sp_strv_contains(agent_notes_write_tools(), name))
+		if (!agent_notes_write_tools()->contains(name))
 			continue;
 
-		match = sp_re_search_p("\"path\"\\s*:\\s*\"([^\"]+)\"", 0, head);
+		match = Re::search_p("\"path\"\\s*:\\s*\"([^\"]+)\"", 0, head);
 
 		if (match && sp_startswith(output, "OK"))
-			sp_strv_push(result, sp_match_group(match, 1));
+			result->push(Match::group(match, 1));
 	}
 
-	return sp_strv_unique(result);
+	return Strv::unique(result);
 }
 
 /**
@@ -114,12 +114,12 @@ struct sp_strv *agent_verification_changed_files(const struct sp_strv *tool_log)
  *         modified. Test with verification_category_str().
  */
 
-const struct sp_set *agent_verification_verifying(void)
+const Set *agent_verification_verifying(void)
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	if (!set)
-		set = sp_set_of("build", "unit_test", "integration_test", "lint", "static_analysis",
+		set = Set::of("build", "unit_test", "integration_test", "lint", "static_analysis",
 				"execution", NULL);
 
 	return set;
@@ -176,27 +176,27 @@ static bool refused(const char *output)
  * @return One struct agent_verification_run * per verifying command.
  */
 
-static struct sp_vec *verification_runs(const struct sp_strv *tool_log,
-					const struct verification_policy *policy)
+static Vec *verification_runs(const Strv *tool_log,
+					const VerificationPolicy *policy)
 {
-	struct sp_strv *changed = agent_verification_changed_files(tool_log);
-	struct sp_vec *runs = sp_vec_new();
+	Strv *changed = agent_verification_changed_files(tool_log);
+	Vec *runs = Vec::create();
 	int64_t last_change = -1;
 	size_t i;
 
 	if (!policy)
-		policy = verification_policy_new(NULL);
+		policy = VerificationPolicy::create(NULL);
 
 	for (i = 0; tool_log && i < tool_log->len; i++) {
 		char *head, *output;
 		const char *name = split_entry(tool_log->items[i], &head, &output);
 
-		if (sp_strv_contains(agent_notes_write_tools(), name) &&
+		if (agent_notes_write_tools()->contains(name) &&
 		    sp_startswith(output, "OK")) {
 			last_change = (int64_t)i;
-			runs = sp_vec_new();
-		} else if (sp_set_has(tool_registry_command_tools(), name) && last_change >= 0) {
-			struct sp_match *found;
+			runs = Vec::create();
+		} else if (Set::has(ToolRegistry::command_tools(), name) && last_change >= 0) {
+			Match *found;
 			const char *command;
 			enum verification_category category;
 
@@ -205,28 +205,27 @@ static struct sp_vec *verification_runs(const struct sp_strv *tool_log,
 			 * classifier anchors on the start of the string.
 			 */
 
-			found = sp_re_search_p("\"command\"\\s*:\\s*\"(.*)\"\\s*\\}?\\s*$", 0, head);
-			command = found ? unescaped(sp_match_group(found, 1)) : "";
+			found = Re::search_p("\"command\"\\s*:\\s*\"(.*)\"\\s*\\}?\\s*$", 0, head);
+			command = found ? unescaped(Match::group(found, 1)) : "";
 
 			/*
 			 * A here-document body is data the command writes, not
 			 * commands it runs.
 			 */
 
-			category = verification_policy_classify_command(
-				policy, command_policy_strip_heredoc_bodies(command), false,
+			category = policy->classify_command(CommandPolicy::strip_heredoc_bodies(command), false,
 				changed, NULL);
 
-			if (sp_set_has(agent_verification_verifying(),
+			if (Set::has(agent_verification_verifying(),
 				       verification_category_str(category))) {
 				struct agent_verification_run *run =
 					SP_NEW(struct agent_verification_run);
-				const char *code = sp_match_group(sp_re_search_p(EXIT_CODE, 0, output),
+				const char *code = Match::group(Re::search_p(EXIT_CODE, 0, output),
 								  1);
 
 				run->command = command;
 				run->passed = !refused(output) && (!code || sp_streq(code, "0"));
-				sp_vec_push(runs, run);
+				runs->push(run);
 			}
 		}
 	}
@@ -246,7 +245,7 @@ static struct sp_vec *verification_runs(const struct sp_strv *tool_log,
  * @return true when a write succeeded and no command tool ran after the last one.
  */
 
-bool agent_verification_unverified_change(const struct sp_strv *tool_log)
+bool agent_verification_unverified_change(const Strv *tool_log)
 {
 	int64_t last_change = -1;
 	bool ran_after = false;
@@ -256,11 +255,11 @@ bool agent_verification_unverified_change(const struct sp_strv *tool_log)
 		char *head, *output;
 		const char *name = split_entry(tool_log->items[i], &head, &output);
 
-		if (sp_strv_contains(agent_notes_write_tools(), name) &&
+		if (agent_notes_write_tools()->contains(name) &&
 		    sp_startswith(output, "OK")) {
 			last_change = (int64_t)i;
 			ran_after = false;
-		} else if (sp_set_has(tool_registry_command_tools(), name) && last_change >= 0) {
+		} else if (Set::has(ToolRegistry::command_tools(), name) && last_change >= 0) {
 			ran_after = true;
 		}
 	}
@@ -279,7 +278,7 @@ bool agent_verification_unverified_change(const struct sp_strv *tool_log)
  * @return false for no run, or when one of them is anything else.
  */
 
-bool agent_verification_syntax_only_verification(const struct sp_vec *runs)
+bool agent_verification_syntax_only_verification(const Vec *runs)
 {
 	size_t i;
 
@@ -289,7 +288,7 @@ bool agent_verification_syntax_only_verification(const struct sp_vec *runs)
 	for (i = 0; i < runs->len; i++) {
 		const struct agent_verification_run *run = static_cast<const struct agent_verification_run*>(runs->items[i]);
 
-		if (!sp_re_search_p(SYNTAX_ONLY, SP_RE_I, run->command))
+		if (!Re::search_p(SYNTAX_ONLY, SP_RE_I, run->command))
 			return false;
 	}
 
@@ -326,20 +325,20 @@ static const char *disposition_label(const char *disposition)
  * @brief Lists the requirements explicitly excluded from the supported profile.
  *
  * @param requirements  The set.
- * @return Vector of struct requirement *, in item order.
+ * @return Vector of Requirement *, in item order.
  */
 
-static struct sp_vec *out_of_scope(const struct requirement_set *requirements)
+static Vec *out_of_scope(const RequirementSet *requirements)
 {
 	const char *excluded = disposition_str(DISPOSITION_EXPLICITLY_OUT_OF_SCOPE);
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t i;
 
 	for (i = 0; i < requirements->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(requirements->items->items[i]);
+		Requirement *item = static_cast<Requirement*>(requirements->items->items[i]);
 
 		if (sp_streq(item->disposition, excluded))
-			sp_vec_push(found, item);
+			found->push(item);
 	}
 
 	return found;
@@ -352,9 +351,9 @@ static struct sp_vec *out_of_scope(const struct requirement_set *requirements)
  * @return The requirement set, or NULL when there is nothing to report.
  */
 
-static struct requirement_set *carried(struct work_phase_ledger *phase)
+static RequirementSet *carried(WorkPhaseLedger *phase)
 {
-	if (!phase || !phase->requirements || !requirement_set_len(phase->requirements))
+	if (!phase || !phase->requirements || !phase->requirements->len())
 		return NULL;
 
 	return phase->requirements;
@@ -374,15 +373,15 @@ static struct requirement_set *carried(struct work_phase_ledger *phase)
  *         failure.
  */
 
-const char *agent_verification_requirement_status(struct work_phase_ledger *phase)
+const char *agent_verification_requirement_status(WorkPhaseLedger *phase)
 {
-	struct requirement_set *requirements = carried(phase);
+	RequirementSet *requirements = carried(phase);
 
 	if (!requirements)
 		return "";
 
-	if (requirement_set_open_items(requirements)->len ||
-	    work_phase_ledger_unvalidated_requirements(phase)->len)
+	if (requirements->open_items()->len ||
+	    phase->unvalidated_requirements()->len)
 		return "implementation work incomplete";
 
 	if (out_of_scope(requirements)->len)
@@ -394,23 +393,23 @@ const char *agent_verification_requirement_status(struct work_phase_ledger *phas
 /**
  * @brief Joins the printed keys of requirements.
  *
- * @param items  Vector of struct requirement *.
+ * @param items  Vector of Requirement *.
  * @param limit  How many to take; SIZE_MAX for all.
  * @param sep    Separator.
  * @param with_origin  Writes "key (origin)" instead of the key alone.
  * @return The joined keys.
  */
 
-static char *joined_keys(const struct sp_vec *items, size_t limit, const char *sep,
+static char *joined_keys(const Vec *items, size_t limit, const char *sep,
 			 bool with_origin)
 {
-	struct sp_strv *keys = sp_strv_new();
+	Strv *keys = Strv::create();
 	size_t i;
 
 	for (i = 0; i < items->len && i < limit; i++) {
-		const struct requirement *item = static_cast<const struct requirement*>(items->items[i]);
+		const Requirement *item = static_cast<const Requirement*>(items->items[i]);
 
-		sp_strv_push(keys, with_origin ? sp_fmt("%s (%s)", item->key, item->origin) :
+		keys->push(with_origin ? sp_fmt("%s (%s)", item->key, item->origin) :
 						 item->key);
 	}
 
@@ -431,13 +430,13 @@ static char *joined_keys(const struct sp_vec *items, size_t limit, const char *s
  *         carried; NULL with a pending error on failure.
  */
 
-const char *agent_verification_requirement_matrix_note(struct work_phase_ledger *phase,
+const char *agent_verification_requirement_matrix_note(WorkPhaseLedger *phase,
 						       const char *answer)
 {
-	struct requirement_set *requirements = carried(phase);
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_set *unvalidated = sp_set_new();
-	struct sp_vec *unproven, *unfinished, *carried_only, *excluded;
+	RequirementSet *requirements = carried(phase);
+	Strv *lines = Strv::create();
+	Set *unvalidated = Set::create();
+	Vec *unproven, *unfinished, *carried_only, *excluded;
 	const char *status;
 	sp_val *gaps;
 	size_t i;
@@ -445,86 +444,86 @@ const char *agent_verification_requirement_matrix_note(struct work_phase_ledger 
 	if (!requirements)
 		return "";
 
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, sp_fmt("REQUIREMENT MATRIX — %zu requirement(s) carried from the "
+	lines->push("");
+	lines->push("");
+	lines->push(sp_fmt("REQUIREMENT MATRIX — %zu requirement(s) carried from the "
 				   "previous turn. This is the record; any summary above that "
 				   "disagrees with it is wrong.",
-				   requirement_set_len(requirements)));
+				   requirements->len()));
 
-	unproven = work_phase_ledger_unvalidated_requirements(phase);
+	unproven = phase->unvalidated_requirements();
 
 	for (i = 0; i < unproven->len; i++)
-		sp_set_add(unvalidated, ((struct requirement *)unproven->items[i])->key);
+		Set::add(unvalidated, ((Requirement *)unproven->items[i])->key);
 
 	for (i = 0; i < requirements->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(requirements->items->items[i]);
+		Requirement *item = static_cast<Requirement*>(requirements->items->items[i]);
 		const char *label = disposition_label(item->disposition);
 		const char *where = !sp_empty(item->source_id) ? item->source_id :
 				    !sp_empty(item->section)   ? item->section :
 								 "—";
-		int64_t said = requirement_set_stated_revisions(requirements, item);
-		struct sp_buf *line = sp_buf_new();
+		int64_t said = requirements->stated_revisions(item);
+		Buf *line = Buf::create();
 
-		if (sp_set_has(unvalidated, item->key))
+		if (Set::has(unvalidated, item->key))
 			label = sp_cat(label, ", NOT VALIDATED", NULL);
 
-		sp_buf_addf(line, "- %s [%s] — %s", item->key, where, label);
+		line->addf("- %s [%s] — %s", item->key, where, label);
 
 		if (said > 1)
-			sp_buf_addf(line, " (revised %lldx)", (long long)said);
+			line->addf(" (revised %lldx)", (long long)said);
 
 		if (!sp_empty(item->trigger))
-			sp_buf_addf(line, " | condition: %s", sp_cpslice(item->trigger, 0, 90));
+			line->addf(" | condition: %s", sp_cpslice(item->trigger, 0, 90));
 
 		if (!sp_empty(item->note))
-			sp_buf_addf(line, ": %s", sp_cpslice(item->note, 0, 120));
+			line->addf(": %s", sp_cpslice(item->note, 0, 120));
 
-		sp_strv_push(lines, sp_buf_str(line));
+		lines->push(line->str());
 	}
 
-	unfinished = requirement_set_open_items(requirements);
+	unfinished = requirements->open_items();
 	status = agent_verification_requirement_status(phase);
 
 	if (unfinished->len) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, sp_fmt("%zu of them are not closed: %s. This turn is not "
+		lines->push("");
+		lines->push(sp_fmt("%zu of them are not closed: %s. This turn is not "
 					   "finished.",
 					   unfinished->len, joined_keys(unfinished, SIZE_MAX, ", ",
 									false)));
 	}
 
-	if (sp_set_len(unvalidated)) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, sp_fmt("%zu changed requirement(s) have no test that reaches "
+	if (Set::len(unvalidated)) {
+		lines->push("");
+		lines->push(sp_fmt("%zu changed requirement(s) have no test that reaches "
 					   "the changed path: %s. A suite that passed without "
 					   "exercising them proves nothing about them.",
-					   sp_set_len(unvalidated),
-					   sp_join(", ", sp_set_sorted(unvalidated))));
+					   Set::len(unvalidated),
+					   sp_join(", ", unvalidated->sorted())));
 	}
 
-	carried_only = requirement_set_excluded(requirements);
+	carried_only = requirements->excluded();
 
 	if (carried_only->len) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, sp_fmt("Also retrieved and NOT in scope for this turn (%zu), "
+		lines->push("");
+		lines->push(sp_fmt("Also retrieved and NOT in scope for this turn (%zu), "
 					   "recorded so the choice is visible: %s",
 					   carried_only->len,
 					   joined_keys(carried_only, 8, ", ", true)));
 	}
 
-	gaps = work_phase_ledger_branch_gaps(phase);
+	gaps = phase->branch_gaps();
 
 	if (spv_len(gaps)) {
-		struct sp_strv *keys = sp_strv_sorted(spv_keys(gaps));
-		struct sp_strv *shown = sp_strv_new();
+		Strv *keys = spv_keys(gaps)->sorted();
+		Strv *shown = Strv::create();
 
 		for (i = 0; i < keys->len && i < 6; i++)
-			sp_strv_push(shown, sp_fmt("%s — %s", keys->items[i],
+			shown->push(sp_fmt("%s — %s", keys->items[i],
 						   spv_to_str(spv_get(gaps, keys->items[i]))));
 
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, sp_fmt("Tested on one side of the condition only: %s. An "
+		lines->push("");
+		lines->push(sp_fmt("Tested on one side of the condition only: %s. An "
 					   "implementation can pass these and still ignore the "
 					   "condition.",
 					   sp_join("; ", shown)));
@@ -533,20 +532,20 @@ const char *agent_verification_requirement_matrix_note(struct work_phase_ledger 
 	excluded = out_of_scope(requirements);
 
 	if (excluded->len) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, sp_fmt("Explicitly excluded from the supported profile: %s. The "
+		lines->push("");
+		lines->push(sp_fmt("Explicitly excluded from the supported profile: %s. The "
 					   "result is not compliance with the whole document and "
 					   "must not be reported as such.",
 					   joined_keys(excluded, SIZE_MAX, ", ", false)));
 	}
 
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, sp_fmt("STATUS (from the ledger): %s.", status));
+	lines->push("");
+	lines->push(sp_fmt("STATUS (from the ledger): %s.", status));
 
-	if ((unfinished->len || sp_set_len(unvalidated)) &&
-	    sp_re_search_p(CLAIMS_DONE, SP_RE_I, answer ? answer : "")) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, "The answer above claims this work is complete. The ledger "
+	if ((unfinished->len || Set::len(unvalidated)) &&
+	    Re::search_p(CLAIMS_DONE, SP_RE_I, answer ? answer : "")) {
+		lines->push("");
+		lines->push("The answer above claims this work is complete. The ledger "
 				    "says it is not, and the ledger is what was measured: take the "
 				    "matrix, not the claim.");
 	}
@@ -565,11 +564,11 @@ const char *agent_verification_requirement_matrix_note(struct work_phase_ledger 
  * @return The paths; NULL with a pending error on failure.
  */
 
-struct sp_strv *agent_verification_turn_changed_files(struct agent_context *context,
-						      const struct sp_strv *tool_log)
+Strv *agent_verification_turn_changed_files(AgentContext *context,
+						      const Strv *tool_log)
 {
 	if (context->core_evidence)
-		return verdict_changed_files(context->core_evidence);
+		return Verdict::changed_files(context->core_evidence);
 
 	return agent_verification_changed_files(tool_log);
 }
@@ -589,16 +588,16 @@ struct sp_strv *agent_verification_turn_changed_files(struct agent_context *cont
  *         changed file or the change stands verified.
  */
 
-const char *agent_verification_unverified_write_note(const struct sp_strv *tool_log,
-						     const struct sp_vec *project_runs,
-						     struct project_commands *project_commands)
+const char *agent_verification_unverified_write_note(const Strv *tool_log,
+						     const Vec *project_runs,
+						     ProjectCommands *project_commands)
 {
 	/*
 	 * Anchored on files the log actually names: a mutation this cannot
 	 * name is one it cannot describe either.
 	 */
 
-	struct sp_strv *changed = agent_verification_changed_files(tool_log);
+	Strv *changed = agent_verification_changed_files(tool_log);
 
 	if (!changed->len)
 		return "";
@@ -622,10 +621,10 @@ const char *agent_verification_unverified_write_note(const struct sp_strv *tool_
  * @return The note, starting with two newlines, or "".
  */
 
-const char *agent_verification_write_note(const struct sp_strv *changed,
-					  const struct sp_vec *runs,
-					  const struct sp_vec *project_runs,
-					  struct project_commands *project_commands)
+const char *agent_verification_write_note(const Strv *changed,
+					  const Vec *runs,
+					  const Vec *project_runs,
+					  ProjectCommands *project_commands)
 {
 	const struct agent_verification_run *last;
 	char *files;
@@ -666,16 +665,16 @@ const char *agent_verification_write_note(const struct sp_strv *changed,
 		 * declares what one would be. Reported rather than demanded.
 		 */
 
-		struct sp_strv *declared = project_commands ?
-						   project_commands_verifies(project_commands) :
-						   sp_strv_new();
+		Strv *declared = project_commands ?
+						   project_commands->verifies() :
+						   Strv::create();
 
 		if (declared->len && agent_verification_syntax_only_verification(runs))
 			return sp_fmt("\n\n⚠ UNVERIFIED: %s changed, and the only thing run "
 				      "afterwards compiled the files in isolation. That is not the "
 				      "project's own verification: `%s` was never run, so the change "
 				      "above is unproven at the level the project tests itself.",
-				      files, sp_cpslice(sp_strv_at(declared, -1), 0, 120));
+				      files, sp_cpslice(Strv::at(declared, -1), 0, 120));
 
 		return "";
 	}
@@ -692,7 +691,7 @@ const char *agent_verification_write_note(const struct sp_strv *changed,
  * @return The message, naming the changed files or "a file".
  */
 
-char *agent_verification_verify_demand(const struct sp_strv *tool_log)
+char *agent_verification_verify_demand(const Strv *tool_log)
 {
 	char *files = sp_join(", ", agent_verification_changed_files(tool_log));
 
@@ -715,12 +714,12 @@ char *agent_verification_verify_demand(const struct sp_strv *tool_log)
  *         completion_verification_status_str().
  */
 
-const struct sp_set *agent_verification_needs_verification(void)
+const Set *agent_verification_needs_verification(void)
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	if (!set)
-		set = sp_set_of("unverified", "partially_verified", "failed", NULL);
+		set = Set::of("unverified", "partially_verified", "failed", NULL);
 
 	return set;
 }
@@ -758,14 +757,14 @@ static enum verification_outcome project_outcome(const char *status)
  * @return 0, or -1 with a pending error when the state refused a record.
  */
 
-int agent_verification_record_project_verification(struct agent_context *context,
-						   struct project_commands *commands,
-						   const struct sp_vec *runs)
+int agent_verification_record_project_verification(AgentContext *context,
+						   ProjectCommands *commands,
+						   const Vec *runs)
 {
-	struct working_state *state = context->working_state;
+	WorkingState *state = context->working_state;
 	size_t i;
 
-	if (!runs || !runs->len || !commands || !project_commands_configured(commands))
+	if (!runs || !runs->len || !commands || !commands->configured())
 		return 0;
 
 	if (!context->verification_policy || !state)
@@ -795,7 +794,7 @@ int agent_verification_record_project_verification(struct agent_context *context
 	for (i = 0; i < runs->len; i++) {
 		const struct agent_verification_project_run *run = static_cast<const struct agent_verification_project_run*>(runs->items[i]);
 		const char *kind = project_build_kind(run->command);
-		struct verification_evidence *evidence = verification_evidence_new(
+		VerificationEvidence *evidence = VerificationEvidence::create(
 			sp_cat("verification_", sp_uuid4_hex(), NULL),
 			sp_streq(kind, "test") ? VERIFICATION_CATEGORY_UNIT_TEST :
 						 VERIFICATION_CATEGORY_BUILD,
@@ -805,7 +804,7 @@ int agent_verification_record_project_verification(struct agent_context *context
 
 		if (!sp_empty(run->output))
 			summary = sp_fmt("%s: %s", summary,
-					 sp_cpslice(sp_strv_at(sp_splitlines(run->output, false), 0),
+					 sp_cpslice(Strv::at(sp_splitlines(run->output, false), 0),
 						    0, 120));
 
 		evidence->action_id = tracing_new_action_id("project_verify");
@@ -857,14 +856,14 @@ static struct agent_verification_project_run *project_run(const char *command, c
  *         lacks what its build requires; NULL with a pending error on failure.
  */
 
-struct sp_vec *agent_verification_project_build_runs(struct agent_context *context,
-						      const struct sp_strv *tool_log)
+Vec *agent_verification_project_build_runs(AgentContext *context,
+						      const Strv *tool_log)
 {
-	struct project_commands *commands = context->project_commands;
+	ProjectCommands *commands = context->project_commands;
 	const char *root = !sp_empty(context->project_root) ? context->project_root : ".";
-	struct work_phase_ledger *phase = context->work_phase;
-	struct sp_strv *changed, *verifies;
-	struct sp_vec *runs;
+	WorkPhaseLedger *phase = context->work_phase;
+	Strv *changed, *verifies;
+	Vec *runs;
 	sp_val *generation;
 	sp_val *cached = context->project_verification;
 	size_t i;
@@ -875,7 +874,7 @@ struct sp_vec *agent_verification_project_build_runs(struct agent_context *conte
 	 */
 
 	if (!commands)
-		return sp_vec_new();
+		return Vec::create();
 
 	changed = agent_verification_turn_changed_files(context, tool_log);
 
@@ -883,15 +882,15 @@ struct sp_vec *agent_verification_project_build_runs(struct agent_context *conte
 		return NULL;
 
 	if (!changed->len && !(context->core_source_changed && context->core_source_changed->len))
-		return sp_vec_new();
+		return Vec::create();
 
 	/*
 	 * A tree without what the build needs cannot be judged by it: running
 	 * the command only reports the absence.
 	 */
 
-	if (project_commands_missing(commands, root)->len)
-		return sp_vec_new();
+	if (commands->missing(root)->len)
+		return Vec::create();
 
 	generation = spv_list_of(2,
 				 spv_int(context->working_state ?
@@ -900,10 +899,10 @@ struct sp_vec *agent_verification_project_build_runs(struct agent_context *conte
 				 context->core_source_epoch);
 
 	if (spv_is_list(cached) && spv_eq(spv_at(cached, 0), generation))
-		return static_cast<struct sp_vec*>(spv_as_ptr(spv_at(cached, 1)));
+		return static_cast<Vec*>(spv_as_ptr(spv_at(cached, 1)));
 
-	runs = sp_vec_new();
-	verifies = project_commands_verifies(commands);
+	runs = Vec::create();
+	verifies = commands->verifies();
 
 	for (i = 0; i < verifies->len; i++) {
 		const char *command = verifies->items[i];
@@ -919,8 +918,8 @@ struct sp_vec *agent_verification_project_build_runs(struct agent_context *conte
 
 		/* Already taken, at this exact state, with a pass. */
 
-		if (phase && phase->engaged && work_phase_ledger_already_validated(phase, command)) {
-			sp_vec_push(runs, project_run(command, "passed", ""));
+		if (phase && phase->engaged && phase->already_validated(command)) {
+			runs->push(project_run(command, "passed", ""));
 			continue;
 		}
 
@@ -941,7 +940,7 @@ struct sp_vec *agent_verification_project_build_runs(struct agent_context *conte
 			output = "no confined runner for project verification";
 		}
 
-		sp_vec_push(runs, project_run(command, status, output));
+		runs->push(project_run(command, status, output));
 
 		/* The commands are ordered: the tests do not run against a tree that did not build. */
 
@@ -958,7 +957,7 @@ struct sp_vec *agent_verification_project_build_runs(struct agent_context *conte
 		for (i = 0; i < runs->len; i++) {
 			const struct agent_verification_project_run *run = static_cast<const struct agent_verification_project_run*>(runs->items[i]);
 
-			work_phase_ledger_note_validation(phase, run->command, run->status, NULL);
+			phase->note_validation(run->command, run->status, NULL);
 		}
 	}
 
@@ -977,11 +976,11 @@ struct sp_vec *agent_verification_project_build_runs(struct agent_context *conte
  * @return 0, or -1 with a pending error.
  */
 
-int agent_verification_project_build_gap(struct agent_context *context,
-					 const struct sp_strv *tool_log, const char **command,
+int agent_verification_project_build_gap(AgentContext *context,
+					 const Strv *tool_log, const char **command,
 					 const char **output)
 {
-	struct sp_vec *runs = agent_verification_project_build_runs(context, tool_log);
+	Vec *runs = agent_verification_project_build_runs(context, tool_log);
 	size_t i;
 
 	*command = "";
@@ -1020,7 +1019,7 @@ int agent_verification_project_build_gap(struct agent_context *context,
  */
 
 bool agent_verification_asked_to_write_and_did_not(const char *question,
-						   const struct sp_strv *tool_log,
+						   const Strv *tool_log,
 						   bool did_modify, const sp_val *is_write)
 {
 	size_t i;
@@ -1029,8 +1028,8 @@ bool agent_verification_asked_to_write_and_did_not(const char *question,
 		return false;
 
 	for (i = 0; tool_log && i < tool_log->len; i++) {
-		if (sp_strv_contains(agent_notes_write_tools(),
-				     sp_strv_at(sp_split_n(tool_log->items[i], " ", 1), 0)))
+		if (agent_notes_write_tools()->contains(
+				     Strv::at(sp_split_n(tool_log->items[i], " ", 1), 0)))
 			return false;
 	}
 
@@ -1047,7 +1046,7 @@ bool agent_verification_asked_to_write_and_did_not(const char *question,
  */
 
 struct acceptance_run {
-	struct agent_context *context;
+	AgentContext *context;
 	sp_val *cache;		/**< The turn's execution cache. */
 	sp_val *outputs;	/**< Check -> what it printed, for the failing ones. */
 };
@@ -1085,8 +1084,8 @@ static uint64_t command_number(const char *command)
 static bool run_acceptance(void *ctx, const char *command)
 {
 	struct acceptance_run *run = static_cast<struct acceptance_run*>(ctx);
-	struct agent_context *context = run->context;
-	struct tool_result_envelope *envelope = NULL;
+	AgentContext *context = run->context;
+	ToolResultEnvelope *envelope = NULL;
 	const char *text, *code;
 	bool ok;
 
@@ -1106,7 +1105,7 @@ static bool run_acceptance(void *ctx, const char *command)
 	}
 
 	text = envelope->text ? envelope->text : "";
-	code = sp_match_group(sp_re_search_p(EXIT_CODE, 0, text), 1);
+	code = Match::group(Re::search_p(EXIT_CODE, 0, text), 1);
 	ok = envelope->success && (!code || sp_streq(code, "0"));
 
 	if (!ok)
@@ -1132,8 +1131,8 @@ static bool run_acceptance(void *ctx, const char *command)
  * @return 0, or -1 with a pending error.
  */
 
-int agent_verification_work_order_gap(struct agent_context *context,
-				      const struct sp_strv *tool_log, sp_val *cache,
+int agent_verification_work_order_gap(AgentContext *context,
+				      const Strv *tool_log, sp_val *cache,
 				      const char **order, sp_val **missing)
 {
 	struct acceptance_run run = { context, cache, spv_dict() };

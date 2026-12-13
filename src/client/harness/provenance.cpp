@@ -22,12 +22,12 @@
 #define MAX_ENTRIES 2000000
 #define MAX_REMOVED 200000
 
-static struct sp_set *paths;
-static struct sp_set *inodes;
+static Set *paths;
+static Set *inodes;
 
 /* The start objects by name, for what a build removed. */
 
-static struct sp_strv *names;
+static Strv *names;
 
 /*
  * The roots last asked for, so that a rebind of the same workspace keeps its
@@ -35,8 +35,8 @@ static struct sp_strv *names;
  * objects.
  */
 
-static struct sp_strv *asked;
-static struct sp_strv *complete;
+static Strv *asked;
+static Strv *complete;
 
 /*
  * The walk in progress. Every registered corpus is a declared tree, and
@@ -44,16 +44,16 @@ static struct sp_strv *complete;
  * beside its startup.
  */
 
-static struct sp_thread *pending;
+static Thread *pending;
 
 /**
  * @brief What one walk found under a root.
  */
 
 struct walk_found {
-	struct sp_set *paths;
-	struct sp_set *inodes;
-	struct sp_strv *names;
+	Set *paths;
+	Set *inodes;
+	Strv *names;
 };
 
 /**
@@ -61,7 +61,7 @@ struct walk_found {
  */
 
 struct capture_job {
-	struct sp_strv *roots;
+	Strv *roots;
 	provenance_then_fn then;
 	void *ctx;
 };
@@ -77,7 +77,7 @@ struct removal_walk {
 	const char *refusal;
 };
 
-static void inventory(const struct sp_strv *roots);
+static void inventory(const Strv *roots);
 static const char *inside(const char *path);
 static const char *link_refusal(const char *path, const char *label);
 
@@ -90,11 +90,11 @@ static void init_state(void)
 	if (paths)
 		return;
 
-	paths = sp_set_new();
-	inodes = sp_set_new();
-	names = sp_strv_new();
-	asked = sp_strv_new();
-	complete = sp_strv_new();
+	paths = Set::create();
+	inodes = Set::create();
+	names = Strv::create();
+	asked = Strv::create();
+	complete = Strv::create();
 }
 
 /**
@@ -103,8 +103,8 @@ static void init_state(void)
 
 void provenance_ready(void)
 {
-	if (pending && pending != sp_thread_current()) {
-		sp_thread_join_timeout(pending, SP_NO_TIMEOUT);
+	if (pending && pending != Thread::current()) {
+		Thread::join_timeout(pending, SP_NO_TIMEOUT);
 		pending = NULL;
 	}
 }
@@ -177,15 +177,15 @@ static const char *where_of(const char *path)
 static struct walk_found *walk(const char *root)
 {
 	struct walk_found *found = SP_NEW(struct walk_found);
-	struct sp_strv *todo = sp_strv_of(root, NULL);
+	Strv *todo = Strv::of(root, NULL);
 	int64_t count = 0;
 
-	found->paths = sp_set_of(key(root), NULL);
-	found->inodes = sp_set_new();
-	found->names = sp_strv_new();
+	found->paths = Set::of(key(root), NULL);
+	found->inodes = Set::create();
+	found->names = Strv::create();
 
 	while (todo->len) {
-		struct sp_vec *entries = sp_fs_scandir(sp_strv_pop(todo, -1));
+		Vec *entries = sp_fs_scandir(todo->pop(-1));
 		size_t i;
 
 		if (!entries) {
@@ -194,7 +194,7 @@ static struct walk_found *walk(const char *root)
 		}
 
 		for (i = 0; i < entries->len; i++) {
-			struct sp_dirent *entry = static_cast<struct sp_dirent*>(entries->items[i]);
+			Dirent *entry = static_cast<Dirent*>(entries->items[i]);
 			struct sp_stat status;
 
 			count++;
@@ -202,18 +202,18 @@ static struct walk_found *walk(const char *root)
 			if (count > MAX_ENTRIES)
 				return NULL;
 
-			sp_set_add(found->paths, key(entry->path));
-			sp_strv_push(found->names, entry->path);
+			Set::add(found->paths, key(entry->path));
+			found->names->push(entry->path);
 
-			if (sp_dirent_stat(entry, false, &status) < 0) {
+			if (entry->stat(false, &status) < 0) {
 				sp_err_clear();
 				continue;
 			}
 
-			sp_set_add(found->inodes, inode_key(&status));
+			Set::add(found->inodes, inode_key(&status));
 
-			if (sp_dirent_is_dir(entry, false))
-				sp_strv_push(todo, entry->path);
+			if (entry->get_is_dir(false))
+				todo->push(entry->path);
 		}
 	}
 
@@ -250,10 +250,10 @@ static void run(void *ctx)
  * @param ctx         Context passed to then.
  */
 
-void provenance_capture(const struct sp_strv *roots, bool background, provenance_then_fn then,
+void provenance_capture(const Strv *roots, bool background, provenance_then_fn then,
 			void *ctx)
 {
-	struct sp_strv *resolved = sp_strv_new();
+	Strv *resolved = Strv::create();
 	struct capture_job *job;
 	size_t i;
 
@@ -267,12 +267,12 @@ void provenance_capture(const struct sp_strv *roots, bool background, provenance
 			real = roots->items[i];
 		}
 
-		sp_strv_push(resolved, real);
+		resolved->push(real);
 	}
 
-	sp_strv_sort(resolved);
+	resolved->sort();
 
-	if (sp_strv_eq(resolved, asked))
+	if (Strv::eq(resolved, asked))
 		return;
 
 	provenance_ready();
@@ -291,9 +291,9 @@ void provenance_capture(const struct sp_strv *roots, bool background, provenance
 
 	/* Recorded before it starts: what runs after the walk reads the inventory. */
 
-	pending = sp_thread_new(run, job, "provenance-inventory", true);
+	pending = Thread::create(run, job, "provenance-inventory", true);
 
-	if (!pending || sp_thread_start(pending) < 0) {
+	if (!pending || Thread::start(pending) < 0) {
 		pending = NULL;
 		sp_err_clear();
 		run(job);
@@ -306,14 +306,14 @@ void provenance_capture(const struct sp_strv *roots, bool background, provenance
  * @param roots  Resolved roots, sorted.
  */
 
-static void inventory(const struct sp_strv *roots)
+static void inventory(const Strv *roots)
 {
-	struct sp_strv *done = sp_strv_new();
+	Strv *done = Strv::create();
 	size_t i, j;
 
-	sp_map_clear(&paths->map);
-	sp_map_clear(&inodes->map);
-	sp_strv_clear(names);
+	paths->map.clear();
+	inodes->map.clear();
+	names->clear();
 
 	for (i = 0; i < roots->len; i++) {
 		const char *root = roots->items[i];
@@ -326,17 +326,17 @@ static void inventory(const struct sp_strv *roots)
 			inside = sp_startswith(root, sp_cat(done->items[j], "/", NULL));
 
 		if (inside) {
-			sp_strv_push(done, root);
+			done->push(root);
 			continue;
 		}
 
 		found = walk(root);
 
 		if (found) {
-			sp_set_update(paths, found->paths);
-			sp_set_update(inodes, found->inodes);
-			sp_strv_extend(names, found->names);
-			sp_strv_push(done, root);
+			paths->update(found->paths);
+			inodes->update(found->inodes);
+			names->extend(found->names);
+			done->push(root);
 		}
 	}
 
@@ -352,11 +352,11 @@ void provenance_forget(void)
 	init_state();
 	provenance_ready();
 
-	sp_map_clear(&paths->map);
-	sp_map_clear(&inodes->map);
-	sp_strv_clear(names);
-	asked = sp_strv_new();
-	complete = sp_strv_new();
+	paths->map.clear();
+	inodes->map.clear();
+	names->clear();
+	asked = Strv::create();
+	complete = Strv::create();
 }
 
 /**
@@ -365,7 +365,7 @@ void provenance_forget(void)
  * @return The paths, in walk order; owned by the inventory, not to be modified.
  */
 
-struct sp_strv *provenance_start_paths(void)
+Strv *provenance_start_paths(void)
 {
 	init_state();
 	provenance_ready();
@@ -443,7 +443,7 @@ bool provenance_created(const char *path)
 		return false;
 	}
 
-	return !sp_set_has(paths, key(where)) && !sp_set_has(inodes, inode_key(&status));
+	return !Set::has(paths, key(where)) && !Set::has(inodes, inode_key(&status));
 }
 
 /**
@@ -504,10 +504,10 @@ static const char *protected_as(const char *path)
 static int removal_visit(void *ctx, struct sp_walk_entry *entry)
 {
 	struct removal_walk *state = static_cast<struct removal_walk*>(ctx);
-	struct sp_strv *listed = sp_strv_copy(entry->dirnames);
+	Strv *listed = entry->dirnames->copy();
 	size_t i;
 
-	sp_strv_extend(listed, entry->filenames);
+	listed->extend(entry->filenames);
 
 	for (i = 0; i < listed->len; i++) {
 		const char *item = sp_path_join(entry->dirpath, listed->items[i], NULL);

@@ -14,11 +14,11 @@
 
 static void test_controller(void)
 {
-	struct tool_call_guardrail_controller *ctl;
-	struct tool_guardrail_decision *d;
-	struct identical_call_observation *obs;
+	ToolCallGuardrailController *ctl;
+	ToolGuardrailDecision *d;
+	IdenticalCallObservation *obs;
 
-	ctl = tool_call_guardrail_controller_new(tool_call_guardrail_config_from_mapping(
+	ctl = tool_call_guardrail_controller_new(ToolCallGuardrailConfig::from_mapping(
 		sp_json_loads("{\"hard_stop_enabled\": \"yes\", \"hard_stop_after\": "
 			      "{\"exact_failure\": 3}, \"warn_after\": {\"exact_failure\": null}}"),
 		"cli"));
@@ -100,7 +100,7 @@ static void test_controller(void)
 		      "nal\", \"count\": 3, \"signature\": {\"tool_name\": \"terminal\", \"args"
 		      "_hash\": \"447cf10bef948f86c8677ce6c819122ae18b30ae5782f8de62862a14ff746"
 		      "9f9\"}}}");
-	tool_call_guardrail_controller_reset_for_turn(ctl);
+	ctl->reset_for_turn();
 	d = tool_call_guardrail_controller_after_call(
 		ctl, "read_file", sp_json_loads("{\"path\": \"a\"}"),
 		"{\"content\": \"x\", \"n\": 1}", spv_bool(false));
@@ -128,7 +128,7 @@ static void test_controller(void)
 	obs = tool_call_guardrail_controller_observe_call(ctl, "skill_view",
 							  sp_json_loads("{\"name\": \"s\"}"),
 							  sp_repeat("y", 600), "call_0", false);
-	tool_call_guardrail_controller_record_persisted_result(ctl, "call_0", "/tmp/spill.txt");
+	ctl->record_persisted_result("call_0", "/tmp/spill.txt");
 	SP_EXPECT_STR(obs->notice, NULL);
 	SP_EXPECT_STR(obs->stub, NULL);
 	obs = tool_call_guardrail_controller_observe_call(ctl, "skill_view",
@@ -192,7 +192,7 @@ static void test_controller(void)
 		      "Stopped skill_view: the same call with identical arguments returned the "
 		      "same result 5 times in a row. Stop repeating it unchanged; use the resul"
 		      "t already provided or change strategy.");
-	ctl = tool_call_guardrail_controller_new(tool_call_guardrail_config_from_mapping(
+	ctl = tool_call_guardrail_controller_new(ToolCallGuardrailConfig::from_mapping(
 		sp_json_loads(
 			"{\"loop_caps\": {\"max_subagents\": \"2\", \"max_web_searches\": 1}}"),
 		NULL));

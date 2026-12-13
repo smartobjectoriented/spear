@@ -9,17 +9,17 @@
 /**
  * @brief Builds a command outcome.
  *
- * @param status     One of the four statuses of struct command_outcome.
+ * @param status     One of the four statuses of CommandOutcome.
  * @param output     Output of the command; NULL reads as "".
  * @param exit_code  An int value, or NULL for none.
  * @param summary    Short reason; NULL reads as "".
  * @return The outcome.
  */
 
-struct command_outcome *command_outcome_new(const char *status, const char *output,
-					    sp_val *exit_code, const char *summary)
+CommandOutcome *CommandOutcome::create(const char *status, const char *output,
+					       sp_val *exit_code, const char *summary)
 {
-	struct command_outcome *self = SP_NEW(struct command_outcome);
+	CommandOutcome *self = SP_NEW(CommandOutcome);
 
 	self->status = status;
 	self->output = output ? output : "";
@@ -43,10 +43,10 @@ struct command_outcome *command_outcome_new(const char *status, const char *outp
  * @return The record.
  */
 
-struct tool_record *tool_record_new(const char *call_id, const char *name, sp_val *arguments,
-				    const char *result, bool ok)
+ToolRecord *ToolRecord::create(const char *call_id, const char *name, sp_val *arguments,
+				       const char *result, bool ok)
 {
-	struct tool_record *self = SP_NEW(struct tool_record);
+	ToolRecord *self = SP_NEW(ToolRecord);
 
 	self->call_id = call_id;
 	self->name = name;
@@ -54,8 +54,8 @@ struct tool_record *tool_record_new(const char *call_id, const char *name, sp_va
 	self->result = result;
 	self->ok = ok;
 	self->refused = false;
-	self->changed_paths = sp_strv_new();
-	self->read_paths = sp_strv_new();
+	self->changed_paths = Strv::create();
+	self->read_paths = Strv::create();
 	self->command = NULL;
 	self->exit_code = NULL;
 	self->timed_out = false;
@@ -67,72 +67,67 @@ struct tool_record *tool_record_new(const char *call_id, const char *name, sp_va
 /**
  * @brief Asks the host whether a call may run.
  *
- * @param host       Control plane.
  * @param name       Tool name.
  * @param arguments  Dict of the call's arguments; the host may rewrite it.
  * @return NULL to allow the call, or the short refusal the model reads.
  *         NULL is also returned with an error pending: test sp_err().
  */
 
-const char *host_authorize(struct host *host, const char *name, sp_val *arguments)
+const char *Host::get_authorize(const char *name, sp_val *arguments)
 {
-	return host->authorize(host->self, name, arguments);
+	return this->authorize(this->self, name, arguments);
 }
 
 /**
  * @brief Resolves a path the model wants to read.
  *
- * @param host     Control plane.
  * @param path     Path as the model gave it.
  * @param refusal  Receives NULL, or the refusal when the path is outside
  *                 the read boundary.
  * @return The absolute path; NULL when refused or with an error pending.
  */
 
-const char *host_resolve_read(struct host *host, const char *path, const char **refusal)
+const char *Host::get_resolve_read(const char *path, const char **refusal)
 {
 	*refusal = NULL;
 
-	return host->resolve_read(host->self, path, refusal);
+	return this->resolve_read(this->self, path, refusal);
 }
 
 /**
  * @brief Resolves a path the model wants to write or delete.
  *
- * @param host     Control plane.
  * @param path     Path as the model gave it.
  * @param refusal  Receives NULL, or the refusal when the path is outside
  *                 the write boundary.
  * @return The absolute path; NULL when refused or with an error pending.
  */
 
-const char *host_resolve_write(struct host *host, const char *path, const char **refusal)
+const char *Host::get_resolve_write(const char *path, const char **refusal)
 {
 	*refusal = NULL;
 
-	return host->resolve_write(host->self, path, refusal);
+	return this->resolve_write(this->self, path, refusal);
 }
 
 /**
  * @brief Resolves a directory a command may start in.
  *
- * @param host     Control plane.
  * @param path     Absolute, normalised directory; it need not exist.
  * @param refusal  Receives NULL, or the refusal.
  * @return The absolute path; NULL when refused or with an error pending.
  */
 
-const char *host_resolve_workdir(struct host *host, const char *path, const char **refusal)
+const char *Host::get_resolve_workdir(const char *path, const char **refusal)
 {
 	*refusal = NULL;
 
-	return host->resolve_workdir(host->self, path, refusal);
+	return this->resolve_workdir(this->self, path, refusal);
 }
 
 /**
  * @brief Writes a file through the host's policy checks.
  *
- * @param host     Control plane.
  * @param path     Resolved absolute path.
  * @param content  Whole new content.
  * @param action   Tool that asks: "patch" or "write_file".
@@ -140,31 +135,28 @@ const char *host_resolve_workdir(struct host *host, const char *path, const char
  *         error pending: test sp_err().
  */
 
-const char *host_write_file(struct host *host, const char *path, const char *content,
-			    const char *action)
+const char *Host::get_write_file(const char *path, const char *content, const char *action)
 {
-	return host->write_file(host->self, path, content, action);
+	return this->write_file(this->self, path, content, action);
 }
 
 /**
  * @brief Deletes a file through the host's policy checks.
  *
- * @param host    Control plane.
  * @param path    Resolved absolute path.
  * @param reason  Why the model deletes it; may be "".
  * @return NULL on success, else the reason. NULL is also returned with an
  *         error pending: test sp_err().
  */
 
-const char *host_delete_file(struct host *host, const char *path, const char *reason)
+const char *Host::get_delete_file(const char *path, const char *reason)
 {
-	return host->delete_file(host->self, path, reason);
+	return this->delete_file(this->self, path, reason);
 }
 
 /**
  * @brief Authorises a command and runs the script that wraps it, sandboxed.
  *
- * @param host          Control plane.
  * @param command       Command as the model wrote it.
  * @param script        Shell script that runs it in the carried-over session.
  * @param timeout       Limit of the whole run, in seconds.
@@ -172,11 +164,10 @@ const char *host_delete_file(struct host *host, const char *path, const char *re
  * @return The outcome; NULL with an error pending.
  */
 
-struct command_outcome *host_run_command(struct host *host, const char *command,
-					 const char *script, int64_t timeout,
-					 int64_t output_chars)
+CommandOutcome *Host::get_run_command(const char *command, const char *script,
+					      int64_t timeout, int64_t output_chars)
 {
-	return host->run_command(host->self, command, script, timeout, output_chars);
+	return this->run_command(this->self, command, script, timeout, output_chars);
 }
 
 /**
@@ -184,19 +175,17 @@ struct command_outcome *host_run_command(struct host *host, const char *command,
  *
  * Only for a host whose web member is set.
  *
- * @param host       Control plane.
  * @param name       "search_internet" or "fetch_url".
  * @param arguments  Dict of the call's arguments.
  * @param status     Receives the status of the operation.
  * @return The text the model reads; NULL with an error pending.
  */
 
-const char *host_web(struct host *host, const char *name, sp_val *arguments,
-		     const char **status)
+const char *Host::get_web(const char *name, sp_val *arguments, const char **status)
 {
 	*status = NULL;
 
-	return host->web(host->self, name, arguments, status);
+	return this->web(this->self, name, arguments, status);
 }
 
 /**
@@ -204,13 +193,12 @@ const char *host_web(struct host *host, const char *name, sp_val *arguments,
  *
  * May leave an error pending: test sp_err().
  *
- * @param host    Control plane.
  * @param record  Record of the call.
  */
 
-void host_after_tool(struct host *host, struct tool_record *record)
+void Host::get_after_tool(ToolRecord *record)
 {
-	host->after_tool(host->self, record);
+	this->after_tool(this->self, record);
 }
 
 /**
@@ -218,7 +206,6 @@ void host_after_tool(struct host *host, struct tool_record *record)
  *
  * Only for a host whose execute_tool member is set.
  *
- * @param host       Control plane.
  * @param state      The turn's tool state (tools_new_state()).
  * @param call_id    Identifier of the call.
  * @param name       Tool name.
@@ -228,12 +215,12 @@ void host_after_tool(struct host *host, struct tool_record *record)
  * @return What the model reads; NULL with an error pending.
  */
 
-const char *host_execute_tool(struct host *host, sp_val *state, const char *call_id,
-			      const char *name, sp_val *arguments,
-			      const struct sp_strv *available, struct tool_record **record)
+const char *Host::get_execute_tool(sp_val *state, const char *call_id, const char *name,
+				   sp_val *arguments, const Strv *available,
+				   ToolRecord **record)
 {
 	*record = NULL;
 
-	return host->execute_tool(host->self, host, state, call_id, name, arguments, available,
+	return this->execute_tool(this->self, this, state, call_id, name, arguments, available,
 				  record);
 }

@@ -13,25 +13,25 @@
 
 static void test_from_val(void)
 {
-	struct standard_structure_manifest *manifest = standard_structure_manifest_new();
-	struct standard_structure_manifest *back;
+	StandardStructureManifest *manifest = StandardStructureManifest::create();
+	StandardStructureManifest *back;
 
-	SP_EXPECT(!standard_structure_manifest_from_val(NULL));
+	SP_EXPECT(!StandardStructureManifest::from_val(NULL));
 	SP_EXPECT_STR(sp_err_msg(), "malformed structure manifest: 'NoneType' object is not "
 		      "subscriptable");
 	sp_err_clear();
 
-	SP_EXPECT(!standard_structure_manifest_from_val(spv_list()));
+	SP_EXPECT(!StandardStructureManifest::from_val(spv_list()));
 	SP_EXPECT_STR(sp_err_msg(), "malformed structure manifest: list indices must be "
 		      "integers or slices, not str");
 	sp_err_clear();
 
-	SP_EXPECT(!standard_structure_manifest_from_val(spv_str("x")));
+	SP_EXPECT(!StandardStructureManifest::from_val(spv_str("x")));
 	SP_EXPECT_STR(sp_err_msg(), "malformed structure manifest: string indices must be "
 		      "integers, not 'str'");
 	sp_err_clear();
 
-	SP_EXPECT(!standard_structure_manifest_from_val(spv_dict()));
+	SP_EXPECT(!StandardStructureManifest::from_val(spv_dict()));
 	SP_EXPECT_STR(sp_err_msg(), "malformed structure manifest: 'schema_version'");
 	sp_err_clear();
 
@@ -39,7 +39,7 @@ static void test_from_val(void)
 	manifest->standard_id = "std";
 	manifest->table_count = 4;
 	manifest->created_at = "2026-01-01T00:00:00+00:00";
-	back = standard_structure_manifest_from_val(standard_structure_manifest_to_val(manifest));
+	back = StandardStructureManifest::from_val(manifest->to_val());
 	SP_EXPECT(back != NULL);
 	SP_EXPECT_STR(back ? back->standard_id : NULL, "std");
 	SP_EXPECT_INT(back ? back->table_count : 0, 4);

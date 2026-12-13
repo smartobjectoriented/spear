@@ -9,22 +9,16 @@
 
 #include <common/sp.h>
 
-struct training_job;
+class PreflightResult;
+class SshTrainingLauncher;
+class StartResult;
+class StatusResult;
+class TrainingExecutionConfiguration;
+class TrainingJob;
+class TrainingLauncher;
+class TrainingLauncherCommandRunner;
 
 SP_EXC_DECLARE(TrainingLauncherError);
-
-/**
- * @brief Refuses anything but an immutable commit hash as source model revision.
- *
- * A branch or tag would let the same bundle train against different weights
- * on different days, which is exactly what a training run must not do.
- *
- * @param revision  Candidate revision; may be NULL.
- * @return revision itself; NULL with a pending error when it is refused.
- * @exception TrainingLauncherError when revision is not 40 to 64 hex digits.
- */
-
-const char *training_launcher_validate_source_model_revision(const char *revision);
 
 /**
  * @brief Operator's description of the training host and of what runs on it.
@@ -35,7 +29,8 @@ const char *training_launcher_validate_source_model_revision(const char *revisio
  * interpreter_executable, whose key in the file is the historical one.
  */
 
-struct training_execution_configuration {
+class TrainingExecutionConfiguration {
+public:
 	const char *launcher;
 	const char *host;
 	const char *ssh_identity_file;              /**< May be NULL. */
@@ -60,87 +55,89 @@ struct training_execution_configuration {
 	const char *source_model_revision;          /**< May be NULL. */
 	int64_t preprocess_examples;
 	int64_t stop_timeout_seconds;
+
+	/**
+	 * @brief Allocates a configuration with the default values.
+	 *
+	 * The defaults do not validate: host and remote root are empty.
+	 *
+	 * @return The new configuration.
+	 */
+
+	static TrainingExecutionConfiguration *create();
+
+	/**
+	 * @brief Checks that every setting is safe to hand to ssh and to the remote scripts.
+	 *
+	 * @return 0 when it is usable, -1 with a pending error otherwise.
+	 * @exception TrainingLauncherError naming the first setting that is missing,
+	 *            unsafe or out of range.
+	 */
+
+	int validate() const;
+
+	/**
+	 * @brief Reads and validates a configuration file.
+	 *
+	 * @param path  JSON file holding an object of settings.
+	 * @return The configuration; NULL with a pending error on failure.
+	 * @exception OSError when the file cannot be read.
+	 * @exception JSONDecodeError when it is not JSON.
+	 * @exception TrainingLauncherError when it is not an object, names an unknown
+	 *            setting, or fails validation.
+	 * @exception TypeError when a setting has a value of the wrong kind.
+	 */
+
+	static TrainingExecutionConfiguration *load(const char *path);
 };
-
-/**
- * @brief Allocates a configuration with the default values.
- *
- * The defaults do not validate: host and remote root are empty.
- *
- * @return The new configuration.
- */
-
-struct training_execution_configuration *training_execution_configuration_new(void);
-
-/**
- * @brief Checks that every setting is safe to hand to ssh and to the remote scripts.
- *
- * @param self  Configuration to check.
- * @return 0 when it is usable, -1 with a pending error otherwise.
- * @exception TrainingLauncherError naming the first setting that is missing,
- *            unsafe or out of range.
- */
-
-int training_execution_configuration_validate(const struct training_execution_configuration *self);
-
-/**
- * @brief Reads and validates a configuration file.
- *
- * @param path  JSON file holding an object of settings.
- * @return The configuration; NULL with a pending error on failure.
- * @exception OSError when the file cannot be read.
- * @exception JSONDecodeError when it is not JSON.
- * @exception TrainingLauncherError when it is not an object, names an unknown
- *            setting, or fails validation.
- * @exception TypeError when a setting has a value of the wrong kind.
- */
-
-struct training_execution_configuration *training_execution_configuration_load(const char *path);
 
 /**
  * @brief Outcome of the checks made on the training host before a run.
  */
 
-struct preflight_result {
+class PreflightResult {
+public:
 	bool success;
 	const char *summary;
 	const char *axolotl_version;   /**< May be NULL. */
 	sp_val *hardware;              /**< Dict measured on the host. */
 	bool checksum_verified;
 	const char *output;            /**< Bounded tail of what the host printed. */
+
+	/**
+	 * @brief Allocates a failed preflight result with an empty hardware dict and no output.
+	 *
+	 * @return The new result.
+	 */
+
+	static PreflightResult *create();
 };
-
-/**
- * @brief Allocates a failed preflight result with an empty hardware dict and no output.
- *
- * @return The new result.
- */
-
-struct preflight_result *preflight_result_new(void);
 
 /**
  * @brief Outcome of launching the detached training process.
  */
 
-struct start_result {
+class StartResult {
+public:
 	bool success;
 	sp_val *process_identity;   /**< Dict: pid, pgid, marker. */
 	const char *summary;
+
+	/**
+	 * @brief Allocates a failed start result with an empty identity and summary.
+	 *
+	 * @return The new result.
+	 */
+
+	static StartResult *create();
 };
-
-/**
- * @brief Allocates a failed start result with an empty identity and summary.
- *
- * @return The new result.
- */
-
-struct start_result *start_result_new(void);
 
 /**
  * @brief What the training host reports about a job's process.
  */
 
-struct status_result {
+class StatusResult {
+public:
 	bool process_running;
 	bool terminal;
 	sp_val *exit_code;              /**< Int, or NULL while unknown. */
@@ -149,24 +146,23 @@ struct status_result {
 	const char *output_reference;   /**< May be NULL. */
 	sp_val *metrics;                /**< Dict of progress figures. */
 	bool identity_valid;            /**< false when the remote marker names another job. */
+
+	/**
+	 * @brief Allocates a status result: not running, not terminal, identity valid, no metrics.
+	 *
+	 * @return The new result.
+	 */
+
+	static StatusResult *create();
+
+	/**
+	 * @brief Gives a status result as a dict of its fields.
+	 *
+	 * @return A dict holding every field under its own name.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates a status result: not running, not terminal, identity valid, no metrics.
- *
- * @return The new result.
- */
-
-struct status_result *status_result_new(void);
-
-/**
- * @brief Gives a status result as a dict of its fields.
- *
- * @param self  Result to serialise.
- * @return A dict holding every field under its own name.
- */
-
-sp_val *status_result_to_val(const struct status_result *self);
 
 /**
  * @brief Interface every training launcher offers to the control plane.
@@ -176,17 +172,31 @@ sp_val *status_result_to_val(const struct status_result *self);
  * config_name the file to run inside its configs directory.
  */
 
-struct training_launcher {
+class TrainingLauncher {
+public:
 	const char *launcher_type;   /**< "ssh" for a real launch; NULL reads as "ssh". */
 	void *self;
-	struct preflight_result *(*preflight)(void *self, const struct training_job *job,
+	PreflightResult *(*preflight)(void *self, const TrainingJob *job,
 					      const char *bundle, const char *config_name);
-	struct start_result *(*start)(void *self, const struct training_job *job,
+	StartResult *(*start)(void *self, const TrainingJob *job,
 				      const char *bundle, const char *config_name);
-	struct status_result *(*status)(void *self, const struct training_job *job);
-	struct status_result *(*stop)(void *self, const struct training_job *job);
-	char *(*logs)(void *self, const struct training_job *job, int64_t lines);
-	sp_val *(*inspect)(void *self, const struct training_job *job);
+	StatusResult *(*status)(void *self, const TrainingJob *job);
+	StatusResult *(*stop)(void *self, const TrainingJob *job);
+	char *(*logs)(void *self, const TrainingJob *job, int64_t lines);
+	sp_val *(*inspect)(void *self, const TrainingJob *job);
+
+	/**
+	 * @brief Refuses anything but an immutable commit hash as source model revision.
+	 *
+	 * A branch or tag would let the same bundle train against different weights
+	 * on different days, which is exactly what a training run must not do.
+	 *
+	 * @param revision  Candidate revision; may be NULL.
+	 * @return revision itself; NULL with a pending error when it is refused.
+	 * @exception TrainingLauncherError when revision is not 40 to 64 hex digits.
+	 */
+
+	static const char *validate_source_model_revision(const char *revision);
 };
 
 /**
@@ -206,19 +216,20 @@ struct training_launcher_command_result {
  * standard input, captures both outputs and waits at most timeout seconds.
  */
 
-struct training_launcher_command_runner {
-	struct training_launcher_command_result *(*run)(void *self, const struct sp_strv *argv,
+class TrainingLauncherCommandRunner {
+public:
+	struct training_launcher_command_result *(*run)(void *self, const Strv *argv,
 							const char *input_text, int64_t timeout);
 	void *self;
+
+	/**
+	 * @brief Allocates the runner that really executes commands on this host.
+	 *
+	 * @return The new runner.
+	 */
+
+	static TrainingLauncherCommandRunner *create();
 };
-
-/**
- * @brief Allocates the runner that really executes commands on this host.
- *
- * @return The new runner.
- */
-
-struct training_launcher_command_runner *training_launcher_command_runner_new(void);
 
 /**
  * @brief Runs one command through a runner.
@@ -233,8 +244,8 @@ struct training_launcher_command_runner *training_launcher_command_runner_new(vo
  */
 
 struct training_launcher_command_result *
-training_launcher_command_runner_run(struct training_launcher_command_runner *self,
-				     const struct sp_strv *argv, const char *input_text,
+training_launcher_command_runner_run(TrainingLauncherCommandRunner *self,
+				     const Strv *argv, const char *input_text,
 				     int64_t timeout);
 
 /**
@@ -245,11 +256,132 @@ training_launcher_command_runner_run(struct training_launcher_command_runner *se
  * remote shell code.
  */
 
-struct ssh_training_launcher {
+class SshTrainingLauncher {
+public:
 	const char *launcher_type;          /**< Always "ssh". */
-	struct training_execution_configuration *configuration;
-	struct training_launcher_command_runner *runner;
-	struct training_launcher *view;     /**< Interface bound to this launcher. */
+	TrainingExecutionConfiguration *configuration;
+	TrainingLauncherCommandRunner *runner;
+	TrainingLauncher *view;     /**< Interface bound to this launcher. */
+
+	/**
+	 * @brief Gives the launcher interface bound to an SSH launcher.
+	 *
+	 * @return The interface whose functions act on self.
+	 */
+
+	TrainingLauncher *as_launcher();
+
+	/**
+	 * @brief Gives the remote directory of a job, confined to the configured root.
+	 *
+	 * @param job_id  Identifier of the job.
+	 * @return The absolute remote path; NULL with a pending error on failure.
+	 * @exception TrainingLauncherError when the identifier is unsafe or the path
+	 *            would leave the jobs directory.
+	 */
+
+	char *remote_directory(const char *job_id) const;
+
+	/**
+	 * @brief Checks the host can run training at all, before anything is transferred.
+	 *
+	 * @return The result, with the host's version and hardware when it answered;
+	 *         NULL with a pending error on failure.
+	 * @exception OSError when ssh cannot be started.
+	 * @exception TimeoutExpired when the host does not answer in time.
+	 */
+
+	PreflightResult *probe();
+
+	/**
+	 * @brief Probes, transfers the bundle, verifies checksums and preprocesses the data remotely.
+	 *
+	 * Nothing trains here. The point is to fail on the host, with a readable
+	 * reason, rather than partway into a run that has already taken the GPU.
+	 *
+	 * @param job          Job being launched.
+	 * @param bundle       Local bundle directory.
+	 * @param config_name  One of the three training configuration file names.
+	 * @return The result; NULL with a pending error on failure.
+	 * @exception TrainingLauncherError when config_name is not a known one, the
+	 *            local bundle is invalid or a remote argument is unsafe.
+	 * @exception OSError when ssh or rsync cannot be started.
+	 * @exception TimeoutExpired when a remote step runs past its bound.
+	 */
+
+	PreflightResult *preflight(const TrainingJob *job, const char *bundle,
+					   const char *config_name);
+
+	/**
+	 * @brief Starts the detached training process on the host.
+	 *
+	 * @param job          Job being launched.
+	 * @param bundle       Local bundle directory.
+	 * @param config_name  Training configuration file name.
+	 * @return The result, with the remote process identity on success; NULL with a
+	 *         pending error on failure.
+	 * @exception TrainingLauncherError when the identifier or an argument is unsafe.
+	 * @exception OSError when ssh cannot be started.
+	 * @exception TimeoutExpired when the host does not answer in time.
+	 */
+
+	StartResult *start(const TrainingJob *job, const char *bundle,
+				   const char *config_name);
+
+	/**
+	 * @brief Asks the host what became of a job's process.
+	 *
+	 * @param job   Job to look up.
+	 * @return The status; NULL with a pending error on failure.
+	 * @exception TrainingLauncherError when the stored process identity is invalid
+	 *            or the remote script fails.
+	 * @exception OSError when ssh cannot be started.
+	 * @exception TimeoutExpired when the host does not answer in time.
+	 */
+
+	StatusResult *status(const TrainingJob *job);
+
+	/**
+	 * @brief Signals the recorded process group, and only after proving it is the job's.
+	 *
+	 * The group is checked here and again remotely against the marker and the
+	 * recorded identity: a signal sent to the wrong group would kill somebody
+	 * else's work.
+	 *
+	 * @param job   Job to stop.
+	 * @return The status after the stop; NULL with a pending error on failure.
+	 * @exception TrainingLauncherError when the job has no validated process
+	 *            group or the remote stop fails.
+	 * @exception OSError when ssh cannot be started.
+	 * @exception TimeoutExpired when the host does not answer in time.
+	 */
+
+	StatusResult *stop(const TrainingJob *job);
+
+	/**
+	 * @brief Fetches the tail of a job's training log.
+	 *
+	 * @param job    Job whose log is wanted.
+	 * @param lines  Number of lines, 1 to 500.
+	 * @return At most the last 65536 code points of the log; NULL with a pending
+	 *         error on failure.
+	 * @exception TrainingLauncherError when lines is out of range or the remote
+	 *            script fails.
+	 * @exception OSError when ssh cannot be started.
+	 * @exception TimeoutExpired when the host does not answer in time.
+	 */
+
+	char *logs(const TrainingJob *job, int64_t lines);
+
+	/**
+	 * @brief Gives a job's remote status and directory as one dict.
+	 *
+	 * @param job   Job to inspect.
+	 * @return A dict with status and remote_directory; NULL with a pending error on failure.
+	 * @exception TrainingLauncherError as SshTrainingLauncher::status().
+	 */
+
+	sp_val *inspect(const TrainingJob *job);
 };
 
 /**
@@ -261,18 +393,9 @@ struct ssh_training_launcher {
  * @exception TrainingLauncherError when the configuration does not validate.
  */
 
-struct ssh_training_launcher *
-ssh_training_launcher_new(struct training_execution_configuration *configuration,
-			  struct training_launcher_command_runner *runner);
-
-/**
- * @brief Gives the launcher interface bound to an SSH launcher.
- *
- * @param self  SSH launcher.
- * @return The interface whose functions act on self.
- */
-
-struct training_launcher *ssh_training_launcher_as_launcher(struct ssh_training_launcher *self);
+SshTrainingLauncher *
+ssh_training_launcher_new(TrainingExecutionConfiguration *configuration,
+			  TrainingLauncherCommandRunner *runner);
 
 /**
  * @brief Recovers the SSH launcher behind a launcher interface.
@@ -282,136 +405,8 @@ struct training_launcher *ssh_training_launcher_as_launcher(struct ssh_training_
  *         of launcher, whatever launcher_type it declares.
  */
 
-struct ssh_training_launcher *
-ssh_training_launcher_from_launcher(const struct training_launcher *launcher);
-
-/**
- * @brief Gives the remote directory of a job, confined to the configured root.
- *
- * @param self    SSH launcher.
- * @param job_id  Identifier of the job.
- * @return The absolute remote path; NULL with a pending error on failure.
- * @exception TrainingLauncherError when the identifier is unsafe or the path
- *            would leave the jobs directory.
- */
-
-char *ssh_training_launcher_remote_directory(const struct ssh_training_launcher *self,
-					     const char *job_id);
-
-/**
- * @brief Checks the host can run training at all, before anything is transferred.
- *
- * @param self  SSH launcher.
- * @return The result, with the host's version and hardware when it answered;
- *         NULL with a pending error on failure.
- * @exception OSError when ssh cannot be started.
- * @exception TimeoutExpired when the host does not answer in time.
- */
-
-struct preflight_result *ssh_training_launcher_probe(struct ssh_training_launcher *self);
-
-/**
- * @brief Probes, transfers the bundle, verifies checksums and preprocesses the data remotely.
- *
- * Nothing trains here. The point is to fail on the host, with a readable
- * reason, rather than partway into a run that has already taken the GPU.
- *
- * @param self         SSH launcher.
- * @param job          Job being launched.
- * @param bundle       Local bundle directory.
- * @param config_name  One of the three training configuration file names.
- * @return The result; NULL with a pending error on failure.
- * @exception TrainingLauncherError when config_name is not a known one, the
- *            local bundle is invalid or a remote argument is unsafe.
- * @exception OSError when ssh or rsync cannot be started.
- * @exception TimeoutExpired when a remote step runs past its bound.
- */
-
-struct preflight_result *ssh_training_launcher_preflight(struct ssh_training_launcher *self,
-							 const struct training_job *job,
-							 const char *bundle,
-							 const char *config_name);
-
-/**
- * @brief Starts the detached training process on the host.
- *
- * @param self         SSH launcher.
- * @param job          Job being launched.
- * @param bundle       Local bundle directory.
- * @param config_name  Training configuration file name.
- * @return The result, with the remote process identity on success; NULL with a
- *         pending error on failure.
- * @exception TrainingLauncherError when the identifier or an argument is unsafe.
- * @exception OSError when ssh cannot be started.
- * @exception TimeoutExpired when the host does not answer in time.
- */
-
-struct start_result *ssh_training_launcher_start(struct ssh_training_launcher *self,
-						 const struct training_job *job,
-						 const char *bundle, const char *config_name);
-
-/**
- * @brief Asks the host what became of a job's process.
- *
- * @param self  SSH launcher.
- * @param job   Job to look up.
- * @return The status; NULL with a pending error on failure.
- * @exception TrainingLauncherError when the stored process identity is invalid
- *            or the remote script fails.
- * @exception OSError when ssh cannot be started.
- * @exception TimeoutExpired when the host does not answer in time.
- */
-
-struct status_result *ssh_training_launcher_status(struct ssh_training_launcher *self,
-						   const struct training_job *job);
-
-/**
- * @brief Signals the recorded process group, and only after proving it is the job's.
- *
- * The group is checked here and again remotely against the marker and the
- * recorded identity: a signal sent to the wrong group would kill somebody
- * else's work.
- *
- * @param self  SSH launcher.
- * @param job   Job to stop.
- * @return The status after the stop; NULL with a pending error on failure.
- * @exception TrainingLauncherError when the job has no validated process
- *            group or the remote stop fails.
- * @exception OSError when ssh cannot be started.
- * @exception TimeoutExpired when the host does not answer in time.
- */
-
-struct status_result *ssh_training_launcher_stop(struct ssh_training_launcher *self,
-						 const struct training_job *job);
-
-/**
- * @brief Fetches the tail of a job's training log.
- *
- * @param self   SSH launcher.
- * @param job    Job whose log is wanted.
- * @param lines  Number of lines, 1 to 500.
- * @return At most the last 65536 code points of the log; NULL with a pending
- *         error on failure.
- * @exception TrainingLauncherError when lines is out of range or the remote
- *            script fails.
- * @exception OSError when ssh cannot be started.
- * @exception TimeoutExpired when the host does not answer in time.
- */
-
-char *ssh_training_launcher_logs(struct ssh_training_launcher *self,
-				 const struct training_job *job, int64_t lines);
-
-/**
- * @brief Gives a job's remote status and directory as one dict.
- *
- * @param self  SSH launcher.
- * @param job   Job to inspect.
- * @return A dict with status and remote_directory; NULL with a pending error on failure.
- * @exception TrainingLauncherError as ssh_training_launcher_status().
- */
-
-sp_val *ssh_training_launcher_inspect(struct ssh_training_launcher *self,
-				      const struct training_job *job);
+SshTrainingLauncher *
+ssh_training_launcher_from_launcher(const TrainingLauncher *launcher);
 
 /**
  * @brief Refuses anything that is not an opaque job identifier.

@@ -43,17 +43,17 @@
 #define C_RST TERMINAL_UI_C_RST
 #define C_TOOL TERMINAL_UI_C_TOOL
 
-static struct tool_registry *tool_registry;
-static struct tool_router *tool_router;
-static struct sp_vec *canonical_tools;
+static ToolRegistry *tool_registry;
+static ToolRouter *tool_router;
+static Vec *canonical_tools;
 static sp_val *tools;
 
-static struct tool_execution_context *execution_context(struct agent_context *agent_context,
+static ToolExecutionContext *execution_context(AgentContext *agent_context,
 							sp_val *cache, const char *task_id,
-							struct trace_emitter *trace,
+							TraceEmitter *trace,
 							const char *tool_call_id,
-							struct cancellation_token *cancellation,
-							struct work_phase_ledger *phase_ledger);
+							CancellationToken *cancellation,
+							WorkPhaseLedger *phase_ledger);
 
 /**
  * @brief Tells whether a mutation effect means the mutation did not land as asked.
@@ -80,7 +80,7 @@ static bool effect_failed(const char *effect)
  * @return The record.
  */
 
-struct tool_record *tool_routing_envelope_to_record(const struct tool_result_envelope *envelope,
+ToolRecord *tool_routing_envelope_to_record(const ToolResultEnvelope *envelope,
 						    const sp_val *arguments)
 {
 	sp_val *metadata = envelope->metadata ? spv_copy(envelope->metadata) : spv_dict();
@@ -89,32 +89,32 @@ struct tool_record *tool_routing_envelope_to_record(const struct tool_result_env
 	bool failed = effect_failed(effect) ||
 		      spv_truthy(spv_get(metadata, "mutation_recovery_failed"));
 	bool observed = spv_truthy(spv_get(metadata, "mutation_observed"));
-	struct sp_strv *changed_paths;
+	Strv *changed_paths;
 	sp_val *original_arguments;
 	const sp_val *command;
-	struct tool_record *record;
+	ToolRecord *record;
 
 	if (sp_streq(effect, "noop")) {
-		changed_paths = sp_strv_new();
+		changed_paths = Strv::create();
 	} else if (failed || observed) {
-		changed_paths = sp_strv_copy(envelope->affected_paths);
+		changed_paths = envelope->affected_paths->copy();
 
 		if (!changed_paths->len && spv_truthy(spv_get(metadata, "mutation_path")))
-			sp_strv_push(changed_paths, spv_to_str(spv_get(metadata, "mutation_path")));
+			changed_paths->push(spv_to_str(spv_get(metadata, "mutation_path")));
 	} else {
-		changed_paths = sp_strv_copy(envelope->affected_paths);
+		changed_paths = envelope->affected_paths->copy();
 	}
 
 	original_arguments = arguments ? spv_copy(arguments) : spv_dict();
 	command = spv_get(original_arguments, "command");
-	record = tool_record_new(envelope->tool_call_id, envelope->tool_name, original_arguments,
+	record = ToolRecord::create(envelope->tool_call_id, envelope->tool_name, original_arguments,
 				 envelope->model_content, envelope->success && !failed);
-	record->refused = sp_set_has(tool_router_not_executed(),
+	record->refused = Set::has(ToolRouter::not_executed(),
 				     tool_result_status_str(envelope->status));
 	record->changed_paths = changed_paths;
-	record->read_paths = sp_strv_copy(envelope->read_paths);
+	record->read_paths = envelope->read_paths->copy();
 
-	if (sp_set_has(tool_registry_command_tools(), envelope->tool_name) && spv_is_str(command))
+	if (Set::has(ToolRegistry::command_tools(), envelope->tool_name) && spv_is_str(command))
 		record->command = spv_as_str(command);
 
 	record->exit_code = envelope->exit_code;
@@ -198,7 +198,7 @@ static const char *core_summary(const char *name, const sp_val *arguments)
  */
 
 struct coding_turn {
-	struct agent_context *agent_context;
+	AgentContext *agent_context;
 	sp_val *cache;
 	tool_routing_record_fn record;
 	void *record_ctx;
@@ -228,13 +228,13 @@ struct coding_turn {
 	 */
 
 	int64_t executed;
-	struct ledger *ledger;
+	Ledger *ledger;
 	sp_val *observing; /**< Keys the current call would observe, or NULL. */
-	struct spear_host *host;
+	SpearHost *host;
 	struct control_plane_door capabilities;
 	struct control_plane_door knowledge;
 	struct control_plane_door status;
-	struct runtime_status_door *status_door;
+	RuntimeStatusDoor *status_door;
 };
 
 /**
@@ -244,11 +244,11 @@ struct coding_turn {
  * @return The context; NULL with a pending error.
  */
 
-static struct tool_execution_context *turn_context(struct coding_turn *turn)
+static ToolExecutionContext *turn_context(struct coding_turn *turn)
 {
-	struct agent_context *ac = turn->agent_context;
+	AgentContext *ac = turn->agent_context;
 
-	return execution_context(ac, turn->cache, ac ? agent_context_task_id(ac) : NULL, NULL,
+	return execution_context(ac, turn->cache, ac ? ac->task_id() : NULL, NULL,
 				 NULL, ac ? ac->cancellation : NULL, ac ? ac->work_phase : NULL);
 }
 
@@ -267,10 +267,10 @@ static struct tool_execution_context *turn_context(struct coding_turn *turn)
 
 static struct liveness_step *step_enter(struct coding_turn *turn, const char *name)
 {
-	struct agent_context *ac = turn->agent_context;
+	AgentContext *ac = turn->agent_context;
 
-	return liveness_harness_step_enter(terminal_ui_liveness(), name, NULL,
-					   ac ? agent_context_task_id(ac) : NULL);
+	return Liveness::harness_step_enter(terminal_ui_liveness(), name, NULL,
+					   ac ? ac->task_id() : NULL);
 }
 
 /**
@@ -283,7 +283,7 @@ static void step_exit(struct liveness_step *step)
 {
 	struct sp_err_state *saved = sp_err_fetch();
 
-	liveness_harness_step_exit(terminal_ui_liveness(), step);
+	Liveness::harness_step_exit(terminal_ui_liveness(), step);
 	sp_err_restore(saved);
 }
 
@@ -310,9 +310,9 @@ static const char *resolve_for_read(void *ctx, const char *path);
 static const char *port_authorize(void *ctx, const char *name, sp_val *arguments, const char *cwd)
 {
 	struct coding_turn *turn = static_cast<struct coding_turn*>(ctx);
-	struct agent_context *ac = turn->agent_context;
-	struct tool_execution_context *context;
-	struct workspace *workspace;
+	AgentContext *ac = turn->agent_context;
+	ToolExecutionContext *context;
+	Workspace *workspace;
 	struct liveness_step *step;
 	const char *answer = NULL;
 	int64_t limit;
@@ -370,7 +370,7 @@ static const char *port_authorize(void *ctx, const char *name, sp_val *arguments
 	if (!tool_routing_tool_router())
 		goto out;
 
-	answer = tool_router_authorize(tool_router, context, name, arguments, "coding");
+	answer = tool_router->authorize(context, name, arguments, "coding");
 
 	if (answer || sp_err())
 		goto out;
@@ -491,7 +491,7 @@ static int write_contents(void *ctx)
 
 static void merge_dict(sp_val *into, const sp_val *from)
 {
-	struct sp_strv *keys;
+	Strv *keys;
 	size_t i;
 
 	if (!spv_is_dict(from))
@@ -521,11 +521,11 @@ static const char *port_write(void *ctx, const char *resolved, const char *conte
 			      const char *action)
 {
 	struct coding_turn *turn = static_cast<struct coding_turn*>(ctx);
-	struct tool_execution_context *context;
-	struct mutation_outcome *outcome = NULL;
+	ToolExecutionContext *context;
+	MutationOutcome *outcome = NULL;
 	struct write_job job = { resolved, content };
 	const char *label = tool_handlers_workspace_label(resolved);
-	struct tool_result *blocked;
+	ToolResult *blocked;
 	struct liveness_step *step;
 	const char *protected_;
 	const char *override;
@@ -545,7 +545,7 @@ static const char *port_write(void *ctx, const char *resolved, const char *conte
 
 	if (!sp_empty(refused)) {
 		session_workspace_audit_denied_mutation(action, "safe mode",
-							sp_strv_of(resolved, NULL));
+							Strv::of(resolved, NULL));
 
 		return "this session does not allow writes";
 	}
@@ -592,11 +592,11 @@ static const char *port_write(void *ctx, const char *resolved, const char *conte
 		goto out;
 
 	blocked = session_workspace_authorize_mutation(
-		sp_fmt("Modify %s%s%s ?", C_BOLD, label, C_RST), action, sp_strv_of(resolved, NULL),
+		sp_fmt("Modify %s%s%s ?", C_BOLD, label, C_RST), action, Strv::of(resolved, NULL),
 		NULL);
 
 	if (blocked) {
-		answer = tool_result_to_legacy_text(blocked);
+		answer = blocked->to_legacy_text();
 		goto out;
 	}
 
@@ -611,7 +611,7 @@ static const char *port_write(void *ctx, const char *resolved, const char *conte
 	if (!session_workspace_capture_checkpoint_path(context, resolved)) {
 		if (!sp_err()) {
 			session_workspace_audit_rejected_mutation(action, "checkpoint capture failed",
-								  sp_strv_of(resolved, NULL));
+								  Strv::of(resolved, NULL));
 			answer = "the checkpoint could not capture the file before the write, so the "
 				 "change could not be made rollback-able; nothing was written";
 		}
@@ -658,12 +658,12 @@ out:
 static const char *port_delete(void *ctx, const char *resolved, const char *reason)
 {
 	struct coding_turn *turn = static_cast<struct coding_turn*>(ctx);
-	struct tool_execution_context *context;
-	struct tool_handler_result *result;
+	ToolExecutionContext *context;
+	ToolHandlerResult *result;
 	struct liveness_step *step;
 	const char *protected_;
 	const char *label;
-	struct sp_strv *keys;
+	Strv *keys;
 	size_t i;
 
 	label = tool_handlers_workspace_label(resolved);
@@ -694,7 +694,7 @@ static const char *port_delete(void *ctx, const char *resolved, const char *reas
 	if (!result)
 		return NULL;
 
-	keys = spv_is_dict(result->metadata) ? spv_keys(result->metadata) : sp_strv_new();
+	keys = spv_is_dict(result->metadata) ? spv_keys(result->metadata) : Strv::create();
 
 	for (i = 0; i < keys->len; i++)
 		if (sp_startswith(keys->items[i], "mutation_"))
@@ -715,15 +715,15 @@ static const char *port_delete(void *ctx, const char *resolved, const char *reas
  * @return The outcome; NULL with a pending error.
  */
 
-static struct command_outcome *port_run(void *ctx, const char *command, const char *script,
+static CommandOutcome *port_run(void *ctx, const char *command, const char *script,
 					int64_t timeout, int64_t output_chars)
 {
 	struct session_workspace_run_cmd_result_opts opts = { 0 };
 	static const enum execution_mode safe = EXECUTION_MODE_SAFE;
 	struct coding_turn *turn = static_cast<struct coding_turn*>(ctx);
-	struct tool_execution_context *context = turn_context(turn);
+	ToolExecutionContext *context = turn_context(turn);
 	const char *kind = "", *reason = "";
-	struct tool_result *result;
+	ToolResult *result;
 	const char *status;
 	sp_val *effects;
 
@@ -746,9 +746,9 @@ static struct command_outcome *port_run(void *ctx, const char *command, const ch
 	opts.restriction_reason = reason;
 	opts.execution_mode = !sp_empty(kind) ? &safe : NULL;
 	opts.effects = effects;
-	liveness_bounded_enter(terminal_ui_liveness(), (double)(timeout + 30));
+	terminal_ui_liveness()->bounded_enter((double)(timeout + 30));
 	result = session_workspace_run_cmd_result(command, &opts);
-	liveness_bounded_exit(terminal_ui_liveness());
+	Liveness::bounded_exit(terminal_ui_liveness());
 
 	if (!result)
 		return NULL;
@@ -768,7 +768,7 @@ static struct command_outcome *port_run(void *ctx, const char *command, const ch
 	else
 		status = "error";
 
-	return command_outcome_new(status,
+	return CommandOutcome::create(status,
 				   sp_cat(sp_or(result->stdout, ""), sp_or(result->stderr, ""), NULL),
 				   result->exit_code, sp_or(result->summary, ""));
 }
@@ -797,7 +797,7 @@ static bool file_mutation(const char *name)
  * @param item  The record of the call.
  */
 
-static void port_record(void *ctx, struct tool_record *item)
+static void port_record(void *ctx, ToolRecord *item)
 {
 	struct coding_turn *turn = static_cast<struct coding_turn*>(ctx);
 	struct liveness_step *step;
@@ -847,7 +847,7 @@ static void port_record(void *ctx, struct tool_record *item)
 		const char *tool = item->name;
 
 		if (sp_streq(item->name, "terminal")) {
-			struct sp_strv *words =
+			Strv *words =
 				sp_split(spv_to_str(spv_get(item->arguments, "command")), NULL);
 
 			if (!words->len) {
@@ -860,7 +860,7 @@ static void port_record(void *ctx, struct tool_record *item)
 			tool = words->items[0];
 		}
 
-		ledger_observed(turn->ledger, keys, tool);
+		turn->ledger->observed(keys, tool);
 		spv_set_bool(item->metadata, "observation_only", true);
 	}
 
@@ -870,7 +870,7 @@ static void port_record(void *ctx, struct tool_record *item)
 	 */
 
 	if (!item->refused && !keys && (sp_streq(item->name, "terminal") || file_mutation(item->name)))
-		ledger_changed(turn->ledger);
+		turn->ledger->changed();
 
 	if (file_mutation(item->name) && spv_len(effect) && !item->refused)
 		merge_dict(item->metadata, effect);
@@ -888,7 +888,7 @@ static void port_record(void *ctx, struct tool_record *item)
 
 static bool may_mutate(void *ctx)
 {
-	struct tool_execution_context *context = turn_context(static_cast<struct coding_turn*>(ctx));
+	ToolExecutionContext *context = turn_context(static_cast<struct coding_turn*>(ctx));
 
 	if (!context)
 		return false;
@@ -913,10 +913,10 @@ static bool may_mutate(void *ctx)
 static const char *port_web(void *ctx, const char *name, sp_val *arguments, const char **status)
 {
 	struct coding_turn *turn = static_cast<struct coding_turn*>(ctx);
-	struct tool_execution_context *context;
-	struct tool_handler_result *result;
+	ToolExecutionContext *context;
+	ToolHandlerResult *result;
 	struct liveness_step *step;
-	struct sp_strv *keys;
+	Strv *keys;
 	bool search = sp_streq(name, "search_internet");
 	size_t i;
 
@@ -979,7 +979,7 @@ static const char *port_web(void *ctx, const char *name, sp_val *arguments, cons
 
 static sp_val *authorization_state(void *ctx)
 {
-	struct tool_execution_context *context = turn_context(static_cast<struct coding_turn*>(ctx));
+	ToolExecutionContext *context = turn_context(static_cast<struct coding_turn*>(ctx));
 	const char *kind = "", *reason = "";
 
 	if (!context || tool_handlers_turn_restriction(context, &kind, &reason) < 0)
@@ -1000,7 +1000,7 @@ static sp_val *authorization_state(void *ctx)
 
 static int64_t capabilities_run(void *self, const char *command, const char **text)
 {
-	return gateway_run(static_cast<struct gateway*>(self), command, text);
+	return (static_cast<Gateway*>(self))->run(command, text);
 }
 
 /**
@@ -1015,7 +1015,7 @@ static int64_t capabilities_run(void *self, const char *command, const char **te
 static int64_t knowledge_run(void *self, const char *command, const char **text)
 {
 	char *output = NULL;
-	int64_t code = workspace_knowledge_door_run(static_cast<struct workspace_knowledge_door*>(self), command, &output);
+	int64_t code = (static_cast<WorkspaceKnowledgeDoor*>(self))->run(command, &output);
 
 	*text = output;
 
@@ -1033,7 +1033,7 @@ static int64_t knowledge_run(void *self, const char *command, const char **text)
 
 static int64_t status_run(void *self, const char *command, const char **text)
 {
-	return runtime_status_door_run(static_cast<struct runtime_status_door*>(self), command, text);
+	return (static_cast<RuntimeStatusDoor*>(self))->run(command, text);
 }
 
 /**
@@ -1046,10 +1046,10 @@ static int64_t status_run(void *self, const char *command, const char **text)
 static sp_val *runtime_facts(void *ctx)
 {
 	struct coding_turn *turn = static_cast<struct coding_turn*>(ctx);
-	struct agent_context *ac = turn->agent_context;
-	struct model_backend *backend = ac ? ac->backend : NULL;
-	struct tool_execution_context *context = turn_context(turn);
-	struct workspace *workspace = session_workspace_workspace();
+	AgentContext *ac = turn->agent_context;
+	ModelBackend *backend = ac ? ac->backend : NULL;
+	ToolExecutionContext *context = turn_context(turn);
+	Workspace *workspace = session_workspace_workspace();
 	const char *kind = "", *reason = "";
 	const char *mode, *network, *endpoint = "", *model;
 	const sp_val *client, *thinking;
@@ -1074,30 +1074,30 @@ static sp_val *runtime_facts(void *ctx)
 	if (!sp_empty(kind))
 		mode = sp_fmt("%s; this turn: %s (%s)", mode, kind, reason);
 
-	model = spv_str_or(model_backend_attr(backend, "model"), NULL);
+	model = spv_str_or(ModelBackend::get_attr(backend, "model"), NULL);
 
 	if (sp_empty(model))
 		model = ac && ac->model ? ac->model : "";
 
-	client = model_backend_attr(backend, "client");
+	client = ModelBackend::get_attr(backend, "client");
 
 	if (client && client->kind == SPV_PTR && sp_streq(client->tag, "openai_client"))
-		endpoint = ((struct openai_client *)spv_as_ptr(client))->base_url;
+		endpoint = ((OpenaiClient *)spv_as_ptr(client))->base_url;
 	else if (client && client->kind == SPV_PTR && sp_streq(client->tag, "anthropic_client"))
-		endpoint = ((struct anthropic_client *)spv_as_ptr(client))->base_url;
+		endpoint = ((AnthropicClient *)spv_as_ptr(client))->base_url;
 
 	if (sp_empty(endpoint))
 		endpoint = sp_env_get("SPEAR_API_BASE", "");
 
-	thinking = model_backend_attr(backend, "thinking_label");
+	thinking = ModelBackend::get_attr(backend, "thinking_label");
 	facts = spv_dict_of("code", spv_str(code), "mode", spv_str(mode), "model", spv_str(model),
 			    "endpoint", spv_str(endpoint), NULL);
 	spv_set(facts, "thinking", thinking ? spv_copy(thinking) : spv_str(""));
 	spv_set_str(facts, "workspace",
-		    workspace ? sp_cat(sp_join(", ", workspace_roots(workspace)), " (writable)",
+		    workspace ? sp_cat(sp_join(", ", workspace->roots()), " (writable)",
 				       NULL) :
 				"");
-	spv_set_str(facts, "cwd", spear_host_command_cwd(turn->host, spv_dict()));
+	spv_set_str(facts, "cwd", turn->host->command_cwd(spv_dict()));
 	spv_set_str(facts, "sandbox",
 		    sp_fmt("bubblewrap; network %s; resource control "
 			   "%s",
@@ -1117,13 +1117,13 @@ static sp_val *runtime_facts(void *ctx)
  * @return The host; NULL with a pending error.
  */
 
-struct spear_host *tool_routing_coding_host(struct agent_context *agent_context, sp_val *cache,
+SpearHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
 					    tool_routing_record_fn record, void *record_ctx)
 {
 	struct coding_turn *turn = SP_NEW(struct coding_turn);
 	struct spear_host_opts opts = { 0 };
-	struct workspace *workspace;
-	struct gateway *gateway;
+	Workspace *workspace;
+	Gateway *gateway;
 
 	turn->agent_context = agent_context;
 	turn->cache = cache;
@@ -1138,7 +1138,7 @@ struct spear_host *tool_routing_coding_host(struct agent_context *agent_context,
 	 * change instead of observing again.
 	 */
 
-	turn->ledger = ledger_new(observation_ledger_redirects());
+	turn->ledger = Ledger::create(observation_ledger_redirects());
 	spv_set(cache, "observation_ledger", spv_ptr(turn->ledger, "ledger"));
 
 	gateway = agent_context ? agent_context->capability_gateway : NULL;
@@ -1151,7 +1151,7 @@ struct spear_host *tool_routing_coding_host(struct agent_context *agent_context,
 	workspace = session_workspace_workspace();
 
 	if (!workspace)
-		return static_cast<struct spear_host*>(sp_raise(&AttributeError, "'NoneType' object has no attribute 'root'"));
+		return static_cast<SpearHost*>(sp_raise(&AttributeError, "'NoneType' object has no attribute 'root'"));
 
 	opts.workspace_root = workspace->root;
 	opts.authorize = port_authorize;
@@ -1166,7 +1166,7 @@ struct spear_host *tool_routing_coding_host(struct agent_context *agent_context,
 	opts.run_ctx = turn;
 	opts.record = port_record;
 	opts.record_ctx = turn;
-	opts.collation_locale = sandbox_spec_new()->locale;
+	opts.collation_locale = SandboxSpec::create()->locale;
 	opts.web = port_web;
 	opts.web_ctx = turn;
 
@@ -1184,12 +1184,12 @@ struct spear_host *tool_routing_coding_host(struct agent_context *agent_context,
 
 	opts.authorization_state = authorization_state;
 	opts.authorization_state_ctx = turn;
-	turn->host = spear_host_new(&opts);
+	turn->host = SpearHost::create(&opts);
 
 	if (!turn->host)
 		return NULL;
 
-	turn->status_door = runtime_status_door_new(runtime_facts, turn);
+	turn->status_door = RuntimeStatusDoor::create(runtime_facts, turn);
 	turn->status.run = status_run;
 	turn->status.self = turn->status_door;
 	turn->host->status = &turn->status;
@@ -1206,7 +1206,7 @@ struct spear_host *tool_routing_coding_host(struct agent_context *agent_context,
  * @return The denial.
  */
 
-static struct tool_handler_result *core_only(void *ctx, struct tool_execution_context *context,
+static ToolHandlerResult *core_only(void *ctx, ToolExecutionContext *context,
 					     const sp_val *args)
 {
 	struct tool_handlers_classified_opts opts = { 0 };
@@ -1223,7 +1223,7 @@ static struct tool_handler_result *core_only(void *ctx, struct tool_execution_co
  */
 
 struct bound_handler {
-	struct tool_handler_result *(*fn)(struct tool_execution_context *context,
+	ToolHandlerResult *(*fn)(ToolExecutionContext *context,
 					  const sp_val *args);
 };
 
@@ -1236,7 +1236,7 @@ struct bound_handler {
  * @return What the handler returned.
  */
 
-static struct tool_handler_result *call_bound(void *ctx, struct tool_execution_context *context,
+static ToolHandlerResult *call_bound(void *ctx, ToolExecutionContext *context,
 					      const sp_val *args)
 {
 	const struct bound_handler *bound = static_cast<const struct bound_handler*>(ctx);
@@ -1324,20 +1324,20 @@ static sp_val *hidden_schema(bool with_skill)
  * @return A new registry; NULL with a pending error.
  */
 
-struct tool_registry *tool_routing_build_tool_registry(void)
+ToolRegistry *tool_routing_build_tool_registry(void)
 {
 	static struct bound_handler save_skill = { tool_handlers_registered_save_skill };
 	static struct bound_handler search_history = { tool_handlers_registered_search_history };
 	static struct bound_handler search_internet = {
 		tool_handlers_registered_search_internet
 	};
-	struct tool_registry *registry = tool_registry_new();
+	ToolRegistry *registry = ToolRegistry::create();
 	struct tool_spec_opts opts = { 0 };
-	struct sp_vec *specs;
-	struct tool_spec *spec;
+	Vec *specs;
+	ToolSpec *spec;
 	size_t i;
 
-	specs = tool_registry_native_tool_specs();
+	specs = ToolRegistry::native_tool_specs();
 
 	if (!specs)
 		return NULL;
@@ -1346,20 +1346,20 @@ struct tool_registry *tool_routing_build_tool_registry(void)
 		tool_registry_handler_fn handler;
 		void *ctx;
 
-		spec = SP_VEC_AT(struct tool_spec, specs, i);
+		spec = SP_VEC_AT(ToolSpec, specs, i);
 		native_handler(spec->name, &handler, &ctx);
 
-		if (tool_registry_register(registry, spec, handler, ctx) < 0)
+		if (registry->register_(spec, handler, ctx) < 0)
 			return NULL;
 	}
 
-	specs = tool_registry_coding_tool_specs();
+	specs = ToolRegistry::coding_tool_specs();
 
 	if (!specs)
 		return NULL;
 
 	for (i = 0; i < specs->len; i++)
-		if (tool_registry_register(registry, SP_VEC_AT(struct tool_spec, specs, i),
+		if (registry->register_(SP_VEC_AT(ToolSpec, specs, i),
 					   core_only, NULL) < 0)
 			return NULL;
 
@@ -1370,31 +1370,31 @@ struct tool_registry *tool_routing_build_tool_registry(void)
 
 	opts.model_hidden = true;
 	opts.handler_key = "save_skill";
-	spec = tool_spec_new("save_skill", "Save a reusable skill.", hidden_schema(true),
+	spec = ToolSpec::create("save_skill", "Save a reusable skill.", hidden_schema(true),
 			     TOOL_CATEGORY_MEMORY, TOOL_MUTABILITY_MUTATING,
-			     sp_strv_of("persistent_memory_write", NULL),
-			     sp_strv_of("ask", "auto", NULL), &opts);
+			     Strv::of("persistent_memory_write", NULL),
+			     Strv::of("ask", "auto", NULL), &opts);
 
-	if (!spec || tool_registry_register(registry, spec, call_bound, &save_skill) < 0)
+	if (!spec || registry->register_(spec, call_bound, &save_skill) < 0)
 		return NULL;
 
 	opts.handler_key = "search_history";
-	spec = tool_spec_new("search_history", "Search conversation history.",
+	spec = ToolSpec::create("search_history", "Search conversation history.",
 			     hidden_schema(false), TOOL_CATEGORY_RETRIEVAL,
 			     TOOL_MUTABILITY_READ_ONLY, NULL, NULL, &opts);
 
-	if (!spec || tool_registry_register(registry, spec, call_bound, &search_history) < 0)
+	if (!spec || registry->register_(spec, call_bound, &search_history) < 0)
 		return NULL;
 
 	opts.handler_key = "web_search";
-	spec = tool_spec_new("web_search", "Compatibility alias for internet search.",
+	spec = ToolSpec::create("web_search", "Compatibility alias for internet search.",
 			     hidden_schema(false), TOOL_CATEGORY_WEB, TOOL_MUTABILITY_READ_ONLY,
 			     NULL, NULL, &opts);
 
-	if (!spec || tool_registry_register(registry, spec, call_bound, &search_internet) < 0)
+	if (!spec || registry->register_(spec, call_bound, &search_internet) < 0)
 		return NULL;
 
-	if (standard_tool_service_register(chat_settings_standard_tool_service(), registry) < 0)
+	if (chat_settings_standard_tool_service()->register_(registry) < 0)
 		return NULL;
 
 	return registry;
@@ -1406,7 +1406,7 @@ struct tool_registry *tool_routing_build_tool_registry(void)
  * @return The registry; NULL with a pending error.
  */
 
-struct tool_registry *tool_routing_tool_registry(void)
+ToolRegistry *tool_routing_tool_registry(void)
 {
 	if (!tool_registry)
 		tool_registry = tool_routing_build_tool_registry();
@@ -1420,15 +1420,15 @@ struct tool_registry *tool_routing_tool_registry(void)
  * @return The router; NULL with a pending error.
  */
 
-struct tool_router *tool_routing_tool_router(void)
+ToolRouter *tool_routing_tool_router(void)
 {
 	if (!tool_router) {
-		struct tool_registry *registry = tool_routing_tool_registry();
+		ToolRegistry *registry = tool_routing_tool_registry();
 
 		if (!registry)
 			return NULL;
 
-		tool_router = tool_router_new(registry, NULL);
+		tool_router = ToolRouter::create(registry, NULL);
 	}
 
 	return tool_router;
@@ -1440,32 +1440,32 @@ struct tool_router *tool_routing_tool_router(void)
  * @return The names; NULL with a pending error.
  */
 
-static struct sp_set *unbound_tool_names(void)
+static Set *unbound_tool_names(void)
 {
 	struct tool_registry_list_specs_opts opts = { 0 };
-	struct tool_registry *registry = tool_routing_tool_registry();
-	const struct sp_strv *coding = tool_registry_coding_tool_names();
-	struct sp_set *names = sp_set_new();
-	struct sp_vec *specs;
+	ToolRegistry *registry = tool_routing_tool_registry();
+	const Strv *coding = ToolRegistry::coding_tool_names();
+	Set *names = Set::create();
+	Vec *specs;
 	size_t i;
 
 	if (!registry)
 		return NULL;
 
 	opts.model_visible = spv_bool(true);
-	specs = tool_registry_list_specs(registry, &opts);
+	specs = registry->list_specs(&opts);
 
 	if (!specs)
 		return NULL;
 
 	for (i = 0; i < specs->len; i++) {
-		const struct tool_spec *spec = SP_VEC_AT(struct tool_spec, specs, i);
+		const ToolSpec *spec = SP_VEC_AT(ToolSpec, specs, i);
 
-		if (sp_startswith(spec->name, "standard.") || sp_strv_contains(coding, spec->name))
+		if (sp_startswith(spec->name, "standard.") || coding->contains(spec->name))
 			continue;
 
 		if (tool_handlers_network_enabled() || spec->category != TOOL_CATEGORY_WEB)
-			sp_set_add(names, spec->name);
+			Set::add(names, spec->name);
 	}
 
 	return names;
@@ -1474,18 +1474,18 @@ static struct sp_set *unbound_tool_names(void)
 /**
  * @brief Gives the tools a turn with no bound standard offers, in canonical form.
  *
- * @return A vector of struct tool_definition *; NULL with a pending error.
+ * @return A vector of ToolDefinition *; NULL with a pending error.
  */
 
-struct sp_vec *tool_routing_canonical_tools(void)
+Vec *tool_routing_canonical_tools(void)
 {
 	if (!canonical_tools) {
-		struct sp_set *names = unbound_tool_names();
+		Set *names = unbound_tool_names();
 
 		if (!names)
 			return NULL;
 
-		canonical_tools = tool_registry_definitions_for_model(tool_registry, NULL, names,
+		canonical_tools = tool_registry->definitions_for_model(NULL, names,
 								      NULL);
 	}
 
@@ -1501,12 +1501,12 @@ struct sp_vec *tool_routing_canonical_tools(void)
 sp_val *tool_routing_tools(void)
 {
 	if (!tools) {
-		struct sp_set *names = unbound_tool_names();
+		Set *names = unbound_tool_names();
 
 		if (!names)
 			return NULL;
 
-		tools = tool_registry_openai_definitions_for_model(tool_registry, NULL, names, NULL);
+		tools = tool_registry->openai_definitions_for_model(NULL, names, NULL);
 	}
 
 	return tools;
@@ -1515,19 +1515,19 @@ sp_val *tool_routing_tools(void)
 /**
  * @brief Gives the operator's own messages, oldest first, harness nudges excluded.
  *
- * @param conversation  Vector of struct conversation_message *, or NULL.
+ * @param conversation  Vector of ConversationMessage *, or NULL.
  * @return The texts of the operator's messages that have any.
  */
 
-static struct sp_strv *operator_turns(const struct sp_vec *conversation)
+static Strv *operator_turns(const Vec *conversation)
 {
-	struct sp_strv *turns = sp_strv_new();
+	Strv *turns = Strv::create();
 	size_t i, j;
 
 	for (i = 0; conversation && i < conversation->len; i++) {
-		const struct conversation_message *message =
-			SP_VEC_AT(struct conversation_message, conversation, i);
-		struct sp_strv *parts = sp_strv_new();
+		const ConversationMessage *message =
+			SP_VEC_AT(ConversationMessage, conversation, i);
+		Strv *parts = Strv::create();
 		char *text;
 
 		if (!sp_streq(message->role, "user") ||
@@ -1539,14 +1539,14 @@ static struct sp_strv *operator_turns(const struct sp_vec *conversation)
 				SP_VEC_AT(struct content_block, message->content, j);
 
 			if (block->kind == CONTENT_BLOCK_TEXT &&
-			    !sp_empty(((const struct text_block *)block)->text))
-				sp_strv_push(parts, ((const struct text_block *)block)->text);
+			    !sp_empty(((const TextBlock *)block)->text))
+				parts->push(((const TextBlock *)block)->text);
 		}
 
 		text = sp_join("\n", parts);
 
 		if (*text)
-			sp_strv_push(turns, text);
+			turns->push(text);
 	}
 
 	return turns;
@@ -1565,21 +1565,21 @@ static struct sp_strv *operator_turns(const struct sp_vec *conversation)
  * @return The scope, or NULL when there is no request or no project root.
  */
 
-static struct request_scope *request_scope(struct agent_context *agent_context)
+static RequestScope *request_scope(AgentContext *agent_context)
 {
 	const char *root = session_workspace_project_root();
-	struct workspace *workspace = session_workspace_workspace();
-	struct working_state *state = agent_context->working_state;
+	Workspace *workspace = session_workspace_workspace();
+	WorkingState *state = agent_context->working_state;
 	const char *current = state && state->objective ? state->objective : "";
 	const sp_val *cached = agent_context->request_scope;
-	struct sp_strv *turns, *earlier, *extra, *referents;
-	struct request_scope *scope;
+	Strv *turns, *earlier, *extra, *referents;
+	RequestScope *scope;
 	char *base, *prefix, *mine;
 	sp_val *projects;
 	size_t i;
 
 	if (cached && spv_eq(spv_at(cached, 0), spv_str(current)))
-		return static_cast<struct request_scope*>(spv_as_ptr(spv_at(cached, 1)));
+		return static_cast<RequestScope*>(spv_as_ptr(spv_at(cached, 1)));
 
 	turns = operator_turns(agent_context->conversation);
 
@@ -1589,12 +1589,12 @@ static struct request_scope *request_scope(struct agent_context *agent_context)
 	if (sp_empty(current) || sp_empty(root))
 		return NULL;
 
-	earlier = sp_strv_new();
-	mine = sp_strip(request_scope_operator_text(current));
+	earlier = Strv::create();
+	mine = sp_strip(RequestScope::operator_text(current));
 
 	for (i = 0; i < turns->len; i++)
-		if (!sp_streq(sp_strip(request_scope_operator_text(turns->items[i])), mine))
-			sp_strv_push(earlier, turns->items[i]);
+		if (!sp_streq(sp_strip(RequestScope::operator_text(turns->items[i])), mine))
+			earlier->push(turns->items[i]);
 
 	/*
 	 * Only the registered trees that belong to this project: a subtree
@@ -1608,7 +1608,7 @@ static struct request_scope *request_scope(struct agent_context *agent_context)
 		return NULL;
 
 	prefix = sp_cat(sp_rstrip_chars(base, "/"), "/", NULL);
-	extra = sp_strv_new();
+	extra = Strv::create();
 
 	for (i = 0; workspace && workspace->extra_roots && i < workspace->extra_roots->len; i++) {
 		const char *item = workspace->extra_roots->items[i];
@@ -1622,17 +1622,17 @@ static struct request_scope *request_scope(struct agent_context *agent_context)
 		if (!real)
 			return NULL;
 
-		if (!sp_strv_contains(extra, item))
-			sp_strv_push(extra, item);
+		if (!extra->contains(item))
+			extra->push(item);
 
-		if (!sp_strv_contains(extra, real))
-			sp_strv_push(extra, real);
+		if (!extra->contains(real))
+			extra->push(real);
 	}
 
-	referents = sp_strv_new();
+	referents = Strv::create();
 
 	if (!sp_empty(session_workspace_project()))
-		sp_strv_push(referents, session_workspace_project());
+		referents->push(session_workspace_project());
 
 	projects = corpus_registry_load_projects();
 
@@ -1645,14 +1645,14 @@ static struct request_scope *request_scope(struct agent_context *agent_context)
 	}
 
 	if (spv_is_dict(projects)) {
-		struct sp_strv *declared = spv_keys(projects);
+		Strv *declared = spv_keys(projects);
 
 		for (i = 0; i < declared->len; i++)
 			if (*declared->items[i])
-				sp_strv_push(referents, declared->items[i]);
+				referents->push(declared->items[i]);
 	}
 
-	scope = request_scope_of(current, earlier->len ? earlier->items[earlier->len - 1] : "",
+	scope = RequestScope::of(current, earlier->len ? earlier->items[earlier->len - 1] : "",
 				 root, extra, referents);
 	agent_context->request_scope = spv_list_of(2, spv_str(current),
 						   spv_ptr(scope, "request_scope"));
@@ -1676,27 +1676,27 @@ static struct request_scope *request_scope(struct agent_context *agent_context)
 
 static bool evidence_in_context(void *ctx, const char *tool_call_id)
 {
-	struct agent_context *agent_context = static_cast<struct agent_context*>(ctx);
-	const struct sp_vec *conversation = agent_context->conversation;
+	AgentContext *agent_context = static_cast<AgentContext*>(ctx);
+	const Vec *conversation = agent_context->conversation;
 	size_t i, j;
 
 	if (agent_context->dropped_tool_results &&
-	    sp_set_has(agent_context->dropped_tool_results, tool_call_id))
+	    Set::has(agent_context->dropped_tool_results, tool_call_id))
 		return false;
 
 	for (i = 0; conversation && i < conversation->len; i++) {
-		const struct conversation_message *message =
-			SP_VEC_AT(struct conversation_message, conversation, i);
+		const ConversationMessage *message =
+			SP_VEC_AT(ConversationMessage, conversation, i);
 
 		for (j = 0; message->content && j < message->content->len; j++) {
 			const struct content_block *block =
 				SP_VEC_AT(struct content_block, message->content, j);
-			const struct tool_result_block *result;
+			const ToolResultBlock *result;
 
 			if (block->kind != CONTENT_BLOCK_TOOL_RESULT)
 				continue;
 
-			result = (const struct tool_result_block *)block;
+			result = (const ToolResultBlock *)block;
 
 			if (sp_streq(result->tool_call_id, tool_call_id) && !sp_empty(result->content))
 				return true;
@@ -1719,7 +1719,7 @@ static bool evidence_in_context(void *ctx, const char *tool_call_id)
 static bool phase_write_gate(void *ctx, const char *target, const char **reason,
 			     const char **message)
 {
-	struct write_decision *decision = work_phase_ledger_may_write(static_cast<struct work_phase_ledger*>(ctx), target);
+	WriteDecision *decision = (static_cast<WorkPhaseLedger*>(ctx))->may_write(target);
 
 	if (!decision)
 		return false;
@@ -1747,17 +1747,17 @@ static bool phase_write_gate(void *ctx, const char *target, const char **reason,
  * @return The context; NULL with a pending error.
  */
 
-static struct tool_execution_context *execution_context(struct agent_context *agent_context,
+static ToolExecutionContext *execution_context(AgentContext *agent_context,
 							sp_val *cache, const char *task_id,
-							struct trace_emitter *trace,
+							TraceEmitter *trace,
 							const char *tool_call_id,
-							struct cancellation_token *cancellation,
-							struct work_phase_ledger *phase_ledger)
+							CancellationToken *cancellation,
+							WorkPhaseLedger *phase_ledger)
 {
-	struct tool_execution_context *context;
-	struct agent_context *ac = agent_context;
+	ToolExecutionContext *context;
+	AgentContext *ac = agent_context;
 
-	context = tool_execution_context_new(!sp_empty(task_id) ? task_id : tracing_new_task_id(),
+	context = ToolExecutionContext::create(!sp_empty(task_id) ? task_id : tracing_new_task_id(),
 					     trace ? trace : chat_settings_trace(), cache);
 	context->result_store = chat_settings_result_store();
 	context->cancellation = cancellation ? cancellation : CANCELLATION_NEVER_CANCELLED;
@@ -1805,9 +1805,9 @@ static struct tool_execution_context *execution_context(struct agent_context *ag
  * @return The result; NULL with a pending error.
  */
 
-static struct tool_handler_result *command_executor(void *ctx, const char *command)
+static ToolHandlerResult *command_executor(void *ctx, const char *command)
 {
-	return tool_handlers_registered_command(static_cast<struct tool_execution_context*>(ctx), command);
+	return tool_handlers_registered_command(static_cast<ToolExecutionContext*>(ctx), command);
 }
 
 /**
@@ -1825,15 +1825,15 @@ static struct tool_handler_result *command_executor(void *ctx, const char *comma
  * @return The router's result; NULL with a pending error.
  */
 
-struct tool_result_envelope *
+ToolResultEnvelope *
 tool_routing_route_tool_envelope(const char *name, const sp_val *args, sp_val *cache,
 				 const struct tool_routing_route_opts *opts)
 {
 	static const struct tool_routing_route_opts defaults = { 0 };
-	struct tool_execution_context *context;
-	struct tool_result_envelope *envelope;
-	struct work_phase_ledger *phase_ledger;
-	struct agent_context *ac;
+	ToolExecutionContext *context;
+	ToolResultEnvelope *envelope;
+	WorkPhaseLedger *phase_ledger;
+	AgentContext *ac;
 	const char *tool_call_id;
 	const sp_val *source_ids;
 	const char *event;
@@ -1861,7 +1861,7 @@ tool_routing_route_tool_envelope(const char *name, const sp_val *args, sp_val *c
 	if (!tool_routing_tool_router())
 		return NULL;
 
-	envelope = tool_router_execute(tool_router, context, tool_call_id, name, args, NULL);
+	envelope = tool_router->execute(context, tool_call_id, name, args, NULL);
 
 	if (!envelope)
 		return NULL;
@@ -1873,14 +1873,14 @@ tool_routing_route_tool_envelope(const char *name, const sp_val *args, sp_val *c
 	 */
 
 	if (envelope->error_category &&
-	    sp_set_has(session_workspace_router_mutation_denials(), envelope->error_category)) {
-		struct sp_strv *paths = sp_strv_new();
+	    Set::has(session_workspace_router_mutation_denials(), envelope->error_category)) {
+		Strv *paths = Strv::create();
 
 		if (spv_truthy(spv_get(args, "path")))
-			sp_strv_push(paths, spv_to_str(spv_get(args, "path")));
+			paths->push(spv_to_str(spv_get(args, "path")));
 
 		if (spv_truthy(spv_get(args, "file")))
-			sp_strv_push(paths, spv_to_str(spv_get(args, "file")));
+			paths->push(spv_to_str(spv_get(args, "file")));
 
 		session_workspace_audit_denied_mutation(
 			name, sp_replace(envelope->error_category, "_", " "), paths);
@@ -1902,7 +1902,7 @@ tool_routing_route_tool_envelope(const char *name, const sp_val *args, sp_val *c
 			const sp_val *item = spv_at(source_ids, (int64_t)i);
 
 			if (spv_is_str(item))
-				sp_set_add(ac->standard_source_ids_used, spv_as_str(item));
+				Set::add(ac->standard_source_ids_used, spv_as_str(item));
 		}
 	}
 
@@ -1917,7 +1917,7 @@ tool_routing_route_tool_envelope(const char *name, const sp_val *args, sp_val *c
 		enum session_event_type event_type = sp_streq(event, "standard_search_completed") ?
 			SESSION_EVENT_TYPE_STANDARD_SEARCH_COMPLETED :
 			SESSION_EVENT_TYPE_STANDARD_SOURCE_FETCHED;
-		struct sp_strv *keys = spv_keys(envelope->metadata);
+		Strv *keys = spv_keys(envelope->metadata);
 		sp_val *payload = spv_dict();
 		size_t i, j;
 
@@ -1937,7 +1937,7 @@ tool_routing_route_tool_envelope(const char *name, const sp_val *args, sp_val *c
 		 * cleared from inside the handler path.
 		 */
 
-		if (!session_handle_append(ac->session, event_type, agent_context_task_id(ac),
+		if (!ac->session->append(event_type, ac->task_id(),
 					   payload))
 			return NULL;
 	}
@@ -1956,13 +1956,13 @@ tool_routing_route_tool_envelope(const char *name, const sp_val *args, sp_val *c
  */
 
 char *tool_routing_execute_tool(const char *name, const sp_val *args, sp_val *cache,
-				struct agent_context *agent_context)
+				AgentContext *agent_context)
 {
 	struct tool_routing_route_opts opts = { 0 };
-	struct tool_result_envelope *envelope;
+	ToolResultEnvelope *envelope;
 
 	if (agent_context) {
-		opts.task_id = agent_context_task_id(agent_context);
+		opts.task_id = agent_context->task_id();
 		opts.trace = agent_context->trace;
 	}
 

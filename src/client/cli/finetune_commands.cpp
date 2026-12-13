@@ -42,9 +42,9 @@ const char *finetune_commands_default_trajectory_file(void)
  * @return The command.
  */
 
-struct finetune_command *finetune_command_new(const char *action)
+FinetuneCommand *FinetuneCommand::create(const char *action)
 {
-	struct finetune_command *command = SP_NEW(struct finetune_command);
+	FinetuneCommand *command = SP_NEW(FinetuneCommand);
 
 	command->action = action;
 	command->method = "sft";
@@ -106,11 +106,11 @@ static int64_t line_count(const char *text)
  * @exception FinetuneCommandError when the line is not a valid command.
  */
 
-struct finetune_command *finetune_commands_parse_finetune_command(const char *text)
+FinetuneCommand *finetune_commands_parse_finetune_command(const char *text)
 {
-	struct sp_strv *parts = sp_shlex_split(text);
-	struct sp_strv *args;
-	struct finetune_command *command;
+	Strv *parts = sp_shlex_split(text);
+	Strv *args;
+	FinetuneCommand *command;
 	const char *action;
 
 	if (!parts) {
@@ -119,32 +119,32 @@ struct finetune_command *finetune_commands_parse_finetune_command(const char *te
 
 			sp_err_clear();
 
-			return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError, "invalid /finetune syntax: %s", why));
+			return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError, "invalid /finetune syntax: %s", why));
 		}
 
 		return NULL;
 	}
 
 	if (parts->len == 0 || !sp_streq(parts->items[0], "/finetune"))
-		return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError, "not a /finetune command"));
+		return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError, "not a /finetune command"));
 
 	if (parts->len == 1 || sp_streq(parts->items[1], "help") ||
 	    sp_streq(parts->items[1], "--help"))
-		return finetune_command_new("help");
+		return FinetuneCommand::create("help");
 
 	action = parts->items[1];
-	args = sp_strv_slice(parts, 2, SP_END);
+	args = Strv::slice(parts, 2, SP_END);
 
 	if (sp_streq(action, "ingest")) {
 		if (args->len > 1)
-			return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError, "usage: /finetune ingest [path]"));
+			return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError, "usage: /finetune ingest [path]"));
 
 		/*
 		 * The path travels in job_id: it is the same kind of single
 		 * optional argument, and the command keeps its closed shape.
 		 */
 
-		command = finetune_command_new(action);
+		command = FinetuneCommand::create(action);
 		command->job_id = args->len ? args->items[0] : NULL;
 
 		return command;
@@ -152,17 +152,17 @@ struct finetune_command *finetune_commands_parse_finetune_command(const char *te
 
 	if (sp_streq(action, "status") || sp_streq(action, "list")) {
 		if (args->len)
-			return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError, "/%s accepts no arguments", action));
+			return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError, "/%s accepts no arguments", action));
 
-		return finetune_command_new(action);
+		return FinetuneCommand::create(action);
 	}
 
 	if (sp_streq(action, "doctor")) {
 		if (args->len > 1 || (args->len && !sp_streq(args->items[0], "--remote")))
-			return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError,
+			return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError,
 					"usage: /finetune doctor [--remote]"));
 
-		command = finetune_command_new(action);
+		command = FinetuneCommand::create(action);
 		command->remote = args->len > 0;
 
 		return command;
@@ -189,12 +189,12 @@ struct finetune_command *finetune_commands_parse_finetune_command(const char *te
 				method = lower;
 				method_seen = true;
 			} else {
-				return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError, "unknown %s argument: %s",
+				return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError, "unknown %s argument: %s",
 						action, item));
 			}
 		}
 
-		command = finetune_command_new(action);
+		command = FinetuneCommand::create(action);
 		command->method = method;
 		command->force = force;
 
@@ -203,10 +203,10 @@ struct finetune_command *finetune_commands_parse_finetune_command(const char *te
 
 	if (sp_streq(action, "inspect")) {
 		if (args->len != 1)
-			return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError,
+			return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError,
 					"usage: /finetune inspect <job-id>"));
 
-		command = finetune_command_new(action);
+		command = FinetuneCommand::create(action);
 		command->job_id = args->items[0];
 
 		return command;
@@ -214,9 +214,9 @@ struct finetune_command *finetune_commands_parse_finetune_command(const char *te
 
 	if (sp_streq(action, "stop")) {
 		if (args->len > 1)
-			return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError, "usage: /finetune stop [job-id]"));
+			return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError, "usage: /finetune stop [job-id]"));
 
-		command = finetune_command_new(action);
+		command = FinetuneCommand::create(action);
 		command->job_id = args->len ? args->items[0] : NULL;
 
 		return command;
@@ -227,7 +227,7 @@ struct finetune_command *finetune_commands_parse_finetune_command(const char *te
 		int64_t lines = 100;
 
 		if (args->len > 2)
-			return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError,
+			return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError,
 					"usage: /finetune logs [job-id] [lines]"));
 
 		job_id = args->len ? args->items[0] : NULL;
@@ -244,17 +244,17 @@ struct finetune_command *finetune_commands_parse_finetune_command(const char *te
 		}
 
 		if (lines < 1 || lines > 500)
-			return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError,
+			return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError,
 					"log line count must be between 1 and 500"));
 
-		command = finetune_command_new(action);
+		command = FinetuneCommand::create(action);
 		command->job_id = job_id;
 		command->lines = lines;
 
 		return command;
 	}
 
-	return static_cast<struct finetune_command*>(sp_raise(&FinetuneCommandError, "unknown /finetune action: %s", action));
+	return static_cast<FinetuneCommand*>(sp_raise(&FinetuneCommandError, "unknown /finetune action: %s", action));
 }
 
 /**
@@ -403,17 +403,17 @@ static const char *shown(const char *s)
  *         progress metrics sorted by name.
  */
 
-static char *job_line(const struct training_job *job)
+static char *job_line(const TrainingJob *job)
 {
 	const char *started = sp_empty(job->start_time) ? "not started" : job->start_time;
 	const char *progress = "";
 
 	if (spv_truthy(job->progress_metrics)) {
-		struct sp_strv *keys = sp_strv_sorted(spv_keys(job->progress_metrics));
-		struct sp_strv *items = sp_strv_new();
+		Strv *keys = spv_keys(job->progress_metrics)->sorted();
+		Strv *items = Strv::create();
 
 		for (size_t i = 0; i < keys->len; i++)
-			sp_strv_push(items,
+			items->push(
 				     sp_fmt("%s=%s", keys->items[i],
 					    spv_to_str(spv_get(job->progress_metrics,
 							       keys->items[i]))));
@@ -433,7 +433,7 @@ static char *job_line(const struct training_job *job)
  * @return Whether its status is PREFLIGHT, STARTING, RUNNING or STOPPING.
  */
 
-static bool job_active(const struct training_job *job)
+static bool job_active(const TrainingJob *job)
 {
 	return sp_streq(job->status, "PREFLIGHT") || sp_streq(job->status, "STARTING") ||
 	       sp_streq(job->status, "RUNNING") || sp_streq(job->status, "STOPPING");
@@ -443,14 +443,14 @@ static bool job_active(const struct training_job *job)
  * @brief Formats the readiness report and the active jobs.
  *
  * @param report  The readiness dict, with its remote_readiness entry.
- * @param jobs    Every job: struct training_job *.
+ * @param jobs    Every job: TrainingJob *.
  * @return The text; NULL with a pending error on failure.
  * @exception KeyError when a stage or the recommendation is missing.
  */
 
-static char *format_status(const sp_val *report, const struct sp_vec *jobs)
+static char *format_status(const sp_val *report, const Vec *jobs)
 {
-	struct sp_strv *lines = sp_strv_of("Fine-tuning readiness", "", NULL);
+	Strv *lines = Strv::of("Fine-tuning readiness", "", NULL);
 	static const char *const stages[][2] = {
 		{ "SFT", "sft" },
 		{ "Unpaired", "unpaired_preference" },
@@ -474,49 +474,49 @@ static char *format_status(const sp_val *report, const struct sp_vec *jobs)
 		if (!line)
 			return NULL;
 
-		sp_strv_push(lines, line);
+		lines->push(line);
 	}
 
 	if (require(report, "recommendation", &recommendation) < 0)
 		return NULL;
 
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, sp_cat("Recommendation: ", spv_to_str(recommendation), NULL));
+	lines->push("");
+	lines->push(sp_cat("Recommendation: ", spv_to_str(recommendation), NULL));
 
 	/*
 	 * The GPU owner is the more informative of the two, so the plain
 	 * availability is only shown when nothing identified the workload.
 	 */
 
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, sp_fmt("Remote readiness: %s", text_or(remote, "state", "UNKNOWN")));
-	sp_strv_push(lines,
+	lines->push("");
+	lines->push(sp_fmt("Remote readiness: %s", text_or(remote, "state", "UNKNOWN")));
+	lines->push(
 		     sp_fmt("Remote reason: %s", joined_or_none(spv_get(remote, "reasons"))));
-	sp_strv_push(lines, sp_fmt("Training environment: %s",
+	lines->push(sp_fmt("Training environment: %s",
 				   text_or(checks, "environment_readiness",
 					   text_or(remote, "state", "UNKNOWN"))));
-	sp_strv_push(lines, sp_fmt("Hardware capacity: %s",
+	lines->push(sp_fmt("Hardware capacity: %s",
 				   text_or(checks, "hardware_capacity", "UNKNOWN")));
-	sp_strv_push(lines, sp_fmt("GPU availability: %s",
+	lines->push(sp_fmt("GPU availability: %s",
 				   text_or(checks, "gpu_workload_owner",
 					   text_or(checks, "current_gpu_availability",
 						   "UNKNOWN"))));
-	sp_strv_push(lines, sp_fmt("Last checked: %s",
+	lines->push(sp_fmt("Last checked: %s",
 				   spv_truthy(spv_get(remote, "checked_at")) ?
 					   spv_to_str(spv_get(remote, "checked_at")) : "never"));
 
 	for (size_t i = 0; jobs && i < jobs->len && active < 5; i++) {
-		const struct training_job *job = SP_VEC_AT(const struct training_job, jobs, i);
+		const TrainingJob *job = SP_VEC_AT(const TrainingJob, jobs, i);
 
 		if (!job_active(job))
 			continue;
 
 		if (!active) {
-			sp_strv_push(lines, "");
-			sp_strv_push(lines, "Active jobs:");
+			lines->push("");
+			lines->push("Active jobs:");
 		}
 
-		sp_strv_push(lines, job_line(job));
+		lines->push(job_line(job));
 		active++;
 	}
 
@@ -544,10 +544,10 @@ static char *check_label(const char *key)
  * @exception KeyError when the data readiness lacks one of its three stages.
  */
 
-static char *format_doctor(const struct local_doctor_report *local,
-			   const struct remote_readiness_report *remote)
+static char *format_doctor(const LocalDoctorReport *local,
+			   const RemoteReadinessReport *remote)
 {
-	struct sp_strv *lines = sp_strv_of("Fine-tuning doctor", "", "LOCAL", NULL);
+	Strv *lines = Strv::of("Fine-tuning doctor", "", "LOCAL", NULL);
 	static const char *const data_stages[] = { "sft", "unpaired", "paired" };
 	static const char *const remote_keys[] = {
 		"hostname", "python", "cuda", "gpu", "gpu_process",
@@ -568,7 +568,7 @@ static char *format_doctor(const struct local_doctor_report *local,
 		const char *text;
 
 		if (sp_streq(key, "data_readiness") && spv_is_dict(value)) {
-			struct sp_strv *items = sp_strv_new();
+			Strv *items = Strv::create();
 
 			for (size_t i = 0; i < SP_ARRAY_LEN(data_stages); i++) {
 				sp_val *stage;
@@ -576,13 +576,13 @@ static char *format_doctor(const struct local_doctor_report *local,
 				if (require(value, data_stages[i], &stage) < 0)
 					return NULL;
 
-				sp_strv_push(items, sp_fmt("%s=%s", data_stages[i],
+				items->push(sp_fmt("%s=%s", data_stages[i],
 							   spv_to_str(stage)));
 			}
 
-			sp_strv_push(lines,
+			lines->push(
 				     sp_cat("  Data readiness: ", sp_join(", ", items), NULL));
-			sp_strv_push(lines, sp_fmt("  Data recommendation: %s",
+			lines->push(sp_fmt("  Data recommendation: %s",
 						   text_or(value, "recommendation", "UNKNOWN")));
 
 			continue;
@@ -593,30 +593,30 @@ static char *format_doctor(const struct local_doctor_report *local,
 		else
 			text = spv_to_str(value);
 
-		sp_strv_push(lines, sp_fmt("  %s: %s", check_label(key), text));
+		lines->push(sp_fmt("  %s: %s", check_label(key), text));
 	}
 
 	reasons = sp_join(", ", local->reasons);
-	sp_strv_push(lines, sp_fmt("  Local control state: %s", shown(local->state)));
-	sp_strv_push(lines, sp_fmt("  Local reasons: %s", sp_empty(reasons) ? "none" : reasons));
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "REMOTE");
+	lines->push(sp_fmt("  Local control state: %s", shown(local->state)));
+	lines->push(sp_fmt("  Local reasons: %s", sp_empty(reasons) ? "none" : reasons));
+	lines->push("");
+	lines->push("REMOTE");
 
 	if (!remote) {
-		sp_strv_push(lines, "  SSH: NOT CHECKED");
-		sp_strv_push(lines, "  Remote readiness: UNKNOWN");
-		sp_strv_push(lines, "  Reason: remote_probe_not_requested");
+		lines->push("  SSH: NOT CHECKED");
+		lines->push("  Remote readiness: UNKNOWN");
+		lines->push("  Reason: remote_probe_not_requested");
 	} else {
 		const sp_val *checks = remote->checks;
 		const sp_val *ssh = spv_get(checks, "ssh");
 
 		if (!spv_has(checks, "ssh"))
-			sp_strv_push(lines, "  SSH: unknown");
+			lines->push("  SSH: unknown");
 		else if (spv_is_dict(ssh))
-			sp_strv_push(lines,
+			lines->push(
 				     sp_fmt("  SSH: %s", text_or(ssh, "status", "unknown")));
 		else
-			sp_strv_push(lines, sp_fmt("  SSH: %s", spv_to_str(ssh)));
+			lines->push(sp_fmt("  SSH: %s", spv_to_str(ssh)));
 
 		for (size_t i = 0; i < SP_ARRAY_LEN(remote_keys); i++) {
 			const char *text;
@@ -629,11 +629,11 @@ static char *format_doctor(const struct local_doctor_report *local,
 			value = spv_get(checks, key);
 
 			if (sp_streq(key, "package") && spv_is_dict(value)) {
-				struct sp_strv *names = sp_strv_sorted(spv_keys(value));
-				struct sp_strv *items = sp_strv_new();
+				Strv *names = spv_keys(value)->sorted();
+				Strv *items = Strv::create();
 
 				for (size_t j = 0; j < names->len; j++)
-					sp_strv_push(items,
+					items->push(
 						     sp_fmt("%s=%s", names->items[j],
 							    spv_to_str(spv_get(value,
 									       names->items[j]))));
@@ -643,19 +643,19 @@ static char *format_doctor(const struct local_doctor_report *local,
 				text = spv_to_str(value);
 			}
 
-			sp_strv_push(lines, sp_fmt("  %s: %s", check_label(key), text));
+			lines->push(sp_fmt("  %s: %s", check_label(key), text));
 		}
 
 		reasons = sp_join(", ", remote->reasons);
-		sp_strv_push(lines, sp_fmt("  Training environment: %s", shown(remote->state)));
-		sp_strv_push(lines, sp_fmt("  Hardware capacity: %s",
+		lines->push(sp_fmt("  Training environment: %s", shown(remote->state)));
+		lines->push(sp_fmt("  Hardware capacity: %s",
 					   text_or(checks, "hardware_capacity", "UNKNOWN")));
-		sp_strv_push(lines, sp_fmt("  Current GPU availability: %s",
+		lines->push(sp_fmt("  Current GPU availability: %s",
 					   text_or(checks, "current_gpu_availability",
 						   "UNKNOWN")));
-		sp_strv_push(lines, sp_fmt("  Remote readiness: %s", shown(remote->state)));
-		sp_strv_push(lines, sp_fmt("  Reasons: %s", sp_empty(reasons) ? "none" : reasons));
-		sp_strv_push(lines, sp_fmt("  Last checked: %s", shown(remote->checked_at)));
+		lines->push(sp_fmt("  Remote readiness: %s", shown(remote->state)));
+		lines->push(sp_fmt("  Reasons: %s", sp_empty(reasons) ? "none" : reasons));
+		lines->push(sp_fmt("  Last checked: %s", shown(remote->checked_at)));
 	}
 
 	return sp_join("\n", lines);
@@ -671,9 +671,9 @@ static char *format_doctor(const struct local_doctor_report *local,
  * @return The JSON text, keys sorted, indented by two.
  */
 
-static char *format_inspect(const struct training_job *job)
+static char *format_inspect(const TrainingJob *job)
 {
-	sp_val *safe = training_job_to_val(job);
+	sp_val *safe = job->to_val();
 
 	spv_pop_key(safe, "bundle_path");
 
@@ -690,8 +690,8 @@ static char *format_inspect(const struct training_job *job)
  * @exception AssertionError when the action is not one the parser produces.
  */
 
-static char *run_command(const struct finetune_command *command,
-			 struct training_controller *controller)
+static char *run_command(const FinetuneCommand *command,
+			 TrainingController *controller)
 {
 	const char *action = command->action;
 
@@ -699,8 +699,8 @@ static char *run_command(const struct finetune_command *command,
 		return sp_strdup(FINETUNE_COMMANDS_FINETUNE_HELP);
 
 	if (sp_streq(action, "status")) {
-		struct sp_vec *jobs = NULL;
-		sp_val *report = training_controller_status(controller, &jobs);
+		Vec *jobs = NULL;
+		sp_val *report = controller->status(&jobs);
 
 		if (!report)
 			return NULL;
@@ -709,8 +709,8 @@ static char *run_command(const struct finetune_command *command,
 	}
 
 	if (sp_streq(action, "doctor")) {
-		struct remote_readiness_report *remote = NULL;
-		struct local_doctor_report *local =
+		RemoteReadinessReport *remote = NULL;
+		LocalDoctorReport *local =
 			training_controller_doctor(controller, command->remote, &remote);
 
 		if (!local)
@@ -723,7 +723,7 @@ static char *run_command(const struct finetune_command *command,
 		const char *source = !sp_empty(command->job_id) ?
 					     command->job_id :
 					     finetune_commands_default_trajectory_file();
-		struct training_control_result *result;
+		TrainingControlResult *result;
 
 		if (sp_empty(source))
 			return static_cast<char*>(sp_raise(&FinetuneCommandError,
@@ -731,21 +731,21 @@ static char *run_command(const struct finetune_command *command,
 					"SPEAR_TRAJECTORY_FILE or SPEAR_STATE_DIR is set, so "
 					"there is no file to assume"));
 
-		result = training_controller_ingest(controller, source);
+		result = controller->ingest(source);
 
 		return result ? sp_strdup(shown(result->message)) : NULL;
 	}
 
 	if (sp_streq(action, "prepare")) {
-		struct training_control_result *result =
-			training_controller_prepare(controller, command->method, false);
+		TrainingControlResult *result =
+			controller->prepare(command->method, false);
 
 		return result ? sp_strdup(shown(result->message)) : NULL;
 	}
 
 	if (sp_streq(action, "start")) {
-		struct training_control_result *result =
-			training_controller_start(controller, command->method, command->force);
+		TrainingControlResult *result =
+			controller->start(command->method, command->force);
 
 		if (!result)
 			return NULL;
@@ -756,13 +756,13 @@ static char *run_command(const struct finetune_command *command,
 	}
 
 	if (sp_streq(action, "stop")) {
-		struct training_job *job = training_controller_stop(controller, command->job_id);
+		TrainingJob *job = controller->stop(command->job_id);
 
 		return job ? sp_fmt("%s: %s", shown(job->job_id), shown(job->status)) : NULL;
 	}
 
 	if (sp_streq(action, "logs")) {
-		char *logs = training_controller_logs(controller, command->job_id, command->lines);
+		char *logs = controller->logs(command->job_id, command->lines);
 
 		if (!logs)
 			return NULL;
@@ -771,8 +771,8 @@ static char *run_command(const struct finetune_command *command,
 	}
 
 	if (sp_streq(action, "list")) {
-		struct sp_vec *jobs = training_controller_list_jobs(controller);
-		struct sp_strv *lines;
+		Vec *jobs = controller->list_jobs();
+		Strv *lines;
 
 		if (!jobs)
 			return NULL;
@@ -780,18 +780,18 @@ static char *run_command(const struct finetune_command *command,
 		if (!jobs->len)
 			return sp_strdup("No fine-tuning jobs.");
 
-		lines = sp_strv_new();
+		lines = Strv::create();
 
 		for (size_t i = 0; i < jobs->len; i++)
-			sp_strv_push(lines, job_line(SP_VEC_AT(const struct training_job, jobs, i)));
+			lines->push(job_line(SP_VEC_AT(const TrainingJob, jobs, i)));
 
 		return sp_cat("JOB  METHOD  STATUS  BUNDLE  HOST  STARTED\n", sp_join("\n", lines),
 			      NULL);
 	}
 
 	if (sp_streq(action, "inspect")) {
-		struct training_job *job =
-			training_controller_inspect(controller, sp_or(command->job_id, ""));
+		TrainingJob *job =
+			controller->inspect(sp_or(command->job_id, ""));
 
 		return job ? format_inspect(job) : NULL;
 	}
@@ -813,9 +813,9 @@ static char *run_command(const struct finetune_command *command,
  */
 
 char *finetune_commands_handle_finetune_command(const char *text,
-						struct training_controller *controller)
+						TrainingController *controller)
 {
-	struct finetune_command *command = finetune_commands_parse_finetune_command(text);
+	FinetuneCommand *command = finetune_commands_parse_finetune_command(text);
 	char *result;
 
 	if (!command)

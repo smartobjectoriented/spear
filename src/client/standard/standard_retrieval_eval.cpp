@@ -21,12 +21,12 @@
  * @return A zeroed item with no expected source and no expected section.
  */
 
-struct standard_retrieval_evaluation_item *standard_retrieval_evaluation_item_new(void)
+StandardRetrievalEvaluationItem *StandardRetrievalEvaluationItem::create()
 {
-	struct standard_retrieval_evaluation_item *self =
-		SP_NEW(struct standard_retrieval_evaluation_item);
+	StandardRetrievalEvaluationItem *self =
+		SP_NEW(StandardRetrievalEvaluationItem);
 
-	self->expected_source_ids = sp_strv_new();
+	self->expected_source_ids = Strv::create();
 	self->expected_section = NULL;
 
 	return self;
@@ -35,37 +35,36 @@ struct standard_retrieval_evaluation_item *standard_retrieval_evaluation_item_ne
 /**
  * @brief Serializes metrics.
  *
- * @param self  Metrics.
  * @return A dict with one key per field, in declaration order.
  */
 
-sp_val *standard_retrieval_metrics_to_val(const struct standard_retrieval_metrics *self)
+sp_val *StandardRetrievalMetrics::to_val() const
 {
-	return spv_dict_of("query_count", spv_int(self->query_count),
-			   "recall_at_1", spv_float(self->recall_at_1),
-			   "recall_at_3", spv_float(self->recall_at_3),
-			   "recall_at_5", spv_float(self->recall_at_5),
-			   "mrr", spv_float(self->mrr),
-			   "exact_section_hit_rate", spv_float(self->exact_section_hit_rate),
-			   "median_latency_ms", spv_float(self->median_latency_ms),
-			   "p95_latency_ms", spv_float(self->p95_latency_ms), NULL);
+	return spv_dict_of("query_count", spv_int(this->query_count),
+			   "recall_at_1", spv_float(this->recall_at_1),
+			   "recall_at_3", spv_float(this->recall_at_3),
+			   "recall_at_5", spv_float(this->recall_at_5),
+			   "mrr", spv_float(this->mrr),
+			   "exact_section_hit_rate", spv_float(this->exact_section_hit_rate),
+			   "median_latency_ms", spv_float(this->median_latency_ms),
+			   "p95_latency_ms", spv_float(this->p95_latency_ms), NULL);
 }
 
 /**
  * @brief Serializes a map of mode to metrics.
  *
- * @param modes  Mode to struct standard_retrieval_metrics *.
+ * @param modes  Mode to StandardRetrievalMetrics *.
  * @return A dict of mode to the metrics' dict, in the map's order.
  */
 
-static sp_val *modes_to_val(const struct sp_map *modes)
+static sp_val *modes_to_val(const Map *modes)
 {
 	sp_val *out = spv_dict();
 	const char *mode;
 	void *metrics;
 
 	SP_MAP_FOREACH(modes, mode, metrics)
-		spv_set(out, mode, standard_retrieval_metrics_to_val(static_cast<const struct standard_retrieval_metrics*>(metrics)));
+		spv_set(out, mode, (static_cast<const StandardRetrievalMetrics*>(metrics))->to_val());
 
 	return out;
 }
@@ -73,60 +72,54 @@ static sp_val *modes_to_val(const struct sp_map *modes)
 /**
  * @brief Serializes a report.
  *
- * @param self  Report.
  * @return A dict with "modes", "by_category", "embedding_model" and
  *         "retrieval_policy".
  */
 
-sp_val *standard_retrieval_evaluation_report_to_val(
-	const struct standard_retrieval_evaluation_report *self)
+sp_val *StandardRetrievalEvaluationReport::to_val() const
 {
 	sp_val *by_category = spv_dict();
 	const char *category;
 	void *modes;
 
-	SP_MAP_FOREACH(self->by_category, category, modes)
-		spv_set(by_category, category, modes_to_val(static_cast<const struct sp_map*>(modes)));
+	SP_MAP_FOREACH(this->by_category, category, modes)
+		spv_set(by_category, category, modes_to_val(static_cast<const Map*>(modes)));
 
-	return spv_dict_of("modes", modes_to_val(self->modes), "by_category", by_category,
+	return spv_dict_of("modes", modes_to_val(this->modes), "by_category", by_category,
 			   "embedding_model",
-			   self->embedding_model ? spv_str(self->embedding_model) : NULL,
-			   "retrieval_policy", self->retrieval_policy, NULL);
+			   this->embedding_model ? spv_str(this->embedding_model) : NULL,
+			   "retrieval_policy", this->retrieval_policy, NULL);
 }
 
 /**
  * @brief Writes a report as JSON.
  *
- * @param self  Report.
  * @return The serialized report with sorted keys, indented by two spaces.
  */
 
-char *standard_retrieval_evaluation_report_to_json(
-	const struct standard_retrieval_evaluation_report *self)
+char *StandardRetrievalEvaluationReport::to_json() const
 {
-	return sp_json_dumps_ex(standard_retrieval_evaluation_report_to_val(self),
+	return sp_json_dumps_ex(this->to_val(),
 				SP_JSON_SORT_KEYS, 2);
 }
 
 /**
  * @brief Writes the overall metrics, one mode per line.
  *
- * @param self  Report.
  * @return Lines of the form "<mode>: R@1=... R@3=... R@5=... MRR=...
  *         exact-section=...", to three decimals, joined by "\n".
  */
 
-char *standard_retrieval_evaluation_report_to_text(
-	const struct standard_retrieval_evaluation_report *self)
+char *StandardRetrievalEvaluationReport::to_text() const
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	const char *mode;
 	void *value;
 
-	SP_MAP_FOREACH(self->modes, mode, value) {
-		const struct standard_retrieval_metrics *metrics = static_cast<const struct standard_retrieval_metrics*>(value);
+	SP_MAP_FOREACH(this->modes, mode, value) {
+		const StandardRetrievalMetrics *metrics = static_cast<const StandardRetrievalMetrics*>(value);
 
-		sp_strv_push(lines, sp_fmt("%s: R@1=%.3f R@3=%.3f R@5=%.3f MRR=%.3f "
+		lines->push(sp_fmt("%s: R@1=%.3f R@3=%.3f R@5=%.3f MRR=%.3f "
 					   "exact-section=%.3f",
 					   mode, metrics->recall_at_1, metrics->recall_at_3,
 					   metrics->recall_at_5, metrics->mrr,
@@ -139,7 +132,7 @@ char *standard_retrieval_evaluation_report_to_text(
 /** @brief The rank one labelled query reached, and how long it took. */
 
 struct observation {
-	const struct standard_retrieval_evaluation_item *item;
+	const StandardRetrievalEvaluationItem *item;
 	int64_t rank;   /**< 0 when nothing relevant was returned. */
 	double elapsed; /**< Milliseconds. */
 };
@@ -207,10 +200,10 @@ static void neumaier_add(double *sum, double *comp, double x)
  * @return true when the result is an expected source or lies in the expected section.
  */
 
-static bool relevant(const struct standard_retrieval_evaluation_item *item,
-		     const struct standard_search_result *result)
+static bool relevant(const StandardRetrievalEvaluationItem *item,
+		     const StandardSearchResult *result)
 {
-	if (sp_strv_contains(item->expected_source_ids, result->source_id))
+	if (item->expected_source_ids->contains(result->source_id))
 		return true;
 
 	return item->expected_section && result->section &&
@@ -221,19 +214,19 @@ static bool relevant(const struct standard_retrieval_evaluation_item *item,
  * @brief Searches every labelled query in one mode and scores the results.
  *
  * @param retrieval  Retrieval to score.
- * @param items      Vector of struct standard_retrieval_evaluation_item *, not empty.
+ * @param items      Vector of StandardRetrievalEvaluationItem *, not empty.
  * @param mode       Mode to search in.
  * @return The metrics; NULL with a pending error when a search fails.
  */
 
-static struct standard_retrieval_metrics *evaluate_mode(struct standard_retrieval *retrieval,
-							const struct sp_vec *items,
+static StandardRetrievalMetrics *evaluate_mode(StandardRetrieval *retrieval,
+							const Vec *items,
 							const char *mode)
 {
 	struct standard_retrieval_search_opts opts = { 0 };
-	struct standard_retrieval_metrics *metrics = SP_NEW(struct standard_retrieval_metrics);
+	StandardRetrievalMetrics *metrics = SP_NEW(StandardRetrievalMetrics);
 	struct observation *observations;
-	struct sp_vec *latencies = sp_vec_new();
+	Vec *latencies = Vec::create();
 	int64_t count, hits1 = 0, hits3 = 0, hits5 = 0, structural = 0, structural_hits = 0;
 	double mrr = 0.0, comp = 0.0, median;
 	size_t i, j, n, p95_index;
@@ -244,12 +237,12 @@ static struct standard_retrieval_metrics *evaluate_mode(struct standard_retrieva
 	observations = SP_NEW_N(struct observation, items->len ? items->len : 1);
 
 	for (i = 0; i < items->len; i++) {
-		const struct standard_retrieval_evaluation_item *item = static_cast<const struct standard_retrieval_evaluation_item*>(items->items[i]);
+		const StandardRetrievalEvaluationItem *item = static_cast<const StandardRetrievalEvaluationItem*>(items->items[i]);
 		double started = sp_time_perf_counter(), elapsed;
-		struct sp_vec *results;
+		Vec *results;
 		int64_t rank = 0;
 
-		results = standard_retrieval_search(retrieval, item->standard_id, item->revision,
+		results = retrieval->search(item->standard_id, item->revision,
 						    item->query, &opts);
 
 		if (!results)
@@ -261,7 +254,7 @@ static struct standard_retrieval_metrics *evaluate_mode(struct standard_retrieva
 			rank = !results->len ? 1 : 0;
 		} else {
 			for (j = 0; j < results->len; j++) {
-				const struct standard_search_result *result = static_cast<const struct standard_search_result*>(results->items[j]);
+				const StandardSearchResult *result = static_cast<const StandardSearchResult*>(results->items[j]);
 
 				if (relevant(item, result) && (!rank || result->rank < rank))
 					rank = result->rank;
@@ -292,13 +285,13 @@ static struct standard_retrieval_metrics *evaluate_mode(struct standard_retrieva
 		}
 
 		*latency = o->elapsed;
-		sp_vec_push(latencies, latency);
+		latencies->push(latency);
 	}
 
 	if (comp && isfinite(comp))
 		mrr += comp;
 
-	sp_vec_sort(latencies, cmp_double, NULL);
+	latencies->sort(cmp_double, NULL);
 	n = latencies->len;
 	p95_index = (size_t)(.95 * (double)n);
 
@@ -332,77 +325,77 @@ static struct standard_retrieval_metrics *evaluate_mode(struct standard_retrieva
  * returned.
  *
  * @param retrieval  Retrieval to score.
- * @param items      Vector of struct standard_retrieval_evaluation_item *.
+ * @param items      Vector of StandardRetrievalEvaluationItem *.
  * @param modes      Modes to run; NULL for "lexical", "vector" and "hybrid".
  * @return The report; NULL with a pending error on failure.
  * @exception ValueError when @p items is empty, or a search refuses a query.
  * @exception StandardStoreError when the store cannot serve a search.
  */
 
-struct standard_retrieval_evaluation_report *
-standard_retrieval_eval_evaluate_retrieval(struct standard_retrieval *retrieval,
-					   const struct sp_vec *items,
-					   const struct sp_strv *modes)
+StandardRetrievalEvaluationReport *
+standard_retrieval_eval_evaluate_retrieval(StandardRetrieval *retrieval,
+					   const Vec *items,
+					   const Strv *modes)
 {
-	struct standard_retrieval_evaluation_report *report;
-	struct sp_set *names;
-	struct sp_strv *categories;
+	StandardRetrievalEvaluationReport *report;
+	Set *names;
+	Strv *categories;
 	size_t i, j, m;
 
 	if (!items || !items->len)
-		return static_cast<struct standard_retrieval_evaluation_report*>(sp_raise(&ValueError, "retrieval evaluation requires labeled items"));
+		return static_cast<StandardRetrievalEvaluationReport*>(sp_raise(&ValueError, "retrieval evaluation requires labeled items"));
 
 	if (!modes)
-		modes = sp_strv_of("lexical", "vector", "hybrid", NULL);
+		modes = Strv::of("lexical", "vector", "hybrid", NULL);
 
-	report = SP_NEW(struct standard_retrieval_evaluation_report);
-	report->modes = sp_map_new();
-	report->by_category = sp_map_new();
+	report = SP_NEW(StandardRetrievalEvaluationReport);
+	report->modes = Map::create();
+	report->by_category = Map::create();
 
 	for (m = 0; m < modes->len; m++) {
-		struct standard_retrieval_metrics *metrics =
+		StandardRetrievalMetrics *metrics =
 			evaluate_mode(retrieval, items, modes->items[m]);
 
 		if (!metrics)
 			return NULL;
 
-		sp_map_set(report->modes, modes->items[m], metrics);
+		report->modes->set(modes->items[m], metrics);
 	}
 
-	names = sp_set_new();
+	names = Set::create();
 
 	for (i = 0; i < items->len; i++)
-		sp_set_add(names, ((const struct standard_retrieval_evaluation_item *)
+		Set::add(names, ((const StandardRetrievalEvaluationItem *)
 					   items->items[i])->category);
 
-	categories = sp_set_sorted(names);
+	categories = names->sorted();
 
 	for (i = 0; i < categories->len; i++) {
-		struct sp_vec *selected = sp_vec_new();
-		struct sp_map *by_mode = sp_map_new();
+		Vec *selected = Vec::create();
+		Map *by_mode = Map::create();
 
 		for (j = 0; j < items->len; j++) {
-			const struct standard_retrieval_evaluation_item *item = static_cast<const struct standard_retrieval_evaluation_item*>(items->items[j]);
+			const StandardRetrievalEvaluationItem *item = static_cast<const StandardRetrievalEvaluationItem*>(items->items[j]);
 
 			if (sp_streq(item->category, categories->items[i]))
-				sp_vec_push(selected, (void *)item);
+				selected->push((void *)item);
 		}
 
 		for (m = 0; m < modes->len; m++) {
-			struct standard_retrieval_metrics *metrics =
+			StandardRetrievalMetrics *metrics =
 				evaluate_mode(retrieval, selected, modes->items[m]);
 
 			if (!metrics)
 				return NULL;
 
-			sp_map_set(by_mode, modes->items[m], metrics);
+			by_mode->set(modes->items[m], metrics);
 		}
 
-		sp_map_set(report->by_category, categories->items[i], by_mode);
+		report->by_category->set(categories->items[i], by_mode);
 	}
 
 	report->embedding_model = retrieval->embedder ? retrieval->embedder->model_id : NULL;
-	report->retrieval_policy = standard_retrieval_policy_to_val(retrieval->policy);
+	report->retrieval_policy = retrieval->policy->to_val();
 
 	return report;
 }

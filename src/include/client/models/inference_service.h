@@ -12,8 +12,9 @@
 
 #include <common/sp.h>
 
-struct training_execution_configuration;
-struct training_launcher_command_runner;
+class InferenceServiceResult;
+class TrainingExecutionConfiguration;
+class TrainingLauncherCommandRunner;
 
 /**
  * @brief The inference service cannot be controlled safely.
@@ -68,30 +69,30 @@ const char *gpu_workload_owner_str(enum gpu_workload_owner owner);
  * @brief What one look at, or one action on, the inference service found.
  */
 
-struct inference_service_result {
+class InferenceServiceResult {
+public:
 	const char *status;        /**< A service status value, or whatever the host said. */
 	const char *health;        /**< "READY", "NOT_READY" or "UNKNOWN". */
 	bool identity_verified;    /**< The process was proven to be the configured service. */
 	const char *process_group; /**< Its process group id as text, or NULL. */
 	const char *detail;        /**< Free-form explanation; "" when none. */
+
+	/**
+	 * @brief Builds a result.
+	 *
+	 * @param status             Service status value.
+	 * @param health             Health value.
+	 * @param identity_verified  Whether the process was proven to be ours.
+	 * @param process_group      Process group id as text, or NULL.
+	 * @param detail             Explanation; NULL is stored as "".
+	 * @return The result.
+	 */
+
+	static InferenceServiceResult *create(const char *status, const char *health,
+						       bool identity_verified,
+						       const char *process_group,
+						       const char *detail);
 };
-
-/**
- * @brief Builds a result.
- *
- * @param status             Service status value.
- * @param health             Health value.
- * @param identity_verified  Whether the process was proven to be ours.
- * @param process_group      Process group id as text, or NULL.
- * @param detail             Explanation; NULL is stored as "".
- * @return The result.
- */
-
-struct inference_service_result *inference_service_result_new(const char *status,
-							       const char *health,
-							       bool identity_verified,
-							       const char *process_group,
-							       const char *detail);
 
 /**
  * @brief Anything that can report on, stop and start the inference service.
@@ -108,11 +109,11 @@ struct inference_service_controller {
 
 	const enum gpu_workload_owner *owner;
 
-	struct inference_service_result *(*status)(void *self);
-	struct inference_service_result *(*stop)(void *self);
-	struct inference_service_result *(*start)(void *self);
-	struct inference_service_result *(*wait_stopped)(void *self);
-	struct inference_service_result *(*wait_ready)(void *self);
+	InferenceServiceResult *(*status)(void *self);
+	InferenceServiceResult *(*stop)(void *self);
+	InferenceServiceResult *(*start)(void *self);
+	InferenceServiceResult *(*wait_stopped)(void *self);
+	InferenceServiceResult *(*wait_ready)(void *self);
 };
 
 /**
@@ -123,7 +124,7 @@ struct inference_service_controller {
  * @exception Whatever the controller raises.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 inference_service_controller_status(struct inference_service_controller *self);
 
 /**
@@ -134,7 +135,7 @@ inference_service_controller_status(struct inference_service_controller *self);
  * @exception InferenceServiceError when the stop is refused or fails.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 inference_service_controller_stop(struct inference_service_controller *self);
 
 /**
@@ -145,7 +146,7 @@ inference_service_controller_stop(struct inference_service_controller *self);
  * @exception InferenceServiceError when the start fails.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 inference_service_controller_start(struct inference_service_controller *self);
 
 /**
@@ -156,7 +157,7 @@ inference_service_controller_start(struct inference_service_controller *self);
  * @exception Whatever the controller raises.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 inference_service_controller_wait_stopped(struct inference_service_controller *self);
 
 /**
@@ -168,7 +169,7 @@ inference_service_controller_wait_stopped(struct inference_service_controller *s
  * @exception Whatever the controller raises.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 inference_service_controller_wait_ready(struct inference_service_controller *self);
 
 /**
@@ -177,8 +178,8 @@ inference_service_controller_wait_ready(struct inference_service_controller *sel
  */
 
 struct ssh_inference_service_controller {
-	const struct training_execution_configuration *configuration;
-	struct training_launcher_command_runner *runner;
+	const TrainingExecutionConfiguration *configuration;
+	TrainingLauncherCommandRunner *runner;
 };
 
 /**
@@ -197,8 +198,8 @@ struct ssh_inference_service_controller {
  */
 
 struct ssh_inference_service_controller *
-ssh_inference_service_controller_new(const struct training_execution_configuration *configuration,
-				     struct training_launcher_command_runner *runner);
+ssh_inference_service_controller_new(const TrainingExecutionConfiguration *configuration,
+				     TrainingLauncherCommandRunner *runner);
 
 /**
  * @brief Finds the service and proves it is ours before reporting it as running.
@@ -214,7 +215,7 @@ ssh_inference_service_controller_new(const struct training_execution_configurati
  * @exception TimeoutError, OSError when ssh cannot be run or does not return.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 ssh_inference_service_controller_status(struct ssh_inference_service_controller *self);
 
 /**
@@ -230,7 +231,7 @@ ssh_inference_service_controller_status(struct ssh_inference_service_controller 
  * @exception TimeoutError, OSError when ssh cannot be run or does not return.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 ssh_inference_service_controller_stop(struct ssh_inference_service_controller *self);
 
 /**
@@ -242,7 +243,7 @@ ssh_inference_service_controller_stop(struct ssh_inference_service_controller *s
  * @exception TimeoutError, OSError when ssh cannot be run or does not return.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 ssh_inference_service_controller_start(struct ssh_inference_service_controller *self);
 
 /**
@@ -254,7 +255,7 @@ ssh_inference_service_controller_start(struct ssh_inference_service_controller *
  * @exception The ones of ssh_inference_service_controller_status().
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 ssh_inference_service_controller_wait_stopped(struct ssh_inference_service_controller *self);
 
 /**
@@ -266,7 +267,7 @@ ssh_inference_service_controller_wait_stopped(struct ssh_inference_service_contr
  * @exception The ones of ssh_inference_service_controller_status().
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 ssh_inference_service_controller_wait_ready(struct ssh_inference_service_controller *self);
 
 /**
@@ -329,7 +330,7 @@ fake_inference_service_controller_new(const struct fake_inference_service_contro
  * @return The result, identity always verified.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 fake_inference_service_controller_status(struct fake_inference_service_controller *self);
 
 /**
@@ -340,7 +341,7 @@ fake_inference_service_controller_status(struct fake_inference_service_controlle
  * @exception InferenceServiceError when stop_ok is false.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 fake_inference_service_controller_stop(struct fake_inference_service_controller *self);
 
 /**
@@ -351,7 +352,7 @@ fake_inference_service_controller_stop(struct fake_inference_service_controller 
  * @exception InferenceServiceError when start_ok is false.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 fake_inference_service_controller_start(struct fake_inference_service_controller *self);
 
 /**
@@ -361,7 +362,7 @@ fake_inference_service_controller_start(struct fake_inference_service_controller
  * @return The result.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 fake_inference_service_controller_wait_stopped(struct fake_inference_service_controller *self);
 
 /**
@@ -371,7 +372,7 @@ fake_inference_service_controller_wait_stopped(struct fake_inference_service_con
  * @return The result.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 fake_inference_service_controller_wait_ready(struct fake_inference_service_controller *self);
 
 /**

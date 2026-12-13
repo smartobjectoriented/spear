@@ -13,16 +13,16 @@
 
 static void test_split_groups(void)
 {
-	struct sp_vec *episodes = training_fixture_episodes();
+	Vec *episodes = training_fixture_episodes();
 
 	SP_EXPECT(episodes != NULL);
-	SP_EXPECT_STR(training_splits_split_group_for_episode(static_cast<const struct training_episode*>(episodes->items[0])),
+	SP_EXPECT_STR(training_splits_split_group_for_episode(static_cast<const TrainingEpisode*>(episodes->items[0])),
 		      "split_f1c846e942149b816ce306b77cb7cda2");
-	SP_EXPECT_STR(training_splits_split_group_for_episode(static_cast<const struct training_episode*>(episodes->items[1])),
+	SP_EXPECT_STR(training_splits_split_group_for_episode(static_cast<const TrainingEpisode*>(episodes->items[1])),
 		      "split_f1c846e942149b816ce306b77cb7cda2");
-	SP_EXPECT_STR(training_splits_split_group_for_episode(static_cast<const struct training_episode*>(episodes->items[2])),
+	SP_EXPECT_STR(training_splits_split_group_for_episode(static_cast<const TrainingEpisode*>(episodes->items[2])),
 		      "split_b0da04101d0e0dad3499abc606338b3e");
-	SP_EXPECT_STR(training_splits_split_group_for_episode(static_cast<const struct training_episode*>(episodes->items[4])),
+	SP_EXPECT_STR(training_splits_split_group_for_episode(static_cast<const TrainingEpisode*>(episodes->items[4])),
 		      "split_5bbf8f91f22737d10b2863366f63c49c");
 }
 
@@ -32,13 +32,13 @@ static void test_split_groups(void)
 
 static void test_assign(void)
 {
-	struct split_configuration *config = split_configuration_new();
+	SplitConfiguration *config = SplitConfiguration::create();
 
-	SP_EXPECT_STR(split_configuration_assign(config, "g0"), "train");
-	SP_EXPECT_STR(split_configuration_assign(config, "g5"), "test");
-	SP_EXPECT_STR(split_configuration_assign(config, "g24"), "test");
-	SP_EXPECT_STR(split_configuration_assign(config, "g29"), "validation");
-	SP_EXPECT_STR(sp_json_dumps_ex(split_configuration_to_val(config), SP_JSON_SORT_KEYS |
+	SP_EXPECT_STR(config->assign("g0"), "train");
+	SP_EXPECT_STR(config->assign("g5"), "test");
+	SP_EXPECT_STR(config->assign("g24"), "test");
+	SP_EXPECT_STR(config->assign("g29"), "validation");
+	SP_EXPECT_STR(sp_json_dumps_ex(config->to_val(), SP_JSON_SORT_KEYS |
 							   SP_JSON_COMPACT, -1),
 		      "{\"test\":5,\"train\":90,\"validation\":5}");
 }
@@ -49,11 +49,11 @@ static void test_assign(void)
 
 static void test_validate(void)
 {
-	struct split_configuration *config = split_configuration_new();
+	SplitConfiguration *config = SplitConfiguration::create();
 
-	SP_EXPECT_INT(split_configuration_validate(config), 0);
+	SP_EXPECT_INT(config->validate(), 0);
 	config->test = 4;
-	SP_EXPECT_INT(split_configuration_validate(config), -1);
+	SP_EXPECT_INT(config->validate(), -1);
 	SP_EXPECT(sp_err_is(&ValueError));
 	SP_EXPECT_STR(sp_err_msg(), "split percentages must total 100");
 	sp_err_clear();

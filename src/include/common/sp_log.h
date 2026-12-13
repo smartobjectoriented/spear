@@ -13,6 +13,17 @@
 
 #include <common/sp_core.h>
 
+class Logger;
+
+/**
+ * @brief Receives every formatted record instead of stderr.
+ *
+ * @param ctx   Context given to sp_log_set_sink().
+ * @param line  Record, without the final newline.
+ */
+
+typedef void (*sp_log_sink_fn)(void *ctx, const char *line);
+
 /**
  * @brief Severity of a record; any other positive number is a level too.
  */
@@ -26,17 +37,6 @@ enum sp_log_level {
 	SP_LOG_CRITICAL = 50,
 };
 
-struct sp_logger;
-
-/**
- * @brief Receives every formatted record instead of stderr.
- *
- * @param ctx   Context given to sp_log_set_sink().
- * @param line  Record, without the final newline.
- */
-
-typedef void (*sp_log_sink_fn)(void *ctx, const char *line);
-
 /**
  * @brief Returns the logger of a name: logging.getLogger(name).
  *
@@ -47,111 +47,111 @@ typedef void (*sp_log_sink_fn)(void *ctx, const char *line);
  * @return The logger, never NULL.
  */
 
-struct sp_logger *sp_log_get(const char *name);
+Logger *sp_log_get(const char *name);
 
 /**
- * @brief Name of a logger.
- *
- * @param logger  Logger.
- * @return Its name, "root" for the root logger.
+ * @brief One named logger.
  */
 
-const char *sp_logger_name(const struct sp_logger *logger);
+class Logger {
+public:
+	const char *name; /**< Dotted name, "root" for the root. */
+	int level;        /**< Own level, SP_LOG_NOTSET to inherit. */
+	bool is_root;
 
-/**
- * @brief Sets the level of one logger: logger.setLevel(level).
- *
- * @param logger  Logger.
- * @param level   Lowest level it lets through; SP_LOG_NOTSET to inherit again.
- */
+	/**
+	 * @brief Name of a logger.
+	 *
+	 * @return Its name, "root" for the root logger.
+	 */
 
-void sp_logger_set_level(struct sp_logger *logger, int level);
+	const char *get_name() const;
 
-/**
- * @brief Level a logger really applies: logger.getEffectiveLevel().
- *
- * @param logger  Logger.
- * @return Its own level, else the one of the nearest ancestor that has one;
- *         the root starts at SP_LOG_WARNING.
- */
+	/**
+	 * @brief Sets the level of one logger: logger.setLevel(level).
+	 *
+	 * @param level   Lowest level it lets through; SP_LOG_NOTSET to inherit again.
+	 */
 
-int sp_logger_effective_level(const struct sp_logger *logger);
+	void set_level(int level);
 
-/**
- * @brief Tells whether a record of this level would be processed.
- *
- * @param logger  Logger.
- * @param level   Level of the record.
- * @return true when level reaches the effective level.
- */
+	/**
+	 * @brief Level a logger really applies: logger.getEffectiveLevel().
+	 *
+	 * @return Its own level, else the one of the nearest ancestor that has one;
+	 *         the root starts at SP_LOG_WARNING.
+	 */
 
-bool sp_logger_enabled_for(const struct sp_logger *logger, int level);
+	int effective_level() const;
 
-/**
- * @brief Logs one record: logger.log(level, fmt, ...).
- *
- * @param logger  Logger.
- * @param level   Level of the record.
- * @param fmt     printf format of the message.
- */
+	/**
+	 * @brief Tells whether a record of this level would be processed.
+	 *
+	 * @param level   Level of the record.
+	 * @return true when level reaches the effective level.
+	 */
 
-void sp_logger_log(struct sp_logger *logger, int level, const char *fmt, ...) SP_PRINTF(3, 4);
+	bool enabled_for(int level) const;
 
-/**
- * @brief Logs one record from a va_list.
- *
- * @param logger  Logger.
- * @param level   Level of the record.
- * @param fmt     printf format of the message.
- * @param ap      Arguments of the format.
- */
+	/**
+	 * @brief Logs one record: logger.log(level, fmt, ...).
+	 *
+	 * @param level   Level of the record.
+	 * @param fmt     printf format of the message.
+	 */
 
-void sp_logger_vlog(struct sp_logger *logger, int level, const char *fmt, va_list ap);
+	void log(int level, const char *fmt, ...) SP_PRINTF(3, 4);
 
-/**
- * @brief Logs at SP_LOG_DEBUG.
- *
- * @param logger  Logger.
- * @param fmt     printf format of the message.
- */
+	/**
+	 * @brief Logs one record from a va_list.
+	 *
+	 * @param level   Level of the record.
+	 * @param fmt     printf format of the message.
+	 * @param ap      Arguments of the format.
+	 */
 
-void sp_logger_debug(struct sp_logger *logger, const char *fmt, ...) SP_PRINTF(2, 3);
+	void vlog(int level, const char *fmt, va_list ap);
 
-/**
- * @brief Logs at SP_LOG_INFO.
- *
- * @param logger  Logger.
- * @param fmt     printf format of the message.
- */
+	/**
+	 * @brief Logs at SP_LOG_DEBUG.
+	 *
+	 * @param fmt     printf format of the message.
+	 */
 
-void sp_logger_info(struct sp_logger *logger, const char *fmt, ...) SP_PRINTF(2, 3);
+	void debug(const char *fmt, ...) SP_PRINTF(2, 3);
 
-/**
- * @brief Logs at SP_LOG_WARNING.
- *
- * @param logger  Logger.
- * @param fmt     printf format of the message.
- */
+	/**
+	 * @brief Logs at SP_LOG_INFO.
+	 *
+	 * @param fmt     printf format of the message.
+	 */
 
-void sp_logger_warning(struct sp_logger *logger, const char *fmt, ...) SP_PRINTF(2, 3);
+	void info(const char *fmt, ...) SP_PRINTF(2, 3);
 
-/**
- * @brief Logs at SP_LOG_ERROR.
- *
- * @param logger  Logger.
- * @param fmt     printf format of the message.
- */
+	/**
+	 * @brief Logs at SP_LOG_WARNING.
+	 *
+	 * @param fmt     printf format of the message.
+	 */
 
-void sp_logger_error(struct sp_logger *logger, const char *fmt, ...) SP_PRINTF(2, 3);
+	void warning(const char *fmt, ...) SP_PRINTF(2, 3);
 
-/**
- * @brief Logs at SP_LOG_CRITICAL.
- *
- * @param logger  Logger.
- * @param fmt     printf format of the message.
- */
+	/**
+	 * @brief Logs at SP_LOG_ERROR.
+	 *
+	 * @param fmt     printf format of the message.
+	 */
 
-void sp_logger_critical(struct sp_logger *logger, const char *fmt, ...) SP_PRINTF(2, 3);
+	void error(const char *fmt, ...) SP_PRINTF(2, 3);
+
+	/**
+	 * @brief Logs at SP_LOG_CRITICAL.
+	 *
+	 * @param fmt     printf format of the message.
+	 */
+
+	void critical(const char *fmt, ...) SP_PRINTF(2, 3);
+};
 
 /**
  * @brief Configures the output once: logging.basicConfig(level=level).

@@ -73,12 +73,12 @@ static const char *const help_text =
  *         order; it must not be modified.
  */
 
-const struct sp_strv *standard_structure_review_human_verdicts(void)
+const Strv *StandardStructureReview::human_verdicts()
 {
-	static struct sp_strv *verdicts;
+	static Strv *verdicts;
 
 	if (!verdicts)
-		verdicts = sp_strv_of("PASS", "ACCEPTABLE_WARNING", "FAIL", "NEEDS_FOLLOWUP", NULL);
+		verdicts = Strv::of("PASS", "ACCEPTABLE_WARNING", "FAIL", "NEEDS_FOLLOWUP", NULL);
 
 	return verdicts;
 }
@@ -89,12 +89,12 @@ const struct sp_strv *standard_structure_review_human_verdicts(void)
  * @return "FAIL" and "NEEDS_FOLLOWUP"; it must not be modified.
  */
 
-const struct sp_strv *standard_structure_review_blocking_verdicts(void)
+const Strv *StandardStructureReview::blocking_verdicts()
 {
-	static struct sp_strv *verdicts;
+	static Strv *verdicts;
 
 	if (!verdicts)
-		verdicts = sp_strv_of("FAIL", "NEEDS_FOLLOWUP", NULL);
+		verdicts = Strv::of("FAIL", "NEEDS_FOLLOWUP", NULL);
 
 	return verdicts;
 }
@@ -110,12 +110,12 @@ const struct sp_strv *standard_structure_review_blocking_verdicts(void)
  *         "bitfield_candidate_correct"; it must not be modified.
  */
 
-const struct sp_strv *standard_structure_review_review_dimensions(void)
+const Strv *StandardStructureReview::review_dimensions()
 {
-	static struct sp_strv *dimensions;
+	static Strv *dimensions;
 
 	if (!dimensions)
-		dimensions = sp_strv_of("geometry_correct", "row_structure_correct",
+		dimensions = Strv::of("geometry_correct", "row_structure_correct",
 					"column_structure_correct", "provenance_sufficient",
 					"bitfield_candidate_correct", NULL);
 
@@ -130,7 +130,7 @@ const struct sp_strv *standard_structure_review_review_dimensions(void)
 
 static char *now(void)
 {
-	return sp_datetime_now_iso(true, "seconds");
+	return Datetime::now_iso(true, "seconds");
 }
 
 /**
@@ -155,7 +155,7 @@ static const char *text_of(const sp_val *v)
  *         "operator".
  */
 
-const char *standard_structure_review_default_reviewer(void)
+const char *StandardStructureReview::default_reviewer()
 {
 	const char *names[] = { "SPEAR_OPERATOR", "USER" };
 
@@ -252,10 +252,9 @@ static bool in_stratum(size_t stratum, const sp_val *t)
  * @exception KeyError when a table has no "table_id".
  */
 
-struct sp_strv *standard_structure_review_sample_tables(const sp_val *tables,
-							int64_t per_stratum)
+Strv *StandardStructureReview::sample_tables(const sp_val *tables, int64_t per_stratum)
 {
-	struct sp_strv *chosen = sp_strv_new();
+	Strv *chosen = Strv::create();
 
 	for (size_t s = 0; s < 12; s++) {
 		int64_t taken = 0;
@@ -268,14 +267,14 @@ struct sp_strv *standard_structure_review_sample_tables(const sp_val *tables,
 				break;
 
 			if (!spv_has(table, "table_id"))
-				return static_cast<struct sp_strv*>(sp_raise(&KeyError, "'table_id'"));
+				return static_cast<Strv*>(sp_raise(&KeyError, "'table_id'"));
 
 			table_id = text_of(spv_get(table, "table_id"));
 
-			if (sp_strv_contains(chosen, table_id) || !in_stratum(s, table))
+			if (chosen->contains(table_id) || !in_stratum(s, table))
 				continue;
 
-			sp_strv_push(chosen, table_id);
+			chosen->push(table_id);
 			taken++;
 		}
 	}
@@ -291,7 +290,7 @@ struct sp_strv *standard_structure_review_sample_tables(const sp_val *tables,
  * @exception StandardStructureError when they belong to other structures.
  */
 
-static sp_val *load_verdicts(struct standard_structure_review *self)
+static sp_val *load_verdicts(StandardStructureReview *self)
 {
 	sp_val *raw, *rows, *verdicts = spv_dict();
 	char *text;
@@ -335,7 +334,7 @@ static sp_val *load_verdicts(struct standard_structure_review *self)
  * @param standard_id  Identifier of the stored standard.
  * @param revision     Its revision.
  * @param reviewer     Who records the verdicts; NULL or "" takes
- *                     standard_structure_review_default_reviewer().
+ *                     StandardStructureReview::default_reviewer().
  * @return The review; NULL with a pending error on failure.
  * @exception StandardStructureError when the structures are missing, stale
  *            or malformed, or the recorded review belongs to other
@@ -344,28 +343,28 @@ static sp_val *load_verdicts(struct standard_structure_review *self)
  * @exception FileNotFoundError when the revision is not in the store.
  */
 
-struct standard_structure_review *standard_structure_review_new(struct standard_store *store,
-								const char *standard_id,
-								const char *revision,
-								const char *reviewer)
+StandardStructureReview *StandardStructureReview::create(StandardStore *store,
+								  const char *standard_id,
+								  const char *revision,
+								  const char *reviewer)
 {
-	struct standard_structure_review *self = SP_NEW(struct standard_structure_review);
+	StandardStructureReview *self = SP_NEW(StandardStructureReview);
 	sp_val *payload = NULL, *bitfields;
 	char *directory;
 
 	self->store = store;
 	self->standard_id = standard_id;
 	self->revision = revision;
-	self->reviewer = sp_empty(reviewer) ? standard_structure_review_default_reviewer()
+	self->reviewer = sp_empty(reviewer) ? StandardStructureReview::default_reviewer()
 					    : reviewer;
-	self->structures_store = standard_structure_store_new(store);
+	self->structures_store = StandardStructureStore::create(store);
 
-	if (standard_structure_store_load(self->structures_store, standard_id, revision,
+	if (self->structures_store->load(standard_id, revision,
 					  &self->manifest, &payload) < 0)
 		return NULL;
 
 	if (!spv_has(payload, "tables"))
-		return static_cast<struct standard_structure_review*>(sp_raise(&KeyError, "'tables'"));
+		return static_cast<StandardStructureReview*>(sp_raise(&KeyError, "'tables'"));
 
 	self->tables = spv_copy(spv_get(payload, "tables"));
 	self->bitfields = spv_dict();
@@ -384,7 +383,7 @@ struct standard_structure_review *standard_structure_review_new(struct standard_
 			     spv_has(self->bitfields, text_of(spv_get(table, "table_id"))));
 	}
 
-	directory = standard_structure_store_directory(self->structures_store, standard_id,
+	directory = self->structures_store->directory(standard_id,
 						       revision, false);
 
 	if (!directory)
@@ -397,7 +396,7 @@ struct standard_structure_review *standard_structure_review_new(struct standard_
 		return NULL;
 
 	self->layout = NULL;
-	self->links = sp_map_new();
+	self->links = Map::create();
 	self->structures = NULL;
 
 	return self;
@@ -411,12 +410,12 @@ struct standard_structure_review *standard_structure_review_new(struct standard_
  * @return Map of links keyed by target cell id; NULL with a pending error.
  */
 
-static struct sp_map *lookup_links(struct standard_structure_review *self, const char *table_id)
+static Map *lookup_links(StandardStructureReview *self, const char *table_id)
 {
-	struct standard_bitfield_candidate *candidate = NULL;
-	struct standard_table_candidate *table = NULL;
-	struct standard_structure_set *structures;
-	struct sp_vec *units;
+	StandardBitfieldCandidate *candidate = NULL;
+	StandardTableCandidate *table = NULL;
+	StandardStructureSet *structures;
+	Vec *units;
 
 	if (!self->structures) {
 		self->structures = standard_commands_load_structure_set(self->store,
@@ -430,23 +429,23 @@ static struct sp_map *lookup_links(struct standard_structure_review *self, const
 	structures = self->structures->structures;
 
 	for (size_t i = 0; !candidate && i < structures->bitfields->len; i++) {
-		struct standard_bitfield_candidate *item = static_cast<struct standard_bitfield_candidate*>(structures->bitfields->items[i]);
+		StandardBitfieldCandidate *item = static_cast<StandardBitfieldCandidate*>(structures->bitfields->items[i]);
 
 		if (sp_streq(item->table_id, table_id))
 			candidate = item;
 	}
 
 	for (size_t i = 0; !table && i < structures->tables->len; i++) {
-		struct standard_table_candidate *item = static_cast<struct standard_table_candidate*>(structures->tables->items[i]);
+		StandardTableCandidate *item = static_cast<StandardTableCandidate*>(structures->tables->items[i]);
 
 		if (sp_streq(item->table_id, table_id))
 			table = item;
 	}
 
 	if (!candidate || !table)
-		return sp_map_new();
+		return Map::create();
 
-	units = standard_store_load_units(self->store, self->standard_id, self->revision);
+	units = self->store->load_units(self->standard_id, self->revision);
 
 	if (!units)
 		return NULL;
@@ -462,30 +461,28 @@ static struct sp_map *lookup_links(struct standard_structure_review *self, const
  * Advisory only: when the geometry cannot be re-derived or the rules cannot
  * be read, there are simply no links, so a panel still renders.
  *
- * @param self      The review.
  * @param table_id  Table the diagram is.
- * @return Map of `struct standard_normative_range_link *` keyed by the cell
+ * @return Map of `StandardNormativeRangeLink *` keyed by the cell
  *         id each rule positions; empty when there are none. Never fails.
  */
 
-struct sp_map *standard_structure_review_normative_links(struct standard_structure_review *self,
-							  const char *table_id)
+Map *StandardStructureReview::normative_links(const char *table_id)
 {
-	struct sp_map *found;
+	Map *found;
 
-	if (sp_map_has(self->links, table_id))
-		return static_cast<struct sp_map*>(sp_map_get(self->links, table_id));
+	if (this->links->has(table_id))
+		return static_cast<Map*>(this->links->get(table_id));
 
-	found = lookup_links(self, table_id);
+	found = lookup_links(this, table_id);
 
 	/* Advisory only: a panel must still render without the links. */
 
 	if (!found) {
 		sp_err_clear();
-		found = sp_map_new();
+		found = Map::create();
 	}
 
-	sp_map_set(self->links, table_id, found);
+	this->links->set(table_id, found);
 
 	return found;
 }
@@ -493,18 +490,17 @@ struct sp_map *standard_structure_review_normative_links(struct standard_structu
 /**
  * @brief Gives the pinned layout artifact, read once, for raw word geometry.
  *
- * @param self  The review.
  * @return The parsed `layout.json`; NULL when the revision has none or it is
  *         a symlink, and NULL with a pending error on failure (test
  *         sp_err()).
  * @exception JSONDecodeError when the artifact is not JSON.
  */
 
-sp_val *standard_structure_review_layout(struct standard_structure_review *self)
+sp_val *StandardStructureReview::get_layout()
 {
-	if (!self->layout) {
-		char *directory = standard_store_revision_dir(self->store, self->standard_id,
-							      self->revision, false);
+	if (!this->layout) {
+		char *directory = StandardStoreRevision::dir(this->store, this->standard_id,
+							      this->revision, false);
 		char *path, *text;
 
 		if (!directory)
@@ -520,10 +516,10 @@ sp_val *standard_structure_review_layout(struct standard_structure_review *self)
 		if (!text)
 			return NULL;
 
-		self->layout = sp_json_loads(text);
+		this->layout = sp_json_loads(text);
 	}
 
-	return self->layout;
+	return this->layout;
 }
 
 /**
@@ -560,7 +556,7 @@ static bool unsourced_semantic_cell(const sp_val *table)
  * @return The recorded verdict as text, or STANDARD_STRUCTURE_REVIEW_UNREVIEWED.
  */
 
-static const char *verdict_of(struct standard_structure_review *self, const char *table_id)
+static const char *verdict_of(StandardStructureReview *self, const char *table_id)
 {
 	sp_val *row = spv_get(self->verdicts, table_id);
 
@@ -580,34 +576,34 @@ static const char *verdict_of(struct standard_structure_review *self, const char
  * @exception KeyError when a table lacks a field a filter reads.
  */
 
-struct sp_strv *
-standard_structure_review_selection(struct standard_structure_review *self,
+Strv *
+standard_structure_review_selection(StandardStructureReview *self,
 				    const struct standard_structure_review_selection_opts *opts)
 {
 	static const struct standard_structure_review_selection_opts none = { 0 };
-	struct sp_strv *ids, *kept;
+	Strv *ids, *kept;
 
 	if (!opts)
 		opts = &none;
 
 	if (opts->sample) {
-		ids = standard_structure_review_sample_tables(
+		ids = StandardStructureReview::sample_tables(
 			self->tables, STANDARD_STRUCTURE_REVIEW_SAMPLE_PER_STRATUM);
 
 		if (!ids)
 			return NULL;
 	} else {
-		ids = sp_strv_new();
+		ids = Strv::create();
 
 		for (size_t i = 0; i < spv_len(self->tables); i++)
-			sp_strv_push(ids, text_of(spv_get(spv_at(self->tables, (int64_t)i),
+			ids->push(text_of(spv_get(spv_at(self->tables, (int64_t)i),
 							 "table_id")));
 	}
 
-	kept = sp_strv_new();
+	kept = Strv::create();
 
 	for (size_t i = 0; i < ids->len; i++) {
-		sp_val *table = standard_structure_review_table(self, ids->items[i]);
+		sp_val *table = self->table(ids->items[i]);
 
 		if (!table)
 			return NULL;
@@ -631,7 +627,7 @@ standard_structure_review_selection(struct standard_structure_review *self,
 			      STANDARD_STRUCTURE_REVIEW_UNREVIEWED))
 			continue;
 
-		sp_strv_push(kept, ids->items[i]);
+		kept->push(ids->items[i]);
 	}
 
 	return kept;
@@ -640,17 +636,15 @@ standard_structure_review_selection(struct standard_structure_review *self,
 /**
  * @brief Gives one table candidate.
  *
- * @param self      The review.
  * @param table_id  Its identifier.
  * @return The table dict; NULL with a pending error on failure.
  * @exception StandardStructureError when no table has that identifier.
  */
 
-sp_val *standard_structure_review_table(struct standard_structure_review *self,
-					const char *table_id)
+sp_val *StandardStructureReview::table(const char *table_id)
 {
-	for (size_t i = 0; i < spv_len(self->tables); i++) {
-		sp_val *table = spv_at(self->tables, (int64_t)i);
+	for (size_t i = 0; i < spv_len(this->tables); i++) {
+		sp_val *table = spv_at(this->tables, (int64_t)i);
 
 		if (sp_streq(spv_as_str(spv_get(table, "table_id")), table_id))
 			return table;
@@ -662,17 +656,15 @@ sp_val *standard_structure_review_table(struct standard_structure_review *self,
 /**
  * @brief Finds where to resume: the first table still awaiting a verdict.
  *
- * @param self  The review.
  * @param ids   Table ids, as standard_structure_review_selection() gives.
  * @return Offset into `ids` of the first unreviewed table; 0 when every one
  *         is reviewed.
  */
 
-int64_t standard_structure_review_resume_at(struct standard_structure_review *self,
-					    const struct sp_strv *ids)
+int64_t StandardStructureReview::resume_at(const Strv *ids)
 {
 	for (size_t offset = 0; offset < ids->len; offset++) {
-		if (sp_streq(verdict_of(self, ids->items[offset]),
+		if (sp_streq(verdict_of(this, ids->items[offset]),
 			     STANDARD_STRUCTURE_REVIEW_UNREVIEWED))
 			return (int64_t)offset;
 	}
@@ -686,9 +678,8 @@ int64_t standard_structure_review_resume_at(struct standard_structure_review *se
  * The automated geometry status and warnings are kept in the row as they
  * were; a dimension that is not given is recorded as "UNKNOWN".
  *
- * @param self        The review.
  * @param table_id    Table judged.
- * @param verdict     One of standard_structure_review_human_verdicts().
+ * @param verdict     One of StandardStructureReview::human_verdicts().
  * @param dimensions  Dict of str judgements keyed by review dimension; NULL
  *                    for none.
  * @return 0, or -1 with a pending error.
@@ -696,30 +687,29 @@ int64_t standard_structure_review_resume_at(struct standard_structure_review *se
  *            table is unknown.
  */
 
-int standard_structure_review_record(struct standard_structure_review *self,
-				     const char *table_id, const char *verdict,
-				     const sp_val *dimensions)
+int StandardStructureReview::record(const char *table_id, const char *verdict,
+				    const sp_val *dimensions)
 {
-	const struct sp_strv *names = standard_structure_review_review_dimensions();
-	struct sp_strv *unknown = sp_strv_new();
-	struct sp_strv *given = spv_keys(dimensions);
+	const Strv *names = StandardStructureReview::review_dimensions();
+	Strv *unknown = Strv::create();
+	Strv *given = spv_keys(dimensions);
 	sp_val *table, *row, *warnings;
 
-	if (!sp_strv_contains(standard_structure_review_human_verdicts(), verdict))
+	if (!(StandardStructureReview::human_verdicts())->contains(verdict))
 		return SP_RAISE_INT(&StandardStructureError, "unknown verdict %s", verdict);
 
 	for (size_t i = 0; i < given->len; i++) {
 		const char *key = given->items[i];
 
-		if (!sp_strv_contains(names, key))
-			sp_strv_push(unknown, key);
+		if (!names->contains(key))
+			unknown->push(key);
 	}
 
 	if (unknown->len)
 		return SP_RAISE_INT(&StandardStructureError, "unknown review dimension %s",
-				    spv_repr(spv_from_strv(sp_strv_sorted(unknown))));
+				    spv_repr(spv_from_strv(unknown->sorted())));
 
-	table = standard_structure_review_table(self, table_id);
+	table = this->table(table_id);
 
 	if (!table)
 		return -1;
@@ -733,7 +723,7 @@ int standard_structure_review_record(struct standard_structure_review *self,
 	row = spv_dict_of("table_id", spv_str(table_id), "verdict", spv_str(verdict),
 			  "geometry_status", spv_get(table, "geometry_status"),
 			  "warnings", spv_is_list(warnings) ? spv_copy(warnings) : spv_list(),
-			  "reviewed_at", spv_str(now()), "reviewed_by", spv_str(self->reviewer),
+			  "reviewed_at", spv_str(now()), "reviewed_by", spv_str(this->reviewer),
 			  NULL);
 
 	for (size_t i = 0; i < names->len; i++)
@@ -741,7 +731,7 @@ int standard_structure_review_record(struct standard_structure_review *self,
 						      ? spv_get(dimensions, names->items[i])
 						      : spv_str("UNKNOWN"));
 
-	spv_set(self->verdicts, table_id, row);
+	spv_set(this->verdicts, table_id, row);
 
 	return 0;
 }
@@ -749,40 +739,37 @@ int standard_structure_review_record(struct standard_structure_review *self,
 /**
  * @brief Forgets the verdict of one table.
  *
- * @param self      The review.
  * @param table_id  Table to clear; one without a verdict is left alone.
  */
 
-void standard_structure_review_clear(struct standard_structure_review *self,
-				     const char *table_id)
+void StandardStructureReview::clear(const char *table_id)
 {
-	spv_del(self->verdicts, table_id);
+	spv_del(this->verdicts, table_id);
 }
 
 /**
  * @brief Counts the tables by verdict.
  *
- * @param self  The review.
  * @return Dict of ints keyed "TOTAL", "UNREVIEWED" and each human verdict,
  *         in that order.
  */
 
-sp_val *standard_structure_review_summary(struct standard_structure_review *self)
+sp_val *StandardStructureReview::summary()
 {
-	const struct sp_strv *verdicts = standard_structure_review_human_verdicts();
-	sp_val *counts = spv_dict_of("TOTAL", spv_int((int64_t)spv_len(self->tables)),
+	const Strv *verdicts = StandardStructureReview::human_verdicts();
+	sp_val *counts = spv_dict_of("TOTAL", spv_int((int64_t)spv_len(this->tables)),
 				     STANDARD_STRUCTURE_REVIEW_UNREVIEWED, spv_int(0), NULL);
 
 	for (size_t i = 0; i < verdicts->len; i++)
 		spv_set_int(counts, verdicts->items[i], 0);
 
-	for (size_t i = 0; i < spv_len(self->tables); i++) {
-		const char *table_id = text_of(spv_get(spv_at(self->tables, (int64_t)i),
+	for (size_t i = 0; i < spv_len(this->tables); i++) {
+		const char *table_id = text_of(spv_get(spv_at(this->tables, (int64_t)i),
 						      "table_id"));
-		sp_val *verdict = spv_get(spv_get(self->verdicts, table_id), "verdict");
+		sp_val *verdict = spv_get(spv_get(this->verdicts, table_id), "verdict");
 		const char *key = STANDARD_STRUCTURE_REVIEW_UNREVIEWED;
 
-		if (spv_is_str(verdict) && sp_strv_contains(verdicts, spv_as_str(verdict)))
+		if (spv_is_str(verdict) && verdicts->contains(spv_as_str(verdict)))
 			key = spv_as_str(verdict);
 
 		spv_set_int(counts, key, spv_get_int(counts, key, 0) + 1);
@@ -806,52 +793,51 @@ static int write_canonical(const char *path, const sp_val *value)
 	if (!bytes.data)
 		return -1;
 
-	return standard_structure_store_atomic_write(path, bytes.data, bytes.len);
+	return StandardStructureStore::atomic_write(path, bytes.data, bytes.len);
 }
 
 /**
  * @brief Writes the verdict file atomically.
  *
- * @param self  The review.
  * @return Path of the file written; NULL with a pending error on failure.
  * @exception StandardStructureError when the structures changed during the
  *            review, or the file to replace is a symlink.
  * @exception OSError when the file cannot be written.
  */
 
-const char *standard_structure_review_save(struct standard_structure_review *self)
+const char *StandardStructureReview::save()
 {
-	struct standard_structure_manifest *current = NULL;
-	struct sp_strv *keys;
+	StandardStructureManifest *current = NULL;
+	Strv *keys;
 	sp_val *rows = spv_list(), *document;
 
-	if (standard_structure_store_load(self->structures_store, self->standard_id,
-					  self->revision, &current, NULL) < 0)
+	if (this->structures_store->load(this->standard_id,
+					  this->revision, &current, NULL) < 0)
 		return NULL;
 
-	if (!sp_streq(current->structure_fingerprint, self->manifest->structure_fingerprint))
+	if (!sp_streq(current->structure_fingerprint, this->manifest->structure_fingerprint))
 		return static_cast<const char*>(sp_raise(&StandardStructureError,
 				"structures changed during review; refusing to save"));
 
-	keys = sp_strv_sorted(spv_keys(self->verdicts));
+	keys = spv_keys(this->verdicts)->sorted();
 
 	for (size_t i = 0; i < keys->len; i++)
-		spv_append(rows, spv_get(self->verdicts, keys->items[i]));
+		spv_append(rows, spv_get(this->verdicts, keys->items[i]));
 
 	document = spv_dict_of(
 		"schema_version", spv_int(STANDARD_STRUCTURE_REVIEW_REVIEW_SCHEMA_VERSION),
-		"standard_id", spv_str(self->standard_id), "revision", spv_str(self->revision),
-		"corpus_fingerprint", spv_str(self->manifest->corpus_fingerprint),
-		"layout_fingerprint", spv_str(self->manifest->layout_fingerprint),
-		"structure_fingerprint", spv_str(self->manifest->structure_fingerprint),
-		"reviewer", spv_str(self->reviewer), "updated_at", spv_str(now()),
-		"summary", standard_structure_review_summary(self),
+		"standard_id", spv_str(this->standard_id), "revision", spv_str(this->revision),
+		"corpus_fingerprint", spv_str(this->manifest->corpus_fingerprint),
+		"layout_fingerprint", spv_str(this->manifest->layout_fingerprint),
+		"structure_fingerprint", spv_str(this->manifest->structure_fingerprint),
+		"reviewer", spv_str(this->reviewer), "updated_at", spv_str(now()),
+		"summary", this->summary(),
 		"rows", rows, NULL);
 
-	if (write_canonical(self->path, document) < 0)
+	if (write_canonical(this->path, document) < 0)
 		return NULL;
 
-	return self->path;
+	return this->path;
 }
 
 /**
@@ -860,17 +846,15 @@ const char *standard_structure_review_save(struct standard_structure_review *sel
  * Shows the first rows, each cell cut to a fixed width and header
  * candidates marked "H", then how many rows were left out.
  *
- * @param self      The review.
  * @param table_id  Table to render.
  * @return The grid, one row per line; NULL with a pending error on failure.
  * @exception StandardStructureError when no table has that identifier.
  */
 
-char *standard_structure_review_grid_text(struct standard_structure_review *self,
-					  const char *table_id)
+char *StandardStructureReview::grid_text(const char *table_id)
 {
-	sp_val *table = standard_structure_review_table(self, table_id), *rows;
-	struct sp_strv *lines = sp_strv_new();
+	sp_val *table = this->table(table_id), *rows;
+	Strv *lines = Strv::create();
 	int64_t columns;
 
 	if (!table)
@@ -882,10 +866,10 @@ char *standard_structure_review_grid_text(struct standard_structure_review *self
 	for (size_t r = 0; r < spv_len(rows) && r < MAX_GRID_ROWS; r++) {
 		sp_val *row = spv_at(rows, (int64_t)r);
 		sp_val *cells = spv_get(row, "cells");
-		struct sp_strv *values = sp_strv_new(), *padded = sp_strv_new();
+		Strv *values = Strv::create(), *padded = Strv::create();
 
 		for (int64_t c = 0; c < columns; c++)
-			sp_strv_push(values, "");
+			values->push("");
 
 		for (size_t c = 0; c < spv_len(cells); c++) {
 			sp_val *cell = spv_at(cells, (int64_t)c);
@@ -897,16 +881,16 @@ char *standard_structure_review_grid_text(struct standard_structure_review *self
 		}
 
 		for (size_t c = 0; c < values->len; c++)
-			sp_strv_push(padded, sp_ljust(values->items[c], 14, ' '));
+			padded->push(sp_ljust(values->items[c], 14, ' '));
 
-		sp_strv_push(lines, sp_fmt("   %s | %s",
+		lines->push(sp_fmt("   %s | %s",
 					   sp_streq(spv_as_str(spv_get(row, "header_candidate")),
 						    "TRUE") ? "H" : " ",
 					   sp_join(" | ", padded)));
 	}
 
 	if (spv_len(rows) > MAX_GRID_ROWS)
-		sp_strv_push(lines, sp_fmt("     ... %zu more rows",
+		lines->push(sp_fmt("     ... %zu more rows",
 					   spv_len(rows) - MAX_GRID_ROWS));
 
 	return sp_join("\n", lines);
@@ -928,7 +912,6 @@ static double coord(const sp_val *box, int64_t index)
 /**
  * @brief Writes a local SVG of the inferred geometry, for eyeballing a table.
  *
- * @param self      The review.
  * @param table_id  Table to draw.
  * @return Path of `figures/<table id>.svg` in the structures directory; NULL
  *         with a pending error on failure.
@@ -937,11 +920,10 @@ static double coord(const sp_val *box, int64_t index)
  * @exception OSError when the file cannot be written.
  */
 
-const char *standard_structure_review_svg(struct standard_structure_review *self,
-					  const char *table_id)
+const char *StandardStructureReview::svg(const char *table_id)
 {
-	sp_val *table = standard_structure_review_table(self, table_id), *box, *rows;
-	struct sp_strv *parts;
+	sp_val *table = this->table(table_id), *box, *rows;
+	Strv *parts;
 	double x0, y0, x1, y1, width, height;
 	const int pad = 12;
 	char *directory, *target, *text;
@@ -956,7 +938,7 @@ const char *standard_structure_review_svg(struct standard_structure_review *self
 	y1 = coord(box, 3);
 	width = (x1 - x0) + pad * 2;
 	height = (y1 - y0) + pad * 2;
-	parts = sp_strv_of(
+	parts = Strv::of(
 		sp_fmt("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%.0f\" height=\"%.0f\" "
 		       "viewBox=\"0 0 %.0f %.0f\">", width, height, width, height),
 		sp_fmt("<rect x=\"%d\" y=\"%d\" width=\"%.1f\" height=\"%.1f\" fill=\"none\" "
@@ -969,7 +951,7 @@ const char *standard_structure_review_svg(struct standard_structure_review *self
 		sp_val *cells = spv_get(row, "cells");
 		double ry0 = coord(spv_get(row, "bbox"), 1) - y0 + pad;
 
-		sp_strv_push(parts, sp_fmt("<line x1=\"%d\" y1=\"%.1f\" x2=\"%.0f\" y2=\"%.1f\" "
+		parts->push(sp_fmt("<line x1=\"%d\" y1=\"%.1f\" x2=\"%.0f\" y2=\"%.1f\" "
 					   "stroke=\"#c33\" stroke-width=\"0.5\"/>",
 					   pad, ry0, width - pad, ry0));
 
@@ -978,7 +960,7 @@ const char *standard_structure_review_svg(struct standard_structure_review *self
 			double cx0 = coord(cell_box, 0), cy0 = coord(cell_box, 1);
 			double cx1 = coord(cell_box, 2), cy1 = coord(cell_box, 3);
 
-			sp_strv_push(parts, sp_fmt(
+			parts->push(sp_fmt(
 				"<rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" "
 				"fill=\"none\" stroke=\"#39c\" stroke-width=\"0.4\"/>",
 				cx0 - x0 + pad, cy0 - y0 + pad, cx1 - cx0 > 1 ? cx1 - cx0 : 1,
@@ -986,9 +968,9 @@ const char *standard_structure_review_svg(struct standard_structure_review *self
 		}
 	}
 
-	sp_strv_push(parts, "</svg>");
-	directory = standard_structure_store_directory(self->structures_store, self->standard_id,
-						       self->revision, false);
+	parts->push("</svg>");
+	directory = this->structures_store->directory(this->standard_id,
+						       this->revision, false);
 
 	if (!directory)
 		return NULL;
@@ -996,7 +978,7 @@ const char *standard_structure_review_svg(struct standard_structure_review *self
 	target = sp_path_join(directory, "figures", sp_fmt("%s.svg", table_id), NULL);
 	text = sp_join("\n", parts);
 
-	if (standard_structure_store_atomic_write(target, (const uint8_t *)text,
+	if (StandardStructureStore::atomic_write(target, (const uint8_t *)text,
 						  strlen(text)) < 0)
 		return NULL;
 
@@ -1014,7 +996,7 @@ const char *standard_structure_review_svg(struct standard_structure_review *self
 
 static bool label_matches(const char *pattern, int flags, const char *text)
 {
-	return sp_re_match_p(pattern, flags, sp_strip(text)) != NULL;
+	return Re::match_p(pattern, flags, sp_strip(text)) != NULL;
 }
 
 /**
@@ -1058,13 +1040,13 @@ static int by_int(const void *a, const void *b, void *ctx)
  * @return List of span dicts; NULL with a pending error.
  */
 
-static sp_val *span_evidence(struct standard_structure_review *review, const sp_val *table,
+static sp_val *span_evidence(StandardStructureReview *review, const sp_val *table,
 			     const sp_val *bitfield, const sp_val *labels)
 {
-	struct range_context *context = range_context_new();
-	struct sp_map *associations, *links;
-	struct sp_set *prose_cells = sp_set_new();
-	struct sp_vec *entries;
+	RangeContext *context = RangeContext::create();
+	Map *associations, *links;
+	Set *prose_cells = Set::create();
+	Vec *entries;
 	sp_val *layout, *words, *spans = spv_list();
 	const char *field = span_role_str(SPAN_ROLE_FIELD);
 	const char *reserved = span_role_str(SPAN_ROLE_RESERVED);
@@ -1073,35 +1055,35 @@ static sp_val *span_evidence(struct standard_structure_review *review, const sp_
 
 	context->in_bitfield_region = true;
 	context->ruler_labels = spv_copy(labels);
-	associations = standard_word_association_associate_words(table);
+	associations = StandardWordAssociation::associate_words(table);
 
 	if (!associations)
 		return NULL;
 
-	layout = standard_structure_review_layout(review);
+	layout = review->get_layout();
 
 	if (!layout && sp_err())
 		return NULL;
 
-	words = standard_word_association_page_words(layout, spv_get_int(table, "page_start", 0));
-	links = standard_structure_review_normative_links(review,
+	words = StandardWordAssociation::page_words(layout, spv_get_int(table, "page_start", 0));
+	links = review->normative_links(
 							  text_of(spv_get(table, "table_id")));
 
 	for (size_t i = 0; i < links->len; i++)
-		sp_set_add(prose_cells, links->entries[i].key);
+		Set::add(prose_cells, links->entries[i].key);
 
-	entries = standard_word_association_field_candidates(bitfield, table, words, prose_cells,
+	entries = StandardWordAssociation::field_candidates(bitfield, table, words, prose_cells,
 							     NULL);
 
 	if (!entries)
 		return NULL;
 
 	for (size_t e = 0; e < entries->len; e++) {
-		struct field_candidate *entry = static_cast<struct field_candidate*>(entries->items[e]);
-		struct standard_normative_range_link *link;
-		const struct standard_word_association *association;
-		struct standard_stated_bit_range *stated = NULL;
-		struct sp_vec *ranges, *usable = sp_vec_new();
+		FieldCandidate *entry = static_cast<FieldCandidate*>(entries->items[e]);
+		StandardNormativeRangeLink *link;
+		const StandardWordAssociation *association;
+		StandardStatedBitRange *stated = NULL;
+		Vec *ranges, *usable = Vec::create();
 		sp_val *covered = spv_copy(entry->covered_labels), *ordered, *refused, *word;
 		const char *role, *why, *source;
 		size_t n_covered = spv_len(covered);
@@ -1115,12 +1097,12 @@ static sp_val *span_evidence(struct standard_structure_review *review, const sp_
 			covered);
 
 		for (size_t i = 0; i < ranges->len; i++) {
-			if (standard_stated_bit_range_positional(static_cast<const struct standard_stated_bit_range*>(ranges->items[i])))
-				sp_vec_push(usable, ranges->items[i]);
+			if ((static_cast<const StandardStatedBitRange*>(ranges->items[i]))->positional())
+				usable->push(ranges->items[i]);
 		}
 
 		if (usable->len == 1)
-			stated = static_cast<struct standard_stated_bit_range*>(usable->items[0]);
+			stated = static_cast<StandardStatedBitRange*>(usable->items[0]);
 
 		ordered = spv_copy(covered);
 		spv_sort(ordered, by_int, NULL);
@@ -1143,7 +1125,7 @@ static sp_val *span_evidence(struct standard_structure_review *review, const sp_
 			why = "the label states more than one range";
 			source = unknown_source;
 		} else if (ranges->len) {
-			struct standard_stated_bit_range *first = static_cast<struct standard_stated_bit_range*>(ranges->items[0]);
+			StandardStatedBitRange *first = static_cast<StandardStatedBitRange*>(ranges->items[0]);
 
 			role = unknown_role;
 			why = sp_fmt("stated range refused: %s", sp_join(", ", first->warnings));
@@ -1164,7 +1146,7 @@ static sp_val *span_evidence(struct standard_structure_review *review, const sp_
 			role = span_role_str(SPAN_ROLE_STRUCTURAL_LABEL);
 			why = "reads as a count, not a field";
 			source = unknown_source;
-		} else if (sp_re_search_p(WORD_DESCRIPTOR, SP_RE_I, entry->text)) {
+		} else if (Re::search_p(WORD_DESCRIPTOR, SP_RE_I, entry->text)) {
 			role = span_role_str(SPAN_ROLE_STRUCTURAL_LABEL);
 			why = "names a whole packet word, not a run of bits";
 			source = unknown_source;
@@ -1178,7 +1160,7 @@ static sp_val *span_evidence(struct standard_structure_review *review, const sp_
 			source = unknown_source;
 		}
 
-		link = static_cast<struct standard_normative_range_link*>(sp_map_get(links, entry->cell_id));
+		link = static_cast<StandardNormativeRangeLink*>(links->get(entry->cell_id));
 
 		if (link && !stated) {
 			/* The diagram names this field; a numbered rule positions it. */
@@ -1189,10 +1171,10 @@ static sp_val *span_evidence(struct standard_structure_review *review, const sp_
 			source = position_source_str(POSITION_SOURCE_NORMATIVE_PROSE_RANGE);
 		}
 
-		association = static_cast<const struct standard_word_association*>(sp_map_get(associations, entry->cell_id));
+		association = static_cast<const StandardWordAssociation*>(associations->get(entry->cell_id));
 
 		if (!association)
-			association = standard_word_association_unresolved();
+			association = StandardWordAssociation::unresolved();
 
 		if (association->word_index)
 			word = association->word_index;
@@ -1201,9 +1183,9 @@ static sp_val *span_evidence(struct standard_structure_review *review, const sp_
 		refused = spv_list();
 
 		for (size_t i = 0; i < ranges->len; i++) {
-			struct standard_stated_bit_range *item = static_cast<struct standard_stated_bit_range*>(ranges->items[i]);
+			StandardStatedBitRange *item = static_cast<StandardStatedBitRange*>(ranges->items[i]);
 
-			if (!standard_stated_bit_range_positional(item))
+			if (!item->positional())
 				spv_append(refused, spv_str(item->range_text));
 		}
 
@@ -1222,7 +1204,7 @@ static sp_val *span_evidence(struct standard_structure_review *review, const sp_
 			"word_source", spv_str(association_source_str(
 				association->association_source)),
 			"word_warnings", spv_from_strv(association->warnings ? association->warnings
-									    : sp_strv_new()),
+									    : Strv::create()),
 			"stated", stated ? spv_str(sp_fmt("%lld..%lld", (long long)stated->high_bit,
 							  (long long)stated->low_bit)) : NULL,
 			"geometry", spv_len(ordered)
@@ -1262,7 +1244,6 @@ static bool span_is(const sp_val *span, const char *key, const char *value)
  * called a field because the label states its bits, or because it covers a
  * contiguous run of ruler labels; reserved because the visible label says so.
  *
- * @param review    The review.
  * @param table_id  Table the candidate sits on.
  * @return Dict with "candidate" (RECOMMEND_PASS, RECOMMEND_ACCEPTABLE_WARNING,
  *         RECOMMEND_FOLLOWUP or RECOMMEND_REJECT), "reasons" and "spans",
@@ -1271,16 +1252,15 @@ static bool span_is(const sp_val *span, const char *key, const char *value)
  * @exception StandardStructureError when no table has that identifier.
  */
 
-sp_val *standard_structure_review_recommend(struct standard_structure_review *review,
-					    const char *table_id)
+sp_val *StandardStructureReview::recommend(const char *table_id)
 {
-	sp_val *table = standard_structure_review_table(review, table_id);
+	sp_val *table = this->table(table_id);
 	sp_val *bitfield, *labels, *spans, *bit_labels, *by_row, *counts, *words_val;
 	sp_val *fields, *stated, *geometric, *conflicts, *refused, *reasons;
 	const char *geometric_ruler = position_source_str(POSITION_SOURCE_GEOMETRIC_RULER);
 	const char *candidate;
-	struct sp_set *word_set = sp_set_new();
-	struct sp_strv *words;
+	Set *word_set = Set::create();
+	Strv *words;
 	size_t n_labels, tiled = 0, measured = 0, unresolved_word = 0, geometric_word = 0;
 	double coverage = 0, denominator;
 	bool unresolved = false, trusted;
@@ -1291,7 +1271,7 @@ sp_val *standard_structure_review_recommend(struct standard_structure_review *re
 	if (!table)
 		return NULL;
 
-	bitfield = spv_get(review->bitfields, table_id);
+	bitfield = spv_get(this->bitfields, table_id);
 
 	if (!bitfield)
 		return spv_dict_of(
@@ -1310,7 +1290,7 @@ sp_val *standard_structure_review_recommend(struct standard_structure_review *re
 	denominator = n_labels > 1 ? (double)n_labels : 1;
 	order = standard_semantic_bit_order_of(labels);
 	reasons = spv_list();
-	spans = span_evidence(review, table, bitfield, labels);
+	spans = span_evidence(this, table, bitfield, labels);
 
 	if (!spans)
 		return NULL;
@@ -1413,12 +1393,12 @@ sp_val *standard_structure_review_recommend(struct standard_structure_review *re
 		if (span_is(item, "word_source", "GEOMETRIC_ROW"))
 			geometric_word++;
 
-		sp_set_add(word_set, text_of(spv_get(item, "word")));
+		Set::add(word_set, text_of(spv_get(item, "word")));
 	}
 
 	trusted = standard_stated_range_ruler_is_trusted(labels,
 							 STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH);
-	words = sp_set_sorted(word_set);
+	words = word_set->sorted();
 
 	if (order == BIT_ORDER_UNKNOWN) {
 		spv_append(reasons, spv_str("the ruler is not one ascending or descending run"));
@@ -1457,7 +1437,7 @@ sp_val *standard_structure_review_recommend(struct standard_structure_review *re
 						   "inherit its bit numbers", n_labels)));
 		candidate = "RECOMMEND_FOLLOWUP";
 	} else if (spv_truthy(spv_get(table, "warnings"))) {
-		struct sp_strv *warnings = spv_to_strv(spv_get(table, "warnings"));
+		Strv *warnings = spv_to_strv(spv_get(table, "warnings"));
 
 		spv_append(reasons, spv_str(sp_fmt("geometry warnings: %s",
 						   sp_join(", ", warnings))));
@@ -1529,11 +1509,11 @@ static int by_word(const void *a, const void *b, void *ctx)
  * @return The link; NULL when none targets the cell.
  */
 
-static struct standard_normative_range_link *link_for(const struct sp_map *links,
+static StandardNormativeRangeLink *link_for(const Map *links,
 						      const sp_val *span)
 {
 	for (size_t i = 0; links && i < links->len; i++) {
-		struct standard_normative_range_link *link = static_cast<struct standard_normative_range_link*>(links->entries[i].value);
+		StandardNormativeRangeLink *link = static_cast<StandardNormativeRangeLink*>(links->entries[i].value);
 
 		if (sp_streq(link->target_cell_id, spv_as_str(spv_get(span, "cell_id"))))
 			return link;
@@ -1551,21 +1531,21 @@ static struct standard_normative_range_link *link_for(const struct sp_map *links
  * @return 0, or -1 with a pending error.
  */
 
-static int render_bitfield(struct standard_structure_review *review, const char *table_id,
+static int render_bitfield(StandardStructureReview *review, const char *table_id,
 			   FILE *out)
 {
 	sp_val *bitfield = spv_get(review->bitfields, table_id);
 	sp_val *advice, *bit_labels, *spans, *reasons;
-	struct sp_strv *labels = sp_strv_new(), *roles = sp_strv_new();
-	struct sp_map *groups_by_key = sp_map_new(), *links;
-	struct sp_vec *groups = sp_vec_new();
+	Strv *labels = Strv::create(), *roles = Strv::create();
+	Map *groups_by_key = Map::create(), *links;
+	Vec *groups = Vec::create();
 	sp_val *linked = spv_list();
 	char *ruler;
 
 	if (!bitfield)
 		return 0;
 
-	advice = standard_structure_review_recommend(review, table_id);
+	advice = review->recommend(table_id);
 
 	if (!advice)
 		return -1;
@@ -1573,7 +1553,7 @@ static int render_bitfield(struct standard_structure_review *review, const char 
 	bit_labels = spv_get(bitfield, "bit_labels");
 
 	for (size_t i = 0; i < spv_len(bit_labels); i++)
-		sp_strv_push(labels, text_of(spv_get(spv_at(bit_labels, (int64_t)i), "value")));
+		labels->push(text_of(spv_get(spv_at(bit_labels, (int64_t)i), "value")));
 
 	fprintf(out, "  bit order        : %s\n", text_of(spv_get(advice, "bit_order")));
 	ruler = sp_join(" ", labels);
@@ -1598,20 +1578,20 @@ static int render_bitfield(struct standard_structure_review *review, const char 
 	for (size_t i = 0; i < spv_len(spans); i++) {
 		sp_val *span = spv_at(spans, (int64_t)i);
 		char *key = spv_repr(spv_get(span, "word"));
-		struct word_group *group = static_cast<struct word_group*>(sp_map_get(groups_by_key, key));
+		struct word_group *group = static_cast<struct word_group*>(groups_by_key->get(key));
 
 		if (!group) {
 			group = SP_NEW(struct word_group);
 			group->word = spv_get(span, "word");
 			group->spans = spv_list();
-			sp_map_set(groups_by_key, key, group);
-			sp_vec_push(groups, group);
+			groups_by_key->set(key, group);
+			groups->push(group);
 		}
 
 		spv_append(group->spans, span);
 	}
 
-	sp_vec_sort(groups, by_word, NULL);
+	groups->sort(by_word, NULL);
 	fprintf(out, "  field candidates (%zu):\n", spv_len(spans));
 
 	for (size_t g = 0; g < groups->len; g++) {
@@ -1627,11 +1607,11 @@ static int render_bitfield(struct standard_structure_review *review, const char 
 		for (size_t i = 0; i < spv_len(group->spans); i++) {
 			sp_val *span = spv_at(group->spans, (int64_t)i);
 			sp_val *covered = spv_get(span, "covered");
-			struct sp_strv *values = sp_strv_new();
+			Strv *values = Strv::create();
 			const char *shown, *origin;
 
 			for (size_t j = 0; j < spv_len(covered); j++)
-				sp_strv_push(values, text_of(spv_at(covered, (int64_t)j)));
+				values->push(text_of(spv_at(covered, (int64_t)j)));
 
 			if (values->len > 3)
 				shown = sp_fmt("%s..%s", values->items[0],
@@ -1695,18 +1675,18 @@ static int render_bitfield(struct standard_structure_review *review, const char 
 		if (spv_truthy(spv_get(span, "prose")))
 			spv_append(linked, span);
 		else
-			sp_strv_push(roles, text_of(spv_get(span, "recommended_role")));
+			roles->push(text_of(spv_get(span, "recommended_role")));
 	}
 
 	fprintf(out, "  diagram field roles : %s\n", sp_join(",", roles));
-	links = standard_structure_review_normative_links(review, table_id);
+	links = review->normative_links(table_id);
 
 	if (spv_len(linked)) {
 		fputs("  normative links to accept or decline:\n", out);
 
 		for (size_t i = 0; i < spv_len(linked); i++) {
 			sp_val *item = spv_at(linked, (int64_t)i);
-			struct standard_normative_range_link *link = link_for(links, item);
+			StandardNormativeRangeLink *link = link_for(links, item);
 
 			fprintf(out, "    %s  %s -> word %s bits %s\n",
 				link ? link->link_fingerprint : "?",
@@ -1725,7 +1705,7 @@ static int render_bitfield(struct standard_structure_review *review, const char 
 
 	for (size_t i = 0; i < spv_len(linked); i++) {
 		sp_val *item = spv_at(linked, (int64_t)i);
-		struct standard_normative_range_link *link = link_for(links, item);
+		StandardNormativeRangeLink *link = link_for(links, item);
 
 		if (link)
 			fprintf(out, " \\\n        --accept-link %s%s", link->link_fingerprint,
@@ -1752,10 +1732,10 @@ static int render_bitfield(struct standard_structure_review *review, const char 
  * @return 0, or -1 with a pending error.
  */
 
-static int render(struct standard_structure_review *review, const char *table_id,
+static int render(StandardStructureReview *review, const char *table_id,
 		  int64_t offset, int64_t total, FILE *out)
 {
-	sp_val *table = standard_structure_review_table(review, table_id);
+	sp_val *table = review->table(table_id);
 	char *rule = sp_repeat("=", 74), *thin = sp_repeat("-", 74), *grid;
 	const char *start, *end, *pages;
 
@@ -1789,7 +1769,7 @@ static int render(struct standard_structure_review *review, const char *table_id
 
 	fprintf(out, "  human verdict     : %s\n", verdict_of(review, table_id));
 	fprintf(out, "%s\n", thin);
-	grid = standard_structure_review_grid_text(review, table_id);
+	grid = review->grid_text(table_id);
 
 	if (!grid)
 		return -1;
@@ -1807,14 +1787,14 @@ static int render(struct standard_structure_review *review, const char *table_id
  * @param out     Stream to write to.
  */
 
-static void write_summary(struct standard_structure_review *review, FILE *out)
+static void write_summary(StandardStructureReview *review, FILE *out)
 {
-	const struct sp_strv *blocking_verdicts = standard_structure_review_blocking_verdicts();
-	sp_val *counts = standard_structure_review_summary(review);
-	struct sp_strv *keys = sp_strv_of("TOTAL", STANDARD_STRUCTURE_REVIEW_UNREVIEWED, NULL);
+	const Strv *blocking_verdicts = StandardStructureReview::blocking_verdicts();
+	sp_val *counts = review->summary();
+	Strv *keys = Strv::of("TOTAL", STANDARD_STRUCTURE_REVIEW_UNREVIEWED, NULL);
 	int64_t blocking = 0;
 
-	sp_strv_extend(keys, standard_structure_review_human_verdicts());
+	keys->extend(StandardStructureReview::human_verdicts());
 	fputs("\nSTRUCTURE REVIEW SUMMARY\n", out);
 
 	for (size_t i = 0; i < keys->len; i++)
@@ -1864,7 +1844,6 @@ static char *read_line(FILE *in)
  * advice and the approval command; reads one key per line (verdict, skip,
  * clear, back, view as SVG, quit, help) and stops at end of input.
  *
- * @param review  The review.
  * @param ids     Table ids to walk.
  * @param in      Where keys are read; NULL for the standard input.
  * @param out     Where the review is rendered; NULL for the standard output.
@@ -1873,8 +1852,7 @@ static char *read_line(FILE *in)
  * @exception StandardStructureError when the review cannot be saved.
  */
 
-int64_t standard_structure_review_run_review(struct standard_structure_review *review,
-					     const struct sp_strv *ids, FILE *in, FILE *out)
+int64_t StandardStructureReview::run_review(const Strv *ids, FILE *in, FILE *out)
 {
 	int64_t offset, recorded = 0, total = (int64_t)ids->len;
 
@@ -1887,15 +1865,15 @@ int64_t standard_structure_review_run_review(struct standard_structure_review *r
 		return 0;
 	}
 
-	write_summary(review, out);
-	fprintf(out, "\nReviewing as %s. Press ? for help.\n", review->reviewer);
-	offset = standard_structure_review_resume_at(review, ids);
+	write_summary(this, out);
+	fprintf(out, "\nReviewing as %s. Press ? for help.\n", this->reviewer);
+	offset = this->resume_at(ids);
 
 	while (offset >= 0 && offset < total) {
 		const char *table_id = ids->items[offset], *verdict = NULL;
 		char *line, *key;
 
-		if (render(review, table_id, offset, total, out) < 0)
+		if (render(this, table_id, offset, total, out) < 0)
 			return -1;
 
 		fputs("  [p]ass [w]arning [f]ail [n]eeds-followup [s]kip [b]ack [v]iew [q]uit ? > ",
@@ -1914,15 +1892,15 @@ int64_t standard_structure_review_run_review(struct standard_structure_review *r
 		}
 
 		if (verdict) {
-			if (standard_structure_review_record(review, table_id, verdict, NULL) < 0)
+			if (this->record(table_id, verdict, NULL) < 0)
 				return -1;
 
 			recorded++;
 			offset++;
 		} else if (sp_streq(key, "u")) {
-			standard_structure_review_clear(review, table_id);
+			this->clear(table_id);
 		} else if (sp_streq(key, "v")) {
-			const char *path = standard_structure_review_svg(review, table_id);
+			const char *path = this->svg(table_id);
 
 			if (!path)
 				return -1;
@@ -1941,11 +1919,11 @@ int64_t standard_structure_review_run_review(struct standard_structure_review *r
 		}
 	}
 
-	if (!standard_structure_review_save(review))
+	if (!this->save())
 		return -1;
 
-	write_summary(review, out);
-	fprintf(out, "\nSaved to %s\n", review->path);
+	write_summary(this, out);
+	fprintf(out, "\nSaved to %s\n", this->path);
 
 	return recorded;
 }
@@ -1964,53 +1942,53 @@ int64_t standard_structure_review_run_review(struct standard_structure_review *r
  *         arguments are wrong.
  */
 
-int standard_structure_review_main_io(const struct sp_strv *argv, FILE *in, FILE *out)
+int StandardStructureReview::main_io(const Strv *argv, FILE *in, FILE *out)
 {
 	struct sp_args_parser_opt popt = {
 		.prog = "standard_structure_review",
 		.description = "Operator-only review of derived table geometry.",
 	};
-	struct sp_args *parser = sp_args_new(&popt);
+	Args *parser = Args::create(&popt);
 	struct standard_structure_review_selection_opts selection = { 0 };
-	struct standard_structure_review *review = NULL;
-	struct standard_store *store;
-	struct sp_strv *ids;
+	StandardStructureReview *review = NULL;
+	StandardStore *store;
+	Strv *ids;
 	const char *root;
 	sp_val *options;
 
-	sp_args_add(parser, "--standard", SP_TEMP(struct sp_args_opt, { .required = true }));
-	sp_args_add(parser, "--revision", SP_TEMP(struct sp_args_opt, { .required = true }));
-	sp_args_add(parser, "--root", NULL);
-	sp_args_add(parser, "--reviewer", NULL);
-	sp_args_add(parser, "--only-unreviewed", SP_TEMP(struct sp_args_opt, {
+	parser->add("--standard", SP_TEMP(struct sp_args_opt, { .required = true }));
+	parser->add("--revision", SP_TEMP(struct sp_args_opt, { .required = true }));
+	parser->add("--root", NULL);
+	parser->add("--reviewer", NULL);
+	parser->add("--only-unreviewed", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--sample", SP_TEMP(struct sp_args_opt, {
+	parser->add("--sample", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "review a stratified spread rather than every table" }));
-	sp_args_add(parser, "--bitfields", SP_TEMP(struct sp_args_opt, {
+	parser->add("--bitfields", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "review only candidates with bit-label geometry" }));
-	sp_args_add(parser, "--only-provenance-sufficient", SP_TEMP(struct sp_args_opt, {
+	parser->add("--only-provenance-sufficient", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--page", SP_TEMP(struct sp_args_opt, { .type = &sp_args_type_int }));
-	sp_args_add(parser, "--summary", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	options = sp_args_parse(parser, argv);
+	parser->add("--page", SP_TEMP(struct sp_args_opt, { .type = &sp_args_type_int }));
+	parser->add("--summary", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
+	options = parser->parse(argv);
 
 	if (!options)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	out = out ? out : stdout;
-	root = sp_args_get_str(options, "root");
+	root = Args::get_str(options, "root");
 
 	if (sp_empty(root))
 		root = state_paths_standards_root();
 
-	store = standard_store_new(root);
+	store = StandardStore::create(root);
 
 	if (store)
-		review = standard_structure_review_new(store, sp_args_get_str(options, "standard"),
-						       sp_args_get_str(options, "revision"),
-						       sp_args_get_str(options, "reviewer"));
+		review = StandardStructureReview::create(store, Args::get_str(options, "standard"),
+						       Args::get_str(options, "revision"),
+						       Args::get_str(options, "reviewer"));
 
 	if (!review) {
 		if (sp_err_is(&StandardStructureError) || sp_err_is(&StandardStoreError) ||
@@ -2027,21 +2005,21 @@ int standard_structure_review_main_io(const struct sp_strv *argv, FILE *in, FILE
 		return 1;
 	}
 
-	if (spv_truthy(sp_args_get(options, "summary"))) {
+	if (spv_truthy(Args::get(options, "summary"))) {
 		write_summary(review, out);
 
 		return 0;
 	}
 
-	selection.only_unreviewed = spv_truthy(sp_args_get(options, "only_unreviewed"));
-	selection.sample = spv_truthy(sp_args_get(options, "sample"));
-	selection.bitfields = spv_truthy(sp_args_get(options, "bitfields"));
+	selection.only_unreviewed = spv_truthy(Args::get(options, "only_unreviewed"));
+	selection.sample = spv_truthy(Args::get(options, "sample"));
+	selection.bitfields = spv_truthy(Args::get(options, "bitfields"));
 	selection.provenance_sufficient =
-		spv_truthy(sp_args_get(options, "only_provenance_sufficient"));
-	selection.page = sp_args_get(options, "page");
+		spv_truthy(Args::get(options, "only_provenance_sufficient"));
+	selection.page = Args::get(options, "page");
 	ids = standard_structure_review_selection(review, &selection);
 
-	if (!ids || standard_structure_review_run_review(review, ids, in, out) < 0) {
+	if (!ids || review->run_review(ids, in, out) < 0) {
 		fprintf(stderr, "%s\n", sp_err_format());
 		sp_err_clear();
 
@@ -2056,12 +2034,12 @@ int standard_structure_review_main_io(const struct sp_strv *argv, FILE *in, FILE
  *
  * @param argc  Number of arguments, program name included.
  * @param argv  The arguments.
- * @return The exit code of standard_structure_review_main_io().
+ * @return The exit code of StandardStructureReview::main_io().
  */
 
-int standard_structure_review_main(int argc, char **argv)
+int StandardStructureReview::main(int argc, char **argv)
 {
-	return standard_structure_review_main_io(sp_strv_from_argv(argc - 1, argv + 1), NULL,
+	return StandardStructureReview::main_io(Strv::from_argv(argc - 1, argv + 1), NULL,
 						 NULL);
 }
 

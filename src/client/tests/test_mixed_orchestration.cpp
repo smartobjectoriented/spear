@@ -25,10 +25,10 @@
  * @return The constraint.
  */
 
-static struct constraint *constraint_of(const char *id, const char *provision,
+static Constraint *constraint_of(const char *id, const char *provision,
 					const char *modality, const char *requirement)
 {
-	struct constraint *item = constraint_new();
+	Constraint *item = Constraint::create();
 
 	item->constraint_id = id;
 	item->provision = provision;
@@ -47,12 +47,12 @@ static struct constraint *constraint_of(const char *id, const char *provision,
 
 static void test_render(void)
 {
-	struct normative_constraint_set *packet = normative_constraint_set_new();
-	struct mixed_record *record = mixed_record_new();
-	struct standard_binding binding = { 0 };
-	struct constraint_status *status = constraint_status_new();
-	struct constraint *first = constraint_of("C1", "Rule 1.2-3", "SHALL", "It shall be 3.");
-	struct constraint *second = constraint_of("C2", "Rule 1.2-4", "MAY", "It may be.");
+	NormativeConstraintSet *packet = NormativeConstraintSet::create();
+	MixedRecord *record = MixedRecord::create();
+	StandardBinding binding = { 0 };
+	ConstraintStatus *status = ConstraintStatus::create();
+	Constraint *first = constraint_of("C1", "Rule 1.2-3", "SHALL", "It shall be 3.");
+	Constraint *second = constraint_of("C2", "Rule 1.2-4", "MAY", "It may be.");
 
 	first->condition = "when x is set";
 	second->origin = "CLOSURE";
@@ -63,8 +63,8 @@ static void test_render(void)
 	packet->revision = "1.0";
 	packet->objective = "obj";
 	packet->coverage_reason = "partial";
-	sp_vec_push(packet->constraints, first);
-	sp_vec_push(packet->constraints, second);
+	packet->constraints->push(first);
+	packet->constraints->push(second);
 	status->constraint_id = "C1";
 	status->status = "VIOLATED";
 	status->reason = "it is 4";
@@ -74,7 +74,7 @@ static void test_render(void)
 		spv_list_of(3, spv_str("b.c"), spv_int(4), spv_str("y")),
 		spv_list_of(3, spv_str("c.c"), spv_int(5), spv_str("z")));
 	record->packet = packet;
-	sp_vec_push(record->statuses, status);
+	record->statuses->push(status);
 	record->implementation = "VERIFIED";
 	record->normative = normative_constraints_normative_status(packet, record->statuses);
 	record->verdict = "V";
@@ -83,7 +83,7 @@ static void test_render(void)
 	binding.revision = "1.0";
 
 	SP_EXPECT_STR(record->normative, "NOT_DEMONSTRATED");
-	SP_EXPECT_STR(mixed_orchestrator_render(record, &binding, "Done."),
+	SP_EXPECT_STR(MixedOrchestrator::render(record, &binding, "Done."),
 		      "**MIXED VERDICT: V** — EX 1.0, constraint set set1 (2 constraint(s); "
 		      "compliance is judged against these only).\nCoverage: INCOMPLETE — 1 cited, 1 "
 		      "added by the document's structure, 0 excluded as not applicable (partial).\n"
@@ -101,10 +101,10 @@ static void test_render(void)
 
 static void test_prepass_outcome(void)
 {
-	struct agent_context *context = SP_NEW(struct agent_context);
-	struct agent_result *result = SP_NEW(struct agent_result);
-	struct normative_constraint_set *packet = normative_constraint_set_new();
-	struct standard_answer_policy *policy = SP_NEW(struct standard_answer_policy);
+	AgentContext *context = SP_NEW(AgentContext);
+	AgentResult *result = SP_NEW(AgentResult);
+	NormativeConstraintSet *packet = NormativeConstraintSet::create();
+	StandardAnswerPolicy *policy = SP_NEW(StandardAnswerPolicy);
 	const char *why;
 
 	result->final_response = "Rule 1-1 says so.";
@@ -125,7 +125,7 @@ static void test_prepass_outcome(void)
 		      "FAILED");
 	SP_EXPECT_STR(why, "the normative pass did not complete: it ended model_failure");
 
-	context->finalization = finalization_new();
+	context->finalization = Finalization::create();
 	context->finalization->state = AGENT_FINALIZATION_FAILED;
 	context->finalization->reason = "no answer";
 	SP_EXPECT_STR(mixed_orchestration_prepass_outcome(context, result, packet, &why),
@@ -147,7 +147,7 @@ static void run_in(const char *dir, const char *shell)
 	opts.cwd = dir;
 	opts.shell = true;
 	opts.capture_output = true;
-	sp_proc_run(sp_strv_of(shell, NULL), &opts);
+	sp_proc_run(Strv::of(shell, NULL), &opts);
 }
 
 /**
@@ -157,17 +157,17 @@ static void run_in(const char *dir, const char *shell)
 static void test_final_files(void)
 {
 	const char *root = sp_fs_mkdtemp("mixed", "", NULL);
-	struct sp_map *files;
+	Map *files;
 
 	run_in(root, "git init -q . && git config user.email t@t && git config user.name t && "
 		     "printf 'int a = 1;\\n' > a.c && printf 'x\\n' > same.c && git add . && "
 		     "git commit -qm init && printf 'int a = 2;\\n' > a.c && printf 'Y = 3\\n' > b.txt"
 		     " && mkdir node_modules && printf 'zz' > node_modules/x.js");
 	files = mixed_orchestration_final_files(root);
-	SP_EXPECT_STR(sp_join("|", sp_map_keys(files)), "a.c|b.txt");
-	SP_EXPECT_STR(sp_map_get(files, "a.c"), "int a = 2;\n");
+	SP_EXPECT_STR(sp_join("|", Map::keys(files)), "a.c|b.txt");
+	SP_EXPECT_STR(files->get("a.c"), "int a = 2;\n");
 	run_in(root, "rm -rf .git a.c b.txt same.c node_modules");
-	SP_EXPECT_INT(sp_map_len(mixed_orchestration_final_files(root)), 0);
+	SP_EXPECT_INT(Map::get_len(mixed_orchestration_final_files(root)), 0);
 }
 
 /**

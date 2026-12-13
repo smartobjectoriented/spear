@@ -20,21 +20,12 @@
 
 #define SEPARATOR "(?:\\.\\.|\\u2026|[-\\u2010\\u2011\\u2012\\u2013\\u2014:])"
 
-/** @brief One recognised range syntax. */
-
-struct syntax {
-	enum syntax_kind kind;
-	const char *pattern;
-	int flags;
-	bool keyword;	/**< The form names "bit" itself. */
-};
-
 /*
  * Ordered: a form that names "bit" carries its own evidence, so it is tried
  * first and is recognised even inside another form's brackets.
  */
 
-static const struct syntax syntax_table[] = {
+static const Syntax syntax_table[] = {
 	{ SYNTAX_KIND_BITS_THROUGH,
 	  "\\bbits?\\s+(\\d{1,2})\\s+(?:through|thru|to)\\s+(\\d{1,2})\\b", SP_RE_I, true },
 	{ SYNTAX_KIND_BITS_DASH,
@@ -107,7 +98,7 @@ static const struct syntax syntax_table[] = {
  * @return The enumerator's name without its prefix, e.g. "PAREN_DASH".
  */
 
-const char *syntax_kind_str(enum syntax_kind kind)
+const char *Syntax::kind_str(enum syntax_kind kind)
 {
 	switch (kind) {
 	case SYNTAX_KIND_PAREN_DASH:
@@ -337,8 +328,8 @@ static bool ints_contain(const int64_t *items, size_t n, int64_t value)
 
 bool standard_stated_range_is_document_reference(const char *before)
 {
-	return sp_re_search_p(DOCUMENT_REFERENCE, SP_RE_I, before) != NULL ||
-	       sp_re_match_p(BARE_REFERENCE, SP_RE_I, before) != NULL;
+	return Re::search_p(DOCUMENT_REFERENCE, SP_RE_I, before) != NULL ||
+	       Re::match_p(BARE_REFERENCE, SP_RE_I, before) != NULL;
 }
 
 /**
@@ -352,7 +343,7 @@ bool standard_stated_range_reads_as_prose(const char *text)
 {
 	const char *stripped = sp_strip(text);
 
-	return sp_re_search_p(SENTENCE, 0, stripped) != NULL ||
+	return Re::search_p(SENTENCE, 0, stripped) != NULL ||
 	       sp_cplen(stripped) > MAX_LABEL_CHARS;
 }
 
@@ -365,7 +356,7 @@ bool standard_stated_range_reads_as_prose(const char *text)
 
 bool standard_stated_range_mentions_bits(const char *text)
 {
-	return sp_re_search_p(BIT_TERMINOLOGY, SP_RE_I, text) != NULL;
+	return Re::search_p(BIT_TERMINOLOGY, SP_RE_I, text) != NULL;
 }
 
 /**
@@ -377,7 +368,7 @@ bool standard_stated_range_mentions_bits(const char *text)
 
 bool standard_stated_range_is_count_descriptor(const char *text)
 {
-	return sp_re_search_p(COUNT_DESCRIPTOR, SP_RE_I, text) != NULL;
+	return Re::search_p(COUNT_DESCRIPTOR, SP_RE_I, text) != NULL;
 }
 
 /**
@@ -420,9 +411,9 @@ bool standard_stated_range_ruler_is_trusted(const sp_val *labels, int64_t word_w
  * @return A context with no region, no ruler, no terminology and the default word width.
  */
 
-struct range_context *range_context_new(void)
+RangeContext *RangeContext::create()
 {
-	struct range_context *self = SP_NEW(struct range_context);
+	RangeContext *self = SP_NEW(RangeContext);
 
 	self->ruler_labels = spv_list();
 	self->word_width = STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH;
@@ -433,15 +424,14 @@ struct range_context *range_context_new(void)
 /**
  * @brief Whether anything in the context says bits are being discussed.
  *
- * @param self  Context.
  * @return true when a region, a ruler or bit terminology is present.
  */
 
-bool range_context_bitfield_like(const struct range_context *self)
+bool RangeContext::bitfield_like() const
 {
-	return self->in_bitfield_region ||
-	       (spv_is_list(self->ruler_labels) && spv_len(self->ruler_labels) > 0) ||
-	       self->bit_terminology;
+	return this->in_bitfield_region ||
+	       (spv_is_list(this->ruler_labels) && spv_len(this->ruler_labels) > 0) ||
+	       this->bit_terminology;
 }
 
 /**
@@ -450,11 +440,11 @@ bool range_context_bitfield_like(const struct range_context *self)
  * @return A zeroed range with an empty warning list.
  */
 
-struct parsed_bit_range *parsed_bit_range_new(void)
+ParsedBitRange *ParsedBitRange::create()
 {
-	struct parsed_bit_range *self = SP_NEW(struct parsed_bit_range);
+	ParsedBitRange *self = SP_NEW(ParsedBitRange);
 
-	self->warnings = sp_strv_new();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -462,25 +452,24 @@ struct parsed_bit_range *parsed_bit_range_new(void)
 /**
  * @brief Serializes a parsed range.
  *
- * @param self  Parsed range.
  * @return A dict with one key per field, enums as their names, warnings as a list.
  */
 
-sp_val *parsed_bit_range_to_val(const struct parsed_bit_range *self)
+sp_val *ParsedBitRange::to_val() const
 {
 	sp_val *value = spv_dict();
 
-	spv_set_str(value, "range_text", self->range_text);
-	spv_set_int(value, "high_bit", self->high_bit);
-	spv_set_int(value, "low_bit", self->low_bit);
-	spv_set_int(value, "width", self->width);
-	spv_set_str(value, "syntax_kind", syntax_kind_str(self->syntax_kind));
-	spv_set_str(value, "stated_order", stated_order_str(self->stated_order));
-	spv_set_str(value, "domain", range_domain_str(self->domain));
-	spv_set_str(value, "status", range_status_str(self->status));
-	spv_set_int(value, "start", self->start);
-	spv_set_int(value, "end", self->end);
-	spv_set(value, "warnings", spv_from_strv(self->warnings));
+	spv_set_str(value, "range_text", this->range_text);
+	spv_set_int(value, "high_bit", this->high_bit);
+	spv_set_int(value, "low_bit", this->low_bit);
+	spv_set_int(value, "width", this->width);
+	spv_set_str(value, "syntax_kind", Syntax::kind_str(this->syntax_kind));
+	spv_set_str(value, "stated_order", stated_order_str(this->stated_order));
+	spv_set_str(value, "domain", range_domain_str(this->domain));
+	spv_set_str(value, "status", range_status_str(this->status));
+	spv_set_int(value, "start", this->start);
+	spv_set_int(value, "end", this->end);
+	spv_set(value, "warnings", spv_from_strv(this->warnings));
 
 	return value;
 }
@@ -489,7 +478,7 @@ sp_val *parsed_bit_range_to_val(const struct parsed_bit_range *self)
 
 struct found_token {
 	enum syntax_kind kind;
-	struct sp_match *match;
+	Match *match;
 };
 
 /**
@@ -503,8 +492,8 @@ struct found_token {
 
 static int token_cmp(const void *a, const void *b, void *ctx)
 {
-	ssize_t left = sp_match_start(((const struct found_token *)a)->match, 0);
-	ssize_t right = sp_match_start(((const struct found_token *)b)->match, 0);
+	ssize_t left = Match::start(((const struct found_token *)a)->match, 0);
+	ssize_t right = Match::start(((const struct found_token *)b)->match, 0);
 
 	return (left > right) - (left < right);
 }
@@ -516,26 +505,26 @@ static int token_cmp(const void *a, const void *b, void *ctx)
  * @return Vector of struct found_token *.
  */
 
-static struct sp_vec *matches(const char *text)
+static Vec *matches(const char *text)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t s, i, k;
 
 	for (s = 0; s < SP_ARRAY_LEN(syntax_table); s++) {
-		struct sp_vec *all = sp_re_finditer_p(syntax_table[s].pattern,
+		Vec *all = Re::finditer_p(syntax_table[s].pattern,
 						      syntax_table[s].flags, text);
 
 		for (i = 0; all && i < all->len; i++) {
-			struct sp_match *match = static_cast<struct sp_match*>(all->items[i]);
+			Match *match = static_cast<Match*>(all->items[i]);
 			struct found_token *token;
 			bool overlaps = false;
 
 			for (k = 0; k < found->len && !overlaps; k++) {
-				struct sp_match *taken =
+				Match *taken =
 					SP_VEC_AT(struct found_token, found, k)->match;
 
-				overlaps = sp_match_start(match, 0) < sp_match_end(taken, 0) &&
-					   sp_match_start(taken, 0) < sp_match_end(match, 0);
+				overlaps = Match::start(match, 0) < Match::end(taken, 0) &&
+					   Match::start(taken, 0) < Match::end(match, 0);
 			}
 
 			if (overlaps)
@@ -544,11 +533,11 @@ static struct sp_vec *matches(const char *text)
 			token = SP_NEW(struct found_token);
 			token->kind = syntax_table[s].kind;
 			token->match = match;
-			sp_vec_push(found, token);
+			found->push(token);
 		}
 	}
 
-	sp_vec_sort(found, token_cmp, NULL);
+	found->sort(token_cmp, NULL);
 
 	return found;
 }
@@ -574,21 +563,21 @@ static int64_t cp_offset(const char *text, ssize_t offset)
  *
  * @param text     Text to parse.
  * @param context  Surroundings of the text; NULL for a context that vouches for nothing.
- * @return Vector of struct parsed_bit_range *.
+ * @return Vector of ParsedBitRange *.
  */
 
-struct sp_vec *standard_stated_range_parse_stated_ranges(const char *text,
-		const struct range_context *context)
+Vec *standard_stated_range_parse_stated_ranges(const char *text,
+		const RangeContext *context)
 {
-	struct sp_vec *results = sp_vec_new();
-	struct range_context local;
-	struct sp_vec *found;
+	Vec *results = Vec::create();
+	RangeContext local;
+	Vec *found;
 	size_t i, g;
 
 	if (!text)
 		text = "";
 
-	local = context ? *context : *range_context_new();
+	local = context ? *context : *RangeContext::create();
 
 	if (!local.bit_terminology && standard_stated_range_mentions_bits(text))
 		local.bit_terminology = true;
@@ -597,13 +586,13 @@ struct sp_vec *standard_stated_range_parse_stated_ranges(const char *text,
 
 	for (i = 0; i < found->len; i++) {
 		struct found_token *token = static_cast<struct found_token*>(found->items[i]);
-		struct sp_match *match = token->match;
+		Match *match = token->match;
 		enum syntax_kind kind = token->kind;
-		struct sp_strv *groups = sp_match_groups(match);
-		struct sp_strv *warnings = sp_strv_new();
-		struct parsed_bit_range *parsed;
-		ssize_t start = sp_match_start(match, 0);
-		ssize_t end = sp_match_end(match, 0);
+		Strv *groups = Match::groups(match);
+		Strv *warnings = Strv::create();
+		ParsedBitRange *parsed;
+		ssize_t start = Match::start(match, 0);
+		ssize_t end = Match::end(match, 0);
 		int64_t numbers[2] = { 0, 0 };
 		size_t count = 0, w;
 		int64_t high, low;
@@ -626,23 +615,23 @@ struct sp_vec *standard_stated_range_parse_stated_ranges(const char *text,
 						   RANGE_DOMAIN_EXCEEDS_WORD_WIDTH;
 
 		if (standard_stated_range_is_document_reference(sp_strndup(text, (size_t)start)))
-			sp_strv_push(warnings, STANDARD_STATED_RANGE_DISQUALIFYING_CONTEXT);
+			warnings->push(STANDARD_STATED_RANGE_DISQUALIFYING_CONTEXT);
 
-		if (sp_re_match_p(UNIT_SUFFIX, 0, text + end))
-			sp_strv_push(warnings, STANDARD_STATED_RANGE_UNIT_FOLLOWS_RANGE);
+		if (Re::match_p(UNIT_SUFFIX, 0, text + end))
+			warnings->push(STANDARD_STATED_RANGE_UNIT_FOLLOWS_RANGE);
 
-		if (standard_stated_range_is_count_descriptor(sp_match_group(match, 0)))
-			sp_strv_push(warnings, STANDARD_STATED_RANGE_COUNT_DESCRIPTOR);
+		if (standard_stated_range_is_count_descriptor(Match::group(match, 0)))
+			warnings->push(STANDARD_STATED_RANGE_COUNT_DESCRIPTOR);
 
 		if (standard_stated_range_reads_as_prose(text))
-			sp_strv_push(warnings, STANDARD_STATED_RANGE_PROSE_CONTEXT);
+			warnings->push(STANDARD_STATED_RANGE_PROSE_CONTEXT);
 
 		if (high > STANDARD_STATED_RANGE_MAX_BIT)
-			sp_strv_push(warnings, STANDARD_STATED_RANGE_RANGE_OUT_OF_BOUNDS);
+			warnings->push(STANDARD_STATED_RANGE_RANGE_OUT_OF_BOUNDS);
 
 		if (!self_evidencing(kind)) {
-			if (!range_context_bitfield_like(&local)) {
-				sp_strv_push(warnings, STANDARD_STATED_RANGE_NO_BITFIELD_CONTEXT);
+			if (!local.bitfield_like()) {
+				warnings->push(STANDARD_STATED_RANGE_NO_BITFIELD_CONTEXT);
 			} else if (order == STATED_ORDER_LOW_FIRST && !strong_syntax(kind)) {
 				/*
 				 * Written low first with nothing naming bits, a pair
@@ -650,21 +639,21 @@ struct sp_vec *standard_stated_range_parse_stated_ranges(const char *text,
 				 * as a bit range. Refuse it.
 				 */
 
-				sp_strv_push(warnings,
+				warnings->push(
 					     STANDARD_STATED_RANGE_AMBIGUOUS_ASCENDING_RANGE);
 			}
 		}
 
 		if (domain == RANGE_DOMAIN_EXCEEDS_WORD_WIDTH)
-			sp_strv_push(warnings, STANDARD_STATED_RANGE_RANGE_EXCEEDS_WORD_WIDTH);
+			warnings->push(STANDARD_STATED_RANGE_RANGE_EXCEEDS_WORD_WIDTH);
 
 		for (w = 0; w < warnings->len; w++)
 			if (!sp_streq(warnings->items[w],
 				      STANDARD_STATED_RANGE_RANGE_EXCEEDS_WORD_WIDTH))
 				blocking = true;
 
-		parsed = parsed_bit_range_new();
-		parsed->range_text = sp_strdup(sp_match_group(match, 0));
+		parsed = ParsedBitRange::create();
+		parsed->range_text = sp_strdup(Match::group(match, 0));
 		parsed->high_bit = high;
 		parsed->low_bit = low;
 		parsed->width = high - low + 1;
@@ -675,7 +664,7 @@ struct sp_vec *standard_stated_range_parse_stated_ranges(const char *text,
 		parsed->start = cp_offset(text, start);
 		parsed->end = cp_offset(text, end);
 		parsed->warnings = warnings;
-		sp_vec_push(results, parsed);
+		results->push(parsed);
 	}
 
 	return results;
@@ -686,19 +675,19 @@ struct sp_vec *standard_stated_range_parse_stated_ranges(const char *text,
  *
  * @param text     Text to parse.
  * @param context  Surroundings of the text; NULL for a context that vouches for nothing.
- * @return Vector of struct parsed_bit_range *, all with status ACCEPTED.
+ * @return Vector of ParsedBitRange *, all with status ACCEPTED.
  */
 
-struct sp_vec *standard_stated_range_accepted_ranges(const char *text,
-		const struct range_context *context)
+Vec *standard_stated_range_accepted_ranges(const char *text,
+		const RangeContext *context)
 {
-	struct sp_vec *all = standard_stated_range_parse_stated_ranges(text, context);
-	struct sp_vec *accepted = sp_vec_new();
+	Vec *all = standard_stated_range_parse_stated_ranges(text, context);
+	Vec *accepted = Vec::create();
 	size_t i;
 
 	for (i = 0; i < all->len; i++)
-		if (SP_VEC_AT(struct parsed_bit_range, all, i)->status == RANGE_STATUS_ACCEPTED)
-			sp_vec_push(accepted, all->items[i]);
+		if (SP_VEC_AT(ParsedBitRange, all, i)->status == RANGE_STATUS_ACCEPTED)
+			accepted->push(all->items[i]);
 
 	return accepted;
 }
@@ -712,15 +701,15 @@ struct sp_vec *standard_stated_range_accepted_ranges(const char *text,
  */
 
 char *standard_stated_range_display_label(const char *text,
-		const struct parsed_bit_range *parsed)
+		const ParsedBitRange *parsed)
 {
 	char *stripped, *label;
 
 	stripped = sp_cat(sp_cpslice(text, 0, parsed->start), " ",
 			  sp_cpslice(text, parsed->end, SP_END), NULL);
-	stripped = sp_strip(sp_re_sub_p("\\s+", 0, " ", stripped, 0));
-	stripped = sp_re_sub_p("\\s+([,;:.])", 0, "\\1", stripped, 0);
-	label = sp_strip(sp_re_sub_p("[\\s,;:\\-\\u2013]+$", 0, "", stripped, 0));
+	stripped = sp_strip(Re::sub_p("\\s+", 0, " ", stripped, 0));
+	stripped = Re::sub_p("\\s+([,;:.])", 0, "\\1", stripped, 0);
+	label = sp_strip(Re::sub_p("[\\s,;:\\-\\u2013]+$", 0, "", stripped, 0));
 
 	return sp_empty(label) ? sp_strip(text) : label;
 }
@@ -735,7 +724,7 @@ char *standard_stated_range_display_label(const char *text,
  */
 
 enum ruler_agreement standard_stated_range_agreement_with_ruler(
-		const struct parsed_bit_range *parsed, const sp_val *labels,
+		const ParsedBitRange *parsed, const sp_val *labels,
 		int64_t word_width)
 {
 	size_t n;
@@ -765,7 +754,7 @@ enum ruler_agreement standard_stated_range_agreement_with_ruler(
  */
 
 enum geometry_agreement standard_stated_range_agreement_with_geometry(
-		const struct parsed_bit_range *parsed, const sp_val *covered_labels,
+		const ParsedBitRange *parsed, const sp_val *covered_labels,
 		bool ruler_trusted)
 {
 	size_t n, i;
@@ -800,12 +789,12 @@ enum geometry_agreement standard_stated_range_agreement_with_geometry(
  * @return A zeroed range with empty source and warning lists.
  */
 
-struct standard_stated_bit_range *standard_stated_bit_range_new(void)
+StandardStatedBitRange *StandardStatedBitRange::create()
 {
-	struct standard_stated_bit_range *self = SP_NEW(struct standard_stated_bit_range);
+	StandardStatedBitRange *self = SP_NEW(StandardStatedBitRange);
 
-	self->supporting_source_ids = sp_strv_new();
-	self->warnings = sp_strv_new();
+	self->supporting_source_ids = Strv::create();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -813,15 +802,14 @@ struct standard_stated_bit_range *standard_stated_bit_range_new(void)
 /**
  * @brief Whether the range itself can state a word-local position.
  *
- * @param self  Stated range.
  * @return true when accepted, word-local and not outside the ruler.
  */
 
-bool standard_stated_bit_range_positional(const struct standard_stated_bit_range *self)
+bool StandardStatedBitRange::positional() const
 {
-	return self->status == RANGE_STATUS_ACCEPTED &&
-	       self->domain == RANGE_DOMAIN_WORD_LOCAL &&
-	       self->ruler_agreement != RULER_AGREEMENT_OUTSIDE_RULER;
+	return this->status == RANGE_STATUS_ACCEPTED &&
+	       this->domain == RANGE_DOMAIN_WORD_LOCAL &&
+	       this->ruler_agreement != RULER_AGREEMENT_OUTSIDE_RULER;
 }
 
 /**
@@ -829,45 +817,43 @@ bool standard_stated_bit_range_positional(const struct standard_stated_bit_range
  *
  * Promotion needs both; showing a reviewer does not.
  *
- * @param self  Stated range.
  * @return true when positional with at least one supporting source.
  */
 
-bool standard_stated_bit_range_promotable(const struct standard_stated_bit_range *self)
+bool StandardStatedBitRange::promotable() const
 {
-	return standard_stated_bit_range_positional(self) &&
-	       self->supporting_source_ids && self->supporting_source_ids->len > 0;
+	return this->positional() &&
+	       this->supporting_source_ids && this->supporting_source_ids->len > 0;
 }
 
 /**
  * @brief Serializes a stated range.
  *
- * @param self  Stated range.
  * @return A dict with one key per field, enums as their names, lists as lists.
  */
 
-sp_val *standard_stated_bit_range_to_val(const struct standard_stated_bit_range *self)
+sp_val *StandardStatedBitRange::to_val() const
 {
 	sp_val *value = spv_dict();
 
-	spv_set_str(value, "raw_source_cell_id", self->raw_source_cell_id);
-	spv_set(value, "supporting_source_ids", spv_from_strv(self->supporting_source_ids));
-	spv_set_str(value, "provenance_grade", self->provenance_grade);
-	spv_set_str(value, "normative_label", self->normative_label);
-	spv_set_str(value, "display_label", self->display_label);
-	spv_set_str(value, "range_text", self->range_text);
-	spv_set_int(value, "high_bit", self->high_bit);
-	spv_set_int(value, "low_bit", self->low_bit);
-	spv_set_int(value, "width", self->width);
-	spv_set_str(value, "syntax_kind", syntax_kind_str(self->syntax_kind));
-	spv_set_str(value, "stated_order", stated_order_str(self->stated_order));
-	spv_set_str(value, "domain", range_domain_str(self->domain));
-	spv_set_str(value, "ruler_agreement", ruler_agreement_str(self->ruler_agreement));
+	spv_set_str(value, "raw_source_cell_id", this->raw_source_cell_id);
+	spv_set(value, "supporting_source_ids", spv_from_strv(this->supporting_source_ids));
+	spv_set_str(value, "provenance_grade", this->provenance_grade);
+	spv_set_str(value, "normative_label", this->normative_label);
+	spv_set_str(value, "display_label", this->display_label);
+	spv_set_str(value, "range_text", this->range_text);
+	spv_set_int(value, "high_bit", this->high_bit);
+	spv_set_int(value, "low_bit", this->low_bit);
+	spv_set_int(value, "width", this->width);
+	spv_set_str(value, "syntax_kind", Syntax::kind_str(this->syntax_kind));
+	spv_set_str(value, "stated_order", stated_order_str(this->stated_order));
+	spv_set_str(value, "domain", range_domain_str(this->domain));
+	spv_set_str(value, "ruler_agreement", ruler_agreement_str(this->ruler_agreement));
 	spv_set_str(value, "geometry_agreement",
-		    geometry_agreement_str(self->geometry_agreement));
-	spv_set_bool(value, "geometry_conflict", self->geometry_conflict);
-	spv_set_str(value, "status", range_status_str(self->status));
-	spv_set(value, "warnings", spv_from_strv(self->warnings));
+		    geometry_agreement_str(this->geometry_agreement));
+	spv_set_bool(value, "geometry_conflict", this->geometry_conflict);
+	spv_set_str(value, "status", range_status_str(this->status));
+	spv_set(value, "warnings", spv_from_strv(this->warnings));
 
 	return value;
 }
@@ -881,28 +867,28 @@ sp_val *standard_stated_bit_range_to_val(const struct standard_stated_bit_range 
  * @param provenance      Provenance grade of the cell.
  * @param context         Surroundings of the cell; NULL for a context that vouches for nothing.
  * @param covered_labels  List of int: ruler labels the cell's box covers. NULL reads as empty.
- * @return Vector of struct standard_stated_bit_range *, in reading order.
+ * @return Vector of StandardStatedBitRange *, in reading order.
  */
 
-struct sp_vec *standard_stated_range_stated_ranges_for_cell(const char *text,
-		const char *cell_id, const struct sp_strv *source_ids,
-		const char *provenance, const struct range_context *context,
+Vec *standard_stated_range_stated_ranges_for_cell(const char *text,
+		const char *cell_id, const Strv *source_ids,
+		const char *provenance, const RangeContext *context,
 		const sp_val *covered_labels)
 {
-	struct sp_vec *bound = sp_vec_new();
-	struct range_context local = context ? *context : *range_context_new();
+	Vec *bound = Vec::create();
+	RangeContext local = context ? *context : *RangeContext::create();
 	bool trusted = standard_stated_range_ruler_is_trusted(local.ruler_labels,
 							      local.word_width);
-	struct sp_vec *all = standard_stated_range_parse_stated_ranges(text, &local);
+	Vec *all = standard_stated_range_parse_stated_ranges(text, &local);
 	size_t i;
 
 	if (!text)
 		text = "";
 
 	for (i = 0; i < all->len; i++) {
-		struct parsed_bit_range *parsed = static_cast<struct parsed_bit_range*>(all->items[i]);
-		struct standard_stated_bit_range *range;
-		struct sp_strv *warnings = sp_strv_copy(parsed->warnings);
+		ParsedBitRange *parsed = static_cast<ParsedBitRange*>(all->items[i]);
+		StandardStatedBitRange *range;
+		Strv *warnings = parsed->warnings->copy();
 		enum ruler_agreement ruler;
 		enum geometry_agreement geometry;
 		bool conflict;
@@ -913,18 +899,18 @@ struct sp_vec *standard_stated_range_stated_ranges_for_cell(const char *text,
 									 trusted);
 
 		if (ruler == RULER_AGREEMENT_OUTSIDE_RULER)
-			sp_strv_push(warnings, STANDARD_STATED_RANGE_RANGE_OUTSIDE_RULER);
+			warnings->push(STANDARD_STATED_RANGE_RANGE_OUTSIDE_RULER);
 
 		conflict = geometry == GEOMETRY_AGREEMENT_PARTIAL_OVERLAP ||
 			   geometry == GEOMETRY_AGREEMENT_CONTRADICTS;
 
 		if (conflict)
-			sp_strv_push(warnings, STANDARD_STATED_RANGE_GEOMETRY_RANGE_CONFLICT);
+			warnings->push(STANDARD_STATED_RANGE_GEOMETRY_RANGE_CONFLICT);
 
-		range = standard_stated_bit_range_new();
+		range = StandardStatedBitRange::create();
 		range->raw_source_cell_id = cell_id;
-		range->supporting_source_ids = source_ids ? sp_strv_copy(source_ids) :
-							    sp_strv_new();
+		range->supporting_source_ids = source_ids ? source_ids->copy() :
+							    Strv::create();
 		range->provenance_grade = provenance;
 		range->normative_label = text;
 		range->display_label = standard_stated_range_display_label(text, parsed);
@@ -941,8 +927,8 @@ struct sp_vec *standard_stated_range_stated_ranges_for_cell(const char *text,
 		range->status = parsed->status == RANGE_STATUS_REJECTED ||
 				ruler == RULER_AGREEMENT_OUTSIDE_RULER ?
 				RANGE_STATUS_REJECTED : RANGE_STATUS_ACCEPTED;
-		range->warnings = sp_strv_unique(warnings);
-		sp_vec_push(bound, range);
+		range->warnings = Strv::unique(warnings);
+		bound->push(range);
 	}
 
 	return bound;

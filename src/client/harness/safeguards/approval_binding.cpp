@@ -148,7 +148,7 @@ static const char *text_or_empty(const sp_val *value)
  * @exception AttributeError when the record or its identity is not a dict.
  */
 
-sp_val *approval_binding_key_of(const sp_val *entry)
+sp_val *Approval::binding_key_of(const sp_val *entry)
 {
 	const sp_val *identity;
 	const sp_val *ordinal;
@@ -183,14 +183,14 @@ sp_val *approval_binding_key_of(const sp_val *entry)
 		if (!to_int(spv_get(identity, "row"), &row))
 			return NULL;
 
-		return provision_identity_key_to_val(
-			&table_row_key_new(section, spv_to_str(spv_get(identity, "table")), row)->base);
+		return ProvisionIdentityKey::to_val(
+			&TableRowKey::create(section, spv_to_str(spv_get(identity, "table")), row)->base);
 	}
 
 	if (sp_streq(kind, PROVISION_IDENTITY_SCOPE_PREAMBLE) &&
 	    spv_truthy(spv_get(identity, "discriminator")))
-		return provision_identity_key_to_val(
-			&scope_preamble_key_new(section,
+		return ProvisionIdentityKey::to_val(
+			&ScopePreambleKey::create(section,
 						spv_to_str(spv_get(identity, "discriminator")))
 				 ->base);
 
@@ -202,7 +202,7 @@ sp_val *approval_binding_key_of(const sp_val *entry)
 		 * it to None would collapse several approved rows onto one identity.
 		 */
 
-		struct sp_strv *digits = sp_re_findall_p("\\d+", 0, spv_as_str(ordinal));
+		Strv *digits = Re::findall_p("\\d+", 0, spv_as_str(ordinal));
 
 		ordinal = digits && digits->len ? spv_str(digits->items[digits->len - 1]) : NULL;
 	}
@@ -216,36 +216,36 @@ sp_val *approval_binding_key_of(const sp_val *entry)
 		number = spv_int(value);
 	}
 
-	return provision_identity_key_to_val(&provision_key_new(section, kind, number)->base);
+	return ProvisionIdentityKey::to_val(&ProvisionKey::create(section, kind, number)->base);
 }
 
 /**
  * @brief The identity behind a key value, as this module keys its maps.
  *
- * @param key  A key value as approval_binding_key_of() gives it.
+ * @param key  A key value as Approval::binding_key_of() gives it.
  * @return The full text of the identity; "" when key holds none.
  */
 
 static const char *identity_text(const sp_val *key)
 {
-	const struct provision_identity_key *base = provision_identity_key_from_val(key);
+	const ProvisionIdentityKey *base = ProvisionIdentityKey::from_val(key);
 
-	return base ? provision_identity_key_id(base) : "";
+	return base ? ProvisionIdentityKey::id(base) : "";
 }
 
 /**
  * @brief Reads the approvals of a file, keyed by identity not by unit.
  *
  * @param path  JSON document holding an "approvals" list.
- * @return The approvals, see approval_binding_load_document(); NULL with a
+ * @return The approvals, see Approval::binding_load_document(); NULL with a
  *         pending error on failure.
  * @exception OSError when the file cannot be read.
  * @exception JSONDecodeError when the file is not JSON.
  * @exception KeyError, ValueError, TypeError, AttributeError as
- *            approval_binding_key_of() and approval_binding_load_document().
+ *            Approval::binding_key_of() and Approval::binding_load_document().
  */
 
-struct sp_map *approval_binding_load(const char *path)
+Map *Approval::binding_load(const char *path)
 {
 	const char *text = sp_fs_read_text(path);
 	sp_val *document;
@@ -258,7 +258,7 @@ struct sp_map *approval_binding_load(const char *path)
 	if (!document && sp_err())
 		return NULL;
 
-	return approval_binding_load_document(document);
+	return Approval::binding_load_document(document);
 }
 
 /**
@@ -267,19 +267,19 @@ struct sp_map *approval_binding_load(const char *path)
  * Two records naming the same identity leave the later one, at the place of
  * the first. The map's keys are this module's own full text of an identity,
  * which two identities never share; look an identity up with
- * approval_binding_status_of() and read the map by its values.
+ * Approval::binding_status_of() and read the map by its values.
  *
  * @param document  Dict holding an "approvals" list; none when it is absent.
  * @return Identity -> approval record (`sp_val *`), in the order of the
  *         document; NULL with a pending error on failure.
  * @exception AttributeError when the document is not a dict.
  * @exception KeyError, ValueError, TypeError, AttributeError as
- *            approval_binding_key_of().
+ *            Approval::binding_key_of().
  */
 
-struct sp_map *approval_binding_load_document(const sp_val *document)
+Map *Approval::binding_load_document(const sp_val *document)
 {
-	struct sp_map *found = sp_map_new();
+	Map *found = Map::create();
 	const sp_val *approvals;
 	const sp_val *entry;
 
@@ -290,15 +290,15 @@ struct sp_map *approval_binding_load_document(const sp_val *document)
 		return found;
 
 	if (!spv_is_list(approvals))
-		return static_cast<struct sp_map*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(approvals)));
+		return static_cast<Map*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(approvals)));
 
 	SPV_LIST_FOREACH(approvals, entry) {
-		sp_val *key = approval_binding_key_of(entry);
+		sp_val *key = Approval::binding_key_of(entry);
 
 		if (!key)
 			return NULL;
 
-		sp_map_set(found, identity_text(key), (void *)entry);
+		found->set(identity_text(key), (void *)entry);
 	}
 
 	return found;
@@ -326,32 +326,32 @@ static bool same_text(const char *mine, const sp_val *theirs)
  *
  * @param entry           The approval record.
  * @param key             The identity it names.
- * @param ledger_records  Vector of struct provision_record * to pick from.
+ * @param ledger_records  Vector of ProvisionRecord * to pick from.
  * @return The record, or NULL, with no error, when none or several match.
  */
 
-const struct provision_record *approval_binding_instance_for(const sp_val *entry,
-							     const sp_val *key,
-							     const struct sp_vec *ledger_records)
+const ProvisionRecord *Approval::binding_instance_for(const sp_val *entry,
+							      const sp_val *key,
+							      const Vec *ledger_records)
 {
-	const struct provision_identity_key *wanted = provision_identity_key_from_val(key);
+	const ProvisionIdentityKey *wanted = ProvisionIdentityKey::from_val(key);
 	const sp_val *source = spv_get(entry, "carrying_source_id");
 	const sp_val *digest = spv_get(entry, "unit_text_sha256");
-	const struct provision_record *found = NULL;
+	const ProvisionRecord *found = NULL;
 	size_t count = 0;
 	size_t i;
 
 	for (i = 0; ledger_records && i < ledger_records->len; i++) {
-		const struct provision_record *record = static_cast<const struct provision_record*>(ledger_records->items[i]);
+		const ProvisionRecord *record = static_cast<const ProvisionRecord*>(ledger_records->items[i]);
 
-		if (!provision_identity_key_eq(record->key, wanted))
+		if (!ProvisionIdentityKey::eq(record->key, wanted))
 			continue;
 
 		if (spv_truthy(source) && !same_text(record->source_id, source))
 			continue;
 
 		if (spv_truthy(digest) &&
-		    !same_text(provision_record_unit_text_sha256(record), digest))
+		    !same_text(record->unit_text_sha256(), digest))
 			continue;
 
 		if (!count++)
@@ -360,16 +360,6 @@ const struct provision_record *approval_binding_instance_for(const sp_val *entry
 
 	return count == 1 ? found : NULL;
 }
-
-/**
- * @brief One approval with the identity it names, for sorting.
- */
-
-struct approval {
-	sp_val *key;          /**< identity, as approval_binding_key_of() gives it */
-	const char *printed;  /**< what the identity prints as */
-	const sp_val *entry;  /**< the approval record */
-};
 
 /**
  * @brief Orders two approvals by the printed form of their identity.
@@ -382,8 +372,8 @@ struct approval {
 
 static int approval_cmp(const void *a, const void *b, void *ctx)
 {
-	const struct approval *x = static_cast<const struct approval*>(a);
-	const struct approval *y = static_cast<const struct approval*>(b);
+	const Approval *x = static_cast<const Approval*>(a);
+	const Approval *y = static_cast<const Approval*>(b);
 
 	(void)ctx;
 
@@ -398,71 +388,70 @@ static int approval_cmp(const void *a, const void *b, void *ctx)
  * ledger, where it is the single declaration the approval picks. Exactly one
  * of the two is given.
  *
- * @param approvals  What approval_binding_load() returned.
- * @param records    Printed key -> struct provision_record *, from the live
+ * @param approvals  What Approval::binding_load() returned.
+ * @param records    Printed key -> ProvisionRecord *, from the live
  *                   store; NULL when a ledger is given.
- * @param ledger     Vector of struct provision_record *; NULL when a store
+ * @param ledger     Vector of ProvisionRecord *; NULL when a store
  *                   is given.
  * @return A list with one dict per approval, in the order of their printed
  *         keys: "provision", "instance_id" (None when no record was found),
  *         "expected_source_id", "status" and "detail". NULL with a pending
  *         error on failure.
  * @exception KeyError, ValueError, TypeError, AttributeError as
- *            approval_binding_key_of().
+ *            Approval::binding_key_of().
  */
 
-sp_val *approval_binding_verify(const struct sp_map *approvals, const struct sp_map *records,
-				const struct sp_vec *ledger)
+sp_val *Approval::binding_verify(const Map *approvals, const Map *records,
+				 const Vec *ledger)
 {
-	struct sp_vec *entries = sp_map_values(approvals);
-	struct sp_vec *sorted = sp_vec_new();
-	struct sp_vec *pool;
+	Vec *entries = Map::values(approvals);
+	Vec *sorted = Vec::create();
+	Vec *pool;
 	sp_val *report = spv_list();
 	size_t i;
 	size_t j;
 
 	for (i = 0; i < entries->len; i++) {
-		struct approval *item = SP_NEW(struct approval);
+		Approval *item = SP_NEW(Approval);
 
 		item->entry = static_cast<const sp_val*>(entries->items[i]);
-		item->key = approval_binding_key_of(item->entry);
+		item->key = Approval::binding_key_of(item->entry);
 
 		if (!item->key)
 			return NULL;
 
-		item->printed = provision_identity_key_str(provision_identity_key_from_val(item->key));
-		sp_vec_push(sorted, item);
+		item->printed = ProvisionIdentityKey::str(ProvisionIdentityKey::from_val(item->key));
+		sorted->push(item);
 	}
 
-	sp_vec_sort(sorted, approval_cmp, NULL);
-	pool = records ? sp_map_values(records) : (ledger ? (struct sp_vec *)ledger : sp_vec_new());
+	sorted->sort(approval_cmp, NULL);
+	pool = records ? Map::values(records) : (ledger ? (Vec *)ledger : Vec::create());
 
 	for (i = 0; i < sorted->len; i++) {
-		const struct approval *item = static_cast<const struct approval*>(sorted->items[i]);
-		const struct provision_identity_key *key = provision_identity_key_from_val(item->key);
+		const Approval *item = static_cast<const Approval*>(sorted->items[i]);
+		const ProvisionIdentityKey *key = ProvisionIdentityKey::from_val(item->key);
 		const sp_val *expected = spv_get(item->entry, "carrying_source_id");
 		const sp_val *digest = spv_get(item->entry, "unit_text_sha256");
-		const struct provision_record *record = NULL;
+		const ProvisionRecord *record = NULL;
 		size_t matching = 0;
 		sp_val *row;
 
 		if (records)
-			record = static_cast<const struct provision_record*>(sp_map_get(records, item->printed));
+			record = static_cast<const ProvisionRecord*>(records->get(item->printed));
 
 		for (j = 0; j < pool->len; j++) {
-			const struct provision_record *candidate = static_cast<const struct provision_record*>(pool->items[j]);
+			const ProvisionRecord *candidate = static_cast<const ProvisionRecord*>(pool->items[j]);
 
-			if (provision_identity_key_eq(candidate->key, key))
+			if (ProvisionIdentityKey::eq(candidate->key, key))
 				matching++;
 		}
 
 		if (!record && matching)
-			record = approval_binding_instance_for(item->entry, item->key, pool);
+			record = Approval::binding_instance_for(item->entry, item->key, pool);
 
 		row = spv_dict_of("provision", spv_str(item->printed),
 				  "instance_id",
-				  record ? spv_str(provision_instance_id_str(
-						   provision_record_instance_id(record)))
+				  record ? spv_str(record->instance_id()->str())
 					 : NULL,
 				  "expected_source_id", spv_copy(expected),
 				  "status", spv_str(APPROVAL_BINDING_UNREVIEWED),
@@ -487,7 +476,7 @@ sp_val *approval_binding_verify(const struct sp_map *approvals, const struct sp_
 				    sp_fmt("carried by %s, approval names %s", record->source_id,
 					   spv_to_str(expected)));
 		} else if (spv_truthy(digest) &&
-			   !same_text(provision_record_unit_text_sha256(record), digest)) {
+			   !same_text(record->unit_text_sha256(), digest)) {
 			spv_set_str(row, "status", APPROVAL_BINDING_STALE_APPROVAL);
 			spv_set_str(row, "detail", "the unit text has changed since approval");
 		} else {
@@ -504,29 +493,28 @@ sp_val *approval_binding_verify(const struct sp_map *approvals, const struct sp_
  * @brief One provision's status. Never inferred from a neighbour.
  *
  * @param key        Identity of the provision.
- * @param approvals  What approval_binding_load() returned.
- * @param records    As approval_binding_verify().
- * @param ledger     As approval_binding_verify().
+ * @param approvals  What Approval::binding_load() returned.
+ * @param records    As Approval::binding_verify().
+ * @param ledger     As Approval::binding_verify().
  * @return One of the APPROVAL_BINDING_ statuses, UNREVIEWED when no approval
  *         names the identity; NULL with a pending error on failure.
  * @exception KeyError, ValueError, TypeError, AttributeError as
- *            approval_binding_key_of().
+ *            Approval::binding_key_of().
  */
 
-const char *approval_binding_status_of(const sp_val *key, const struct sp_map *approvals,
-				       const struct sp_map *records,
-				       const struct sp_vec *ledger)
+const char *Approval::binding_status_of(const sp_val *key, const Map *approvals,
+					const Map *records, const Vec *ledger)
 {
 	const char *identity = identity_text(key);
-	struct sp_map *single;
+	Map *single;
 	sp_val *report;
 
-	if (!sp_map_has(approvals, identity))
+	if (!approvals->has(identity))
 		return APPROVAL_BINDING_UNREVIEWED;
 
-	single = sp_map_new();
-	sp_map_set(single, identity, sp_map_get(approvals, identity));
-	report = approval_binding_verify(single, records, ledger);
+	single = Map::create();
+	single->set(identity, approvals->get(identity));
+	report = Approval::binding_verify(single, records, ledger);
 
 	if (!report)
 		return NULL;

@@ -18,7 +18,7 @@
  */
 
 #define ADVISORY_OPENER \
-	sp_re_compile( \
+	Re::compile( \
 		"^\\W*(?:(?:and|so|but|then|also|ok|okay|hmm|well)\\W+)?(?:(?:could|can|s" \
 		"hould|shall|may|might|would|must)\\s+(?:we|i|one|it|this|that|these|thos" \
 		"e|there|the\\b)|(?:would|will|is|was)\\s+it\\s+(?:be\\s+)?(?:possible|fe" \
@@ -41,7 +41,7 @@
  */
 
 #define FOLLOW_UP \
-	sp_re_compile( \
+	Re::compile( \
 		"^\\W*(?:(?:yes|yep|yeah|ok(?:ay)?|sure|fine|good|great|right|oui|d'accor" \
 		"d|parfait|ok\\s+go)\\b[\\s,.!]*)*(?:please\\s+|s'il\\s+te\\s+pla[iî]t\\s" \
 		"+)?(?:(?:do|apply|make|implement|go\\s+(?:for|with))\\s+(?:it|that|this|" \
@@ -54,12 +54,12 @@
 /* A polite imperative: the assistant is asked to act, however softly. */
 
 #define POLITE_REQUEST \
-	sp_re_compile( \
+	Re::compile( \
 		"^\\W*(?:please\\s+)?(?:could|can|would|will)\\s+you\\s+(?:please\\s+)?", \
 		SP_RE_I)
 
 #define SENTENCE \
-	sp_re_compile( \
+	Re::compile( \
 		"[^.?!\\n]+(?:[.?!]+|$)", \
 		0)
 
@@ -69,7 +69,7 @@
  */
 
 #define NOUN_USE \
-	sp_re_compile( \
+	Re::compile( \
 		"\\b(?:a|an|the|this|that|these|those|each|every|one|single|its|their|reg" \
 		"ister|memory|mmio|atomic|posted|pending|partial|byte|word|disk|buffered|" \
 		"last|first|next|previous)\\s+(?:writes?|updates?|fix(?:es)?|patch(?:es)?" \
@@ -79,7 +79,7 @@
 /* "apply the fix", "make these changes": there the noun is what is asked for. */
 
 #define ACTION_BEFORE \
-	sp_re_compile( \
+	Re::compile( \
 		"\\b(?:do|make|apply|carry\\s+out|perform)\\s+(?:all\\s+)?(?:\\w+\\s+){0," \
 		"2}$", \
 		SP_RE_I)
@@ -101,15 +101,15 @@
  *         word before the verb.
  */
 
-static char *drop_noun_use(const struct sp_match *m, void *ctx)
+static char *drop_noun_use(const Match *m, void *ctx)
 {
 	const char *text = static_cast<const char*>(ctx);
-	const char *whole = sp_match_group(m, 0);
+	const char *whole = Match::group(m, 0);
 
-	if (sp_re_search(ACTION_BEFORE, sp_strndup(text, (size_t)sp_match_start(m, 0))))
+	if (ACTION_BEFORE->search(sp_strndup(text, (size_t)Match::start(m, 0))))
 		return sp_strdup(whole);
 
-	return sp_strdup(sp_strv_at(sp_split(whole, NULL), 0));
+	return sp_strdup(Strv::at(sp_split(whole, NULL), 0));
 }
 
 /**
@@ -127,7 +127,7 @@ char *request_intent_without_noun_uses(const char *text)
 {
 	text = sp_or(text, "");
 
-	return sp_re_sub_fn(NOUN_USE, drop_noun_use, (void *)text, text, 0);
+	return Re::sub_fn(NOUN_USE, drop_noun_use, (void *)text, text, 0);
 }
 
 /**
@@ -137,15 +137,15 @@ char *request_intent_without_noun_uses(const char *text)
  * @return The stripped sentences, without those made of punctuation only.
  */
 
-struct sp_strv *request_intent_sentences(const char *text)
+Strv *request_intent_sentences(const char *text)
 {
-	struct sp_strv *found = sp_re_findall(SENTENCE, sp_or(text, ""));
-	struct sp_strv *kept = sp_strv_new();
+	Strv *found = Re::findall(SENTENCE, sp_or(text, ""));
+	Strv *kept = Strv::create();
 	size_t i;
 
 	for (i = 0; found && i < found->len; i++) {
 		if (!sp_empty(sp_strip_chars(found->items[i], " \t.?!")))
-			sp_strv_push(kept, sp_strip(found->items[i]));
+			kept->push(sp_strip(found->items[i]));
 	}
 
 	return kept;
@@ -160,7 +160,7 @@ struct sp_strv *request_intent_sentences(const char *text)
 
 static bool advisory_sentence(const char *sentence)
 {
-	return sp_re_search(ADVISORY_OPENER, sentence) != NULL;
+	return ADVISORY_OPENER->search(sentence) != NULL;
 }
 
 /**
@@ -172,11 +172,11 @@ static bool advisory_sentence(const char *sentence)
 
 bool request_intent_follow_up(const char *text)
 {
-	struct sp_strv *items = request_intent_sentences(text);
+	Strv *items = request_intent_sentences(text);
 	size_t i;
 
 	for (i = 0; i < items->len; i++) {
-		if (sp_re_search(FOLLOW_UP, items->items[i]))
+		if (FOLLOW_UP->search(items->items[i]))
 			return true;
 	}
 
@@ -200,11 +200,11 @@ bool request_intent_follow_up(const char *text)
  * @return "write", "advisory" or "unknown".
  */
 
-const char *request_intent_mutation_intent(const char *text, const struct sp_re *write_pattern,
+const char *request_intent_mutation_intent(const char *text, const Re *write_pattern,
 					   bool answered)
 {
-	struct sp_strv *items = request_intent_sentences(request_intent_without_noun_uses(text));
-	struct sp_match *polite;
+	Strv *items = request_intent_sentences(request_intent_without_noun_uses(text));
+	Match *polite;
 	const char *item;
 	bool advisory = false;
 	size_t i;
@@ -214,13 +214,13 @@ const char *request_intent_mutation_intent(const char *text, const struct sp_re 
 
 		/* "do it" with nothing before it accepts nothing. */
 
-		if (answered && sp_re_search(FOLLOW_UP, item))
+		if (answered && FOLLOW_UP->search(item))
 			return "write";
 
-		polite = sp_re_match(POLITE_REQUEST, item);
+		polite = POLITE_REQUEST->match(item);
 
 		if (polite) {
-			if (sp_re_search(write_pattern, item + sp_match_end(polite, 0)))
+			if (write_pattern->search(item + Match::end(polite, 0)))
 				return "write";
 
 			continue;
@@ -231,7 +231,7 @@ const char *request_intent_mutation_intent(const char *text, const struct sp_re 
 			continue;
 		}
 
-		if (sp_re_search(write_pattern, item))
+		if (write_pattern->search(item))
 			return "write";
 	}
 
@@ -246,7 +246,7 @@ const char *request_intent_mutation_intent(const char *text, const struct sp_re 
  * @return true when request_intent_mutation_intent() reads "advisory".
  */
 
-bool request_intent_advisory(const char *text, const struct sp_re *write_pattern)
+bool request_intent_advisory(const char *text, const Re *write_pattern)
 {
 	return sp_streq(request_intent_mutation_intent(text, write_pattern, false), "advisory");
 }
@@ -259,7 +259,7 @@ bool request_intent_advisory(const char *text, const struct sp_re *write_pattern
  *         text block.
  */
 
-static bool operator_turn(const struct conversation_message *message)
+static bool operator_turn(const ConversationMessage *message)
 {
 	const struct content_block *block;
 	size_t i;
@@ -274,7 +274,7 @@ static bool operator_turn(const struct conversation_message *message)
 		block = SP_VEC_AT(struct content_block, message->content, i);
 
 		if (block && block->kind == CONTENT_BLOCK_TEXT &&
-		    !sp_empty(((const struct text_block *)block)->text))
+		    !sp_empty(((const TextBlock *)block)->text))
 			return true;
 	}
 
@@ -287,20 +287,20 @@ static bool operator_turn(const struct conversation_message *message)
  * Tool results and harness nudges travel as user messages too; only text the
  * operator wrote is a turn of theirs.
  *
- * @param conversation  Vector of `struct conversation_message *`; NULL reads
+ * @param conversation  Vector of `ConversationMessage *`; NULL reads
  *                      as empty.
  * @return true when an assistant message sits between the operator's last two
  *         messages, or before the only one.
  */
 
-bool request_intent_answered(const struct sp_vec *conversation)
+bool request_intent_answered(const Vec *conversation)
 {
-	const struct conversation_message *message;
+	const ConversationMessage *message;
 	bool seen_operator = false;
 	size_t i;
 
 	for (i = conversation ? conversation->len : 0; i > 0; i--) {
-		message = SP_VEC_AT(struct conversation_message, conversation, i - 1);
+		message = SP_VEC_AT(ConversationMessage, conversation, i - 1);
 
 		if (!message)
 			continue;
@@ -333,7 +333,7 @@ bool request_intent_answered(const struct sp_vec *conversation)
 
 static sp_val *verdict(const char *text)
 {
-	struct sp_strv *first = sp_split(sp_strip(text), NULL);
+	Strv *first = sp_split(sp_strip(text), NULL);
 	const char *word;
 
 	if (!first->len)
@@ -366,17 +366,17 @@ static sp_val *verdict(const char *text)
  * @exception KeyboardInterrupt when the call was interrupted.
  */
 
-sp_val *request_intent_judge(struct model_backend *backend, const char *question,
-			     struct budget_manager *budget_manager, enum budget_kind budget_kind)
+sp_val *request_intent_judge(ModelBackend *backend, const char *question,
+			     BudgetManager *budget_manager, enum budget_kind budget_kind)
 {
-	struct conversation_message *message;
-	struct sp_vec *conversation;
-	struct model_turn *turn;
+	ConversationMessage *message;
+	Vec *conversation;
+	ModelTurn *turn;
 
 	if (!backend || sp_empty(sp_strip(question)))
 		return NULL;
 
-	if (budget_manager && budget_manager_consume(budget_manager, budget_kind, 1, false) < 0) {
+	if (budget_manager && budget_manager->consume(budget_kind, 1, false) < 0) {
 		/*
 		 * A classification is not worth failing a turn over, and a
 		 * spent auxiliary budget is a good enough reason to fall back.
@@ -388,15 +388,15 @@ sp_val *request_intent_judge(struct model_backend *backend, const char *question
 		return NULL;
 	}
 
-	message = conversation_message_of("user", NULL,
-					  text_block_new(sp_cpslice(question, 0, 2000)), NULL);
+	message = ConversationMessage::of("user", NULL,
+					  TextBlock::create(sp_cpslice(question, 0, 2000)), NULL);
 
 	if (!message)
 		return NULL;
 
-	conversation = sp_vec_new();
-	sp_vec_push(conversation, message);
-	turn = model_backend_complete(backend, REQUEST_INTENT_SYSTEM, conversation, sp_vec_new(),
+	conversation = Vec::create();
+	conversation->push(message);
+	turn = backend->get_complete(REQUEST_INTENT_SYSTEM, conversation, Vec::create(),
 				      false, NULL, NULL);
 
 	if (!turn) {

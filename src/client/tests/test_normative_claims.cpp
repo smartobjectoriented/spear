@@ -13,7 +13,7 @@
  * @return The evidence.
  */
 
-static struct normative_evidence *sample(void)
+static NormativeEvidence *sample(void)
 {
 	sp_val *payload = sp_json_loads(
 		"{\"results\": [{\"section\": \"8.4\", \"source_id\": \"s1\", \"modality\": "
@@ -22,7 +22,7 @@ static struct normative_evidence *sample(void)
 		"\"s2\", \"modality\": \"MAY\", \"snippet\": \"Permission 8.2-1: The device may "
 		"send at most three Req-V requests.\"}]}");
 
-	return normative_evidence_observe(normative_evidence_new(), payload);
+	return (NormativeEvidence::create())->observe(payload);
 }
 
 /**
@@ -31,7 +31,7 @@ static struct normative_evidence *sample(void)
 
 static void test_reading(void)
 {
-	struct sp_strv *ids =
+	Strv *ids =
 		normative_claims_identifiers_in("The AckV field and Req-V, ReqV, NACK, KiB, "
 						"CmdReport AckV");
 	sp_val *level;
@@ -55,17 +55,17 @@ static void test_reading(void)
 
 static void test_evidence(void)
 {
-	struct normative_evidence *e = sample();
+	NormativeEvidence *e = sample();
 
-	SP_EXPECT_INT(normative_evidence_level(e), 3);
-	SP_EXPECT_STR(sp_join(",", sp_set_sorted(normative_evidence_identifiers(e))), "reqv");
-	SP_EXPECT_STR(sp_join(",", normative_evidence_identifier_forms(e)), "Req-V");
-	SP_EXPECT_STR(sp_join(",", sp_set_sorted(normative_evidence_bound_values(e))), "one,three");
-	SP_EXPECT(normative_evidence_states_bound_of(e, "3"));
-	SP_EXPECT(!normative_evidence_states_bound_of(e, "two"));
-	SP_EXPECT_INT(normative_evidence_level_for(e, sp_strv_of("Rule 8.4-1", NULL)), 3);
-	SP_EXPECT_INT(normative_evidence_level_for(e, sp_strv_of("8.2-1", NULL)), 1);
-	SP_EXPECT_INT(normative_evidence_level_for(e, sp_strv_of("9.9-9", NULL)), 3);
+	SP_EXPECT_INT(e->level(), 3);
+	SP_EXPECT_STR(sp_join(",", e->identifiers()->sorted()), "reqv");
+	SP_EXPECT_STR(sp_join(",", e->identifier_forms()), "Req-V");
+	SP_EXPECT_STR(sp_join(",", e->bound_values()->sorted()), "one,three");
+	SP_EXPECT(e->states_bound_of("3"));
+	SP_EXPECT(!e->states_bound_of("two"));
+	SP_EXPECT_INT(e->level_for(Strv::of("Rule 8.4-1", NULL)), 3);
+	SP_EXPECT_INT(e->level_for(Strv::of("8.2-1", NULL)), 1);
+	SP_EXPECT_INT(e->level_for(Strv::of("9.9-9", NULL)), 3);
 }
 
 /**
@@ -163,7 +163,7 @@ static void test_guard(void)
 	  "Z: named in the answer, present in no retrieved unit.",
 	  true },
 	};
-	struct normative_evidence *e = sample();
+	NormativeEvidence *e = sample();
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
@@ -184,8 +184,8 @@ static void test_guard(void)
 
 static void test_code_names(void)
 {
-	struct normative_evidence *e = sample();
-	struct sp_set *permitted = sp_set_of("ZipZap", NULL);
+	NormativeEvidence *e = sample();
+	Set *permitted = Set::of("ZipZap", NULL);
 
 	SP_EXPECT_STR(sp_json_dumps(normative_claims_findings("ZipZap uses Rule 8.4-1.", e, NULL,
 							      permitted, NULL, NULL)),
@@ -205,8 +205,7 @@ static void test_code_names(void)
 
 static void test_coherence_without_source(void)
 {
-	struct normative_evidence *e = normative_evidence_observe(
-		normative_evidence_new(),
+	NormativeEvidence *e = (NormativeEvidence::create())->observe(
 		sp_json_loads("{\"results\": [{\"section\": \"8.4\", \"text\": \"Rule 8.4-1: The "
 			      "packet shall carry only one subtype indicator.\"}]}"));
 

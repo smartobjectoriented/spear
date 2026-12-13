@@ -166,7 +166,7 @@ static char *fetch_or_cite(const sp_val *sources, const char *name, const sp_val
 static char *get_structure(const sp_val *structures, const sp_val *arguments)
 {
 	sp_val *asked = spv_get(arguments, "definition_id");
-	struct sp_strv *keys = sp_strv_sorted(spv_keys(structures));
+	Strv *keys = spv_keys(structures)->sorted();
 	const char *wanted;
 	size_t i;
 

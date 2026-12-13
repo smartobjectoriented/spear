@@ -8,7 +8,9 @@
 
 #include <common/sp.h>
 
-struct training_episode;
+class GovernanceDecision;
+class TrainingDataGovernancePolicy;
+class TrainingEpisode;
 
 #define TRAINING_GOVERNANCE_GOVERNANCE_POLICY_VERSION 1
 
@@ -48,21 +50,22 @@ bool data_origin_parse(const char *text, enum data_origin *origin);
  * @brief Verdict of the governance policy on one episode.
  */
 
-struct governance_decision {
+class GovernanceDecision {
+public:
 	bool allowed;
 	const char *origin;            /**< A data origin value, or "UNKNOWN". */
 	const char *project;
 	const char *split_group_id;
-	struct sp_strv *reasons;       /**< Every ground for exclusion; empty when allowed. */
+	Strv *reasons;       /**< Every ground for exclusion; empty when allowed. */
+
+	/**
+	 * @brief Allocates a decision with no reason and every other field unset.
+	 *
+	 * @return The new decision.
+	 */
+
+	static GovernanceDecision *create();
 };
-
-/**
- * @brief Allocates a decision with no reason and every other field unset.
- *
- * @return The new decision.
- */
-
-struct governance_decision *governance_decision_new(void);
 
 /**
  * @brief Fail-closed policy used by readiness and frozen training bundles.
@@ -72,50 +75,58 @@ struct governance_decision *governance_decision_new(void);
  * production profile, even if project filters match.
  */
 
-struct training_data_governance_policy {
-	struct sp_strv *include_projects;
-	struct sp_strv *exclude_projects;
-	struct sp_strv *permanent_holdout_groups;
-	struct sp_strv *allowed_origins;   /**< Data origin values. */
+class TrainingDataGovernancePolicy {
+public:
+	Strv *include_projects;
+	Strv *exclude_projects;
+	Strv *permanent_holdout_groups;
+	Strv *allowed_origins;   /**< Data origin values. */
 	int64_t policy_version;
+
+	/**
+	 * @brief Allocates the production policy.
+	 *
+	 * No project filter, no holdout group, and only normal usage and manual
+	 * imports allowed.
+	 *
+	 * @return The new policy.
+	 */
+
+	static TrainingDataGovernancePolicy *create();
+
+	/**
+	 * @brief Applies the checks a policy must pass once its fields are set.
+	 *
+	 * Call it after filling or changing a policy, before using it.
+	 *
+	 * @return 0 when the policy is coherent, -1 with a pending error otherwise.
+	 * @exception ValueError when an allowed origin is unknown, or a project is
+	 *            both included and excluded.
+	 */
+
+	int validate() const;
+
+	/**
+	 * @brief Gives an episode's data origin.
+	 *
+	 * A licensed standard binding overrides what the episode claims, unless the
+	 * binding is public. An origin nobody can classify becomes "UNKNOWN", which
+	 * no profile allows.
+	 *
+	 * @param episode  Episode to classify.
+	 * @return A data origin value or "UNKNOWN".
+	 */
+
+	static const char *origin_for(const TrainingEpisode *episode);
+
+	/**
+	 * @brief Gives the policy as the dict written in readiness and governance reports.
+	 *
+	 * @return A dict with policy_version and the four lists.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates the production policy.
- *
- * No project filter, no holdout group, and only normal usage and manual
- * imports allowed.
- *
- * @return The new policy.
- */
-
-struct training_data_governance_policy *training_data_governance_policy_new(void);
-
-/**
- * @brief Applies the checks a policy must pass once its fields are set.
- *
- * Call it after filling or changing a policy, before using it.
- *
- * @param self  Policy to check.
- * @return 0 when the policy is coherent, -1 with a pending error otherwise.
- * @exception ValueError when an allowed origin is unknown, or a project is
- *            both included and excluded.
- */
-
-int training_data_governance_policy_validate(const struct training_data_governance_policy *self);
-
-/**
- * @brief Gives an episode's data origin.
- *
- * A licensed standard binding overrides what the episode claims, unless the
- * binding is public. An origin nobody can classify becomes "UNKNOWN", which
- * no profile allows.
- *
- * @param episode  Episode to classify.
- * @return A data origin value or "UNKNOWN".
- */
-
-const char *training_data_governance_policy_origin_for(const struct training_episode *episode);
 
 /**
  * @brief Decides whether one episode may be used, and names every reason it may not.
@@ -125,17 +136,8 @@ const char *training_data_governance_policy_origin_for(const struct training_epi
  * @return The decision; NULL with a pending error when the split group cannot be derived.
  */
 
-struct governance_decision *
-training_data_governance_policy_assess(const struct training_data_governance_policy *self,
-				       const struct training_episode *episode);
-
-/**
- * @brief Gives the policy as the dict written in readiness and governance reports.
- *
- * @param self  Policy to serialise.
- * @return A dict with policy_version and the four lists.
- */
-
-sp_val *training_data_governance_policy_to_val(const struct training_data_governance_policy *self);
+GovernanceDecision *
+training_data_governance_policy_assess(const TrainingDataGovernancePolicy *self,
+				       const TrainingEpisode *episode);
 
 #endif

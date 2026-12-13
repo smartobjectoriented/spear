@@ -27,6 +27,31 @@
 
 #include <common/sp.h>
 
+class OpenaiClient;
+
+/**
+ * @brief Receives one decoded object of a stream.
+ *
+ * @param ctx    The caller's context.
+ * @param chunk  The JSON object of one "data:" event, e.g. a chat completion
+ *               chunk with "choices", "usage" and any server extension such
+ *               as "timings" at its top level.
+ * @return 0 to go on; a positive value to close the stream at once, which
+ *         ends the call successfully; a negative value, with an error
+ *         pending, to close it and fail with that error.
+ */
+
+typedef int (*openai_client_chunk_fn)(void *ctx, sp_val *chunk);
+
+/**
+ * @brief Waits between two attempts.
+ *
+ * @param ctx      The caller's context.
+ * @param seconds  How long to wait.
+ */
+
+typedef void (*openai_client_sleep_fn)(void *ctx, double seconds);
+
 /** @brief Base URL used when neither the caller nor OPENAI_BASE_URL gives one. */
 
 #define OPENAI_CLIENT_DEFAULT_BASE_URL "https://api.openai.com/v1"
@@ -187,33 +212,10 @@ SP_EXC_DECLARE(openai_ProtocolError);
 SP_EXC_DECLARE(openai_RemoteProtocolError);
 
 /**
- * @brief Receives one decoded object of a stream.
- *
- * @param ctx    The caller's context.
- * @param chunk  The JSON object of one "data:" event, e.g. a chat completion
- *               chunk with "choices", "usage" and any server extension such
- *               as "timings" at its top level.
- * @return 0 to go on; a positive value to close the stream at once, which
- *         ends the call successfully; a negative value, with an error
- *         pending, to close it and fail with that error.
- */
-
-typedef int (*openai_client_chunk_fn)(void *ctx, sp_val *chunk);
-
-/**
- * @brief Waits between two attempts.
- *
- * @param ctx      The caller's context.
- * @param seconds  How long to wait.
- */
-
-typedef void (*openai_client_sleep_fn)(void *ctx, double seconds);
-
-/**
  * @brief What performs the exchanges of a client.
  *
  * The functions of this header go through these two entries, so a client
- * built with openai_client_new_with_ops() can answer from a recording or a
+ * built with OpenaiClient::new_with_ops() can answer from a recording or a
  * script instead of the network. Both follow the error convention of the
  * public functions they back.
  */
@@ -259,7 +261,8 @@ struct openai_client_opts {
  * @brief A configured client. Read its fields freely; never modify them.
  */
 
-struct openai_client {
+class OpenaiClient {
+public:
 	const char *base_url; /**< Always ends with "/": "http://127.0.0.1:8080/v1/". */
 	const char *api_key;
 	const char *organization;
@@ -273,196 +276,188 @@ struct openai_client {
 	void *sleep_ctx;
 	const struct openai_client_ops *ops;
 	void *self; /**< First argument of the ops; the client itself over HTTP. */
+
+	/**
+	 * @brief Builds a client that talks HTTP.
+	 *
+	 * Every request carries "Authorization: Bearer <api_key>", "Accept:
+	 * application/json", "Content-Type: application/json", a User-Agent, the
+	 * organization and project headers when set, then the default headers.
+	 *
+	 * @param opts  Options; NULL for all defaults.
+	 * @return The client; NULL with a pending error.
+	 * @exception OpenAIError when no API key is given and OPENAI_API_KEY is unset.
+	 */
+
+	static OpenaiClient *create(const struct openai_client_opts *opts);
+
+	/**
+	 * @brief Builds a client whose exchanges are performed by the caller.
+	 *
+	 * @param ops       The two entry points; must outlive the client.
+	 * @param self      Passed back as their first argument.
+	 * @param base_url  Reported as the client's base URL; NULL for "".
+	 * @return The client.
+	 */
+
+	static OpenaiClient *new_with_ops(const struct openai_client_ops *ops, void *self,
+						  const char *base_url);
+
+	/**
+	 * @brief Creates a chat completion and returns it whole.
+	 *
+	 * POST <base_url>chat/completions.
+	 *
+	 * @param params  The request: "model", "messages", and any of "tools",
+	 *                "max_tokens", "temperature", ... plus the request options.
+	 * @return The chat completion object ("choices", "usage", ...); NULL with a
+	 *         pending error.
+	 * @exception ValueError when params asks for "stream": use
+	 *            OpenaiClient::chat_completions_stream().
+	 * @exception APIStatusError (or its subtype for the status) on a 4xx or 5xx
+	 *            answer left after the retries.
+	 * @exception APIConnectionError, APITimeoutError when no answer came back.
+	 * @exception APIResponseValidationError when the answer is not JSON.
+	 * @exception KeyboardInterrupt when interrupted.
+	 */
+
+	sp_val *chat_completions_create(const sp_val *params);
+
+	/**
+	 * @brief Creates a chat completion and delivers it chunk by chunk.
+	 *
+	 * Sends params with "stream": true and calls on_chunk for every object the
+	 * server streams, in order, until the "[DONE]" marker, the end of the body
+	 * or a non-zero return of on_chunk. Errors come in two phases, told apart by
+	 * *opened: before the stream opens they are the ones of
+	 * OpenaiClient::chat_completions_create(), after automatic retries; once it
+	 * is open nothing is retried and a broken connection is raised bare.
+	 *
+	 * @param params    The request, as for the non-streaming call.
+	 * @param on_chunk  Receives each chunk.
+	 * @param ctx       Context of on_chunk.
+	 * @param opened    When not NULL, set to whether the response had started
+	 *                  with a success status, on success and on failure alike.
+	 * @return 0 when the stream ended or on_chunk closed it; -1 with a pending
+	 *         error.
+	 * @exception APIStatusError, APIConnectionError, APITimeoutError before the
+	 *            stream opens.
+	 * @exception APIError when the stream carries an "error" object.
+	 * @exception openai_TransportError (one of its subtypes) when the connection
+	 *            fails or times out while the stream is read.
+	 * @exception JSONDecodeError when an event is not valid JSON.
+	 * @exception KeyboardInterrupt when interrupted; whatever on_chunk left pending.
+	 */
+
+	int chat_completions_stream(const sp_val *params, openai_client_chunk_fn on_chunk,
+				    void *ctx, bool *opened);
+
+	/**
+	 * @brief Lists the models the server offers.
+	 *
+	 * GET <base_url>models.
+	 *
+	 * @return The list object: {"object": "list", "data": [{"id": ...}, ...]};
+	 *         NULL with a pending error.
+	 * @exception APIStatusError, APIConnectionError, APITimeoutError,
+	 *            APIResponseValidationError as for a chat completion.
+	 */
+
+	sp_val *models_list();
+
+	/**
+	 * @brief Computes embeddings.
+	 *
+	 * POST <base_url>embeddings.
+	 *
+	 * @param params  The request: "model", "input" (a str or a list of str), ...
+	 * @return The answer: {"data": [{"index": i, "embedding": [...]}, ...],
+	 *         "usage": ...}; NULL with a pending error.
+	 * @exception APIStatusError, APIConnectionError, APITimeoutError,
+	 *            APIResponseValidationError as for a chat completion.
+	 */
+
+	sp_val *embeddings_create(const sp_val *params);
+
+	/**
+	 * @brief Sends any request of the API and returns the decoded answer.
+	 *
+	 * @param method  "GET", "POST", "DELETE", ...
+	 * @param path    Path under the base URL, with or without a leading "/"; an
+	 *                absolute URL is used as it is.
+	 * @param params  The request dict, NULL for none. For a GET only the request
+	 *                options are meaningful.
+	 * @return The decoded JSON answer (NULL without a pending error for a JSON
+	 *         null or an empty body); NULL with a pending error on failure.
+	 * @exception APIStatusError, APIConnectionError, APITimeoutError,
+	 *            APIResponseValidationError as for a chat completion.
+	 */
+
+	sp_val *request(const char *method, const char *path, const sp_val *params);
+
+	/**
+	 * @brief Sends any request of the API and delivers the streamed answer.
+	 *
+	 * @param method    "POST" in practice.
+	 * @param path      Path under the base URL.
+	 * @param params    The request dict; sent as given, so the caller sets "stream".
+	 * @param on_chunk  Receives each object.
+	 * @param ctx       Context of on_chunk.
+	 * @param opened    As for OpenaiClient::chat_completions_stream().
+	 * @return 0, or -1 with a pending error.
+	 * @exception The ones of OpenaiClient::chat_completions_stream().
+	 */
+
+	int stream(const char *method, const char *path, const sp_val *params,
+		   openai_client_chunk_fn on_chunk, void *ctx, bool *opened);
+
+	/**
+	 * @brief Status code of the pending error.
+	 *
+	 * @return The "status_code" of the pending error's payload; 0 when no error
+	 *         is pending or it carries none (a connection error, a timeout).
+	 */
+
+	static int64_t err_status_code();
+
+	/**
+	 * @brief Whether a response must be retried, by the policy at the top of this file.
+	 *
+	 * @param status   The HTTP status.
+	 * @param headers  The response headers as a dict of str; names are matched
+	 *                 without regard to case. NULL for none.
+	 * @return true when another attempt is due, attempts permitting.
+	 */
+
+	static bool should_retry(int64_t status, const sp_val *headers);
+
+	/**
+	 * @brief How long to wait before retrying.
+	 *
+	 * @param retries_taken  Attempts already retried: 0 before the first retry.
+	 * @param headers        The response headers, NULL when there was no
+	 *                       response; "retry-after-ms" and "retry-after" (seconds
+	 *                       or an HTTP date) are honoured within (0, 60] seconds.
+	 * @param random         A number in [0, 1) that sets the jitter.
+	 * @return The delay in seconds, never negative.
+	 */
+
+	static double retry_delay(int64_t retries_taken, const sp_val *headers, double random);
+
+	/**
+	 * @brief Raises the error of a 4xx or 5xx response.
+	 *
+	 * Picks the type from the status, and builds the message and the payload
+	 * documented with APIStatusError.
+	 *
+	 * @param status   The HTTP status.
+	 * @param headers  The response headers as a dict of str, or NULL.
+	 * @param text     The response body, or NULL when it could not be read.
+	 * @return Always NULL, with the error pending.
+	 * @exception APIStatusError or its subtype for the status.
+	 */
+
+	static void *raise_status_error(int64_t status, const sp_val *headers, const char *text);
 };
-
-/**
- * @brief Builds a client that talks HTTP.
- *
- * Every request carries "Authorization: Bearer <api_key>", "Accept:
- * application/json", "Content-Type: application/json", a User-Agent, the
- * organization and project headers when set, then the default headers.
- *
- * @param opts  Options; NULL for all defaults.
- * @return The client; NULL with a pending error.
- * @exception OpenAIError when no API key is given and OPENAI_API_KEY is unset.
- */
-
-struct openai_client *openai_client_new(const struct openai_client_opts *opts);
-
-/**
- * @brief Builds a client whose exchanges are performed by the caller.
- *
- * @param ops       The two entry points; must outlive the client.
- * @param self      Passed back as their first argument.
- * @param base_url  Reported as the client's base URL; NULL for "".
- * @return The client.
- */
-
-struct openai_client *openai_client_new_with_ops(const struct openai_client_ops *ops, void *self,
-						 const char *base_url);
-
-/**
- * @brief Creates a chat completion and returns it whole.
- *
- * POST <base_url>chat/completions.
- *
- * @param client  The client.
- * @param params  The request: "model", "messages", and any of "tools",
- *                "max_tokens", "temperature", ... plus the request options.
- * @return The chat completion object ("choices", "usage", ...); NULL with a
- *         pending error.
- * @exception ValueError when params asks for "stream": use
- *            openai_client_chat_completions_stream().
- * @exception APIStatusError (or its subtype for the status) on a 4xx or 5xx
- *            answer left after the retries.
- * @exception APIConnectionError, APITimeoutError when no answer came back.
- * @exception APIResponseValidationError when the answer is not JSON.
- * @exception KeyboardInterrupt when interrupted.
- */
-
-sp_val *openai_client_chat_completions_create(struct openai_client *client, const sp_val *params);
-
-/**
- * @brief Creates a chat completion and delivers it chunk by chunk.
- *
- * Sends params with "stream": true and calls on_chunk for every object the
- * server streams, in order, until the "[DONE]" marker, the end of the body
- * or a non-zero return of on_chunk. Errors come in two phases, told apart by
- * *opened: before the stream opens they are the ones of
- * openai_client_chat_completions_create(), after automatic retries; once it
- * is open nothing is retried and a broken connection is raised bare.
- *
- * @param client    The client.
- * @param params    The request, as for the non-streaming call.
- * @param on_chunk  Receives each chunk.
- * @param ctx       Context of on_chunk.
- * @param opened    When not NULL, set to whether the response had started
- *                  with a success status, on success and on failure alike.
- * @return 0 when the stream ended or on_chunk closed it; -1 with a pending
- *         error.
- * @exception APIStatusError, APIConnectionError, APITimeoutError before the
- *            stream opens.
- * @exception APIError when the stream carries an "error" object.
- * @exception openai_TransportError (one of its subtypes) when the connection
- *            fails or times out while the stream is read.
- * @exception JSONDecodeError when an event is not valid JSON.
- * @exception KeyboardInterrupt when interrupted; whatever on_chunk left pending.
- */
-
-int openai_client_chat_completions_stream(struct openai_client *client, const sp_val *params,
-					  openai_client_chunk_fn on_chunk, void *ctx, bool *opened);
-
-/**
- * @brief Lists the models the server offers.
- *
- * GET <base_url>models.
- *
- * @param client  The client.
- * @return The list object: {"object": "list", "data": [{"id": ...}, ...]};
- *         NULL with a pending error.
- * @exception APIStatusError, APIConnectionError, APITimeoutError,
- *            APIResponseValidationError as for a chat completion.
- */
-
-sp_val *openai_client_models_list(struct openai_client *client);
-
-/**
- * @brief Computes embeddings.
- *
- * POST <base_url>embeddings.
- *
- * @param client  The client.
- * @param params  The request: "model", "input" (a str or a list of str), ...
- * @return The answer: {"data": [{"index": i, "embedding": [...]}, ...],
- *         "usage": ...}; NULL with a pending error.
- * @exception APIStatusError, APIConnectionError, APITimeoutError,
- *            APIResponseValidationError as for a chat completion.
- */
-
-sp_val *openai_client_embeddings_create(struct openai_client *client, const sp_val *params);
-
-/**
- * @brief Sends any request of the API and returns the decoded answer.
- *
- * @param client  The client.
- * @param method  "GET", "POST", "DELETE", ...
- * @param path    Path under the base URL, with or without a leading "/"; an
- *                absolute URL is used as it is.
- * @param params  The request dict, NULL for none. For a GET only the request
- *                options are meaningful.
- * @return The decoded JSON answer (NULL without a pending error for a JSON
- *         null or an empty body); NULL with a pending error on failure.
- * @exception APIStatusError, APIConnectionError, APITimeoutError,
- *            APIResponseValidationError as for a chat completion.
- */
-
-sp_val *openai_client_request(struct openai_client *client, const char *method, const char *path,
-			      const sp_val *params);
-
-/**
- * @brief Sends any request of the API and delivers the streamed answer.
- *
- * @param client    The client.
- * @param method    "POST" in practice.
- * @param path      Path under the base URL.
- * @param params    The request dict; sent as given, so the caller sets "stream".
- * @param on_chunk  Receives each object.
- * @param ctx       Context of on_chunk.
- * @param opened    As for openai_client_chat_completions_stream().
- * @return 0, or -1 with a pending error.
- * @exception The ones of openai_client_chat_completions_stream().
- */
-
-int openai_client_stream(struct openai_client *client, const char *method, const char *path,
-			 const sp_val *params, openai_client_chunk_fn on_chunk, void *ctx,
-			 bool *opened);
-
-/**
- * @brief Status code of the pending error.
- *
- * @return The "status_code" of the pending error's payload; 0 when no error
- *         is pending or it carries none (a connection error, a timeout).
- */
-
-int64_t openai_client_err_status_code(void);
-
-/**
- * @brief Whether a response must be retried, by the policy at the top of this file.
- *
- * @param status   The HTTP status.
- * @param headers  The response headers as a dict of str; names are matched
- *                 without regard to case. NULL for none.
- * @return true when another attempt is due, attempts permitting.
- */
-
-bool openai_client_should_retry(int64_t status, const sp_val *headers);
-
-/**
- * @brief How long to wait before retrying.
- *
- * @param retries_taken  Attempts already retried: 0 before the first retry.
- * @param headers        The response headers, NULL when there was no
- *                       response; "retry-after-ms" and "retry-after" (seconds
- *                       or an HTTP date) are honoured within (0, 60] seconds.
- * @param random         A number in [0, 1) that sets the jitter.
- * @return The delay in seconds, never negative.
- */
-
-double openai_client_retry_delay(int64_t retries_taken, const sp_val *headers, double random);
-
-/**
- * @brief Raises the error of a 4xx or 5xx response.
- *
- * Picks the type from the status, and builds the message and the payload
- * documented with APIStatusError.
- *
- * @param status   The HTTP status.
- * @param headers  The response headers as a dict of str, or NULL.
- * @param text     The response body, or NULL when it could not be read.
- * @return Always NULL, with the error pending.
- * @exception APIStatusError or its subtype for the status.
- */
-
-void *openai_client_raise_status_error(int64_t status, const sp_val *headers, const char *text);
 
 #endif

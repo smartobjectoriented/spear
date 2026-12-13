@@ -20,21 +20,21 @@ static void test_decide(void)
 		{ "multifile", "ordered multi-step task" },
 		{ "look at \xC3\xA9moji.txt:", "simple known-location task" },
 	};
-	struct planning_policy *p = planning_policy_new();
+	PlanningPolicy *p = PlanningPolicy::create();
 	struct planning_decision *d;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		d = planning_policy_decide(p, cases[i][0], NULL, false, NULL);
+		d = p->decide(cases[i][0], NULL, false, NULL);
 		SP_EXPECT_STR(d->reason, cases[i][1]);
 		SP_EXPECT(d->should_plan == sp_startswith(cases[i][1], "ordered"));
 	}
 
-	d = planning_policy_decide(p, "x", sp_strv_of("a", "b", NULL), false, NULL);
+	d = p->decide("x", Strv::of("a", "b", NULL), false, NULL);
 	SP_EXPECT_STR(d->reason, "multiple acceptance criteria");
-	d = planning_policy_decide(p, "x", NULL, true, NULL);
+	d = p->decide("x", NULL, true, NULL);
 	SP_EXPECT_STR(d->reason, "exploration-dependent task");
-	d = planning_policy_decide(p, "x", NULL, false, sp_strv_of("a", NULL));
+	d = p->decide("x", NULL, false, Strv::of("a", NULL));
 	SP_EXPECT_STR(d->reason, "simple known-location task");
 }
 

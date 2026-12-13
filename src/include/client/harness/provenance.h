@@ -47,7 +47,7 @@ void provenance_ready(void);
  * @param ctx         Context passed to then.
  */
 
-void provenance_capture(const struct sp_strv *roots, bool background, provenance_then_fn then,
+void provenance_capture(const Strv *roots, bool background, provenance_then_fn then,
 			void *ctx);
 
 /**
@@ -62,7 +62,7 @@ void provenance_forget(void);
  * @return The paths, in walk order; owned by the inventory, not to be modified.
  */
 
-struct sp_strv *provenance_start_paths(void);
+Strv *provenance_start_paths(void);
 
 /**
  * @brief Whether a path lies in a tree whose start state was inventoried.

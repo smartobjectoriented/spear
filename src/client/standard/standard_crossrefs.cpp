@@ -30,7 +30,7 @@
  * @return true when the unit anchors its section; false when it has none.
  */
 
-bool standard_crossrefs_section_anchor(const struct standard_document_unit *unit)
+bool standard_crossrefs_section_anchor(const StandardDocumentUnit *unit)
 {
 	char *text;
 
@@ -47,7 +47,7 @@ bool standard_crossrefs_section_anchor(const struct standard_document_unit *unit
 
 	text = sp_strip(unit->text);
 
-	return sp_re_match_p(sp_fmt("^%s(?:\\s|$)", sp_re_escape(unit->section)), 0, text) != NULL;
+	return Re::match_p(sp_fmt("^%s(?:\\s|$)", Re::escape(unit->section)), 0, text) != NULL;
 }
 
 /**
@@ -85,22 +85,22 @@ static char *utc_now_seconds(void)
  * @exception StandardSchemaError when the manifest cannot be built.
  */
 
-struct standard_cross_reference_index_manifest *
+StandardCrossReferenceIndexManifest *
 standard_crossrefs_rebuild_cross_reference_index(
-	struct standard_store *store, const char *standard_id, const char *revision,
+	StandardStore *store, const char *standard_id, const char *revision,
 	const struct standard_crossrefs_rebuild_cross_reference_index_opts *opts)
 {
 	const char *resolver_version = STANDARD_CROSSREFS_RESOLVER_VERSION;
 	const char *created_at = NULL;
 	standard_progress_fn progress = NULL;
 	void *progress_ctx = NULL;
-	struct standard_ingestion_manifest *source;
-	struct standard_cross_reference_index_manifest *manifest;
-	struct sp_vec *units;
-	struct sp_map *sections;	/* section -> struct sp_vec * of units */
-	struct sp_map *entries;		/* source id -> sp_val list of relations */
-	struct sp_strv *ids;
-	struct sp_re *reference;
+	StandardIngestionManifest *source;
+	StandardCrossReferenceIndexManifest *manifest;
+	Vec *units;
+	Map *sections;	/* section -> Vec * of units */
+	Map *entries;		/* source id -> sp_val list of relations */
+	Strv *ids;
+	Re *reference;
 	int64_t resolved = 0, ambiguous = 0, unresolved = 0;
 	sp_val *sorted_entries, *counts, *index;
 	char *fingerprint;
@@ -113,76 +113,76 @@ standard_crossrefs_rebuild_cross_reference_index(
 		progress_ctx = opts->progress_ctx;
 	}
 
-	reference = sp_re_compile(REFERENCE, SP_RE_I);
+	reference = Re::compile(REFERENCE, SP_RE_I);
 	if (!reference)
 		return NULL;
 
 	standard_progress_report(progress, progress_ctx, "verifying corpus", NULL, NULL);
-	source = standard_store_verify_corpus(store, standard_id, revision, false);
+	source = store->verify_corpus(standard_id, revision, false);
 	if (!source)
 		return NULL;
 
-	units = standard_store_load_units(store, standard_id, revision);
+	units = store->load_units(standard_id, revision);
 	if (!units)
 		return NULL;
 
-	sections = sp_map_new();
+	sections = Map::create();
 	for (size_t i = 0; i < units->len; i++) {
-		struct standard_document_unit *unit = static_cast<struct standard_document_unit*>(units->items[i]);
+		StandardDocumentUnit *unit = static_cast<StandardDocumentUnit*>(units->items[i]);
 
 		if (!sp_empty(unit->section))
-			sp_vec_push(static_cast<struct sp_vec*>(sp_map_setdefault(sections, unit->section, sp_vec_new())), unit);
+			(static_cast<Vec*>(sections->setdefault(unit->section, Vec::create())))->push(unit);
 	}
 
-	entries = sp_map_new();
+	entries = Map::create();
 	for (size_t i = 0; i < units->len; i++) {
-		struct standard_document_unit *unit = static_cast<struct standard_document_unit*>(units->items[i]);
-		struct sp_strv *literals = sp_strv_copy(unit->cross_references);
-		struct sp_set *known_sections = sp_set_new();
-		struct sp_vec *matches;
+		StandardDocumentUnit *unit = static_cast<StandardDocumentUnit*>(units->items[i]);
+		Strv *literals = unit->cross_references->copy();
+		Set *known_sections = Set::create();
+		Vec *matches;
 		sp_val *relations = spv_list();
 
 		standard_progress_report(progress, progress_ctx, "cross references",
 					 spv_int((int64_t)i + 1), spv_int((int64_t)units->len));
 
 		for (size_t j = 0; j < literals->len; j++) {
-			if (sp_re_fullmatch_p(SECTION_LITERAL, 0, literals->items[j]))
-				sp_set_add(known_sections, literals->items[j]);
+			if (Re::fullmatch_p(SECTION_LITERAL, 0, literals->items[j]))
+				Set::add(known_sections, literals->items[j]);
 		}
 
-		matches = sp_re_finditer(reference, unit->text);
+		matches = Re::finditer(reference, unit->text);
 		for (size_t j = 0; j < matches->len; j++) {
-			const struct sp_match *match = static_cast<const struct sp_match*>(matches->items[j]);
-			const char *section = sp_match_named(match, "section");
+			const Match *match = static_cast<const Match*>(matches->items[j]);
+			const char *section = Match::named(match, "section");
 
-			if (!sp_set_has(known_sections, section)) {
-				sp_strv_push(literals, sp_match_group(match, 0));
-				sp_set_add(known_sections, section);
+			if (!Set::has(known_sections, section)) {
+				literals->push(Match::group(match, 0));
+				Set::add(known_sections, section);
 			}
 		}
 
 		for (size_t j = 0; j < literals->len; j++) {
 			const char *literal = literals->items[j];
-			struct sp_match *match = sp_re_search(reference, literal);
+			Match *match = reference->search(literal);
 			const char *section = NULL;
-			struct sp_vec *candidates;
-			struct sp_vec *anchors = sp_vec_new();
+			Vec *candidates;
+			Vec *anchors = Vec::create();
 			const char *status;
 			sp_val *targets = spv_list();
 
 			if (match)
-				section = sp_match_named(match, "section");
-			else if (sp_re_fullmatch_p(SECTION_LITERAL, 0, literal))
+				section = Match::named(match, "section");
+			else if (Re::fullmatch_p(SECTION_LITERAL, 0, literal))
 				section = literal;
 
-			candidates = static_cast<struct sp_vec*>(sp_map_get(sections, section ? section : ""));
+			candidates = static_cast<Vec*>(sections->get(section ? section : ""));
 			for (size_t k = 0; candidates && k < candidates->len; k++) {
-				if (standard_crossrefs_section_anchor(static_cast<const struct standard_document_unit*>(candidates->items[k])))
-					sp_vec_push(anchors, candidates->items[k]);
+				if (standard_crossrefs_section_anchor(static_cast<const StandardDocumentUnit*>(candidates->items[k])))
+					anchors->push(candidates->items[k]);
 			}
 
 			if (anchors->len == 1) {
-				const struct standard_document_unit *anchor = static_cast<const struct standard_document_unit*>(anchors->items[0]);
+				const StandardDocumentUnit *anchor = static_cast<const StandardDocumentUnit*>(anchors->items[0]);
 
 				status = "resolved";
 				spv_append(targets, spv_str(anchor->source_id));
@@ -203,14 +203,14 @@ standard_crossrefs_rebuild_cross_reference_index(
 		}
 
 		if (spv_len(relations) > 0)
-			sp_map_set(entries, unit->source_id, relations);
+			entries->set(unit->source_id, relations);
 	}
 
 	sorted_entries = spv_dict();
-	ids = sp_map_keys(entries);
-	sp_strv_sort(ids);
+	ids = Map::keys(entries);
+	ids->sort();
 	for (size_t i = 0; i < ids->len; i++)
-		spv_set(sorted_entries, ids->items[i], static_cast<sp_val*>(sp_map_get(entries, ids->items[i])));
+		spv_set(sorted_entries, ids->items[i], static_cast<sp_val*>(entries->get(ids->items[i])));
 
 	counts = spv_dict_of("resolved", spv_int(resolved), "ambiguous", spv_int(ambiguous),
 			     "unresolved", spv_int(unresolved), NULL);
@@ -227,7 +227,7 @@ standard_crossrefs_rebuild_cross_reference_index(
 	if (!fingerprint)
 		return NULL;
 
-	manifest = standard_cross_reference_index_manifest_new();
+	manifest = StandardCrossReferenceIndexManifest::create();
 	manifest->standard_id = standard_id;
 	manifest->revision = revision;
 	manifest->source_pdf_sha256 = source->source_pdf_sha256;
@@ -238,10 +238,10 @@ standard_crossrefs_rebuild_cross_reference_index(
 	manifest->unresolved_count = unresolved;
 	manifest->cross_reference_index_fingerprint = fingerprint;
 	manifest->created_at = !sp_empty(created_at) ? created_at : utc_now_seconds();
-	if (standard_cross_reference_index_manifest_post_init(manifest) < 0)
+	if (manifest->post_init() < 0)
 		return NULL;
 
-	if (standard_store_save_cross_reference_index(store, manifest, index) < 0)
+	if (store->save_cross_reference_index(manifest, index) < 0)
 		return NULL;
 
 	return manifest;

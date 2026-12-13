@@ -14,13 +14,13 @@
  * @return The two wire values, separated by a space.
  */
 
-static char *classified(const struct verification_policy *policy, const char *command,
-			struct sp_strv *changed)
+static char *classified(const VerificationPolicy *policy, const char *command,
+			Strv *changed)
 {
 	enum verification_coverage coverage;
 	enum verification_category category;
 
-	category = verification_policy_classify_command(policy, command, false, changed, &coverage);
+	category = policy->classify_command(command, false, changed, &coverage);
 
 	return sp_fmt("%s %s", verification_category_str(category),
 		      verification_coverage_str(coverage));
@@ -32,8 +32,8 @@ static char *classified(const struct verification_policy *policy, const char *co
 
 static void test_classify(void)
 {
-	struct verification_policy *p = verification_policy_new(NULL);
-	struct sp_strv *add = sp_strv_of("src/add.c", NULL);
+	VerificationPolicy *p = VerificationPolicy::create(NULL);
+	Strv *add = Strv::of("src/add.c", NULL);
 
 	SP_EXPECT_STR(classified(p, "ls -la", NULL), "general_inspection none");
 	SP_EXPECT_STR(classified(p, "git status", NULL), "general_inspection none");
@@ -52,14 +52,14 @@ static void test_classify(void)
 	SP_EXPECT_STR(classified(p, "cat build.sh", NULL), "unknown unknown");
 	SP_EXPECT_STR(classified(p, "gcc -c add.c", add), "build full");
 	SP_EXPECT_STR(classified(p, "gcc -c other.c", add), "build partial");
-	SP_EXPECT_STR(classified(p, "gcc -c other.c", sp_strv_of("README.md", NULL)),
+	SP_EXPECT_STR(classified(p, "gcc -c other.c", Strv::of("README.md", NULL)),
 		      "unrelated none");
 	SP_EXPECT_STR(classified(p, "ruff check .", NULL), "lint partial");
 	SP_EXPECT_STR(classified(p, "mypy x", NULL), "static_analysis partial");
-	SP_EXPECT_STR(classified(p, "node x.js", sp_strv_of("a.js", NULL)), "execution partial");
-	SP_EXPECT_STR(classified(p, "node x.js", sp_strv_of("a.c", NULL)), "unrelated none");
-	SP_EXPECT_STR(classified(p, "./prog arg", sp_strv_of("m.c", NULL)), "execution partial");
-	SP_EXPECT_STR(classified(p, "cargo run", sp_strv_of("lib.rs", NULL)), "execution partial");
+	SP_EXPECT_STR(classified(p, "node x.js", Strv::of("a.js", NULL)), "execution partial");
+	SP_EXPECT_STR(classified(p, "node x.js", Strv::of("a.c", NULL)), "unrelated none");
+	SP_EXPECT_STR(classified(p, "./prog arg", Strv::of("m.c", NULL)), "execution partial");
+	SP_EXPECT_STR(classified(p, "cargo run", Strv::of("lib.rs", NULL)), "execution partial");
 	SP_EXPECT_STR(classified(p, "grep \"a\\|node b\" f", NULL), "targeted_inspection unknown");
 	SP_EXPECT_STR(classified(p, "grep foo src/add.c", add), "targeted_inspection partial");
 	SP_EXPECT_STR(classified(p, "echo hi", NULL), "unknown unknown");
@@ -74,8 +74,8 @@ static void test_hints(void)
 	sp_val *raw = sp_json_loads("{\"test_commands\": \"./run-tests\", "
 				    "\"build_commands\": [\"make all\", \"  \", 3], "
 				    "\"lint_commands\": 5}");
-	struct verification_hints *hints = verification_hints_from_project(raw);
-	struct verification_policy *p = verification_policy_new(hints);
+	VerificationHints *hints = VerificationHints::from_project(raw);
+	VerificationPolicy *p = VerificationPolicy::create(hints);
 	enum verification_coverage coverage;
 
 	SP_EXPECT_INT(hints->build_commands->len, 2);
@@ -83,12 +83,12 @@ static void test_hints(void)
 	SP_EXPECT_INT(hints->lint_commands->len, 0);
 	SP_EXPECT_STR(classified(p, "./run-tests -v", NULL), "unit_test full");
 	SP_EXPECT_STR(classified(p, "make allx", NULL), "build full");
-	SP_EXPECT(verification_policy_classify_command(p, "ls", true, NULL, &coverage) ==
+	SP_EXPECT(p->classify_command("ls", true, NULL, &coverage) ==
 		  VERIFICATION_CATEGORY_INTEGRATION_TEST);
 	SP_EXPECT(coverage == VERIFICATION_COVERAGE_FULL);
-	SP_EXPECT(!verification_evidence_proves_change_for("unknown", "full"));
-	SP_EXPECT(!verification_evidence_proves_change_for("build", "none"));
-	SP_EXPECT(verification_evidence_proves_change_for("lint", "partial"));
+	SP_EXPECT(!VerificationEvidence::proves_change_for("unknown", "full"));
+	SP_EXPECT(!VerificationEvidence::proves_change_for("build", "none"));
+	SP_EXPECT(VerificationEvidence::proves_change_for("lint", "partial"));
 }
 
 /**
@@ -102,11 +102,11 @@ static void test_hints(void)
  * @return The record.
  */
 
-static struct verification_record *record(const char *id, const char *category,
+static VerificationRecord *record(const char *id, const char *category,
 					  const char *coverage, enum verification_outcome outcome,
 					  int64_t generation)
 {
-	struct verification_record *r = verification_record_new();
+	VerificationRecord *r = VerificationRecord::create();
 
 	r->verification_id = id;
 	r->kind = "command";
@@ -128,17 +128,17 @@ static struct verification_record *record(const char *id, const char *category,
  * @return The evaluation.
  */
 
-static struct completion_evaluation *evaluate(struct verification_record **records)
+static CompletionEvaluation *evaluate(VerificationRecord **records)
 {
-	struct working_state *state = working_state_new("t");
+	WorkingState *state = WorkingState::create("t");
 
 	state->mutation_generation = 2;
-	state->verifications = sp_vec_new();
+	state->verifications = Vec::create();
 
 	for (; *records; records++)
-		sp_vec_push(state->verifications, *records);
+		state->verifications->push(*records);
 
-	return verification_policy_evaluate_completion(verification_policy_new(NULL), state);
+	return (VerificationPolicy::create(NULL))->evaluate_completion(state);
 }
 
 /**
@@ -148,30 +148,30 @@ static struct completion_evaluation *evaluate(struct verification_record **recor
 static void test_evaluate(void)
 {
 	enum verification_outcome P = VERIFICATION_OUTCOME_PASSED, F = VERIFICATION_OUTCOME_FAILED;
-	struct completion_evaluation *e;
+	CompletionEvaluation *e;
 
-	e = evaluate(SP_ARRAY(struct verification_record *, {
+	e = evaluate(SP_ARRAY(VerificationRecord *, {
 		record("v1", "build", "full", F, 2), record("v2", "build", "full", P, 2), NULL }));
 	SP_EXPECT_STR(completion_verification_status_str(e->status), "verified");
 	SP_EXPECT_INT(e->evidence->len, 1);
 
-	e = evaluate(SP_ARRAY(struct verification_record *, {
+	e = evaluate(SP_ARRAY(VerificationRecord *, {
 		record("v1", "build", "full", P, 2), record("v2", "lint", "partial", F, 2), NULL }));
 	SP_EXPECT_STR(completion_verification_status_str(e->status), "failed");
 	SP_EXPECT_INT(e->evidence->len, 2);
 	SP_EXPECT_STR(e->reason, "latest meaningful verification failed");
 
-	e = evaluate(SP_ARRAY(struct verification_record *, {
+	e = evaluate(SP_ARRAY(VerificationRecord *, {
 		record("v1", "lint", "partial", P, 2), record("v2", "unknown", "full", P, 2), NULL }));
 	SP_EXPECT_STR(completion_verification_status_str(e->status), "partially_verified");
 	SP_EXPECT_INT(e->evidence->len, 1);
 
-	e = evaluate(SP_ARRAY(struct verification_record *, { record("v1", "build", "full", P, 1), NULL }));
+	e = evaluate(SP_ARRAY(VerificationRecord *, { record("v1", "build", "full", P, 1), NULL }));
 	SP_EXPECT_STR(completion_verification_status_str(e->status), "unverified");
 	SP_EXPECT_INT(e->evidence->len, 0);
 	SP_EXPECT_STR(e->reason, "no meaningful current-generation evidence");
 
-	e = evaluate(SP_ARRAY(struct verification_record *, {
+	e = evaluate(SP_ARRAY(VerificationRecord *, {
 		record("v1", "build", "full", P, 2), record("v2", "unknown", "unknown", F, 2), NULL }));
 	SP_EXPECT_STR(completion_verification_status_str(e->status), "verified");
 }

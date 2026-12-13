@@ -32,20 +32,20 @@
  * @return The names.
  */
 
-struct sp_set *claude_export_corpus_names(const sp_val *projects, const char *corpus,
-					  const struct sp_strv *families)
+Set *claude_export_corpus_names(const sp_val *projects, const char *corpus,
+					  const Strv *families)
 {
-	struct sp_set *names = sp_set_new();
+	Set *names = Set::create();
 	sp_val *item;
 	size_t i;
 
-	sp_set_add(names, corpus);
+	Set::add(names, corpus);
 
 	SPV_LIST_FOREACH(spv_get(spv_get(projects, corpus), "corpora"), item)
-		sp_set_add(names, spv_to_str(item));
+		Set::add(names, spv_to_str(item));
 
 	for (i = 0; families && i < families->len; i++)
-		sp_set_add(names, sp_cat("family:", families->items[i], NULL));
+		Set::add(names, sp_cat("family:", families->items[i], NULL));
 
 	return names;
 }
@@ -58,12 +58,12 @@ struct sp_set *claude_export_corpus_names(const sp_val *projects, const char *co
  * @return Whether a value after the kind is in the set.
  */
 
-static bool scope_meets(const struct sp_set *names, const struct sp_strv *scope)
+static bool scope_meets(const Set *names, const Strv *scope)
 {
 	size_t i;
 
 	for (i = 1; i < scope->len; i++)
-		if (sp_set_has(names, scope->items[i]))
+		if (Set::has(names, scope->items[i]))
 			return true;
 
 	return false;
@@ -81,10 +81,10 @@ static bool scope_meets(const struct sp_set *names, const struct sp_strv *scope)
  * @return The files, in the order of the sorted rule names.
  */
 
-struct sp_map *claude_export_export_rules(const struct sp_map *rules, const struct sp_set *names)
+Map *claude_export_export_rules(const Map *rules, const Set *names)
 {
-	struct sp_strv *fnames = sp_strv_sorted(sp_map_keys(rules));
-	struct sp_map *files = sp_map_new();
+	Strv *fnames = (Map::keys(rules))->sorted();
+	Map *files = Map::create();
 	size_t i, j;
 
 	for (i = 0; i < fnames->len; i++) {
@@ -96,30 +96,30 @@ struct sp_map *claude_export_export_rules(const struct sp_map *rules, const stru
 		if (!sp_endswith(fname, ".md"))
 			continue;
 
-		rule = context_sources_parse_rule(sp_strip(static_cast<const char*>(sp_map_get(rules, fname))));
+		rule = context_sources_parse_rule(sp_strip(static_cast<const char*>(rules->get(fname))));
 
 		if (sp_empty(rule->body))
 			continue;
 
-		kind = sp_strv_at(rule->scope, 0);
+		kind = Strv::at(rule->scope, 0);
 
 		if (!sp_streq(kind, CONTEXT_SELECTION_GENERIC) &&
 		    !(sp_streq(kind, CONTEXT_SELECTION_PROJECTS) && scope_meets(names, rule->scope)))
 			continue;
 
 		sp_path_splitext(fname, &root, &ext);
-		title = sp_re_sub_p("^\\d+-", 0, "", root, 0);
+		title = Re::sub_p("^\\d+-", 0, "", root, 0);
 
 		if (rule->paths && rule->paths->len) {
-			struct sp_buf *listed = sp_buf_new();
+			Buf *listed = Buf::create();
 
 			for (j = 0; j < rule->paths->len; j++)
-				sp_buf_addf(listed, "  - \"%s\"\n", rule->paths->items[j]);
+				listed->addf("  - \"%s\"\n", rule->paths->items[j]);
 
-			header = sp_fmt("---\npaths:\n%s---\n\n", sp_buf_str(listed));
+			header = sp_fmt("---\npaths:\n%s---\n\n", listed->str());
 		}
 
-		sp_map_set(files, sp_fmt(".claude/rules/%s%s.md", CLAUDE_EXPORT_RULE_PREFIX, title),
+		files->set(sp_fmt(".claude/rules/%s%s.md", CLAUDE_EXPORT_RULE_PREFIX, title),
 			   sp_fmt("%s# %s\n\n%s\n", header, title, rule->body));
 	}
 
@@ -129,29 +129,29 @@ struct sp_map *claude_export_export_rules(const struct sp_map *rules, const stru
 /**
  * @brief Lays out the skills whose stated scope covers the corpus.
  *
- * @param skills  The skill library: struct skill *.
+ * @param skills  The skill library: Skill *.
  * @param names   What a scope is matched against.
  * @return The files, one SKILL.md per skill kept.
  */
 
-struct sp_map *claude_export_export_skills(const struct sp_vec *skills,
-					   const struct sp_set *names)
+Map *claude_export_export_skills(const Vec *skills,
+					   const Set *names)
 {
-	struct sp_map *files = sp_map_new();
+	Map *files = Map::create();
 	size_t i, j;
 
 	for (i = 0; i < skills->len; i++) {
-		const struct skill *skill = static_cast<const struct skill*>(skills->items[i]);
+		const Skill *skill = static_cast<const Skill*>(skills->items[i]);
 		const char *description, *quoted;
-		bool covered = sp_strv_contains(skill->scope, "any");
+		bool covered = skill->scope->contains("any");
 
 		for (j = 0; !covered && skill->scope && j < skill->scope->len; j++)
-			covered = sp_set_has(names, skill->scope->items[j]);
+			covered = Set::has(names, skill->scope->items[j]);
 
 		if (!covered)
 			continue;
 
-		description = sp_join(" ", sp_split(skill_summary(skill), NULL));
+		description = sp_join(" ", sp_split(skill->summary(), NULL));
 
 		if (sp_cplen(description) > CLAUDE_EXPORT_DESCRIPTION_MAX)
 			description = sp_cat(sp_rstrip(sp_cpslice(description, 0,
@@ -161,7 +161,7 @@ struct sp_map *claude_export_export_skills(const struct sp_vec *skills,
 		/* A description is YAML: quoted, so a colon in it stays text. */
 
 		quoted = sp_replace(sp_replace(description, "\\", "\\\\"), "\"", "\\\"");
-		sp_map_set(files, sp_fmt(".claude/skills/%s/SKILL.md", skill->name),
+		files->set(sp_fmt(".claude/skills/%s/SKILL.md", skill->name),
 			   sp_fmt("---\nname: %s\ndescription: \"%s\"\n---\n\n%s\n", skill->name,
 				  quoted, sp_strip(skill->body)));
 	}
@@ -176,23 +176,23 @@ struct sp_map *claude_export_export_skills(const struct sp_vec *skills,
  * @return The files; one whose candidates hold no text is left out.
  */
 
-struct sp_map *claude_export_export_session(const struct sp_vec *candidates)
+Map *claude_export_export_session(const Vec *candidates)
 {
-	struct sp_map *files = sp_map_new();
+	Map *files = Map::create();
 	size_t i, j;
 
 	for (i = 0; i < candidates->len; i++) {
 		const struct claude_export_session_file *file = static_cast<const struct claude_export_session_file*>(candidates->items[i]);
-		struct sp_buf *text = sp_buf_new();
+		Buf *text = Buf::create();
 		char *stripped;
 
 		for (j = 0; file->found && j < file->found->len; j++)
-			sp_buf_add(text, ((const struct candidate *)file->found->items[j])->text);
+			text->add(((const struct candidate *)file->found->items[j])->text);
 
-		stripped = sp_strip(sp_buf_str(text));
+		stripped = sp_strip(text->str());
 
 		if (*stripped)
-			sp_map_set(files, sp_cat(".claude/rules/", file->name, NULL),
+			files->set(sp_cat(".claude/rules/", file->name, NULL),
 				   sp_cat(stripped, "\n", NULL));
 	}
 
@@ -219,7 +219,7 @@ int claude_export_corpus_map(const char *tree, const char *root, const char *cor
 			     const char *shipped, const char **label, const char **text)
 {
 	const char *wheres[2] = { tree, root };
-	struct sp_set *seen = sp_set_new();
+	Set *seen = Set::create();
 	const char *path, *content;
 	size_t i;
 
@@ -231,10 +231,10 @@ int claude_export_corpus_map(const char *tree, const char *root, const char *cor
 							     NULL)) :
 			       "";
 
-		if (!*path || sp_set_has(seen, path) || !sp_fs_is_file(path))
+		if (!*path || Set::has(seen, path) || !sp_fs_is_file(path))
 			continue;
 
-		sp_set_add(seen, path);
+		Set::add(seen, path);
 
 		content = sp_fs_read_text(path);
 		if (!content)
@@ -400,16 +400,16 @@ static int tar_data(FILE *out, const char *data, size_t len)
  * @exception OSError when the archive cannot be written.
  */
 
-int claude_export_write_tar(const struct sp_map *files, FILE *out)
+int claude_export_write_tar(const Map *files, FILE *out)
 {
-	struct sp_strv *paths = sp_strv_sorted(sp_map_keys(files));
+	Strv *paths = (Map::keys(files))->sorted();
 	uint64_t now = (uint64_t)sp_time_now();
 	static const char zeros[512] = {};
 	size_t written = 0, trailer, i;
 
 	for (i = 0; i < paths->len; i++) {
 		const char *path = paths->items[i];
-		const char *data = static_cast<const char*>(sp_map_get(files, path));
+		const char *data = static_cast<const char*>(files->get(path));
 		size_t len = strlen(data);
 
 		/* A name longer than the header holds goes in an extended header. */
@@ -462,9 +462,9 @@ int claude_export_write_tar(const struct sp_map *files, FILE *out)
  * @exception OSError when a file cannot be written.
  */
 
-int claude_export_write_tree(const struct sp_map *files, const char *directory)
+int claude_export_write_tree(const Map *files, const char *directory)
 {
-	struct sp_strv *paths = sp_strv_sorted(sp_map_keys(files));
+	Strv *paths = (Map::keys(files))->sorted();
 	size_t i;
 
 	for (i = 0; i < paths->len; i++) {
@@ -473,7 +473,7 @@ int claude_export_write_tree(const struct sp_map *files, const char *directory)
 		if (sp_fs_makedirs(sp_path_dirname(target), 0777, true) < 0)
 			return -1;
 
-		if (sp_fs_write_text(target, static_cast<const char*>(sp_map_get(files, paths->items[i]))) < 0)
+		if (sp_fs_write_text(target, static_cast<const char*>(files->get(paths->items[i]))) < 0)
 			return -1;
 	}
 
@@ -490,9 +490,9 @@ int claude_export_write_tree(const struct sp_map *files, const char *directory)
  * @exception SystemExit "spear-claude export: <flag> needs a value".
  */
 
-static int option(const struct sp_strv *argv, const char *flag, const char **value)
+static int option(const Strv *argv, const char *flag, const char **value)
 {
-	ssize_t at = sp_strv_index(argv, flag);
+	ssize_t at = Strv::index(argv, flag);
 
 	*value = NULL;
 
@@ -518,16 +518,16 @@ static int option(const struct sp_strv *argv, const char *flag, const char **val
  * @return The exit status; -1 with a pending error.
  */
 
-static int run(const struct sp_strv *argv)
+static int run(const Strv *argv)
 {
 	const char *corpus, *directory, *tree, *rules_dir, *state_dir, *label, *text, *root = "";
-	struct sp_map *rules = sp_map_new(), *files;
-	struct sp_set *names = sp_set_new();
-	struct project_commands *commands = NULL;
-	struct workspace_context *here;
-	struct sp_vec *skills, *session, *parts = sp_vec_new();
+	Map *rules = Map::create(), *files;
+	Set *names = Set::create();
+	ProjectCommands *commands = NULL;
+	WorkspaceContext *here;
+	Vec *skills, *session, *parts = Vec::create();
 	struct claude_export_session_file *file;
-	struct sp_strv *listing;
+	Strv *listing;
 	sp_val *projects, *spec;
 	char *shipped;
 	size_t i;
@@ -542,7 +542,7 @@ static int run(const struct sp_strv *argv)
 			return -1;
 	}
 
-	if (sp_strv_contains(argv, "-h") || sp_strv_contains(argv, "--help")) {
+	if (argv->contains("-h") || argv->contains("--help")) {
 		sp_eprint("usage: spear-claude export [--corpus NAME] [--tree DIR] [--out DIR]");
 
 		return 2;
@@ -553,7 +553,7 @@ static int run(const struct sp_strv *argv)
 		return -1;
 
 	if (!sp_empty(corpus) && !spv_has(projects, corpus)) {
-		listing = sp_strv_sorted(spv_keys(projects));
+		listing = spv_keys(projects)->sorted();
 		sp_eprint("spear-claude export: no corpus named '%s' (known: %s)", corpus,
 			  listing->len ? sp_join(", ", listing) : "none");
 
@@ -568,7 +568,7 @@ static int run(const struct sp_strv *argv)
 	if (!sp_empty(corpus))
 		names = claude_export_corpus_names(
 			projects, corpus,
-			workspace_context_project_families(spv_get(projects, corpus), NULL));
+			WorkspaceContext::get_project_families(spv_get(projects, corpus), NULL));
 
 	rules_dir = chat_settings_rules_dir();
 
@@ -588,19 +588,19 @@ static int run(const struct sp_strv *argv)
 			if (!content)
 				return -1;
 
-			sp_map_set(rules, listing->items[i], (void *)content);
+			rules->set(listing->items[i], (void *)content);
 		}
 	}
 
 	state_dir = chat_settings_state_dir();
 	shipped = chat_settings_resource_dir("SPEAR_SKILLS_DIR", "skills");
-	skills = skill_library_load_layered(shipped, skill_library_own_directory(shipped,
+	skills = Skill::library_load_layered(shipped, Skill::library_own_directory(shipped,
 										 state_dir));
 	if (!skills)
 		return -1;
 
 	files = claude_export_export_rules(rules, names);
-	sp_map_update(files, claude_export_export_skills(skills, names));
+	files->update(claude_export_export_skills(skills, names));
 
 	/* The rest of what a turn starts from, read as a turn reads it. */
 
@@ -624,7 +624,7 @@ static int run(const struct sp_strv *argv)
 		commands = project_build_commands(tree, &opts);
 	}
 
-	here = workspace_context_from_session(sp_or(corpus, ""), spec, !sp_empty(corpus), tree,
+	here = WorkspaceContext::from_session(sp_or(corpus, ""), spec, !sp_empty(corpus), tree,
 					      *root ? root : tree, commands, NULL);
 	if (!here)
 		return -1;
@@ -638,31 +638,31 @@ static int run(const struct sp_strv *argv)
 
 		part->label = label;
 		part->text = text;
-		part->scope = sp_strv_new();
-		sp_vec_push(parts, part);
+		part->scope = Strv::create();
+		parts->push(part);
 	}
 
-	session = sp_vec_new();
+	session = Vec::create();
 
 	file = SP_NEW(struct claude_export_session_file);
 	file->name = "spear.learned.md";
 	file->found = context_sources_learned_candidate(chat_settings_learned_rules_file());
 	if (!file->found)
 		return -1;
-	sp_vec_push(session, file);
+	session->push(file);
 
 	file = SP_NEW(struct claude_export_session_file);
 	file->name = "spear.corpus-map.md";
 	file->found = context_sources_corpus_rule_candidates(parts);
-	sp_vec_push(session, file);
+	session->push(file);
 
 	file = SP_NEW(struct claude_export_session_file);
 	file->name = "spear.project.md";
 	file->found = context_sources_metadata_candidates(here);
-	sp_vec_push(session, file);
+	session->push(file);
 
-	sp_map_update(files, claude_export_export_session(session));
-	sp_map_set(files, ".claude/rules/spear.knowledge-base.md",
+	files->update(claude_export_export_session(session));
+	files->set(".claude/rules/spear.knowledge-base.md",
 		   claude_export_knowledge_base(corpus));
 
 	if (!sp_empty(directory)) {
@@ -672,7 +672,7 @@ static int run(const struct sp_strv *argv)
 		return -1;
 	}
 
-	sp_eprint("spear-claude export: %zu files for %s", sp_map_len(files),
+	sp_eprint("spear-claude export: %zu files for %s", Map::get_len(files),
 		  !sp_empty(corpus) ? sp_fmt("'%s'", corpus) : "any tree");
 
 	return 0;
@@ -693,7 +693,7 @@ static int run(const struct sp_strv *argv)
 
 int claude_export_main(int argc, char **argv)
 {
-	int code = run(sp_strv_slice(sp_app_argv(), 1, INT64_MAX));
+	int code = run(Strv::slice(sp_app_argv(), 1, INT64_MAX));
 
 	if (code < 0) {
 		if (sp_err_is(&SystemExit)) {

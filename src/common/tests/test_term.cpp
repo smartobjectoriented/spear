@@ -53,7 +53,7 @@ static void capture_begin(void)
 
 static char *capture_end(void)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	char block[4096];
 	ssize_t n;
 
@@ -62,11 +62,11 @@ static char *capture_end(void)
 	close(capture_saved);
 
 	while ((n = read(capture_read, block, sizeof(block))) > 0)
-		sp_buf_addn(out, block, (size_t)n);
+		out->addn(block, (size_t)n);
 
 	close(capture_read);
 
-	return sp_strdup(out->len ? sp_buf_str(out) : "");
+	return sp_strdup(out->len ? out->str() : "");
 }
 
 /**
@@ -96,7 +96,7 @@ static void write_file(const char *path, const char *text)
 
 static char *read_file(const char *path)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	FILE *file = fopen(path, "r");
 	char block[4096];
 	size_t n;
@@ -105,11 +105,11 @@ static char *read_file(const char *path)
 		return (char*)"";
 
 	while ((n = fread(block, 1, sizeof(block), file)) > 0)
-		sp_buf_addn(out, block, n);
+		out->addn(block, n);
 
 	fclose(file);
 
-	return sp_strdup(out->len ? sp_buf_str(out) : "");
+	return sp_strdup(out->len ? out->str() : "");
 }
 
 /**
@@ -222,22 +222,22 @@ static void test_keys(void)
 		{ "\033[1", true, 3, "unknown" },
 	};
 	static const char *const incomplete[] = { "\033", "\033[", "\033[1;", "\033O", "\xE6\x97" };
-	struct sp_term_key key;
+	TermKey key;
 	int fds[2];
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		size_t used = sp_term_key_decode(cases[i].bytes, strlen(cases[i].bytes),
+		size_t used = TermKey::decode(cases[i].bytes, strlen(cases[i].bytes),
 						 cases[i].final, &key);
 
 		SP_EXPECT_INT(used, cases[i].used);
-		SP_EXPECT_STR(sp_term_key_name(&key), cases[i].name);
+		SP_EXPECT_STR(key.name(), cases[i].name);
 	}
 
 	for (i = 0; i < SP_ARRAY_LEN(incomplete); i++)
-		SP_EXPECT_INT(sp_term_key_decode(incomplete[i], strlen(incomplete[i]), false, &key), 0);
+		SP_EXPECT_INT(TermKey::decode(incomplete[i], strlen(incomplete[i]), false, &key), 0);
 
-	sp_term_key_decode("\033[1;5C", 6, false, &key);
+	TermKey::decode("\033[1;5C", 6, false, &key);
 	SP_EXPECT(key.code == SP_TERM_KEY_RIGHT && key.ctrl && !key.alt && !key.shift);
 	SP_EXPECT_STR(key.seq, "\033[1;5C");
 	SP_EXPECT_INT(key.len, 6);
@@ -250,11 +250,11 @@ static void test_keys(void)
 	SP_EXPECT_INT(write(fds[1], "q\033[B\xC3\xA9\033[200~\033", 13), 13);
 	SP_EXPECT_INT(sp_term_select(fds[0], 0.0), 1);
 	SP_EXPECT_INT(sp_term_read_key(fds[0], 1.0, &key), 1);
-	SP_EXPECT_STR(sp_term_key_name(&key), "q");
+	SP_EXPECT_STR(key.name(), "q");
 	SP_EXPECT_INT(sp_term_read_key(fds[0], 1.0, &key), 1);
-	SP_EXPECT_STR(sp_term_key_name(&key), "down");
+	SP_EXPECT_STR(key.name(), "down");
 	SP_EXPECT_INT(sp_term_read_key(fds[0], 1.0, &key), 1);
-	SP_EXPECT_STR(sp_term_key_name(&key), "é");
+	SP_EXPECT_STR(key.name(), "é");
 	SP_EXPECT_INT(sp_term_read_key(fds[0], 1.0, &key), 1);
 	SP_EXPECT(key.code == SP_TERM_KEY_PASTE_START);
 	SP_EXPECT_INT(sp_term_read_key(fds[0], 1.0, &key), 1);
@@ -462,8 +462,8 @@ static char *count_frame(void *ctx, int64_t tick)
 
 static void test_status(void)
 {
-	struct sp_term_ticker *ticker;
-	struct sp_term_spinner *spinner;
+	TermTicker *ticker;
+	TermSpinner *spinner;
 	struct timespec nap = { 0, 30 * 1000 * 1000 };
 	int frames = 0;
 	char *out;
@@ -488,10 +488,10 @@ static void test_status(void)
 			   "\r\033[K\033[K\033[?25l");
 
 	capture_begin();
-	ticker = sp_term_ticker_start(0.01, count_frame, &frames);
+	ticker = TermTicker::start(0.01, count_frame, &frames);
 	SP_EXPECT(ticker != NULL);
 	nanosleep(&nap, NULL);
-	sp_term_ticker_stop(ticker, 1.0);
+	TermTicker::get_stop(ticker, 1.0);
 	sp_term_status_clear();
 	out = capture_end();
 	SP_EXPECT(frames >= 2);
@@ -501,11 +501,11 @@ static void test_status(void)
 	/* Standard output is a pipe here: the spinner must stay silent. */
 
 	capture_begin();
-	spinner = sp_term_spinner_start("Thinking…");
-	sp_term_spinner_update(spinner, "Still thinking…");
+	spinner = TermSpinner::start("Thinking…");
+	TermSpinner::update(spinner, "Still thinking…");
 	nanosleep(&nap, NULL);
-	SP_EXPECT(sp_term_spinner_elapsed(spinner) > 0.0);
-	sp_term_spinner_stop(spinner, "done");
+	SP_EXPECT(TermSpinner::elapsed(spinner) > 0.0);
+	TermSpinner::stop(spinner, "done");
 	out = capture_end();
 	SP_EXPECT_STR(out, "");
 }
@@ -696,8 +696,8 @@ static const char *child_completer(void *ctx, const char *text, int state)
 	_exit(0);
 }
 
-static struct sp_buf *screen;
-static struct sp_buf *reports;
+static Buf *screen;
+static Buf *reports;
 
 /**
  * @brief Collects the child's terminal output and reports until a report
@@ -722,12 +722,12 @@ static const char *child_wait(int master, int reports_fd, const char *marker)
 		ssize_t n;
 		char *head, *tail;
 
-		if (marker && screen->len && sp_contains(sp_buf_str(screen), marker))
+		if (marker && screen->len && sp_contains(screen->str(), marker))
 			return "";
 
-		if (!marker && reports->len && sp_partition(sp_buf_str(reports), "\n", &head, &tail)) {
-			reports = sp_buf_new();
-			sp_buf_add(reports, tail);
+		if (!marker && reports->len && sp_partition(reports->str(), "\n", &head, &tail)) {
+			reports = Buf::create();
+			reports->add(tail);
 
 			return head;
 		}
@@ -739,14 +739,14 @@ static const char *child_wait(int master, int reports_fd, const char *marker)
 			n = read(master, block, sizeof(block));
 
 			if (n > 0)
-				sp_buf_addn(screen, block, (size_t)n);
+				screen->addn(block, (size_t)n);
 		}
 
 		if (fds[1].revents & POLLIN) {
 			n = read(reports_fd, block, sizeof(block));
 
 			if (n > 0)
-				sp_buf_addn(reports, block, (size_t)n);
+				reports->addn(block, (size_t)n);
 		}
 	}
 
@@ -815,13 +815,13 @@ static void test_editor(void)
 	}
 
 	close(fds[1]);
-	screen = sp_buf_new();
-	reports = sp_buf_new();
+	screen = Buf::create();
+	reports = Buf::create();
 
 	/* The prompt's sequences reach the terminal, its last one included. */
 
 	SP_EXPECT(child_wait(master, fds[0], "\033[1m> \033[0m") != NULL);
-	SP_EXPECT(sp_contains(sp_buf_str(screen), SP_TERM_PASTE_ON));
+	SP_EXPECT(sp_contains(screen->str(), SP_TERM_PASTE_ON));
 
 	child_type(master, "trajectory\001Analyze \005 now\r");
 	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "VALUE \"Analyze trajectory now\"");
@@ -877,7 +877,7 @@ static void test_editor(void)
 	}
 
 	SP_EXPECT(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-	SP_EXPECT(sp_contains(sp_buf_str(screen), SP_TERM_PASTE_OFF));
+	SP_EXPECT(sp_contains(screen->str(), SP_TERM_PASTE_OFF));
 	close(master);
 	close(fds[0]);
 }

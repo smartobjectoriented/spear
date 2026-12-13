@@ -52,12 +52,12 @@ const char *backend_select_state_file(void)
  *         modified.
  */
 
-const struct sp_strv *backend_select_backends(void)
+const Strv *backend_select_backends(void)
 {
-	static const struct sp_strv *backends;
+	static const Strv *backends;
 
 	if (!backends)
-		backends = sp_strv_of("local", "remote", "reds", "anthropic", NULL);
+		backends = Strv::of("local", "remote", "reds", "anthropic", NULL);
 
 	return backends;
 }
@@ -77,8 +77,8 @@ const struct sp_strv *backend_select_backends(void)
 
 static const char *read_conf(const char *path, const char *key)
 {
-	struct sp_strv *raw = sp_fs_read_lines(path, true);
-	struct sp_strv *lines = sp_strv_new();
+	Strv *raw = sp_fs_read_lines(path, true);
+	Strv *lines = Strv::create();
 	size_t i;
 
 	if (!raw) {
@@ -94,7 +94,7 @@ static const char *read_conf(const char *path, const char *key)
 		const char *stripped = sp_strip(raw->items[i]);
 
 		if (stripped[0] && !sp_startswith(sp_lstrip(raw->items[i]), "#"))
-			sp_strv_push(lines, stripped);
+			lines->push(stripped);
 	}
 
 	if (!key)
@@ -132,7 +132,7 @@ void backend_select_load_last_choice(const char **backend, const char **model)
 
 	sp_partition(raw, ":", &head, &tail);
 
-	if (!sp_strv_contains(backend_select_backends(), head)) {
+	if (!backend_select_backends()->contains(head)) {
 		*backend = "local";
 		*model = "";
 
@@ -236,10 +236,10 @@ char *backend_select_describe(const char *backend, const char *model)
  * @return The backends in the order shown.
  */
 
-struct sp_strv *backend_select_render_menu(const char *last, const char *last_model, FILE *out)
+Strv *backend_select_render_menu(const char *last, const char *last_model, FILE *out)
 {
-	const struct sp_strv *backends = backend_select_backends();
-	struct sp_strv *ordered = sp_strv_of(last, NULL);
+	const Strv *backends = backend_select_backends();
+	Strv *ordered = Strv::of(last, NULL);
 	size_t i;
 
 	if (!out)
@@ -247,7 +247,7 @@ struct sp_strv *backend_select_render_menu(const char *last, const char *last_mo
 
 	for (i = 0; i < backends->len; i++) {
 		if (!sp_streq(backends->items[i], last))
-			sp_strv_push(ordered, backends->items[i]);
+			ordered->push(backends->items[i]);
 	}
 
 	fprintf(out, "%sBackend:%s\n", BACKEND_SELECT_C_DIM, BACKEND_SELECT_C_RST);
@@ -278,7 +278,7 @@ struct sp_strv *backend_select_render_menu(const char *last, const char *last_mo
  *         there is none.
  */
 
-static const char *model_from_argv(const struct sp_strv *argv)
+static const char *model_from_argv(const Strv *argv)
 {
 	size_t i;
 
@@ -344,15 +344,15 @@ static char *read_answer(void *ctx, const char *prompt)
  */
 
 struct backend_select_choose_result *
-backend_select_choose(const struct sp_strv *argv, const struct backend_select_choose_opts *opts)
+backend_select_choose(const Strv *argv, const struct backend_select_choose_opts *opts)
 {
-	static const struct sp_strv no_arguments = {};
+	static const Strv no_arguments = {};
 	backend_select_reader_fn reader = opts && opts->reader ? opts->reader : read_answer;
 	void *reader_ctx = opts ? opts->reader_ctx : NULL;
 	FILE *out = opts && opts->out ? opts->out : stderr;
 	const char *last, *last_model, *backend;
 	bool has_provider = false, isatty;
-	struct sp_strv *ordered;
+	Strv *ordered;
 	int64_t number = 0;
 	char *answer;
 	size_t i;
@@ -382,13 +382,13 @@ backend_select_choose(const struct sp_strv *argv, const struct backend_select_ch
 			return choice("anthropic", model_from_argv(argv), false);
 	}
 
-	if (sp_strv_contains(argv, "--reds"))
+	if (argv->contains("--reds"))
 		return choice("reds", "", false);
 
-	if (sp_strv_contains(argv, "--remote") || sp_strv_contains(argv, "--pod"))
+	if (argv->contains("--remote") || argv->contains("--pod"))
 		return choice("remote", "", false);
 
-	if (sp_strv_contains(argv, "--local"))
+	if (argv->contains("--local"))
 		return choice("local", "", false);
 
 	backend_select_load_last_choice(&last, &last_model);
@@ -437,7 +437,7 @@ backend_select_choose(const struct sp_strv *argv, const struct backend_select_ch
 
 	if (number >= 1 && number <= (int64_t)ordered->len)
 		backend = ordered->items[number - 1];
-	else if (sp_strv_contains(backend_select_backends(), answer))
+	else if (backend_select_backends()->contains(answer))
 		backend = answer;
 	else
 		backend = ordered->items[0];
@@ -458,7 +458,7 @@ backend_select_choose(const struct sp_strv *argv, const struct backend_select_ch
 
 int backend_select_main(int argc, char **argv)
 {
-	struct sp_strv *arguments = sp_strv_slice(sp_strv_from_argv(argc, argv), 1, SP_END);
+	Strv *arguments = Strv::slice(Strv::from_argv(argc, argv), 1, SP_END);
 	struct backend_select_choose_result *chosen;
 
 	/* An interrupt at the menu selects the preselected backend. */

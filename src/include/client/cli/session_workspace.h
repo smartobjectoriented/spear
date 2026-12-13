@@ -14,16 +14,16 @@
 
 #include <client/harness/tool_primitives.h>
 
-struct agent_context;
-struct cancellation_token;
-struct capability_policy;
-struct command_policy;
-struct mutation_outcome;
-struct tool_execution_context;
-struct tool_result;
-struct tool_result_envelope;
+class AgentContext;
+class CancellationToken;
+class CapabilityPolicy;
+class CommandPolicy;
+class MutationOutcome;
+class ToolExecutionContext;
+class ToolResult;
+class ToolResultEnvelope;
 struct tool_runtime_command_runner;
-struct workspace;
+class Workspace;
 
 /**
  * @brief Binds the state of the session, once.
@@ -57,7 +57,7 @@ const char *session_workspace_sandbox_mount(void);
  * @return The workspace; NULL before a project is bound.
  */
 
-struct workspace *session_workspace_workspace(void);
+Workspace *session_workspace_workspace(void);
 
 /**
  * @brief Replaces the session's workspace.
@@ -65,7 +65,7 @@ struct workspace *session_workspace_workspace(void);
  * @param workspace  New workspace; may be NULL.
  */
 
-void session_workspace_set_workspace(struct workspace *workspace);
+void session_workspace_set_workspace(Workspace *workspace);
 
 /**
  * @brief Names the other writable trees and the one way to address them.
@@ -95,7 +95,7 @@ const char *session_workspace_enclosing_build_tree(const char *start);
  * @return Their paths, in registry order.
  */
 
-struct sp_strv *session_workspace_corpus_roots(void);
+Strv *session_workspace_corpus_roots(void);
 
 /**
  * @brief Binds everything that depends on the project.
@@ -252,7 +252,7 @@ void session_workspace_set_conversation(const char *name);
  * @return The mode.
  */
 
-enum execution_mode session_workspace_execution_mode_from_argv(const struct sp_strv *argv);
+enum execution_mode session_workspace_execution_mode_from_argv(const Strv *argv);
 
 /**
  * @brief Applies the capability restriction flag, `--no-network`.
@@ -261,7 +261,7 @@ enum execution_mode session_workspace_execution_mode_from_argv(const struct sp_s
  * @return The default capability policy, without the network when asked.
  */
 
-struct capability_policy *session_workspace_capability_policy_from_argv(const struct sp_strv *argv);
+CapabilityPolicy *session_workspace_capability_policy_from_argv(const Strv *argv);
 
 /**
  * @brief Execution mode of the session.
@@ -285,7 +285,7 @@ void session_workspace_set_execution_mode(enum execution_mode mode);
  * @return The policy.
  */
 
-struct capability_policy *session_workspace_capability_policy(void);
+CapabilityPolicy *session_workspace_capability_policy(void);
 
 /**
  * @brief Whether the session was launched in auto mode.
@@ -355,7 +355,7 @@ char *session_workspace_safe_mode_refusal(const char *action);
  * @return False for a read-only turn and in safe mode.
  */
 
-bool session_workspace_mutation_permitted(const struct agent_context *agent_context);
+bool session_workspace_mutation_permitted(const AgentContext *agent_context);
 
 /**
  * @brief Authorises a mutation and audits every rejected or cancelled attempt.
@@ -367,8 +367,8 @@ bool session_workspace_mutation_permitted(const struct agent_context *agent_cont
  * @return The refusal; NULL when the mutation may proceed.
  */
 
-struct tool_result *session_workspace_authorize_mutation(const char *prompt, const char *action,
-							 const struct sp_strv *paths,
+ToolResult *session_workspace_authorize_mutation(const char *prompt, const char *action,
+							 const Strv *paths,
 							 const char *command);
 
 /**
@@ -381,7 +381,7 @@ struct tool_result *session_workspace_authorize_mutation(const char *prompt, con
  */
 
 void session_workspace_audit_mutation_result(const char *action, const char *result_text,
-					     const struct sp_strv *paths, const char *command);
+					     const Strv *paths, const char *command);
 
 /**
  * @brief Records a mutation rejected before authorisation, such as a bad path.
@@ -392,7 +392,7 @@ void session_workspace_audit_mutation_result(const char *action, const char *res
  */
 
 void session_workspace_audit_rejected_mutation(const char *action, const char *summary,
-					       const struct sp_strv *paths);
+					       const Strv *paths);
 
 /**
  * @brief Router refusals that are mutation denials and belong in the mutation trail.
@@ -403,7 +403,7 @@ void session_workspace_audit_rejected_mutation(const char *action, const char *s
  * @return The error categories.
  */
 
-const struct sp_set *session_workspace_router_mutation_denials(void);
+const Set *session_workspace_router_mutation_denials(void);
 
 /**
  * @brief Prints one line for a call the router refused before any handler saw it.
@@ -417,7 +417,7 @@ const struct sp_set *session_workspace_router_mutation_denials(void);
  */
 
 bool session_workspace_announce_router_refusal(const char *name,
-					       const struct tool_result_envelope *envelope);
+					       const ToolResultEnvelope *envelope);
 
 /**
  * @brief Records a mutation the policy refused before it was ever proposed.
@@ -431,7 +431,7 @@ bool session_workspace_announce_router_refusal(const char *name,
  */
 
 void session_workspace_audit_denied_mutation(const char *action, const char *summary,
-					     const struct sp_strv *paths);
+					     const Strv *paths);
 
 /**
  * @brief Resolves a file name or a partial path to a file of the workspace.
@@ -488,7 +488,7 @@ const char *session_workspace_session_start(const char *cwd, const char **bind,
 
 struct session_workspace_run_cmd_result_opts {
 	bool need_confirm;                         /**< Stated by callers; the policy decides. */
-	struct cancellation_token *cancellation;   /**< NULL: cannot be cancelled. */
+	CancellationToken *cancellation;   /**< NULL: cannot be cancelled. */
 	const enum execution_mode *execution_mode; /**< NULL: the session's mode. */
 	const char *exec_cmd;           /**< Script run in place of the command, or NULL. */
 	int64_t timeout;                /**< Seconds; 0 for the sandbox's default. */
@@ -513,7 +513,7 @@ struct session_workspace_run_cmd_result_opts {
  * @return The structured result, a refusal included; NULL with a pending error.
  */
 
-struct tool_result *
+ToolResult *
 session_workspace_run_cmd_result(const char *cmd,
 				 const struct session_workspace_run_cmd_result_opts *opts);
 
@@ -524,7 +524,7 @@ session_workspace_run_cmd_result(const char *cmd,
  * @return Output, then error output, then the exit status when it is a failure.
  */
 
-char *session_workspace_command_result_text(const struct tool_result *result);
+char *session_workspace_command_result_text(const ToolResult *result);
 
 /**
  * @brief Runs a shell command and renders its result as text.
@@ -552,7 +552,7 @@ char *session_workspace_run_cmd(const char *cmd, bool need_confirm);
  */
 
 char *session_workspace_edit_file(const char *path, const char *old_text, const char *new_text,
-				  struct tool_execution_context *execution_context);
+				  ToolExecutionContext *execution_context);
 
 /**
  * @brief Whose copyright headers this deployment may rewrite.
@@ -561,7 +561,7 @@ char *session_workspace_edit_file(const char *path, const char *old_text, const 
  *         empty when unset, which treats every existing header as third-party.
  */
 
-const struct sp_strv *session_workspace_copyright_owners(void);
+const Strv *session_workspace_copyright_owners(void);
 
 /**
  * @brief Puts a third-party copyright header back after a full rewrite.
@@ -581,7 +581,7 @@ const char *session_workspace_preserve_third_party_header(const char *old, const
  * @return Their names.
  */
 
-const struct sp_set *session_workspace_readonly_bins(void);
+const Set *session_workspace_readonly_bins(void);
 
 /**
  * @brief Subcommands of git that only read.
@@ -589,7 +589,7 @@ const struct sp_set *session_workspace_readonly_bins(void);
  * @return Their names.
  */
 
-const struct sp_set *session_workspace_git_readonly(void);
+const Set *session_workspace_git_readonly(void);
 
 /**
  * @brief Command policy of the session.
@@ -597,7 +597,7 @@ const struct sp_set *session_workspace_git_readonly(void);
  * @return The policy, bound to the workspace.
  */
 
-struct command_policy *session_workspace_command_policy(void);
+CommandPolicy *session_workspace_command_policy(void);
 
 /**
  * @brief Command runner of the session, with its sandbox.
@@ -657,7 +657,7 @@ bool session_workspace_is_excluded_path(const char *p);
  *         the change could not be undone. True without a checkpoint.
  */
 
-bool session_workspace_capture_checkpoint_path(struct tool_execution_context *context,
+bool session_workspace_capture_checkpoint_path(ToolExecutionContext *context,
 					       const char *path);
 
 /**
@@ -670,7 +670,7 @@ bool session_workspace_capture_checkpoint_path(struct tool_execution_context *co
  * @param keep     Key of a result to keep, or NULL.
  */
 
-void session_workspace_forget_cached_reads(struct tool_execution_context *context,
+void session_workspace_forget_cached_reads(ToolExecutionContext *context,
 					   const char *keep);
 
 /**
@@ -682,7 +682,7 @@ void session_workspace_forget_cached_reads(struct tool_execution_context *contex
  *         which the caller must surface as a recovery failure.
  */
 
-bool session_workspace_record_mutation(struct tool_execution_context *context, const char *path);
+bool session_workspace_record_mutation(ToolExecutionContext *context, const char *path);
 
 /**
  * @brief What the model reads when the filesystem did not do what was asked.
@@ -711,9 +711,9 @@ bool session_workspace_record_mutation(struct tool_execution_context *context, c
  *         could not record an observed change.
  */
 
-struct mutation_outcome *session_workspace_record_effect(struct tool_execution_context *context,
+MutationOutcome *session_workspace_record_effect(ToolExecutionContext *context,
 							 const char *action, const char *path,
-							 struct mutation_outcome *outcome,
+							 MutationOutcome *outcome,
 							 bool invalidate_only);
 
 /**
@@ -737,7 +737,7 @@ struct mutation_outcome *session_workspace_record_effect(struct tool_execution_c
  * @return The text.
  */
 
-char *session_workspace_mutation_text(const struct mutation_outcome *outcome, const char *verb,
+char *session_workspace_mutation_text(const MutationOutcome *outcome, const char *verb,
 				      const char *success, bool *ok);
 
 /**
@@ -775,11 +775,11 @@ typedef const char *(*session_workspace_raw_change_fn)(void *ctx);
  * @return The text for the model; NULL with a pending error.
  */
 
-char *session_workspace_verify_write(struct tool_execution_context *context, const char *action,
+char *session_workspace_verify_write(ToolExecutionContext *context, const char *action,
 				     const char *path, const char *intended,
 				     session_workspace_raw_fn raw_write, void *ctx,
 				     const char *verb, const char *success, bool *ok,
-				     struct mutation_outcome **outcome);
+				     MutationOutcome **outcome);
 
 /**
  * @brief The same for intended content given as exact bytes.
@@ -798,12 +798,12 @@ char *session_workspace_verify_write(struct tool_execution_context *context, con
  * @return The text for the model; NULL with a pending error.
  */
 
-char *session_workspace_verify_write_bytes(struct tool_execution_context *context,
+char *session_workspace_verify_write_bytes(ToolExecutionContext *context,
 					   const char *action, const char *path,
 					   const struct sp_bytes *intended,
 					   session_workspace_raw_fn raw_write, void *ctx,
 					   const char *verb, const char *success, bool *ok,
-					   struct mutation_outcome **outcome);
+					   MutationOutcome **outcome);
 
 /**
  * @brief The boundary for one deletion: verify the absence, then record and audit.
@@ -821,11 +821,11 @@ char *session_workspace_verify_write_bytes(struct tool_execution_context *contex
  * @return The text for the model; NULL with a pending error.
  */
 
-char *session_workspace_verify_delete(struct tool_execution_context *context, const char *action,
+char *session_workspace_verify_delete(ToolExecutionContext *context, const char *action,
 				      const char *path, session_workspace_raw_fn raw_delete,
 				      void *ctx, const char *verb, bool tree,
 				      bool invalidate_only, bool *ok,
-				      struct mutation_outcome **outcome);
+				      MutationOutcome **outcome);
 
 /**
  * @brief The boundary for a mutation whose intended bytes are unknown.
@@ -844,9 +844,9 @@ char *session_workspace_verify_delete(struct tool_execution_context *context, co
  * @return The text for the model; NULL with a pending error.
  */
 
-char *session_workspace_verify_change(struct tool_execution_context *context, const char *action,
+char *session_workspace_verify_change(ToolExecutionContext *context, const char *action,
 				      const char *path, session_workspace_raw_change_fn raw,
 				      void *ctx, const char *verb, const char *success, bool *ok,
-				      struct mutation_outcome **outcome);
+				      MutationOutcome **outcome);
 
 #endif

@@ -38,21 +38,21 @@ static_assert(HOOK_BEFORE_TOOL == 0 && HOOK_AFTER_TOOL == 1 && HOOK_ON_TOOL_FAIL
  * @return The event.
  */
 
-struct tool_hook_event *tool_hook_event_new(const char *phase, const char *task_id,
-					    const char *action_id, const char *tool_name,
-					    const char *category,
-					    const struct sp_strv *argument_keys, sp_val *success,
-					    const char *status, sp_val *duration_seconds,
-					    sp_val *metadata)
+ToolHookEvent *ToolHookEvent::create(const char *phase, const char *task_id,
+					      const char *action_id, const char *tool_name,
+					      const char *category,
+					      const Strv *argument_keys, sp_val *success,
+					      const char *status, sp_val *duration_seconds,
+					      sp_val *metadata)
 {
-	struct tool_hook_event *self = SP_NEW(struct tool_hook_event);
+	ToolHookEvent *self = SP_NEW(ToolHookEvent);
 
 	self->phase = phase;
 	self->task_id = task_id;
 	self->action_id = action_id;
 	self->tool_name = tool_name;
 	self->category = category;
-	self->argument_keys = argument_keys ? sp_strv_copy(argument_keys) : sp_strv_new();
+	self->argument_keys = argument_keys ? argument_keys->copy() : Strv::create();
 	self->success = success;
 	self->status = status;
 	self->duration_seconds = duration_seconds;
@@ -68,12 +68,12 @@ struct tool_hook_event *tool_hook_event_new(const char *phase, const char *task_
  * @return The manager, with no recorded failure.
  */
 
-struct hook_manager *hook_manager_new(const struct sp_vec *hooks)
+HookManager *HookManager::create(const Vec *hooks)
 {
-	struct hook_manager *self = SP_NEW(struct hook_manager);
+	HookManager *self = SP_NEW(HookManager);
 
-	self->hooks = hooks ? sp_vec_copy(hooks) : sp_vec_new();
-	self->failures = sp_vec_new();
+	self->hooks = hooks ? hooks->copy() : Vec::create();
+	self->failures = Vec::create();
 
 	return self;
 }
@@ -90,15 +90,15 @@ struct hook_manager *hook_manager_new(const struct sp_vec *hooks)
  * @param event   Event to pass on.
  */
 
-static void notify(struct hook_manager *self, enum hook_method method,
-		   const struct tool_hook_event *event)
+static void notify(HookManager *self, enum hook_method method,
+		   const ToolHookEvent *event)
 {
 	const char *name = hook_method_names[method];
 	size_t i;
 
 	for (i = 0; i < self->hooks->len; i++) {
 		struct tool_lifecycle_hook *hook = SP_VEC_AT(struct tool_lifecycle_hook, self->hooks, i);
-		void (*entry)(void *self, const struct tool_hook_event *event);
+		void (*entry)(void *self, const ToolHookEvent *event);
 
 		entry = method == HOOK_BEFORE_TOOL ? hook->before_tool
 		      : method == HOOK_AFTER_TOOL ? hook->after_tool
@@ -116,8 +116,8 @@ static void notify(struct hook_manager *self, enum hook_method method,
 		if (!sp_err_is(&Exception))
 			return;
 
-		sp_vec_push(self->failures,
-			    sp_strv_of(name, sp_err_type()->name,
+		self->failures->push(
+			    Strv::of(name, sp_err_type()->name,
 				       sp_cpslice(sp_err_msg(), 0, 160), NULL));
 		sp_err_clear();
 	}
@@ -128,13 +128,12 @@ static void notify(struct hook_manager *self, enum hook_method method,
  *
  * Never leaves an error pending.
  *
- * @param self   Manager.
  * @param event  Event to pass on.
  */
 
-void hook_manager_before_tool(struct hook_manager *self, const struct tool_hook_event *event)
+void HookManager::before_tool(const ToolHookEvent *event)
 {
-	notify(self, HOOK_BEFORE_TOOL, event);
+	notify(this, HOOK_BEFORE_TOOL, event);
 }
 
 /**
@@ -142,13 +141,12 @@ void hook_manager_before_tool(struct hook_manager *self, const struct tool_hook_
  *
  * Never leaves an error pending.
  *
- * @param self   Manager.
  * @param event  Event to pass on.
  */
 
-void hook_manager_after_tool(struct hook_manager *self, const struct tool_hook_event *event)
+void HookManager::after_tool(const ToolHookEvent *event)
 {
-	notify(self, HOOK_AFTER_TOOL, event);
+	notify(this, HOOK_AFTER_TOOL, event);
 }
 
 /**
@@ -156,11 +154,10 @@ void hook_manager_after_tool(struct hook_manager *self, const struct tool_hook_e
  *
  * Never leaves an error pending.
  *
- * @param self   Manager.
  * @param event  Event to pass on.
  */
 
-void hook_manager_on_tool_failure(struct hook_manager *self, const struct tool_hook_event *event)
+void HookManager::on_tool_failure(const ToolHookEvent *event)
 {
-	notify(self, HOOK_ON_TOOL_FAILURE, event);
+	notify(this, HOOK_ON_TOOL_FAILURE, event);
 }

@@ -45,9 +45,9 @@
  * @return The record, exited 0.
  */
 
-static struct tool_record *terminal(const char *command, sp_val *meta)
+static ToolRecord *terminal(const char *command, sp_val *meta)
 {
-	struct tool_record *item = tool_record_new("call_1", "terminal", spv_dict(), "{}", true);
+	ToolRecord *item = ToolRecord::create("call_1", "terminal", spv_dict(), "{}", true);
 
 	item->command = command;
 	item->exit_code = spv_int(0);
@@ -64,41 +64,41 @@ static void test_round_trip(void)
 {
 	char *dir = sp_fs_mkdtemp("spear-traj-", "", NULL);
 	char *root = sp_path_join(dir, "root", NULL);
-	struct episode_collector *c;
-	struct episode_store *store;
-	struct tool_record *refused;
+	EpisodeCollector *c;
+	EpisodeStore *store;
+	ToolRecord *refused;
 	sp_val *episode;
 
 	sp_fs_makedirs(root, 0777, true);
 	sp_fs_write_text(sp_path_join(root, "run.sh", NULL), "#!/bin/sh\necho hi\n");
-	c = episode_collector_new(root, "Please build the firmware image and run the "
+	c = EpisodeCollector::create(root, "Please build the firmware image and run the "
 					"integration tests for the parser", NULL);
 	SP_EXPECT_INT(c->tokens->len, 6);
-	episode_collector_observe(c, tool_record_new("call_1", "read_file", spv_dict(), "{}", true),
+	c->observe(ToolRecord::create("call_1", "read_file", spv_dict(), "{}", true),
 				  false, false, 0, 0);
-	episode_collector_observe(c, terminal("./run.sh", spv_dict_of(
+	c->observe(terminal("./run.sh", spv_dict_of(
 						"causal_executed", spv_bool(true), "causal_at_root",
 						spv_bool(true), NULL)),
 				  false, true, 0, 0);
-	episode_collector_observe(c, terminal("make; echo x", spv_dict_of(
+	c->observe(terminal("make; echo x", spv_dict_of(
 						"causal_executed", spv_bool(true), NULL)),
 				  false, false, 0, 0);
 	refused = terminal("ls", spv_dict());
 	refused->refused = true;
-	episode_collector_observe(c, refused, false, false, 0, 0);
-	episode = episode_collector_finish(c, "task-1", "completed", "VERIFIED", 4, NULL);
+	c->observe(refused, false, false, 0, 0);
+	episode = c->finish("task-1", "completed", "VERIFIED", 4, NULL);
 	SP_EXPECT_STR(sp_json_dumps_ex(episode, SP_JSON_COMPACT, -1), EPISODE);
 
-	store = episode_store_new(sp_path_join(dir, "db", "ep.sqlite", NULL));
-	SP_EXPECT(episode_store_record(store, root, episode));
-	SP_EXPECT(!episode_store_record(store, root, episode));
+	store = EpisodeStore::create(sp_path_join(dir, "db", "ep.sqlite", NULL));
+	SP_EXPECT(store->record(root, episode));
+	SP_EXPECT(!store->record(root, episode));
 	SP_EXPECT(!sp_err());
-	SP_EXPECT_STR(episode_store_recall(store, root, "build the firmware image again and run "
+	SP_EXPECT_STR(store->recall(root, "build the firmware image again and run "
 							"integration tests"),
 		      RECALLED);
-	SP_EXPECT_STR(episode_store_recall(store, root, "something unrelated entirely here"), "");
+	SP_EXPECT_STR(store->recall(root, "something unrelated entirely here"), "");
 	spv_set(episode, "extra", spv_int(1));
-	SP_EXPECT(!episode_store_record(store, root, episode));
+	SP_EXPECT(!store->record(root, episode));
 	sp_fs_rmtree(dir, true);
 }
 

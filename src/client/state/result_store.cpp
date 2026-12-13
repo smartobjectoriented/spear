@@ -11,7 +11,7 @@
 
 SP_EXC_DEFINE(ResultStoreError, ValueError);
 
-static char *store_path(const struct result_store *self, const char *reference,
+static char *store_path(const ResultStore *self, const char *reference,
 			const char *suffix);
 static int atomic_write(const char *path, const void *content, size_t len);
 static sp_val *json_safe(const sp_val *value);
@@ -26,10 +26,10 @@ static sp_val *json_safe(const sp_val *value);
  * @return The reference.
  */
 
-struct result_reference *result_reference_new(const char *reference, int64_t byte_count,
-					      const char *sha256, const char *task_id)
+ResultReference *ResultReference::create(const char *reference, int64_t byte_count,
+						 const char *sha256, const char *task_id)
 {
-	struct result_reference *self = SP_NEW(struct result_reference);
+	ResultReference *self = SP_NEW(ResultReference);
 
 	self->reference = reference;
 	self->byte_count = byte_count;
@@ -47,9 +47,9 @@ struct result_reference *result_reference_new(const char *reference, int64_t byt
  * @exception OSError when the directory cannot be created.
  */
 
-struct result_store *result_store_new(const char *root)
+ResultStore *ResultStore::create(const char *root)
 {
-	struct result_store *self;
+	ResultStore *self;
 	char *resolved = sp_path_resolve(root, false);
 
 	if (!resolved)
@@ -58,7 +58,7 @@ struct result_store *result_store_new(const char *root)
 	if (sp_fs_mkdir(resolved, 0777, true, true) < 0)
 		return NULL;
 
-	self = SP_NEW(struct result_store);
+	self = SP_NEW(ResultStore);
 	self->root = resolved;
 
 	return self;
@@ -72,7 +72,6 @@ struct result_store *result_store_new(const char *root)
  * output still get references of their own. Both files are written
  * atomically.
  *
- * @param self      The store.
  * @param content   The bytes to keep.
  * @param task_id   Owning task, or NULL.
  * @param metadata  A dict kept beside the result, or NULL for none; a value
@@ -81,10 +80,10 @@ struct result_store *result_store_new(const char *root)
  * @exception OSError when a file cannot be written.
  */
 
-struct result_reference *result_store_put(struct result_store *self, struct sp_bytes content,
-					  const char *task_id, const sp_val *metadata)
+ResultReference *ResultStore::put(struct sp_bytes content, const char *task_id,
+					  const sp_val *metadata)
 {
-	struct sp_hash *hash = sp_hash_new(SP_HASH_SHA256);
+	Hash *hash = Hash::create(SP_HASH_SHA256);
 	sp_val *record = spv_dict();
 	const char *reference, *sha256, *path, *text;
 
@@ -94,10 +93,10 @@ struct result_reference *result_store_put(struct result_store *self, struct sp_b
 	 * identical output still get references of their own.
 	 */
 
-	sp_hash_update_str(hash, task_id);
-	sp_hash_update(hash, "", 1);
-	sp_hash_update(hash, content.data, content.len);
-	reference = sp_cat("result_", sp_hash_hexdigest(hash), NULL);
+	hash->update_str(task_id);
+	Hash::update(hash, "", 1);
+	Hash::update(hash, content.data, content.len);
+	reference = sp_cat("result_", hash->hexdigest(), NULL);
 	sha256 = sp_sha256_hex_bytes(content.data, content.len);
 
 	spv_set_int(record, "schema_version", 1);
@@ -107,24 +106,23 @@ struct result_reference *result_store_put(struct result_store *self, struct sp_b
 	spv_set(record, "task_id", spv_str(task_id));
 	spv_set(record, "metadata", spv_truthy(metadata) ? json_safe(metadata) : spv_dict());
 
-	path = store_path(self, reference, ".bin");
+	path = store_path(this, reference, ".bin");
 
 	if (!path || atomic_write(path, content.data, content.len) < 0)
 		return NULL;
 
-	path = store_path(self, reference, ".json");
+	path = store_path(this, reference, ".json");
 	text = sp_json_dumps_ex(record, SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1);
 
 	if (!path || !text || atomic_write(path, text, strlen(text)) < 0)
 		return NULL;
 
-	return result_reference_new(reference, (int64_t)content.len, sha256, task_id);
+	return ResultReference::create(reference, (int64_t)content.len, sha256, task_id);
 }
 
 /**
- * @brief Stores a text as its UTF-8 bytes; see result_store_put().
+ * @brief Stores a text as its UTF-8 bytes; see ResultStore::put().
  *
- * @param self      The store.
  * @param content   The text to keep.
  * @param task_id   Owning task, or NULL.
  * @param metadata  A dict kept beside the result, or NULL for none.
@@ -132,14 +130,14 @@ struct result_reference *result_store_put(struct result_store *self, struct sp_b
  * @exception OSError when a file cannot be written.
  */
 
-struct result_reference *result_store_put_text(struct result_store *self, const char *content,
-					       const char *task_id, const sp_val *metadata)
+ResultReference *ResultStore::put_text(const char *content, const char *task_id,
+					       const sp_val *metadata)
 {
 	struct sp_bytes payload = { (const uint8_t *)sp_or(content, ""), 0 };
 
 	payload.len = strlen((const char *)payload.data);
 
-	return result_store_put(self, payload, task_id, metadata);
+	return this->put(payload, task_id, metadata);
 }
 
 /**
@@ -148,8 +146,7 @@ struct result_reference *result_store_put_text(struct result_store *self, const 
  * A caller naming its task may only read results belonging to it or to no
  * task.
  *
- * @param self       The store.
- * @param reference  Identifier returned by result_store_put().
+ * @param reference  Identifier returned by ResultStore::put().
  * @param task_id    Task of the caller, or NULL to read whatever the owner.
  * @param out        Receives the stored bytes.
  * @return 0, or -1 with a pending error.
@@ -158,10 +155,9 @@ struct result_reference *result_store_put_text(struct result_store *self, const 
  * @exception KeyError when nothing is stored under the reference.
  */
 
-int result_store_get(struct result_store *self, const char *reference, const char *task_id,
-		     struct sp_bytes *out)
+int ResultStore::get(const char *reference, const char *task_id, struct sp_bytes *out)
 {
-	sp_val *metadata = result_store_metadata(self, reference);
+	sp_val *metadata = this->metadata(reference);
 	const sp_val *owner, *recorded;
 	struct sp_bytes *payload;
 	const char *path;
@@ -179,7 +175,7 @@ int result_store_get(struct result_store *self, const char *reference, const cha
 	if (task_id && owner && !sp_streq(spv_as_str(owner), task_id))
 		return SP_RAISE_INT(&ResultStoreError, "result reference belongs to another task");
 
-	path = store_path(self, reference, ".bin");
+	path = store_path(this, reference, ".bin");
 
 	if (!path)
 		return -1;
@@ -216,19 +212,17 @@ int result_store_get(struct result_store *self, const char *reference, const cha
 /**
  * @brief Reads a stored result as text; invalid UTF-8 becomes U+FFFD.
  *
- * @param self       The store.
- * @param reference  Identifier returned by result_store_put().
+ * @param reference  Identifier returned by ResultStore::put().
  * @param task_id    Task of the caller, or NULL to read whatever the owner.
  * @return The text; NULL with a pending error.
- * @exception ResultStoreError, KeyError as result_store_get().
+ * @exception ResultStoreError, KeyError as ResultStore::get().
  */
 
-char *result_store_get_text(struct result_store *self, const char *reference,
-			    const char *task_id)
+char *ResultStore::get_text(const char *reference, const char *task_id)
 {
 	struct sp_bytes payload;
 
-	if (result_store_get(self, reference, task_id, &payload) < 0)
+	if (this->get(reference, task_id, &payload) < 0)
 		return NULL;
 
 	return sp_utf8_replace((const char *)payload.data, payload.len);
@@ -237,17 +231,16 @@ char *result_store_get_text(struct result_store *self, const char *reference,
 /**
  * @brief Reads the sidecar record of a stored result.
  *
- * @param self       The store.
- * @param reference  Identifier returned by result_store_put().
+ * @param reference  Identifier returned by ResultStore::put().
  * @return The record (schema_version, reference, sha256, byte_count, task_id,
  *         metadata); NULL with a pending error.
  * @exception ResultStoreError for a malformed reference or record.
  * @exception KeyError when nothing is stored under the reference.
  */
 
-sp_val *result_store_metadata(struct result_store *self, const char *reference)
+sp_val *ResultStore::metadata(const char *reference)
 {
-	const char *path = store_path(self, reference, ".json");
+	const char *path = store_path(this, reference, ".json");
 	const char *text;
 	sp_val *data;
 
@@ -292,15 +285,14 @@ sp_val *result_store_metadata(struct result_store *self, const char *reference)
 /**
  * @brief Tells whether both files of a result are present.
  *
- * @param self       The store.
  * @param reference  Identifier to look for; a malformed one is simply absent.
  * @return true when the bytes and the record both exist.
  */
 
-bool result_store_exists(struct result_store *self, const char *reference)
+bool ResultStore::exists(const char *reference)
 {
-	const char *bin = store_path(self, reference, ".bin");
-	const char *json = bin ? store_path(self, reference, ".json") : NULL;
+	const char *bin = store_path(this, reference, ".bin");
+	const char *json = bin ? store_path(this, reference, ".json") : NULL;
 
 	if (!bin || !json) {
 		if (sp_err_is(&ResultStoreError))
@@ -323,12 +315,12 @@ bool result_store_exists(struct result_store *self, const char *reference)
  *            resolves outside the store.
  */
 
-static char *store_path(const struct result_store *self, const char *reference,
+static char *store_path(const ResultStore *self, const char *reference,
 			const char *suffix)
 {
 	char *path;
 
-	if (!reference || !sp_re_fullmatch_p(REFERENCE_RE, 0, reference))
+	if (!reference || !Re::fullmatch_p(REFERENCE_RE, 0, reference))
 		return static_cast<char*>(sp_raise(&ResultStoreError, "malformed result reference"));
 
 	/*

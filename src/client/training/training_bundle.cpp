@@ -112,9 +112,9 @@ static sp_val *need(const sp_val *value, const char *key)
  * @return The new profile.
  */
 
-struct source_model_profile *source_model_profile_new(void)
+SourceModelProfile *SourceModelProfile::create()
 {
-	struct source_model_profile *self = SP_NEW(struct source_model_profile);
+	SourceModelProfile *self = SP_NEW(SourceModelProfile);
 
 	self->profile = "qwen4_35b_a3b_sft";
 	self->base_model = "Qwen/Qwen4-35B-A3B";
@@ -131,7 +131,7 @@ struct source_model_profile *source_model_profile_new(void)
  * @exception ValueError when the name is unknown.
  */
 
-struct source_model_profile *source_model_profile_named(const char *name)
+SourceModelProfile *SourceModelProfile::named(const char *name)
 {
 	/*
 	 * The model production serves: one model, versioned, and nothing else
@@ -140,9 +140,9 @@ struct source_model_profile *source_model_profile_named(const char *name)
 	 */
 
 	if (sp_streq(name, "qwen4_35b_a3b_sft"))
-		return source_model_profile_new();
+		return SourceModelProfile::create();
 
-	return static_cast<struct source_model_profile*>(sp_raise(&ValueError, "unknown source model profile: %s", name ? name : "None"));
+	return static_cast<SourceModelProfile*>(sp_raise(&ValueError, "unknown source model profile: %s", name ? name : "None"));
 }
 
 /**
@@ -150,15 +150,14 @@ struct source_model_profile *source_model_profile_named(const char *name)
  *
  * A GGUF path means training was pointed at a quantized inference build.
  *
- * @param self  Profile to check.
  * @return 0 when the profile is usable, -1 with a pending error otherwise.
  * @exception TrainingBundleError when the base model is a GGUF artifact or
  *            the source kind is unknown.
  */
 
-int source_model_profile_validate(const struct source_model_profile *self)
+int SourceModelProfile::validate() const
 {
-	char *lower = sp_lower(sp_or(self->base_model, ""));
+	char *lower = sp_lower(sp_or(this->base_model, ""));
 
 	/*
 	 * A GGUF path here means someone pointed training at a quantized
@@ -169,7 +168,7 @@ int source_model_profile_validate(const struct source_model_profile *self)
 		return SP_RAISE_INT(&TrainingBundleError,
 				    "GGUF is an inference artifact, not a training source");
 
-	if (!source_model_kind_parse(self->source_kind, NULL))
+	if (!source_model_kind_parse(this->source_kind, NULL))
 		return SP_RAISE_INT(&TrainingBundleError, "unknown source model kind");
 
 	return 0;
@@ -178,16 +177,15 @@ int source_model_profile_validate(const struct source_model_profile *self)
 /**
  * @brief Gives a profile as a dict of its fields.
  *
- * @param self  Profile to serialise.
  * @return A dict holding every field under its own name.
  */
 
-sp_val *source_model_profile_to_val(const struct source_model_profile *self)
+sp_val *SourceModelProfile::to_val() const
 {
-	return spv_dict_of("profile", spv_str(self->profile),
-			   "base_model", spv_str(self->base_model),
-			   "source_kind", spv_str(self->source_kind),
-			   "revision", spv_str(self->revision), NULL);
+	return spv_dict_of("profile", spv_str(this->profile),
+			   "base_model", spv_str(this->base_model),
+			   "source_kind", spv_str(this->source_kind),
+			   "revision", spv_str(this->revision), NULL);
 }
 
 /**
@@ -195,26 +193,26 @@ sp_val *source_model_profile_to_val(const struct source_model_profile *self)
  *
  * Absent fields take their default.
  *
- * @param value  Dict as written by source_model_profile_to_val().
+ * @param value  Dict as written by SourceModelProfile::to_val().
  * @return The profile; NULL with a pending error on failure.
  * @exception TypeError when value is not a dict or names an unknown field.
  */
 
-struct source_model_profile *source_model_profile_from_val(const sp_val *value)
+SourceModelProfile *SourceModelProfile::from_val(const sp_val *value)
 {
-	struct source_model_profile *self;
+	SourceModelProfile *self;
 	const char *key;
 	sp_val *item;
 
 	if (!spv_is_dict(value))
-		return static_cast<struct source_model_profile*>(sp_raise(&TypeError, "SourceModelProfile() argument after ** must be a "
+		return static_cast<SourceModelProfile*>(sp_raise(&TypeError, "SourceModelProfile() argument after ** must be a "
 				"mapping"));
 
-	self = source_model_profile_new();
+	self = SourceModelProfile::create();
 
 	SPV_DICT_FOREACH(value, key, item) {
 		if (item && !spv_is_str(item))
-			return static_cast<struct source_model_profile*>(sp_raise(&TypeError, "source model %s must be a string, not %s",
+			return static_cast<SourceModelProfile*>(sp_raise(&TypeError, "source model %s must be a string, not %s",
 					key, spv_repr(item)));
 
 		if (strcmp(key, "profile") == 0)
@@ -226,7 +224,7 @@ struct source_model_profile *source_model_profile_from_val(const sp_val *value)
 		else if (strcmp(key, "revision") == 0)
 			self->revision = spv_as_str(item);
 		else
-			return static_cast<struct source_model_profile*>(sp_raise(&TypeError, "SourceModelProfile.__init__() got an "
+			return static_cast<SourceModelProfile*>(sp_raise(&TypeError, "SourceModelProfile.__init__() got an "
 					"unexpected keyword argument %s", sp_repr(key)));
 	}
 
@@ -239,9 +237,9 @@ struct source_model_profile *source_model_profile_from_val(const sp_val *value)
  * @return The new profile.
  */
 
-struct axolotl_profile *axolotl_profile_new(void)
+AxolotlProfile *AxolotlProfile::create()
 {
-	struct axolotl_profile *self = SP_NEW(struct axolotl_profile);
+	AxolotlProfile *self = SP_NEW(AxolotlProfile);
 
 	self->sequence_len = 32768;
 	self->micro_batch_size = 1;
@@ -259,15 +257,14 @@ struct axolotl_profile *axolotl_profile_new(void)
 /**
  * @brief Applies the checks a profile must pass once its fields are set.
  *
- * @param self  Profile to check.
  * @return 0 when the sizes are usable, -1 with a pending error otherwise.
  * @exception ValueError when the sequence length or the micro batch size is
  *            not positive.
  */
 
-int axolotl_profile_validate(const struct axolotl_profile *self)
+int AxolotlProfile::validate() const
 {
-	if (self->sequence_len <= 0 || self->micro_batch_size <= 0)
+	if (this->sequence_len <= 0 || this->micro_batch_size <= 0)
 		return SP_RAISE_INT(&ValueError, "invalid Axolotl size setting");
 
 	return 0;
@@ -276,23 +273,22 @@ int axolotl_profile_validate(const struct axolotl_profile *self)
 /**
  * @brief Gives a profile as a dict of its fields.
  *
- * @param self  Profile to serialise.
  * @return A dict holding every field under its own name.
  */
 
-sp_val *axolotl_profile_to_val(const struct axolotl_profile *self)
+sp_val *AxolotlProfile::to_val() const
 {
-	return spv_dict_of("sequence_len", spv_int(self->sequence_len),
-			   "micro_batch_size", spv_int(self->micro_batch_size),
+	return spv_dict_of("sequence_len", spv_int(this->sequence_len),
+			   "micro_batch_size", spv_int(this->micro_batch_size),
 			   "gradient_accumulation_steps",
-			   spv_int(self->gradient_accumulation_steps),
-			   "learning_rate", spv_float(self->learning_rate),
-			   "num_epochs", spv_int(self->num_epochs),
-			   "max_steps", spv_copy(self->max_steps),
-			   "sample_packing", spv_bool(self->sample_packing),
-			   "gradient_checkpointing", spv_str(self->gradient_checkpointing),
-			   "lora_r", spv_int(self->lora_r),
-			   "lora_alpha", spv_int(self->lora_alpha), NULL);
+			   spv_int(this->gradient_accumulation_steps),
+			   "learning_rate", spv_float(this->learning_rate),
+			   "num_epochs", spv_int(this->num_epochs),
+			   "max_steps", spv_copy(this->max_steps),
+			   "sample_packing", spv_bool(this->sample_packing),
+			   "gradient_checkpointing", spv_str(this->gradient_checkpointing),
+			   "lora_r", spv_int(this->lora_r),
+			   "lora_alpha", spv_int(this->lora_alpha), NULL);
 }
 
 /**
@@ -301,16 +297,16 @@ sp_val *axolotl_profile_to_val(const struct axolotl_profile *self)
  * @return The new report.
  */
 
-struct training_hardware_report *training_hardware_report_new(void)
+TrainingHardwareReport *TrainingHardwareReport::create()
 {
-	struct training_hardware_report *self = SP_NEW(struct training_hardware_report);
+	TrainingHardwareReport *self = SP_NEW(TrainingHardwareReport);
 
-	self->gpu_models = sp_strv_new();
-	self->compute_capabilities = sp_strv_new();
+	self->gpu_models = Strv::create();
+	self->compute_capabilities = Strv::create();
 	self->platform = "";
 	self->source = "";
 	self->vram_feasibility = vram_feasibility_str(VRAM_FEASIBILITY_UNKNOWN);
-	self->warnings = sp_strv_new();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -326,13 +322,13 @@ struct training_hardware_report *training_hardware_report_new(void)
  * @param capabilities  Receives the compute capabilities.
  */
 
-static void query_gpus(struct sp_strv *models, sp_val *memories, struct sp_strv *capabilities)
+static void query_gpus(Strv *models, sp_val *memories, Strv *capabilities)
 {
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *result;
-	struct sp_strv *lines;
-	struct sp_strv *parts;
-	struct sp_strv *fields;
+	Strv *lines;
+	Strv *parts;
+	Strv *fields;
 	double memory;
 	size_t i;
 	size_t j;
@@ -341,7 +337,7 @@ static void query_gpus(struct sp_strv *models, sp_val *memories, struct sp_strv 
 	opts.text = true;
 	opts.timeout = 2;
 	opts.raise_timeout = true;
-	result = sp_proc_run(sp_strv_of("nvidia-smi", "--query-gpu=name,memory.total,compute_cap",
+	result = sp_proc_run(Strv::of("nvidia-smi", "--query-gpu=name,memory.total,compute_cap",
 					"--format=csv,noheader,nounits", NULL),
 			     &opts);
 
@@ -359,15 +355,15 @@ static void query_gpus(struct sp_strv *models, sp_val *memories, struct sp_strv 
 
 	for (i = 0; i < lines->len; i++) {
 		parts = sp_split(lines->items[i], ",");
-		fields = sp_strv_new();
+		fields = Strv::create();
 
 		for (j = 0; j < parts->len; j++)
-			sp_strv_push(fields, sp_strip(parts->items[j]));
+			fields->push(sp_strip(parts->items[j]));
 
 		if (fields->len < 2)
 			continue;
 
-		sp_strv_push(models, fields->items[0]);
+		models->push(fields->items[0]);
 
 		if (!sp_parse_float(fields->items[1], &memory))
 			return;
@@ -375,7 +371,7 @@ static void query_gpus(struct sp_strv *models, sp_val *memories, struct sp_strv 
 		spv_append(memories, spv_float(memory / 1024));
 
 		if (fields->len >= 3)
-			sp_strv_push(capabilities, fields->items[2]);
+			capabilities->push(fields->items[2]);
 	}
 }
 
@@ -388,8 +384,8 @@ static void query_gpus(struct sp_strv *models, sp_val *memories, struct sp_strv 
 static sp_val *system_ram(void)
 {
 	char *text = sp_fs_read_text("/proc/meminfo");
-	struct sp_strv *lines;
-	struct sp_strv *words;
+	Strv *lines;
+	Strv *words;
 	sp_val *ram = NULL;
 	int64_t kib;
 	size_t i;
@@ -430,9 +426,9 @@ static sp_val *system_ram(void)
  * @exception OSError when the free space cannot be measured.
  */
 
-struct training_hardware_report *training_hardware_report_detect(const char *path)
+TrainingHardwareReport *TrainingHardwareReport::detect(const char *path)
 {
-	struct training_hardware_report *report = training_hardware_report_new();
+	TrainingHardwareReport *report = TrainingHardwareReport::create();
 	struct sp_disk_usage usage;
 	sp_val *memories = spv_list();
 	sp_val *memory;
@@ -519,11 +515,11 @@ static int optional_float(const sp_val *value, sp_val **out)
  * @exception TypeError when the field is not a list.
  */
 
-static int text_items(const sp_val *value, struct sp_strv **out)
+static int text_items(const sp_val *value, Strv **out)
 {
 	sp_val *item;
 
-	*out = sp_strv_new();
+	*out = Strv::create();
 
 	if (!value)
 		return 0;
@@ -532,7 +528,7 @@ static int text_items(const sp_val *value, struct sp_strv **out)
 		return SP_RAISE_INT(&TypeError, "%s object is not iterable", spv_repr(value));
 
 	SPV_LIST_FOREACH(value, item)
-		sp_strv_push(*out, spv_is_str(item) ? item->u.s : spv_to_str(item));
+		(*out)->push(spv_is_str(item) ? item->u.s : spv_to_str(item));
 
 	return 0;
 }
@@ -546,9 +542,9 @@ static int text_items(const sp_val *value, struct sp_strv **out)
  * @exception TypeError when a list field is not a list.
  */
 
-struct training_hardware_report *training_hardware_report_from_val(const sp_val *value)
+TrainingHardwareReport *TrainingHardwareReport::from_val(const sp_val *value)
 {
-	struct training_hardware_report *report = training_hardware_report_new();
+	TrainingHardwareReport *report = TrainingHardwareReport::create();
 	const sp_val *count;
 	int64_t gpu_count = 0;
 
@@ -565,7 +561,7 @@ struct training_hardware_report *training_hardware_report_from_val(const sp_val 
 		else if (spv_is_float(count))
 			gpu_count = (int64_t)spv_as_float(count, 0);
 		else if (!spv_is_str(count) || !sp_parse_int(count->u.s, &gpu_count))
-			return static_cast<struct training_hardware_report*>(sp_raise(&ValueError, "invalid literal for int() with base 10: %s",
+			return static_cast<TrainingHardwareReport*>(sp_raise(&ValueError, "invalid literal for int() with base 10: %s",
 					spv_repr(count)));
 	}
 
@@ -600,10 +596,10 @@ struct training_hardware_report *training_hardware_report_from_val(const sp_val 
  * @return A copy carrying the verdict and the memory warning.
  */
 
-struct training_hardware_report *
-training_hardware_report_classify(const struct training_hardware_report *self)
+TrainingHardwareReport *
+training_hardware_report_classify(const TrainingHardwareReport *self)
 {
-	struct training_hardware_report *report = training_hardware_report_new();
+	TrainingHardwareReport *report = TrainingHardwareReport::create();
 	enum vram_feasibility value;
 	double total = spv_as_float(self->total_vram_gib, 0);
 
@@ -618,11 +614,11 @@ training_hardware_report_classify(const struct training_hardware_report *self)
 
 	*report = *self;
 	report->vram_feasibility = vram_feasibility_str(value);
-	report->warnings = sp_strv_copy(self->warnings);
-	sp_strv_push(report->warnings,
+	report->warnings = self->warnings->copy();
+	report->warnings->push(
 		     "Peak memory depends on sequence length, batch size, LoRA targets, "
 		     "optimizer, checkpointing, packing, and library versions.");
-	report->warnings = sp_strv_unique(report->warnings);
+	report->warnings = Strv::unique(report->warnings);
 
 	return report;
 }
@@ -630,23 +626,22 @@ training_hardware_report_classify(const struct training_hardware_report *self)
 /**
  * @brief Gives a report as a dict of its fields.
  *
- * @param self  Report to serialise.
  * @return A dict holding every field under its own name.
  */
 
-sp_val *training_hardware_report_to_val(const struct training_hardware_report *self)
+sp_val *TrainingHardwareReport::to_val() const
 {
-	return spv_dict_of("cuda_available", spv_copy(self->cuda_available),
-			   "gpu_models", spv_from_strv(self->gpu_models),
-			   "gpu_count", spv_int(self->gpu_count),
-			   "total_vram_gib", spv_copy(self->total_vram_gib),
-			   "compute_capabilities", spv_from_strv(self->compute_capabilities),
-			   "system_ram_gib", spv_copy(self->system_ram_gib),
-			   "disk_available_gib", spv_copy(self->disk_available_gib),
-			   "platform", spv_str(self->platform),
-			   "source", spv_str(self->source),
-			   "vram_feasibility", spv_str(self->vram_feasibility),
-			   "warnings", spv_from_strv(self->warnings), NULL);
+	return spv_dict_of("cuda_available", spv_copy(this->cuda_available),
+			   "gpu_models", spv_from_strv(this->gpu_models),
+			   "gpu_count", spv_int(this->gpu_count),
+			   "total_vram_gib", spv_copy(this->total_vram_gib),
+			   "compute_capabilities", spv_from_strv(this->compute_capabilities),
+			   "system_ram_gib", spv_copy(this->system_ram_gib),
+			   "disk_available_gib", spv_copy(this->disk_available_gib),
+			   "platform", spv_str(this->platform),
+			   "source", spv_str(this->source),
+			   "vram_feasibility", spv_str(this->vram_feasibility),
+			   "warnings", spv_from_strv(this->warnings), NULL);
 }
 
 /**
@@ -655,9 +650,9 @@ sp_val *training_hardware_report_to_val(const struct training_hardware_report *s
  * @return The new snapshot, with empty dicts.
  */
 
-struct frozen_dataset_snapshot *frozen_dataset_snapshot_new(void)
+FrozenDatasetSnapshot *FrozenDatasetSnapshot::create()
 {
-	struct frozen_dataset_snapshot *self = SP_NEW(struct frozen_dataset_snapshot);
+	FrozenDatasetSnapshot *self = SP_NEW(FrozenDatasetSnapshot);
 
 	self->snapshot_id = "";
 	self->schema_version = TRAINING_BUNDLE_BUNDLE_SCHEMA_VERSION;
@@ -674,20 +669,19 @@ struct frozen_dataset_snapshot *frozen_dataset_snapshot_new(void)
 /**
  * @brief Gives a snapshot as the dict stored in a manifest.
  *
- * @param self  Snapshot to serialise.
  * @return A dict holding every field under its own name.
  */
 
-sp_val *frozen_dataset_snapshot_to_val(const struct frozen_dataset_snapshot *self)
+sp_val *FrozenDatasetSnapshot::to_val() const
 {
-	return spv_dict_of("snapshot_id", spv_str(self->snapshot_id),
-			   "schema_version", spv_int(self->schema_version),
-			   "source_episode_checksums", spv_deepcopy(self->source_episode_checksums),
-			   "sft_samples", spv_deepcopy(self->sft_samples),
-			   "unpaired_samples", spv_deepcopy(self->unpaired_samples),
-			   "paired_samples", spv_deepcopy(self->paired_samples),
-			   "split_policy", spv_deepcopy(self->split_policy),
-			   "policy_versions", spv_deepcopy(self->policy_versions), NULL);
+	return spv_dict_of("snapshot_id", spv_str(this->snapshot_id),
+			   "schema_version", spv_int(this->schema_version),
+			   "source_episode_checksums", spv_deepcopy(this->source_episode_checksums),
+			   "sft_samples", spv_deepcopy(this->sft_samples),
+			   "unpaired_samples", spv_deepcopy(this->unpaired_samples),
+			   "paired_samples", spv_deepcopy(this->paired_samples),
+			   "split_policy", spv_deepcopy(this->split_policy),
+			   "policy_versions", spv_deepcopy(this->policy_versions), NULL);
 }
 
 /**
@@ -696,15 +690,15 @@ sp_val *frozen_dataset_snapshot_to_val(const struct frozen_dataset_snapshot *sel
  * @return The new configuration.
  */
 
-struct training_bundle_configuration *training_bundle_configuration_new(void)
+TrainingBundleConfiguration *TrainingBundleConfiguration::create()
 {
-	struct training_bundle_configuration *self = SP_NEW(struct training_bundle_configuration);
+	TrainingBundleConfiguration *self = SP_NEW(TrainingBundleConfiguration);
 
-	self->model = source_model_profile_new();
-	self->axolotl = axolotl_profile_new();
-	self->readiness = training_readiness_policy_new();
-	self->governance = training_data_governance_policy_new();
-	self->split = split_configuration_new();
+	self->model = SourceModelProfile::create();
+	self->axolotl = AxolotlProfile::create();
+	self->readiness = TrainingReadinessPolicy::create();
+	self->governance = TrainingDataGovernancePolicy::create();
+	self->split = SplitConfiguration::create();
 
 	return self;
 }
@@ -795,15 +789,15 @@ static char *yaml_scalar(const sp_val *value)
  * @exception TrainingBundleError when the source model does not validate.
  */
 
-struct axolotl_config_generator *axolotl_config_generator_new(struct source_model_profile *model,
-							      struct axolotl_profile *profile)
+AxolotlConfigGenerator *AxolotlConfigGenerator::create(SourceModelProfile *model,
+								AxolotlProfile *profile)
 {
-	struct axolotl_config_generator *self;
+	AxolotlConfigGenerator *self;
 
-	if (source_model_profile_validate(model) < 0)
+	if (model->validate() < 0)
 		return NULL;
 
-	self = SP_NEW(struct axolotl_config_generator);
+	self = SP_NEW(AxolotlConfigGenerator);
 	self->model = model;
 	self->profile = profile;
 
@@ -819,48 +813,48 @@ struct axolotl_config_generator *axolotl_config_generator_new(struct source_mode
  * @return The lines, ending with the dataset entry.
  */
 
-static struct sp_strv *common_lines(const struct axolotl_config_generator *self,
+static Strv *common_lines(const AxolotlConfigGenerator *self,
 				    const char *dataset, const char *output)
 {
-	const struct axolotl_profile *p = self->profile;
-	struct sp_strv *lines = sp_strv_new();
+	const AxolotlProfile *p = self->profile;
+	Strv *lines = Strv::create();
 
-	sp_strv_push(lines, sp_cat("base_model: ", yaml_scalar(spv_str(self->model->base_model)),
+	lines->push(sp_cat("base_model: ", yaml_scalar(spv_str(self->model->base_model)),
 				   NULL));
 
 	if (!sp_empty(self->model->revision))
-		sp_strv_push(lines, sp_cat("revision: ",
+		lines->push(sp_cat("revision: ",
 					   yaml_scalar(spv_str(self->model->revision)), NULL));
 
-	sp_strv_extend(lines, sp_strv_of("tokenizer_type: AutoTokenizer",
+	lines->extend(Strv::of("tokenizer_type: AutoTokenizer",
 					 "trust_remote_code: false", "load_in_4bit: true",
 					 "adapter: qlora", NULL));
-	sp_strv_push(lines, sp_fmt("lora_r: %lld", (long long)p->lora_r));
-	sp_strv_push(lines, sp_fmt("lora_alpha: %lld", (long long)p->lora_alpha));
-	sp_strv_extend(lines, sp_strv_of("lora_dropout: 0.0", "lora_target_linear: false",
+	lines->push(sp_fmt("lora_r: %lld", (long long)p->lora_r));
+	lines->push(sp_fmt("lora_alpha: %lld", (long long)p->lora_alpha));
+	lines->extend(Strv::of("lora_dropout: 0.0", "lora_target_linear: false",
 					 "lora_target_modules:", "  - q_proj", "  - k_proj",
 					 "  - v_proj", "  - o_proj", NULL));
-	sp_strv_push(lines, sp_fmt("sequence_len: %lld", (long long)p->sequence_len));
-	sp_strv_push(lines, sp_fmt("micro_batch_size: %lld", (long long)p->micro_batch_size));
-	sp_strv_push(lines, sp_fmt("gradient_accumulation_steps: %lld",
+	lines->push(sp_fmt("sequence_len: %lld", (long long)p->sequence_len));
+	lines->push(sp_fmt("micro_batch_size: %lld", (long long)p->micro_batch_size));
+	lines->push(sp_fmt("gradient_accumulation_steps: %lld",
 				   (long long)p->gradient_accumulation_steps));
-	sp_strv_push(lines, sp_cat("learning_rate: ", sp_float_repr(p->learning_rate), NULL));
-	sp_strv_push(lines, sp_fmt("num_epochs: %lld", (long long)p->num_epochs));
+	lines->push(sp_cat("learning_rate: ", sp_float_repr(p->learning_rate), NULL));
+	lines->push(sp_fmt("num_epochs: %lld", (long long)p->num_epochs));
 
 	if (p->max_steps)
-		sp_strv_push(lines, sp_cat("max_steps: ", spv_to_str(p->max_steps), NULL));
+		lines->push(sp_cat("max_steps: ", spv_to_str(p->max_steps), NULL));
 
-	sp_strv_push(lines, sp_cat("gradient_checkpointing: ", sp_or(p->gradient_checkpointing,
+	lines->push(sp_cat("gradient_checkpointing: ", sp_or(p->gradient_checkpointing,
 								    "None"), NULL));
-	sp_strv_push(lines, sp_cat("sample_packing: ", yaml_scalar(spv_bool(p->sample_packing)),
+	lines->push(sp_cat("sample_packing: ", yaml_scalar(spv_bool(p->sample_packing)),
 				   NULL));
-	sp_strv_extend(lines, sp_strv_of("eval_sample_packing: false",
+	lines->extend(Strv::of("eval_sample_packing: false",
 					 "optimizer: adamw_torch_4bit", "lr_scheduler: cosine",
 					 "bf16: auto", "tf32: true", "val_set_size: 0", NULL));
-	sp_strv_push(lines, sp_cat("output_dir: ", yaml_scalar(spv_str(output)), NULL));
-	sp_strv_push(lines, "datasets:");
-	sp_strv_push(lines, sp_cat("  - path: ", yaml_scalar(spv_str(dataset)), NULL));
-	sp_strv_push(lines, "    ds_type: json");
+	lines->push(sp_cat("output_dir: ", yaml_scalar(spv_str(output)), NULL));
+	lines->push("datasets:");
+	lines->push(sp_cat("  - path: ", yaml_scalar(spv_str(dataset)), NULL));
+	lines->push("    ds_type: json");
 
 	return lines;
 }
@@ -868,24 +862,22 @@ static struct sp_strv *common_lines(const struct axolotl_config_generator *self,
 /**
  * @brief Writes the supervised fine-tuning configuration.
  *
- * @param self                Generator.
  * @param include_validation  Adds the validation dataset as test dataset.
  * @return The YAML text.
  */
 
-char *axolotl_config_generator_sft(const struct axolotl_config_generator *self,
-				   bool include_validation)
+char *AxolotlConfigGenerator::sft(bool include_validation) const
 {
-	struct sp_strv *lines = common_lines(self, "datasets/sft/train.jsonl", "outputs/sft");
+	Strv *lines = common_lines(this, "datasets/sft/train.jsonl", "outputs/sft");
 
-	sp_strv_extend(lines, sp_strv_of("    type: chat_template", "    field_messages: messages",
+	lines->extend(Strv::of("    type: chat_template", "    field_messages: messages",
 					 "    field_tools: tools",
 					 "    message_field_training: train",
 					 "    roles_to_train: []", "    train_on_eos: turn",
 					 "chat_template: tokenizer_default", NULL));
 
 	if (include_validation)
-		sp_strv_extend(lines, sp_strv_of("test_datasets:",
+		lines->extend(Strv::of("test_datasets:",
 						 "  - path: datasets/sft/validation.jsonl",
 						 "    type: chat_template",
 						 "    field_messages: messages",
@@ -899,19 +891,18 @@ char *axolotl_config_generator_sft(const struct axolotl_config_generator *self,
 /**
  * @brief Writes the unpaired preference (KTO) configuration.
  *
- * @param self  Generator.
  * @return The YAML text.
  */
 
-char *axolotl_config_generator_kto(const struct axolotl_config_generator *self)
+char *AxolotlConfigGenerator::kto() const
 {
-	struct sp_strv *lines = common_lines(self, "datasets/unpaired/train.jsonl",
+	Strv *lines = common_lines(this, "datasets/unpaired/train.jsonl",
 					     "outputs/kto");
 
-	sp_strv_remove(lines, "    ds_type: json");
-	sp_strv_insert(lines, 0,
+	lines->remove("    ds_type: json");
+	lines->insert(0,
 		       "# Requires Axolotl preprocessing validation on the training host.");
-	sp_strv_extend(lines, sp_strv_of("    type:", "      field_prompt: prompt",
+	lines->extend(Strv::of("    type:", "      field_prompt: prompt",
 					 "      field_completion: completion",
 					 "      field_label: label", "rl: kto", "rl_beta: 0.1",
 					 "kto_desirable_weight: 1.0", "kto_undesirable_weight: 1.0",
@@ -924,16 +915,15 @@ char *axolotl_config_generator_kto(const struct axolotl_config_generator *self)
 /**
  * @brief Writes the paired preference (DPO) configuration.
  *
- * @param self  Generator.
  * @return The YAML text.
  */
 
-char *axolotl_config_generator_dpo(const struct axolotl_config_generator *self)
+char *AxolotlConfigGenerator::dpo() const
 {
-	struct sp_strv *lines = common_lines(self, "datasets/paired/train.jsonl", "outputs/dpo");
+	Strv *lines = common_lines(this, "datasets/paired/train.jsonl", "outputs/dpo");
 
-	sp_strv_remove(lines, "    ds_type: json");
-	sp_strv_extend(lines, sp_strv_of("    type:", "      field_prompt: prompt",
+	lines->remove("    ds_type: json");
+	lines->extend(Strv::of("    type:", "      field_prompt: prompt",
 					 "      field_chosen: chosen",
 					 "      field_rejected: rejected", "rl: dpo",
 					 "dpo_beta: 0.1",
@@ -951,10 +941,10 @@ char *axolotl_config_generator_dpo(const struct axolotl_config_generator *self)
  * @return The new validator.
  */
 
-struct tokenizer_validator *tokenizer_validator_new(const char *tokenizer_path,
-						    struct training_bundle_tokenizer *tokenizer)
+TokenizerValidator *TokenizerValidator::create(const char *tokenizer_path,
+						       struct training_bundle_tokenizer *tokenizer)
 {
-	struct tokenizer_validator *self = SP_NEW(struct tokenizer_validator);
+	TokenizerValidator *self = SP_NEW(TokenizerValidator);
 
 	self->path = tokenizer_path;
 	self->tokenizer = tokenizer;
@@ -976,7 +966,7 @@ struct tokenizer_validator *tokenizer_validator_new(const char *tokenizer_path,
 static sp_val *server_chat_tokens(void *self, const sp_val *messages, const sp_val *tools)
 {
 	const char *base = static_cast<const char*>(self);
-	struct sp_http_resp *resp;
+	HttpResp *resp;
 	sp_val *request = spv_dict_of("messages", spv_copy(messages), NULL);
 	sp_val *answer;
 
@@ -988,7 +978,7 @@ static sp_val *server_chat_tokens(void *self, const sp_val *messages, const sp_v
 	if (!resp || sp_http_raise_for_status(resp) < 0)
 		return NULL;
 
-	answer = sp_http_resp_json(resp);
+	answer = resp->json();
 
 	if (!answer || (!need(answer, "prompt") && sp_err()))
 		return NULL;
@@ -1001,7 +991,7 @@ static sp_val *server_chat_tokens(void *self, const sp_val *messages, const sp_v
 	if (!resp || sp_http_raise_for_status(resp) < 0)
 		return NULL;
 
-	answer = sp_http_resp_json(resp);
+	answer = resp->json();
 
 	if (!answer || (!need(answer, "tokens") && sp_err()))
 		return NULL;
@@ -1038,7 +1028,7 @@ static sp_val *approximate(const char *reason)
  *         overlong_indexes; NULL with a pending error when the tokenizer fails.
  */
 
-sp_val *tokenizer_validator_validate(struct tokenizer_validator *self, const sp_val *records,
+sp_val *TokenizerValidator::validate(TokenizerValidator *self, const sp_val *records,
 				     int64_t sequence_len)
 {
 	struct training_bundle_tokenizer *tokenizer = self->tokenizer;
@@ -1211,17 +1201,17 @@ int training_bundle_validate_loss_mask_intent(const sp_val *record)
  * @exception TrainingBundleError when the source model does not validate.
  */
 
-struct training_bundle_builder *
-training_bundle_builder_new(struct training_store *store,
-			    struct training_bundle_configuration *configuration,
+TrainingBundleBuilder *
+training_bundle_builder_new(TrainingStore *store,
+			    TrainingBundleConfiguration *configuration,
 			    struct training_bundle_tokenizer *tokenizer)
 {
-	struct training_bundle_builder *self = SP_NEW(struct training_bundle_builder);
+	TrainingBundleBuilder *self = SP_NEW(TrainingBundleBuilder);
 
 	self->store = store;
-	self->configuration = configuration ? configuration : training_bundle_configuration_new();
+	self->configuration = configuration ? configuration : TrainingBundleConfiguration::create();
 
-	if (source_model_profile_validate(self->configuration->model) < 0)
+	if (self->configuration->model->validate() < 0)
 		return NULL;
 
 	self->tokenizer = tokenizer;
@@ -1232,13 +1222,13 @@ training_bundle_builder_new(struct training_store *store,
 /** What the governed store contributes to a bundle. */
 
 struct bundle_inputs {
-	struct sp_map *episodes;                   /**< Episode id to struct training_episode *. */
+	Map *episodes;                   /**< Episode id to TrainingEpisode *. */
 	sp_val *checksums;                         /**< Dict: episode id to checksum. */
-	struct sp_vec *sft;      /**< struct sft_sample * allowed. */
-	struct sp_vec *unpaired; /**< struct outcome_preference_sample * allowed. */
-	struct sp_vec *paired;   /**< struct preference_candidate * allowed. */
-	struct sft_build_result *sft_build;
-	struct preference_build_result *pref_build;
+	Vec *sft;      /**< SftSample * allowed. */
+	Vec *unpaired; /**< OutcomePreferenceSample * allowed. */
+	Vec *paired;   /**< PreferenceCandidate * allowed. */
+	SftBuildResult *sft_build;
+	PreferenceBuildResult *pref_build;
 	sp_val *origins;                           /**< Dict: origin to count. */
 	sp_val *excluded;                          /**< Dict: exclusion reason to count. */
 };
@@ -1265,7 +1255,7 @@ static void count(sp_val *counter, const char *key)
 
 static sp_val *sorted_dict(const sp_val *dict)
 {
-	struct sp_strv *keys = sp_strv_sorted(spv_keys(dict));
+	Strv *keys = spv_keys(dict)->sorted();
 	sp_val *result = spv_dict();
 	size_t i;
 
@@ -1298,40 +1288,40 @@ static int by_episode_id(const void *a, const void *b, void *ctx)
  * @exception KeyError when a manifest entry lacks its identifier or checksum.
  */
 
-static struct bundle_inputs *collect_inputs(struct training_bundle_builder *self)
+static struct bundle_inputs *collect_inputs(TrainingBundleBuilder *self)
 {
 	struct bundle_inputs *inputs = SP_NEW(struct bundle_inputs);
-	struct sft_export_configuration *sft_configuration;
-	struct preference_configuration *pref_configuration;
-	struct sft_dataset_builder *sft_builder;
-	struct preference_dataset_builder *pref_builder;
-	struct governance_decision *decision;
-	struct training_episode *episode;
-	struct sp_vec *entries;
+	SftExportConfiguration *sft_configuration;
+	PreferenceConfiguration *pref_configuration;
+	SftDatasetBuilder *sft_builder;
+	PreferenceDatasetBuilder *pref_builder;
+	GovernanceDecision *decision;
+	TrainingEpisode *episode;
+	Vec *entries;
 	const sp_val *metadata;
-	const struct sft_sample *sample;
-	const struct outcome_preference_sample *outcome;
-	const struct preference_candidate *pair;
+	const SftSample *sample;
+	const OutcomePreferenceSample *outcome;
+	const PreferenceCandidate *pair;
 	size_t i;
 	size_t j;
 
-	inputs->episodes = sp_map_new();
+	inputs->episodes = Map::create();
 	inputs->checksums = spv_dict();
-	inputs->sft = sp_vec_new();
-	inputs->unpaired = sp_vec_new();
-	inputs->paired = sp_vec_new();
+	inputs->sft = Vec::create();
+	inputs->unpaired = Vec::create();
+	inputs->paired = Vec::create();
 	inputs->origins = spv_dict();
 	inputs->excluded = spv_dict();
 
-	entries = training_store_iterate_metadata(self->store, NULL);
+	entries = self->store->iterate_metadata(NULL);
 
 	if (!entries)
 		return NULL;
 
 	/* Sorted by episode id so the bundle is byte-identical across runs. */
 
-	entries = sp_vec_copy(entries);
-	sp_vec_sort(entries, by_episode_id, NULL);
+	entries = entries->copy();
+	entries->sort(by_episode_id, NULL);
 
 	for (i = 0; i < entries->len; i++) {
 		metadata = static_cast<const sp_val*>(entries->items[i]);
@@ -1339,7 +1329,7 @@ static struct bundle_inputs *collect_inputs(struct training_bundle_builder *self
 		if (!need(metadata, "episode_id") && sp_err())
 			return NULL;
 
-		episode = training_store_load_episode(self->store,
+		episode = self->store->load_episode(
 						      spv_to_str(spv_get(metadata, "episode_id")));
 
 		if (!episode)
@@ -1357,7 +1347,7 @@ static struct bundle_inputs *collect_inputs(struct training_bundle_builder *self
 			if (!need(metadata, "checksum") && sp_err())
 				return NULL;
 
-			sp_map_set(inputs->episodes, episode->episode_id, episode);
+			inputs->episodes->set(episode->episode_id, episode);
 			spv_set_str(inputs->checksums, episode->episode_id,
 				    spv_to_str(spv_get(metadata, "checksum")));
 		} else {
@@ -1372,42 +1362,42 @@ static struct bundle_inputs *collect_inputs(struct training_bundle_builder *self
 	 * comes after, never by restricting what they were given.
 	 */
 
-	sft_configuration = sft_export_configuration_new();
+	sft_configuration = SftExportConfiguration::create();
 	sft_configuration->split = self->configuration->split;
-	sft_builder = sft_dataset_builder_new(self->store, sft_configuration, NULL, NULL);
+	sft_builder = SftDatasetBuilder::create(self->store, sft_configuration, NULL, NULL);
 
 	if (!sft_builder)
 		return NULL;
 
-	inputs->sft_build = sft_dataset_builder_build(sft_builder);
+	inputs->sft_build = sft_builder->build();
 
 	if (!inputs->sft_build)
 		return NULL;
 
-	pref_configuration = preference_configuration_new();
+	pref_configuration = PreferenceConfiguration::create();
 	pref_configuration->split = self->configuration->split;
-	pref_builder = preference_dataset_builder_new(self->store, pref_configuration, NULL, NULL);
+	pref_builder = PreferenceDatasetBuilder::create(self->store, pref_configuration, NULL, NULL);
 
 	if (!pref_builder)
 		return NULL;
 
-	inputs->pref_build = preference_dataset_builder_build(pref_builder);
+	inputs->pref_build = pref_builder->build();
 
 	if (!inputs->pref_build)
 		return NULL;
 
 	for (i = 0; i < inputs->sft_build->samples->len; i++) {
-		sample = static_cast<const struct sft_sample*>(inputs->sft_build->samples->items[i]);
+		sample = static_cast<const SftSample*>(inputs->sft_build->samples->items[i]);
 
-		if (sp_map_has(inputs->episodes, sample->episode_id))
-			sp_vec_push(inputs->sft, (void *)sample);
+		if (inputs->episodes->has(sample->episode_id))
+			inputs->sft->push((void *)sample);
 	}
 
 	for (i = 0; i < inputs->pref_build->unpaired->len; i++) {
-		outcome = static_cast<const struct outcome_preference_sample*>(inputs->pref_build->unpaired->items[i]);
+		outcome = static_cast<const OutcomePreferenceSample*>(inputs->pref_build->unpaired->items[i]);
 
-		if (sp_map_has(inputs->episodes, outcome->source_episode_id))
-			sp_vec_push(inputs->unpaired, (void *)outcome);
+		if (inputs->episodes->has(outcome->source_episode_id))
+			inputs->unpaired->push((void *)outcome);
 	}
 
 	/*
@@ -1416,11 +1406,11 @@ static struct bundle_inputs *collect_inputs(struct training_bundle_builder *self
 	 */
 
 	for (i = 0; i < inputs->pref_build->paired->len; i++) {
-		pair = static_cast<const struct preference_candidate*>(inputs->pref_build->paired->items[i]);
+		pair = static_cast<const PreferenceCandidate*>(inputs->pref_build->paired->items[i]);
 
-		if (sp_map_has(inputs->episodes, pair->chosen_episode_id) &&
-		    sp_map_has(inputs->episodes, pair->rejected_episode_id))
-			sp_vec_push(inputs->paired, (void *)pair);
+		if (inputs->episodes->has(pair->chosen_episode_id) &&
+		    inputs->episodes->has(pair->rejected_episode_id))
+			inputs->paired->push((void *)pair);
 	}
 
 	return inputs;
@@ -1434,9 +1424,9 @@ static struct bundle_inputs *collect_inputs(struct training_bundle_builder *self
  * @exception TrainingBundleError when the mask invariant does not hold.
  */
 
-static sp_val *sft_record(const struct sft_sample *sample)
+static sp_val *sft_record(const SftSample *sample)
 {
-	sp_val *record = sft_sample_trainer_record(sample);
+	sp_val *record = sample->trainer_record();
 	sp_val *messages = spv_list();
 	sp_val *message;
 	int64_t index = 0;
@@ -1479,15 +1469,15 @@ static sp_val *fingerprint_entry(const char *id, const sp_val *value, const char
  * @return The report dict.
  */
 
-static sp_val *governance_report(struct training_bundle_builder *self,
+static sp_val *governance_report(TrainingBundleBuilder *self,
 				 const struct bundle_inputs *inputs, const sp_val *token_validation)
 {
-	struct sp_map *episodes = inputs->episodes;
-	struct sp_set *commits = sp_set_new();
-	const struct training_episode *episode;
-	const struct training_turn *turn;
-	const struct sft_sample *sample;
-	const struct preference_candidate *pair;
+	Map *episodes = inputs->episodes;
+	Set *commits = Set::create();
+	const TrainingEpisode *episode;
+	const TrainingTurn *turn;
+	const SftSample *sample;
+	const PreferenceCandidate *pair;
 	sp_val *projects = spv_dict();
 	sp_val *provenance = spv_dict();
 	sp_val *project;
@@ -1510,9 +1500,9 @@ static sp_val *governance_report(struct training_bundle_builder *self,
 	 */
 
 	for (i = 0; i < inputs->sft_build->samples->len; i++) {
-		sample = static_cast<const struct sft_sample*>(inputs->sft_build->samples->items[i]);
+		sample = static_cast<const SftSample*>(inputs->sft_build->samples->items[i]);
 
-		if (!sp_map_has(episodes, sample->episode_id) || !sample->provenance_classes)
+		if (!episodes->has(sample->episode_id) || !sample->provenance_classes)
 			continue;
 
 		for (j = 0; j < sample->provenance_classes->len; j++)
@@ -1520,36 +1510,36 @@ static sp_val *governance_report(struct training_bundle_builder *self,
 	}
 
 	for (i = 0; i < inputs->sft_build->all_samples->len; i++) {
-		sample = static_cast<const struct sft_sample*>(inputs->sft_build->all_samples->items[i]);
+		sample = static_cast<const SftSample*>(inputs->sft_build->all_samples->items[i]);
 
-		if (!sp_map_has(episodes, sample->episode_id))
+		if (!episodes->has(sample->episode_id))
 			continue;
 
 		quarantine += sp_streq(sample->review_status, "NEEDS_REVIEW");
 		memory += sample->memory_provenance_ids && sample->memory_provenance_ids->len;
 
 		if (!sp_empty(sample->harness_commit))
-			sp_set_add(commits, sample->harness_commit);
+			Set::add(commits, sample->harness_commit);
 	}
 
 	for (i = 0; i < inputs->pref_build->all_paired->len; i++) {
-		pair = static_cast<const struct preference_candidate*>(inputs->pref_build->all_paired->items[i]);
+		pair = static_cast<const PreferenceCandidate*>(inputs->pref_build->all_paired->items[i]);
 
-		if (sp_map_has(episodes, pair->chosen_episode_id) &&
-		    sp_map_has(episodes, pair->rejected_episode_id))
+		if (episodes->has(pair->chosen_episode_id) &&
+		    episodes->has(pair->rejected_episode_id))
 			manual_review += sp_streq(pair->review_status, "NEEDS_REVIEW");
 	}
 
 	SP_MAP_FOREACH(episodes, key, value) {
 		(void)key;
-		episode = static_cast<const struct training_episode*>(value);
+		episode = static_cast<const TrainingEpisode*>(value);
 		project = spv_get(episode->provenance, "project");
 		count(projects, spv_truthy(project) ? spv_to_str(project) : "unknown");
 
 		for (j = 0; episode->turns && j < episode->turns->len; j++) {
-			turn = static_cast<const struct training_turn*>(episode->turns->items[j]);
+			turn = static_cast<const TrainingTurn*>(episode->turns->items[j]);
 			external += turn->provenance &&
-				    sp_strv_contains(turn->provenance, "external_web");
+				    turn->provenance->contains("external_web");
 		}
 
 		redaction = spv_has(episode->training_metadata, "redaction")
@@ -1567,7 +1557,7 @@ static sp_val *governance_report(struct training_bundle_builder *self,
 	}
 
 	return spv_dict_of(
-		"policy", training_data_governance_policy_to_val(self->configuration->governance),
+		"policy", self->configuration->governance->to_val(),
 		"source_projects_corpora", sorted_dict(projects),
 		"origin_distribution", sorted_dict(inputs->origins),
 		"provenance_categories", sorted_dict(provenance),
@@ -1577,7 +1567,7 @@ static sp_val *governance_report(struct training_bundle_builder *self,
 		"quarantine_counts", spv_int(quarantine),
 		"manual_review_counts", spv_int(manual_review),
 		"memory_dependency_count", spv_int(memory),
-		"source_harness_commits", spv_from_strv(sp_set_sorted(commits)),
+		"source_harness_commits", spv_from_strv(commits->sorted()),
 		"license_origin_status", spv_str("preserved_for_human_review_no_legal_inference"),
 		"token_validation", spv_deepcopy(token_validation), NULL);
 }
@@ -1590,32 +1580,32 @@ static sp_val *governance_report(struct training_bundle_builder *self,
  * @return The plan dict.
  */
 
-static sp_val *evaluation_plan(struct training_bundle_builder *self,
-			       const struct frozen_dataset_snapshot *snapshot)
+static sp_val *evaluation_plan(TrainingBundleBuilder *self,
+			       const FrozenDatasetSnapshot *snapshot)
 {
-	struct sp_set *groups = sp_set_new();
+	Set *groups = Set::create();
 	const char *key;
 	sp_val *value;
 
 	SPV_DICT_FOREACH(snapshot->sft_samples, key, value) {
 		(void)key;
-		sp_set_add(groups, spv_str_or(spv_get(value, "split_group_id"), ""));
+		Set::add(groups, spv_str_or(spv_get(value, "split_group_id"), ""));
 	}
 
 	return spv_dict_of(
 		"schema_version", spv_int(1),
-		"training_split_group_ids", spv_from_strv(sp_set_sorted(groups)),
+		"training_split_group_ids", spv_from_strv(groups->sorted()),
 		"permanent_holdout_group_ids",
 		spv_from_strv(self->configuration->governance->permanent_holdout_groups),
 		"held_out_only", spv_bool(true),
 		"required_control_suite",
-		spv_from_strv(sp_strv_of("simple_coding", "repository_navigation", "tool_calling",
+		spv_from_strv(Strv::of("simple_coding", "repository_navigation", "tool_calling",
 					 "no_change_informational", "general_error_recovery",
 					 NULL)),
 		"future_comparison",
-		spv_from_strv(sp_strv_of("original_model", "fine_tuned_model", NULL)),
+		spv_from_strv(Strv::of("original_model", "fine_tuned_model", NULL)),
 		"metrics",
-		spv_from_strv(sp_strv_of("deterministic_task_success", "tool_selection_quality",
+		spv_from_strv(Strv::of("deterministic_task_success", "tool_selection_quality",
 					 "recovery_success", "verification_correctness",
 					 "context_tool_cost", "general_control_regression", NULL)),
 		NULL);
@@ -1634,7 +1624,7 @@ static char *runbook(const sp_val *configs, const sp_val *token_validation,
 		     bool smoke_test_only)
 {
 	bool has_sft = spv_has(configs, "configs/axolotl-sft.yml");
-	struct sp_strv *lines = sp_strv_of(
+	Strv *lines = Strv::of(
 		"# Training bundle runbook", "",
 		"This bundle does not execute training. "
 		"Run these only on an approved training host.",
@@ -1645,18 +1635,18 @@ static char *runbook(const sp_val *configs, const sp_val *token_validation,
 		"4. Preprocess on the training host, then train.", "",
 		"```sh", NULL);
 
-	sp_strv_push(lines, has_sft ? "axolotl preprocess configs/axolotl-sft.yml --debug"
+	lines->push(has_sft ? "axolotl preprocess configs/axolotl-sft.yml --debug"
 				    : "# No active training config: "
 				      "continue collecting/reviewing data.");
 
 	if (has_sft && !smoke_test_only)
-		sp_strv_push(lines, "axolotl train configs/axolotl-sft.yml");
+		lines->push("axolotl train configs/axolotl-sft.yml");
 
-	sp_strv_extend(lines, sp_strv_of("```", "",
+	lines->extend(Strv::of("```", "",
 					 "After evaluation, a future phase may run `axolotl "
 					 "merge-lora`; do not merge before approval.",
 					 "", NULL));
-	sp_strv_push(lines,
+	lines->push(
 		     sp_cat("Tokenizer validation: ",
 			    sp_json_dumps_ex(token_validation, SP_JSON_SORT_KEYS, -1), NULL));
 
@@ -1672,11 +1662,11 @@ static char *runbook(const sp_val *configs, const sp_val *token_validation,
 
 struct bundle_plan {
 	struct bundle_inputs *inputs;
-	struct sp_vec *sft;                           /**< struct sft_sample * shipped. */
+	Vec *sft;                           /**< SftSample * shipped. */
 	sp_val *sft_records;                          /**< Their trainer records. */
 	sp_val *token_validation;
-	struct training_readiness_report *readiness;
-	struct frozen_dataset_snapshot *snapshot;
+	TrainingReadinessReport *readiness;
+	FrozenDatasetSnapshot *snapshot;
 	sp_val *manifest;
 	sp_val *governance;
 	const char *bundle_id;
@@ -1695,28 +1685,28 @@ struct bundle_plan {
  */
 
 static int write_product(const char *temporary, const char *product,
-			 const struct sp_strv *splits, const sp_val *records, sp_val *manifest)
+			 const Strv *splits, const sp_val *records, sp_val *manifest)
 {
 	static const char *const names[] = { "train", "validation", "test" };
-	struct sp_buf *content;
+	Buf *content;
 	char *relative;
 	char *text;
 	size_t i;
 	size_t k;
 
 	for (k = 0; k < SP_ARRAY_LEN(names); k++) {
-		content = sp_buf_new();
+		content = Buf::create();
 
 		for (i = 0; i < splits->len; i++) {
 			if (!sp_streq(splits->items[i], names[k]))
 				continue;
 
-			sp_buf_add(content,
+			content->add(
 				   sft_dataset_canonical_bytes(spv_at(records, (int64_t)i)));
-			sp_buf_add(content, "\n");
+			content->add("\n");
 		}
 
-		text = sp_buf_str(content);
+		text = content->str();
 		relative = sp_fmt("datasets/%s/%s.jsonl", product, names[k]);
 
 		if (write_text(temporary, relative, text) < 0)
@@ -1739,59 +1729,59 @@ static int write_product(const char *temporary, const char *product,
  * @exception TrainingBundleError when the source model does not validate.
  */
 
-static int write_bundle(struct training_bundle_builder *self, struct bundle_plan *plan,
+static int write_bundle(TrainingBundleBuilder *self, struct bundle_plan *plan,
 			const char *temporary)
 {
 	const char *not_ready = readiness_level_str(READINESS_LEVEL_NOT_READY);
-	struct training_readiness_report *readiness = plan->readiness;
-	struct axolotl_config_generator *generator;
-	struct sp_strv *splits = sp_strv_new();
-	struct sp_strv *files;
+	TrainingReadinessReport *readiness = plan->readiness;
+	AxolotlConfigGenerator *generator;
+	Strv *splits = Strv::create();
+	Strv *files;
 	struct sp_bytes *bytes;
-	struct sp_buf *rows;
+	Buf *rows;
 	sp_val *records = spv_list();
 	sp_val *configs = spv_dict();
 	sp_val *content;
-	const struct sft_sample *sample;
-	const struct outcome_preference_sample *outcome;
-	const struct preference_candidate *pair;
+	const SftSample *sample;
+	const OutcomePreferenceSample *outcome;
+	const PreferenceCandidate *pair;
 	const char *key;
 	bool has_validation = false;
 	size_t i;
 
 	for (i = 0; i < plan->sft->len; i++) {
-		sample = static_cast<const struct sft_sample*>(plan->sft->items[i]);
-		sp_strv_push(splits, sp_or(sample->split, ""));
+		sample = static_cast<const SftSample*>(plan->sft->items[i]);
+		splits->push(sp_or(sample->split, ""));
 		has_validation = has_validation || sp_streq(sample->split, "validation");
 	}
 
 	if (write_product(temporary, "sft", splits, plan->sft_records, plan->manifest) < 0)
 		return -1;
 
-	splits = sp_strv_new();
+	splits = Strv::create();
 
 	for (i = 0; i < plan->inputs->unpaired->len; i++) {
-		outcome = static_cast<const struct outcome_preference_sample*>(plan->inputs->unpaired->items[i]);
-		sp_strv_push(splits, sp_or(outcome->split, ""));
-		spv_append(records, outcome_preference_sample_trainer_record(outcome));
+		outcome = static_cast<const OutcomePreferenceSample*>(plan->inputs->unpaired->items[i]);
+		splits->push(sp_or(outcome->split, ""));
+		spv_append(records, outcome->trainer_record());
 	}
 
 	if (write_product(temporary, "unpaired", splits, records, plan->manifest) < 0)
 		return -1;
 
-	splits = sp_strv_new();
+	splits = Strv::create();
 	records = spv_list();
 
 	for (i = 0; i < plan->inputs->paired->len; i++) {
-		pair = static_cast<const struct preference_candidate*>(plan->inputs->paired->items[i]);
-		sp_strv_push(splits, sp_or(pair->split, ""));
-		spv_append(records, preference_candidate_trainer_record(pair));
+		pair = static_cast<const PreferenceCandidate*>(plan->inputs->paired->items[i]);
+		splits->push(sp_or(pair->split, ""));
+		spv_append(records, pair->trainer_record());
 	}
 
 	if (write_product(temporary, "paired", splits, records, plan->manifest) < 0)
 		return -1;
 
-	generator = axolotl_config_generator_new(self->configuration->model,
+	generator = AxolotlConfigGenerator::create(self->configuration->model,
 						 self->configuration->axolotl);
 
 	if (!generator)
@@ -1804,15 +1794,15 @@ static int write_bundle(struct training_bundle_builder *self, struct bundle_plan
 
 	if (!sp_streq(readiness->sft->level, not_ready))
 		spv_set_str(configs, "configs/axolotl-sft.yml",
-			    axolotl_config_generator_sft(generator, has_validation));
+			    generator->sft(has_validation));
 
 	if (!sp_streq(readiness->unpaired_preference->level, not_ready))
 		spv_set_str(configs, "configs/axolotl-kto.yml",
-			    axolotl_config_generator_kto(generator));
+			    generator->kto());
 
 	if (!sp_streq(readiness->paired_preference->level, not_ready))
 		spv_set_str(configs, "configs/axolotl-dpo.yml",
-			    axolotl_config_generator_dpo(generator));
+			    generator->dpo());
 
 	SPV_DICT_FOREACH(configs, key, content) {
 		if (write_text(temporary, key, content->u.s) < 0)
@@ -1831,9 +1821,9 @@ static int write_bundle(struct training_bundle_builder *self, struct bundle_plan
 						     not_ready)),
 				   NULL)) < 0 ||
 	    write_json(temporary, "readiness.json",
-		       training_readiness_report_to_val(readiness)) < 0 ||
+		       readiness->to_val()) < 0 ||
 	    write_text(temporary, "readiness.md",
-		       training_readiness_report_to_markdown(readiness)) < 0 ||
+		       readiness->to_markdown()) < 0 ||
 	    write_json(temporary, "governance.json", plan->governance) < 0 ||
 	    write_json(temporary, "evaluation-plan.json",
 		       evaluation_plan(self, plan->snapshot)) < 0 ||
@@ -1844,7 +1834,7 @@ static int write_bundle(struct training_bundle_builder *self, struct bundle_plan
 
 	if (self->configuration->hardware_report &&
 	    write_json(temporary, "hardware.json",
-		       training_hardware_report_to_val(self->configuration->hardware_report)) < 0)
+		       self->configuration->hardware_report->to_val()) < 0)
 		return -1;
 
 	if (write_json(temporary, "manifest.json", plan->manifest) < 0)
@@ -1861,7 +1851,7 @@ static int write_bundle(struct training_bundle_builder *self, struct bundle_plan
 		return -1;
 
 	sp_path_sort(files);
-	rows = sp_buf_new();
+	rows = Buf::create();
 
 	for (i = 0; i < files->len; i++) {
 		if (!sp_fs_is_file(files->items[i]) ||
@@ -1873,11 +1863,11 @@ static int write_bundle(struct training_bundle_builder *self, struct bundle_plan
 		if (!bytes)
 			return -1;
 
-		sp_buf_addf(rows, "%s  %s\n", sp_sha256_hex_bytes(bytes->data, bytes->len),
+		rows->addf("%s  %s\n", sp_sha256_hex_bytes(bytes->data, bytes->len),
 			    sp_path_relative_to(files->items[i], temporary));
 	}
 
-	return write_text(temporary, "checksums.sha256", sp_buf_str(rows));
+	return write_text(temporary, "checksums.sha256", rows->str());
 }
 
 
@@ -1890,20 +1880,20 @@ static int write_bundle(struct training_bundle_builder *self, struct bundle_plan
  * @exception TrainingStoreError when an indexed episode cannot be loaded.
  */
 
-static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
+static struct bundle_plan *plan_bundle(TrainingBundleBuilder *self)
 {
-	struct training_bundle_configuration *configuration = self->configuration;
+	TrainingBundleConfiguration *configuration = self->configuration;
 	struct bundle_plan *plan = SP_NEW(struct bundle_plan);
 	struct training_readiness_evaluator *evaluator;
-	struct training_stage_readiness *stage;
-	struct frozen_dataset_snapshot *snapshot;
+	TrainingStageReadiness *stage;
+	FrozenDatasetSnapshot *snapshot;
 	struct bundle_inputs *inputs;
-	struct sp_set *overlong = sp_set_new();
-	struct sp_vec *kept;
-	const struct sft_sample *sample;
-	const struct outcome_preference_sample *outcome;
-	const struct preference_candidate *pair;
-	const struct training_episode *episode;
+	Set *overlong = Set::create();
+	Vec *kept;
+	const SftSample *sample;
+	const OutcomePreferenceSample *outcome;
+	const PreferenceCandidate *pair;
+	const TrainingEpisode *episode;
 	sp_val *sft_entries = spv_list();
 	sp_val *unpaired_entries = spv_list();
 	sp_val *paired_entries = spv_list();
@@ -1930,7 +1920,7 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 	plan->sft_records = spv_list();
 
 	for (i = 0; i < plan->sft->len; i++) {
-		record = sft_record(static_cast<const struct sft_sample*>(plan->sft->items[i]));
+		record = sft_record(static_cast<const SftSample*>(plan->sft->items[i]));
 
 		if (!record)
 			return NULL;
@@ -1939,7 +1929,7 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 	}
 
 	plan->token_validation =
-		tokenizer_validator_validate(tokenizer_validator_new(configuration->tokenizer_path,
+		TokenizerValidator::validate(TokenizerValidator::create(configuration->tokenizer_path,
 								     self->tokenizer),
 					     plan->sft_records,
 					     configuration->axolotl->sequence_len);
@@ -1953,17 +1943,17 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 	 */
 
 	SPV_LIST_FOREACH(spv_get(plan->token_validation, "overlong_indexes"), index)
-		sp_set_add(overlong, spv_to_str(index));
+		Set::add(overlong, spv_to_str(index));
 
-	if (sp_set_len(overlong)) {
-		kept = sp_vec_new();
+	if (Set::len(overlong)) {
+		kept = Vec::create();
 		records = spv_list();
 
 		for (i = 0; i < plan->sft->len; i++) {
-			if (sp_set_has(overlong, sp_int_str((int64_t)i)))
+			if (Set::has(overlong, sp_int_str((int64_t)i)))
 				continue;
 
-			sp_vec_push(kept, plan->sft->items[i]);
+			kept->push(plan->sft->items[i]);
 			spv_append(records, spv_at(plan->sft_records, (int64_t)i));
 		}
 
@@ -1984,24 +1974,24 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 	 * here: a warning while samples remain, NOT_READY once none do.
 	 */
 
-	if (sp_set_len(overlong)) {
-		stage = training_stage_readiness_new();
+	if (Set::len(overlong)) {
+		stage = TrainingStageReadiness::create();
 		*stage = *plan->readiness->sft;
 		stage->metrics = spv_copy(stage->metrics);
 		spv_set_int(stage->metrics, "exact_overlong_excluded",
-			    (int64_t)sp_set_len(overlong));
+			    (int64_t)Set::len(overlong));
 		spv_set_int(stage->metrics, "auto_approved_in_bundle", (int64_t)plan->sft->len);
 
 		if (plan->sft->len) {
-			stage->warnings = sp_strv_copy(stage->warnings);
-			sp_strv_push(stage->warnings, "exact_token_overlong_excluded");
-			stage->warnings = sp_strv_unique(stage->warnings);
+			stage->warnings = stage->warnings->copy();
+			stage->warnings->push("exact_token_overlong_excluded");
+			stage->warnings = Strv::unique(stage->warnings);
 		} else {
 			stage->state = "NEEDS_REVIEW";
 			stage->level = "NOT_READY";
-			stage->reasons = sp_strv_copy(stage->reasons);
-			sp_strv_push(stage->reasons, "all_samples_exact_token_overlong");
-			stage->reasons = sp_strv_unique(stage->reasons);
+			stage->reasons = stage->reasons->copy();
+			stage->reasons->push("all_samples_exact_token_overlong");
+			stage->reasons = Strv::unique(stage->reasons);
 			plan->readiness->recommendation = "NEEDS_MANUAL_DATA_REVIEW";
 		}
 
@@ -2013,13 +2003,13 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 	 * this alone, so an identical input set always yields the same bundle.
 	 */
 
-	snapshot = frozen_dataset_snapshot_new();
+	snapshot = FrozenDatasetSnapshot::create();
 
 	for (i = 0; i < plan->sft->len; i++) {
-		sample = static_cast<const struct sft_sample*>(plan->sft->items[i]);
-		checksum = sft_dataset_hash(sft_sample_to_val(sample));
+		sample = static_cast<const SftSample*>(plan->sft->items[i]);
+		checksum = sft_dataset_hash(sample->to_val());
 		spv_append(sft_entries,
-			   fingerprint_entry(sample->sample_id, sft_sample_to_val(sample),
+			   fingerprint_entry(sample->sample_id, sample->to_val(),
 					     sample->split));
 		spv_set(snapshot->sft_samples, sample->sample_id,
 			spv_dict_of("checksum", spv_str(checksum),
@@ -2029,11 +2019,11 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 	}
 
 	for (i = 0; i < inputs->unpaired->len; i++) {
-		outcome = static_cast<const struct outcome_preference_sample*>(inputs->unpaired->items[i]);
-		checksum = sft_dataset_hash(outcome_preference_sample_to_val(outcome));
+		outcome = static_cast<const OutcomePreferenceSample*>(inputs->unpaired->items[i]);
+		checksum = sft_dataset_hash(outcome->to_val());
 		spv_append(unpaired_entries,
 			   fingerprint_entry(outcome->sample_id,
-					     outcome_preference_sample_to_val(outcome),
+					     outcome->to_val(),
 					     outcome->split));
 		spv_set(snapshot->unpaired_samples, outcome->sample_id,
 			spv_dict_of("checksum", spv_str(checksum),
@@ -2043,10 +2033,10 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 	}
 
 	for (i = 0; i < inputs->paired->len; i++) {
-		pair = static_cast<const struct preference_candidate*>(inputs->paired->items[i]);
-		checksum = sft_dataset_hash(preference_candidate_to_val(pair));
+		pair = static_cast<const PreferenceCandidate*>(inputs->paired->items[i]);
+		checksum = sft_dataset_hash(pair->to_val());
 		spv_append(paired_entries,
-			   fingerprint_entry(pair->preference_id, preference_candidate_to_val(pair),
+			   fingerprint_entry(pair->preference_id, pair->to_val(),
 					     pair->split));
 		spv_set(snapshot->paired_samples, pair->preference_id,
 			spv_dict_of("checksum", spv_str(checksum),
@@ -2057,18 +2047,18 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 	}
 
 	hardware = configuration->hardware_report
-			   ? training_hardware_report_to_val(configuration->hardware_report) : NULL;
+			   ? configuration->hardware_report->to_val() : NULL;
 	logical = spv_dict_of(
 		"schema", spv_int(TRAINING_BUNDLE_BUNDLE_SCHEMA_VERSION),
 		"sources", inputs->checksums,
 		"sft", sft_entries,
 		"unpaired", unpaired_entries,
 		"paired", paired_entries,
-		"model", source_model_profile_to_val(configuration->model),
-		"axolotl", axolotl_profile_to_val(configuration->axolotl),
-		"readiness", training_readiness_policy_to_val(configuration->readiness),
-		"governance", training_data_governance_policy_to_val(configuration->governance),
-		"split", split_configuration_to_val(configuration->split),
+		"model", configuration->model->to_val(),
+		"axolotl", configuration->axolotl->to_val(),
+		"readiness", configuration->readiness->to_val(),
+		"governance", configuration->governance->to_val(),
+		"split", configuration->split->to_val(),
 		"smoke_test_only", spv_bool(configuration->smoke_test_only),
 		"hardware", hardware, NULL);
 	logical_hash = sft_dataset_hash(logical);
@@ -2076,7 +2066,7 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 
 	split_policy = spv_dict_of("method", spv_str("shared_sha256_split_group"),
 				   "version", spv_int(1), NULL);
-	spv_update(split_policy, split_configuration_to_val(configuration->split));
+	spv_update(split_policy, configuration->split->to_val());
 	snapshot->snapshot_id = sp_cat("snapshot_", sp_slice(logical_hash, 0, 24), NULL);
 	snapshot->source_episode_checksums = inputs->checksums;
 	snapshot->split_policy = split_policy;
@@ -2094,7 +2084,7 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 
 	SP_MAP_FOREACH(inputs->episodes, key, value) {
 		(void)key;
-		episode = static_cast<const struct training_episode*>(value);
+		episode = static_cast<const TrainingEpisode*>(value);
 
 		if (!created || strcmp(sp_or(episode->timestamp, ""), created) > 0)
 			created = sp_or(episode->timestamp, "");
@@ -2106,8 +2096,8 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 		"smoke_test_only", spv_bool(configuration->smoke_test_only),
 		"creation_timestamp", spv_str(created ? created : "1970-01-01T00:00:00+00:00"),
 		"source_training_store", spv_str(self->store->root),
-		"source_model", source_model_profile_to_val(configuration->model),
-		"frozen_snapshot", frozen_dataset_snapshot_to_val(snapshot),
+		"source_model", configuration->model->to_val(),
+		"frozen_snapshot", snapshot->to_val(),
 		"logical_fingerprint", spv_str(logical_hash),
 		"dataset_counts",
 		spv_dict_of("sft", spv_int((int64_t)plan->sft->len),
@@ -2151,7 +2141,6 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
  * handed back unchanged. A new one is built under a temporary name and
  * renamed at the end, so a half-written bundle never exists.
  *
- * @param self         Builder.
  * @param output_root  Directory under which bundles/ is created.
  * @param dry_run      Computes everything and writes nothing.
  * @param directory    Receives the bundle directory, or NULL on a dry run;
@@ -2164,9 +2153,7 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
  * @exception OSError on a filesystem failure.
  */
 
-sp_val *training_bundle_builder_freeze(struct training_bundle_builder *self,
-				       const char *output_root, bool dry_run,
-				       const char **directory)
+sp_val *TrainingBundleBuilder::freeze(const char *output_root, bool dry_run, const char **directory)
 {
 	struct bundle_plan *plan;
 	struct sp_err_state *state;
@@ -2181,14 +2168,14 @@ sp_val *training_bundle_builder_freeze(struct training_bundle_builder *self,
 	if (directory)
 		*directory = NULL;
 
-	plan = plan_bundle(self);
+	plan = plan_bundle(this);
 
 	if (!plan)
 		return NULL;
 
 	if (dry_run)
 		return spv_dict_of("manifest", plan->manifest,
-				   "readiness", training_readiness_report_to_val(plan->readiness),
+				   "readiness", plan->readiness->to_val(),
 				   "governance", plan->governance, NULL);
 
 	resolved = sp_path_resolve(output_root, false);
@@ -2205,7 +2192,7 @@ sp_val *training_bundle_builder_freeze(struct training_bundle_builder *self,
 	 */
 
 	if (sp_fs_exists(destination)) {
-		if (!training_bundle_validate_training_bundle(destination, self->store))
+		if (!training_bundle_validate_training_bundle(destination, this->store))
 			return NULL;
 
 		text = sp_fs_read_text(sp_path_div(destination, "manifest.json", NULL));
@@ -2237,7 +2224,7 @@ sp_val *training_bundle_builder_freeze(struct training_bundle_builder *self,
 	if (!temporary)
 		return NULL;
 
-	rc = write_bundle(self, plan, temporary);
+	rc = write_bundle(this, plan, temporary);
 
 	if (rc == 0)
 		rc = sp_fs_replace(temporary, destination);
@@ -2255,7 +2242,7 @@ sp_val *training_bundle_builder_freeze(struct training_bundle_builder *self,
 	if (rc < 0 || sp_err())
 		return NULL;
 
-	if (!training_bundle_validate_training_bundle(destination, self->store))
+	if (!training_bundle_validate_training_bundle(destination, this->store))
 		return NULL;
 
 	if (directory)
@@ -2332,7 +2319,7 @@ static int check_structure(const sp_val *messages, const sp_val *record)
 static int check_dataset(const char *path, const char *product, sp_val *counts)
 {
 	char *text = sp_fs_read_text(path);
-	struct sp_strv *lines;
+	Strv *lines;
 	sp_val *record;
 	sp_val *messages;
 	sp_val *message;
@@ -2447,22 +2434,22 @@ static bool leaks(const sp_val *splits)
  * @exception TrainingBundleError on any difference.
  */
 
-static int check_sources(struct training_store *store, const sp_val *snapshot)
+static int check_sources(TrainingStore *store, const sp_val *snapshot)
 {
-	struct split_configuration *split = split_configuration_new();
-	struct sft_export_configuration *sft_configuration;
-	struct preference_configuration *pref_configuration;
-	struct sft_dataset_builder *sft_builder;
-	struct preference_dataset_builder *pref_builder;
-	struct sft_build_result *sft_build;
-	struct preference_build_result *preference;
+	SplitConfiguration *split = SplitConfiguration::create();
+	SftExportConfiguration *sft_configuration;
+	PreferenceConfiguration *pref_configuration;
+	SftDatasetBuilder *sft_builder;
+	PreferenceDatasetBuilder *pref_builder;
+	SftBuildResult *sft_build;
+	PreferenceBuildResult *preference;
 	sp_val *available[3];
 	static const char *const fields[] = { "sft_samples", "unpaired_samples", "paired_samples" };
 	const sp_val *checksums = need(snapshot, "source_episode_checksums");
 	const sp_val *split_raw;
-	const struct sft_sample *sample;
-	const struct outcome_preference_sample *outcome;
-	const struct preference_candidate *pair;
+	const SftSample *sample;
+	const OutcomePreferenceSample *outcome;
+	const PreferenceCandidate *pair;
 	const char *key;
 	sp_val *value;
 	char *current;
@@ -2496,29 +2483,29 @@ static int check_sources(struct training_store *store, const sp_val *snapshot)
 	split->validation = spv_as_int(spv_get(split_raw, "validation"), 0);
 	split->test = spv_as_int(spv_get(split_raw, "test"), 0);
 
-	if (split_configuration_validate(split) < 0)
+	if (split->validate() < 0)
 		return -1;
 
-	sft_configuration = sft_export_configuration_new();
+	sft_configuration = SftExportConfiguration::create();
 	sft_configuration->split = split;
-	sft_builder = sft_dataset_builder_new(store, sft_configuration, NULL, NULL);
+	sft_builder = SftDatasetBuilder::create(store, sft_configuration, NULL, NULL);
 
 	if (!sft_builder)
 		return -1;
 
-	sft_build = sft_dataset_builder_build(sft_builder);
+	sft_build = sft_builder->build();
 
 	if (!sft_build)
 		return -1;
 
-	pref_configuration = preference_configuration_new();
+	pref_configuration = PreferenceConfiguration::create();
 	pref_configuration->split = split;
-	pref_builder = preference_dataset_builder_new(store, pref_configuration, NULL, NULL);
+	pref_builder = PreferenceDatasetBuilder::create(store, pref_configuration, NULL, NULL);
 
 	if (!pref_builder)
 		return -1;
 
-	preference = preference_dataset_builder_build(pref_builder);
+	preference = pref_builder->build();
 
 	if (!preference)
 		return -1;
@@ -2527,21 +2514,21 @@ static int check_sources(struct training_store *store, const sp_val *snapshot)
 		available[i] = spv_dict();
 
 	for (i = 0; i < sft_build->samples->len; i++) {
-		sample = static_cast<const struct sft_sample*>(sft_build->samples->items[i]);
+		sample = static_cast<const SftSample*>(sft_build->samples->items[i]);
 		spv_set_str(available[0], sample->sample_id,
-			    sft_dataset_hash(sft_sample_to_val(sample)));
+			    sft_dataset_hash(sample->to_val()));
 	}
 
 	for (i = 0; i < preference->unpaired->len; i++) {
-		outcome = static_cast<const struct outcome_preference_sample*>(preference->unpaired->items[i]);
+		outcome = static_cast<const OutcomePreferenceSample*>(preference->unpaired->items[i]);
 		spv_set_str(available[1], outcome->sample_id,
-			    sft_dataset_hash(outcome_preference_sample_to_val(outcome)));
+			    sft_dataset_hash(outcome->to_val()));
 	}
 
 	for (i = 0; i < preference->paired->len; i++) {
-		pair = static_cast<const struct preference_candidate*>(preference->paired->items[i]);
+		pair = static_cast<const PreferenceCandidate*>(preference->paired->items[i]);
 		spv_set_str(available[2], pair->preference_id,
-			    sft_dataset_hash(preference_candidate_to_val(pair)));
+			    sft_dataset_hash(pair->to_val()));
 	}
 
 	for (i = 0; i < 3; i++) {
@@ -2601,7 +2588,7 @@ static const sp_val *stage_level(const sp_val *readiness, const char *stage)
  * @exception JSONDecodeError when a JSON file is malformed.
  */
 
-sp_val *training_bundle_validate_training_bundle(const char *bundle, struct training_store *store)
+sp_val *training_bundle_validate_training_bundle(const char *bundle, TrainingStore *store)
 {
 	static const char *const required[] = {
 		"manifest.json", "readiness.json", "readiness.md", "governance.json",
@@ -2614,7 +2601,7 @@ sp_val *training_bundle_validate_training_bundle(const char *bundle, struct trai
 		"episode_id", "chosen_episode_id", "rejected_episode_id",
 	};
 	const char *not_ready = readiness_level_str(READINESS_LEVEL_NOT_READY);
-	struct sp_strv *lines;
+	Strv *lines;
 	struct sp_bytes *bytes;
 	char *root = sp_path_resolve(bundle, false);
 	char *text;
@@ -2638,7 +2625,7 @@ sp_val *training_bundle_validate_training_bundle(const char *bundle, struct trai
 	sp_val *allowed;
 	sp_val *readiness;
 	const sp_val *level;
-	struct source_model_profile *model;
+	SourceModelProfile *model;
 	size_t i;
 	size_t k;
 
@@ -2664,9 +2651,9 @@ sp_val *training_bundle_validate_training_bundle(const char *bundle, struct trai
 	if (sp_err())
 		return NULL;
 
-	model = source_model_profile_from_val(value);
+	model = SourceModelProfile::from_val(value);
 
-	if (!model || source_model_profile_validate(model) < 0)
+	if (!model || model->validate() < 0)
 		return NULL;
 
 	/*

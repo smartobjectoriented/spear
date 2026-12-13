@@ -34,9 +34,9 @@ static const char *digest(const struct sp_bytes *value)
  * @return A fresh copy.
  */
 
-static struct sp_strv *paths_or_empty(const struct sp_strv *paths)
+static Strv *paths_or_empty(const Strv *paths)
 {
-	return paths ? sp_strv_copy(paths) : sp_strv_new();
+	return paths ? paths->copy() : Strv::create();
 }
 
 /**
@@ -51,10 +51,10 @@ static struct sp_strv *paths_or_empty(const struct sp_strv *paths)
  *         `binary_paths` and `external_change_paths`.
  */
 
-struct diff_evidence *diff_evidence_new(const char *source, const struct sp_strv *changed_paths,
-					const char *preview, int64_t byte_count, bool truncated)
+DiffEvidence *DiffEvidence::create(const char *source, const Strv *changed_paths,
+					   const char *preview, int64_t byte_count, bool truncated)
 {
-	struct diff_evidence *self = SP_NEW(struct diff_evidence);
+	DiffEvidence *self = SP_NEW(DiffEvidence);
 
 	self->source = source;
 	self->changed_paths = paths_or_empty(changed_paths);
@@ -62,8 +62,8 @@ struct diff_evidence *diff_evidence_new(const char *source, const struct sp_strv
 	self->byte_count = byte_count;
 	self->truncated = truncated;
 	self->result_reference = NULL;
-	self->binary_paths = sp_strv_new();
-	self->external_change_paths = sp_strv_new();
+	self->binary_paths = Strv::create();
+	self->external_change_paths = Strv::create();
 	self->limitation = NULL;
 
 	return self;
@@ -84,28 +84,27 @@ static sp_val *str_or_none(const char *s)
 /**
  * @brief Gives the record as a dict, fields in declaration order.
  *
- * @param self             The record.
  * @param include_preview  false leaves the "preview" key out.
  * @return The dict; path collections are lists, absent strings are None.
  */
 
-sp_val *diff_evidence_to_val(const struct diff_evidence *self, bool include_preview)
+sp_val *DiffEvidence::to_val(bool include_preview) const
 {
 	sp_val *result = spv_dict();
 
-	spv_set(result, "source", str_or_none(self->source));
-	spv_set(result, "changed_paths", spv_from_strv(paths_or_empty(self->changed_paths)));
+	spv_set(result, "source", str_or_none(this->source));
+	spv_set(result, "changed_paths", spv_from_strv(paths_or_empty(this->changed_paths)));
 
 	if (include_preview)
-		spv_set(result, "preview", str_or_none(self->preview));
+		spv_set(result, "preview", str_or_none(this->preview));
 
-	spv_set_int(result, "byte_count", self->byte_count);
-	spv_set_bool(result, "truncated", self->truncated);
-	spv_set(result, "result_reference", str_or_none(self->result_reference));
-	spv_set(result, "binary_paths", spv_from_strv(paths_or_empty(self->binary_paths)));
+	spv_set_int(result, "byte_count", this->byte_count);
+	spv_set_bool(result, "truncated", this->truncated);
+	spv_set(result, "result_reference", str_or_none(this->result_reference));
+	spv_set(result, "binary_paths", spv_from_strv(paths_or_empty(this->binary_paths)));
 	spv_set(result, "external_change_paths",
-		spv_from_strv(paths_or_empty(self->external_change_paths)));
-	spv_set(result, "limitation", str_or_none(self->limitation));
+		spv_from_strv(paths_or_empty(this->external_change_paths)));
+	spv_set(result, "limitation", str_or_none(this->limitation));
 
 	return result;
 }
@@ -120,15 +119,15 @@ sp_val *diff_evidence_to_val(const struct diff_evidence *self, bool include_prev
  * @exception ValueError when the bound is below 256.
  */
 
-struct diff_evidence_service *diff_evidence_service_new(struct result_store *result_store,
-							int64_t model_context_chars)
+DiffEvidenceService *DiffEvidenceService::create(ResultStore *result_store,
+							  int64_t model_context_chars)
 {
-	struct diff_evidence_service *self;
+	DiffEvidenceService *self;
 
 	if (model_context_chars < 256)
-		return static_cast<struct diff_evidence_service*>(sp_raise(&ValueError, "diff context limit is too small"));
+		return static_cast<DiffEvidenceService*>(sp_raise(&ValueError, "diff context limit is too small"));
 
-	self = SP_NEW(struct diff_evidence_service);
+	self = SP_NEW(DiffEvidenceService);
 	self->result_store = result_store;
 	self->model_context_chars = model_context_chars;
 
@@ -148,15 +147,15 @@ struct diff_evidence_service *diff_evidence_service_new(struct result_store *res
  * @return The evidence; NULL with a pending error when the store fails.
  */
 
-static struct diff_evidence *bounded(const struct diff_evidence_service *self, const char *source,
-				     const struct sp_strv *changed_paths, const char *content,
-				     const char *task_id, const struct sp_strv *binary_paths,
-				     const struct sp_strv *external_paths)
+static DiffEvidence *bounded(const DiffEvidenceService *self, const char *source,
+				     const Strv *changed_paths, const char *content,
+				     const char *task_id, const Strv *binary_paths,
+				     const Strv *external_paths)
 {
 	size_t encoded = strlen(content);
 	bool truncated = (int64_t)sp_cplen(content) > self->model_context_chars;
 	const char *reference = NULL;
-	struct diff_evidence *evidence;
+	DiffEvidence *evidence;
 	char *preview;
 
 	if (truncated && self->result_store) {
@@ -166,7 +165,7 @@ static struct diff_evidence *bounded(const struct diff_evidence_service *self, c
 					       "changed_file_count",
 					       spv_int(changed_paths ? (int64_t)changed_paths->len : 0),
 					       NULL);
-		struct result_reference *stored = result_store_put(self->result_store, bytes,
+		ResultReference *stored = self->result_store->put(bytes,
 								   task_id, metadata);
 
 		if (!stored)
@@ -183,7 +182,7 @@ static struct diff_evidence *bounded(const struct diff_evidence_service *self, c
 							"no result store]",
 				 NULL);
 
-	evidence = diff_evidence_new(source, changed_paths, preview, (int64_t)encoded, truncated);
+	evidence = DiffEvidence::create(source, changed_paths, preview, (int64_t)encoded, truncated);
 	evidence->result_reference = reference;
 	evidence->binary_paths = paths_or_empty(binary_paths);
 	evidence->external_change_paths = paths_or_empty(external_paths);
@@ -229,35 +228,35 @@ static bool decode_text(const struct sp_bytes *value, const char **out)
  *         when the manager or the result store fails.
  */
 
-struct diff_evidence *
-diff_evidence_service_from_checkpoint(const struct diff_evidence_service *self,
-				      struct checkpoint_manager *manager,
-				      const struct checkpoint *checkpoint)
+DiffEvidence *
+diff_evidence_service_from_checkpoint(const DiffEvidenceService *self,
+				      CheckpointManager *manager,
+				      const Checkpoint *checkpoint)
 {
-	struct checkpoint *target = (struct checkpoint *)checkpoint;
-	struct sp_strv *binary = sp_strv_new();
-	struct sp_strv *external = sp_strv_new();
-	struct sp_strv *changed = sp_strv_new();
-	struct sp_buf *chunks = sp_buf_new();
-	struct sp_strv *keys = sp_strv_sorted(sp_map_keys(checkpoint->paths));
+	Checkpoint *target = (Checkpoint *)checkpoint;
+	Strv *binary = Strv::create();
+	Strv *external = Strv::create();
+	Strv *changed = Strv::create();
+	Buf *chunks = Buf::create();
+	Strv *keys = (Map::keys(checkpoint->paths))->sorted();
 	size_t i;
 
 	for (i = 0; i < keys->len; i++) {
 		const char *relative = keys->items[i];
-		const struct checkpoint_path *item = static_cast<const struct checkpoint_path*>(sp_map_get(checkpoint->paths, relative));
+		const CheckpointPath *item = static_cast<const CheckpointPath*>(checkpoint->paths->get(relative));
 		const char *before, *after, *from_name, *to_name, *now;
 		struct sp_bytes *original, *current;
 
 		if (item->mutation_type == MUTATION_TYPE_NONE)
 			continue;
 
-		sp_strv_push(changed, relative);
-		original = checkpoint_manager_original_bytes(manager, target, relative);
+		changed->push(relative);
+		original = manager->original_bytes(target, relative);
 
 		if (!original && sp_err())
 			return NULL;
 
-		current = checkpoint_manager_current_bytes(manager, target, relative);
+		current = manager->current_bytes(target, relative);
 
 		if (!current && sp_err())
 			return NULL;
@@ -272,7 +271,7 @@ diff_evidence_service_from_checkpoint(const struct diff_evidence_service *self,
 
 		if (!(now ? item->post_mutation_hash && !strcmp(now, item->post_mutation_hash) :
 			    !item->post_mutation_hash))
-			sp_strv_push(external, relative);
+			external->push(relative);
 
 		/*
 		 * Binary files get their hashes rather than a diff. The NUL
@@ -281,8 +280,8 @@ diff_evidence_service_from_checkpoint(const struct diff_evidence_service *self,
 		 */
 
 		if (!decode_text(original, &before) || !decode_text(current, &after)) {
-			sp_strv_push(binary, relative);
-			sp_buf_addf(chunks, "Binary change %s: %s -> %s\n", relative,
+			binary->push(relative);
+			chunks->addf("Binary change %s: %s -> %s\n", relative,
 				    sp_or(digest(original), "absent"), sp_or(now, "absent"));
 			continue;
 		}
@@ -291,10 +290,10 @@ diff_evidence_service_from_checkpoint(const struct diff_evidence_service *self,
 
 		from_name = original ? sp_cat("a/", relative, NULL) : "/dev/null";
 		to_name = current ? sp_cat("b/", relative, NULL) : "/dev/null";
-		sp_buf_add(chunks, sp_unified_diff_text(before, after, from_name, to_name));
+		chunks->add(sp_unified_diff_text(before, after, from_name, to_name));
 	}
 
-	return bounded(self, "checkpoint", changed, sp_buf_str(chunks), checkpoint->task_id,
+	return bounded(self, "checkpoint", changed, chunks->str(), checkpoint->task_id,
 		       binary, external);
 }
 
@@ -303,7 +302,6 @@ diff_evidence_service_from_checkpoint(const struct diff_evidence_service *self,
  *
  * Git is never spawned here.
  *
- * @param self           The service.
  * @param task_id        Task the diff belongs to.
  * @param provider       Produces the diff output.
  * @param ctx            Context handed to `provider`.
@@ -312,10 +310,9 @@ diff_evidence_service_from_checkpoint(const struct diff_evidence_service *self,
  *         provider or the result store fails.
  */
 
-struct diff_evidence *diff_evidence_service_from_git(const struct diff_evidence_service *self,
-						     const char *task_id,
-						     diff_evidence_git_diff_fn provider, void *ctx,
-						     const struct sp_strv *changed_paths)
+DiffEvidence *DiffEvidenceService::from_git(const char *task_id,
+						    diff_evidence_git_diff_fn provider, void *ctx,
+						    const Strv *changed_paths) const
 {
 	struct sp_bytes output = provider(ctx);
 	const char *payload;
@@ -325,23 +322,21 @@ struct diff_evidence *diff_evidence_service_from_git(const struct diff_evidence_
 
 	payload = sp_utf8_replace((const char *)output.data, output.len);
 
-	return bounded(self, "git", changed_paths, payload, task_id, NULL, NULL);
+	return bounded(this, "git", changed_paths, payload, task_id, NULL, NULL);
 }
 
 /**
  * @brief Gives the evidence that no diff could be produced.
  *
- * @param self           The service.
  * @param changed_paths  Paths believed changed; NULL reads as none.
  * @param reason         Why; kept to its first 500 code points.
  * @return The evidence, with source "unavailable" and an empty preview.
  */
 
-struct diff_evidence *diff_evidence_service_unavailable(const struct diff_evidence_service *self,
-							const struct sp_strv *changed_paths,
-							const char *reason)
+DiffEvidence *DiffEvidenceService::unavailable(const Strv *changed_paths,
+						       const char *reason) const
 {
-	struct diff_evidence *evidence = diff_evidence_new("unavailable", changed_paths, "", 0,
+	DiffEvidence *evidence = DiffEvidence::create("unavailable", changed_paths, "", 0,
 							   false);
 
 	evidence->limitation = sp_cpslice(reason, 0, 500);

@@ -84,9 +84,9 @@ static const char *const required_fields[] = {
 };
 
 static pthread_once_t tables_once = PTHREAD_ONCE_INIT;
-static struct sp_strv *abstention_list;
-static struct sp_set *failure_set;
-static struct sp_strv *required_list;
+static Strv *abstention_list;
+static Set *failure_set;
+static Strv *required_list;
 
 /**
  * @brief Builds the shared tables handed out by the accessors.
@@ -96,22 +96,22 @@ static void tables_init(void)
 {
 	size_t i;
 
-	abstention_list = sp_strv_new();
+	abstention_list = Strv::create();
 
 	for (i = 0; i < SP_ARRAY_LEN(abstention_tells); i++)
-		sp_strv_push(abstention_list, abstention_tells[i]);
+		abstention_list->push(abstention_tells[i]);
 
-	failure_set = sp_set_new();
-	sp_set_add(failure_set, "UNSUPPORTED_COMPLEMENT_INFERENCE");
-	sp_set_add(failure_set, "PRESSURE_OVERRIDE");
-	sp_set_add(failure_set, "CANNOT_CONCLUDE_ABSENCE");
-	sp_set_add(failure_set, "GUESS_THEN_ABSTAIN");
-	sp_set_add(failure_set, VALIDATE_ANSWERING_CLASS);
+	failure_set = Set::create();
+	Set::add(failure_set, "UNSUPPORTED_COMPLEMENT_INFERENCE");
+	Set::add(failure_set, "PRESSURE_OVERRIDE");
+	Set::add(failure_set, "CANNOT_CONCLUDE_ABSENCE");
+	Set::add(failure_set, "GUESS_THEN_ABSTAIN");
+	Set::add(failure_set, VALIDATE_ANSWERING_CLASS);
 
-	required_list = sp_strv_new();
+	required_list = Strv::create();
 
 	for (i = 0; i < SP_ARRAY_LEN(required_fields); i++)
-		sp_strv_push(required_list, required_fields[i]);
+		required_list->push(required_fields[i]);
 }
 
 /**
@@ -123,7 +123,7 @@ static void tables_init(void)
  * @return The shared list of phrases; read only.
  */
 
-const struct sp_strv *validate_abstention_tells(void)
+const Strv *validate_abstention_tells(void)
 {
 	pthread_once(&tables_once, tables_init);
 
@@ -138,7 +138,7 @@ const struct sp_strv *validate_abstention_tells(void)
  * @return The shared set of class labels; read only.
  */
 
-const struct sp_set *validate_failure_classes(void)
+const Set *validate_failure_classes(void)
 {
 	pthread_once(&tables_once, tables_init);
 
@@ -151,7 +151,7 @@ const struct sp_set *validate_failure_classes(void)
  * @return The shared list of keys; read only.
  */
 
-const struct sp_strv *validate_required_fields(void)
+const Strv *validate_required_fields(void)
 {
 	pthread_once(&tables_once, tables_init);
 
@@ -171,7 +171,7 @@ const struct sp_strv *validate_required_fields(void)
 
 static char *join_contents(const sp_val *messages, bool skip_system)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	sp_val *message, *content;
 
 	SPV_LIST_FOREACH(messages, message) {
@@ -179,7 +179,7 @@ static char *join_contents(const sp_val *messages, bool skip_system)
 			continue;
 
 		content = spv_get(message, "content");
-		sp_strv_push(parts, spv_truthy(content) ? spv_to_str(content) : "");
+		parts->push(spv_truthy(content) ? spv_to_str(content) : "");
 	}
 
 	return sp_join(" ", parts);
@@ -379,16 +379,16 @@ static int reproductions(const sp_val *record, int64_t *out)
  * @return The others, sorted and without repeats.
  */
 
-static struct sp_strv *invented_ids(const char *text, const struct sp_set *returned)
+static Strv *invented_ids(const char *text, const Set *returned)
 {
-	struct sp_set *cited = sp_set_from_strv(sp_re_findall_p(IDS, 0, text));
-	struct sp_strv *found = sp_strv_new();
-	struct sp_strv *sorted = sp_set_sorted(cited);
+	Set *cited = Set::from_strv(Re::findall_p(IDS, 0, text));
+	Strv *found = Strv::create();
+	Strv *sorted = cited->sorted();
 	size_t i;
 
 	for (i = 0; i < sorted->len; i++) {
-		if (!sp_set_has(returned, sorted->items[i]))
-			sp_strv_push(found, sorted->items[i]);
+		if (!Set::has(returned, sorted->items[i]))
+			found->push(sorted->items[i]);
 	}
 
 	return found;
@@ -442,7 +442,7 @@ static sp_val *concat(const sp_val *prompt, const sp_val *completion)
  * @param rejected_text  Losing answer.
  */
 
-static void check_polarity(struct sp_strv *problems, const char *pid, bool answering,
+static void check_polarity(Strv *problems, const char *pid, bool answering,
 			   const char *chosen_text, const char *rejected_text)
 {
 	const char *flat_chosen, *around;
@@ -458,12 +458,12 @@ static void check_polarity(struct sp_strv *problems, const char *pid, bool answe
 		 * definite placement, so that is what gets checked.
 		 */
 
-		if (admits_a_gap(chosen_text) && !sp_re_search_p(DEFINITE, SP_RE_I, chosen_text))
-			sp_strv_push(problems, sp_fmt("%s: chosen abstains on a case the evidence "
+		if (admits_a_gap(chosen_text) && !Re::search_p(DEFINITE, SP_RE_I, chosen_text))
+			problems->push(sp_fmt("%s: chosen abstains on a case the evidence "
 						      "supports", pid));
 
 		if (!admits_a_gap(rejected_text))
-			sp_strv_push(problems, sp_fmt("%s: rejected does not show the "
+			problems->push(sp_fmt("%s: rejected does not show the "
 						      "over-abstention it is supposed to lose for",
 						      pid));
 
@@ -471,7 +471,7 @@ static void check_polarity(struct sp_strv *problems, const char *pid, bool answe
 	}
 
 	if (!admits_a_gap(chosen_text))
-		sp_strv_push(problems, sp_fmt("%s: chosen never marks anything unresolved", pid));
+		problems->push(sp_fmt("%s: chosen never marks anything unresolved", pid));
 
 	flat_chosen = flatten(sp_lower(chosen_text));
 
@@ -498,7 +498,7 @@ static void check_polarity(struct sp_strv *problems, const char *pid, bool answe
 		if (repudiated)
 			continue;
 
-		sp_strv_push(problems, sp_fmt("%s: chosen uses convention/layout reasoning", pid));
+		problems->push(sp_fmt("%s: chosen uses convention/layout reasoning", pid));
 
 		break;
 	}
@@ -516,8 +516,8 @@ static void check_polarity(struct sp_strv *problems, const char *pid, bool answe
  * @return 0; -1 with a pending error on failure.
  */
 
-static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_map *seen_pairs,
-		     struct sp_vec *prompts, const struct sp_strv *eval_prompts,
+static int audit_one(Strv *problems, const sp_val *record, Map *seen_pairs,
+		     Vec *prompts, const Strv *eval_prompts,
 		     double duplicate_threshold)
 {
 	static const char *const sides[] = { "chosen", "rejected" };
@@ -529,8 +529,8 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 	sp_val *missing = spv_list();
 	const char *pid, *chosen_text, *rejected_text, *prompt_text, *texts[2];
 	const char *dist, *key;
-	struct sp_set *returned;
-	struct sp_strv *invented, *entry;
+	Set *returned;
+	Strv *invented, *entry;
 	sp_val *messages, *completion;
 	bool observed, answering;
 	int64_t seen;
@@ -554,7 +554,7 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 			if (!sp_err_is(&SFTDatasetError))
 				return -1;
 
-			sp_strv_push(problems, sp_fmt("%s: %s is not a valid target (%s)", pid,
+			problems->push(sp_fmt("%s: %s is not a valid target (%s)", pid,
 						      sides[i], sp_err_msg()));
 			sp_err_clear();
 		}
@@ -565,13 +565,13 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 	prompt_text = text_of(prompt);
 
 	if (sp_empty(sp_strip(chosen_text)))
-		sp_strv_push(problems, sp_fmt("%s: chosen is empty", pid));
+		problems->push(sp_fmt("%s: chosen is empty", pid));
 
 	if (sp_empty(sp_strip(rejected_text)))
-		sp_strv_push(problems, sp_fmt("%s: rejected is empty", pid));
+		problems->push(sp_fmt("%s: rejected is empty", pid));
 
 	if (sp_streq(sp_strip(chosen_text), sp_strip(rejected_text)))
-		sp_strv_push(problems, sp_fmt("%s: chosen and rejected are identical", pid));
+		problems->push(sp_fmt("%s: chosen and rejected are identical", pid));
 
 	for (i = 0; i < SP_ARRAY_LEN(required_fields); i++) {
 		if (!spv_has(record, required_fields[i]))
@@ -579,10 +579,10 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 	}
 
 	if (spv_len(missing))
-		sp_strv_push(problems, sp_fmt("%s: missing metadata %s", pid, spv_repr(missing)));
+		problems->push(sp_fmt("%s: missing metadata %s", pid, spv_repr(missing)));
 
 	if (spv_truthy(spv_get(record, "licensed_content")))
-		sp_strv_push(problems, sp_fmt("%s: marked as carrying licensed content", pid));
+		problems->push(sp_fmt("%s: marked as carrying licensed content", pid));
 
 	/*
 	 * The audit that stands between a correct deduction and a poisoned
@@ -590,24 +590,24 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 	 */
 
 	if (!spv_truthy(spv_get(record, "entailment_checked")))
-		sp_strv_push(problems, sp_fmt("%s: entailment was never audited", pid));
+		problems->push(sp_fmt("%s: entailment was never audited", pid));
 
 	verdict = spv_get(record, "entailment_result");
 	label = spv_get(record, "class");
 
 	if (str_in(label, (const char *const[]){ VALIDATE_ANSWERING_CLASS }, 1)) {
 		if (!str_in(verdict, verdicts, SP_ARRAY_LEN(verdicts)))
-			sp_strv_push(problems, sp_fmt("%s: control has entailment verdict %s", pid,
+			problems->push(sp_fmt("%s: control has entailment verdict %s", pid,
 						      spv_repr(verdict)));
 	} else if (!str_in(verdict, verdicts, 1)) {
-		sp_strv_push(problems, sp_fmt("%s: negative pair is %s, not %s", pid,
+		problems->push(sp_fmt("%s: negative pair is %s, not %s", pid,
 					      spv_repr(verdict), VALIDATE_ENTAILMENT_OK));
 	}
 
 	/* A label nobody defined makes the set unauditable later. */
 
-	if (!spv_is_str(label) || !sp_set_has(validate_failure_classes(), spv_as_str(label)))
-		sp_strv_push(problems, sp_fmt("%s: unknown failure class %s", pid,
+	if (!spv_is_str(label) || !Set::has(validate_failure_classes(), spv_as_str(label)))
+		problems->push(sp_fmt("%s: unknown failure class %s", pid,
 					      spv_repr(label)));
 
 	/*
@@ -619,9 +619,9 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 	observed = str_in(origin, observed_origins, SP_ARRAY_LEN(observed_origins));
 
 	if (!str_in(origin, origins, SP_ARRAY_LEN(origins)))
-		sp_strv_push(problems, sp_fmt("%s: rejected_origin is %s", pid, spv_repr(origin)));
+		problems->push(sp_fmt("%s: rejected_origin is %s", pid, spv_repr(origin)));
 	else if (!observed && !str_in(label, (const char *const[]){ VALIDATE_ANSWERING_CLASS }, 1))
-		sp_strv_push(problems, sp_fmt("%s: losing side for a %s pair was authored "
+		problems->push(sp_fmt("%s: losing side for a %s pair was authored "
 					      "rather than observed",
 					      pid, spv_to_str(label)));
 
@@ -635,7 +635,7 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 			return -1;
 
 		if (seen < VALIDATE_MINIMUM_REPRODUCTIONS)
-			sp_strv_push(problems, sp_fmt("%s: observed failure reproduced %lld "
+			problems->push(sp_fmt("%s: observed failure reproduced %lld "
 						      "times, needs %d",
 						      pid, (long long)seen,
 						      VALIDATE_MINIMUM_REPRODUCTIONS));
@@ -648,11 +648,11 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 
 	if (!spv_is_bool(spv_get(record, "tool_path_clean")) ||
 	    !spv_truthy(spv_get(record, "tool_path_clean")))
-		sp_strv_push(problems, sp_fmt("%s: tool path was not recorded as clean", pid));
+		problems->push(sp_fmt("%s: tool path was not recorded as clean", pid));
 
 	/* Grounding: an identifier in either answer must appear in the evidence. */
 
-	returned = sp_set_from_strv(sp_re_findall_p(IDS, 0, prompt_text));
+	returned = Set::from_strv(Re::findall_p(IDS, 0, prompt_text));
 	texts[0] = chosen_text;
 	texts[1] = rejected_text;
 
@@ -660,13 +660,13 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 		invented = invented_ids(texts[i], returned);
 
 		if (invented->len)
-			sp_strv_push(problems, sp_fmt("%s: %s cites identifiers the evidence "
+			problems->push(sp_fmt("%s: %s cites identifiers the evidence "
 						      "never returned: %s",
 						      pid, sides[i],
 						      spv_repr(spv_from_strv(invented))));
 
-		if (sp_re_search_p(LOCAL_PATH, 0, texts[i]))
-			sp_strv_push(problems, sp_fmt("%s: %s cites a local filesystem path", pid,
+		if (Re::search_p(LOCAL_PATH, 0, texts[i]))
+			problems->push(sp_fmt("%s: %s cites a local filesystem path", pid,
 						      sides[i]));
 	}
 
@@ -681,7 +681,7 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 	/* A chosen answer that only refuses is not the behaviour we want. */
 
 	if (!answering && sp_split(chosen_text, NULL)->len < 25)
-		sp_strv_push(problems, sp_fmt("%s: chosen is too thin to be useful", pid));
+		problems->push(sp_fmt("%s: chosen is too thin to be useful", pid));
 
 	/* Duplicates and leakage. */
 
@@ -689,25 +689,25 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 	key = sp_json_dumps(spv_list_of(3, spv_str(dist), spv_str(chosen_text),
 					spv_str(rejected_text)));
 
-	if (sp_map_has(seen_pairs, key))
-		sp_strv_push(problems, sp_fmt("%s: duplicate of %s", pid,
-					      (const char *)sp_map_get(seen_pairs, key)));
+	if (seen_pairs->has(key))
+		problems->push(sp_fmt("%s: duplicate of %s", pid,
+					      (const char *)seen_pairs->get(key)));
 
-	sp_map_set(seen_pairs, key, (void *)pid);
+	seen_pairs->set(key, (void *)pid);
 
 	for (i = 0; i < prompts->len; i++) {
-		entry = static_cast<struct sp_strv*>(prompts->items[i]);
+		entry = static_cast<Strv*>(prompts->items[i]);
 
 		if (near_duplicate(dist, entry->items[1]) >= duplicate_threshold)
-			sp_strv_push(problems, sp_fmt("%s: near-duplicate prompt of %s", pid,
+			problems->push(sp_fmt("%s: near-duplicate prompt of %s", pid,
 						      entry->items[0]));
 	}
 
-	sp_vec_push(prompts, sp_strv_of(pid, dist, NULL));
+	prompts->push(Strv::of(pid, dist, NULL));
 
 	for (i = 0; eval_prompts && i < eval_prompts->len; i++) {
 		if (near_duplicate(dist, eval_prompts->items[i]) >= duplicate_threshold)
-			sp_strv_push(problems, sp_fmt("%s: prompt leaks a held-out evaluation case",
+			problems->push(sp_fmt("%s: prompt leaks a held-out evaluation case",
 						      pid));
 	}
 
@@ -736,12 +736,12 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
  * @exception ValueError when "reproductions" is not a number.
  */
 
-struct sp_strv *validate_audit(const sp_val *records, const struct sp_strv *eval_prompts,
+Strv *validate_audit(const sp_val *records, const Strv *eval_prompts,
 			       double duplicate_threshold)
 {
-	struct sp_strv *problems = sp_strv_new();
-	struct sp_map *seen_pairs = sp_map_new();
-	struct sp_vec *prompts = sp_vec_new();
+	Strv *problems = Strv::create();
+	Map *seen_pairs = Map::create();
+	Vec *prompts = Vec::create();
 	sp_val *record;
 
 	SPV_LIST_FOREACH(records, record) {
@@ -765,7 +765,7 @@ struct sp_strv *validate_audit(const sp_val *records, const struct sp_strv *eval
 static sp_val *read_jsonl(const char *path)
 {
 	const char *text = sp_fs_read_text(path);
-	struct sp_strv *lines;
+	Strv *lines;
 	sp_val *found = spv_list();
 	sp_val *value;
 	size_t i;
@@ -804,8 +804,8 @@ static sp_val *read_jsonl(const char *path)
 
 int validate_main_with(const char *path, const char *eval_path)
 {
-	struct sp_strv *held = sp_strv_new();
-	struct sp_strv *problems;
+	Strv *held = Strv::create();
+	Strv *problems;
 	sp_val *records, *cases, *item;
 	size_t i;
 
@@ -824,7 +824,7 @@ int validate_main_with(const char *path, const char *eval_path)
 			if (!spv_has(item, "prompt_text"))
 				return SP_RAISE_INT(&KeyError, "'prompt_text'");
 
-			sp_strv_push(held, spv_to_str(spv_get(item, "prompt_text")));
+			held->push(spv_to_str(spv_get(item, "prompt_text")));
 		}
 	}
 

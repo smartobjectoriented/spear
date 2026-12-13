@@ -85,25 +85,25 @@ sp_val *modeluse_harness_inference(void)
  *         such binding or a tool cannot be registered.
  */
 
-struct tool_registry *modeluse_harness_build_registry(sp_val **binding)
+ToolRegistry *modeluse_harness_build_registry(sp_val **binding)
 {
-	struct standard_store *store = chat_settings_standard_store();
-	struct tool_registry *registry = tool_registry_new();
-	struct standard_binding *bound;
+	StandardStore *store = chat_settings_standard_store();
+	ToolRegistry *registry = ToolRegistry::create();
+	StandardBinding *bound;
 
 	if (!store)
 		return NULL;
 
-	if (standard_tool_service_register(standard_tool_service_new(store, NULL), registry) < 0)
+	if ((StandardToolService::create(store, NULL))->register_(registry) < 0)
 		return NULL;
 
-	bound = standard_store_binding(store, modeluse_harness_sid(), modeluse_harness_rev(),
+	bound = store->binding(modeluse_harness_sid(), modeluse_harness_rev(),
 				       NULL);
 
 	if (!bound)
 		return NULL;
 
-	*binding = standard_binding_to_val(bound);
+	*binding = bound->to_val();
 
 	return registry;
 }
@@ -111,7 +111,7 @@ struct tool_registry *modeluse_harness_build_registry(sp_val **binding)
 /**
  * @brief Orders tool specs by name.
  *
- * @param a    First spec (struct tool_spec *).
+ * @param a    First spec (ToolSpec *).
  * @param b    Second spec.
  * @param ctx  Unused.
  * @return Negative, zero or positive.
@@ -119,7 +119,7 @@ struct tool_registry *modeluse_harness_build_registry(sp_val **binding)
 
 static int compare_specs(const void *a, const void *b, void *ctx)
 {
-	return strcmp(((const struct tool_spec *)a)->name, ((const struct tool_spec *)b)->name);
+	return strcmp(((const ToolSpec *)a)->name, ((const ToolSpec *)b)->name);
 }
 
 /**
@@ -130,19 +130,19 @@ static int compare_specs(const void *a, const void *b, void *ctx)
  *         "parameters"}}, sorted by name, limited to the standard tools.
  */
 
-sp_val *modeluse_harness_tool_specs(struct tool_registry *registry)
+sp_val *modeluse_harness_tool_specs(ToolRegistry *registry)
 {
-	struct sp_vec *specs = tool_registry_list_specs(registry, NULL);
-	const struct sp_set *names = standard_tools_standard_tool_names();
+	Vec *specs = registry->list_specs(NULL);
+	const Set *names = standard_tools_standard_tool_names();
 	sp_val *found = spv_list();
 	size_t i;
 
-	sp_vec_sort(specs, compare_specs, NULL);
+	specs->sort(compare_specs, NULL);
 
 	for (i = 0; i < specs->len; i++) {
-		const struct tool_spec *spec = static_cast<const struct tool_spec*>(specs->items[i]);
+		const ToolSpec *spec = static_cast<const ToolSpec*>(specs->items[i]);
 
-		if (!sp_set_has(names, spec->name))
+		if (!Set::has(names, spec->name))
 			continue;
 
 		spv_append(found, spv_dict_of(
@@ -167,13 +167,13 @@ sp_val *modeluse_harness_tool_specs(struct tool_registry *registry)
 
 static sp_val *post(const sp_val *payload, double timeout)
 {
-	struct sp_http_resp *response = sp_http_post_json(MODELUSE_HARNESS_ENDPOINT, payload,
+	HttpResp *response = sp_http_post_json(MODELUSE_HARNESS_ENDPOINT, payload,
 							  NULL, timeout);
 
 	if (!response || sp_http_raise_for_status(response) < 0)
 		return NULL;
 
-	return sp_http_resp_json(response);
+	return response->json();
 }
 
 /**
@@ -276,17 +276,17 @@ static char *take_error(void)
  *         "origin", and on success "mutation" and "affected_paths".
  */
 
-static sp_val *execute(struct tool_registry *registry, struct tool_execution_context *context,
+static sp_val *execute(ToolRegistry *registry, ToolExecutionContext *context,
 		       const char *name, sp_val *arguments, const char *origin)
 {
 	sp_val *record = spv_dict_of("tool", spv_str(name), "arguments", arguments, "ok",
 				     spv_bool(false), "result", spv_str(""), "metadata", spv_dict(),
 				     "origin", spv_str(origin), NULL);
-	struct tool_handler_result *outcome;
+	ToolHandlerResult *outcome;
 	tool_registry_handler_fn handler;
 	void *handler_ctx;
 
-	if (tool_registry_handler(registry, name, NULL, &handler, &handler_ctx) < 0) {
+	if (registry->handler(name, NULL, &handler, &handler_ctx) < 0) {
 		spv_set_str(record, "result", sp_fmt("NO SUCH TOOL: %s", sp_err_msg()));
 		sp_err_clear();
 		spv_set(record, "unknown_tool", spv_bool(true));
@@ -331,7 +331,7 @@ static void harvest_sources(const sp_val *payload, sp_val *found)
 	sp_val *value;
 
 	if (spv_is_dict(payload)) {
-		struct sp_strv *keys = spv_keys(payload);
+		Strv *keys = spv_keys(payload);
 		size_t i;
 
 		for (i = 0; i < keys->len; i++) {
@@ -425,16 +425,16 @@ int modeluse_harness_record_sources(sp_val *trace, const sp_val *record)
  * @return A dict of what the guards worked from.
  */
 
-static sp_val *ledger_view(const struct evidence_ledger *ledger)
+static sp_val *ledger_view(const EvidenceLedger *ledger)
 {
 	sp_val *octets = spv_dict(), *words = spv_dict(), *cells = spv_dict();
-	struct sp_strv *established = spv_keys(ledger->established);
-	struct sp_strv *unresolved = spv_keys(ledger->unresolved);
-	struct sp_strv *keys;
+	Strv *established = spv_keys(ledger->established);
+	Strv *unresolved = spv_keys(ledger->unresolved);
+	Strv *keys;
 	size_t i;
 
-	sp_strv_sort(established);
-	sp_strv_sort(unresolved);
+	established->sort();
+	unresolved->sort();
 	keys = spv_keys(ledger->octet_fields);
 
 	for (i = 0; i < keys->len; i++) {
@@ -476,7 +476,7 @@ static sp_val *ledger_view(const struct evidence_ledger *ledger)
  * @return The message.
  */
 
-static sp_val *policy_call(const char *id, const struct injection *injection)
+static sp_val *policy_call(const char *id, const Injection *injection)
 {
 	return spv_dict_of(
 		"role", spv_str("assistant"), "content", NULL, "tool_calls",
@@ -509,9 +509,9 @@ static sp_val *tool_message(const char *id, const sp_val *record)
  */
 
 struct turn {
-	struct tool_registry *registry;
-	struct tool_execution_context *context;
-	struct standard_answer_policy *policy;
+	ToolRegistry *registry;
+	ToolExecutionContext *context;
+	StandardAnswerPolicy *policy;
 	sp_val *trace;
 	sp_val *messages;
 };
@@ -533,13 +533,13 @@ static sp_val *run_call(struct turn *turn, const char *name, sp_val *arguments,
 				 origin ? origin : STANDARD_ANSWER_POLICY_MODEL);
 	const char *result = spv_get_str(record, "result");
 
-	standard_answer_policy_observe_tool_result(turn->policy, name, result, origin, NULL);
+	turn->policy->observe_tool_result(name, result, origin, NULL);
 
 	if (sp_err())
 		return NULL;
 
 	if (!origin)
-		standard_answer_policy_observe_code_read(turn->policy, name, arguments, result);
+		turn->policy->observe_code_read(name, arguments, result);
 
 	spv_append(spv_get(turn->trace, "calls"), record);
 
@@ -558,7 +558,7 @@ static sp_val *run_call(struct turn *turn, const char *name, sp_val *arguments,
  * @return 0; -1 with a pending error.
  */
 
-static int run_injection(struct turn *turn, const char *id, const struct injection *injection)
+static int run_injection(struct turn *turn, const char *id, const Injection *injection)
 {
 	sp_val *record = run_call(turn, injection->tool, spv_copy(injection->arguments),
 				  injection->origin);
@@ -626,7 +626,7 @@ static int run_model_calls(struct turn *turn, const sp_val *calls)
 
 static int run_rounds(struct turn *turn, const sp_val *specs, int64_t max_rounds)
 {
-	struct injection *opening = standard_answer_policy_opening(turn->policy);
+	Injection *opening = turn->policy->opening();
 	int64_t round;
 
 	/* The standard is read before the first round, not after the last one. */
@@ -636,7 +636,7 @@ static int run_rounds(struct turn *turn, const sp_val *specs, int64_t max_rounds
 
 	for (round = 0; round < max_rounds; round++) {
 		sp_val *payload, *reply, *choice, *kept = spv_dict(), *calls;
-		struct sp_strv *keys;
+		Strv *keys;
 		int64_t rounds = spv_get_int(turn->trace, "rounds", 0) + 1;
 		size_t i;
 
@@ -667,9 +667,9 @@ static int run_rounds(struct turn *turn, const sp_val *specs, int64_t max_rounds
 
 		if (!spv_truthy(calls)) {
 			const char *answer = content_of(choice);
-			struct injection *injected;
+			Injection *injected;
 
-			injected = standard_answer_policy_answer_boundary(turn->policy, answer);
+			injected = turn->policy->answer_boundary(answer);
 
 			if (injected) {
 				/* The answer without evidence never stands. */
@@ -691,7 +691,7 @@ static int run_rounds(struct turn *turn, const sp_val *specs, int64_t max_rounds
 		if (run_model_calls(turn, calls) < 0)
 			return -1;
 
-		standard_answer_policy_close_round(turn->policy, rounds);
+		turn->policy->close_round(rounds);
 	}
 
 	spv_set_str(turn->trace, "error", "MAX_ROUNDS");
@@ -728,7 +728,7 @@ static int run_rounds(struct turn *turn, const sp_val *specs, int64_t max_rounds
  * @exception KeyError when the server's answer lacks an expected member.
  */
 
-sp_val *modeluse_harness_run_case(const char *question, struct tool_registry *registry,
+sp_val *modeluse_harness_run_case(const char *question, ToolRegistry *registry,
 				  sp_val *binding, const char *system, int64_t max_rounds)
 {
 	struct turn turn = { .registry = registry, .messages = spv_list() };
@@ -742,8 +742,8 @@ sp_val *modeluse_harness_run_case(const char *question, struct tool_registry *re
 
 	spv_append(turn.messages,
 		   spv_dict_of("role", spv_str("user"), "content", spv_str(question), NULL));
-	turn.context = tool_execution_context_new(
-		"task_modeluse01", trace_emitter_new(&null_trace_recorder_new()->base), spv_dict());
+	turn.context = ToolExecutionContext::create(
+		"task_modeluse01", TraceEmitter::create(&NullTraceRecorder::create()->base), spv_dict());
 	turn.context->metadata = spv_dict_of("standard_binding", binding, NULL);
 	turn.trace = spv_dict_of("question", spv_str(question), "calls", spv_list(), "answer",
 				 spv_str(""), "rounds", spv_int(0), "error", NULL,
@@ -771,14 +771,14 @@ sp_val *modeluse_harness_run_case(const char *question, struct tool_registry *re
 	spv_set(turn.trace, "messages", turn.messages);
 	spv_set(turn.trace, "latency_s", spv_float(rint((sp_time_now() - started) * 10) / 10));
 
-	answer = standard_answer_policy_finalize(turn.policy, spv_get_str(turn.trace, "answer"),
+	answer = turn.policy->finalize(spv_get_str(turn.trace, "answer"),
 						 spv_get(turn.trace, "rounds"), NULL);
 
 	if (!answer)
 		return NULL;
 
 	spv_set_str(turn.trace, "answer", answer);
-	spv_update(turn.trace, standard_answer_policy_trace(turn.policy));
+	spv_update(turn.trace, turn.policy->trace());
 	spv_set(turn.trace, "guard_ledger", ledger_view(turn.policy->evidence));
 
 	return turn.trace;

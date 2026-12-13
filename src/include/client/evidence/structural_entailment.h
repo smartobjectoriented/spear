@@ -20,6 +20,9 @@
 
 #include <common/sp.h>
 
+class Member;
+class Proof;
+
 /**
  * @brief How a position came to be accepted, or that it was not.
  */
@@ -48,31 +51,33 @@
  * @brief One component of a container, as far as the evidence establishes it.
  */
 
-struct member {
+class Member {
+public:
 	const char *label;
 	sp_val *offset; /**< Int value; NULL when no position is established. */
 	sp_val *length; /**< Int value; NULL when no length is established. */
+
+	/**
+	 * @brief Creates a member.
+	 *
+	 * Takes the optional fields too, because callers build members from what a
+	 * ledger holds for all three.
+	 *
+	 * @param label   Name of the component.
+	 * @param offset  Its established offset; NULL for none.
+	 * @param length  Its established length; NULL for none.
+	 * @return The member.
+	 */
+
+	static Member *create(const char *label, sp_val *offset, sp_val *length);
 };
-
-/**
- * @brief Creates a member.
- *
- * Takes the optional fields too, because callers build members from what a
- * ledger holds for all three.
- *
- * @param label   Name of the component.
- * @param offset  Its established offset; NULL for none.
- * @param length  Its established length; NULL for none.
- * @return The member.
- */
-
-struct member *member_new(const char *label, sp_val *offset, sp_val *length);
 
 /**
  * @brief Whether a placement follows, and everything that decided it.
  */
 
-struct proof {
+class Proof {
+public:
 	bool entailed;
 	sp_val *low;        /**< First unit of the interval; NULL unless entailed. */
 	sp_val *high;       /**< Last unit of the interval; NULL unless entailed. */
@@ -82,27 +87,26 @@ struct proof {
 	sp_val *extent;     /**< The container's extent; NULL when not reached. */
 	sp_val *width;      /**< The candidate's width; NULL when not reached. */
 	bool accounted;     /**< The members account for the container exactly. */
+
+	/**
+	 * @brief Creates a proof with nothing decided beyond its verdict.
+	 *
+	 * @param entailed  Whether the placement follows.
+	 * @return The proof, with "" reason, empty lists and every other field unset.
+	 */
+
+	static Proof *create(bool entailed);
+
+	/**
+	 * @brief Gives the interval a closed proof establishes.
+	 *
+	 * @param low   Receives the first unit of the interval.
+	 * @param high  Receives the last unit of the interval.
+	 * @return false, leaving `low` and `high` alone, when nothing is entailed.
+	 */
+
+	bool interval(int64_t *low, int64_t *high) const;
 };
-
-/**
- * @brief Creates a proof with nothing decided beyond its verdict.
- *
- * @param entailed  Whether the placement follows.
- * @return The proof, with "" reason, empty lists and every other field unset.
- */
-
-struct proof *proof_new(bool entailed);
-
-/**
- * @brief Gives the interval a closed proof establishes.
- *
- * @param self  The proof.
- * @param low   Receives the first unit of the interval.
- * @param high  Receives the last unit of the interval.
- * @return false, leaving `low` and `high` alone, when nothing is entailed.
- */
-
-bool proof_interval(const struct proof *self, int64_t *low, int64_t *high);
 
 /**
  * @brief Gives the one interval a candidate can occupy, or a proof that there is none.
@@ -113,13 +117,13 @@ bool proof_interval(const struct proof *self, int64_t *low, int64_t *high);
  *
  * @param candidate  The component to place; only its label and length are read.
  * @param members    The other components the evidence names
- *                   (struct member *); one with the candidate's label is skipped.
+ *                   (Member *); one with the candidate's label is skipped.
  * @param extent     The container's extent, an int value; NULL when not established.
  * @return The proof: entailed with its interval, or not, with the reason.
  */
 
-struct proof *structural_entailment_unique_placement(const struct member *candidate,
-						     const struct sp_vec *members,
+Proof *structural_entailment_unique_placement(const Member *candidate,
+						     const Vec *members,
 						     const sp_val *extent);
 
 #endif

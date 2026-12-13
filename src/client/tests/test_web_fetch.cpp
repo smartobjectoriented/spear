@@ -100,9 +100,9 @@ static struct web_fetch_response *get(void *ctx, const char *target)
  * @return Its address.
  */
 
-static struct sp_strv *resolve(void *ctx, const char *host)
+static Strv *resolve(void *ctx, const char *host)
 {
-	return sp_strv_of(sp_streq(host, "inner.example") ? "10.0.0.5" : "93.184.216.34", NULL);
+	return Strv::of(sp_streq(host, "inner.example") ? "10.0.0.5" : "93.184.216.34", NULL);
 }
 
 /**
@@ -112,14 +112,14 @@ static struct sp_strv *resolve(void *ctx, const char *host)
 static void test_fetch(void)
 {
 	struct web_fetch_fetch_opts opts = { 0 };
-	struct fetch_result *result;
+	FetchResult *result;
 
 	opts.get = get;
 	opts.resolve = resolve;
 	opts.max_chars = 12;
 	result = web_fetch_fetch("http://a.example/", &opts);
 	SP_EXPECT(result != NULL);
-	SP_EXPECT_STR(fetch_result_render(result),
+	SP_EXPECT_STR(result->render(),
 		      "# http://a.example/doc\n  (redirected from http://a.example/)\n  text/html\n"
 		      "  TRUNCATED at 40000 characters. Fetch a more specific page of the site.\n\n"
 		      "THello \n\ncaf");
@@ -128,7 +128,7 @@ static void test_fetch(void)
 	SP_EXPECT_STR(result->text, "THello \n\ncaf\xc3\xa9 ok");
 
 	result = web_fetch_fetch("http://a.example/t", &opts);
-	SP_EXPECT_STR(fetch_result_render(result), "# http://a.example/t\n  text/plain\n\ncaf\xc3\xa9 x");
+	SP_EXPECT_STR(result->render(), "# http://a.example/t\n  text/plain\n\ncaf\xc3\xa9 x");
 
 	SP_EXPECT(!web_fetch_fetch("http://a.example/bin", &opts));
 	SP_EXPECT_STR(sp_err_msg(), "http://a.example/bin is image/png, which has no text to "

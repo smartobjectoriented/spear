@@ -15,8 +15,10 @@
 
 #include <common/sp.h>
 
-struct vector_store;
-struct vector_collection;
+class CorpusSearchCorpus;
+class LayeredIndex;
+class VectorCollection;
+class VectorStore;
 
 /**
  * @brief Chunks a turn's retrieval aims for.
@@ -70,12 +72,64 @@ struct vector_collection;
  * @brief One corpus a session retrieves from.
  */
 
-struct corpus_search_corpus {
-	struct vector_collection *collection; /**< Its index. */
+class CorpusSearchCorpus {
+public:
+	VectorCollection *collection; /**< Its index. */
 	const char *prefix;                   /**< How its chunk paths are addressed from the
 					       *   directory the tools run in: "" for that
 					       *   directory itself, a relative path below
 					       *   it, an absolute path elsewhere. */
+
+	/**
+	 * @brief Pairs a collection with its path prefix.
+	 *
+	 * @param collection  The corpus's index.
+	 * @param prefix      Its path prefix; NULL reads as "".
+	 * @return The pair.
+	 */
+
+	static CorpusSearchCorpus *create(VectorCollection *collection,
+						   const char *prefix);
+
+	/**
+	 * @brief Tells how a chunk of a corpus must be addressed from the current tree.
+	 *
+	 * @param path  Root of the corpus.
+	 * @return "" for the tools' own directory, a relative path for a corpus below
+	 *         it, the absolute path otherwise.
+	 */
+
+	static char *get_prefix(const char *path);
+
+	/**
+	 * @brief Reads a declared property of the corpus this session opened.
+	 *
+	 * Read from the registry entry, falling back to the spec the session was
+	 * launched with: an ad hoc corpus has no registry entry.
+	 *
+	 * @param name  Key of the property.
+	 * @param dflt  Value when the corpus does not declare it; may be NULL.
+	 * @return The declared value, or `dflt`.
+	 */
+
+	static sp_val *property(const char *name, sp_val *dflt);
+
+	/**
+	 * @brief Tells which indexer rebuilds this corpus.
+	 *
+	 * @return "buildsystem" for the curated walk, "generic" by default; NULL when
+	 *         the declared value is not a string.
+	 */
+
+	static const char *indexer();
+
+	/**
+	 * @brief Tells whether a missing index is built on first sight.
+	 *
+	 * @return Whether the corpus declares "autoindex".
+	 */
+
+	static bool autoindexes();
 };
 
 /**
@@ -85,19 +139,51 @@ struct corpus_search_corpus {
  * is not mistaken for a missing collection. Every mutation targets `own`.
  */
 
-struct layered_index {
-	struct vector_store *own; /**< The personal store. */
-	struct sp_vec *shipped;   /**< The shipped stores: struct vector_store *. */
+class LayeredIndex {
+public:
+	VectorStore *own; /**< The personal store. */
+	Vec *shipped;   /**< The shipped stores: VectorStore *. */
+
+	/**
+	 * @brief Layers a personal store over shipped ones.
+	 *
+	 * @param own      The personal store.
+	 * @param shipped  The shipped stores in priority order (VectorStore *);
+	 *                 NULL for none.
+	 * @return The layered index.
+	 */
+
+	static LayeredIndex *create(VectorStore *own, const Vec *shipped);
+
+	/**
+	 * @brief Opens a collection from the first store that has it.
+	 *
+	 * @param name  Collection name.
+	 * @return The collection; NULL with a pending error on failure.
+	 * @exception NotFoundError when no store has the collection.
+	 * @exception Exception when a store fails for another reason.
+	 */
+
+	VectorCollection *get_collection(const char *name);
+
+	/**
+	 * @brief Lists the collections of every store, the first of a name winning.
+	 *
+	 * @return The collections (VectorCollection *); NULL with a pending
+	 *         error on failure.
+	 */
+
+	Vec *list_collections();
 };
 
 /**
  * @brief The federation opened for this session, bound by the chat loop.
  *
- * Elements are struct corpus_search_corpus *. NULL while the session has no
+ * Elements are CorpusSearchCorpus *. NULL while the session has no
  * retrieval.
  */
 
-extern struct sp_vec *corpus_search_collection;
+extern Vec *corpus_search_collection;
 
 /**
  * @brief Maps a collection name to the corpus name, for the corpora an umbrella discovered.
@@ -108,27 +194,16 @@ extern struct sp_vec *corpus_search_collection;
  * @return The live map, collection name -> corpus name (const char *).
  */
 
-struct sp_map *corpus_search_auto_corpus_by_collection(void);
-
-/**
- * @brief Pairs a collection with its path prefix.
- *
- * @param collection  The corpus's index.
- * @param prefix      Its path prefix; NULL reads as "".
- * @return The pair.
- */
-
-struct corpus_search_corpus *corpus_search_corpus_new(struct vector_collection *collection,
-						      const char *prefix);
+Map *corpus_search_auto_corpus_by_collection(void);
 
 /**
  * @brief Wraps one collection as a retrieval set of its own, with an empty prefix.
  *
  * @param collection  The index to search.
- * @return A one-element list (struct corpus_search_corpus *).
+ * @return A one-element list (CorpusSearchCorpus *).
  */
 
-struct sp_vec *corpus_search_single(struct vector_collection *collection);
+Vec *corpus_search_single(VectorCollection *collection);
 
 /**
  * @brief Names the collection a registered corpus is indexed into.
@@ -144,16 +219,6 @@ struct sp_vec *corpus_search_single(struct vector_collection *collection);
 const char *corpus_search_collection_name_for(const sp_val *spec);
 
 /**
- * @brief Tells how a chunk of a corpus must be addressed from the current tree.
- *
- * @param path  Root of the corpus.
- * @return "" for the tools' own directory, a relative path for a corpus below
- *         it, the absolute path otherwise.
- */
-
-char *corpus_search_corpus_prefix(const char *path);
-
-/**
  * @brief Lists every corpus a session retrieves from besides its own.
  *
  * Three sources, in this order: the spec's "corpora"; every registered corpus
@@ -165,7 +230,7 @@ char *corpus_search_corpus_prefix(const char *path);
  * @return The corpus names, in order, without duplicates.
  */
 
-struct sp_strv *corpus_search_attached_corpus_names(const sp_val *spec, const sp_val *projects);
+Strv *corpus_search_attached_corpus_names(const sp_val *spec, const sp_val *projects);
 
 /**
  * @brief Opens the corpora attached to this session.
@@ -173,12 +238,12 @@ struct sp_strv *corpus_search_attached_corpus_names(const sp_val *spec, const sp
  * A corpus that is not registered or has no index is reported on the standard
  * output and skipped. The session's own corpus is left to the caller.
  *
- * @return The attached corpora (struct corpus_search_corpus *), possibly
+ * @return The attached corpora (CorpusSearchCorpus *), possibly
  *         none; NULL with a pending error on failure.
  * @exception Exception when the vector store cannot be opened.
  */
 
-struct sp_vec *corpus_search_federated_corpora(void);
+Vec *corpus_search_federated_corpora(void);
 
 /**
  * @brief Opens the session's retrieval set: its own corpus plus whatever is attached.
@@ -186,14 +251,14 @@ struct sp_vec *corpus_search_federated_corpora(void);
  * A corpus declaring "autoindex" has its missing index built first; any other
  * gets a line saying that indexing is optional.
  *
- * @return The corpora (struct corpus_search_corpus *), own first; NULL when
+ * @return The corpora (CorpusSearchCorpus *), own first; NULL when
  *         the session has no retrieval. NULL is also the failure value: test
  *         sp_err().
  * @exception Exception when the vector store cannot be opened, or when the
  *            index is still missing after it was built.
  */
 
-struct sp_vec *corpus_search_init_store(void);
+Vec *corpus_search_init_store(void);
 
 /**
  * @brief Extracts the query tokens that deserve an exact search.
@@ -206,7 +271,7 @@ struct sp_vec *corpus_search_init_store(void);
  * @return The terms, without duplicates.
  */
 
-struct sp_strv *corpus_search_ident_terms(const char *query, int64_t max_terms);
+Strv *corpus_search_ident_terms(const char *query, int64_t max_terms);
 
 /**
  * @brief Scores a lexical hit, so that hits of one term can be ranked.
@@ -226,13 +291,13 @@ int64_t corpus_search_definition_score(const char *doc, const sp_val *meta, cons
 /**
  * @brief Merges rankings by Reciprocal Rank Fusion.
  *
- * @param ranked_lists  The rankings, best first (struct sp_strv * of ids).
+ * @param ranked_lists  The rankings, best first (Strv * of ids).
  * @param k             Constant that flattens the weight of the list heads
  *                      (60 by default).
  * @return Every id, by decreasing fused score; ties keep first-seen order.
  */
 
-struct sp_strv *corpus_search_rrf(const struct sp_vec *ranked_lists, int64_t k);
+Strv *corpus_search_rrf(const Vec *ranked_lists, int64_t k);
 
 /**
  * @brief Queries the session's index for the model, in the middle of a turn.
@@ -255,13 +320,13 @@ char *corpus_search_search_corpus(const char *query, int64_t top_k);
  * workspace's own name is kept, else all of them. Corpora that were not
  * discovered by an umbrella are untouched.
  *
- * @param corpora   The retrieval set (struct corpus_search_corpus *).
+ * @param corpora   The retrieval set (CorpusSearchCorpus *).
  * @param query     The question.
  * @param projects  The projects, {name: spec}; NULL to read the registry.
  * @return The corpora to query, in the same order.
  */
 
-struct sp_vec *corpus_search_select_corpora(const struct sp_vec *corpora, const char *query,
+Vec *corpus_search_select_corpora(const Vec *corpora, const char *query,
 					    const sp_val *projects);
 
 /**
@@ -272,7 +337,7 @@ struct sp_vec *corpus_search_select_corpora(const struct sp_vec *corpora, const 
  * run in. A chunk that would exceed CORPUS_SEARCH_MAX_CONTEXT_CHARS is left
  * out without stopping the ones after it.
  *
- * @param corpora  The retrieval set (struct corpus_search_corpus *); see
+ * @param corpora  The retrieval set (CorpusSearchCorpus *); see
  *                 corpus_search_single() for a lone collection.
  * @param query    The question.
  * @param top_k    Breadth of the search (CORPUS_SEARCH_TOP_K by default); up
@@ -282,8 +347,8 @@ struct sp_vec *corpus_search_select_corpora(const struct sp_vec *corpora, const 
  *         with a pending error on failure.
  */
 
-char *corpus_search_retrieve_context(const struct sp_vec *corpora, const char *query,
-				     int64_t top_k, struct sp_set **seen);
+char *corpus_search_retrieve_context(const Vec *corpora, const char *query,
+				     int64_t top_k, Set **seen);
 
 /**
  * @brief Opens the vector store: the personal index over the shipped ones.
@@ -295,41 +360,7 @@ char *corpus_search_retrieve_context(const struct sp_vec *corpora, const char *q
  * @exception Exception when a store cannot be opened.
  */
 
-struct layered_index *corpus_search_db(void);
-
-/**
- * @brief Layers a personal store over shipped ones.
- *
- * @param own      The personal store.
- * @param shipped  The shipped stores in priority order (struct vector_store *);
- *                 NULL for none.
- * @return The layered index.
- */
-
-struct layered_index *layered_index_new(struct vector_store *own, const struct sp_vec *shipped);
-
-/**
- * @brief Opens a collection from the first store that has it.
- *
- * @param self  The layered index.
- * @param name  Collection name.
- * @return The collection; NULL with a pending error on failure.
- * @exception NotFoundError when no store has the collection.
- * @exception Exception when a store fails for another reason.
- */
-
-struct vector_collection *layered_index_get_collection(struct layered_index *self,
-						       const char *name);
-
-/**
- * @brief Lists the collections of every store, the first of a name winning.
- *
- * @param self  The layered index.
- * @return The collections (struct vector_collection *); NULL with a pending
- *         error on failure.
- */
-
-struct sp_vec *layered_index_list_collections(struct layered_index *self);
+LayeredIndex *corpus_search_db(void);
 
 /**
  * @brief Indexes one history record for later search, in the worker process.
@@ -362,36 +393,6 @@ const char *corpus_search_archive_forget(const char *pattern);
 const char *corpus_search_archive_search(const char *query, int64_t n);
 
 /**
- * @brief Reads a declared property of the corpus this session opened.
- *
- * Read from the registry entry, falling back to the spec the session was
- * launched with: an ad hoc corpus has no registry entry.
- *
- * @param name  Key of the property.
- * @param dflt  Value when the corpus does not declare it; may be NULL.
- * @return The declared value, or `dflt`.
- */
-
-sp_val *corpus_search_corpus_property(const char *name, sp_val *dflt);
-
-/**
- * @brief Tells which indexer rebuilds this corpus.
- *
- * @return "buildsystem" for the curated walk, "generic" by default; NULL when
- *         the declared value is not a string.
- */
-
-const char *corpus_search_corpus_indexer(void);
-
-/**
- * @brief Tells whether a missing index is built on first sight.
- *
- * @return Whether the corpus declares "autoindex".
- */
-
-bool corpus_search_corpus_autoindexes(void);
-
-/**
  * @brief Builds the indexing options of this project.
  *
  * The exclusions the registry declares, plus one per corpus living inside
@@ -402,7 +403,7 @@ bool corpus_search_corpus_autoindexes(void);
  * @exception ValueError when the declared "max_files" is not a number.
  */
 
-struct sp_strv *corpus_search_reindex_options(void);
+Strv *corpus_search_reindex_options(void);
 
 /**
  * @brief Builds the command that rebuilds this corpus's index.
@@ -415,6 +416,6 @@ struct sp_strv *corpus_search_reindex_options(void);
  * @exception ValueError when the declared "max_files" is not a number.
  */
 
-struct sp_strv *corpus_search_reindex_command(void);
+Strv *corpus_search_reindex_command(void);
 
 #endif

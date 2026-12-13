@@ -10,20 +10,20 @@
 
 static void test_guard(void)
 {
-	struct provenance_ledger *ledger = provenance_ledger_new();
+	ProvenanceLedger *ledger = ProvenanceLedger::create();
 	const char *answer = "Per [TT \xC2\xA7" "7.2.2-1, p.85, std-5287d23dffff]"
 			     "(file:///home/user/verdin/x.pdf#page=85). Also std-5287d23d0011 and "
 			     "bfd-0123abcd (see /home/user/other.pdf). Done \xC3\xA9 std-aaaa1111.";
 	const char *quiet = "nothing here std-5287d23d0011";
-	struct sp_strv *removed;
+	Strv *removed;
 	sp_val *problems;
 	bool fired;
 
-	provenance_ledger_observe(ledger, "hit std-5287d23d0011 at https://example.org/doc.pdf. "
+	ledger->observe("hit std-5287d23d0011 at https://example.org/doc.pdf. "
 				  "and /home/u/x.pdf, also C:\\docs\\a.pdf");
-	SP_EXPECT_STR(sp_join(",", sp_set_sorted(ledger->urls)), "https://example.org/doc.pdf.");
-	SP_EXPECT_STR(sp_join(",", sp_set_sorted(ledger->paths)), "/home/u/x.pdf,C:\\docs\\a.pdf");
-	SP_EXPECT(provenance_ledger_knows(ledger, "std-5287d23d0011"));
+	SP_EXPECT_STR(sp_join(",", ledger->urls->sorted()), "https://example.org/doc.pdf.");
+	SP_EXPECT_STR(sp_join(",", ledger->paths->sorted()), "/home/u/x.pdf,C:\\docs\\a.pdf");
+	SP_EXPECT(ledger->knows("std-5287d23d0011"));
 
 	SP_EXPECT_STR(sp_json_dumps_ex(provenance_guard_findings(answer, ledger), SP_JSON_COMPACT,
 				       -1),

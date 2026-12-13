@@ -159,9 +159,9 @@ const char *exit_codes_interpret_exit_code(const char *command, int64_t exit_cod
 				"files differ)" } } },
 	};
 	const char *signal_note;
-	struct sp_strv *segments;
+	Strv *segments;
 	const char *last_segment;
-	struct sp_strv *words;
+	Strv *words;
 	const char *base_cmd = "";
 	size_t i;
 	size_t j;
@@ -178,8 +178,8 @@ const char *exit_codes_interpret_exit_code(const char *command, int64_t exit_cod
 	 * simple on purpose: split on the shell operators, take the last piece.
 	 */
 
-	segments = sp_re_split_p("\\s*(?:\\|\\||&&|[|;])\\s*", 0, command, 0);
-	last_segment = sp_strip(segments && segments->len ? sp_strv_at(segments, -1) : command);
+	segments = Re::split_p("\\s*(?:\\|\\||&&|[|;])\\s*", 0, command, 0);
+	last_segment = sp_strip(segments && segments->len ? Strv::at(segments, -1) : command);
 
 	/* First word, past the VAR=value assignments. */
 
@@ -190,7 +190,7 @@ const char *exit_codes_interpret_exit_code(const char *command, int64_t exit_cod
 		if (sp_contains(w, "=") && !sp_startswith(w, "-"))
 			continue;
 
-		base_cmd = sp_strv_at(sp_split(w, "/"), -1);
+		base_cmd = Strv::at(sp_split(w, "/"), -1);
 		break;
 	}
 

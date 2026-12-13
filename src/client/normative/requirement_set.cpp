@@ -86,7 +86,7 @@ static_assert(DISPOSITION_SATISFIED_ALREADY == 0 && DISPOSITION_CHANGE_PLANNED =
 	      DISPOSITION_UNDETERMINED == 5,
 	      "the table follows the order of its enum");
 
-static struct sp_vec *ordered(const struct sp_vec *items);
+static Vec *ordered(const Vec *items);
 
 /**
  * @brief Gives the stored spelling of a disposition.
@@ -135,9 +135,9 @@ bool disposition_parse(const char *value, enum disposition *disposition)
  *         and UNDETERMINED.
  */
 
-const struct sp_set *requirement_set_unfinished(void)
+const Set *RequirementSet::unfinished()
 {
-	return sp_set_of(disposition_str(DISPOSITION_CHANGE_PLANNED),
+	return Set::of(disposition_str(DISPOSITION_CHANGE_PLANNED),
 			 disposition_str(DISPOSITION_CODE_CHANGED_AWAITING_VALIDATION),
 			 disposition_str(DISPOSITION_UNDETERMINED), NULL);
 }
@@ -152,9 +152,9 @@ const struct sp_set *requirement_set_unfinished(void)
  *         EXPLICITLY_OUT_OF_SCOPE and UNDETERMINED.
  */
 
-const struct sp_set *requirement_set_stated(void)
+const Set *RequirementSet::stated()
 {
-	return sp_set_of(disposition_str(DISPOSITION_SATISFIED_ALREADY),
+	return Set::of(disposition_str(DISPOSITION_SATISFIED_ALREADY),
 			 disposition_str(DISPOSITION_CHANGE_PLANNED),
 			 disposition_str(DISPOSITION_EXPLICITLY_OUT_OF_SCOPE),
 			 disposition_str(DISPOSITION_UNDETERMINED), NULL);
@@ -193,12 +193,12 @@ static bool not_a_member(const char *word)
  * @param into     Set the texts are added to.
  */
 
-static void add_lowered(const char *pattern, int flags, const char *text, struct sp_set *into)
+static void add_lowered(const char *pattern, int flags, const char *text, Set *into)
 {
-	struct sp_strv *found = sp_re_findall_p(pattern, flags, sp_or(text, ""));
+	Strv *found = Re::findall_p(pattern, flags, sp_or(text, ""));
 
 	for (size_t i = 0; found && i < found->len; i++)
-		sp_set_add(into, sp_lower(found->items[i]));
+		Set::add(into, sp_lower(found->items[i]));
 }
 
 /**
@@ -211,9 +211,9 @@ static void add_lowered(const char *pattern, int flags, const char *text, struct
  * @return The cited numbers, in lower case.
  */
 
-struct sp_set *requirement_set_citations_in(const char *text)
+Set *RequirementSet::citations_in(const char *text)
 {
-	struct sp_set *found = sp_set_new();
+	Set *found = Set::create();
 
 	add_lowered(CITED, SP_RE_I, text, found);
 
@@ -231,14 +231,14 @@ struct sp_set *requirement_set_citations_in(const char *text)
  *         unconditional provision.
  */
 
-const char *requirement_set_trigger_of(const char *text)
+const char *RequirementSet::trigger_of(const char *text)
 {
-	struct sp_match *found = sp_re_search_p(TRIGGER, SP_RE_I, sp_or(text, ""));
+	Match *found = Re::search_p(TRIGGER, SP_RE_I, sp_or(text, ""));
 
 	if (!found)
 		return "";
 
-	return sp_cpslice(sp_join(" ", sp_split(sp_match_group(found, 0), NULL)), 0, 200);
+	return sp_cpslice(sp_join(" ", sp_split(Match::group(found, 0), NULL)), 0, 200);
 }
 
 /**
@@ -252,27 +252,27 @@ const char *requirement_set_trigger_of(const char *text)
  *         there is no list of at least two.
  */
 
-struct sp_strv *requirement_set_family_of(const char *text)
+Strv *RequirementSet::family_of(const char *text)
 {
-	struct sp_match *found = sp_re_search_p(FAMILY, 0, sp_or(text, ""));
-	struct sp_strv *members = sp_strv_new();
-	struct sp_strv *tokens;
+	Match *found = Re::search_p(FAMILY, 0, sp_or(text, ""));
+	Strv *members = Strv::create();
+	Strv *tokens;
 
 	if (!found)
 		return members;
 
-	tokens = sp_re_findall_p("\\b[A-Za-z][\\w\\-]{1,31}\\b", 0, sp_match_group(found, 0));
+	tokens = Re::findall_p("\\b[A-Za-z][\\w\\-]{1,31}\\b", 0, Match::group(found, 0));
 
 	for (size_t i = 0; tokens && i < tokens->len; i++) {
 		const char *token = tokens->items[i];
 
-		if (not_a_member(sp_lower(token)) || sp_strv_contains(members, token))
+		if (not_a_member(sp_lower(token)) || members->contains(token))
 			continue;
 
-		sp_strv_push(members, token);
+		members->push(token);
 	}
 
-	return members->len > 1 ? members : sp_strv_new();
+	return members->len > 1 ? members : Strv::create();
 }
 
 /**
@@ -283,16 +283,16 @@ struct sp_strv *requirement_set_family_of(const char *text)
  *         undetermined, not stated, no members and an empty history.
  */
 
-struct requirement *requirement_new(const char *key)
+Requirement *Requirement::create(const char *key)
 {
-	struct requirement *self = SP_NEW(struct requirement);
+	Requirement *self = SP_NEW(Requirement);
 
 	self->key = sp_or(key, "");
 	self->section = "";
 	self->source_id = "";
 	self->force = "requirement";
 	self->statement = "";
-	self->members = sp_strv_new();
+	self->members = Strv::create();
 	self->trigger = "";
 	self->origin = "cited";
 	self->disposition = disposition_str(DISPOSITION_UNDETERMINED);
@@ -306,51 +306,48 @@ struct requirement *requirement_new(const char *key)
 /**
  * @brief Tells whether this requirement is part of what the turn must close.
  *
- * @param self  Requirement.
  * @return false when its origin marks it as carried for the record only.
  */
 
-bool requirement_required(const struct requirement *self)
+bool Requirement::required() const
 {
-	return !sp_startswith(self->origin, REQUIREMENT_NOT_REQUIRED);
+	return !sp_startswith(this->origin, REQUIREMENT_NOT_REQUIRED);
 }
 
 /**
  * @brief Tells whether a requirement in scope is still unfinished.
  *
- * @param self  Requirement.
  * @return true when it is required and its disposition is an unfinished one.
  */
 
-bool requirement_open(const struct requirement *self)
+bool Requirement::open() const
 {
-	return requirement_required(self) &&
-	       sp_set_has(requirement_set_unfinished(), self->disposition);
+	return this->required() &&
+	       Set::has(RequirementSet::unfinished(), this->disposition);
 }
 
 /**
  * @brief Gives a requirement as a dict.
  *
- * @param self  Requirement.
  * @return {"key", "section", "source_id", "force", "statement", "members",
  *         "trigger", "origin", "disposition", "note", "stated", "history"}.
  */
 
-sp_val *requirement_to_val(const struct requirement *self)
+sp_val *Requirement::to_val() const
 {
 	sp_val *history = spv_list();
 	sp_val *entry;
 
-	SPV_LIST_FOREACH(self->history, entry)
+	SPV_LIST_FOREACH(this->history, entry)
 		spv_append(history, spv_copy(entry));
 
-	return spv_dict_of("key", spv_str(self->key), "section", spv_str(self->section),
-			   "source_id", spv_str(self->source_id), "force", spv_str(self->force),
-			   "statement", spv_str(self->statement),
-			   "members", spv_from_strv(self->members),
-			   "trigger", spv_str(self->trigger), "origin", spv_str(self->origin),
-			   "disposition", spv_str(self->disposition), "note", spv_str(self->note),
-			   "stated", spv_bool(self->stated), "history", history, NULL);
+	return spv_dict_of("key", spv_str(this->key), "section", spv_str(this->section),
+			   "source_id", spv_str(this->source_id), "force", spv_str(this->force),
+			   "statement", spv_str(this->statement),
+			   "members", spv_from_strv(this->members),
+			   "trigger", spv_str(this->trigger), "origin", spv_str(this->origin),
+			   "disposition", spv_str(this->disposition), "note", spv_str(this->note),
+			   "stated", spv_bool(this->stated), "history", history, NULL);
 }
 
 /**
@@ -372,21 +369,21 @@ static const char *text_field(const sp_val *raw, const char *key, const char *df
 /**
  * @brief Reads a requirement back from its dict.
  *
- * @param raw  Dict as requirement_to_val() gives it; anything else reads as an
+ * @param raw  Dict as Requirement::to_val() gives it; anything else reads as an
  *             empty dict, and a missing or empty field takes its default.
  * @return The requirement.
  */
 
-struct requirement *requirement_from_val(const sp_val *raw)
+Requirement *Requirement::from_val(const sp_val *raw)
 {
-	struct requirement *self;
+	Requirement *self;
 	const sp_val *members, *history;
 	sp_val *entry;
 
 	if (!spv_is_dict(raw))
 		raw = spv_dict();
 
-	self = requirement_new(text_field(raw, "key", ""));
+	self = Requirement::create(text_field(raw, "key", ""));
 	self->section = text_field(raw, "section", "");
 	self->source_id = text_field(raw, "source_id", "");
 	self->force = text_field(raw, "force", "requirement");
@@ -411,18 +408,18 @@ struct requirement *requirement_from_val(const sp_val *raw)
 			const char *start = p;
 
 			sp_utf8_next(&p);
-			sp_strv_push(self->members, sp_strndup(start, (size_t)(p - start)));
+			self->members->push(sp_strndup(start, (size_t)(p - start)));
 		}
 	}
 
 	history = spv_get(raw, "history");
 
 	if (spv_truthy(history) && !spv_is_list(history))
-		return static_cast<struct requirement*>(sp_raise(&TypeError, "history is not a list of entries"));
+		return static_cast<Requirement*>(sp_raise(&TypeError, "history is not a list of entries"));
 
 	SPV_LIST_FOREACH(history, entry) {
 		if (!spv_is_dict(entry))
-			return static_cast<struct requirement*>(sp_raise(&TypeError, "a history entry is not a mapping"));
+			return static_cast<Requirement*>(sp_raise(&TypeError, "a history entry is not a mapping"));
 
 		spv_append(self->history, spv_copy(entry));
 	}
@@ -433,16 +430,16 @@ struct requirement *requirement_from_val(const sp_val *raw)
 /**
  * @brief Creates a requirement set.
  *
- * @param items   Vector of struct requirement *; NULL gives an empty set.
+ * @param items   Vector of Requirement *; NULL gives an empty set.
  * @param origin  Turn that published it; NULL reads as "".
  * @return The set.
  */
 
-struct requirement_set *requirement_set_new(struct sp_vec *items, const char *origin)
+RequirementSet *RequirementSet::create(Vec *items, const char *origin)
 {
-	struct requirement_set *self = SP_NEW(struct requirement_set);
+	RequirementSet *self = SP_NEW(RequirementSet);
 
-	self->items = items ? items : sp_vec_new();
+	self->items = items ? items : Vec::create();
 	self->origin = sp_or(origin, "");
 
 	return self;
@@ -453,29 +450,27 @@ struct requirement_set *requirement_set_new(struct sp_vec *items, const char *or
  *
  * The excluded ones are carried for the record and are not counted.
  *
- * @param self  Set.
  * @return How many items are required.
  */
 
-size_t requirement_set_len(const struct requirement_set *self)
+size_t RequirementSet::len() const
 {
-	return requirement_set_required(self)->len;
+	return this->required()->len;
 }
 
 /**
  * @brief Lists the requirements in scope, by printed key.
  *
- * @param self  Set.
  * @return The keys, in item order.
  */
 
-struct sp_strv *requirement_set_keys(const struct requirement_set *self)
+Strv *RequirementSet::keys() const
 {
-	struct sp_vec *required = requirement_set_required(self);
-	struct sp_strv *keys = sp_strv_new();
+	Vec *required = this->required();
+	Strv *keys = Strv::create();
 
 	for (size_t i = 0; i < required->len; i++)
-		sp_strv_push(keys, SP_VEC_AT(struct requirement, required, i)->key);
+		keys->push(SP_VEC_AT(Requirement, required, i)->key);
 
 	return keys;
 }
@@ -483,17 +478,16 @@ struct sp_strv *requirement_set_keys(const struct requirement_set *self)
 /**
  * @brief Finds a requirement by its printed key.
  *
- * @param self  Set.
  * @param key   Printed key; blanks around it and case are ignored.
  * @return The first item with that key, or NULL.
  */
 
-struct requirement *requirement_set_get(const struct requirement_set *self, const char *key)
+Requirement *RequirementSet::get(const char *key) const
 {
 	const char *wanted = sp_lower(sp_strip(sp_or(key, "")));
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		Requirement *item = static_cast<Requirement*>(this->items->items[i]);
 
 		if (sp_streq(sp_lower(item->key), wanted))
 			return item;
@@ -505,17 +499,16 @@ struct requirement *requirement_set_get(const struct requirement_set *self, cons
 /**
  * @brief Lists the requirements that are in scope and unfinished.
  *
- * @param self  Set.
- * @return Vector of struct requirement *.
+ * @return Vector of Requirement *.
  */
 
-struct sp_vec *requirement_set_open_items(const struct requirement_set *self)
+Vec *RequirementSet::open_items() const
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		if (requirement_open(static_cast<const struct requirement*>(self->items->items[i])))
-			sp_vec_push(found, self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		if ((static_cast<const Requirement*>(this->items->items[i]))->open())
+			found->push(this->items->items[i]);
 	}
 
 	return found;
@@ -524,17 +517,16 @@ struct sp_vec *requirement_set_open_items(const struct requirement_set *self)
 /**
  * @brief Lists the requirements in scope for closure.
  *
- * @param self  Set.
- * @return Vector of struct requirement *.
+ * @return Vector of Requirement *.
  */
 
-struct sp_vec *requirement_set_required(const struct requirement_set *self)
+Vec *RequirementSet::required() const
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		if (requirement_required(static_cast<const struct requirement*>(self->items->items[i])))
-			sp_vec_push(found, self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		if ((static_cast<const Requirement*>(this->items->items[i]))->required())
+			found->push(this->items->items[i]);
 	}
 
 	return found;
@@ -543,17 +535,16 @@ struct sp_vec *requirement_set_required(const struct requirement_set *self)
 /**
  * @brief Lists the requirements carried for the record, with why.
  *
- * @param self  Set.
- * @return Vector of struct requirement *.
+ * @return Vector of Requirement *.
  */
 
-struct sp_vec *requirement_set_excluded(const struct requirement_set *self)
+Vec *RequirementSet::excluded() const
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		if (!requirement_required(static_cast<const struct requirement*>(self->items->items[i])))
-			sp_vec_push(found, self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		if (!(static_cast<const Requirement*>(this->items->items[i]))->required())
+			found->push(this->items->items[i]);
 	}
 
 	return found;
@@ -562,19 +553,18 @@ struct sp_vec *requirement_set_excluded(const struct requirement_set *self)
 /**
  * @brief Lists the in-scope requirements this turn has said nothing at all about.
  *
- * @param self  Set.
- * @return Vector of struct requirement *.
+ * @return Vector of Requirement *.
  */
 
-struct sp_vec *requirement_set_unstated(const struct requirement_set *self)
+Vec *RequirementSet::unstated() const
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		Requirement *item = static_cast<Requirement*>(this->items->items[i]);
 
-		if (requirement_required(item) && !item->stated)
-			sp_vec_push(found, item);
+		if (item->required() && !item->stated)
+			found->push(item);
 	}
 
 	return found;
@@ -589,7 +579,7 @@ struct sp_vec *requirement_set_unstated(const struct requirement_set *self)
 
 static const char *bare_of(const char *key)
 {
-	struct sp_strv *words = sp_split(sp_lower(key), NULL);
+	Strv *words = sp_split(sp_lower(key), NULL);
 
 	return words->len ? words->items[words->len - 1] : "";
 }
@@ -622,48 +612,46 @@ static const char *owning_of(const char *bare)
  * ordinal or the recorded section, the section the provision is printed
  * under, and a broader section that contains it.
  *
- * @param self      Set.
  * @param citation  The citation as written; NULL reads as empty.
  * @return The first item it refers to, or NULL.
  */
 
-struct requirement *requirement_set_match(const struct requirement_set *self,
-					  const char *citation)
+Requirement *RequirementSet::match(const char *citation) const
 {
-	struct sp_set *wanted = requirement_set_citations_in(citation);
-	struct sp_set *handles = sp_set_new();
-	struct sp_strv *candidates;
+	Set *wanted = RequirementSet::citations_in(citation);
+	Set *handles = Set::create();
+	Strv *candidates;
 
 	add_lowered(BARE, 0, citation, wanted);
 	add_lowered(HANDLE, 0, citation, handles);
 
 	/* The handle is the strongest signal there is. */
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		Requirement *item = static_cast<Requirement*>(this->items->items[i]);
 
-		if (!sp_empty(item->source_id) && sp_set_has(handles, sp_lower(item->source_id)))
+		if (!sp_empty(item->source_id) && Set::has(handles, sp_lower(item->source_id)))
 			return item;
 	}
 
-	if (!sp_set_len(wanted))
+	if (!Set::len(wanted))
 		return NULL;
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		Requirement *item = static_cast<Requirement*>(this->items->items[i]);
 
-		if (sp_set_has(wanted, sp_lower(item->key)))
+		if (Set::has(wanted, sp_lower(item->key)))
 			return item;
 	}
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		Requirement *item = static_cast<Requirement*>(this->items->items[i]);
 		const char *bare = bare_of(item->key);
 
-		if (!sp_empty(bare) && sp_set_has(wanted, bare))
+		if (!sp_empty(bare) && Set::has(wanted, bare))
 			return item;
 
-		if (!sp_empty(item->section) && sp_set_has(wanted, sp_lower(item->section)))
+		if (!sp_empty(item->section) && Set::has(wanted, sp_lower(item->section)))
 			return item;
 	}
 
@@ -672,23 +660,23 @@ struct requirement *requirement_set_match(const struct requirement_set *self,
 	 * refers to the rule printed under it.
 	 */
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		Requirement *item = static_cast<Requirement*>(this->items->items[i]);
 		const char *owning = owning_of(bare_of(item->key));
 
-		if (!sp_empty(owning) && sp_set_has(wanted, owning))
+		if (!sp_empty(owning) && Set::has(wanted, owning))
 			return item;
 
-		if (!sp_empty(item->section) && sp_set_has(wanted, sp_lower(item->section)))
+		if (!sp_empty(item->section) && Set::has(wanted, sp_lower(item->section)))
 			return item;
 	}
 
 	/* A broader section that contains it. */
 
-	candidates = sp_set_items(wanted);
+	candidates = Set::items(wanted);
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		Requirement *item = static_cast<Requirement*>(this->items->items[i]);
 		const char *under = sp_lower(item->section);
 
 		if (sp_empty(under))
@@ -710,7 +698,6 @@ struct requirement *requirement_set_match(const struct requirement_set *self,
  * The item, found by key or else by citation, is replaced in the set by a
  * copy with the new disposition, marked as stated, its history extended.
  *
- * @param self         Set.
  * @param key          Printed key or citation of the requirement.
  * @param disposition  New disposition, as disposition_str() spells it.
  * @param note         Why; NULL or "" keeps the item's note. The history entry
@@ -720,23 +707,22 @@ struct requirement *requirement_set_match(const struct requirement_set *self,
  * @return The replacing item, or NULL when nothing matches.
  */
 
-struct requirement *requirement_set_dispose(struct requirement_set *self, const char *key,
-					    const char *disposition, const char *note,
-					    const char *by)
+Requirement *RequirementSet::dispose(const char *key, const char *disposition,
+					    const char *note, const char *by)
 {
-	struct requirement *found = requirement_set_get(self, key);
-	struct requirement *updated;
+	Requirement *found = this->get(key);
+	Requirement *updated;
 	ssize_t index;
 
 	if (!found)
-		found = requirement_set_match(self, key);
+		found = this->match(key);
 
 	if (!found)
 		return NULL;
 
 	note = sp_or(note, "");
-	index = sp_vec_index(self->items, found);
-	updated = SP_NEW(struct requirement);
+	index = Vec::index(this->items, found);
+	updated = SP_NEW(Requirement);
 	*updated = *found;
 	updated->disposition = sp_or(disposition, "");
 	updated->note = sp_empty(note) ? found->note : note;
@@ -746,7 +732,7 @@ struct requirement *requirement_set_dispose(struct requirement_set *self, const 
 		   spv_dict_of("disposition", spv_str(updated->disposition),
 			       "note", spv_str(sp_cpslice(note, 0, 200)),
 			       "by", spv_str(by ? by : "model"), NULL));
-	self->items->items[index] = updated;
+	this->items->items[index] = updated;
 
 	return updated;
 }
@@ -754,46 +740,45 @@ struct requirement *requirement_set_dispose(struct requirement_set *self, const 
 /**
  * @brief Gives the set as a dict.
  *
- * @param self  Set.
  * @return {"schema_version": 1, "origin", "items": list of requirement dicts}.
  */
 
-sp_val *requirement_set_to_val(const struct requirement_set *self)
+sp_val *RequirementSet::to_val() const
 {
 	sp_val *items = spv_list();
 
-	for (size_t i = 0; i < self->items->len; i++)
-		spv_append(items, requirement_to_val(static_cast<const struct requirement*>(self->items->items[i])));
+	for (size_t i = 0; i < this->items->len; i++)
+		spv_append(items, (static_cast<const Requirement*>(this->items->items[i]))->to_val());
 
-	return spv_dict_of("schema_version", spv_int(1), "origin", spv_str(self->origin),
+	return spv_dict_of("schema_version", spv_int(1), "origin", spv_str(this->origin),
 			   "items", items, NULL);
 }
 
 /**
  * @brief Reads a set back from its dict.
  *
- * @param raw  Dict as requirement_set_to_val() gives it.
+ * @param raw  Dict as RequirementSet::to_val() gives it.
  * @return The set; an empty one when raw is not a dict of schema version 1.
  */
 
-struct requirement_set *requirement_set_from_val(const sp_val *raw)
+RequirementSet *RequirementSet::from_val(const sp_val *raw)
 {
-	struct sp_vec *items = sp_vec_new();
+	Vec *items = Vec::create();
 	sp_val *item;
 
 	if (!spv_is_dict(raw) || !spv_eq(spv_get(raw, "schema_version"), spv_int(1)))
-		return requirement_set_new(NULL, "");
+		return RequirementSet::create(NULL, "");
 
 	SPV_LIST_FOREACH(spv_get(raw, "items"), item) {
-		struct requirement *requirement = requirement_from_val(item);
+		Requirement *requirement = Requirement::from_val(item);
 
 		if (!requirement)
 			return NULL;
 
-		sp_vec_push(items, requirement);
+		items->push(requirement);
 	}
 
-	return requirement_set_new(items, text_field(raw, "origin", ""));
+	return RequirementSet::create(items, text_field(raw, "origin", ""));
 }
 
 /**
@@ -816,17 +801,16 @@ static bool by_model(const sp_val *entry)
  *
  * Only what the turn itself stated counts, not what the harness observed.
  *
- * @param self  Set.
  * @return Dict from a printed key to the list of dispositions the turn gave it,
  *         for the items it dispositioned more than once.
  */
 
-sp_val *requirement_set_revisions(const struct requirement_set *self)
+sp_val *RequirementSet::revisions() const
 {
 	sp_val *found = spv_dict();
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		Requirement *item = static_cast<Requirement*>(this->items->items[i]);
 		sp_val *said = spv_list();
 		sp_val *entry;
 
@@ -845,13 +829,11 @@ sp_val *requirement_set_revisions(const struct requirement_set *self)
 /**
  * @brief Counts how many times the turn stated a disposition for an item.
  *
- * @param self  Set.
  * @param item  Requirement.
  * @return The number of history entries made by the model.
  */
 
-int64_t requirement_set_stated_revisions(const struct requirement_set *self,
-					 const struct requirement *item)
+int64_t RequirementSet::stated_revisions(const Requirement *item) const
 {
 	int64_t count = 0;
 	sp_val *entry;
@@ -867,17 +849,16 @@ int64_t requirement_set_stated_revisions(const struct requirement_set *self,
 /**
  * @brief Gives the requirement table a review owes its reader.
  *
- * @param self  Set.
  * @return List of dicts {"requirement", "revisions", "force", "evidence",
  *         "statement", "disposition", "note", "stated"}, one per item.
  */
 
-sp_val *requirement_set_matrix(const struct requirement_set *self)
+sp_val *RequirementSet::matrix() const
 {
 	sp_val *rows = spv_list();
 
-	for (size_t i = 0; i < self->items->len; i++) {
-		struct requirement *item = static_cast<struct requirement*>(self->items->items[i]);
+	for (size_t i = 0; i < this->items->len; i++) {
+		Requirement *item = static_cast<Requirement*>(this->items->items[i]);
 
 		spv_append(rows, spv_dict_of(
 			"requirement", spv_str(item->key),
@@ -898,13 +879,13 @@ sp_val *requirement_set_matrix(const struct requirement_set *self)
  * @brief Tells whether an answer's citations name a requirement.
  *
  * @param item   Requirement.
- * @param named  Citations of the answer, as requirement_set_citations_in() gives them.
+ * @param named  Citations of the answer, as RequirementSet::citations_in() gives them.
  * @return true when the printed key or its number is among them.
  */
 
-static bool cited_in(const struct requirement *item, const struct sp_set *named)
+static bool cited_in(const Requirement *item, const Set *named)
 {
-	return sp_set_has(named, sp_lower(item->key)) || sp_set_has(named, bare_of(item->key));
+	return Set::has(named, sp_lower(item->key)) || Set::has(named, bare_of(item->key));
 }
 
 /**
@@ -926,15 +907,15 @@ static bool cited_in(const struct requirement *item, const struct sp_set *named)
  * @return The set, empty when the turn retrieved no requirement.
  */
 
-struct requirement_set *requirement_set_publish(const struct standard_answer_policy *policy,
+RequirementSet *RequirementSet::publish(const StandardAnswerPolicy *policy,
 						const char *answer, const char *origin,
 						int64_t limit)
 {
-	struct provision_ledger *ledger = NULL;
-	struct sp_vec *binding = sp_vec_new();
-	struct sp_vec *chosen, *rest, *items;
-	struct sp_map *records;
-	struct sp_set *named;
+	ProvisionLedger *ledger = NULL;
+	Vec *binding = Vec::create();
+	Vec *chosen, *rest, *items;
+	Map *records;
+	Set *named;
 	const char *key;
 	void *value;
 
@@ -942,17 +923,17 @@ struct requirement_set *requirement_set_publish(const struct standard_answer_pol
 		ledger = policy->claim_evidence->provisions;
 
 	if (!ledger)
-		return requirement_set_new(NULL, "");
+		return RequirementSet::create(NULL, "");
 
-	records = provision_ledger_records(ledger);
+	records = ledger->records();
 
 	SP_MAP_FOREACH(records, key, value) {
-		const struct provision_record *record = static_cast<const struct provision_record*>(value);
-		struct requirement *item;
+		const ProvisionRecord *record = static_cast<const ProvisionRecord*>(value);
+		Requirement *item;
 		const char *text;
 		int64_t force;
 
-		force = provision_record_effective_force(record);
+		force = record->effective_force();
 
 		if (sp_err_is(&Exception)) {
 			sp_err_clear();
@@ -966,29 +947,29 @@ struct requirement_set *requirement_set_publish(const struct standard_answer_pol
 			continue;
 
 		text = sp_join(" ", sp_split(record->text, NULL));
-		item = requirement_new(key);
+		item = Requirement::create(key);
 		item->section = sp_or(record->key->section, "");
 		item->source_id = sp_or(record->source_id, "");
 		item->statement = sp_cpslice(text, 0, 400);
-		item->trigger = requirement_set_trigger_of(text);
-		item->members = requirement_set_family_of(text);
-		sp_vec_push(binding, item);
+		item->trigger = RequirementSet::trigger_of(text);
+		item->members = RequirementSet::family_of(text);
+		binding->push(item);
 	}
 
 	if (!binding->len)
-		return requirement_set_new(NULL, "");
+		return RequirementSet::create(NULL, "");
 
-	named = requirement_set_citations_in(answer);
+	named = RequirementSet::citations_in(answer);
 
-	if (sp_set_len(named)) {
-		chosen = sp_vec_new();
-		rest = sp_vec_new();
+	if (Set::len(named)) {
+		chosen = Vec::create();
+		rest = Vec::create();
 
 		for (size_t i = 0; i < binding->len; i++) {
-			struct requirement *item = static_cast<struct requirement*>(binding->items[i]);
+			Requirement *item = static_cast<Requirement*>(binding->items[i]);
 
 			if (cited_in(item, named)) {
-				sp_vec_push(chosen, item);
+				chosen->push(item);
 			} else {
 				/*
 				 * Carried as excluded rather than dropped: a
@@ -996,23 +977,23 @@ struct requirement_set *requirement_set_publish(const struct standard_answer_pol
 				 * indistinguishable from an oversight.
 				 */
 
-				struct requirement *left = SP_NEW(struct requirement);
+				Requirement *left = SP_NEW(Requirement);
 
 				*left = *item;
 				left->origin = "retrieved, not named in the answer";
-				sp_vec_push(rest, left);
+				rest->push(left);
 			}
 		}
 
 		if (chosen->len) {
 			items = ordered(chosen);
-			sp_vec_extend(items, sp_vec_slice(ordered(rest), 0, limit));
+			items->extend(Vec::slice(ordered(rest), 0, limit));
 
-			return requirement_set_new(items, origin);
+			return RequirementSet::create(items, origin);
 		}
 	}
 
-	return requirement_set_new(sp_vec_slice(ordered(binding), 0, limit), origin);
+	return RequirementSet::create(Vec::slice(ordered(binding), 0, limit), origin);
 }
 
 /**
@@ -1026,9 +1007,9 @@ struct requirement_set *requirement_set_publish(const struct standard_answer_pol
 
 static int requirement_cmp(const void *a, const void *b, void *ctx)
 {
-	const struct requirement *left = static_cast<const struct requirement*>(a), *right = static_cast<const struct requirement*>(b);
-	struct sp_strv *x = sp_re_findall_p("\\d+", 0, sp_or(left->section, ""));
-	struct sp_strv *y = sp_re_findall_p("\\d+", 0, sp_or(right->section, ""));
+	const Requirement *left = static_cast<const Requirement*>(a), *right = static_cast<const Requirement*>(b);
+	Strv *x = Re::findall_p("\\d+", 0, sp_or(left->section, ""));
+	Strv *y = Re::findall_p("\\d+", 0, sp_or(right->section, ""));
 
 	for (size_t i = 0; i < x->len && i < y->len; i++) {
 		int64_t m = 0, n = 0;
@@ -1049,15 +1030,15 @@ static int requirement_cmp(const void *a, const void *b, void *ctx)
 /**
  * @brief Puts requirements in a stable order two runs agree on.
  *
- * @param items  Vector of struct requirement *.
+ * @param items  Vector of Requirement *.
  * @return A new vector, by the numbers of the section, then by printed key.
  */
 
-static struct sp_vec *ordered(const struct sp_vec *items)
+static Vec *ordered(const Vec *items)
 {
-	struct sp_vec *sorted = sp_vec_copy(items);
+	Vec *sorted = items->copy();
 
-	sp_vec_sort(sorted, requirement_cmp, NULL);
+	sorted->sort(requirement_cmp, NULL);
 
 	return sorted;
 }
@@ -1073,7 +1054,7 @@ static struct sp_vec *ordered(const struct sp_vec *items)
  * @return true when it refers back.
  */
 
-bool requirement_set_refers_back(const char *question)
+bool RequirementSet::refers_back(const char *question)
 {
-	return sp_re_search_p(REFERS_BACK, SP_RE_I, sp_or(question, "")) != NULL;
+	return Re::search_p(REFERS_BACK, SP_RE_I, sp_or(question, "")) != NULL;
 }

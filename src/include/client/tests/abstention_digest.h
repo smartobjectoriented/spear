@@ -30,36 +30,36 @@ struct abstention_digest {
  * @return The dict.
  */
 
-static inline sp_val *abstention_record(const struct scenario *s)
+static inline sp_val *abstention_record(const Scenario *s)
 {
 	sp_val *units = spv_list(), *structures = spv_list();
 	sp_val *required = spv_list(), *unresolved = spv_list();
-	const struct unit *unit;
-	const struct structure *structure;
-	const struct supported_fact *fact;
-	const struct unresolved_fact *open;
+	const Unit *unit;
+	const Structure *structure;
+	const SupportedFact *fact;
+	const UnresolvedFact *open;
 	size_t i;
 
 	for (i = 0; s->units && i < s->units->len; i++) {
-		unit = static_cast<const struct unit*>(s->units->items[i]);
+		unit = static_cast<const Unit*>(s->units->items[i]);
 		spv_append(units, spv_list_of(5, spv_str(unit->key), spv_str(unit->section),
 					      spv_int(unit->page), spv_str(unit->text),
 					      spv_str(unit->content_type)));
 	}
 
 	for (i = 0; s->structures && i < s->structures->len; i++) {
-		structure = static_cast<const struct structure*>(s->structures->items[i]);
+		structure = static_cast<const Structure*>(s->structures->items[i]);
 		spv_append(structures, spv_list_of(2, spv_str(structure->key), structure->payload));
 	}
 
 	for (i = 0; s->required_supported_facts && i < s->required_supported_facts->len; i++) {
-		fact = static_cast<const struct supported_fact*>(s->required_supported_facts->items[i]);
+		fact = static_cast<const SupportedFact*>(s->required_supported_facts->items[i]);
 		spv_append(required, spv_list_of(3, spv_str(fact->label), spv_str(fact->dimension),
 						 spv_str(fact->value)));
 	}
 
 	for (i = 0; s->expected_unresolved_facts && i < s->expected_unresolved_facts->len; i++) {
-		open = static_cast<const struct unresolved_fact*>(s->expected_unresolved_facts->items[i]);
+		open = static_cast<const UnresolvedFact*>(s->expected_unresolved_facts->items[i]);
 		spv_append(unresolved, spv_list_of(2, spv_str(open->label),
 						   spv_str(open->dimension)));
 	}
@@ -83,7 +83,7 @@ static inline sp_val *abstention_record(const struct scenario *s)
  * @return 64 hexadecimal digits.
  */
 
-static inline char *abstention_digest(const struct scenario *s)
+static inline char *abstention_digest(const Scenario *s)
 {
 	return sp_sha256_hex(sp_json_dumps_ex(abstention_record(s), SP_JSON_SORT_KEYS, -1));
 }

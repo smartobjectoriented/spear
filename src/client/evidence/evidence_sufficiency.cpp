@@ -17,9 +17,9 @@
  * @return true when some non-empty set is wholly retrieved.
  */
 
-bool evidence_sufficiency_is_covered(const sp_val *sets, const struct sp_strv *retrieved)
+bool evidence_sufficiency_is_covered(const sp_val *sets, const Strv *retrieved)
 {
-	struct sp_set *found = retrieved ? sp_set_from_strv(retrieved) : sp_set_new();
+	Set *found = retrieved ? Set::from_strv(retrieved) : Set::create();
 	sp_val *group, *item;
 
 	SPV_LIST_FOREACH(sets, group) {
@@ -28,7 +28,7 @@ bool evidence_sufficiency_is_covered(const sp_val *sets, const struct sp_strv *r
 		SPV_LIST_FOREACH(group, item) {
 			const char *identity = spv_as_str(item);
 
-			if (!identity || !sp_set_has(found, identity)) {
+			if (!identity || !Set::has(found, identity)) {
 				whole = false;
 				break;
 			}

@@ -14,14 +14,14 @@
 
 #include <common/sp.h>
 
-struct pair_spec;
+class PairSpec;
 
 /**
  * @brief The authored pairs whose winning side answers and whose losing side refuses.
  *
- * @return Vector of struct pair_spec *, in declaration order; built once and shared.
+ * @return Vector of PairSpec *, in declaration order; built once and shared.
  */
 
-struct sp_vec *pair_spec_supported_supported_specs(void);
+Vec *pair_spec_supported_supported_specs(void);
 
 #endif

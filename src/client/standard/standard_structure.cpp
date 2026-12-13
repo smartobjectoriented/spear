@@ -197,16 +197,15 @@ static sp_val *box_val(const double bbox[4])
  * @return The cell; its required fields are zero until the caller sets them.
  */
 
-struct standard_structure_standard_table_cell *standard_structure_standard_table_cell_new(
-	void)
+StandardStructureStandardTableCell *StandardStructureStandardTableCell::create()
 {
-	struct standard_structure_standard_table_cell *self =
-		SP_NEW(struct standard_structure_standard_table_cell);
+	StandardStructureStandardTableCell *self =
+		SP_NEW(StandardStructureStandardTableCell);
 
-	self->source_ids = sp_strv_new();
+	self->source_ids = Strv::create();
 	self->colspan_candidate = 1;
 	self->rowspan_candidate = 1;
-	self->warnings = sp_strv_new();
+	self->warnings = Strv::create();
 	self->provenance = PROVENANCE_QUALITY_UNRESOLVED;
 	self->semantic = true;
 
@@ -216,25 +215,23 @@ struct standard_structure_standard_table_cell *standard_structure_standard_table
 /**
  * @brief Serializes a cell, fields in declaration order.
  *
- * @param self  Cell to serialize.
  * @return A dict with one key per field.
  */
 
-sp_val *standard_structure_standard_table_cell_to_val(
-	const struct standard_structure_standard_table_cell *self)
+sp_val *StandardStructureStandardTableCell::to_val() const
 {
-	return spv_dict_of("cell_id", spv_str(self->cell_id),
-			   "row_index", spv_int(self->row_index),
-			   "column_index", spv_int(self->column_index),
-			   "page", spv_int(self->page),
-			   "bbox", box_val(self->bbox),
-			   "text", spv_str(self->text),
-			   "source_ids", spv_from_strv(self->source_ids),
-			   "colspan_candidate", spv_int(self->colspan_candidate),
-			   "rowspan_candidate", spv_int(self->rowspan_candidate),
-			   "warnings", spv_from_strv(self->warnings),
-			   "provenance", spv_str(provenance_quality_str(self->provenance)),
-			   "semantic", spv_bool(self->semantic), NULL);
+	return spv_dict_of("cell_id", spv_str(this->cell_id),
+			   "row_index", spv_int(this->row_index),
+			   "column_index", spv_int(this->column_index),
+			   "page", spv_int(this->page),
+			   "bbox", box_val(this->bbox),
+			   "text", spv_str(this->text),
+			   "source_ids", spv_from_strv(this->source_ids),
+			   "colspan_candidate", spv_int(this->colspan_candidate),
+			   "rowspan_candidate", spv_int(this->rowspan_candidate),
+			   "warnings", spv_from_strv(this->warnings),
+			   "provenance", spv_str(provenance_quality_str(this->provenance)),
+			   "semantic", spv_bool(this->semantic), NULL);
 }
 
 /**
@@ -243,14 +240,14 @@ sp_val *standard_structure_standard_table_cell_to_val(
  * @return The row; its required fields are zero and cells is empty.
  */
 
-struct standard_table_row *standard_table_row_new(void)
+StandardTableRow *StandardTableRow::create()
 {
-	struct standard_table_row *self = SP_NEW(struct standard_table_row);
+	StandardTableRow *self = SP_NEW(StandardTableRow);
 
-	self->cells = sp_vec_new();
+	self->cells = Vec::create();
 	self->header_candidate = HEADER_CANDIDATE_UNKNOWN;
-	self->evidence = sp_strv_new();
-	self->warnings = sp_strv_new();
+	self->evidence = Strv::create();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -258,27 +255,26 @@ struct standard_table_row *standard_table_row_new(void)
 /**
  * @brief Serializes a row and its cells.
  *
- * @param self  Row to serialize.
  * @return A dict: row_index, page, bbox, cells, header_candidate, evidence,
  *         warnings.
  */
 
-sp_val *standard_table_row_to_val(const struct standard_table_row *self)
+sp_val *StandardTableRow::to_val() const
 {
 	sp_val *cells = spv_list();
 
-	for (size_t i = 0; i < self->cells->len; i++)
+	for (size_t i = 0; i < this->cells->len; i++)
 		spv_append(cells,
-			   standard_structure_standard_table_cell_to_val(static_cast<const struct standard_structure_standard_table_cell*>(self->cells->items[i])));
+			   (static_cast<const StandardStructureStandardTableCell*>(this->cells->items[i]))->to_val());
 
-	return spv_dict_of("row_index", spv_int(self->row_index),
-			   "page", spv_int(self->page),
-			   "bbox", box_val(self->bbox),
+	return spv_dict_of("row_index", spv_int(this->row_index),
+			   "page", spv_int(this->page),
+			   "bbox", box_val(this->bbox),
 			   "cells", cells,
 			   "header_candidate",
-			   spv_str(header_candidate_str(self->header_candidate)),
-			   "evidence", spv_from_strv(self->evidence),
-			   "warnings", spv_from_strv(self->warnings), NULL);
+			   spv_str(header_candidate_str(this->header_candidate)),
+			   "evidence", spv_from_strv(this->evidence),
+			   "warnings", spv_from_strv(this->warnings), NULL);
 }
 
 /**
@@ -287,23 +283,22 @@ sp_val *standard_table_row_to_val(const struct standard_table_row *self)
  * @return The label.
  */
 
-struct standard_bit_label *standard_bit_label_new(void)
+StandardBitLabel *StandardBitLabel::create()
 {
-	return SP_NEW(struct standard_bit_label);
+	return SP_NEW(StandardBitLabel);
 }
 
 /**
  * @brief Serializes a bit label.
  *
- * @param self  Label to serialize.
  * @return A dict: value, column_index, bbox.
  */
 
-sp_val *standard_bit_label_to_val(const struct standard_bit_label *self)
+sp_val *StandardBitLabel::to_val() const
 {
-	return spv_dict_of("value", spv_int(self->value),
-			   "column_index", spv_int(self->column_index),
-			   "bbox", box_val(self->bbox), NULL);
+	return spv_dict_of("value", spv_int(this->value),
+			   "column_index", spv_int(this->column_index),
+			   "bbox", box_val(this->bbox), NULL);
 }
 
 /**
@@ -312,13 +307,13 @@ sp_val *standard_bit_label_to_val(const struct standard_bit_label *self)
  * @return The span; text is NULL and covered_labels an empty list.
  */
 
-struct standard_bitfield_span *standard_bitfield_span_new(void)
+StandardBitfieldSpan *StandardBitfieldSpan::create()
 {
-	struct standard_bitfield_span *self = SP_NEW(struct standard_bitfield_span);
+	StandardBitfieldSpan *self = SP_NEW(StandardBitfieldSpan);
 
 	self->covered_labels = spv_list();
-	self->source_ids = sp_strv_new();
-	self->warnings = sp_strv_new();
+	self->source_ids = Strv::create();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -326,18 +321,17 @@ struct standard_bitfield_span *standard_bitfield_span_new(void)
 /**
  * @brief Serializes a span.
  *
- * @param self  Span to serialize.
  * @return A dict: text, row_index, bbox, covered_labels, source_ids, warnings.
  */
 
-sp_val *standard_bitfield_span_to_val(const struct standard_bitfield_span *self)
+sp_val *StandardBitfieldSpan::to_val() const
 {
-	return spv_dict_of("text", spv_str(self->text),
-			   "row_index", spv_int(self->row_index),
-			   "bbox", box_val(self->bbox),
-			   "covered_labels", spv_copy(self->covered_labels),
-			   "source_ids", spv_from_strv(self->source_ids),
-			   "warnings", spv_from_strv(self->warnings), NULL);
+	return spv_dict_of("text", spv_str(this->text),
+			   "row_index", spv_int(this->row_index),
+			   "bbox", box_val(this->bbox),
+			   "covered_labels", spv_copy(this->covered_labels),
+			   "source_ids", spv_from_strv(this->source_ids),
+			   "warnings", spv_from_strv(this->warnings), NULL);
 }
 
 /**
@@ -346,14 +340,14 @@ sp_val *standard_bitfield_span_to_val(const struct standard_bitfield_span *self)
  * @return The candidate; its identities are NULL and its lists empty.
  */
 
-struct standard_bitfield_candidate *standard_bitfield_candidate_new(void)
+StandardBitfieldCandidate *StandardBitfieldCandidate::create()
 {
-	struct standard_bitfield_candidate *self = SP_NEW(struct standard_bitfield_candidate);
+	StandardBitfieldCandidate *self = SP_NEW(StandardBitfieldCandidate);
 
-	self->bit_labels = sp_vec_new();
-	self->spans = sp_vec_new();
-	self->evidence = sp_strv_new();
-	self->warnings = sp_strv_new();
+	self->bit_labels = Vec::create();
+	self->spans = Vec::create();
+	self->evidence = Strv::create();
+	self->warnings = Strv::create();
 	self->review_status = "UNREVIEWED";
 
 	return self;
@@ -362,29 +356,28 @@ struct standard_bitfield_candidate *standard_bitfield_candidate_new(void)
 /**
  * @brief Serializes a bitfield candidate with its labels and spans.
  *
- * @param self  Candidate to serialize.
  * @return A dict with one key per field, in declaration order.
  */
 
-sp_val *standard_bitfield_candidate_to_val(const struct standard_bitfield_candidate *self)
+sp_val *StandardBitfieldCandidate::to_val() const
 {
 	sp_val *labels = spv_list(), *spans = spv_list();
 
-	for (size_t i = 0; i < self->bit_labels->len; i++)
-		spv_append(labels, standard_bit_label_to_val(static_cast<const struct standard_bit_label*>(self->bit_labels->items[i])));
+	for (size_t i = 0; i < this->bit_labels->len; i++)
+		spv_append(labels, (static_cast<const StandardBitLabel*>(this->bit_labels->items[i]))->to_val());
 
-	for (size_t i = 0; i < self->spans->len; i++)
-		spv_append(spans, standard_bitfield_span_to_val(static_cast<const struct standard_bitfield_span*>(self->spans->items[i])));
+	for (size_t i = 0; i < this->spans->len; i++)
+		spv_append(spans, (static_cast<const StandardBitfieldSpan*>(this->spans->items[i]))->to_val());
 
-	return spv_dict_of("bitfield_id", spv_str(self->bitfield_id),
-			   "table_id", spv_str(self->table_id),
-			   "page", spv_int(self->page),
-			   "label_row_index", spv_int(self->label_row_index),
+	return spv_dict_of("bitfield_id", spv_str(this->bitfield_id),
+			   "table_id", spv_str(this->table_id),
+			   "page", spv_int(this->page),
+			   "label_row_index", spv_int(this->label_row_index),
 			   "bit_labels", labels,
 			   "spans", spans,
-			   "evidence", spv_from_strv(self->evidence),
-			   "warnings", spv_from_strv(self->warnings),
-			   "review_status", spv_str(self->review_status), NULL);
+			   "evidence", spv_from_strv(this->evidence),
+			   "warnings", spv_from_strv(this->warnings),
+			   "review_status", spv_str(this->review_status), NULL);
 }
 
 /**
@@ -393,12 +386,12 @@ sp_val *standard_bitfield_candidate_to_val(const struct standard_bitfield_candid
  * @return The continuation; its table identities are NULL.
  */
 
-struct standard_table_continuation *standard_table_continuation_new(void)
+StandardTableContinuation *StandardTableContinuation::create()
 {
-	struct standard_table_continuation *self = SP_NEW(struct standard_table_continuation);
+	StandardTableContinuation *self = SP_NEW(StandardTableContinuation);
 
-	self->evidence = sp_strv_new();
-	self->warnings = sp_strv_new();
+	self->evidence = Strv::create();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -406,16 +399,15 @@ struct standard_table_continuation *standard_table_continuation_new(void)
 /**
  * @brief Serializes a continuation.
  *
- * @param self  Continuation to serialize.
  * @return A dict: from_table_id, to_table_id, evidence, warnings.
  */
 
-sp_val *standard_table_continuation_to_val(const struct standard_table_continuation *self)
+sp_val *StandardTableContinuation::to_val() const
 {
-	return spv_dict_of("from_table_id", spv_str(self->from_table_id),
-			   "to_table_id", spv_str(self->to_table_id),
-			   "evidence", spv_from_strv(self->evidence),
-			   "warnings", spv_from_strv(self->warnings), NULL);
+	return spv_dict_of("from_table_id", spv_str(this->from_table_id),
+			   "to_table_id", spv_str(this->to_table_id),
+			   "evidence", spv_from_strv(this->evidence),
+			   "warnings", spv_from_strv(this->warnings), NULL);
 }
 
 /**
@@ -424,16 +416,16 @@ sp_val *standard_table_continuation_to_val(const struct standard_table_continuat
  * @return The candidate; its required fields are zero and its lists empty.
  */
 
-struct standard_table_candidate *standard_table_candidate_new(void)
+StandardTableCandidate *StandardTableCandidate::create()
 {
-	struct standard_table_candidate *self = SP_NEW(struct standard_table_candidate);
+	StandardTableCandidate *self = SP_NEW(StandardTableCandidate);
 
-	self->rows = sp_vec_new();
-	self->caption_source_ids = sp_strv_new();
-	self->supporting_source_ids = sp_strv_new();
-	self->continuation_ids = sp_strv_new();
-	self->evidence = sp_strv_new();
-	self->warnings = sp_strv_new();
+	self->rows = Vec::create();
+	self->caption_source_ids = Strv::create();
+	self->supporting_source_ids = Strv::create();
+	self->continuation_ids = Strv::create();
+	self->evidence = Strv::create();
+	self->warnings = Strv::create();
 	self->geometry_status = GEOMETRY_STATUS_NEEDS_REVIEW;
 	self->review_status = "UNREVIEWED";
 
@@ -443,68 +435,66 @@ struct standard_table_candidate *standard_table_candidate_new(void)
 /**
  * @brief Serializes a table candidate with its rows and cells.
  *
- * @param self  Candidate to serialize.
  * @return A dict with one key per field, in declaration order.
  */
 
-sp_val *standard_table_candidate_to_val(const struct standard_table_candidate *self)
+sp_val *StandardTableCandidate::to_val() const
 {
 	sp_val *rows = spv_list();
 
-	for (size_t i = 0; i < self->rows->len; i++)
-		spv_append(rows, standard_table_row_to_val(static_cast<const struct standard_table_row*>(self->rows->items[i])));
+	for (size_t i = 0; i < this->rows->len; i++)
+		spv_append(rows, (static_cast<const StandardTableRow*>(this->rows->items[i]))->to_val());
 
 	return spv_dict_of(
-		"schema_version", spv_int(self->schema_version),
-		"table_id", spv_str(self->table_id),
-		"standard_id", spv_str(self->standard_id),
-		"revision", spv_str(self->revision),
-		"corpus_fingerprint", spv_str(self->corpus_fingerprint),
-		"layout_fingerprint", spv_str(self->layout_fingerprint),
-		"structure_extractor_version", spv_str(self->structure_extractor_version),
-		"page_start", spv_int(self->page_start),
-		"page_end", spv_int(self->page_end),
-		"bbox", box_val(self->bbox),
-		"row_count", spv_int(self->row_count),
-		"column_count", spv_int(self->column_count),
+		"schema_version", spv_int(this->schema_version),
+		"table_id", spv_str(this->table_id),
+		"standard_id", spv_str(this->standard_id),
+		"revision", spv_str(this->revision),
+		"corpus_fingerprint", spv_str(this->corpus_fingerprint),
+		"layout_fingerprint", spv_str(this->layout_fingerprint),
+		"structure_extractor_version", spv_str(this->structure_extractor_version),
+		"page_start", spv_int(this->page_start),
+		"page_end", spv_int(this->page_end),
+		"bbox", box_val(this->bbox),
+		"row_count", spv_int(this->row_count),
+		"column_count", spv_int(this->column_count),
 		"rows", rows,
-		"caption_source_ids", spv_from_strv(self->caption_source_ids),
-		"supporting_source_ids", spv_from_strv(self->supporting_source_ids),
-		"continuation_ids", spv_from_strv(self->continuation_ids),
-		"evidence", spv_from_strv(self->evidence),
-		"warnings", spv_from_strv(self->warnings),
-		"geometry_status", spv_str(geometry_status_str(self->geometry_status)),
-		"review_status", spv_str(self->review_status), NULL);
+		"caption_source_ids", spv_from_strv(this->caption_source_ids),
+		"supporting_source_ids", spv_from_strv(this->supporting_source_ids),
+		"continuation_ids", spv_from_strv(this->continuation_ids),
+		"evidence", spv_from_strv(this->evidence),
+		"warnings", spv_from_strv(this->warnings),
+		"geometry_status", spv_str(geometry_status_str(this->geometry_status)),
+		"review_status", spv_str(this->review_status), NULL);
 }
 
 /**
  * @brief Lays the table out as text, for an operator to read at a glance.
  *
- * @param self  Table to lay out.
- * @return One struct sp_strv * per row, column_count texts each; a column no
+ * @return One Strv * per row, column_count texts each; a column no
  *         cell of the row occupies holds "".
  */
 
-struct sp_vec *standard_table_candidate_grid(const struct standard_table_candidate *self)
+Vec *StandardTableCandidate::grid() const
 {
-	struct sp_vec *table = sp_vec_new();
+	Vec *table = Vec::create();
 
-	for (size_t i = 0; i < self->rows->len; i++) {
-		const struct standard_table_row *row = static_cast<const struct standard_table_row*>(self->rows->items[i]);
-		struct sp_strv *line = sp_strv_new();
+	for (size_t i = 0; i < this->rows->len; i++) {
+		const StandardTableRow *row = static_cast<const StandardTableRow*>(this->rows->items[i]);
+		Strv *line = Strv::create();
 
-		for (int64_t c = 0; c < self->column_count; c++)
-			sp_strv_push(line, "");
+		for (int64_t c = 0; c < this->column_count; c++)
+			line->push("");
 
 		for (size_t j = 0; j < row->cells->len; j++) {
-			const struct standard_structure_standard_table_cell *cell =
-				static_cast<const struct standard_structure_standard_table_cell*>(row->cells->items[j]);
+			const StandardStructureStandardTableCell *cell =
+				static_cast<const StandardStructureStandardTableCell*>(row->cells->items[j]);
 
-			if (0 <= cell->column_index && cell->column_index < self->column_count)
+			if (0 <= cell->column_index && cell->column_index < this->column_count)
 				line->items[cell->column_index] = cell->text;
 		}
 
-		sp_vec_push(table, line);
+		table->push(line);
 	}
 
 	return table;
@@ -524,7 +514,7 @@ struct fragment {
 
 struct band {
 	double y0, y1;
-	struct sp_vec *fragments;	/**< struct fragment * */
+	Vec *fragments;	/**< struct fragment * */
 };
 
 /** What the canonical corpus says about one unit of a page. */
@@ -682,12 +672,12 @@ static int by_y0_x0(const void *a, const void *b, void *ctx)
 
 static char *band_text(const struct band *band)
 {
-	struct sp_vec *sorted = sp_vec_copy(band->fragments);
-	struct sp_strv *parts = sp_strv_new();
+	Vec *sorted = band->fragments->copy();
+	Strv *parts = Strv::create();
 
-	sp_vec_sort(sorted, by_x0, NULL);
+	sorted->sort(by_x0, NULL);
 	for (size_t i = 0; i < sorted->len; i++)
-		sp_strv_push(parts, ((struct fragment *)sorted->items[i])->text);
+		parts->push(((struct fragment *)sorted->items[i])->text);
 
 	return sp_join(" ", parts);
 }
@@ -718,9 +708,9 @@ static sp_val *require(const sp_val *d, const char *key)
  * @exception KeyError when a block, line or word lacks a key.
  */
 
-static struct sp_vec *page_fragments(const sp_val *page)
+static Vec *page_fragments(const sp_val *page)
 {
-	struct sp_vec *fragments = sp_vec_new();
+	Vec *fragments = Vec::create();
 	sp_val *blocks, *block, *lines, *line, *words, *word, *box;
 
 	blocks = require(page, "blocks");
@@ -733,7 +723,7 @@ static struct sp_vec *page_fragments(const sp_val *page)
 			return NULL;
 
 		SPV_LIST_FOREACH(lines, line) {
-			struct sp_strv *parts = sp_strv_new();
+			Strv *parts = Strv::create();
 			struct fragment *fragment;
 			char *text;
 
@@ -750,7 +740,7 @@ static struct sp_vec *page_fragments(const sp_val *page)
 				if (!t && sp_err())
 					return NULL;
 
-				sp_strv_push(parts, spv_str_or(t, ""));
+				parts->push(spv_str_or(t, ""));
 			}
 
 			text = normalize(sp_join(" ", parts));
@@ -768,7 +758,7 @@ static struct sp_vec *page_fragments(const sp_val *page)
 			fragment->y1 = spv_as_float(spv_at(box, 3), 0.0);
 			fragment->text = text;
 			fragment->column_index = -1;
-			sp_vec_push(fragments, fragment);
+			fragments->push(fragment);
 		}
 	}
 
@@ -801,10 +791,10 @@ static int band_by_y0(const void *a, const void *b, void *ctx)
  * @return The bands, top to bottom (struct band *).
  */
 
-static struct sp_vec *bands_of(const struct sp_vec *fragments)
+static Vec *bands_of(const Vec *fragments)
 {
-	struct sp_vec *bands = sp_vec_new();
-	struct sp_vec *sorted;
+	Vec *bands = Vec::create();
+	Vec *sorted;
 	double *heights;
 	size_t nh = 0;
 	double tolerance;
@@ -821,8 +811,8 @@ static struct sp_vec *bands_of(const struct sp_vec *fragments)
 	}
 
 	tolerance = nh ? median(heights, nh) * 0.6 : 1.0;
-	sorted = sp_vec_copy(fragments);
-	sp_vec_sort(sorted, by_y0_x0, NULL);
+	sorted = fragments->copy();
+	sorted->sort(by_y0_x0, NULL);
 
 	for (size_t i = 0; i < sorted->len; i++) {
 		struct fragment *fragment = static_cast<struct fragment*>(sorted->items[i]);
@@ -833,7 +823,7 @@ static struct sp_vec *bands_of(const struct sp_vec *fragments)
 			double centre = (fragment->y0 + fragment->y1) / 2;
 
 			if (fabs(band_centre(band) - centre) <= tolerance) {
-				sp_vec_push(band->fragments, fragment);
+				band->fragments->push(fragment);
 				band->y0 = fmin(band->y0, fragment->y0);
 				band->y1 = fmax(band->y1, fragment->y1);
 				placed = true;
@@ -846,13 +836,13 @@ static struct sp_vec *bands_of(const struct sp_vec *fragments)
 
 			band->y0 = fragment->y0;
 			band->y1 = fragment->y1;
-			band->fragments = sp_vec_new();
-			sp_vec_push(band->fragments, fragment);
-			sp_vec_push(bands, band);
+			band->fragments = Vec::create();
+			band->fragments->push(fragment);
+			bands->push(band);
 		}
 	}
 
-	sp_vec_sort(bands, band_by_y0, NULL);
+	bands->sort(band_by_y0, NULL);
 
 	return bands;
 }
@@ -864,7 +854,7 @@ static struct sp_vec *bands_of(const struct sp_vec *fragments)
  * @return The median width per character; 4.0 when nothing has a width.
  */
 
-static double character_width(const struct sp_vec *fragments)
+static double character_width(const Vec *fragments)
 {
 	double *widths = SP_NEW_N(double, fragments->len ? fragments->len : 1);
 	size_t n = 0;
@@ -889,12 +879,12 @@ static double character_width(const struct sp_vec *fragments)
  *
  * @param bands     Bands of one page, top to bottom.
  * @param excluded  Texts the canonical pass read as something other than a row.
- * @return The regions, each a struct sp_vec * of struct band *.
+ * @return The regions, each a Vec * of struct band *.
  */
 
-static struct sp_vec *regions_of(const struct sp_vec *bands, const struct sp_set *excluded)
+static Vec *regions_of(const Vec *bands, const Set *excluded)
 {
-	struct sp_vec *runs = sp_vec_new(), *run = sp_vec_new(), *regions = sp_vec_new();
+	Vec *runs = Vec::create(), *run = Vec::create(), *regions = Vec::create();
 	double *gaps;
 	size_t ng = 0;
 	double gap_limit;
@@ -915,12 +905,12 @@ static struct sp_vec *regions_of(const struct sp_vec *bands, const struct sp_set
 	for (size_t i = 0; i < bands->len; i++) {
 		struct band *band = static_cast<struct band*>(bands->items[i]);
 
-		if (sp_set_has(excluded, band_text(band))) {
+		if (Set::has(excluded, band_text(band))) {
 			/* A heading or a caption ends the run rather than joining it. */
 
 			if (run->len) {
-				sp_vec_push(runs, run);
-				run = sp_vec_new();
+				runs->push(run);
+				run = Vec::create();
 			}
 
 			continue;
@@ -928,28 +918,28 @@ static struct sp_vec *regions_of(const struct sp_vec *bands, const struct sp_set
 
 		if (run->len &&
 		    (band->y0 - ((struct band *)run->items[run->len - 1])->y1) > gap_limit) {
-			sp_vec_push(runs, run);
-			run = sp_vec_new();
+			runs->push(run);
+			run = Vec::create();
 		}
 
-		sp_vec_push(run, band);
+		run->push(band);
 	}
 
 	if (run->len)
-		sp_vec_push(runs, run);
+		runs->push(run);
 
 	for (size_t i = 0; i < runs->len; i++) {
-		struct sp_vec *trimmed = sp_vec_copy(static_cast<const struct sp_vec*>(runs->items[i]));
+		Vec *trimmed = (static_cast<const Vec*>(runs->items[i]))->copy();
 		size_t wide = 0;
 
 		while (trimmed->len &&
 		       ((struct band *)trimmed->items[0])->fragments->len < MIN_FRAGMENTS_PER_ROW)
-			sp_vec_pop(trimmed, 0);
+			trimmed->pop(0);
 
 		while (trimmed->len &&
 		       ((struct band *)trimmed->items[trimmed->len - 1])->fragments->len <
 			       MIN_FRAGMENTS_PER_ROW)
-			sp_vec_pop(trimmed, -1);
+			trimmed->pop(-1);
 
 		for (size_t j = 0; j < trimmed->len; j++) {
 			const struct band *band = static_cast<const struct band*>(trimmed->items[j]);
@@ -959,7 +949,7 @@ static struct sp_vec *regions_of(const struct sp_vec *bands, const struct sp_set
 		}
 
 		if (wide >= MIN_ROWS)
-			sp_vec_push(regions, trimmed);
+			regions->push(trimmed);
 	}
 
 	return regions;
@@ -974,7 +964,7 @@ static struct sp_vec *regions_of(const struct sp_vec *bands, const struct sp_set
  * @return The median edge of each cluster, left to right.
  */
 
-static double *columns_of(const struct sp_vec *region, double tolerance, size_t *n)
+static double *columns_of(const Vec *region, double tolerance, size_t *n)
 {
 	size_t count = 0, k = 0, nc = 0, start = 0;
 	double *edges, *centres;
@@ -1017,7 +1007,7 @@ static double *columns_of(const struct sp_vec *region, double tolerance, size_t 
  * @param tolerance  Column tolerance; unused by the assignment itself.
  */
 
-static void assign_columns(const struct sp_vec *region, const double *centres, size_t nc,
+static void assign_columns(const Vec *region, const double *centres, size_t nc,
 			   double tolerance)
 {
 	for (size_t i = 0; i < region->len; i++) {
@@ -1054,7 +1044,7 @@ static void assign_columns(const struct sp_vec *region, const double *centres, s
  * @return The number of columns covered, at least 1.
  */
 
-static int64_t span_of(const struct sp_vec *members, const double *centres, size_t nc,
+static int64_t span_of(const Vec *members, const double *centres, size_t nc,
 		       double tolerance, bool *aligned)
 {
 	double x0 = INFINITY, x1 = -INFINITY;
@@ -1090,7 +1080,7 @@ static int64_t span_of(const struct sp_vec *members, const double *centres, size
 
 struct grouped_row {
 	struct band *band;
-	struct sp_vec *wrapped;	/**< struct band * */
+	Vec *wrapped;	/**< struct band * */
 };
 
 /**
@@ -1103,9 +1093,9 @@ struct grouped_row {
  * @return The rows (struct grouped_row *).
  */
 
-static struct sp_vec *merge_wrapped(const struct sp_vec *region)
+static Vec *merge_wrapped(const Vec *region)
 {
-	struct sp_vec *rows = sp_vec_new();
+	Vec *rows = Vec::create();
 	double *pitches = SP_NEW_N(double, region->len ? region->len : 1);
 	size_t np = 0;
 	double typical;
@@ -1134,15 +1124,15 @@ static struct sp_vec *merge_wrapped(const struct sp_vec *region)
 			double gap = band->y0 - last->band->y1;
 
 			if (gap <= typical) {
-				sp_vec_push(last->wrapped, band);
+				last->wrapped->push(band);
 				continue;
 			}
 		}
 
 		row = SP_NEW(struct grouped_row);
 		row->band = band;
-		row->wrapped = sp_vec_new();
-		sp_vec_push(rows, row);
+		row->wrapped = Vec::create();
+		rows->push(row);
 	}
 
 	return rows;
@@ -1157,7 +1147,7 @@ static struct sp_vec *merge_wrapped(const struct sp_vec *region)
 
 static bool is_integer(const char *value)
 {
-	return !sp_empty(value) && sp_re_match_p(INTEGER, 0, value);
+	return !sp_empty(value) && Re::match_p(INTEGER, 0, value);
 }
 
 /**
@@ -1180,14 +1170,14 @@ static int64_t int_of(const char *value)
  * @brief Judges whether the first row of a grid reads as its header.
  *
  * @param cells  Texts of the first row.
- * @param grid   The whole grid (struct sp_strv * per row); rows after the
+ * @param grid   The whole grid (Strv * per row); rows after the
  *               first are the ones below.
  * @return TRUE when every populated cell is a label and the rows below exist;
  *         UNKNOWN otherwise.
  */
 
-static enum header_candidate looks_like_header(const struct sp_strv *cells,
-					       const struct sp_vec *grid)
+static enum header_candidate looks_like_header(const Strv *cells,
+					       const Vec *grid)
 {
 	size_t text = 0, labelled = 0, numeric_below = 0;
 
@@ -1207,7 +1197,7 @@ static enum header_candidate looks_like_header(const struct sp_strv *cells,
 		return HEADER_CANDIDATE_UNKNOWN;
 
 	for (size_t r = 1; r < grid->len; r++) {
-		const struct sp_strv *row = static_cast<const struct sp_strv*>(grid->items[r]);
+		const Strv *row = static_cast<const Strv*>(grid->items[r]);
 
 		for (size_t i = 0; i < row->len; i++) {
 			if (is_integer(row->items[i]))
@@ -1227,22 +1217,22 @@ static enum header_candidate looks_like_header(const struct sp_strv *cells,
  * Only rows that populate the first column count: the wrapped continuation of
  * a list item leaves it empty and should not dilute the evidence.
  *
- * @param grid  Grid (struct sp_strv * per row).
+ * @param grid  Grid (Strv * per row).
  * @return true when bullets make up enough of the first column.
  */
 
-static bool bullet_led(const struct sp_vec *grid)
+static bool bullet_led(const Vec *grid)
 {
 	size_t first = 0, bullets = 0;
 
 	for (size_t r = 0; r < grid->len; r++) {
-		const struct sp_strv *line = static_cast<const struct sp_strv*>(grid->items[r]);
+		const Strv *line = static_cast<const Strv*>(grid->items[r]);
 
 		if (line->len == 0 || sp_empty(line->items[0]))
 			continue;
 
 		first++;
-		if (sp_re_match_p(BULLET, 0, line->items[0]))
+		if (Re::match_p(BULLET, 0, line->items[0]))
 			bullets++;
 	}
 
@@ -1264,12 +1254,12 @@ static bool bullet_led(const struct sp_vec *grid)
  * @return false when no run of enough consecutive labels exists.
  */
 
-static bool bit_label_run(const struct sp_strv *values, int64_t *start, int64_t *end)
+static bool bit_label_run(const Strv *values, int64_t *start, int64_t *end)
 {
 	bool have_best = false;
 	int64_t best0 = 0, best1 = 0, run_start = -1;
 	int64_t n = (int64_t)values->len;
-	struct sp_vec *numbers;
+	Vec *numbers;
 	int64_t step = 0;
 
 	for (int64_t index = 0; index < n; index++) {
@@ -1314,10 +1304,10 @@ static bool bit_label_run(const struct sp_strv *values, int64_t *start, int64_t 
 	if (!have_best)
 		return false;
 
-	numbers = sp_vec_new();
+	numbers = Vec::create();
 	for (int64_t index = best0; index < best1; index++) {
 		if (!sp_empty(values->items[index]))
-			sp_vec_push(numbers, (void *)values->items[index]);
+			numbers->push((void *)values->items[index]);
 	}
 
 	if (numbers->len < MIN_BIT_LABELS)
@@ -1362,13 +1352,13 @@ static char *identifier(const char *prefix, sp_val *parts)
  * @return The set, with three empty lists.
  */
 
-struct standard_structure_set *standard_structure_set_new(void)
+StandardStructureSet *StandardStructureSet::create()
 {
-	struct standard_structure_set *self = SP_NEW(struct standard_structure_set);
+	StandardStructureSet *self = SP_NEW(StandardStructureSet);
 
-	self->tables = sp_vec_new();
-	self->bitfields = sp_vec_new();
-	self->continuations = sp_vec_new();
+	self->tables = Vec::create();
+	self->bitfields = Vec::create();
+	self->continuations = Vec::create();
 
 	return self;
 }
@@ -1376,24 +1366,23 @@ struct standard_structure_set *standard_structure_set_new(void)
 /**
  * @brief Serializes a structure set.
  *
- * @param self  Set to serialize.
  * @return A dict: tables, bitfields, continuations.
  */
 
-sp_val *standard_structure_set_to_val(const struct standard_structure_set *self)
+sp_val *StandardStructureSet::to_val() const
 {
 	sp_val *tables = spv_list(), *bitfields = spv_list(), *continuations = spv_list();
 
-	for (size_t i = 0; i < self->tables->len; i++)
-		spv_append(tables, standard_table_candidate_to_val(static_cast<const struct standard_table_candidate*>(self->tables->items[i])));
+	for (size_t i = 0; i < this->tables->len; i++)
+		spv_append(tables, (static_cast<const StandardTableCandidate*>(this->tables->items[i]))->to_val());
 
-	for (size_t i = 0; i < self->bitfields->len; i++)
+	for (size_t i = 0; i < this->bitfields->len; i++)
 		spv_append(bitfields,
-			   standard_bitfield_candidate_to_val(static_cast<const struct standard_bitfield_candidate*>(self->bitfields->items[i])));
+			   (static_cast<const StandardBitfieldCandidate*>(this->bitfields->items[i]))->to_val());
 
-	for (size_t i = 0; i < self->continuations->len; i++)
+	for (size_t i = 0; i < this->continuations->len; i++)
 		spv_append(continuations,
-			   standard_table_continuation_to_val(static_cast<const struct standard_table_continuation*>(self->continuations->items[i])));
+			   (static_cast<const StandardTableContinuation*>(this->continuations->items[i]))->to_val());
 
 	return spv_dict_of("tables", tables, "bitfields", bitfields,
 			   "continuations", continuations, NULL);
@@ -1402,22 +1391,22 @@ sp_val *standard_structure_set_to_val(const struct standard_structure_set *self)
 /**
  * @brief Indexes the canonical units by page, for provenance lookups.
  *
- * @param units  Units (struct standard_document_unit *).
- * @return Map of page number text to a struct sp_vec * of struct entry *.
+ * @param units  Units (StandardDocumentUnit *).
+ * @return Map of page number text to a Vec * of struct entry *.
  */
 
-static struct sp_map *page_sources(const struct sp_vec *units)
+static Map *page_sources(const Vec *units)
 {
-	struct sp_map *index = sp_map_new();
+	Map *index = Map::create();
 
 	for (size_t i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 		struct entry *entry = SP_NEW(struct entry);
 
 		entry->source_id = unit->source_id;
 		entry->text = normalize(unit->text);
 		entry->kind = standard_content_type_str(unit->content_type);
-		sp_vec_push(static_cast<struct sp_vec*>(sp_map_setdefault(index, sp_int_str(unit->page), sp_vec_new())), entry);
+		(static_cast<Vec*>(index->setdefault(sp_int_str(unit->page), Vec::create())))->push(entry);
 	}
 
 	return index;
@@ -1431,17 +1420,17 @@ static struct sp_map *page_sources(const struct sp_vec *units)
  * looks exactly like a two-column row. The canonical extractor has already
  * decided what those lines are, so the geometry pass defers to it.
  *
- * @param units  Units (struct standard_document_unit *).
+ * @param units  Units (StandardDocumentUnit *).
  * @param page   Page to collect for.
  * @return The normalized texts.
  */
 
-static struct sp_set *not_table_rows(const struct sp_vec *units, int64_t page)
+static Set *not_table_rows(const Vec *units, int64_t page)
 {
-	struct sp_set *excluded = sp_set_new();
+	Set *excluded = Set::create();
 
 	for (size_t i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (unit->page != page)
 			continue;
@@ -1451,7 +1440,7 @@ static struct sp_set *not_table_rows(const struct sp_vec *units, int64_t page)
 		    unit->layout_kind == STANDARD_LAYOUT_KIND_TOC_ENTRY ||
 		    unit->content_type == STANDARD_CONTENT_TYPE_TABLE ||
 		    unit->content_type == STANDARD_CONTENT_TYPE_FIGURE)
-			sp_set_add(excluded, normalize(unit->text));
+			Set::add(excluded, normalize(unit->text));
 	}
 
 	return excluded;
@@ -1465,11 +1454,11 @@ static struct sp_set *not_table_rows(const struct sp_vec *units, int64_t page)
  * @return Their source ids, each once, in page order.
  */
 
-static struct sp_strv *sources_for(const char *text, const struct sp_vec *entries)
+static Strv *sources_for(const char *text, const Vec *entries)
 {
 	char *probe = normalize(text);
 	size_t probe_len = sp_cplen(probe);
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 
 	if (sp_empty(probe))
 		return found;
@@ -1480,10 +1469,10 @@ static struct sp_strv *sources_for(const char *text, const struct sp_vec *entrie
 		if (sp_streq(probe, entry->text) ||
 		    (probe_len >= 4 && sp_contains(entry->text, probe)) ||
 		    (sp_cplen(entry->text) >= 4 && sp_contains(probe, entry->text)))
-			sp_strv_push(found, entry->source_id);
+			found->push(entry->source_id);
 	}
 
-	return sp_strv_unique(found);
+	return Strv::unique(found);
 }
 
 /**
@@ -1497,12 +1486,12 @@ static struct sp_strv *sources_for(const char *text, const struct sp_vec *entrie
  * @return The caption's source id alone, or an empty list.
  */
 
-static struct sp_strv *caption_for(const struct sp_vec *region, const struct sp_vec *bands,
-				   const struct sp_vec *entries, double page_height,
+static Strv *caption_for(const Vec *region, const Vec *bands,
+				   const Vec *entries, double page_height,
 				   const char *kind)
 {
-	struct sp_map *captions = sp_map_new();
-	struct sp_strv *out = sp_strv_new();
+	Map *captions = Map::create();
+	Strv *out = Strv::create();
 	double top, limit, best_y = 0;
 	const char *best = NULL;
 
@@ -1510,10 +1499,10 @@ static struct sp_strv *caption_for(const struct sp_vec *region, const struct sp_
 		const struct entry *entry = static_cast<const struct entry*>(entries->items[i]);
 
 		if (sp_streq(entry->kind, kind))
-			sp_map_set(captions, entry->text, (void *)entry->source_id);
+			captions->set(entry->text, (void *)entry->source_id);
 	}
 
-	if (sp_map_len(captions) == 0)
+	if (Map::get_len(captions) == 0)
 		return out;
 
 	top = ((struct band *)region->items[0])->y0;
@@ -1526,7 +1515,7 @@ static struct sp_strv *caption_for(const struct sp_vec *region, const struct sp_
 		if (band->y1 > top || (top - band->y1) > limit)
 			continue;
 
-		source_id = static_cast<const char*>(sp_map_get(captions, band_text(band)));
+		source_id = static_cast<const char*>(captions->get(band_text(band)));
 		if (source_id && (!best || band->y1 > best_y)) {
 			best_y = band->y1;
 			best = source_id;
@@ -1534,7 +1523,7 @@ static struct sp_strv *caption_for(const struct sp_vec *region, const struct sp_
 	}
 
 	if (best)
-		sp_strv_push(out, best);
+		out->push(best);
 
 	return out;
 }
@@ -1562,11 +1551,11 @@ static int key_by_number(const void *a, const void *b, void *ctx)
  * @return The copy.
  */
 
-static struct standard_structure_standard_table_cell *copy_cell(
-	const struct standard_structure_standard_table_cell *cell)
+static StandardStructureStandardTableCell *copy_cell(
+	const StandardStructureStandardTableCell *cell)
 {
-	struct standard_structure_standard_table_cell *copy =
-		SP_NEW(struct standard_structure_standard_table_cell);
+	StandardStructureStandardTableCell *copy =
+		SP_NEW(StandardStructureStandardTableCell);
 
 	*copy = *cell;
 
@@ -1591,8 +1580,8 @@ static sp_val *rounded2(const double box[4])
 struct build_context {
 	int64_t page;
 	const sp_val *page_size;	/**< list of four numbers */
-	const struct sp_vec *bands;	/**< every band of the page */
-	const struct sp_vec *entries;	/**< units of the page */
+	const Vec *bands;	/**< every band of the page */
+	const Vec *entries;	/**< units of the page */
 	const char *standard_id;
 	const char *revision;
 	const char *corpus_fingerprint;
@@ -1607,15 +1596,15 @@ struct build_context {
  * @return The candidate, or NULL when the region has too few columns or rows.
  */
 
-static struct standard_table_candidate *build_table(const struct sp_vec *region,
+static StandardTableCandidate *build_table(const Vec *region,
 						    const struct build_context *ctx)
 {
-	struct sp_vec *fragments = sp_vec_new(), *grouped, *rows = sp_vec_new(), *grid;
-	struct sp_strv *warnings = sp_strv_new(), *evidence = sp_strv_new();
-	struct sp_strv *supporting = sp_strv_new(), *figure_caption, *table_caption;
-	struct sp_strv *region_sources;
-	struct standard_table_candidate *table;
-	struct standard_table_row *first_row;
+	Vec *fragments = Vec::create(), *grouped, *rows = Vec::create(), *grid;
+	Strv *warnings = Strv::create(), *evidence = Strv::create();
+	Strv *supporting = Strv::create(), *figure_caption, *table_caption;
+	Strv *region_sources;
+	StandardTableCandidate *table;
+	StandardTableRow *first_row;
 	enum header_candidate header;
 	double tolerance, *centres, box[4];
 	size_t nc;
@@ -1624,7 +1613,7 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 	double page_height = spv_as_float(spv_at(ctx->page_size, 3), 0.0);
 
 	for (size_t i = 0; i < region->len; i++)
-		sp_vec_extend(fragments, ((struct band *)region->items[i])->fragments);
+		fragments->extend(((struct band *)region->items[i])->fragments);
 
 	tolerance = fmax(character_width(fragments) * 2.0, 3.0);
 	centres = columns_of(region, tolerance, &nc);
@@ -1634,25 +1623,25 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 	assign_columns(region, centres, nc, tolerance);
 	grouped = merge_wrapped(region);
 
-	sp_strv_push(evidence, sp_fmt("columns inferred from %zu fragments", fragments->len));
-	sp_strv_push(evidence, sp_fmt("column tolerance %.1fpt", tolerance));
+	evidence->push(sp_fmt("columns inferred from %zu fragments", fragments->len));
+	evidence->push(sp_fmt("column tolerance %.1fpt", tolerance));
 
 	for (size_t row_index = 0; row_index < grouped->len; row_index++) {
 		struct grouped_row *group = static_cast<struct grouped_row*>(grouped->items[row_index]);
-		struct sp_map *cells = sp_map_new();	/* column index -> struct sp_vec * */
-		struct sp_vec *all = sp_vec_new(), *row_cells = sp_vec_new();
-		struct sp_strv *row_sources, *row_warnings = sp_strv_new(), *parts, *inherited;
-		struct sp_strv *keys;
-		struct sp_set *columns_seen = sp_set_new();
-		struct standard_table_row *row;
-		struct sp_vec *groups;
+		Map *cells = Map::create();	/* column index -> Vec * */
+		Vec *all = Vec::create(), *row_cells = Vec::create();
+		Strv *row_sources, *row_warnings = Strv::create(), *parts, *inherited;
+		Strv *keys;
+		Set *columns_seen = Set::create();
+		StandardTableRow *row;
+		Vec *groups;
 		char *row_text;
 
 		for (size_t j = 0; j < group->band->fragments->len; j++) {
 			struct fragment *f = static_cast<struct fragment*>(group->band->fragments->items[j]);
 
-			sp_vec_push(static_cast<struct sp_vec*>(sp_map_setdefault(cells, sp_int_str(f->column_index),
-						      sp_vec_new())), f);
+			(static_cast<Vec*>(cells->setdefault(sp_int_str(f->column_index),
+						      Vec::create())))->push(f);
 		}
 
 		for (size_t w = 0; w < group->wrapped->len; w++) {
@@ -1661,8 +1650,8 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 			for (size_t j = 0; j < extra->fragments->len; j++) {
 				struct fragment *f = static_cast<struct fragment*>(extra->fragments->items[j]);
 
-				sp_vec_push(static_cast<struct sp_vec*>(sp_map_setdefault(cells, sp_int_str(f->column_index),
-							      sp_vec_new())), f);
+				(static_cast<Vec*>(cells->setdefault(sp_int_str(f->column_index),
+							      Vec::create())))->push(f);
 			}
 		}
 
@@ -1672,43 +1661,43 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 		 * its own.
 		 */
 
-		groups = sp_map_values(cells);
+		groups = Map::values(cells);
 		for (size_t j = 0; j < groups->len; j++)
-			sp_vec_extend(all, static_cast<const struct sp_vec*>(groups->items[j]));
-		sp_vec_sort(all, by_y0_x0, NULL);
-		parts = sp_strv_new();
+			all->extend(static_cast<const Vec*>(groups->items[j]));
+		all->sort(by_y0_x0, NULL);
+		parts = Strv::create();
 		for (size_t j = 0; j < all->len; j++)
-			sp_strv_push(parts, ((struct fragment *)all->items[j])->text);
+			parts->push(((struct fragment *)all->items[j])->text);
 		row_text = normalize(sp_join(" ", parts));
 		row_sources = sources_for(row_text, ctx->entries);
 
-		keys = sp_map_keys(cells);
+		keys = Map::keys(cells);
 		{
-			struct sp_vec *ordered = sp_vec_new();
+			Vec *ordered = Vec::create();
 
 			for (size_t j = 0; j < keys->len; j++)
-				sp_vec_push(ordered, (void *)keys->items[j]);
-			sp_vec_sort(ordered, key_by_number, NULL);
+				ordered->push((void *)keys->items[j]);
+			ordered->sort(key_by_number, NULL);
 			for (size_t j = 0; j < ordered->len; j++)
 				keys->items[j] = static_cast<const char*>(ordered->items[j]);
 		}
 
 		for (size_t k = 0; k < keys->len; k++) {
-			struct sp_vec *members = static_cast<struct sp_vec*>(sp_map_get(cells, keys->items[k]));
+			Vec *members = static_cast<Vec*>(cells->get(keys->items[k]));
 			int64_t column_index = sp_to_int(keys->items[k]);
-			struct standard_structure_standard_table_cell *cell;
-			struct sp_strv *texts = sp_strv_new(), *direct;
+			StandardStructureStandardTableCell *cell;
+			Strv *texts = Strv::create(), *direct;
 			double cbox[4] = { INFINITY, INFINITY, -INFINITY, -INFINITY };
 			const struct fragment *head;
 			bool aligned, multi = false;
 			int64_t span;
 			char *text;
 
-			sp_vec_sort(members, by_y0_x0, NULL);
+			members->sort(by_y0_x0, NULL);
 			for (size_t j = 0; j < members->len; j++) {
 				const struct fragment *m = static_cast<const struct fragment*>(members->items[j]);
 
-				sp_strv_push(texts, m->text);
+				texts->push(m->text);
 				cbox[0] = fmin(cbox[0], m->x0);
 				cbox[1] = fmin(cbox[1], m->y0);
 				cbox[2] = fmax(cbox[2], m->x1);
@@ -1717,10 +1706,10 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 
 			text = normalize(sp_join(" ", texts));
 			span = span_of(members, centres, nc, tolerance, &aligned);
-			cell = standard_structure_standard_table_cell_new();
+			cell = StandardStructureStandardTableCell::create();
 
 			if (span > 1 && !aligned)
-				sp_strv_push(cell->warnings, "ambiguous_cell_span");
+				cell->warnings->push("ambiguous_cell_span");
 
 			head = static_cast<const struct fragment*>(members->items[0]);
 			for (size_t j = 0; j < members->len; j++) {
@@ -1729,7 +1718,7 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 			}
 
 			if (members->len > 1 && multi)
-				sp_strv_push(cell->warnings, "multi_line_cell");
+				cell->warnings->push("multi_line_cell");
 
 			direct = sources_for(text, ctx->entries);
 			cell->cell_id = identifier(
@@ -1751,34 +1740,34 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 			cell->provenance = direct->len ? PROVENANCE_QUALITY_DIRECT_TEXT_MATCH
 						       : PROVENANCE_QUALITY_UNRESOLVED;
 			cell->semantic = !sp_empty(sp_strip(text)) &&
-					 !sp_re_match_p(PUNCTUATION_ONLY, 0, text);
-			sp_vec_push(row_cells, cell);
-			sp_strv_extend(supporting, direct);
+					 !Re::match_p(PUNCTUATION_ONLY, 0, text);
+			row_cells->push(cell);
+			supporting->extend(direct);
 		}
 
 		for (size_t j = 0; j < row_cells->len; j++) {
-			const struct standard_structure_standard_table_cell *cell =
-				static_cast<const struct standard_structure_standard_table_cell*>(row_cells->items[j]);
+			const StandardStructureStandardTableCell *cell =
+				static_cast<const StandardStructureStandardTableCell*>(row_cells->items[j]);
 
-			sp_set_add(columns_seen, sp_int_str(cell->column_index));
+			Set::add(columns_seen, sp_int_str(cell->column_index));
 		}
 
-		if (sp_set_len(columns_seen) != row_cells->len)
-			sp_strv_push(row_warnings, "overlapping_cells");
+		if (Set::len(columns_seen) != row_cells->len)
+			row_warnings->push("overlapping_cells");
 
-		inherited = sp_strv_copy(row_sources);
+		inherited = row_sources->copy();
 		for (size_t j = 0; j < row_cells->len; j++) {
-			const struct standard_structure_standard_table_cell *cell =
-				static_cast<const struct standard_structure_standard_table_cell*>(row_cells->items[j]);
+			const StandardStructureStandardTableCell *cell =
+				static_cast<const StandardStructureStandardTableCell*>(row_cells->items[j]);
 
-			sp_strv_extend(inherited, cell->source_ids);
+			inherited->extend(cell->source_ids);
 		}
-		inherited = sp_strv_unique(inherited);
+		inherited = Strv::unique(inherited);
 
 		if (inherited->len) {
 			for (size_t j = 0; j < row_cells->len; j++) {
-				struct standard_structure_standard_table_cell *cell =
-					static_cast<struct standard_structure_standard_table_cell*>(row_cells->items[j]);
+				StandardStructureStandardTableCell *cell =
+					static_cast<StandardStructureStandardTableCell*>(row_cells->items[j]);
 
 				if (cell->source_ids->len)
 					continue;
@@ -1789,11 +1778,11 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 				row_cells->items[j] = cell;
 			}
 		} else {
-			sp_strv_push(row_warnings, "source_mapping_partial");
+			row_warnings->push("source_mapping_partial");
 		}
 
-		sp_strv_extend(supporting, inherited);
-		row = standard_table_row_new();
+		supporting->extend(inherited);
+		row = StandardTableRow::create();
 		row->row_index = (int64_t)row_index;
 		row->page = ctx->page;
 		row->bbox[0] = INFINITY;
@@ -1801,74 +1790,74 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 		row->bbox[2] = -INFINITY;
 		row->bbox[3] = group->band->y1;
 		for (size_t j = 0; j < row_cells->len; j++) {
-			const struct standard_structure_standard_table_cell *c =
-				static_cast<const struct standard_structure_standard_table_cell*>(row_cells->items[j]);
+			const StandardStructureStandardTableCell *c =
+				static_cast<const StandardStructureStandardTableCell*>(row_cells->items[j]);
 
 			row->bbox[0] = fmin(row->bbox[0], c->bbox[0]);
 			row->bbox[2] = fmax(row->bbox[2], c->bbox[2]);
 			row->bbox[3] = fmax(row->bbox[3], c->bbox[3]);
 		}
 		row->cells = row_cells;
-		sp_strv_push(row->evidence, sp_fmt("%zu cells", row_cells->len));
+		row->evidence->push(sp_fmt("%zu cells", row_cells->len));
 		row->warnings = row_warnings;
-		sp_vec_push(rows, row);
+		rows->push(row);
 	}
 
 	if (rows->len < MIN_ROWS)
 		return NULL;
 
-	grid = sp_vec_new();
+	grid = Vec::create();
 	for (size_t r = 0; r < rows->len; r++) {
-		struct sp_strv *line = sp_strv_new();
+		Strv *line = Strv::create();
 
 		for (size_t c = 0; c < nc; c++)
-			sp_strv_push(line, "");
-		sp_vec_push(grid, line);
+			line->push("");
+		grid->push(line);
 	}
 
 	for (size_t r = 0; r < rows->len; r++) {
-		const struct standard_table_row *row = static_cast<const struct standard_table_row*>(rows->items[r]);
+		const StandardTableRow *row = static_cast<const StandardTableRow*>(rows->items[r]);
 
 		for (size_t j = 0; j < row->cells->len; j++) {
-			const struct standard_structure_standard_table_cell *cell =
-				static_cast<const struct standard_structure_standard_table_cell*>(row->cells->items[j]);
-			struct sp_strv *line = static_cast<struct sp_strv*>(grid->items[row->row_index]);
+			const StandardStructureStandardTableCell *cell =
+				static_cast<const StandardStructureStandardTableCell*>(row->cells->items[j]);
+			Strv *line = static_cast<Strv*>(grid->items[row->row_index]);
 
 			if (0 <= cell->column_index && cell->column_index < (int64_t)nc)
 				line->items[cell->column_index] = cell->text;
 		}
 	}
 
-	header = looks_like_header(static_cast<const struct sp_strv*>(grid->items[0]), grid);
-	first_row = SP_NEW(struct standard_table_row);
-	*first_row = *(struct standard_table_row *)rows->items[0];
+	header = looks_like_header(static_cast<const Strv*>(grid->items[0]), grid);
+	first_row = SP_NEW(StandardTableRow);
+	*first_row = *(StandardTableRow *)rows->items[0];
 	first_row->header_candidate = header;
-	first_row->evidence = sp_strv_copy(first_row->evidence);
-	sp_strv_push(first_row->evidence, "first row of the region");
+	first_row->evidence = first_row->evidence->copy();
+	first_row->evidence->push("first row of the region");
 	rows->items[0] = first_row;
 
 	if (header != HEADER_CANDIDATE_TRUE)
-		sp_strv_push(warnings, "missing_header");
+		warnings->push("missing_header");
 
 	if (bullet_led(grid))
-		sp_strv_push(warnings, "list_not_table");
+		warnings->push("list_not_table");
 
 	figure_caption = caption_for(region, ctx->bands, ctx->entries, page_height, "FIGURE");
 	table_caption = caption_for(region, ctx->bands, ctx->entries, page_height, "TABLE");
 
 	if (figure_caption->len && !table_caption->len)
-		sp_strv_push(warnings, "figure_region");
+		warnings->push("figure_region");
 
 	for (size_t c = 0; c < nc; c++) {
 		size_t filled = 0;
 
 		for (size_t r = 0; r < grid->len; r++) {
-			if (!sp_empty(((struct sp_strv *)grid->items[r])->items[c]))
+			if (!sp_empty(((Strv *)grid->items[r])->items[c]))
 				filled++;
 		}
 
 		if ((double)filled / (double)grid->len < 0.34) {
-			sp_strv_push(warnings, "unstable_columns");
+			warnings->push("unstable_columns");
 			break;
 		}
 	}
@@ -1885,42 +1874,42 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 		}
 
 		if (pstdev(pitches, np) > fmax(median(pitches, np), 1.0))
-			sp_strv_push(warnings, "irregular_rows");
+			warnings->push("irregular_rows");
 	}
 
 	any = false;
 	for (size_t r = 0; r < rows->len && !any; r++) {
-		const struct standard_table_row *row = static_cast<const struct standard_table_row*>(rows->items[r]);
+		const StandardTableRow *row = static_cast<const StandardTableRow*>(rows->items[r]);
 
 		for (size_t j = 0; j < row->cells->len; j++) {
-			const struct standard_structure_standard_table_cell *cell =
-				static_cast<const struct standard_structure_standard_table_cell*>(row->cells->items[j]);
+			const StandardStructureStandardTableCell *cell =
+				static_cast<const StandardStructureStandardTableCell*>(row->cells->items[j]);
 
-			if (sp_strv_contains(cell->warnings, "ambiguous_cell_span"))
+			if (cell->warnings->contains("ambiguous_cell_span"))
 				any = true;
 		}
 	}
 
 	if (any)
-		sp_strv_push(warnings, "ambiguous_cell_span");
+		warnings->push("ambiguous_cell_span");
 
 	any = false;
 	for (size_t r = 0; r < rows->len; r++) {
-		if (sp_strv_contains(((struct standard_table_row *)rows->items[r])->warnings,
+		if ((((StandardTableRow *)rows->items[r])->warnings)->contains(
 				     "overlapping_cells"))
 			any = true;
 	}
 
 	if (any)
-		sp_strv_push(warnings, "overlapping_cells");
+		warnings->push("overlapping_cells");
 
 	any = false;
 	for (size_t r = 0; r < rows->len; r++) {
-		const struct standard_table_row *row = static_cast<const struct standard_table_row*>(rows->items[r]);
+		const StandardTableRow *row = static_cast<const StandardTableRow*>(rows->items[r]);
 
 		for (size_t j = 0; j < row->cells->len; j++) {
-			const struct standard_structure_standard_table_cell *cell =
-				static_cast<const struct standard_structure_standard_table_cell*>(row->cells->items[j]);
+			const StandardStructureStandardTableCell *cell =
+				static_cast<const StandardStructureStandardTableCell*>(row->cells->items[j]);
 
 			if (cell->semantic && !cell->source_ids->len)
 				any = true;
@@ -1928,12 +1917,12 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 	}
 
 	if (any)
-		sp_strv_push(warnings, "source_mapping_partial");
+		warnings->push("source_mapping_partial");
 
 	box[0] = box[1] = INFINITY;
 	box[2] = box[3] = -INFINITY;
 	for (size_t r = 0; r < rows->len; r++) {
-		const struct standard_table_row *row = static_cast<const struct standard_table_row*>(rows->items[r]);
+		const StandardTableRow *row = static_cast<const StandardTableRow*>(rows->items[r]);
 
 		box[0] = fmin(box[0], row->bbox[0]);
 		box[1] = fmin(box[1], row->bbox[1]);
@@ -1951,29 +1940,29 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 		  (header == HEADER_CANDIDATE_TRUE && rows->len >= MIN_AUTO_ROWS);
 
 	if (!warnings->len && !vouched)
-		sp_strv_push(evidence, "no caption, and too few rows to accept on shape alone");
+		evidence->push("no caption, and too few rows to accept on shape alone");
 
 	grid_val = spv_list();
 	for (size_t r = 0; r < grid->len; r++)
-		spv_append(grid_val, spv_from_strv(static_cast<const struct sp_strv*>(grid->items[r])));
+		spv_append(grid_val, spv_from_strv(static_cast<const Strv*>(grid->items[r])));
 
-	table = standard_table_candidate_new();
+	table = StandardTableCandidate::create();
 	table->table_id = identifier(
 		"tbl", spv_list_of(7, spv_str(ctx->standard_id), spv_str(ctx->revision),
 				   spv_str(ctx->corpus_fingerprint),
 				   spv_str(ctx->layout_fingerprint), spv_int(ctx->page),
 				   rounded2(box), grid_val));
-	region_sources = sp_strv_unique(supporting);
+	region_sources = Strv::unique(supporting);
 
 	if (0 < region_sources->len && region_sources->len <= MAX_REGION_SOURCES) {
 		for (size_t r = 0; r < rows->len; r++) {
-			struct standard_table_row *row = SP_NEW(struct standard_table_row);
+			StandardTableRow *row = SP_NEW(StandardTableRow);
 
-			*row = *(struct standard_table_row *)rows->items[r];
-			row->cells = sp_vec_copy(row->cells);
+			*row = *(StandardTableRow *)rows->items[r];
+			row->cells = row->cells->copy();
 			for (size_t j = 0; j < row->cells->len; j++) {
-				struct standard_structure_standard_table_cell *cell =
-					static_cast<struct standard_structure_standard_table_cell*>(row->cells->items[j]);
+				StandardStructureStandardTableCell *cell =
+					static_cast<StandardStructureStandardTableCell*>(row->cells->items[j]);
 
 				if (cell->source_ids->len || !cell->semantic)
 					continue;
@@ -2003,7 +1992,7 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
 	table->caption_source_ids = table_caption;
 	table->supporting_source_ids = region_sources;
 	table->evidence = evidence;
-	table->warnings = sp_strv_unique(warnings);
+	table->warnings = Strv::unique(warnings);
 	table->geometry_status = (!warnings->len && vouched) ? GEOMETRY_STATUS_AUTO_GEOMETRY_OK
 							      : GEOMETRY_STATUS_NEEDS_REVIEW;
 
@@ -2018,34 +2007,34 @@ static struct standard_table_candidate *build_table(const struct sp_vec *region,
  * @return The median left edge of each column, in column order.
  */
 
-static double *column_positions(const struct standard_table_candidate *table, size_t *n)
+static double *column_positions(const StandardTableCandidate *table, size_t *n)
 {
-	struct sp_map *columns = sp_map_new();	/* column index -> left edges (double *) */
-	struct sp_strv *keys;
-	struct sp_vec *ordered = sp_vec_new();
+	Map *columns = Map::create();	/* column index -> left edges (double *) */
+	Strv *keys;
+	Vec *ordered = Vec::create();
 	double *out;
 
 	for (size_t r = 0; r < table->rows->len; r++) {
-		const struct standard_table_row *row = static_cast<const struct standard_table_row*>(table->rows->items[r]);
+		const StandardTableRow *row = static_cast<const StandardTableRow*>(table->rows->items[r]);
 
 		for (size_t j = 0; j < row->cells->len; j++) {
-			const struct standard_structure_standard_table_cell *cell =
-				static_cast<const struct standard_structure_standard_table_cell*>(row->cells->items[j]);
+			const StandardStructureStandardTableCell *cell =
+				static_cast<const StandardStructureStandardTableCell*>(row->cells->items[j]);
 
-			sp_vec_push(static_cast<struct sp_vec*>(sp_map_setdefault(columns, sp_int_str(cell->column_index),
-						      sp_vec_new())), (void *)&cell->bbox[0]);
+			(static_cast<Vec*>(columns->setdefault(sp_int_str(cell->column_index),
+						      Vec::create())))->push((void *)&cell->bbox[0]);
 		}
 	}
 
-	keys = sp_map_keys(columns);
+	keys = Map::keys(columns);
 	for (size_t i = 0; i < keys->len; i++)
-		sp_vec_push(ordered, (void *)keys->items[i]);
-	sp_vec_sort(ordered, key_by_number, NULL);
+		ordered->push((void *)keys->items[i]);
+	ordered->sort(key_by_number, NULL);
 
 	*n = ordered->len;
 	out = SP_NEW_N(double, ordered->len ? ordered->len : 1);
 	for (size_t i = 0; i < ordered->len; i++) {
-		struct sp_vec *edges = static_cast<struct sp_vec*>(sp_map_get(columns, static_cast<const char*>(ordered->items[i])));
+		Vec *edges = static_cast<Vec*>(columns->get(static_cast<const char*>(ordered->items[i])));
 		double *values = SP_NEW_N(double, edges->len);
 
 		for (size_t j = 0; j < edges->len; j++)
@@ -2093,28 +2082,28 @@ static sp_val *page_size(const sp_val *artifact, int64_t page)
 /**
  * @brief Proposes, never merges, the tables that continue on the next page.
  *
- * @param tables    Tables found (struct standard_table_candidate *).
+ * @param tables    Tables found (StandardTableCandidate *).
  * @param artifact  Layout artifact.
- * @return The continuation links (struct standard_table_continuation *); NULL
+ * @return The continuation links (StandardTableContinuation *); NULL
  *         with a pending error.
  * @exception StandardStructureError when a table's page is not in the artifact.
  */
 
-static struct sp_vec *continuations_of(const struct sp_vec *tables, const sp_val *artifact)
+static Vec *continuations_of(const Vec *tables, const sp_val *artifact)
 {
-	struct sp_map *by_page = sp_map_new();
-	struct sp_vec *found = sp_vec_new();
+	Map *by_page = Map::create();
+	Vec *found = Vec::create();
 
 	for (size_t i = 0; i < tables->len; i++) {
-		struct standard_table_candidate *table = static_cast<struct standard_table_candidate*>(tables->items[i]);
+		StandardTableCandidate *table = static_cast<StandardTableCandidate*>(tables->items[i]);
 
-		sp_vec_push(static_cast<struct sp_vec*>(sp_map_setdefault(by_page, sp_int_str(table->page_start), sp_vec_new())),
+		(static_cast<Vec*>(by_page->setdefault(sp_int_str(table->page_start), Vec::create())))->push(
 			    table);
 	}
 
 	for (size_t i = 0; i < tables->len; i++) {
-		const struct standard_table_candidate *table = static_cast<const struct standard_table_candidate*>(tables->items[i]);
-		struct sp_vec *next;
+		const StandardTableCandidate *table = static_cast<const StandardTableCandidate*>(tables->items[i]);
+		Vec *next;
 		sp_val *size = page_size(artifact, table->page_start);
 
 		if (!size)
@@ -2123,10 +2112,10 @@ static struct sp_vec *continuations_of(const struct sp_vec *tables, const sp_val
 		if (table->bbox[3] < spv_as_float(spv_at(size, 3), 0.0) * PAGE_BOTTOM_SHARE)
 			continue;
 
-		next = static_cast<struct sp_vec*>(sp_map_get(by_page, sp_int_str(table->page_end + 1)));
+		next = static_cast<Vec*>(by_page->get(sp_int_str(table->page_end + 1)));
 		for (size_t j = 0; next && j < next->len; j++) {
-			const struct standard_table_candidate *other = static_cast<const struct standard_table_candidate*>(next->items[j]);
-			struct standard_table_continuation *link;
+			const StandardTableCandidate *other = static_cast<const StandardTableCandidate*>(next->items[j]);
+			StandardTableContinuation *link;
 			sp_val *next_size = page_size(artifact, other->page_start), *own_size;
 			double *here, *there, tolerance, worst = 0;
 			size_t nh, nt, nd;
@@ -2156,37 +2145,37 @@ static struct sp_vec *continuations_of(const struct sp_vec *tables, const sp_val
 			if (nd == 0 || worst > tolerance)
 				continue;
 
-			link = standard_table_continuation_new();
+			link = StandardTableContinuation::create();
 			link->from_table_id = table->table_id;
 			link->to_table_id = other->table_id;
-			sp_strv_push(link->evidence, "table reaches the bottom of its page");
-			sp_strv_push(link->evidence,
+			link->evidence->push("table reaches the bottom of its page");
+			link->evidence->push(
 				     "next table begins at the top of the following page");
-			sp_strv_push(link->evidence,
+			link->evidence->push(
 				     sp_fmt("%zu column positions agree within %.1fpt", nd, worst));
 
 			{
-				const struct standard_table_row *a = static_cast<const struct standard_table_row*>(table->rows->items[0]);
-				const struct standard_table_row *b = static_cast<const struct standard_table_row*>(other->rows->items[0]);
+				const StandardTableRow *a = static_cast<const StandardTableRow*>(table->rows->items[0]);
+				const StandardTableRow *b = static_cast<const StandardTableRow*>(other->rows->items[0]);
 
 				repeated = a->cells->len == b->cells->len;
 				for (size_t k = 0; repeated && k < a->cells->len; k++) {
-					const struct standard_structure_standard_table_cell *x =
-						static_cast<const struct standard_structure_standard_table_cell*>(a->cells->items[k]);
-					const struct standard_structure_standard_table_cell *y =
-						static_cast<const struct standard_structure_standard_table_cell*>(b->cells->items[k]);
+					const StandardStructureStandardTableCell *x =
+						static_cast<const StandardStructureStandardTableCell*>(a->cells->items[k]);
+					const StandardStructureStandardTableCell *y =
+						static_cast<const StandardStructureStandardTableCell*>(b->cells->items[k]);
 
 					repeated = sp_streq(x->text, y->text);
 				}
 			}
 
 			if (repeated)
-				sp_strv_push(link->evidence,
+				link->evidence->push(
 					     "header row repeated on the continuation");
 			else
-				sp_strv_push(link->warnings, "continuation_uncertain");
+				link->warnings->push("continuation_uncertain");
 
-			sp_vec_push(found, link);
+			found->push(link);
 		}
 	}
 
@@ -2201,24 +2190,24 @@ static struct sp_vec *continuations_of(const struct sp_vec *tables, const sp_val
  * @return The candidate, or NULL when no row is a run of bit labels.
  */
 
-static struct standard_bitfield_candidate *bitfield_for(
-	const struct standard_table_candidate *table)
+static StandardBitfieldCandidate *bitfield_for(
+	const StandardTableCandidate *table)
 {
 	for (size_t r = 0; r < table->rows->len; r++) {
-		const struct standard_table_row *row = static_cast<const struct standard_table_row*>(table->rows->items[r]);
-		struct sp_strv *values = sp_strv_new();
+		const StandardTableRow *row = static_cast<const StandardTableRow*>(table->rows->items[r]);
+		Strv *values = Strv::create();
 		const double **boxes = SP_NEW_N(const double *, table->column_count + 1);
-		struct sp_vec *bit_labels = sp_vec_new(), *spans = sp_vec_new();
-		struct standard_bitfield_candidate *candidate;
-		const struct standard_bit_label *first, *last;
+		Vec *bit_labels = Vec::create(), *spans = Vec::create();
+		StandardBitfieldCandidate *candidate;
+		const StandardBitLabel *first, *last;
 		int64_t start, end;
 
 		for (int64_t c = 0; c < table->column_count; c++)
-			sp_strv_push(values, "");
+			values->push("");
 
 		for (size_t j = 0; j < row->cells->len; j++) {
-			const struct standard_structure_standard_table_cell *cell =
-				static_cast<const struct standard_structure_standard_table_cell*>(row->cells->items[j]);
+			const StandardStructureStandardTableCell *cell =
+				static_cast<const StandardStructureStandardTableCell*>(row->cells->items[j]);
 
 			if (0 <= cell->column_index && cell->column_index < table->column_count) {
 				values->items[cell->column_index] = cell->text;
@@ -2230,36 +2219,36 @@ static struct standard_bitfield_candidate *bitfield_for(
 			continue;
 
 		for (int64_t index = start; index < end; index++) {
-			struct standard_bit_label *label;
+			StandardBitLabel *label;
 
 			if (!is_integer(values->items[index]) || !boxes[index])
 				continue;
 
-			label = standard_bit_label_new();
+			label = StandardBitLabel::create();
 			label->value = int_of(values->items[index]);
 			label->column_index = index;
 			memcpy(label->bbox, boxes[index], sizeof(label->bbox));
-			sp_vec_push(bit_labels, label);
+			bit_labels->push(label);
 		}
 
 		if (bit_labels->len < MIN_BIT_LABELS)
 			continue;
 
 		for (size_t o = 0; o < table->rows->len; o++) {
-			const struct standard_table_row *other = static_cast<const struct standard_table_row*>(table->rows->items[o]);
+			const StandardTableRow *other = static_cast<const StandardTableRow*>(table->rows->items[o]);
 
 			if (other->row_index == row->row_index)
 				continue;
 
 			for (size_t j = 0; j < other->cells->len; j++) {
-				const struct standard_structure_standard_table_cell *cell =
-					static_cast<const struct standard_structure_standard_table_cell*>(other->cells->items[j]);
+				const StandardStructureStandardTableCell *cell =
+					static_cast<const StandardStructureStandardTableCell*>(other->cells->items[j]);
 				sp_val *covered = spv_list();
-				struct standard_bitfield_span *span;
+				StandardBitfieldSpan *span;
 
 				for (size_t k = 0; k < bit_labels->len; k++) {
-					const struct standard_bit_label *label =
-						static_cast<const struct standard_bit_label*>(bit_labels->items[k]);
+					const StandardBitLabel *label =
+						static_cast<const StandardBitLabel*>(bit_labels->items[k]);
 					double middle = (label->bbox[0] + label->bbox[2]) / 2;
 
 					if (cell->bbox[0] <= middle && middle <= cell->bbox[2])
@@ -2269,20 +2258,20 @@ static struct standard_bitfield_candidate *bitfield_for(
 				if (spv_len(covered) < 2)
 					continue;
 
-				span = standard_bitfield_span_new();
+				span = StandardBitfieldSpan::create();
 				span->text = cell->text;
 				span->row_index = cell->row_index;
 				memcpy(span->bbox, cell->bbox, sizeof(span->bbox));
 				span->covered_labels = covered;
 				span->source_ids = cell->source_ids;
 				span->warnings = cell->warnings;
-				sp_vec_push(spans, span);
+				spans->push(span);
 			}
 		}
 
-		first = static_cast<const struct standard_bit_label*>(bit_labels->items[0]);
-		last = static_cast<const struct standard_bit_label*>(bit_labels->items[bit_labels->len - 1]);
-		candidate = standard_bitfield_candidate_new();
+		first = static_cast<const StandardBitLabel*>(bit_labels->items[0]);
+		last = static_cast<const StandardBitLabel*>(bit_labels->items[bit_labels->len - 1]);
+		candidate = StandardBitfieldCandidate::create();
 		candidate->bitfield_id = identifier(
 			"bit", spv_list_of(2, spv_str(table->table_id), spv_int(row->row_index)));
 		candidate->table_id = table->table_id;
@@ -2290,14 +2279,14 @@ static struct standard_bitfield_candidate *bitfield_for(
 		candidate->label_row_index = row->row_index;
 		candidate->bit_labels = bit_labels;
 		candidate->spans = spans;
-		sp_strv_push(candidate->evidence,
+		candidate->evidence->push(
 			     sp_fmt("%zu consecutive integer labels", bit_labels->len));
-		sp_strv_push(candidate->evidence, first->value > last->value ? "descending"
+		candidate->evidence->push(first->value > last->value ? "descending"
 									     : "ascending");
-		sp_strv_push(candidate->evidence,
+		candidate->evidence->push(
 			     sp_fmt("%zu cells span more than one label", spans->len));
 		if (!spans->len)
-			sp_strv_push(candidate->warnings, "no cell spans a label range");
+			candidate->warnings->push("no cell spans a label range");
 
 		return candidate;
 	}
@@ -2309,7 +2298,7 @@ static struct standard_bitfield_candidate *bitfield_for(
  * @brief Proposes table and bitfield geometry for one revision. Reads only.
  *
  * @param units               Canonical units of the revision
- *                            (struct standard_document_unit *).
+ *                            (StandardDocumentUnit *).
  * @param artifact            Layout artifact of the same revision, a dict.
  * @param standard_id         Standard the units belong to.
  * @param revision            Revision of that standard.
@@ -2320,27 +2309,27 @@ static struct standard_bitfield_candidate *bitfield_for(
  * @exception KeyError when a page, block or line of the artifact lacks a key.
  */
 
-struct standard_structure_set *standard_structure_extract_structures(
-	const struct sp_vec *units, const sp_val *artifact, const char *standard_id,
+StandardStructureSet *standard_structure_extract_structures(
+	const Vec *units, const sp_val *artifact, const char *standard_id,
 	const char *revision, const char *corpus_fingerprint)
 {
-	struct standard_structure_set *result = standard_structure_set_new();
-	struct sp_map *sources, *onward;
-	struct sp_vec *tables = sp_vec_new(), *continuations;
+	StandardStructureSet *result = StandardStructureSet::create();
+	Map *sources, *onward;
+	Vec *tables = Vec::create(), *continuations;
 	sp_val *layout_fingerprint, *page;
 
 	if (!spv_is_dict(artifact) || !spv_truthy(spv_get(artifact, "pages")))
-		return static_cast<struct standard_structure_set*>(sp_raise(&StandardStructureError, "layout artifact has no pages"));
+		return static_cast<StandardStructureSet*>(sp_raise(&StandardStructureError, "layout artifact has no pages"));
 
 	layout_fingerprint = spv_get(artifact, "layout_fingerprint");
 	if (!spv_is_str(layout_fingerprint))
-		return static_cast<struct standard_structure_set*>(sp_raise(&StandardStructureError, "layout artifact has no fingerprint"));
+		return static_cast<StandardStructureSet*>(sp_raise(&StandardStructureError, "layout artifact has no fingerprint"));
 
 	sources = page_sources(units);
 
 	SPV_LIST_FOREACH(spv_get(artifact, "pages"), page) {
-		struct sp_vec *fragments, *bands, *regions, *entries;
-		struct sp_set *excluded;
+		Vec *fragments, *bands, *regions, *entries;
+		Set *excluded;
 		struct build_context ctx;
 		sp_val *number, *size;
 
@@ -2353,7 +2342,7 @@ struct standard_structure_set *standard_structure_extract_structures(
 		if (!number && sp_err())
 			return NULL;
 
-		entries = static_cast<struct sp_vec*>(sp_map_get(sources, sp_int_str(spv_as_int(number, 0))));
+		entries = static_cast<Vec*>(sources->get(sp_int_str(spv_as_int(number, 0))));
 		excluded = not_table_rows(units, spv_as_int(number, 0));
 		regions = regions_of(bands, excluded);
 		if (!regions->len)
@@ -2373,11 +2362,11 @@ struct standard_structure_set *standard_structure_extract_structures(
 		ctx.layout_fingerprint = spv_as_str(layout_fingerprint);
 
 		for (size_t i = 0; i < regions->len; i++) {
-			struct standard_table_candidate *table =
-				build_table(static_cast<const struct sp_vec*>(regions->items[i]), &ctx);
+			StandardTableCandidate *table =
+				build_table(static_cast<const Vec*>(regions->items[i]), &ctx);
 
 			if (table)
-				sp_vec_push(tables, table);
+				tables->push(table);
 		}
 	}
 
@@ -2385,29 +2374,29 @@ struct standard_structure_set *standard_structure_extract_structures(
 	if (!continuations)
 		return NULL;
 
-	onward = sp_map_new();
+	onward = Map::create();
 	for (size_t i = 0; i < continuations->len; i++) {
-		const struct standard_table_continuation *link = static_cast<const struct standard_table_continuation*>(continuations->items[i]);
+		const StandardTableContinuation *link = static_cast<const StandardTableContinuation*>(continuations->items[i]);
 
-		sp_strv_push(static_cast<struct sp_strv*>(sp_map_setdefault(onward, link->from_table_id, sp_strv_new())),
+		(static_cast<Strv*>(onward->setdefault(link->from_table_id, Strv::create())))->push(
 			     link->to_table_id);
 	}
 
 	for (size_t i = 0; i < tables->len; i++) {
-		struct standard_table_candidate *table = SP_NEW(struct standard_table_candidate);
-		struct sp_strv *ids;
+		StandardTableCandidate *table = SP_NEW(StandardTableCandidate);
+		Strv *ids;
 
-		*table = *(struct standard_table_candidate *)tables->items[i];
-		ids = static_cast<struct sp_strv*>(sp_map_get(onward, table->table_id));
-		table->continuation_ids = ids ? sp_strv_copy(ids) : sp_strv_new();
-		sp_vec_push(result->tables, table);
+		*table = *(StandardTableCandidate *)tables->items[i];
+		ids = static_cast<Strv*>(onward->get(table->table_id));
+		table->continuation_ids = ids ? ids->copy() : Strv::create();
+		result->tables->push(table);
 	}
 
 	for (size_t i = 0; i < result->tables->len; i++) {
-		struct standard_bitfield_candidate *item = bitfield_for(static_cast<const struct standard_table_candidate*>(result->tables->items[i]));
+		StandardBitfieldCandidate *item = bitfield_for(static_cast<const StandardTableCandidate*>(result->tables->items[i]));
 
 		if (item)
-			sp_vec_push(result->bitfields, item);
+			result->bitfields->push(item);
 	}
 
 	result->continuations = continuations;
@@ -2468,10 +2457,10 @@ static int check_box(const double box[4], double width, double height)
  * @return true when they all are.
  */
 
-static bool all_known(const struct sp_strv *ids, const struct sp_set *known)
+static bool all_known(const Strv *ids, const Set *known)
 {
 	for (size_t i = 0; ids && i < ids->len; i++) {
-		if (!sp_set_has(known, ids->items[i]))
+		if (!Set::has(known, ids->items[i]))
 			return false;
 	}
 
@@ -2490,12 +2479,12 @@ static bool all_known(const struct sp_strv *ids, const struct sp_set *known)
  *            table is unknown, or bit labels are not a consecutive run.
  */
 
-int standard_structure_validate_structures(const struct standard_structure_set *structures,
+int standard_structure_validate_structures(const StandardStructureSet *structures,
 					   const sp_val *artifact,
-					   const struct sp_set *source_ids)
+					   const Set *source_ids)
 {
-	struct sp_map *pages = sp_map_new();	/* page number -> size sp_val */
-	struct sp_set *known = sp_set_new();
+	Map *pages = Map::create();	/* page number -> size sp_val */
+	Set *known = Set::create();
 	sp_val *entry;
 
 	SPV_LIST_FOREACH(spv_get(artifact, "pages"), entry) {
@@ -2508,27 +2497,27 @@ int standard_structure_validate_structures(const struct standard_structure_set *
 		if (!size && sp_err())
 			return -1;
 
-		sp_map_set(pages, sp_int_str(spv_as_int(number, 0)), size);
+		pages->set(sp_int_str(spv_as_int(number, 0)), size);
 	}
 
 	for (size_t i = 0; i < structures->tables->len; i++) {
-		const struct standard_table_candidate *table = static_cast<const struct standard_table_candidate*>(structures->tables->items[i]);
+		const StandardTableCandidate *table = static_cast<const StandardTableCandidate*>(structures->tables->items[i]);
 
-		sp_set_add(known, table->table_id);
+		Set::add(known, table->table_id);
 	}
 
 	for (size_t i = 0; i < structures->tables->len; i++) {
-		const struct standard_table_candidate *table = static_cast<const struct standard_table_candidate*>(structures->tables->items[i]);
+		const StandardTableCandidate *table = static_cast<const StandardTableCandidate*>(structures->tables->items[i]);
 		sp_val *size;
 		double width, height;
 		int64_t *indexes;
 
-		if (!sp_map_has(pages, sp_int_str(table->page_start)) ||
-		    !sp_map_has(pages, sp_int_str(table->page_end)))
+		if (!pages->has(sp_int_str(table->page_start)) ||
+		    !pages->has(sp_int_str(table->page_end)))
 			return SP_RAISE_INT(&StandardStructureError,
 					    "table references a page that does not exist");
 
-		size = static_cast<sp_val*>(sp_map_get(pages, sp_int_str(table->page_start)));
+		size = static_cast<sp_val*>(pages->get(sp_int_str(table->page_start)));
 		width = spv_as_float(spv_at(size, 2), 0.0);
 		height = spv_as_float(spv_at(size, 3), 0.0);
 
@@ -2536,18 +2525,18 @@ int standard_structure_validate_structures(const struct standard_structure_set *
 			return -1;
 
 		for (size_t r = 0; r < table->rows->len; r++) {
-			const struct standard_table_row *row = static_cast<const struct standard_table_row*>(table->rows->items[r]);
+			const StandardTableRow *row = static_cast<const StandardTableRow*>(table->rows->items[r]);
 
 			if (check_box(row->bbox, width, height) < 0)
 				return -1;
 		}
 
 		for (size_t r = 0; r < table->rows->len; r++) {
-			const struct standard_table_row *row = static_cast<const struct standard_table_row*>(table->rows->items[r]);
+			const StandardTableRow *row = static_cast<const StandardTableRow*>(table->rows->items[r]);
 
 			for (size_t j = 0; j < row->cells->len; j++) {
-				const struct standard_structure_standard_table_cell *cell =
-					static_cast<const struct standard_structure_standard_table_cell*>(row->cells->items[j]);
+				const StandardStructureStandardTableCell *cell =
+					static_cast<const StandardStructureStandardTableCell*>(row->cells->items[j]);
 
 				if (check_box(cell->bbox, width, height) < 0)
 					return -1;
@@ -2556,7 +2545,7 @@ int standard_structure_validate_structures(const struct standard_structure_set *
 
 		indexes = SP_NEW_N(int64_t, table->rows->len + 1);
 		for (size_t r = 0; r < table->rows->len; r++) {
-			const struct standard_table_row *row = static_cast<const struct standard_table_row*>(table->rows->items[r]);
+			const StandardTableRow *row = static_cast<const StandardTableRow*>(table->rows->items[r]);
 
 			indexes[r] = row->row_index;
 		}
@@ -2565,11 +2554,11 @@ int standard_structure_validate_structures(const struct standard_structure_set *
 			return SP_RAISE_INT(&StandardStructureError, "rows are not in order");
 
 		for (size_t r = 0; r < table->rows->len; r++) {
-			const struct standard_table_row *row = static_cast<const struct standard_table_row*>(table->rows->items[r]);
+			const StandardTableRow *row = static_cast<const StandardTableRow*>(table->rows->items[r]);
 			int64_t *columns = SP_NEW_N(int64_t, row->cells->len + 1);
 
 			for (size_t j = 0; j < row->cells->len; j++)
-				columns[j] = ((struct standard_structure_standard_table_cell *)
+				columns[j] = ((StandardStructureStandardTableCell *)
 						      row->cells->items[j])->column_index;
 
 			if (!is_sorted(columns, row->cells->len))
@@ -2577,8 +2566,8 @@ int standard_structure_validate_structures(const struct standard_structure_set *
 						    "columns are not in order");
 
 			for (size_t j = 0; j < row->cells->len; j++) {
-				const struct standard_structure_standard_table_cell *cell =
-					static_cast<const struct standard_structure_standard_table_cell*>(row->cells->items[j]);
+				const StandardStructureStandardTableCell *cell =
+					static_cast<const StandardStructureStandardTableCell*>(row->cells->items[j]);
 
 				if (!all_known(cell->source_ids, source_ids))
 					return SP_RAISE_INT(&StandardStructureError,
@@ -2600,27 +2589,27 @@ int standard_structure_validate_structures(const struct standard_structure_set *
 	}
 
 	for (size_t i = 0; i < structures->continuations->len; i++) {
-		const struct standard_table_continuation *link =
-			static_cast<const struct standard_table_continuation*>(structures->continuations->items[i]);
+		const StandardTableContinuation *link =
+			static_cast<const StandardTableContinuation*>(structures->continuations->items[i]);
 
-		if (!sp_set_has(known, link->from_table_id) ||
-		    !sp_set_has(known, link->to_table_id))
+		if (!Set::has(known, link->from_table_id) ||
+		    !Set::has(known, link->to_table_id))
 			return SP_RAISE_INT(&StandardStructureError,
 					    "continuation names an unknown table");
 	}
 
 	for (size_t i = 0; i < structures->bitfields->len; i++) {
-		const struct standard_bitfield_candidate *bitfield =
-			static_cast<const struct standard_bitfield_candidate*>(structures->bitfields->items[i]);
+		const StandardBitfieldCandidate *bitfield =
+			static_cast<const StandardBitfieldCandidate*>(structures->bitfields->items[i]);
 		int64_t step = 0;
 
-		if (!sp_set_has(known, bitfield->table_id))
+		if (!Set::has(known, bitfield->table_id))
 			return SP_RAISE_INT(&StandardStructureError,
 					    "bitfield names an unknown table");
 
 		for (size_t k = 0; k + 1 < bitfield->bit_labels->len; k++) {
-			const struct standard_bit_label *a = static_cast<const struct standard_bit_label*>(bitfield->bit_labels->items[k]);
-			const struct standard_bit_label *b = static_cast<const struct standard_bit_label*>(bitfield->bit_labels->items[k + 1]);
+			const StandardBitLabel *a = static_cast<const StandardBitLabel*>(bitfield->bit_labels->items[k]);
+			const StandardBitLabel *b = static_cast<const StandardBitLabel*>(bitfield->bit_labels->items[k + 1]);
 			int64_t d = b->value - a->value;
 
 			if ((d != 1 && d != -1) || (k > 0 && d != step))
@@ -2639,22 +2628,22 @@ int standard_structure_validate_structures(const struct standard_structure_set *
  *
  * @param table  Table to inspect.
  * @return The cells, in row then column order
- *         (struct standard_structure_standard_table_cell *).
+ *         (StandardStructureStandardTableCell *).
  */
 
-struct sp_vec *standard_structure_unresolved_semantic_cells(
-	const struct standard_table_candidate *table)
+Vec *standard_structure_unresolved_semantic_cells(
+	const StandardTableCandidate *table)
 {
-	struct sp_vec *cells = sp_vec_new();
+	Vec *cells = Vec::create();
 
 	for (size_t r = 0; r < table->rows->len; r++) {
-		const struct standard_table_row *row = static_cast<const struct standard_table_row*>(table->rows->items[r]);
+		const StandardTableRow *row = static_cast<const StandardTableRow*>(table->rows->items[r]);
 
 		for (size_t j = 0; j < row->cells->len; j++) {
-			struct standard_structure_standard_table_cell *cell = static_cast<struct standard_structure_standard_table_cell*>(row->cells->items[j]);
+			StandardStructureStandardTableCell *cell = static_cast<StandardStructureStandardTableCell*>(row->cells->items[j]);
 
 			if (cell->semantic && !cell->source_ids->len)
-				sp_vec_push(cells, cell);
+				cells->push(cell);
 		}
 	}
 
@@ -2672,7 +2661,7 @@ struct sp_vec *standard_structure_unresolved_semantic_cells(
  * @return "BLOCKED_UNRESOLVED_PROVENANCE" or "PROVENANCE_SUFFICIENT".
  */
 
-const char *standard_structure_promotion_state(const struct standard_table_candidate *table)
+const char *standard_structure_promotion_state(const StandardTableCandidate *table)
 {
 	return standard_structure_unresolved_semantic_cells(table)->len
 		       ? "BLOCKED_UNRESOLVED_PROVENANCE"
@@ -2682,25 +2671,25 @@ const char *standard_structure_promotion_state(const struct standard_table_candi
 /**
  * @brief Counts the cells of some tables by provenance quality.
  *
- * @param tables  Tables to count (struct standard_table_candidate *).
+ * @param tables  Tables to count (StandardTableCandidate *).
  * @return A dict of int: one key per quality met, "UNRESOLVED_SEMANTIC" when
  *         a semantic cell has no source, and "TOTAL" last.
  */
 
-sp_val *standard_structure_provenance_counts(const struct sp_vec *tables)
+sp_val *standard_structure_provenance_counts(const Vec *tables)
 {
 	sp_val *counts = spv_dict();
 	int64_t total = 0;
 
 	for (size_t t = 0; t < tables->len; t++) {
-		const struct standard_table_candidate *table = static_cast<const struct standard_table_candidate*>(tables->items[t]);
+		const StandardTableCandidate *table = static_cast<const StandardTableCandidate*>(tables->items[t]);
 
 		for (size_t r = 0; r < table->rows->len; r++) {
-			const struct standard_table_row *row = static_cast<const struct standard_table_row*>(table->rows->items[r]);
+			const StandardTableRow *row = static_cast<const StandardTableRow*>(table->rows->items[r]);
 
 			for (size_t j = 0; j < row->cells->len; j++) {
-				const struct standard_structure_standard_table_cell *cell =
-					static_cast<const struct standard_structure_standard_table_cell*>(row->cells->items[j]);
+				const StandardStructureStandardTableCell *cell =
+					static_cast<const StandardStructureStandardTableCell*>(row->cells->items[j]);
 				const char *name = provenance_quality_str(cell->provenance);
 
 				spv_set_int(counts, name, spv_get_int(counts, name, 0) + 1);
@@ -2728,11 +2717,11 @@ sp_val *standard_structure_provenance_counts(const struct sp_vec *tables)
  * @exception ValueError when a box holds a NaN or an infinity.
  */
 
-char *standard_structure_structure_fingerprint(const struct standard_structure_set *structures)
+char *standard_structure_structure_fingerprint(const StandardStructureSet *structures)
 {
 	return standard_schema_sha256_json(spv_dict_of(
 		"structure_schema_version", spv_int(STANDARD_STRUCTURE_STRUCTURE_SCHEMA_VERSION),
 		"structure_extractor_version",
 		spv_str(STANDARD_STRUCTURE_STRUCTURE_EXTRACTOR_VERSION),
-		"structures", standard_structure_set_to_val(structures), NULL));
+		"structures", structures->to_val(), NULL));
 }

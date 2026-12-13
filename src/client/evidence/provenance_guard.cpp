@@ -58,13 +58,13 @@
  * @return The ledger.
  */
 
-struct provenance_ledger *provenance_ledger_new(void)
+ProvenanceLedger *ProvenanceLedger::create()
 {
-	struct provenance_ledger *self = SP_NEW(struct provenance_ledger);
+	ProvenanceLedger *self = SP_NEW(ProvenanceLedger);
 
-	self->source_ids = sp_set_new();
-	self->urls = sp_set_new();
-	self->paths = sp_set_new();
+	self->source_ids = Set::create();
+	self->urls = Set::create();
+	self->paths = Set::create();
 
 	return self;
 }
@@ -78,13 +78,13 @@ struct provenance_ledger *provenance_ledger_new(void)
  * @param text     The text.
  */
 
-static void add_all(struct sp_set *into, const char *pattern, int flags, const char *text)
+static void add_all(Set *into, const char *pattern, int flags, const char *text)
 {
-	struct sp_strv *found = sp_re_findall_p(pattern, flags, text);
+	Strv *found = Re::findall_p(pattern, flags, text);
 	size_t i;
 
 	for (i = 0; found && i < found->len; i++)
-		sp_set_add(into, found->items[i]);
+		Set::add(into, found->items[i]);
 }
 
 /**
@@ -93,37 +93,34 @@ static void add_all(struct sp_set *into, const char *pattern, int flags, const c
  * Nothing is derived from it: if the tool did not print a value, the session
  * never saw it.
  *
- * @param self  The ledger.
  * @param text  The result; NULL or "" records nothing.
  * @return `self`.
  */
 
-struct provenance_ledger *provenance_ledger_observe(struct provenance_ledger *self,
-						    const char *text)
+ProvenanceLedger *ProvenanceLedger::observe(const char *text)
 {
 	if (sp_empty(text))
-		return self;
+		return this;
 
-	add_all(self->source_ids, IDENT, 0, text);
-	add_all(self->urls, URL, SP_RE_I, text);
-	add_all(self->paths, UNIX_PATH, 0, text);
-	add_all(self->paths, WIN_PATH, 0, text);
+	add_all(this->source_ids, IDENT, 0, text);
+	add_all(this->urls, URL, SP_RE_I, text);
+	add_all(this->paths, UNIX_PATH, 0, text);
+	add_all(this->paths, WIN_PATH, 0, text);
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Tells whether a tool result carried this value.
  *
- * @param self   The ledger.
  * @param value  An identifier, a URL or a path.
  * @return true when it is in one of the three sets.
  */
 
-bool provenance_ledger_knows(const struct provenance_ledger *self, const char *value)
+bool ProvenanceLedger::knows(const char *value) const
 {
-	return value && (sp_set_has(self->source_ids, value) || sp_set_has(self->urls, value) ||
-			 sp_set_has(self->paths, value));
+	return value && (Set::has(this->source_ids, value) || Set::has(this->urls, value) ||
+			 Set::has(this->paths, value));
 }
 
 /**
@@ -168,9 +165,9 @@ static int by_span(const void *a, const void *b, void *ctx)
  * @return The value.
  */
 
-static const char *trim(const struct sp_match *match)
+static const char *trim(const Match *match)
 {
-	return sp_rstrip_chars(sp_match_group(match, 0), SENTENCE_TAIL);
+	return sp_rstrip_chars(Match::group(match, 0), SENTENCE_TAIL);
 }
 
 /**
@@ -181,7 +178,7 @@ static const char *trim(const struct sp_match *match)
  * @return The findings (struct finding *).
  */
 
-static struct sp_vec *find_all(const char *text, const struct provenance_ledger *ledger)
+static Vec *find_all(const char *text, const ProvenanceLedger *ledger)
 {
 	static const struct {
 		const char *pattern;
@@ -193,32 +190,32 @@ static struct sp_vec *find_all(const char *text, const struct provenance_ledger 
 		{ UNIX_PATH, 0, PROVENANCE_GUARD_FABRICATED_PATH },
 		{ WIN_PATH, 0, PROVENANCE_GUARD_FABRICATED_PATH },
 	};
-	const struct sp_set *known[] = { ledger->source_ids, ledger->urls, ledger->paths,
+	const Set *known[] = { ledger->source_ids, ledger->urls, ledger->paths,
 					 ledger->paths };
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t i, j;
 
 	for (i = 0; i < SP_ARRAY_LEN(checks); i++) {
-		struct sp_vec *matches = sp_re_finditer_p(checks[i].pattern, checks[i].flags, text);
+		Vec *matches = Re::finditer_p(checks[i].pattern, checks[i].flags, text);
 
 		for (j = 0; j < matches->len; j++) {
-			const struct sp_match *match = static_cast<const struct sp_match*>(matches->items[j]);
+			const Match *match = static_cast<const Match*>(matches->items[j]);
 			const char *value = trim(match);
 			struct finding *item;
 
-			if (sp_empty(value) || sp_set_has(known[i], value))
+			if (sp_empty(value) || Set::has(known[i], value))
 				continue;
 
 			item = SP_NEW(struct finding);
 			item->kind = checks[i].kind;
 			item->value = value;
-			item->start = (size_t)sp_match_start(match, 0);
+			item->start = (size_t)Match::start(match, 0);
 			item->end = item->start + strlen(value);
-			sp_vec_push(found, item);
+			found->push(item);
 		}
 	}
 
-	sp_vec_sort(found, by_span, NULL);
+	found->sort(by_span, NULL);
 
 	return found;
 }
@@ -234,10 +231,10 @@ static struct sp_vec *find_all(const char *text, const struct provenance_ledger 
  *         code points), sorted by span.
  */
 
-sp_val *provenance_guard_findings(const char *answer, const struct provenance_ledger *ledger)
+sp_val *provenance_guard_findings(const char *answer, const ProvenanceLedger *ledger)
 {
 	const char *text = sp_or(answer, "");
-	struct sp_vec *found = find_all(text, ledger);
+	Vec *found = find_all(text, ledger);
 	sp_val *result = spv_list();
 	size_t i;
 
@@ -265,11 +262,11 @@ sp_val *provenance_guard_findings(const char *answer, const struct provenance_le
 
 static char *tidy(const char *text)
 {
-	text = sp_re_sub_p(EMPTY_BRACKETS, 0, "", text, 0);
-	text = sp_re_sub_p(LOOSE_PUNCT, 0, "\\1", text, 0);
-	text = sp_re_sub_p(TRAILING, SP_RE_M, "", text, 0);
+	text = Re::sub_p(EMPTY_BRACKETS, 0, "", text, 0);
+	text = Re::sub_p(LOOSE_PUNCT, 0, "\\1", text, 0);
+	text = Re::sub_p(TRAILING, SP_RE_M, "", text, 0);
 
-	return sp_re_sub_p(BLANK_RUN, 0, "\n\n", text, 0);
+	return Re::sub_p(BLANK_RUN, 0, "\n\n", text, 0);
 }
 
 /**
@@ -277,8 +274,8 @@ static char *tidy(const char *text)
  */
 
 struct drop_ctx {
-	const struct provenance_ledger *ledger;
-	struct sp_strv *removed; /**< Targets removed so far. */
+	const ProvenanceLedger *ledger;
+	Strv *removed; /**< Targets removed so far. */
 };
 
 /**
@@ -289,19 +286,19 @@ struct drop_ctx {
  * @return The replacement: the link as it was, or its visible text.
  */
 
-static char *drop_link(const struct sp_match *match, void *ctx)
+static char *drop_link(const Match *match, void *ctx)
 {
 	struct drop_ctx *drop = static_cast<struct drop_ctx*>(ctx);
-	const char *target = sp_rstrip_chars(sp_or(sp_match_group(match, 2), ""), SENTENCE_TAIL);
+	const char *target = sp_rstrip_chars(sp_or(Match::group(match, 2), ""), SENTENCE_TAIL);
 
-	if (sp_empty(target) || provenance_ledger_knows(drop->ledger, target) ||
-	    !(sp_re_fullmatch_p(URL, SP_RE_I, target) || sp_re_fullmatch_p(UNIX_PATH, 0, target) ||
-	      sp_re_fullmatch_p(WIN_PATH, 0, target) || sp_re_fullmatch_p(IDENT, 0, target)))
-		return sp_strdup(sp_match_group(match, 0));
+	if (sp_empty(target) || drop->ledger->knows(target) ||
+	    !(Re::fullmatch_p(URL, SP_RE_I, target) || Re::fullmatch_p(UNIX_PATH, 0, target) ||
+	      Re::fullmatch_p(WIN_PATH, 0, target) || Re::fullmatch_p(IDENT, 0, target)))
+		return sp_strdup(Match::group(match, 0));
 
-	sp_strv_push(drop->removed, target);
+	drop->removed->push(target);
 
-	return sp_strdup(sp_or(sp_match_group(match, 1), ""));
+	return sp_strdup(sp_or(Match::group(match, 1), ""));
 }
 
 /**
@@ -319,51 +316,51 @@ static char *drop_link(const struct sp_match *match, void *ctx)
  * @return The cleaned text; the answer unchanged when it had no finding.
  */
 
-char *provenance_guard_sanitize(const char *answer, const struct provenance_ledger *ledger,
-				struct sp_strv **removed, struct sp_strv **retained)
+char *provenance_guard_sanitize(const char *answer, const ProvenanceLedger *ledger,
+				Strv **removed, Strv **retained)
 {
 	const char *text = sp_or(answer, "");
-	struct sp_vec *problems = find_all(text, ledger);
-	struct drop_ctx drop = { ledger, sp_strv_new() };
-	struct sp_strv *idents;
-	struct sp_set *kept;
+	Vec *problems = find_all(text, ledger);
+	struct drop_ctx drop = { ledger, Strv::create() };
+	Strv *idents;
+	Set *kept;
 	char *cleaned;
 	size_t i;
 
 	if (removed)
-		*removed = sp_strv_new();
+		*removed = Strv::create();
 
 	if (retained)
-		*retained = sp_strv_new();
+		*retained = Strv::create();
 
 	if (!problems->len)
 		return sp_strdup(text);
 
-	cleaned = sp_re_sub_fn_p(LINK, 0, drop_link, &drop, text, 0);
+	cleaned = Re::sub_fn_p(LINK, 0, drop_link, &drop, text, 0);
 
 	for (i = 0; i < problems->len; i++) {
 		const struct finding *problem = static_cast<const struct finding*>(problems->items[i]);
 
 		if (sp_contains(cleaned, problem->value)) {
 			cleaned = sp_replace(cleaned, problem->value, "");
-			sp_strv_push(drop.removed, problem->value);
+			drop.removed->push(problem->value);
 		}
 	}
 
 	cleaned = tidy(cleaned);
-	idents = sp_re_findall_p(IDENT, 0, cleaned);
-	kept = sp_set_new();
+	idents = Re::findall_p(IDENT, 0, cleaned);
+	kept = Set::create();
 
 	for (i = 0; idents && i < idents->len; i++) {
-		if (sp_set_has(ledger->source_ids, idents->items[i]))
-			sp_set_add(kept, idents->items[i]);
+		if (Set::has(ledger->source_ids, idents->items[i]))
+			Set::add(kept, idents->items[i]);
 	}
 
 	if (removed)
-		*removed = sp_set_sorted(sp_set_from_strv(drop.removed));
+		*removed = (Set::from_strv(drop.removed))->sorted();
 
 	if (retained)
-		*retained = sp_set_sorted(kept);
+		*retained = kept->sorted();
 
 	return cleaned;
 }
@@ -380,8 +377,8 @@ char *provenance_guard_sanitize(const char *answer, const struct provenance_ledg
  * @return The cleaned text when something was found, else `answer` itself.
  */
 
-const char *provenance_guard_guard(const char *answer, const struct provenance_ledger *ledger,
-				   sp_val **problems, struct sp_strv **removed, bool *fired)
+const char *provenance_guard_guard(const char *answer, const ProvenanceLedger *ledger,
+				   sp_val **problems, Strv **removed, bool *fired)
 {
 	sp_val *found = provenance_guard_findings(answer, ledger);
 
@@ -389,7 +386,7 @@ const char *provenance_guard_guard(const char *answer, const struct provenance_l
 		*problems = found;
 
 	if (removed)
-		*removed = sp_strv_new();
+		*removed = Strv::create();
 
 	if (fired)
 		*fired = false;

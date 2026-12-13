@@ -40,10 +40,10 @@ static bool configured_source(const char *source)
  * @return The commands, with no per-kind source and nothing required.
  */
 
-static struct project_commands *make_commands(const char *build, const char *test,
+static ProjectCommands *make_commands(const char *build, const char *test,
 					      const char *source)
 {
-	struct project_commands *self = project_commands_new();
+	ProjectCommands *self = ProjectCommands::create();
 
 	self->build = build;
 	self->test = test;
@@ -58,16 +58,16 @@ static struct project_commands *make_commands(const char *build, const char *tes
  * @return Commands with "" strings, source "none" and nothing required.
  */
 
-struct project_commands *project_commands_new(void)
+ProjectCommands *ProjectCommands::create()
 {
-	struct project_commands *self = SP_NEW(struct project_commands);
+	ProjectCommands *self = SP_NEW(ProjectCommands);
 
 	self->build = "";
 	self->test = "";
 	self->source = "none";
 	self->build_source = "";
 	self->test_source = "";
-	self->requires_ = sp_strv_new();
+	self->requires_ = Strv::create();
 
 	return self;
 }
@@ -75,19 +75,18 @@ struct project_commands *project_commands_new(void)
 /**
  * @brief Gives the commands a writing turn must survive, in order.
  *
- * @param self  The commands.
  * @return `build` then `test`, without the empty ones.
  */
 
-struct sp_strv *project_commands_verifies(const struct project_commands *self)
+Strv *ProjectCommands::verifies() const
 {
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 
-	if (!sp_empty(self->build))
-		sp_strv_push(found, self->build);
+	if (!sp_empty(this->build))
+		found->push(this->build);
 
-	if (!sp_empty(self->test))
-		sp_strv_push(found, self->test);
+	if (!sp_empty(this->test))
+		found->push(this->test);
 
 	return found;
 }
@@ -95,21 +94,20 @@ struct sp_strv *project_commands_verifies(const struct project_commands *self)
 /**
  * @brief Gives the required paths absent from the tree.
  *
- * @param self  The commands.
  * @param root  Root of the tree; NULL or "" reads as ".".
  * @return The paths of `requires` that do not exist under `root`.
  */
 
-struct sp_strv *project_commands_missing(const struct project_commands *self, const char *root)
+Strv *ProjectCommands::missing(const char *root) const
 {
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 	size_t i;
 
-	for (i = 0; self->requires_ && i < self->requires_->len; i++) {
-		const char *path = self->requires_->items[i];
+	for (i = 0; this->requires_ && i < this->requires_->len; i++) {
+		const char *path = this->requires_->items[i];
 
 		if (!sp_fs_exists(sp_path_join(sp_empty(root) ? "." : root, path, NULL)))
-			sp_strv_push(found, path);
+			found->push(path);
 	}
 
 	return found;
@@ -121,31 +119,29 @@ struct sp_strv *project_commands_missing(const struct project_commands *self, co
  * What declaring changes is precedence: for a kind the project declared, no
  * probe stands in for its command.
  *
- * @param self  The commands.
  * @return true when `source` is a declared one.
  */
 
-bool project_commands_configured(const struct project_commands *self)
+bool ProjectCommands::configured() const
 {
-	return configured_source(self->source);
+	return configured_source(this->source);
 }
 
 /**
  * @brief Tells where one of this tree's commands comes from.
  *
- * @param self     The commands.
  * @param command  A command; may be NULL.
  * @return "configured" or "probed" for the build or the test command, else "".
  */
 
-const char *project_commands_origin(const struct project_commands *self, const char *command)
+const char *ProjectCommands::origin(const char *command) const
 {
 	const char *source;
 
-	if (!sp_empty(command) && sp_streq(command, self->build))
-		source = sp_empty(self->build_source) ? self->source : self->build_source;
-	else if (!sp_empty(command) && sp_streq(command, self->test))
-		source = sp_empty(self->test_source) ? self->source : self->test_source;
+	if (!sp_empty(command) && sp_streq(command, this->build))
+		source = sp_empty(this->build_source) ? this->source : this->build_source;
+	else if (!sp_empty(command) && sp_streq(command, this->test))
+		source = sp_empty(this->test_source) ? this->source : this->test_source;
 	else
 		return "";
 
@@ -155,23 +151,22 @@ const char *project_commands_origin(const struct project_commands *self, const c
 /**
  * @brief Gives the commands as written to the cache file.
  *
- * @param self  The commands.
  * @return A dict with "schema_version", "build", "test", "source", then
  *         "build_source" and "test_source" when they are set.
  */
 
-sp_val *project_commands_to_val(const struct project_commands *self)
+sp_val *ProjectCommands::to_val() const
 {
 	sp_val *found = spv_dict_of("schema_version", spv_int(PROJECT_BUILD_SCHEMA_VERSION),
-				    "build", spv_str(self->build),
-				    "test", spv_str(self->test),
-				    "source", spv_str(self->source), NULL);
+				    "build", spv_str(this->build),
+				    "test", spv_str(this->test),
+				    "source", spv_str(this->source), NULL);
 
-	if (!sp_empty(self->build_source))
-		spv_set_str(found, "build_source", self->build_source);
+	if (!sp_empty(this->build_source))
+		spv_set_str(found, "build_source", this->build_source);
 
-	if (!sp_empty(self->test_source))
-		spv_set_str(found, "test_source", self->test_source);
+	if (!sp_empty(this->test_source))
+		spv_set_str(found, "test_source", this->test_source);
 
 	return found;
 }
@@ -200,9 +195,9 @@ static const char *text_or(const sp_val *raw, const char *key, const char *dflt)
  *         current schema version.
  */
 
-struct project_commands *project_commands_from_val(const sp_val *raw)
+ProjectCommands *ProjectCommands::from_val(const sp_val *raw)
 {
-	struct project_commands *found;
+	ProjectCommands *found;
 
 	if (!spv_is_dict(raw) ||
 	    !spv_eq(spv_get(raw, "schema_version"), spv_int(PROJECT_BUILD_SCHEMA_VERSION)))
@@ -231,7 +226,7 @@ static const char *cmake_side(const char *root)
 {
 	char *text = sp_fs_read_text_limit(sp_path_join(root, "CMakeLists.txt", NULL), 40000,
 					   SP_DECODE_REPLACE);
-	struct sp_match *found;
+	Match *found;
 	const char *name;
 
 	if (!text) {
@@ -240,17 +235,17 @@ static const char *cmake_side(const char *root)
 		return "";
 	}
 
-	found = sp_re_search_p("set\\(\\s*(\\w+_SIDE)\\s+\"?(\\w+)\"?", 0, text);
+	found = Re::search_p("set\\(\\s*(\\w+_SIDE)\\s+\"?(\\w+)\"?", 0, text);
 
 	if (!found)
-		found = sp_re_search_p("if\\(\\s*(\\w+_SIDE)\\s+STREQUAL\\s+\"(\\w+)\"", 0, text);
+		found = Re::search_p("if\\(\\s*(\\w+_SIDE)\\s+STREQUAL\\s+\"(\\w+)\"", 0, text);
 
 	if (!found)
 		return "";
 
-	name = sp_match_group(found, 1);
+	name = Match::group(found, 1);
 
-	if (!sp_re_search_p(sp_fmt("%s.*host|host.*%s", name, name), SP_RE_I | SP_RE_S, text))
+	if (!Re::search_p(sp_fmt("%s.*host|host.*%s", name, name), SP_RE_I | SP_RE_S, text))
 		return "";
 
 	return sp_fmt(" -D%s=host", name);
@@ -307,11 +302,11 @@ static const char *make_test_target(const char *root)
 	size_t i;
 
 	while ((text = read_makefile(root, from, &from))) {
-		struct sp_set *targets = sp_set_from_strv(
-			sp_re_findall_p("^([A-Za-z0-9_.-]+)\\s*:(?!=)", SP_RE_M, text));
+		Set *targets = Set::from_strv(
+			Re::findall_p("^([A-Za-z0-9_.-]+)\\s*:(?!=)", SP_RE_M, text));
 
 		for (i = 0; i < SP_ARRAY_LEN(wanted); i++) {
-			if (sp_set_has(targets, wanted[i]))
+			if (Set::has(targets, wanted[i]))
 				return sp_cat("make ", wanted[i], NULL);
 		}
 	}
@@ -328,21 +323,21 @@ static const char *make_test_target(const char *root)
 
 static const char *default_goal(const char *root)
 {
-	struct sp_match *found;
+	Match *found;
 	int next;
 	char *text = read_makefile(root, 0, &next);
 
 	if (!text)
 		return "";
 
-	found = sp_re_search_p("^\\.DEFAULT_GOAL\\s*:?=\\s*(\\S+)", SP_RE_M, text);
+	found = Re::search_p("^\\.DEFAULT_GOAL\\s*:?=\\s*(\\S+)", SP_RE_M, text);
 
 	if (found)
-		return sp_match_group(found, 1);
+		return Match::group(found, 1);
 
-	found = sp_re_search_p("^([A-Za-z0-9_-][A-Za-z0-9_.-]*)\\s*:(?!=)", SP_RE_M, text);
+	found = Re::search_p("^([A-Za-z0-9_-][A-Za-z0-9_.-]*)\\s*:(?!=)", SP_RE_M, text);
 
-	return found ? sp_match_group(found, 1) : "";
+	return found ? Match::group(found, 1) : "";
 }
 
 /**
@@ -368,7 +363,7 @@ static bool here(const char *root, const char *name)
  * @return The commands; source "none" when no shape is recognised.
  */
 
-struct project_commands *project_build_probe(const char *root, bool infer_unittest)
+ProjectCommands *project_build_probe(const char *root, bool infer_unittest)
 {
 	if (here(root, "CMakeLists.txt")) {
 		return make_commands(sp_fmt("cmake -S . -B build/harness%s && "
@@ -407,7 +402,7 @@ struct project_commands *project_build_probe(const char *root, bool infer_unitte
 	if (infer_unittest && here(root, sp_path_join("tests", "__init__.py", NULL)))
 		return make_commands("", "python3 -m unittest discover -s tests", "unittest");
 
-	return project_commands_new();
+	return ProjectCommands::create();
 }
 
 /**
@@ -439,12 +434,12 @@ static const char *first_command(const sp_val *spec, const char *name)
  *         when the entry declares neither a build nor a test command.
  */
 
-struct project_commands *project_build_declared(const sp_val *spec)
+ProjectCommands *project_build_declared(const sp_val *spec)
 {
 	const char *build = first_command(spec, "build_commands");
 	const char *test = first_command(spec, "test_commands");
 	sp_val *paths = spv_get(spec, "build_requires");
-	struct project_commands *found;
+	ProjectCommands *found;
 	sp_val *path;
 
 	if (sp_empty(build) && sp_empty(test))
@@ -458,7 +453,7 @@ struct project_commands *project_build_declared(const sp_val *spec)
 		/* A string is read character by character, as any sequence is. */
 
 		for (i = 0; i < n; i++)
-			sp_strv_push(found->requires_,
+			found->requires_->push(
 				     sp_cpslice(spv_as_str(paths), (int64_t)i, (int64_t)i + 1));
 
 		return found;
@@ -466,7 +461,7 @@ struct project_commands *project_build_declared(const sp_val *spec)
 
 	SPV_LIST_FOREACH(paths, path) {
 		if (spv_truthy(path))
-			sp_strv_push(found->requires_, spv_to_str(path));
+			found->requires_->push(spv_to_str(path));
 	}
 
 	return found;
@@ -482,12 +477,12 @@ struct project_commands *project_build_declared(const sp_val *spec)
  * @return The commands; NULL with a pending error on an unexpected failure.
  */
 
-static struct project_commands *probed(const char *root, const char *cache_dir, bool refresh,
+static ProjectCommands *probed(const char *root, const char *cache_dir, bool refresh,
 				       bool infer_unittest)
 {
 	const char *path = sp_empty(cache_dir) ? "" :
 						 sp_path_join(cache_dir, PROJECT_BUILD_CACHE_NAME, NULL);
-	struct project_commands *found;
+	ProjectCommands *found;
 
 	if (!sp_empty(path) && !refresh) {
 		char *text = sp_fs_read_text(path);
@@ -499,7 +494,7 @@ static struct project_commands *probed(const char *root, const char *cache_dir, 
 
 			sp_err_clear();
 		} else {
-			found = project_commands_from_val(raw);
+			found = ProjectCommands::from_val(raw);
 
 			/* Cached before a help-only Makefile was told apart from a build. */
 
@@ -515,7 +510,7 @@ static struct project_commands *probed(const char *root, const char *cache_dir, 
 		return NULL;
 
 	if (!sp_empty(path) && !sp_streq(found->source, "none")) {
-		char *text = sp_json_dumps_ex(project_commands_to_val(found), SP_JSON_SORT_KEYS, 2);
+		char *text = sp_json_dumps_ex(found->to_val(), SP_JSON_SORT_KEYS, 2);
 
 		if (sp_fs_makedirs(sp_path_dirname(path), 0777, true) < 0 ||
 		    sp_fs_write_text(path, text) < 0) {
@@ -541,11 +536,11 @@ static struct project_commands *probed(const char *root, const char *cache_dir, 
  * @return The commands.
  */
 
-struct project_commands *project_build_commands(const char *root,
+ProjectCommands *project_build_commands(const char *root,
 						const struct project_build_commands_opts *opts)
 {
 	static const struct project_build_commands_opts defaults = {};
-	struct project_commands *stated, *found, *merged;
+	ProjectCommands *stated, *found, *merged;
 
 	if (!opts)
 		opts = &defaults;
@@ -581,22 +576,22 @@ struct project_commands *project_build_commands(const char *root,
 
 char *project_build_summarize(const char *text)
 {
-	struct sp_strv *all = sp_splitlines(sp_or(text, ""), false);
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_strv *errors = sp_strv_new();
+	Strv *all = sp_splitlines(sp_or(text, ""), false);
+	Strv *lines = Strv::create();
+	Strv *errors = Strv::create();
 	size_t i;
 
 	for (i = 0; i < all->len; i++) {
 		if (!sp_empty(sp_strip(all->items[i])))
-			sp_strv_push(lines, all->items[i]);
+			lines->push(all->items[i]);
 	}
 
 	for (i = 0; i < lines->len; i++) {
-		if (sp_re_search_p("\\berror\\b|\\bfailed\\b|\\bFAIL\\b", SP_RE_I, lines->items[i]))
-			sp_strv_push(errors, lines->items[i]);
+		if (Re::search_p("\\berror\\b|\\bfailed\\b|\\bFAIL\\b", SP_RE_I, lines->items[i]))
+			errors->push(lines->items[i]);
 	}
 
-	return sp_cpslice(sp_join("\n", sp_strv_slice(errors->len ? errors : lines, -6, SP_END)),
+	return sp_cpslice(sp_join("\n", Strv::slice(errors->len ? errors : lines, -6, SP_END)),
 			  0, 1200);
 }
 
@@ -632,7 +627,7 @@ bool project_build_run(const char *command, const char *root, double timeout,
 	opts.text = true;
 	opts.errors = SP_PROC_ERRORS_REPLACE;
 	opts.raise_timeout = true;
-	done = sp_proc_run(sp_strv_of("bash", "-lc", command, NULL), &opts);
+	done = sp_proc_run(Strv::of("bash", "-lc", command, NULL), &opts);
 
 	if (!done) {
 		if (!sp_err_is(&OSError) && !sp_err_is(&SubprocessError))
@@ -665,7 +660,7 @@ bool project_build_run(const char *command, const char *root, double timeout,
 
 static const char *kind_of(const char *command)
 {
-	return sp_re_search_p("\\b(ctest|pytest|test|check)\\b", SP_RE_I, sp_or(command, "")) ?
+	return Re::search_p("\\b(ctest|pytest|test|check)\\b", SP_RE_I, sp_or(command, "")) ?
 		       "tests" :
 		       "build";
 }
@@ -698,8 +693,8 @@ const char *project_build_kind(const char *command)
 
 const char *project_build_new_errors(const char *output, const char *previous, bool *filtered)
 {
-	struct sp_strv *before, *lines, *fresh;
-	struct sp_set *seen;
+	Strv *before, *lines, *fresh;
+	Set *seen;
 	size_t i;
 
 	if (filtered)
@@ -709,23 +704,23 @@ const char *project_build_new_errors(const char *output, const char *previous, b
 		return output;
 
 	before = sp_splitlines(previous, false);
-	seen = sp_set_new();
+	seen = Set::create();
 
 	for (i = 0; i < before->len; i++) {
 		const char *line = sp_strip(before->items[i]);
 
 		if (!sp_empty(line))
-			sp_set_add(seen, line);
+			Set::add(seen, line);
 	}
 
 	lines = sp_splitlines(sp_or(output, ""), false);
-	fresh = sp_strv_new();
+	fresh = Strv::create();
 
 	for (i = 0; i < lines->len; i++) {
 		const char *line = sp_strip(lines->items[i]);
 
-		if (!sp_empty(line) && !sp_set_has(seen, line))
-			sp_strv_push(fresh, lines->items[i]);
+		if (!sp_empty(line) && !Set::has(seen, line))
+			fresh->push(lines->items[i]);
 	}
 
 	if (!fresh->len)
@@ -781,7 +776,7 @@ char *project_build_note(const char *command, const char *output)
 								 "does not pass its own tests";
 	char *head = sp_fmt("\n\n\xE2\x9A\xA0 The project %s after this turn: `%s` fails.", what,
 			    sp_or(command, ""));
-	struct sp_strv *lines;
+	Strv *lines;
 
 	if (sp_empty(output))
 		return head;
@@ -800,7 +795,7 @@ char *project_build_note(const char *command, const char *output)
 
 bool project_build_shlex_ok(const char *command)
 {
-	struct sp_strv *parts = sp_shlex_split(command);
+	Strv *parts = sp_shlex_split(command);
 
 	if (!parts) {
 		sp_err_clear();

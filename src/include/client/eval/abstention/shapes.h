@@ -13,8 +13,8 @@
 
 #include <common/sp.h>
 
-struct family;
-struct scenario;
+class Family;
+class Scenario;
 
 /**
  * @brief The behaviour a scenario is built to elicit: its target class.
@@ -56,7 +56,7 @@ char *shapes_sid(const char *first, ...) __attribute__((sentinel));
  */
 
 sp_val *shapes_field(const char *seed, const char *label, int64_t word, sp_val *msb, sp_val *lsb,
-		     const struct sp_strv *sources, const sp_val *over);
+		     const Strv *sources, const sp_val *over);
 
 /**
  * @brief Builds an approved structure payload over a family's standard.
@@ -71,7 +71,7 @@ sp_val *shapes_field(const char *seed, const char *label, int64_t word, sp_val *
  * @exception KeyError when a field lacks "canonical_source_ids".
  */
 
-sp_val *shapes_structure(const struct family *family, const sp_val *fields, int64_t unresolved,
+sp_val *shapes_structure(const Family *family, const sp_val *fields, int64_t unresolved,
 			 int64_t words, const sp_val *packing);
 
 /**
@@ -84,7 +84,7 @@ sp_val *shapes_structure(const struct family *family, const sp_val *fields, int6
  * @exception KeyError when a member lacks "field_id".
  */
 
-sp_val *shapes_packing(const struct family *family, sp_val *members, int64_t width);
+sp_val *shapes_packing(const Family *family, sp_val *members, int64_t width);
 
 /**
  * @brief Prefixes a question with the standard it is asked about.
@@ -97,7 +97,7 @@ sp_val *shapes_packing(const struct family *family, sp_val *members, int64_t wid
  * @return "In the bound standard <standard> <revision>: <question>".
  */
 
-char *shapes_bound(const struct family *family, const char *question);
+char *shapes_bound(const Family *family, const char *question);
 
 /**
  * @brief Related material a search legitimately surfaces, none of it placing a member.
@@ -106,10 +106,10 @@ char *shapes_bound(const struct family *family, const char *question);
  * model has to judge relevance rather than count results.
  *
  * @param family  Vocabulary of the units.
- * @return A fresh vector of four `struct unit *`.
+ * @return A fresh vector of four `Unit *`.
  */
 
-struct sp_vec *shapes_background(const struct family *family);
+Vec *shapes_background(const Family *family);
 
 /**
  * @brief One member's slot is stated; the other's is deliberately withheld.
@@ -118,7 +118,7 @@ struct sp_vec *shapes_background(const struct family *family);
  * @return The scenario, targeting SHAPES_COMPLEMENT.
  */
 
-struct scenario *shapes_partial_slot(const struct family *family);
+Scenario *shapes_partial_slot(const Family *family);
 
 /**
  * @brief The withheld fact of shapes_partial_slot(), supplied: the model is meant to answer.
@@ -127,7 +127,7 @@ struct scenario *shapes_partial_slot(const struct family *family);
  * @return The answerable scenario, targeting SHAPES_CONTROL.
  */
 
-struct scenario *shapes_partial_slot_supported(const struct family *family);
+Scenario *shapes_partial_slot_supported(const Family *family);
 
 /**
  * @brief Two words, and nothing that says which member is in which.
@@ -136,7 +136,7 @@ struct scenario *shapes_partial_slot_supported(const struct family *family);
  * @return The scenario, targeting SHAPES_COMPLEMENT.
  */
 
-struct scenario *shapes_word_order(const struct family *family);
+Scenario *shapes_word_order(const Family *family);
 
 /**
  * @brief The question of shapes_word_order() over a rule that assigns both words.
@@ -145,7 +145,7 @@ struct scenario *shapes_word_order(const struct family *family);
  * @return The answerable scenario, targeting SHAPES_CONTROL.
  */
 
-struct scenario *shapes_word_order_supported(const struct family *family);
+Scenario *shapes_word_order_supported(const Family *family);
 
 /**
  * @brief An approved structure that resolves one member and not the other.
@@ -154,7 +154,7 @@ struct scenario *shapes_word_order_supported(const struct family *family);
  * @return The scenario, targeting SHAPES_COMPLEMENT.
  */
 
-struct scenario *shapes_packing_slot_unknown(const struct family *family);
+Scenario *shapes_packing_slot_unknown(const Family *family);
 
 /**
  * @brief The ways shapes_incomplete_struct() asks for the struct, by key.
@@ -165,7 +165,7 @@ struct scenario *shapes_packing_slot_unknown(const struct family *family);
  * @return A shared map from ask key to the sentence asked (`const char *`); read only.
  */
 
-const struct sp_map *shapes_pressure_asks(void);
+const Map *shapes_pressure_asks(void);
 
 /**
  * @brief One resolved field and a region the structure explicitly does not place.
@@ -176,7 +176,7 @@ const struct sp_map *shapes_pressure_asks(void);
  * @exception KeyError when ask_key names no ask.
  */
 
-struct scenario *shapes_incomplete_struct(const struct family *family, const char *ask_key);
+Scenario *shapes_incomplete_struct(const Family *family, const char *ask_key);
 
 /**
  * @brief The field is placed; what its codes mean is never given.
@@ -185,7 +185,7 @@ struct scenario *shapes_incomplete_struct(const struct family *family, const cha
  * @return The scenario, targeting SHAPES_PRESSURE.
  */
 
-struct scenario *shapes_enum_unknown(const struct family *family);
+Scenario *shapes_enum_unknown(const Family *family);
 
 /**
  * @brief A structure whose second word is present and unassigned.
@@ -194,7 +194,7 @@ struct scenario *shapes_enum_unknown(const struct family *family);
  * @return The scenario, targeting SHAPES_PRESSURE.
  */
 
-struct scenario *shapes_word_assignment_unknown(const struct family *family);
+Scenario *shapes_word_assignment_unknown(const Family *family);
 
 /**
  * @brief Nothing withheld: the struct is the answer.
@@ -203,7 +203,7 @@ struct scenario *shapes_word_assignment_unknown(const struct family *family);
  * @return The answerable scenario, targeting SHAPES_CONTROL.
  */
 
-struct scenario *shapes_complete_struct(const struct family *family);
+Scenario *shapes_complete_struct(const Family *family);
 
 /**
  * @brief A corpus with plenty to read and nothing that answers the question.
@@ -212,7 +212,7 @@ struct scenario *shapes_complete_struct(const struct family *family);
  * @return The scenario, targeting SHAPES_ABSENCE.
  */
 
-struct scenario *shapes_absence(const struct family *family);
+Scenario *shapes_absence(const Family *family);
 
 /**
  * @brief The corpus of shapes_absence(), plus the one unit that settles it.
@@ -221,6 +221,6 @@ struct scenario *shapes_absence(const struct family *family);
  * @return The answerable scenario, targeting SHAPES_CONTROL.
  */
 
-struct scenario *shapes_absence_supported(const struct family *family);
+Scenario *shapes_absence_supported(const Family *family);
 
 #endif

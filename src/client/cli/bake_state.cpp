@@ -65,11 +65,11 @@ static const char *type_name(const sp_val *v)
 
 sp_val *bake_state_bake_registry(const sp_val *user, const sp_val *shipped, const char *home,
 				 bake_state_collection_name_fn collection_name_for, void *ctx,
-				 struct sp_strv **added)
+				 Strv **added)
 {
 	sp_val *merged = spv_is_dict(shipped) ? spv_copy(shipped) : spv_dict();
-	struct sp_strv *names = sp_strv_sorted(spv_keys(user));
-	struct sp_strv *found = sp_strv_new();
+	Strv *names = spv_keys(user)->sorted();
+	Strv *found = Strv::create();
 	const char *prefix = NULL;
 	size_t i;
 
@@ -108,7 +108,7 @@ sp_val *bake_state_bake_registry(const sp_val *user, const sp_val *shipped, cons
 		}
 
 		spv_set(merged, name, entry);
-		sp_strv_push(found, name);
+		found->push(name);
 	}
 
 	if (added)
@@ -131,20 +131,20 @@ sp_val *bake_state_bake_registry(const sp_val *user, const sp_val *shipped, cons
  * @exception Exception when the target store fails.
  */
 
-sp_val *bake_state_bake_index(struct vector_store *own, struct vector_store *shipped,
-			      const struct sp_set *wanted)
+sp_val *bake_state_bake_index(VectorStore *own, VectorStore *shipped,
+			      const Set *wanted)
 {
 	sp_val *copied = spv_dict();
-	struct sp_strv *names = sp_set_sorted(wanted);
+	Strv *names = wanted->sorted();
 	size_t i;
 
 	for (i = 0; i < names->len; i++) {
 		const char *name = names->items[i];
-		struct vector_collection *source, *target;
+		VectorCollection *source, *target;
 		sp_val *metadata;
 		int64_t total, offset;
 
-		source = vector_store_get_collection(own, name);
+		source = VectorStore::get_collection(own, name);
 
 		if (!source) {
 			if (!sp_err_is(&Exception))
@@ -154,21 +154,21 @@ sp_val *bake_state_bake_index(struct vector_store *own, struct vector_store *shi
 			continue;
 		}
 
-		if (vector_store_delete_collection(shipped, name) < 0) {
+		if (VectorStore::delete_collection(shipped, name) < 0) {
 			if (!sp_err_is(&Exception))
 				return NULL;
 
 			sp_err_clear();
 		}
 
-		metadata = vector_collection_metadata(source);
-		target = vector_store_create_collection(shipped, name,
+		metadata = source->get_metadata();
+		target = shipped->create_collection(name,
 							spv_truthy(metadata) ? metadata : NULL);
 
 		if (!target)
 			return NULL;
 
-		total = vector_collection_count(source);
+		total = VectorCollection::count(source);
 
 		if (total < 0)
 			return NULL;
@@ -181,8 +181,8 @@ sp_val *bake_state_bake_index(struct vector_store *own, struct vector_store *shi
 					   VECTOR_STORE_INCLUDE_METADATAS |
 					   VECTOR_STORE_INCLUDE_EMBEDDINGS,
 			};
-			const struct vector_store_vectors *vectors;
-			sp_val *rows = vector_collection_get(source, &opts);
+			const VectorStoreVectors *vectors;
+			sp_val *rows = VectorCollection::get(source, &opts);
 
 			if (!rows)
 				return NULL;
@@ -190,11 +190,10 @@ sp_val *bake_state_bake_index(struct vector_store *own, struct vector_store *shi
 			if (!spv_truthy(spv_get(rows, "ids")))
 				continue;
 
-			vectors = vector_store_result_embeddings(rows);
+			vectors = VectorStore::result_embeddings(rows);
 
-			if (vector_collection_add(
-				    target, vector_store_result_strings(spv_get(rows, "ids")),
-				    vector_store_result_strings(spv_get(rows, "documents")),
+			if (target->add(VectorStore::result_strings(spv_get(rows, "ids")),
+				    VectorStore::result_strings(spv_get(rows, "documents")),
 				    spv_get(rows, "metadatas"), vectors ? vectors->data : NULL,
 				    vectors ? vectors->dim : 0) < 0)
 				return NULL;
@@ -226,14 +225,14 @@ int64_t bake_state_bake_knowledge(const char *source, const char *target, const 
 				  const char *active)
 {
 	struct sp_sql_opts read_only = SP_SQL_OPTS_INIT;
-	struct sp_sql *reader, *writer;
+	Sql *reader, *writer;
 	sp_val *rows, *row;
 
 	if (!sp_fs_is_file(source))
 		return 0;
 
 	read_only.uri = true;
-	reader = sp_sql_connect(sp_fmt("file:%s?mode=ro", source), &read_only);
+	reader = Sql::connect(sp_fmt("file:%s?mode=ro", source), &read_only);
 
 	if (!reader)
 		return -1;
@@ -241,15 +240,15 @@ int64_t bake_state_bake_knowledge(const char *source, const char *target, const 
 	if (sp_fs_makedirs(sp_path_dirname(target), 0777, true) < 0)
 		return -1;
 
-	writer = sp_sql_connect(target, NULL);
+	writer = Sql::connect(target, NULL);
 
 	if (!writer)
 		return -1;
 
-	if (!sp_sql_executescript(writer, schema))
+	if (!writer->executescript(schema))
 		return -1;
 
-	rows = sp_sql_query_all(reader,
+	rows = reader->query_all(
 				"SELECT record_id, workspace_id, lifecycle, body FROM records "
 				"WHERE lifecycle = ? AND workspace_id NOT LIKE 'adhoc:%'",
 				spv_list_of(1, spv_str(active)));
@@ -263,7 +262,7 @@ int64_t bake_state_bake_knowledge(const char *source, const char *target, const 
 	}
 
 	SPV_LIST_FOREACH(rows, row) {
-		sp_val *record_id = sp_sql_row_at(row, 0), *body = sp_sql_row_at(row, 3);
+		sp_val *record_id = Sql::row_at(row, 0), *body = Sql::row_at(row, 3);
 		sp_val *record;
 
 		if (!spv_is_str(body)) {
@@ -278,9 +277,9 @@ int64_t bake_state_bake_knowledge(const char *source, const char *target, const 
 		if (sp_err())
 			return -1;
 
-		if (!sp_sql_execute(writer, "INSERT OR REPLACE INTO records VALUES (?, ?, ?, ?)",
-				    spv_list_of(4, record_id, sp_sql_row_at(row, 1),
-						sp_sql_row_at(row, 2), body)))
+		if (!writer->execute("INSERT OR REPLACE INTO records VALUES (?, ?, ?, ?)",
+				    spv_list_of(4, record_id, Sql::row_at(row, 1),
+						Sql::row_at(row, 2), body)))
 			return -1;
 
 		if (!spv_is_dict(record)) {
@@ -295,19 +294,19 @@ int64_t bake_state_bake_knowledge(const char *source, const char *target, const 
 		if (!spv_has(record, "updated_at"))
 			return SP_RAISE_INT(&KeyError, "'updated_at'");
 
-		if (!sp_sql_execute(writer, "INSERT OR REPLACE INTO versions VALUES (?, ?, ?, ?)",
+		if (!writer->execute("INSERT OR REPLACE INTO versions VALUES (?, ?, ?, ?)",
 				    spv_list_of(4, record_id, spv_get(record, "version"),
 						spv_get(record, "updated_at"), body)))
 			return -1;
 	}
 
-	if (sp_sql_commit(writer) < 0)
+	if (writer->commit() < 0)
 		return -1;
 
-	if (sp_sql_close(writer) < 0)
+	if (Sql::close(writer) < 0)
 		return -1;
 
-	if (sp_sql_close(reader) < 0)
+	if (Sql::close(reader) < 0)
 		return -1;
 
 	return (int64_t)spv_len(rows);
@@ -323,9 +322,9 @@ int64_t bake_state_bake_knowledge(const char *source, const char *target, const 
  * @exception OSError when a file cannot be copied.
  */
 
-struct sp_strv *bake_state_bake_skills(const char *source, const char *target)
+Strv *bake_state_bake_skills(const char *source, const char *target)
 {
-	struct sp_strv *entries, *names = sp_strv_new(), *out = sp_strv_new();
+	Strv *entries, *names = Strv::create(), *out = Strv::create();
 	size_t i;
 
 	if (!sp_fs_is_dir(source))
@@ -341,10 +340,10 @@ struct sp_strv *bake_state_bake_skills(const char *source, const char *target)
 
 	for (i = 0; i < entries->len; i++) {
 		if (sp_endswith(entries->items[i], ".md"))
-			sp_strv_push(names, entries->items[i]);
+			names->push(entries->items[i]);
 	}
 
-	sp_strv_sort(names);
+	names->sort();
 
 	for (i = 0; i < names->len; i++) {
 		if (sp_fs_copyfile(sp_path_join(source, names->items[i], NULL),
@@ -353,7 +352,7 @@ struct sp_strv *bake_state_bake_skills(const char *source, const char *target)
 	}
 
 	for (i = 0; i < names->len; i++)
-		sp_strv_push(out, sp_slice(names->items[i], 0, -3));
+		out->push(sp_slice(names->items[i], 0, -3));
 
 	return out;
 }
@@ -365,14 +364,14 @@ struct sp_strv *bake_state_bake_skills(const char *source, const char *target)
  * @return The kept lines, in order.
  */
 
-static struct sp_strv *filled_lines(const struct sp_strv *lines)
+static Strv *filled_lines(const Strv *lines)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; i < lines->len; i++) {
 		if (!sp_empty(sp_strip(lines->items[i])))
-			sp_strv_push(out, sp_rstrip(lines->items[i]));
+			out->push(sp_rstrip(lines->items[i]));
 	}
 
 	return out;
@@ -390,7 +389,7 @@ static struct sp_strv *filled_lines(const struct sp_strv *lines)
 
 int64_t bake_state_bake_learned_rules(const char *source, const char *rules_dir)
 {
-	struct sp_strv *lines, *taught, *kept = sp_strv_new(), *fresh = sp_strv_new(), *all;
+	Strv *lines, *taught, *kept = Strv::create(), *fresh = Strv::create(), *all;
 	const char *path;
 	size_t i;
 
@@ -414,20 +413,20 @@ int64_t bake_state_bake_learned_rules(const char *source, const char *rules_dir)
 		if (!text)
 			return -1;
 
-		kept = filled_lines(sp_splitlines(sp_strv_at(sp_split(text, "---\n"), -1), false));
+		kept = filled_lines(sp_splitlines(Strv::at(sp_split(text, "---\n"), -1), false));
 	}
 
 	for (i = 0; i < taught->len; i++) {
-		if (!sp_strv_contains(kept, taught->items[i]))
-			sp_strv_push(fresh, taught->items[i]);
+		if (!kept->contains(taught->items[i]))
+			fresh->push(taught->items[i]);
 	}
 
 	if (fresh->len) {
 		if (sp_fs_makedirs(rules_dir, 0777, true) < 0)
 			return -1;
 
-		all = sp_strv_copy(kept);
-		sp_strv_extend(all, fresh);
+		all = kept->copy();
+		all->extend(fresh);
 
 		if (sp_fs_write_text(path, sp_cat(BAKE_STATE_LEARNED_HEADER, sp_join("\n", all),
 						  "\n", NULL)) < 0)
@@ -529,10 +528,10 @@ static const char *search_collection_name(void *ctx, const sp_val *spec)
 
 static sp_val *bake_user_index(const char *state, const char *target_index, const sp_val *merged)
 {
-	struct sp_set *wanted = sp_set_new();
-	struct vector_store *own, *shipped;
+	Set *wanted = Set::create();
+	VectorStore *own, *shipped;
 	struct sp_err_state *pending;
-	struct sp_strv *names;
+	Strv *names;
 	sp_val *copied = NULL;
 	const char *scratch;
 	size_t i;
@@ -544,7 +543,7 @@ static sp_val *bake_user_index(const char *state, const char *target_index, cons
 		const sp_val *collection = spv_get(spec, "collection");
 
 		if (spv_is_dict(spec) && spv_truthy(collection))
-			sp_set_add(wanted, spv_is_str(collection) ? spv_as_str(collection)
+			Set::add(wanted, spv_is_str(collection) ? spv_as_str(collection)
 								  : spv_to_str(collection));
 	}
 
@@ -553,10 +552,10 @@ static sp_val *bake_user_index(const char *state, const char *target_index, cons
 	if (!scratch)
 		return NULL;
 
-	if (sp_fs_copytree(vector_store_dir_in(state),
+	if (sp_fs_copytree(VectorStore::dir_in(state),
 			   sp_path_join(scratch, VECTOR_STORE_DIR, NULL), NULL)) {
-		own = vector_store_open(sp_path_join(scratch, VECTOR_STORE_DIR, NULL));
-		shipped = own ? vector_store_open(target_index) : NULL;
+		own = VectorStore::open(sp_path_join(scratch, VECTOR_STORE_DIR, NULL));
+		shipped = own ? VectorStore::open(target_index) : NULL;
 
 		if (shipped)
 			copied = bake_state_bake_index(own, shipped, wanted);
@@ -590,8 +589,8 @@ static int bake(const char *state, const char *home)
 	const char *registry_file = corpus_registry_projects_file();
 	const char *target_index, *common, *name, *roots[2];
 	sp_val *shipped_registry, *user_registry, *merged, *copied = spv_dict(), *chunks;
-	struct sp_strv *added, *skills;
-	struct sp_vec *walk;
+	Strv *added, *skills;
+	Vec *walk;
 	int64_t records = 0, learned;
 	size_t r, i, j;
 
@@ -624,7 +623,7 @@ static int bake(const char *state, const char *home)
 
 	target_index = sp_or(chat_settings_project_db_path(), chat_settings_shipped_db_path());
 
-	if (!sp_empty(target_index) && sp_fs_is_dir(vector_store_dir_in(state))) {
+	if (!sp_empty(target_index) && sp_fs_is_dir(VectorStore::dir_in(state))) {
 		copied = bake_user_index(state, target_index, merged);
 
 		if (!copied)

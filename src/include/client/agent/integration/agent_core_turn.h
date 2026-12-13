@@ -15,14 +15,14 @@
 
 #include <client/agent/integration/agent_context.h>
 
-struct agent_runtime;
-struct model_turn;
-struct project_validation_evidence;
-struct raw_turn;
-struct refusal_breaker;
-struct tool_record;
-struct tool_result_envelope;
-struct verdict;
+class AgentRuntime;
+class ModelTurn;
+class ProjectValidationEvidence;
+class RawTurn;
+class RefusalBreaker;
+class ToolRecord;
+class ToolResultEnvelope;
+class Verdict;
 
 /**
  * @brief The most one model response may generate, reasoning included.
@@ -49,7 +49,7 @@ int64_t agent_core_turn_response_max_tokens(void);
  * @return The field names; not to be modified.
  */
 
-const struct sp_set *agent_core_turn_provider_timing_fields(void);
+const Set *agent_core_turn_provider_timing_fields(void);
 
 /**
  * @brief The metric fields the harness measures one call by.
@@ -60,7 +60,7 @@ const struct sp_set *agent_core_turn_provider_timing_fields(void);
  * @return The field names; not to be modified.
  */
 
-const struct sp_set *agent_core_turn_core_metric_fields(void);
+const Set *agent_core_turn_core_metric_fields(void);
 
 /** How much of a failed validation's output a repair pass is given, in characters. */
 
@@ -77,7 +77,7 @@ const struct sp_set *agent_core_turn_core_metric_fields(void);
  * @return The envelope.
  */
 
-struct tool_result_envelope *agent_core_turn_core_envelope(const struct tool_record *record);
+ToolResultEnvelope *agent_core_turn_core_envelope(const ToolRecord *record);
 
 /**
  * @brief The core's wire-format messages as the training recorder reads them.
@@ -86,12 +86,12 @@ struct tool_result_envelope *agent_core_turn_core_envelope(const struct tool_rec
  *
  * @param messages      List of {"role", "content", ...} dicts.
  * @param system        Receives the system prompt, its parts joined by a blank line.
- * @param conversation  Receives the messages, struct conversation_message *.
+ * @param conversation  Receives the messages, ConversationMessage *.
  * @return 0, or -1 with a pending error.
  */
 
 int agent_core_turn_canonical_conversation(const sp_val *messages, const char **system,
-					   struct sp_vec **conversation);
+					   Vec **conversation);
 
 /**
  * @brief A raw completion in the shape the training recorder stores.
@@ -102,7 +102,7 @@ int agent_core_turn_canonical_conversation(const sp_val *messages, const char **
  * @return The model turn.
  */
 
-struct model_turn *agent_core_turn_model_turn(const struct raw_turn *raw);
+ModelTurn *agent_core_turn_model_turn(const RawTurn *raw);
 
 /**
  * @brief The project validation that failed on the final state, if this turn
@@ -116,16 +116,16 @@ struct model_turn *agent_core_turn_model_turn(const struct raw_turn *raw);
  * @param context  Task the turn belongs to.
  * @param reason   Why the first pass stopped.
  * @param project  The project's validations of the final state,
- *                 struct project_validation_evidence *; NULL for none.
+ *                 ProjectValidationEvidence *; NULL for none.
  * @param verdict  The verdict on the first pass.
  * @param breaker  The turn's refusal breaker.
  * @return The first failed validation, or NULL when no repair is due.
  */
 
-struct project_validation_evidence *agent_core_turn_repairable_failure(
-	const struct agent_context *context, enum runtime_terminal_reason reason,
-	const struct sp_vec *project, const struct verdict *verdict,
-	const struct refusal_breaker *breaker);
+ProjectValidationEvidence *agent_core_turn_repairable_failure(
+	const AgentContext *context, enum runtime_terminal_reason reason,
+	const Vec *project, const Verdict *verdict,
+	const RefusalBreaker *breaker);
 
 /**
  * @brief What a repair pass is told: the failed validation as SPEAR ran it.
@@ -135,7 +135,7 @@ struct project_validation_evidence *agent_core_turn_repairable_failure(
  * @return The request text.
  */
 
-char *agent_core_turn_repair_request(const struct project_validation_evidence *failed,
+char *agent_core_turn_repair_request(const ProjectValidationEvidence *failed,
 				     int64_t epoch);
 
 /**
@@ -152,8 +152,8 @@ char *agent_core_turn_repair_request(const struct project_validation_evidence *f
  * @return The turn's result; NULL with a pending error on failure.
  */
 
-struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
-						struct agent_context *context,
+AgentResult *coding_core_mixin_run_core(AgentRuntime *self,
+						AgentContext *context,
 						bool defer_completion);
 
 #endif

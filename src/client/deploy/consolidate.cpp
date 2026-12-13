@@ -18,21 +18,21 @@
  * @return The parser.
  */
 
-static struct sp_args *make_parser(void)
+static Args *make_parser(void)
 {
 	struct sp_args_parser_opt popts = {
 		.description = "Merge users' workspace knowledge into the team's common store.",
 	};
-	struct sp_args *parser = sp_args_new(&popts);
+	Args *parser = Args::create(&popts);
 
-	sp_args_add(parser, "sources", SP_TEMP(struct sp_args_opt, {
+	parser->add("sources", SP_TEMP(struct sp_args_opt, {
 		.nargs = SP_ARGS_NARGS_ONE_OR_MORE,
 		.help = "a user's knowledge.sqlite3" , .metavar = "FROM" }));
-	sp_args_add(parser, "--into", SP_TEMP(struct sp_args_opt, { .help = "the common store" }));
-	sp_args_add(parser, "--workspaces", SP_TEMP(struct sp_args_opt, {
+	parser->add("--into", SP_TEMP(struct sp_args_opt, { .help = "the common store" }));
+	parser->add("--workspaces", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(""),
 		.help = "comma-separated; default: every registered workspace a user has" }));
-	sp_args_add(parser, "--apply", SP_TEMP(struct sp_args_opt, {
+	parser->add("--apply", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE, .help = "write; without it, report only" }));
 
 	return parser;
@@ -50,7 +50,7 @@ static struct sp_args *make_parser(void)
  * @exception SqliteOperationalError when the file cannot be opened or copied.
  */
 
-static int copy_into_memory(struct knowledge_store *common, const char *path)
+static int copy_into_memory(KnowledgeStore *common, const char *path)
 {
 	sqlite3 *source = NULL;
 	sqlite3_backup *backup;
@@ -61,7 +61,7 @@ static int copy_into_memory(struct knowledge_store *common, const char *path)
 	if (rc != SQLITE_OK)
 		goto fail;
 
-	backup = sqlite3_backup_init(sp_sql_handle(common->db), "main", source, "main");
+	backup = sqlite3_backup_init(common->db->handle(), "main", source, "main");
 	if (!backup)
 		goto fail_dest;
 
@@ -75,7 +75,7 @@ static int copy_into_memory(struct knowledge_store *common, const char *path)
 	return 0;
 
 fail_dest:
-	sp_raise(&SqliteOperationalError, "%s", sqlite3_errmsg(sp_sql_handle(common->db)));
+	sp_raise(&SqliteOperationalError, "%s", sqlite3_errmsg(common->db->handle()));
 	sqlite3_close(source);
 
 	return -1;
@@ -98,15 +98,15 @@ fail:
  * @exception SqliteError when a store refuses a read or a write.
  */
 
-static int merge_one(struct knowledge_store *common, const char *source,
-		     const struct sp_strv *workspaces, sp_val *counts)
+static int merge_one(KnowledgeStore *common, const char *source,
+		     const Strv *workspaces, sp_val *counts)
 {
-	struct knowledge_store *local;
-	struct sp_vec *outcomes;
-	struct outcome *outcome;
+	KnowledgeStore *local;
+	Vec *outcomes;
+	Outcome *outcome;
 	size_t i;
 
-	local = knowledge_store_new(source, NULL, true, NULL, NULL);
+	local = KnowledgeStore::create(source, NULL, true, NULL, NULL);
 	if (!local)
 		return -1;
 
@@ -116,7 +116,7 @@ static int merge_one(struct knowledge_store *common, const char *source,
 
 	printf("== %s\n", source);
 	for (i = 0; i < outcomes->len; i++) {
-		outcome = static_cast<struct outcome*>(outcomes->items[i]);
+		outcome = static_cast<Outcome*>(outcomes->items[i]);
 		spv_set_int(counts, outcome->action, spv_get_int(counts, outcome->action, 0) + 1);
 		if (!strcmp(outcome->action, WORKSPACE_KNOWLEDGE_UNCHANGED))
 			continue;
@@ -130,7 +130,7 @@ static int merge_one(struct knowledge_store *common, const char *source,
 	if (workspace_knowledge_apply_consolidation(common, local, outcomes) < 0)
 		return -1;
 
-	knowledge_store_close(local);
+	local->close();
 
 	return 0;
 }
@@ -143,12 +143,12 @@ static int merge_one(struct knowledge_store *common, const char *source,
 
 static void print_totals(const sp_val *counts)
 {
-	struct sp_strv *actions = spv_keys(counts), *parts = sp_strv_new();
+	Strv *actions = spv_keys(counts), *parts = Strv::create();
 	size_t i;
 
-	sp_strv_sort(actions);
+	actions->sort();
 	for (i = 0; i < actions->len; i++)
-		sp_strv_push(parts, sp_fmt("%lld %s",
+		parts->push(sp_fmt("%lld %s",
 					   (long long)spv_get_int(counts, actions->items[i], 0),
 					   actions->items[i]));
 
@@ -166,17 +166,17 @@ static void print_totals(const sp_val *counts)
 
 int consolidate_main(int argc, char **argv)
 {
-	struct sp_args *parser = make_parser();
-	struct sp_strv *sources, *workspaces = sp_strv_new(), *names;
+	Args *parser = make_parser();
+	Strv *sources, *workspaces = Strv::create(), *names;
 	const char *into, *common_dir;
-	struct knowledge_store *common;
+	KnowledgeStore *common;
 	sp_val *args, *counts = spv_dict();
 	bool apply;
 	size_t i;
 
-	args = sp_args_parse_argv(parser, argc, argv);
+	args = parser->parse_argv(argc, argv);
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	sources = spv_to_strv(spv_get(args, "sources"));
 	apply = spv_get_bool(args, "apply");
@@ -187,20 +187,20 @@ int consolidate_main(int argc, char **argv)
 					    : sp_path_join(common_dir, "knowledge.sqlite3", NULL);
 
 	if (!into) {
-		sp_args_error(parser, "name the common store: --into, or SPEAR_COMMON_STATE_DIR");
+		parser->error("name the common store: --into, or SPEAR_COMMON_STATE_DIR");
 
-		return sp_args_exit_code();
+		return Args::exit_code();
 	}
 
 	for (i = 0; i < sources->len; i++) {
 		if (!sp_fs_is_file(sources->items[i])) {
-			sp_args_error(parser, "%s: no such store", sources->items[i]);
+			parser->error("%s: no such store", sources->items[i]);
 
-			return sp_args_exit_code();
+			return Args::exit_code();
 		}
 	}
 
-	common = knowledge_store_new(apply ? into : ":memory:", NULL, false, NULL, NULL);
+	common = KnowledgeStore::create(apply ? into : ":memory:", NULL, false, NULL, NULL);
 	if (!common)
 		goto fail;
 
@@ -210,13 +210,13 @@ int consolidate_main(int argc, char **argv)
 	names = sp_split(spv_get_str(args, "workspaces"), ",");
 	for (i = 0; i < names->len; i++)
 		if (!sp_empty(names->items[i]))
-			sp_strv_push(workspaces, names->items[i]);
+			workspaces->push(names->items[i]);
 
 	for (i = 0; i < sources->len; i++)
 		if (merge_one(common, sources->items[i], workspaces, counts) < 0)
 			goto fail;
 
-	knowledge_store_close(common);
+	common->close();
 	print_totals(counts);
 	printf("   %s %s\n", apply ? "written to" : "dry run; --apply writes to", into);
 

@@ -18,8 +18,9 @@
 
 #include <common/sp.h>
 
-struct training_episode;
-struct training_redaction_policy;
+class PromotionDecision;
+class TrainingEpisode;
+class TrainingRedactionPolicy;
 
 /**
  * @brief Gives the findings that cannot be made safe by replacing them.
@@ -27,36 +28,36 @@ struct training_redaction_policy;
  * @return The set of redaction categories that refuse a row: "private_key".
  */
 
-const struct sp_set *training_promotion_refused_findings(void);
+const Set *training_promotion_refused_findings(void);
 
 /**
  * @brief Why a recorded row is, or is not, training material.
  */
 
-struct promotion_decision {
+class PromotionDecision {
+public:
 	bool stored;                /**< The row may be kept as an episode. */
 	bool positive;              /**< The episode may be imitated. */
-	struct sp_strv *reasons;
+	Strv *reasons;
 	sp_val *redactions;         /**< Dict: categories, redaction_count; may be NULL. */
+
+	/**
+	 * @brief Allocates a decision: not stored, not positive, no reason, no redaction report.
+	 *
+	 * @return The new decision.
+	 */
+
+	static PromotionDecision *create();
+
+	/**
+	 * @brief Gives the decision as one line for the operator.
+	 *
+	 * @return The reasons joined by "; ", or "promoted" / "stored, not to imitate"
+	 *         when there is none.
+	 */
+
+	char *describe() const;
 };
-
-/**
- * @brief Allocates a decision: not stored, not positive, no reason, no redaction report.
- *
- * @return The new decision.
- */
-
-struct promotion_decision *promotion_decision_new(void);
-
-/**
- * @brief Gives the decision as one line for the operator.
- *
- * @param self  Decision to describe.
- * @return The reasons joined by "; ", or "promoted" / "stored, not to imitate"
- *         when there is none.
- */
-
-char *promotion_decision_describe(const struct promotion_decision *self);
 
 /**
  * @brief Decides whether a recorded row may be stored, and whether it may be imitated.
@@ -71,8 +72,8 @@ char *promotion_decision_describe(const struct promotion_decision *self);
  * @return The decision; NULL with a pending error on failure.
  */
 
-struct promotion_decision *training_promotion_decide(const sp_val *row,
-						     struct training_redaction_policy *policy,
+PromotionDecision *training_promotion_decide(const sp_val *row,
+						     TrainingRedactionPolicy *policy,
 						     sp_val **cleaned);
 
 /**
@@ -80,7 +81,7 @@ struct promotion_decision *training_promotion_decide(const sp_val *row,
  */
 
 struct training_promotion_promote_opts {
-	struct training_redaction_policy *policy;   /**< NULL: built from the environment. */
+	TrainingRedactionPolicy *policy;   /**< NULL: built from the environment. */
 	const char *system;                         /**< System prompt; NULL reads as "". */
 	const char *session_id;                     /**< May be NULL. */
 	int64_t index;                              /**< Position of the row in its file. */
@@ -100,8 +101,8 @@ struct training_promotion_promote_opts {
  * @exception TrajectoryConversionError when the row cannot be shaped into an episode.
  */
 
-struct promotion_decision *
+PromotionDecision *
 training_promotion_promote(const sp_val *row, const struct training_promotion_promote_opts *opts,
-			   struct training_episode **episode);
+			   TrainingEpisode **episode);
 
 #endif

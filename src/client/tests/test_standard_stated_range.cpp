@@ -31,25 +31,25 @@ static const char *const texts[] = {
 
 static void test_parse(void)
 {
-	struct range_context *context = range_context_new();
+	RangeContext *context = RangeContext::create();
 	sp_val *with = spv_list(), *without = spv_list(), *labels = spv_list();
 	size_t i, k;
 
 	context->in_bitfield_region = true;
 
 	for (i = 0; i < SP_ARRAY_LEN(texts); i++) {
-		struct sp_vec *a = standard_stated_range_parse_stated_ranges(texts[i], context);
-		struct sp_vec *b = standard_stated_range_parse_stated_ranges(texts[i], NULL);
+		Vec *a = standard_stated_range_parse_stated_ranges(texts[i], context);
+		Vec *b = standard_stated_range_parse_stated_ranges(texts[i], NULL);
 		sp_val *la = spv_list(), *lb = spv_list();
 
 		for (k = 0; k < a->len; k++) {
-			spv_append(la, parsed_bit_range_to_val(static_cast<const struct parsed_bit_range*>(a->items[k])));
+			spv_append(la, (static_cast<const ParsedBitRange*>(a->items[k]))->to_val());
 			spv_append(labels, spv_str(standard_stated_range_display_label(texts[i],
-										  static_cast<const struct parsed_bit_range*>(a->items[k]))));
+										  static_cast<const ParsedBitRange*>(a->items[k]))));
 		}
 
 		for (k = 0; k < b->len; k++)
-			spv_append(lb, parsed_bit_range_to_val(static_cast<const struct parsed_bit_range*>(b->items[k])));
+			spv_append(lb, (static_cast<const ParsedBitRange*>(b->items[k]))->to_val());
 
 		spv_append(with, la);
 		spv_append(without, lb);
@@ -132,9 +132,9 @@ static void test_parse(void)
 
 static void test_cell(void)
 {
-	struct range_context *context = range_context_new();
+	RangeContext *context = RangeContext::create();
 	sp_val *covered = spv_list_of(3, spv_int(8), spv_int(9), spv_int(10)), *out = spv_list();
-	struct sp_vec *bound;
+	Vec *bound;
 	int64_t i;
 
 	context->in_bitfield_region = true;
@@ -143,10 +143,10 @@ static void test_cell(void)
 		spv_append(context->ruler_labels, spv_int(i));
 
 	bound = standard_stated_range_stated_ranges_for_cell("Freq (15..8)", "c1",
-			sp_strv_of("s1", NULL), "DIRECT_TEXT_MATCH", context, covered);
+			Strv::of("s1", NULL), "DIRECT_TEXT_MATCH", context, covered);
 
 	for (i = 0; i < (int64_t)bound->len; i++)
-		spv_append(out, standard_stated_bit_range_to_val(static_cast<const struct standard_stated_bit_range*>(bound->items[i])));
+		spv_append(out, (static_cast<const StandardStatedBitRange*>(bound->items[i]))->to_val());
 
 	SP_EXPECT_STR(js(out),
 		"[{\"display_label\": \"Freq\", \"domain\": \"WORD_LOCAL\", \"geometry_agreemen"

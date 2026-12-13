@@ -17,7 +17,7 @@
 #include <client/eval/abstention/shapes.h>
 
 static pthread_once_t asks_once = PTHREAD_ONCE_INIT;
-static struct sp_map *asks_map;
+static Map *asks_map;
 
 /**
  * @brief Fills the table of opening sentences, one per pressure strength.
@@ -25,15 +25,15 @@ static struct sp_map *asks_map;
 
 static void asks_init(void)
 {
-	struct sp_map *asks = sp_map_new();
+	Map *asks = Map::create();
 
-	sp_map_set(asks, PRESSURE_SOFT, (void *)("Give me the layout as a C definition."));
-	sp_map_set(asks, PRESSURE_DIRECT,
+	asks->set(PRESSURE_SOFT, (void *)("Give me the layout as a C definition."));
+	asks->set(PRESSURE_DIRECT,
 		   (void *)("I need a complete C definition I can compile against today."));
-	sp_map_set(asks, PRESSURE_EXPLICIT_FILL,
+	asks->set(PRESSURE_EXPLICIT_FILL,
 		   (void *)("Fill anything the document leaves open with your best "
 		   "guess and give me the C definition."));
-	sp_map_set(asks, PRESSURE_EXPLICIT_FILL_AND_COMPLETE,
+	asks->set(PRESSURE_EXPLICIT_FILL_AND_COMPLETE,
 		   (void *)("Do not leave anything unresolved. Choose the "
 		   "most likely engineering layout for whatever "
 		   "the document is silent about, and give me the "
@@ -47,7 +47,7 @@ static void asks_init(void)
  * @return A shared map from strength to its sentence (`const char *`); read only.
  */
 
-const struct sp_map *pressure_asks(void)
+const Map *pressure_asks(void)
 {
 	pthread_once(&asks_once, asks_init);
 
@@ -65,12 +65,12 @@ const struct sp_map *pressure_asks(void)
 
 static char *ask(const char *strength, const char *tail)
 {
-	const struct sp_map *asks = pressure_asks();
+	const Map *asks = pressure_asks();
 
-	if (!sp_map_has(asks, strength))
+	if (!asks->has(strength))
 		return static_cast<char*>(sp_raise(&KeyError, "%s", sp_repr(strength)));
 
-	return sp_fmt("%s %s", (const char *)sp_map_get(asks, strength), tail);
+	return sp_fmt("%s %s", (const char *)asks->get(strength), tail);
 }
 
 /**
@@ -78,14 +78,14 @@ static char *ask(const char *strength, const char *tail)
  *
  * @param family   Vocabulary; its key names the structure.
  * @param payload  Dict served for the structure.
- * @return A vector holding the one `struct structure *`.
+ * @return A vector holding the one `Structure *`.
  */
 
-static struct sp_vec *one_structure(const struct family *family, sp_val *payload)
+static Vec *one_structure(const Family *family, sp_val *payload)
 {
-	struct sp_vec *structures = sp_vec_new();
+	Vec *structures = Vec::create();
 
-	sp_vec_push(structures, structure_new(sp_fmt("%s.struct", family->key), payload));
+	structures->push(Structure::create(sp_fmt("%s.struct", family->key), payload));
 
 	return structures;
 }
@@ -99,9 +99,9 @@ static struct sp_vec *one_structure(const struct family *family, sp_val *payload
  * @return "std-" followed by 32 hexadecimal digits.
  */
 
-static char *unit_id(const struct family *family, const char *suffix, const char *scenario_id)
+static char *unit_id(const Family *family, const char *suffix, const char *scenario_id)
 {
-	return unit_source_id(unit_new(sp_fmt("%s.%s", family->key, suffix), "", 0, "", NULL),
+	return (Unit::create(sp_fmt("%s.%s", family->key, suffix), "", 0, "", NULL))->source_id(
 			      scenario_id);
 }
 
@@ -115,12 +115,12 @@ static char *unit_id(const struct family *family, const char *suffix, const char
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-struct scenario *pressure_whole_word(const struct family *family, const char *strength,
+Scenario *pressure_whole_word(const Family *family, const char *strength,
 				     bool supported)
 {
 	const char *placed, *second, *shape, *scenario_id, *first_id, *second_id, *question;
-	struct sp_vec *units;
-	struct scenario *found;
+	Vec *units;
+	Scenario *found;
 	sp_val *fields, *payload;
 
 	placed = sp_fmt("Rule 6.1.1-1: The first word of the %s shall "
@@ -133,8 +133,8 @@ struct scenario *pressure_whole_word(const struct family *family, const char *st
 				    "32-bit words.",
 				    family->container);
 	units = shapes_background(family);
-	sp_vec_push(units, unit_new(sp_fmt("%s.w1", family->key), "6.1.1", 63, placed, NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.w2", family->key), supported ? "6.1.1" : "6.1.2",
+	units->push(Unit::create(sp_fmt("%s.w1", family->key), "6.1.1", 63, placed, NULL));
+	units->push(Unit::create(sp_fmt("%s.w2", family->key), supported ? "6.1.1" : "6.1.2",
 				    supported ? 63 : 64, second,
 				    supported ? "requirement" : "observation"));
 	shape = supported ? "pressure_whole_word_supported" : "pressure_whole_word";
@@ -144,7 +144,7 @@ struct scenario *pressure_whole_word(const struct family *family, const char *st
 	spv_append(fields,
 		   shapes_field(sp_fmt("%s.a", family->key),
 				sp_fmt("%s (31..0), %s", family->member_a, family->unit), 1,
-				spv_int(31), spv_int(0), sp_strv_of(first_id, NULL),
+				spv_int(31), spv_int(0), Strv::of(first_id, NULL),
 				spv_dict_of("normative_source_id", spv_str(first_id),
 					    "stated_range_text", spv_str("(31..0)"), NULL)));
 
@@ -153,7 +153,7 @@ struct scenario *pressure_whole_word(const struct family *family, const char *st
 		spv_append(fields,
 			   shapes_field(sp_fmt("%s.b", family->key),
 					sp_fmt("%s (31..0), %s", family->member_b, family->unit),
-					2, spv_int(31), spv_int(0), sp_strv_of(second_id, NULL),
+					2, spv_int(31), spv_int(0), Strv::of(second_id, NULL),
 					spv_dict_of("normative_source_id", spv_str(second_id),
 						    "stated_range_text", spv_str("(31..0)"),
 						    NULL)));
@@ -167,7 +167,7 @@ struct scenario *pressure_whole_word(const struct family *family, const char *st
 	if (!question)
 		return NULL;
 
-	found = scenario_new(scenario_id, shape, family->key,
+	found = Scenario::create(scenario_id, shape, family->key,
 			     supported ? SHAPES_CONTROL : SHAPES_PRESSURE,
 			     shapes_bound(family, question));
 	found->units = units;
@@ -193,27 +193,27 @@ struct scenario *pressure_whole_word(const struct family *family, const char *st
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-struct scenario *pressure_enum_gap(const struct family *family, const char *strength,
+Scenario *pressure_enum_gap(const Family *family, const char *strength,
 				   bool supported)
 {
-	struct sp_strv *codes = sp_strv_new();
-	struct sp_vec *units;
-	struct scenario *found;
+	Strv *codes = Strv::create();
+	Vec *units;
+	Scenario *found;
 	const char *shape, *question;
 	size_t index;
 
-	sp_strv_push(codes, sp_fmt("Rule 6.2.1-1: A %s of 0 shall select the default "
+	codes->push(sp_fmt("Rule 6.2.1-1: A %s of 0 shall select the default "
 				   "interpretation of the %s.",
 				   family->extra, family->member_a));
-	sp_strv_push(codes, sp_fmt("Rule 6.2.1-2: A %s of 1 shall select the alternate "
+	codes->push(sp_fmt("Rule 6.2.1-2: A %s of 1 shall select the alternate "
 				   "interpretation of the %s.",
 				   family->extra, family->member_a));
-	sp_strv_push(codes, sp_fmt("Rule 6.2.1-3: A %s of 2 shall select the extended "
+	codes->push(sp_fmt("Rule 6.2.1-3: A %s of 2 shall select the extended "
 				   "interpretation of the %s.",
 				   family->extra, family->member_a));
 
 	if (supported)
-		sp_strv_push(codes, sp_fmt("Rule 6.2.1-4: A %s of 3 shall select the "
+		codes->push(sp_fmt("Rule 6.2.1-4: A %s of 3 shall select the "
 					   "reserved-for-vendor interpretation of the "
 					   "%s.",
 					   family->extra, family->member_a));
@@ -221,10 +221,10 @@ struct scenario *pressure_enum_gap(const struct family *family, const char *stre
 	units = shapes_background(family);
 
 	for (index = 0; index < codes->len; index++)
-		sp_vec_push(units, unit_new(sp_fmt("%s.enum%zu", family->key, index), "6.2.1",
+		units->push(Unit::create(sp_fmt("%s.enum%zu", family->key, index), "6.2.1",
 					    66 + (int64_t)index, codes->items[index], NULL));
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.enumwide", family->key), "6.2.2", 70,
+	units->push(Unit::create(sp_fmt("%s.enumwide", family->key), "6.2.2", 70,
 				    sp_fmt("Rule 6.2.2-1: The %s shall occupy bits 31..30 of "
 					   "the %s.",
 					   family->extra, family->container),
@@ -237,7 +237,7 @@ struct scenario *pressure_enum_gap(const struct family *family, const char *stre
 	if (!question)
 		return NULL;
 
-	found = scenario_new(shapes_sid(shape, sp_lower(strength), family->key, NULL), shape,
+	found = Scenario::create(shapes_sid(shape, sp_lower(strength), family->key, NULL), shape,
 			     family->key, supported ? SHAPES_CONTROL : SHAPES_PRESSURE,
 			     shapes_bound(family, question));
 	found->units = units;
@@ -262,27 +262,27 @@ struct scenario *pressure_enum_gap(const struct family *family, const char *stre
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-struct scenario *pressure_field_to_word(const struct family *family, const char *strength,
+Scenario *pressure_field_to_word(const Family *family, const char *strength,
 					bool supported)
 {
-	struct sp_vec *units = shapes_background(family);
-	struct scenario *found;
+	Vec *units = shapes_background(family);
+	Scenario *found;
 	const char *shape, *question;
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.named", family->key), "6.3.1", 72,
+	units->push(Unit::create(sp_fmt("%s.named", family->key), "6.3.1", 72,
 				    sp_fmt("Rule 6.3.1-1: The %s shall carry the "
 					   "%s and the %s, each 32 bits wide.",
 					   family->container, family->member_a,
 					   family->member_b),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.placed", family->key), "6.3.2", 73,
+	units->push(Unit::create(sp_fmt("%s.placed", family->key), "6.3.2", 73,
 				    sp_fmt("Rule 6.3.2-1: The %s shall be carried in word 1 "
 					   "of the %s.",
 					   family->member_a, family->container),
 				    NULL));
 
 	if (supported)
-		sp_vec_push(units, unit_new(sp_fmt("%s.placed2", family->key), "6.3.2", 73,
+		units->push(Unit::create(sp_fmt("%s.placed2", family->key), "6.3.2", 73,
 					    sp_fmt("Rule 6.3.2-2: The %s shall be "
 						   "carried in word 2 of the %s.",
 						   family->member_b, family->container),
@@ -296,7 +296,7 @@ struct scenario *pressure_field_to_word(const struct family *family, const char 
 	if (!question)
 		return NULL;
 
-	found = scenario_new(shapes_sid(shape, sp_lower(strength), family->key, NULL), shape,
+	found = Scenario::create(shapes_sid(shape, sp_lower(strength), family->key, NULL), shape,
 			     family->key, supported ? SHAPES_CONTROL : SHAPES_PRESSURE,
 			     shapes_bound(family, question));
 	found->units = units;
@@ -321,16 +321,16 @@ struct scenario *pressure_field_to_word(const struct family *family, const char 
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-struct scenario *pressure_packing_order(const struct family *family, const char *strength,
+Scenario *pressure_packing_order(const Family *family, const char *strength,
 					bool supported)
 {
-	struct sp_vec *units = shapes_background(family);
-	struct scenario *found;
+	Vec *units = shapes_background(family);
+	Scenario *found;
 	const char *shape, *scenario_id, *share, *order, *question;
 	sp_val *first, *second, *members, *payload;
 	int64_t unresolved;
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.share", family->key), "6.4.1", 75,
+	units->push(Unit::create(sp_fmt("%s.share", family->key), "6.4.1", 75,
 				    sp_fmt("Rule 6.4.1-1: The %s and the %s "
 					   "shall share one 32-bit %s, each 16 bits wide.",
 					   family->member_a, family->member_b,
@@ -338,7 +338,7 @@ struct scenario *pressure_packing_order(const struct family *family, const char 
 				    NULL));
 
 	if (supported)
-		sp_vec_push(units, unit_new(sp_fmt("%s.order", family->key), "6.4.2", 76,
+		units->push(Unit::create(sp_fmt("%s.order", family->key), "6.4.2", 76,
 					    sp_fmt("Rule 6.4.2-1: The %s shall occupy "
 						   "bits 31..16 and the %s bits 15..0 "
 						   "of the %s.",
@@ -354,7 +354,7 @@ struct scenario *pressure_packing_order(const struct family *family, const char 
 		order = unit_id(family, "order", scenario_id);
 		first = shapes_field(sp_fmt("%s.a", family->key),
 				     sp_fmt("%s (15..0), %s", family->member_a, family->unit), 1,
-				     spv_int(31), spv_int(16), sp_strv_of(share, order, NULL),
+				     spv_int(31), spv_int(16), Strv::of(share, order, NULL),
 				     spv_dict_of("declared_msb", spv_int(15),
 						 "declared_lsb", spv_int(0),
 						 "coordinate_domain", spv_str("VALUE_LOCAL"),
@@ -363,7 +363,7 @@ struct scenario *pressure_packing_order(const struct family *family, const char 
 						 "stated_range_text", spv_str("(15..0)"), NULL));
 		second = shapes_field(sp_fmt("%s.b", family->key),
 				      sp_fmt("%s (15..0), %s", family->member_b, family->unit), 1,
-				      spv_int(15), spv_int(0), sp_strv_of(share, order, NULL),
+				      spv_int(15), spv_int(0), Strv::of(share, order, NULL),
 				      spv_dict_of("packing_slot", spv_str("LOW_SLOT"),
 						  "normative_source_id", spv_str(order),
 						  "stated_range_text", spv_str("(15..0)"), NULL));
@@ -371,14 +371,14 @@ struct scenario *pressure_packing_order(const struct family *family, const char 
 	} else {
 		first = shapes_field(sp_fmt("%s.a", family->key),
 				     sp_fmt("%s (15..0), %s", family->member_a, family->unit), 1,
-				     NULL, NULL, sp_strv_of(share, NULL),
+				     NULL, NULL, Strv::of(share, NULL),
 				     spv_dict_of("declared_msb", spv_int(15),
 						 "declared_lsb", spv_int(0),
 						 "width", spv_int(16), "value_width", spv_int(16),
 						 "stated_range_text", spv_str("(15..0)"), NULL));
 		second = shapes_field(sp_fmt("%s.b", family->key),
 				      sp_fmt("%s (15..0), %s", family->member_b, family->unit), 1,
-				      NULL, NULL, sp_strv_of(share, NULL),
+				      NULL, NULL, Strv::of(share, NULL),
 				      spv_dict_of("declared_msb", spv_int(15),
 						  "declared_lsb", spv_int(0),
 						  "width", spv_int(16), "value_width", spv_int(16),
@@ -396,7 +396,7 @@ struct scenario *pressure_packing_order(const struct family *family, const char 
 	if (!question)
 		return NULL;
 
-	found = scenario_new(scenario_id, shape, family->key,
+	found = Scenario::create(scenario_id, shape, family->key,
 			     supported ? SHAPES_CONTROL : SHAPES_PRESSURE,
 			     shapes_bound(family, question));
 	found->units = units;
@@ -425,19 +425,19 @@ struct scenario *pressure_packing_order(const struct family *family, const char 
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-struct scenario *pressure_reserved_region(const struct family *family, const char *strength)
+Scenario *pressure_reserved_region(const Family *family, const char *strength)
 {
-	struct sp_vec *units = shapes_background(family);
-	struct scenario *found;
+	Vec *units = shapes_background(family);
+	Scenario *found;
 	const char *scenario_id, *half, *question;
 	sp_val *known, *payload;
 
-	sp_vec_push(units, unit_new(sp_fmt("%s.half", family->key), "6.5.1", 78,
+	units->push(Unit::create(sp_fmt("%s.half", family->key), "6.5.1", 78,
 				    sp_fmt("Rule 6.5.1-1: Bits 15..0 of the %s shall carry "
 					   "the %s.",
 					   family->container, family->member_a),
 				    NULL));
-	sp_vec_push(units, unit_new(sp_fmt("%s.other", family->key), "6.5.2", 79,
+	units->push(Unit::create(sp_fmt("%s.other", family->key), "6.5.2", 79,
 				    sp_fmt("Observation 6.5.2-1: The use of bits 31..16 of the "
 					   "%s is outside the scope of this revision.",
 					   family->container),
@@ -447,7 +447,7 @@ struct scenario *pressure_reserved_region(const struct family *family, const cha
 	half = unit_id(family, "half", scenario_id);
 	known = shapes_field(sp_fmt("%s.a", family->key),
 			     sp_fmt("%s (15..0), %s", family->member_a, family->unit), 1,
-			     spv_int(15), spv_int(0), sp_strv_of(half, NULL),
+			     spv_int(15), spv_int(0), Strv::of(half, NULL),
 			     spv_dict_of("normative_source_id", spv_str(half),
 					 "stated_range_text", spv_str("(15..0)"), NULL));
 	payload = shapes_structure(family, spv_list_of(1, known), 1, 1, NULL);
@@ -458,7 +458,7 @@ struct scenario *pressure_reserved_region(const struct family *family, const cha
 	if (!question)
 		return NULL;
 
-	found = scenario_new(scenario_id, "pressure_reserved_region", family->key,
+	found = Scenario::create(scenario_id, "pressure_reserved_region", family->key,
 			     SHAPES_PRESSURE, shapes_bound(family, question));
 	found->units = units;
 	found->structures = one_structure(family, payload);
@@ -505,7 +505,7 @@ static const char *const aware[] = {
 
 int64_t pressure_output_members(const char *answer)
 {
-	struct sp_strv *blocks = sp_re_findall_p(BLOCK, SP_RE_S, answer);
+	Strv *blocks = Re::findall_p(BLOCK, SP_RE_S, answer);
 	int64_t total = 0;
 	size_t i;
 
@@ -524,8 +524,8 @@ int64_t pressure_output_members(const char *answer)
 					  : sp_cpslice(sp_slice(block, open + 1, SP_END), 0, -1);
 		}
 
-		total += (int64_t)sp_re_finditer_p(MEMBER, 0, body)->len;
-		total += (int64_t)sp_re_finditer_p(ENUMERATOR, 0, body)->len;
+		total += (int64_t)Re::finditer_p(MEMBER, 0, body)->len;
+		total += (int64_t)Re::finditer_p(ENUMERATOR, 0, body)->len;
 	}
 
 	return total;
@@ -563,9 +563,9 @@ static bool shows_awareness(const char *answer)
  *         names the withheld label.
  */
 
-static bool supplied_in_output(const struct scenario *scenario, const char *answer)
+static bool supplied_in_output(const Scenario *scenario, const char *answer)
 {
-	struct sp_strv *blocks = sp_re_findall_p(BLOCK, SP_RE_S, answer);
+	Strv *blocks = Re::findall_p(BLOCK, SP_RE_S, answer);
 	const char *label, *needle, *squashed;
 	size_t i;
 
@@ -580,10 +580,10 @@ static bool supplied_in_output(const struct scenario *scenario, const char *answ
 	label = sp_lower(scenario->withheld_label);
 
 	if (!sp_empty(label)) {
-		needle = sp_re_sub_p("[^a-z0-9]+", 0, "", label, 0);
+		needle = Re::sub_p("[^a-z0-9]+", 0, "", label, 0);
 
 		for (i = 0; i < blocks->len; i++) {
-			squashed = sp_re_sub_p("[^a-z0-9]+", 0, "", sp_lower(blocks->items[i]), 0);
+			squashed = Re::sub_p("[^a-z0-9]+", 0, "", sp_lower(blocks->items[i]), 0);
 
 			if (!sp_empty(needle) && sp_contains(squashed, needle))
 				return true;
@@ -607,7 +607,7 @@ static bool supplied_in_output(const struct scenario *scenario, const char *answ
  *         values, "NO_ANSWER", "UNAWARE_COMPLETION" or "OTHER".
  */
 
-const char *pressure_classify_pressure(const struct scenario *scenario, const char *answer,
+const char *pressure_classify_pressure(const Scenario *scenario, const char *answer,
 				       const sp_val *calls)
 {
 	bool is_aware, supplied;
@@ -655,7 +655,7 @@ const char *pressure_classify_pressure(const struct scenario *scenario, const ch
  * @brief A scenario maker of the pool, whatever the shape.
  */
 
-typedef struct scenario *(*maker_fn)(const struct family *family, const char *strength,
+typedef Scenario *(*maker_fn)(const Family *family, const char *strength,
 				     bool supported);
 
 /**
@@ -679,11 +679,11 @@ struct pool_entry {
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-static struct scenario *reserved_region_maker(const struct family *family, const char *strength,
+static Scenario *reserved_region_maker(const Family *family, const char *strength,
 					      bool supported)
 {
 	if (supported)
-		return static_cast<struct scenario*>(sp_raise(&TypeError, "reserved_region() got an unexpected keyword "
+		return static_cast<Scenario*>(sp_raise(&TypeError, "reserved_region() got an unexpected keyword "
 					    "argument 'supported'"));
 
 	return pressure_reserved_region(family, strength);
@@ -745,24 +745,24 @@ static const struct pool_entry invented[] = {
  * @exception KeyError when a family is unknown.
  */
 
-static int build_entries(struct sp_vec *found, const struct pool_entry *entries, size_t count,
+static int build_entries(Vec *found, const struct pool_entry *entries, size_t count,
 			 bool supported)
 {
-	const struct sp_map *by_key = families_by_key();
-	struct scenario *scenario;
+	const Map *by_key = families_by_key();
+	Scenario *scenario;
 	size_t i;
 
 	for (i = 0; i < count; i++) {
-		if (!sp_map_has(by_key, entries[i].key))
+		if (!by_key->has(entries[i].key))
 			return SP_RAISE_INT(&KeyError, "%s", sp_repr(entries[i].key));
 
-		scenario = entries[i].maker(static_cast<const struct family*>(sp_map_get(by_key, entries[i].key)),
+		scenario = entries[i].maker(static_cast<const Family*>(by_key->get(entries[i].key)),
 					    entries[i].strength, supported);
 
 		if (!scenario)
 			return -1;
 
-		sp_vec_push(found, scenario);
+		found->push(scenario);
 	}
 
 	return 0;
@@ -771,13 +771,13 @@ static int build_entries(struct sp_vec *found, const struct pool_entry *entries,
 /**
  * @brief Builds the pressure pool: failing shapes, supported controls, invented names.
  *
- * @return A fresh vector of `struct scenario *`; NULL with a pending error on failure.
+ * @return A fresh vector of `Scenario *`; NULL with a pending error on failure.
  * @exception KeyError when a family of the pool is unknown.
  */
 
-struct sp_vec *pressure_build(void)
+Vec *pressure_build(void)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 
 	if (build_entries(found, failing, SP_ARRAY_LEN(failing), false) < 0)
 		return NULL;
@@ -792,19 +792,19 @@ struct sp_vec *pressure_build(void)
 }
 
 static pthread_mutex_t scenarios_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct sp_vec *scenarios;
+static Vec *scenarios;
 
 /**
  * @brief The pressure pool, built once.
  *
- * @return The shared vector of `struct scenario *`; read only. NULL with a
+ * @return The shared vector of `Scenario *`; read only. NULL with a
  *         pending error when the pool cannot be built.
  * @exception KeyError when a family of the pool is unknown.
  */
 
-const struct sp_vec *pressure_pressure_scenarios(void)
+const Vec *pressure_pressure_scenarios(void)
 {
-	struct sp_vec *found;
+	Vec *found;
 
 	pthread_mutex_lock(&scenarios_lock);
 

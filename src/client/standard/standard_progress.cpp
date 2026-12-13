@@ -122,7 +122,7 @@ static double monotonic(void)
  * @param text  Text to write.
  */
 
-static void terminal_progress_write(struct terminal_progress *self, const char *text)
+static void terminal_progress_write(TerminalProgress *self, const char *text)
 {
 	if (!self->stream)
 		return;
@@ -139,9 +139,9 @@ static void terminal_progress_write(struct terminal_progress *self, const char *
  * @return The writer.
  */
 
-struct terminal_progress *terminal_progress_new(FILE *stream)
+TerminalProgress *TerminalProgress::create(FILE *stream)
 {
-	struct terminal_progress *self = SP_NEW(struct terminal_progress);
+	TerminalProgress *self = SP_NEW(TerminalProgress);
 
 	self->stream = stream ? stream : stderr;
 	self->label = NULL;
@@ -156,74 +156,71 @@ struct terminal_progress *terminal_progress_new(FILE *stream)
  *
  * A stream that cannot be written is ignored.
  *
- * @param self   Writer.
  * @param label  Name of the phase.
  * @param done   Items done so far, an int; NULL when not counted.
  * @param total  Items of the phase, an int; NULL when not counted.
  */
 
-void terminal_progress_call(struct terminal_progress *self, const char *label, sp_val *done,
-			    sp_val *total)
+void TerminalProgress::call(const char *label, sp_val *done, sp_val *total)
 {
 	double now = monotonic();
 	double elapsed;
-	struct sp_buf *line;
+	Buf *line;
 
-	if (!sp_streq(label, self->label)) {
-		if (self->label)
-			terminal_progress_write(self, "\n");
+	if (!sp_streq(label, this->label)) {
+		if (this->label)
+			terminal_progress_write(this, "\n");
 
-		self->label = sp_strdup(label);
-		self->started = now;
-		self->phase++;
+		this->label = sp_strdup(label);
+		this->started = now;
+		this->phase++;
 	}
 
-	line = sp_buf_new();
-	sp_buf_addf(line, "  ⎿ [%lld] %s", (long long)self->phase, label);
-	elapsed = now - self->started;
+	line = Buf::create();
+	line->addf("  ⎿ [%lld] %s", (long long)this->phase, label);
+	elapsed = now - this->started;
 
 	if (done && spv_truthy(total)) {
 		int64_t d = spv_as_int(done, 0);
 		int64_t t = spv_as_int(total, 0);
 
-		sp_buf_addf(line, "  %3lld%%  (%lld/%lld)", (long long)floordiv(d * 100, t),
+		line->addf("  %3lld%%  (%lld/%lld)", (long long)floordiv(d * 100, t),
 			    (long long)d, (long long)t);
 
 		if (0 < d && d < t && elapsed >= 1)
-			sp_buf_addf(line, "  ~%s left",
+			line->addf("  ~%s left",
 				    duration(elapsed * (double)(t - d) / (double)d));
 	} else if (elapsed >= 1) {
-		sp_buf_addf(line, "  %s", duration(elapsed));
+		line->addf("  %s", duration(elapsed));
 	}
 
-	terminal_progress_write(self, sp_cat("\r\x1b[K", sp_buf_str(line), NULL));
+	terminal_progress_write(this, sp_cat("\r\x1b[K", line->str(), NULL));
 }
 
 /**
- * @brief The standard_progress_fn form of terminal_progress_call().
+ * @brief The standard_progress_fn form of TerminalProgress::call().
  *
- * @param ctx    The struct terminal_progress to write through.
+ * @param ctx    The TerminalProgress to write through.
  * @param label  Name of the phase.
  * @param done   Items done so far, an int; NULL when not counted.
  * @param total  Items of the phase, an int; NULL when not counted.
  */
 
-void terminal_progress_callback(void *ctx, const char *label, sp_val *done, sp_val *total)
+void TerminalProgress::callback(void *ctx, const char *label, sp_val *done, sp_val *total)
 {
-	terminal_progress_call(static_cast<struct terminal_progress*>(ctx), label, done, total);
+	(static_cast<TerminalProgress*>(ctx))->call(label, done, total);
 }
 
 /**
  * @brief Ends the line of the last phase and resets the phase count.
  *
- * @param self  Writer.
  */
 
-void terminal_progress_finish(struct terminal_progress *self)
+void TerminalProgress::finish()
 {
-	if (self->label)
-		terminal_progress_write(self, "\n");
+	if (this->label)
+		terminal_progress_write(this, "\n");
 
-	self->label = NULL;
-	self->phase = 0;
+	this->label = NULL;
+	this->phase = 0;
 }

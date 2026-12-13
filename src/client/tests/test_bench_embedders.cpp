@@ -28,10 +28,10 @@ static void test_tag(void)
 
 static void test_models(void)
 {
-	const struct sp_map *models = bench_embedders_models();
+	const Map *models = bench_embedders_models();
 
-	SP_EXPECT_STR(sp_map_keys(models)->items[0], EMBEDDING_DEFAULT);
-	SP_EXPECT(sp_map_get(models, "BAAI/bge-m3") != NULL);
+	SP_EXPECT_STR(Map::keys(models)->items[0], EMBEDDING_DEFAULT);
+	SP_EXPECT(models->get("BAAI/bge-m3") != NULL);
 }
 
 /**

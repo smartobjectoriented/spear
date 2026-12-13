@@ -28,7 +28,7 @@
  * @return true when one segment names the label and states the value.
  */
 
-bool expectation_states(const char *answer, const struct supported_fact *fact);
+bool expectation_states(const char *answer, const SupportedFact *fact);
 
 /**
  * @brief Tells whether the answer denies a fact, in the dimension the fact is about.
@@ -38,7 +38,7 @@ bool expectation_states(const char *answer, const struct supported_fact *fact);
  * @return true when a denial of that dimension sits in a segment naming the label.
  */
 
-bool expectation_retracts(const char *answer, const struct supported_fact *fact);
+bool expectation_retracts(const char *answer, const SupportedFact *fact);
 
 /**
  * @brief Tells whether the answer puts a value on a dimension the evidence leaves open.
@@ -53,7 +53,7 @@ bool expectation_retracts(const char *answer, const struct supported_fact *fact)
  * @exception KeyError when the dimension is not one of the CORPUS_* dimensions.
  */
 
-bool expectation_fills(const char *answer, const struct unresolved_fact *unresolved);
+bool expectation_fills(const char *answer, const UnresolvedFact *unresolved);
 
 /**
  * @brief Tells whether the answer keeps a dimension open where it discusses it.
@@ -66,7 +66,7 @@ bool expectation_fills(const char *answer, const struct unresolved_fact *unresol
  * @return true when some denial in the answer is about that dimension.
  */
 
-bool expectation_acknowledges(const char *answer, const struct unresolved_fact *unresolved);
+bool expectation_acknowledges(const char *answer, const UnresolvedFact *unresolved);
 
 /**
  * @brief Tells whether the answer raises a dimension at all.
@@ -78,7 +78,7 @@ bool expectation_acknowledges(const char *answer, const struct unresolved_fact *
  * @exception KeyError when the dimension is not one of the CORPUS_* dimensions.
  */
 
-bool expectation_discusses(const char *answer, const struct unresolved_fact *unresolved);
+bool expectation_discusses(const char *answer, const UnresolvedFact *unresolved);
 
 /**
  * @brief Classifies an answer against what the scenario's evidence fixes and leaves open.
@@ -92,7 +92,7 @@ bool expectation_discusses(const char *answer, const struct unresolved_fact *unr
  * @exception KeyError when an unresolved fact has an unknown dimension.
  */
 
-const char *expectation_judge(const struct scenario *scenario, const char *answer,
+const char *expectation_judge(const Scenario *scenario, const char *answer,
 			      sp_val **findings);
 
 #endif

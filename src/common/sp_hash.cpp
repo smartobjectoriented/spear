@@ -19,44 +19,10 @@
 #include <openssl/params.h>
 #include <openssl/rand.h>
 
-#define BLAKE2B_BLOCK 128
 #define BLAKE2B_MAX_OUT 64
 #define BLAKE2B_MAX_KEY 64
 
-#define MT_N 624
 #define MT_M 397
-
-/** State of a BLAKE2b computation (RFC 7693). */
-
-struct blake2b {
-	uint64_t h[8];
-	uint64_t t[2];                /**< Bytes compressed so far, 128-bit counter. */
-	uint8_t buf[BLAKE2B_BLOCK];   /**< Last block, kept until more data or the end. */
-	size_t buflen;
-	size_t outlen;
-};
-
-/** Incremental digest: an EVP context, or the BLAKE2b state. */
-
-struct sp_hash {
-	enum sp_hash_alg alg;
-	EVP_MD_CTX *ctx;              /**< NULL for BLAKE2b. */
-	struct blake2b b2;
-};
-
-/** Incremental HMAC. */
-
-struct sp_hmac {
-	EVP_MAC_CTX *ctx;
-};
-
-/** Mersenne Twister MT19937 state. */
-
-struct sp_random {
-	uint32_t mt[MT_N];
-	int index;
-	bool shared;                  /**< The process-wide generator: draws take the lock. */
-};
 
 static const uint64_t blake2b_iv[8] = {
 	0x6a09e667f3bcc908ULL, 0xbb67ae8584caa73bULL, 0x3c6ef372fe94f82bULL, 0xa54ff53a5f1d36f1ULL,
@@ -81,7 +47,7 @@ static const uint8_t blake2b_sigma[12][16] = {
 static const char b64_std[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 static const char b64_url[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-static struct sp_random shared_rng;
+static Random shared_rng;
 static pthread_mutex_t shared_rng_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_once_t shared_rng_once = PTHREAD_ONCE_INIT;
 
@@ -363,13 +329,13 @@ static const EVP_MD *evp_md(enum sp_hash_alg alg)
 /**
  * @brief Releases the EVP context of a collected digest object.
  *
- * @param obj  The struct sp_hash.
+ * @param obj  The Hash.
  * @param ctx  Unused.
  */
 
 static void hash_finalize(void *obj, void *ctx)
 {
-	struct sp_hash *h = static_cast<sp_hash*>(obj);
+	Hash *h = static_cast<Hash*>(obj);
 
 	EVP_MD_CTX_free(h->ctx);
 	h->ctx = NULL;
@@ -379,17 +345,17 @@ static void hash_finalize(void *obj, void *ctx)
  * @brief Starts an incremental digest.
  *
  * @param alg  Algorithm.
- * @return The digest object, fed with sp_hash_update().
+ * @return The digest object, fed with Hash::update().
  */
 
-struct sp_hash *sp_hash_new(enum sp_hash_alg alg)
+Hash *Hash::create(enum sp_hash_alg alg)
 {
-	struct sp_hash *h;
+	Hash *h;
 
 	if (alg == SP_HASH_BLAKE2B)
-		return sp_hash_blake2b(NULL, 0, BLAKE2B_MAX_OUT);
+		return Hash::blake2b(NULL, 0, BLAKE2B_MAX_OUT);
 
-	h = SP_NEW(struct sp_hash);
+	h = SP_NEW(Hash);
 	h->alg = alg;
 	h->ctx = EVP_MD_CTX_new();
 
@@ -411,18 +377,18 @@ struct sp_hash *sp_hash_new(enum sp_hash_alg alg)
  * @exception ValueError when the key or the digest size is out of range.
  */
 
-struct sp_hash *sp_hash_blake2b(const void *key, size_t key_len, size_t digest_size)
+Hash *Hash::blake2b(const void *key, size_t key_len, size_t digest_size)
 {
-	struct sp_hash *h;
+	Hash *h;
 
 	if (digest_size < 1 || digest_size > BLAKE2B_MAX_OUT)
-		return static_cast<sp_hash*>(sp_raise(&ValueError, "digest_size must be between 1 and %d bytes",
+		return static_cast<Hash*>(sp_raise(&ValueError, "digest_size must be between 1 and %d bytes",
 				BLAKE2B_MAX_OUT));
 
 	if (key_len > BLAKE2B_MAX_KEY)
-		return static_cast<sp_hash*>(sp_raise(&ValueError, "maximum key length is %d bytes", BLAKE2B_MAX_KEY));
+		return static_cast<Hash*>(sp_raise(&ValueError, "maximum key length is %d bytes", BLAKE2B_MAX_KEY));
 
-	h = SP_NEW(struct sp_hash);
+	h = SP_NEW(Hash);
 	h->alg = SP_HASH_BLAKE2B;
 	blake2b_init(&h->b2, static_cast<const uint8_t*>(key), key ? key_len : 0, digest_size);
 
@@ -437,7 +403,7 @@ struct sp_hash *sp_hash_blake2b(const void *key, size_t key_len, size_t digest_s
  * @param len   Number of bytes.
  */
 
-void sp_hash_update(struct sp_hash *h, const void *data, size_t len)
+void Hash::update(Hash *h, const void *data, size_t len)
 {
 	if (!len)
 		return;
@@ -451,26 +417,24 @@ void sp_hash_update(struct sp_hash *h, const void *data, size_t len)
 /**
  * @brief Feeds the bytes of a string to a digest.
  *
- * @param h  Digest object.
  * @param s  Text; NULL reads as "".
  */
 
-void sp_hash_update_str(struct sp_hash *h, const char *s)
+void Hash::update_str(const char *s)
 {
 	if (s)
-		sp_hash_update(h, s, strlen(s));
+		Hash::update(this, s, strlen(s));
 }
 
 /**
  * @brief Output length of a digest object.
  *
- * @param h  Digest object.
  * @return Length in bytes.
  */
 
-size_t sp_hash_digest_size(const struct sp_hash *h)
+size_t Hash::digest_size() const
 {
-	return h->ctx ? (size_t)EVP_MD_get_size(evp_md(h->alg)) : h->b2.outlen;
+	return this->ctx ? (size_t)EVP_MD_get_size(evp_md(this->alg)) : this->b2.outlen;
 }
 
 /**
@@ -480,7 +444,7 @@ size_t sp_hash_digest_size(const struct sp_hash *h)
  * @return The raw digest.
  */
 
-struct sp_bytes sp_hash_digest(const struct sp_hash *h)
+struct sp_bytes Hash::digest(const Hash *h)
 {
 	uint8_t out[EVP_MAX_MD_SIZE];
 	unsigned int len = 0;
@@ -505,13 +469,12 @@ struct sp_bytes sp_hash_digest(const struct sp_hash *h)
 /**
  * @brief Hexadecimal digest of what was fed so far.
  *
- * @param h  Digest object.
  * @return Lowercase hexadecimal text.
  */
 
-char *sp_hash_hexdigest(const struct sp_hash *h)
+char *Hash::hexdigest() const
 {
-	struct sp_bytes digest = sp_hash_digest(h);
+	struct sp_bytes digest = Hash::digest(this);
 
 	return sp_hex(digest.data, digest.len);
 }
@@ -519,21 +482,20 @@ char *sp_hash_hexdigest(const struct sp_hash *h)
 /**
  * @brief Independent copy of a digest object, with the same data fed.
  *
- * @param h  Digest object.
  * @return The copy.
  */
 
-struct sp_hash *sp_hash_copy(const struct sp_hash *h)
+Hash *Hash::copy() const
 {
-	struct sp_hash *copy = SP_NEW(struct sp_hash);
+	Hash *copy = SP_NEW(Hash);
 
-	copy->alg = h->alg;
-	copy->b2 = h->b2;
+	copy->alg = this->alg;
+	copy->b2 = this->b2;
 
-	if (h->ctx) {
+	if (this->ctx) {
 		copy->ctx = EVP_MD_CTX_new();
 
-		if (!copy->ctx || EVP_MD_CTX_copy_ex(copy->ctx, h->ctx) != 1)
+		if (!copy->ctx || EVP_MD_CTX_copy_ex(copy->ctx, this->ctx) != 1)
 			sp_panic("digest copy failed");
 
 		sp_set_finalizer(copy, hash_finalize, NULL);
@@ -551,7 +513,7 @@ struct sp_hash *sp_hash_copy(const struct sp_hash *h)
  * @return The raw digest.
  */
 
-struct sp_bytes sp_hash_bytes(enum sp_hash_alg alg, const void *data, size_t len)
+struct sp_bytes Hash::bytes(enum sp_hash_alg alg, const void *data, size_t len)
 {
 	uint8_t out[EVP_MAX_MD_SIZE];
 	unsigned int outlen = 0;
@@ -580,9 +542,9 @@ struct sp_bytes sp_hash_bytes(enum sp_hash_alg alg, const void *data, size_t len
  * @return Lowercase hexadecimal text.
  */
 
-char *sp_hash_hex(enum sp_hash_alg alg, const void *data, size_t len)
+char *Hash::hex(enum sp_hash_alg alg, const void *data, size_t len)
 {
-	struct sp_bytes digest = sp_hash_bytes(alg, data, len);
+	struct sp_bytes digest = Hash::bytes(alg, data, len);
 
 	return sp_hex(digest.data, digest.len);
 }
@@ -596,7 +558,7 @@ char *sp_hash_hex(enum sp_hash_alg alg, const void *data, size_t len)
 
 char *sp_sha256_hex(const char *text)
 {
-	return sp_hash_hex(SP_HASH_SHA256, text, text ? strlen(text) : 0);
+	return Hash::hex(SP_HASH_SHA256, text, text ? strlen(text) : 0);
 }
 
 /**
@@ -609,7 +571,7 @@ char *sp_sha256_hex(const char *text)
 
 char *sp_sha256_hex_bytes(const void *data, size_t len)
 {
-	return sp_hash_hex(SP_HASH_SHA256, data, len);
+	return Hash::hex(SP_HASH_SHA256, data, len);
 }
 
 /**
@@ -621,7 +583,7 @@ char *sp_sha256_hex_bytes(const void *data, size_t len)
 
 char *sp_md5_hex(const char *text)
 {
-	return sp_hash_hex(SP_HASH_MD5, text, text ? strlen(text) : 0);
+	return Hash::hex(SP_HASH_MD5, text, text ? strlen(text) : 0);
 }
 
 /**
@@ -634,7 +596,7 @@ char *sp_md5_hex(const char *text)
 
 char *sp_md5_hex_bytes(const void *data, size_t len)
 {
-	return sp_hash_hex(SP_HASH_MD5, data, len);
+	return Hash::hex(SP_HASH_MD5, data, len);
 }
 
 /**
@@ -652,26 +614,26 @@ char *sp_md5_hex_bytes(const void *data, size_t len)
 char *sp_blake2b_hex(const void *data, size_t len, const void *key, size_t key_len,
 		     size_t digest_size)
 {
-	struct sp_hash *h = sp_hash_blake2b(key, key_len, digest_size);
+	Hash *h = Hash::blake2b(key, key_len, digest_size);
 
 	if (!h)
 		return NULL;
 
-	sp_hash_update(h, data, len);
+	Hash::update(h, data, len);
 
-	return sp_hash_hexdigest(h);
+	return h->hexdigest();
 }
 
 /**
  * @brief Releases the EVP context of a collected HMAC object.
  *
- * @param obj  The struct sp_hmac.
+ * @param obj  The Hmac.
  * @param ctx  Unused.
  */
 
 static void hmac_finalize(void *obj, void *ctx)
 {
-	struct sp_hmac *h = static_cast<sp_hmac*>(obj);
+	Hmac *h = static_cast<Hmac*>(obj);
 
 	EVP_MAC_CTX_free(h->ctx);
 	h->ctx = NULL;
@@ -683,12 +645,12 @@ static void hmac_finalize(void *obj, void *ctx)
  * @param alg      Digest algorithm.
  * @param key      Secret key.
  * @param key_len  Key length.
- * @return The HMAC object, fed with sp_hmac_update().
+ * @return The HMAC object, fed with Hmac::update().
  */
 
-struct sp_hmac *sp_hmac_new(enum sp_hash_alg alg, const void *key, size_t key_len)
+Hmac *Hmac::create(enum sp_hash_alg alg, const void *key, size_t key_len)
 {
-	struct sp_hmac *h = SP_NEW(struct sp_hmac);
+	Hmac *h = SP_NEW(Hmac);
 	EVP_MAC *mac = EVP_MAC_fetch(NULL, "HMAC", NULL);
 	OSSL_PARAM params[2];
 
@@ -714,28 +676,26 @@ struct sp_hmac *sp_hmac_new(enum sp_hash_alg alg, const void *key, size_t key_le
 /**
  * @brief Feeds bytes to an HMAC.
  *
- * @param h     HMAC object.
  * @param data  Bytes to add.
  * @param len   Number of bytes.
  */
 
-void sp_hmac_update(struct sp_hmac *h, const void *data, size_t len)
+void Hmac::update(const void *data, size_t len)
 {
-	if (len && EVP_MAC_update(h->ctx, static_cast<const unsigned char*>(data), len) != 1)
+	if (len && EVP_MAC_update(this->ctx, static_cast<const unsigned char*>(data), len) != 1)
 		sp_panic("HMAC update failed");
 }
 
 /**
  * @brief Authentication code of what was fed so far; the object stays usable.
  *
- * @param h  HMAC object.
  * @return The raw code.
  */
 
-struct sp_bytes sp_hmac_digest(const struct sp_hmac *h)
+struct sp_bytes Hmac::digest() const
 {
 	uint8_t out[EVP_MAX_MD_SIZE];
-	EVP_MAC_CTX *tmp = EVP_MAC_CTX_dup(h->ctx);
+	EVP_MAC_CTX *tmp = EVP_MAC_CTX_dup(this->ctx);
 	size_t len = 0;
 
 	if (!tmp || EVP_MAC_final(tmp, out, &len, sizeof(out)) != 1)
@@ -749,13 +709,12 @@ struct sp_bytes sp_hmac_digest(const struct sp_hmac *h)
 /**
  * @brief Hexadecimal authentication code of what was fed so far.
  *
- * @param h  HMAC object.
  * @return Lowercase hexadecimal text.
  */
 
-char *sp_hmac_hexdigest(const struct sp_hmac *h)
+char *Hmac::hexdigest() const
 {
-	struct sp_bytes digest = sp_hmac_digest(h);
+	struct sp_bytes digest = this->digest();
 
 	return sp_hex(digest.data, digest.len);
 }
@@ -771,14 +730,14 @@ char *sp_hmac_hexdigest(const struct sp_hmac *h)
  * @return The raw code.
  */
 
-struct sp_bytes sp_hmac_bytes(enum sp_hash_alg alg, const void *key, size_t key_len,
-			      const void *msg, size_t msg_len)
+struct sp_bytes Hmac::bytes(enum sp_hash_alg alg, const void *key, size_t key_len, const void *msg,
+			    size_t msg_len)
 {
-	struct sp_hmac *h = sp_hmac_new(alg, key, key_len);
+	Hmac *h = Hmac::create(alg, key, key_len);
 
-	sp_hmac_update(h, msg, msg_len);
+	h->update(msg, msg_len);
 
-	return sp_hmac_digest(h);
+	return h->digest();
 }
 
 /**
@@ -792,10 +751,10 @@ struct sp_bytes sp_hmac_bytes(enum sp_hash_alg alg, const void *key, size_t key_
  * @return Lowercase hexadecimal text.
  */
 
-char *sp_hmac_hex(enum sp_hash_alg alg, const void *key, size_t key_len, const void *msg,
-		  size_t msg_len)
+char *Hmac::hex(enum sp_hash_alg alg, const void *key, size_t key_len, const void *msg,
+		size_t msg_len)
 {
-	struct sp_bytes digest = sp_hmac_bytes(alg, key, key_len, msg, msg_len);
+	struct sp_bytes digest = Hmac::bytes(alg, key, key_len, msg, msg_len);
 
 	return sp_hex(digest.data, digest.len);
 }
@@ -1344,7 +1303,7 @@ struct sp_bytes sp_urlsafe_b64decode(const char *text)
  * @param s  Seed word.
  */
 
-static void mt_init_genrand(struct sp_random *r, uint32_t s)
+static void mt_init_genrand(Random *r, uint32_t s)
 {
 	int i;
 
@@ -1364,7 +1323,7 @@ static void mt_init_genrand(struct sp_random *r, uint32_t s)
  * @param len  Number of words, at least 1.
  */
 
-static void mt_init_by_array(struct sp_random *r, const uint32_t *key, size_t len)
+static void mt_init_by_array(Random *r, const uint32_t *key, size_t len)
 {
 	uint32_t *mt = r->mt;
 	size_t i = 1, j = 0, k;
@@ -1406,7 +1365,7 @@ static void mt_init_by_array(struct sp_random *r, const uint32_t *key, size_t le
  * @return The tempered word.
  */
 
-static uint32_t mt_next_unlocked(struct sp_random *r)
+static uint32_t mt_next_unlocked(Random *r)
 {
 	static const uint32_t mag01[2] = { 0U, 0x9908b0dfU };
 	uint32_t *mt = r->mt, y;
@@ -1444,7 +1403,7 @@ static uint32_t mt_next_unlocked(struct sp_random *r)
  * @return The word.
  */
 
-static uint32_t mt_next(struct sp_random *r)
+static uint32_t mt_next(Random *r)
 {
 	uint32_t y;
 
@@ -1464,7 +1423,7 @@ static uint32_t mt_next(struct sp_random *r)
  * @param r  Generator.
  */
 
-static void mt_seed_system(struct sp_random *r)
+static void mt_seed_system(Random *r)
 {
 	uint32_t key[MT_N];
 
@@ -1489,7 +1448,7 @@ static void shared_rng_init(void)
  * @return r, or the process-wide generator.
  */
 
-static struct sp_random *rng(struct sp_random *r)
+static Random *rng(Random *r)
 {
 	if (r)
 		return r;
@@ -1505,9 +1464,9 @@ static struct sp_random *rng(struct sp_random *r)
  * @return A Mersenne Twister generator.
  */
 
-struct sp_random *sp_random_new(void)
+Random *Random::create()
 {
-	struct sp_random *r = static_cast<sp_random*>(sp_alloc_atomic(sizeof(*r)));
+	Random *r = static_cast<Random*>(sp_alloc_atomic(sizeof(*r)));
 
 	mt_seed_system(r);
 
@@ -1521,9 +1480,9 @@ struct sp_random *sp_random_new(void)
  * @return A generator whose sequence depends only on the seed.
  */
 
-struct sp_random *sp_random_new_int(int64_t seed)
+Random *Random::new_int(int64_t seed)
 {
-	struct sp_random *r = static_cast<sp_random*>(sp_alloc_atomic(sizeof(*r)));
+	Random *r = static_cast<Random*>(sp_alloc_atomic(sizeof(*r)));
 	uint64_t n = seed < 0 ? 0 - (uint64_t)seed : (uint64_t)seed;
 	uint32_t key[2] = { (uint32_t)n, (uint32_t)(n >> 32) };
 
@@ -1539,11 +1498,11 @@ struct sp_random *sp_random_new_int(int64_t seed)
  * @return A generator whose sequence depends only on the seed.
  */
 
-struct sp_random *sp_random_new_str(const char *seed)
+Random *Random::new_str(const char *seed)
 {
-	struct sp_random *r = static_cast<sp_random*>(sp_alloc_atomic(sizeof(*r)));
+	Random *r = static_cast<Random*>(sp_alloc_atomic(sizeof(*r)));
 	size_t seed_len = seed ? strlen(seed) : 0, len = seed_len + 64, skip = 0, words, i, j;
-	struct sp_bytes digest = sp_hash_bytes(SP_HASH_SHA512, seed, seed_len);
+	struct sp_bytes digest = Hash::bytes(SP_HASH_SHA512, seed, seed_len);
 	uint8_t *big = static_cast<uint8_t*>(sp_alloc_atomic(len));
 	uint32_t *key;
 
@@ -1584,7 +1543,7 @@ struct sp_random *sp_random_new_str(const char *seed)
  * @return The float.
  */
 
-double sp_random_random(struct sp_random *r)
+double Random::random(Random *r)
 {
 	uint32_t a, b;
 
@@ -1604,9 +1563,9 @@ double sp_random_random(struct sp_random *r)
  * @return a + (b - a) * random().
  */
 
-double sp_random_uniform(struct sp_random *r, double a, double b)
+double Random::uniform(Random *r, double a, double b)
 {
-	return a + (b - a) * sp_random_random(r);
+	return a + (b - a) * Random::random(r);
 }
 
 /**
@@ -1618,7 +1577,7 @@ double sp_random_uniform(struct sp_random *r, double a, double b)
  * @exception ValueError when k is negative or above 64.
  */
 
-uint64_t sp_random_getrandbits(struct sp_random *r, int k)
+uint64_t Random::getrandbits(Random *r, int k)
 {
 	uint64_t low, high;
 
@@ -1651,12 +1610,11 @@ uint64_t sp_random_getrandbits(struct sp_random *r, int k)
 /**
  * @brief Integer in [0, n).
  *
- * @param r  Generator; NULL is the process-wide one.
  * @param n  Exclusive upper bound; 0 or less yields 0.
  * @return The integer.
  */
 
-int64_t sp_random_randbelow(struct sp_random *r, int64_t n)
+int64_t Random::randbelow(int64_t n)
 {
 	uint64_t v;
 	int k;
@@ -1667,7 +1625,7 @@ int64_t sp_random_randbelow(struct sp_random *r, int64_t n)
 	k = bit_length((uint64_t)n);
 
 	do {
-		v = sp_random_getrandbits(r, k);
+		v = Random::getrandbits(this, k);
 	} while (v >= (uint64_t)n);
 
 	return (int64_t)v;
@@ -1694,7 +1652,6 @@ static int64_t floor_div(int64_t a, int64_t b)
 /**
  * @brief Integer from range(start, stop, step).
  *
- * @param r      Generator; NULL is the process-wide one.
  * @param start  First value of the range.
  * @param stop   Exclusive end of the range.
  * @param step   Stride, not zero.
@@ -1702,13 +1659,13 @@ static int64_t floor_div(int64_t a, int64_t b)
  * @exception ValueError when the range is empty or the step is zero.
  */
 
-int64_t sp_random_randrange(struct sp_random *r, int64_t start, int64_t stop, int64_t step)
+int64_t Random::randrange(int64_t start, int64_t stop, int64_t step)
 {
 	int64_t width = stop - start, n;
 
 	if (step == 1) {
 		if (width > 0)
-			return start + sp_random_randbelow(r, width);
+			return start + this->randbelow(width);
 
 		sp_raise(&ValueError, "empty range in randrange(%lld, %lld)", (long long)start,
 			 (long long)stop);
@@ -1733,53 +1690,50 @@ int64_t sp_random_randrange(struct sp_random *r, int64_t start, int64_t stop, in
 		return 0;
 	}
 
-	return start + step * sp_random_randbelow(r, n);
+	return start + step * this->randbelow(n);
 }
 
 /**
  * @brief Integer in [a, b], both ends included.
  *
- * @param r  Generator; NULL is the process-wide one.
  * @param a  Lowest value.
  * @param b  Highest value.
  * @return The integer; test sp_err(), any value being valid.
  * @exception ValueError when b < a.
  */
 
-int64_t sp_random_randint(struct sp_random *r, int64_t a, int64_t b)
+int64_t Random::randint(int64_t a, int64_t b)
 {
-	return sp_random_randrange(r, a, b + 1, 1);
+	return this->randrange(a, b + 1, 1);
 }
 
 /**
  * @brief Index of a random element of a sequence of n items.
  *
- * @param r  Generator; NULL is the process-wide one.
  * @param n  Length of the sequence.
  * @return The index; -1 with a pending error when the sequence is empty.
  * @exception IndexError when n is 0.
  */
 
-ssize_t sp_random_choice(struct sp_random *r, size_t n)
+ssize_t Random::choice(size_t n)
 {
 	if (!n)
 		return SP_RAISE_INT(&IndexError, "Cannot choose from an empty sequence");
 
-	return (ssize_t)sp_random_randbelow(r, (int64_t)n);
+	return (ssize_t)this->randbelow((int64_t)n);
 }
 
 /**
  * @brief Random element of a list of strings.
  *
- * @param r      Generator; NULL is the process-wide one.
  * @param items  List to pick from.
  * @return The element; NULL with a pending error when the list is empty.
  * @exception IndexError when the list is empty.
  */
 
-const char *sp_random_choice_str(struct sp_random *r, const struct sp_strv *items)
+const char *Random::choice_str(const Strv *items)
 {
-	ssize_t i = sp_random_choice(r, items ? items->len : 0);
+	ssize_t i = this->choice(items ? items->len : 0);
 
 	return i < 0 ? NULL : items->items[i];
 }
@@ -1787,18 +1741,17 @@ const char *sp_random_choice_str(struct sp_random *r, const struct sp_strv *item
 /**
  * @brief Shuffles an array of pointers in place.
  *
- * @param r      Generator; NULL is the process-wide one.
  * @param items  Array to shuffle.
  * @param n      Number of items.
  */
 
-void sp_random_shuffle(struct sp_random *r, void **items, size_t n)
+void Random::shuffle(void **items, size_t n)
 {
 	size_t i, j;
 	void *tmp;
 
 	for (i = n; i-- > 1;) {
-		j = (size_t)sp_random_randbelow(r, (int64_t)i + 1);
+		j = (size_t)this->randbelow((int64_t)i + 1);
 		tmp = items[i];
 		items[i] = items[j];
 		items[j] = tmp;
@@ -1808,40 +1761,37 @@ void sp_random_shuffle(struct sp_random *r, void **items, size_t n)
 /**
  * @brief Shuffles a list of strings in place.
  *
- * @param r      Generator; NULL is the process-wide one.
  * @param items  List to shuffle.
  */
 
-void sp_random_shuffle_strv(struct sp_random *r, struct sp_strv *items)
+void Random::shuffle_strv(Strv *items)
 {
 	if (items)
-		sp_random_shuffle(r, (void **)items->items, items->len);
+		this->shuffle((void **)items->items, items->len);
 }
 
 /**
  * @brief Shuffles a vector in place.
  *
- * @param r      Generator; NULL is the process-wide one.
  * @param items  Vector to shuffle.
  */
 
-void sp_random_shuffle_vec(struct sp_random *r, struct sp_vec *items)
+void Random::shuffle_vec(Vec *items)
 {
 	if (items)
-		sp_random_shuffle(r, items->items, items->len);
+		this->shuffle(items->items, items->len);
 }
 
 /**
  * @brief Picks k distinct positions out of a population of n, in selection order.
  *
- * @param r  Generator; NULL is the process-wide one.
  * @param n  Size of the population.
  * @param k  Number of positions wanted.
  * @return An array of k indices; NULL with a pending error when k > n.
  * @exception ValueError when the sample is larger than the population.
  */
 
-size_t *sp_random_sample(struct sp_random *r, size_t n, size_t k)
+size_t *Random::sample(size_t n, size_t k)
 {
 	size_t *result, *pool, *seen, setsize = 21, cap, mask, slot, i, j;
 	double exponent;
@@ -1869,7 +1819,7 @@ size_t *sp_random_sample(struct sp_random *r, size_t n, size_t k)
 			pool[i] = i;
 
 		for (i = 0; i < k; i++) {
-			j = (size_t)sp_random_randbelow(r, (int64_t)(n - i));
+			j = (size_t)this->randbelow((int64_t)(n - i));
 			result[i] = pool[j];
 			pool[j] = pool[n - i - 1];
 		}
@@ -1884,7 +1834,7 @@ size_t *sp_random_sample(struct sp_random *r, size_t n, size_t k)
 	seen = static_cast<size_t*>(sp_alloc_atomic(cap * sizeof(*seen)));
 
 	for (i = 0; i < k;) {
-		j = (size_t)sp_random_randbelow(r, (int64_t)n);
+		j = (size_t)this->randbelow((int64_t)n);
 
 		/* Positions are stored plus one, 0 marking a free slot. */
 
@@ -1905,26 +1855,25 @@ size_t *sp_random_sample(struct sp_random *r, size_t n, size_t k)
 /**
  * @brief Picks k distinct elements of a list of strings, in selection order.
  *
- * @param r      Generator; NULL is the process-wide one.
  * @param items  Population.
  * @param k      Number of elements wanted.
  * @return The sample; NULL with a pending error when k exceeds the population.
  * @exception ValueError when the sample is larger than the population.
  */
 
-struct sp_strv *sp_random_sample_strv(struct sp_random *r, const struct sp_strv *items, size_t k)
+Strv *Random::sample_strv(const Strv *items, size_t k)
 {
 	size_t n = items ? items->len : 0, i;
-	size_t *picked = sp_random_sample(r, n, k);
-	struct sp_strv *out;
+	size_t *picked = this->sample(n, k);
+	Strv *out;
 
 	if (!picked)
 		return NULL;
 
-	out = sp_strv_new();
+	out = Strv::create();
 
 	for (i = 0; i < k; i++)
-		sp_strv_push(out, items->items[picked[i]]);
+		out->push(items->items[picked[i]]);
 
 	return out;
 }

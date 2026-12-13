@@ -21,7 +21,8 @@
 
 #include <common/sp.h>
 
-struct layered_index;
+class CorpusIndex;
+class LayeredIndex;
 
 /**
  * @brief Name the server announces in its initialize answer.
@@ -81,13 +82,72 @@ SP_EXC_DECLARE(corpus_mcp_ToolError);
  * @brief The registered corpora that have an index, and how to search one.
  */
 
-struct corpus_index {
+class CorpusIndex {
+public:
 	sp_val *projects;             /**< The registry, {name: spec}. */
-	struct layered_index *client; /**< The vector store. */
-	struct sp_map *collections;   /**< Corpus name -> struct vector_collection *, NULL
+	LayeredIndex *client; /**< The vector store. */
+	Map *collections;   /**< Corpus name -> VectorCollection *, NULL
 				       *   for a corpus without index; filled on demand. */
 	pthread_mutex_t lock;         /**< Serialises searches across threads. */
 	const char *default_;         /**< Corpus searched when a call names none, or NULL. */
+
+	/**
+	 * @brief Reads the registry and opens the vector store.
+	 *
+	 * @param default_  Corpus searched when a call names none, or NULL.
+	 * @return The index; NULL with a pending error on failure.
+	 * @exception Exception when the vector store cannot be opened.
+	 */
+
+	static CorpusIndex *create(const char *default_);
+
+	/**
+	 * @brief Lists the registered corpora that have an index.
+	 *
+	 * @return Their names, sorted.
+	 */
+
+	Strv *names();
+
+	/**
+	 * @brief Describes each indexed corpus on one line.
+	 *
+	 * A line gives the name, the number of chunks, the indexed corpora searched
+	 * along with it, and marks the default one.
+	 *
+	 * @return The lines, or "(no indexed corpus)"; NULL with a pending error on
+	 *         failure.
+	 */
+
+	char *describe();
+
+	/**
+	 * @brief Searches a corpus and the ones attached to it.
+	 *
+	 * @param query   What to look for.
+	 * @param corpus  Corpus name; NULL for the default one, or the only one.
+	 * @param top_k   Breadth of the search (CORPUS_MCP_TOP_K by default).
+	 * @return The matching chunks, cut at CORPUS_MCP_MAX_CHARS characters, or
+	 *         "(no match)"; NULL with a pending error on failure.
+	 * @exception corpus_mcp_ToolError when no corpus can be chosen, or the named
+	 *            one has no index.
+	 */
+
+	char *search(const char *query, const char *corpus, int64_t top_k);
+
+	/**
+	 * @brief Retrieves what a SPEAR turn retrieves for a request, unasked.
+	 *
+	 * The corpus and the ones attached to it, at the breadth a turn uses.
+	 *
+	 * @param query  The request.
+	 * @param name   Corpus name.
+	 * @return The retrieved chunks, "" when nothing matched; NULL with a pending
+	 *         error on failure.
+	 * @exception KeyError when the corpus is not registered.
+	 */
+
+	char *context(const char *query, const char *name);
 };
 
 /**
@@ -98,7 +158,7 @@ struct corpus_index {
  * @return The versions.
  */
 
-const struct sp_strv *corpus_mcp_protocol_versions(void);
+const Strv *corpus_mcp_protocol_versions(void);
 
 /**
  * @brief Describes the tools the server offers.
@@ -108,69 +168,6 @@ const struct sp_strv *corpus_mcp_protocol_versions(void);
  */
 
 sp_val *corpus_mcp_tools(void);
-
-/**
- * @brief Reads the registry and opens the vector store.
- *
- * @param default_  Corpus searched when a call names none, or NULL.
- * @return The index; NULL with a pending error on failure.
- * @exception Exception when the vector store cannot be opened.
- */
-
-struct corpus_index *corpus_index_new(const char *default_);
-
-/**
- * @brief Lists the registered corpora that have an index.
- *
- * @param self  The index.
- * @return Their names, sorted.
- */
-
-struct sp_strv *corpus_index_names(struct corpus_index *self);
-
-/**
- * @brief Describes each indexed corpus on one line.
- *
- * A line gives the name, the number of chunks, the indexed corpora searched
- * along with it, and marks the default one.
- *
- * @param self  The index.
- * @return The lines, or "(no indexed corpus)"; NULL with a pending error on
- *         failure.
- */
-
-char *corpus_index_describe(struct corpus_index *self);
-
-/**
- * @brief Searches a corpus and the ones attached to it.
- *
- * @param self    The index.
- * @param query   What to look for.
- * @param corpus  Corpus name; NULL for the default one, or the only one.
- * @param top_k   Breadth of the search (CORPUS_MCP_TOP_K by default).
- * @return The matching chunks, cut at CORPUS_MCP_MAX_CHARS characters, or
- *         "(no match)"; NULL with a pending error on failure.
- * @exception corpus_mcp_ToolError when no corpus can be chosen, or the named
- *            one has no index.
- */
-
-char *corpus_index_search(struct corpus_index *self, const char *query, const char *corpus,
-			  int64_t top_k);
-
-/**
- * @brief Retrieves what a SPEAR turn retrieves for a request, unasked.
- *
- * The corpus and the ones attached to it, at the breadth a turn uses.
- *
- * @param self   The index.
- * @param query  The request.
- * @param name   Corpus name.
- * @return The retrieved chunks, "" when nothing matched; NULL with a pending
- *         error on failure.
- * @exception KeyError when the corpus is not registered.
- */
-
-char *corpus_index_context(struct corpus_index *self, const char *query, const char *name);
 
 /**
  * @brief Runs one tool and returns its text.
@@ -184,7 +181,7 @@ char *corpus_index_context(struct corpus_index *self, const char *query, const c
  *            cannot be served.
  */
 
-char *corpus_mcp_call_tool(struct corpus_index *index, const sp_val *name,
+char *corpus_mcp_call_tool(CorpusIndex *index, const sp_val *name,
 			   const sp_val *arguments);
 
 /**
@@ -199,7 +196,7 @@ char *corpus_mcp_call_tool(struct corpus_index *index, const sp_val *name,
  *         a response to a request this server never sends).
  */
 
-sp_val *corpus_mcp_handle(struct corpus_index *index, const sp_val *message);
+sp_val *corpus_mcp_handle(CorpusIndex *index, const sp_val *message);
 
 /**
  * @brief Answers newline-delimited JSON-RPC until the end of the input.
@@ -214,7 +211,7 @@ sp_val *corpus_mcp_handle(struct corpus_index *index, const sp_val *message);
  * @exception OSError when a response cannot be written.
  */
 
-int corpus_mcp_serve(struct corpus_index *index, FILE *lines, FILE *out);
+int corpus_mcp_serve(CorpusIndex *index, FILE *lines, FILE *out);
 
 /**
  * @brief Entry point of the spear-mcp program.

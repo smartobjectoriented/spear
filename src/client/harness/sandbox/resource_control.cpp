@@ -61,20 +61,20 @@ const char *cgroup_availability_str(enum cgroup_availability availability)
  * @return The profile.
  */
 
-struct execution_profile *execution_profile_new(const struct sp_set *capabilities,
-						bool workspace_read, bool workspace_write,
-						bool shell_complex)
+ExecutionProfile *ExecutionProfile::create(const Set *capabilities,
+						   bool workspace_read, bool workspace_write,
+						   bool shell_complex)
 {
-	struct execution_profile *self = SP_NEW(struct execution_profile);
+	ExecutionProfile *self = SP_NEW(ExecutionProfile);
 
-	self->capabilities = capabilities ? sp_set_copy(capabilities) : sp_set_new();
+	self->capabilities = capabilities ? capabilities->copy() : Set::create();
 	self->workspace_read = workspace_read;
 	self->workspace_write = workspace_write;
 	self->shell_complex = shell_complex;
-	self->host_read_paths = sp_strv_new();
-	self->git_dirs = sp_strv_new();
-	self->protected_paths = sp_strv_new();
-	self->cleanup_paths = sp_strv_new();
+	self->host_read_paths = Strv::create();
+	self->git_dirs = Strv::create();
+	self->protected_paths = Strv::create();
+	self->cleanup_paths = Strv::create();
 
 	return self;
 }
@@ -87,9 +87,9 @@ struct execution_profile *execution_profile_new(const struct sp_set *capabilitie
  * @return true when its value is in the set.
  */
 
-static bool has_capability(const struct sp_set *granted, enum tool_primitives_capability capability)
+static bool has_capability(const Set *granted, enum tool_primitives_capability capability)
 {
-	return sp_set_has(granted, tool_primitives_capability_str(capability));
+	return Set::has(granted, tool_primitives_capability_str(capability));
 }
 
 /**
@@ -99,9 +99,9 @@ static bool has_capability(const struct sp_set *granted, enum tool_primitives_ca
  * @return A fresh list, empty for NULL.
  */
 
-static struct sp_strv *copy_or_empty(const struct sp_strv *v)
+static Strv *copy_or_empty(const Strv *v)
 {
-	return v ? sp_strv_copy(v) : sp_strv_new();
+	return v ? v->copy() : Strv::create();
 }
 
 /**
@@ -116,30 +116,30 @@ static struct sp_strv *copy_or_empty(const struct sp_strv *v)
  *            without network, or when outside paths come without host:read.
  */
 
-struct execution_profile *
-execution_profile_from_capabilities(const struct sp_set *capabilities,
-				    const struct sp_strv *host_read_paths,
+ExecutionProfile *
+execution_profile_from_capabilities(const Set *capabilities,
+				    const Strv *host_read_paths,
 				    const struct execution_profile_from_capabilities_opts *opts)
 {
 	static const struct execution_profile_from_capabilities_opts defaults = {};
-	struct sp_set *granted = capabilities ? sp_set_copy(capabilities) : sp_set_new();
+	Set *granted = capabilities ? capabilities->copy() : Set::create();
 	bool workspace_read = has_capability(granted, TOOL_PRIMITIVES_CAPABILITY_FILESYSTEM_READ);
 	bool workspace_write = has_capability(granted, TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE);
 	bool network = has_capability(granted, TOOL_PRIMITIVES_CAPABILITY_NETWORK);
 	bool ssh = has_capability(granted, TOOL_PRIMITIVES_CAPABILITY_SSH);
-	struct execution_profile *self;
+	ExecutionProfile *self;
 
 	if (!opts)
 		opts = &defaults;
 
 	if (workspace_write && !workspace_read)
-		return static_cast<struct execution_profile*>(sp_raise(&ValueError, "workspace:write requires filesystem:read"));
+		return static_cast<ExecutionProfile*>(sp_raise(&ValueError, "workspace:write requires filesystem:read"));
 
 	if (ssh && !network)
-		return static_cast<struct execution_profile*>(sp_raise(&ValueError, "ssh requires network"));
+		return static_cast<ExecutionProfile*>(sp_raise(&ValueError, "ssh requires network"));
 
 	if (has_capability(granted, TOOL_PRIMITIVES_CAPABILITY_REMOTE_WRITE) && !network)
-		return static_cast<struct execution_profile*>(sp_raise(&ValueError, "remote:write requires network"));
+		return static_cast<ExecutionProfile*>(sp_raise(&ValueError, "remote:write requires network"));
 
 	/*
 	 * Publishing a branch, and the one verification fetch, are network
@@ -148,16 +148,16 @@ execution_profile_from_capabilities(const struct sp_set *capabilities,
 	 */
 
 	if (has_capability(granted, TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH) && !network)
-		return static_cast<struct execution_profile*>(sp_raise(&ValueError, "git:publish requires network"));
+		return static_cast<ExecutionProfile*>(sp_raise(&ValueError, "git:publish requires network"));
 
 	if (has_capability(granted, TOOL_PRIMITIVES_CAPABILITY_GIT_FETCH_VERIFY) && !network)
-		return static_cast<struct execution_profile*>(sp_raise(&ValueError, "git:fetch-verify requires network"));
+		return static_cast<ExecutionProfile*>(sp_raise(&ValueError, "git:fetch-verify requires network"));
 
 	if (host_read_paths && host_read_paths->len &&
 	    !has_capability(granted, TOOL_PRIMITIVES_CAPABILITY_HOST_READ))
-		return static_cast<struct execution_profile*>(sp_raise(&ValueError, "outside paths require host:read"));
+		return static_cast<ExecutionProfile*>(sp_raise(&ValueError, "outside paths require host:read"));
 
-	self = execution_profile_new(
+	self = ExecutionProfile::create(
 		granted, workspace_read, workspace_write,
 		has_capability(granted, TOOL_PRIMITIVES_CAPABILITY_SHELL_COMPLEX));
 	self->network = network;
@@ -178,25 +178,24 @@ execution_profile_from_capabilities(const struct sp_set *capabilities,
 /**
  * @brief The booleans of a profile, for the audit log.
  *
- * @param self  The profile.
  * @return A dict of bools with the keys "host_read", "workspace_read",
  *         "workspace_write", "shell_complex", "network", "gpu", "ssh",
  *         "container_runtime" and "secrets_allowed", in that order.
  */
 
-sp_val *execution_profile_audit_metadata(const struct execution_profile *self)
+sp_val *ExecutionProfile::audit_metadata() const
 {
-	bool host_read = self->host_read_paths && self->host_read_paths->len;
+	bool host_read = this->host_read_paths && this->host_read_paths->len;
 
 	return spv_dict_of("host_read", spv_bool(host_read),
-			   "workspace_read", spv_bool(self->workspace_read),
-			   "workspace_write", spv_bool(self->workspace_write),
-			   "shell_complex", spv_bool(self->shell_complex),
-			   "network", spv_bool(self->network),
-			   "gpu", spv_bool(self->gpu),
-			   "ssh", spv_bool(self->ssh),
-			   "container_runtime", spv_bool(self->container_runtime),
-			   "secrets_allowed", spv_bool(self->secrets_allowed),
+			   "workspace_read", spv_bool(this->workspace_read),
+			   "workspace_write", spv_bool(this->workspace_write),
+			   "shell_complex", spv_bool(this->shell_complex),
+			   "network", spv_bool(this->network),
+			   "gpu", spv_bool(this->gpu),
+			   "ssh", spv_bool(this->ssh),
+			   "container_runtime", spv_bool(this->container_runtime),
+			   "secrets_allowed", spv_bool(this->secrets_allowed),
 			   NULL);
 }
 
@@ -212,26 +211,26 @@ sp_val *execution_profile_audit_metadata(const struct execution_profile *self)
  *            negative, or when `nofile` is 0.
  */
 
-struct resource_limits *resource_limits_new(sp_val *nofile, sp_val *core_bytes,
-					    sp_val *cpu_seconds, sp_val *file_size_bytes)
+ResourceLimits *ResourceLimits::create(sp_val *nofile, sp_val *core_bytes,
+					       sp_val *cpu_seconds, sp_val *file_size_bytes)
 {
 	const char *names[] = { "nofile", "core_bytes", "cpu_seconds", "file_size_bytes" };
 	sp_val *values[] = { nofile, core_bytes, cpu_seconds, file_size_bytes };
-	struct resource_limits *self;
+	ResourceLimits *self;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(values); i++) {
 		sp_val *value = values[i];
 
 		if (value && (!spv_is_int(value) || spv_as_int(value, 0) < 0))
-			return static_cast<struct resource_limits*>(sp_raise(&ValueError, "%s must be a non-negative integer or None",
+			return static_cast<ResourceLimits*>(sp_raise(&ValueError, "%s must be a non-negative integer or None",
 					names[i]));
 	}
 
 	if (nofile && spv_as_int(nofile, 0) == 0)
-		return static_cast<struct resource_limits*>(sp_raise(&ValueError, "nofile must be greater than zero"));
+		return static_cast<ResourceLimits*>(sp_raise(&ValueError, "nofile must be greater than zero"));
 
-	self = SP_NEW(struct resource_limits);
+	self = SP_NEW(ResourceLimits);
 	self->nofile = nofile;
 	self->core_bytes = core_bytes;
 	self->cpu_seconds = cpu_seconds;
@@ -243,36 +242,34 @@ struct resource_limits *resource_limits_new(sp_val *nofile, sp_val *core_bytes,
 /**
  * @brief Tells whether at least one limit is set.
  *
- * @param self  The limits.
  * @return true when a field is not NULL.
  */
 
-bool resource_limits_active(const struct resource_limits *self)
+bool ResourceLimits::active() const
 {
-	return self->nofile || self->core_bytes || self->cpu_seconds || self->file_size_bytes;
+	return this->nofile || this->core_bytes || this->cpu_seconds || this->file_size_bytes;
 }
 
 /**
  * @brief The util-linux prlimit options of the set limits, in a stable order.
  *
- * @param self  The limits.
  * @return "--nofile=N:N", "--core=N:N", "--cpu=N:N", "--fsize=N:N", each
  *         present only when its limit is set.
  */
 
-struct sp_strv *resource_limits_prlimit_options(const struct resource_limits *self)
+Strv *ResourceLimits::prlimit_options() const
 {
 	const char *options[] = { "nofile", "core", "cpu", "fsize" };
-	const sp_val *values[] = { self->nofile, self->core_bytes, self->cpu_seconds,
-				   self->file_size_bytes };
-	struct sp_strv *out = sp_strv_new();
+	const sp_val *values[] = { this->nofile, this->core_bytes, this->cpu_seconds,
+				   this->file_size_bytes };
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(values); i++) {
 		if (values[i]) {
 			long long value = (long long)spv_as_int(values[i], 0);
 
-			sp_strv_push(out, sp_fmt("--%s=%lld:%lld", options[i], value, value));
+			out->push(sp_fmt("--%s=%lld:%lld", options[i], value, value));
 		}
 	}
 
@@ -288,12 +285,12 @@ struct sp_strv *resource_limits_prlimit_options(const struct resource_limits *se
  * @return The shared default limits; do not modify.
  */
 
-const struct resource_limits *resource_control_default_resource_limits(void)
+const ResourceLimits *resource_control_default_resource_limits(void)
 {
-	static struct resource_limits *limits;
+	static ResourceLimits *limits;
 
 	if (!limits)
-		limits = resource_limits_new(spv_int(4096), spv_int(0), NULL, NULL);
+		limits = ResourceLimits::create(spv_int(4096), spv_int(0), NULL, NULL);
 
 	return limits;
 }
@@ -310,15 +307,15 @@ const struct resource_limits *resource_control_default_resource_limits(void)
  *            below its minimum.
  */
 
-struct cgroup_limits *cgroup_limits_new(sp_val *memory_max_bytes, sp_val *memory_swap_max_bytes,
-					sp_val *tasks_max, sp_val *cpu_quota_percent)
+CgroupLimits *CgroupLimits::create(sp_val *memory_max_bytes, sp_val *memory_swap_max_bytes,
+					   sp_val *tasks_max, sp_val *cpu_quota_percent)
 {
 	const char *names[] = { "memory_max_bytes", "memory_swap_max_bytes", "tasks_max",
 				"cpu_quota_percent" };
 	sp_val *values[] = { memory_max_bytes, memory_swap_max_bytes, tasks_max,
 			     cpu_quota_percent };
 	const int64_t minimums[] = { 1, 0, 1, 1 };
-	struct cgroup_limits *self;
+	CgroupLimits *self;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(values); i++) {
@@ -328,11 +325,11 @@ struct cgroup_limits *cgroup_limits_new(sp_val *memory_max_bytes, sp_val *memory
 		/* A bool is not accepted as an int: it would silently become 0 or 1. */
 
 		if (!spv_is_int(values[i]) || spv_as_int(values[i], 0) < minimums[i])
-			return static_cast<struct cgroup_limits*>(sp_raise(&ValueError, "%s must be None or an integer >= %lld",
+			return static_cast<CgroupLimits*>(sp_raise(&ValueError, "%s must be None or an integer >= %lld",
 					names[i], (long long)minimums[i]));
 	}
 
-	self = SP_NEW(struct cgroup_limits);
+	self = SP_NEW(CgroupLimits);
 	self->memory_max_bytes = memory_max_bytes;
 	self->memory_swap_max_bytes = memory_swap_max_bytes;
 	self->tasks_max = tasks_max;
@@ -344,35 +341,33 @@ struct cgroup_limits *cgroup_limits_new(sp_val *memory_max_bytes, sp_val *memory
 /**
  * @brief Tells whether at least one limit is set.
  *
- * @param self  The limits.
  * @return true when a field is not NULL.
  */
 
-bool cgroup_limits_active(const struct cgroup_limits *self)
+bool CgroupLimits::active() const
 {
-	return self->memory_max_bytes || self->memory_swap_max_bytes || self->tasks_max ||
-	       self->cpu_quota_percent;
+	return this->memory_max_bytes || this->memory_swap_max_bytes || this->tasks_max ||
+	       this->cpu_quota_percent;
 }
 
 /**
  * @brief Only the controllers the set fields actually need.
  *
- * @param self  The limits.
  * @return A subset of "memory", "pids", "cpu".
  */
 
-struct sp_set *cgroup_limits_required_controllers(const struct cgroup_limits *self)
+Set *CgroupLimits::required_controllers() const
 {
-	struct sp_set *controllers = sp_set_new();
+	Set *controllers = Set::create();
 
-	if (self->memory_max_bytes || self->memory_swap_max_bytes)
-		sp_set_add(controllers, "memory");
+	if (this->memory_max_bytes || this->memory_swap_max_bytes)
+		Set::add(controllers, "memory");
 
-	if (self->tasks_max)
-		sp_set_add(controllers, "pids");
+	if (this->tasks_max)
+		Set::add(controllers, "pids");
 
-	if (self->cpu_quota_percent)
-		sp_set_add(controllers, "cpu");
+	if (this->cpu_quota_percent)
+		Set::add(controllers, "cpu");
 
 	return controllers;
 }
@@ -380,28 +375,27 @@ struct sp_set *cgroup_limits_required_controllers(const struct cgroup_limits *se
 /**
  * @brief The unit properties of the set limits, in a stable order.
  *
- * @param self  The limits.
  * @return "MemoryMax=N", "MemorySwapMax=N", "TasksMax=N", "CPUQuota=N%", each
  *         present only when its limit is set.
  */
 
-struct sp_strv *cgroup_limits_systemd_properties(const struct cgroup_limits *self)
+Strv *CgroupLimits::systemd_properties() const
 {
 	const char *names[] = { "MemoryMax", "MemorySwapMax", "TasksMax" };
-	const sp_val *values[] = { self->memory_max_bytes, self->memory_swap_max_bytes,
-				   self->tasks_max };
-	struct sp_strv *properties = sp_strv_new();
+	const sp_val *values[] = { this->memory_max_bytes, this->memory_swap_max_bytes,
+				   this->tasks_max };
+	Strv *properties = Strv::create();
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(values); i++) {
 		if (values[i])
-			sp_strv_push(properties, sp_fmt("%s=%lld", names[i],
+			properties->push(sp_fmt("%s=%lld", names[i],
 							(long long)spv_as_int(values[i], 0)));
 	}
 
-	if (self->cpu_quota_percent)
-		sp_strv_push(properties, sp_fmt("CPUQuota=%lld%%",
-						(long long)spv_as_int(self->cpu_quota_percent, 0)));
+	if (this->cpu_quota_percent)
+		properties->push(sp_fmt("CPUQuota=%lld%%",
+						(long long)spv_as_int(this->cpu_quota_percent, 0)));
 
 	return properties;
 }
@@ -415,12 +409,12 @@ struct sp_strv *cgroup_limits_systemd_properties(const struct cgroup_limits *sel
  * @return The shared default limits; do not modify.
  */
 
-const struct cgroup_limits *resource_control_default_cgroup_limits(void)
+const CgroupLimits *resource_control_default_cgroup_limits(void)
 {
-	static struct cgroup_limits *limits;
+	static CgroupLimits *limits;
 
 	if (!limits)
-		limits = cgroup_limits_new(spv_int(6LL * 1024 * 1024 * 1024), spv_int(0),
+		limits = CgroupLimits::create(spv_int(6LL * 1024 * 1024 * 1024), spv_int(0),
 					   spv_int(256), spv_int(800));
 
 	return limits;
@@ -433,9 +427,9 @@ const struct cgroup_limits *resource_control_default_cgroup_limits(void)
  * @return The runner.
  */
 
-struct systemd_scope_runner *systemd_scope_runner_new(const struct systemd_scope_runner_opts *opts)
+SystemdScopeRunner *SystemdScopeRunner::create(const struct systemd_scope_runner_opts *opts)
 {
-	struct systemd_scope_runner *self = SP_NEW(struct systemd_scope_runner);
+	SystemdScopeRunner *self = SP_NEW(SystemdScopeRunner);
 	static const struct systemd_scope_runner_opts defaults = {};
 
 	if (!opts)
@@ -459,7 +453,7 @@ struct systemd_scope_runner *systemd_scope_runner_new(const struct systemd_scope
  * @return "spear-tool-<32 random hex digits>.scope".
  */
 
-char *systemd_scope_runner_unit_name(void)
+char *SystemdScopeRunner::unit_name()
 {
 	return sp_fmt("%s%s.scope", SYSTEMD_SCOPE_RUNNER_UNIT_PREFIX, sp_uuid4_hex());
 }
@@ -467,17 +461,16 @@ char *systemd_scope_runner_unit_name(void)
 /**
  * @brief The runtime directory of the user's systemd manager.
  *
- * @param self  The runner.
  * @return The forced directory, else XDG_RUNTIME_DIR when set and not empty,
  *         else "/run/user/<uid>".
  */
 
-const char *systemd_scope_runner_runtime_dir(const struct systemd_scope_runner *self)
+const char *SystemdScopeRunner::get_runtime_dir() const
 {
 	const char *configured;
 
-	if (self->runtime_dir)
-		return self->runtime_dir;
+	if (this->runtime_dir)
+		return this->runtime_dir;
 
 	configured = sp_env_get("XDG_RUNTIME_DIR", NULL);
 
@@ -493,15 +486,14 @@ const char *systemd_scope_runner_runtime_dir(const struct systemd_scope_runner *
  * This is the supervisor's environment, never the sandboxed command's:
  * Bubblewrap's --clearenv remains the boundary.
  *
- * @param self  The runner.
  * @return Map with the single key "XDG_RUNTIME_DIR" (values are `const char *`).
  */
 
-struct sp_map *systemd_scope_runner_supervisor_env(const struct systemd_scope_runner *self)
+Map *SystemdScopeRunner::supervisor_env() const
 {
-	struct sp_map *env = sp_map_new();
+	Map *env = Map::create();
 
-	sp_map_set(env, "XDG_RUNTIME_DIR", (void *)systemd_scope_runner_runtime_dir(self));
+	env->set("XDG_RUNTIME_DIR", (void *)this->get_runtime_dir());
 
 	return env;
 }
@@ -515,10 +507,10 @@ struct sp_map *systemd_scope_runner_supervisor_env(const struct systemd_scope_ru
  * @return The controller names; empty when none can be found.
  */
 
-static struct sp_set *delegated_controllers(void)
+static Set *delegated_controllers(void)
 {
-	struct sp_set *controllers = sp_set_new();
-	struct sp_strv *fields, *parts, *words;
+	Set *controllers = Set::create();
+	Strv *fields, *parts, *words;
 	const char *relative;
 	char *text, *target, *path;
 	ssize_t index, i;
@@ -535,7 +527,7 @@ static struct sp_set *delegated_controllers(void)
 	relative = fields->items[fields->len - 1];
 	target = sp_fmt("user@%lld.service", (long long)sp_os_getuid());
 	parts = sp_split(sp_strip_chars(relative, "/"), "/");
-	index = sp_strv_index(parts, target);
+	index = Strv::index(parts, target);
 
 	if (index < 0)
 		return controllers;
@@ -556,7 +548,7 @@ static struct sp_set *delegated_controllers(void)
 	words = sp_split(text, NULL);
 
 	for (i = 0; i < (ssize_t)words->len; i++)
-		sp_set_add(controllers, words->items[i]);
+		Set::add(controllers, words->items[i]);
 
 	return controllers;
 }
@@ -582,22 +574,20 @@ static bool binary_missing(const char *binary)
  * Fail-closed: there is no degraded mode. An unusable mechanism with an
  * active contract is an error, never plain Bubblewrap. A contract enforced
  * one level up by the container runtime counts as honoured (see
- * systemd_scope_runner_delegated()).
+ * SystemdScopeRunner::delegated()).
  *
- * @param self    The runner; its availability field is updated.
  * @param limits  The contract to apply.
  * @return NULL (no error pending) when the limits are inactive or can be
  *         applied; otherwise a "failed" result naming what is missing.
  */
 
-struct tool_result *systemd_scope_runner_availability_for(struct systemd_scope_runner *self,
-							  const struct cgroup_limits *limits)
+ToolResult *SystemdScopeRunner::availability_for(const CgroupLimits *limits)
 {
 	const char *runtime_dir;
 	struct sp_stat bus;
-	struct sp_set *missing;
+	Set *missing;
 
-	if (!cgroup_limits_active(limits))
+	if (!limits->active())
 		return NULL;
 
 	/*
@@ -606,32 +596,32 @@ struct tool_result *systemd_scope_runner_availability_for(struct systemd_scope_r
 	 * launcher that passes them says so through SPEAR_RESOURCE_CONTROL.
 	 */
 
-	if (systemd_scope_runner_delegated()) {
-		self->availability = CGROUP_AVAILABILITY_DELEGATED;
+	if (SystemdScopeRunner::delegated()) {
+		this->availability = CGROUP_AVAILABILITY_DELEGATED;
 
 		return NULL;
 	}
 
-	if (binary_missing(self->systemd_run_binary)) {
-		self->availability = CGROUP_AVAILABILITY_SYSTEMD_RUN_ABSENT;
+	if (binary_missing(this->systemd_run_binary)) {
+		this->availability = CGROUP_AVAILABILITY_SYSTEMD_RUN_ABSENT;
 
-		return tool_result_new("failed",
+		return ToolResult::create("failed",
 				       "resource control unavailable: systemd-run is absent");
 	}
 
-	if (binary_missing(self->systemctl_binary)) {
-		self->availability = CGROUP_AVAILABILITY_SYSTEMCTL_ABSENT;
+	if (binary_missing(this->systemctl_binary)) {
+		this->availability = CGROUP_AVAILABILITY_SYSTEMCTL_ABSENT;
 
-		return tool_result_new("failed",
+		return ToolResult::create("failed",
 				       "resource control unavailable: systemctl is absent");
 	}
 
-	runtime_dir = systemd_scope_runner_runtime_dir(self);
+	runtime_dir = this->get_runtime_dir();
 
 	if (!sp_fs_is_dir(runtime_dir)) {
-		self->availability = CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE;
+		this->availability = CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE;
 
-		return tool_result_new("failed",
+		return ToolResult::create("failed",
 				       "resource control unavailable: XDG_RUNTIME_DIR is invalid");
 	}
 
@@ -642,32 +632,32 @@ struct tool_result *systemd_scope_runner_availability_for(struct systemd_scope_r
 
 	if (sp_fs_stat(sp_path_div(runtime_dir, "bus", NULL), &bus) < 0) {
 		sp_err_clear();
-		self->availability = CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE;
+		this->availability = CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE;
 
-		return tool_result_new("failed",
+		return ToolResult::create("failed",
 				       "resource control unavailable: user bus is absent");
 	}
 
 	if (!S_ISSOCK(bus.mode)) {
-		self->availability = CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE;
+		this->availability = CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE;
 
-		return tool_result_new("failed",
+		return ToolResult::create("failed",
 				       "resource control unavailable: user bus is not a socket");
 	}
 
-	missing = sp_set_difference(cgroup_limits_required_controllers(limits),
+	missing = limits->required_controllers()->difference(
 				    delegated_controllers());
 
-	if (sp_set_len(missing)) {
-		self->availability = CGROUP_AVAILABILITY_CONTROLLERS_UNAVAILABLE;
+	if (Set::len(missing)) {
+		this->availability = CGROUP_AVAILABILITY_CONTROLLERS_UNAVAILABLE;
 
-		return tool_result_new("failed",
+		return ToolResult::create("failed",
 				       sp_fmt("resource control unavailable: cgroup controllers "
 					      "not delegated: %s",
-					      sp_join(", ", sp_set_sorted(missing))));
+					      sp_join(", ", missing->sorted())));
 	}
 
-	self->availability = CGROUP_AVAILABILITY_AVAILABLE;
+	this->availability = CGROUP_AVAILABILITY_AVAILABLE;
 
 	return NULL;
 }
@@ -678,7 +668,7 @@ struct tool_result *systemd_scope_runner_availability_for(struct systemd_scope_r
  * @return true when SPEAR_RESOURCE_CONTROL is exactly "delegated".
  */
 
-bool systemd_scope_runner_delegated(void)
+bool SystemdScopeRunner::delegated()
 {
 	const char *value = sp_env_get("SPEAR_RESOURCE_CONTROL", NULL);
 
@@ -688,44 +678,42 @@ bool systemd_scope_runner_delegated(void)
 /**
  * @brief Returns the argv unchanged, or wrapped in a transient scope.
  *
- * @param self    The runner.
  * @param argv    Command to run; not modified.
  * @param limits  The contract; inactive limits or a delegated cgroup leave
  *                the argv as it is.
- * @param unit    Unit name from systemd_scope_runner_unit_name().
+ * @param unit    Unit name from SystemdScopeRunner::unit_name().
  * @return A fresh argv; NULL with a pending error on failure.
  * @exception ValueError when `argv` is empty.
  */
 
-struct sp_strv *systemd_scope_runner_wrap(const struct systemd_scope_runner *self,
-					  const struct sp_strv *argv,
-					  const struct cgroup_limits *limits, const char *unit)
+Strv *SystemdScopeRunner::wrap(const Strv *argv,
+					 const CgroupLimits *limits, const char *unit) const
 {
-	struct sp_strv *wrapped, *properties;
+	Strv *wrapped, *properties;
 	size_t i;
 
 	if (!argv || !argv->len)
-		return static_cast<struct sp_strv*>(sp_raise(&ValueError, "scoped argv is empty"));
+		return static_cast<Strv*>(sp_raise(&ValueError, "scoped argv is empty"));
 
 	/*
 	 * Delegated: the cgroup belongs to an outer runtime and there is no
 	 * systemd here to make a scope with, as availability_for() allows.
 	 */
 
-	if (!cgroup_limits_active(limits) || systemd_scope_runner_delegated())
-		return sp_strv_copy(argv);
+	if (!limits->active() || SystemdScopeRunner::delegated())
+		return argv->copy();
 
-	wrapped = sp_strv_of(self->systemd_run_binary, "--user", "--scope", "--quiet", "--collect",
+	wrapped = Strv::of(this->systemd_run_binary, "--user", "--scope", "--quiet", "--collect",
 			     sp_fmt("--unit=%s", unit), NULL);
-	properties = cgroup_limits_systemd_properties(limits);
+	properties = limits->systemd_properties();
 
 	for (i = 0; i < properties->len; i++) {
-		sp_strv_push(wrapped, "-p");
-		sp_strv_push(wrapped, properties->items[i]);
+		wrapped->push("-p");
+		wrapped->push(properties->items[i]);
 	}
 
-	sp_strv_push(wrapped, "--");
-	sp_strv_extend(wrapped, argv);
+	wrapped->push("--");
+	wrapped->extend(argv);
 
 	return wrapped;
 }
@@ -736,13 +724,12 @@ struct sp_strv *systemd_scope_runner_wrap(const struct systemd_scope_runner *sel
  * The unit is addressed by its unique generated name, so there is no PID
  * reuse race. The call is bounded by terminate_timeout_seconds.
  *
- * @param self  The runner.
  * @param unit  Unit name the scope was created with.
  * @return true when systemctl exited 0; false when it failed, could not be
  *         run or timed out. Never leaves an error pending.
  */
 
-bool systemd_scope_runner_terminate(const struct systemd_scope_runner *self, const char *unit)
+bool SystemdScopeRunner::terminate(const char *unit) const
 {
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *completed;
@@ -753,8 +740,8 @@ bool systemd_scope_runner_terminate(const struct systemd_scope_runner *self, con
 
 	/* Never unbounded, even for a timeout configured as zero. */
 
-	opts.timeout = self->terminate_timeout_seconds > 0 ? self->terminate_timeout_seconds : 1e-6;
-	completed = sp_proc_run(sp_strv_of(self->systemctl_binary, "--user", "kill",
+	opts.timeout = this->terminate_timeout_seconds > 0 ? this->terminate_timeout_seconds : 1e-6;
+	completed = sp_proc_run(Strv::of(this->systemctl_binary, "--user", "kill",
 					   "--kill-whom=all", "--signal=KILL", unit, NULL),
 				&opts);
 

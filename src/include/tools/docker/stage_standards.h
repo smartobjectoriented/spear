@@ -65,7 +65,7 @@ struct stage_standards_document {
  * @exception OSError when the store cannot be listed.
  */
 
-struct sp_vec *stage_standards_documents(const char *root);
+Vec *stage_standards_documents(const char *root);
 
 /**
  * @brief Program entry: stages the documents a profile admits into OUT.

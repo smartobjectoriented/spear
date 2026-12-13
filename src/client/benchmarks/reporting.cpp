@@ -11,7 +11,7 @@
 struct group {
 	const char *config;     /**< Name of the configuration, as text. */
 	const char *task_class; /**< Task class, as text. */
-	struct sp_vec *rows;    /**< sp_val * manifest rows. */
+	Vec *rows;    /**< sp_val * manifest rows. */
 };
 
 /**
@@ -55,7 +55,7 @@ static int compare_doubles(const void *a, const void *b, void *ctx)
  * @return The number of rows where it counts as true.
  */
 
-static int64_t count_true(const struct sp_vec *rows, const char *key)
+static int64_t count_true(const Vec *rows, const char *key)
 {
 	int64_t count = 0;
 	size_t i;
@@ -103,9 +103,9 @@ static const char *text_of(const sp_val *row, const char *key, const char *dflt)
 
 sp_val *reporting_aggregate(sp_val *rows)
 {
-	struct sp_map *index = sp_map_new();
-	struct sp_vec *groups = sp_vec_new();
-	struct sp_vec *all = sp_vec_new();
+	Map *index = Map::create();
+	Vec *groups = Vec::create();
+	Vec *all = Vec::create();
 	sp_val *row, *result, *group_dict;
 	size_t i, n;
 
@@ -114,7 +114,7 @@ sp_val *reporting_aggregate(sp_val *rows)
 		struct group *group;
 		char *key;
 
-		sp_vec_push(all, row);
+		all->push(row);
 
 		if (spv_has(row, "configuration")) {
 			sp_val *configuration = spv_get(row, "configuration");
@@ -128,18 +128,18 @@ sp_val *reporting_aggregate(sp_val *rows)
 		}
 
 		key = sp_fmt("%s\x1f%s", config, text_of(row, "task_class", "unknown"));
-		group = static_cast<struct group*>(sp_map_get(index, key));
+		group = static_cast<struct group*>(index->get(key));
 
 		if (!group) {
 			group = SP_NEW(struct group);
 			group->config = config;
 			group->task_class = text_of(row, "task_class", "unknown");
-			group->rows = sp_vec_new();
-			sp_map_set(index, key, group);
-			sp_vec_push(groups, group);
+			group->rows = Vec::create();
+			index->set(key, group);
+			groups->push(group);
 		}
 
-		sp_vec_push(group->rows, row);
+		group->rows->push(row);
 	}
 
 	/* `task_success` is the name; `success` is what older manifests carry. */
@@ -168,11 +168,11 @@ sp_val *reporting_aggregate(sp_val *rows)
 	spv_set_float(result, "functional_rate",
 		      n ? (double)count_true(all, "functionally_correct") / (double)n : 0.0);
 
-	sp_vec_sort(groups, compare_groups, NULL);
+	groups->sort(compare_groups, NULL);
 
 	for (i = 0; i < groups->len; i++) {
 		struct group *group = static_cast<struct group*>(groups->items[i]);
-		struct sp_vec *durations = sp_vec_new();
+		Vec *durations = Vec::create();
 		int64_t successes = count_true(group->rows, "success");
 		int64_t correct = count_true(group->rows, "functionally_correct");
 		double total = 0, len = (double)group->rows->len;
@@ -188,14 +188,14 @@ sp_val *reporting_aggregate(sp_val *rows)
 				*slot = spv_is_bool(value) ? (double)value->u.b
 							   : spv_as_float(value, 0);
 				total += *slot;
-				sp_vec_push(durations, slot);
+				durations->push(slot);
 			}
 		}
 
 		if (durations->len) {
 			size_t m = durations->len;
 
-			sp_vec_sort(durations, compare_doubles, NULL);
+			durations->sort(compare_doubles, NULL);
 			mean = spv_float(total / (double)m);
 			median = spv_float(m % 2 ? *SP_VEC_AT(double, durations, m / 2)
 					   : (*SP_VEC_AT(double, durations, m / 2 - 1) +
@@ -244,7 +244,7 @@ static char *percent(double rate)
 int reporting_write_report(sp_val *rows, const char *output, const char **json_path,
 			   const char **md_path)
 {
-	struct sp_buf *md = sp_buf_new();
+	Buf *md = Buf::create();
 	const char *key;
 	char *json_file, *md_file;
 	sp_val *summary, *value;
@@ -264,24 +264,24 @@ int reporting_write_report(sp_val *rows, const char *output, const char **json_p
 	    0)
 		return -1;
 
-	sp_buf_addf(md, "# SPEAR benchmark summary\n\nRuns: %lld\n",
+	md->addf("# SPEAR benchmark summary\n\nRuns: %lld\n",
 		    (long long)spv_get_int(summary, "n", 0));
-	sp_buf_addf(md, "Task successes: %lld (%s)\n",
+	md->addf("Task successes: %lld (%s)\n",
 		    (long long)spv_get_int(summary, "successes", 0),
 		    percent(spv_get_float(summary, "success_rate", 0)));
-	sp_buf_addf(md, "Functionally correct: %lld (%s)\n\n",
+	md->addf("Functionally correct: %lld (%s)\n\n",
 		    (long long)spv_get_int(summary, "functionally_correct", 0),
 		    percent(spv_get_float(summary, "functional_rate", 0)));
-	sp_buf_add(md, "A gap between the two is runs that left the right file behind "
+	md->add("A gap between the two is runs that left the right file behind "
 		       "without doing what the task asked.\n\n");
-	sp_buf_add(md, "| configuration/task class | N | task success | functionally correct | "
+	md->add("| configuration/task class | N | task success | functionally correct | "
 		       "median wall (s) |\n");
-	sp_buf_add(md, "|---|---:|---:|---:|---:|\n");
+	md->add("|---|---:|---:|---:|---:|\n");
 
 	SPV_DICT_FOREACH(spv_get(summary, "groups"), key, value) {
 		sp_val *median = spv_get(value, "median_wall_seconds");
 
-		sp_buf_addf(md, "| %s | %lld | %s | %s | %s |\n", key,
+		md->addf("| %s | %lld | %s | %s | %s |\n", key,
 			    (long long)spv_get_int(value, "n", 0),
 			    percent(spv_get_float(value, "success_rate", 0)),
 			    percent(spv_get_float(value, "functional_rate", 0)),
@@ -290,7 +290,7 @@ int reporting_write_report(sp_val *rows, const char *output, const char **json_p
 
 	md_file = sp_path_join(output, "summary.md", NULL);
 
-	if (sp_fs_write_text(md_file, sp_buf_str(md)) < 0)
+	if (sp_fs_write_text(md_file, md->str()) < 0)
 		return -1;
 
 	if (json_path)

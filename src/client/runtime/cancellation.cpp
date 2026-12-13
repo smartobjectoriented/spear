@@ -15,14 +15,14 @@ SP_EXC_DEFINE(OperationCancelled, RuntimeError);
  */
 
 struct cancellation_state {
-	struct sp_event *event;		/**< Set once cancellation is requested. */
-	struct sp_lock *lock;		/**< Serializes the requests. */
+	Event *event;		/**< Set once cancellation is requested. */
+	Lock *lock;		/**< Serializes the requests. */
 	const char *reason;		/**< NULL until cancelled. */
 	enum cancellation_scope scope;	/**< CANCELLATION_SCOPE_NONE until cancelled. */
 };
 
 static pthread_once_t never_cancelled_once = PTHREAD_ONCE_INIT;
-static struct cancellation_token *never_cancelled;
+static CancellationToken *never_cancelled;
 
 /**
  * @brief Gives the serialized name of a scope.
@@ -95,8 +95,8 @@ static struct cancellation_state *cancellation_state_new(void)
 {
 	struct cancellation_state *state = SP_NEW(struct cancellation_state);
 
-	state->event = sp_event_new();
-	state->lock = sp_lock_new();
+	state->event = Event::create();
+	state->lock = Lock::create();
 
 	return state;
 }
@@ -108,9 +108,9 @@ static struct cancellation_state *cancellation_state_new(void)
  * @return The token.
  */
 
-static struct cancellation_token *token_of_state(struct cancellation_state *state)
+static CancellationToken *token_of_state(struct cancellation_state *state)
 {
-	struct cancellation_token *self = SP_NEW(struct cancellation_token);
+	CancellationToken *self = SP_NEW(CancellationToken);
 
 	self->state = state;
 
@@ -123,7 +123,7 @@ static struct cancellation_token *token_of_state(struct cancellation_state *stat
  * @return The token, with a state of its own that no source owns.
  */
 
-struct cancellation_token *cancellation_token_new(void)
+CancellationToken *CancellationToken::create()
 {
 	return token_of_state(cancellation_state_new());
 }
@@ -138,9 +138,9 @@ struct cancellation_token *cancellation_token_new(void)
  * @return The parent when it is cancelled, the local token otherwise.
  */
 
-static const struct cancellation_token *linked_side(const struct cancellation_token *self)
+static const CancellationToken *linked_side(const CancellationToken *self)
 {
-	return cancellation_token_is_cancelled(self->parent) ? self->parent : self->local;
+	return CancellationToken::is_cancelled(self->parent) ? self->parent : self->local;
 }
 
 /**
@@ -152,16 +152,16 @@ static const struct cancellation_token *linked_side(const struct cancellation_to
  * @return true once the token, or for a linked token either side, is cancelled.
  */
 
-bool cancellation_token_is_cancelled(const struct cancellation_token *self)
+bool CancellationToken::is_cancelled(const CancellationToken *self)
 {
 	if (!self)
 		return false;
 
 	if (!self->state)
-		return cancellation_token_is_cancelled(self->parent) ||
-		       cancellation_token_is_cancelled(self->local);
+		return CancellationToken::is_cancelled(self->parent) ||
+		       CancellationToken::is_cancelled(self->local);
 
-	return sp_event_is_set(self->state->event);
+	return Event::is_set(self->state->event);
 }
 
 /**
@@ -173,13 +173,13 @@ bool cancellation_token_is_cancelled(const struct cancellation_token *self)
  * @return The reason; NULL while not cancelled.
  */
 
-const char *cancellation_token_reason(const struct cancellation_token *self)
+const char *CancellationToken::reason(const CancellationToken *self)
 {
 	if (!self)
 		return NULL;
 
 	if (!self->state)
-		return cancellation_token_reason(linked_side(self));
+		return CancellationToken::reason(linked_side(self));
 
 	return self->state->reason;
 }
@@ -191,13 +191,13 @@ const char *cancellation_token_reason(const struct cancellation_token *self)
  * @return The scope; CANCELLATION_SCOPE_NONE while not cancelled.
  */
 
-enum cancellation_scope cancellation_token_scope(const struct cancellation_token *self)
+enum cancellation_scope CancellationToken::scope(const CancellationToken *self)
 {
 	if (!self)
 		return CANCELLATION_SCOPE_NONE;
 
 	if (!self->state)
-		return cancellation_token_scope(linked_side(self));
+		return CancellationToken::scope(linked_side(self));
 
 	return self->state->scope;
 }
@@ -207,20 +207,19 @@ enum cancellation_scope cancellation_token_scope(const struct cancellation_token
  *
  * A missing reason reads "operation cancelled" and a missing scope is the task.
  *
- * @param self  Token.
  * @return 0 when not cancelled, -1 with a pending error otherwise.
  * @exception OperationCancelled when the token is cancelled.
  */
 
-int cancellation_token_raise_if_cancelled(const struct cancellation_token *self)
+int CancellationToken::raise_if_cancelled() const
 {
 	enum cancellation_scope scope;
 
-	if (!cancellation_token_is_cancelled(self))
+	if (!CancellationToken::is_cancelled(this))
 		return 0;
 
-	scope = cancellation_token_scope(self);
-	operation_cancelled_raise(sp_or(cancellation_token_reason(self), "operation cancelled"),
+	scope = CancellationToken::scope(this);
+	operation_cancelled_raise(sp_or(CancellationToken::reason(this), "operation cancelled"),
 				  scope != CANCELLATION_SCOPE_NONE ? scope
 								   : CANCELLATION_SCOPE_TASK);
 
@@ -233,9 +232,9 @@ int cancellation_token_raise_if_cancelled(const struct cancellation_token *self)
  * @return The source.
  */
 
-struct cancellation_source *cancellation_source_new(void)
+CancellationSource *CancellationSource::create()
 {
-	struct cancellation_source *self = SP_NEW(struct cancellation_source);
+	CancellationSource *self = SP_NEW(CancellationSource);
 
 	self->state = cancellation_state_new();
 	self->token = token_of_state(self->state);
@@ -257,10 +256,10 @@ struct cancellation_source *cancellation_source_new(void)
  * @exception ValueError when the scope is not an actual scope.
  */
 
-bool cancellation_source_cancel(struct cancellation_source *self, const char *reason,
+bool CancellationSource::cancel(const char *reason,
 				enum cancellation_scope scope)
 {
-	struct cancellation_state *state = self->state;
+	struct cancellation_state *state = this->state;
 	const char *text;
 
 	if (scope != CANCELLATION_SCOPE_OPERATION && scope != CANCELLATION_SCOPE_TASK) {
@@ -269,10 +268,10 @@ bool cancellation_source_cancel(struct cancellation_source *self, const char *re
 		return false;
 	}
 
-	sp_lock_acquire(state->lock);
+	Lock::acquire(state->lock);
 
-	if (sp_event_is_set(state->event)) {
-		sp_lock_release(state->lock);
+	if (Event::is_set(state->event)) {
+		Lock::release(state->lock);
 
 		return false;
 	}
@@ -280,8 +279,8 @@ bool cancellation_source_cancel(struct cancellation_source *self, const char *re
 	text = sp_strip(reason ? reason : "cancellation requested");
 	state->reason = sp_empty(text) ? "cancellation requested" : text;
 	state->scope = scope;
-	sp_event_set(state->event);
-	sp_lock_release(state->lock);
+	Event::set(state->event);
+	Lock::release(state->lock);
 
 	return true;
 }
@@ -294,10 +293,10 @@ bool cancellation_source_cancel(struct cancellation_source *self, const char *re
  * @return The linked token.
  */
 
-struct linked_cancellation_token *linked_cancellation_token_new(
-	const struct cancellation_token *parent, const struct cancellation_token *local)
+LinkedCancellationToken *LinkedCancellationToken::create(const CancellationToken *parent,
+								  const CancellationToken *local)
 {
-	struct linked_cancellation_token *self = SP_NEW(struct linked_cancellation_token);
+	LinkedCancellationToken *self = SP_NEW(LinkedCancellationToken);
 
 	self->token.parent = parent;
 	self->token.local = local;
@@ -312,9 +311,9 @@ struct linked_cancellation_token *linked_cancellation_token_new(
  * @return true when either side is cancelled.
  */
 
-bool linked_cancellation_token_is_cancelled(const struct linked_cancellation_token *self)
+bool LinkedCancellationToken::is_cancelled(const LinkedCancellationToken *self)
 {
-	return cancellation_token_is_cancelled(&self->token);
+	return CancellationToken::is_cancelled(&self->token);
 }
 
 /**
@@ -324,9 +323,9 @@ bool linked_cancellation_token_is_cancelled(const struct linked_cancellation_tok
  * @return The reason; NULL while neither side is cancelled.
  */
 
-const char *linked_cancellation_token_reason(const struct linked_cancellation_token *self)
+const char *LinkedCancellationToken::reason(const LinkedCancellationToken *self)
 {
-	return cancellation_token_reason(&self->token);
+	return CancellationToken::reason(&self->token);
 }
 
 /**
@@ -336,10 +335,9 @@ const char *linked_cancellation_token_reason(const struct linked_cancellation_to
  * @return The scope; CANCELLATION_SCOPE_NONE while neither side is cancelled.
  */
 
-enum cancellation_scope linked_cancellation_token_scope(
-	const struct linked_cancellation_token *self)
+enum cancellation_scope LinkedCancellationToken::scope(const LinkedCancellationToken *self)
 {
-	return cancellation_token_scope(&self->token);
+	return CancellationToken::scope(&self->token);
 }
 
 /**
@@ -350,12 +348,12 @@ enum cancellation_scope linked_cancellation_token_scope(
  * @param token   Receives the token to give the child.
  */
 
-void cancellation_linked_cancellation(const struct cancellation_token *parent,
-				      struct cancellation_source **source,
-				      struct linked_cancellation_token **token)
+void cancellation_linked_cancellation(const CancellationToken *parent,
+				      CancellationSource **source,
+				      LinkedCancellationToken **token)
 {
-	*source = cancellation_source_new();
-	*token = linked_cancellation_token_new(parent, (*source)->token);
+	*source = CancellationSource::create();
+	*token = LinkedCancellationToken::create(parent, (*source)->token);
 }
 
 /**
@@ -364,7 +362,7 @@ void cancellation_linked_cancellation(const struct cancellation_token *parent,
 
 static void never_cancelled_init(void)
 {
-	never_cancelled = cancellation_token_new();
+	never_cancelled = CancellationToken::create();
 }
 
 /**
@@ -373,7 +371,7 @@ static void never_cancelled_init(void)
  * @return The same token on every call.
  */
 
-struct cancellation_token *cancellation_never_cancelled(void)
+CancellationToken *cancellation_never_cancelled(void)
 {
 	pthread_once(&never_cancelled_once, never_cancelled_init);
 

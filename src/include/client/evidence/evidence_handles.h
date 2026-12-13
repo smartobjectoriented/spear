@@ -40,7 +40,7 @@ char *evidence_handles_redact(const char *text);
  * @return The handles, in order, repeats included.
  */
 
-struct sp_strv *evidence_handles_handles_in(const char *text);
+Strv *evidence_handles_handles_in(const char *text);
 
 /**
  * @brief Gives the handles this turn has put in front of the model.
@@ -53,7 +53,7 @@ struct sp_strv *evidence_handles_handles_in(const char *text);
  *         set when there is no cache.
  */
 
-struct sp_set *evidence_handles_issued_this_turn(sp_val *cache);
+Set *evidence_handles_issued_this_turn(sp_val *cache);
 
 /**
  * @brief Records every handle a standard tool result just showed the model.
@@ -66,7 +66,7 @@ struct sp_set *evidence_handles_issued_this_turn(sp_val *cache);
  * @return The handles found in the text; empty when there is no cache.
  */
 
-struct sp_set *evidence_handles_issue(sp_val *cache, const char *text);
+Set *evidence_handles_issue(sp_val *cache, const char *text);
 
 /**
  * @brief Tells whether this turn may fetch that handle.

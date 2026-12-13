@@ -40,7 +40,7 @@ static void test_probe(void)
 	char *help = tree(root, "help", "Makefile", ".DEFAULT_GOAL := help\nhelp:\n\techo\n");
 	char *none = tree(root, "none", NULL, NULL);
 	struct project_build_commands_opts opts = { 0 };
-	struct project_commands *found;
+	ProjectCommands *found;
 	const char *output;
 
 	found = project_build_probe(cmake, false);
@@ -60,8 +60,8 @@ static void test_probe(void)
 	SP_EXPECT_STR(found->test, "make check");
 	SP_EXPECT_STR(found->build_source, "projects.json");
 	SP_EXPECT_STR(found->test_source, "make");
-	SP_EXPECT_STR(sp_join(",", project_commands_missing(found, root)), "linux");
-	SP_EXPECT_STR(project_commands_origin(found, "make check"), "probed");
+	SP_EXPECT_STR(sp_join(",", found->missing(root)), "linux");
+	SP_EXPECT_STR(found->origin("make check"), "probed");
 	SP_EXPECT_STR(sp_fs_read_text(sp_path_join(opts.cache_dir, PROJECT_BUILD_CACHE_NAME, NULL)),
 		      "{\n  \"build\": \"make\",\n  \"schema_version\": 1,\n  \"source\": \"make\",\n"
 		      "  \"test\": \"make check\"\n}");

@@ -24,12 +24,12 @@ const double bridge_webhooks_backoff[BRIDGE_WEBHOOKS_BACKOFF_LEN] = { 5.0, 30.0,
  * @return The six BRIDGE_WEBHOOKS_ category values; shared, never modified.
  */
 
-const struct sp_strv *bridge_webhooks_categories(void)
+const Strv *bridge_webhooks_categories(void)
 {
-	static const struct sp_strv *categories;
+	static const Strv *categories;
 
 	if (!categories)
-		categories = sp_strv_of(BRIDGE_WEBHOOKS_CONNECTION_REFUSED,
+		categories = Strv::of(BRIDGE_WEBHOOKS_CONNECTION_REFUSED,
 					BRIDGE_WEBHOOKS_TIMEOUT_ERROR, BRIDGE_WEBHOOKS_TLS_ERROR,
 					BRIDGE_WEBHOOKS_HTTP_4XX, BRIDGE_WEBHOOKS_HTTP_5XX,
 					BRIDGE_WEBHOOKS_CHALLENGE_FAILED, NULL);
@@ -109,23 +109,23 @@ struct sp_bytes *bridge_webhooks_parse_secret(const char *value)
  * @return "v1,<base64>" for each key, joined by one space.
  */
 
-char *bridge_webhooks_sign(const struct sp_vec *keys, const char *message_id,
+char *bridge_webhooks_sign(const Vec *keys, const char *message_id,
 			   const char *timestamp, const struct sp_bytes *body)
 {
-	struct sp_strv *parts = sp_strv_new();
-	struct sp_buf *signed_ = sp_buf_new();
+	Strv *parts = Strv::create();
+	Buf *signed_ = Buf::create();
 
-	sp_buf_addf(signed_, "%s.%s.", message_id, timestamp);
+	signed_->addf("%s.%s.", message_id, timestamp);
 
 	if (body && body->len)
-		sp_buf_addn(signed_, (const char *)body->data, body->len);
+		signed_->addn((const char *)body->data, body->len);
 
 	for (size_t i = 0; keys && i < keys->len; i++) {
 		const struct sp_bytes *key = static_cast<const struct sp_bytes*>(keys->items[i]);
-		struct sp_bytes mac = sp_hmac_bytes(SP_HASH_SHA256, key->data, key->len,
+		struct sp_bytes mac = Hmac::bytes(SP_HASH_SHA256, key->data, key->len,
 						    signed_->data, signed_->len);
 
-		sp_strv_push(parts, sp_cat("v1,", sp_b64encode(mac.data, mac.len), NULL));
+		parts->push(sp_cat("v1,", sp_b64encode(mac.data, mac.len), NULL));
 	}
 
 	return sp_join(" ", parts);
@@ -144,7 +144,7 @@ char *bridge_webhooks_sign(const struct sp_vec *keys, const char *message_id,
  *         webhook-timestamp, webhook-signature, X-MCP-Subscription-Id.
  */
 
-sp_val *bridge_webhooks_signed_headers(const struct sp_vec *keys, const char *message_id,
+sp_val *bridge_webhooks_signed_headers(const Vec *keys, const char *message_id,
 				       const char *subscription_id,
 				       const struct sp_bytes *body, const sp_val *now)
 {
@@ -170,7 +170,7 @@ sp_val *bridge_webhooks_signed_headers(const struct sp_vec *keys, const char *me
  * @return True when the host is allowed.
  */
 
-bool bridge_webhooks_host_allowed(const char *host, const struct sp_strv *hosts)
+bool bridge_webhooks_host_allowed(const char *host, const Strv *hosts)
 {
 	if (!hosts || !hosts->len)
 		return true;
@@ -203,18 +203,18 @@ bool bridge_webhooks_host_allowed(const char *host, const struct sp_strv *hosts)
  */
 
 struct bridge_webhooks_url *bridge_webhooks_check_callback_url(const char *url,
-							       const struct sp_strv *hosts)
+							       const Strv *hosts)
 {
 	struct bridge_webhooks_url *out;
-	struct sp_url *parts;
+	Url *parts;
 	const char *hostname;
 	int port;
 
 	if (sp_empty(url) || sp_cplen(url) > BRIDGE_WEBHOOKS_MAX_URL)
 		return static_cast<struct bridge_webhooks_url*>(sp_raise(&ValueError, "delivery.url must be an absolute https URL"));
 
-	parts = sp_url_split(url);
-	port = parts ? sp_url_port(parts) : -1;
+	parts = Url::split(url);
+	port = parts ? parts->port() : -1;
 
 	if (sp_err()) {
 		if (!sp_err_is(&ValueError))
@@ -225,12 +225,12 @@ struct bridge_webhooks_url *bridge_webhooks_check_callback_url(const char *url,
 		return static_cast<struct bridge_webhooks_url*>(sp_raise(&ValueError, "delivery.url is not a valid URL"));
 	}
 
-	hostname = sp_url_hostname(parts);
+	hostname = parts->hostname();
 
 	if (!sp_streq(parts->scheme, "https") || sp_empty(hostname))
 		return static_cast<struct bridge_webhooks_url*>(sp_raise(&ValueError, "delivery.url must be an absolute https URL"));
 
-	if (sp_url_username(parts) || sp_url_password(parts) || !sp_empty(parts->fragment))
+	if (parts->username() || parts->password() || !sp_empty(parts->fragment))
 		return static_cast<struct bridge_webhooks_url*>(sp_raise(&ValueError,
 				"delivery.url must not carry credentials or a fragment"));
 
@@ -269,24 +269,24 @@ struct bridge_webhooks_url *bridge_webhooks_check_callback_url(const char *url,
 
 bool bridge_webhooks_address_allowed(const char *address, bool allow_private)
 {
-	struct sp_ip *ip, *mapped;
+	Ip *ip, *mapped;
 	char *plain;
 
 	sp_partition(address, "%", &plain, NULL);
-	ip = sp_ip_parse(plain);
+	ip = Ip::parse(plain);
 
 	if (!ip)
 		return false;
 
-	mapped = ip->version == 6 ? sp_ip_ipv4_mapped(ip) : NULL;
+	mapped = ip->version == 6 ? ip->ipv4_mapped() : NULL;
 
 	if (mapped)
 		ip = mapped;
 
-	if (sp_ip_is_unspecified(ip) || sp_ip_is_multicast(ip))
+	if (ip->is_unspecified() || ip->is_multicast())
 		return false;
 
-	return allow_private ? true : sp_ip_is_global(ip);
+	return allow_private ? true : ip->is_global();
 }
 
 /**
@@ -298,7 +298,7 @@ bool bridge_webhooks_address_allowed(const char *address, bool allow_private)
  * @return The addresses; NULL with a pending error.
  */
 
-static struct sp_strv *system_resolver(void *ctx, const char *host, int64_t port)
+static Strv *system_resolver(void *ctx, const char *host, int64_t port)
 {
 	return sp_net_resolve(host, (int)port);
 }
@@ -310,17 +310,17 @@ static struct sp_strv *system_resolver(void *ctx, const char *host, int64_t port
  * @return The transport.
  */
 
-struct bridge_webhooks_transport *
+BridgeWebhooksTransport *
 bridge_webhooks_transport_new(const struct bridge_webhooks_transport_opts *opts)
 {
-	struct bridge_webhooks_transport *self = SP_NEW(struct bridge_webhooks_transport);
+	BridgeWebhooksTransport *self = SP_NEW(BridgeWebhooksTransport);
 
 	self->allow_private = opts ? opts->allow_private : false;
 	self->ca_file = opts ? opts->ca_file : NULL;
 	self->timeout = opts && opts->timeout > 0 ? opts->timeout : BRIDGE_WEBHOOKS_TIMEOUT;
 	self->resolver = opts && opts->resolver ? opts->resolver : system_resolver;
 	self->resolver_ctx = opts && opts->resolver ? opts->resolver_ctx : NULL;
-	self->hosts = opts && opts->hosts ? sp_strv_copy(opts->hosts) : sp_strv_new();
+	self->hosts = opts && opts->hosts ? opts->hosts->copy() : Strv::create();
 
 	return self;
 }
@@ -332,7 +332,6 @@ bridge_webhooks_transport_new(const struct bridge_webhooks_transport_opts *opts)
  * cannot slip an internal one past the check. An IP literal is its own
  * answer.
  *
- * @param self  The transport.
  * @param host  The URL's host name or IP literal.
  * @param port  The port the connection will go to.
  * @return The first address; NULL with a pending error.
@@ -340,20 +339,19 @@ bridge_webhooks_transport_new(const struct bridge_webhooks_transport_opts *opts)
  *            resolve or an answer is not an allowed address.
  */
 
-char *bridge_webhooks_transport_resolve(struct bridge_webhooks_transport *self,
-					const char *host, int64_t port)
+char *BridgeWebhooksTransport::resolve(const char *host, int64_t port)
 {
-	struct sp_strv *addresses;
-	struct sp_ip *literal = sp_ip_parse(host);
+	Strv *addresses;
+	Ip *literal = Ip::parse(host);
 
 	if (literal) {
-		addresses = sp_strv_of(sp_ip_str(literal), NULL);
+		addresses = Strv::of(literal->str(), NULL);
 	} else {
 		if (!sp_err_is(&ValueError))
 			return NULL;
 
 		sp_err_clear();
-		addresses = self->resolver(self->resolver_ctx, host, port);
+		addresses = this->resolver(this->resolver_ctx, host, port);
 
 		if (!addresses) {
 			if (!sp_err() || sp_err_is(&OSError) || sp_err_is(&UnicodeError) ||
@@ -378,7 +376,7 @@ char *bridge_webhooks_transport_resolve(struct bridge_webhooks_transport *self,
 
 	for (size_t i = 0; i < addresses->len; i++) {
 		bool allowed = bridge_webhooks_address_allowed(addresses->items[i],
-							      self->allow_private);
+							      this->allow_private);
 
 		SP_PROPAGATE(NULL);
 
@@ -410,7 +408,7 @@ char *bridge_webhooks_transport_resolve(struct bridge_webhooks_transport *self,
  *         KeyboardInterrupt.
  */
 
-static int pinned_post(struct bridge_webhooks_transport *self,
+static int pinned_post(BridgeWebhooksTransport *self,
 		       const struct bridge_webhooks_url *parts, int64_t port,
 		       const char *address, const struct sp_bytes *body, const sp_val *headers,
 		       int64_t *status, struct sp_bytes *answer)
@@ -419,13 +417,13 @@ static int pinned_post(struct bridge_webhooks_transport *self,
 		sp_cat("[", parts->hostname, "]", NULL) : parts->hostname;
 	const char *target = sp_cat(sp_empty(parts->path) ? "/" : parts->path,
 				    sp_empty(parts->query) ? "" : "?", parts->query, NULL);
-	struct sp_http_req *request;
-	struct sp_http_resp *response;
+	HttpReq *request;
+	HttpResp *response;
 	bool has_kind = false;
 	const char *name;
 	sp_val *value;
 
-	request = sp_http_req_new("POST", sp_fmt("https://%s:%lld%s", host, (long long)port,
+	request = HttpReq::create("POST", sp_fmt("https://%s:%lld%s", host, (long long)port,
 						 target));
 
 	SPV_DICT_FOREACH(headers, name, value) {
@@ -433,16 +431,16 @@ static int pinned_post(struct bridge_webhooks_transport *self,
 			has_kind = true;
 
 		if (!sp_streq(name, "User-Agent"))
-			sp_http_req_header(request, name, spv_to_str(value));
+			request->header(name, spv_to_str(value));
 	}
 
-	sp_http_req_header(request, "User-Agent", BRIDGE_WEBHOOKS_USER_AGENT);
-	sp_http_req_header(request, "Accept-Encoding", "identity");
-	sp_strv_push(request->headers, "Accept:");
-	sp_strv_push(request->headers, "Expect:");
+	request->header("User-Agent", BRIDGE_WEBHOOKS_USER_AGENT);
+	request->header("Accept-Encoding", "identity");
+	request->headers->push("Accept:");
+	request->headers->push("Expect:");
 
 	if (!has_kind)
-		sp_strv_push(request->headers, "Content-Type:");
+		request->headers->push("Content-Type:");
 
 	request->body = body->len ? (const void *)body->data : "";
 	request->body_len = body->len;
@@ -502,7 +500,7 @@ static int pinned_post(struct bridge_webhooks_transport *self,
  */
 
 struct bridge_webhooks_post_result *
-bridge_webhooks_transport_post(struct bridge_webhooks_transport *self, const char *url,
+bridge_webhooks_transport_post(BridgeWebhooksTransport *self, const char *url,
 			       const struct sp_bytes *body, const sp_val *headers)
 {
 	struct bridge_webhooks_post_result *out;
@@ -528,7 +526,7 @@ bridge_webhooks_transport_post(struct bridge_webhooks_transport *self, const cha
 	}
 
 	port = parts->port ? parts->port : 443;
-	address = bridge_webhooks_transport_resolve(self, parts->hostname, port);
+	address = self->resolve(parts->hostname, port);
 
 	if (!address)
 		return NULL;
@@ -572,30 +570,30 @@ static void work(void *ctx);
  * @return The schedule.
  */
 
-struct dispatcher *dispatcher_new(int64_t workers, int64_t limit, const char *name)
+Dispatcher *Dispatcher::create(int64_t workers, int64_t limit, const char *name)
 {
-	struct dispatcher *self = SP_NEW(struct dispatcher);
+	Dispatcher *self = SP_NEW(Dispatcher);
 
-	self->heap = sp_vec_new();
+	self->heap = Vec::create();
 	self->seq = 0;
-	self->lock = sp_cond_new();
+	self->lock = Cond::create();
 	self->limit = limit;
 	self->stopping = false;
 	self->running = 0;
 	self->dropped = 0;
 	self->failed = 0;
-	self->threads = sp_vec_new();
+	self->threads = Vec::create();
 
 	for (int64_t index = 0; index < workers; index++) {
-		struct sp_thread *thread = sp_thread_new(
+		Thread *thread = Thread::create(
 			work, self, sp_fmt("%s-%lld", sp_or(name, "events"), (long long)index),
 			true);
 
-		sp_vec_push(self->threads, thread);
+		self->threads->push(thread);
 	}
 
 	for (size_t i = 0; i < self->threads->len; i++)
-		sp_thread_start(static_cast<struct sp_thread*>(self->threads->items[i]));
+		Thread::start(static_cast<Thread*>(self->threads->items[i]));
 
 	return self;
 }
@@ -603,46 +601,44 @@ struct dispatcher *dispatcher_new(int64_t workers, int64_t limit, const char *na
 /**
  * @brief Schedules a task to run after a delay.
  *
- * @param self   The schedule.
  * @param task   The work.
  * @param ctx    Passed to the task.
  * @param delay  Seconds from now; a negative one reads as 0.
  * @return False when the schedule is full or closing: the task is dropped.
  */
 
-bool dispatcher_schedule(struct dispatcher *self, bridge_webhooks_task_fn task, void *ctx,
-			 double delay)
+bool Dispatcher::schedule(bridge_webhooks_task_fn task, void *ctx, double delay)
 {
 	struct dispatcher_entry *entry;
 	size_t at;
 
-	sp_cond_acquire(self->lock);
+	Cond::acquire(this->lock);
 
-	if (self->stopping || (int64_t)self->heap->len >= self->limit) {
-		self->dropped += 1;
-		sp_cond_release(self->lock);
+	if (this->stopping || (int64_t)this->heap->len >= this->limit) {
+		this->dropped += 1;
+		Cond::release(this->lock);
 
 		return false;
 	}
 
 	entry = SP_NEW(struct dispatcher_entry);
 	entry->due = sp_time_monotonic() + (delay > 0.0 ? delay : 0.0);
-	entry->seq = self->seq++;
+	entry->seq = this->seq++;
 	entry->task = task;
 	entry->ctx = ctx;
 
 	/* Kept in order of (due, seq), so the first entry is the next to run. */
 
-	for (at = self->heap->len; at > 0; at--) {
-		const struct dispatcher_entry *before = static_cast<const struct dispatcher_entry*>(self->heap->items[at - 1]);
+	for (at = this->heap->len; at > 0; at--) {
+		const struct dispatcher_entry *before = static_cast<const struct dispatcher_entry*>(this->heap->items[at - 1]);
 
 		if (before->due <= entry->due)
 			break;
 	}
 
-	sp_vec_insert(self->heap, (int64_t)at, entry);
-	sp_cond_notify(self->lock, 1);
-	sp_cond_release(self->lock);
+	this->heap->insert((int64_t)at, entry);
+	Cond::notify(this->lock, 1);
+	Cond::release(this->lock);
 
 	return true;
 }
@@ -650,17 +646,16 @@ bool dispatcher_schedule(struct dispatcher *self, bridge_webhooks_task_fn task, 
 /**
  * @brief Counts the tasks waiting or running.
  *
- * @param self  The schedule.
  * @return Their number.
  */
 
-int64_t dispatcher_pending(struct dispatcher *self)
+int64_t Dispatcher::pending()
 {
 	int64_t count;
 
-	sp_cond_acquire(self->lock);
-	count = (int64_t)self->heap->len + self->running;
-	sp_cond_release(self->lock);
+	Cond::acquire(this->lock);
+	count = (int64_t)this->heap->len + this->running;
+	Cond::release(this->lock);
 
 	return count;
 }
@@ -670,26 +665,25 @@ int64_t dispatcher_pending(struct dispatcher *self)
  *
  * Work scheduled for later is not waited on.
  *
- * @param self     The schedule.
  * @param timeout  Seconds to wait at most (10 for a test, a few at shutdown).
  * @return False when the wait timed out with work still due or running.
  */
 
-bool dispatcher_idle(struct dispatcher *self, double timeout)
+bool Dispatcher::idle(double timeout)
 {
 	double deadline = sp_time_monotonic() + timeout;
 
-	sp_cond_acquire(self->lock);
+	Cond::acquire(this->lock);
 
-	while (self->heap->len || self->running) {
-		const struct dispatcher_entry *first = static_cast<const struct dispatcher_entry*>(self->heap->len ? self->heap->items[0] :
+	while (this->heap->len || this->running) {
+		const struct dispatcher_entry *first = static_cast<const struct dispatcher_entry*>(this->heap->len ? this->heap->items[0] :
 									 NULL);
 		double left;
 
 		/* Work scheduled for later is not waited on. */
 
-		if (!self->running && first && first->due > sp_time_monotonic() + 0.05) {
-			sp_cond_release(self->lock);
+		if (!this->running && first && first->due > sp_time_monotonic() + 0.05) {
+			Cond::release(this->lock);
 
 			return true;
 		}
@@ -697,21 +691,21 @@ bool dispatcher_idle(struct dispatcher *self, double timeout)
 		left = deadline - sp_time_monotonic();
 
 		if (left <= 0) {
-			sp_cond_release(self->lock);
+			Cond::release(this->lock);
 
 			return false;
 		}
 
-		sp_cond_wait(self->lock, left < 0.05 ? left : 0.05);
+		Cond::wait(this->lock, left < 0.05 ? left : 0.05);
 
 		if (sp_err()) {
-			sp_cond_release(self->lock);
+			Cond::release(this->lock);
 
 			return false;
 		}
 	}
 
-	sp_cond_release(self->lock);
+	Cond::release(this->lock);
 
 	return true;
 }
@@ -719,20 +713,19 @@ bool dispatcher_idle(struct dispatcher *self, double timeout)
 /**
  * @brief Stops the workers and drops what is still pending.
  *
- * @param self     The schedule.
  * @param timeout  Seconds each worker is given to end its task (2 usually).
  */
 
-void dispatcher_close(struct dispatcher *self, double timeout)
+void Dispatcher::close(double timeout)
 {
-	sp_cond_acquire(self->lock);
-	self->stopping = true;
-	sp_vec_clear(self->heap);
-	sp_cond_notify_all(self->lock);
-	sp_cond_release(self->lock);
+	Cond::acquire(this->lock);
+	this->stopping = true;
+	this->heap->clear();
+	this->lock->notify_all();
+	Cond::release(this->lock);
 
-	for (size_t i = 0; i < self->threads->len; i++) {
-		sp_thread_join_timeout(static_cast<struct sp_thread*>(self->threads->items[i]), timeout);
+	for (size_t i = 0; i < this->threads->len; i++) {
+		Thread::join_timeout(static_cast<Thread*>(this->threads->items[i]), timeout);
 		SP_PROPAGATE_VOID();
 	}
 }
@@ -740,18 +733,18 @@ void dispatcher_close(struct dispatcher *self, double timeout)
 /**
  * @brief Body of a worker: runs each task when it is due, until closed.
  *
- * @param ctx  The struct dispatcher.
+ * @param ctx  The Dispatcher.
  */
 
 static void work(void *ctx)
 {
-	struct dispatcher *self = static_cast<struct dispatcher*>(ctx);
+	Dispatcher *self = static_cast<Dispatcher*>(ctx);
 
 	for (;;) {
 		struct dispatcher_entry *entry;
 		bool fatal;
 
-		sp_cond_acquire(self->lock);
+		Cond::acquire(self->lock);
 
 		while (!self->stopping) {
 			if (self->heap->len) {
@@ -761,21 +754,21 @@ static void work(void *ctx)
 				if (wait <= 0)
 					break;
 
-				sp_cond_wait(self->lock, wait < 1.0 ? wait : 1.0);
+				Cond::wait(self->lock, wait < 1.0 ? wait : 1.0);
 			} else {
-				sp_cond_wait(self->lock, SP_NO_TIMEOUT);
+				Cond::wait(self->lock, SP_NO_TIMEOUT);
 			}
 		}
 
 		if (self->stopping) {
-			sp_cond_release(self->lock);
+			Cond::release(self->lock);
 
 			return;
 		}
 
-		entry = static_cast<struct dispatcher_entry*>(sp_vec_pop(self->heap, 0));
+		entry = static_cast<struct dispatcher_entry*>(self->heap->pop(0));
 		self->running += 1;
-		sp_cond_release(self->lock);
+		Cond::release(self->lock);
 
 		entry->task(entry->ctx);
 
@@ -787,10 +780,10 @@ static void work(void *ctx)
 		}
 
 		fatal = sp_err();
-		sp_cond_acquire(self->lock);
+		Cond::acquire(self->lock);
 		self->running -= 1;
-		sp_cond_notify_all(self->lock);
-		sp_cond_release(self->lock);
+		self->lock->notify_all();
+		Cond::release(self->lock);
 
 		if (fatal)
 			return;

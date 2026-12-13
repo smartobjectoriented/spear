@@ -59,11 +59,11 @@ static char *causal_fingerprint(const char *value)
  */
 
 static const char *refused(const char *name, sp_val *arguments, const char *call_id,
-			   const char *reason, struct tool_record **record)
+			   const char *reason, ToolRecord **record)
 {
 	char *text = tools_tool_error(reason, NULL);
 
-	*record = tool_record_new(call_id, name, arguments, text, false);
+	*record = ToolRecord::create(call_id, name, arguments, text, false);
 	(*record)->refused = true;
 
 	return text;
@@ -140,15 +140,15 @@ static const char *arg_opt(const sp_val *args, const char *key)
  * @exception OSError when the file exists but cannot be read.
  */
 
-const char *dispatch_read_file(struct host *host, sp_val *state, const char *call_id,
-			       sp_val *args, struct tool_record **record)
+const char *dispatch_read_file(Host *host, sp_val *state, const char *call_id,
+			       sp_val *args, ToolRecord **record)
 {
 	const char *path = arg_text(args, "path", "");
 	const char *resolved, *refusal;
 	char *text;
 	bool ok;
 
-	resolved = host_resolve_read(host, path, &refusal);
+	resolved = host->get_resolve_read(path, &refusal);
 	if (!resolved && sp_err())
 		return NULL;
 	if (refusal && *refusal)
@@ -163,9 +163,9 @@ const char *dispatch_read_file(struct host *host, sp_val *state, const char *cal
 		return NULL;
 
 	ok = !has_error(text);
-	*record = tool_record_new(call_id, "read_file", args, text, ok);
+	*record = ToolRecord::create(call_id, "read_file", args, text, ok);
 	if (ok)
-		sp_strv_push((*record)->read_paths, resolved);
+		((*record)->read_paths)->push(resolved);
 
 	return text;
 }
@@ -184,8 +184,8 @@ const char *dispatch_read_file(struct host *host, sp_val *state, const char *cal
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_search_files(struct host *host, sp_val *state, const char *call_id,
-				  sp_val *args, struct tool_record **record)
+const char *dispatch_search_files(Host *host, sp_val *state, const char *call_id,
+				  sp_val *args, ToolRecord **record)
 {
 	const char *where = arg_text(args, "path", ".");
 	struct tools_search_opts opts = { 0 };
@@ -194,7 +194,7 @@ const char *dispatch_search_files(struct host *host, sp_val *state, const char *
 
 	if (!*where)
 		where = ".";
-	resolved = host_resolve_read(host, where, &refusal);
+	resolved = host->get_resolve_read(where, &refusal);
 	if (!resolved && sp_err())
 		return NULL;
 	if (refusal && *refusal)
@@ -212,7 +212,7 @@ const char *dispatch_search_files(struct host *host, sp_val *state, const char *
 	if (!text)
 		return NULL;
 
-	*record = tool_record_new(call_id, "search_files", args, text, !has_error(text));
+	*record = ToolRecord::create(call_id, "search_files", args, text, !has_error(text));
 
 	return text;
 }
@@ -220,7 +220,7 @@ const char *dispatch_search_files(struct host *host, sp_val *state, const char *
 /** @brief What the write callback of patch and write_file needs. */
 
 struct write_ctx {
-	struct host *host;    /**< Control plane that writes. */
+	Host *host;    /**< Control plane that writes. */
 	const char *resolved; /**< Resolved path of the file. */
 	const char *action;   /**< Tool that writes. */
 };
@@ -237,7 +237,7 @@ static const char *host_write(void *ctx, const char *content)
 {
 	struct write_ctx *w = static_cast<struct write_ctx*>(ctx);
 
-	return host_write_file(w->host, w->resolved, content, w->action);
+	return w->host->get_write_file(w->resolved, content, w->action);
 }
 
 /**
@@ -255,8 +255,8 @@ static const char *host_write(void *ctx, const char *content)
  * @exception OSError when the file exists but cannot be read.
  */
 
-const char *dispatch_patch(struct host *host, sp_val *state, const char *call_id,
-			   sp_val *args, struct tool_record **record)
+const char *dispatch_patch(Host *host, sp_val *state, const char *call_id,
+			   sp_val *args, ToolRecord **record)
 {
 	const char *path = arg_text(args, "path", "");
 	const char *resolved, *refusal;
@@ -264,7 +264,7 @@ const char *dispatch_patch(struct host *host, sp_val *state, const char *call_id
 	bool changed = false;
 	char *text;
 
-	resolved = host_resolve_write(host, path, &refusal);
+	resolved = host->get_resolve_write(path, &refusal);
 	if (!resolved && sp_err())
 		return NULL;
 	if (refusal && *refusal)
@@ -279,9 +279,9 @@ const char *dispatch_patch(struct host *host, sp_val *state, const char *call_id
 	if (!text)
 		return NULL;
 
-	*record = tool_record_new(call_id, "patch", args, text, !has_error(text));
+	*record = ToolRecord::create(call_id, "patch", args, text, !has_error(text));
 	if (changed)
-		sp_strv_push((*record)->changed_paths, resolved);
+		((*record)->changed_paths)->push(resolved);
 
 	return text;
 }
@@ -300,8 +300,8 @@ const char *dispatch_patch(struct host *host, sp_val *state, const char *call_id
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_write_file(struct host *host, sp_val *state, const char *call_id,
-				sp_val *args, struct tool_record **record)
+const char *dispatch_write_file(Host *host, sp_val *state, const char *call_id,
+				sp_val *args, ToolRecord **record)
 {
 	const char *path = arg_text(args, "path", "");
 	sp_val *content = spv_get(args, "content");
@@ -310,7 +310,7 @@ const char *dispatch_write_file(struct host *host, sp_val *state, const char *ca
 	bool written = false;
 	char *text;
 
-	resolved = host_resolve_write(host, path, &refusal);
+	resolved = host->get_resolve_write(path, &refusal);
 	if (!resolved && sp_err())
 		return NULL;
 	if (refusal && *refusal)
@@ -325,9 +325,9 @@ const char *dispatch_write_file(struct host *host, sp_val *state, const char *ca
 	if (!text)
 		return NULL;
 
-	*record = tool_record_new(call_id, "write_file", args, text, written);
+	*record = ToolRecord::create(call_id, "write_file", args, text, written);
 	if (written)
-		sp_strv_push((*record)->changed_paths, resolved);
+		((*record)->changed_paths)->push(resolved);
 
 	return text;
 }
@@ -347,25 +347,25 @@ const char *dispatch_write_file(struct host *host, sp_val *state, const char *ca
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_delete_file(struct host *host, sp_val *state, const char *call_id,
-				 sp_val *args, struct tool_record **record)
+const char *dispatch_delete_file(Host *host, sp_val *state, const char *call_id,
+				 sp_val *args, ToolRecord **record)
 {
 	const char *path = arg_text(args, "path", "");
 	const char *resolved, *refusal, *failure;
 	char *text;
 
-	resolved = host_resolve_write(host, path, &refusal);
+	resolved = host->get_resolve_write(path, &refusal);
 	if (!resolved && sp_err())
 		return NULL;
 	if (refusal && *refusal)
 		return refused("delete_file", args, call_id, refusal, record);
 
-	failure = host_delete_file(host, resolved, arg_text(args, "reason", ""));
+	failure = host->get_delete_file(resolved, arg_text(args, "reason", ""));
 	if (!failure && sp_err())
 		return NULL;
 	if (failure && *failure) {
 		text = tools_tool_error(failure, NULL);
-		*record = tool_record_new(call_id, "delete_file", args, text, false);
+		*record = ToolRecord::create(call_id, "delete_file", args, text, false);
 
 		return text;
 	}
@@ -374,8 +374,8 @@ const char *dispatch_delete_file(struct host *host, sp_val *state, const char *c
 	text = sp_json_dumps_ex(spv_dict_of("success", spv_bool(true), "deleted", spv_str(path),
 					    NULL),
 				SP_JSON_UNICODE, -1);
-	*record = tool_record_new(call_id, "delete_file", args, text, true);
-	sp_strv_push((*record)->changed_paths, resolved);
+	*record = ToolRecord::create(call_id, "delete_file", args, text, true);
+	((*record)->changed_paths)->push(resolved);
 
 	return text;
 }
@@ -417,14 +417,14 @@ static char *realpath_quiet(const char *path)
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_terminal(struct host *host, sp_val *state, const char *call_id,
-			      sp_val *args, struct tool_record **record)
+const char *dispatch_terminal(Host *host, sp_val *state, const char *call_id,
+			      sp_val *args, ToolRecord **record)
 {
 	const char *command = arg_text(args, "command", "");
 	const char *workdir = arg_text(args, "workdir", "");
 	const char *start, *cwd, *carried, *refusal = NULL;
 	const char *key = NULL, *env_key = NULL;
-	struct command_outcome *outcome;
+	CommandOutcome *outcome;
 	struct tools_parse_session_result *parsed = NULL;
 	sp_val *session, *timeout_val;
 	int64_t timeout, exit_code = 0;
@@ -442,7 +442,7 @@ const char *dispatch_terminal(struct host *host, sp_val *state, const char *call
 					       spv_to_str(spv_get(args, "timeout")),
 					       TOOLS_TERMINAL_MAX_TIMEOUT),
 					NULL);
-		*record = tool_record_new(call_id, "terminal", args, text, false);
+		*record = ToolRecord::create(call_id, "terminal", args, text, false);
 		(*record)->command = command;
 
 		return text;
@@ -471,14 +471,14 @@ const char *dispatch_terminal(struct host *host, sp_val *state, const char *call
 		if (!refusal) {
 			char *target = sp_path_join(start, sp_path_expanduser(workdir), NULL);
 
-			if (!host_resolve_workdir(host, sp_path_normpath(target), &refusal) &&
+			if (!host->get_resolve_workdir(sp_path_normpath(target), &refusal) &&
 			    sp_err())
 				return NULL;
 		}
 
 		if (refusal && *refusal) {
 			text = tools_terminal_blocked(refusal);
-			*record = tool_record_new(call_id, "terminal", args, text, false);
+			*record = ToolRecord::create(call_id, "terminal", args, text, false);
 			(*record)->refused = true;
 			(*record)->command = command;
 
@@ -506,7 +506,7 @@ const char *dispatch_terminal(struct host *host, sp_val *state, const char *call
 		env_key = causal_fingerprint(carried);
 
 	script = tools_session_script(command, cwd, carried, timeout, start);
-	outcome = host_run_command(host, command, script, timeout + 15,
+	outcome = host->get_run_command(command, script, timeout + 15,
 				   TOOLS_MAX_OUTPUT_CHARS + 30000);
 	if (!outcome)
 		return NULL;
@@ -525,7 +525,7 @@ const char *dispatch_terminal(struct host *host, sp_val *state, const char *call
 		return NULL;
 
 	executed = parsed && *parsed->cwd && exit_code >= 0 && !timed_out;
-	*record = tool_record_new(call_id, "terminal", args, text,
+	*record = ToolRecord::create(call_id, "terminal", args, text,
 				  sp_streq(outcome->status, "ok") && exit_code == 0);
 	(*record)->refused = sp_streq(outcome->status, "denied");
 	(*record)->command = command;
@@ -550,21 +550,21 @@ const char *dispatch_terminal(struct host *host, sp_val *state, const char *call
  * @return What the model reads; NULL with a pending error.
  */
 
-static const char *web(struct host *host, const char *call_id, const char *name, sp_val *args,
-		       struct tool_record **record)
+static const char *web(Host *host, const char *call_id, const char *name, sp_val *args,
+		       ToolRecord **record)
 {
 	bool search = sp_streq(name, "search_internet");
 	const char *required = search ? "query" : "url";
-	struct sp_set *allowed = search ? sp_set_of("query", NULL)
-					: sp_set_of("url", "pages", NULL);
-	struct sp_strv *keys = spv_keys(args);
+	Set *allowed = search ? Set::of("query", NULL)
+					: Set::of("url", "pages", NULL);
+	Strv *keys = spv_keys(args);
 	sp_val *value = spv_get(args, required);
 	const char *text, *status;
 	bool extra = false;
 	size_t i;
 
 	for (i = 0; i < keys->len; i++)
-		if (!sp_set_has(allowed, keys->items[i]))
+		if (!Set::has(allowed, keys->items[i]))
 			extra = true;
 
 	if (extra || !spv_is_str(value) || !*sp_strip(spv_as_str(value)))
@@ -572,13 +572,13 @@ static const char *web(struct host *host, const char *call_id, const char *name,
 	if (!host->web)
 		return refused(name, args, call_id, "web access unavailable", record);
 
-	text = host_web(host, name, args, &status);
+	text = host->get_web(name, args, &status);
 	if (!text)
 		return NULL;
 	if (!status)
 		status = "";
 
-	*record = tool_record_new(call_id, name, args, text,
+	*record = ToolRecord::create(call_id, name, args, text,
 				  sp_streq(status, "ok") || sp_streq(status, "cached"));
 	(*record)->refused = sp_streq(status, "denied");
 	(*record)->timed_out = sp_streq(status, "timeout");
@@ -603,8 +603,8 @@ static const char *web(struct host *host, const char *call_id, const char *name,
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_search_internet(struct host *host, sp_val *state, const char *call_id,
-				     sp_val *args, struct tool_record **record)
+const char *dispatch_search_internet(Host *host, sp_val *state, const char *call_id,
+				     sp_val *args, ToolRecord **record)
 {
 	return web(host, call_id, "search_internet", args, record);
 }
@@ -624,8 +624,8 @@ const char *dispatch_search_internet(struct host *host, sp_val *state, const cha
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_fetch_url(struct host *host, sp_val *state, const char *call_id,
-			       sp_val *args, struct tool_record **record)
+const char *dispatch_fetch_url(Host *host, sp_val *state, const char *call_id,
+			       sp_val *args, ToolRecord **record)
 {
 	return web(host, call_id, "fetch_url", args, record);
 }
@@ -676,7 +676,7 @@ dispatch_handler_fn dispatch_handlers_get(const char *name)
 	return NULL;
 }
 
-static struct sp_map *arguments_map;
+static Map *arguments_map;
 static pthread_once_t arguments_once = PTHREAD_ONCE_INIT;
 
 /**
@@ -685,17 +685,17 @@ static pthread_once_t arguments_once = PTHREAD_ONCE_INIT;
 
 static void arguments_init(void)
 {
-	struct sp_map *m = sp_map_new();
+	Map *m = Map::create();
 
-	sp_map_set(m, "read_file", sp_set_of("path", "offset", "limit", NULL));
-	sp_map_set(m, "search_files", sp_set_of("pattern", "target", "path", "file_glob", "limit",
+	m->set("read_file", Set::of("path", "offset", "limit", NULL));
+	m->set("search_files", Set::of("pattern", "target", "path", "file_glob", "limit",
 						"offset", "output_mode", "context", NULL));
-	sp_map_set(m, "patch", sp_set_of("path", "old_string", "new_string", "replace_all", NULL));
-	sp_map_set(m, "write_file", sp_set_of("path", "content", NULL));
-	sp_map_set(m, "delete_file", sp_set_of("path", "reason", NULL));
-	sp_map_set(m, "terminal", sp_set_of("command", "timeout", "workdir", NULL));
-	sp_map_set(m, "search_internet", sp_set_of("query", NULL));
-	sp_map_set(m, "fetch_url", sp_set_of("url", "pages", NULL));
+	m->set("patch", Set::of("path", "old_string", "new_string", "replace_all", NULL));
+	m->set("write_file", Set::of("path", "content", NULL));
+	m->set("delete_file", Set::of("path", "reason", NULL));
+	m->set("terminal", Set::of("command", "timeout", "workdir", NULL));
+	m->set("search_internet", Set::of("query", NULL));
+	m->set("fetch_url", Set::of("url", "pages", NULL));
 	arguments_map = m;
 }
 
@@ -705,11 +705,11 @@ static void arguments_init(void)
  * A schema may declare nothing else: an argument the model is offered must
  * change what the tool does.
  *
- * @return A map from tool name to its `struct sp_set *` of argument names,
+ * @return A map from tool name to its `Set *` of argument names,
  *         which must not be modified.
  */
 
-const struct sp_map *dispatch_arguments(void)
+const Map *dispatch_arguments(void)
 {
 	pthread_once(&arguments_once, arguments_init);
 
@@ -730,7 +730,7 @@ const struct sp_map *dispatch_arguments(void)
 
 int dispatch_check_contract(const sp_val *tool_definitions)
 {
-	struct sp_strv *problems = sp_strv_new();
+	Strv *problems = Strv::create();
 	sp_val *item;
 
 	SPV_LIST_FOREACH(tool_definitions, item) {
@@ -738,36 +738,36 @@ int dispatch_check_contract(const sp_val *tool_definitions)
 								    : item;
 		sp_val *name = spv_get(function, "name");
 		const char *text = spv_to_str(name);
-		struct sp_strv *declared, *unread;
+		Strv *declared, *unread;
 		sp_val *parameters, *properties, *p;
-		const struct sp_set *reads;
+		const Set *reads;
 		size_t i;
 
 		if (!spv_is_str(name) || !dispatch_handlers_get(spv_as_str(name))) {
-			sp_strv_push(problems, sp_fmt("%s: no handler", text));
+			problems->push(sp_fmt("%s: no handler", text));
 			continue;
 		}
 
 		parameters = spv_get(function, "parameters");
 		properties = spv_truthy(parameters) ? spv_get(parameters, "properties") : NULL;
-		declared = sp_strv_new();
+		declared = Strv::create();
 		if (spv_is_dict(properties)) {
 			declared = spv_keys(properties);
 		} else if (spv_is_list(properties)) {
 			SPV_LIST_FOREACH(properties, p)
-				sp_strv_push(declared, spv_to_str(p));
+				declared->push(spv_to_str(p));
 		}
 
-		reads = static_cast<const struct sp_set*>(sp_map_get(dispatch_arguments(), text));
-		unread = sp_strv_new();
+		reads = static_cast<const Set*>(dispatch_arguments()->get(text));
+		unread = Strv::create();
 		for (i = 0; i < declared->len; i++)
-			if (!sp_set_has(reads, declared->items[i]))
-				sp_strv_push(unread, declared->items[i]);
-		unread = sp_strv_unique(unread);
-		sp_strv_sort(unread);
+			if (!Set::has(reads, declared->items[i]))
+				unread->push(declared->items[i]);
+		unread = Strv::unique(unread);
+		unread->sort();
 
 		if (unread->len)
-			sp_strv_push(problems, sp_fmt("%s: arguments no handler reads: %s", text,
+			problems->push(sp_fmt("%s: arguments no handler reads: %s", text,
 						      sp_join(", ", unread)));
 	}
 
@@ -801,9 +801,9 @@ int dispatch_check_contract(const sp_val *tool_definitions)
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_execute(struct host *host, sp_val *state, const char *call_id,
+const char *dispatch_execute(Host *host, sp_val *state, const char *call_id,
 			     const char *name, sp_val *arguments,
-			     const struct sp_strv *available, struct tool_record **record)
+			     const Strv *available, ToolRecord **record)
 {
 	const char *text, *bounded;
 
@@ -817,27 +817,27 @@ const char *dispatch_execute(struct host *host, sp_val *state, const char *call_
 		 * authoritative.
 		 */
 
-		text = host_execute_tool(host, state, call_id, name, arguments, available, record);
+		text = host->get_execute_tool(state, call_id, name, arguments, available, record);
 		if (!text)
 			return NULL;
 	} else {
 		const char *refusal;
 		dispatch_handler_fn handler = dispatch_handlers_get(name);
 
-		if (!handler || !sp_strv_contains(available, name)) {
+		if (!handler || !available->contains(name)) {
 			char *message;
 
 			message = sp_fmt("Tool '%s' does not exist. Available tools: %s", name,
 					 sp_join(", ", available));
 			text = tools_tool_error(message, NULL);
-			*record = tool_record_new(call_id, name, arguments, text, false);
+			*record = ToolRecord::create(call_id, name, arguments, text, false);
 			(*record)->refused = true;
-			host_after_tool(host, *record);
+			host->get_after_tool(*record);
 
 			return sp_err() ? NULL : text;
 		}
 
-		refusal = host_authorize(host, name, arguments);
+		refusal = host->get_authorize(name, arguments);
 		if (!refusal && sp_err())
 			return NULL;
 
@@ -858,7 +858,7 @@ const char *dispatch_execute(struct host *host, sp_val *state, const char *call_
 		(*record)->result = bounded;
 	}
 
-	host_after_tool(host, *record);
+	host->get_after_tool(*record);
 	if (sp_err())
 		return NULL;
 

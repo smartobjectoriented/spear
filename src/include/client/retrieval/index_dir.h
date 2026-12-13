@@ -58,7 +58,7 @@ struct index_dir_file {
 struct index_dir_parse_args_result {
 	const char *root;         /**< First argument that is not a flag; NULL when none. */
 	int64_t max_files;        /**< Value of --max-files; 0 when absent. */
-	struct sp_strv *excludes; /**< Values of --exclude, in order. */
+	Strv *excludes; /**< Values of --exclude, in order. */
 	bool include_build;       /**< --include-build was given. */
 	bool allow_partial;       /**< --allow-partial was given. */
 	const char *collection;   /**< Value of --collection; NULL when absent. */
@@ -86,7 +86,7 @@ char *tree_truncated_report(const sp_val *payload);
  * @exception ValueError when the value of --max-files is not an integer.
  */
 
-struct index_dir_parse_args_result *index_dir_parse_args(const struct sp_strv *argv);
+struct index_dir_parse_args_result *index_dir_parse_args(const Strv *argv);
 
 /**
  * @brief Derives every setting of the indexer from arguments.
@@ -100,7 +100,7 @@ struct index_dir_parse_args_result *index_dir_parse_args(const struct sp_strv *a
  *            integer.
  */
 
-int index_dir_configure(const struct sp_strv *argv);
+int index_dir_configure(const Strv *argv);
 
 /**
  * @brief Gives the tree being indexed.
@@ -131,7 +131,7 @@ const char *index_dir_collection_name(void);
  * @brief Gives the directory of the vector store.
  *
  * @return SPEAR_DB_PATH, else the store directory of the application
- *         directory (vector_store_dir_in()).
+ *         directory (VectorStore::dir_in()).
  */
 
 const char *index_dir_db_path(void);
@@ -158,7 +158,7 @@ int64_t index_dir_max_files(void);
  * @return The extensions, dot included.
  */
 
-const struct sp_set *index_dir_extensions(void);
+const Set *index_dir_extensions(void);
 
 /**
  * @brief Gives the file names indexed whatever their extension.
@@ -166,7 +166,7 @@ const struct sp_set *index_dir_extensions(void);
  * @return The names.
  */
 
-const struct sp_set *index_dir_basenames(void);
+const Set *index_dir_basenames(void);
 
 /**
  * @brief Gives the directory names the walk never enters.
@@ -177,7 +177,7 @@ const struct sp_set *index_dir_basenames(void);
  * @return The names.
  */
 
-const struct sp_set *index_dir_skip_dirs(void);
+const Set *index_dir_skip_dirs(void);
 
 /**
  * @brief Gives the directory suffixes of pristine and backup snapshots, never entered.
@@ -185,7 +185,7 @@ const struct sp_set *index_dir_skip_dirs(void);
  * @return The suffixes, dot included.
  */
 
-const struct sp_strv *index_dir_skip_dir_suffixes(void);
+const Strv *index_dir_skip_dir_suffixes(void);
 
 /**
  * @brief Gives the single directories the walk never enters.
@@ -196,7 +196,7 @@ const struct sp_strv *index_dir_skip_dir_suffixes(void);
  * @return The paths, relative to the root.
  */
 
-const struct sp_set *index_dir_skip_rel_paths(void);
+const Set *index_dir_skip_rel_paths(void);
 
 /**
  * @brief Decides whether the walk stays out of a directory.
@@ -230,7 +230,7 @@ bool index_dir_wanted(const char *name);
  *            is not allowed.
  */
 
-struct sp_vec *index_dir_collect(void);
+Vec *index_dir_collect(void);
 
 /**
  * @brief Entry point of `spear-corpus index-dir`.

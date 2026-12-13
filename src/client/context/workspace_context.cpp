@@ -19,7 +19,7 @@
  * @return true when the name starts with the family prefix, case ignored.
  */
 
-bool workspace_context_reserved_project_id(const char *name)
+bool WorkspaceContext::reserved_project_id(const char *name)
 {
 	return sp_startswith(sp_casefold(name), WORKSPACE_CONTEXT_FAMILY_PREFIX);
 }
@@ -34,11 +34,11 @@ bool workspace_context_reserved_project_id(const char *name)
  * @return The declared families, case-folded, first occurrences in order.
  */
 
-struct sp_strv *workspace_context_project_families(const sp_val *spec, struct sp_strv **bad)
+Strv *WorkspaceContext::get_project_families(const sp_val *spec, Strv **bad)
 {
 	sp_val *raw = spv_get(spec, "families");
-	struct sp_strv *good = sp_strv_new();
-	struct sp_strv *wrong = sp_strv_new();
+	Strv *good = Strv::create();
+	Strv *wrong = Strv::create();
 	sp_val *values, *value;
 
 	if (!spv_truthy(raw))
@@ -51,16 +51,16 @@ struct sp_strv *workspace_context_project_families(const sp_val *spec, struct sp
 	SPV_LIST_FOREACH(values, value) {
 		char *name = sp_casefold(sp_strip(spv_to_str(value)));
 
-		if (spv_is_str(value) && sp_re_fullmatch_p(FAMILY_NAME, 0, name))
-			sp_strv_push(good, name);
+		if (spv_is_str(value) && Re::fullmatch_p(FAMILY_NAME, 0, name))
+			good->push(name);
 		else
-			sp_strv_push(wrong, spv_to_str(value));
+			wrong->push(spv_to_str(value));
 	}
 
 	if (bad)
 		*bad = wrong;
 
-	return sp_strv_unique(good);
+	return Strv::unique(good);
 }
 
 /**
@@ -70,22 +70,22 @@ struct sp_strv *workspace_context_project_families(const sp_val *spec, struct sp
  *         CODING and GENERAL; every collection is empty.
  */
 
-struct workspace_context *workspace_context_new(void)
+WorkspaceContext *WorkspaceContext::create()
 {
-	struct workspace_context *self = SP_NEW(struct workspace_context);
+	WorkspaceContext *self = SP_NEW(WorkspaceContext);
 
 	self->workspace_id = "";
 	self->root = "";
 	self->corpus_root = "";
 	self->kind = "";
-	self->corpora = sp_strv_new();
+	self->corpora = Strv::create();
 	self->build_command = "";
 	self->test_command = "";
 	self->build_source = "none";
-	self->standards = sp_vec_new();
-	self->check_bindings = sp_strv_new();
-	self->families = sp_strv_of(WORKSPACE_CONTEXT_CODING, WORKSPACE_CONTEXT_GENERAL, NULL);
-	self->project_families = sp_strv_new();
+	self->standards = Vec::create();
+	self->check_bindings = Strv::create();
+	self->families = Strv::of(WORKSPACE_CONTEXT_CODING, WORKSPACE_CONTEXT_GENERAL, NULL);
+	self->project_families = Strv::create();
 
 	return self;
 }
@@ -96,29 +96,28 @@ struct workspace_context *workspace_context_new(void)
  * The registered project, its own parts and the families it declares, the
  * latter as family:<name>. An unregistered tree answers to nothing.
  *
- * @param self  Workspace.
  * @return The set of names, empty for an unregistered tree.
  */
 
-struct sp_set *workspace_context_names(const struct workspace_context *self)
+Set *WorkspaceContext::names() const
 {
-	struct sp_set *names = sp_set_new();
+	Set *names = Set::create();
 	size_t i;
 
-	if (!self->registered)
+	if (!this->registered)
 		return names;
 
-	sp_set_add(names, self->workspace_id);
+	Set::add(names, this->workspace_id);
 
-	for (i = 0; i < self->corpora->len; i++)
-		sp_set_add(names, self->corpora->items[i]);
+	for (i = 0; i < this->corpora->len; i++)
+		Set::add(names, this->corpora->items[i]);
 
-	for (i = 0; i < self->project_families->len; i++)
-		sp_set_add(names, sp_cat(WORKSPACE_CONTEXT_FAMILY_PREFIX,
-					 self->project_families->items[i], NULL));
+	for (i = 0; i < this->project_families->len; i++)
+		Set::add(names, sp_cat(WORKSPACE_CONTEXT_FAMILY_PREFIX,
+					 this->project_families->items[i], NULL));
 
-	if (sp_startswith(self->workspace_id, "workspace:"))
-		sp_set_add(names, sp_strv_at(sp_split_n(self->workspace_id, ":", 1), 1));
+	if (sp_startswith(this->workspace_id, "workspace:"))
+		Set::add(names, Strv::at(sp_split_n(this->workspace_id, ":", 1), 1));
 
 	return names;
 }
@@ -127,28 +126,26 @@ struct sp_set *workspace_context_names(const struct workspace_context *self)
  * @brief Tells whether this is a registered project that declares a family.
  *
  * This is the project_bound property of the workspace; the name differs from
- * it because workspace_context_project_bound() is the module-level form.
+ * it because WorkspaceContext::project_bound() is the module-level form.
  *
- * @param self  Workspace.
  * @return true when a request that names no subject is about this tree.
  */
 
-bool workspace_context_is_project_bound(const struct workspace_context *self)
+bool WorkspaceContext::is_project_bound() const
 {
-	return self->registered && self->project_families->len > 0;
+	return this->registered && this->project_families->len > 0;
 }
 
 /**
  * @brief Tells whether this workspace's trees lie under a host directory.
  *
- * @param self       Workspace.
  * @param directory  Host directory; a leading ~ is expanded.
  * @return true when the root or the corpus root is the directory or below it.
  */
 
-bool workspace_context_under(const struct workspace_context *self, const char *directory)
+bool WorkspaceContext::under(const char *directory) const
 {
-	const char *roots[2] = { self->root, self->corpus_root };
+	const char *roots[2] = { this->root, this->corpus_root };
 	char *base, *below;
 	size_t i;
 
@@ -187,37 +184,36 @@ static sp_val *standard_to_list(const struct workspace_context_standard *standar
 /**
  * @brief Renders the workspace as a JSON-ready dict.
  *
- * @param self  Workspace.
  * @return A dict with one key per field; standards are [id, revision] lists.
  */
 
-sp_val *workspace_context_to_dict(const struct workspace_context *self)
+sp_val *WorkspaceContext::to_dict() const
 {
 	sp_val *standards = spv_list();
 	size_t i;
 
-	for (i = 0; i < self->standards->len; i++)
+	for (i = 0; i < this->standards->len; i++)
 		spv_append(standards,
 			   standard_to_list(SP_VEC_AT(struct workspace_context_standard,
-						      self->standards, i)));
+						      this->standards, i)));
 
 	return spv_dict_of(
-		"workspace_id", spv_str(self->workspace_id),
-		"registered", spv_bool(self->registered),
-		"root", spv_str(self->root),
-		"corpus_root", spv_str(self->corpus_root),
-		"kind", spv_str(self->kind),
-		"corpora", spv_from_strv(self->corpora),
-		"build_command", spv_str(self->build_command),
-		"test_command", spv_str(self->test_command),
-		"build_source", spv_str(self->build_source),
+		"workspace_id", spv_str(this->workspace_id),
+		"registered", spv_bool(this->registered),
+		"root", spv_str(this->root),
+		"corpus_root", spv_str(this->corpus_root),
+		"kind", spv_str(this->kind),
+		"corpora", spv_from_strv(this->corpora),
+		"build_command", spv_str(this->build_command),
+		"test_command", spv_str(this->test_command),
+		"build_source", spv_str(this->build_source),
 		"standards", standards,
 		"bound_standard",
-		self->bound_standard ? standard_to_list(self->bound_standard) : NULL,
-		"check_bindings", spv_from_strv(self->check_bindings),
-		"applicability_declarations", spv_int(self->applicability_declarations),
-		"families", spv_from_strv(self->families),
-		"project_families", spv_from_strv(self->project_families),
+		this->bound_standard ? standard_to_list(this->bound_standard) : NULL,
+		"check_bindings", spv_from_strv(this->check_bindings),
+		"applicability_declarations", spv_int(this->applicability_declarations),
+		"families", spv_from_strv(this->families),
+		"project_families", spv_from_strv(this->project_families),
 		NULL);
 }
 
@@ -242,18 +238,18 @@ static const char *text_or_empty(const sp_val *value)
  * @param revision  Its revision, possibly "".
  */
 
-static void add_standard(struct sp_vec *found, struct sp_set *seen, const char *id,
+static void add_standard(Vec *found, Set *seen, const char *id,
 			 const char *revision)
 {
 	struct workspace_context_standard *standard;
 
-	if (!sp_set_add(seen, sp_cat(id, "\x1f", revision, NULL)))
+	if (!Set::add(seen, sp_cat(id, "\x1f", revision, NULL)))
 		return;
 
 	standard = SP_NEW(struct workspace_context_standard);
 	standard->id = id;
 	standard->revision = revision;
-	sp_vec_push(found, standard);
+	found->push(standard);
 }
 
 /**
@@ -266,11 +262,11 @@ static void add_standard(struct sp_vec *found, struct sp_set *seen, const char *
  * @return struct workspace_context_standard *, first occurrences in order.
  */
 
-static struct sp_vec *declared_standards(const sp_val *spec)
+static Vec *declared_standards(const sp_val *spec)
 {
 	static const char *const keys[] = { "normative_checks", "normative_applicability" };
-	struct sp_vec *found = sp_vec_new();
-	struct sp_set *seen = sp_set_new();
+	Vec *found = Vec::create();
+	Set *seen = Set::create();
 	sp_val *entries, *entry;
 	size_t i;
 
@@ -296,16 +292,16 @@ static struct sp_vec *declared_standards(const sp_val *spec)
 }
 
 /**
- * @brief Answers workspace_context_is_project_bound() before the workspace exists.
+ * @brief Answers WorkspaceContext::is_project_bound() before the workspace exists.
  *
  * @param registered  Whether the project is in the registry.
  * @param spec        Registry entry of the project; may be NULL.
  * @return true for a registered project that declares at least one family.
  */
 
-bool workspace_context_project_bound(bool registered, const sp_val *spec)
+bool WorkspaceContext::project_bound(bool registered, const sp_val *spec)
 {
-	return registered && workspace_context_project_families(spec, NULL)->len > 0;
+	return registered && WorkspaceContext::get_project_families(spec, NULL)->len > 0;
 }
 
 /**
@@ -322,12 +318,13 @@ bool workspace_context_project_bound(bool registered, const sp_val *spec)
  * @exception OSError when a root cannot be resolved.
  */
 
-struct workspace_context *workspace_context_from_session(
-	const char *project, const sp_val *spec, bool registered, const char *project_root,
-	const char *corpus_root, const struct project_commands *project_commands,
-	const struct workspace_context_binding *binding)
+WorkspaceContext *WorkspaceContext::from_session(const char *project, const sp_val *spec,
+							 bool registered, const char *project_root,
+							 const char *corpus_root,
+							 const ProjectCommands *project_commands,
+							 const struct workspace_context_binding *binding)
 {
-	struct workspace_context *self = workspace_context_new();
+	WorkspaceContext *self = WorkspaceContext::create();
 	sp_val *entries, *entry;
 	char *root;
 
@@ -363,24 +360,24 @@ struct workspace_context *workspace_context_from_session(
 		self->standards = declared_standards(spec);
 		self->applicability_declarations =
 			(int64_t)spv_len(spv_get(spec, "normative_applicability"));
-		self->project_families = workspace_context_project_families(spec, NULL);
+		self->project_families = WorkspaceContext::get_project_families(spec, NULL);
 
 		entries = spv_get(spec, "corpora");
 
 		SPV_LIST_FOREACH(entries, entry)
-			sp_strv_push(self->corpora, spv_to_str(entry));
+			self->corpora->push(spv_to_str(entry));
 
 		entries = spv_get(spec, "normative_checks");
 
 		SPV_LIST_FOREACH(entries, entry) {
 			if (spv_is_dict(entry) && spv_truthy(spv_get(entry, "id")))
-				sp_strv_push(self->check_bindings,
+				self->check_bindings->push(
 					     spv_to_str(spv_get(entry, "id")));
 		}
 	}
 
 	if (self->bound_standard || self->standards->len)
-		sp_strv_push(self->families, WORKSPACE_CONTEXT_NORMATIVE);
+		self->families->push(WORKSPACE_CONTEXT_NORMATIVE);
 
 	return self;
 }

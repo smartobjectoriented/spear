@@ -108,7 +108,7 @@ static void test_parse(void)
 
 static void test_diff(void)
 {
-	struct sp_strv *link = sp_strv_of("src/link/cmdlink.c", NULL);
+	Strv *link = Strv::of("src/link/cmdlink.c", NULL);
 
 	SP_EXPECT_STR(json(work_order_unaddressed(ORDER, link)),
 		      "[{\"label\": \"A\", \"title\": \"command_wire.h -- the subtype becomes a "
@@ -119,10 +119,10 @@ static void test_diff(void)
 		      DIFF_HEAD "Sections with a write this turn: B\nSections whose files were "
 				"never written to: A (command_wire.h, command_wire.c); C "
 				"(command_wire.h)");
-	SP_EXPECT_STR(work_order_record(ORDER, sp_strv_of("a/command_wire.h", "cmdlink.c", NULL),
+	SP_EXPECT_STR(work_order_record(ORDER, Strv::of("a/command_wire.h", "cmdlink.c", NULL),
 					NULL),
 		      "");
-	SP_EXPECT_STR(work_order_record(ORDER, sp_strv_new(), spv_list()), "");
+	SP_EXPECT_STR(work_order_record(ORDER, Strv::create(), spv_list()), "");
 }
 
 /**

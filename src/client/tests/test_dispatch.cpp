@@ -10,7 +10,7 @@
 
 struct fake {
 	int records;              /**< Calls of after_tool. */
-	struct tool_record *last; /**< Last record. */
+	ToolRecord *last; /**< Last record. */
 };
 
 /**
@@ -116,11 +116,11 @@ static const char *fake_delete_file(void *self, const char *path, const char *re
  * @return The outcome.
  */
 
-static struct command_outcome *fake_run_command(void *self, const char *command,
+static CommandOutcome *fake_run_command(void *self, const char *command,
 						const char *script, int64_t timeout,
 						int64_t output_chars)
 {
-	return command_outcome_new("ok", TOOLS_MARK "\nexit 0\nsize 3\ncwd /tmp\n" TOOLS_MARK
+	return CommandOutcome::create("ok", TOOLS_MARK "\nexit 0\nsize 3\ncwd /tmp\n" TOOLS_MARK
 				   "\nhi\n", NULL, NULL);
 }
 
@@ -131,7 +131,7 @@ static struct command_outcome *fake_run_command(void *self, const char *command,
  * @param record  Record of the call.
  */
 
-static void fake_after_tool(void *self, struct tool_record *record)
+static void fake_after_tool(void *self, ToolRecord *record)
 {
 	struct fake *f = static_cast<struct fake*>(self);
 
@@ -146,9 +146,9 @@ static void fake_after_tool(void *self, struct tool_record *record)
  * @return The host.
  */
 
-static struct host *fake_host(struct fake *f)
+static Host *fake_host(struct fake *f)
 {
-	struct host *h = SP_NEW(struct host);
+	Host *h = SP_NEW(Host);
 
 	h->self = f;
 	h->workspace_root = "/tmp";
@@ -176,9 +176,9 @@ static struct host *fake_host(struct fake *f)
  */
 
 static const char *run(struct fake *f, sp_val *state, const char *name, const char *args,
-		       struct tool_record **record)
+		       ToolRecord **record)
 {
-	struct sp_strv *available = sp_strv_of("delete_file", "write_file", "terminal",
+	Strv *available = Strv::of("delete_file", "write_file", "terminal",
 					       "search_internet", NULL);
 
 	return dispatch_execute(fake_host(f), state, "c1", name, sp_json_loads(args), available,
@@ -193,7 +193,7 @@ static void test_refusals(void)
 {
 	struct fake f = { 0 };
 	sp_val *state = tools_new_state();
-	struct tool_record *r;
+	ToolRecord *r;
 
 	SP_EXPECT_STR(run(&f, state, "nope", "{}", &r),
 		      "{\"error\": \"Tool 'nope' does not exist. Available tools: delete_file, "
@@ -218,14 +218,14 @@ static void test_refusals(void)
 static void test_delete(void)
 {
 	struct fake f = { 0 };
-	struct tool_record *r;
+	ToolRecord *r;
 
 	SP_EXPECT_STR(run(&f, tools_new_state(), "delete_file",
 			  "{\"path\": \"d.txt\", \"reason\": \"r\"}", &r),
 		      "{\"success\": true, \"deleted\": \"d.txt\"}");
 	SP_EXPECT(r->ok && !r->refused);
 	SP_EXPECT_INT(r->changed_paths->len, 1);
-	SP_EXPECT_STR(sp_strv_at(r->changed_paths, 0), "/tmp/d.txt");
+	SP_EXPECT_STR(Strv::at(r->changed_paths, 0), "/tmp/d.txt");
 }
 
 /**
@@ -237,7 +237,7 @@ static void test_terminal(void)
 {
 	struct fake f = { 0 };
 	sp_val *state = tools_new_state();
-	struct tool_record *r;
+	ToolRecord *r;
 
 	SP_EXPECT_STR(run(&f, state, "terminal",
 			  "{\"command\": \"echo hi\", \"timeout\": 900}", &r),

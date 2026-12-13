@@ -26,14 +26,16 @@
 
 #include <common/sp.h>
 
-struct agent_context;
-struct agent_result;
-struct normative_constraint_set;
-struct standard_binding;
-struct task_controller;
-struct task_request;
-struct task_result;
-struct tool_view;
+class AgentContext;
+class AgentResult;
+class MixedOrchestrator;
+class MixedRecord;
+class NormativeConstraintSet;
+class StandardBinding;
+class TaskController;
+class TaskRequest;
+class TaskResult;
+class ToolView;
 
 /* The normative pass's question; {objective} stands for the requested change. */
 
@@ -79,7 +81,7 @@ struct tool_view;
  */
 
 struct mixed_record_check {
-	struct sp_vec *statuses; /**< struct constraint_status *, one per constraint */
+	Vec *statuses; /**< ConstraintStatus *, one per constraint */
 	const char *fingerprint; /**< source fingerprint the statuses were read at */
 };
 
@@ -87,11 +89,12 @@ struct mixed_record_check {
  * @brief What the orchestration did, for the audit trail and the report.
  */
 
-struct mixed_record {
-	struct normative_constraint_set *packet; /**< NULL until the normative pass ended */
+class MixedRecord {
+public:
+	NormativeConstraintSet *packet; /**< NULL until the normative pass ended */
 	const char *prepass;        /**< ANSWERED, WITHHELD or FAILED; "" before the pass */
-	struct sp_vec *statuses;    /**< struct constraint_status *, from the last check */
-	struct sp_vec *checks;      /**< struct mixed_record_check *: every check, in order */
+	Vec *statuses;    /**< ConstraintStatus *, from the last check */
+	Vec *checks;      /**< struct mixed_record_check *: every check, in order */
 	const char *implementation; /**< final-state verdict of the core calls; "NO_CHANGE" */
 	const char *normative;      /**< normative status of the packet; "NOT_DEMONSTRATED" */
 	const char *verdict;        /**< the composite of the two */
@@ -107,17 +110,17 @@ struct mixed_record {
 	sp_val *tokens;
 	int64_t excluded;           /**< provisions established as not applicable */
 	sp_val *report;             /**< coverage report of the packet, a dict */
-	struct sp_vec *check_runs;  /**< struct constraint_check_evidence *: project checks run */
+	Vec *check_runs;  /**< ConstraintCheckEvidence *: project checks run */
+
+	/**
+	 * @brief Creates the record of an orchestration that has not started.
+	 *
+	 * @return A record without packet, with empty vectors and dicts,
+	 *         implementation "NO_CHANGE" and normative status "NOT_DEMONSTRATED".
+	 */
+
+	static MixedRecord *create();
 };
-
-/**
- * @brief Creates the record of an orchestration that has not started.
- *
- * @return A record without packet, with empty vectors and dicts,
- *         implementation "NO_CHANGE" and normative status "NOT_DEMONSTRATED".
- */
-
-struct mixed_record *mixed_record_new(void);
 
 /**
  * @brief Tells how the normative pass ended.
@@ -135,9 +138,9 @@ struct mixed_record *mixed_record_new(void);
  * @return MIXED_ORCHESTRATION_PREPASS_ANSWERED, _WITHHELD or _FAILED.
  */
 
-const char *mixed_orchestration_prepass_outcome(const struct agent_context *normative,
-						const struct agent_result *prepass,
-						const struct normative_constraint_set *packet,
+const char *mixed_orchestration_prepass_outcome(const AgentContext *normative,
+						const AgentResult *prepass,
+						const NormativeConstraintSet *packet,
 						const char **reason);
 
 /**
@@ -150,72 +153,70 @@ const char *mixed_orchestration_prepass_outcome(const struct agent_context *norm
  * @return true when the three passes should run instead of one loop.
  */
 
-bool mixed_orchestration_applies(const struct task_controller *controller,
-				 const struct task_request *request,
-				 const struct agent_context *context,
-				 const struct tool_view *view);
+bool mixed_orchestration_applies(const TaskController *controller,
+				 const TaskRequest *request,
+				 const AgentContext *context,
+				 const ToolView *view);
 
 /**
  * @brief Runs the three passes of one mixed turn.
  */
 
-struct mixed_orchestrator {
-	struct task_controller *controller;
-	struct sp_vec *bindings; /**< struct constraint_check_binding *; NULL before the packet */
+class MixedOrchestrator {
+public:
+	TaskController *controller;
+	Vec *bindings; /**< ConstraintCheckBinding *; NULL before the packet */
 
 	/**
-	 * Binding id -> struct sp_set * of the provision instance ids the
+	 * Binding id -> Set * of the provision instance ids the
 	 * binding names; NULL before the packet is built.
 	 */
 
-	struct sp_map *bound_instances;
+	Map *bound_instances;
+
+	/**
+	 * @brief Creates the orchestrator of a controller.
+	 *
+	 * @param controller  Task controller whose runtime, registry, tool exposure
+	 *                    policy and standard store the passes use.
+	 * @return The orchestrator.
+	 */
+
+	static MixedOrchestrator *create(TaskController *controller);
+
+	/**
+	 * @brief Runs a mixed turn: normative pass, implementation, check, at most one repair.
+	 *
+	 * The context's backend is metered for the duration and the record is left
+	 * on the context. The final answer is headed by the verdict and qualified by
+	 * the normative status; a check of an earlier tree is never carried forward.
+	 *
+	 * @param request  The task: objective and project scope.
+	 * @param context  Context of the turn, already bound to a standard.
+	 * @return The task result, completed or blocked when completion was deferred,
+	 *         with the warning "mixed:<verdict>"; NULL with a pending error when a
+	 *         pass fails.
+	 */
+
+	TaskResult *run(TaskRequest *request, AgentContext *context);
+
+	/**
+	 * @brief Writes the final answer of a mixed turn.
+	 *
+	 * A verdict line, the coverage and the requirement counts, one line per
+	 * constraint with its status, reason and up to two source locations, the two
+	 * dimensions of the verdict, then the implementation's own answer qualified
+	 * by the normative status.
+	 *
+	 * @param record   What the orchestration did.
+	 * @param binding  The bound standard.
+	 * @param answer   Final answer of the implementation.
+	 * @return The answer to give.
+	 */
+
+	static char *render(const MixedRecord *record,
+			    const StandardBinding *binding, const char *answer);
 };
-
-/**
- * @brief Creates the orchestrator of a controller.
- *
- * @param controller  Task controller whose runtime, registry, tool exposure
- *                    policy and standard store the passes use.
- * @return The orchestrator.
- */
-
-struct mixed_orchestrator *mixed_orchestrator_new(struct task_controller *controller);
-
-/**
- * @brief Runs a mixed turn: normative pass, implementation, check, at most one repair.
- *
- * The context's backend is metered for the duration and the record is left
- * on the context. The final answer is headed by the verdict and qualified by
- * the normative status; a check of an earlier tree is never carried forward.
- *
- * @param self     Orchestrator.
- * @param request  The task: objective and project scope.
- * @param context  Context of the turn, already bound to a standard.
- * @return The task result, completed or blocked when completion was deferred,
- *         with the warning "mixed:<verdict>"; NULL with a pending error when a
- *         pass fails.
- */
-
-struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
-					   struct task_request *request,
-					   struct agent_context *context);
-
-/**
- * @brief Writes the final answer of a mixed turn.
- *
- * A verdict line, the coverage and the requirement counts, one line per
- * constraint with its status, reason and up to two source locations, the two
- * dimensions of the verdict, then the implementation's own answer qualified
- * by the normative status.
- *
- * @param record   What the orchestration did.
- * @param binding  The bound standard.
- * @param answer   Final answer of the implementation.
- * @return The answer to give.
- */
-
-char *mixed_orchestrator_render(const struct mixed_record *record,
-				const struct standard_binding *binding, const char *answer);
 
 /**
  * @brief Reads the final text of every file the change touched.
@@ -230,6 +231,6 @@ char *mixed_orchestrator_render(const struct mixed_record *record,
  *         path once, in the order git lists them.
  */
 
-struct sp_map *mixed_orchestration_final_files(const char *root);
+Map *mixed_orchestration_final_files(const char *root);
 
 #endif

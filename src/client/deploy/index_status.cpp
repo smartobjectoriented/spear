@@ -11,7 +11,7 @@
 /**
  * @brief Orders two collections by name.
  *
- * @param a    First collection (struct vector_collection *).
+ * @param a    First collection (VectorCollection *).
  * @param b    Second collection.
  * @param ctx  Unused.
  * @return Negative, zero or positive as a's name sorts before, with or after b's.
@@ -19,7 +19,7 @@
 
 static int by_name(const void *a, const void *b, void *ctx)
 {
-	return strcmp(vector_collection_name(static_cast<const struct vector_collection*>(a)), vector_collection_name(static_cast<const struct vector_collection*>(b)));
+	return strcmp((static_cast<const VectorCollection*>(a))->get_name(), (static_cast<const VectorCollection*>(b))->get_name());
 }
 
 /**
@@ -38,38 +38,38 @@ static int by_name(const void *a, const void *b, void *ctx)
 
 int index_status_main(int argc, char **argv)
 {
-	const char *path = argc > 1 ? argv[1] : vector_store_dir_in(sp_app_dir());
-	struct vector_collection *collection;
-	struct sp_vec *all, *kept;
-	struct vector_store *store;
+	const char *path = argc > 1 ? argv[1] : VectorStore::dir_in(sp_app_dir());
+	VectorCollection *collection;
+	Vec *all, *kept;
+	VectorStore *store;
 	const char *model;
 	int64_t count;
 	size_t i;
 
 	printf("  active embedder: %s\n", embedding_active_model());
-	store = vector_store_open_readonly(path);
+	store = VectorStore::open_readonly(path);
 	if (!store)
 		goto fail;
 
-	all = vector_store_list_collections(store);
+	all = VectorStore::list_collections(store);
 	if (!all)
 		goto fail;
 
-	kept = sp_vec_new();
+	kept = Vec::create();
 	for (i = 0; i < all->len; i++)
-		if (!sp_startswith(vector_collection_name(static_cast<const struct vector_collection*>(all->items[i])), "bench_"))
-			sp_vec_push(kept, all->items[i]);
+		if (!sp_startswith((static_cast<const VectorCollection*>(all->items[i]))->get_name(), "bench_"))
+			kept->push(all->items[i]);
 
 	printf("  collections    : %zu\n", kept->len);
-	sp_vec_sort(kept, by_name, NULL);
+	kept->sort(by_name, NULL);
 	for (i = 0; i < kept->len; i++) {
-		collection = static_cast<struct vector_collection*>(kept->items[i]);
-		count = vector_collection_count(collection);
+		collection = static_cast<VectorCollection*>(kept->items[i]);
+		count = VectorCollection::count(collection);
 		if (count < 0)
 			goto fail;
 
-		model = spv_get_str(vector_collection_metadata(collection), EMBEDDING_MODEL_KEY);
-		printf("    %s%s  %s\n", sp_ljust(vector_collection_name(collection), 24, ' '),
+		model = spv_get_str(collection->get_metadata(), EMBEDDING_MODEL_KEY);
+		printf("    %s%s  %s\n", sp_ljust(collection->get_name(), 24, ' '),
 		       sp_rjust(sp_fmt("%lld", (long long)count), 7, ' '), model ? model : "MiniLM");
 	}
 

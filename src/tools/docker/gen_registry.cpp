@@ -107,7 +107,7 @@ sp_val *gen_registry_host_registry(void)
 int gen_registry_main(int argc, char **argv)
 {
 	const char *profile = "private", *name;
-	struct sp_strv *withheld = sp_strv_new(), *skipped = sp_strv_new();
+	Strv *withheld = Strv::create(), *skipped = Strv::create();
 	sp_val *src, *out, *spec;
 	char *target, *text;
 	int i;
@@ -136,13 +136,13 @@ int gen_registry_main(int argc, char **argv)
 		SPV_DICT_FOREACH(src, name, spec) {
 			if (spv_is_dict(spec) && !(spv_is_bool(spv_get(spec, "public")) &&
 						   spv_truthy(spv_get(spec, "public"))))
-				sp_strv_push(withheld, name);
+				withheld->push(name);
 		}
 
-		sp_strv_sort(withheld);
+		withheld->sort();
 
 		SPV_DICT_FOREACH(src, name, spec) {
-			if (!sp_strv_contains(withheld, name))
+			if (!withheld->contains(name))
 				spv_set(kept, name, spec);
 		}
 
@@ -175,8 +175,8 @@ int gen_registry_main(int argc, char **argv)
 		rel = gen_registry_container_path(raw);
 
 		if (!rel) {
-			sp_strv_push(skipped, name);
-			sp_strv_push(skipped, raw);
+			skipped->push(name);
+			skipped->push(raw);
 			continue;
 		}
 

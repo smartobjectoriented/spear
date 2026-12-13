@@ -12,21 +12,21 @@
  * @return The report.
  */
 
-static struct standard_retrieval_evaluation_report *report(void)
+static StandardRetrievalEvaluationReport *report(void)
 {
-	struct standard_retrieval_metrics *m = SP_NEW(struct standard_retrieval_metrics);
-	struct standard_retrieval_evaluation_report *r =
-		SP_NEW(struct standard_retrieval_evaluation_report);
-	struct sp_map *category = sp_map_new();
+	StandardRetrievalMetrics *m = SP_NEW(StandardRetrievalMetrics);
+	StandardRetrievalEvaluationReport *r =
+		SP_NEW(StandardRetrievalEvaluationReport);
+	Map *category = Map::create();
 
-	*m = (struct standard_retrieval_metrics){ 2, 0.5, 1.0, 1.0, 0.75, 0.0, 1.25, 2.0 };
-	r->modes = sp_map_new();
-	sp_map_set(r->modes, "lexical", m);
-	sp_map_set(r->modes, "hybrid", m);
-	sp_map_set(category, "lexical", m);
-	r->by_category = sp_map_new();
-	sp_map_set(r->by_category, "structural", category);
-	r->retrieval_policy = standard_retrieval_policy_to_val(standard_retrieval_policy_new());
+	*m = (StandardRetrievalMetrics){ 2, 0.5, 1.0, 1.0, 0.75, 0.0, 1.25, 2.0 };
+	r->modes = Map::create();
+	r->modes->set("lexical", m);
+	r->modes->set("hybrid", m);
+	category->set("lexical", m);
+	r->by_category = Map::create();
+	r->by_category->set("structural", category);
+	r->retrieval_policy = (StandardRetrievalPolicy::create())->to_val();
 
 	return r;
 }
@@ -37,10 +37,10 @@ static struct standard_retrieval_evaluation_report *report(void)
 
 static void test_report(void)
 {
-	struct standard_retrieval_evaluation_report *r = report();
-	char *json = standard_retrieval_evaluation_report_to_json(r);
+	StandardRetrievalEvaluationReport *r = report();
+	char *json = r->to_json();
 
-	SP_EXPECT_STR(standard_retrieval_evaluation_report_to_text(r),
+	SP_EXPECT_STR(r->to_text(),
 		      "lexical: R@1=0.500 R@3=1.000 R@5=1.000 MRR=0.750 exact-section=0.000\n"
 		      "hybrid: R@1=0.500 R@3=1.000 R@5=1.000 MRR=0.750 exact-section=0.000");
 	SP_EXPECT_STR(sp_sha256_hex(json),
@@ -53,7 +53,7 @@ static void test_report(void)
 
 static void test_requires_items(void)
 {
-	SP_EXPECT(!standard_retrieval_eval_evaluate_retrieval(NULL, sp_vec_new(), NULL));
+	SP_EXPECT(!standard_retrieval_eval_evaluate_retrieval(NULL, Vec::create(), NULL));
 	SP_EXPECT_STR(sp_err_msg(), "retrieval evaluation requires labeled items");
 	sp_err_clear();
 }

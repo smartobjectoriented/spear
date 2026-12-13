@@ -62,15 +62,15 @@ static void test_invalid_name(void)
 
 static void test_summary(void)
 {
-	struct conversation_lock *lock = conversation_lock_new();
-	struct sp_strv *lines;
+	ConversationLock *lock = ConversationLock::create();
+	Strv *lines;
 
 	put("history.json", "[{\"role\": \"user\", \"content\": \"hi\"}]");
 	put("history-work.json", "[1, 2, 3]");
 	put("history-odd.json", "\"abc\"");
 	put("history-bad.json", "{");
 	put("history-num.json", "7");
-	SP_EXPECT_INT(conversation_lock_acquire(lock, sp_path_join(dir, "history-work.json", NULL)),
+	SP_EXPECT_INT(lock->acquire(sp_path_join(dir, "history-work.json", NULL)),
 		      0);
 	lines = conversation_sessions_summary_lines(default_file, "work", lock);
 	SP_EXPECT(lines && lines->len == 5);
@@ -85,7 +85,7 @@ static void test_summary(void)
 	SP_EXPECT_STR(lines->items[2], "    num                         0 messages  -");
 	SP_EXPECT(sp_startswith(lines->items[3], "    odd                         3 messages  "));
 	SP_EXPECT(sp_startswith(lines->items[4], "  * work                        3 messages  "));
-	conversation_lock_release(lock);
+	lock->release();
 }
 
 /**
@@ -94,11 +94,11 @@ static void test_summary(void)
 
 static void test_lock_and_remove(void)
 {
-	struct conversation_lock *lock = conversation_lock_new();
+	ConversationLock *lock = ConversationLock::create();
 	char *work = sp_path_join(dir, "history-work.json", NULL);
 
-	SP_EXPECT_INT(conversation_lock_acquire(lock, work), 0);
-	SP_EXPECT(conversation_lock_held_elsewhere(work));
+	SP_EXPECT_INT(lock->acquire(work), 0);
+	SP_EXPECT(ConversationLock::held_elsewhere(work));
 	SP_EXPECT_INT(conversation_sessions_remove(default_file, "work", "work"), -1);
 	SP_EXPECT_STR(sp_err_msg(), "cannot remove the session in use");
 	sp_err_clear();
@@ -108,8 +108,8 @@ static void test_lock_and_remove(void)
 	SP_EXPECT_INT(conversation_sessions_remove(default_file, "work", NULL), -1);
 	SP_EXPECT_STR(sp_err_msg(), "session work is open in another spear-chat");
 	sp_err_clear();
-	conversation_lock_release(lock);
-	SP_EXPECT(!conversation_lock_held_elsewhere(work));
+	lock->release();
+	SP_EXPECT(!ConversationLock::held_elsewhere(work));
 	SP_EXPECT_INT(conversation_sessions_remove(default_file, "work", NULL), 0);
 	SP_EXPECT(!sp_fs_exists(work));
 }

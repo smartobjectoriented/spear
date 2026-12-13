@@ -115,9 +115,9 @@ static_assert(PROVISION_IDENTITY_KEY_PROVISION == 0 &&
  * @return Rule, Recommendation, Permission, Observation, Definition, in this order.
  */
 
-const struct sp_strv *provision_identity_labelled_kinds(void)
+const Strv *provision_identity_labelled_kinds(void)
 {
-	return sp_strv_of(PROVISION_IDENTITY_RULE, PROVISION_IDENTITY_RECOMMENDATION,
+	return Strv::of(PROVISION_IDENTITY_RULE, PROVISION_IDENTITY_RECOMMENDATION,
 			  PROVISION_IDENTITY_PERMISSION, PROVISION_IDENTITY_OBSERVATION,
 			  PROVISION_IDENTITY_DEFINITION, NULL);
 }
@@ -129,14 +129,14 @@ const struct sp_strv *provision_identity_labelled_kinds(void)
  *         TableRow.
  */
 
-const struct sp_strv *provision_identity_kinds(void)
+const Strv *provision_identity_kinds(void)
 {
-	struct sp_strv *kinds = sp_strv_copy(provision_identity_labelled_kinds());
+	Strv *kinds = provision_identity_labelled_kinds()->copy();
 
-	sp_strv_push(kinds, PROVISION_IDENTITY_REQUIREMENT);
-	sp_strv_push(kinds, PROVISION_IDENTITY_INFORMATIVE);
-	sp_strv_push(kinds, PROVISION_IDENTITY_SCOPE_PREAMBLE);
-	sp_strv_push(kinds, PROVISION_IDENTITY_TABLE_ROW);
+	kinds->push(PROVISION_IDENTITY_REQUIREMENT);
+	kinds->push(PROVISION_IDENTITY_INFORMATIVE);
+	kinds->push(PROVISION_IDENTITY_SCOPE_PREAMBLE);
+	kinds->push(PROVISION_IDENTITY_TABLE_ROW);
 
 	return kinds;
 }
@@ -148,21 +148,21 @@ const struct sp_strv *provision_identity_kinds(void)
  * @return Vector of struct provision_identity_label *, in text order.
  */
 
-struct sp_vec *provision_identity_labels_in(const char *text)
+Vec *provision_identity_labels_in(const char *text)
 {
-	struct sp_vec *matches = sp_re_finditer_p(PROVISION_IDENTITY_LABEL_PATTERN, 0, text);
-	struct sp_vec *labels = sp_vec_new();
+	Vec *matches = Re::finditer_p(PROVISION_IDENTITY_LABEL_PATTERN, 0, text);
+	Vec *labels = Vec::create();
 
 	for (size_t i = 0; matches && i < matches->len; i++) {
-		const struct sp_match *m = static_cast<const struct sp_match*>(matches->items[i]);
+		const Match *m = static_cast<const Match*>(matches->items[i]);
 		struct provision_identity_label *label = SP_NEW(struct provision_identity_label);
 
-		label->kind = sp_match_named(m, "kind");
-		label->section = sp_match_named(m, "section");
-		label->ordinal = sp_to_int(sp_match_named(m, "ordinal"));
-		label->start = (size_t)sp_match_start(m, 0);
-		label->end = (size_t)sp_match_end(m, 0);
-		sp_vec_push(labels, label);
+		label->kind = Match::named(m, "kind");
+		label->section = Match::named(m, "section");
+		label->ordinal = sp_to_int(Match::named(m, "ordinal"));
+		label->start = (size_t)Match::start(m, 0);
+		label->end = (size_t)Match::end(m, 0);
+		labels->push(label);
 	}
 
 	return labels;
@@ -179,16 +179,16 @@ struct sp_vec *provision_identity_labels_in(const char *text)
 
 bool provision_identity_table_row_match(const char *text, int64_t *key, const char **name)
 {
-	struct sp_match *m = sp_re_match_p(PROVISION_IDENTITY_TABLE_ROW_PATTERN, 0, text);
+	Match *m = Re::match_p(PROVISION_IDENTITY_TABLE_ROW_PATTERN, 0, text);
 
 	if (!m)
 		return false;
 
 	if (key)
-		*key = sp_to_int(sp_match_named(m, "key"));
+		*key = sp_to_int(Match::named(m, "key"));
 
 	if (name)
-		*name = sp_match_named(m, "name");
+		*name = Match::named(m, "name");
 
 	return true;
 }
@@ -223,17 +223,17 @@ const char *provision_identity_classify_label(const char *text,
 	 * matched; the colon is still the decisive signal.
 	 */
 
-	if (sp_re_match_p(SUFFIXED, 0, right))
+	if (Re::match_p(SUFFIXED, 0, right))
 		return PROVISION_IDENTITY_DECLARATION;
 
-	sentence_initial = sp_re_search_p(SENTENCE_END, 0, left) != NULL;
-	referring = sp_re_search_p(REFERRING, SP_RE_I, left) != NULL;
-	body_like = sp_re_match_p(BODY_START, 0, right) != NULL;
+	sentence_initial = Re::search_p(SENTENCE_END, 0, left) != NULL;
+	referring = Re::search_p(REFERRING, SP_RE_I, left) != NULL;
+	body_like = Re::match_p(BODY_START, 0, right) != NULL;
 
 	if (referring && !sentence_initial)
 		return PROVISION_IDENTITY_REFERENCE;
 
-	if (sp_re_match_p(REPORTING, SP_RE_I, right) || sp_re_match_p(RUNS_ON, 0, right))
+	if (Re::match_p(REPORTING, SP_RE_I, right) || Re::match_p(RUNS_ON, 0, right))
 		return PROVISION_IDENTITY_REFERENCE;
 
 	if (sentence_initial && body_like)
@@ -286,41 +286,41 @@ static bool ordinal_eq(const sp_val *a, const sp_val *b)
  * @return The text; "" when key is NULL.
  */
 
-char *provision_identity_key_str(const struct provision_identity_key *key)
+char *ProvisionIdentityKey::str(const ProvisionIdentityKey *key)
 {
-	const struct provision_key *provision;
-	const struct table_row_key *row;
-	const struct unlabelled_body_key *body;
-	const struct table_cell_key *cell;
-	const struct scope_preamble_key *scope;
+	const ProvisionKey *provision;
+	const TableRowKey *row;
+	const UnlabelledBodyKey *body;
+	const TableCellKey *cell;
+	const ScopePreambleKey *scope;
 
 	if (!key)
 		return (char*)"";
 
 	switch (key->type) {
 	case PROVISION_IDENTITY_KEY_PROVISION:
-		provision = provision_key_of(key);
+		provision = ProvisionKey::of(key);
 
 		if (spv_is_none(provision->ordinal))
 			return sp_fmt("%s §%s", key->kind, key->section);
 
 		return sp_fmt("%s %s-%s", key->kind, key->section, ordinal_str(provision->ordinal));
 	case PROVISION_IDENTITY_KEY_TABLE_ROW:
-		row = table_row_key_of(key);
+		row = TableRowKey::of(key);
 
 		return sp_fmt("TableRow %s:%lld", row->table, (long long)row->row);
 	case PROVISION_IDENTITY_KEY_UNLABELLED_BODY:
-		body = unlabelled_body_key_of(key);
+		body = UnlabelledBodyKey::of(key);
 
 		return sp_fmt("%s §%s@%s", body->body_kind, key->section,
 			      sp_cpslice(body->discriminator, 0, 12));
 	case PROVISION_IDENTITY_KEY_TABLE_CELL:
-		cell = table_cell_key_of(key);
+		cell = TableCellKey::of(key);
 
 		return sp_fmt("TableCell %s:%lld[%s]", cell->table, (long long)cell->row,
 			      cell->column);
 	case PROVISION_IDENTITY_KEY_SCOPE_PREAMBLE:
-		scope = scope_preamble_key_of(key);
+		scope = ScopePreambleKey::of(key);
 
 		return sp_fmt("ScopePreamble §%s@%s", key->section,
 			      sp_cpslice(scope->discriminator, 0, 12));
@@ -339,14 +339,14 @@ char *provision_identity_key_str(const struct provision_identity_key *key)
  * @return The identity string: the class and every field.
  */
 
-char *provision_identity_key_id(const struct provision_identity_key *key)
+char *ProvisionIdentityKey::id(const ProvisionIdentityKey *key)
 {
 	sp_val *fields = spv_list();
-	const struct provision_key *provision;
-	const struct table_row_key *row;
-	const struct unlabelled_body_key *body;
-	const struct table_cell_key *cell;
-	const struct scope_preamble_key *scope;
+	const ProvisionKey *provision;
+	const TableRowKey *row;
+	const UnlabelledBodyKey *body;
+	const TableCellKey *cell;
+	const ScopePreambleKey *scope;
 
 	if (!key)
 		return (char*)"";
@@ -357,27 +357,27 @@ char *provision_identity_key_id(const struct provision_identity_key *key)
 
 	switch (key->type) {
 	case PROVISION_IDENTITY_KEY_PROVISION:
-		provision = provision_key_of(key);
+		provision = ProvisionKey::of(key);
 		spv_append(fields, provision->ordinal);
 		break;
 	case PROVISION_IDENTITY_KEY_TABLE_ROW:
-		row = table_row_key_of(key);
+		row = TableRowKey::of(key);
 		spv_append(fields, spv_str(row->table));
 		spv_append(fields, spv_int(row->row));
 		break;
 	case PROVISION_IDENTITY_KEY_UNLABELLED_BODY:
-		body = unlabelled_body_key_of(key);
+		body = UnlabelledBodyKey::of(key);
 		spv_append(fields, spv_str(body->body_kind));
 		spv_append(fields, spv_str(body->discriminator));
 		break;
 	case PROVISION_IDENTITY_KEY_TABLE_CELL:
-		cell = table_cell_key_of(key);
+		cell = TableCellKey::of(key);
 		spv_append(fields, spv_str(cell->table));
 		spv_append(fields, spv_int(cell->row));
 		spv_append(fields, spv_str(cell->column));
 		break;
 	case PROVISION_IDENTITY_KEY_SCOPE_PREAMBLE:
-		scope = scope_preamble_key_of(key);
+		scope = ScopePreambleKey::of(key);
 		spv_append(fields, spv_str(scope->discriminator));
 		break;
 	}
@@ -393,13 +393,13 @@ char *provision_identity_key_id(const struct provision_identity_key *key)
  * @return true when they are equal; NULL equals only NULL.
  */
 
-bool provision_identity_key_eq(const struct provision_identity_key *a,
-			       const struct provision_identity_key *b)
+bool ProvisionIdentityKey::eq(const ProvisionIdentityKey *a,
+			      const ProvisionIdentityKey *b)
 {
 	if (!a || !b)
 		return a == b;
 
-	return sp_streq(provision_identity_key_id(a), provision_identity_key_id(b));
+	return sp_streq(ProvisionIdentityKey::id(a), ProvisionIdentityKey::id(b));
 }
 
 /**
@@ -437,30 +437,28 @@ static int int_cmp(int64_t a, int64_t b)
  * kind of a structural key last; a missing ordinal sorts before any ordinal.
  * Keys of different classes are ordered by class.
  *
- * @param a  Key.
  * @param b  Key.
  * @return Negative, zero or positive.
  */
 
-int provision_identity_key_cmp(const struct provision_identity_key *a,
-			       const struct provision_identity_key *b)
+int ProvisionIdentityKey::cmp(const ProvisionIdentityKey *b) const
 {
 	int order;
 
-	if (a->type != b->type)
-		return int_cmp(a->type, b->type);
+	if (this->type != b->type)
+		return int_cmp(this->type, b->type);
 
-	order = str_cmp(a->section, b->section);
+	order = str_cmp(this->section, b->section);
 
 	if (order)
 		return order;
 
-	switch (a->type) {
+	switch (this->type) {
 	case PROVISION_IDENTITY_KEY_PROVISION: {
-		const sp_val *x = provision_key_of(a)->ordinal;
-		const sp_val *y = provision_key_of(b)->ordinal;
+		const sp_val *x = ProvisionKey::of(this)->ordinal;
+		const sp_val *y = ProvisionKey::of(b)->ordinal;
 
-		order = str_cmp(a->kind, b->kind);
+		order = str_cmp(this->kind, b->kind);
 
 		if (order)
 			return order;
@@ -471,38 +469,38 @@ int provision_identity_key_cmp(const struct provision_identity_key *a,
 		return spv_cmp(x, y);
 	}
 	case PROVISION_IDENTITY_KEY_TABLE_ROW:
-		order = str_cmp(table_row_key_of(a)->table, table_row_key_of(b)->table);
+		order = str_cmp(TableRowKey::of(this)->table, TableRowKey::of(b)->table);
 
 		if (!order)
-			order = int_cmp(table_row_key_of(a)->row, table_row_key_of(b)->row);
+			order = int_cmp(TableRowKey::of(this)->row, TableRowKey::of(b)->row);
 
 		break;
 	case PROVISION_IDENTITY_KEY_UNLABELLED_BODY:
-		order = str_cmp(unlabelled_body_key_of(a)->body_kind,
-				unlabelled_body_key_of(b)->body_kind);
+		order = str_cmp(UnlabelledBodyKey::of(this)->body_kind,
+				UnlabelledBodyKey::of(b)->body_kind);
 
 		if (!order)
-			order = str_cmp(unlabelled_body_key_of(a)->discriminator,
-					unlabelled_body_key_of(b)->discriminator);
+			order = str_cmp(UnlabelledBodyKey::of(this)->discriminator,
+					UnlabelledBodyKey::of(b)->discriminator);
 
 		break;
 	case PROVISION_IDENTITY_KEY_TABLE_CELL:
-		order = str_cmp(table_cell_key_of(a)->table, table_cell_key_of(b)->table);
+		order = str_cmp(TableCellKey::of(this)->table, TableCellKey::of(b)->table);
 
 		if (!order)
-			order = int_cmp(table_cell_key_of(a)->row, table_cell_key_of(b)->row);
+			order = int_cmp(TableCellKey::of(this)->row, TableCellKey::of(b)->row);
 
 		if (!order)
-			order = str_cmp(table_cell_key_of(a)->column, table_cell_key_of(b)->column);
+			order = str_cmp(TableCellKey::of(this)->column, TableCellKey::of(b)->column);
 
 		break;
 	case PROVISION_IDENTITY_KEY_SCOPE_PREAMBLE:
-		order = str_cmp(scope_preamble_key_of(a)->discriminator,
-				scope_preamble_key_of(b)->discriminator);
+		order = str_cmp(ScopePreambleKey::of(this)->discriminator,
+				ScopePreambleKey::of(b)->discriminator);
 		break;
 	}
 
-	return order ? order : str_cmp(a->kind, b->kind);
+	return order ? order : str_cmp(this->kind, b->kind);
 }
 
 /**
@@ -514,7 +512,7 @@ int provision_identity_key_cmp(const struct provision_identity_key *a,
  *         "table_cell_key" or "scope_preamble_key". NULL when key is NULL.
  */
 
-sp_val *provision_identity_key_to_val(const struct provision_identity_key *key)
+sp_val *ProvisionIdentityKey::to_val(const ProvisionIdentityKey *key)
 {
 	if (!key)
 		return NULL;
@@ -525,18 +523,18 @@ sp_val *provision_identity_key_to_val(const struct provision_identity_key *key)
 /**
  * @brief Reads a key back from a value.
  *
- * @param value  Value as provision_identity_key_to_val() gives it.
+ * @param value  Value as ProvisionIdentityKey::to_val() gives it.
  * @return The key, or NULL when value is not a pointer tagged as a key.
  */
 
-const struct provision_identity_key *provision_identity_key_from_val(const sp_val *value)
+const ProvisionIdentityKey *ProvisionIdentityKey::from_val(const sp_val *value)
 {
 	if (spv_kind(value) != SPV_PTR)
 		return NULL;
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(key_tags); i++) {
 		if (sp_streq(value->tag, key_tags[i]))
-			return static_cast<const struct provision_identity_key*>(value->u.ptr);
+			return static_cast<const ProvisionIdentityKey*>(value->u.ptr);
 	}
 
 	return NULL;
@@ -551,9 +549,9 @@ const struct provision_identity_key *provision_identity_key_from_val(const sp_va
  * @return The key.
  */
 
-struct table_row_key *table_row_key_new(const char *section, const char *table, int64_t row)
+TableRowKey *TableRowKey::create(const char *section, const char *table, int64_t row)
 {
-	struct table_row_key *self = SP_NEW(struct table_row_key);
+	TableRowKey *self = SP_NEW(TableRowKey);
 
 	self->base.type = PROVISION_IDENTITY_KEY_TABLE_ROW;
 	self->base.section = sp_or(section, "");
@@ -571,12 +569,12 @@ struct table_row_key *table_row_key_new(const char *section, const char *table, 
  * @return The row key, or NULL when key is of another class.
  */
 
-const struct table_row_key *table_row_key_of(const struct provision_identity_key *key)
+const TableRowKey *TableRowKey::of(const ProvisionIdentityKey *key)
 {
 	if (!key || key->type != PROVISION_IDENTITY_KEY_TABLE_ROW)
 		return NULL;
 
-	return (const struct table_row_key *)key;
+	return (const TableRowKey *)key;
 }
 
 /**
@@ -588,10 +586,10 @@ const struct table_row_key *table_row_key_of(const struct provision_identity_key
  * @return The key.
  */
 
-struct unlabelled_body_key *unlabelled_body_key_new(const char *section, const char *body_kind,
-						    const char *discriminator)
+UnlabelledBodyKey *UnlabelledBodyKey::create(const char *section, const char *body_kind,
+						      const char *discriminator)
 {
-	struct unlabelled_body_key *self = SP_NEW(struct unlabelled_body_key);
+	UnlabelledBodyKey *self = SP_NEW(UnlabelledBodyKey);
 
 	self->base.type = PROVISION_IDENTITY_KEY_UNLABELLED_BODY;
 	self->base.section = sp_or(section, "");
@@ -609,12 +607,12 @@ struct unlabelled_body_key *unlabelled_body_key_new(const char *section, const c
  * @return The body key, or NULL when key is of another class.
  */
 
-const struct unlabelled_body_key *unlabelled_body_key_of(const struct provision_identity_key *key)
+const UnlabelledBodyKey *UnlabelledBodyKey::of(const ProvisionIdentityKey *key)
 {
 	if (!key || key->type != PROVISION_IDENTITY_KEY_UNLABELLED_BODY)
 		return NULL;
 
-	return (const struct unlabelled_body_key *)key;
+	return (const UnlabelledBodyKey *)key;
 }
 
 /**
@@ -627,10 +625,10 @@ const struct unlabelled_body_key *unlabelled_body_key_of(const struct provision_
  * @return The key.
  */
 
-struct table_cell_key *table_cell_key_new(const char *section, const char *table, int64_t row,
-					  const char *column)
+TableCellKey *TableCellKey::create(const char *section, const char *table, int64_t row,
+					    const char *column)
 {
-	struct table_cell_key *self = SP_NEW(struct table_cell_key);
+	TableCellKey *self = SP_NEW(TableCellKey);
 
 	self->base.type = PROVISION_IDENTITY_KEY_TABLE_CELL;
 	self->base.section = sp_or(section, "");
@@ -649,12 +647,12 @@ struct table_cell_key *table_cell_key_new(const char *section, const char *table
  * @return The cell key, or NULL when key is of another class.
  */
 
-const struct table_cell_key *table_cell_key_of(const struct provision_identity_key *key)
+const TableCellKey *TableCellKey::of(const ProvisionIdentityKey *key)
 {
 	if (!key || key->type != PROVISION_IDENTITY_KEY_TABLE_CELL)
 		return NULL;
 
-	return (const struct table_cell_key *)key;
+	return (const TableCellKey *)key;
 }
 
 /**
@@ -665,10 +663,9 @@ const struct table_cell_key *table_cell_key_of(const struct provision_identity_k
  * @return The key.
  */
 
-struct scope_preamble_key *scope_preamble_key_new(const char *section,
-						  const char *discriminator)
+ScopePreambleKey *ScopePreambleKey::create(const char *section, const char *discriminator)
 {
-	struct scope_preamble_key *self = SP_NEW(struct scope_preamble_key);
+	ScopePreambleKey *self = SP_NEW(ScopePreambleKey);
 
 	self->base.type = PROVISION_IDENTITY_KEY_SCOPE_PREAMBLE;
 	self->base.section = sp_or(section, "");
@@ -685,12 +682,12 @@ struct scope_preamble_key *scope_preamble_key_new(const char *section,
  * @return The preamble key, or NULL when key is of another class.
  */
 
-const struct scope_preamble_key *scope_preamble_key_of(const struct provision_identity_key *key)
+const ScopePreambleKey *ScopePreambleKey::of(const ProvisionIdentityKey *key)
 {
 	if (!key || key->type != PROVISION_IDENTITY_KEY_SCOPE_PREAMBLE)
 		return NULL;
 
-	return (const struct scope_preamble_key *)key;
+	return (const ScopePreambleKey *)key;
 }
 
 /**
@@ -735,17 +732,17 @@ static const char *text_of(const sp_val *d, const char *key, const char *dflt)
 
 const char *provision_identity_table_identity(const sp_val *caption)
 {
-	struct sp_match *match;
+	Match *match;
 	const char *text, *source;
 
 	if (!spv_is_dict(caption))
 		return "";
 
 	text = clean(text_of(caption, "text", ""));
-	match = sp_re_match_p(TABLE_LABEL, SP_RE_I, text);
+	match = Re::match_p(TABLE_LABEL, SP_RE_I, text);
 
 	if (match)
-		return sp_match_named(match, "label");
+		return Match::named(match, "label");
 
 	source = text_of(caption, "source_id", "");
 
@@ -764,9 +761,9 @@ const char *provision_identity_table_identity(const sp_val *caption)
  * @return The key.
  */
 
-struct provision_key *provision_key_new(const char *section, const char *kind, sp_val *ordinal)
+ProvisionKey *ProvisionKey::create(const char *section, const char *kind, sp_val *ordinal)
 {
-	struct provision_key *self = SP_NEW(struct provision_key);
+	ProvisionKey *self = SP_NEW(ProvisionKey);
 
 	self->base.type = PROVISION_IDENTITY_KEY_PROVISION;
 	self->base.section = sp_or(section, "");
@@ -783,27 +780,26 @@ struct provision_key *provision_key_new(const char *section, const char *kind, s
  * @return The provision key, or NULL when key is of another class.
  */
 
-const struct provision_key *provision_key_of(const struct provision_identity_key *key)
+const ProvisionKey *ProvisionKey::of(const ProvisionIdentityKey *key)
 {
 	if (!key || key->type != PROVISION_IDENTITY_KEY_PROVISION)
 		return NULL;
 
-	return (const struct provision_key *)key;
+	return (const ProvisionKey *)key;
 }
 
 /**
  * @brief Gives what a careless citation would write. Not an identity.
  *
- * @param self  Provision key.
  * @return "<section>-<ordinal>", or the section alone without ordinal.
  */
 
-char *provision_key_bare_label(const struct provision_key *self)
+char *ProvisionKey::bare_label() const
 {
-	if (spv_is_none(self->ordinal))
-		return sp_strdup(self->base.section);
+	if (spv_is_none(this->ordinal))
+		return sp_strdup(this->base.section);
 
-	return sp_fmt("%s-%s", self->base.section, ordinal_str(self->ordinal));
+	return sp_fmt("%s-%s", this->base.section, ordinal_str(this->ordinal));
 }
 
 /**
@@ -829,7 +825,7 @@ static const char *modality_of(const char *text)
 	const char *lowered = sp_lower(sp_or(text, ""));
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(spoken); i++) {
-		if (sp_re_search_p(spoken[i].pattern, 0, lowered))
+		if (Re::search_p(spoken[i].pattern, 0, lowered))
 			return spoken[i].name;
 	}
 
@@ -846,12 +842,12 @@ static const char *modality_of(const char *text)
  * @return The instance id.
  */
 
-struct provision_instance_id *provision_instance_id_new(const char *standard_id,
-							const char *revision,
-							const struct provision_identity_key *key,
-							const char *digest)
+ProvisionInstanceId *ProvisionInstanceId::create(const char *standard_id,
+							  const char *revision,
+							  const ProvisionIdentityKey *key,
+							  const char *digest)
 {
-	struct provision_instance_id *self = SP_NEW(struct provision_instance_id);
+	ProvisionInstanceId *self = SP_NEW(ProvisionInstanceId);
 
 	self->standard_id = sp_or(standard_id, "");
 	self->revision = sp_or(revision, "");
@@ -866,13 +862,12 @@ struct provision_instance_id *provision_instance_id_new(const char *standard_id,
  *
  * This is the identity string the ledger's instance map is keyed by.
  *
- * @param self  Instance id.
  * @return The text.
  */
 
-char *provision_instance_id_str(const struct provision_instance_id *self)
+char *ProvisionInstanceId::str() const
 {
-	return sp_fmt("%s@%s", provision_identity_key_str(self->key), self->digest);
+	return sp_fmt("%s@%s", ProvisionIdentityKey::str(this->key), this->digest);
 }
 
 /**
@@ -881,14 +876,13 @@ char *provision_instance_id_str(const struct provision_instance_id *self)
  * The document's real printed label, plus only as much locator as is needed
  * to tell two of them apart.
  *
- * @param self  Instance id.
  * @param page  Page to add as " (p. N)", or NULL for the label alone.
  * @return The citation.
  */
 
-char *provision_instance_id_render(const struct provision_instance_id *self, const sp_val *page)
+char *ProvisionInstanceId::render(const sp_val *page) const
 {
-	char *printed = provision_identity_key_str(self->key);
+	char *printed = ProvisionIdentityKey::str(this->key);
 
 	if (spv_is_none(page))
 		return printed;
@@ -904,37 +898,35 @@ char *provision_instance_id_render(const struct provision_instance_id *self, con
  * @return true when standard, revision, key and digest are equal.
  */
 
-bool provision_instance_id_eq(const struct provision_instance_id *a,
-			      const struct provision_instance_id *b)
+bool ProvisionInstanceId::eq(const ProvisionInstanceId *a,
+			     const ProvisionInstanceId *b)
 {
 	if (!a || !b)
 		return a == b;
 
 	return sp_streq(a->standard_id, b->standard_id) && sp_streq(a->revision, b->revision) &&
-	       provision_identity_key_eq(a->key, b->key) && sp_streq(a->digest, b->digest);
+	       ProvisionIdentityKey::eq(a->key, b->key) && sp_streq(a->digest, b->digest);
 }
 
 /**
  * @brief Orders two instance ids by standard, revision, key, then digest.
  *
- * @param a  Instance id.
  * @param b  Instance id.
  * @return Negative, zero or positive.
  */
 
-int provision_instance_id_cmp(const struct provision_instance_id *a,
-			      const struct provision_instance_id *b)
+int ProvisionInstanceId::cmp(const ProvisionInstanceId *b) const
 {
-	int order = str_cmp(a->standard_id, b->standard_id);
+	int order = str_cmp(this->standard_id, b->standard_id);
 
 	if (!order)
-		order = str_cmp(a->revision, b->revision);
+		order = str_cmp(this->revision, b->revision);
 
 	if (!order)
-		order = provision_identity_key_cmp(a->key, b->key);
+		order = this->key->cmp(b->key);
 
 	if (!order)
-		order = str_cmp(a->digest, b->digest);
+		order = str_cmp(this->digest, b->digest);
 
 	return order;
 }
@@ -953,15 +945,15 @@ int provision_instance_id_cmp(const struct provision_instance_id *a,
  * @return The instance id.
  */
 
-struct provision_instance_id *provision_identity_instance_id(
-	const struct provision_identity_key *key, const char *standard_id, const char *revision,
+ProvisionInstanceId *provision_identity_instance_id(
+	const ProvisionIdentityKey *key, const char *standard_id, const char *revision,
 	const char *source_id, const char *text)
 {
 	char *digest = sp_sha256_hex(sp_fmt("%s|%s|%s|%s|%s", sp_or(standard_id, ""),
-					    sp_or(revision, ""), provision_identity_key_str(key),
+					    sp_or(revision, ""), ProvisionIdentityKey::str(key),
 					    sp_or(source_id, ""), sp_or(text, "")));
 
-	return provision_instance_id_new(standard_id, revision, key, sp_slice(digest, 0, 12));
+	return ProvisionInstanceId::create(standard_id, revision, key, sp_slice(digest, 0, 12));
 }
 
 /**
@@ -973,9 +965,9 @@ struct provision_instance_id *provision_identity_instance_id(
  *         empty cell vector.
  */
 
-struct provision_record *provision_record_new(const struct provision_identity_key *key)
+ProvisionRecord *ProvisionRecord::create(const ProvisionIdentityKey *key)
 {
-	struct provision_record *self = SP_NEW(struct provision_record);
+	ProvisionRecord *self = SP_NEW(ProvisionRecord);
 
 	self->key = key;
 	self->source_id = "";
@@ -988,7 +980,7 @@ struct provision_record *provision_record_new(const struct provision_identity_ke
 	self->needs_review = false;
 	self->unit_text = "";
 	self->spans = spv_list();
-	self->cells = sp_vec_new();
+	self->cells = Vec::create();
 	self->structure_origin = "";
 	self->provision_role = "";
 	self->standard_id = "";
@@ -1000,16 +992,15 @@ struct provision_record *provision_record_new(const struct provision_identity_ke
 /**
  * @brief Gives the record's printed role.
  *
- * @param self  Record.
  * @return provision_role, or the role its key's kind stands for when unset.
  */
 
-const char *provision_record_role(const struct provision_record *self)
+const char *ProvisionRecord::role() const
 {
-	if (!sp_empty(self->provision_role))
-		return self->provision_role;
+	if (!sp_empty(this->provision_role))
+		return this->provision_role;
 
-	return normative_force_role_of(self->key ? self->key->kind : "");
+	return normative_force_role_of(this->key ? this->key->kind : "");
 }
 
 /**
@@ -1018,43 +1009,41 @@ const char *provision_record_role(const struct provision_record *self)
  * Its own words, capped by what its printed role is entitled to establish
  * under the taxonomy its standard declares.
  *
- * @param self  Record.
  * @return The assessment; NULL with a pending error when it fails.
  */
 
-struct force_assessment *provision_record_force(const struct provision_record *self)
+ForceAssessment *ProvisionRecord::force() const
 {
-	struct role_taxonomy *taxonomy = normative_force_taxonomy_for(self->standard_id,
-								      self->revision);
+	RoleTaxonomy *taxonomy = normative_force_taxonomy_for(this->standard_id,
+								      this->revision);
 
 	if (sp_err())
 		return NULL;
 
-	return normative_force_assess(self->text, provision_record_role(self), NULL, taxonomy);
+	return normative_force_assess(this->text, this->role(), NULL, taxonomy);
 }
 
 /**
  * @brief Lists every modal verb in the text, whoever it belongs to.
  *
- * @param self  Record.
  * @return The modal words in lower case, each once, in order of first occurrence;
  *         NULL with a pending error when the assessment fails.
  */
 
-struct sp_strv *provision_record_lexical_modalities(const struct provision_record *self)
+Strv *ProvisionRecord::lexical_modalities() const
 {
-	struct force_assessment *force = provision_record_force(self);
-	struct sp_strv *words = sp_strv_new();
+	ForceAssessment *force = this->force();
+	Strv *words = Strv::create();
 
 	if (!force)
 		return NULL;
 
 	for (size_t i = 0; i < force->lexical->len; i++) {
-		const struct modal *item = static_cast<const struct modal*>(force->lexical->items[i]);
+		const Modal *item = static_cast<const Modal*>(force->lexical->items[i]);
 		const char *word = sp_lower(item->word);
 
-		if (!sp_strv_contains(words, word))
-			sp_strv_push(words, word);
+		if (!words->contains(word))
+			words->push(word);
 	}
 
 	return words;
@@ -1063,13 +1052,12 @@ struct sp_strv *provision_record_lexical_modalities(const struct provision_recor
 /**
  * @brief Gives the ceiling: the strongest force this role could ever establish.
  *
- * @param self  Record.
  * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
  */
 
-int64_t provision_record_normative_authority(const struct provision_record *self)
+int64_t ProvisionRecord::normative_authority() const
 {
-	struct force_assessment *force = provision_record_force(self);
+	ForceAssessment *force = this->force();
 
 	return force ? force->authority : 0;
 }
@@ -1077,82 +1065,75 @@ int64_t provision_record_normative_authority(const struct provision_record *self
 /**
  * @brief Gives the ceiling and the words together: what grounds a claim.
  *
- * @param self  Record.
  * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
  */
 
-int64_t provision_record_effective_force(const struct provision_record *self)
+int64_t ProvisionRecord::effective_force() const
 {
-	struct force_assessment *force = provision_record_force(self);
+	ForceAssessment *force = this->force();
 
-	return force ? force_assessment_effective(force) : 0;
+	return force ? force->effective() : 0;
 }
 
 /**
  * @brief Gives what the document prints. May not be unique.
  *
- * @param self  Record.
  * @return The record's key.
  */
 
-const struct provision_identity_key *provision_record_citation_key(
-	const struct provision_record *self)
+const ProvisionIdentityKey *ProvisionRecord::citation_key() const
 {
-	return self->key;
+	return this->key;
 }
 
 /**
  * @brief Gives what identifies this declaration.
  *
- * @param self  Record.
  * @return The instance id derived from the key, the standard, the revision,
  *         the source id and the text.
  */
 
-struct provision_instance_id *provision_record_instance_id(const struct provision_record *self)
+ProvisionInstanceId *ProvisionRecord::instance_id() const
 {
-	return provision_identity_instance_id(self->key, self->standard_id, self->revision,
-					      self->source_id, self->text);
+	return provision_identity_instance_id(this->key, this->standard_id, this->revision,
+					      this->source_id, this->text);
 }
 
 /**
  * @brief Gives the printed label, with a locator only when one is needed.
  *
- * @param self          Record.
  * @param disambiguate  Add the page, for a label the document reuses.
  * @return The citation.
  */
 
-char *provision_record_rendered_citation(const struct provision_record *self, bool disambiguate)
+char *ProvisionRecord::rendered_citation(bool disambiguate) const
 {
 	if (disambiguate)
-		return provision_instance_id_render(provision_record_instance_id(self), self->page);
+		return this->instance_id()->render(this->page);
 
-	return provision_identity_key_str(self->key);
+	return ProvisionIdentityKey::str(this->key);
 }
 
 /**
  * @brief Hashes the provision's own text.
  *
- * @param self  Record.
  * @return SHA-256 of the text, 64 hex digits.
  */
 
-char *provision_record_text_sha256(const struct provision_record *self)
+char *ProvisionRecord::text_sha256() const
 {
-	return sp_sha256_hex(sp_or(self->text, ""));
+	return sp_sha256_hex(sp_or(this->text, ""));
 }
 
 /**
  * @brief Hashes the text of the unit that carries the provision.
  *
- * @param self  Record.
  * @return SHA-256 of the unit text, 64 hex digits.
  */
 
-char *provision_record_unit_text_sha256(const struct provision_record *self)
+char *ProvisionRecord::unit_text_sha256() const
 {
-	return sp_sha256_hex(sp_or(self->unit_text, ""));
+	return sp_sha256_hex(sp_or(this->unit_text, ""));
 }
 
 /**
@@ -1252,10 +1233,10 @@ static const char *unit_text_of(const sp_val *unit)
  * @return The record.
  */
 
-static struct provision_record *record_from(const struct provision_identity_key *key,
-					    const struct provision_record *common)
+static ProvisionRecord *record_from(const ProvisionIdentityKey *key,
+					    const ProvisionRecord *common)
 {
-	struct provision_record *record = provision_record_new(key);
+	ProvisionRecord *record = ProvisionRecord::create(key);
 
 	record->source_id = common->source_id;
 	record->page = common->page;
@@ -1283,12 +1264,12 @@ static struct provision_record *record_from(const struct provision_identity_key 
  * @return Vector holding the row record, or NULL when the grid gives none.
  */
 
-static struct sp_vec *native_row(const sp_val *unit, const char *section,
-				 const struct provision_record *common)
+static Vec *native_row(const sp_val *unit, const char *section,
+				 const ProvisionRecord *common)
 {
 	const sp_val *structure = spv_get(unit, "table_structure");
-	struct provision_record *record;
-	struct sp_vec *found;
+	ProvisionRecord *record;
+	Vec *found;
 	const char *key, *owner, *text;
 	int64_t row_number;
 	sp_val *cell;
@@ -1308,7 +1289,7 @@ static struct sp_vec *native_row(const sp_val *unit, const char *section,
 		return NULL;
 
 	text = clean(unit_text_of(unit));
-	record = record_from(&table_row_key_new(section, owner, row_number)->base, common);
+	record = record_from(&TableRowKey::create(section, owner, row_number)->base, common);
 	record->text = text;
 	record->modality = modality_of(text);
 	record->structure_origin = PROVISION_IDENTITY_NATIVE;
@@ -1321,15 +1302,15 @@ static struct sp_vec *native_row(const sp_val *unit, const char *section,
 			continue;
 
 		item = SP_NEW(struct provision_record_cell);
-		item->key = table_cell_key_new(section, owner, row_number,
+		item->key = TableCellKey::create(section, owner, row_number,
 					       column_name(structure, cell));
 		item->text = clean(text_of(cell, "text", ""));
 		item->span_ids = span_ids_of(cell);
-		sp_vec_push(record->cells, item);
+		record->cells->push(item);
 	}
 
-	found = sp_vec_new();
-	sp_vec_push(found, record);
+	found = Vec::create();
+	found->push(record);
 
 	return found;
 }
@@ -1346,16 +1327,16 @@ static struct sp_vec *native_row(const sp_val *unit, const char *section,
  * @return The row record.
  */
 
-static struct provision_record *legacy_row(const sp_val *unit, const char *text,
+static ProvisionRecord *legacy_row(const sp_val *unit, const char *text,
 					   const char *section, const char *table, int64_t row,
-					   const struct provision_record *common)
+					   const ProvisionRecord *common)
 {
 	const char *owner = !sp_empty(table) ? table : sp_cat("unit:", common->source_id, NULL);
 	const sp_val *header = spv_get(unit, "table_header");
-	struct provision_record *record;
+	ProvisionRecord *record;
 	sp_val *item;
 
-	record = record_from(&table_row_key_new(section, owner, row)->base, common);
+	record = record_from(&TableRowKey::create(section, owner, row)->base, common);
 	record->text = clean(text);
 	record->modality = modality_of(text);
 	record->structure_origin = PROVISION_IDENTITY_RECONSTRUCTED;
@@ -1376,10 +1357,10 @@ static struct provision_record *legacy_row(const sp_val *unit, const char *text,
 				name = sp_fmt("col%lld", (long long)at);
 		}
 
-		cell->key = table_cell_key_new(section, owner, row, sp_empty(name) ? "col?" : name);
+		cell->key = TableCellKey::create(section, owner, row, sp_empty(name) ? "col?" : name);
 		cell->text = clean(text_of(item, "text", ""));
 		cell->span_ids = span_ids_of(item);
-		sp_vec_push(record->cells, cell);
+		record->cells->push(cell);
 	}
 
 	return record;
@@ -1402,15 +1383,15 @@ static struct provision_record *legacy_row(const sp_val *unit, const char *text,
  *               "standard_id", "revision", "table_structure", "table_header",
  *               "cells"); anything else gives no record.
  * @param table  Identity of the table a legacy row belongs to, or NULL.
- * @return Vector of struct provision_record *, possibly empty.
+ * @return Vector of ProvisionRecord *, possibly empty.
  */
 
-struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const char *table)
+Vec *provision_identity_records_from_unit(const sp_val *unit, const char *table)
 {
-	struct sp_vec *found = sp_vec_new();
-	struct sp_vec *labels, *statuses;
-	struct provision_record *common;
-	struct sp_set *claimed;
+	Vec *found = Vec::create();
+	Vec *labels, *statuses;
+	ProvisionRecord *common;
+	Set *claimed;
 	const sp_val *structure;
 	const char *text, *section, *head;
 	int64_t row;
@@ -1421,7 +1402,7 @@ struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const ch
 	text = unit_text_of(unit);
 	section = text_of(unit, "section", "");
 
-	common = provision_record_new(NULL);
+	common = ProvisionRecord::create(NULL);
 	common->source_id = text_of(unit, "source_id", "");
 	common->page = spv_get(unit, "page");
 	common->unit_modality = text_of(unit, "modality", "NONE");
@@ -1441,7 +1422,7 @@ struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const ch
 	structure = spv_get(unit, "table_structure");
 
 	if (spv_truthy(structure)) {
-		struct sp_vec *native = native_row(unit, section, common);
+		Vec *native = native_row(unit, section, common);
 
 		if (native)
 			return native;
@@ -1452,24 +1433,24 @@ struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const ch
 
 	if (!spv_truthy(structure) && !sp_empty(section) &&
 	    provision_identity_table_row_match(clean(text), &row, NULL)) {
-		sp_vec_push(found, legacy_row(unit, text, section, table, row, common));
+		found->push(legacy_row(unit, text, section, table, row, common));
 
 		return found;
 	}
 
 	labels = provision_identity_labels_in(text);
-	statuses = sp_vec_new();
-	claimed = sp_set_new();
+	statuses = Vec::create();
+	claimed = Set::create();
 
 	for (size_t i = 0; i < labels->len; i++)
-		sp_vec_push(statuses, (void *)provision_identity_classify_label(text,
+		statuses->push((void *)provision_identity_classify_label(text,
 										static_cast<const struct provision_identity_label*>(labels->items[i])));
 
 	for (size_t i = 0; i < labels->len; i++) {
 		const struct provision_identity_label *label = static_cast<const struct provision_identity_label*>(labels->items[i]);
 		const char *status = static_cast<const char*>(statuses->items[i]);
-		struct provision_record *record;
-		struct provision_key *key;
+		ProvisionRecord *record;
+		ProvisionKey *key;
 		size_t end = strlen(text);
 		const char *id;
 
@@ -1489,21 +1470,21 @@ struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const ch
 			}
 		}
 
-		key = provision_key_new(label->section, label->kind, spv_int(label->ordinal));
-		id = provision_identity_key_id(&key->base);
+		key = ProvisionKey::create(label->section, label->kind, spv_int(label->ordinal));
+		id = ProvisionIdentityKey::id(&key->base);
 
 		/* A second occurrence in one unit is a mention, not a second provision. */
 
-		if (sp_set_has(claimed, id))
+		if (Set::has(claimed, id))
 			continue;
 
-		sp_set_add(claimed, id);
+		Set::add(claimed, id);
 		record = record_from(&key->base, common);
 		record->text = clean(sp_strndup(text + label->start, end - label->start));
 		record->modality = modality_of(record->text);
 		record->declaration_status = status;
 		record->provision_role = normative_force_role_of(key->base.kind);
-		sp_vec_push(found, record);
+		found->push(record);
 	}
 
 	/*
@@ -1520,7 +1501,7 @@ struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const ch
 	if (!sp_empty(head) && !sp_empty(section)) {
 		const char *kind = NULL;
 
-		if (labels->len || sp_re_match_p(SCOPE_LEAD, SP_RE_I, head)) {
+		if (labels->len || Re::match_p(SCOPE_LEAD, SP_RE_I, head)) {
 			kind = PROVISION_IDENTITY_SCOPE_PREAMBLE;
 		} else {
 			const char *type = sp_upper(common->content_type);
@@ -1532,13 +1513,13 @@ struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const ch
 		}
 
 		if (kind) {
-			const struct provision_identity_key *key;
-			struct provision_record *record;
+			const ProvisionIdentityKey *key;
+			ProvisionRecord *record;
 
 			if (sp_streq(kind, PROVISION_IDENTITY_SCOPE_PREAMBLE))
-				key = &scope_preamble_key_new(section, common->source_id)->base;
+				key = &ScopePreambleKey::create(section, common->source_id)->base;
 			else
-				key = &unlabelled_body_key_new(section, kind, common->source_id)->base;
+				key = &UnlabelledBodyKey::create(section, kind, common->source_id)->base;
 
 			/* The document printed no role here, whatever the words say. */
 
@@ -1546,7 +1527,7 @@ struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const ch
 			record->text = head;
 			record->modality = modality_of(head);
 			record->provision_role = NORMATIVE_FORCE_UNLABELLED;
-			sp_vec_push(found, record);
+			found->push(record);
 		}
 	}
 
@@ -1560,11 +1541,11 @@ struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const ch
  * rows all carry their own grid does no reconstruction at all.
  *
  * @param units  List of unit dicts.
- * @return Vector of struct table * (evidence/evidence_graph.h), empty when no
+ * @return Vector of Table * (evidence/evidence_graph.h), empty when no
  *         unit needs it; NULL with a pending error on failure.
  */
 
-struct sp_vec *provision_identity_reconstructed_tables(const sp_val *units)
+Vec *provision_identity_reconstructed_tables(const sp_val *units)
 {
 	sp_val *legacy = spv_list();
 	sp_val *unit;
@@ -1574,7 +1555,7 @@ struct sp_vec *provision_identity_reconstructed_tables(const sp_val *units)
 			spv_append(legacy, unit);
 	}
 
-	return spv_len(legacy) ? evidence_graph_tables_in(legacy) : sp_vec_new();
+	return spv_len(legacy) ? evidence_graph_tables_in(legacy) : Vec::create();
 }
 
 /**
@@ -1585,18 +1566,18 @@ struct sp_vec *provision_identity_reconstructed_tables(const sp_val *units)
  * names its own table ("table") overrides that.
  *
  * @param units   List of unit dicts; other items are skipped.
- * @param tables  Vector of struct table * (evidence/evidence_graph.h) that
+ * @param tables  Vector of Table * (evidence/evidence_graph.h) that
  *                knows which rows belong together; NULL runs the legacy
  *                reconstruction over the units that need it.
- * @return Vector of struct provision_record *, in unit order; NULL with a
+ * @return Vector of ProvisionRecord *, in unit order; NULL with a
  *         pending error on failure.
  */
 
-struct sp_vec *provision_identity_records_for_units(const sp_val *units,
-						    const struct sp_vec *tables)
+Vec *provision_identity_records_for_units(const sp_val *units,
+						    const Vec *tables)
 {
-	struct sp_map *owner = sp_map_new();
-	struct sp_vec *found = sp_vec_new();
+	Map *owner = Map::create();
+	Vec *found = Vec::create();
 	sp_val *unit, *row;
 
 	if (!tables) {
@@ -1607,34 +1588,34 @@ struct sp_vec *provision_identity_records_for_units(const sp_val *units,
 	}
 
 	for (size_t i = 0; i < tables->len; i++) {
-		const struct table *table = static_cast<const struct table*>(tables->items[i]);
+		const Table *table = static_cast<const Table*>(tables->items[i]);
 		const char *identity = provision_identity_table_identity(table->caption);
 
 		SPV_LIST_FOREACH(table->rows, row)
-			sp_map_set(owner, text_of(row, "source_id", ""), (void *)identity);
+			owner->set(text_of(row, "source_id", ""), (void *)identity);
 	}
 
 	/* A unit that names its own table is told, not guessed at. */
 
 	SPV_LIST_FOREACH(units, unit) {
 		if (spv_is_dict(unit) && spv_truthy(spv_get(unit, "table")))
-			sp_map_set(owner, text_of(unit, "source_id", ""),
+			owner->set(text_of(unit, "source_id", ""),
 				   spv_to_str(spv_get(unit, "table")));
 	}
 
 	SPV_LIST_FOREACH(units, unit) {
-		struct sp_vec *records;
+		Vec *records;
 
 		if (!spv_is_dict(unit))
 			continue;
 
 		records = provision_identity_records_from_unit(
-			unit, static_cast<const char*>(sp_map_get(owner, text_of(unit, "source_id", ""))));
+			unit, static_cast<const char*>(owner->get(text_of(unit, "source_id", ""))));
 
 		if (!records)
 			return NULL;
 
-		sp_vec_extend(found, records);
+		found->extend(records);
 	}
 
 	return found;
@@ -1645,9 +1626,9 @@ struct sp_vec *provision_identity_records_for_units(const sp_val *units,
  */
 
 struct split_group {
-	const struct provision_identity_key *key; /**< key of the first record */
+	const ProvisionIdentityKey *key; /**< key of the first record */
 	bool unlabelled;      /**< grouped by section and body kind, not by key */
-	struct sp_vec *records; /**< struct provision_record *, in input order */
+	Vec *records; /**< ProvisionRecord *, in input order */
 };
 
 /**
@@ -1657,7 +1638,7 @@ struct split_group {
  * @return Its page number.
  */
 
-static int64_t page_of(const struct provision_record *record)
+static int64_t page_of(const ProvisionRecord *record)
 {
 	return spv_truthy(record->page) ? spv_as_int(record->page, 0) : 0;
 }
@@ -1673,7 +1654,7 @@ static int64_t page_of(const struct provision_record *record)
 
 static int page_cmp(const void *a, const void *b, void *ctx)
 {
-	return int_cmp(page_of(static_cast<const struct provision_record*>(a)), page_of(static_cast<const struct provision_record*>(b)));
+	return int_cmp(page_of(static_cast<const ProvisionRecord*>(a)), page_of(static_cast<const ProvisionRecord*>(b)));
 }
 
 /**
@@ -1687,7 +1668,7 @@ static int page_cmp(const void *a, const void *b, void *ctx)
 
 static int printed_cmp(const void *a, const void *b, void *ctx)
 {
-	return str_cmp(provision_identity_key_str(static_cast<const struct provision_identity_key*>(a)), provision_identity_key_str(static_cast<const struct provision_identity_key*>(b)));
+	return str_cmp(ProvisionIdentityKey::str(static_cast<const ProvisionIdentityKey*>(a)), ProvisionIdentityKey::str(static_cast<const ProvisionIdentityKey*>(b)));
 }
 
 /**
@@ -1699,24 +1680,24 @@ static int printed_cmp(const void *a, const void *b, void *ctx)
  * adjacent pages, the first one stopping mid-clause and the second not
  * declaring the label again. Anything else stays as it is.
  *
- * @param records  Vector of struct provision_record *.
+ * @param records  Vector of ProvisionRecord *.
  * @param joined   Receives the keys of the joined records (const struct
  *                 provision_identity_key *), sorted by printed form; may be NULL.
- * @return Vector of struct provision_record *: the records, each joined pair
+ * @return Vector of ProvisionRecord *: the records, each joined pair
  *         replaced by one record.
  */
 
-struct sp_vec *provision_identity_reconstruct_page_splits(const struct sp_vec *records,
-							  struct sp_vec **joined)
+Vec *provision_identity_reconstruct_page_splits(const Vec *records,
+							  Vec **joined)
 {
-	struct sp_map *grouped = sp_map_new();
-	struct sp_map *joined_keys = sp_map_new();
-	struct sp_vec *found = sp_vec_new();
-	struct sp_vec *sorted_keys;
+	Map *grouped = Map::create();
+	Map *joined_keys = Map::create();
+	Vec *found = Vec::create();
+	Vec *sorted_keys;
 
 	for (size_t i = 0; i < records->len; i++) {
-		struct provision_record *record = static_cast<struct provision_record*>(records->items[i]);
-		const struct unlabelled_body_key *body = unlabelled_body_key_of(record->key);
+		ProvisionRecord *record = static_cast<ProvisionRecord*>(records->items[i]);
+		const UnlabelledBodyKey *body = UnlabelledBodyKey::of(record->key);
 		struct split_group *group;
 		const char *id;
 
@@ -1730,40 +1711,40 @@ struct sp_vec *provision_identity_reconstruct_page_splits(const struct sp_vec *r
 						       spv_str(body->base.section),
 						       spv_str(body->body_kind)));
 		else
-			id = provision_identity_key_id(record->key);
+			id = ProvisionIdentityKey::id(record->key);
 
-		group = static_cast<struct split_group*>(sp_map_get(grouped, id));
+		group = static_cast<struct split_group*>(grouped->get(id));
 
 		if (!group) {
 			group = SP_NEW(struct split_group);
 			group->key = record->key;
 			group->unlabelled = body != NULL;
-			group->records = sp_vec_new();
-			sp_map_set(grouped, id, group);
+			group->records = Vec::create();
+			grouped->set(id, group);
 		}
 
-		sp_vec_push(group->records, record);
+		group->records->push(record);
 	}
 
 	for (size_t at = 0; at < (grouped)->len; at++) {
 		void *value = (grouped)->entries[at].value;
 		struct split_group *group = static_cast<struct split_group*>(value);
-		const struct provision_record *first, *second;
-		struct provision_record *merged;
-		struct sp_vec *pair;
+		const ProvisionRecord *first, *second;
+		ProvisionRecord *merged;
+		Vec *pair;
 		bool declares_again = false;
 		int64_t gap;
 
 		if (group->records->len != 2 ||
-		    !(group->unlabelled || provision_key_of(group->key))) {
-			sp_vec_extend(found, group->records);
+		    !(group->unlabelled || ProvisionKey::of(group->key))) {
+			found->extend(group->records);
 			continue;
 		}
 
-		pair = sp_vec_copy(group->records);
-		sp_vec_sort(pair, page_cmp, NULL);
-		first = static_cast<const struct provision_record*>(pair->items[0]);
-		second = static_cast<const struct provision_record*>(pair->items[1]);
+		pair = group->records->copy();
+		pair->sort(page_cmp, NULL);
+		first = static_cast<const ProvisionRecord*>(pair->items[0]);
+		second = static_cast<const ProvisionRecord*>(pair->items[1]);
 		gap = page_of(second) - page_of(first);
 
 		if (!group->unlabelled)
@@ -1771,9 +1752,9 @@ struct sp_vec *provision_identity_reconstruct_page_splits(const struct sp_vec *r
 						       sp_fmt("%s %s-", group->key->kind,
 							      group->key->section));
 
-		if ((gap == 1 || gap == -1) && sp_re_search_p(INCOMPLETE, 0, first->text) &&
+		if ((gap == 1 || gap == -1) && Re::search_p(INCOMPLETE, 0, first->text) &&
 		    !declares_again) {
-			merged = provision_record_new(first->key);
+			merged = ProvisionRecord::create(first->key);
 			merged->source_id = first->source_id;
 			merged->page = first->page;
 			merged->text = sp_cat(first->text, " ", second->text, NULL);
@@ -1787,17 +1768,17 @@ struct sp_vec *provision_identity_reconstruct_page_splits(const struct sp_vec *r
 			merged->standard_id = first->standard_id;
 			merged->revision = first->revision;
 			merged->declaration_status = first->declaration_status;
-			sp_vec_push(found, merged);
-			sp_map_set(joined_keys, provision_identity_key_id(first->key),
+			found->push(merged);
+			joined_keys->set(ProvisionIdentityKey::id(first->key),
 				   (void *)first->key);
 		} else {
-			sp_vec_extend(found, group->records);
+			found->extend(group->records);
 		}
 	}
 
 	if (joined) {
-		sorted_keys = sp_map_values(joined_keys);
-		sp_vec_sort(sorted_keys, printed_cmp, NULL);
+		sorted_keys = Map::values(joined_keys);
+		sorted_keys->sort(printed_cmp, NULL);
 		*joined = sorted_keys;
 	}
 
@@ -1816,9 +1797,9 @@ struct sp_vec *provision_identity_reconstruct_page_splits(const struct sp_vec *r
 static int candidate_cmp(const void *a, const void *b, void *ctx)
 {
 	if (ctx)
-		return provision_instance_id_cmp(static_cast<const struct provision_instance_id*>(a), static_cast<const struct provision_instance_id*>(b));
+		return (static_cast<const ProvisionInstanceId*>(a))->cmp(static_cast<const ProvisionInstanceId*>(b));
 
-	return provision_identity_key_cmp(static_cast<const struct provision_identity_key*>(a), static_cast<const struct provision_identity_key*>(b));
+	return (static_cast<const ProvisionIdentityKey*>(a))->cmp(static_cast<const ProvisionIdentityKey*>(b));
 }
 
 /**
@@ -1830,27 +1811,27 @@ static int candidate_cmp(const void *a, const void *b, void *ctx)
  * @return NULL, with AmbiguousReference pending.
  */
 
-static void *raise_ambiguous(const char *reference, struct sp_vec *candidates, bool instances)
+static void *raise_ambiguous(const char *reference, Vec *candidates, bool instances)
 {
 	struct ambiguous_reference *problem = SP_NEW(struct ambiguous_reference);
-	struct sp_vec *sorted = sp_vec_copy(candidates);
-	struct sp_strv *listed = sp_strv_new();
+	Vec *sorted = candidates->copy();
+	Strv *listed = Strv::create();
 
 	problem->reference = reference;
 	problem->candidates = candidates;
 	problem->instances = instances;
-	problem->names = sp_strv_new();
+	problem->names = Strv::create();
 
 	for (size_t i = 0; i < candidates->len; i++)
-		sp_strv_push(problem->names,
-			     instances ? provision_instance_id_str(static_cast<const struct provision_instance_id*>(candidates->items[i]))
-				       : provision_identity_key_str(static_cast<const struct provision_identity_key*>(candidates->items[i])));
+		problem->names->push(
+			     instances ? (static_cast<const ProvisionInstanceId*>(candidates->items[i]))->str()
+				       : ProvisionIdentityKey::str(static_cast<const ProvisionIdentityKey*>(candidates->items[i])));
 
-	sp_vec_sort(sorted, candidate_cmp, instances ? (void *)1 : NULL);
+	sorted->sort(candidate_cmp, instances ? (void *)1 : NULL);
 
 	for (size_t i = 0; i < sorted->len; i++)
-		sp_strv_push(listed, instances ? provision_instance_id_str(static_cast<const struct provision_instance_id*>(sorted->items[i]))
-					       : provision_identity_key_str(static_cast<const struct provision_identity_key*>(sorted->items[i])));
+		listed->push(instances ? (static_cast<const ProvisionInstanceId*>(sorted->items[i]))->str()
+					       : ProvisionIdentityKey::str(static_cast<const ProvisionIdentityKey*>(sorted->items[i])));
 
 	problem->message = sp_fmt("%s names %zu provisions: %s", reference, candidates->len,
 				  sp_join(", ", listed));
@@ -1865,14 +1846,14 @@ static void *raise_ambiguous(const char *reference, struct sp_vec *candidates, b
  * @return The ledger.
  */
 
-struct provision_ledger *provision_ledger_new(void)
+ProvisionLedger *ProvisionLedger::create()
 {
-	struct provision_ledger *self = SP_NEW(struct provision_ledger);
+	ProvisionLedger *self = SP_NEW(ProvisionLedger);
 
-	self->instances = sp_map_new();
-	self->by_key = sp_map_new();
-	self->by_slot = sp_map_new();
-	self->duplicated = sp_set_new();
+	self->instances = Map::create();
+	self->by_key = Map::create();
+	self->by_slot = Map::create();
+	self->duplicated = Set::create();
 
 	return self;
 }
@@ -1883,23 +1864,22 @@ struct provision_ledger *provision_ledger_new(void)
  * Deliberately lossy and narrow: a reused label has no single record, and a
  * caller that wants one must ask for instances.
  *
- * @param self  Ledger.
- * @return Map from the printed form of a key, provision_identity_key_str(), to
- *         its struct provision_record *, in arrival order of the keys.
+ * @return Map from the printed form of a key, ProvisionIdentityKey::str(), to
+ *         its ProvisionRecord *, in arrival order of the keys.
  */
 
-struct sp_map *provision_ledger_records(const struct provision_ledger *self)
+Map *ProvisionLedger::records() const
 {
-	struct sp_map *found = sp_map_new();
+	Map *found = Map::create();
 
-	for (size_t at = 0; at < (self->by_key)->len; at++) {
-		void *value = (self->by_key)->entries[at].value;
+	for (size_t at = 0; at < (this->by_key)->len; at++) {
+		void *value = (this->by_key)->entries[at].value;
 		const struct provision_ledger_citation *citation = static_cast<const struct provision_ledger_citation*>(value);
 
 		if (citation->ids->len == 1)
-			sp_map_set(found, provision_identity_key_str(citation->key),
-				   sp_map_get(self->instances,
-					      provision_instance_id_str(static_cast<const struct provision_instance_id*>(citation->ids->items[0]))));
+			found->set(ProvisionIdentityKey::str(citation->key),
+				   this->instances->get(
+					      (static_cast<const ProvisionInstanceId*>(citation->ids->items[0]))->str()));
 	}
 
 	return found;
@@ -1914,61 +1894,61 @@ struct sp_map *provision_ledger_records(const struct provision_ledger *self)
  * longest text wins because a snippet is a prefix of the truth.
  *
  * @param self     Ledger.
- * @param records  Vector of struct provision_record *.
+ * @param records  Vector of ProvisionRecord *.
  */
 
-static void ledger_add(struct provision_ledger *self, const struct sp_vec *records)
+static void ledger_add(ProvisionLedger *self, const Vec *records)
 {
 	for (size_t i = 0; i < records->len; i++) {
-		struct provision_record *record = static_cast<struct provision_record*>(records->items[i]);
-		const char *key_id = provision_identity_key_id(record->key);
+		ProvisionRecord *record = static_cast<ProvisionRecord*>(records->items[i]);
+		const char *key_id = ProvisionIdentityKey::id(record->key);
 		const char *slot = sp_json_dumps(spv_list_of(2, spv_str(key_id),
 							     spv_str(record->source_id)));
-		const struct provision_record *seen = static_cast<const struct provision_record*>(sp_map_get(self->by_slot, slot));
+		const ProvisionRecord *seen = static_cast<const ProvisionRecord*>(self->by_slot->get(slot));
 		struct provision_ledger_citation *arrived;
-		struct provision_instance_id *identity;
+		ProvisionInstanceId *identity;
 
 		if (seen) {
-			struct provision_instance_id *old = provision_record_instance_id(seen);
+			ProvisionInstanceId *old = seen->instance_id();
 
 			if (sp_cplen(record->text) <= sp_cplen(seen->text))
 				continue;
 
 			/* A fuller reading replaces the snippet, identity and all. */
 
-			sp_map_pop(self->instances, provision_instance_id_str(old));
-			arrived = static_cast<struct provision_ledger_citation*>(sp_map_get(self->by_key, key_id));
+			Map::pop(self->instances, old->str());
+			arrived = static_cast<struct provision_ledger_citation*>(self->by_key->get(key_id));
 
 			for (size_t j = 0; arrived && j < arrived->ids->len; j++) {
-				if (provision_instance_id_eq(static_cast<const struct provision_instance_id*>(arrived->ids->items[j]), old)) {
-					sp_vec_pop(arrived->ids, (int64_t)j);
+				if (ProvisionInstanceId::eq(static_cast<const ProvisionInstanceId*>(arrived->ids->items[j]), old)) {
+					arrived->ids->pop((int64_t)j);
 					break;
 				}
 			}
 		}
 
-		identity = provision_record_instance_id(record);
+		identity = record->instance_id();
 
-		if (sp_map_has(self->instances, provision_instance_id_str(identity)))
+		if (self->instances->has(identity->str()))
 			continue;
 
-		sp_map_set(self->by_slot, slot, record);
-		sp_map_set(self->instances, provision_instance_id_str(identity), record);
-		arrived = static_cast<struct provision_ledger_citation*>(sp_map_get(self->by_key, key_id));
+		self->by_slot->set(slot, record);
+		self->instances->set(identity->str(), record);
+		arrived = static_cast<struct provision_ledger_citation*>(self->by_key->get(key_id));
 
 		if (!arrived) {
 			arrived = SP_NEW(struct provision_ledger_citation);
 			arrived->key = record->key;
-			arrived->ids = sp_vec_new();
-			sp_map_set(self->by_key, key_id, arrived);
+			arrived->ids = Vec::create();
+			self->by_key->set(key_id, arrived);
 		}
 
-		sp_vec_push(arrived->ids, identity);
+		arrived->ids->push(identity);
 
 		if (arrived->ids->len > 1)
-			sp_set_add(self->duplicated, key_id);
-		else if (sp_set_has(self->duplicated, key_id) && arrived->ids->len == 1)
-			sp_set_del(self->duplicated, key_id);
+			Set::add(self->duplicated, key_id);
+		else if (Set::has(self->duplicated, key_id) && arrived->ids->len == 1)
+			Set::del(self->duplicated, key_id);
 	}
 }
 
@@ -1980,16 +1960,14 @@ static void ledger_add(struct provision_ledger *self, const struct sp_vec *recor
  * payload itself. The same declaration seen again in the same unit is kept
  * once, the longest text winning: a snippet is a prefix of the truth.
  *
- * @param self     Ledger.
  * @param payload  Tool result.
  * @return self; NULL with a pending error on failure.
  */
 
-struct provision_ledger *provision_ledger_observe(struct provision_ledger *self,
-						  const sp_val *payload)
+ProvisionLedger *ProvisionLedger::observe(const sp_val *payload)
 {
 	sp_val *units = spv_list();
-	struct sp_vec *records;
+	Vec *records;
 
 	collect_units(payload, units);
 	records = provision_identity_records_for_units(units, NULL);
@@ -1997,34 +1975,32 @@ struct provision_ledger *provision_ledger_observe(struct provision_ledger *self,
 	if (!records)
 		return NULL;
 
-	ledger_add(self, records);
+	ledger_add(this, records);
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Lists every declaration carrying a printed label.
  *
- * @param self  Ledger.
  * @param key   Printed key.
- * @return Vector of struct provision_record *, in arrival order; empty when
+ * @return Vector of ProvisionRecord *, in arrival order; empty when
  *         the label was not retrieved.
  */
 
-struct sp_vec *provision_ledger_instances_for(const struct provision_ledger *self,
-					      const struct provision_identity_key *key)
+Vec *ProvisionLedger::instances_for(const ProvisionIdentityKey *key) const
 {
 	const struct provision_ledger_citation *citation;
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 
 	if (!key)
 		return found;
 
-	citation = static_cast<const struct provision_ledger_citation*>(sp_map_get(self->by_key, provision_identity_key_id(key)));
+	citation = static_cast<const struct provision_ledger_citation*>(this->by_key->get(ProvisionIdentityKey::id(key)));
 
 	for (size_t i = 0; citation && i < citation->ids->len; i++)
-		sp_vec_push(found, sp_map_get(self->instances,
-					      provision_instance_id_str(static_cast<const struct provision_instance_id*>(citation->ids->items[i]))));
+		found->push(this->instances->get(
+					      (static_cast<const ProvisionInstanceId*>(citation->ids->items[i]))->str()));
 
 	return found;
 }
@@ -2032,30 +2008,26 @@ struct sp_vec *provision_ledger_instances_for(const struct provision_ledger *sel
 /**
  * @brief Tells whether a declaration is in the ledger.
  *
- * @param self      Ledger.
  * @param identity  Instance id.
  * @return true when it is.
  */
 
-bool provision_ledger_contains_instance(const struct provision_ledger *self,
-					const struct provision_instance_id *identity)
+bool ProvisionLedger::contains_instance(const ProvisionInstanceId *identity) const
 {
-	return sp_map_has(self->instances, provision_instance_id_str(identity));
+	return this->instances->has(identity->str());
 }
 
 /**
  * @brief Tells whether this declaration was retrieved and is a proven declaration.
  *
- * @param self      Ledger.
  * @param identity  Instance id.
  * @return true when it is present with status DECLARATION.
  */
 
-bool provision_ledger_covers_instance(const struct provision_ledger *self,
-				      const struct provision_instance_id *identity)
+bool ProvisionLedger::covers_instance(const ProvisionInstanceId *identity) const
 {
-	const struct provision_record *record =
-		static_cast<const struct provision_record*>(sp_map_get(self->instances, provision_instance_id_str(identity)));
+	const ProvisionRecord *record =
+		static_cast<const ProvisionRecord*>(this->instances->get(identity->str()));
 
 	return record && sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION);
 }
@@ -2066,18 +2038,16 @@ bool provision_ledger_covers_instance(const struct provision_ledger *self,
  * Weaker than it looks when the label is reused: it says something with that
  * label was read, never which one.
  *
- * @param self  Ledger.
  * @param key   Printed key.
  * @return true when one is present.
  */
 
-bool provision_ledger_covers_citation(const struct provision_ledger *self,
-				      const struct provision_identity_key *key)
+bool ProvisionLedger::covers_citation(const ProvisionIdentityKey *key) const
 {
-	struct sp_vec *found = provision_ledger_instances_for(self, key);
+	Vec *found = this->instances_for(key);
 
 	for (size_t i = 0; i < found->len; i++) {
-		const struct provision_record *record = static_cast<const struct provision_record*>(found->items[i]);
+		const ProvisionRecord *record = static_cast<const ProvisionRecord*>(found->items[i]);
 
 		if (sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION))
 			return true;
@@ -2092,18 +2062,16 @@ bool provision_ledger_covers_citation(const struct provision_ledger *self,
  * False when the label names several declarations: grounding a claim on it
  * would be picking one.
  *
- * @param self  Ledger.
  * @param key   Printed key.
  * @return true when exactly one declaration carries it and it is proven.
  */
 
-bool provision_ledger_has(const struct provision_ledger *self,
-			  const struct provision_identity_key *key)
+bool ProvisionLedger::has(const ProvisionIdentityKey *key) const
 {
-	struct sp_vec *found = provision_ledger_instances_for(self, key);
+	Vec *found = this->instances_for(key);
 
 	return found->len == 1 &&
-	       sp_streq(((const struct provision_record *)found->items[0])->declaration_status,
+	       sp_streq(((const ProvisionRecord *)found->items[0])->declaration_status,
 			PROVISION_IDENTITY_DECLARATION);
 }
 
@@ -2113,21 +2081,19 @@ bool provision_ledger_has(const struct provision_ledger *self,
  * Preserved rather than discarded, so an extraction diagnostic can show them.
  * They ground nothing.
  *
- * @param self  Ledger.
- * @return Map from provision_instance_id_str() to struct provision_record *.
+ * @return Map from ProvisionInstanceId::str() to ProvisionRecord *.
  */
 
-struct sp_map *provision_ledger_candidates(const struct provision_ledger *self)
+Map *ProvisionLedger::candidates() const
 {
-	struct sp_map *found = sp_map_new();
+	Map *found = Map::create();
 
-	for (size_t at = 0; at < (self->instances)->len; at++) {
-		void *value = (self->instances)->entries[at].value;
-		const struct provision_record *record = static_cast<const struct provision_record*>(value);
+	for (size_t at = 0; at < (this->instances)->len; at++) {
+		void *value = (this->instances)->entries[at].value;
+		const ProvisionRecord *record = static_cast<const ProvisionRecord*>(value);
 
 		if (!sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION))
-			sp_map_set(found, provision_instance_id_str(
-						  provision_record_instance_id(record)),
+			found->set(record->instance_id()->str(),
 				   value);
 	}
 
@@ -2137,44 +2103,40 @@ struct sp_map *provision_ledger_candidates(const struct provision_ledger *self)
 /**
  * @brief Gives the sole declaration for a label.
  *
- * @param self  Ledger.
  * @param key   Printed key, or NULL.
  * @return The record, or NULL when the label is absent or reused.
  */
 
-struct provision_record *provision_ledger_get(const struct provision_ledger *self,
-					      const struct provision_identity_key *key)
+ProvisionRecord *ProvisionLedger::get(const ProvisionIdentityKey *key) const
 {
-	struct sp_vec *found = provision_ledger_instances_for(self, key);
+	Vec *found = this->instances_for(key);
 
-	return static_cast<struct provision_record*>(found->len == 1 ? found->items[0] : NULL);
+	return static_cast<ProvisionRecord*>(found->len == 1 ? found->items[0] : NULL);
 }
 
 /**
  * @brief Lists every provision kind sharing one section and ordinal.
  *
- * @param self     Ledger.
  * @param section  Dotted section number.
  * @param ordinal  Ordinal, or NULL for the provisions without one.
  * @return The kinds, sorted, each once.
  */
 
-struct sp_strv *provision_ledger_kinds_for(const struct provision_ledger *self,
-					   const char *section, const sp_val *ordinal)
+Strv *ProvisionLedger::kinds_for(const char *section, const sp_val *ordinal) const
 {
-	struct sp_set *kinds = sp_set_new();
+	Set *kinds = Set::create();
 
-	for (size_t at = 0; at < (self->by_key)->len; at++) {
-		void *value = (self->by_key)->entries[at].value;
+	for (size_t at = 0; at < (this->by_key)->len; at++) {
+		void *value = (this->by_key)->entries[at].value;
 		const struct provision_ledger_citation *citation = static_cast<const struct provision_ledger_citation*>(value);
-		const struct provision_key *key = provision_key_of(citation->key);
+		const ProvisionKey *key = ProvisionKey::of(citation->key);
 
 		if (key && sp_streq(key->base.section, section) &&
 		    ordinal_eq(key->ordinal, ordinal))
-			sp_set_add(kinds, key->base.kind);
+			Set::add(kinds, key->base.kind);
 	}
 
-	return sp_set_sorted(kinds);
+	return kinds->sorted();
 }
 
 /**
@@ -2183,17 +2145,16 @@ struct sp_strv *provision_ledger_kinds_for(const struct provision_ledger *self,
  * It never establishes that the provision an answer relies on was among it,
  * and must not satisfy a provision-level grounding requirement.
  *
- * @param self     Ledger.
  * @param section  Dotted section number.
  * @return true when a key of the ledger sits in the section or below it.
  */
 
-bool provision_ledger_covers_section(const struct provision_ledger *self, const char *section)
+bool ProvisionLedger::covers_section(const char *section) const
 {
 	const char *below = sp_cat(sp_or(section, ""), ".", NULL);
 
-	for (size_t at = 0; at < (self->by_key)->len; at++) {
-		void *value = (self->by_key)->entries[at].value;
+	for (size_t at = 0; at < (this->by_key)->len; at++) {
+		void *value = (this->by_key)->entries[at].value;
 		const struct provision_ledger_citation *citation = static_cast<const struct provision_ledger_citation*>(value);
 
 		if (sp_streq(citation->key->section, sp_or(section, "")) ||
@@ -2212,7 +2173,6 @@ bool provision_ledger_covers_section(const struct provision_ledger *self, const 
  * declaration at that section and ordinal, and is never resolved by picking
  * one of several. Only numbered provisions are citable.
  *
- * @param self       Ledger.
  * @param reference  Citation, as an answer writes it.
  * @return The key; NULL without a pending error when the citation names
  *         nothing retrieved.
@@ -2220,20 +2180,19 @@ bool provision_ledger_covers_section(const struct provision_ledger *self, const 
  *            document declares more than once.
  */
 
-const struct provision_key *provision_ledger_resolve(const struct provision_ledger *self,
-						     const char *reference)
+const ProvisionKey *ProvisionLedger::resolve(const char *reference) const
 {
-	struct sp_match *match = sp_re_fullmatch_p(REFERENCE, 0, clean(reference));
+	Match *match = Re::fullmatch_p(REFERENCE, 0, clean(reference));
 	const char *section, *kind, *ordinal_text;
-	struct sp_vec *candidates;
+	Vec *candidates;
 	sp_val *ordinal = NULL;
 
 	if (!match)
 		return NULL;
 
-	section = sp_match_named(match, "section");
-	kind = sp_match_named(match, "kind");
-	ordinal_text = sp_match_named(match, "ordinal");
+	section = Match::named(match, "section");
+	kind = Match::named(match, "kind");
+	ordinal_text = Match::named(match, "ordinal");
 
 	if (ordinal_text) {
 		ordinal = spv_int(sp_to_int(ordinal_text));
@@ -2243,15 +2202,15 @@ const struct provision_key *provision_ledger_resolve(const struct provision_ledg
 	}
 
 	if (!sp_empty(kind)) {
-		struct provision_key *key = provision_key_new(section, kind, ordinal);
-		struct sp_vec *found = provision_ledger_instances_for(self, &key->base);
-		struct sp_vec *declared = sp_vec_new();
+		ProvisionKey *key = ProvisionKey::create(section, kind, ordinal);
+		Vec *found = this->instances_for(&key->base);
+		Vec *declared = Vec::create();
 
 		for (size_t i = 0; i < found->len; i++) {
-			const struct provision_record *record = static_cast<const struct provision_record*>(found->items[i]);
+			const ProvisionRecord *record = static_cast<const ProvisionRecord*>(found->items[i]);
 
 			if (sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION))
-				sp_vec_push(declared, provision_record_instance_id(record));
+				declared->push(record->instance_id());
 		}
 
 		/*
@@ -2260,7 +2219,7 @@ const struct provision_key *provision_ledger_resolve(const struct provision_ledg
 		 */
 
 		if (declared->len > 1)
-			return static_cast<const struct provision_key*>(raise_ambiguous(reference, declared, true));
+			return static_cast<const ProvisionKey*>(raise_ambiguous(reference, declared, true));
 
 		return declared->len == 1 ? key : NULL;
 	}
@@ -2270,12 +2229,12 @@ const struct provision_key *provision_ledger_resolve(const struct provision_ledg
 	 * may ground a claim.
 	 */
 
-	candidates = sp_vec_new();
+	candidates = Vec::create();
 
-	for (size_t at = 0; at < (self->by_key)->len; at++) {
-		void *value = (self->by_key)->entries[at].value;
+	for (size_t at = 0; at < (this->by_key)->len; at++) {
+		void *value = (this->by_key)->entries[at].value;
 		const struct provision_ledger_citation *citation = static_cast<const struct provision_ledger_citation*>(value);
-		const struct provision_key *key = provision_key_of(citation->key);
+		const ProvisionKey *key = ProvisionKey::of(citation->key);
 		bool declared = false;
 
 		if (!key || !sp_streq(key->base.section, section) ||
@@ -2283,24 +2242,23 @@ const struct provision_key *provision_ledger_resolve(const struct provision_ledg
 			continue;
 
 		for (size_t i = 0; i < citation->ids->len && !declared; i++) {
-			const struct provision_record *record = static_cast<const struct provision_record*>(sp_map_get(
-				self->instances, provision_instance_id_str(static_cast<const struct provision_instance_id*>(citation->ids->items[i]))));
+			const ProvisionRecord *record = static_cast<const ProvisionRecord*>(this->instances->get((static_cast<const ProvisionInstanceId*>(citation->ids->items[i]))->str()));
 
 			declared = record && sp_streq(record->declaration_status,
 						      PROVISION_IDENTITY_DECLARATION);
 		}
 
 		if (declared)
-			sp_vec_push(candidates, (void *)key);
+			candidates->push((void *)key);
 	}
 
 	if (!candidates->len)
 		return NULL;
 
 	if (candidates->len > 1)
-		return static_cast<const struct provision_key*>(raise_ambiguous(clean(reference), candidates, false));
+		return static_cast<const ProvisionKey*>(raise_ambiguous(clean(reference), candidates, false));
 
-	return static_cast<const struct provision_key*>(candidates->items[0]);
+	return static_cast<const ProvisionKey*>(candidates->items[0]);
 }
 
 /**
@@ -2309,33 +2267,32 @@ const struct provision_key *provision_ledger_resolve(const struct provision_ledg
  * A bare section is not a citation, and a number introduced by "Table",
  * "Figure", "Section" and the like names something that is not a provision.
  *
- * @param self       Ledger.
  * @param text       Answer; NULL reads as empty.
- * @param resolved   Receives the keys resolved (const struct provision_key *),
+ * @param resolved   Receives the keys resolved (const ProvisionKey *),
  *                   in text order, repeats included.
  * @param ambiguous  Receives a struct ambiguous_reference * per ambiguous
  *                   citation, in text order.
  * @return 0; -1 with a pending error on failure.
  */
 
-int provision_ledger_references_in(const struct provision_ledger *self, const char *text,
-				   struct sp_vec **resolved, struct sp_vec **ambiguous)
+int ProvisionLedger::references_in(const char *text, Vec **resolved,
+				   Vec **ambiguous) const
 {
-	struct sp_vec *matches = sp_re_finditer_p(REFERENCE, 0, sp_or(text, ""));
-	struct sp_vec *keys = sp_vec_new();
-	struct sp_vec *problems = sp_vec_new();
+	Vec *matches = Re::finditer_p(REFERENCE, 0, sp_or(text, ""));
+	Vec *keys = Vec::create();
+	Vec *problems = Vec::create();
 
 	*resolved = keys;
 	*ambiguous = problems;
 
 	for (size_t i = 0; matches && i < matches->len; i++) {
-		const struct sp_match *match = static_cast<const struct sp_match*>(matches->items[i]);
-		const char *kind = sp_match_named(match, "kind");
-		const struct provision_key *key;
+		const Match *match = static_cast<const Match*>(matches->items[i]);
+		const char *kind = Match::named(match, "kind");
+		const ProvisionKey *key;
 
 		/* A bare section is not a citation. */
 
-		if (!sp_match_named(match, "ordinal") && sp_empty(kind))
+		if (!Match::named(match, "ordinal") && sp_empty(kind))
 			continue;
 
 		/*
@@ -2344,14 +2301,14 @@ int provision_ledger_references_in(const struct provision_ledger *self, const ch
 		 */
 
 		if (sp_empty(kind) &&
-		    sp_re_search_p(NOT_A_PROVISION, SP_RE_I,
-				   sp_strndup(text, (size_t)sp_match_start(match, 0))))
+		    Re::search_p(NOT_A_PROVISION, SP_RE_I,
+				   sp_strndup(text, (size_t)Match::start(match, 0))))
 			continue;
 
-		key = provision_ledger_resolve(self, sp_match_group(match, 0));
+		key = this->resolve(Match::group(match, 0));
 
 		if (!key && sp_err_is(&AmbiguousReference)) {
-			sp_vec_push(problems, spv_as_ptr(sp_err_payload()));
+			problems->push(spv_as_ptr(sp_err_payload()));
 			sp_err_clear();
 			continue;
 		}
@@ -2360,7 +2317,7 @@ int provision_ledger_references_in(const struct provision_ledger *self, const ch
 			return -1;
 
 		if (key)
-			sp_vec_push(keys, (void *)key);
+			keys->push((void *)key);
 	}
 
 	return 0;

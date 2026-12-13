@@ -13,9 +13,7 @@
 
 #include <common/sp.h>
 
-/** Updates per phase, at most. Enough to move by half a percent at a time. */
-
-#define STANDARD_PROGRESS_STEPS 200
+class TerminalProgress;
 
 /**
  * @brief Receives one progress step.
@@ -28,6 +26,10 @@
 
 typedef void (*standard_progress_fn)(void *ctx, const char *label, sp_val *done,
 				     sp_val *total);
+
+/** Updates per phase, at most. Enough to move by half a percent at a time. */
+
+#define STANDARD_PROGRESS_STEPS 200
 
 /**
  * @brief Forwards one step to a progress callback, throttled.
@@ -54,53 +56,51 @@ void standard_progress_report(standard_progress_fn progress, void *ctx, const ch
  * ingestion would be a guess.
  */
 
-struct terminal_progress {
+class TerminalProgress {
+public:
 	FILE *stream;
 	const char *label;	/**< phase being shown, NULL before the first step */
 	double started;		/**< monotonic time the phase began, in seconds */
 	int64_t phase;		/**< number of the phase being shown, from 1 */
+
+	/**
+	 * @brief Creates a progress line writer.
+	 *
+	 * @param stream  Where to write; NULL means the standard error stream.
+	 * @return The writer.
+	 */
+
+	static TerminalProgress *create(FILE *stream);
+
+	/**
+	 * @brief Shows one step, opening a new line when the phase changes.
+	 *
+	 * A stream that cannot be written is ignored.
+	 *
+	 * @param label  Name of the phase.
+	 * @param done   Items done so far, an int; NULL when not counted.
+	 * @param total  Items of the phase, an int; NULL when not counted.
+	 */
+
+	void call(const char *label, sp_val *done, sp_val *total);
+
+	/**
+	 * @brief The standard_progress_fn form of TerminalProgress::call().
+	 *
+	 * @param ctx    The TerminalProgress to write through.
+	 * @param label  Name of the phase.
+	 * @param done   Items done so far, an int; NULL when not counted.
+	 * @param total  Items of the phase, an int; NULL when not counted.
+	 */
+
+	static void callback(void *ctx, const char *label, sp_val *done, sp_val *total);
+
+	/**
+	 * @brief Ends the line of the last phase and resets the phase count.
+	 *
+	 */
+
+	void finish();
 };
-
-/**
- * @brief Creates a progress line writer.
- *
- * @param stream  Where to write; NULL means the standard error stream.
- * @return The writer.
- */
-
-struct terminal_progress *terminal_progress_new(FILE *stream);
-
-/**
- * @brief Shows one step, opening a new line when the phase changes.
- *
- * A stream that cannot be written is ignored.
- *
- * @param self   Writer.
- * @param label  Name of the phase.
- * @param done   Items done so far, an int; NULL when not counted.
- * @param total  Items of the phase, an int; NULL when not counted.
- */
-
-void terminal_progress_call(struct terminal_progress *self, const char *label, sp_val *done,
-			    sp_val *total);
-
-/**
- * @brief The standard_progress_fn form of terminal_progress_call().
- *
- * @param ctx    The struct terminal_progress to write through.
- * @param label  Name of the phase.
- * @param done   Items done so far, an int; NULL when not counted.
- * @param total  Items of the phase, an int; NULL when not counted.
- */
-
-void terminal_progress_callback(void *ctx, const char *label, sp_val *done, sp_val *total);
-
-/**
- * @brief Ends the line of the last phase and resets the phase count.
- *
- * @param self  Writer.
- */
-
-void terminal_progress_finish(struct terminal_progress *self);
 
 #endif

@@ -18,7 +18,7 @@
  * @return The result.
  */
 
-static struct training_launcher_command_result *fake_run(void *self, const struct sp_strv *argv,
+static struct training_launcher_command_result *fake_run(void *self, const Strv *argv,
 							 const char *input_text, int64_t timeout)
 {
 	struct training_launcher_command_result *r =
@@ -42,10 +42,10 @@ static struct training_launcher_command_result *fake_run(void *self, const struc
 
 static void test_inspect(void)
 {
-	struct training_launcher_command_runner runner = { fake_run, NULL };
-	struct training_execution_configuration *c = training_execution_configuration_new();
-	struct remote_readiness_report *report;
-	struct ssh_remote_probe *probe;
+	TrainingLauncherCommandRunner runner = { fake_run, NULL };
+	TrainingExecutionConfiguration *c = TrainingExecutionConfiguration::create();
+	RemoteReadinessReport *report;
+	SshRemoteProbe *probe;
 
 	c->host = "gpu1";
 	c->remote_root = "/srv/train";
@@ -56,7 +56,7 @@ static void test_inspect(void)
 	c->minimum_model_storage_gib = spv_float(200.0);
 	probe = ssh_remote_probe_new(c, &runner, REMOTE_READINESS_SSH_REMOTE_PROBE_TIMEOUT);
 	SP_EXPECT(probe != NULL);
-	report = ssh_remote_probe_inspect(probe);
+	report = probe->inspect();
 
 	SP_EXPECT_STR(report->state, "BLOCKED");
 	SP_EXPECT_STR(sp_join(",", report->reasons),
@@ -78,10 +78,10 @@ static void test_inspect(void)
 static void test_cache_round_trip(void)
 {
 	char *dir = sp_fs_mkdtemp("rr-", NULL, NULL);
-	struct remote_readiness_report *report, *back;
+	RemoteReadinessReport *report, *back;
 	char *path;
 
-	report = remote_readiness_report_new("READY", sp_strv_of("x", NULL),
+	report = RemoteReadinessReport::create("READY", Strv::of("x", NULL),
 					     spv_dict_of("k", spv_int(1), NULL), "h",
 					     "2026-01-01T00:00:00+00:00");
 	path = remote_readiness_save_remote_readiness_at(dir, report);

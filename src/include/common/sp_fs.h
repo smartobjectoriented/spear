@@ -26,6 +26,21 @@
 #include <common/sp_str.h>
 #include <common/sp_val.h>
 
+class Dirent;
+
+/**
+ * @brief Called for each directory of a walk, before its sub-directories.
+ *
+ * The callback may remove or reorder items of entry->dirnames: only the
+ * names left are descended into.
+ *
+ * @param ctx    Caller's context.
+ * @param entry  Directory being visited.
+ * @return 0 to go on, 1 to stop the walk, -1 with a pending error to abort it.
+ */
+
+typedef int (*sp_walk_fn)(void *ctx, struct sp_walk_entry *entry);
+
 /* Raised by the tree copy with the list of what could not be copied. */
 
 SP_EXC_DECLARE(ShutilError);
@@ -50,7 +65,7 @@ char *sp_path_join(const char *first, ...) __attribute__((sentinel));
  * @return The joined path.
  */
 
-char *sp_path_joinv(const struct sp_strv *parts);
+char *sp_path_joinv(const Strv *parts);
 
 /**
  * @brief Directory part of a path: everything before the last "/".
@@ -170,7 +185,7 @@ char *sp_path_relpath(const char *path, const char *start);
  *            "Can't mix absolute and relative paths".
  */
 
-char *sp_path_commonpath(const struct sp_strv *paths);
+char *sp_path_commonpath(const Strv *paths);
 
 /**
  * @brief Longest common leading text of the strings, character by character.
@@ -179,7 +194,7 @@ char *sp_path_commonpath(const struct sp_strv *paths);
  * @return The common prefix; "" for an empty list.
  */
 
-char *sp_path_commonprefix(const struct sp_strv *items);
+char *sp_path_commonprefix(const Strv *items);
 
 /**
  * @brief Whether the path starts with "/".
@@ -256,7 +271,7 @@ char *sp_path_parent(const char *path);
  * @return The ancestors; empty for a path without components.
  */
 
-struct sp_strv *sp_path_parents(const char *path);
+Strv *sp_path_parents(const char *path);
 
 /**
  * @brief Last component of a path object; "" for "/" and ".".
@@ -294,7 +309,7 @@ char *sp_path_suffix(const char *path);
  * @return The suffixes, dots included.
  */
 
-struct sp_strv *sp_path_suffixes(const char *path);
+Strv *sp_path_suffixes(const char *path);
 
 /**
  * @brief Components of a path object, the root first when there is one.
@@ -303,7 +318,7 @@ struct sp_strv *sp_path_suffixes(const char *path);
  * @return "/a/b" gives "/", "a", "b"; "." gives an empty list.
  */
 
-struct sp_strv *sp_path_parts(const char *path);
+Strv *sp_path_parts(const char *path);
 
 /**
  * @brief Path with its last component replaced.
@@ -413,7 +428,7 @@ int sp_path_cmp(const char *a, const char *b);
  * @param paths  List sorted in place, stably.
  */
 
-void sp_path_sort(struct sp_strv *paths);
+void sp_path_sort(Strv *paths);
 
 /**
  * @brief Whether the path exists, following symbolic links.
@@ -640,7 +655,7 @@ struct sp_bytes *sp_fs_read_bytes_limit(const char *path, int64_t limit);
  * @exception UnicodeDecodeError on malformed UTF-8.
  */
 
-struct sp_strv *sp_fs_read_lines(const char *path, bool keepends);
+Strv *sp_fs_read_lines(const char *path, bool keepends);
 
 /**
  * @brief Creates or truncates a file and writes text to it.
@@ -1075,7 +1090,7 @@ int sp_fs_makedirs(const char *path, int mode, bool exist_ok);
  * @exception OSError from opendir() (FileNotFoundError, NotADirectoryError, ...).
  */
 
-struct sp_strv *sp_fs_listdir(const char *path);
+Strv *sp_fs_listdir(const char *path);
 
 /**
  * @brief Paths of the entries of a directory: the directory joined to each name.
@@ -1087,82 +1102,67 @@ struct sp_strv *sp_fs_listdir(const char *path);
  * @exception OSError from opendir().
  */
 
-struct sp_strv *sp_fs_iterdir(const char *path);
+Strv *sp_fs_iterdir(const char *path);
 
 /** One entry of a directory, as listed by sp_fs_scandir(). */
 
-struct sp_dirent {
+class Dirent {
+public:
 	const char *name;
 	const char *path;	/**< The scanned directory joined to the name. */
 	bool is_dir;		/**< A directory itself, not a link to one. */
 	bool is_file;		/**< A regular file itself, not a link to one. */
 	bool is_symlink;
 	uint64_t ino;
+
+	/**
+	 * @brief Whether an entry is a directory.
+	 *
+	 * @param follow  Look through a symbolic link.
+	 * @return true for a directory; false for a dangling link.
+	 */
+
+	bool get_is_dir(bool follow) const;
+
+	/**
+	 * @brief Whether an entry is a regular file.
+	 *
+	 * @param follow  Look through a symbolic link.
+	 * @return true for a regular file; false for a dangling link.
+	 */
+
+	bool get_is_file(bool follow) const;
+
+	/**
+	 * @brief Examines an entry.
+	 *
+	 * @param follow  Look through a symbolic link.
+	 * @param out     Receives the result.
+	 * @return 0, or -1 with a pending error.
+	 * @exception OSError from stat().
+	 */
+
+	int stat(bool follow, struct sp_stat *out) const;
 };
 
 /**
  * @brief Lists a directory with the type of each entry.
  *
  * @param path  Directory; "" is the current one.
- * @return A vector of struct sp_dirent *, in system order; NULL with a
+ * @return A vector of Dirent *, in system order; NULL with a
  *         pending error.
  * @exception OSError from opendir().
  */
 
-struct sp_vec *sp_fs_scandir(const char *path);
-
-/**
- * @brief Whether an entry is a directory.
- *
- * @param entry   Entry from sp_fs_scandir().
- * @param follow  Look through a symbolic link.
- * @return true for a directory; false for a dangling link.
- */
-
-bool sp_dirent_is_dir(const struct sp_dirent *entry, bool follow);
-
-/**
- * @brief Whether an entry is a regular file.
- *
- * @param entry   Entry from sp_fs_scandir().
- * @param follow  Look through a symbolic link.
- * @return true for a regular file; false for a dangling link.
- */
-
-bool sp_dirent_is_file(const struct sp_dirent *entry, bool follow);
-
-/**
- * @brief Examines an entry.
- *
- * @param entry   Entry from sp_fs_scandir().
- * @param follow  Look through a symbolic link.
- * @param out     Receives the result.
- * @return 0, or -1 with a pending error.
- * @exception OSError from stat().
- */
-
-int sp_dirent_stat(const struct sp_dirent *entry, bool follow, struct sp_stat *out);
+Vec *sp_fs_scandir(const char *path);
 
 /** One directory visited by a tree walk. */
 
 struct sp_walk_entry {
 	const char *dirpath;		/**< The directory, starting with the walk's top. */
-	struct sp_strv *dirnames;	/**< Its sub-directories, links to directories included. */
-	struct sp_strv *filenames;	/**< Everything else in it. */
+	Strv *dirnames;	/**< Its sub-directories, links to directories included. */
+	Strv *filenames;	/**< Everything else in it. */
 };
-
-/**
- * @brief Called for each directory of a walk, before its sub-directories.
- *
- * The callback may remove or reorder items of entry->dirnames: only the
- * names left are descended into.
- *
- * @param ctx    Caller's context.
- * @param entry  Directory being visited.
- * @return 0 to go on, 1 to stop the walk, -1 with a pending error to abort it.
- */
-
-typedef int (*sp_walk_fn)(void *ctx, struct sp_walk_entry *entry);
 
 /**
  * @brief Walks a directory tree top-down and returns every directory visited.
@@ -1178,7 +1178,7 @@ typedef int (*sp_walk_fn)(void *ctx, struct sp_walk_entry *entry);
  * @exception KeyboardInterrupt when SIGINT arrived.
  */
 
-struct sp_vec *sp_fs_walk(const char *top, bool followlinks);
+Vec *sp_fs_walk(const char *top, bool followlinks);
 
 /**
  * @brief Walks a tree without entering directories of the given names.
@@ -1193,7 +1193,7 @@ struct sp_vec *sp_fs_walk(const char *top, bool followlinks);
  * @exception KeyboardInterrupt when SIGINT arrived.
  */
 
-struct sp_vec *sp_fs_walk_skip(const char *top, bool followlinks, const struct sp_set *skip);
+Vec *sp_fs_walk_skip(const char *top, bool followlinks, const Set *skip);
 
 /**
  * @brief Walks a tree, handing each directory to a callback that may prune it.
@@ -1316,7 +1316,7 @@ struct sp_copytree_opts {
 	bool symlinks;			/**< Copy links as links instead of their target. */
 	bool dirs_exist_ok;		/**< Merge into existing directories. */
 	bool ignore_dangling_symlinks;	/**< Skip links whose target is missing. */
-	const struct sp_strv *ignore;	/**< Glob patterns of names left out. */
+	const Strv *ignore;	/**< Glob patterns of names left out. */
 };
 
 /**
@@ -1435,7 +1435,7 @@ bool sp_fnmatchcase(const char *name, const char *pattern);
  * @return The matching names.
  */
 
-struct sp_strv *sp_fnmatch_filter(const struct sp_strv *names, const char *pattern);
+Strv *sp_fnmatch_filter(const Strv *names, const char *pattern);
 
 /**
  * @brief Expands a path pattern into the existing paths that match it.
@@ -1453,7 +1453,7 @@ struct sp_strv *sp_fnmatch_filter(const struct sp_strv *names, const char *patte
  * @exception KeyboardInterrupt when SIGINT arrived.
  */
 
-struct sp_strv *sp_glob(const char *pattern, bool recursive);
+Strv *sp_glob(const char *pattern, bool recursive);
 
 /**
  * @brief Escapes "*", "?" and "[" so a path matches only itself in sp_glob().
@@ -1491,7 +1491,7 @@ bool sp_glob_has_magic(const char *text);
  * @exception KeyboardInterrupt when SIGINT arrived.
  */
 
-struct sp_strv *sp_fs_glob(const char *dir, const char *pattern);
+Strv *sp_fs_glob(const char *dir, const char *pattern);
 
 /**
  * @brief sp_fs_glob() with "**" + "/" in front of the pattern: every depth.
@@ -1505,7 +1505,7 @@ struct sp_strv *sp_fs_glob(const char *dir, const char *pattern);
  * @exception ValueError, NotImplementedError, KeyboardInterrupt as sp_fs_glob().
  */
 
-struct sp_strv *sp_fs_rglob(const char *dir, const char *pattern);
+Strv *sp_fs_rglob(const char *dir, const char *pattern);
 
 /**
  * @brief Directory for temporary files.
@@ -1623,11 +1623,11 @@ sp_val *sp_environ(void);
  * @brief Converts an environment dict to "NAME=value" strings for a child process.
  *
  * @param env  Dict of name to value; values that are not str are converted.
- * @return The strings, in the dict's order; pass sp_strv_to_argv() of them
+ * @return The strings, in the dict's order; pass Strv::to_argv() of them
  *         to execve().
  */
 
-struct sp_strv *sp_env_to_envp(const sp_val *env);
+Strv *sp_env_to_envp(const sp_val *env);
 
 /**
  * @brief Current working directory.

@@ -133,7 +133,7 @@ file_helpers_lint_fn file_helpers_linters_inproc(const char *ext);
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *file_helpers_fail_closed_inproc_exts(void);
+const Set *file_helpers_fail_closed_inproc_exts(void);
 
 /**
  * @brief Whether a sample of a file is binary, judged on its bytes.

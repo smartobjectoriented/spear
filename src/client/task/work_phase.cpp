@@ -133,10 +133,10 @@ const char *phase_str(enum phase phase)
  * @return The compiled pattern.
  */
 
-static const struct sp_re *rx(const struct sp_re **slot, const char *pattern, int flags)
+static const Re *rx(const Re **slot, const char *pattern, int flags)
 {
 	if (!*slot)
-		*slot = sp_re_compile(pattern, flags);
+		*slot = Re::compile(pattern, flags);
 
 	return *slot;
 }
@@ -147,9 +147,9 @@ static const struct sp_re *rx(const struct sp_re **slot, const char *pattern, in
  * @return The compiled pattern.
  */
 
-static const struct sp_re *path_re(void)
+static const Re *path_re(void)
 {
-	static const struct sp_re *re;
+	static const Re *re;
 
 	return rx(&re, PATH_PATTERN, 0);
 }
@@ -161,9 +161,9 @@ static const struct sp_re *path_re(void)
  * @return The matches in order.
  */
 
-static struct sp_strv *paths_found(const char *text)
+static Strv *paths_found(const char *text)
 {
-	return sp_re_findall(path_re(), text ? text : "");
+	return Re::findall(path_re(), text ? text : "");
 }
 
 /**
@@ -178,10 +178,10 @@ static struct sp_strv *paths_found(const char *text)
 
 static bool looks_like_a_test(const char *path)
 {
-	static const struct sp_re *re;
+	static const Re *re;
 	char *text = sp_lower(sp_replace(path ? path : "", "\\", "/"));
 
-	return sp_re_search(rx(&re, TEST_PATH_PATTERN, 0), text) != NULL;
+	return rx(&re, TEST_PATH_PATTERN, 0)->search(text) != NULL;
 }
 
 /**
@@ -194,9 +194,9 @@ static bool looks_like_a_test(const char *path)
  * @return True on a match.
  */
 
-static bool found_in(const struct sp_re **slot, const char *pattern, int flags, const char *text)
+static bool found_in(const Re **slot, const char *pattern, int flags, const char *text)
 {
-	return sp_re_search(rx(slot, pattern, flags), text ? text : "") != NULL;
+	return rx(slot, pattern, flags)->search(text ? text : "") != NULL;
 }
 
 static const char *base_name(const char *path);
@@ -213,12 +213,12 @@ static const char *base_name(const char *path);
  *         WORK_PHASE_NOT_PRACTICAL, or "" when the statement is not a design.
  */
 
-const char *work_phase_validation_design(const char *statement, const struct sp_set *read_files)
+const char *work_phase_validation_design(const char *statement, const Set *read_files)
 {
-	static const struct sp_re *no_test, *scenario_re, *outcome_re, *plans_new;
+	static const Re *no_test, *scenario_re, *outcome_re, *plans_new;
 	char *text = sp_strip(statement ? statement : "");
-	struct sp_set *named = sp_set_new(), *opened = sp_set_new();
-	struct sp_strv *found, *read;
+	Set *named = Set::create(), *opened = Set::create();
+	Strv *found, *read;
 	bool scenario, outcome;
 	size_t i;
 
@@ -247,13 +247,13 @@ const char *work_phase_validation_design(const char *statement, const struct sp_
 
 	found = paths_found(text);
 	for (i = 0; i < found->len; i++)
-		sp_set_add(named, base_name(found->items[i]));
+		Set::add(named, base_name(found->items[i]));
 
-	read = read_files ? sp_set_items(read_files) : sp_strv_new();
+	read = read_files ? Set::items(read_files) : Strv::create();
 	for (i = 0; i < read->len; i++)
-		sp_set_add(opened, base_name(read->items[i]));
+		Set::add(opened, base_name(read->items[i]));
 
-	if (!sp_set_isdisjoint(named, opened) &&
+	if (!named->isdisjoint(opened) &&
 	    !found_in(&plans_new, PLANS_NEW_TEST_PATTERN, SP_RE_I, text))
 		return WORK_PHASE_EXISTING_PROVEN;
 
@@ -267,11 +267,11 @@ const char *work_phase_validation_design(const char *statement, const struct sp_
  * @return The set of section numbers.
  */
 
-static struct sp_set *sections(const char *text)
+static Set *sections(const char *text)
 {
-	static const struct sp_re *re;
+	static const Re *re;
 
-	return sp_set_from_strv(sp_re_findall(rx(&re, SECTION_PATTERN, 0), text ? text : ""));
+	return Set::from_strv(Re::findall(rx(&re, SECTION_PATTERN, 0), text ? text : ""));
 }
 
 /**
@@ -281,15 +281,15 @@ static struct sp_set *sections(const char *text)
  * @return The set of handles.
  */
 
-static struct sp_set *handles(const char *text)
+static Set *handles(const char *text)
 {
-	static const struct sp_re *re;
-	struct sp_strv *found = sp_re_findall(rx(&re, HANDLE_PATTERN, 0), text ? text : "");
-	struct sp_set *out = sp_set_new();
+	static const Re *re;
+	Strv *found = Re::findall(rx(&re, HANDLE_PATTERN, 0), text ? text : "");
+	Set *out = Set::create();
 	size_t i;
 
 	for (i = 0; i < found->len; i++)
-		sp_set_add(out, sp_lower(found->items[i]));
+		Set::add(out, sp_lower(found->items[i]));
 
 	return out;
 }
@@ -319,8 +319,8 @@ static const char *base_name(const char *path)
 
 static char *flat(const char *text)
 {
-	static const struct sp_re *re;
-	char *bare = sp_re_sub(rx(&re, COMMENT_LEADER_PATTERN, 0), "", text ? text : "", 0);
+	static const Re *re;
+	char *bare = rx(&re, COMMENT_LEADER_PATTERN, 0)->sub("", text ? text : "", 0);
 
 	return sp_join(" ", sp_split(bare, NULL));
 }
@@ -331,13 +331,13 @@ static char *flat(const char *text)
  * @return The state.
  */
 
-struct evidence_state *evidence_state_new(void)
+EvidenceState *EvidenceState::create()
 {
-	struct evidence_state *self = SP_NEW(struct evidence_state);
+	EvidenceState *self = SP_NEW(EvidenceState);
 
-	self->authority_keys = sp_set_new();
+	self->authority_keys = Set::create();
 	self->authority_units = 0;
-	self->implementation_files = sp_set_new();
+	self->implementation_files = Set::create();
 	self->root = "";
 
 	return self;
@@ -346,26 +346,23 @@ struct evidence_state *evidence_state_new(void)
 /**
  * @brief Adds authoritative evidence.
  *
- * @param self   Evidence state.
  * @param keys   Sections and handles returned; lower-cased, empty ones skipped. May be NULL.
  * @param units  Units of text to add; negative counts as 0.
  * @return self.
  */
 
-struct evidence_state *evidence_state_observe_authority(struct evidence_state *self,
-							const struct sp_strv *keys,
-							int64_t units)
+EvidenceState *EvidenceState::observe_authority(const Strv *keys, int64_t units)
 {
 	size_t i;
 
 	for (i = 0; keys && i < keys->len; i++) {
 		if (!sp_empty(keys->items[i]))
-			sp_set_add(self->authority_keys, sp_lower(keys->items[i]));
+			Set::add(this->authority_keys, sp_lower(keys->items[i]));
 	}
 
-	self->authority_units += units > 0 ? units : 0;
+	this->authority_units += units > 0 ? units : 0;
 
-	return self;
+	return this;
 }
 
 /**
@@ -379,7 +376,7 @@ struct evidence_state *evidence_state_observe_authority(struct evidence_state *s
  * @return True when the path counts as this implementation.
  */
 
-static bool inside(const struct evidence_state *self, const char *path)
+static bool inside(const EvidenceState *self, const char *path)
 {
 	char *root;
 
@@ -394,48 +391,44 @@ static bool inside(const struct evidence_state *self, const char *path)
 /**
  * @brief Adds implementation files, keeping only those inside the session's tree.
  *
- * @param self   Evidence state.
  * @param paths  Files a reading tool showed; empty ones skipped. May be NULL.
  * @return self.
  */
 
-struct evidence_state *evidence_state_observe_implementation(struct evidence_state *self,
-							     const struct sp_strv *paths)
+EvidenceState *EvidenceState::observe_implementation(const Strv *paths)
 {
 	size_t i;
 
 	for (i = 0; paths && i < paths->len; i++) {
 		const char *path = paths->items[i];
 
-		if (!sp_empty(path) && inside(self, path))
-			sp_set_add(self->implementation_files, path);
+		if (!sp_empty(path) && inside(this, path))
+			Set::add(this->implementation_files, path);
 	}
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Whether anything was retrieved from the authoritative source.
  *
- * @param self  Evidence state.
  * @return True when a key or a unit of text is held.
  */
 
-bool evidence_state_has_authority(const struct evidence_state *self)
+bool EvidenceState::has_authority() const
 {
-	return sp_set_len(self->authority_keys) || self->authority_units > 0;
+	return Set::len(this->authority_keys) || this->authority_units > 0;
 }
 
 /**
  * @brief Whether any implementation file was read.
  *
- * @param self  Evidence state.
  * @return True when at least one file is held.
  */
 
-bool evidence_state_has_implementation(const struct evidence_state *self)
+bool EvidenceState::has_implementation() const
 {
-	return sp_set_len(self->implementation_files) > 0;
+	return Set::len(this->implementation_files) > 0;
 }
 
 /**
@@ -444,35 +437,34 @@ bool evidence_state_has_implementation(const struct evidence_state *self)
  * A handle matches exactly. A section matches when that section was read, or
  * something inside it; reading a chapter heading does not back the rule under it.
  *
- * @param self      Evidence state.
  * @param citation  The citation as the plan item wrote it.
  * @return True when the citation is backed.
  */
 
-bool evidence_state_backs_requirement(const struct evidence_state *self, const char *citation)
+bool EvidenceState::backs_requirement(const char *citation) const
 {
-	struct sp_set *read = sp_set_new();
-	struct sp_strv *keys, *cited, *deeper;
+	Set *read = Set::create();
+	Strv *keys, *cited, *deeper;
 	size_t i, j;
 
-	if (!sp_set_isdisjoint(handles(citation), self->authority_keys))
+	if (!handles(citation)->isdisjoint(this->authority_keys))
 		return true;
 
-	keys = sp_set_items(self->authority_keys);
+	keys = Set::items(this->authority_keys);
 	for (i = 0; i < keys->len; i++) {
 		const char *key = keys->items[i];
 
 		if (*key && sp_isdigit(sp_cpslice(key, 0, 1)))
-			sp_set_add(read, key);
+			Set::add(read, key);
 	}
 
-	cited = sp_set_items(sections(citation));
-	deeper = sp_set_items(read);
+	cited = Set::items(sections(citation));
+	deeper = Set::items(read);
 
 	for (i = 0; i < cited->len; i++) {
 		char *prefix = sp_cat(cited->items[i], ".", NULL);
 
-		if (sp_set_has(read, cited->items[i]))
+		if (Set::has(read, cited->items[i]))
 			return true;
 
 		for (j = 0; j < deeper->len; j++) {
@@ -493,7 +485,7 @@ bool evidence_state_backs_requirement(const struct evidence_state *self, const c
 
 static char *read_text(const char *path)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	char chunk[65536];
 	size_t n;
 	FILE *handle = fopen(path, "rb");
@@ -502,7 +494,7 @@ static char *read_text(const char *path)
 		return NULL;
 
 	while ((n = fread(chunk, 1, sizeof(chunk), handle)) > 0)
-		sp_buf_addn(buf, chunk, n);
+		buf->addn(chunk, n);
 
 	if (ferror(handle)) {
 		fclose(handle);
@@ -540,24 +532,23 @@ static char *join_path(const char *root, const char *path)
  * A quotation of at least 24 characters must appear verbatim, as prose, in a
  * file the citation names and the turn read.
  *
- * @param self      Evidence state.
  * @param citation  The citation as the plan item wrote it.
  * @return True when such a quotation is found; unreadable files back nothing.
  */
 
-bool evidence_state_backs_contract(const struct evidence_state *self, const char *citation)
+bool EvidenceState::backs_contract(const char *citation) const
 {
-	static const struct sp_re *quote_re;
-	struct sp_strv *raw, *quotes = sp_strv_new(), *files;
-	struct sp_set *named = sp_set_new();
+	static const Re *quote_re;
+	Strv *raw, *quotes = Strv::create(), *files;
+	Set *named = Set::create();
 	size_t i, j, k;
 
-	raw = sp_re_findall(rx(&quote_re, QUOTE_PATTERN, 0), citation ? citation : "");
+	raw = Re::findall(rx(&quote_re, QUOTE_PATTERN, 0), citation ? citation : "");
 	for (i = 0; i < raw->len; i++) {
 		char *quote = sp_rstrip_chars(flat(raw->items[i]), ".\xE2\x80\xA6 ");
 
 		if (sp_cplen(quote) >= 24)
-			sp_strv_push(quotes, quote);
+			quotes->push(quote);
 	}
 
 	if (!quotes->len)
@@ -565,18 +556,18 @@ bool evidence_state_backs_contract(const struct evidence_state *self, const char
 
 	raw = paths_found(citation);
 	for (i = 0; i < raw->len; i++)
-		sp_set_add(named, base_name(raw->items[i]));
+		Set::add(named, base_name(raw->items[i]));
 
-	files = sp_set_items(self->implementation_files);
+	files = Set::items(this->implementation_files);
 	for (i = 0; i < files->len; i++) {
 		const char *path = files->items[i];
 		const char *candidates[2];
 
-		if (!sp_set_has(named, base_name(path)))
+		if (!Set::has(named, base_name(path)))
 			continue;
 
 		candidates[0] = path;
-		candidates[1] = join_path(self->root, path);
+		candidates[1] = join_path(this->root, path);
 
 		for (j = 0; j < 2; j++) {
 			char *text = read_text(candidates[j]);
@@ -600,26 +591,25 @@ bool evidence_state_backs_contract(const struct evidence_state *self, const char
 /**
  * @brief Whether a file the citation names was actually read.
  *
- * @param self      Evidence state.
  * @param citation  Text naming files, with or without their directory.
  * @return True when one of the named base names was read.
  */
 
-bool evidence_state_backs_implementation(const struct evidence_state *self, const char *citation)
+bool EvidenceState::backs_implementation(const char *citation) const
 {
-	struct sp_set *names = sp_set_new();
-	struct sp_strv *files = sp_set_items(self->implementation_files);
-	struct sp_strv *found;
+	Set *names = Set::create();
+	Strv *files = Set::items(this->implementation_files);
+	Strv *found;
 	size_t i;
 
 	for (i = 0; i < files->len; i++)
-		sp_set_add(names, base_name(files->items[i]));
+		Set::add(names, base_name(files->items[i]));
 
-	sp_set_del(names, "");
+	Set::del(names, "");
 
 	found = paths_found(citation);
 	for (i = 0; i < found->len; i++) {
-		if (sp_set_has(names, base_name(found->items[i])))
+		if (Set::has(names, base_name(found->items[i])))
 			return true;
 	}
 
@@ -629,23 +619,21 @@ bool evidence_state_backs_implementation(const struct evidence_state *self, cons
 /**
  * @brief What the session holds, in the spelling it holds it.
  *
- * @param self            Evidence state.
  * @param implementation  True lists the files read, false the authority keys.
  * @param limit           How many to show before "and N more"; 12 by default.
  * @return The sorted list, or "(nothing read yet)".
  */
 
-const char *evidence_state_summary(const struct evidence_state *self, bool implementation,
-				   int64_t limit)
+const char *EvidenceState::summary(bool implementation, int64_t limit) const
 {
-	struct sp_strv *found = sp_set_sorted(implementation ? self->implementation_files :
-							       self->authority_keys);
+	Strv *found = (implementation ? this->implementation_files :
+							       this->authority_keys)->sorted();
 	char *shown;
 
 	if (!found->len)
 		return "(nothing read yet)";
 
-	shown = sp_join(", ", sp_strv_slice(found, 0, limit));
+	shown = sp_join(", ", Strv::slice(found, 0, limit));
 
 	if ((int64_t)found->len > limit)
 		return sp_fmt("%s and %lld more", shown, (long long)((int64_t)found->len - limit));
@@ -656,16 +644,15 @@ const char *evidence_state_summary(const struct evidence_state *self, bool imple
 /**
  * @brief The evidence as a dict, for diagnostics.
  *
- * @param self  Evidence state.
  * @return {"authority_units", "authority_keys", "implementation_files"}, lists sorted.
  */
 
-sp_val *evidence_state_to_val(const struct evidence_state *self)
+sp_val *EvidenceState::to_val() const
 {
-	return spv_dict_of("authority_units", spv_int(self->authority_units),
-			   "authority_keys", spv_from_strv(sp_set_sorted(self->authority_keys)),
+	return spv_dict_of("authority_units", spv_int(this->authority_units),
+			   "authority_keys", spv_from_strv(this->authority_keys->sorted()),
 			   "implementation_files",
-			   spv_from_strv(sp_set_sorted(self->implementation_files)), NULL);
+			   spv_from_strv(this->implementation_files->sorted()), NULL);
 }
 
 /**
@@ -675,12 +662,12 @@ sp_val *evidence_state_to_val(const struct evidence_state *self)
  *         "implementation_evidence", "gap", "correction", "validation".
  */
 
-const struct sp_strv *gap_item_fields(void)
+const Strv *GapItem::fields()
 {
-	static struct sp_strv *fields;
+	static Strv *fields;
 
 	if (!fields)
-		fields = sp_strv_of("requirement", "requirement_evidence", "current_behaviour",
+		fields = Strv::of("requirement", "requirement_evidence", "current_behaviour",
 				    "implementation_evidence", "gap", "correction", "validation",
 				    NULL);
 
@@ -693,9 +680,9 @@ const struct sp_strv *gap_item_fields(void)
  * @return The item.
  */
 
-struct gap_item *gap_item_new(void)
+GapItem *GapItem::create()
 {
-	struct gap_item *self = SP_NEW(struct gap_item);
+	GapItem *self = SP_NEW(GapItem);
 
 	self->requirement = "";
 	self->requirement_evidence = "";
@@ -719,9 +706,9 @@ struct gap_item *gap_item_new(void)
  * @return The copy.
  */
 
-static struct gap_item *gap_item_copy(const struct gap_item *item)
+static GapItem *gap_item_copy(const GapItem *item)
 {
-	struct gap_item *copy = SP_NEW(struct gap_item);
+	GapItem *copy = SP_NEW(GapItem);
 
 	*copy = *item;
 
@@ -732,11 +719,11 @@ static struct gap_item *gap_item_copy(const struct gap_item *item)
  * @brief The address of one of the seven text fields, by name.
  *
  * @param self  Plan item.
- * @param name  One of gap_item_fields().
+ * @param name  One of GapItem::fields().
  * @return The field.
  */
 
-static const char **gap_item_field(struct gap_item *self, const char *name)
+static const char **gap_item_field(GapItem *self, const char *name)
 {
 	if (sp_streq(name, "requirement"))
 		return &self->requirement;
@@ -776,10 +763,10 @@ static char *arg_text(const sp_val *value)
  * @return The item.
  */
 
-struct gap_item *gap_item_from_mapping(const sp_val *raw)
+GapItem *GapItem::from_mapping(const sp_val *raw)
 {
-	struct gap_item *self = gap_item_new();
-	const struct sp_strv *fields = gap_item_fields();
+	GapItem *self = GapItem::create();
+	const Strv *fields = GapItem::fields();
 	char *stated;
 	size_t i;
 
@@ -787,7 +774,7 @@ struct gap_item *gap_item_from_mapping(const sp_val *raw)
 		raw = NULL;
 
 	stated = sp_lower(arg_text(spv_get(raw, "disposition")));
-	if (sp_set_has(requirement_set_stated(), stated))
+	if (Set::has(RequirementSet::stated(), stated))
 		self->disposition = stated;
 
 	for (i = 0; i < fields->len; i++)
@@ -799,19 +786,18 @@ struct gap_item *gap_item_from_mapping(const sp_val *raw)
 /**
  * @brief The fields this item left empty.
  *
- * @param self  Plan item.
  * @return Their names, in declaration order.
  */
 
-struct sp_strv *gap_item_missing(const struct gap_item *self)
+Strv *GapItem::missing() const
 {
-	const struct sp_strv *fields = gap_item_fields();
-	struct sp_strv *empty = sp_strv_new();
+	const Strv *fields = GapItem::fields();
+	Strv *empty = Strv::create();
 	size_t i;
 
 	for (i = 0; i < fields->len; i++) {
-		if (sp_empty(*gap_item_field((struct gap_item *)self, fields->items[i])))
-			sp_strv_push(empty, fields->items[i]);
+		if (sp_empty(*gap_item_field((GapItem *)this, fields->items[i])))
+			empty->push(fields->items[i]);
 	}
 
 	return empty;
@@ -823,24 +809,23 @@ struct sp_strv *gap_item_missing(const struct gap_item *self)
  * An item labelled undetermined that names a gap and a place to change has
  * determined it: the fields decide, not the label.
  *
- * @param self  Plan item.
  * @return The disposition to record.
  */
 
-const char *gap_item_settled_disposition(const struct gap_item *self)
+const char *GapItem::settled_disposition() const
 {
-	static const struct sp_re *call_re;
-	struct sp_strv *names;
+	static const Re *call_re;
+	Strv *names;
 
-	if (!sp_streq(self->disposition, disposition_str(DISPOSITION_UNDETERMINED)))
-		return self->disposition;
+	if (!sp_streq(this->disposition, disposition_str(DISPOSITION_UNDETERMINED)))
+		return this->disposition;
 
-	names = paths_found(self->correction);
+	names = paths_found(this->correction);
 	if (!names->len)
-		names = sp_re_findall(rx(&call_re, "\\b\\w+\\(\\)", 0), self->correction);
+		names = Re::findall(rx(&call_re, "\\b\\w+\\(\\)", 0), this->correction);
 
-	return names->len && !sp_empty(self->gap) ? disposition_str(DISPOSITION_CHANGE_PLANNED) :
-						    self->disposition;
+	return names->len && !sp_empty(this->gap) ? disposition_str(DISPOSITION_CHANGE_PLANNED) :
+						    this->disposition;
 }
 
 /**
@@ -849,38 +834,36 @@ const char *gap_item_settled_disposition(const struct gap_item *self)
  * The provision when one was resolved, else the normalised citation; never the
  * free-text requirement, which a model rewords between calls.
  *
- * @param self  Plan item.
  * @return The identity.
  */
 
-const char *gap_item_identity(const struct gap_item *self)
+const char *GapItem::identity() const
 {
-	if (!sp_empty(self->bound_to))
-		return self->bound_to;
+	if (!sp_empty(this->bound_to))
+		return this->bound_to;
 
-	return sp_cpslice(sp_join(" ", sp_split(sp_lower(self->requirement_evidence), NULL)), 0,
+	return sp_cpslice(sp_join(" ", sp_split(sp_lower(this->requirement_evidence), NULL)), 0,
 			  120);
 }
 
 /**
  * @brief The item as a dict, for diagnostics.
  *
- * @param self  Plan item.
  * @return The seven fields, then "disposition" and "bound_to".
  */
 
-sp_val *gap_item_to_val(const struct gap_item *self)
+sp_val *GapItem::to_val() const
 {
-	const struct sp_strv *fields = gap_item_fields();
+	const Strv *fields = GapItem::fields();
 	sp_val *out = spv_dict();
 	size_t i;
 
 	for (i = 0; i < fields->len; i++)
 		spv_set_str(out, fields->items[i],
-			    *gap_item_field((struct gap_item *)self, fields->items[i]));
+			    *gap_item_field((GapItem *)this, fields->items[i]));
 
-	spv_set_str(out, "disposition", self->disposition);
-	spv_set_str(out, "bound_to", self->bound_to);
+	spv_set_str(out, "disposition", this->disposition);
+	spv_set_str(out, "bound_to", this->bound_to);
 
 	return out;
 }
@@ -892,16 +875,16 @@ sp_val *gap_item_to_val(const struct gap_item *self)
  * @return The work item.
  */
 
-struct work_item *work_item_new(const char *key)
+WorkItem *WorkItem::create(const char *key)
 {
-	struct work_item *self = SP_NEW(struct work_item);
+	WorkItem *self = SP_NEW(WorkItem);
 
 	self->key = key;
-	self->requirements = sp_set_new();
-	self->paths = sp_set_new();
-	self->symbols = sp_set_new();
-	self->coupled = sp_set_new();
-	self->depends_on = sp_set_new();
+	self->requirements = Set::create();
+	self->paths = Set::create();
+	self->symbols = Set::create();
+	self->coupled = Set::create();
+	self->depends_on = Set::create();
 	self->closed = false;
 	self->reopened = 0;
 
@@ -911,34 +894,32 @@ struct work_item *work_item_new(const char *key)
 /**
  * @brief Whether this work item authorises an edit to a file.
  *
- * @param self  Work item.
  * @param path  File about to be written; may be NULL.
  * @return True when the file's base name is among the item's paths.
  */
 
-bool work_item_covers(const struct work_item *self, const char *path)
+bool WorkItem::covers(const char *path) const
 {
-	return sp_set_has(self->paths, base_name(path ? path : ""));
+	return Set::has(this->paths, base_name(path ? path : ""));
 }
 
 /**
  * @brief The work item as a dict, for diagnostics.
  *
- * @param self  Work item.
  * @return {"key", "requirements", "paths", "symbols", "coupled", "depends_on",
  *         "closed", "reopened"}, sets as sorted lists.
  */
 
-sp_val *work_item_to_val(const struct work_item *self)
+sp_val *WorkItem::to_val() const
 {
-	return spv_dict_of("key", spv_str(self->key),
-			   "requirements", spv_from_strv(sp_set_sorted(self->requirements)),
-			   "paths", spv_from_strv(sp_set_sorted(self->paths)),
-			   "symbols", spv_from_strv(sp_set_sorted(self->symbols)),
-			   "coupled", spv_from_strv(sp_set_sorted(self->coupled)),
-			   "depends_on", spv_from_strv(sp_set_sorted(self->depends_on)),
-			   "closed", spv_bool(self->closed),
-			   "reopened", spv_int(self->reopened), NULL);
+	return spv_dict_of("key", spv_str(this->key),
+			   "requirements", spv_from_strv(this->requirements->sorted()),
+			   "paths", spv_from_strv(this->paths->sorted()),
+			   "symbols", spv_from_strv(this->symbols->sorted()),
+			   "coupled", spv_from_strv(this->coupled->sorted()),
+			   "depends_on", spv_from_strv(this->depends_on->sorted()),
+			   "closed", spv_bool(this->closed),
+			   "reopened", spv_int(this->reopened), NULL);
 }
 
 /**
@@ -948,21 +929,21 @@ sp_val *work_item_to_val(const struct work_item *self)
  * @return The set of symbols.
  */
 
-static struct sp_set *symbols_in(const char *text)
+static Set *symbols_in(const char *text)
 {
-	static const struct sp_re *call_re, *constant_re;
-	struct sp_set *out = sp_set_new();
-	struct sp_strv *found;
+	static const Re *call_re, *constant_re;
+	Set *out = Set::create();
+	Strv *found;
 	size_t i;
 
 	text = text ? text : "";
-	found = sp_re_findall(rx(&call_re, "\\b[A-Za-z_]\\w{2,}\\s*\\(\\)", 0), text);
+	found = Re::findall(rx(&call_re, "\\b[A-Za-z_]\\w{2,}\\s*\\(\\)", 0), text);
 	for (i = 0; i < found->len; i++)
-		sp_set_add(out, sp_rstrip_chars(found->items[i], "()"));
+		Set::add(out, sp_rstrip_chars(found->items[i], "()"));
 
-	found = sp_re_findall(rx(&constant_re, "\\b[A-Z][A-Za-z0-9]*_[A-Z0-9_]{2,}\\b", 0), text);
+	found = Re::findall(rx(&constant_re, "\\b[A-Z][A-Za-z0-9]*_[A-Z0-9_]{2,}\\b", 0), text);
 	for (i = 0; i < found->len; i++)
-		sp_set_add(out, found->items[i]);
+		Set::add(out, found->items[i]);
 
 	return out;
 }
@@ -974,19 +955,19 @@ static struct sp_set *symbols_in(const char *text)
  * @return The set of base names, abbreviations such as "e.g" left out.
  */
 
-static struct sp_set *paths_in(const char *text)
+static Set *paths_in(const char *text)
 {
-	static const struct sp_re *abbreviation;
-	struct sp_strv *found = paths_found(text);
-	struct sp_set *out = sp_set_new();
+	static const Re *abbreviation;
+	Strv *found = paths_found(text);
+	Set *out = Set::create();
 	size_t i;
 
 	for (i = 0; i < found->len; i++) {
 		const char *base = base_name(found->items[i]);
 
 		if (strchr(base, '.') &&
-		    !sp_re_fullmatch(rx(&abbreviation, "(?:e\\.g|i\\.e|etc)\\.?", SP_RE_I), base))
-			sp_set_add(out, base);
+		    !rx(&abbreviation, "(?:e\\.g|i\\.e|etc)\\.?", SP_RE_I)->fullmatch(base))
+			Set::add(out, base);
 	}
 
 	return out;
@@ -1001,9 +982,9 @@ static struct sp_set *paths_in(const char *text)
  * @return The verdict.
  */
 
-struct item_verdict *item_verdict_new(struct gap_item *item, bool accepted, const char *reason)
+ItemVerdict *ItemVerdict::create(GapItem *item, bool accepted, const char *reason)
 {
-	struct item_verdict *self = SP_NEW(struct item_verdict);
+	ItemVerdict *self = SP_NEW(ItemVerdict);
 
 	self->item = item;
 	self->accepted = accepted;
@@ -1015,17 +996,17 @@ struct item_verdict *item_verdict_new(struct gap_item *item, bool accepted, cons
 /**
  * @brief Builds a plan acceptance.
  *
- * @param accepted  Verdicts that stand (struct item_verdict *); NULL for none.
- * @param rejected  Verdicts refused (struct item_verdict *); NULL for none.
+ * @param accepted  Verdicts that stand (ItemVerdict *); NULL for none.
+ * @param rejected  Verdicts refused (ItemVerdict *); NULL for none.
  * @return The acceptance.
  */
 
-struct plan_acceptance *plan_acceptance_new(struct sp_vec *accepted, struct sp_vec *rejected)
+PlanAcceptance *PlanAcceptance::create(Vec *accepted, Vec *rejected)
 {
-	struct plan_acceptance *self = SP_NEW(struct plan_acceptance);
+	PlanAcceptance *self = SP_NEW(PlanAcceptance);
 
-	self->accepted = accepted ? accepted : sp_vec_new();
-	self->rejected = rejected ? rejected : sp_vec_new();
+	self->accepted = accepted ? accepted : Vec::create();
+	self->rejected = rejected ? rejected : Vec::create();
 
 	return self;
 }
@@ -1033,39 +1014,37 @@ struct plan_acceptance *plan_acceptance_new(struct sp_vec *accepted, struct sp_v
 /**
  * @brief Whether at least one item was accepted.
  *
- * @param self  Plan acceptance.
  * @return True when the accepted list is not empty.
  */
 
-bool plan_acceptance_any_accepted(const struct plan_acceptance *self)
+bool PlanAcceptance::any_accepted() const
 {
-	return self->accepted->len > 0;
+	return this->accepted->len > 0;
 }
 
 /**
  * @brief What to tell the model when something was refused.
  *
- * @param self  Plan acceptance.
  * @return A numbered list of the refused items with their reasons, or "".
  */
 
-const char *plan_acceptance_report(const struct plan_acceptance *self)
+const char *PlanAcceptance::report() const
 {
-	struct sp_strv *lines;
+	Strv *lines;
 	size_t i;
 
-	if (!self->rejected->len)
+	if (!this->rejected->len)
 		return "";
 
-	lines = sp_strv_of(sp_fmt("%zu plan item(s) were not accepted:", self->rejected->len),
+	lines = Strv::of(sp_fmt("%zu plan item(s) were not accepted:", this->rejected->len),
 			   NULL);
 
-	for (i = 0; i < self->rejected->len; i++) {
-		const struct item_verdict *verdict =
-			SP_VEC_AT(struct item_verdict, self->rejected, i);
+	for (i = 0; i < this->rejected->len; i++) {
+		const ItemVerdict *verdict =
+			SP_VEC_AT(ItemVerdict, this->rejected, i);
 		const char *head = sp_or(verdict->item->requirement, "(unnamed requirement)");
 
-		sp_strv_push(lines, sp_fmt("  %zu. %s \xE2\x80\x94 %s", i + 1,
+		lines->push(sp_fmt("  %zu. %s \xE2\x80\x94 %s", i + 1,
 					   sp_cpslice(head, 0, 90), verdict->reason));
 	}
 
@@ -1081,9 +1060,9 @@ const char *plan_acceptance_report(const struct plan_acceptance *self)
  * @return The decision.
  */
 
-struct write_decision *write_decision_new(bool allowed, const char *reason, const char *message)
+WriteDecision *WriteDecision::create(bool allowed, const char *reason, const char *message)
 {
-	struct write_decision *self = SP_NEW(struct write_decision);
+	WriteDecision *self = SP_NEW(WriteDecision);
 
 	self->allowed = allowed;
 	self->reason = reason ? reason : "";
@@ -1101,9 +1080,9 @@ struct write_decision *write_decision_new(bool allowed, const char *reason, cons
  * @return The record.
  */
 
-struct replan *replan_new(const char *reason, const char *invalidated, const char *evidence)
+Replan *Replan::create(const char *reason, const char *invalidated, const char *evidence)
 {
-	struct replan *self = SP_NEW(struct replan);
+	Replan *self = SP_NEW(Replan);
 
 	self->reason = reason;
 	self->invalidated = invalidated ? invalidated : "";
@@ -1118,31 +1097,31 @@ struct replan *replan_new(const char *reason, const char *invalidated, const cha
  * @return The ledger.
  */
 
-struct work_phase_ledger *work_phase_ledger_new(void)
+WorkPhaseLedger *WorkPhaseLedger::create()
 {
-	struct work_phase_ledger *self = SP_NEW(struct work_phase_ledger);
+	WorkPhaseLedger *self = SP_NEW(WorkPhaseLedger);
 
 	self->engaged = false;
 	self->phase = PHASE_INVESTIGATE;
-	self->evidence = evidence_state_new();
-	self->requirements = requirement_set_new(NULL, NULL);
-	self->items = sp_vec_new();
-	self->rejected = sp_vec_new();
-	self->replans = sp_vec_new();
+	self->evidence = EvidenceState::create();
+	self->requirements = RequirementSet::create(NULL, NULL);
+	self->items = Vec::create();
+	self->rejected = Vec::create();
+	self->replans = Vec::create();
 	self->revised = spv_list();
 	self->idle_revisions = 0;
 	self->replan_pending = false;
 	self->_planned_at = spv_dict();
-	self->work_items = sp_vec_new();
-	self->_branch_asked = sp_set_new();
-	self->_context_asked = sp_set_new();
-	self->_point_asked = sp_set_new();
+	self->work_items = Vec::create();
+	self->_branch_asked = Set::create();
+	self->_context_asked = Set::create();
+	self->_point_asked = Set::create();
 	self->first_write_phase = "";
 	self->writes = 0;
 	self->refusals = 0;
 	self->validations = spv_list();
 	self->failed_validations = spv_dict();
-	self->written = sp_set_new();
+	self->written = Set::create();
 	self->consecutive_without_evidence = 0;
 	self->syntheses_forced = 0;
 	self->calls_since_investigated = 0;
@@ -1158,7 +1137,6 @@ struct work_phase_ledger *work_phase_ledger_new(void)
  * the session already holds settles the authority half; the implementation
  * still has to be read in this turn.
  *
- * @param self             Ledger.
  * @param authority_bound  The turn is bound to an authoritative source.
  * @param write_requested  The user asked for the code to change.
  * @param root             Tree the session is about; NULL or "" for no boundary.
@@ -1167,54 +1145,53 @@ struct work_phase_ledger *work_phase_ledger_new(void)
  * @return Whether the ledger is engaged.
  */
 
-bool work_phase_ledger_engage(struct work_phase_ledger *self, bool authority_bound,
-			      bool write_requested, const char *root,
-			      const struct sp_strv *prior_authority,
-			      struct requirement_set *requirements)
+bool WorkPhaseLedger::engage(bool authority_bound, bool write_requested, const char *root,
+			     const Strv *prior_authority,
+			     RequirementSet *requirements)
 {
-	struct sp_set *carried_keys;
-	struct sp_strv *keys;
+	Set *carried_keys;
+	Strv *keys;
 	size_t i;
 
-	self->engaged = authority_bound && write_requested;
-	self->evidence->root = root ? root : "";
+	this->engaged = authority_bound && write_requested;
+	this->evidence->root = root ? root : "";
 
 	/* Evidence the session holds settles the authority half only. */
 
-	evidence_state_observe_authority(self->evidence, prior_authority, 0);
+	this->evidence->observe_authority(prior_authority, 0);
 
-	if (requirements && self->engaged) {
-		self->requirements = requirements;
-		carried_keys = sp_set_new();
+	if (requirements && this->engaged) {
+		this->requirements = requirements;
+		carried_keys = Set::create();
 
 		for (i = 0; i < requirements->items->len; i++) {
-			const struct requirement *item =
-				SP_VEC_AT(struct requirement, requirements->items, i);
+			const Requirement *item =
+				SP_VEC_AT(Requirement, requirements->items, i);
 
-			sp_set_update(carried_keys, requirement_set_citations_in(item->key));
+			carried_keys->update(RequirementSet::citations_in(item->key));
 
 			if (!sp_empty(item->section))
-				sp_set_add(carried_keys, item->section);
+				Set::add(carried_keys, item->section);
 
 			if (!sp_empty(item->source_id))
-				sp_set_add(carried_keys, item->source_id);
+				Set::add(carried_keys, item->source_id);
 		}
 
 		/* ...and the section each printed citation sits in, ordinal stripped. */
 
-		keys = sp_set_items(carried_keys);
+		keys = Set::items(carried_keys);
 		for (i = 0; i < keys->len; i++) {
 			char *head;
 
 			if (strchr(keys->items[i], '-') &&
 			    sp_rpartition(keys->items[i], "-", &head, NULL))
-				sp_set_add(carried_keys, head);
+				Set::add(carried_keys, head);
 		}
 
-		evidence_state_observe_authority(self->evidence, sp_set_items(carried_keys), 0);
+		this->evidence->observe_authority(Set::items(carried_keys), 0);
 	}
 
-	return self->engaged;
+	return this->engaged;
 }
 
 /**
@@ -1224,7 +1201,7 @@ bool work_phase_ledger_engage(struct work_phase_ledger *self, bool authority_bou
  * @param gained  Whether the call added evidence.
  */
 
-static void count_progress(struct work_phase_ledger *self, bool gained)
+static void count_progress(WorkPhaseLedger *self, bool gained)
 {
 	if (gained)
 		self->consecutive_without_evidence = 0;
@@ -1238,11 +1215,11 @@ static void count_progress(struct work_phase_ledger *self, bool gained)
  * @param self  Ledger.
  */
 
-static void open_plan(struct work_phase_ledger *self)
+static void open_plan(WorkPhaseLedger *self)
 {
 	if (self->engaged && self->phase == PHASE_INVESTIGATE &&
-	    evidence_state_has_authority(self->evidence) &&
-	    evidence_state_has_implementation(self->evidence))
+	    self->evidence->has_authority() &&
+	    self->evidence->has_implementation())
 		self->phase = PHASE_PLAN;
 }
 
@@ -1252,62 +1229,60 @@ static void open_plan(struct work_phase_ledger *self)
  * Totals are passed, not deltas. A call that established nothing is counted
  * as barren; only a run of them means the session is circling.
  *
- * @param self                  Ledger.
  * @param authority_keys        Sections and handles retrieved so far; may be NULL.
  * @param authority_units       Units of authoritative text shown so far.
  * @param implementation_paths  Files read so far; may be NULL.
  * @return self.
  */
 
-struct work_phase_ledger *work_phase_ledger_observe_call(
-	struct work_phase_ledger *self, const struct sp_strv *authority_keys,
-	int64_t authority_units, const struct sp_strv *implementation_paths)
+WorkPhaseLedger *WorkPhaseLedger::observe_call(const Strv *authority_keys,
+							int64_t authority_units,
+							const Strv *implementation_paths)
 {
-	size_t keys_before = sp_set_len(self->evidence->authority_keys);
-	int64_t units_before = self->evidence->authority_units;
-	size_t files_before = sp_set_len(self->evidence->implementation_files);
+	size_t keys_before = Set::len(this->evidence->authority_keys);
+	int64_t units_before = this->evidence->authority_units;
+	size_t files_before = Set::len(this->evidence->implementation_files);
 	bool planning;
 
-	evidence_state_observe_authority(self->evidence, authority_keys, 0);
-	if (authority_units > self->evidence->authority_units)
-		self->evidence->authority_units = authority_units;
-	evidence_state_observe_implementation(self->evidence, implementation_paths);
+	this->evidence->observe_authority(authority_keys, 0);
+	if (authority_units > this->evidence->authority_units)
+		this->evidence->authority_units = authority_units;
+	this->evidence->observe_implementation(implementation_paths);
 
-	count_progress(self, keys_before != sp_set_len(self->evidence->authority_keys) ||
-				     units_before != self->evidence->authority_units ||
+	count_progress(this, keys_before != Set::len(this->evidence->authority_keys) ||
+				     units_before != this->evidence->authority_units ||
 				     files_before !=
-					     sp_set_len(self->evidence->implementation_files));
+					     Set::len(this->evidence->implementation_files));
 
 	/*
 	 * Counted only when the turn was already past investigating: the call
 	 * that completes it earned the right to plan.
 	 */
 
-	planning = self->phase == PHASE_PLAN;
-	open_plan(self);
+	planning = this->phase == PHASE_PLAN;
+	open_plan(this);
 
 	if (planning)
-		self->calls_since_investigated++;
+		this->calls_since_investigated++;
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Which half of the question is still unanswered.
  *
- * @param self  Ledger.
  * @return WORK_PHASE_NO_AUTHORITY and/or WORK_PHASE_NO_IMPLEMENTATION, in that order.
  */
 
-struct sp_strv *work_phase_ledger_investigation_gaps(const struct work_phase_ledger *self)
+Strv *WorkPhaseLedger::investigation_gaps() const
 {
-	struct sp_strv *missing = sp_strv_new();
+	Strv *missing = Strv::create();
 
-	if (!evidence_state_has_authority(self->evidence))
-		sp_strv_push(missing, WORK_PHASE_NO_AUTHORITY);
+	if (!this->evidence->has_authority())
+		missing->push(WORK_PHASE_NO_AUTHORITY);
 
-	if (!evidence_state_has_implementation(self->evidence))
-		sp_strv_push(missing, WORK_PHASE_NO_IMPLEMENTATION);
+	if (!this->evidence->has_implementation())
+		missing->push(WORK_PHASE_NO_IMPLEMENTATION);
 
 	return missing;
 }
@@ -1315,20 +1290,19 @@ struct sp_strv *work_phase_ledger_investigation_gaps(const struct work_phase_led
 /**
  * @brief Whether both halves of the gap are in hand.
  *
- * @param self  Ledger.
  * @return True when no investigation gap remains.
  */
 
-bool work_phase_ledger_investigation_complete(const struct work_phase_ledger *self)
+bool WorkPhaseLedger::investigation_complete() const
 {
-	return work_phase_ledger_investigation_gaps(self)->len == 0;
+	return this->investigation_gaps()->len == 0;
 }
 
-static struct gap_item *bound(struct work_phase_ledger *self, struct gap_item *item);
-static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_item *item,
+static GapItem *bound(WorkPhaseLedger *self, GapItem *item);
+static ItemVerdict *judge(WorkPhaseLedger *self, GapItem *item,
 				  bool declared);
-static sp_val *evidence_mark(const struct work_phase_ledger *self);
-static struct work_item *place(struct work_phase_ledger *self, const struct gap_item *item);
+static sp_val *evidence_mark(const WorkPhaseLedger *self);
+static WorkItem *place(WorkPhaseLedger *self, const GapItem *item);
 
 /**
  * @brief Takes a plan, keeping only the items the evidence actually backs.
@@ -1336,7 +1310,6 @@ static struct work_item *place(struct work_phase_ledger *self, const struct gap_
  * A second item for the same provision revises the first. Rejected items are
  * kept with their reason. An accepted plan moves the turn to EDIT.
  *
- * @param self          Ledger.
  * @param raw_items     List of argument dicts, one per item; may be NULL.
  * @param supersedes    Requirement of the item this call replaces; NULL or "" for none.
  * @param reason        Why the plan changed; NULL or "" for none.
@@ -1344,12 +1317,11 @@ static struct work_item *place(struct work_phase_ledger *self, const struct gap_
  * @return What was accepted and what was refused.
  */
 
-struct plan_acceptance *work_phase_ledger_record_plan(struct work_phase_ledger *self,
-						      const sp_val *raw_items,
-						      const char *supersedes, const char *reason,
-						      const char *new_evidence)
+PlanAcceptance *WorkPhaseLedger::record_plan(const sp_val *raw_items,
+						     const char *supersedes, const char *reason,
+						     const char *new_evidence)
 {
-	struct sp_vec *accepted = sp_vec_new(), *rejected = sp_vec_new();
+	Vec *accepted = Vec::create(), *rejected = Vec::create();
 	bool declared;
 	sp_val *raw;
 	size_t i, j;
@@ -1362,76 +1334,76 @@ struct plan_acceptance *work_phase_ledger_record_plan(struct work_phase_ledger *
 	declared = !sp_empty(supersedes) || !sp_empty(new_evidence);
 
 	SPV_LIST_FOREACH(raw_items, raw) {
-		struct item_verdict *verdict =
-			judge(self, bound(self, gap_item_from_mapping(raw)), declared);
+		ItemVerdict *verdict =
+			judge(this, bound(this, GapItem::from_mapping(raw)), declared);
 
-		sp_vec_push(verdict->accepted ? accepted : rejected, verdict);
+		(verdict->accepted ? accepted : rejected)->push(verdict);
 	}
 
 	if (!sp_empty(supersedes) || !sp_empty(reason))
-		sp_vec_push(self->replans, replan_new(sp_or(reason, "replanned"),
+		this->replans->push(Replan::create(sp_or(reason, "replanned"),
 						      supersedes ? supersedes : "",
 						      new_evidence ? new_evidence : ""));
 
 	/* Only once a replacement is accepted, or the requirement is left with nothing. */
 
 	if (!sp_empty(supersedes) && accepted->len) {
-		struct sp_vec *kept = sp_vec_new();
+		Vec *kept = Vec::create();
 
-		for (i = 0; i < self->items->len; i++) {
-			struct gap_item *item = SP_VEC_AT(struct gap_item, self->items, i);
+		for (i = 0; i < this->items->len; i++) {
+			GapItem *item = SP_VEC_AT(GapItem, this->items, i);
 
 			if (!sp_streq(item->requirement, supersedes))
-				sp_vec_push(kept, item);
+				kept->push(item);
 		}
 
-		self->items = kept;
+		this->items = kept;
 	}
 
 	/* One item per provision: a second call for the same requirement revises it. */
 
 	for (i = 0; i < accepted->len; i++) {
-		struct item_verdict *verdict = SP_VEC_AT(struct item_verdict, accepted, i);
-		const char *identity = gap_item_identity(verdict->item);
+		ItemVerdict *verdict = SP_VEC_AT(ItemVerdict, accepted, i);
+		const char *identity = verdict->item->identity();
 		ssize_t at = -1;
 		sp_val *mark;
 
-		for (j = 0; j < self->items->len; j++) {
-			if (sp_streq(gap_item_identity(SP_VEC_AT(struct gap_item, self->items, j)),
+		for (j = 0; j < this->items->len; j++) {
+			if (sp_streq(SP_VEC_AT(GapItem, this->items, j)->identity(),
 				     identity))
 				at = (ssize_t)j;
 		}
 
 		if (at < 0) {
-			sp_vec_push(self->items, verdict->item);
-			spv_set(self->_planned_at, identity, evidence_mark(self));
-			work_phase_ledger_couple(self, place(self, verdict->item));
+			this->items->push(verdict->item);
+			spv_set(this->_planned_at, identity, evidence_mark(this));
+			this->couple(place(this, verdict->item));
 		} else {
 			bool fresh;
 
-			mark = evidence_mark(self);
-			fresh = !spv_eq(mark, spv_get(self->_planned_at, identity));
-			spv_append(self->revised,
+			mark = evidence_mark(this);
+			fresh = !spv_eq(mark, spv_get(this->_planned_at, identity));
+			spv_append(this->revised,
 				   spv_dict_of("requirement", spv_str(identity),
 					       "from",
-					       spv_str(SP_VEC_AT(struct gap_item, self->items, at)
+					       spv_str(SP_VEC_AT(GapItem, this->items, at)
 							       ->disposition),
 					       "to", spv_str(verdict->item->disposition),
 					       "new_evidence", spv_bool(fresh), NULL));
 
 			if (!fresh)
-				self->idle_revisions++;
+				this->idle_revisions++;
 
-			self->items->items[at] = verdict->item;
-			spv_set(self->_planned_at, identity, mark);
-			work_phase_ledger_couple(self, place(self, verdict->item));
+			this->items->items[at] = verdict->item;
+			spv_set(this->_planned_at, identity, mark);
+			this->couple(place(this, verdict->item));
 		}
 	}
 
-	sp_vec_extend(self->rejected, rejected);
+	this->rejected->extend(rejected);
 
 	if (accepted->len)
-		self->replan_pending = false;
+		this->replan_pending = false;
 
 	/*
 	 * Bind each accepted item to the carried requirement it answers; an
@@ -1439,20 +1411,20 @@ struct plan_acceptance *work_phase_ledger_record_plan(struct work_phase_ledger *
 	 */
 
 	for (i = 0; i < accepted->len; i++) {
-		const struct gap_item *item = SP_VEC_AT(struct item_verdict, accepted, i)->item;
+		const GapItem *item = SP_VEC_AT(ItemVerdict, accepted, i)->item;
 
-		requirement_set_dispose(self->requirements, item->requirement_evidence,
-					gap_item_settled_disposition(item),
+		this->requirements->dispose(item->requirement_evidence,
+					item->settled_disposition(),
 					sp_cpslice(item->correction, 0, 200), NULL);
 	}
 
-	if (self->items->len && (self->phase == PHASE_INVESTIGATE || self->phase == PHASE_PLAN ||
-				 self->phase == PHASE_REVIEW))
-		self->phase = PHASE_EDIT;
+	if (this->items->len && (this->phase == PHASE_INVESTIGATE || this->phase == PHASE_PLAN ||
+				 this->phase == PHASE_REVIEW))
+		this->phase = PHASE_EDIT;
 
-	self->consecutive_without_evidence = 0;
+	this->consecutive_without_evidence = 0;
 
-	return plan_acceptance_new(accepted, rejected);
+	return PlanAcceptance::create(accepted, rejected);
 }
 
 /**
@@ -1467,41 +1439,41 @@ struct plan_acceptance *work_phase_ledger_record_plan(struct work_phase_ledger *
  * @return The work item it now belongs to.
  */
 
-static struct work_item *place(struct work_phase_ledger *self, const struct gap_item *item)
+static WorkItem *place(WorkPhaseLedger *self, const GapItem *item)
 {
-	struct sp_set *named = sp_set_union(paths_in(item->implementation_evidence),
+	Set *named = paths_in(item->implementation_evidence)->union_(
 					    paths_in(item->correction));
-	struct sp_set *symbols = sp_set_union(symbols_in(item->correction),
+	Set *symbols = symbols_in(item->correction)->union_(
 					      symbols_in(item->current_behaviour));
-	struct sp_set *paths = sp_set_new();
-	struct sp_strv *listed = sp_set_items(named);
-	const char *key = sp_or(item->bound_to, gap_item_identity(item));
-	struct work_item *work;
+	Set *paths = Set::create();
+	Strv *listed = Set::items(named);
+	const char *key = sp_or(item->bound_to, item->identity());
+	WorkItem *work;
 	size_t i;
 
 	for (i = 0; i < listed->len; i++) {
 		if (!looks_like_a_test(listed->items[i]))
-			sp_set_add(paths, listed->items[i]);
+			Set::add(paths, listed->items[i]);
 	}
 
 	for (i = 0; i < self->work_items->len; i++) {
-		work = SP_VEC_AT(struct work_item, self->work_items, i);
+		work = SP_VEC_AT(WorkItem, self->work_items, i);
 
-		if (!sp_set_isdisjoint(paths, work->paths) ||
-		    !sp_set_isdisjoint(symbols, work->symbols)) {
-			sp_set_add(work->requirements, key);
-			sp_set_update(work->paths, paths);
-			sp_set_update(work->symbols, symbols);
+		if (!paths->isdisjoint(work->paths) ||
+		    !symbols->isdisjoint(work->symbols)) {
+			Set::add(work->requirements, key);
+			work->paths->update(paths);
+			work->symbols->update(symbols);
 
 			return work;
 		}
 	}
 
-	work = work_item_new(sp_fmt("work-%zu", self->work_items->len + 1));
-	sp_set_add(work->requirements, key);
-	work->paths = sp_set_copy(paths);
-	work->symbols = sp_set_copy(symbols);
-	sp_vec_push(self->work_items, work);
+	work = WorkItem::create(sp_fmt("work-%zu", self->work_items->len + 1));
+	Set::add(work->requirements, key);
+	work->paths = paths->copy();
+	work->symbols = symbols->copy();
+	self->work_items->push(work);
 
 	return work;
 }
@@ -1509,20 +1481,18 @@ static struct work_item *place(struct work_phase_ledger *self, const struct gap_
 /**
  * @brief The work item that authorises an edit to a file.
  *
- * @param self  Ledger.
  * @param path  File about to be written.
  * @return The first work item covering it, or NULL.
  */
 
-struct work_item *work_phase_ledger_work_item_for(const struct work_phase_ledger *self,
-						  const char *path)
+WorkItem *WorkPhaseLedger::work_item_for(const char *path) const
 {
 	size_t i;
 
-	for (i = 0; i < self->work_items->len; i++) {
-		struct work_item *work = SP_VEC_AT(struct work_item, self->work_items, i);
+	for (i = 0; i < this->work_items->len; i++) {
+		WorkItem *work = SP_VEC_AT(WorkItem, this->work_items, i);
 
-		if (work_item_covers(work, path))
+		if (work->covers(path))
 			return work;
 	}
 
@@ -1534,33 +1504,32 @@ struct work_item *work_phase_ledger_work_item_for(const struct work_phase_ledger
  *
  * A requirement joins when its own words name a symbol this change touches.
  *
- * @param self  Ledger.
  * @param work  Work item to widen.
  * @return work.
  */
 
-struct work_item *work_phase_ledger_couple(struct work_phase_ledger *self, struct work_item *work)
+WorkItem *WorkPhaseLedger::couple(WorkItem *work)
 {
-	static const struct sp_re *word_re;
-	struct sp_vec *required = requirement_set_required(self->requirements);
+	static const Re *word_re;
+	Vec *required = this->requirements->required();
 	size_t i;
 
 	for (i = 0; i < required->len; i++) {
-		const struct requirement *found = SP_VEC_AT(struct requirement, required, i);
+		const Requirement *found = SP_VEC_AT(Requirement, required, i);
 		char *text;
-		struct sp_set *named;
+		Set *named;
 
-		if (sp_set_has(work->requirements, found->key))
+		if (Set::has(work->requirements, found->key))
 			continue;
 
 		text = sp_fmt("%s %s", found->statement, found->trigger);
 		named = symbols_in(text);
-		sp_set_update(named, sp_set_from_strv(sp_re_findall(
+		named->update(Set::from_strv(Re::findall(
 					     rx(&word_re, "\\b[A-Za-z_]\\w{3,}\\b", 0), text)));
 
-		if (!sp_set_isdisjoint(work->symbols, named)) {
-			sp_set_add(work->requirements, found->key);
-			sp_set_add(work->coupled, found->key);
+		if (!work->symbols->isdisjoint(named)) {
+			Set::add(work->requirements, found->key);
+			Set::add(work->coupled, found->key);
 		}
 	}
 
@@ -1572,22 +1541,20 @@ struct work_item *work_phase_ledger_couple(struct work_phase_ledger *self, struc
  *
  * Only its own requirements, never the whole contract.
  *
- * @param self  Ledger.
  * @param work  Work item to check.
  * @return A list of two-item lists [requirement key, what is missing].
  */
 
-sp_val *work_phase_ledger_local_gaps(const struct work_phase_ledger *self,
-				     const struct work_item *work)
+sp_val *WorkPhaseLedger::local_gaps(const WorkItem *work) const
 {
-	struct sp_strv *keys = sp_set_sorted(work->requirements);
+	Strv *keys = work->requirements->sorted();
 	sp_val *missing = spv_list();
 	size_t i, j;
 
 	for (i = 0; i < keys->len; i++) {
 		const char *key = keys->items[i];
-		const struct requirement *found = requirement_set_get(self->requirements, key);
-		const struct gap_item *planned = NULL;
+		const Requirement *found = this->requirements->get(key);
+		const GapItem *planned = NULL;
 
 		if (!found)
 			continue;
@@ -1600,10 +1567,10 @@ sp_val *work_phase_ledger_local_gaps(const struct work_phase_ledger *self,
 		if (!sp_streq(found->disposition, disposition_str(DISPOSITION_CHANGE_PLANNED)))
 			continue;
 
-		for (j = 0; j < self->items->len && !planned; j++) {
-			const struct gap_item *item = SP_VEC_AT(struct gap_item, self->items, j);
+		for (j = 0; j < this->items->len && !planned; j++) {
+			const GapItem *item = SP_VEC_AT(GapItem, this->items, j);
 
-			if (sp_streq(sp_or(item->bound_to, gap_item_identity(item)), key))
+			if (sp_streq(sp_or(item->bound_to, item->identity()), key))
 				planned = item;
 		}
 
@@ -1618,35 +1585,34 @@ sp_val *work_phase_ledger_local_gaps(const struct work_phase_ledger *self,
 /**
  * @brief Open work items waiting on another that is not finished yet.
  *
- * @param self  Ledger.
  * @return Unfinished dependency key -> keys of the work items waiting on it
- *         (struct sp_set *).
+ *         (Set *).
  */
 
-struct sp_map *work_phase_ledger_blocked_work_items(const struct work_phase_ledger *self)
+Map *WorkPhaseLedger::blocked_work_items() const
 {
-	struct sp_set *closed = sp_set_new();
-	struct sp_map *blocked = sp_map_new();
-	struct sp_vec *open = work_phase_ledger_open_work_items(self);
+	Set *closed = Set::create();
+	Map *blocked = Map::create();
+	Vec *open = this->open_work_items();
 	size_t i, j;
 
-	for (i = 0; i < self->work_items->len; i++) {
-		const struct work_item *work = SP_VEC_AT(struct work_item, self->work_items, i);
+	for (i = 0; i < this->work_items->len; i++) {
+		const WorkItem *work = SP_VEC_AT(WorkItem, this->work_items, i);
 
 		if (work->closed)
-			sp_set_add(closed, work->key);
+			Set::add(closed, work->key);
 	}
 
 	for (i = 0; i < open->len; i++) {
-		const struct work_item *work = SP_VEC_AT(struct work_item, open, i);
-		struct sp_strv *waiting = sp_set_items(sp_set_difference(work->depends_on, closed));
+		const WorkItem *work = SP_VEC_AT(WorkItem, open, i);
+		Strv *waiting = Set::items(work->depends_on->difference(closed));
 
 		for (j = 0; j < waiting->len; j++) {
-			struct sp_set *waiters = static_cast<struct sp_set*>(sp_map_get(blocked, waiting->items[j]));
+			Set *waiters = static_cast<Set*>(blocked->get(waiting->items[j]));
 
-			waiters = waiters ? sp_set_copy(waiters) : sp_set_new();
-			sp_set_add(waiters, work->key);
-			sp_map_set(blocked, waiting->items[j], waiters);
+			waiters = waiters ? waiters->copy() : Set::create();
+			Set::add(waiters, work->key);
+			blocked->set(waiting->items[j], waiters);
 		}
 	}
 
@@ -1656,20 +1622,19 @@ struct sp_map *work_phase_ledger_blocked_work_items(const struct work_phase_ledg
 /**
  * @brief The work items not finished yet.
  *
- * @param self  Ledger.
- * @return The open work items (struct work_item *), in creation order.
+ * @return The open work items (WorkItem *), in creation order.
  */
 
-struct sp_vec *work_phase_ledger_open_work_items(const struct work_phase_ledger *self)
+Vec *WorkPhaseLedger::open_work_items() const
 {
-	struct sp_vec *open = sp_vec_new();
+	Vec *open = Vec::create();
 	size_t i;
 
-	for (i = 0; i < self->work_items->len; i++) {
-		struct work_item *work = SP_VEC_AT(struct work_item, self->work_items, i);
+	for (i = 0; i < this->work_items->len; i++) {
+		WorkItem *work = SP_VEC_AT(WorkItem, this->work_items, i);
 
 		if (!work->closed)
-			sp_vec_push(open, work);
+			open->push(work);
 	}
 
 	return open;
@@ -1678,13 +1643,11 @@ struct sp_vec *work_phase_ledger_open_work_items(const struct work_phase_ledger 
 /**
  * @brief Freezes a work item; only named new evidence reopens it.
  *
- * @param self  Ledger.
  * @param work  Work item to close.
  * @return work.
  */
 
-struct work_item *work_phase_ledger_close_work_item(struct work_phase_ledger *self,
-						    struct work_item *work)
+WorkItem *WorkPhaseLedger::close_work_item(WorkItem *work)
 {
 	work->closed = true;
 
@@ -1700,11 +1663,11 @@ struct work_item *work_phase_ledger_close_work_item(struct work_phase_ledger *se
  * @return The list [authority keys, authority units, implementation files, validations].
  */
 
-static sp_val *evidence_mark(const struct work_phase_ledger *self)
+static sp_val *evidence_mark(const WorkPhaseLedger *self)
 {
-	return spv_list_of(4, spv_int((int64_t)sp_set_len(self->evidence->authority_keys)),
+	return spv_list_of(4, spv_int((int64_t)Set::len(self->evidence->authority_keys)),
 			   spv_int(self->evidence->authority_units),
-			   spv_int((int64_t)sp_set_len(self->evidence->implementation_files)),
+			   spv_int((int64_t)Set::len(self->evidence->implementation_files)),
 			   spv_int((int64_t)spv_len(self->validations)));
 }
 
@@ -1719,10 +1682,10 @@ static sp_val *evidence_mark(const struct work_phase_ledger *self)
  * @return A copy with its testability and, when resolved, its provision.
  */
 
-static struct gap_item *bound(struct work_phase_ledger *self, struct gap_item *item)
+static GapItem *bound(WorkPhaseLedger *self, GapItem *item)
 {
-	const struct requirement *found =
-		requirement_set_match(self->requirements, item->requirement_evidence);
+	const Requirement *found =
+		self->requirements->match(item->requirement_evidence);
 
 	item = gap_item_copy(item);
 	item->testability = work_phase_validation_design(item->validation,
@@ -1750,22 +1713,22 @@ static struct gap_item *bound(struct work_phase_ledger *self, struct gap_item *i
  * @return The verdict.
  */
 
-static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_item *item,
+static ItemVerdict *judge(WorkPhaseLedger *self, GapItem *item,
 				  bool declared)
 {
-	static const struct sp_re *names_a_path, *moves_a_call, *negative, *run_the_suite;
-	const char *identity = gap_item_identity(item);
+	static const Re *names_a_path, *moves_a_call, *negative, *run_the_suite;
+	const char *identity = item->identity();
 	const char *key = sp_or(item->bound_to, identity);
-	const struct gap_item *standing = NULL;
-	const struct work_item *done = NULL;
-	const struct requirement *carried;
-	struct sp_strv *empty;
+	const GapItem *standing = NULL;
+	const WorkItem *done = NULL;
+	const Requirement *carried;
+	Strv *empty;
 	size_t i;
 
 	for (i = 0; i < self->items->len && !standing; i++) {
-		const struct gap_item *known = SP_VEC_AT(struct gap_item, self->items, i);
+		const GapItem *known = SP_VEC_AT(GapItem, self->items, i);
 
-		if (sp_streq(gap_item_identity(known), identity))
+		if (sp_streq(known->identity(), identity))
 			standing = known;
 	}
 
@@ -1773,15 +1736,15 @@ static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_ite
 
 	if (standing && !declared) {
 		for (i = 0; i < self->work_items->len && !done; i++) {
-			const struct work_item *work =
-				SP_VEC_AT(struct work_item, self->work_items, i);
+			const WorkItem *work =
+				SP_VEC_AT(WorkItem, self->work_items, i);
 
-			if (work->closed && sp_set_has(work->requirements, key))
+			if (work->closed && Set::has(work->requirements, key))
 				done = work;
 		}
 
 		if (done)
-			return item_verdict_new(
+			return ItemVerdict::create(
 				item, false,
 				sp_fmt("%s is finished: the change was made, it built and its "
 				       "validation passed. If something you have found since makes "
@@ -1796,21 +1759,21 @@ static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_ite
 		if (sp_streq(standing->disposition, item->disposition) &&
 		    sp_streq(standing->correction, item->correction) &&
 		    sp_streq(standing->validation, item->validation))
-			return item_verdict_new(item, false,
+			return ItemVerdict::create(item, false,
 						"this is the entry that already stands, word for "
 						"word. It is recorded; nothing further is needed "
 						"for it.");
 
-		return item_verdict_new(item, false,
+		return ItemVerdict::create(item, false,
 					"nothing has been read, retrieved or run since this "
 					"requirement was last planned, so there is no new "
 					"evidence to revise it on. Go and establish the fact that "
 					"would change it, or leave the entry as it stands.");
 	}
 
-	empty = gap_item_missing(item);
+	empty = item->missing();
 	if (empty->len)
-		return item_verdict_new(item, false, sp_cat("missing: ", sp_join(", ", empty), NULL));
+		return ItemVerdict::create(item, false, sp_cat("missing: ", sp_join(", ", empty), NULL));
 
 	/*
 	 * An item resolved to a carried provision is backed by construction:
@@ -1818,27 +1781,27 @@ static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_ite
 	 */
 
 	if (sp_empty(item->bound_to) &&
-	    !evidence_state_backs_requirement(self->evidence, item->requirement_evidence) &&
-	    !evidence_state_backs_contract(self->evidence, item->requirement_evidence))
-		return item_verdict_new(
+	    !self->evidence->backs_requirement(item->requirement_evidence) &&
+	    !self->evidence->backs_contract(item->requirement_evidence))
+		return ItemVerdict::create(
 			item, false,
 			sp_fmt("the cited provision %s is not among the evidence this session "
 			       "holds. Retrieve it, cite one of: %s, or, when the tree itself "
 			       "states the requirement, quote that statement verbatim and name the "
 			       "file you read it in",
 			       sp_repr(item->requirement_evidence),
-			       evidence_state_summary(self->evidence, false, 12)));
+			       self->evidence->summary(false, 12)));
 
 	/* A requirement that says when is not satisfied by the right thing eventually. */
 
-	carried = requirement_set_match(self->requirements, item->requirement_evidence);
+	carried = self->requirements->match(item->requirement_evidence);
 
 	if (carried && !sp_empty(carried->trigger) &&
 	    !found_in(&names_a_path, NAMES_A_PATH_PATTERN, 0, item->correction) &&
-	    !sp_set_has(self->_point_asked, identity)) {
-		sp_set_add(self->_point_asked, identity);
+	    !Set::has(self->_point_asked, identity)) {
+		Set::add(self->_point_asked, identity);
 
-		return item_verdict_new(
+		return ItemVerdict::create(
 			item, false,
 			sp_fmt("this provision conditions its obligation \xE2\x80\x94 \"%s\" "
 			       "\xE2\x80\x94 so the correction has to name the point in the code "
@@ -1850,16 +1813,16 @@ static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_ite
 	/* Two sites, two readings: a moved call has to show both ends were read. */
 
 	if (found_in(&moves_a_call, MOVES_A_CALL_PATTERN, SP_RE_I, item->correction)) {
-		struct sp_set *sites = sp_set_new();
-		struct sp_strv *found = paths_found(item->implementation_evidence);
+		Set *sites = Set::create();
+		Strv *found = paths_found(item->implementation_evidence);
 
 		for (i = 0; i < found->len; i++)
-			sp_set_add(sites, base_name(found->items[i]));
+			Set::add(sites, base_name(found->items[i]));
 
-		if (sp_set_len(sites) < 2 && !sp_set_has(self->_context_asked, identity)) {
-			sp_set_add(self->_context_asked, identity);
+		if (Set::len(sites) < 2 && !Set::has(self->_context_asked, identity)) {
+			Set::add(self->_context_asked, identity);
 
-			return item_verdict_new(
+			return ItemVerdict::create(
 				item, false,
 				"this change calls something from a place it is not called from "
 				"today. Name BOTH files in `implementation_evidence` -- where the "
@@ -1869,7 +1832,7 @@ static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_ite
 				"called now is not safe from anywhere.");
 		}
 
-		if (sp_set_len(sites) < 2) {
+		if (Set::len(sites) < 2) {
 			item = gap_item_copy(item);
 			item->branch_gap = sp_cat(sp_empty(item->branch_gap) ?
 							  "" :
@@ -1894,10 +1857,10 @@ static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_ite
 		if (sp_streq(design, WORK_PHASE_FOCUSED_PLANNED) && carried &&
 		    !sp_empty(carried->trigger) &&
 		    !found_in(&negative, NEGATIVE_BRANCH_PATTERN, SP_RE_I, item->validation)) {
-			if (!sp_set_has(self->_branch_asked, identity)) {
-				sp_set_add(self->_branch_asked, identity);
+			if (!Set::has(self->_branch_asked, identity)) {
+				Set::add(self->_branch_asked, identity);
 
-				return item_verdict_new(
+				return ItemVerdict::create(
 					item, false,
 					sp_fmt("this provision only applies \"%s\", so a test of "
 					       "the case where it does apply can pass while the "
@@ -1916,7 +1879,7 @@ static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_ite
 		}
 
 		if (!*design)
-			return item_verdict_new(
+			return ItemVerdict::create(
 				item, false,
 				sp_cat("this behaviour has no validation design yet. ",
 				       found_in(&run_the_suite, RUN_THE_SUITE_PATTERN, SP_RE_I,
@@ -1934,27 +1897,26 @@ static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_ite
 				       NULL));
 	}
 
-	if (!evidence_state_backs_implementation(self->evidence, item->implementation_evidence))
-		return item_verdict_new(
+	if (!self->evidence->backs_implementation(item->implementation_evidence))
+		return ItemVerdict::create(
 			item, false,
 			sp_fmt("no file named by %s was read this turn. Read the implementation "
 			       "before planning a change to it, or name one of: %s",
 			       sp_repr(item->implementation_evidence),
-			       evidence_state_summary(self->evidence, true, 12)));
+			       self->evidence->summary(true, 12)));
 
-	return item_verdict_new(item, true, NULL);
+	return ItemVerdict::create(item, true, NULL);
 }
 
 /**
  * @brief Whether at least one plan item stands.
  *
- * @param self  Ledger.
  * @return True when the plan is not empty.
  */
 
-bool work_phase_ledger_has_plan(const struct work_phase_ledger *self)
+bool WorkPhaseLedger::has_plan() const
 {
-	return self->items->len > 0;
+	return this->items->len > 0;
 }
 
 /**
@@ -1963,66 +1925,62 @@ bool work_phase_ledger_has_plan(const struct work_phase_ledger *self)
  * Every work item reopens and the turn goes back to PLAN, whether or not the
  * item at fault could be named.
  *
- * @param self         Ledger.
  * @param reason       Why the plan no longer holds.
  * @param invalidated  Requirement of the item to drop; NULL or "" for none.
  * @param evidence     What was found; NULL or "" for none.
  * @return self.
  */
 
-struct work_phase_ledger *work_phase_ledger_invalidate(struct work_phase_ledger *self,
-						       const char *reason,
-						       const char *invalidated,
-						       const char *evidence)
+WorkPhaseLedger *WorkPhaseLedger::invalidate(const char *reason, const char *invalidated,
+						      const char *evidence)
 {
 	size_t i;
 
-	sp_vec_push(self->replans, replan_new(reason, invalidated ? invalidated : "",
+	this->replans->push(Replan::create(reason, invalidated ? invalidated : "",
 					      evidence ? evidence : ""));
-	self->replan_pending = true;
+	this->replan_pending = true;
 
-	for (i = 0; i < self->work_items->len; i++) {
-		struct work_item *work = SP_VEC_AT(struct work_item, self->work_items, i);
+	for (i = 0; i < this->work_items->len; i++) {
+		WorkItem *work = SP_VEC_AT(WorkItem, this->work_items, i);
 
 		work->closed = false;
 		work->reopened++;
 	}
 
 	if (!sp_empty(invalidated)) {
-		struct sp_vec *kept = sp_vec_new();
+		Vec *kept = Vec::create();
 
-		for (i = 0; i < self->items->len; i++) {
-			struct gap_item *item = SP_VEC_AT(struct gap_item, self->items, i);
+		for (i = 0; i < this->items->len; i++) {
+			GapItem *item = SP_VEC_AT(GapItem, this->items, i);
 
 			if (!sp_streq(item->requirement, invalidated))
-				sp_vec_push(kept, item);
+				kept->push(item);
 		}
 
-		self->items = kept;
+		this->items = kept;
 	}
 
 	/* Always back to PLAN, whether or not the caller could name the item at fault. */
 
-	self->phase = PHASE_PLAN;
-	self->consecutive_without_evidence = 0;
+	this->phase = PHASE_PLAN;
+	this->consecutive_without_evidence = 0;
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Carried requirements this turn has said nothing about yet.
  *
- * @param self  Ledger.
- * @return The silent in-scope requirements (struct requirement *).
+ * @return The silent in-scope requirements (Requirement *).
  */
 
-struct sp_vec *work_phase_ledger_uncovered_requirements(const struct work_phase_ledger *self)
+Vec *WorkPhaseLedger::uncovered_requirements() const
 {
-	return requirement_set_unstated(self->requirements);
+	return this->requirements->unstated();
 }
 
-static const char *investigation_detail(const struct sp_strv *missing);
-static const char *rejection_hint(const struct work_phase_ledger *self);
+static const char *investigation_detail(const Strv *missing);
+static const char *rejection_hint(const WorkPhaseLedger *self);
 
 /**
  * @brief The rejection hint preceded by a space, or "" when nothing was refused.
@@ -2031,7 +1989,7 @@ static const char *rejection_hint(const struct work_phase_ledger *self);
  * @return The suffix of a refusal.
  */
 
-static const char *hint_suffix(const struct work_phase_ledger *self)
+static const char *hint_suffix(const WorkPhaseLedger *self)
 {
 	return self->rejected->len ? sp_cat(" ", rejection_hint(self), NULL) : "";
 }
@@ -2042,47 +2000,45 @@ static const char *hint_suffix(const struct work_phase_ledger *self)
  * The permission belongs to a work item: which one authorises this edit, and
  * has it answered for its own requirements. A disengaged ledger allows everything.
  *
- * @param self  Ledger.
  * @param path  File about to be written; NULL or "" asks about writing in general.
  * @return The decision.
  */
 
-struct write_decision *work_phase_ledger_may_write(struct work_phase_ledger *self,
-						   const char *path)
+WriteDecision *WorkPhaseLedger::may_write(const char *path)
 {
-	struct sp_vec *candidates;
-	struct work_item *work = NULL;
-	struct sp_strv *missing, *listed;
+	Vec *candidates;
+	WorkItem *work = NULL;
+	Strv *missing, *listed;
 	sp_val *gaps, *gap;
 	size_t i;
 
-	if (!self->engaged)
-		return write_decision_new(true, NULL, NULL);
+	if (!this->engaged)
+		return WriteDecision::create(true, NULL, NULL);
 
-	if (self->phase == PHASE_REVIEW)
-		return write_decision_new(
+	if (this->phase == PHASE_REVIEW)
+		return WriteDecision::create(
 			false, WORK_PHASE_REVIEW_IS_READ_ONLY,
 			"The normative review is read-only. If it found something the "
 			"implementation must answer, record the replan and the new evidence "
 			"first; the write gate reopens with the plan.");
 
-	missing = work_phase_ledger_investigation_gaps(self);
+	missing = this->investigation_gaps();
 	if (missing->len)
-		return write_decision_new(false, missing->items[0],
+		return WriteDecision::create(false, missing->items[0],
 					  sp_cat(WORK_PHASE_WRITE_BLOCKED " ",
 						 investigation_detail(missing), NULL));
 
-	if (self->replan_pending)
-		return write_decision_new(
+	if (this->replan_pending)
+		return WriteDecision::create(
 			false, WORK_PHASE_NO_PLAN,
 			sp_cat(WORK_PHASE_WRITE_BLOCKED " New evidence has made the current plan "
 						      "wrong and nothing has replaced it. Record "
 						      "what you now intend with `" WORK_PHASE_PLAN_TOOL
 						      "` before changing anything further.",
-			       hint_suffix(self), NULL));
+			       hint_suffix(this), NULL));
 
-	if (!self->work_items->len)
-		return write_decision_new(
+	if (!this->work_items->len)
+		return WriteDecision::create(
 			false, WORK_PHASE_NO_PLAN,
 			sp_cat(WORK_PHASE_WRITE_BLOCKED
 			       " Nothing has been planned yet. Call `" WORK_PHASE_PLAN_TOOL
@@ -2091,23 +2047,23 @@ struct write_decision *work_phase_ledger_may_write(struct work_phase_ledger *sel
 			       "provision, what the code does now, the gap, the change, and how "
 			       "it will be proved. The rest of the contract stays open and is "
 			       "asked for at the end.",
-			       hint_suffix(self), NULL));
+			       hint_suffix(this), NULL));
 
 	/* A write outside every planned change is a change nobody planned. */
 
 	if (!sp_empty(path))
-		work = work_phase_ledger_work_item_for(self, path);
+		work = this->work_item_for(path);
 
 	if (!sp_empty(path) && !work) {
-		struct sp_set *known = sp_set_new();
+		Set *known = Set::create();
 		const char *joined;
 
-		for (i = 0; i < self->work_items->len; i++)
-			sp_set_update(known, SP_VEC_AT(struct work_item, self->work_items, i)->paths);
+		for (i = 0; i < this->work_items->len; i++)
+			known->update(SP_VEC_AT(WorkItem, this->work_items, i)->paths);
 
-		joined = sp_join(", ", sp_set_sorted(known));
+		joined = sp_join(", ", known->sorted());
 
-		return write_decision_new(
+		return WriteDecision::create(
 			false, WORK_PHASE_OUTSIDE_WORK_ITEM,
 			sp_fmt("no planned change covers %s. The work planned so far touches: %s. "
 			       "If this file is part of the change you planned, say so in a `%s` "
@@ -2116,50 +2072,50 @@ struct write_decision *work_phase_ledger_may_write(struct work_phase_ledger *sel
 	}
 
 	if (work) {
-		candidates = sp_vec_new();
-		sp_vec_push(candidates, work);
+		candidates = Vec::create();
+		candidates->push(work);
 	} else {
-		candidates = work_phase_ledger_open_work_items(self);
+		candidates = this->open_work_items();
 	}
 
 	for (i = 0; i < candidates->len; i++) {
-		struct work_item *item = SP_VEC_AT(struct work_item, candidates, i);
+		WorkItem *item = SP_VEC_AT(WorkItem, candidates, i);
 
-		work_phase_ledger_couple(self, item);
-		if (!spv_len(work_phase_ledger_local_gaps(self, item)))
-			return write_decision_new(true, NULL, NULL);
+		this->couple(item);
+		if (!spv_len(this->local_gaps(item)))
+			return WriteDecision::create(true, NULL, NULL);
 	}
 
 	if (!candidates->len)
-		return write_decision_new(
+		return WriteDecision::create(
 			false, WORK_PHASE_OUTSIDE_WORK_ITEM,
 			"every planned change is finished and none of them covers this. If there "
 			"is more to do, plan it with `" WORK_PHASE_PLAN_TOOL "`.");
 
-	work = SP_VEC_AT(struct work_item, candidates, 0);
-	gaps = work_phase_ledger_local_gaps(self, work);
-	listed = sp_strv_new();
+	work = SP_VEC_AT(WorkItem, candidates, 0);
+	gaps = this->local_gaps(work);
+	listed = Strv::create();
 
 	SPV_LIST_FOREACH(spv_slice(gaps, 0, 6), gap) {
 		const char *key = spv_as_str(spv_at(gap, 0));
-		const struct requirement *found = requirement_set_get(self->requirements, key);
+		const Requirement *found = this->requirements->get(key);
 		const char *members = "";
 
 		if (found && found->members->len)
 			members = sp_fmt(" [covers each of: %s]", sp_join(", ", found->members));
 
-		sp_strv_push(listed,
+		listed->push(
 			     sp_fmt("%s (%s)%s", key, spv_as_str(spv_at(gap, 1)), members));
 	}
 
-	return write_decision_new(
+	return WriteDecision::create(
 		false, WORK_PHASE_PLAN_INCOMPLETE,
 		sp_cat(sp_fmt(WORK_PHASE_WRITE_BLOCKED " This change is governed by %zu "
 						       "requirement(s) and %zu of them are not "
 						       "answered yet: %s. Only these -- the rest "
 						       "of the contract does not block this edit.",
-			      sp_set_len(work->requirements), spv_len(gaps), sp_join("; ", listed)),
-		       hint_suffix(self), NULL));
+			      Set::len(work->requirements), spv_len(gaps), sp_join("; ", listed)),
+		       hint_suffix(this), NULL));
 }
 
 /**
@@ -2169,11 +2125,11 @@ struct write_decision *work_phase_ledger_may_write(struct work_phase_ledger *sel
  * @return The sentence that follows WORK_PHASE_WRITE_BLOCKED.
  */
 
-static const char *investigation_detail(const struct sp_strv *missing)
+static const char *investigation_detail(const Strv *missing)
 {
-	bool no_authority = sp_strv_contains(missing, WORK_PHASE_NO_AUTHORITY);
+	bool no_authority = missing->contains(WORK_PHASE_NO_AUTHORITY);
 
-	if (no_authority && sp_strv_contains(missing, WORK_PHASE_NO_IMPLEMENTATION))
+	if (no_authority && missing->contains(WORK_PHASE_NO_IMPLEMENTATION))
 		return "Neither the authoritative requirements nor the current implementation has "
 		       "been read this turn.";
 
@@ -2192,14 +2148,14 @@ static const char *investigation_detail(const struct sp_strv *missing)
  * @return "(Last plan item refused: ...)", or "" when nothing was refused.
  */
 
-static const char *rejection_hint(const struct work_phase_ledger *self)
+static const char *rejection_hint(const WorkPhaseLedger *self)
 {
-	const struct item_verdict *last;
+	const ItemVerdict *last;
 
 	if (!self->rejected->len)
 		return "";
 
-	last = SP_VEC_AT(struct item_verdict, self->rejected, self->rejected->len - 1);
+	last = SP_VEC_AT(ItemVerdict, self->rejected, self->rejected->len - 1);
 
 	return sp_fmt("(Last plan item refused: %s)", last->reason);
 }
@@ -2207,15 +2163,14 @@ static const char *rejection_hint(const struct work_phase_ledger *self)
 /**
  * @brief Records that the gate turned a write away.
  *
- * @param self  Ledger.
  * @return self.
  */
 
-struct work_phase_ledger *work_phase_ledger_refuse_write(struct work_phase_ledger *self)
+WorkPhaseLedger *WorkPhaseLedger::refuse_write()
 {
-	self->refusals++;
+	this->refusals++;
 
-	return self;
+	return this;
 }
 
 /**
@@ -2224,78 +2179,74 @@ struct work_phase_ledger *work_phase_ledger_refuse_write(struct work_phase_ledge
  * A planned requirement whose files were touched becomes "code changed,
  * awaiting validation" here, from the paths and not from what the model says.
  *
- * @param self   Ledger.
  * @param paths  Paths the write touched; may be NULL.
  * @return self.
  */
 
-struct work_phase_ledger *work_phase_ledger_note_write(struct work_phase_ledger *self,
-						       const struct sp_strv *paths)
+WorkPhaseLedger *WorkPhaseLedger::note_write(const Strv *paths)
 {
-	struct sp_set *touched = sp_set_new();
+	Set *touched = Set::create();
 	const char *awaiting = disposition_str(DISPOSITION_CODE_CHANGED_AWAITING_VALIDATION);
 	size_t i, j;
 
-	self->writes++;
+	this->writes++;
 
-	if (sp_empty(self->first_write_phase))
-		self->first_write_phase = phase_str(self->phase);
+	if (sp_empty(this->first_write_phase))
+		this->first_write_phase = phase_str(this->phase);
 
 	for (i = 0; paths && i < paths->len; i++) {
 		if (sp_empty(paths->items[i]))
 			continue;
 
-		sp_set_add(touched, base_name(paths->items[i]));
-		sp_set_add(self->written, paths->items[i]);
+		Set::add(touched, base_name(paths->items[i]));
+		Set::add(this->written, paths->items[i]);
 	}
 
-	if (!sp_set_len(touched))
-		return self;
+	if (!Set::len(touched))
+		return this;
 
-	for (i = 0; i < self->items->len; i++) {
-		const struct gap_item *item = SP_VEC_AT(struct gap_item, self->items, i);
-		struct sp_strv *found = paths_found(
+	for (i = 0; i < this->items->len; i++) {
+		const GapItem *item = SP_VEC_AT(GapItem, this->items, i);
+		Strv *found = paths_found(
 			sp_cat(item->implementation_evidence, " ", item->correction, NULL));
-		struct sp_set *named = sp_set_new();
-		const struct requirement *carried;
+		Set *named = Set::create();
+		const Requirement *carried;
 
 		for (j = 0; j < found->len; j++)
-			sp_set_add(named, base_name(found->items[j]));
+			Set::add(named, base_name(found->items[j]));
 
-		if (sp_set_isdisjoint(named, touched))
+		if (named->isdisjoint(touched))
 			continue;
 
-		carried = requirement_set_match(self->requirements, item->requirement_evidence);
+		carried = this->requirements->match(item->requirement_evidence);
 
 		/* Promoted from undetermined too: the file was written. */
 
 		if (carried &&
 		    (sp_streq(carried->disposition, disposition_str(DISPOSITION_CHANGE_PLANNED)) ||
 		     sp_streq(carried->disposition, disposition_str(DISPOSITION_UNDETERMINED))))
-			requirement_set_dispose(self->requirements, carried->key, awaiting,
+			this->requirements->dispose(carried->key, awaiting,
 						carried->note, "harness");
 	}
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Whether this exact command already passed on this exact state.
  *
- * @param self     Ledger.
  * @param command  Validation command.
  * @return True when it passed since the last write.
  */
 
-bool work_phase_ledger_already_validated(const struct work_phase_ledger *self,
-					 const char *command)
+bool WorkPhaseLedger::already_validated(const char *command) const
 {
 	sp_val *run;
 
-	SPV_LIST_FOREACH(self->validations, run) {
+	SPV_LIST_FOREACH(this->validations, run) {
 		if (sp_streq(spv_get_str(run, "command"), command) &&
 		    sp_streq(spv_get_str(run, "status"), "passed") &&
-		    spv_eq(spv_get(run, "generation"), spv_int(self->writes)))
+		    spv_eq(spv_get(run, "generation"), spv_int(this->writes)))
 			return true;
 	}
 
@@ -2310,16 +2261,16 @@ bool work_phase_ledger_already_validated(const struct work_phase_ledger *self,
  * @return True when none of its requirements is silent or open.
  */
 
-static bool work_settled(const struct work_phase_ledger *self, const struct work_item *work)
+static bool work_settled(const WorkPhaseLedger *self, const WorkItem *work)
 {
-	struct sp_strv *keys = sp_set_items(work->requirements);
+	Strv *keys = Set::items(work->requirements);
 	size_t i;
 
 	for (i = 0; i < keys->len; i++) {
-		const struct requirement *found =
-			requirement_set_get(self->requirements, keys->items[i]);
+		const Requirement *found =
+			self->requirements->get(keys->items[i]);
 
-		if (found && !(found->stated && !requirement_open(found)))
+		if (found && !(found->stated && !found->open()))
 			return false;
 	}
 
@@ -2332,79 +2283,74 @@ static bool work_settled(const struct work_phase_ledger *self, const struct work
  * A pass promotes what it proves and closes the work items it settles; any
  * validation moves an editing turn to TEST.
  *
- * @param self     Ledger.
  * @param command  What ran.
  * @param status   "passed", or anything else for a failure.
  * @param covers   Requirements it names outright; may be NULL.
  * @return self.
  */
 
-struct work_phase_ledger *work_phase_ledger_note_validation(struct work_phase_ledger *self,
-							    const char *command,
-							    const char *status,
-							    const struct sp_strv *covers)
+WorkPhaseLedger *WorkPhaseLedger::note_validation(const char *command, const char *status,
+							   const Strv *covers)
 {
 	bool passed = sp_streq(status, "passed");
 
-	spv_append(self->validations,
+	spv_append(this->validations,
 		   spv_dict_of("command", spv_str(command), "status", spv_str(status),
-			       "covers", spv_from_strv(covers ? covers : sp_strv_new()),
-			       "generation", spv_int(self->writes), NULL));
+			       "covers", spv_from_strv(covers ? covers : Strv::create()),
+			       "generation", spv_int(this->writes), NULL));
 
 	if (!passed)
-		spv_set_int(self->failed_validations, command,
-			    spv_get_int(self->failed_validations, command, 0) + 1);
+		spv_set_int(this->failed_validations, command,
+			    spv_get_int(this->failed_validations, command, 0) + 1);
 	else
-		spv_del(self->failed_validations, command);
+		spv_del(this->failed_validations, command);
 
 	if (passed) {
-		struct sp_set *unproven = sp_set_new();
-		struct sp_vec *unvalidated, *open;
+		Set *unproven = Set::create();
+		Vec *unvalidated, *open;
 		size_t i;
 
-		work_phase_ledger_settle_validated(self);
+		this->settle_validated();
 
 		/*
 		 * A work item whose requirements are settled and whose change is
 		 * proved is finished, so the turn moves on instead of revisiting it.
 		 */
 
-		unvalidated = work_phase_ledger_unvalidated_requirements(self);
+		unvalidated = this->unvalidated_requirements();
 		for (i = 0; i < unvalidated->len; i++)
-			sp_set_add(unproven, SP_VEC_AT(struct requirement, unvalidated, i)->key);
+			Set::add(unproven, SP_VEC_AT(Requirement, unvalidated, i)->key);
 
-		open = work_phase_ledger_open_work_items(self);
+		open = this->open_work_items();
 		for (i = 0; i < open->len; i++) {
-			struct work_item *work = SP_VEC_AT(struct work_item, open, i);
+			WorkItem *work = SP_VEC_AT(WorkItem, open, i);
 
-			if (!sp_set_isdisjoint(work->requirements, unproven))
+			if (!work->requirements->isdisjoint(unproven))
 				continue;
 
-			if (work_settled(self, work))
-				work_phase_ledger_close_work_item(self, work);
+			if (work_settled(this, work))
+				this->close_work_item(work);
 		}
 	}
 
-	if (self->phase == PHASE_EDIT)
-		self->phase = PHASE_TEST;
+	if (this->phase == PHASE_EDIT)
+		this->phase = PHASE_TEST;
 
-	self->consecutive_without_evidence = 0;
+	this->consecutive_without_evidence = 0;
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Whether this exact command has failed unchanged often enough to stop.
  *
- * @param self     Ledger.
  * @param command  Validation command.
  * @return True at WORK_PHASE_FAILED_VALIDATION_LIMIT consecutive failures.
  */
 
-bool work_phase_ledger_validation_exhausted(const struct work_phase_ledger *self,
-					    const char *command)
+bool WorkPhaseLedger::validation_exhausted(const char *command) const
 {
-	return spv_get_int(self->failed_validations, command, 0) >=
+	return spv_get_int(this->failed_validations, command, 0) >=
 	       WORK_PHASE_FAILED_VALIDATION_LIMIT;
 }
 
@@ -2416,15 +2362,15 @@ bool work_phase_ledger_validation_exhausted(const struct work_phase_ledger *self
  * @param into      Set the words are added to.
  */
 
-static void add_words(const char *text, size_t min_len, struct sp_set *into)
+static void add_words(const char *text, size_t min_len, Set *into)
 {
-	static const struct sp_re *re;
-	struct sp_strv *words = sp_re_split(rx(&re, "\\W+", 0), sp_lower(text ? text : ""), 0);
+	static const Re *re;
+	Strv *words = Re::split(rx(&re, "\\W+", 0), sp_lower(text ? text : ""), 0);
 	size_t i;
 
 	for (i = 0; i < words->len; i++) {
 		if (words->items[i] && *words->items[i] && sp_cplen(words->items[i]) >= min_len)
-			sp_set_add(into, words->items[i]);
+			Set::add(into, words->items[i]);
 	}
 }
 
@@ -2435,19 +2381,18 @@ static void add_words(const char *text, size_t min_len, struct sp_set *into)
  * command that passed shares a word of four letters or more with its
  * validation statement.
  *
- * @param self  Ledger.
- * @return The uncovered items (struct gap_item *).
+ * @return The uncovered items (GapItem *).
  */
 
-struct sp_vec *work_phase_ledger_unresolved_items(const struct work_phase_ledger *self)
+Vec *WorkPhaseLedger::unresolved_items() const
 {
-	struct sp_set *covered = sp_set_new(), *ran = sp_set_new();
-	struct sp_vec *unresolved = sp_vec_new();
+	Set *covered = Set::create(), *ran = Set::create();
+	Vec *unresolved = Vec::create();
 	sp_val *run;
 	size_t i;
 
-	SPV_LIST_FOREACH(self->validations, run) {
-		sp_set_update(covered, sp_set_from_strv(spv_to_strv(spv_get(run, "covers"))));
+	SPV_LIST_FOREACH(this->validations, run) {
+		covered->update(Set::from_strv(spv_to_strv(spv_get(run, "covers"))));
 
 		/* Compared as words, not substrings: "test" is inside "latest". */
 
@@ -2455,16 +2400,16 @@ struct sp_vec *work_phase_ledger_unresolved_items(const struct work_phase_ledger
 			add_words(spv_get_str(run, "command"), 1, ran);
 	}
 
-	for (i = 0; i < self->items->len; i++) {
-		struct gap_item *item = SP_VEC_AT(struct gap_item, self->items, i);
-		struct sp_set *words = sp_set_new();
+	for (i = 0; i < this->items->len; i++) {
+		GapItem *item = SP_VEC_AT(GapItem, this->items, i);
+		Set *words = Set::create();
 
-		if (sp_set_has(covered, item->requirement))
+		if (Set::has(covered, item->requirement))
 			continue;
 
 		add_words(item->validation, 4, words);
-		if (sp_set_isdisjoint(words, ran))
-			sp_vec_push(unresolved, item);
+		if (words->isdisjoint(ran))
+			unresolved->push(item);
 	}
 
 	return unresolved;
@@ -2476,51 +2421,50 @@ struct sp_vec *work_phase_ledger_unresolved_items(const struct work_phase_ledger
  * Decided by the design each item committed to and whether the work that
  * design calls for actually happened.
  *
- * @param self  Ledger.
- * @return The unproven requirements (struct requirement *); empty when disengaged.
+ * @return The unproven requirements (Requirement *); empty when disengaged.
  */
 
-struct sp_vec *work_phase_ledger_unvalidated_requirements(const struct work_phase_ledger *self)
+Vec *WorkPhaseLedger::unvalidated_requirements() const
 {
-	struct sp_set *proven = sp_set_new();
-	struct sp_vec *result = sp_vec_new();
-	struct sp_strv *written;
+	Set *proven = Set::create();
+	Vec *result = Vec::create();
+	Strv *written;
 	bool wrote_a_test = false, validated;
 	size_t i;
 
-	if (!self->engaged || !requirement_set_len(self->requirements))
+	if (!this->engaged || !this->requirements->len())
 		return result;
 
-	written = sp_set_items(self->written);
+	written = Set::items(this->written);
 	for (i = 0; i < written->len && !wrote_a_test; i++)
 		wrote_a_test = looks_like_a_test(written->items[i]);
 
-	validated = work_phase_ledger_validated(self);
+	validated = this->validated();
 
-	for (i = 0; i < self->items->len; i++) {
-		const struct gap_item *item = SP_VEC_AT(struct gap_item, self->items, i);
-		const char *key = sp_or(item->bound_to, gap_item_identity(item));
+	for (i = 0; i < this->items->len; i++) {
+		const GapItem *item = SP_VEC_AT(GapItem, this->items, i);
+		const char *key = sp_or(item->bound_to, item->identity());
 
 		if (sp_streq(item->testability, WORK_PHASE_NOT_PRACTICAL))
-			sp_set_add(proven, key);
+			Set::add(proven, key);
 		else if (sp_streq(item->testability, WORK_PHASE_EXISTING_PROVEN) && validated)
-			sp_set_add(proven, key);
+			Set::add(proven, key);
 		else if (sp_streq(item->testability, WORK_PHASE_FOCUSED_PLANNED) && validated &&
 			 wrote_a_test)
-			sp_set_add(proven, key);
+			Set::add(proven, key);
 	}
 
-	for (i = 0; i < self->requirements->items->len; i++) {
-		struct requirement *found =
-			SP_VEC_AT(struct requirement, self->requirements->items, i);
+	for (i = 0; i < this->requirements->items->len; i++) {
+		Requirement *found =
+			SP_VEC_AT(Requirement, this->requirements->items, i);
 		bool awaiting =
 			sp_streq(found->disposition,
 				 disposition_str(DISPOSITION_CHANGE_IMPLEMENTED)) ||
 			sp_streq(found->disposition,
 				 disposition_str(DISPOSITION_CODE_CHANGED_AWAITING_VALIDATION));
 
-		if (awaiting && !sp_set_has(proven, found->key))
-			sp_vec_push(result, found);
+		if (awaiting && !Set::has(proven, found->key))
+			result->push(found);
 	}
 
 	return result;
@@ -2529,49 +2473,47 @@ struct sp_vec *work_phase_ledger_unvalidated_requirements(const struct work_phas
 /**
  * @brief Promotes to implemented what the validation just proved, and nothing else.
  *
- * @param self  Ledger.
  * @return self.
  */
 
-struct work_phase_ledger *work_phase_ledger_settle_validated(struct work_phase_ledger *self)
+WorkPhaseLedger *WorkPhaseLedger::settle_validated()
 {
-	struct sp_set *unproven = sp_set_new();
-	struct sp_vec *unvalidated;
+	Set *unproven = Set::create();
+	Vec *unvalidated;
 	const char *awaiting = disposition_str(DISPOSITION_CODE_CHANGED_AWAITING_VALIDATION);
 	size_t i;
 
-	if (!self->engaged || !requirement_set_len(self->requirements))
-		return self;
+	if (!this->engaged || !this->requirements->len())
+		return this;
 
-	unvalidated = work_phase_ledger_unvalidated_requirements(self);
+	unvalidated = this->unvalidated_requirements();
 	for (i = 0; i < unvalidated->len; i++)
-		sp_set_add(unproven, SP_VEC_AT(struct requirement, unvalidated, i)->key);
+		Set::add(unproven, SP_VEC_AT(Requirement, unvalidated, i)->key);
 
-	for (i = 0; i < self->requirements->items->len; i++) {
-		const struct requirement *found =
-			SP_VEC_AT(struct requirement, self->requirements->items, i);
+	for (i = 0; i < this->requirements->items->len; i++) {
+		const Requirement *found =
+			SP_VEC_AT(Requirement, this->requirements->items, i);
 
-		if (sp_streq(found->disposition, awaiting) && !sp_set_has(unproven, found->key))
-			requirement_set_dispose(self->requirements, found->key,
+		if (sp_streq(found->disposition, awaiting) && !Set::has(unproven, found->key))
+			this->requirements->dispose(found->key,
 						disposition_str(DISPOSITION_CHANGE_IMPLEMENTED),
 						found->note, "harness");
 	}
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Whether a validation ran and passed.
  *
- * @param self  Ledger.
  * @return True when any recorded validation passed.
  */
 
-bool work_phase_ledger_validated(const struct work_phase_ledger *self)
+bool WorkPhaseLedger::validated() const
 {
 	sp_val *run;
 
-	SPV_LIST_FOREACH(self->validations, run) {
+	SPV_LIST_FOREACH(this->validations, run) {
 		if (sp_streq(spv_get_str(run, "status"), "passed"))
 			return true;
 	}
@@ -2582,14 +2524,13 @@ bool work_phase_ledger_validated(const struct work_phase_ledger *self)
 /**
  * @brief Whether the session has stopped learning and may still be told so.
  *
- * @param self  Ledger.
  * @return True at the repetition limit, until the synthesis limit is reached.
  */
 
-bool work_phase_ledger_repeating(const struct work_phase_ledger *self)
+bool WorkPhaseLedger::repeating() const
 {
-	return self->consecutive_without_evidence >= WORK_PHASE_REPETITION_LIMIT &&
-	       self->syntheses_forced < WORK_PHASE_MAX_SYNTHESES;
+	return this->consecutive_without_evidence >= WORK_PHASE_REPETITION_LIMIT &&
+	       this->syntheses_forced < WORK_PHASE_MAX_SYNTHESES;
 }
 
 /**
@@ -2598,20 +2539,19 @@ bool work_phase_ledger_repeating(const struct work_phase_ledger *self)
  * True at most WORK_PHASE_MAX_PLAN_DEMANDS times, each after `after` calls
  * spent in PLAN. A reminder, not a second gate.
  *
- * @param self   Ledger.
  * @param after  Calls to wait; WORK_PHASE_PLAN_PATIENCE by default.
  * @return True when the reminder is due.
  */
 
-bool work_phase_ledger_owes_a_plan(struct work_phase_ledger *self, int64_t after)
+bool WorkPhaseLedger::owes_a_plan(int64_t after)
 {
-	if (!self->engaged || self->phase != PHASE_PLAN ||
-	    self->plan_demands >= WORK_PHASE_MAX_PLAN_DEMANDS ||
-	    self->calls_since_investigated < after)
+	if (!this->engaged || this->phase != PHASE_PLAN ||
+	    this->plan_demands >= WORK_PHASE_MAX_PLAN_DEMANDS ||
+	    this->calls_since_investigated < after)
 		return false;
 
-	self->plan_demands++;
-	self->calls_since_investigated = 0;
+	this->plan_demands++;
+	this->calls_since_investigated = 0;
 
 	return true;
 }
@@ -2619,33 +2559,31 @@ bool work_phase_ledger_owes_a_plan(struct work_phase_ledger *self, int64_t after
 /**
  * @brief Whether the turn was asked for a plan as often as allowed and went on reading.
  *
- * @param self  Ledger.
  * @return True when the round's tool list should be narrowed instead of asking again.
  */
 
-bool work_phase_ledger_plan_demand_ignored(const struct work_phase_ledger *self)
+bool WorkPhaseLedger::plan_demand_ignored() const
 {
-	return self->engaged && self->plan_demands >= WORK_PHASE_MAX_PLAN_DEMANDS &&
-	       self->phase == PHASE_PLAN;
+	return this->engaged && this->plan_demands >= WORK_PHASE_MAX_PLAN_DEMANDS &&
+	       this->phase == PHASE_PLAN;
 }
 
 /**
  * @brief Coverage the turn was asked for and did not give, by requirement.
  *
- * @param self  Ledger.
  * @return A dict requirement key -> description of the gap.
  */
 
-sp_val *work_phase_ledger_branch_gaps(const struct work_phase_ledger *self)
+sp_val *WorkPhaseLedger::branch_gaps() const
 {
 	sp_val *gaps = spv_dict();
 	size_t i;
 
-	for (i = 0; i < self->items->len; i++) {
-		const struct gap_item *item = SP_VEC_AT(struct gap_item, self->items, i);
+	for (i = 0; i < this->items->len; i++) {
+		const GapItem *item = SP_VEC_AT(GapItem, this->items, i);
 
 		if (!sp_empty(item->branch_gap))
-			spv_set_str(gaps, sp_or(item->bound_to, gap_item_identity(item)),
+			spv_set_str(gaps, sp_or(item->bound_to, item->identity()),
 				    item->branch_gap);
 	}
 
@@ -2655,22 +2593,21 @@ sp_val *work_phase_ledger_branch_gaps(const struct work_phase_ledger *self)
 /**
  * @brief Requirements whose code changed and whose proof is still owed.
  *
- * @param self  Ledger.
- * @return The requirements (struct requirement *).
+ * @return The requirements (Requirement *).
  */
 
-struct sp_vec *work_phase_ledger_awaiting_validation(const struct work_phase_ledger *self)
+Vec *WorkPhaseLedger::awaiting_validation() const
 {
 	const char *awaiting = disposition_str(DISPOSITION_CODE_CHANGED_AWAITING_VALIDATION);
-	struct sp_vec *result = sp_vec_new();
+	Vec *result = Vec::create();
 	size_t i;
 
-	for (i = 0; i < self->requirements->items->len; i++) {
-		struct requirement *found =
-			SP_VEC_AT(struct requirement, self->requirements->items, i);
+	for (i = 0; i < this->requirements->items->len; i++) {
+		Requirement *found =
+			SP_VEC_AT(Requirement, this->requirements->items, i);
 
 		if (sp_streq(found->disposition, awaiting))
-			sp_vec_push(result, found);
+			result->push(found);
 	}
 
 	return result;
@@ -2679,43 +2616,40 @@ struct sp_vec *work_phase_ledger_awaiting_validation(const struct work_phase_led
 /**
  * @brief The requirements a failing project build leaves unproven.
  *
- * @param self     Ledger.
  * @param command  The failing command; unused, may be NULL.
- * @return The requirements awaiting validation (struct requirement *) while a
+ * @return The requirements awaiting validation (Requirement *) while a
  *         validation is failing, else empty.
  */
 
-struct sp_vec *work_phase_ledger_build_broken_for(const struct work_phase_ledger *self,
-						  const char *command)
+Vec *WorkPhaseLedger::build_broken_for(const char *command) const
 {
-	if (!spv_len(self->failed_validations))
-		return sp_vec_new();
+	if (!spv_len(this->failed_validations))
+		return Vec::create();
 
-	return work_phase_ledger_awaiting_validation(self);
+	return this->awaiting_validation();
 }
 
 /**
  * @brief Binding requirements no work item has taken on yet.
  *
- * @param self  Ledger.
- * @return The open in-scope requirements (struct requirement *) outside every work item.
+ * @return The open in-scope requirements (Requirement *) outside every work item.
  */
 
-struct sp_vec *work_phase_ledger_next_open_requirements(const struct work_phase_ledger *self)
+Vec *WorkPhaseLedger::next_open_requirements() const
 {
-	struct sp_set *taken = sp_set_new();
-	struct sp_vec *required = requirement_set_required(self->requirements);
-	struct sp_vec *result = sp_vec_new();
+	Set *taken = Set::create();
+	Vec *required = this->requirements->required();
+	Vec *result = Vec::create();
 	size_t i;
 
-	for (i = 0; i < self->work_items->len; i++)
-		sp_set_update(taken, SP_VEC_AT(struct work_item, self->work_items, i)->requirements);
+	for (i = 0; i < this->work_items->len; i++)
+		taken->update(SP_VEC_AT(WorkItem, this->work_items, i)->requirements);
 
 	for (i = 0; i < required->len; i++) {
-		struct requirement *found = SP_VEC_AT(struct requirement, required, i);
+		Requirement *found = SP_VEC_AT(Requirement, required, i);
 
-		if (!sp_set_has(taken, found->key) && requirement_open(found))
-			sp_vec_push(result, found);
+		if (!Set::has(taken, found->key) && found->open())
+			result->push(found);
 	}
 
 	return result;
@@ -2724,127 +2658,122 @@ struct sp_vec *work_phase_ledger_next_open_requirements(const struct work_phase_
 /**
  * @brief Whether every in-scope requirement is disposed, none open, none unvalidated.
  *
- * @param self  Ledger.
  * @return True when the contract is closed and no validation is failing.
  */
 
-bool work_phase_ledger_contract_closed(const struct work_phase_ledger *self)
+bool WorkPhaseLedger::contract_closed() const
 {
-	if (!self->engaged || !requirement_set_len(self->requirements))
+	if (!this->engaged || !this->requirements->len())
 		return false;
 
-	return !requirement_set_open_items(self->requirements)->len &&
-	       !requirement_set_unstated(self->requirements)->len &&
-	       !work_phase_ledger_unvalidated_requirements(self)->len &&
-	       !spv_len(self->failed_validations);
+	return !this->requirements->open_items()->len &&
+	       !this->requirements->unstated()->len &&
+	       !this->unvalidated_requirements()->len &&
+	       !spv_len(this->failed_validations);
 }
 
 /**
  * @brief Counts a forced synthesis and resets the barren-call count.
  *
- * @param self  Ledger.
  * @return The current phase.
  */
 
-enum phase work_phase_ledger_force_synthesis(struct work_phase_ledger *self)
+enum phase WorkPhaseLedger::force_synthesis()
 {
-	self->syntheses_forced++;
-	self->consecutive_without_evidence = 0;
+	this->syntheses_forced++;
+	this->consecutive_without_evidence = 0;
 
-	return self->phase;
+	return this->phase;
 }
 
 /**
  * @brief Moves an engaged turn from EDIT or TEST to REVIEW.
  *
- * @param self  Ledger.
  * @return self.
  */
 
-struct work_phase_ledger *work_phase_ledger_begin_review(struct work_phase_ledger *self)
+WorkPhaseLedger *WorkPhaseLedger::begin_review()
 {
-	if (self->engaged && (self->phase == PHASE_EDIT || self->phase == PHASE_TEST))
-		self->phase = PHASE_REVIEW;
+	if (this->engaged && (this->phase == PHASE_EDIT || this->phase == PHASE_TEST))
+		this->phase = PHASE_REVIEW;
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Moves an engaged turn to DONE.
  *
- * @param self  Ledger.
  * @return self.
  */
 
-struct work_phase_ledger *work_phase_ledger_finish(struct work_phase_ledger *self)
+WorkPhaseLedger *WorkPhaseLedger::finish()
 {
-	if (self->engaged)
-		self->phase = PHASE_DONE;
+	if (this->engaged)
+		this->phase = PHASE_DONE;
 
-	return self;
+	return this;
 }
 
 /**
  * @brief The whole ledger as a dict, for diagnostics.
  *
- * @param self  Ledger.
  * @return The record, schema version 1.
  */
 
-sp_val *work_phase_ledger_to_val(const struct work_phase_ledger *self)
+sp_val *WorkPhaseLedger::to_val() const
 {
 	sp_val *plan_items = spv_list(), *rejected = spv_list(), *replans = spv_list();
 	sp_val *work_items = spv_list(), *unresolved = spv_list(), *open = spv_list();
-	struct sp_vec *items;
+	Vec *items;
 	size_t i;
 
-	for (i = 0; i < self->items->len; i++)
-		spv_append(plan_items, gap_item_to_val(SP_VEC_AT(struct gap_item, self->items, i)));
+	for (i = 0; i < this->items->len; i++)
+		spv_append(plan_items, SP_VEC_AT(GapItem, this->items, i)->to_val());
 
-	for (i = 0; i < self->rejected->len; i++) {
-		const struct item_verdict *verdict =
-			SP_VEC_AT(struct item_verdict, self->rejected, i);
+	for (i = 0; i < this->rejected->len; i++) {
+		const ItemVerdict *verdict =
+			SP_VEC_AT(ItemVerdict, this->rejected, i);
 		sp_val *entry = spv_dict_of("reason", spv_str(verdict->reason), NULL);
 
-		spv_update(entry, gap_item_to_val(verdict->item));
+		spv_update(entry, verdict->item->to_val());
 		spv_append(rejected, entry);
 	}
 
-	for (i = 0; i < self->replans->len; i++) {
-		const struct replan *r = SP_VEC_AT(struct replan, self->replans, i);
+	for (i = 0; i < this->replans->len; i++) {
+		const Replan *r = SP_VEC_AT(Replan, this->replans, i);
 
 		spv_append(replans, spv_dict_of("reason", spv_str(r->reason),
 						"invalidated", spv_str(r->invalidated),
 						"evidence", spv_str(r->evidence), NULL));
 	}
 
-	items = work_phase_ledger_unresolved_items(self);
+	items = this->unresolved_items();
 	for (i = 0; i < items->len; i++)
-		spv_append(unresolved, spv_str(SP_VEC_AT(struct gap_item, items, i)->requirement));
+		spv_append(unresolved, spv_str(SP_VEC_AT(GapItem, items, i)->requirement));
 
-	for (i = 0; i < self->work_items->len; i++)
+	for (i = 0; i < this->work_items->len; i++)
 		spv_append(work_items,
-			   work_item_to_val(SP_VEC_AT(struct work_item, self->work_items, i)));
+			   SP_VEC_AT(WorkItem, this->work_items, i)->to_val());
 
-	items = requirement_set_open_items(self->requirements);
+	items = this->requirements->open_items();
 	for (i = 0; i < items->len; i++)
-		spv_append(open, spv_str(SP_VEC_AT(struct requirement, items, i)->key));
+		spv_append(open, spv_str(SP_VEC_AT(Requirement, items, i)->key));
 
 	return spv_dict_of("schema_version", spv_int(1),
-			   "engaged", spv_bool(self->engaged),
-			   "phase", spv_str(phase_str(self->phase)),
-			   "evidence", evidence_state_to_val(self->evidence),
+			   "engaged", spv_bool(this->engaged),
+			   "phase", spv_str(phase_str(this->phase)),
+			   "evidence", this->evidence->to_val(),
 			   "plan_items", plan_items,
 			   "rejected_items", rejected,
 			   "replans", replans,
-			   "first_write_phase", spv_str(self->first_write_phase),
-			   "writes", spv_int(self->writes),
-			   "write_refusals", spv_int(self->refusals),
-			   "validations", spv_copy(self->validations),
+			   "first_write_phase", spv_str(this->first_write_phase),
+			   "writes", spv_int(this->writes),
+			   "write_refusals", spv_int(this->refusals),
+			   "validations", spv_copy(this->validations),
 			   "unresolved_items", unresolved,
-			   "syntheses_forced", spv_int(self->syntheses_forced),
+			   "syntheses_forced", spv_int(this->syntheses_forced),
 			   "work_items", work_items,
-			   "requirements", requirement_set_to_val(self->requirements),
-			   "requirement_matrix", requirement_set_matrix(self->requirements),
+			   "requirements", this->requirements->to_val(),
+			   "requirement_matrix", this->requirements->matrix(),
 			   "requirements_open", open, NULL);
 }

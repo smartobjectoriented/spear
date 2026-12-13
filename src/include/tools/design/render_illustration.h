@@ -81,7 +81,7 @@ const struct render_illustration_colours *render_illustration_palette(const char
  * @return The lines; one empty line for an empty text.
  */
 
-struct sp_strv *render_illustration_wrap(const char *s, int64_t width);
+Strv *render_illustration_wrap(const char *s, int64_t width);
 
 /**
  * @brief One SVG text element, its value escaped.
@@ -114,7 +114,7 @@ char *render_illustration_txt(const char *x, const char *y, const char *value, i
  * @exception KeyError for a kind the palette lacks.
  */
 
-struct sp_strv *render_illustration_box(const char *key, int64_t x, int64_t y, const char *title,
+Strv *render_illustration_box(const char *key, int64_t x, int64_t y, const char *title,
 					const char *body, const char *kind, bool dashed);
 
 /**
@@ -130,8 +130,8 @@ struct sp_strv *render_illustration_box(const char *key, int64_t x, int64_t y, c
  * @return The elements.
  */
 
-struct sp_strv *render_illustration_group(const char *label, int64_t x, int64_t y, int64_t w,
-					  int64_t h, const struct sp_strv *lines);
+Strv *render_illustration_group(const char *label, int64_t x, int64_t y, int64_t w,
+					  int64_t h, const Strv *lines);
 
 /**
  * @brief Renders the illustration as an SVG document.

@@ -29,6 +29,8 @@
 
 #include <client/evidence/conformance_guard.h>
 
+class CodeReadLedger;
+
 /**
  * @brief Gives the tools that read the tree.
  *
@@ -36,7 +38,7 @@
  *         never modified.
  */
 
-const struct sp_set *conformance_mode_code_tools(void);
+const Set *conformance_mode_code_tools(void);
 
 /**
  * @brief Sent to the model on a conformance turn, as part of the bound-standard rule.
@@ -68,47 +70,45 @@ bool conformance_mode_is_conformance_turn(const char *question);
  * @brief Which source files the tools actually put in front of the model.
  */
 
-struct code_read_ledger {
+class CodeReadLedger {
+public:
 	sp_val *tools;		/**< A dict: code-reading tool -> number of calls, an int. */
-	struct sp_set *files;	/**< Source files the calls named for reading. */
+	Set *files;	/**< Source files the calls named for reading. */
+
+	/**
+	 * @brief Creates an empty ledger.
+	 *
+	 * @return The ledger.
+	 */
+
+	static CodeReadLedger *create();
+
+	/**
+	 * @brief Reads one tool call.
+	 *
+	 * Paths are taken from the arguments only: a result is where a listing
+	 * prints the tree, and taking paths from there would credit the turn with
+	 * reading every file it had listed. A shell command is judged per stage, so
+	 * only stages that print a file's content are credited.
+	 *
+	 * @param name       Tool called; one outside conformance_mode_code_tools()
+	 *                   is ignored.
+	 * @param arguments  The call's arguments, a dict; NULL for none.
+	 * @param text       The call's result; not read.
+	 * @return `self`.
+	 */
+
+	CodeReadLedger *observe(const char *name, const sp_val *arguments,
+					 const char *text);
+
+	/**
+	 * @brief Tells whether any code-reading tool was called.
+	 *
+	 * @return true when a file or a call was recorded.
+	 */
+
+	bool read_anything() const;
 };
-
-/**
- * @brief Creates an empty ledger.
- *
- * @return The ledger.
- */
-
-struct code_read_ledger *code_read_ledger_new(void);
-
-/**
- * @brief Reads one tool call.
- *
- * Paths are taken from the arguments only: a result is where a listing
- * prints the tree, and taking paths from there would credit the turn with
- * reading every file it had listed. A shell command is judged per stage, so
- * only stages that print a file's content are credited.
- *
- * @param self       Ledger to extend.
- * @param name       Tool called; one outside conformance_mode_code_tools()
- *                   is ignored.
- * @param arguments  The call's arguments, a dict; NULL for none.
- * @param text       The call's result; not read.
- * @return `self`.
- */
-
-struct code_read_ledger *code_read_ledger_observe(struct code_read_ledger *self,
-						  const char *name, const sp_val *arguments,
-						  const char *text);
-
-/**
- * @brief Tells whether any code-reading tool was called.
- *
- * @param self  Ledger to ask.
- * @return true when a file or a call was recorded.
- */
-
-bool code_read_ledger_read_anything(const struct code_read_ledger *self);
 
 /**
  * @brief Writes the assessment record: what was read, what was cited, what was not.
@@ -122,8 +122,8 @@ bool code_read_ledger_read_anything(const struct code_read_ledger *self);
  * @return The record, several lines without a final newline.
  */
 
-char *conformance_mode_record(const char *answer, const struct clause_ledger *clauses,
-			      const struct code_read_ledger *code, const char *standard_id,
+char *conformance_mode_record(const char *answer, const ClauseLedger *clauses,
+			      const CodeReadLedger *code, const char *standard_id,
 			      const char *revision);
 
 /**
@@ -141,8 +141,8 @@ char *conformance_mode_record(const char *answer, const struct clause_ledger *cl
  * @return The rendered answer.
  */
 
-char *conformance_mode_render(const char *answer, const struct clause_ledger *clauses,
-			      const struct code_read_ledger *code, const char *standard_id,
+char *conformance_mode_render(const char *answer, const ClauseLedger *clauses,
+			      const CodeReadLedger *code, const char *standard_id,
 			      const char *revision);
 
 /**
@@ -160,8 +160,8 @@ char *conformance_mode_render(const char *answer, const struct clause_ledger *cl
  * @return The carried clauses left unaddressed, in their order.
  */
 
-struct sp_strv *conformance_mode_unaddressed_clauses(const char *answer,
-						     const struct sp_strv *carried);
+Strv *conformance_mode_unaddressed_clauses(const char *answer,
+						     const Strv *carried);
 
 /**
  * @brief Writes the one message that sends a turn back to the rules it skipped.
@@ -171,7 +171,7 @@ struct sp_strv *conformance_mode_unaddressed_clauses(const char *answer,
  * @return The message.
  */
 
-char *conformance_mode_clause_demand(const struct sp_strv *missing,
-				     const struct sp_strv *carried);
+char *conformance_mode_clause_demand(const Strv *missing,
+				     const Strv *carried);
 
 #endif

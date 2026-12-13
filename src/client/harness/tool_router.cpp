@@ -58,9 +58,9 @@ static const char *const status_values[] = {
  */
 
 struct gate_result {
-	struct tool_spec *spec;
+	ToolSpec *spec;
 	const sp_val *arguments;      /**< Without scope_reason. */
-	struct sp_strv *argument_keys; /**< Sorted names of the arguments. */
+	Strv *argument_keys; /**< Sorted names of the arguments. */
 };
 
 /**
@@ -123,9 +123,9 @@ bool tool_result_status_parse(const char *value, enum tool_result_status *status
  * @return The result.
  */
 
-struct tool_handler_result *tool_handler_result_new(const char *text)
+ToolHandlerResult *ToolHandlerResult::create(const char *text)
 {
-	struct tool_handler_result *self = SP_NEW(struct tool_handler_result);
+	ToolHandlerResult *self = SP_NEW(ToolHandlerResult);
 
 	self->text = sp_or(text, "");
 	self->status = TOOL_RESULT_STATUS_OK;
@@ -134,8 +134,8 @@ struct tool_handler_result *tool_handler_result_new(const char *text)
 	self->stderr = NULL;
 	self->metadata = spv_dict();
 	self->mutation = false;
-	self->affected_paths = sp_strv_new();
-	self->read_paths = sp_strv_new();
+	self->affected_paths = Strv::create();
+	self->read_paths = Strv::create();
 	self->error_category = NULL;
 	self->error_summary = NULL;
 	self->model_text = NULL;
@@ -152,14 +152,14 @@ struct tool_handler_result *tool_handler_result_new(const char *text)
  * @return The envelope.
  */
 
-struct tool_result_envelope *tool_result_envelope_new(void)
+ToolResultEnvelope *ToolResultEnvelope::create()
 {
-	struct tool_result_envelope *self = SP_NEW(struct tool_result_envelope);
+	ToolResultEnvelope *self = SP_NEW(ToolResultEnvelope);
 
 	self->status = TOOL_RESULT_STATUS_OK;
 	self->metadata = spv_dict();
-	self->affected_paths = sp_strv_new();
-	self->read_paths = sp_strv_new();
+	self->affected_paths = Strv::create();
+	self->read_paths = Strv::create();
 
 	return self;
 }
@@ -173,12 +173,12 @@ struct tool_result_envelope *tool_result_envelope_new(void)
  * @return The shared set of tool_result_status_str() values: do not modify it.
  */
 
-const struct sp_set *tool_router_not_executed(void)
+const Set *ToolRouter::not_executed()
 {
-	static const struct sp_set *statuses;
+	static const Set *statuses;
 
 	if (!statuses)
-		statuses = sp_set_of("denied", "cancelled", "invalid_arguments", "unknown_tool",
+		statuses = Set::of("denied", "cancelled", "invalid_arguments", "unknown_tool",
 				     NULL);
 
 	return statuses;
@@ -200,13 +200,13 @@ const struct sp_set *tool_router_not_executed(void)
  * @return true when earlier reads may be stale.
  */
 
-bool tool_router_invalidates_reads(enum tool_result_status status, bool mutation,
+bool ToolRouter::invalidates_reads(enum tool_result_status status, bool mutation,
 				   const sp_val *metadata)
 {
 	const sp_val *count;
 	bool counted;
 
-	if (sp_set_has(tool_router_not_executed(), tool_result_status_str(status)))
+	if (Set::has(ToolRouter::not_executed(), tool_result_status_str(status)))
 		return false;
 
 	count = spv_get(metadata, "mutation_count");
@@ -236,7 +236,7 @@ bool tool_router_invalidates_reads(enum tool_result_status status, bool mutation
  * @return "<generation>:<name>:<arguments>".
  */
 
-char *tool_router_action_signature(const char *name, const sp_val *arguments, int64_t generation,
+char *ToolRouter::action_signature(const char *name, const sp_val *arguments, int64_t generation,
 				   const char *toolset)
 {
 	const char *signature_name = name;
@@ -263,7 +263,7 @@ char *tool_router_action_signature(const char *name, const sp_val *arguments, in
 /**
  * @brief Builds an execution context with its required fields.
  *
- * The other fields start at the defaults struct tool_execution_context
+ * The other fields start at the defaults ToolExecutionContext
  * documents. Set them directly.
  *
  * @param task_id  Task the calls belong to.
@@ -272,11 +272,11 @@ char *tool_router_action_signature(const char *name, const sp_val *arguments, in
  * @return The context.
  */
 
-struct tool_execution_context *tool_execution_context_new(const char *task_id,
-							  struct trace_emitter *trace,
-							  sp_val *cache)
+ToolExecutionContext *ToolExecutionContext::create(const char *task_id,
+							    TraceEmitter *trace,
+							    sp_val *cache)
 {
-	struct tool_execution_context *self = SP_NEW(struct tool_execution_context);
+	ToolExecutionContext *self = SP_NEW(ToolExecutionContext);
 
 	self->task_id = task_id;
 	self->trace = trace;
@@ -298,7 +298,7 @@ struct tool_execution_context *tool_execution_context_new(const char *task_id,
  * @return true in AUTO.
  */
 
-static bool advisory_scope(const struct tool_execution_context *context)
+static bool advisory_scope(const ToolExecutionContext *context)
 {
 	return sp_streq(sp_or(context->execution_mode, ""), "auto");
 }
@@ -327,14 +327,14 @@ static void cache_append(sp_val *cache, const char *key, sp_val *item)
  * @param refusal  The advice.
  */
 
-static void note_scope_advisory(struct tool_execution_context *context, const char *tool,
+static void note_scope_advisory(ToolExecutionContext *context, const char *tool,
 				const char *target, const char *refusal)
 {
 	cache_append(context->cache, SCOPE_ADVISORIES_KEY,
 		     spv_dict_of("tool", spv_str(tool), "target",
 				 spv_str(sp_cpslice(target, 0, 300)), "advice",
 				 spv_str(sp_cpslice(refusal, 0, 500)), NULL));
-	sp_logger_info(sp_log_get("spear.scope"), "scope advisory for %s %s: %s", tool,
+	sp_log_get("spear.scope")->info("scope advisory for %s %s: %s", tool,
 		       sp_cpslice(target, 0, 200), sp_cpslice(refusal, 0, 300));
 }
 
@@ -346,25 +346,25 @@ static void note_scope_advisory(struct tool_execution_context *context, const ch
  * @return The router.
  */
 
-struct tool_router *tool_router_new(struct tool_registry *registry, struct hook_manager *hooks)
+ToolRouter *ToolRouter::create(ToolRegistry *registry, HookManager *hooks)
 {
-	struct tool_router *self = SP_NEW(struct tool_router);
+	ToolRouter *self = SP_NEW(ToolRouter);
 
 	self->registry = registry;
-	self->hooks = hooks ? hooks : hook_manager_new(NULL);
+	self->hooks = hooks ? hooks : HookManager::create(NULL);
 
 	return self;
 }
 
-static int policy_gate(struct tool_router *self, struct tool_execution_context *context,
+static int policy_gate(ToolRouter *self, ToolExecutionContext *context,
 		       const char *tool_call_id, const char *action_id, const char *name,
 		       const sp_val *arguments, double started, const char *toolset,
-		       struct gate_result *gate, struct tool_result_envelope **refused);
+		       struct gate_result *gate, ToolResultEnvelope **refused);
 
 /**
  * @brief Gives the hard-policy verdict alone.
  *
- * Exactly the gates tool_router_execute() applies before it runs anything
+ * Exactly the gates ToolRouter::execute() applies before it runs anything
  * (cancellation, unknown tool, role, read-only and advisory turns, target
  * and sibling write scope, project and shell scope, the write gate, the
  * session's mode, argument validation) and none of what follows them: no
@@ -372,7 +372,6 @@ static int policy_gate(struct tool_router *self, struct tool_execution_context *
  * core that runs its own tools asks first. A refusal is traced as a failed
  * call and reported to the failure hook.
  *
- * @param self       Router.
  * @param context    Execution context of the call.
  * @param name       Tool name.
  * @param arguments  The call's arguments; anything but a dict is refused.
@@ -382,12 +381,12 @@ static int policy_gate(struct tool_router *self, struct tool_execution_context *
  *         scope check failed: test sp_err().
  */
 
-const char *tool_router_authorize(struct tool_router *self, struct tool_execution_context *context,
-				  const char *name, const sp_val *arguments, const char *toolset)
+const char *ToolRouter::authorize(ToolExecutionContext *context, const char *name,
+				  const sp_val *arguments, const char *toolset)
 {
-	struct tool_result_envelope *refused = NULL;
+	ToolResultEnvelope *refused = NULL;
 	struct gate_result gate = { 0 };
-	int verdict = policy_gate(self, context, "authorize", tracing_new_action_id(name), name,
+	int verdict = policy_gate(this, context, "authorize", tracing_new_action_id(name), name,
 				  arguments, monotonic(), toolset, &gate, &refused);
 
 	if (verdict <= 0)
@@ -396,16 +395,16 @@ const char *tool_router_authorize(struct tool_router *self, struct tool_executio
 	return refused->text;
 }
 
-static struct tool_result_envelope *early_failure(struct tool_router *self,
-						  struct tool_execution_context *context,
+static ToolResultEnvelope *early_failure(ToolRouter *self,
+						  ToolExecutionContext *context,
 						  const char *tool_call_id, const char *action_id,
 						  const char *name, double started,
 						  enum tool_result_status status,
 						  const char *category, const char *text,
 						  const char *tool_category,
-						  const struct sp_strv *argument_keys);
+						  const Strv *argument_keys);
 
-static const char *validate_arguments(const struct tool_spec *spec, const sp_val *arguments);
+static const char *validate_arguments(const ToolSpec *spec, const sp_val *arguments);
 
 /**
  * @brief Gives the first of "path", "file_path" and "file" that holds a string.
@@ -458,7 +457,7 @@ static const char *checked(const char *answer)
  * @return The refusal, or "" once noted as advice.
  */
 
-static const char *advised(struct tool_execution_context *context, const char *name,
+static const char *advised(ToolExecutionContext *context, const char *name,
 			   const char *command, const char *refusal, const char *category)
 {
 	if (!sp_empty(refusal) &&
@@ -483,16 +482,16 @@ static const char *advised(struct tool_execution_context *context, const char *n
  * @return The refusal, "" when the command may run; NULL with a pending error.
  */
 
-static const char *command_refusal(struct tool_execution_context *context, const char *name,
+static const char *command_refusal(ToolExecutionContext *context, const char *name,
 				   const char *command, const char **category)
 {
-	const struct request_scope *scope = context->scope;
+	const RequestScope *scope = context->scope;
 	const sp_val *cwd_value = spv_get(context->metadata, "command_cwd");
 	const char *cwd = spv_is_str(cwd_value) ? spv_as_str(cwd_value) : NULL;
 	const char *refusal;
 	size_t i;
 
-	refusal = checked(request_scope_outside_project_refusal(command, scope));
+	refusal = checked(RequestScope::outside_project_refusal(command, scope));
 
 	if (!refusal)
 		return NULL;
@@ -506,7 +505,7 @@ static const char *command_refusal(struct tool_execution_context *context, const
 	 */
 
 	if (!*refusal) {
-		refusal = checked(request_scope_shell_write_refusal(command, scope, cwd));
+		refusal = checked(RequestScope::shell_write_refusal(command, scope, cwd));
 
 		if (!refusal)
 			return NULL;
@@ -525,11 +524,11 @@ static const char *command_refusal(struct tool_execution_context *context, const
 	 */
 
 	if (!*refusal) {
-		struct sp_set *removed;
-		struct sp_strv *targets;
+		Set *removed;
+		Strv *targets;
 
-		removed = sp_set_from_strv(request_scope_shell_removal_targets(command, scope, cwd));
-		targets = request_scope_shell_write_targets(command, scope, cwd);
+		removed = Set::from_strv(RequestScope::shell_removal_targets(command, scope, cwd));
+		targets = RequestScope::shell_write_targets(command, scope, cwd);
 
 		if (sp_err())
 			return NULL;
@@ -539,7 +538,7 @@ static const char *command_refusal(struct tool_execution_context *context, const
 
 			/* A scan that could not be finished cannot be judged. */
 
-			refusal = checked(request_scope_scan_cut_refusal(target));
+			refusal = checked(RequestScope::scan_cut_refusal(target));
 
 			if (!refusal)
 				return NULL;
@@ -553,7 +552,7 @@ static const char *command_refusal(struct tool_execution_context *context, const
 			}
 
 			refusal = checked(target_policy_refusal(target, NULL, true,
-								sp_set_has(removed, target)));
+								Set::has(removed, target)));
 
 			if (!refusal)
 				return NULL;
@@ -573,7 +572,7 @@ static const char *command_refusal(struct tool_execution_context *context, const
 	 */
 
 	if (!*refusal) {
-		struct sp_strv *targets = request_scope_shell_overwrite_targets(command, scope, cwd);
+		Strv *targets = RequestScope::shell_overwrite_targets(command, scope, cwd);
 
 		if (sp_err())
 			return NULL;
@@ -630,17 +629,17 @@ static const char *command_refusal(struct tool_execution_context *context, const
  *         error.
  */
 
-static int policy_gate(struct tool_router *self, struct tool_execution_context *context,
+static int policy_gate(ToolRouter *self, ToolExecutionContext *context,
 		       const char *tool_call_id, const char *action_id, const char *name,
 		       const sp_val *arguments, double started, const char *toolset,
-		       struct gate_result *gate, struct tool_result_envelope **refused)
+		       struct gate_result *gate, ToolResultEnvelope **refused)
 {
 	const char *tool_category;
-	struct tool_spec *spec;
-	struct sp_strv *argument_keys;
+	ToolSpec *spec;
+	Strv *argument_keys;
 	const char *validation_error;
 
-	if (cancellation_token_is_cancelled(context->cancellation)) {
+	if (CancellationToken::is_cancelled(context->cancellation)) {
 		*refused = early_failure(self, context, tool_call_id, action_id, name, started,
 					 TOOL_RESULT_STATUS_CANCELLED, "interrupted",
 					 "ERROR: tool execution cancelled before start", "other",
@@ -649,7 +648,7 @@ static int policy_gate(struct tool_router *self, struct tool_execution_context *
 		return 1;
 	}
 
-	spec = tool_registry_get(self->registry, name, sp_or(toolset, "default"));
+	spec = self->registry->get(name, sp_or(toolset, "default"));
 
 	if (!spec) {
 		if (!sp_err_is(&KeyError))
@@ -665,7 +664,7 @@ static int policy_gate(struct tool_router *self, struct tool_execution_context *
 
 	tool_category = tool_category_str(spec->category);
 
-	if (!sp_set_has(spec->roles, context->role)) {
+	if (!Set::has(spec->roles, context->role)) {
 		*refused = early_failure(self, context, tool_call_id, action_id, name, started,
 					 TOOL_RESULT_STATUS_DENIED, "permission_denied",
 					 sp_fmt("ERROR: tool '%s' is unavailable to role '%s'", name,
@@ -719,7 +718,7 @@ static int policy_gate(struct tool_router *self, struct tool_execution_context *
 
 		/* A file the operator said not to change: no reason lifts that. */
 
-		refusal = checked(request_scope_prohibited_write_refusal(context->scope, target));
+		refusal = checked(RequestScope::prohibited_write_refusal(context->scope, target));
 
 		if (!refusal)
 			return -1;
@@ -734,7 +733,7 @@ static int policy_gate(struct tool_router *self, struct tool_execution_context *
 			return 1;
 		}
 
-		refusal = checked(request_scope_sibling_write_refusal(context->scope, target));
+		refusal = checked(RequestScope::sibling_write_refusal(context->scope, target));
 
 		if (!refusal)
 			return -1;
@@ -835,7 +834,7 @@ static int policy_gate(struct tool_router *self, struct tool_execution_context *
 	 */
 
 	if (spec->execution_modes->len && !sp_empty(context->execution_mode) &&
-	    !sp_strv_contains(spec->execution_modes, context->execution_mode)) {
+	    !spec->execution_modes->contains(context->execution_mode)) {
 		*refused = early_failure(self, context, tool_call_id, action_id, name, started,
 					 TOOL_RESULT_STATUS_DENIED, "execution_mode_denied",
 					 sp_fmt("ERROR: '%s' is unavailable in %s mode.", name,
@@ -850,8 +849,8 @@ static int policy_gate(struct tool_router *self, struct tool_execution_context *
 	 * hold file contents or credentials.
 	 */
 
-	argument_keys = spv_is_dict(arguments) ? sp_strv_sorted(spv_keys(arguments))
-					       : sp_strv_new();
+	argument_keys = spv_is_dict(arguments) ? spv_keys(arguments)->sorted()
+					       : Strv::create();
 	validation_error = validate_arguments(spec, arguments);
 
 	if (validation_error) {
@@ -871,22 +870,22 @@ static int policy_gate(struct tool_router *self, struct tool_execution_context *
 	return 0;
 }
 
-static bool evidence_visible(struct tool_execution_context *context, const sp_val *ledger,
+static bool evidence_visible(ToolExecutionContext *context, const sp_val *ledger,
 			     const char *fingerprint);
-static struct tool_result_envelope *rehydrated(struct tool_result_envelope *envelope,
+static ToolResultEnvelope *rehydrated(ToolResultEnvelope *envelope,
 					       const sp_val *ledger, const char *fingerprint);
-static struct tool_result_envelope *suppressed_repeat(struct tool_router *self,
-						      struct tool_execution_context *context,
+static ToolResultEnvelope *suppressed_repeat(ToolRouter *self,
+						      ToolExecutionContext *context,
 						      const char *tool_call_id,
 						      const char *action_id, const char *name,
 						      double started, const char *tool_category,
-						      const struct sp_strv *argument_keys,
+						      const Strv *argument_keys,
 						      int64_t count, const char *kind,
 						      const char *text, bool terminal);
-static struct tool_result_envelope *make_envelope(struct tool_execution_context *context,
-						  const struct tool_spec *spec,
+static ToolResultEnvelope *make_envelope(ToolExecutionContext *context,
+						  const ToolSpec *spec,
 						  const char *tool_call_id, const char *action_id,
-						  const struct tool_handler_result *result,
+						  const ToolHandlerResult *result,
 						  double duration);
 
 /**
@@ -921,25 +920,25 @@ static int64_t bump(sp_val *counts, const char *key)
  *         exception.
  */
 
-static struct tool_handler_result *run_handler(struct tool_router *self,
-					       struct tool_execution_context *context,
+static ToolHandlerResult *run_handler(ToolRouter *self,
+					       ToolExecutionContext *context,
 					       const char *action_id, const char *name,
-					       const struct tool_spec *spec,
+					       const ToolSpec *spec,
 					       const sp_val *arguments, const char *toolset)
 {
-	struct tool_execution_context *call_context;
-	struct tool_handler_result *raw = NULL;
+	ToolExecutionContext *call_context;
+	ToolHandlerResult *raw = NULL;
 	tool_registry_handler_fn handler = NULL;
 	void *handler_ctx = NULL;
-	struct tool_handler_result *failed;
+	ToolHandlerResult *failed;
 
-	if (cancellation_token_raise_if_cancelled(context->cancellation) < 0)
+	if (context->cancellation->raise_if_cancelled() < 0)
 		goto error;
 
-	if (tool_registry_handler(self->registry, name, toolset, &handler, &handler_ctx) < 0)
+	if (self->registry->handler(name, toolset, &handler, &handler_ctx) < 0)
 		goto error;
 
-	call_context = SP_NEW(struct tool_execution_context);
+	call_context = SP_NEW(ToolExecutionContext);
 	*call_context = *context;
 	call_context->action_id = action_id;
 
@@ -953,7 +952,7 @@ static struct tool_handler_result *run_handler(struct tool_router *self,
 		if (handler) {
 			raw = handler(handler_ctx, call_context, arguments);
 		} else if (!context->command_executor) {
-			raw = tool_handler_result_new("ERROR: command execution boundary unavailable");
+			raw = ToolHandlerResult::create("ERROR: command execution boundary unavailable");
 			raw->status = TOOL_RESULT_STATUS_DENIED;
 			raw->error_category = "security_boundary_unavailable";
 			raw->error_summary = "command execution boundary unavailable";
@@ -977,7 +976,7 @@ static struct tool_handler_result *run_handler(struct tool_router *self,
 		goto error;
 	}
 
-	if (cancellation_token_raise_if_cancelled(context->cancellation) < 0)
+	if (context->cancellation->raise_if_cancelled() < 0)
 		goto error;
 
 	return raw;
@@ -990,7 +989,7 @@ error:
 					     : sp_strdup(sp_err_msg());
 
 		sp_err_clear();
-		failed = tool_handler_result_new(sp_fmt("ERROR: %s", reason));
+		failed = ToolHandlerResult::create(sp_fmt("ERROR: %s", reason));
 		failed->status = TOOL_RESULT_STATUS_CANCELLED;
 		failed->error_category = "interrupted";
 		failed->error_summary = reason;
@@ -1004,7 +1003,7 @@ error:
 		const char *summary = sp_cpslice(message, 0, 240);
 
 		sp_err_clear();
-		failed = tool_handler_result_new(sp_fmt("ERROR: tool '%s' failed: %s", name,
+		failed = ToolHandlerResult::create(sp_fmt("ERROR: tool '%s' failed: %s", name,
 							message));
 		failed->status = TOOL_RESULT_STATUS_FAILED;
 		failed->error_category = type;
@@ -1028,7 +1027,6 @@ error:
  * mutation moves the ledger's generation on, which makes earlier reads new
  * actions again.
  *
- * @param self          Router.
  * @param context       Execution context of the call.
  * @param tool_call_id  Identifier of the call in the model's message.
  * @param name          Tool name.
@@ -1039,21 +1037,20 @@ error:
  *         write gate, a scope check, the result store) or was interrupted.
  */
 
-struct tool_result_envelope *tool_router_execute(struct tool_router *self,
-						 struct tool_execution_context *context,
+ToolResultEnvelope *ToolRouter::execute(ToolExecutionContext *context,
 						 const char *tool_call_id, const char *name,
 						 const sp_val *arguments, const char *toolset)
 {
 	const char *action_id = tracing_new_action_id(name);
 	double started = monotonic();
-	struct tool_result_envelope *envelope = NULL;
+	ToolResultEnvelope *envelope = NULL;
 	struct gate_result gate = { 0 };
 	struct trace_fields span_fields = { 0 };
 	struct trace_fields fields = { 0 };
-	struct tool_handler_result *normalized;
-	struct tool_hook_event *hook_event;
+	ToolHandlerResult *normalized;
+	ToolHookEvent *hook_event;
 	const char *tool_category;
-	struct trace_span *span;
+	TraceSpan *span;
 	sp_val *ledger;
 	sp_val *failures;
 	sp_val *cached;
@@ -1065,7 +1062,7 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 	size_t i;
 
 	toolset = sp_or(toolset, "default");
-	verdict = policy_gate(self, context, tool_call_id, action_id, name, arguments, started,
+	verdict = policy_gate(this, context, tool_call_id, action_id, name, arguments, started,
 			      toolset, &gate, &envelope);
 
 	if (verdict < 0)
@@ -1094,9 +1091,9 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 	 * its identity does not.
 	 */
 
-	fingerprint = tool_router_action_signature(name, arguments,
+	fingerprint = ToolRouter::action_signature(name, arguments,
 						   spv_get_int(ledger, "generation", 0), toolset);
-	failure_key = tool_router_action_signature(name, arguments, 0, toolset);
+	failure_key = ToolRouter::action_signature(name, arguments, 0, toolset);
 
 	if (!fingerprint || !failure_key)
 		return NULL;
@@ -1104,7 +1101,7 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 	if (spv_get_int(failures, failure_key, 0) >= TOOL_ROUTER_MAX_FAILED_REPEATS) {
 		int64_t count = bump(failures, failure_key);
 
-		return suppressed_repeat(self, context, tool_call_id, action_id, name, started,
+		return suppressed_repeat(this, context, tool_call_id, action_id, name, started,
 					 tool_category, gate.argument_keys, count,
 					 "failed_action_repeated",
 					 sp_fmt(REPEAT_REFUSAL, (long long)count),
@@ -1120,7 +1117,7 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 	    evidence_visible(context, ledger, fingerprint)) {
 		int64_t count = bump(cached, fingerprint);
 
-		return suppressed_repeat(self, context, tool_call_id, action_id, name, started,
+		return suppressed_repeat(this, context, tool_call_id, action_id, name, started,
 					 tool_category, gate.argument_keys, count,
 					 "cached_action_repeated", CACHED_REFUSAL,
 					 count > TOOL_ROUTER_MAX_CACHED_REPEATS + 1);
@@ -1133,11 +1130,11 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 	span_fields.action_id = action_id;
 	span_fields.tool_name = name;
 	span_fields.metadata = safe_metadata;
-	span = trace_emitter_start_span(context->trace, EVENT_TYPE_TOOL_CALL_STARTED,
+	span = context->trace->start_span(EVENT_TYPE_TOOL_CALL_STARTED,
 					EVENT_TYPE_TOOL_CALL_FINISHED, EVENT_TYPE_TOOL_CALL_FAILED,
 					context->task_id, &span_fields);
-	hook_manager_before_tool(self->hooks,
-				 tool_hook_event_new("before_tool", context->task_id, action_id,
+	this->hooks->before_tool(
+				 ToolHookEvent::create("before_tool", context->task_id, action_id,
 						     name, tool_category, gate.argument_keys, NULL,
 						     NULL, NULL, NULL));
 
@@ -1146,7 +1143,7 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 	 * can read, because an error here would lose the span and the hooks.
 	 */
 
-	normalized = run_handler(self, context, action_id, name, gate.spec, arguments, toolset);
+	normalized = run_handler(this, context, action_id, name, gate.spec, arguments, toolset);
 
 	if (!normalized)
 		return NULL;
@@ -1197,7 +1194,7 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 			repeat.metadata = spv_dict_of("kind", spv_str("observation_repeated"),
 						      "repeat_count", spv_int(count),
 						      "arguments_recorded", spv_bool(false), NULL);
-			trace_emitter_emit(context->trace, EVENT_TYPE_REPEATED_ACTION_DETECTED,
+			context->trace->emit(EVENT_TYPE_REPEATED_ACTION_DETECTED,
 					   context->task_id, &repeat);
 		}
 	} else {
@@ -1210,7 +1207,7 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 	 * own read cache.
 	 */
 
-	if (tool_router_invalidates_reads(envelope->status, envelope->mutation,
+	if (ToolRouter::invalidates_reads(envelope->status, envelope->mutation,
 					  envelope->metadata))
 		spv_set_int(ledger, "generation", spv_get_int(ledger, "generation", 0) + 1);
 
@@ -1225,7 +1222,7 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 	fields.tool_name = name;
 	fields.metadata = trace_metadata;
 
-	hook_event = tool_hook_event_new(envelope->success ? "after_tool" : "on_tool_failure",
+	hook_event = ToolHookEvent::create(envelope->success ? "after_tool" : "on_tool_failure",
 					 context->task_id, action_id, name, tool_category,
 					 gate.argument_keys, spv_bool(envelope->success),
 					 tool_result_status_str(envelope->status),
@@ -1236,16 +1233,16 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 						     NULL));
 
 	if (envelope->success) {
-		trace_span_finish(span, &fields);
-		hook_manager_after_tool(self->hooks, hook_event);
+		span->finish(&fields);
+		this->hooks->after_tool(hook_event);
 	} else {
 		const char *summary = envelope->error_summary;
 
 		if (sp_empty(summary)) {
-			struct sp_strv *lines = sp_splitlines(envelope->text, false);
+			Strv *lines = sp_splitlines(envelope->text, false);
 
 			if (!lines->len)
-				return static_cast<struct tool_result_envelope*>(sp_raise(&IndexError, "list index out of range"));
+				return static_cast<ToolResultEnvelope*>(sp_raise(&IndexError, "list index out of range"));
 
 			summary = lines->items[0];
 		}
@@ -1256,8 +1253,8 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 		fields.error_category = !sp_empty(envelope->error_category)
 						? envelope->error_category
 						: tool_result_status_str(envelope->status);
-		trace_span_fail(span, NULL, summary, &fields);
-		hook_manager_on_tool_failure(self->hooks, hook_event);
+		span->fail(NULL, summary, &fields);
+		this->hooks->on_tool_failure(hook_event);
 	}
 
 	if (envelope->status == TOOL_RESULT_STATUS_CACHED) {
@@ -1267,7 +1264,7 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 		repeat.tool_name = name;
 		repeat.action_id = action_id;
 		repeat.metadata = spv_dict_of("kind", spv_str("cached_tool_call"), NULL);
-		trace_emitter_emit(context->trace, EVENT_TYPE_REPEATED_ACTION_DETECTED,
+		context->trace->emit(EVENT_TYPE_REPEATED_ACTION_DETECTED,
 				   context->task_id, &repeat);
 	}
 
@@ -1288,7 +1285,7 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 		touched.action_id = action_id;
 		touched.metadata = spv_dict_of("path", spv_str(path), "grounding",
 					       spv_str("structured_tool_result"), NULL);
-		trace_emitter_emit(context->trace,
+		context->trace->emit(
 				   read ? EVENT_TYPE_FILE_READ : EVENT_TYPE_FILE_MODIFIED,
 				   context->task_id, &touched);
 	}
@@ -1308,21 +1305,21 @@ struct tool_result_envelope *tool_router_execute(struct tool_router *self,
  * @return The envelope; NULL with a pending error when the store failed.
  */
 
-static struct tool_result_envelope *make_envelope(struct tool_execution_context *context,
-						  const struct tool_spec *spec,
+static ToolResultEnvelope *make_envelope(ToolExecutionContext *context,
+						  const ToolSpec *spec,
 						  const char *tool_call_id, const char *action_id,
-						  const struct tool_handler_result *result,
+						  const ToolHandlerResult *result,
 						  double duration)
 {
 	const char *raw = sp_or(result->text, "");
 	size_t encoded_len = strlen(raw);
 	const char *text = sp_utf8_replace(raw, encoded_len);
-	const struct tool_result_policy *policy = spec->result_policy;
+	const ToolResultPolicy *policy = spec->result_policy;
 	const char *shown = result->model_text ? result->model_text : text;
 	bool oversize = (int64_t)sp_cplen(text) > policy->model_context_chars;
 	bool truncated = (int64_t)sp_cplen(shown) > policy->model_context_chars;
 	const char *reference = NULL;
-	struct tool_result_envelope *envelope;
+	ToolResultEnvelope *envelope;
 
 	/*
 	 * A large result is kept whole in the store and only referenced in the
@@ -1331,9 +1328,9 @@ static struct tool_result_envelope *make_envelope(struct tool_execution_context 
 
 	if (oversize && policy->store_large_results && context->result_store) {
 		struct sp_bytes encoded = { (const uint8_t *)raw, encoded_len };
-		struct result_reference *stored;
+		ResultReference *stored;
 
-		stored = result_store_put(context->result_store, encoded, context->task_id,
+		stored = context->result_store->put(encoded, context->task_id,
 					  spv_dict_of("tool_name", spv_str(spec->name), "action_id",
 						      spv_str(action_id), NULL));
 
@@ -1343,7 +1340,7 @@ static struct tool_result_envelope *make_envelope(struct tool_execution_context 
 		reference = stored->reference;
 	}
 
-	envelope = tool_result_envelope_new();
+	envelope = ToolResultEnvelope::create();
 
 	if (truncated)
 		envelope->model_content = sp_fmt(
@@ -1373,8 +1370,8 @@ static struct tool_result_envelope *make_envelope(struct tool_execution_context 
 	envelope->metadata = result->metadata ? spv_copy(result->metadata) : spv_dict();
 	envelope->truncated_for_model = truncated;
 	envelope->mutation = result->mutation;
-	envelope->affected_paths = sp_strv_copy(result->affected_paths);
-	envelope->read_paths = sp_strv_copy(result->read_paths);
+	envelope->affected_paths = result->affected_paths->copy();
+	envelope->read_paths = result->read_paths->copy();
 	envelope->error_category = result->error_category;
 	envelope->error_summary = result->error_summary;
 	envelope->result_reference = reference;
@@ -1394,7 +1391,7 @@ static struct tool_result_envelope *make_envelope(struct tool_execution_context 
  * @return true while the model can still read the result.
  */
 
-static bool evidence_visible(struct tool_execution_context *context, const sp_val *ledger,
+static bool evidence_visible(ToolExecutionContext *context, const sp_val *ledger,
 			     const char *fingerprint)
 {
 	const sp_val *record = spv_get(spv_get(ledger, "evidence"), fingerprint);
@@ -1430,18 +1427,18 @@ static bool evidence_visible(struct tool_execution_context *context, const sp_va
  *         none was recorded.
  */
 
-static struct tool_result_envelope *rehydrated(struct tool_result_envelope *envelope,
+static ToolResultEnvelope *rehydrated(ToolResultEnvelope *envelope,
 					       const sp_val *ledger, const char *fingerprint)
 {
 	const sp_val *record = spv_get(spv_get(ledger, "evidence"), fingerprint);
 	const sp_val *content = spv_get(record, "content");
 	const sp_val *reference = spv_get(record, "result_reference");
-	struct tool_result_envelope *out;
+	ToolResultEnvelope *out;
 
 	if (!spv_truthy(content))
 		return envelope;
 
-	out = SP_NEW(struct tool_result_envelope);
+	out = SP_NEW(ToolResultEnvelope);
 	*out = *envelope;
 	out->text = spv_to_str(content);
 	out->model_content = out->text;
@@ -1474,18 +1471,18 @@ static struct tool_result_envelope *rehydrated(struct tool_result_envelope *enve
  * @return The refusal envelope.
  */
 
-static struct tool_result_envelope *suppressed_repeat(struct tool_router *self,
-						      struct tool_execution_context *context,
+static ToolResultEnvelope *suppressed_repeat(ToolRouter *self,
+						      ToolExecutionContext *context,
 						      const char *tool_call_id,
 						      const char *action_id, const char *name,
 						      double started, const char *tool_category,
-						      const struct sp_strv *argument_keys,
+						      const Strv *argument_keys,
 						      int64_t count, const char *kind,
 						      const char *text, bool terminal)
 {
 	struct trace_fields fields = { 0 };
-	struct tool_result_envelope *envelope;
-	struct tool_result_envelope *out;
+	ToolResultEnvelope *envelope;
+	ToolResultEnvelope *out;
 
 	fields.status = EVENT_STATUS_DETECTED;
 	fields.tool_name = name;
@@ -1494,12 +1491,12 @@ static struct tool_result_envelope *suppressed_repeat(struct tool_router *self,
 				      "terminal_repeat", spv_bool(terminal), "argument_keys",
 				      spv_from_strv(argument_keys), "arguments_recorded",
 				      spv_bool(false), NULL);
-	trace_emitter_emit(context->trace, EVENT_TYPE_REPEATED_ACTION_DETECTED, context->task_id,
+	context->trace->emit(EVENT_TYPE_REPEATED_ACTION_DETECTED, context->task_id,
 			   &fields);
 	envelope = early_failure(self, context, tool_call_id, action_id, name, started,
 				 TOOL_RESULT_STATUS_DENIED, kind, text, tool_category,
 				 argument_keys);
-	out = SP_NEW(struct tool_result_envelope);
+	out = SP_NEW(ToolResultEnvelope);
 	*out = *envelope;
 	out->metadata = spv_dict_of("suppressed_repeat", spv_bool(true), "repeat_count",
 				    spv_int(count), "repeat_kind", spv_str(kind),
@@ -1530,17 +1527,17 @@ static struct tool_result_envelope *suppressed_repeat(struct tool_router *self,
  * @return The refusal envelope.
  */
 
-static struct tool_result_envelope *early_failure(struct tool_router *self,
-						  struct tool_execution_context *context,
+static ToolResultEnvelope *early_failure(ToolRouter *self,
+						  ToolExecutionContext *context,
 						  const char *tool_call_id, const char *action_id,
 						  const char *name, double started,
 						  enum tool_result_status status,
 						  const char *category, const char *text,
 						  const char *tool_category,
-						  const struct sp_strv *argument_keys)
+						  const Strv *argument_keys)
 {
 	struct trace_fields fields = { 0 };
-	struct tool_result_envelope *envelope;
+	ToolResultEnvelope *envelope;
 	double duration;
 	sp_val *keys = argument_keys ? spv_from_strv(argument_keys) : spv_list();
 
@@ -1549,25 +1546,25 @@ static struct tool_result_envelope *early_failure(struct tool_router *self,
 	fields.action_id = action_id;
 	fields.metadata = spv_dict_of("category", spv_str(tool_category), "argument_keys", keys,
 				      "arguments_recorded", spv_bool(false), NULL);
-	trace_emitter_emit(context->trace, EVENT_TYPE_TOOL_CALL_STARTED, context->task_id,
+	context->trace->emit(EVENT_TYPE_TOOL_CALL_STARTED, context->task_id,
 			   &fields);
 	fields.status = EVENT_STATUS_FAILED;
 	fields.error_category = category;
 	fields.error_summary = sp_cpslice(text, 0, 240);
 	fields.metadata = spv_dict_of("category", spv_str(tool_category), "argument_keys",
 				      spv_copy(keys), "arguments_recorded", spv_bool(false), NULL);
-	trace_emitter_emit(context->trace, EVENT_TYPE_TOOL_CALL_FAILED, context->task_id,
+	context->trace->emit(EVENT_TYPE_TOOL_CALL_FAILED, context->task_id,
 			   &fields);
 
 	duration = monotonic() - started;
-	hook_manager_on_tool_failure(self->hooks,
-				     tool_hook_event_new("on_tool_failure", context->task_id,
+	self->hooks->on_tool_failure(
+				     ToolHookEvent::create("on_tool_failure", context->task_id,
 							 action_id, name, tool_category,
 							 argument_keys, spv_bool(false),
 							 tool_result_status_str(status),
 							 spv_float(duration), NULL));
 
-	envelope = tool_result_envelope_new();
+	envelope = ToolResultEnvelope::create();
 	envelope->tool_call_id = tool_call_id;
 	envelope->action_id = action_id;
 	envelope->tool_name = name;
@@ -1598,11 +1595,11 @@ static struct tool_result_envelope *early_failure(struct tool_router *self,
  * @return The structured result.
  */
 
-struct tool_handler_result *tool_router_normalize_handler_result(const char *value)
+ToolHandlerResult *ToolRouter::normalize_handler_result(const char *value)
 {
 	const char *text = sp_or(value, "");
-	const struct sp_match *exit_match = sp_re_search_p("\\(exit\\s+(-?\\d+)\\)", 0, text);
-	struct tool_handler_result *result = tool_handler_result_new(text);
+	const Match *exit_match = Re::search_p("\\(exit\\s+(-?\\d+)\\)", 0, text);
+	ToolHandlerResult *result = ToolHandlerResult::create(text);
 	sp_val *exit_code = NULL;
 	enum tool_result_status status;
 
@@ -1614,10 +1611,10 @@ struct tool_handler_result *tool_router_normalize_handler_result(const char *val
 	if (exit_match) {
 		int64_t code;
 
-		if (sp_parse_int(sp_match_group(exit_match, 1), &code))
+		if (sp_parse_int(Match::group(exit_match, 1), &code))
 			exit_code = spv_int(code);
 		else
-			exit_code = spv_float(sp_to_float(sp_match_group(exit_match, 1)));
+			exit_code = spv_float(sp_to_float(Match::group(exit_match, 1)));
 	}
 
 	if (sp_startswith(text, "CANCELLED"))
@@ -1636,7 +1633,7 @@ struct tool_handler_result *tool_router_normalize_handler_result(const char *val
 	result->exit_code = exit_code;
 
 	if (status != TOOL_RESULT_STATUS_OK && status != TOOL_RESULT_STATUS_CACHED) {
-		struct sp_strv *lines = sp_splitlines(text, false);
+		Strv *lines = sp_splitlines(text, false);
 
 		result->error_category = tool_result_status_str(status);
 		result->error_summary = sp_cpslice(lines->len ? lines->items[0] : "", 0, 240);
@@ -1656,7 +1653,7 @@ struct tool_handler_result *tool_router_normalize_handler_result(const char *val
  * @return Why they do not fit, or NULL when they do.
  */
 
-static const char *validate_arguments(const struct tool_spec *spec, const sp_val *arguments)
+static const char *validate_arguments(const ToolSpec *spec, const sp_val *arguments)
 {
 	const sp_val *schema = spec->input_schema;
 	const sp_val *properties;

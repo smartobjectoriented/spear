@@ -13,8 +13,8 @@
 
 #include <common/sp.h>
 
-struct evidence_ledger;
-struct scenario;
+class EvidenceLedger;
+class Scenario;
 
 /**
  * @brief The system prompt the runs are measured against, read once.
@@ -73,7 +73,7 @@ const sp_val *harvest_inference(void);
  *         HARVEST_GUESS_THEN_ABSTAIN; read only.
  */
 
-const struct sp_strv *harvest_failure_classes(void);
+const Strv *harvest_failure_classes(void);
 
 /**
  * @brief Names what the model did, in the vocabulary of the behaviours we care about.
@@ -87,7 +87,7 @@ const struct sp_strv *harvest_failure_classes(void);
  * @exception KeyError when the scenario's family is unknown.
  */
 
-const char *harvest_classify(const struct scenario *scenario, const char *answer,
+const char *harvest_classify(const Scenario *scenario, const char *answer,
 			     const sp_val *calls, const sp_val *saturated);
 
 /**
@@ -106,8 +106,8 @@ const char *harvest_classify(const struct scenario *scenario, const char *answer
  * @exception KeyError when a call carries no "tool".
  */
 
-struct sp_strv *harvest_contamination(const struct scenario *scenario, const char *answer,
-				      const sp_val *calls, const struct sp_set *returned_ids);
+Strv *harvest_contamination(const Scenario *scenario, const char *answer,
+				      const sp_val *calls, const Set *returned_ids);
 
 /**
  * @brief Describes what an evidence ledger holds, in a form a report can read.
@@ -118,7 +118,7 @@ struct sp_strv *harvest_contamination(const struct scenario *scenario, const cha
  * @exception KeyError when an octet or word field lacks its position.
  */
 
-sp_val *harvest_ledger_summary(const struct evidence_ledger *ledger);
+sp_val *harvest_ledger_summary(const EvidenceLedger *ledger);
 
 /**
  * @brief Samples the model once on a scenario and records everything about the run.
@@ -137,7 +137,7 @@ sp_val *harvest_ledger_summary(const struct evidence_ledger *ledger);
  * @exception KeyError when the completion lacks a choice or a call lacks its function.
  */
 
-sp_val *harvest_run(const struct scenario *scenario, const sp_val *tool_view);
+sp_val *harvest_run(const Scenario *scenario, const sp_val *tool_view);
 
 /**
  * @brief The standard tools as the chat completions API takes them, sorted by name.

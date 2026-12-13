@@ -126,26 +126,26 @@ char *stage_corpora_human(int64_t n)
  *         pending.
  */
 
-struct sp_strv *stage_corpora_tracked_files(const char *src)
+Strv *stage_corpora_tracked_files(const char *src)
 {
 	struct sp_proc_opts opts = { .capture_output = true, .check = true };
 	struct sp_proc_result *out;
-	struct sp_strv *files;
+	Strv *files;
 	size_t start = 0, i;
 
-	out = sp_proc_run(sp_strv_of("git", "-C", src, "ls-files", "-z", "--", ".", NULL), &opts);
+	out = sp_proc_run(Strv::of("git", "-C", src, "ls-files", "-z", "--", ".", NULL), &opts);
 	if (!out) {
 		sp_err_clear();
 
 		return NULL;
 	}
 
-	files = sp_strv_new();
+	files = Strv::create();
 
 	for (i = 0; i <= out->out_len; i++) {
 		if (i == out->out_len || out->out[i] == '\0') {
 			if (i > start)
-				sp_strv_push(files, sp_strndup(out->out + start, i - start));
+				files->push(sp_strndup(out->out + start, i - start));
 
 			start = i + 1;
 		}
@@ -161,13 +161,13 @@ struct sp_strv *stage_corpora_tracked_files(const char *src)
  * @return The excluder.
  */
 
-struct stage_corpora_excluder *stage_corpora_excluder_new(const sp_val *excludes)
+StageCorporaExcluder *StageCorporaExcluder::create(const sp_val *excludes)
 {
-	struct stage_corpora_excluder *self = SP_NEW(struct stage_corpora_excluder);
+	StageCorporaExcluder *self = SP_NEW(StageCorporaExcluder);
 	sp_val *e;
 
-	self->names = sp_set_new();
-	self->paths = sp_set_new();
+	self->names = Set::create();
+	self->paths = Set::create();
 
 	if (!excludes)
 		return self;
@@ -179,9 +179,9 @@ struct stage_corpora_excluder *stage_corpora_excluder_new(const sp_val *excludes
 			continue;
 
 		if (sp_contains(text, "/"))
-			sp_set_add(self->paths, sp_path_normpath(text));
+			Set::add(self->paths, sp_path_normpath(text));
 		else
-			sp_set_add(self->names, text);
+			Set::add(self->names, text);
 	}
 
 	return self;
@@ -190,26 +190,25 @@ struct stage_corpora_excluder *stage_corpora_excluder_new(const sp_val *excludes
 /**
  * @brief Whether a path of the tree is excluded.
  *
- * @param self  The excluder.
  * @param rel   The path, relative to the tree's root.
  * @return true when one of its components is an excluded name, or one of its
  *         leading paths an excluded path.
  */
 
-bool stage_corpora_excluder_skips(const struct stage_corpora_excluder *self, const char *rel)
+bool StageCorporaExcluder::skips(const char *rel) const
 {
-	struct sp_strv *parts = sp_path_parts(rel);
+	Strv *parts = sp_path_parts(rel);
 	size_t i;
 
 	for (i = 0; i < parts->len; i++) {
-		if (sp_set_has(self->names, parts->items[i]))
+		if (Set::has(this->names, parts->items[i]))
 			return true;
 	}
 
 	for (i = 0; i < parts->len; i++) {
-		struct sp_strv *lead = sp_strv_slice(parts, 0, (int64_t)i + 1);
+		Strv *lead = Strv::slice(parts, 0, (int64_t)i + 1);
 
-		if (sp_set_has(self->paths, sp_path_normpath(sp_path_joinv(lead))))
+		if (Set::has(this->paths, sp_path_normpath(sp_path_joinv(lead))))
 			return true;
 	}
 
@@ -229,14 +228,14 @@ bool stage_corpora_excluder_skips(const struct stage_corpora_excluder *self, con
  * @exception OSError when a file cannot be copied.
  */
 
-int stage_corpora_copy_tracked(const char *src, const char *dst, const struct sp_strv *files,
-			       const struct stage_corpora_excluder *excluder)
+int stage_corpora_copy_tracked(const char *src, const char *dst, const Strv *files,
+			       const StageCorporaExcluder *excluder)
 {
 	size_t i, j;
 
 	for (i = 0; i < files->len; i++) {
 		const char *rel = files->items[i];
-		struct sp_strv *parts = sp_path_parts(rel);
+		Strv *parts = sp_path_parts(rel);
 		char *source, *target;
 		bool snapshot = false;
 
@@ -245,7 +244,7 @@ int stage_corpora_copy_tracked(const char *src, const char *dst, const struct sp
 				snapshot = true;
 		}
 
-		if (stage_corpora_excluder_skips(excluder, rel) || snapshot)
+		if (excluder->skips(rel) || snapshot)
 			continue;
 
 		source = sp_path_div(src, rel, NULL);
@@ -321,14 +320,14 @@ static int copystat(const char *src, const char *dst, bool follow)
  */
 
 static bool ignored(const char *root, const char *dir, const char *name,
-		    const struct stage_corpora_excluder *excluder)
+		    const StageCorporaExcluder *excluder)
 {
 	char *rel = sp_path_relpath(dir, root);
 	char *path = sp_streq(rel, ".") ? sp_strdup(name) : sp_path_join(rel, name, NULL);
 	char *full = sp_path_join(dir, name, NULL);
 
 	if (among(name, stage_corpora_prune, STAGE_CORPORA_PRUNE_LEN) ||
-	    stage_corpora_excluder_skips(excluder, path))
+	    excluder->skips(path))
 		return true;
 
 	if (sp_fs_is_dir(full))
@@ -353,32 +352,32 @@ static bool ignored(const char *root, const char *dir, const char *name,
  */
 
 static int copy_dir(const char *root, const char *src, const char *dst,
-		    const struct stage_corpora_excluder *excluder, struct sp_strv *errors)
+		    const StageCorporaExcluder *excluder, Strv *errors)
 {
-	struct sp_vec *entries = sp_fs_scandir(src);
-	struct sp_set *skip = sp_set_new();
+	Vec *entries = sp_fs_scandir(src);
+	Set *skip = Set::create();
 	size_t i;
 
 	if (!entries)
 		return -1;
 
 	for (i = 0; i < entries->len; i++) {
-		const struct sp_dirent *entry = static_cast<const struct sp_dirent*>(entries->items[i]);
+		const Dirent *entry = static_cast<const Dirent*>(entries->items[i]);
 
 		if (ignored(root, src, entry->name, excluder))
-			sp_set_add(skip, entry->name);
+			Set::add(skip, entry->name);
 	}
 
 	if (sp_fs_makedirs(dst, 0777, true))
 		return -1;
 
 	for (i = 0; i < entries->len; i++) {
-		const struct sp_dirent *entry = static_cast<const struct sp_dirent*>(entries->items[i]);
+		const Dirent *entry = static_cast<const Dirent*>(entries->items[i]);
 		char *srcname = sp_path_join(src, entry->name, NULL);
 		char *dstname = sp_path_join(dst, entry->name, NULL);
 		int rc = 0;
 
-		if (sp_set_has(skip, entry->name))
+		if (Set::has(skip, entry->name))
 			continue;
 
 		if (entry->is_symlink) {
@@ -393,14 +392,14 @@ static int copy_dir(const char *root, const char *src, const char *dst,
 		}
 
 		if (rc) {
-			sp_strv_push(errors, sp_fmt("(%s, %s, %s)", sp_repr(srcname), sp_repr(dstname),
+			errors->push(sp_fmt("(%s, %s, %s)", sp_repr(srcname), sp_repr(dstname),
 						    sp_repr(sp_err_msg())));
 			sp_err_clear();
 		}
 	}
 
 	if (copystat(src, dst, true)) {
-		sp_strv_push(errors, sp_fmt("(%s, %s, %s)", sp_repr(src), sp_repr(dst),
+		errors->push(sp_fmt("(%s, %s, %s)", sp_repr(src), sp_repr(dst),
 					    sp_repr(sp_err_msg())));
 		sp_err_clear();
 	}
@@ -423,9 +422,9 @@ static int copy_dir(const char *root, const char *src, const char *dst,
  */
 
 int stage_corpora_copy_fetched(const char *src, const char *dst,
-			       const struct stage_corpora_excluder *excluder)
+			       const StageCorporaExcluder *excluder)
 {
-	struct sp_strv *errors = sp_strv_new();
+	Strv *errors = Strv::create();
 
 	if (copy_dir(src, src, dst, excluder, errors))
 		return -1;
@@ -451,15 +450,15 @@ int stage_corpora_copy_fetched(const char *src, const char *dst,
 int stage_corpora_copy(const char *src, const char *dst, const sp_val *spec, int64_t *written,
 		       const char **how)
 {
-	struct stage_corpora_excluder *excluder;
-	struct sp_strv *files;
+	StageCorporaExcluder *excluder;
+	Strv *files;
 	int64_t before;
 
 	if (sp_fs_mkdir(dst, 0777, true, true))
 		return -1;
 
 	before = stage_corpora_size(dst);
-	excluder = stage_corpora_excluder_new(spv_truthy(spv_get(spec, "exclude")) ?
+	excluder = StageCorporaExcluder::create(spv_truthy(spv_get(spec, "exclude")) ?
 					      spv_get(spec, "exclude") : NULL);
 	files = stage_corpora_tracked_files(src);
 
@@ -490,8 +489,8 @@ int stage_corpora_copy(const char *src, const char *dst, const sp_val *spec, int
 int64_t stage_corpora_size(const char *path)
 {
 	struct sp_proc_opts opts = { .capture_output = true, .text = true };
-	struct sp_proc_result *out = sp_proc_run(sp_strv_of("du", "-sb", path, NULL), &opts);
-	struct sp_strv *fields;
+	struct sp_proc_result *out = sp_proc_run(Strv::of("du", "-sb", path, NULL), &opts);
+	Strv *fields;
 
 	if (!out)
 		return -1;
@@ -539,10 +538,10 @@ static int by_depth(const void *a, const void *b, void *ctx)
  * @exception OSError, JSONDecodeError when a registry cannot be read or written.
  */
 
-static int restrict_registry(const sp_val *image, const struct sp_strv *wanted,
+static int restrict_registry(const sp_val *image, const Strv *wanted,
 			     const char *inherit)
 {
-	struct sp_set *keep = sp_set_from_strv(wanted);
+	Set *keep = Set::from_strv(wanted);
 	sp_val *inherited, *kept = spv_dict(), *spec;
 	size_t dropped = 0;
 	const char *name;
@@ -558,7 +557,7 @@ static int restrict_registry(const sp_val *image, const struct sp_strv *wanted,
 
 		for (i = 0; i < STAGE_CORPORA_FROM_REPO_LEN; i++) {
 			if (sp_startswith(where, stage_corpora_from_repo[i]))
-				sp_set_add(keep, name);
+				Set::add(keep, name);
 		}
 	}
 
@@ -569,14 +568,14 @@ static int restrict_registry(const sp_val *image, const struct sp_strv *wanted,
 	spv_update(kept, inherited);
 
 	SPV_DICT_FOREACH(image, name, spec) {
-		if (sp_set_has(keep, name))
+		if (Set::has(keep, name))
 			spv_set(kept, name, spec);
 	}
 
-	keep = sp_set_from_strv(spv_keys(kept));
+	keep = Set::from_strv(spv_keys(kept));
 
 	SPV_DICT_FOREACH(image, name, spec) {
-		if (!sp_set_has(keep, name))
+		if (!Set::has(keep, name))
 			dropped++;
 	}
 
@@ -591,7 +590,7 @@ static int restrict_registry(const sp_val *image, const struct sp_strv *wanted,
 		members = spv_list();
 
 		SPV_LIST_FOREACH(spv_get(spec, "corpora"), member) {
-			if (spv_is_str(member) && sp_set_has(keep, spv_as_str(member)))
+			if (spv_is_str(member) && Set::has(keep, spv_as_str(member)))
 				spv_append(members, member);
 		}
 
@@ -621,29 +620,29 @@ static int restrict_registry(const sp_val *image, const struct sp_strv *wanted,
 
 int stage_corpora_main(int argc, char **argv)
 {
-	struct sp_args *ap = sp_args_new(NULL);
-	struct sp_strv *wanted = sp_strv_new(), *missing = sp_strv_new(), *bake;
-	struct sp_vec *order = sp_vec_new();
+	Args *ap = Args::create(NULL);
+	Strv *wanted = Strv::create(), *missing = Strv::create(), *bake;
+	Vec *order = Vec::create();
 	sp_val *args, *host, *image;
 	const char *out, *inherit;
 	int64_t total = 0;
 	size_t i;
 
-	sp_args_add(ap, "--bake", SP_TEMP(struct sp_args_opt, { .dflt = spv_str(""),
+	ap->add("--bake", SP_TEMP(struct sp_args_opt, { .dflt = spv_str(""),
 		    .help = "comma-separated corpus names" }));
-	sp_args_add(ap, "--restrict-registry", SP_TEMP(struct sp_args_opt, {
+	ap->add("--restrict-registry", SP_TEMP(struct sp_args_opt, {
 		    .action = SP_ARGS_STORE_TRUE,
 		    .help = "drop from the image registry every corpus that was neither baked "
 			    "nor carried by the repository itself" }));
-	sp_args_add(ap, "--inherit-registry", SP_TEMP(struct sp_args_opt, {
+	ap->add("--inherit-registry", SP_TEMP(struct sp_args_opt, {
 		    .type = &sp_args_type_path, .help = "registry carried by the base image" }));
-	sp_args_add(ap, "out", NULL);
-	args = sp_args_parse_argv(ap, argc, argv);
+	ap->add("out", NULL);
+	args = ap->parse_argv(argc, argv);
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	out = sp_path_pure(sp_args_get_str(args, "out"));
-	inherit = sp_args_get_str(args, "inherit_registry");
+	out = sp_path_pure(Args::get_str(args, "out"));
+	inherit = Args::get_str(args, "inherit_registry");
 
 	if (sp_fs_exists(out) && sp_fs_rmtree(out, false))
 		goto fail;
@@ -651,11 +650,11 @@ int stage_corpora_main(int argc, char **argv)
 	if (sp_fs_mkdir(out, 0777, true, false))
 		goto fail;
 
-	bake = sp_split(sp_args_get_str(args, "bake"), ",");
+	bake = sp_split(Args::get_str(args, "bake"), ",");
 
 	for (i = 0; i < bake->len; i++) {
 		if (!sp_empty(sp_strip(bake->items[i])))
-			sp_strv_push(wanted, bake->items[i]);
+			wanted->push(bake->items[i]);
 	}
 
 	if (!wanted->len && !inherit) {
@@ -679,10 +678,10 @@ int stage_corpora_main(int argc, char **argv)
 
 		item->name = wanted->items[i];
 		item->depth = sp_path_parts(path ? path : "")->len;
-		sp_vec_push(order, item);
+		order->push(item);
 	}
 
-	sp_vec_sort(order, by_depth, NULL);
+	order->sort(by_depth, NULL);
 
 	for (i = 0; i < order->len; i++) {
 		const char *name = ((struct wanted *)order->items[i])->name, *how;
@@ -692,7 +691,7 @@ int stage_corpora_main(int argc, char **argv)
 		char *src;
 
 		if (!spv_truthy(spec) || !spv_truthy(placed)) {
-			sp_strv_push(missing, name);
+			missing->push(name);
 			continue;
 		}
 
@@ -704,7 +703,7 @@ int stage_corpora_main(int argc, char **argv)
 		src = sp_path_pure(sp_path_expanduser(spv_get_str(spec, "path")));
 
 		if (!sp_fs_is_dir(src)) {
-			sp_strv_push(missing, name);
+			missing->push(name);
 			continue;
 		}
 
@@ -732,7 +731,7 @@ int stage_corpora_main(int argc, char **argv)
 	 * should be what it has.
 	 */
 
-	if (sp_args_get_bool(args, "restrict_registry") &&
+	if (Args::get_bool(args, "restrict_registry") &&
 	    restrict_registry(image, wanted, inherit))
 		goto fail;
 

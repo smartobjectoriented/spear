@@ -31,12 +31,12 @@ SP_EXC_DEFINE(CapabilityProtocolError, CapabilityError);
  * @return The shared set: do not modify it.
  */
 
-const struct sp_set *capabilities_tasks(void)
+const Set *capabilities_tasks(void)
 {
-	static const struct sp_set *tasks;
+	static const Set *tasks;
 
 	if (!tasks)
-		tasks = sp_set_of("implementation", "general", "mixed", NULL);
+		tasks = Set::of("implementation", "general", "mixed", NULL);
 
 	return tasks;
 }
@@ -51,9 +51,9 @@ const struct sp_set *capabilities_tasks(void)
  * @return The capability.
  */
 
-struct capabilities_capability *capabilities_capability_new(void)
+CapabilitiesCapability *CapabilitiesCapability::create()
 {
-	struct capabilities_capability *self = SP_NEW(struct capabilities_capability);
+	CapabilitiesCapability *self = SP_NEW(CapabilitiesCapability);
 
 	self->id = "";
 	self->provider = "";
@@ -72,15 +72,14 @@ struct capabilities_capability *capabilities_capability_new(void)
 /**
  * @brief Gives what a trace records of a capability.
  *
- * @param self  Capability.
  * @return {"id", "provider", "name", "action", "family", "provenance"}.
  */
 
-sp_val *capabilities_capability_to_val(const struct capabilities_capability *self)
+sp_val *CapabilitiesCapability::to_val() const
 {
-	return spv_dict_of("id", spv_str(self->id), "provider", spv_str(self->provider), "name",
-			   spv_str(self->name), "action", spv_str(self->action), "family",
-			   spv_str(self->family), "provenance", spv_str(self->provenance), NULL);
+	return spv_dict_of("id", spv_str(this->id), "provider", spv_str(this->provider), "name",
+			   spv_str(this->name), "action", spv_str(this->action), "family",
+			   spv_str(this->family), "provenance", spv_str(this->provenance), NULL);
 }
 
 /**
@@ -91,9 +90,9 @@ sp_val *capabilities_capability_to_val(const struct capabilities_capability *sel
  * @return The result.
  */
 
-struct invocation *invocation_new(const char *text, bool is_error)
+Invocation *Invocation::create(const char *text, bool is_error)
 {
-	struct invocation *self = SP_NEW(struct invocation);
+	Invocation *self = SP_NEW(Invocation);
 
 	self->text = sp_or(text, "");
 	self->is_error = is_error;
@@ -104,7 +103,7 @@ struct invocation *invocation_new(const char *text, bool is_error)
 /**
  * @brief Builds a provider registration with its required fields.
  *
- * The other fields start at the defaults struct provider_config documents,
+ * The other fields start at the defaults ProviderConfig documents,
  * with empty collections. Set them directly.
  *
  * @param id         Provider id.
@@ -112,22 +111,22 @@ struct invocation *invocation_new(const char *text, bool is_error)
  * @return The registration.
  */
 
-struct provider_config *provider_config_new(const char *id, const char *transport)
+ProviderConfig *ProviderConfig::create(const char *id, const char *transport)
 {
-	struct provider_config *self = SP_NEW(struct provider_config);
+	ProviderConfig *self = SP_NEW(ProviderConfig);
 
 	self->id = id;
 	self->transport = transport;
 	self->protocol = "mcp";
-	self->command = sp_strv_new();
+	self->command = Strv::create();
 	self->env = spv_list();
-	self->scope = sp_strv_new();
+	self->scope = Strv::create();
 	self->tasks = NULL;
 	self->enabled = true;
-	self->read = sp_set_new();
+	self->read = Set::create();
 	self->write = CAPABILITIES_WRITE_REFUSE;
 	self->timeout = 10.0;
-	self->deny = sp_set_new();
+	self->deny = Set::create();
 	self->linked_files = "";
 	self->max_result_chars = 20000;
 
@@ -140,27 +139,26 @@ struct provider_config *provider_config_new(const char *id, const char *transpor
  * A change of any field but enabled and timeout changes it, which invalidates
  * what was cached for the provider.
  *
- * @param self  Registration.
  * @return 16 hexadecimal digits.
  */
 
-char *provider_config_digest(const struct provider_config *self)
+char *ProviderConfig::digest() const
 {
-	struct sp_strv *tasks = self->tasks ? sp_set_sorted(self->tasks) : sp_strv_new();
+	Strv *tasks = this->tasks ? this->tasks->sorted() : Strv::create();
 	sp_val *identity = spv_list();
 
-	spv_append(identity, spv_str(self->id));
-	spv_append(identity, spv_str(self->protocol));
-	spv_append(identity, spv_str(self->transport));
-	spv_append(identity, spv_from_strv(self->command));
-	spv_append(identity, self->env);
-	spv_append(identity, spv_from_strv(self->scope));
+	spv_append(identity, spv_str(this->id));
+	spv_append(identity, spv_str(this->protocol));
+	spv_append(identity, spv_str(this->transport));
+	spv_append(identity, spv_from_strv(this->command));
+	spv_append(identity, this->env);
+	spv_append(identity, spv_from_strv(this->scope));
 	spv_append(identity, spv_from_strv(tasks));
-	spv_append(identity, spv_from_strv(sp_set_sorted(self->read)));
-	spv_append(identity, spv_str(self->write));
-	spv_append(identity, spv_from_strv(sp_set_sorted(self->deny)));
-	spv_append(identity, spv_str(self->linked_files));
-	spv_append(identity, spv_int(self->max_result_chars));
+	spv_append(identity, spv_from_strv(this->read->sorted()));
+	spv_append(identity, spv_str(this->write));
+	spv_append(identity, spv_from_strv(this->deny->sorted()));
+	spv_append(identity, spv_str(this->linked_files));
+	spv_append(identity, spv_int(this->max_result_chars));
 
 	return sp_slice(sp_sha256_hex(sp_json_dumps_ex(identity, SP_JSON_SORT_KEYS, -1)), 0, 16);
 }
@@ -172,7 +170,7 @@ char *provider_config_digest(const struct provider_config *self)
  * @return The scope kind, then its values or why it applies nowhere.
  */
 
-static struct sp_strv *scope_of(const char *text)
+static Strv *scope_of(const char *text)
 {
 	return context_sources_parse_rule(sp_fmt("---\nscope: %s\n---\nx", text))->scope;
 }
@@ -216,36 +214,36 @@ static const char *type_name(const sp_val *v)
  * @exception TypeError when the value cannot be walked.
  */
 
-static struct sp_strv *iterate_texts(const sp_val *v)
+static Strv *iterate_texts(const sp_val *v)
 {
-	struct sp_strv *out;
+	Strv *out;
 	const char *p;
 	size_t i;
 
 	switch (spv_kind(v)) {
 	case SPV_LIST:
-		out = sp_strv_new();
+		out = Strv::create();
 
 		for (i = 0; i < spv_len(v); i++)
-			sp_strv_push(out, spv_to_str(spv_at(v, (int64_t)i)));
+			out->push(spv_to_str(spv_at(v, (int64_t)i)));
 
 		return out;
 	case SPV_DICT:
 		return spv_keys(v);
 	case SPV_STR:
-		out = sp_strv_new();
+		out = Strv::create();
 		p = spv_as_str(v);
 
 		while (*p) {
 			const char *start = p;
 
 			sp_utf8_next(&p);
-			sp_strv_push(out, sp_strndup(start, (size_t)(p - start)));
+			out->push(sp_strndup(start, (size_t)(p - start)));
 		}
 
 		return out;
 	default:
-		return static_cast<struct sp_strv*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(v)));
+		return static_cast<Strv*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(v)));
 	}
 }
 
@@ -356,13 +354,13 @@ static int to_int(const sp_val *v, int64_t *out)
  * @return The literal.
  */
 
-static char *strv_literal(const struct sp_strv *items)
+static char *strv_literal(const Strv *items)
 {
-	struct sp_strv *quoted = sp_strv_new();
+	Strv *quoted = Strv::create();
 	size_t i;
 
 	for (i = 0; i < items->len; i++)
-		sp_strv_push(quoted, sp_repr(items->items[i]));
+		quoted->push(sp_repr(items->items[i]));
 
 	return sp_cat("[", sp_join(", ", quoted), "]", NULL);
 }
@@ -377,18 +375,18 @@ static char *strv_literal(const struct sp_strv *items)
  *         the reading.
  */
 
-static struct provider_config *read_entry(const sp_val *entry, const struct sp_set *seen)
+static ProviderConfig *read_entry(const sp_val *entry, const Set *seen)
 {
-	struct provider_config *config;
+	ProviderConfig *config;
 	const sp_val *value;
-	struct sp_strv *command;
-	struct sp_set *tasks = NULL;
+	Strv *command;
+	Set *tasks = NULL;
 	const char *provider_id;
 	const char *protocol;
 	const char *transport;
 	const char *write;
 	sp_val *env;
-	struct sp_strv *texts;
+	Strv *texts;
 	double timeout;
 	int64_t max_result_chars;
 
@@ -399,9 +397,9 @@ static struct provider_config *read_entry(const sp_val *entry, const struct sp_s
 
 	provider_id = spv_to_str(value);
 
-	if (!sp_re_fullmatch_p("[a-z0-9][a-z0-9_.-]*", 0, provider_id) ||
-	    sp_set_has(seen, provider_id))
-		return static_cast<struct provider_config*>(sp_raise(&ValueError, "invalid or repeated id %s", sp_repr(provider_id)));
+	if (!Re::fullmatch_p("[a-z0-9][a-z0-9_.-]*", 0, provider_id) ||
+	    Set::has(seen, provider_id))
+		return static_cast<ProviderConfig*>(sp_raise(&ValueError, "invalid or repeated id %s", sp_repr(provider_id)));
 
 	value = spv_get(entry, "protocol");
 	protocol = spv_truthy(value) ? spv_to_str(value) : "mcp";
@@ -409,7 +407,7 @@ static struct provider_config *read_entry(const sp_val *entry, const struct sp_s
 	transport = spv_truthy(value) ? spv_to_str(value) : "stdio";
 
 	if (!sp_streq(protocol, "mcp") || !sp_streq(transport, "stdio"))
-		return static_cast<struct provider_config*>(sp_raise(&ValueError, "%s over %s is not supported", protocol, transport));
+		return static_cast<ProviderConfig*>(sp_raise(&ValueError, "%s over %s is not supported", protocol, transport));
 
 	value = subscript(entry, "command");
 
@@ -422,7 +420,7 @@ static struct provider_config *read_entry(const sp_val *entry, const struct sp_s
 		return NULL;
 
 	if (!command->len)
-		return static_cast<struct provider_config*>(sp_raise(&ValueError, "no command"));
+		return static_cast<ProviderConfig*>(sp_raise(&ValueError, "no command"));
 
 	value = spv_get(entry, "tasks");
 
@@ -432,15 +430,14 @@ static struct provider_config *read_entry(const sp_val *entry, const struct sp_s
 		if (!texts)
 			return NULL;
 
-		tasks = sp_set_new();
+		tasks = Set::create();
 
 		for (size_t i = 0; i < texts->len; i++)
-			sp_set_add(tasks, sp_lower(texts->items[i]));
+			Set::add(tasks, sp_lower(texts->items[i]));
 
-		if (!sp_set_issubset(tasks, capabilities_tasks()))
-			return static_cast<struct provider_config*>(sp_raise(&ValueError, "unknown task classes %s",
-					strv_literal(sp_set_sorted(
-						sp_set_difference(tasks, capabilities_tasks())))));
+		if (!tasks->issubset(capabilities_tasks()))
+			return static_cast<ProviderConfig*>(sp_raise(&ValueError, "unknown task classes %s",
+					strv_literal(tasks->difference(capabilities_tasks())->sorted())));
 	}
 
 	value = spv_get(entry, "write");
@@ -449,10 +446,10 @@ static struct provider_config *read_entry(const sp_val *entry, const struct sp_s
 	if (!sp_streq(write, CAPABILITIES_WRITE_REFUSE) &&
 	    !sp_streq(write, CAPABILITIES_WRITE_CONFIRM) &&
 	    !sp_streq(write, CAPABILITIES_WRITE_ALLOW))
-		return static_cast<struct provider_config*>(sp_raise(&ValueError, "write policy %s is not refuse, confirm or allow",
+		return static_cast<ProviderConfig*>(sp_raise(&ValueError, "write policy %s is not refuse, confirm or allow",
 				sp_repr(write)));
 
-	config = provider_config_new(provider_id, transport);
+	config = ProviderConfig::create(provider_id, transport);
 	config->protocol = protocol;
 	config->command = command;
 	config->tasks = tasks;
@@ -462,22 +459,22 @@ static struct provider_config *read_entry(const sp_val *entry, const struct sp_s
 	env = spv_list();
 
 	if (spv_truthy(value)) {
-		struct sp_strv *names;
+		Strv *names;
 		const char *key;
 		sp_val *item;
 
 		if (!spv_is_dict(value))
-			return static_cast<struct provider_config*>(sp_raise(&AttributeError, "'%s' object has no attribute 'items'",
+			return static_cast<ProviderConfig*>(sp_raise(&AttributeError, "'%s' object has no attribute 'items'",
 					type_name(value)));
 
-		names = sp_strv_new();
+		names = Strv::create();
 
 		SPV_DICT_FOREACH(value, key, item) {
 			(void)item;
-			sp_strv_push(names, key);
+			names->push(key);
 		}
 
-		sp_strv_sort(names);
+		names->sort();
 
 		for (size_t i = 0; i < names->len; i++)
 			spv_append(env, spv_list_of(2, spv_str(names->items[i]),
@@ -498,7 +495,7 @@ static struct provider_config *read_entry(const sp_val *entry, const struct sp_s
 		if (!texts)
 			return NULL;
 
-		config->read = sp_set_from_strv(texts);
+		config->read = Set::from_strv(texts);
 	}
 
 	value = spv_get(entry, "timeout");
@@ -516,7 +513,7 @@ static struct provider_config *read_entry(const sp_val *entry, const struct sp_s
 		if (!texts)
 			return NULL;
 
-		config->deny = sp_set_from_strv(texts);
+		config->deny = Set::from_strv(texts);
 	}
 
 	value = spv_get(entry, "linked_files");
@@ -542,7 +539,7 @@ static struct provider_config *read_entry(const sp_val *entry, const struct sp_s
 
 static sp_val *provider_entries(const sp_val *providers)
 {
-	struct sp_strv *texts;
+	Strv *texts;
 
 	if (!spv_truthy(providers))
 		return spv_list();
@@ -565,22 +562,22 @@ static sp_val *provider_entries(const sp_val *providers)
  * @param path      The capabilities file; NULL, "" or a missing one gives nothing.
  * @param problems  Receives one line per entry that was left out; never NULL
  *                  on return.
- * @return A vector of struct provider_config *, the enabled providers in file
+ * @return A vector of ProviderConfig *, the enabled providers in file
  *         order; NULL with a pending error.
  * @exception TypeError when the file's "providers" is neither a list nor
  *            anything else that can be walked entry by entry.
  */
 
-struct sp_vec *capabilities_load_configs(const char *path, struct sp_strv **problems)
+Vec *capabilities_load_configs(const char *path, Strv **problems)
 {
-	struct sp_vec *configs = sp_vec_new();
-	struct sp_set *seen = sp_set_new();
+	Vec *configs = Vec::create();
+	Set *seen = Set::create();
 	const char *text;
 	sp_val *data;
 	sp_val *entries;
 	size_t i;
 
-	*problems = sp_strv_new();
+	*problems = Strv::create();
 
 	if (sp_empty(path) || !sp_fs_is_file(path))
 		return configs;
@@ -592,7 +589,7 @@ struct sp_vec *capabilities_load_configs(const char *path, struct sp_strv **prob
 		if (!sp_err_is(&OSError) && !sp_err_is(&ValueError))
 			return NULL;
 
-		sp_strv_push(*problems, sp_fmt("%s: %s", path, sp_err_msg()));
+		(*problems)->push(sp_fmt("%s: %s", path, sp_err_msg()));
 		sp_err_clear();
 
 		return configs;
@@ -605,7 +602,7 @@ struct sp_vec *capabilities_load_configs(const char *path, struct sp_strv **prob
 
 	for (i = 0; i < spv_len(entries); i++) {
 		const sp_val *entry = spv_at(entries, (int64_t)i);
-		struct provider_config *config = read_entry(entry, seen);
+		ProviderConfig *config = read_entry(entry, seen);
 
 		if (!config) {
 			const char *id = "?";
@@ -617,15 +614,15 @@ struct sp_vec *capabilities_load_configs(const char *path, struct sp_strv **prob
 			if (spv_is_dict(entry) && spv_has(entry, "id"))
 				id = spv_to_str(spv_get(entry, "id"));
 
-			sp_strv_push(*problems, sp_fmt("provider %s: %s", id, sp_err_msg()));
+			(*problems)->push(sp_fmt("provider %s: %s", id, sp_err_msg()));
 			sp_err_clear();
 			continue;
 		}
 
-		sp_set_add(seen, config->id);
+		Set::add(seen, config->id);
 
 		if (config->enabled)
-			sp_vec_push(configs, config);
+			configs->push(config);
 	}
 
 	return configs;
@@ -645,9 +642,9 @@ struct sp_vec *capabilities_load_configs(const char *path, struct sp_strv **prob
 
 char *capabilities_plain(const char *text, int64_t limit)
 {
-	char *out = sp_re_sub_p("[\\x00-\\x08\\x0b-\\x1f\\x7f]", 0, " ", sp_or(text, ""), 0);
+	char *out = Re::sub_p("[\\x00-\\x08\\x0b-\\x1f\\x7f]", 0, " ", sp_or(text, ""), 0);
 
-	out = sp_re_sub_p("(?m)^\\s*#+\\s*", 0, "", out, 0);
+	out = Re::sub_p("(?m)^\\s*#+\\s*", 0, "", out, 0);
 	out = sp_replace(out, "```", "'''");
 	out = sp_join(" ", sp_split(out, NULL));
 
@@ -673,39 +670,39 @@ char *capabilities_plain(const char *text, int64_t limit)
  *            its properties are not a dict.
  */
 
-struct capabilities_capability *capabilities_capability(const struct provider_config *config,
+CapabilitiesCapability *capabilities_capability(const ProviderConfig *config,
 							 const char *name,
 							 const char *description,
 							 const sp_val *schema,
 							 const char *provenance)
 {
-	struct capabilities_capability *item;
+	CapabilitiesCapability *item;
 	const sp_val *properties;
 	char *first_line;
 	const char *summary;
 
 	if (!spv_is_dict(schema) ||
 	    (spv_has(schema, "type") && !spv_eq(spv_get(schema, "type"), spv_str("object"))))
-		return static_cast<struct capabilities_capability*>(sp_raise(&CapabilityError, "%s/%s: the input schema is not an object schema",
+		return static_cast<CapabilitiesCapability*>(sp_raise(&CapabilityError, "%s/%s: the input schema is not an object schema",
 				config->id, name));
 
 	properties = spv_get(schema, "properties");
 
 	if (spv_truthy(properties) && !spv_is_dict(properties))
-		return static_cast<struct capabilities_capability*>(sp_raise(&CapabilityError, "%s/%s: the schema's properties are malformed",
+		return static_cast<CapabilitiesCapability*>(sp_raise(&CapabilityError, "%s/%s: the schema's properties are malformed",
 				config->id, name));
 
 	sp_partition(sp_or(description, ""), "\n", &first_line, NULL);
 	summary = capabilities_plain(first_line, SUMMARY_CHARS);
 
-	item = capabilities_capability_new();
+	item = CapabilitiesCapability::create();
 	item->id = sp_fmt("%s/%s", config->id, name);
 	item->provider = config->id;
 	item->name = name;
 	item->title = capabilities_plain(name, 80);
 	item->summary = *summary ? summary : "(no description)";
 	item->description = capabilities_plain(description, DESCRIPTION_CHARS);
-	item->action = sp_set_has(config->read, name) ? CAPABILITIES_READ : CAPABILITIES_WRITE;
+	item->action = Set::has(config->read, name) ? CAPABILITIES_READ : CAPABILITIES_WRITE;
 	item->schema = spv_copy(schema);
 	item->provenance = provenance;
 
@@ -719,7 +716,7 @@ struct capabilities_capability *capabilities_capability(const struct provider_co
  * @return The JSON text.
  */
 
-char *capabilities_schema_text(const struct capabilities_capability *item)
+char *capabilities_schema_text(const CapabilitiesCapability *item)
 {
 	return sp_json_dumps_ex(item->schema, SP_JSON_SORT_KEYS | SP_JSON_UNICODE, -1);
 }
@@ -739,18 +736,18 @@ int64_t capabilities_estimate(const char *text)
 /**
  * @brief Decides how a family is shown.
  *
- * @param items  Vector of struct capabilities_capability *.
+ * @param items  Vector of CapabilitiesCapability *.
  * @return CAPABILITIES_DIRECT for a family within both CAPABILITIES_DIRECT_LIMIT
  *         and CAPABILITIES_DIRECT_TOKENS, else CAPABILITIES_INDEXED.
  */
 
-const char *capabilities_exposure(const struct sp_vec *items)
+const char *capabilities_exposure(const Vec *items)
 {
 	int64_t tokens = 0;
 	size_t i;
 
 	for (i = 0; i < items->len; i++)
-		tokens += capabilities_estimate(capabilities_described(static_cast<const struct capabilities_capability*>(items->items[i])));
+		tokens += capabilities_estimate(capabilities_described(static_cast<const CapabilitiesCapability*>(items->items[i])));
 
 	if (items->len <= CAPABILITIES_DIRECT_LIMIT && tokens <= CAPABILITIES_DIRECT_TOKENS)
 		return CAPABILITIES_DIRECT;
@@ -765,7 +762,7 @@ const char *capabilities_exposure(const struct sp_vec *items)
  * @return "- <id> [<action>] <summary>".
  */
 
-char *capabilities_index_line(const struct capabilities_capability *item)
+char *capabilities_index_line(const CapabilitiesCapability *item)
 {
 	return sp_fmt("- %s [%s] %s", item->id, item->action, item->summary);
 }
@@ -778,7 +775,7 @@ char *capabilities_index_line(const struct capabilities_capability *item)
  *         summary when there is one, then the JSON schema of the arguments.
  */
 
-char *capabilities_described(const struct capabilities_capability *item)
+char *capabilities_described(const CapabilitiesCapability *item)
 {
 	return sp_fmt("- %s [%s] %s\n  arguments (JSON schema): %s", item->id, item->action,
 		      sp_empty(item->description) ? item->summary : item->description,
@@ -796,8 +793,8 @@ char *capabilities_described(const struct capabilities_capability *item)
 
 static int by_id(const void *a, const void *b, void *ctx)
 {
-	const struct capabilities_capability *left = static_cast<const struct capabilities_capability*>(a);
-	const struct capabilities_capability *right = static_cast<const struct capabilities_capability*>(b);
+	const CapabilitiesCapability *left = static_cast<const CapabilitiesCapability*>(a);
+	const CapabilitiesCapability *right = static_cast<const CapabilitiesCapability*>(b);
 
 	return strcmp(left->id, right->id);
 }
@@ -805,33 +802,33 @@ static int by_id(const void *a, const void *b, void *ctx)
 /**
  * @brief Renders the model-visible section for a turn's eligible capabilities.
  *
- * @param items  Vector of struct capabilities_capability *, in any order.
+ * @param items  Vector of CapabilitiesCapability *, in any order.
  * @param mode   CAPABILITIES_DIRECT to show each one in full, anything else
  *               for the index.
  * @return The "## External capabilities" section, sorted by id; "" when there
  *         is no capability.
  */
 
-char *capabilities_render(const struct sp_vec *items, const char *mode)
+char *capabilities_render(const Vec *items, const char *mode)
 {
-	struct sp_vec *sorted = sp_vec_copy(items);
-	struct sp_strv *lines = sp_strv_new();
+	Vec *sorted = items->copy();
+	Strv *lines = Strv::create();
 	char *how;
 	size_t i;
 
-	sp_vec_sort(sorted, by_id, NULL);
+	sorted->sort(by_id, NULL);
 
 	if (!sorted->len)
 		return sp_strdup("");
 
 	if (sp_streq(mode, CAPABILITIES_DIRECT)) {
 		for (i = 0; i < sorted->len; i++)
-			sp_strv_push(lines, capabilities_described(static_cast<const struct capabilities_capability*>(sorted->items[i])));
+			lines->push(capabilities_described(static_cast<const CapabilitiesCapability*>(sorted->items[i])));
 
 		how = sp_fmt(CAPABILITIES_HOW, "");
 	} else {
 		for (i = 0; i < sorted->len; i++)
-			sp_strv_push(lines, capabilities_index_line(static_cast<const struct capabilities_capability*>(sorted->items[i])));
+			lines->push(capabilities_index_line(static_cast<const CapabilitiesCapability*>(sorted->items[i])));
 
 		how = sp_fmt(CAPABILITIES_HOW,
 			     "Only the index is shown; an invoke whose arguments do not fit is "

@@ -20,9 +20,9 @@
  * @return The compiled pattern.
  */
 
-static struct sp_re *structure_id(void)
+static Re *structure_id(void)
 {
-	return sp_re_compile("\\b(?:bfd|fld|pkg|vgr|bit)-[0-9a-f]{8,}\\b", 0);
+	return Re::compile("\\b(?:bfd|fld|pkg|vgr|bit)-[0-9a-f]{8,}\\b", 0);
 }
 
 /*
@@ -48,9 +48,9 @@ static const char *const subject[] = {
  * @return The compiled pattern.
  */
 
-static struct sp_re *asks_meaning(void)
+static Re *asks_meaning(void)
 {
-	return sp_re_compile("\\b(?:explain|explique|describe|clarify|compare)\\b"
+	return Re::compile("\\b(?:explain|explique|describe|clarify|compare)\\b"
 			     "|\\bwhat\\s+(?:is|are|does|do)\\b"
 			     "|\\bhow\\s+(?:do|does|is|are|should|to)\\b"
 			     "|\\bdifferences?\\s+between\\b"
@@ -67,9 +67,9 @@ static struct sp_re *asks_meaning(void)
  * @return The compiled pattern.
  */
 
-static struct sp_re *about_format(void)
+static Re *about_format(void)
 {
-	return sp_re_compile(
+	return Re::compile(
 		"\\b(?:pars(?:e|es|ed|ing)|decod(?:e|es|ed|ing)|encod(?:e|es|ed|ing)|"
 		"serial(?:is|iz)(?:e|es|ed|ation)|interpret(?:s|ed|ation)?|"
 		"laid\\s+out|lay\\s+out|structured?|format(?:s|ted|ting)?|"
@@ -87,9 +87,9 @@ static struct sp_re *about_format(void)
  * @return The compiled pattern.
  */
 
-static struct sp_re *names_a_term(void)
+static Re *names_a_term(void)
 {
-	return sp_re_compile(
+	return Re::compile(
 		"(?<![\\w.])(?!(?:[us](?:8|16|32|64)|u?int(?:8|16|32|64)(?:_t)?)(?![\\w]))"
 		"(?:[A-Z]{2,8}[0-9]*s?|\\w*[A-Za-z_]\\w*\\d\\w*|\\d+[A-Za-z_]\\w*)(?![\\w])",
 		0);
@@ -104,9 +104,9 @@ static struct sp_re *names_a_term(void)
  * @return The compiled pattern.
  */
 
-static struct sp_re *says_document(void)
+static Re *says_document(void)
 {
-	return sp_re_compile(
+	return Re::compile(
 		"\\b(?:standard|specification|spec|norme)\\b"
 		"(?!\\s+(?:library|libraries|input|output|error|deviation|template))[^.?!]{0,60}?"
 		"\\b(?:requires?|required|says?|state[sd]?|defines?|mandates?|"
@@ -132,13 +132,13 @@ bool standard_scope_asks_what_the_document_settles(const char *text)
 {
 	const char *lowered = sp_or(text, "");
 
-	if (!sp_re_search(asks_meaning(), lowered))
+	if (!asks_meaning()->search(lowered))
 		return false;
 
-	if (sp_re_search(says_document(), lowered))
+	if (says_document()->search(lowered))
 		return true;
 
-	return sp_re_search(about_format(), lowered) && sp_re_search(names_a_term(), lowered);
+	return about_format()->search(lowered) && names_a_term()->search(lowered);
 }
 
 /**
@@ -180,33 +180,33 @@ static bool has_digit(const char *text)
  * @return The terms, all in lower case.
  */
 
-struct sp_set *standard_scope_identity_terms(const char *standard_id, const char *revision)
+Set *standard_scope_identity_terms(const char *standard_id, const char *revision)
 {
-	struct sp_set *terms = sp_set_new();
+	Set *terms = Set::create();
 	const char *raws[2] = { standard_id, revision };
 	size_t r, i;
 
 	for (r = 0; r < 2; r++) {
 		const char *value = sp_lower(sp_strip(sp_or(raws[r], "")));
-		struct sp_strv *pieces, *parts;
+		Strv *pieces, *parts;
 
 		if (!*value)
 			continue;
 
-		sp_set_add(terms, value);
-		pieces = sp_re_split_p("[-_/\\s]+", 0, value, 0);
-		parts = sp_strv_new();
+		Set::add(terms, value);
+		pieces = Re::split_p("[-_/\\s]+", 0, value, 0);
+		parts = Strv::create();
 
 		for (i = 0; i < pieces->len; i++) {
 			if (!sp_empty(pieces->items[i]))
-				sp_strv_push(parts, pieces->items[i]);
+				parts->push(pieces->items[i]);
 		}
 
 		/* A short part with no digit is an initial: matching it binds on noise. */
 
 		for (i = 0; i < parts->len; i++) {
 			if (sp_cplen(parts->items[i]) > 3 || has_digit(parts->items[i]))
-				sp_set_add(terms, parts->items[i]);
+				Set::add(terms, parts->items[i]);
 		}
 
 		/*
@@ -215,8 +215,8 @@ struct sp_set *standard_scope_identity_terms(const char *standard_id, const char
 		 */
 
 		for (i = 0; i + 1 < parts->len; i++) {
-			sp_set_add(terms, sp_fmt("%s-%s", parts->items[i], parts->items[i + 1]));
-			sp_set_add(terms, sp_fmt("%s %s", parts->items[i], parts->items[i + 1]));
+			Set::add(terms, sp_fmt("%s-%s", parts->items[i], parts->items[i + 1]));
+			Set::add(terms, sp_fmt("%s %s", parts->items[i], parts->items[i + 1]));
 		}
 	}
 
@@ -234,16 +234,16 @@ struct sp_set *standard_scope_identity_terms(const char *standard_id, const char
  * @return true when one of the terms stands on its own in the text.
  */
 
-static bool names_standard(const struct sp_set *terms, const char *text)
+static bool names_standard(const Set *terms, const char *text)
 {
-	struct sp_strv *items = sp_set_items(terms);
+	Strv *items = Set::items(terms);
 	size_t i;
 
 	for (i = 0; i < items->len; i++) {
 		const char *pattern =
-			sp_fmt("(?<![\\w.])%s(?![\\w])", sp_re_escape(items->items[i]));
+			sp_fmt("(?<![\\w.])%s(?![\\w])", Re::escape(items->items[i]));
 
-		if (sp_re_search_p(pattern, 0, text))
+		if (Re::search_p(pattern, 0, text))
 			return true;
 	}
 
@@ -265,7 +265,7 @@ static bool names_standard(const struct sp_set *terms, const char *text)
  * @return true when the turn engages the binding.
  */
 
-bool standard_scope_engages(const struct standard_binding *binding, const char *question,
+bool standard_scope_engages(const StandardBinding *binding, const char *question,
 			    bool engaged_before, const char *context)
 {
 	const char *text;
@@ -295,7 +295,7 @@ bool standard_scope_engages(const struct standard_binding *binding, const char *
 			return true;
 	}
 
-	if (sp_re_search(structure_id(), text))
+	if (structure_id()->search(text))
 		return true;
 
 	/*
@@ -303,7 +303,7 @@ bool standard_scope_engages(const struct standard_binding *binding, const char *
 	 * to be told something or for something to be done.
 	 */
 
-	if (sp_re_search(says_document(), sp_or(question, "")))
+	if (says_document()->search(sp_or(question, "")))
 		return true;
 
 	/* Checked against the original casing: an acronym is recognised by being one. */
@@ -316,7 +316,7 @@ bool standard_scope_engages(const struct standard_binding *binding, const char *
 		return true;
 
 	for (i = 0; i < SP_ARRAY_LEN(subject); i++) {
-		if (sp_re_search_p(sp_fmt("\\b%s\\b", subject[i]), 0, text))
+		if (Re::search_p(sp_fmt("\\b%s\\b", subject[i]), 0, text))
 			return true;
 	}
 

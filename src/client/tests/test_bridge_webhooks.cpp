@@ -30,13 +30,13 @@ static void test_secret_and_signature(void)
 	struct sp_bytes *key = bridge_webhooks_parse_secret(secret_of('k', 32));
 	struct sp_bytes second = { (const uint8_t *)"xxxxxxxxxxxxxxxxxxxxxxxx", 24 };
 	struct sp_bytes body = { (const uint8_t *)"{\"a\":1}", 7 };
-	struct sp_vec *keys = sp_vec_new();
+	Vec *keys = Vec::create();
 
 	SP_EXPECT(key && key->len == 32);
-	sp_vec_push(keys, key);
+	keys->push(key);
 	SP_EXPECT_STR(bridge_webhooks_sign(keys, "msg_1", "1700000000", &body),
 		      "v1,tDnYFrCIK4MQWDoOot4FXQ7/xKQ3Ta7J5hEfw60KmoA=");
-	sp_vec_push(keys, &second);
+	keys->push(&second);
 	SP_EXPECT_STR(bridge_webhooks_sign(keys, "msg_1", "1700000000", &body),
 		      "v1,tDnYFrCIK4MQWDoOot4FXQ7/xKQ3Ta7J5hEfw60KmoA= "
 		      "v1,Ya51lQvXb/4bznHJJJatAsTxhhQO1AyCPgq/ZHvOaok=");
@@ -58,7 +58,7 @@ static void test_secret_and_signature(void)
 
 static void test_url_and_address(void)
 {
-	struct sp_strv *hosts = sp_strv_of(".example.com", NULL);
+	Strv *hosts = Strv::of(".example.com", NULL);
 	struct bridge_webhooks_url *parts;
 
 	SP_EXPECT(bridge_webhooks_host_allowed("Hooks.Example.com.", hosts));
@@ -112,19 +112,19 @@ static void count_run(void *ctx)
 
 static void test_dispatcher(void)
 {
-	struct dispatcher *dispatcher = dispatcher_new(2, 2, "test");
+	Dispatcher *dispatcher = Dispatcher::create(2, 2, "test");
 	int runs = 0;
 
-	SP_EXPECT(dispatcher_schedule(dispatcher, count_run, &runs, 0));
-	SP_EXPECT(dispatcher_idle(dispatcher, 5));
+	SP_EXPECT(dispatcher->schedule(count_run, &runs, 0));
+	SP_EXPECT(dispatcher->idle(5));
 	SP_EXPECT_INT(runs, 1);
-	SP_EXPECT(dispatcher_schedule(dispatcher, count_run, &runs, 60));
-	SP_EXPECT(dispatcher_schedule(dispatcher, count_run, &runs, 60));
-	SP_EXPECT(!dispatcher_schedule(dispatcher, count_run, &runs, 0));
+	SP_EXPECT(dispatcher->schedule(count_run, &runs, 60));
+	SP_EXPECT(dispatcher->schedule(count_run, &runs, 60));
+	SP_EXPECT(!dispatcher->schedule(count_run, &runs, 0));
 	SP_EXPECT_INT(dispatcher->dropped, 1);
-	SP_EXPECT(dispatcher_idle(dispatcher, 5));
-	SP_EXPECT_INT(dispatcher_pending(dispatcher), 2);
-	dispatcher_close(dispatcher, 2);
+	SP_EXPECT(dispatcher->idle(5));
+	SP_EXPECT_INT(dispatcher->pending(), 2);
+	dispatcher->close(2);
 	SP_EXPECT_INT(runs, 1);
 }
 
@@ -134,7 +134,7 @@ static void test_dispatcher(void)
 
 static void test_transport_refusals(void)
 {
-	struct bridge_webhooks_transport *transport = bridge_webhooks_transport_new(NULL);
+	BridgeWebhooksTransport *transport = bridge_webhooks_transport_new(NULL);
 	struct sp_bytes body = { (const uint8_t *)"{}", 2 };
 
 	SP_EXPECT(!bridge_webhooks_transport_post(transport, "https://127.0.0.1:9/x", &body,

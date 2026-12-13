@@ -430,8 +430,8 @@ static bool wall_in_range(int64_t wall)
  *            "day is out of range for month", "hour must be in 0..23", ...
  */
 
-int sp_datetime_make(int year, int month, int day, int hour, int minute, int second, int us,
-		     bool aware, int32_t offset, struct sp_datetime *out)
+int Datetime::make(int year, int month, int day, int hour, int minute, int second, int us,
+		   bool aware, int32_t offset, Datetime *out)
 {
 	int64_t wall;
 
@@ -478,7 +478,7 @@ int sp_datetime_make(int year, int month, int day, int hour, int minute, int sec
  * @return 0, or -1 with a pending error.
  */
 
-static int local_naive(int64_t instant, struct sp_datetime *out)
+static int local_naive(int64_t instant, Datetime *out)
 {
 	time_t t = (time_t)floor_div(instant, US_PER_SEC);
 	struct tm tm;
@@ -504,9 +504,9 @@ static int local_naive(int64_t instant, struct sp_datetime *out)
  * @return The value.
  */
 
-static struct sp_datetime utc_aware(int64_t instant)
+static Datetime utc_aware(int64_t instant)
 {
-	struct sp_datetime dt = { instant, 0, true, "UTC" };
+	Datetime dt = { instant, 0, true, "UTC" };
 
 	return dt;
 }
@@ -518,10 +518,10 @@ static struct sp_datetime utc_aware(int64_t instant)
  * @return The value.
  */
 
-struct sp_datetime sp_datetime_now(bool utc)
+Datetime Datetime::now(bool utc)
 {
 	int64_t instant = floor_div(clock_ns(CLOCK_REALTIME), 1000);
-	struct sp_datetime dt;
+	Datetime dt;
 
 	if (utc)
 		return utc_aware(instant);
@@ -541,9 +541,9 @@ struct sp_datetime sp_datetime_now(bool utc)
  * @return The value.
  */
 
-struct sp_datetime sp_datetime_utcnow(void)
+Datetime Datetime::utcnow()
 {
-	struct sp_datetime dt = { floor_div(clock_ns(CLOCK_REALTIME), 1000), 0, false, NULL };
+	Datetime dt = { floor_div(clock_ns(CLOCK_REALTIME), 1000), 0, false, NULL };
 
 	return dt;
 }
@@ -561,7 +561,7 @@ struct sp_datetime sp_datetime_utcnow(void)
  * @exception OverflowError "timestamp out of range for platform time_t".
  */
 
-int sp_datetime_fromtimestamp(double when, bool utc, struct sp_datetime *out)
+int Datetime::fromtimestamp(double when, bool utc, Datetime *out)
 {
 	double intpart, frac;
 	int64_t instant;
@@ -609,12 +609,12 @@ int sp_datetime_fromtimestamp(double when, bool utc, struct sp_datetime *out)
  * @return Whole seconds since the epoch.
  */
 
-static int64_t naive_local_seconds(const struct sp_datetime *dt)
+static int64_t naive_local_seconds(const Datetime *dt)
 {
 	struct tm tm;
 	int us;
 
-	sp_datetime_fields(dt, &tm, &us);
+	dt->fields(&tm, &us);
 	tm.tm_isdst = -1;
 
 	return (int64_t)mktime(&tm);
@@ -625,16 +625,15 @@ static int64_t naive_local_seconds(const struct sp_datetime *dt)
  *
  * A naive value is taken as local time.
  *
- * @param dt  Value.
  * @return The timestamp.
  */
 
-double sp_datetime_timestamp(const struct sp_datetime *dt)
+double Datetime::timestamp() const
 {
-	if (dt->aware)
-		return (double)dt->us / 1e6;
+	if (this->aware)
+		return (double)this->us / 1e6;
 
-	return (double)naive_local_seconds(dt) + (double)(dt->us - floor_div(dt->us, US_PER_SEC) *
+	return (double)naive_local_seconds(this) + (double)(this->us - floor_div(this->us, US_PER_SEC) *
 							  US_PER_SEC) / 1e6;
 }
 
@@ -643,21 +642,20 @@ double sp_datetime_timestamp(const struct sp_datetime *dt)
  *
  * A naive value is taken as local time first. The result is aware.
  *
- * @param dt   Value.
  * @param utc  Convert to UTC; false converts to the local zone and its offset.
  * @return The converted value.
  */
 
-struct sp_datetime sp_datetime_astimezone(const struct sp_datetime *dt, bool utc)
+Datetime Datetime::astimezone(bool utc) const
 {
-	int64_t instant = dt->us;
-	struct sp_datetime out;
+	int64_t instant = this->us;
+	Datetime out;
 	struct tm tm;
 	time_t t;
 
-	if (!dt->aware)
-		instant = naive_local_seconds(dt) * US_PER_SEC +
-			  (dt->us - floor_div(dt->us, US_PER_SEC) * US_PER_SEC);
+	if (!this->aware)
+		instant = naive_local_seconds(this) * US_PER_SEC +
+			  (this->us - floor_div(this->us, US_PER_SEC) * US_PER_SEC);
 
 	if (utc)
 		return utc_aware(instant);
@@ -682,7 +680,7 @@ struct sp_datetime sp_datetime_astimezone(const struct sp_datetime *dt, bool utc
  * @return Its name, or "UTC" followed by the signed offset.
  */
 
-static const char *zone_name(const struct sp_datetime *dt)
+static const char *zone_name(const Datetime *dt)
 {
 	int32_t off = dt->offset < 0 ? -dt->offset : dt->offset;
 	char sign = dt->offset < 0 ? '-' : '+';
@@ -702,15 +700,14 @@ static const char *zone_name(const struct sp_datetime *dt)
 /**
  * @brief Fields of a date-time on its own clock.
  *
- * @param dt  Value.
  * @param tm  Receives year to second, tm_wday, tm_yday, tm_gmtoff and tm_zone;
  *            tm_isdst is -1.
  * @param us  Receives the microseconds; may be NULL.
  */
 
-void sp_datetime_fields(const struct sp_datetime *dt, struct tm *tm, int *us)
+void Datetime::fields(struct tm *tm, int *us) const
 {
-	int64_t wall = dt->aware ? dt->us + (int64_t)dt->offset * US_PER_SEC : dt->us;
+	int64_t wall = this->aware ? this->us + (int64_t)this->offset * US_PER_SEC : this->us;
 	int64_t days = floor_div(wall, US_PER_DAY), rest = wall - days * US_PER_DAY, y;
 	int m, d;
 
@@ -725,8 +722,8 @@ void sp_datetime_fields(const struct sp_datetime *dt, struct tm *tm, int *us)
 	tm->tm_wday = (int)(((days % 7) + 11) % 7);
 	tm->tm_yday = (int)(days - days_from_civil(y, 1, 1));
 	tm->tm_isdst = -1;
-	tm->tm_gmtoff = dt->aware ? dt->offset : 0;
-	tm->tm_zone = dt->aware ? zone_name(dt) : "";
+	tm->tm_gmtoff = this->aware ? this->offset : 0;
+	tm->tm_zone = this->aware ? zone_name(this) : "";
 
 	if (us)
 		*us = (int)(rest % US_PER_SEC);
@@ -740,14 +737,14 @@ void sp_datetime_fields(const struct sp_datetime *dt, struct tm *tm, int *us)
  * @param sep     Separator between the fields, "" or ":".
  */
 
-static void add_offset(struct sp_buf *buf, int32_t offset, const char *sep)
+static void add_offset(Buf *buf, int32_t offset, const char *sep)
 {
 	int32_t off = offset < 0 ? -offset : offset;
 
-	sp_buf_addf(buf, "%c%02d%s%02d", offset < 0 ? '-' : '+', off / 3600, sep, off / 60 % 60);
+	buf->addf("%c%02d%s%02d", offset < 0 ? '-' : '+', off / 3600, sep, off / 60 % 60);
 
 	if (off % 60)
-		sp_buf_addf(buf, "%s%02d", sep, off % 60);
+		buf->addf("%s%02d", sep, off % 60);
 }
 
 /**
@@ -756,7 +753,6 @@ static void add_offset(struct sp_buf *buf, int32_t offset, const char *sep)
  * The microseconds are left out when they are 0 under timespec "auto", and
  * the offset is written for an aware value only.
  *
- * @param dt        Value.
  * @param sep       Character between date and time, usually 'T'.
  * @param timespec  "auto", "hours", "minutes", "seconds", "milliseconds" or
  *                  "microseconds"; NULL is "auto".
@@ -764,49 +760,48 @@ static void add_offset(struct sp_buf *buf, int32_t offset, const char *sep)
  * @exception ValueError "Unknown timespec value".
  */
 
-char *sp_datetime_isoformat(const struct sp_datetime *dt, char sep, const char *timespec)
+char *Datetime::isoformat(char sep, const char *timespec) const
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	struct tm tm;
 	int us;
 
-	sp_datetime_fields(dt, &tm, &us);
+	this->fields(&tm, &us);
 
 	if (!timespec || sp_streq(timespec, "auto"))
 		timespec = us ? "microseconds" : "seconds";
 
-	sp_buf_addf(buf, "%04d-%02d-%02d%c%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, sep,
+	buf->addf("%04d-%02d-%02d%c%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, sep,
 		    tm.tm_hour);
 
 	if (sp_streq(timespec, "minutes"))
-		sp_buf_addf(buf, ":%02d", tm.tm_min);
+		buf->addf(":%02d", tm.tm_min);
 	else if (sp_streq(timespec, "seconds"))
-		sp_buf_addf(buf, ":%02d:%02d", tm.tm_min, tm.tm_sec);
+		buf->addf(":%02d:%02d", tm.tm_min, tm.tm_sec);
 	else if (sp_streq(timespec, "milliseconds"))
-		sp_buf_addf(buf, ":%02d:%02d.%03d", tm.tm_min, tm.tm_sec, us / 1000);
+		buf->addf(":%02d:%02d.%03d", tm.tm_min, tm.tm_sec, us / 1000);
 	else if (sp_streq(timespec, "microseconds"))
-		sp_buf_addf(buf, ":%02d:%02d.%06d", tm.tm_min, tm.tm_sec, us);
+		buf->addf(":%02d:%02d.%06d", tm.tm_min, tm.tm_sec, us);
 	else if (!sp_streq(timespec, "hours"))
 		return static_cast<char*>(sp_raise(&ValueError, "Unknown timespec value"));
 
-	if (dt->aware)
-		add_offset(buf, dt->offset, ":");
+	if (this->aware)
+		add_offset(buf, this->offset, ":");
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
  * @brief ISO 8601 text of the date part: "2024-05-01".
  *
- * @param dt  Value.
  * @return The text.
  */
 
-char *sp_datetime_date_isoformat(const struct sp_datetime *dt)
+char *Datetime::date_isoformat() const
 {
 	struct tm tm;
 
-	sp_datetime_fields(dt, &tm, NULL);
+	this->fields(&tm, NULL);
 
 	return sp_fmt("%04d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
 }
@@ -819,27 +814,27 @@ char *sp_datetime_date_isoformat(const struct sp_datetime *dt)
 
 char *sp_date_today_isoformat(void)
 {
-	struct sp_datetime dt = sp_datetime_now(false);
+	Datetime dt = Datetime::now(false);
 
-	return sp_datetime_date_isoformat(&dt);
+	return dt.date_isoformat();
 }
 
 /**
  * @brief The current date-time in ISO 8601, in one call.
  *
- * sp_datetime_now_iso(true, "seconds") gives "2024-05-01T12:30:00+00:00".
+ * Datetime::now_iso(true, "seconds") gives "2024-05-01T12:30:00+00:00".
  *
  * @param utc       Aware UTC value; false is the naive local time.
- * @param timespec  As sp_datetime_isoformat(); NULL is "auto".
+ * @param timespec  As Datetime::isoformat(); NULL is "auto".
  * @return The text; NULL with a pending error.
  * @exception ValueError "Unknown timespec value".
  */
 
-char *sp_datetime_now_iso(bool utc, const char *timespec)
+char *Datetime::now_iso(bool utc, const char *timespec)
 {
-	struct sp_datetime dt = sp_datetime_now(utc);
+	Datetime dt = Datetime::now(utc);
 
-	return sp_datetime_isoformat(&dt, 'T', timespec);
+	return dt.isoformat('T', timespec);
 }
 
 /**
@@ -1070,10 +1065,10 @@ static bool iso_time(const char *s, size_t n, int comp[4], bool *aware, int32_t 
  * @return 0, or -1 with a pending error.
  * @exception ValueError "Invalid isoformat string: '...'" for a malformed
  *            text; a field out of range gets the message of
- *            sp_datetime_make(), such as "month must be in 1..12".
+ *            Datetime::make(), such as "month must be in 1..12".
  */
 
-int sp_datetime_fromisoformat(const char *text, struct sp_datetime *out)
+int Datetime::fromisoformat(const char *text, Datetime *out)
 {
 	const char *s = text ? text : "";
 	size_t n = strlen(s), sep;
@@ -1103,7 +1098,7 @@ int sp_datetime_fromisoformat(const char *text, struct sp_datetime *out)
 	if (sep + 1 == n)
 		goto invalid;
 
-	return sp_datetime_make(ymd[0], ymd[1], ymd[2], comp[0], comp[1], comp[2], comp[3], aware,
+	return Datetime::make(ymd[0], ymd[1], ymd[2], comp[0], comp[1], comp[2], comp[3], aware,
 				offset, out);
 
 invalid:
@@ -1117,48 +1112,47 @@ invalid:
  * naive value), %:z the offset "+HH:MM" and %Z the zone name ("UTC" for
  * offset 0, "UTC+01:00" for an unnamed offset, "" for a naive value).
  *
- * @param dt   Value.
  * @param fmt  Format.
  * @return The text.
  */
 
-char *sp_datetime_strftime(const struct sp_datetime *dt, const char *fmt)
+char *Datetime::strftime(const char *fmt) const
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *p;
 	struct tm tm;
 	int us;
 
-	sp_datetime_fields(dt, &tm, &us);
+	this->fields(&tm, &us);
 
 	for (p = fmt ? fmt : ""; *p; p++) {
 		if (*p != '%' || !p[1]) {
-			sp_buf_addc(buf, *p);
+			buf->addc(*p);
 			continue;
 		}
 
 		p++;
 
 		if (*p == 'f') {
-			sp_buf_addf(buf, "%06d", us);
+			buf->addf("%06d", us);
 		} else if (*p == 'z') {
-			if (dt->aware)
-				add_offset(buf, dt->offset, "");
+			if (this->aware)
+				add_offset(buf, this->offset, "");
 		} else if (*p == ':' && p[1] == 'z') {
 			p++;
 
-			if (dt->aware)
-				add_offset(buf, dt->offset, ":");
+			if (this->aware)
+				add_offset(buf, this->offset, ":");
 		} else if (*p == 'Z') {
-			if (dt->aware)
-				sp_buf_add(buf, sp_replace(zone_name(dt), "%", "%%"));
+			if (this->aware)
+				buf->add(sp_replace(zone_name(this), "%", "%%"));
 		} else {
-			sp_buf_addc(buf, '%');
-			sp_buf_addc(buf, *p);
+			buf->addc('%');
+			buf->addc(*p);
 		}
 	}
 
-	return sp_time_strftime_tm(sp_buf_str(buf), &tm);
+	return sp_time_strftime_tm(buf->str(), &tm);
 }
 
 static const char *const day_names[] = {
@@ -1707,14 +1701,14 @@ int sp_time_strptime(const char *text, const char *fmt, struct tm *out, int *us)
  * @exception ValueError as sp_time_strptime().
  */
 
-int sp_datetime_strptime(const char *text, const char *fmt, struct sp_datetime *out)
+int Datetime::strptime(const char *text, const char *fmt, Datetime *out)
 {
 	struct ptime pt;
 
 	if (ptime_parse(text, fmt, &pt) < 0)
 		return -1;
 
-	if (sp_datetime_make(pt.year, pt.month, pt.day, pt.hour, pt.minute,
+	if (Datetime::make(pt.year, pt.month, pt.day, pt.hour, pt.minute,
 			     pt.second > 59 ? 59 : pt.second, pt.us, pt.has_gmtoff,
 			     (int32_t)pt.gmtoff, out) < 0)
 		return -1;
@@ -1728,14 +1722,13 @@ int sp_datetime_strptime(const char *text, const char *fmt, struct sp_datetime *
 /**
  * @brief Adds a duration to a date-time.
  *
- * @param dt       Value.
  * @param seconds  Duration, negative to go back; rounded to the microsecond.
  * @param out      Receives the result, with the offset of dt.
  * @return 0, or -1 with a pending error.
  * @exception OverflowError "date value out of range".
  */
 
-int sp_datetime_add(const struct sp_datetime *dt, double seconds, struct sp_datetime *out)
+int Datetime::add(double seconds, Datetime *out) const
 {
 	double delta = nearbyint(seconds * 1e6);
 	int64_t wall;
@@ -1743,7 +1736,7 @@ int sp_datetime_add(const struct sp_datetime *dt, double seconds, struct sp_date
 	if (isnan(delta) || fabs(delta) > 1e18)
 		return SP_RAISE_INT(&OverflowError, "date value out of range");
 
-	*out = *dt;
+	*out = *this;
 	out->us += (int64_t)delta;
 	wall = out->aware ? out->us + (int64_t)out->offset * US_PER_SEC : out->us;
 
@@ -1756,39 +1749,37 @@ int sp_datetime_add(const struct sp_datetime *dt, double seconds, struct sp_date
 /**
  * @brief Duration from b to a, in seconds: a - b.
  *
- * @param a  Later value.
  * @param b  Earlier value.
  * @return The difference; 0 with a pending error (test sp_err()).
  * @exception TypeError "can't subtract offset-naive and offset-aware datetimes".
  */
 
-double sp_datetime_diff(const struct sp_datetime *a, const struct sp_datetime *b)
+double Datetime::diff(const Datetime *b) const
 {
-	if (a->aware != b->aware) {
+	if (this->aware != b->aware) {
 		sp_raise(&TypeError, "can't subtract offset-naive and offset-aware datetimes");
 
 		return 0;
 	}
 
-	return (double)(a->us - b->us) / 1e6;
+	return (double)(this->us - b->us) / 1e6;
 }
 
 /**
  * @brief Orders two date-times by the instant they denote.
  *
- * @param a  First value.
  * @param b  Second value.
  * @return Negative, zero or positive; 0 with a pending error (test sp_err()).
  * @exception TypeError "can't compare offset-naive and offset-aware datetimes".
  */
 
-int sp_datetime_cmp(const struct sp_datetime *a, const struct sp_datetime *b)
+int Datetime::cmp(const Datetime *b) const
 {
-	if (a->aware != b->aware) {
+	if (this->aware != b->aware) {
 		sp_raise(&TypeError, "can't compare offset-naive and offset-aware datetimes");
 
 		return 0;
 	}
 
-	return (a->us > b->us) - (a->us < b->us);
+	return (this->us > b->us) - (this->us < b->us);
 }

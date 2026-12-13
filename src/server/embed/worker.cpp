@@ -18,7 +18,7 @@
 
 #define ENDPOINT_TIMEOUT 600.0
 
-static struct sp_map *loaded; /* struct worker_encoder * by "model\ndevice" */
+static Map *loaded; /* struct worker_encoder * by "model\ndevice" */
 
 /**
  * @brief Reads a variable from an injected environment or from the process's.
@@ -28,9 +28,9 @@ static struct sp_map *loaded; /* struct worker_encoder * by "model\ndevice" */
  * @return The value; NULL when unset.
  */
 
-static const char *env_lookup(const struct sp_map *env, const char *name)
+static const char *env_lookup(const Map *env, const char *name)
 {
-	return static_cast<const char*>(env ? sp_map_get(env, name) : sp_env_get(name, NULL));
+	return static_cast<const char*>(env ? env->get(name) : sp_env_get(name, NULL));
 }
 
 /**
@@ -45,7 +45,7 @@ static const char *env_lookup(const struct sp_map *env, const char *name)
  *         alone or SPEAR_GPU_UUID is empty.
  */
 
-const char *worker_pin_gpu(struct sp_map *env)
+const char *worker_pin_gpu(Map *env)
 {
 	const char *uuid;
 
@@ -57,7 +57,7 @@ const char *worker_pin_gpu(struct sp_map *env)
 		return NULL;
 
 	if (env)
-		sp_map_set(env, "CUDA_VISIBLE_DEVICES", (void *)uuid);
+		env->set("CUDA_VISIBLE_DEVICES", (void *)uuid);
 	else if (sp_env_set("CUDA_VISIBLE_DEVICES", uuid) < 0)
 		sp_err_clear();
 
@@ -98,7 +98,7 @@ static bool host_has_card(void)
  * @return SPEAR_EMBED_DEVICE stripped when not empty, else "cuda" or "cpu".
  */
 
-const char *worker_select_device(const struct sp_map *env, const sp_val *cuda_available)
+const char *worker_select_device(const Map *env, const sp_val *cuda_available)
 {
 	const char *forced = sp_strip(sp_or(env_lookup(env, "SPEAR_EMBED_DEVICE"), ""));
 	bool cuda;
@@ -118,7 +118,7 @@ const char *worker_select_device(const struct sp_map *env, const sp_val *cuda_av
  * @return SPEAR_EMBED_URL stripped; NULL when it is unset or empty.
  */
 
-const char *worker_endpoint_url(const struct sp_map *env)
+const char *worker_endpoint_url(const Map *env)
 {
 	const char *url = sp_strip(sp_or(env_lookup(env, WORKER_URL_ENV), ""));
 
@@ -153,7 +153,7 @@ static char *endpoint_route(const char *base, const char *route, bool root)
 
 static int64_t endpoint_window(const char *url)
 {
-	struct sp_http_resp *resp = sp_http_get(endpoint_route(url, "props", true), NULL, 30.0);
+	HttpResp *resp = sp_http_get(endpoint_route(url, "props", true), NULL, 30.0);
 	sp_val *props;
 	int64_t n;
 
@@ -163,7 +163,7 @@ static int64_t endpoint_window(const char *url)
 		return 0;
 	}
 
-	props = sp_http_resp_json(resp);
+	props = resp->json();
 	sp_err_clear();
 	n = spv_as_int(spv_get(spv_get(props, "default_generation_settings"), "n_ctx"), 0);
 
@@ -188,9 +188,9 @@ struct worker_encoder *worker_load(const char *model_name, const char *device,
 				   bool trust_remote_code)
 {
 	char *key = sp_cat(model_name, "\n", device, NULL);
-	struct worker_encoder *enc = static_cast<struct worker_encoder*>(loaded ? sp_map_get(loaded, key) : NULL);
+	struct worker_encoder *enc = static_cast<struct worker_encoder*>(loaded ? loaded->get(key) : NULL);
 	const char *url;
-	struct sp_http_resp *resp;
+	HttpResp *resp;
 	sp_val *list, *entry;
 	bool served = false;
 
@@ -220,7 +220,7 @@ struct worker_encoder *worker_load(const char *model_name, const char *device,
 		return static_cast<struct worker_encoder*>(sp_raise(&EncodingError, "could not load %s on %s: the endpoint answered %d",
 				sp_repr(model_name), device, resp->status));
 
-	list = sp_http_resp_json(resp);
+	list = resp->json();
 	sp_err_clear();
 	SPV_LIST_FOREACH(spv_get(list, "data"), entry)
 		if (sp_streq(spv_as_str(spv_get(entry, "id")), model_name))
@@ -237,9 +237,9 @@ struct worker_encoder *worker_load(const char *model_name, const char *device,
 	enc->trust_remote_code = trust_remote_code;
 	enc->max_seq_length = endpoint_window(url);
 	if (!loaded)
-		loaded = sp_map_new();
+		loaded = Map::create();
 
-	sp_map_set(loaded, key, enc);
+	loaded->set(key, enc);
 
 	return enc;
 }
@@ -281,7 +281,7 @@ sp_val *worker_apply_sequence_cap(struct worker_encoder *encoder, const sp_val *
 
 static const char *truncate_tokens(const struct worker_encoder *enc, const char *text)
 {
-	struct sp_http_resp *resp;
+	HttpResp *resp;
 	sp_val *tokens, *body;
 	int64_t max_seq = enc->max_seq_length;
 
@@ -296,7 +296,7 @@ static const char *truncate_tokens(const struct worker_encoder *enc, const char 
 		return text;
 	}
 
-	tokens = spv_get(sp_http_resp_json(resp), "tokens");
+	tokens = spv_get(resp->json(), "tokens");
 	sp_err_clear();
 	if (!spv_is_list(tokens) || (int64_t)spv_len(tokens) <= max_seq)
 		return text;
@@ -310,7 +310,7 @@ static const char *truncate_tokens(const struct worker_encoder *enc, const char 
 		return text;
 	}
 
-	body = sp_http_resp_json(resp);
+	body = resp->json();
 	sp_err_clear();
 
 	return spv_is_str(spv_get(body, "content")) ? spv_get(body, "content")->u.s : text;
@@ -328,7 +328,7 @@ static const char *truncate_tokens(const struct worker_encoder *enc, const char 
 
 static int embed_batch(const struct worker_encoder *enc, sp_val *input, float **out, size_t *dim)
 {
-	struct sp_http_resp *resp;
+	HttpResp *resp;
 	sp_val *items, *item, *vec;
 	size_t n = spv_len(input), j, k;
 
@@ -343,7 +343,7 @@ static int embed_batch(const struct worker_encoder *enc, sp_val *input, float **
 		return SP_RAISE_INT(&RuntimeError, "the endpoint answered %d: %s", resp->status,
 				    sp_cpslice(resp->body, 0, 200));
 
-	items = spv_get(sp_http_resp_json(resp), "data");
+	items = spv_get(resp->json(), "data");
 	sp_err_clear();
 	if (spv_len(items) != n)
 		return SP_RAISE_INT(&RuntimeError, "the endpoint returned %zu vectors for %zu texts",
@@ -473,14 +473,14 @@ static void put(FILE *out, struct sp_bytes data)
 
 int worker_run(FILE *in, FILE *out, FILE *err, const char *device)
 {
-	struct sp_buf *raw = sp_buf_new();
+	Buf *raw = Buf::create();
 	char chunk[65536];
 	size_t got, count, dim, i;
 	sp_val *request;
 	float *vectors;
 
 	while ((got = fread(chunk, 1, sizeof(chunk), in)) > 0)
-		sp_buf_addn(raw, chunk, got);
+		raw->addn(chunk, got);
 
 	request = protocol_decode_request((const uint8_t *)raw->data, raw->len);
 	if (!request) {

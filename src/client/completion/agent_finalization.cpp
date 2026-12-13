@@ -35,10 +35,10 @@
  * @return The note.
  */
 
-char *agent_finalization_no_conclusion_note(const struct sp_strv *tool_log)
+char *agent_finalization_no_conclusion_note(const Strv *tool_log)
 {
 	size_t n = tool_log ? tool_log->len : 0;
-	struct sp_strv *tail = sp_strv_slice(tool_log ? tool_log : sp_strv_new(), -3, SP_END);
+	Strv *tail = Strv::slice(tool_log ? tool_log : Strv::create(), -3, SP_END);
 
 	return sp_cat("I stopped after ", sp_int_str((int64_t)n), " tool call(s) without "
 		      "reaching a conclusion. What was observed:\n\n",
@@ -52,9 +52,9 @@ char *agent_finalization_no_conclusion_note(const struct sp_strv *tool_log)
  * @return The window.
  */
 
-struct finalization *finalization_new(void)
+Finalization *Finalization::create()
 {
-	struct finalization *self = SP_NEW(struct finalization);
+	Finalization *self = SP_NEW(Finalization);
 
 	self->state = AGENT_FINALIZATION_INVESTIGATING;
 	self->reason = "";
@@ -70,7 +70,7 @@ struct finalization *finalization_new(void)
  * @return The note.
  */
 
-char *agent_finalization_finalization_failed_note(const struct agent_context *context)
+char *agent_finalization_finalization_failed_note(const AgentContext *context)
 {
 	const char *subject = spv_truthy(context->standard_binding) ? "NORMATIVE ANSWER" : "ANSWER";
 
@@ -88,7 +88,7 @@ char *agent_finalization_finalization_failed_note(const struct agent_context *co
  * @param metadata  The event's metadata, a dict.
  */
 
-static void notice(struct agent_context *context, const char *kind, const sp_val *metadata)
+static void notice(AgentContext *context, const char *kind, const sp_val *metadata)
 {
 	if (context->observer && context->observer->notice)
 		context->observer->notice(context->observer->self, kind, metadata);
@@ -104,16 +104,16 @@ static void notice(struct agent_context *context, const char *kind, const sp_val
  * @return 0, or -1 with a pending error when the message is not valid.
  */
 
-static int append_message(struct agent_context *context, const char *role,
+static int append_message(AgentContext *context, const char *role,
 			  const char *authored_by, void *block)
 {
-	struct conversation_message *message = conversation_message_of(role, authored_by, block,
+	ConversationMessage *message = ConversationMessage::of(role, authored_by, block,
 								       NULL);
 
 	if (!message)
 		return -1;
 
-	sp_vec_push(context->conversation, message);
+	context->conversation->push(message);
 
 	return 0;
 }
@@ -136,15 +136,15 @@ static int append_message(struct agent_context *context, const char *role,
  *         left pending. Test sp_err() for a failure of the policy or the trace.
  */
 
-bool finalization_mixin_inject_evidence_call(struct agent_runtime *self,
-					     struct agent_context *context,
-					     struct standard_answer_policy *policy,
-					     const struct injection *injected, sp_val *cache,
-					     const struct sp_strv *tool_log)
+bool Finalization::mixin_inject_evidence_call(AgentRuntime *self,
+					      AgentContext *context,
+					      StandardAnswerPolicy *policy,
+					      const Injection *injected, sp_val *cache,
+					      const Strv *tool_log)
 {
 	char *call_id = sp_fmt("policy-%s-%zu", sp_lower(injected->origin),
 			       tool_log ? tool_log->len : 0);
-	struct tool_result_envelope *envelope;
+	ToolResultEnvelope *envelope;
 	struct trace_fields fields = { 0 };
 
 	envelope = context->tool_executor(context->tool_executor_ctx, context, call_id,
@@ -162,27 +162,27 @@ bool finalization_mixin_inject_evidence_call(struct agent_runtime *self,
 		return false;
 	}
 
-	standard_answer_policy_observe_tool_result(policy, injected->tool, envelope->model_content,
+	policy->observe_tool_result(injected->tool, envelope->model_content,
 						   injected->origin, envelope->text);
 	SP_PROPAGATE(false);
 
 	if (append_message(context, "assistant", NULL,
-			   tool_use_block_new(call_id, injected->tool,
+			   ToolUseBlock::create(call_id, injected->tool,
 					      spv_copy(injected->arguments))) < 0)
 		return false;
 
 	if (append_message(context, "user", NULL,
-			   tool_result_block_new(call_id, envelope->model_content,
+			   ToolResultBlock::create(call_id, envelope->model_content,
 						 !envelope->success)) < 0)
 		return false;
 
-	fields.session_id = agent_context_session_id(context);
+	fields.session_id = context->session_id();
 	fields.status = EVENT_STATUS_OK;
 	fields.metadata = spv_dict_of("component", spv_str("standard_answer_policy"), "origin",
 				      spv_str(injected->origin), "tool_name",
 				      spv_str(injected->tool), NULL);
-	trace_emitter_emit(context->trace, EVENT_TYPE_TOOL_CALL_FINISHED,
-			   agent_context_task_id(context), &fields);
+	context->trace->emit(EVENT_TYPE_TOOL_CALL_FINISHED,
+			   context->task_id(), &fields);
 
 	/*
 	 * The model is not told this happened: that is the design. The user
@@ -208,8 +208,8 @@ bool finalization_mixin_inject_evidence_call(struct agent_runtime *self,
  * @param metadata    The event's metadata, a dict.
  */
 
-void finalization_mixin_normative_event(struct agent_runtime *self, struct agent_context *context,
-					enum event_type event_type, const sp_val *metadata)
+void Finalization::mixin_normative_event(AgentRuntime *self, AgentContext *context,
+					 enum event_type event_type, const sp_val *metadata)
 {
 	struct trace_fields fields = { 0 };
 
@@ -218,7 +218,7 @@ void finalization_mixin_normative_event(struct agent_runtime *self, struct agent
 
 	fields.status = EVENT_STATUS_DETECTED;
 	fields.metadata = metadata ? spv_copy(metadata) : spv_dict();
-	trace_emitter_emit(context->trace, event_type, agent_context_task_id(context), &fields);
+	context->trace->emit(event_type, context->task_id(), &fields);
 }
 
 /**
@@ -233,10 +233,10 @@ void finalization_mixin_normative_event(struct agent_runtime *self, struct agent
  * @param announce  Whether the model is told that no further tool is available.
  */
 
-void finalization_mixin_enter_finalizing(struct agent_runtime *self, struct agent_context *context,
-					 const char *reason, bool announce)
+void Finalization::mixin_enter_finalizing(AgentRuntime *self, AgentContext *context,
+					  const char *reason, bool announce)
 {
-	struct finalization *window = context->finalization;
+	Finalization *window = context->finalization;
 
 	if (sp_streq(window->state, AGENT_FINALIZATION_FINALIZING))
 		return;
@@ -246,10 +246,10 @@ void finalization_mixin_enter_finalizing(struct agent_runtime *self, struct agen
 
 	if (announce &&
 	    append_message(context, "user", "harness",
-			   text_block_new(AGENT_FINALIZATION_FINALIZATION_DEMAND)) < 0)
+			   TextBlock::create(AGENT_FINALIZATION_FINALIZATION_DEMAND)) < 0)
 		return;
 
-	finalization_mixin_normative_event(self, context, EVENT_TYPE_NORMATIVE_FINALIZATION_STARTED,
+	Finalization::mixin_normative_event(self, context, EVENT_TYPE_NORMATIVE_FINALIZATION_STARTED,
 					   spv_dict_of("reason", spv_str(reason), NULL));
 }
 
@@ -267,15 +267,15 @@ void finalization_mixin_enter_finalizing(struct agent_runtime *self, struct agen
  *         when the model call failed.
  */
 
-static struct model_turn *retry_finalization(struct agent_runtime *self,
-					     struct agent_context *context,
-					     struct model_turn *turn)
+static ModelTurn *retry_finalization(AgentRuntime *self,
+					     AgentContext *context,
+					     ModelTurn *turn)
 {
-	struct finalization *window = context->finalization;
+	Finalization *window = context->finalization;
 	struct model_turn_mixin_complete_model_turn_opts opts = { 0 };
 	struct runtime_observer_activity *activity;
 	struct trace_fields fields = { 0 };
-	struct model_turn *retried;
+	ModelTurn *retried;
 
 	if (window->retries >= AGENT_FINALIZATION_FINALIZATION_RETRY_LIMIT)
 		return NULL;
@@ -283,23 +283,23 @@ static struct model_turn *retry_finalization(struct agent_runtime *self,
 	window->retries++;
 
 	if (!sp_empty(sp_strip(turn->text)) &&
-	    append_message(context, "assistant", NULL, text_block_new(turn->text)) < 0)
+	    append_message(context, "assistant", NULL, TextBlock::create(turn->text)) < 0)
 		return NULL;
 
 	if (append_message(context, "user", "harness",
-			   text_block_new(AGENT_FINALIZATION_FINALIZATION_RETRY)) < 0)
+			   TextBlock::create(AGENT_FINALIZATION_FINALIZATION_RETRY)) < 0)
 		return NULL;
 
 	fields.status = EVENT_STATUS_DETECTED;
 	fields.metadata = spv_dict_of("reason", spv_str("tool_call_while_finalizing"), "retry",
 				      spv_int(window->retries), NULL);
-	trace_emitter_emit(context->trace, EVENT_TYPE_RETRY, agent_context_task_id(context),
+	context->trace->emit(EVENT_TYPE_RETRY, context->task_id(),
 			   &fields);
-	finalization_mixin_normative_event(
+	Finalization::mixin_normative_event(
 		self, context, EVENT_TYPE_NORMATIVE_FINALIZATION_RETRY,
 		spv_dict_of("retry", spv_int(window->retries), "structured_calls",
 			    spv_int((int64_t)(turn->tool_calls ? turn->tool_calls->len : 0)),
-			    "written_call", spv_bool(model_backend_textual_tool_call(turn->text)),
+			    "written_call", spv_bool(ModelBackend::textual_tool_call(turn->text)),
 			    NULL));
 
 	activity = context->observer->model_activity(context->observer->self,
@@ -329,12 +329,12 @@ static struct model_turn *retry_finalization(struct agent_runtime *self,
  *         Test sp_err() to tell a failed model call from that.
  */
 
-struct model_turn *finalization_mixin_finalized(struct agent_runtime *self,
-						struct agent_context *context,
-						struct model_turn *turn)
+ModelTurn *Finalization::mixin_finalized(AgentRuntime *self,
+						 AgentContext *context,
+						 ModelTurn *turn)
 {
 	while (turn && ((turn->tool_calls && turn->tool_calls->len) ||
-			model_backend_textual_tool_call(turn->text))) {
+			ModelBackend::textual_tool_call(turn->text))) {
 		turn = retry_finalization(self, context, turn);
 
 		if (!turn && sp_err())
@@ -364,19 +364,19 @@ struct model_turn *finalization_mixin_finalized(struct agent_runtime *self,
  *         ran out of tokens. NULL only with a pending interrupt.
  */
 
-const char *finalization_mixin_repair_ask(struct agent_runtime *self,
-					  struct agent_context *context, const char *text)
+const char *Finalization::mixin_repair_ask(AgentRuntime *self,
+					   AgentContext *context, const char *text)
 {
 	struct model_turn_mixin_complete_model_turn_opts opts = { 0 };
-	struct conversation_message *message;
-	struct sp_vec *conversation;
-	struct model_turn *turn;
+	ConversationMessage *message;
+	Vec *conversation;
+	ModelTurn *turn;
 
-	message = conversation_message_of("user", NULL, text_block_new(text), NULL);
+	message = ConversationMessage::of("user", NULL, TextBlock::create(text), NULL);
 
 	if (message) {
-		conversation = sp_vec_new();
-		sp_vec_push(conversation, message);
+		conversation = Vec::create();
+		conversation->push(message);
 		opts.conversation = conversation;
 		opts.grace = true;
 		opts.purpose = "normative_repair";
@@ -405,7 +405,7 @@ const char *finalization_mixin_repair_ask(struct agent_runtime *self,
 	 */
 
 	if ((turn->tool_calls && turn->tool_calls->len) ||
-	    model_backend_textual_tool_call(turn->text) ||
+	    ModelBackend::textual_tool_call(turn->text) ||
 	    turn->stop_reason == STOP_REASON_MAX_TOKENS)
 		return "";
 
@@ -484,32 +484,32 @@ static void copy_keys(sp_val *into, const sp_val *from, const char *const *keys)
  * @return The answer with the lifecycle's notes; NULL with a pending error.
  */
 
-static const char *review_phase(struct agent_context *context, struct work_phase_ledger *phase,
+static const char *review_phase(AgentContext *context, WorkPhaseLedger *phase,
 				const char *response)
 {
 	static const char *const phase_keys[] = { "phase", "first_write_phase", "writes",
 						  "write_refusals", "syntheses_forced", NULL };
 	struct trace_fields fields = { 0 };
-	const struct gap_item *item;
-	struct sp_vec *unresolved;
-	struct sp_buf *lines;
+	const GapItem *item;
+	Vec *unresolved;
+	Buf *lines;
 	const char *matrix;
 	sp_val *metadata;
 	size_t i;
 
-	work_phase_ledger_begin_review(phase);
-	unresolved = work_phase_ledger_unresolved_items(phase);
+	phase->begin_review();
+	unresolved = phase->unresolved_items();
 
 	if (unresolved && unresolved->len) {
-		lines = sp_buf_new();
+		lines = Buf::create();
 
 		for (i = 0; i < unresolved->len; i++) {
-			item = static_cast<const struct gap_item*>(unresolved->items[i]);
-			sp_buf_addf(lines, "%s- %s", i ? "\n" : "", item->requirement);
+			item = static_cast<const GapItem*>(unresolved->items[i]);
+			lines->addf("%s- %s", i ? "\n" : "", item->requirement);
 		}
 
 		response = sp_cat(response, "\n\nPLANNED, NOT VALIDATED \xE2\x80\x94 no validation "
-			      "action this turn claims to cover:\n", sp_buf_str(lines), NULL);
+			      "action this turn claims to cover:\n", lines->str(), NULL);
 	}
 
 	matrix = agent_verification_requirement_matrix_note(phase, response);
@@ -520,24 +520,24 @@ static const char *review_phase(struct agent_context *context, struct work_phase
 	response = sp_cat(response, matrix, NULL);
 
 	metadata = spv_dict_of("component", spv_str("work_phase"), NULL);
-	copy_keys(metadata, work_phase_ledger_to_val(phase), phase_keys);
+	copy_keys(metadata, phase->to_val(), phase_keys);
 	spv_set_int(metadata, "plan_items", (int64_t)(phase->items ? phase->items->len : 0));
 	spv_set_int(metadata, "rejected_items",
 		    (int64_t)(phase->rejected ? phase->rejected->len : 0));
 	spv_set_int(metadata, "replans", (int64_t)(phase->replans ? phase->replans->len : 0));
 	spv_set_int(metadata, "unresolved_items", (int64_t)(unresolved ? unresolved->len : 0));
 	spv_set_int(metadata, "requirements_carried",
-		    phase->requirements ? (int64_t)requirement_set_len(phase->requirements) : 0);
+		    phase->requirements ? (int64_t)phase->requirements->len() : 0);
 	spv_set_int(metadata, "requirements_open",
 		    phase->requirements
-			    ? (int64_t)requirement_set_open_items(phase->requirements)->len : 0);
+			    ? (int64_t)phase->requirements->open_items()->len : 0);
 
-	fields.session_id = agent_context_session_id(context);
+	fields.session_id = context->session_id();
 	fields.status = EVENT_STATUS_OK;
 	fields.metadata = metadata;
-	trace_emitter_emit(context->trace, EVENT_TYPE_TOOL_CALL_FINISHED,
-			   agent_context_task_id(context), &fields);
-	work_phase_ledger_finish(phase);
+	context->trace->emit(EVENT_TYPE_TOOL_CALL_FINISHED,
+			   context->task_id(), &fields);
+	phase->finish();
 
 	return response;
 }
@@ -555,8 +555,8 @@ static const char *review_phase(struct agent_context *context, struct work_phase
  * @return The finalized answer; NULL with a pending error.
  */
 
-static const char *finalize_by_policy(struct agent_context *context,
-				      struct standard_answer_policy *policy,
+static const char *finalize_by_policy(AgentContext *context,
+				      StandardAnswerPolicy *policy,
 				      enum runtime_terminal_reason reason, const char *response)
 {
 	static const char *const trace_keys[] = {
@@ -575,7 +575,7 @@ static const char *finalize_by_policy(struct agent_context *context,
 	    reason == RUNTIME_TERMINAL_REASON_BUDGET_EXHAUSTED)
 		stopped = STANDARD_ANSWER_POLICY_STOPPED_BY_BUDGET;
 
-	final = standard_answer_policy_finalize(policy, response,
+	final = policy->finalize(response,
 						spv_int(context->working_state->current_round),
 						stopped);
 
@@ -583,12 +583,12 @@ static const char *finalize_by_policy(struct agent_context *context,
 		return NULL;
 
 	metadata = spv_dict_of("component", spv_str("standard_answer_policy"), NULL);
-	copy_keys(metadata, standard_answer_policy_trace(policy), trace_keys);
-	fields.session_id = agent_context_session_id(context);
+	copy_keys(metadata, policy->trace(), trace_keys);
+	fields.session_id = context->session_id();
 	fields.status = EVENT_STATUS_OK;
 	fields.metadata = metadata;
-	trace_emitter_emit(context->trace, EVENT_TYPE_TOOL_CALL_FINISHED,
-			   agent_context_task_id(context), &fields);
+	context->trace->emit(EVENT_TYPE_TOOL_CALL_FINISHED,
+			   context->task_id(), &fields);
 
 	return final;
 }
@@ -618,26 +618,26 @@ static const char *finalize_by_policy(struct agent_context *context,
  * @return The result; NULL with a pending error when a collaborator failed.
  */
 
-struct agent_result *finalization_mixin_result(struct agent_context *context,
-					       enum runtime_terminal_reason reason,
-					       const char *response,
-					       const struct sp_strv *transcript,
-					       const struct sp_strv *tool_log,
-					       const sp_val *trajectory, bool did_modify,
-					       bool budget_exhausted,
-					       const char *verification_action_id, sp_val *cache,
-					       const struct finalization_mixin_result_opts *opts)
+AgentResult *Finalization::mixin_result(AgentContext *context,
+						enum runtime_terminal_reason reason,
+						const char *response,
+						const Strv *transcript,
+						const Strv *tool_log,
+						const sp_val *trajectory, bool did_modify,
+						bool budget_exhausted,
+						const char *verification_action_id, sp_val *cache,
+						const struct finalization_mixin_result_opts *opts)
 {
 	static const struct finalization_mixin_result_opts defaults = {};
-	struct standard_answer_policy *policy = context->standard_policy;
-	struct work_phase_ledger *phase = context->work_phase;
-	struct finalization *window = context->finalization;
-	struct project_commands *commands = context->project_commands;
+	StandardAnswerPolicy *policy = context->standard_policy;
+	WorkPhaseLedger *phase = context->work_phase;
+	Finalization *window = context->finalization;
+	ProjectCommands *commands = context->project_commands;
 	const struct agent_verification_project_run *run;
 	const char *claim_note, *write_note, *broken = "", *output = "", *order;
-	struct sp_strv *failed, *changed;
-	struct agent_result *result;
-	struct sp_vec *runs;
+	Strv *failed, *changed;
+	AgentResult *result;
+	Vec *runs;
 	sp_val *missing = NULL, *build_ok;
 	bool unjudged = false;
 	size_t i;
@@ -646,7 +646,7 @@ struct agent_result *finalization_mixin_result(struct agent_context *context,
 		opts = &defaults;
 
 	if (!tool_log)
-		tool_log = sp_strv_new();
+		tool_log = Strv::create();
 
 	/*
 	 * A turn that did work and says nothing. This is the single exit every
@@ -769,7 +769,7 @@ struct agent_result *finalization_mixin_result(struct agent_context *context,
 	/* What this turn read, so the next one starts from it. */
 
 	if (policy)
-		context->clauses_read = sp_set_sorted(policy->clauses->sections);
+		context->clauses_read = policy->clauses->sections->sorted();
 
 	if (phase && phase->engaged) {
 		response = review_phase(context, phase, sp_or(response, ""));
@@ -812,8 +812,8 @@ struct agent_result *finalization_mixin_result(struct agent_context *context,
 	if (!changed)
 		return NULL;
 
-	result = agent_result_new();
-	result->task_id = agent_context_task_id(context);
+	result = AgentResult::create();
+	result->task_id = context->task_id();
 	result->terminal_status = context->working_state->terminal_status;
 	result->terminal_reason = reason;
 	result->final_response = response;
@@ -821,10 +821,10 @@ struct agent_result *finalization_mixin_result(struct agent_context *context,
 	result->rounds_consumed = context->working_state->current_round;
 	result->model_calls = context->working_state->model_rounds;
 	result->tool_actions = context->working_state->tool_actions;
-	result->verification_outcome = working_state_verification_outcome(context->working_state);
-	result->conversation = sp_vec_copy(context->conversation);
-	result->transcript = transcript ? sp_strv_copy(transcript) : sp_strv_new();
-	result->tool_log = sp_strv_copy(tool_log);
+	result->verification_outcome = context->working_state->verification_outcome();
+	result->conversation = context->conversation->copy();
+	result->transcript = transcript ? transcript->copy() : Strv::create();
+	result->tool_log = tool_log->copy();
 	result->trajectory = trajectory ? spv_copy(trajectory) : spv_list();
 	result->did_modify = did_modify;
 	result->budget_exhausted = budget_exhausted;

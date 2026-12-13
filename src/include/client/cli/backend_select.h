@@ -91,7 +91,7 @@ const char *backend_select_state_file(void);
  *         modified.
  */
 
-const struct sp_strv *backend_select_backends(void);
+const Strv *backend_select_backends(void);
 
 /**
  * @brief Gives the previous selection, or the local backend on a first run.
@@ -137,7 +137,7 @@ char *backend_select_describe(const char *backend, const char *model);
  * @return The backends in the order shown.
  */
 
-struct sp_strv *backend_select_render_menu(const char *last, const char *last_model,
+Strv *backend_select_render_menu(const char *last, const char *last_model,
 					   FILE *out);
 
 /**
@@ -154,7 +154,7 @@ struct sp_strv *backend_select_render_menu(const char *last, const char *last_mo
  */
 
 struct backend_select_choose_result *
-backend_select_choose(const struct sp_strv *argv, const struct backend_select_choose_opts *opts);
+backend_select_choose(const Strv *argv, const struct backend_select_choose_opts *opts);
 
 /**
  * @brief Entry point of the picker.

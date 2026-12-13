@@ -15,10 +15,10 @@
 
 #include <client/harness/tool_router.h>
 
-struct tool_execution_context;
-struct tool_handler_result;
-struct mutation_outcome;
-struct gitlab_mr_client;
+class ToolExecutionContext;
+class ToolHandlerResult;
+class MutationOutcome;
+class GitlabMrClient;
 
 /**
  * @brief Searches the web through the harness provider and formats the hits.
@@ -92,7 +92,7 @@ char *tool_handlers_web_search(const char *query, int64_t max_results);
  * @return The set of program names; shared, not to be modified.
  */
 
-const struct sp_set *tool_handlers_content_reading_bins(void);
+const Set *tool_handlers_content_reading_bins(void);
 
 /**
  * @brief Gives the observed effect of one mutation as structured metadata.
@@ -105,7 +105,7 @@ const struct sp_set *tool_handlers_content_reading_bins(void);
  * @return A new dict.
  */
 
-sp_val *tool_handlers_effect_metadata(const struct mutation_outcome *outcome);
+sp_val *tool_handlers_effect_metadata(const MutationOutcome *outcome);
 
 /**
  * @brief Optional arguments of tool_handlers_classified_handler_result().
@@ -113,8 +113,8 @@ sp_val *tool_handlers_effect_metadata(const struct mutation_outcome *outcome);
 
 struct tool_handlers_classified_opts {
 	bool mutation;				/**< The call changed something. */
-	const struct sp_strv *affected_paths;	/**< NULL: none. */
-	const struct sp_strv *read_paths;	/**< NULL: none. */
+	const Strv *affected_paths;	/**< NULL: none. */
+	const Strv *read_paths;	/**< NULL: none. */
 	sp_val *metadata;			/**< A dict; NULL: empty. */
 	bool has_status;			/**< false: the status is read from the text. */
 	enum tool_result_status status;		/**< Used when has_status is set. */
@@ -135,7 +135,7 @@ struct tool_handlers_classified_opts {
  * @return The result.
  */
 
-struct tool_handler_result *
+ToolHandlerResult *
 tool_handlers_classified_handler_result(const char *text,
 					const struct tool_handlers_classified_opts *opts);
 
@@ -162,7 +162,7 @@ char *tool_handlers_workspace_label(const char *path);
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *tool_handlers_registered_command(struct tool_execution_context *context,
+ToolHandlerResult *tool_handlers_registered_command(ToolExecutionContext *context,
 							     const char *command);
 
 /**
@@ -173,8 +173,8 @@ struct tool_handler_result *tool_handlers_registered_command(struct tool_executi
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_edit_file(struct tool_execution_context *context, const sp_val *args);
+ToolHandlerResult *
+tool_handlers_registered_edit_file(ToolExecutionContext *context, const sp_val *args);
 
 /**
  * @brief Handles append_file: adds lines at the end of an existing file.
@@ -184,8 +184,8 @@ tool_handlers_registered_edit_file(struct tool_execution_context *context, const
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_append_file(struct tool_execution_context *context, const sp_val *args);
+ToolHandlerResult *
+tool_handlers_registered_append_file(ToolExecutionContext *context, const sp_val *args);
 
 /**
  * @brief Finds the symbolic link a path names, inside the workspace.
@@ -213,8 +213,8 @@ char *tool_handlers_named_link(const char *path);
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_delete_file(struct tool_execution_context *context, const sp_val *args);
+ToolHandlerResult *
+tool_handlers_registered_delete_file(ToolExecutionContext *context, const sp_val *args);
 
 /**
  * @brief Handles write_file: creates a file or replaces one read this turn.
@@ -227,8 +227,8 @@ tool_handlers_registered_delete_file(struct tool_execution_context *context, con
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_write_file(struct tool_execution_context *context, const sp_val *args);
+ToolHandlerResult *
+tool_handlers_registered_write_file(ToolExecutionContext *context, const sp_val *args);
 
 /**
  * @brief Handles remember: proposes a note as workspace knowledge.
@@ -238,8 +238,8 @@ tool_handlers_registered_write_file(struct tool_execution_context *context, cons
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_remember(struct tool_execution_context *context, const sp_val *args);
+ToolHandlerResult *
+tool_handlers_registered_remember(ToolExecutionContext *context, const sp_val *args);
 
 /**
  * @brief Handles save_skill: stores a reusable procedure in the library.
@@ -249,8 +249,8 @@ tool_handlers_registered_remember(struct tool_execution_context *context, const 
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_save_skill(struct tool_execution_context *context, const sp_val *args);
+ToolHandlerResult *
+tool_handlers_registered_save_skill(ToolExecutionContext *context, const sp_val *args);
 
 /**
  * @brief Handles search_history: searches the archived conversations.
@@ -260,8 +260,8 @@ tool_handlers_registered_save_skill(struct tool_execution_context *context, cons
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_search_history(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_search_history(ToolExecutionContext *context,
 					const sp_val *args);
 
 /**
@@ -286,7 +286,7 @@ tool_handlers_registered_search_history(struct tool_execution_context *context,
  * @return 0, or -1 with a pending error when the write gate raised.
  */
 
-int tool_handlers_turn_restriction(struct tool_execution_context *context, const char **kind,
+int tool_handlers_turn_restriction(ToolExecutionContext *context, const char **kind,
 				   const char **reason);
 
 /**
@@ -300,7 +300,7 @@ int tool_handlers_turn_restriction(struct tool_execution_context *context, const
  *         with a pending error when the gate raised.
  */
 
-bool tool_handlers_write_gate_closed(struct tool_execution_context *context);
+bool tool_handlers_write_gate_closed(ToolExecutionContext *context);
 
 /**
  * @brief Handles plan_change: records one planned change and reports the verdict.
@@ -313,8 +313,8 @@ bool tool_handlers_write_gate_closed(struct tool_execution_context *context);
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_plan_change(struct tool_execution_context *context, const sp_val *args);
+ToolHandlerResult *
+tool_handlers_registered_plan_change(ToolExecutionContext *context, const sp_val *args);
 
 /**
  * @brief Handles search_corpus, answering a repeated query from the turn's cache.
@@ -324,8 +324,8 @@ tool_handlers_registered_plan_change(struct tool_execution_context *context, con
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_search_corpus(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_search_corpus(ToolExecutionContext *context,
 				       const sp_val *args);
 
 /**
@@ -335,7 +335,7 @@ tool_handlers_registered_search_corpus(struct tool_execution_context *context,
  *         operator's configuration.
  */
 
-struct gitlab_mr_client *tool_handlers_gitlab_client_override(void);
+GitlabMrClient *tool_handlers_gitlab_client_override(void);
 
 /**
  * @brief Injects a GitLab client, kept apart from the session's own cached one.
@@ -344,7 +344,7 @@ struct gitlab_mr_client *tool_handlers_gitlab_client_override(void);
  *                go back to the configured one.
  */
 
-void tool_handlers_set_gitlab_client_override(struct gitlab_mr_client *client);
+void tool_handlers_set_gitlab_client_override(GitlabMrClient *client);
 
 /**
  * @brief Handles gitlab_mr_status: reads one merge request's state.
@@ -357,8 +357,8 @@ void tool_handlers_set_gitlab_client_override(struct gitlab_mr_client *client);
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_gitlab_mr_status(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_gitlab_mr_status(ToolExecutionContext *context,
 					  const sp_val *args);
 
 /**
@@ -368,7 +368,7 @@ tool_handlers_registered_gitlab_mr_status(struct tool_execution_context *context
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *tool_handlers_operator_gitlab_checks(int64_t iid);
+ToolHandlerResult *tool_handlers_operator_gitlab_checks(int64_t iid);
 
 /**
  * @brief Handles gitlab_mr_merge: merges a merge request at an exact commit.
@@ -381,8 +381,8 @@ struct tool_handler_result *tool_handlers_operator_gitlab_checks(int64_t iid);
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_gitlab_mr_merge(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_gitlab_mr_merge(ToolExecutionContext *context,
 					 const sp_val *args);
 
 /**
@@ -399,8 +399,8 @@ tool_handlers_registered_gitlab_mr_merge(struct tool_execution_context *context,
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_gitlab_mr_merge_skip_ci(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_gitlab_mr_merge_skip_ci(ToolExecutionContext *context,
 						 const sp_val *args,
 						 sp_val *cancel_pending_pipeline_id);
 
@@ -412,8 +412,8 @@ tool_handlers_registered_gitlab_mr_merge_skip_ci(struct tool_execution_context *
  * @return The result, a refusal when the session is offline; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_search_internet(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_search_internet(ToolExecutionContext *context,
 					 const sp_val *args);
 
 /**
@@ -428,8 +428,8 @@ tool_handlers_registered_search_internet(struct tool_execution_context *context,
  * @return The result, a refusal when the session is offline; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_fetch_url(struct tool_execution_context *context, const sp_val *args);
+ToolHandlerResult *
+tool_handlers_registered_fetch_url(ToolExecutionContext *context, const sp_val *args);
 
 /**
  * @brief Tells whether this session may reach the internet.

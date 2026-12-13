@@ -34,7 +34,7 @@ static void test_classify(void)
 {
 	static const char *const want[] = { "DECLARATION", "DECLARATION", "REFERENCE",
 					    "CANDIDATE", "REFERENCE" };
-	struct sp_vec *labels = provision_identity_labels_in(TEXT);
+	Vec *labels = provision_identity_labels_in(TEXT);
 
 	SP_EXPECT_INT(labels->len, 5);
 
@@ -48,33 +48,33 @@ static void test_classify(void)
 
 static void test_records(void)
 {
-	struct sp_vec *records = provision_identity_records_from_unit(unit(), NULL);
-	const struct provision_record *r;
+	Vec *records = provision_identity_records_from_unit(unit(), NULL);
+	const ProvisionRecord *r;
 
 	SP_EXPECT_INT(records->len, 4);
 
 	if (records->len != 4)
 		return;
 
-	r = static_cast<const struct provision_record*>(records->items[0]);
-	SP_EXPECT_STR(provision_identity_key_str(r->key), "Rule 8.3.1.5-1");
+	r = static_cast<const ProvisionRecord*>(records->items[0]);
+	SP_EXPECT_STR(ProvisionIdentityKey::str(r->key), "Rule 8.3.1.5-1");
 	SP_EXPECT_STR(r->modality, "SHALL");
 	SP_EXPECT_STR(r->text, "Rule 8.3.1.5-1: The sender shall set X.");
-	SP_EXPECT_STR(provision_record_role(r), "RULE");
-	SP_EXPECT_STR(provision_instance_id_str(provision_record_instance_id(r)),
+	SP_EXPECT_STR(r->role(), "RULE");
+	SP_EXPECT_STR(r->instance_id()->str(),
 		      "Rule 8.3.1.5-1@fd3e9ae64912");
-	r = static_cast<const struct provision_record*>(records->items[1]);
-	SP_EXPECT_STR(provision_instance_id_str(provision_record_instance_id(r)),
+	r = static_cast<const ProvisionRecord*>(records->items[1]);
+	SP_EXPECT_STR(r->instance_id()->str(),
 		      "Permission 8.3.1.5-1@7995a1565499");
 	SP_EXPECT_STR(r->modality, "MAY");
-	r = static_cast<const struct provision_record*>(records->items[2]);
+	r = static_cast<const ProvisionRecord*>(records->items[2]);
 	SP_EXPECT_STR(r->declaration_status, "CANDIDATE");
-	SP_EXPECT_STR(provision_instance_id_str(provision_record_instance_id(r)),
+	SP_EXPECT_STR(r->instance_id()->str(),
 		      "Observation 8.3.1.5-2@ac6fdbe222ad");
-	r = static_cast<const struct provision_record*>(records->items[3]);
-	SP_EXPECT_STR(provision_instance_id_str(provision_record_instance_id(r)),
+	r = static_cast<const ProvisionRecord*>(records->items[3]);
+	SP_EXPECT_STR(r->instance_id()->str(),
 		      "ScopePreamble §8.3.1.5@abc-01234567@3be5b288a056");
-	SP_EXPECT_STR(provision_record_role(r), "UNLABELLED");
+	SP_EXPECT_STR(r->role(), "UNLABELLED");
 	SP_EXPECT_STR(r->text, "Lead in text.");
 
 	records = provision_identity_records_from_unit(
@@ -82,7 +82,7 @@ static void test_records(void)
 			    spv_str("8.4"), "source_id", spv_str("s1"), NULL),
 		NULL);
 	SP_EXPECT_INT(records->len, 1);
-	SP_EXPECT_STR(provision_identity_key_str(((struct provision_record *)records->items[0])->key),
+	SP_EXPECT_STR(ProvisionIdentityKey::str(((ProvisionRecord *)records->items[0])->key),
 		      "TableRow unit:s1:20");
 }
 
@@ -98,9 +98,9 @@ static void test_keys(void)
 	SP_EXPECT_STR(provision_identity_table_identity(spv_dict_of(
 			      "text", spv_str("Caption x"), "source_id", spv_str("c1"), NULL)),
 		      "c1:994bc581fa66");
-	SP_EXPECT_STR(provision_identity_key_str(&provision_key_new("8", "Rule", NULL)->base),
+	SP_EXPECT_STR(ProvisionIdentityKey::str(&ProvisionKey::create("8", "Rule", NULL)->base),
 		      "Rule §8");
-	SP_EXPECT_STR(provision_key_bare_label(provision_key_new("8", "Rule", spv_int(3))), "8-3");
+	SP_EXPECT_STR((ProvisionKey::create("8", "Rule", spv_int(3)))->bare_label(), "8-3");
 }
 
 /**
@@ -109,36 +109,35 @@ static void test_keys(void)
 
 static void test_ledger(void)
 {
-	struct provision_ledger *ledger = provision_ledger_new();
-	struct sp_vec *resolved, *ambiguous;
-	struct sp_strv *keys;
-	const struct provision_key *key;
+	ProvisionLedger *ledger = ProvisionLedger::create();
+	Vec *resolved, *ambiguous;
+	Strv *keys;
+	const ProvisionKey *key;
 
-	provision_ledger_observe(ledger, spv_dict_of("results", spv_list_of(2, unit(), spv_dict_of(
+	ledger->observe(spv_dict_of("results", spv_list_of(2, unit(), spv_dict_of(
 		"text", spv_str("Recommendation 8.3.1.5-1: should do it."),
 		"section", spv_str("8.3.1.5"), "source_id", spv_str("z"), NULL)), NULL));
-	keys = sp_strv_sorted(sp_map_keys(provision_ledger_records(ledger)));
+	keys = (Map::keys(ledger->records()))->sorted();
 	SP_EXPECT_STR(sp_join("|", keys), "Observation 8.3.1.5-2|Permission 8.3.1.5-1|"
 		      "Recommendation 8.3.1.5-1|Rule 8.3.1.5-1|ScopePreamble §8.3.1.5@abc-01234567");
 
-	key = provision_ledger_resolve(ledger, "Rule 8.3.1.5-1");
-	SP_EXPECT_STR(provision_identity_key_str(&key->base), "Rule 8.3.1.5-1");
+	key = ledger->resolve("Rule 8.3.1.5-1");
+	SP_EXPECT_STR(ProvisionIdentityKey::str(&key->base), "Rule 8.3.1.5-1");
 
-	key = provision_ledger_resolve(ledger, "8.3.1.5-1");
+	key = ledger->resolve("8.3.1.5-1");
 	SP_EXPECT(!key && sp_err_is(&AmbiguousReference));
 	SP_EXPECT_STR(sp_err_msg(), "8.3.1.5-1 names 3 provisions: Permission 8.3.1.5-1, "
 		      "Recommendation 8.3.1.5-1, Rule 8.3.1.5-1");
 	sp_err_clear();
 
-	SP_EXPECT_INT(provision_ledger_references_in(
-			      ledger, "See Rule 8.3.1.5-1 and 8.3.1.5-1 and Table 8.3.1.5-1.",
+	SP_EXPECT_INT(ledger->references_in("See Rule 8.3.1.5-1 and 8.3.1.5-1 and Table 8.3.1.5-1.",
 			      &resolved, &ambiguous), 0);
 	SP_EXPECT_INT(resolved->len, 1);
 	SP_EXPECT_INT(ambiguous->len, 1);
-	SP_EXPECT_STR(sp_join("|", provision_ledger_kinds_for(ledger, "8.3.1.5", spv_int(1))),
+	SP_EXPECT_STR(sp_join("|", ledger->kinds_for("8.3.1.5", spv_int(1))),
 		      "Permission|Recommendation|Rule");
-	SP_EXPECT(provision_ledger_covers_section(ledger, "8.3"));
-	SP_EXPECT(provision_ledger_has(ledger, &provision_key_new("8.3.1.5", "Rule",
+	SP_EXPECT(ledger->covers_section("8.3"));
+	SP_EXPECT(ledger->has(&ProvisionKey::create("8.3.1.5", "Rule",
 								  spv_int(1))->base));
 }
 

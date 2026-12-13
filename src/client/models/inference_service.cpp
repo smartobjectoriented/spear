@@ -15,7 +15,7 @@
 
 SP_EXC_DEFINE(InferenceServiceError, RuntimeError);
 
-static struct sp_map *values(const char *output);
+static Map *values(const char *output);
 
 /**
  * @brief The text value of a service status.
@@ -76,13 +76,13 @@ const char *gpu_workload_owner_str(enum gpu_workload_owner owner)
  * @return The result.
  */
 
-struct inference_service_result *inference_service_result_new(const char *status,
-							       const char *health,
-							       bool identity_verified,
-							       const char *process_group,
-							       const char *detail)
+InferenceServiceResult *InferenceServiceResult::create(const char *status,
+								const char *health,
+								bool identity_verified,
+								const char *process_group,
+								const char *detail)
 {
-	struct inference_service_result *self = SP_NEW(struct inference_service_result);
+	InferenceServiceResult *self = SP_NEW(InferenceServiceResult);
 
 	self->status = status;
 	self->health = health;
@@ -101,7 +101,7 @@ struct inference_service_result *inference_service_result_new(const char *status
  * @exception Whatever the controller raises.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 inference_service_controller_status(struct inference_service_controller *self)
 {
 	return self->status(self->self);
@@ -115,7 +115,7 @@ inference_service_controller_status(struct inference_service_controller *self)
  * @exception InferenceServiceError when the stop is refused or fails.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 inference_service_controller_stop(struct inference_service_controller *self)
 {
 	return self->stop(self->self);
@@ -129,7 +129,7 @@ inference_service_controller_stop(struct inference_service_controller *self)
  * @exception InferenceServiceError when the start fails.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 inference_service_controller_start(struct inference_service_controller *self)
 {
 	return self->start(self->self);
@@ -143,7 +143,7 @@ inference_service_controller_start(struct inference_service_controller *self)
  * @exception Whatever the controller raises.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 inference_service_controller_wait_stopped(struct inference_service_controller *self)
 {
 	return self->wait_stopped(self->self);
@@ -158,7 +158,7 @@ inference_service_controller_wait_stopped(struct inference_service_controller *s
  * @exception Whatever the controller raises.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 inference_service_controller_wait_ready(struct inference_service_controller *self)
 {
 	return self->wait_ready(self->self);
@@ -180,12 +180,12 @@ inference_service_controller_wait_ready(struct inference_service_controller *sel
  */
 
 struct ssh_inference_service_controller *
-ssh_inference_service_controller_new(const struct training_execution_configuration *configuration,
-				     struct training_launcher_command_runner *runner)
+ssh_inference_service_controller_new(const TrainingExecutionConfiguration *configuration,
+				     TrainingLauncherCommandRunner *runner)
 {
 	struct ssh_inference_service_controller *self;
 
-	if (training_execution_configuration_validate(configuration) < 0)
+	if (configuration->validate() < 0)
 		return NULL;
 
 	/*
@@ -208,7 +208,7 @@ ssh_inference_service_controller_new(const struct training_execution_configurati
 
 	self = SP_NEW(struct ssh_inference_service_controller);
 	self->configuration = configuration;
-	self->runner = runner ? runner : training_launcher_command_runner_new();
+	self->runner = runner ? runner : TrainingLauncherCommandRunner::create();
 
 	return self;
 }
@@ -227,9 +227,9 @@ ssh_inference_service_controller_new(const struct training_execution_configurati
 
 static struct training_launcher_command_result *
 ssh(struct ssh_inference_service_controller *self, const char *script,
-    const struct sp_strv *args, int64_t timeout)
+    const Strv *args, int64_t timeout)
 {
-	struct sp_strv *argv = sp_strv_of("ssh", NULL);
+	Strv *argv = Strv::of("ssh", NULL);
 	size_t i;
 
 	for (i = 0; i < args->len; i++) {
@@ -238,13 +238,13 @@ ssh(struct ssh_inference_service_controller *self, const char *script,
 	}
 
 	if (!sp_empty(self->configuration->ssh_identity_file)) {
-		sp_strv_push(argv, "-i");
-		sp_strv_push(argv, self->configuration->ssh_identity_file);
+		argv->push("-i");
+		argv->push(self->configuration->ssh_identity_file);
 	}
 
-	sp_strv_extend(argv, sp_strv_of("-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--",
+	argv->extend(Strv::of("-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--",
 					self->configuration->host, "sh", "-s", "--", NULL));
-	sp_strv_extend(argv, args);
+	argv->extend(args);
 
 	return training_launcher_command_runner_run(self->runner, argv, script, timeout);
 }
@@ -263,12 +263,12 @@ ssh(struct ssh_inference_service_controller *self, const char *script,
  * @exception TimeoutError, OSError when ssh cannot be run or does not return.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 ssh_inference_service_controller_status(struct ssh_inference_service_controller *self)
 {
-	const struct training_execution_configuration *c = self->configuration;
+	const TrainingExecutionConfiguration *c = self->configuration;
 	struct training_launcher_command_result *result;
-	struct sp_map *found;
+	Map *found;
 	const char *identity;
 
 	/*
@@ -298,7 +298,7 @@ ssh_inference_service_controller_status(struct ssh_inference_service_controller 
 		"\"$health\" \"$pid\" \"$pgid\"\n";
 
 	result = ssh(self, script,
-		     sp_strv_of(c->inference_service_binary, c->inference_service_model,
+		     Strv::of(c->inference_service_binary, c->inference_service_model,
 				sp_int_str(c->inference_service_port),
 				c->inference_service_gpu_uuid, c->inference_service_health_path,
 				NULL),
@@ -308,16 +308,16 @@ ssh_inference_service_controller_status(struct ssh_inference_service_controller 
 		return NULL;
 
 	if (result->returncode)
-		return inference_service_result_new("UNKNOWN", "UNKNOWN", false, NULL,
+		return InferenceServiceResult::create("UNKNOWN", "UNKNOWN", false, NULL,
 						    "remote status failed");
 
 	found = values(result->stdout_text);
-	identity = static_cast<const char*>(sp_map_get(found, "identity"));
+	identity = static_cast<const char*>(found->get("identity"));
 
-	return inference_service_result_new(
-		static_cast<const char*>(sp_map_has(found, "status") ? sp_map_get(found, "status") : "UNKNOWN"),
-		static_cast<const char*>(sp_map_has(found, "health") ? sp_map_get(found, "health") : "UNKNOWN"),
-		sp_streq(identity, "verified"), static_cast<const char*>(sp_map_get(found, "pgid")),
+	return InferenceServiceResult::create(
+		static_cast<const char*>(found->has("status") ? found->get("status") : "UNKNOWN"),
+		static_cast<const char*>(found->has("health") ? found->get("health") : "UNKNOWN"),
+		sp_streq(identity, "verified"), static_cast<const char*>(found->get("pgid")),
 		identity ? identity : "");
 }
 
@@ -334,10 +334,10 @@ ssh_inference_service_controller_status(struct ssh_inference_service_controller 
  * @exception TimeoutError, OSError when ssh cannot be run or does not return.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 ssh_inference_service_controller_stop(struct ssh_inference_service_controller *self)
 {
-	struct inference_service_result *current;
+	InferenceServiceResult *current;
 	struct training_launcher_command_result *result;
 	const char *pgid;
 	int64_t timeout = self->configuration->inference_stop_timeout_seconds;
@@ -372,7 +372,7 @@ ssh_inference_service_controller_stop(struct ssh_inference_service_controller *s
 	 */
 
 	if (!sp_streq(current->status, "RUNNING") || !current->identity_verified)
-		return static_cast<struct inference_service_result*>(sp_raise(&InferenceServiceError,
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError,
 				"inference identity was not verified; refusing stop"));
 
 	/*
@@ -382,20 +382,20 @@ ssh_inference_service_controller_stop(struct ssh_inference_service_controller *s
 
 	pgid = current->process_group ? current->process_group : "";
 
-	if (!sp_re_fullmatch_p("[1-9][0-9]{0,18}", 0, pgid)) {
+	if (!Re::fullmatch_p("[1-9][0-9]{0,18}", 0, pgid)) {
 		if (sp_err())
 			return NULL;
 
-		return static_cast<struct inference_service_result*>(sp_raise(&InferenceServiceError, "verified process group is invalid"));
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError, "verified process group is invalid"));
 	}
 
-	result = ssh(self, script, sp_strv_of(pgid, sp_int_str(timeout), NULL), timeout + 12);
+	result = ssh(self, script, Strv::of(pgid, sp_int_str(timeout), NULL), timeout + 12);
 
 	if (!result)
 		return NULL;
 
 	if (result->returncode)
-		return static_cast<struct inference_service_result*>(sp_raise(&InferenceServiceError, "validated inference stop failed"));
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError, "validated inference stop failed"));
 
 	return ssh_inference_service_controller_wait_stopped(self);
 }
@@ -409,7 +409,7 @@ ssh_inference_service_controller_stop(struct ssh_inference_service_controller *s
  * @exception TimeoutError, OSError when ssh cannot be run or does not return.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 ssh_inference_service_controller_start(struct ssh_inference_service_controller *self)
 {
 	struct training_launcher_command_result *result;
@@ -426,13 +426,13 @@ ssh_inference_service_controller_start(struct ssh_inference_service_controller *
 		"printf \"status=STARTING\\n\"\n";
 
 	result = ssh(self, script,
-		     sp_strv_of(self->configuration->inference_service_wrapper, NULL), 30);
+		     Strv::of(self->configuration->inference_service_wrapper, NULL), 30);
 
 	if (!result)
 		return NULL;
 
 	if (result->returncode)
-		return static_cast<struct inference_service_result*>(sp_raise(&InferenceServiceError, "inference wrapper start failed"));
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError, "inference wrapper start failed"));
 
 	return ssh_inference_service_controller_wait_ready(self);
 }
@@ -446,10 +446,10 @@ ssh_inference_service_controller_start(struct ssh_inference_service_controller *
  * @exception The ones of ssh_inference_service_controller_status().
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 ssh_inference_service_controller_wait_stopped(struct ssh_inference_service_controller *self)
 {
-	struct inference_service_result *result;
+	InferenceServiceResult *result;
 	int64_t rounds = self->configuration->inference_stop_timeout_seconds;
 	int64_t i;
 
@@ -481,10 +481,10 @@ ssh_inference_service_controller_wait_stopped(struct ssh_inference_service_contr
  * @exception The ones of ssh_inference_service_controller_status().
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 ssh_inference_service_controller_wait_ready(struct ssh_inference_service_controller *self)
 {
-	struct inference_service_result *result;
+	InferenceServiceResult *result;
 	int i;
 
 	/*
@@ -515,16 +515,16 @@ ssh_inference_service_controller_wait_ready(struct ssh_inference_service_control
  * @return Map of key to value (const char *), both stripped.
  */
 
-static struct sp_map *values(const char *output)
+static Map *values(const char *output)
 {
-	struct sp_map *result = sp_map_new();
-	struct sp_strv *lines = sp_splitlines(output, false);
+	Map *result = Map::create();
+	Strv *lines = sp_splitlines(output, false);
 	char *key, *value;
 	size_t i;
 
 	for (i = 0; i < lines->len; i++) {
 		if (sp_partition(lines->items[i], "=", &key, &value))
-			sp_map_set(result, sp_strip(key), sp_strip(value));
+			result->set(sp_strip(key), sp_strip(value));
 	}
 
 	return result;
@@ -537,7 +537,7 @@ static struct sp_map *values(const char *output)
  * @return The result; NULL with a pending error.
  */
 
-static struct inference_service_result *ssh_entry_status(void *self)
+static InferenceServiceResult *ssh_entry_status(void *self)
 {
 	return ssh_inference_service_controller_status(static_cast<struct ssh_inference_service_controller*>(self));
 }
@@ -549,7 +549,7 @@ static struct inference_service_result *ssh_entry_status(void *self)
  * @return The result; NULL with a pending error.
  */
 
-static struct inference_service_result *ssh_entry_stop(void *self)
+static InferenceServiceResult *ssh_entry_stop(void *self)
 {
 	return ssh_inference_service_controller_stop(static_cast<struct ssh_inference_service_controller*>(self));
 }
@@ -561,7 +561,7 @@ static struct inference_service_result *ssh_entry_stop(void *self)
  * @return The result; NULL with a pending error.
  */
 
-static struct inference_service_result *ssh_entry_start(void *self)
+static InferenceServiceResult *ssh_entry_start(void *self)
 {
 	return ssh_inference_service_controller_start(static_cast<struct ssh_inference_service_controller*>(self));
 }
@@ -573,7 +573,7 @@ static struct inference_service_result *ssh_entry_start(void *self)
  * @return The result; NULL with a pending error.
  */
 
-static struct inference_service_result *ssh_entry_wait_stopped(void *self)
+static InferenceServiceResult *ssh_entry_wait_stopped(void *self)
 {
 	return ssh_inference_service_controller_wait_stopped(static_cast<struct ssh_inference_service_controller*>(self));
 }
@@ -585,7 +585,7 @@ static struct inference_service_result *ssh_entry_wait_stopped(void *self)
  * @return The result; NULL with a pending error.
  */
 
-static struct inference_service_result *ssh_entry_wait_ready(void *self)
+static InferenceServiceResult *ssh_entry_wait_ready(void *self)
 {
 	return ssh_inference_service_controller_wait_ready(static_cast<struct ssh_inference_service_controller*>(self));
 }
@@ -653,13 +653,13 @@ fake_inference_service_controller_new(const struct fake_inference_service_contro
  * @return The result, identity always verified.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 fake_inference_service_controller_status(struct fake_inference_service_controller *self)
 {
 	if (self->running)
-		return inference_service_result_new("RUNNING", "READY", true, "1", NULL);
+		return InferenceServiceResult::create("RUNNING", "READY", true, "1", NULL);
 
-	return inference_service_result_new("STOPPED", "NOT_READY", true, NULL, NULL);
+	return InferenceServiceResult::create("STOPPED", "NOT_READY", true, NULL, NULL);
 }
 
 /**
@@ -670,13 +670,13 @@ fake_inference_service_controller_status(struct fake_inference_service_controlle
  * @exception InferenceServiceError when stop_ok is false.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 fake_inference_service_controller_stop(struct fake_inference_service_controller *self)
 {
 	self->stop_calls++;
 
 	if (!self->stop_ok)
-		return static_cast<struct inference_service_result*>(sp_raise(&InferenceServiceError, "fake stop failed"));
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError, "fake stop failed"));
 
 	if (self->release_ok)
 		self->running = false;
@@ -692,13 +692,13 @@ fake_inference_service_controller_stop(struct fake_inference_service_controller 
  * @exception InferenceServiceError when start_ok is false.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 fake_inference_service_controller_start(struct fake_inference_service_controller *self)
 {
 	self->start_calls++;
 
 	if (!self->start_ok)
-		return static_cast<struct inference_service_result*>(sp_raise(&InferenceServiceError, "fake start failed"));
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError, "fake start failed"));
 
 	self->running = true;
 
@@ -712,7 +712,7 @@ fake_inference_service_controller_start(struct fake_inference_service_controller
  * @return The result.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 fake_inference_service_controller_wait_stopped(struct fake_inference_service_controller *self)
 {
 	return fake_inference_service_controller_status(self);
@@ -725,7 +725,7 @@ fake_inference_service_controller_wait_stopped(struct fake_inference_service_con
  * @return The result.
  */
 
-struct inference_service_result *
+InferenceServiceResult *
 fake_inference_service_controller_wait_ready(struct fake_inference_service_controller *self)
 {
 	return fake_inference_service_controller_status(self);
@@ -738,7 +738,7 @@ fake_inference_service_controller_wait_ready(struct fake_inference_service_contr
  * @return The result.
  */
 
-static struct inference_service_result *fake_entry_status(void *self)
+static InferenceServiceResult *fake_entry_status(void *self)
 {
 	return fake_inference_service_controller_status(static_cast<struct fake_inference_service_controller*>(self));
 }
@@ -750,7 +750,7 @@ static struct inference_service_result *fake_entry_status(void *self)
  * @return The result; NULL with a pending error.
  */
 
-static struct inference_service_result *fake_entry_stop(void *self)
+static InferenceServiceResult *fake_entry_stop(void *self)
 {
 	return fake_inference_service_controller_stop(static_cast<struct fake_inference_service_controller*>(self));
 }
@@ -762,7 +762,7 @@ static struct inference_service_result *fake_entry_stop(void *self)
  * @return The result; NULL with a pending error.
  */
 
-static struct inference_service_result *fake_entry_start(void *self)
+static InferenceServiceResult *fake_entry_start(void *self)
 {
 	return fake_inference_service_controller_start(static_cast<struct fake_inference_service_controller*>(self));
 }

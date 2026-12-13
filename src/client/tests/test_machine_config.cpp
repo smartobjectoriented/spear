@@ -85,11 +85,11 @@ static void test_check_and_write(void)
 {
 	const char *d = sp_fs_mkdtemp(NULL, NULL, NULL);
 	const char *out = sp_path_join(d, "x.conf", NULL);
-	struct sp_strv *base = sp_strv_of("--no-private", "--no-embed", "--state", "/s",
+	Strv *base = Strv::of("--no-private", "--no-embed", "--state", "/s",
 					  "--output", out, NULL);
-	struct sp_strv *check = sp_strv_copy(base);
+	Strv *check = base->copy();
 
-	sp_strv_push(check, "--check");
+	check->push("--check");
 	SP_EXPECT_INT(machine_config_main_ex(check, NULL, NULL, NULL), 1);
 	SP_EXPECT(!sp_fs_exists(out));
 	SP_EXPECT_INT(machine_config_main_ex(base, NULL, NULL, NULL), 0);

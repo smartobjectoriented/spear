@@ -115,7 +115,7 @@ SP_EXC_DECLARE(EncodingError);
 
 struct protocol_request_fields {
 	const char *model;            /**< The identifier to load. */
-	const struct sp_strv *texts;  /**< Texts to encode. */
+	const Strv *texts;  /**< Texts to encode. */
 	const char *prefix;           /**< Prepended to every text, verbatim. */
 	const sp_val *max_seq_length; /**< An int, or NULL for the model's own. */
 	bool normalize;               /**< Whether the vectors are scaled to unit length. */

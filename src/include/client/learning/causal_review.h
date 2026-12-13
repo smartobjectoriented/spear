@@ -12,7 +12,10 @@
 
 #include <common/sp.h>
 
-struct tool_record;
+class CausalReview;
+class CausalReviewObservation;
+class Comparison;
+class ToolRecord;
 
 /** Reasoning guidance added to the system prompt while the review is enabled. */
 
@@ -34,44 +37,25 @@ struct tool_record;
 	"the intended behavior. For straightforward tasks, work normally."
 
 /**
- * @brief Tells whether the causal review is enabled.
- *
- * @return false only when SPEAR_CAUSAL_REVIEW is "0".
- */
-
-bool causal_review_enabled(void);
-
-/**
- * @brief Recognizes the known ambiguous zero statuses of a command.
- *
- * Not a full shell parser: a zero status the tool itself flagged, or a
- * command ending in a status print after ";" or "||".
- *
- * @param item  Record of the call.
- * @return true when the zero exit may not belong to the intended check.
- */
-
-bool causal_review_possibly_masked(const struct tool_record *item);
-
-/**
  * @brief One completed command as the review saw it.
  */
 
-struct causal_review_observation {
+class CausalReviewObservation {
+public:
 	const char *call_id;
 	sp_val *exit_code;       /**< int; NULL when the command did not complete */
 	int64_t before;          /**< mutation generation before the call */
 	int64_t after;           /**< mutation generation after the call */
 	const char *environment; /**< identity of the carried shell environment; may be NULL */
+
+	/**
+	 * @brief Allocates an empty observation.
+	 *
+	 * @return A zeroed observation.
+	 */
+
+	static CausalReviewObservation *create();
 };
-
-/**
- * @brief Allocates an empty observation.
- *
- * @return A zeroed observation.
- */
-
-struct causal_review_observation *causal_review_observation_new(void);
 
 /**
  * @brief An observation worth a remark, with the earlier one it is compared to.
@@ -80,48 +64,46 @@ struct causal_review_observation *causal_review_observation_new(void);
  * repeated_failure or transition.
  */
 
-struct comparison {
+class Comparison {
+public:
 	const char *kind;
-	struct causal_review_observation *current;
-	struct causal_review_observation *previous; /**< NULL when there is none */
+	CausalReviewObservation *current;
+	CausalReviewObservation *previous; /**< NULL when there is none */
+
+	/**
+	 * @brief Allocates an empty comparison.
+	 *
+	 * @return A zeroed comparison.
+	 */
+
+	static Comparison *create();
+
+	/**
+	 * @brief Compares the shell environment of the two observations.
+	 *
+	 * @return "same_snapshot", "changed_snapshot", or "unknown" when either
+	 *         side has no environment identity.
+	 */
+
+	const char *environment() const;
+
+	/**
+	 * @brief Renders the comparison for the trace.
+	 *
+	 * @return A dict with the kind, both call ids, exit codes and generations,
+	 *         and the environment comparison.
+	 */
+
+	sp_val *metadata() const;
+
+	/**
+	 * @brief Words the comparison for the model.
+	 *
+	 * @return The diagnostic text.
+	 */
+
+	char *diagnostic() const;
 };
-
-/**
- * @brief Allocates an empty comparison.
- *
- * @return A zeroed comparison.
- */
-
-struct comparison *comparison_new(void);
-
-/**
- * @brief Compares the shell environment of the two observations.
- *
- * @param self  Comparison.
- * @return "same_snapshot", "changed_snapshot", or "unknown" when either
- *         side has no environment identity.
- */
-
-const char *comparison_environment(const struct comparison *self);
-
-/**
- * @brief Renders the comparison for the trace.
- *
- * @param self  Comparison.
- * @return A dict with the kind, both call ids, exit codes and generations,
- *         and the environment comparison.
- */
-
-sp_val *comparison_metadata(const struct comparison *self);
-
-/**
- * @brief Words the comparison for the model.
- *
- * @param self  Comparison.
- * @return The diagnostic text.
- */
-
-char *comparison_diagnostic(const struct comparison *self);
 
 /**
  * @brief Limits of a causal review.
@@ -140,38 +122,57 @@ struct causal_review_opts {
  * @brief Remembers the last result of each command and compares the next to it.
  */
 
-struct causal_review {
+class CausalReview {
+public:
 	int64_t capacity;
 	sp_val *limits;      /**< dict: comparison kind -> most remarks of that kind */
 	sp_val *counts;      /**< dict: comparison kind -> remarks made */
-	struct sp_map *seen; /**< internal: command key -> last observation, oldest first */
+	Map *seen; /**< internal: command key -> last observation, oldest first */
+
+	/**
+	 * @brief Tells whether the causal review is enabled.
+	 *
+	 * @return false only when SPEAR_CAUSAL_REVIEW is "0".
+	 */
+
+	static bool enabled();
+
+	/**
+	 * @brief Recognizes the known ambiguous zero statuses of a command.
+	 *
+	 * Not a full shell parser: a zero status the tool itself flagged, or a
+	 * command ending in a status print after ";" or "||".
+	 *
+	 * @param item  Record of the call.
+	 * @return true when the zero exit may not belong to the intended check.
+	 */
+
+	static bool possibly_masked(const ToolRecord *item);
+
+	/**
+	 * @brief Creates a causal review.
+	 *
+	 * @param opts  Limits; NULL for the defaults.
+	 * @return The review.
+	 */
+
+	static CausalReview *create(const struct causal_review_opts *opts);
+
+	/**
+	 * @brief Records one call and returns a comparison when one is worth a remark.
+	 *
+	 * Only a completed shell result with a known identity is an experiment
+	 * result; a refused, cancelled or timed-out command is reported as not
+	 * executed. A nonzero exit is a valid negative observation.
+	 *
+	 * @param item    Record of the call.
+	 * @param before  Mutation generation before the call.
+	 * @param after   Mutation generation after the call.
+	 * @return The comparison, or NULL when there is nothing to remark or the
+	 *         limit for its kind is reached.
+	 */
+
+	Comparison *observe(const ToolRecord *item, int64_t before, int64_t after);
 };
-
-/**
- * @brief Creates a causal review.
- *
- * @param opts  Limits; NULL for the defaults.
- * @return The review.
- */
-
-struct causal_review *causal_review_new(const struct causal_review_opts *opts);
-
-/**
- * @brief Records one call and returns a comparison when one is worth a remark.
- *
- * Only a completed shell result with a known identity is an experiment
- * result; a refused, cancelled or timed-out command is reported as not
- * executed. A nonzero exit is a valid negative observation.
- *
- * @param self    Review.
- * @param item    Record of the call.
- * @param before  Mutation generation before the call.
- * @param after   Mutation generation after the call.
- * @return The comparison, or NULL when there is nothing to remark or the
- *         limit for its kind is reached.
- */
-
-struct comparison *causal_review_observe(struct causal_review *self, const struct tool_record *item,
-					 int64_t before, int64_t after);
 
 #endif

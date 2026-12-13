@@ -76,7 +76,7 @@ static int parse_finite(const char *value, double *out)
  *            extent is negative.
  */
 
-static sp_val *bbox(const struct sp_strv *columns)
+static sp_val *bbox(const Strv *columns)
 {
 	double x0, y0, w, h;
 
@@ -111,7 +111,7 @@ sp_val *standard_layout_extract_layout(const char *pdf_path, const char *pdf_sha
 	char *source = sp_path_expanduser(pdf_path);
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *completed;
-	struct sp_strv *rows;
+	Strv *rows;
 	sp_val *pages = spv_list();
 	sp_val *page = NULL, *block = NULL, *line = NULL;
 	sp_val *artifact, *entry;
@@ -126,7 +126,7 @@ sp_val *standard_layout_extract_layout(const char *pdf_path, const char *pdf_sha
 	opts.text = true;
 	opts.timeout = 600;
 	opts.raise_timeout = true;
-	completed = sp_proc_run(sp_strv_of("pdftotext", "-tsv", "-enc", "UTF-8", source, "-", NULL),
+	completed = sp_proc_run(Strv::of("pdftotext", "-tsv", "-enc", "UTF-8", source, "-", NULL),
 				&opts);
 	if (!completed) {
 		if (sp_err_is(&OSError) || sp_err_is(&TimeoutExpired)) {
@@ -145,7 +145,7 @@ sp_val *standard_layout_extract_layout(const char *pdf_path, const char *pdf_sha
 
 	rows = sp_splitlines(completed->out, false);
 	for (size_t i = 1; i < rows->len; i++) {
-		struct sp_strv *columns = sp_split(rows->items[i], "\t");
+		Strv *columns = sp_split(rows->items[i], "\t");
 		int64_t level, number;
 		const char *text;
 
@@ -209,7 +209,7 @@ sp_val *standard_layout_extract_layout(const char *pdf_path, const char *pdf_sha
 			line = spv_dict_of("line", spv_int((int64_t)spv_len(lines)), "bbox", box,
 					   "words", spv_list(), NULL);
 			spv_append(lines, line);
-		} else if (level == LEVEL_WORD && line && !sp_re_match_p(MARKER, 0, text)) {
+		} else if (level == LEVEL_WORD && line && !Re::match_p(MARKER, 0, text)) {
 			sp_val *box = bbox(columns);
 
 			if (!box)

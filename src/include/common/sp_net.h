@@ -14,6 +14,9 @@
 #include <common/sp_core.h>
 #include <common/sp_str.h>
 
+class Ip;
+class Ipnet;
+
 /* A name that does not resolve; the message is "[Errno -2] Name or service not known". */
 
 SP_EXC_DECLARE(NetResolveError);
@@ -22,186 +25,177 @@ SP_EXC_DECLARE(NetResolveError);
  * @brief One IPv4 or IPv6 address.
  */
 
-struct sp_ip {
+class Ip {
+public:
 	int version;          /**< 4 or 6. */
 	uint8_t addr[16];     /**< Network order; an IPv4 address uses addr[0..3]. */
 	const char *scope_id; /**< Zone of a scoped IPv6 address, else NULL. */
+
+	/**
+	 * @brief Parses the text of an address, strictly.
+	 *
+	 * IPv4 is four decimal octets without leading zeros; IPv6 is any RFC 4291
+	 * form, with an optional "%zone". Nothing is trimmed.
+	 *
+	 * @param text  The address.
+	 * @return The address; NULL with a pending error.
+	 * @exception ValueError "'x' does not appear to be an IPv4 or IPv6 address".
+	 */
+
+	static Ip *parse(const char *text);
+
+	/**
+	 * @brief Tells whether a text is an address, without raising.
+	 *
+	 * @param text  Candidate; NULL is not an address.
+	 * @return True when Ip::parse() would accept it.
+	 */
+
+	static bool valid(const char *text);
+
+	/**
+	 * @brief The canonical text of an address.
+	 *
+	 * IPv6 is lower case with its longest run of zero groups compressed, and
+	 * never in dotted form; the zone follows a '%'.
+	 *
+	 * @return Its text.
+	 */
+
+	char *str() const;
+
+	/**
+	 * @brief Compares two addresses.
+	 *
+	 * @param b  Second address.
+	 * @return True when version, bytes and zone are the same.
+	 */
+
+	bool eq(const Ip *b) const;
+
+	/**
+	 * @brief The IPv4 address carried by an IPv4-mapped IPv6 address.
+	 *
+	 * @return The embedded address when ip is in ::ffff:0:0/96, else NULL.
+	 */
+
+	Ip *ipv4_mapped() const;
+
+	/**
+	 * @brief Not globally reachable, per the IANA special-purpose registries.
+	 *
+	 * False for the shared address space 100.64.0.0/10. An IPv4-mapped IPv6
+	 * address answers as the IPv4 address it carries.
+	 *
+	 * @param ip  The address.
+	 * @return True for a private, loopback, link-local, documentation or
+	 *         otherwise non-routable address.
+	 */
+
+	static bool is_private(const Ip *ip);
+
+	/**
+	 * @brief Globally reachable.
+	 *
+	 * The opposite of Ip::is_private(), except in 100.64.0.0/10 where both
+	 * are false.
+	 *
+	 * @return True for an address the public internet routes.
+	 */
+
+	bool is_global() const;
+
+	/**
+	 * @brief Loopback: 127.0.0.0/8 or ::1.
+	 *
+	 * @return True for a loopback address.
+	 */
+
+	bool is_loopback() const;
+
+	/**
+	 * @brief Link-local: 169.254.0.0/16 or fe80::/10.
+	 *
+	 * @return True for a link-local address.
+	 */
+
+	bool is_link_local() const;
+
+	/**
+	 * @brief Site-local: fec0::/10, which RFC 3879 deprecated.
+	 *
+	 * @return True for a site-local IPv6 address; never for IPv4.
+	 */
+
+	bool is_site_local() const;
+
+	/**
+	 * @brief Multicast: 224.0.0.0/4 or ff00::/8.
+	 *
+	 * @return True for a multicast address.
+	 */
+
+	bool is_multicast() const;
+
+	/**
+	 * @brief Reserved by the IETF: 240.0.0.0/4, or the unassigned IPv6 blocks.
+	 *
+	 * @return True for a reserved address.
+	 */
+
+	bool is_reserved() const;
+
+	/**
+	 * @brief Unspecified: 0.0.0.0 or ::.
+	 *
+	 * @return True for the unspecified address.
+	 */
+
+	bool is_unspecified() const;
 };
 
 /**
  * @brief An address block: its first address and the length of its prefix.
  */
 
-struct sp_ipnet {
-	struct sp_ip address;
+class Ipnet {
+public:
+	Ip address;
 	int prefixlen;
+
+	/**
+	 * @brief Parses "address/prefix"; a bare address is a block of one.
+	 *
+	 * An IPv4 block also takes a dotted netmask or host mask after the slash.
+	 *
+	 * @param text    The block.
+	 * @param strict  True refuses an address with bits set past the prefix;
+	 *                false clears them.
+	 * @return The block; NULL with a pending error.
+	 * @exception ValueError "'x' does not appear to be an IPv4 or IPv6 network",
+	 *            or "x has host bits set".
+	 */
+
+	static Ipnet *parse(const char *text, bool strict);
+
+	/**
+	 * @brief The text of a block, "address/prefix".
+	 *
+	 * @param net  The block.
+	 * @return Its text.
+	 */
+
+	static char *str(const Ipnet *net);
+
+	/**
+	 * @brief Tells whether an address belongs to a block.
+	 *
+	 * @param ip   The address; its zone is ignored.
+	 * @return True when ip has the version and the prefix of net.
+	 */
+
+	bool contains(const Ip *ip) const;
 };
-
-/**
- * @brief Parses the text of an address, strictly.
- *
- * IPv4 is four decimal octets without leading zeros; IPv6 is any RFC 4291
- * form, with an optional "%zone". Nothing is trimmed.
- *
- * @param text  The address.
- * @return The address; NULL with a pending error.
- * @exception ValueError "'x' does not appear to be an IPv4 or IPv6 address".
- */
-
-struct sp_ip *sp_ip_parse(const char *text);
-
-/**
- * @brief Tells whether a text is an address, without raising.
- *
- * @param text  Candidate; NULL is not an address.
- * @return True when sp_ip_parse() would accept it.
- */
-
-bool sp_ip_valid(const char *text);
-
-/**
- * @brief The canonical text of an address.
- *
- * IPv6 is lower case with its longest run of zero groups compressed, and
- * never in dotted form; the zone follows a '%'.
- *
- * @param ip  The address.
- * @return Its text.
- */
-
-char *sp_ip_str(const struct sp_ip *ip);
-
-/**
- * @brief Compares two addresses.
- *
- * @param a  First address.
- * @param b  Second address.
- * @return True when version, bytes and zone are the same.
- */
-
-bool sp_ip_eq(const struct sp_ip *a, const struct sp_ip *b);
-
-/**
- * @brief The IPv4 address carried by an IPv4-mapped IPv6 address.
- *
- * @param ip  Any address.
- * @return The embedded address when ip is in ::ffff:0:0/96, else NULL.
- */
-
-struct sp_ip *sp_ip_ipv4_mapped(const struct sp_ip *ip);
-
-/**
- * @brief Not globally reachable, per the IANA special-purpose registries.
- *
- * False for the shared address space 100.64.0.0/10. An IPv4-mapped IPv6
- * address answers as the IPv4 address it carries.
- *
- * @param ip  The address.
- * @return True for a private, loopback, link-local, documentation or
- *         otherwise non-routable address.
- */
-
-bool sp_ip_is_private(const struct sp_ip *ip);
-
-/**
- * @brief Globally reachable.
- *
- * The opposite of sp_ip_is_private(), except in 100.64.0.0/10 where both
- * are false.
- *
- * @param ip  The address.
- * @return True for an address the public internet routes.
- */
-
-bool sp_ip_is_global(const struct sp_ip *ip);
-
-/**
- * @brief Loopback: 127.0.0.0/8 or ::1.
- *
- * @param ip  The address.
- * @return True for a loopback address.
- */
-
-bool sp_ip_is_loopback(const struct sp_ip *ip);
-
-/**
- * @brief Link-local: 169.254.0.0/16 or fe80::/10.
- *
- * @param ip  The address.
- * @return True for a link-local address.
- */
-
-bool sp_ip_is_link_local(const struct sp_ip *ip);
-
-/**
- * @brief Site-local: fec0::/10, which RFC 3879 deprecated.
- *
- * @param ip  The address.
- * @return True for a site-local IPv6 address; never for IPv4.
- */
-
-bool sp_ip_is_site_local(const struct sp_ip *ip);
-
-/**
- * @brief Multicast: 224.0.0.0/4 or ff00::/8.
- *
- * @param ip  The address.
- * @return True for a multicast address.
- */
-
-bool sp_ip_is_multicast(const struct sp_ip *ip);
-
-/**
- * @brief Reserved by the IETF: 240.0.0.0/4, or the unassigned IPv6 blocks.
- *
- * @param ip  The address.
- * @return True for a reserved address.
- */
-
-bool sp_ip_is_reserved(const struct sp_ip *ip);
-
-/**
- * @brief Unspecified: 0.0.0.0 or ::.
- *
- * @param ip  The address.
- * @return True for the unspecified address.
- */
-
-bool sp_ip_is_unspecified(const struct sp_ip *ip);
-
-/**
- * @brief Parses "address/prefix"; a bare address is a block of one.
- *
- * An IPv4 block also takes a dotted netmask or host mask after the slash.
- *
- * @param text    The block.
- * @param strict  True refuses an address with bits set past the prefix;
- *                false clears them.
- * @return The block; NULL with a pending error.
- * @exception ValueError "'x' does not appear to be an IPv4 or IPv6 network",
- *            or "x has host bits set".
- */
-
-struct sp_ipnet *sp_ipnet_parse(const char *text, bool strict);
-
-/**
- * @brief The text of a block, "address/prefix".
- *
- * @param net  The block.
- * @return Its text.
- */
-
-char *sp_ipnet_str(const struct sp_ipnet *net);
-
-/**
- * @brief Tells whether an address belongs to a block.
- *
- * @param net  The block.
- * @param ip   The address; its zone is ignored.
- * @return True when ip has the version and the prefix of net.
- */
-
-bool sp_ipnet_contains(const struct sp_ipnet *net, const struct sp_ip *ip);
 
 /**
  * @brief Raises KeyboardInterrupt when SIGINT arrived, in the main thread.
@@ -225,7 +219,7 @@ int sp_net_check_interrupt(void);
  * @exception NetResolveError when the name does not resolve.
  */
 
-struct sp_strv *sp_net_resolve(const char *host, int port);
+Strv *sp_net_resolve(const char *host, int port);
 
 /**
  * @brief Opens a TCP connection, trying each address of the host in turn.

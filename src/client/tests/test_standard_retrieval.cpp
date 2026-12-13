@@ -10,11 +10,11 @@
 
 static void test_tokenize(void)
 {
-	SP_EXPECT_STR(sp_join("|", standard_retrieval_tokenize(
+	SP_EXPECT_STR(sp_join("|", StandardRetrieval::tokenize(
 					   "Hello World foo.bar-baz_qux/2 x--y CAF\xc3\x89 \xc2\xa7"
 					   "3")),
 		      "hello|world|foo.bar-baz_qux/2|x|y|caf|3");
-	SP_EXPECT_INT(standard_retrieval_tokenize(NULL)->len, 0);
+	SP_EXPECT_INT(StandardRetrieval::tokenize(NULL)->len, 0);
 }
 
 /**
@@ -23,7 +23,7 @@ static void test_tokenize(void)
 
 static void test_policy_fingerprint(void)
 {
-	SP_EXPECT_STR(standard_retrieval_policy_fingerprint(standard_retrieval_policy_new()),
+	SP_EXPECT_STR((StandardRetrievalPolicy::create())->fingerprint(),
 		      "70694ee86bddc80df2c549c0f6ad0a5b12bec10aaa3003ff39fd7aebd27418f2");
 }
 
@@ -33,19 +33,19 @@ static void test_policy_fingerprint(void)
 
 static void test_result_to_val(void)
 {
-	struct standard_search_result *r = standard_search_result_new();
+	StandardSearchResult *r = StandardSearchResult::create();
 
 	r->source_id = "s";
 	r->standard_id = "S";
 	r->revision = "R";
 	r->page = 3;
-	sp_strv_push(r->heading_path, "a");
+	r->heading_path->push("a");
 	r->content_type = "TABLE";
 	r->modality = "NONE";
 	r->snippet = "snip";
 	r->score = 1.5;
 	r->rank = 1;
-	SP_EXPECT_STR(sp_json_dumps(standard_search_result_to_val(r)),
+	SP_EXPECT_STR(sp_json_dumps(r->to_val()),
 		      "{\"source_id\": \"s\", \"standard_id\": \"S\", \"revision\": \"R\", "
 		      "\"section\": null, \"page\": 3, \"heading_path\": [\"a\"], "
 		      "\"content_type\": \"TABLE\", \"modality\": \"NONE\", \"snippet\": \"snip\", "
@@ -63,19 +63,19 @@ static void test_result_to_val(void)
 
 static void test_refusals(void)
 {
-	struct standard_retrieval *r = standard_retrieval_new(NULL, NULL, NULL);
+	StandardRetrieval *r = StandardRetrieval::create(NULL, NULL, NULL);
 	struct standard_retrieval_search_opts opts = { 0 };
 
-	SP_EXPECT(!standard_retrieval_search(r, "S", "R", "  ", NULL));
+	SP_EXPECT(!r->search("S", "R", "  ", NULL));
 	SP_EXPECT_STR(sp_err_msg(), "standard search query must not be empty");
 	sp_err_clear();
 	opts.limit = spv_int(21);
-	SP_EXPECT(!standard_retrieval_search(r, "S", "R", "x", &opts));
+	SP_EXPECT(!r->search("S", "R", "x", &opts));
 	SP_EXPECT_STR(sp_err_msg(), "invalid standard retrieval limit or mode");
 	sp_err_clear();
 	opts.limit = NULL;
 	opts.mode = "fuzzy";
-	SP_EXPECT(!standard_retrieval_search(r, "S", "R", "x", &opts));
+	SP_EXPECT(!r->search("S", "R", "x", &opts));
 	SP_EXPECT(sp_err_is(&ValueError));
 	sp_err_clear();
 }

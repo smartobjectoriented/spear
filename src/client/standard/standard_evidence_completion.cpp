@@ -24,7 +24,7 @@
 
 static sp_val *counter_of(const char *text)
 {
-	struct sp_strv *tokens = standard_retrieval_tokenize(text);
+	Strv *tokens = StandardRetrieval::tokenize(text);
 	sp_val *counts = spv_dict();
 	size_t i;
 
@@ -41,9 +41,9 @@ static sp_val *counter_of(const char *text)
  * @return The scorer.
  */
 
-struct bm25 *bm25_new(const struct sp_strv *documents)
+Bm25 *Bm25::create(const Strv *documents)
 {
-	struct bm25 *self = SP_NEW(struct bm25);
+	Bm25 *self = SP_NEW(Bm25);
 	int64_t total = 0;
 	size_t i;
 
@@ -78,16 +78,15 @@ struct bm25 *bm25_new(const struct sp_strv *documents)
 /**
  * @brief Scores one document against the terms of a query.
  *
- * @param self         Scorer.
  * @param query_terms  Tokens of the query.
  * @param index        Position of the document among those indexed.
  * @return The BM25 score; 0.0 when no term occurs in the document.
  * @exception IndexError when @p index names no document; test sp_err().
  */
 
-double bm25_score(const struct bm25 *self, const struct sp_strv *query_terms, int64_t index)
+double Bm25::score(const Strv *query_terms, int64_t index) const
 {
-	int64_t documents = (int64_t)spv_len(self->terms);
+	int64_t documents = (int64_t)spv_len(this->terms);
 	double total = 0.0, length, average;
 	sp_val *terms;
 	size_t i;
@@ -100,9 +99,9 @@ double bm25_score(const struct bm25 *self, const struct sp_strv *query_terms, in
 		return 0.0;
 	}
 
-	length = (double)spv_as_int(spv_at(self->lengths, index), 0);
-	terms = spv_at(self->terms, index);
-	average = self->average ? self->average : 1;
+	length = (double)spv_as_int(spv_at(this->lengths, index), 0);
+	terms = spv_at(this->terms, index);
+	average = this->average ? this->average : 1;
 
 	for (i = 0; i < query_terms->len; i++) {
 		int64_t count = spv_get_int(terms, query_terms->items[i], 0);
@@ -112,7 +111,7 @@ double bm25_score(const struct bm25 *self, const struct sp_strv *query_terms, in
 		if (!count)
 			continue;
 
-		n = spv_get_int(self->frequency, query_terms->items[i], 0);
+		n = spv_get_int(this->frequency, query_terms->items[i], 0);
 		idf = log(1 + ((double)(documents - n) + 0.5) / ((double)n + 0.5));
 		total += idf * (double)count * (STANDARD_EVIDENCE_COMPLETION_K1 + 1) /
 			 ((double)count + STANDARD_EVIDENCE_COMPLETION_K1 *
@@ -136,7 +135,7 @@ double bm25_score(const struct bm25 *self, const struct sp_strv *query_terms, in
 
 static char *searchable(const sp_val *unit)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	sp_val *structure = spv_get(unit, "table_structure"), *column;
 	const char *caption;
 
@@ -144,15 +143,15 @@ static char *searchable(const sp_val *unit)
 		caption = spv_str_or(spv_get(structure, "caption"), "");
 
 		if (*caption)
-			sp_strv_push(parts, caption);
+			parts->push(caption);
 
 		SPV_LIST_FOREACH(spv_get(structure, "columns"), column) {
 			if (spv_truthy(column))
-				sp_strv_push(parts, spv_as_str(column));
+				parts->push(spv_as_str(column));
 		}
 	}
 
-	sp_strv_push(parts, spv_str_or(spv_get(unit, "text"), ""));
+	parts->push(spv_str_or(spv_get(unit, "text"), ""));
 
 	return sp_join(" ", parts);
 }
@@ -170,12 +169,12 @@ static char *searchable(const sp_val *unit)
  *         SHARED_IDENTIFIER, in that order; shared, never modified.
  */
 
-const struct sp_strv *standard_evidence_completion_priority(void)
+const Strv *standard_evidence_completion_priority(void)
 {
-	static struct sp_strv *priority;
+	static Strv *priority;
 
 	if (!priority)
-		priority = sp_strv_of(STANDARD_EVIDENCE_COMPLETION_EXPLICIT_REFERENCE,
+		priority = Strv::of(STANDARD_EVIDENCE_COMPLETION_EXPLICIT_REFERENCE,
 				      STANDARD_EVIDENCE_COMPLETION_DECLARATION_SIBLING,
 				      STANDARD_EVIDENCE_COMPLETION_TABLE_IDENTIFIER,
 				      STANDARD_EVIDENCE_COMPLETION_SHARED_IDENTIFIER, NULL);
@@ -192,7 +191,7 @@ const struct sp_strv *standard_evidence_completion_priority(void)
 
 static int64_t priority_of(const char *relation)
 {
-	return (int64_t)sp_strv_index(standard_evidence_completion_priority(), relation);
+	return (int64_t)Strv::index(standard_evidence_completion_priority(), relation);
 }
 
 /**
@@ -201,9 +200,9 @@ static int64_t priority_of(const char *relation)
  * @return The compiled pattern.
  */
 
-static struct sp_re *table_reference(void)
+static Re *table_reference(void)
 {
-	return sp_re_compile("\\bTable\\s+(\\d+(?:[.\\-]\\d+)*)", SP_RE_I);
+	return Re::compile("\\bTable\\s+(\\d+(?:[.\\-]\\d+)*)", SP_RE_I);
 }
 
 /**
@@ -213,21 +212,21 @@ static struct sp_re *table_reference(void)
  * @return The names as written, without duplicates, in order of occurrence.
  */
 
-static struct sp_strv *identifiers(const char *text)
+static Strv *identifiers(const char *text)
 {
-	struct sp_strv *found = normative_claims_identifier_findall(sp_or(text, ""));
-	struct sp_set *seen = sp_set_new();
-	struct sp_strv *out = sp_strv_new();
+	Strv *found = normative_claims_identifier_findall(sp_or(text, ""));
+	Set *seen = Set::create();
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; found && i < found->len; i++) {
 		const char *token = found->items[i];
 
-		if (sp_set_has(normative_claims_not_identifiers(), sp_upper(token)))
+		if (Set::has(normative_claims_not_identifiers(), sp_upper(token)))
 			continue;
 
-		if (sp_set_add(seen, token))
-			sp_strv_push(out, token);
+		if (Set::add(seen, token))
+			out->push(token);
 	}
 
 	return out;
@@ -242,27 +241,27 @@ static struct sp_strv *identifiers(const char *text)
 
 static char *normalise(const char *token)
 {
-	return sp_lower(sp_re_sub_p("[-_\\s]", 0, "", token, 0));
+	return sp_lower(Re::sub_p("[-_\\s]", 0, "", token, 0));
 }
 
 /**
  * @brief Adds a source id to the set a map holds under a key.
  *
- * @param map     Key to struct sp_set *.
+ * @param map     Key to Set *.
  * @param key     Key.
  * @param source  Source id to add.
  */
 
-static void map_set_add(struct sp_map *map, const char *key, const char *source)
+static void map_set_add(Map *map, const char *key, const char *source)
 {
-	struct sp_set *set = static_cast<struct sp_set*>(sp_map_get(map, key));
+	Set *set = static_cast<Set*>(map->get(key));
 
 	if (!set) {
-		set = sp_set_new();
-		sp_map_set(map, key, set);
+		set = Set::create();
+		map->set(key, set);
 	}
 
-	sp_set_add(set, source);
+	Set::add(set, source);
 }
 
 /** @brief A declaration awaiting its place among its siblings. */
@@ -304,24 +303,24 @@ static int cmp_declaration(const void *a, const void *b, void *ctx)
  * @exception KeyError when a unit has no "source_id".
  */
 
-struct relation_graph *relation_graph_new(const sp_val *units)
+RelationGraph *RelationGraph::create(const sp_val *units)
 {
-	struct relation_graph *self = SP_NEW(struct relation_graph);
-	struct sp_vec *records, *declarations = sp_vec_new();
+	RelationGraph *self = SP_NEW(RelationGraph);
+	Vec *records, *declarations = Vec::create();
 	const char *source;
 	sp_val *unit;
 	size_t i, j;
 
 	self->units = spv_dict();
-	self->records = sp_map_new();
-	self->by_identity = sp_map_new();
-	self->by_identifier = sp_map_new();
-	self->is_row = sp_set_new();
-	self->siblings = sp_map_new();
+	self->records = Map::create();
+	self->by_identity = Map::create();
+	self->by_identifier = Map::create();
+	self->is_row = Set::create();
+	self->siblings = Map::create();
 
 	SPV_LIST_FOREACH(units, unit) {
 		if (!spv_has(unit, "source_id"))
-			return static_cast<struct relation_graph*>(sp_raise(&KeyError, "'source_id'"));
+			return static_cast<RelationGraph*>(sp_raise(&KeyError, "'source_id'"));
 
 		spv_set(self->units, spv_get_str(unit, "source_id"), unit);
 	}
@@ -332,19 +331,19 @@ struct relation_graph *relation_graph_new(const sp_val *units)
 		return NULL;
 
 	for (i = 0; i < records->len; i++) {
-		struct provision_record *record = static_cast<struct provision_record*>(records->items[i]);
-		const struct provision_identity_key *key = record->key;
-		struct sp_vec *list = static_cast<struct sp_vec*>(sp_map_get(self->records, record->source_id));
+		ProvisionRecord *record = static_cast<ProvisionRecord*>(records->items[i]);
+		const ProvisionIdentityKey *key = record->key;
+		Vec *list = static_cast<Vec*>(self->records->get(record->source_id));
 
 		if (!list) {
-			list = sp_vec_new();
-			sp_map_set(self->records, record->source_id, list);
+			list = Vec::create();
+			self->records->set(record->source_id, list);
 		}
 
-		sp_vec_push(list, record);
+		list->push(record);
 
-		if (key->type == PROVISION_IDENTITY_KEY_PROVISION && provision_key_of(key)->ordinal) {
-			map_set_add(self->by_identity, provision_identity_key_str(key),
+		if (key->type == PROVISION_IDENTITY_KEY_PROVISION && ProvisionKey::of(key)->ordinal) {
+			map_set_add(self->by_identity, ProvisionIdentityKey::str(key),
 				    record->source_id);
 
 			if (sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION)) {
@@ -352,22 +351,22 @@ struct relation_graph *relation_graph_new(const sp_val *units)
 
 				item->section = key->section;
 				item->source = record->source_id;
-				sp_vec_push(declarations, item);
+				declarations->push(item);
 			}
 		} else if (key->type == PROVISION_IDENTITY_KEY_TABLE_ROW) {
-			const struct table_row_key *row = table_row_key_of(key);
+			const TableRowKey *row = TableRowKey::of(key);
 
 			map_set_add(self->by_identity,
 				    sp_fmt("TableRow %s:%lld", row->table, (long long)row->row),
 				    record->source_id);
 			map_set_add(self->by_identity, sp_fmt("Table %s", row->table),
 				    record->source_id);
-			sp_set_add(self->is_row, record->source_id);
+			Set::add(self->is_row, record->source_id);
 		}
 	}
 
 	SPV_DICT_FOREACH(self->units, source, unit) {
-		struct sp_strv *tokens = identifiers(spv_str_or(spv_get(unit, "text"), ""));
+		Strv *tokens = identifiers(spv_str_or(spv_get(unit, "text"), ""));
 
 		for (j = 0; j < tokens->len; j++)
 			map_set_add(self->by_identifier, normalise(tokens->items[j]), source);
@@ -385,18 +384,18 @@ struct relation_graph *relation_graph_new(const sp_val *units)
 		item->position = spv_get_int(spv_get(self->units, item->source), "unit_position", 0);
 	}
 
-	sp_vec_sort(declarations, cmp_declaration, NULL);
+	declarations->sort(cmp_declaration, NULL);
 
 	for (i = 0; i < declarations->len; i++) {
 		const struct declaration *item = static_cast<const struct declaration*>(declarations->items[i]);
-		struct sp_strv *row = static_cast<struct sp_strv*>(sp_map_get(self->siblings, item->section));
+		Strv *row = static_cast<Strv*>(self->siblings->get(item->section));
 
 		if (!row) {
-			row = sp_strv_new();
-			sp_map_set(self->siblings, item->section, row);
+			row = Strv::create();
+			self->siblings->set(item->section, row);
 		}
 
-		sp_strv_push(row, item->source);
+		row->push(item->source);
 	}
 
 	return self;
@@ -410,35 +409,34 @@ struct relation_graph *relation_graph_new(const sp_val *units)
  * @return Source ids of the cited units.
  */
 
-static struct sp_set *cited(const struct relation_graph *self, const sp_val *unit)
+static Set *cited(const RelationGraph *self, const sp_val *unit)
 {
 	const char *text = spv_str_or(spv_get(unit, "text"), "");
-	struct sp_set *found = sp_set_new();
-	struct sp_vec *labels = provision_identity_labels_in(text);
-	struct sp_vec *tables = sp_re_finditer(table_reference(), text);
+	Set *found = Set::create();
+	Vec *labels = provision_identity_labels_in(text);
+	Vec *tables = Re::finditer(table_reference(), text);
 	size_t i;
 
 	for (i = 0; labels && i < labels->len; i++) {
 		const struct provision_identity_label *label = static_cast<const struct provision_identity_label*>(labels->items[i]);
 		char *printed = sp_slice(text, (int64_t)label->start, (int64_t)label->end);
-		struct sp_set *hits;
+		Set *hits;
 
 		/* The ordinal as printed: a leading zero names no declared key. */
 
-		hits = static_cast<struct sp_set*>(sp_map_get(self->by_identity,
+		hits = static_cast<Set*>(self->by_identity->get(
 				  sp_fmt("%s %s-%s", label->kind, label->section,
 					 printed + sp_rfind(printed, "-") + 1)));
 
 		if (hits)
-			sp_set_update(found, hits);
+			found->update(hits);
 	}
 
 	for (i = 0; tables && i < tables->len; i++) {
-		struct sp_set *hits = static_cast<struct sp_set*>(sp_map_get(
-			self->by_identity, sp_fmt("Table %s", sp_match_group(static_cast<const struct sp_match*>(tables->items[i]), 1))));
+		Set *hits = static_cast<Set*>(self->by_identity->get(sp_fmt("Table %s", Match::group(static_cast<const Match*>(tables->items[i]), 1))));
 
 		if (hits)
-			sp_set_update(found, hits);
+			found->update(hits);
 	}
 
 	return found;
@@ -473,18 +471,18 @@ static int cmp_neighbour(const void *a, const void *b, void *ctx)
  * @param target    Related unit.
  */
 
-static void add_edge(struct sp_vec *found, struct sp_set *seen, const char *relation,
+static void add_edge(Vec *found, Set *seen, const char *relation,
 		     const char *target)
 {
 	struct relation_graph_neighbour *edge;
 
-	if (!sp_set_add(seen, sp_fmt("%s\n%s", relation, target)))
+	if (!Set::add(seen, sp_fmt("%s\n%s", relation, target)))
 		return;
 
 	edge = SP_NEW(struct relation_graph_neighbour);
 	edge->relation = relation;
 	edge->target = target;
-	sp_vec_push(found, edge);
+	found->push(edge);
 }
 
 /**
@@ -493,26 +491,24 @@ static void add_edge(struct sp_vec *found, struct sp_set *seen, const char *rela
  * Sorted by relation priority, then by target, so the recorded reason a
  * companion was reached is the same from run to run.
  *
- * @param self       Graph.
  * @param source_id  Unit to start from.
  * @return Vector of struct relation_graph_neighbour *, without duplicates;
  *         empty when the unit is unknown.
  */
 
-struct sp_vec *relation_graph_neighbours(const struct relation_graph *self,
-					 const char *source_id)
+Vec *RelationGraph::neighbours(const char *source_id) const
 {
-	sp_val *unit = spv_get(self->units, source_id);
-	struct sp_vec *found = sp_vec_new();
-	struct sp_set *seen = sp_set_new();
-	struct sp_strv *targets, *tokens, *row;
+	sp_val *unit = spv_get(this->units, source_id);
+	Vec *found = Vec::create();
+	Set *seen = Set::create();
+	Strv *targets, *tokens, *row;
 	const char *relation;
 	size_t i, j;
 
 	if (!unit)
 		return found;
 
-	targets = sp_set_items(cited(self, unit));
+	targets = Set::items(cited(this, unit));
 
 	for (i = 0; i < targets->len; i++) {
 		if (!sp_streq(targets->items[i], source_id))
@@ -520,14 +516,14 @@ struct sp_vec *relation_graph_neighbours(const struct relation_graph *self,
 				 targets->items[i]);
 	}
 
-	relation = sp_set_has(self->is_row, source_id)
+	relation = Set::has(this->is_row, source_id)
 			   ? STANDARD_EVIDENCE_COMPLETION_TABLE_IDENTIFIER
 			   : STANDARD_EVIDENCE_COMPLETION_SHARED_IDENTIFIER;
 	tokens = identifiers(spv_str_or(spv_get(unit, "text"), ""));
 
 	for (i = 0; i < tokens->len; i++) {
-		struct sp_set *sources = static_cast<struct sp_set*>(sp_map_get(self->by_identifier, normalise(tokens->items[i])));
-		struct sp_strv *members = sources ? sp_set_items(sources) : sp_strv_new();
+		Set *sources = static_cast<Set*>(this->by_identifier->get(normalise(tokens->items[i])));
+		Strv *members = sources ? Set::items(sources) : Strv::create();
 
 		for (j = 0; j < members->len; j++) {
 			if (!sp_streq(members->items[j], source_id))
@@ -535,10 +531,10 @@ struct sp_vec *relation_graph_neighbours(const struct relation_graph *self,
 		}
 	}
 
-	row = static_cast<struct sp_strv*>(sp_map_get(self->siblings, spv_str_or(spv_get(unit, "section"), "")));
+	row = static_cast<Strv*>(this->siblings->get(spv_str_or(spv_get(unit, "section"), "")));
 
-	if (row && sp_strv_contains(row, source_id)) {
-		int64_t index = (int64_t)sp_strv_index(row, source_id);
+	if (row && row->contains(source_id)) {
+		int64_t index = (int64_t)Strv::index(row, source_id);
 		int64_t steps[2] = { index - 1, index + 1 };
 
 		for (i = 0; i < 2; i++) {
@@ -548,7 +544,7 @@ struct sp_vec *relation_graph_neighbours(const struct relation_graph *self,
 		}
 	}
 
-	sp_vec_sort(found, cmp_neighbour, NULL);
+	found->sort(cmp_neighbour, NULL);
 
 	return found;
 }
@@ -564,19 +560,19 @@ struct sp_vec *relation_graph_neighbours(const struct relation_graph *self,
  * @exception KeyError when a unit has no "source_id".
  */
 
-struct completion *completion_new(const sp_val *units)
+Completion *Completion::create(const sp_val *units)
 {
-	struct completion *self = SP_NEW(struct completion);
-	struct sp_strv *texts = sp_strv_new();
+	Completion *self = SP_NEW(Completion);
+	Strv *texts = Strv::create();
 	sp_val *unit;
 
-	self->graph = relation_graph_new(units);
+	self->graph = RelationGraph::create(units);
 
 	if (!self->graph)
 		return NULL;
 
-	self->order = sp_strv_new();
-	self->position = sp_map_new();
+	self->order = Strv::create();
+	self->position = Map::create();
 
 	SPV_LIST_FOREACH(units, unit) {
 		sp_val *retrievable = spv_get(unit, "retrievable");
@@ -584,13 +580,13 @@ struct completion *completion_new(const sp_val *units)
 		if (spv_has(unit, "retrievable") && !spv_truthy(retrievable))
 			continue;
 
-		sp_map_set(self->position, spv_get_str(unit, "source_id"),
+		self->position->set(spv_get_str(unit, "source_id"),
 			   spv_int((int64_t)self->order->len));
-		sp_strv_push(self->order, spv_get_str(unit, "source_id"));
-		sp_strv_push(texts, searchable(unit));
+		self->order->push(spv_get_str(unit, "source_id"));
+		texts->push(searchable(unit));
 	}
 
-	self->scorer = bm25_new(texts);
+	self->scorer = Bm25::create(texts);
 
 	return self;
 }
@@ -598,18 +594,16 @@ struct completion *completion_new(const sp_val *units)
 /**
  * @brief Scores one unit against the terms of a query.
  *
- * @param self       Completion.
  * @param terms      Tokens of the query.
  * @param source_id  Unit to score.
  * @return The BM25 score; 0.0 for a unit that is not scored.
  */
 
-double completion_score(const struct completion *self, const struct sp_strv *terms,
-			const char *source_id)
+double Completion::score(const Strv *terms, const char *source_id) const
 {
-	sp_val *index = static_cast<sp_val*>(sp_map_get(self->position, source_id));
+	sp_val *index = static_cast<sp_val*>(this->position->get(source_id));
 
-	return index ? bm25_score(self->scorer, terms, spv_as_int(index, 0)) : 0.0;
+	return index ? this->scorer->score(terms, spv_as_int(index, 0)) : 0.0;
 }
 
 /**
@@ -642,7 +636,6 @@ static int cmp_candidate(const void *a, const void *b, void *ctx)
  * One target reached by several relations, or from several primaries, keeps
  * the strongest relation and, on a tie, the lowest primary source id.
  *
- * @param self     Completion.
  * @param query    The question, for ranking companions of equal relation.
  * @param primary  Source ids of the primary hits; none of them is offered.
  * @return A list of dicts with "source_id", "relation", "priority",
@@ -650,30 +643,29 @@ static int cmp_candidate(const void *a, const void *b, void *ctx)
  *         score, then by source id.
  */
 
-sp_val *completion_candidates(const struct completion *self, const char *query,
-			      const struct sp_strv *primary)
+sp_val *Completion::candidates(const char *query, const Strv *primary) const
 {
-	struct sp_strv *terms = standard_retrieval_tokenize(query);
-	struct sp_strv *sources = sp_strv_sorted(primary);
-	struct sp_map *best = sp_map_new();
-	struct sp_vec *values;
+	Strv *terms = StandardRetrieval::tokenize(query);
+	Strv *sources = primary->sorted();
+	Map *best = Map::create();
+	Vec *values;
 	sp_val *out;
 	size_t i, j;
 
 	for (i = 0; i < sources->len; i++) {
 		const char *source = sources->items[i];
-		struct sp_vec *edges = relation_graph_neighbours(self->graph, source);
+		Vec *edges = this->graph->neighbours(source);
 
 		for (j = 0; j < edges->len; j++) {
 			const struct relation_graph_neighbour *edge = static_cast<const struct relation_graph_neighbour*>(edges->items[j]);
 			int64_t rank;
 			sp_val *seen;
 
-			if (sp_strv_contains(primary, edge->target))
+			if (primary->contains(edge->target))
 				continue;
 
 			rank = priority_of(edge->relation);
-			seen = static_cast<sp_val*>(sp_map_get(best, edge->target));
+			seen = static_cast<sp_val*>(best->get(edge->target));
 
 			/*
 			 * A companion reachable from several primaries keeps the
@@ -684,12 +676,12 @@ sp_val *completion_candidates(const struct completion *self, const char *query,
 			if (!seen || rank < spv_get_int(seen, "priority", 0) ||
 			    (rank == spv_get_int(seen, "priority", 0) &&
 			     strcmp(source, spv_get_str(seen, "reached_from")) < 0)) {
-				double score = completion_score(self, terms, edge->target);
+				double score = this->score(terms, edge->target);
 
 				if (sp_err())
 					return NULL;
 
-				sp_map_set(best, edge->target,
+				best->set(edge->target,
 					   spv_dict_of("source_id", spv_str(edge->target),
 						       "relation", spv_str(edge->relation),
 						       "priority", spv_int(rank),
@@ -699,8 +691,8 @@ sp_val *completion_candidates(const struct completion *self, const char *query,
 		}
 	}
 
-	values = sp_map_values(best);
-	sp_vec_sort(values, cmp_candidate, NULL);
+	values = Map::values(best);
+	values->sort(cmp_candidate, NULL);
 	out = spv_list();
 
 	for (i = 0; i < values->len; i++)
@@ -712,7 +704,6 @@ sp_val *completion_candidates(const struct completion *self, const char *query,
 /**
  * @brief Gives the primary hits, in their own order, then the chosen companions.
  *
- * @param self     Completion.
  * @param query    The question.
  * @param primary  Source ids of the primary hits.
  * @param budget   Most companions to append; 3 by default.
@@ -721,10 +712,9 @@ sp_val *completion_candidates(const struct completion *self, const char *query,
  *         "relation", "reached_from"} for each companion.
  */
 
-sp_val *completion_complete(const struct completion *self, const char *query,
-			    const struct sp_strv *primary, int64_t budget)
+sp_val *Completion::complete(const char *query, const Strv *primary, int64_t budget) const
 {
-	sp_val *candidates = completion_candidates(self, query, primary);
+	sp_val *candidates = this->candidates(query, primary);
 	sp_val *out, *item;
 	size_t i;
 

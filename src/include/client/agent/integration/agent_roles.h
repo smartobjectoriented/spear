@@ -8,7 +8,8 @@
 
 #include <common/sp.h>
 
-struct tool_registry;
+class AgentRoleSpec;
+class ToolRegistry;
 
 /**
  * @brief The role an agent context runs under.
@@ -44,13 +45,14 @@ bool agent_role_parse(const char *value, enum agent_role *role);
  * @brief What one role is given: its prompt, its tools and its budgets.
  *
  * Immutable once built. Every role but MAIN is read-only by construction:
- * agent_role_spec_new() refuses a specification that says otherwise.
+ * AgentRoleSpec::create() refuses a specification that says otherwise.
  */
 
-struct agent_role_spec {
+class AgentRoleSpec {
+public:
 	enum agent_role role;
 	const char *prompt_addition;
-	struct sp_set *allowed_tool_names;
+	Set *allowed_tool_names;
 	const char *execution_mode;
 	int64_t max_model_turns;
 	int64_t max_tool_calls;
@@ -60,6 +62,45 @@ struct agent_role_spec {
 	bool checkpoint_access;
 	bool recursive_delegation;
 	const char *model_override; /**< NULL keeps the session's model. */
+
+	/**
+	 * @brief Builds a role specification and checks its invariants.
+	 *
+	 * @param role                Role being specified.
+	 * @param prompt_addition     Instructions added to the role's system prompt.
+	 * @param allowed_tool_names  Tools the role may be handed; the set is copied.
+	 * @param execution_mode      Execution mode; "safe" for every specialized role.
+	 * @param max_model_turns     Model turn budget.
+	 * @param max_tool_calls      Tool call budget.
+	 * @param context_limit       Context size, in tokens.
+	 * @param opts                Optional fields; NULL leaves them all off.
+	 * @return The specification; NULL with a pending error when it is refused.
+	 * @exception ValueError when a budget is below 1, or when a role other than
+	 *            MAIN leaves safe mode, receives write, web or checkpoint access,
+	 *            or may delegate recursively.
+	 */
+
+	static AgentRoleSpec *create(enum agent_role role, const char *prompt_addition,
+					      const Set *allowed_tool_names,
+					      const char *execution_mode, int64_t max_model_turns,
+					      int64_t max_tool_calls, int64_t context_limit,
+					      const struct agent_role_spec_opts *opts);
+
+	/**
+	 * @brief Proves the registry exposes this role exactly what it declares.
+	 *
+	 * Checked in both directions: every tool the role names must be registered
+	 * and visible to it, and every tool it will be handed must be one the role
+	 * is allowed to have.
+	 *
+	 * @param registry  Registry the role's tools are taken from.
+	 * @return 0 when the registry matches; -1 with a pending error otherwise.
+	 * @exception ValueError when a named tool is missing or hidden, or when an
+	 *            exposed tool is mutating, or is a web or memory tool the role
+	 *            was not granted.
+	 */
+
+	int validate_registry(ToolRegistry *registry) const;
 };
 
 /**
@@ -73,47 +114,6 @@ struct agent_role_spec_opts {
 	bool recursive_delegation;
 	const char *model_override;
 };
-
-/**
- * @brief Builds a role specification and checks its invariants.
- *
- * @param role                Role being specified.
- * @param prompt_addition     Instructions added to the role's system prompt.
- * @param allowed_tool_names  Tools the role may be handed; the set is copied.
- * @param execution_mode      Execution mode; "safe" for every specialized role.
- * @param max_model_turns     Model turn budget.
- * @param max_tool_calls      Tool call budget.
- * @param context_limit       Context size, in tokens.
- * @param opts                Optional fields; NULL leaves them all off.
- * @return The specification; NULL with a pending error when it is refused.
- * @exception ValueError when a budget is below 1, or when a role other than
- *            MAIN leaves safe mode, receives write, web or checkpoint access,
- *            or may delegate recursively.
- */
-
-struct agent_role_spec *agent_role_spec_new(enum agent_role role, const char *prompt_addition,
-					    const struct sp_set *allowed_tool_names,
-					    const char *execution_mode, int64_t max_model_turns,
-					    int64_t max_tool_calls, int64_t context_limit,
-					    const struct agent_role_spec_opts *opts);
-
-/**
- * @brief Proves the registry exposes this role exactly what it declares.
- *
- * Checked in both directions: every tool the role names must be registered
- * and visible to it, and every tool it will be handed must be one the role
- * is allowed to have.
- *
- * @param self      Role specification.
- * @param registry  Registry the role's tools are taken from.
- * @return 0 when the registry matches; -1 with a pending error otherwise.
- * @exception ValueError when a named tool is missing or hidden, or when an
- *            exposed tool is mutating, or is a web or memory tool the role
- *            was not granted.
- */
-
-int agent_role_spec_validate_registry(const struct agent_role_spec *self,
-				      struct tool_registry *registry);
 
 /** @brief System prompt addition of the Explorer role. */
 
@@ -148,7 +148,7 @@ struct agent_roles_explorer_role_opts {
  * @exception ValueError when a budget is negative.
  */
 
-struct agent_role_spec *
+AgentRoleSpec *
 agent_roles_explorer_role(const struct agent_roles_explorer_role_opts *opts);
 
 /** @brief System prompt addition of the Reviewer role. */
@@ -187,7 +187,7 @@ struct agent_roles_reviewer_role_opts {
  * @exception ValueError when a budget is negative.
  */
 
-struct agent_role_spec *
+AgentRoleSpec *
 agent_roles_reviewer_role(const struct agent_roles_reviewer_role_opts *opts);
 
 /** @brief System prompt addition of the Planning role. */
@@ -218,7 +218,7 @@ struct agent_roles_planning_role_opts {
  * @exception ValueError when a budget is negative.
  */
 
-struct agent_role_spec *
+AgentRoleSpec *
 agent_roles_planning_role(const struct agent_roles_planning_role_opts *opts);
 
 #endif

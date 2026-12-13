@@ -12,10 +12,12 @@
 
 #include <common/sp.h>
 
-struct agent_context;
-struct agent_result;
-struct tool_record;
-struct trial;
+class AgentContext;
+class AgentResult;
+class EpisodeCollector;
+class EpisodeStore;
+class ToolRecord;
+class Trial;
 
 /** Version of the stored episode format. */
 
@@ -63,7 +65,7 @@ struct trial;
  * @return The ten counter names, from "actions" to "model_calls".
  */
 
-const struct sp_strv *trajectory_learning_counts(void);
+const Strv *trajectory_learning_counts(void);
 
 /**
  * @brief Gives the stop reasons an episode may record.
@@ -71,7 +73,7 @@ const struct sp_strv *trajectory_learning_counts(void);
  * @return The set of reasons.
  */
 
-const struct sp_set *trajectory_learning_reasons(void);
+const Set *trajectory_learning_reasons(void);
 
 /**
  * @brief Gives the core verdicts an episode may record.
@@ -79,7 +81,7 @@ const struct sp_set *trajectory_learning_reasons(void);
  * @return The set "NO_CHANGE", "UNVERIFIED", "VERIFIED".
  */
 
-const struct sp_set *trajectory_learning_verdicts(void);
+const Set *trajectory_learning_verdicts(void);
 
 /**
  * @brief Gives the task statuses an episode may record.
@@ -87,7 +89,7 @@ const struct sp_set *trajectory_learning_verdicts(void);
  * @return The set of statuses.
  */
 
-const struct sp_set *trajectory_learning_task_statuses(void);
+const Set *trajectory_learning_task_statuses(void);
 
 /**
  * @brief Gives the request words too common to identify a task.
@@ -95,7 +97,7 @@ const struct sp_set *trajectory_learning_task_statuses(void);
  * @return The set of stop words.
  */
 
-const struct sp_set *trajectory_learning_stop(void);
+const Set *trajectory_learning_stop(void);
 
 /**
  * @brief Gives the fragments that disqualify a script path from being remembered.
@@ -103,66 +105,63 @@ const struct sp_set *trajectory_learning_stop(void);
  * @return The fragments, lower case.
  */
 
-const struct sp_strv *trajectory_learning_sensitive(void);
+const Strv *trajectory_learning_sensitive(void);
 
 /**
  * @brief Counts what one task did, to be stored as an episode.
  */
 
-struct episode_collector {
-	struct trial *strategy_trial; /**< NULL outside a strategy experiment */
+class EpisodeCollector {
+public:
+	Trial *strategy_trial; /**< NULL outside a strategy experiment */
 	const char *root;
-	struct sp_strv *tokens; /**< digests of the request's words */
+	Strv *tokens; /**< digests of the request's words */
 	sp_val *counts;         /**< dict: counter name -> int */
 	sp_val *candidates;     /**< dict: script path -> candidate dict */
+
+	/**
+	 * @brief Creates a collector for one task.
+	 *
+	 * @param root            Project root; stored resolved.
+	 * @param request         Text of the request.
+	 * @param strategy_trial  Trial observed alongside; NULL when there is none.
+	 * @return The collector.
+	 */
+
+	static EpisodeCollector *create(const char *root, const char *request,
+						Trial *strategy_trial);
+
+	/**
+	 * @brief Records one call of the task.
+	 *
+	 * A script run directly from the root that changed nothing is remembered
+	 * with its fingerprint; no file content is kept.
+	 *
+	 * @param item               Record of the call.
+	 * @param changed            Whether a change was observed.
+	 * @param verified           Whether the call is a relevant verification.
+	 * @param generation_before  Mutation generation before the call.
+	 * @param generation_after   Mutation generation after the call.
+	 * @return 0, or -1 with a pending error.
+	 */
+
+	int observe(const ToolRecord *item, bool changed, bool verified,
+		    int64_t generation_before, int64_t generation_after);
+
+	/**
+	 * @brief Closes the collection and renders the episode.
+	 *
+	 * @param task_id      Identifier of the task.
+	 * @param reason       Reason the run stopped.
+	 * @param verdict      Core verdict of the task.
+	 * @param model_calls  Completed model calls.
+	 * @param task_status  Final status; NULL derives it from the reason.
+	 * @return The episode dict; scripts are kept only for a completed task.
+	 */
+
+	sp_val *finish(const char *task_id, const char *reason, const char *verdict,
+		       int64_t model_calls, const char *task_status) const;
 };
-
-/**
- * @brief Creates a collector for one task.
- *
- * @param root            Project root; stored resolved.
- * @param request         Text of the request.
- * @param strategy_trial  Trial observed alongside; NULL when there is none.
- * @return The collector.
- */
-
-struct episode_collector *episode_collector_new(const char *root, const char *request,
-						struct trial *strategy_trial);
-
-/**
- * @brief Records one call of the task.
- *
- * A script run directly from the root that changed nothing is remembered
- * with its fingerprint; no file content is kept.
- *
- * @param self               Collector.
- * @param item               Record of the call.
- * @param changed            Whether a change was observed.
- * @param verified           Whether the call is a relevant verification.
- * @param generation_before  Mutation generation before the call.
- * @param generation_after   Mutation generation after the call.
- * @return 0, or -1 with a pending error.
- */
-
-int episode_collector_observe(struct episode_collector *self, const struct tool_record *item,
-			      bool changed, bool verified, int64_t generation_before,
-			      int64_t generation_after);
-
-/**
- * @brief Closes the collection and renders the episode.
- *
- * @param self         Collector.
- * @param task_id      Identifier of the task.
- * @param reason       Reason the run stopped.
- * @param verdict      Core verdict of the task.
- * @param model_calls  Completed model calls.
- * @param task_status  Final status; NULL derives it from the reason.
- * @return The episode dict; scripts are kept only for a completed task.
- */
-
-sp_val *episode_collector_finish(const struct episode_collector *self, const char *task_id,
-				 const char *reason, const char *verdict, int64_t model_calls,
-				 const char *task_status);
 
 /**
  * @brief Episodes of every workspace, in one local database.
@@ -170,75 +169,72 @@ sp_val *episode_collector_finish(const struct episode_collector *self, const cha
  * Creating the store touches nothing: the file is opened per operation.
  */
 
-struct episode_store {
+class EpisodeStore {
+public:
 	const char *db_path;
+
+	/**
+	 * @brief Creates a store.
+	 *
+	 * @param db_path  Database file; stored absolute.
+	 * @return The store.
+	 */
+
+	static EpisodeStore *create(const char *db_path);
+
+	/**
+	 * @brief Stores an episode once per workspace and task, and prunes old ones.
+	 *
+	 * @param root     Project root identifying the workspace.
+	 * @param episode  Episode dict from EpisodeCollector::finish().
+	 * @return true when the episode was stored; false when it is invalid or
+	 *         already recorded, and with a pending error when the database fails.
+	 * @exception OSError when the database file cannot be created.
+	 * @exception SqliteError when the database fails.
+	 */
+
+	bool record(const char *root, const sp_val *episode);
+
+	/**
+	 * @brief Reads the validated recent episodes of the exact workspace.
+	 *
+	 * @param root   Project root identifying the workspace.
+	 * @param limit  Most episodes to read, clamped to 1..TRAJECTORY_LEARNING_MAX_EPISODES;
+	 *               TRAJECTORY_LEARNING_MAX_EPISODES by default.
+	 * @return A list of episode dicts, newest first; NULL with a pending error.
+	 * @exception OSError when the database file cannot be created.
+	 * @exception SqliteError when the database fails.
+	 */
+
+	sp_val *recent(const char *root, int64_t limit);
+
+	/**
+	 * @brief Recalls the past episodes that resemble a request.
+	 *
+	 * One slot is reserved for a relevant episode whose script is unchanged.
+	 *
+	 * @param root     Project root identifying the workspace.
+	 * @param request  Text of the new request.
+	 * @return The advisory note, "" when nothing is similar enough; NULL with a
+	 *         pending error.
+	 * @exception OSError when the database file cannot be created.
+	 * @exception SqliteError when the database fails.
+	 */
+
+	char *recall(const char *root, const char *request);
+
+	/**
+	 * @brief Describes the most recent episodes for the operator.
+	 *
+	 * @param root   Project root identifying the workspace.
+	 * @param limit  Most episodes to show; 5 by default.
+	 * @return The note, or "(no recorded trajectories)"; NULL with a pending error.
+	 * @exception OSError when the database file cannot be created.
+	 * @exception SqliteError when the database fails.
+	 */
+
+	char *inspect(const char *root, int64_t limit);
 };
-
-/**
- * @brief Creates a store.
- *
- * @param db_path  Database file; stored absolute.
- * @return The store.
- */
-
-struct episode_store *episode_store_new(const char *db_path);
-
-/**
- * @brief Stores an episode once per workspace and task, and prunes old ones.
- *
- * @param self     Store.
- * @param root     Project root identifying the workspace.
- * @param episode  Episode dict from episode_collector_finish().
- * @return true when the episode was stored; false when it is invalid or
- *         already recorded, and with a pending error when the database fails.
- * @exception OSError when the database file cannot be created.
- * @exception SqliteError when the database fails.
- */
-
-bool episode_store_record(struct episode_store *self, const char *root, const sp_val *episode);
-
-/**
- * @brief Reads the validated recent episodes of the exact workspace.
- *
- * @param self   Store.
- * @param root   Project root identifying the workspace.
- * @param limit  Most episodes to read, clamped to 1..TRAJECTORY_LEARNING_MAX_EPISODES;
- *               TRAJECTORY_LEARNING_MAX_EPISODES by default.
- * @return A list of episode dicts, newest first; NULL with a pending error.
- * @exception OSError when the database file cannot be created.
- * @exception SqliteError when the database fails.
- */
-
-sp_val *episode_store_recent(struct episode_store *self, const char *root, int64_t limit);
-
-/**
- * @brief Recalls the past episodes that resemble a request.
- *
- * One slot is reserved for a relevant episode whose script is unchanged.
- *
- * @param self     Store.
- * @param root     Project root identifying the workspace.
- * @param request  Text of the new request.
- * @return The advisory note, "" when nothing is similar enough; NULL with a
- *         pending error.
- * @exception OSError when the database file cannot be created.
- * @exception SqliteError when the database fails.
- */
-
-char *episode_store_recall(struct episode_store *self, const char *root, const char *request);
-
-/**
- * @brief Describes the most recent episodes for the operator.
- *
- * @param self   Store.
- * @param root   Project root identifying the workspace.
- * @param limit  Most episodes to show; 5 by default.
- * @return The note, or "(no recorded trajectories)"; NULL with a pending error.
- * @exception OSError when the database file cannot be created.
- * @exception SqliteError when the database fails.
- */
-
-char *episode_store_inspect(struct episode_store *self, const char *root, int64_t limit);
 
 /**
  * @brief Records the task's episode once, at the actual task boundary.
@@ -252,7 +248,7 @@ char *episode_store_inspect(struct episode_store *self, const char *root, int64_
  * @param status   Final task status.
  */
 
-void trajectory_learning_finalize_context(struct agent_context *context,
-					  const struct agent_result *result, const char *status);
+void trajectory_learning_finalize_context(AgentContext *context,
+					  const AgentResult *result, const char *status);
 
 #endif

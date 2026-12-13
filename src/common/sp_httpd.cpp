@@ -131,7 +131,7 @@ static const struct status_text statuses[] = {
  */
 
 struct sp_httpd_conn {
-	struct sp_httpd *server;
+	Httpd *server;
 	int fd;
 	SSL *ssl;
 	const char *peer;          /**< Address of the client. */
@@ -146,35 +146,13 @@ struct sp_httpd_conn {
 };
 
 /**
- * @brief The server: its socket, its settings and its live connections.
- */
-
-struct sp_httpd {
-	struct sp_httpd_opts opts;
-	sp_httpd_handler_fn handler;
-	void *ctx;
-	int fd;
-	int port;
-	SSL_CTX *tls;
-	int wake[2];               /**< Written to stop the accepting loop's poll(). */
-	pthread_mutex_t lock;
-	pthread_cond_t cond;       /**< Signalled when serving or busy changes. */
-	bool started;
-	bool serving;
-	bool stop;
-	bool closed;
-	int busy;                  /**< Connections answering a request. */
-	struct sp_httpd_conn *conns;
-};
-
-/**
  * @brief The standard reason phrase of a status.
  *
  * @param status  HTTP status code.
  * @return "OK", "Not Found"...; "" for a code that has none.
  */
 
-const char *sp_httpd_reason(int status)
+const char *Httpd::reason(int status)
 {
 	for (size_t i = 0; i < SP_ARRAY_LEN(statuses); i++)
 		if (statuses[i].code == status)
@@ -229,12 +207,12 @@ static char *http_date(void)
 
 static char *latin1(const char *data, size_t len)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 
 	for (size_t i = 0; i < len; i++)
-		sp_buf_addcp(buf, (unsigned char)data[i]);
+		buf->addcp((unsigned char)data[i]);
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -246,20 +224,20 @@ static char *latin1(const char *data, size_t len)
 
 static char *html_escape(const char *s)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 
 	for (; *s; s++) {
 		if (*s == '&')
-			sp_buf_add(buf, "&amp;");
+			buf->add("&amp;");
 		else if (*s == '<')
-			sp_buf_add(buf, "&lt;");
+			buf->add("&lt;");
 		else if (*s == '>')
-			sp_buf_add(buf, "&gt;");
+			buf->add("&gt;");
 		else
-			sp_buf_addc(buf, *s);
+			buf->addc(*s);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -386,7 +364,7 @@ static ssize_t conn_fill(struct sp_httpd_conn *conn)
 
 static char *read_line(struct sp_httpd_conn *conn, size_t limit, size_t *len)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 
 	while (buf->len < limit) {
 		ssize_t avail = conn_fill(conn);
@@ -403,14 +381,14 @@ static char *read_line(struct sp_httpd_conn *conn, size_t limit, size_t *len)
 		nl = static_cast<const char*>(memchr(start, '\n', take));
 		if (nl)
 			take = (size_t)(nl - start) + 1;
-		sp_buf_addn(buf, start, take);
+		buf->addn(start, take);
 		conn->rpos += take;
 		if (nl)
 			break;
 	}
 	*len = buf->len;
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -440,17 +418,16 @@ static ssize_t read_some(struct sp_httpd_conn *conn, char *out, size_t max)
 /**
  * @brief A request header, whatever its case.
  *
- * @param req   The request.
  * @param name  Header name.
  * @return The value of the first header of that name; NULL when absent.
  */
 
-const char *sp_httpd_req_header(const struct sp_httpd_req *req, const char *name)
+const char *HttpdReq::header(const char *name) const
 {
 	size_t nlen = strlen(name);
 
-	for (size_t i = 0; req->headers && i < req->headers->len; i++) {
-		const char *h = req->headers->items[i];
+	for (size_t i = 0; this->headers && i < this->headers->len; i++) {
+		const char *h = this->headers->items[i];
 
 		if (strncasecmp(h, name, nlen) == 0 && h[nlen] == ':')
 			return h[nlen + 1] == ' ' ? h + nlen + 2 : h + nlen + 1;
@@ -462,14 +439,13 @@ const char *sp_httpd_req_header(const struct sp_httpd_req *req, const char *name
 /**
  * @brief The declared size of the request body.
  *
- * @param req  The request.
  * @return The Content-Length; -1 when there is none, -2 when it is not a
  *         non-negative number.
  */
 
-int64_t sp_httpd_req_content_length(const struct sp_httpd_req *req)
+int64_t HttpdReq::content_length() const
 {
-	const char *cl = sp_httpd_req_header(req, "Content-Length");
+	const char *cl = this->header("Content-Length");
 	int64_t n;
 
 	if (!cl)
@@ -489,7 +465,7 @@ int64_t sp_httpd_req_content_length(const struct sp_httpd_req *req)
  * @exception ValueError when the framing is malformed.
  */
 
-static int next_chunk(struct sp_httpd_req *req)
+static int next_chunk(HttpdReq *req)
 {
 	struct sp_httpd_conn *conn = req->conn;
 	size_t limit = conn->server->opts.max_line_bytes, len;
@@ -551,7 +527,6 @@ static int next_chunk(struct sp_httpd_req *req)
  * Never reads past the body: at most Content-Length bytes in all, or up to
  * the last chunk of a chunked body.
  *
- * @param req  The request.
  * @param max  Most bytes wanted.
  * @param len  Receives the number of bytes read; fewer than max at the end
  *             of the body or when the peer went away.
@@ -560,9 +535,9 @@ static int next_chunk(struct sp_httpd_req *req)
  * @exception OSError when reading fails; TimeoutError when it times out.
  */
 
-char *sp_httpd_req_read(struct sp_httpd_req *req, size_t max, size_t *len)
+char *HttpdReq::read(size_t max, size_t *len)
 {
-	struct sp_httpd_conn *conn = req->conn;
+	struct sp_httpd_conn *conn = this->conn;
 	char *out = static_cast<char*>(sp_alloc_atomic(max + 1));
 	size_t got = 0;
 
@@ -570,16 +545,16 @@ char *sp_httpd_req_read(struct sp_httpd_req *req, size_t max, size_t *len)
 		size_t want;
 		ssize_t n;
 
-		if (req->chunked) {
+		if (this->chunked) {
 			if (conn->chunk_left <= 0) {
-				if (next_chunk(req) < 0)
+				if (next_chunk(this) < 0)
 					return NULL;
 				continue;
 			}
 			want = (uint64_t)conn->chunk_left < max - got ? (size_t)conn->chunk_left
 								      : max - got;
-		} else if (req->body_left > 0) {
-			want = (uint64_t)req->body_left < max - got ? (size_t)req->body_left
+		} else if (this->body_left > 0) {
+			want = (uint64_t)this->body_left < max - got ? (size_t)this->body_left
 								    : max - got;
 		} else {
 			break;
@@ -590,17 +565,17 @@ char *sp_httpd_req_read(struct sp_httpd_req *req, size_t max, size_t *len)
 			return NULL;
 		if (n == 0) {
 			conn->body_bad = true;
-			req->chunked = false;
-			req->body_left = 0;
+			this->chunked = false;
+			this->body_left = 0;
 			break;
 		}
 		got += (size_t)n;
-		if (req->chunked) {
+		if (this->chunked) {
 			conn->chunk_left -= n;
 			if (conn->chunk_left == 0)
 				conn->chunk_crlf = true;
 		} else {
-			req->body_left -= n;
+			this->body_left -= n;
 		}
 	}
 	out[got] = '\0';
@@ -612,7 +587,6 @@ char *sp_httpd_req_read(struct sp_httpd_req *req, size_t max, size_t *len)
 /**
  * @brief Reads the whole request body.
  *
- * @param req  The request.
  * @param len  Receives its size; may be NULL.
  * @return The body, NUL-terminated ("" when there is none); NULL with a
  *         pending error.
@@ -622,47 +596,46 @@ char *sp_httpd_req_read(struct sp_httpd_req *req, size_t max, size_t *len)
  * @exception OSError when reading fails; TimeoutError when it times out.
  */
 
-char *sp_httpd_req_body(struct sp_httpd_req *req, size_t *len)
+char *HttpdReq::body(size_t *len)
 {
-	size_t cap = req->conn->server->opts.max_body_bytes, n;
-	int64_t cl = sp_httpd_req_content_length(req);
-	struct sp_buf *buf = sp_buf_new();
+	size_t cap = this->conn->server->opts.max_body_bytes, n;
+	int64_t cl = this->content_length();
+	Buf *buf = Buf::create();
 	char *part;
 
-	if (!req->chunked && cl == -2)
+	if (!this->chunked && cl == -2)
 		return static_cast<char*>(sp_raise(&ValueError, "invalid Content-Length: %s",
-				sp_repr(sp_httpd_req_header(req, "Content-Length"))));
-	if (!req->chunked && req->body_left > (int64_t)cap)
+				sp_repr(this->header("Content-Length"))));
+	if (!this->chunked && this->body_left > (int64_t)cap)
 		return static_cast<char*>(sp_raise(&OverflowError, "request body exceeds %zu bytes", cap));
 
 	for (;;) {
-		part = sp_httpd_req_read(req, 65536, &n);
+		part = this->read(65536, &n);
 		if (!part)
 			return NULL;
 		if (!n)
 			break;
 		if (buf->len + n > cap)
 			return static_cast<char*>(sp_raise(&OverflowError, "request body exceeds %zu bytes", cap));
-		sp_buf_addn(buf, part, n);
+		buf->addn(part, n);
 	}
 	if (len)
 		*len = buf->len;
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
  * @brief Sets the status of the answer.
  *
- * @param resp    The response.
  * @param status  Status code.
  * @param reason  Reason phrase; NULL for the standard one.
  */
 
-void sp_httpd_resp_status(struct sp_httpd_resp *resp, int status, const char *reason)
+void HttpdResp::get_status(int status, const char *reason)
 {
-	resp->status = status;
-	resp->reason = reason;
+	this->status = status;
+	this->reason = reason;
 }
 
 /**
@@ -671,31 +644,29 @@ void sp_httpd_resp_status(struct sp_httpd_resp *resp, int status, const char *re
  * "Connection: close" also closes the connection after the answer, and
  * "Connection: keep-alive" keeps it.
  *
- * @param resp   The response.
  * @param name   Header name.
  * @param value  Its value.
  */
 
-void sp_httpd_resp_header(struct sp_httpd_resp *resp, const char *name, const char *value)
+void HttpdResp::header(const char *name, const char *value)
 {
 	if (strcasecmp(name, "Connection") == 0) {
 		if (strcasecmp(value, "close") == 0)
-			resp->close = true;
+			this->close = true;
 		else if (strcasecmp(value, "keep-alive") == 0)
-			resp->close = false;
+			this->close = false;
 	}
-	sp_strv_push(resp->headers, sp_cat(name, ": ", value, NULL));
+	this->headers->push(sp_cat(name, ": ", value, NULL));
 }
 
 /**
  * @brief Closes the connection once this request is answered.
  *
- * @param resp  The response.
  */
 
-void sp_httpd_resp_close(struct sp_httpd_resp *resp)
+void HttpdResp::get_close()
 {
-	resp->close = true;
+	this->close = true;
 }
 
 /**
@@ -706,7 +677,7 @@ void sp_httpd_resp_close(struct sp_httpd_resp *resp)
  * @return Its value; NULL when absent.
  */
 
-static const char *resp_header_get(const struct sp_httpd_resp *resp, const char *name)
+static const char *resp_header_get(const HttpdResp *resp, const char *name)
 {
 	size_t nlen = strlen(name);
 
@@ -727,7 +698,7 @@ static const char *resp_header_get(const struct sp_httpd_resp *resp, const char 
  * @return false for HEAD, 1xx, 204 and 304.
  */
 
-static bool body_allowed(const struct sp_httpd_resp *resp)
+static bool body_allowed(const HttpdResp *resp)
 {
 	return strcmp(resp->req->method, "HEAD") != 0 && resp->status >= 200 &&
 	       resp->status != 204 && resp->status != 304;
@@ -742,23 +713,23 @@ static bool body_allowed(const struct sp_httpd_resp *resp)
  * @return The head.
  */
 
-static struct sp_buf *build_head(struct sp_httpd_resp *resp)
+static Buf *build_head(HttpdResp *resp)
 {
 	const struct sp_httpd_opts *opts = &resp->req->conn->server->opts;
-	struct sp_buf *head = sp_buf_new();
-	const char *reason = resp->reason ? resp->reason : sp_httpd_reason(resp->status);
+	Buf *head = Buf::create();
+	const char *reason = resp->reason ? resp->reason : Httpd::reason(resp->status);
 
 	if (strcmp(resp->req->version, "HTTP/0.9") == 0)
 		return head;
 
-	sp_buf_addf(head, "%s %d %s\r\n", opts->http10 ? "HTTP/1.0" : "HTTP/1.1", resp->status,
+	head->addf("%s %d %s\r\n", opts->http10 ? "HTTP/1.0" : "HTTP/1.1", resp->status,
 		    reason);
 	if (!opts->server_name || *opts->server_name)
-		sp_buf_addf(head, "Server: %s\r\n", opts->server_name ? opts->server_name
+		head->addf("Server: %s\r\n", opts->server_name ? opts->server_name
 								      : DEFAULT_SERVER_NAME);
-	sp_buf_addf(head, "Date: %s\r\n", http_date());
+	head->addf("Date: %s\r\n", http_date());
 	for (size_t i = 0; i < resp->headers->len; i++)
-		sp_buf_addf(head, "%s\r\n", resp->headers->items[i]);
+		head->addf("%s\r\n", resp->headers->items[i]);
 
 	return head;
 }
@@ -772,7 +743,7 @@ static struct sp_buf *build_head(struct sp_httpd_resp *resp)
  * @return 0; -1 with a pending error.
  */
 
-static int resp_send_raw(struct sp_httpd_resp *resp, const void *data, size_t len)
+static int resp_send_raw(HttpdResp *resp, const void *data, size_t len)
 {
 	if (resp->failed)
 		return SP_RAISE_INT(&BrokenPipeError, "the connection is closed");
@@ -791,7 +762,6 @@ static int resp_send_raw(struct sp_httpd_resp *resp, const void *data, size_t le
  *
  * A HEAD request gets the headers of the body, without it.
  *
- * @param resp  The response.
  * @param body  Body bytes; may be NULL when len is 0.
  * @param len   Their number.
  * @return 0; -1 with a pending error.
@@ -799,24 +769,24 @@ static int resp_send_raw(struct sp_httpd_resp *resp, const void *data, size_t le
  * @exception OSError when the peer is gone.
  */
 
-int sp_httpd_resp_send(struct sp_httpd_resp *resp, const void *body, size_t len)
+int HttpdResp::send(const void *body, size_t len)
 {
-	struct sp_buf *head;
+	Buf *head;
 
-	if (resp->head_sent)
+	if (this->head_sent)
 		return SP_RAISE_INT(&RuntimeError, "the answer was already started");
 
-	if (!resp_header_get(resp, "Content-Length"))
-		sp_httpd_resp_header(resp, "Content-Length", sp_fmt("%zu", len));
-	head = build_head(resp);
-	if (strcmp(resp->req->version, "HTTP/0.9") != 0)
-		sp_buf_add(head, "\r\n");
-	if (len && strcmp(resp->req->method, "HEAD") != 0)
-		sp_buf_addn(head, static_cast<const char*>(body), len);
-	resp->head_sent = true;
-	resp->ended = true;
+	if (!resp_header_get(this, "Content-Length"))
+		this->header("Content-Length", sp_fmt("%zu", len));
+	head = build_head(this);
+	if (strcmp(this->req->version, "HTTP/0.9") != 0)
+		head->add("\r\n");
+	if (len && strcmp(this->req->method, "HEAD") != 0)
+		head->addn(static_cast<const char*>(body), len);
+	this->head_sent = true;
+	this->ended = true;
 
-	return resp_send_raw(resp, head->data, head->len);
+	return resp_send_raw(this, head->data, head->len);
 }
 
 /**
@@ -831,14 +801,13 @@ int sp_httpd_resp_send(struct sp_httpd_resp *resp, const void *body, size_t len)
  * @exception OSError when the peer is gone.
  */
 
-int sp_httpd_reply(struct sp_httpd_resp *resp, int status, const char *content_type,
-		   const char *body)
+int Httpd::reply(HttpdResp *resp, int status, const char *content_type, const char *body)
 {
-	sp_httpd_resp_status(resp, status, NULL);
+	resp->get_status(status, NULL);
 	if (content_type)
-		sp_httpd_resp_header(resp, "Content-Type", content_type);
+		resp->header("Content-Type", content_type);
 
-	return sp_httpd_resp_send(resp, body, body ? strlen(body) : 0);
+	return resp->send(body, body ? strlen(body) : 0);
 }
 
 /**
@@ -851,13 +820,13 @@ int sp_httpd_reply(struct sp_httpd_resp *resp, int status, const char *content_t
  * @return 0; -1 with a pending error.
  */
 
-static int send_error(struct sp_httpd_resp *resp, int status, const char *message,
+static int send_error(HttpdResp *resp, int status, const char *message,
 		      const char *explain)
 {
 	const struct sp_httpd_opts *opts = &resp->req->conn->server->opts;
 	const struct status_text *known = status_lookup(status);
 	char *body = NULL;
-	struct sp_buf *head;
+	Buf *head;
 
 	if (resp->head_sent)
 		return SP_RAISE_INT(&RuntimeError, "the answer was already started");
@@ -872,18 +841,18 @@ static int send_error(struct sp_httpd_resp *resp, int status, const char *messag
 
 	resp->status = status;
 	resp->reason = message;
-	sp_httpd_resp_header(resp, "Connection", "close");
+	resp->header("Connection", "close");
 	if (status >= 200 && status != 204 && status != 205 && status != 304) {
 		body = sp_fmt(error_page, status, html_escape(message), status,
 			      html_escape(explain));
-		sp_httpd_resp_header(resp, "Content-Type", "text/html;charset=utf-8");
-		sp_httpd_resp_header(resp, "Content-Length", sp_fmt("%zu", strlen(body)));
+		resp->header("Content-Type", "text/html;charset=utf-8");
+		resp->header("Content-Length", sp_fmt("%zu", strlen(body)));
 	}
 	head = build_head(resp);
 	if (strcmp(resp->req->version, "HTTP/0.9") != 0)
-		sp_buf_add(head, "\r\n");
+		head->add("\r\n");
 	if (body && (!resp->req->method || strcmp(resp->req->method, "HEAD") != 0))
-		sp_buf_add(head, body);
+		head->add(body);
 	resp->head_sent = true;
 	resp->ended = true;
 	resp->close = true;
@@ -897,7 +866,6 @@ static int send_error(struct sp_httpd_resp *resp, int status, const char *messag
  * The message is also the reason phrase of the status line, and is passed
  * to the on_error callback of the server.
  *
- * @param resp     The response.
  * @param status   Status code.
  * @param message  Short explanation; NULL for the standard phrase.
  * @return 0; -1 with a pending error.
@@ -905,9 +873,9 @@ static int send_error(struct sp_httpd_resp *resp, int status, const char *messag
  * @exception OSError when the peer is gone.
  */
 
-int sp_httpd_resp_error(struct sp_httpd_resp *resp, int status, const char *message)
+int HttpdResp::error(int status, const char *message)
 {
-	return send_error(resp, status, message, NULL);
+	return send_error(this, status, message, NULL);
 }
 
 /**
@@ -916,87 +884,84 @@ int sp_httpd_resp_error(struct sp_httpd_resp *resp, int status, const char *mess
  * Without a Content-Length header the body is sent chunked to an HTTP/1.1
  * client; to an older one it ends when the connection closes.
  *
- * @param resp  The response.
  * @return 0; -1 with a pending error.
  * @exception RuntimeError when the answer was already started.
  * @exception OSError when the peer is gone.
  */
 
-int sp_httpd_resp_begin(struct sp_httpd_resp *resp)
+int HttpdResp::begin()
 {
-	struct sp_buf *head;
-	bool old_client = strcmp(resp->req->version, "HTTP/1.1") < 0 ||
-			  resp->req->conn->server->opts.http10;
+	Buf *head;
+	bool old_client = strcmp(this->req->version, "HTTP/1.1") < 0 ||
+			  this->req->conn->server->opts.http10;
 
-	if (resp->head_sent)
+	if (this->head_sent)
 		return SP_RAISE_INT(&RuntimeError, "the answer was already started");
 
-	if (body_allowed(resp) && !resp_header_get(resp, "Content-Length")) {
+	if (body_allowed(this) && !resp_header_get(this, "Content-Length")) {
 		if (old_client)
-			resp->close = true;
-		else if (!resp_header_get(resp, "Transfer-Encoding"))
-			sp_httpd_resp_header(resp, "Transfer-Encoding", "chunked");
-		resp->chunked = !old_client;
+			this->close = true;
+		else if (!resp_header_get(this, "Transfer-Encoding"))
+			this->header("Transfer-Encoding", "chunked");
+		this->chunked = !old_client;
 	}
-	head = build_head(resp);
-	if (strcmp(resp->req->version, "HTTP/0.9") != 0)
-		sp_buf_add(head, "\r\n");
-	resp->head_sent = true;
+	head = build_head(this);
+	if (strcmp(this->req->version, "HTTP/0.9") != 0)
+		head->add("\r\n");
+	this->head_sent = true;
 
-	return resp_send_raw(resp, head->data, head->len);
+	return resp_send_raw(this, head->data, head->len);
 }
 
 /**
  * @brief Sends one piece of a streamed body at once, unbuffered.
  *
- * Starts the answer when sp_httpd_resp_begin() was not called.
+ * Starts the answer when HttpdResp::begin() was not called.
  *
- * @param resp  The response.
  * @param data  Bytes to send.
  * @param len   Their number.
  * @return 0; -1 with a pending error.
  * @exception OSError when the peer is gone: the handler should stop.
  */
 
-int sp_httpd_resp_write(struct sp_httpd_resp *resp, const void *data, size_t len)
+int HttpdResp::write(const void *data, size_t len)
 {
-	if (!resp->head_sent && sp_httpd_resp_begin(resp) < 0)
+	if (!this->head_sent && this->begin() < 0)
 		return -1;
-	if (resp->ended)
+	if (this->ended)
 		return SP_RAISE_INT(&RuntimeError, "the answer is complete");
-	if (!len || !body_allowed(resp))
+	if (!len || !body_allowed(this))
 		return 0;
 
-	if (resp->chunked) {
+	if (this->chunked) {
 		char *size = sp_fmt("%zx\r\n", len);
 
-		if (resp_send_raw(resp, size, strlen(size)) < 0 ||
-		    resp_send_raw(resp, data, len) < 0)
+		if (resp_send_raw(this, size, strlen(size)) < 0 ||
+		    resp_send_raw(this, data, len) < 0)
 			return -1;
 
-		return resp_send_raw(resp, "\r\n", 2);
+		return resp_send_raw(this, "\r\n", 2);
 	}
 
-	return resp_send_raw(resp, data, len);
+	return resp_send_raw(this, data, len);
 }
 
 /**
  * @brief Ends a streamed body; done by the server when the handler forgets.
  *
- * @param resp  The response.
  * @return 0; -1 with a pending error.
  * @exception OSError when the peer is gone.
  */
 
-int sp_httpd_resp_end(struct sp_httpd_resp *resp)
+int HttpdResp::end()
 {
-	if (!resp->head_sent && sp_httpd_resp_begin(resp) < 0)
+	if (!this->head_sent && this->begin() < 0)
 		return -1;
-	if (resp->ended)
+	if (this->ended)
 		return 0;
-	resp->ended = true;
-	if (resp->chunked)
-		return resp_send_raw(resp, "0\r\n\r\n", 5);
+	this->ended = true;
+	if (this->chunked)
+		return resp_send_raw(this, "0\r\n\r\n", 5);
 
 	return 0;
 }
@@ -1012,11 +977,11 @@ int sp_httpd_resp_end(struct sp_httpd_resp *resp)
  *         answered or the line was empty.
  */
 
-static bool parse_request_line(struct sp_httpd_req *req, struct sp_httpd_resp *resp,
+static bool parse_request_line(HttpdReq *req, HttpdResp *resp,
 			       const char *line, bool *close)
 {
 	const struct sp_httpd_opts *opts = &req->conn->server->opts;
-	struct sp_strv *words = sp_split(line, NULL);
+	Strv *words = sp_split(line, NULL);
 	const char *path;
 
 	*close = true;
@@ -1025,7 +990,7 @@ static bool parse_request_line(struct sp_httpd_req *req, struct sp_httpd_resp *r
 
 	if (words->len >= 3) {
 		const char *version = words->items[words->len - 1];
-		struct sp_strv *parts = NULL;
+		Strv *parts = NULL;
 		bool ok = sp_startswith(version, "HTTP/");
 		int64_t major = 0, minor = 0;
 
@@ -1089,7 +1054,7 @@ static bool parse_request_line(struct sp_httpd_req *req, struct sp_httpd_resp *r
  *         error when reading failed.
  */
 
-static int read_headers(struct sp_httpd_req *req, struct sp_httpd_resp *resp)
+static int read_headers(HttpdReq *req, HttpdResp *resp)
 {
 	const struct sp_httpd_opts *opts = &req->conn->server->opts;
 	size_t count = 0, len;
@@ -1124,7 +1089,7 @@ static int read_headers(struct sp_httpd_req *req, struct sp_httpd_resp *resp)
 			req->headers->items[last] = sp_cat(req->headers->items[last], " ",
 							   sp_strip(line), NULL);
 		} else if (sp_partition(line, ":", &name, &value)) {
-			sp_strv_push(req->headers, sp_cat(name, ": ", sp_strip(value), NULL));
+			req->headers->push(sp_cat(name, ": ", sp_strip(value), NULL));
 		}
 	}
 }
@@ -1135,15 +1100,15 @@ static int read_headers(struct sp_httpd_req *req, struct sp_httpd_resp *resp)
  * @param req  The request, headers read.
  */
 
-static void body_framing(struct sp_httpd_req *req)
+static void body_framing(HttpdReq *req)
 {
-	const char *te = sp_httpd_req_header(req, "Transfer-Encoding");
+	const char *te = req->header("Transfer-Encoding");
 	int64_t cl;
 
 	req->conn->chunk_left = 0;
 	req->conn->chunk_crlf = false;
 	if (te) {
-		struct sp_strv *codings = sp_split(te, ",");
+		Strv *codings = sp_split(te, ",");
 		const char *last = sp_strip(codings->items[codings->len - 1]);
 
 		if (strcasecmp(last, "chunked") == 0) {
@@ -1153,7 +1118,7 @@ static void body_framing(struct sp_httpd_req *req)
 		}
 	}
 
-	cl = sp_httpd_req_content_length(req);
+	cl = req->content_length();
 	if (cl >= 0)
 		req->body_left = cl;
 	else if (cl == -2 || te)
@@ -1161,7 +1126,7 @@ static void body_framing(struct sp_httpd_req *req)
 }
 
 /**
- * @brief Marks a connection busy or idle, so that sp_httpd_close() knows
+ * @brief Marks a connection busy or idle, so that Httpd::close() knows
  *        which ones it may cut at once.
  *
  * @param conn  The connection.
@@ -1171,7 +1136,7 @@ static void body_framing(struct sp_httpd_req *req)
 
 static bool set_busy(struct sp_httpd_conn *conn, bool busy)
 {
-	struct sp_httpd *server = conn->server;
+	Httpd *server = conn->server;
 	bool ok = true;
 
 	pthread_mutex_lock(&server->lock);
@@ -1197,9 +1162,9 @@ static bool set_busy(struct sp_httpd_conn *conn, bool busy)
 
 static bool handle_one(struct sp_httpd_conn *conn)
 {
-	struct sp_httpd *server = conn->server;
-	struct sp_httpd_req *req = SP_NEW(struct sp_httpd_req);
-	struct sp_httpd_resp *resp = SP_NEW(struct sp_httpd_resp);
+	Httpd *server = conn->server;
+	HttpdReq *req = SP_NEW(HttpdReq);
+	HttpdResp *resp = SP_NEW(HttpdResp);
 	const char *expect;
 	char *raw, *line, *query;
 	size_t len;
@@ -1207,13 +1172,13 @@ static bool handle_one(struct sp_httpd_conn *conn)
 	int rc;
 
 	req->conn = conn;
-	req->headers = sp_strv_new();
+	req->headers = Strv::create();
 	req->version = "HTTP/0.9";
 	req->client_host = conn->peer;
 	req->client_port = conn->peer_port;
 	resp->req = req;
 	resp->status = 200;
-	resp->headers = sp_strv_new();
+	resp->headers = Strv::create();
 	conn->body_bad = false;
 
 	raw = read_line(conn, server->opts.max_line_bytes + 1, &len);
@@ -1254,7 +1219,7 @@ static bool handle_one(struct sp_httpd_conn *conn)
 	else
 		req->query = "";
 
-	line = (char *)sp_httpd_req_header(req, "Connection");
+	line = (char *)req->header("Connection");
 	if (line && strcasecmp(line, "close") == 0)
 		resp->close = true;
 	else if (line && strcasecmp(line, "keep-alive") == 0 && !server->opts.http10)
@@ -1262,7 +1227,7 @@ static bool handle_one(struct sp_httpd_conn *conn)
 
 	body_framing(req);
 
-	expect = sp_httpd_req_header(req, "Expect");
+	expect = req->header("Expect");
 	if (expect && strcasecmp(expect, "100-continue") == 0 && !server->opts.http10 &&
 	    strcmp(req->version, "HTTP/1.1") >= 0) {
 		static const char cont[] = "HTTP/1.1 100 Continue\r\n\r\n";
@@ -1284,7 +1249,7 @@ static bool handle_one(struct sp_httpd_conn *conn)
 	} else if (!resp->head_sent) {
 		send_error(resp, 500, NULL, NULL);
 	} else if (!resp->ended) {
-		sp_httpd_resp_end(resp);
+		resp->end();
 	}
 	sp_err_clear();
 
@@ -1302,7 +1267,7 @@ static bool handle_one(struct sp_httpd_conn *conn)
 
 static void unregister(struct sp_httpd_conn *conn)
 {
-	struct sp_httpd *server = conn->server;
+	Httpd *server = conn->server;
 
 	pthread_mutex_lock(&server->lock);
 	if (conn->busy) {
@@ -1331,7 +1296,7 @@ static void unregister(struct sp_httpd_conn *conn)
 static void *conn_main(void *arg)
 {
 	struct sp_httpd_conn *conn = static_cast<sp_httpd_conn*>(arg);
-	struct sp_httpd *server = conn->server;
+	Httpd *server = conn->server;
 	bool ok = true;
 
 	if (server->opts.timeout > 0 && sp_net_set_timeout(conn->fd, server->opts.timeout) < 0)
@@ -1370,7 +1335,7 @@ static void *conn_main(void *arg)
  * @param fd      The accepted socket.
  */
 
-static void spawn(struct sp_httpd *server, int fd)
+static void spawn(Httpd *server, int fd)
 {
 	struct sp_httpd_conn *conn = SP_NEW(struct sp_httpd_conn);
 	unsigned long thread;
@@ -1407,7 +1372,7 @@ static void spawn(struct sp_httpd *server, int fd)
 }
 
 /**
- * @brief The accepting loop, until sp_httpd_shutdown().
+ * @brief The accepting loop, until Httpd::shutdown().
  *
  * serving is already set by the caller; it is cleared on the way out.
  *
@@ -1415,7 +1380,7 @@ static void spawn(struct sp_httpd *server, int fd)
  * @return 0; -1 with a pending error.
  */
 
-static int serve_loop(struct sp_httpd *server)
+static int serve_loop(Httpd *server)
 {
 	int rc = 0;
 
@@ -1506,10 +1471,10 @@ static void *raise_tls(const char *what)
  * @exception ValueError when the certificate or the key cannot be loaded.
  */
 
-struct sp_httpd *sp_httpd_new(const struct sp_httpd_opts *opts, sp_httpd_handler_fn handler,
-			      void *ctx)
+Httpd *Httpd::create(const struct sp_httpd_opts *opts, sp_httpd_handler_fn handler,
+			       void *ctx)
 {
-	struct sp_httpd *server = SP_NEW(struct sp_httpd);
+	Httpd *server = SP_NEW(Httpd);
 	pthread_condattr_t attr;
 	int flags;
 
@@ -1532,17 +1497,17 @@ struct sp_httpd *sp_httpd_new(const struct sp_httpd_opts *opts, sp_httpd_handler
 	if (server->opts.tls_cert_file || server->opts.tls_key_file) {
 		server->tls = SSL_CTX_new(TLS_server_method());
 		if (!server->tls)
-			return static_cast<sp_httpd*>(raise_tls("cannot create the TLS context"));
+			return static_cast<Httpd*>(raise_tls("cannot create the TLS context"));
 		SSL_CTX_set_min_proto_version(server->tls, TLS1_2_VERSION);
 		SSL_CTX_set_options(server->tls, SSL_OP_IGNORE_UNEXPECTED_EOF);
 		if (SSL_CTX_use_certificate_chain_file(server->tls,
 						       sp_or(server->opts.tls_cert_file, "")) != 1)
-			return static_cast<sp_httpd*>(raise_tls("cannot load the certificate"));
+			return static_cast<Httpd*>(raise_tls("cannot load the certificate"));
 		if (SSL_CTX_use_PrivateKey_file(server->tls, sp_or(server->opts.tls_key_file, ""),
 						SSL_FILETYPE_PEM) != 1)
-			return static_cast<sp_httpd*>(raise_tls("cannot load the private key"));
+			return static_cast<Httpd*>(raise_tls("cannot load the private key"));
 		if (SSL_CTX_check_private_key(server->tls) != 1)
-			return static_cast<sp_httpd*>(raise_tls("the private key does not match the certificate"));
+			return static_cast<Httpd*>(raise_tls("the private key does not match the certificate"));
 	}
 
 	server->fd = sp_net_listen(server->opts.host, server->opts.port, server->opts.backlog);
@@ -1550,7 +1515,7 @@ struct sp_httpd *sp_httpd_new(const struct sp_httpd_opts *opts, sp_httpd_handler
 		return NULL;
 	server->port = sp_net_local_port(server->fd);
 	if (server->port < 0) {
-		close(server->fd);
+		::close(server->fd);
 
 		return NULL;
 	}
@@ -1559,7 +1524,7 @@ struct sp_httpd *sp_httpd_new(const struct sp_httpd_opts *opts, sp_httpd_handler
 
 	if (pipe2(server->wake, O_CLOEXEC | O_NONBLOCK) < 0) {
 		sp_raise_errno(errno, NULL);
-		close(server->fd);
+		::close(server->fd);
 
 		return NULL;
 	}
@@ -1576,17 +1541,16 @@ struct sp_httpd *sp_httpd_new(const struct sp_httpd_opts *opts, sp_httpd_handler
 /**
  * @brief The port the server listens on.
  *
- * @param server  The server.
  * @return The bound port, also when 0 was asked.
  */
 
-int sp_httpd_port(const struct sp_httpd *server)
+int Httpd::get_port() const
 {
-	return server->port;
+	return this->port;
 }
 
 /**
- * @brief Body of the thread sp_httpd_start() creates.
+ * @brief Body of the thread Httpd::start() creates.
  *
  * @param arg  The server.
  * @return NULL.
@@ -1594,7 +1558,7 @@ int sp_httpd_port(const struct sp_httpd *server)
 
 static void *accept_main(void *arg)
 {
-	serve_loop(static_cast<sp_httpd*>(arg));
+	serve_loop(static_cast<Httpd*>(arg));
 	sp_err_clear();
 
 	return NULL;
@@ -1607,7 +1571,7 @@ static void *accept_main(void *arg)
  * @return 0; -1 with a pending error.
  */
 
-static int claim_serving(struct sp_httpd *server)
+static int claim_serving(Httpd *server)
 {
 	int rc = 0;
 
@@ -1632,7 +1596,7 @@ static int claim_serving(struct sp_httpd *server)
  *            was already started.
  */
 
-int sp_httpd_start(struct sp_httpd *server)
+int Httpd::start(Httpd *server)
 {
 	unsigned long thread;
 	int err;
@@ -1658,20 +1622,19 @@ int sp_httpd_start(struct sp_httpd *server)
 }
 
 /**
- * @brief Accepts connections in the calling thread until sp_httpd_shutdown().
+ * @brief Accepts connections in the calling thread until Httpd::shutdown().
  *
- * @param server  The server.
  * @return 0 after a shutdown; -1 with a pending error.
  * @exception KeyboardInterrupt on SIGINT, in the main thread.
  * @exception OSError when the listening socket fails.
  */
 
-int sp_httpd_serve_forever(struct sp_httpd *server)
+int Httpd::serve_forever()
 {
-	if (claim_serving(server) < 0)
+	if (claim_serving(this) < 0)
 		return -1;
 
-	return serve_loop(server);
+	return serve_loop(this);
 }
 
 /**
@@ -1684,7 +1647,7 @@ int sp_httpd_serve_forever(struct sp_httpd *server)
  * @param server  The server.
  */
 
-void sp_httpd_shutdown(struct sp_httpd *server)
+void Httpd::shutdown(Httpd *server)
 {
 	pthread_mutex_lock(&server->lock);
 	if (server->serving) {
@@ -1708,12 +1671,12 @@ void sp_httpd_shutdown(struct sp_httpd *server)
  * @param server  The server; unusable afterwards.
  */
 
-void sp_httpd_close(struct sp_httpd *server)
+void Httpd::close(Httpd *server)
 {
 	struct timespec deadline;
 	double grace = server->opts.close_grace;
 
-	sp_httpd_shutdown(server);
+	Httpd::shutdown(server);
 
 	pthread_mutex_lock(&server->lock);
 	if (server->closed) {
@@ -1722,14 +1685,14 @@ void sp_httpd_close(struct sp_httpd *server)
 		return;
 	}
 	server->closed = true;
-	close(server->fd);
-	close(server->wake[0]);
-	close(server->wake[1]);
+	::close(server->fd);
+	::close(server->wake[0]);
+	::close(server->wake[1]);
 	server->fd = server->wake[0] = server->wake[1] = -1;
 
 	for (struct sp_httpd_conn *c = server->conns; c; c = c->next)
 		if (!c->busy)
-			shutdown(c->fd, SHUT_RDWR);
+			::shutdown(c->fd, SHUT_RDWR);
 
 	clock_gettime(CLOCK_MONOTONIC, &deadline);
 	deadline.tv_sec += (time_t)grace;
@@ -1743,6 +1706,6 @@ void sp_httpd_close(struct sp_httpd *server)
 		;
 
 	for (struct sp_httpd_conn *c = server->conns; c; c = c->next)
-		shutdown(c->fd, SHUT_RDWR);
+		::shutdown(c->fd, SHUT_RDWR);
 	pthread_mutex_unlock(&server->lock);
 }

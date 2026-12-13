@@ -70,10 +70,10 @@
 
 const char *ansi_strip_strip_ansi(const char *text)
 {
-	if (sp_empty(text) || !sp_re_search_p(HAS_ESCAPE, 0, text))
+	if (sp_empty(text) || !Re::search_p(HAS_ESCAPE, 0, text))
 		return text;
 
-	return sp_re_sub_p(ANSI_ESCAPE_RE, SP_RE_S, "", text, 0);
+	return Re::sub_p(ANSI_ESCAPE_RE, SP_RE_S, "", text, 0);
 }
 
 /**
@@ -91,14 +91,14 @@ const char *ansi_strip_strip_ansi(const char *text)
 
 const char *ansi_strip_sanitize_display_text(const char *text)
 {
-	if (sp_empty(text) || !sp_re_search_p(HAS_CONTROL, 0, text))
+	if (sp_empty(text) || !Re::search_p(HAS_CONTROL, 0, text))
 		return text;
 
 	text = ansi_strip_strip_ansi(text);
 	if (sp_contains(text, "\r"))
 		text = sp_replace(sp_replace(text, "\r\n", "\n"), "\r", "\n");
 
-	return sp_re_sub_p(CONTROL_CHARS_RE, 0, "", text, 0);
+	return Re::sub_p(CONTROL_CHARS_RE, 0, "", text, 0);
 }
 
 /**
@@ -109,9 +109,9 @@ const char *ansi_strip_sanitize_display_text(const char *text)
  * @return Group 1 when it took part in the match, "" otherwise.
  */
 
-static char *keep_emoji_tag_sequence(const struct sp_match *m, void *ctx)
+static char *keep_emoji_tag_sequence(const Match *m, void *ctx)
 {
-	return sp_strdup(sp_or(sp_match_group(m, 1), ""));
+	return sp_strdup(sp_or(Match::group(m, 1), ""));
 }
 
 /**
@@ -128,8 +128,8 @@ static char *keep_emoji_tag_sequence(const struct sp_match *m, void *ctx)
 
 const char *ansi_strip_strip_unicode_tags(const char *text)
 {
-	if (sp_empty(text) || !sp_re_search_p(HAS_UNICODE_TAG, 0, text))
+	if (sp_empty(text) || !Re::search_p(HAS_UNICODE_TAG, 0, text))
 		return text;
 
-	return sp_re_sub_fn_p(UNICODE_TAG_SUB_RE, 0, keep_emoji_tag_sequence, NULL, text, 0);
+	return Re::sub_fn_p(UNICODE_TAG_SUB_RE, 0, keep_emoji_tag_sequence, NULL, text, 0);
 }

@@ -2,7 +2,7 @@
 /*
  * The Bubblewrap sandbox that runs authorized commands.
  *
- * struct bubblewrap_sandbox confines an already-authorized argv: its mounts,
+ * BubblewrapSandbox confines an already-authorized argv: its mounts,
  * its optional slirp4netns network and the resource limits it applies. It is
  * fail-closed: a contract that cannot be honoured yields a "failed" result,
  * never an unconfined execution.
@@ -93,10 +93,10 @@ static double monotonic_time(void)
  * @return The result.
  */
 
-static struct tool_result *result_with(const char *status, const char *summary, const char *out,
+static ToolResult *result_with(const char *status, const char *summary, const char *out,
 				       const char *err, sp_val *exit_code)
 {
-	struct tool_result *result = tool_result_new(status, summary);
+	ToolResult *result = ToolResult::create(status, summary);
 
 	result->stdout = out ? out : "";
 	result->stderr = err ? err : "";
@@ -139,9 +139,9 @@ static char *decoded_head(const char *data, size_t len, int64_t max)
  * @return The sandbox.
  */
 
-struct bubblewrap_sandbox *bubblewrap_sandbox_new(const struct bubblewrap_sandbox_opts *opts)
+BubblewrapSandbox *BubblewrapSandbox::create(const struct bubblewrap_sandbox_opts *opts)
 {
-	struct bubblewrap_sandbox *self = SP_NEW(struct bubblewrap_sandbox);
+	BubblewrapSandbox *self = SP_NEW(BubblewrapSandbox);
 	static const struct bubblewrap_sandbox_opts defaults = {};
 
 	if (!opts)
@@ -154,9 +154,9 @@ struct bubblewrap_sandbox *bubblewrap_sandbox_new(const struct bubblewrap_sandbo
 	self->max_output_chars = opts->max_output_chars ? opts->max_output_chars : 10000;
 	self->network_ready_timeout_seconds =
 		opts->network_ready_timeout_seconds ? opts->network_ready_timeout_seconds : 5;
-	self->spec = opts->spec ? opts->spec : sandbox_spec_new();
+	self->spec = opts->spec ? opts->spec : SandboxSpec::create();
 	self->scope_runner = opts->scope_runner ? opts->scope_runner
-						: systemd_scope_runner_new(NULL);
+						: SystemdScopeRunner::create(NULL);
 	self->availability = SANDBOX_AVAILABILITY_UNKNOWN;
 	self->network_containment_failed = false;
 
@@ -183,7 +183,7 @@ struct bubblewrap_sandbox *bubblewrap_sandbox_new(const struct bubblewrap_sandbo
  * @exception ValueError when they do not fit.
  */
 
-static int validate_profile(const struct execution_profile *profile, enum network_backend backend)
+static int validate_profile(const ExecutionProfile *profile, enum network_backend backend)
 {
 	static const enum tool_primitives_capability unimplemented[] = {
 		TOOL_PRIMITIVES_CAPABILITY_GPU,
@@ -191,7 +191,7 @@ static int validate_profile(const struct execution_profile *profile, enum networ
 		TOOL_PRIMITIVES_CAPABILITY_CONTAINER_RUNTIME,
 		TOOL_PRIMITIVES_CAPABILITY_SECRETS,
 	};
-	struct sp_strv *unsupported = sp_strv_new();
+	Strv *unsupported = Strv::create();
 	size_t i;
 
 	if (!profile) {
@@ -206,12 +206,12 @@ static int validate_profile(const struct execution_profile *profile, enum networ
 	for (i = 0; i < SP_ARRAY_LEN(unimplemented); i++) {
 		const char *value = tool_primitives_capability_str(unimplemented[i]);
 
-		if (sp_set_has(profile->capabilities, value))
-			sp_strv_push(unsupported, value);
+		if (Set::has(profile->capabilities, value))
+			unsupported->push(value);
 	}
 
 	if (unsupported->len) {
-		sp_strv_sort(unsupported);
+		unsupported->sort();
 
 		return SP_RAISE_INT(&ValueError, "capability/profile not implemented: %s",
 				    sp_join(", ", unsupported));
@@ -230,35 +230,33 @@ static int validate_profile(const struct execution_profile *profile, enum networ
 /**
  * @brief Preflights once and retains both success and terminal failures.
  *
- * @param self       The sandbox; its availability is updated.
  * @param workspace  Workspace the preflight command runs in.
  * @return An "ok" result when the sandbox is usable, a "failed" one when it
  *         is not; NULL with a pending error on failure of the preflight run.
- * @exception OSError as bubblewrap_sandbox_run().
+ * @exception OSError as BubblewrapSandbox::run().
  */
 
-struct tool_result *bubblewrap_sandbox_ensure_available(struct bubblewrap_sandbox *self,
-							const struct workspace *workspace)
+ToolResult *BubblewrapSandbox::ensure_available(const Workspace *workspace)
 {
-	struct tool_result *result;
+	ToolResult *result;
 
-	if (self->availability == SANDBOX_AVAILABILITY_AVAILABLE)
-		return tool_result_new("ok", "bubblewrap sandbox available");
+	if (this->availability == SANDBOX_AVAILABILITY_AVAILABLE)
+		return ToolResult::create("ok", "bubblewrap sandbox available");
 
-	if (self->availability == SANDBOX_AVAILABILITY_ABSENT ||
-	    self->availability == SANDBOX_AVAILABILITY_INEXECUTABLE ||
-	    self->availability == SANDBOX_AVAILABILITY_REFUSED)
-		return tool_result_new("failed", "bubblewrap sandbox unavailable");
+	if (this->availability == SANDBOX_AVAILABILITY_ABSENT ||
+	    this->availability == SANDBOX_AVAILABILITY_INEXECUTABLE ||
+	    this->availability == SANDBOX_AVAILABILITY_REFUSED)
+		return ToolResult::create("failed", "bubblewrap sandbox unavailable");
 
-	result = bubblewrap_sandbox_preflight(self, workspace);
+	result = this->preflight(workspace);
 
 	if (!result)
 		return NULL;
 
-	if (tool_result_ok(result))
-		self->availability = SANDBOX_AVAILABILITY_AVAILABLE;
-	else if (self->availability == SANDBOX_AVAILABILITY_UNKNOWN)
-		self->availability = SANDBOX_AVAILABILITY_REFUSED;
+	if (result->ok())
+		this->availability = SANDBOX_AVAILABILITY_AVAILABLE;
+	else if (this->availability == SANDBOX_AVAILABILITY_UNKNOWN)
+		this->availability = SANDBOX_AVAILABILITY_REFUSED;
 
 	return result;
 }
@@ -275,31 +273,30 @@ struct tool_result *bubblewrap_sandbox_ensure_available(struct bubblewrap_sandbo
  * @return The mount options; a fresh tmpfs when there is no scratch.
  */
 
-static struct sp_strv *tmpdir_argv(struct bubblewrap_sandbox *self)
+static Strv *tmpdir_argv(BubblewrapSandbox *self)
 {
 	const char *scratch = session_scratch_directory(true);
 
 	/* Degrade, never fail. */
 
 	if (!scratch)
-		return sp_strv_of("--tmpfs", self->spec->tmpdir, NULL);
+		return Strv::of("--tmpfs", self->spec->tmpdir, NULL);
 
 	self->session_tmpdir = scratch;
 
-	return sp_strv_of("--bind", self->session_tmpdir, self->spec->tmpdir, NULL);
+	return Strv::of("--bind", self->session_tmpdir, self->spec->tmpdir, NULL);
 }
 
 /**
  * @brief The host directory bound at /tmp, once the first command made it.
  *
- * @param self  The sandbox.
  * @return The directory; NULL (no error pending) before the first argv, or
  *         when the session has no scratch and a tmpfs is used instead.
  */
 
-const char *bubblewrap_sandbox_session_tmpdir(const struct bubblewrap_sandbox *self)
+const char *BubblewrapSandbox::get_session_tmpdir() const
 {
-	return self->session_tmpdir;
+	return this->session_tmpdir;
 }
 
 /**
@@ -309,7 +306,7 @@ const char *bubblewrap_sandbox_session_tmpdir(const struct bubblewrap_sandbox *s
  * @return true when the profile neither reads nor writes the workspace.
  */
 
-static bool no_workspace_access(const struct execution_profile *profile)
+static bool no_workspace_access(const ExecutionProfile *profile)
 {
 	return profile && !profile->workspace_read && !profile->workspace_write;
 }
@@ -322,27 +319,25 @@ static bool no_workspace_access(const struct execution_profile *profile)
  * SPEAR_SANDBOX_IDENTITY_MOUNT=0, or when the profile grants no workspace
  * access at all.
  *
- * @param self       The sandbox.
  * @param workspace  The workspace.
  * @param profile    Execution contract; NULL for the legacy read/write bind.
  * @return The mount path.
  */
 
-const char *bubblewrap_sandbox_mount_root(const struct bubblewrap_sandbox *self,
-					  const struct workspace *workspace,
-					  const struct execution_profile *profile)
+const char *BubblewrapSandbox::mount_root(const Workspace *workspace,
+					  const ExecutionProfile *profile) const
 {
 	/* An empty directory: nothing to name. */
 
 	if (no_workspace_access(profile))
-		return self->spec->workspace_mount;
+		return this->spec->workspace_mount;
 
-	return workspace_effective_mount_root(workspace->root, self->spec);
+	return Workspace::effective_mount_root(workspace->root, this->spec);
 }
 
-static struct sp_strv *protection_argv(const struct workspace *workspace,
-				       const struct execution_profile *profile,
-				       const struct sp_map *mounts);
+static Strv *protection_argv(const Workspace *workspace,
+				       const ExecutionProfile *profile,
+				       const Map *mounts);
 
 /**
  * @brief Materialises exactly the workspace access the profile grants.
@@ -357,28 +352,28 @@ static struct sp_strv *protection_argv(const struct workspace *workspace,
  * @exception OSError when the workspace root no longer resolves.
  */
 
-static struct sp_strv *workspace_mount_argv(const struct bubblewrap_sandbox *self,
-					    const struct workspace *workspace,
-					    const struct execution_profile *profile)
+static Strv *workspace_mount_argv(const BubblewrapSandbox *self,
+					    const Workspace *workspace,
+					    const ExecutionProfile *profile)
 {
 	const char *flag, *root_mount;
-	struct sp_strv *argv;
-	struct sp_map *mounts;
+	Strv *argv;
+	Map *mounts;
 	char *root;
 	size_t i;
 
 	/* No read access at all: an empty directory, and no secondary tree either. */
 
 	if (no_workspace_access(profile))
-		return sp_strv_of("--dir", self->spec->workspace_mount, NULL);
+		return Strv::of("--dir", self->spec->workspace_mount, NULL);
 
 	flag = (!profile || profile->workspace_write) ? "--bind" : "--ro-bind";
-	root_mount = bubblewrap_sandbox_mount_root(self, workspace, profile);
+	root_mount = self->mount_root(workspace, profile);
 
 	if (!root_mount)
 		return NULL;
 
-	mounts = workspace_mount_map(workspace, root_mount,
+	mounts = workspace->mount_map(root_mount,
 				     !sp_streq(root_mount, self->spec->workspace_mount));
 
 	if (!mounts)
@@ -391,18 +386,18 @@ static struct sp_strv *workspace_mount_argv(const struct bubblewrap_sandbox *sel
 
 	/* Primary first, so the argv of a single-root workspace is unchanged. */
 
-	argv = sp_strv_of(flag, root, root_mount, NULL);
+	argv = Strv::of(flag, root, root_mount, NULL);
 
 	for (i = 0; i < workspace->extra_roots->len; i++) {
 		const char *extra = workspace->extra_roots->items[i];
 
-		sp_strv_push(argv, flag);
-		sp_strv_push(argv, extra);
-		sp_strv_push(argv, static_cast<const char*>(sp_map_get(mounts, extra)));
+		argv->push(flag);
+		argv->push(extra);
+		argv->push(static_cast<const char*>(mounts->get(extra)));
 	}
 
 	if (profile && profile->workspace_write)
-		sp_strv_extend(argv, protection_argv(workspace, profile, mounts));
+		argv->extend(protection_argv(workspace, profile, mounts));
 
 	return argv;
 }
@@ -455,25 +450,25 @@ struct protected_bind {
  * @return The binds, as struct protected_bind, in sorted path order.
  */
 
-static struct sp_vec *protected_paths(const struct workspace *workspace,
-				      const struct execution_profile *profile)
+static Vec *protected_paths(const Workspace *workspace,
+				      const ExecutionProfile *profile)
 {
-	struct sp_strv *roots = workspace_roots(workspace);
-	struct sp_strv *git_unlocked = sp_strv_new();
-	struct sp_set *unlocked = sp_set_new();
-	struct sp_map *found = sp_map_new();
-	struct sp_vec *kept = sp_vec_new();
-	struct sp_strv *paths, *unlocked_paths;
+	Strv *roots = workspace->roots();
+	Strv *git_unlocked = Strv::create();
+	Set *unlocked = Set::create();
+	Map *found = Map::create();
+	Vec *kept = Vec::create();
+	Strv *paths, *unlocked_paths;
 	static int ro, rw;
 	size_t i, j;
 
 	for (i = 0; i < profile->git_dirs->len; i++) {
 		char *path = real(profile->git_dirs->items[i]);
 
-		if (!sp_strv_contains(git_unlocked, path))
-			sp_strv_push(git_unlocked, path);
+		if (!git_unlocked->contains(path))
+			git_unlocked->push(path);
 
-		sp_set_add(unlocked, path);
+		Set::add(unlocked, path);
 	}
 
 	/*
@@ -484,23 +479,23 @@ static struct sp_vec *protected_paths(const struct workspace *workspace,
 	for (i = 0; i < profile->cleanup_paths->len; i++) {
 		const char *path = sp_rstrip_chars(profile->cleanup_paths->items[i], "/");
 
-		sp_set_add(unlocked, sp_path_dirname(path));
+		Set::add(unlocked, sp_path_dirname(path));
 	}
 
 	for (i = 0; i < roots->len; i++) {
-		struct protected_trees *trees = write_protection_trees(roots->items[i]);
+		ProtectedTrees *trees = write_protection_trees(roots->items[i]);
 
 		for (j = 0; j < trees->git->len; j++) {
-			if (!sp_set_has(unlocked, real(trees->git->items[j])))
-				sp_map_set(found, trees->git->items[j], &ro);
+			if (!Set::has(unlocked, real(trees->git->items[j])))
+				found->set(trees->git->items[j], &ro);
 		}
 
 		if (profile->guard_outputs) {
 			for (j = 0; j < trees->outputs->len; j++)
-				sp_map_set(found, trees->outputs->items[j], &ro);
+				found->set(trees->outputs->items[j], &ro);
 
 			for (j = 0; j < trees->control->len; j++)
-				sp_map_set(found, trees->control->items[j], &ro);
+				found->set(trees->control->items[j], &ro);
 		}
 	}
 
@@ -516,24 +511,24 @@ static struct sp_vec *protected_paths(const struct workspace *workspace,
 		const char *path = profile->protected_paths->items[i];
 
 		if (sp_empty(write_protection_within(real(path), git_unlocked)))
-			sp_map_set(found, path, &ro);
+			found->set(path, &ro);
 	}
 
-	unlocked_paths = sp_set_items(unlocked);
+	unlocked_paths = Set::items(unlocked);
 
 	for (i = 0; i < unlocked_paths->len; i++)
-		sp_map_set(found, unlocked_paths->items[i], &rw);
+		found->set(unlocked_paths->items[i], &rw);
 
-	paths = sp_map_keys(found);
-	sp_strv_sort(paths);
+	paths = Map::keys(found);
+	paths->sort();
 
 	for (i = 0; i < paths->len; i++) {
 		const char *path = paths->items[i];
-		bool writable = sp_map_get(found, path) == &rw;
+		bool writable = found->get(path) == &rw;
 		bool around = true;
 		struct protected_bind *bind;
 
-		if (sp_empty(write_protection_within(path, roots)) || sp_strv_contains(roots, path))
+		if (sp_empty(write_protection_within(path, roots)) || roots->contains(path))
 			continue;
 
 		for (j = 0; j < kept->len; j++) {
@@ -550,7 +545,7 @@ static struct sp_vec *protected_paths(const struct workspace *workspace,
 		bind = SP_NEW(struct protected_bind);
 		bind->path = path;
 		bind->writable = writable;
-		sp_vec_push(kept, bind);
+		kept->push(bind);
 	}
 
 	return kept;
@@ -569,23 +564,23 @@ static struct sp_vec *protected_paths(const struct workspace *workspace,
  * @return The mount options.
  */
 
-static struct sp_strv *protection_argv(const struct workspace *workspace,
-				       const struct execution_profile *profile,
-				       const struct sp_map *mounts)
+static Strv *protection_argv(const Workspace *workspace,
+				       const ExecutionProfile *profile,
+				       const Map *mounts)
 {
-	struct sp_strv *argv = sp_strv_new();
-	struct sp_strv *roots = workspace_roots(workspace);
-	struct sp_vec *binds = protected_paths(workspace, profile);
+	Strv *argv = Strv::create();
+	Strv *roots = workspace->roots();
+	Vec *binds = protected_paths(workspace, profile);
 	size_t i;
 
 	for (i = 0; i < binds->len; i++) {
 		struct protected_bind *bind = SP_VEC_AT(struct protected_bind, binds, i);
 		const char *root = write_protection_within(bind->path, roots);
-		char *inside = sp_cat(static_cast<const char*>(sp_map_get(mounts, root)), bind->path + strlen(root), NULL);
+		char *inside = sp_cat(static_cast<const char*>(mounts->get(root)), bind->path + strlen(root), NULL);
 
-		sp_strv_push(argv, bind->writable ? "--bind-try" : "--ro-bind-try");
-		sp_strv_push(argv, bind->path);
-		sp_strv_push(argv, inside);
+		argv->push(bind->writable ? "--bind-try" : "--ro-bind-try");
+		argv->push(bind->path);
+		argv->push(inside);
 	}
 
 	return argv;
@@ -602,19 +597,19 @@ static struct sp_strv *protection_argv(const struct workspace *workspace,
  * @return The existing directories, each once, the spec's first.
  */
 
-static struct sp_strv *toolchain_dirs(const struct bubblewrap_sandbox *self)
+static Strv *toolchain_dirs(const BubblewrapSandbox *self)
 {
-	struct sp_strv *candidates = sp_strv_copy(self->spec->toolchain_dirs);
-	struct sp_strv *found = sp_strv_new();
+	Strv *candidates = self->spec->toolchain_dirs->copy();
+	Strv *found = Strv::create();
 	size_t i;
 
-	sp_strv_extend(candidates, sp_split(sp_env_get("SPEAR_TOOLCHAINS", ""), ":"));
+	candidates->extend(sp_split(sp_env_get("SPEAR_TOOLCHAINS", ""), ":"));
 
 	for (i = 0; i < candidates->len; i++) {
 		const char *extra = candidates->items[i];
 
-		if (*extra && !sp_strv_contains(found, extra) && sp_fs_is_dir(extra))
-			sp_strv_push(found, extra);
+		if (*extra && !found->contains(extra) && sp_fs_is_dir(extra))
+			found->push(extra);
 	}
 
 	return found;
@@ -632,11 +627,11 @@ static struct sp_strv *toolchain_dirs(const struct bubblewrap_sandbox *self)
  * @return The PATH value.
  */
 
-static char *command_path(const struct bubblewrap_sandbox *self)
+static char *command_path(const BubblewrapSandbox *self)
 {
-	struct sp_strv *dirs = toolchain_dirs(self);
-	struct sp_strv *entries = sp_split(sp_env_get("PATH", ""), ":");
-	struct sp_strv *kept = sp_strv_new();
+	Strv *dirs = toolchain_dirs(self);
+	Strv *entries = sp_split(sp_env_get("PATH", ""), ":");
+	Strv *kept = Strv::create();
 	size_t i, j;
 
 	for (i = 0; i < dirs->len; i++)
@@ -651,11 +646,11 @@ static char *command_path(const struct bubblewrap_sandbox *self)
 				under = true;
 		}
 
-		if (*entry && !sp_strv_contains(kept, entry) && under)
-			sp_strv_push(kept, entry);
+		if (*entry && !kept->contains(entry) && under)
+			kept->push(entry);
 	}
 
-	sp_strv_push(kept, self->spec->path);
+	kept->push(self->spec->path);
 
 	return sp_join(":", kept);
 }
@@ -672,10 +667,10 @@ static char *command_path(const struct bubblewrap_sandbox *self)
  * @return The mount options.
  */
 
-static struct sp_strv *host_read_argv(const struct execution_profile *profile)
+static Strv *host_read_argv(const ExecutionProfile *profile)
 {
-	struct sp_strv *argv = sp_strv_new();
-	struct sp_strv *secrets;
+	Strv *argv = Strv::create();
+	Strv *secrets;
 	size_t i, j;
 
 	if (!profile || !profile->host_read_paths->len)
@@ -684,12 +679,12 @@ static struct sp_strv *host_read_argv(const struct execution_profile *profile)
 	for (i = 0; i < profile->host_read_paths->len; i++) {
 		const char *path = profile->host_read_paths->items[i];
 
-		sp_strv_push(argv, "--ro-bind-try");
-		sp_strv_push(argv, path);
-		sp_strv_push(argv, path);
+		argv->push("--ro-bind-try");
+		argv->push(path);
+		argv->push(path);
 	}
 
-	secrets = command_policy_credential_paths();
+	secrets = CommandPolicy::credential_paths();
 
 	for (i = 0; i < secrets->len; i++) {
 		const char *secret = secrets->items[i];
@@ -706,12 +701,12 @@ static struct sp_strv *host_read_argv(const struct execution_profile *profile)
 			continue;
 
 		if (sp_fs_is_dir(secret)) {
-			sp_strv_push(argv, "--tmpfs");
-			sp_strv_push(argv, secret);
+			argv->push("--tmpfs");
+			argv->push(secret);
 		} else {
-			sp_strv_push(argv, "--ro-bind");
-			sp_strv_push(argv, "/dev/null");
-			sp_strv_push(argv, secret);
+			argv->push("--ro-bind");
+			argv->push("/dev/null");
+			argv->push(secret);
 		}
 	}
 
@@ -731,45 +726,45 @@ static struct sp_strv *host_read_argv(const struct execution_profile *profile)
  * @return The bwrap options; empty when the agent is not granted or absent.
  */
 
-static struct sp_strv *git_publish_argv(const struct execution_profile *profile)
+static Strv *git_publish_argv(const ExecutionProfile *profile)
 {
 	const char *publish, *fetch, *agent;
 	char *known_hosts, *ssh;
 	struct sp_stat st;
 
 	if (!profile || profile->shell_complex)
-		return sp_strv_new();
+		return Strv::create();
 
 	publish = tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH);
 	fetch = tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_FETCH_VERIFY);
 
-	if (!sp_set_has(profile->capabilities, publish) &&
-	    !sp_set_has(profile->capabilities, fetch))
-		return sp_strv_new();
+	if (!Set::has(profile->capabilities, publish) &&
+	    !Set::has(profile->capabilities, fetch))
+		return Strv::create();
 
 	agent = sp_env_get("SSH_AUTH_SOCK", "");
 	known_hosts = sp_path_expanduser(sp_env_get("SPEAR_GIT_KNOWN_HOSTS", "~/.ssh/known_hosts"));
 
 	if (!*agent)
-		return sp_strv_new();
+		return Strv::create();
 
 	if (sp_fs_stat(agent, &st) < 0) {
 		sp_err_clear();
 
-		return sp_strv_new();
+		return Strv::create();
 	}
 
 	if (!S_ISSOCK(st.mode))
-		return sp_strv_new();
+		return Strv::create();
 
 	if (!sp_fs_is_file(known_hosts))
-		return sp_strv_new();
+		return Strv::create();
 
 	ssh = sp_fmt("ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes "
 		     "-o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=%s",
 		     BUBBLEWRAP_SANDBOX_GIT_KNOWN_HOSTS);
 
-	return sp_strv_of("--bind", agent, BUBBLEWRAP_SANDBOX_GIT_AGENT_SOCKET,
+	return Strv::of("--bind", agent, BUBBLEWRAP_SANDBOX_GIT_AGENT_SOCKET,
 			  "--dir", "/etc/ssh",
 			  "--ro-bind", known_hosts, BUBBLEWRAP_SANDBOX_GIT_KNOWN_HOSTS,
 			  "--setenv", "SSH_AUTH_SOCK", BUBBLEWRAP_SANDBOX_GIT_AGENT_SOCKET,
@@ -788,13 +783,13 @@ static struct sp_strv *git_publish_argv(const struct execution_profile *profile)
  * @param fd    Int, or NULL for none.
  */
 
-static void push_fd(struct sp_strv *argv, const char *flag, const sp_val *fd)
+static void push_fd(Strv *argv, const char *flag, const sp_val *fd)
 {
 	if (!fd)
 		return;
 
-	sp_strv_push(argv, flag);
-	sp_strv_push(argv, sp_fmt("%lld", (long long)spv_as_int(fd, 0)));
+	argv->push(flag);
+	argv->push(sp_fmt("%lld", (long long)spv_as_int(fd, 0)));
 }
 
 /**
@@ -805,7 +800,7 @@ static void push_fd(struct sp_strv *argv, const char *flag, const sp_val *fd)
  * @return true when a bind's destination is the path or one of its parents.
  */
 
-static bool bind_reaches(const struct sp_strv *argv, const char *path)
+static bool bind_reaches(const Strv *argv, const char *path)
 {
 	size_t i;
 
@@ -843,14 +838,14 @@ static bool bind_reaches(const struct sp_strv *argv, const char *path)
  * @exception OSError when the workspace root no longer resolves.
  */
 
-struct sp_strv *
-bubblewrap_sandbox_build_argv(struct bubblewrap_sandbox *self, const struct workspace *workspace,
-			      const struct sp_strv *command_argv,
-			      const struct execution_profile *profile, enum network_backend backend,
+Strv *
+bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspace,
+			      const Strv *command_argv,
+			      const ExecutionProfile *profile, enum network_backend backend,
 			      const struct bubblewrap_sandbox_build_argv_opts *opts)
 {
 	static const struct bubblewrap_sandbox_build_argv_opts defaults = {};
-	struct sp_strv *argv, *mounts;
+	Strv *argv, *mounts;
 	const char *scratch_parent, *chdir_to;
 	size_t i;
 
@@ -858,12 +853,12 @@ bubblewrap_sandbox_build_argv(struct bubblewrap_sandbox *self, const struct work
 		opts = &defaults;
 
 	if (!command_argv || !command_argv->len)
-		return static_cast<struct sp_strv*>(sp_raise(&ValueError, "sandbox command argv is empty"));
+		return static_cast<Strv*>(sp_raise(&ValueError, "sandbox command argv is empty"));
 
 	if (validate_profile(profile, backend) < 0)
 		return NULL;
 
-	argv = sp_strv_of(self->binary,
+	argv = Strv::of(self->binary,
 			  "--die-with-parent",
 			  "--new-session",
 			  "--unshare-user",
@@ -884,11 +879,11 @@ bubblewrap_sandbox_build_argv(struct bubblewrap_sandbox *self, const struct work
 			  "--proc", "/proc",
 			  "--dev", "/dev",
 			  NULL);
-	sp_strv_extend(argv, tmpdir_argv(self));
-	sp_strv_push(argv, "--dir");
-	sp_strv_push(argv, "/home");
-	sp_strv_push(argv, "--dir");
-	sp_strv_push(argv, self->spec->home);
+	argv->extend(tmpdir_argv(self));
+	argv->push("--dir");
+	argv->push("/home");
+	argv->push("--dir");
+	argv->push(self->spec->home);
 
 	/*
 	 * A tmpfs rather than a plain --dir: a real mount point, so that it
@@ -896,8 +891,8 @@ bubblewrap_sandbox_build_argv(struct bubblewrap_sandbox *self, const struct work
 	 * /etc would weaken "nothing outside the workspace is writable".
 	 */
 
-	sp_strv_push(argv, "--tmpfs");
-	sp_strv_push(argv, "/etc");
+	argv->push("--tmpfs");
+	argv->push("/etc");
 
 	/*
 	 * cc, awk, editor and friends are symlinks into /etc/alternatives;
@@ -906,9 +901,9 @@ bubblewrap_sandbox_build_argv(struct bubblewrap_sandbox *self, const struct work
 	 */
 
 	if (sp_fs_is_dir(self->spec->alternatives)) {
-		sp_strv_push(argv, "--ro-bind");
-		sp_strv_push(argv, self->spec->alternatives);
-		sp_strv_push(argv, "/etc/alternatives");
+		argv->push("--ro-bind");
+		argv->push(self->spec->alternatives);
+		argv->push("/etc/alternatives");
 	}
 
 	/*
@@ -920,9 +915,9 @@ bubblewrap_sandbox_build_argv(struct bubblewrap_sandbox *self, const struct work
 		const char *identity = self->spec->identity_files->items[i];
 
 		if (sp_fs_is_file(identity)) {
-			sp_strv_push(argv, "--ro-bind");
-			sp_strv_push(argv, identity);
-			sp_strv_push(argv, identity);
+			argv->push("--ro-bind");
+			argv->push(identity);
+			argv->push(identity);
 		}
 	}
 
@@ -934,12 +929,12 @@ bubblewrap_sandbox_build_argv(struct bubblewrap_sandbox *self, const struct work
 	mounts = toolchain_dirs(self);
 
 	for (i = 0; i < mounts->len; i++) {
-		sp_strv_push(argv, "--ro-bind");
-		sp_strv_push(argv, mounts->items[i]);
-		sp_strv_push(argv, mounts->items[i]);
+		argv->push("--ro-bind");
+		argv->push(mounts->items[i]);
+		argv->push(mounts->items[i]);
 	}
 
-	sp_strv_extend(argv, host_read_argv(profile));
+	argv->extend(host_read_argv(profile));
 
 	/*
 	 * After the outside reads on purpose: a declared tree nested under one
@@ -952,7 +947,7 @@ bubblewrap_sandbox_build_argv(struct bubblewrap_sandbox *self, const struct work
 	if (!mounts)
 		return NULL;
 
-	sp_strv_extend(argv, mounts);
+	argv->extend(mounts);
 
 	/*
 	 * A bind that reaches the sessions' scratch gets an empty tmpfs laid
@@ -962,52 +957,52 @@ bubblewrap_sandbox_build_argv(struct bubblewrap_sandbox *self, const struct work
 	scratch_parent = session_scratch_parent();
 
 	if (self->session_tmpdir && scratch_parent && bind_reaches(argv, scratch_parent)) {
-		sp_strv_push(argv, "--tmpfs");
-		sp_strv_push(argv, scratch_parent);
+		argv->push("--tmpfs");
+		argv->push(scratch_parent);
 	}
 
-	chdir_to = bubblewrap_sandbox_mount_root(self, workspace, profile);
+	chdir_to = self->mount_root(workspace, profile);
 
 	if (!chdir_to)
 		return NULL;
 
-	sp_strv_push(argv, "--chdir");
-	sp_strv_push(argv, chdir_to);
+	argv->push("--chdir");
+	argv->push(chdir_to);
 
 	if (opts->network_files) {
 		const struct sandbox_network_files *files = opts->network_files;
 
 		/* /etc itself is already created above. */
 
-		sp_strv_extend(argv, sp_strv_of("--ro-bind", files->resolv_conf, "/etc/resolv.conf",
+		argv->extend(Strv::of("--ro-bind", files->resolv_conf, "/etc/resolv.conf",
 						"--ro-bind", files->nsswitch_conf,
 						"/etc/nsswitch.conf", NULL));
 
 		if (files->ca_bundle)
-			sp_strv_extend(argv, sp_strv_of("--dir", "/etc/ssl",
+			argv->extend(Strv::of("--dir", "/etc/ssl",
 							"--dir", "/etc/ssl/certs",
 							"--ro-bind", files->ca_bundle,
 							"/etc/ssl/certs/ca-certificates.crt",
 							NULL));
 	}
 
-	sp_strv_extend(argv, git_publish_argv(profile));
+	argv->extend(git_publish_argv(profile));
 
 	/* Everything under /etc is placed, network files included: seal it. */
 
-	sp_strv_push(argv, "--remount-ro");
-	sp_strv_push(argv, "/etc");
+	argv->push("--remount-ro");
+	argv->push("/etc");
 	push_fd(argv, "--info-fd", opts->info_fd);
 	push_fd(argv, "--block-fd", opts->block_fd);
 	push_fd(argv, "--sync-fd", opts->sync_fd);
 
-	if (opts->resource_limits && resource_limits_active(opts->resource_limits)) {
-		sp_strv_push(argv, self->prlimit_binary);
-		sp_strv_extend(argv, resource_limits_prlimit_options(opts->resource_limits));
-		sp_strv_push(argv, "--");
+	if (opts->resource_limits && opts->resource_limits->active()) {
+		argv->push(self->prlimit_binary);
+		argv->extend(opts->resource_limits->prlimit_options());
+		argv->push("--");
 	}
 
-	sp_strv_extend(argv, command_argv);
+	argv->extend(command_argv);
 
 	return argv;
 }
@@ -1051,7 +1046,7 @@ static bool runnable(const char *binary, const char *path, bool *not_found)
  * @return The failed result, or NULL.
  */
 
-static struct tool_result *binary_status(struct bubblewrap_sandbox *self)
+static ToolResult *binary_status(BubblewrapSandbox *self)
 {
 	bool absent;
 
@@ -1061,12 +1056,12 @@ static struct tool_result *binary_status(struct bubblewrap_sandbox *self)
 	if (absent) {
 		self->availability = SANDBOX_AVAILABILITY_ABSENT;
 
-		return tool_result_new("failed", "bubblewrap sandbox unavailable: bwrap is absent");
+		return ToolResult::create("failed", "bubblewrap sandbox unavailable: bwrap is absent");
 	}
 
 	self->availability = SANDBOX_AVAILABILITY_INEXECUTABLE;
 
-	return tool_result_new("failed", "bubblewrap sandbox unavailable: bwrap is not executable");
+	return ToolResult::create("failed", "bubblewrap sandbox unavailable: bwrap is not executable");
 }
 
 /**
@@ -1076,7 +1071,7 @@ static struct tool_result *binary_status(struct bubblewrap_sandbox *self)
  * @return The failed result, or NULL.
  */
 
-static struct tool_result *slirp_status(const struct bubblewrap_sandbox *self)
+static ToolResult *slirp_status(const BubblewrapSandbox *self)
 {
 	bool absent;
 
@@ -1084,10 +1079,10 @@ static struct tool_result *slirp_status(const struct bubblewrap_sandbox *self)
 		return NULL;
 
 	if (absent)
-		return tool_result_new("failed",
+		return ToolResult::create("failed",
 				       "slirp4netns network backend unavailable: helper is absent");
 
-	return tool_result_new("failed",
+	return ToolResult::create("failed",
 			       "slirp4netns network backend unavailable: helper is not executable");
 }
 
@@ -1102,9 +1097,9 @@ static struct tool_result *slirp_status(const struct bubblewrap_sandbox *self)
  * @return The failed result, or NULL when the helper is suitable.
  */
 
-static struct tool_result *slirp_pinned_namespace_status(struct bubblewrap_sandbox *self)
+static ToolResult *slirp_pinned_namespace_status(BubblewrapSandbox *self)
 {
-	struct tool_result *unsupported = tool_result_new(
+	ToolResult *unsupported = ToolResult::create(
 		"failed", "slirp4netns network backend unavailable: "
 			  "pinned namespace attachment requires --netns-type and --userns-path");
 	struct sp_proc_opts opts = { 0 };
@@ -1119,8 +1114,8 @@ static struct tool_result *slirp_pinned_namespace_status(struct bubblewrap_sandb
 	opts.text = true;
 	opts.errors = SP_PROC_ERRORS_REPLACE;
 	opts.timeout = 5;
-	opts.env = sp_strv_new();
-	completed = sp_proc_run(sp_strv_of(self->slirp_binary, "--help", NULL), &opts);
+	opts.env = Strv::create();
+	completed = sp_proc_run(Strv::of(self->slirp_binary, "--help", NULL), &opts);
 
 	if (!completed && !sp_err_is(&OSError))
 		return NULL;
@@ -1148,21 +1143,21 @@ static struct tool_result *slirp_pinned_namespace_status(struct bubblewrap_sandb
  * @return The failed result, or NULL when prlimit is not needed or runnable.
  */
 
-static struct tool_result *prlimit_status(const struct bubblewrap_sandbox *self,
-					  const struct resource_limits *resource_limits)
+static ToolResult *prlimit_status(const BubblewrapSandbox *self,
+					  const ResourceLimits *resource_limits)
 {
 	bool absent;
 
-	if (!resource_limits || !resource_limits_active(resource_limits))
+	if (!resource_limits || !resource_limits->active())
 		return NULL;
 
 	if (runnable(self->prlimit_binary, self->spec->path, &absent))
 		return NULL;
 
 	if (absent)
-		return tool_result_new("failed", "resource limits unavailable: prlimit is absent");
+		return ToolResult::create("failed", "resource limits unavailable: prlimit is absent");
 
-	return tool_result_new("failed", "resource limits unavailable: prlimit is not executable");
+	return ToolResult::create("failed", "resource limits unavailable: prlimit is not executable");
 }
 
 /**
@@ -1172,14 +1167,14 @@ static struct tool_result *prlimit_status(const struct bubblewrap_sandbox *self,
  *         are both available.
  */
 
-static struct tool_result *pidfd_status(void)
+static ToolResult *pidfd_status(void)
 {
 #ifndef SYS_pidfd_open
-	return tool_result_new("failed",
+	return ToolResult::create("failed",
 			       "slirp4netns network backend unavailable: pidfd_open is required");
 #endif
 #ifndef SYS_pidfd_send_signal
-	return tool_result_new("failed",
+	return ToolResult::create("failed",
 			       "slirp4netns network backend unavailable: "
 			       "pidfd_send_signal is required");
 #endif
@@ -1200,9 +1195,9 @@ static struct tool_result *pidfd_status(void)
  * @exception OSError when the newest output file cannot be read.
  */
 
-static char *output_left_since(const struct bubblewrap_sandbox *self, double started)
+static char *output_left_since(const BubblewrapSandbox *self, double started)
 {
-	struct sp_strv *paths;
+	Strv *paths;
 	const char *best = NULL;
 	double best_mtime = 0;
 	struct sp_bytes *data;
@@ -1280,9 +1275,9 @@ static char *output_left_since(const struct bubblewrap_sandbox *self, double sta
  * @exception OSError when the output left by a killed command cannot be read.
  */
 
-static struct tool_result *result_from_completed(const struct bubblewrap_sandbox *self,
+static ToolResult *result_from_completed(const BubblewrapSandbox *self,
 						 const struct sp_proc_result *completed,
-						 const struct cgroup_limits *cgroup_limits,
+						 const CgroupLimits *cgroup_limits,
 						 double started)
 {
 	char *out = decoded_head(completed->out, completed->out_len, self->max_output_chars);
@@ -1295,7 +1290,7 @@ static struct tool_result *result_from_completed(const struct bubblewrap_sandbox
 				   spv_int(rc));
 
 	if ((-rc == SIGKILL || -rc == SIGTERM || rc - 128 == SIGKILL || rc - 128 == SIGTERM) &&
-	    cgroup_limits && cgroup_limits_active(cgroup_limits)) {
+	    cgroup_limits && cgroup_limits->active()) {
 		left = const_cast<char*>(started >= 0 ? output_left_since(self, started) : "");
 
 		if (!left)
@@ -1306,7 +1301,7 @@ static struct tool_result *result_from_completed(const struct bubblewrap_sandbox
 			sp_fmt("bubblewrap sandbox command killed: it most likely exceeded the "
 			       "sandbox's resource limits (%s); %sRun less in parallel or a "
 			       "smaller step.",
-			       sp_join(", ", cgroup_limits_systemd_properties(cgroup_limits)),
+			       sp_join(", ", cgroup_limits->systemd_properties()),
 			       *left ? "its output up to the kill follows. "
 				     : "no output was kept. "),
 			*left ? left : out, err, spv_int(rc));
@@ -1322,25 +1317,25 @@ static struct tool_result *result_from_completed(const struct bubblewrap_sandbox
  * @return The list; empty for an empty map.
  */
 
-static struct sp_strv *env_list(const struct sp_map *env)
+static Strv *env_list(const Map *env)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	const char *key;
 	void *value;
 
 	SP_MAP_FOREACH(env, key, value)
-		sp_strv_push(out, sp_fmt("%s=%s", key, (const char *)value));
+		out->push(sp_fmt("%s=%s", key, (const char *)value));
 
 	return out;
 }
 
-static struct sp_proc_result *stop_process(struct sp_popen *process, bool reap_output);
-static struct tool_result *run_with_slirp(struct bubblewrap_sandbox *self,
-					  const struct workspace *workspace,
-					  const struct sp_strv *command_argv,
-					  const struct execution_profile *profile,
-					  const struct resource_limits *limits,
-					  const struct cgroup_limits *cgroup_limits);
+static struct sp_proc_result *stop_process(Popen *process, bool reap_output);
+static ToolResult *run_with_slirp(BubblewrapSandbox *self,
+					  const Workspace *workspace,
+					  const Strv *command_argv,
+					  const ExecutionProfile *profile,
+					  const ResourceLimits *limits,
+					  const CgroupLimits *cgroup_limits);
 
 /**
  * @brief Waits for a closed-backend run, polling a cancellation token.
@@ -1354,9 +1349,9 @@ static struct tool_result *run_with_slirp(struct bubblewrap_sandbox *self,
  * @exception OSError, KeyboardInterrupt from the wait.
  */
 
-static struct sp_proc_result *wait_closed(const struct bubblewrap_sandbox *self,
-					  struct sp_popen *process,
-					  const struct cancellation_token *cancellation,
+static struct sp_proc_result *wait_closed(const BubblewrapSandbox *self,
+					  Popen *process,
+					  const CancellationToken *cancellation,
 					  bool *cancelled)
 {
 	struct sp_proc_result *completed;
@@ -1365,12 +1360,12 @@ static struct sp_proc_result *wait_closed(const struct bubblewrap_sandbox *self,
 	*cancelled = false;
 
 	if (!cancellation)
-		return sp_popen_communicate(process, NULL, 0, (double)self->timeout_seconds);
+		return Popen::communicate(process, NULL, 0, (double)self->timeout_seconds);
 
 	deadline = monotonic_time() + (double)self->timeout_seconds;
 
 	for (;;) {
-		if (cancellation_token_is_cancelled(cancellation)) {
+		if (CancellationToken::is_cancelled(cancellation)) {
 			*cancelled = true;
 
 			return NULL;
@@ -1388,7 +1383,7 @@ static struct sp_proc_result *wait_closed(const struct bubblewrap_sandbox *self,
 		if (remaining > 0.1)
 			remaining = 0.1;
 
-		completed = sp_popen_communicate(process, NULL, 0, remaining);
+		completed = Popen::communicate(process, NULL, 0, remaining);
 
 		if (!completed || !completed->timed_out)
 			return completed;
@@ -1404,7 +1399,6 @@ static struct sp_proc_result *wait_closed(const struct bubblewrap_sandbox *self,
  * On timeout or cancellation the scope, then the process, are stopped with
  * bounded waits only.
  *
- * @param self          The sandbox.
  * @param workspace     Workspace to mount as the profile grants.
  * @param command_argv  Command to confine.
  * @param profile       Execution contract; NULL for the legacy read/write
@@ -1418,21 +1412,20 @@ static struct sp_proc_result *wait_closed(const struct bubblewrap_sandbox *self,
  *            argv is built for the closed backend.
  */
 
-struct tool_result *bubblewrap_sandbox_run(struct bubblewrap_sandbox *self,
-					   const struct workspace *workspace,
-					   const struct sp_strv *command_argv,
-					   const struct execution_profile *profile,
+ToolResult *BubblewrapSandbox::run(const Workspace *workspace,
+					   const Strv *command_argv,
+					   const ExecutionProfile *profile,
 					   enum network_backend backend,
 					   const struct bubblewrap_sandbox_run_opts *opts)
 {
 	static const struct bubblewrap_sandbox_run_opts defaults = {};
 	struct bubblewrap_sandbox_build_argv_opts build = { 0 };
-	const struct cgroup_limits *cgroup_limits;
-	struct tool_result *unavailable, *failed;
+	const CgroupLimits *cgroup_limits;
+	ToolResult *unavailable, *failed;
 	struct sp_proc_opts spawn = { 0 };
 	struct sp_proc_result *completed;
-	struct sp_strv *bwrap_argv, *argv;
-	struct sp_popen *process;
+	Strv *bwrap_argv, *argv;
+	Popen *process;
 	const char *unit = NULL;
 	bool cancelled;
 	double started;
@@ -1441,13 +1434,13 @@ struct tool_result *bubblewrap_sandbox_run(struct bubblewrap_sandbox *self,
 		opts = &defaults;
 
 	cgroup_limits = opts->cgroup_limits ? opts->cgroup_limits
-					    : cgroup_limits_new(NULL, NULL, NULL, NULL);
-	unavailable = binary_status(self);
+					    : CgroupLimits::create(NULL, NULL, NULL, NULL);
+	unavailable = binary_status(this);
 
 	if (unavailable)
 		return unavailable;
 
-	unavailable = prlimit_status(self, opts->resource_limits);
+	unavailable = prlimit_status(this, opts->resource_limits);
 
 	if (unavailable)
 		return unavailable;
@@ -1457,22 +1450,22 @@ struct tool_result *bubblewrap_sandbox_run(struct bubblewrap_sandbox *self,
 	 * cannot be honoured never degrades to unlimited execution.
 	 */
 
-	unavailable = systemd_scope_runner_availability_for(self->scope_runner, cgroup_limits);
+	unavailable = this->scope_runner->availability_for(cgroup_limits);
 
 	if (unavailable)
 		return unavailable;
 
 	if (backend == NETWORK_BACKEND_SLIRP4NETNS) {
-		if (self->network_containment_failed)
-			return tool_result_new("failed", "slirp4netns network backend unavailable: "
+		if (this->network_containment_failed)
+			return ToolResult::create("failed", "slirp4netns network backend unavailable: "
 							 "containment failure");
 
-		unavailable = slirp_status(self);
+		unavailable = slirp_status(this);
 
 		if (unavailable)
 			return unavailable;
 
-		unavailable = slirp_pinned_namespace_status(self);
+		unavailable = slirp_pinned_namespace_status(this);
 
 		if (unavailable || sp_err())
 			return unavailable;
@@ -1483,25 +1476,25 @@ struct tool_result *bubblewrap_sandbox_run(struct bubblewrap_sandbox *self,
 			return unavailable;
 
 		if (validate_profile(profile, backend) < 0) {
-			failed = tool_result_new("failed", sp_err_msg());
+			failed = ToolResult::create("failed", sp_err_msg());
 			sp_err_clear();
 
 			return failed;
 		}
 
-		return run_with_slirp(self, workspace, command_argv, profile, opts->resource_limits,
+		return run_with_slirp(this, workspace, command_argv, profile, opts->resource_limits,
 				      cgroup_limits);
 	}
 
 	build.resource_limits = opts->resource_limits;
-	bwrap_argv = bubblewrap_sandbox_build_argv(self, workspace, command_argv, profile, backend,
+	bwrap_argv = bubblewrap_sandbox_build_argv(this, workspace, command_argv, profile, backend,
 						   &build);
 
 	if (!bwrap_argv) {
 		if (!sp_err_is(&ValueError))
 			return NULL;
 
-		failed = tool_result_new("failed",
+		failed = ToolResult::create("failed",
 					 sp_fmt("could not build bubblewrap sandbox command: %s",
 						sp_err_msg()));
 		sp_err_clear();
@@ -1514,39 +1507,39 @@ struct tool_result *bubblewrap_sandbox_run(struct bubblewrap_sandbox *self,
 	 * cleanup never has to discover or guess a scope.
 	 */
 
-	if (cgroup_limits_active(cgroup_limits))
-		unit = systemd_scope_runner_unit_name();
+	if (cgroup_limits->active())
+		unit = SystemdScopeRunner::unit_name();
 
 	if (unit) {
-		argv = systemd_scope_runner_wrap(self->scope_runner, bwrap_argv, cgroup_limits,
+		argv = this->scope_runner->wrap(bwrap_argv, cgroup_limits,
 						 unit);
 
 		if (!argv)
 			return NULL;
 
-		spawn.env = env_list(systemd_scope_runner_supervisor_env(self->scope_runner));
+		spawn.env = env_list(this->scope_runner->supervisor_env());
 	} else {
 		argv = bwrap_argv;
-		spawn.env = sp_strv_new();
+		spawn.env = Strv::create();
 	}
 
 	spawn.stdout_mode = SP_PROC_PIPE;
 	spawn.stderr_mode = SP_PROC_PIPE;
 	started = wall_time();
-	process = sp_popen_new(argv, &spawn);
+	process = Popen::create(argv, &spawn);
 
 	if (!process)
 		goto os_error;
 
-	completed = wait_closed(self, process, opts->cancellation, &cancelled);
+	completed = wait_closed(this, process, opts->cancellation, &cancelled);
 
 	if (cancelled) {
 		if (unit)
-			systemd_scope_runner_terminate(self->scope_runner, unit);
+			this->scope_runner->terminate(unit);
 
 		stop_process(process, false);
 
-		return tool_result_new("cancelled", "bubblewrap sandbox command cancelled");
+		return ToolResult::create("cancelled", "bubblewrap sandbox command cancelled");
 	}
 
 	if (!completed)
@@ -1561,22 +1554,22 @@ struct tool_result *bubblewrap_sandbox_run(struct bubblewrap_sandbox *self,
 		 */
 
 		if (unit)
-			systemd_scope_runner_terminate(self->scope_runner, unit);
+			this->scope_runner->terminate(unit);
 
 		stop_process(process, false);
 
-		return tool_result_new("timeout", sp_fmt("bubblewrap sandbox timed out after %llds",
-							 (long long)self->timeout_seconds));
+		return ToolResult::create("timeout", sp_fmt("bubblewrap sandbox timed out after %llds",
+							 (long long)this->timeout_seconds));
 	}
 
-	return result_from_completed(self, completed, cgroup_limits, started);
+	return result_from_completed(this, completed, cgroup_limits, started);
 
 os_error:
 	if (!sp_err_is(&OSError))
 		return NULL;
 
-	self->availability = SANDBOX_AVAILABILITY_INEXECUTABLE;
-	failed = tool_result_new("failed", sp_fmt("bubblewrap sandbox unavailable: %s",
+	this->availability = SANDBOX_AVAILABILITY_INEXECUTABLE;
+	failed = ToolResult::create("failed", sp_fmt("bubblewrap sandbox unavailable: %s",
 						  sp_err_msg()));
 	sp_err_clear();
 
@@ -1609,39 +1602,39 @@ static void safe_close(int fd)
  *         pending.
  */
 
-static struct sp_proc_result *stop_process(struct sp_popen *process, bool reap_output)
+static struct sp_proc_result *stop_process(Popen *process, bool reap_output)
 {
 	struct sp_proc_result *result;
 
 	if (!process)
 		return NULL;
 
-	if (!sp_popen_poll(process)) {
-		sp_popen_terminate(process);
+	if (!Popen::poll(process)) {
+		process->terminate();
 		sp_err_clear();
 
-		if (!sp_popen_wait(process, 1)) {
+		if (!process->wait(1)) {
 			sp_err_clear();
-			sp_popen_kill(process);
+			process->kill();
 			sp_err_clear();
-			sp_popen_wait(process, 1);
+			process->wait(1);
 			sp_err_clear();
 		}
 	}
 
 	if (!reap_output) {
-		sp_popen_stdout_close(process);
-		sp_popen_stderr_close(process);
+		Popen::stdout_close(process);
+		Popen::stderr_close(process);
 
 		return NULL;
 	}
 
-	result = sp_popen_communicate(process, NULL, 0, 1);
+	result = Popen::communicate(process, NULL, 0, 1);
 
 	if (result && result->timed_out) {
-		sp_popen_kill(process);
+		process->kill();
 		sp_err_clear();
-		result = sp_popen_communicate(process, NULL, 0, SP_NO_TIMEOUT);
+		result = Popen::communicate(process, NULL, 0, SP_NO_TIMEOUT);
 	}
 
 	sp_err_clear();
@@ -1767,7 +1760,7 @@ static bool complete_json(const char *data, size_t len)
 static char *wait_json_fd(int fd, double timeout_seconds, size_t *out_len)
 {
 	double deadline = monotonic_time() + timeout_seconds;
-	struct sp_buf *data = sp_buf_new();
+	Buf *data = Buf::create();
 
 	*out_len = 0;
 
@@ -1796,7 +1789,7 @@ static char *wait_json_fd(int fd, double timeout_seconds, size_t *out_len)
 			return data->data;
 		}
 
-		sp_buf_addn(data, chunk, len);
+		data->addn(chunk, len);
 
 		if (complete_json(data->data, data->len)) {
 			*out_len = data->len;
@@ -1842,8 +1835,8 @@ static int network_files(const char *directory, struct sandbox_network_files *fi
  */
 
 struct slirp_run {
-	struct sp_popen *bwrap_process;
-	struct sp_popen *slirp_process;
+	Popen *bwrap_process;
+	Popen *slirp_process;
 	int sandbox_child_pidfd;
 	int namespace_net_fd;
 	int namespace_user_fd;
@@ -1981,19 +1974,19 @@ static int pin_namespaces(struct slirp_run *run, const char *info_data, size_t l
  * @return The result; NULL with a pending error, which the caller reports.
  */
 
-static struct tool_result *slirp_body(struct bubblewrap_sandbox *self, struct slirp_run *run,
-				      const struct workspace *workspace,
-				      const struct sp_strv *command_argv,
-				      const struct execution_profile *profile,
-				      const struct resource_limits *limits,
-				      const struct cgroup_limits *cgroup_limits)
+static ToolResult *slirp_body(BubblewrapSandbox *self, struct slirp_run *run,
+				      const Workspace *workspace,
+				      const Strv *command_argv,
+				      const ExecutionProfile *profile,
+				      const ResourceLimits *limits,
+				      const CgroupLimits *cgroup_limits)
 {
 	struct bubblewrap_sandbox_build_argv_opts build = { 0 };
 	struct sandbox_network_files files;
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *completed, *slirp_output;
-	struct sp_strv *bwrap_argv, *scoped_argv, *scope_env;
-	struct tool_result *invalid;
+	Strv *bwrap_argv, *scoped_argv, *scope_env;
+	ToolResult *invalid;
 	int bwrap_fds[3], slirp_fds[4];
 	char *info_data, *ready_data;
 	size_t info_len, ready_len;
@@ -2029,18 +2022,18 @@ static struct tool_result *slirp_body(struct bubblewrap_sandbox *self, struct sl
 	 * outside, so a limit hit inside the sandbox never kills the helper.
 	 */
 
-	if (cgroup_limits_active(cgroup_limits)) {
-		run->scope_unit = systemd_scope_runner_unit_name();
-		scoped_argv = systemd_scope_runner_wrap(self->scope_runner, bwrap_argv,
+	if (cgroup_limits->active()) {
+		run->scope_unit = SystemdScopeRunner::unit_name();
+		scoped_argv = self->scope_runner->wrap(bwrap_argv,
 							cgroup_limits, run->scope_unit);
 
 		if (!scoped_argv)
 			return NULL;
 
-		scope_env = env_list(systemd_scope_runner_supervisor_env(self->scope_runner));
+		scope_env = env_list(self->scope_runner->supervisor_env());
 	} else {
 		scoped_argv = bwrap_argv;
-		scope_env = sp_strv_new();
+		scope_env = Strv::create();
 	}
 
 	started = wall_time();
@@ -2052,7 +2045,7 @@ static struct tool_result *slirp_body(struct bubblewrap_sandbox *self, struct sl
 	opts.env = scope_env;
 	opts.pass_fds = bwrap_fds;
 	opts.pass_fds_len = SP_ARRAY_LEN(bwrap_fds);
-	run->bwrap_process = sp_popen_new(scoped_argv, &opts);
+	run->bwrap_process = Popen::create(scoped_argv, &opts);
 
 	if (!run->bwrap_process)
 		return NULL;
@@ -2068,13 +2061,13 @@ static struct tool_result *slirp_body(struct bubblewrap_sandbox *self, struct sl
 		return NULL;
 
 	if (!info_data || !info_len) {
-		completed = sp_popen_communicate(run->bwrap_process, NULL, 0, 1);
+		completed = Popen::communicate(run->bwrap_process, NULL, 0, 1);
 
 		if (!completed)
 			return NULL;
 
 		if (completed->timed_out)
-			return static_cast<struct tool_result*>(sp_proc_raise_timeout(completed));
+			return static_cast<ToolResult*>(sp_proc_raise_timeout(completed));
 
 		return result_with("failed", "network sandbox setup failed before slirp4netns",
 				   decoded_head(completed->out, completed->out_len,
@@ -2089,7 +2082,7 @@ static struct tool_result *slirp_body(struct bubblewrap_sandbox *self, struct sl
 		    !sp_err_is(&ValueError) && !sp_err_is(&OSError))
 			return NULL;
 
-		invalid = tool_result_new(
+		invalid = ToolResult::create(
 			"failed", sp_fmt("network sandbox returned invalid namespace info: %s",
 					 sp_err_msg()));
 
@@ -2112,11 +2105,11 @@ static struct tool_result *slirp_body(struct bubblewrap_sandbox *self, struct sl
 	opts.stdout_mode = SP_PROC_PIPE;
 	opts.stderr_mode = SP_PROC_PIPE;
 	opts.text = true;
-	opts.env = sp_strv_new();
+	opts.env = Strv::create();
 	opts.pass_fds = slirp_fds;
 	opts.pass_fds_len = SP_ARRAY_LEN(slirp_fds);
-	run->slirp_process = sp_popen_new(
-		sp_strv_of(self->slirp_binary,
+	run->slirp_process = Popen::create(
+		Strv::of(self->slirp_binary,
 			   "--configure",
 			   "--disable-host-loopback",
 			   "--netns-type=path",
@@ -2170,7 +2163,7 @@ static struct tool_result *slirp_body(struct bubblewrap_sandbox *self, struct sl
 	run->command_released = true;
 	safe_close(run->release_write);
 	run->release_write = -1;
-	completed = sp_popen_communicate(run->bwrap_process, NULL, 0,
+	completed = Popen::communicate(run->bwrap_process, NULL, 0,
 					 (double)self->timeout_seconds);
 
 	if (!completed)
@@ -2184,11 +2177,11 @@ static struct tool_result *slirp_body(struct bubblewrap_sandbox *self, struct sl
 		 */
 
 		if (run->scope_unit)
-			systemd_scope_runner_terminate(self->scope_runner, run->scope_unit);
+			self->scope_runner->terminate(run->scope_unit);
 
 		stop_process(run->bwrap_process, false);
 
-		return tool_result_new("timeout", sp_fmt("bubblewrap sandbox timed out after %llds",
+		return ToolResult::create("timeout", sp_fmt("bubblewrap sandbox timed out after %llds",
 							 (long long)self->timeout_seconds));
 	}
 
@@ -2213,12 +2206,12 @@ static struct tool_result *slirp_body(struct bubblewrap_sandbox *self, struct sl
  * @exception KeyboardInterrupt when Ctrl-C arrives during a wait.
  */
 
-static struct tool_result *run_with_slirp(struct bubblewrap_sandbox *self,
-					  const struct workspace *workspace,
-					  const struct sp_strv *command_argv,
-					  const struct execution_profile *profile,
-					  const struct resource_limits *limits,
-					  const struct cgroup_limits *cgroup_limits)
+static ToolResult *run_with_slirp(BubblewrapSandbox *self,
+					  const Workspace *workspace,
+					  const Strv *command_argv,
+					  const ExecutionProfile *profile,
+					  const ResourceLimits *limits,
+					  const CgroupLimits *cgroup_limits)
 {
 	struct slirp_run run = {
 		.sandbox_child_pidfd = -1, .namespace_net_fd = -1, .namespace_user_fd = -1,
@@ -2226,11 +2219,11 @@ static struct tool_result *run_with_slirp(struct bubblewrap_sandbox *self,
 		.ready_read = -1, .ready_write = -1, .exit_read = -1, .exit_write = -1,
 	};
 	struct sp_err_state *pending = NULL;
-	struct tool_result *result;
+	ToolResult *result;
 	bool verified = false;
 
 	if (!cgroup_limits)
-		cgroup_limits = cgroup_limits_new(NULL, NULL, NULL, NULL);
+		cgroup_limits = CgroupLimits::create(NULL, NULL, NULL, NULL);
 
 	result = slirp_body(self, &run, workspace, command_argv, profile, limits, cgroup_limits);
 
@@ -2239,7 +2232,7 @@ static struct tool_result *run_with_slirp(struct bubblewrap_sandbox *self,
 
 	if (!result) {
 		if (sp_err_is(&Exception)) {
-			result = tool_result_new(
+			result = ToolResult::create(
 				"failed", sp_fmt("network sandbox setup failed: %s", sp_err_msg()));
 			sp_err_clear();
 		} else {
@@ -2257,7 +2250,7 @@ static struct tool_result *run_with_slirp(struct bubblewrap_sandbox *self,
 		stop_namespace_child(run.sandbox_child_pidfd);
 
 		if (run.scope_unit)
-			systemd_scope_runner_terminate(self->scope_runner, run.scope_unit);
+			self->scope_runner->terminate(run.scope_unit);
 
 		stop_process(run.bwrap_process, false);
 		stop_process(run.slirp_process, true);
@@ -2288,7 +2281,7 @@ static struct tool_result *run_with_slirp(struct bubblewrap_sandbox *self,
 	safe_close(run.exit_write);
 
 	if (!run.command_released && run.sandbox_child_pidfd >= 0 && !verified)
-		return tool_result_new("failed", "network sandbox cleanup could not verify "
+		return ToolResult::create("failed", "network sandbox cleanup could not verify "
 						 "child termination");
 
 	if (pending) {
@@ -2306,18 +2299,16 @@ static struct tool_result *run_with_slirp(struct bubblewrap_sandbox *self,
  * The command checks the working directory, its writability, HOME and
  * TMPDIR. The availability becomes available or refused accordingly.
  *
- * @param self       The sandbox; its availability is updated.
  * @param workspace  Workspace the preflight command runs in.
  * @return An "ok" or "failed" result carrying the command's output; NULL
  *         with a pending error on failure.
- * @exception OSError as bubblewrap_sandbox_run().
+ * @exception OSError as BubblewrapSandbox::run().
  */
 
-struct tool_result *bubblewrap_sandbox_preflight(struct bubblewrap_sandbox *self,
-						 const struct workspace *workspace)
+ToolResult *BubblewrapSandbox::preflight(const Workspace *workspace)
 {
-	struct tool_result *unavailable = binary_status(self);
-	struct tool_result *result;
+	ToolResult *unavailable = binary_status(this);
+	ToolResult *result;
 	const char *mount;
 	char *check;
 
@@ -2326,7 +2317,7 @@ struct tool_result *bubblewrap_sandbox_preflight(struct bubblewrap_sandbox *self
 
 	/* The mount is wherever mount_root() puts it, usually the tree's own path. */
 
-	mount = bubblewrap_sandbox_mount_root(self, workspace, NULL);
+	mount = this->mount_root(workspace, NULL);
 
 	if (!mount)
 		return NULL;
@@ -2334,21 +2325,21 @@ struct tool_result *bubblewrap_sandbox_preflight(struct bubblewrap_sandbox *self
 	check = sp_fmt("test \"$PWD\" = %s && test -w %s && test \"$HOME\" = %s "
 		       "&& test \"$TMPDIR\" = %s",
 		       sp_shlex_quote(mount), sp_shlex_quote(mount),
-		       sp_shlex_quote(self->spec->home), sp_shlex_quote(self->spec->tmpdir));
-	result = bubblewrap_sandbox_run(self, workspace, sp_strv_of("/bin/sh", "-lc", check, NULL),
+		       sp_shlex_quote(this->spec->home), sp_shlex_quote(this->spec->tmpdir));
+	result = this->run(workspace, Strv::of("/bin/sh", "-lc", check, NULL),
 					NULL, NETWORK_BACKEND_CLOSED, NULL);
 
 	if (!result)
 		return NULL;
 
-	if (tool_result_ok(result)) {
-		self->availability = SANDBOX_AVAILABILITY_AVAILABLE;
+	if (result->ok()) {
+		this->availability = SANDBOX_AVAILABILITY_AVAILABLE;
 
 		return result_with("ok", "bubblewrap sandbox preflight completed", result->stdout,
 				   result->stderr, NULL);
 	}
 
-	self->availability = SANDBOX_AVAILABILITY_REFUSED;
+	this->availability = SANDBOX_AVAILABILITY_REFUSED;
 
 	return result_with("failed", "bubblewrap sandbox refused by kernel or runtime",
 			   result->stdout, result->stderr, result->exit_code);
@@ -2357,33 +2348,31 @@ struct tool_result *bubblewrap_sandbox_preflight(struct bubblewrap_sandbox *self
 /**
  * @brief Exercises the complete pidfd and slirp path before a network use.
  *
- * @param self       The sandbox.
  * @param workspace  Workspace the probe command runs in.
  * @return An "ok" result, or the status of the failed run with its summary
  *         prefixed; NULL with a pending error on failure.
  */
 
-struct tool_result *bubblewrap_sandbox_preflight_network(struct bubblewrap_sandbox *self,
-							 const struct workspace *workspace)
+ToolResult *BubblewrapSandbox::preflight_network(const Workspace *workspace)
 {
-	struct execution_profile *profile;
-	struct tool_result *result;
+	ExecutionProfile *profile;
+	ToolResult *result;
 
 	profile = execution_profile_from_capabilities(
-		sp_set_of(tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_NETWORK), NULL),
+		Set::of(tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_NETWORK), NULL),
 		NULL, NULL);
 
 	if (!profile)
 		return NULL;
 
-	result = bubblewrap_sandbox_run(self, workspace, sp_strv_of("/bin/true", NULL), profile,
+	result = this->run(workspace, Strv::of("/bin/true", NULL), profile,
 					NETWORK_BACKEND_SLIRP4NETNS, NULL);
 
 	if (!result)
 		return NULL;
 
-	if (tool_result_ok(result))
-		return tool_result_new("ok", "slirp4netns network sandbox preflight completed");
+	if (result->ok())
+		return ToolResult::create("ok", "slirp4netns network sandbox preflight completed");
 
 	return result_with(result->status,
 			   sp_fmt("slirp4netns network sandbox preflight failed: %s",

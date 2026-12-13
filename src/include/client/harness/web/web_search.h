@@ -53,7 +53,7 @@ SP_EXC_DECLARE(NoUsableSourcesError);
  * @return "yandex", then "mojeek"; not to be modified.
  */
 
-const struct sp_strv *web_search_search_backends(void);
+const Strv *web_search_search_backends(void);
 
 /**
  * @brief Searches the web and returns validated, deduplicated results.

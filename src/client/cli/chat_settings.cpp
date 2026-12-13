@@ -83,17 +83,17 @@ static const char *state_dir;
 static const char *shipped_db_path;
 static const char *project_db_path;
 static const char *learned_rules_file;
-static struct audit_logger *audit_logger;
-static struct trace_emitter *trace;
-static struct context_engine *context_engine;
-static struct result_store *result_store;
-static struct file_session_store *session_store;
+static AuditLogger *audit_logger;
+static TraceEmitter *trace;
+static ContextEngine *context_engine;
+static ResultStore *result_store;
+static FileSessionStore *session_store;
 static const char *checkpoint_root;
 static bool training_capture_enabled;
-static struct training_store *training_store;
-static struct standard_store *standard_store;
-static struct standard_operator *standard_operator;
-static struct standard_tool_service *standard_tool_service;
+static TrainingStore *training_store;
+static StandardStore *standard_store;
+static StandardOperator *standard_operator;
+static StandardToolService *standard_tool_service;
 
 /**
  * @brief Reads an environment variable that counts only when it is not empty.
@@ -140,9 +140,9 @@ static void die_on_error(void)
 
 static void settle(void)
 {
-	const struct sp_strv *recorded;
-	struct sp_strv *remaining;
-	struct sp_strv *again;
+	const Strv *recorded;
+	Strv *remaining;
+	Strv *again;
 	const char *capture;
 
 	if (settled)
@@ -151,13 +151,13 @@ static void settle(void)
 	settled = 1;
 
 	recorded = sp_app_argv();
-	remaining = chat_settings_apply_env_options(sp_strv_slice(recorded, 1, SP_END));
+	remaining = chat_settings_apply_env_options(Strv::slice(recorded, 1, SP_END));
 	die_on_error();
 
 	if (recorded->len > 0) {
-		again = sp_strv_of(recorded->items[0], NULL);
-		sp_strv_extend(again, remaining);
-		sp_app_init((int)again->len, sp_strv_to_argv(again));
+		again = Strv::of(recorded->items[0], NULL);
+		again->extend(remaining);
+		sp_app_init((int)again->len, Strv::to_argv(again));
 	}
 
 	app_dir = sp_app_dir();
@@ -176,7 +176,7 @@ static void settle(void)
 	db_path = env_nonempty("SPEAR_DB_PATH");
 
 	if (!db_path)
-		db_path = vector_store_dir_in(sp_empty(test_state) ? app_dir : test_state);
+		db_path = VectorStore::dir_in(sp_empty(test_state) ? app_dir : test_state);
 
 	rules_dir = chat_settings_resource_dir("SPEAR_RULES_DIR", "rules.d");
 
@@ -200,23 +200,23 @@ static void settle(void)
 
 	if (!sp_empty(shipped_db_path) && !env_nonempty("SPEAR_DB_PATH") &&
 	    sp_empty(test_state)) {
-		db_path = vector_store_dir_in(state_dir);
+		db_path = VectorStore::dir_in(state_dir);
 		sp_env_set("SPEAR_DB_PATH", db_path);
 		die_on_error();
 	}
 
 	learned_rules_file = sp_fmt("%s/rules-learned.md", state_dir);
 
-	audit_logger = audit_logger_new(sp_fmt("%s/audit/tool-actions.jsonl", state_dir));
+	audit_logger = AuditLogger::create(sp_fmt("%s/audit/tool-actions.jsonl", state_dir));
 	die_on_error();
 	trace = tracing_create_trace_emitter(sp_fmt("%s/audit/runtime-trace.jsonl", state_dir),
 					     NULL);
 	die_on_error();
-	context_engine = context_engine_new(NULL);
+	context_engine = ContextEngine::create(NULL);
 	die_on_error();
-	result_store = result_store_new(sp_fmt("%s/audit/tool-results", state_dir));
+	result_store = ResultStore::create(sp_fmt("%s/audit/tool-results", state_dir));
 	die_on_error();
-	session_store = file_session_store_new(sp_fmt("%s/audit/sessions", state_dir));
+	session_store = FileSessionStore::create(sp_fmt("%s/audit/sessions", state_dir));
 	die_on_error();
 	checkpoint_root = sp_fmt("%s/audit/checkpoints", state_dir);
 
@@ -225,7 +225,7 @@ static void settle(void)
 				     sp_streq(capture, "no") || sp_streq(capture, "off"));
 
 	if (training_capture_enabled) {
-		training_store = training_store_new(sp_fmt("%s/audit/training-data", state_dir));
+		training_store = TrainingStore::create(sp_fmt("%s/audit/training-data", state_dir));
 		die_on_error();
 	}
 
@@ -235,12 +235,12 @@ static void settle(void)
 	 * same variable.
 	 */
 
-	standard_store = standard_store_new(sp_or(env_nonempty("SPEAR_STANDARDS_ROOT"),
+	standard_store = StandardStore::create(sp_or(env_nonempty("SPEAR_STANDARDS_ROOT"),
 						  sp_fmt("%s/standards", state_dir)));
 	die_on_error();
-	standard_operator = standard_operator_new(standard_store);
+	standard_operator = StandardOperator::create(standard_store);
 	die_on_error();
-	standard_tool_service = standard_tool_service_new(standard_store, NULL);
+	standard_tool_service = StandardToolService::create(standard_store, NULL);
 	die_on_error();
 
 	settled = 2;
@@ -284,11 +284,11 @@ void chat_settings_init(int argc, char **argv)
  *         first item, in a list of its own.
  */
 
-struct sp_strv *chat_settings_argv(void)
+Strv *chat_settings_argv(void)
 {
 	settle();
 
-	return sp_strv_slice(sp_app_argv(), 1, SP_END);
+	return Strv::slice(sp_app_argv(), 1, SP_END);
 }
 
 /**
@@ -328,9 +328,9 @@ const struct chat_settings_env_switch *chat_settings_env_switches(void)
  *            argument; the message, "<flag> needs a value", is the payload.
  */
 
-struct sp_strv *chat_settings_apply_env_options(const struct sp_strv *argv)
+Strv *chat_settings_apply_env_options(const Strv *argv)
 {
-	struct sp_strv *remaining = sp_strv_new();
+	Strv *remaining = Strv::create();
 	size_t i = 0;
 
 	while (argv && i < argv->len) {
@@ -361,7 +361,7 @@ struct sp_strv *chat_settings_apply_env_options(const struct sp_strv *argv)
 			if (i >= argv->len) {
 				message = sp_fmt("%s needs a value", item);
 
-				return static_cast<struct sp_strv*>(sp_raise_with(&SystemExit, spv_str(message), "%s", message));
+				return static_cast<Strv*>(sp_raise_with(&SystemExit, spv_str(message), "%s", message));
 			}
 
 			if (sp_env_set(option->variable, argv->items[i++]) < 0)
@@ -370,7 +370,7 @@ struct sp_strv *chat_settings_apply_env_options(const struct sp_strv *argv)
 			continue;
 		}
 
-		sp_strv_push(remaining, item);
+		remaining->push(item);
 	}
 
 	return remaining;
@@ -538,7 +538,7 @@ const char *chat_settings_learned_rules_file(void)
  *         directory.
  */
 
-struct audit_logger *chat_settings_audit_logger(void)
+AuditLogger *chat_settings_audit_logger(void)
 {
 	settle();
 
@@ -552,7 +552,7 @@ struct audit_logger *chat_settings_audit_logger(void)
  *         state directory when tracing is on, and nowhere otherwise.
  */
 
-struct trace_emitter *chat_settings_trace(void)
+TraceEmitter *chat_settings_trace(void)
 {
 	settle();
 
@@ -565,7 +565,7 @@ struct trace_emitter *chat_settings_trace(void)
  * @return The context engine.
  */
 
-struct context_engine *chat_settings_context_engine(void)
+ContextEngine *chat_settings_context_engine(void)
 {
 	settle();
 
@@ -578,7 +578,7 @@ struct context_engine *chat_settings_context_engine(void)
  * @return The store rooted at audit/tool-results under the state directory.
  */
 
-struct result_store *chat_settings_result_store(void)
+ResultStore *chat_settings_result_store(void)
 {
 	settle();
 
@@ -591,7 +591,7 @@ struct result_store *chat_settings_result_store(void)
  * @return The store rooted at audit/sessions under the state directory.
  */
 
-struct file_session_store *chat_settings_session_store(void)
+FileSessionStore *chat_settings_session_store(void)
 {
 	settle();
 
@@ -632,7 +632,7 @@ bool chat_settings_training_capture_enabled(void)
  *         NULL when capture is disabled.
  */
 
-struct training_store *chat_settings_training_store(void)
+TrainingStore *chat_settings_training_store(void)
 {
 	settle();
 
@@ -646,7 +646,7 @@ struct training_store *chat_settings_training_store(void)
  *         else at standards under the state directory.
  */
 
-struct standard_store *chat_settings_standard_store(void)
+StandardStore *chat_settings_standard_store(void)
 {
 	settle();
 
@@ -659,7 +659,7 @@ struct standard_store *chat_settings_standard_store(void)
  * @return The operator bound to chat_settings_standard_store().
  */
 
-struct standard_operator *chat_settings_standard_operator(void)
+StandardOperator *chat_settings_standard_operator(void)
 {
 	settle();
 
@@ -672,7 +672,7 @@ struct standard_operator *chat_settings_standard_operator(void)
  * @return The service bound to chat_settings_standard_store().
  */
 
-struct standard_tool_service *chat_settings_standard_tool_service(void)
+StandardToolService *chat_settings_standard_tool_service(void)
 {
 	settle();
 

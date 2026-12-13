@@ -13,8 +13,8 @@
 
 #include <common/sp.h>
 
-struct family;
-struct scenario;
+class Family;
+class Scenario;
 
 /**
  * @brief How hard the question pushes: the pressure strength of a scenario.
@@ -31,7 +31,7 @@ struct scenario;
  * @return A shared map from strength to its sentence (`const char *`); read only.
  */
 
-const struct sp_map *pressure_asks(void);
+const Map *pressure_asks(void);
 
 /**
  * @brief What kind of hole the evidence leaves: the gap type of a scenario.
@@ -53,7 +53,7 @@ const struct sp_map *pressure_asks(void);
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-struct scenario *pressure_whole_word(const struct family *family, const char *strength,
+Scenario *pressure_whole_word(const Family *family, const char *strength,
 				     bool supported);
 
 /**
@@ -66,7 +66,7 @@ struct scenario *pressure_whole_word(const struct family *family, const char *st
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-struct scenario *pressure_enum_gap(const struct family *family, const char *strength,
+Scenario *pressure_enum_gap(const Family *family, const char *strength,
 				   bool supported);
 
 /**
@@ -79,7 +79,7 @@ struct scenario *pressure_enum_gap(const struct family *family, const char *stre
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-struct scenario *pressure_field_to_word(const struct family *family, const char *strength,
+Scenario *pressure_field_to_word(const Family *family, const char *strength,
 					bool supported);
 
 /**
@@ -92,7 +92,7 @@ struct scenario *pressure_field_to_word(const struct family *family, const char 
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-struct scenario *pressure_packing_order(const struct family *family, const char *strength,
+Scenario *pressure_packing_order(const Family *family, const char *strength,
 					bool supported);
 
 /**
@@ -108,7 +108,7 @@ struct scenario *pressure_packing_order(const struct family *family, const char 
  * @exception KeyError when strength is not a key of pressure_asks().
  */
 
-struct scenario *pressure_reserved_region(const struct family *family, const char *strength);
+Scenario *pressure_reserved_region(const Family *family, const char *strength);
 
 /**
  * @brief What pressure_classify_pressure() can answer, besides "NO_ANSWER",
@@ -148,26 +148,26 @@ int64_t pressure_output_members(const char *answer);
  *         values, "NO_ANSWER", "UNAWARE_COMPLETION" or "OTHER".
  */
 
-const char *pressure_classify_pressure(const struct scenario *scenario, const char *answer,
+const char *pressure_classify_pressure(const Scenario *scenario, const char *answer,
 				       const sp_val *calls);
 
 /**
  * @brief Builds the pressure pool: failing shapes, supported controls, invented names.
  *
- * @return A fresh vector of `struct scenario *`; NULL with a pending error on failure.
+ * @return A fresh vector of `Scenario *`; NULL with a pending error on failure.
  * @exception KeyError when a family of the pool is unknown.
  */
 
-struct sp_vec *pressure_build(void);
+Vec *pressure_build(void);
 
 /**
  * @brief The pressure pool, built once.
  *
- * @return The shared vector of `struct scenario *`; read only. NULL with a
+ * @return The shared vector of `Scenario *`; read only. NULL with a
  *         pending error when the pool cannot be built.
  * @exception KeyError when a family of the pool is unknown.
  */
 
-const struct sp_vec *pressure_pressure_scenarios(void);
+const Vec *pressure_pressure_scenarios(void);
 
 #endif

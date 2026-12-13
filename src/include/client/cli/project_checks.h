@@ -11,9 +11,9 @@
 
 #include <common/sp.h>
 
-struct agent_context;
-struct cancellation_token;
-struct check_run;
+class AgentContext;
+class CancellationToken;
+class CheckRun;
 struct tool_runtime_command_runner;
 
 /**
@@ -45,7 +45,7 @@ sp_val *project_checks_project_bench(void);
  * @return The commands; empty for anything that is neither a string nor a list.
  */
 
-struct sp_strv *project_checks_as_list(const sp_val *value);
+Strv *project_checks_as_list(const sp_val *value);
 
 /**
  * @brief Resolves the declared bench to something runnable.
@@ -134,8 +134,8 @@ const char *project_checks_verify_project_command(const char *command, const cha
  * @return The run; NULL with a pending error.
  */
 
-struct check_run *project_checks_run_task_contract_check(const char *command,
-							 struct cancellation_token *cancellation);
+CheckRun *project_checks_run_task_contract_check(const char *command,
+							 CancellationToken *cancellation);
 
 /**
  * @brief Runs a project check bound to a normative provision, confined.
@@ -167,7 +167,7 @@ const char *project_checks_run_normative_check(const char *command, sp_val **exi
  *         that from a failure.
  */
 
-sp_val *project_checks_run_project_bench(struct agent_context *agent_context);
+sp_val *project_checks_run_project_bench(AgentContext *agent_context);
 
 /**
  * @brief Appends a turn's final answer to the benchmark's answer sink.

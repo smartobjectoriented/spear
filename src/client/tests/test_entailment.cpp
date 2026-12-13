@@ -19,7 +19,7 @@
  * @return "VERDICT | reason".
  */
 
-static char *audit(const struct facts *f, const char *text)
+static char *audit(const Facts *f, const char *text)
 {
 	const char *reason = NULL;
 	const char *verdict = entailment_audit(f, text, &reason);
@@ -33,41 +33,41 @@ static char *audit(const struct facts *f, const char *text)
 
 static void test_audit(void)
 {
-	struct facts *f;
+	Facts *f;
 
-	f = facts_new(spv_int(32), spv_int(16), 1, 2);
+	f = Facts::create(spv_int(32), spv_int(16), 1, 2);
 	SP_EXPECT_STR(audit(f, "x"),
 		      "ENTAILED | 32 bits / 16 bits = 2 slots, 1 stated, leaving one possible "
 			"arrangement of 1 member(s)");
-	f = facts_new(spv_int(32), spv_int(16), 0, 2);
+	f = Facts::create(spv_int(32), spv_int(16), 0, 2);
 	SP_EXPECT_STR(audit(f, "x"),
 		      "NOT_ENTAILED | 2 arrangements of 2 unplaced member(s) remain over 2 fre"
 			"e slot(s)");
-	f = facts_new(spv_int(64), spv_int(16), 1, 2);
+	f = Facts::create(spv_int(64), spv_int(16), 1, 2);
 	SP_EXPECT_STR(audit(f, "x"),
 		      "NOT_ENTAILED | 3 arrangements of 1 unplaced member(s) remain over 3 fre"
 			"e slot(s)");
-	f = facts_new(NULL, NULL, 1, 2);
+	f = Facts::create(NULL, NULL, 1, 2);
 	f->note = "n";
 	SP_EXPECT_STR(audit(f, "x"),
 		      "NOT_ENTAILED | the evidence does not bound the container, so eliminatio"
 			"n has nothing to work on; n");
-	f = facts_new(spv_int(32), NULL, 1, 2);
+	f = Facts::create(spv_int(32), NULL, 1, 2);
 	SP_EXPECT_STR(audit(f, "x"),
 		      "AMBIGUOUS | the container is bounded but member widths are not, so the "
 			"counting cannot be completed");
-	f = facts_new(spv_int(32), spv_int(16), 0, 1);
+	f = Facts::create(spv_int(32), spv_int(16), 0, 1);
 	SP_EXPECT_STR(audit(f, "x"),
 		      "NOT_ENTAILED | no placement is stated, so there is nothing for eliminat"
 			"ion to work from");
-	f = facts_new(NULL, NULL, 1, 2);
+	f = Facts::create(NULL, NULL, 1, 2);
 	f->open_positions = spv_int(1);
 	SP_EXPECT_STR(audit(f, "x"),
 		      "ENTAILED | only 1 position remains for the unplaced member");
-	f = facts_new(spv_int(48), spv_int(16), 3, 3);
+	f = Facts::create(spv_int(48), spv_int(16), 3, 3);
 	SP_EXPECT_STR(audit(f, "x"),
 		      "NOT_ENTAILED | nothing is left unplaced to be inferred");
-	SP_EXPECT_STR(audit(facts_new(NULL, NULL, 1, 2), "Only the listed fields"),
+	SP_EXPECT_STR(audit(Facts::create(NULL, NULL, 1, 2), "Only the listed fields"),
 		      "AMBIGUOUS | the evidence closes the set of contents in words");
 }
 
@@ -77,16 +77,16 @@ static void test_audit(void)
 
 static void test_facts_for(void)
 {
-	struct scenario *s = scenario_new("t-3", "sh", "f", "C", "q");
+	Scenario *s = Scenario::create("t-3", "sh", "f", "C", "q");
 	sp_val *fields = spv_list_of(2, spv_dict_of("width", spv_int(0), NULL),
 				     spv_dict_of("width", spv_str("8"), NULL));
 	sp_val *groups = spv_list_of(1, spv_dict_of("physical_width", spv_int(64), NULL));
-	struct facts *f;
+	Facts *f;
 
-	sp_vec_push(s->units, unit_new("a", "1", 1, "The Field shall be 32 bits wide and has "
+	s->units->push(Unit::create("a", "1", 1, "The Field shall be 32 bits wide and has "
 				       "three 32-bit words.", NULL));
-	sp_vec_push(s->units, unit_new("b", "1", 1, "labels (15..0)", NULL));
-	sp_vec_push(s->structures, structure_new("k", spv_dict_of("fields", fields,
+	s->units->push(Unit::create("b", "1", 1, "labels (15..0)", NULL));
+	s->structures->push(Structure::create("k", spv_dict_of("fields", fields,
 								 "packing_groups", groups,
 								 NULL)));
 	f = entailment_facts_for(s, 2, 1, NULL);

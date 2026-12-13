@@ -19,15 +19,15 @@ static void test_provider_from_argv(void)
 	const char *provider = NULL, *model = NULL;
 
 	SP_EXPECT_INT(model_io_model_provider_from_argv(
-			      sp_strv_of("--provider", "anthropic", "--model=x", "--model", "y", NULL),
+			      Strv::of("--provider", "anthropic", "--model=x", "--model", "y", NULL),
 			      &provider, &model),
 		      0);
 	SP_EXPECT_STR(provider, "anthropic");
 	SP_EXPECT_STR(model, "y");
-	SP_EXPECT_INT(model_io_model_provider_from_argv(sp_strv_new(), &provider, &model), 0);
+	SP_EXPECT_INT(model_io_model_provider_from_argv(Strv::create(), &provider, &model), 0);
 	SP_EXPECT_STR(provider, "openai-compatible");
 	SP_EXPECT(model == NULL);
-	SP_EXPECT_INT(model_io_model_provider_from_argv(sp_strv_of("--provider=bad", NULL),
+	SP_EXPECT_INT(model_io_model_provider_from_argv(Strv::of("--provider=bad", NULL),
 							&provider, &model),
 		      -1);
 	SP_EXPECT(sp_err_is(&ModelBackendConfigurationError));

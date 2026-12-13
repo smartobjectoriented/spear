@@ -32,7 +32,7 @@ static const char *resolve(void *ctx, const char *path)
 
 static char *shape(const sp_val *keys)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	sp_val *key;
 
 	if (!keys)
@@ -40,10 +40,10 @@ static char *shape(const sp_val *keys)
 
 	SPV_LIST_FOREACH(keys, key) {
 		if (sp_streq(spv_as_str(spv_at(key, 0)), "lines"))
-			sp_strv_push(out, sp_fmt("lines %s-%s", spv_to_str(spv_at(key, 3)),
+			out->push(sp_fmt("lines %s-%s", spv_to_str(spv_at(key, 3)),
 						 spv_to_str(spv_at(key, 4))));
 		else
-			sp_strv_push(out, sp_fmt("search %s %s", spv_to_str(spv_at(key, 1)),
+			out->push(sp_fmt("search %s %s", spv_to_str(spv_at(key, 1)),
 						 spv_to_str(spv_at(key, 3))));
 	}
 
@@ -87,22 +87,22 @@ static void test_ledger(void)
 		"read_file", spv_dict_of("path", spv_str("f.txt"), "offset", spv_int(2), "limit",
 					 spv_str("1"), NULL),
 		dir, resolve, NULL, 0);
-	struct ledger *ledger = ledger_new(1);
+	Ledger *ledger = Ledger::create(1);
 	int i;
 
 	SP_EXPECT_STR(shape(keys), "lines 2-2");
 
 	for (i = 0; i < 3; i++)
-		ledger_observed(ledger, keys, "read_file");
+		ledger->observed(keys, "read_file");
 
-	SP_EXPECT_STR(ledger_redirect(ledger), "");
-	ledger_observed(ledger, keys, "terminal");
-	SP_EXPECT(sp_startswith(ledger_redirect(ledger),
+	SP_EXPECT_STR(ledger->redirect(), "");
+	ledger->observed(keys, "terminal");
+	SP_EXPECT(sp_startswith(ledger->redirect(),
 				"Recent successful observations repeat unchanged ground: lines 2-2 of "));
-	ledger_observed(ledger, keys, "read_file");
-	ledger_observed(ledger, keys, "read_file");
-	ledger_observed(ledger, keys, "read_file");
-	SP_EXPECT_STR(ledger_redirect(ledger), "");
+	ledger->observed(keys, "read_file");
+	ledger->observed(keys, "read_file");
+	ledger->observed(keys, "read_file");
+	SP_EXPECT_STR(ledger->redirect(), "");
 }
 
 /**

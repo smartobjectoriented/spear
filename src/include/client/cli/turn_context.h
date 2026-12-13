@@ -6,12 +6,12 @@
 
 #include <common/sp.h>
 
-struct working_state;
-struct workspace_context;
-struct project_commands;
-struct trace_emitter;
-struct registry;
-struct deterministic_context_selector;
+class WorkingState;
+class WorkspaceContext;
+class ProjectCommands;
+class TraceEmitter;
+class Registry;
+class DeterministicContextSelector;
 
 /**
  * @brief The writing rule every corpus's system context carries.
@@ -61,7 +61,7 @@ struct turn_context_build_task_context_items_opts {
 	const char *memories;                /**< Durable project knowledge. */
 	const char *skills;                  /**< Learned procedures relevant to the task. */
 	const char *working_directory;       /**< Note on the workspace and sandbox paths. */
-	struct working_state *working_state; /**< State of the task being run. */
+	WorkingState *working_state; /**< State of the task being run. */
 	const char *retrieval;               /**< Context retrieved for the objective. */
 	const char *retrieval_source;        /**< Where the retrieval comes from. */
 	const char *task_focus;              /**< Operator's advisory focus; NULL for none. */
@@ -77,10 +77,10 @@ struct turn_context_select_turn_context_opts {
 	const sp_val *binding;         /**< The turn's standard binding, a dict; None if unbound. */
 	bool write;                    /**< The request asks for a change. */
 	const sp_val *project_spec;    /**< The project's registry entry, a dict. */
-	struct project_commands *project_commands; /**< Its build and test commands. */
+	ProjectCommands *project_commands; /**< Its build and test commands. */
 	const char *history_text;      /**< The conversation carried into the turn, joined. */
 	const char *memories;          /**< Remembered notes, rendered. */
-	const struct sp_vec *skills;   /**< struct knowledge_commands_library_skill *. */
+	const Vec *skills;   /**< struct knowledge_commands_library_skill *. */
 	const char *retrieval;         /**< Retrieved corpus context, rendered. */
 	const char *system_instructions; /**< Base instructions of the harness. */
 	const char *system_source;     /**< Where those instructions come from. */
@@ -88,7 +88,7 @@ struct turn_context_select_turn_context_opts {
 	const char *working_directory; /**< Note on the workspace and sandbox paths. */
 	const char *task_id;           /**< Task the turn runs as; NULL reads as "". */
 	const char *session_id;        /**< Session of the turn; NULL when not known. */
-	struct trace_emitter *trace;   /**< Where decisions are traced; NULL traces nothing. */
+	TraceEmitter *trace;   /**< Where decisions are traced; NULL traces nothing. */
 };
 
 /**
@@ -98,20 +98,20 @@ struct turn_context_select_turn_context_opts {
  * "project_rules", "memories", "skills", "retrieval", "knowledge",
  * "coding_context" and "capabilities", and with:
  *
- * - "knowledge_door": the turn's struct workspace_knowledge_door as a
+ * - "knowledge_door": the turn's WorkspaceKnowledgeDoor as a
  *   pointer value tagged "workspace_knowledge_door", or None;
- * - "gateway": the phase's struct gateway as a pointer value tagged
+ * - "gateway": the phase's Gateway as a pointer value tagged
  *   "gateway", or None;
  * - "capabilities_unsupported": list of the provider ids admitted to a
  *   phase whose runtime has no gateway; absent otherwise.
  *
- * The chat loop adds "context_items" to a pre-pass phase: a struct sp_vec of
- * struct context_item as a pointer value tagged "sp_vec".
+ * The chat loop adds "context_items" to a pre-pass phase: a Vec of
+ * ContextItem as a pointer value tagged "sp_vec".
  */
 
 struct turn_context_select_turn_context_result {
-	struct workspace_context *workspace; /**< The workspace the turn runs in. */
-	struct sp_map *selections; /**< Phase -> struct context_selection *. */
+	WorkspaceContext *workspace; /**< The workspace the turn runs in. */
+	Map *selections; /**< Phase -> ContextSelection *. */
 	sp_val *rendered;          /**< Dict: phase -> dict of what the phase renders to. */
 };
 
@@ -131,12 +131,12 @@ const char *turn_context_capabilities_file(void);
  * @brief Collects the current prompt fragments, with provenance, in render order.
  *
  * @param opts  The fragments.
- * @return The items (struct context_item *): one per fragment that is not
+ * @return The items (ContextItem *): one per fragment that is not
  *         empty, the working state always; NULL with a pending error.
  * @exception ContextError when an item cannot be built.
  */
 
-struct sp_vec *turn_context_build_task_context_items(
+Vec *turn_context_build_task_context_items(
 	const struct turn_context_build_task_context_items_opts *opts);
 
 /**
@@ -165,7 +165,7 @@ int turn_context_save_learned_rule(const char *note);
  *                 header, else what follows the header, stripped.
  */
 
-void turn_context_rule_scope(const char *content, struct sp_strv **scope, char **body);
+void turn_context_rule_scope(const char *content, Strv **scope, char **body);
 
 /**
  * @brief Gives what a scoped rule is matched against.
@@ -175,7 +175,7 @@ void turn_context_rule_scope(const char *content, struct sp_strv **scope, char *
  * @param roots  Receives the resolved trees the session runs in.
  */
 
-void turn_context_session_scope(struct sp_set **names, struct sp_set **roots);
+void turn_context_session_scope(Set **names, Set **roots);
 
 /**
  * @brief Tells whether a rule's scope matches this session.
@@ -187,7 +187,7 @@ void turn_context_session_scope(struct sp_set **names, struct sp_set **roots);
  *         holds one of the session's trees.
  */
 
-bool turn_context_rule_applies(const struct sp_strv *scope);
+bool turn_context_rule_applies(const Strv *scope);
 
 /**
  * @brief Loads the rules that apply to this session.
@@ -234,7 +234,7 @@ char *turn_context_load_corpus_rules(void);
  * @return The session's selector, shared.
  */
 
-struct deterministic_context_selector *turn_context_context_selector(void);
+DeterministicContextSelector *turn_context_context_selector(void);
 
 /**
  * @brief Gives the session's registered capability providers, read once.
@@ -250,7 +250,7 @@ struct deterministic_context_selector *turn_context_context_selector(void);
  *         NULL return is an error only when sp_err() says so.
  */
 
-struct registry *turn_context_capability_registry(struct trace_emitter *trace,
+Registry *turn_context_capability_registry(TraceEmitter *trace,
 						   const char *task_id, const char *session_id);
 
 /**

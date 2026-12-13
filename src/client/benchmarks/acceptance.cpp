@@ -22,7 +22,7 @@
  * once instead of once per task.
  */
 
-static struct sp_map *runners;
+static Map *runners;
 
 /**
  * @brief Gives the shared runner of a timeout, creating it on first use.
@@ -37,18 +37,18 @@ static struct tool_runtime_command_runner *runner_for(int64_t timeout)
 	struct tool_runtime_command_runner *runner;
 
 	if (!runners)
-		runners = sp_map_new();
+		runners = Map::create();
 
-	runner = static_cast<struct tool_runtime_command_runner*>(sp_map_get(runners, key));
+	runner = static_cast<struct tool_runtime_command_runner*>(runners->get(key));
 
 	if (!runner) {
-		struct bubblewrap_sandbox *sandbox;
+		BubblewrapSandbox *sandbox;
 
-		sandbox = bubblewrap_sandbox_new(
+		sandbox = BubblewrapSandbox::create(
 			SP_TEMP(struct bubblewrap_sandbox_opts, { .timeout_seconds = timeout }));
 		runner = tool_runtime_command_runner_new(SP_TEMP(struct tool_runtime_command_runner_opts, {
 			.timeout_seconds = timeout, .sandbox = sandbox }));
-		sp_map_set(runners, key, runner);
+		runners->set(key, runner);
 	}
 
 	return runner;
@@ -64,10 +64,10 @@ static struct tool_runtime_command_runner *runner_for(int64_t timeout)
  * @exception OSError when a file cannot be removed, copied or written.
  */
 
-static struct sp_strv *stage_oracle(const char *workspace, const sp_val *tests)
+static Strv *stage_oracle(const char *workspace, const sp_val *tests)
 {
 	char *oracle = sp_path_join(workspace, ACCEPTANCE_ORACLE_DIR, NULL);
-	struct sp_strv *names = sp_strv_new();
+	Strv *names = Strv::create();
 	const char *name;
 	sp_val *source;
 
@@ -84,10 +84,10 @@ static struct sp_strv *stage_oracle(const char *workspace, const sp_val *tests)
 		if (sp_fs_write_text(sp_path_join(oracle, name, NULL), spv_str_or(source, "")) < 0)
 			return NULL;
 
-		sp_strv_push(names, sp_fmt("%s/%s", ACCEPTANCE_ORACLE_DIR, name));
+		names->push(sp_fmt("%s/%s", ACCEPTANCE_ORACLE_DIR, name));
 	}
 
-	return sp_strv_sorted(names);
+	return names->sorted();
 }
 
 /**
@@ -99,7 +99,7 @@ static struct sp_strv *stage_oracle(const char *workspace, const sp_val *tests)
  * @return A list holding one {"path", "status", "error"} dict.
  */
 
-static sp_val *undecided(const struct sp_strv *names, const char *status, const char *error)
+static sp_val *undecided(const Strv *names, const char *status, const char *error)
 {
 	return spv_list_of(1, spv_dict_of("path", spv_str(sp_join(", ", names)), "status",
 					  spv_str(status), "error", spv_str(error), NULL));
@@ -141,19 +141,19 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
 		   int64_t timeout, struct tool_runtime_command_runner *runner, sp_val **reports)
 {
 	static const char *const ignored[] = { ".git", ".build", "*.o" };
-	struct sp_strv *ignore = sp_strv_new();
-	struct execution_profile *profile;
-	struct workspace *workspace = NULL;
-	struct tool_result *result = NULL;
-	struct sp_set *capabilities;
-	struct sp_strv *names, *argv;
+	Strv *ignore = Strv::create();
+	ExecutionProfile *profile;
+	Workspace *workspace = NULL;
+	ToolResult *result = NULL;
+	Set *capabilities;
+	Strv *names, *argv;
 	char *copy = sp_path_join(directory, "workspace", NULL);
 	sp_val *parsed, *item;
 	bool passed = true;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(ignored); i++)
-		sp_strv_push(ignore, ignored[i]);
+		ignore->push(ignored[i]);
 
 	if (!sp_fs_copytree(root, copy, SP_TEMP(struct sp_copytree_opts, { .ignore = ignore })))
 		return false;
@@ -166,7 +166,7 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
 	if (!runner)
 		runner = runner_for(timeout);
 
-	capabilities = sp_set_of(
+	capabilities = Set::of(
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_FILESYSTEM_READ),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE), NULL);
 	profile = execution_profile_from_capabilities(capabilities, NULL, NULL);
@@ -174,9 +174,9 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
 	if (!profile)
 		return false;
 
-	argv = sp_strv_of(ACCEPTANCE_ORACLE_DIR "/" CHILD_NAME, NULL);
-	sp_strv_extend(argv, names);
-	workspace = workspace_from_path(copy, false, NULL);
+	argv = Strv::of(ACCEPTANCE_ORACLE_DIR "/" CHILD_NAME, NULL);
+	argv->extend(names);
+	workspace = Workspace::from_path(copy, false, NULL);
 
 	if (workspace)
 		result = tool_runtime_command_runner_run_sandboxed(runner, workspace, argv, profile,

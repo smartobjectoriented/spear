@@ -18,10 +18,10 @@
  * @return The names; an empty set when the file cannot be read or parsed.
  */
 
-static struct sp_set *shipped_names(void)
+static Set *shipped_names(void)
 {
-	struct sp_set *names = sp_set_new();
-	struct sp_strv *keys;
+	Set *names = Set::create();
+	Strv *keys;
 	sp_val *data;
 	char *text;
 	size_t i;
@@ -44,7 +44,7 @@ static struct sp_set *shipped_names(void)
 
 	keys = spv_keys(data);
 	for (i = 0; keys && i < keys->len; i++)
-		sp_set_add(names, keys->items[i]);
+		Set::add(names, keys->items[i]);
 
 	return names;
 }
@@ -56,9 +56,9 @@ static struct sp_set *shipped_names(void)
  * @return 0, or -1 with a pending error.
  */
 
-static int print_wrapped(const struct sp_strv *names)
+static int print_wrapped(const Strv *names)
 {
-	struct sp_strv *lines;
+	Strv *lines;
 	size_t i;
 
 	lines = sp_text_wrap_width(sp_join(", ", names), 72);
@@ -81,12 +81,12 @@ static int print_wrapped(const struct sp_strv *names)
 
 static int report_trees(const sp_val *projects)
 {
-	struct sp_strv *names = spv_keys(projects);
+	Strv *names = spv_keys(projects);
 	int64_t found = 0, miss = 0;
 	const char *root, *path;
 	size_t i;
 
-	sp_strv_sort(names);
+	names->sort();
 	for (i = 0; i < names->len; i++) {
 		path = spv_get_str(spv_get(projects, names->items[i]), "path");
 		if (!path) {
@@ -120,11 +120,11 @@ static int report_trees(const sp_val *projects)
 
 static int report_index(const sp_val *projects)
 {
-	struct sp_strv *faulty = sp_strv_new(), *unindexed = sp_strv_new();
-	struct sp_strv *names = spv_keys(projects);
-	struct sp_set *have = sp_set_new(), *shipped;
-	struct layered_index *db;
-	struct sp_vec *collections;
+	Strv *faulty = Strv::create(), *unindexed = Strv::create();
+	Strv *names = spv_keys(projects);
+	Set *have = Set::create(), *shipped;
+	LayeredIndex *db;
+	Vec *collections;
 	const char *collection, *path;
 	const sp_val *spec;
 	size_t i;
@@ -133,15 +133,15 @@ static int report_index(const sp_val *projects)
 	if (!db)
 		return -1;
 
-	collections = layered_index_list_collections(db);
+	collections = db->list_collections();
 	if (!collections)
 		return -1;
 
 	for (i = 0; i < collections->len; i++)
-		sp_set_add(have, vector_collection_name(static_cast<const struct vector_collection*>(collections->items[i])));
+		Set::add(have, (static_cast<const VectorCollection*>(collections->items[i]))->get_name());
 
 	shipped = shipped_names();
-	sp_strv_sort(names);
+	names->sort();
 	for (i = 0; i < names->len; i++) {
 		spec = spv_get(projects, names->items[i]);
 		path = spv_get_str(spec, "path");
@@ -152,10 +152,10 @@ static int report_index(const sp_val *projects)
 		if (!collection)
 			return -1;
 
-		if (sp_set_has(have, collection))
+		if (Set::has(have, collection))
 			continue;
 
-		sp_strv_push(sp_set_has(shipped, names->items[i]) ? faulty : unindexed,
+		(Set::has(shipped, names->items[i]) ? faulty : unindexed)->push(
 			     names->items[i]);
 	}
 
@@ -174,7 +174,7 @@ static int report_index(const sp_val *projects)
 		       "rebuild the image.\n");
 	} else {
 		printf("index: every corpus of the image has its collection (%zu total)\n",
-		       sp_set_len(have));
+		       Set::len(have));
 	}
 
 	if (unindexed->len) {

@@ -69,7 +69,7 @@ static const char *run_change(void *ctx)
 		SP_EXPECT_STR(mutation_effect_str((o)->effect), want_effect);  \
 		SP_EXPECT((o)->observed == (want_observed));                   \
 		SP_EXPECT_STR((o)->detail, want_detail);                       \
-		SP_EXPECT(mutation_outcome_verified(o) == (want_verified));    \
+		SP_EXPECT(o->verified() == (want_verified));    \
 	} while (0)
 
 static const char *top;
@@ -83,7 +83,7 @@ static void test_write(void)
 	const char *p = sp_path_join(top, "m.txt", NULL);
 	struct io io = { .path = p, .text = "hello" };
 	struct sp_bytes x = { .data = (const uint8_t *)"x", .len = 1 };
-	struct mutation_outcome *o;
+	MutationOutcome *o;
 
 	o = mutation_boundary_write_and_verify(p, "hello", run_io, &io, NULL);
 	EXPECT_OUTCOME(o, "changed", true, "", true);
@@ -125,7 +125,7 @@ static void test_delete(void)
 	struct io io = { .path = p, .unlink = true };
 	struct io busy = { .path = tree, .error = "busy" };
 	struct io nothing = { .path = tree };
-	struct mutation_outcome *o;
+	MutationOutcome *o;
 
 	o = mutation_boundary_delete_and_verify(p, run_io, &io, false);
 	EXPECT_OUTCOME(o, "changed", true, "", true);
@@ -151,7 +151,7 @@ static void test_observe(void)
 {
 	const char *q = sp_path_join(top, "tree/a", NULL);
 	struct io io = { .path = q, .verdict = "rejected" };
-	struct mutation_outcome *o;
+	MutationOutcome *o;
 	enum mutation_effect effect;
 
 	o = mutation_boundary_observe_change(q, run_change, &io);
@@ -168,8 +168,8 @@ static void test_observe(void)
 	o = mutation_boundary_observe_change(q, run_change, &io);
 	EXPECT_OUTCOME(o, "noop", false, "the file was observed unchanged", true);
 
-	o = mutation_outcome_new(MUTATION_EFFECT_CHANGED, "x", true, "", true);
-	SP_EXPECT(!mutation_outcome_verified(o));
+	o = MutationOutcome::create(MUTATION_EFFECT_CHANGED, "x", true, "", true);
+	SP_EXPECT(!o->verified());
 	SP_EXPECT(mutation_effect_parse("partial", &effect) && effect == MUTATION_EFFECT_PARTIAL);
 	SP_EXPECT(!mutation_effect_parse("PARTIAL", &effect));
 }

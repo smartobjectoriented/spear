@@ -14,8 +14,8 @@
 
 #include <common/sp.h>
 
-struct ablation_config;
-struct benchmark_task;
+class AblationConfig;
+class BenchmarkTask;
 
 /**
  * @brief Describes the model a campaign runs against, for the manifest.
@@ -67,8 +67,8 @@ sp_val *runner_hardware_config(void);
  * @exception ValueError as runner_model_config().
  */
 
-sp_val *runner_run_one(const struct benchmark_task *task,
-		       const struct ablation_config *configuration, const char *output,
+sp_val *runner_run_one(const BenchmarkTask *task,
+		       const AblationConfig *configuration, const char *output,
 		       int64_t repetition, bool real, int64_t timeout,
 		       int64_t acceptance_timeout);
 
@@ -80,7 +80,7 @@ sp_val *runner_run_one(const struct benchmark_task *task,
  * its own, and those must not pile up in the operator's index.
  *
  * @param output  Directory of the campaign.
- * @return vector_store_dir_in() of the output, made absolute.
+ * @return VectorStore::dir_in() of the output, made absolute.
  */
 
 char *runner_campaign_db(const char *output);

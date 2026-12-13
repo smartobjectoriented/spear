@@ -18,17 +18,17 @@
  * @return The registration.
  */
 
-static struct provider_config *config(const char *first, const char *second)
+static ProviderConfig *config(const char *first, const char *second)
 {
-	struct provider_config *self = provider_config_new("fx", "stdio");
+	ProviderConfig *self = ProviderConfig::create("fx", "stdio");
 
-	self->command = sp_strv_of(sp_app_program("spear-mcp-fixture-server"), NULL);
+	self->command = Strv::of(sp_app_program("spear-mcp-fixture-server"), NULL);
 
 	if (first)
-		sp_strv_push(self->command, first);
+		self->command->push(first);
 
 	if (second)
-		sp_strv_push(self->command, second);
+		self->command->push(second);
 
 	self->timeout = 5;
 
@@ -41,48 +41,48 @@ static struct provider_config *config(const char *first, const char *second)
 
 static void test_provider(void)
 {
-	struct mcp_provider *provider = mcp_provider_new(config(NULL, NULL), NULL);
-	struct provider_config *registration;
-	struct sp_vec *tools;
-	struct invocation *result;
+	McpProvider *provider = McpProvider::create(config(NULL, NULL), NULL);
+	ProviderConfig *registration;
+	Vec *tools;
+	Invocation *result;
 
-	tools = mcp_provider_list(provider);
+	tools = provider->list();
 	SP_EXPECT(tools && tools->len == 3);
-	SP_EXPECT_STR(((struct capabilities_capability *)tools->items[0])->id,
+	SP_EXPECT_STR(((CapabilitiesCapability *)tools->items[0])->id,
 		      "fx/get_project_status");
-	result = mcp_provider_invoke(provider, "get_project_status",
+	result = provider->invoke("get_project_status",
 				     spv_dict_of("branch", spv_str("dev"), NULL));
 	SP_EXPECT(result && !result->is_error);
 	SP_EXPECT_STR(result ? result->text : NULL, "branch dev: last pipeline passed");
-	mcp_provider_close(provider);
+	provider->close();
 
-	provider = mcp_provider_new(config("--version", "1999-01-01"), NULL);
-	SP_EXPECT(!mcp_provider_list(provider));
+	provider = McpProvider::create(config("--version", "1999-01-01"), NULL);
+	SP_EXPECT(!provider->list());
 	SP_EXPECT(sp_err_is(&CapabilityProtocolError));
 	SP_EXPECT_STR(sp_err_msg(), "fx: the server speaks MCP '1999-01-01'; SPEAR speaks 2025-06-18");
 	sp_err_clear();
 
-	provider = mcp_provider_new(config("--list-error", NULL), NULL);
-	SP_EXPECT(!mcp_provider_list(provider));
+	provider = McpProvider::create(config("--list-error", NULL), NULL);
+	SP_EXPECT(!provider->list());
 	SP_EXPECT(sp_err_is(&CapabilityError));
 	SP_EXPECT(sp_startswith(sp_err_msg(), "fx: tools/list failed: "));
 	sp_err_clear();
-	mcp_provider_close(provider);
+	provider->close();
 
-	provider = mcp_provider_new(config("--malformed", NULL), NULL);
-	tools = mcp_provider_list(provider);
+	provider = McpProvider::create(config("--malformed", NULL), NULL);
+	tools = provider->list();
 	SP_EXPECT(tools && tools->len == 3 && provider->skipped->len == 1);
-	mcp_provider_close(provider);
+	provider->close();
 
 	registration = config(NULL, NULL);
 	registration->transport = "http";
-	SP_EXPECT(!mcp_provider_provider_for(registration, NULL));
+	SP_EXPECT(!McpProvider::provider_for(registration, NULL));
 	SP_EXPECT_STR(sp_err_msg(), "fx: mcp over http is not supported");
 	sp_err_clear();
 
 	registration = config(NULL, NULL);
-	registration->command = sp_strv_of("/nonexistent/server", NULL);
-	SP_EXPECT(!mcp_provider_list(mcp_provider_new(registration, NULL)));
+	registration->command = Strv::of("/nonexistent/server", NULL);
+	SP_EXPECT(!(McpProvider::create(registration, NULL))->list());
 	SP_EXPECT_STR(sp_err_msg(), "fx: the server could not start (FileNotFoundError)");
 	sp_err_clear();
 }

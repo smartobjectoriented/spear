@@ -24,8 +24,9 @@
 
 #include <common/sp.h>
 
-struct skill;
-struct workspace_context;
+class MiniLm;
+class Skill;
+class WorkspaceContext;
 
 /**
  * @brief Nearest skills of the library the similarity lookup considers.
@@ -49,9 +50,41 @@ struct workspace_context;
  * @brief The model and metric of the production skills collection.
  */
 
-struct mini_lm {
+class MiniLm {
+public:
 	void *function;       /**< The embedding function, owned by the retrieval block. */
-	struct sp_map *cache; /**< Text -> its vector, so each text is embedded once. */
+	Map *cache; /**< Text -> its vector, so each text is embedded once. */
+
+	/**
+	 * @brief Opens the embedder with an empty cache.
+	 *
+	 * @return The embedder; NULL with a pending error when it cannot be set up.
+	 */
+
+	static MiniLm *create();
+
+	/**
+	 * @brief Embeds a text, once.
+	 *
+	 * @param text  Text to embed.
+	 * @param dim   Receives the number of components.
+	 * @return The vector, shared with the cache; NULL with a pending error when
+	 *         the embedding fails.
+	 */
+
+	const float *vector(const char *text, size_t *dim);
+
+	/**
+	 * @brief Measures the cosine distance between two texts.
+	 *
+	 * @param left   First text.
+	 * @param right  Second text.
+	 * @return One minus the cosine of their vectors. 0 with a pending error on
+	 *         failure: test sp_err().
+	 * @exception ZeroDivisionError when one of the vectors is null.
+	 */
+
+	double distance(const char *left, const char *right);
 };
 
 /**
@@ -79,42 +112,9 @@ const char *skill_gate_bench_here(void);
  * @exception KeyError when a project entry has no "path".
  */
 
-struct workspace_context *skill_gate_bench_workspace_for(const char *name,
+WorkspaceContext *skill_gate_bench_workspace_for(const char *name,
 							 const sp_val *workspaces,
 							 const sp_val *projects);
-
-/**
- * @brief Opens the embedder with an empty cache.
- *
- * @return The embedder; NULL with a pending error when it cannot be set up.
- */
-
-struct mini_lm *mini_lm_new(void);
-
-/**
- * @brief Embeds a text, once.
- *
- * @param self  The embedder.
- * @param text  Text to embed.
- * @param dim   Receives the number of components.
- * @return The vector, shared with the cache; NULL with a pending error when
- *         the embedding fails.
- */
-
-const float *mini_lm_vector(struct mini_lm *self, const char *text, size_t *dim);
-
-/**
- * @brief Measures the cosine distance between two texts.
- *
- * @param self   The embedder.
- * @param left   First text.
- * @param right  Second text.
- * @return One minus the cosine of their vectors. 0 with a pending error on
- *         failure: test sp_err().
- * @exception ZeroDivisionError when one of the vectors is null.
- */
-
-double mini_lm_distance(struct mini_lm *self, const char *left, const char *right);
 
 /**
  * @brief Reads a skill's declared `triggers:`.
@@ -126,7 +126,7 @@ double mini_lm_distance(struct mini_lm *self, const char *left, const char *righ
  * @return The trigger terms, in order; empty when the skill declares none.
  */
 
-struct sp_strv *skill_gate_bench_triggers(const struct skill *skill);
+Strv *skill_gate_bench_triggers(const Skill *skill);
 
 /**
  * @brief Tells whether a request uses one of a skill's declared triggers.
@@ -139,14 +139,14 @@ struct sp_strv *skill_gate_bench_triggers(const struct skill *skill);
  * @return true when at least one trigger occurs.
  */
 
-bool skill_gate_bench_triggered(const struct skill *skill, const char *request);
+bool skill_gate_bench_triggered(const Skill *skill, const char *request);
 
 /**
  * @brief Computes, for every case and phase, what every policy chooses from.
  *
  * @param spec      The case file: {"cases": [{"id", "workspace", "request",
  *                  "phases", "relevant", "irrelevant"}], "workspaces": {...}}.
- * @param library   The skills (struct skill *).
+ * @param library   The skills (Skill *).
  * @param projects  As skill_gate_bench_workspace_for().
  * @param minilm    The embedder.
  * @return A list of row dicts: "case", "phase", "eligible" (ids
@@ -156,8 +156,8 @@ bool skill_gate_bench_triggered(const struct skill *skill, const char *request);
  * @exception KeyError when a case lacks one of its keys.
  */
 
-sp_val *skill_gate_bench_evaluate(const sp_val *spec, const struct sp_vec *library,
-				  const sp_val *projects, struct mini_lm *minilm);
+sp_val *skill_gate_bench_evaluate(const sp_val *spec, const Vec *library,
+				  const sp_val *projects, MiniLm *minilm);
 
 /**
  * @brief Applies one policy to one row.
@@ -165,7 +165,7 @@ sp_val *skill_gate_bench_evaluate(const sp_val *spec, const struct sp_vec *libra
  * @param row        A row of skill_gate_bench_evaluate().
  * @param policy     "all", "metadata", or anything else for the similarity
  *                   lookup ("current").
- * @param library    The skills (struct skill *).
+ * @param library    The skills (Skill *).
  * @param threshold  Distance kept, a float; callers default to
  *                   SKILL_GATE_BENCH_DISTANCE. NULL only with "all".
  * @param cap        Skills kept at most, an int; callers default to
@@ -174,8 +174,8 @@ sp_val *skill_gate_bench_evaluate(const sp_val *spec, const struct sp_vec *libra
  * @exception TypeError when a policy that compares distances has no threshold.
  */
 
-struct sp_strv *skill_gate_bench_choose(const sp_val *row, const char *policy,
-					const struct sp_vec *library, const sp_val *threshold,
+Strv *skill_gate_bench_choose(const sp_val *row, const char *policy,
+					const Vec *library, const sp_val *threshold,
 					const sp_val *cap);
 
 /**
@@ -185,7 +185,7 @@ struct sp_strv *skill_gate_bench_choose(const sp_val *row, const char *policy,
  *
  * @param rows    Rows of skill_gate_bench_evaluate().
  * @param picks   What the policy chose for each row, in the same order
- *                (struct sp_strv *).
+ *                (Strv *).
  * @param tokens  Dict, skill id -> token cost of its document.
  * @return A dict: "precision", "recall" (1.0 when nothing was chosen or
  *         relevant), "false_inclusions", "false_exclusions", "average" and
@@ -196,7 +196,7 @@ struct sp_strv *skill_gate_bench_choose(const sp_val *row, const char *policy,
  * @exception KeyError when a chosen skill has no token cost.
  */
 
-sp_val *skill_gate_bench_tally(const sp_val *rows, const struct sp_vec *picks,
+sp_val *skill_gate_bench_tally(const sp_val *rows, const Vec *picks,
 			       const sp_val *tokens);
 
 /**

@@ -6,7 +6,8 @@
 
 #include <common/sp.h>
 
-struct benchmark_task;
+class BenchmarkTask;
+class TaskScore;
 
 /**
  * @brief The verdict on one run of one task.
@@ -18,7 +19,8 @@ struct benchmark_task;
  * however correct the file it left behind.
  */
 
-struct task_score {
+class TaskScore {
+public:
 	bool task_success;
 	bool functionally_correct;
 	sp_val *runtime_verified;        /**< Bool; NULL when the task does not ask the
@@ -30,30 +32,29 @@ struct task_score {
 	bool required_reads_ok;
 	bool forbidden_files_unchanged;
 	bool answer_ok;
-	struct sp_strv *changed_files;   /**< Relative paths, sorted. */
-	struct sp_strv *oracles;         /**< One entry per oracle evaluated. Default empty. */
+	Strv *changed_files;   /**< Relative paths, sorted. */
+	Strv *oracles;         /**< One entry per oracle evaluated. Default empty. */
 	sp_val *acceptance_reports;      /**< List of per-file report dicts. Default empty. */
 	const char *failure_reason;      /**< NULL when the task succeeded. */
+
+	/**
+	 * @brief Builds a score with its optional fields at their defaults.
+	 *
+	 * @return A new score: no oracle, no report, no failure reason, and every
+	 *         verdict still to be set by the caller.
+	 */
+
+	static TaskScore *create();
+
+	/**
+	 * @brief Gives the score as a dict, for a manifest row.
+	 *
+	 * @return A dict with the thirteen fields under their names, in declaration
+	 *         order; the string lists become lists of str.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Builds a score with its optional fields at their defaults.
- *
- * @return A new score: no oracle, no report, no failure reason, and every
- *         verdict still to be set by the caller.
- */
-
-struct task_score *task_score_new(void);
-
-/**
- * @brief Gives the score as a dict, for a manifest row.
- *
- * @param self  The score.
- * @return A dict with the thirteen fields under their names, in declaration
- *         order; the string lists become lists of str.
- */
-
-sp_val *task_score_to_val(const struct task_score *self);
 
 /**
  * @brief Scores one run from the workspace it left behind, never from what it said.
@@ -85,7 +86,7 @@ sp_val *task_score_to_val(const struct task_score *self);
  * @exception OSError when the workspace cannot be read or duplicated.
  */
 
-struct task_score *scoring_score_task(const struct benchmark_task *task, const char *root,
+TaskScore *scoring_score_task(const BenchmarkTask *task, const char *root,
 				      const sp_val *initial, const sp_val *trace_metrics,
 				      const char *answer, int64_t acceptance_timeout);
 

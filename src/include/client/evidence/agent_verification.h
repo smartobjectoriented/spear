@@ -12,9 +12,9 @@
 
 #include <common/sp.h>
 
-struct agent_context;
-struct project_commands;
-struct work_phase_ledger;
+class AgentContext;
+class ProjectCommands;
+class WorkPhaseLedger;
 
 /**
  * @brief One verifying command run after the last change, and what it said.
@@ -46,7 +46,7 @@ struct agent_verification_project_run {
  * @return The paths, first occurrences in order.
  */
 
-struct sp_strv *agent_verification_changed_files(const struct sp_strv *tool_log);
+Strv *agent_verification_changed_files(const Strv *tool_log);
 
 /**
  * @brief Gives the categories that establish that a change works.
@@ -59,7 +59,7 @@ struct sp_strv *agent_verification_changed_files(const struct sp_strv *tool_log)
  *         modified. Test with verification_category_str().
  */
 
-const struct sp_set *agent_verification_verifying(void);
+const Set *agent_verification_verifying(void);
 
 /**
  * @brief Tells whether the turn changed a file and ran nothing at all after it.
@@ -73,7 +73,7 @@ const struct sp_set *agent_verification_verifying(void);
  * @return true when a write succeeded and no command tool ran after the last one.
  */
 
-bool agent_verification_unverified_change(const struct sp_strv *tool_log);
+bool agent_verification_unverified_change(const Strv *tool_log);
 
 /**
  * @brief Tells whether every verification the turn ran was a compile of loose files.
@@ -86,7 +86,7 @@ bool agent_verification_unverified_change(const struct sp_strv *tool_log);
  * @return false for no run, or when one of them is anything else.
  */
 
-bool agent_verification_syntax_only_verification(const struct sp_vec *runs);
+bool agent_verification_syntax_only_verification(const Vec *runs);
 
 /**
  * @brief Gives the turn's status in the requirement ledger's own words.
@@ -102,7 +102,7 @@ bool agent_verification_syntax_only_verification(const struct sp_vec *runs);
  *         failure.
  */
 
-const char *agent_verification_requirement_status(struct work_phase_ledger *phase);
+const char *agent_verification_requirement_status(WorkPhaseLedger *phase);
 
 /**
  * @brief Writes the canonical record: one line per requirement, and one status.
@@ -118,7 +118,7 @@ const char *agent_verification_requirement_status(struct work_phase_ledger *phas
  *         carried; NULL with a pending error on failure.
  */
 
-const char *agent_verification_requirement_matrix_note(struct work_phase_ledger *phase,
+const char *agent_verification_requirement_matrix_note(WorkPhaseLedger *phase,
 						       const char *answer);
 
 /**
@@ -132,8 +132,8 @@ const char *agent_verification_requirement_matrix_note(struct work_phase_ledger 
  * @return The paths; NULL with a pending error on failure.
  */
 
-struct sp_strv *agent_verification_turn_changed_files(struct agent_context *context,
-						      const struct sp_strv *tool_log);
+Strv *agent_verification_turn_changed_files(AgentContext *context,
+						      const Strv *tool_log);
 
 /**
  * @brief Gives what to append when a turn changed files and never showed they work.
@@ -150,9 +150,9 @@ struct sp_strv *agent_verification_turn_changed_files(struct agent_context *cont
  *         changed file or the change stands verified.
  */
 
-const char *agent_verification_unverified_write_note(const struct sp_strv *tool_log,
-						     const struct sp_vec *project_runs,
-						     struct project_commands *project_commands);
+const char *agent_verification_unverified_write_note(const Strv *tool_log,
+						     const Vec *project_runs,
+						     ProjectCommands *project_commands);
 
 /**
  * @brief The same note, on facts already established.
@@ -169,10 +169,10 @@ const char *agent_verification_unverified_write_note(const struct sp_strv *tool_
  * @return The note, starting with two newlines, or "".
  */
 
-const char *agent_verification_write_note(const struct sp_strv *changed,
-					  const struct sp_vec *runs,
-					  const struct sp_vec *project_runs,
-					  struct project_commands *project_commands);
+const char *agent_verification_write_note(const Strv *changed,
+					  const Vec *runs,
+					  const Vec *project_runs,
+					  ProjectCommands *project_commands);
 
 /**
  * @brief Writes the message that sends a turn back to verify its change.
@@ -181,7 +181,7 @@ const char *agent_verification_write_note(const struct sp_strv *changed,
  * @return The message, naming the changed files or "a file".
  */
 
-char *agent_verification_verify_demand(const struct sp_strv *tool_log);
+char *agent_verification_verify_demand(const Strv *tool_log);
 
 /**
  * @brief Gives the completion states a turn may still be argued out of.
@@ -193,7 +193,7 @@ char *agent_verification_verify_demand(const struct sp_strv *tool_log);
  *         completion_verification_status_str().
  */
 
-const struct sp_set *agent_verification_needs_verification(void);
+const Set *agent_verification_needs_verification(void);
 
 /**
  * @brief Records what the project's own build and tests said about this turn.
@@ -210,9 +210,9 @@ const struct sp_set *agent_verification_needs_verification(void);
  * @return 0, or -1 with a pending error when the state refused a record.
  */
 
-int agent_verification_record_project_verification(struct agent_context *context,
-						   struct project_commands *commands,
-						   const struct sp_vec *runs);
+int agent_verification_record_project_verification(AgentContext *context,
+						   ProjectCommands *commands,
+						   const Vec *runs);
 
 /**
  * @brief Runs the project's own verification, once per generation of changes.
@@ -231,8 +231,8 @@ int agent_verification_record_project_verification(struct agent_context *context
  *         lacks what its build requires; NULL with a pending error on failure.
  */
 
-struct sp_vec *agent_verification_project_build_runs(struct agent_context *context,
-						      const struct sp_strv *tool_log);
+Vec *agent_verification_project_build_runs(AgentContext *context,
+						      const Strv *tool_log);
 
 /**
  * @brief Finds the first of the project's own commands that did not pass.
@@ -244,8 +244,8 @@ struct sp_vec *agent_verification_project_build_runs(struct agent_context *conte
  * @return 0, or -1 with a pending error.
  */
 
-int agent_verification_project_build_gap(struct agent_context *context,
-					 const struct sp_strv *tool_log, const char **command,
+int agent_verification_project_build_gap(AgentContext *context,
+					 const Strv *tool_log, const char **command,
 					 const char **output);
 
 /**
@@ -264,7 +264,7 @@ int agent_verification_project_build_gap(struct agent_context *context,
  */
 
 bool agent_verification_asked_to_write_and_did_not(const char *question,
-						   const struct sp_strv *tool_log,
+						   const Strv *tool_log,
 						   bool did_modify, const sp_val *is_write);
 
 /**
@@ -283,8 +283,8 @@ bool agent_verification_asked_to_write_and_did_not(const char *question,
  * @return 0, or -1 with a pending error.
  */
 
-int agent_verification_work_order_gap(struct agent_context *context,
-				      const struct sp_strv *tool_log, sp_val *cache,
+int agent_verification_work_order_gap(AgentContext *context,
+				      const Strv *tool_log, sp_val *cache,
 				      const char **order, sp_val **missing);
 
 #endif

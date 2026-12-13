@@ -21,15 +21,15 @@ SP_EXC_DEFINE(EmbeddingEndpointError, RuntimeError);
 
 /* The prefixes are asymmetric for e5: applied on the wrong side, they cost recall. */
 
-static const struct embedding_model models[] = {
+static const EmbeddingModel models[] = {
 	{ EMBEDDING_DEFAULT, "", "", false },
 	{ "BAAI/bge-m3", "", "", false },
 	{ "intfloat/multilingual-e5-large", "passage: ", "query: ", false },
 };
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static struct sp_set *loaded_keys;    /* "model\ndevice" of the models that answered */
-static struct sp_set *served_models;  /* "url\nmodel" the endpoint was seen to list */
+static Set *loaded_keys;    /* "model\ndevice" of the models that answered */
+static Set *served_models;  /* "url\nmodel" the endpoint was seen to list */
 static bool gpu_pinned;
 
 /* Endpoint requests wait this long, enough for a server loading its model. */
@@ -43,7 +43,7 @@ static bool gpu_pinned;
  * @return The entries in registry order, EMBEDDING_DEFAULT first.
  */
 
-const struct embedding_model *embedding_models(size_t *count)
+const EmbeddingModel *embedding_models(size_t *count)
 {
 	*count = SP_ARRAY_LEN(models);
 
@@ -69,7 +69,7 @@ static const char *canonical(const char *name)
  * @return Its entry; NULL when the registry does not have it.
  */
 
-const struct embedding_model *embedding_model_find(const char *name)
+const EmbeddingModel *EmbeddingModel::find(const char *name)
 {
 	size_t i;
 
@@ -89,12 +89,12 @@ const struct embedding_model *embedding_model_find(const char *name)
  * @return Its entry; NULL with a pending KeyError when it is unknown.
  */
 
-static const struct embedding_model *model_get(const char *name)
+static const EmbeddingModel *model_get(const char *name)
 {
-	const struct embedding_model *m = embedding_model_find(name);
+	const EmbeddingModel *m = EmbeddingModel::find(name);
 
 	if (!m)
-		return static_cast<const struct embedding_model*>(sp_raise(&KeyError, "%s", sp_repr(name ? name : "None")));
+		return static_cast<const EmbeddingModel*>(sp_raise(&KeyError, "%s", sp_repr(name ? name : "None")));
 
 	return m;
 }
@@ -234,7 +234,7 @@ const char *embedding_active_model(void)
 	if (sp_empty(m))
 		m = EMBEDDING_DEFAULT;
 
-	return embedding_model_find(m) ? canonical(m) : EMBEDDING_DEFAULT;
+	return EmbeddingModel::find(m) ? canonical(m) : EMBEDDING_DEFAULT;
 }
 
 /**
@@ -245,9 +245,9 @@ const char *embedding_active_model(void)
  * @return The value; NULL when unset.
  */
 
-static const char *env_lookup(const struct sp_map *env, const char *name)
+static const char *env_lookup(const Map *env, const char *name)
 {
-	return static_cast<const char*>(env ? sp_map_get(env, name) : sp_env_get(name, NULL));
+	return static_cast<const char*>(env ? env->get(name) : sp_env_get(name, NULL));
 }
 
 /**
@@ -259,7 +259,7 @@ static const char *env_lookup(const struct sp_map *env, const char *name)
  * @return true when the cache holds a directory for the model.
  */
 
-bool embedding_is_cached(const char *model, const struct sp_map *env)
+bool embedding_is_cached(const char *model, const Map *env)
 {
 	return sp_fs_is_dir(sp_path_join(embedding_hub_cache_dir(env),
 					 sp_cat("models--", sp_replace(model, "/", "--"), NULL),
@@ -274,7 +274,7 @@ bool embedding_is_cached(const char *model, const struct sp_map *env)
  *         under XDG_CACHE_HOME, or under ~/.cache.
  */
 
-const char *embedding_hub_cache_dir(const struct sp_map *env)
+const char *embedding_hub_cache_dir(const Map *env)
 {
 	const char *cache = env_lookup(env, "HF_HUB_CACHE");
 	const char *home;
@@ -305,9 +305,9 @@ const char *embedding_hub_cache_dir(const struct sp_map *env)
  *         choice is left alone. Otherwise whether the model is cached.
  */
 
-bool embedding_should_go_offline(const char *model, const struct sp_map *env)
+bool embedding_should_go_offline(const char *model, const Map *env)
 {
-	if (env ? sp_map_has(env, "HF_HUB_OFFLINE") : sp_env_has("HF_HUB_OFFLINE"))
+	if (env ? env->has("HF_HUB_OFFLINE") : sp_env_has("HF_HUB_OFFLINE"))
 		return false;
 
 	return embedding_is_cached(model, env);
@@ -390,7 +390,7 @@ static void st(const char *model, const char *dev)
 	char *key = sp_cat(model, "\n", dev, NULL);
 
 	pthread_mutex_lock(&lock);
-	if (!sp_set_has(loaded_keys, key))
+	if (!Set::has(loaded_keys, key))
 		quiet_loader(model);
 
 	pthread_mutex_unlock(&lock);
@@ -407,9 +407,9 @@ static void mark_loaded(const char *model, const char *dev)
 {
 	pthread_mutex_lock(&lock);
 	if (!loaded_keys)
-		loaded_keys = sp_set_new();
+		loaded_keys = Set::create();
 
-	sp_set_add(loaded_keys, sp_cat(model, "\n", dev, NULL));
+	Set::add(loaded_keys, sp_cat(model, "\n", dev, NULL));
 	pthread_mutex_unlock(&lock);
 }
 
@@ -436,7 +436,7 @@ bool embedding_loaded(const char *model, bool for_indexing)
 		return true;
 
 	pthread_mutex_lock(&lock);
-	found = sp_set_has(loaded_keys, sp_cat(model, "\n", device(for_indexing), NULL));
+	found = Set::has(loaded_keys, sp_cat(model, "\n", device(for_indexing), NULL));
 	pthread_mutex_unlock(&lock);
 
 	return found;
@@ -459,7 +459,7 @@ const char *embedding_endpoint_url(void)
 
 	url = read_conf(embedding_url_conf());
 	if (url) {
-		struct sp_strv *lines = sp_splitlines(url, false);
+		Strv *lines = sp_splitlines(url, false);
 
 		url = lines->len ? sp_strip(lines->items[0]) : "";
 	}
@@ -497,13 +497,13 @@ static char *endpoint_route(const char *base, const char *route, bool root)
 static int endpoint_check_model(const char *url, const char *model)
 {
 	char *key = sp_cat(url, "\n", model, NULL);
-	struct sp_http_resp *resp;
+	HttpResp *resp;
 	sp_val *body, *entry;
-	struct sp_strv *ids = sp_strv_new();
+	Strv *ids = Strv::create();
 	bool seen;
 
 	pthread_mutex_lock(&lock);
-	seen = sp_set_has(served_models, key);
+	seen = Set::has(served_models, key);
 	pthread_mutex_unlock(&lock);
 	if (seen)
 		return 0;
@@ -519,16 +519,16 @@ static int endpoint_check_model(const char *url, const char *model)
 				    "the embedding endpoint at %s answered %d to the model list", url,
 				    resp->status);
 
-	body = sp_http_resp_json(resp);
+	body = resp->json();
 	sp_err_clear();
 	SPV_LIST_FOREACH(spv_get(body, "data"), entry) {
 		const char *id = spv_as_str(spv_get(entry, "id"));
 
 		if (id)
-			sp_strv_push(ids, id);
+			ids->push(id);
 	}
 
-	if (!sp_strv_contains(ids, model))
+	if (!ids->contains(model))
 		return SP_RAISE_INT(&EmbeddingEndpointError,
 				    "the embedding endpoint at %s does not serve %s (it lists: %s); "
 				    "serve the model under that name",
@@ -536,9 +536,9 @@ static int endpoint_check_model(const char *url, const char *model)
 
 	pthread_mutex_lock(&lock);
 	if (!served_models)
-		served_models = sp_set_new();
+		served_models = Set::create();
 
-	sp_set_add(served_models, key);
+	Set::add(served_models, key);
 	pthread_mutex_unlock(&lock);
 
 	return 0;
@@ -558,7 +558,7 @@ static int endpoint_check_model(const char *url, const char *model)
 
 static const char *truncate_tokens(const char *url, const char *text, int64_t max_seq)
 {
-	struct sp_http_resp *resp;
+	HttpResp *resp;
 	sp_val *tokens, *body;
 
 	if (max_seq <= 0 || (int64_t)strlen(text) <= max_seq)
@@ -572,7 +572,7 @@ static const char *truncate_tokens(const char *url, const char *text, int64_t ma
 		return text;
 	}
 
-	tokens = spv_get(sp_http_resp_json(resp), "tokens");
+	tokens = spv_get(resp->json(), "tokens");
 	sp_err_clear();
 	if (!spv_is_list(tokens) || (int64_t)spv_len(tokens) <= max_seq)
 		return text;
@@ -586,7 +586,7 @@ static const char *truncate_tokens(const char *url, const char *text, int64_t ma
 		return text;
 	}
 
-	body = sp_http_resp_json(resp);
+	body = resp->json();
 	sp_err_clear();
 
 	return spv_is_str(spv_get(body, "content")) ? spv_get(body, "content")->u.s : text;
@@ -612,7 +612,7 @@ static const char *truncate_tokens(const char *url, const char *text, int64_t ma
  * @exception KeyboardInterrupt when interrupted between two batches.
  */
 
-struct vector_store_vectors *embedding_endpoint_embed(const struct sp_strv *texts,
+VectorStoreVectors *embedding_endpoint_embed(const Strv *texts,
 						      const sp_val *semantics, bool progress)
 {
 	const char *url = embedding_endpoint_url();
@@ -621,18 +621,18 @@ struct vector_store_vectors *embedding_endpoint_embed(const struct sp_strv *text
 	int64_t max_seq = spv_as_int(spv_get(semantics, "max_seq_length"), 0);
 	int64_t batch = spv_as_int(spv_get(semantics, "batch_size"), EMBEDDING_BATCH_SIZE);
 	bool normalize = spv_truthy(spv_get(semantics, "normalize"));
-	struct vector_store_vectors *out = SP_NEW(struct vector_store_vectors);
+	VectorStoreVectors *out = SP_NEW(VectorStoreVectors);
 	float *data = NULL;
 	size_t i, n = texts ? texts->len : 0;
 
 	pin_gpu_once();
 	if (!url)
-		return static_cast<struct vector_store_vectors*>(sp_raise(&EmbeddingEndpointError,
+		return static_cast<VectorStoreVectors*>(sp_raise(&EmbeddingEndpointError,
 				"no embedding endpoint is configured: set %s, or write its URL in %s",
 				EMBEDDING_URL_ENV, embedding_url_conf()));
 
 	if (!model)
-		return static_cast<struct vector_store_vectors*>(sp_raise(&EmbeddingEndpointError, "no model named for the embedding endpoint"));
+		return static_cast<VectorStoreVectors*>(sp_raise(&EmbeddingEndpointError, "no model named for the embedding endpoint"));
 
 	if (n == 0)
 		return out;
@@ -646,7 +646,7 @@ struct vector_store_vectors *embedding_endpoint_embed(const struct sp_strv *text
 	for (i = 0; i < n; i += (size_t)batch) {
 		size_t end = i + (size_t)batch < n ? i + (size_t)batch : n, j;
 		sp_val *input = spv_list(), *body, *items, *item;
-		struct sp_http_resp *resp;
+		HttpResp *resp;
 
 		if (sp_check_interrupt() < 0)
 			return NULL;
@@ -664,21 +664,21 @@ struct vector_store_vectors *embedding_endpoint_embed(const struct sp_strv *text
 			if (sp_err_is(&KeyboardInterrupt))
 				return NULL;
 
-			return static_cast<struct vector_store_vectors*>(sp_raise(&EmbeddingEndpointError,
+			return static_cast<VectorStoreVectors*>(sp_raise(&EmbeddingEndpointError,
 					"the embedding endpoint at %s cannot be reached: %s", url,
 					sp_err_msg()));
 		}
 
 		if (resp->status != 200)
-			return static_cast<struct vector_store_vectors*>(sp_raise(&EmbeddingEndpointError,
+			return static_cast<VectorStoreVectors*>(sp_raise(&EmbeddingEndpointError,
 					"the embedding endpoint at %s failed (HTTP %d): %s", url,
 					resp->status, sp_cpslice(resp->body, 0, 200)));
 
-		body = sp_http_resp_json(resp);
+		body = resp->json();
 		sp_err_clear();
 		items = spv_get(body, "data");
 		if (spv_len(items) != end - i)
-			return static_cast<struct vector_store_vectors*>(sp_raise(&EmbeddingEndpointError,
+			return static_cast<VectorStoreVectors*>(sp_raise(&EmbeddingEndpointError,
 					"the embedding endpoint at %s returned %zu vectors for %zu texts",
 					url, spv_len(items), end - i));
 
@@ -707,7 +707,7 @@ struct vector_store_vectors *embedding_endpoint_embed(const struct sp_strv *text
 			vec = spv_get(item, "embedding");
 			dim = spv_len(vec);
 			if (!spv_is_list(vec) || dim == 0 || (out->dim && dim != out->dim))
-				return static_cast<struct vector_store_vectors*>(sp_raise(&EmbeddingEndpointError,
+				return static_cast<VectorStoreVectors*>(sp_raise(&EmbeddingEndpointError,
 						"the embedding endpoint at %s returned a malformed vector",
 						url));
 
@@ -758,7 +758,7 @@ struct vector_store_vectors *embedding_endpoint_embed(const struct sp_strv *text
 const char *embedding_remote_target(void)
 {
 	char *text;
-	struct sp_strv *lines;
+	Strv *lines;
 
 	if (sp_env_has("SPEAR_EMBED_REMOTE")) {
 		char *v = sp_strip(sp_env_get("SPEAR_EMBED_REMOTE", ""));
@@ -785,7 +785,7 @@ const char *embedding_remote_target(void)
  *         environment variables expanded; else an empty vector.
  */
 
-struct sp_strv *embedding_remote_ssh_opts(void)
+Strv *embedding_remote_ssh_opts(void)
 {
 	char *text, *nl;
 
@@ -799,7 +799,7 @@ struct sp_strv *embedding_remote_ssh_opts(void)
 		return sp_split(sp_path_expandvars(nl ? nl + 1 : ""), NULL);
 	}
 
-	return sp_strv_new();
+	return Strv::create();
 }
 
 /**
@@ -814,27 +814,27 @@ struct sp_strv *embedding_remote_ssh_opts(void)
  * @exception ValueError when the command has an unbalanced quote.
  */
 
-struct sp_strv *embedding_remote_command(void)
+Strv *embedding_remote_command(void)
 {
 	const char *raw = sp_env_get("SPEAR_EMBED_REMOTE_CMD", NULL);
-	struct sp_strv *argv;
+	Strv *argv;
 
 	if (!raw) {
 		char *text = read_conf(embedding_remote_cmd_conf());
 
 		if (text) {
-			struct sp_strv *lines = sp_splitlines(text, true);
-			struct sp_buf *b = sp_buf_new();
+			Strv *lines = sp_splitlines(text, true);
+			Buf *b = Buf::create();
 			size_t i;
 
 			for (i = 0; i < lines->len; i++) {
 				const char *line = lines->items[i];
 
 				if (!sp_empty(sp_strip(line)) && !sp_startswith(sp_lstrip(line), "#"))
-					sp_buf_add(b, line);
+					b->add(line);
 			}
 
-			raw = sp_buf_str(b);
+			raw = b->str();
 		}
 	}
 
@@ -888,7 +888,7 @@ static char *remote_word(const char *word)
 
 sp_val *embedding_document_semantics(const char *model, int64_t batch_size)
 {
-	const struct embedding_model *m = model_get(model);
+	const EmbeddingModel *m = model_get(model);
 
 	if (!m)
 		return NULL;
@@ -940,7 +940,7 @@ static char *worker_diagnosis(const struct sp_proc_result *res)
  *         EMBEDDING_PROTOCOL_KEY and "texts".
  */
 
-struct sp_bytes embedding_protocol_request(const struct sp_strv *texts, const sp_val *semantics)
+struct sp_bytes embedding_protocol_request(const Strv *texts, const sp_val *semantics)
 {
 	sp_val *request = spv_copy(semantics);
 	struct sp_bytes out;
@@ -989,7 +989,7 @@ static void *not_a_worker(const char *target)
  * @exception RemoteEmbeddingError for each of the refusals above.
  */
 
-struct vector_store_vectors *embedding_protocol_response(const uint8_t *raw, size_t raw_len,
+VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_len,
 							 int64_t expected, const char *target)
 {
 	const uint8_t *nl = static_cast<const uint8_t*>(memchr(raw, '\n', raw_len));
@@ -997,35 +997,35 @@ struct vector_store_vectors *embedding_protocol_response(const uint8_t *raw, siz
 	sp_val *header, *version, *count, *dim;
 	const uint8_t *body;
 	size_t body_len, i, n;
-	struct vector_store_vectors *out;
+	VectorStoreVectors *out;
 	float *data;
 
 	if (!nl)
-		return static_cast<struct vector_store_vectors*>(not_a_worker(target));
+		return static_cast<VectorStoreVectors*>(not_a_worker(target));
 
 	head = sp_strndup((const char *)raw, (size_t)(nl - raw));
 	if (strlen(head) != (size_t)(nl - raw) || !sp_utf8_valid(head, strlen(head)))
-		return static_cast<struct vector_store_vectors*>(not_a_worker(target));
+		return static_cast<VectorStoreVectors*>(not_a_worker(target));
 
 	header = sp_json_loads(head);
 	if (sp_err()) {
 		sp_err_clear();
 
-		return static_cast<struct vector_store_vectors*>(not_a_worker(target));
+		return static_cast<VectorStoreVectors*>(not_a_worker(target));
 	}
 
 	if (!spv_is_dict(header) || !spv_has(header, EMBEDDING_PROTOCOL_KEY))
-		return static_cast<struct vector_store_vectors*>(not_a_worker(target));
+		return static_cast<VectorStoreVectors*>(not_a_worker(target));
 
 	version = spv_get(header, EMBEDDING_PROTOCOL_KEY);
 	if (!spv_eq(version, spv_int(EMBEDDING_EMBED_PROTOCOL_VERSION)))
-		return static_cast<struct vector_store_vectors*>(sp_raise(&RemoteEmbeddingError,
+		return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError,
 				"protocol version mismatch with the worker on %s: it speaks version %s "
 				"and this client speaks version %d. Deploy them together.",
 				target, spv_repr(version), EMBEDDING_EMBED_PROTOCOL_VERSION));
 
 	if (!spv_eq(spv_get(header, "status"), spv_str("ok")) || !spv_is_str(spv_get(header, "status")))
-		return static_cast<struct vector_store_vectors*>(sp_raise(&RemoteEmbeddingError, "remote embedding on %s failed (%s): %s", target,
+		return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError, "remote embedding on %s failed (%s): %s", target,
 				spv_to_str(spv_has(header, "kind") ? spv_get(header, "kind")
 								   : spv_str("error")),
 				spv_to_str(spv_has(header, "error") ? spv_get(header, "error") : header)));
@@ -1045,7 +1045,7 @@ struct vector_store_vectors *embedding_protocol_response(const uint8_t *raw, siz
 	    spv_is_str(spv_get(header, "byte_count")) || !spv_is_number(count) ||
 	    !spv_eq(count, spv_int(expected)) || !spv_is_int(dim) || dim->u.i < 0 ||
 	    (size_t)(expected * dim->u.i) * 4 != body_len)
-		return static_cast<struct vector_store_vectors*>(sp_raise(&RemoteEmbeddingError,
+		return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError,
 				"remote embedding on %s returned %s vectors of %s dimensions in %zu bytes, "
 				"for %lld texts — truncated or out of protocol",
 				target, spv_to_str(count), spv_to_str(dim), body_len, (long long)expected));
@@ -1059,7 +1059,7 @@ struct vector_store_vectors *embedding_protocol_response(const uint8_t *raw, siz
 		memcpy(&data[i], &bits, sizeof(float));
 	}
 
-	out = SP_NEW(struct vector_store_vectors);
+	out = SP_NEW(VectorStoreVectors);
 	out->data = data;
 	out->count = (size_t)expected;
 	out->dim = expected ? (size_t)dim->u.i : 0;
@@ -1087,15 +1087,15 @@ struct vector_store_vectors *embedding_protocol_response(const uint8_t *raw, siz
  * @exception ValueError when SPEAR_EMBED_REMOTE_BATCH is not a number.
  */
 
-struct vector_store_vectors *embedding_embed_remote(const struct sp_strv *texts,
+VectorStoreVectors *embedding_embed_remote(const Strv *texts,
 						    const char *model, const char *target,
 						    int64_t batch_size, bool progress)
 {
-	struct sp_strv *argv = embedding_remote_command(), *words, *ssh;
+	Strv *argv = embedding_remote_command(), *words, *ssh;
 	const char *step_text;
 	int64_t step;
 	sp_val *semantics;
-	struct vector_store_vectors *out = SP_NEW(struct vector_store_vectors);
+	VectorStoreVectors *out = SP_NEW(VectorStoreVectors);
 	float *data = NULL;
 	size_t i, j, n = texts->len;
 
@@ -1103,20 +1103,20 @@ struct vector_store_vectors *embedding_embed_remote(const struct sp_strv *texts,
 		if (sp_err())
 			return NULL;
 
-		return static_cast<struct vector_store_vectors*>(sp_raise(&RemoteEmbeddingError,
+		return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError,
 				"remote embedding is configured for %s, but the worker command is not. "
 				"Set SPEAR_EMBED_REMOTE_CMD, or write the command in %s.",
 				target, embedding_remote_cmd_conf()));
 	}
 
-	words = sp_strv_new();
+	words = Strv::create();
 	for (i = 0; i < argv->len; i++)
-		sp_strv_push(words, remote_word(argv->items[i]));
+		words->push(remote_word(argv->items[i]));
 
-	ssh = sp_strv_of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", NULL);
-	sp_strv_extend(ssh, embedding_remote_ssh_opts());
-	sp_strv_push(ssh, target);
-	sp_strv_push(ssh, sp_join(" ", words));
+	ssh = Strv::of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", NULL);
+	ssh->extend(embedding_remote_ssh_opts());
+	ssh->push(target);
+	ssh->push(sp_join(" ", words));
 
 	/*
 	 * Each invocation loads the model afresh, so a batch must be big enough
@@ -1125,22 +1125,22 @@ struct vector_store_vectors *embedding_embed_remote(const struct sp_strv *texts,
 
 	step_text = sp_env_get("SPEAR_EMBED_REMOTE_BATCH", "20000");
 	if (!sp_parse_int(sp_strip(step_text), &step))
-		return static_cast<struct vector_store_vectors*>(sp_raise(&ValueError, "invalid literal for int() with base 10: %s",
+		return static_cast<VectorStoreVectors*>(sp_raise(&ValueError, "invalid literal for int() with base 10: %s",
 				sp_repr(step_text)));
 
 	if (step <= 0)
-		return static_cast<struct vector_store_vectors*>(sp_raise(&ValueError, "range() arg 3 must not be zero"));
+		return static_cast<VectorStoreVectors*>(sp_raise(&ValueError, "range() arg 3 must not be zero"));
 
 	semantics = embedding_document_semantics(model, batch_size);
 	if (!semantics)
 		return NULL;
 
 	for (i = 0; i < n; i += (size_t)step) {
-		struct sp_strv *part = sp_strv_slice(texts, (int64_t)i, (int64_t)(i + (size_t)step));
+		Strv *part = Strv::slice(texts, (int64_t)i, (int64_t)(i + (size_t)step));
 		struct sp_bytes payload = embedding_protocol_request(part, semantics);
 		struct sp_proc_opts opts = { 0 };
 		struct sp_proc_result *res;
-		struct vector_store_vectors *got;
+		VectorStoreVectors *got;
 
 		opts.input = (const char *)payload.data;
 		opts.input_len = payload.len;
@@ -1156,7 +1156,7 @@ struct vector_store_vectors *embedding_embed_remote(const struct sp_strv *texts,
 			if (sp_err_is(&KeyboardInterrupt))
 				return NULL;
 
-			return static_cast<struct vector_store_vectors*>(sp_raise(&RemoteEmbeddingError,
+			return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError,
 					"remote embedding on %s could not be run: %s", target,
 					sp_err_msg()));
 		}
@@ -1167,7 +1167,7 @@ struct vector_store_vectors *embedding_embed_remote(const struct sp_strv *texts,
 		 */
 
 		if (res->returncode != 0)
-			return static_cast<struct vector_store_vectors*>(sp_raise(&RemoteEmbeddingError,
+			return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError,
 					"remote embedding on %s failed (exit %d): %s", target,
 					res->returncode, worker_diagnosis(res)));
 
@@ -1220,13 +1220,13 @@ struct vector_store_vectors *embedding_embed_remote(const struct sp_strv *texts,
  * @exception KeyError when the registry does not have the model.
  */
 
-struct vector_store_vectors *embedding_embed_documents(const struct sp_strv *texts,
+VectorStoreVectors *embedding_embed_documents(const Strv *texts,
 						       const char *model, int64_t batch_size,
 						       bool progress)
 {
 	const char *target, *dev;
 	sp_val *semantics;
-	struct vector_store_vectors *v;
+	VectorStoreVectors *v;
 
 	if (!model)
 		model = embedding_active_model();
@@ -1245,7 +1245,7 @@ struct vector_store_vectors *embedding_embed_documents(const struct sp_strv *tex
 
 	if (target) {
 		if (texts->len == 0)
-			return SP_NEW(struct vector_store_vectors);
+			return SP_NEW(VectorStoreVectors);
 
 		return embedding_embed_remote(texts, model, target, batch_size, progress);
 	}
@@ -1280,10 +1280,10 @@ struct vector_store_vectors *embedding_embed_documents(const struct sp_strv *tex
 
 float *embedding_embed_query(const char *text, const char *model, size_t *dim)
 {
-	const struct embedding_model *m;
+	const EmbeddingModel *m;
 	const char *dev;
 	sp_val *semantics;
-	struct vector_store_vectors *v;
+	VectorStoreVectors *v;
 
 	if (!model)
 		model = embedding_active_model();
@@ -1303,7 +1303,7 @@ float *embedding_embed_query(const char *text, const char *model, size_t *dim)
 				"normalize", spv_bool(true),
 				"batch_size", spv_int(32),
 				"trust_remote_code", spv_bool(m->trust_remote_code), NULL);
-	v = embedding_endpoint_embed(sp_strv_of(text ? text : "", NULL), semantics, false);
+	v = embedding_endpoint_embed(Strv::of(text ? text : "", NULL), semantics, false);
 	if (!v)
 		return NULL;
 
@@ -1325,14 +1325,13 @@ float *embedding_embed_query(const char *text, const char *model, size_t *dim)
  * @exception InvalidArgumentError when the name is refused.
  */
 
-struct vector_collection *embedding_create_collection(struct vector_store *client,
+VectorCollection *embedding_create_collection(VectorStore *client,
 						      const char *name, const char *model)
 {
 	if (!model)
 		model = embedding_active_model();
 
-	return vector_store_create_collection(
-		client, name, spv_dict_of(VECTOR_STORE_SPACE_KEY, spv_str("cosine"),
+	return client->create_collection(name, spv_dict_of(VECTOR_STORE_SPACE_KEY, spv_str("cosine"),
 					  EMBEDDING_MODEL_KEY, spv_str(model), NULL));
 }
 
@@ -1344,14 +1343,14 @@ struct vector_collection *embedding_create_collection(struct vector_store *clien
  *         is missing or the metadata cannot be read.
  */
 
-const char *embedding_collection_model(const struct vector_collection *collection)
+const char *embedding_collection_model(const VectorCollection *collection)
 {
 	sp_val *md, *v;
 
 	if (!collection)
 		return EMBEDDING_DEFAULT;
 
-	md = vector_collection_metadata(collection);
+	md = collection->get_metadata();
 	if (!spv_has(md, EMBEDDING_MODEL_KEY))
 		return EMBEDDING_DEFAULT;
 
@@ -1374,12 +1373,12 @@ const char *embedding_collection_model(const struct vector_collection *collectio
  * @exception InvalidArgumentError when the name is refused.
  */
 
-struct vector_collection *embedding_staged_collection(struct vector_store *client,
+VectorCollection *embedding_staged_collection(VectorStore *client,
 						      const char *name, const char *model)
 {
 	char *staging = sp_cat(name, EMBEDDING_STAGING_SUFFIX, NULL);
 
-	if (vector_store_delete_collection(client, staging) < 0)
+	if (VectorStore::delete_collection(client, staging) < 0)
 		sp_err_clear();
 
 	return embedding_create_collection(client, staging, model);
@@ -1398,18 +1397,18 @@ struct vector_collection *embedding_staged_collection(struct vector_store *clien
  * @exception NotFoundError when there is no working collection.
  */
 
-struct vector_collection *embedding_commit_staged(struct vector_store *client, const char *name)
+VectorCollection *embedding_commit_staged(VectorStore *client, const char *name)
 {
-	struct vector_collection *staging =
-		vector_store_get_collection(client, sp_cat(name, EMBEDDING_STAGING_SUFFIX, NULL));
+	VectorCollection *staging =
+		VectorStore::get_collection(client, sp_cat(name, EMBEDDING_STAGING_SUFFIX, NULL));
 
 	if (!staging)
 		return NULL;
 
-	if (vector_store_delete_collection(client, name) < 0)
+	if (VectorStore::delete_collection(client, name) < 0)
 		sp_err_clear();
 
-	if (vector_collection_modify(staging, name, NULL) < 0)
+	if (staging->modify(name, NULL) < 0)
 		return NULL;
 
 	return staging;

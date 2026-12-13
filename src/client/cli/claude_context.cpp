@@ -82,18 +82,18 @@ int claude_context_workspace(const char *corpus, const char *cwd, const sp_val *
  *         matched or nothing fits. NULL with a pending error on failure.
  */
 
-char *claude_context_retrieved(struct corpus_index *index, const char *prompt,
+char *claude_context_retrieved(CorpusIndex *index, const char *prompt,
 			       const char *corpus, int64_t room)
 {
-	struct sp_strv *passages;
+	Strv *passages;
 	char *context, *text;
 	size_t sep_len = sp_cplen(CLAUDE_CONTEXT_SEPARATOR), len, i;
 	int64_t kept = 0;
 
-	if (!index || sp_empty(corpus) || !sp_strv_contains(corpus_index_names(index), corpus))
+	if (!index || sp_empty(corpus) || !index->names()->contains(corpus))
 		return sp_strdup("");
 
-	context = corpus_index_context(index, prompt, corpus);
+	context = index->context(prompt, corpus);
 	if (!context)
 		return NULL;
 
@@ -132,23 +132,23 @@ char *claude_context_retrieved(struct corpus_index *index, const char *prompt,
 char *claude_context_knowledge(const char *prompt, const char *workspace_id, const char *root)
 {
 	static const enum lifecycle active[] = { LIFECYCLE_ACTIVE };
-	struct knowledge_store *store;
-	struct sp_vec *records;
+	KnowledgeStore *store;
+	Vec *records;
 	char *text = NULL;
 
-	store = knowledge_store_new(workspace_knowledge_default_path(),
+	store = KnowledgeStore::create(workspace_knowledge_default_path(),
 				    workspace_knowledge_default_common_path(), false, NULL, NULL);
 	if (!store)
 		return NULL;
 
-	if (knowledge_store_validate(store, workspace_id, root)) {
-		records = knowledge_store_list(store, workspace_id, active, 1);
+	if (store->validate(workspace_id, root)) {
+		records = store->list(workspace_id, active, 1);
 
 		if (records)
 			text = sp_strip(workspace_knowledge_select(records, prompt)->text);
 	}
 
-	knowledge_store_close(store);
+	store->close();
 
 	return text;
 }
@@ -176,11 +176,11 @@ static void report_failure(void)
  * @return The text; "" when there is nothing to add.
  */
 
-char *claude_context_compose(struct corpus_index *index, const char *prompt, const char *cwd,
+char *claude_context_compose(CorpusIndex *index, const char *prompt, const char *cwd,
 			     const sp_val *projects)
 {
 	const char *corpus = corpus_registry_detect_project(projects, cwd);
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	char *workspace_id, *root, *text;
 	int64_t used = 0;
 	size_t i;
@@ -196,7 +196,7 @@ char *claude_context_compose(struct corpus_index *index, const char *prompt, con
 	}
 
 	if (*text)
-		sp_strv_push(parts, text);
+		parts->push(text);
 
 	for (i = 0; i < parts->len; i++)
 		used += (int64_t)sp_cplen(parts->items[i]) + 2;
@@ -209,7 +209,7 @@ char *claude_context_compose(struct corpus_index *index, const char *prompt, con
 	}
 
 	if (*text)
-		sp_strv_push(parts, text);
+		parts->push(text);
 
 	return sp_join("\n\n", parts);
 }
@@ -219,7 +219,7 @@ char *claude_context_compose(struct corpus_index *index, const char *prompt, con
  */
 
 struct server {
-	struct corpus_index *index; /**< The corpus index. */
+	CorpusIndex *index; /**< The corpus index. */
 	const sp_val *projects;     /**< The projects, {name: spec}. */
 	const char *path;           /**< The socket's path. */
 };
@@ -320,9 +320,9 @@ static void server_loop(void *ctx)
 
 static void warm_up(void *ctx)
 {
-	struct corpus_index *index = static_cast<struct corpus_index*>(ctx);
+	CorpusIndex *index = static_cast<CorpusIndex*>(ctx);
 
-	if (!corpus_index_context(index, "warm up", index->default_))
+	if (!index->context("warm up", index->default_))
 		sp_err_clear();
 }
 
@@ -342,7 +342,7 @@ static void warm_up(void *ctx)
  * @exception RuntimeError when a thread cannot be started.
  */
 
-int claude_context_serve(struct corpus_index *index, const sp_val *projects, const char *path)
+int claude_context_serve(CorpusIndex *index, const sp_val *projects, const char *path)
 {
 	struct server *srv = SP_NEW(struct server);
 
@@ -350,12 +350,12 @@ int claude_context_serve(struct corpus_index *index, const sp_val *projects, con
 	srv->projects = projects;
 	srv->path = path ? path : claude_context_socket_path();
 
-	if (!sp_thread_spawn(server_loop, srv, NULL, true))
+	if (!Thread::spawn(server_loop, srv, NULL, true))
 		return -1;
 
 	/* The first question should not be the one that waits for the embedder. */
 
-	if (!sp_empty(index->default_) && !sp_thread_spawn(warm_up, index, NULL, true))
+	if (!sp_empty(index->default_) && !Thread::spawn(warm_up, index, NULL, true))
 		return -1;
 
 	return 0;
@@ -405,9 +405,9 @@ char *claude_context_ask(const char *path, const sp_val *request)
  * @return The value, or NULL.
  */
 
-static const char *option(const struct sp_strv *argv, const char *flag)
+static const char *option(const Strv *argv, const char *flag)
 {
-	ssize_t at = sp_strv_index(argv, flag);
+	ssize_t at = Strv::index(argv, flag);
 
 	return at >= 0 && (size_t)at + 1 < argv->len ? argv->items[at + 1] : NULL;
 }
@@ -425,12 +425,12 @@ static const char *option(const struct sp_strv *argv, const char *flag)
 static char *alone(const char *prompt, const char *cwd)
 {
 	sp_val *projects = corpus_registry_load_projects();
-	struct corpus_index *index;
+	CorpusIndex *index;
 
 	if (!projects)
 		return NULL;
 
-	index = corpus_index_new(NULL);
+	index = CorpusIndex::create(NULL);
 
 	if (!index) {
 		if (!sp_err_is(&Exception))
@@ -455,7 +455,7 @@ static char *alone(const char *prompt, const char *cwd)
  * @return The exit status, always 0.
  */
 
-int claude_context_hook(const struct sp_strv *argv, FILE *in, FILE *out)
+int claude_context_hook(const Strv *argv, FILE *in, FILE *out)
 {
 	struct sp_bytes *raw = sp_file_read_all(in);
 	const char *input = raw && raw->len ? sp_strndup((const char *)raw->data, raw->len) : "{}";
@@ -542,10 +542,10 @@ int claude_context_hook(const struct sp_strv *argv, FILE *in, FILE *out)
  * @exception Exception when the knowledge store cannot be opened.
  */
 
-int claude_context_knowledge_command(const struct sp_strv *argv, FILE *out)
+int claude_context_knowledge_command(const Strv *argv, FILE *out)
 {
-	struct knowledge_store *store;
-	struct sp_strv *command;
+	KnowledgeStore *store;
+	Strv *command;
 	sp_val *projects;
 	char *workspace_id, *root, *text = NULL;
 	const char *cwd;
@@ -563,16 +563,16 @@ int claude_context_knowledge_command(const struct sp_strv *argv, FILE *out)
 				     &workspace_id, &root) < 0)
 		return -1;
 
-	store = knowledge_store_new(workspace_knowledge_default_path(),
+	store = KnowledgeStore::create(workspace_knowledge_default_path(),
 				    workspace_knowledge_default_common_path(), false, NULL, NULL);
 	if (!store)
 		return -1;
 
-	command = sp_strv_of(WORKSPACE_KNOWLEDGE_COMMAND, NULL);
-	sp_strv_extend(command, argv);
-	code = workspace_knowledge_door_run(workspace_knowledge_door_new(store, workspace_id),
+	command = Strv::of(WORKSPACE_KNOWLEDGE_COMMAND, NULL);
+	command->extend(argv);
+	code = (WorkspaceKnowledgeDoor::create(store, workspace_id))->run(
 					    sp_shlex_join(command), &text);
-	knowledge_store_close(store);
+	store->close();
 
 	if (code < 0)
 		return -1;
@@ -596,11 +596,11 @@ int claude_context_knowledge_command(const struct sp_strv *argv, FILE *out)
 
 int claude_context_main(int argc, char **argv)
 {
-	struct sp_strv *args = sp_strv_slice(sp_app_argv(), 1, INT64_MAX);
+	Strv *args = Strv::slice(sp_app_argv(), 1, INT64_MAX);
 	int code;
 
 	if (args->len && sp_streq(args->items[0], "knowledge")) {
-		code = claude_context_knowledge_command(sp_strv_slice(args, 1, INT64_MAX), stdout);
+		code = claude_context_knowledge_command(Strv::slice(args, 1, INT64_MAX), stdout);
 		fflush(stdout);
 
 		if (code < 0) {

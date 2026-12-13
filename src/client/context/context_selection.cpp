@@ -66,10 +66,10 @@ static_assert(SOURCE_TYPE_USER_REQUEST == 0 && SOURCE_TYPE_SYSTEM_RUNTIME == 1 &
 	      "the table follows the order of its enum");
 
 static pthread_once_t tables_once = PTHREAD_ONCE_INIT;
-static struct sp_map *policy;
-static struct sp_map *rule_tasks;
-static struct sp_set *default_rule_tasks;
-static struct sp_set *coding_phases;
+static Map *policy;
+static Map *rule_tasks;
+static Set *default_rule_tasks;
+static Set *coding_phases;
 
 /**
  * @brief Gives the recorded name of a source type.
@@ -116,16 +116,16 @@ bool source_type_parse(const char *value, enum source_type *out)
  * @return The set.
  */
 
-static struct sp_set *type_set(int count, ...)
+static Set *type_set(int count, ...)
 {
-	struct sp_set *set = sp_set_new();
+	Set *set = Set::create();
 	va_list ap;
 	int i;
 
 	va_start(ap, count);
 
 	for (i = 0; i < count; i++)
-		sp_set_add(set, source_type_names[va_arg(ap, int)]);
+		Set::add(set, source_type_names[va_arg(ap, int)]);
 
 	va_end(ap);
 
@@ -142,7 +142,7 @@ static struct sp_set *type_set(int count, ...)
 
 static void build_tables(void)
 {
-	struct sp_set *coding, *normative, *mixed_impl;
+	Set *coding, *normative, *mixed_impl;
 
 	coding = type_set(10, SOURCE_TYPE_USER_REQUEST, SOURCE_TYPE_SYSTEM_RUNTIME,
 			  SOURCE_TYPE_PROJECT_RULE, SOURCE_TYPE_PROJECT_METADATA,
@@ -153,66 +153,66 @@ static void build_tables(void)
 			     SOURCE_TYPE_STANDARD_BINDING, SOURCE_TYPE_RETRIEVED_STANDARD,
 			     SOURCE_TYPE_SESSION_CONTEXT, SOURCE_TYPE_PROJECT_RULE);
 
-	policy = sp_map_new();
-	sp_map_set(policy, CONTEXT_SELECTION_IMPLEMENTATION,
-		   sp_set_union(coding, type_set(2, SOURCE_TYPE_EXTERNAL_CAPABILITY,
+	policy = Map::create();
+	policy->set(CONTEXT_SELECTION_IMPLEMENTATION,
+		   coding->union_(type_set(2, SOURCE_TYPE_EXTERNAL_CAPABILITY,
 						 SOURCE_TYPE_WORKSPACE_KNOWLEDGE)));
-	sp_map_set(policy, CONTEXT_SELECTION_GENERAL,
+	policy->set(CONTEXT_SELECTION_GENERAL,
 		   type_set(6, SOURCE_TYPE_USER_REQUEST, SOURCE_TYPE_SYSTEM_RUNTIME,
 			    SOURCE_TYPE_SESSION_CONTEXT, SOURCE_TYPE_PROJECT_RULE,
 			    SOURCE_TYPE_EXTERNAL_CAPABILITY, SOURCE_TYPE_WORKSPACE_KNOWLEDGE));
-	sp_map_set(policy, CONTEXT_SELECTION_NORMATIVE, normative);
-	sp_map_set(policy, CONTEXT_SELECTION_MIXED_QUESTION, sp_set_union(coding, normative));
-	sp_map_set(policy, CONTEXT_SELECTION_MIXED_PREPASS, normative);
+	policy->set(CONTEXT_SELECTION_NORMATIVE, normative);
+	policy->set(CONTEXT_SELECTION_MIXED_QUESTION, coding->union_(normative));
+	policy->set(CONTEXT_SELECTION_MIXED_PREPASS, normative);
 
-	mixed_impl = sp_set_difference(coding, type_set(1, SOURCE_TYPE_STANDARD_BINDING));
-	sp_set_update(mixed_impl, type_set(3, SOURCE_TYPE_NORMATIVE_CONSTRAINT_SET,
+	mixed_impl = coding->difference(type_set(1, SOURCE_TYPE_STANDARD_BINDING));
+	mixed_impl->update(type_set(3, SOURCE_TYPE_NORMATIVE_CONSTRAINT_SET,
 					   SOURCE_TYPE_EXTERNAL_CAPABILITY,
 					   SOURCE_TYPE_WORKSPACE_KNOWLEDGE));
-	sp_map_set(policy, CONTEXT_SELECTION_MIXED_IMPLEMENTATION, mixed_impl);
-	sp_map_set(policy, CONTEXT_SELECTION_MIXED_POSTCHECK,
+	policy->set(CONTEXT_SELECTION_MIXED_IMPLEMENTATION, mixed_impl);
+	policy->set(CONTEXT_SELECTION_MIXED_POSTCHECK,
 		   type_set(1, SOURCE_TYPE_NORMATIVE_CONSTRAINT_SET));
 
-	rule_tasks = sp_map_new();
-	sp_map_set(rule_tasks, CONTEXT_SELECTION_IMPLEMENTATION,
-		   sp_set_of("implementation", NULL));
-	sp_map_set(rule_tasks, CONTEXT_SELECTION_GENERAL, sp_set_of("general", NULL));
-	sp_map_set(rule_tasks, CONTEXT_SELECTION_NORMATIVE, sp_set_of("normative", NULL));
-	sp_map_set(rule_tasks, CONTEXT_SELECTION_MIXED_QUESTION, sp_set_of("mixed", NULL));
-	sp_map_set(rule_tasks, CONTEXT_SELECTION_MIXED_PREPASS, sp_set_of("normative", NULL));
-	sp_map_set(rule_tasks, CONTEXT_SELECTION_MIXED_IMPLEMENTATION,
-		   sp_set_of("implementation", "mixed", NULL));
-	sp_map_set(rule_tasks, CONTEXT_SELECTION_MIXED_POSTCHECK, sp_set_new());
+	rule_tasks = Map::create();
+	rule_tasks->set(CONTEXT_SELECTION_IMPLEMENTATION,
+		   Set::of("implementation", NULL));
+	rule_tasks->set(CONTEXT_SELECTION_GENERAL, Set::of("general", NULL));
+	rule_tasks->set(CONTEXT_SELECTION_NORMATIVE, Set::of("normative", NULL));
+	rule_tasks->set(CONTEXT_SELECTION_MIXED_QUESTION, Set::of("mixed", NULL));
+	rule_tasks->set(CONTEXT_SELECTION_MIXED_PREPASS, Set::of("normative", NULL));
+	rule_tasks->set(CONTEXT_SELECTION_MIXED_IMPLEMENTATION,
+		   Set::of("implementation", "mixed", NULL));
+	rule_tasks->set(CONTEXT_SELECTION_MIXED_POSTCHECK, Set::create());
 
-	default_rule_tasks = sp_set_of("implementation", "mixed", NULL);
-	coding_phases = sp_set_of(CONTEXT_SELECTION_IMPLEMENTATION, CONTEXT_SELECTION_GENERAL,
+	default_rule_tasks = Set::of("implementation", "mixed", NULL);
+	coding_phases = Set::of(CONTEXT_SELECTION_IMPLEMENTATION, CONTEXT_SELECTION_GENERAL,
 				  CONTEXT_SELECTION_MIXED_IMPLEMENTATION, NULL);
 }
 
 /**
  * @brief Gives what each phase may be shown, by kind of source.
  *
- * @return A map from phase to the struct sp_set * of source type names it admits.
+ * @return A map from phase to the Set * of source type names it admits.
  */
 
-const struct sp_map *context_selection_policy(void)
+const Map *ContextSelection::policy()
 {
 	pthread_once(&tables_once, build_tables);
 
-	return policy;
+	return ::policy;
 }
 
 /**
  * @brief Gives the rule task classes each phase serves.
  *
- * @return A map from phase to the struct sp_set * of task class names.
+ * @return A map from phase to the Set * of task class names.
  */
 
-const struct sp_map *context_selection_rule_tasks(void)
+const Map *ContextSelection::rule_tasks()
 {
 	pthread_once(&tables_once, build_tables);
 
-	return rule_tasks;
+	return ::rule_tasks;
 }
 
 /**
@@ -221,11 +221,11 @@ const struct sp_map *context_selection_rule_tasks(void)
  * @return The set "implementation", "mixed".
  */
 
-const struct sp_set *context_selection_default_rule_tasks(void)
+const Set *ContextSelection::default_rule_tasks()
 {
 	pthread_once(&tables_once, build_tables);
 
-	return default_rule_tasks;
+	return ::default_rule_tasks;
 }
 
 /**
@@ -235,7 +235,7 @@ const struct sp_set *context_selection_default_rule_tasks(void)
  * @return The priority, from 30 for session context to 100 for the request.
  */
 
-int64_t context_selection_priority(enum source_type type)
+int64_t ContextSelection::priority(enum source_type type)
 {
 	if ((unsigned)type >= SP_ARRAY_LEN(priorities))
 		return 0;
@@ -249,11 +249,11 @@ int64_t context_selection_priority(enum source_type type)
  * @return The set IMPLEMENTATION, GENERAL, MIXED_IMPLEMENTATION.
  */
 
-const struct sp_set *context_selection_coding_phases(void)
+const Set *ContextSelection::coding_phases()
 {
 	pthread_once(&tables_once, build_tables);
 
-	return coding_phases;
+	return ::coding_phases;
 }
 
 /**
@@ -270,8 +270,8 @@ struct candidate *candidate_new(void)
 	self->item_id = "";
 	self->source_id = "";
 	self->text = "";
-	self->scope = sp_strv_of(CONTEXT_SELECTION_WORKSPACE, NULL);
-	self->paths = sp_strv_new();
+	self->scope = Strv::of(CONTEXT_SELECTION_WORKSPACE, NULL);
+	self->paths = Strv::create();
 	self->bucket = "";
 
 	return self;
@@ -287,7 +287,7 @@ struct candidate *candidate_new(void)
 int64_t candidate_rank(const struct candidate *self)
 {
 	return self->priority ? spv_as_int(self->priority, 0)
-			      : context_selection_priority(self->source_type);
+			      : ContextSelection::priority(self->source_type);
 }
 
 /**
@@ -296,25 +296,24 @@ int64_t candidate_rank(const struct candidate *self)
  * @return A zeroed decision.
  */
 
-struct context_selection_decision *context_selection_decision_new(void)
+ContextSelectionDecision *ContextSelectionDecision::create()
 {
-	return SP_NEW(struct context_selection_decision);
+	return SP_NEW(ContextSelectionDecision);
 }
 
 /**
  * @brief Renders a decision for the trace.
  *
- * @param self  Decision.
  * @return A dict with the keys id, type, source, workspace, reason, priority,
  *         chars and tokens.
  */
 
-sp_val *context_selection_decision_to_dict(const struct context_selection_decision *self)
+sp_val *ContextSelectionDecision::to_dict() const
 {
-	return spv_dict_of("id", spv_str(self->item_id), "type", spv_str(self->source_type),
-			   "source", spv_str(self->source_id), "workspace", spv_str(self->workspace),
-			   "reason", spv_str(self->reason), "priority", spv_int(self->priority),
-			   "chars", spv_int(self->chars), "tokens", spv_int(self->tokens), NULL);
+	return spv_dict_of("id", spv_str(this->item_id), "type", spv_str(this->source_type),
+			   "source", spv_str(this->source_id), "workspace", spv_str(this->workspace),
+			   "reason", spv_str(this->reason), "priority", spv_int(this->priority),
+			   "chars", spv_int(this->chars), "tokens", spv_int(this->tokens), NULL);
 }
 
 /**
@@ -323,22 +322,21 @@ sp_val *context_selection_decision_to_dict(const struct context_selection_decisi
  * @return A zeroed budget.
  */
 
-struct budget *budget_new(void)
+Budget *Budget::create()
 {
-	return SP_NEW(struct budget);
+	return SP_NEW(Budget);
 }
 
 /**
  * @brief Gives what the budget leaves for optional context.
  *
- * @param self  Budget.
  * @return The window less the output reservation and the mandatory tokens,
  *         never below zero.
  */
 
-int64_t budget_available(const struct budget *self)
+int64_t Budget::available() const
 {
-	int64_t left = self->window - self->output_reservation - self->mandatory_tokens;
+	int64_t left = this->window - this->output_reservation - this->mandatory_tokens;
 
 	return left > 0 ? left : 0;
 }
@@ -349,15 +347,15 @@ int64_t budget_available(const struct budget *self)
  * @return A selection with empty collections and no budget.
  */
 
-struct context_selection *context_selection_new(void)
+ContextSelection *ContextSelection::create()
 {
-	struct context_selection *self = SP_NEW(struct context_selection);
+	ContextSelection *self = SP_NEW(ContextSelection);
 
 	self->phase = "";
 	self->workspace = "";
-	self->selected = sp_vec_new();
-	self->decisions = sp_vec_new();
-	self->dropped_for_budget = sp_strv_new();
+	self->selected = Vec::create();
+	self->decisions = Vec::create();
+	self->dropped_for_budget = Strv::create();
 
 	return self;
 }
@@ -365,40 +363,38 @@ struct context_selection *context_selection_new(void)
 /**
  * @brief Concatenates the text of the selected items of one bucket.
  *
- * @param self    Selection.
  * @param bucket  Bucket name.
  * @return The texts joined in selection order, "" when the bucket is empty.
  */
 
-char *context_selection_text(const struct context_selection *self, const char *bucket)
+char *ContextSelection::text(const char *bucket) const
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
-	for (i = 0; i < self->selected->len; i++) {
-		const struct candidate *item = static_cast<const struct candidate*>(self->selected->items[i]);
+	for (i = 0; i < this->selected->len; i++) {
+		const struct candidate *item = static_cast<const struct candidate*>(this->selected->items[i]);
 
 		if (sp_streq(item->bucket, bucket))
-			sp_buf_add(buf, item->text);
+			buf->add(item->text);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
  * @brief Lists the identifiers of the selected items.
  *
- * @param self  Selection.
  * @return The identifiers, in selection order.
  */
 
-struct sp_strv *context_selection_ids(const struct context_selection *self)
+Strv *ContextSelection::ids() const
 {
-	struct sp_strv *ids = sp_strv_new();
+	Strv *ids = Strv::create();
 	size_t i;
 
-	for (i = 0; i < self->selected->len; i++)
-		sp_strv_push(ids, SP_VEC_AT(struct candidate, self->selected, i)->item_id);
+	for (i = 0; i < this->selected->len; i++)
+		ids->push(SP_VEC_AT(struct candidate, this->selected, i)->item_id);
 
 	return ids;
 }
@@ -406,20 +402,19 @@ struct sp_strv *context_selection_ids(const struct context_selection *self)
 /**
  * @brief Lists the decisions that rejected a candidate.
  *
- * @param self  Selection.
- * @return The struct context_selection_decision * that are not selected.
+ * @return The ContextSelectionDecision * that are not selected.
  */
 
-struct sp_vec *context_selection_rejected(const struct context_selection *self)
+Vec *ContextSelection::rejected() const
 {
-	struct sp_vec *rejected = sp_vec_new();
+	Vec *rejected = Vec::create();
 	size_t i;
 
-	for (i = 0; i < self->decisions->len; i++) {
-		struct context_selection_decision *decision = static_cast<struct context_selection_decision*>(self->decisions->items[i]);
+	for (i = 0; i < this->decisions->len; i++) {
+		ContextSelectionDecision *decision = static_cast<ContextSelectionDecision*>(this->decisions->items[i]);
 
 		if (!decision->selected)
-			sp_vec_push(rejected, decision);
+			rejected->push(decision);
 	}
 
 	return rejected;
@@ -436,7 +431,7 @@ struct sp_vec *context_selection_rejected(const struct context_selection *self)
  * @return The phase.
  */
 
-const char *context_selection_primary_phase(const char *scope, bool bound)
+const char *ContextSelection::primary_phase(const char *scope, bool bound)
 {
 	if (!bound) {
 		if (sp_streq(scope, "GENERAL"))
@@ -467,15 +462,15 @@ const char *context_selection_primary_phase(const char *scope, bool bound)
  *         the implementation.
  */
 
-struct sp_strv *context_selection_phases(const char *scope, bool bound, bool write)
+Strv *ContextSelection::phases(const char *scope, bool bound, bool write)
 {
-	const char *first = context_selection_primary_phase(scope, bound);
+	const char *first = ContextSelection::primary_phase(scope, bound);
 
 	if (sp_streq(first, CONTEXT_SELECTION_MIXED_QUESTION) && write)
-		return sp_strv_of(first, CONTEXT_SELECTION_MIXED_PREPASS,
+		return Strv::of(first, CONTEXT_SELECTION_MIXED_PREPASS,
 				  CONTEXT_SELECTION_MIXED_IMPLEMENTATION, NULL);
 
-	return sp_strv_of(first, NULL);
+	return Strv::of(first, NULL);
 }
 
 /**
@@ -487,7 +482,7 @@ struct sp_strv *context_selection_phases(const char *scope, bool bound, bool wri
  *         pre-pass when no standard is engaged.
  */
 
-bool context_selection_runs_on_coding_core(const char *phase, bool bound)
+bool ContextSelection::runs_on_coding_core(const char *phase, bool bound)
 {
 	return sp_streq(phase, CONTEXT_SELECTION_MIXED_IMPLEMENTATION) ||
 	       (!bound && !sp_streq(phase, CONTEXT_SELECTION_MIXED_PREPASS));
@@ -499,9 +494,9 @@ bool context_selection_runs_on_coding_core(const char *phase, bool bound)
  * @return A choice with no standard, not ambiguous.
  */
 
-struct standard_choice *standard_choice_new(void)
+StandardChoice *StandardChoice::create()
 {
-	struct standard_choice *self = SP_NEW(struct standard_choice);
+	StandardChoice *self = SP_NEW(StandardChoice);
 
 	self->reason = "";
 
@@ -517,10 +512,10 @@ struct standard_choice *standard_choice_new(void)
  * @return The choice.
  */
 
-static struct standard_choice *choice_of(const struct workspace_context_standard *standard,
+static StandardChoice *choice_of(const struct workspace_context_standard *standard,
 					 const char *reason, bool ambiguous)
 {
-	struct standard_choice *choice = standard_choice_new();
+	StandardChoice *choice = StandardChoice::create();
 
 	choice->standard = standard;
 	choice->reason = reason;
@@ -539,27 +534,27 @@ static struct standard_choice *choice_of(const struct workspace_context_standard
  * @return The naming terms.
  */
 
-static struct sp_set *naming_terms(const char *standard_id)
+static Set *naming_terms(const char *standard_id)
 {
 	char *value = sp_lower(sp_strip(sp_or(standard_id, "")));
-	struct sp_strv *pieces = sp_re_split_p("[-_/\\s]+", 0, value, 0);
-	struct sp_strv *parts = sp_strv_new();
-	struct sp_set *terms = sp_set_of(value, NULL);
+	Strv *pieces = Re::split_p("[-_/\\s]+", 0, value, 0);
+	Strv *parts = Strv::create();
+	Set *terms = Set::of(value, NULL);
 	size_t i;
 
 	for (i = 0; pieces && i < pieces->len; i++) {
 		if (!sp_empty(pieces->items[i]))
-			sp_strv_push(parts, pieces->items[i]);
+			parts->push(pieces->items[i]);
 	}
 
 	for (i = 0; i < parts->len; i++) {
-		if (sp_re_search_p("[a-z]", 0, parts->items[i]) && sp_cplen(parts->items[i]) > 3)
-			sp_set_add(terms, parts->items[i]);
+		if (Re::search_p("[a-z]", 0, parts->items[i]) && sp_cplen(parts->items[i]) > 3)
+			Set::add(terms, parts->items[i]);
 	}
 
 	for (i = 0; i + 1 < parts->len; i++) {
-		sp_set_add(terms, sp_cat(parts->items[i], "-", parts->items[i + 1], NULL));
-		sp_set_add(terms, sp_cat(parts->items[i], " ", parts->items[i + 1], NULL));
+		Set::add(terms, sp_cat(parts->items[i], "-", parts->items[i + 1], NULL));
+		Set::add(terms, sp_cat(parts->items[i], " ", parts->items[i + 1], NULL));
 	}
 
 	return terms;
@@ -586,7 +581,7 @@ static bool same_standard(const struct workspace_context_standard *a,
  * @param standard  Standard to add.
  */
 
-static void add_known(struct sp_vec *known, const struct workspace_context_standard *standard)
+static void add_known(Vec *known, const struct workspace_context_standard *standard)
 {
 	size_t i;
 
@@ -595,7 +590,7 @@ static void add_known(struct sp_vec *known, const struct workspace_context_stand
 			return;
 	}
 
-	sp_vec_push(known, (void *)standard);
+	known->push((void *)standard);
 }
 
 /**
@@ -612,7 +607,7 @@ static void add_known(struct sp_vec *known, const struct workspace_context_stand
  * @return The choice and its reason.
  */
 
-struct standard_choice *context_selection_select_standard(const struct workspace_context *workspace,
+StandardChoice *ContextSelection::select_standard(const WorkspaceContext *workspace,
 							  const char *request, const char *phase)
 {
 	static const char *const using_phases[] = {
@@ -620,11 +615,11 @@ struct standard_choice *context_selection_select_standard(const struct workspace
 		CONTEXT_SELECTION_MIXED_PREPASS, CONTEXT_SELECTION_MIXED_IMPLEMENTATION,
 		CONTEXT_SELECTION_IMPLEMENTATION,
 	};
-	struct sp_vec *known = sp_vec_new();
-	struct sp_vec *terms = sp_vec_new();
-	struct sp_set *shared = sp_set_new();
-	struct sp_strv *named = sp_strv_new();
-	struct sp_strv *declared = sp_strv_new();
+	Vec *known = Vec::create();
+	Vec *terms = Vec::create();
+	Set *shared = Set::create();
+	Strv *named = Strv::create();
+	Strv *declared = Strv::create();
 	const struct workspace_context_standard *choice;
 	bool uses = false;
 	char *text;
@@ -643,20 +638,20 @@ struct standard_choice *context_selection_select_standard(const struct workspace
 		add_known(known, workspace->bound_standard);
 
 	for (i = 0; i < known->len; i++)
-		sp_vec_push(terms, naming_terms(SP_VEC_AT(struct workspace_context_standard,
+		terms->push(naming_terms(SP_VEC_AT(struct workspace_context_standard,
 							  known, i)->id));
 
 	for (i = 0; i < known->len; i++) {
-		struct sp_strv *items = sp_set_items(static_cast<const struct sp_set*>(terms->items[i]));
+		Strv *items = Set::items(static_cast<const Set*>(terms->items[i]));
 
 		for (j = 0; j < items->len; j++) {
 			int holders = 0;
 
 			for (k = 0; k < known->len; k++)
-				holders += sp_set_has(static_cast<const struct sp_set*>(terms->items[k]), items->items[j]);
+				holders += Set::has(static_cast<const Set*>(terms->items[k]), items->items[j]);
 
 			if (holders > 1)
-				sp_set_add(shared, items->items[j]);
+				Set::add(shared, items->items[j]);
 		}
 	}
 
@@ -664,15 +659,15 @@ struct standard_choice *context_selection_select_standard(const struct workspace
 
 	for (i = 0; i < known->len; i++) {
 		const struct workspace_context_standard *item = static_cast<const struct workspace_context_standard*>(known->items[i]);
-		struct sp_strv *items = sp_set_items(sp_set_difference(static_cast<const struct sp_set*>(terms->items[i]), shared));
+		Strv *items = Set::items((static_cast<const Set*>(terms->items[i]))->difference(shared));
 
 		for (j = 0; j < items->len; j++) {
-			char *pattern = sp_cat("(?<![\\w.])", sp_re_escape(items->items[j]),
+			char *pattern = sp_cat("(?<![\\w.])", Re::escape(items->items[j]),
 					       "(?![\\w])", NULL);
 
-			if (sp_re_search_p(pattern, 0, text)) {
-				if (!sp_strv_contains(named, item->id))
-					sp_strv_push(named, item->id);
+			if (Re::search_p(pattern, 0, text)) {
+				if (!named->contains(item->id))
+					named->push(item->id);
 				break;
 			}
 		}
@@ -698,8 +693,8 @@ struct standard_choice *context_selection_select_standard(const struct workspace
 		const char *id = SP_VEC_AT(struct workspace_context_standard,
 					   workspace->standards, i)->id;
 
-		if (!sp_strv_contains(declared, id))
-			sp_strv_push(declared, id);
+		if (!declared->contains(id))
+			declared->push(id);
 	}
 
 	if (declared->len == 1)
@@ -722,9 +717,9 @@ struct standard_choice *context_selection_select_standard(const struct workspace
  * @return The conservative token count.
  */
 
-int64_t context_selection_estimate_tokens(const char *text)
+int64_t ContextSelection::estimate_tokens(const char *text)
 {
-	return approximate_token_estimator_estimate(approximate_token_estimator_new(),
+	return (ApproximateTokenEstimator::create())->estimate(
 						    sp_or(text, ""));
 }
 
@@ -738,17 +733,17 @@ int64_t context_selection_estimate_tokens(const char *text)
  * @return The paths, first occurrences in order.
  */
 
-struct sp_strv *context_selection_request_paths(const char *request)
+Strv *ContextSelection::request_paths(const char *request)
 {
-	struct sp_vec *matches = sp_re_finditer_p(PATH_PATTERN, 0, sp_or(request, ""));
-	struct sp_strv *paths = sp_strv_new();
+	Vec *matches = Re::finditer_p(PATH_PATTERN, 0, sp_or(request, ""));
+	Strv *paths = Strv::create();
 	size_t i;
 
 	for (i = 0; matches && i < matches->len; i++) {
-		const char *path = sp_match_group(static_cast<const struct sp_match*>(matches->items[i]), 1);
+		const char *path = Match::group(static_cast<const Match*>(matches->items[i]), 1);
 
-		if (!sp_strv_contains(paths, path))
-			sp_strv_push(paths, path);
+		if (!paths->contains(path))
+			paths->push(path);
 	}
 
 	return paths;
@@ -784,9 +779,9 @@ static bool glob_match(const char *pattern, const char *path)
  * @return The selector.
  */
 
-struct deterministic_context_selector *deterministic_context_selector_new(void)
+DeterministicContextSelector *DeterministicContextSelector::create()
 {
-	return SP_NEW(struct deterministic_context_selector);
+	return SP_NEW(DeterministicContextSelector);
 }
 
 /**
@@ -809,9 +804,9 @@ static const char *scope_kind(const struct candidate *item)
  * @return The values, possibly none.
  */
 
-static struct sp_strv *scope_values(const struct candidate *item)
+static Strv *scope_values(const struct candidate *item)
 {
-	return item->scope ? sp_strv_slice(item->scope, 1, SP_END) : sp_strv_new();
+	return item->scope ? Strv::slice(item->scope, 1, SP_END) : Strv::create();
 }
 
 /**
@@ -825,23 +820,23 @@ static struct sp_strv *scope_values(const struct candidate *item)
  * @return The reason; "" when the candidate may be shown.
  */
 
-static const char *refusal(const struct candidate *item, const struct workspace_context *workspace,
-			   const char *phase, const struct sp_set *allowed,
-			   const struct sp_strv *named)
+static const char *refusal(const struct candidate *item, const WorkspaceContext *workspace,
+			   const char *phase, const Set *allowed,
+			   const Strv *named)
 {
 	const char *type = source_type_str(item->source_type);
 	const char *kind = scope_kind(item);
-	struct sp_strv *values = scope_values(item);
+	Strv *values = scope_values(item);
 	size_t i, j;
 
-	if (!sp_set_has(allowed, type))
+	if (!Set::has(allowed, type))
 		return sp_fmt("wrong task class: %s is not given %s", phase, type);
 
 	if (sp_streq(kind, CONTEXT_SELECTION_NOWHERE))
 		return values->len ? values->items[0] : "applies nowhere";
 
 	if (sp_streq(kind, CONTEXT_SELECTION_PROJECTS) &&
-	    sp_set_isdisjoint(sp_set_from_strv(values), workspace_context_names(workspace)))
+	    (Set::from_strv(values))->isdisjoint(workspace->names()))
 		return sp_fmt("wrong workspace: scoped to %s, this is %s", sp_join(", ", values),
 			      workspace->workspace_id);
 
@@ -849,7 +844,7 @@ static const char *refusal(const struct candidate *item, const struct workspace_
 		bool under = false;
 
 		for (i = 0; i < values->len && !under; i++)
-			under = workspace_context_under(workspace, values->items[i]);
+			under = workspace->under(values->items[i]);
 
 		if (!under)
 			return sp_fmt("wrong workspace: scoped to trees under %s",
@@ -858,12 +853,12 @@ static const char *refusal(const struct candidate *item, const struct workspace_
 
 	if (item->source_type == SOURCE_TYPE_PROJECT_RULE ||
 	    item->source_type == SOURCE_TYPE_EXTERNAL_CAPABILITY) {
-		const struct sp_set *tasks =
-			item->tasks ? item->tasks : context_selection_default_rule_tasks();
+		const Set *tasks =
+			item->tasks ? item->tasks : ContextSelection::default_rule_tasks();
 
-		if (sp_set_isdisjoint(tasks, static_cast<const struct sp_set*>(sp_map_get(context_selection_rule_tasks(), phase))))
+		if (tasks->isdisjoint(static_cast<const Set*>((ContextSelection::rule_tasks())->get(phase))))
 			return sp_fmt("wrong task class: serves %s, not %s",
-				      sp_join(", ", sp_set_sorted(tasks)), phase);
+				      sp_join(", ", tasks->sorted()), phase);
 	}
 
 	if (item->paths && item->paths->len) {
@@ -896,7 +891,7 @@ static const char *refusal(const struct candidate *item, const struct workspace_
  * @return The grounds recorded in its decision.
  */
 
-static const char *grounds(const struct candidate *item, const struct workspace_context *workspace)
+static const char *grounds(const struct candidate *item, const WorkspaceContext *workspace)
 {
 	const char *kind = scope_kind(item);
 	char *why;
@@ -904,10 +899,10 @@ static const char *grounds(const struct candidate *item, const struct workspace_
 	if (sp_streq(kind, CONTEXT_SELECTION_GENERIC)) {
 		why = (char*)"declared generic";
 	} else if (sp_streq(kind, CONTEXT_SELECTION_PROJECTS)) {
-		struct sp_set *common = sp_set_intersection(sp_set_from_strv(scope_values(item)),
-							    workspace_context_names(workspace));
+		Set *common = (Set::from_strv(scope_values(item)))->intersection(
+							    workspace->names());
 
-		why = sp_fmt("scoped to %s", sp_join(", ", sp_set_sorted(common)));
+		why = sp_fmt("scoped to %s", sp_join(", ", common->sorted()));
 	} else if (sp_streq(kind, CONTEXT_SELECTION_HOST_PATHS)) {
 		why = (char*)"scoped to this tree's location";
 	} else {
@@ -931,11 +926,11 @@ static const char *grounds(const struct candidate *item, const struct workspace_
  * @return The decision.
  */
 
-static struct context_selection_decision *decision_of(const struct candidate *item,
-						      const struct workspace_context *workspace,
+static ContextSelectionDecision *decision_of(const struct candidate *item,
+						      const WorkspaceContext *workspace,
 						      const char *reason, bool selected)
 {
-	struct context_selection_decision *decision = context_selection_decision_new();
+	ContextSelectionDecision *decision = ContextSelectionDecision::create();
 
 	decision->item_id = item->item_id;
 	decision->source_type = source_type_str(item->source_type);
@@ -944,7 +939,7 @@ static struct context_selection_decision *decision_of(const struct candidate *it
 	decision->reason = reason;
 	decision->priority = candidate_rank(item);
 	decision->chars = (int64_t)sp_cplen(sp_or(item->text, ""));
-	decision->tokens = context_selection_estimate_tokens(item->text);
+	decision->tokens = ContextSelection::estimate_tokens(item->text);
 	decision->selected = selected;
 
 	return decision;
@@ -986,26 +981,26 @@ static int drop_order(const void *a, const void *b, void *ctx)
  * @return The candidates kept, in their original order.
  */
 
-static struct sp_vec *fit(const struct sp_vec *kept, const struct budget *budget,
-			  struct context_selection *selection,
-			  const struct workspace_context *workspace)
+static Vec *fit(const Vec *kept, const Budget *budget,
+			  ContextSelection *selection,
+			  const WorkspaceContext *workspace)
 {
-	struct sp_vec *optional = sp_vec_new();
-	struct sp_vec *result = sp_vec_new();
-	struct sp_set *drop = sp_set_new();
-	int64_t total = 0, available = budget_available(budget);
+	Vec *optional = Vec::create();
+	Vec *result = Vec::create();
+	Set *drop = Set::create();
+	int64_t total = 0, available = budget->available();
 	size_t i;
 
 	for (i = 0; i < kept->len; i++) {
 		struct candidate *item = static_cast<struct candidate*>(kept->items[i]);
 
 		if (!item->mandatory) {
-			sp_vec_push(optional, item);
-			total += context_selection_estimate_tokens(item->text);
+			optional->push(item);
+			total += ContextSelection::estimate_tokens(item->text);
 		}
 	}
 
-	sp_vec_sort(optional, drop_order, NULL);
+	optional->sort(drop_order, NULL);
 
 	for (i = 0; i < optional->len; i++) {
 		struct candidate *item = static_cast<struct candidate*>(optional->items[i]);
@@ -1013,10 +1008,10 @@ static struct sp_vec *fit(const struct sp_vec *kept, const struct budget *budget
 		if (total <= available)
 			break;
 
-		sp_set_add(drop, item->item_id);
-		total -= context_selection_estimate_tokens(item->text);
-		sp_strv_push(selection->dropped_for_budget, item->item_id);
-		sp_vec_push(selection->decisions,
+		Set::add(drop, item->item_id);
+		total -= ContextSelection::estimate_tokens(item->text);
+		selection->dropped_for_budget->push(item->item_id);
+		selection->decisions->push(
 			    decision_of(item, workspace,
 					sp_fmt("budget: %lld tokens available after the mandatory "
 					       "context and the output reservation",
@@ -1027,8 +1022,8 @@ static struct sp_vec *fit(const struct sp_vec *kept, const struct budget *budget
 	for (i = 0; i < kept->len; i++) {
 		struct candidate *item = static_cast<struct candidate*>(kept->items[i]);
 
-		if (!sp_set_has(drop, item->item_id))
-			sp_vec_push(result, item);
+		if (!Set::has(drop, item->item_id))
+			result->push(item);
 	}
 
 	return result;
@@ -1050,23 +1045,23 @@ static struct sp_vec *fit(const struct sp_vec *kept, const struct budget *budget
  * @exception KeyError when the phase is unknown.
  */
 
-struct context_selection *
-deterministic_context_selector_select(struct deterministic_context_selector *self,
-				      const struct workspace_context *workspace, const char *phase,
-				      const struct sp_vec *candidates, const char *request,
-				      const struct budget *budget)
+ContextSelection *
+deterministic_context_selector_select(DeterministicContextSelector *self,
+				      const WorkspaceContext *workspace, const char *phase,
+				      const Vec *candidates, const char *request,
+				      const Budget *budget)
 {
-	const struct sp_set *allowed = static_cast<const struct sp_set*>(sp_map_get(context_selection_policy(), phase));
-	struct context_selection *selection;
-	struct sp_strv *named;
-	struct sp_vec *kept = sp_vec_new();
+	const Set *allowed = static_cast<const Set*>((ContextSelection::policy())->get(phase));
+	ContextSelection *selection;
+	Strv *named;
+	Vec *kept = Vec::create();
 	size_t i;
 
 	if (!allowed)
-		return static_cast<struct context_selection*>(sp_raise(&KeyError, "%s", sp_repr(phase)));
+		return static_cast<ContextSelection*>(sp_raise(&KeyError, "%s", sp_repr(phase)));
 
-	named = context_selection_request_paths(request);
-	selection = context_selection_new();
+	named = ContextSelection::request_paths(request);
+	selection = ContextSelection::create();
 	selection->phase = phase;
 	selection->workspace = workspace->workspace_id;
 	selection->budget = budget;
@@ -1076,9 +1071,9 @@ deterministic_context_selector_select(struct deterministic_context_selector *sel
 		const char *reason = refusal(item, workspace, phase, allowed, named);
 
 		if (*reason)
-			sp_vec_push(selection->decisions, decision_of(item, workspace, reason, false));
+			selection->decisions->push(decision_of(item, workspace, reason, false));
 		else
-			sp_vec_push(kept, item);
+			kept->push(item);
 	}
 
 	if (budget)
@@ -1092,8 +1087,8 @@ deterministic_context_selector_select(struct deterministic_context_selector *sel
 	for (i = 0; i < kept->len; i++) {
 		struct candidate *item = static_cast<struct candidate*>(kept->items[i]);
 
-		sp_vec_push(selection->selected, item);
-		sp_vec_push(selection->decisions,
+		selection->selected->push(item);
+		selection->decisions->push(
 			    decision_of(item, workspace, grounds(item, workspace), true));
 	}
 
@@ -1103,7 +1098,7 @@ deterministic_context_selector_select(struct deterministic_context_selector *sel
 /**
  * @brief Calls the deterministic selector through the selector interface.
  *
- * @param self        The struct deterministic_context_selector.
+ * @param self        The DeterministicContextSelector.
  * @param workspace   Workspace of the session.
  * @param phase       Phase to select for.
  * @param candidates  struct candidate *.
@@ -1112,11 +1107,11 @@ deterministic_context_selector_select(struct deterministic_context_selector *sel
  * @return The selection; NULL with a pending error.
  */
 
-static struct context_selection *select_thunk(void *self, const struct workspace_context *workspace,
-					      const char *phase, const struct sp_vec *candidates,
-					      const char *request, const struct budget *budget)
+static ContextSelection *select_thunk(void *self, const WorkspaceContext *workspace,
+					      const char *phase, const Vec *candidates,
+					      const char *request, const Budget *budget)
 {
-	return deterministic_context_selector_select(static_cast<struct deterministic_context_selector*>(self), workspace, phase, candidates, request,
+	return deterministic_context_selector_select(static_cast<DeterministicContextSelector*>(self), workspace, phase, candidates, request,
 						     budget);
 }
 
@@ -1128,7 +1123,7 @@ static struct context_selection *select_thunk(void *self, const struct workspace
  */
 
 struct context_selector *
-deterministic_context_selector_as_selector(struct deterministic_context_selector *self)
+deterministic_context_selector_as_selector(DeterministicContextSelector *self)
 {
 	struct context_selector *selector = SP_NEW(struct context_selector);
 

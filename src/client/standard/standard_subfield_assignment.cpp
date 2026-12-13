@@ -146,14 +146,14 @@ static bool in_list(const char *word, const char *const *table, size_t n)
  * @return The tokens, in order.
  */
 
-struct sp_strv *standard_subfield_assignment_normalize_quantity(const char *text)
+Strv *StandardSubfieldAssignment::normalize_quantity(const char *text)
 {
-	struct sp_strv *tokens = sp_strv_new(), *words;
+	Strv *tokens = Strv::create(), *words;
 	char *flat;
 	size_t i, k;
 
-	flat = sp_re_sub_p(RANGE_TOKEN, 0, " ", text ? text : "", 0);
-	words = sp_split(sp_lower(sp_re_sub_p(NOT_WORD, 0, " ", flat, 0)), NULL);
+	flat = Re::sub_p(RANGE_TOKEN, 0, " ", text ? text : "", 0);
+	words = sp_split(sp_lower(Re::sub_p(NOT_WORD, 0, " ", flat, 0)), NULL);
 
 	for (i = 0; i < words->len; i++) {
 		const char *token = words->items[i];
@@ -173,7 +173,7 @@ struct sp_strv *standard_subfield_assignment_normalize_quantity(const char *text
 		if (in_list(token, noise_words, SP_ARRAY_LEN(noise_words)))
 			continue;
 
-		sp_strv_push(tokens, token);
+		tokens->push(token);
 	}
 
 	return tokens;
@@ -185,13 +185,13 @@ struct sp_strv *standard_subfield_assignment_normalize_quantity(const char *text
  * @return A zeroed assignment with an empty token list and no bits.
  */
 
-struct standard_subfield_assignment *standard_subfield_assignment_new(void)
+StandardSubfieldAssignment *StandardSubfieldAssignment::create()
 {
-	struct standard_subfield_assignment *self =
-		SP_NEW(struct standard_subfield_assignment);
+	StandardSubfieldAssignment *self =
+		SP_NEW(StandardSubfieldAssignment);
 
 	self->name = "";
-	self->normalized = sp_strv_new();
+	self->normalized = Strv::create();
 	self->source_id = "";
 	self->section = "";
 
@@ -201,23 +201,22 @@ struct standard_subfield_assignment *standard_subfield_assignment_new(void)
 /**
  * @brief Serializes an assignment.
  *
- * @param self  Assignment.
  * @return A dict with one key per field, enums as their names, tokens as a list.
  */
 
-sp_val *standard_subfield_assignment_to_val(const struct standard_subfield_assignment *self)
+sp_val *StandardSubfieldAssignment::to_val() const
 {
 	sp_val *value = spv_dict();
 
-	spv_set_str(value, "name", self->name);
-	spv_set(value, "normalized", spv_from_strv(self->normalized));
-	spv_set_str(value, "slot", packing_slot_str(self->slot));
-	spv_set_str(value, "source_id", self->source_id);
-	spv_set(value, "section", self->section ? spv_str(self->section) : NULL);
-	spv_set_str(value, "form", assignment_form_str(self->form));
-	spv_set_int(value, "statement", self->statement);
-	spv_set(value, "msb", spv_copy(self->msb));
-	spv_set(value, "lsb", spv_copy(self->lsb));
+	spv_set_str(value, "name", this->name);
+	spv_set(value, "normalized", spv_from_strv(this->normalized));
+	spv_set_str(value, "slot", packing_slot_str(this->slot));
+	spv_set_str(value, "source_id", this->source_id);
+	spv_set(value, "section", this->section ? spv_str(this->section) : NULL);
+	spv_set_str(value, "form", assignment_form_str(this->form));
+	spv_set_int(value, "statement", this->statement);
+	spv_set(value, "msb", spv_copy(this->msb));
+	spv_set(value, "lsb", spv_copy(this->lsb));
 
 	return value;
 }
@@ -228,13 +227,13 @@ sp_val *standard_subfield_assignment_to_val(const struct standard_subfield_assig
  * @return A zeroed alias with empty token lists.
  */
 
-struct standard_quantity_alias *standard_quantity_alias_new(void)
+StandardQuantityAlias *StandardQuantityAlias::create()
 {
-	struct standard_quantity_alias *self = SP_NEW(struct standard_quantity_alias);
+	StandardQuantityAlias *self = SP_NEW(StandardQuantityAlias);
 
 	self->name = "";
-	self->normalized = sp_strv_new();
-	self->means = sp_strv_new();
+	self->normalized = Strv::create();
+	self->means = Strv::create();
 	self->source_id = "";
 
 	return self;
@@ -246,9 +245,9 @@ struct standard_quantity_alias *standard_quantity_alias_new(void)
  * @return A zeroed slot with no cross reference and no alias.
  */
 
-struct standard_packed_slot *standard_packed_slot_new(void)
+StandardPackedSlot *StandardPackedSlot::create()
 {
-	struct standard_packed_slot *self = SP_NEW(struct standard_packed_slot);
+	StandardPackedSlot *self = SP_NEW(StandardPackedSlot);
 
 	self->cell_id = "";
 	self->label = "";
@@ -264,34 +263,33 @@ struct standard_packed_slot *standard_packed_slot_new(void)
 /**
  * @brief Serializes a packed slot.
  *
- * @param self  Packed slot.
  * @return A dict with one key per field, the slot as its name, the alias as a list or None.
  */
 
-sp_val *standard_packed_slot_to_val(const struct standard_packed_slot *self)
+sp_val *StandardPackedSlot::to_val() const
 {
 	sp_val *value = spv_dict();
 
-	spv_set_str(value, "cell_id", self->cell_id);
-	spv_set_str(value, "label", self->label);
-	spv_set(value, "word_index", spv_copy(self->word_index));
-	spv_set_str(value, "slot", packing_slot_str(self->slot));
-	spv_set_int(value, "msb", self->msb);
-	spv_set_int(value, "lsb", self->lsb);
-	spv_set_int(value, "declared_msb", self->declared_msb);
-	spv_set_int(value, "declared_lsb", self->declared_lsb);
-	spv_set_int(value, "value_width", self->value_width);
-	spv_set_str(value, "packing_group_id", self->packing_group_id);
-	spv_set_str(value, "authority", self->authority);
-	spv_set_str(value, "source_id", self->source_id);
-	spv_set(value, "section", self->section ? spv_str(self->section) : NULL);
-	spv_set_str(value, "form", self->form);
+	spv_set_str(value, "cell_id", this->cell_id);
+	spv_set_str(value, "label", this->label);
+	spv_set(value, "word_index", spv_copy(this->word_index));
+	spv_set_str(value, "slot", packing_slot_str(this->slot));
+	spv_set_int(value, "msb", this->msb);
+	spv_set_int(value, "lsb", this->lsb);
+	spv_set_int(value, "declared_msb", this->declared_msb);
+	spv_set_int(value, "declared_lsb", this->declared_lsb);
+	spv_set_int(value, "value_width", this->value_width);
+	spv_set_str(value, "packing_group_id", this->packing_group_id);
+	spv_set_str(value, "authority", this->authority);
+	spv_set_str(value, "source_id", this->source_id);
+	spv_set(value, "section", this->section ? spv_str(this->section) : NULL);
+	spv_set_str(value, "form", this->form);
 	spv_set(value, "cross_reference",
-		self->cross_reference ? spv_str(self->cross_reference) : NULL);
+		this->cross_reference ? spv_str(this->cross_reference) : NULL);
 	spv_set(value, "reference_source_id",
-		self->reference_source_id ? spv_str(self->reference_source_id) : NULL);
-	spv_set(value, "alias_of", self->alias_of && self->alias_of->len ?
-		spv_from_strv(self->alias_of) : NULL);
+		this->reference_source_id ? spv_str(this->reference_source_id) : NULL);
+	spv_set(value, "alias_of", this->alias_of && this->alias_of->len ?
+		spv_from_strv(this->alias_of) : NULL);
 
 	return value;
 }
@@ -310,11 +308,11 @@ struct sentence {
  * @return Vector of struct sentence *, empty pieces left out but counted.
  */
 
-static struct sp_vec *statements(const struct standard_document_unit *unit)
+static Vec *statements(const StandardDocumentUnit *unit)
 {
-	struct sp_strv *parts = sp_re_split_p("(?<=[.:])\\s+", 0, unit->text ? unit->text : "",
+	Strv *parts = Re::split_p("(?<=[.:])\\s+", 0, unit->text ? unit->text : "",
 					      0);
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t i;
 
 	for (i = 0; parts && i < parts->len; i++) {
@@ -327,7 +325,7 @@ static struct sp_vec *statements(const struct standard_document_unit *unit)
 		sentence = SP_NEW(struct sentence);
 		sentence->index = (int64_t)i;
 		sentence->text = text;
-		sp_vec_push(found, sentence);
+		found->push(sentence);
 	}
 
 	return found;
@@ -340,7 +338,7 @@ static struct sp_vec *statements(const struct standard_document_unit *unit)
  * @return true for requirement text.
  */
 
-static bool is_requirement(const struct standard_document_unit *unit)
+static bool is_requirement(const StandardDocumentUnit *unit)
 {
 	return sp_streq(standard_content_type_str(unit->content_type), "REQUIREMENT");
 }
@@ -360,12 +358,12 @@ static bool is_requirement(const struct standard_document_unit *unit)
  * @return The assignment.
  */
 
-static struct standard_subfield_assignment *assignment_of(const char *name,
-		struct sp_strv *tokens, enum packing_slot slot, const char *source_id,
+static StandardSubfieldAssignment *assignment_of(const char *name,
+		Strv *tokens, enum packing_slot slot, const char *source_id,
 		const char *section, enum assignment_form form, int64_t statement,
 		int64_t msb, int64_t lsb)
 {
-	struct standard_subfield_assignment *self = standard_subfield_assignment_new();
+	StandardSubfieldAssignment *self = StandardSubfieldAssignment::create();
 
 	self->name = name;
 	self->normalized = tokens;
@@ -387,26 +385,27 @@ static struct standard_subfield_assignment *assignment_of(const char *name,
  * put a named quantity in a named half is not an assignment and is ignored
  * rather than guessed at.
  *
- * @param units    Vector of struct standard_document_unit *.
+ * @param units    Vector of StandardDocumentUnit *.
  * @param section  Section whose rules are read.
- * @param aliases  Receives a vector of struct standard_quantity_alias *; may be NULL
+ * @param aliases  Receives a vector of StandardQuantityAlias *; may be NULL
  *                 when not wanted.
- * @return Vector of struct standard_subfield_assignment *, in reading order.
+ * @return Vector of StandardSubfieldAssignment *, in reading order.
  */
 
-struct sp_vec *standard_subfield_assignment_subfield_assignments(const struct sp_vec *units,
-		const char *section, struct sp_vec **aliases_out)
+Vec *StandardSubfieldAssignment::subfield_assignments(const Vec *units,
+								const char *section,
+								Vec **aliases_out)
 {
-	struct sp_vec *found = sp_vec_new(), *aliases = sp_vec_new();
+	Vec *found = Vec::create(), *aliases = Vec::create();
 	size_t u, s;
 
 	if (aliases_out)
 		*aliases_out = aliases;
 
 	for (u = 0; units && u < units->len; u++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[u]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[u]);
 		const char *source_id;
-		struct sp_vec *sentences;
+		Vec *sentences;
 
 		if (!sp_streq(unit->section, section) || !is_requirement(unit))
 			continue;
@@ -417,36 +416,36 @@ struct sp_vec *standard_subfield_assignment_subfield_assignments(const struct sp
 		for (s = 0; s < sentences->len; s++) {
 			const struct sentence *item = static_cast<const struct sentence*>(sentences->items[s]);
 			const char *sentence = item->text;
-			struct sp_match *alias = sp_re_match_p(ALIAS, SP_RE_I, sentence);
-			struct sp_match *both, *high, *low, *portion, *express, *subject;
-			struct sp_strv *tokens;
+			Match *alias = Re::match_p(ALIAS, SP_RE_I, sentence);
+			Match *both, *high, *low, *portion, *express, *subject;
+			Strv *tokens;
 			enum packing_slot slot;
 			int64_t msb, lsb;
 
-			if (alias && !sp_re_search_p(HIGH_PHRASE, SP_RE_I, sentence) &&
-			    !sp_re_search_p(LOW_PHRASE, SP_RE_I, sentence)) {
-				char *name = sp_strip(sp_match_named(alias, "name"));
-				struct sp_strv *means = standard_subfield_assignment_normalize_quantity(
-					sp_match_named(alias, "means"));
-				struct sp_strv *own =
-					standard_subfield_assignment_normalize_quantity(name);
+			if (alias && !Re::search_p(HIGH_PHRASE, SP_RE_I, sentence) &&
+			    !Re::search_p(LOW_PHRASE, SP_RE_I, sentence)) {
+				char *name = sp_strip(Match::named(alias, "name"));
+				Strv *means = StandardSubfieldAssignment::normalize_quantity(
+					Match::named(alias, "means"));
+				Strv *own =
+					StandardSubfieldAssignment::normalize_quantity(name);
 
-				if (means->len && !sp_strv_eq(own, means)) {
-					struct standard_quantity_alias *entry =
-						standard_quantity_alias_new();
+				if (means->len && !Strv::eq(own, means)) {
+					StandardQuantityAlias *entry =
+						StandardQuantityAlias::create();
 
 					entry->name = name;
 					entry->normalized = own;
 					entry->means = means;
 					entry->source_id = source_id;
-					sp_vec_push(aliases, entry);
+					aliases->push(entry);
 				}
 			}
 
-			both = sp_re_search_p(RESPECTIVELY, SP_RE_I, sentence);
+			both = Re::search_p(RESPECTIVELY, SP_RE_I, sentence);
 
 			if (both) {
-				struct sp_strv *first_parts = sp_split(sp_match_named(both, "names"),
+				Strv *first_parts = sp_split(Match::named(both, "names"),
 								       ",");
 				const char *names[2];
 				const char *slot_keys[2] = { "first_slot", "second_slot" };
@@ -458,22 +457,22 @@ struct sp_vec *standard_subfield_assignment_subfield_assignments(const struct sp
 				 */
 
 				names[0] = first_parts->items[first_parts->len - 1];
-				names[1] = sp_match_named(both, "second");
+				names[1] = Match::named(both, "second");
 
 				for (k = 0; k < 2; k++) {
 					enum packing_slot each = sp_streq(
-						sp_lower(sp_match_named(both, slot_keys[k])),
+						sp_lower(Match::named(both, slot_keys[k])),
 						"upper") ? PACKING_SLOT_HIGH_SLOT :
 							   PACKING_SLOT_LOW_SLOT;
 
-					tokens = standard_subfield_assignment_normalize_quantity(
+					tokens = StandardSubfieldAssignment::normalize_quantity(
 						names[k]);
 
 					if (tokens->len == 0)
 						continue;
 
 					packing_slot_bits(each, &msb, &lsb);
-					sp_vec_push(found, assignment_of(sp_strip(names[k]), tokens,
+					found->push(assignment_of(sp_strip(names[k]), tokens,
 						each, source_id, section,
 						ASSIGNMENT_FORM_RESPECTIVELY, item->index, msb, lsb));
 				}
@@ -481,8 +480,8 @@ struct sp_vec *standard_subfield_assignment_subfield_assignments(const struct sp
 				continue;
 			}
 
-			high = sp_re_search_p(HIGH_PHRASE, SP_RE_I, sentence);
-			low = sp_re_search_p(LOW_PHRASE, SP_RE_I, sentence);
+			high = Re::search_p(HIGH_PHRASE, SP_RE_I, sentence);
+			low = Re::search_p(LOW_PHRASE, SP_RE_I, sentence);
 
 			/*
 			 * Neither half named, or both named in one sentence: not a
@@ -493,25 +492,25 @@ struct sp_vec *standard_subfield_assignment_subfield_assignments(const struct sp
 				continue;
 
 			slot = high ? PACKING_SLOT_HIGH_SLOT : PACKING_SLOT_LOW_SLOT;
-			portion = sp_re_search_p(PORTION, SP_RE_I, sentence);
+			portion = Re::search_p(PORTION, SP_RE_I, sentence);
 
 			if (portion) {
 				const char *stated_msb, *stated_lsb;
 
-				express = sp_re_search_p(EXPRESS, SP_RE_I, sentence);
+				express = Re::search_p(EXPRESS, SP_RE_I, sentence);
 
 				if (!express)
 					continue;
 
-				tokens = standard_subfield_assignment_normalize_quantity(
-					sp_match_group(express, 1));
+				tokens = StandardSubfieldAssignment::normalize_quantity(
+					Match::group(express, 1));
 
 				if (tokens->len == 0)
 					continue;
 
 				packing_slot_bits(slot, &msb, &lsb);
-				stated_msb = sp_match_group(portion, 2);
-				stated_lsb = sp_match_group(portion, 3);
+				stated_msb = Match::group(portion, 2);
+				stated_lsb = Match::group(portion, 3);
 
 				if (!sp_empty(stated_msb) && !sp_empty(stated_lsb)) {
 					int64_t slot_msb = msb, slot_lsb = lsb;
@@ -525,25 +524,25 @@ struct sp_vec *standard_subfield_assignment_subfield_assignments(const struct sp
 						continue;
 				}
 
-				sp_vec_push(found, assignment_of(sp_strip(sp_match_group(express, 1)),
+				found->push(assignment_of(sp_strip(Match::group(express, 1)),
 					tokens, slot, source_id, section,
 					ASSIGNMENT_FORM_PORTION_NAMED, item->index, msb, lsb));
 				continue;
 			}
 
-			subject = sp_re_match_p(SUBJECT, SP_RE_I, sentence);
+			subject = Re::match_p(SUBJECT, SP_RE_I, sentence);
 
 			if (!subject)
 				continue;
 
-			tokens = standard_subfield_assignment_normalize_quantity(
-				sp_match_named(subject, "name"));
+			tokens = StandardSubfieldAssignment::normalize_quantity(
+				Match::named(subject, "name"));
 
 			if (tokens->len == 0)
 				continue;
 
 			packing_slot_bits(slot, &msb, &lsb);
-			sp_vec_push(found, assignment_of(sp_strip(sp_match_named(subject, "name")),
+			found->push(assignment_of(sp_strip(Match::named(subject, "name")),
 				tokens, slot, source_id, section, ASSIGNMENT_FORM_SUBJECT_NAMED,
 				item->index, msb, lsb));
 		}
@@ -558,20 +557,20 @@ struct sp_vec *standard_subfield_assignment_subfield_assignments(const struct sp
  * A deferral is only a pointer, so the sentence carrying it need not be typed
  * as a requirement; the target section's rules remain requirement-gated.
  *
- * @param units    Vector of struct standard_document_unit *.
+ * @param units    Vector of StandardDocumentUnit *.
  * @param section  Section whose text is read.
  * @return The section numbers referred to, each once, the section itself left out.
  */
 
-struct sp_strv *standard_subfield_assignment_referenced_sections(const struct sp_vec *units,
-		const char *section)
+Strv *StandardSubfieldAssignment::referenced_sections(const Vec *units,
+								const char *section)
 {
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 	size_t u, s, m;
 
 	for (u = 0; units && u < units->len; u++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[u]);
-		struct sp_vec *sentences;
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[u]);
+		Vec *sentences;
 
 		if (!sp_streq(unit->section, section))
 			continue;
@@ -580,18 +579,18 @@ struct sp_strv *standard_subfield_assignment_referenced_sections(const struct sp
 
 		for (s = 0; s < sentences->len; s++) {
 			const char *sentence = ((const struct sentence *)sentences->items[s])->text;
-			struct sp_vec *matches;
+			Vec *matches;
 
-			if (!sp_re_search_p(DEFERRAL, SP_RE_I, sentence))
+			if (!Re::search_p(DEFERRAL, SP_RE_I, sentence))
 				continue;
 
-			matches = sp_re_finditer_p(SECTION_REFERENCE, SP_RE_I, sentence);
+			matches = Re::finditer_p(SECTION_REFERENCE, SP_RE_I, sentence);
 
 			for (m = 0; matches && m < matches->len; m++) {
-				const char *value = sp_match_group(static_cast<const struct sp_match*>(matches->items[m]), 1);
+				const char *value = Match::group(static_cast<const Match*>(matches->items[m]), 1);
 
-				if (!sp_streq(value, section) && !sp_strv_contains(found, value))
-					sp_strv_push(found, value);
+				if (!sp_streq(value, section) && !found->contains(value))
+					found->push(value);
 			}
 		}
 	}
@@ -602,18 +601,18 @@ struct sp_strv *standard_subfield_assignment_referenced_sections(const struct sp
 /**
  * @brief Finds the unit whose sentence defers this section to another one.
  *
- * @param units    Vector of struct standard_document_unit *.
+ * @param units    Vector of StandardDocumentUnit *.
  * @param section  Section whose text is read.
  * @return The unit's source id; NULL when no sentence defers.
  */
 
-static const char *reference_source(const struct sp_vec *units, const char *section)
+static const char *reference_source(const Vec *units, const char *section)
 {
 	size_t u, s;
 
 	for (u = 0; units && u < units->len; u++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[u]);
-		struct sp_vec *sentences;
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[u]);
+		Vec *sentences;
 
 		if (!sp_streq(unit->section, section))
 			continue;
@@ -623,8 +622,8 @@ static const char *reference_source(const struct sp_vec *units, const char *sect
 		for (s = 0; s < sentences->len; s++) {
 			const char *sentence = ((const struct sentence *)sentences->items[s])->text;
 
-			if (sp_re_search_p(SECTION_REFERENCE, SP_RE_I, sentence) &&
-			    sp_re_search_p(DEFERRAL_SOURCE, SP_RE_I, sentence))
+			if (Re::search_p(SECTION_REFERENCE, SP_RE_I, sentence) &&
+			    Re::search_p(DEFERRAL_SOURCE, SP_RE_I, sentence))
 				return unit->source_id ? unit->source_id : "";
 		}
 	}
@@ -672,7 +671,7 @@ static char *packing_group_id(const char *section, sp_val *members)
  * @return true when the name's tokens are a non-empty subset of the label's.
  */
 
-static bool tokens_within(const struct sp_strv *tokens, const struct sp_strv *label)
+static bool tokens_within(const Strv *tokens, const Strv *label)
 {
 	size_t i;
 
@@ -680,7 +679,7 @@ static bool tokens_within(const struct sp_strv *tokens, const struct sp_strv *la
 		return false;
 
 	for (i = 0; i < tokens->len; i++)
-		if (!sp_strv_contains(label, tokens->items[i]))
+		if (!label->contains(tokens->items[i]))
 			return false;
 
 	return true;
@@ -690,19 +689,19 @@ static bool tokens_within(const struct sp_strv *tokens, const struct sp_strv *la
  * @brief Lists the candidate labels a set of tokens names.
  *
  * @param tokens      Tokens of the name.
- * @param candidates  Map of cell id to struct sp_strv * of label tokens.
+ * @param candidates  Map of cell id to Strv * of label tokens.
  * @return The matching cell ids, in the map's order.
  */
 
-static struct sp_strv *hits_of(const struct sp_strv *tokens, const struct sp_map *candidates)
+static Strv *hits_of(const Strv *tokens, const Map *candidates)
 {
-	struct sp_strv *hits = sp_strv_new();
+	Strv *hits = Strv::create();
 	const char *cell;
-	struct sp_strv *label;
+	Strv *label;
 
 	SP_MAP_FOREACH(candidates, cell, label)
 		if (tokens_within(tokens, label))
-			sp_strv_push(hits, cell);
+			hits->push(cell);
 
 	return hits;
 }
@@ -711,17 +710,17 @@ static struct sp_strv *hits_of(const struct sp_strv *tokens, const struct sp_map
  * @brief Finds the diagram labels an assignment names, and the alias that helped.
  *
  * @param assignment  Assignment.
- * @param candidates  Map of cell id to struct sp_strv * of label tokens.
- * @param aliases     Vector of struct standard_quantity_alias *.
+ * @param candidates  Map of cell id to Strv * of label tokens.
+ * @param aliases     Vector of StandardQuantityAlias *.
  * @param alias       Receives the tokens of the alias that matched, NULL when none did.
  * @return The cell ids named; empty when none.
  */
 
-static struct sp_strv *match_assignment(const struct standard_subfield_assignment *assignment,
-		const struct sp_map *candidates, const struct sp_vec *aliases,
-		struct sp_strv **alias)
+static Strv *match_assignment(const StandardSubfieldAssignment *assignment,
+		const Map *candidates, const Vec *aliases,
+		Strv **alias)
 {
-	struct sp_strv *direct = hits_of(assignment->normalized, candidates);
+	Strv *direct = hits_of(assignment->normalized, candidates);
 	size_t i;
 
 	*alias = NULL;
@@ -730,10 +729,10 @@ static struct sp_strv *match_assignment(const struct standard_subfield_assignmen
 		return direct;
 
 	for (i = 0; aliases && i < aliases->len; i++) {
-		const struct standard_quantity_alias *entry = static_cast<const struct standard_quantity_alias*>(aliases->items[i]);
+		const StandardQuantityAlias *entry = static_cast<const StandardQuantityAlias*>(aliases->items[i]);
 
-		if (sp_strv_eq(entry->normalized, assignment->normalized)) {
-			struct sp_strv *found = hits_of(entry->means, candidates);
+		if (Strv::eq(entry->normalized, assignment->normalized)) {
+			Strv *found = hits_of(entry->means, candidates);
 
 			if (found->len) {
 				*alias = entry->normalized;
@@ -743,7 +742,7 @@ static struct sp_strv *match_assignment(const struct standard_subfield_assignmen
 		}
 	}
 
-	return sp_strv_new();
+	return Strv::create();
 }
 
 /**
@@ -894,8 +893,8 @@ static sp_val *refusal(const sp_val *note, const char *reason, const char *detai
 /** @brief The assignment chosen for a cell and the alias that matched it. */
 
 struct choice {
-	const struct standard_subfield_assignment *assignment;
-	struct sp_strv *alias;
+	const StandardSubfieldAssignment *assignment;
+	Strv *alias;
 };
 
 /**
@@ -906,26 +905,30 @@ struct choice {
  *
  * @param bitfield      Bitfield candidate payload (dict); "bit_labels" is read.
  * @param table         Table payload (dict) with its "rows" and their "cells".
- * @param units         Vector of struct standard_document_unit *.
+ * @param units         Vector of StandardDocumentUnit *.
  * @param associations  Dict of cell id to word number (int or None).
  * @param section       Section whose rules apply.
  * @param word_width    Width of one word; STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH by default.
  * @param refusals      Receives a list of dicts ("word_index", "cell_ids", "reason",
  *                      "detail"); may be NULL when not wanted.
- * @return Map of cell id to struct standard_packed_slot *; NULL with a pending error
+ * @return Map of cell id to StandardPackedSlot *; NULL with a pending error
  *         on failure.
  * @exception KeyError when the table, a row, a cell or a bit label lacks a required key.
  */
 
-struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val *bitfield,
-		const sp_val *table, const struct sp_vec *units, const sp_val *associations,
-		const char *section, int64_t word_width, sp_val **refusals_out)
+Map *StandardSubfieldAssignment::packed_slot_projection(const sp_val *bitfield,
+								  const sp_val *table,
+								  const Vec *units,
+								  const sp_val *associations,
+								  const char *section,
+								  int64_t word_width,
+								  sp_val **refusals_out)
 {
-	struct sp_map *projected = sp_map_new();
-	struct sp_map *by_word = sp_map_new();	/* str(word) -> struct word_group */
-	struct sp_vec *stated_elsewhere = sp_vec_new();	/* struct explicit_cell */
-	struct sp_vec *section_assignments, *section_aliases;
-	struct range_context *context = range_context_new();
+	Map *projected = Map::create();
+	Map *by_word = Map::create();	/* str(word) -> struct word_group */
+	Vec *stated_elsewhere = Vec::create();	/* struct explicit_cell */
+	Vec *section_assignments, *section_aliases;
+	RangeContext *context = RangeContext::create();
 	sp_val *refusals = spv_list(), *labels = spv_list(), *bit_labels, *rows, *words;
 	size_t i, r, c, w;
 
@@ -964,8 +967,8 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 			sp_val *cell = spv_at(cells, (int64_t)c), *word;
 			char *text = const_cast<char*>(spv_has(cell, "text") ?
 				     sp_strip(spv_to_str(spv_get(cell, "text"))) : "");
-			struct sp_vec *ranges;
-			struct parsed_bit_range *found;
+			Vec *ranges;
+			ParsedBitRange *found;
 			int64_t width;
 
 			if (!spv_truthy(spv_get(cell, "semantic")) || sp_empty(text))
@@ -976,7 +979,7 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 			if (ranges->len != 1)
 				continue;
 
-			found = static_cast<struct parsed_bit_range*>(ranges->items[0]);
+			found = static_cast<ParsedBitRange*>(ranges->items[0]);
 			width = found->high_bit - found->low_bit + 1;
 
 			if (found->high_bit == standard_subfield_assignment_declared_range[0] &&
@@ -988,13 +991,13 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 					return NULL;
 
 				key = spv_repr(word);
-				group = static_cast<struct word_group*>(sp_map_get(by_word, key));
+				group = static_cast<struct word_group*>(by_word->get(key));
 
 				if (!group) {
 					group = SP_NEW(struct word_group);
 					group->word = word;
 					group->cells = spv_list();
-					sp_map_set(by_word, key, group);
+					by_word->set(key, group);
 				}
 
 				spv_append(group->cells, cell);
@@ -1010,12 +1013,12 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 				entry->cell = cell;
 				entry->high = found->high_bit;
 				entry->low = found->low_bit;
-				sp_vec_push(stated_elsewhere, entry);
+				stated_elsewhere->push(entry);
 			}
 		}
 	}
 
-	section_assignments = standard_subfield_assignment_subfield_assignments(units, section,
+	section_assignments = StandardSubfieldAssignment::subfield_assignments(units, section,
 										 &section_aliases);
 
 	/* Every word either kind of cell names, each once, ordered by its text form. */
@@ -1050,10 +1053,10 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 	for (w = 0; w < spv_len(words); w++) {
 		sp_val *word = spv_at(words, (int64_t)w), *cells, *note;
 		struct word_group *group;
-		struct sp_vec *explicit_ = sp_vec_new(), *found, *aliases;
-		struct sp_map *names = sp_map_new();	/* cell id -> struct sp_strv * */
-		struct sp_map *chosen = sp_map_new();	/* cell id -> struct choice */
-		struct sp_strv *ids = sp_strv_new(), *chosen_ids;
+		Vec *explicit_ = Vec::create(), *found, *aliases;
+		Map *names = Map::create();	/* cell id -> Strv * */
+		Map *chosen = Map::create();	/* cell id -> struct choice */
+		Strv *ids = Strv::create(), *chosen_ids;
 		const char *cross_reference = NULL, *reference = NULL, *group_id;
 		bool conflict = false, failed = false, distinct;
 		sp_val *members;
@@ -1062,7 +1065,7 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 		if (spv_is_none(word))
 			continue;
 
-		group = static_cast<struct word_group*>(sp_map_get(by_word, spv_repr(word)));
+		group = static_cast<struct word_group*>(by_word->get(spv_repr(word)));
 		cells = group ? group->cells : spv_list();
 
 		for (k = 0; k < stated_elsewhere->len; k++) {
@@ -1073,7 +1076,7 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 				return NULL;
 
 			if (spv_eq(other, word))
-				sp_vec_push(explicit_, entry);
+				explicit_->push(entry);
 		}
 
 		for (k = 0; k < spv_len(cells); k++) {
@@ -1082,11 +1085,11 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 			if (sp_err())
 				return NULL;
 
-			sp_strv_push(ids, spv_to_str(id));
+			ids->push(spv_to_str(id));
 		}
 
 		note = spv_dict_of("word_index", spv_copy(word),
-				   "cell_ids", spv_from_strv(sp_strv_sorted(ids)), NULL);
+				   "cell_ids", spv_from_strv(ids->sorted()), NULL);
 
 		/*
 		 * A rule that puts a quantity in a half the label itself
@@ -1096,18 +1099,18 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 
 		for (k = 0; k < explicit_->len; k++) {
 			struct explicit_cell *entry = static_cast<struct explicit_cell*>(explicit_->items[k]);
-			struct sp_strv *tokens;
+			Strv *tokens;
 			sp_val *text = req(entry->cell, "text");
 			size_t a;
 
 			if (sp_err())
 				return NULL;
 
-			tokens = standard_subfield_assignment_normalize_quantity(spv_to_str(text));
+			tokens = StandardSubfieldAssignment::normalize_quantity(spv_to_str(text));
 
 			for (a = 0; a < section_assignments->len; a++) {
-				const struct standard_subfield_assignment *assignment =
-					static_cast<const struct standard_subfield_assignment*>(section_assignments->items[a]);
+				const StandardSubfieldAssignment *assignment =
+					static_cast<const StandardSubfieldAssignment*>(section_assignments->items[a]);
 				int64_t msb, lsb;
 
 				if (!tokens_within(assignment->normalized, tokens))
@@ -1166,19 +1169,19 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 			if (sp_err())
 				return NULL;
 
-			sp_map_set(names, ids->items[k],
-				   standard_subfield_assignment_normalize_quantity(spv_to_str(text)));
+			names->set(ids->items[k],
+				   StandardSubfieldAssignment::normalize_quantity(spv_to_str(text)));
 		}
 
 		{
-			struct sp_vec *values = sp_map_values(names);
+			Vec *values = Map::values(names);
 			size_t distinct_count = 0, x, y;
 
 			for (x = 0; x < values->len; x++) {
 				bool repeat = false;
 
 				for (y = 0; y < x && !repeat; y++)
-					repeat = sp_strv_eq(static_cast<const struct sp_strv*>(values->items[x]), static_cast<const struct sp_strv*>(values->items[y]));
+					repeat = Strv::eq(static_cast<const Strv*>(values->items[x]), static_cast<const Strv*>(values->items[y]));
 
 				if (!repeat)
 					distinct_count++;
@@ -1198,19 +1201,19 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 		aliases = section_aliases;
 
 		if (found->len == 0) {
-			struct sp_strv *others =
-				standard_subfield_assignment_referenced_sections(units, section);
+			Strv *others =
+				StandardSubfieldAssignment::referenced_sections(units, section);
 
 			for (k = 0; k < others->len; k++) {
-				struct sp_vec *borrowed_aliases;
-				struct sp_vec *borrowed =
-					standard_subfield_assignment_subfield_assignments(units,
+				Vec *borrowed_aliases;
+				Vec *borrowed =
+					StandardSubfieldAssignment::subfield_assignments(units,
 						others->items[k], &borrowed_aliases);
 
 				if (borrowed->len) {
 					found = borrowed;
-					aliases = sp_vec_copy(aliases);
-					sp_vec_extend(aliases, borrowed_aliases);
+					aliases = aliases->copy();
+					aliases->extend(borrowed_aliases);
 					cross_reference = others->items[k];
 					reference = reference_source(units, section);
 					break;
@@ -1226,9 +1229,9 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 		}
 
 		for (k = 0; k < found->len; k++) {
-			const struct standard_subfield_assignment *assignment = static_cast<const struct standard_subfield_assignment*>(found->items[k]);
-			struct sp_strv *alias;
-			struct sp_strv *hits = match_assignment(assignment, names, aliases, &alias);
+			const StandardSubfieldAssignment *assignment = static_cast<const StandardSubfieldAssignment*>(found->items[k]);
+			Strv *alias;
+			Strv *hits = match_assignment(assignment, names, aliases, &alias);
 			struct choice *previous;
 
 			if (hits->len == 0)
@@ -1243,7 +1246,7 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 				break;
 			}
 
-			previous = static_cast<struct choice*>(sp_map_get(chosen, hits->items[0]));
+			previous = static_cast<struct choice*>(chosen->get(hits->items[0]));
 
 			if (previous && previous->assignment->slot != assignment->slot) {
 				spv_append(refusals, refusal(note,
@@ -1259,18 +1262,18 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 
 				choice->assignment = assignment;
 				choice->alias = alias;
-				sp_map_set(chosen, hits->items[0], choice);
+				chosen->set(hits->items[0], choice);
 			}
 		}
 
 		if (failed)
 			continue;
 
-		if (sp_map_len(chosen) != STANDARD_SUBFIELD_ASSIGNMENT_PACKED_MEMBERS) {
+		if (Map::get_len(chosen) != STANDARD_SUBFIELD_ASSIGNMENT_PACKED_MEMBERS) {
 			spv_append(refusals, refusal(note,
 				STANDARD_SUBFIELD_ASSIGNMENT_PARTIAL_ASSIGNMENT,
 				sp_fmt("%zu of %d quantities are assigned a half",
-				       sp_map_len(chosen),
+				       Map::get_len(chosen),
 				       STANDARD_SUBFIELD_ASSIGNMENT_PACKED_MEMBERS)));
 			continue;
 		}
@@ -1297,11 +1300,11 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 			}
 		}
 
-		chosen_ids = sp_strv_sorted(sp_map_keys(chosen));
+		chosen_ids = (Map::keys(chosen))->sorted();
 		members = spv_list();
 
 		for (k = 0; k < chosen_ids->len; k++) {
-			struct choice *choice = static_cast<struct choice*>(sp_map_get(chosen, chosen_ids->items[k]));
+			struct choice *choice = static_cast<struct choice*>(chosen->get(chosen_ids->items[k]));
 
 			spv_append(members, spv_list_of(2, spv_str(chosen_ids->items[k]),
 				spv_str(packing_slot_str(choice->assignment->slot))));
@@ -1311,9 +1314,9 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 
 		for (k = 0; k < chosen_ids->len; k++) {
 			const char *cell_id = chosen_ids->items[k];
-			struct choice *choice = static_cast<struct choice*>(sp_map_get(chosen, cell_id));
-			const struct standard_subfield_assignment *assignment = choice->assignment;
-			struct standard_packed_slot *slot = standard_packed_slot_new();
+			struct choice *choice = static_cast<struct choice*>(chosen->get(cell_id));
+			const StandardSubfieldAssignment *assignment = choice->assignment;
+			StandardPackedSlot *slot = StandardPackedSlot::create();
 			sp_val *cell = NULL;
 			size_t x;
 
@@ -1337,7 +1340,7 @@ struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val 
 			slot->cross_reference = cross_reference;
 			slot->reference_source_id = reference;
 			slot->alias_of = choice->alias;
-			sp_map_set(projected, cell_id, slot);
+			projected->set(cell_id, slot);
 		}
 	}
 

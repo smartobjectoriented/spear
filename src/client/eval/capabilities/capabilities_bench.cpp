@@ -57,12 +57,12 @@ static int compare_seconds(const void *a, const void *b, void *ctx)
  * @return The middle value, or the mean of the two middle ones.
  */
 
-static double median(const struct sp_vec *values)
+static double median(const Vec *values)
 {
-	struct sp_vec *sorted = sp_vec_copy(values);
+	Vec *sorted = values->copy();
 	size_t n = sorted->len;
 
-	sp_vec_sort(sorted, compare_seconds, NULL);
+	sorted->sort(compare_seconds, NULL);
 
 	if (n % 2)
 		return *SP_VEC_AT(double, sorted, n / 2);
@@ -77,7 +77,7 @@ static double median(const struct sp_vec *values)
  * @return The maximum.
  */
 
-static double maximum(const struct sp_vec *values)
+static double maximum(const Vec *values)
 {
 	double best = *SP_VEC_AT(double, values, 0);
 	size_t i;
@@ -97,12 +97,12 @@ static double maximum(const struct sp_vec *values)
  * @param seconds  The duration.
  */
 
-static void record(struct sp_vec *values, double seconds)
+static void record(Vec *values, double seconds)
 {
 	double *slot = SP_NEW(double);
 
 	*slot = seconds;
-	sp_vec_push(values, slot);
+	values->push(slot);
 }
 
 /**
@@ -117,14 +117,14 @@ static void record(struct sp_vec *values, double seconds)
 
 static sp_val *post_json(const char *url, const sp_val *body, double timeout)
 {
-	struct sp_http_resp *response;
+	HttpResp *response;
 
 	response = sp_http_post_json(url, body, NULL, timeout);
 
 	if (!response || sp_http_raise_for_status(response) < 0)
 		return NULL;
 
-	return sp_http_resp_json(response);
+	return response->json();
 }
 
 /**
@@ -166,20 +166,20 @@ const char *capabilities_bench_here(void)
  *         catalog tool declared read-only.
  */
 
-const struct provider_config *capabilities_bench_provider(void)
+const ProviderConfig *capabilities_bench_provider(void)
 {
-	static struct provider_config *provider;
+	static ProviderConfig *provider;
 	const sp_val *tool;
 
 	if (provider)
 		return provider;
 
-	provider = provider_config_new("ops", "stdio");
-	provider->command = sp_strv_of("none", NULL);
-	provider->read = sp_set_new();
+	provider = ProviderConfig::create("ops", "stdio");
+	provider->command = Strv::of("none", NULL);
+	provider->read = Set::create();
 
 	SPV_LIST_FOREACH(catalog_tools(), tool)
-		sp_set_add(provider->read, spv_get_str(tool, "name"));
+		Set::add(provider->read, spv_get_str(tool, "name"));
 
 	return provider;
 }
@@ -188,20 +188,20 @@ const struct provider_config *capabilities_bench_provider(void)
  * @brief Builds the capabilities of the first tools of the catalog.
  *
  * @param size  Number of tools taken from the head of the catalog.
- * @return The capabilities (struct capabilities_capability *), provenance
+ * @return The capabilities (CapabilitiesCapability *), provenance
  *         "catalog"; NULL with a pending error on failure.
  * @exception CapabilityError when a declaration's schema is not an object schema.
  */
 
-struct sp_vec *capabilities_bench_family(int64_t size)
+Vec *capabilities_bench_family(int64_t size)
 {
 	const sp_val *tools = catalog_tools();
-	struct sp_vec *items = sp_vec_new();
+	Vec *items = Vec::create();
 	int64_t i;
 
 	for (i = 0; i < size && i < (int64_t)spv_len(tools); i++) {
 		sp_val *tool = spv_at(tools, i);
-		struct capabilities_capability *item;
+		CapabilitiesCapability *item;
 
 		item = capabilities_capability(capabilities_bench_provider(),
 					       spv_get_str(tool, "name"),
@@ -211,7 +211,7 @@ struct sp_vec *capabilities_bench_family(int64_t size)
 		if (!item)
 			return NULL;
 
-		sp_vec_push(items, item);
+		items->push(item);
 	}
 
 	return items;
@@ -300,7 +300,7 @@ int capabilities_bench_tokens_bench(const char *url)
 
 	for (i = 0; i < CAPABILITIES_BENCH_SIZES_LEN; i++) {
 		int64_t size = capabilities_bench_sizes[i];
-		struct sp_vec *items = capabilities_bench_family(size);
+		Vec *items = capabilities_bench_family(size);
 		int64_t full, index, one;
 
 		if (!items)
@@ -316,7 +316,7 @@ int capabilities_bench_tokens_bench(const char *url)
 		if (index < 0)
 			return -1;
 
-		one = count(ctx, capabilities_described(static_cast<const struct capabilities_capability*>(sp_vec_at(items, 0))));
+		one = count(ctx, capabilities_described(static_cast<const CapabilitiesCapability*>(Vec::at(items, 0))));
 
 		if (one < 0)
 			return -1;
@@ -391,14 +391,14 @@ char *capabilities_bench_ask(const char *url, const char *name, const char *syst
 int capabilities_bench_discovery_bench(const char *url, const char *name)
 {
 	static const int64_t sizes[] = { 10, 25, 50 };
-	const struct sp_vec *cases = catalog_cases();
+	const Vec *cases = catalog_cases();
 	size_t s, i;
 
 	printf("discovery (which capability would be described first):\n");
 
 	for (s = 0; s < SP_ARRAY_LEN(sizes); s++) {
-		struct sp_vec *items = capabilities_bench_family(sizes[s]);
-		struct sp_strv *mistakes = sp_strv_new();
+		Vec *items = capabilities_bench_family(sizes[s]);
+		Strv *mistakes = Strv::create();
 		char *system;
 		int64_t right = 0;
 
@@ -409,8 +409,8 @@ int capabilities_bench_discovery_bench(const char *url, const char *name)
 				capabilities_render(items, CAPABILITIES_INDEXED), NULL);
 
 		for (i = 0; i < cases->len; i++) {
-			const struct catalog_case *item = static_cast<const struct catalog_case*>(sp_vec_at(cases, (int64_t)i));
-			struct sp_strv *found;
+			const struct catalog_case *item = static_cast<const struct catalog_case*>(Vec::at(cases, (int64_t)i));
+			Strv *found;
 			const char *chosen;
 			char *answer;
 
@@ -429,8 +429,8 @@ int capabilities_bench_discovery_bench(const char *url, const char *name)
 			 * name that exactly one capability carries.
 			 */
 
-			found = sp_re_findall_p("[\\w.-]+(?:/[\\w.-]+)?", 0, answer);
-			chosen = found && found->len ? sp_strv_at(found, 0) : "";
+			found = Re::findall_p("[\\w.-]+(?:/[\\w.-]+)?", 0, answer);
+			chosen = found && found->len ? Strv::at(found, 0) : "";
 
 			if (!sp_contains(chosen, "/"))
 				chosen = sp_cat("ops/", chosen, NULL);
@@ -438,7 +438,7 @@ int capabilities_bench_discovery_bench(const char *url, const char *name)
 			if (sp_streq(chosen, sp_cat("ops/", item->target, NULL)))
 				right++;
 			else
-				sp_strv_push(mistakes,
+				mistakes->push(
 					     sp_fmt("%s: chose %s, expected ops/%s",
 						    sp_repr(sp_cpslice(item->question, 0, 60)),
 						    chosen, item->target));
@@ -448,7 +448,7 @@ int capabilities_bench_discovery_bench(const char *url, const char *name)
 		       (long long)right, cases->len);
 
 		for (i = 0; i < mistakes->len; i++)
-			printf("      %s\n", sp_strv_at(mistakes, (int64_t)i));
+			printf("      %s\n", Strv::at(mistakes, (int64_t)i));
 	}
 
 	return 0;
@@ -463,10 +463,10 @@ int capabilities_bench_discovery_bench(const char *url, const char *name)
  * @return The provider.
  */
 
-static struct capability_provider *provider_for(void *ctx, const struct provider_config *config,
+static struct capability_provider *provider_for(void *ctx, const ProviderConfig *config,
 						const char *cwd)
 {
-	return mcp_provider_provider_for(config, cwd);
+	return McpProvider::provider_for(config, cwd);
 }
 
 /**
@@ -483,68 +483,68 @@ int capabilities_bench_latency_bench(void)
 	static const char *const keys[] = { "connect+list", "cached list", "describe",
 					    "invoke" };
 	char *server = sp_app_program("spear-mcp-fixture-server");
-	struct sp_map *rows = sp_map_new();
+	Map *rows = Map::create();
 	size_t i;
 	int run;
 
 	for (i = 0; i < SP_ARRAY_LEN(keys); i++)
-		sp_map_set(rows, keys[i], sp_vec_new());
+		rows->set(keys[i], Vec::create());
 
 	for (run = 0; run < 5; run++) {
-		struct provider_config *config = provider_config_new("fixture", "stdio");
-		struct sp_vec *configs = sp_vec_new();
+		ProviderConfig *config = ProviderConfig::create("fixture", "stdio");
+		Vec *configs = Vec::create();
 		struct capability_provider *provider;
-		struct registry *registry;
-		struct gateway *door;
+		Registry *registry;
+		Gateway *door;
 		const char *text;
 		double clock;
 
-		config->command = sp_strv_of(server, "--extra", "47", NULL);
-		config->scope = sp_strv_of("generic", NULL);
-		config->read = sp_set_of("lookup_component", NULL);
-		sp_vec_push(configs, config);
-		registry = registry_new(configs, provider_for, NULL, NULL);
-		door = gateway_new(registry, sp_strv_of("fixture", NULL));
+		config->command = Strv::of(server, "--extra", "47", NULL);
+		config->scope = Strv::of("generic", NULL);
+		config->read = Set::of("lookup_component", NULL);
+		configs->push(config);
+		registry = Registry::create(configs, provider_for, NULL, NULL);
+		door = Gateway::create(registry, Strv::of("fixture", NULL));
 
 		clock = perf_counter();
 
-		if (!gateway_prepare(door))
+		if (!door->prepare())
 			return -1;
 
-		record(static_cast<struct sp_vec*>(sp_map_get(rows, "connect+list")), perf_counter() - clock);
+		record(static_cast<Vec*>(rows->get("connect+list")), perf_counter() - clock);
 
 		clock = perf_counter();
-		provider = registry_provider(registry, "fixture");
+		provider = registry->provider("fixture");
 
 		if (!provider || (!provider->list(provider->self) && sp_err()))
 			return -1;
 
-		record(static_cast<struct sp_vec*>(sp_map_get(rows, "cached list")), perf_counter() - clock);
+		record(static_cast<Vec*>(rows->get("cached list")), perf_counter() - clock);
 
 		clock = perf_counter();
 
-		if (gateway_run(door, "spear-capability describe fixture/lookup_component",
+		if (door->run("spear-capability describe fixture/lookup_component",
 				&text) < 0)
 			return -1;
 
-		record(static_cast<struct sp_vec*>(sp_map_get(rows, "describe")), perf_counter() - clock);
+		record(static_cast<Vec*>(rows->get("describe")), perf_counter() - clock);
 
 		clock = perf_counter();
 
-		if (gateway_run(door,
+		if (door->run(
 				"spear-capability invoke fixture/lookup_component "
 				"'{\"name\": \"uart\"}'",
 				&text) < 0)
 			return -1;
 
-		record(static_cast<struct sp_vec*>(sp_map_get(rows, "invoke")), perf_counter() - clock);
-		registry_close(registry);
+		record(static_cast<Vec*>(rows->get("invoke")), perf_counter() - clock);
+		registry->close();
 	}
 
 	printf("latency (synthetic MCP server, 50 tools, 5 runs; ms median / max):\n");
 
 	for (i = 0; i < SP_ARRAY_LEN(keys); i++) {
-		const struct sp_vec *values = static_cast<const struct sp_vec*>(sp_map_get(rows, keys[i]));
+		const Vec *values = static_cast<const Vec*>(rows->get(keys[i]));
 
 		printf("  %-13s %8.2f / %8.2f\n", keys[i], 1000 * median(values),
 		       1000 * maximum(values));
@@ -566,29 +566,29 @@ int capabilities_bench_latency_bench(void)
 
 int capabilities_bench_main(int argc, char **argv)
 {
-	struct sp_args *parser = sp_args_new(SP_TEMP(struct sp_args_parser_opt, {
+	Args *parser = Args::create(SP_TEMP(struct sp_args_parser_opt, {
 		.description = "Benchmarks for external capability exposure." }));
 	const char *what;
 	sp_val *args;
 	int status;
 
-	sp_args_add(parser, "what", SP_TEMP(struct sp_args_opt, {
-		.choices = sp_args_choices("tokens", "discovery", "latency", NULL) }));
-	sp_args_add(parser, "--tokenize", NULL);
-	sp_args_add(parser, "--model", NULL);
-	sp_args_add(parser, "--model-name", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("qwen4") }));
-	args = sp_args_parse_argv(parser, argc, argv);
+	parser->add("what", SP_TEMP(struct sp_args_opt, {
+		.choices = Args::choices("tokens", "discovery", "latency", NULL) }));
+	parser->add("--tokenize", NULL);
+	parser->add("--model", NULL);
+	parser->add("--model-name", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("qwen4") }));
+	args = parser->parse_argv(argc, argv);
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	what = sp_args_get_str(args, "what");
+	what = Args::get_str(args, "what");
 
 	if (sp_streq(what, "tokens"))
-		status = capabilities_bench_tokens_bench(sp_args_get_str(args, "tokenize"));
+		status = capabilities_bench_tokens_bench(Args::get_str(args, "tokenize"));
 	else if (sp_streq(what, "discovery"))
-		status = capabilities_bench_discovery_bench(sp_args_get_str(args, "model"),
-							    sp_args_get_str(args, "model_name"));
+		status = capabilities_bench_discovery_bench(Args::get_str(args, "model"),
+							    Args::get_str(args, "model_name"));
 	else
 		status = capabilities_bench_latency_bench();
 

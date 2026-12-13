@@ -61,11 +61,11 @@ static char *utc_now(void)
  * @return The non-empty caption and column headers, in that order.
  */
 
-struct sp_strv *standard_vector_index_structural_context(
-	const struct standard_document_unit *unit)
+Strv *standard_vector_index_structural_context(
+	const StandardDocumentUnit *unit)
 {
-	struct sp_strv *parts = sp_strv_new();
-	const struct standard_table_structure *structure;
+	Strv *parts = Strv::create();
+	const StandardTableStructure *structure;
 	size_t i;
 
 	if (!unit || !unit->table_structure)
@@ -74,11 +74,11 @@ struct sp_strv *standard_vector_index_structural_context(
 	structure = unit->table_structure;
 
 	if (!sp_empty(structure->caption))
-		sp_strv_push(parts, structure->caption);
+		parts->push(structure->caption);
 
 	for (i = 0; structure->columns && i < structure->columns->len; i++) {
 		if (!sp_empty(structure->columns->items[i]))
-			sp_strv_push(parts, structure->columns->items[i]);
+			parts->push(structure->columns->items[i]);
 	}
 
 	return parts;
@@ -95,20 +95,20 @@ struct sp_strv *standard_vector_index_structural_context(
  * @return The text.
  */
 
-char *standard_vector_index_retrieval_text(const struct standard_document_unit *unit)
+char *standard_vector_index_retrieval_text(const StandardDocumentUnit *unit)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	const char *candidates[4];
 	size_t i;
 
 	candidates[0] = !sp_empty(unit->section) ? sp_cat("Section ", unit->section, NULL) : "";
-	candidates[1] = sp_join(" > ", unit->heading_path ? unit->heading_path : sp_strv_new());
+	candidates[1] = sp_join(" > ", unit->heading_path ? unit->heading_path : Strv::create());
 	candidates[2] = sp_join(" ", standard_vector_index_structural_context(unit));
 	candidates[3] = unit->text ? unit->text : "";
 
 	for (i = 0; i < SP_ARRAY_LEN(candidates); i++) {
 		if (!sp_empty(candidates[i]))
-			sp_strv_push(parts, candidates[i]);
+			parts->push(candidates[i]);
 	}
 
 	return sp_join("\n", parts);
@@ -121,9 +121,9 @@ char *standard_vector_index_retrieval_text(const struct standard_document_unit *
  * @return The entry, or NULL.
  */
 
-static const struct embedding_model *registry_entry(const char *model_id)
+static const EmbeddingModel *registry_entry(const char *model_id)
 {
-	const struct embedding_model *models;
+	const EmbeddingModel *models;
 	size_t count, i;
 
 	models = embedding_models(&count);
@@ -150,11 +150,11 @@ static const struct embedding_model *registry_entry(const char *model_id)
  * @exception RuntimeError when the model is not present locally.
  */
 
-struct sentence_transformer_standard_embedder *sentence_transformer_standard_embedder_new(
-	const char *model_id, const char *model_revision)
+SentenceTransformerStandardEmbedder *SentenceTransformerStandardEmbedder::create(const char *model_id,
+											   const char *model_revision)
 {
-	struct sentence_transformer_standard_embedder *self;
-	const struct embedding_model *entry;
+	SentenceTransformerStandardEmbedder *self;
+	const EmbeddingModel *entry;
 	char *model_path;
 
 	/*
@@ -163,14 +163,14 @@ struct sentence_transformer_standard_embedder *sentence_transformer_standard_emb
 	 */
 
 	if (sp_streq(model_id, EMBEDDING_DEFAULT))
-		return static_cast<struct sentence_transformer_standard_embedder*>(sp_raise(&ValueError,
+		return static_cast<SentenceTransformerStandardEmbedder*>(sp_raise(&ValueError,
 				"standards require an explicit local SentenceTransformer model"));
 
 	model_path = sp_path_expanduser(model_id);
 	entry = registry_entry(model_id);
 
 	if (!entry && !sp_fs_exists(model_path))
-		return static_cast<struct sentence_transformer_standard_embedder*>(sp_raise(&ValueError, "unsupported standard embedding model ID"));
+		return static_cast<SentenceTransformerStandardEmbedder*>(sp_raise(&ValueError, "unsupported standard embedding model ID"));
 
 	/*
 	 * Refused up front rather than discovered as a download attempt during
@@ -178,10 +178,10 @@ struct sentence_transformer_standard_embedder *sentence_transformer_standard_emb
 	 */
 
 	if (!sp_fs_exists(model_path) && !embedding_is_cached(model_id, NULL))
-		return static_cast<struct sentence_transformer_standard_embedder*>(sp_raise(&RuntimeError,
+		return static_cast<SentenceTransformerStandardEmbedder*>(sp_raise(&RuntimeError,
 				"standard embedding model is not present in the local cache"));
 
-	self = SP_NEW(struct sentence_transformer_standard_embedder);
+	self = SP_NEW(SentenceTransformerStandardEmbedder);
 	self->model_id = model_id;
 	self->model_revision = model_revision;
 	self->document_prefix = entry ? entry->document_prefix : "";
@@ -203,7 +203,7 @@ struct sentence_transformer_standard_embedder *sentence_transformer_standard_emb
  * @return The semantics of a document encoding, a dict.
  */
 
-static sp_val *load(struct sentence_transformer_standard_embedder *self)
+static sp_val *load(SentenceTransformerStandardEmbedder *self)
 {
 	if (!self->model) {
 		sp_env_setdefault("HF_HUB_OFFLINE", "1");
@@ -229,7 +229,7 @@ static sp_val *load(struct sentence_transformer_standard_embedder *self)
  * @return The rows.
  */
 
-static struct standard_vector_index_rows *rows_of(const struct vector_store_vectors *vectors)
+static struct standard_vector_index_rows *rows_of(const VectorStoreVectors *vectors)
 {
 	struct standard_vector_index_rows *rows = SP_NEW(struct standard_vector_index_rows);
 	size_t i, total = vectors->count * vectors->dim;
@@ -247,18 +247,16 @@ static struct standard_vector_index_rows *rows_of(const struct vector_store_vect
 /**
  * @brief Embeds documents on this machine, unit-normalized.
  *
- * @param self   The embedder.
  * @param texts  Texts to embed; the model's document prefix is added to each.
  * @return The vectors; NULL with a pending error on failure.
  * @exception RuntimeError when the backend fails.
  */
 
-struct standard_vector_index_rows *sentence_transformer_standard_embedder_embed_documents(
-	struct sentence_transformer_standard_embedder *self, const struct sp_strv *texts)
+struct standard_vector_index_rows *SentenceTransformerStandardEmbedder::embed_documents(const Strv *texts)
 {
-	struct vector_store_vectors *vectors;
+	VectorStoreVectors *vectors;
 
-	vectors = embedding_endpoint_embed(texts, load(self), false);
+	vectors = embedding_endpoint_embed(texts, load(this), false);
 	if (!vectors)
 		return NULL;
 
@@ -268,24 +266,21 @@ struct standard_vector_index_rows *sentence_transformer_standard_embedder_embed_
 /**
  * @brief Embeds one query on this machine, unit-normalized.
  *
- * @param self       The embedder.
  * @param text       The query; the model's query prefix is added to it.
  * @param dimension  Receives the number of components.
  * @return The vector; NULL with a pending error on failure.
  * @exception RuntimeError when the backend fails.
  */
 
-double *sentence_transformer_standard_embedder_embed_query(
-	struct sentence_transformer_standard_embedder *self, const char *text,
-	size_t *dimension)
+double *SentenceTransformerStandardEmbedder::embed_query(const char *text, size_t *dimension)
 {
 	struct standard_vector_index_rows *rows;
-	struct vector_store_vectors *vectors;
-	sp_val *semantics = spv_copy(load(self));
+	VectorStoreVectors *vectors;
+	sp_val *semantics = spv_copy(load(this));
 
-	spv_set_str(semantics, "prefix", self->query_prefix);
+	spv_set_str(semantics, "prefix", this->query_prefix);
 
-	vectors = embedding_endpoint_embed(sp_strv_of(text, NULL), semantics, false);
+	vectors = embedding_endpoint_embed(Strv::of(text, NULL), semantics, false);
 	if (!vectors)
 		return NULL;
 
@@ -301,21 +296,21 @@ double *sentence_transformer_standard_embedder_embed_query(
 /**
  * @brief Adapter: embeds documents through a local embedder.
  *
- * @param self   struct sentence_transformer_standard_embedder *.
+ * @param self   SentenceTransformerStandardEmbedder *.
  * @param texts  Texts to embed.
  * @return The vectors; NULL with a pending error on failure.
  */
 
 static struct standard_vector_index_rows *local_embed_documents(void *self,
-								 const struct sp_strv *texts)
+								 const Strv *texts)
 {
-	return sentence_transformer_standard_embedder_embed_documents(static_cast<struct sentence_transformer_standard_embedder*>(self), texts);
+	return (static_cast<SentenceTransformerStandardEmbedder*>(self))->embed_documents(texts);
 }
 
 /**
  * @brief Adapter: embeds a query through a local embedder.
  *
- * @param self       struct sentence_transformer_standard_embedder *.
+ * @param self       SentenceTransformerStandardEmbedder *.
  * @param text       The query.
  * @param dimension  Receives the number of components.
  * @return The vector; NULL with a pending error on failure.
@@ -323,7 +318,7 @@ static struct standard_vector_index_rows *local_embed_documents(void *self,
 
 static double *local_embed_query(void *self, const char *text, size_t *dimension)
 {
-	return sentence_transformer_standard_embedder_embed_query(static_cast<struct sentence_transformer_standard_embedder*>(self), text, dimension);
+	return (static_cast<SentenceTransformerStandardEmbedder*>(self))->embed_query(text, dimension);
 }
 
 /**
@@ -333,8 +328,7 @@ static double *local_embed_query(void *self, const char *text, size_t *dimension
  * @return An embedder interface computing locally, with no target.
  */
 
-struct local_standard_embedder *sentence_transformer_standard_embedder_as_embedder(
-	struct sentence_transformer_standard_embedder *self)
+struct local_standard_embedder *SentenceTransformerStandardEmbedder::as_embedder(SentenceTransformerStandardEmbedder *self)
 {
 	struct local_standard_embedder *embedder = SP_NEW(struct local_standard_embedder);
 
@@ -363,18 +357,18 @@ struct local_standard_embedder *sentence_transformer_standard_embedder_as_embedd
  *            cannot be reached, or it resolves the model to another revision.
  */
 
-struct offloaded_standard_embedder *offloaded_standard_embedder_new(const char *model_id,
-								    const char *model_revision,
-								    const char *target)
+OffloadedStandardEmbedder *OffloadedStandardEmbedder::create(const char *model_id,
+								      const char *model_revision,
+								      const char *target)
 {
-	struct offloaded_standard_embedder *self = SP_NEW(struct offloaded_standard_embedder);
+	OffloadedStandardEmbedder *self = SP_NEW(OffloadedStandardEmbedder);
 	char *remote;
 
 	self->model_id = model_id;
 	self->model_revision = model_revision;
 	self->target = target;
 
-	self->local = sentence_transformer_standard_embedder_new(model_id, model_revision);
+	self->local = SentenceTransformerStandardEmbedder::create(model_id, model_revision);
 	if (!self->local)
 		return NULL;
 
@@ -382,7 +376,7 @@ struct offloaded_standard_embedder *offloaded_standard_embedder_new(const char *
 	SP_PROPAGATE(NULL);
 
 	if (!sp_streq(remote, model_revision))
-		return static_cast<struct offloaded_standard_embedder*>(sp_raise(&RuntimeError,
+		return static_cast<OffloadedStandardEmbedder*>(sp_raise(&RuntimeError,
 				"%s resolves %s to %s, not the pinned %s: the vectors would not "
 				"match the fingerprint they are stamped with", target, model_id,
 				!sp_empty(remote) ? remote : "nothing", model_revision));
@@ -397,13 +391,12 @@ struct offloaded_standard_embedder *offloaded_standard_embedder_new(const char *
  * it also travels wherever the index does, so it must not be the ssh target
  * itself, which is an account and an address.
  *
- * @param self  The embedder.
  * @return standard_vector_index_offload_label() of the target.
  */
 
-char *offloaded_standard_embedder_compute_label(const struct offloaded_standard_embedder *self)
+char *OffloadedStandardEmbedder::compute_label() const
 {
-	return standard_vector_index_offload_label(self->target);
+	return standard_vector_index_offload_label(this->target);
 }
 
 /**
@@ -411,14 +404,12 @@ char *offloaded_standard_embedder_compute_label(const struct offloaded_standard_
  *
  * Read once, to carry an existing cache over without embedding it again.
  *
- * @param self  The embedder.
  * @return "offload:" followed by the target.
  */
 
-char *offloaded_standard_embedder_legacy_compute_label(
-	const struct offloaded_standard_embedder *self)
+char *OffloadedStandardEmbedder::legacy_compute_label() const
 {
-	return sp_cat("offload:", self->target, NULL);
+	return sp_cat("offload:", this->target, NULL);
 }
 
 /**
@@ -427,18 +418,16 @@ char *offloaded_standard_embedder_legacy_compute_label(
  * There is no fallback to this machine: for a corpus of this size it would
  * saturate the CPU for what the host does in seconds.
  *
- * @param self   The embedder.
  * @param texts  Texts to embed.
  * @return The vectors; NULL with a pending error on failure.
  * @exception RuntimeError when embedding on the host fails.
  */
 
-struct standard_vector_index_rows *offloaded_standard_embedder_embed_documents(
-	struct offloaded_standard_embedder *self, const struct sp_strv *texts)
+struct standard_vector_index_rows *OffloadedStandardEmbedder::embed_documents(const Strv *texts)
 {
-	struct vector_store_vectors *vectors;
+	VectorStoreVectors *vectors;
 
-	vectors = embedding_embed_remote(texts, self->model_id, self->target, 16, true);
+	vectors = embedding_embed_remote(texts, this->model_id, this->target, 16, true);
 	if (!vectors) {
 		if (sp_err())
 			return NULL;
@@ -446,7 +435,7 @@ struct standard_vector_index_rows *offloaded_standard_embedder_embed_documents(
 		return static_cast<struct standard_vector_index_rows*>(sp_raise(&RuntimeError,
 				"embedding on %s failed; refusing to fall back to local CPU for "
 				"a corpus this size — fix the host or unset "
-				"SPEAR_STANDARD_EMBED_REMOTE", self->target));
+				"SPEAR_STANDARD_EMBED_REMOTE", this->target));
 	}
 
 	return rows_of(vectors);
@@ -455,37 +444,35 @@ struct standard_vector_index_rows *offloaded_standard_embedder_embed_documents(
 /**
  * @brief Embeds one query on this machine.
  *
- * @param self       The embedder.
  * @param text       The query.
  * @param dimension  Receives the number of components.
  * @return The vector; NULL with a pending error on failure.
  * @exception RuntimeError when the backend fails.
  */
 
-double *offloaded_standard_embedder_embed_query(struct offloaded_standard_embedder *self,
-						const char *text, size_t *dimension)
+double *OffloadedStandardEmbedder::embed_query(const char *text, size_t *dimension)
 {
-	return sentence_transformer_standard_embedder_embed_query(self->local, text, dimension);
+	return this->local->embed_query(text, dimension);
 }
 
 /**
  * @brief Adapter: embeds documents on the GPU host.
  *
- * @param self   struct offloaded_standard_embedder *.
+ * @param self   OffloadedStandardEmbedder *.
  * @param texts  Texts to embed.
  * @return The vectors; NULL with a pending error on failure.
  */
 
 static struct standard_vector_index_rows *offload_embed_documents(void *self,
-								   const struct sp_strv *texts)
+								   const Strv *texts)
 {
-	return offloaded_standard_embedder_embed_documents(static_cast<struct offloaded_standard_embedder*>(self), texts);
+	return (static_cast<OffloadedStandardEmbedder*>(self))->embed_documents(texts);
 }
 
 /**
  * @brief Adapter: embeds a query on this machine for an offloading embedder.
  *
- * @param self       struct offloaded_standard_embedder *.
+ * @param self       OffloadedStandardEmbedder *.
  * @param text       The query.
  * @param dimension  Receives the number of components.
  * @return The vector; NULL with a pending error on failure.
@@ -493,7 +480,7 @@ static struct standard_vector_index_rows *offload_embed_documents(void *self,
 
 static double *offload_embed_query(void *self, const char *text, size_t *dimension)
 {
-	return offloaded_standard_embedder_embed_query(static_cast<struct offloaded_standard_embedder*>(self), text, dimension);
+	return (static_cast<OffloadedStandardEmbedder*>(self))->embed_query(text, dimension);
 }
 
 /**
@@ -503,15 +490,14 @@ static double *offload_embed_query(void *self, const char *text, size_t *dimensi
  * @return An embedder interface carrying the target and both compute labels.
  */
 
-struct local_standard_embedder *offloaded_standard_embedder_as_embedder(
-	struct offloaded_standard_embedder *self)
+struct local_standard_embedder *OffloadedStandardEmbedder::as_embedder(OffloadedStandardEmbedder *self)
 {
 	struct local_standard_embedder *embedder = SP_NEW(struct local_standard_embedder);
 
 	embedder->model_id = self->model_id;
 	embedder->model_revision = self->model_revision;
-	embedder->compute_label = offloaded_standard_embedder_compute_label(self);
-	embedder->legacy_compute_label = offloaded_standard_embedder_legacy_compute_label(self);
+	embedder->compute_label = self->compute_label();
+	embedder->legacy_compute_label = self->legacy_compute_label();
 	embedder->target = self->target;
 	embedder->embed_documents = offload_embed_documents;
 	embedder->embed_query = offload_embed_query;
@@ -547,14 +533,14 @@ char *standard_vector_index_remote_model_revision(const char *model_id, const ch
 {
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *done;
-	struct sp_strv *command, *lines;
+	Strv *command, *lines;
 	char *slug, *out;
 
 	slug = sp_cat("models--", sp_replace(model_id, "/", "--"), NULL);
-	command = sp_strv_of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", NULL);
-	sp_strv_extend(command, embedding_remote_ssh_opts());
-	sp_strv_push(command, target);
-	sp_strv_push(command, sp_fmt("cat ~/.cache/huggingface/hub/%s/refs/main", slug));
+	command = Strv::of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", NULL);
+	command->extend(embedding_remote_ssh_opts());
+	command->push(target);
+	command->push(sp_fmt("cat ~/.cache/huggingface/hub/%s/refs/main", slug));
 
 	opts.capture_output = true;
 	opts.text = true;
@@ -602,14 +588,14 @@ char *standard_vector_index_remote_model_revision(const char *model_id, const ch
  * @exception StandardStoreError when the revision's path is invalid.
  */
 
-sp_val *standard_vector_index_offload_disclosures(struct standard_store *store,
+sp_val *standard_vector_index_offload_disclosures(StandardStore *store,
 						  const char *standard_id,
 						  const char *revision)
 {
 	char *directory, *path, *text, *p;
 	sp_val *raw = NULL, *entries;
 
-	directory = standard_store_revision_dir(store, standard_id, revision, false);
+	directory = StandardStoreRevision::dir(store, standard_id, revision, false);
 	if (!directory)
 		return NULL;
 
@@ -674,7 +660,7 @@ sp_val *standard_vector_index_offload_disclosures(struct standard_store *store,
  * @exception OSError when the record cannot be written.
  */
 
-int standard_vector_index_record_offload_disclosure(struct standard_store *store,
+int standard_vector_index_record_offload_disclosure(StandardStore *store,
 						    const char *standard_id,
 						    const char *revision, const char *target,
 						    int64_t unit_count, const char *model_id,
@@ -693,7 +679,7 @@ int standard_vector_index_record_offload_disclosure(struct standard_store *store
 					"at", spv_str(!sp_empty(at) ? at : utc_now()),
 					NULL));
 
-	directory = standard_store_revision_dir(store, standard_id, revision, false);
+	directory = StandardStoreRevision::dir(store, standard_id, revision, false);
 	if (!directory)
 		return -1;
 
@@ -750,15 +736,15 @@ struct local_standard_embedder *standard_vector_index_configured_embedder(
 
 	if (!sp_empty(target) &&
 	    (!sp_streq(source_origin, STANDARD_VECTOR_INDEX_LICENSED_ORIGIN) || allow_offload)) {
-		struct offloaded_standard_embedder *offloaded =
-			offloaded_standard_embedder_new(model_id, revision, target);
+		OffloadedStandardEmbedder *offloaded =
+			OffloadedStandardEmbedder::create(model_id, revision, target);
 
-		return offloaded ? offloaded_standard_embedder_as_embedder(offloaded) : NULL;
+		return offloaded ? OffloadedStandardEmbedder::as_embedder(offloaded) : NULL;
 	} else {
-		struct sentence_transformer_standard_embedder *local =
-			sentence_transformer_standard_embedder_new(model_id, revision);
+		SentenceTransformerStandardEmbedder *local =
+			SentenceTransformerStandardEmbedder::create(model_id, revision);
 
-		return local ? sentence_transformer_standard_embedder_as_embedder(local) : NULL;
+		return local ? SentenceTransformerStandardEmbedder::as_embedder(local) : NULL;
 	}
 }
 
@@ -899,8 +885,8 @@ static double *already_normalized(const sp_val *vector, size_t dimension, size_t
 /** A configuration's embedding cache, as loaded. */
 
 struct embedding_cache {
-	struct sp_map *rows;		/**< text hash -> row index + 1, as a pointer-sized int */
-	struct vector_matrix *matrix;	/**< NULL for an empty cache */
+	Map *rows;		/**< text hash -> row index + 1, as a pointer-sized int */
+	VectorMatrix *matrix;	/**< NULL for an empty cache */
 };
 
 /**
@@ -928,7 +914,7 @@ static void cache_paths(const char *cache_dir, const char *config_fingerprint,
 
 static char *file_sha256(const char *path)
 {
-	struct sp_hash *digest = sp_hash_new(SP_HASH_SHA256);
+	Hash *digest = Hash::create(SP_HASH_SHA256);
 	size_t size = (size_t)1 << 24;
 	char *block = static_cast<char*>(sp_alloc_atomic(size));
 	struct sp_err_state *pending;
@@ -940,7 +926,7 @@ static char *file_sha256(const char *path)
 		return NULL;
 
 	while ((got = sp_fd_read(fd, block, size)) > 0)
-		sp_hash_update(digest, block, (size_t)got);
+		Hash::update(digest, block, (size_t)got);
 
 	pending = sp_err_fetch();
 	sp_fd_close(fd);
@@ -949,7 +935,7 @@ static char *file_sha256(const char *path)
 	if (got < 0)
 		return NULL;
 
-	return sp_hash_hexdigest(digest);
+	return digest->hexdigest();
 }
 
 /**
@@ -967,19 +953,19 @@ static char *file_sha256(const char *path)
 static struct embedding_cache *load_cache(const char *cache_dir, const char *config_fingerprint)
 {
 	struct embedding_cache *cache = SP_NEW(struct embedding_cache);
-	struct vector_matrix *matrix;
+	VectorMatrix *matrix;
 	char *matrix_path, *meta_path, *digest;
 	sp_val *meta, *hashes, *item;
 	size_t row = 0;
 
-	cache->rows = sp_map_new();
+	cache->rows = Map::create();
 	cache_paths(cache_dir, config_fingerprint, &matrix_path, &meta_path);
 
 	if (!sp_fs_is_file(matrix_path) || !sp_fs_is_file(meta_path) ||
 	    sp_fs_is_link(matrix_path) || sp_fs_is_link(meta_path))
 		return cache;
 
-	meta = standard_store_read_json(meta_path);
+	meta = StandardStore::read_json(meta_path);
 	if (!meta)
 		goto empty;
 
@@ -1000,7 +986,7 @@ static struct embedding_cache *load_cache(const char *cache_dir, const char *con
 	    !sp_streq(spv_as_str(spv_get(meta, "sha256")), digest))
 		goto empty;
 
-	matrix = vector_matrix_load(matrix_path);
+	matrix = VectorMatrix::load(matrix_path);
 	if (!matrix)
 		goto empty;
 
@@ -1014,7 +1000,7 @@ static struct embedding_cache *load_cache(const char *cache_dir, const char *con
 		if (!spv_is_str(item))
 			goto empty;
 
-		sp_map_set(cache->rows, spv_as_str(item), (void *)(uintptr_t)(row + 1));
+		cache->rows->set(spv_as_str(item), (void *)(uintptr_t)(row + 1));
 		row++;
 	}
 
@@ -1023,7 +1009,7 @@ static struct embedding_cache *load_cache(const char *cache_dir, const char *con
 	return cache;
 empty:
 	sp_err_clear();
-	cache->rows = sp_map_new();
+	cache->rows = Map::create();
 	cache->matrix = NULL;
 
 	return cache;
@@ -1042,7 +1028,7 @@ empty:
  */
 
 static int save_cache(const char *cache_dir, const char *config_fingerprint,
-		      const sp_val *config, const struct sp_strv *text_hashes,
+		      const sp_val *config, const Strv *text_hashes,
 		      struct sp_bytes matrix)
 {
 	char *matrix_path, *meta_path;
@@ -1053,7 +1039,7 @@ static int save_cache(const char *cache_dir, const char *config_fingerprint,
 
 	cache_paths(cache_dir, config_fingerprint, &matrix_path, &meta_path);
 
-	if (standard_store_atomic_write(matrix_path, matrix.data, matrix.len) < 0)
+	if (StandardStore::atomic_write(matrix_path, matrix.data, matrix.len) < 0)
 		return -1;
 
 	meta = standard_schema_canonical_json(spv_dict_of(
@@ -1065,7 +1051,7 @@ static int save_cache(const char *cache_dir, const char *config_fingerprint,
 		NULL));
 	SP_PROPAGATE(-1);
 
-	return standard_store_atomic_write(meta_path, meta.data, meta.len);
+	return StandardStore::atomic_write(meta_path, meta.data, meta.len);
 }
 
 /**
@@ -1076,10 +1062,10 @@ static int save_cache(const char *cache_dir, const char *config_fingerprint,
  *         pending error when it cannot be listed.
  */
 
-static struct sp_set *legacy_cache_names(const char *cache_dir)
+static Set *legacy_cache_names(const char *cache_dir)
 {
-	struct sp_set *names = sp_set_new();
-	struct sp_strv *found = sp_fs_listdir(cache_dir);
+	Set *names = Set::create();
+	Strv *found = sp_fs_listdir(cache_dir);
 	size_t i;
 
 	if (!found) {
@@ -1092,8 +1078,8 @@ static struct sp_set *legacy_cache_names(const char *cache_dir)
 	}
 
 	for (i = 0; i < found->len; i++) {
-		if (sp_re_fullmatch_p(LEGACY_CACHE_ENTRY, 0, found->items[i]))
-			sp_set_add(names, found->items[i]);
+		if (Re::fullmatch_p(LEGACY_CACHE_ENTRY, 0, found->items[i]))
+			Set::add(names, found->items[i]);
 	}
 
 	return names;
@@ -1188,9 +1174,9 @@ static float *rows_for(struct rebuild_matrix *matrix, size_t dimension)
 
 static int by_source_id(const void *a, const void *b, void *ctx)
 {
-	const struct sp_vec *units = static_cast<const struct sp_vec*>(ctx);
-	const struct standard_document_unit *left = static_cast<const struct standard_document_unit*>(units->items[(uintptr_t)a]);
-	const struct standard_document_unit *right = static_cast<const struct standard_document_unit*>(units->items[(uintptr_t)b]);
+	const Vec *units = static_cast<const Vec*>(ctx);
+	const StandardDocumentUnit *left = static_cast<const StandardDocumentUnit*>(units->items[(uintptr_t)a]);
+	const StandardDocumentUnit *right = static_cast<const StandardDocumentUnit*>(units->items[(uintptr_t)b]);
 
 	return strcmp(left->source_id, right->source_id);
 }
@@ -1201,7 +1187,7 @@ static int by_source_id(const void *a, const void *b, void *ctx)
  * @param paths  The files.
  */
 
-static void unlink_quietly(const struct sp_strv *paths)
+static void unlink_quietly(const Strv *paths)
 {
 	size_t i;
 
@@ -1226,7 +1212,7 @@ static void unlink_quietly(const struct sp_strv *paths)
 
 static double *legacy_vector(const char *cache_dir, const char *name, size_t *count)
 {
-	sp_val *raw = standard_store_read_json(sp_path_join(cache_dir, name, NULL));
+	sp_val *raw = StandardStore::read_json(sp_path_join(cache_dir, name, NULL));
 	double *values = NULL;
 
 	if (raw && spv_has(raw, "vector"))
@@ -1260,18 +1246,18 @@ static double *legacy_vector(const char *cache_dir, const char *name, size_t *co
  * @exception RuntimeError when the embedding backend fails.
  */
 
-struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_index(
-	struct standard_store *store, const char *standard_id, const char *revision,
+StandardVectorIndexManifest *standard_vector_index_rebuild_vector_index(
+	StandardStore *store, const char *standard_id, const char *revision,
 	const struct local_standard_embedder *embedder, const char *created_at,
 	standard_progress_fn progress, void *progress_ctx)
 {
-	struct standard_ingestion_manifest *source;
-	struct standard_vector_index_manifest *manifest;
-	struct sp_vec *all_units, *units = sp_vec_new(), *order = sp_vec_new();
-	struct sp_strv *texts = sp_strv_new(), *text_hashes = sp_strv_new(), *migrated;
-	struct sp_strv *ids, *sorted_ids;
+	StandardIngestionManifest *source;
+	StandardVectorIndexManifest *manifest;
+	Vec *all_units, *units = Vec::create(), *order = Vec::create();
+	Strv *texts = Strv::create(), *text_hashes = Strv::create(), *migrated;
+	Strv *ids, *sorted_ids;
 	struct embedding_cache *cache;
-	struct sp_set *legacy;
+	Set *legacy;
 	struct rebuild_matrix matrix = { 0 };
 	struct sp_bytes encoded;
 	const char *compute, *relabelled = NULL;
@@ -1281,23 +1267,23 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 
 	standard_progress_report(progress, progress_ctx, "verifying corpus", NULL, NULL);
 
-	source = standard_store_verify_corpus(store, standard_id, revision, false);
+	source = store->verify_corpus(standard_id, revision, false);
 	if (!source)
 		return NULL;
 
-	all_units = standard_store_load_units(store, standard_id, revision);
+	all_units = store->load_units(standard_id, revision);
 	if (!all_units)
 		return NULL;
 
 	for (i = 0; i < all_units->len; i++) {
-		struct standard_document_unit *unit = static_cast<struct standard_document_unit*>(all_units->items[i]);
+		StandardDocumentUnit *unit = static_cast<StandardDocumentUnit*>(all_units->items[i]);
 
 		if (unit->retrievable)
-			sp_vec_push(units, unit);
+			units->push(unit);
 	}
 
 	if (units->len == 0)
-		return static_cast<struct standard_vector_index_manifest*>(sp_raise(&StandardStoreError, "canonical corpus has no retrievable units"));
+		return static_cast<StandardVectorIndexManifest*>(sp_raise(&StandardStoreError, "canonical corpus has no retrievable units"));
 
 	/*
 	 * Where the model ran belongs in the config, because it changes the
@@ -1318,14 +1304,14 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 	if (!config_fingerprint)
 		return NULL;
 
-	base = standard_store_revision_dir(store, standard_id, revision, false);
+	base = StandardStoreRevision::dir(store, standard_id, revision, false);
 	if (!base)
 		return NULL;
 
 	cache_dir = sp_path_join(base, "indexes", "embedding-cache", NULL);
 
 	if (sp_fs_exists(cache_dir) && sp_fs_is_link(cache_dir))
-		return static_cast<struct standard_vector_index_manifest*>(sp_raise(&StandardStoreError, "embedding cache path uses a symlink"));
+		return static_cast<StandardVectorIndexManifest*>(sp_raise(&StandardStoreError, "embedding cache path uses a symlink"));
 
 	/*
 	 * Rows follow the index's order, source ids sorted, so the matrix built
@@ -1333,24 +1319,24 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 	 */
 
 	for (i = 0; i < units->len; i++)
-		sp_vec_push(order, (void *)(uintptr_t)i);
+		order->push((void *)(uintptr_t)i);
 
-	sp_vec_sort(order, by_source_id, units);
+	order->sort(by_source_id, units);
 
 	{
-		struct sp_vec *ordered = sp_vec_new();
+		Vec *ordered = Vec::create();
 
 		for (i = 0; i < order->len; i++)
-			sp_vec_push(ordered, units->items[(uintptr_t)order->items[i]]);
+			ordered->push(units->items[(uintptr_t)order->items[i]]);
 
 		units = ordered;
 	}
 
 	for (i = 0; i < units->len; i++) {
-		char *text = standard_vector_index_retrieval_text(static_cast<const struct standard_document_unit*>(units->items[i]));
+		char *text = standard_vector_index_retrieval_text(static_cast<const StandardDocumentUnit*>(units->items[i]));
 
-		sp_strv_push(texts, text);
-		sp_strv_push(text_hashes, sp_sha256_hex(text));
+		texts->push(text);
+		text_hashes->push(sp_sha256_hex(text));
 	}
 
 	cache = load_cache(cache_dir, config_fingerprint);
@@ -1384,7 +1370,7 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 
 	matrix.count = units->len;
 	missing = static_cast<size_t*>(sp_alloc_atomic(sizeof(size_t) * units->len));
-	migrated = sp_strv_new();
+	migrated = Strv::create();
 
 	for (i = 0; i < text_hashes->len; i++) {
 		const char *text_hash = text_hashes->items[i];
@@ -1395,7 +1381,7 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 		standard_progress_report(progress, progress_ctx, "embedding cache",
 					 spv_int((int64_t)i + 1), spv_int((int64_t)texts->len));
 
-		row = cache->matrix ? (uintptr_t)sp_map_get(cache->rows, text_hash) : 0;
+		row = cache->matrix ? (uintptr_t)cache->rows->get(text_hash) : 0;
 
 		if (row) {
 			const float *cached = vector_matrix_row(cache->matrix, row - 1);
@@ -1433,7 +1419,7 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 
 		name = sp_cat(key, ".json", NULL);
 
-		if (sp_set_has(legacy, name)) {
+		if (Set::has(legacy, name)) {
 			vector = legacy_vector(cache_dir, name, &count);
 
 			if (vector) {
@@ -1445,7 +1431,7 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 				for (j = 0; j < count; j++)
 					rows[i * count + j] = (float)vector[j];
 
-				sp_strv_push(migrated, name);
+				migrated->push(name);
 				continue;
 			}
 		}
@@ -1464,7 +1450,7 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 
 		for (start = 0; start < missing_len; start += STANDARD_VECTOR_INDEX_EMBED_CHUNK) {
 			size_t end = start + STANDARD_VECTOR_INDEX_EMBED_CHUNK;
-			struct sp_strv *chunk = sp_strv_new();
+			Strv *chunk = Strv::create();
 			struct standard_vector_index_rows *generated;
 			float *normalized_chunk, *rows;
 
@@ -1478,14 +1464,14 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 					 spv_int((int64_t)missing_len));
 
 			for (j = start; j < end; j++)
-				sp_strv_push(chunk, texts->items[missing[j]]);
+				chunk->push(texts->items[missing[j]]);
 
 			generated = embedder->embed_documents(embedder->self, chunk);
 			if (!generated)
 				return NULL;
 
 			if (generated->count != end - start)
-				return static_cast<struct standard_vector_index_manifest*>(sp_raise(&StandardStoreError,
+				return static_cast<StandardVectorIndexManifest*>(sp_raise(&StandardStoreError,
 						"embedding backend returned a short result"));
 
 			dimension = generated->count ? generated->dimension : 0;
@@ -1510,13 +1496,13 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 	}
 
 	if (!matrix.values || matrix.dimension < 1)
-		return static_cast<struct standard_vector_index_manifest*>(sp_raise(&StandardStoreError, "vector dimension mismatch"));
+		return static_cast<StandardVectorIndexManifest*>(sp_raise(&StandardStoreError, "vector dimension mismatch"));
 
 	dimension = matrix.dimension;
-	ids = sp_strv_new();
+	ids = Strv::create();
 
 	for (i = 0; i < units->len; i++)
-		sp_strv_push(ids, SP_VEC_AT(struct standard_document_unit, units, i)->source_id);
+		ids->push(SP_VEC_AT(StandardDocumentUnit, units, i)->source_id);
 
 	encoded = standard_vector_index_encode_vectors(matrix.values, units->len, dimension);
 
@@ -1527,7 +1513,7 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 		char *matrix_path, *meta_path;
 
 		cache_paths(cache_dir, relabelled, &matrix_path, &meta_path);
-		unlink_quietly(sp_strv_of(matrix_path, meta_path, NULL));
+		unlink_quietly(Strv::of(matrix_path, meta_path, NULL));
 	}
 
 	/*
@@ -1536,14 +1522,14 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 	 */
 
 	for (i = 0; i < migrated->len; i++)
-		unlink_quietly(sp_strv_of(sp_path_join(cache_dir, migrated->items[i], NULL), NULL));
+		unlink_quietly(Strv::of(sp_path_join(cache_dir, migrated->items[i], NULL), NULL));
 
 	text_hash_map = spv_dict();
 
 	for (i = 0; i < ids->len; i++)
 		spv_set_str(text_hash_map, ids->items[i], text_hashes->items[i]);
 
-	sorted_ids = sp_strv_sorted(spv_keys(text_hash_map));
+	sorted_ids = spv_keys(text_hash_map)->sorted();
 	sorted_hashes = spv_dict();
 
 	for (i = 0; i < sorted_ids->len; i++)
@@ -1575,7 +1561,7 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 	if (!fingerprint)
 		return NULL;
 
-	manifest = standard_vector_index_manifest_new();
+	manifest = StandardVectorIndexManifest::create();
 	manifest->standard_id = standard_id;
 	manifest->revision = revision;
 	manifest->source_pdf_sha256 = source->source_pdf_sha256;
@@ -1586,15 +1572,15 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 	manifest->normalization_policy = "l2-unit";
 	manifest->vector_index_format = STANDARD_STORE_VECTOR_FORMAT;
 	manifest->vector_index_version = STANDARD_VECTOR_INDEX_VECTOR_INDEX_VERSION;
-	manifest->indexed_source_count = (int64_t)sp_strv_unique(ids)->len;
+	manifest->indexed_source_count = (int64_t)Strv::unique(ids)->len;
 	manifest->embedding_config_fingerprint = config_fingerprint;
 	manifest->vector_index_fingerprint = fingerprint;
 	manifest->created_at = !sp_empty(created_at) ? created_at : utc_now();
 
-	if (standard_vector_index_manifest_post_init(manifest) < 0)
+	if (manifest->post_init() < 0)
 		return NULL;
 
-	if (standard_store_save_vector_index(store, manifest, index, encoded.data, encoded.len) < 0)
+	if (store->save_vector_index(manifest, index, encoded.data, encoded.len) < 0)
 		return NULL;
 
 	return manifest;
@@ -1612,7 +1598,7 @@ struct standard_vector_index_manifest *standard_vector_index_rebuild_vector_inde
 struct sp_bytes standard_vector_index_encode_vectors(const float *rows, size_t count,
 						     size_t dimension)
 {
-	return vector_matrix_encode(rows, count, dimension);
+	return VectorMatrix::encode(rows, count, dimension);
 }
 
 /**
@@ -1620,13 +1606,13 @@ struct sp_bytes standard_vector_index_encode_vectors(const float *rows, size_t c
  *
  * For inspection and tests: a search reads index["matrix"] directly.
  *
- * @param index  An index as standard_store_load_vector_index() returns it.
+ * @param index  An index as StandardStore::load_vector_index() returns it.
  * @return A dict of source id to a list of floats, in index order.
  */
 
 sp_val *standard_vector_index_vector_entries(const sp_val *index)
 {
-	const struct vector_matrix *matrix = static_cast<const struct vector_matrix*>(spv_as_ptr(spv_get(index, "matrix")));
+	const VectorMatrix *matrix = static_cast<const VectorMatrix*>(spv_as_ptr(spv_get(index, "matrix")));
 	sp_val *ids = spv_get(index, "ids"), *entries = spv_dict();
 	size_t i, j, n;
 

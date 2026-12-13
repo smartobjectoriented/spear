@@ -24,6 +24,27 @@
 
 #include <common/sp.h>
 
+class MutationOutcome;
+
+/**
+ * @brief A mutation applied by some other program, with its own verdict.
+ *
+ * @param ctx  Caller's context.
+ * @return The applier's failure text; NULL or "" when it reports none. NULL
+ *         with a pending error when the mutation raised.
+ */
+
+typedef const char *(*mutation_boundary_change_fn)(void *ctx);
+
+/**
+ * @brief The real I/O of one write or one deletion.
+ *
+ * @param ctx  Caller's context.
+ * @return 0, or -1 with a pending error.
+ */
+
+typedef int (*mutation_boundary_io_fn)(void *ctx);
+
 /**
  * @brief What one file mutation was observed to do.
  */
@@ -59,61 +80,42 @@ bool mutation_effect_parse(const char *value, enum mutation_effect *effect);
  * @brief The observed result of one file mutation. Immutable once built.
  */
 
-struct mutation_outcome {
+class MutationOutcome {
+public:
 	enum mutation_effect effect;
 	const char *path;
 	bool observed;        /**< the content differs from what the file held before the call */
 	const char *detail;   /**< "" when there is nothing to add */
 	bool recovery_failed; /**< the checkpoint could not record the observed effect */
+
+	/**
+	 * @brief Builds an outcome.
+	 *
+	 * @param effect           What was observed.
+	 * @param path             File the mutation aimed at.
+	 * @param observed         Whether the file's content was seen to change.
+	 * @param detail           Explanation; NULL reads as "", the default.
+	 * @param recovery_failed  Whether recording the effect for recovery failed;
+	 *                         false by default.
+	 * @return The outcome.
+	 */
+
+	static MutationOutcome *create(enum mutation_effect effect, const char *path,
+					       bool observed, const char *detail,
+					       bool recovery_failed);
+
+	/**
+	 * @brief Whether the outcome may be reported as a completed mutation.
+	 *
+	 * Only a CHANGED or NOOP effect whose recovery was recorded. The observed
+	 * change of any other outcome stays visible to recovery, but it is never a
+	 * completion.
+	 *
+	 * @return true for a completion.
+	 */
+
+	bool verified() const;
 };
-
-/**
- * @brief Builds an outcome.
- *
- * @param effect           What was observed.
- * @param path             File the mutation aimed at.
- * @param observed         Whether the file's content was seen to change.
- * @param detail           Explanation; NULL reads as "", the default.
- * @param recovery_failed  Whether recording the effect for recovery failed;
- *                         false by default.
- * @return The outcome.
- */
-
-struct mutation_outcome *mutation_outcome_new(enum mutation_effect effect, const char *path,
-					      bool observed, const char *detail,
-					      bool recovery_failed);
-
-/**
- * @brief Whether the outcome may be reported as a completed mutation.
- *
- * Only a CHANGED or NOOP effect whose recovery was recorded. The observed
- * change of any other outcome stays visible to recovery, but it is never a
- * completion.
- *
- * @param self  Outcome to read.
- * @return true for a completion.
- */
-
-bool mutation_outcome_verified(const struct mutation_outcome *self);
-
-/**
- * @brief A mutation applied by some other program, with its own verdict.
- *
- * @param ctx  Caller's context.
- * @return The applier's failure text; NULL or "" when it reports none. NULL
- *         with a pending error when the mutation raised.
- */
-
-typedef const char *(*mutation_boundary_change_fn)(void *ctx);
-
-/**
- * @brief The real I/O of one write or one deletion.
- *
- * @param ctx  Caller's context.
- * @return 0, or -1 with a pending error.
- */
-
-typedef int (*mutation_boundary_io_fn)(void *ctx);
 
 /**
  * @brief Optional settings of mutation_boundary_write_and_verify().
@@ -137,7 +139,7 @@ struct mutation_boundary_write_opts {
  * @return The outcome; NULL with the pending error raw left, whatever it is.
  */
 
-struct mutation_outcome *mutation_boundary_observe_change(const char *path,
+MutationOutcome *mutation_boundary_observe_change(const char *path,
 							  mutation_boundary_change_fn raw,
 							  void *ctx);
 
@@ -161,7 +163,7 @@ struct mutation_outcome *mutation_boundary_observe_change(const char *path,
  * @exception UnicodeEncodeError when the text does not fit the encoding.
  */
 
-struct mutation_outcome *
+MutationOutcome *
 mutation_boundary_write_and_verify(const char *path, const char *intended,
 				   mutation_boundary_io_fn raw_write, void *ctx,
 				   const struct mutation_boundary_write_opts *opts);
@@ -180,7 +182,7 @@ mutation_boundary_write_and_verify(const char *path, const char *intended,
  *         that is neither an OSError nor a UnicodeError.
  */
 
-struct mutation_outcome *
+MutationOutcome *
 mutation_boundary_write_and_verify_bytes(const char *path, const struct sp_bytes *intended,
 					 mutation_boundary_io_fn raw_write, void *ctx);
 
@@ -200,7 +202,7 @@ mutation_boundary_write_and_verify_bytes(const char *path, const struct sp_bytes
  *         another kind.
  */
 
-struct mutation_outcome *mutation_boundary_delete_and_verify(const char *path,
+MutationOutcome *mutation_boundary_delete_and_verify(const char *path,
 							     mutation_boundary_io_fn raw_delete,
 							     void *ctx, bool tree);
 

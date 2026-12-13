@@ -14,6 +14,9 @@
 
 #include <common/sp_core.h>
 
+class Buf;
+class Strv;
+
 /**
  * @brief As a slice bound: up to the end of the sequence.
  */
@@ -24,10 +27,192 @@
  * @brief A growable list of strings.
  */
 
-struct sp_strv {
+class Strv {
+public:
 	const char **items; /**< items[0..len) may be read directly. */
 	size_t len;         /**< Number of strings. */
 	size_t cap;         /**< Allocated slots. */
+
+	/**
+	 * @brief Creates an empty list of strings.
+	 *
+	 * @return The list.
+	 */
+
+	static Strv *create();
+
+	/**
+	 * @brief Creates a list from its arguments.
+	 *
+	 * @param first  First string.
+	 * @param ...    The other strings, then the NULL that ends them.
+	 * @return The list.
+	 */
+
+	static Strv *of(const char *first, ...) __attribute__((sentinel));
+
+	/**
+	 * @brief Copies the arguments of a main() into a list.
+	 *
+	 * @param argc  Number of arguments.
+	 * @param argv  The arguments.
+	 * @return The list.
+	 */
+
+	static Strv *from_argv(int argc, char **argv);
+
+	/**
+	 * @brief Copies a list into a NULL-terminated array, for execv().
+	 *
+	 * @param v  List to copy; may be NULL.
+	 * @return The array.
+	 */
+
+	static char **to_argv(const Strv *v);
+
+	/**
+	 * @brief Appends a string to a list.
+	 *
+	 * @param s  String to append; the pointer is stored, not a copy.
+	 */
+
+	void push(const char *s);
+
+	/**
+	 * @brief Appends every string of another list.
+	 *
+	 * @param other  Strings to append; may be NULL, may be v itself.
+	 */
+
+	void extend(const Strv *other);
+
+	/**
+	 * @brief Inserts a string before a position.
+	 *
+	 * @param index  Position; negative counts from the end, out of range is
+	 *               clamped to the nearest end.
+	 * @param s      String to insert.
+	 */
+
+	void insert(int64_t index, const char *s);
+
+	/**
+	 * @brief Removes the string at a position and returns it.
+	 *
+	 * @param index  Position; negative counts from the end.
+	 * @return The string; NULL with a pending error on failure.
+	 * @exception IndexError when index is out of range.
+	 */
+
+	const char *pop(int64_t index);
+
+	/**
+	 * @brief Removes the first string equal to a value.
+	 *
+	 * @param s  Value to remove.
+	 * @return false when the list did not hold it.
+	 */
+
+	bool remove(const char *s);
+
+	/**
+	 * @brief Empties a list.
+	 *
+	 */
+
+	void clear();
+
+	/**
+	 * @brief Reads the string at a position.
+	 *
+	 * @param v      List to read; may be NULL.
+	 * @param index  Position; negative counts from the end.
+	 * @return The string; NULL when index is out of range.
+	 */
+
+	static const char *at(const Strv *v, int64_t index);
+
+	/**
+	 * @brief Tells whether a list holds a string.
+	 *
+	 * @param s  Value to look for.
+	 * @return true when one item equals s.
+	 */
+
+	bool contains(const char *s) const;
+
+	/**
+	 * @brief Finds a string in a list.
+	 *
+	 * @param v  List to search; may be NULL.
+	 * @param s  Value to look for.
+	 * @return Position of the first item equal to s; -1 when there is none.
+	 */
+
+	static ssize_t index(const Strv *v, const char *s);
+
+	/**
+	 * @brief Tells whether two lists hold the same strings in the same order.
+	 *
+	 * @param a  First list; NULL is an empty list.
+	 * @param b  Second list; NULL is an empty list.
+	 * @return true when they are equal.
+	 */
+
+	static bool eq(const Strv *a, const Strv *b);
+
+	/**
+	 * @brief Copies a list; the strings themselves are shared.
+	 *
+	 * @return The copy.
+	 */
+
+	Strv *copy() const;
+
+	/**
+	 * @brief Copies the items [start, end) of a list.
+	 *
+	 * @param v      List to slice; may be NULL.
+	 * @param start  First item; negative counts from the end.
+	 * @param end    Item after the last; negative counts from the end, SP_END is
+	 *               the end. Bounds out of range are clamped.
+	 * @return The slice.
+	 */
+
+	static Strv *slice(const Strv *v, int64_t start, int64_t end);
+
+	/**
+	 * @brief Copies a list in reverse order.
+	 *
+	 * @param v  List to copy; may be NULL.
+	 * @return The reversed copy.
+	 */
+
+	static Strv *reversed(const Strv *v);
+
+	/**
+	 * @brief Sorts a list in place, in code-point order.
+	 *
+	 */
+
+	void sort();
+
+	/**
+	 * @brief Copies a list and sorts the copy in code-point order.
+	 *
+	 * @return The sorted copy.
+	 */
+
+	Strv *sorted() const;
+
+	/**
+	 * @brief Drops the repeated strings of a list.
+	 *
+	 * @param v  List to filter; may be NULL.
+	 * @return The first occurrence of each string, in the order of the list.
+	 */
+
+	static Strv *unique(const Strv *v);
 };
 
 /**
@@ -43,10 +228,70 @@ struct sp_bytes {
  * @brief A string being built by successive additions.
  */
 
-struct sp_buf {
+class Buf {
+public:
 	char *data; /**< NUL-terminated after every addition. */
 	size_t len; /**< Bytes used, terminator excluded. */
 	size_t cap; /**< Bytes allocated. */
+
+	/**
+	 * @brief Creates an empty string buffer.
+	 *
+	 * @return The buffer.
+	 */
+
+	static Buf *create();
+
+	/**
+	 * @brief Appends a string to a buffer.
+	 *
+	 * @param s    String to append; NULL appends nothing.
+	 */
+
+	void add(const char *s);
+
+	/**
+	 * @brief Appends bytes to a buffer.
+	 *
+	 * @param s    Bytes to append.
+	 * @param n    Number of bytes.
+	 */
+
+	void addn(const char *s, size_t n);
+
+	/**
+	 * @brief Appends one byte to a buffer.
+	 *
+	 * @param c    Byte to append.
+	 */
+
+	void addc(char c);
+
+	/**
+	 * @brief Appends one code point to a buffer, encoded in UTF-8.
+	 *
+	 * @param cp   Code point to append.
+	 */
+
+	void addcp(uint32_t cp);
+
+	/**
+	 * @brief Appends formatted text to a buffer.
+	 *
+	 * @param fmt  printf format.
+	 * @param ...  Arguments of the format.
+	 */
+
+	void addf(const char *fmt, ...) SP_PRINTF(2, 3);
+
+	/**
+	 * @brief Gives the string a buffer has accumulated.
+	 *
+	 * @return The buffer's own storage, not a copy: it stays valid until the next
+	 *         addition.
+	 */
+
+	char *str();
 };
 
 /**
@@ -359,7 +604,7 @@ char *sp_replace_n(const char *s, const char *old, const char *new_, int64_t cou
  * @exception ValueError when sep is "".
  */
 
-struct sp_strv *sp_split(const char *s, const char *sep);
+Strv *sp_split(const char *s, const char *sep);
 
 /**
  * @brief Splits a string at its first separators.
@@ -372,7 +617,7 @@ struct sp_strv *sp_split(const char *s, const char *sep);
  * @exception ValueError when sep is "".
  */
 
-struct sp_strv *sp_split_n(const char *s, const char *sep, int64_t maxsplit);
+Strv *sp_split_n(const char *s, const char *sep, int64_t maxsplit);
 
 /**
  * @brief Splits a string at its last separators.
@@ -386,7 +631,7 @@ struct sp_strv *sp_split_n(const char *s, const char *sep, int64_t maxsplit);
  * @exception ValueError when sep is "".
  */
 
-struct sp_strv *sp_rsplit_n(const char *s, const char *sep, int64_t maxsplit);
+Strv *sp_rsplit_n(const char *s, const char *sep, int64_t maxsplit);
 
 /**
  * @brief Splits a string into its lines.
@@ -399,7 +644,7 @@ struct sp_strv *sp_rsplit_n(const char *s, const char *sep, int64_t maxsplit);
  * @return The lines.
  */
 
-struct sp_strv *sp_splitlines(const char *s, bool keepends);
+Strv *sp_splitlines(const char *s, bool keepends);
 
 /**
  * @brief Splits a string at the first occurrence of a separator.
@@ -437,7 +682,7 @@ bool sp_rpartition(const char *s, const char *sep, char **head, char **tail);
  * @return The joined text.
  */
 
-char *sp_join(const char *sep, const struct sp_strv *parts);
+char *sp_join(const char *sep, const Strv *parts);
 
 /**
  * @brief Copies the bytes [start, end) of a string.
@@ -752,262 +997,6 @@ char *sp_utf8_replace(const char *data, size_t len);
  */
 
 bool sp_cp_isspace(uint32_t cp);
-
-/**
- * @brief Creates an empty string buffer.
- *
- * @return The buffer.
- */
-
-struct sp_buf *sp_buf_new(void);
-
-/**
- * @brief Appends a string to a buffer.
- *
- * @param buf  Buffer to extend.
- * @param s    String to append; NULL appends nothing.
- */
-
-void sp_buf_add(struct sp_buf *buf, const char *s);
-
-/**
- * @brief Appends bytes to a buffer.
- *
- * @param buf  Buffer to extend.
- * @param s    Bytes to append.
- * @param n    Number of bytes.
- */
-
-void sp_buf_addn(struct sp_buf *buf, const char *s, size_t n);
-
-/**
- * @brief Appends one byte to a buffer.
- *
- * @param buf  Buffer to extend.
- * @param c    Byte to append.
- */
-
-void sp_buf_addc(struct sp_buf *buf, char c);
-
-/**
- * @brief Appends one code point to a buffer, encoded in UTF-8.
- *
- * @param buf  Buffer to extend.
- * @param cp   Code point to append.
- */
-
-void sp_buf_addcp(struct sp_buf *buf, uint32_t cp);
-
-/**
- * @brief Appends formatted text to a buffer.
- *
- * @param buf  Buffer to extend.
- * @param fmt  printf format.
- * @param ...  Arguments of the format.
- */
-
-void sp_buf_addf(struct sp_buf *buf, const char *fmt, ...) SP_PRINTF(2, 3);
-
-/**
- * @brief Gives the string a buffer has accumulated.
- *
- * @param buf  Buffer to read.
- * @return The buffer's own storage, not a copy: it stays valid until the next
- *         addition.
- */
-
-char *sp_buf_str(struct sp_buf *buf);
-
-/**
- * @brief Creates an empty list of strings.
- *
- * @return The list.
- */
-
-struct sp_strv *sp_strv_new(void);
-
-/**
- * @brief Creates a list from its arguments.
- *
- * @param first  First string.
- * @param ...    The other strings, then the NULL that ends them.
- * @return The list.
- */
-
-struct sp_strv *sp_strv_of(const char *first, ...) __attribute__((sentinel));
-
-/**
- * @brief Copies the arguments of a main() into a list.
- *
- * @param argc  Number of arguments.
- * @param argv  The arguments.
- * @return The list.
- */
-
-struct sp_strv *sp_strv_from_argv(int argc, char **argv);
-
-/**
- * @brief Copies a list into a NULL-terminated array, for execv().
- *
- * @param v  List to copy; may be NULL.
- * @return The array.
- */
-
-char **sp_strv_to_argv(const struct sp_strv *v);
-
-/**
- * @brief Appends a string to a list.
- *
- * @param v  List to extend.
- * @param s  String to append; the pointer is stored, not a copy.
- */
-
-void sp_strv_push(struct sp_strv *v, const char *s);
-
-/**
- * @brief Appends every string of another list.
- *
- * @param v      List to extend.
- * @param other  Strings to append; may be NULL, may be v itself.
- */
-
-void sp_strv_extend(struct sp_strv *v, const struct sp_strv *other);
-
-/**
- * @brief Inserts a string before a position.
- *
- * @param v      List to change.
- * @param index  Position; negative counts from the end, out of range is
- *               clamped to the nearest end.
- * @param s      String to insert.
- */
-
-void sp_strv_insert(struct sp_strv *v, int64_t index, const char *s);
-
-/**
- * @brief Removes the string at a position and returns it.
- *
- * @param v      List to change.
- * @param index  Position; negative counts from the end.
- * @return The string; NULL with a pending error on failure.
- * @exception IndexError when index is out of range.
- */
-
-const char *sp_strv_pop(struct sp_strv *v, int64_t index);
-
-/**
- * @brief Removes the first string equal to a value.
- *
- * @param v  List to change.
- * @param s  Value to remove.
- * @return false when the list did not hold it.
- */
-
-bool sp_strv_remove(struct sp_strv *v, const char *s);
-
-/**
- * @brief Empties a list.
- *
- * @param v  List to empty.
- */
-
-void sp_strv_clear(struct sp_strv *v);
-
-/**
- * @brief Reads the string at a position.
- *
- * @param v      List to read; may be NULL.
- * @param index  Position; negative counts from the end.
- * @return The string; NULL when index is out of range.
- */
-
-const char *sp_strv_at(const struct sp_strv *v, int64_t index);
-
-/**
- * @brief Tells whether a list holds a string.
- *
- * @param v  List to search; may be NULL.
- * @param s  Value to look for.
- * @return true when one item equals s.
- */
-
-bool sp_strv_contains(const struct sp_strv *v, const char *s);
-
-/**
- * @brief Finds a string in a list.
- *
- * @param v  List to search; may be NULL.
- * @param s  Value to look for.
- * @return Position of the first item equal to s; -1 when there is none.
- */
-
-ssize_t sp_strv_index(const struct sp_strv *v, const char *s);
-
-/**
- * @brief Tells whether two lists hold the same strings in the same order.
- *
- * @param a  First list; NULL is an empty list.
- * @param b  Second list; NULL is an empty list.
- * @return true when they are equal.
- */
-
-bool sp_strv_eq(const struct sp_strv *a, const struct sp_strv *b);
-
-/**
- * @brief Copies a list; the strings themselves are shared.
- *
- * @param v  List to copy; may be NULL.
- * @return The copy.
- */
-
-struct sp_strv *sp_strv_copy(const struct sp_strv *v);
-
-/**
- * @brief Copies the items [start, end) of a list.
- *
- * @param v      List to slice; may be NULL.
- * @param start  First item; negative counts from the end.
- * @param end    Item after the last; negative counts from the end, SP_END is
- *               the end. Bounds out of range are clamped.
- * @return The slice.
- */
-
-struct sp_strv *sp_strv_slice(const struct sp_strv *v, int64_t start, int64_t end);
-
-/**
- * @brief Copies a list in reverse order.
- *
- * @param v  List to copy; may be NULL.
- * @return The reversed copy.
- */
-
-struct sp_strv *sp_strv_reversed(const struct sp_strv *v);
-
-/**
- * @brief Sorts a list in place, in code-point order.
- *
- * @param v  List to sort.
- */
-
-void sp_strv_sort(struct sp_strv *v);
-
-/**
- * @brief Copies a list and sorts the copy in code-point order.
- *
- * @param v  List to copy; may be NULL.
- * @return The sorted copy.
- */
-
-struct sp_strv *sp_strv_sorted(const struct sp_strv *v);
-
-/**
- * @brief Drops the repeated strings of a list.
- *
- * @param v  List to filter; may be NULL.
- * @return The first occurrence of each string, in the order of the list.
- */
-
-struct sp_strv *sp_strv_unique(const struct sp_strv *v);
 
 /**
  * @brief Resolves slice bounds against the length of a sequence.

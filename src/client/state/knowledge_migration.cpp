@@ -22,12 +22,12 @@
  *         "duplicate", "skipped_rule_like", "invalid", "superseded".
  */
 
-const struct sp_strv *knowledge_migration_outcomes(void)
+const Strv *knowledge_migration_outcomes(void)
 {
-	static struct sp_strv *outcomes;
+	static Strv *outcomes;
 
 	if (!outcomes)
-		outcomes = sp_strv_of("user_confirmed", "proposed_model_derived",
+		outcomes = Strv::of("user_confirmed", "proposed_model_derived",
 				      "imported_unknown", "duplicate", "skipped_rule_like",
 				      "invalid", "superseded", NULL);
 
@@ -78,24 +78,22 @@ char *knowledge_migration_marker(const char *path)
  * A sidecar that is malformed is ignored rather than fatal.
  *
  * @param path  The legacy Markdown file.
- * @return The notes (struct memory_record *); NULL with a pending error.
+ * @return The notes (MemoryRecord *); NULL with a pending error.
  * @exception MemoryStoreError when the Markdown itself cannot be read.
  */
 
-struct sp_vec *knowledge_migration_legacy_notes(const char *path)
+Vec *knowledge_migration_legacy_notes(const char *path)
 {
-	struct sp_vec *notes;
+	Vec *notes;
 
-	notes = markdown_memory_store_records(
-		markdown_memory_store_new(path, MEMORY_SCOPE_PROJECT, NULL, true));
+	notes = (MarkdownMemoryStore::create(path, MEMORY_SCOPE_PROJECT, NULL, true))->records();
 
 	if (notes || !sp_err_is(&MemoryStoreError))
 		return notes;
 
 	sp_err_clear();
 
-	return markdown_memory_store_records(
-		markdown_memory_store_new(path, MEMORY_SCOPE_PROJECT, NULL, false));
+	return (MarkdownMemoryStore::create(path, MEMORY_SCOPE_PROJECT, NULL, false))->records();
 }
 
 /**
@@ -127,12 +125,12 @@ static void count(sp_val *counts, const char *outcome)
  * @exception OSError when the marker cannot be written.
  */
 
-sp_val *knowledge_migration_migrate(struct knowledge_store *store, const char *workspace_id,
+sp_val *knowledge_migration_migrate(KnowledgeStore *store, const char *workspace_id,
 				    const char *path, bool apply)
 {
-	const struct sp_strv *outcomes = knowledge_migration_outcomes();
+	const Strv *outcomes = knowledge_migration_outcomes();
 	sp_val *counts = spv_dict(), *created = spv_list(), *report;
-	struct sp_vec *notes;
+	Vec *notes;
 	size_t i;
 
 	for (i = 0; i < outcomes->len; i++)
@@ -149,11 +147,11 @@ sp_val *knowledge_migration_migrate(struct knowledge_store *store, const char *w
 		return NULL;
 
 	for (i = 0; i < notes->len; i++) {
-		const struct memory_record *note = static_cast<const struct memory_record*>(notes->items[i]);
+		const MemoryRecord *note = static_cast<const MemoryRecord*>(notes->items[i]);
 		struct knowledge_store_add_opts opts = { 0 };
 		enum provenance provenance;
-		struct source_ref *source;
-		struct record *found;
+		SourceRef *source;
+		Record *found;
 		const char *statement, *outcome;
 
 		if (!note->active || !sp_empty(note->superseded_by)) {
@@ -161,7 +159,7 @@ sp_val *knowledge_migration_migrate(struct knowledge_store *store, const char *w
 			continue;
 		}
 
-		found = knowledge_store_find_source(store, workspace_id, "legacy-note",
+		found = store->find_source(workspace_id, "legacy-note",
 						    note->memory_id);
 
 		if (found) {
@@ -186,12 +184,12 @@ sp_val *knowledge_migration_migrate(struct knowledge_store *store, const char *w
 		}
 
 		outcome = origin(note->source, &provenance);
-		source = source_ref_new("legacy-note", note->memory_id,
+		source = SourceRef::create("legacy-note", note->memory_id,
 					workspace_knowledge_digest((const uint8_t *)note->content,
 								   strlen(note->content)),
 					NULL, "");
 
-		found = knowledge_store_duplicate(store, workspace_id, KIND_PROJECT_FACT,
+		found = store->duplicate(workspace_id, KIND_PROJECT_FACT,
 						  sp_cpslice(statement, 0, 60), statement, NULL);
 
 		if (found) {
@@ -205,11 +203,11 @@ sp_val *knowledge_migration_migrate(struct knowledge_store *store, const char *w
 		count(counts, outcome);
 
 		if (apply) {
-			struct record *record;
+			Record *record;
 
-			opts.sources = sp_vec_new();
-			sp_vec_push((struct sp_vec *)opts.sources, source);
-			record = knowledge_store_add(store, workspace_id, KIND_PROJECT_FACT,
+			opts.sources = Vec::create();
+			((Vec *)opts.sources)->push(source);
+			record = store->add(workspace_id, KIND_PROJECT_FACT,
 						     sp_cpslice(statement, 0, 60), statement,
 						     provenance, &opts);
 

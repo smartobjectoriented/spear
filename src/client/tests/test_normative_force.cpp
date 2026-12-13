@@ -50,11 +50,11 @@ static void test_assess(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		struct force_assessment *a =
+		ForceAssessment *a =
 			normative_force_assess(cases[i].text, NULL, cases[i].kind, NULL);
 
-		SP_EXPECT_INT(force_assessment_effective(a), cases[i].effective);
-		SP_EXPECT_STR(force_assessment_explanation(a), cases[i].explanation);
+		SP_EXPECT_INT(a->effective(), cases[i].effective);
+		SP_EXPECT_STR(a->explanation(), cases[i].explanation);
 	}
 }
 
@@ -66,13 +66,13 @@ static void test_taxonomy(void)
 {
 	sp_val *data = sp_json_loads("{\"name\": \"x\", \"ceilings\": {\"Observation\": "
 				     "\"requirement\", \"rule\": 1}, \"default_ceiling\": 2}");
-	struct role_taxonomy *t = role_taxonomy_from_mapping(data);
+	RoleTaxonomy *t = RoleTaxonomy::from_mapping(data);
 
 	SP_EXPECT_STR(t->name, "x");
-	SP_EXPECT_INT(role_taxonomy_ceiling(t, "OBSERVATION"), 3);
-	SP_EXPECT_INT(role_taxonomy_ceiling(t, "RULE"), 1);
-	SP_EXPECT_INT(role_taxonomy_ceiling(t, "DEFINITION"), 2);
-	SP_EXPECT(!role_taxonomy_from_mapping(sp_json_loads("{\"default_ceiling\": true}")));
+	SP_EXPECT_INT(t->ceiling("OBSERVATION"), 3);
+	SP_EXPECT_INT(t->ceiling("RULE"), 1);
+	SP_EXPECT_INT(t->ceiling("DEFINITION"), 2);
+	SP_EXPECT(!RoleTaxonomy::from_mapping(sp_json_loads("{\"default_ceiling\": true}")));
 	SP_EXPECT(sp_err_is(&ValueError));
 	sp_err_clear();
 	normative_force_register_taxonomy("STD@2", t);

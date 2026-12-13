@@ -23,11 +23,11 @@ static sp_val *vocabulary(void)
 
 static void test_shorthands_in(void)
 {
-	struct sp_set *found = standard_query_expansion_shorthands_in(
+	Set *found = standard_query_expansion_shorthands_in(
 		"What are the ACK flags? Ack and AckV, ReqX x.Y-Z");
 
-	SP_EXPECT_STR(sp_join("|", sp_set_sorted(found)), "ack|ackv|reqx|x.y-z");
-	SP_EXPECT_INT(sp_set_len(standard_query_expansion_shorthands_in(NULL)), 0);
+	SP_EXPECT_STR(sp_join("|", found->sorted()), "ack|ackv|reqx|x.y-z");
+	SP_EXPECT_INT(Set::len(standard_query_expansion_shorthands_in(NULL)), 0);
 }
 
 /**
@@ -48,8 +48,8 @@ static void test_family_for(void)
 static void test_expand(void)
 {
 	sp_val *provenance = NULL;
-	struct sp_strv *terms = sp_strv_of("the", "ack", "flags", NULL);
-	struct sp_strv *out;
+	Strv *terms = Strv::of("the", "ack", "flags", NULL);
+	Strv *out;
 
 	out = standard_query_expansion_expand(terms, vocabulary(),
 					      spv_dict_of("ack", spv_int(1), "the", spv_int(50),
@@ -60,7 +60,7 @@ static void test_expand(void)
 
 	/* A stem a tenth of the corpus carries is ordinary language here. */
 
-	out = standard_query_expansion_expand(sp_strv_of("the", "ack", NULL), vocabulary(),
+	out = standard_query_expansion_expand(Strv::of("the", "ack", NULL), vocabulary(),
 					      spv_dict_of("ack", spv_int(10), NULL), 100,
 					      "the ACK flags", &provenance);
 	SP_EXPECT_STR(sp_join("|", out), "the|ack");

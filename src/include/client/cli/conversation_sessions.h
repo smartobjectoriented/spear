@@ -14,6 +14,8 @@
 
 #include <common/sp.h>
 
+class ConversationLock;
+
 /**
  * @brief Pattern a conversation name must match in full.
  */
@@ -41,9 +43,53 @@ SP_EXC_DECLARE(ConversationError);
  * dies, so a crashed session never leaves its conversation unusable.
  */
 
-struct conversation_lock {
+class ConversationLock {
+public:
 	const char *path; /**< Lock file currently held, NULL when none. */
 	int handle;       /**< Open descriptor of that file, -1 when none. */
+
+	/**
+	 * @brief Creates a lock that holds no conversation yet.
+	 *
+	 * @return The lock.
+	 */
+
+	static ConversationLock *create();
+
+	/**
+	 * @brief Takes the lock of a conversation, releasing the one held before.
+	 *
+	 * Does nothing when this lock already holds that conversation. The lock held
+	 * before is kept when the new one cannot be taken.
+	 *
+	 * @param history_path  History file of the conversation; its lock file is
+	 *                      that path followed by ".lock".
+	 * @return 0, or -1 with a pending error.
+	 * @exception ConversationError when another process holds the conversation.
+	 * @exception OSError when the lock file or its directory cannot be created.
+	 */
+
+	int acquire(const char *history_path);
+
+	/**
+	 * @brief Releases the conversation this lock holds, if any.
+	 *
+	 */
+
+	void release();
+
+	/**
+	 * @brief Tells whether another process holds a conversation.
+	 *
+	 * A probe, not a take: the lock is released at once when it was free.
+	 *
+	 * @param history_path  History file of the conversation.
+	 * @return true when the lock file exists and is held elsewhere. A false
+	 *         return is an error only when sp_err() says so.
+	 * @exception OSError when the lock file cannot be opened.
+	 */
+
+	static bool held_elsewhere(const char *history_path);
 };
 
 /**
@@ -90,51 +136,6 @@ const char *conversation_sessions_history_file(const char *default_file, const c
 const char *conversation_sessions_describe(const char *name);
 
 /**
- * @brief Creates a lock that holds no conversation yet.
- *
- * @return The lock.
- */
-
-struct conversation_lock *conversation_lock_new(void);
-
-/**
- * @brief Takes the lock of a conversation, releasing the one held before.
- *
- * Does nothing when this lock already holds that conversation. The lock held
- * before is kept when the new one cannot be taken.
- *
- * @param self          The lock.
- * @param history_path  History file of the conversation; its lock file is
- *                      that path followed by ".lock".
- * @return 0, or -1 with a pending error.
- * @exception ConversationError when another process holds the conversation.
- * @exception OSError when the lock file or its directory cannot be created.
- */
-
-int conversation_lock_acquire(struct conversation_lock *self, const char *history_path);
-
-/**
- * @brief Releases the conversation this lock holds, if any.
- *
- * @param self  The lock.
- */
-
-void conversation_lock_release(struct conversation_lock *self);
-
-/**
- * @brief Tells whether another process holds a conversation.
- *
- * A probe, not a take: the lock is released at once when it was free.
- *
- * @param history_path  History file of the conversation.
- * @return true when the lock file exists and is held elsewhere. A false
- *         return is an error only when sp_err() says so.
- * @exception OSError when the lock file cannot be opened.
- */
-
-bool conversation_lock_held_elsewhere(const char *history_path);
-
-/**
  * @brief Lists every conversation of a corpus, the default one first.
  *
  * A conversation exists when its history file does, or when its lock file
@@ -146,7 +147,7 @@ bool conversation_lock_held_elsewhere(const char *history_path);
  * @exception OSError when a lock file cannot be probed.
  */
 
-struct sp_vec *conversation_sessions_list_conversations(const char *default_file);
+Vec *conversation_sessions_list_conversations(const char *default_file);
 
 /**
  * @brief Renders the /session listing: name, messages, last change, holder.
@@ -160,9 +161,9 @@ struct sp_vec *conversation_sessions_list_conversations(const char *default_file
  * @exception OSError when a lock file cannot be probed.
  */
 
-struct sp_strv *conversation_sessions_summary_lines(const char *default_file,
+Strv *conversation_sessions_summary_lines(const char *default_file,
 						    const char *current,
-						    struct conversation_lock *lock);
+						    ConversationLock *lock);
 
 /**
  * @brief Deletes the history of a conversation and its lock file.

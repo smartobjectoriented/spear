@@ -15,8 +15,8 @@
 
 #include <common/sp.h>
 
-struct host;
-struct tool_record;
+class Host;
+class ToolRecord;
 
 /**
  * @brief The model would be offered a tool, or an argument, nothing executes.
@@ -39,9 +39,9 @@ SP_EXC_DECLARE(dispatch_ToolContractError);
  * @return What the model reads; NULL with a pending error.
  */
 
-typedef const char *(*dispatch_handler_fn)(struct host *host, sp_val *state,
+typedef const char *(*dispatch_handler_fn)(Host *host, sp_val *state,
 					   const char *call_id, sp_val *args,
-					   struct tool_record **record);
+					   ToolRecord **record);
 
 /**
  * @brief One tool the core executes.
@@ -67,8 +67,8 @@ struct dispatch_handler {
  * @exception OSError when the file exists but cannot be read.
  */
 
-const char *dispatch_read_file(struct host *host, sp_val *state, const char *call_id,
-			       sp_val *args, struct tool_record **record);
+const char *dispatch_read_file(Host *host, sp_val *state, const char *call_id,
+			       sp_val *args, ToolRecord **record);
 
 /**
  * @brief Searches file contents or file names under a readable path.
@@ -84,8 +84,8 @@ const char *dispatch_read_file(struct host *host, sp_val *state, const char *cal
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_search_files(struct host *host, sp_val *state, const char *call_id,
-				  sp_val *args, struct tool_record **record);
+const char *dispatch_search_files(Host *host, sp_val *state, const char *call_id,
+				  sp_val *args, ToolRecord **record);
 
 /**
  * @brief Replaces text in a file, written through the host.
@@ -102,8 +102,8 @@ const char *dispatch_search_files(struct host *host, sp_val *state, const char *
  * @exception OSError when the file exists but cannot be read.
  */
 
-const char *dispatch_patch(struct host *host, sp_val *state, const char *call_id,
-			   sp_val *args, struct tool_record **record);
+const char *dispatch_patch(Host *host, sp_val *state, const char *call_id,
+			   sp_val *args, ToolRecord **record);
 
 /**
  * @brief Replaces a file's whole content, written through the host.
@@ -119,8 +119,8 @@ const char *dispatch_patch(struct host *host, sp_val *state, const char *call_id
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_write_file(struct host *host, sp_val *state, const char *call_id,
-				sp_val *args, struct tool_record **record);
+const char *dispatch_write_file(Host *host, sp_val *state, const char *call_id,
+				sp_val *args, ToolRecord **record);
 
 /**
  * @brief Deletes a file as a declared, audited file operation.
@@ -137,8 +137,8 @@ const char *dispatch_write_file(struct host *host, sp_val *state, const char *ca
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_delete_file(struct host *host, sp_val *state, const char *call_id,
-				 sp_val *args, struct tool_record **record);
+const char *dispatch_delete_file(Host *host, sp_val *state, const char *call_id,
+				 sp_val *args, ToolRecord **record);
 
 /**
  * @brief Runs a shell command in the turn's carried-over session.
@@ -157,8 +157,8 @@ const char *dispatch_delete_file(struct host *host, sp_val *state, const char *c
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_terminal(struct host *host, sp_val *state, const char *call_id,
-			      sp_val *args, struct tool_record **record);
+const char *dispatch_terminal(Host *host, sp_val *state, const char *call_id,
+			      sp_val *args, ToolRecord **record);
 
 /**
  * @brief Searches the public web through the host.
@@ -175,8 +175,8 @@ const char *dispatch_terminal(struct host *host, sp_val *state, const char *call
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_search_internet(struct host *host, sp_val *state, const char *call_id,
-				     sp_val *args, struct tool_record **record);
+const char *dispatch_search_internet(Host *host, sp_val *state, const char *call_id,
+				     sp_val *args, ToolRecord **record);
 
 /**
  * @brief Reads one public URL through the host.
@@ -193,8 +193,8 @@ const char *dispatch_search_internet(struct host *host, sp_val *state, const cha
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_fetch_url(struct host *host, sp_val *state, const char *call_id,
-			       sp_val *args, struct tool_record **record);
+const char *dispatch_fetch_url(Host *host, sp_val *state, const char *call_id,
+			       sp_val *args, ToolRecord **record);
 
 /**
  * @brief The tools the core executes, in their declaration order.
@@ -220,11 +220,11 @@ dispatch_handler_fn dispatch_handlers_get(const char *name);
  * A schema may declare nothing else: an argument the model is offered must
  * change what the tool does.
  *
- * @return A map from tool name to its `struct sp_set *` of argument names,
+ * @return A map from tool name to its `Set *` of argument names,
  *         which must not be modified.
  */
 
-const struct sp_map *dispatch_arguments(void);
+const Map *dispatch_arguments(void);
 
 /**
  * @brief Refuses a tool surface that is not wholly executable here.
@@ -259,8 +259,8 @@ int dispatch_check_contract(const sp_val *tool_definitions);
  * @return What the model reads; NULL with a pending error.
  */
 
-const char *dispatch_execute(struct host *host, sp_val *state, const char *call_id,
+const char *dispatch_execute(Host *host, sp_val *state, const char *call_id,
 			     const char *name, sp_val *arguments,
-			     const struct sp_strv *available, struct tool_record **record);
+			     const Strv *available, ToolRecord **record);
 
 #endif

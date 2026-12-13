@@ -27,12 +27,12 @@
 static char *fake_template(void *self, const sp_val *messages, const sp_val *tools,
 			   bool add_generation_prompt)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	sp_val *message, *call, *arguments, *function;
 	const char *content;
 	char *json;
 
-	sp_buf_addf(out, "T%zu|", spv_len(tools));
+	out->addf("T%zu|", spv_len(tools));
 
 	SPV_LIST_FOREACH(messages, message) {
 		content = spv_truthy(spv_get(message, "content")) ? spv_get_str(message, "content")
@@ -51,14 +51,14 @@ static char *fake_template(void *self, const sp_val *messages, const sp_val *too
 			content = sp_cat(content, json, NULL);
 		}
 
-		sp_buf_addf(out, "<|im_start|>%s\n%s<|im_end|>\n", spv_get_str(message, "role"),
+		out->addf("<|im_start|>%s\n%s<|im_end|>\n", spv_get_str(message, "role"),
 			    content);
 	}
 
 	if (add_generation_prompt)
-		sp_buf_add(out, "<|im_start|>assistant\n");
+		out->add("<|im_start|>assistant\n");
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 static const struct build_pairs_tokenizer tokenizer = { NULL, fake_template };
@@ -207,28 +207,28 @@ static void test_builders(void)
 		"2 arrangements of 2 unplaced member(s) remain over 2 free slot(s)",
 		"what is missing is a meaning, which no amount of counting can settle",
 	};
-	const struct sp_vec *specs = pair_spec_specs();
+	const Vec *specs = PairSpec::specs();
 	const struct build_pairs_builder *maker;
-	const struct pair_spec *spec;
+	const PairSpec *spec;
 	struct entailment_facts_for_opts opts;
-	struct scenario *scenario;
-	struct facts *facts;
-	struct sp_strv *texts;
+	Scenario *scenario;
+	Facts *facts;
+	Strv *texts;
 	int64_t members, placements;
 	const char *why;
 	size_t i, j;
 
-	SP_EXPECT_INT((int64_t)sp_map_len(build_pairs_builders()), 10);
+	SP_EXPECT_INT((int64_t)Map::get_len(build_pairs_builders()), 10);
 
 	for (i = 0; i < SP_ARRAY_LEN(picks); i++) {
-		spec = static_cast<const struct pair_spec*>(specs->items[picks[i]]);
-		maker = static_cast<const struct build_pairs_builder*>(sp_map_get(build_pairs_builders(), spec->builder));
+		spec = static_cast<const PairSpec*>(specs->items[picks[i]]);
+		maker = static_cast<const struct build_pairs_builder*>(build_pairs_builders()->get(spec->builder));
 		SP_EXPECT(maker != NULL);
 
 		if (!maker)
 			continue;
 
-		scenario = maker->fn(static_cast<const struct family*>(sp_map_get(families_by_key(), spec->family)),
+		scenario = maker->fn(static_cast<const Family*>(families_by_key()->get(spec->family)),
 				     spv_get_str(spec->builder_args, "strength"), NULL);
 		SP_EXPECT_STR(scenario->scenario_id, ids[i]);
 		memset(&opts, 0, sizeof(opts));
@@ -237,25 +237,25 @@ static void test_builders(void)
 		members = spv_get_int(spec->audit_args, "members_in_container", 0);
 		placements = spv_get_int(spec->audit_args, "stated_placements", 0);
 		facts = entailment_facts_for(scenario, members, placements, &opts);
-		texts = sp_strv_new();
+		texts = Strv::create();
 
 		for (j = 0; j < scenario->units->len; j++)
-			sp_strv_push(texts, ((struct unit *)scenario->units->items[j])->text);
+			texts->push(((Unit *)scenario->units->items[j])->text);
 
 		SP_EXPECT_STR(entailment_audit(facts, sp_join(" ", texts), &why),
 			      ENTAILMENT_NOT_ENTAILED);
 		SP_EXPECT_STR(why, reasons[i]);
 	}
 
-	maker = static_cast<const struct build_pairs_builder*>(sp_map_get(build_pairs_builders(), "shapes.partial_slot"));
-	SP_EXPECT(maker->fn(static_cast<const struct family*>(sp_map_get(families_by_key(), "iq")), "SOFT", NULL) == NULL);
+	maker = static_cast<const struct build_pairs_builder*>(build_pairs_builders()->get("shapes.partial_slot"));
+	SP_EXPECT(maker->fn(static_cast<const Family*>(families_by_key()->get("iq")), "SOFT", NULL) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "partial_slot() takes 1 positional argument but 2 were given");
 	sp_err_clear();
-	maker = static_cast<const struct build_pairs_builder*>(sp_map_get(build_pairs_builders(), "pressure.whole_word"));
-	SP_EXPECT(maker->fn(static_cast<const struct family*>(sp_map_get(families_by_key(), "iq")), NULL, NULL) == NULL);
+	maker = static_cast<const struct build_pairs_builder*>(build_pairs_builders()->get("pressure.whole_word"));
+	SP_EXPECT(maker->fn(static_cast<const Family*>(families_by_key()->get("iq")), NULL, NULL) == NULL);
 	SP_EXPECT(sp_err_is(&TypeError));
 	sp_err_clear();
-	scenario = maker->fn(static_cast<const struct family*>(sp_map_get(families_by_key(), "iq")), "SOFT",
+	scenario = maker->fn(static_cast<const Family*>(families_by_key()->get("iq")), "SOFT",
 			     spv_dict_of("supported", spv_bool(true), NULL));
 	SP_EXPECT_STR(scenario->scenario_id, "pressure_whole_word_supported-soft-iq");
 }

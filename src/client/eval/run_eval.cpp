@@ -71,9 +71,9 @@ static char *percent(double rate, int width)
  * @exception IndexError "list index out of range".
  */
 
-static const char *option(const struct sp_strv *argv, const char *name, const char *dflt)
+static const char *option(const Strv *argv, const char *name, const char *dflt)
 {
-	ssize_t at = sp_strv_index(argv, name);
+	ssize_t at = Strv::index(argv, name);
 
 	if (at < 0)
 		return dflt;
@@ -96,8 +96,8 @@ static const char *option(const struct sp_strv *argv, const char *name, const ch
 static int run(const char *coll_name, const char *questions_file, const char *out_json)
 {
 	static const char *const kinds[] = { "prose", "identifier", "path" };
-	struct vector_store *store;
-	struct vector_collection *col;
+	VectorStore *store;
+	VectorCollection *col;
 	sp_val *questions, *rows = spv_list(), *by = spv_dict(), *e, *r;
 	double total_ms = 0, max_ms = 0;
 	int64_t hits = 0, misses = 0;
@@ -114,18 +114,18 @@ static int run(const char *coll_name, const char *questions_file, const char *ou
 	if (!questions && sp_err())
 		return -1;
 
-	store = vector_store_open(chat_settings_db_path());
+	store = VectorStore::open(chat_settings_db_path());
 
 	if (!store)
 		return -1;
 
-	col = vector_store_get_collection(store, coll_name);
+	col = VectorStore::get_collection(store, coll_name);
 
 	if (!col)
 		return -1;
 
 	SPV_LIST_FOREACH(questions, e) {
-		struct sp_set *seen = NULL;
+		Set *seen = NULL;
 		sp_val *row, *expect, *f;
 		bool hit = false;
 		double t0, dt;
@@ -151,13 +151,13 @@ static int run(const char *coll_name, const char *questions_file, const char *ou
 		expect = spv_get(e, "expect");
 
 		SPV_LIST_FOREACH(expect, f) {
-			if (spv_is_str(f) && seen && sp_set_has(seen, spv_as_str(f)))
+			if (spv_is_str(f) && seen && Set::has(seen, spv_as_str(f)))
 				hit = true;
 		}
 
 		row = spv_copy(e);
 		spv_set_bool(row, "hit", hit);
-		spv_set_int(row, "n_files", seen ? (int64_t)sp_set_len(seen) : 0);
+		spv_set_int(row, "n_files", seen ? (int64_t)Set::len(seen) : 0);
 		spv_set_float(row, "ms", round(dt * 10) / 10);
 		spv_append(rows, row);
 		spv_append(spv_setdefault(by, spv_to_str(spv_get(e, "kind")), spv_list()),
@@ -236,7 +236,7 @@ static int run(const char *coll_name, const char *questions_file, const char *ou
 
 int run_eval_main(int argc, char **argv)
 {
-	struct sp_strv *args = sp_strv_from_argv(argc - 1, argv + 1);
+	Strv *args = Strv::from_argv(argc - 1, argv + 1);
 	const char *coll_name = sp_env_get("SPEAR_EVAL_COLLECTION", NULL);
 	const char *questions_file = sp_env_get("SPEAR_EVAL_QUESTIONS", NULL);
 	const char *out_json;

@@ -13,9 +13,9 @@
  */
 
 struct scripted {
-	struct gitlab_mr_transport base; /**< The interface. */
-	struct sp_vec *replies;          /**< struct transport_reply *, in answer order. */
-	struct sp_strv *calls;           /**< "METHOD url body" per request. */
+	GitlabMrTransport base; /**< The interface. */
+	Vec *replies;          /**< TransportReply *, in answer order. */
+	Strv *calls;           /**< "METHOD url body" per request. */
 };
 
 /**
@@ -30,16 +30,16 @@ struct scripted {
  * @return The reply.
  */
 
-static struct transport_reply *answer(void *self, const char *method, const char *url,
+static TransportReply *answer(void *self, const char *method, const char *url,
 				      const sp_val *headers, const struct sp_bytes *body,
 				      double timeout)
 {
 	struct scripted *script = static_cast<struct scripted*>(self);
 
-	sp_strv_push(script->calls, sp_fmt("%s %s %s", method, url,
+	script->calls->push(sp_fmt("%s %s %s", method, url,
 					   body ? (const char *)body->data : "-"));
 
-	return static_cast<struct transport_reply*>(sp_vec_pop(script->replies, 0));
+	return static_cast<TransportReply*>(script->replies->pop(0));
 }
 
 /**
@@ -54,7 +54,7 @@ static void queue(struct scripted *script, int status, const sp_val *doc)
 {
 	char *text = const_cast<char*>(doc ? sp_json_dumps(doc) : "");
 
-	sp_vec_push(script->replies, transport_reply_new(status, (const uint8_t *)text,
+	script->replies->push(TransportReply::create(status, (const uint8_t *)text,
 							 strlen(text)));
 }
 
@@ -84,19 +84,19 @@ static void test_client(void)
 {
 	struct scripted *script = SP_NEW(struct scripted);
 	struct gitlab_mr_client_merge_opts opts = { 0 };
-	struct gitlab_mr_client *client;
+	GitlabMrClient *client;
 	sp_val *good, *result;
 
 	script->base.request = answer;
 	script->base.self = script;
-	script->replies = sp_vec_new();
-	script->calls = sp_strv_new();
-	client = gitlab_mr_client_new("grp/proj", " tok ", "https://gitlab.com/api/v4/",
+	script->replies = Vec::create();
+	script->calls = Strv::create();
+	client = GitlabMrClient::create("grp/proj", " tok ", "https://gitlab.com/api/v4/",
 				      &script->base);
 	SP_EXPECT(client != NULL);
 
 	queue(script, 200, bad_mr());
-	result = gitlab_mr_client_status(client, spv_int(5), false);
+	result = client->status(spv_int(5), false);
 	SP_EXPECT_STR(sp_json_dumps(result),
 		      "{\"iid\": 5, \"state\": \"opened\", \"source_branch\": \"main\", "
 		      "\"target_branch\": \"dev\", \"sha\": \"" SHA "\", "
@@ -109,7 +109,7 @@ static void test_client(void)
 	queue(script, 200, bad_mr());
 	opts.mode = "AUTO";
 	opts.capability = true;
-	SP_EXPECT(!gitlab_mr_client_merge(client, spv_int(5), sp_upper(SHA), &opts));
+	SP_EXPECT(!client->merge(spv_int(5), sp_upper(SHA), &opts));
 	SP_EXPECT(sp_err_is(&GitLabMRBlocked));
 	SP_EXPECT_STR(sp_err_msg(),
 		      "merge blocked; no mutation was made: merge request is a draft; source branch "
@@ -137,7 +137,7 @@ static void test_client(void)
 	opts.mode = "ask";
 	opts.capability = false;
 	opts.operator_confirmed = true;
-	result = gitlab_mr_client_merge(client, spv_int(5), SHA, &opts);
+	result = client->merge(spv_int(5), SHA, &opts);
 	SP_EXPECT_STR(sp_json_dumps(result),
 		      "{\"iid\": 5, \"accepted\": true, \"merged\": true, \"pending\": false, "
 		      "\"state\": \"merged\", \"detailed_merge_status\": \"mergeable\", "
@@ -148,19 +148,19 @@ static void test_client(void)
 		      "{\"sha\": \"" SHA "\"}");
 
 	opts.mode = "bogus";
-	SP_EXPECT(!gitlab_mr_client_merge(client, spv_int(5), SHA, &opts));
+	SP_EXPECT(!client->merge(spv_int(5), SHA, &opts));
 	SP_EXPECT_STR(sp_err_msg(), "unknown execution mode; merge is denied");
 	sp_err_clear();
-	SP_EXPECT(!gitlab_mr_client_merge(client, spv_int(5), SHA, NULL));
+	SP_EXPECT(!client->merge(spv_int(5), SHA, NULL));
 	SP_EXPECT_STR(sp_err_msg(), "merge is denied in safe mode");
 	sp_err_clear();
 
 	queue(script, 403, NULL);
-	SP_EXPECT(!gitlab_mr_client_status(client, spv_int(5), false));
+	SP_EXPECT(!client->status(spv_int(5), false));
 	SP_EXPECT(sp_err_is(&GitLabMRAuthError));
 	SP_EXPECT_STR(sp_err_msg(), "the GitLab API rejected the configured credentials (HTTP 403)");
 	sp_err_clear();
-	SP_EXPECT(!gitlab_mr_client_status(client, spv_bool(true), false));
+	SP_EXPECT(!client->status(spv_bool(true), false));
 	SP_EXPECT(sp_err_is(&ValueError));
 	sp_err_clear();
 }
@@ -180,12 +180,12 @@ static void test_base_url(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		SP_EXPECT(!gitlab_mr_client_new("grp/proj", "t", cases[i][0], NULL));
+		SP_EXPECT(!GitlabMrClient::create("grp/proj", "t", cases[i][0], NULL));
 		SP_EXPECT_STR(sp_err_msg(), cases[i][1]);
 		sp_err_clear();
 	}
 
-	SP_EXPECT(!gitlab_mr_client_new("proj", "t", NULL, NULL));
+	SP_EXPECT(!GitlabMrClient::create("proj", "t", NULL, NULL));
 	SP_EXPECT(sp_err_is(&GitLabMRConfigError));
 	sp_err_clear();
 }

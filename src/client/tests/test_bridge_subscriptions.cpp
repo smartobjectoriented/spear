@@ -15,7 +15,7 @@
  */
 
 struct endpoint {
-	struct sp_lock *lock;
+	Lock *lock;
 	sp_val *posts;		/**< List of {url, body, headers}. */
 	int64_t status;		/**< Status a delivery is refused with; 0 to accept. */
 };
@@ -40,10 +40,10 @@ static struct bridge_webhooks_post_result *fake_post(void *ctx, const char *url,
 	sp_val *posted = sp_json_loads(text);
 	char *answer = (char*)"";
 
-	sp_lock_acquire(endpoint->lock);
+	Lock::acquire(endpoint->lock);
 	spv_append(endpoint->posts, spv_dict_of("url", spv_str(url), "body", posted,
 						"headers", spv_copy(headers), NULL));
-	sp_lock_release(endpoint->lock);
+	Lock::release(endpoint->lock);
 
 	if (sp_streq(spv_get_str(posted, "type"), "verification"))
 		answer = sp_json_dumps(spv_dict_of("challenge", spv_get(posted, "challenge"), NULL));
@@ -117,7 +117,7 @@ static void test_identifiers(void)
 		      "\"finished_at\":\"2026-01-01T00:00:05+01:00\",\"duration_ms\":5000},"
 		      "\"cursor\":null}");
 	SP_EXPECT_STR(bridge_subscriptions_iso(1700000000), "2023-11-14T22:13:20Z");
-	catalog = bridge_subscriptions_catalog(sp_set_of("b", "a", NULL));
+	catalog = bridge_subscriptions_catalog(Set::of("b", "a", NULL));
 	SP_EXPECT_STR(sp_json_dumps_ex(spv_get(spv_get(spv_get(spv_get(spv_at(catalog, 0),
 								       "inputSchema"),
 							       "properties"),
@@ -138,10 +138,10 @@ static void test_service(void)
 {
 	char *dir = sp_fs_mkdtemp("bridge-events-", "", NULL);
 	char *path = sp_path_join(dir, "events", "subscriptions.json", NULL);
-	struct endpoint endpoint = { sp_lock_new(), spv_list(), 0 };
-	struct bridge_webhooks_transport *transport = bridge_webhooks_transport_new(NULL);
+	struct endpoint endpoint = { Lock::create(), spv_list(), 0 };
+	BridgeWebhooksTransport *transport = bridge_webhooks_transport_new(NULL);
 	double now = 1000.0;
-	struct event_service *service;
+	EventService *service;
 	char *secret = sp_cat("whsec_", sp_b64encode("kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk", 32),
 			      NULL);
 	sp_val *params, *result, *stored, *event;
@@ -149,17 +149,17 @@ static void test_service(void)
 
 	transport->post = fake_post;
 	transport->post_ctx = &endpoint;
-	service = event_service_new(sp_set_of("g", NULL), path, "me",
+	service = EventService::create(Set::of("g", NULL), path, "me",
 				    SP_TEMP(struct event_service_opts, { .transport = transport,
 								  .clock = fixed_clock,
 								  .clock_ctx = &now }));
 	SP_EXPECT(service != NULL);
-	event_service_attach(service, one_session, NULL);
+	service->attach(one_session, NULL);
 
-	SP_EXPECT(!event_service_handle(service, "events/poll", spv_dict(), "me"));
+	SP_EXPECT(!service->handle("events/poll", spv_dict(), "me"));
 	SP_EXPECT_INT(spv_get_int(sp_err_payload(), "code", 0), BRIDGE_SUBSCRIPTIONS_UNSUPPORTED);
 	sp_err_clear();
-	SP_EXPECT(!event_service_handle(service, "events/subscribe", spv_dict(), NULL));
+	SP_EXPECT(!service->handle("events/subscribe", spv_dict(), NULL));
 	SP_EXPECT_STR(spv_get_str(spv_get(sp_err_payload(), "data"), "reason"),
 		      "an authenticated principal is required");
 	sp_err_clear();
@@ -169,21 +169,21 @@ static void test_service(void)
 			     "delivery", spv_dict_of("url", spv_str("https://hooks.example/x"),
 						     "secret", spv_str(secret), NULL),
 			     NULL);
-	SP_EXPECT(!event_service_handle(service, "events/subscribe", params, "me"));
+	SP_EXPECT(!service->handle("events/subscribe", params, "me"));
 	SP_EXPECT_STR(spv_get_str(spv_get(sp_err_payload(), "data"), "reason"),
 		      "not a supervision group the operator authorized");
 	sp_err_clear();
 
 	spv_set(params, "arguments", spv_dict_of("group", spv_str("g"), "session", spv_str("s2"),
 						 NULL));
-	SP_EXPECT(!event_service_handle(service, "events/subscribe", params, "me"));
+	SP_EXPECT(!service->handle("events/subscribe", params, "me"));
 	SP_EXPECT_STR(spv_get_str(spv_get(sp_err_payload(), "data"), "reason"),
 		      "not a supervised session of this group");
 	sp_err_clear();
 
 	spv_set(params, "arguments", spv_dict_of("group", spv_str("g"), NULL));
 	spv_set_int(params, "ttlMs", 1);
-	result = event_service_handle(service, "events/subscribe", params, "me");
+	result = service->handle("events/subscribe", params, "me");
 	SP_EXPECT(result != NULL);
 	SP_EXPECT_STR(spv_get_str(result, "refreshBefore"), "1970-01-01T00:17:40Z");
 	SP_EXPECT(!spv_has(result, "deliveryStatus"));
@@ -194,35 +194,35 @@ static void test_service(void)
 	SP_EXPECT_INT(spv_len(spv_get(stored, "subscriptions")), 1);
 	SP_EXPECT_INT(spv_len(spv_get(stored, "verified")), 1);
 
-	result = event_service_handle(service, "events/subscribe", params, "me");
+	result = service->handle("events/subscribe", params, "me");
 	SP_EXPECT(spv_get_bool(spv_get(result, "deliveryStatus"), "active"));
 	SP_EXPECT_INT(spv_len(endpoint.posts), 1);
 
 	event = spv_dict_of("id", spv_str("spear.turn.finished:s1:1"), "session", spv_str("s1"),
 			    "group", spv_str("g"), "turn", spv_int(1), "outcome", spv_str("idle"),
 			    "finished_at", spv_str("2026-01-01T00:00:05+01:00"), NULL);
-	SP_EXPECT(event_service_publish(service, event));
-	SP_EXPECT(event_service_publish(service, event));
-	SP_EXPECT(!event_service_publish(service, spv_dict_of("group", spv_str("x"), NULL)));
-	dispatcher_idle(service->dispatcher, 5);
+	SP_EXPECT(service->publish(event));
+	SP_EXPECT(service->publish(event));
+	SP_EXPECT(!service->publish(spv_dict_of("group", spv_str("x"), NULL)));
+	service->dispatcher->idle(5);
 	SP_EXPECT_INT(spv_len(endpoint.posts), 2);
 	SP_EXPECT_STR(spv_get_str(spv_get(spv_at(endpoint.posts, 1), "headers"), "webhook-id"),
 		      bridge_subscriptions_event_id(event));
-	SP_EXPECT_INT(spv_get_int(event_service_status(service), "delivered", 0), 1);
+	SP_EXPECT_INT(spv_get_int(service->status(), "delivered", 0), 1);
 
 	/* A 410 is final: no retry, the delivery is abandoned. */
 
 	endpoint.status = 410;
 	spv_set_str(event, "id", "spear.turn.finished:s1:2");
-	event_service_publish(service, event);
-	dispatcher_idle(service->dispatcher, 5);
-	SP_EXPECT_INT(spv_get_int(event_service_status(service), "abandoned", 0), 1);
+	service->publish(event);
+	service->dispatcher->idle(5);
+	SP_EXPECT_INT(spv_get_int(service->status(), "abandoned", 0), 1);
 
-	result = event_service_handle(service, "events/unsubscribe", params, "me");
+	result = service->handle("events/unsubscribe", params, "me");
 	SP_EXPECT_STR(spv_get_str(result, "resultType"), "complete");
 	stored = sp_json_loads(sp_fs_read_text(path));
 	SP_EXPECT_INT(spv_len(spv_get(stored, "subscriptions")), 0);
-	event_service_close(service, 1);
+	service->close(1);
 	sp_fs_rmtree(dir, true);
 }
 
@@ -234,11 +234,11 @@ static void test_load_terminates(void)
 {
 	char *dir = sp_fs_mkdtemp("bridge-events-", "", NULL);
 	char *path = sp_path_join(dir, "subscriptions.json", NULL);
-	struct endpoint endpoint = { sp_lock_new(), spv_list(), 0 };
-	struct bridge_webhooks_transport *transport = bridge_webhooks_transport_new(NULL);
+	struct endpoint endpoint = { Lock::create(), spv_list(), 0 };
+	BridgeWebhooksTransport *transport = bridge_webhooks_transport_new(NULL);
 	char *secret = sp_cat("whsec_", sp_b64encode("kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk", 32),
 			      NULL);
-	struct event_service *service;
+	EventService *service;
 	double now = 1000.0;
 	sp_val *store = spv_dict_of(
 		"version", spv_int(1),
@@ -259,17 +259,17 @@ static void test_load_terminates(void)
 	sp_fs_write_text(path, sp_json_dumps(store));
 	transport->post = fake_post;
 	transport->post_ctx = &endpoint;
-	service = event_service_new(sp_set_of("g", NULL), path, "me",
+	service = EventService::create(Set::of("g", NULL), path, "me",
 				    SP_TEMP(struct event_service_opts, { .transport = transport,
 								  .clock = fixed_clock,
 								  .clock_ctx = &now }));
 	SP_EXPECT(service != NULL);
-	dispatcher_idle(service->dispatcher, 5);
+	service->dispatcher->idle(5);
 	SP_EXPECT_INT(spv_len(endpoint.posts), 1);
 	SP_EXPECT_STR(spv_get_str(spv_get(spv_at(endpoint.posts, 0), "body"), "type"), "terminated");
 	SP_EXPECT_STR(spv_get_str(spv_at(endpoint.posts, 0), "url"), "https://hooks.example/a");
 	SP_EXPECT_INT(spv_len(service->subscriptions), 0);
-	event_service_close(service, 1);
+	service->close(1);
 	sp_fs_rmtree(dir, true);
 }
 

@@ -13,10 +13,10 @@
 
 #define EXPECT_WORDS(got, want)                                                     \
 	do {                                                                        \
-		struct sp_strv *words_got = (got);                                  \
+		Strv *words_got = (got);                                  \
 		SP_EXPECT(!sp_err());                                               \
-		SP_EXPECT(words_got && sp_strv_eq(words_got, (want)));              \
-		if (words_got && !sp_strv_eq(words_got, (want)))                    \
+		SP_EXPECT(words_got && Strv::eq(words_got, (want)));              \
+		if (words_got && !Strv::eq(words_got, (want)))                    \
 			fprintf(stderr, "  got: %s\n", sp_join("|", words_got));    \
 		sp_err_clear();                                                     \
 	} while (0)
@@ -41,66 +41,66 @@ static void test_shlex(void)
 {
 	/* Plain splitting. */
 
-	EXPECT_WORDS(sp_shlex_split("a b c"), sp_strv_of("a", "b", "c", NULL));
+	EXPECT_WORDS(sp_shlex_split("a b c"), Strv::of("a", "b", "c", NULL));
 	EXPECT_WORDS(sp_shlex_split("  leading and trailing  "),
-	             sp_strv_of("leading", "and", "trailing", NULL));
-	EXPECT_WORDS(sp_shlex_split(""), sp_strv_new());
-	EXPECT_WORDS(sp_shlex_split("   "), sp_strv_new());
-	EXPECT_WORDS(sp_shlex_split("a\tb\nc\rd"), sp_strv_of("a", "b", "c", "d", NULL));
+	             Strv::of("leading", "and", "trailing", NULL));
+	EXPECT_WORDS(sp_shlex_split(""), Strv::create());
+	EXPECT_WORDS(sp_shlex_split("   "), Strv::create());
+	EXPECT_WORDS(sp_shlex_split("a\tb\nc\rd"), Strv::of("a", "b", "c", "d", NULL));
 	EXPECT_WORDS(sp_shlex_split("'single quoted' \"double quoted\""),
-	             sp_strv_of("single quoted", "double quoted", NULL));
-	EXPECT_WORDS(sp_shlex_split("\"it's\" a test"), sp_strv_of("it's", "a", "test", NULL));
-	EXPECT_WORDS(sp_shlex_split("a\"b\"c"), sp_strv_of("abc", NULL));
-	EXPECT_WORDS(sp_shlex_split("a'b'c"), sp_strv_of("abc", NULL));
+	             Strv::of("single quoted", "double quoted", NULL));
+	EXPECT_WORDS(sp_shlex_split("\"it's\" a test"), Strv::of("it's", "a", "test", NULL));
+	EXPECT_WORDS(sp_shlex_split("a\"b\"c"), Strv::of("abc", NULL));
+	EXPECT_WORDS(sp_shlex_split("a'b'c"), Strv::of("abc", NULL));
 	EXPECT_WORDS(sp_shlex_split("\"nested 'single' inside\""),
-	             sp_strv_of("nested 'single' inside", NULL));
+	             Strv::of("nested 'single' inside", NULL));
 	EXPECT_WORDS(sp_shlex_split("'nested \"double\" inside'"),
-	             sp_strv_of("nested \"double\" inside", NULL));
-	EXPECT_WORDS(sp_shlex_split("esc\\ aped"), sp_strv_of("esc aped", NULL));
-	EXPECT_WORDS(sp_shlex_split("back\\\\slash"), sp_strv_of("back\\slash", NULL));
-	EXPECT_WORDS(sp_shlex_split("\"esc \\\" in dq\""), sp_strv_of("esc \" in dq", NULL));
-	EXPECT_WORDS(sp_shlex_split("'no \\ esc'"), sp_strv_of("no \\ esc", NULL));
-	EXPECT_WORDS(sp_shlex_split("\"\\$HOME \\` \\n\""), sp_strv_of("\\$HOME \\` \\n", NULL));
-	EXPECT_WORDS(sp_shlex_split("''"), sp_strv_of("", NULL));
-	EXPECT_WORDS(sp_shlex_split("\"\" x \"\""), sp_strv_of("", "x", "", NULL));
-	EXPECT_WORDS(sp_shlex_split("a '' b"), sp_strv_of("a", "", "b", NULL));
+	             Strv::of("nested \"double\" inside", NULL));
+	EXPECT_WORDS(sp_shlex_split("esc\\ aped"), Strv::of("esc aped", NULL));
+	EXPECT_WORDS(sp_shlex_split("back\\\\slash"), Strv::of("back\\slash", NULL));
+	EXPECT_WORDS(sp_shlex_split("\"esc \\\" in dq\""), Strv::of("esc \" in dq", NULL));
+	EXPECT_WORDS(sp_shlex_split("'no \\ esc'"), Strv::of("no \\ esc", NULL));
+	EXPECT_WORDS(sp_shlex_split("\"\\$HOME \\` \\n\""), Strv::of("\\$HOME \\` \\n", NULL));
+	EXPECT_WORDS(sp_shlex_split("''"), Strv::of("", NULL));
+	EXPECT_WORDS(sp_shlex_split("\"\" x \"\""), Strv::of("", "x", "", NULL));
+	EXPECT_WORDS(sp_shlex_split("a '' b"), Strv::of("a", "", "b", NULL));
 	EXPECT_WORDS(sp_shlex_split("caf\xC3\xA9 \"na\xC3\xAFve r\xC3\xA9sum\xC3\xA9\" "
 				    "\xE6\x97\xA5\xE6\x9C\xAC"),
-	             sp_strv_of("caf\xC3\xA9", "na\xC3\xAFve r\xC3\xA9sum\xC3\xA9",
+	             Strv::of("caf\xC3\xA9", "na\xC3\xAFve r\xC3\xA9sum\xC3\xA9",
 				"\xE6\x97\xA5\xE6\x9C\xAC", NULL));
-	EXPECT_WORDS(sp_shlex_split("a#b c # d"), sp_strv_of("a#b", "c", "#", "d", NULL));
-	EXPECT_WORDS(sp_shlex_split("\\x"), sp_strv_of("x", NULL));
-	EXPECT_WORDS(sp_shlex_split("a\\\nb"), sp_strv_of("a\nb", NULL));
-	EXPECT_WORDS(sp_shlex_split("x=\"a b\" y=c"), sp_strv_of("x=a b", "y=c", NULL));
-	EXPECT_WORDS(sp_shlex_split("--opt='v w'"), sp_strv_of("--opt=v w", NULL));
-	EXPECT_WORDS(sp_shlex_split("\"a\"'b'c"), sp_strv_of("abc", NULL));
-	EXPECT_WORDS(sp_shlex_split("tab\\\tsep"), sp_strv_of("tab\tsep", NULL));
+	EXPECT_WORDS(sp_shlex_split("a#b c # d"), Strv::of("a#b", "c", "#", "d", NULL));
+	EXPECT_WORDS(sp_shlex_split("\\x"), Strv::of("x", NULL));
+	EXPECT_WORDS(sp_shlex_split("a\\\nb"), Strv::of("a\nb", NULL));
+	EXPECT_WORDS(sp_shlex_split("x=\"a b\" y=c"), Strv::of("x=a b", "y=c", NULL));
+	EXPECT_WORDS(sp_shlex_split("--opt='v w'"), Strv::of("--opt=v w", NULL));
+	EXPECT_WORDS(sp_shlex_split("\"a\"'b'c"), Strv::of("abc", NULL));
+	EXPECT_WORDS(sp_shlex_split("tab\\\tsep"), Strv::of("tab\tsep", NULL));
 	EXPECT_WORDS(sp_shlex_split("semi;colon&amp|pipe"),
-	             sp_strv_of("semi;colon&amp|pipe", NULL));
+	             Strv::of("semi;colon&amp|pipe", NULL));
 
 	/* Comments dropped. */
 
-	EXPECT_WORDS(sp_shlex_split_comments("a b # comment"), sp_strv_of("a", "b", NULL));
-	EXPECT_WORDS(sp_shlex_split_comments("a#b c"), sp_strv_of("a", NULL));
-	EXPECT_WORDS(sp_shlex_split_comments("# all comment\nx y"), sp_strv_of("x", "y", NULL));
+	EXPECT_WORDS(sp_shlex_split_comments("a b # comment"), Strv::of("a", "b", NULL));
+	EXPECT_WORDS(sp_shlex_split_comments("a#b c"), Strv::of("a", NULL));
+	EXPECT_WORDS(sp_shlex_split_comments("# all comment\nx y"), Strv::of("x", "y", NULL));
 	EXPECT_WORDS(sp_shlex_split_comments("\"#not\" '#no' # yes"),
-	             sp_strv_of("#not", "#no", NULL));
-	EXPECT_WORDS(sp_shlex_split_comments("a \\# b"), sp_strv_of("a", "#", "b", NULL));
+	             Strv::of("#not", "#no", NULL));
+	EXPECT_WORDS(sp_shlex_split_comments("a \\# b"), Strv::of("a", "#", "b", NULL));
 
 	/* Operator tokens. */
 
-	EXPECT_WORDS(sp_shlex_tokens("a&&b", ";&|"), sp_strv_of("a", "&&", "b", NULL));
+	EXPECT_WORDS(sp_shlex_tokens("a&&b", ";&|"), Strv::of("a", "&&", "b", NULL));
 	EXPECT_WORDS(sp_shlex_tokens("ls | grep x; echo \"a;b\"", ";&|"),
-	             sp_strv_of("ls", "|", "grep", "x", ";", "echo", "a;b", NULL));
+	             Strv::of("ls", "|", "grep", "x", ";", "echo", "a;b", NULL));
 	EXPECT_WORDS(sp_shlex_tokens("cmd > out 2>&1", ";&|()<>"),
-	             sp_strv_of("cmd", ">", "out", "2", ">&", "1", NULL));
+	             Strv::of("cmd", ">", "out", "2", ">&", "1", NULL));
 	EXPECT_WORDS(sp_shlex_tokens("echo $(date)", ";&|()<>"),
-	             sp_strv_of("echo", "$", "(", "date", ")", NULL));
-	EXPECT_WORDS(sp_shlex_tokens("x # c ; y", ";&|"), sp_strv_of("x", NULL));
-	EXPECT_WORDS(sp_shlex_tokens("a'&'b|c", ";&|"), sp_strv_of("a&b", "|", "c", NULL));
-	EXPECT_WORDS(sp_shlex_tokens("", ";&|"), sp_strv_new());
+	             Strv::of("echo", "$", "(", "date", ")", NULL));
+	EXPECT_WORDS(sp_shlex_tokens("x # c ; y", ";&|"), Strv::of("x", NULL));
+	EXPECT_WORDS(sp_shlex_tokens("a'&'b|c", ";&|"), Strv::of("a&b", "|", "c", NULL));
+	EXPECT_WORDS(sp_shlex_tokens("", ";&|"), Strv::create());
 	EXPECT_WORDS(sp_shlex_tokens("true||echo hi", ";&|"),
-	             sp_strv_of("true", "||", "echo", "hi", NULL));
+	             Strv::of("true", "||", "echo", "hi", NULL));
 
 	/* Unbalanced input. */
 
@@ -124,7 +124,7 @@ static void test_shlex(void)
 	SP_EXPECT_STR(sp_shlex_quote("new\nline"), "'new\nline'");
 	SP_EXPECT_STR(sp_shlex_quote("''"), "''\"'\"''\"'\"''");
 	SP_EXPECT_STR(sp_shlex_quote("tab\there"), "'tab\there'");
-	SP_EXPECT_STR(sp_shlex_join(sp_strv_of("echo", "a b", "it's", "", "x", NULL)),
+	SP_EXPECT_STR(sp_shlex_join(Strv::of("echo", "a b", "it's", "", "x", NULL)),
 	              "echo 'a b' 'it'\"'\"'s' '' x");
 	SP_EXPECT_STR(sp_shlex_join(sp_shlex_split("ls -l 'my file' \"a\\\"b\"")),
 	              "ls -l 'my file' 'a\"b'");

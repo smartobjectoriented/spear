@@ -80,7 +80,7 @@ const sp_val *generate_diagrams_legend(void);
  * @return The names.
  */
 
-const struct sp_strv *generate_diagrams_order(void);
+const Strv *generate_diagrams_order(void);
 
 /**
  * @brief Where a layout puts the boxes.
@@ -89,7 +89,7 @@ const struct sp_strv *generate_diagrams_order(void);
 struct generate_diagrams_layout {
 	int64_t width;        /**< Width of the drawing. */
 	int64_t bottom;       /**< Lowest edge of the last row of boxes. */
-	struct sp_map *boxes; /**< Node key -> struct generate_diagrams_box *. */
+	Map *boxes; /**< Node key -> struct generate_diagrams_box *. */
 };
 
 /**
@@ -109,7 +109,7 @@ struct generate_diagrams_box {
  * @return The lines; one empty line for an empty text.
  */
 
-struct sp_strv *generate_diagrams_wrap(const char *s, int64_t width);
+Strv *generate_diagrams_wrap(const char *s, int64_t width);
 
 /**
  * @brief One SVG text element, its value escaped.

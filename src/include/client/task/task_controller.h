@@ -14,24 +14,27 @@
 #include <common/sp.h>
 #include <client/agent/integration/agent_roles.h>
 
-struct agent_context;
-struct agent_result;
-struct agent_runtime;
-struct completion_evaluation;
-struct diff_evidence;
-struct exploration_policy;
-struct exploration_report;
-struct planning_policy;
-struct review_policy;
-struct review_repair_policy;
-struct review_result;
-struct session_handle;
-struct standard_store;
-struct tool_exposure_policy;
-struct tool_registry;
-struct tool_result_envelope;
-struct training_store;
-struct working_state;
+class AgentContext;
+class AgentResult;
+class AgentRuntime;
+class CompletionEvaluation;
+class DiffEvidence;
+class ExplorationPolicy;
+class ExplorationReport;
+class PlanningPolicy;
+class ReviewPolicy;
+class ReviewRepairPolicy;
+class ReviewResult;
+class SessionHandle;
+class StandardStore;
+class TaskController;
+class TaskRequest;
+class TaskResult;
+class ToolExposurePolicy;
+class ToolRegistry;
+class ToolResultEnvelope;
+class TrainingStore;
+class WorkingState;
 
 /**
  * @brief Runs one tool call for a task; the same shape as the agent context's executor.
@@ -45,8 +48,8 @@ struct working_state;
  * @return The result envelope; NULL with a pending error.
  */
 
-typedef struct tool_result_envelope *(*task_controller_tool_executor_fn)(
-	void *ctx, struct agent_context *context, const char *tool_call_id, const char *name,
+typedef ToolResultEnvelope *(*task_controller_tool_executor_fn)(
+	void *ctx, AgentContext *context, const char *tool_call_id, const char *name,
 	const sp_val *arguments, sp_val *cache);
 
 /**
@@ -59,9 +62,9 @@ typedef struct tool_result_envelope *(*task_controller_tool_executor_fn)(
  * @return The child's session handle; NULL with a pending error.
  */
 
-typedef struct session_handle *(*task_controller_child_session_factory_fn)(
-	void *ctx, enum agent_role role, struct agent_context *parent,
-	struct working_state *state);
+typedef SessionHandle *(*task_controller_child_session_factory_fn)(
+	void *ctx, enum agent_role role, AgentContext *parent,
+	WorkingState *state);
 
 /**
  * @brief Runs the project's acceptance bench.
@@ -72,7 +75,7 @@ typedef struct session_handle *(*task_controller_child_session_factory_fn)(
  */
 
 typedef sp_val *(*task_controller_verification_runner_fn)(void *ctx,
-							  struct agent_context *context);
+							  AgentContext *context);
 
 /**
  * @brief Is told each bench verdict.
@@ -84,8 +87,8 @@ typedef sp_val *(*task_controller_verification_runner_fn)(void *ctx,
  * @param source   Which pass ran it: "bench", "bench_retry" or "review_repair".
  */
 
-typedef void (*task_controller_bench_observer_fn)(void *ctx, struct agent_context *context,
-						  struct agent_result *result, bool verdict,
+typedef void (*task_controller_bench_observer_fn)(void *ctx, AgentContext *context,
+						  AgentResult *result, bool verdict,
 						  const char *source);
 
 /**
@@ -96,8 +99,8 @@ typedef void (*task_controller_bench_observer_fn)(void *ctx, struct agent_contex
  * @return The diff evidence; NULL with a pending error.
  */
 
-typedef struct diff_evidence *(*task_controller_diff_provider_fn)(void *ctx,
-								  struct agent_context *context);
+typedef DiffEvidence *(*task_controller_diff_provider_fn)(void *ctx,
+								  AgentContext *context);
 
 /**
  * @brief Applies an application-specific mutation when the agent modified nothing.
@@ -108,8 +111,8 @@ typedef struct diff_evidence *(*task_controller_diff_provider_fn)(void *ctx,
  * @return The result to carry on with; NULL with a pending error.
  */
 
-typedef struct agent_result *(*task_controller_compatibility_mutation_fn)(
-	void *ctx, struct agent_context *context, struct agent_result *result);
+typedef AgentResult *(*task_controller_compatibility_mutation_fn)(
+	void *ctx, AgentContext *context, AgentResult *result);
 
 /**
  * @brief How a task ended, as the application sees it.
@@ -139,11 +142,12 @@ const char *task_status_str(enum task_status status);
  * callers, not global feature flags.
  */
 
-struct task_request {
+class TaskRequest {
+public:
 	const char *objective;
-	struct agent_context *context;
-	struct sp_strv *project_scope;
-	struct sp_strv *project_rules;
+	AgentContext *context;
+	Strv *project_scope;
+	Strv *project_rules;
 	bool web_enabled;
 	bool memory_write_enabled;
 	bool enable_explorer;		/**< child agents are opt-in */
@@ -157,6 +161,25 @@ struct task_request {
 	bool gitlab_merge_enabled;	/**< the operator configured a GitLab project */
 	bool enable_review_repair;
 	sp_val *standard_binding;	/**< dict, or NULL when the task binds none */
+
+	/**
+	 * @brief Builds a task request and validates it.
+	 *
+	 * A standard binding given here is copied onto the context.
+	 *
+	 * @param objective      What the user asked for.
+	 * @param context        The task's agent context.
+	 * @param project_scope  Project roots, the workspace first.
+	 * @param opts           Optional fields; NULL for the defaults.
+	 * @return The request; NULL with a pending error.
+	 * @exception ValueError when the objective is blank, the context and its
+	 *            working state name different tasks, or the context already
+	 *            carries a different standard binding.
+	 */
+
+	static TaskRequest *create(const char *objective, AgentContext *context,
+					   const Strv *project_scope,
+					   const struct task_request_opts *opts);
 };
 
 /**
@@ -166,7 +189,7 @@ struct task_request {
  */
 
 struct task_request_opts {
-	const struct sp_strv *project_rules;	/**< NULL for none */
+	const Strv *project_rules;	/**< NULL for none */
 	bool web_enabled;
 	bool memory_write_enabled;
 	bool enable_explorer;
@@ -195,51 +218,33 @@ struct task_request_opts {
 	}
 
 /**
- * @brief Builds a task request and validates it.
- *
- * A standard binding given here is copied onto the context.
- *
- * @param objective      What the user asked for.
- * @param context        The task's agent context.
- * @param project_scope  Project roots, the workspace first.
- * @param opts           Optional fields; NULL for the defaults.
- * @return The request; NULL with a pending error.
- * @exception ValueError when the objective is blank, the context and its
- *            working state name different tasks, or the context already
- *            carries a different standard binding.
- */
-
-struct task_request *task_request_new(const char *objective, struct agent_context *context,
-				      const struct sp_strv *project_scope,
-				      const struct task_request_opts *opts);
-
-/**
  * @brief Everything a finished task hands back to the application.
  */
 
-struct task_result {
+class TaskResult {
+public:
 	const char *task_id;
 	const char *session_id;			/**< NULL without a session */
 	enum task_status status;
 	const char *final_response;
-	struct working_state *working_state;
-	struct agent_result *agent_result;
-	struct completion_evaluation *verification;
-	struct review_result *review;		/**< NULL when no review ran */
-	struct exploration_report *exploration;	/**< NULL when no exploration ran */
+	WorkingState *working_state;
+	AgentResult *agent_result;
+	CompletionEvaluation *verification;
+	ReviewResult *review;		/**< NULL when no review ran */
+	ExplorationReport *exploration;	/**< NULL when no exploration ran */
 	const char *checkpoint_status;		/**< NULL without a checkpoint */
 	sp_val *budget;				/**< dict; empty without a budget manager */
 	const char *terminal_reason;
-	struct sp_strv *warnings;
+	Strv *warnings;
+
+	/**
+	 * @brief An empty task result with no warnings.
+	 *
+	 * @return The result, for the caller to fill.
+	 */
+
+	static TaskResult *create();
 };
-
-/**
- * @brief An empty task result with no warnings.
- *
- * @return The result, for the caller to fill.
- */
-
-struct task_result *task_result_new(void);
 
 /**
  * @brief The optional collaborators of a task controller. Zero means the default.
@@ -256,22 +261,23 @@ struct task_controller_opts {
 	void *diff_provider_ctx;
 	task_controller_compatibility_mutation_fn compatibility_mutation;
 	void *compatibility_mutation_ctx;
-	struct planning_policy *planning_policy;		/**< NULL for a default policy */
-	struct exploration_policy *exploration_policy;		/**< NULL for a default policy */
-	struct review_policy *review_policy;			/**< NULL for a default policy */
-	struct tool_exposure_policy *tool_exposure_policy;	/**< NULL for a default policy */
-	struct review_repair_policy *review_repair_policy;
-	struct training_store *training_store;
-	struct standard_store *standard_store;
+	PlanningPolicy *planning_policy;		/**< NULL for a default policy */
+	ExplorationPolicy *exploration_policy;		/**< NULL for a default policy */
+	ReviewPolicy *review_policy;			/**< NULL for a default policy */
+	ToolExposurePolicy *tool_exposure_policy;	/**< NULL for a default policy */
+	ReviewRepairPolicy *review_repair_policy;
+	TrainingStore *training_store;
+	StandardStore *standard_store;
 };
 
 /**
  * @brief Synchronous bounded orchestration for the main, explorer and reviewer agents.
  */
 
-struct task_controller {
-	struct agent_runtime *runtime;
-	struct tool_registry *registry;
+class TaskController {
+public:
+	AgentRuntime *runtime;
+	ToolRegistry *registry;
 	task_controller_tool_executor_fn tool_executor;
 	void *tool_executor_ctx;
 	task_controller_child_session_factory_fn child_session_factory;
@@ -284,70 +290,68 @@ struct task_controller {
 	void *diff_provider_ctx;
 	task_controller_compatibility_mutation_fn compatibility_mutation;
 	void *compatibility_mutation_ctx;
-	struct planning_policy *planning_policy;
-	struct exploration_policy *exploration_policy;
-	struct review_policy *review_policy;
-	struct tool_exposure_policy *tool_exposure_policy;
-	struct review_repair_policy *review_repair_policy;	/**< NULL: decided per request */
-	struct training_store *training_store;			/**< NULL: no training capture */
-	struct standard_store *standard_store;			/**< NULL: bindings not rechecked */
-	struct sp_map *_provision_universe;	/**< cache the mixed orchestrator keeps here */
+	PlanningPolicy *planning_policy;
+	ExplorationPolicy *exploration_policy;
+	ReviewPolicy *review_policy;
+	ToolExposurePolicy *tool_exposure_policy;
+	ReviewRepairPolicy *review_repair_policy;	/**< NULL: decided per request */
+	TrainingStore *training_store;			/**< NULL: no training capture */
+	StandardStore *standard_store;			/**< NULL: bindings not rechecked */
+	Map *_provision_universe;	/**< cache the mixed orchestrator keeps here */
+
+	/**
+	 * @brief Creates a controller.
+	 *
+	 * @param runtime            Runtime that runs the agent loop.
+	 * @param registry           Registry the tool views are selected from.
+	 * @param tool_executor      Executes the tool calls of child agents.
+	 * @param tool_executor_ctx  State handed to tool_executor.
+	 * @param opts               Optional collaborators; NULL for none.
+	 * @return The controller.
+	 */
+
+	static TaskController *create(AgentRuntime *runtime,
+					      ToolRegistry *registry,
+					      task_controller_tool_executor_fn tool_executor,
+					      void *tool_executor_ctx,
+					      const struct task_controller_opts *opts);
+
+	/**
+	 * @brief Runs one task to its terminal status.
+	 *
+	 * Pins a bound standard's identity, selects the tool view, plans, optionally
+	 * explores, runs the agent, verifies, optionally reviews and repairs once,
+	 * then completes the task and derives the training artifacts.
+	 *
+	 * @param request  The task.
+	 * @return The result; NULL with a pending error.
+	 * @exception ValueError when the bound standard's canonical source changed.
+	 */
+
+	TaskResult *run(TaskRequest *request);
+
+	/**
+	 * @brief Assembles a task result and finalises learning and training capture.
+	 *
+	 * Failures of the training capture are reported to the observer and never
+	 * fail the task.
+	 *
+	 * @param request       The task.
+	 * @param status        How it ended.
+	 * @param result        The agent's result.
+	 * @param verification  Completion evaluation; NULL evaluates the working state now.
+	 * @param review        Review result; may be NULL.
+	 * @param exploration   Exploration report; may be NULL.
+	 * @param warnings      Gate warnings; NULL for none.
+	 * @return The result; NULL with a pending error.
+	 */
+
+	static TaskResult *result(TaskRequest *request, enum task_status status,
+					  AgentResult *result,
+					  CompletionEvaluation *verification,
+					  ReviewResult *review,
+					  ExplorationReport *exploration,
+					  const Strv *warnings);
 };
-
-/**
- * @brief Creates a controller.
- *
- * @param runtime            Runtime that runs the agent loop.
- * @param registry           Registry the tool views are selected from.
- * @param tool_executor      Executes the tool calls of child agents.
- * @param tool_executor_ctx  State handed to tool_executor.
- * @param opts               Optional collaborators; NULL for none.
- * @return The controller.
- */
-
-struct task_controller *task_controller_new(struct agent_runtime *runtime,
-					    struct tool_registry *registry,
-					    task_controller_tool_executor_fn tool_executor,
-					    void *tool_executor_ctx,
-					    const struct task_controller_opts *opts);
-
-/**
- * @brief Runs one task to its terminal status.
- *
- * Pins a bound standard's identity, selects the tool view, plans, optionally
- * explores, runs the agent, verifies, optionally reviews and repairs once,
- * then completes the task and derives the training artifacts.
- *
- * @param self     Controller.
- * @param request  The task.
- * @return The result; NULL with a pending error.
- * @exception ValueError when the bound standard's canonical source changed.
- */
-
-struct task_result *task_controller_run(struct task_controller *self,
-					struct task_request *request);
-
-/**
- * @brief Assembles a task result and finalises learning and training capture.
- *
- * Failures of the training capture are reported to the observer and never
- * fail the task.
- *
- * @param request       The task.
- * @param status        How it ended.
- * @param result        The agent's result.
- * @param verification  Completion evaluation; NULL evaluates the working state now.
- * @param review        Review result; may be NULL.
- * @param exploration   Exploration report; may be NULL.
- * @param warnings      Gate warnings; NULL for none.
- * @return The result; NULL with a pending error.
- */
-
-struct task_result *task_controller_result(struct task_request *request, enum task_status status,
-					   struct agent_result *result,
-					   struct completion_evaluation *verification,
-					   struct review_result *review,
-					   struct exploration_report *exploration,
-					   const struct sp_strv *warnings);
 
 #endif

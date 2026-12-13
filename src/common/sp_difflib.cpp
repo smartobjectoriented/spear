@@ -11,15 +11,6 @@
 
 #include <common/sp_difflib.h>
 
-/** Open-addressing table giving each distinct code point a dense id. */
-
-struct cp_ids {
-	uint32_t *keys;               /**< Code point plus one; 0 marks a free slot. */
-	int32_t *ids;
-	size_t cap;
-	int32_t count;
-};
-
 /** Region of both sequences still to be searched for a match. */
 
 struct span {
@@ -34,27 +25,6 @@ struct span {
 struct scored {
 	double score;
 	const char *text;
-};
-
-/** The comparison of two sequences. */
-
-struct sp_matcher {
-	bool text;                    /**< Elements are code points, else whole strings. */
-	bool autojunk;
-	struct cp_ids cps;            /**< Ids of the code points of b. */
-	struct sp_map *lines;         /**< Ids of the lines of b, stored plus one. */
-	int32_t *a;                   /**< Ids of a's elements; -1 when absent from b. */
-	int32_t *b;
-	int64_t la;
-	int64_t lb;
-	int32_t nids;
-	int64_t *first;               /**< pos[first[id] .. first[id + 1]) are id's places in b. */
-	int64_t *pos;
-	bool *popular;                /**< Ids the automatic junk rule removed from the index. */
-	int32_t *row[2];              /**< Match lengths ending at the previous and current a. */
-	int64_t *touched[2];          /**< Entries of each row that are not zero. */
-	struct sp_matches *blocks;
-	struct sp_opcodes *opcodes;
 };
 
 /**
@@ -162,7 +132,7 @@ static int32_t cp_ids_get(struct cp_ids *t, uint32_t cp, bool add)
  * @param m  Matcher whose b, lb and nids are set.
  */
 
-static void chain_b(struct sp_matcher *m)
+static void chain_b(Matcher *m)
 {
 	int64_t *next, i, ntest;
 	int32_t id;
@@ -198,7 +168,7 @@ static void chain_b(struct sp_matcher *m)
  * @param b  String whose code points are the elements.
  */
 
-static void set_b_text(struct sp_matcher *m, const char *b)
+static void set_b_text(Matcher *m, const char *b)
 {
 	const char *p = b ? b : "";
 	int64_t n = 0;
@@ -220,7 +190,7 @@ static void set_b_text(struct sp_matcher *m, const char *b)
  * @param a  String whose code points are the elements.
  */
 
-static void set_a_text(struct sp_matcher *m, const char *a)
+static void set_a_text(Matcher *m, const char *a)
 {
 	const char *p = a ? a : "";
 	int64_t n = 0;
@@ -247,9 +217,9 @@ static void set_a_text(struct sp_matcher *m, const char *a)
  * @return The matcher.
  */
 
-struct sp_matcher *sp_matcher_new_ex(const char *a, const char *b, bool autojunk)
+Matcher *Matcher::new_ex(const char *a, const char *b, bool autojunk)
 {
-	struct sp_matcher *m = SP_NEW(struct sp_matcher);
+	Matcher *m = SP_NEW(Matcher);
 
 	m->text = true;
 	m->autojunk = autojunk;
@@ -267,9 +237,9 @@ struct sp_matcher *sp_matcher_new_ex(const char *a, const char *b, bool autojunk
  * @return The matcher.
  */
 
-struct sp_matcher *sp_matcher_new(const char *a, const char *b)
+Matcher *Matcher::create(const char *a, const char *b)
 {
-	return sp_matcher_new_ex(a, b, true);
+	return Matcher::new_ex(a, b, true);
 }
 
 /**
@@ -281,16 +251,16 @@ struct sp_matcher *sp_matcher_new(const char *a, const char *b)
  * @return The matcher.
  */
 
-struct sp_matcher *sp_matcher_new_lines(const struct sp_strv *a, const struct sp_strv *b,
-					bool autojunk)
+Matcher *Matcher::new_lines(const Strv *a, const Strv *b,
+				      bool autojunk)
 {
-	struct sp_matcher *m = SP_NEW(struct sp_matcher);
+	Matcher *m = SP_NEW(Matcher);
 	size_t la = a ? a->len : 0, lb = b ? b->len : 0, i;
 	const char *line;
 	uintptr_t id;
 
 	m->autojunk = autojunk;
-	m->lines = sp_map_new();
+	m->lines = Map::create();
 	m->a = static_cast<int32_t*>(sp_alloc_atomic((la + 1) * sizeof(*m->a)));
 	m->b = static_cast<int32_t*>(sp_alloc_atomic((lb + 1) * sizeof(*m->b)));
 	m->la = (int64_t)la;
@@ -298,18 +268,18 @@ struct sp_matcher *sp_matcher_new_lines(const struct sp_strv *a, const struct sp
 
 	for (i = 0; i < lb; i++) {
 		line = b->items[i] ? b->items[i] : "";
-		id = (uintptr_t)sp_map_get(m->lines, line);
+		id = (uintptr_t)m->lines->get(line);
 
 		if (!id) {
 			id = (uintptr_t)++m->nids;
-			sp_map_set(m->lines, line, (void *)id);
+			m->lines->set(line, (void *)id);
 		}
 
 		m->b[i] = (int32_t)id - 1;
 	}
 
 	for (i = 0; i < la; i++)
-		m->a[i] = (int32_t)(uintptr_t)sp_map_get(m->lines, a->items[i] ? a->items[i] : "") -
+		m->a[i] = (int32_t)(uintptr_t)m->lines->get(a->items[i] ? a->items[i] : "") -
 			  1;
 
 	chain_b(m);
@@ -326,7 +296,7 @@ struct sp_matcher *sp_matcher_new_lines(const struct sp_strv *a, const struct sp
  * @return Index into pos; first[id + 1] when every place is before blo.
  */
 
-static int64_t first_place_from(const struct sp_matcher *m, int32_t id, int64_t blo)
+static int64_t first_place_from(const Matcher *m, int32_t id, int64_t blo)
 {
 	int64_t lo = m->first[id], hi = m->first[id + 1], mid;
 
@@ -348,7 +318,6 @@ static int64_t first_place_from(const struct sp_matcher *m, int32_t id, int64_t 
  * Of all maximal blocks, the one that starts earliest in a, and of those the
  * one that starts earliest in b.
  *
- * @param m    Matcher.
  * @param alo  Start in a.
  * @param ahi  End in a; SP_END for its length.
  * @param blo  Start in b.
@@ -356,8 +325,7 @@ static int64_t first_place_from(const struct sp_matcher *m, int32_t id, int64_t 
  * @return The block; (alo, blo, 0) when nothing matches.
  */
 
-struct sp_diff_match sp_matcher_find_longest_match(struct sp_matcher *m, int64_t alo, int64_t ahi,
-					      int64_t blo, int64_t bhi)
+struct sp_diff_match Matcher::find_longest_match(int64_t alo, int64_t ahi, int64_t blo, int64_t bhi)
 {
 	int64_t besti, bestj, bestsize = 0, i, j, p, end, nprev = 0, ncur, *touched;
 	int32_t *prev, *cur, *row, id, k;
@@ -365,16 +333,16 @@ struct sp_diff_match sp_matcher_find_longest_match(struct sp_matcher *m, int64_t
 
 	alo = alo < 0 ? 0 : alo;
 	blo = blo < 0 ? 0 : blo;
-	ahi = ahi > m->la ? m->la : ahi;
-	bhi = bhi > m->lb ? m->lb : bhi;
+	ahi = ahi > this->la ? this->la : ahi;
+	bhi = bhi > this->lb ? this->lb : bhi;
 	besti = alo;
 	bestj = blo;
 
-	if (!m->row[0]) {
+	if (!this->row[0]) {
 		for (i = 0; i < 2; i++) {
-			m->row[i] = static_cast<int32_t*>(sp_alloc_atomic(((size_t)m->lb + 1) * sizeof(*m->row[i])));
-			m->touched[i] =
-				static_cast<int64_t*>(sp_alloc_atomic(((size_t)m->lb + 1) * sizeof(*m->touched[i])));
+			this->row[i] = static_cast<int32_t*>(sp_alloc_atomic(((size_t)this->lb + 1) * sizeof(*this->row[i])));
+			this->touched[i] =
+				static_cast<int64_t*>(sp_alloc_atomic(((size_t)this->lb + 1) * sizeof(*this->touched[i])));
 		}
 	}
 
@@ -384,25 +352,25 @@ struct sp_diff_match sp_matcher_find_longest_match(struct sp_matcher *m, int64_t
 	 * wrote are reset, which keeps a row's cost at the places of one element.
 	 */
 
-	prev = m->row[0];
-	cur = m->row[1];
+	prev = this->row[0];
+	cur = this->row[1];
 
 	for (i = alo; i < ahi; i++) {
-		id = m->a[i];
+		id = this->a[i];
 		ncur = 0;
 
-		if (id >= 0 && !m->popular[id]) {
-			end = m->first[id + 1];
+		if (id >= 0 && !this->popular[id]) {
+			end = this->first[id + 1];
 
-			for (p = first_place_from(m, id, blo); p < end; p++) {
-				j = m->pos[p];
+			for (p = first_place_from(this, id, blo); p < end; p++) {
+				j = this->pos[p];
 
 				if (j >= bhi)
 					break;
 
 				k = prev[j] + 1;
 				cur[j + 1] = k;
-				m->touched[1][ncur++] = j + 1;
+				this->touched[1][ncur++] = j + 1;
 
 				if (k > bestsize) {
 					besti = i - k + 1;
@@ -413,30 +381,30 @@ struct sp_diff_match sp_matcher_find_longest_match(struct sp_matcher *m, int64_t
 		}
 
 		for (p = 0; p < nprev; p++)
-			prev[m->touched[0][p]] = 0;
+			prev[this->touched[0][p]] = 0;
 
 		row = prev;
 		prev = cur;
 		cur = row;
-		touched = m->touched[0];
-		m->touched[0] = m->touched[1];
-		m->touched[1] = touched;
+		touched = this->touched[0];
+		this->touched[0] = this->touched[1];
+		this->touched[1] = touched;
 		nprev = ncur;
 	}
 
 	for (p = 0; p < nprev; p++)
-		prev[m->touched[0][p]] = 0;
+		prev[this->touched[0][p]] = 0;
 
 	/* Elements left out of the index can still lengthen the block on both sides. */
 
-	while (besti > alo && bestj > blo && m->a[besti - 1] == m->b[bestj - 1]) {
+	while (besti > alo && bestj > blo && this->a[besti - 1] == this->b[bestj - 1]) {
 		besti--;
 		bestj--;
 		bestsize++;
 	}
 
 	while (besti + bestsize < ahi && bestj + bestsize < bhi &&
-	       m->a[besti + bestsize] == m->b[bestj + bestsize])
+	       this->a[besti + bestsize] == this->b[bestj + bestsize])
 		bestsize++;
 
 	best.a = besti;
@@ -528,11 +496,10 @@ static void push_match(struct sp_matches *list, size_t *cap, int64_t a, int64_t 
 /**
  * @brief Matching blocks in increasing order, ended by (len(a), len(b), 0).
  *
- * @param m  Matcher.
  * @return The blocks; adjacent blocks are never contiguous.
  */
 
-const struct sp_matches *sp_matcher_get_matching_blocks(struct sp_matcher *m)
+const struct sp_matches *Matcher::get_matching_blocks()
 {
 	struct sp_matches found = { NULL, 0 }, *out;
 	size_t found_cap = 0, out_cap = 0, todo_len = 0, todo_cap = 16, n;
@@ -540,17 +507,17 @@ const struct sp_matches *sp_matcher_get_matching_blocks(struct sp_matcher *m)
 	struct span *todo, region;
 	struct sp_diff_match x;
 
-	if (m->blocks)
-		return m->blocks;
+	if (this->blocks)
+		return this->blocks;
 
 	/* A list of regions left to search stands in for the recursion, which can go deep. */
 
 	todo = static_cast<span*>(sp_alloc_atomic(todo_cap * sizeof(*todo)));
-	todo[todo_len++] = (struct span){ 0, m->la, 0, m->lb };
+	todo[todo_len++] = (struct span){ 0, this->la, 0, this->lb };
 
 	while (todo_len) {
 		region = todo[--todo_len];
-		x = sp_matcher_find_longest_match(m, region.alo, region.ahi, region.blo,
+		x = this->find_longest_match(region.alo, region.ahi, region.blo,
 						  region.bhi);
 
 		if (!x.size)
@@ -595,8 +562,8 @@ const struct sp_matches *sp_matcher_get_matching_blocks(struct sp_matcher *m)
 	if (k1)
 		push_match(out, &out_cap, i1, j1, k1);
 
-	push_match(out, &out_cap, m->la, m->lb, 0);
-	m->blocks = out;
+	push_match(out, &out_cap, this->la, this->lb, 0);
+	this->blocks = out;
 
 	return out;
 }
@@ -634,21 +601,20 @@ static void push_opcode(struct sp_opcodes *list, size_t *cap, enum sp_diff_tag t
 /**
  * @brief Edit operations turning a into b.
  *
- * @param m  Matcher.
  * @return The operations, covering both sequences from start to end.
  */
 
-const struct sp_opcodes *sp_matcher_get_opcodes(struct sp_matcher *m)
+const struct sp_opcodes *Matcher::get_opcodes()
 {
 	const struct sp_matches *blocks;
 	struct sp_opcodes *out;
 	int64_t i = 0, j = 0;
 	size_t cap = 0, n;
 
-	if (m->opcodes)
-		return m->opcodes;
+	if (this->opcodes)
+		return this->opcodes;
 
-	blocks = sp_matcher_get_matching_blocks(m);
+	blocks = this->get_matching_blocks();
 	out = SP_NEW(struct sp_opcodes);
 
 	for (n = 0; n < blocks->len; n++) {
@@ -668,7 +634,7 @@ const struct sp_opcodes *sp_matcher_get_opcodes(struct sp_matcher *m)
 			push_opcode(out, &cap, SP_DIFF_EQUAL, x->a, i, x->b, j);
 	}
 
-	m->opcodes = out;
+	this->opcodes = out;
 
 	return out;
 }
@@ -725,14 +691,13 @@ static void push_group(struct sp_opcode_groups *groups, size_t *cap, struct sp_o
 /**
  * @brief Edit operations by change cluster, with up to n items of context.
  *
- * @param m  Matcher.
  * @param n  Context items kept around each change.
  * @return The groups; none when the sequences are equal.
  */
 
-struct sp_opcode_groups *sp_matcher_get_grouped_opcodes(struct sp_matcher *m, int64_t n)
+struct sp_opcode_groups *Matcher::get_grouped_opcodes(int64_t n)
 {
-	const struct sp_opcodes *all = sp_matcher_get_opcodes(m);
+	const struct sp_opcodes *all = this->get_opcodes();
 	struct sp_opcode_groups *groups = SP_NEW(struct sp_opcode_groups);
 	struct sp_opcodes group = { NULL, 0 };
 	size_t len = all->len ? all->len : 1, cap = 0, gcap = 0, k;
@@ -804,60 +769,57 @@ static double calculate_ratio(int64_t matches, int64_t length)
 /**
  * @brief Similarity in [0, 1]: twice the matched items over the total items.
  *
- * @param m  Matcher.
  * @return 1.0 for identical sequences (two empty ones included).
  */
 
-double sp_matcher_ratio(struct sp_matcher *m)
+double Matcher::ratio()
 {
-	const struct sp_matches *blocks = sp_matcher_get_matching_blocks(m);
+	const struct sp_matches *blocks = this->get_matching_blocks();
 	int64_t matches = 0;
 	size_t n;
 
 	for (n = 0; n < blocks->len; n++)
 		matches += blocks->items[n].size;
 
-	return calculate_ratio(matches, m->la + m->lb);
+	return calculate_ratio(matches, this->la + this->lb);
 }
 
 /**
  * @brief Upper bound of the ratio, from the items both sequences hold.
  *
- * @param m  Matcher.
  * @return The bound.
  */
 
-double sp_matcher_quick_ratio(struct sp_matcher *m)
+double Matcher::quick_ratio()
 {
-	int64_t *avail = static_cast<int64_t*>(sp_alloc_atomic((size_t)(m->nids ? m->nids : 1) * sizeof(*avail)));
+	int64_t *avail = static_cast<int64_t*>(sp_alloc_atomic((size_t)(this->nids ? this->nids : 1) * sizeof(*avail)));
 	int64_t matches = 0, i;
 	int32_t id;
 
 	/* Both sequences as multisets: an item of a matches while b has copies left. */
 
-	for (id = 0; id < m->nids; id++)
-		avail[id] = m->first[id + 1] - m->first[id];
+	for (id = 0; id < this->nids; id++)
+		avail[id] = this->first[id + 1] - this->first[id];
 
-	for (i = 0; i < m->la; i++) {
-		id = m->a[i];
+	for (i = 0; i < this->la; i++) {
+		id = this->a[i];
 
 		if (id >= 0 && avail[id]-- > 0)
 			matches++;
 	}
 
-	return calculate_ratio(matches, m->la + m->lb);
+	return calculate_ratio(matches, this->la + this->lb);
 }
 
 /**
  * @brief Upper bound of the ratio, from the two lengths only.
  *
- * @param m  Matcher.
  * @return The bound.
  */
 
-double sp_matcher_real_quick_ratio(struct sp_matcher *m)
+double Matcher::real_quick_ratio()
 {
-	return calculate_ratio(min64(m->la, m->lb), m->la + m->lb);
+	return calculate_ratio(min64(this->la, this->lb), this->la + this->lb);
 }
 
 /**
@@ -870,7 +832,7 @@ double sp_matcher_real_quick_ratio(struct sp_matcher *m)
 
 double sp_ratio(const char *a, const char *b)
 {
-	return sp_matcher_ratio(sp_matcher_new(a, b));
+	return (Matcher::create(a, b))->ratio();
 }
 
 /**
@@ -904,13 +866,13 @@ static char *format_range_unified(int64_t start, int64_t stop)
  * @param hi      Index after the last.
  */
 
-static void emit_lines(struct sp_strv *out, const char *marker, const struct sp_strv *lines,
+static void emit_lines(Strv *out, const char *marker, const Strv *lines,
 		       int64_t lo, int64_t hi)
 {
 	int64_t i;
 
 	for (i = lo; i < hi; i++)
-		sp_strv_push(out, sp_cat(marker, lines->items[i], NULL));
+		out->push(sp_cat(marker, lines->items[i], NULL));
 }
 
 /**
@@ -930,13 +892,13 @@ static void emit_lines(struct sp_strv *out, const char *marker, const struct sp_
  * @return The lines of the diff.
  */
 
-struct sp_strv *sp_unified_diff(const struct sp_strv *a, const struct sp_strv *b,
+Strv *sp_unified_diff(const Strv *a, const Strv *b,
 				const char *fromfile, const char *tofile, const char *fromfiledate,
 				const char *tofiledate, int64_t n, const char *lineterm)
 {
 	struct sp_opcode_groups *groups =
-		sp_matcher_get_grouped_opcodes(sp_matcher_new_lines(a, b, true), n);
-	struct sp_strv *out = sp_strv_new();
+		(Matcher::new_lines(a, b, true))->get_grouped_opcodes(n);
+	Strv *out = Strv::create();
 	const struct sp_opcode *first, *last, *op;
 	size_t g, k;
 
@@ -946,17 +908,17 @@ struct sp_strv *sp_unified_diff(const struct sp_strv *a, const struct sp_strv *b
 		const struct sp_opcodes *group = &groups->items[g];
 
 		if (g == 0) {
-			sp_strv_push(out, sp_cat("--- ", sp_or(fromfile, ""),
+			out->push(sp_cat("--- ", sp_or(fromfile, ""),
 						 sp_empty(fromfiledate) ? "" : "\t",
 						 sp_or(fromfiledate, ""), lineterm, NULL));
-			sp_strv_push(out, sp_cat("+++ ", sp_or(tofile, ""),
+			out->push(sp_cat("+++ ", sp_or(tofile, ""),
 						 sp_empty(tofiledate) ? "" : "\t",
 						 sp_or(tofiledate, ""), lineterm, NULL));
 		}
 
 		first = &group->items[0];
 		last = &group->items[group->len - 1];
-		sp_strv_push(out, sp_cat("@@ -", format_range_unified(first->i1, last->i2), " +",
+		out->push(sp_cat("@@ -", format_range_unified(first->i1, last->i2), " +",
 					 format_range_unified(first->j1, last->j2), " @@", lineterm,
 					 NULL));
 
@@ -1026,45 +988,45 @@ static int scored_cmp(const void *x, const void *y, void *ctx)
  * @exception ValueError when n is not positive or cutoff is outside [0, 1].
  */
 
-struct sp_strv *sp_get_close_matches(const char *word, const struct sp_strv *possibilities,
+Strv *sp_get_close_matches(const char *word, const Strv *possibilities,
 				     int64_t n, double cutoff)
 {
-	struct sp_matcher *m;
-	struct sp_vec *found;
-	struct sp_strv *out;
+	Matcher *m;
+	Vec *found;
+	Strv *out;
 	struct scored *hit;
 	size_t i;
 
 	if (!(n > 0))
-		return static_cast<sp_strv*>(sp_raise(&ValueError, "n must be > 0: %lld", (long long)n));
+		return static_cast<Strv*>(sp_raise(&ValueError, "n must be > 0: %lld", (long long)n));
 
 	if (!(0.0 <= cutoff && cutoff <= 1.0))
-		return static_cast<sp_strv*>(sp_raise(&ValueError, "cutoff must be in [0.0, 1.0]: %s",
+		return static_cast<Strv*>(sp_raise(&ValueError, "cutoff must be in [0.0, 1.0]: %s",
 				sp_float_repr(cutoff)));
 
-	m = SP_NEW(struct sp_matcher);
+	m = SP_NEW(Matcher);
 	m->text = true;
 	m->autojunk = true;
 	set_b_text(m, word);
-	found = sp_vec_new();
+	found = Vec::create();
 
 	for (i = 0; possibilities && i < possibilities->len; i++) {
 		set_a_text(m, possibilities->items[i]);
 
-		if (sp_matcher_real_quick_ratio(m) >= cutoff &&
-		    sp_matcher_quick_ratio(m) >= cutoff && sp_matcher_ratio(m) >= cutoff) {
+		if (m->real_quick_ratio() >= cutoff &&
+		    m->quick_ratio() >= cutoff && m->ratio() >= cutoff) {
 			hit = SP_NEW(struct scored);
-			hit->score = sp_matcher_ratio(m);
+			hit->score = m->ratio();
 			hit->text = sp_or(possibilities->items[i], "");
-			sp_vec_push(found, hit);
+			found->push(hit);
 		}
 	}
 
-	sp_vec_sort(found, scored_cmp, NULL);
-	out = sp_strv_new();
+	found->sort(scored_cmp, NULL);
+	out = Strv::create();
 
 	for (i = 0; i < found->len && (int64_t)i < n; i++)
-		sp_strv_push(out, SP_VEC_AT(struct scored, found, i)->text);
+		out->push(SP_VEC_AT(struct scored, found, i)->text);
 
 	return out;
 }

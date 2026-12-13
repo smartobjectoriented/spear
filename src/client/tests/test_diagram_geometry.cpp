@@ -62,8 +62,8 @@ static void test_cells(void)
 	char template_[] = "/tmp/test_diagram_geometry.XXXXXX";
 	char *root = mkdtemp(template_);
 	char *dir;
-	struct sp_vec *cells;
-	const struct cell *first, *second;
+	Vec *cells;
+	const Cell *first, *second;
 	sp_val *unit;
 
 	SP_EXPECT(root != NULL);
@@ -87,13 +87,13 @@ static void test_cells(void)
 	if (cells->len != 2)
 		return;
 
-	first = static_cast<const struct cell*>(cells->items[0]);
-	second = static_cast<const struct cell*>(cells->items[1]);
-	SP_EXPECT_STR(cell_key(first), "horizontalbeamwidthdegrees");
-	SP_EXPECT_STR(cell_key(second), "verticalbeamwidthdegrees");
+	first = static_cast<const Cell*>(cells->items[0]);
+	second = static_cast<const Cell*>(cells->items[1]);
+	SP_EXPECT_STR(first->key(), "horizontalbeamwidthdegrees");
+	SP_EXPECT_STR(second->key(), "verticalbeamwidthdegrees");
 	SP_EXPECT_INT(first->msb, 15);
 	SP_EXPECT_INT(first->lsb, 0);
-	SP_EXPECT_STR(sp_json_dumps(cell_provenance(second)),
+	SP_EXPECT_STR(sp_json_dumps(second->provenance()),
 		      "{\"source_id\": \"std-x\", \"page\": 5, \"block\": 0, \"line\": 2, \""
 		      "bbox\": [300.0, 30.0, 480.0, 40.0], \"text\": \"Vertical Beamwidth (1"
 		      "5..0), Degrees\", \"range_text\": \"(15..0)\"}");

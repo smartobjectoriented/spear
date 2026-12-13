@@ -28,12 +28,12 @@
  * @return The names, in that order; shared, not to be modified.
  */
 
-const struct sp_strv *agent_notes_write_tools(void)
+const Strv *agent_notes_write_tools(void)
 {
-	static struct sp_strv *tools;
+	static Strv *tools;
 
 	if (!tools)
-		tools = sp_strv_of("edit_file", "patch", "write_file", "append_file", NULL);
+		tools = Strv::of("edit_file", "patch", "write_file", "append_file", NULL);
 
 	return tools;
 }
@@ -46,16 +46,16 @@ const struct sp_strv *agent_notes_write_tools(void)
  *         phase still refuses writes.
  */
 
-struct sp_strv *agent_notes_write_round_tools(struct agent_context *context)
+Strv *agent_notes_write_round_tools(AgentContext *context)
 {
-	struct work_phase_ledger *phase = context ? context->work_phase : NULL;
-	struct sp_strv *tools = sp_strv_copy(agent_notes_write_tools());
+	WorkPhaseLedger *phase = context ? context->work_phase : NULL;
+	Strv *tools = agent_notes_write_tools()->copy();
 
 	if (!phase || !phase->engaged)
 		return tools;
 
-	if (!work_phase_ledger_may_write(phase, "")->allowed)
-		sp_strv_push(tools, AGENT_NOTES_PLAN_TOOL);
+	if (!phase->may_write("")->allowed)
+		tools->push(AGENT_NOTES_PLAN_TOOL);
 
 	return tools;
 }
@@ -85,7 +85,7 @@ struct sp_strv *agent_notes_write_round_tools(struct agent_context *context)
 
 static char *result_key(const char *text)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *p = text;
 
 	while (*p) {
@@ -93,12 +93,12 @@ static char *result_key(const char *text)
 		uint32_t cp = sp_utf8_next(&p);
 
 		if (cp >= 0xDC80 && cp <= 0xDCFF && p == start + 1)
-			sp_buf_addc(buf, '?');
+			buf->addc('?');
 		else
-			sp_buf_addn(buf, start, (size_t)(p - start));
+			buf->addn(start, (size_t)(p - start));
 	}
 
-	return sp_sha256_hex_bytes(sp_buf_str(buf), buf->len);
+	return sp_sha256_hex_bytes(buf->str(), buf->len);
 }
 
 /**
@@ -110,20 +110,20 @@ static char *result_key(const char *text)
  * nothing.
  *
  * @param seen      Deliveries so far, updated in place: digest of the result
- *                  text -> struct sp_strv * of tool call ids.
+ *                  text -> Strv * of tool call ids.
  * @param envelope  Result that just came back.
  * @param visible   Filter on earlier deliveries; NULL keeps them all.
  * @param ctx       Context of @p visible.
  * @return The count, this delivery included; 0 for an exempt result.
  */
 
-int64_t agent_notes_repeated_result(struct sp_map *seen,
-				    const struct tool_result_envelope *envelope,
+int64_t agent_notes_repeated_result(Map *seen,
+				    const ToolResultEnvelope *envelope,
 				    agent_notes_visible_fn visible, void *ctx)
 {
 	const char *text = sp_or(envelope->text, "");
-	struct sp_strv *delivered = sp_strv_new();
-	const struct sp_strv *earlier;
+	Strv *delivered = Strv::create();
+	const Strv *earlier;
 	const char *key;
 	int64_t count;
 	size_t i;
@@ -132,19 +132,19 @@ int64_t agent_notes_repeated_result(struct sp_map *seen,
 		return 0;
 
 	key = result_key(text);
-	earlier = static_cast<const struct sp_strv*>(sp_map_get(seen, key));
+	earlier = static_cast<const Strv*>(seen->get(key));
 
 	for (i = 0; earlier && i < earlier->len; i++) {
 		if (!visible || visible(ctx, earlier->items[i]))
-			sp_strv_push(delivered, earlier->items[i]);
+			delivered->push(earlier->items[i]);
 	}
 
 	count = (int64_t)delivered->len + 1;
 
 	if (count < REPEAT_REFUSE)
-		sp_strv_push(delivered, envelope->tool_call_id);
+		delivered->push(envelope->tool_call_id);
 
-	sp_map_set(seen, key, delivered);
+	seen->set(key, delivered);
 
 	return count;
 }
@@ -157,10 +157,10 @@ int64_t agent_notes_repeated_result(struct sp_map *seen,
  * @return The copy.
  */
 
-static struct tool_result_envelope *
-with_model_content(const struct tool_result_envelope *envelope, const char *model_content)
+static ToolResultEnvelope *
+with_model_content(const ToolResultEnvelope *envelope, const char *model_content)
 {
-	struct tool_result_envelope *copy = SP_NEW(struct tool_result_envelope);
+	ToolResultEnvelope *copy = SP_NEW(ToolResultEnvelope);
 
 	*copy = *envelope;
 	copy->model_content = model_content;
@@ -179,8 +179,8 @@ with_model_content(const struct tool_result_envelope *envelope, const char *mode
  * @return A copy whose model content carries the note or the refusal.
  */
 
-struct tool_result_envelope *
-agent_notes_with_repeat_note(const struct tool_result_envelope *envelope, int64_t count)
+ToolResultEnvelope *
+agent_notes_with_repeat_note(const ToolResultEnvelope *envelope, int64_t count)
 {
 	if (count >= REPEAT_REFUSE)
 		return with_model_content(
@@ -213,7 +213,7 @@ agent_notes_with_repeat_note(const struct tool_result_envelope *envelope, int64_
 
 char *agent_notes_strip_fabrications(const char *text)
 {
-	return sp_re_sub(sp_re_compile(FABRICATION_PATTERN, SP_RE_M), "", text, 0);
+	return (Re::compile(FABRICATION_PATTERN, SP_RE_M))->sub("", text, 0);
 }
 
 /**
@@ -223,12 +223,12 @@ char *agent_notes_strip_fabrications(const char *text)
  *         statuses; shared, not to be modified.
  */
 
-const struct sp_set *agent_notes_refused(void)
+const Set *agent_notes_refused(void)
 {
-	static struct sp_set *refused;
+	static Set *refused;
 
 	if (!refused)
-		refused = sp_set_of(tool_result_status_str(TOOL_RESULT_STATUS_DENIED),
+		refused = Set::of(tool_result_status_str(TOOL_RESULT_STATUS_DENIED),
 				    tool_result_status_str(TOOL_RESULT_STATUS_UNKNOWN_TOOL),
 				    tool_result_status_str(TOOL_RESULT_STATUS_INVALID_ARGUMENTS),
 				    NULL);
@@ -247,8 +247,8 @@ const struct sp_set *agent_notes_refused(void)
  * @return A copy whose model content carries the note.
  */
 
-struct tool_result_envelope *
-agent_notes_with_refusal_note(const struct tool_result_envelope *envelope, int64_t count)
+ToolResultEnvelope *
+agent_notes_with_refusal_note(const ToolResultEnvelope *envelope, int64_t count)
 {
 	return with_model_content(
 		envelope,
@@ -325,16 +325,16 @@ int64_t agent_notes_investigation_ceiling(int64_t round_limit)
  * @return false when there is no manager or no positive wall-clock limit.
  */
 
-bool agent_notes_past_wall_fraction(struct agent_context *context, double fraction)
+bool agent_notes_past_wall_fraction(AgentContext *context, double fraction)
 {
 	const char *kind = budget_kind_str(BUDGET_KIND_WALL_TIME_MS);
-	struct budget_manager *manager = context ? context->budget_manager : NULL;
-	const struct budget_limit *limit;
+	BudgetManager *manager = context ? context->budget_manager : NULL;
+	const BudgetLimit *limit;
 
 	if (!manager)
 		return false;
 
-	limit = static_cast<const struct budget_limit*>(sp_map_get(manager->limits, kind));
+	limit = static_cast<const BudgetLimit*>(manager->limits->get(kind));
 
 	if (!limit || limit->amount <= 0)
 		return false;
@@ -345,11 +345,11 @@ bool agent_notes_past_wall_fraction(struct agent_context *context, double fracti
 /**
  * @brief Tells whether the harness refused every tool call of a round.
  *
- * @param envelopes  Results of the round (struct tool_result_envelope *).
+ * @param envelopes  Results of the round (ToolResultEnvelope *).
  * @return false for a round with no call.
  */
 
-bool agent_notes_round_was_all_refused(const struct sp_vec *envelopes)
+bool agent_notes_round_was_all_refused(const Vec *envelopes)
 {
 	size_t i;
 
@@ -357,10 +357,10 @@ bool agent_notes_round_was_all_refused(const struct sp_vec *envelopes)
 		return false;
 
 	for (i = 0; i < envelopes->len; i++) {
-		const struct tool_result_envelope *envelope =
-			SP_VEC_AT(struct tool_result_envelope, envelopes, i);
+		const ToolResultEnvelope *envelope =
+			SP_VEC_AT(ToolResultEnvelope, envelopes, i);
 
-		if (!sp_set_has(agent_notes_refused(), tool_result_status_str(envelope->status)))
+		if (!Set::has(agent_notes_refused(), tool_result_status_str(envelope->status)))
 			return false;
 	}
 
@@ -373,20 +373,20 @@ bool agent_notes_round_was_all_refused(const struct sp_vec *envelopes)
  * Messages the harness wrote are skipped although they carry the user role:
  * read back as the request, they make the harness answer itself.
  *
- * @param conversation  Messages of the turn (struct conversation_message *);
+ * @param conversation  Messages of the turn (ConversationMessage *);
  *                      may be NULL.
  * @return The text blocks of the last operator message that has any, joined
  *         by newlines; "" when there is none.
  */
 
-const char *agent_notes_asked(const struct sp_vec *conversation)
+const char *agent_notes_asked(const Vec *conversation)
 {
 	size_t i, j;
 
 	for (i = conversation ? conversation->len : 0; i-- > 0;) {
-		const struct conversation_message *message =
-			SP_VEC_AT(struct conversation_message, conversation, i);
-		struct sp_strv *parts = sp_strv_new();
+		const ConversationMessage *message =
+			SP_VEC_AT(ConversationMessage, conversation, i);
+		Strv *parts = Strv::create();
 
 		if (!sp_streq(message->role, "user"))
 			continue;
@@ -399,8 +399,8 @@ const char *agent_notes_asked(const struct sp_vec *conversation)
 				SP_VEC_AT(struct content_block, message->content, j);
 
 			if (block->kind == CONTENT_BLOCK_TEXT &&
-			    !sp_empty(((const struct text_block *)block)->text))
-				sp_strv_push(parts, ((const struct text_block *)block)->text);
+			    !sp_empty(((const TextBlock *)block)->text))
+				parts->push(((const TextBlock *)block)->text);
 		}
 
 		if (parts->len)
@@ -425,7 +425,7 @@ const char *agent_notes_asked(const struct sp_vec *conversation)
  *         error sentinel: test sp_err().
  */
 
-struct standard_answer_policy *agent_notes_standard_policy_for(struct agent_context *context,
+StandardAnswerPolicy *agent_notes_standard_policy_for(AgentContext *context,
 							       agent_notes_repair_ask_fn repair_ask,
 							       void *ctx)
 {
@@ -451,7 +451,7 @@ bool agent_notes_looks_like_preamble(const char *text)
 	size_t length = sp_cplen(value);
 
 	return length > 0 && length <= 400 &&
-	       sp_re_search(sp_re_compile(INTENT_PATTERN, SP_RE_I), value) != NULL;
+	       (Re::compile(INTENT_PATTERN, SP_RE_I))->search(value) != NULL;
 }
 
 /*
@@ -510,7 +510,7 @@ bool agent_notes_looks_like_preamble(const char *text)
 
 static const char *entry_tool(const char *entry)
 {
-	return sp_strv_at(sp_split_n(entry, " ", 1), 0);
+	return Strv::at(sp_split_n(entry, " ", 1), 0);
 }
 
 /**
@@ -520,12 +520,12 @@ static const char *entry_tool(const char *entry)
  * @return true when one entry names a writing tool.
  */
 
-static bool log_holds_a_write(const struct sp_strv *tool_log)
+static bool log_holds_a_write(const Strv *tool_log)
 {
 	size_t i;
 
 	for (i = 0; tool_log && i < tool_log->len; i++) {
-		if (sp_strv_contains(agent_notes_write_tools(), entry_tool(tool_log->items[i])))
+		if (agent_notes_write_tools()->contains(entry_tool(tool_log->items[i])))
 			return true;
 	}
 
@@ -544,7 +544,7 @@ static bool log_holds_a_write(const struct sp_strv *tool_log)
  * @return true when an announced change is still unmade.
  */
 
-bool agent_notes_announced_but_unmade_change(const char *text, const struct sp_strv *tool_log,
+bool agent_notes_announced_but_unmade_change(const char *text, const Strv *tool_log,
 					     bool did_modify)
 {
 	if (did_modify || sp_empty(text))
@@ -553,8 +553,8 @@ bool agent_notes_announced_but_unmade_change(const char *text, const struct sp_s
 	if (log_holds_a_write(tool_log))
 		return false;
 
-	return sp_re_search(sp_re_compile(ANNOUNCED_CHANGE_PATTERN, SP_RE_I), text) &&
-	       sp_re_search(sp_re_compile(FILE_TOKEN_PATTERN, 0), text);
+	return (Re::compile(ANNOUNCED_CHANGE_PATTERN, SP_RE_I))->search(text) &&
+	       (Re::compile(FILE_TOKEN_PATTERN, 0))->search(text);
 }
 
 /*
@@ -586,9 +586,9 @@ bool agent_notes_announced_but_unmade_change(const char *text, const struct sp_s
  * @return The compiled pattern, case-insensitive; shared.
  */
 
-const struct sp_re *agent_notes_write_request_re(void)
+const Re *agent_notes_write_request_re(void)
 {
-	return sp_re_compile(WRITE_REQUEST_PATTERN, SP_RE_I);
+	return Re::compile(WRITE_REQUEST_PATTERN, SP_RE_I);
 }
 
 /**
@@ -605,9 +605,9 @@ const struct sp_re *agent_notes_write_request_re(void)
  *         observer stays pending: test sp_err().
  */
 
-bool agent_notes_wants_write(struct agent_context *context, const char *question)
+bool agent_notes_wants_write(AgentContext *context, const char *question)
 {
-	const struct sp_re *pattern_re = agent_notes_write_request_re();
+	const Re *pattern_re = agent_notes_write_request_re();
 	sp_val *model = NULL;
 	bool pattern, answer;
 
@@ -687,14 +687,14 @@ bool agent_notes_wants_write(struct agent_context *context, const char *question
 
 bool agent_notes_is_write_request(const char *question)
 {
-	const struct sp_re *pattern_re = agent_notes_write_request_re();
+	const Re *pattern_re = agent_notes_write_request_re();
 	const char *intent = request_intent_mutation_intent(sp_or(question, ""), pattern_re,
 							    false);
 
 	if (!sp_streq(intent, "unknown"))
 		return sp_streq(intent, "write");
 
-	return sp_re_search(pattern_re, request_intent_without_noun_uses(question)) != NULL;
+	return pattern_re->search(request_intent_without_noun_uses(question)) != NULL;
 }
 
 /**
@@ -707,7 +707,7 @@ bool agent_notes_is_write_request(const char *question)
  * @return false for a turn the user told not to change anything.
  */
 
-bool agent_notes_may_demand_write(struct agent_context *context)
+bool agent_notes_may_demand_write(AgentContext *context)
 {
 	return !context->read_only;
 }
@@ -725,13 +725,13 @@ bool agent_notes_may_demand_write(struct agent_context *context)
  *         to; an empty list otherwise.
  */
 
-struct sp_strv *agent_notes_carried_obligations(struct agent_context *context,
+Strv *agent_notes_carried_obligations(AgentContext *context,
 						const char *question)
 {
-	const struct sp_strv *prior = context->prior_clauses;
+	const Strv *prior = context->prior_clauses;
 
 	if (!prior || !prior->len)
-		return sp_strv_new();
+		return Strv::create();
 
 	/*
 	 * A turn told not to change anything cannot be sent back to the code,
@@ -739,9 +739,9 @@ struct sp_strv *agent_notes_carried_obligations(struct agent_context *context,
 	 */
 
 	if (!agent_notes_may_demand_write(context))
-		return sp_strv_new();
+		return Strv::create();
 
-	return agent_notes_is_write_request(question) ? sp_strv_copy(prior) : sp_strv_new();
+	return agent_notes_is_write_request(question) ? prior->copy() : Strv::create();
 }
 
 /**
@@ -754,15 +754,15 @@ struct sp_strv *agent_notes_carried_obligations(struct agent_context *context,
  * @return The nudge; NULL when there is no engaged gate or when it is open.
  */
 
-const char *agent_notes_gated_conclude_demand(struct work_phase_ledger *phase)
+const char *agent_notes_gated_conclude_demand(WorkPhaseLedger *phase)
 {
-	const struct write_decision *decision;
+	const WriteDecision *decision;
 	const char *step;
 
 	if (!phase || !phase->engaged)
 		return NULL;
 
-	decision = work_phase_ledger_may_write(phase, "");
+	decision = phase->may_write("");
 
 	if (decision->allowed)
 		return NULL;
@@ -861,18 +861,18 @@ const char *agent_notes_make_it_demand(const char *text)
 
 static bool reports_a_change(const char *text)
 {
-	const struct sp_re *subject_re = sp_re_compile(RUNTIME_SUBJECT_PATTERN, SP_RE_I);
-	struct sp_vec *matches = sp_re_finditer(sp_re_compile(CHANGE_CLAIM_PATTERN, SP_RE_I),
+	const Re *subject_re = Re::compile(RUNTIME_SUBJECT_PATTERN, SP_RE_I);
+	Vec *matches = Re::finditer(Re::compile(CHANGE_CLAIM_PATTERN, SP_RE_I),
 						text);
 	size_t i;
 
 	for (i = 0; matches && i < matches->len; i++) {
-		const struct sp_match *match = SP_VEC_AT(struct sp_match, matches, i);
-		size_t start = (size_t)sp_match_start(match, 0);
+		const Match *match = SP_VEC_AT(Match, matches, i);
+		size_t start = (size_t)Match::start(match, 0);
 		size_t from = start;
 		int back;
 
-		if (sp_startswith(sp_lower(sp_match_group(match, 0)), "i "))
+		if (sp_startswith(sp_lower(Match::group(match, 0)), "i "))
 			return true;
 
 		for (back = 0; back < 40 && from > 0; back++) {
@@ -882,7 +882,7 @@ static bool reports_a_change(const char *text)
 				from--;
 		}
 
-		if (!sp_re_search(subject_re, sp_strndup(text + from, start - from)))
+		if (!subject_re->search(sp_strndup(text + from, start - from)))
 			return true;
 	}
 
@@ -902,7 +902,7 @@ static bool reports_a_change(const char *text)
  */
 
 const char *agent_notes_unsupported_change_claim(const char *text,
-						 const struct sp_strv *tool_log, bool did_modify)
+						 const Strv *tool_log, bool did_modify)
 {
 	if (did_modify || sp_empty(text))
 		return "";
@@ -910,7 +910,7 @@ const char *agent_notes_unsupported_change_claim(const char *text,
 	if (log_holds_a_write(tool_log))
 		return "";
 
-	if (!reports_a_change(text) || !sp_re_search(sp_re_compile(FILE_TOKEN_PATTERN, 0), text))
+	if (!reports_a_change(text) || !(Re::compile(FILE_TOKEN_PATTERN, 0))->search(text))
 		return "";
 
 	return "\n\n⚠ Nothing was written this turn: no file was created or "
@@ -927,9 +927,9 @@ const char *agent_notes_unsupported_change_claim(const char *text,
  *         empty log.
  */
 
-const char *agent_notes_turn_evidence(const struct sp_strv *tool_log)
+const char *agent_notes_turn_evidence(const Strv *tool_log)
 {
-	struct sp_strv *modified = sp_strv_new();
+	Strv *modified = Strv::create();
 	int64_t commands = 0, failures = 0;
 	const char *files;
 	size_t i;
@@ -944,22 +944,22 @@ const char *agent_notes_turn_evidence(const struct sp_strv *tool_log)
 		sp_partition(tool_log->items[i], "\n", &head, &output);
 		name = entry_tool(head);
 
-		if (sp_set_has(tool_registry_command_tools(), name)) {
+		if (Set::has(ToolRegistry::command_tools(), name)) {
 			commands++;
 
 			if (sp_startswith(output, "ERROR:") ||
-			    sp_re_search_p("\\(exit [1-9]", 0, output))
+			    Re::search_p("\\(exit [1-9]", 0, output))
 				failures++;
-		} else if (sp_strv_contains(agent_notes_write_tools(), name)) {
-			const struct sp_match *match =
-				sp_re_search_p("\"path\"\\s*:\\s*\"([^\"]+)\"", 0, head);
+		} else if (agent_notes_write_tools()->contains(name)) {
+			const Match *match =
+				Re::search_p("\"path\"\\s*:\\s*\"([^\"]+)\"", 0, head);
 
 			if (match && sp_startswith(output, "OK"))
-				sp_strv_push(modified, sp_match_group(match, 1));
+				modified->push(Match::group(match, 1));
 		}
 	}
 
-	files = modified->len ? sp_join(", ", sp_strv_unique(modified)) : "none";
+	files = modified->len ? sp_join(", ", Strv::unique(modified)) : "none";
 
 	return sp_fmt("\n\nFacts from this turn's tool log — %lld command(s) run, "
 		      "%lld of them exited non-zero; files changed: %s. "
@@ -979,7 +979,7 @@ const char *agent_notes_turn_evidence(const struct sp_strv *tool_log)
  *            the backend stopped for any other reason.
  */
 
-const char *agent_notes_validate_agent_turn(const struct model_turn *turn)
+const char *agent_notes_validate_agent_turn(const ModelTurn *turn)
 {
 	bool has_calls = turn->tool_calls && turn->tool_calls->len;
 

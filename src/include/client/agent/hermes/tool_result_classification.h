@@ -23,7 +23,7 @@
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_result_classification_file_mutating_tool_names(void);
+const Set *tool_result_classification_file_mutating_tool_names(void);
 
 /**
  * @brief The tools whose interrupted execution is safe to discard.
@@ -34,7 +34,7 @@ const struct sp_set *tool_result_classification_file_mutating_tool_names(void);
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_result_classification_no_effect_tool_names(void);
+const Set *tool_result_classification_no_effect_tool_names(void);
 
 /**
  * @brief Whether a tool may have changed something.

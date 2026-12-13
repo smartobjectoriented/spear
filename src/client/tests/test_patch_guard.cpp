@@ -14,14 +14,14 @@
  * @return A vector holding the span.
  */
 
-static struct sp_vec *span(int64_t start, int64_t end)
+static Vec *span(int64_t start, int64_t end)
 {
 	struct fuzzy_match_span *s = SP_NEW(struct fuzzy_match_span);
-	struct sp_vec *v = sp_vec_new();
+	Vec *v = Vec::create();
 
 	s->start = start;
 	s->end = end;
-	sp_vec_push(v, s);
+	v->push(s);
 
 	return v;
 }
@@ -47,9 +47,9 @@ static void test_guard(void)
 
 static void test_coding_block(void)
 {
-	SP_EXPECT_STR(prompt_coding_block(sp_strv_of("todo_list", NULL)),
+	SP_EXPECT_STR(prompt_coding_block(Strv::of("todo_list", NULL)),
 		      PROMPT_TEXT_CODING_AGENT_GUIDANCE "\n" PROMPT_TEXT_EDIT_FORMAT_LINE_QWEN);
-	SP_EXPECT(!sp_contains(prompt_coding_block(sp_strv_of("x", NULL)), "todo_list"));
+	SP_EXPECT(!sp_contains(prompt_coding_block(Strv::of("x", NULL)), "todo_list"));
 	SP_EXPECT(sp_endswith(prompt_coding_block(NULL), PROMPT_TEXT_EDIT_FORMAT_LINE_QWEN));
 }
 

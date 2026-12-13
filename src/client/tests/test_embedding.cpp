@@ -28,16 +28,16 @@ static sp_val *last_inputs;
  * @param resp  Response.
  */
 
-static void fake_server(void *ctx, struct sp_httpd_req *req, struct sp_httpd_resp *resp)
+static void fake_server(void *ctx, HttpdReq *req, HttpdResp *resp)
 {
 	size_t len;
-	char *raw = const_cast<char*>(sp_streq(req->method, "POST") ? sp_httpd_req_body(req, &len) : "");
+	char *raw = const_cast<char*>(sp_streq(req->method, "POST") ? req->body(&len) : "");
 	sp_val *body = raw && *raw ? sp_json_loads(raw) : NULL, *out, *data, *item;
 	size_t i;
 
 	sp_err_clear();
 	if (sp_streq(req->path, "/v1/models")) {
-		sp_httpd_reply(resp, 200, "application/json",
+		Httpd::reply(resp, 200, "application/json",
 			       "{\"data\": [{\"id\": \"BAAI/bge-m3\"}, {\"id\": \"all-MiniLM-L6-v2\"},"
 			       " {\"id\": \"intfloat/multilingual-e5-large\"}]}");
 
@@ -51,20 +51,20 @@ static void fake_server(void *ctx, struct sp_httpd_req *req, struct sp_httpd_res
 		for (i = 0; text[i]; i++)
 			spv_append(out, spv_int((unsigned char)text[i]));
 
-		sp_httpd_reply(resp, 200, "application/json",
+		Httpd::reply(resp, 200, "application/json",
 			       sp_json_dumps(spv_dict_of("tokens", out, NULL)));
 
 		return;
 	}
 
 	if (sp_streq(req->path, "/detokenize")) {
-		struct sp_buf *b = sp_buf_new();
+		Buf *b = Buf::create();
 
 		SPV_LIST_FOREACH(spv_get(body, "tokens"), item)
-			sp_buf_addc(b, (char)spv_as_int(item, 0));
+			b->addc((char)spv_as_int(item, 0));
 
-		sp_httpd_reply(resp, 200, "application/json",
-			       sp_json_dumps(spv_dict_of("content", spv_str(sp_buf_str(b)), NULL)));
+		Httpd::reply(resp, 200, "application/json",
+			       sp_json_dumps(spv_dict_of("content", spv_str(b->str()), NULL)));
 
 		return;
 	}
@@ -81,7 +81,7 @@ static void fake_server(void *ctx, struct sp_httpd_req *req, struct sp_httpd_res
 					     NULL));
 	}
 
-	sp_httpd_reply(resp, 200, "application/json",
+	Httpd::reply(resp, 200, "application/json",
 		       sp_json_dumps(spv_dict_of("data", data, NULL)));
 }
 
@@ -91,20 +91,20 @@ static void fake_server(void *ctx, struct sp_httpd_req *req, struct sp_httpd_res
 
 static void test_config_and_protocol(void)
 {
-	struct sp_map *env = sp_map_new();
+	Map *env = Map::create();
 	struct sp_bytes req;
-	struct vector_store_vectors *v;
+	VectorStoreVectors *v;
 	const char *ok = "{\"spear_embed_protocol\":1,\"status\":\"ok\",\"count\":2,\"dim\":2,"
 			 "\"byte_count\":16}\n";
 	uint8_t raw[200];
 	float f[4] = { 1, 2, 3, 4.5f };
-	struct sp_strv *argv;
+	Strv *argv;
 
-	sp_map_set(env, "XDG_CACHE_HOME", (void*)("/x"));
+	env->set("XDG_CACHE_HOME", (void*)("/x"));
 	SP_EXPECT_STR(embedding_hub_cache_dir(env), "/x/huggingface/hub");
-	sp_map_set(env, "HF_HOME", (void*)("/h"));
+	env->set("HF_HOME", (void*)("/h"));
 	SP_EXPECT_STR(embedding_hub_cache_dir(env), "/h/hub");
-	sp_map_set(env, "HF_HUB_OFFLINE", (void*)("0"));
+	env->set("HF_HUB_OFFLINE", (void*)("0"));
 	SP_EXPECT(!embedding_should_go_offline("BAAI/bge-m3", env));
 
 	sp_env_set("SPEAR_EMBED_MODEL", "BAAI/bge-m3");
@@ -124,7 +124,7 @@ static void test_config_and_protocol(void)
 	SP_EXPECT_STR(embedding_remote_target(), "gpu-host");
 	sp_env_unset("SPEAR_EMBED_REMOTE");
 
-	req = embedding_protocol_request(sp_strv_of("a", "\xc3\xa9", NULL),
+	req = embedding_protocol_request(Strv::of("a", "\xc3\xa9", NULL),
 					 embedding_document_semantics("intfloat/multilingual-e5-large",
 								      16));
 	SP_EXPECT_STR((const char *)req.data,
@@ -185,31 +185,31 @@ static void test_config_and_protocol(void)
 
 static void test_endpoint(void)
 {
-	struct sp_httpd *server = sp_httpd_new(NULL, fake_server, NULL);
-	struct vector_store_vectors *v;
+	Httpd *server = Httpd::create(NULL, fake_server, NULL);
+	VectorStoreVectors *v;
 	sp_val *semantics;
 	float *q;
 	size_t dim = 0;
 	char *dir;
-	struct vector_store *store;
-	struct vector_collection *coll;
+	VectorStore *store;
+	VectorCollection *coll;
 	sp_val *r;
 
 	sp_env_unset(EMBEDDING_URL_ENV);
-	SP_EXPECT(embedding_endpoint_embed(sp_strv_of("x", NULL),
+	SP_EXPECT(embedding_endpoint_embed(Strv::of("x", NULL),
 					   embedding_document_semantics("BAAI/bge-m3", 2),
 					   false) == NULL);
 	SP_EXPECT(sp_err_is(&EmbeddingEndpointError));
 	sp_err_clear();
 
-	SP_EXPECT(sp_httpd_start(server) == 0);
-	sp_env_set(EMBEDDING_URL_ENV, sp_fmt("http://127.0.0.1:%d/v1/", sp_httpd_port(server)));
+	SP_EXPECT(Httpd::start(server) == 0);
+	sp_env_set(EMBEDDING_URL_ENV, sp_fmt("http://127.0.0.1:%d/v1/", server->get_port()));
 	sp_env_set("SPEAR_EMBED_REMOTE", "");
 
 	semantics = embedding_document_semantics("intfloat/multilingual-e5-large", 2);
 	spv_set(semantics, "normalize", spv_bool(false));
 	spv_set(semantics, "max_seq_length", spv_int(12));
-	v = embedding_endpoint_embed(sp_strv_of("ab", "abcdefghijklmnop", "c", NULL), semantics, false);
+	v = embedding_endpoint_embed(Strv::of("ab", "abcdefghijklmnop", "c", NULL), semantics, false);
 	SP_EXPECT(v && v->count == 3 && v->dim == 3);
 	SP_EXPECT(v && v->data[0] == 11.0f && v->data[3] == 12.0f && v->data[6] == 10.0f);
 	SP_EXPECT_INT(requests, 2);
@@ -223,7 +223,7 @@ static void test_endpoint(void)
 	SP_EXPECT(embedding_loaded("intfloat/multilingual-e5-large", false));
 	SP_EXPECT(embedding_embed_query("hello", EMBEDDING_DEFAULT, &dim) == NULL && !sp_err());
 	SP_EXPECT(embedding_embed_query("hello", EMBEDDING_DEFAULT_ALIAS, &dim) == NULL && !sp_err());
-	SP_EXPECT(embedding_model_find(EMBEDDING_DEFAULT_ALIAS) == embedding_model_find(EMBEDDING_DEFAULT));
+	SP_EXPECT(EmbeddingModel::find(EMBEDDING_DEFAULT_ALIAS) == EmbeddingModel::find(EMBEDDING_DEFAULT));
 	sp_env_set("SPEAR_EMBED_MODEL", EMBEDDING_DEFAULT_ALIAS);
 	SP_EXPECT_STR(embedding_active_model(), EMBEDDING_DEFAULT);
 	sp_env_unset("SPEAR_EMBED_MODEL");
@@ -232,33 +232,33 @@ static void test_endpoint(void)
 
 	semantics = embedding_document_semantics("BAAI/bge-m3", 2);
 	spv_set_str(semantics, "model", "acme/unserved");
-	SP_EXPECT(embedding_endpoint_embed(sp_strv_of("x", NULL), semantics, false) == NULL);
+	SP_EXPECT(embedding_endpoint_embed(Strv::of("x", NULL), semantics, false) == NULL);
 	SP_EXPECT(sp_err_is(&EmbeddingEndpointError));
 	sp_err_clear();
 
 	dir = sp_fs_mkdtemp("test_embedding.", NULL, NULL);
-	store = vector_store_open(sp_path_join(dir, "store", NULL));
+	store = VectorStore::open(sp_path_join(dir, "store", NULL));
 	coll = embedding_staged_collection(store, "corpus", "BAAI/bge-m3");
-	v = embedding_embed_documents(sp_strv_of("aa", "aaaaaaaa", NULL), "BAAI/bge-m3", 16, false);
+	v = embedding_embed_documents(Strv::of("aa", "aaaaaaaa", NULL), "BAAI/bge-m3", 16, false);
 	SP_EXPECT(v && v->count == 2);
-	SP_EXPECT_INT(vector_collection_add(coll, sp_strv_of("short", "long", NULL),
-					    sp_strv_of("aa", "aaaaaaaa", NULL), NULL, v->data, v->dim),
+	SP_EXPECT_INT(coll->add(Strv::of("short", "long", NULL),
+					    Strv::of("aa", "aaaaaaaa", NULL), NULL, v->data, v->dim),
 		      0);
 	coll = embedding_commit_staged(store, "corpus");
-	SP_EXPECT_STR(vector_collection_name(coll), "corpus");
+	SP_EXPECT_STR(coll->get_name(), "corpus");
 	SP_EXPECT_STR(embedding_collection_model(coll), "BAAI/bge-m3");
 	q = embedding_embed_query("aaaaaaa", embedding_collection_model(coll), &dim);
-	r = vector_collection_query(coll, SP_TEMP(struct vector_store_query_opts, {
+	r = VectorCollection::query(coll, SP_TEMP(struct vector_store_query_opts, {
 		.query_embeddings = q, .n_queries = 1, .dim = dim, .n_results = 1 }));
 	SP_EXPECT_STR(sp_json_dumps(spv_get(r, "ids")), "[[\"long\"]]");
 
-	coll = vector_store_create_collection(store, "plain", NULL);
-	SP_EXPECT_INT(vector_collection_add(coll, sp_strv_of("p", NULL), sp_strv_of("text", NULL),
+	coll = store->create_collection("plain", NULL);
+	SP_EXPECT_INT(coll->add(Strv::of("p", NULL), Strv::of("text", NULL),
 					    NULL, NULL, 0), 0);
 	SP_EXPECT_STR(spv_as_str(spv_at(last_inputs, 0)), "text");
-	vector_store_close(store);
+	VectorStore::close(store);
 	sp_fs_rmtree(dir, true);
-	sp_httpd_close(server);
+	Httpd::close(server);
 }
 
 /**

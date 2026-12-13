@@ -55,7 +55,7 @@
 
 #define CONTEXT_SENTENCES 3
 
-static struct sp_strv *sentences_of(const char *text);
+static Strv *sentences_of(const char *text);
 
 /**
  * @brief Builds the pattern for "the standard, as the thing making the statement".
@@ -65,7 +65,7 @@ static struct sp_strv *sentences_of(const char *text);
  *         be compiled.
  */
 
-static struct sp_re *subject(const sp_val *binding)
+static Re *subject(const sp_val *binding)
 {
 	const char *spelled = conformance_guard_standard_names(binding);
 	const char *names;
@@ -75,7 +75,7 @@ static struct sp_re *subject(const sp_val *binding)
 
 	names = sp_empty(spelled) ? "" : sp_cat("|", spelled, NULL);
 
-	return sp_re_compile(sp_cat("\\b(?:", GENERIC_SUBJECT, names, ")\\b", GAP, STATES, "\\b",
+	return Re::compile(sp_cat("\\b(?:", GENERIC_SUBJECT, names, ")\\b", GAP, STATES, "\\b",
 				    NULL),
 			     SP_RE_I);
 }
@@ -93,8 +93,8 @@ static struct sp_re *subject(const sp_val *binding)
 
 static bool clause_voiced(const char *sentence)
 {
-	return sp_set_len(conformance_guard_clauses_in(sentence)) > 0 &&
-	       sp_re_search_p(STATES, SP_RE_I, sentence) != NULL;
+	return Set::len(conformance_guard_clauses_in(sentence)) > 0 &&
+	       Re::search_p(STATES, SP_RE_I, sentence) != NULL;
 }
 
 /**
@@ -114,11 +114,11 @@ static bool clause_voiced(const char *sentence)
 
 bool normative_precedence_states_a_requirement(const char *sentence, const sp_val *binding)
 {
-	struct sp_match *spoken;
-	struct sp_re *pattern;
+	Match *spoken;
+	Re *pattern;
 
-	if (sp_re_search_p(INTERROGATIVE, 0, sentence) ||
-	    sp_re_search_p(NEGATED, SP_RE_I, sentence) || sp_re_match_p(HEADING, 0, sentence))
+	if (Re::search_p(INTERROGATIVE, 0, sentence) ||
+	    Re::search_p(NEGATED, SP_RE_I, sentence) || Re::match_p(HEADING, 0, sentence))
 		return false;
 
 	pattern = subject(binding);
@@ -126,14 +126,14 @@ bool normative_precedence_states_a_requirement(const char *sentence, const sp_va
 	if (!pattern)
 		return false;
 
-	spoken = sp_re_search(pattern, sentence);
+	spoken = pattern->search(sentence);
 
 	if (spoken) {
 		const char *text = sp_or(sentence, "");
-		const char *before = sp_strndup(text, (size_t)sp_match_start(spoken, 0));
+		const char *before = sp_strndup(text, (size_t)Match::start(spoken, 0));
 
-		if (sp_re_search_p(INDIRECT, SP_RE_I, before) &&
-		    !strchr(text + sp_match_end(spoken, 0), ':'))
+		if (Re::search_p(INDIRECT, SP_RE_I, before) &&
+		    !strchr(text + Match::end(spoken, 0), ':'))
 			spoken = NULL;
 	}
 
@@ -154,8 +154,8 @@ bool normative_precedence_states_a_requirement(const char *sentence, const sp_va
 
 const char *normative_precedence_stated_content(const char *sentence, const sp_val *binding)
 {
-	struct sp_match *spoken;
-	struct sp_re *pattern;
+	Match *spoken;
+	Re *pattern;
 
 	if (!normative_precedence_states_a_requirement(sentence, binding))
 		return "";
@@ -165,12 +165,12 @@ const char *normative_precedence_stated_content(const char *sentence, const sp_v
 	if (!pattern)
 		return "";
 
-	spoken = sp_re_search(pattern, sentence);
+	spoken = pattern->search(sentence);
 
 	if (!spoken)
-		spoken = sp_re_search_p("\\b" STATES "\\b", SP_RE_I, sentence);
+		spoken = Re::search_p("\\b" STATES "\\b", SP_RE_I, sentence);
 
-	return spoken ? sp_strdup(sp_or(sentence, "") + sp_match_end(spoken, 0)) : "";
+	return spoken ? sp_strdup(sp_or(sentence, "") + Match::end(spoken, 0)) : "";
 }
 
 /**
@@ -180,7 +180,7 @@ const char *normative_precedence_stated_content(const char *sentence, const sp_v
  * @return The non-blank parts between sentence ends and line breaks, in order.
  */
 
-struct sp_strv *normative_precedence_sentences(const char *text)
+Strv *normative_precedence_sentences(const char *text)
 {
 	return sentences_of(text);
 }
@@ -200,16 +200,16 @@ struct sp_strv *normative_precedence_sentences(const char *text)
  *         sentence itself names}, in answer order.
  */
 
-sp_val *normative_precedence_findings(const char *answer, const struct clause_ledger *ledger,
+sp_val *normative_precedence_findings(const char *answer, const ClauseLedger *ledger,
 				      const sp_val *binding)
 {
-	struct sp_strv *sentences = sentences_of(answer);
+	Strv *sentences = sentences_of(answer);
 	sp_val *found = spv_list();
 
 	for (size_t index = 0; index < sentences->len; index++) {
 		const char *sentence = sentences->items[index];
-		struct sp_set *cited = sp_set_new();
-		struct sp_strv *sections;
+		Set *cited = Set::create();
+		Strv *sections;
 		bool grounded = false;
 		size_t first;
 
@@ -228,17 +228,17 @@ sp_val *normative_precedence_findings(const char *answer, const struct clause_le
 		first = index > CONTEXT_SENTENCES ? index - CONTEXT_SENTENCES : 0;
 
 		for (size_t near = first; near <= index; near++)
-			sp_set_update(cited, conformance_guard_clauses_in(sentences->items[near]));
+			cited->update(conformance_guard_clauses_in(sentences->items[near]));
 
-		sections = sp_set_items(cited);
+		sections = Set::items(cited);
 
 		for (size_t i = 0; i < sections->len && !grounded; i++)
-			grounded = clause_ledger_covers(ledger, sections->items[i]);
+			grounded = ledger->covers(sections->items[i]);
 
 		if (grounded)
 			continue;
 
-		sections = sp_set_sorted(conformance_guard_clauses_in(sentence));
+		sections = conformance_guard_clauses_in(sentence)->sorted();
 		spv_append(found, spv_dict_of(
 			"kind", spv_str(NORMATIVE_PRECEDENCE_UNGROUNDED_REQUIREMENT),
 			"sentence", spv_str(sentence), "clauses", spv_from_strv(sections), NULL));
@@ -254,14 +254,14 @@ sp_val *normative_precedence_findings(const char *answer, const struct clause_le
  * @return The non-blank parts, in order.
  */
 
-static struct sp_strv *sentences_of(const char *text)
+static Strv *sentences_of(const char *text)
 {
-	struct sp_strv *parts = sp_re_split_p("(?<=[.!?])\\s+|\\n+", 0, sp_or(text, ""), 0);
-	struct sp_strv *kept = sp_strv_new();
+	Strv *parts = Re::split_p("(?<=[.!?])\\s+|\\n+", 0, sp_or(text, ""), 0);
+	Strv *kept = Strv::create();
 
 	for (size_t i = 0; parts && i < parts->len; i++) {
 		if (!sp_empty(sp_strip(parts->items[i])))
-			sp_strv_push(kept, parts->items[i]);
+			kept->push(parts->items[i]);
 	}
 
 	return kept;
@@ -279,25 +279,25 @@ static struct sp_strv *sentences_of(const char *text)
 static const char *names_of(const char *standard_id, const char *revision, const sp_val *binding)
 {
 	static const char *const keys[] = { "standard_id", "revision" };
-	struct sp_strv *names = sp_strv_new();
-	struct sp_strv *active = sp_strv_new();
+	Strv *names = Strv::create();
+	Strv *active = Strv::create();
 	const char *joined;
 	sp_val *item;
 
 	if (!sp_empty(standard_id))
-		sp_strv_push(active, standard_id);
+		active->push(standard_id);
 
 	if (!sp_empty(revision))
-		sp_strv_push(active, revision);
+		active->push(revision);
 
 	if (active->len)
-		sp_strv_push(names, sp_join(" ", active));
+		names->push(sp_join(" ", active));
 
 	if (spv_is_dict(binding)) {
 		const sp_val *companions = spv_get(binding, "companions");
 
 		SPV_LIST_FOREACH(companions, item) {
-			struct sp_strv *parts = sp_strv_new();
+			Strv *parts = Strv::create();
 			const char *name;
 
 			if (!spv_is_dict(item))
@@ -306,13 +306,13 @@ static const char *names_of(const char *standard_id, const char *revision, const
 			for (size_t i = 0; i < SP_ARRAY_LEN(keys); i++) {
 				const sp_val *value = spv_get(item, keys[i]);
 
-				sp_strv_push(parts, spv_truthy(value) ? spv_to_str(value) : "");
+				parts->push(spv_truthy(value) ? spv_to_str(value) : "");
 			}
 
 			name = sp_strip(sp_join(" ", parts));
 
 			if (!sp_empty(name))
-				sp_strv_push(names, name);
+				names->push(name);
 		}
 	}
 
@@ -333,8 +333,8 @@ static const char *names_of(const char *standard_id, const char *revision, const
 
 static int section_cmp(const void *a, const void *b, void *ctx)
 {
-	struct sp_strv *left = sp_split(static_cast<const char*>(a), ".");
-	struct sp_strv *right = sp_split(static_cast<const char*>(b), ".");
+	Strv *left = sp_split(static_cast<const char*>(a), ".");
+	Strv *right = sp_split(static_cast<const char*>(b), ".");
 
 	for (size_t i = 0; i < left->len && i < right->len; i++) {
 		int64_t x = 0, y = 0;
@@ -360,17 +360,17 @@ static int section_cmp(const void *a, const void *b, void *ctx)
  * @exception ValueError when a section of the ledger has a part that is not a number.
  */
 
-static char *replacement(const struct clause_ledger *ledger, const char *standard_id,
+static char *replacement(const ClauseLedger *ledger, const char *standard_id,
 			 const char *revision, const sp_val *binding)
 {
 	const char *name = names_of(standard_id, revision, binding);
-	struct sp_strv *sections = sp_set_items(ledger->sections);
-	struct sp_vec *read = sp_vec_new();
-	struct sp_strv *listed = sp_strv_new();
+	Strv *sections = Set::items(ledger->sections);
+	Vec *read = Vec::create();
+	Strv *listed = Strv::create();
 	char *text;
 
 	for (size_t i = 0; i < sections->len; i++) {
-		struct sp_strv *parts = sp_split(sections->items[i], ".");
+		Strv *parts = sp_split(sections->items[i], ".");
 
 		for (size_t j = 0; j < parts->len; j++) {
 			sp_to_int(parts->items[j]);
@@ -379,10 +379,10 @@ static char *replacement(const struct clause_ledger *ledger, const char *standar
 				return NULL;
 		}
 
-		sp_vec_push(read, (void *)sections->items[i]);
+		read->push((void *)sections->items[i]);
 	}
 
-	sp_vec_sort(read, section_cmp, NULL);
+	read->sort(section_cmp, NULL);
 
 	if (!read->len)
 		return sp_fmt("No requirement of %s is stated here: no clause of it was "
@@ -390,7 +390,7 @@ static char *replacement(const struct clause_ledger *ledger, const char *standar
 			      name);
 
 	for (size_t i = 0; i < read->len && i < 12; i++)
-		sp_strv_push(listed, sp_cat("§", SP_VEC_AT(const char, read, i), NULL));
+		listed->push(sp_cat("§", SP_VEC_AT(const char, read, i), NULL));
 
 	text = sp_join(", ", listed);
 
@@ -422,12 +422,12 @@ static char *replacement(const struct clause_ledger *ledger, const char *standar
  * @return The cleaned text, or the answer unchanged when nothing was unbacked.
  */
 
-char *normative_precedence_sanitize(const char *answer, const struct clause_ledger *ledger,
+char *normative_precedence_sanitize(const char *answer, const ClauseLedger *ledger,
 				    const char *standard_id, const char *revision,
-				    const sp_val *binding, struct sp_strv **replaced)
+				    const sp_val *binding, Strv **replaced)
 {
 	char *text = sp_strdup(sp_or(answer, ""));
-	struct sp_strv *taken = sp_strv_new();
+	Strv *taken = Strv::create();
 	sp_val *problems = normative_precedence_findings(text, ledger, binding);
 	bool placed = false;
 	const char *note;
@@ -455,11 +455,11 @@ char *normative_precedence_sanitize(const char *answer, const struct clause_ledg
 
 		text = sp_replace_n(text, sentence, placed ? "" : note, 1);
 		placed = true;
-		sp_strv_push(taken, sentence);
+		taken->push(sentence);
 	}
 
-	text = sp_re_sub_p("[ \\t]+\\n", 0, "\n", text, 0);
-	text = sp_re_sub_p("\\n{3,}", 0, "\n\n", text, 0);
+	text = Re::sub_p("[ \\t]+\\n", 0, "\n", text, 0);
+	text = Re::sub_p("\\n{3,}", 0, "\n\n", text, 0);
 
 	return sp_strip(text);
 }
@@ -477,7 +477,7 @@ char *normative_precedence_sanitize(const char *answer, const struct clause_ledg
  */
 
 struct normative_precedence_guard_result *
-normative_precedence_guard(const char *answer, const struct clause_ledger *ledger,
+normative_precedence_guard(const char *answer, const ClauseLedger *ledger,
 			   const char *standard_id, const char *revision,
 			   const sp_val *binding)
 {
@@ -490,7 +490,7 @@ normative_precedence_guard(const char *answer, const struct clause_ledger *ledge
 	result = SP_NEW(struct normative_precedence_guard_result);
 	result->answer = answer;
 	result->problems = problems;
-	result->replaced = sp_strv_new();
+	result->replaced = Strv::create();
 
 	if (!spv_len(problems))
 		return result;

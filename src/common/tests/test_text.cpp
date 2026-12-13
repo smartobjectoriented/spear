@@ -28,7 +28,7 @@ static void test_fill(void)
 {
 	const struct sp_text_wrap_opts d = SP_TEXT_WRAP_DEFAULTS;
 	struct sp_text_wrap_opts o = d;
-	struct sp_strv *lines;
+	Strv *lines;
 
 	o.width = 12;
 	SP_EXPECT_STR(sp_text_fill(F, &o),

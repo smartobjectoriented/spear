@@ -97,14 +97,14 @@ const char *const normative_constraints_confirm_system =
  * @return The six NORMATIVE_CONSTRAINTS_* statuses, in declaration order.
  */
 
-const struct sp_strv *normative_constraints_statuses(void)
+const Strv *normative_constraints_statuses(void)
 {
 	static const char *items[] = {
 		NORMATIVE_CONSTRAINTS_SATISFIED,      NORMATIVE_CONSTRAINTS_VIOLATED,
 		NORMATIVE_CONSTRAINTS_NOT_DEMONSTRATED, NORMATIVE_CONSTRAINTS_NOT_APPLICABLE,
 		NORMATIVE_CONSTRAINTS_AMBIGUOUS,      NORMATIVE_CONSTRAINTS_EVIDENCE_CONFLICT,
 	};
-	static const struct sp_strv statuses = { items, SP_ARRAY_LEN(items),
+	static const Strv statuses = { items, SP_ARRAY_LEN(items),
 						 SP_ARRAY_LEN(items) };
 
 	return &statuses;
@@ -173,14 +173,14 @@ static char *collapse(const char *text)
  *         the fields from constraint_id to requirement are left to the caller.
  */
 
-struct constraint *constraint_new(void)
+Constraint *Constraint::create()
 {
-	struct constraint *self = SP_NEW(struct constraint);
+	Constraint *self = SP_NEW(Constraint);
 
 	self->condition = "";
-	self->cardinality = sp_strv_new();
-	self->values = sp_strv_new();
-	self->identifiers = sp_strv_new();
+	self->cardinality = Strv::create();
+	self->values = Strv::create();
+	self->identifiers = Strv::create();
 	self->resolved = true;
 	self->unresolved_reason = "";
 	self->origin = "CITED";
@@ -197,38 +197,37 @@ struct constraint *constraint_new(void)
 /**
  * @brief Says what the modality, condition and count mean for an implementation.
  *
- * @param self  Constraint.
  * @return The sentence the coding core reads; NULL with a pending error on failure.
  * @exception KeyError when a resolved constraint has an unknown modality.
  */
 
-char *constraint_implication(const struct constraint *self)
+char *Constraint::implication() const
 {
 	const char *what;
 
-	if (!self->resolved)
+	if (!this->resolved)
 		return sp_strdup("Unresolved in the standard as stored: do not guess an "
 				 "implementation for it.");
 
-	if (sp_streq(self->modality, "SHALL"))
+	if (sp_streq(this->modality, "SHALL"))
 		what = "Required: the implementation must do what the provision states.";
-	else if (sp_streq(self->modality, "SHOULD"))
+	else if (sp_streq(this->modality, "SHOULD"))
 		what = "Recommended: follow it unless there is a stated reason not to; "
 		       "it is not a hard requirement.";
-	else if (sp_streq(self->modality, "MAY"))
+	else if (sp_streq(this->modality, "MAY"))
 		what = "Permitted, not required: the implementation must not make it "
 		       "mandatory, and must still work when it is absent or not done.";
 	else
-		return static_cast<char*>(sp_raise(&KeyError, "%s", sp_repr(sp_or(self->modality, "None"))));
+		return static_cast<char*>(sp_raise(&KeyError, "%s", sp_repr(sp_or(this->modality, "None"))));
 
-	if (!sp_empty(self->condition))
+	if (!sp_empty(this->condition))
 		what = sp_fmt("%s It applies only under its condition (%s); do not apply it "
 			      "unconditionally.",
-			      what, self->condition);
+			      what, this->condition);
 
-	if (self->cardinality->len)
+	if (this->cardinality->len)
 		what = sp_fmt("%s Keep the count exactly as stated: %s.", what,
-			      sp_join("; ", self->cardinality));
+			      sp_join("; ", this->cardinality));
 
 	return sp_strdup(what);
 }
@@ -236,40 +235,39 @@ char *constraint_implication(const struct constraint *self)
 /**
  * @brief Renders a constraint as a dict.
  *
- * @param self  Constraint.
  * @return Dict with "id" for the constraint id, the other fields under their
  *         own names and "implication"; NULL with a pending error on failure.
  * @exception KeyError when a resolved constraint has an unknown modality.
  */
 
-sp_val *constraint_to_val(const struct constraint *self)
+sp_val *Constraint::to_val() const
 {
-	char *implication = constraint_implication(self);
+	char *implication = this->implication();
 
 	if (!implication)
 		return NULL;
 
-	return spv_dict_of("id", spv_str(self->constraint_id),
-			   "provision", spv_str(self->provision),
-			   "instance_id", spv_str(self->instance_id),
-			   "source_id", spv_str(self->source_id),
-			   "page", self->page,
-			   "modality", spv_str(self->modality),
-			   "requirement", spv_str(self->requirement),
-			   "condition", spv_str(self->condition),
-			   "cardinality", spv_from_strv(self->cardinality),
-			   "values", spv_from_strv(self->values),
-			   "identifiers", spv_from_strv(self->identifiers),
-			   "resolved", spv_bool(self->resolved),
-			   "unresolved_reason", spv_str(self->unresolved_reason),
+	return spv_dict_of("id", spv_str(this->constraint_id),
+			   "provision", spv_str(this->provision),
+			   "instance_id", spv_str(this->instance_id),
+			   "source_id", spv_str(this->source_id),
+			   "page", this->page,
+			   "modality", spv_str(this->modality),
+			   "requirement", spv_str(this->requirement),
+			   "condition", spv_str(this->condition),
+			   "cardinality", spv_from_strv(this->cardinality),
+			   "values", spv_from_strv(this->values),
+			   "identifiers", spv_from_strv(this->identifiers),
+			   "resolved", spv_bool(this->resolved),
+			   "unresolved_reason", spv_str(this->unresolved_reason),
 			   "implication", spv_str(implication),
-			   "origin", spv_str(self->origin),
-			   "coverage_reason", spv_str(self->coverage_reason),
-			   "source_relation", spv_str(self->source_relation),
-			   "originating", spv_str(self->originating),
-			   "applicability", spv_str(self->applicability),
-			   "applicability_basis", spv_str(self->applicability_basis),
-			   "applicability_advisory", spv_str(self->applicability_advisory),
+			   "origin", spv_str(this->origin),
+			   "coverage_reason", spv_str(this->coverage_reason),
+			   "source_relation", spv_str(this->source_relation),
+			   "originating", spv_str(this->originating),
+			   "applicability", spv_str(this->applicability),
+			   "applicability_basis", spv_str(this->applicability_basis),
+			   "applicability_advisory", spv_str(this->applicability_advisory),
 			   NULL);
 }
 
@@ -281,11 +279,11 @@ sp_val *constraint_to_val(const struct constraint *self)
  *         the caller.
  */
 
-struct normative_constraint_set *normative_constraint_set_new(void)
+NormativeConstraintSet *NormativeConstraintSet::create()
 {
-	struct normative_constraint_set *self = SP_NEW(struct normative_constraint_set);
+	NormativeConstraintSet *self = SP_NEW(NormativeConstraintSet);
 
-	self->constraints = sp_vec_new();
+	self->constraints = Vec::create();
 	self->coverage_reason = "";
 
 	return self;
@@ -294,18 +292,16 @@ struct normative_constraint_set *normative_constraint_set_new(void)
 /**
  * @brief Finds a constraint of the packet.
  *
- * @param self           Packet.
  * @param constraint_id  Constraint id, e.g. "C1".
  * @return The constraint, NULL when the packet has none with this id.
  */
 
-struct constraint *normative_constraint_set_get(const struct normative_constraint_set *self,
-						const char *constraint_id)
+Constraint *NormativeConstraintSet::get(const char *constraint_id) const
 {
 	size_t i;
 
-	for (i = 0; i < self->constraints->len; i++) {
-		struct constraint *item = static_cast<struct constraint*>(self->constraints->items[i]);
+	for (i = 0; i < this->constraints->len; i++) {
+		Constraint *item = static_cast<Constraint*>(this->constraints->items[i]);
 
 		if (sp_streq(item->constraint_id, constraint_id))
 			return item;
@@ -317,19 +313,18 @@ struct constraint *normative_constraint_set_get(const struct normative_constrain
 /**
  * @brief Renders a packet as a dict.
  *
- * @param self  Packet.
  * @return Dict of its fields, the constraints as a list of dicts; NULL with a
  *         pending error on failure.
  * @exception KeyError when a resolved constraint has an unknown modality.
  */
 
-sp_val *normative_constraint_set_to_val(const struct normative_constraint_set *self)
+sp_val *NormativeConstraintSet::to_val() const
 {
 	sp_val *constraints = spv_list();
 	size_t i;
 
-	for (i = 0; i < self->constraints->len; i++) {
-		sp_val *item = constraint_to_val(static_cast<const struct constraint*>(self->constraints->items[i]));
+	for (i = 0; i < this->constraints->len; i++) {
+		sp_val *item = (static_cast<const Constraint*>(this->constraints->items[i]))->to_val();
 
 		if (!item)
 			return NULL;
@@ -337,13 +332,13 @@ sp_val *normative_constraint_set_to_val(const struct normative_constraint_set *s
 		spv_append(constraints, item);
 	}
 
-	return spv_dict_of("set_id", spv_str(self->set_id),
-			   "standard_id", spv_str(self->standard_id),
-			   "revision", spv_str(self->revision),
-			   "objective", spv_str(self->objective),
-			   "coverage_complete", spv_bool(self->coverage_complete),
-			   "coverage_reason", spv_str(self->coverage_reason),
-			   "retrieved", spv_int(self->retrieved),
+	return spv_dict_of("set_id", spv_str(this->set_id),
+			   "standard_id", spv_str(this->standard_id),
+			   "revision", spv_str(this->revision),
+			   "objective", spv_str(this->objective),
+			   "coverage_complete", spv_bool(this->coverage_complete),
+			   "coverage_reason", spv_str(this->coverage_reason),
+			   "retrieved", spv_int(this->retrieved),
 			   "constraints", constraints, NULL);
 }
 
@@ -360,20 +355,20 @@ sp_val *normative_constraint_set_to_val(const struct normative_constraint_set *s
  * @return The phrases, in order of first occurrence.
  */
 
-static struct sp_strv *verbatim(const char *pattern, int flags, const char *text, int64_t limit)
+static Strv *verbatim(const char *pattern, int flags, const char *text, int64_t limit)
 {
-	struct sp_vec *matches = sp_re_finditer_p(pattern, flags, text);
-	struct sp_strv *found = sp_strv_new();
+	Vec *matches = Re::finditer_p(pattern, flags, text);
+	Strv *found = Strv::create();
 	size_t i;
 
 	for (i = 0; matches && i < matches->len; i++) {
-		char *phrase = collapse(sp_match_group(static_cast<const struct sp_match*>(matches->items[i]), 0));
+		char *phrase = collapse(Match::group(static_cast<const Match*>(matches->items[i]), 0));
 
-		if (!not_identifier(sp_upper(phrase)) && !sp_strv_contains(found, phrase))
-			sp_strv_push(found, phrase);
+		if (!not_identifier(sp_upper(phrase)) && !found->contains(phrase))
+			found->push(phrase);
 	}
 
-	return sp_strv_slice(found, 0, limit);
+	return Strv::slice(found, 0, limit);
 }
 
 /**
@@ -389,17 +384,17 @@ static struct sp_strv *verbatim(const char *pattern, int flags, const char *text
  *         or one without text.
  */
 
-struct constraint *normative_constraints_constraint_from(const struct provision_record *record,
+Constraint *normative_constraints_constraint_from(const ProvisionRecord *record,
 							 const char *constraint_id)
 {
-	struct constraint *self;
-	struct provision_instance_id *identity;
-	struct sp_strv *members, *identifiers;
+	Constraint *self;
+	ProvisionInstanceId *identity;
+	Strv *members, *identifiers;
 	const char *modality, *status, *unresolved = "", *instance;
 	int64_t force;
 	char *text;
 
-	force = provision_record_effective_force(record);
+	force = record->effective_force();
 
 	if (sp_err()) {
 		sp_err_clear();
@@ -420,31 +415,31 @@ struct constraint *normative_constraints_constraint_from(const struct provision_
 	else if (sp_streq(status, "CANDIDATE"))
 		unresolved = "the store could not establish this as a declared provision";
 
-	identity = provision_record_instance_id(record);
+	identity = record->instance_id();
 
 	if (identity) {
-		instance = provision_instance_id_str(identity);
+		instance = identity->str();
 	} else {
 		sp_err_clear();
 		instance = "";
 	}
 
-	members = requirement_set_family_of(text);
-	identifiers = sp_strv_copy(members);
-	sp_strv_extend(identifiers, verbatim(IDENTIFIER, 0, text, 8));
+	members = RequirementSet::family_of(text);
+	identifiers = members->copy();
+	identifiers->extend(verbatim(IDENTIFIER, 0, text, 8));
 
-	self = constraint_new();
+	self = Constraint::create();
 	self->constraint_id = constraint_id;
-	self->provision = provision_identity_key_str(record->key);
+	self->provision = ProvisionIdentityKey::str(record->key);
 	self->instance_id = instance;
 	self->source_id = sp_or(record->source_id, "");
 	self->page = record->page;
 	self->modality = modality;
 	self->requirement = sp_cpslice(text, 0, STATEMENT_CHARS);
-	self->condition = requirement_set_trigger_of(text);
+	self->condition = RequirementSet::trigger_of(text);
 	self->cardinality = verbatim(CARDINALITY, SP_RE_I, text, 6);
 	self->values = verbatim(VALUES, SP_RE_I, text, 6);
-	self->identifiers = sp_strv_slice(sp_strv_unique(identifiers), 0, 8);
+	self->identifiers = Strv::slice(Strv::unique(identifiers), 0, 8);
 	self->resolved = !*unresolved;
 	self->unresolved_reason = unresolved;
 
@@ -461,10 +456,10 @@ struct constraint *normative_constraints_constraint_from(const struct provision_
  * @return List of the list of numbers and the key.
  */
 
-static sp_val *provision_order(const struct provision_record *record)
+static sp_val *provision_order(const ProvisionRecord *record)
 {
-	char *key = provision_identity_key_str(record->key);
-	struct sp_strv *parts = sp_re_findall_p("\\d+", 0, key);
+	char *key = ProvisionIdentityKey::str(record->key);
+	Strv *parts = Re::findall_p("\\d+", 0, key);
 	sp_val *numbers = spv_list();
 	size_t i;
 
@@ -488,7 +483,7 @@ static sp_val *provision_order(const struct provision_record *record)
 
 static int provision_order_cmp(const void *a, const void *b, void *ctx)
 {
-	return spv_cmp(provision_order(static_cast<const struct provision_record*>(a)), provision_order(static_cast<const struct provision_record*>(b)));
+	return spv_cmp(provision_order(static_cast<const ProvisionRecord*>(a)), provision_order(static_cast<const ProvisionRecord*>(b)));
 }
 
 /**
@@ -499,32 +494,32 @@ static int provision_order_cmp(const void *a, const void *b, void *ctx)
  * nothing identifiable cites nothing, and never the provisions retrieval
  * happened to return.
  *
- * @param records  Map from a printed key to its struct provision_record *.
+ * @param records  Map from a printed key to its ProvisionRecord *.
  * @param answer   Answer of the normative pass.
- * @return Vector of struct provision_record *.
+ * @return Vector of ProvisionRecord *.
  */
 
-struct sp_vec *normative_constraints_cited(const struct sp_map *records, const char *answer)
+Vec *normative_constraints_cited(const Map *records, const char *answer)
 {
-	struct sp_set *named = requirement_set_citations_in(answer);
-	struct sp_strv *found = sp_re_findall_p("std-[0-9a-f]{12,}", 0, sp_or(answer, ""));
-	struct sp_strv *sources = sp_strv_new();
-	struct sp_vec *chosen = sp_vec_new();
+	Set *named = RequirementSet::citations_in(answer);
+	Strv *found = Re::findall_p("std-[0-9a-f]{12,}", 0, sp_or(answer, ""));
+	Strv *sources = Strv::create();
+	Vec *chosen = Vec::create();
 	size_t i, j;
 
 	for (i = 0; i < found->len; i++) {
 		const char *item = sp_lower(found->items[i]);
 
-		if (!sp_strv_contains(sources, item))
-			sp_strv_push(sources, item);
+		if (!sources->contains(item))
+			sources->push(item);
 	}
 
 	for (i = 0; records && i < records->len; i++) {
-		const struct provision_record *record = static_cast<const struct provision_record*>(records->entries[i].value);
+		const ProvisionRecord *record = static_cast<const ProvisionRecord*>(records->entries[i].value);
 		const char *label = sp_lower(records->entries[i].key);
-		const char *bare = *label ? sp_strv_at(sp_split(label, NULL), -1) : "";
+		const char *bare = *label ? Strv::at(sp_split(label, NULL), -1) : "";
 		const char *source = sp_lower(sp_or(record->source_id, ""));
-		bool cites = sp_set_has(named, label) || sp_set_has(named, sp_or(bare, ""));
+		bool cites = Set::has(named, label) || Set::has(named, sp_or(bare, ""));
 
 		for (j = 0; !cites && j < sources->len; j++) {
 			const char *item = sources->items[j];
@@ -534,10 +529,10 @@ struct sp_vec *normative_constraints_cited(const struct sp_map *records, const c
 		}
 
 		if (cites)
-			sp_vec_push(chosen, (void *)record);
+			chosen->push((void *)record);
 	}
 
-	sp_vec_sort(chosen, provision_order_cmp, NULL);
+	chosen->sort(provision_order_cmp, NULL);
 
 	return chosen;
 }
@@ -547,7 +542,7 @@ struct sp_vec *normative_constraints_cited(const struct sp_map *records, const c
  *
  * The coverage is what the answer happened to cite, and says so.
  *
- * @param records      Map from a printed key to its struct provision_record *.
+ * @param records      Map from a printed key to its ProvisionRecord *.
  * @param answer       Answer of the normative pass.
  * @param standard_id  Bound standard.
  * @param revision     Bound revision.
@@ -557,23 +552,23 @@ struct sp_vec *normative_constraints_cited(const struct sp_map *records, const c
  * @return The packet; NULL with a pending error on failure.
  */
 
-struct normative_constraint_set *normative_constraints_build(const struct sp_map *records,
+NormativeConstraintSet *normative_constraints_build(const Map *records,
 							     const char *answer,
 							     const char *standard_id,
 							     const char *revision,
 							     const char *objective, int64_t limit)
 {
-	struct coverage *coverage = coverage_new();
-	struct sp_vec *chosen = normative_constraints_cited(records, answer);
+	Coverage *coverage = Coverage::create();
+	Vec *chosen = normative_constraints_cited(records, answer);
 	size_t i;
 
 	for (i = 0; i < chosen->len; i++) {
-		struct coverage_entry *entry = coverage_entry_new();
+		CoverageEntry *entry = CoverageEntry::create();
 
-		entry->record = static_cast<const struct provision_record*>(chosen->items[i]);
+		entry->record = static_cast<const ProvisionRecord*>(chosen->items[i]);
 		entry->origin = NORMATIVE_COVERAGE_CITED;
 		entry->coverage_reason = "cited by the normative pass";
-		sp_vec_push(coverage->entries, entry);
+		coverage->entries->push(entry);
 	}
 
 	coverage->complete = false;
@@ -591,7 +586,7 @@ struct normative_constraint_set *normative_constraints_build(const struct sp_map
  * active provisions than the limit leave the coverage incomplete.
  *
  * @param coverage     Coverage set.
- * @param decisions    Map from an instance id to its struct applicability *;
+ * @param decisions    Map from an instance id to its Applicability *;
  *                     an instance not given is unresolved. May be NULL.
  * @param standard_id  Bound standard.
  * @param revision     Bound revision.
@@ -601,50 +596,50 @@ struct normative_constraint_set *normative_constraints_build(const struct sp_map
  * @return The packet; NULL with a pending error on failure.
  */
 
-struct normative_constraint_set *normative_constraints_from_coverage(
-	const struct coverage *coverage, const struct sp_map *decisions, const char *standard_id,
+NormativeConstraintSet *normative_constraints_from_coverage(
+	const Coverage *coverage, const Map *decisions, const char *standard_id,
 	const char *revision, const char *objective, int64_t limit)
 {
-	struct normative_constraint_set *packet = normative_constraint_set_new();
-	struct sp_strv *reasons = sp_strv_new(), *identities;
-	struct sp_vec *active = sp_vec_new(), *decided = sp_vec_new(), *carried;
+	NormativeConstraintSet *packet = NormativeConstraintSet::create();
+	Strv *reasons = Strv::create(), *identities;
+	Vec *active = Vec::create(), *decided = Vec::create(), *carried;
 	bool complete = coverage->complete;
 	char *digest;
 	size_t i;
 
 	if (!sp_empty(coverage->incomplete_reason))
-		sp_strv_push(reasons, coverage->incomplete_reason);
+		reasons->push(coverage->incomplete_reason);
 
 	for (i = 0; i < coverage->entries->len; i++) {
-		const struct coverage_entry *entry = static_cast<const struct coverage_entry*>(coverage->entries->items[i]);
-		struct applicability *decision =
-			static_cast<struct applicability*>(decisions ? sp_map_get(decisions, coverage_entry_instance(entry)) : NULL);
+		const CoverageEntry *entry = static_cast<const CoverageEntry*>(coverage->entries->items[i]);
+		Applicability *decision =
+			static_cast<Applicability*>(decisions ? decisions->get(entry->instance()) : NULL);
 
 		if (!decision) {
-			decision = applicability_new();
+			decision = Applicability::create();
 			decision->status = NORMATIVE_COVERAGE_UNRESOLVED;
 			decision->basis = "not assessed";
 		}
 
 		if (!sp_streq(decision->status, NORMATIVE_COVERAGE_NOT_APPLICABLE)) {
-			sp_vec_push(active, (void *)entry);
-			sp_vec_push(decided, decision);
+			active->push((void *)entry);
+			decided->push(decision);
 		}
 	}
 
 	if ((int64_t)active->len > limit) {
 		complete = false;
-		sp_strv_push(reasons, sp_fmt("%zu provisions apply or may apply; the packet carries "
+		reasons->push(sp_fmt("%zu provisions apply or may apply; the packet carries "
 					     "%lld",
 					     active->len, (long long)limit));
 	}
 
-	carried = sp_vec_slice(active, 0, limit);
+	carried = Vec::slice(active, 0, limit);
 
 	for (i = 0; i < carried->len; i++) {
-		const struct coverage_entry *entry = static_cast<const struct coverage_entry*>(carried->items[i]);
-		const struct applicability *decision = static_cast<const struct applicability*>(decided->items[i]);
-		struct constraint *item;
+		const CoverageEntry *entry = static_cast<const CoverageEntry*>(carried->items[i]);
+		const Applicability *decision = static_cast<const Applicability*>(decided->items[i]);
+		Constraint *item;
 
 		item = normative_constraints_constraint_from(
 			entry->record, sp_fmt("C%zu", packet->constraints->len + 1));
@@ -659,21 +654,21 @@ struct normative_constraint_set *normative_constraints_from_coverage(
 		item->applicability = decision->status;
 		item->applicability_basis = decision->basis;
 		item->applicability_advisory = decision->advisory;
-		sp_vec_push(packet->constraints, item);
+		packet->constraints->push(item);
 	}
 
-	identities = sp_strv_new();
+	identities = Strv::create();
 
 	for (i = 0; i < packet->constraints->len; i++) {
-		const struct constraint *item = static_cast<const struct constraint*>(packet->constraints->items[i]);
+		const Constraint *item = static_cast<const Constraint*>(packet->constraints->items[i]);
 
-		sp_strv_push(identities, sp_empty(item->instance_id) ? item->provision :
+		identities->push(sp_empty(item->instance_id) ? item->provision :
 								       item->instance_id);
 	}
 
-	sp_strv_sort(identities);
-	sp_strv_insert(identities, 0, revision);
-	sp_strv_insert(identities, 0, standard_id);
+	identities->sort();
+	identities->insert(0, revision);
+	identities->insert(0, standard_id);
 	digest = sp_sha256_hex(sp_join("\n", identities));
 
 	packet->set_id = sp_fmt("ncs-%.16s", digest);
@@ -695,44 +690,44 @@ struct normative_constraint_set *normative_constraints_from_coverage(
  * @exception KeyError when a resolved constraint has an unknown modality.
  */
 
-char *normative_constraints_brief(const struct normative_constraint_set *packet)
+char *normative_constraints_brief(const NormativeConstraintSet *packet)
 {
-	struct sp_strv *lines = sp_strv_new(), *references = sp_strv_new();
+	Strv *lines = Strv::create(), *references = Strv::create();
 	size_t i;
 
-	sp_strv_push(lines, "Objective:");
-	sp_strv_push(lines, sp_strip(sp_or(packet->objective, "")));
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, sp_fmt("Normative constraints (%s %s, constraint set %s). They come "
+	lines->push("Objective:");
+	lines->push(sp_strip(sp_or(packet->objective, "")));
+	lines->push("");
+	lines->push(sp_fmt("Normative constraints (%s %s, constraint set %s). They come "
 				   "from the bound standard; satisfy each one exactly as stated "
 				   "-- its force, its condition and its counts:",
 				   packet->standard_id, packet->revision, packet->set_id));
 
 	for (i = 0; i < packet->constraints->len; i++) {
-		const struct constraint *item = static_cast<const struct constraint*>(packet->constraints->items[i]);
+		const Constraint *item = static_cast<const Constraint*>(packet->constraints->items[i]);
 		char *head = sp_fmt("%s [%s, %s", item->constraint_id, item->provision,
 				    item->modality);
 		char *implication;
 
 		head = sp_empty(item->condition) ? sp_fmt("%s]", head) :
 						   sp_fmt("%s, %s]", head, item->condition);
-		sp_strv_push(lines, sp_fmt("%s %s", head, item->requirement));
-		implication = constraint_implication(item);
+		lines->push(sp_fmt("%s %s", head, item->requirement));
+		implication = item->implication();
 
 		if (!implication)
 			return NULL;
 
-		sp_strv_push(lines, sp_fmt("   %s", implication));
+		lines->push(sp_fmt("   %s", implication));
 
 		if (item->values->len)
-			sp_strv_push(lines, sp_fmt("   Values as stated: %s.",
+			lines->push(sp_fmt("   Values as stated: %s.",
 						   sp_join("; ", item->values)));
 
-		sp_strv_push(references, sp_fmt("%s = %s", item->constraint_id, item->provision));
+		references->push(sp_fmt("%s = %s", item->constraint_id, item->provision));
 	}
 
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, sp_fmt("Evidence references: %s", sp_join("; ", references)));
+	lines->push("");
+	lines->push(sp_fmt("Evidence references: %s", sp_join("; ", references)));
 
 	return sp_join("\n", lines);
 }
@@ -746,12 +741,12 @@ char *normative_constraints_brief(const struct normative_constraint_set *packet)
 
 char *normative_constraints_numbered(const char *text)
 {
-	struct sp_strv *lines = sp_splitlines(sp_or(text, ""), false);
-	struct sp_strv *shown = sp_strv_new();
+	Strv *lines = sp_splitlines(sp_or(text, ""), false);
+	Strv *shown = Strv::create();
 	size_t i;
 
 	for (i = 0; i < lines->len; i++)
-		sp_strv_push(shown, sp_fmt("%5zu| %s", i + 1, lines->items[i]));
+		shown->push(sp_fmt("%5zu| %s", i + 1, lines->items[i]));
 
 	return sp_join("\n", shown);
 }
@@ -764,9 +759,9 @@ char *normative_constraints_numbered(const char *text)
  * @return The dict with "checks" last; NULL with a pending error.
  */
 
-static sp_val *stated_of(const struct constraint *item, const char *const *keys)
+static sp_val *stated_of(const Constraint *item, const char *const *keys)
 {
-	sp_val *full = constraint_to_val(item), *stated = spv_dict();
+	sp_val *full = item->to_val(), *stated = spv_dict();
 	const char *key;
 	sp_val *value;
 	size_t i;
@@ -798,13 +793,13 @@ static sp_val *stated_of(const struct constraint *item, const char *const *keys)
  * @exception KeyError when a resolved constraint has an unknown modality.
  */
 
-sp_val *normative_constraints_verifier_messages(const struct normative_constraint_set *packet,
-						const struct sp_map *files)
+sp_val *normative_constraints_verifier_messages(const NormativeConstraintSet *packet,
+						const Map *files)
 {
 	static const char *const keys[] = { "id",     "provision",   "modality",
 					    "requirement", "condition", "cardinality",
 					    "values", "identifiers", "implication", NULL };
-	struct sp_strv *shown = sp_strv_new();
+	Strv *shown = Strv::create();
 	sp_val *constraints = spv_list();
 	int64_t budget = SOURCE_CHARS;
 	const char *joined;
@@ -816,7 +811,7 @@ sp_val *normative_constraints_verifier_messages(const struct normative_constrain
 		if ((int64_t)sp_cplen(body) > budget)
 			body = sp_fmt("%s\n... [truncated]", sp_cpslice(body, 0, budget));
 
-		sp_strv_push(shown, sp_fmt("=== %s\n%s", files->entries[i].key, body));
+		shown->push(sp_fmt("=== %s\n%s", files->entries[i].key, body));
 		budget -= (int64_t)sp_cplen(body);
 
 		if (budget <= 0)
@@ -824,7 +819,7 @@ sp_val *normative_constraints_verifier_messages(const struct normative_constrain
 	}
 
 	for (i = 0; i < packet->constraints->len; i++) {
-		sp_val *stated = stated_of(static_cast<const struct constraint*>(packet->constraints->items[i]), keys);
+		sp_val *stated = stated_of(static_cast<const Constraint*>(packet->constraints->items[i]), keys);
 
 		if (!stated)
 			return NULL;
@@ -856,30 +851,30 @@ sp_val *normative_constraints_verifier_messages(const struct normative_constrain
  * @return The questions.
  */
 
-struct sp_strv *normative_constraints_questions(const struct constraint *item)
+Strv *normative_constraints_questions(const Constraint *item)
 {
-	struct sp_strv *asked = sp_strv_new();
+	Strv *asked = Strv::create();
 	size_t i;
 
 	if (sp_streq(item->modality, "MAY"))
-		sp_strv_push(asked, "Is this left optional everywhere -- is there no code path "
+		asked->push("Is this left optional everywhere -- is there no code path "
 				    "that requires it, rejects its absence or always forces it? "
 				    "If something makes it mandatory: VIOLATED.");
 
 	if (!sp_empty(item->condition))
-		sp_strv_push(asked, sp_fmt("Does the code apply this only %s? If it also applies "
+		asked->push(sp_fmt("Does the code apply this only %s? If it also applies "
 					   "it when that condition does not hold, it has dropped "
 					   "the condition: VIOLATED.",
 					   item->condition));
 
 	for (i = 0; i < item->cardinality->len; i++)
-		sp_strv_push(asked, sp_fmt("Does every place that builds, checks or accepts this "
+		asked->push(sp_fmt("Does every place that builds, checks or accepts this "
 					   "keep '%s' exactly? A different bound anywhere (more, "
 					   "fewer, 'at least', 'at most', '>=', '<='): VIOLATED.",
 					   item->cardinality->items[i]));
 
 	for (i = 0; i < item->values->len; i++)
-		sp_strv_push(asked, sp_fmt("Is the value or position exactly as stated ('%s')? "
+		asked->push(sp_fmt("Is the value or position exactly as stated ('%s')? "
 					   "Any other value: VIOLATED.",
 					   item->values->items[i]));
 
@@ -899,14 +894,14 @@ struct sp_strv *normative_constraints_questions(const struct constraint *item)
  * @exception KeyError when a resolved constraint has an unknown modality.
  */
 
-sp_val *normative_constraints_confirmation_messages(const struct constraint *constraint,
+sp_val *normative_constraints_confirmation_messages(const Constraint *constraint,
 						    const char *claim,
-						    const struct sp_map *files)
+						    const Map *files)
 {
 	static const char *const keys[] = { "provision", "modality",    "requirement",
 					    "condition", "cardinality", "values",
 					    "identifiers", NULL };
-	struct sp_strv *shown = sp_strv_new();
+	Strv *shown = Strv::create();
 	int64_t budget = SOURCE_CHARS;
 	sp_val *stated;
 	size_t i;
@@ -915,7 +910,7 @@ sp_val *normative_constraints_confirmation_messages(const struct constraint *con
 		char *body = sp_cpslice(normative_constraints_numbered(static_cast<const char*>(files->entries[i].value)), 0,
 					budget);
 
-		sp_strv_push(shown, sp_fmt("=== %s\n%s", files->entries[i].key, body));
+		shown->push(sp_fmt("=== %s\n%s", files->entries[i].key, body));
 		budget -= (int64_t)sp_cplen(body);
 
 		if (budget <= 0)
@@ -946,13 +941,13 @@ sp_val *normative_constraints_confirmation_messages(const struct constraint *con
  *         for its texts; constraint_id is left to the caller.
  */
 
-struct candidate_finding *candidate_finding_new(void)
+CandidateFinding *CandidateFinding::create()
 {
-	struct candidate_finding *self = SP_NEW(struct candidate_finding);
+	CandidateFinding *self = SP_NEW(CandidateFinding);
 
 	self->candidate = NORMATIVE_CONSTRAINTS_NO_FINDING;
 	self->interpretation = "";
-	self->facts = sp_vec_new();
+	self->facts = Vec::create();
 	self->advisory = "";
 
 	return self;
@@ -961,24 +956,23 @@ struct candidate_finding *candidate_finding_new(void)
 /**
  * @brief Renders a candidate finding as a dict.
  *
- * @param self  Candidate finding.
  * @return Dict with "candidate", "interpretation", "facts" (list of dicts),
  *         "ungrounded" and "advisory".
  */
 
-sp_val *candidate_finding_to_val(const struct candidate_finding *self)
+sp_val *CandidateFinding::to_val() const
 {
 	sp_val *facts = spv_list();
 	size_t i;
 
-	for (i = 0; i < self->facts->len; i++)
-		spv_append(facts, source_fact_to_val(static_cast<const struct source_fact*>(self->facts->items[i])));
+	for (i = 0; i < this->facts->len; i++)
+		spv_append(facts, (static_cast<const SourceFact*>(this->facts->items[i]))->to_val());
 
-	return spv_dict_of("candidate", spv_str(self->candidate),
-			   "interpretation", spv_str(self->interpretation),
+	return spv_dict_of("candidate", spv_str(this->candidate),
+			   "interpretation", spv_str(this->interpretation),
 			   "facts", facts,
-			   "ungrounded", spv_int(self->ungrounded),
-			   "advisory", spv_str(self->advisory), NULL);
+			   "ungrounded", spv_int(this->ungrounded),
+			   "advisory", spv_str(this->advisory), NULL);
 }
 
 /**
@@ -988,9 +982,9 @@ sp_val *candidate_finding_to_val(const struct candidate_finding *self)
  *         authority; constraint_id and status are left to the caller.
  */
 
-struct constraint_status *constraint_status_new(void)
+ConstraintStatus *ConstraintStatus::create()
 {
-	struct constraint_status *self = SP_NEW(struct constraint_status);
+	ConstraintStatus *self = SP_NEW(ConstraintStatus);
 
 	self->reason = "";
 	self->evidence = spv_list();
@@ -1012,13 +1006,13 @@ struct constraint_status *constraint_status_new(void)
  * @return The status.
  */
 
-static struct constraint_status *status_of(const char *constraint_id, const char *status,
+static ConstraintStatus *status_of(const char *constraint_id, const char *status,
 					   const char *reason, sp_val *evidence,
 					   const char *authority,
-					   struct candidate_finding *candidate,
-					   struct normative_evidence_evidence *predicate)
+					   CandidateFinding *candidate,
+					   NormativeEvidenceEvidence *predicate)
 {
-	struct constraint_status *self = constraint_status_new();
+	ConstraintStatus *self = ConstraintStatus::create();
 
 	self->constraint_id = constraint_id;
 	self->status = status;
@@ -1075,10 +1069,10 @@ sp_val *normative_constraints_json_of(const char *text)
  * @return True when the file holds it.
  */
 
-static bool quoted(const struct sp_map *files, const char *path, const sp_val *line,
+static bool quoted(const Map *files, const char *path, const sp_val *line,
 		   const sp_val *quote)
 {
-	struct sp_strv *lines = sp_splitlines(sp_or(static_cast<const char*>(sp_map_get(files, path)), ""), false);
+	Strv *lines = sp_splitlines(sp_or(static_cast<const char*>(files->get(path)), ""), false);
 	const char *text = spv_to_str(quote);
 	char *wanted = collapse(text);
 
@@ -1089,7 +1083,7 @@ static bool quoted(const struct sp_map *files, const char *path, const sp_val *l
 		int64_t at = spv_as_int(line, 0);
 		int64_t span = (int64_t)sp_count(text, "\n") + 1;
 
-		lines = sp_strv_slice(lines, at - 6 > 0 ? at - 6 : 0, at + span + 5);
+		lines = Strv::slice(lines, at - 6 > 0 ? at - 6 : 0, at + span + 5);
 	}
 
 	return sp_contains(collapse(sp_join(" ", lines)), wanted);
@@ -1180,17 +1174,17 @@ static const char *candidate_of(const char *status)
  * @param packet  Packet.
  * @param answer  The check's answer.
  * @param files   Final text of the source files (path -> const char *).
- * @return Map from a constraint id to its struct candidate_finding *, one per
+ * @return Map from a constraint id to its CandidateFinding *, one per
  *         constraint of the packet; NULL with a pending error on failure.
  */
 
-struct sp_map *normative_constraints_read_candidates(const struct normative_constraint_set *packet,
+Map *normative_constraints_read_candidates(const NormativeConstraintSet *packet,
 						     const char *answer,
-						     const struct sp_map *files)
+						     const Map *files)
 {
 	const sp_val *listed = iterated(spv_get(normative_constraints_json_of(answer),
 						 "constraints"));
-	struct sp_map *given = sp_map_new(), *found = sp_map_new();
+	Map *given = Map::create(), *found = Map::create();
 	size_t i, q;
 
 	if (!listed)
@@ -1200,17 +1194,17 @@ struct sp_map *normative_constraints_read_candidates(const struct normative_cons
 		sp_val *item = spv_at(listed, (int64_t)i);
 
 		if (spv_is_dict(item))
-			sp_map_set(given, spv_to_str(spv_get(item, "id")), item);
+			given->set(spv_to_str(spv_get(item, "id")), item);
 	}
 
 	for (i = 0; i < packet->constraints->len; i++) {
-		const struct constraint *constraint = static_cast<const struct constraint*>(packet->constraints->items[i]);
-		const sp_val *item = static_cast<const sp_val*>(sp_map_get(given, constraint->constraint_id));
-		struct candidate_finding *finding = candidate_finding_new();
+		const Constraint *constraint = static_cast<const Constraint*>(packet->constraints->items[i]);
+		const sp_val *item = static_cast<const sp_val*>(given->get(constraint->constraint_id));
+		CandidateFinding *finding = CandidateFinding::create();
 		const sp_val *quotes;
 
 		finding->constraint_id = constraint->constraint_id;
-		sp_map_set(found, constraint->constraint_id, finding);
+		found->set(constraint->constraint_id, finding);
 
 		if (!item)
 			continue;
@@ -1233,7 +1227,7 @@ struct sp_map *normative_constraints_read_candidates(const struct normative_cons
 				       spv_to_str(spv_get(quote, "file")) : "";
 
 			if (quoted(files, path, line, spv_get(quote, "text")))
-				sp_vec_push(finding->facts,
+				finding->facts->push(
 					    normative_predicates_fact(
 						    path, line, spv_to_str(spv_get(quote, "text")),
 						    NULL, NULL));
@@ -1263,29 +1257,29 @@ struct sp_map *normative_constraints_read_candidates(const struct normative_cons
  * candidates and decide nothing; an unresolved provision is AMBIGUOUS.
  *
  * @param packet      Packet.
- * @param candidates  Map from a constraint id to its struct candidate_finding *.
+ * @param candidates  Map from a constraint id to its CandidateFinding *.
  * @param files       Final text of the source files (path -> const char *).
- * @param evidence    Vector of struct normative_evidence_evidence * the
+ * @param evidence    Vector of NormativeEvidenceEvidence * the
  *                    providers returned; NULL consults the source predicates
  *                    alone.
  * @param epoch       Final source epoch; NULL reads as "".
- * @return Vector of struct constraint_status *, one per constraint of the
+ * @return Vector of ConstraintStatus *, one per constraint of the
  *         packet; NULL with a pending error on failure.
  */
 
-struct sp_vec *normative_constraints_adjudicate(const struct normative_constraint_set *packet,
-						const struct sp_map *candidates,
-						const struct sp_map *files,
-						const struct sp_vec *evidence, const char *epoch)
+Vec *normative_constraints_adjudicate(const NormativeConstraintSet *packet,
+						const Map *candidates,
+						const Map *files,
+						const Vec *evidence, const char *epoch)
 {
-	struct sp_map *by_constraint = sp_map_new();
-	struct sp_vec *statuses = sp_vec_new();
+	Map *by_constraint = Map::create();
+	Vec *statuses = Vec::create();
 	size_t i, j, k;
 
 	epoch = sp_or(epoch, "");
 
 	if (!evidence) {
-		evidence = source_predicate_provider_evidence(source_predicate_provider_new(),
+		evidence = (SourcePredicateProvider::create())->evidence(
 							      packet, files, epoch);
 
 		if (!evidence)
@@ -1293,65 +1287,65 @@ struct sp_vec *normative_constraints_adjudicate(const struct normative_constrain
 	}
 
 	for (i = 0; i < evidence->len; i++) {
-		const struct normative_evidence_evidence *item = static_cast<const struct normative_evidence_evidence*>(evidence->items[i]);
-		struct sp_vec *list = static_cast<struct sp_vec*>(sp_map_get(by_constraint, item->constraint_id));
+		const NormativeEvidenceEvidence *item = static_cast<const NormativeEvidenceEvidence*>(evidence->items[i]);
+		Vec *list = static_cast<Vec*>(by_constraint->get(item->constraint_id));
 
 		if (!list) {
-			list = sp_vec_new();
-			sp_map_set(by_constraint, item->constraint_id, list);
+			list = Vec::create();
+			by_constraint->set(item->constraint_id, list);
 		}
 
-		sp_vec_push(list, (void *)item);
+		list->push((void *)item);
 	}
 
 	for (i = 0; i < packet->constraints->len; i++) {
-		const struct constraint *constraint = static_cast<const struct constraint*>(packet->constraints->items[i]);
-		struct candidate_finding *candidate =
-			static_cast<struct candidate_finding*>(candidates ? sp_map_get(candidates, constraint->constraint_id) : NULL);
-		struct sp_vec *found, *fresh = sp_vec_new(), *stale = sp_vec_new();
-		struct sp_set *said = sp_set_new(), *authorities = sp_set_new();
-		struct sp_strv *reasons = sp_strv_new(), *notes = sp_strv_new();
-		struct normative_evidence_evidence *predicate = NULL;
+		const Constraint *constraint = static_cast<const Constraint*>(packet->constraints->items[i]);
+		CandidateFinding *candidate =
+			static_cast<CandidateFinding*>(candidates ? candidates->get(constraint->constraint_id) : NULL);
+		Vec *found, *fresh = Vec::create(), *stale = Vec::create();
+		Set *said = Set::create(), *authorities = Set::create();
+		Strv *reasons = Strv::create(), *notes = Strv::create();
+		NormativeEvidenceEvidence *predicate = NULL;
 		sp_val *facts = spv_list(), *quoted_facts;
 		const char *reason;
 
 		if (!candidate) {
-			candidate = candidate_finding_new();
+			candidate = CandidateFinding::create();
 			candidate->constraint_id = constraint->constraint_id;
 		}
 
 		if (!constraint->resolved) {
-			sp_vec_push(statuses, status_of(constraint->constraint_id,
+			statuses->push(status_of(constraint->constraint_id,
 							NORMATIVE_CONSTRAINTS_AMBIGUOUS,
 							constraint->unresolved_reason, spv_list(),
 							"packet", candidate, NULL));
 			continue;
 		}
 
-		found = static_cast<struct sp_vec*>(sp_map_get(by_constraint, constraint->constraint_id));
+		found = static_cast<Vec*>(by_constraint->get(constraint->constraint_id));
 
 		if (!found)
-			found = sp_vec_new();
+			found = Vec::create();
 
 		for (j = 0; j < found->len; j++) {
-			struct normative_evidence_evidence *item = static_cast<struct normative_evidence_evidence*>(found->items[j]);
+			NormativeEvidenceEvidence *item = static_cast<NormativeEvidenceEvidence*>(found->items[j]);
 
 			if (item->decisive && sp_streq(item->source_epoch, epoch))
-				sp_vec_push(fresh, item);
+				fresh->push(item);
 			else if (item->decisive)
-				sp_vec_push(stale, item);
+				stale->push(item);
 		}
 
 		for (j = 0; j < fresh->len; j++) {
-			struct normative_evidence_evidence *item = static_cast<struct normative_evidence_evidence*>(fresh->items[j]);
+			NormativeEvidenceEvidence *item = static_cast<NormativeEvidenceEvidence*>(fresh->items[j]);
 
-			sp_set_add(said, item->status);
+			Set::add(said, item->status);
 
 			for (k = 0; k < spv_len(item->facts); k++)
 				spv_append(facts, spv_at(item->facts, (int64_t)k));
 
-			sp_set_add(authorities, normative_evidence_evidence_authority(item));
-			sp_strv_push(reasons, item->reason);
+			Set::add(authorities, item->authority());
+			reasons->push(item->reason);
 
 			if (!predicate && sp_streq(item->provider, "predicate"))
 				predicate = item;
@@ -1359,37 +1353,37 @@ struct sp_vec *normative_constraints_adjudicate(const struct normative_constrain
 
 		reason = sp_join("; ", reasons);
 
-		if (sp_set_len(said) == 1 && (sp_set_has(said, NORMATIVE_CONSTRAINTS_SATISFIED) ||
-					      sp_set_has(said, NORMATIVE_CONSTRAINTS_VIOLATED))) {
-			sp_vec_push(statuses,
+		if (Set::len(said) == 1 && (Set::has(said, NORMATIVE_CONSTRAINTS_SATISFIED) ||
+					      Set::has(said, NORMATIVE_CONSTRAINTS_VIOLATED))) {
+			statuses->push(
 				    status_of(constraint->constraint_id,
-					      sp_set_items(said)->items[0], reason, facts,
-					      sp_join("+", sp_set_sorted(authorities)), candidate,
+					      Set::items(said)->items[0], reason, facts,
+					      sp_join("+", authorities->sorted()), candidate,
 					      predicate));
 			continue;
 		}
 
-		if (sp_set_len(said) > 1) {
-			sp_vec_push(statuses,
+		if (Set::len(said) > 1) {
+			statuses->push(
 				    status_of(constraint->constraint_id,
 					      NORMATIVE_CONSTRAINTS_EVIDENCE_CONFLICT,
 					      sp_fmt("authoritative evidence disagrees: %s", reason),
-					      facts, sp_join("+", sp_set_sorted(authorities)),
+					      facts, sp_join("+", authorities->sorted()),
 					      candidate, predicate));
 			continue;
 		}
 
 		for (j = 0; j < found->len; j++) {
-			const struct normative_evidence_evidence *item = static_cast<const struct normative_evidence_evidence*>(found->items[j]);
+			const NormativeEvidenceEvidence *item = static_cast<const NormativeEvidenceEvidence*>(found->items[j]);
 
 			if (!item->decisive)
-				sp_strv_push(notes, item->reason);
+				notes->push(item->reason);
 		}
 
 		for (j = 0; j < stale->len; j++) {
-			const struct normative_evidence_evidence *item = static_cast<const struct normative_evidence_evidence*>(stale->items[j]);
+			const NormativeEvidenceEvidence *item = static_cast<const NormativeEvidenceEvidence*>(stale->items[j]);
 
-			sp_strv_push(notes, sp_fmt("%s -- on an earlier source state, stale",
+			notes->push(sp_fmt("%s -- on an earlier source state, stale",
 						   item->reason));
 		}
 
@@ -1397,7 +1391,7 @@ struct sp_vec *normative_constraints_adjudicate(const struct normative_constrain
 			char *what = sp_lower(sp_replace(
 				sp_removeprefix(candidate->candidate, "POSSIBLE_"), "_", " "));
 
-			sp_strv_push(notes,
+			notes->push(
 				     sp_fmt("not independently established (the model check found "
 					    "a possible %s%s)",
 					    what,
@@ -1410,14 +1404,14 @@ struct sp_vec *normative_constraints_adjudicate(const struct normative_constrain
 		quoted_facts = spv_list();
 
 		for (j = 0; j < candidate->facts->len; j++) {
-			const struct source_fact *fact = static_cast<const struct source_fact*>(candidate->facts->items[j]);
+			const SourceFact *fact = static_cast<const SourceFact*>(candidate->facts->items[j]);
 
 			spv_append(quoted_facts, spv_list_of(3, spv_str(fact->path), fact->line,
 							     spv_str(fact->excerpt)));
 		}
 
 		reason = sp_join("; ", notes);
-		sp_vec_push(statuses,
+		statuses->push(
 			    status_of(constraint->constraint_id,
 				      NORMATIVE_CONSTRAINTS_NOT_DEMONSTRATED,
 				      *reason ? reason :
@@ -1435,9 +1429,9 @@ struct sp_vec *normative_constraints_adjudicate(const struct normative_constrain
  * @return True when one part of its authority is a predicate or a check.
  */
 
-static bool decisive(const struct constraint_status *status)
+static bool decisive(const ConstraintStatus *status)
 {
-	struct sp_strv *parts = sp_split(sp_or(status->authority, ""), "+");
+	Strv *parts = sp_split(sp_or(status->authority, ""), "+");
 	size_t i;
 
 	for (i = 0; i < parts->len; i++) {
@@ -1460,25 +1454,25 @@ static bool decisive(const struct constraint_status *status)
  * whose applicability is unresolved.
  *
  * @param packet    Packet.
- * @param statuses  Vector of struct constraint_status *.
- * @return Vector of the struct constraint_status * that qualify.
+ * @param statuses  Vector of ConstraintStatus *.
+ * @return Vector of the ConstraintStatus * that qualify.
  */
 
-struct sp_vec *normative_constraints_repairable(const struct normative_constraint_set *packet,
-						const struct sp_vec *statuses)
+Vec *normative_constraints_repairable(const NormativeConstraintSet *packet,
+						const Vec *statuses)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t i;
 
 	for (i = 0; statuses && i < statuses->len; i++) {
-		const struct constraint_status *item = static_cast<const struct constraint_status*>(statuses->items[i]);
-		const struct constraint *constraint =
-			normative_constraint_set_get(packet, item->constraint_id);
+		const ConstraintStatus *item = static_cast<const ConstraintStatus*>(statuses->items[i]);
+		const Constraint *constraint =
+			packet->get(item->constraint_id);
 
 		if (sp_streq(item->status, NORMATIVE_CONSTRAINTS_VIOLATED) && decisive(item) &&
 		    constraint && sp_streq(constraint->modality, "SHALL") &&
 		    sp_streq(constraint->applicability, "APPLICABLE"))
-			sp_vec_push(found, (void *)item);
+			found->push((void *)item);
 	}
 
 	return found;
@@ -1487,19 +1481,19 @@ struct sp_vec *normative_constraints_repairable(const struct normative_constrain
 /**
  * @brief Indexes statuses by constraint, the last one for an id winning.
  *
- * @param statuses  Vector of struct constraint_status *; may be NULL.
+ * @param statuses  Vector of ConstraintStatus *; may be NULL.
  * @return Map from a constraint id to its status text.
  */
 
-static struct sp_map *status_by_id(const struct sp_vec *statuses)
+static Map *status_by_id(const Vec *statuses)
 {
-	struct sp_map *by_id = sp_map_new();
+	Map *by_id = Map::create();
 	size_t i;
 
 	for (i = 0; statuses && i < statuses->len; i++) {
-		const struct constraint_status *item = static_cast<const struct constraint_status*>(statuses->items[i]);
+		const ConstraintStatus *item = static_cast<const ConstraintStatus*>(statuses->items[i]);
 
-		sp_map_set(by_id, item->constraint_id, (void *)item->status);
+		by_id->set(item->constraint_id, (void *)item->status);
 	}
 
 	return by_id;
@@ -1513,9 +1507,9 @@ static struct sp_map *status_by_id(const struct sp_vec *statuses)
  * @return The status.
  */
 
-static const char *state_of(const struct sp_map *by_id, const struct constraint *item)
+static const char *state_of(const Map *by_id, const Constraint *item)
 {
-	const char *state = static_cast<const char*>(sp_map_get(by_id, item->constraint_id));
+	const char *state = static_cast<const char*>(by_id->get(item->constraint_id));
 
 	return state ? state : NORMATIVE_CONSTRAINTS_NOT_DEMONSTRATED;
 }
@@ -1529,28 +1523,28 @@ static const char *state_of(const struct sp_map *by_id, const struct constraint 
  * constraints neither hold the verdict back nor make it.
  *
  * @param packet    Packet.
- * @param statuses  Vector of struct constraint_status *.
+ * @param statuses  Vector of ConstraintStatus *.
  * @return One of the NORMATIVE_CONSTRAINTS_* statuses.
  */
 
-const char *normative_constraints_normative_status(const struct normative_constraint_set *packet,
-						   const struct sp_vec *statuses)
+const char *normative_constraints_normative_status(const NormativeConstraintSet *packet,
+						   const Vec *statuses)
 {
-	struct sp_map *by_id = status_by_id(statuses);
-	struct sp_vec *required = sp_vec_new();
+	Map *by_id = status_by_id(statuses);
+	Vec *required = Vec::create();
 	bool all_satisfied = true;
 	size_t i;
 
 	for (i = 0; i < packet->constraints->len; i++) {
-		const struct constraint *item = static_cast<const struct constraint*>(packet->constraints->items[i]);
+		const Constraint *item = static_cast<const Constraint*>(packet->constraints->items[i]);
 
 		if (sp_streq(item->modality, "SHALL") &&
 		    !sp_streq(item->applicability, "NOT_APPLICABLE"))
-			sp_vec_push(required, (void *)item);
+			required->push((void *)item);
 	}
 
 	for (i = 0; i < required->len; i++) {
-		const struct constraint *item = static_cast<const struct constraint*>(required->items[i]);
+		const Constraint *item = static_cast<const Constraint*>(required->items[i]);
 
 		if (sp_streq(item->applicability, "APPLICABLE") &&
 		    sp_streq(state_of(by_id, item), NORMATIVE_CONSTRAINTS_VIOLATED))
@@ -1558,13 +1552,13 @@ const char *normative_constraints_normative_status(const struct normative_constr
 	}
 
 	for (i = 0; i < required->len; i++) {
-		if (sp_streq(state_of(by_id, static_cast<const struct constraint*>(required->items[i])),
+		if (sp_streq(state_of(by_id, static_cast<const Constraint*>(required->items[i])),
 			     NORMATIVE_CONSTRAINTS_EVIDENCE_CONFLICT))
 			return NORMATIVE_CONSTRAINTS_EVIDENCE_CONFLICT;
 	}
 
 	for (i = 0; i < required->len; i++) {
-		const struct constraint *item = static_cast<const struct constraint*>(required->items[i]);
+		const Constraint *item = static_cast<const Constraint*>(required->items[i]);
 
 		if (sp_streq(item->applicability, "APPLICABLE") &&
 		    sp_streq(state_of(by_id, item), NORMATIVE_CONSTRAINTS_AMBIGUOUS))
@@ -1572,7 +1566,7 @@ const char *normative_constraints_normative_status(const struct normative_constr
 	}
 
 	for (i = 0; i < required->len; i++) {
-		const struct constraint *item = static_cast<const struct constraint*>(required->items[i]);
+		const Constraint *item = static_cast<const Constraint*>(required->items[i]);
 
 		if (!sp_streq(item->applicability, "APPLICABLE") ||
 		    !sp_streq(state_of(by_id, item), NORMATIVE_CONSTRAINTS_SATISFIED))
@@ -1589,18 +1583,18 @@ const char *normative_constraints_normative_status(const struct normative_constr
  * @brief Counts the constraints of a list in one state.
  *
  * @param by_id  Map from a constraint id to its status text.
- * @param items  Vector of struct constraint *.
+ * @param items  Vector of Constraint *.
  * @param state  Status to count.
  * @return How many are in it.
  */
 
-static int64_t count_in(const struct sp_map *by_id, const struct sp_vec *items, const char *state)
+static int64_t count_in(const Map *by_id, const Vec *items, const char *state)
 {
 	int64_t count = 0;
 	size_t i;
 
 	for (i = 0; i < items->len; i++) {
-		if (sp_streq(state_of(by_id, static_cast<const struct constraint*>(items->items[i])), state))
+		if (sp_streq(state_of(by_id, static_cast<const Constraint*>(items->items[i])), state))
 			count++;
 	}
 
@@ -1611,7 +1605,7 @@ static int64_t count_in(const struct sp_map *by_id, const struct sp_vec *items, 
  * @brief Counts what is behind the verdict.
  *
  * @param packet    Packet.
- * @param statuses  Vector of struct constraint_status *.
+ * @param statuses  Vector of ConstraintStatus *.
  * @param excluded  Provisions left out as not applicable; 0 by default.
  * @return Dict with "coverage", "coverage_reason", "cited", "closure_added",
  *         "not_applicable_excluded", "required", "required_applicable",
@@ -1619,16 +1613,16 @@ static int64_t count_in(const struct sp_map *by_id, const struct sp_vec *items, 
  *         "conflicts" and "unresolved_applicability".
  */
 
-sp_val *normative_constraints_coverage_report(const struct normative_constraint_set *packet,
-					      const struct sp_vec *statuses, int64_t excluded)
+sp_val *normative_constraints_coverage_report(const NormativeConstraintSet *packet,
+					      const Vec *statuses, int64_t excluded)
 {
-	struct sp_map *by_id = status_by_id(statuses);
-	struct sp_vec *required = sp_vec_new(), *applicable = sp_vec_new();
+	Map *by_id = status_by_id(statuses);
+	Vec *required = Vec::create(), *applicable = Vec::create();
 	int64_t cited = 0, added = 0, unresolved = 0;
 	size_t i;
 
 	for (i = 0; i < packet->constraints->len; i++) {
-		const struct constraint *item = static_cast<const struct constraint*>(packet->constraints->items[i]);
+		const Constraint *item = static_cast<const Constraint*>(packet->constraints->items[i]);
 
 		if (sp_streq(item->origin, "CITED"))
 			cited++;
@@ -1639,10 +1633,10 @@ sp_val *normative_constraints_coverage_report(const struct normative_constraint_
 		if (!sp_streq(item->modality, "SHALL"))
 			continue;
 
-		sp_vec_push(required, (void *)item);
+		required->push((void *)item);
 
 		if (sp_streq(item->applicability, "APPLICABLE"))
-			sp_vec_push(applicable, (void *)item);
+			applicable->push((void *)item);
 
 		if (sp_streq(item->applicability, "UNRESOLVED"))
 			unresolved++;
@@ -1712,8 +1706,8 @@ static char *mark(const char *sentence)
 	char *stripped = sp_strip(sentence);
 	char *body;
 
-	if (*stripped && sp_re_search_p(COMPLIANCE, SP_RE_I, stripped) &&
-	    !sp_re_search_p(HEDGED, SP_RE_I, stripped) && !sp_startswith(stripped, "#") &&
+	if (*stripped && Re::search_p(COMPLIANCE, SP_RE_I, stripped) &&
+	    !Re::search_p(HEDGED, SP_RE_I, stripped) && !sp_startswith(stripped, "#") &&
 	    !sp_startswith(stripped, "|") && !sp_startswith(stripped, "```")) {
 		body = sp_replace(sp_replace(sp_replace(stripped, "✓", ""), "✔", ""), "  ",
 				  " ");
@@ -1736,8 +1730,8 @@ static char *mark(const char *sentence)
 
 const char *normative_constraints_qualify(const char *answer, const char *normative)
 {
-	struct sp_buf *pieces;
-	struct sp_vec *splits;
+	Buf *pieces;
+	Vec *splits;
 	ssize_t last = 0;
 	size_t i;
 
@@ -1745,20 +1739,20 @@ const char *normative_constraints_qualify(const char *answer, const char *normat
 		return answer;
 
 	answer = sp_or(answer, "");
-	pieces = sp_buf_new();
-	splits = sp_re_finditer_p(SPLIT, 0, answer);
+	pieces = Buf::create();
+	splits = Re::finditer_p(SPLIT, 0, answer);
 
 	for (i = 0; splits && i < splits->len; i++) {
-		const struct sp_match *match = static_cast<const struct sp_match*>(splits->items[i]);
+		const Match *match = static_cast<const Match*>(splits->items[i]);
 
-		sp_buf_add(pieces, mark(sp_slice(answer, last, sp_match_start(match, 0))));
-		sp_buf_add(pieces, sp_match_group(match, 0));
-		last = sp_match_end(match, 0);
+		pieces->add(mark(sp_slice(answer, last, Match::start(match, 0))));
+		pieces->add(Match::group(match, 0));
+		last = Match::end(match, 0);
 	}
 
-	sp_buf_add(pieces, mark(sp_slice(answer, last, SP_END)));
+	pieces->add(mark(sp_slice(answer, last, SP_END)));
 
-	return sp_buf_str(pieces);
+	return pieces->str();
 }
 
 /**
@@ -1770,7 +1764,7 @@ const char *normative_constraints_qualify(const char *answer, const char *normat
  *         a failure to run it.
  */
 
-static int run_git(const struct sp_strv *argv, struct sp_proc_result **result)
+static int run_git(const Strv *argv, struct sp_proc_result **result)
 {
 	struct sp_proc_opts opts = {
 		.timeout = 60, .capture_output = true };
@@ -1804,21 +1798,21 @@ static int run_git(const struct sp_strv *argv, struct sp_proc_result **result)
 
 char *normative_constraints_source_fingerprint(const char *root)
 {
-	struct sp_hash *digest = sp_hash_new(SP_HASH_SHA256);
+	Hash *digest = Hash::create(SP_HASH_SHA256);
 	struct sp_proc_result *done;
-	struct sp_strv *lines, *names = sp_strv_new();
+	Strv *lines, *names = Strv::create();
 	char *buffer;
 	size_t i;
 
-	if (run_git(sp_strv_of("git", "-C", root, "diff", "HEAD", NULL), &done) < 0)
+	if (run_git(Strv::of("git", "-C", root, "diff", "HEAD", NULL), &done) < 0)
 		return NULL;
 
 	if (!done)
 		return sp_strdup("");
 
-	sp_hash_update(digest, done->out, done->out_len);
+	Hash::update(digest, done->out, done->out_len);
 
-	if (run_git(sp_strv_of("git", "-C", root, "ls-files", "-o", "--exclude-standard", NULL),
+	if (run_git(Strv::of("git", "-C", root, "ls-files", "-o", "--exclude-standard", NULL),
 		    &done) < 0)
 		return NULL;
 
@@ -1828,11 +1822,11 @@ char *normative_constraints_source_fingerprint(const char *root)
 	lines = sp_splitlines(sp_utf8_replace(done->out, done->out_len), false);
 
 	for (i = 0; i < lines->len; i++) {
-		if (!verdict_generated_path(lines->items[i]))
-			sp_strv_push(names, lines->items[i]);
+		if (!Verdict::generated_path(lines->items[i]))
+			names->push(lines->items[i]);
 	}
 
-	sp_hash_update_str(digest, sp_join("\n", names));
+	digest->update_str(sp_join("\n", names));
 	buffer = static_cast<char*>(sp_alloc_atomic(1 << 20));
 
 	for (i = 0; i < names->len; i++) {
@@ -1844,8 +1838,8 @@ char *normative_constraints_source_fingerprint(const char *root)
 
 		got = fread(buffer, 1, 1 << 20, handle);
 		fclose(handle);
-		sp_hash_update(digest, buffer, got);
+		Hash::update(digest, buffer, got);
 	}
 
-	return sp_hash_hexdigest(digest);
+	return digest->hexdigest();
 }

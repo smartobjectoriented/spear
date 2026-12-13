@@ -32,15 +32,15 @@ static sp_val *small_spec(void)
 
 static void test_wrap(void)
 {
-	struct sp_strv *lines;
+	Strv *lines;
 
 	lines = generate_diagrams_wrap("Model tool schema + arguments with-hyphenated-long-word", 12);
 	SP_EXPECT_INT(lines->len, 4);
-	SP_EXPECT_STR(sp_strv_at(lines, 1), "schema +");
-	SP_EXPECT_STR(sp_strv_at(lines, 3), "with-hyphenated-long-word");
+	SP_EXPECT_STR(Strv::at(lines, 1), "schema +");
+	SP_EXPECT_STR(Strv::at(lines, 3), "with-hyphenated-long-word");
 	lines = render_illustration_wrap("", 10);
 	SP_EXPECT_INT(lines->len, 1);
-	SP_EXPECT_STR(sp_strv_at(lines, 0), "");
+	SP_EXPECT_STR(Strv::at(lines, 0), "");
 }
 
 /**
@@ -64,8 +64,8 @@ static void test_layout(void)
 {
 	sp_val *nodes = sp_json_loads("[[\"a\", 0, 0], [\"b\", 2, 1]]");
 	struct generate_diagrams_layout layout = generate_diagrams_layout(nodes);
-	struct generate_diagrams_box *a = static_cast<struct generate_diagrams_box*>(sp_map_get(layout.boxes, "a"));
-	struct generate_diagrams_box *b = static_cast<struct generate_diagrams_box*>(sp_map_get(layout.boxes, "b"));
+	struct generate_diagrams_box *a = static_cast<struct generate_diagrams_box*>(layout.boxes->get("a"));
+	struct generate_diagrams_box *b = static_cast<struct generate_diagrams_box*>(layout.boxes->get("b"));
 	struct generate_diagrams_box p = { 41.0, 114 }, q = { 339.0, 286 };
 	double e[4];
 
@@ -127,20 +127,20 @@ static void test_render(void)
 
 static void test_illustration(void)
 {
-	struct sp_strv *parts;
+	Strv *parts;
 	char *text;
 
 	parts = render_illustration_box("k", 40, 150, "Title", "Body", "actor", true);
 	SP_EXPECT_INT(parts->len, 4);
-	SP_EXPECT_STR(sp_strv_at(parts, 0),
+	SP_EXPECT_STR(Strv::at(parts, 0),
 		      "<rect x=\"40\" y=\"150\" width=\"250\" height=\"96\" rx=\"9\" fill=\"#F2F4F6\" "
 		      "stroke=\"#8A97A5\" stroke-width=\"1.5\" stroke-dasharray=\"6 4\"/>");
-	SP_EXPECT_STR(sp_strv_at(parts, 3),
+	SP_EXPECT_STR(Strv::at(parts, 3),
 		      "<text x=\"54\" y=\"195\" font-family=\"DejaVu Sans, Arial, sans-serif\" "
 		      "font-size=\"13\" font-weight=\"400\" fill=\"#24364A\" text-anchor=\"start\">"
 		      "Body</text>");
-	parts = render_illustration_group("L", 26, 100, 100, 200, sp_strv_of("one", "two", NULL));
-	SP_EXPECT(sp_contains(sp_strv_at(parts, 3), "y=\"268\""));
+	parts = render_illustration_group("L", 26, 100, 100, 200, Strv::of("one", "two", NULL));
+	SP_EXPECT(sp_contains(Strv::at(parts, 3), "y=\"268\""));
 	SP_EXPECT(!render_illustration_box("k", 0, 0, "t", "b", "nope", false));
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();

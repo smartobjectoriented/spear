@@ -153,7 +153,7 @@ const char *corpus_registry_detect_project(const sp_val *projects, const char *c
  * @return name -> resolved path (const char *), in registry order.
  */
 
-struct sp_map *corpus_registry_corpora_below(const sp_val *projects, const char *cwd);
+Map *corpus_registry_corpora_below(const sp_val *projects, const char *cwd);
 
 /**
  * @brief Finds the registered corpus under a directory, when there is an obvious one.
@@ -171,7 +171,7 @@ struct sp_map *corpus_registry_corpora_below(const sp_val *projects, const char 
  */
 
 const char *corpus_registry_enclosing_corpus(const sp_val *projects, const char *cwd,
-					     struct sp_strv **candidates);
+					     Strv **candidates);
 
 /**
  * @brief Lists the sub-trees of a directory big enough to deserve their own corpus.
@@ -188,7 +188,7 @@ const char *corpus_registry_enclosing_corpus(const sp_val *projects, const char 
  * @exception KeyError when an entry has no "path".
  */
 
-struct sp_vec *corpus_registry_workspace_components(const char *path, const sp_val *projects,
+Vec *corpus_registry_workspace_components(const char *path, const sp_val *projects,
 						    int64_t min_files);
 
 /**
@@ -221,7 +221,7 @@ sp_val *corpus_registry_offer_workspace_split(const char *path, const sp_val *pr
  * @return The spec, named "workspace:<base name>".
  */
 
-sp_val *corpus_registry_umbrella_spec(const char *path, const struct sp_map *below);
+sp_val *corpus_registry_umbrella_spec(const char *path, const Map *below);
 
 /**
  * @brief Tells whether a corpus leaves a directory of its tree out of its index.
@@ -281,6 +281,6 @@ sp_val *corpus_registry_resolve_project_at_startup(void);
  * @exception OSError when a scanned directory cannot be listed.
  */
 
-char *corpus_registry_handle_corpus_command(const struct sp_strv *args, const char *current);
+char *corpus_registry_handle_corpus_command(const Strv *args, const char *current);
 
 #endif

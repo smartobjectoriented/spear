@@ -30,7 +30,7 @@ static void test_prompt_text(void)
 	SP_EXPECT_STR(sp_sha256_hex(PROMPT_TEXT_EDIT_FORMAT_LINE_QWEN),
 		      "0e00469b1d10b78570906b8360ef9d602a9f6fcaadd86db74284ccd3d071e20f");
 	SP_EXPECT_STR(
-		sp_sha256_hex(prompt_text_execution_guidance_text(sp_set_of("read_file", NULL))),
+		sp_sha256_hex(prompt_text_execution_guidance_text(Set::of("read_file", NULL))),
 		"15670f59049d2c3db447064eb2db21444f65fd3144d5d2acb6be9cf0776552c1");
 	SP_EXPECT_STR(prompt_text_execution_guidance_text(NULL),
 		      PROMPT_TEXT_OPENAI_MODEL_EXECUTION_GUIDANCE);

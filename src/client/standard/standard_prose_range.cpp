@@ -57,12 +57,12 @@ SP_EXC_DEFINE(ProseRangeError, RuntimeError);
  * @return The set of accepted content-type names.
  */
 
-const struct sp_set *standard_prose_range_normative_modalities(void)
+const Set *standard_prose_range_normative_modalities(void)
 {
-	static struct sp_set *modalities;
+	static Set *modalities;
 
 	if (!modalities)
-		modalities = sp_set_of("REQUIREMENT", NULL);
+		modalities = Set::of("REQUIREMENT", NULL);
 
 	return modalities;
 }
@@ -106,11 +106,11 @@ const char *link_status_str(enum link_status status)
 
 char *standard_prose_range_normalize_field_name(const char *text)
 {
-	char *value = sp_re_sub_p(SPACES, 0, " ", sp_lower(sp_strip(text)), 0);
+	char *value = Re::sub_p(SPACES, 0, " ", sp_lower(sp_strip(text)), 0);
 
-	value = sp_re_sub_p(FIELD_NOUN, SP_RE_I, " ", value, 0);
+	value = Re::sub_p(FIELD_NOUN, SP_RE_I, " ", value, 0);
 
-	return sp_strip(sp_re_sub_p(SPACES, 0, " ", sp_re_sub_p(PUNCTUATION, 0, " ", value, 0),
+	return sp_strip(Re::sub_p(SPACES, 0, " ", Re::sub_p(PUNCTUATION, 0, " ", value, 0),
 				    0));
 }
 
@@ -121,11 +121,11 @@ char *standard_prose_range_normalize_field_name(const char *text)
  * @return Vector of struct standard_prose_range_statement *, empty pieces left out.
  */
 
-struct sp_vec *standard_prose_range_normative_statements(const char *text)
+Vec *standard_prose_range_normative_statements(const char *text)
 {
-	char *flat = sp_re_sub_p(SPACES, 0, " ", sp_strip(text ? text : ""), 0);
-	struct sp_strv *parts = sp_re_split_p(STATEMENT, 0, flat, 0);
-	struct sp_vec *statements = sp_vec_new();
+	char *flat = Re::sub_p(SPACES, 0, " ", sp_strip(text ? text : ""), 0);
+	Strv *parts = Re::split_p(STATEMENT, 0, flat, 0);
+	Vec *statements = Vec::create();
 	size_t i;
 
 	for (i = 0; parts && i < parts->len; i++) {
@@ -138,7 +138,7 @@ struct sp_vec *standard_prose_range_normative_statements(const char *text)
 		statement = SP_NEW(struct standard_prose_range_statement);
 		statement->index = (int64_t)i;
 		statement->text = part;
-		sp_vec_push(statements, statement);
+		statements->push(statement);
 	}
 
 	return statements;
@@ -176,14 +176,14 @@ static int int_val_cmp(const void *a, const void *b, void *ctx)
 
 sp_val *standard_prose_range_ordinal_word(const char *statement, const sp_val *diagram_words)
 {
-	struct sp_match *match = sp_re_search_p(ORDINAL_WORD, SP_RE_I, statement);
+	Match *match = Re::search_p(ORDINAL_WORD, SP_RE_I, statement);
 	sp_val *ordered = spv_list();
 	size_t position = 0, i, n;
 
 	if (!match)
 		return NULL;
 
-	while (sp_match_start(match, position + 1) < 0)
+	while (Match::start(match, position + 1) < 0)
 		position++;
 
 	n = spv_is_list(diagram_words) ? spv_len(diagram_words) : 0;
@@ -206,10 +206,10 @@ sp_val *standard_prose_range_ordinal_word(const char *statement, const sp_val *d
  * @return A zeroed link with no warnings and an empty fingerprint.
  */
 
-struct standard_normative_range_link *standard_normative_range_link_new(void)
+StandardNormativeRangeLink *StandardNormativeRangeLink::create()
 {
-	struct standard_normative_range_link *self =
-		SP_NEW(struct standard_normative_range_link);
+	StandardNormativeRangeLink *self =
+		SP_NEW(StandardNormativeRangeLink);
 
 	self->candidate_id = "";
 	self->target_cell_id = "";
@@ -218,7 +218,7 @@ struct standard_normative_range_link *standard_normative_range_link_new(void)
 	self->quoted_name = "";
 	self->requirement_source_id = "";
 	self->range_text = "";
-	self->warnings = sp_strv_new();
+	self->warnings = Strv::create();
 	self->link_fingerprint = "";
 
 	return self;
@@ -227,43 +227,41 @@ struct standard_normative_range_link *standard_normative_range_link_new(void)
 /**
  * @brief Whether a link may position its field.
  *
- * @param self  Link.
  * @return true when linked and free of warnings.
  */
 
-bool standard_normative_range_link_usable(const struct standard_normative_range_link *self)
+bool StandardNormativeRangeLink::usable() const
 {
-	return self->status == LINK_STATUS_LINKED && self->warnings->len == 0;
+	return this->status == LINK_STATUS_LINKED && this->warnings->len == 0;
 }
 
 /**
  * @brief Serializes a link.
  *
- * @param self  Link.
  * @return A dict with one key per field, enums as their names, warnings as a list.
  */
 
-sp_val *standard_normative_range_link_to_val(const struct standard_normative_range_link *self)
+sp_val *StandardNormativeRangeLink::to_val() const
 {
 	sp_val *value = spv_dict();
 
-	spv_set_str(value, "candidate_id", self->candidate_id);
-	spv_set_str(value, "target_cell_id", self->target_cell_id);
-	spv_set_str(value, "target_label", self->target_label);
-	spv_set_str(value, "normalized_name", self->normalized_name);
-	spv_set_str(value, "quoted_name", self->quoted_name);
-	spv_set_str(value, "requirement_source_id", self->requirement_source_id);
-	spv_set_int(value, "statement_index", self->statement_index);
-	spv_set_str(value, "range_text", self->range_text);
-	spv_set_int(value, "high_bit", self->high_bit);
-	spv_set_int(value, "low_bit", self->low_bit);
-	spv_set_int(value, "width", self->width);
-	spv_set(value, "word_index", spv_copy(self->word_index));
-	spv_set(value, "ordinal_word_index", spv_copy(self->ordinal_word_index));
-	spv_set_str(value, "match_method", match_method_str(self->match_method));
-	spv_set_str(value, "status", link_status_str(self->status));
-	spv_set(value, "warnings", spv_from_strv(self->warnings));
-	spv_set_str(value, "link_fingerprint", self->link_fingerprint);
+	spv_set_str(value, "candidate_id", this->candidate_id);
+	spv_set_str(value, "target_cell_id", this->target_cell_id);
+	spv_set_str(value, "target_label", this->target_label);
+	spv_set_str(value, "normalized_name", this->normalized_name);
+	spv_set_str(value, "quoted_name", this->quoted_name);
+	spv_set_str(value, "requirement_source_id", this->requirement_source_id);
+	spv_set_int(value, "statement_index", this->statement_index);
+	spv_set_str(value, "range_text", this->range_text);
+	spv_set_int(value, "high_bit", this->high_bit);
+	spv_set_int(value, "low_bit", this->low_bit);
+	spv_set_int(value, "width", this->width);
+	spv_set(value, "word_index", spv_copy(this->word_index));
+	spv_set(value, "ordinal_word_index", spv_copy(this->ordinal_word_index));
+	spv_set_str(value, "match_method", match_method_str(this->match_method));
+	spv_set_str(value, "status", link_status_str(this->status));
+	spv_set(value, "warnings", spv_from_strv(this->warnings));
+	spv_set_str(value, "link_fingerprint", this->link_fingerprint);
 
 	return value;
 }
@@ -275,7 +273,7 @@ sp_val *standard_normative_range_link_to_val(const struct standard_normative_ran
  * @return "lnk-" followed by 16 hex digits.
  */
 
-static char *fingerprint(const struct standard_normative_range_link *link)
+static char *fingerprint(const StandardNormativeRangeLink *link)
 {
 	sp_val *facts = spv_dict_of(
 		"model", spv_str(STANDARD_PROSE_RANGE_PROSE_RANGE_MODEL_VERSION),
@@ -295,13 +293,13 @@ static char *fingerprint(const struct standard_normative_range_link *link)
  * @return A zeroed target with an empty source list.
  */
 
-struct prose_field_target *prose_field_target_new(void)
+ProseFieldTarget *ProseFieldTarget::create()
 {
-	struct prose_field_target *self = SP_NEW(struct prose_field_target);
+	ProseFieldTarget *self = SP_NEW(ProseFieldTarget);
 
 	self->cell_id = "";
 	self->label = "";
-	self->source_ids = sp_strv_new();
+	self->source_ids = Strv::create();
 	self->provenance = "";
 
 	return self;
@@ -310,8 +308,8 @@ struct prose_field_target *prose_field_target_new(void)
 /**
  * @brief Orders links by the cell they position.
  *
- * @param a    First struct standard_normative_range_link *.
- * @param b    Second struct standard_normative_range_link *.
+ * @param a    First StandardNormativeRangeLink *.
+ * @param b    Second StandardNormativeRangeLink *.
  * @param ctx  Unused.
  * @return Negative, zero or positive, as the first cell id sorts before, with or after.
  */
@@ -320,8 +318,8 @@ static int link_cell_cmp(const void *a, const void *b, void *ctx)
 {
 	(void)ctx;
 
-	return strcmp(((const struct standard_normative_range_link *)a)->target_cell_id,
-		      ((const struct standard_normative_range_link *)b)->target_cell_id);
+	return strcmp(((const StandardNormativeRangeLink *)a)->target_cell_id,
+		      ((const StandardNormativeRangeLink *)b)->target_cell_id);
 }
 
 /**
@@ -348,127 +346,127 @@ static bool same_word(const sp_val *a, const sp_val *b)
  * that name picks out exactly one unpositioned field of this diagram in the
  * same section. Anything less is returned as a refusal, never as a link.
  *
- * @param targets        Vector of struct prose_field_target *.
- * @param units          Vector of struct standard_document_unit *.
+ * @param targets        Vector of ProseFieldTarget *.
+ * @param units          Vector of StandardDocumentUnit *.
  * @param candidate_id   Identifier of the bitfield candidate the targets belong to.
  * @param sections       Sections the diagram cites; NULL or empty accepts any section.
  * @param diagram_words  List of int: the word numbers the diagram shows.
  * @param word_width     Width of one word; STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH by default.
- * @param refused        Receives a vector of struct standard_normative_range_link *, the
+ * @param refused        Receives a vector of StandardNormativeRangeLink *, the
  *                       refusals; may be NULL when not wanted.
- * @return Vector of struct standard_normative_range_link *, the settled links ordered
+ * @return Vector of StandardNormativeRangeLink *, the settled links ordered
  *         by target cell.
  */
 
-struct sp_vec *standard_prose_range_normative_range_links(const struct sp_vec *targets,
-		const struct sp_vec *units, const char *candidate_id,
-		const struct sp_set *sections, const sp_val *diagram_words,
-		int64_t word_width, struct sp_vec **refused_out)
+Vec *standard_prose_range_normative_range_links(const Vec *targets,
+		const Vec *units, const char *candidate_id,
+		const Set *sections, const sp_val *diagram_words,
+		int64_t word_width, Vec **refused_out)
 {
-	struct sp_map *by_name = sp_map_new();	/* name -> struct sp_vec of targets */
-	struct sp_map *proposals = sp_map_new();	/* cell id -> struct sp_vec of links */
-	struct sp_vec *linked = sp_vec_new(), *refused = sp_vec_new(), *settled = sp_vec_new();
-	struct sp_set *keep = sp_set_new();
-	struct range_context *context = range_context_new();
+	Map *by_name = Map::create();	/* name -> Vec of targets */
+	Map *proposals = Map::create();	/* cell id -> Vec of links */
+	Vec *linked = Vec::create(), *refused = Vec::create(), *settled = Vec::create();
+	Set *keep = Set::create();
+	RangeContext *context = RangeContext::create();
 	const char *cell_id;
-	struct sp_vec *group;
+	Vec *group;
 	size_t t, u, s, i;
 
 	for (t = 0; targets && t < targets->len; t++) {
-		struct prose_field_target *target = static_cast<struct prose_field_target*>(targets->items[t]);
+		ProseFieldTarget *target = static_cast<ProseFieldTarget*>(targets->items[t]);
 		char *name = standard_prose_range_normalize_field_name(target->label);
 
-		sp_vec_push(static_cast<struct sp_vec*>(sp_map_setdefault(by_name, name, sp_vec_new())), target);
+		(static_cast<Vec*>(by_name->setdefault(name, Vec::create())))->push(target);
 	}
 
 	context->in_bitfield_region = true;
 	context->word_width = word_width;
 
 	for (u = 0; units && u < units->len; u++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[u]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[u]);
 		const char *modality = standard_content_type_str(unit->content_type);
 		const char *section = unit->section;
 		const char *source_id = unit->source_id ? unit->source_id : "";
-		struct sp_vec *statements = standard_prose_range_normative_statements(unit->text);
+		Vec *statements = standard_prose_range_normative_statements(unit->text);
 
 		for (s = 0; s < statements->len; s++) {
 			struct standard_prose_range_statement *statement = static_cast<struct standard_prose_range_statement*>(statements->items[s]);
-			struct sp_vec *parsed = standard_stated_range_parse_stated_ranges(
+			Vec *parsed = standard_stated_range_parse_stated_ranges(
 				statement->text, context);
-			struct sp_vec *ranges = sp_vec_new(), *matches;
-			struct sp_strv *names, *reasons = sp_strv_new();
-			struct standard_normative_range_link *link;
-			struct prose_field_target *target;
-			struct parsed_bit_range *first;
+			Vec *ranges = Vec::create(), *matches;
+			Strv *names, *reasons = Strv::create();
+			StandardNormativeRangeLink *link;
+			ProseFieldTarget *target;
+			ParsedBitRange *first;
 			const char *name;
 			sp_val *ordinal;
 
 			for (i = 0; i < parsed->len; i++)
-				if (SP_VEC_AT(struct parsed_bit_range, parsed, i)->high_bit <
+				if (SP_VEC_AT(ParsedBitRange, parsed, i)->high_bit <
 				    word_width)
-					sp_vec_push(ranges, parsed->items[i]);
+					ranges->push(parsed->items[i]);
 
 			if (ranges->len == 0)
 				continue;
 
-			names = sp_re_findall_p(QUOTED_NAME, 0, statement->text);
+			names = Re::findall_p(QUOTED_NAME, 0, statement->text);
 
-			if (!sp_set_has(standard_prose_range_normative_modalities(), modality))
-				sp_strv_push(reasons, STANDARD_PROSE_RANGE_NOT_NORMATIVE);
+			if (!Set::has(standard_prose_range_normative_modalities(), modality))
+				reasons->push(STANDARD_PROSE_RANGE_NOT_NORMATIVE);
 
 			if (sp_empty(source_id))
-				sp_strv_push(reasons, STANDARD_PROSE_RANGE_NO_CANONICAL_PROVENANCE);
+				reasons->push(STANDARD_PROSE_RANGE_NO_CANONICAL_PROVENANCE);
 
 			if (ranges->len > 1)
-				sp_strv_push(reasons,
+				reasons->push(
 					     STANDARD_PROSE_RANGE_MULTIPLE_RANGES_IN_STATEMENT);
 
 			if (names->len == 0)
-				sp_strv_push(reasons, STANDARD_PROSE_RANGE_NO_QUOTED_FIELD_NAME);
+				reasons->push(STANDARD_PROSE_RANGE_NO_QUOTED_FIELD_NAME);
 			else if (names->len > 1)
-				sp_strv_push(reasons,
+				reasons->push(
 					     STANDARD_PROSE_RANGE_MULTIPLE_NAMES_IN_STATEMENT);
 
-			if (sections && sp_set_len(sections) > 0 &&
-			    (!section || !sp_set_has(sections, section)))
-				sp_strv_push(reasons, STANDARD_PROSE_RANGE_SECTION_MISMATCH);
+			if (sections && Set::len(sections) > 0 &&
+			    (!section || !Set::has(sections, section)))
+				reasons->push(STANDARD_PROSE_RANGE_SECTION_MISMATCH);
 
 			name = names->len ?
 			       standard_prose_range_normalize_field_name(names->items[0]) : "";
 
 			if (names->len && sp_cplen(name) < MIN_NAME_CHARS)
-				sp_strv_push(reasons, STANDARD_PROSE_RANGE_NAME_TOO_SHORT);
+				reasons->push(STANDARD_PROSE_RANGE_NAME_TOO_SHORT);
 
 			matches = NULL;
 
 			if (!sp_empty(name))
-				matches = static_cast<struct sp_vec*>(sp_map_get(by_name, name));
+				matches = static_cast<Vec*>(by_name->get(name));
 
 			if (!matches)
-				matches = sp_vec_new();
+				matches = Vec::create();
 
 			if (!sp_empty(name) && matches->len == 0)
-				sp_strv_push(reasons, STANDARD_PROSE_RANGE_NAME_MATCHES_NO_FIELD);
+				reasons->push(STANDARD_PROSE_RANGE_NAME_MATCHES_NO_FIELD);
 			else if (matches->len > 1)
-				sp_strv_push(reasons, STANDARD_PROSE_RANGE_NAME_AMBIGUOUS);
+				reasons->push(STANDARD_PROSE_RANGE_NAME_AMBIGUOUS);
 
 			ordinal = standard_prose_range_ordinal_word(statement->text,
 								    diagram_words);
-			target = static_cast<struct prose_field_target*>(matches->len == 1 ? matches->items[0] : NULL);
+			target = static_cast<ProseFieldTarget*>(matches->len == 1 ? matches->items[0] : NULL);
 
 			if (!ordinal)
-				sp_strv_push(reasons,
+				reasons->push(
 					     STANDARD_PROSE_RANGE_PROSE_RANGE_WORD_UNRESOLVED);
 			else if (target && !same_word(target->word_index, ordinal))
-				sp_strv_push(reasons,
+				reasons->push(
 					     STANDARD_PROSE_RANGE_PROSE_RANGE_WORD_UNRESOLVED);
 
-			first = static_cast<struct parsed_bit_range*>(ranges->items[0]);
+			first = static_cast<ParsedBitRange*>(ranges->items[0]);
 
 			if (first->high_bit >= word_width)
-				sp_strv_push(reasons, STANDARD_PROSE_RANGE_RANGE_EXCEEDS_WORD_WIDTH);
+				reasons->push(STANDARD_PROSE_RANGE_RANGE_EXCEEDS_WORD_WIDTH);
 
-			link = standard_normative_range_link_new();
+			link = StandardNormativeRangeLink::create();
 			link->candidate_id = candidate_id ? candidate_id : "";
 			link->target_cell_id = target ? target->cell_id : "";
 			link->target_label = target ? target->label : "";
@@ -485,13 +483,13 @@ struct sp_vec *standard_prose_range_normative_range_links(const struct sp_vec *t
 			link->ordinal_word_index = ordinal;
 			link->match_method = MATCH_METHOD_EXACT_NORMALIZED_NAME;
 			link->status = reasons->len ? LINK_STATUS_REJECTED : LINK_STATUS_LINKED;
-			link->warnings = sp_strv_unique(reasons);
+			link->warnings = Strv::unique(reasons);
 			link->link_fingerprint = fingerprint(link);
-			sp_vec_push(reasons->len ? refused : linked, link);
+			(reasons->len ? refused : linked)->push(link);
 
 			if (reasons->len == 0)
-				sp_vec_push(static_cast<struct sp_vec*>(sp_map_setdefault(proposals, link->target_cell_id,
-							      sp_vec_new())),
+				(static_cast<Vec*>(proposals->setdefault(link->target_cell_id,
+							      Vec::create())))->push(
 					    link);
 		}
 	}
@@ -499,46 +497,46 @@ struct sp_vec *standard_prose_range_normative_range_links(const struct sp_vec *t
 	/* A field two rules position differently is a field this cannot settle. */
 
 	SP_MAP_FOREACH(proposals, cell_id, group) {
-		struct standard_normative_range_link *head;
+		StandardNormativeRangeLink *head;
 		bool same = true;
 
 		(void)cell_id;
-		head = static_cast<struct standard_normative_range_link*>(group->items[0]);
+		head = static_cast<StandardNormativeRangeLink*>(group->items[0]);
 
 		for (i = 1; i < group->len; i++) {
-			struct standard_normative_range_link *item = static_cast<struct standard_normative_range_link*>(group->items[i]);
+			StandardNormativeRangeLink *item = static_cast<StandardNormativeRangeLink*>(group->items[i]);
 
 			if (item->high_bit != head->high_bit || item->low_bit != head->low_bit)
 				same = false;
 		}
 
 		if (same) {
-			sp_vec_push(settled, head);
+			settled->push(head);
 			continue;
 		}
 
 		for (i = 0; i < group->len; i++) {
-			struct standard_normative_range_link *copy =
-				standard_normative_range_link_new();
+			StandardNormativeRangeLink *copy =
+				StandardNormativeRangeLink::create();
 
-			*copy = *SP_VEC_AT(struct standard_normative_range_link, group, i);
+			*copy = *SP_VEC_AT(StandardNormativeRangeLink, group, i);
 			copy->status = LINK_STATUS_REJECTED;
 			copy->warnings =
-				sp_strv_of(STANDARD_PROSE_RANGE_COMPETING_NORMATIVE_RANGES, NULL);
-			sp_vec_push(refused, copy);
+				Strv::of(STANDARD_PROSE_RANGE_COMPETING_NORMATIVE_RANGES, NULL);
+			refused->push(copy);
 		}
 	}
 
 	for (i = 0; i < settled->len; i++)
-		sp_set_add(keep, SP_VEC_AT(struct standard_normative_range_link, settled,
+		Set::add(keep, SP_VEC_AT(StandardNormativeRangeLink, settled,
 					   i)->link_fingerprint);
 
 	for (i = 0; i < linked->len; i++)
-		if (!sp_set_has(keep, SP_VEC_AT(struct standard_normative_range_link, linked,
+		if (!Set::has(keep, SP_VEC_AT(StandardNormativeRangeLink, linked,
 						i)->link_fingerprint))
-			sp_vec_push(refused, linked->items[i]);
+			refused->push(linked->items[i]);
 
-	sp_vec_sort(settled, link_cell_cmp, NULL);
+	settled->sort(link_cell_cmp, NULL);
 
 	if (refused_out)
 		*refused_out = refused;
@@ -549,14 +547,14 @@ struct sp_vec *standard_prose_range_normative_range_links(const struct sp_vec *t
 /**
  * @brief Creates a reviewed link with the defaults: empty strings, no word, role "FIELD".
  *
- * Fill the fields, then call standard_reviewed_link_post_init().
+ * Fill the fields, then call StandardReviewedLink::post_init().
  *
  * @return The reviewed link, not yet validated.
  */
 
-struct standard_reviewed_link *standard_reviewed_link_new(void)
+StandardReviewedLink *StandardReviewedLink::create()
 {
-	struct standard_reviewed_link *self = SP_NEW(struct standard_reviewed_link);
+	StandardReviewedLink *self = SP_NEW(StandardReviewedLink);
 
 	self->link_fingerprint = "";
 	self->target_cell_id = "";
@@ -569,33 +567,32 @@ struct standard_reviewed_link *standard_reviewed_link_new(void)
 /**
  * @brief Validates a filled reviewed link.
  *
- * @param self  Reviewed link.
  * @return 0 when valid; -1 with a pending error otherwise.
  * @exception ProseRangeError when the fingerprint is not "lnk-" and 16 hex digits, the
  *            field or source is missing, the role is unknown or the range is inverted.
  */
 
-int standard_reviewed_link_post_init(const struct standard_reviewed_link *self)
+int StandardReviewedLink::post_init() const
 {
-	if (!sp_re_fullmatch_p(FINGERPRINT, 0, self->link_fingerprint)) {
+	if (!Re::fullmatch_p(FINGERPRINT, 0, this->link_fingerprint)) {
 		sp_raise(&ProseRangeError, "malformed normative link fingerprint");
 
 		return -1;
 	}
 
-	if (sp_empty(self->target_cell_id) || sp_empty(self->normative_source_id)) {
+	if (sp_empty(this->target_cell_id) || sp_empty(this->normative_source_id)) {
 		sp_raise(&ProseRangeError, "a reviewed link must name its field and source");
 
 		return -1;
 	}
 
-	if (!sp_streq(self->role, "FIELD") && !sp_streq(self->role, "RESERVED")) {
-		sp_raise(&ProseRangeError, "a linked field cannot be %s", sp_repr(self->role));
+	if (!sp_streq(this->role, "FIELD") && !sp_streq(this->role, "RESERVED")) {
+		sp_raise(&ProseRangeError, "a linked field cannot be %s", sp_repr(this->role));
 
 		return -1;
 	}
 
-	if (self->high_bit < self->low_bit) {
+	if (this->high_bit < this->low_bit) {
 		sp_raise(&ProseRangeError, "reviewed link range is inverted");
 
 		return -1;
@@ -607,15 +604,14 @@ int standard_reviewed_link_post_init(const struct standard_reviewed_link *self)
 /**
  * @brief Gives exactly the facts the reviewer saw, in a form that can be compared.
  *
- * @param self  Reviewed link.
  * @return A list: fingerprint, target cell, source, high bit, low bit, word index.
  */
 
-sp_val *standard_reviewed_link_bound(const struct standard_reviewed_link *self)
+sp_val *StandardReviewedLink::bound() const
 {
-	return spv_list_of(6, spv_str(self->link_fingerprint), spv_str(self->target_cell_id),
-			   spv_str(self->normative_source_id), spv_int(self->high_bit),
-			   spv_int(self->low_bit), spv_copy(self->word_index));
+	return spv_list_of(6, spv_str(this->link_fingerprint), spv_str(this->target_cell_id),
+			   spv_str(this->normative_source_id), spv_int(this->high_bit),
+			   spv_int(this->low_bit), spv_copy(this->word_index));
 }
 
 /**
@@ -628,11 +624,10 @@ sp_val *standard_reviewed_link_bound(const struct standard_reviewed_link *self)
  * @exception ProseRangeError when the link's facts do not make a valid reviewed link.
  */
 
-struct standard_reviewed_link *standard_reviewed_link_of(
-		const struct standard_normative_range_link *link, bool accepted,
-		const char *role)
+StandardReviewedLink *StandardReviewedLink::of(const StandardNormativeRangeLink *link,
+							bool accepted, const char *role)
 {
-	struct standard_reviewed_link *self = standard_reviewed_link_new();
+	StandardReviewedLink *self = StandardReviewedLink::create();
 
 	self->link_fingerprint = link->link_fingerprint;
 	self->target_cell_id = link->target_cell_id;
@@ -643,7 +638,7 @@ struct standard_reviewed_link *standard_reviewed_link_of(
 	self->accepted = accepted;
 	self->role = role ? role : "FIELD";
 
-	if (standard_reviewed_link_post_init(self) < 0)
+	if (self->post_init() < 0)
 		return NULL;
 
 	return self;
@@ -652,43 +647,40 @@ struct standard_reviewed_link *standard_reviewed_link_of(
 /**
  * @brief Whether a decision was taken on exactly the facts a link carries now.
  *
- * @param self  Reviewed link.
  * @param link  Link as it stands.
  * @return true when the bound facts are equal; false with a pending error on failure.
  * @exception ProseRangeError when the link's facts do not make a valid reviewed link.
  */
 
-bool standard_reviewed_link_matches(const struct standard_reviewed_link *self,
-		const struct standard_normative_range_link *link)
+bool StandardReviewedLink::matches(const StandardNormativeRangeLink *link) const
 {
-	struct standard_reviewed_link *other =
-		standard_reviewed_link_of(link, self->accepted, self->role);
+	StandardReviewedLink *other =
+		StandardReviewedLink::of(link, this->accepted, this->role);
 
 	if (!other)
 		return false;
 
-	return spv_eq(standard_reviewed_link_bound(self), standard_reviewed_link_bound(other));
+	return spv_eq(this->bound(), other->bound());
 }
 
 /**
  * @brief Serializes a reviewed link.
  *
- * @param self  Reviewed link.
  * @return A dict with one key per field.
  */
 
-sp_val *standard_reviewed_link_to_val(const struct standard_reviewed_link *self)
+sp_val *StandardReviewedLink::to_val() const
 {
 	sp_val *value = spv_dict();
 
-	spv_set_str(value, "link_fingerprint", self->link_fingerprint);
-	spv_set_str(value, "target_cell_id", self->target_cell_id);
-	spv_set_str(value, "normative_source_id", self->normative_source_id);
-	spv_set_int(value, "high_bit", self->high_bit);
-	spv_set_int(value, "low_bit", self->low_bit);
-	spv_set(value, "word_index", spv_copy(self->word_index));
-	spv_set_bool(value, "accepted", self->accepted);
-	spv_set_str(value, "role", self->role);
+	spv_set_str(value, "link_fingerprint", this->link_fingerprint);
+	spv_set_str(value, "target_cell_id", this->target_cell_id);
+	spv_set_str(value, "normative_source_id", this->normative_source_id);
+	spv_set_int(value, "high_bit", this->high_bit);
+	spv_set_int(value, "low_bit", this->low_bit);
+	spv_set(value, "word_index", spv_copy(this->word_index));
+	spv_set_bool(value, "accepted", this->accepted);
+	spv_set_str(value, "role", this->role);
 
 	return value;
 }
@@ -783,15 +775,15 @@ static bool int_of(const sp_val *v, int64_t *out)
 /**
  * @brief Reads a reviewed link back from its serialized form.
  *
- * @param raw  Dict written by standard_reviewed_link_to_val(); "role" may be absent.
+ * @param raw  Dict written by StandardReviewedLink::to_val(); "role" may be absent.
  * @return The reviewed link; NULL with a pending error on failure.
  * @exception ProseRangeError when a key is missing, a value has the wrong type or the
  *            link does not validate.
  */
 
-struct standard_reviewed_link *standard_reviewed_link_from_val(const sp_val *raw)
+StandardReviewedLink *StandardReviewedLink::from_val(const sp_val *raw)
 {
-	struct standard_reviewed_link *self = standard_reviewed_link_new();
+	StandardReviewedLink *self = StandardReviewedLink::create();
 	sp_val *value, *word;
 
 	if (!required(raw, "link_fingerprint", &value))
@@ -832,7 +824,7 @@ struct standard_reviewed_link *standard_reviewed_link_from_val(const sp_val *raw
 	self->accepted = spv_truthy(value);
 	self->role = spv_has(raw, "role") ? spv_to_str(spv_get(raw, "role")) : "FIELD";
 
-	if (standard_reviewed_link_post_init(self) < 0)
+	if (self->post_init() < 0)
 		return NULL;
 
 	return self;

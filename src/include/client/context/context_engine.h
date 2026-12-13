@@ -13,7 +13,15 @@
 
 #include <common/sp.h>
 
-struct working_state;
+class ApproximateTokenEstimator;
+class ContextEngine;
+class ContextItem;
+class ContextRequest;
+class ContextSnapshot;
+class ExcludedContextItem;
+class LayerStatistics;
+class TruncationDecision;
+class WorkingState;
 
 /** Raised for a malformed context item, request or estimate; a ValueError. */
 
@@ -104,30 +112,29 @@ struct token_estimator {
  * where overestimating only costs an earlier summary.
  */
 
-struct approximate_token_estimator {
+class ApproximateTokenEstimator {
+public:
 	int64_t chars_per_token;
 	bool approximate;
+
+	/**
+	 * @brief Allocates an approximate estimator with its defaults.
+	 *
+	 * @return An estimator of three characters per token, marked approximate.
+	 */
+
+	static ApproximateTokenEstimator *create();
+
+	/**
+	 * @brief Estimates the tokens of a text.
+	 *
+	 * @param content  Text to measure, in code points.
+	 * @return 0 for an empty text, else length / chars_per_token + 1; -1 on error.
+	 * @exception ContextError when content is NULL.
+	 */
+
+	int64_t estimate(const char *content) const;
 };
-
-/**
- * @brief Allocates an approximate estimator with its defaults.
- *
- * @return An estimator of three characters per token, marked approximate.
- */
-
-struct approximate_token_estimator *approximate_token_estimator_new(void);
-
-/**
- * @brief Estimates the tokens of a text.
- *
- * @param self     Estimator.
- * @param content  Text to measure, in code points.
- * @return 0 for an empty text, else length / chars_per_token + 1; -1 on error.
- * @exception ContextError when content is NULL.
- */
-
-int64_t approximate_token_estimator_estimate(const struct approximate_token_estimator *self,
-					     const char *content);
 
 /**
  * @brief Presents an approximate estimator through the estimator interface.
@@ -137,13 +144,14 @@ int64_t approximate_token_estimator_estimate(const struct approximate_token_esti
  */
 
 struct token_estimator *
-approximate_token_estimator_as_estimator(struct approximate_token_estimator *self);
+approximate_token_estimator_as_estimator(ApproximateTokenEstimator *self);
 
 /**
  * @brief One piece of context that may be shown to the model.
  */
 
-struct context_item {
+class ContextItem {
+public:
 	const char *item_id;
 	enum context_layer layer;
 	const char *source;
@@ -157,217 +165,216 @@ struct context_item {
 	sp_val *reference;          /**< the caller's own object; NULL when none */
 	const char *eviction_group; /**< items of one group are evicted together; may be NULL */
 	bool truncatable;
+
+	/**
+	 * @brief Allocates an item with the default field values.
+	 *
+	 * The caller fills in the identifier, layer, source and content, then calls
+	 * ContextItem::validate(): an item is only usable once it has passed.
+	 *
+	 * @return An item of priority 50, recent, unprotected, truncatable, with no
+	 *         estimate and the inclusion reason "available context".
+	 */
+
+	static ContextItem *create();
+
+	/**
+	 * @brief Checks the invariants every item must hold.
+	 *
+	 * @return 0 when the item is valid, -1 otherwise.
+	 * @exception ContextError naming the first field that is wrong.
+	 */
+
+	int validate() const;
 };
-
-/**
- * @brief Allocates an item with the default field values.
- *
- * The caller fills in the identifier, layer, source and content, then calls
- * context_item_validate(): an item is only usable once it has passed.
- *
- * @return An item of priority 50, recent, unprotected, truncatable, with no
- *         estimate and the inclusion reason "available context".
- */
-
-struct context_item *context_item_new(void);
-
-/**
- * @brief Checks the invariants every item must hold.
- *
- * @param self  Item.
- * @return 0 when the item is valid, -1 otherwise.
- * @exception ContextError naming the first field that is wrong.
- */
-
-int context_item_validate(const struct context_item *self);
 
 /**
  * @brief What a model call may be given, and the window it must fit.
  */
 
-struct context_request {
-	struct sp_vec *items; /**< struct context_item *, in the caller's order */
+class ContextRequest {
+public:
+	Vec *items; /**< ContextItem *, in the caller's order */
 	int64_t context_limit;
 	int64_t output_reserve;
 	int64_t safety_margin;
 	int64_t fixed_input_tokens;
+
+	/**
+	 * @brief Allocates a request with the default field values.
+	 *
+	 * @return A request with no item, a 32768-token window, 8192 reserved for the
+	 *         output, a 768-token margin and no fixed input.
+	 */
+
+	static ContextRequest *create();
+
+	/**
+	 * @brief Checks the invariants every request must hold.
+	 *
+	 * @return 0 when the request is valid, -1 otherwise.
+	 * @exception ContextError naming the first field that is wrong.
+	 */
+
+	int validate() const;
 };
-
-/**
- * @brief Allocates a request with the default field values.
- *
- * @return A request with no item, a 32768-token window, 8192 reserved for the
- *         output, a 768-token margin and no fixed input.
- */
-
-struct context_request *context_request_new(void);
-
-/**
- * @brief Checks the invariants every request must hold.
- *
- * @param self  Request.
- * @return 0 when the request is valid, -1 otherwise.
- * @exception ContextError naming the first field that is wrong.
- */
-
-int context_request_validate(const struct context_request *self);
 
 /**
  * @brief An item left out of the selection, and why.
  */
 
-struct excluded_context_item {
-	struct context_item *item;
+class ExcludedContextItem {
+public:
+	ContextItem *item;
 	const char *reason;
+
+	/**
+	 * @brief Allocates an empty exclusion record.
+	 *
+	 * @return A zeroed record.
+	 */
+
+	static ExcludedContextItem *create();
 };
-
-/**
- * @brief Allocates an empty exclusion record.
- *
- * @return A zeroed record.
- */
-
-struct excluded_context_item *excluded_context_item_new(void);
 
 /**
  * @brief One item whose text was shortened to fit.
  */
 
-struct truncation_decision {
+class TruncationDecision {
+public:
 	const char *item_id;
 	int64_t original_tokens;
 	int64_t selected_tokens;
 	const char *reason;
+
+	/**
+	 * @brief Allocates an empty truncation record.
+	 *
+	 * @return A zeroed record.
+	 */
+
+	static TruncationDecision *create();
 };
-
-/**
- * @brief Allocates an empty truncation record.
- *
- * @return A zeroed record.
- */
-
-struct truncation_decision *truncation_decision_new(void);
 
 /**
  * @brief Per-layer accounting of one composition.
  */
 
-struct layer_statistics {
+class LayerStatistics {
+public:
 	int64_t included_items;
 	int64_t excluded_items;
 	int64_t estimated_tokens;
+
+	/**
+	 * @brief Allocates statistics with every counter at zero.
+	 *
+	 * @return The statistics.
+	 */
+
+	static LayerStatistics *create();
 };
-
-/**
- * @brief Allocates statistics with every counter at zero.
- *
- * @return The statistics.
- */
-
-struct layer_statistics *layer_statistics_new(void);
 
 /**
  * @brief The outcome of a composition: what was kept and what that cost.
  */
 
-struct context_snapshot {
-	struct sp_vec *selected_items; /**< struct context_item *, in the caller's order */
-	struct sp_vec *excluded_items; /**< struct excluded_context_item * */
+class ContextSnapshot {
+public:
+	Vec *selected_items; /**< ContextItem *, in the caller's order */
+	Vec *excluded_items; /**< ExcludedContextItem * */
 	int64_t estimated_input_tokens;
 	int64_t available_input_tokens;
 	int64_t fixed_input_tokens;
-	struct sp_map *layer_statistics; /**< layer name -> struct layer_statistics *, all layers */
-	struct sp_vec *truncation_decisions; /**< struct truncation_decision * */
+	Map *layer_statistics; /**< layer name -> LayerStatistics *, all layers */
+	Vec *truncation_decisions; /**< TruncationDecision * */
 	bool estimate_is_approximate;
 	int64_t overflow_tokens;
 	int64_t context_limit;
 	int64_t output_reserve;
 	int64_t safety_margin;
+
+	/**
+	 * @brief Allocates an empty snapshot.
+	 *
+	 * @return A snapshot with empty collections and zeroed counters.
+	 */
+
+	static ContextSnapshot *create();
+
+	/**
+	 * @brief Tells whether the selection fits the window.
+	 *
+	 * @return true when nothing overflows.
+	 */
+
+	bool within_budget() const;
 };
-
-/**
- * @brief Allocates an empty snapshot.
- *
- * @return A snapshot with empty collections and zeroed counters.
- */
-
-struct context_snapshot *context_snapshot_new(void);
-
-/**
- * @brief Tells whether the selection fits the window.
- *
- * @param self  Snapshot.
- * @return true when nothing overflows.
- */
-
-bool context_snapshot_within_budget(const struct context_snapshot *self);
 
 /**
  * @brief Deterministic context selection that preserves the caller's order.
  */
 
-struct context_engine {
+class ContextEngine {
+public:
 	struct token_estimator *estimator;
+
+	/**
+	 * @brief Creates an engine.
+	 *
+	 * @param estimator  Token estimator; NULL selects the approximate one.
+	 * @return The engine.
+	 */
+
+	static ContextEngine *create(struct token_estimator *estimator);
+
+	/**
+	 * @brief Estimates the input size of a request before eviction or truncation.
+	 *
+	 * @param request  Request to measure.
+	 * @return Fixed input tokens plus every item's estimate; -1 on error.
+	 * @exception ContextError when an item is invalid or an identifier repeats.
+	 */
+
+	int64_t estimate_request_tokens(const ContextRequest *request);
+
+	/**
+	 * @brief Fits a request into its window and reports exactly what that cost.
+	 *
+	 * Whole eviction groups are dropped first, cheapest layer first; text is
+	 * truncated only when what remains is protected or required and still too
+	 * large. A request that cannot fit is reported as overflowing.
+	 *
+	 * @param request  Request to compose.
+	 * @return The snapshot; NULL with a pending error on failure.
+	 * @exception ContextError when an item is invalid or an identifier repeats.
+	 */
+
+	ContextSnapshot *compose(const ContextRequest *request);
+
+	/**
+	 * @brief Renders the model-facing task truth of a working state.
+	 *
+	 * Deterministic, and never the event log: objective, constraints, plan,
+	 * unresolved failures, discoveries, latest verification and recovery point.
+	 *
+	 * @param state  Working state of the task.
+	 * @return The projection text; NULL with a pending error on failure.
+	 * @exception ContextError when state is NULL.
+	 */
+
+	static char *working_state_projection(const WorkingState *state);
+
+	/**
+	 * @brief Wraps the working-state projection as a protected context item.
+	 *
+	 * @param state  Working state of the task.
+	 * @return The item, of priority 100 and current; NULL with a pending error.
+	 * @exception ContextError when state is NULL.
+	 */
+
+	static ContextItem *working_state_context_item(const WorkingState *state);
 };
-
-/**
- * @brief Creates an engine.
- *
- * @param estimator  Token estimator; NULL selects the approximate one.
- * @return The engine.
- */
-
-struct context_engine *context_engine_new(struct token_estimator *estimator);
-
-/**
- * @brief Estimates the input size of a request before eviction or truncation.
- *
- * @param self     Engine.
- * @param request  Request to measure.
- * @return Fixed input tokens plus every item's estimate; -1 on error.
- * @exception ContextError when an item is invalid or an identifier repeats.
- */
-
-int64_t context_engine_estimate_request_tokens(struct context_engine *self,
-					       const struct context_request *request);
-
-/**
- * @brief Fits a request into its window and reports exactly what that cost.
- *
- * Whole eviction groups are dropped first, cheapest layer first; text is
- * truncated only when what remains is protected or required and still too
- * large. A request that cannot fit is reported as overflowing.
- *
- * @param self     Engine.
- * @param request  Request to compose.
- * @return The snapshot; NULL with a pending error on failure.
- * @exception ContextError when an item is invalid or an identifier repeats.
- */
-
-struct context_snapshot *context_engine_compose(struct context_engine *self,
-						const struct context_request *request);
-
-/**
- * @brief Renders the model-facing task truth of a working state.
- *
- * Deterministic, and never the event log: objective, constraints, plan,
- * unresolved failures, discoveries, latest verification and recovery point.
- *
- * @param state  Working state of the task.
- * @return The projection text; NULL with a pending error on failure.
- * @exception ContextError when state is NULL.
- */
-
-char *context_engine_working_state_projection(const struct working_state *state);
-
-/**
- * @brief Wraps the working-state projection as a protected context item.
- *
- * @param state  Working state of the task.
- * @return The item, of priority 100 and current; NULL with a pending error.
- * @exception ContextError when state is NULL.
- */
-
-struct context_item *context_engine_working_state_context_item(const struct working_state *state);
 
 #endif

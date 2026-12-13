@@ -35,9 +35,9 @@ static const char *const textual[] = {
  * @return The result; the caller fills the other fields.
  */
 
-struct fetch_result *fetch_result_new(void)
+FetchResult *FetchResult::create()
 {
-	struct fetch_result *self = SP_NEW(struct fetch_result);
+	FetchResult *self = SP_NEW(FetchResult);
 
 	self->url = "";
 	self->final_url = "";
@@ -54,19 +54,18 @@ struct fetch_result *fetch_result_new(void)
  * A truncated result names the way forward: the next page range of a PDF,
  * or a more specific page of the site.
  *
- * @param self  The result.
  * @return The rendered text.
  */
 
-char *fetch_result_render(const struct fetch_result *self)
+char *FetchResult::render() const
 {
-	struct sp_strv *head = sp_strv_of(sp_fmt("# %s", self->final_url), NULL);
+	Strv *head = Strv::of(sp_fmt("# %s", this->final_url), NULL);
 
-	if (!sp_streq(self->final_url, self->url))
-		sp_strv_push(head, sp_fmt("  (redirected from %s)", self->url));
+	if (!sp_streq(this->final_url, this->url))
+		head->push(sp_fmt("  (redirected from %s)", this->url));
 
-	sp_strv_push(head, sp_fmt("  %s%s", self->content_type,
-				  sp_empty(self->note) ? "" : sp_fmt(" · %s", self->note)));
+	head->push(sp_fmt("  %s%s", this->content_type,
+				  sp_empty(this->note) ? "" : sp_fmt(" · %s", this->note)));
 
 	/*
 	 * Naming the way forward matters here: told only that the answer was
@@ -74,14 +73,14 @@ char *fetch_result_render(const struct fetch_result *self)
 	 * tool, not of the document.
 	 */
 
-	if (self->truncated)
-		sp_strv_push(head, sp_fmt("  TRUNCATED at %d characters.%s", WEB_FETCH_MAX_CHARS,
-					  self->next_pages
+	if (this->truncated)
+		head->push(sp_fmt("  TRUNCATED at %d characters.%s", WEB_FETCH_MAX_CHARS,
+					  this->next_pages
 						  ? sp_fmt(" Read further with pages=\"%s\".",
-							   self->next_pages)
+							   this->next_pages)
 						  : " Fetch a more specific page of the site."));
 
-	return sp_cat(sp_join("\n", head), "\n\n", self->text, NULL);
+	return sp_cat(sp_join("\n", head), "\n\n", this->text, NULL);
 }
 
 /**
@@ -96,7 +95,7 @@ char *fetch_result_render(const struct fetch_result *self)
 
 static int validate(const char *url, const char **host)
 {
-	struct sp_url *parsed = sp_url_parse(url);
+	Url *parsed = Url::parse(url);
 
 	if (!parsed)
 		return -1;
@@ -107,7 +106,7 @@ static int validate(const char *url, const char **host)
 				    "read with the file tools, not with this one",
 				    sp_empty(parsed->scheme) ? url : parsed->scheme);
 
-	*host = sp_url_hostname(parsed);
+	*host = parsed->hostname();
 
 	if (sp_empty(*host))
 		return SP_RAISE_INT(&FetchRefused, "no host in %s", sp_repr(url));
@@ -123,7 +122,7 @@ static int validate(const char *url, const char **host)
  * @return Its addresses; NULL with a pending error.
  */
 
-static struct sp_strv *system_resolve(void *ctx, const char *host)
+static Strv *system_resolve(void *ctx, const char *host)
 {
 	return sp_net_resolve(host, 0);
 }
@@ -145,7 +144,7 @@ static struct sp_strv *system_resolve(void *ctx, const char *host)
 
 static int require_public(const char *host, web_fetch_resolve_fn resolve, void *resolve_ctx)
 {
-	struct sp_strv *infos = resolve(resolve_ctx, host);
+	Strv *infos = resolve(resolve_ctx, host);
 	size_t i;
 
 	if (!infos) {
@@ -161,18 +160,18 @@ static int require_public(const char *host, web_fetch_resolve_fn resolve, void *
 	}
 
 	for (i = 0; i < infos->len; i++) {
-		struct sp_ip *address = sp_ip_parse(infos->items[i]);
+		Ip *address = Ip::parse(infos->items[i]);
 
 		if (!address)
 			return -1;
 
-		if (!sp_ip_is_global(address) || sp_ip_is_multicast(address))
+		if (!address->is_global() || address->is_multicast())
 			return SP_RAISE_INT(&FetchRefused,
 					    "%s resolves to %s, which is not a public address. "
 					    "fetch_url reaches the internet — not this machine, not "
 					    "the LAN it is on, and not the inference server it is "
 					    "talking to.",
-					    host, sp_ip_str(address));
+					    host, address->str());
 	}
 
 	return 0;
@@ -245,7 +244,7 @@ static struct sp_bytes *read_capped(struct web_fetch_response *response, int64_t
  * @param removed  Receives the detached nodes, freed later.
  */
 
-static void remove_with_tail(xmlNodePtr node, struct sp_vec *removed)
+static void remove_with_tail(xmlNodePtr node, Vec *removed)
 {
 	xmlNodePtr next = node->next;
 
@@ -254,11 +253,11 @@ static void remove_with_tail(xmlNodePtr node, struct sp_vec *removed)
 
 		next = next->next;
 		xmlUnlinkNode(tail);
-		sp_vec_push(removed, tail);
+		removed->push(tail);
 	}
 
 	xmlUnlinkNode(node);
-	sp_vec_push(removed, node);
+	removed->push(node);
 }
 
 /**
@@ -273,7 +272,7 @@ static char *html_to_text(const struct sp_bytes *data)
 {
 	static const int options = HTML_PARSE_RECOVER | HTML_PARSE_NONET | HTML_PARSE_COMPACT |
 				   HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING;
-	struct sp_vec *removed = sp_vec_new();
+	Vec *removed = Vec::create();
 	xmlXPathContextPtr context;
 	xmlXPathObjectPtr nodes;
 	xmlDocPtr document;
@@ -351,7 +350,7 @@ static char *html_to_text(const struct sp_bytes *data)
 
 int web_fetch_parse_pages(const char *pages, int64_t total, int64_t *first, int64_t *last)
 {
-	struct sp_match *found;
+	Match *found;
 	const char *text, *end;
 	int64_t start, stop;
 
@@ -363,21 +362,21 @@ int web_fetch_parse_pages(const char *pages, int64_t total, int64_t *first, int6
 	}
 
 	text = sp_strip(pages);
-	found = sp_re_fullmatch_p("(\\d+)(?:\\s*-\\s*(\\d+)?)?", 0, text);
+	found = Re::fullmatch_p("(\\d+)(?:\\s*-\\s*(\\d+)?)?", 0, text);
 
 	if (!found)
 		return SP_RAISE_INT(&FetchRefused,
 				    "pages=%s is not a range — use \"61-121\", \"61-\" or \"61\".",
 				    sp_repr(pages));
 
-	start = sp_to_int(sp_match_group(found, 1));
+	start = sp_to_int(Match::group(found, 1));
 	start = start > 1 ? start : 1;
 
 	if (start > total)
 		return SP_RAISE_INT(&FetchRefused, "the document has %lld pages; %lld is past the end.",
 				    (long long)total, (long long)start);
 
-	end = sp_match_group(found, 2);
+	end = Match::group(found, 2);
 
 	if (!end && sp_endswith(text, "-"))
 		stop = total;
@@ -401,11 +400,11 @@ int web_fetch_parse_pages(const char *pages, int64_t total, int64_t *first, int6
  * @exception FetchRefused when the PDF cannot be read.
  */
 
-static struct sp_strv *pdf_pages(const struct sp_bytes *data)
+static Strv *pdf_pages(const struct sp_bytes *data)
 {
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *done;
-	struct sp_strv *pages, *lines;
+	Strv *pages, *lines;
 	char *path = NULL;
 	const char *reason;
 	int fd = sp_fs_mkstemp("spear-fetch-", ".pdf", NULL, &path);
@@ -424,7 +423,7 @@ static struct sp_strv *pdf_pages(const struct sp_bytes *data)
 	opts.capture_output = true;
 	opts.text = true;
 	opts.errors = SP_PROC_ERRORS_REPLACE;
-	done = sp_proc_run(sp_strv_of("pdftotext", "-q", "-enc", "UTF-8", path, "-", NULL), &opts);
+	done = sp_proc_run(Strv::of("pdftotext", "-q", "-enc", "UTF-8", path, "-", NULL), &opts);
 	sp_fs_unlink(path, true);
 	sp_err_clear();
 
@@ -433,7 +432,7 @@ static struct sp_strv *pdf_pages(const struct sp_bytes *data)
 		sp_err_clear();
 		lines = sp_splitlines(reason, false);
 
-		return static_cast<struct sp_strv*>(sp_raise(&FetchRefused, "cannot read the PDF: %s",
+		return static_cast<Strv*>(sp_raise(&FetchRefused, "cannot read the PDF: %s",
 				lines->len ? lines->items[lines->len - 1] : "pdftotext failed"));
 	}
 
@@ -442,7 +441,7 @@ static struct sp_strv *pdf_pages(const struct sp_bytes *data)
 	pages = sp_split(done->out, "\f");
 
 	if (pages->len && sp_empty(pages->items[pages->len - 1]))
-		sp_strv_pop(pages, -1);
+		pages->pop(-1);
 
 	return pages;
 }
@@ -463,7 +462,7 @@ static struct sp_strv *pdf_pages(const struct sp_bytes *data)
 static char *pdf_to_text(const struct sp_bytes *data, bool truncated, const char *pages,
 			 const char **note, const char **following)
 {
-	struct sp_strv *all, *kept;
+	Strv *all, *kept;
 	int64_t first, last, total, i;
 	char *text;
 
@@ -484,10 +483,10 @@ static char *pdf_to_text(const struct sp_bytes *data, bool truncated, const char
 	if (web_fetch_parse_pages(pages, total, &first, &last) < 0)
 		return NULL;
 
-	kept = sp_strv_new();
+	kept = Strv::create();
 
 	for (i = first - 1; i < last && i < total; i++)
-		sp_strv_push(kept, sp_rstrip_chars(all->items[i], "\n"));
+		kept->push(sp_rstrip_chars(all->items[i], "\n"));
 
 	text = sp_join("\n\n", kept);
 	*note = sp_fmt("pages %lld-%lld of %lld", (long long)first, (long long)last,
@@ -514,10 +513,10 @@ static char *tidy(const char *text)
 {
 	char *result = sp_replace(sp_replace(text, "\r\n", "\n"), "\xc2\xa0", " ");
 
-	result = sp_re_sub_p("[ \\t]+", 0, " ", result, 0);
-	result = sp_re_sub_p("\\n[ \\t]+", 0, "\n", result, 0);
+	result = Re::sub_p("[ \\t]+", 0, " ", result, 0);
+	result = Re::sub_p("\\n[ \\t]+", 0, "\n", result, 0);
 
-	return sp_strip(sp_re_sub_p("\\n{3,}", 0, "\n\n", result, 0));
+	return sp_strip(Re::sub_p("\\n{3,}", 0, "\n\n", result, 0));
 }
 
 /**
@@ -532,7 +531,7 @@ static char *tidy(const char *text)
 static char *decode(const struct sp_bytes *data, const char *encoding)
 {
 	const char *name = sp_replace(sp_lower(encoding), "_", "-");
-	struct sp_buf *text;
+	Buf *text;
 	iconv_t converter;
 	char *in, *out, block[4096];
 	size_t in_left;
@@ -544,12 +543,12 @@ static char *decode(const struct sp_bytes *data, const char *encoding)
 	    sp_streq(name, "latin1") || sp_streq(name, "iso8859-1") || sp_streq(name, "l1")) {
 		size_t i;
 
-		text = sp_buf_new();
+		text = Buf::create();
 
 		for (i = 0; i < data->len; i++)
-			sp_buf_addcp(text, data->data[i]);
+			text->addcp(data->data[i]);
 
-		return sp_buf_str(text);
+		return text->str();
 	}
 
 	converter = iconv_open("UTF-8", encoding);
@@ -560,7 +559,7 @@ static char *decode(const struct sp_bytes *data, const char *encoding)
 	if (converter == (iconv_t)-1)
 		return static_cast<char*>(sp_raise(&LookupError, "unknown encoding: %s", encoding));
 
-	text = sp_buf_new();
+	text = Buf::create();
 	in = (char *)data->data;
 	in_left = data->len;
 
@@ -571,20 +570,20 @@ static char *decode(const struct sp_bytes *data, const char *encoding)
 
 		if (iconv(converter, &in, &in_left, &out, &out_left) == (size_t)-1 &&
 		    errno != E2BIG) {
-			sp_buf_addn(text, block, sizeof(block) - out_left);
-			sp_buf_addcp(text, 0xfffd);
+			text->addn(block, sizeof(block) - out_left);
+			text->addcp(0xfffd);
 			in++;
 			in_left--;
 			iconv(converter, NULL, NULL, NULL, NULL);
 			continue;
 		}
 
-		sp_buf_addn(text, block, sizeof(block) - out_left);
+		text->addn(block, sizeof(block) - out_left);
 	}
 
 	iconv_close(converter);
 
-	return sp_buf_str(text);
+	return text->str();
 }
 
 /**
@@ -651,7 +650,7 @@ static ssize_t real_read(void *self, uint8_t *buf, size_t cap)
 static const char *declared_encoding(const sp_val *headers)
 {
 	const char *content_type = header(headers, "Content-Type");
-	struct sp_strv *tokens;
+	Strv *tokens;
 	const char *charset = NULL;
 	size_t i;
 
@@ -695,15 +694,15 @@ static const char *declared_encoding(const sp_val *headers)
 
 static struct web_fetch_response *real_get(void *ctx, const char *target)
 {
-	struct sp_http_req *request = sp_http_req_new("GET", target);
+	HttpReq *request = HttpReq::create("GET", target);
 	struct web_fetch_response *response;
-	struct sp_http_resp *answer;
+	HttpResp *answer;
 	struct real_body *body;
 	sp_val *headers = spv_dict();
 	size_t i;
 
-	sp_http_req_header(request, "User-Agent", WEB_FETCH_USER_AGENT);
-	sp_http_req_header(request, "Accept", "*/*");
+	request->header("User-Agent", WEB_FETCH_USER_AGENT);
+	request->header("Accept", "*/*");
 	request->connect_timeout = WEB_FETCH_TIMEOUT;
 	request->read_timeout = WEB_FETCH_TIMEOUT;
 	request->max_bytes = (size_t)*(const int64_t *)ctx;
@@ -828,7 +827,7 @@ static struct fetched *request(const char *url, web_fetch_get_fn get, void *get_
 			return static_cast<struct fetched*>(sp_raise(&FetchRefused, "%s: %lld with no Location", current,
 					(long long)response->status_code));
 
-		current = sp_url_join(current, location);
+		current = Url::join(current, location);
 		response = NULL;
 	}
 
@@ -912,10 +911,10 @@ struct web_fetch_download_result *web_fetch_download(const char *url,
  *            document cannot be parsed or holds no text.
  */
 
-struct fetch_result *web_fetch_fetch(const char *url, const struct web_fetch_fetch_opts *opts)
+FetchResult *web_fetch_fetch(const char *url, const struct web_fetch_fetch_opts *opts)
 {
 	static const struct web_fetch_fetch_opts defaults = {};
-	struct fetch_result *result;
+	FetchResult *result;
 	struct fetched *found;
 	const char *note = "", *following = NULL;
 	char *text;
@@ -946,7 +945,7 @@ struct fetch_result *web_fetch_fetch(const char *url, const struct web_fetch_fet
 	else if (sp_empty(found->content_type) || is_textual)
 		text = decode(found->data, found->encoding);
 	else
-		return static_cast<struct fetch_result*>(sp_raise(&FetchRefused,
+		return static_cast<FetchResult*>(sp_raise(&FetchRefused,
 				"%s is %s, which has no text to return. To put it on disk, pass "
 				"save_as=<path>; this tool otherwise reads pages and documents "
 				"rather than downloading them.",
@@ -956,7 +955,7 @@ struct fetch_result *web_fetch_fetch(const char *url, const struct web_fetch_fet
 		return NULL;
 
 	text = tidy(text);
-	result = fetch_result_new();
+	result = FetchResult::create();
 	result->url = url;
 	result->final_url = found->url;
 	result->content_type = sp_empty(found->content_type) ? "unknown" : found->content_type;

@@ -27,12 +27,12 @@ static const char *collection_name;
  * @return The extensions, dot included.
  */
 
-const struct sp_set *index_corpus_text_extensions(void)
+const Set *index_corpus_text_extensions(void)
 {
-	static struct sp_set *s;
+	static Set *s;
 
 	if (!s)
-		s = sp_set_of(".bbclass", ".bb", ".bbappend", ".inc", ".conf", ".its", ".sh", ".py",
+		s = Set::of(".bbclass", ".bb", ".bbappend", ".inc", ".conf", ".its", ".sh", ".py",
 			      ".txt", ".cfg", ".md", ".rst", ".ini", NULL);
 
 	return s;
@@ -44,12 +44,12 @@ const struct sp_set *index_corpus_text_extensions(void)
  * @return The names.
  */
 
-const struct sp_set *index_corpus_skip_dirs(void)
+const Set *index_corpus_skip_dirs(void)
 {
-	static struct sp_set *s;
+	static Set *s;
 
 	if (!s)
-		s = sp_set_of("tmp", "cache", "bitbake", "__pycache__", ".git", NULL);
+		s = Set::of("tmp", "cache", "bitbake", "__pycache__", ".git", NULL);
 
 	return s;
 }
@@ -60,12 +60,12 @@ const struct sp_set *index_corpus_skip_dirs(void)
  * @return The names.
  */
 
-const struct sp_set *index_corpus_skip_names(void)
+const Set *index_corpus_skip_names(void)
 {
-	static struct sp_set *s;
+	static Set *s;
 
 	if (!s)
-		s = sp_set_of("COPYING", "LICENSE", "COPYING.linux", NULL);
+		s = Set::of("COPYING", "LICENSE", "COPYING.linux", NULL);
 
 	return s;
 }
@@ -81,12 +81,12 @@ const struct sp_set *index_corpus_skip_names(void)
  * @return The prefixes, relative to the checkout, each ending with "/".
  */
 
-const struct sp_strv *index_corpus_source_dirs(void)
+const Strv *index_corpus_source_dirs(void)
 {
-	static struct sp_strv *v;
+	static Strv *v;
 
 	if (!v)
-		v = sp_strv_of("avz/", NULL);
+		v = Strv::of("avz/", NULL);
 
 	return v;
 }
@@ -97,12 +97,12 @@ const struct sp_strv *index_corpus_source_dirs(void)
  * @return The prefixes, relative to the checkout.
  */
 
-const struct sp_strv *index_corpus_source_skip(void)
+const Strv *index_corpus_source_skip(void)
 {
-	static struct sp_strv *v;
+	static Strv *v;
 
 	if (!v)
-		v = sp_strv_of("avz/net/lwip", "avz/include/net/lwip", "avz/fs/fat", "avz/include/fat",
+		v = Strv::of("avz/net/lwip", "avz/include/net/lwip", "avz/fs/fat", "avz/include/fat",
 			       NULL);
 
 	return v;
@@ -114,12 +114,12 @@ const struct sp_strv *index_corpus_source_skip(void)
  * @return The names.
  */
 
-const struct sp_set *index_corpus_scripts_skip_dirs(void)
+const Set *index_corpus_scripts_skip_dirs(void)
 {
-	static struct sp_set *s;
+	static Set *s;
 
 	if (!s)
-		s = sp_set_of(".venv", "venv", "node_modules", ".git", "__pycache__", NULL);
+		s = Set::of(".venv", "venv", "node_modules", ".git", "__pycache__", NULL);
 
 	return s;
 }
@@ -136,7 +136,7 @@ const struct sp_set *index_corpus_scripts_skip_dirs(void)
  * @param collection  Receives the value of --collection; NULL when absent.
  */
 
-void index_corpus_parse_args(const struct sp_strv *argv, const char **root,
+void index_corpus_parse_args(const Strv *argv, const char **root,
 			     const char **collection)
 {
 	size_t i;
@@ -163,7 +163,7 @@ void index_corpus_parse_args(const struct sp_strv *argv, const char **root,
  * @param argv  Arguments, program name excluded.
  */
 
-void index_corpus_configure(const struct sp_strv *argv)
+void index_corpus_configure(const Strv *argv)
 {
 	const char *root, *collection, *env;
 
@@ -171,7 +171,7 @@ void index_corpus_configure(const struct sp_strv *argv)
 	project_root = sp_path_abspath(root ? root : sp_or(sp_fs_getcwd(), "."));
 	sp_err_clear();
 	env = sp_env_get("SPEAR_DB_PATH", NULL);
-	db_path = !sp_empty(env) ? env : vector_store_dir_in(sp_app_dir());
+	db_path = !sp_empty(env) ? env : VectorStore::dir_in(sp_app_dir());
 	collection_name = collection
 				  ? collection
 				  : sp_cat("adhoc_",
@@ -187,7 +187,7 @@ void index_corpus_configure(const struct sp_strv *argv)
 static void ensure_configured(void)
 {
 	if (!configured)
-		index_corpus_configure(sp_strv_slice(sp_app_argv(), 1, SP_END));
+		index_corpus_configure(Strv::slice(sp_app_argv(), 1, SP_END));
 }
 
 /**
@@ -208,7 +208,7 @@ const char *index_corpus_project_root(void)
  * @brief Gives the directory of the vector store.
  *
  * @return SPEAR_DB_PATH, else the store directory of the application
- *         directory (vector_store_dir_in()).
+ *         directory (VectorStore::dir_in()).
  */
 
 const char *index_corpus_db_path(void)
@@ -278,7 +278,7 @@ bool index_corpus_is_indexable_text(const char *fpath)
 bool index_corpus_should_index(const char *filepath)
 {
 	char *name = sp_path_basename(filepath), *ext;
-	struct sp_strv *skips;
+	Strv *skips;
 	const char *inside;
 	size_t i;
 
@@ -307,7 +307,7 @@ bool index_corpus_should_index(const char *filepath)
 		return false;
 	}
 
-	if (sp_set_has(index_corpus_skip_names(), name))
+	if (Set::has(index_corpus_skip_names(), name))
 		return false;
 
 	/*
@@ -323,12 +323,12 @@ bool index_corpus_should_index(const char *filepath)
 	}
 
 	inside = sp_cat("/", inside, NULL);
-	skips = sp_set_items(index_corpus_skip_dirs());
+	skips = Set::items(index_corpus_skip_dirs());
 	for (i = 0; i < skips->len; i++)
 		if (sp_contains(inside, sp_cat("/", skips->items[i], "/", NULL)))
 			return false;
 
-	return sp_set_has(index_corpus_text_extensions(), ext);
+	return Set::has(index_corpus_text_extensions(), ext);
 }
 
 /**
@@ -364,7 +364,7 @@ static sp_val *chunk_of(const char *text, int64_t start, int64_t end)
 sp_val *index_corpus_chunk_text(const char *text, const char *filepath, int64_t chunk_size,
 				int64_t overlap)
 {
-	struct sp_strv *lines = sp_split(text, "\n"), *current = sp_strv_new();
+	Strv *lines = sp_split(text, "\n"), *current = Strv::create();
 	sp_val *chunks = spv_list(), *capped = spv_list(), *ch;
 	int64_t current_size = 0, i;
 
@@ -373,7 +373,7 @@ sp_val *index_corpus_chunk_text(const char *text, const char *filepath, int64_t 
 		int64_t line_len = (int64_t)sp_cplen(line) + 1;
 
 		if (current_size + line_len > chunk_size && current->len) {
-			struct sp_strv *kept = sp_strv_new();
+			Strv *kept = Strv::create();
 			int64_t kept_size = 0;
 			size_t j;
 
@@ -385,7 +385,7 @@ sp_val *index_corpus_chunk_text(const char *text, const char *filepath, int64_t 
 				if (kept_size + n > overlap)
 					break;
 
-				sp_strv_insert(kept, 0, current->items[j]);
+				kept->insert(0, current->items[j]);
 				kept_size += n;
 			}
 
@@ -393,7 +393,7 @@ sp_val *index_corpus_chunk_text(const char *text, const char *filepath, int64_t 
 			current_size = kept_size;
 		}
 
-		sp_strv_push(current, line);
+		current->push(line);
 		current_size += line_len;
 	}
 
@@ -475,7 +475,7 @@ const char *index_corpus_classify_file(const char *relpath)
  * @return The kind, "unknown" for an extension that has none.
  */
 
-const char *index_corpus_file_type(const char *filepath)
+const char *IndexCorpusFile::type(const char *filepath)
 {
 	static const char *const map[][2] = {
 		{ ".bbclass", "bitbake-class" },
@@ -504,18 +504,18 @@ const char *index_corpus_file_type(const char *filepath)
 /**
  * @brief Adds one file to the list.
  *
- * @param files    List (struct index_corpus_file *).
+ * @param files    List (IndexCorpusFile *).
  * @param path     Where to read it.
  * @param relpath  Its path relative to the checkout.
  */
 
-static void add_file(struct sp_vec *files, const char *path, const char *relpath)
+static void add_file(Vec *files, const char *path, const char *relpath)
 {
-	struct index_corpus_file *f = SP_NEW(struct index_corpus_file);
+	IndexCorpusFile *f = SP_NEW(IndexCorpusFile);
 
 	f->path = sp_strdup(path);
 	f->relpath = sp_strdup(relpath);
-	sp_vec_push(files, f);
+	files->push(f);
 }
 
 /**
@@ -534,7 +534,7 @@ enum walk_kind {
  */
 
 struct walk_ctx {
-	struct sp_vec *files;
+	Vec *files;
 	enum walk_kind kind;
 };
 
@@ -549,26 +549,26 @@ struct walk_ctx {
 static int walk_visit(void *ctx, struct sp_walk_entry *entry)
 {
 	struct walk_ctx *w = static_cast<struct walk_ctx*>(ctx);
-	struct sp_strv *dirs = sp_strv_new();
+	Strv *dirs = Strv::create();
 	size_t i;
 
 	for (i = 0; i < entry->dirnames->len; i++) {
 		const char *d = entry->dirnames->items[i];
 
-		if (sp_set_has(index_corpus_skip_dirs(), d))
+		if (Set::has(index_corpus_skip_dirs(), d))
 			continue;
 
 		if (w->kind == WALK_DOC && !strcmp(d, "_build"))
 			continue;
 
-		if (w->kind == WALK_SCRIPTS && sp_set_has(index_corpus_scripts_skip_dirs(), d))
+		if (w->kind == WALK_SCRIPTS && Set::has(index_corpus_scripts_skip_dirs(), d))
 			continue;
 
-		sp_strv_push(dirs, d);
+		dirs->push(d);
 	}
 
-	sp_strv_clear(entry->dirnames);
-	sp_strv_extend(entry->dirnames, dirs);
+	entry->dirnames->clear();
+	entry->dirnames->extend(dirs);
 
 	for (i = 0; i < entry->filenames->len; i++) {
 		const char *fname = entry->filenames->items[i];
@@ -618,7 +618,7 @@ static int walk_visit(void *ctx, struct sp_walk_entry *entry)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int walk(struct sp_vec *files, const char *top, enum walk_kind kind)
+static int walk(Vec *files, const char *top, enum walk_kind kind)
 {
 	struct walk_ctx w = { files, kind };
 
@@ -631,14 +631,14 @@ static int walk(struct sp_vec *files, const char *top, enum walk_kind kind)
  * In this order: build/, the source trees, home_assistant/, doc/, a few
  * files of the root, the image tree sources, then scripts/.
  *
- * @return The files (struct index_corpus_file *); NULL with a pending error
+ * @return The files (IndexCorpusFile *); NULL with a pending error
  *         on failure.
  * @exception OSError when a file of home_assistant/ cannot be examined.
  */
 
-struct sp_vec *index_corpus_collect_files(void)
+Vec *index_corpus_collect_files(void)
 {
-	struct sp_vec *files = sp_vec_new();
+	Vec *files = Vec::create();
 	const char *root = index_corpus_project_root();
 	const char *top_files[] = { "env.sh", "ci_env.sh", ".gitmodules" };
 	const char *targets[] = { "linux/target", "torizon/target" };
@@ -671,7 +671,7 @@ struct sp_vec *index_corpus_collect_files(void)
 	}
 
 	for (i = 0; i < SP_ARRAY_LEN(targets); i++) {
-		struct sp_strv *names;
+		Strv *names;
 
 		dir = sp_path_join(root, targets[i], NULL);
 		if (!sp_fs_is_dir(dir))
@@ -725,12 +725,12 @@ static int count_cmp(const void *a, const void *b, void *ctx)
 static int run(void)
 {
 	const char *root = index_corpus_project_root();
-	struct sp_vec *files;
-	struct vector_store *client;
-	struct vector_collection *collection;
-	struct sp_strv *docs = sp_strv_new(), *ids = sp_strv_new();
+	Vec *files;
+	VectorStore *client;
+	VectorCollection *collection;
+	Strv *docs = Strv::create(), *ids = Strv::create();
 	sp_val *metas = spv_list(), *m, *categories = spv_dict(), *sorted, *entry;
-	struct vector_store_vectors *vecs;
+	VectorStoreVectors *vecs;
 	size_t i, n;
 	const char *k;
 
@@ -741,7 +741,7 @@ static int run(void)
 
 	printf("Found %zu files to index\n", files->len);
 	fflush(stdout);
-	client = vector_store_open(index_corpus_db_path());
+	client = VectorStore::open(index_corpus_db_path());
 	if (!client)
 		return -1;
 
@@ -755,7 +755,7 @@ static int run(void)
 		return -1;
 
 	for (i = 0; i < files->len; i++) {
-		struct index_corpus_file *f = static_cast<struct index_corpus_file*>(files->items[i]);
+		IndexCorpusFile *f = static_cast<IndexCorpusFile*>(files->items[i]);
 		char *content = sp_fs_read_text_ex(f->path, SP_DECODE_REPLACE, false);
 		const char *category, *ftype;
 
@@ -769,11 +769,11 @@ static int run(void)
 			continue;
 
 		category = index_corpus_classify_file(f->relpath);
-		ftype = index_corpus_file_type(f->path);
+		ftype = IndexCorpusFile::type(f->path);
 		if ((int64_t)sp_cplen(content) <= INDEX_CORPUS_CHUNK_SIZE) {
-			sp_strv_push(docs, sp_fmt("# File: %s\n# Type: %s | Category: %s\n\n%s",
+			docs->push(sp_fmt("# File: %s\n# Type: %s | Category: %s\n\n%s",
 						  f->relpath, ftype, category, content));
-			sp_strv_push(ids, sp_slice(sp_md5_hex(f->relpath), 0, 16));
+			ids->push(sp_slice(sp_md5_hex(f->relpath), 0, 16));
 			spv_append(metas, spv_dict_of("filepath", spv_str(f->relpath),
 						      "category", spv_str(category),
 						      "filetype", spv_str(ftype),
@@ -789,9 +789,9 @@ static int run(void)
 				int64_t start = spv_get_int(ch, "start_line", 0);
 				int64_t end = spv_get_int(ch, "end_line", 0);
 
-				sp_strv_push(ids, sp_slice(sp_md5_hex(sp_fmt("%s:%zu", f->relpath, j)),
+				ids->push(sp_slice(sp_md5_hex(sp_fmt("%s:%zu", f->relpath, j)),
 							   0, 16));
-				sp_strv_push(docs, sp_fmt("# File: %s (lines %lld-%lld)\n# Type: %s | "
+				docs->push(sp_fmt("# File: %s (lines %lld-%lld)\n# Type: %s | "
 							  "Category: %s\n\n%s",
 							  f->relpath, (long long)start, (long long)end,
 							  ftype, category, spv_get_str(ch, "text")));
@@ -822,8 +822,8 @@ static int run(void)
 	for (i = 0; i < n; i += 100) {
 		size_t end = i + 100 < n ? i + 100 : n;
 
-		if (vector_collection_add(collection, sp_strv_slice(ids, (int64_t)i, (int64_t)end),
-					  sp_strv_slice(docs, (int64_t)i, (int64_t)end),
+		if (collection->add(Strv::slice(ids, (int64_t)i, (int64_t)end),
+					  Strv::slice(docs, (int64_t)i, (int64_t)end),
 					  spv_slice(metas, (int64_t)i, (int64_t)end),
 					  vecs ? vecs->data + i * vecs->dim : NULL,
 					  vecs ? vecs->dim : 0) < 0)
@@ -854,7 +854,7 @@ static int run(void)
 		printf("  %s: %lld\n", spv_as_str(spv_at(entry, 0)),
 		       (long long)spv_as_int(spv_at(entry, 1), 0));
 
-	vector_store_close(client);
+	VectorStore::close(client);
 
 	return 0;
 }
@@ -885,7 +885,7 @@ int index_corpus_main(int argc, char **argv)
 		}
 	}
 
-	index_corpus_configure(sp_strv_from_argv(argc - 1, argv + 1));
+	index_corpus_configure(Strv::from_argv(argc - 1, argv + 1));
 	if (run() < 0) {
 		fflush(stdout);
 		fprintf(stderr, "%s\n", sp_err_format());

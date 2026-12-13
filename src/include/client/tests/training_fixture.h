@@ -41,24 +41,24 @@ static const char training_fixture_rows[] =
 /**
  * @brief Converts the fixture rows into episodes.
  *
- * @return struct training_episode *, in row order; NULL with a pending error.
+ * @return TrainingEpisode *, in row order; NULL with a pending error.
  */
 
-static inline struct sp_vec *training_fixture_episodes(void)
+static inline Vec *training_fixture_episodes(void)
 {
 	sp_val *rows = sp_json_loads(training_fixture_rows);
-	struct sp_vec *episodes = sp_vec_new();
+	Vec *episodes = Vec::create();
 	size_t i;
 
 	for (i = 0; i < spv_len(rows); i++) {
 		struct trajectory_episodes_episode_from_row_opts opts = { .index = (int64_t)i };
-		struct training_episode *episode =
+		TrainingEpisode *episode =
 			trajectory_episodes_episode_from_row(spv_at(rows, i), &opts);
 
 		if (!episode)
 			return NULL;
 
-		sp_vec_push(episodes, episode);
+		episodes->push(episode);
 	}
 
 	return episodes;
@@ -73,32 +73,32 @@ static inline struct sp_vec *training_fixture_episodes(void)
  * @return The store; NULL with a pending error.
  */
 
-static inline struct training_store *training_fixture_store(const char *root)
+static inline TrainingStore *training_fixture_store(const char *root)
 {
-	struct sp_vec *episodes = training_fixture_episodes();
-	struct training_store *store;
-	const struct training_episode *const *items;
+	Vec *episodes = training_fixture_episodes();
+	TrainingStore *store;
+	const TrainingEpisode *const *items;
 	size_t i;
 
 	if (!episodes)
 		return NULL;
 
 	sp_fs_rmtree(root, true);
-	store = training_store_new(root);
+	store = TrainingStore::create(root);
 
 	if (!store)
 		return NULL;
 
 	for (i = 0; i < episodes->len; i++) {
-		if (!training_store_save_episode(store, static_cast<const struct training_episode*>(episodes->items[i])))
+		if (!store->save_episode(static_cast<const TrainingEpisode*>(episodes->items[i])))
 			return NULL;
 	}
 
-	items = (const struct training_episode *const *)episodes->items;
+	items = (const TrainingEpisode *const *)episodes->items;
 
-	if (training_store_record_verdict(store, items[0]->episode_id, "good") < 0 ||
-	    training_store_record_verdict(store, items[1]->episode_id, "bad") < 0 ||
-	    training_store_record_correction(store, items[3]->episode_id,
+	if (store->record_verdict(items[0]->episode_id, "good") < 0 ||
+	    store->record_verdict(items[1]->episode_id, "bad") < 0 ||
+	    store->record_correction(items[3]->episode_id,
 					     "It is a hand-written recursive descent parser.") < 0)
 		return NULL;
 

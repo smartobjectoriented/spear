@@ -21,7 +21,7 @@
  * @return The sample; NULL with a pending error.
  */
 
-static sp_val *sample(const struct scenario *scenario, const sp_val *view, int64_t attempt)
+static sp_val *sample(const Scenario *scenario, const sp_val *view, int64_t attempt)
 {
 	sp_val *found = harvest_run(scenario, view);
 
@@ -46,12 +46,12 @@ static sp_val *sample(const struct scenario *scenario, const sp_val *view, int64
  * @exception JSONDecodeError when the existing file is not JSON.
  */
 
-int topup_main_with(const char *path, const struct sp_strv *wanted)
+int topup_main_with(const char *path, const Strv *wanted)
 {
 	bool picking = wanted && wanted->len;
-	struct sp_set *have = sp_set_new();
+	Set *have = Set::create();
 	sp_val *results = spv_list();
-	struct sp_vec *pool = scenarios_scenarios();
+	Vec *pool = scenarios_scenarios();
 	sp_val *view, *row;
 	size_t i;
 
@@ -74,21 +74,21 @@ int topup_main_with(const char *path, const struct sp_strv *wanted)
 		if (!spv_has(row, "scenario_id"))
 			return SP_RAISE_INT(&KeyError, "'scenario_id'");
 
-		sp_set_add(have, spv_to_str(spv_get(row, "scenario_id")));
+		Set::add(have, spv_to_str(spv_get(row, "scenario_id")));
 	}
 
 	view = harvest_tool_view();
 
 	for (i = 0; i < pool->len; i++) {
-		const struct scenario *scenario = static_cast<const struct scenario*>(pool->items[i]);
+		const Scenario *scenario = static_cast<const Scenario*>(pool->items[i]);
 		sp_val *found;
 		char *contamination, *text;
 		int64_t attempt;
 
-		if (picking && !sp_strv_contains(wanted, scenario->scenario_id))
+		if (picking && !wanted->contains(scenario->scenario_id))
 			continue;
 
-		if (!picking && sp_set_has(have, scenario->scenario_id))
+		if (!picking && Set::has(have, scenario->scenario_id))
 			continue;
 
 		found = sample(scenario, view, 1);
@@ -106,7 +106,7 @@ int topup_main_with(const char *path, const struct sp_strv *wanted)
 		       *contamination ? contamination : "clean");
 		fflush(stdout);
 
-		if (sp_strv_contains(harvest_failure_classes(),
+		if (harvest_failure_classes()->contains(
 				     spv_str_or(spv_get(found, "behavior"), ""))) {
 			for (attempt = 2; attempt <= 3; attempt++) {
 				sp_val *again = sample(scenario, view, attempt);
@@ -142,7 +142,7 @@ int topup_main_with(const char *path, const struct sp_strv *wanted)
 
 int topup_main(int argc, char **argv)
 {
-	struct sp_strv *wanted = sp_strv_new();
+	Strv *wanted = Strv::create();
 	int i;
 
 	if (argc < 2) {
@@ -152,7 +152,7 @@ int topup_main(int argc, char **argv)
 	}
 
 	for (i = 2; i < argc; i++)
-		sp_strv_push(wanted, argv[i]);
+		wanted->push(argv[i]);
 
 	if (topup_main_with(argv[1], wanted) < 0) {
 		sp_eprint("%s", sp_err_format());

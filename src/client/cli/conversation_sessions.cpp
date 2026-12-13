@@ -21,12 +21,12 @@ SP_EXC_DEFINE(ConversationError, Exception);
 
 static bool name_matches(const char *name)
 {
-	static struct sp_re *pattern;
+	static Re *pattern;
 
 	if (!pattern)
-		pattern = sp_re_compile(CONVERSATION_SESSIONS_NAME_PATTERN, 0);
+		pattern = Re::compile(CONVERSATION_SESSIONS_NAME_PATTERN, 0);
 
-	return sp_re_fullmatch(pattern, name) != NULL;
+	return pattern->fullmatch(name) != NULL;
 }
 
 /**
@@ -96,9 +96,9 @@ const char *conversation_sessions_describe(const char *name)
  * @return The lock.
  */
 
-struct conversation_lock *conversation_lock_new(void)
+ConversationLock *ConversationLock::create()
 {
-	struct conversation_lock *self = SP_NEW(struct conversation_lock);
+	ConversationLock *self = SP_NEW(ConversationLock);
 
 	self->path = NULL;
 	self->handle = -1;
@@ -112,7 +112,6 @@ struct conversation_lock *conversation_lock_new(void)
  * Does nothing when this lock already holds that conversation. The lock held
  * before is kept when the new one cannot be taken.
  *
- * @param self          The lock.
  * @param history_path  History file of the conversation; its lock file is
  *                      that path followed by ".lock".
  * @return 0, or -1 with a pending error.
@@ -120,12 +119,12 @@ struct conversation_lock *conversation_lock_new(void)
  * @exception OSError when the lock file or its directory cannot be created.
  */
 
-int conversation_lock_acquire(struct conversation_lock *self, const char *history_path)
+int ConversationLock::acquire(const char *history_path)
 {
 	char *path = sp_cat(history_path, ".lock", NULL);
 	int handle;
 
-	if (self->path && sp_streq(path, self->path))
+	if (this->path && sp_streq(path, this->path))
 		return 0;
 
 	if (sp_fs_makedirs(sp_or(sp_path_dirname(path), "."), 0777, true) < 0)
@@ -149,9 +148,9 @@ int conversation_lock_acquire(struct conversation_lock *self, const char *histor
 		return -1;
 	}
 
-	conversation_lock_release(self);
-	self->path = path;
-	self->handle = handle;
+	this->release();
+	this->path = path;
+	this->handle = handle;
 
 	return 0;
 }
@@ -159,18 +158,17 @@ int conversation_lock_acquire(struct conversation_lock *self, const char *histor
 /**
  * @brief Releases the conversation this lock holds, if any.
  *
- * @param self  The lock.
  */
 
-void conversation_lock_release(struct conversation_lock *self)
+void ConversationLock::release()
 {
-	if (self->handle >= 0) {
-		sp_fd_flock(self->handle, LOCK_UN);
-		sp_fd_close(self->handle);
+	if (this->handle >= 0) {
+		sp_fd_flock(this->handle, LOCK_UN);
+		sp_fd_close(this->handle);
 	}
 
-	self->path = NULL;
-	self->handle = -1;
+	this->path = NULL;
+	this->handle = -1;
 }
 
 /**
@@ -184,7 +182,7 @@ void conversation_lock_release(struct conversation_lock *self)
  * @exception OSError when the lock file cannot be opened.
  */
 
-bool conversation_lock_held_elsewhere(const char *history_path)
+bool ConversationLock::held_elsewhere(const char *history_path)
 {
 	char *path = sp_cat(history_path, ".lock", NULL);
 	int handle;
@@ -244,20 +242,20 @@ static struct conversation_sessions_entry *entry_new(const char *name, const cha
  * @exception OSError when a lock file cannot be probed.
  */
 
-struct sp_vec *conversation_sessions_list_conversations(const char *default_file)
+Vec *conversation_sessions_list_conversations(const char *default_file)
 {
 	static const char *const suffixes[] = { ".json", ".json.lock" };
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	char *prefix = sp_cat(sp_slice(default_file, 0, -(int64_t)strlen(".json")), "-", NULL);
-	struct sp_set *names = sp_set_new();
-	struct sp_strv *sorted;
+	Set *names = Set::create();
+	Strv *sorted;
 	size_t s, i;
 
-	sp_vec_push(found, entry_new(NULL, default_file));
+	found->push(entry_new(NULL, default_file));
 
 	for (s = 0; s < SP_ARRAY_LEN(suffixes); s++) {
 		const char *suffix = suffixes[s];
-		struct sp_strv *paths = sp_glob(sp_cat(sp_glob_escape(prefix), "*", suffix, NULL),
+		Strv *paths = sp_glob(sp_cat(sp_glob_escape(prefix), "*", suffix, NULL),
 						false);
 
 		if (!paths)
@@ -276,20 +274,20 @@ struct sp_vec *conversation_sessions_list_conversations(const char *default_file
 			if (sp_streq(suffix, ".json")) {
 				listed = true;
 			} else {
-				listed = conversation_lock_held_elsewhere(
+				listed = ConversationLock::held_elsewhere(
 					sp_slice(path, 0, -(int64_t)strlen(".lock")));
 				SP_PROPAGATE(NULL);
 			}
 
 			if (listed)
-				sp_set_add(names, name);
+				Set::add(names, name);
 		}
 	}
 
-	sorted = sp_set_sorted(names);
+	sorted = names->sorted();
 
 	for (i = 0; i < sorted->len; i++)
-		sp_vec_push(found, entry_new(sorted->items[i],
+		found->push(entry_new(sorted->items[i],
 					     sp_fmt("%s%s.json", prefix, sorted->items[i])));
 
 	return found;
@@ -348,12 +346,12 @@ static int history_stats(const char *path, int64_t *count, const char **changed)
  * @exception OSError when a lock file cannot be probed.
  */
 
-struct sp_strv *conversation_sessions_summary_lines(const char *default_file,
+Strv *conversation_sessions_summary_lines(const char *default_file,
 						    const char *current,
-						    struct conversation_lock *lock)
+						    ConversationLock *lock)
 {
-	struct sp_vec *conversations = conversation_sessions_list_conversations(default_file);
-	struct sp_strv *lines = sp_strv_new();
+	Vec *conversations = conversation_sessions_list_conversations(default_file);
+	Strv *lines = Strv::create();
 	size_t i;
 
 	if (!conversations)
@@ -377,7 +375,7 @@ struct sp_strv *conversation_sessions_summary_lines(const char *default_file,
 		}
 
 		if (!is_current) {
-			bool held = conversation_lock_held_elsewhere(entry->path);
+			bool held = ConversationLock::held_elsewhere(entry->path);
 
 			SP_PROPAGATE(NULL);
 
@@ -385,7 +383,7 @@ struct sp_strv *conversation_sessions_summary_lines(const char *default_file,
 				state = "  (open elsewhere)";
 		}
 
-		sp_strv_push(lines, sp_fmt("  %s %s %4lld messages  %s%s", is_current ? "*" : " ",
+		lines->push(sp_fmt("  %s %s %4lld messages  %s%s", is_current ? "*" : " ",
 					   sp_ljust(conversation_sessions_describe(entry->name), 24,
 						    ' '),
 					   (long long)count, changed, state));
@@ -436,7 +434,7 @@ int conversation_sessions_remove(const char *default_file, const char *name,
 		return -1;
 	}
 
-	held = conversation_lock_held_elsewhere(path);
+	held = ConversationLock::held_elsewhere(path);
 	SP_PROPAGATE(-1);
 
 	if (held) {

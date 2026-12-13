@@ -76,10 +76,10 @@ static char *js(const sp_val *v)
  * @return The unit.
  */
 
-static struct standard_document_unit *unit(enum standard_content_type type,
+static StandardDocumentUnit *unit(enum standard_content_type type,
 		const char *section, const char *source_id, const char *text)
 {
-	struct standard_document_unit *self = standard_document_unit_new();
+	StandardDocumentUnit *self = StandardDocumentUnit::create();
 
 	self->content_type = type;
 	self->section = section;
@@ -92,20 +92,20 @@ static struct standard_document_unit *unit(enum standard_content_type type,
 /**
  * @brief Gives the three units the checks read.
  *
- * @return Vector of struct standard_document_unit *.
+ * @return Vector of StandardDocumentUnit *.
  */
 
-static struct sp_vec *units(void)
+static Vec *units(void)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 
-	sp_vec_push(found, unit(STANDARD_CONTENT_TYPE_REQUIREMENT, "5.1", "u1",
+	found->push(unit(STANDARD_CONTENT_TYPE_REQUIREMENT, "5.1", "u1",
 		"The azimuth shall be in the upper 16 bits. The elevation is in the low"
 			"er 16 bits."));
-	sp_vec_push(found, unit(STANDARD_CONTENT_TYPE_REQUIREMENT, "5.2", "u2",
+	found->push(unit(STANDARD_CONTENT_TYPE_REQUIREMENT, "5.2", "u2",
 		"Word 3 contains two 16-bit subfields, Range and Rate, which occupy the upper and "
 		"lower 16 bits, respectively."));
-	sp_vec_push(found, unit(STANDARD_CONTENT_TYPE_RECOMMENDATION, "5.3", "u3",
+	found->push(unit(STANDARD_CONTENT_TYPE_RECOMMENDATION, "5.3", "u3",
 		"The fields shall follow the regulations as per Section 5.2."));
 
 	return found;
@@ -114,17 +114,17 @@ static struct sp_vec *units(void)
 /**
  * @brief Converts assignments for comparison.
  *
- * @param found  Vector of struct standard_subfield_assignment *.
+ * @param found  Vector of StandardSubfieldAssignment *.
  * @return A list of dicts.
  */
 
-static sp_val *assignments_val(const struct sp_vec *found)
+static sp_val *assignments_val(const Vec *found)
 {
 	sp_val *out = spv_list();
 	size_t i;
 
 	for (i = 0; i < found->len; i++)
-		spv_append(out, standard_subfield_assignment_to_val(static_cast<const struct standard_subfield_assignment*>(found->items[i])));
+		spv_append(out, (static_cast<const StandardSubfieldAssignment*>(found->items[i]))->to_val());
 
 	return out;
 }
@@ -135,13 +135,13 @@ static sp_val *assignments_val(const struct sp_vec *found)
 
 static void test_assignments(void)
 {
-	struct sp_vec *all = units();
+	Vec *all = units();
 
-	SP_EXPECT_STR(sp_join(",", standard_subfield_assignment_normalize_quantity(
+	SP_EXPECT_STR(sp_join(",", StandardSubfieldAssignment::normalize_quantity(
 		"Third Azimuth Value (15..0)")), "3,azimuth");
-	SP_EXPECT_STR(sp_join(",", standard_subfield_assignment_normalize_quantity(
+	SP_EXPECT_STR(sp_join(",", StandardSubfieldAssignment::normalize_quantity(
 		"3 rd azimuth dBm")), "3,azimuth");
-	SP_EXPECT_STR(js(assignments_val(standard_subfield_assignment_subfield_assignments(all,
+	SP_EXPECT_STR(js(assignments_val(StandardSubfieldAssignment::subfield_assignments(all,
 		"5.1", NULL))),
 		"[{\"form\": \"SUBJECT_NAMED\", \"lsb\": 16, \"msb\": 31, \"name\": \"azi"
 		"muth\", \"normalized\": [\"azimuth\"], \"section\": \"5.1\", \"slot\": "
@@ -149,7 +149,7 @@ static void test_assignments(void)
 		"BJECT_NAMED\", \"lsb\": 0, \"msb\": 15, \"name\": \"elevation\", \"norma"
 		"lized\": [\"elevation\"], \"section\": \"5.1\", \"slot\": \"LOW_SLOT\", "
 		"\"source_id\": \"u1\", \"statement\": 1}]");
-	SP_EXPECT_STR(js(assignments_val(standard_subfield_assignment_subfield_assignments(all,
+	SP_EXPECT_STR(js(assignments_val(StandardSubfieldAssignment::subfield_assignments(all,
 		"5.2", NULL))),
 		"[{\"form\": \"RESPECTIVELY\", \"lsb\": 16, \"msb\": 31, \"name\": \"Rang"
 		"e\", \"normalized\": [\"range\"], \"section\": \"5.2\", \"slot\": \"HIGH"
@@ -157,7 +157,7 @@ static void test_assignments(void)
 		"VELY\", \"lsb\": 0, \"msb\": 15, \"name\": \"Rate\", \"normalized\": [\""
 		"rate\"], \"section\": \"5.2\", \"slot\": \"LOW_SLOT\", \"source_id\": \""
 		"u2\", \"statement\": 0}]");
-	SP_EXPECT_STR(sp_join(",", standard_subfield_assignment_referenced_sections(all, "5.3")),
+	SP_EXPECT_STR(sp_join(",", StandardSubfieldAssignment::referenced_sections(all, "5.3")),
 		      "5.2");
 }
 
@@ -172,20 +172,20 @@ static void test_assignments(void)
 static void check_projection(const char *section, const char *want, const char *refused)
 {
 	sp_val *table = sp_json_loads(TABLE_JSON), *bitfield = sp_json_loads(BITFIELD_JSON);
-	struct sp_map *associations = standard_word_association_associate_words(table);
+	Map *associations = StandardWordAssociation::associate_words(table);
 	sp_val *words = spv_dict(), *out = spv_dict(), *refusals;
-	struct sp_map *projected;
+	Map *projected;
 	const char *key;
 	void *value;
 
 	SP_MAP_FOREACH(associations, key, value)
-		spv_set(words, key, spv_copy(((struct standard_word_association *)value)->word_index));
+		spv_set(words, key, spv_copy(((StandardWordAssociation *)value)->word_index));
 
-	projected = standard_subfield_assignment_packed_slot_projection(bitfield, table, units(),
+	projected = StandardSubfieldAssignment::packed_slot_projection(bitfield, table, units(),
 			words, section, 32, &refusals);
 
 	SP_MAP_FOREACH(projected, key, value)
-		spv_set(out, key, standard_packed_slot_to_val(static_cast<const struct standard_packed_slot*>(value)));
+		spv_set(out, key, (static_cast<const StandardPackedSlot*>(value))->to_val());
 
 	SP_EXPECT_STR(js(out), want);
 	SP_EXPECT_STR(js(refusals), refused);

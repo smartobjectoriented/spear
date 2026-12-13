@@ -65,12 +65,12 @@ const char *turn_context_capabilities_file(void)
  * @return 0, or -1 with ContextError pending when the item is invalid.
  */
 
-static int push_item(struct sp_vec *items, struct context_item *item)
+static int push_item(Vec *items, ContextItem *item)
 {
-	if (context_item_validate(item) < 0)
+	if (item->validate() < 0)
 		return -1;
 
-	sp_vec_push(items, item);
+	items->push(item);
 
 	return 0;
 }
@@ -79,12 +79,12 @@ static int push_item(struct sp_vec *items, struct context_item *item)
  * @brief Collects the current prompt fragments, with provenance, in render order.
  *
  * @param opts  The fragments.
- * @return The items (struct context_item *): one per fragment that is not
+ * @return The items (ContextItem *): one per fragment that is not
  *         empty, the working state always; NULL with a pending error.
  * @exception ContextError when an item cannot be built.
  */
 
-struct sp_vec *turn_context_build_task_context_items(
+Vec *turn_context_build_task_context_items(
 	const struct turn_context_build_task_context_items_opts *opts)
 {
 	struct spec {
@@ -126,15 +126,15 @@ struct sp_vec *turn_context_build_task_context_items(
 		  opts->working_directory, 100, true, FRESHNESS_CURRENT,
 		  "actual workspace and sandbox paths" },
 	};
-	struct sp_vec *items = sp_vec_new();
-	struct context_item *item;
+	Vec *items = Vec::create();
+	ContextItem *item;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(specs); i++) {
 		if (sp_empty(specs[i].content))
 			continue;
 
-		item = context_item_new();
+		item = ContextItem::create();
 		item->item_id = specs[i].item_id;
 		item->layer = specs[i].layer;
 		item->source = specs[i].source;
@@ -150,7 +150,7 @@ struct sp_vec *turn_context_build_task_context_items(
 	}
 
 	if (!sp_empty(opts->task_focus)) {
-		item = context_item_new();
+		item = ContextItem::create();
 		item->item_id = "task:operator-focus";
 		item->layer = CONTEXT_LAYER_TASK_WORKING_STATE;
 		item->source = "operator_task_focus";
@@ -164,15 +164,15 @@ struct sp_vec *turn_context_build_task_context_items(
 			return NULL;
 	}
 
-	item = context_engine_working_state_context_item(opts->working_state);
+	item = ContextEngine::working_state_context_item(opts->working_state);
 
 	if (!item)
 		return NULL;
 
-	sp_vec_push(items, item);
+	items->push(item);
 
 	if (!sp_empty(opts->retrieval)) {
-		item = context_item_new();
+		item = ContextItem::create();
 		item->item_id = "retrieval:task";
 		item->layer = CONTEXT_LAYER_RETRIEVED_CONTEXT;
 		item->source = opts->retrieval_source;
@@ -228,25 +228,25 @@ int turn_context_save_learned_rule(const char *note)
  *                 header, else what follows the header, stripped.
  */
 
-void turn_context_rule_scope(const char *content, struct sp_strv **scope, char **body)
+void turn_context_rule_scope(const char *content, Strv **scope, char **body)
 {
-	struct sp_match *match = sp_re_match_p("\\A---\\s*\\n(.*?)\\n---\\s*(?:\\n|\\Z)", SP_RE_S,
+	Match *match = Re::match_p("\\A---\\s*\\n(.*?)\\n---\\s*(?:\\n|\\Z)", SP_RE_S,
 					       content);
-	struct sp_match *found;
-	struct sp_strv *values;
-	struct sp_strv *split;
+	Match *found;
+	Strv *values;
+	Strv *split;
 	char *kind, *value;
 	size_t i;
 
 	if (!match) {
-		*scope = sp_strv_of("global", NULL);
+		*scope = Strv::of("global", NULL);
 		*body = sp_strdup(sp_or(content, ""));
 
 		return;
 	}
 
-	*body = sp_strip(content + sp_match_end(match, 0));
-	found = sp_re_search_p("^scope:\\s*(.+)$", SP_RE_M, sp_match_group(match, 1));
+	*body = sp_strip(content + Match::end(match, 0));
+	found = Re::search_p("^scope:\\s*(.+)$", SP_RE_M, Match::group(match, 1));
 
 	if (!found) {
 		*scope = NULL;
@@ -254,24 +254,24 @@ void turn_context_rule_scope(const char *content, struct sp_strv **scope, char *
 		return;
 	}
 
-	sp_partition(sp_strip(sp_match_group(found, 1)), " ", &kind, &value);
-	split = sp_re_split_p("[,\\s]+", 0, sp_strip(value), 0);
-	values = sp_strv_new();
+	sp_partition(sp_strip(Match::group(found, 1)), " ", &kind, &value);
+	split = Re::split_p("[,\\s]+", 0, sp_strip(value), 0);
+	values = Strv::create();
 
 	for (i = 0; split && i < split->len; i++) {
 		if (split->items[i][0])
-			sp_strv_push(values, split->items[i]);
+			values->push(split->items[i]);
 	}
 
 	if (sp_streq(kind, "global") && !values->len) {
-		*scope = sp_strv_of("global", NULL);
+		*scope = Strv::of("global", NULL);
 
 		return;
 	}
 
 	if ((sp_streq(kind, "corpus") || sp_streq(kind, "path")) && values->len) {
-		*scope = sp_strv_of(kind, NULL);
-		sp_strv_extend(*scope, values);
+		*scope = Strv::of(kind, NULL);
+		(*scope)->extend(values);
 
 		return;
 	}
@@ -287,7 +287,7 @@ void turn_context_rule_scope(const char *content, struct sp_strv **scope, char *
  * @param roots  Receives the resolved trees the session runs in.
  */
 
-void turn_context_session_scope(struct sp_set **names, struct sp_set **roots)
+void turn_context_session_scope(Set **names, Set **roots)
 {
 	const char *project = session_workspace_project();
 	const char *tree_roots[2] = {
@@ -297,22 +297,22 @@ void turn_context_session_scope(struct sp_set **names, struct sp_set **roots)
 	sp_val *name;
 	size_t i;
 
-	*names = sp_set_new();
+	*names = Set::create();
 
 	if (!sp_empty(project))
-		sp_set_add(*names, project);
+		Set::add(*names, project);
 
 	if (!sp_empty(project) && sp_startswith(project, "workspace:"))
-		sp_set_add(*names, strchr(project, ':') + 1);
+		Set::add(*names, strchr(project, ':') + 1);
 
 	SPV_LIST_FOREACH(corpora, name)
-		sp_set_add(*names, spv_str_or(name, ""));
+		Set::add(*names, spv_str_or(name, ""));
 
-	*roots = sp_set_new();
+	*roots = Set::create();
 
 	for (i = 0; i < SP_ARRAY_LEN(tree_roots); i++) {
 		if (!sp_empty(tree_roots[i]))
-			sp_set_add(*roots, sp_path_realpath(tree_roots[i]));
+			Set::add(*roots, sp_path_realpath(tree_roots[i]));
 	}
 }
 
@@ -326,10 +326,10 @@ void turn_context_session_scope(struct sp_set **names, struct sp_set **roots)
  *         holds one of the session's trees.
  */
 
-bool turn_context_rule_applies(const struct sp_strv *scope)
+bool turn_context_rule_applies(const Strv *scope)
 {
-	struct sp_set *names, *roots;
-	struct sp_strv *members;
+	Set *names, *roots;
+	Strv *members;
 	size_t i, j;
 
 	if (!scope)
@@ -342,14 +342,14 @@ bool turn_context_rule_applies(const struct sp_strv *scope)
 
 	if (sp_streq(scope->items[0], "corpus")) {
 		for (i = 1; i < scope->len; i++) {
-			if (sp_set_has(names, scope->items[i]))
+			if (Set::has(names, scope->items[i]))
 				return true;
 		}
 
 		return false;
 	}
 
-	members = sp_set_items(roots);
+	members = Set::items(roots);
 
 	for (i = 1; i < scope->len; i++) {
 		char *base = sp_path_realpath(sp_path_expanduser(scope->items[i]));
@@ -381,8 +381,8 @@ char *turn_context_load_rules(void)
 {
 	const char *rules_dir = chat_settings_rules_dir();
 	const char *learned_file = chat_settings_learned_rules_file();
-	struct sp_strv *parts = sp_strv_new();
-	struct sp_strv *names;
+	Strv *parts = Strv::create();
+	Strv *names;
 	char *rules;
 	size_t i;
 
@@ -394,11 +394,11 @@ char *turn_context_load_rules(void)
 	if (!names)
 		return NULL;
 
-	sp_strv_sort(names);
+	names->sort();
 
 	for (i = 0; i < names->len; i++) {
 		const char *fname = names->items[i];
-		struct sp_strv *scope;
+		Strv *scope;
 		char *text, *content, *title, *ext;
 
 		if (!sp_endswith(fname, ".md"))
@@ -418,8 +418,8 @@ char *turn_context_load_rules(void)
 
 		/* The NN- ordering prefix is not part of the title the model sees. */
 
-		title = sp_re_sub_p("^\\d+-", 0, "", title, 0);
-		sp_strv_push(parts, sp_fmt("## Rule: %s\n\n%s", title, content));
+		title = Re::sub_p("^\\d+-", 0, "", title, 0);
+		parts->push(sp_fmt("## Rule: %s\n\n%s", title, content));
 	}
 
 	if (sp_fs_is_file(learned_file)) {
@@ -431,7 +431,7 @@ char *turn_context_load_rules(void)
 		learned = sp_strip(learned);
 
 		if (learned[0])
-			sp_strv_push(parts, sp_fmt("## Rule: learned\n\n%s", learned));
+			parts->push(sp_fmt("## Rule: learned\n\n%s", learned));
 	}
 
 	if (!parts->len)
@@ -519,8 +519,8 @@ char *turn_context_load_corpus_rules(void)
 	const char *project = sp_or(session_workspace_project(), "");
 	const char *corpus_root = session_workspace_corpus_root();
 	const char *roots[2] = { session_workspace_project_root(), corpus_root };
-	struct sp_set *seen = sp_set_new();
-	struct sp_strv *parts = sp_strv_new();
+	Set *seen = Set::create();
+	Strv *parts = Strv::create();
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(roots); i++) {
@@ -529,10 +529,10 @@ char *turn_context_load_corpus_rules(void)
 							 NULL));
 		char *content;
 
-		if (sp_set_has(seen, rp) || !sp_fs_is_file(rp))
+		if (Set::has(seen, rp) || !sp_fs_is_file(rp))
 			continue;
 
-		sp_set_add(seen, rp);
+		Set::add(seen, rp);
 		content = sp_fs_read_text(rp);
 
 		if (!content)
@@ -541,7 +541,7 @@ char *turn_context_load_corpus_rules(void)
 		content = sp_strip(content);
 
 		if (content[0])
-			sp_strv_push(parts, sp_fmt("## Rule: corpus (%s)\n\n%s",
+			parts->push(sp_fmt("## Rule: corpus (%s)\n\n%s",
 						   sp_path_basename(root),
 						   to_sandbox_paths(content, root)));
 	}
@@ -553,11 +553,11 @@ char *turn_context_load_corpus_rules(void)
 		 * "workspace:<dir>", also tries the map named after its tree.
 		 */
 
-		struct sp_strv *candidates = sp_strv_of(project, NULL);
+		Strv *candidates = Strv::of(project, NULL);
 		const char *shipped = NULL;
 
 		if (sp_startswith(project, "workspace:"))
-			sp_strv_push(candidates, strchr(project, ':') + 1);
+			candidates->push(strchr(project, ':') + 1);
 
 		for (i = 0; i < candidates->len && !shipped; i++) {
 			char *path = sp_path_join(turn_context_shipped_corpus_rules(),
@@ -580,7 +580,7 @@ char *turn_context_load_corpus_rules(void)
 			content = sp_strip(content);
 
 			if (content[0])
-				sp_strv_push(parts,
+				parts->push(
 					     sp_fmt("## Rule: corpus (%s, shipped)\n\n%s", project,
 						    to_sandbox_paths(content, corpus_root)));
 		}
@@ -598,12 +598,12 @@ char *turn_context_load_corpus_rules(void)
  * @return The session's selector, shared.
  */
 
-struct deterministic_context_selector *turn_context_context_selector(void)
+DeterministicContextSelector *turn_context_context_selector(void)
 {
-	static struct deterministic_context_selector *selector;
+	static DeterministicContextSelector *selector;
 
 	if (!selector)
-		selector = deterministic_context_selector_new();
+		selector = DeterministicContextSelector::create();
 
 	return selector;
 }
@@ -618,7 +618,7 @@ struct deterministic_context_selector *turn_context_context_selector(void)
  */
 
 static struct context_sources_corpus_part *corpus_part(const char *label, const char *text,
-						       struct sp_strv *scope)
+						       Strv *scope)
 {
 	struct context_sources_corpus_part *part = SP_NEW(struct context_sources_corpus_part);
 
@@ -641,28 +641,28 @@ static struct context_sources_corpus_part *corpus_part(const char *label, const 
  * @exception OSError when a map cannot be read.
  */
 
-static struct sp_vec *corpus_rule_parts(const struct workspace_context *workspace)
+static Vec *corpus_rule_parts(const WorkspaceContext *workspace)
 {
 	const char *project = sp_or(session_workspace_project(), "");
 	const char *corpus_root = session_workspace_corpus_root();
 	const char *roots[2] = { session_workspace_project_root(), corpus_root };
-	struct sp_set *seen = sp_set_new();
-	struct sp_vec *parts = sp_vec_new();
-	struct sp_strv *names;
+	Set *seen = Set::create();
+	Vec *parts = Vec::create();
+	Strv *names;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(roots); i++) {
 		const char *root = sp_or(roots[i], "");
 		char *path = sp_path_realpath(sp_path_join(root, TURN_CONTEXT_CORPUS_RULES_FILE,
 							   NULL));
-		struct sp_strv *scope;
+		Strv *scope;
 		char *content;
 		bool own;
 
-		if (sp_set_has(seen, path) || !sp_fs_is_file(path))
+		if (Set::has(seen, path) || !sp_fs_is_file(path))
 			continue;
 
-		sp_set_add(seen, path);
+		Set::add(seen, path);
 		content = sp_fs_read_text(path);
 
 		if (!content)
@@ -674,19 +674,19 @@ static struct sp_vec *corpus_rule_parts(const struct workspace_context *workspac
 			continue;
 
 		own = sp_streq(sp_path_realpath(root), workspace->root) || !workspace->registered;
-		scope = own ? sp_strv_of(CONTEXT_SELECTION_WORKSPACE, NULL) :
-			      sp_strv_of(CONTEXT_SELECTION_PROJECTS, workspace->workspace_id, NULL);
-		sp_vec_push(parts, corpus_part(sp_path_basename(root),
+		scope = own ? Strv::of(CONTEXT_SELECTION_WORKSPACE, NULL) :
+			      Strv::of(CONTEXT_SELECTION_PROJECTS, workspace->workspace_id, NULL);
+		parts->push(corpus_part(sp_path_basename(root),
 					       to_sandbox_paths(content, root), scope));
 	}
 
 	if (parts->len)
 		return parts;
 
-	names = sp_strv_of(project, NULL);
+	names = Strv::of(project, NULL);
 
 	if (sp_startswith(project, "workspace:"))
-		sp_strv_push(names, strchr(project, ':') + 1);
+		names->push(strchr(project, ':') + 1);
 
 	for (i = 0; i < names->len; i++) {
 		char *path = sp_path_join(turn_context_shipped_corpus_rules(),
@@ -704,9 +704,9 @@ static struct sp_vec *corpus_rule_parts(const struct workspace_context *workspac
 		content = sp_strip(content);
 
 		if (content[0]) {
-			sp_vec_push(parts, corpus_part(sp_fmt("%s, shipped", project),
+			parts->push(corpus_part(sp_fmt("%s, shipped", project),
 						       to_sandbox_paths(content, corpus_root),
-						       sp_strv_of(CONTEXT_SELECTION_PROJECTS,
+						       Strv::of(CONTEXT_SELECTION_PROJECTS,
 								  names->items[i], NULL)));
 
 			return parts;
@@ -719,11 +719,11 @@ static struct sp_vec *corpus_rule_parts(const struct workspace_context *workspac
 /* Read once: the registry, or NULL when the deployment registers no provider. */
 
 static bool registry_loaded;
-static struct registry *capability_registry_instance;
+static Registry *capability_registry_instance;
 
 /* Providers whose failure the operator has been told about this session. */
 
-static struct sp_set *providers_reported;
+static Set *providers_reported;
 
 /**
  * @brief Starts a capability provider from its registration.
@@ -734,10 +734,10 @@ static struct sp_set *providers_reported;
  * @return The provider.
  */
 
-static struct capability_provider *provider_for(void *ctx, const struct provider_config *config,
+static struct capability_provider *provider_for(void *ctx, const ProviderConfig *config,
 						const char *cwd)
 {
-	return mcp_provider_provider_for(config, cwd);
+	return McpProvider::provider_for(config, cwd);
 }
 
 /**
@@ -747,7 +747,7 @@ static struct capability_provider *provider_for(void *ctx, const struct provider
 static void close_registry(void)
 {
 	if (capability_registry_instance)
-		registry_close(capability_registry_instance);
+		capability_registry_instance->close();
 }
 
 /**
@@ -760,7 +760,7 @@ static void close_registry(void)
  * @param metadata    Its metadata, a dict.
  */
 
-static void emit(struct trace_emitter *trace, enum event_type type, const char *task_id,
+static void emit(TraceEmitter *trace, enum event_type type, const char *task_id,
 		 const char *session_id, sp_val *metadata)
 {
 	struct trace_fields fields = {
@@ -769,7 +769,7 @@ static void emit(struct trace_emitter *trace, enum event_type type, const char *
 		.metadata = metadata,
 	};
 
-	trace_emitter_emit(trace, type, sp_or(task_id, ""), &fields);
+	trace->emit(type, sp_or(task_id, ""), &fields);
 }
 
 /**
@@ -786,11 +786,11 @@ static void emit(struct trace_emitter *trace, enum event_type type, const char *
  *         NULL return is an error only when sp_err() says so.
  */
 
-struct registry *turn_context_capability_registry(struct trace_emitter *trace,
+Registry *turn_context_capability_registry(TraceEmitter *trace,
 						   const char *task_id, const char *session_id)
 {
-	struct sp_strv *problems = NULL;
-	struct sp_vec *configs;
+	Strv *problems = NULL;
+	Vec *configs;
 	size_t i;
 
 	if (registry_loaded)
@@ -802,7 +802,7 @@ struct registry *turn_context_capability_registry(struct trace_emitter *trace,
 		return NULL;
 
 	capability_registry_instance = configs->len ?
-		registry_new(configs, provider_for, NULL, session_workspace_project_root()) : NULL;
+		Registry::create(configs, provider_for, NULL, session_workspace_project_root()) : NULL;
 	registry_loaded = true;
 
 	if (capability_registry_instance)
@@ -810,9 +810,9 @@ struct registry *turn_context_capability_registry(struct trace_emitter *trace,
 
 	if (trace) {
 		for (i = 0; i < configs->len; i++) {
-			struct provider_config *config = static_cast<struct provider_config*>(configs->items[i]);
-			struct sp_strv *tasks = config->tasks ? sp_set_sorted(config->tasks) :
-								sp_strv_new();
+			ProviderConfig *config = static_cast<ProviderConfig*>(configs->items[i]);
+			Strv *tasks = config->tasks ? config->tasks->sorted() :
+								Strv::create();
 
 			emit(trace, EVENT_TYPE_CAPABILITY_PROVIDER_REGISTERED, task_id, session_id,
 			     spv_dict_of("provider", spv_str(config->id),
@@ -821,7 +821,7 @@ struct registry *turn_context_capability_registry(struct trace_emitter *trace,
 					 "scope", spv_from_strv(config->scope),
 					 "tasks", spv_from_strv(tasks),
 					 "write", spv_str(config->write),
-					 "read", spv_from_strv(sp_set_sorted(config->read)), NULL));
+					 "read", spv_from_strv(config->read->sorted()), NULL));
 		}
 
 		for (i = 0; problems && i < problems->len; i++)
@@ -906,12 +906,12 @@ static struct context_sources_runtime_item *runtime_item(const char *item_id,
  * @return 0, or -1 when the source failed with a pending error.
  */
 
-static int extend(struct sp_vec *shared, struct sp_vec *found)
+static int extend(Vec *shared, Vec *found)
 {
 	if (!found)
 		return sp_err() ? -1 : 0;
 
-	sp_vec_extend(shared, found);
+	shared->extend(found);
 
 	return 0;
 }
@@ -931,17 +931,17 @@ static double round3(double value)
 /**
  * @brief Lists the ids of a list of knowledge records.
  *
- * @param records  struct record *.
+ * @param records  Record *.
  * @return A list value of their ids.
  */
 
-static sp_val *record_ids(const struct sp_vec *records)
+static sp_val *record_ids(const Vec *records)
 {
 	sp_val *ids = spv_list();
 	size_t i;
 
 	for (i = 0; records && i < records->len; i++)
-		spv_append(ids, spv_str(((struct record *)records->items[i])->record_id));
+		spv_append(ids, spv_str(((Record *)records->items[i])->record_id));
 
 	return ids;
 }
@@ -958,16 +958,16 @@ static sp_val *record_ids(const struct sp_vec *records)
  * @return The shared candidates (struct candidate *); NULL with a pending error.
  */
 
-static struct sp_vec *
+static Vec *
 shared_candidates(const struct turn_context_select_turn_context_opts *opts,
-		  struct workspace_context *workspace, bool bound, struct knowledge_store **store,
-		  struct selection **known, struct registry **registry)
+		  WorkspaceContext *workspace, bool bound, KnowledgeStore **store,
+		  Selection **known, Registry **registry)
 {
 	static const enum lifecycle active[] = { LIFECYCLE_ACTIVE };
-	struct sp_vec *shared = sp_vec_new();
-	struct sp_vec *runtime = sp_vec_new();
-	struct sp_vec *skills = sp_vec_new();
-	struct sp_vec *parts, *records;
+	Vec *shared = Vec::create();
+	Vec *runtime = Vec::create();
+	Vec *skills = Vec::create();
+	Vec *parts, *records;
 	struct candidate *item;
 	size_t i;
 
@@ -979,7 +979,7 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 		entry->name = skill->name;
 		entry->text = skill->document;
 		entry->names = skill->scope;
-		sp_vec_push(skills, entry);
+		skills->push(entry);
 	}
 
 	if (extend(shared, context_sources_rule_candidates(chat_settings_rules_dir())) < 0)
@@ -1003,10 +1003,10 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 	if (extend(shared, context_sources_skill_candidates(skills)) < 0)
 		return NULL;
 
-	sp_vec_push(runtime, runtime_item("memory:project", SOURCE_TYPE_PROJECT_MEMORY,
+	runtime->push(runtime_item("memory:project", SOURCE_TYPE_PROJECT_MEMORY,
 					  session_workspace_memories_file(), opts->memories, false,
 					  "memories"));
-	sp_vec_push(runtime, runtime_item("retrieval:corpus", SOURCE_TYPE_RETRIEVED_CORPUS,
+	runtime->push(runtime_item("retrieval:corpus", SOURCE_TYPE_RETRIEVED_CORPUS,
 					  "project_corpus", opts->retrieval, false, "retrieval"));
 
 	if (extend(shared, context_sources_runtime_candidates(runtime)) < 0)
@@ -1015,7 +1015,7 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 	item = candidate("request", SOURCE_TYPE_USER_REQUEST, "user", opts->user_input);
 	item->mandatory = true;
 	item->rendered_by_runtime = true;
-	sp_vec_push(shared, item);
+	shared->push(item);
 
 	/*
 	 * The workspace's own knowledge, checked against its sources first: one
@@ -1028,11 +1028,11 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 	if (!*store)
 		return NULL;
 
-	if (!knowledge_store_validate(*store, workspace->workspace_id, workspace->root) &&
+	if (!(*store)->validate(workspace->workspace_id, workspace->root) &&
 	    sp_err())
 		return NULL;
 
-	records = knowledge_store_list(*store, workspace->workspace_id, active, 1);
+	records = (*store)->list(workspace->workspace_id, active, 1);
 
 	if (!records && sp_err())
 		return NULL;
@@ -1047,20 +1047,20 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 		item = candidate("knowledge:workspace", SOURCE_TYPE_WORKSPACE_KNOWLEDGE,
 				 "workspace knowledge", (*known)->text);
 		item->bucket = "knowledge";
-		sp_vec_push(shared, item);
+		shared->push(item);
 
 		for (i = 0; (*known)->conflicts && i < (*known)->conflicts->len; i++) {
-			struct sp_vec *group = static_cast<struct sp_vec*>((*known)->conflicts->items[i]);
+			Vec *group = static_cast<Vec*>((*known)->conflicts->items[i]);
 			sp_val *provenance = spv_list();
 			size_t j;
 
 			for (j = 0; j < group->len; j++)
 				spv_append(provenance, spv_str(provenance_str(
-					((struct record *)group->items[j])->provenance)));
+					((Record *)group->items[j])->provenance)));
 
 			(*store)->audit((*store)->audit_ctx, "knowledge_conflict",
 					spv_dict_of("workspace", spv_str(workspace->workspace_id),
-						    "subject", spv_str(((struct record *)
+						    "subject", spv_str(((Record *)
 								group->items[0])->subject),
 						    "records", record_ids(group),
 						    "provenance", provenance,
@@ -1080,7 +1080,7 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 
 	if (*registry) {
 		const char *id;
-		struct provider_config *config;
+		ProviderConfig *config;
 
 		SP_MAP_FOREACH((*registry)->configs, id, config) {
 			(void)id;
@@ -1090,7 +1090,7 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 			item->scope = config->scope;
 			item->tasks = config->tasks;
 			item->bucket = "capabilities";
-			sp_vec_push(shared, item);
+			shared->push(item);
 		}
 	}
 
@@ -1099,15 +1099,15 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 				 opts->history_text);
 		item->mandatory = true;
 		item->rendered_by_runtime = true;
-		sp_vec_push(shared, item);
+		shared->push(item);
 	}
 
 	if (bound) {
 		char *identity = sp_fmt("%s %s", spv_to_str(spv_get(opts->binding, "standard_id")),
 					spv_to_str(spv_get(opts->binding, "revision")));
-		struct standard_choice *choice = context_selection_select_standard(
+		StandardChoice *choice = ContextSelection::select_standard(
 			workspace, opts->user_input,
-			context_selection_primary_phase(opts->turn_scope, true));
+			ContextSelection::primary_phase(opts->turn_scope, true));
 		sp_val *standard_id = spv_get(opts->binding, "standard_id");
 
 		if (!choice)
@@ -1117,19 +1117,19 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 
 		if (choice->standard && spv_is_str(standard_id) &&
 		    sp_streq(choice->standard->id, spv_as_str(standard_id)))
-			item->scope = sp_strv_of(CONTEXT_SELECTION_WORKSPACE, NULL);
+			item->scope = Strv::of(CONTEXT_SELECTION_WORKSPACE, NULL);
 		else
-			item->scope = sp_strv_of(CONTEXT_SELECTION_NOWHERE,
+			item->scope = Strv::of(CONTEXT_SELECTION_NOWHERE,
 						 sp_fmt("wrong standard: %s; the binding stays "
 							"the operator's", choice->reason),
 						 NULL);
 
 		item->mandatory = true;
 		item->rendered_by_runtime = true;
-		sp_vec_push(shared, item);
+		shared->push(item);
 		item = candidate("standard:retrieval", SOURCE_TYPE_RETRIEVED_STANDARD, identity, "");
 		item->rendered_by_runtime = true;
-		sp_vec_push(shared, item);
+		shared->push(item);
 	}
 
 	return shared;
@@ -1142,12 +1142,12 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
  * @param item  The item to remove.
  */
 
-static void vec_remove(struct sp_vec *v, const void *item)
+static void vec_remove(Vec *v, const void *item)
 {
-	ssize_t index = sp_vec_index(v, item);
+	ssize_t index = Vec::index(v, item);
 
 	if (index >= 0)
-		sp_vec_pop(v, index);
+		v->pop(index);
 }
 
 /**
@@ -1165,14 +1165,14 @@ static void vec_remove(struct sp_vec *v, const void *item)
  */
 
 static sp_val *render_phase(const struct turn_context_select_turn_context_opts *opts,
-			    const struct workspace_context *workspace, const char *phase,
-			    bool on_core, struct context_selection *selection,
-			    struct knowledge_store *store, const struct selection *known,
-			    struct registry *registry)
+			    const WorkspaceContext *workspace, const char *phase,
+			    bool on_core, ContextSelection *selection,
+			    KnowledgeStore *store, const Selection *known,
+			    Registry *registry)
 {
-	struct sp_strv *texts = sp_strv_new();
-	struct sp_strv *admitted = sp_strv_new();
-	struct sp_buf *coding = sp_buf_new();
+	Strv *texts = Strv::create();
+	Strv *admitted = Strv::create();
+	Buf *coding = Buf::create();
 	const char *skills_text = "";
 	const char *knowledge;
 	sp_val *out;
@@ -1182,7 +1182,7 @@ static sp_val *render_phase(const struct turn_context_select_turn_context_opts *
 		struct candidate *item = static_cast<struct candidate*>(selection->selected->items[i]);
 
 		if (sp_streq(item->bucket, "skills"))
-			sp_strv_push(texts, item->text);
+			texts->push(item->text);
 	}
 
 	if (texts->len)
@@ -1191,27 +1191,27 @@ static sp_val *render_phase(const struct turn_context_select_turn_context_opts *
 				     "task at hand.\n\n",
 				     sp_join("\n\n---\n\n", texts), NULL);
 
-	knowledge = context_selection_text(selection, "knowledge");
+	knowledge = selection->text("knowledge");
 	out = spv_dict_of(
-		"global_rules", spv_str(context_selection_text(selection, "global_rules")),
-		"project_rules", spv_str(sp_cat(context_selection_text(selection, "project_rules"),
-						context_selection_text(selection, "metadata"), NULL)),
-		"memories", spv_str(context_selection_text(selection, "memories")),
+		"global_rules", spv_str(selection->text("global_rules")),
+		"project_rules", spv_str(sp_cat(selection->text("project_rules"),
+						selection->text("metadata"), NULL)),
+		"memories", spv_str(selection->text("memories")),
 		"skills", spv_str(skills_text),
-		"retrieval", spv_str(context_selection_text(selection, "retrieval")),
+		"retrieval", spv_str(selection->text("retrieval")),
 		"knowledge", spv_str(knowledge),
 		"knowledge_door", NULL,
 		"coding_context", spv_str(""),
 		NULL);
 
-	sp_buf_add(coding, spv_get_str(out, "global_rules"));
-	sp_buf_add(coding, spv_get_str(out, "project_rules"));
-	sp_buf_add(coding, spv_get_str(out, "memories"));
-	sp_buf_add(coding, spv_get_str(out, "skills"));
-	sp_buf_add(coding, knowledge);
+	coding->add(spv_get_str(out, "global_rules"));
+	coding->add(spv_get_str(out, "project_rules"));
+	coding->add(spv_get_str(out, "memories"));
+	coding->add(spv_get_str(out, "skills"));
+	coding->add(knowledge);
 
 	if (on_core)
-		sp_buf_add(coding, RUNTIME_STATUS_HINT);
+		coding->add(RUNTIME_STATUS_HINT);
 
 	/*
 	 * A new workspace must be able to learn its first fact; proposals stay
@@ -1220,11 +1220,11 @@ static sp_val *render_phase(const struct turn_context_select_turn_context_opts *
 
 	if (on_core && (!sp_empty(knowledge) || opts->write))
 		spv_set(out, "knowledge_door",
-			spv_ptr(workspace_knowledge_door_new(store, workspace->workspace_id),
+			spv_ptr(WorkspaceKnowledgeDoor::create(store, workspace->workspace_id),
 				"workspace_knowledge_door"));
 
 	if (on_core && opts->write)
-		sp_buf_add(coding,
+		coding->add(
 			   "\n\n## Learning from this task\n"
 			   "When a durable project fact or reusable build procedure is established "
 			   "by concrete evidence, consider proposing it via "
@@ -1242,7 +1242,7 @@ static sp_val *render_phase(const struct turn_context_select_turn_context_opts *
 					 "shown", record_ids(known->shown),
 					 "indexed", spv_int(known->indexed ?
 							    (int64_t)known->indexed->len : 0),
-					 "tokens", spv_int(context_selection_estimate_tokens(
+					 "tokens", spv_int(ContextSelection::estimate_tokens(
 						 knowledge)),
 					 "reason", spv_str("the workspace's active knowledge"),
 					 NULL));
@@ -1255,14 +1255,14 @@ static sp_val *render_phase(const struct turn_context_select_turn_context_opts *
 			continue;
 
 		colon = strchr(item->item_id, ':');
-		sp_strv_push(admitted, colon ? colon + 1 : item->item_id);
+		admitted->push(colon ? colon + 1 : item->item_id);
 	}
 
 	spv_set(out, "gateway", NULL);
 	spv_set(out, "capabilities", spv_str(""));
 
 	if (admitted->len && on_core) {
-		struct gateway *gateway = gateway_new(registry, admitted);
+		Gateway *gateway = Gateway::create(registry, admitted);
 		const char *provider_id;
 		const char *reason;
 		char *capabilities;
@@ -1276,22 +1276,22 @@ static sp_val *render_phase(const struct turn_context_select_turn_context_opts *
 		gateway->confirm_ctx = NULL;
 		gateway->read_only = sp_streq(phase, CONTEXT_SELECTION_GENERAL);
 		spv_set(out, "gateway", spv_ptr(gateway, "gateway"));
-		capabilities = gateway_prepare(gateway);
+		capabilities = gateway->prepare();
 
 		if (!capabilities)
 			return NULL;
 
 		spv_set(out, "capabilities", spv_str(capabilities));
-		sp_buf_add(coding, capabilities);
+		coding->add(capabilities);
 
 		if (!providers_reported)
-			providers_reported = sp_set_new();
+			providers_reported = Set::create();
 
 		SP_MAP_FOREACH(gateway->failed, provider_id, reason) {
-			if (sp_set_has(providers_reported, provider_id))
+			if (Set::has(providers_reported, provider_id))
 				continue;
 
-			sp_set_add(providers_reported, provider_id);
+			Set::add(providers_reported, provider_id);
 			sp_print("%s  ⎿  capability provider unavailable — %s; "
 				 "continuing without it%s",
 				 C_DIM, reason, C_RST);
@@ -1318,7 +1318,7 @@ static sp_val *render_phase(const struct turn_context_select_turn_context_opts *
 					 NULL));
 	}
 
-	spv_set(out, "coding_context", spv_str(sp_buf_str(coding)));
+	spv_set(out, "coding_context", spv_str(coding->str()));
 
 	return out;
 }
@@ -1371,14 +1371,14 @@ turn_context_select_turn_context(const struct turn_context_select_turn_context_o
 	struct prompt_build_opts prompt_opts = { .project_rules = "" };
 	struct workspace_context_binding binding_ns;
 	const char *project = session_workspace_project();
-	struct workspace_context *workspace;
-	struct knowledge_store *store = NULL;
-	struct selection *known = NULL;
-	struct registry *registry = NULL;
-	struct sp_vec *shared, *legacy, *coding, *runtime;
-	struct sp_map *selections = sp_map_new();
+	WorkspaceContext *workspace;
+	KnowledgeStore *store = NULL;
+	Selection *known = NULL;
+	Registry *registry = NULL;
+	Vec *shared, *legacy, *coding, *runtime;
+	Map *selections = Map::create();
 	sp_val *rendered = spv_dict();
-	struct sp_strv *phases;
+	Strv *phases;
 	struct candidate *item;
 	double started = sp_time_perf_counter();
 	bool bound = spv_truthy(opts->binding);
@@ -1393,7 +1393,7 @@ turn_context_select_turn_context(const struct turn_context_select_turn_context_o
 
 	binding_ns.standard_id = spv_get(opts->binding, "standard_id");
 	binding_ns.revision = spv_get(opts->binding, "revision");
-	workspace = workspace_context_from_session(project, opts->project_spec,
+	workspace = WorkspaceContext::from_session(project, opts->project_spec,
 						   spv_has(projects, sp_or(project, "")),
 						   session_workspace_project_root(),
 						   session_workspace_corpus_root(),
@@ -1408,60 +1408,60 @@ turn_context_select_turn_context(const struct turn_context_select_turn_context_o
 	if (!shared)
 		return NULL;
 
-	core_base = prompt_build(session_workspace_project_root(), sp_strv_new(), "",
+	core_base = prompt_build(session_workspace_project_root(), Strv::create(), "",
 				 &prompt_opts);
 
 	if (!core_base)
 		return NULL;
 
-	runtime = sp_vec_new();
-	sp_vec_push(runtime, runtime_item("system:instructions", SOURCE_TYPE_SYSTEM_RUNTIME,
+	runtime = Vec::create();
+	runtime->push(runtime_item("system:instructions", SOURCE_TYPE_SYSTEM_RUNTIME,
 					  opts->system_source, opts->system_instructions, true,
 					  "system"));
-	sp_vec_push(runtime, runtime_item("system:tool-guide", SOURCE_TYPE_SYSTEM_RUNTIME,
+	runtime->push(runtime_item("system:tool-guide", SOURCE_TYPE_SYSTEM_RUNTIME,
 					  "tool_guide", opts->tool_guide, true, "system"));
-	sp_vec_push(runtime, runtime_item("project:working-directory", SOURCE_TYPE_SYSTEM_RUNTIME,
+	runtime->push(runtime_item("project:working-directory", SOURCE_TYPE_SYSTEM_RUNTIME,
 					  "workspace_runtime", opts->working_directory, true,
 					  "system"));
 	legacy = context_sources_runtime_candidates(runtime);
 
 	if (!legacy) {
 		SP_PROPAGATE(NULL);
-		legacy = sp_vec_new();
+		legacy = Vec::create();
 	}
 
 	item = candidate("system:coding-core", SOURCE_TYPE_SYSTEM_RUNTIME, "agent/prompt.c",
 			 core_base);
 	item->mandatory = true;
 	item->rendered_by_runtime = true;
-	coding = sp_vec_new();
-	sp_vec_push(coding, item);
+	coding = Vec::create();
+	coding->push(item);
 
-	phases = context_selection_phases(opts->turn_scope, bound, opts->write);
+	phases = ContextSelection::phases(opts->turn_scope, bound, opts->write);
 
 	if (!phases)
 		return NULL;
 
 	for (p = 0; p < phases->len; p++) {
 		const char *phase = phases->items[p];
-		bool on_core = context_selection_runs_on_coding_core(phase, bound);
-		struct sp_vec *candidates = sp_vec_copy(shared);
-		struct sp_vec *procedures = sp_vec_new();
-		struct context_selection *selection;
-		struct budget *budget = budget_new();
+		bool on_core = ContextSelection::runs_on_coding_core(phase, bound);
+		Vec *candidates = shared->copy();
+		Vec *procedures = Vec::create();
+		ContextSelection *selection;
+		Budget *budget = Budget::create();
 		int64_t mandatory = 0, reserve, selected_tokens = 0;
 		int64_t ctx_limit = model_io_ctx_limit();
 		sp_val *dropped;
 		double clock;
 		sp_val *out;
 
-		sp_vec_extend(candidates, on_core ? coding : legacy);
+		candidates->extend(on_core ? coding : legacy);
 
 		for (i = 0; i < candidates->len; i++) {
 			struct candidate *candidate_item = static_cast<struct candidate*>(candidates->items[i]);
 
 			if (candidate_item->mandatory)
-				mandatory += context_selection_estimate_tokens(candidate_item->text);
+				mandatory += ContextSelection::estimate_tokens(candidate_item->text);
 		}
 
 		if (output_reserve(on_core, &reserve) < 0)
@@ -1475,7 +1475,7 @@ turn_context_select_turn_context(const struct turn_context_select_turn_context_o
 			emit(opts->trace, EVENT_TYPE_CONTEXT_SELECTION_STARTED, opts->task_id,
 			     opts->session_id,
 			     spv_dict_of("phase", spv_str(phase),
-					 "workspace", workspace_context_to_dict(workspace),
+					 "workspace", workspace->to_dict(),
 					 "candidates", spv_int((int64_t)candidates->len), NULL));
 
 		clock = sp_time_perf_counter();
@@ -1492,13 +1492,13 @@ turn_context_select_turn_context(const struct turn_context_select_turn_context_o
 			struct candidate *selected = static_cast<struct candidate*>(selection->selected->items[i]);
 
 			if (sp_streq(selected->bucket, "skills"))
-				sp_vec_push(procedures, selected);
+				procedures->push(selected);
 		}
 
 		for (i = TURN_CONTEXT_MAX_SKILLS; i < procedures->len; i++) {
 			struct candidate *extra = static_cast<struct candidate*>(procedures->items[i]);
-			struct context_selection_decision *decision =
-				context_selection_decision_new();
+			ContextSelectionDecision *decision =
+				ContextSelectionDecision::create();
 
 			vec_remove(selection->selected, extra);
 			decision->item_id = extra->item_id;
@@ -1509,9 +1509,9 @@ turn_context_select_turn_context(const struct turn_context_select_turn_context_o
 						  TURN_CONTEXT_MAX_SKILLS);
 			decision->priority = candidate_rank(extra);
 			decision->chars = (int64_t)sp_cplen(extra->text);
-			decision->tokens = context_selection_estimate_tokens(extra->text);
+			decision->tokens = ContextSelection::estimate_tokens(extra->text);
 			decision->selected = false;
-			sp_vec_push(selection->decisions, decision);
+			selection->decisions->push(decision);
 		}
 
 		out = render_phase(opts, workspace, phase, on_core, selection, store, known,
@@ -1520,18 +1520,18 @@ turn_context_select_turn_context(const struct turn_context_select_turn_context_o
 		if (!out)
 			return NULL;
 
-		sp_map_set(selections, phase, selection);
+		selections->set(phase, selection);
 		spv_set(rendered, phase, out);
 
 		if (!opts->trace)
 			continue;
 
 		for (i = 0; i < selection->decisions->len; i++) {
-			struct context_selection_decision *decision =
-				static_cast<struct context_selection_decision*>(selection->decisions->items[i]);
+			ContextSelectionDecision *decision =
+				static_cast<ContextSelectionDecision*>(selection->decisions->items[i]);
 			sp_val *metadata = spv_dict_of("phase", spv_str(phase), NULL);
 
-			spv_update(metadata, context_selection_decision_to_dict(decision));
+			spv_update(metadata, decision->to_dict());
 			emit(opts->trace, decision->selected ? EVENT_TYPE_CONTEXT_SELECTED :
 							       EVENT_TYPE_CONTEXT_REJECTED,
 			     opts->task_id, opts->session_id, metadata);
@@ -1548,7 +1548,7 @@ turn_context_select_turn_context(const struct turn_context_select_turn_context_o
 				 "window", spv_int(budget->window),
 				 "output_reservation", spv_int(budget->output_reservation),
 				 "mandatory_tokens", spv_int(budget->mandatory_tokens),
-				 "available", spv_int(budget_available(budget)),
+				 "available", spv_int(budget->available()),
 				 "dropped", dropped,
 				 "selector_ms", spv_float(round3(selection->elapsed_ms)),
 				 "selected_tokens", spv_int(selected_tokens), NULL));
@@ -1558,7 +1558,7 @@ turn_context_select_turn_context(const struct turn_context_select_turn_context_o
 		emit(opts->trace, EVENT_TYPE_CONTEXT_BUDGET_APPLIED, opts->task_id,
 		     opts->session_id,
 		     spv_dict_of("phase", spv_str("all"),
-				 "phases", spv_from_strv(sp_map_keys(selections)),
+				 "phases", spv_from_strv(Map::keys(selections)),
 				 "total_ms", spv_float(round3((sp_time_perf_counter() - started) *
 							      1000)),
 				 NULL));

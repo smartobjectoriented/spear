@@ -71,15 +71,15 @@ static char *js(const sp_val *v)
 static void test_table(void)
 {
 	sp_val *table = sp_json_loads(TABLE_JSON), *bitfield = sp_json_loads(BITFIELD_JSON);
-	struct sp_map *associations = standard_word_association_associate_words(table);
-	struct sp_vec *candidates;
+	Map *associations = StandardWordAssociation::associate_words(table);
+	Vec *candidates;
 	sp_val *assoc = spv_dict(), *fc = spv_list(), *unpos = spv_list(), *cells;
 	const char *key;
-	struct standard_word_association *value;
+	StandardWordAssociation *value;
 	size_t i;
 
 	SP_MAP_FOREACH(associations, key, value)
-		spv_set(assoc, key, standard_word_association_to_val(value));
+		spv_set(assoc, key, value->to_val());
 
 	SP_EXPECT_STR(js(assoc),
 		"{\"a\": {\"association_source\": \"EXPLICIT_WORD_INDEX\", \"source_cell_ids\":"
@@ -96,10 +96,10 @@ static void test_table(void)
 		"e_ids\": [\"s-w2\"], \"warnings\": [], \"word_index\": 2, \"word_label\": null"
 		"}}");
 
-	candidates = standard_word_association_field_candidates(bitfield, table, NULL, NULL, NULL);
+	candidates = StandardWordAssociation::field_candidates(bitfield, table, NULL, NULL, NULL);
 
 	for (i = 0; i < candidates->len; i++) {
-		struct field_candidate *c = static_cast<struct field_candidate*>(candidates->items[i]);
+		FieldCandidate *c = static_cast<FieldCandidate*>(candidates->items[i]);
 
 		spv_append(fc, spv_list_of(9, spv_str(c->cell_id), spv_str(c->text),
 			spv_int(c->row_index), spv_int(c->column_index), c->covered_labels,
@@ -113,7 +113,7 @@ static void test_table(void)
 		"lse, []], [\"lo\", \"Time (31..0)\", 2, 2, [], [\"s-lo\"], \"DIRECT_TEXT_MATCH"
 		"\", false, []]]");
 
-	cells = standard_word_association_unpositioned_labels(bitfield, table, NULL);
+	cells = StandardWordAssociation::unpositioned_labels(bitfield, table, NULL);
 
 	for (i = 0; i < spv_len(cells); i++)
 		spv_append(unpos, spv_get(spv_at(cells, (int64_t)i), "cell_id"));
@@ -133,14 +133,14 @@ static void test_ruler(void)
 		"{\"bbox\": [22, 12, 40, 20], \"text\": \"Sel\"}]");
 	sp_val *box = sp_json_loads("[0, 0, 100, 30]");
 
-	SP_EXPECT(standard_word_association_is_pure_numeric_ruler_cell("Word 3 2 1",
+	SP_EXPECT(StandardWordAssociation::is_pure_numeric_ruler_cell("Word 3 2 1",
 			sp_json_loads("[0, 0, 1, 5]"), &band));
-	SP_EXPECT(!standard_word_association_is_pure_numeric_ruler_cell("3 1",
+	SP_EXPECT(!StandardWordAssociation::is_pure_numeric_ruler_cell("3 1",
 			sp_json_loads("[0, 0, 1, 5]"), &band));
-	SP_EXPECT_STR(standard_word_association_isolate_from_ruler_line("x", box, words, &band),
+	SP_EXPECT_STR(StandardWordAssociation::isolate_from_ruler_line("x", box, words, &band),
 		      "Mode Sel");
-	SP_EXPECT(standard_word_association_is_word_count("2 Words"));
-	SP_EXPECT(standard_word_association_word_heading(sp_json_loads("{}")) == NULL);
+	SP_EXPECT(StandardWordAssociation::is_word_count("2 Words"));
+	SP_EXPECT(StandardWordAssociation::word_heading(sp_json_loads("{}")) == NULL);
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();
 }

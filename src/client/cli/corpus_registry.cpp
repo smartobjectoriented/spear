@@ -25,7 +25,7 @@
 
 static const char *projects_file;
 static const char *corpora_root;
-static struct sp_set *warned;
+static Set *warned;
 
 /*
  * Snapshot trees a build system leaves beside the live ones. Registered,
@@ -266,9 +266,9 @@ static sp_val *unique_items(const sp_val *list)
 static void warn_once(const char *message)
 {
 	if (!warned)
-		warned = sp_set_new();
+		warned = Set::create();
 
-	if (sp_set_add(warned, message))
+	if (Set::add(warned, message))
 		sp_eprint("%s", message);
 }
 
@@ -441,7 +441,7 @@ sp_val *corpus_registry_load_projects(void)
 		 * silently matching every rule written for that family.
 		 */
 
-		if (workspace_context_reserved_project_id(name)) {
+		if (WorkspaceContext::reserved_project_id(name)) {
 			warn_once(sp_fmt("projects.json: '%s' is not a usable project name "
 					 "(names starting with '%s' are reserved for "
 					 "project families); the entry is ignored",
@@ -459,9 +459,9 @@ sp_val *corpus_registry_load_projects(void)
 					"object", name));
 
 		{
-			struct sp_strv *bad = NULL;
+			Strv *bad = NULL;
 
-			workspace_context_project_families(val, &bad);
+			WorkspaceContext::get_project_families(val, &bad);
 
 			if (bad && bad->len)
 				warn_once(sp_fmt("projects.json: '%s' declares unusable families "
@@ -634,9 +634,9 @@ const char *corpus_registry_detect_project(const sp_val *projects, const char *c
  * @return name -> resolved path (const char *), in registry order.
  */
 
-struct sp_map *corpus_registry_corpora_below(const sp_val *projects, const char *cwd)
+Map *corpus_registry_corpora_below(const sp_val *projects, const char *cwd)
 {
-	struct sp_map *found = sp_map_new();
+	Map *found = Map::create();
 	const char *name, *prefix;
 	sp_val *spec;
 
@@ -656,7 +656,7 @@ struct sp_map *corpus_registry_corpora_below(const sp_val *projects, const char 
 		if (is_snapshot(name) || is_snapshot(path))
 			continue;
 
-		sp_map_set(found, name, (void *)path);
+		found->set(name, (void *)path);
 	}
 
 	return found;
@@ -678,16 +678,16 @@ struct sp_map *corpus_registry_corpora_below(const sp_val *projects, const char 
  */
 
 const char *corpus_registry_enclosing_corpus(const sp_val *projects, const char *cwd,
-					     struct sp_strv **candidates)
+					     Strv **candidates)
 {
-	struct sp_map *children = sp_map_new(), *direct = sp_map_new();
-	struct sp_strv *same_name = sp_strv_new();
+	Map *children = Map::create(), *direct = Map::create();
+	Strv *same_name = Strv::create();
 	const char *name, *prefix, *base;
 	sp_val *spec;
 	void *value;
 
 	if (candidates)
-		*candidates = sp_strv_new();
+		*candidates = Strv::create();
 
 	cwd = real_cwd(cwd);
 
@@ -705,16 +705,16 @@ const char *corpus_registry_enclosing_corpus(const sp_val *projects, const char 
 		p = sp_path_realpath(path);
 
 		if (!sp_streq(p, cwd) && sp_startswith(p, prefix))
-			sp_map_set(children, name, (void *)p);
+			children->set(name, (void *)p);
 	}
 
 	SP_MAP_FOREACH(children, name, value) {
 		if (sp_streq(sp_path_dirname(static_cast<const char*>(value)), cwd))
-			sp_map_set(direct, name, value);
+			direct->set(name, value);
 	}
 
 	if (candidates)
-		*candidates = sp_strv_sorted(sp_map_keys(direct));
+		*candidates = (Map::keys(direct))->sorted();
 
 	if (direct->len == 1)
 		return direct->entries[0].key;
@@ -723,14 +723,14 @@ const char *corpus_registry_enclosing_corpus(const sp_val *projects, const char 
 
 	SP_MAP_FOREACH(direct, name, value) {
 		if (sp_streq(sp_path_basename(static_cast<const char*>(value)), base))
-			sp_strv_push(same_name, name);
+			same_name->push(name);
 	}
 
 	if (same_name->len == 1)
 		return same_name->items[0];
 
 	if (candidates && !direct->len)
-		*candidates = sp_strv_sorted(sp_map_keys(children));
+		*candidates = (Map::keys(children))->sorted();
 
 	return NULL;
 }
@@ -756,12 +756,12 @@ struct scan_state {
 static int scan_visit(void *ctx, struct sp_walk_entry *entry)
 {
 	struct scan_state *state = static_cast<struct scan_state*>(ctx);
-	struct sp_strv *kept = sp_strv_new();
+	Strv *kept = Strv::create();
 	size_t i;
 
 	for (i = 0; i < entry->dirnames->len; i++) {
 		if (!in_table(scan_skip, SP_ARRAY_LEN(scan_skip), entry->dirnames->items[i]))
-			sp_strv_push(kept, entry->dirnames->items[i]);
+			kept->push(entry->dirnames->items[i]);
 	}
 
 	*entry->dirnames = *kept;
@@ -827,12 +827,12 @@ static int64_t scan_count(const char *path, int64_t cap, bool *capped)
  * @exception KeyError when an entry has no "path".
  */
 
-struct sp_vec *corpus_registry_workspace_components(const char *path, const sp_val *projects,
+Vec *corpus_registry_workspace_components(const char *path, const sp_val *projects,
 						    int64_t min_files)
 {
-	struct sp_map *known = sp_map_new();
-	struct sp_vec *comps = sp_vec_new();
-	struct sp_strv *subs;
+	Map *known = Map::create();
+	Vec *comps = Vec::create();
+	Strv *subs;
 	const char *name;
 	sp_val *spec;
 	size_t i;
@@ -843,7 +843,7 @@ struct sp_vec *corpus_registry_workspace_components(const char *path, const sp_v
 		if (!tree)
 			return NULL;
 
-		sp_map_set(known, sp_path_realpath(tree), (void *)name);
+		known->set(sp_path_realpath(tree), (void *)name);
 	}
 
 	subs = sp_fs_listdir(path);
@@ -851,7 +851,7 @@ struct sp_vec *corpus_registry_workspace_components(const char *path, const sp_v
 	if (!subs)
 		return NULL;
 
-	sp_strv_sort(subs);
+	subs->sort();
 
 	for (i = 0; i < subs->len; i++) {
 		const char *sub = subs->items[i];
@@ -873,14 +873,14 @@ struct sp_vec *corpus_registry_workspace_components(const char *path, const sp_v
 			continue;
 
 		rp = sp_path_realpath(p);
-		owner = static_cast<const char*>(sp_map_get(known, rp));
+		owner = static_cast<const char*>(known->get(rp));
 
 		if (!sp_empty(owner)) {
 			comp = SP_NEW(struct corpus_registry_component);
 			comp->name = sub;
 			comp->path = rp;
 			comp->registered_as = owner;
-			sp_vec_push(comps, comp);
+			comps->push(comp);
 			continue;
 		}
 
@@ -894,7 +894,7 @@ struct sp_vec *corpus_registry_workspace_components(const char *path, const sp_v
 			comp->name = sub;
 			comp->path = rp;
 			comp->files = capped ? sp_fmt("%lld+", (long long)n) : sp_int_str(n);
-			sp_vec_push(comps, comp);
+			comps->push(comp);
 		}
 	}
 
@@ -942,8 +942,8 @@ static int ask_operator(const char **answer)
 sp_val *corpus_registry_offer_workspace_split(const char *path, const sp_val *projects,
 					      int64_t min_files)
 {
-	struct sp_vec *all, *comps = sp_vec_new();
-	struct sp_strv *names = sp_strv_new();
+	Vec *all, *comps = Vec::create();
+	Strv *names = Strv::create();
 	const char *answer, *ans, *base;
 	sp_val *reg;
 	int64_t pick;
@@ -968,7 +968,7 @@ sp_val *corpus_registry_offer_workspace_split(const char *path, const sp_val *pr
 
 	for (i = 0; i < all->len; i++) {
 		if (!SP_VEC_AT(struct corpus_registry_component, all, i)->registered_as)
-			sp_vec_push(comps, all->items[i]);
+			comps->push(all->items[i]);
 	}
 
 	if (comps->len < 2)
@@ -992,7 +992,7 @@ sp_val *corpus_registry_offer_workspace_split(const char *path, const sp_val *pr
 
 	ans = sp_lower(sp_strip(answer));
 
-	if (!sp_strv_contains(sp_strv_of("", "1", "o", "y", "oui", "yes", NULL), ans))
+	if (!(Strv::of("", "1", "o", "y", "oui", "yes", NULL))->contains(ans))
 		return NULL;
 
 	base = sp_path_basename(sp_rstrip_chars(path, "/"));
@@ -1009,7 +1009,7 @@ sp_val *corpus_registry_offer_workspace_split(const char *path, const sp_val *pr
 			name = sp_fmt("%s-%s", base, comp->name);
 
 		spv_set(reg, name, generic_spec(comp->path));
-		sp_strv_push(names, name);
+		names->push(name);
 	}
 
 	if (corpus_registry_save_projects(reg) < 0)
@@ -1047,9 +1047,9 @@ sp_val *corpus_registry_offer_workspace_split(const char *path, const sp_val *pr
  * @return The spec, named "workspace:<base name>".
  */
 
-sp_val *corpus_registry_umbrella_spec(const char *path, const struct sp_map *below)
+sp_val *corpus_registry_umbrella_spec(const char *path, const Map *below)
 {
-	struct sp_strv *names = sp_strv_sorted(sp_map_keys(below));
+	Strv *names = (Map::keys(below))->sorted();
 
 	path = sp_path_realpath(path);
 
@@ -1083,7 +1083,7 @@ sp_val *corpus_registry_umbrella_spec(const char *path, const struct sp_map *bel
 bool corpus_registry_excludes_path(const sp_val *spec, const char *path)
 {
 	const char *root = spec_path(spec), *rel;
-	struct sp_strv *parts;
+	Strv *parts;
 	sp_val *item;
 
 	if (!root)
@@ -1107,7 +1107,7 @@ bool corpus_registry_excludes_path(const sp_val *spec, const char *path)
 
 			if (sp_streq(rel, e) || sp_startswith(rel, sp_cat(e, "/", NULL)))
 				return true;
-		} else if (sp_strv_contains(parts, e)) {
+		} else if (parts->contains(e)) {
 			return true;
 		}
 	}
@@ -1130,7 +1130,7 @@ bool corpus_registry_excludes_path(const sp_val *spec, const char *path)
 
 sp_val *corpus_registry_corpus_at(const char *path, const sp_val *projects)
 {
-	struct sp_map *below;
+	Map *below;
 	const char *found;
 
 	if (!projects) {
@@ -1206,9 +1206,9 @@ static sp_val *adhoc_cwd_spec(const char *cwd, const char *fallback)
 sp_val *corpus_registry_resolve_project_at_startup(void)
 {
 	static const char *const forcing[] = { "--corpus", "--project", "--checkout" };
-	const struct sp_strv *argv = chat_settings_argv();
+	const Strv *argv = chat_settings_argv();
 	sp_val *projects, *split;
-	struct sp_map *below;
+	Map *below;
 	const char *found, *cwd;
 	size_t i;
 
@@ -1222,7 +1222,7 @@ sp_val *corpus_registry_resolve_project_at_startup(void)
 	if (!cwd)
 		return NULL;
 
-	if (sp_strv_contains(argv, "--here")) {
+	if (argv->contains("--here")) {
 		split = corpus_registry_offer_workspace_split(sp_path_realpath(cwd), projects, 300);
 
 		if (sp_err())
@@ -1234,13 +1234,13 @@ sp_val *corpus_registry_resolve_project_at_startup(void)
 	/* --corpus (and the --project/--checkout aliases) forces a registered corpus */
 
 	for (i = 0; i < SP_ARRAY_LEN(forcing); i++) {
-		ssize_t at = sp_strv_index(argv, forcing[i]);
+		ssize_t at = Strv::index(argv, forcing[i]);
 		const char *name;
 
 		if (at < 0)
 			continue;
 
-		name = sp_strv_at(argv, at + 1);
+		name = Strv::at(argv, at + 1);
 
 		if ((size_t)at + 1 < argv->len && spv_has(projects, name))
 			return named_spec(name, spv_get(projects, name));
@@ -1287,7 +1287,7 @@ sp_val *corpus_registry_resolve_project_at_startup(void)
 	if (below->len) {
 		sp_print("%s  ⎿  %zu registered corpora sit under this directory (%s) — tools "
 			 "run here, retrieval spans them. --corpus <name> narrows to one.%s",
-			 C_DIM, below->len, sp_join(", ", sp_strv_sorted(sp_map_keys(below))),
+			 C_DIM, below->len, sp_join(", ", (Map::keys(below))->sorted()),
 			 C_RST);
 
 		return corpus_registry_umbrella_spec(cwd, below);
@@ -1362,8 +1362,8 @@ static const char *typed_path(const char *path)
  * @return The text to show; NULL with a pending error on failure.
  */
 
-static char *command_add(sp_val *projects, const struct sp_strv *rest,
-			 const struct sp_strv *flags, const sp_val *opts)
+static char *command_add(sp_val *projects, const Strv *rest,
+			 const Strv *flags, const sp_val *opts)
 {
 	static const char *const plain[] = { "indexer", "prompt_file" };
 	static const char *const family[][2] = {
@@ -1379,7 +1379,7 @@ static char *command_add(sp_val *projects, const struct sp_strv *rest,
 	 * would be registered as a name pointing at the current directory.
 	 */
 
-	if (!sp_re_fullmatch_p(CORPUS_REGISTRY_CORPUS_NAME_RE, 0, name)) {
+	if (!Re::fullmatch_p(CORPUS_REGISTRY_CORPUS_NAME_RE, 0, name)) {
 		const char *hint = "";
 
 		if (sp_fs_is_dir(typed_path(name)))
@@ -1440,7 +1440,7 @@ static char *command_add(sp_val *projects, const struct sp_strv *rest,
 	if (spv_has(opts, "collection")) {
 		const char *collection = spv_get_str(opts, "collection");
 
-		if (!sp_re_fullmatch_p("[A-Za-z0-9][A-Za-z0-9_.-]{2,62}", 0, collection))
+		if (!Re::fullmatch_p("[A-Za-z0-9][A-Za-z0-9_.-]{2,62}", 0, collection))
 			return sp_strdup("invalid collection name");
 
 		spv_set_str(spec, "collection", collection);
@@ -1448,27 +1448,27 @@ static char *command_add(sp_val *projects, const struct sp_strv *rest,
 
 	for (i = 0; i < SP_ARRAY_LEN(family); i++) {
 		const char *option = family[i][0], *key = family[i][1];
-		struct sp_strv *values, *previous, *bad = NULL;
+		Strv *values, *previous, *bad = NULL;
 		const char *given;
 
 		if (!spv_has(opts, option))
 			continue;
 
 		given = spv_get_str(opts, option);
-		values = workspace_context_project_families(
+		values = WorkspaceContext::get_project_families(
 			spv_dict_of("families", spv_from_strv(sp_split(given, ",")), NULL), &bad);
 
 		if ((bad && bad->len) || !values->len)
 			return sp_cat("invalid project family: ", given, NULL);
 
-		previous = workspace_context_project_families(
+		previous = WorkspaceContext::get_project_families(
 			spv_dict_of("families", spv_get(spec, key), NULL), NULL);
-		sp_strv_extend(previous, values);
-		spv_set(spec, key, spv_from_strv(sp_strv_unique(previous)));
+		previous->extend(values);
+		spv_set(spec, key, spv_from_strv(Strv::unique(previous)));
 	}
 
 	if (spv_has(opts, "exclude")) {
-		struct sp_strv *values = sp_split(spv_get_str(opts, "exclude"), ",");
+		Strv *values = sp_split(spv_get_str(opts, "exclude"), ",");
 		sp_val *merged = items_of(spv_get(spec, "exclude"));
 
 		/*
@@ -1480,7 +1480,7 @@ static char *command_add(sp_val *projects, const struct sp_strv *rest,
 			const char *v = sp_strip(values->items[i]);
 
 			if (sp_empty(v) || sp_path_isabs(v) ||
-			    sp_strv_contains(sp_split(v, "/"), "..") ||
+			    sp_split(v, "/")->contains("..") ||
 			    sp_streq(sp_path_normpath(v), "."))
 				return sp_strdup("invalid corpus exclusion (use relative paths)");
 
@@ -1490,10 +1490,10 @@ static char *command_add(sp_val *projects, const struct sp_strv *rest,
 		spv_set(spec, "exclude", unique_items(merged));
 	}
 
-	if (sp_strv_contains(flags, "--autoindex"))
+	if (flags->contains("--autoindex"))
 		spv_set_bool(spec, "autoindex", true);
 
-	if (sp_strv_contains(flags, "--public"))
+	if (flags->contains("--public"))
 		spv_set_bool(spec, "public", true);
 
 	spv_set(projects, name, spec);
@@ -1519,11 +1519,11 @@ static char *command_add(sp_val *projects, const struct sp_strv *rest,
  * @return The text to show; NULL with a pending error on failure.
  */
 
-static char *command_scan(sp_val *projects, const struct sp_strv *rest, const sp_val *opts)
+static char *command_scan(sp_val *projects, const Strv *rest, const sp_val *opts)
 {
-	struct sp_strv *lines = sp_strv_new(), *added = sp_strv_new();
+	Strv *lines = Strv::create(), *added = Strv::create();
 	const char *root, *base, *error;
-	struct sp_vec *comps;
+	Vec *comps;
 	int64_t mn = 300;
 	size_t i;
 
@@ -1554,7 +1554,7 @@ static char *command_scan(sp_val *projects, const struct sp_strv *rest, const sp
 			      (long long)mn);
 
 	base = sp_path_basename(sp_rstrip_chars(root, "/"));
-	sp_strv_push(lines, sp_fmt("Scanning %s (components with >= %lld indexable files):",
+	lines->push(sp_fmt("Scanning %s (components with >= %lld indexable files):",
 				   root, (long long)mn));
 
 	for (i = 0; i < comps->len; i++) {
@@ -1562,7 +1562,7 @@ static char *command_scan(sp_val *projects, const struct sp_strv *rest, const sp
 		const char *new_name = comp->name;
 
 		if (!sp_empty(comp->registered_as)) {
-			sp_strv_push(lines, sp_fmt("  %s  %s already: %s", sp_rjust("", 8, ' '),
+			lines->push(sp_fmt("  %s  %s already: %s", sp_rjust("", 8, ' '),
 						   sp_ljust(comp->name, 16, ' '),
 						   comp->registered_as));
 			continue;
@@ -1572,13 +1572,13 @@ static char *command_scan(sp_val *projects, const struct sp_strv *rest, const sp
 			new_name = sp_fmt("%s-%s", base, comp->name);
 
 		spv_set(projects, new_name, generic_spec(comp->path));
-		sp_strv_push(added, new_name);
-		sp_strv_push(lines, sp_fmt("  %s  %s -> corpus '%s'", sp_rjust(comp->files, 8, ' '),
+		added->push(new_name);
+		lines->push(sp_fmt("  %s  %s -> corpus '%s'", sp_rjust(comp->files, 8, ' '),
 					   sp_ljust(comp->name, 16, ' '), new_name));
 	}
 
 	if (!added->len) {
-		sp_strv_push(lines, "Nothing new to register.");
+		lines->push("Nothing new to register.");
 
 		return sp_join("\n", lines);
 	}
@@ -1589,7 +1589,7 @@ static char *command_scan(sp_val *projects, const struct sp_strv *rest, const sp
 	if (!sp_empty(error))
 		return sp_strdup(error);
 
-	sp_strv_push(lines, sp_fmt("Registered %zu: %s", added->len, sp_join(", ", added)));
+	lines->push(sp_fmt("Registered %zu: %s", added->len, sp_join(", ", added)));
 
 	return sp_join("\n", lines);
 }
@@ -1607,13 +1607,13 @@ static char *command_scan(sp_val *projects, const struct sp_strv *rest, const sp
  * @exception OSError when a scanned directory cannot be listed.
  */
 
-char *corpus_registry_handle_corpus_command(const struct sp_strv *args, const char *current)
+char *corpus_registry_handle_corpus_command(const Strv *args, const char *current)
 {
 	static const char *const valued[] = {
 		"--min", "--kind", "--indexer", "--prompt-file", "--collection",
 		"--family", "--share-family", "--exclude",
 	};
-	struct sp_strv *flags = sp_strv_new(), *rest = sp_strv_new();
+	Strv *flags = Strv::create(), *rest = Strv::create();
 	const char *cmd = args && args->len ? args->items[0] : "list";
 	sp_val *opts = spv_dict(), *projects;
 	size_t i;
@@ -1637,9 +1637,9 @@ char *corpus_registry_handle_corpus_command(const struct sp_strv *args, const ch
 			else
 				spv_set_str(opts, key, i + 1 < args->len ? args->items[++i] : "");
 		} else if (sp_startswith(a, "-")) {
-			sp_strv_push(flags, a);
+			flags->push(a);
 		} else {
-			sp_strv_push(rest, a);
+			rest->push(a);
 		}
 	}
 
@@ -1649,18 +1649,18 @@ char *corpus_registry_handle_corpus_command(const struct sp_strv *args, const ch
 		return NULL;
 
 	if (sp_streq(cmd, "list")) {
-		struct sp_strv *names, *rows = sp_strv_new();
+		Strv *names, *rows = Strv::create();
 
 		if (!spv_len(projects))
 			return sp_strdup("(no corpus registered)");
 
-		names = sp_strv_sorted(spv_keys(projects));
+		names = spv_keys(projects)->sorted();
 
 		for (i = 0; i < names->len; i++) {
 			const char *n = names->items[i];
 			const sp_val *s = spv_get(projects, n);
 
-			sp_strv_push(rows, sp_fmt("  %s %s %s %s", sp_streq(n, current) ? "*" : " ",
+			rows->push(sp_fmt("  %s %s %s %s", sp_streq(n, current) ? "*" : " ",
 						  sp_ljust(n, 18, ' '),
 						  sp_ljust(spv_to_str(spv_get(s, "kind")), 8, ' '),
 						  spv_to_str(spv_get(s, "path"))));

@@ -17,13 +17,13 @@
  *         NORMATIVE_EVIDENCE_PASS_AND_FAIL_DECISIVE.
  */
 
-const struct sp_strv *normative_evidence_semantics(void)
+const Strv *normative_evidence_semantics(void)
 {
 	static const char *items[] = {
 		NORMATIVE_EVIDENCE_PASS_ESTABLISHES_SATISFIED,
 		NORMATIVE_EVIDENCE_PASS_AND_FAIL_DECISIVE,
 	};
-	static const struct sp_strv semantics = { items, SP_ARRAY_LEN(items),
+	static const Strv semantics = { items, SP_ARRAY_LEN(items),
 						  SP_ARRAY_LEN(items) };
 
 	return &semantics;
@@ -38,11 +38,11 @@ const struct sp_strv *normative_evidence_semantics(void)
  *         enabled; the other fields are left to the caller.
  */
 
-struct constraint_check_binding *constraint_check_binding_new(void)
+ConstraintCheckBinding *ConstraintCheckBinding::create()
 {
-	struct constraint_check_binding *self = SP_NEW(struct constraint_check_binding);
+	ConstraintCheckBinding *self = SP_NEW(ConstraintCheckBinding);
 
-	self->provisions = sp_strv_new();
+	self->provisions = Strv::create();
 	self->semantics = NORMATIVE_EVIDENCE_PASS_ESTABLISHES_SATISFIED;
 	self->success = "exit_zero";
 	self->requires_final_epoch = true;
@@ -59,9 +59,9 @@ struct constraint_check_binding *constraint_check_binding_new(void)
  * @return A declaration whose fields are left to the caller.
  */
 
-struct applicability_declaration *applicability_declaration_new(void)
+ApplicabilityDeclaration *ApplicabilityDeclaration::create()
 {
-	return SP_NEW(struct applicability_declaration);
+	return SP_NEW(ApplicabilityDeclaration);
 }
 
 /**
@@ -71,11 +71,11 @@ struct applicability_declaration *applicability_declaration_new(void)
  *         fields are left to the caller.
  */
 
-struct constraint_check_evidence *constraint_check_evidence_new(void)
+ConstraintCheckEvidence *ConstraintCheckEvidence::create()
 {
-	struct constraint_check_evidence *self = SP_NEW(struct constraint_check_evidence);
+	ConstraintCheckEvidence *self = SP_NEW(ConstraintCheckEvidence);
 
-	self->constraint_ids = sp_strv_new();
+	self->constraint_ids = Strv::create();
 	self->output_tail = "";
 
 	return self;
@@ -87,9 +87,9 @@ struct constraint_check_evidence *constraint_check_evidence_new(void)
  * @return Evidence with an empty fact list; the other fields are left to the caller.
  */
 
-struct normative_evidence_evidence *normative_evidence_evidence_new(void)
+NormativeEvidenceEvidence *NormativeEvidenceEvidence::create()
 {
-	struct normative_evidence_evidence *self = SP_NEW(struct normative_evidence_evidence);
+	NormativeEvidenceEvidence *self = SP_NEW(NormativeEvidenceEvidence);
 
 	self->facts = spv_list();
 
@@ -99,13 +99,12 @@ struct normative_evidence_evidence *normative_evidence_evidence_new(void)
 /**
  * @brief Names the authority behind a piece of evidence.
  *
- * @param self  Evidence.
  * @return "provider:kind".
  */
 
-char *normative_evidence_evidence_authority(const struct normative_evidence_evidence *self)
+char *NormativeEvidenceEvidence::authority() const
 {
-	return sp_fmt("%s:%s", self->provider, self->kind);
+	return sp_fmt("%s:%s", this->provider, this->kind);
 }
 
 /**
@@ -222,7 +221,7 @@ static sp_val *items_of(const sp_val *value)
  */
 
 static int load_checks(const sp_val *checks, const char *standard_id, const char *revision,
-		       const char *authority, struct sp_vec *bindings, struct sp_strv *problems)
+		       const char *authority, Vec *bindings, Strv *problems)
 {
 	sp_val *entries = items_of(checks);
 	size_t index;
@@ -233,14 +232,14 @@ static int load_checks(const sp_val *checks, const char *standard_id, const char
 	for (index = 0; index < spv_len(entries); index++) {
 		const sp_val *entry = spv_at(entries, (int64_t)index);
 		char *where = sp_fmt("normative_checks[%zu]", index);
-		struct constraint_check_binding *binding;
+		ConstraintCheckBinding *binding;
 		sp_val *evidence, *listed, *value;
-		struct sp_strv *provisions = sp_strv_new();
+		Strv *provisions = Strv::create();
 		const char *semantics, *command, *binding_id, *success;
 		size_t i;
 
 		if (!spv_is_dict(entry)) {
-			sp_strv_push(problems, sp_fmt("%s: not an object", where));
+			problems->push(sp_fmt("%s: not an object", where));
 			continue;
 		}
 
@@ -258,7 +257,7 @@ static int load_checks(const sp_val *checks, const char *standard_id, const char
 			const char *item = spv_to_str(spv_at(listed, (int64_t)i));
 
 			if (*sp_strip(item))
-				sp_strv_push(provisions, item);
+				provisions->push(item);
 		}
 
 		if (get_of(evidence, "semantics", &value) < 0)
@@ -269,7 +268,7 @@ static int load_checks(const sp_val *checks, const char *standard_id, const char
 		binding_id = sp_strip(str_or(spv_get(entry, "id"), ""));
 
 		if (!*binding_id || !*command || !provisions->len) {
-			sp_strv_push(problems,
+			problems->push(
 				     sp_fmt("%s: needs an id, a command and provisions", where));
 			continue;
 		}
@@ -279,16 +278,16 @@ static int load_checks(const sp_val *checks, const char *standard_id, const char
 
 		success = str_or(value, "exit_zero");
 
-		if (!sp_strv_contains(normative_evidence_semantics(), semantics) ||
+		if (!normative_evidence_semantics()->contains(semantics) ||
 		    !sp_streq(success, "exit_zero")) {
-			sp_strv_push(problems, sp_fmt("%s (%s): unsupported evidence semantics",
+			problems->push(sp_fmt("%s (%s): unsupported evidence semantics",
 						      where, binding_id));
 			continue;
 		}
 
 		if (!sp_streq(str_or(spv_get(entry, "standard"), ""), standard_id) ||
 		    !sp_streq(str_or(spv_get(entry, "revision"), revision), revision)) {
-			sp_strv_push(problems,
+			problems->push(
 				     sp_fmt("%s (%s): bound to another standard or revision", where,
 					    binding_id));
 			continue;
@@ -297,7 +296,7 @@ static int load_checks(const sp_val *checks, const char *standard_id, const char
 		if (get_of(evidence, "kind", &value) < 0)
 			return -1;
 
-		binding = constraint_check_binding_new();
+		binding = ConstraintCheckBinding::create();
 		binding->binding_id = binding_id;
 		binding->standard_id = standard_id;
 		binding->revision = revision;
@@ -310,7 +309,7 @@ static int load_checks(const sp_val *checks, const char *standard_id, const char
 		binding->authority = authority;
 		binding->enabled = spv_has(entry, "enabled") ?
 					   spv_truthy(spv_get(entry, "enabled")) : true;
-		sp_vec_push(bindings, binding);
+		bindings->push(binding);
 	}
 
 	return 0;
@@ -330,7 +329,7 @@ static int load_checks(const sp_val *checks, const char *standard_id, const char
 
 static int load_applicability(const sp_val *declared, const char *standard_id,
 			      const char *revision, const char *authority,
-			      struct sp_vec *declarations, struct sp_strv *problems)
+			      Vec *declarations, Strv *problems)
 {
 	sp_val *entries = items_of(declared);
 	size_t index;
@@ -341,7 +340,7 @@ static int load_applicability(const sp_val *declared, const char *standard_id,
 	for (index = 0; index < spv_len(entries); index++) {
 		const sp_val *entry = spv_at(entries, (int64_t)index);
 		char *where = sp_fmt("normative_applicability[%zu]", index);
-		struct applicability_declaration *declaration;
+		ApplicabilityDeclaration *declaration;
 		const char *status = "";
 
 		if (spv_is_dict(entry))
@@ -350,7 +349,7 @@ static int load_applicability(const sp_val *declared, const char *standard_id,
 		if ((!sp_streq(status, "APPLICABLE") && !sp_streq(status, "NOT_APPLICABLE")) ||
 		    !spv_truthy(spv_get(entry, "provision")) ||
 		    !*sp_strip(str_or(spv_get(entry, "reason"), ""))) {
-			sp_strv_push(problems,
+			problems->push(
 				     sp_fmt("%s: needs a provision, an applicability and a reason",
 					    where));
 			continue;
@@ -358,17 +357,17 @@ static int load_applicability(const sp_val *declared, const char *standard_id,
 
 		if (!sp_streq(str_or(spv_get(entry, "standard"), standard_id), standard_id) ||
 		    !sp_streq(str_or(spv_get(entry, "revision"), revision), revision)) {
-			sp_strv_push(problems,
+			problems->push(
 				     sp_fmt("%s: bound to another standard or revision", where));
 			continue;
 		}
 
-		declaration = applicability_declaration_new();
+		declaration = ApplicabilityDeclaration::create();
 		declaration->provision = spv_to_str(spv_get(entry, "provision"));
 		declaration->status = status;
 		declaration->reason = spv_to_str(spv_get(entry, "reason"));
 		declaration->authority = authority;
-		sp_vec_push(declarations, declaration);
+		declarations->push(declaration);
 	}
 
 	return 0;
@@ -386,8 +385,8 @@ static int load_applicability(const sp_val *declared, const char *standard_id,
  * @param standard_id   Bound standard.
  * @param revision      Bound revision.
  * @param authority     Where the spec comes from, recorded on every result.
- * @param bindings      Receives a vector of struct constraint_check_binding *.
- * @param declarations  Receives a vector of struct applicability_declaration *.
+ * @param bindings      Receives a vector of ConstraintCheckBinding *.
+ * @param declarations  Receives a vector of ApplicabilityDeclaration *.
  * @param problems      Receives one line per rejected entry.
  * @return 0; -1 with a pending error on failure.
  * @exception AttributeError when the spec, or the "evidence" of an entry, is
@@ -395,14 +394,14 @@ static int load_applicability(const sp_val *declared, const char *standard_id,
  */
 
 int normative_evidence_load(const sp_val *spec, const char *standard_id, const char *revision,
-			    const char *authority, struct sp_vec **bindings,
-			    struct sp_vec **declarations, struct sp_strv **problems)
+			    const char *authority, Vec **bindings,
+			    Vec **declarations, Strv **problems)
 {
 	sp_val *checks, *declared;
 
-	*bindings = sp_vec_new();
-	*declarations = sp_vec_new();
-	*problems = sp_strv_new();
+	*bindings = Vec::create();
+	*declarations = Vec::create();
+	*problems = Strv::create();
 
 	if (get_of(spec, "normative_checks", &checks) < 0)
 		return -1;
@@ -423,9 +422,9 @@ int normative_evidence_load(const sp_val *spec, const char *standard_id, const c
  * @return The provider.
  */
 
-struct source_predicate_provider *source_predicate_provider_new(void)
+SourcePredicateProvider *SourcePredicateProvider::create()
 {
-	struct source_predicate_provider *self = SP_NEW(struct source_predicate_provider);
+	SourcePredicateProvider *self = SP_NEW(SourcePredicateProvider);
 
 	self->name = "predicate";
 
@@ -437,26 +436,24 @@ struct source_predicate_provider *source_predicate_provider_new(void)
  *
  * A constraint no predicate can decide contributes nothing.
  *
- * @param self    Provider.
  * @param packet  Constraint packet.
  * @param files   Final text of the source files (path -> const char *).
  * @param epoch   Source epoch the files were read at.
- * @return Vector of struct normative_evidence_evidence *, each decisive; NULL
+ * @return Vector of NormativeEvidenceEvidence *, each decisive; NULL
  *         with a pending error on failure.
  */
 
-struct sp_vec *source_predicate_provider_evidence(struct source_predicate_provider *self,
-						  const struct normative_constraint_set *packet,
-						  const struct sp_map *files, const char *epoch)
+Vec *SourcePredicateProvider::evidence(const NormativeConstraintSet *packet,
+						 const Map *files, const char *epoch)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t i, j;
 
 	for (i = 0; i < packet->constraints->len; i++) {
-		const struct constraint *constraint = static_cast<const struct constraint*>(packet->constraints->items[i]);
-		struct normative_evidence_evidence *item;
-		struct predicate_result *result;
-		const struct source_fact *where;
+		const Constraint *constraint = static_cast<const Constraint*>(packet->constraints->items[i]);
+		NormativeEvidenceEvidence *item;
+		PredicateResult *result;
+		const SourceFact *where;
 
 		if (!constraint->resolved)
 			continue;
@@ -471,12 +468,12 @@ struct sp_vec *source_predicate_provider_evidence(struct source_predicate_provid
 		}
 
 		if (!result->facts->len)
-			return static_cast<struct sp_vec*>(sp_raise(&IndexError, "tuple index out of range"));
+			return static_cast<Vec*>(sp_raise(&IndexError, "tuple index out of range"));
 
-		where = static_cast<const struct source_fact*>(result->facts->items[0]);
-		item = normative_evidence_evidence_new();
+		where = static_cast<const SourceFact*>(result->facts->items[0]);
+		item = NormativeEvidenceEvidence::create();
 		item->constraint_id = constraint->constraint_id;
-		item->provider = self->name;
+		item->provider = this->name;
 		item->kind = result->predicate;
 		item->status = result->holds ? "SATISFIED" : "VIOLATED";
 		item->decisive = true;
@@ -488,13 +485,13 @@ struct sp_vec *source_predicate_provider_evidence(struct source_predicate_provid
 				      sp_cpslice(where->excerpt, 0, 80));
 
 		for (j = 0; j < result->facts->len; j++) {
-			const struct source_fact *fact = static_cast<const struct source_fact*>(result->facts->items[j]);
+			const SourceFact *fact = static_cast<const SourceFact*>(result->facts->items[j]);
 
 			spv_append(item->facts, spv_list_of(3, spv_str(fact->path), fact->line,
 							    spv_str(fact->excerpt)));
 		}
 
-		sp_vec_push(found, item);
+		found->push(item);
 	}
 
 	return found;
@@ -503,7 +500,7 @@ struct sp_vec *source_predicate_provider_evidence(struct source_predicate_provid
 /**
  * @brief Creates a project check provider.
  *
- * @param bindings         Vector of struct constraint_check_binding *; may be NULL.
+ * @param bindings         Vector of ConstraintCheckBinding *; may be NULL.
  * @param bound            Names the constraints a binding covers.
  * @param bound_ctx        Context of bound.
  * @param runner           Runs a command; NULL records every check as not run.
@@ -515,16 +512,20 @@ struct sp_vec *source_predicate_provider_evidence(struct source_predicate_provid
  * @return The provider, without runs.
  */
 
-struct project_check_provider *project_check_provider_new(
-	struct sp_vec *bindings, normative_evidence_bound_fn bound, void *bound_ctx,
-	normative_evidence_runner_fn runner, void *runner_ctx,
-	normative_evidence_fingerprint_fn fingerprint, void *fingerprint_ctx,
-	normative_evidence_notice_fn notice, void *notice_ctx)
+ProjectCheckProvider *ProjectCheckProvider::create(Vec *bindings,
+							    normative_evidence_bound_fn bound,
+							    void *bound_ctx,
+							    normative_evidence_runner_fn runner,
+							    void *runner_ctx,
+							    normative_evidence_fingerprint_fn fingerprint,
+							    void *fingerprint_ctx,
+							    normative_evidence_notice_fn notice,
+							    void *notice_ctx)
 {
-	struct project_check_provider *self = SP_NEW(struct project_check_provider);
+	ProjectCheckProvider *self = SP_NEW(ProjectCheckProvider);
 
 	self->name = "check";
-	self->bindings = bindings ? bindings : sp_vec_new();
+	self->bindings = bindings ? bindings : Vec::create();
 	self->bound = bound;
 	self->bound_ctx = bound_ctx;
 	self->runner = runner;
@@ -533,7 +534,7 @@ struct project_check_provider *project_check_provider_new(
 	self->fingerprint_ctx = fingerprint_ctx;
 	self->notice = notice;
 	self->notice_ctx = notice_ctx;
-	self->runs = sp_vec_new();
+	self->runs = Vec::create();
 
 	return self;
 }
@@ -551,13 +552,13 @@ struct project_check_provider *project_check_provider_new(
  * @return The evidence.
  */
 
-static struct normative_evidence_evidence *
-check_evidence(const struct project_check_provider *self,
-	       const struct constraint_check_binding *binding, const struct constraint *constraint,
-	       const struct constraint_check_evidence *run, const char *status, bool decisive,
+static NormativeEvidenceEvidence *
+check_evidence(const ProjectCheckProvider *self,
+	       const ConstraintCheckBinding *binding, const Constraint *constraint,
+	       const ConstraintCheckEvidence *run, const char *status, bool decisive,
 	       const char *reason)
 {
-	struct normative_evidence_evidence *item = normative_evidence_evidence_new();
+	NormativeEvidenceEvidence *item = NormativeEvidenceEvidence::create();
 
 	item->constraint_id = constraint->constraint_id;
 	item->provider = self->name;
@@ -581,10 +582,10 @@ check_evidence(const struct project_check_provider *self,
  *         makes decisive; otherwise NOT_DEMONSTRATED.
  */
 
-static struct normative_evidence_evidence *
-evidence_of(const struct project_check_provider *self,
-	    const struct constraint_check_binding *binding, const struct constraint *constraint,
-	    const struct constraint_check_evidence *run)
+static NormativeEvidenceEvidence *
+evidence_of(const ProjectCheckProvider *self,
+	    const ConstraintCheckBinding *binding, const Constraint *constraint,
+	    const ConstraintCheckEvidence *run)
 {
 	char *head = sp_fmt("project check %s (`%s`)", binding->binding_id,
 			    sp_cpslice(binding->command, 0, 80));
@@ -622,26 +623,24 @@ evidence_of(const struct project_check_provider *self,
  * covered constraint; a failure only when the binding makes it so; a check
  * that did not run or broke establishes nothing.
  *
- * @param self    Provider.
  * @param packet  Constraint packet; unused, the bound callback names the constraints.
  * @param files   Final text of the source files; unused.
  * @param epoch   Source epoch the caller read the files at.
- * @return Vector of struct normative_evidence_evidence *, one per covered
+ * @return Vector of NormativeEvidenceEvidence *, one per covered
  *         constraint and binding; NULL with a pending error on failure.
  */
 
-struct sp_vec *project_check_provider_evidence(struct project_check_provider *self,
-					       const struct normative_constraint_set *packet,
-					       const struct sp_map *files, const char *epoch)
+Vec *ProjectCheckProvider::evidence(const NormativeConstraintSet *packet,
+					      const Map *files, const char *epoch)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t b, i;
 
-	for (b = 0; b < self->bindings->len; b++) {
-		const struct constraint_check_binding *binding = static_cast<const struct constraint_check_binding*>(self->bindings->items[b]);
-		struct sp_vec *constraints = self->bound(self->bound_ctx, binding);
-		struct constraint_check_evidence *run;
-		struct sp_strv *ids = sp_strv_new();
+	for (b = 0; b < this->bindings->len; b++) {
+		const ConstraintCheckBinding *binding = static_cast<const ConstraintCheckBinding*>(this->bindings->items[b]);
+		Vec *constraints = this->bound(this->bound_ctx, binding);
+		ConstraintCheckEvidence *run;
+		Strv *ids = Strv::create();
 		const char *before, *after, *ran_on, *status, *output;
 		sp_val *code;
 
@@ -652,23 +651,23 @@ struct sp_vec *project_check_provider_evidence(struct project_check_provider *se
 			continue;
 
 		for (i = 0; i < constraints->len; i++)
-			sp_strv_push(ids, ((const struct constraint *)constraints->items[i])
+			ids->push(((const Constraint *)constraints->items[i])
 						  ->constraint_id);
 
-		if (self->notice)
-			self->notice(self->notice_ctx, "normative_check_started",
+		if (this->notice)
+			this->notice(this->notice_ctx, "normative_check_started",
 				     spv_dict_of("binding_id", spv_str(binding->binding_id),
 						 "constraints", spv_from_strv(ids),
 						 "command", spv_str(binding->command),
 						 "authority", spv_str(binding->authority), NULL));
 
-		before = self->fingerprint(self->fingerprint_ctx);
+		before = this->fingerprint(this->fingerprint_ctx);
 
-		if (!self->runner) {
+		if (!this->runner) {
 			status = NORMATIVE_EVIDENCE_NOT_RUN;
 			code = NULL;
 			output = "no confined runner for project checks";
-		} else if (self->runner(self->runner_ctx, binding->command, &status, &code,
+		} else if (this->runner(this->runner_ctx, binding->command, &status, &code,
 					&output) < 0) {
 			if (!sp_err_is(&Exception))
 				return NULL;
@@ -679,11 +678,11 @@ struct sp_vec *project_check_provider_evidence(struct project_check_provider *se
 			sp_err_clear();
 		}
 
-		after = self->fingerprint(self->fingerprint_ctx);
+		after = this->fingerprint(this->fingerprint_ctx);
 		ran_on = sp_streq(before, after) ? before :
 						   sp_fmt("changed-by-check:%s", sp_or(after, "None"));
 		output = sp_or(output, "None");
-		run = constraint_check_evidence_new();
+		run = ConstraintCheckEvidence::create();
 		run->binding_id = binding->binding_id;
 		run->constraint_ids = ids;
 		run->source_epoch = ran_on;
@@ -692,10 +691,10 @@ struct sp_vec *project_check_provider_evidence(struct project_check_provider *se
 		run->exit_code = code;
 		run->output_sha256 = sp_sha256_hex(output);
 		run->output_tail = sp_cpslice(output, -600, SP_END);
-		sp_vec_push(self->runs, run);
+		this->runs->push(run);
 
-		if (self->notice)
-			self->notice(self->notice_ctx, "normative_check_finished",
+		if (this->notice)
+			this->notice(this->notice_ctx, "normative_check_finished",
 				     spv_dict_of("binding_id", spv_str(binding->binding_id),
 						 "constraints", spv_from_strv(ids),
 						 "status", spv_str(status),
@@ -705,7 +704,7 @@ struct sp_vec *project_check_provider_evidence(struct project_check_provider *se
 						 spv_bool(sp_streq(ran_on, epoch)), NULL));
 
 		for (i = 0; i < constraints->len; i++)
-			sp_vec_push(found, evidence_of(self, binding, static_cast<const struct constraint*>(constraints->items[i]), run));
+			found->push(evidence_of(this, binding, static_cast<const Constraint*>(constraints->items[i]), run));
 	}
 
 	return found;

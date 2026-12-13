@@ -43,11 +43,11 @@ static const char *const help_text =
  * @return A row with no warnings and every text field NULL.
  */
 
-struct review_item *review_item_new(void)
+ReviewItem *ReviewItem::create()
 {
-	struct review_item *self = SP_NEW(struct review_item);
+	ReviewItem *self = SP_NEW(ReviewItem);
 
-	self->warnings = sp_strv_new();
+	self->warnings = Strv::create();
 	self->content_type = "";
 	self->layout_kind = "";
 	self->stratum = "";
@@ -59,13 +59,12 @@ struct review_item *review_item_new(void)
 /**
  * @brief Tells whether a human has judged the row.
  *
- * @param self  The row.
  * @return true unless its review status is STANDARD_REVIEW_UNREVIEWED.
  */
 
-bool review_item_reviewed(const struct review_item *self)
+bool ReviewItem::reviewed() const
 {
-	return !sp_streq(self->review_status, STANDARD_REVIEW_UNREVIEWED);
+	return !sp_streq(this->review_status, STANDARD_REVIEW_UNREVIEWED);
 }
 
 /**
@@ -75,12 +74,12 @@ bool review_item_reviewed(const struct review_item *self)
  *         order; it must not be modified.
  */
 
-const struct sp_strv *standard_review_human_verdicts(void)
+const Strv *StandardReview::human_verdicts()
 {
-	static struct sp_strv *verdicts;
+	static Strv *verdicts;
 
 	if (!verdicts)
-		verdicts = sp_strv_of("PASS", "ACCEPTABLE_WARNING", "FAIL", "NEEDS_FOLLOWUP", NULL);
+		verdicts = Strv::of("PASS", "ACCEPTABLE_WARNING", "FAIL", "NEEDS_FOLLOWUP", NULL);
 
 	return verdicts;
 }
@@ -91,12 +90,12 @@ const struct sp_strv *standard_review_human_verdicts(void)
  * @return "FAIL" and "NEEDS_FOLLOWUP"; it must not be modified.
  */
 
-const struct sp_strv *standard_review_blocking_verdicts(void)
+const Strv *StandardReview::blocking_verdicts()
 {
-	static struct sp_strv *verdicts;
+	static Strv *verdicts;
 
 	if (!verdicts)
-		verdicts = sp_strv_of("FAIL", "NEEDS_FOLLOWUP", NULL);
+		verdicts = Strv::of("FAIL", "NEEDS_FOLLOWUP", NULL);
 
 	return verdicts;
 }
@@ -109,7 +108,7 @@ const struct sp_strv *standard_review_blocking_verdicts(void)
 
 static char *now(void)
 {
-	return sp_datetime_now_iso(true, "seconds");
+	return Datetime::now_iso(true, "seconds");
 }
 
 /**
@@ -119,7 +118,7 @@ static char *now(void)
  *         the login name of the process; else "operator".
  */
 
-const char *standard_review_default_reviewer(void)
+const char *StandardReview::default_reviewer()
 {
 	const char *names[] = { "SPEAR_OPERATOR", "USER" };
 	char *user;
@@ -203,7 +202,7 @@ out:
  * @return true when one warning contains it.
  */
 
-static bool warned(const struct standard_document_unit *unit, const char *phrase)
+static bool warned(const StandardDocumentUnit *unit, const char *phrase)
 {
 	for (size_t i = 0; unit->warnings && i < unit->warnings->len; i++) {
 		if (sp_contains(unit->warnings->items[i], phrase))
@@ -247,15 +246,15 @@ static const char *const strata_names[] = {
  * @return true when the unit is in that stratum.
  */
 
-static bool in_stratum(size_t stratum, const struct standard_document_unit *u)
+static bool in_stratum(size_t stratum, const StandardDocumentUnit *u)
 {
-	static struct sp_re *numbered, *annex;
+	static Re *numbered, *annex;
 	bool heading = u->layout_kind == STANDARD_LAYOUT_KIND_HEADING;
 	const char *section = sp_or(u->section, "");
 
 	if (!numbered) {
-		numbered = sp_re_compile(STANDARD_INGEST_NUMBERED, 0);
-		annex = sp_re_compile(STANDARD_INGEST_ANNEX, SP_RE_I);
+		numbered = Re::compile(STANDARD_INGEST_NUMBERED, 0);
+		annex = Re::compile(STANDARD_INGEST_ANNEX, SP_RE_I);
 	}
 
 	switch (stratum) {
@@ -284,12 +283,12 @@ static bool in_stratum(size_t stratum, const struct standard_document_unit *u)
 	case 11:
 		return u->possible_table_continuation;
 	case 12:
-		return sp_re_match(numbered, u->text) &&
+		return numbered->match(u->text) &&
 		       u->layout_kind == STANDARD_LAYOUT_KIND_PROSE;
 	case 13:
 		/* A body annex opener, not the contents line that lists it. */
 
-		return sp_re_match(annex, u->text) && !u->is_front_matter &&
+		return annex->match(u->text) && !u->is_front_matter &&
 		       warned(u, "resets clause numbering");
 	case 14:
 		return u->content_type == STANDARD_CONTENT_TYPE_REQUIREMENT;
@@ -315,7 +314,7 @@ static bool in_stratum(size_t stratum, const struct standard_document_unit *u)
 
 static int by_unit_position(const void *a, const void *b, void *ctx)
 {
-	const struct standard_document_unit *x = static_cast<const struct standard_document_unit*>(a), *y = static_cast<const struct standard_document_unit*>(b);
+	const StandardDocumentUnit *x = static_cast<const StandardDocumentUnit*>(a), *y = static_cast<const StandardDocumentUnit*>(b);
 
 	return (x->unit_position > y->unit_position) - (x->unit_position < y->unit_position);
 }
@@ -331,7 +330,7 @@ static int by_unit_position(const void *a, const void *b, void *ctx)
 
 static int by_reading_order(const void *a, const void *b, void *ctx)
 {
-	const struct standard_document_unit *x = static_cast<const struct standard_document_unit*>(a), *y = static_cast<const struct standard_document_unit*>(b);
+	const StandardDocumentUnit *x = static_cast<const StandardDocumentUnit*>(a), *y = static_cast<const StandardDocumentUnit*>(b);
 
 	if (x->unit_position != y->unit_position)
 		return x->unit_position < y->unit_position ? -1 : 1;
@@ -360,32 +359,31 @@ static int by_reading_order(const void *a, const void *b, void *ctx)
  * @exception FileNotFoundError when the revision is not in the store.
  */
 
-sp_val *standard_review_build_review_sample(struct standard_store *store,
-					    const char *standard_id, const char *revision,
-					    int64_t per_stratum)
+sp_val *StandardReview::build_review_sample(StandardStore *store, const char *standard_id,
+					    const char *revision, int64_t per_stratum)
 {
-	struct standard_ingestion_manifest *manifest;
-	struct sp_vec *units;
+	StandardIngestionManifest *manifest;
+	Vec *units;
 	sp_val *rows = spv_list();
 
-	manifest = standard_store_verify_corpus(store, standard_id, revision, false);
+	manifest = store->verify_corpus(standard_id, revision, false);
 
 	if (!manifest)
 		return NULL;
 
-	units = standard_store_load_units(store, standard_id, revision);
+	units = store->load_units(standard_id, revision);
 
 	if (!units)
 		return NULL;
 
-	units = sp_vec_copy(units);
-	sp_vec_sort(units, by_unit_position, NULL);
+	units = units->copy();
+	units->sort(by_unit_position, NULL);
 
 	for (size_t s = 0; s < SP_ARRAY_LEN(strata_names); s++) {
 		int64_t taken = 0;
 
 		for (size_t i = 0; i < units->len; i++) {
-			struct standard_document_unit *unit = static_cast<struct standard_document_unit*>(units->items[i]);
+			StandardDocumentUnit *unit = static_cast<StandardDocumentUnit*>(units->items[i]);
 
 			if (taken >= per_stratum)
 				break;
@@ -410,7 +408,7 @@ sp_val *standard_review_build_review_sample(struct standard_store *store,
 				"needs_structured_review", spv_bool(unit->needs_structured_review),
 				"chars", spv_int((int64_t)sp_cplen(unit->text)),
 				"warnings", spv_from_strv(unit->warnings ? unit->warnings
-									 : sp_strv_new()),
+									 : Strv::create()),
 				"automated_verdict", NULL,
 				"automated_note", NULL,
 				"human_verdict", NULL,
@@ -466,11 +464,11 @@ static int write_canonical(const char *path, const sp_val *document)
  * @exception OSError when a file cannot be written.
  */
 
-const char *standard_review_write_review_sample(struct standard_store *store,
+const char *StandardReview::write_review_sample(StandardStore *store,
 						const char *standard_id, const char *revision,
 						int64_t per_stratum, const char **archived)
 {
-	char *target = standard_review_review_path(store, standard_id, revision);
+	char *target = StandardReview::review_path(store, standard_id, revision);
 	char *previous = NULL;
 	sp_val *document;
 
@@ -493,7 +491,7 @@ const char *standard_review_write_review_sample(struct standard_store *store,
 			return NULL;
 	}
 
-	document = standard_review_build_review_sample(store, standard_id, revision,
+	document = StandardReview::build_review_sample(store, standard_id, revision,
 						       per_stratum);
 
 	if (!document || write_canonical(target, document) < 0)
@@ -517,10 +515,10 @@ const char *standard_review_write_review_sample(struct standard_store *store,
  *            valid path component.
  */
 
-char *standard_review_review_path(struct standard_store *store, const char *standard_id,
+char *StandardReview::review_path(StandardStore *store, const char *standard_id,
 				  const char *revision)
 {
-	char *directory = standard_store_revision_dir(store, standard_id, revision, false);
+	char *directory = StandardStoreRevision::dir(store, standard_id, revision, false);
 
 	if (!directory)
 		return NULL;
@@ -538,28 +536,28 @@ char *standard_review_review_path(struct standard_store *store, const char *stan
  *                     caller's stay untouched.
  * @param path         File the review is saved to.
  * @param reviewer     Who records the verdicts; NULL or "" takes
- *                     standard_review_default_reviewer().
+ *                     StandardReview::default_reviewer().
  * @return The review; NULL with a pending error on failure.
  * @exception KeyError when the document has no "rows".
  */
 
-struct standard_review *standard_review_new(struct standard_store *store,
-					    const char *standard_id, const char *revision,
-					    const sp_val *document, const char *path,
-					    const char *reviewer)
+StandardReview *StandardReview::create(StandardStore *store,
+					       const char *standard_id, const char *revision,
+					       const sp_val *document, const char *path,
+					       const char *reviewer)
 {
-	struct standard_review *self;
+	StandardReview *self;
 	sp_val *rows;
 
 	if (!spv_has(document, "rows"))
-		return static_cast<struct standard_review*>(sp_raise(&KeyError, "'rows'"));
+		return static_cast<StandardReview*>(sp_raise(&KeyError, "'rows'"));
 
-	self = SP_NEW(struct standard_review);
+	self = SP_NEW(StandardReview);
 	self->store = store;
 	self->standard_id = standard_id;
 	self->revision = revision;
 	self->path = path;
-	self->reviewer = sp_empty(reviewer) ? standard_review_default_reviewer() : reviewer;
+	self->reviewer = sp_empty(reviewer) ? StandardReview::default_reviewer() : reviewer;
 	self->document = spv_copy(document);
 	self->rows = spv_list();
 	rows = spv_get(document, "rows");
@@ -584,10 +582,10 @@ struct standard_review *standard_review_new(struct standard_store *store,
  *            this corpus.
  */
 
-static sp_val *validated(sp_val *raw, struct standard_store *store, const char *standard_id,
+static sp_val *validated(sp_val *raw, StandardStore *store, const char *standard_id,
 			 const char *revision)
 {
-	struct standard_ingestion_manifest *manifest;
+	StandardIngestionManifest *manifest;
 	sp_val *rows, *declared;
 	const char *active;
 
@@ -612,7 +610,7 @@ static sp_val *validated(sp_val *raw, struct standard_store *store, const char *
 	 * be applied to the corpus that replaced it.
 	 */
 
-	manifest = standard_store_verify_corpus(store, standard_id, revision, false);
+	manifest = store->verify_corpus(standard_id, revision, false);
 
 	if (!manifest)
 		return NULL;
@@ -627,7 +625,7 @@ static sp_val *validated(sp_val *raw, struct standard_store *store, const char *
 		 */
 
 		if (!sp_streq(spv_as_str(spv_get(raw, "candidate_id")),
-			      standard_store_candidate_id_for(active)))
+			      StandardStore::candidate_id_for(active)))
 			return static_cast<sp_val*>(sp_raise(&StandardReviewError,
 					"review file predates the active corpus; re-run the "
 					"review"));
@@ -659,7 +657,7 @@ static sp_val *validated(sp_val *raw, struct standard_store *store, const char *
 		 * the path; any inspect_path recorded in the file is ignored.
 		 */
 
-		if (!standard_store_resolve_source(store, standard_id, revision,
+		if (!store->resolve_source(standard_id, revision,
 						   spv_as_str(source_id))) {
 			const char *message;
 
@@ -680,7 +678,7 @@ static sp_val *validated(sp_val *raw, struct standard_store *store, const char *
 
 		if (!sp_streq(spv_as_str(status), STANDARD_REVIEW_UNREVIEWED) &&
 		    !(spv_is_str(status) &&
-		      sp_strv_contains(standard_review_human_verdicts(), spv_as_str(status))))
+		      (StandardReview::human_verdicts())->contains(spv_as_str(status))))
 			return static_cast<sp_val*>(sp_raise(&StandardReviewError,
 					"row %zu has an unknown review status", index));
 	}
@@ -698,7 +696,7 @@ static sp_val *validated(sp_val *raw, struct standard_store *store, const char *
  * @param store        Store holding the standard.
  * @param standard_id  Identifier of the stored standard.
  * @param revision     Its revision.
- * @param path         Review file; NULL takes standard_review_review_path().
+ * @param path         Review file; NULL takes StandardReview::review_path().
  * @param reviewer     Who records the verdicts; NULL takes the default.
  * @return The review; NULL with a pending error on failure.
  * @exception StandardReviewError when the file is missing, unreadable, a
@@ -706,23 +704,23 @@ static sp_val *validated(sp_val *raw, struct standard_store *store, const char *
  * @exception StandardStoreError when the corpus does not verify.
  */
 
-struct standard_review *standard_review_load(struct standard_store *store,
-					     const char *standard_id, const char *revision,
-					     const char *path, const char *reviewer)
+StandardReview *StandardReview::load(StandardStore *store, const char *standard_id,
+					     const char *revision, const char *path,
+					     const char *reviewer)
 {
 	const char *target = path;
 	sp_val *raw, *document;
 	char *text;
 
 	if (!target) {
-		target = standard_review_review_path(store, standard_id, revision);
+		target = StandardReview::review_path(store, standard_id, revision);
 
 		if (!target)
 			return NULL;
 	}
 
 	if (sp_fs_is_link(target))
-		return static_cast<struct standard_review*>(sp_raise(&StandardReviewError, "review file must not be a symlink"));
+		return static_cast<StandardReview*>(sp_raise(&StandardReviewError, "review file must not be a symlink"));
 
 	text = sp_fs_read_text(target);
 	raw = text ? sp_json_loads(text) : NULL;
@@ -733,7 +731,7 @@ struct standard_review *standard_review_load(struct standard_store *store,
 		if (sp_err_is(&FileNotFoundError)) {
 			sp_err_clear();
 
-			return static_cast<struct standard_review*>(sp_raise(&StandardReviewError, "no review file at %s", target));
+			return static_cast<StandardReview*>(sp_raise(&StandardReviewError, "no review file at %s", target));
 		}
 
 		if (!sp_err_is(&ValueError) && !sp_err_is(&OSError))
@@ -741,7 +739,7 @@ struct standard_review *standard_review_load(struct standard_store *store,
 
 		sp_err_clear();
 
-		return static_cast<struct standard_review*>(sp_raise(&StandardReviewError, "review file is unreadable: %s", message));
+		return static_cast<StandardReview*>(sp_raise(&StandardReviewError, "review file is unreadable: %s", message));
 	}
 
 	document = validated(raw, store, standard_id, revision);
@@ -749,7 +747,7 @@ struct standard_review *standard_review_load(struct standard_store *store,
 	if (!document)
 		return NULL;
 
-	return standard_review_new(store, standard_id, revision, document, target, reviewer);
+	return StandardReview::create(store, standard_id, revision, document, target, reviewer);
 }
 
 /**
@@ -778,25 +776,25 @@ static const char *row_text(const sp_val *row, const char *key, const char *dflt
  * @exception IndexError when there is no such row.
  */
 
-static struct review_item *item_at(struct standard_review *self, int64_t position)
+static ReviewItem *item_at(StandardReview *self, int64_t position)
 {
-	struct review_item *item;
+	ReviewItem *item;
 	sp_val *row, *source, *warnings;
 	int64_t count = (int64_t)spv_len(self->rows);
 
 	if (position < -count || position >= count)
-		return static_cast<struct review_item*>(sp_raise(&IndexError, "list index out of range"));
+		return static_cast<ReviewItem*>(sp_raise(&IndexError, "list index out of range"));
 
 	if (position < 0)
 		position += count;
 
 	row = spv_at(self->rows, position);
-	item = review_item_new();
+	item = ReviewItem::create();
 	source = spv_get(row, "candidate_source_id");
 
 	if (!spv_truthy(source)) {
 		if (!spv_has(row, "source_id"))
-			return static_cast<struct review_item*>(sp_raise(&KeyError, "'source_id'"));
+			return static_cast<ReviewItem*>(sp_raise(&KeyError, "'source_id'"));
 
 		source = spv_get(row, "source_id");
 	}
@@ -813,7 +811,7 @@ static struct review_item *item_at(struct standard_review *self, int64_t positio
 	warnings = spv_get(row, "warnings");
 
 	for (size_t i = 0; spv_is_list(warnings) && i < spv_len(warnings); i++)
-		sp_strv_push(item->warnings, spv_to_str(spv_at(warnings, (int64_t)i)));
+		item->warnings->push(spv_to_str(spv_at(warnings, (int64_t)i)));
 
 	item->automated_verdict = row_text(row, "automated_verdict",
 					   spv_as_str(spv_get(row, "review_verdict")));
@@ -832,16 +830,15 @@ static struct review_item *item_at(struct standard_review *self, int64_t positio
 /**
  * @brief Gives every row of the review.
  *
- * @param self  The review.
- * @return Vector of `struct review_item *`, in file order.
+ * @return Vector of `ReviewItem *`, in file order.
  */
 
-struct sp_vec *standard_review_items(struct standard_review *self)
+Vec *StandardReview::items()
 {
-	struct sp_vec *items = sp_vec_new();
+	Vec *items = Vec::create();
 
-	for (size_t i = 0; i < spv_len(self->rows); i++) {
-		struct review_item *item = item_at(self, (int64_t)i);
+	for (size_t i = 0; i < spv_len(this->rows); i++) {
+		ReviewItem *item = item_at(this, (int64_t)i);
 
 		/* Rows were validated on load: each one names its source. */
 
@@ -850,7 +847,7 @@ struct sp_vec *standard_review_items(struct standard_review *self)
 			continue;
 		}
 
-		sp_vec_push(items, item);
+		items->push(item);
 	}
 
 	return items;
@@ -859,7 +856,6 @@ struct sp_vec *standard_review_items(struct standard_review *self)
 /**
  * @brief Selects the rows to walk.
  *
- * @param self             The review.
  * @param only_unreviewed  Leave out rows a human already judged.
  * @param only_warning     Keep only rows the automated review marked
  *                         ACCEPTABLE_WARNING.
@@ -867,16 +863,15 @@ struct sp_vec *standard_review_items(struct standard_review *self)
  * @return List of int row positions, in file order.
  */
 
-sp_val *standard_review_select(struct standard_review *self, bool only_unreviewed,
-			       bool only_warning, const char *stratum)
+sp_val *StandardReview::select(bool only_unreviewed, bool only_warning, const char *stratum)
 {
-	struct sp_vec *items = standard_review_items(self);
+	Vec *items = this->items();
 	sp_val *chosen = spv_list();
 
 	for (size_t i = 0; i < items->len; i++) {
-		struct review_item *item = static_cast<struct review_item*>(items->items[i]);
+		ReviewItem *item = static_cast<ReviewItem*>(items->items[i]);
 
-		if (only_unreviewed && review_item_reviewed(item))
+		if (only_unreviewed && item->reviewed())
 			continue;
 
 		if (only_warning && !sp_streq(item->automated_verdict, "ACCEPTABLE_WARNING"))
@@ -894,43 +889,41 @@ sp_val *standard_review_select(struct standard_review *self, bool only_unreviewe
 /**
  * @brief Gives the strata the rows were sampled from.
  *
- * @param self  The review.
  * @return The distinct stratum names, sorted.
  */
 
-struct sp_strv *standard_review_strata(struct standard_review *self)
+Strv *StandardReview::strata()
 {
-	struct sp_vec *items = standard_review_items(self);
-	struct sp_set *names = sp_set_new();
+	Vec *items = this->items();
+	Set *names = Set::create();
 
 	for (size_t i = 0; i < items->len; i++)
-		sp_set_add(names, ((struct review_item *)items->items[i])->stratum);
+		Set::add(names, ((ReviewItem *)items->items[i])->stratum);
 
-	return sp_set_sorted(names);
+	return names->sorted();
 }
 
 /**
  * @brief Finds where to resume: the first row still awaiting a verdict.
  *
- * @param self       The review.
- * @param positions  List of int row positions, as standard_review_select()
+ * @param positions  List of int row positions, as StandardReview::select()
  *                   gives.
  * @return Offset into `positions` of the first unreviewed row; 0 when every
  *         one is reviewed.
  */
 
-int64_t standard_review_resume_at(struct standard_review *self, const sp_val *positions)
+int64_t StandardReview::resume_at(const sp_val *positions)
 {
 	for (size_t offset = 0; offset < spv_len(positions); offset++) {
-		struct review_item *item =
-			item_at(self, spv_as_int(spv_at(positions, (int64_t)offset), 0));
+		ReviewItem *item =
+			item_at(this, spv_as_int(spv_at(positions, (int64_t)offset), 0));
 
 		if (!item) {
 			sp_err_clear();
 			continue;
 		}
 
-		if (!review_item_reviewed(item))
+		if (!item->reviewed())
 			return (int64_t)offset;
 	}
 
@@ -941,20 +934,20 @@ int64_t standard_review_resume_at(struct standard_review *self, const sp_val *po
  * @brief Gives the corpus in reading order, loaded once.
  *
  * @param self  The review.
- * @return Vector of struct standard_document_unit *; NULL with a pending error.
+ * @return Vector of StandardDocumentUnit *; NULL with a pending error.
  */
 
-static struct sp_vec *ordered_units(struct standard_review *self)
+static Vec *ordered_units(StandardReview *self)
 {
 	if (!self->ordered) {
-		struct sp_vec *units = standard_store_load_units(self->store, self->standard_id,
+		Vec *units = self->store->load_units(self->standard_id,
 								 self->revision);
 
 		if (!units)
 			return NULL;
 
-		units = sp_vec_copy(units);
-		sp_vec_sort(units, by_reading_order, NULL);
+		units = units->copy();
+		units->sort(by_reading_order, NULL);
 		self->ordered = units;
 	}
 
@@ -985,7 +978,6 @@ static char *bounded(const char *text, int64_t limit)
  * Whitespace runs are collapsed; a text over the limit is cut and ends with
  * an ellipsis.
  *
- * @param self      The review.
  * @param position  Row position.
  * @param limit     Characters at most (STANDARD_REVIEW_EXCERPT_CHARS by
  *                  default).
@@ -995,15 +987,15 @@ static char *bounded(const char *text, int64_t limit)
  * @exception KeyError when the corpus does not hold the source.
  */
 
-char *standard_review_excerpt(struct standard_review *self, int64_t position, int64_t limit)
+char *StandardReview::excerpt(int64_t position, int64_t limit)
 {
-	struct review_item *item = item_at(self, position);
-	struct standard_document_unit *unit;
+	ReviewItem *item = item_at(this, position);
+	StandardDocumentUnit *unit;
 
 	if (!item)
 		return NULL;
 
-	unit = standard_store_resolve_source(self->store, self->standard_id, self->revision,
+	unit = this->store->resolve_source(this->standard_id, this->revision,
 					     item->source_id);
 
 	if (!unit)
@@ -1034,7 +1026,6 @@ static struct standard_review_context_entry *context_entry(const char *where, ch
 /**
  * @brief Gives the bounded text of the units just before and after a row's.
  *
- * @param self        The review.
  * @param position    Row position.
  * @param neighbours  Units on each side (STANDARD_REVIEW_CONTEXT_UNITS by
  *                    default).
@@ -1047,17 +1038,16 @@ static struct standard_review_context_entry *context_entry(const char *where, ch
  * @exception StandardStoreError when the units cannot be loaded.
  */
 
-struct sp_vec *standard_review_context(struct standard_review *self, int64_t position,
-				       int64_t neighbours, int64_t limit)
+Vec *StandardReview::context(int64_t position, int64_t neighbours, int64_t limit)
 {
-	struct review_item *item = item_at(self, position);
-	struct sp_vec *ordered, *window = sp_vec_new();
+	ReviewItem *item = item_at(this, position);
+	Vec *ordered, *window = Vec::create();
 	int64_t index = -1, count;
 
 	if (!item)
 		return NULL;
 
-	ordered = ordered_units(self);
+	ordered = ordered_units(this);
 
 	if (!ordered)
 		return NULL;
@@ -1065,7 +1055,7 @@ struct sp_vec *standard_review_context(struct standard_review *self, int64_t pos
 	count = (int64_t)ordered->len;
 
 	for (int64_t i = 0; i < count; i++) {
-		struct standard_document_unit *unit = static_cast<struct standard_document_unit*>(ordered->items[i]);
+		StandardDocumentUnit *unit = static_cast<StandardDocumentUnit*>(ordered->items[i]);
 
 		if (sp_streq(unit->source_id, item->source_id)) {
 			index = i;
@@ -1078,13 +1068,13 @@ struct sp_vec *standard_review_context(struct standard_review *self, int64_t pos
 
 	for (int64_t offset = index - neighbours > 0 ? index - neighbours : 0; offset < index;
 	     offset++)
-		sp_vec_push(window, context_entry("before", bounded(SP_VEC_AT(
-			struct standard_document_unit, ordered, offset)->text, limit)));
+		window->push(context_entry("before", bounded(SP_VEC_AT(
+			StandardDocumentUnit, ordered, offset)->text, limit)));
 
 	for (int64_t offset = index + 1; offset < count && offset < index + 1 + neighbours;
 	     offset++)
-		sp_vec_push(window, context_entry("after", bounded(SP_VEC_AT(
-			struct standard_document_unit, ordered, offset)->text, limit)));
+		window->push(context_entry("after", bounded(SP_VEC_AT(
+			StandardDocumentUnit, ordered, offset)->text, limit)));
 
 	return window;
 }
@@ -1120,7 +1110,7 @@ static void rename_automated(sp_val *row)
  * @exception IndexError when there is no such row.
  */
 
-static sp_val *row_at(struct standard_review *self, int64_t *position)
+static sp_val *row_at(StandardReview *self, int64_t *position)
 {
 	int64_t count = (int64_t)spv_len(self->rows);
 
@@ -1139,23 +1129,21 @@ static sp_val *row_at(struct standard_review *self, int64_t *position)
  * A row of the first schema has its automated verdict and note moved under
  * their current names on the way.
  *
- * @param self      The review.
  * @param position  Row position.
- * @param verdict   One of standard_review_human_verdicts().
+ * @param verdict   One of StandardReview::human_verdicts().
  * @return The row as it now reads; NULL with a pending error on failure.
  * @exception StandardReviewError when the verdict is unknown.
  * @exception IndexError when there is no such row.
  */
 
-struct review_item *standard_review_record(struct standard_review *self, int64_t position,
-					   const char *verdict)
+ReviewItem *StandardReview::record(int64_t position, const char *verdict)
 {
 	sp_val *row;
 
-	if (!sp_strv_contains(standard_review_human_verdicts(), verdict))
-		return static_cast<struct review_item*>(sp_raise(&StandardReviewError, "unknown human verdict: %s", verdict));
+	if (!(StandardReview::human_verdicts())->contains(verdict))
+		return static_cast<ReviewItem*>(sp_raise(&StandardReviewError, "unknown human verdict: %s", verdict));
 
-	row = row_at(self, &position);
+	row = row_at(this, &position);
 
 	if (!row)
 		return NULL;
@@ -1164,23 +1152,22 @@ struct review_item *standard_review_record(struct standard_review *self, int64_t
 	spv_set_str(row, "human_verdict", verdict);
 	spv_set_str(row, "review_status", verdict);
 	spv_set_str(row, "reviewed_at", now());
-	spv_set_str(row, "reviewed_by", self->reviewer);
+	spv_set_str(row, "reviewed_by", this->reviewer);
 
-	return item_at(self, position);
+	return item_at(this, position);
 }
 
 /**
  * @brief Clears the human verdict of one row.
  *
- * @param self      The review.
  * @param position  Row position.
  * @return The row as it now reads; NULL with a pending error on failure.
  * @exception IndexError when there is no such row.
  */
 
-struct review_item *standard_review_clear(struct standard_review *self, int64_t position)
+ReviewItem *StandardReview::clear(int64_t position)
 {
-	sp_val *row = row_at(self, &position);
+	sp_val *row = row_at(this, &position);
 
 	if (!row)
 		return NULL;
@@ -1190,30 +1177,29 @@ struct review_item *standard_review_clear(struct standard_review *self, int64_t 
 	spv_set(row, "reviewed_at", NULL);
 	spv_set(row, "reviewed_by", NULL);
 
-	return item_at(self, position);
+	return item_at(this, position);
 }
 
 /**
  * @brief Counts the rows by review status.
  *
- * @param self  The review.
  * @return Dict of ints keyed "TOTAL", "UNREVIEWED" and each human verdict,
  *         in that order.
  */
 
-sp_val *standard_review_summary(struct standard_review *self)
+sp_val *StandardReview::summary()
 {
-	const struct sp_strv *verdicts = standard_review_human_verdicts();
-	struct sp_vec *items = standard_review_items(self);
-	sp_val *counts = spv_dict_of("TOTAL", spv_int((int64_t)spv_len(self->rows)),
+	const Strv *verdicts = StandardReview::human_verdicts();
+	Vec *items = this->items();
+	sp_val *counts = spv_dict_of("TOTAL", spv_int((int64_t)spv_len(this->rows)),
 				     STANDARD_REVIEW_UNREVIEWED, spv_int(0), NULL);
 
 	for (size_t i = 0; i < verdicts->len; i++)
 		spv_set_int(counts, verdicts->items[i], 0);
 
 	for (size_t i = 0; i < items->len; i++) {
-		struct review_item *item = static_cast<struct review_item*>(items->items[i]);
-		const char *key = review_item_reviewed(item) ? item->review_status
+		ReviewItem *item = static_cast<ReviewItem*>(items->items[i]);
+		const char *key = item->reviewed() ? item->review_status
 							     : STANDARD_REVIEW_UNREVIEWED;
 
 		spv_set_int(counts, key, spv_get_int(counts, key, 0) + 1);
@@ -1225,16 +1211,15 @@ sp_val *standard_review_summary(struct standard_review *self)
 /**
  * @brief Tells whether every row has a human verdict.
  *
- * @param self  The review.
  * @return true when no row is unreviewed.
  */
 
-bool standard_review_is_complete(struct standard_review *self)
+bool StandardReview::is_complete()
 {
-	struct sp_vec *items = standard_review_items(self);
+	Vec *items = this->items();
 
 	for (size_t i = 0; i < items->len; i++) {
-		if (!review_item_reviewed(static_cast<const struct review_item*>(items->items[i])))
+		if (!(static_cast<const ReviewItem*>(items->items[i]))->reviewed())
 			return false;
 	}
 
@@ -1244,15 +1229,14 @@ bool standard_review_is_complete(struct standard_review *self)
 /**
  * @brief Counts the verdicts that block approval.
  *
- * @param self  The review.
  * @return Dict of ints keyed by blocking verdict, holding only those that
  *         occur; empty when nothing blocks.
  */
 
-sp_val *standard_review_blocking(struct standard_review *self)
+sp_val *StandardReview::blocking()
 {
-	const struct sp_strv *blocking = standard_review_blocking_verdicts();
-	sp_val *counts = standard_review_summary(self);
+	const Strv *blocking = StandardReview::blocking_verdicts();
+	sp_val *counts = this->summary();
 	sp_val *found = spv_dict();
 
 	for (size_t i = 0; i < blocking->len; i++) {
@@ -1268,17 +1252,16 @@ sp_val *standard_review_blocking(struct standard_review *self)
 /**
  * @brief Names the state of the approval gate.
  *
- * @param self  The review.
  * @return "REVIEW_INCOMPLETE", "APPROVAL_BLOCKED" or
  *         "ELIGIBLE_FOR_APPROVAL".
  */
 
-const char *standard_review_approval_state(struct standard_review *self)
+const char *StandardReview::approval_state()
 {
-	if (!standard_review_is_complete(self))
+	if (!this->is_complete())
 		return "REVIEW_INCOMPLETE";
 
-	return spv_len(standard_review_blocking(self)) ? "APPROVAL_BLOCKED"
+	return spv_len(this->blocking()) ? "APPROVAL_BLOCKED"
 						       : "ELIGIBLE_FOR_APPROVAL";
 }
 
@@ -1288,7 +1271,6 @@ const char *standard_review_approval_state(struct standard_review *self)
  * The file is durable before it replaces the previous one. A path a row
  * recorded for inspection is dropped: it is not evidence.
  *
- * @param self  The review.
  * @return Path of the file written; NULL with a pending error on failure.
  * @exception StandardReviewError when the active corpus changed during the
  *            review, or the file to replace is a symlink.
@@ -1296,13 +1278,13 @@ const char *standard_review_approval_state(struct standard_review *self)
  * @exception OSError when the file cannot be written.
  */
 
-const char *standard_review_save(struct standard_review *self)
+const char *StandardReview::save()
 {
-	struct standard_ingestion_manifest *manifest;
+	StandardIngestionManifest *manifest;
 	sp_val *rows = spv_list(), *document;
 	const char *active;
 
-	manifest = standard_store_verify_corpus(self->store, self->standard_id, self->revision,
+	manifest = this->store->verify_corpus(this->standard_id, this->revision,
 						false);
 
 	if (!manifest)
@@ -1310,12 +1292,12 @@ const char *standard_review_save(struct standard_review *self)
 
 	active = manifest->corpus_manifest_sha256;
 
-	if (!sp_streq(active, spv_as_str(spv_get(self->document, "corpus_manifest_sha256"))))
+	if (!sp_streq(active, spv_as_str(spv_get(this->document, "corpus_manifest_sha256"))))
 		return static_cast<const char*>(sp_raise(&StandardReviewError,
 				"active canonical corpus changed during review; refusing to save"));
 
-	for (size_t i = 0; i < spv_len(self->rows); i++) {
-		sp_val *value = spv_copy(spv_at(self->rows, (int64_t)i));
+	for (size_t i = 0; i < spv_len(this->rows); i++) {
+		sp_val *value = spv_copy(spv_at(this->rows, (int64_t)i));
 
 		/* A stored path is not evidence, and must never be read back. */
 
@@ -1331,23 +1313,23 @@ const char *standard_review_save(struct standard_review *self)
 		spv_append(rows, value);
 	}
 
-	document = spv_copy(self->document);
+	document = spv_copy(this->document);
 	spv_set_int(document, "schema_version", STANDARD_REVIEW_REVIEW_SCHEMA_VERSION);
 	spv_set_str(document, "report_kind", STANDARD_REVIEW_REVIEW_REPORT_KIND);
 	spv_set_str(document, "corpus_manifest_sha256", active);
 	spv_set(document, "human_review", spv_dict_of(
-		"reviewer", spv_str(self->reviewer),
+		"reviewer", spv_str(this->reviewer),
 		"updated_at", spv_str(now()),
-		"summary", standard_review_summary(self),
-		"complete", spv_bool(standard_review_is_complete(self)),
-		"approval_state", spv_str(standard_review_approval_state(self)), NULL));
+		"summary", this->summary(),
+		"complete", spv_bool(this->is_complete()),
+		"approval_state", spv_str(this->approval_state()), NULL));
 	spv_set(document, "rows", rows);
-	self->document = document;
+	this->document = document;
 
-	if (write_canonical(self->path, document) < 0)
+	if (write_canonical(this->path, document) < 0)
 		return NULL;
 
-	return self->path;
+	return this->path;
 }
 
 /**
@@ -1385,19 +1367,19 @@ static const char *or_dash(const char *s)
  * @return 0, or -1 with a pending error.
  */
 
-static int render(struct standard_review *review, int64_t position, int64_t offset,
+static int render(StandardReview *review, int64_t position, int64_t offset,
 		  int64_t total, FILE *out)
 {
-	struct review_item *item = item_at(review, position);
+	ReviewItem *item = item_at(review, position);
 	char *rule = sp_repeat("=", 72), *thin = sp_repeat("-", 72), *excerpt;
-	struct sp_vec *context;
+	Vec *context;
 
 	if (!item)
 		return -1;
 
 	fprintf(out, "\n%s\n", rule);
 	fprintf(out, "  %lld / %lld   row %lld of %zu   [%s]\n", (long long)offset + 1,
-		(long long)total, (long long)position + 1, standard_review_items(review)->len,
+		(long long)total, (long long)position + 1, review->items()->len,
 		item->stratum);
 	fprintf(out, "%s\n", rule);
 	fprintf(out, "  page %lld    section %s    %s / %s\n", (long long)item->page,
@@ -1424,12 +1406,12 @@ static int render(struct standard_review *review, int64_t position, int64_t offs
 
 	fprintf(out, "  human         %s%s\n",
 		sp_or(item->human_verdict, STANDARD_REVIEW_UNREVIEWED),
-		review_item_reviewed(item)
+		item->reviewed()
 			? sp_fmt(" by %s at %s", sp_or(item->reviewed_by, "None"),
 				 sp_or(item->reviewed_at, "None"))
 			: "");
 	fprintf(out, "%s\n", thin);
-	context = standard_review_context(review, position, STANDARD_REVIEW_CONTEXT_UNITS,
+	context = review->context(position, STANDARD_REVIEW_CONTEXT_UNITS,
 					  STANDARD_REVIEW_CONTEXT_CHARS);
 
 	if (!context)
@@ -1442,7 +1424,7 @@ static int render(struct standard_review *review, int64_t position, int64_t offs
 			fprintf(out, "  ...%s\n\n", entry->text);
 	}
 
-	excerpt = standard_review_excerpt(review, position, STANDARD_REVIEW_EXCERPT_CHARS);
+	excerpt = review->excerpt(position, STANDARD_REVIEW_EXCERPT_CHARS);
 
 	if (!excerpt)
 		return -1;
@@ -1469,30 +1451,30 @@ static int render(struct standard_review *review, int64_t position, int64_t offs
  * @param heading  First line of the summary.
  */
 
-static void write_summary(struct standard_review *review, FILE *out, const char *heading)
+static void write_summary(StandardReview *review, FILE *out, const char *heading)
 {
-	const struct sp_strv *verdicts = standard_review_human_verdicts();
-	sp_val *counts = standard_review_summary(review);
-	struct sp_strv *keys = sp_strv_of("TOTAL", STANDARD_REVIEW_UNREVIEWED, NULL);
+	const Strv *verdicts = StandardReview::human_verdicts();
+	sp_val *counts = review->summary();
+	Strv *keys = Strv::of("TOTAL", STANDARD_REVIEW_UNREVIEWED, NULL);
 
-	sp_strv_extend(keys, verdicts);
+	keys->extend(verdicts);
 	fprintf(out, "\n%s\n", heading);
 
 	for (size_t i = 0; i < keys->len; i++)
 		fprintf(out, "  %s %lld\n", sp_ljust(keys->items[i], 20, ' '),
 			(long long)spv_get_int(counts, keys->items[i], 0));
 
-	if (!standard_review_is_complete(review))
+	if (!review->is_complete())
 		return;
 
-	if (spv_len(standard_review_blocking(review))) {
-		sp_val *blocking = standard_review_blocking(review);
-		struct sp_strv *detail = sp_strv_new();
+	if (spv_len(review->blocking())) {
+		sp_val *blocking = review->blocking();
+		Strv *detail = Strv::create();
 		const char *key;
 		sp_val *value;
 
 		SPV_DICT_FOREACH(blocking, key, value)
-			sp_strv_push(detail, sp_fmt("%s=%lld", key,
+			detail->push(sp_fmt("%s=%lld", key,
 						    (long long)spv_as_int(value, 0)));
 
 		fprintf(out, "\nHUMAN REVIEW COMPLETE\nREVIEW COMPLETE -- approval blocked by "
@@ -1536,7 +1518,6 @@ static char *read_line(FILE *in)
  * Shows each selected row with its excerpt and neighbours, reads one key per
  * line (verdict, skip, clear, back, quit, help) and stops at end of input.
  *
- * @param review     The review.
  * @param positions  List of int row positions to walk.
  * @param in         Where keys are read; NULL for the standard input.
  * @param out        Where the review is rendered; NULL for the standard
@@ -1547,8 +1528,7 @@ static char *read_line(FILE *in)
  * @exception StandardStoreError when a unit cannot be read.
  */
 
-int64_t standard_review_run_review(struct standard_review *review, const sp_val *positions,
-				   FILE *in, FILE *out)
+int64_t StandardReview::run_review(const sp_val *positions, FILE *in, FILE *out)
 {
 	int64_t offset, recorded = 0, total = (int64_t)spv_len(positions);
 
@@ -1561,16 +1541,16 @@ int64_t standard_review_run_review(struct standard_review *review, const sp_val 
 		return 0;
 	}
 
-	write_summary(review, out, "REVIEW SUMMARY");
-	fprintf(out, "\nReviewing as %s. Press ? for help.\n", review->reviewer);
-	offset = standard_review_resume_at(review, positions);
+	write_summary(this, out, "REVIEW SUMMARY");
+	fprintf(out, "\nReviewing as %s. Press ? for help.\n", this->reviewer);
+	offset = this->resume_at(positions);
 
 	while (offset >= 0 && offset < total) {
 		int64_t position = spv_as_int(spv_at(positions, offset), 0);
 		const char *verdict = NULL;
 		char *line, *key;
 
-		if (render(review, position, offset, total, out) < 0)
+		if (render(this, position, offset, total, out) < 0)
 			return -1;
 
 		fputs("  [p]ass [w]arning [f]ail [n]eeds-followup [s]kip [b]ack [q]uit ? > ", out);
@@ -1588,13 +1568,13 @@ int64_t standard_review_run_review(struct standard_review *review, const sp_val 
 		}
 
 		if (verdict) {
-			if (!standard_review_record(review, position, verdict))
+			if (!this->record(position, verdict))
 				return -1;
 
 			recorded++;
 			offset++;
 		} else if (sp_streq(key, "u")) {
-			if (!standard_review_clear(review, position))
+			if (!this->clear(position))
 				return -1;
 		} else if (sp_streq(key, "s") || sp_streq(key, "j") || !*key) {
 			offset++;
@@ -1609,11 +1589,11 @@ int64_t standard_review_run_review(struct standard_review *review, const sp_val 
 		}
 	}
 
-	if (!standard_review_save(review))
+	if (!this->save())
 		return -1;
 
-	write_summary(review, out, "REVIEW SUMMARY");
-	fprintf(out, "\nSaved to %s\n", review->path);
+	write_summary(this, out, "REVIEW SUMMARY");
+	fprintf(out, "\nSaved to %s\n", this->path);
 
 	return recorded;
 }
@@ -1632,53 +1612,53 @@ int64_t standard_review_run_review(struct standard_review *review, const sp_val 
  *         unknown or the arguments are wrong.
  */
 
-int standard_review_main_io(const struct sp_strv *argv, FILE *in, FILE *out)
+int StandardReview::main_io(const Strv *argv, FILE *in, FILE *out)
 {
 	struct sp_args_parser_opt popt = {
 		.prog = "standard_review",
 		.description = "Operator-only human review of a standard's extraction review file.",
 	};
-	struct sp_args *parser = sp_args_new(&popt);
-	struct standard_store *store;
-	struct standard_review *review = NULL;
+	Args *parser = Args::create(&popt);
+	StandardStore *store;
+	StandardReview *review = NULL;
 	const char *root, *stratum;
 	sp_val *options, *positions;
 
-	sp_args_add(parser, "--standard", SP_TEMP(struct sp_args_opt, { .required = true }));
-	sp_args_add(parser, "--revision", SP_TEMP(struct sp_args_opt, { .required = true }));
-	sp_args_add(parser, "--root", SP_TEMP(struct sp_args_opt, {
+	parser->add("--standard", SP_TEMP(struct sp_args_opt, { .required = true }));
+	parser->add("--revision", SP_TEMP(struct sp_args_opt, { .required = true }));
+	parser->add("--root", SP_TEMP(struct sp_args_opt, {
 		.help = "standards store root (default: $SPEAR_STATE_DIR/standards)" }));
-	sp_args_add(parser, "--reviewer", NULL);
-	sp_args_add(parser, "--only-unreviewed", SP_TEMP(struct sp_args_opt, {
+	parser->add("--reviewer", NULL);
+	parser->add("--only-unreviewed", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--only-warning", SP_TEMP(struct sp_args_opt, {
+	parser->add("--only-warning", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--stratum", NULL);
-	sp_args_add(parser, "--summary", SP_TEMP(struct sp_args_opt, {
+	parser->add("--stratum", NULL);
+	parser->add("--summary", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "print the summary and exit without reviewing" }));
-	sp_args_add(parser, "--build-sample", SP_TEMP(struct sp_args_opt, {
+	parser->add("--build-sample", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "write a fresh stratified sample, archiving any existing review beside "
 			"it, then exit" }));
-	options = sp_args_parse(parser, argv);
+	options = parser->parse(argv);
 
 	if (!options)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	out = out ? out : stdout;
-	root = sp_args_get_str(options, "root");
+	root = Args::get_str(options, "root");
 
 	if (sp_empty(root))
 		root = state_paths_standards_root();
 
-	store = standard_store_new(root);
+	store = StandardStore::create(root);
 
-	if (store && spv_truthy(sp_args_get(options, "build_sample"))) {
+	if (store && spv_truthy(Args::get(options, "build_sample"))) {
 		const char *archived = NULL;
-		const char *target = standard_review_write_review_sample(
-			store, sp_args_get_str(options, "standard"),
-			sp_args_get_str(options, "revision"),
+		const char *target = StandardReview::write_review_sample(
+			store, Args::get_str(options, "standard"),
+			Args::get_str(options, "revision"),
 			STANDARD_REVIEW_DEFAULT_SAMPLE_PER_STRATUM, &archived);
 
 		if (target) {
@@ -1694,9 +1674,9 @@ int standard_review_main_io(const struct sp_strv *argv, FILE *in, FILE *out)
 	}
 
 	if (store && !sp_err())
-		review = standard_review_load(store, sp_args_get_str(options, "standard"),
-					      sp_args_get_str(options, "revision"), NULL,
-					      sp_args_get_str(options, "reviewer"));
+		review = StandardReview::load(store, Args::get_str(options, "standard"),
+					      Args::get_str(options, "revision"), NULL,
+					      Args::get_str(options, "reviewer"));
 
 	if (!review) {
 		if (sp_err_is(&StandardReviewError) || sp_err_is(&StandardStoreError) ||
@@ -1713,26 +1693,25 @@ int standard_review_main_io(const struct sp_strv *argv, FILE *in, FILE *out)
 		return 1;
 	}
 
-	stratum = sp_args_get_str(options, "stratum");
+	stratum = Args::get_str(options, "stratum");
 
-	if (stratum && !sp_strv_contains(standard_review_strata(review), stratum)) {
+	if (stratum && !review->strata()->contains(stratum)) {
 		fprintf(out, "unknown stratum %s; available: %s\n", sp_repr(stratum),
-			sp_join(", ", standard_review_strata(review)));
+			sp_join(", ", review->strata()));
 
 		return 2;
 	}
 
-	if (spv_truthy(sp_args_get(options, "summary"))) {
+	if (spv_truthy(Args::get(options, "summary"))) {
 		write_summary(review, out, "REVIEW SUMMARY");
 
 		return 0;
 	}
 
-	positions = standard_review_select(
-		review, spv_truthy(sp_args_get(options, "only_unreviewed")),
-		spv_truthy(sp_args_get(options, "only_warning")), stratum);
+	positions = review->select(spv_truthy(Args::get(options, "only_unreviewed")),
+		spv_truthy(Args::get(options, "only_warning")), stratum);
 
-	if (standard_review_run_review(review, positions, in, out) < 0) {
+	if (review->run_review(positions, in, out) < 0) {
 		fprintf(stderr, "%s\n", sp_err_format());
 		sp_err_clear();
 
@@ -1747,11 +1726,11 @@ int standard_review_main_io(const struct sp_strv *argv, FILE *in, FILE *out)
  *
  * @param argc  Number of arguments, program name included.
  * @param argv  The arguments.
- * @return The exit code of standard_review_main_io().
+ * @return The exit code of StandardReview::main_io().
  */
 
-int standard_review_main(int argc, char **argv)
+int StandardReview::main(int argc, char **argv)
 {
-	return standard_review_main_io(sp_strv_from_argv(argc - 1, argv + 1), NULL, NULL);
+	return StandardReview::main_io(Strv::from_argv(argc - 1, argv + 1), NULL, NULL);
 }
 

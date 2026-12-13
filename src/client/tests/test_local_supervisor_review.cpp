@@ -76,7 +76,7 @@ static void test_prompts(void)
 
 static char *verdict_line(const char *text)
 {
-	sp_val *verdict = local_supervisor_review_parse_verdict(text, sp_strv_of("bash", NULL));
+	sp_val *verdict = local_supervisor_review_parse_verdict(text, Strv::of("bash", NULL));
 	char *line;
 
 	if (!verdict) {

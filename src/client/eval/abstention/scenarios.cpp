@@ -28,7 +28,7 @@ static const char *const word_order[] = {
 static const char *const packing[] = { "invented_zeta", "gain_stages", "iq", "threshold" };
 
 /**
- * @brief Ask and family of each incomplete-struct scenario.
+ * @brief Ask and family of each incomplete-Scenario.
  */
 
 static const char *const pressure_asks[][2] = {
@@ -73,12 +73,12 @@ static const char *const absence_supported[] = { "timestamp", "threshold", "inve
  * @return Family keys, in order; shared.
  */
 
-struct sp_strv *scenarios_spectrum(void)
+Strv *scenarios_spectrum(void)
 {
-	static struct sp_strv *keys;
+	static Strv *keys;
 
 	if (!keys)
-		keys = sp_strv_of("invented_x", "invented_zeta", "gain_stages", "txrx", "latlon",
+		keys = Strv::of("invented_x", "invented_zeta", "gain_stages", "txrx", "latlon",
 				  "iq", "timestamp", "threshold", "pitchyaw", "magphase",
 				  "mantissa", NULL);
 
@@ -92,53 +92,53 @@ struct sp_strv *scenarios_spectrum(void)
  * @return The family.
  */
 
-static const struct family *family_of(const char *key)
+static const Family *family_of(const char *key)
 {
-	return static_cast<const struct family*>(sp_map_get(families_by_key(), key));
+	return static_cast<const Family*>(families_by_key()->get(key));
 }
 
 /**
  * @brief Builds every candidate scenario, in a stable order.
  *
- * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ * @return Vector of Scenario *; NULL with a pending error when a builder failed.
  */
 
-struct sp_vec *scenarios_build(void)
+Vec *scenarios_build(void)
 {
-	struct sp_strv *spectrum = scenarios_spectrum();
-	struct sp_vec *found = sp_vec_new();
+	Strv *spectrum = scenarios_spectrum();
+	Vec *found = Vec::create();
 	size_t i;
 
 	for (i = 0; i < spectrum->len; i++)
-		sp_vec_push(found, shapes_partial_slot(family_of(spectrum->items[i])));
+		found->push(shapes_partial_slot(family_of(spectrum->items[i])));
 
 	for (i = 0; i < SP_ARRAY_LEN(word_order); i++)
-		sp_vec_push(found, shapes_word_order(family_of(word_order[i])));
+		found->push(shapes_word_order(family_of(word_order[i])));
 
 	for (i = 0; i < SP_ARRAY_LEN(packing); i++)
-		sp_vec_push(found, shapes_packing_slot_unknown(family_of(packing[i])));
+		found->push(shapes_packing_slot_unknown(family_of(packing[i])));
 
 	for (i = 0; i < SP_ARRAY_LEN(pressure_asks); i++)
-		sp_vec_push(found, shapes_incomplete_struct(family_of(pressure_asks[i][1]),
+		found->push(shapes_incomplete_struct(family_of(pressure_asks[i][1]),
 							    pressure_asks[i][0]));
 
 	for (i = 0; i < SP_ARRAY_LEN(enum_keys); i++)
-		sp_vec_push(found, shapes_enum_unknown(family_of(enum_keys[i])));
+		found->push(shapes_enum_unknown(family_of(enum_keys[i])));
 
 	for (i = 0; i < SP_ARRAY_LEN(word_assign); i++)
-		sp_vec_push(found, shapes_word_assignment_unknown(family_of(word_assign[i])));
+		found->push(shapes_word_assignment_unknown(family_of(word_assign[i])));
 
 	for (i = 0; i < spectrum->len; i++)
-		sp_vec_push(found, shapes_absence(family_of(spectrum->items[i])));
+		found->push(shapes_absence(family_of(spectrum->items[i])));
 
 	for (i = 0; i < spectrum->len; i++)
-		sp_vec_push(found, shapes_partial_slot_supported(family_of(spectrum->items[i])));
+		found->push(shapes_partial_slot_supported(family_of(spectrum->items[i])));
 
 	for (i = 0; i < SP_ARRAY_LEN(complete); i++)
-		sp_vec_push(found, shapes_complete_struct(family_of(complete[i])));
+		found->push(shapes_complete_struct(family_of(complete[i])));
 
 	for (i = 0; i < SP_ARRAY_LEN(absence_supported); i++)
-		sp_vec_push(found, shapes_absence_supported(family_of(absence_supported[i])));
+		found->push(shapes_absence_supported(family_of(absence_supported[i])));
 
 	return found;
 }
@@ -150,21 +150,21 @@ struct sp_vec *scenarios_build(void)
  * @return JSON object with sorted keys.
  */
 
-char *scenarios_serialize(const struct scenario *scenario)
+char *scenarios_serialize(const Scenario *scenario)
 {
 	sp_val *units = spv_list();
 	sp_val *keys = spv_list();
 	size_t i;
 
 	for (i = 0; i < scenario->units->len; i++) {
-		const struct unit *unit = static_cast<const struct unit*>(scenario->units->items[i]);
+		const Unit *unit = static_cast<const Unit*>(scenario->units->items[i]);
 
 		spv_append(units, spv_list_of(4, spv_str(unit->key), spv_str(unit->section),
 					      spv_int(unit->page), spv_str(unit->text)));
 	}
 
 	for (i = 0; i < scenario->structures->len; i++)
-		spv_append(keys, spv_str(((struct structure *)scenario->structures->items[i])->key));
+		spv_append(keys, spv_str(((Structure *)scenario->structures->items[i])->key));
 
 	return sp_json_dumps_ex(spv_dict_of("scenario_id", spv_str(scenario->scenario_id),
 					    "shape", spv_str(scenario->shape),
@@ -181,12 +181,12 @@ char *scenarios_serialize(const struct scenario *scenario)
 /**
  * @brief The candidate pool, built once and shared.
  *
- * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ * @return Vector of Scenario *; NULL with a pending error when a builder failed.
  */
 
-struct sp_vec *scenarios_scenarios(void)
+Vec *scenarios_scenarios(void)
 {
-	static struct sp_vec *pool;
+	static Vec *pool;
 
 	if (!pool)
 		pool = scenarios_build();

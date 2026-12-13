@@ -115,7 +115,7 @@ bool evidence_graph_is_row_like(const sp_val *unit)
 	text = clean(spv_as_str(spv_get(unit, "text")));
 
 	return provision_identity_table_row_match(text, NULL, NULL) &&
-	       !sp_re_match_p(CAPTION, SP_RE_I, text);
+	       !Re::match_p(CAPTION, SP_RE_I, text);
 }
 
 /**
@@ -131,7 +131,7 @@ bool evidence_graph_is_caption(const sp_val *unit)
 		return false;
 
 	return sp_streq(content_type(unit), "TABLE") &&
-	       sp_re_match_p(CAPTION, SP_RE_I, clean(spv_as_str(spv_get(unit, "text"))));
+	       Re::match_p(CAPTION, SP_RE_I, clean(spv_as_str(spv_get(unit, "text"))));
 }
 
 /**
@@ -141,9 +141,9 @@ bool evidence_graph_is_caption(const sp_val *unit)
  * @return The table.
  */
 
-struct table *table_new(sp_val *caption)
+Table *Table::create(sp_val *caption)
 {
-	struct table *self = SP_NEW(struct table);
+	Table *self = SP_NEW(Table);
 
 	self->caption = caption;
 	self->rows = spv_list();
@@ -154,66 +154,62 @@ struct table *table_new(sp_val *caption)
 /**
  * @brief Gives the section the caption sits in.
  *
- * @param self  The table.
  * @return The caption's "section", "" when it has none.
  */
 
-const char *table_section(const struct table *self)
+const char *Table::section() const
 {
-	return text_of(self->caption, "section");
+	return text_of(this->caption, "section");
 }
 
 /**
  * @brief Gives the caption's source id.
  *
- * @param self  The table.
  * @return The caption's "source_id", "" when it has none.
  */
 
-const char *table_source_id(const struct table *self)
+const char *Table::source_id() const
 {
-	return text_of(self->caption, "source_id");
+	return text_of(this->caption, "source_id");
 }
 
 /**
  * @brief Gives the caption's text on one line.
  *
- * @param self  The table.
  * @return The text with every whitespace run folded to one space.
  */
 
-const char *table_title(const struct table *self)
+const char *Table::title() const
 {
-	return clean(spv_as_str(spv_get(self->caption, "text")));
+	return clean(spv_as_str(spv_get(this->caption, "text")));
 }
 
 /**
  * @brief Gives the provision key of every row, in the order they were read.
  *
- * @param self  The table.
- * @return The keys (struct table_row_key *); NULL with a pending error when
+ * @return The keys (TableRowKey *); NULL with a pending error when
  *         reading a row's records fails.
  */
 
-struct sp_vec *table_keys(const struct table *self)
+Vec *Table::keys() const
 {
-	const char *identity = provision_identity_table_identity(self->caption);
-	struct sp_vec *found = sp_vec_new();
+	const char *identity = provision_identity_table_identity(this->caption);
+	Vec *found = Vec::create();
 	sp_val *row;
 	size_t i;
 
-	SPV_LIST_FOREACH(self->rows, row) {
-		struct sp_vec *records = provision_identity_records_from_unit(row, identity);
+	SPV_LIST_FOREACH(this->rows, row) {
+		Vec *records = provision_identity_records_from_unit(row, identity);
 
 		if (!records && sp_err())
 			return NULL;
 
 		for (i = 0; records && i < records->len; i++) {
-			const struct provision_record *record = static_cast<const struct provision_record*>(records->items[i]);
-			const struct table_row_key *key = table_row_key_of(record->key);
+			const ProvisionRecord *record = static_cast<const ProvisionRecord*>(records->items[i]);
+			const TableRowKey *key = TableRowKey::of(record->key);
 
 			if (key)
-				sp_vec_push(found, (void *)key);
+				found->push((void *)key);
 		}
 	}
 
@@ -223,16 +219,15 @@ struct sp_vec *table_keys(const struct table *self)
 /**
  * @brief Gives the row unit whose leading key is `key`.
  *
- * @param self  The table.
  * @param key   The number a row starts with.
  * @return The first such row; NULL when there is none.
  */
 
-sp_val *table_row_for(const struct table *self, int64_t key)
+sp_val *Table::row_for(int64_t key) const
 {
 	sp_val *row;
 
-	SPV_LIST_FOREACH(self->rows, row) {
+	SPV_LIST_FOREACH(this->rows, row) {
 		int64_t found;
 
 		if (provision_identity_table_row_match(clean(spv_as_str(spv_get(row, "text"))),
@@ -287,24 +282,24 @@ static int document_order(const void *a, const void *b, void *ctx)
  * ends the table.
  *
  * @param units  List of units; items that are not dicts are skipped.
- * @return The tables (struct table *), in document order.
+ * @return The tables (Table *), in document order.
  */
 
-struct sp_vec *evidence_graph_tables_in(const sp_val *units)
+Vec *evidence_graph_tables_in(const sp_val *units)
 {
-	struct sp_vec *ordered = sp_vec_new();
-	struct sp_vec *found = sp_vec_new();
-	struct table *current = NULL;
+	Vec *ordered = Vec::create();
+	Vec *found = Vec::create();
+	Table *current = NULL;
 	int header_budget = 0;
 	sp_val *unit;
 	size_t i;
 
 	SPV_LIST_FOREACH(units, unit) {
 		if (spv_is_dict(unit))
-			sp_vec_push(ordered, unit);
+			ordered->push(unit);
 	}
 
-	sp_vec_sort(ordered, document_order, NULL);
+	ordered->sort(document_order, NULL);
 
 	for (i = 0; i < ordered->len; i++) {
 		bool same_section, near;
@@ -313,16 +308,16 @@ struct sp_vec *evidence_graph_tables_in(const sp_val *units)
 		unit = static_cast<sp_val*>(ordered->items[i]);
 
 		if (evidence_graph_is_caption(unit)) {
-			current = table_new(unit);
+			current = Table::create(unit);
 			header_budget = HEADER_TOLERANCE;
-			sp_vec_push(found, current);
+			found->push(current);
 			continue;
 		}
 
 		if (!current)
 			continue;
 
-		same_section = sp_streq(text_of(unit, "section"), table_section(current));
+		same_section = sp_streq(text_of(unit, "section"), current->section());
 		page = spv_as_float(or_zero(unit, "page"), 0.0) -
 		       spv_as_float(or_zero(current->caption, "page"), 0.0);
 		near = (page < 0 ? -page : page) <= MAX_PAGE_SPAN;
@@ -364,7 +359,7 @@ struct sp_vec *evidence_graph_tables_in(const sp_val *units)
 
 void evidence_graph_link(const sp_val *units, sp_val **to_caption, sp_val **to_rows)
 {
-	struct sp_vec *tables = evidence_graph_tables_in(units);
+	Vec *tables = evidence_graph_tables_in(units);
 	sp_val *row;
 	size_t i;
 
@@ -372,9 +367,9 @@ void evidence_graph_link(const sp_val *units, sp_val **to_caption, sp_val **to_r
 	*to_rows = spv_dict();
 
 	for (i = 0; i < tables->len; i++) {
-		struct table *table = static_cast<struct table*>(tables->items[i]);
+		Table *table = static_cast<Table*>(tables->items[i]);
 
-		spv_set(*to_rows, table_source_id(table), spv_copy(table->rows));
+		spv_set(*to_rows, table->source_id(), spv_copy(table->rows));
 
 		SPV_LIST_FOREACH(table->rows, row)
 			spv_set(*to_caption, text_of(row, "source_id"), table->caption);

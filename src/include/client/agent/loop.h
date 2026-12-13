@@ -31,52 +31,10 @@
 
 #include <common/sp.h>
 
-struct host;
-struct raw_turn;
-struct tool_record;
-
-/** @brief Output tokens reserved per request: the custom provider profile's default. */
-
-#define LOOP_MAX_TOKENS 65536
-
-/** @brief Times a text reply cut by the output limit is asked to continue. */
-
-#define LOOP_LENGTH_CONTINUATIONS 4
-
-/** @brief Times a tool-call reply cut by the output limit is asked again. */
-
-#define LOOP_TRUNCATED_CALL_RETRIES 4
-
-/** @brief Nudges after a "tool_calls" finish that carried no call. */
-
-#define LOOP_DROPPED_CALL_NUDGES 3
-
-/** @brief Silent retries of a reply whose tool-call arguments are not JSON. */
-
-#define LOOP_INVALID_JSON_RETRIES 2
-
-/** @brief Nudges after a reply that ends on an intent instead of an action. */
-
-#define LOOP_CONTINUE_NUDGES 2
-
-/**
- * @brief What one user turn came to.
- */
-
-struct core_result {
-	const char *final;      /**< The answer; "" when the turn produced none. */
-	sp_val *messages;       /**< The whole conversation, system message first. */
-	struct sp_vec *records; /**< `struct tool_record *`, one per call made. */
-
-	/**
-	 * Why the loop stopped: "completed", "iterations", "tool_budget",
-	 * "context", "halted", "truncated", "model_error" or "cancelled".
-	 */
-
-	const char *stop;
-	int64_t iterations; /**< Model requests made, the summary request excepted. */
-	const char *error;  /**< The model's error when stop is "model_error", else NULL. */
-};
+class CoreResult;
+class Host;
+class RawTurn;
+class ToolRecord;
 
 /**
  * @brief Sends one request to the model.
@@ -89,7 +47,7 @@ struct core_result {
  *         NULL with a pending error, which ends the turn.
  */
 
-typedef struct raw_turn *(*loop_model_fn)(void *ctx, sp_val *messages, sp_val *tools,
+typedef RawTurn *(*loop_model_fn)(void *ctx, sp_val *messages, sp_val *tools,
 					  int64_t max_tokens);
 
 /**
@@ -121,7 +79,7 @@ typedef void (*loop_on_tool_fn)(void *ctx, const char *name, sp_val *arguments);
  * @return The note, or NULL for none.
  */
 
-typedef const char *(*loop_advisory_fn)(void *ctx, struct tool_record *record);
+typedef const char *(*loop_advisory_fn)(void *ctx, ToolRecord *record);
 
 /**
  * @brief Whether the turn must stop now.
@@ -131,6 +89,60 @@ typedef const char *(*loop_advisory_fn)(void *ctx, struct tool_record *record);
  */
 
 typedef bool (*loop_cancelled_fn)(void *ctx);
+
+/** @brief Output tokens reserved per request: the custom provider profile's default. */
+
+#define LOOP_MAX_TOKENS 65536
+
+/** @brief Times a text reply cut by the output limit is asked to continue. */
+
+#define LOOP_LENGTH_CONTINUATIONS 4
+
+/** @brief Times a tool-call reply cut by the output limit is asked again. */
+
+#define LOOP_TRUNCATED_CALL_RETRIES 4
+
+/** @brief Nudges after a "tool_calls" finish that carried no call. */
+
+#define LOOP_DROPPED_CALL_NUDGES 3
+
+/** @brief Silent retries of a reply whose tool-call arguments are not JSON. */
+
+#define LOOP_INVALID_JSON_RETRIES 2
+
+/** @brief Nudges after a reply that ends on an intent instead of an action. */
+
+#define LOOP_CONTINUE_NUDGES 2
+
+/**
+ * @brief What one user turn came to.
+ */
+
+class CoreResult {
+public:
+	const char *final;      /**< The answer; "" when the turn produced none. */
+	sp_val *messages;       /**< The whole conversation, system message first. */
+	Vec *records; /**< `ToolRecord *`, one per call made. */
+
+	/**
+	 * Why the loop stopped: "completed", "iterations", "tool_budget",
+	 * "context", "halted", "truncated", "model_error" or "cancelled".
+	 */
+
+	const char *stop;
+	int64_t iterations; /**< Model requests made, the summary request excepted. */
+	const char *error;  /**< The model's error when stop is "model_error", else NULL. */
+
+	/**
+	 * @brief Builds a result for a conversation that has not stopped yet.
+	 *
+	 * @param final     The answer so far; NULL reads as "".
+	 * @param messages  List of the conversation's messages, kept by reference.
+	 * @return A result with no record, stop "completed", no iteration, no error.
+	 */
+
+	static CoreResult *create(const char *final, sp_val *messages);
+};
 
 /**
  * @brief The arguments of loop_run().
@@ -144,7 +156,7 @@ typedef bool (*loop_cancelled_fn)(void *ctx);
 struct loop_run_opts {
 	loop_model_fn model;      /**< Sends a request to the model. */
 	void *model_ctx;          /**< Context of model. */
-	struct host *host;        /**< Control plane every call crosses. */
+	Host *host;        /**< Control plane every call crosses. */
 	const char *system;       /**< The system message. */
 	const sp_val *history;    /**< List of earlier {"role", "content"} turns; NULL = none. */
 	const char *request;      /**< The user's message. */
@@ -170,16 +182,6 @@ struct loop_run_opts {
 };
 
 /**
- * @brief Builds a result for a conversation that has not stopped yet.
- *
- * @param final     The answer so far; NULL reads as "".
- * @param messages  List of the conversation's messages, kept by reference.
- * @return A result with no record, stop "completed", no iteration, no error.
- */
-
-struct core_result *core_result_new(const char *final, sp_val *messages);
-
-/**
  * @brief Runs one user turn to its answer.
  *
  * The tool surface is checked before the first request. Every tool call is
@@ -191,6 +193,6 @@ struct core_result *core_result_new(const char *final, sp_val *messages);
  *            arguments, would be offered that nothing here executes.
  */
 
-struct core_result *loop_run(const struct loop_run_opts *opts);
+CoreResult *loop_run(const struct loop_run_opts *opts);
 
 #endif

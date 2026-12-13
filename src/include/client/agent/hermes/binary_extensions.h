@@ -27,7 +27,7 @@
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *binary_extensions_binary_extensions(void);
+const Set *binary_extensions_binary_extensions(void);
 
 /**
  * @brief Whether a path has a binary extension.
@@ -50,7 +50,7 @@ bool binary_extensions_has_binary_extension(const char *path);
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *binary_extensions_opaque_document_extensions(void);
+const Set *binary_extensions_opaque_document_extensions(void);
 
 /**
  * @brief Whether a path names an opaque container document (.docx and such).

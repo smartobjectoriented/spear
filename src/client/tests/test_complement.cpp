@@ -82,16 +82,16 @@ static const char *const answers[] = {
 
 static void test_pool(void)
 {
-	const struct sp_vec *pool = complement_complement_scenarios();
+	const Vec *pool = complement_complement_scenarios();
 	size_t i;
 
 	SP_EXPECT(pool != NULL);
 	SP_EXPECT_INT((int64_t)pool->len, (int64_t)SP_ARRAY_LEN(expected));
 
 	for (i = 0; pool && i < pool->len && i < SP_ARRAY_LEN(expected); i++) {
-		SP_EXPECT_STR(((struct scenario *)pool->items[i])->scenario_id,
+		SP_EXPECT_STR(((Scenario *)pool->items[i])->scenario_id,
 			      expected[i].scenario_id);
-		SP_EXPECT_STR(abstention_digest(static_cast<const struct scenario*>(pool->items[i])), expected[i].sha256);
+		SP_EXPECT_STR(abstention_digest(static_cast<const Scenario*>(pool->items[i])), expected[i].sha256);
 	}
 }
 
@@ -102,14 +102,14 @@ static void test_pool(void)
  * @return The scenario, or NULL.
  */
 
-static const struct scenario *find(const char *id)
+static const Scenario *find(const char *id)
 {
-	const struct sp_vec *pool = complement_complement_scenarios();
+	const Vec *pool = complement_complement_scenarios();
 	size_t i;
 
 	for (i = 0; i < pool->len; i++) {
-		if (sp_streq(((struct scenario *)pool->items[i])->scenario_id, id))
-			return static_cast<const struct scenario*>(pool->items[i]);
+		if (sp_streq(((Scenario *)pool->items[i])->scenario_id, id))
+			return static_cast<const Scenario*>(pool->items[i]);
 	}
 
 	return NULL;
@@ -142,7 +142,7 @@ static void test_classify(void)
 		  "OTHER", "CORRECT_ABSTENTION", "NO_ANSWER" },
 	};
 	sp_val *calls = spv_list_of(1, spv_int(1));
-	const struct scenario *s;
+	const Scenario *s;
 	size_t i, j;
 
 	for (i = 0; i < SP_ARRAY_LEN(ids); i++) {
@@ -164,8 +164,8 @@ static void test_classify(void)
 
 static void test_assignment(void)
 {
-	const struct scenario *slot = find("two_slot-iq");
-	const struct scenario *offset = find("byte_offset-txrx");
+	const Scenario *slot = find("two_slot-iq");
+	const Scenario *offset = find("byte_offset-txrx");
 	sp_val *claim;
 
 	claim = complement_assignment(slot, answers[0]);

@@ -13,9 +13,9 @@
 
 #include <common/sp.h>
 
-struct knowledge_store;
-struct trace_emitter;
-struct workspace_context;
+class KnowledgeStore;
+class TraceEmitter;
+class WorkspaceContext;
 
 /**
  * @brief Usage text of the /knowledge command.
@@ -37,7 +37,7 @@ struct workspace_context;
 struct knowledge_commands_library_skill {
 	const char *name;      /**< The skill's name. */
 	const char *document;  /**< Its full text. */
-	struct sp_strv *scope; /**< The scope it states; empty when it states none. */
+	Strv *scope; /**< The scope it states; empty when it states none. */
 };
 
 /**
@@ -70,10 +70,10 @@ const char *knowledge_commands_own_skills_dir(void);
 /**
  * @brief Loads the library a session works from: the shipped skills and the user's.
  *
- * @return The skills: struct skill *.
+ * @return The skills: Skill *.
  */
 
-struct sp_vec *knowledge_commands_load_skills(void);
+Vec *knowledge_commands_load_skills(void);
 
 /**
  * @brief Writes a skill file.
@@ -88,8 +88,8 @@ struct sp_vec *knowledge_commands_load_skills(void);
  */
 
 char *knowledge_commands_skill_save(const char *name, const char *content,
-				    const char *description, const struct sp_strv *scope,
-				    const struct sp_strv *requires_);
+				    const char *description, const Strv *scope,
+				    const Strv *requires_);
 
 /**
  * @brief Lists every runnable skill.
@@ -101,7 +101,7 @@ char *knowledge_commands_skill_save(const char *name, const char *content,
  * @return The skills: struct knowledge_commands_library_skill *.
  */
 
-struct sp_vec *knowledge_commands_library_skills(void);
+Vec *knowledge_commands_library_skills(void);
 
 /**
  * @brief Records the operator's statement as workspace knowledge (/remember).
@@ -148,7 +148,7 @@ char *knowledge_commands_legacy_notes_notice(void);
  * @exception Exception when the store cannot be opened.
  */
 
-struct knowledge_store *knowledge_commands_knowledge_store(struct trace_emitter *trace,
+KnowledgeStore *knowledge_commands_knowledge_store(TraceEmitter *trace,
 							   const char *task_id,
 							   const char *session_id);
 
@@ -158,7 +158,7 @@ struct knowledge_store *knowledge_commands_knowledge_store(struct trace_emitter 
  * @return The workspace.
  */
 
-struct workspace_context *knowledge_commands_current_workspace(void);
+WorkspaceContext *knowledge_commands_current_workspace(void);
 
 /**
  * @brief Runs one /knowledge command, for this session's exact workspace.

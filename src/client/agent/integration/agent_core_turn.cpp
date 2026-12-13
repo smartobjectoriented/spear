@@ -83,12 +83,12 @@ int64_t agent_core_turn_response_max_tokens(void)
  * @return The field names; not to be modified.
  */
 
-const struct sp_set *agent_core_turn_provider_timing_fields(void)
+const Set *agent_core_turn_provider_timing_fields(void)
 {
-	static struct sp_set *fields;
+	static Set *fields;
 
 	if (!fields)
-		fields = sp_set_of("ttft_ms", "prefill_ms", "generation_ms", "wall_ms", "started",
+		fields = Set::of("ttft_ms", "prefill_ms", "generation_ms", "wall_ms", "started",
 				   "ended", "prompt_tokens_per_s", "generation_tokens_per_s", NULL);
 
 	return fields;
@@ -103,22 +103,22 @@ const struct sp_set *agent_core_turn_provider_timing_fields(void)
  * @return The field names; not to be modified.
  */
 
-const struct sp_set *agent_core_turn_core_metric_fields(void)
+const Set *agent_core_turn_core_metric_fields(void)
 {
-	static struct sp_set *fields;
-	const struct sp_strv *metrics;
+	static Set *fields;
+	const Strv *metrics;
 	size_t i;
 
 	if (fields)
 		return fields;
 
-	fields = sp_set_new();
-	metrics = model_backend_call_metrics();
+	fields = Set::create();
+	metrics = ModelBackend::call_metrics();
 
 	for (i = 0; i < metrics->len; i++)
-		sp_set_add(fields, metrics->items[i]);
+		Set::add(fields, metrics->items[i]);
 
-	sp_set_update(fields, sp_set_of("started", "ended", "wall_ms", "finish_reason", "attempts",
+	fields->update(Set::of("started", "ended", "wall_ms", "finish_reason", "attempts",
 					"cancelled", "timed_out", "error", "thinking",
 					"reasoning_budget_reached", "unavailable", NULL));
 
@@ -135,11 +135,11 @@ const struct sp_set *agent_core_turn_core_metric_fields(void)
  * @return The cap; 0 with a pending error when the process-wide one cannot be read.
  */
 
-static int64_t effective_cap(struct model_backend *backend)
+static int64_t effective_cap(ModelBackend *backend)
 {
-	struct replay_backend *replay = replay_backend_cast(backend);
-	sp_val *cap = replay ? replay_backend_response_cap(replay)
-			     : model_backend_attr(backend, "response_cap");
+	ReplayBackend *replay = ReplayBackend::cast(backend);
+	sp_val *cap = replay ? replay->response_cap()
+			     : ModelBackend::get_attr(backend, "response_cap");
 
 	return spv_is_int(cap) ? spv_as_int(cap, 0) : AGENT_CORE_TURN_RESPONSE_MAX_TOKENS;
 }
@@ -184,9 +184,9 @@ static bool unverified_effect(const char *effect)
  * @return The envelope.
  */
 
-struct tool_result_envelope *agent_core_turn_core_envelope(const struct tool_record *record)
+ToolResultEnvelope *agent_core_turn_core_envelope(const ToolRecord *record)
 {
-	struct tool_result_envelope *envelope = tool_result_envelope_new();
+	ToolResultEnvelope *envelope = ToolResultEnvelope::create();
 	sp_val *meta = record->metadata ? spv_copy(record->metadata) : spv_dict();
 	const char *effect = meta_text(meta, "mutation_effect");
 	bool failed = unverified_effect(effect) ||
@@ -194,7 +194,7 @@ struct tool_result_envelope *agent_core_turn_core_envelope(const struct tool_rec
 	bool observed = spv_truthy(spv_get(meta, "mutation_observed"));
 	enum tool_result_status status;
 	const char *text = record->result ? record->result : "";
-	struct sp_strv *paths;
+	Strv *paths;
 
 	if (record->refused)
 		status = TOOL_RESULT_STATUS_DENIED;
@@ -212,14 +212,14 @@ struct tool_result_envelope *agent_core_turn_core_envelope(const struct tool_rec
 	 */
 
 	if (sp_streq(effect, mutation_effect_str(MUTATION_EFFECT_NOOP))) {
-		paths = sp_strv_new();
+		paths = Strv::create();
 	} else if (failed || observed) {
-		paths = sp_strv_copy(record->changed_paths);
+		paths = record->changed_paths->copy();
 
 		if (!paths->len && spv_truthy(spv_get(meta, "mutation_path")))
-			sp_strv_push(paths, spv_to_str(spv_get(meta, "mutation_path")));
+			paths->push(spv_to_str(spv_get(meta, "mutation_path")));
 	} else {
-		paths = sp_strv_copy(record->changed_paths);
+		paths = record->changed_paths->copy();
 	}
 
 	envelope->tool_call_id = record->call_id;
@@ -229,7 +229,7 @@ struct tool_result_envelope *agent_core_turn_core_envelope(const struct tool_rec
 	envelope->status = status;
 	envelope->text = text;
 	envelope->model_content = text;
-	envelope->category = sp_set_has(tool_registry_command_tools(), record->name) ? "command"
+	envelope->category = Set::has(ToolRegistry::command_tools(), record->name) ? "command"
 										     : "file";
 	envelope->duration_seconds = 0.0;
 	envelope->output_bytes = (int64_t)strlen(text);
@@ -237,7 +237,7 @@ struct tool_result_envelope *agent_core_turn_core_envelope(const struct tool_rec
 	envelope->metadata = meta;
 	envelope->mutation = paths->len > 0;
 	envelope->affected_paths = paths;
-	envelope->read_paths = sp_strv_copy(record->read_paths);
+	envelope->read_paths = record->read_paths->copy();
 	envelope->error_category = status == TOOL_RESULT_STATUS_OK ? NULL
 								   : tool_result_status_str(status);
 	envelope->error_summary = status == TOOL_RESULT_STATUS_OK ? NULL : sp_cpslice(text, 0, 240);
@@ -257,7 +257,7 @@ struct tool_result_envelope *agent_core_turn_core_envelope(const struct tool_rec
  * @return true when a file was observed to change.
  */
 
-static bool record_observed_change(const struct tool_record *item)
+static bool record_observed_change(const ToolRecord *item)
 {
 	const char *effect = meta_text(item->metadata, "mutation_effect");
 
@@ -285,7 +285,7 @@ static bool record_observed_change(const struct tool_record *item)
  * @return The effect's name, "recovery_failed", or "".
  */
 
-static const char *failed_effect(const struct tool_record *item)
+static const char *failed_effect(const ToolRecord *item)
 {
 	const char *effect = meta_text(item->metadata, "mutation_effect");
 
@@ -301,20 +301,20 @@ static const char *failed_effect(const struct tool_record *item)
 /**
  * @brief Earlier turns as plain {"role", "content"} messages, and the request.
  *
- * @param conversation  The task's conversation, struct conversation_message *.
+ * @param conversation  The task's conversation, ConversationMessage *.
  * @param request       Receives the last user message, or "".
  * @return The earlier turns, a list of dicts.
  */
 
-static sp_val *core_history(const struct sp_vec *conversation, const char **request)
+static sp_val *core_history(const Vec *conversation, const char **request)
 {
 	sp_val *turns = spv_list();
 	size_t i, j;
 
 	for (i = 0; conversation && i < conversation->len; i++) {
-		struct conversation_message *message =
-			SP_VEC_AT(struct conversation_message, conversation, i);
-		struct sp_buf *text = sp_buf_new();
+		ConversationMessage *message =
+			SP_VEC_AT(ConversationMessage, conversation, i);
+		Buf *text = Buf::create();
 		char *content;
 
 		for (j = 0; j < message->content->len; j++) {
@@ -322,10 +322,10 @@ static sp_val *core_history(const struct sp_vec *conversation, const char **requ
 				SP_VEC_AT(struct content_block, message->content, j);
 
 			if (block->kind == CONTENT_BLOCK_TEXT)
-				sp_buf_add(text, ((struct text_block *)block)->text);
+				text->add(((TextBlock *)block)->text);
 		}
 
-		content = sp_strip(sp_buf_str(text));
+		content = sp_strip(text->str());
 
 		if (*content && (sp_streq(message->role, "user") ||
 				 sp_streq(message->role, "assistant")))
@@ -427,7 +427,7 @@ static const char *field_text(const sp_val *d, const char *key)
  * @return true for tool results only, an empty list included.
  */
 
-static bool all_tool_results(const struct sp_vec *blocks)
+static bool all_tool_results(const Vec *blocks)
 {
 	size_t i;
 
@@ -442,25 +442,25 @@ static bool all_tool_results(const struct sp_vec *blocks)
 /**
  * @brief Appends blocks to a canonical conversation, grouping tool results.
  *
- * @param conversation  Messages built so far, struct conversation_message *.
+ * @param conversation  Messages built so far, ConversationMessage *.
  * @param role          Role of the blocks.
  * @param blocks        struct content_block *.
  * @return 0, or -1 with a pending error.
  */
 
-static int add_blocks(struct sp_vec *conversation, const char *role, struct sp_vec *blocks)
+static int add_blocks(Vec *conversation, const char *role, Vec *blocks)
 {
-	struct conversation_message *last = static_cast<struct conversation_message*>(conversation->len
+	ConversationMessage *last = static_cast<ConversationMessage*>(conversation->len
 						    ? conversation->items[conversation->len - 1]
 						    : NULL);
-	struct conversation_message *message;
+	ConversationMessage *message;
 
 	if (last && sp_streq(last->role, role) && sp_streq(role, "user") &&
 	    all_tool_results(blocks) && all_tool_results(last->content)) {
-		struct sp_vec *merged = sp_vec_copy(last->content);
+		Vec *merged = last->content->copy();
 
-		sp_vec_extend(merged, blocks);
-		message = conversation_message_new("user", merged, NULL);
+		merged->extend(blocks);
+		message = ConversationMessage::create("user", merged, NULL);
 
 		if (!message)
 			return -1;
@@ -470,12 +470,12 @@ static int add_blocks(struct sp_vec *conversation, const char *role, struct sp_v
 		return 0;
 	}
 
-	message = conversation_message_new(role, blocks, NULL);
+	message = ConversationMessage::create(role, blocks, NULL);
 
 	if (!message)
 		return -1;
 
-	sp_vec_push(conversation, message);
+	conversation->push(message);
 
 	return 0;
 }
@@ -487,14 +487,14 @@ static int add_blocks(struct sp_vec *conversation, const char *role, struct sp_v
  *
  * @param messages      List of {"role", "content", ...} dicts.
  * @param system        Receives the system prompt, its parts joined by a blank line.
- * @param conversation  Receives the messages, struct conversation_message *.
+ * @param conversation  Receives the messages, ConversationMessage *.
  * @return 0, or -1 with a pending error.
  */
 
 int agent_core_turn_canonical_conversation(const sp_val *messages, const char **system,
-					   struct sp_vec **conversation)
+					   Vec **conversation)
 {
-	struct sp_vec *result = sp_vec_new();
+	Vec *result = Vec::create();
 	const char *prompt = "";
 	size_t i, j;
 
@@ -503,7 +503,7 @@ int agent_core_turn_canonical_conversation(const sp_val *messages, const char **
 		const char *role = spv_as_str(spv_get(message, "role"));
 		sp_val *content = spv_get(message, "content");
 		const char *text;
-		struct sp_vec *blocks = sp_vec_new();
+		Vec *blocks = Vec::create();
 		int rc;
 
 		if (!spv_is_dict(message))
@@ -512,18 +512,18 @@ int agent_core_turn_canonical_conversation(const sp_val *messages, const char **
 		if (spv_is_str(content)) {
 			text = spv_as_str(content);
 		} else {
-			struct sp_buf *joined = sp_buf_new();
+			Buf *joined = Buf::create();
 
 			for (j = 0; spv_is_list(content) && j < spv_len(content); j++) {
 				sp_val *part = spv_at(content, (int64_t)j);
 
 				if (spv_is_dict(part))
-					sp_buf_add(joined, spv_has(part, "text")
+					joined->add(spv_has(part, "text")
 								   ? spv_to_str(spv_get(part, "text"))
 								   : "");
 			}
 
-			text = sp_buf_str(joined);
+			text = joined->str();
 		}
 
 		if (sp_streq(role, "system")) {
@@ -532,14 +532,14 @@ int agent_core_turn_canonical_conversation(const sp_val *messages, const char **
 		}
 
 		if (sp_streq(role, "tool")) {
-			sp_vec_push(blocks, tool_result_block_new(field_text(message, "tool_call_id"),
+			blocks->push(ToolResultBlock::create(field_text(message, "tool_call_id"),
 								  text, false));
 			rc = add_blocks(result, "user", blocks);
 		} else if (sp_streq(role, "assistant")) {
 			sp_val *calls = spv_get(message, "tool_calls");
 
 			if (*text)
-				sp_vec_push(blocks, text_block_new(text));
+				blocks->push(TextBlock::create(text));
 
 			for (j = 0; spv_truthy(calls) && j < spv_len(calls); j++) {
 				sp_val *call = spv_at(calls, (int64_t)j);
@@ -548,7 +548,7 @@ int agent_core_turn_canonical_conversation(const sp_val *messages, const char **
 				if (!spv_truthy(function))
 					function = spv_dict();
 
-				sp_vec_push(blocks, tool_use_block_new(
+				blocks->push(ToolUseBlock::create(
 							    field_text(call, "id"),
 							    field_text(function, "name"),
 							    decoded_arguments(spv_get(function, "arguments"))));
@@ -556,7 +556,7 @@ int agent_core_turn_canonical_conversation(const sp_val *messages, const char **
 
 			rc = add_blocks(result, "assistant", blocks);
 		} else {
-			sp_vec_push(blocks, text_block_new(text));
+			blocks->push(TextBlock::create(text));
 			rc = add_blocks(result, "user", blocks);
 		}
 
@@ -579,16 +579,16 @@ int agent_core_turn_canonical_conversation(const sp_val *messages, const char **
  * @return The model turn.
  */
 
-struct model_turn *agent_core_turn_model_turn(const struct raw_turn *raw)
+ModelTurn *agent_core_turn_model_turn(const RawTurn *raw)
 {
-	struct sp_vec *calls = sp_vec_new();
+	Vec *calls = Vec::create();
 	enum stop_reason stop;
 	size_t i;
 
 	for (i = 0; i < spv_len(raw->calls); i++) {
 		sp_val *call = spv_at(raw->calls, (int64_t)i);
 
-		sp_vec_push(calls, model_tool_call_new(field_text(call, "id"),
+		calls->push(ModelToolCall::create(field_text(call, "id"),
 						       field_text(call, "name"),
 						       decoded_arguments(spv_get(call, "arguments"))));
 	}
@@ -602,7 +602,7 @@ struct model_turn *agent_core_turn_model_turn(const struct raw_turn *raw)
 	else
 		stop = STOP_REASON_END_TURN;
 
-	return model_turn_new(sp_or(raw->text, ""), calls, stop, raw->usage, raw->error);
+	return ModelTurn::create(sp_or(raw->text, ""), calls, stop, raw->usage, raw->error);
 }
 
 /**
@@ -617,16 +617,16 @@ struct model_turn *agent_core_turn_model_turn(const struct raw_turn *raw)
  * @param context  Task the turn belongs to.
  * @param reason   Why the first pass stopped.
  * @param project  The project's validations of the final state,
- *                 struct project_validation_evidence *; NULL for none.
+ *                 ProjectValidationEvidence *; NULL for none.
  * @param verdict  The verdict on the first pass.
  * @param breaker  The turn's refusal breaker.
  * @return The first failed validation, or NULL when no repair is due.
  */
 
-struct project_validation_evidence *agent_core_turn_repairable_failure(
-	const struct agent_context *context, enum runtime_terminal_reason reason,
-	const struct sp_vec *project, const struct verdict *verdict,
-	const struct refusal_breaker *breaker)
+ProjectValidationEvidence *agent_core_turn_repairable_failure(
+	const AgentContext *context, enum runtime_terminal_reason reason,
+	const Vec *project, const Verdict *verdict,
+	const RefusalBreaker *breaker)
 {
 	size_t i;
 
@@ -634,13 +634,13 @@ struct project_validation_evidence *agent_core_turn_repairable_failure(
 		return NULL;
 
 	if (reason != RUNTIME_TERMINAL_REASON_COMPLETED || breaker->tripped ||
-	    cancellation_token_is_cancelled(context->cancellation) ||
+	    CancellationToken::is_cancelled(context->cancellation) ||
 	    !sp_streq(verdict->state, "UNVERIFIED"))
 		return NULL;
 
 	for (i = 0; project && i < project->len; i++) {
-		struct project_validation_evidence *run =
-			SP_VEC_AT(struct project_validation_evidence, project, i);
+		ProjectValidationEvidence *run =
+			SP_VEC_AT(ProjectValidationEvidence, project, i);
 
 		if (sp_streq(run->status, VERDICT_FAILED))
 			return run;
@@ -657,7 +657,7 @@ struct project_validation_evidence *agent_core_turn_repairable_failure(
  * @return The request text.
  */
 
-char *agent_core_turn_repair_request(const struct project_validation_evidence *failed,
+char *agent_core_turn_repair_request(const ProjectValidationEvidence *failed,
 				     int64_t epoch)
 {
 	const char *origin, *status = "non-zero";
@@ -673,11 +673,11 @@ char *agent_core_turn_repair_request(const struct project_validation_evidence *f
 	output = sp_strip(sp_or(failed->evidence, ""));
 
 	if (sp_endswith(output, ")")) {
-		struct sp_strv *lines = sp_splitlines(output, false);
+		Strv *lines = sp_splitlines(output, false);
 		const char *last = lines->items[lines->len - 1];
 
 		if (sp_contains(last, "(exit status ")) {
-			struct sp_strv *parts = sp_rsplit_n(last, "(exit status ", 1);
+			Strv *parts = sp_rsplit_n(last, "(exit status ", 1);
 
 			status = sp_rstrip_chars(parts->items[1], ")");
 		}
@@ -706,7 +706,7 @@ char *agent_core_turn_repair_request(const struct project_validation_evidence *f
 
 struct generated_in {
 	const char *root;
-	struct sp_map *answers; /**< path -> the answer, (void *)1 or (void *)2 */
+	Map *answers; /**< path -> the answer, (void *)1 or (void *)2 */
 };
 
 /**
@@ -726,19 +726,19 @@ static bool generated(void *ctx, const char *path)
 	struct generated_in *self = static_cast<struct generated_in*>(ctx);
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *done;
-	void *known = sp_map_get(self->answers, path);
+	void *known = self->answers->get(path);
 	bool answer;
 
 	if (known)
 		return known == (void *)1;
 
-	if (verdict_generated_path(path)) {
+	if (Verdict::generated_path(path)) {
 		answer = true;
 	} else {
 		opts.capture_output = true;
 		opts.timeout = 5;
 		opts.raise_timeout = true;
-		done = sp_proc_run(sp_strv_of("git", "-C", self->root, "check-ignore", "-q", "--",
+		done = sp_proc_run(Strv::of("git", "-C", self->root, "check-ignore", "-q", "--",
 					      path, NULL),
 				   &opts);
 
@@ -753,7 +753,7 @@ static bool generated(void *ctx, const char *path)
 		}
 	}
 
-	sp_map_set(self->answers, path, answer ? (void *)1 : (void *)2);
+	self->answers->set(path, answer ? (void *)1 : (void *)2);
 
 	return answer;
 }
@@ -770,7 +770,7 @@ static struct generated_in *generated_in(const char *root)
 	struct generated_in *self = SP_NEW(struct generated_in);
 
 	self->root = root;
-	self->answers = sp_map_new();
+	self->answers = Map::create();
 
 	return self;
 }
@@ -809,7 +809,7 @@ static const char *relative_label(void *ctx, const char *path)
  * @return The directory; NULL with a pending error.
  */
 
-static const char *project_root(const struct agent_context *context)
+static const char *project_root(const AgentContext *context)
 {
 	return sp_empty(context->project_root) ? sp_fs_getcwd() : context->project_root;
 }
@@ -846,8 +846,8 @@ static void add_total(sp_val *totals, const char *name, const sp_val *value)
  * @return 0.
  */
 
-static int measured(struct agent_context *context, struct trace_span *span,
-		    const struct raw_turn *raw, sp_val *totals, bool replayed)
+static int measured(AgentContext *context, TraceSpan *span,
+		    const RawTurn *raw, sp_val *totals, bool replayed)
 {
 	sp_val *metrics = raw->metrics ? spv_copy(raw->metrics) : spv_dict();
 	sp_val *usage = raw->usage ? raw->usage : spv_dict();
@@ -878,8 +878,8 @@ static int measured(struct agent_context *context, struct trace_span *span,
 		 * while the span's own duration stays measured here.
 		 */
 
-		struct sp_strv *timing = sp_set_sorted(agent_core_turn_provider_timing_fields());
-		struct sp_strv *names = spv_keys(metrics);
+		Strv *timing = agent_core_turn_provider_timing_fields()->sorted();
+		Strv *names = spv_keys(metrics);
 		sp_val *recorded = spv_dict();
 		sp_val *kept = spv_dict();
 		size_t i;
@@ -890,7 +890,7 @@ static int measured(struct agent_context *context, struct trace_span *span,
 		}
 
 		for (i = 0; i < names->len; i++) {
-			if (sp_set_has(agent_core_turn_core_metric_fields(), names->items[i]) &&
+			if (Set::has(agent_core_turn_core_metric_fields(), names->items[i]) &&
 			    !spv_has(recorded, names->items[i]))
 				spv_set(kept, names->items[i], spv_get(metrics, names->items[i]));
 		}
@@ -915,12 +915,12 @@ static int measured(struct agent_context *context, struct trace_span *span,
 	fields.metadata = metadata;
 
 	if (!sp_empty(raw->error) && !cancelled) {
-		trace_span_fail(span, NULL, raw->error, &fields);
+		span->fail(NULL, raw->error, &fields);
 	} else {
 		fields.status = cancelled ? EVENT_STATUS_CANCELLED : EVENT_STATUS_OK;
 		fields.input_tokens = spv_get(usage, "prompt_tokens");
 		fields.output_tokens = spv_get(usage, "completion_tokens");
-		trace_span_finish(span, &fields);
+		span->finish(&fields);
 	}
 
 	tokens = spv_get(metrics, "reasoning_tokens");
@@ -963,19 +963,18 @@ static int measured(struct agent_context *context, struct trace_span *span,
  *         error only for an error that is not an Exception.
  */
 
-static struct training_recorder *begin_core_turn(struct agent_context *context,
+static TrainingRecorder *begin_core_turn(AgentContext *context,
 						 const sp_val *messages, bool tools_enabled)
 {
-	struct training_recorder *recorder = context->training_recorder;
-	struct sp_vec *conversation;
+	TrainingRecorder *recorder = context->training_recorder;
+	Vec *conversation;
 	const char *system, *category;
 
 	if (!recorder)
 		return NULL;
 
 	if (agent_core_turn_canonical_conversation(messages, &system, &conversation) == 0 &&
-	    training_recorder_begin_model_turn(
-		    recorder, system, conversation, context->tools, context->role,
+	    recorder->begin_model_turn(system, conversation, context->tools, context->role,
 		    sp_streq(context->role, "main") ? "primary_agent" : context->role,
 		    context->working_state->mutation_generation, NULL, false, tools_enabled) == 0)
 		return recorder;
@@ -998,25 +997,25 @@ static struct training_recorder *begin_core_turn(struct agent_context *context,
  */
 
 struct core_turn {
-	struct agent_runtime *self;
-	struct agent_context *context;
-	struct sp_strv *transcript;
-	struct sp_strv *tool_log;
+	AgentRuntime *self;
+	AgentContext *context;
+	Strv *transcript;
+	Strv *tool_log;
 	sp_val *trajectory;			/**< A list of dicts. */
 	sp_val *cache;				/**< The turn's execution cache, a dict. */
 	bool did_modify;
-	struct sp_strv *failed_effects;
-	struct refusal_breaker *breaker;
-	struct repeat_breaker *repeats;
-	struct exploration_monitor *exploration;
-	struct scope_monitor *scope_monitor;
-	struct progress_review *progress_review;
-	struct causal_review *causal_review;
-	struct episode_collector *learning;
+	Strv *failed_effects;
+	RefusalBreaker *breaker;
+	RepeatBreaker *repeats;
+	ExplorationMonitor *exploration;
+	ScopeMonitor *scope_monitor;
+	ProgressReview *progress_review;
+	CausalReview *causal_review;
+	EpisodeCollector *learning;
 	sp_val *pending_advisory;		/**< call id -> advisory text */
-	struct host *host;
-	struct model_backend *backend;
-	struct task_scope *scope;
+	Host *host;
+	ModelBackend *backend;
+	TaskScope *scope;
 	bool replayed;
 	const char *objective;
 	const char *root;			/**< The project root or the working directory. */
@@ -1026,8 +1025,8 @@ struct core_turn {
 	int64_t cap;
 	sp_val *totals;
 	bool streams_cancellably;
-	struct result_comparison *comparison;	/**< The replay's, or NULL. */
-	struct recording_backend *recording;	/**< Records the expectations, or NULL. */
+	ResultComparison *comparison;	/**< The replay's, or NULL. */
+	RecordingBackend *recording;	/**< Records the expectations, or NULL. */
 	bool comparison_unavailable;
 	sp_val *comparison_first;
 	int64_t window;
@@ -1058,7 +1057,7 @@ static void add_advisory(struct core_turn *t, const char *call_id, const char *n
  * @return The advisory, or NULL.
  */
 
-static const char *take_advisory(void *ctx, struct tool_record *item)
+static const char *take_advisory(void *ctx, ToolRecord *item)
 {
 	struct core_turn *t = static_cast<struct core_turn*>(ctx);
 	sp_val *advice = spv_pop_key(t->pending_advisory, item->call_id);
@@ -1081,7 +1080,7 @@ static const char *take_advisory(void *ctx, struct tool_record *item)
 
 static void comparison_notice(struct core_turn *t, sp_val *evidence, const char *kind)
 {
-	struct agent_context *context = t->context;
+	AgentContext *context = t->context;
 
 	if (sp_streq(kind, "divergence")) {
 		if (t->comparison_first)
@@ -1113,12 +1112,12 @@ static void comparison_notice(struct core_turn *t, sp_val *evidence, const char 
  * @return 0, or -1 with a pending error.
  */
 
-static int compare_results(struct core_turn *t, struct tool_record *item)
+static int compare_results(struct core_turn *t, ToolRecord *item)
 {
-	struct agent_context *context = t->context;
+	AgentContext *context = t->context;
 
 	if (t->comparison) {
-		sp_val *evidence = result_comparison_check(t->comparison, item);
+		sp_val *evidence = t->comparison->check(item);
 		const char *category;
 
 		if (!evidence) {
@@ -1135,7 +1134,7 @@ static int compare_results(struct core_turn *t, struct tool_record *item)
 	}
 
 	if (t->recording) {
-		recording_backend_record_tool_result(t->recording, item);
+		RecordingBackend::record_tool_result(t->recording, item);
 
 		if (sp_err()) {
 			const char *category;
@@ -1166,15 +1165,15 @@ static int compare_results(struct core_turn *t, struct tool_record *item)
  *         checking category and saw the current generation.
  */
 
-static bool verified_check(const struct agent_context *context,
-			   const struct verification_evidence *evidence)
+static bool verified_check(const AgentContext *context,
+			   const VerificationEvidence *evidence)
 {
 	static const char *const categories[] = { "build", "unit_test", "integration_test",
 						  "lint", "static_analysis", "execution" };
 	const char *category;
 	size_t i;
 
-	if (!evidence || !evidence->executed || !verification_evidence_proves_change(evidence) ||
+	if (!evidence || !evidence->executed || !evidence->proves_change() ||
 	    !sp_streq(verification_outcome_str(evidence->outcome), "passed") ||
 	    evidence->mutation_generation != context->working_state->mutation_generation)
 		return false;
@@ -1199,31 +1198,31 @@ static bool verified_check(const struct agent_context *context,
  * @param item  The call as the host reports it.
  */
 
-static void record(void *ctx, struct tool_record *item)
+static void record(void *ctx, ToolRecord *item)
 {
 	struct core_turn *t = static_cast<struct core_turn*>(ctx);
-	struct agent_context *context = t->context;
-	struct working_state *state = context->working_state;
+	AgentContext *context = t->context;
+	WorkingState *state = context->working_state;
 	struct runtime_observer *observer = context->observer;
-	struct tool_result_envelope *envelope;
-	struct verification_evidence *evidence;
-	struct spear_host *spear = spear_host_from_host(t->host);
+	ToolResultEnvelope *envelope;
+	VerificationEvidence *evidence;
+	SpearHost *spear = SpearHost::from_host(t->host);
 	sp_val *authorization = NULL, *ledger_value;
 	const char *result = sp_or(item->result, ""), *effect;
 	int64_t generation_before;
 	bool changed, verified = false, stall_advised = false, ok;
 
 	if (spear) {
-		authorization = spear_host_authorization_state(spear);
+		authorization = SpearHost::authorization_state(spear);
 		SP_PROPAGATE_VOID();
 	}
 
-	refusal_breaker_observe(t->breaker, item->name, item->arguments, result,
+	t->breaker->observe(item->name, item->arguments, result,
 				item->refused ||
 					(!item->ok && sp_contains(sp_cpslice(result, 0, 300), "refused")),
 				authorization);
 	SP_PROPAGATE_VOID();
-	repeat_breaker_observe(t->repeats, item->name, item->arguments, result,
+	t->repeats->observe(item->name, item->arguments, result,
 			       item->ok && !item->refused,
 			       spv_truthy(spv_get(item->metadata, "observation_only")));
 	SP_PROPAGATE_VOID();
@@ -1243,7 +1242,7 @@ static void record(void *ctx, struct tool_record *item)
 	if (recording_mixin_record_tool_result(context, envelope) < 0)
 		return;
 
-	evidence = verification_policy_evidence_for_tool(context->verification_policy, envelope,
+	evidence = context->verification_policy->evidence_for_tool(envelope,
 							 item->arguments, state, false);
 	SP_PROPAGATE_VOID();
 
@@ -1256,8 +1255,7 @@ static void record(void *ctx, struct tool_record *item)
 	 */
 
 	if (context->training_recorder &&
-	    training_recorder_record_tool_result(
-		    context->training_recorder, envelope, generation_before,
+	    context->training_recorder->record_tool_result(envelope, generation_before,
 		    state->mutation_generation,
 		    evidence ? spv_int(evidence->mutation_generation) : NULL) < 0) {
 		const char *category;
@@ -1290,24 +1288,23 @@ static void record(void *ctx, struct tool_record *item)
 		verified = verified_check(context, evidence);
 
 	if (t->exploration) {
-		struct exploration_advisory *advice = exploration_monitor_observe(
-			t->exploration, item->name, item->arguments, result, ok, changed, verified);
+		ExplorationAdvisory *advice = t->exploration->observe(item->name, item->arguments, result, ok, changed, verified);
 
 		if (advice) {
 			spv_set_str(t->pending_advisory, item->call_id,
-				    exploration_advisory_diagnostic(advice));
+				    advice->diagnostic());
 			observer->notice(observer->self, "exploration_advisory",
-					 exploration_monitor_to_dict(t->exploration));
+					 t->exploration->to_dict());
 		}
 	}
 
 	if (t->scope_monitor && changed) {
-		struct sp_strv *outside = scope_monitor_observe(t->scope_monitor,
+		Strv *outside = t->scope_monitor->observe(
 								envelope->affected_paths);
 
 		if (outside && outside->len) {
 			add_advisory(t, item->call_id,
-				     scope_monitor_diagnostic(t->scope_monitor, outside));
+				     t->scope_monitor->diagnostic(outside));
 			observer->notice(observer->self, "task_scope_advisory",
 					 spv_dict_of("scope_id",
 						     spv_str(t->scope_monitor->scope->scope_id),
@@ -1316,7 +1313,7 @@ static void record(void *ctx, struct tool_record *item)
 	}
 
 	if (!t->replayed) {
-		struct progress_observation *observation = progress_monitor_observe_core_result(
+		ProgressObservation *observation = progress_monitor_observe_core_result(
 			context->progress_monitor, item->name, item->arguments, result, ok, changed,
 			verified);
 
@@ -1347,24 +1344,24 @@ static void record(void *ctx, struct tool_record *item)
 			fields.status = EVENT_STATUS_DETECTED;
 			fields.action_id = envelope->action_id;
 			fields.metadata = metadata;
-			trace_emitter_emit(context->trace, EVENT_TYPE_STALLED_DETECTED,
-					   agent_context_task_id(context), &fields);
+			context->trace->emit(EVENT_TYPE_STALLED_DETECTED,
+					   context->task_id(), &fields);
 		}
 	}
 
 	if (t->progress_review) {
-		struct sp_strv *outside_focus = NULL;
-		struct review *review;
+		Strv *outside_focus = NULL;
+		Review *review;
 
 		if (changed && t->scope)
-			outside_focus = task_scope_outside_focus(t->scope, envelope->affected_paths);
+			outside_focus = t->scope->outside_focus(envelope->affected_paths);
 
-		review = progress_review_observe(t->progress_review, changed, verified, ok,
+		review = t->progress_review->observe(changed, verified, ok,
 						 outside_focus && outside_focus->len);
 
 		if (review) {
 			if (!stall_advised)
-				add_advisory(t, item->call_id, review_diagnostic(review, t->objective));
+				add_advisory(t, item->call_id, review->diagnostic(t->objective));
 
 			observer->notice(
 				observer->self, "objective_review",
@@ -1378,7 +1375,7 @@ static void record(void *ctx, struct tool_record *item)
 	}
 
 	if (t->causal_review) {
-		struct comparison *note = causal_review_observe(t->causal_review, item,
+		Comparison *note = t->causal_review->observe(item,
 								generation_before,
 								state->mutation_generation);
 
@@ -1386,24 +1383,24 @@ static void record(void *ctx, struct tool_record *item)
 			struct trace_fields fields = { 0 };
 			sp_val *metadata;
 
-			add_advisory(t, item->call_id, comparison_diagnostic(note));
-			metadata = comparison_metadata(note);
+			add_advisory(t, item->call_id, note->diagnostic());
+			metadata = note->metadata();
 			observer->notice(observer->self, "causal_review", metadata);
-			fields.session_id = agent_context_session_id(context);
+			fields.session_id = context->session_id();
 			fields.action_id = envelope->action_id;
 			fields.metadata = metadata;
-			trace_emitter_emit(context->trace, EVENT_TYPE_CAUSAL_REVIEW,
-					   agent_context_task_id(context), &fields);
+			context->trace->emit(EVENT_TYPE_CAUSAL_REVIEW,
+					   context->task_id(), &fields);
 		}
 	}
 
 	if (t->learning) {
-		if (episode_collector_observe(t->learning, item, changed, verified,
+		if (t->learning->observe(item, changed, verified,
 					      generation_before, state->mutation_generation) == 0) {
-			struct trial *trial = t->learning->strategy_trial;
+			Trial *trial = t->learning->strategy_trial;
 
 			if (trial && trial->coach) {
-				const char *note = focused_coach_observe(trial->coach, item);
+				const char *note = trial->coach->observe(item);
 
 				if (!sp_empty(note)) {
 					add_advisory(t, item->call_id, note);
@@ -1433,7 +1430,7 @@ static void record(void *ctx, struct tool_record *item)
 	ledger_value = spv_get(t->cache, "observation_ledger");
 
 	if (ledger_value && spv_truthy(spv_get(item->metadata, "observation_only"))) {
-		const char *reminder = ledger_redirect(static_cast<struct ledger*>(spv_as_ptr(ledger_value)));
+		const char *reminder = (static_cast<Ledger*>(spv_as_ptr(ledger_value)))->redirect();
 
 		if (!sp_empty(reminder)) {
 			add_advisory(t, item->call_id, reminder);
@@ -1451,23 +1448,23 @@ static void record(void *ctx, struct tool_record *item)
 	effect = failed_effect(item);
 
 	if (*effect) {
-		sp_strv_push(t->failed_effects, effect);
+		t->failed_effects->push(effect);
 		observer->notice(observer->self, "mutation_effect_unverified",
 				 spv_dict_of("tool", spv_str(item->name), "effect", spv_str(effect),
 					     "call_id", spv_str(item->call_id), NULL));
 	}
 
 	{
-		struct verdict_evidence *core_evidence;
+		VerdictEvidence *core_evidence;
 
-		sp_strv_push(t->tool_log,
-			     verdict_canonical_entry(item, relative_label, (void *)t->root));
-		core_evidence = verdict_evidence(item, relative_label, (void *)t->root);
+		t->tool_log->push(
+			     Verdict::canonical_entry(item, relative_label, (void *)t->root));
+		core_evidence = Verdict::evidence(item, relative_label, (void *)t->root);
 
 		if (!core_evidence)
 			return;
 
-		sp_vec_push(context->core_evidence, core_evidence);
+		context->core_evidence->push(core_evidence);
 	}
 
 	spv_append(t->trajectory,
@@ -1487,15 +1484,15 @@ static void record(void *ctx, struct tool_record *item)
 /**
  * @brief Tells the streaming backend whether the operator cancelled.
  *
- * @param ctx  struct agent_context *.
+ * @param ctx  AgentContext *.
  * @return true once the task is cancelled.
  */
 
 static bool stream_stop(void *ctx)
 {
-	struct agent_context *context = static_cast<struct agent_context*>(ctx);
+	AgentContext *context = static_cast<AgentContext*>(ctx);
 
-	return cancellation_token_is_cancelled(context->cancellation);
+	return CancellationToken::is_cancelled(context->cancellation);
 }
 
 /**
@@ -1508,8 +1505,8 @@ static bool stream_stop(void *ctx)
  * @param span      The call's span.
  */
 
-static void core_call_raised(struct agent_context *context, struct training_recorder *recorder,
-			     struct trace_span *span)
+static void core_call_raised(AgentContext *context, TrainingRecorder *recorder,
+			     TraceSpan *span)
 {
 	const struct sp_exc_type *type = sp_err_type();
 	const char *message = sp_err_msg();
@@ -1518,10 +1515,10 @@ static void core_call_raised(struct agent_context *context, struct training_reco
 
 	fields.provider = context->provider;
 	fields.model = context->model;
-	trace_span_fail(span, type, message, &fields);
+	span->fail(type, message, &fields);
 
 	if (recorder &&
-	    training_recorder_fail_model_turn(recorder, message, tracing_new_action_id("model"),
+	    recorder->fail_model_turn(message, tracing_new_action_id("model"),
 					      context->working_state->mutation_generation) < 0) {
 		sp_err_clear();
 		context->training_recorder = NULL;
@@ -1540,18 +1537,18 @@ static void core_call_raised(struct agent_context *context, struct training_reco
  * @return The raw turn; NULL with a pending error.
  */
 
-static struct raw_turn *core_model(void *ctx, sp_val *messages, sp_val *tools,
+static RawTurn *core_model(void *ctx, sp_val *messages, sp_val *tools,
 				   int64_t max_tokens)
 {
 	struct core_turn *t = static_cast<struct core_turn*>(ctx);
-	struct agent_context *context = t->context;
+	AgentContext *context = t->context;
 	struct runtime_observer_activity *activity;
 	struct trace_fields fields = { 0 };
-	struct training_recorder *recorder;
-	struct replay_backend *replay = replay_backend_cast(t->backend);
-	struct recording_backend *recording = recording_backend_cast(t->backend);
-	struct trace_span *span;
-	struct raw_turn *raw;
+	TrainingRecorder *recorder;
+	ReplayBackend *replay = ReplayBackend::cast(t->backend);
+	RecordingBackend *recording = RecordingBackend::cast(t->backend);
+	TraceSpan *span;
+	RawTurn *raw;
 	const char *label, *thinking;
 	int64_t effective;
 	bool tools_enabled = spv_truthy(tools);
@@ -1570,13 +1567,13 @@ static struct raw_turn *core_model(void *ctx, sp_val *messages, sp_val *tools,
 	effective = max_tokens < t->cap ? max_tokens : t->cap;
 
 	if (replay)
-		thinking = replay_backend_thinking_label(replay);
+		thinking = replay->thinking_label();
 	else if (recording)
-		thinking = recording_backend_thinking_label(recording);
+		thinking = recording->thinking_label();
 	else
-		thinking = spv_as_str(model_backend_attr(t->backend, "thinking_label"));
+		thinking = spv_as_str(ModelBackend::get_attr(t->backend, "thinking_label"));
 
-	fields.session_id = agent_context_session_id(context);
+	fields.session_id = context->session_id();
 	fields.provider = context->provider;
 	fields.model = context->model;
 	fields.metadata = spv_dict_of("purpose", spv_str("coding_core"),
@@ -1589,9 +1586,9 @@ static struct raw_turn *core_model(void *ctx, sp_val *messages, sp_val *tools,
 	if (t->replayed)
 		spv_set_bool(fields.metadata, "replayed", true);
 
-	span = trace_emitter_start_span(context->trace, EVENT_TYPE_MODEL_CALL_STARTED,
+	span = context->trace->start_span(EVENT_TYPE_MODEL_CALL_STARTED,
 					EVENT_TYPE_MODEL_CALL_FINISHED,
-					EVENT_TYPE_MODEL_CALL_FAILED, agent_context_task_id(context),
+					EVENT_TYPE_MODEL_CALL_FAILED, context->task_id(),
 					&fields);
 
 	activity = context->observer->model_activity(context->observer->self, label);
@@ -1599,7 +1596,7 @@ static struct raw_turn *core_model(void *ctx, sp_val *messages, sp_val *tools,
 	if (activity) {
 		struct sp_err_state *saved;
 
-		raw = model_backend_complete_messages(t->backend, messages, tools, effective,
+		raw = t->backend->get_complete_messages(messages, tools, effective,
 						      activity->tick, activity->tick_ctx,
 						      t->streams_cancellably ? stream_stop : NULL,
 						      t->streams_cancellably ? context : NULL);
@@ -1625,7 +1622,7 @@ static struct raw_turn *core_model(void *ctx, sp_val *messages, sp_val *tools,
 			    spv_get_int(t->learning->counts, "model_calls", 0) + 1);
 
 	if (recorder &&
-	    training_recorder_complete_model_turn(recorder, agent_core_turn_model_turn(raw),
+	    recorder->complete_model_turn(agent_core_turn_model_turn(raw),
 						  tracing_new_action_id("model"),
 						  context->working_state->mutation_generation) < 0) {
 		const char *category;
@@ -1655,7 +1652,7 @@ static bool core_cancelled(void *ctx)
 {
 	struct core_turn *t = static_cast<struct core_turn*>(ctx);
 
-	return cancellation_token_is_cancelled(t->context->cancellation) || t->breaker->tripped ||
+	return CancellationToken::is_cancelled(t->context->cancellation) || t->breaker->tripped ||
 	       t->repeats->tripped;
 }
 
@@ -1673,13 +1670,13 @@ static bool core_cancelled(void *ctx)
  * @return What the core produced; NULL with a pending error.
  */
 
-static struct core_result *run_pass(struct core_turn *t, const sp_val *history,
+static CoreResult *run_pass(struct core_turn *t, const sp_val *history,
 				    const char *request, int64_t rounds, int64_t calls,
 				    enum runtime_terminal_reason *reason)
 {
-	struct agent_context *context = t->context;
+	AgentContext *context = t->context;
 	struct loop_run_opts opts = { 0 };
-	struct core_result *core;
+	CoreResult *core;
 
 	opts.model = core_model;
 	opts.model_ctx = t;
@@ -1708,10 +1705,10 @@ static struct core_result *run_pass(struct core_turn *t, const sp_val *history,
 		core->stop = "cancelled";
 
 	if (t->breaker->tripped && sp_streq(core->stop, "cancelled") &&
-	    !cancellation_token_is_cancelled(context->cancellation)) {
+	    !CancellationToken::is_cancelled(context->cancellation)) {
 		struct refusal_breaker_key *tripped = t->breaker->tripped;
 		struct trace_fields fields = { 0 };
-		char *conclusion = refusal_breaker_conclusion(t->breaker);
+		char *conclusion = t->breaker->conclusion();
 
 		if (!conclusion)
 			return NULL;
@@ -1723,18 +1720,18 @@ static struct core_result *run_pass(struct core_turn *t, const sp_val *history,
 			"tool", spv_str(tripped->name),
 			"target", spv_str(sp_cpslice(tripped->target, 0, 200)),
 			"refusal", spv_str(tripped->reason),
-			"count", spv_int(refusal_breaker_count(t->breaker, tripped)),
+			"count", spv_int(t->breaker->count(tripped)),
 			"limit", spv_int(t->breaker->limit), NULL);
-		trace_emitter_emit(context->trace, EVENT_TYPE_REPEATED_REFUSAL_STOPPED,
-				   agent_context_task_id(context), &fields);
+		context->trace->emit(EVENT_TYPE_REPEATED_REFUSAL_STOPPED,
+				   context->task_id(), &fields);
 	}
 
 	if (t->repeats->tripped && sp_streq(core->stop, "cancelled") &&
-	    !cancellation_token_is_cancelled(context->cancellation)) {
+	    !CancellationToken::is_cancelled(context->cancellation)) {
 		struct trace_fields fields = { 0 };
 
 		core->stop = "halted";
-		core->final = repeat_breaker_conclusion(t->repeats);
+		core->final = t->repeats->conclusion();
 		fields.status = EVENT_STATUS_OK;
 		fields.metadata = spv_dict_of(
 			"reason", spv_str(REPEAT_BREAKER_REASON),
@@ -1742,8 +1739,8 @@ static struct core_result *run_pass(struct core_turn *t, const sp_val *history,
 			"arguments", spv_str(sp_cpslice(t->repeats->tripped->arguments, 0, 200)),
 			"count", spv_int(t->repeats->count),
 			"limit", spv_int(t->repeats->limit), NULL);
-		trace_emitter_emit(context->trace, EVENT_TYPE_REPEATED_SUCCESS_STOPPED,
-				   agent_context_task_id(context), &fields);
+		context->trace->emit(EVENT_TYPE_REPEATED_SUCCESS_STOPPED,
+				   context->task_id(), &fields);
 	}
 
 	if (stop_reason(core->stop, reason) < 0)
@@ -1761,10 +1758,10 @@ static struct core_result *run_pass(struct core_turn *t, const sp_val *history,
  * @return A new verdict.
  */
 
-static struct verdict *verdict_replace(const struct verdict *verdict, const char *state,
+static Verdict *verdict_replace(const Verdict *verdict, const char *state,
 				       const char *reason)
 {
-	struct verdict *copy = verdict_new();
+	Verdict *copy = Verdict::create();
 
 	*copy = *verdict;
 	copy->state = state;
@@ -1779,22 +1776,22 @@ static struct verdict *verdict_replace(const struct verdict *verdict, const char
  * @param t        The turn.
  * @param core     What the pass produced.
  * @param epoch    Receives the final source epoch.
- * @param project  Receives the project's validations, struct project_validation_evidence *.
+ * @param project  Receives the project's validations, ProjectValidationEvidence *.
  * @return The verdict; NULL with a pending error.
  */
 
-static struct verdict *judge(struct core_turn *t, const struct core_result *core,
-			     int64_t *epoch, struct sp_vec **project)
+static Verdict *judge(struct core_turn *t, const CoreResult *core,
+			     int64_t *epoch, Vec **project)
 {
-	struct agent_context *context = t->context;
+	AgentContext *context = t->context;
 	struct verdict_decide_opts opts = { 0 };
-	struct sp_strv *changed;
-	struct sp_vec *checks, *runs;
-	struct verdict *verdict;
+	Strv *changed;
+	Vec *checks, *runs;
+	Verdict *verdict;
 
 	/* Each question about the tree is asked of it as it stands now. */
 
-	if (verdict_timeline(context->core_evidence, generated, generated_in(t->root), t->root,
+	if (Verdict::timeline(context->core_evidence, generated, generated_in(t->root), t->root,
 			     epoch, &checks, &changed) < 0)
 		return NULL;
 
@@ -1806,7 +1803,7 @@ static struct verdict *judge(struct core_turn *t, const struct core_result *core
 	if (!runs)
 		return NULL;
 
-	*project = verdict_project_evidence(runs, context->project_commands, *epoch);
+	*project = Verdict::project_evidence(runs, context->project_commands, *epoch);
 
 	if (!*project)
 		return NULL;
@@ -1817,7 +1814,7 @@ static struct verdict *judge(struct core_turn *t, const struct core_result *core
 	opts.generated = generated;
 	opts.generated_ctx = generated_in(t->root);
 	opts.root = t->root;
-	verdict = verdict_decide(context->core_evidence, &opts);
+	verdict = Verdict::decide(context->core_evidence, &opts);
 
 	if (!verdict)
 		return NULL;
@@ -1852,19 +1849,19 @@ static struct verdict *judge(struct core_turn *t, const struct core_result *core
 
 static int recall_learning(struct core_turn *t, const char *request, const char **note)
 {
-	struct agent_context *context = t->context;
+	AgentContext *context = t->context;
 	struct runtime_observer *observer = context->observer;
-	struct episode_store *store = context->trajectory_learning_store;
+	EpisodeStore *store = context->trajectory_learning_store;
 	const char *category;
 
 	t->learning = context->trajectory_learning_collector;
 
 	if (!t->learning) {
-		struct experiment_spec *spec = context->strategy_spec;
-		struct trial *trial = NULL;
+		ExperimentSpec *spec = context->strategy_spec;
+		Trial *trial = NULL;
 		char *real;
 
-		t->learning = episode_collector_new(context->project_root, request, NULL);
+		t->learning = EpisodeCollector::create(context->project_root, request, NULL);
 
 		if (!t->learning)
 			goto failed;
@@ -1884,7 +1881,7 @@ static int recall_learning(struct core_turn *t, const char *request, const char 
 			 */
 
 			if (sp_streq(spec->mode, "adaptive")) {
-				sp_val *recent = episode_store_recent(store, context->project_root,
+				sp_val *recent = store->recent(context->project_root,
 								      TRAJECTORY_LEARNING_MAX_EPISODES);
 
 				if (!recent)
@@ -1896,14 +1893,14 @@ static int recall_learning(struct core_turn *t, const char *request, const char 
 					goto failed;
 			}
 
-			trial = trial_new(spec, selected);
+			trial = Trial::create(spec, selected);
 			context->trajectory_learning_note = advice;
 			observer->notice(observer->self, "strategy_experiment",
 					 spv_dict_of("case", spv_str(spec->case_), "mode",
 						     spv_str(spec->mode), "advice", spv_str(selected),
 						     NULL));
 		} else {
-			char *recalled = episode_store_recall(store, context->project_root, request);
+			char *recalled = store->recall(context->project_root, request);
 
 			if (!recalled)
 				goto failed;
@@ -1946,12 +1943,12 @@ failed:
  * @return The prompt; NULL with a pending error.
  */
 
-static char *core_system(struct core_turn *t, const struct sp_strv *names,
+static char *core_system(struct core_turn *t, const Strv *names,
 			 const char *focus_note, const char *learning_note, bool self_improvement)
 {
-	struct agent_context *context = t->context;
+	AgentContext *context = t->context;
 	struct prompt_build_opts opts = { 0 };
-	struct sp_strv *guidance = sp_strv_new();
+	Strv *guidance = Strv::create();
 	const char *model, *cwd;
 	char *system;
 
@@ -1960,19 +1957,19 @@ static char *core_system(struct core_turn *t, const struct sp_strv *names,
 	if (!cwd)
 		return NULL;
 
-	model = spv_as_str(model_backend_attr(t->backend, "model"));
+	model = spv_as_str(ModelBackend::get_attr(t->backend, "model"));
 
-	if (sp_empty(model) && replay_backend_cast(t->backend))
-		model = replay_backend_cast(t->backend)->model;
+	if (sp_empty(model) && ReplayBackend::cast(t->backend))
+		model = ReplayBackend::cast(t->backend)->model;
 
 	if (sp_empty(model))
 		model = sp_or(context->model, "");
 
 	if (t->causal_review)
-		sp_strv_push(guidance, CAUSAL_REVIEW_GUIDANCE);
+		guidance->push(CAUSAL_REVIEW_GUIDANCE);
 
 	if (!sp_empty(learning_note))
-		sp_strv_push(guidance, learning_note);
+		guidance->push(learning_note);
 
 	opts.project_rules = sp_cat(sp_or(context->coding_context, ""), focus_note, NULL);
 	opts.retrieved_context = sp_or(context->coding_retrieval, "");
@@ -2034,11 +2031,11 @@ static char *core_system(struct core_turn *t, const struct sp_strv *names,
  * @return The interrupted result; NULL with a pending error.
  */
 
-static struct agent_result *interrupted(struct core_turn *t, bool defer_completion)
+static AgentResult *interrupted(struct core_turn *t, bool defer_completion)
 {
-	struct agent_context *context = t->context;
+	AgentContext *context = t->context;
 	struct finalization_mixin_result_opts opts = { 0 };
-	struct agent_result *result;
+	AgentResult *result;
 	const char *summary;
 
 	if (sp_err_is(&OperationCancelled))
@@ -2049,14 +2046,14 @@ static struct agent_result *interrupted(struct core_turn *t, bool defer_completi
 	sp_err_clear();
 
 	if (context->working_state->terminal_status == TERMINAL_STATUS_RUNNING &&
-	    !agent_context_apply_state_event(context, STATE_EVENT_TYPE_TASK_INTERRUPTED,
+	    !context->apply_state_event(STATE_EVENT_TYPE_TASK_INTERRUPTED,
 					     STATE_SOURCE_HARNESS,
 					     spv_dict_of("summary", spv_str(summary), NULL)))
 		return NULL;
 
-	opts.error_category = failure_kind_str(FAILURE_KIND_INTERRUPTED);
+	opts.error_category = Failure::kind_str(FAILURE_KIND_INTERRUPTED);
 	opts.error_summary = summary;
-	result = finalization_mixin_result(context, RUNTIME_TERMINAL_REASON_INTERRUPTED, "",
+	result = Finalization::mixin_result(context, RUNTIME_TERMINAL_REASON_INTERRUPTED, "",
 					   t->transcript, t->tool_log, t->trajectory, t->did_modify,
 					   false, NULL, t->cache, &opts);
 
@@ -2083,22 +2080,22 @@ static struct agent_result *interrupted(struct core_turn *t, bool defer_completi
  * @return The turn's result; NULL with a pending error on failure.
  */
 
-struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
-						struct agent_context *context,
+AgentResult *coding_core_mixin_run_core(AgentRuntime *self,
+						AgentContext *context,
 						bool defer_completion)
 {
 	struct core_turn *t = SP_NEW(struct core_turn);
 	struct finalization_mixin_result_opts result_opts = { 0 };
-	struct project_validation_evidence *failed;
-	struct contract_evaluation *evaluation;
+	ProjectValidationEvidence *failed;
+	ContractEvaluation *evaluation;
 	enum runtime_terminal_reason reason;
-	struct sp_strv *names = sp_strv_new();
-	struct replay_backend *replay;
-	struct recording_backend *recording;
-	struct core_result *core;
-	struct agent_result *result;
-	struct verdict *verdict;
-	struct sp_vec *project;
+	Strv *names = Strv::create();
+	ReplayBackend *replay;
+	RecordingBackend *recording;
+	CoreResult *core;
+	AgentResult *result;
+	Verdict *verdict;
+	Vec *project;
 	const char *request, *focus_note = "", *learning_note = "", *final;
 	int64_t epoch, rounds, calls;
 	bool self_improvement;
@@ -2106,18 +2103,18 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 
 	t->self = self;
 	t->context = context;
-	t->transcript = sp_strv_new();
+	t->transcript = Strv::create();
 	t->tool_log = context->session_tool_log;
 	t->trajectory = context->session_trajectory;
 	t->cache = spv_dict();
-	t->failed_effects = sp_strv_new();
+	t->failed_effects = Strv::create();
 
 	if (!context->core_evidence)
-		context->core_evidence = sp_vec_new();
+		context->core_evidence = Vec::create();
 
-	t->breaker = refusal_breaker_new(refusal_breaker_limit(),
-					 refusal_breaker_capability_limit());
-	t->repeats = repeat_breaker_new(repeat_breaker_limit());
+	t->breaker = RefusalBreaker::create(RefusalBreaker::get_limit(),
+					 RefusalBreaker::get_capability_limit());
+	t->repeats = RepeatBreaker::create(RepeatBreaker::get_limit());
 	SP_PROPAGATE(NULL);
 	t->pending_advisory = spv_dict();
 
@@ -2127,7 +2124,7 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 	t->definitions = spv_list();
 
 	for (i = 0; context->tools && i < context->tools->len; i++) {
-		struct tool_definition *tool = SP_VEC_AT(struct tool_definition, context->tools, i);
+		ToolDefinition *tool = SP_VEC_AT(ToolDefinition, context->tools, i);
 
 		spv_append(t->definitions,
 			   spv_dict_of("type", spv_str("function"), "function",
@@ -2138,21 +2135,21 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 								      : spv_dict(),
 						   NULL),
 				       NULL));
-		sp_strv_push(names, tool->name);
+		names->push(tool->name);
 	}
 
 	t->backend = context->backend;
 	t->scope = context->task_scope;
 
 	if (t->scope)
-		focus_note = task_scope_prompt_note(t->scope);
+		focus_note = t->scope->prompt_note();
 
-	replay = replay_backend_cast(t->backend);
-	recording = recording_backend_cast(t->backend);
+	replay = ReplayBackend::cast(t->backend);
+	recording = RecordingBackend::cast(t->backend);
 	t->replayed = replay != NULL;
 
-	if (!t->replayed && causal_review_enabled())
-		t->causal_review = causal_review_new(NULL);
+	if (!t->replayed && CausalReview::enabled())
+		t->causal_review = CausalReview::create(NULL);
 
 	t->history = core_history(context->conversation, &request);
 	t->objective = sp_empty(context->working_state->objective) ? request
@@ -2183,8 +2180,8 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 				"reasoning_tokens", spv_int(0), "reasoning_budget_reached",
 				spv_int(0), NULL);
 	t->streams_cancellably =
-		recording ? recording_backend_streams_cancellably(recording)
-			  : spv_truthy(model_backend_attr(t->backend, "streams_cancellably"));
+		recording ? recording->streams_cancellably()
+			  : spv_truthy(ModelBackend::get_attr(t->backend, "streams_cancellably"));
 
 	/*
 	 * The conditions this session runs under are read off the backend,
@@ -2193,10 +2190,10 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 	 */
 
 	if (t->scope && !t->replayed)
-		t->scope_monitor = scope_monitor_new(t->scope);
+		t->scope_monitor = ScopeMonitor::create(t->scope);
 
 	if (!t->replayed) {
-		t->progress_review = progress_review_new(self_improvement
+		t->progress_review = ProgressReview::create(self_improvement
 								 ? 12
 								 : PROGRESS_REVIEW_DEFAULT_INTERVAL);
 
@@ -2207,7 +2204,7 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 			SP_PROPAGATE(NULL);
 
 			if (write)
-				t->exploration = exploration_monitor_new(
+				t->exploration = ExplorationMonitor::create(
 					true, EXPLORATION_MONITOR_DEFAULT_THRESHOLD,
 					EXPLORATION_MONITOR_DEFAULT_MAX_GAP);
 		}
@@ -2237,7 +2234,7 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 	t->window = context->context_limit;
 
 	if (t->replayed) {
-		sp_val *recorded = replay_backend_context_window(replay);
+		sp_val *recorded = replay->context_window();
 
 		if (spv_is_int(recorded))
 			t->window = spv_as_int(recorded, 0);
@@ -2280,8 +2277,7 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 		int64_t generation = context->working_state->mutation_generation;
 		struct trace_fields fields = { 0 };
 
-		if (!agent_context_apply_state_event(
-			    context, STATE_EVENT_TYPE_RETRY_RECORDED, STATE_SOURCE_HARNESS,
+		if (!context->apply_state_event(STATE_EVENT_TYPE_RETRY_RECORDED, STATE_SOURCE_HARNESS,
 			    spv_dict_of("reason", spv_str("project_validation_failed"), NULL)))
 			goto raised;
 
@@ -2291,8 +2287,8 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 			"kind", spv_str(failed->validation_kind),
 			"origin", spv_str(failed->origin),
 			"epoch", spv_int(epoch), NULL);
-		trace_emitter_emit(context->trace, EVENT_TYPE_VALIDATION_REPAIR_STARTED,
-				   agent_context_task_id(context), &fields);
+		context->trace->emit(EVENT_TYPE_VALIDATION_REPAIR_STARTED,
+				   context->task_id(), &fields);
 
 		core = run_pass(t, spv_slice(core->messages, 1, SP_END),
 				agent_core_turn_repair_request(failed, epoch), rounds, calls,
@@ -2320,8 +2316,8 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 			"mutated",
 			spv_bool(context->working_state->mutation_generation != generation),
 			"verdict", spv_str(verdict->state), NULL);
-		trace_emitter_emit(context->trace, EVENT_TYPE_VALIDATION_REPAIR_FINISHED,
-				   agent_context_task_id(context), &fields);
+		context->trace->emit(EVENT_TYPE_VALIDATION_REPAIR_FINISHED,
+				   context->task_id(), &fields);
 	}
 
 	if ((reason == RUNTIME_TERMINAL_REASON_STALLED ||
@@ -2329,14 +2325,13 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 	     reason == RUNTIME_TERMINAL_REASON_INVALID_TURN ||
 	     reason == RUNTIME_TERMINAL_REASON_INTERRUPTED) &&
 	    context->working_state->terminal_status == TERMINAL_STATUS_RUNNING &&
-	    !agent_context_apply_state_event(
-		    context, STATE_EVENT_TYPE_TASK_FAILED, STATE_SOURCE_HARNESS,
+	    !context->apply_state_event(STATE_EVENT_TYPE_TASK_FAILED, STATE_SOURCE_HARNESS,
 		    spv_dict_of("summary",
 				spv_str(!sp_empty(core->error) ? core->error : core->stop), NULL)))
 		return NULL;
 
 	context->core_verdict = verdict;
-	context->failed_effects = sp_strv_copy(t->failed_effects);
+	context->failed_effects = t->failed_effects->copy();
 
 	/*
 	 * The task contract checks run at the coding judge, after the final
@@ -2359,14 +2354,14 @@ struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 		}
 	}
 
-	final = verdict_qualify(core->final, verdict);
+	final = Verdict::qualify(core->final, verdict);
 
 	if (core->error)
 		result_opts.error_category = *core->error ? "model_error" : "";
 
 	result_opts.error_summary = core->error;
 	result_opts.completion_deferred = defer_completion;
-	result = finalization_mixin_result(
+	result = Finalization::mixin_result(
 		context, reason, final, t->transcript, t->tool_log, t->trajectory, t->did_modify,
 		reason == RUNTIME_TERMINAL_REASON_ROUND_BUDGET_EXHAUSTED ||
 			reason == RUNTIME_TERMINAL_REASON_TOOL_BUDGET_EXHAUSTED ||

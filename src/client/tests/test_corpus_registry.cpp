@@ -32,16 +32,16 @@ static sp_val *registry(void)
 static void test_discovery(void)
 {
 	sp_val *p = registry();
-	struct sp_map *below;
-	struct sp_strv *candidates;
+	Map *below;
+	Strv *candidates;
 
 	SP_EXPECT_STR(corpus_registry_detect_project(p, "/w/a/b/c"), "ab");
 	SP_EXPECT_STR(corpus_registry_detect_project(p, "/w/a/z"), "a");
 	SP_EXPECT(corpus_registry_detect_project(p, "/q") == NULL);
 
 	below = corpus_registry_corpora_below(p, "/w");
-	SP_EXPECT_STR(sp_join(",", sp_map_keys(below)), "a,ab,x");
-	SP_EXPECT_STR(sp_map_get(below, "ab"), "/w/a/b");
+	SP_EXPECT_STR(sp_join(",", Map::keys(below)), "a,ab,x");
+	SP_EXPECT_STR(below->get("ab"), "/w/a/b");
 
 	SP_EXPECT(corpus_registry_enclosing_corpus(p, "/w", &candidates) == NULL);
 	SP_EXPECT_STR(sp_join(",", candidates), "a,s,x");
@@ -61,14 +61,14 @@ static void test_exclusions_and_specs(void)
 {
 	sp_val *p = registry();
 	sp_val *x = spv_get(p, "x");
-	struct sp_map *below = sp_map_new();
+	Map *below = Map::create();
 
 	SP_EXPECT(corpus_registry_excludes_path(x, "/w/x/build/y"));
 	SP_EXPECT(corpus_registry_excludes_path(x, "/w/x/sub/dir/k"));
 	SP_EXPECT(!corpus_registry_excludes_path(x, "/w/x/sub"));
 
-	sp_map_set(below, "b", (void*)("/w/b"));
-	sp_map_set(below, "a", (void*)("/w/a"));
+	below->set("b", (void*)("/w/b"));
+	below->set("a", (void*)("/w/a"));
 	SP_EXPECT_STR(sp_json_dumps(corpus_registry_umbrella_spec("/w", below)),
 		      "{\"name\": \"workspace:w\", \"path\": \"/w\", \"kind\": \"generic\", "
 		      "\"corpora\": [\"a\", \"b\"], \"auto_corpora\": [\"a\", \"b\"]}");

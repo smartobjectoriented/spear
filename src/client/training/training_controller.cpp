@@ -38,9 +38,9 @@ static_assert(TRAINING_METHOD_SFT == 0 && TRAINING_METHOD_KTO == 1 &&
  * @return The new result.
  */
 
-struct training_control_result *training_control_result_new(void)
+TrainingControlResult *TrainingControlResult::create()
 {
-	struct training_control_result *self = SP_NEW(struct training_control_result);
+	TrainingControlResult *self = SP_NEW(TrainingControlResult);
 
 	self->action = "";
 	self->message = "";
@@ -61,12 +61,12 @@ struct training_control_result *training_control_result_new(void)
  * @return The result.
  */
 
-static struct training_control_result *make_result(bool ok, const char *action,
+static TrainingControlResult *make_result(bool ok, const char *action,
 						   const char *message, sp_val *readiness,
 						   const char *bundle_id, const char *bundle_path,
-						   struct training_job *job)
+						   TrainingJob *job)
 {
-	struct training_control_result *result = training_control_result_new();
+	TrainingControlResult *result = TrainingControlResult::create();
 
 	result->ok = ok;
 	result->action = action;
@@ -89,12 +89,12 @@ static struct training_control_result *make_result(bool ok, const char *action,
  * @exception OSError when the job store cannot be created.
  */
 
-struct training_controller *
-training_controller_new(struct training_store *training_store, const char *training_root,
+TrainingController *
+training_controller_new(TrainingStore *training_store, const char *training_root,
 			const struct training_controller_new_opts *opts)
 {
 	static const struct training_controller_new_opts defaults = {};
-	struct training_controller *self = SP_NEW(struct training_controller);
+	TrainingController *self = SP_NEW(TrainingController);
 
 	if (!opts)
 		opts = &defaults;
@@ -105,7 +105,7 @@ training_controller_new(struct training_store *training_store, const char *train
 	if (!self->training_root)
 		return NULL;
 
-	self->job_store = training_job_store_new(sp_path_div(self->training_root, "jobs", NULL));
+	self->job_store = TrainingJobStore::create_(sp_path_div(self->training_root, "jobs", NULL));
 
 	if (!self->job_store)
 		return NULL;
@@ -116,7 +116,7 @@ training_controller_new(struct training_store *training_store, const char *train
 	self->resource_handoff = opts->resource_handoff;
 	self->bundle_configuration = opts->bundle_configuration
 					     ? opts->bundle_configuration
-					     : training_bundle_configuration_new();
+					     : TrainingBundleConfiguration::create();
 	self->event_sink = opts->event_sink;
 	self->event_sink_ctx = opts->event_sink_ctx;
 
@@ -132,22 +132,22 @@ training_controller_new(struct training_store *training_store, const char *train
  * @exception TrainingLauncherError when the configuration does not validate.
  */
 
-static struct training_launcher *get_launcher(struct training_controller *self)
+static TrainingLauncher *get_launcher(TrainingController *self)
 {
-	struct ssh_training_launcher *ssh;
+	SshTrainingLauncher *ssh;
 
 	if (self->launcher)
 		return self->launcher;
 
 	if (!self->execution)
-		return static_cast<struct training_launcher*>(sp_raise(&TrainingControllerError, "training execution is not configured"));
+		return static_cast<TrainingLauncher*>(sp_raise(&TrainingControllerError, "training execution is not configured"));
 
 	ssh = ssh_training_launcher_new(self->execution, NULL);
 
 	if (!ssh)
 		return NULL;
 
-	self->launcher = ssh_training_launcher_as_launcher(ssh);
+	self->launcher = ssh->as_launcher();
 
 	return self->launcher;
 }
@@ -159,7 +159,7 @@ static struct training_launcher *get_launcher(struct training_controller *self)
  * @return Its launcher type.
  */
 
-static const char *launcher_type(const struct training_launcher *launcher)
+static const char *launcher_type(const TrainingLauncher *launcher)
 {
 	return launcher->launcher_type ? launcher->launcher_type : "ssh";
 }
@@ -174,11 +174,11 @@ static const char *launcher_type(const struct training_launcher *launcher)
  * @exception OSError when the lease directory cannot be created.
  */
 
-static int get_handoff(struct training_controller *self, struct training_resource_handoff **handoff)
+static int get_handoff(TrainingController *self, TrainingResourceHandoff **handoff)
 {
-	struct training_launcher *launcher;
+	TrainingLauncher *launcher;
 	struct ssh_inference_service_controller *service;
-	struct training_resource_lease *lease;
+	TrainingResourceLease *lease;
 
 	*handoff = self->resource_handoff;
 
@@ -206,7 +206,7 @@ static int get_handoff(struct training_controller *self, struct training_resourc
 	if (!service)
 		return -1;
 
-	lease = training_resource_lease_new(sp_path_div(self->training_root, "assigned-gpu.lease",
+	lease = TrainingResourceLease::create(sp_path_div(self->training_root, "assigned-gpu.lease",
 							NULL));
 
 	if (!lease)
@@ -227,7 +227,7 @@ static int get_handoff(struct training_controller *self, struct training_resourc
  * @param details  Dict of details.
  */
 
-static void emit(struct training_controller *self, const char *event, sp_val *details)
+static void emit(TrainingController *self, const char *event, sp_val *details)
 {
 	if (self->event_sink)
 		self->event_sink(self->event_sink_ctx, event, details);
@@ -301,23 +301,22 @@ static sp_val *need(const sp_val *value, const char *key)
 /**
  * @brief Evaluates the readiness of the training store.
  *
- * @param self  Controller.
  * @return The readiness report as a dict; NULL with a pending error on failure.
  * @exception TrainingStoreError when an indexed episode cannot be loaded.
  */
 
-sp_val *training_controller_readiness(struct training_controller *self)
+sp_val *TrainingController::readiness()
 {
-	struct training_readiness_report *report;
+	TrainingReadinessReport *report;
 
 	report = training_readiness_evaluator_evaluate(
-		training_readiness_evaluator_new(self->training_store,
-						 self->bundle_configuration->readiness,
-						 self->bundle_configuration->governance,
-						 self->bundle_configuration->split),
+		training_readiness_evaluator_new(this->training_store,
+						 this->bundle_configuration->readiness,
+						 this->bundle_configuration->governance,
+						 this->bundle_configuration->split),
 		NULL);
 
-	return report ? training_readiness_report_to_val(report) : NULL;
+	return report ? report->to_val() : NULL;
 }
 
 /**
@@ -346,10 +345,10 @@ static sp_val *stage_state(const sp_val *data, const char *stage)
  * @return The copy.
  */
 
-static struct remote_readiness_report *with_checks(const struct remote_readiness_report *report,
+static RemoteReadinessReport *with_checks(const RemoteReadinessReport *report,
 						   sp_val *checks)
 {
-	struct remote_readiness_report *copy = SP_NEW(struct remote_readiness_report);
+	RemoteReadinessReport *copy = SP_NEW(RemoteReadinessReport);
 
 	*copy = *report;
 	copy->checks = checks;
@@ -375,16 +374,16 @@ static struct remote_readiness_report *with_checks(const struct remote_readiness
  * @exception OSError when the verdict cannot be cached.
  */
 
-struct local_doctor_report *
-training_controller_doctor(struct training_controller *self, bool remote,
-			   struct remote_readiness_report **remote_report)
+LocalDoctorReport *
+training_controller_doctor(TrainingController *self, bool remote,
+			   RemoteReadinessReport **remote_report)
 {
-	struct training_execution_configuration *configuration;
+	TrainingExecutionConfiguration *configuration;
 	struct ssh_inference_service_controller *controller;
-	struct inference_service_result *service = NULL;
-	struct remote_readiness_report *report;
-	struct local_doctor_report *local;
-	struct ssh_remote_probe *probe;
+	InferenceServiceResult *service = NULL;
+	RemoteReadinessReport *report;
+	LocalDoctorReport *local;
+	SshRemoteProbe *probe;
 	const char *revision;
 	const char *kind;
 	sp_val *checks;
@@ -410,7 +409,7 @@ training_controller_doctor(struct training_controller *self, bool remote,
 	 * both "can this host launch" and "is there anything to launch with".
 	 */
 
-	data = training_controller_readiness(self);
+	data = self->readiness();
 
 	if (!data)
 		return NULL;
@@ -428,7 +427,7 @@ training_controller_doctor(struct training_controller *self, bool remote,
 						      ? spv_get(data, "recommendation")
 						      : spv_str("UNKNOWN"),
 			    NULL));
-	local = local_doctor_report_new(checks, local->state, local->reasons);
+	local = LocalDoctorReport::create(checks, local->state, local->reasons);
 
 	/*
 	 * Probing the remote host is never implicit: without remote the last
@@ -447,14 +446,14 @@ training_controller_doctor(struct training_controller *self, bool remote,
 		return local;
 	}
 
-	configuration = self->execution ? self->execution : training_execution_configuration_new();
+	configuration = self->execution ? self->execution : TrainingExecutionConfiguration::create();
 	probe = self->remote_probe ? self->remote_probe
 				   : ssh_remote_probe_new(configuration, NULL, 20);
 
 	if (!probe)
 		return NULL;
 
-	report = ssh_remote_probe_inspect(probe);
+	report = probe->inspect();
 
 	if (!report)
 		return NULL;
@@ -541,12 +540,12 @@ training_controller_doctor(struct training_controller *self, bool remote,
  * @return A configuration derived from the controller's, which is left untouched.
  */
 
-static struct training_bundle_configuration *configuration_for(struct training_controller *self,
+static TrainingBundleConfiguration *configuration_for(TrainingController *self,
 								bool force)
 {
-	struct training_bundle_configuration *config = SP_NEW(struct training_bundle_configuration);
-	struct source_model_profile *model = SP_NEW(struct source_model_profile);
-	struct training_readiness_policy *readiness;
+	TrainingBundleConfiguration *config = SP_NEW(TrainingBundleConfiguration);
+	SourceModelProfile *model = SP_NEW(SourceModelProfile);
+	TrainingReadinessPolicy *readiness;
 
 	*config = *self->bundle_configuration;
 	*model = *config->model;
@@ -560,7 +559,7 @@ static struct training_bundle_configuration *configuration_for(struct training_c
 		 * model validation remain exactly the production policies.
 		 */
 
-		readiness = SP_NEW(struct training_readiness_policy);
+		readiness = SP_NEW(TrainingReadinessPolicy);
 		*readiness = *config->readiness;
 		readiness->sft_smoke_train_samples = 1;
 		readiness->minimum_validation_samples = 0;
@@ -583,7 +582,6 @@ static struct training_bundle_configuration *configuration_for(struct training_c
  * Each row is scrubbed and promoted before it reaches the store. Converting
  * twice is safe: an episode's identifier comes from its content.
  *
- * @param self  Controller.
  * @param path  Trajectory file, one JSON row per line.
  * @return The result, whose message counts what was stored, refused and
  *         skipped; NULL with a pending error on failure.
@@ -591,14 +589,13 @@ static struct training_bundle_configuration *configuration_for(struct training_c
  * @exception TrainingStoreError when an episode cannot be saved.
  */
 
-struct training_control_result *training_controller_ingest(struct training_controller *self,
-							   const char *path)
+TrainingControlResult *TrainingController::ingest(const char *path)
 {
 	struct trajectory_episodes_rows_from_file_result *item;
-	struct promotion_decision *decision;
-	struct training_episode *episode;
-	struct sp_strv *problems = sp_strv_new();
-	struct sp_vec *rows;
+	PromotionDecision *decision;
+	TrainingEpisode *episode;
+	Strv *problems = Strv::create();
+	Vec *rows;
 	char *source = sp_path_pure(path);
 	char *detail;
 	char *counts;
@@ -609,9 +606,9 @@ struct training_control_result *training_controller_ingest(struct training_contr
 	size_t i;
 
 	if (!sp_fs_is_file(source))
-		return static_cast<struct training_control_result*>(sp_raise(&TrainingControllerError, "no trajectory file at %s", source));
+		return static_cast<TrainingControlResult*>(sp_raise(&TrainingControllerError, "no trajectory file at %s", source));
 
-	emit(self, "finetune_ingest_started", spv_dict_of("source", spv_str(source), NULL));
+	emit(this, "finetune_ingest_started", spv_dict_of("source", spv_str(source), NULL));
 
 	/*
 	 * Conversion says what the row IS; promotion says what may be done with
@@ -631,7 +628,7 @@ struct training_control_result *training_controller_ingest(struct training_contr
 			skipped++;
 
 			if (problems->len < 3)
-				sp_strv_push(problems, item->error);
+				problems->push(item->error);
 
 			continue;
 		}
@@ -645,7 +642,7 @@ struct training_control_result *training_controller_ingest(struct training_contr
 			skipped++;
 
 			if (problems->len < 3)
-				sp_strv_push(problems, sp_err_msg());
+				problems->push(sp_err_msg());
 
 			sp_err_clear();
 			continue;
@@ -655,19 +652,19 @@ struct training_control_result *training_controller_ingest(struct training_contr
 			refused++;
 
 			if (problems->len < 3)
-				sp_strv_push(problems, promotion_decision_describe(decision));
+				problems->push(decision->describe());
 
 			continue;
 		}
 
-		if (!training_store_save_episode(self->training_store, episode))
+		if (!this->training_store->save_episode(episode))
 			return NULL;
 
 		stored++;
 		positive += decision->positive ? 1 : 0;
 	}
 
-	emit(self, "finetune_ingest_finished",
+	emit(this, "finetune_ingest_finished",
 	     spv_dict_of("stored", spv_int(stored), "skipped", spv_int(skipped),
 			 "refused", spv_int(refused), "positive", spv_int(positive), NULL));
 
@@ -688,14 +685,14 @@ struct training_control_result *training_controller_ingest(struct training_contr
  * @param self      Controller.
  * @param selected  Training method.
  * @param force     Relaxes the readiness thresholds.
- * @return As training_controller_prepare().
+ * @return As TrainingController::prepare().
  */
 
-static struct training_control_result *prepare_method(struct training_controller *self,
+static TrainingControlResult *prepare_method(TrainingController *self,
 						      enum training_method selected, bool force)
 {
 	const char *method = training_method_str(selected);
-	struct training_bundle_builder *builder;
+	TrainingBundleBuilder *builder;
 	const char *path = NULL;
 	char *text;
 	char *config_path;
@@ -714,7 +711,7 @@ static struct training_control_result *prepare_method(struct training_controller
 	builder = training_bundle_builder_new(self->training_store, configuration_for(self, force),
 					      NULL);
 
-	if (!builder || !training_bundle_builder_freeze(builder, self->training_root, false, &path))
+	if (!builder || !builder->freeze(self->training_root, false, &path))
 		return NULL;
 
 	manifest = training_bundle_validate_training_bundle(path, self->training_store);
@@ -781,7 +778,6 @@ static struct training_control_result *prepare_method(struct training_controller
 /**
  * @brief Freezes and validates a bundle, and reports whether a method can run on it.
  *
- * @param self    Controller.
  * @param method  "sft", "kto" or "dpo" in any case; NULL for SFT.
  * @param force   Relaxes the readiness thresholds, and only those.
  * @return The result, with the bundle and its readiness; NULL with a pending
@@ -790,15 +786,14 @@ static struct training_control_result *prepare_method(struct training_controller
  * @exception TrainingBundleError when the bundle cannot be built or validated.
  */
 
-struct training_control_result *training_controller_prepare(struct training_controller *self,
-							    const char *method, bool force)
+TrainingControlResult *TrainingController::prepare(const char *method, bool force)
 {
 	enum training_method selected;
 
 	if (parse_method(method, &selected) < 0)
 		return NULL;
 
-	return prepare_method(self, selected, force);
+	return prepare_method(this, selected, force);
 }
 
 /**
@@ -829,11 +824,11 @@ static char *digest(const char *path)
  * @exception TrainingBundleError when the source model does not validate.
  */
 
-static char *hard_bundle_checks(struct training_controller *self, const char *path,
+static char *hard_bundle_checks(TrainingController *self, const char *path,
 				const sp_val *manifest, enum training_method method,
 				char **checksum)
 {
-	struct source_model_profile *model;
+	SourceModelProfile *model;
 	sp_val *source;
 	sp_val *revision;
 	sp_val *checksums;
@@ -850,9 +845,9 @@ static char *hard_bundle_checks(struct training_controller *self, const char *pa
 	if (sp_err())
 		return NULL;
 
-	model = source_model_profile_from_val(source);
+	model = SourceModelProfile::from_val(source);
 
-	if (!model || source_model_profile_validate(model) < 0)
+	if (!model || model->validate() < 0)
 		return NULL;
 
 	/*
@@ -866,7 +861,7 @@ static char *hard_bundle_checks(struct training_controller *self, const char *pa
 		return static_cast<char*>(sp_raise(&TrainingControllerError,
 				"a concrete source model revision is required"));
 
-	if (!training_launcher_validate_source_model_revision(spv_as_str(revision))) {
+	if (!TrainingLauncher::validate_source_model_revision(spv_as_str(revision))) {
 		char *message;
 
 		if (!sp_err_is(&TrainingLauncherError))
@@ -920,12 +915,12 @@ static char *hard_bundle_checks(struct training_controller *self, const char *pa
  * @return The saved job; NULL with a pending error.
  */
 
-static struct training_job *transition(struct training_controller *self,
-				       const struct training_job *job,
+static TrainingJob *transition(TrainingController *self,
+				       const TrainingJob *job,
 				       enum training_job_status status, const char *event,
 				       sp_val *updates)
 {
-	return training_job_store_transition(self->job_store, job, status, event, updates);
+	return self->job_store->transition(job, status, event, updates);
 }
 
 /**
@@ -938,13 +933,13 @@ static struct training_job *transition(struct training_controller *self,
  *         with a pending error.
  */
 
-static sp_val *restore_handoff(struct training_resource_handoff *handoff,
-			       const struct training_job *job, sp_val *metadata)
+static sp_val *restore_handoff(TrainingResourceHandoff *handoff,
+			       const TrainingJob *job, sp_val *metadata)
 {
 	if (!handoff || !spv_truthy(metadata))
 		return metadata;
 
-	return training_resource_handoff_restore(handoff, job->job_id, metadata);
+	return handoff->restore(job->job_id, metadata);
 }
 
 /**
@@ -961,9 +956,9 @@ static sp_val *restore_handoff(struct training_resource_handoff *handoff,
  * @return The result; NULL with a pending error.
  */
 
-static struct training_control_result *launch_failed(struct training_controller *self,
-						     struct training_resource_handoff *handoff,
-						     struct training_job *job, sp_val *metadata,
+static TrainingControlResult *launch_failed(TrainingController *self,
+						     TrainingResourceHandoff *handoff,
+						     TrainingJob *job, sp_val *metadata,
 						     const char *event, const char *failure,
 						     const char *message, sp_val *readiness)
 {
@@ -1002,11 +997,11 @@ static struct training_control_result *launch_failed(struct training_controller 
  * @exception TrainingControllerError naming the equivalent job.
  */
 
-static int refuse_duplicate(struct training_controller *self, const char *bundle,
+static int refuse_duplicate(TrainingController *self, const char *bundle,
 			    const char *method, const char *checksum)
 {
-	struct sp_vec *jobs = training_job_store_list(self->job_store);
-	const struct training_job *existing;
+	Vec *jobs = self->job_store->list();
+	const TrainingJob *existing;
 	size_t i;
 
 	if (!jobs)
@@ -1018,7 +1013,7 @@ static int refuse_duplicate(struct training_controller *self, const char *bundle
 	 */
 
 	for (i = 0; i < jobs->len; i++) {
-		existing = static_cast<const struct training_job*>(jobs->items[i]);
+		existing = static_cast<const TrainingJob*>(jobs->items[i]);
 
 		if ((sp_streq(existing->status, "STARTING") ||
 		     sp_streq(existing->status, "RUNNING") ||
@@ -1041,9 +1036,9 @@ static int refuse_duplicate(struct training_controller *self, const char *bundle
  * @return 0 on success, -1 with a pending error.
  */
 
-static int remote_gate(struct training_controller *self, bool force, const char **refusal)
+static int remote_gate(TrainingController *self, bool force, const char **refusal)
 {
-	struct remote_readiness_report *remote;
+	RemoteReadinessReport *remote;
 	const char *owner;
 	char *reason;
 
@@ -1113,12 +1108,12 @@ static int64_t metric(const sp_val *metrics, const char *key)
  * @param job    Job to copy.
  * @param key    Field to replace.
  * @param value  Its new value.
- * @return The dict, ready for training_job_from_val().
+ * @return The dict, ready for TrainingJob::from_val().
  */
 
-static sp_val *job_with(const struct training_job *job, const char *key, sp_val *value)
+static sp_val *job_with(const TrainingJob *job, const char *key, sp_val *value)
 {
-	sp_val *payload = training_job_to_val(job);
+	sp_val *payload = job->to_val();
 
 	spv_set(payload, key, value);
 
@@ -1133,7 +1128,6 @@ static sp_val *job_with(const struct training_job *job, const char *key, sp_val 
  * starts the detached process. A refusal or a failed step is reported in the
  * result; whatever was taken is given back.
  *
- * @param self    Controller.
  * @param method  "sft", "kto" or "dpo" in any case; NULL for SFT.
  * @param force   Acknowledges warnings and relaxes thresholds; never the hard
  *                bundle checks.
@@ -1146,18 +1140,17 @@ static sp_val *job_with(const struct training_job *job, const char *key, sp_val 
  * @exception TrainingJobError when the job record cannot be written.
  */
 
-struct training_control_result *training_controller_start(struct training_controller *self,
-							  const char *method, bool force)
+TrainingControlResult *TrainingController::start(const char *method, bool force)
 {
 	const char *not_ready = readiness_level_str(READINESS_LEVEL_NOT_READY);
-	struct training_control_result *prepared;
-	struct training_resource_handoff *handoff = NULL;
-	struct training_launcher *launcher;
-	struct ssh_training_launcher *ssh;
-	struct handoff_result *acquired;
-	struct preflight_result *preflight;
-	struct start_result *started;
-	struct training_job *job;
+	TrainingControlResult *prepared;
+	TrainingResourceHandoff *handoff = NULL;
+	TrainingLauncher *launcher;
+	SshTrainingLauncher *ssh;
+	HandoffResult *acquired;
+	PreflightResult *preflight;
+	StartResult *started;
+	TrainingJob *job;
 	enum training_method selected;
 	const char *refusal;
 	const char *gpu_uuid;
@@ -1185,7 +1178,7 @@ struct training_control_result *training_controller_start(struct training_contro
 	if (parse_method(method, &selected) < 0)
 		return NULL;
 
-	initial = training_controller_readiness(self);
+	initial = this->readiness();
 
 	if (!initial)
 		return NULL;
@@ -1245,14 +1238,14 @@ struct training_control_result *training_controller_start(struct training_contro
 	 * result. Fake launchers are intentionally exempt for deterministic tests.
 	 */
 
-	if (self->execution) {
-		launcher = get_launcher(self);
+	if (this->execution) {
+		launcher = get_launcher(this);
 
 		if (!launcher)
 			return NULL;
 
 		if (sp_streq(launcher_type(launcher), "ssh")) {
-			if (remote_gate(self, force, &refusal) < 0)
+			if (remote_gate(this, force, &refusal) < 0)
 				return NULL;
 
 			if (refusal)
@@ -1261,18 +1254,18 @@ struct training_control_result *training_controller_start(struct training_contro
 		}
 	}
 
-	prepared = prepare_method(self, selected, force);
+	prepared = prepare_method(this, selected, force);
 
 	if (!prepared)
 		return NULL;
 
 	path = sp_path_pure(sp_or(prepared->bundle_path, ""));
-	manifest = training_bundle_validate_training_bundle(path, self->training_store);
+	manifest = training_bundle_validate_training_bundle(path, this->training_store);
 
 	if (!manifest)
 		return NULL;
 
-	config_path = hard_bundle_checks(self, path, manifest, selected, &config_checksum);
+	config_path = hard_bundle_checks(this, path, manifest, selected, &config_checksum);
 
 	if (!config_path)
 		return NULL;
@@ -1288,20 +1281,20 @@ struct training_control_result *training_controller_start(struct training_contro
 				   "Fine-tuning not started: stage remains not ready.",
 				   readiness, NULL, NULL, NULL);
 
-	launcher = get_launcher(self);
+	launcher = get_launcher(this);
 
 	if (!launcher)
 		return NULL;
 
-	if (refuse_duplicate(self, spv_to_str(spv_get(manifest, "bundle_id")),
+	if (refuse_duplicate(this, spv_to_str(spv_get(manifest, "bundle_id")),
 			     training_method_str(selected), config_checksum) < 0)
 		return NULL;
 
-	job_id = training_job_store_new_job_id(NULL);
+	job_id = TrainingJobStore::new_job_id(NULL);
 	ssh = ssh_training_launcher_from_launcher(launcher);
 
 	if (ssh) {
-		remote = ssh_training_launcher_remote_directory(ssh, job_id);
+		remote = ssh->remote_directory(job_id);
 
 		if (!remote)
 			return NULL;
@@ -1327,7 +1320,7 @@ struct training_control_result *training_controller_start(struct training_contro
 	if (sp_err())
 		return NULL;
 
-	job = training_job_new();
+	job = TrainingJob::create();
 	job->job_id = job_id;
 	job->method = training_method_str(selected);
 	job->bundle_id = spv_to_str(spv_get(manifest, "bundle_id"));
@@ -1338,13 +1331,13 @@ struct training_control_result *training_controller_start(struct training_contro
 	job->source_model_revision = spv_as_str(spv_get(source, "revision"));
 	job->dataset_checksums = spv_deepcopy(checksums);
 	job->launcher_type = launcher_type(launcher);
-	job->target_host = self->execution ? self->execution->host : "fake";
+	job->target_host = this->execution ? this->execution->host : "fake";
 	job->remote_job_directory = remote;
 	job->output_reference = sp_cat(remote, "/output", NULL);
 	job->logs_reference = sp_cat(remote, "/logs/train.log", NULL);
 	job->readiness_override = force;
 
-	if (training_job_validate(job) < 0 || !training_job_store_create(self->job_store, job))
+	if (job->validate() < 0 || !this->job_store->create(job))
 		return NULL;
 
 	/*
@@ -1352,11 +1345,11 @@ struct training_control_result *training_controller_start(struct training_contro
 	 * on the job so it can be restored however the run ends.
 	 */
 
-	if (get_handoff(self, &handoff) < 0)
+	if (get_handoff(this, &handoff) < 0)
 		return NULL;
 
 	if (handoff) {
-		gpu_uuid = self->execution ? self->execution->cuda_visible_devices : NULL;
+		gpu_uuid = this->execution ? this->execution->cuda_visible_devices : NULL;
 
 		if (sp_empty(gpu_uuid) && !sp_streq(launcher_type(launcher), "ssh"))
 			gpu_uuid = "fake-gpu";
@@ -1372,7 +1365,7 @@ struct training_control_result *training_controller_start(struct training_contro
 			if (!now)
 				return NULL;
 
-			job = transition(self, job, TRAINING_JOB_STATUS_FAILED, NULL,
+			job = transition(this, job, TRAINING_JOB_STATUS_FAILED, NULL,
 					 spv_dict_of("failure_summary",
 						     spv_str("assigned GPU UUID is required for "
 							     "handoff"),
@@ -1386,7 +1379,7 @@ struct training_control_result *training_controller_start(struct training_contro
 					   readiness, job->bundle_id, job->bundle_path, job);
 		}
 
-		acquired = training_resource_handoff_acquire(handoff, job->job_id, gpu_uuid);
+		acquired = handoff->acquire(job->job_id, gpu_uuid);
 
 		if (!acquired)
 			return NULL;
@@ -1398,7 +1391,7 @@ struct training_control_result *training_controller_start(struct training_contro
 
 		/* A handoff injected without an execution configuration names no service. */
 
-		wrapper = self->execution ? self->execution->inference_service_wrapper : NULL;
+		wrapper = this->execution ? this->execution->inference_service_wrapper : NULL;
 		metadata = spv_dict_of(
 			"service_identity", spv_str(wrapper),
 			"before_status", spv_str(acquired->was_running ? "RUNNING" : "STOPPED"),
@@ -1406,9 +1399,9 @@ struct training_control_result *training_controller_start(struct training_contro
 			"restart_required", spv_bool(acquired->restart_required),
 			"stop_timestamp", acquired->stopped_by_job ? spv_str(now) : NULL, NULL);
 
-		job = training_job_from_val(job_with(job, "inference_handoff", metadata));
+		job = TrainingJob::from_val(job_with(job, "inference_handoff", metadata));
 
-		if (!job || !training_job_store_save(self->job_store, job,
+		if (!job || !this->job_store->save(job,
 						     "finetune_inference_handoff", NULL))
 			return NULL;
 
@@ -1418,7 +1411,7 @@ struct training_control_result *training_controller_start(struct training_contro
 			if (!now)
 				return NULL;
 
-			job = transition(self, job, TRAINING_JOB_STATUS_FAILED, NULL,
+			job = transition(this, job, TRAINING_JOB_STATUS_FAILED, NULL,
 					 spv_dict_of("failure_summary", spv_str(acquired->message),
 						     "completion_time", spv_str(now), NULL));
 
@@ -1432,13 +1425,13 @@ struct training_control_result *training_controller_start(struct training_contro
 		}
 	}
 
-	job = transition(self, job, TRAINING_JOB_STATUS_PREFLIGHT, "finetune_preflight_started",
+	job = transition(this, job, TRAINING_JOB_STATUS_PREFLIGHT, "finetune_preflight_started",
 			 NULL);
 
 	if (!job)
 		return NULL;
 
-	emit(self, "finetune_preflight_started",
+	emit(this, "finetune_preflight_started",
 	     spv_dict_of("job_id", spv_str(job->job_id), NULL));
 
 	/*
@@ -1459,17 +1452,17 @@ struct training_control_result *training_controller_start(struct training_contro
 	}
 
 	if (!preflight || !preflight->success || !preflight->checksum_verified)
-		return launch_failed(self, handoff, job, metadata, "finetune_preflight_failed",
+		return launch_failed(this, handoff, job, metadata, "finetune_preflight_failed",
 				     failure, sp_fmt("Preflight failed: %s", failure), readiness);
 
 	if (sp_streq(spv_get_str(preflight->hardware, "vram_feasibility"),
 		     vram_feasibility_str(VRAM_FEASIBILITY_LIKELY_DOES_NOT_FIT)) && !force)
-		return launch_failed(self, handoff, job, metadata, NULL,
+		return launch_failed(this, handoff, job, metadata, NULL,
 				     "remote hardware likely does not fit",
 				     "Remote hardware likely does not fit; use --force to "
 				     "acknowledge.", readiness);
 
-	job = transition(self, job, TRAINING_JOB_STATUS_STARTING, NULL,
+	job = transition(this, job, TRAINING_JOB_STATUS_STARTING, NULL,
 			 spv_dict_of("training_library_metadata",
 				     spv_dict_of("axolotl_version",
 						 spv_str(sp_empty(preflight->axolotl_version)
@@ -1495,12 +1488,12 @@ struct training_control_result *training_controller_start(struct training_contro
 		failure = sp_strdup(sp_err_msg());
 		sp_err_clear();
 
-		return launch_failed(self, handoff, job, metadata, "finetune_job_failed", failure,
+		return launch_failed(this, handoff, job, metadata, "finetune_job_failed", failure,
 				     "Training launch failed.", readiness);
 	}
 
 	if (!started->success)
-		return launch_failed(self, handoff, job, metadata, "finetune_job_failed",
+		return launch_failed(this, handoff, job, metadata, "finetune_job_failed",
 				     sp_or(started->summary, ""), "Training launch failed.",
 				     readiness);
 
@@ -1509,7 +1502,7 @@ struct training_control_result *training_controller_start(struct training_contro
 	if (!now)
 		return NULL;
 
-	job = transition(self, job, TRAINING_JOB_STATUS_RUNNING, "finetune_job_started",
+	job = transition(this, job, TRAINING_JOB_STATUS_RUNNING, "finetune_job_started",
 			 spv_dict_of("remote_process_identity", spv_copy(started->process_identity),
 				     "start_time", spv_str(now), NULL));
 
@@ -1531,43 +1524,43 @@ struct training_control_result *training_controller_start(struct training_contro
  * @exception TrainingJobError when the named job cannot be loaded.
  */
 
-static struct training_job *resolve_job(struct training_controller *self, const char *job_id,
+static TrainingJob *resolve_job(TrainingController *self, const char *job_id,
 					bool active_only)
 {
-	struct sp_vec *jobs;
-	struct sp_vec *active;
-	const struct training_job *job;
+	Vec *jobs;
+	Vec *active;
+	const TrainingJob *job;
 	size_t i;
 
 	if (!sp_empty(job_id))
-		return training_job_store_load(self->job_store, job_id);
+		return self->job_store->load(job_id);
 
-	jobs = training_job_store_list(self->job_store);
+	jobs = self->job_store->list();
 
 	if (!jobs)
 		return NULL;
 
 	if (active_only) {
-		active = sp_vec_new();
+		active = Vec::create();
 
 		for (i = 0; i < jobs->len; i++) {
-			job = static_cast<const struct training_job*>(jobs->items[i]);
+			job = static_cast<const TrainingJob*>(jobs->items[i]);
 
 			if (sp_streq(job->status, "PREFLIGHT") ||
 			    sp_streq(job->status, "STARTING") ||
 			    sp_streq(job->status, "RUNNING") ||
 			    sp_streq(job->status, "STOPPING"))
-				sp_vec_push(active, (void *)job);
+				active->push((void *)job);
 		}
 
 		jobs = active;
 	}
 
 	if (jobs->len != 1)
-		return static_cast<struct training_job*>(sp_raise(&TrainingControllerError, "%s",
+		return static_cast<TrainingJob*>(sp_raise(&TrainingControllerError, "%s",
 				jobs->len ? "specify a job ID" : "no training job exists"));
 
-	return static_cast<struct training_job*>(jobs->items[0]);
+	return static_cast<TrainingJob*>(jobs->items[0]);
 }
 
 /**
@@ -1580,13 +1573,13 @@ static struct training_job *resolve_job(struct training_controller *self, const 
  * @return The handoff metadata to record; NULL with a pending error.
  */
 
-static sp_val *restore_once(struct training_controller *self, const struct training_job *job)
+static sp_val *restore_once(TrainingController *self, const TrainingJob *job)
 {
 	sp_val *handoff = job->inference_handoff;
 
 	if (self->resource_handoff && spv_truthy(handoff) &&
 	    !spv_truthy(spv_get(handoff, "restart_attempted")))
-		return training_resource_handoff_restore(self->resource_handoff, job->job_id,
+		return self->resource_handoff->restore(job->job_id,
 							  handoff);
 
 	return handoff ? handoff : spv_dict();
@@ -1595,7 +1588,6 @@ static sp_val *restore_once(struct training_controller *self, const struct train
 /**
  * @brief Reconciles one job against the remote process that is actually running.
  *
- * @param self  Controller.
  * @param job   Job as last recorded.
  * @return The job, updated and saved when its state changed; NULL with a
  *         pending error on failure.
@@ -1604,11 +1596,10 @@ static sp_val *restore_once(struct training_controller *self, const struct train
  * @exception TrainingJobError when the new state cannot be recorded.
  */
 
-struct training_job *training_controller_refresh(struct training_controller *self,
-						 struct training_job *job)
+TrainingJob *TrainingController::refresh(TrainingJob *job)
 {
-	struct training_launcher *launcher;
-	struct status_result *result;
+	TrainingLauncher *launcher;
+	StatusResult *result;
 	enum training_job_status status;
 	enum training_job_status current;
 	const char *event;
@@ -1619,7 +1610,7 @@ struct training_job *training_controller_refresh(struct training_controller *sel
 	    !sp_streq(job->status, "STARTING"))
 		return job;
 
-	launcher = get_launcher(self);
+	launcher = get_launcher(this);
 
 	if (!launcher)
 		return NULL;
@@ -1650,7 +1641,7 @@ struct training_job *training_controller_refresh(struct training_controller *sel
 		 * -- once.
 		 */
 
-		handoff = restore_once(self, job);
+		handoff = restore_once(this, job);
 
 		if (!handoff)
 			return NULL;
@@ -1661,7 +1652,7 @@ struct training_job *training_controller_refresh(struct training_controller *sel
 		if (!now)
 			return NULL;
 
-		return transition(self, job, status, event,
+		return transition(this, job, status, event,
 				  spv_dict_of("exit_code", spv_copy(result->exit_code),
 					      "completion_time", spv_str(now),
 					      "output_reference",
@@ -1677,17 +1668,17 @@ struct training_job *training_controller_refresh(struct training_controller *sel
 	 */
 
 	if (!result->process_running || !result->identity_valid)
-		return transition(self, job, TRAINING_JOB_STATUS_LOST, NULL,
+		return transition(this, job, TRAINING_JOB_STATUS_LOST, NULL,
 				  spv_dict_of("failure_summary",
 					      spv_str("remote process or ownership marker missing"),
 					      NULL));
 
 	if (spv_truthy(result->metrics) && !spv_eq(result->metrics, job->progress_metrics)) {
-		if (!training_job_status_parse(job->status, &current))
-			return static_cast<struct training_job*>(sp_raise(&ValueError, "%s is not a valid TrainingJobStatus",
+		if (!TrainingJob::status_parse(job->status, &current))
+			return static_cast<TrainingJob*>(sp_raise(&ValueError, "%s is not a valid TrainingJobStatus",
 					sp_repr(job->status)));
 
-		return transition(self, job, current, "finetune_job_status_refreshed",
+		return transition(this, job, current, "finetune_job_status_refreshed",
 				  spv_dict_of("progress_metrics", spv_copy(result->metrics), NULL));
 	}
 
@@ -1700,19 +1691,18 @@ struct training_job *training_controller_refresh(struct training_controller *sel
  * Remote readiness comes from the cache only: status never reaches out over
  * SSH for it.
  *
- * @param self  Controller.
- * @param jobs  Receives a vector of struct training_job *, newest first.
+ * @param jobs  Receives a vector of TrainingJob *, newest first.
  * @return The readiness dict with a remote_readiness entry; NULL with a
  *         pending error on failure.
  * @exception TrainingLauncherError when a job's remote status cannot be read.
  */
 
-sp_val *training_controller_status(struct training_controller *self, struct sp_vec **jobs)
+sp_val *TrainingController::status(Vec **jobs)
 {
-	struct remote_readiness_report *cached;
-	struct training_job *job;
-	struct sp_vec *listed;
-	sp_val *report = training_controller_readiness(self);
+	RemoteReadinessReport *cached;
+	TrainingJob *job;
+	Vec *listed;
+	sp_val *report = this->readiness();
 	size_t i;
 
 	*jobs = NULL;
@@ -1727,13 +1717,13 @@ sp_val *training_controller_status(struct training_controller *self, struct sp_v
 	 * out over SSH, which is what doctor with remote is for.
 	 */
 
-	cached = remote_readiness_load_cached_remote_readiness(self->training_store);
+	cached = remote_readiness_load_cached_remote_readiness(this->training_store);
 
 	if (!cached && sp_err())
 		return NULL;
 
 	spv_set(report, "remote_readiness",
-		cached ? remote_readiness_report_to_val(cached)
+		cached ? cached->to_val()
 		       : spv_dict_of("state",
 				     spv_str(remote_readiness_state_str(
 					     REMOTE_READINESS_STATE_UNKNOWN)),
@@ -1741,20 +1731,20 @@ sp_val *training_controller_status(struct training_controller *self, struct sp_v
 				     spv_list_of(1, spv_str("remote_readiness_not_checked")),
 				     "checked_at", NULL, NULL));
 
-	listed = training_job_store_list(self->job_store);
+	listed = this->job_store->list();
 
 	if (!listed)
 		return NULL;
 
-	*jobs = sp_vec_new();
+	*jobs = Vec::create();
 
 	for (i = 0; i < listed->len; i++) {
-		job = training_controller_refresh(self, static_cast<struct training_job*>(listed->items[i]));
+		job = this->refresh(static_cast<TrainingJob*>(listed->items[i]));
 
 		if (!job)
 			return NULL;
 
-		sp_vec_push(*jobs, job);
+		(*jobs)->push(job);
 	}
 
 	return report;
@@ -1763,29 +1753,28 @@ sp_val *training_controller_status(struct training_controller *self, struct sp_v
 /**
  * @brief Lists every job after refreshing it.
  *
- * @param self  Controller.
- * @return Vector of struct training_job *, newest first; NULL with a pending
+ * @return Vector of TrainingJob *, newest first; NULL with a pending
  *         error on failure.
  * @exception TrainingLauncherError when a job's remote status cannot be read.
  */
 
-struct sp_vec *training_controller_list_jobs(struct training_controller *self)
+Vec *TrainingController::list_jobs()
 {
-	struct sp_vec *listed = training_job_store_list(self->job_store);
-	struct sp_vec *jobs = sp_vec_new();
-	struct training_job *job;
+	Vec *listed = this->job_store->list();
+	Vec *jobs = Vec::create();
+	TrainingJob *job;
 	size_t i;
 
 	if (!listed)
 		return NULL;
 
 	for (i = 0; i < listed->len; i++) {
-		job = training_controller_refresh(self, static_cast<struct training_job*>(listed->items[i]));
+		job = this->refresh(static_cast<TrainingJob*>(listed->items[i]));
 
 		if (!job)
 			return NULL;
 
-		sp_vec_push(jobs, job);
+		jobs->push(job);
 	}
 
 	return jobs;
@@ -1794,19 +1783,17 @@ struct sp_vec *training_controller_list_jobs(struct training_controller *self)
 /**
  * @brief Loads one job and refreshes it.
  *
- * @param self    Controller.
  * @param job_id  Identifier of the job.
  * @return The job; NULL with a pending error on failure.
  * @exception TrainingJobError when the job is unknown or unrecoverable.
  * @exception TrainingLauncherError when its remote status cannot be read.
  */
 
-struct training_job *training_controller_inspect(struct training_controller *self,
-						 const char *job_id)
+TrainingJob *TrainingController::inspect(const char *job_id)
 {
-	struct training_job *job = training_job_store_load(self->job_store, job_id);
+	TrainingJob *job = this->job_store->load(job_id);
 
-	return job ? training_controller_refresh(self, job) : NULL;
+	return job ? this->refresh(job) : NULL;
 }
 
 /**
@@ -1815,7 +1802,6 @@ struct training_job *training_controller_inspect(struct training_controller *sel
  * The job stays STOPPING until the remote process is actually gone; a later
  * refresh closes it if the stop takes longer than this call.
  *
- * @param self    Controller.
  * @param job_id  Identifier of the job; NULL when exactly one job is active.
  * @return The job, STOPPED or still STOPPING; NULL with a pending error on failure.
  * @exception TrainingControllerError when no job or several fit, or the job
@@ -1823,33 +1809,32 @@ struct training_job *training_controller_inspect(struct training_controller *sel
  * @exception TrainingLauncherError when the validated remote stop fails.
  */
 
-struct training_job *training_controller_stop(struct training_controller *self,
-					      const char *job_id)
+TrainingJob *TrainingController::stop(const char *job_id)
 {
-	struct training_launcher *launcher;
-	struct status_result *result;
-	struct training_job *job = resolve_job(self, job_id, true);
+	TrainingLauncher *launcher;
+	StatusResult *result;
+	TrainingJob *job = resolve_job(this, job_id, true);
 	char *now;
 	sp_val *handoff;
 
 	if (!job)
 		return NULL;
 
-	job = training_controller_refresh(self, job);
+	job = this->refresh(job);
 
 	if (!job)
 		return NULL;
 
 	if (!sp_streq(job->status, "RUNNING"))
-		return static_cast<struct training_job*>(sp_raise(&TrainingControllerError, "job is not running"));
+		return static_cast<TrainingJob*>(sp_raise(&TrainingControllerError, "job is not running"));
 
-	job = transition(self, job, TRAINING_JOB_STATUS_STOPPING, "finetune_job_stop_requested",
+	job = transition(this, job, TRAINING_JOB_STATUS_STOPPING, "finetune_job_stop_requested",
 			 NULL);
 
 	if (!job)
 		return NULL;
 
-	launcher = get_launcher(self);
+	launcher = get_launcher(this);
 
 	if (!launcher)
 		return NULL;
@@ -1865,13 +1850,13 @@ struct training_job *training_controller_stop(struct training_controller *self,
 	 */
 
 	if (result->terminal && !result->process_running) {
-		handoff = restore_once(self, job);
+		handoff = restore_once(this, job);
 		now = training_jobs_utc_now();
 
 		if (!handoff || !now)
 			return NULL;
 
-		return transition(self, job, TRAINING_JOB_STATUS_STOPPED, "finetune_job_stopped",
+		return transition(this, job, TRAINING_JOB_STATUS_STOPPED, "finetune_job_stopped",
 				  spv_dict_of("completion_time", spv_str(now),
 					      "inference_handoff", handoff, NULL));
 	}
@@ -1882,7 +1867,6 @@ struct training_job *training_controller_stop(struct training_controller *self,
 /**
  * @brief Fetches, redacts and caches the tail of a job's training log.
  *
- * @param self    Controller.
  * @param job_id  Identifier of the job; NULL when exactly one job exists.
  * @param lines   Number of lines, 1 to 500; callers normally pass 100.
  * @return The redacted log tail; NULL with a pending error on failure.
@@ -1891,11 +1875,10 @@ struct training_job *training_controller_stop(struct training_controller *self,
  * @exception TrainingLauncherError when the remote log cannot be read.
  */
 
-char *training_controller_logs(struct training_controller *self, const char *job_id,
-			       int64_t lines)
+char *TrainingController::logs(const char *job_id, int64_t lines)
 {
-	struct training_launcher *launcher;
-	struct training_job *job;
+	TrainingLauncher *launcher;
+	TrainingJob *job;
 	char *raw;
 	char *content;
 	sp_val *metadata = NULL;
@@ -1905,12 +1888,12 @@ char *training_controller_logs(struct training_controller *self, const char *job
 		return static_cast<char*>(sp_raise(&TrainingControllerError,
 				"log line count must be between 1 and 500"));
 
-	job = resolve_job(self, job_id, false);
+	job = resolve_job(this, job_id, false);
 
 	if (!job)
 		return NULL;
 
-	launcher = get_launcher(self);
+	launcher = get_launcher(this);
 
 	if (!launcher)
 		return NULL;
@@ -1925,11 +1908,11 @@ char *training_controller_logs(struct training_controller *self, const char *job
 	 * redacted before being cached or shown.
 	 */
 
-	redacted = training_redaction_policy_redact(training_redaction_policy_new(NULL),
+	redacted = (TrainingRedactionPolicy::create(NULL))->redact(
 						    spv_str(raw), &metadata);
 	content = sp_cpslice(spv_to_str(redacted), -65536, SP_END);
 
-	if (training_job_store_cache_logs(self->job_store, job->job_id, content, 65536) < 0)
+	if (this->job_store->cache_logs(job->job_id, content, 65536) < 0)
 		return NULL;
 
 	return content;

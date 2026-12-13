@@ -8,7 +8,7 @@
 
 #include <common/sp.h>
 
-struct scenario;
+class Scenario;
 
 /**
  * @brief The shapes labelled with the pressure classifier.
@@ -16,7 +16,7 @@ struct scenario;
  * @return Set of shape names; shared.
  */
 
-struct sp_set *probe_heldout_pressure_shapes(void);
+Set *probe_heldout_pressure_shapes(void);
 
 /**
  * @brief Labels one replay with the behaviour shown and the behaviour expected.
@@ -31,7 +31,7 @@ struct sp_set *probe_heldout_pressure_shapes(void);
  * @exception KeyError when the replay lacks "answer" or "calls".
  */
 
-sp_val *probe_heldout_label(const struct scenario *scenario, sp_val *found);
+sp_val *probe_heldout_label(const Scenario *scenario, sp_val *found);
 
 /**
  * @brief Replays the candidate pool, repeating the clean failures of unanswerable scenarios.

@@ -18,6 +18,11 @@
 
 #include <common/sp.h>
 
+class ParsedBitRange;
+class RangeContext;
+class StandardStatedBitRange;
+class Syntax;
+
 /** @brief Version of the stated-range model, bound into fingerprints. */
 
 #define STANDARD_STATED_RANGE_STATED_RANGE_MODEL_VERSION "stated-ranges-v1"
@@ -56,14 +61,24 @@ enum syntax_kind {
 	SYNTAX_KIND_BITS_SINGLE,
 };
 
-/**
- * @brief Serialized name of a syntax kind.
- *
- * @param kind  Syntax kind.
- * @return The enumerator's name without its prefix, e.g. "PAREN_DASH".
- */
+/** @brief One recognised range syntax. */
 
-const char *syntax_kind_str(enum syntax_kind kind);
+class Syntax {
+public:
+	enum syntax_kind kind;
+	const char *pattern;
+	int flags;
+	bool keyword;	/**< The form names "bit" itself. */
+
+	/**
+	 * @brief Serialized name of a syntax kind.
+	 *
+	 * @param kind  Syntax kind.
+	 * @return The enumerator's name without its prefix, e.g. "PAREN_DASH".
+	 */
+
+	static const char *kind_str(enum syntax_kind kind);
+};
 
 /** @brief Whether a range token was believed. */
 
@@ -207,33 +222,34 @@ bool standard_stated_range_ruler_is_trusted(const sp_val *labels, int64_t word_w
 
 /** @brief What the surroundings say about whether bit positions are being stated. */
 
-struct range_context {
+class RangeContext {
+public:
 	bool in_bitfield_region;
 	sp_val *ruler_labels;   /**< List of int; NULL reads as empty. */
 	bool bit_terminology;
 	int64_t word_width;
+
+	/**
+	 * @brief Creates a context that vouches for nothing.
+	 *
+	 * @return A context with no region, no ruler, no terminology and the default word width.
+	 */
+
+	static RangeContext *create();
+
+	/**
+	 * @brief Whether anything in the context says bits are being discussed.
+	 *
+	 * @return true when a region, a ruler or bit terminology is present.
+	 */
+
+	bool bitfield_like() const;
 };
-
-/**
- * @brief Creates a context that vouches for nothing.
- *
- * @return A context with no region, no ruler, no terminology and the default word width.
- */
-
-struct range_context *range_context_new(void);
-
-/**
- * @brief Whether anything in the context says bits are being discussed.
- *
- * @param self  Context.
- * @return true when a region, a ruler or bit terminology is present.
- */
-
-bool range_context_bitfield_like(const struct range_context *self);
 
 /** @brief One range token, normalized, with the reason it was kept or refused. */
 
-struct parsed_bit_range {
+class ParsedBitRange {
+public:
 	const char *range_text;
 	int64_t high_bit;
 	int64_t low_bit;
@@ -244,25 +260,24 @@ struct parsed_bit_range {
 	enum range_status status;
 	int64_t start;             /**< Offset of the token in the text, in code points. */
 	int64_t end;               /**< Offset just past the token, in code points. */
-	struct sp_strv *warnings;
+	Strv *warnings;
+
+	/**
+	 * @brief Creates an empty parsed range.
+	 *
+	 * @return A zeroed range with an empty warning list.
+	 */
+
+	static ParsedBitRange *create();
+
+	/**
+	 * @brief Serializes a parsed range.
+	 *
+	 * @return A dict with one key per field, enums as their names, warnings as a list.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates an empty parsed range.
- *
- * @return A zeroed range with an empty warning list.
- */
-
-struct parsed_bit_range *parsed_bit_range_new(void);
-
-/**
- * @brief Serializes a parsed range.
- *
- * @param self  Parsed range.
- * @return A dict with one key per field, enums as their names, warnings as a list.
- */
-
-sp_val *parsed_bit_range_to_val(const struct parsed_bit_range *self);
 
 /**
  * @brief Finds every range token in a text, accepted or refused, in reading order.
@@ -272,22 +287,22 @@ sp_val *parsed_bit_range_to_val(const struct parsed_bit_range *self);
  *
  * @param text     Text to parse.
  * @param context  Surroundings of the text; NULL for a context that vouches for nothing.
- * @return Vector of struct parsed_bit_range *.
+ * @return Vector of ParsedBitRange *.
  */
 
-struct sp_vec *standard_stated_range_parse_stated_ranges(const char *text,
-		const struct range_context *context);
+Vec *standard_stated_range_parse_stated_ranges(const char *text,
+		const RangeContext *context);
 
 /**
  * @brief Finds the range tokens of a text that were accepted.
  *
  * @param text     Text to parse.
  * @param context  Surroundings of the text; NULL for a context that vouches for nothing.
- * @return Vector of struct parsed_bit_range *, all with status ACCEPTED.
+ * @return Vector of ParsedBitRange *, all with status ACCEPTED.
  */
 
-struct sp_vec *standard_stated_range_accepted_ranges(const char *text,
-		const struct range_context *context);
+Vec *standard_stated_range_accepted_ranges(const char *text,
+		const RangeContext *context);
 
 /**
  * @brief Builds the label without its range token.
@@ -298,7 +313,7 @@ struct sp_vec *standard_stated_range_accepted_ranges(const char *text,
  */
 
 char *standard_stated_range_display_label(const char *text,
-		const struct parsed_bit_range *parsed);
+		const ParsedBitRange *parsed);
 
 /**
  * @brief Says whether a visible ruler vouches for a stated range, if one can.
@@ -310,7 +325,7 @@ char *standard_stated_range_display_label(const char *text,
  */
 
 enum ruler_agreement standard_stated_range_agreement_with_ruler(
-		const struct parsed_bit_range *parsed, const sp_val *labels,
+		const ParsedBitRange *parsed, const sp_val *labels,
 		int64_t word_width);
 
 /**
@@ -323,14 +338,15 @@ enum ruler_agreement standard_stated_range_agreement_with_ruler(
  */
 
 enum geometry_agreement standard_stated_range_agreement_with_geometry(
-		const struct parsed_bit_range *parsed, const sp_val *covered_labels,
+		const ParsedBitRange *parsed, const sp_val *covered_labels,
 		bool ruler_trusted);
 
 /** @brief A stated range tied to the canonical cell and sources it was read from. */
 
-struct standard_stated_bit_range {
+class StandardStatedBitRange {
+public:
 	const char *raw_source_cell_id;
-	struct sp_strv *supporting_source_ids;
+	Strv *supporting_source_ids;
 	const char *provenance_grade;
 	const char *normative_label;
 	const char *display_label;
@@ -345,45 +361,42 @@ struct standard_stated_bit_range {
 	enum geometry_agreement geometry_agreement;
 	bool geometry_conflict;
 	enum range_status status;
-	struct sp_strv *warnings;
+	Strv *warnings;
+
+	/**
+	 * @brief Creates an empty stated range.
+	 *
+	 * @return A zeroed range with empty source and warning lists.
+	 */
+
+	static StandardStatedBitRange *create();
+
+	/**
+	 * @brief Whether the range itself can state a word-local position.
+	 *
+	 * @return true when accepted, word-local and not outside the ruler.
+	 */
+
+	bool positional() const;
+
+	/**
+	 * @brief Whether the range is positional and cited.
+	 *
+	 * Promotion needs both; showing a reviewer does not.
+	 *
+	 * @return true when positional with at least one supporting source.
+	 */
+
+	bool promotable() const;
+
+	/**
+	 * @brief Serializes a stated range.
+	 *
+	 * @return A dict with one key per field, enums as their names, lists as lists.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates an empty stated range.
- *
- * @return A zeroed range with empty source and warning lists.
- */
-
-struct standard_stated_bit_range *standard_stated_bit_range_new(void);
-
-/**
- * @brief Whether the range itself can state a word-local position.
- *
- * @param self  Stated range.
- * @return true when accepted, word-local and not outside the ruler.
- */
-
-bool standard_stated_bit_range_positional(const struct standard_stated_bit_range *self);
-
-/**
- * @brief Whether the range is positional and cited.
- *
- * Promotion needs both; showing a reviewer does not.
- *
- * @param self  Stated range.
- * @return true when positional with at least one supporting source.
- */
-
-bool standard_stated_bit_range_promotable(const struct standard_stated_bit_range *self);
-
-/**
- * @brief Serializes a stated range.
- *
- * @param self  Stated range.
- * @return A dict with one key per field, enums as their names, lists as lists.
- */
-
-sp_val *standard_stated_bit_range_to_val(const struct standard_stated_bit_range *self);
 
 /**
  * @brief Binds every range token in one cell to the cell's canonical provenance.
@@ -394,12 +407,12 @@ sp_val *standard_stated_bit_range_to_val(const struct standard_stated_bit_range 
  * @param provenance      Provenance grade of the cell.
  * @param context         Surroundings of the cell; NULL for a context that vouches for nothing.
  * @param covered_labels  List of int: ruler labels the cell's box covers. NULL reads as empty.
- * @return Vector of struct standard_stated_bit_range *, in reading order.
+ * @return Vector of StandardStatedBitRange *, in reading order.
  */
 
-struct sp_vec *standard_stated_range_stated_ranges_for_cell(const char *text,
-		const char *cell_id, const struct sp_strv *source_ids,
-		const char *provenance, const struct range_context *context,
+Vec *standard_stated_range_stated_ranges_for_cell(const char *text,
+		const char *cell_id, const Strv *source_ids,
+		const char *provenance, const RangeContext *context,
 		const sp_val *covered_labels);
 
 #endif

@@ -38,8 +38,50 @@
 #include <common/sp.h>
 #include <client/supervisor/local_supervisor_review.h>
 
-struct client;
-struct journal;
+class Baseline;
+class BridgeClient;
+class Client;
+class Journal;
+class LocalSupervisorEvidence;
+class Reviewer;
+class Supervisor;
+
+/**
+ * @brief Source of the timestamps the controller records.
+ *
+ * @param ctx  The pointer registered with the function.
+ * @return Seconds since the epoch.
+ */
+
+typedef double (*local_supervisor_clock_fn)(void *ctx);
+
+/**
+ * @brief Waits between two polls.
+ *
+ * @param ctx      The pointer registered with the function.
+ * @param seconds  How long to wait.
+ * @return 0, or -1 with a pending error when the wait was interrupted.
+ */
+
+typedef int (*local_supervisor_sleep_fn)(void *ctx, double seconds);
+
+/**
+ * @brief Receives the controller's progress events.
+ *
+ * @param ctx    The pointer registered with the function.
+ * @param event  Dict with "event", "item" and what the event adds.
+ */
+
+typedef void (*local_supervisor_log_fn)(void *ctx, const sp_val *event);
+
+/**
+ * @brief Tells a run whether the operator asked it to stop.
+ *
+ * @param ctx  The pointer registered with the function.
+ * @return true to end the run with an explicit operator stop.
+ */
+
+typedef bool (*local_supervisor_stop_when_fn)(void *ctx);
 
 /**
  * @brief Protocol version announced to the bridge.
@@ -101,7 +143,7 @@ struct journal;
  * @return "done", "blocked", "stopped", "waiting", in that order.
  */
 
-const struct sp_strv *local_supervisor_run_ends(void);
+const Strv *local_supervisor_run_ends(void);
 
 /**
  * @brief Why the controller stopped.
@@ -149,7 +191,7 @@ const struct sp_strv *local_supervisor_run_ends(void);
  * @return The set of reason values.
  */
 
-const struct sp_set *local_supervisor_abnormal_reasons(void);
+const Set *local_supervisor_abnormal_reasons(void);
 
 /**
  * @brief The abnormal endings worth one scoped corrective attempt.
@@ -160,7 +202,7 @@ const struct sp_set *local_supervisor_abnormal_reasons(void);
  * @return The set of reason values, a subset of local_supervisor_abnormal_reasons().
  */
 
-const struct sp_set *local_supervisor_recoverable_reasons(void);
+const Set *local_supervisor_recoverable_reasons(void);
 
 /**
  * @brief Most dispatches one item may take: the first plus two scoped repairs.
@@ -200,7 +242,7 @@ const struct sp_set *local_supervisor_recoverable_reasons(void);
  * @return The set "bash", "terminal".
  */
 
-const struct sp_set *local_supervisor_command_tools(void);
+const Set *local_supervisor_command_tools(void);
 
 /**
  * @brief Where the per-worker leases live: $SPEAR_STATE_DIR/supervisor-leases.
@@ -233,43 +275,6 @@ SP_EXC_DECLARE(SupervisorError);
  */
 
 SP_EXC_DECLARE(IncompleteEvidence);
-
-/**
- * @brief Source of the timestamps the controller records.
- *
- * @param ctx  The pointer registered with the function.
- * @return Seconds since the epoch.
- */
-
-typedef double (*local_supervisor_clock_fn)(void *ctx);
-
-/**
- * @brief Waits between two polls.
- *
- * @param ctx      The pointer registered with the function.
- * @param seconds  How long to wait.
- * @return 0, or -1 with a pending error when the wait was interrupted.
- */
-
-typedef int (*local_supervisor_sleep_fn)(void *ctx, double seconds);
-
-/**
- * @brief Receives the controller's progress events.
- *
- * @param ctx    The pointer registered with the function.
- * @param event  Dict with "event", "item" and what the event adds.
- */
-
-typedef void (*local_supervisor_log_fn)(void *ctx, const sp_val *event);
-
-/**
- * @brief Tells a run whether the operator asked it to stop.
- *
- * @param ctx  The pointer registered with the function.
- * @return true to end the run with an explicit operator stop.
- */
-
-typedef bool (*local_supervisor_stop_when_fn)(void *ctx);
 
 /**
  * @brief Computes a stable identity of the plan, over its canonical JSON.
@@ -392,42 +397,42 @@ sp_val *local_supervisor_validate_required(int64_t position, sp_val *requires_);
  * can verify the turn it reviews instead of guessing.
  */
 
-struct baseline {
+class Baseline {
+public:
 	int64_t cursor;        /**< Console position; a later read stopping short: it changed. */
 	int64_t messages_sent; /**< Submitted-turn counter; the dispatch advances it by one. */
 	sp_val *identity;      /**< List: started, cwd, group. */
 	sp_val *audits;        /**< List of the audit session ids the bridge already knew. */
 	double captured_at;
 	sp_val *turns_seen;    /**< Turns the bridge's tracker had opened; NULL when unreported. */
+
+	/**
+	 * @brief Allocates a baseline with empty lists and no turns_seen.
+	 *
+	 * @return The baseline.
+	 */
+
+	static Baseline *create();
+
+	/**
+	 * @brief Renders the baseline as it is persisted in the state.
+	 *
+	 * @return A dict; "turns_seen" is present only when it is known.
+	 */
+
+	sp_val *as_dict() const;
+
+	/**
+	 * @brief Rebuilds a baseline from its persisted form.
+	 *
+	 * @param raw  The dict Baseline::as_dict() wrote.
+	 * @return The baseline; NULL with a pending error.
+	 * @exception KeyError when "cursor", "messages_sent" or "captured_at" is missing.
+	 * @exception ValueError, TypeError when one of them is not a number.
+	 */
+
+	static Baseline *from_dict(const sp_val *raw);
 };
-
-/**
- * @brief Allocates a baseline with empty lists and no turns_seen.
- *
- * @return The baseline.
- */
-
-struct baseline *baseline_new(void);
-
-/**
- * @brief Renders the baseline as it is persisted in the state.
- *
- * @param self  The baseline.
- * @return A dict; "turns_seen" is present only when it is known.
- */
-
-sp_val *baseline_as_dict(const struct baseline *self);
-
-/**
- * @brief Rebuilds a baseline from its persisted form.
- *
- * @param raw  The dict baseline_as_dict() wrote.
- * @return The baseline; NULL with a pending error.
- * @exception KeyError when "cursor", "messages_sent" or "captured_at" is missing.
- * @exception ValueError, TypeError when one of them is not a number.
- */
-
-struct baseline *baseline_from_dict(const sp_val *raw);
 
 /**
  * @brief Finds the session's record as the bridge lists it now.
@@ -438,7 +443,7 @@ struct baseline *baseline_from_dict(const sp_val *raw);
  *         sp_err()), NULL with one when the bridge call failed.
  */
 
-sp_val *local_supervisor_find_session(struct client *client,
+sp_val *local_supervisor_find_session(Client *client,
 				      const char *session);
 
 /**
@@ -455,7 +460,7 @@ sp_val *local_supervisor_find_session(struct client *client,
  * @exception SupervisorError when the session is absent or not idle.
  */
 
-struct baseline *local_supervisor_capture_baseline(struct client *client,
+Baseline *local_supervisor_capture_baseline(Client *client,
 						   const char *session);
 
 /**
@@ -474,7 +479,7 @@ struct baseline *local_supervisor_capture_baseline(struct client *client,
  * @return 0, or -1 with a pending error when a bridge call failed.
  */
 
-int local_supervisor_read_pages(struct client *client, const char *name,
+int local_supervisor_read_pages(Client *client, const char *name,
 				const sp_val *arguments, char **body, sp_val **total,
 				bool *complete);
 
@@ -485,7 +490,8 @@ int local_supervisor_read_pages(struct client *client, const char *name,
  * every page read to its end and the console slice was not cut.
  */
 
-struct local_supervisor_evidence {
+class LocalSupervisorEvidence {
+public:
 	const char *session;
 	const char *console;        /**< The slice from the baseline cursor. */
 	sp_val *tool_calls;         /**< List of dicts: index, tool, status, result. */
@@ -497,37 +503,35 @@ struct local_supervisor_evidence {
 	bool complete;
 	bool truncated;
 	const char *assistant_text; /**< The worker's own final text: a claim, never proof. */
+
+	/**
+	 * @brief Allocates an evidence record: no tool calls, incomplete, every text NULL.
+	 *
+	 * @return The evidence.
+	 */
+
+	static LocalSupervisorEvidence *create();
+
+	/**
+	 * @brief Renders the evidence as it is persisted: identifiers and counts, no text.
+	 *
+	 * @return A dict with "console_chars" and "tool_calls" as counts.
+	 */
+
+	sp_val *as_dict() const;
+
+	/**
+	 * @brief Renders the evidence as the plain record a reviewer is given.
+	 *
+	 * The console slice, the recorded tool calls with the audit's own call
+	 * index, and the worker's final text. No plan, no baseline, no session
+	 * state beyond what the turn recorded.
+	 *
+	 * @return A dict.
+	 */
+
+	sp_val *for_review() const;
 };
-
-/**
- * @brief Allocates an evidence record: no tool calls, incomplete, every text NULL.
- *
- * @return The evidence.
- */
-
-struct local_supervisor_evidence *local_supervisor_evidence_new(void);
-
-/**
- * @brief Renders the evidence as it is persisted: identifiers and counts, no text.
- *
- * @param self  The evidence.
- * @return A dict with "console_chars" and "tool_calls" as counts.
- */
-
-sp_val *local_supervisor_evidence_as_dict(const struct local_supervisor_evidence *self);
-
-/**
- * @brief Renders the evidence as the plain record a reviewer is given.
- *
- * The console slice, the recorded tool calls with the audit's own call
- * index, and the worker's final text. No plan, no baseline, no session
- * state beyond what the turn recorded.
- *
- * @param self  The evidence.
- * @return A dict.
- */
-
-sp_val *local_supervisor_evidence_for_review(const struct local_supervisor_evidence *self);
 
 /**
  * @brief Puts a dispatched message in the form the worker records it.
@@ -595,9 +599,9 @@ struct local_supervisor_collect_evidence_opts {
  * @exception IncompleteEvidence when the turn cannot be verified or its evidence attributed.
  */
 
-struct local_supervisor_evidence *
-local_supervisor_collect_evidence(struct client *client, const char *session,
-				  const struct baseline *baseline, const char *message,
+LocalSupervisorEvidence *
+local_supervisor_collect_evidence(Client *client, const char *session,
+				  const Baseline *baseline, const char *message,
 				  const struct local_supervisor_collect_evidence_opts *opts);
 
 /**
@@ -607,50 +611,51 @@ local_supervisor_collect_evidence(struct client *client, const char *session,
  * operator's --review.
  */
 
-struct reviewer {
+class Reviewer {
+public:
 	local_supervisor_review_evaluate_fn evaluate; /**< NULL: no evaluator. */
 	void *evaluate_ctx;
+
+	/**
+	 * @brief Wraps an evaluator.
+	 *
+	 * @param evaluate      The evaluator, or NULL for none.
+	 * @param evaluate_ctx  Passed to evaluate.
+	 * @return The reviewer.
+	 */
+
+	static Reviewer *create(local_supervisor_review_evaluate_fn evaluate,
+				       void *evaluate_ctx);
+
+	/**
+	 * @brief Asks the evaluator and handles its answer conservatively.
+	 *
+	 * A failed evaluator answers "ambiguous" with the error's type, a malformed
+	 * verdict answers "ambiguous" too: the operator decides, the item never
+	 * passes on either. Only an interrupt is left pending.
+	 *
+	 * @param plan      The operator's plan.
+	 * @param item      The plan entry under review.
+	 * @param evidence  The evidence dict, as LocalSupervisorEvidence::for_review() renders it.
+	 * @return The verdict dict, or NULL when there is no evaluator; NULL with a pending error only
+	 *         for an interrupt.
+	 * @exception KeyboardInterrupt when the evaluation was interrupted.
+	 */
+
+	sp_val *verdict(const sp_val *plan, const sp_val *item, const sp_val *evidence);
 };
-
-/**
- * @brief Wraps an evaluator.
- *
- * @param evaluate      The evaluator, or NULL for none.
- * @param evaluate_ctx  Passed to evaluate.
- * @return The reviewer.
- */
-
-struct reviewer *reviewer_new(local_supervisor_review_evaluate_fn evaluate, void *evaluate_ctx);
-
-/**
- * @brief Asks the evaluator and handles its answer conservatively.
- *
- * A failed evaluator answers "ambiguous" with the error's type, a malformed
- * verdict answers "ambiguous" too: the operator decides, the item never
- * passes on either. Only an interrupt is left pending.
- *
- * @param self      The reviewer.
- * @param plan      The operator's plan.
- * @param item      The plan entry under review.
- * @param evidence  The evidence dict, as local_supervisor_evidence_for_review() renders it.
- * @return The verdict dict, or NULL when there is no evaluator; NULL with a pending error only
- *         for an interrupt.
- * @exception KeyboardInterrupt when the evaluation was interrupted.
- */
-
-sp_val *reviewer_verdict(struct reviewer *self, const sp_val *plan, const sp_val *item,
-			 const sp_val *evidence);
 
 /**
  * @brief The deterministic controller over one operator-authored plan.
  */
 
-struct supervisor {
-	struct client *client;
-	struct journal *journal;
+class Supervisor {
+public:
+	Client *client;
+	Journal *journal;
 	sp_val *plan;
 	const char *fingerprint;
-	struct reviewer *reviewer;
+	Reviewer *reviewer;
 	local_supervisor_review_repair_fn repair; /**< NULL: no retry is ever requested. */
 	void *repair_ctx;
 	local_supervisor_clock_fn clock;
@@ -661,16 +666,93 @@ struct supervisor {
 	local_supervisor_log_fn log;
 	void *log_ctx;
 	sp_val *state;       /**< The durable state document. */
+
+	/**
+	 * @brief Loads the persisted state of the plan, or starts a fresh one.
+	 *
+	 * A persisted item left in "intent" is the case the supervisor refuses to
+	 * guess at: the controller is blocked, once, for the operator.
+	 *
+	 * @param client   The bridge.
+	 * @param journal  The state directory, its lock already held.
+	 * @param plan     The validated plan.
+	 * @param opts     NULL for the defaults.
+	 * @return The supervisor; NULL with a pending error.
+	 * @exception SupervisorError when the state directory holds another plan.
+	 * @exception SupervisorLockError when the persisted state is unreadable.
+	 * @exception OSError when the state cannot be written.
+	 */
+
+	static Supervisor *create(Client *client, Journal *journal,
+					 sp_val *plan, const struct supervisor_new_opts *opts);
+
+	/**
+	 * @brief Summarises the run for the operator.
+	 *
+	 * @return A dict: "controller", "plan_fingerprint" (16 digits), "session", "stop_reason" and
+	 *         "items" with each item's id, state, turn and expected_turn.
+	 */
+
+	sp_val *status() const;
+
+	/**
+	 * @brief Advances the state machine by one decision.
+	 *
+	 * One call is one transition, never a whole item: dispatch, then wait, then
+	 * review, then the next item.
+	 *
+	 * @return true when it moved; false when it did not, or with a pending error (test sp_err()).
+	 * @exception WatchError when the bridge refused a wait.
+	 * @exception OSError when the state cannot be written.
+	 * @exception KeyboardInterrupt when a wait was interrupted.
+	 */
+
+	bool step();
+
+	/**
+	 * @brief Steps until the run ends, with bounded polling.
+	 *
+	 * Never a busy loop: a step that did not move is followed by a wait of
+	 * poll_seconds.
+	 *
+	 * @param opts  NULL for an unbounded run.
+	 * @return The controller state the run ended in; NULL with a pending error.
+	 * @exception WatchError, OSError, KeyboardInterrupt as Supervisor::step().
+	 */
+
+	const char *run(const struct supervisor_run_opts *opts);
+
+	/**
+	 * @brief Records an explicit stop, durably.
+	 *
+	 * @param reason  The stop reason; NULL for LOCAL_SUPERVISOR_STOP_OPERATOR.
+	 * @return 0, or -1 with a pending error.
+	 * @exception OSError when the state cannot be written.
+	 */
+
+	int stop(const char *reason);
+
+	/**
+	 * @brief Applies the operator's judgement to the item waiting for one.
+	 *
+	 * The run resumes: the controller is set running again.
+	 *
+	 * @param accept  true passes the item, false fails it.
+	 * @return The id of the item judged; NULL with a pending error.
+	 * @exception SupervisorError when no item awaits the operator's review.
+	 */
+
+	const char *review(bool accept);
 };
 
 /**
- * @brief Optional arguments of supervisor_new().
+ * @brief Optional arguments of Supervisor::create().
  *
  * Start from SUPERVISOR_NEW_OPTS_DEFAULTS.
  */
 
 struct supervisor_new_opts {
-	struct reviewer *reviewer; /**< NULL for a reviewer without evaluator. */
+	Reviewer *reviewer; /**< NULL for a reviewer without evaluator. */
 	local_supervisor_review_repair_fn repair; /**< NULL: no bounded recovery. */
 	void *repair_ctx;
 	local_supervisor_clock_fn clock; /**< NULL for the wall clock. */
@@ -683,57 +765,13 @@ struct supervisor_new_opts {
 };
 
 /**
- * @brief Default optional arguments of supervisor_new().
+ * @brief Default optional arguments of Supervisor::create().
  */
 
 #define SUPERVISOR_NEW_OPTS_DEFAULTS { .poll_seconds = 5 }
 
 /**
- * @brief Loads the persisted state of the plan, or starts a fresh one.
- *
- * A persisted item left in "intent" is the case the supervisor refuses to
- * guess at: the controller is blocked, once, for the operator.
- *
- * @param client   The bridge.
- * @param journal  The state directory, its lock already held.
- * @param plan     The validated plan.
- * @param opts     NULL for the defaults.
- * @return The supervisor; NULL with a pending error.
- * @exception SupervisorError when the state directory holds another plan.
- * @exception SupervisorLockError when the persisted state is unreadable.
- * @exception OSError when the state cannot be written.
- */
-
-struct supervisor *supervisor_new(struct client *client, struct journal *journal,
-				  sp_val *plan, const struct supervisor_new_opts *opts);
-
-/**
- * @brief Summarises the run for the operator.
- *
- * @param self  The supervisor.
- * @return A dict: "controller", "plan_fingerprint" (16 digits), "session", "stop_reason" and
- *         "items" with each item's id, state, turn and expected_turn.
- */
-
-sp_val *supervisor_status(const struct supervisor *self);
-
-/**
- * @brief Advances the state machine by one decision.
- *
- * One call is one transition, never a whole item: dispatch, then wait, then
- * review, then the next item.
- *
- * @param self  The supervisor.
- * @return true when it moved; false when it did not, or with a pending error (test sp_err()).
- * @exception WatchError when the bridge refused a wait.
- * @exception OSError when the state cannot be written.
- * @exception KeyboardInterrupt when a wait was interrupted.
- */
-
-bool supervisor_step(struct supervisor *self);
-
-/**
- * @brief Optional arguments of supervisor_run().
+ * @brief Optional arguments of Supervisor::run().
  */
 
 struct supervisor_run_opts {
@@ -743,83 +781,44 @@ struct supervisor_run_opts {
 };
 
 /**
- * @brief Steps until the run ends, with bounded polling.
- *
- * Never a busy loop: a step that did not move is followed by a wait of
- * poll_seconds.
- *
- * @param self  The supervisor.
- * @param opts  NULL for an unbounded run.
- * @return The controller state the run ended in; NULL with a pending error.
- * @exception WatchError, OSError, KeyboardInterrupt as supervisor_step().
- */
-
-const char *supervisor_run(struct supervisor *self, const struct supervisor_run_opts *opts);
-
-/**
- * @brief Records an explicit stop, durably.
- *
- * @param self    The supervisor.
- * @param reason  The stop reason; NULL for LOCAL_SUPERVISOR_STOP_OPERATOR.
- * @return 0, or -1 with a pending error.
- * @exception OSError when the state cannot be written.
- */
-
-int supervisor_stop(struct supervisor *self, const char *reason);
-
-/**
- * @brief Applies the operator's judgement to the item waiting for one.
- *
- * The run resumes: the controller is set running again.
- *
- * @param self    The supervisor.
- * @param accept  true passes the item, false fails it.
- * @return The id of the item judged; NULL with a pending error.
- * @exception SupervisorError when no item awaits the operator's review.
- */
-
-const char *supervisor_review(struct supervisor *self, bool accept);
-
-/**
  * @brief The bridge client with the two writes the supervisor makes.
  *
  * The watch client is read-only by design; this one adds "send" and "wait"
  * and leaves every other tool to it.
  */
 
-struct bridge_client {
-	struct client *client; /**< The watch client, its exchange replaced by this one's. */
+class BridgeClient {
+public:
+	Client *client; /**< The watch client, its exchange replaced by this one's. */
+
+	/**
+	 * @brief Builds a client of the bridge at url.
+	 *
+	 * @param url    The bridge's MCP endpoint.
+	 * @param token  The bridge token.
+	 * @return The client; its client member is what Supervisor::create() takes.
+	 */
+
+	static BridgeClient *create(const char *url, const char *token);
+
+	/**
+	 * @brief Calls one bridge tool.
+	 *
+	 * @param name       The tool; "send" and "wait" are sent as spear-supervisor.
+	 * @param arguments  Its arguments, a dict.
+	 * @return The tool's decoded JSON answer; NULL with a pending error.
+	 * @exception BridgeUnreachable when there is no answer or a server error.
+	 * @exception WatchError when the bridge refused, or answered something that is not JSON.
+	 * @exception JSONDecodeError when the tool's own text is not JSON.
+	 */
+
+	sp_val *call(const char *name, const sp_val *arguments);
 };
-
-/**
- * @brief Builds a client of the bridge at url.
- *
- * @param url    The bridge's MCP endpoint.
- * @param token  The bridge token.
- * @return The client; its client member is what supervisor_new() takes.
- */
-
-struct bridge_client *bridge_client_new(const char *url, const char *token);
-
-/**
- * @brief Calls one bridge tool.
- *
- * @param self       The client.
- * @param name       The tool; "send" and "wait" are sent as spear-supervisor.
- * @param arguments  Its arguments, a dict.
- * @return The tool's decoded JSON answer; NULL with a pending error.
- * @exception BridgeUnreachable when there is no answer or a server error.
- * @exception WatchError when the bridge refused, or answered something that is not JSON.
- * @exception JSONDecodeError when the tool's own text is not JSON.
- */
-
-sp_val *bridge_client_call(struct bridge_client *self, const char *name,
-			   const sp_val *arguments);
 
 /**
  * @brief Renders a status for the terminal.
  *
- * @param status  A dict as supervisor_status() returns it.
+ * @param status  A dict as Supervisor::status() returns it.
  * @return One line each for the controller, the plan and the session, then one per item; NULL
  *         with a pending error.
  * @exception KeyError when the status lacks a field.

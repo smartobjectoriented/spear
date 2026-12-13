@@ -51,17 +51,17 @@ static bool env_switch(const char *name)
  * @return The set.
  */
 
-static struct sp_set *check_capabilities(bool write)
+static Set *check_capabilities(bool write)
 {
-	struct sp_set *set = sp_set_new();
+	Set *set = Set::create();
 
-	sp_set_add(set, tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_FILESYSTEM_READ));
+	Set::add(set, tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_FILESYSTEM_READ));
 
 	if (write)
-		sp_set_add(set, tool_primitives_capability_str(
+		Set::add(set, tool_primitives_capability_str(
 					TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE));
 
-	sp_set_add(set, tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_SHELL_COMPLEX));
+	Set::add(set, tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_SHELL_COMPLEX));
 
 	return set;
 }
@@ -114,15 +114,15 @@ sp_val *project_checks_project_bench(void)
  * @return The commands.
  */
 
-struct sp_strv *project_checks_as_list(const sp_val *value)
+Strv *project_checks_as_list(const sp_val *value)
 {
 	if (spv_is_str(value))
-		return sp_strv_of(spv_as_str(value), NULL);
+		return Strv::of(spv_as_str(value), NULL);
 
 	if (spv_is_list(value))
 		return spv_to_strv(value);
 
-	return sp_strv_new();
+	return Strv::create();
 }
 
 /**
@@ -243,7 +243,7 @@ struct tool_runtime_command_runner *project_checks_project_verify_runner(void)
 		SP_PROPAGATE(NULL);
 
 		sandbox_opts.timeout_seconds = timeout;
-		runner_opts.sandbox = bubblewrap_sandbox_new(&sandbox_opts);
+		runner_opts.sandbox = BubblewrapSandbox::create(&sandbox_opts);
 		runner_opts.sandbox->timeout_seconds = timeout;
 		runner_opts.timeout_seconds = timeout;
 		runner = tool_runtime_command_runner_new(&runner_opts);
@@ -287,10 +287,10 @@ bool project_checks_project_verify_on_host(void)
 const char *project_checks_verify_project_command(const char *command, const char **detail)
 {
 	struct tool_runtime_command_runner *runner;
-	struct execution_profile *profile;
-	struct tool_result *availability;
-	struct tool_result *result;
-	struct workspace *workspace;
+	ExecutionProfile *profile;
+	ToolResult *availability;
+	ToolResult *result;
+	Workspace *workspace;
 	const char *output;
 	char *summary;
 
@@ -339,7 +339,7 @@ const char *project_checks_verify_project_command(const char *command, const cha
 	if (!availability)
 		return NULL;
 
-	if (!tool_result_ok(availability)) {
+	if (!availability->ok()) {
 		*detail = sp_fmt("%s — project verification did "
 				 "not run (set SPEAR_PROJECT_VERIFY_ON_HOST=1 to "
 				 "accept running it unconfined)",
@@ -387,22 +387,22 @@ const char *project_checks_verify_project_command(const char *command, const cha
  * @return The run; NULL with a pending error.
  */
 
-struct check_run *project_checks_run_task_contract_check(const char *command,
-							 struct cancellation_token *cancellation)
+CheckRun *project_checks_run_task_contract_check(const char *command,
+							 CancellationToken *cancellation)
 {
-	struct workspace *workspace = session_workspace_workspace();
+	Workspace *workspace = session_workspace_workspace();
 	struct tool_runtime_command_runner *runner;
-	struct execution_profile *profile;
-	struct tool_result *availability;
-	struct tool_result *result;
+	ExecutionProfile *profile;
+	ToolResult *availability;
+	ToolResult *result;
 	sp_val *code;
 
 	if (!workspace)
-		return check_run_new(CHECK_RUN_STATUS_BLOCKED, NULL,
+		return CheckRun::create(CHECK_RUN_STATUS_BLOCKED, NULL,
 				     "no workspace boundary for task contract");
 
-	if (cancellation && cancellation_token_is_cancelled(cancellation))
-		return check_run_new(CHECK_RUN_STATUS_BLOCKED, NULL, "check cancelled");
+	if (cancellation && CancellationToken::is_cancelled(cancellation))
+		return CheckRun::create(CHECK_RUN_STATUS_BLOCKED, NULL, "check cancelled");
 
 	profile = execution_profile_from_capabilities(check_capabilities(false), NULL, NULL);
 
@@ -419,8 +419,8 @@ struct check_run *project_checks_run_task_contract_check(const char *command,
 	if (!availability)
 		return NULL;
 
-	if (!tool_result_ok(availability))
-		return check_run_new(CHECK_RUN_STATUS_BLOCKED, NULL, "sandbox unavailable");
+	if (!availability->ok())
+		return CheckRun::create(CHECK_RUN_STATUS_BLOCKED, NULL, "sandbox unavailable");
 
 	result = tool_runtime_command_runner_run_sandboxed(
 		runner, workspace, tool_primitives_shell_argv(command, true), profile,
@@ -432,13 +432,13 @@ struct check_run *project_checks_run_task_contract_check(const char *command,
 	code = result->exit_code;
 
 	if (sp_streq(result->status, "ok") && spv_is_int(code) && spv_as_int(code, 0) == 0)
-		return check_run_new(CHECK_RUN_STATUS_COMPLETED, code, NULL);
+		return CheckRun::create(CHECK_RUN_STATUS_COMPLETED, code, NULL);
 
 	if (sp_streq(result->status, "failed") && spv_is_int(code) && spv_as_int(code, 0) > 0 &&
 	    spv_as_int(code, 0) != 126 && spv_as_int(code, 0) != 127)
-		return check_run_new(CHECK_RUN_STATUS_COMPLETED, code, NULL);
+		return CheckRun::create(CHECK_RUN_STATUS_COMPLETED, code, NULL);
 
-	return check_run_new(CHECK_RUN_STATUS_BLOCKED, NULL,
+	return CheckRun::create(CHECK_RUN_STATUS_BLOCKED, NULL,
 			     sp_fmt("check did not produce a trustworthy completed exit status "
 				    "(%s)",
 				    result->status));
@@ -466,7 +466,7 @@ static const char *run_normative_check_on_host(const char *command, sp_val **exi
 	opts.timeout = (double)timeout;
 	opts.capture_output = true;
 	opts.text = true;
-	done = sp_proc_run(sp_strv_of("bash", "-lc", command, NULL), &opts);
+	done = sp_proc_run(Strv::of("bash", "-lc", command, NULL), &opts);
 
 	if (!done) {
 		if (!sp_err_is(&OSError) && !sp_err_is(&SubprocessError))
@@ -511,10 +511,10 @@ const char *project_checks_run_normative_check(const char *command, sp_val **exi
 					       const char **output)
 {
 	struct tool_runtime_command_runner *runner;
-	struct execution_profile *profile;
-	struct tool_result *availability;
-	struct tool_result *result;
-	struct workspace *workspace;
+	ExecutionProfile *profile;
+	ToolResult *availability;
+	ToolResult *result;
+	Workspace *workspace;
 	const char *text;
 
 	*exit_code = NULL;
@@ -546,7 +546,7 @@ const char *project_checks_run_normative_check(const char *command, sp_val **exi
 	if (!availability)
 		return NULL;
 
-	if (!tool_result_ok(availability)) {
+	if (!availability->ok()) {
 		*output = availability->summary;
 
 		return "NOT_RUN";
@@ -614,16 +614,15 @@ static sp_val *no_verdict_metadata(void)
  * @return 0, or -1 with a pending error.
  */
 
-static int record_bench_evidence(struct agent_context *agent_context, bool executed, bool passed,
+static int record_bench_evidence(AgentContext *agent_context, bool executed, bool passed,
 				 const char *action_id, const char *summary)
 {
-	struct verification_evidence *evidence;
+	VerificationEvidence *evidence;
 
 	if (!agent_context)
 		return 0;
 
-	evidence = verification_policy_project_bench_evidence(
-		agent_context->verification_policy, agent_context->working_state, executed, passed,
+	evidence = agent_context->verification_policy->project_bench_evidence(agent_context->working_state, executed, passed,
 		action_id, NULL, summary);
 
 	if (!evidence)
@@ -644,17 +643,17 @@ static int record_bench_evidence(struct agent_context *agent_context, bool execu
  *         NULL with a pending error.
  */
 
-sp_val *project_checks_run_project_bench(struct agent_context *agent_context)
+sp_val *project_checks_run_project_bench(AgentContext *agent_context)
 {
-	struct workspace *session = session_workspace_workspace();
+	Workspace *session = session_workspace_workspace();
 	struct tool_runtime_command_runner *runner;
 	struct trace_fields fields = { 0 };
-	struct execution_profile *profile;
-	struct tool_result *availability;
-	struct tool_result *result;
-	struct workspace *workspace;
-	struct trace_emitter *trace;
-	struct trace_span *span;
+	ExecutionProfile *profile;
+	ToolResult *availability;
+	ToolResult *result;
+	Workspace *workspace;
+	TraceEmitter *trace;
+	TraceSpan *span;
 	const char *action_id;
 	const char *task_id;
 	sp_val *metadata;
@@ -668,13 +667,13 @@ sp_val *project_checks_run_project_bench(struct agent_context *agent_context)
 	if (sp_empty(cmd) || !session || !runner)
 		return NULL;
 
-	task_id = agent_context ? agent_context_task_id(agent_context) : tracing_new_task_id();
+	task_id = agent_context ? agent_context->task_id() : tracing_new_task_id();
 	trace = agent_context ? agent_context->trace : chat_settings_trace();
 	action_id = tracing_new_action_id("project_bench");
 	fields.action_id = action_id;
 	fields.metadata = spv_dict_of("kind", spv_str("project_bench"), "command_configured",
 				      spv_bool(true), NULL);
-	span = trace_emitter_start_span(trace, EVENT_TYPE_VERIFICATION_STARTED,
+	span = trace->start_span(EVENT_TYPE_VERIFICATION_STARTED,
 					EVENT_TYPE_VERIFICATION_FINISHED,
 					EVENT_TYPE_VERIFICATION_FINISHED, task_id, &fields);
 	SP_PROPAGATE(NULL);
@@ -688,10 +687,10 @@ sp_val *project_checks_run_project_bench(struct agent_context *agent_context)
 	workspace = session;
 
 	if (sp_fs_is_dir(project_checks_bench_dir())) {
-		struct sp_strv *extra_roots = sp_strv_copy(session->extra_roots);
+		Strv *extra_roots = session->extra_roots->copy();
 
-		sp_strv_push(extra_roots, project_checks_bench_dir());
-		workspace = workspace_from_path(session->root, session->allow_absolute_paths,
+		extra_roots->push(project_checks_bench_dir());
+		workspace = Workspace::from_path(session->root, session->allow_absolute_paths,
 						extra_roots);
 
 		if (!workspace) {
@@ -705,7 +704,7 @@ sp_val *project_checks_run_project_bench(struct agent_context *agent_context)
 				.error_summary = "could not prepare bench workspace",
 				.metadata = no_verdict_metadata(),
 			};
-			trace_span_finish(span, &fields);
+			span->finish(&fields);
 
 			if (record_bench_evidence(agent_context, false, false, action_id,
 						  "bench workspace could not be prepared") < 0)
@@ -725,14 +724,14 @@ sp_val *project_checks_run_project_bench(struct agent_context *agent_context)
 	if (!availability)
 		return NULL;
 
-	if (!tool_result_ok(availability)) {
+	if (!availability->ok()) {
 		fields = (struct trace_fields){
 			.status = EVENT_STATUS_FAILED,
 			.error_category = "sandbox_unavailable",
 			.error_summary = availability->summary,
 			.metadata = no_verdict_metadata(),
 		};
-		trace_span_finish(span, &fields);
+		span->finish(&fields);
 
 		if (record_bench_evidence(agent_context, false, false, action_id,
 					  "sandbox unavailable") < 0)
@@ -759,7 +758,7 @@ sp_val *project_checks_run_project_bench(struct agent_context *agent_context)
 		.error_summary = verdict ? NULL : result->summary,
 		.metadata = metadata,
 	};
-	trace_span_finish(span, &fields);
+	span->finish(&fields);
 
 	if (record_bench_evidence(agent_context, true, verdict, action_id,
 				  verdict ? "project bench passed" : "project bench failed") < 0)

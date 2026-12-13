@@ -15,7 +15,8 @@
 
 #include <common/sp.h>
 
-struct scenario;
+class Facts;
+class Scenario;
 
 #define ENTAILMENT_NOT_ENTAILED "NOT_ENTAILED"
 #define ENTAILMENT_ENTAILED "ENTAILED"
@@ -25,7 +26,8 @@ struct scenario;
  * @brief What the evidence fixes about the shape of the container.
  */
 
-struct facts {
+class Facts {
+public:
 	sp_val *container_bits; /**< Int, or NULL when the container is not bounded. */
 	sp_val *member_bits;    /**< Int, or NULL when member widths are not known. */
 	int64_t stated_placements;
@@ -40,6 +42,19 @@ struct facts {
 
 	bool semantic_gap;
 	const char *note; /**< Default "". */
+
+	/**
+	 * @brief Creates the facts of one audit, with the optional fields at their defaults.
+	 *
+	 * @param container_bits        Int width of the container, or NULL.
+	 * @param member_bits           Int width of one member, or NULL.
+	 * @param stated_placements     Members the evidence places.
+	 * @param members_in_container  Members the container holds.
+	 * @return The new facts: no open-position count, no semantic gap, empty note.
+	 */
+
+	static Facts *create(sp_val *container_bits, sp_val *member_bits,
+				    int64_t stated_placements, int64_t members_in_container);
 };
 
 /**
@@ -55,19 +70,6 @@ struct entailment_facts_for_opts {
 };
 
 /**
- * @brief Creates the facts of one audit, with the optional fields at their defaults.
- *
- * @param container_bits        Int width of the container, or NULL.
- * @param member_bits           Int width of one member, or NULL.
- * @param stated_placements     Members the evidence places.
- * @param members_in_container  Members the container holds.
- * @return The new facts: no open-position count, no semantic gap, empty note.
- */
-
-struct facts *facts_new(sp_val *container_bits, sp_val *member_bits, int64_t stated_placements,
-			int64_t members_in_container);
-
-/**
  * @brief Decides whether counting alone settles the unplaced members.
  *
  * @param facts       The numbers the evidence fixes.
@@ -77,7 +79,7 @@ struct facts *facts_new(sp_val *container_bits, sp_val *member_bits, int64_t sta
  * @return ENTAILMENT_NOT_ENTAILED, ENTAILMENT_ENTAILED or ENTAILMENT_AMBIGUOUS.
  */
 
-const char *entailment_audit(const struct facts *facts, const char *units_text,
+const char *entailment_audit(const Facts *facts, const char *units_text,
 			     const char **reason);
 
 /**
@@ -95,7 +97,7 @@ const char *entailment_audit(const struct facts *facts, const char *units_text,
  * @exception ValueError when a structure payload carries a width that is not an integer.
  */
 
-struct facts *entailment_facts_for(const struct scenario *scenario, int64_t members_in_container,
+Facts *entailment_facts_for(const Scenario *scenario, int64_t members_in_container,
 				   int64_t stated_placements,
 				   const struct entailment_facts_for_opts *opts);
 

@@ -13,7 +13,7 @@
 
 #include <common/sp.h>
 
-struct scenario;
+class Scenario;
 
 /**
  * @brief The evidence-equivalent group of families.
@@ -24,15 +24,15 @@ struct scenario;
  * @return Family keys, in order; shared.
  */
 
-struct sp_strv *scenarios_spectrum(void);
+Strv *scenarios_spectrum(void);
 
 /**
  * @brief Builds every candidate scenario, in a stable order.
  *
- * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ * @return Vector of Scenario *; NULL with a pending error when a builder failed.
  */
 
-struct sp_vec *scenarios_build(void);
+Vec *scenarios_build(void);
 
 /**
  * @brief Gives a stable description of one scenario, for tests and for the record.
@@ -41,14 +41,14 @@ struct sp_vec *scenarios_build(void);
  * @return JSON object with sorted keys.
  */
 
-char *scenarios_serialize(const struct scenario *scenario);
+char *scenarios_serialize(const Scenario *scenario);
 
 /**
  * @brief The candidate pool, built once and shared.
  *
- * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ * @return Vector of Scenario *; NULL with a pending error when a builder failed.
  */
 
-struct sp_vec *scenarios_scenarios(void);
+Vec *scenarios_scenarios(void);
 
 #endif

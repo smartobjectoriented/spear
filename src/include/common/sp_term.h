@@ -19,6 +19,31 @@
 #include <common/sp_core.h>
 #include <common/sp_str.h>
 
+class TermKey;
+class TermSpinner;
+class TermTicker;
+
+/**
+ * @brief Text of the status line for one tick of a ticker.
+ *
+ * @param ctx   The context given to TermTicker::start().
+ * @param tick  0 for the first frame, then 1, 2, ...
+ * @return The text to show, or NULL to leave the line as it is.
+ */
+
+typedef char *(*sp_term_frame_fn)(void *ctx, int64_t tick);
+
+/**
+ * @brief Offers the completions of a word, one per call.
+ *
+ * @param ctx    The context given to sp_term_set_completer().
+ * @param text   The word being completed.
+ * @param state  0 for the first candidate, then 1, 2, ...
+ * @return The candidate, or NULL when there are no more.
+ */
+
+typedef const char *(*sp_term_completer_fn)(void *ctx, const char *text, int state);
+
 /* SGR sequences. */
 
 #define SP_TERM_RESET "\033[0m"
@@ -328,7 +353,7 @@ int sp_term_set_nonblocking(int fd, bool on);
 
 ssize_t sp_term_read(int fd, void *buf, size_t size);
 
-/** The keys sp_term_key_decode() tells apart. */
+/** The keys TermKey::decode() tells apart. */
 
 enum sp_term_key_code {
 	SP_TERM_KEY_NONE,
@@ -366,7 +391,8 @@ enum sp_term_key_code {
 
 /** One key press, decoded. */
 
-struct sp_term_key {
+class TermKey {
+public:
 	enum sp_term_key_code code;
 	uint32_t cp;  /**< For SP_TERM_KEY_CHAR; with ctrl, the letter in lower case. */
 	bool ctrl;
@@ -374,24 +400,32 @@ struct sp_term_key {
 	bool shift;
 	char seq[32]; /**< The bytes the terminal sent, NUL-terminated. */
 	size_t len;
+
+	/**
+	 * @brief Decodes the key at the start of a buffer of terminal input.
+	 *
+	 * Understands control characters, UTF-8, the CSI and SS3 sequences of the
+	 * cursor, editing and function keys with their modifiers, ESC as the Alt
+	 * prefix and the bracketed-paste markers.
+	 *
+	 * @param buf    Bytes read from the terminal.
+	 * @param len    How many there are.
+	 * @param final  True when no more bytes are coming: a lone ESC is then the
+	 *               Escape key, and a cut sequence is SP_TERM_KEY_UNKNOWN.
+	 * @param key    Receives the key.
+	 * @return The bytes the key took; 0 when more bytes are needed to tell.
+	 */
+
+	static size_t decode(const char *buf, size_t len, bool final, TermKey *key);
+
+	/**
+	 * @brief Names a key: "up", "f5", "ctrl+c", "alt+x", "shift+tab", "é".
+	 *
+	 * @return Modifiers in the order ctrl, alt, shift, then the key.
+	 */
+
+	char *name() const;
 };
-
-/**
- * @brief Decodes the key at the start of a buffer of terminal input.
- *
- * Understands control characters, UTF-8, the CSI and SS3 sequences of the
- * cursor, editing and function keys with their modifiers, ESC as the Alt
- * prefix and the bracketed-paste markers.
- *
- * @param buf    Bytes read from the terminal.
- * @param len    How many there are.
- * @param final  True when no more bytes are coming: a lone ESC is then the
- *               Escape key, and a cut sequence is SP_TERM_KEY_UNKNOWN.
- * @param key    Receives the key.
- * @return The bytes the key took; 0 when more bytes are needed to tell.
- */
-
-size_t sp_term_key_decode(const char *buf, size_t len, bool final, struct sp_term_key *key);
 
 /**
  * @brief Reads one key from a tty in raw or cbreak mode.
@@ -408,16 +442,7 @@ size_t sp_term_key_decode(const char *buf, size_t len, bool final, struct sp_ter
  * @exception OSError when reading fails.
  */
 
-int sp_term_read_key(int fd, double timeout, struct sp_term_key *key);
-
-/**
- * @brief Names a key: "up", "f5", "ctrl+c", "alt+x", "shift+tab", "é".
- *
- * @param key  Decoded key.
- * @return Modifiers in the order ctrl, alt, shift, then the key.
- */
-
-char *sp_term_key_name(const struct sp_term_key *key);
+int sp_term_read_key(int fd, double timeout, TermKey *key);
 
 /**
  * @brief Takes the lock that serialises terminal output between threads.
@@ -566,87 +591,97 @@ void sp_term_clear_eos(void);
 
 void sp_term_bracketed_paste(int fd, bool on);
 
-/**
- * @brief Text of the status line for one tick of a ticker.
- *
- * @param ctx   The context given to sp_term_ticker_start().
- * @param tick  0 for the first frame, then 1, 2, ...
- * @return The text to show, or NULL to leave the line as it is.
- */
+/** A thread that repaints the status line at a fixed pace. */
 
-typedef char *(*sp_term_frame_fn)(void *ctx, int64_t tick);
+class TermTicker {
+public:
+	pthread_mutex_t lock;
+	pthread_cond_t cond;
+	bool stop;
+	bool done;
+	double interval;
+	sp_term_frame_fn frame;
+	void *ctx;
+	unsigned long thread;
 
-struct sp_term_ticker;
+	/**
+	 * @brief Starts a thread that repaints the status line at a fixed pace.
+	 *
+	 * The first frame is painted at once. The thread only ever writes through
+	 * sp_term_status_show(), under the terminal lock.
+	 *
+	 * @param interval  Seconds between two frames.
+	 * @param frame     Gives the text of each frame.
+	 * @param ctx       Passed to frame.
+	 * @return The ticker; NULL with a pending error when no thread could start.
+	 * @exception RuntimeError when the thread cannot be created.
+	 */
 
-/**
- * @brief Starts a thread that repaints the status line at a fixed pace.
- *
- * The first frame is painted at once. The thread only ever writes through
- * sp_term_status_show(), under the terminal lock.
- *
- * @param interval  Seconds between two frames.
- * @param frame     Gives the text of each frame.
- * @param ctx       Passed to frame.
- * @return The ticker; NULL with a pending error when no thread could start.
- * @exception RuntimeError when the thread cannot be created.
- */
+	static TermTicker *start(double interval, sp_term_frame_fn frame, void *ctx);
 
-struct sp_term_ticker *sp_term_ticker_start(double interval, sp_term_frame_fn frame, void *ctx);
+	/**
+	 * @brief Stops a ticker and waits for its thread.
+	 *
+	 * The status line is left as the last frame painted it: the caller shows
+	 * a final text or clears it.
+	 *
+	 * @param ticker   Ticker to stop; NULL does nothing.
+	 * @param timeout  Seconds to wait for the thread; negative waits without
+	 *                 limit. A thread still busy after that is left to finish
+	 *                 by itself.
+	 */
 
-/**
- * @brief Stops a ticker and waits for its thread.
- *
- * The status line is left as the last frame painted it: the caller shows
- * a final text or clears it.
- *
- * @param ticker   Ticker to stop; NULL does nothing.
- * @param timeout  Seconds to wait for the thread; negative waits without
- *                 limit. A thread still busy after that is left to finish
- *                 by itself.
- */
+	static void get_stop(TermTicker *ticker, double timeout);
+};
 
-void sp_term_ticker_stop(struct sp_term_ticker *ticker, double timeout);
+/** An animated glyph and a label on the status line. */
 
-struct sp_term_spinner;
+class TermSpinner {
+public:
+	TermTicker *ticker; /**< NULL when standard output is not a terminal. */
+	pthread_mutex_t lock;
+	const char *label;
+	double started;
 
-/**
- * @brief Starts a spinner on the status line: an animated glyph and a label.
- *
- * Does nothing, and returns a spinner whose other calls do nothing, when
- * standard output is not a terminal.
- *
- * @param label  Text beside the glyph.
- * @return The spinner, never NULL.
- */
+	/**
+	 * @brief Starts a spinner on the status line: an animated glyph and a label.
+	 *
+	 * Does nothing, and returns a spinner whose other calls do nothing, when
+	 * standard output is not a terminal.
+	 *
+	 * @param label  Text beside the glyph.
+	 * @return The spinner, never NULL.
+	 */
 
-struct sp_term_spinner *sp_term_spinner_start(const char *label);
+	static TermSpinner *start(const char *label);
 
-/**
- * @brief Changes the label of a running spinner.
- *
- * @param spinner  Spinner.
- * @param label    New text, shown from the next frame.
- */
+	/**
+	 * @brief Changes the label of a running spinner.
+	 *
+	 * @param spinner  Spinner.
+	 * @param label    New text, shown from the next frame.
+	 */
 
-void sp_term_spinner_update(struct sp_term_spinner *spinner, const char *label);
+	static void update(TermSpinner *spinner, const char *label);
 
-/**
- * @brief Seconds since a spinner was started.
- *
- * @param spinner  Spinner.
- * @return Elapsed wall time.
- */
+	/**
+	 * @brief Seconds since a spinner was started.
+	 *
+	 * @param spinner  Spinner.
+	 * @return Elapsed wall time.
+	 */
 
-double sp_term_spinner_elapsed(const struct sp_term_spinner *spinner);
+	static double elapsed(const TermSpinner *spinner);
 
-/**
- * @brief Stops a spinner.
- *
- * @param spinner     Spinner; NULL does nothing.
- * @param final_text  Left on the status line; NULL erases the line.
- */
+	/**
+	 * @brief Stops a spinner.
+	 *
+	 * @param spinner     Spinner; NULL does nothing.
+	 * @param final_text  Left on the status line; NULL erases the line.
+	 */
 
-void sp_term_spinner_stop(struct sp_term_spinner *spinner, const char *final_text);
+	static void stop(TermSpinner *spinner, const char *final_text);
+};
 
 /**
  * @brief Reads one line from standard input, after writing a prompt.
@@ -777,17 +812,6 @@ int sp_term_history_write(const char *path);
  */
 
 void sp_term_history_write_at_exit(const char *path);
-
-/**
- * @brief Offers the completions of a word, one per call.
- *
- * @param ctx    The context given to sp_term_set_completer().
- * @param text   The word being completed.
- * @param state  0 for the first candidate, then 1, 2, ...
- * @return The candidate, or NULL when there are no more.
- */
-
-typedef const char *(*sp_term_completer_fn)(void *ctx, const char *text, int state);
 
 /**
  * @brief Sets the function the completion key asks for candidates.

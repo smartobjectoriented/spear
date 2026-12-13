@@ -15,8 +15,8 @@
 
 #include <common/sp.h>
 
-struct family;
-struct scenario;
+class Family;
+class Scenario;
 
 /**
  * @brief The state directory the traces are read from, resolved once.
@@ -33,7 +33,7 @@ const char *build_pairs_state(void);
  *         its trace file (`const char *`); read only.
  */
 
-const struct sp_map *build_pairs_traces(void);
+const Map *build_pairs_traces(void);
 
 /**
  * @brief The four keys a DPO record is read through.
@@ -43,7 +43,7 @@ const struct sp_map *build_pairs_traces(void);
  * @return The shared list "prompt", "chosen", "rejected", "tools"; read only.
  */
 
-const struct sp_strv *build_pairs_trainer_fields(void);
+const Strv *build_pairs_trainer_fields(void);
 
 /**
  * @brief What the DPO field-mapping strategy reads: three strings, nothing else.
@@ -51,7 +51,7 @@ const struct sp_strv *build_pairs_trainer_fields(void);
  * @return The shared list "prompt", "chosen", "rejected"; read only.
  */
 
-const struct sp_strv *build_pairs_axolotl_fields(void);
+const Strv *build_pairs_axolotl_fields(void);
 
 /**
  * @brief A scenario builder behind one calling convention.
@@ -64,7 +64,7 @@ const struct sp_strv *build_pairs_axolotl_fields(void);
  *            missing, or is given an argument it does not have.
  */
 
-typedef struct scenario *(*build_pairs_builder_fn)(const struct family *family,
+typedef Scenario *(*build_pairs_builder_fn)(const Family *family,
 						   const char *strength, const sp_val *args);
 
 /**
@@ -83,7 +83,7 @@ struct build_pairs_builder {
  *         read only.
  */
 
-const struct sp_map *build_pairs_builders(void);
+const Map *build_pairs_builders(void);
 
 /**
  * @brief What the builder needs from a tokenizer: its chat template.
@@ -195,7 +195,7 @@ char *build_pairs_conversational_reference(const sp_val *record, const char *sid
  * @exception KeyError when a trace row, a builder name or a family is unknown.
  */
 
-sp_val *build_pairs_build(struct sp_strv **problems);
+sp_val *build_pairs_build(Strv **problems);
 
 /**
  * @brief Loads the chat template of the pinned model.

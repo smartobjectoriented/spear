@@ -156,19 +156,19 @@ static const char units_json[] =
 static void test_extract(void)
 {
 	sp_val *artifact = sp_json_loads(artifact_json), *raw = sp_json_loads(units_json), *item;
-	struct sp_vec *units = sp_vec_new();
-	struct sp_set *ids = sp_set_new();
-	struct standard_structure_set *set;
+	Vec *units = Vec::create();
+	Set *ids = Set::create();
+	StandardStructureSet *set;
 
 	SPV_LIST_FOREACH(raw, item) {
-		struct standard_document_unit *unit = standard_document_unit_from_val(item);
+		StandardDocumentUnit *unit = StandardDocumentUnit::from_val(item);
 
 		SP_EXPECT(unit != NULL);
 		if (!unit)
 			return;
 
-		sp_vec_push(units, unit);
-		sp_set_add(ids, unit->source_id);
+		units->push(unit);
+		Set::add(ids, unit->source_id);
 	}
 
 	set = standard_structure_extract_structures(units, artifact, "s", "r",
@@ -181,14 +181,14 @@ static void test_extract(void)
 	SP_EXPECT_INT(set->bitfields->len, 1);
 	SP_EXPECT_INT(set->continuations->len, 0);
 	SP_EXPECT_INT(standard_structure_validate_structures(set, artifact, ids), 0);
-	SP_EXPECT_STR(standard_schema_sha256_json(standard_structure_set_to_val(set)),
+	SP_EXPECT_STR(standard_schema_sha256_json(set->to_val()),
 		      "b0ad0f878058242735d69245782e21442989d90b598a0781346874d7f61fc4ca");
 	SP_EXPECT_STR(standard_structure_structure_fingerprint(set),
 		      "5f56bc36b5edae8ca78df499a711f24756d3b2aba06f5a9139a96c92ca3f4eda");
 	SP_EXPECT_STR((const char *)standard_schema_canonical_json(
 			      standard_structure_provenance_counts(set->tables)).data,
 		      "{\"DIRECT_TEXT_MATCH\":8,\"ROW_INHERITED\":4,\"TABLE_REGION_INHERITED\":12,\"TOTAL\":24}");
-	SP_EXPECT_STR(standard_structure_promotion_state(static_cast<const struct standard_table_candidate*>(set->tables->items[0])),
+	SP_EXPECT_STR(standard_structure_promotion_state(static_cast<const StandardTableCandidate*>(set->tables->items[0])),
 		      "PROVENANCE_SUFFICIENT");
 }
 

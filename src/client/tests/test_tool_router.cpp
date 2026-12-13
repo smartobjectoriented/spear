@@ -12,9 +12,9 @@ static void test_action_signature(void)
 {
 	sp_val *arguments = spv_dict_of("b", spv_int(2), "a", spv_str("\xc3\xa9"), NULL);
 
-	SP_EXPECT_STR(tool_router_action_signature("read_file", arguments, 3, NULL),
+	SP_EXPECT_STR(ToolRouter::action_signature("read_file", arguments, 3, NULL),
 		      "3:read_file:{\"a\": \"\\u00e9\", \"b\": 2}");
-	SP_EXPECT_STR(tool_router_action_signature("read_file", spv_dict_of("b", spv_int(2), NULL),
+	SP_EXPECT_STR(ToolRouter::action_signature("read_file", spv_dict_of("b", spv_int(2), NULL),
 						   0, "coding"),
 		      "0:coding:read_file:{\"b\": 2}");
 }
@@ -25,15 +25,15 @@ static void test_action_signature(void)
 
 static void test_invalidates_reads(void)
 {
-	SP_EXPECT(!tool_router_invalidates_reads(
+	SP_EXPECT(!ToolRouter::invalidates_reads(
 		TOOL_RESULT_STATUS_FAILED, false,
 		spv_dict_of("mutation_count", spv_int(0), "potentially_mutating", spv_bool(true),
 			    NULL)));
-	SP_EXPECT(tool_router_invalidates_reads(
+	SP_EXPECT(ToolRouter::invalidates_reads(
 		TOOL_RESULT_STATUS_FAILED, false,
 		spv_dict_of("potentially_mutating", spv_bool(true), NULL)));
-	SP_EXPECT(!tool_router_invalidates_reads(TOOL_RESULT_STATUS_DENIED, true, spv_dict()));
-	SP_EXPECT(tool_router_invalidates_reads(TOOL_RESULT_STATUS_OK, true, NULL));
+	SP_EXPECT(!ToolRouter::invalidates_reads(TOOL_RESULT_STATUS_DENIED, true, spv_dict()));
+	SP_EXPECT(ToolRouter::invalidates_reads(TOOL_RESULT_STATUS_OK, true, NULL));
 }
 
 /**
@@ -42,20 +42,20 @@ static void test_invalidates_reads(void)
 
 static void test_normalize(void)
 {
-	struct tool_handler_result *result;
+	ToolHandlerResult *result;
 
-	result = tool_router_normalize_handler_result("OK: done\n(exit 3)");
+	result = ToolRouter::normalize_handler_result("OK: done\n(exit 3)");
 	SP_EXPECT_STR(tool_result_status_str(result->status), "failed");
 	SP_EXPECT_INT(spv_as_int(result->exit_code, -99), 3);
 	SP_EXPECT_STR(result->error_category, "failed");
 	SP_EXPECT_STR(result->error_summary, "OK: done");
 
-	result = tool_router_normalize_handler_result("ERROR: command Timed Out after 5s\nmore");
+	result = ToolRouter::normalize_handler_result("ERROR: command Timed Out after 5s\nmore");
 	SP_EXPECT_STR(tool_result_status_str(result->status), "timeout");
 	SP_EXPECT(result->exit_code == NULL);
 	SP_EXPECT_STR(result->error_summary, "ERROR: command Timed Out after 5s");
 
-	result = tool_router_normalize_handler_result("(ALREADY EXECUTED) x");
+	result = ToolRouter::normalize_handler_result("(ALREADY EXECUTED) x");
 	SP_EXPECT_STR(tool_result_status_str(result->status), "cached");
 	SP_EXPECT(result->error_category == NULL);
 }

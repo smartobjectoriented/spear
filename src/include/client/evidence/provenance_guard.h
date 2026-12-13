@@ -18,6 +18,8 @@
 
 #include <common/sp.h>
 
+class ProvenanceLedger;
+
 /**
  * @brief The kinds of finding, as stored under "kind".
  */
@@ -30,43 +32,41 @@
  * @brief Exactly what the tools put in front of the model this turn.
  */
 
-struct provenance_ledger {
-	struct sp_set *source_ids; /**< Store identifiers of every family issued. */
-	struct sp_set *urls;
-	struct sp_set *paths;      /**< Absolute paths, of either platform's spelling. */
+class ProvenanceLedger {
+public:
+	Set *source_ids; /**< Store identifiers of every family issued. */
+	Set *urls;
+	Set *paths;      /**< Absolute paths, of either platform's spelling. */
+
+	/**
+	 * @brief Creates an empty ledger.
+	 *
+	 * @return The ledger.
+	 */
+
+	static ProvenanceLedger *create();
+
+	/**
+	 * @brief Records one tool result, verbatim.
+	 *
+	 * Nothing is derived from it: if the tool did not print a value, the session
+	 * never saw it.
+	 *
+	 * @param text  The result; NULL or "" records nothing.
+	 * @return `self`.
+	 */
+
+	ProvenanceLedger *observe(const char *text);
+
+	/**
+	 * @brief Tells whether a tool result carried this value.
+	 *
+	 * @param value  An identifier, a URL or a path.
+	 * @return true when it is in one of the three sets.
+	 */
+
+	bool knows(const char *value) const;
 };
-
-/**
- * @brief Creates an empty ledger.
- *
- * @return The ledger.
- */
-
-struct provenance_ledger *provenance_ledger_new(void);
-
-/**
- * @brief Records one tool result, verbatim.
- *
- * Nothing is derived from it: if the tool did not print a value, the session
- * never saw it.
- *
- * @param self  The ledger.
- * @param text  The result; NULL or "" records nothing.
- * @return `self`.
- */
-
-struct provenance_ledger *provenance_ledger_observe(struct provenance_ledger *self,
-						    const char *text);
-
-/**
- * @brief Tells whether a tool result carried this value.
- *
- * @param self   The ledger.
- * @param value  An identifier, a URL or a path.
- * @return true when it is in one of the three sets.
- */
-
-bool provenance_ledger_knows(const struct provenance_ledger *self, const char *value);
 
 /**
  * @brief Gives every provenance value the answer states that the tools did not.
@@ -79,7 +79,7 @@ bool provenance_ledger_knows(const struct provenance_ledger *self, const char *v
  *         code points), sorted by span.
  */
 
-sp_val *provenance_guard_findings(const char *answer, const struct provenance_ledger *ledger);
+sp_val *provenance_guard_findings(const char *answer, const ProvenanceLedger *ledger);
 
 /**
  * @brief Gives the answer with its ungrounded references removed and nothing else.
@@ -96,8 +96,8 @@ sp_val *provenance_guard_findings(const char *answer, const struct provenance_le
  * @return The cleaned text; the answer unchanged when it had no finding.
  */
 
-char *provenance_guard_sanitize(const char *answer, const struct provenance_ledger *ledger,
-				struct sp_strv **removed, struct sp_strv **retained);
+char *provenance_guard_sanitize(const char *answer, const ProvenanceLedger *ledger,
+				Strv **removed, Strv **retained);
 
 /**
  * @brief Gives the answer, or the same answer without its invented provenance.
@@ -111,7 +111,7 @@ char *provenance_guard_sanitize(const char *answer, const struct provenance_ledg
  * @return The cleaned text when something was found, else `answer` itself.
  */
 
-const char *provenance_guard_guard(const char *answer, const struct provenance_ledger *ledger,
-				   sp_val **problems, struct sp_strv **removed, bool *fired);
+const char *provenance_guard_guard(const char *answer, const ProvenanceLedger *ledger,
+				   sp_val **problems, Strv **removed, bool *fired);
 
 #endif

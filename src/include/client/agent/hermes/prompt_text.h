@@ -234,6 +234,6 @@
  * @return The guidance text.
  */
 
-const char *prompt_text_execution_guidance_text(const struct sp_set *valid_tool_names);
+const char *prompt_text_execution_guidance_text(const Set *valid_tool_names);
 
 #endif

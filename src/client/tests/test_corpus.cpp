@@ -16,18 +16,18 @@
  * @return Three units, one structure.
  */
 
-static struct scenario *fixture(void)
+static Scenario *fixture(void)
 {
-	struct scenario *s = scenario_new("t-1", "shape", "fam", "CLS", "Where is the Gain?");
+	Scenario *s = Scenario::create("t-1", "shape", "fam", "CLS", "Where is the Gain?");
 
-	sp_vec_push(s->units, unit_new("a", "4.1", 10,
+	s->units->push(Unit::create("a", "4.1", 10,
 				       "Rule 4.1-1: The Gain Field shall carry Stage 1 Gain.", NULL));
-	sp_vec_push(s->units, unit_new("b", "4.2", 11, "The Stage 2 Gain is reported in dB.",
+	s->units->push(Unit::create("b", "4.2", 11, "The Stage 2 Gain is reported in dB.",
 				       NULL));
-	sp_vec_push(s->units, unit_new("c", "3.9", 11, "Overview of the Mode Select register.",
+	s->units->push(Unit::create("c", "3.9", 11, "Overview of the Mode Select register.",
 				       "figure"));
-	sp_vec_push(s->structures,
-		    structure_new("s1", spv_dict_of("field_count", spv_int(2),
+	s->structures->push(
+		    Structure::create("s1", spv_dict_of("field_count", spv_int(2),
 						    "structural_completeness", spv_str("PARTIAL"),
 						    "citation_source_ids",
 						    spv_list_of(1, spv_str("x")), NULL)));
@@ -41,13 +41,13 @@ static struct scenario *fixture(void)
 
 static void test_tools(void)
 {
-	struct synthetic_tools *t = synthetic_tools_new(fixture());
-	struct sp_strv *ids = sp_map_keys(t->units);
+	SyntheticTools *t = SyntheticTools::create(fixture());
+	Strv *ids = Map::keys(t->units);
 
 	SP_EXPECT_STR(ids->items[0], "std-bcaf4adbeee51553ad6a046b1ff0f4fb");
 	SP_EXPECT_STR(ids->items[2], "std-74b2aead61e61bb95845594a40a630bb");
 	SP_EXPECT_STR(spv_keys(t->structures)->items[0], "bfd-34c2309f7593f5f4");
-	SP_EXPECT_STR(synthetic_tools_respond(t, "standard.search",
+	SP_EXPECT_STR(t->respond("standard.search",
 					      spv_dict_of("query", spv_str("stage gain"),
 							  "limit", spv_str("2"), NULL), 1),
 		      "{\"binding\": {\"revision\": \"2019-R2023\", \"standard_id\": \"ACME-XB"
@@ -62,7 +62,7 @@ static void test_tools(void)
 			"9630b1ee\", \"standard_id\": \"ACME-XBUS-3\"}], \"retrieval_mode_used\""
 			": \"lexical_fallback\"}");
 	SP_EXPECT(t->saturated_round == NULL);
-	SP_EXPECT_STR(synthetic_tools_respond(t, "standard.fetch",
+	SP_EXPECT_STR(t->respond("standard.fetch",
 					      spv_dict_of("source_id", spv_str(ids->items[1]),
 							  NULL), 2),
 		      "{\"citation\": {\"page\": 11, \"rendered\": \"[ACME-XBUS-3 2019-R2023 §"
@@ -78,7 +78,7 @@ static void test_tools(void)
 			"age\": 11, \"section\": \"4.2\", \"source_id\": \"std-ab2e9be299f5e7d61"
 			"6f53b819630b1ee\", \"text\": \"The Stage 2 Gain is reported in dB.\"}, "
 			"\"unresolved_cross_references\": []}");
-	SP_EXPECT_STR(synthetic_tools_respond(t, "standard.search",
+	SP_EXPECT_STR(t->respond("standard.search",
 					      spv_dict_of("query", spv_str("mode"), NULL), 3),
 		      "{\"binding\": {\"revision\": \"2019-R2023\", \"standard_id\": \"ACME-XB"
 			"US-3\"}, \"result_count\": 1, \"results\": [{\"content_type\": \"figure"
@@ -88,20 +88,20 @@ static void test_tools(void)
 			"\"standard_id\": \"ACME-XBUS-3\"}], \"retrieval_mode_used\": \"lexical_"
 			"fallback\"}");
 	SP_EXPECT_INT(spv_as_int(t->saturated_round, -1), 3);
-	SP_EXPECT_STR(synthetic_tools_respond(t, "standard.cite",
+	SP_EXPECT_STR(t->respond("standard.cite",
 					      spv_dict_of("source_id", spv_str("bfd-1"), NULL), 4),
 		      "{\"detail\": \"that identifier names part of an approved structure, not"
 			" a canonical source unit; structure identifiers are answered by standar"
 			"d.get_structure\", \"error\": \"INVALID_SOURCE_ID\", \"recovery\": {\"h"
 			"ow\": \"call standard.search; every result carries the source_id to fet"
 			"ch or cite\", \"source_id_form\": \"std-<32 hex>\"}}");
-	SP_EXPECT_STR(synthetic_tools_respond(t, "standard.get_structure", spv_dict(), 4),
+	SP_EXPECT_STR(t->respond("standard.get_structure", spv_dict(), 4),
 		      "{\"revision\": \"2019-R2023\", \"standard_id\": \"ACME-XBUS-3\", \"stru"
 			"cture_count\": 1, \"structures\": [{\"definition_id\": \"bfd-34c2309f75"
 			"93f5f4\", \"field_count\": 2, \"structural_completeness\": \"PARTIAL\"}"
 			"]}");
-	SP_EXPECT_STR(synthetic_tools_respond(t, "nope", spv_dict(), 4), "{\"error\": \"UNKNOWN_TOOL\"}");
-	SP_EXPECT(synthetic_tools_respond(t, "standard.search", spv_list(), 4) == NULL);
+	SP_EXPECT_STR(t->respond("nope", spv_dict(), 4), "{\"error\": \"UNKNOWN_TOOL\"}");
+	SP_EXPECT(t->respond("standard.search", spv_list(), 4) == NULL);
 	SP_EXPECT(sp_err_is(&AttributeError));
 	sp_err_clear();
 }

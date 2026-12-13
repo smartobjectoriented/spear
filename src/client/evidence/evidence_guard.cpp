@@ -183,10 +183,10 @@ static int64_t cp_at(const char *text, ssize_t at)
  * @return [start, end].
  */
 
-static sp_val *span_of(const char *text, const struct sp_match *match)
+static sp_val *span_of(const char *text, const Match *match)
 {
-	return spv_list_of(2, spv_int(cp_at(text, sp_match_start(match, 0))),
-			   spv_int(cp_at(text, sp_match_end(match, 0))));
+	return spv_list_of(2, spv_int(cp_at(text, Match::start(match, 0))),
+			   spv_int(cp_at(text, Match::end(match, 0))));
 }
 
 /**
@@ -210,7 +210,7 @@ static int64_t number(const char *digits)
 
 static char *readable(const char *text)
 {
-	return sp_re_sub_p(EMPHASIS, 0, " ", text ? text : "", 0);
+	return Re::sub_p(EMPHASIS, 0, " ", text ? text : "", 0);
 }
 
 /**
@@ -222,7 +222,7 @@ static char *readable(const char *text)
 
 static char *key_of(const char *label)
 {
-	return sp_re_sub_p("[^a-z0-9]+", 0, "", sp_lower(label ? label : ""), 0);
+	return Re::sub_p("[^a-z0-9]+", 0, "", sp_lower(label ? label : ""), 0);
 }
 
 /**
@@ -234,13 +234,13 @@ static char *key_of(const char *label)
 
 static char *tail(const char *label)
 {
-	struct sp_strv *parts = sp_re_split_p("[\\s,/]+", 0, sp_strip(label ? label : ""), 0);
-	struct sp_strv *words = sp_strv_new();
+	Strv *parts = Re::split_p("[\\s,/]+", 0, sp_strip(label ? label : ""), 0);
+	Strv *words = Strv::create();
 	size_t i, first = 0;
 
 	for (i = 0; i < parts->len; i++) {
 		if (*parts->items[i])
-			sp_strv_push(words, parts->items[i]);
+			words->push(parts->items[i]);
 	}
 
 	while (first < words->len) {
@@ -256,9 +256,9 @@ static char *tail(const char *label)
 		first++;
 	}
 
-	words = sp_strv_slice(words, (int64_t)first, (int64_t)words->len);
+	words = Strv::slice(words, (int64_t)first, (int64_t)words->len);
 
-	return sp_join(" ", sp_strv_slice(words, words->len > 6 ? (int64_t)words->len - 6 : 0,
+	return sp_join(" ", Strv::slice(words, words->len > 6 ? (int64_t)words->len - 6 : 0,
 					  (int64_t)words->len));
 }
 
@@ -268,9 +268,9 @@ static char *tail(const char *label)
  * @return The ledger.
  */
 
-struct evidence_ledger *evidence_ledger_new(void)
+EvidenceLedger *EvidenceLedger::create()
 {
-	struct evidence_ledger *self = SP_NEW(struct evidence_ledger);
+	EvidenceLedger *self = SP_NEW(EvidenceLedger);
 
 	self->established = spv_dict();
 	self->unresolved = spv_dict();
@@ -282,7 +282,7 @@ struct evidence_ledger *evidence_ledger_new(void)
 	self->cell_fields = spv_dict();
 	self->members = spv_dict();
 	self->record = spv_dict();
-	self->fetch_facts = sp_vec_new();
+	self->fetch_facts = Vec::create();
 
 	return self;
 }
@@ -311,7 +311,7 @@ static bool is_entry(const sp_val *item)
  * @param label  The label.
  */
 
-static void add_unresolved(struct evidence_ledger *self, sp_val *label)
+static void add_unresolved(EvidenceLedger *self, sp_val *label)
 {
 	spv_set(self->unresolved, key_of(spv_to_str(label)), label);
 }
@@ -332,31 +332,29 @@ static void append_new(sp_val *list, sp_val *value)
 /**
  * @brief Reads one result of the structure tool. The payload is not modified.
  *
- * @param self     Ledger to extend.
  * @param payload  Parsed result; anything but a dict contributes nothing.
  * @return `self`; NULL with a pending error on failure.
  * @exception AttributeError, KeyError when an entry of the payload does not
  *            have the shape the structure tool gives.
  */
 
-struct evidence_ledger *evidence_ledger_observe(struct evidence_ledger *self,
-						const sp_val *payload)
+EvidenceLedger *EvidenceLedger::observe(const sp_val *payload)
 {
 	sp_val *definition, *fields, *item, *word;
 
 	if (!spv_is_dict(payload))
-		return self;
+		return this;
 
 	definition = spv_get(payload, "definition_id");
 
 	if (spv_truthy(definition))
-		append_new(self->structures, definition);
+		append_new(this->structures, definition);
 
 	SPV_LIST_FOREACH(spv_get(payload, "citation_source_ids"), item)
-		append_new(self->sources, item);
+		append_new(this->sources, item);
 
 	if (sp_streq(spv_get_str(payload, "structural_completeness"), "STRUCTURALLY_INCOMPLETE"))
-		self->incomplete = true;
+		this->incomplete = true;
 
 	fields = spv_get(payload, "fields");
 
@@ -379,7 +377,7 @@ struct evidence_ledger *evidence_ledger_observe(struct evidence_ledger *self,
 
 		if (!spv_get(item, "msb") ||
 		    sp_streq(spv_get_str(item, "position_source"), "UNKNOWN")) {
-			add_unresolved(self, label);
+			add_unresolved(this, label);
 			continue;
 		}
 
@@ -389,7 +387,7 @@ struct evidence_ledger *evidence_ledger_observe(struct evidence_ledger *self,
 			return NULL;
 		}
 
-		spv_set(self->established, key_of(spv_to_str(label)),
+		spv_set(this->established, key_of(spv_to_str(label)),
 			spv_dict_of("label", label, "msb", spv_get(item, "msb"), "lsb",
 				    spv_get(item, "lsb"), "width", spv_get(item, "width"),
 				    "word_index", spv_get(item, "word_index"), "source",
@@ -401,7 +399,7 @@ struct evidence_ledger *evidence_ledger_observe(struct evidence_ledger *self,
 			return NULL;
 
 		if (spv_truthy(spv_get(item, "label")))
-			add_unresolved(self, spv_get(item, "label"));
+			add_unresolved(this, spv_get(item, "label"));
 	}
 
 	SPV_LIST_FOREACH(spv_get(payload, "words"), word) {
@@ -413,24 +411,24 @@ struct evidence_ledger *evidence_ledger_observe(struct evidence_ledger *self,
 		index = spv_get(word, "word_index");
 
 		if (index && spv_truthy(spv_get(word, "word_width")))
-			spv_set(self->word_widths, spv_to_str(index), spv_get(word, "word_width"));
+			spv_set(this->word_widths, spv_to_str(index), spv_get(word, "word_width"));
 
 		SPV_LIST_FOREACH(spv_get(word, "unpositioned_labels"), label)
-			add_unresolved(self, label);
+			add_unresolved(this, label);
 
 		SPV_LIST_FOREACH(spv_get(word, "unresolved_labels"), item) {
 			if (!is_entry(item))
 				return NULL;
 
 			if (spv_truthy(spv_get(item, "label")))
-				add_unresolved(self, spv_get(item, "label"));
+				add_unresolved(this, spv_get(item, "label"));
 		}
 	}
 
-	return self;
+	return this;
 }
 
-static void record_fact(struct evidence_ledger *self, struct normative_fact *fact);
+static void record_fact(EvidenceLedger *self, NormativeFact *fact);
 
 /**
  * @brief Reads one result of the fetch tool. The payload is not modified.
@@ -439,24 +437,22 @@ static void record_fact(struct evidence_ledger *self, struct normative_fact *fac
  * a length: deriving the offset from the record's spare octets is arithmetic
  * about a hole, not an assignment.
  *
- * @param self     Ledger to extend.
  * @param payload  Parsed result.
  * @return `self`; NULL with a pending error on failure.
  */
 
-struct evidence_ledger *evidence_ledger_observe_fetch(struct evidence_ledger *self,
-						      const sp_val *payload)
+EvidenceLedger *EvidenceLedger::observe_fetch(const sp_val *payload)
 {
-	struct sp_vec *facts = evidence_fetch_unit_facts(payload);
+	Vec *facts = evidence_fetch_unit_facts(payload);
 	size_t i;
 
 	if (!facts)
 		return NULL;
 
 	for (i = 0; i < facts->len; i++)
-		record_fact(self, static_cast<struct normative_fact*>(facts->items[i]));
+		record_fact(this, static_cast<NormativeFact*>(facts->items[i]));
 
-	return self;
+	return this;
 }
 
 /**
@@ -466,15 +462,15 @@ struct evidence_ledger *evidence_ledger_observe_fetch(struct evidence_ledger *se
  * @param fact  The fact; one without a label is ignored.
  */
 
-static void record_fact(struct evidence_ledger *self, struct normative_fact *fact)
+static void record_fact(EvidenceLedger *self, NormativeFact *fact)
 {
-	const char *key = normative_fact_key(fact);
+	const char *key = fact->key();
 	const char *kind = fact->fact_class;
 
 	if (sp_empty(key))
 		return;
 
-	sp_vec_push(self->fetch_facts, fact);
+	self->fetch_facts->push(fact);
 
 	if (!sp_empty(fact->source_id))
 		append_new(self->sources, spv_str(fact->source_id));
@@ -504,7 +500,7 @@ static void record_fact(struct evidence_ledger *self, struct normative_fact *fac
 	if (sp_streq(kind, EVIDENCE_FETCH_FIELD_WORD_INDEX)) {
 		spv_set(self->word_fields, key,
 			spv_dict_of("label", spv_str(fact->label), "word_index", fact->word_index,
-				    "provenance", normative_fact_provenance(fact), NULL));
+				    "provenance", fact->provenance(), NULL));
 
 		return;
 	}
@@ -527,13 +523,13 @@ static void record_fact(struct evidence_ledger *self, struct normative_fact *fac
 		sp_val *slot = spv_setdefault(
 			self->octet_fields, key,
 			spv_dict_of("label", spv_str(fact->label), "offset", NULL, "length", NULL,
-				    "provenance", normative_fact_provenance(fact), NULL));
+				    "provenance", fact->provenance(), NULL));
 
 		spv_setdefault(self->members, key, spv_str(fact->label));
 
 		if (fact->offset) {
 			spv_set(slot, "offset", fact->offset);
-			spv_set(slot, "provenance", normative_fact_provenance(fact));
+			spv_set(slot, "provenance", fact->provenance());
 		}
 
 		if (fact->length)
@@ -544,34 +540,32 @@ static void record_fact(struct evidence_ledger *self, struct normative_fact *fac
 /**
  * @brief Reads the diagram cells behind one fetched unit. Nothing is derived.
  *
- * @param self   Ledger to extend.
- * @param cells  The cells, struct cell * of standard/diagram_geometry; NULL
+ * @param cells  The cells, Cell * of standard/diagram_geometry; NULL
  *               for none.
  * @return `self`.
  */
 
-struct evidence_ledger *evidence_ledger_observe_cells(struct evidence_ledger *self,
-						      const struct sp_vec *cells)
+EvidenceLedger *EvidenceLedger::observe_cells(const Vec *cells)
 {
 	size_t i;
 
 	for (i = 0; cells && i < cells->len; i++) {
-		const struct cell *cell = static_cast<const struct cell*>(cells->items[i]);
-		const char *key = cell_key(cell);
+		const Cell *cell = static_cast<const Cell*>(cells->items[i]);
+		const char *key = cell->key();
 
 		if (sp_empty(key))
 			continue;
 
-		spv_setdefault(self->cell_fields, key,
+		spv_setdefault(this->cell_fields, key,
 			       spv_dict_of("label", spv_str(cell->label), "msb", spv_int(cell->msb),
-					   "lsb", spv_int(cell->lsb), "column", cell_column(cell),
-					   "provenance", cell_provenance(cell), NULL));
+					   "lsb", spv_int(cell->lsb), "column", cell->column(),
+					   "provenance", cell->provenance(), NULL));
 
 		if (!sp_empty(cell->source_id))
-			append_new(self->sources, spv_str(cell->source_id));
+			append_new(this->sources, spv_str(cell->source_id));
 	}
 
-	return self;
+	return this;
 }
 
 /**
@@ -581,7 +575,7 @@ struct evidence_ledger *evidence_ledger_observe_cells(struct evidence_ledger *se
  * @param covered  Set to extend, of decimal text.
  */
 
-static void add_positioned(const struct evidence_ledger *self, struct sp_set *covered)
+static void add_positioned(const EvidenceLedger *self, Set *covered)
 {
 	const char *key;
 	sp_val *item;
@@ -599,23 +593,22 @@ static void add_positioned(const struct evidence_ledger *self, struct sp_set *co
 		end = at + spv_as_int(spv_get(item, "length"), 0);
 
 		for (; at < end; at++)
-			sp_set_add(covered, sp_fmt("%lld", (long long)at));
+			Set::add(covered, sp_fmt("%lld", (long long)at));
 	}
 }
 
 /**
  * @brief Collects the octets the evidence actually places.
  *
- * @param self  Ledger to ask.
  * @return The octet indexes of every field with an offset and a length, each
  *         as decimal text.
  */
 
-struct sp_set *evidence_ledger_positioned_octets(const struct evidence_ledger *self)
+Set *EvidenceLedger::positioned_octets() const
 {
-	struct sp_set *covered = sp_set_new();
+	Set *covered = Set::create();
 
-	add_positioned(self, covered);
+	add_positioned(this, covered);
 
 	return covered;
 }
@@ -623,15 +616,14 @@ struct sp_set *evidence_ledger_positioned_octets(const struct evidence_ledger *s
 /**
  * @brief Tells whether the ledger holds any structural fact.
  *
- * @param self  Ledger to ask.
  * @return true when a field, a label, a record or a cell was observed.
  */
 
-bool evidence_ledger_knows_anything(const struct evidence_ledger *self)
+bool EvidenceLedger::knows_anything() const
 {
-	return spv_len(self->established) || spv_len(self->unresolved) ||
-	       spv_len(self->octet_fields) || spv_len(self->word_fields) ||
-	       spv_len(self->record) || spv_len(self->cell_fields);
+	return spv_len(this->established) || spv_len(this->unresolved) ||
+	       spv_len(this->octet_fields) || spv_len(this->word_fields) ||
+	       spv_len(this->record) || spv_len(this->cell_fields);
 }
 
 /**
@@ -661,38 +653,38 @@ static bool arithmetic_context(const char *text, const sp_val *span)
 static sp_val *claims(const char *text)
 {
 	sp_val *found = spv_list();
-	struct sp_vec *matches;
+	Vec *matches;
 	size_t i;
 	int order;
 
-	matches = sp_re_finditer_p(C_MEMBER, 0, text);
+	matches = Re::finditer_p(C_MEMBER, 0, text);
 
 	for (i = 0; matches && i < matches->len; i++) {
-		struct sp_match *m = static_cast<struct sp_match*>(matches->items[i]);
+		Match *m = static_cast<Match*>(matches->items[i]);
 
-		spv_append(found, spv_dict_of("label", spv_str(sp_match_group(m, 1)), "kind",
+		spv_append(found, spv_dict_of("label", spv_str(Match::group(m, 1)), "kind",
 					      spv_str("STRUCTURE_MEMBER"), "detail",
-					      spv_str(sp_fmt("%s : %s", sp_match_group(m, 1),
-							     sp_match_group(m, 2))),
+					      spv_str(sp_fmt("%s : %s", Match::group(m, 1),
+							     Match::group(m, 2))),
 					      "span", span_of(text, m), NULL));
 	}
 
 	for (order = 0; order < 2; order++) {
-		matches = sp_re_finditer_p(order ? RANGE_THEN_LABEL : LABEL_THEN_RANGE, SP_RE_I,
+		matches = Re::finditer_p(order ? RANGE_THEN_LABEL : LABEL_THEN_RANGE, SP_RE_I,
 					   text);
 
 		for (i = 0; matches && i < matches->len; i++) {
-			struct sp_match *m = static_cast<struct sp_match*>(matches->items[i]);
+			Match *m = static_cast<Match*>(matches->items[i]);
 			const char *label, *high, *low;
 
 			if (!order) {
-				label = sp_match_group(m, 1);
-				high = sp_match_group(m, 2);
-				low = sp_match_group(m, 3);
+				label = Match::group(m, 1);
+				high = Match::group(m, 2);
+				low = Match::group(m, 3);
 			} else {
-				high = sp_match_group(m, 1);
-				low = sp_match_group(m, 2);
-				label = sp_match_group(m, 3);
+				high = Match::group(m, 1);
+				low = Match::group(m, 2);
+				label = Match::group(m, 3);
 			}
 
 			spv_append(found, spv_dict_of("label", spv_str(tail(label)), "kind",
@@ -704,36 +696,36 @@ static sp_val *claims(const char *text)
 		}
 	}
 
-	matches = sp_re_finditer_p(TABLE_ROW, SP_RE_M, text);
+	matches = Re::finditer_p(TABLE_ROW, SP_RE_M, text);
 
 	for (i = 0; matches && i < matches->len; i++) {
-		struct sp_match *m = static_cast<struct sp_match*>(matches->items[i]);
+		Match *m = static_cast<Match*>(matches->items[i]);
 
-		spv_append(found, spv_dict_of("label", spv_str(tail(sp_match_group(m, 1))), "kind",
+		spv_append(found, spv_dict_of("label", spv_str(tail(Match::group(m, 1))), "kind",
 					      spv_str("FIELD_RANGE"), "detail",
-					      spv_str(sp_fmt("bits %s..%s", sp_match_group(m, 2),
-							     sp_match_group(m, 3))),
-					      "msb", spv_int(number(sp_match_group(m, 2))), "lsb",
-					      spv_int(number(sp_match_group(m, 3))), "span",
+					      spv_str(sp_fmt("bits %s..%s", Match::group(m, 2),
+							     Match::group(m, 3))),
+					      "msb", spv_int(number(Match::group(m, 2))), "lsb",
+					      spv_int(number(Match::group(m, 3))), "span",
 					      span_of(text, m), NULL));
 	}
 
-	matches = sp_re_finditer_p(WIDTH, SP_RE_I, text);
+	matches = Re::finditer_p(WIDTH, SP_RE_I, text);
 
 	for (i = 0; matches && i < matches->len; i++) {
-		struct sp_match *m = static_cast<struct sp_match*>(matches->items[i]);
+		Match *m = static_cast<Match*>(matches->items[i]);
 
-		spv_append(found, spv_dict_of("label", spv_str(tail(sp_match_group(m, 1))), "kind",
+		spv_append(found, spv_dict_of("label", spv_str(tail(Match::group(m, 1))), "kind",
 					      spv_str("FIELD_WIDTH"), "detail",
-					      spv_str(sp_fmt("%s bits", sp_match_group(m, 2))),
-					      "width", spv_int(number(sp_match_group(m, 2))),
+					      spv_str(sp_fmt("%s bits", Match::group(m, 2))),
+					      "width", spv_int(number(Match::group(m, 2))),
 					      "span", span_of(text, m), NULL));
 	}
 
 	return found;
 }
 
-static sp_val *one_table(const struct sp_strv *rows, const char *whole);
+static sp_val *one_table(const Strv *rows, const char *whole);
 
 /**
  * @brief Reads the rows of every serialized-layout table, by what its header says.
@@ -745,18 +737,18 @@ static sp_val *one_table(const struct sp_strv *rows, const char *whole);
 static sp_val *table_octet_claims(const char *text)
 {
 	sp_val *found = spv_list();
-	struct sp_strv *lines = sp_splitlines(text, false);
-	struct sp_strv *rows = sp_strv_new();
+	Strv *lines = sp_splitlines(text, false);
+	Strv *rows = Strv::create();
 	size_t i;
 
 	for (i = 0; i < lines->len; i++) {
 		if (sp_startswith(sp_strip(lines->items[i]), "|")) {
-			sp_strv_push(rows, lines->items[i]);
+			rows->push(lines->items[i]);
 			continue;
 		}
 
 		spv_extend(found, one_table(rows, text));
-		rows = sp_strv_new();
+		rows = Strv::create();
 	}
 
 	spv_extend(found, one_table(rows, text));
@@ -771,14 +763,14 @@ static sp_val *table_octet_claims(const char *text)
  * @return The cells between the outer bars.
  */
 
-static struct sp_strv *cells_of(const char *line)
+static Strv *cells_of(const char *line)
 {
-	struct sp_strv *parts = sp_split(sp_strip_chars(sp_strip(line), "|"), "|");
-	struct sp_strv *cells = sp_strv_new();
+	Strv *parts = sp_split(sp_strip_chars(sp_strip(line), "|"), "|");
+	Strv *cells = Strv::create();
 	size_t i;
 
 	for (i = 0; i < parts->len; i++)
-		sp_strv_push(cells, sp_strip(parts->items[i]));
+		cells->push(sp_strip(parts->items[i]));
 
 	return cells;
 }
@@ -791,7 +783,7 @@ static struct sp_strv *cells_of(const char *line)
  * @return Its index, or -1.
  */
 
-static ssize_t column_of(const struct sp_strv *header, const char *const *wanted)
+static ssize_t column_of(const Strv *header, const char *const *wanted)
 {
 	size_t i, j;
 
@@ -818,10 +810,10 @@ static ssize_t column_of(const struct sp_strv *header, const char *const *wanted
  * @return A list of octet claim dicts.
  */
 
-static sp_val *one_table(const struct sp_strv *rows, const char *whole)
+static sp_val *one_table(const Strv *rows, const char *whole)
 {
 	sp_val *found = spv_list();
-	struct sp_strv *header = sp_strv_new(), *head;
+	Strv *header = Strv::create(), *head;
 	ssize_t offset_at, label_at, length_at;
 	size_t i;
 
@@ -831,7 +823,7 @@ static sp_val *one_table(const struct sp_strv *rows, const char *whole)
 	head = cells_of(rows->items[0]);
 
 	for (i = 0; i < head->len; i++)
-		sp_strv_push(header, sp_lower(head->items[i]));
+		header->push(sp_lower(head->items[i]));
 
 	offset_at = column_of(header, offset_heads);
 	label_at = column_of(header, label_heads);
@@ -842,7 +834,7 @@ static sp_val *one_table(const struct sp_strv *rows, const char *whole)
 
 	for (i = 1; i < rows->len; i++) {
 		const char *line = rows->items[i];
-		struct sp_strv *cells = cells_of(line);
+		Strv *cells = cells_of(line);
 		const char *label, *digits;
 		sp_val *length = NULL;
 		ssize_t at;
@@ -855,15 +847,15 @@ static sp_val *one_table(const struct sp_strv *rows, const char *whole)
 		if (!*label || !*sp_strip_chars(label, "-: "))
 			continue;
 
-		digits = sp_match_group(sp_re_match_p("^(\\d{1,4})\\b", 0, cells->items[offset_at]),
+		digits = Match::group(Re::match_p("^(\\d{1,4})\\b", 0, cells->items[offset_at]),
 					1);
 
 		if (!digits)
 			continue;
 
 		if (length_at >= 0 && (size_t)length_at < cells->len) {
-			const char *size = sp_match_group(
-				sp_re_match_p("^(\\d{1,4})\\b", 0, cells->items[length_at]), 1);
+			const char *size = Match::group(
+				Re::match_p("^(\\d{1,4})\\b", 0, cells->items[length_at]), 1);
 
 			length = size ? spv_int(number(size)) : NULL;
 		}
@@ -897,9 +889,9 @@ static char *label_before(const char *text, ssize_t at)
 	int64_t end = cp_at(text, at);
 	char *head = sp_cpslice(text, end > 110 ? end - 110 : 0, end);
 
-	head = (char *)sp_strv_at(sp_split(head, "\n"), -1);
+	head = (char *)Strv::at(sp_split(head, "\n"), -1);
 
-	return tail(sp_re_sub_p("[^A-Za-z ]+", 0, " ", head, 0));
+	return tail(Re::sub_p("[^A-Za-z ]+", 0, " ", head, 0));
 }
 
 /**
@@ -940,38 +932,38 @@ static void add_octet(sp_val *found, const char *label, int64_t low, sp_val *len
 static sp_val *octet_claims(const char *text)
 {
 	sp_val *found = table_octet_claims(text);
-	struct sp_vec *matches;
+	Vec *matches;
 	size_t i;
 
-	matches = sp_re_finditer_p(OCTET_OFFSET_LENGTH, SP_RE_I, text);
+	matches = Re::finditer_p(OCTET_OFFSET_LENGTH, SP_RE_I, text);
 
 	for (i = 0; matches && i < matches->len; i++) {
-		struct sp_match *m = static_cast<struct sp_match*>(matches->items[i]);
+		Match *m = static_cast<Match*>(matches->items[i]);
 
-		add_octet(found, label_before(text, sp_match_start(m, 0)),
-			  number(sp_match_group(m, 1)), spv_int(number(sp_match_group(m, 2))),
+		add_octet(found, label_before(text, Match::start(m, 0)),
+			  number(Match::group(m, 1)), spv_int(number(Match::group(m, 2))),
 			  span_of(text, m));
 	}
 
-	matches = sp_re_finditer_p(OCTET_SENTENCE, SP_RE_I, text);
+	matches = Re::finditer_p(OCTET_SENTENCE, SP_RE_I, text);
 
 	for (i = 0; matches && i < matches->len; i++) {
-		struct sp_match *m = static_cast<struct sp_match*>(matches->items[i]);
-		const char *high = sp_match_group(m, 3);
-		int64_t low = number(sp_match_group(m, 2));
+		Match *m = static_cast<Match*>(matches->items[i]);
+		const char *high = Match::group(m, 3);
+		int64_t low = number(Match::group(m, 2));
 
-		add_octet(found, tail(sp_match_group(m, 1)), low,
+		add_octet(found, tail(Match::group(m, 1)), low,
 			  high ? spv_int(number(high) - low + 1) : NULL, span_of(text, m));
 	}
 
-	matches = sp_re_finditer_p(OCTET_FROM_TO, SP_RE_I, text);
+	matches = Re::finditer_p(OCTET_FROM_TO, SP_RE_I, text);
 
 	for (i = 0; matches && i < matches->len; i++) {
-		struct sp_match *m = static_cast<struct sp_match*>(matches->items[i]);
-		int64_t low = number(sp_match_group(m, 1));
-		int64_t high = number(sp_match_group(m, 2));
+		Match *m = static_cast<Match*>(matches->items[i]);
+		int64_t low = number(Match::group(m, 1));
+		int64_t high = number(Match::group(m, 2));
 
-		add_octet(found, label_before(text, sp_match_start(m, 0)), low,
+		add_octet(found, label_before(text, Match::start(m, 0)), low,
 			  spv_int(high - low + 1), span_of(text, m));
 	}
 
@@ -985,15 +977,15 @@ static sp_val *octet_claims(const char *text)
  * @return The parts between sentence ends and line breaks, blank ones dropped.
  */
 
-static struct sp_strv *sentences(const char *text)
+static Strv *sentences(const char *text)
 {
-	struct sp_strv *parts = sp_re_split_p("(?<=[.!?])\\s+|\\n+", 0, text ? text : "", 0);
-	struct sp_strv *kept = sp_strv_new();
+	Strv *parts = Re::split_p("(?<=[.!?])\\s+|\\n+", 0, text ? text : "", 0);
+	Strv *kept = Strv::create();
 	size_t i;
 
 	for (i = 0; i < parts->len; i++) {
 		if (!sp_empty(sp_strip(parts->items[i])))
-			sp_strv_push(kept, parts->items[i]);
+			kept->push(parts->items[i]);
 	}
 
 	return kept;
@@ -1006,7 +998,7 @@ static struct sp_strv *sentences(const char *text)
  * @return A dict: key -> [label, dimension, where].
  */
 
-static sp_val *placed_facts(const struct evidence_ledger *ledger)
+static sp_val *placed_facts(const EvidenceLedger *ledger)
 {
 	sp_val *found = spv_dict();
 	const char *key;
@@ -1052,11 +1044,11 @@ static sp_val *placed_facts(const struct evidence_ledger *ledger)
  * @return A list of violation dicts.
  */
 
-static sp_val *denials(const char *text, const struct evidence_ledger *ledger)
+static sp_val *denials(const char *text, const EvidenceLedger *ledger)
 {
 	sp_val *violations = spv_list();
 	sp_val *placed = placed_facts(ledger);
-	struct sp_strv *parts;
+	Strv *parts;
 	size_t i, j;
 
 	if (!spv_len(placed))
@@ -1067,11 +1059,11 @@ static sp_val *denials(const char *text, const struct evidence_ledger *ledger)
 	for (i = 0; i < parts->len; i++) {
 		const char *sentence = parts->items[i];
 		char *lowered = sp_lower(sentence);
-		struct sp_vec *matches = sp_re_finditer_p(DENIAL_ONLY, SP_RE_I, lowered);
+		Vec *matches = Re::finditer_p(DENIAL_ONLY, SP_RE_I, lowered);
 
 		for (j = 0; matches && j < matches->len; j++) {
 			const char *denied = normative_dimensions_dimension_of(
-				lowered, sp_match_end(static_cast<const struct sp_match*>(matches->items[j]), 0));
+				lowered, Match::end(static_cast<const Match*>(matches->items[j]), 0));
 			const char *key;
 			sp_val *fact;
 
@@ -1129,9 +1121,9 @@ static sp_val *refused(const sp_val *claim, const char *reason)
 	return violation;
 }
 
-static sp_val *octet_violations(const char *text, const struct evidence_ledger *ledger);
+static sp_val *octet_violations(const char *text, const EvidenceLedger *ledger);
 
-static sp_val *cell_violations(const char *text, const struct evidence_ledger *ledger);
+static sp_val *cell_violations(const char *text, const EvidenceLedger *ledger);
 
 /**
  * @brief Finds the unsupported concrete structural claims in a finished answer.
@@ -1148,13 +1140,13 @@ static sp_val *cell_violations(const char *text, const struct evidence_ledger *l
  *         "reason" it is refused. NULL with a pending error on failure.
  */
 
-sp_val *evidence_guard_validate(const char *answer, const struct evidence_ledger *ledger)
+sp_val *evidence_guard_validate(const char *answer, const EvidenceLedger *ledger)
 {
 	char *text = readable(answer);
 	sp_val *violations = spv_list();
 	sp_val *claim, *found;
 
-	if (!evidence_ledger_knows_anything(ledger))
+	if (!ledger->knows_anything())
 		return violations;
 
 	SPV_LIST_FOREACH(claims(text), claim) {
@@ -1223,7 +1215,7 @@ static const char *resolve(const char *key, const sp_val *known);
  */
 
 static bool names_the_established_half(const char *label, const char *half,
-				       const struct evidence_ledger *ledger)
+				       const EvidenceLedger *ledger)
 {
 	const char *found = resolve(key_of(label), ledger->established);
 	sp_val *placed = spv_get(ledger->established, found ? found : "");
@@ -1261,17 +1253,17 @@ static bool names_the_established_half(const char *label, const char *half,
  * @param detail      What the claim said.
  */
 
-static void refuse_cell(sp_val *violations, struct sp_set *seen, const sp_val *claim,
+static void refuse_cell(sp_val *violations, Set *seen, const sp_val *claim,
 			const sp_val *known, const char *detail)
 {
 	const char *label = spv_to_str(spv_get(known, "label"));
 	char *key = sp_cat(label, "\x1f", detail, NULL);
 	sp_val *violation;
 
-	if (sp_set_has(seen, key))
+	if (Set::has(seen, key))
 		return;
 
-	sp_set_add(seen, key);
+	Set::add(seen, key);
 	violation = spv_copy(claim);
 	spv_set_str(violation, "kind", EVIDENCE_GUARD_CELL_LOCAL_RANGE_USED_AS_GLOBAL);
 	spv_set_str(violation, "detail", detail);
@@ -1295,11 +1287,11 @@ static void refuse_cell(sp_val *violations, struct sp_set *seen, const sp_val *c
  * @return A list of violation dicts.
  */
 
-static sp_val *cell_violations(const char *text, const struct evidence_ledger *ledger)
+static sp_val *cell_violations(const char *text, const EvidenceLedger *ledger)
 {
 	sp_val *violations = spv_list();
-	struct sp_set *seen = sp_set_new();
-	struct sp_vec *matches;
+	Set *seen = Set::create();
+	Vec *matches;
 	sp_val *claim;
 	size_t i;
 
@@ -1340,11 +1332,11 @@ static sp_val *cell_violations(const char *text, const struct evidence_ledger *l
 		refuse_cell(violations, seen, claim, known, spv_get_str(claim, "detail"));
 	}
 
-	matches = sp_re_finditer_p(HALF_CLAIM, SP_RE_I, text);
+	matches = Re::finditer_p(HALF_CLAIM, SP_RE_I, text);
 
 	for (i = 0; matches && i < matches->len; i++) {
-		struct sp_match *m = static_cast<struct sp_match*>(matches->items[i]);
-		char *label = tail(sp_match_group(m, 1));
+		Match *m = static_cast<Match*>(matches->items[i]);
+		char *label = tail(Match::group(m, 1));
 		const char *key = resolve(key_of(label), ledger->cell_fields);
 		sp_val *known = key ? spv_get(ledger->cell_fields, key) : NULL;
 
@@ -1353,13 +1345,13 @@ static sp_val *cell_violations(const char *text, const struct evidence_ledger *l
 
 		/* The same precedence, in the wording that carries no numbers. */
 
-		if (names_the_established_half(label, sp_match_group(m, 2), ledger))
+		if (names_the_established_half(label, Match::group(m, 2), ledger))
 			continue;
 
 		refuse_cell(violations, seen,
 			    spv_dict_of("label", spv_str(label), "span", span_of(text, m), NULL),
 			    known,
-			    sp_fmt("the %s half of the word", sp_lower(sp_match_group(m, 2))));
+			    sp_fmt("the %s half of the word", sp_lower(Match::group(m, 2))));
 	}
 
 	return violations;
@@ -1401,18 +1393,18 @@ static const char *resolve(const char *key, const sp_val *known)
  * @brief Lists the record's members as the entailment check takes them.
  *
  * @param ledger  What the evidence established.
- * @return Vector of struct member *.
+ * @return Vector of Member *.
  */
 
-static struct sp_vec *members_of(const struct evidence_ledger *ledger)
+static Vec *members_of(const EvidenceLedger *ledger)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	const char *key;
 	sp_val *item;
 
 	SPV_DICT_FOREACH(ledger->octet_fields, key, item) {
 		(void)key;
-		sp_vec_push(found, member_new(spv_to_str(spv_get(item, "label")),
+		found->push(Member::create(spv_to_str(spv_get(item, "label")),
 					      spv_get(item, "offset"), spv_get(item, "length")));
 	}
 
@@ -1453,7 +1445,7 @@ static sp_val *decided_claim(const sp_val *claim, const char *path, const char *
  * @return A list of decided claim dicts; NULL with a pending error on failure.
  */
 
-static sp_val *octet_paths(const char *text, const struct evidence_ledger *ledger)
+static sp_val *octet_paths(const char *text, const EvidenceLedger *ledger)
 {
 	sp_val *decided = spv_list();
 	sp_val *total, *claim;
@@ -1469,7 +1461,7 @@ static sp_val *octet_paths(const char *text, const struct evidence_ledger *ledge
 		int64_t offset = spv_as_int(spv_get(claim, "offset"), 0);
 		sp_val *length = spv_get(claim, "length");
 		sp_val *known;
-		struct proof *proof;
+		Proof *proof;
 		bool named, outside;
 		const char *reason;
 
@@ -1532,7 +1524,7 @@ static sp_val *octet_paths(const char *text, const struct evidence_ledger *ledge
 		}
 
 		proof = structural_entailment_unique_placement(
-			member_new(known ? spv_to_str(spv_get(known, "label")) : label, NULL,
+			Member::create(known ? spv_to_str(spv_get(known, "label")) : label, NULL,
 				   known ? spv_get(known, "length") : NULL),
 			members_of(ledger), total);
 
@@ -1580,7 +1572,7 @@ static sp_val *octet_paths(const char *text, const struct evidence_ledger *ledge
  * @return The rejected claims without their path; NULL with a pending error.
  */
 
-static sp_val *octet_violations(const char *text, const struct evidence_ledger *ledger)
+static sp_val *octet_violations(const char *text, const EvidenceLedger *ledger)
 {
 	sp_val *paths = octet_paths(text, ledger);
 	sp_val *found = spv_list();
@@ -1611,7 +1603,7 @@ static sp_val *octet_violations(const char *text, const struct evidence_ledger *
  *         stated length can occupy. NULL with a pending error on failure.
  */
 
-sp_val *evidence_guard_entailed_octets(const struct evidence_ledger *ledger)
+sp_val *evidence_guard_entailed_octets(const EvidenceLedger *ledger)
 {
 	sp_val *total = spv_get(ledger->record, "octets");
 	sp_val *found = spv_dict();
@@ -1619,13 +1611,13 @@ sp_val *evidence_guard_entailed_octets(const struct evidence_ledger *ledger)
 	sp_val *item;
 
 	SPV_DICT_FOREACH(ledger->octet_fields, key, item) {
-		struct proof *proof;
+		Proof *proof;
 
 		if (spv_get(item, "offset"))
 			continue;
 
 		proof = structural_entailment_unique_placement(
-			member_new(spv_to_str(spv_get(item, "label")), NULL, spv_get(item, "length")),
+			Member::create(spv_to_str(spv_get(item, "label")), NULL, spv_get(item, "length")),
 			members_of(ledger), total);
 
 		if (!proof)
@@ -1708,9 +1700,9 @@ static sp_val *sorted_values(const sp_val *dict, const char *field)
  * @return The lines; NULL with a pending error on failure.
  */
 
-static struct sp_strv *fetch_lines(const struct evidence_ledger *ledger)
+static Strv *fetch_lines(const EvidenceLedger *ledger)
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	sp_val *record = ledger->record;
 	const char *name = spv_has(record, "label") ? spv_to_str(spv_get(record, "label")) :
 						      "the record";
@@ -1723,13 +1715,13 @@ static struct sp_strv *fetch_lines(const struct evidence_ledger *ledger)
 		return NULL;
 
 	if (spv_get(record, "octets"))
-		sp_strv_push(lines, sp_fmt("- %s — a %s-octet record", name,
+		lines->push(sp_fmt("- %s — a %s-octet record", name,
 					   spv_to_str(spv_get(record, "octets"))));
 
 	if (spv_get(record, "words")) {
 		sp_val *width = spv_get(record, "word_width");
 
-		sp_strv_push(lines,
+		lines->push(
 			     sp_fmt("- %s — %s words%s", name, spv_to_str(spv_get(record, "words")),
 				    spv_truthy(width) ? sp_fmt(" of %s bits each", spv_to_str(width)) :
 						    ""));
@@ -1749,29 +1741,29 @@ static struct sp_strv *fetch_lines(const struct evidence_ledger *ledger)
 						"");
 
 		if (spv_get(field, "offset")) {
-			sp_strv_push(lines, sp_fmt("- %s — octet offset %s%s", label,
+			lines->push(sp_fmt("- %s — octet offset %s%s", label,
 						   spv_to_str(spv_get(field, "offset")), stated));
 		} else if (spv_has(entailed, field_key)) {
 			sp_val *interval = spv_get(entailed, field_key);
 
-			sp_strv_push(lines, sp_fmt("- %s — octets %s..%s%s; the evidence gives no "
+			lines->push(sp_fmt("- %s — octets %s..%s%s; the evidence gives no "
 						   "offset for it, and this is the only interval "
 						   "its stated length can occupy",
 						   label, spv_to_str(spv_at(interval, 0)),
 						   spv_to_str(spv_at(interval, 1)), stated));
 		} else if (spv_truthy(length)) {
-			sp_strv_push(lines, sp_fmt("- %s — length %s octets, given without an "
+			lines->push(sp_fmt("- %s — length %s octets, given without an "
 						   "octet offset",
 						   label, spv_to_str(length)));
 		}
 	}
 
 	SPV_LIST_FOREACH(sorted_values(ledger->word_fields, "word_index"), item)
-		sp_strv_push(lines, sp_fmt("- %s — word %s", spv_to_str(spv_get(item, "label")),
+		lines->push(sp_fmt("- %s — word %s", spv_to_str(spv_get(item, "label")),
 					   spv_to_str(spv_get(item, "word_index"))));
 
 	SPV_LIST_FOREACH(sorted_values(ledger->cell_fields, "column"), item)
-		sp_strv_push(lines,
+		lines->push(
 			     sp_fmt("- %s — the diagram prints bits %s..%s within this field's own "
 				    "cell (page %s)",
 				    spv_to_str(spv_get(item, "label")),
@@ -1789,10 +1781,10 @@ static struct sp_strv *fetch_lines(const struct evidence_ledger *ledger)
  * @return 0, or -1 with a pending error.
  */
 
-static int octet_observations(const struct evidence_ledger *ledger, struct sp_strv *lines)
+static int octet_observations(const EvidenceLedger *ledger, Strv *lines)
 {
 	sp_val *total_val = spv_get(ledger->record, "octets");
-	struct sp_set *covered = sp_set_new();
+	Set *covered = Set::create();
 	sp_val *entailed, *interval;
 	const char *key;
 	int64_t total, first = -1, last = -1, count = 0, at;
@@ -1812,11 +1804,11 @@ static int octet_observations(const struct evidence_ledger *ledger, struct sp_st
 
 		for (at = spv_as_int(spv_at(interval, 0), 0);
 		     at <= spv_as_int(spv_at(interval, 1), 0); at++)
-			sp_set_add(covered, sp_fmt("%lld", (long long)at));
+			Set::add(covered, sp_fmt("%lld", (long long)at));
 	}
 
 	for (at = 0; at < total; at++) {
-		if (sp_set_has(covered, sp_fmt("%lld", (long long)at)))
+		if (Set::has(covered, sp_fmt("%lld", (long long)at)))
 			continue;
 
 		if (first < 0)
@@ -1829,7 +1821,7 @@ static int octet_observations(const struct evidence_ledger *ledger, struct sp_st
 	if (!count || count == total)
 		return 0;
 
-	sp_strv_push(lines, sp_fmt("- octets %lld..%lld fall outside the components the evidence "
+	lines->push(sp_fmt("- octets %lld..%lld fall outside the components the evidence "
 				   "positions.",
 				   (long long)first, (long long)last));
 
@@ -1881,12 +1873,12 @@ static int index_order(const void *a, const void *b, void *ctx)
  *         pending error on failure.
  */
 
-char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
+char *evidence_guard_safe_rendering(const EvidenceLedger *ledger,
 				    const sp_val *violations)
 {
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_strv *fetched = fetch_lines(ledger);
-	struct sp_strv *observations = sp_strv_new();
+	Strv *lines = Strv::create();
+	Strv *fetched = fetch_lines(ledger);
+	Strv *observations = Strv::create();
 	sp_val *claimed = spv_list();
 	const char *key;
 	sp_val *item, *pair;
@@ -1898,8 +1890,8 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
 	if (spv_len(ledger->established) || fetched->len) {
 		sp_val *ordered = spv_list();
 
-		sp_strv_push(lines, "Established by the normative evidence:");
-		sp_strv_extend(lines, fetched);
+		lines->push("Established by the normative evidence:");
+		lines->extend(fetched);
 
 		SPV_DICT_FOREACH(ledger->established, key, item) {
 			(void)key;
@@ -1911,7 +1903,7 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
 		SPV_LIST_FOREACH(ordered, item) {
 			sp_val *index = spv_get(item, "word_index");
 
-			sp_strv_push(lines, sp_fmt("- %s — bits %s..%s%s",
+			lines->push(sp_fmt("- %s — bits %s..%s%s",
 						   spv_to_str(spv_get(item, "label")),
 						   spv_to_str(spv_get(item, "msb")),
 						   spv_to_str(spv_get(item, "lsb")),
@@ -1929,11 +1921,11 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
 		}
 
 		spv_sort(labels, NULL, NULL);
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, "Unresolved:");
+		lines->push("");
+		lines->push("Unresolved:");
 
 		SPV_LIST_FOREACH(labels, item)
-			sp_strv_push(lines, sp_fmt("- %s — normative position and width are not "
+			lines->push(sp_fmt("- %s — normative position and width are not "
 						   "established.",
 						   spv_to_str(item)));
 	}
@@ -1966,7 +1958,7 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
 		sp_val *index = spv_at(pair, 0);
 		sp_val *width_val = spv_get(ledger->word_widths, spv_to_str(index));
 		int64_t width, bit, first = -1, last = -1;
-		struct sp_set *covered = sp_set_new();
+		Set *covered = Set::create();
 		sp_val *range;
 
 		if (!spv_truthy(width_val))
@@ -1977,11 +1969,11 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
 		SPV_LIST_FOREACH(spv_at(pair, 1), range) {
 			for (bit = spv_as_int(spv_at(range, 1), 0);
 			     bit <= spv_as_int(spv_at(range, 0), 0); bit++)
-				sp_set_add(covered, sp_fmt("%lld", (long long)bit));
+				Set::add(covered, sp_fmt("%lld", (long long)bit));
 		}
 
 		for (bit = width - 1; bit >= 0; bit--) {
-			if (sp_set_has(covered, sp_fmt("%lld", (long long)bit)))
+			if (Set::has(covered, sp_fmt("%lld", (long long)bit)))
 				continue;
 
 			if (first < 0)
@@ -1991,7 +1983,7 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
 		}
 
 		if (first >= 0)
-			sp_strv_push(observations,
+			observations->push(
 				     sp_fmt("- word %s: bits %lld..%lld are currently unclaimed by "
 					    "the established fields.",
 					    spv_to_str(index), (long long)first, (long long)last));
@@ -2001,21 +1993,21 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
 		return NULL;
 
 	if (observations->len) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, "Arithmetic observation (not a normative assignment):");
-		sp_strv_extend(lines, observations);
+		lines->push("");
+		lines->push("Arithmetic observation (not a normative assignment):");
+		lines->extend(observations);
 	}
 
 	if (spv_len(ledger->unresolved)) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, "Constraint: the available evidence does not establish that "
+		lines->push("");
+		lines->push("Constraint: the available evidence does not establish that "
 				    "any unresolved label occupies those bits, so no complete "
 				    "structure definition can be produced from it.");
 	}
 
 	if (spv_len(ledger->cell_fields) > 1) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, "Constraint: each range above is stated inside its own diagram "
+		lines->push("");
+		lines->push("Constraint: each range above is stated inside its own diagram "
 				    "cell, and the cells are printed in separate columns. The "
 				    "available evidence does not establish how those cells are "
 				    "placed within an enclosing word, so it does not establish that "
@@ -2023,13 +2015,13 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
 	}
 
 	if (spv_len(ledger->sources)) {
-		struct sp_strv *sources = sp_strv_new();
+		Strv *sources = Strv::create();
 
 		for (i = 0; i < spv_len(ledger->sources); i++)
-			sp_strv_push(sources, spv_to_str(spv_at(ledger->sources, (int64_t)i)));
+			sources->push(spv_to_str(spv_at(ledger->sources, (int64_t)i)));
 
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, sp_cat("Sources: ", sp_join(", ", sources), NULL));
+		lines->push("");
+		lines->push(sp_cat("Sources: ", sp_join(", ", sources), NULL));
 	}
 
 	return sp_join("\n", lines);
@@ -2049,7 +2041,7 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
  *         error on failure.
  */
 
-sp_val *evidence_guard_explain(const char *answer, const struct evidence_ledger *ledger)
+sp_val *evidence_guard_explain(const char *answer, const EvidenceLedger *ledger)
 {
 	sp_val *paths = octet_paths(readable(answer), ledger);
 	sp_val *found = spv_list();
@@ -2078,7 +2070,7 @@ sp_val *evidence_guard_explain(const char *answer, const struct evidence_ledger 
  */
 
 struct evidence_guard_guard_result *evidence_guard_guard(const char *answer,
-							 const struct evidence_ledger *ledger)
+							 const EvidenceLedger *ledger)
 {
 	struct evidence_guard_guard_result *result = SP_NEW(struct evidence_guard_guard_result);
 

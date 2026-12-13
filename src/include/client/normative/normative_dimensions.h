@@ -35,11 +35,11 @@
  * The order inside a dimension does not matter; what matters is which
  * dimension is named earliest in a text.
  *
- * @return Map from a dimension to its noun patterns (struct sp_strv * of regular
+ * @return Map from a dimension to its noun patterns (Strv * of regular
  *         expression sources), dimensions in declaration order.
  */
 
-const struct sp_map *normative_dimensions_nouns(void);
+const Map *normative_dimensions_nouns(void);
 
 /**
  * @brief Finds the dimension named earliest in a text.

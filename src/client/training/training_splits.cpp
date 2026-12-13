@@ -41,11 +41,11 @@ static char *normalize_task_text(const sp_val *value)
 	char *text = sp_lower(spv_truthy(value) ? spv_to_str(value) : "");
 	char *next;
 
-	next = sp_re_sub_p("\\[redacted:[^]]+\\]", SP_RE_I, "[redacted]", text, 0);
+	next = Re::sub_p("\\[redacted:[^]]+\\]", SP_RE_I, "[redacted]", text, 0);
 	text = next ? next : text;
-	next = sp_re_sub_p("(?:[a-z]:)?[/\\\\][\\w./\\\\-]+", 0, "<path>", text, 0);
+	next = Re::sub_p("(?:[a-z]:)?[/\\\\][\\w./\\\\-]+", 0, "<path>", text, 0);
 	text = next ? next : text;
-	next = sp_re_sub_p("\\b[0-9a-f]{8,}\\b", 0, "<id>", text, 0);
+	next = Re::sub_p("\\b[0-9a-f]{8,}\\b", 0, "<id>", text, 0);
 	text = next ? next : text;
 
 	return sp_join(" ", sp_split(text, NULL));
@@ -54,14 +54,14 @@ static char *normalize_task_text(const sp_val *value)
 /**
  * @brief Allocates a split configuration with the default percentages.
  *
- * Call split_configuration_validate() after changing a field.
+ * Call SplitConfiguration::validate() after changing a field.
  *
  * @return The configuration: 90 / 5 / 5.
  */
 
-struct split_configuration *split_configuration_new(void)
+SplitConfiguration *SplitConfiguration::create()
 {
-	struct split_configuration *self = SP_NEW(struct split_configuration);
+	SplitConfiguration *self = SP_NEW(SplitConfiguration);
 
 	self->train = 90;
 	self->validation = 5;
@@ -73,17 +73,16 @@ struct split_configuration *split_configuration_new(void)
 /**
  * @brief Checks the percentages of a split configuration.
  *
- * @param self  The configuration.
  * @return 0; -1 with a pending error.
  * @exception ValueError when a percentage is negative or they do not total 100.
  */
 
-int split_configuration_validate(const struct split_configuration *self)
+int SplitConfiguration::validate() const
 {
-	if (self->train < 0 || self->validation < 0 || self->test < 0)
+	if (this->train < 0 || this->validation < 0 || this->test < 0)
 		return SP_RAISE_INT(&ValueError, "split percentages must be non-negative integers");
 
-	if (self->train + self->validation + self->test != 100)
+	if (this->train + this->validation + this->test != 100)
 		return SP_RAISE_INT(&ValueError, "split percentages must total 100");
 
 	return 0;
@@ -95,13 +94,11 @@ int split_configuration_validate(const struct split_configuration *self)
  * Deriving it from the group id alone keeps the assignment stable as the
  * store grows: adding episodes never moves the existing ones.
  *
- * @param self            The configuration.
  * @param split_group_id  The group, as training_splits_split_group_for_episode() names it.
  * @return "train", "validation" or "test".
  */
 
-const char *split_configuration_assign(const struct split_configuration *self,
-				       const char *split_group_id)
+const char *SplitConfiguration::assign(const char *split_group_id) const
 {
 	char *digest = sp_sha256_hex(split_group_id);
 	char head[17];
@@ -116,10 +113,10 @@ const char *split_configuration_assign(const struct split_configuration *self,
 	head[16] = '\0';
 	bucket = strtoull(head, NULL, 16) % 100;
 
-	if ((int64_t)bucket < self->train)
+	if ((int64_t)bucket < this->train)
 		return "train";
 
-	if ((int64_t)bucket < self->train + self->validation)
+	if ((int64_t)bucket < this->train + this->validation)
 		return "validation";
 
 	return "test";
@@ -128,15 +125,14 @@ const char *split_configuration_assign(const struct split_configuration *self,
 /**
  * @brief Gives a split configuration as a dict.
  *
- * @param self  The configuration.
  * @return {"train", "validation", "test"}, in that order.
  */
 
-sp_val *split_configuration_to_val(const struct split_configuration *self)
+sp_val *SplitConfiguration::to_val() const
 {
-	return spv_dict_of("train", spv_int(self->train),
-			   "validation", spv_int(self->validation),
-			   "test", spv_int(self->test),
+	return spv_dict_of("train", spv_int(this->train),
+			   "validation", spv_int(this->validation),
+			   "test", spv_int(this->test),
 			   NULL);
 }
 
@@ -151,7 +147,7 @@ sp_val *split_configuration_to_val(const struct split_configuration *self)
  * @return "split_" followed by 32 hex digits.
  */
 
-char *training_splits_split_group_for_episode(const struct training_episode *episode)
+char *training_splits_split_group_for_episode(const TrainingEpisode *episode)
 {
 	sp_val *fixture = spv_get(episode->task, "fixture_id");
 	sp_val *acceptance = spv_list();

@@ -46,8 +46,8 @@
 
 static pthread_mutex_t terminal_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 
-static struct status_line status_global;
-static struct liveness *liveness_global;
+static StatusLine status_global;
+static Liveness *liveness_global;
 static int64_t turn_liveness_seconds = 900;
 static char *turn_liveness_error;
 static pthread_once_t init_once = PTHREAD_ONCE_INIT;
@@ -161,7 +161,7 @@ static void init_once_fn(void)
 		stdout = stream;
 	}
 
-	liveness_global = liveness_new();
+	liveness_global = Liveness::create();
 
 	if (!liveness)
 		liveness = "900";
@@ -249,18 +249,6 @@ static void say(const char *fmt, ...)
 	fputc('\n', stdout);
 }
 
-/** A turn made interruptible: its source, its watchdog and the SIGINT handling it replaced. */
-
-struct terminal_ui_interruptible {
-	struct cancellation_source *source;
-	struct sp_thread *watcher;
-	struct sigaction previous;
-	bool installed;
-	volatile bool restored;
-	int pipe[2];
-	int outer_fd; /**< Descriptor of an enclosing guard, put back on exit. */
-};
-
 /* Write end of the pipe the SIGINT handler signals through; -1 when none. */
 
 static volatile sig_atomic_t interrupt_fd = -1;
@@ -293,9 +281,9 @@ static void on_interrupt_signal(int signum)
  * @param guard  The turn's guard.
  */
 
-static void handle_interrupt(struct terminal_ui_interruptible *guard)
+static void handle_interrupt(TerminalUiInterruptible *guard)
 {
-	bool first = cancellation_source_cancel(guard->source, "interrupted by the operator",
+	bool first = guard->source->cancel("interrupted by the operator",
 						CANCELLATION_SCOPE_TASK);
 
 	if (sp_err())
@@ -318,7 +306,7 @@ static void handle_interrupt(struct terminal_ui_interruptible *guard)
 /**
  * @brief Body of the watchdog thread: cancels a turn that has gone quiet.
  *
- * One poll is one liveness_watchdog() decision, every five seconds. The same
+ * One poll is one Liveness::watchdog() decision, every five seconds. The same
  * thread serves the operator's interrupts, which it keeps doing after the
  * watchdog has cancelled the turn.
  *
@@ -327,7 +315,7 @@ static void handle_interrupt(struct terminal_ui_interruptible *guard)
 
 static void watchdog_thread(void *ctx)
 {
-	struct terminal_ui_interruptible *guard = static_cast<struct terminal_ui_interruptible*>(ctx);
+	TerminalUiInterruptible *guard = static_cast<TerminalUiInterruptible*>(ctx);
 	bool watching = true;
 	double next = sp_time_monotonic() + 5;
 
@@ -354,7 +342,7 @@ static void watchdog_thread(void *ctx)
 
 		next = sp_time_monotonic() + 5;
 
-		if (terminal_ui_watchdog_notice(liveness_watchdog(terminal_ui_liveness(),
+		if (terminal_ui_watchdog_notice(Liveness::watchdog(terminal_ui_liveness(),
 								  guard->source,
 								  terminal_ui_turn_liveness_seconds(),
 								  NULL)))
@@ -372,13 +360,13 @@ static void watchdog_thread(void *ctx)
  * that has gone quiet, since such a turn cannot cancel itself.
  *
  * @param source  Cancellation source of the turn.
- * @return The guard to hand to terminal_ui_interruptible_exit().
+ * @return The guard to hand to TerminalUiInterruptible::exit().
  */
 
-struct terminal_ui_interruptible *
-terminal_ui_interruptible_enter(struct cancellation_source *source)
+TerminalUiInterruptible *
+terminal_ui_interruptible_enter(CancellationSource *source)
 {
-	struct terminal_ui_interruptible *guard = SP_NEW(struct terminal_ui_interruptible);
+	TerminalUiInterruptible *guard = SP_NEW(TerminalUiInterruptible);
 	struct sigaction action;
 
 	ensure_init();
@@ -390,10 +378,10 @@ terminal_ui_interruptible_enter(struct cancellation_source *source)
 		guard->pipe[1] = -1;
 	}
 
-	liveness_touch(terminal_ui_liveness());
+	terminal_ui_liveness()->touch();
 
 	if (guard->pipe[0] >= 0) {
-		guard->watcher = sp_thread_spawn(watchdog_thread, guard, NULL, true);
+		guard->watcher = Thread::spawn(watchdog_thread, guard, NULL, true);
 
 		if (!guard->watcher)
 			sp_err_clear();
@@ -423,7 +411,7 @@ terminal_ui_interruptible_enter(struct cancellation_source *source)
  * @param guard  What terminal_ui_interruptible_enter() returned.
  */
 
-void terminal_ui_interruptible_exit(struct terminal_ui_interruptible *guard)
+void TerminalUiInterruptible::exit(TerminalUiInterruptible *guard)
 {
 	char byte = 's';
 
@@ -445,7 +433,7 @@ void terminal_ui_interruptible_exit(struct terminal_ui_interruptible *guard)
 		/* The watcher then stops with the process. */
 	}
 
-	if (guard->watcher && !sp_thread_join_timeout(guard->watcher, 1.0))
+	if (guard->watcher && !Thread::join_timeout(guard->watcher, 1.0))
 		return;
 
 	close(guard->pipe[0]);
@@ -551,9 +539,9 @@ static bool chat_colors(const char *colors[4])
  * @return The prompt state; its `prompt` is what to read the line with.
  */
 
-struct terminal_ui_operator_prompt *terminal_ui_operator_prompt_enter(const char *legacy_prompt)
+TerminalUiOperatorPrompt *TerminalUiOperatorPrompt::enter(const char *legacy_prompt)
 {
-	struct terminal_ui_operator_prompt *state = SP_NEW(struct terminal_ui_operator_prompt);
+	TerminalUiOperatorPrompt *state = SP_NEW(TerminalUiOperatorPrompt);
 	const char *colors[4];
 
 	ensure_init();
@@ -581,10 +569,10 @@ struct terminal_ui_operator_prompt *terminal_ui_operator_prompt_enter(const char
 /**
  * @brief Restores the terminal's style after the line was read, or was not.
  *
- * @param state  What terminal_ui_operator_prompt_enter() returned.
+ * @param state  What TerminalUiOperatorPrompt::enter() returned.
  */
 
-void terminal_ui_operator_prompt_exit(struct terminal_ui_operator_prompt *state)
+void TerminalUiOperatorPrompt::exit(TerminalUiOperatorPrompt *state)
 {
 	/* The accepted line ended with a newline: clear the new line's background too. */
 
@@ -625,7 +613,7 @@ void terminal_ui_print_spear_heading(void)
 
 char *terminal_ui_read_user_input(const char *legacy_prompt)
 {
-	struct terminal_ui_operator_prompt *state = terminal_ui_operator_prompt_enter(legacy_prompt);
+	TerminalUiOperatorPrompt *state = TerminalUiOperatorPrompt::enter(legacy_prompt);
 	struct sp_err_state *failure;
 	const char *colors[4];
 	char *text, *notice;
@@ -633,7 +621,7 @@ char *terminal_ui_read_user_input(const char *legacy_prompt)
 
 	text = sp_term_input(state->prompt);
 	failure = sp_err_fetch();
-	terminal_ui_operator_prompt_exit(state);
+	TerminalUiOperatorPrompt::exit(state);
 	sp_err_restore(failure);
 
 	if (!text)
@@ -661,12 +649,12 @@ char *terminal_ui_read_user_input(const char *legacy_prompt)
  * @return The pattern.
  */
 
-static struct sp_re *ansi_re(void)
+static Re *ansi_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	if (!re)
-		re = sp_re_compile(TERMINAL_UI_ANSI_RE, 0);
+		re = Re::compile(TERMINAL_UI_ANSI_RE, 0);
 
 	return re;
 }
@@ -680,7 +668,7 @@ static struct sp_re *ansi_re(void)
 
 int64_t terminal_ui_vlen(const char *s)
 {
-	return (int64_t)sp_cplen(sp_re_sub(ansi_re(), "", s, 0));
+	return (int64_t)sp_cplen(ansi_re()->sub("", s, 0));
 }
 
 /**
@@ -711,54 +699,50 @@ void terminal_ui_terminal_output_exit(void)
  * @return The status line.
  */
 
-struct status_line *status_line_new(void)
+StatusLine *StatusLine::create()
 {
-	return SP_NEW(struct status_line);
+	return SP_NEW(StatusLine);
 }
 
 /**
  * @brief Starts the clock every activity of the turn shows.
  *
- * @param self  Status line.
  */
 
-void status_line_begin_turn(struct status_line *self)
+void StatusLine::begin_turn()
 {
-	self->turn_t0 = spv_float(sp_time_now());
+	this->turn_t0 = spv_float(sp_time_now());
 }
 
 /**
  * @brief Stops the turn's clock.
  *
- * @param self  Status line.
  */
 
-void status_line_end_turn(struct status_line *self)
+void StatusLine::end_turn()
 {
-	self->turn_t0 = NULL;
+	this->turn_t0 = NULL;
 }
 
 /**
  * @brief Seconds to show for an activity.
  *
- * @param self      Status line.
  * @param fallback  When the activity started, used outside a turn.
  * @return Seconds since the turn started, or since `fallback`.
  */
 
-double status_line_elapsed(const struct status_line *self, double fallback)
+double StatusLine::elapsed(double fallback) const
 {
-	return sp_time_now() - (self->turn_t0 ? spv_as_float(self->turn_t0, 0) : fallback);
+	return sp_time_now() - (this->turn_t0 ? spv_as_float(this->turn_t0, 0) : fallback);
 }
 
 /**
  * @brief Replaces the status text.
  *
- * @param self  Status line.
  * @param text  New text, without a newline.
  */
 
-void status_line_show(struct status_line *self, const char *text)
+void StatusLine::show(const char *text)
 {
 	terminal_ui_terminal_output_enter();
 	flockfile(stdout);
@@ -766,12 +750,12 @@ void status_line_show(struct status_line *self, const char *text)
 	/* What was printed before must take the line back before the status does. */
 
 	fflush(stdout);
-	self->writing = true;
+	this->writing = true;
 	fputs("\r\033[K", stdout);
 	fputs(text, stdout);
 	fflush(stdout);
-	self->pending = true;
-	self->writing = false;
+	this->pending = true;
+	this->writing = false;
 	funlockfile(stdout);
 	terminal_ui_terminal_output_exit();
 }
@@ -779,21 +763,20 @@ void status_line_show(struct status_line *self, const char *text)
 /**
  * @brief Erases the status text, for output that needs to keep the line.
  *
- * @param self  Status line.
  */
 
-void status_line_clear(struct status_line *self)
+void StatusLine::clear()
 {
 	terminal_ui_terminal_output_enter();
 	flockfile(stdout);
 
-	if (self->pending) {
+	if (this->pending) {
 		fflush(stdout);
-		self->writing = true;
+		this->writing = true;
 		fputs("\r\033[K", stdout);
 		fflush(stdout);
-		self->pending = false;
-		self->writing = false;
+		this->pending = false;
+		this->writing = false;
 	}
 
 	funlockfile(stdout);
@@ -806,7 +789,7 @@ void status_line_clear(struct status_line *self)
  * @return The status line.
  */
 
-struct status_line *terminal_ui_status(void)
+StatusLine *terminal_ui_status(void)
 {
 	ensure_init();
 
@@ -816,25 +799,25 @@ struct status_line *terminal_ui_status(void)
 /** What a running spinner keeps to itself. */
 
 struct spinner_state {
-	struct sp_event *stop;
-	struct sp_thread *thread;
+	Event *stop;
+	Thread *thread;
 	double t0;
 };
 
 /**
- * @brief Creates a spinner; nothing is shown before spinner_enter().
+ * @brief Creates a spinner; nothing is shown before Spinner::enter().
  *
  * @param label  Text to show; NULL for "Thinking…".
  * @return The spinner.
  */
 
-struct spinner *spinner_new(const char *label)
+Spinner *Spinner::create(const char *label)
 {
-	struct spinner *self = SP_NEW(struct spinner);
+	Spinner *self = SP_NEW(Spinner);
 
 	self->label = label ? label : "Thinking…";
 	self->state = SP_NEW(struct spinner_state);
-	self->state->stop = sp_event_new();
+	self->state->stop = Event::create();
 
 	return self;
 }
@@ -887,21 +870,21 @@ static char *fmt_elapsed(double seconds)
 
 static void spinner_run(void *ctx)
 {
-	struct spinner *self = static_cast<struct spinner*>(ctx);
+	Spinner *self = static_cast<Spinner*>(ctx);
 	size_t nframes = sp_cplen(SPINNER_FRAMES);
 	int64_t i = 0;
 
-	while (!sp_event_is_set(self->state->stop)) {
+	while (!Event::is_set(self->state->stop)) {
 		char *frame = sp_cpslice(SPINNER_FRAMES, i % (int64_t)nframes,
 					 i % (int64_t)nframes + 1);
-		char *el = fmt_elapsed(status_line_elapsed(&status_global, self->state->t0));
+		char *el = fmt_elapsed(status_global.elapsed(self->state->t0));
 		int64_t tokens = self->tokens;
 		char *tok = const_cast<char*>(tokens ? sp_fmt(" · %s tokens", fmt_tokens(tokens)) : "");
 
-		status_line_show(&status_global,
+		status_global.show(
 				 sp_fmt(C_ACCENT "%s" C_RST " %s " C_DIM "(%s%s · ctrl+c to interrupt)"
 					C_RST, frame, self->label, el, tok));
-		sp_event_wait(self->state->stop, 0.12);
+		Event::wait(self->state->stop, 0.12);
 		i++;
 	}
 }
@@ -909,21 +892,20 @@ static void spinner_run(void *ctx)
 /**
  * @brief Starts the animation in its own thread.
  *
- * @param self  Spinner.
  * @return `self`.
  */
 
-struct spinner *spinner_enter(struct spinner *self)
+Spinner *Spinner::enter()
 {
 	ensure_init();
-	self->state->t0 = sp_time_now();
-	sp_event_clear(self->state->stop);
-	self->state->thread = sp_thread_spawn(spinner_run, self, NULL, true);
+	this->state->t0 = sp_time_now();
+	Event::clear(this->state->stop);
+	this->state->thread = Thread::spawn(spinner_run, this, NULL, true);
 
-	if (!self->state->thread)
+	if (!this->state->thread)
 		sp_err_clear();
 
-	return self;
+	return this;
 }
 
 /**
@@ -932,25 +914,24 @@ struct spinner *spinner_enter(struct spinner *self)
  * The line holds until the next activity overwrites it or real output takes
  * it away.
  *
- * @param self  Spinner.
  */
 
-void spinner_exit(struct spinner *self)
+void Spinner::exit()
 {
 	char *elapsed, *tokens;
 
-	sp_event_set(self->state->stop);
+	Event::set(this->state->stop);
 
-	if (self->state->thread)
-		sp_thread_join_timeout(self->state->thread, 1);
+	if (this->state->thread)
+		Thread::join_timeout(this->state->thread, 1);
 
-	elapsed = fmt_elapsed(status_line_elapsed(&status_global, self->state->t0));
-	tokens = const_cast<char*>(self->tokens ? sp_fmt(" · %s tokens", fmt_tokens(self->tokens)) : "");
+	elapsed = fmt_elapsed(status_global.elapsed(this->state->t0));
+	tokens = const_cast<char*>(this->tokens ? sp_fmt(" · %s tokens", fmt_tokens(this->tokens)) : "");
 
 	/* Left standing, static: the last thing the harness did holds the line. */
 
-	status_line_show(&status_global,
-			 sp_fmt(C_DIM "  %s %s%s" C_RST, self->label, elapsed, tokens));
+	status_global.show(
+			 sp_fmt(C_DIM "  %s %s%s" C_RST, this->label, elapsed, tokens));
 }
 
 /**
@@ -960,9 +941,9 @@ void spinner_exit(struct spinner *self)
  * @return The reporter.
  */
 
-struct spinner_progress *spinner_progress_new(struct spinner *spinner)
+SpinnerProgress *SpinnerProgress::create(Spinner *spinner)
 {
-	struct spinner_progress *self = SP_NEW(struct spinner_progress);
+	SpinnerProgress *self = SP_NEW(SpinnerProgress);
 
 	self->spinner = spinner;
 
@@ -976,7 +957,7 @@ struct spinner_progress *spinner_progress_new(struct spinner *spinner)
  * @param now   Current time.
  */
 
-static void spinner_progress_close(struct spinner_progress *self, double now)
+static void spinner_progress_close(SpinnerProgress *self, double now)
 {
 	if (self->label) {
 		terminal_ui_terminal_output_enter();
@@ -994,15 +975,15 @@ static void spinner_progress_close(struct spinner_progress *self, double now)
  * Has the shape of a progress callback, so it can be registered as it stands
  * with the reporter as its context.
  *
- * @param self   A struct spinner_progress.
+ * @param self   A SpinnerProgress.
  * @param label  Phase being worked on.
  * @param done   Items done so far, an int; NULL when the phase walks no count.
  * @param total  Items in all, an int; NULL or 0 when unknown.
  */
 
-void spinner_progress_call(void *ctx, const char *label, sp_val *done, sp_val *total)
+void SpinnerProgress::call(void *ctx, const char *label, sp_val *done, sp_val *total)
 {
-	struct spinner_progress *self = static_cast<struct spinner_progress*>(ctx);
+	SpinnerProgress *self = static_cast<SpinnerProgress*>(ctx);
 	double now = sp_time_now();
 	double elapsed;
 	char *text;
@@ -1039,12 +1020,11 @@ void spinner_progress_call(void *ctx, const char *label, sp_val *done, sp_val *t
 /**
  * @brief Closes the last phase.
  *
- * @param self  Reporter.
  */
 
-void spinner_progress_finish(struct spinner_progress *self)
+void SpinnerProgress::finish()
 {
-	spinner_progress_close(self, sp_time_now());
+	spinner_progress_close(this, sp_time_now());
 }
 
 /**
@@ -1053,9 +1033,9 @@ void spinner_progress_finish(struct spinner_progress *self)
  * @return The clock.
  */
 
-struct liveness *liveness_new(void)
+Liveness *Liveness::create()
 {
-	struct liveness *self = SP_NEW(struct liveness);
+	Liveness *self = SP_NEW(Liveness);
 
 	self->at = sp_time_monotonic();
 	self->until = 0.0;
@@ -1069,12 +1049,11 @@ struct liveness *liveness_new(void)
 /**
  * @brief Records a sign of life.
  *
- * @param self  Clock.
  */
 
-void liveness_touch(struct liveness *self)
+void Liveness::touch()
 {
-	self->at = sp_time_monotonic();
+	this->at = sp_time_monotonic();
 }
 
 /**
@@ -1083,13 +1062,12 @@ void liveness_touch(struct liveness *self)
  * A long build is silent while it compiles, and the sandbox, not the
  * watchdog, ends it if it overruns.
  *
- * @param self     Clock.
  * @param seconds  The command's timeout.
  */
 
-void liveness_bounded_enter(struct liveness *self, double seconds)
+void Liveness::bounded_enter(double seconds)
 {
-	self->until = sp_time_monotonic() + seconds;
+	this->until = sp_time_monotonic() + seconds;
 }
 
 /**
@@ -1098,7 +1076,7 @@ void liveness_bounded_enter(struct liveness *self, double seconds)
  * @param self  Clock.
  */
 
-void liveness_bounded_exit(struct liveness *self)
+void Liveness::bounded_exit(Liveness *self)
 {
 	/* Clearing the bound before the heartbeat would read the command's silence as the turn's. */
 
@@ -1118,12 +1096,12 @@ void liveness_bounded_exit(struct liveness *self)
  * @param name     Name of the step.
  * @param seconds  Its allowance, a number; NULL for the clock's default.
  * @param task_id  Turn the step belongs to, or NULL.
- * @return The step, to hand to liveness_harness_step_exit(); NULL with a pending error.
+ * @return The step, to hand to Liveness::harness_step_exit(); NULL with a pending error.
  * @exception ValueError when the allowance is not finite and positive.
  */
 
-struct liveness_step *liveness_harness_step_enter(struct liveness *self, const char *name,
-						  sp_val *seconds, const char *task_id)
+struct liveness_step *Liveness::harness_step_enter(Liveness *self, const char *name,
+						   sp_val *seconds, const char *task_id)
 {
 	sp_val *allowance = seconds ? seconds : spv_float(self->step_allowance);
 	struct liveness_step *step;
@@ -1153,10 +1131,10 @@ struct liveness_step *liveness_harness_step_enter(struct liveness *self, const c
  * @brief Closes a step: restores the one it nested in and records a sign of life.
  *
  * @param self  Clock.
- * @param step  What liveness_harness_step_enter() returned.
+ * @param step  What Liveness::harness_step_enter() returned.
  */
 
-void liveness_harness_step_exit(struct liveness *self, struct liveness_step *step)
+void Liveness::harness_step_exit(Liveness *self, struct liveness_step *step)
 {
 	/* Restoring the step and refreshing the clock are one act for the watchdog. */
 
@@ -1174,7 +1152,7 @@ void liveness_harness_step_exit(struct liveness *self, struct liveness_step *ste
  * @return The overrun, or NULL when there is none.
  */
 
-struct liveness_overrun_result *liveness_overrun(struct liveness *self, sp_val *now)
+struct liveness_overrun_result *Liveness::overrun(Liveness *self, sp_val *now)
 {
 	struct liveness_overrun_result *result;
 	struct liveness_step *step;
@@ -1215,9 +1193,9 @@ struct liveness_overrun_result *liveness_overrun(struct liveness *self, sp_val *
  *         or was already cancelled.
  */
 
-struct liveness_watchdog_result *liveness_watchdog(struct liveness *self,
-						   struct cancellation_source *source,
-						   int64_t threshold, sp_val *now)
+struct liveness_watchdog_result *Liveness::watchdog(Liveness *self,
+						    CancellationSource *source,
+						    int64_t threshold, sp_val *now)
 {
 	struct liveness_watchdog_result *result = NULL;
 	struct liveness_step *step;
@@ -1231,8 +1209,7 @@ struct liveness_watchdog_result *liveness_watchdog(struct liveness *self,
 	if (step && t > step->deadline) {
 		double elapsed = t - step->started;
 
-		cancelled = cancellation_source_cancel(
-			source,
+		cancelled = source->cancel(
 			sp_fmt("harness step %s overrun: %llds", step->name, (long long)elapsed),
 			CANCELLATION_SCOPE_TASK);
 
@@ -1255,8 +1232,7 @@ struct liveness_watchdog_result *liveness_watchdog(struct liveness *self,
 	if (silent < (double)threshold)
 		goto out;
 
-	cancelled = cancellation_source_cancel(
-		source, sp_fmt("no sign of life for %llds", (long long)silent),
+	cancelled = source->cancel(sp_fmt("no sign of life for %llds", (long long)silent),
 		CANCELLATION_SCOPE_TASK);
 
 	if (cancelled) {
@@ -1285,7 +1261,7 @@ out:
  * @return Seconds of silence, 0 when the turn is alive.
  */
 
-double liveness_silent_for(struct liveness *self, sp_val *now)
+double Liveness::silent_for(Liveness *self, sp_val *now)
 {
 	double t = now ? spv_as_float(now, 0) : sp_time_monotonic();
 	struct liveness_step *step;
@@ -1308,7 +1284,7 @@ double liveness_silent_for(struct liveness *self, sp_val *now)
  * @return The clock, its step allowance set from SPEAR_HARNESS_STEP_ALLOWANCE.
  */
 
-struct liveness *terminal_ui_liveness(void)
+Liveness *terminal_ui_liveness(void)
 {
 	ensure_init();
 
@@ -1347,15 +1323,9 @@ void terminal_ui_trace_harness_overrun(const char *name, double elapsed, const c
 	fields.duration_ms = spv_int((int64_t)nearbyint(elapsed * 1000));
 	fields.metadata = spv_dict_of("harness_step", spv_str(name),
 				      "elapsed_seconds", spv_int((int64_t)elapsed), NULL);
-	trace_emitter_emit(chat_settings_trace(), EVENT_TYPE_STALLED_DETECTED,
+	chat_settings_trace()->emit(EVENT_TYPE_STALLED_DETECTED,
 			   task_id ? task_id : "unknown", &fields);
 }
-
-/** The observer, its runtime interface bound to itself. */
-
-struct cli_runtime_observer {
-	struct runtime_observer iface;
-};
 
 /**
  * @brief Tick of a model activity: one token on the spinner, one sign of life.
@@ -1365,10 +1335,10 @@ struct cli_runtime_observer {
 
 static void observer_tick(void *ctx)
 {
-	struct spinner *spinner = static_cast<struct spinner*>(ctx);
+	Spinner *spinner = static_cast<Spinner*>(ctx);
 
 	spinner->tokens++;
-	liveness_touch(terminal_ui_liveness());
+	terminal_ui_liveness()->touch();
 }
 
 /**
@@ -1381,11 +1351,11 @@ static void observer_tick(void *ctx)
 
 static struct runtime_observer_activity *iface_model_activity(void *self, const char *label)
 {
-	return cli_runtime_observer_model_activity(static_cast<struct cli_runtime_observer*>(self), label);
+	return cli_runtime_observer_model_activity(static_cast<CliRuntimeObserver*>(self), label);
 }
 
 /**
- * @brief Interface entry for cli_runtime_observer_model_activity_end().
+ * @brief Interface entry for CliRuntimeObserver::model_activity_end().
  *
  * @param self      The observer.
  * @param activity  The activity.
@@ -1393,11 +1363,11 @@ static struct runtime_observer_activity *iface_model_activity(void *self, const 
 
 static void iface_model_activity_end(void *self, struct runtime_observer_activity *activity)
 {
-	cli_runtime_observer_model_activity_end(static_cast<struct cli_runtime_observer*>(self), activity);
+	(static_cast<CliRuntimeObserver*>(self))->model_activity_end(activity);
 }
 
 /**
- * @brief Interface entry for cli_runtime_observer_intermediate_text().
+ * @brief Interface entry for CliRuntimeObserver::intermediate_text().
  *
  * @param self  The observer.
  * @param text  The text.
@@ -1405,11 +1375,11 @@ static void iface_model_activity_end(void *self, struct runtime_observer_activit
 
 static void iface_intermediate_text(void *self, const char *text)
 {
-	cli_runtime_observer_intermediate_text(static_cast<struct cli_runtime_observer*>(self), text);
+	(static_cast<CliRuntimeObserver*>(self))->intermediate_text(text);
 }
 
 /**
- * @brief Interface entry for cli_runtime_observer_notice().
+ * @brief Interface entry for CliRuntimeObserver::notice().
  *
  * @param self      The observer.
  * @param kind      Kind of the notice.
@@ -1418,7 +1388,7 @@ static void iface_intermediate_text(void *self, const char *text)
 
 static void iface_notice(void *self, const char *kind, const sp_val *metadata)
 {
-	cli_runtime_observer_notice(static_cast<struct cli_runtime_observer*>(self), kind, metadata);
+	(static_cast<CliRuntimeObserver*>(self))->notice(kind, metadata);
 }
 
 /**
@@ -1427,9 +1397,9 @@ static void iface_notice(void *self, const char *kind, const sp_val *metadata)
  * @return The observer.
  */
 
-struct cli_runtime_observer *cli_runtime_observer_new(void)
+CliRuntimeObserver *CliRuntimeObserver::create()
 {
-	struct cli_runtime_observer *self = SP_NEW(struct cli_runtime_observer);
+	CliRuntimeObserver *self = SP_NEW(CliRuntimeObserver);
 
 	self->iface.self = self;
 	self->iface.model_activity = iface_model_activity;
@@ -1448,17 +1418,17 @@ struct cli_runtime_observer *cli_runtime_observer_new(void)
  *
  * @param self   Observer.
  * @param label  What the model is doing.
- * @return The activity, to close with cli_runtime_observer_model_activity_end().
+ * @return The activity, to close with CliRuntimeObserver::model_activity_end().
  */
 
 struct runtime_observer_activity *
-cli_runtime_observer_model_activity(struct cli_runtime_observer *self, const char *label)
+cli_runtime_observer_model_activity(CliRuntimeObserver *self, const char *label)
 {
 	struct runtime_observer_activity *activity = SP_NEW(struct runtime_observer_activity);
-	struct spinner *spinner;
+	Spinner *spinner;
 
-	liveness_touch(terminal_ui_liveness());
-	spinner = spinner_enter(spinner_new(label));
+	terminal_ui_liveness()->touch();
+	spinner = (Spinner::create(label))->enter();
 	activity->tick = observer_tick;
 	activity->tick_ctx = spinner;
 	activity->state = spinner;
@@ -1469,27 +1439,24 @@ cli_runtime_observer_model_activity(struct cli_runtime_observer *self, const cha
 /**
  * @brief Ends the activity's spinner.
  *
- * @param self      Observer.
  * @param activity  What cli_runtime_observer_model_activity() returned.
  */
 
-void cli_runtime_observer_model_activity_end(struct cli_runtime_observer *self,
-					     struct runtime_observer_activity *activity)
+void CliRuntimeObserver::model_activity_end(struct runtime_observer_activity *activity)
 {
 	if (activity && activity->state)
-		spinner_exit(static_cast<struct spinner*>(activity->state));
+		(static_cast<Spinner*>(activity->state))->exit();
 }
 
 /**
  * @brief Prints text the model produced between two tool rounds.
  *
- * @param self  Observer.
  * @param text  The text.
  */
 
-void cli_runtime_observer_intermediate_text(struct cli_runtime_observer *self, const char *text)
+void CliRuntimeObserver::intermediate_text(const char *text)
 {
-	liveness_touch(terminal_ui_liveness());
+	terminal_ui_liveness()->touch();
 	terminal_ui_print_assistant(text);
 	say("%s", "");
 }
@@ -1516,15 +1483,13 @@ static const char *meta(const sp_val *metadata, const char *key, const char *dfl
 /**
  * @brief Prints the line of one runtime notice; unknown kinds print nothing.
  *
- * @param self      Observer.
  * @param kind      Kind of the notice.
  * @param metadata  Its details, a dict.
  */
 
-void cli_runtime_observer_notice(struct cli_runtime_observer *self, const char *kind,
-				 const sp_val *md)
+void CliRuntimeObserver::notice(const char *kind, const sp_val *md)
 {
-	liveness_touch(terminal_ui_liveness());
+	terminal_ui_liveness()->touch();
 
 	if (sp_streq(kind, "verification_nudge")) {
 		say("  " C_DIM "↪ nothing ran after the change — asking for verification" C_RST);
@@ -1614,10 +1579,10 @@ void cli_runtime_observer_notice(struct cli_runtime_observer *self, const char *
 		    sp_cpslice(meta(md, "command", ""), 0, 52));
 	} else if (sp_streq(kind, "work_order_sections_skipped")) {
 		sp_val *sections = spv_get(md, "sections");
-		struct sp_strv *names = sp_strv_new();
+		Strv *names = Strv::create();
 
 		for (size_t i = 0; spv_truthy(sections) && i < spv_len(sections); i++)
-			sp_strv_push(names, spv_to_str(spv_at(sections, (int64_t)i)));
+			names->push(spv_to_str(spv_at(sections, (int64_t)i)));
 
 		say("  " C_DIM "↪ work order sections not done (%s) — asking for them" C_RST,
 		    sp_join(", ", names));
@@ -1657,7 +1622,7 @@ void cli_runtime_observer_notice(struct cli_runtime_observer *self, const char *
  */
 
 struct runtime_observer *
-cli_runtime_observer_as_runtime_observer(struct cli_runtime_observer *self)
+cli_runtime_observer_as_runtime_observer(CliRuntimeObserver *self)
 {
 	return &self->iface;
 }
@@ -1669,13 +1634,13 @@ cli_runtime_observer_as_runtime_observer(struct cli_runtime_observer *self)
  * @return The pattern.
  */
 
-static struct sp_re *md_re(int which)
+static Re *md_re(int which)
 {
-	static struct sp_re *res[3];
+	static Re *res[3];
 	static const char *patterns[3] = { "^#{1,4}\\s+(.*)", "\\*\\*(.+?)\\*\\*", "`([^`]+)`" };
 
 	if (!res[which])
-		res[which] = sp_re_compile(patterns[which], 0);
+		res[which] = Re::compile(patterns[which], 0);
 
 	return res[which];
 }
@@ -1691,8 +1656,8 @@ static struct sp_re *md_re(int which)
 
 char *terminal_ui_render_md(const char *text)
 {
-	struct sp_strv *lines = sp_split(text, "\n");
-	struct sp_strv *out = sp_strv_new();
+	Strv *lines = sp_split(text, "\n");
+	Strv *out = Strv::create();
 	bool in_code = false;
 
 	for (size_t i = 0; i < lines->len; i++) {
@@ -1706,14 +1671,14 @@ char *terminal_ui_render_md(const char *text)
 		}
 
 		if (in_code) {
-			sp_strv_push(out, sp_fmt("  " C_DIM "│" C_RST " " C_CODE "%s" C_RST, line));
+			out->push(sp_fmt("  " C_DIM "│" C_RST " " C_CODE "%s" C_RST, line));
 			continue;
 		}
 
-		l = sp_re_sub(md_re(0), C_BOLD "\\1" C_RST, line, 0);
-		l = sp_re_sub(md_re(1), C_BOLD "\\1" C_RST, l, 0);
-		l = sp_re_sub(md_re(2), C_CODE "\\1" C_RST, l, 0);
-		sp_strv_push(out, l);
+		l = md_re(0)->sub(C_BOLD "\\1" C_RST, line, 0);
+		l = md_re(1)->sub(C_BOLD "\\1" C_RST, l, 0);
+		l = md_re(2)->sub(C_CODE "\\1" C_RST, l, 0);
+		out->push(l);
 	}
 
 	return sp_join("\n", out);
@@ -1726,9 +1691,9 @@ char *terminal_ui_render_md(const char *text)
  * @return The log; empty when there is none.
  */
 
-const struct sp_strv *terminal_ui_runtime_tool_log(const struct task_result *task_result)
+const Strv *terminal_ui_runtime_tool_log(const TaskResult *task_result)
 {
-	static const struct sp_strv empty = {};
+	static const Strv empty = {};
 
 	if (!task_result || !task_result->agent_result || !task_result->agent_result->tool_log)
 		return &empty;
@@ -1748,7 +1713,7 @@ const struct sp_strv *terminal_ui_runtime_tool_log(const struct task_result *tas
 void terminal_ui_print_assistant(const char *text)
 {
 	char *rendered = terminal_ui_render_md(sp_strip(text));
-	struct sp_strv *lines;
+	Strv *lines;
 
 	terminal_ui_close_tool_block();
 
@@ -1868,7 +1833,7 @@ void terminal_ui_tool_use(const char *name, const char *arg, const char *color)
 
 void terminal_ui_tool_result(const char *text, int64_t max_lines)
 {
-	struct sp_strv *lines;
+	Strv *lines;
 	int64_t n;
 
 	ensure_init();
@@ -1878,7 +1843,7 @@ void terminal_ui_tool_result(const char *text, int64_t max_lines)
 	lines = sp_split(sp_rstrip(sp_or(text, "")), "\n");
 
 	if (lines->len == 1 && !*lines->items[0])
-		lines = sp_strv_of("(empty)", NULL);
+		lines = Strv::of("(empty)", NULL);
 
 	n = (int64_t)lines->len;
 	terminal_ui_terminal_output_enter();
@@ -1909,7 +1874,7 @@ void terminal_ui_tool_result(const char *text, int64_t max_lines)
 
 void terminal_ui_show_web_sources(const char *result, int64_t max_sources)
 {
-	struct sp_strv *lines = sp_split(result, "\n");
+	Strv *lines = sp_split(result, "\n");
 	int64_t shown = 0, total;
 	bool first = true;
 
@@ -1956,15 +1921,15 @@ void terminal_ui_show_web_sources(const char *result, int64_t max_sources)
 
 void terminal_ui_show_diff(const char *old_text, const char *new_text, int64_t max_lines)
 {
-	struct sp_strv *old = sp_split(old_text, "\n");
-	struct sp_strv *new_ = sp_split(new_text, "\n");
+	Strv *old = sp_split(old_text, "\n");
+	Strv *new_ = sp_split(new_text, "\n");
 	const struct sp_opcodes *ops;
-	struct sp_strv *signs = sp_strv_new();
-	struct sp_strv *rows = sp_strv_new();
+	Strv *signs = Strv::create();
+	Strv *rows = Strv::create();
 	int64_t n;
 
 	ensure_init();
-	ops = sp_matcher_get_opcodes(sp_matcher_new_lines(old, new_, false));
+	ops = (Matcher::new_lines(old, new_, false))->get_opcodes();
 
 	for (size_t k = 0; k < ops->len; k++) {
 		const struct sp_opcode *op = &ops->items[k];
@@ -1973,13 +1938,13 @@ void terminal_ui_show_diff(const char *old_text, const char *new_text, int64_t m
 			continue;
 
 		for (int64_t i = op->i1; i < op->i2; i++) {
-			sp_strv_push(signs, "-");
-			sp_strv_push(rows, old->items[i]);
+			signs->push("-");
+			rows->push(old->items[i]);
 		}
 
 		for (int64_t j = op->j1; j < op->j2; j++) {
-			sp_strv_push(signs, "+");
-			sp_strv_push(rows, new_->items[j]);
+			signs->push("+");
+			rows->push(new_->items[j]);
 		}
 	}
 
@@ -2008,12 +1973,12 @@ void terminal_ui_show_diff(const char *old_text, const char *new_text, int64_t m
  * @return The pattern.
  */
 
-static struct sp_re *diff_hunk_re(void)
+static Re *diff_hunk_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	if (!re)
-		re = sp_re_compile(TERMINAL_UI_DIFF_HUNK_RE, SP_RE_M);
+		re = Re::compile(TERMINAL_UI_DIFF_HUNK_RE, SP_RE_M);
 
 	return re;
 }
@@ -2030,7 +1995,7 @@ bool terminal_ui_looks_like_diff(const char *text)
 	if (sp_empty(text))
 		return false;
 
-	if (sp_re_search(diff_hunk_re(), text))
+	if (diff_hunk_re()->search(text))
 		return true;
 
 	return sp_startswith(sp_lstrip(text), "--- ") && sp_contains(text, "\n+++ ");
@@ -2045,7 +2010,7 @@ bool terminal_ui_looks_like_diff(const char *text)
 
 void terminal_ui_render_diff(const char *diff_text, int64_t max_lines)
 {
-	struct sp_strv *lines = sp_split(diff_text, "\n");
+	Strv *lines = sp_split(diff_text, "\n");
 	int64_t n = (int64_t)lines->len;
 
 	ensure_init();

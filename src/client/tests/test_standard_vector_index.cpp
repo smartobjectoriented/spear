@@ -15,13 +15,13 @@
 
 static void test_retrieval_text(void)
 {
-	struct standard_document_unit *unit = standard_document_unit_new();
-	struct standard_table_structure *table = standard_table_structure_new();
+	StandardDocumentUnit *unit = StandardDocumentUnit::create();
+	StandardTableStructure *table = StandardTableStructure::create();
 
 	table->caption = "Table 3";
-	table->columns = sp_strv_of("Bit#", "", "Name", NULL);
+	table->columns = Strv::of("Bit#", "", "Name", NULL);
 	unit->section = "4.2";
-	unit->heading_path = sp_strv_of("A", "B", NULL);
+	unit->heading_path = Strv::of("A", "B", NULL);
 	unit->text = "row text";
 
 	SP_EXPECT_STR(standard_vector_index_retrieval_text(unit), "Section 4.2\nA > B\nrow text");

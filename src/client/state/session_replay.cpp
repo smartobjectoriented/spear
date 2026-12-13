@@ -61,7 +61,7 @@ char *session_replay_result_content(const char *text, const char *key)
 	if (sp_empty(key))
 		return NULL;
 
-	return sp_slice(sp_hmac_hex(SP_HASH_SHA256, key, strlen(key), raw, strlen(raw)), 0,
+	return sp_slice(Hmac::hex(SP_HASH_SHA256, key, strlen(key), raw, strlen(raw)), 0,
 			SESSION_REPLAY_CONTENT_CHARS);
 }
 
@@ -99,7 +99,7 @@ static int append_jsonl(const char *path, const sp_val *line)
  * @exception OSError when the recording cannot be written.
  */
 
-int session_replay_record_tool_result_line(const char *path, const struct tool_record *item,
+int session_replay_record_tool_result_line(const char *path, const ToolRecord *item,
 					   const char *key, pthread_mutex_t *lock)
 {
 	sp_val *line = spv_dict_of("kind", spv_str("tool_result"),
@@ -132,10 +132,9 @@ int session_replay_record_tool_result_line(const char *path, const struct tool_r
  * @return The comparison.
  */
 
-struct result_comparison *result_comparison_new(const sp_val *expected_results,
-						const char *key)
+ResultComparison *ResultComparison::create(const sp_val *expected_results, const char *key)
 {
-	struct result_comparison *self = SP_NEW(struct result_comparison);
+	ResultComparison *self = SP_NEW(ResultComparison);
 	const sp_val *row;
 
 	self->expected = spv_list();
@@ -157,18 +156,17 @@ struct result_comparison *result_comparison_new(const sp_val *expected_results,
 /**
  * @brief Tells whether the content pass could run: a key, and a fingerprint.
  *
- * @param self  The comparison.
  * @return true when there is a key and at least one expectation has a fingerprint.
  */
 
-bool result_comparison_content_checkable(const struct result_comparison *self)
+bool ResultComparison::content_checkable() const
 {
 	const sp_val *row;
 
-	if (!self->key)
+	if (!this->key)
 		return false;
 
-	SPV_LIST_FOREACH(self->expected, row) {
+	SPV_LIST_FOREACH(this->expected, row) {
 		if (spv_truthy(spv_get(row, SESSION_REPLAY_CONTENT_FIELD)))
 			return true;
 	}
@@ -183,7 +181,7 @@ bool result_comparison_content_checkable(const struct result_comparison *self)
  * @return {"ok", "refused", "exit_code"}.
  */
 
-static sp_val *observed_verdict(const struct tool_record *item)
+static sp_val *observed_verdict(const ToolRecord *item)
 {
 	return spv_dict_of("ok", spv_bool(item->ok), "refused", spv_bool(item->refused),
 			   "exit_code", spv_copy(item->exit_code), NULL);
@@ -219,7 +217,7 @@ static const char *field_text(const sp_val *row, const char *key)
  */
 
 static sp_val *evidence_of(const char *category, int64_t position, const sp_val *expected,
-			   const struct tool_record *item, const char *detail)
+			   const ToolRecord *item, const char *detail)
 {
 	sp_val *observed = observed_verdict(item);
 	sp_val *evidence;
@@ -255,8 +253,8 @@ static sp_val *evidence_of(const char *category, int64_t position, const sp_val 
  * @return The evidence.
  */
 
-static sp_val *diverge(struct result_comparison *self, const char *category, int64_t position,
-		       const sp_val *expected, const struct tool_record *item, const char *detail)
+static sp_val *diverge(ResultComparison *self, const char *category, int64_t position,
+		       const sp_val *expected, const ToolRecord *item, const char *detail)
 {
 	sp_val *evidence = evidence_of(category, position, expected, item, detail);
 
@@ -279,9 +277,9 @@ static sp_val *diverge(struct result_comparison *self, const char *category, int
  * @return The evidence, or NULL when the category was already reported.
  */
 
-static sp_val *unavailable(struct result_comparison *self, const char *category,
+static sp_val *unavailable(ResultComparison *self, const char *category,
 			   int64_t position, const sp_val *expected,
-			   const struct tool_record *item, const char *detail)
+			   const ToolRecord *item, const char *detail)
 {
 	const sp_val *notice;
 	sp_val *evidence;
@@ -300,7 +298,6 @@ static sp_val *unavailable(struct result_comparison *self, const char *category,
 /**
  * @brief Compares one arrived result against the expectation at its position.
  *
- * @param self  The comparison.
  * @param item  What the call produced.
  * @return The first structured evidence produced, a divergence or an
  *         unavailability, as a dict with "category", "position", "call_id",
@@ -308,20 +305,20 @@ static sp_val *unavailable(struct result_comparison *self, const char *category,
  *         unavailability was already reported.
  */
 
-sp_val *result_comparison_check(struct result_comparison *self, const struct tool_record *item)
+sp_val *ResultComparison::check(const ToolRecord *item)
 {
 	static const char *const verdict_fields[] = { "ok", "refused", "exit_code" };
-	int64_t position = self->checked;
+	int64_t position = this->checked;
 	const char *recorded_id, *observed_id, *recorded_name, *reference, *observed_ref;
 	sp_val *expected, *observed;
 	size_t i;
 
-	self->checked += 1;
-	expected = position < (int64_t)spv_len(self->expected)
-		   ? spv_at(self->expected, position) : NULL;
+	this->checked += 1;
+	expected = position < (int64_t)spv_len(this->expected)
+		   ? spv_at(this->expected, position) : NULL;
 
 	if (!expected)
-		return unavailable(self, "no_expectation", position, NULL, item,
+		return unavailable(this, "no_expectation", position, NULL, item,
 				   "the recording holds no result expectation at this position, so "
 				   "this call was compared against nothing; the absence of proof is "
 				   "evidence of nothing checked, not of agreement");
@@ -330,14 +327,14 @@ sp_val *result_comparison_check(struct result_comparison *self, const struct too
 	observed_id = sp_or(item->call_id, "");
 
 	if (!sp_empty(recorded_id) && !sp_streq(recorded_id, observed_id))
-		return diverge(self, "identity", position, expected, item,
+		return diverge(this, "identity", position, expected, item,
 			       sp_fmt("call id %s was recorded, %s arrived", sp_repr(recorded_id),
 				      sp_repr(observed_id)));
 
 	recorded_name = field_text(expected, "name");
 
 	if (!sp_streq(recorded_name, sp_or(item->name, "")))
-		return diverge(self, "identity", position, expected, item,
+		return diverge(this, "identity", position, expected, item,
 			       sp_fmt("tool %s was recorded, %s arrived", sp_repr(recorded_name),
 				      sp_repr(sp_or(item->name, ""))));
 
@@ -348,7 +345,7 @@ sp_val *result_comparison_check(struct result_comparison *self, const struct too
 		const sp_val *value = spv_get(observed, verdict_fields[i]);
 
 		if (!spv_eq(want, value))
-			return diverge(self, "verdict", position, expected, item,
+			return diverge(this, "verdict", position, expected, item,
 				       sp_fmt("%s differs: recorded %s, observed %s",
 					      verdict_fields[i], spv_repr(want), spv_repr(value)));
 	}
@@ -361,25 +358,25 @@ sp_val *result_comparison_check(struct result_comparison *self, const struct too
 	reference = field_text(expected, SESSION_REPLAY_CONTENT_FIELD);
 
 	if (sp_empty(reference))
-		return unavailable(self, "content_unavailable", position, expected, item,
+		return unavailable(this, "content_unavailable", position, expected, item,
 				   "the recording states no content reference, so the result "
 				   "content was not evaluated; the structural facts agree and that "
 				   "is all that is claimed");
 
-	if (!self->key)
-		return unavailable(self, "content_unavailable", position, expected, item,
+	if (!this->key)
+		return unavailable(this, "content_unavailable", position, expected, item,
 				   "no verification key is available (" SESSION_REPLAY_RESULT_KEY_ENV
 				   " names it), so the result content was not evaluated; the "
 				   "structural facts agree and that is all that is claimed");
 
-	observed_ref = sp_or(session_replay_result_content(sp_or(item->result, ""), self->key),
+	observed_ref = sp_or(session_replay_result_content(sp_or(item->result, ""), this->key),
 			     "");
 
 	if (!sp_compare_digest_str(observed_ref, reference))
-		return diverge(self, "content", position, expected, item,
+		return diverge(this, "content", position, expected, item,
 			       "the result content differs from the recorded reference");
 
-	self->content_compared += 1;
+	this->content_compared += 1;
 
 	return NULL;
 }
@@ -390,27 +387,26 @@ sp_val *result_comparison_check(struct result_comparison *self, const struct too
  * "agreement" is true only when every expectation was met, content included,
  * and nothing diverged or remained unavailable.
  *
- * @param self  The comparison.
  * @return A dict with "checked", "expected", "divergences",
  *         "first_divergence", "content_checked", "content_unavailable" and
  *         "agreement".
  */
 
-sp_val *result_comparison_report(const struct result_comparison *self)
+sp_val *ResultComparison::report() const
 {
-	int64_t expected = (int64_t)spv_len(self->expected);
-	bool agreement = expected && self->checked == expected &&
-			 !spv_len(self->divergences) && !spv_len(self->notices) &&
-			 self->content_compared == expected;
+	int64_t expected = (int64_t)spv_len(this->expected);
+	bool agreement = expected && this->checked == expected &&
+			 !spv_len(this->divergences) && !spv_len(this->notices) &&
+			 this->content_compared == expected;
 
-	return spv_dict_of("checked", spv_int(self->checked),
+	return spv_dict_of("checked", spv_int(this->checked),
 			   "expected", spv_int(expected),
-			   "divergences", spv_copy(self->divergences),
-			   "first_divergence", spv_len(self->divergences)
-					       ? spv_at(self->divergences, 0) : NULL,
-			   "content_checked", spv_int(self->content_compared),
-			   "content_unavailable", spv_len(self->notices)
-						  ? spv_at(self->notices, 0) : NULL,
+			   "divergences", spv_copy(this->divergences),
+			   "first_divergence", spv_len(this->divergences)
+					       ? spv_at(this->divergences, 0) : NULL,
+			   "content_checked", spv_int(this->content_compared),
+			   "content_unavailable", spv_len(this->notices)
+						  ? spv_at(this->notices, 0) : NULL,
 			   "agreement", spv_bool(agreement), NULL);
 }
 
@@ -455,8 +451,8 @@ static int64_t token_count(const sp_val *value)
 
 static sp_val *header_conditions(const sp_val *header)
 {
-	const struct sp_strv *profiles = thinking_profiles();
-	struct sp_strv *missing = sp_strv_new();
+	const Strv *profiles = thinking_profiles();
+	Strv *missing = Strv::create();
 	const sp_val *profile_value, *budget_value;
 	int64_t window, cap, budget = 0;
 	char *profile;
@@ -466,7 +462,7 @@ static sp_val *header_conditions(const sp_val *header)
 		if (spv_has(header, condition_fields[i]))
 			stated++;
 		else
-			sp_strv_push(missing, condition_fields[i]);
+			missing->push(condition_fields[i]);
 	}
 
 	if (!stated)
@@ -494,7 +490,7 @@ static sp_val *header_conditions(const sp_val *header)
 	profile_value = spv_get(header, SESSION_REPLAY_THINKING_PROFILE_FIELD);
 
 	if (!spv_is_str(profile_value) ||
-	    !sp_strv_contains(profiles, sp_lower(sp_strip(spv_as_str(profile_value)))))
+	    !profiles->contains(sp_lower(sp_strip(spv_as_str(profile_value)))))
 		return static_cast<sp_val*>(sp_raise(&ReplayConditionsError, "%s=%s: expected one of %s",
 				SESSION_REPLAY_THINKING_PROFILE_FIELD, spv_repr(profile_value),
 				sp_join(", ", profiles)));
@@ -565,17 +561,17 @@ static int64_t env_window(void)
  * @return The conditions dict, empty when they are not all known.
  */
 
-static sp_val *recorded_conditions(struct model_backend *inner, int64_t window)
+static sp_val *recorded_conditions(ModelBackend *inner, int64_t window)
 {
-	struct thinking_policy *policy = NULL;
+	ThinkingPolicy *policy = NULL;
 	sp_val *fields, *thinking;
-	int64_t cap = token_count(model_backend_attr(inner, "response_cap"));
+	int64_t cap = token_count(ModelBackend::get_attr(inner, "response_cap"));
 
 	if (!cap)
 		cap = token_count(spv_int(AGENT_CORE_TURN_RESPONSE_MAX_TOKENS));
 
 	if (!window)
-		window = token_count(model_backend_attr(inner, "context_window"));
+		window = token_count(ModelBackend::get_attr(inner, "context_window"));
 
 	if (!window)
 		window = env_window();
@@ -585,13 +581,13 @@ static sp_val *recorded_conditions(struct model_backend *inner, int64_t window)
 
 	fields = spv_dict_of(SESSION_REPLAY_CONTEXT_WINDOW_FIELD, spv_int(window),
 			     SESSION_REPLAY_RESPONSE_CAP_FIELD, spv_int(cap), NULL);
-	thinking = model_backend_attr(inner, "thinking");
+	thinking = ModelBackend::get_attr(inner, "thinking");
 
 	if (thinking)
-		policy = static_cast<struct thinking_policy*>(spv_as_ptr(thinking));
+		policy = static_cast<ThinkingPolicy*>(spv_as_ptr(thinking));
 
 	if (!policy) {
-		policy = thinking_policy_from_env(NULL);
+		policy = ThinkingPolicy::from_env(NULL);
 
 		/*
 		 * A backend whose thinking cannot be read records no
@@ -626,12 +622,12 @@ static sp_val *recorded_conditions(struct model_backend *inner, int64_t window)
  *            states unknown, missing or invalid fields.
  */
 
-sp_val *session_replay_conditions_from_env(const struct sp_map *environment)
+sp_val *session_replay_conditions_from_env(const Map *environment)
 {
-	const char *raw = static_cast<const char*>(environment ? sp_map_get(environment,
+	const char *raw = static_cast<const char*>(environment ? environment->get(
 						   SESSION_REPLAY_REPLAY_CONDITIONS_ENV)
 				      : sp_env_get(SESSION_REPLAY_REPLAY_CONDITIONS_ENV, NULL));
-	struct sp_strv *keys, *unknown = sp_strv_new(), *missing = sp_strv_new();
+	Strv *keys, *unknown = Strv::create(), *missing = Strv::create();
 	sp_val *stated;
 	size_t i, j;
 
@@ -650,7 +646,7 @@ sp_val *session_replay_conditions_from_env(const struct sp_map *environment)
 
 		return static_cast<sp_val*>(sp_raise(&ReplayConditionsError, "%s must be a JSON object stating %s",
 				SESSION_REPLAY_REPLAY_CONDITIONS_ENV,
-				sp_join(", ", sp_strv_from_argv(SP_ARRAY_LEN(condition_fields),
+				sp_join(", ", Strv::from_argv(SP_ARRAY_LEN(condition_fields),
 								(char **)condition_fields))));
 	}
 
@@ -667,16 +663,16 @@ sp_val *session_replay_conditions_from_env(const struct sp_map *environment)
 			known = known || sp_streq(keys->items[i], condition_fields[j]);
 
 		if (!known)
-			sp_strv_push(unknown, keys->items[i]);
+			unknown->push(keys->items[i]);
 	}
 
 	if (unknown->len) {
-		struct sp_strv *quoted = sp_strv_new();
+		Strv *quoted = Strv::create();
 
-		sp_strv_sort(unknown);
+		unknown->sort();
 
 		for (i = 0; i < unknown->len; i++)
-			sp_strv_push(quoted, sp_repr(unknown->items[i]));
+			quoted->push(sp_repr(unknown->items[i]));
 
 		return static_cast<sp_val*>(sp_raise(&ReplayConditionsError, "%s states unknown field(s) %s",
 				SESSION_REPLAY_REPLAY_CONDITIONS_ENV, sp_join(", ", quoted)));
@@ -685,7 +681,7 @@ sp_val *session_replay_conditions_from_env(const struct sp_map *environment)
 	for (i = 0; i < SP_ARRAY_LEN(condition_fields); i++) {
 		if (!spv_get(stated, condition_fields[i]) &&
 		    !sp_streq(condition_fields[i], SESSION_REPLAY_THINKING_BUDGET_FIELD))
-			sp_strv_push(missing, condition_fields[i]);
+			missing->push(condition_fields[i]);
 	}
 
 	if (missing->len)
@@ -702,13 +698,13 @@ sp_val *session_replay_conditions_from_env(const struct sp_map *environment)
  * @return The dict.
  */
 
-static sp_val *turn_to_val(const struct model_turn *turn)
+static sp_val *turn_to_val(const ModelTurn *turn)
 {
 	sp_val *calls = spv_list();
 	size_t i;
 
 	for (i = 0; i < turn->tool_calls->len; i++) {
-		const struct model_tool_call *call = static_cast<const struct model_tool_call*>(turn->tool_calls->items[i]);
+		const ModelToolCall *call = static_cast<const ModelToolCall*>(turn->tool_calls->items[i]);
 
 		spv_append(calls, spv_dict_of("id", spv_str(call->id), "name", spv_str(call->name),
 					      "arguments", spv_is_dict(call->arguments)
@@ -770,37 +766,37 @@ static_assert(SPV_NONE == 0 && SPV_BOOL == 1 && SPV_INT == 2 && SPV_FLOAT == 3 &
  * @exception TypeError for tool calls or arguments of the wrong type.
  */
 
-static struct model_turn *turn_from_val(const sp_val *raw)
+static ModelTurn *turn_from_val(const sp_val *raw)
 {
-	struct sp_vec *calls = sp_vec_new();
+	Vec *calls = Vec::create();
 	const sp_val *list = spv_get(raw, "tool_calls"), *item;
 	enum stop_reason stop;
 	const char *stop_text;
 
 	if (spv_truthy(list)) {
 		if (!spv_is_list(list))
-			return static_cast<struct model_turn*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(list)));
+			return static_cast<ModelTurn*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(list)));
 
 		SPV_LIST_FOREACH(list, item) {
 			const sp_val *arguments;
 
 			if (!spv_is_dict(item))
-				return static_cast<struct model_turn*>(sp_raise(&TypeError, "%s indices must be integers",
+				return static_cast<ModelTurn*>(sp_raise(&TypeError, "%s indices must be integers",
 						type_name(item)));
 
 			if (!spv_has(item, "id"))
-				return static_cast<struct model_turn*>(sp_raise(&KeyError, "'id'"));
+				return static_cast<ModelTurn*>(sp_raise(&KeyError, "'id'"));
 
 			if (!spv_has(item, "name"))
-				return static_cast<struct model_turn*>(sp_raise(&KeyError, "'name'"));
+				return static_cast<ModelTurn*>(sp_raise(&KeyError, "'name'"));
 
 			arguments = spv_get(item, "arguments");
 
 			if (spv_truthy(arguments) && !spv_is_dict(arguments))
-				return static_cast<struct model_turn*>(sp_raise(&TypeError, "cannot convert dictionary update sequence "
+				return static_cast<ModelTurn*>(sp_raise(&TypeError, "cannot convert dictionary update sequence "
 						"element #0 to a sequence"));
 
-			sp_vec_push(calls, model_tool_call_new(
+			calls->push(ModelToolCall::create(
 					    opt_text(spv_get(item, "id")),
 					    opt_text(spv_get(item, "name")),
 					    spv_truthy(arguments) ? spv_copy(arguments) : spv_dict()));
@@ -813,7 +809,7 @@ static struct model_turn *turn_from_val(const sp_val *raw)
 	if (!stop_reason_parse(stop_text, &stop))
 		stop = STOP_REASON_OTHER;
 
-	return model_turn_new(spv_truthy(spv_get(raw, "text")) ? spv_to_str(spv_get(raw, "text"))
+	return ModelTurn::create(spv_truthy(spv_get(raw, "text")) ? spv_to_str(spv_get(raw, "text"))
 			      : "", calls, stop, spv_get(raw, "usage"),
 			      opt_text(spv_get(raw, "error")));
 }
@@ -829,25 +825,25 @@ static struct model_turn *turn_from_val(const sp_val *raw)
  * @exception TypeError when the calls are not a list of dicts.
  */
 
-static struct raw_turn *raw_turn_from_val(const sp_val *raw)
+static RawTurn *raw_turn_from_val(const sp_val *raw)
 {
 	const sp_val *list = spv_get(raw, "calls"), *item;
 	sp_val *calls = spv_list();
 
 	if (spv_truthy(list)) {
 		if (!spv_is_list(list))
-			return static_cast<struct raw_turn*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(list)));
+			return static_cast<RawTurn*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(list)));
 
 		SPV_LIST_FOREACH(list, item) {
 			if (!spv_is_dict(item))
-				return static_cast<struct raw_turn*>(sp_raise(&TypeError, "cannot convert dictionary update "
+				return static_cast<RawTurn*>(sp_raise(&TypeError, "cannot convert dictionary update "
 						"sequence element #0 to a sequence"));
 
 			spv_append(calls, spv_copy(item));
 		}
 	}
 
-	return raw_turn_new(spv_truthy(spv_get(raw, "text")) ? spv_to_str(spv_get(raw, "text"))
+	return RawTurn::create(spv_truthy(spv_get(raw, "text")) ? spv_to_str(spv_get(raw, "text"))
 			    : "", calls, opt_text(spv_get(raw, "finish_reason")),
 			    spv_truthy(spv_get(raw, "reasoning"))
 			    ? spv_to_str(spv_get(raw, "reasoning")) : "",
@@ -865,15 +861,15 @@ static struct raw_turn *raw_turn_from_val(const sp_val *raw)
  * @param use_tools     Whether tools are offered.
  * @param on_token      Liveness tick.
  * @param on_token_ctx  Context of on_token.
- * @return As recording_backend_complete().
+ * @return As RecordingBackend::complete().
  */
 
-static struct model_turn *recording_complete(void *self, const char *system,
-					     const struct sp_vec *conversation,
-					     const struct sp_vec *tools, bool use_tools,
+static ModelTurn *recording_complete(void *self, const char *system,
+					     const Vec *conversation,
+					     const Vec *tools, bool use_tools,
 					     model_backend_token_fn on_token, void *on_token_ctx)
 {
-	return recording_backend_complete(static_cast<struct recording_backend*>(self), system, conversation, tools, use_tools, on_token,
+	return RecordingBackend::complete(static_cast<RecordingBackend*>(self), system, conversation, tools, use_tools, on_token,
 					  on_token_ctx);
 }
 
@@ -888,16 +884,16 @@ static struct model_turn *recording_complete(void *self, const char *system,
  * @param on_token_ctx  Context of on_token.
  * @param stop          Stop poll.
  * @param stop_ctx      Context of stop.
- * @return As recording_backend_complete_messages().
+ * @return As RecordingBackend::complete_messages().
  */
 
-static struct raw_turn *recording_complete_messages(void *self, const sp_val *messages,
+static RawTurn *recording_complete_messages(void *self, const sp_val *messages,
 						    const sp_val *tools, int64_t max_tokens,
 						    model_backend_token_fn on_token,
 						    void *on_token_ctx, model_backend_stop_fn stop,
 						    void *stop_ctx)
 {
-	return recording_backend_complete_messages(static_cast<struct recording_backend*>(self), messages, tools, max_tokens, on_token,
+	return RecordingBackend::complete_messages(static_cast<RecordingBackend*>(self), messages, tools, max_tokens, on_token,
 						   on_token_ctx, stop, stop_ctx);
 }
 
@@ -905,12 +901,12 @@ static struct raw_turn *recording_complete_messages(void *self, const sp_val *me
  * @brief The discover_model_name entry of the backend interface for a recording backend.
  *
  * @param self  The recording backend.
- * @return As recording_backend_discover_model_name().
+ * @return As RecordingBackend::discover_model_name().
  */
 
 static const char *recording_discover(void *self)
 {
-	return recording_backend_discover_model_name(static_cast<struct recording_backend*>(self));
+	return (static_cast<RecordingBackend*>(self))->discover_model_name();
 }
 
 /**
@@ -923,16 +919,16 @@ static const char *recording_discover(void *self)
 
 static sp_val *recording_attr(void *self, const char *name)
 {
-	struct recording_backend *backend = static_cast<struct recording_backend*>(self);
+	RecordingBackend *backend = static_cast<RecordingBackend*>(self);
 
 	if (sp_streq(name, "max_tokens"))
-		return recording_backend_max_tokens(backend);
+		return backend->max_tokens();
 
 	if (sp_streq(name, "streams_cancellably"))
-		return spv_bool(recording_backend_streams_cancellably(backend));
+		return spv_bool(backend->streams_cancellably());
 
 	if (sp_streq(name, "thinking_label"))
-		return spv_str(recording_backend_thinking_label(backend));
+		return spv_str(backend->thinking_label());
 
 	if (sp_streq(name, "path"))
 		return spv_str(backend->path);
@@ -953,11 +949,11 @@ static sp_val *recording_attr(void *self, const char *name)
  * @exception OSError when the file cannot be created.
  */
 
-struct recording_backend *recording_backend_new(struct model_backend *inner, const char *path)
+RecordingBackend *RecordingBackend::create(ModelBackend *inner, const char *path)
 {
-	struct recording_backend *self = SP_NEW(struct recording_backend);
-	struct model_backend *backend = SP_NEW(struct model_backend);
-	const sp_val *model = model_backend_attr(inner, "model");
+	RecordingBackend *self = SP_NEW(RecordingBackend);
+	ModelBackend *backend = SP_NEW(ModelBackend);
+	const sp_val *model = ModelBackend::get_attr(inner, "model");
 	char *directory, *text;
 	sp_val *header;
 
@@ -1010,24 +1006,23 @@ struct recording_backend *recording_backend_new(struct model_backend *inner, con
  * @return The recording backend, or NULL when backend is something else.
  */
 
-struct recording_backend *recording_backend_cast(struct model_backend *backend)
+RecordingBackend *RecordingBackend::cast(ModelBackend *backend)
 {
 	if (!backend || !sp_streq(backend->kind, "recording_backend"))
 		return NULL;
 
-	return static_cast<struct recording_backend*>(backend->self);
+	return static_cast<RecordingBackend*>(backend->self);
 }
 
 /**
  * @brief Asks the live backend for the name of its model.
  *
- * @param self  The recording backend.
  * @return The name, possibly NULL; a failure of the live backend stays pending.
  */
 
-const char *recording_backend_discover_model_name(struct recording_backend *self)
+const char *RecordingBackend::discover_model_name()
 {
-	return model_backend_discover_model_name(self->inner);
+	return this->inner->get_discover_model_name();
 }
 
 /**
@@ -1046,14 +1041,14 @@ const char *recording_backend_discover_model_name(struct recording_backend *self
  *            backend's own errors are propagated.
  */
 
-struct raw_turn *recording_backend_complete_messages(struct recording_backend *self,
-						     const sp_val *messages,
-						     const sp_val *tools, int64_t max_tokens,
+RawTurn *RecordingBackend::complete_messages(RecordingBackend *self,
+						     const sp_val *messages, const sp_val *tools,
+						     int64_t max_tokens,
 						     void (*on_token)(void *ctx),
-						     void *on_token_ctx,
-						     bool (*stop)(void *ctx), void *stop_ctx)
+						     void *on_token_ctx, bool (*stop)(void *ctx),
+						     void *stop_ctx)
 {
-	struct raw_turn *turn = model_backend_complete_messages(self->inner, messages, tools,
+	RawTurn *turn = self->inner->get_complete_messages(messages, tools,
 								 max_tokens, on_token,
 								 on_token_ctx, stop, stop_ctx);
 	sp_val *line;
@@ -1084,8 +1079,8 @@ struct raw_turn *recording_backend_complete_messages(struct recording_backend *s
  * @param item  What the call produced.
  */
 
-void recording_backend_record_tool_result(struct recording_backend *self,
-					  const struct tool_record *item)
+void RecordingBackend::record_tool_result(RecordingBackend *self,
+					  const ToolRecord *item)
 {
 	if (session_replay_record_tool_result_line(self->path, item, self->result_key,
 						   &self->lock) < 0 && sp_err_is(&OSError))
@@ -1095,37 +1090,34 @@ void recording_backend_record_tool_result(struct recording_backend *self,
 /**
  * @brief The live backend's reply budget.
  *
- * @param self  The recording backend.
  * @return An int, or NULL when the live backend states none.
  */
 
-sp_val *recording_backend_max_tokens(const struct recording_backend *self)
+sp_val *RecordingBackend::max_tokens() const
 {
-	return model_backend_attr(self->inner, "max_tokens");
+	return ModelBackend::get_attr(this->inner, "max_tokens");
 }
 
 /**
  * @brief Tells whether the live backend's streams can be cancelled.
  *
- * @param self  The recording backend.
  * @return The live backend's answer; false when it states none.
  */
 
-bool recording_backend_streams_cancellably(const struct recording_backend *self)
+bool RecordingBackend::streams_cancellably() const
 {
-	return spv_truthy(model_backend_attr(self->inner, "streams_cancellably"));
+	return spv_truthy(ModelBackend::get_attr(this->inner, "streams_cancellably"));
 }
 
 /**
  * @brief The live backend's description of its thinking profile.
  *
- * @param self  The recording backend.
  * @return The label, or NULL when the live backend states none.
  */
 
-const char *recording_backend_thinking_label(const struct recording_backend *self)
+const char *RecordingBackend::thinking_label() const
 {
-	return opt_text(model_backend_attr(self->inner, "thinking_label"));
+	return opt_text(ModelBackend::get_attr(this->inner, "thinking_label"));
 }
 
 /**
@@ -1136,21 +1128,20 @@ const char *recording_backend_thinking_label(const struct recording_backend *sel
  *
  * @param self          The recording backend.
  * @param system        The system prompt.
- * @param conversation  The conversation (struct conversation_message *).
- * @param tools         The tools offered (struct tool_definition *).
+ * @param conversation  The conversation (ConversationMessage *).
+ * @param tools         The tools offered (ToolDefinition *).
  * @param use_tools     Whether the model may call tools.
  * @param on_token      Called as tokens arrive; may be NULL.
  * @param on_token_ctx  Passed to on_token.
  * @return The turn; NULL with the live backend's pending error.
  */
 
-struct model_turn *recording_backend_complete(struct recording_backend *self,
-					      const char *system,
-					      const struct sp_vec *conversation,
-					      const struct sp_vec *tools, bool use_tools,
+ModelTurn *RecordingBackend::complete(RecordingBackend *self, const char *system,
+					      const Vec *conversation,
+					      const Vec *tools, bool use_tools,
 					      void (*on_token)(void *ctx), void *on_token_ctx)
 {
-	struct model_turn *turn = model_backend_complete(self->inner, system, conversation, tools,
+	ModelTurn *turn = self->inner->get_complete(system, conversation, tools,
 							 use_tools, on_token, on_token_ctx);
 
 	if (!turn)
@@ -1183,9 +1174,9 @@ struct model_turn *recording_backend_complete(struct recording_backend *self,
  * @param window  The resolved context window; ignored unless positive.
  */
 
-void recording_backend_note_context_window(struct recording_backend *self, int64_t window)
+void RecordingBackend::note_context_window(RecordingBackend *self, int64_t window)
 {
-	struct sp_strv *lines, *keys;
+	Strv *lines, *keys;
 	sp_val *fields, *header;
 	const char *text;
 	bool same = true;
@@ -1251,15 +1242,15 @@ out:
  * @param use_tools     Noted.
  * @param on_token      Liveness tick.
  * @param on_token_ctx  Context of on_token.
- * @return As replay_backend_complete().
+ * @return As ReplayBackend::complete().
  */
 
-static struct model_turn *replay_complete(void *self, const char *system,
-					  const struct sp_vec *conversation,
-					  const struct sp_vec *tools, bool use_tools,
+static ModelTurn *replay_complete(void *self, const char *system,
+					  const Vec *conversation,
+					  const Vec *tools, bool use_tools,
 					  model_backend_token_fn on_token, void *on_token_ctx)
 {
-	return replay_backend_complete(static_cast<struct replay_backend*>(self), system, conversation, tools, use_tools, on_token,
+	return (static_cast<ReplayBackend*>(self))->complete(system, conversation, tools, use_tools, on_token,
 				       on_token_ctx);
 }
 
@@ -1274,16 +1265,16 @@ static struct model_turn *replay_complete(void *self, const char *system,
  * @param on_token_ctx  Context of on_token.
  * @param stop          Ignored.
  * @param stop_ctx      Ignored.
- * @return As replay_backend_complete_messages().
+ * @return As ReplayBackend::complete_messages().
  */
 
-static struct raw_turn *replay_complete_messages(void *self, const sp_val *messages,
+static RawTurn *replay_complete_messages(void *self, const sp_val *messages,
 						 const sp_val *tools, int64_t max_tokens,
 						 model_backend_token_fn on_token,
 						 void *on_token_ctx, model_backend_stop_fn stop,
 						 void *stop_ctx)
 {
-	return replay_backend_complete_messages(static_cast<struct replay_backend*>(self), messages, tools, max_tokens, on_token,
+	return (static_cast<ReplayBackend*>(self))->complete_messages(messages, tools, max_tokens, on_token,
 						on_token_ctx, stop, stop_ctx);
 }
 
@@ -1291,12 +1282,12 @@ static struct raw_turn *replay_complete_messages(void *self, const sp_val *messa
  * @brief The discover_model_name entry of the backend interface for a replay backend.
  *
  * @param self  The replay backend.
- * @return As replay_backend_discover_model_name().
+ * @return As ReplayBackend::discover_model_name().
  */
 
 static const char *replay_discover(void *self)
 {
-	return replay_backend_discover_model_name(static_cast<const struct replay_backend*>(self));
+	return (static_cast<const ReplayBackend*>(self))->discover_model_name();
 }
 
 /**
@@ -1309,8 +1300,8 @@ static const char *replay_discover(void *self)
 
 static sp_val *replay_attr(void *self, const char *name)
 {
-	struct replay_backend *backend = static_cast<struct replay_backend*>(self);
-	struct thinking_policy *policy;
+	ReplayBackend *backend = static_cast<ReplayBackend*>(self);
+	ThinkingPolicy *policy;
 
 	if (sp_streq(name, "model"))
 		return spv_str(backend->model);
@@ -1322,19 +1313,19 @@ static sp_val *replay_attr(void *self, const char *name)
 		return backend->conditions;
 
 	if (sp_streq(name, "context_window"))
-		return replay_backend_context_window(backend);
+		return backend->context_window();
 
 	if (sp_streq(name, "response_cap"))
-		return replay_backend_response_cap(backend);
+		return backend->response_cap();
 
 	if (sp_streq(name, "thinking")) {
-		policy = replay_backend_thinking(backend);
+		policy = backend->thinking();
 
 		return policy ? spv_ptr(policy, "thinking_policy") : NULL;
 	}
 
 	if (sp_streq(name, "thinking_label"))
-		return spv_str(replay_backend_thinking_label(backend));
+		return spv_str(backend->thinking_label());
 
 	if (sp_streq(name, "index"))
 		return spv_int(backend->index);
@@ -1346,16 +1337,16 @@ static sp_val *replay_attr(void *self, const char *name)
 		return backend->calls;
 
 	if (sp_streq(name, "exhausted"))
-		return spv_bool(replay_backend_exhausted(backend));
+		return spv_bool(backend->exhausted());
 
 	if (sp_streq(name, "raw_exhausted"))
-		return spv_bool(replay_backend_raw_exhausted(backend));
+		return spv_bool(backend->raw_exhausted());
 
 	if (sp_streq(name, "divergences"))
-		return replay_backend_divergences(backend);
+		return backend->divergences();
 
 	if (sp_streq(name, "result_report"))
-		return replay_backend_result_report(backend);
+		return backend->result_report();
 
 	return NULL;
 }
@@ -1369,14 +1360,14 @@ static sp_val *replay_attr(void *self, const char *name)
  * @return The lines, without their terminators.
  */
 
-static struct sp_strv *text_lines(const char *text)
+static Strv *text_lines(const char *text)
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	const char *start = text, *p = text;
 
 	while (*p) {
 		if (*p == '\n' || *p == '\r') {
-			sp_strv_push(lines, sp_strndup(start, (size_t)(p - start)));
+			lines->push(sp_strndup(start, (size_t)(p - start)));
 
 			if (*p == '\r' && p[1] == '\n')
 				p++;
@@ -1388,7 +1379,7 @@ static struct sp_strv *text_lines(const char *text)
 	}
 
 	if (p > start)
-		sp_strv_push(lines, sp_strndup(start, (size_t)(p - start)));
+		lines->push(sp_strndup(start, (size_t)(p - start)));
 
 	return lines;
 }
@@ -1406,10 +1397,10 @@ static struct sp_strv *text_lines(const char *text)
  *            contradiction with the recording.
  */
 
-static int apply_restated(struct replay_backend *self, const sp_val *conditions)
+static int apply_restated(ReplayBackend *self, const sp_val *conditions)
 {
-	struct sp_strv *keys = spv_keys(conditions), *unknown = sp_strv_new();
-	struct sp_strv *conflicting = sp_strv_new();
+	Strv *keys = spv_keys(conditions), *unknown = Strv::create();
+	Strv *conflicting = Strv::create();
 	sp_val *restated;
 	size_t i, j;
 
@@ -1420,11 +1411,11 @@ static int apply_restated(struct replay_backend *self, const sp_val *conditions)
 			known = known || sp_streq(keys->items[i], condition_fields[j]);
 
 		if (!known)
-			sp_strv_push(unknown, sp_repr(keys->items[i]));
+			unknown->push(sp_repr(keys->items[i]));
 	}
 
 	if (unknown->len) {
-		sp_strv_sort(unknown);
+		unknown->sort();
 
 		return SP_RAISE_INT(&ReplayConditionsError, "restated conditions state unknown "
 				    "field(s) %s", sp_join(", ", unknown));
@@ -1450,11 +1441,11 @@ static int apply_restated(struct replay_backend *self, const sp_val *conditions)
 	for (i = 0; i < keys->len; i++) {
 		if (!spv_eq(spv_get(self->conditions, keys->items[i]),
 			    spv_get(restated, keys->items[i])))
-			sp_strv_push(conflicting, keys->items[i]);
+			conflicting->push(keys->items[i]);
 	}
 
 	if (conflicting->len) {
-		sp_strv_sort(conflicting);
+		conflicting->sort();
 
 		return SP_RAISE_INT(&ReplayConditionsError, "restated conditions contradict the "
 				    "recording's own: %s differ; the recording's conditions stand",
@@ -1480,19 +1471,19 @@ static int apply_restated(struct replay_backend *self, const sp_val *conditions)
  *            invalid, unknown, or contradict the recording's own.
  */
 
-struct replay_backend *replay_backend_new(const char *path, const sp_val *conditions)
+ReplayBackend *ReplayBackend::create(const char *path, const sp_val *conditions)
 {
-	struct replay_backend *self = SP_NEW(struct replay_backend);
-	struct model_backend *backend = SP_NEW(struct model_backend);
+	ReplayBackend *self = SP_NEW(ReplayBackend);
+	ModelBackend *backend = SP_NEW(ModelBackend);
 	const sp_val *header = spv_dict();
-	struct sp_strv *lines;
+	Strv *lines;
 	const char *text;
 	size_t i;
 
 	self->path = path;
 	self->model = "";
 	self->conditions = spv_dict();
-	self->turns = sp_vec_new();
+	self->turns = Vec::create();
 	self->index = 0;
 	self->calls = spv_list();
 
@@ -1502,7 +1493,7 @@ struct replay_backend *replay_backend_new(const char *path, const sp_val *condit
 	 * consume side entries.
 	 */
 
-	self->raw_turns = sp_vec_new();
+	self->raw_turns = Vec::create();
 	self->raw_index = 0;
 	self->expected_results = spv_list();
 
@@ -1512,7 +1503,7 @@ struct replay_backend *replay_backend_new(const char *path, const sp_val *condit
 	 */
 
 	self->result_key = load_result_key();
-	self->comparison = result_comparison_new(NULL, self->result_key);
+	self->comparison = ResultComparison::create(NULL, self->result_key);
 	pthread_mutex_init(&self->lock, NULL);
 	text = sp_fs_read_text(path);
 
@@ -1534,7 +1525,7 @@ struct replay_backend *replay_backend_new(const char *path, const sp_val *condit
 			return NULL;
 
 		if (!spv_is_dict(raw))
-			return static_cast<struct replay_backend*>(sp_raise(&AttributeError, "'%s' object has no attribute 'get'",
+			return static_cast<ReplayBackend*>(sp_raise(&AttributeError, "'%s' object has no attribute 'get'",
 					type_name(raw)));
 
 		kind = spv_as_str(spv_get(raw, "kind"));
@@ -1552,12 +1543,12 @@ struct replay_backend *replay_backend_new(const char *path, const sp_val *condit
 		}
 
 		if (sp_streq(kind, "raw_turn")) {
-			struct raw_turn *turn = raw_turn_from_val(raw);
+			RawTurn *turn = raw_turn_from_val(raw);
 
 			if (!turn)
 				return NULL;
 
-			sp_vec_push(self->raw_turns, turn);
+			self->raw_turns->push(turn);
 			continue;
 		}
 
@@ -1572,12 +1563,12 @@ struct replay_backend *replay_backend_new(const char *path, const sp_val *condit
 			continue;
 
 		{
-			struct model_turn *turn = turn_from_val(raw);
+			ModelTurn *turn = turn_from_val(raw);
 
 			if (!turn)
 				return NULL;
 
-			sp_vec_push(self->turns, turn);
+			self->turns->push(turn);
 		}
 	}
 
@@ -1592,7 +1583,7 @@ struct replay_backend *replay_backend_new(const char *path, const sp_val *condit
 	if (!self->conditions)
 		return NULL;
 
-	self->comparison = result_comparison_new(self->expected_results, self->result_key);
+	self->comparison = ResultComparison::create(self->expected_results, self->result_key);
 
 	if (spv_truthy(conditions) && apply_restated(self, conditions) < 0)
 		return NULL;
@@ -1615,68 +1606,64 @@ struct replay_backend *replay_backend_new(const char *path, const sp_val *condit
  * @return The replay backend, or NULL when backend is something else.
  */
 
-struct replay_backend *replay_backend_cast(struct model_backend *backend)
+ReplayBackend *ReplayBackend::cast(ModelBackend *backend)
 {
 	if (!backend || !sp_streq(backend->kind, "replay_backend"))
 		return NULL;
 
-	return static_cast<struct replay_backend*>(backend->self);
+	return static_cast<ReplayBackend*>(backend->self);
 }
 
 /**
  * @brief The context window the recording was made with.
  *
- * @param self  The replay backend.
  * @return An int, or NULL when the recording states no conditions.
  */
 
-sp_val *replay_backend_context_window(const struct replay_backend *self)
+sp_val *ReplayBackend::context_window() const
 {
-	return spv_get(self->conditions, SESSION_REPLAY_CONTEXT_WINDOW_FIELD);
+	return spv_get(this->conditions, SESSION_REPLAY_CONTEXT_WINDOW_FIELD);
 }
 
 /**
  * @brief The per-response cap the recording was made with.
  *
- * @param self  The replay backend.
  * @return An int, or NULL when the recording states no conditions.
  */
 
-sp_val *replay_backend_response_cap(const struct replay_backend *self)
+sp_val *ReplayBackend::response_cap() const
 {
-	return spv_get(self->conditions, SESSION_REPLAY_RESPONSE_CAP_FIELD);
+	return spv_get(this->conditions, SESSION_REPLAY_RESPONSE_CAP_FIELD);
 }
 
 /**
  * @brief The recording's thinking profile and budget as a thinking policy.
  *
- * @param self  The replay backend.
  * @return The policy, or NULL when the recording states no conditions.
  */
 
-struct thinking_policy *replay_backend_thinking(const struct replay_backend *self)
+ThinkingPolicy *ReplayBackend::thinking() const
 {
-	const sp_val *profile = spv_get(self->conditions, SESSION_REPLAY_THINKING_PROFILE_FIELD);
+	const sp_val *profile = spv_get(this->conditions, SESSION_REPLAY_THINKING_PROFILE_FIELD);
 
 	if (!profile)
 		return NULL;
 
-	return thinking_policy_new(spv_as_str(profile),
-				   spv_get(self->conditions, SESSION_REPLAY_THINKING_BUDGET_FIELD));
+	return ThinkingPolicy::create(spv_as_str(profile),
+				   spv_get(this->conditions, SESSION_REPLAY_THINKING_BUDGET_FIELD));
 }
 
 /**
  * @brief The description of the recording's thinking policy.
  *
- * @param self  The replay backend.
  * @return The label, or NULL when the recording states no conditions.
  */
 
-const char *replay_backend_thinking_label(const struct replay_backend *self)
+const char *ReplayBackend::thinking_label() const
 {
-	struct thinking_policy *policy = replay_backend_thinking(self);
+	ThinkingPolicy *policy = this->thinking();
 
-	return policy ? thinking_policy_describe(policy) : NULL;
+	return policy ? policy->describe() : NULL;
 }
 
 /**
@@ -1686,20 +1673,19 @@ const char *replay_backend_thinking_label(const struct replay_backend *self)
  * recorded context window. The per-call cap is not applied here: the core
  * reads it off this backend, so the process-wide default is left alone.
  *
- * @param self  The replay backend.
  * @return false when the recording states no conditions, and nothing is changed.
  */
 
-bool replay_backend_apply_runtime_conditions(struct replay_backend *self)
+bool ReplayBackend::apply_runtime_conditions()
 {
 	int64_t window;
 
-	if (!spv_len(self->conditions))
+	if (!spv_len(this->conditions))
 		return false;
 
-	window = spv_get_int(self->conditions, SESSION_REPLAY_CONTEXT_WINDOW_FIELD, 0);
+	window = spv_get_int(this->conditions, SESSION_REPLAY_CONTEXT_WINDOW_FIELD, 0);
 	model_io_set_ctx_limit(window);
-	model_io_set_ctx_source(sp_cat("replay ", sp_path_basename(self->path), NULL));
+	model_io_set_ctx_source(sp_cat("replay ", sp_path_basename(this->path), NULL));
 	sp_env_set("SPEAR_CTX", sp_int_str(window));
 
 	return true;
@@ -1708,61 +1694,56 @@ bool replay_backend_apply_runtime_conditions(struct replay_backend *self)
 /**
  * @brief The model the recording was made with.
  *
- * @param self  The replay backend.
  * @return The recorded name, or "replay" when the header states none.
  */
 
-const char *replay_backend_discover_model_name(const struct replay_backend *self)
+const char *ReplayBackend::discover_model_name() const
 {
-	return sp_empty(self->model) ? "replay" : self->model;
+	return sp_empty(this->model) ? "replay" : this->model;
 }
 
 /**
  * @brief The result divergences seen so far, first one first.
  *
- * @param self  The replay backend.
  * @return The comparison's list of evidence dicts.
  */
 
-sp_val *replay_backend_divergences(const struct replay_backend *self)
+sp_val *ReplayBackend::divergences() const
 {
-	return self->comparison->divergences;
+	return this->comparison->divergences;
 }
 
 /**
  * @brief What the result comparison has to say, once the replay is over.
  *
- * @param self  The replay backend.
- * @return The report of result_comparison_report().
+ * @return The report of ResultComparison::report().
  */
 
-sp_val *replay_backend_result_report(const struct replay_backend *self)
+sp_val *ReplayBackend::result_report() const
 {
-	return result_comparison_report(self->comparison);
+	return this->comparison->report();
 }
 
 /**
  * @brief Tells whether every recorded turn was handed back.
  *
- * @param self  The replay backend.
  * @return true once the turns are spent.
  */
 
-bool replay_backend_exhausted(const struct replay_backend *self)
+bool ReplayBackend::exhausted() const
 {
-	return self->index >= (int64_t)self->turns->len;
+	return this->index >= (int64_t)this->turns->len;
 }
 
 /**
  * @brief Tells whether every recorded raw turn was handed back.
  *
- * @param self  The replay backend.
  * @return true once the raw turns are spent.
  */
 
-bool replay_backend_raw_exhausted(const struct replay_backend *self)
+bool ReplayBackend::raw_exhausted() const
 {
-	return self->raw_index >= (int64_t)self->raw_turns->len;
+	return this->raw_index >= (int64_t)this->raw_turns->len;
 }
 
 /**
@@ -1771,9 +1752,8 @@ bool replay_backend_raw_exhausted(const struct replay_backend *self)
  * Once the recording is spent the turn is SESSION_REPLAY_EXHAUSTED_TEXT with
  * no tool call, ending the turn.
  *
- * @param self          The replay backend.
  * @param system        Ignored.
- * @param conversation  The conversation (struct conversation_message *); only counted.
+ * @param conversation  The conversation (ConversationMessage *); only counted.
  * @param tools         Ignored.
  * @param use_tools     Noted, not consulted.
  * @param on_token      Called once when the turn has text; may be NULL.
@@ -1781,24 +1761,23 @@ bool replay_backend_raw_exhausted(const struct replay_backend *self)
  * @return The turn.
  */
 
-struct model_turn *replay_backend_complete(struct replay_backend *self, const char *system,
-					   const struct sp_vec *conversation,
-					   const struct sp_vec *tools, bool use_tools,
+ModelTurn *ReplayBackend::complete(const char *system, const Vec *conversation,
+					   const Vec *tools, bool use_tools,
 					   void (*on_token)(void *ctx), void *on_token_ctx)
 {
-	struct model_turn *turn;
+	ModelTurn *turn;
 
-	spv_append(self->calls, spv_dict_of("use_tools", spv_bool(use_tools),
+	spv_append(this->calls, spv_dict_of("use_tools", spv_bool(use_tools),
 					    "messages",
 					    spv_int(conversation ? (int64_t)conversation->len : 0),
 					    NULL));
 
-	if (replay_backend_exhausted(self))
-		return model_turn_new(SESSION_REPLAY_EXHAUSTED_TEXT, NULL, STOP_REASON_END_TURN,
+	if (this->exhausted())
+		return ModelTurn::create(SESSION_REPLAY_EXHAUSTED_TEXT, NULL, STOP_REASON_END_TURN,
 				      NULL, NULL);
 
-	turn = static_cast<struct model_turn*>(self->turns->items[self->index]);
-	self->index += 1;
+	turn = static_cast<ModelTurn*>(this->turns->items[this->index]);
+	this->index += 1;
 
 	/*
 	 * The spinner is fed so a replayed run looks like a run; it keeps the
@@ -1817,7 +1796,6 @@ struct model_turn *replay_backend_complete(struct replay_backend *self, const ch
  * Once the raw turns are spent the turn is SESSION_REPLAY_EXHAUSTED_TEXT
  * with the finish reason "end_turn".
  *
- * @param self          The replay backend.
  * @param messages      Ignored.
  * @param tools         Ignored.
  * @param max_tokens    Ignored.
@@ -1828,21 +1806,19 @@ struct model_turn *replay_backend_complete(struct replay_backend *self, const ch
  * @return The turn.
  */
 
-struct raw_turn *replay_backend_complete_messages(struct replay_backend *self,
-						  const sp_val *messages, const sp_val *tools,
-						  int64_t max_tokens,
-						  void (*on_token)(void *ctx),
+RawTurn *ReplayBackend::complete_messages(const sp_val *messages, const sp_val *tools,
+						  int64_t max_tokens, void (*on_token)(void *ctx),
 						  void *on_token_ctx, bool (*stop)(void *ctx),
 						  void *stop_ctx)
 {
-	struct raw_turn *turn;
+	RawTurn *turn;
 
-	if (replay_backend_raw_exhausted(self))
-		return raw_turn_new(SESSION_REPLAY_EXHAUSTED_TEXT, NULL, "end_turn", NULL, NULL,
+	if (this->raw_exhausted())
+		return RawTurn::create(SESSION_REPLAY_EXHAUSTED_TEXT, NULL, "end_turn", NULL, NULL,
 				    NULL, NULL);
 
-	turn = static_cast<struct raw_turn*>(self->raw_turns->items[self->raw_index]);
-	self->raw_index += 1;
+	turn = static_cast<RawTurn*>(this->raw_turns->items[this->raw_index]);
+	this->raw_index += 1;
 
 	if (on_token && !sp_empty(turn->text))
 		on_token(on_token_ctx);
@@ -1861,7 +1837,7 @@ struct raw_turn *replay_backend_complete_messages(struct replay_backend *self,
  * @exception ReplayConditionsError always.
  */
 
-int session_replay_refuse_without_conditions(const struct replay_backend *backend)
+int session_replay_refuse_without_conditions(const ReplayBackend *backend)
 {
 	return SP_RAISE_INT(&ReplayConditionsError, "%s states no conditions, so a coding session "
 			    "cannot replay it: its context window, per-response cap and thinking "
@@ -1886,19 +1862,19 @@ int session_replay_refuse_without_conditions(const struct replay_backend *backen
  * @exception OSError, JSONDecodeError when a recording cannot be opened.
  */
 
-struct model_backend *session_replay_wrap(struct model_backend *backend, bool coding)
+ModelBackend *session_replay_wrap(ModelBackend *backend, bool coding)
 {
 	const char *replay = sp_strip(sp_env_get(SESSION_REPLAY_REPLAY_ENV, ""));
 	const char *record;
 
 	if (!sp_empty(replay)) {
 		sp_val *conditions = session_replay_conditions_from_env(NULL);
-		struct replay_backend *replayed;
+		ReplayBackend *replayed;
 
 		if (sp_err())
 			return NULL;
 
-		replayed = replay_backend_new(replay, conditions);
+		replayed = ReplayBackend::create(replay, conditions);
 
 		if (!replayed)
 			return NULL;
@@ -1915,7 +1891,7 @@ struct model_backend *session_replay_wrap(struct model_backend *backend, bool co
 	record = sp_strip(sp_env_get(SESSION_REPLAY_RECORD_ENV, ""));
 
 	if (!sp_empty(record)) {
-		struct recording_backend *recording = recording_backend_new(backend, record);
+		RecordingBackend *recording = RecordingBackend::create(backend, record);
 
 		return recording ? recording->backend : NULL;
 	}

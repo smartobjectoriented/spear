@@ -17,10 +17,10 @@
  * @return The record.
  */
 
-static struct tool_record *record(const char *name, const char *command, int64_t code,
+static ToolRecord *record(const char *name, const char *command, int64_t code,
 				  sp_val *meta, const char *result)
 {
-	struct tool_record *item = tool_record_new("c1", name, spv_dict(), result, true);
+	ToolRecord *item = ToolRecord::create("c1", name, spv_dict(), result, true);
 
 	item->command = command;
 	item->exit_code = spv_int(code);
@@ -75,13 +75,13 @@ static void test_parse_spec(void)
 		 "\"expected_exit\":true,\"marker\":\"m\"}",
 		 "invalid exit or output marker"},
 	};
-	struct experiment_spec *spec = strategy_learning_parse_spec(
+	ExperimentSpec *spec = strategy_learning_parse_spec(
 		"{\"case\": \"c1\", \"family\": \"f\", \"mode\": \"adaptive\", \"commands\": "
 		"[\"./run.sh\", \"make test\"], \"expected_exit\": 0, \"marker\": \"PASS\"}",
 		"/tmp");
 	size_t i;
 
-	SP_EXPECT_STR(experiment_spec_oracle(spec),
+	SP_EXPECT_STR(spec->oracle(),
 		      "d1cc756b3a00b1493495e27758ff49eb2b9c9a50d6e8cf6788775c53461ff42a");
 
 	for (i = 0; i < SP_ARRAY_LEN(bad); i++) {
@@ -97,21 +97,21 @@ static void test_parse_spec(void)
 
 static void test_trial(void)
 {
-	struct experiment_spec *spec = strategy_learning_parse_spec(
+	ExperimentSpec *spec = strategy_learning_parse_spec(
 		"{\"case\": \"c1\", \"family\": \"f\", \"mode\": \"adaptive\", \"commands\": "
 		"[\"./run.sh\", \"make test\"], \"expected_exit\": 0, \"marker\": \"PASS\"}",
 		"/tmp");
-	struct trial *trial = trial_new(spec, "focused");
+	Trial *trial = Trial::create(spec, "focused");
 	sp_val *meta = spv_dict_of("causal_executed", spv_bool(true), "causal_at_root",
 				   spv_bool(true), NULL);
 	sp_val *finished, *ep;
 
-	trial_observe(trial, record("read_file", NULL, 0, spv_dict(), "{}"), false, 0, 0);
-	trial_observe(trial,
+	trial->observe(record("read_file", NULL, 0, spv_dict(), "{}"), false, 0, 0);
+	trial->observe(
 		      record("terminal", "./run.sh", 0, meta,
 			     "{\"exit_code\": 0, \"output\": \"all PASS\", \"error\": null}"),
 		      false, 0, 0);
-	finished = trial_finish(trial, "completed", "completed");
+	finished = trial->finish("completed", "completed");
 	SP_EXPECT_STR(sp_json_dumps(finished),
 		      "{\"case\": \"c1\", \"family\": \"f\", \"oracle\": "
 		      "\"d1cc756b3a00b1493495e27758ff49eb2b9c9a50d6e8cf6788775c53461ff42a\", "
@@ -139,10 +139,10 @@ static void test_recommendation(void)
 		episode("a", "exploratory", false, 9), episode("b", "focused", true, 4),
 		episode("b", "exploratory", true, 4), episode("c", "focused", true, 2),
 		episode("c", "focused", true, 5), episode("c", "exploratory", true, 7));
-	struct experiment_spec *spec = strategy_learning_parse_spec(
+	ExperimentSpec *spec = strategy_learning_parse_spec(
 		"{\"case\":\"z\",\"family\":\"f\",\"mode\":\"adaptive\",\"commands\":[\"x\"],"
 		"\"expected_exit\":0,\"marker\":\"m\"}", "/tmp");
-	struct sp_vec *found = strategy_learning_comparisons(eps, "f", NULL);
+	Vec *found = strategy_learning_comparisons(eps, "f", NULL);
 	const char *note;
 
 	SP_EXPECT_INT(found->len, 2);
@@ -163,14 +163,14 @@ static void test_recommendation(void)
 
 static void test_coach(void)
 {
-	struct focused_coach *coach = focused_coach_new();
+	FocusedCoach *coach = FocusedCoach::create();
 	sp_val *meta = spv_dict_of("causal_executed", spv_bool(true), NULL);
 
-	SP_EXPECT(!focused_coach_observe(coach, record("read_file", NULL, 0, spv_dict(), "{}")));
-	SP_EXPECT(!focused_coach_observe(coach, record("read_file", NULL, 0, spv_dict(), "{}")));
-	SP_EXPECT(focused_coach_observe(coach, record("read_file", NULL, 0, spv_dict(), "{}")));
+	SP_EXPECT(!coach->observe(record("read_file", NULL, 0, spv_dict(), "{}")));
+	SP_EXPECT(!coach->observe(record("read_file", NULL, 0, spv_dict(), "{}")));
+	SP_EXPECT(coach->observe(record("read_file", NULL, 0, spv_dict(), "{}")));
 	SP_EXPECT_INT(coach->next_review, 6);
-	SP_EXPECT(focused_coach_observe(coach, record("terminal", "cd x && sh ci/t.sh -q",
+	SP_EXPECT(coach->observe(record("terminal", "cd x && sh ci/t.sh -q",
 						       1, meta, "{}")));
 }
 

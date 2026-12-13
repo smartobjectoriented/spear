@@ -23,12 +23,12 @@
  * @return Case names, in order; shared.
  */
 
-struct sp_strv *freeze_real_heldout(void)
+Strv *freeze_real_heldout(void)
 {
-	static struct sp_strv *names;
+	static Strv *names;
 
 	if (!names)
-		names = sp_strv_of("F1", "F2", "H4", NULL);
+		names = Strv::of("F1", "F2", "H4", NULL);
 
 	return names;
 }
@@ -39,12 +39,12 @@ struct sp_strv *freeze_real_heldout(void)
  * @return Case names, in order; shared.
  */
 
-struct sp_strv *freeze_regression_anchors(void)
+Strv *freeze_regression_anchors(void)
 {
-	static struct sp_strv *names;
+	static Strv *names;
 
 	if (!names)
-		names = sp_strv_of("C1", "D4", "E3", "H1", "F3", "G1", "G2", NULL);
+		names = Strv::of("C1", "D4", "E3", "H1", "F3", "G1", "G2", NULL);
 
 	return names;
 }
@@ -58,7 +58,7 @@ struct sp_strv *freeze_regression_anchors(void)
 
 sp_val *freeze_manifest(const sp_val *baselines)
 {
-	struct sp_vec *heldout = heldout_heldout();
+	Vec *heldout = heldout_heldout();
 	sp_val *rows = spv_list();
 	size_t i;
 
@@ -66,7 +66,7 @@ sp_val *freeze_manifest(const sp_val *baselines)
 		return NULL;
 
 	for (i = 0; i < heldout->len; i++) {
-		const struct scenario *scenario = static_cast<const struct scenario*>(heldout->items[i]);
+		const Scenario *scenario = static_cast<const Scenario*>(heldout->items[i]);
 		sp_val *definition = sp_json_loads(scenarios_serialize(scenario));
 
 		if (!definition)
@@ -124,8 +124,8 @@ int freeze_main_with(const char *state_dir, const char *baseline_path)
 	};
 	char *text = sp_fs_read_text(baseline_path);
 	sp_val *baselines = spv_dict();
-	struct sp_buf *buf = sp_buf_new();
-	struct sp_vec *heldout;
+	Buf *buf = Buf::create();
+	Vec *heldout;
 	sp_val *rows, *row, *manifest;
 	char *out;
 	size_t i;
@@ -166,11 +166,11 @@ int freeze_main_with(const char *state_dir, const char *baseline_path)
 		if (!line)
 			return -1;
 
-		sp_buf_add(buf, line);
-		sp_buf_addc(buf, '\n');
+		buf->add(line);
+		buf->addc('\n');
 	}
 
-	if (sp_fs_write_text(out, sp_buf_str(buf)) < 0)
+	if (sp_fs_write_text(out, buf->str()) < 0)
 		return -1;
 
 	heldout = heldout_heldout();

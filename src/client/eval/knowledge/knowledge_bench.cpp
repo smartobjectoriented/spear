@@ -51,8 +51,8 @@ static const struct knowledge_bench_case cases[] = {
 };
 
 static pthread_once_t once = PTHREAD_ONCE_INIT;
-static struct sp_vec *fact_table;
-static struct sp_vec *case_table;
+static Vec *fact_table;
+static Vec *case_table;
 
 /**
  * @brief Fills the shared tables of facts and cases.
@@ -62,14 +62,14 @@ static void build_tables(void)
 {
 	size_t i;
 
-	fact_table = sp_vec_new();
-	case_table = sp_vec_new();
+	fact_table = Vec::create();
+	case_table = Vec::create();
 
 	for (i = 0; i < SP_ARRAY_LEN(facts); i++)
-		sp_vec_push(fact_table, (void *)&facts[i]);
+		fact_table->push((void *)&facts[i]);
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++)
-		sp_vec_push(case_table, (void *)&cases[i]);
+		case_table->push((void *)&cases[i]);
 }
 
 /**
@@ -95,12 +95,12 @@ static int compare_seconds(const void *a, const void *b, void *ctx)
  * @return The middle value, or the mean of the two middle ones.
  */
 
-static double median(const struct sp_vec *values)
+static double median(const Vec *values)
 {
-	struct sp_vec *sorted = sp_vec_copy(values);
+	Vec *sorted = values->copy();
 	size_t n = sorted->len;
 
-	sp_vec_sort(sorted, compare_seconds, NULL);
+	sorted->sort(compare_seconds, NULL);
 
 	if (n % 2)
 		return *SP_VEC_AT(double, sorted, n / 2);
@@ -115,7 +115,7 @@ static double median(const struct sp_vec *values)
  * @return The maximum.
  */
 
-static double maximum(const struct sp_vec *values)
+static double maximum(const Vec *values)
 {
 	double best = *SP_VEC_AT(double, values, 0);
 	size_t i;
@@ -131,17 +131,17 @@ static double maximum(const struct sp_vec *values)
 /**
  * @brief Records one duration in the series of a key.
  *
- * @param rows     Key -> series (struct sp_vec * of double *).
+ * @param rows     Key -> series (Vec * of double *).
  * @param key      The key.
  * @param seconds  The duration.
  */
 
-static void record(struct sp_map *rows, const char *key, double seconds)
+static void record(Map *rows, const char *key, double seconds)
 {
 	double *slot = SP_NEW(double);
 
 	*slot = seconds;
-	sp_vec_push(static_cast<struct sp_vec*>(sp_map_get(rows, key)), slot);
+	(static_cast<Vec*>(rows->get(key)))->push(slot);
 }
 
 /**
@@ -156,12 +156,12 @@ static void record(struct sp_map *rows, const char *key, double seconds)
 
 static sp_val *post_json(const char *url, const sp_val *body, double timeout)
 {
-	struct sp_http_resp *response = sp_http_post_json(url, body, NULL, timeout);
+	HttpResp *response = sp_http_post_json(url, body, NULL, timeout);
 
 	if (!response || sp_http_raise_for_status(response) < 0)
 		return NULL;
 
-	return sp_http_resp_json(response);
+	return response->json();
 }
 
 /**
@@ -202,7 +202,7 @@ const char *knowledge_bench_here(void)
  * @return The shared table (struct knowledge_bench_fact *); not to be modified.
  */
 
-const struct sp_vec *knowledge_bench_facts(void)
+const Vec *knowledge_bench_facts(void)
 {
 	pthread_once(&once, build_tables);
 
@@ -215,7 +215,7 @@ const struct sp_vec *knowledge_bench_facts(void)
  * @return The shared table (struct knowledge_bench_case *); not to be modified.
  */
 
-const struct sp_vec *knowledge_bench_cases(void)
+const Vec *knowledge_bench_cases(void)
 {
 	pthread_once(&once, build_tables);
 
@@ -231,19 +231,19 @@ const struct sp_vec *knowledge_bench_cases(void)
  * @param store      Store to write into.
  * @param workspace  Workspace identifier.
  * @param size       Number of records to add.
- * @return The records as stored (struct record *), in order; NULL with a
+ * @return The records as stored (Record *), in order; NULL with a
  *         pending error on failure.
  * @exception KnowledgeError when the store refuses a record.
  */
 
-struct sp_vec *knowledge_bench_records(struct knowledge_store *store, const char *workspace,
+Vec *knowledge_bench_records(KnowledgeStore *store, const char *workspace,
 				       int64_t size)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	int64_t index;
 
 	for (index = 0; index < size; index++) {
-		struct record *item;
+		Record *item;
 		const char *subject, *statement;
 		enum kind kind;
 
@@ -259,13 +259,13 @@ struct sp_vec *knowledge_bench_records(struct knowledge_store *store, const char
 					   (long long)index, (long long)(index % 7), (long long)index);
 		}
 
-		item = knowledge_store_add(store, workspace, kind, subject, statement,
+		item = store->add(workspace, kind, subject, statement,
 					   PROVENANCE_USER_CONFIRMED, NULL);
 
 		if (!item)
 			return NULL;
 
-		sp_vec_push(found, item);
+		found->push(item);
 	}
 
 	return found;
@@ -354,12 +354,12 @@ int knowledge_bench_tokens_bench(const char *url)
 	printf("  records  mode     all-in-full  selection  +1-shown  saving\n");
 
 	for (s = 0; s < SP_ARRAY_LEN(sizes); s++) {
-		struct knowledge_store *store = knowledge_store_new(":memory:", NULL, false, NULL,
+		KnowledgeStore *store = KnowledgeStore::create(":memory:", NULL, false, NULL,
 								    NULL);
-		struct sp_buf *all = sp_buf_new();
-		struct selection *selection;
-		struct sp_vec *listed, *history;
-		struct record *first;
+		Buf *all = Buf::create();
+		Selection *selection;
+		Vec *listed, *history;
+		Record *first;
 		int64_t everything, shown, one;
 
 		if (!store)
@@ -370,14 +370,14 @@ int knowledge_bench_tokens_bench(const char *url)
 		if (!listed)
 			return -1;
 
-		sp_buf_add(all, WORKSPACE_KNOWLEDGE_HEADER);
+		all->add(WORKSPACE_KNOWLEDGE_HEADER);
 
 		for (i = 0; i < listed->len; i++) {
-			sp_buf_add(all, workspace_knowledge_full(static_cast<const struct record*>(listed->items[i])));
-			sp_buf_add(all, "\n");
+			all->add(workspace_knowledge_full(static_cast<const Record*>(listed->items[i])));
+			all->add("\n");
 		}
 
-		everything = count(ctx, sp_buf_str(all));
+		everything = count(ctx, all->str());
 
 		if (everything < 0)
 			return -1;
@@ -392,8 +392,8 @@ int knowledge_bench_tokens_bench(const char *url)
 		if (shown < 0)
 			return -1;
 
-		first = static_cast<struct record*>(listed->items[0]);
-		history = knowledge_store_history(store, "bench", first->record_id);
+		first = static_cast<Record*>(listed->items[0]);
+		history = store->history("bench", first->record_id);
 
 		if (!history)
 			return -1;
@@ -411,7 +411,7 @@ int knowledge_bench_tokens_bench(const char *url)
 		printf("  %7lld  %-7s  %11lld  %9lld  %8lld  %5.0f%%\n", (long long)sizes[s],
 		       selection->mode, (long long)everything, (long long)shown, (long long)one,
 		       100 * (1 - (double)shown / (double)everything));
-		knowledge_store_close(store);
+		store->close();
 	}
 
 	return 0;
@@ -488,10 +488,10 @@ int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t c
 	       (long long)chars);
 
 	for (s = 0; s < SP_ARRAY_LEN(sizes); s++) {
-		struct knowledge_store *store = knowledge_store_new(":memory:", NULL, false, NULL,
+		KnowledgeStore *store = KnowledgeStore::create(":memory:", NULL, false, NULL,
 								    NULL);
-		struct sp_strv *mistakes = sp_strv_new();
-		struct sp_vec *listed;
+		Strv *mistakes = Strv::create();
+		Vec *listed;
 		int64_t right = 0;
 		char *text;
 
@@ -512,8 +512,8 @@ int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t c
 			      workspace_knowledge_index(listed, chars), NULL);
 
 		for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-			const struct record *target = static_cast<const struct record*>(listed->items[cases[i].target]);
-			struct sp_strv *found;
+			const Record *target = static_cast<const Record*>(listed->items[cases[i].target]);
+			Strv *found;
 			const char *chosen, *picked;
 			char *answer;
 
@@ -529,7 +529,7 @@ int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t c
 			if (!answer)
 				return -1;
 
-			found = sp_re_findall_p("k-[0-9a-f]{12}", 0, answer);
+			found = Re::findall_p("k-[0-9a-f]{12}", 0, answer);
 			chosen = found && found->len ? found->items[0]
 						     : sp_cpslice(sp_strip(answer), 0, 20);
 
@@ -541,7 +541,7 @@ int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t c
 			picked = chosen;
 
 			for (j = 0; j < listed->len; j++) {
-				const struct record *r = static_cast<const struct record*>(listed->items[j]);
+				const Record *r = static_cast<const Record*>(listed->items[j]);
 
 				if (sp_streq(r->record_id, chosen)) {
 					picked = r->subject;
@@ -549,7 +549,7 @@ int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t c
 				}
 			}
 
-			sp_strv_push(mistakes, sp_fmt("%s: chose %s, expected %s",
+			mistakes->push(sp_fmt("%s: chose %s, expected %s",
 						      sp_repr(sp_cpslice(cases[i].question, 0, 55)),
 						      sp_repr(picked), sp_repr(target->subject)));
 		}
@@ -560,7 +560,7 @@ int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t c
 		for (i = 0; i < mistakes->len; i++)
 			printf("      %s\n", mistakes->items[i]);
 
-		knowledge_store_close(store);
+		store->close();
 	}
 
 	return 0;
@@ -573,13 +573,13 @@ int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t c
  * @return 0; -1 with a pending error on failure.
  */
 
-static int latency_round(struct sp_map *rows)
+static int latency_round(Map *rows)
 {
 	static const enum lifecycle active_only[] = { LIFECYCLE_ACTIVE };
-	struct knowledge_store *store;
-	struct source_ref *source;
-	struct sp_vec *listed, *active, *history, *sources = sp_vec_new();
-	struct record *item;
+	KnowledgeStore *store;
+	SourceRef *source;
+	Vec *listed, *active, *history, *sources = Vec::create();
+	Record *item;
 	const char *why;
 	char *directory, *path;
 	double clock;
@@ -595,7 +595,7 @@ static int latency_round(struct sp_map *rows)
 	if (sp_fs_write_text(sp_path_join(directory, "Makefile", NULL), "all: firmware.elf\n") < 0)
 		return -1;
 
-	store = knowledge_store_new(path, NULL, false, NULL, NULL);
+	store = KnowledgeStore::create(path, NULL, false, NULL, NULL);
 
 	if (!store)
 		return -1;
@@ -607,10 +607,10 @@ static int latency_round(struct sp_map *rows)
 
 	source = workspace_knowledge_source_evidence(directory, "Makefile", "all: firmware.elf",
 						     NULL, &why);
-	sp_vec_push(sources, source);
+	sources->push(source);
 
 	for (index = 0; index < 20; index++) {
-		if (!knowledge_store_add(store, "bench", KIND_BUILD_FACT,
+		if (!store->add("bench", KIND_BUILD_FACT,
 					 sp_fmt("target %d", index),
 					 sp_fmt("Target %d builds firmware.elf.", index),
 					 PROVENANCE_PROJECT_SOURCE,
@@ -618,17 +618,17 @@ static int latency_round(struct sp_map *rows)
 			return -1;
 	}
 
-	knowledge_store_close(store);
+	store->close();
 
 	clock = sp_time_perf_counter();
-	store = knowledge_store_new(path, NULL, false, NULL, NULL);
+	store = KnowledgeStore::create(path, NULL, false, NULL, NULL);
 	record(rows, "open", sp_time_perf_counter() - clock);
 
 	if (!store)
 		return -1;
 
 	clock = sp_time_perf_counter();
-	active = knowledge_store_list(store, "bench", active_only, 1);
+	active = store->list("bench", active_only, 1);
 	record(rows, "query", sp_time_perf_counter() - clock);
 
 	if (!active)
@@ -636,7 +636,7 @@ static int latency_round(struct sp_map *rows)
 
 	clock = sp_time_perf_counter();
 
-	if (!knowledge_store_validate(store, "bench", directory))
+	if (!store->validate("bench", directory))
 		return -1;
 
 	record(rows, "stale check", sp_time_perf_counter() - clock);
@@ -649,14 +649,14 @@ static int latency_round(struct sp_map *rows)
 	record(rows, "render", sp_time_perf_counter() - clock);
 
 	clock = sp_time_perf_counter();
-	item = knowledge_store_get(store, "bench",
-				   ((struct record *)listed->items[3])->record_id);
+	item = store->get("bench",
+				   ((Record *)listed->items[3])->record_id);
 
 	if (!item && sp_err())
 		return -1;
 
-	history = knowledge_store_history(store, "bench",
-					  ((struct record *)listed->items[3])->record_id);
+	history = store->history("bench",
+					  ((Record *)listed->items[3])->record_id);
 
 	if (!history || !workspace_knowledge_detail(item, history))
 		return -1;
@@ -665,12 +665,12 @@ static int latency_round(struct sp_map *rows)
 
 	clock = sp_time_perf_counter();
 
-	if (!knowledge_store_add(store, "bench", KIND_DECISION, "bench", "A decision.",
+	if (!store->add("bench", KIND_DECISION, "bench", "A decision.",
 				 PROVENANCE_USER_CONFIRMED, NULL))
 		return -1;
 
 	record(rows, "write", sp_time_perf_counter() - clock);
-	knowledge_store_close(store);
+	store->close();
 
 	return sp_fs_rmtree(directory, false);
 }
@@ -689,12 +689,12 @@ int knowledge_bench_latency_bench(void)
 {
 	static const char *const keys[] = { "open", "query", "stale check", "render", "detail",
 					    "write" };
-	struct sp_map *rows = sp_map_new();
+	Map *rows = Map::create();
 	size_t i;
 	int run;
 
 	for (i = 0; i < SP_ARRAY_LEN(keys); i++)
-		sp_map_set(rows, keys[i], sp_vec_new());
+		rows->set(keys[i], Vec::create());
 
 	for (run = 0; run < 5; run++) {
 		if (latency_round(rows) < 0)
@@ -704,7 +704,7 @@ int knowledge_bench_latency_bench(void)
 	printf("latency (120 records, 20 bound to a file; 5 runs; ms median / max):\n");
 
 	for (i = 0; i < SP_ARRAY_LEN(keys); i++) {
-		const struct sp_vec *values = static_cast<const struct sp_vec*>(sp_map_get(rows, keys[i]));
+		const Vec *values = static_cast<const Vec*>(rows->get(keys[i]));
 
 		printf("  %-12s %8.2f / %8.2f\n", keys[i], 1000 * median(values),
 		       1000 * maximum(values));
@@ -726,33 +726,33 @@ int knowledge_bench_latency_bench(void)
 
 int knowledge_bench_main(int argc, char **argv)
 {
-	struct sp_args *parser = sp_args_new(SP_TEMP(struct sp_args_parser_opt, {
+	Args *parser = Args::create(SP_TEMP(struct sp_args_parser_opt, {
 		.description = "Benchmarks for workspace knowledge exposure." }));
 	const char *what;
 	sp_val *args;
 	int status;
 
-	sp_args_add(parser, "what", SP_TEMP(struct sp_args_opt, {
-		.choices = sp_args_choices("tokens", "discovery", "latency", NULL) }));
-	sp_args_add(parser, "--tokenize", NULL);
-	sp_args_add(parser, "--model", NULL);
-	sp_args_add(parser, "--model-name", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("qwen4") }));
-	sp_args_add(parser, "--chars",
+	parser->add("what", SP_TEMP(struct sp_args_opt, {
+		.choices = Args::choices("tokens", "discovery", "latency", NULL) }));
+	parser->add("--tokenize", NULL);
+	parser->add("--model", NULL);
+	parser->add("--model-name", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("qwen4") }));
+	parser->add("--chars",
 		    SP_TEMP(struct sp_args_opt, {
 					   .dflt = spv_int(WORKSPACE_KNOWLEDGE_SUMMARY_CHARS) , .type = &sp_args_type_int }));
-	args = sp_args_parse_argv(parser, argc, argv);
+	args = parser->parse_argv(argc, argv);
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	what = sp_args_get_str(args, "what");
+	what = Args::get_str(args, "what");
 
 	if (sp_streq(what, "tokens"))
-		status = knowledge_bench_tokens_bench(sp_args_get_str(args, "tokenize"));
+		status = knowledge_bench_tokens_bench(Args::get_str(args, "tokenize"));
 	else if (sp_streq(what, "discovery"))
 		status = knowledge_bench_discovery_bench(
-			sp_args_get_str(args, "model"), sp_args_get_str(args, "model_name"),
-			sp_args_get_int(args, "chars", WORKSPACE_KNOWLEDGE_SUMMARY_CHARS));
+			Args::get_str(args, "model"), Args::get_str(args, "model_name"),
+			Args::get_int(args, "chars", WORKSPACE_KNOWLEDGE_SUMMARY_CHARS));
 	else
 		status = knowledge_bench_latency_bench();
 

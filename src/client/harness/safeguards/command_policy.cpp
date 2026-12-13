@@ -2,8 +2,8 @@
 /*
  * Command classification and authorization.
  *
- * struct command_policy decides what a shell command needs and whether the
- * current mode grants it; struct tool_policy does the same for filesystem and
+ * CommandPolicy decides what a shell command needs and whether the
+ * current mode grants it; ToolPolicy does the same for filesystem and
  * persistence mutations. Neither runs anything.
  */
 
@@ -182,45 +182,45 @@ static const char *const fixed_sandbox_mount_points[] = {
  */
 
 static struct {
-	struct sp_set *read_only_bins;
-	struct sp_set *shell_editors;
-	struct sp_set *git_read_only;
-	struct sp_set *workspace_mutating_bins;
-	struct sp_set *interpreter_bins;
-	struct sp_set *interpreter_test_modules;
-	struct sp_set *dangerous_bins;
-	struct sp_set *code_runners;
-	struct sp_set *deferred_runners;
-	struct sp_set *unmodelled_launchers;
-	struct sp_set *awk_bins;
-	struct sp_set *find_runs;
-	struct sp_set *find_writes;
-	struct sp_set *shell_builtins;
-	struct sp_set *network_bins;
-	struct sp_set *ssh_bins;
-	struct sp_set *container_bins;
-	struct sp_set *gpu_bins;
-	struct sp_set *git_network_write;
-	struct sp_set *git_local_write;
-	struct sp_set *git_network_only;
-	struct sp_set *git_commit;
-	struct sp_set *git_merge;
-	struct sp_set *redirect_sinks;
-	struct sp_set *sensitive_capabilities;
-	struct sp_set *removers;
-	struct sp_set *beside_cleanup;
-	struct sp_set *find_valued;
-	struct sp_set *heredoc_shells;
-	struct sp_set *shell_openers;
-	struct sp_set *shell_closers;
-	struct sp_set *stage_keywords;
-	struct sp_set *separators;
-	struct sp_set *script_shells;
-	struct sp_set *build_bins;
-	struct sp_set *beside_a_build;
-	struct sp_set *git_plain_options;
-	struct sp_set *beside_git;
-	struct sp_set *removal_bins;
+	Set *read_only_bins;
+	Set *shell_editors;
+	Set *git_read_only;
+	Set *workspace_mutating_bins;
+	Set *interpreter_bins;
+	Set *interpreter_test_modules;
+	Set *dangerous_bins;
+	Set *code_runners;
+	Set *deferred_runners;
+	Set *unmodelled_launchers;
+	Set *awk_bins;
+	Set *find_runs;
+	Set *find_writes;
+	Set *shell_builtins;
+	Set *network_bins;
+	Set *ssh_bins;
+	Set *container_bins;
+	Set *gpu_bins;
+	Set *git_network_write;
+	Set *git_local_write;
+	Set *git_network_only;
+	Set *git_commit;
+	Set *git_merge;
+	Set *redirect_sinks;
+	Set *sensitive_capabilities;
+	Set *removers;
+	Set *beside_cleanup;
+	Set *find_valued;
+	Set *heredoc_shells;
+	Set *shell_openers;
+	Set *shell_closers;
+	Set *stage_keywords;
+	Set *separators;
+	Set *script_shells;
+	Set *build_bins;
+	Set *beside_a_build;
+	Set *git_plain_options;
+	Set *beside_git;
+	Set *removal_bins;
 } sets;
 
 static pthread_once_t sets_once = PTHREAD_ONCE_INIT;
@@ -238,7 +238,7 @@ static inline void need_sets(void)
 	pthread_once(&sets_once, build_sets);
 }
 
-#define S(field) (need_sets(), (const struct sp_set *)sets.field)
+#define S(field) (need_sets(), (const Set *)sets.field)
 
 /**
  * @brief Tells whether a pattern matches at the start of a string.
@@ -250,7 +250,7 @@ static inline void need_sets(void)
 
 static bool re_match(const char *pattern, const char *s)
 {
-	return sp_re_match_p(pattern, 0, s) != NULL;
+	return Re::match_p(pattern, 0, s) != NULL;
 }
 
 /**
@@ -263,7 +263,7 @@ static bool re_match(const char *pattern, const char *s)
 
 static bool re_search(const char *pattern, const char *s)
 {
-	return sp_re_search_p(pattern, 0, s) != NULL;
+	return Re::search_p(pattern, 0, s) != NULL;
 }
 
 /**
@@ -276,7 +276,7 @@ static bool re_search(const char *pattern, const char *s)
 
 static bool re_full(const char *pattern, const char *s)
 {
-	return sp_re_fullmatch_p(pattern, 0, s) != NULL;
+	return Re::fullmatch_p(pattern, 0, s) != NULL;
 }
 
 /**
@@ -305,9 +305,9 @@ static bool among(const char *s, const char *const *words)
  * @return A new list.
  */
 
-static struct sp_strv *from(const struct sp_strv *argv, size_t from_index)
+static Strv *from(const Strv *argv, size_t from_index)
 {
-	return sp_strv_slice(argv, (int64_t)from_index, SP_END);
+	return Strv::slice(argv, (int64_t)from_index, SP_END);
 }
 
 /**
@@ -317,9 +317,9 @@ static struct sp_strv *from(const struct sp_strv *argv, size_t from_index)
  * @return The words; NULL, with no error pending, when the quoting does not close.
  */
 
-static struct sp_strv *split_words(const char *text)
+static Strv *split_words(const char *text)
 {
-	struct sp_strv *argv = sp_shlex_split(text);
+	Strv *argv = sp_shlex_split(text);
 
 	if (!argv)
 		sp_err_clear();
@@ -337,12 +337,12 @@ static struct sp_strv *split_words(const char *text)
  * @return The paths, normalized, each once.
  */
 
-struct sp_strv *command_policy_credential_paths(void)
+Strv *CommandPolicy::credential_paths()
 {
 	const char *states[2] = { sp_env_get("SPEAR_STATE_DIR", ""),
 				  sp_path_expanduser("~/.spear/state") };
 	const char *homes[2] = { sp_path_expanduser("~"), sp_env_get("HOME", "") };
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 	const char *token_file;
 	const char *paths[2];
 	char *resolved;
@@ -360,8 +360,8 @@ struct sp_strv *command_policy_credential_paths(void)
 		for (j = 0; base && *base && names[j]; j++) {
 			char *path = sp_path_normpath(sp_path_join(base, names[j], NULL));
 
-			if (sp_fs_lexists(path) && !sp_strv_contains(found, path))
-				sp_strv_push(found, path);
+			if (sp_fs_lexists(path) && !found->contains(path))
+				found->push(path);
 		}
 	}
 
@@ -385,8 +385,8 @@ struct sp_strv *command_policy_credential_paths(void)
 		paths[1] = sp_path_normpath(resolved);
 
 		for (i = 0; i < 2; i++) {
-			if (!sp_strv_contains(found, paths[i]))
-				sp_strv_push(found, paths[i]);
+			if (!found->contains(paths[i]))
+				found->push(paths[i]);
 		}
 	}
 
@@ -400,9 +400,9 @@ struct sp_strv *command_policy_credential_paths(void)
  * @return True for a credential path or a path under one.
  */
 
-bool command_policy_holds_credentials(const char *path)
+bool CommandPolicy::holds_credentials(const char *path)
 {
-	struct sp_strv *secrets = command_policy_credential_paths();
+	Strv *secrets = CommandPolicy::credential_paths();
 	char *normal = sp_path_normpath(path);
 	size_t i;
 
@@ -466,18 +466,18 @@ static char *mask_quoted(const char *command)
  * @return The assessment: reason "", no capability, no host read path.
  */
 
-struct command_assessment *command_assessment_new(const char *command,
-						  const struct sp_strv *argv,
-						  enum command_classification classification)
+CommandAssessment *CommandAssessment::create(const char *command,
+						     const Strv *argv,
+						     enum command_classification classification)
 {
-	struct command_assessment *self = SP_NEW(struct command_assessment);
+	CommandAssessment *self = SP_NEW(CommandAssessment);
 
 	self->command = command;
-	self->argv = argv ? sp_strv_copy(argv) : sp_strv_new();
+	self->argv = argv ? argv->copy() : Strv::create();
 	self->classification = classification;
 	self->reason = "";
-	self->required_capabilities = sp_set_new();
-	self->host_read_paths = sp_strv_new();
+	self->required_capabilities = Set::create();
+	self->host_read_paths = Strv::create();
 
 	return self;
 }
@@ -490,13 +490,13 @@ struct command_assessment *command_assessment_new(const char *command,
  * @return The outcome.
  */
 
-struct authorization_result *authorization_result_new(struct tool_result *result,
-						      struct sp_set *granted_capabilities)
+AuthorizationResult *AuthorizationResult::create(ToolResult *result,
+							 Set *granted_capabilities)
 {
-	struct authorization_result *self = SP_NEW(struct authorization_result);
+	AuthorizationResult *self = SP_NEW(AuthorizationResult);
 
 	self->result = result;
-	self->granted_capabilities = granted_capabilities ? granted_capabilities : sp_set_new();
+	self->granted_capabilities = granted_capabilities ? granted_capabilities : Set::create();
 
 	return self;
 }
@@ -504,13 +504,12 @@ struct authorization_result *authorization_result_new(struct tool_result *result
 /**
  * @brief Tells whether the command may run.
  *
- * @param self  Outcome to read.
  * @return True when no terminal result was set.
  */
 
-bool authorization_result_allowed(const struct authorization_result *self)
+bool AuthorizationResult::allowed() const
 {
-	return self->result == NULL;
+	return this->result == NULL;
 }
 
 /**
@@ -523,16 +522,16 @@ bool authorization_result_allowed(const struct authorization_result *self)
  * @return The valid names declared.
  */
 
-static struct sp_set *observe_commands(void)
+static Set *observe_commands(void)
 {
-	struct sp_strv *names = sp_re_split_p("[\\s,]+", 0,
+	Strv *names = Re::split_p("[\\s,]+", 0,
 					      sp_env_get("SPEAR_OBSERVE_COMMANDS", ""), 0);
-	struct sp_set *found = sp_set_new();
+	Set *found = Set::create();
 	size_t i;
 
 	for (i = 0; names && i < names->len; i++) {
 		if (re_full("[A-Za-z0-9][A-Za-z0-9._+-]*", names->items[i]))
-			sp_set_add(found, names->items[i]);
+			Set::add(found, names->items[i]);
 	}
 
 	return found;
@@ -544,26 +543,26 @@ static struct sp_set *observe_commands(void)
 
 static void build_sets(void)
 {
-	sets.read_only_bins = sp_set_of(
+	sets.read_only_bins = Set::of(
 		"cat", "ls", "rg", "grep", "egrep", "fgrep", "find", "head", "tail", "wc", "stat",
 		"file", "pwd", "tree", "du", "df", "which", "type", "readlink", "basename",
 		"dirname", "md5sum", "sha256sum", "diff", "sort", "uniq", "cut", "sed", "tr",
 		"printf", "nl", "tac", "rev", "column", "realpath", "nproc", "uname", "date", "id",
 		"findmnt", NULL);
-	sp_set_update(sets.read_only_bins, observe_commands());
-	sets.shell_editors = sp_set_of("ed", "red", "ex", "vi", "vim", "nvim", "view", "vimdiff",
+	sets.read_only_bins->update(observe_commands());
+	sets.shell_editors = Set::of("ed", "red", "ex", "vi", "vim", "nvim", "view", "vimdiff",
 				       "emacs", "nano", "pico", "joe", "mcedit", NULL);
-	sets.git_read_only = sp_set_of("status", "log", "diff", "show", "branch", "ls-files",
+	sets.git_read_only = Set::of("status", "log", "diff", "show", "branch", "ls-files",
 				       "blame", "describe", "rev-parse", "reflog", NULL);
 
 	/* `tee` writes a file with no redirection operator at all. */
 
-	sets.workspace_mutating_bins = sp_set_of("make", "cmake", "ninja", "pytest", "tee", "cp",
+	sets.workspace_mutating_bins = Set::of("make", "cmake", "ninja", "pytest", "tee", "cp",
 						 "gcc", "cc", "g++", "c++", "clang", "clang++",
 						 NULL);
-	sets.interpreter_bins = sp_set_of("python", "python3", NULL);
-	sets.interpreter_test_modules = sp_set_of("pytest", "unittest", NULL);
-	sets.dangerous_bins = sp_set_of(
+	sets.interpreter_bins = Set::of("python", "python3", NULL);
+	sets.interpreter_test_modules = Set::of("pytest", "unittest", NULL);
+	sets.dangerous_bins = Set::of(
 		"sudo", "su", "doas", "rm", "mv", "dd", "mkfs", "mount", "umount", "chmod", "chown",
 		"kill", "pkill", "shutdown", "reboot", "rsync", "python", "python3", "bash", "sh",
 		"zsh", "fish", "env", "dash", "ash", "ksh", "mksh", "csh", "tcsh", "busybox", "pypy",
@@ -575,42 +574,42 @@ static void build_sets(void)
 	 * way: modes inside the mounts, the sandbox's own PID namespace.
 	 */
 
-	sets.code_runners = sp_set_of(
+	sets.code_runners = Set::of(
 		"python", "python3", "pypy", "pypy3", "perl", "ruby", "node", "nodejs", "php", "lua",
 		"tclsh", "Rscript", "env", "bash", "sh", "zsh", "fish", "dash", "ash", "ksh", "mksh",
 		"csh", "tcsh", "chmod", "chown", "kill", "pkill", NULL);
-	sets.deferred_runners = sp_set_of("eval", "coproc", "trap", NULL);
-	sets.unmodelled_launchers = sp_set_of("unshare", "nsenter", "watch", "script", NULL);
-	sets.awk_bins = sp_set_of("awk", "gawk", "mawk", "nawk", NULL);
-	sets.find_runs = sp_set_of("-exec", "-execdir", "-ok", "-okdir", NULL);
-	sets.find_writes = sp_set_of("-delete", "-fprint", "-fprint0", "-fprintf", "-fls", NULL);
-	sets.shell_builtins = sp_set_of("cd", ".", "source", "export", "set", "unset", "echo",
+	sets.deferred_runners = Set::of("eval", "coproc", "trap", NULL);
+	sets.unmodelled_launchers = Set::of("unshare", "nsenter", "watch", "script", NULL);
+	sets.awk_bins = Set::of("awk", "gawk", "mawk", "nawk", NULL);
+	sets.find_runs = Set::of("-exec", "-execdir", "-ok", "-okdir", NULL);
+	sets.find_writes = Set::of("-delete", "-fprint", "-fprint0", "-fprintf", "-fls", NULL);
+	sets.shell_builtins = Set::of("cd", ".", "source", "export", "set", "unset", "echo",
 					"true", "false", "test", "[", "read", "mapfile",
 					"readarray", NULL);
-	sets.network_bins = sp_set_of("curl", "wget", NULL);
-	sets.ssh_bins = sp_set_of("ssh", "scp", "sftp", NULL);
-	sets.container_bins = sp_set_of("docker", "podman", NULL);
-	sets.gpu_bins = sp_set_of("nvidia-smi", NULL);
-	sets.git_network_write = sp_set_of("clone", "fetch", "pull", NULL);
-	sets.git_local_write = sp_set_of("add", "restore", "checkout", "switch", "stash", "clean",
+	sets.network_bins = Set::of("curl", "wget", NULL);
+	sets.ssh_bins = Set::of("ssh", "scp", "sftp", NULL);
+	sets.container_bins = Set::of("docker", "podman", NULL);
+	sets.gpu_bins = Set::of("nvidia-smi", NULL);
+	sets.git_network_write = Set::of("clone", "fetch", "pull", NULL);
+	sets.git_local_write = Set::of("add", "restore", "checkout", "switch", "stash", "clean",
 					 NULL);
-	sets.git_network_only = sp_set_of("push", NULL);
-	sets.git_commit = sp_set_of("commit", NULL);
-	sets.git_merge = sp_set_of("merge", NULL);
-	sets.redirect_sinks = sp_set_of("/dev/null", "/dev/stdout", "/dev/stderr", NULL);
+	sets.git_network_only = Set::of("push", NULL);
+	sets.git_commit = Set::of("commit", NULL);
+	sets.git_merge = Set::of("merge", NULL);
+	sets.redirect_sinks = Set::of("/dev/null", "/dev/stdout", "/dev/stderr", NULL);
 
 	/*
 	 * Leaving the declared trees is confirmable in ASK for the same reason
 	 * a network call is: it reaches something the user did not hand over.
 	 */
 
-	sets.sensitive_capabilities = sp_set_of(CAP(HOST_READ), CAP(NETWORK), CAP(REMOTE_WRITE),
+	sets.sensitive_capabilities = Set::of(CAP(HOST_READ), CAP(NETWORK), CAP(REMOTE_WRITE),
 						CAP(GIT_PUBLISH), CAP(GIT_FETCH_VERIFY), CAP(SSH),
 						CAP(GPU), CAP(CONTAINER_RUNTIME), CAP(SECRETS), NULL);
-	sets.removers = sp_set_of("rm", "rmdir", "unlink", NULL);
-	sets.beside_cleanup = sp_set_of("ls", "echo", "true", "false", "test", "[", "pwd", "stat",
+	sets.removers = Set::of("rm", "rmdir", "unlink", NULL);
+	sets.beside_cleanup = Set::of("ls", "echo", "true", "false", "test", "[", "pwd", "stat",
 					"cat", "head", "tail", "wc", "du", NULL);
-	sets.find_valued = sp_set_of("-name", "-iname", "-path", "-ipath", "-type", "-maxdepth",
+	sets.find_valued = Set::of("-name", "-iname", "-path", "-ipath", "-type", "-maxdepth",
 				     "-mindepth", NULL);
 
 	/*
@@ -618,35 +617,35 @@ static void build_sets(void)
 	 * scanned; one fed to another interpreter is that program's code.
 	 */
 
-	sets.heredoc_shells = sp_set_of("sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "eval",
+	sets.heredoc_shells = Set::of("sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "eval",
 					NULL);
-	sets.shell_openers = sp_set_of("do", "then", "else", "elif", "if", "while", "until", "!",
+	sets.shell_openers = Set::of("do", "then", "else", "elif", "if", "while", "until", "!",
 				       NULL);
-	sets.shell_closers = sp_set_of("done", "fi", NULL);
-	sets.stage_keywords = sp_set_of("do", "then", "else", "elif", "!", "{", NULL);
-	sets.separators = sp_set_of("|", "||", "&&", ";", "&", "(", ")", "<", ">", "<(", ">(",
+	sets.shell_closers = Set::of("done", "fi", NULL);
+	sets.stage_keywords = Set::of("do", "then", "else", "elif", "!", "{", NULL);
+	sets.separators = Set::of("|", "||", "&&", ";", "&", "(", ")", "<", ">", "<(", ">(",
 				    ")<", NULL);
-	sets.script_shells = sp_set_of("bash", "sh", "dash", "ash", "ksh", "mksh", "zsh", NULL);
+	sets.script_shells = Set::of("bash", "sh", "dash", "ash", "ksh", "mksh", "zsh", NULL);
 
 	/*
 	 * What builds or tests: the build tools and test runners the policy
 	 * lets write, BitBake, and a project's own build drivers.
 	 */
 
-	sets.build_bins = sp_set_copy(sets.workspace_mutating_bins);
-	sp_set_del(sets.build_bins, "tee");
-	sp_set_update(sets.build_bins,
-		      sp_set_of("gmake", "meson", "scons", "ctest", "bitbake", NULL));
+	sets.build_bins = sets.workspace_mutating_bins->copy();
+	Set::del(sets.build_bins, "tee");
+	sets.build_bins->update(
+		      Set::of("gmake", "meson", "scons", "ctest", "bitbake", NULL));
 
 	/* What may run beside a build without taking its authority: what writes no file. */
 
-	sets.beside_a_build = sp_set_union(sets.shell_builtins, sets.read_only_bins);
-	sp_set_update(sets.beside_a_build, sp_set_of("printf", "nproc", "sleep", "wait", "date",
+	sets.beside_a_build = sets.shell_builtins->union_(sets.read_only_bins);
+	sets.beside_a_build->update(Set::of("printf", "nproc", "sleep", "wait", "date",
 						     "uname", "exit", NULL));
 
 	/* Global options that leave git where it is and reading what it reads. */
 
-	sets.git_plain_options = sp_set_of(
+	sets.git_plain_options = Set::of(
 		"--no-pager", "-P", "-p", "--paginate", "--no-optional-locks",
 		"--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs",
 		"--icase-pathspecs", "--no-replace-objects", "--no-lazy-fetch", "--no-advice",
@@ -657,11 +656,11 @@ static void build_sets(void)
 	 * no program of the command's choosing and writes no file.
 	 */
 
-	sets.beside_git = sp_set_copy(sets.read_only_bins);
-	sp_set_del(sets.beside_git, "find");
-	sp_set_update(sets.beside_git,
-		      sp_set_of("echo", "printf", "true", "false", "test", "[", "pwd", NULL));
-	sets.removal_bins = sp_set_of("rm", "rmdir", "unlink", "shred", "mv", "rename", NULL);
+	sets.beside_git = sets.read_only_bins->copy();
+	Set::del(sets.beside_git, "find");
+	sets.beside_git->update(
+		      Set::of("echo", "printf", "true", "false", "test", "[", "pwd", NULL));
+	sets.removal_bins = Set::of("rm", "rmdir", "unlink", "shred", "mv", "rename", NULL);
 }
 
 /**
@@ -673,7 +672,7 @@ static void build_sets(void)
  * @return The program names.
  */
 
-const struct sp_set *command_policy_read_only_bins(void)
+const Set *CommandPolicy::read_only_bins()
 {
 	return S(read_only_bins);
 }
@@ -684,7 +683,7 @@ const struct sp_set *command_policy_read_only_bins(void)
  * @return The subcommand names.
  */
 
-const struct sp_set *command_policy_git_read_only(void)
+const Set *CommandPolicy::git_read_only()
 {
 	return S(git_read_only);
 }
@@ -695,7 +694,7 @@ const struct sp_set *command_policy_git_read_only(void)
  * @return The program names.
  */
 
-const struct sp_set *command_policy_workspace_mutating_bins(void)
+const Set *CommandPolicy::workspace_mutating_bins()
 {
 	return S(workspace_mutating_bins);
 }
@@ -706,7 +705,7 @@ const struct sp_set *command_policy_workspace_mutating_bins(void)
  * @return The program names.
  */
 
-const struct sp_set *command_policy_dangerous_bins(void)
+const Set *CommandPolicy::dangerous_bins()
 {
 	return S(dangerous_bins);
 }
@@ -717,7 +716,7 @@ const struct sp_set *command_policy_dangerous_bins(void)
  * @return The builtin names.
  */
 
-const struct sp_set *command_policy_shell_builtins(void)
+const Set *CommandPolicy::shell_builtins()
 {
 	return S(shell_builtins);
 }
@@ -728,7 +727,7 @@ const struct sp_set *command_policy_shell_builtins(void)
  * @return The program names.
  */
 
-const struct sp_set *command_policy_network_bins(void)
+const Set *CommandPolicy::network_bins()
 {
 	return S(network_bins);
 }
@@ -739,7 +738,7 @@ const struct sp_set *command_policy_network_bins(void)
  * @return The program names.
  */
 
-const struct sp_set *command_policy_ssh_bins(void)
+const Set *CommandPolicy::ssh_bins()
 {
 	return S(ssh_bins);
 }
@@ -750,7 +749,7 @@ const struct sp_set *command_policy_ssh_bins(void)
  * @return The program names.
  */
 
-const struct sp_set *command_policy_container_bins(void)
+const Set *CommandPolicy::container_bins()
 {
 	return S(container_bins);
 }
@@ -761,7 +760,7 @@ const struct sp_set *command_policy_container_bins(void)
  * @return The program names.
  */
 
-const struct sp_set *command_policy_gpu_bins(void)
+const Set *CommandPolicy::gpu_bins()
 {
 	return S(gpu_bins);
 }
@@ -772,7 +771,7 @@ const struct sp_set *command_policy_gpu_bins(void)
  * @return The subcommand names.
  */
 
-const struct sp_set *command_policy_git_network_write(void)
+const Set *CommandPolicy::git_network_write()
 {
 	return S(git_network_write);
 }
@@ -783,7 +782,7 @@ const struct sp_set *command_policy_git_network_write(void)
  * @return The subcommand names.
  */
 
-const struct sp_set *command_policy_git_local_write(void)
+const Set *CommandPolicy::git_local_write()
 {
 	return S(git_local_write);
 }
@@ -794,7 +793,7 @@ const struct sp_set *command_policy_git_local_write(void)
  * @return The subcommand names.
  */
 
-const struct sp_set *command_policy_git_network_only(void)
+const Set *CommandPolicy::git_network_only()
 {
 	return S(git_network_only);
 }
@@ -805,7 +804,7 @@ const struct sp_set *command_policy_git_network_only(void)
  * @return The subcommand names.
  */
 
-const struct sp_set *command_policy_git_commit(void)
+const Set *CommandPolicy::git_commit()
 {
 	return S(git_commit);
 }
@@ -816,7 +815,7 @@ const struct sp_set *command_policy_git_commit(void)
  * @return The subcommand names.
  */
 
-const struct sp_set *command_policy_git_merge(void)
+const Set *CommandPolicy::git_merge()
 {
 	return S(git_merge);
 }
@@ -829,11 +828,11 @@ const struct sp_set *command_policy_git_merge(void)
  * @return The subcommand.
  */
 
-static const char *git_subcommand(const struct command_policy *self, const struct sp_strv *argv)
+static const char *git_subcommand(const CommandPolicy *self, const Strv *argv)
 {
 	const char *subcommand = "";
 
-	if (!command_policy_git_command(self, argv, &subcommand, NULL))
+	if (!self->git_command(argv, &subcommand, NULL))
 		return "";
 
 	return subcommand;
@@ -852,19 +851,19 @@ static const char *git_subcommand(const struct command_policy *self, const struc
  * @return False when the argv is not such a git command.
  */
 
-static bool git_subcommand_tail(const struct command_policy *self, const struct sp_strv *argv,
-				const char **subcommand, struct sp_strv **tail)
+static bool git_subcommand_tail(const CommandPolicy *self, const Strv *argv,
+				const char **subcommand, Strv **tail)
 {
 	size_t index = 1;
 
 	if (!argv->len || !sp_streq(argv->items[0], "git") ||
-	    !command_policy_git_command(self, argv, NULL, NULL))
+	    !self->git_command(argv, NULL, NULL))
 		return false;
 
 	while (index < argv->len && sp_startswith(argv->items[index], "-")) {
 		if (sp_streq(argv->items[index], "-C") && index + 1 < argv->len)
 			index += 2;
-		else if (sp_set_has(S(git_plain_options), argv->items[index]))
+		else if (Set::has(S(git_plain_options), argv->items[index]))
 			index += 1;
 		else
 			return false;
@@ -892,10 +891,10 @@ static bool git_subcommand_tail(const struct command_policy *self, const struct 
  * @return True for the one publication allowed.
  */
 
-static bool validated_git_publish_form(const struct command_policy *self,
-				       const struct sp_strv *argv)
+static bool validated_git_publish_form(const CommandPolicy *self,
+				       const Strv *argv)
 {
-	struct sp_strv *tail, *seen = sp_strv_new();
+	Strv *tail, *seen = Strv::create();
 	const char *subcommand;
 	size_t i = 0;
 
@@ -919,10 +918,10 @@ static bool validated_git_publish_form(const struct command_policy *self,
 		option = tail->items[i + 1];
 
 		if (!among(sp_cat("-o ", option, NULL), git_merge_request_options) ||
-		    sp_strv_contains(seen, option))
+		    seen->contains(option))
 			return false;
 
-		sp_strv_push(seen, option);
+		seen->push(option);
 		i += 2;
 	}
 
@@ -940,10 +939,10 @@ static bool validated_git_publish_form(const struct command_policy *self,
  * @return True for that fetch.
  */
 
-static bool validated_git_fetch_form(const struct command_policy *self,
-				     const struct sp_strv *argv)
+static bool validated_git_fetch_form(const CommandPolicy *self,
+				     const Strv *argv)
 {
-	struct sp_strv *tail;
+	Strv *tail;
 	const char *subcommand;
 
 	if (!git_subcommand_tail(self, argv, &subcommand, &tail) || !sp_streq(subcommand, "fetch"))
@@ -964,10 +963,10 @@ static bool validated_git_fetch_form(const struct command_policy *self,
  * @return The words after the subcommand; NULL for any other form.
  */
 
-static struct sp_strv *noninteractive_git_write_form(const struct command_policy *self,
-						     const struct sp_strv *argv)
+static Strv *noninteractive_git_write_form(const CommandPolicy *self,
+						     const Strv *argv)
 {
-	struct sp_strv *tail;
+	Strv *tail;
 	const char *subcommand;
 
 	if (!git_subcommand_tail(self, argv, &subcommand, &tail))
@@ -986,7 +985,7 @@ static struct sp_strv *noninteractive_git_write_form(const struct command_policy
 	if (sp_streq(subcommand, "merge")) {
 		if (tail->len == 2 && sp_streq(tail->items[0], "--ff-only") &&
 		    !sp_startswith(tail->items[1], "-") && re_match(GIT_SAFE_REF, tail->items[1]) &&
-		    !sp_strv_contains(sp_split(tail->items[1], "/"), ".."))
+		    !sp_split(tail->items[1], "/")->contains(".."))
 			return tail;
 
 		return NULL;
@@ -1003,7 +1002,7 @@ static struct sp_strv *noninteractive_git_write_form(const struct command_policy
  * @return True for such a form.
  */
 
-static bool validated_git_write(const struct command_policy *self, const struct sp_strv *argv)
+static bool validated_git_write(const CommandPolicy *self, const Strv *argv)
 {
 	return noninteractive_git_write_form(self, argv) != NULL;
 }
@@ -1020,7 +1019,7 @@ static bool validated_git_write(const struct command_policy *self, const struct 
 
 static const char *glob_base(const char *value)
 {
-	struct sp_strv *parts = sp_split(value, "/"), *kept = sp_strv_new();
+	Strv *parts = sp_split(value, "/"), *kept = Strv::create();
 	char *joined;
 	size_t i;
 
@@ -1028,7 +1027,7 @@ static const char *glob_base(const char *value)
 		if (strpbrk(parts->items[i], "*?["))
 			break;
 
-		sp_strv_push(kept, parts->items[i]);
+		kept->push(parts->items[i]);
 	}
 
 	if (kept->len == parts->len)
@@ -1047,18 +1046,16 @@ static const char *glob_base(const char *value)
  * it, and both that spelling and what it resolves to are vetted, so a symlink
  * is no way round the checks.
  *
- * @param self     Classifier.
  * @param value    Absolute path, possibly a pattern the shell expands.
  * @param refusal  Receives why the path may not be read, or "".
  * @return The path to bind read-only; NULL when nothing is bound.
  */
 
-const char *command_policy_outside_read_target(const struct command_policy *self,
-					       const char *value, const char **refusal)
+const char *CommandPolicy::outside_read_target(const char *value, const char **refusal) const
 {
 	const char *literal = sp_path_normpath(glob_base(value));
 	const char *resolved = sp_path_resolve(literal, false);
-	struct sandbox_spec *spec;
+	SandboxSpec *spec;
 	const char *mounts[10];
 	const char *spellings[2];
 	struct stat st;
@@ -1081,7 +1078,7 @@ const char *command_policy_outside_read_target(const struct command_policy *self
 		bool scratch;
 
 		if (re_search(SECRET_PATHS, spellings[i]) ||
-		    command_policy_holds_credentials(spellings[i])) {
+		    CommandPolicy::holds_credentials(spellings[i])) {
 			*refusal = sp_fmt("%s holds credentials and is never read.", literal);
 
 			return NULL;
@@ -1105,7 +1102,7 @@ const char *command_policy_outside_read_target(const struct command_policy *self
 		}
 	}
 
-	spec = sandbox_spec_new();
+	spec = SandboxSpec::create();
 
 	for (i = 0; fixed_sandbox_mount_points[i]; i++)
 		mounts[count++] = fixed_sandbox_mount_points[i];
@@ -1155,10 +1152,10 @@ const char *command_policy_outside_read_target(const struct command_policy *self
  * @return The paths to bind; empty when something is refused.
  */
 
-static struct sp_strv *outside_reads(const struct command_policy *self,
-				     const struct sp_strv *operands, const char **refusal)
+static Strv *outside_reads(const CommandPolicy *self,
+				     const Strv *operands, const char **refusal)
 {
-	struct sp_strv *binds = sp_strv_new();
+	Strv *binds = Strv::create();
 	size_t i;
 
 	*refusal = "";
@@ -1166,18 +1163,18 @@ static struct sp_strv *outside_reads(const struct command_policy *self,
 	for (i = 0; i < operands->len; i++) {
 		const char *operand = operands->items[i], *target, *denied;
 
-		if (!sp_startswith(operand, "/") || command_policy_inside_sandbox(self, operand))
+		if (!sp_startswith(operand, "/") || self->inside_sandbox(operand))
 			continue;
 
-		target = command_policy_outside_read_target(self, operand, &denied);
+		target = self->outside_read_target(operand, &denied);
 
 		if (sp_err())
-			return sp_strv_new();
+			return Strv::create();
 
 		if (*denied) {
 			*refusal = denied;
 
-			return sp_strv_new();
+			return Strv::create();
 		}
 
 		/*
@@ -1185,9 +1182,9 @@ static struct sp_strv *outside_reads(const struct command_policy *self,
 		 * is an ordinary workspace path and must not be re-bound read-only.
 		 */
 
-		if (target && !sp_strv_contains(binds, target) &&
-		    !command_policy_inside_sandbox(self, target))
-			sp_strv_push(binds, target);
+		if (target && !binds->contains(target) &&
+		    !self->inside_sandbox(target))
+			binds->push(target);
 	}
 
 	return binds;
@@ -1199,19 +1196,18 @@ static struct sp_strv *outside_reads(const struct command_policy *self,
  * The /workspace literals, /dev, /proc and the session's own /tmp count as
  * inside. A path with a ".." component never does.
  *
- * @param self   Classifier.
  * @param value  Path as the command names it.
  * @return True when the path is provably inside the sandbox's own trees.
  */
 
-bool command_policy_inside_sandbox(const struct command_policy *self, const char *value)
+bool CommandPolicy::inside_sandbox(const char *value) const
 {
 	const char *tmpdir;
 	size_t i;
 
 	/* /workspace/../etc is not a workspace path. */
 
-	if (sp_strv_contains(sp_split(value, "/"), ".."))
+	if (sp_split(value, "/")->contains(".."))
 		return false;
 
 	if (sp_streq(value, "/workspace") || sp_startswith(value, "/workspace/") ||
@@ -1226,13 +1222,13 @@ bool command_policy_inside_sandbox(const struct command_policy *self, const char
 	if (sp_startswith(value, "/dev/") || sp_startswith(value, "/proc/"))
 		return true;
 
-	tmpdir = sp_rstrip_chars(sandbox_spec_new()->tmpdir, "/");
+	tmpdir = sp_rstrip_chars(SandboxSpec::create()->tmpdir, "/");
 
 	if (sp_streq(value, tmpdir) || sp_startswith(value, sp_cat(tmpdir, "/", NULL)))
 		return true;
 
-	for (i = 0; i < self->mount_roots->len; i++) {
-		const char *mount = self->mount_roots->items[i];
+	for (i = 0; i < this->mount_roots->len; i++) {
+		const char *mount = this->mount_roots->items[i];
 
 		if (sp_streq(value, mount) ||
 		    sp_startswith(value, sp_cat(sp_rstrip_chars(mount, "/"), "/", NULL)))
@@ -1248,7 +1244,7 @@ bool command_policy_inside_sandbox(const struct command_policy *self, const char
  * @return The capability values.
  */
 
-const struct sp_set *command_policy_sensitive_capabilities(void)
+const Set *CommandPolicy::sensitive_capabilities()
 {
 	return S(sensitive_capabilities);
 }
@@ -1262,14 +1258,14 @@ const struct sp_set *command_policy_sensitive_capabilities(void)
  * @return The classifier.
  */
 
-struct command_policy *command_policy_new(const struct capability_policy *capability_policy,
-					  const struct sp_strv *mount_roots)
+CommandPolicy *CommandPolicy::create(const CapabilityPolicy *capability_policy,
+					     const Strv *mount_roots)
 {
-	struct command_policy *self = SP_NEW(struct command_policy);
+	CommandPolicy *self = SP_NEW(CommandPolicy);
 
 	self->capability_policy = capability_policy ? capability_policy
 						    : tool_primitives_default_capability_policy();
-	self->mount_roots = mount_roots ? sp_strv_copy(mount_roots) : sp_strv_new();
+	self->mount_roots = mount_roots ? mount_roots->copy() : Strv::create();
 	self->workspace = NULL;
 
 	return self;
@@ -1281,87 +1277,83 @@ struct command_policy *command_policy_new(const struct capability_policy *capabi
  * Called on every project switch: the acceptable absolute paths change with
  * the workspace.
  *
- * @param self       Classifier.
  * @param workspace  Workspace now open; NULL forgets the previous one.
  */
 
-void command_policy_bind_workspace(struct command_policy *self, struct workspace *workspace)
+void CommandPolicy::bind_workspace(Workspace *workspace)
 {
-	struct sp_set *values = sp_set_new();
+	Set *values = Set::create();
 	const char *mount, *key;
-	struct sp_map *mounts;
+	Map *mounts;
 	void *value;
 
 	if (!workspace) {
-		self->mount_roots = sp_strv_new();
-		self->workspace = NULL;
+		this->mount_roots = Strv::create();
+		this->workspace = NULL;
 
 		return;
 	}
 
-	self->workspace = workspace;
-	mount = workspace_effective_mount_root(workspace->root, NULL);
+	this->workspace = workspace;
+	mount = Workspace::effective_mount_root(workspace->root, NULL);
 
 	if (!mount)
 		return;
 
-	mounts = workspace_mount_map(workspace, mount,
-				     !sp_streq(mount, sandbox_spec_new()->workspace_mount));
+	mounts = workspace->mount_map(mount,
+				     !sp_streq(mount, SandboxSpec::create()->workspace_mount));
 
 	if (!mounts)
 		return;
 
 	SP_MAP_FOREACH(mounts, key, value) {
 		(void)key;
-		sp_set_add(values, static_cast<const char*>(value));
+		Set::add(values, static_cast<const char*>(value));
 	}
 
-	self->mount_roots = sp_set_sorted(values);
+	this->mount_roots = values->sorted();
 }
 
 /**
  * @brief Names the trees a refused path could have been in.
  *
- * @param self  Classifier.
  * @return The workspace's own hint; before a workspace is bound, the first
  *         mount roots, or "" when there is none.
  */
 
-const char *command_policy_boundary_hint(const struct command_policy *self)
+const char *CommandPolicy::boundary_hint() const
 {
-	if (self->workspace)
-		return workspace_boundary_hint(self->workspace, true);
+	if (this->workspace)
+		return this->workspace->boundary_hint(true);
 
-	if (!self->mount_roots->len)
+	if (!this->mount_roots->len)
 		return "";
 
-	return sp_fmt(" Writable trees: %s.", sp_join(", ", sp_strv_slice(self->mount_roots, 0, 3)));
+	return sp_fmt(" Writable trees: %s.", sp_join(", ", Strv::slice(this->mount_roots, 0, 3)));
 }
 
 /**
  * @brief Names what would grant the missing capabilities, or says that nothing will.
  *
- * @param self     Classifier.
  * @param missing  Capability values the current mode does not grant.
  * @param mode     Current mode.
  * @return The hint, starting with a space, to append to a refusal.
  */
 
-char *command_policy_capability_hint(const struct command_policy *self,
-				     const struct sp_set *missing, enum execution_mode mode)
+char *CommandPolicy::capability_hint(const Set *missing, enum execution_mode mode) const
 {
 	static const enum execution_mode candidates[] = {
 		EXECUTION_MODE_ASK, EXECUTION_MODE_AUTO, EXECUTION_MODE_SAFE,
 	};
-	struct sp_strv *flags = sp_strv_new();
+	Strv *flags = Strv::create();
 	char *hint;
 	size_t i;
 
 	for (i = 0; i < 3; i++) {
 		if (candidates[i] != mode &&
-		    sp_set_issubset(missing,
-				    command_policy_available_capabilities(self, candidates[i])))
-			sp_strv_push(flags, sp_cat("--", execution_mode_str(candidates[i]), NULL));
+		    missing->issubset(
+				    this->available_capabilities(candidates[i])))
+			flags->push(sp_cat("--", execution_mode_str(candidates[i]), NULL));
 	}
 
 	/*
@@ -1376,7 +1368,7 @@ char *command_policy_capability_hint(const struct command_policy *self,
 	hint = sp_fmt(" Granted in %s mode, which is the user's call at launch — say what you "
 		      "need it for instead of retrying.", sp_join(" or ", flags));
 
-	if (sp_set_has(missing, CAP(NETWORK)))
+	if (Set::has(missing, CAP(NETWORK)))
 		hint = sp_cat(hint, " To READ a web page or a document, use the fetch_url tool "
 			      "instead: it is a native tool, needs no shell capability, and works "
 			      "in every mode.", NULL);
@@ -1396,26 +1388,26 @@ char *command_policy_capability_hint(const struct command_policy *self,
  * @return The assessment.
  */
 
-static struct command_assessment *assessment(const char *command, const struct sp_strv *argv,
+static CommandAssessment *assessment(const char *command, const Strv *argv,
 					     enum command_classification classification,
-					     const char *reason, const struct sp_set *capabilities,
-					     const struct sp_strv *host_read_paths)
+					     const char *reason, const Set *capabilities,
+					     const Strv *host_read_paths)
 {
-	struct command_assessment *made = command_assessment_new(command, argv, classification);
+	CommandAssessment *made = CommandAssessment::create(command, argv, classification);
 
 	made->reason = reason ? reason : "";
 
 	if (capabilities)
-		made->required_capabilities = sp_set_copy(capabilities);
+		made->required_capabilities = capabilities->copy();
 
 	if (host_read_paths)
-		made->host_read_paths = sp_strv_copy(host_read_paths);
+		made->host_read_paths = host_read_paths->copy();
 
 	return made;
 }
 
-static struct sp_strv *program_reads(const struct command_policy *self,
-				     const struct sp_strv *argv);
+static Strv *program_reads(const CommandPolicy *self,
+				     const Strv *argv);
 
 /**
  * @brief The arguments that name files, for the escape check.
@@ -1429,21 +1421,21 @@ static struct sp_strv *program_reads(const struct command_policy *self,
  * @return The path operands.
  */
 
-static struct sp_strv *path_operands(const struct command_policy *self,
-				     const struct sp_strv *argv)
+static Strv *path_operands(const CommandPolicy *self,
+				     const Strv *argv)
 {
-	struct sp_strv *operands;
+	Strv *operands;
 	bool script_seen = false, expect_script = false;
 	size_t i;
 
 	if (!sp_streq(sp_path_name(argv->items[0]), "sed")) {
 		operands = program_reads(self, argv);
-		sp_strv_extend(operands, from(argv, 1));
+		operands->extend(from(argv, 1));
 
 		return operands;
 	}
 
-	operands = sp_strv_new();
+	operands = Strv::create();
 
 	for (i = 1; i < argv->len; i++) {
 		const char *arg = argv->items[i];
@@ -1478,14 +1470,14 @@ static struct sp_strv *path_operands(const struct command_policy *self,
 			continue;
 		}
 
-		sp_strv_push(operands, arg);
+		operands->push(arg);
 	}
 
 	return operands;
 }
 
-static bool curl_remote_write(const struct sp_strv *argv);
-static bool is_module_test_run(const struct sp_strv *argv);
+static bool curl_remote_write(const Strv *argv);
+static bool is_module_test_run(const Strv *argv);
 
 /**
  * @brief The capabilities one simple command needs, from the allowlists.
@@ -1496,30 +1488,30 @@ static bool is_module_test_run(const struct sp_strv *argv);
  * @return The capability values; empty for an unknown program.
  */
 
-static struct sp_set *simple_capabilities(const struct command_policy *self,
-					  const struct sp_strv *argv, bool stdin_from_pipeline)
+static Set *simple_capabilities(const CommandPolicy *self,
+					  const Strv *argv, bool stdin_from_pipeline)
 {
 	const char *binary;
 
 	if (!argv->len)
-		return sp_set_new();
+		return Set::create();
 
 	binary = sp_path_name(argv->items[0]);
 
 	/* A test suite reads the tree and writes what it builds and caches inside it. */
 
 	if (is_module_test_run(argv))
-		return sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
+		return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
 
 	/* wget writes its downloaded payload to the cwd by default. */
 
 	if (sp_streq(binary, "wget"))
-		return sp_set_of(CAP(NETWORK), CAP(WORKSPACE_WRITE), NULL);
+		return Set::of(CAP(NETWORK), CAP(WORKSPACE_WRITE), NULL);
 
 	if (sp_streq(binary, "curl")) {
 		static const char *const output_flags[] = { "-o", "--output", "-O", "--remote-name",
 							    NULL };
-		struct sp_set *capabilities = sp_set_of(CAP(NETWORK), NULL);
+		Set *capabilities = Set::of(CAP(NETWORK), NULL);
 		bool writes_output = false;
 		size_t i;
 
@@ -1530,24 +1522,24 @@ static struct sp_set *simple_capabilities(const struct command_policy *self,
 		}
 
 		if (writes_output)
-			sp_set_add(capabilities, CAP(WORKSPACE_WRITE));
+			Set::add(capabilities, CAP(WORKSPACE_WRITE));
 
 		if (curl_remote_write(argv))
-			sp_set_add(capabilities, CAP(REMOTE_WRITE));
+			Set::add(capabilities, CAP(REMOTE_WRITE));
 
 		return capabilities;
 	}
 
-	if (sp_set_has(S(network_bins), binary))
-		return sp_set_of(CAP(NETWORK), NULL);
+	if (Set::has(S(network_bins), binary))
+		return Set::of(CAP(NETWORK), NULL);
 
 	if (sp_streq(binary, "scp")) {
-		struct sp_strv *operands = sp_strv_new();
+		Strv *operands = Strv::create();
 		size_t i;
 
 		for (i = 1; i < argv->len; i++) {
 			if (!sp_startswith(argv->items[i], "-"))
-				sp_strv_push(operands, argv->items[i]);
+				operands->push(argv->items[i]);
 		}
 
 		/*
@@ -1558,7 +1550,7 @@ static struct sp_set *simple_capabilities(const struct command_policy *self,
 		if (operands->len >= 2) {
 			const char *destination = operands->items[operands->len - 1];
 			bool source_is_remote = false, destination_is_remote;
-			struct sp_set *capabilities = sp_set_of(CAP(SSH), CAP(NETWORK), NULL);
+			Set *capabilities = Set::of(CAP(SSH), CAP(NETWORK), NULL);
 
 			for (i = 0; i + 1 < operands->len; i++) {
 				if (strchr(operands->items[i], ':'))
@@ -1568,34 +1560,34 @@ static struct sp_set *simple_capabilities(const struct command_policy *self,
 			destination_is_remote = strchr(destination, ':') != NULL;
 
 			if (destination_is_remote && !source_is_remote) {
-				sp_set_add(capabilities, CAP(FILESYSTEM_READ));
-				sp_set_add(capabilities, CAP(REMOTE_WRITE));
+				Set::add(capabilities, CAP(FILESYSTEM_READ));
+				Set::add(capabilities, CAP(REMOTE_WRITE));
 
 				return capabilities;
 			}
 
 			if (source_is_remote && !destination_is_remote) {
-				sp_set_add(capabilities, CAP(WORKSPACE_WRITE));
+				Set::add(capabilities, CAP(WORKSPACE_WRITE));
 
 				return capabilities;
 			}
 		}
 
-		return sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), CAP(SSH), CAP(NETWORK),
+		return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), CAP(SSH), CAP(NETWORK),
 				 CAP(REMOTE_WRITE), NULL);
 	}
 
-	if (sp_set_has(S(ssh_bins), binary))
-		return sp_set_of(CAP(SSH), CAP(NETWORK), CAP(REMOTE_WRITE), NULL);
+	if (Set::has(S(ssh_bins), binary))
+		return Set::of(CAP(SSH), CAP(NETWORK), CAP(REMOTE_WRITE), NULL);
 
-	if (sp_set_has(S(container_bins), binary))
-		return sp_set_of(CAP(CONTAINER_RUNTIME), NULL);
+	if (Set::has(S(container_bins), binary))
+		return Set::of(CAP(CONTAINER_RUNTIME), NULL);
 
-	if (sp_set_has(S(gpu_bins), binary))
-		return sp_set_of(CAP(GPU), NULL);
+	if (Set::has(S(gpu_bins), binary))
+		return Set::of(CAP(GPU), NULL);
 
-	if (sp_set_has(S(workspace_mutating_bins), binary))
-		return sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
+	if (Set::has(S(workspace_mutating_bins), binary))
+		return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
 
 	if (sp_streq(binary, "git")) {
 		const char *subcommand = git_subcommand(self, argv);
@@ -1605,55 +1597,55 @@ static struct sp_set *simple_capabilities(const struct command_policy *self,
 		 * own form; any other form keeps the conservative fallback below.
 		 */
 
-		if ((sp_set_has(S(git_commit), subcommand) || sp_set_has(S(git_merge), subcommand)) &&
+		if ((Set::has(S(git_commit), subcommand) || Set::has(S(git_merge), subcommand)) &&
 		    validated_git_write(self, argv))
-			return sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
+			return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
 
-		if (sp_set_has(S(git_local_write), subcommand))
-			return sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
+		if (Set::has(S(git_local_write), subcommand))
+			return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
 
-		if (sp_set_has(S(git_network_write), subcommand)) {
+		if (Set::has(S(git_network_write), subcommand)) {
 			/* The one verification fetch gets git:fetch-verify, not remote:write. */
 
 			if (validated_git_fetch_form(self, argv))
-				return sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE),
+				return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE),
 						 CAP(NETWORK), CAP(GIT_FETCH_VERIFY), NULL);
 
-			return sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), CAP(NETWORK),
+			return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), CAP(NETWORK),
 					 NULL);
 		}
 
-		if (sp_set_has(S(git_network_only), subcommand)) {
+		if (Set::has(S(git_network_only), subcommand)) {
 			/* The one publication allowed gets git:publish, not remote:write. */
 
 			if (validated_git_publish_form(self, argv))
-				return sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE),
+				return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE),
 						 CAP(NETWORK), CAP(GIT_PUBLISH), NULL);
 
-			return sp_set_of(CAP(FILESYSTEM_READ), CAP(NETWORK), CAP(REMOTE_WRITE), NULL);
+			return Set::of(CAP(FILESYSTEM_READ), CAP(NETWORK), CAP(REMOTE_WRITE), NULL);
 		}
 
-		if (sp_set_has(S(git_read_only), subcommand))
-			return sp_set_of(CAP(FILESYSTEM_READ), NULL);
+		if (Set::has(S(git_read_only), subcommand))
+			return Set::of(CAP(FILESYSTEM_READ), NULL);
 
 		/* Anything else changes the index, the history or the tree. */
 
-		return sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
+		return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
 	}
 
-	if (sp_set_has(S(read_only_bins), binary)) {
+	if (Set::has(S(read_only_bins), binary)) {
 		static const char *const filters[] = { "cat", "head", "tail", "wc", "sort", "uniq",
 						       "cut", NULL };
 
 		/* A bare filter in a pipeline consumes stdin rather than opening a path. */
 
 		if (stdin_from_pipeline && argv->len == 1 && among(binary, filters))
-			return sp_set_new();
+			return Set::create();
 
-		return sp_set_of(CAP(FILESYSTEM_READ), NULL);
+		return Set::of(CAP(FILESYSTEM_READ), NULL);
 	}
 
-	return sp_set_new();
+	return Set::create();
 }
 
 /**
@@ -1663,7 +1655,7 @@ static struct sp_set *simple_capabilities(const struct command_policy *self,
  * @return True when the request writes to the remote.
  */
 
-static bool curl_remote_write(const struct sp_strv *argv)
+static bool curl_remote_write(const Strv *argv)
 {
 	static const char *const mutating_methods[] = { "POST", "PUT", "PATCH", "DELETE", NULL };
 	static const char *const body_flags[] = { "-d", "--data", "--data-raw", "--data-binary",
@@ -1708,13 +1700,13 @@ static bool curl_remote_write(const struct sp_strv *argv)
  * @return True for such a test run.
  */
 
-static bool is_module_test_run(const struct sp_strv *argv)
+static bool is_module_test_run(const Strv *argv)
 {
-	if (!argv->len || strchr(argv->items[0], '/') || !sp_set_has(S(interpreter_bins), argv->items[0]))
+	if (!argv->len || strchr(argv->items[0], '/') || !Set::has(S(interpreter_bins), argv->items[0]))
 		return false;
 
 	return argv->len > 2 && sp_streq(argv->items[1], "-m") &&
-	       sp_set_has(S(interpreter_test_modules), argv->items[2]);
+	       Set::has(S(interpreter_test_modules), argv->items[2]);
 }
 
 static bool runs_code(const char *binary);
@@ -1732,11 +1724,11 @@ static bool sandbox_runs_code(const char *binary);
 
 static bool is_known_binary(const char *binary)
 {
-	return sp_set_has(S(read_only_bins), binary) ||
-	       sp_set_has(S(workspace_mutating_bins), binary) ||
-	       sp_set_has(S(network_bins), binary) || sp_set_has(S(ssh_bins), binary) ||
-	       sp_set_has(S(container_bins), binary) || sp_set_has(S(gpu_bins), binary) ||
-	       runs_code(binary) || sp_set_has(S(shell_builtins), binary) ||
+	return Set::has(S(read_only_bins), binary) ||
+	       Set::has(S(workspace_mutating_bins), binary) ||
+	       Set::has(S(network_bins), binary) || Set::has(S(ssh_bins), binary) ||
+	       Set::has(S(container_bins), binary) || Set::has(S(gpu_bins), binary) ||
+	       runs_code(binary) || Set::has(S(shell_builtins), binary) ||
 	       sp_streq(binary, "git");
 }
 
@@ -1749,7 +1741,7 @@ static bool is_known_binary(const char *binary)
 
 static bool runs_code(const char *binary)
 {
-	return sp_set_has(S(dangerous_bins), binary) && !sandbox_runs_code(binary);
+	return Set::has(S(dangerous_bins), binary) && !sandbox_runs_code(binary);
 }
 
 /**
@@ -1761,7 +1753,7 @@ static bool runs_code(const char *binary)
 
 static bool sandbox_runs_code(const char *binary)
 {
-	return sp_set_has(S(code_runners), binary) || re_full(VERSIONED_INTERPRETER, binary);
+	return Set::has(S(code_runners), binary) || re_full(VERSIONED_INTERPRETER, binary);
 }
 
 /**
@@ -1774,24 +1766,24 @@ static bool sandbox_runs_code(const char *binary)
  * @return The paths; empty for a program inside the sandbox or named by name.
  */
 
-static struct sp_strv *program_reads(const struct command_policy *self,
-				     const struct sp_strv *argv)
+static Strv *program_reads(const CommandPolicy *self,
+				     const Strv *argv)
 {
 	const char *program = argv->len ? argv->items[0] : "";
-	struct sp_strv *parents;
+	Strv *parents;
 	size_t i;
 
-	if (!sp_startswith(program, "/") || command_policy_inside_sandbox(self, program))
-		return sp_strv_new();
+	if (!sp_startswith(program, "/") || self->inside_sandbox(program))
+		return Strv::create();
 
 	parents = sp_path_parents(program);
 
 	for (i = 0; i < parents->len; i++) {
 		if (sp_fs_is_file(sp_path_join(parents->items[i], "pyvenv.cfg", NULL)))
-			return sp_strv_of(parents->items[i], NULL);
+			return Strv::of(parents->items[i], NULL);
 	}
 
-	return sp_strv_of(program, NULL);
+	return Strv::of(program, NULL);
 }
 
 /**
@@ -1801,7 +1793,7 @@ static struct sp_strv *program_reads(const struct command_policy *self,
  * @return True for such a syntax check.
  */
 
-static bool syntax_check(const struct sp_strv *argv)
+static bool syntax_check(const Strv *argv)
 {
 	size_t options = 0, operands = 0, i;
 	bool all_inert = true, any_n = false;
@@ -1820,7 +1812,7 @@ static bool syntax_check(const struct sp_strv *argv)
 		}
 	}
 
-	return sp_set_has(S(script_shells), sp_path_name(argv->items[0])) && operands == 1 &&
+	return Set::has(S(script_shells), sp_path_name(argv->items[0])) && operands == 1 &&
 	       sp_startswith(argv->items[1], "-") && options == argv->len - 2 && all_inert &&
 	       any_n;
 }
@@ -1835,7 +1827,7 @@ static bool syntax_check(const struct sp_strv *argv)
  * @return The refusal, or "".
  */
 
-static const char *copy_refusal(const struct sp_strv *argv)
+static const char *copy_refusal(const Strv *argv)
 {
 	static const char *const destructive[] = { "--remove-destination", "--force", "--backup",
 						   NULL };
@@ -1897,7 +1889,7 @@ static const char *copy_refusal(const struct sp_strv *argv)
  * @return The refusal, or "".
  */
 
-static const char *stage_danger(const struct command_policy *self, const struct sp_strv *argv,
+static const char *stage_danger(const CommandPolicy *self, const Strv *argv,
 				int64_t depth)
 {
 	const char *binary = sp_path_name(argv->items[0]);
@@ -1914,10 +1906,10 @@ static const char *stage_danger(const struct command_policy *self, const struct 
 			return refusal;
 	}
 
-	if (sp_set_has(S(deferred_runners), binary))
+	if (Set::has(S(deferred_runners), binary))
 		return sp_fmt(DEFERRED_HINT_FMT, binary);
 
-	if (sp_set_has(S(unmodelled_launchers), binary))
+	if (Set::has(S(unmodelled_launchers), binary))
 		return sp_fmt("run the command itself: '%s' runs it under conditions this does not "
 			      "model, so it is refused", binary);
 
@@ -1935,9 +1927,9 @@ static const char *stage_danger(const struct command_policy *self, const struct 
 	/* With expand_aliases, an alias is a command named by another word. */
 
 	if (sp_streq(binary, "shopt")) {
-		struct sp_strv *args = from(argv, 1);
+		Strv *args = from(argv, 1);
 
-		if (sp_strv_contains(args, "expand_aliases") && !sp_strv_contains(args, "-u"))
+		if (args->contains("expand_aliases") && !args->contains("-u"))
 			return "write the command itself instead of an alias: expanded aliases run "
 			       "bodies this cannot read";
 	}
@@ -1961,7 +1953,7 @@ static const char *stage_danger(const struct command_policy *self, const struct 
 	 * is not in the command.
 	 */
 
-	if (sp_set_has(S(awk_bins), binary)) {
+	if (Set::has(S(awk_bins), binary)) {
 		static const char *const file_options[] = { "-f", "--file", "-E", "--exec", "-i",
 							    "--include", NULL };
 
@@ -1975,11 +1967,11 @@ static const char *stage_danger(const struct command_policy *self, const struct 
 		}
 	}
 
-	if (sp_set_has(S(dangerous_bins), binary) && !sandbox_runs_code(binary))
+	if (Set::has(S(dangerous_bins), binary) && !sandbox_runs_code(binary))
 		return sp_fmt("'%s' is not allowlisted, so the pipeline that contains it cannot run.",
 			      argv->items[0]);
 
-	if (sp_set_has(S(awk_bins), binary)) {
+	if (Set::has(S(awk_bins), binary)) {
 		for (i = 1; i < argv->len; i++) {
 			if (re_search(AWK_RUNS, argv->items[i]))
 				return "an awk program that starts a command runs what this cannot "
@@ -1989,25 +1981,25 @@ static const char *stage_danger(const struct command_policy *self, const struct 
 
 	if (sp_streq(binary, "find")) {
 		for (i = 1; i < argv->len; i++) {
-			if (sp_set_has(S(find_writes), argv->items[i]))
+			if (Set::has(S(find_writes), argv->items[i]))
 				return "mutating find action";
 		}
 
 		for (i = 0; i < argv->len; i++) {
-			struct sp_strv *inner;
+			Strv *inner;
 			const char *found;
 
-			if (!sp_set_has(S(find_runs), argv->items[i]))
+			if (!Set::has(S(find_runs), argv->items[i]))
 				continue;
 
-			inner = sp_strv_new();
+			inner = Strv::create();
 
 			for (j = i + 1; j < argv->len; j++) {
 				if (sp_streq(argv->items[j], ";") || sp_streq(argv->items[j], "+"))
 					break;
 
 				if (!sp_streq(argv->items[j], "{}"))
-					sp_strv_push(inner, argv->items[j]);
+					inner->push(argv->items[j]);
 			}
 
 			if (!inner->len)
@@ -2026,7 +2018,7 @@ static const char *stage_danger(const struct command_policy *self, const struct 
 	return "";
 }
 
-static struct sp_strv *find_removal(const struct sp_strv *argv);
+static Strv *find_removal(const Strv *argv);
 
 /**
  * @brief Makes one step of a cleanup plan.
@@ -2037,7 +2029,7 @@ static struct sp_strv *find_removal(const struct sp_strv *argv);
  * @return The step.
  */
 
-static struct command_policy_cleanup_step *cleanup_step(const char *kind, struct sp_strv *words,
+static struct command_policy_cleanup_step *cleanup_step(const char *kind, Strv *words,
 							bool recursive)
 {
 	struct command_policy_cleanup_step *step = SP_NEW(struct command_policy_cleanup_step);
@@ -2061,35 +2053,33 @@ static struct command_policy_cleanup_step *cleanup_step(const char *kind, struct
  * Anything that cannot be read literally (a variable, a glob, a substitution,
  * another program) makes the command not such a command.
  *
- * @param self     Classifier.
  * @param command  Command as written; NULL reads as "".
  * @return The steps, as struct command_policy_cleanup_step, with at least one
  *         "remove"; NULL for any other command.
  */
 
-struct sp_vec *command_policy_cleanup_plan(const struct command_policy *self,
-					   const char *command)
+Vec *CommandPolicy::cleanup_plan(const char *command) const
 {
-	struct sp_vec *plan = sp_vec_new(), *argvs;
+	Vec *plan = Vec::create(), *argvs;
 	bool removes = false;
 	size_t i, j;
 
-	command = sp_re_sub_p("(?:^|\\s)\\d*(?:>>?\\s*/dev/null|>&\\d)(?=\\s|$|[;&|])", 0, " ",
+	command = Re::sub_p("(?:^|\\s)\\d*(?:>>?\\s*/dev/null|>&\\d)(?=\\s|$|[;&|])", 0, " ",
 			      command ? command : "", 0);
 
 	if (!*sp_strip(command) || re_search("[$`<>]", command))
 		return NULL;
 
-	argvs = command_policy_stage_argvs(self, command, 0);
+	argvs = this->stage_argvs(command, 0);
 
 	for (i = 0; i < argvs->len; i++) {
-		struct sp_strv *argv = static_cast<struct sp_strv*>(argvs->items[i]);
+		Strv *argv = static_cast<Strv*>(argvs->items[i]);
 		const char *name = argv->items[0];
 
 		if (sp_streq(name, "cd") && argv->len == 2 && !re_search(UNREAD, argv->items[1])) {
-			sp_vec_push(plan, cleanup_step("cd", sp_strv_of(argv->items[1], NULL), false));
-		} else if (sp_set_has(S(removers), name)) {
-			struct sp_strv *operands = sp_strv_new();
+			plan->push(cleanup_step("cd", Strv::of(argv->items[1], NULL), false));
+		} else if (Set::has(S(removers), name)) {
+			Strv *operands = Strv::create();
 			bool recursive = false;
 
 			for (j = 1; j < argv->len; j++) {
@@ -2105,23 +2095,23 @@ struct sp_vec *command_policy_cleanup_plan(const struct command_policy *self,
 					if (re_search(UNREAD, arg))
 						return NULL;
 
-					sp_strv_push(operands, arg);
+					operands->push(arg);
 				}
 			}
 
 			if (!operands->len)
 				return NULL;
 
-			sp_vec_push(plan, cleanup_step("remove", operands, recursive));
+			plan->push(cleanup_step("remove", operands, recursive));
 		} else if (sp_streq(name, "find")) {
-			struct sp_strv *found = find_removal(argv);
+			Strv *found = find_removal(argv);
 
 			if (!found)
 				return NULL;
 
 			if (found->len)
-				sp_vec_push(plan, cleanup_step("remove", found, true));
-		} else if (!sp_set_has(S(beside_cleanup), name)) {
+				plan->push(cleanup_step("remove", found, true));
+		} else if (!Set::has(S(beside_cleanup), name)) {
 			return NULL;
 		}
 	}
@@ -2144,9 +2134,9 @@ struct sp_vec *command_policy_cleanup_plan(const struct command_policy *self,
  *         lists, NULL when its expression is not one read here.
  */
 
-static struct sp_strv *find_removal(const struct sp_strv *argv)
+static Strv *find_removal(const Strv *argv)
 {
-	struct sp_strv *starts, *expression;
+	Strv *starts, *expression;
 	bool removes = false;
 	size_t index = 1, e = 0, i;
 
@@ -2154,7 +2144,7 @@ static struct sp_strv *find_removal(const struct sp_strv *argv)
 	       !sp_startswith(argv->items[index], "(") && !sp_startswith(argv->items[index], "!"))
 		index++;
 
-	starts = sp_strv_slice(argv, 1, (int64_t)index);
+	starts = Strv::slice(argv, 1, (int64_t)index);
 	expression = from(argv, index);
 
 	for (i = 0; i < starts->len; i++) {
@@ -2165,7 +2155,7 @@ static struct sp_strv *find_removal(const struct sp_strv *argv)
 	while (e < expression->len) {
 		const char *word = expression->items[e++];
 
-		if (sp_set_has(S(find_valued), word) && e < expression->len) {
+		if (Set::has(S(find_valued), word) && e < expression->len) {
 			e++;
 		} else if (sp_streq(word, "-delete")) {
 			removes = true;
@@ -2173,7 +2163,7 @@ static struct sp_strv *find_removal(const struct sp_strv *argv)
 			   sp_streq(word, "-xdev")) {
 			continue;
 		} else if (sp_streq(word, "-exec") && e < expression->len &&
-			   sp_set_has(S(removers), expression->items[e])) {
+			   Set::has(S(removers), expression->items[e])) {
 			size_t first = e;
 
 			while (e < expression->len && !sp_streq(expression->items[e], ";") &&
@@ -2199,7 +2189,7 @@ static struct sp_strv *find_removal(const struct sp_strv *argv)
 	if (removes && !starts->len)
 		return NULL;
 
-	return removes ? starts : sp_strv_new();
+	return removes ? starts : Strv::create();
 }
 
 /**
@@ -2210,8 +2200,8 @@ static struct sp_strv *find_removal(const struct sp_strv *argv)
  * @return WORKSPACE_MUTATING when it downloads into the tree, else READ_ONLY.
  */
 
-static enum command_classification sensitive_classification(const struct command_policy *self,
-							    const struct sp_strv *argv)
+static enum command_classification sensitive_classification(const CommandPolicy *self,
+							    const Strv *argv)
 {
 	const char *binary = sp_path_name(argv->items[0]);
 
@@ -2219,13 +2209,13 @@ static enum command_classification sensitive_classification(const struct command
 		return COMMAND_CLASSIFICATION_WORKSPACE_MUTATING;
 
 	if ((sp_streq(binary, "curl") || sp_streq(binary, "scp")) &&
-	    sp_set_has(simple_capabilities(self, argv, false), CAP(WORKSPACE_WRITE)))
+	    Set::has(simple_capabilities(self, argv, false), CAP(WORKSPACE_WRITE)))
 		return COMMAND_CLASSIFICATION_WORKSPACE_MUTATING;
 
 	return COMMAND_CLASSIFICATION_READ_ONLY;
 }
 
-static struct sp_strv *redirect_targets(const char *command);
+static Strv *redirect_targets(const char *command);
 
 /**
  * @brief Tells whether a redirection actually creates or extends a file.
@@ -2240,7 +2230,7 @@ static struct sp_strv *redirect_targets(const char *command);
 
 static bool writes_via_redirection(const char *command)
 {
-	struct sp_strv *targets = redirect_targets(command);
+	Strv *targets = redirect_targets(command);
 	size_t i;
 
 	for (i = 0; i < targets->len; i++) {
@@ -2258,18 +2248,18 @@ static bool writes_via_redirection(const char *command)
  * @return Map of variable name to value (const char *).
  */
 
-static struct sp_map *literal_values(const char *command)
+static Map *literal_values(const char *command)
 {
-	struct sp_vec *matches = sp_re_finditer(sp_re_compile(LITERAL_ASSIGNMENT, 0), command);
-	struct sp_map *values = sp_map_new();
+	Vec *matches = Re::finditer(Re::compile(LITERAL_ASSIGNMENT, 0), command);
+	Map *values = Map::create();
 	size_t i, g;
 
 	for (i = 0; matches && i < matches->len; i++) {
-		const struct sp_match *m = static_cast<const struct sp_match*>(matches->items[i]);
+		const Match *m = static_cast<const Match*>(matches->items[i]);
 
 		for (g = 2; g <= 4; g++) {
-			if (sp_match_group(m, g)) {
-				sp_map_set(values, sp_match_group(m, 1), (void *)sp_match_group(m, g));
+			if (Match::group(m, g)) {
+				values->set(Match::group(m, 1), (void *)Match::group(m, g));
 				break;
 			}
 		}
@@ -2288,15 +2278,15 @@ static struct sp_map *literal_values(const char *command)
 
 static const char *literal_program(const char *word, const char *command)
 {
-	struct sp_match *variable = sp_re_fullmatch_p("\\$(?:\\{(\\w+)\\}|(\\w+))", 0, word);
+	Match *variable = Re::fullmatch_p("\\$(?:\\{(\\w+)\\}|(\\w+))", 0, word);
 	const char *name, *value;
 
 	if (!variable)
 		return "";
 
-	name = sp_match_group(variable, 1) ? sp_match_group(variable, 1)
-					   : sp_match_group(variable, 2);
-	value = static_cast<const char*>(sp_map_get(literal_values(command), name));
+	name = Match::group(variable, 1) ? Match::group(variable, 1)
+					   : Match::group(variable, 2);
+	value = static_cast<const char*>(literal_values(command)->get(name));
 
 	return value ? value : "";
 }
@@ -2311,18 +2301,18 @@ static const char *literal_program(const char *word, const char *command)
  * @return The targets in order.
  */
 
-static struct sp_strv *redirect_targets(const char *command)
+static Strv *redirect_targets(const char *command)
 {
-	struct sp_map *values = literal_values(command);
-	struct sp_vec *matches = sp_re_finditer(sp_re_compile(REDIRECTION, 0), mask_quoted(command));
-	struct sp_strv *found = sp_strv_new();
+	Map *values = literal_values(command);
+	Vec *matches = Re::finditer(Re::compile(REDIRECTION, 0), mask_quoted(command));
+	Strv *found = Strv::create();
 	size_t i, length = strlen(command);
 
 	for (i = 0; matches && i < matches->len; i++) {
-		const struct sp_match *m = static_cast<const struct sp_match*>(matches->items[i]);
-		const char *duplicate = sp_match_group(m, 1);
-		size_t start = (size_t)sp_match_start(m, 2), end = (size_t)sp_match_end(m, 2);
-		struct sp_match *variable;
+		const Match *m = static_cast<const Match*>(matches->items[i]);
+		const char *duplicate = Match::group(m, 1);
+		size_t start = (size_t)Match::start(m, 2), end = (size_t)Match::end(m, 2);
+		Match *variable;
 		char *target;
 
 		if (start < length && (command[start] == '\'' || command[start] == '"')) {
@@ -2341,19 +2331,19 @@ static struct sp_strv *redirect_targets(const char *command)
 		 * redirection as ambiguous and writes nothing.
 		 */
 
-		variable = sp_re_match_p("\\$(?:\\{(\\w+)\\}|(\\w+))", 0, target);
+		variable = Re::match_p("\\$(?:\\{(\\w+)\\}|(\\w+))", 0, target);
 
 		if (variable) {
-			const char *name = sp_match_group(variable, 1) ? sp_match_group(variable, 1)
-								       : sp_match_group(variable, 2);
-			const char *value = static_cast<const char*>(sp_map_get(values, name));
+			const char *name = Match::group(variable, 1) ? Match::group(variable, 1)
+								       : Match::group(variable, 2);
+			const char *value = static_cast<const char*>(values->get(name));
 
 			if (value && *value)
-				target = sp_cat(value, target + sp_match_end(variable, 0), NULL);
+				target = sp_cat(value, target + Match::end(variable, 0), NULL);
 		}
 
-		if (!sp_set_has(S(redirect_sinks), target))
-			sp_strv_push(found, target);
+		if (!Set::has(S(redirect_sinks), target))
+			found->push(target);
 	}
 
 	return found;
@@ -2371,25 +2361,25 @@ static bool feeds_a_shell(const char *line);
  * @return The command without the dropped bodies.
  */
 
-char *command_policy_strip_heredoc_bodies(const char *command)
+char *CommandPolicy::strip_heredoc_bodies(const char *command)
 {
-	struct sp_strv *lines = sp_split(command, "\n"), *kept = sp_strv_new();
+	Strv *lines = sp_split(command, "\n"), *kept = Strv::create();
 	size_t index = 0;
 
 	while (index < lines->len) {
 		const char *line = lines->items[index];
-		struct sp_vec *matches;
+		Vec *matches;
 		size_t i;
 
-		sp_strv_push(kept, line);
+		kept->push(line);
 		index++;
-		matches = sp_re_finditer(sp_re_compile(HEREDOC_RE, 0), line);
+		matches = Re::finditer(Re::compile(HEREDOC_RE, 0), line);
 
 		if (!matches || !matches->len || feeds_a_shell(line))
 			continue;
 
 		for (i = 0; i < matches->len; i++) {
-			const char *delimiter = sp_match_group(static_cast<const struct sp_match*>(matches->items[i]), 2);
+			const char *delimiter = Match::group(static_cast<const Match*>(matches->items[i]), 2);
 
 			while (index < lines->len &&
 			       !sp_streq(sp_strip(lines->items[index]), delimiter))
@@ -2411,14 +2401,14 @@ char *command_policy_strip_heredoc_bodies(const char *command)
 
 static bool feeds_a_shell(const char *line)
 {
-	struct sp_strv *tokens = split_words(line);
+	Strv *tokens = split_words(line);
 	size_t i;
 
 	if (!tokens)
 		return true;
 
 	for (i = 0; i < tokens->len; i++) {
-		if (sp_set_has(S(heredoc_shells), sp_path_name(tokens->items[i])))
+		if (Set::has(S(heredoc_shells), sp_path_name(tokens->items[i])))
 			return true;
 	}
 
@@ -2435,25 +2425,25 @@ static bool feeds_a_shell(const char *line)
  * @return Text and separators interleaved.
  */
 
-static struct sp_strv *shell_stages(const char *command)
+static Strv *shell_stages(const char *command)
 {
-	struct sp_strv *parts = sp_strv_new();
-	struct sp_buf *current = sp_buf_new(), *opened = sp_buf_new();
-	const struct sp_re *duplicate_re = sp_re_compile(FD_DUPLICATE, 0);
+	Strv *parts = Strv::create();
+	Buf *current = Buf::create(), *opened = Buf::create();
+	const Re *duplicate_re = Re::compile(FD_DUPLICATE, 0);
 	size_t index = 0, length = strlen(command);
 	char quote = 0;
 
 	while (index < length) {
 		char c = command[index];
-		struct sp_match *duplicate;
+		Match *duplicate;
 
 		/* Inside double quotes a backslash still escapes: `"a \" ; b"` is one word. */
 
 		if (quote) {
-			sp_buf_addc(current, c);
+			current->addc(c);
 
 			if (quote == '"' && c == '\\' && index + 1 < length) {
-				sp_buf_addc(current, command[index + 1]);
+				current->addc(command[index + 1]);
 				index += 2;
 				continue;
 			}
@@ -2477,41 +2467,41 @@ static struct sp_strv *shell_stages(const char *command)
 
 		if (c == '\'' || c == '"') {
 			quote = c;
-			sp_buf_addc(current, c);
+			current->addc(c);
 			index++;
 			continue;
 		}
 
 		if (c == '\\' && index + 1 < length) {
-			sp_buf_addc(current, c);
-			sp_buf_addc(current, command[index + 1]);
+			current->addc(c);
+			current->addc(command[index + 1]);
 			index += 2;
 			continue;
 		}
 
 		if (sp_startswith(command + index, "||") || sp_startswith(command + index, "&&")) {
-			sp_strv_push(parts, sp_buf_str(current));
-			sp_strv_push(parts, sp_strndup(command + index, 2));
-			current = sp_buf_new();
+			parts->push(current->str());
+			parts->push(sp_strndup(command + index, 2));
+			current = Buf::create();
 			index += 2;
 			continue;
 		}
 
 		/* `2>&1` and `>&2` name no file: they stay inside the word. */
 
-		duplicate = sp_re_match_at(duplicate_re, command, index);
+		duplicate = duplicate_re->match_at(command, index);
 
 		if (duplicate) {
-			sp_buf_add(current, sp_match_group(duplicate, 0));
-			index = (size_t)sp_match_end(duplicate, 0);
+			current->add(Match::group(duplicate, 0));
+			index = (size_t)Match::end(duplicate, 0);
 			continue;
 		}
 
 		if ((c == '<' || c == '>') && command[index + 1] == '(') {
-			sp_strv_push(parts, sp_buf_str(current));
-			sp_strv_push(parts, sp_strndup(command + index, 2));
-			sp_buf_addc(opened, 1);
-			current = sp_buf_new();
+			parts->push(current->str());
+			parts->push(sp_strndup(command + index, 2));
+			opened->addc(1);
+			current = Buf::create();
 			index += 2;
 			continue;
 		}
@@ -2525,11 +2515,11 @@ static struct sp_strv *shell_stages(const char *command)
 			}
 
 			if (c == '(')
-				sp_buf_addc(opened, 2);
+				opened->addc(2);
 
-			sp_strv_push(parts, sp_buf_str(current));
-			sp_strv_push(parts, substitution ? ")<" : (c == '(' ? "(" : ")"));
-			current = sp_buf_new();
+			parts->push(current->str());
+			parts->push(substitution ? ")<" : (c == '(' ? "(" : ")"));
+			current = Buf::create();
 			index++;
 			continue;
 		}
@@ -2537,18 +2527,18 @@ static struct sp_strv *shell_stages(const char *command)
 		/* A newline ends a command as `;` does. */
 
 		if (strchr("|;&<>\n", c)) {
-			sp_strv_push(parts, sp_buf_str(current));
-			sp_strv_push(parts, sp_strndup(command + index, 1));
-			current = sp_buf_new();
+			parts->push(current->str());
+			parts->push(sp_strndup(command + index, 1));
+			current = Buf::create();
 			index++;
 			continue;
 		}
 
-		sp_buf_addc(current, c);
+		current->addc(c);
 		index++;
 	}
 
-	sp_strv_push(parts, sp_buf_str(current));
+	parts->push(current->str());
 
 	return parts;
 }
@@ -2565,7 +2555,7 @@ static struct sp_strv *shell_stages(const char *command)
 
 static char *without_backquotes(const char *token)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	size_t index = 0, length = strlen(token);
 	char quote = 0;
 
@@ -2573,7 +2563,7 @@ static char *without_backquotes(const char *token)
 		char c = token[index];
 
 		if (c == '\\' && quote != '\'') {
-			sp_buf_addn(out, token + index, index + 1 < length ? 2 : 1);
+			out->addn(token + index, index + 1 < length ? 2 : 1);
 			index += 2;
 			continue;
 		}
@@ -2586,16 +2576,16 @@ static char *without_backquotes(const char *token)
 			while (end < length && token[end] != '`')
 				end += token[end] == '\\' ? 2 : 1;
 
-			sp_buf_addc(out, '_');
+			out->addc('_');
 			index = end + 1;
 			continue;
 		}
 
-		sp_buf_addc(out, c);
+		out->addc(c);
 		index++;
 	}
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 /**
@@ -2608,9 +2598,9 @@ static char *without_backquotes(const char *token)
  * @return Their bodies; NULL when one is not closed.
  */
 
-static struct sp_strv *substitutions(const char *command)
+static Strv *substitutions(const char *command)
 {
-	struct sp_strv *bodies = sp_strv_new();
+	Strv *bodies = Strv::create();
 	size_t index = 0, length = strlen(command);
 	char quote = 0;
 
@@ -2639,7 +2629,7 @@ static struct sp_strv *substitutions(const char *command)
 			if (end >= length)
 				return NULL;
 
-			sp_strv_push(bodies, sp_replace(sp_strndup(command + index + 1,
+			bodies->push(sp_replace(sp_strndup(command + index + 1,
 								   end - index - 1),
 							"\\`", "`"));
 			index = end + 1;
@@ -2672,7 +2662,7 @@ static struct sp_strv *substitutions(const char *command)
 			if (depth)
 				return NULL;
 
-			sp_strv_push(bodies, sp_strndup(command + index + 2, end - 1 - (index + 2)));
+			bodies->push(sp_strndup(command + index + 2, end - 1 - (index + 2)));
 			index = end;
 			continue;
 		}
@@ -2696,23 +2686,23 @@ static struct sp_strv *substitutions(const char *command)
  * @return The words from the program on; empty when the stage runs none.
  */
 
-static struct sp_strv *past_shell_keywords(const struct sp_strv *argv)
+static Strv *past_shell_keywords(const Strv *argv)
 {
 	size_t start = 0;
 
 	while (start < argv->len) {
 		const char *head = argv->items[start];
 
-		if (sp_streq(head, "for") || sp_set_has(S(shell_closers), head))
-			return sp_strv_new();
+		if (sp_streq(head, "for") || Set::has(S(shell_closers), head))
+			return Strv::create();
 
 		if (sp_streq(head, "command")) {
 			if (start + 1 < argv->len && (sp_streq(argv->items[start + 1], "-v") ||
 						      sp_streq(argv->items[start + 1], "-V")))
-				return sp_strv_new();
+				return Strv::create();
 
 			start++;
-		} else if (sp_set_has(S(shell_openers), head) || re_match(ASSIGNMENT, head)) {
+		} else if (Set::has(S(shell_openers), head) || re_match(ASSIGNMENT, head)) {
 			start++;
 		} else {
 			break;
@@ -2727,14 +2717,14 @@ static struct sp_strv *past_shell_keywords(const struct sp_strv *argv)
  */
 
 struct shell_scan {
-	struct sp_set *capabilities; /**< Capability values. */
+	Set *capabilities; /**< Capability values. */
 	const char *danger;          /**< Why a stage may not run, or "". */
-	struct sp_strv *outside;     /**< Outside paths to expose read-only. */
+	Strv *outside;     /**< Outside paths to expose read-only. */
 	const char *refusal;         /**< Why an outside path may not be read, or "". */
 };
 
-static void peeled(const struct command_policy *self, const struct sp_strv *argv,
-		   const char *raw, struct sp_strv **out, const char **script,
+static void peeled(const CommandPolicy *self, const Strv *argv,
+		   const char *raw, Strv **out, const char **script,
 		   const char **unreadable);
 
 /**
@@ -2744,13 +2734,13 @@ static void peeled(const struct command_policy *self, const struct sp_strv *argv
  * @param paths  Paths to add.
  */
 
-static void add_paths(struct sp_strv *into, const struct sp_strv *paths)
+static void add_paths(Strv *into, const Strv *paths)
 {
 	size_t i;
 
 	for (i = 0; i < paths->len; i++) {
-		if (!sp_strv_contains(into, paths->items[i]))
-			sp_strv_push(into, paths->items[i]);
+		if (!into->contains(paths->items[i]))
+			into->push(paths->items[i]);
 	}
 }
 
@@ -2767,18 +2757,18 @@ static void add_paths(struct sp_strv *into, const struct sp_strv *paths)
  *         first refusal. With an error pending, the scan stops early.
  */
 
-static struct shell_scan shell_capabilities(const struct command_policy *self,
+static struct shell_scan shell_capabilities(const CommandPolicy *self,
 					    const char *command, int64_t depth)
 {
 	struct shell_scan scan = {
-		.capabilities = sp_set_of(CAP(SHELL_COMPLEX), CAP(FILESYSTEM_READ), NULL),
+		.capabilities = Set::of(CAP(SHELL_COMPLEX), CAP(FILESYSTEM_READ), NULL),
 		.danger = "",
-		.outside = sp_strv_new(),
+		.outside = Strv::create(),
 		.refusal = "",
 	};
 	bool stdin_from_pipeline = false, redirect_target = false, redirect_reads = false;
 	bool operands_only = false;
-	struct sp_strv *substituted, *stages;
+	Strv *substituted, *stages;
 	const char *previous = "";
 	size_t i;
 
@@ -2788,15 +2778,15 @@ static struct shell_scan shell_capabilities(const struct command_policy *self,
 	 */
 
 	if (writes_via_redirection(command)) {
-		sp_set_add(scan.capabilities, CAP(FILESYSTEM_READ));
-		sp_set_add(scan.capabilities, CAP(WORKSPACE_WRITE));
+		Set::add(scan.capabilities, CAP(FILESYSTEM_READ));
+		Set::add(scan.capabilities, CAP(WORKSPACE_WRITE));
 	}
 
 	substituted = substitutions(command);
 
 	if (!substituted) {
 		scan.danger = "a command substitution is not closed, so what it runs cannot be read.";
-		substituted = sp_strv_new();
+		substituted = Strv::create();
 	}
 
 	for (i = 0; i < substituted->len; i++) {
@@ -2809,9 +2799,9 @@ static struct shell_scan shell_capabilities(const struct command_policy *self,
 			break;
 		}
 
-		inner = shell_capabilities(self, command_policy_strip_heredoc_bodies(
+		inner = shell_capabilities(self, CommandPolicy::strip_heredoc_bodies(
 						   substituted->items[i]), depth + 1);
-		sp_set_update(scan.capabilities, inner.capabilities);
+		scan.capabilities->update(inner.capabilities);
 
 		if (!*scan.danger)
 			scan.danger = inner.danger;
@@ -2827,13 +2817,13 @@ static struct shell_scan shell_capabilities(const struct command_policy *self,
 
 	/* `2>&1` names no file and no program: its `1` must not read as a command. */
 
-	stages = shell_stages(sp_re_sub_p("\\d*>&(\\d+|-)", 0, " ", command, 0));
+	stages = shell_stages(Re::sub_p("\\d*>&(\\d+|-)", 0, " ", command, 0));
 
 	for (i = 0; i < stages->len; i++) {
 		const char *token = sp_strip(stages->items[i]);
 		const char *binary, *script, *unreadable, *denied;
-		struct sp_strv *argv, *found;
-		struct sp_set *stage_caps;
+		Strv *argv, *found;
+		Set *stage_caps;
 
 		if (!*token)
 			continue;
@@ -2850,7 +2840,7 @@ static struct shell_scan shell_capabilities(const struct command_policy *self,
 
 		previous = token;
 
-		if (sp_set_has(S(separators), token)) {
+		if (Set::has(S(separators), token)) {
 			stdin_from_pipeline = sp_streq(token, "|");
 			operands_only = sp_streq(token, ")<");
 
@@ -2873,14 +2863,14 @@ static struct shell_scan shell_capabilities(const struct command_policy *self,
 			 * outside read.
 			 */
 
-			escapes = !sp_set_has(S(redirect_sinks), target) &&
-				  !command_policy_inside_sandbox(self, target) &&
+			escapes = !Set::has(S(redirect_sinks), target) &&
+				  !self->inside_sandbox(target) &&
 				  (sp_startswith(target, "/") || sp_startswith(target, "../") ||
 				   sp_contains(target, "/../") || sp_streq(target, ".."));
 
 			if (escapes) {
 				if (redirect_reads && sp_startswith(target, "/")) {
-					found = outside_reads(self, sp_strv_of(target, NULL), &denied);
+					found = outside_reads(self, Strv::of(target, NULL), &denied);
 
 					if (sp_err())
 						return scan;
@@ -2970,9 +2960,9 @@ static struct shell_scan shell_capabilities(const struct command_policy *self,
 				continue;
 			}
 
-			inner = shell_capabilities(self, command_policy_strip_heredoc_bodies(script),
+			inner = shell_capabilities(self, CommandPolicy::strip_heredoc_bodies(script),
 						   depth + 1);
-			sp_set_update(scan.capabilities, inner.capabilities);
+			scan.capabilities->update(inner.capabilities);
 
 			if (!*scan.danger)
 				scan.danger = inner.danger;
@@ -3014,7 +3004,7 @@ static struct shell_scan shell_capabilities(const struct command_policy *self,
 				continue;
 			}
 
-			argv = sp_strv_copy(argv);
+			argv = argv->copy();
 			argv->items[0] = program;
 		}
 
@@ -3035,7 +3025,7 @@ static struct shell_scan shell_capabilities(const struct command_policy *self,
 
 		/* An editor run from the shell edits in place as `sed -i` does. */
 
-		if (sp_set_has(S(shell_editors), binary) && !*scan.danger)
+		if (Set::has(S(shell_editors), binary) && !*scan.danger)
 			scan.danger = sp_fmt("'%s' edits files in place, outside the checkpoint, so "
 					     "its change cannot be rolled back: use edit_file.",
 					     binary);
@@ -3048,9 +3038,9 @@ static struct shell_scan shell_capabilities(const struct command_policy *self,
 		/* An unrecognised program is assumed to write: a false positive only asks. */
 
 		if (!is_known_binary(binary))
-			stage_caps = sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
+			stage_caps = Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
 
-		sp_set_update(scan.capabilities, stage_caps);
+		scan.capabilities->update(stage_caps);
 
 		/* A tree the workspace does not contain is exposed, read-only. */
 
@@ -3067,7 +3057,7 @@ static struct shell_scan shell_capabilities(const struct command_policy *self,
 	}
 
 	if (scan.outside->len)
-		sp_set_add(scan.capabilities, CAP(HOST_READ));
+		Set::add(scan.capabilities, CAP(HOST_READ));
 
 	return scan;
 }
@@ -3184,7 +3174,7 @@ enum launch_kind {
 
 struct launch {
 	enum launch_kind kind;
-	struct sp_strv *argv;
+	Strv *argv;
 	const char *text;
 };
 
@@ -3197,14 +3187,14 @@ struct launch {
  * @return The outcome.
  */
 
-static struct launch launch(enum launch_kind kind, struct sp_strv *argv, const char *text)
+static struct launch launch(enum launch_kind kind, Strv *argv, const char *text)
 {
 	struct launch made = { kind, argv, text };
 
 	return made;
 }
 
-static struct launch shell_script(const struct sp_strv *argv, const char *raw);
+static struct launch shell_script(const Strv *argv, const char *raw);
 
 /**
  * @brief Says what one stage runs.
@@ -3218,20 +3208,20 @@ static struct launch shell_script(const struct sp_strv *argv, const char *raw);
  * @return The argv it runs, the script it runs, or why it cannot be read.
  */
 
-static struct launch launched(const struct command_policy *self, const struct sp_strv *argv,
+static struct launch launched(const CommandPolicy *self, const Strv *argv,
 			      const char *raw)
 {
 	const char *name = argv->items[0];
 	const struct launcher *launcher;
 	size_t rest = 1, j;
 
-	if (sp_set_has(S(script_shells), name))
+	if (Set::has(S(script_shells), name))
 		return shell_script(argv, raw);
 
 	launcher = find_launcher(name);
 
 	if (!launcher)
-		return launch(LAUNCH_ARGV, sp_strv_copy(argv), NULL);
+		return launch(LAUNCH_ARGV, argv->copy(), NULL);
 
 	while (rest < argv->len && sp_startswith(argv->items[rest], "-") &&
 	       !sp_streq(argv->items[rest], "-")) {
@@ -3242,7 +3232,7 @@ static struct launch launched(const struct command_policy *self, const struct sp
 			break;
 
 		if (sp_streq(name, "command") && (sp_streq(option, "-v") || sp_streq(option, "-V")))
-			return launch(LAUNCH_ARGV, sp_strv_copy(argv), NULL);
+			return launch(LAUNCH_ARGV, argv->copy(), NULL);
 
 		if (launcher->refused && among(option, launcher->refused))
 			return launch(LAUNCH_UNREADABLE, NULL, sp_fmt("%s %s", name, option));
@@ -3283,7 +3273,7 @@ static struct launch launched(const struct command_policy *self, const struct sp
 		rest++;
 
 	if (argv->len - rest <= (size_t)launcher->operands)
-		return launch(LAUNCH_ARGV, sp_strv_copy(argv), NULL);
+		return launch(LAUNCH_ARGV, argv->copy(), NULL);
 
 	return launch(LAUNCH_ARGV, from(argv, rest + (size_t)launcher->operands), NULL);
 }
@@ -3301,7 +3291,7 @@ static struct launch launched(const struct command_policy *self, const struct sp
  * @return The script, the argv unchanged, or why it cannot be read.
  */
 
-static struct launch shell_script(const struct sp_strv *argv, const char *raw)
+static struct launch shell_script(const Strv *argv, const char *raw)
 {
 	static const char *const inert[] = { "pipefail", "errexit", "nounset", "xtrace", NULL };
 	const char *script = NULL;
@@ -3317,7 +3307,7 @@ static struct launch shell_script(const struct sp_strv *argv, const char *raw)
 		}
 
 		if (!re_full("-[euxc]+", option))
-			return launch(LAUNCH_ARGV, sp_strv_copy(argv), NULL);
+			return launch(LAUNCH_ARGV, argv->copy(), NULL);
 
 		if (strchr(option, 'c')) {
 			if (rest >= argv->len)
@@ -3330,7 +3320,7 @@ static struct launch shell_script(const struct sp_strv *argv, const char *raw)
 	}
 
 	if (!script)
-		return launch(LAUNCH_ARGV, sp_strv_copy(argv), NULL);
+		return launch(LAUNCH_ARGV, argv->copy(), NULL);
 
 	if (rest < argv->len)
 		return launch(LAUNCH_UNREADABLE, NULL,
@@ -3358,17 +3348,17 @@ static struct launch shell_script(const struct sp_strv *argv, const char *raw)
  * @param unreadable  Receives why what it runs cannot be read, or "".
  */
 
-static void peeled(const struct command_policy *self, const struct sp_strv *argv,
-		   const char *raw, struct sp_strv **out, const char **script,
+static void peeled(const CommandPolicy *self, const Strv *argv,
+		   const char *raw, Strv **out, const char **script,
 		   const char **unreadable)
 {
-	struct sp_strv *words = sp_strv_new();
+	Strv *words = Strv::create();
 	size_t i;
 	int round;
 
 	for (i = 0; i < argv->len; i++) {
 		if (i == 0 || !re_full(DUPLICATION, argv->items[i]))
-			sp_strv_push(words, argv->items[i]);
+			words->push(argv->items[i]);
 	}
 
 	*script = NULL;
@@ -3392,7 +3382,7 @@ static void peeled(const struct command_policy *self, const struct sp_strv *argv
 			return;
 		}
 
-		if (sp_strv_eq(found.argv, words))
+		if (Strv::eq(found.argv, words))
 			break;
 
 		while (start < found.argv->len && re_match(ASSIGNMENT, found.argv->items[start]))
@@ -3413,40 +3403,38 @@ static void peeled(const struct command_policy *self, const struct sp_strv *argv
  * An unreadable launcher is kept as it is, so that whatever asks about builds
  * or git finds no build and no git in it.
  *
- * @param self   Classifier.
  * @param argv   Words of the stage.
  * @param depth  Nesting already unwrapped; 0 for a command as written.
  * @param raw    The stage as written, which shows its quoting; "" when unknown.
- * @return The argvs, each a struct sp_strv.
+ * @return The argvs, each a Strv.
  */
 
-struct sp_vec *command_policy_unwrapped(const struct command_policy *self,
-					const struct sp_strv *argv, int64_t depth,
-					const char *raw)
+Vec *CommandPolicy::unwrapped(const Strv *argv, int64_t depth,
+					const char *raw) const
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	const char *script, *unreadable;
-	struct sp_strv *peeled_argv;
+	Strv *peeled_argv;
 
-	peeled(self, argv, raw ? raw : "", &peeled_argv, &script, &unreadable);
+	peeled(this, argv, raw ? raw : "", &peeled_argv, &script, &unreadable);
 
 	if (*unreadable) {
-		sp_vec_push(found, sp_strv_copy(argv));
+		found->push(argv->copy());
 
 		return found;
 	}
 
 	if (script) {
 		if (depth < MAX_UNWRAP)
-			return command_policy_stage_argvs(self, script, depth + 1);
+			return this->stage_argvs(script, depth + 1);
 
-		sp_vec_push(found, sp_strv_copy(argv));
+		found->push(argv->copy());
 
 		return found;
 	}
 
 	if (peeled_argv->len)
-		sp_vec_push(found, peeled_argv);
+		found->push(peeled_argv);
 
 	return found;
 }
@@ -3457,26 +3445,24 @@ struct sp_vec *command_policy_unwrapped(const struct command_policy *self,
  * Environment prefixes, reserved words and launchers are set aside; a stage
  * whose quoting does not close is skipped.
  *
- * @param self     Classifier.
  * @param command  Command as written; NULL reads as "".
  * @param depth    Nesting already unwrapped; 0 for a command as written.
- * @return The argvs in order, each a non-empty struct sp_strv.
+ * @return The argvs in order, each a non-empty Strv.
  */
 
-struct sp_vec *command_policy_stage_argvs(const struct command_policy *self,
-					  const char *command, int64_t depth)
+Vec *CommandPolicy::stage_argvs(const char *command, int64_t depth) const
 {
-	struct sp_strv *parts = shell_stages(command_policy_strip_heredoc_bodies(command ? command
+	Strv *parts = shell_stages(CommandPolicy::strip_heredoc_bodies(command ? command
 											 : ""));
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	bool redirect_target = false, operands_only = false;
 	size_t i, start;
 
 	for (i = 0; i < parts->len; i++) {
 		const char *part = parts->items[i], *stripped = sp_strip(part);
-		struct sp_strv *argv;
+		Strv *argv;
 
-		if (sp_set_has(S(separators), stripped)) {
+		if (Set::has(S(separators), stripped)) {
 			redirect_target = sp_streq(stripped, "<") || sp_streq(stripped, ">");
 			operands_only = sp_streq(stripped, ")<");
 			continue;
@@ -3504,12 +3490,12 @@ struct sp_vec *command_policy_stage_argvs(const struct command_policy *self,
 		/* A descriptor duplication left after a `$(...)` is no program. */
 
 		while (start < argv->len && (re_match(ASSIGNMENT, argv->items[start]) ||
-					     sp_set_has(S(stage_keywords), argv->items[start]) ||
+					     Set::has(S(stage_keywords), argv->items[start]) ||
 					     re_full(DUPLICATION, argv->items[start])))
 			start++;
 
 		if (start < argv->len)
-			sp_vec_extend(found, command_policy_unwrapped(self, from(argv, start), depth,
+			found->extend(this->unwrapped(from(argv, start), depth,
 								      part));
 	}
 
@@ -3522,7 +3508,7 @@ struct sp_vec *command_policy_stage_argvs(const struct command_policy *self,
  * @return The program names.
  */
 
-const struct sp_set *command_policy_build_bins(void)
+const Set *CommandPolicy::build_bins()
 {
 	return S(build_bins);
 }
@@ -3546,23 +3532,22 @@ static bool writes_output(const char *path)
  * The authority is the build's alone: every other stage must write nothing,
  * and no redirection may write into a generated tree.
  *
- * @param self     Classifier.
  * @param command  Command as written.
  * @return True when the command's output is the build's to write.
  */
 
-bool command_policy_builds(const struct command_policy *self, const char *command)
+bool CommandPolicy::builds(const char *command) const
 {
-	struct sp_vec *argvs = command_policy_stage_argvs(self, command, 0);
-	struct sp_strv *targets;
+	Vec *argvs = this->stage_argvs(command, 0);
+	Strv *targets;
 	bool found = false;
 	size_t i, j;
 
 	for (i = 0; i < argvs->len; i++) {
-		struct sp_strv *argv = static_cast<struct sp_strv*>(argvs->items[i]);
+		Strv *argv = static_cast<Strv*>(argvs->items[i]);
 		const char *name = sp_path_name(argv->items[0]);
 
-		if (sp_set_has(S(build_bins), name) || is_module_test_run(argv) ||
+		if (Set::has(S(build_bins), name) || is_module_test_run(argv) ||
 		    re_search(BUILD_SCRIPT, name)) {
 			found = true;
 		} else if (sp_streq(argv->items[0], "tee")) {
@@ -3570,7 +3555,7 @@ bool command_policy_builds(const struct command_policy *self, const char *comman
 				if (!sp_startswith(argv->items[j], "-") && writes_output(argv->items[j]))
 					return false;
 			}
-		} else if (!sp_set_has(S(beside_a_build), argv->items[0])) {
+		} else if (!Set::has(S(beside_a_build), argv->items[0])) {
 			return false;
 		}
 	}
@@ -3591,7 +3576,6 @@ bool command_policy_builds(const struct command_policy *self, const char *comman
 /**
  * @brief Reads the subcommand and the -C directories of a git argv.
  *
- * @param self         Classifier.
  * @param argv         Words of a git command, "git" first.
  * @param subcommand   Receives the subcommand, "" when there is none; may be NULL.
  * @param directories  Receives the -C directories in order; may be NULL.
@@ -3600,19 +3584,19 @@ bool command_policy_builds(const struct command_policy *self, const char *comman
  *         --work-tree...).
  */
 
-bool command_policy_git_command(const struct command_policy *self, const struct sp_strv *argv,
-				const char **subcommand, struct sp_strv **directories)
+bool CommandPolicy::git_command(const Strv *argv, const char **subcommand,
+				Strv **directories) const
 {
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 	size_t index = 1;
 
 	while (index < argv->len && sp_startswith(argv->items[index], "-")) {
 		const char *option = argv->items[index];
 
 		if (sp_streq(option, "-C") && index + 1 < argv->len) {
-			sp_strv_push(found, argv->items[index + 1]);
+			found->push(argv->items[index + 1]);
 			index += 2;
-		} else if (sp_set_has(S(git_plain_options), option)) {
+		} else if (Set::has(S(git_plain_options), option)) {
 			index += 1;
 		} else {
 			return false;
@@ -3631,28 +3615,27 @@ bool command_policy_git_command(const struct command_policy *self, const struct 
 /**
  * @brief Tells whether a command runs a git command that writes a repository's records.
  *
- * @param self     Classifier.
  * @param command  Command as written.
  * @return True when one of its stages is such a git command.
  */
 
-bool command_policy_writes_git(const struct command_policy *self, const char *command)
+bool CommandPolicy::writes_git(const char *command) const
 {
-	struct sp_vec *argvs = command_policy_stage_argvs(self, command, 0);
+	Vec *argvs = this->stage_argvs(command, 0);
 	size_t i;
 
 	for (i = 0; i < argvs->len; i++) {
-		struct sp_strv *argv = static_cast<struct sp_strv*>(argvs->items[i]);
+		Strv *argv = static_cast<Strv*>(argvs->items[i]);
 		const char *subcommand;
 
 		if (!sp_streq(argv->items[0], "git"))
 			continue;
 
-		subcommand = git_subcommand(self, argv);
+		subcommand = git_subcommand(this, argv);
 
-		if (sp_set_has(S(git_network_write), subcommand) ||
-		    sp_set_has(S(git_local_write), subcommand) || validated_git_write(self, argv) ||
-		    validated_git_publish_form(self, argv))
+		if (Set::has(S(git_network_write), subcommand) ||
+		    Set::has(S(git_local_write), subcommand) || validated_git_write(this, argv) ||
+		    validated_git_publish_form(this, argv))
 			return true;
 	}
 
@@ -3662,12 +3645,11 @@ bool command_policy_writes_git(const struct command_policy *self, const char *co
 /**
  * @brief Tells whether a command steers git, or a program it runs, from the environment.
  *
- * @param self     Classifier.
  * @param command  Command as written.
  * @return True when it sets a GIT_ variable, HOME, PATH, an editor or the like.
  */
 
-bool command_policy_steers_git(const struct command_policy *self, const char *command)
+bool CommandPolicy::steers_git(const char *command) const
 {
 	return re_search(GIT_STEERING, command);
 }
@@ -3680,7 +3662,7 @@ bool command_policy_steers_git(const struct command_policy *self, const char *co
  * @return The step.
  */
 
-static struct command_policy_git_step *git_step(const char *kind, struct sp_strv *words)
+static struct command_policy_git_step *git_step(const char *kind, Strv *words)
 {
 	struct command_policy_git_step *step = SP_NEW(struct command_policy_git_step);
 
@@ -3697,16 +3679,14 @@ static struct command_policy_git_step *git_step(const char *kind, struct sp_strv
  * nothing writes a file, substitutes, defines a function, sources a script or
  * steers git. A clone writes no repository that exists, and adds no step.
  *
- * @param self     Classifier.
  * @param command  Command as written.
  * @return The steps in order, as struct command_policy_git_step, possibly
  *         none; NULL when the command does not qualify.
  */
 
-struct sp_vec *command_policy_git_writes(const struct command_policy *self,
-					 const char *command)
+Vec *CommandPolicy::git_writes(const char *command) const
 {
-	struct sp_vec *steps = sp_vec_new(), *argvs;
+	Vec *steps = Vec::create(), *argvs;
 	size_t i, j;
 
 	if (re_search(GIT_STEERING, command) ||
@@ -3714,23 +3694,23 @@ struct sp_vec *command_policy_git_writes(const struct command_policy *self,
 	    writes_via_redirection(command))
 		return NULL;
 
-	argvs = command_policy_stage_argvs(self, command, 0);
+	argvs = this->stage_argvs(command, 0);
 
 	for (i = 0; i < argvs->len; i++) {
-		struct sp_strv *argv = static_cast<struct sp_strv*>(argvs->items[i]), *directories;
+		Strv *argv = static_cast<Strv*>(argvs->items[i]), *directories;
 		const char *subcommand;
 
 		if (sp_streq(argv->items[0], "cd")) {
-			struct sp_strv *operands = sp_strv_new();
+			Strv *operands = Strv::create();
 
 			for (j = 1; j < argv->len; j++) {
 				if (!sp_streq(argv->items[j], "-P") && !sp_streq(argv->items[j], "-L") &&
 				    !sp_streq(argv->items[j], "--"))
-					sp_strv_push(operands, argv->items[j]);
+					operands->push(argv->items[j]);
 			}
 
-			sp_vec_push(steps, git_step("cd", operands->len == 1 ? operands
-									      : sp_strv_of("", NULL)));
+			steps->push(git_step("cd", operands->len == 1 ? operands
+									      : Strv::of("", NULL)));
 			continue;
 		}
 
@@ -3742,39 +3722,39 @@ struct sp_vec *command_policy_git_writes(const struct command_policy *self,
 					in_place = true;
 			}
 
-			if (sp_set_has(S(beside_git), argv->items[0]) && !in_place)
+			if (Set::has(S(beside_git), argv->items[0]) && !in_place)
 				continue;
 
 			return NULL;
 		}
 
-		if (!command_policy_git_command(self, argv, &subcommand, &directories))
+		if (!this->git_command(argv, &subcommand, &directories))
 			return NULL;
 
-		if (sp_set_has(S(git_local_write), subcommand) || sp_streq(subcommand, "fetch") ||
+		if (Set::has(S(git_local_write), subcommand) || sp_streq(subcommand, "fetch") ||
 		    sp_streq(subcommand, "pull")) {
-			for (j = (size_t)sp_strv_index(argv, subcommand) + 1; j < argv->len; j++) {
+			for (j = (size_t)Strv::index(argv, subcommand) + 1; j < argv->len; j++) {
 				if (re_match(GIT_INTERACTIVE, argv->items[j]))
 					return NULL;
 			}
 
-			sp_vec_push(steps, git_step("git", directories));
-		} else if (sp_set_has(S(git_commit), subcommand) ||
-			   sp_set_has(S(git_merge), subcommand)) {
+			steps->push(git_step("git", directories));
+		} else if (Set::has(S(git_commit), subcommand) ||
+			   Set::has(S(git_merge), subcommand)) {
 			/* Only the narrow -m/--message commit and --ff-only merge. */
 
-			if (!validated_git_write(self, argv))
+			if (!validated_git_write(this, argv))
 				return NULL;
 
-			sp_vec_push(steps, git_step("git", directories));
-		} else if (sp_set_has(S(git_network_only), subcommand)) {
+			steps->push(git_step("git", directories));
+		} else if (Set::has(S(git_network_only), subcommand)) {
 			/* The one publication allowed keeps its repository readable. */
 
-			if (!validated_git_publish_form(self, argv))
+			if (!validated_git_publish_form(this, argv))
 				return NULL;
 
-			sp_vec_push(steps, git_step("git", directories));
-		} else if (!sp_set_has(S(git_read_only), subcommand) &&
+			steps->push(git_step("git", directories));
+		} else if (!Set::has(S(git_read_only), subcommand) &&
 			   !sp_streq(subcommand, "clone")) {
 			return NULL;
 		}
@@ -3783,8 +3763,8 @@ struct sp_vec *command_policy_git_writes(const struct command_policy *self,
 	return steps;
 }
 
-static struct command_assessment *classify_argv(const struct command_policy *self,
-						const char *command, const struct sp_strv *argv);
+static CommandAssessment *classify_argv(const CommandPolicy *self,
+						const char *command, const Strv *argv);
 
 /**
  * @brief Appends the boundary hint to a refusal.
@@ -3794,9 +3774,9 @@ static struct command_assessment *classify_argv(const struct command_policy *sel
  * @return The refusal and the hint.
  */
 
-static const char *with_hint(const struct command_policy *self, const char *reason)
+static const char *with_hint(const CommandPolicy *self, const char *reason)
 {
-	return sp_cat(reason, command_policy_boundary_hint(self), NULL);
+	return sp_cat(reason, self->boundary_hint(), NULL);
 }
 
 /**
@@ -3805,15 +3785,13 @@ static const char *with_hint(const struct command_policy *self, const char *reas
  * A command without shell syntax is judged as the argv it is, against the
  * allowlists; one with shell syntax is judged stage by stage.
  *
- * @param self     Classifier.
  * @param command  Command as written; NULL or blank is refused as empty.
  * @return The assessment; a refused command is DANGEROUS with its reason.
  */
 
-struct command_assessment *command_policy_classify(const struct command_policy *self,
-						   const char *command)
+CommandAssessment *CommandPolicy::classify(const char *command) const
 {
-	struct sp_strv *argv, *operands, *host_reads;
+	Strv *argv, *operands, *host_reads;
 	const char *override, *refusal, *traversal = NULL;
 	size_t i;
 
@@ -3832,21 +3810,21 @@ struct command_assessment *command_policy_classify(const struct command_policy *
 		return assessment(command, NULL, COMMAND_CLASSIFICATION_DANGEROUS, override, NULL,
 				  NULL);
 
-	command = command_policy_strip_heredoc_bodies(command);
+	command = CommandPolicy::strip_heredoc_bodies(command);
 
 	if (re_search(SHELL_SYNTAX, command)) {
-		struct shell_scan scan = shell_capabilities(self, command, 0);
+		struct shell_scan scan = shell_capabilities(this, command, 0);
 
 		if (sp_err())
 			return NULL;
 
 		if (*scan.danger)
 			return assessment(command, NULL, COMMAND_CLASSIFICATION_DANGEROUS,
-					  with_hint(self, scan.danger), NULL, NULL);
+					  with_hint(this, scan.danger), NULL, NULL);
 
 		if (*scan.refusal)
 			return assessment(command, NULL, COMMAND_CLASSIFICATION_DANGEROUS,
-					  with_hint(self, scan.refusal), NULL, NULL);
+					  with_hint(this, scan.refusal), NULL, NULL);
 
 		return assessment(command, NULL, COMMAND_CLASSIFICATION_SHELL_COMPLEX,
 				  "shell syntax", scan.capabilities, scan.outside);
@@ -3868,7 +3846,7 @@ struct command_assessment *command_policy_classify(const struct command_policy *
 		return assessment(command, NULL, COMMAND_CLASSIFICATION_DANGEROUS, "empty argv",
 				  NULL, NULL);
 
-	operands = path_operands(self, argv);
+	operands = path_operands(this, argv);
 
 	/*
 	 * A relative `..` escapes with no way to check it: the cwd a shell stage
@@ -3885,21 +3863,21 @@ struct command_assessment *command_policy_classify(const struct command_policy *
 
 	if (traversal)
 		return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
-				  with_hint(self, sp_fmt("relative path leaves the workspace: '%s' "
+				  with_hint(this, sp_fmt("relative path leaves the workspace: '%s' "
 							 "— name it by absolute path instead.",
 							 traversal)),
 				  NULL, NULL);
 
-	host_reads = outside_reads(self, operands, &refusal);
+	host_reads = outside_reads(this, operands, &refusal);
 
 	if (sp_err())
 		return NULL;
 
 	if (*refusal)
 		return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
-				  with_hint(self, refusal), NULL, NULL);
+				  with_hint(this, refusal), NULL, NULL);
 
-	return command_policy_with_host_reads(self, classify_argv(self, command, argv), host_reads);
+	return this->with_host_reads(classify_argv(this, command, argv), host_reads);
 }
 
 /**
@@ -3909,15 +3887,13 @@ struct command_assessment *command_policy_classify(const struct command_policy *
  * it is. What the shell analysis itself refuses stays refused, with its own
  * reason.
  *
- * @param self     Classifier.
  * @param command  Command as written.
  * @return The assessment.
  */
 
-struct command_assessment *command_policy_classify_script(const struct command_policy *self,
-							  const char *command)
+CommandAssessment *CommandPolicy::classify_script(const char *command) const
 {
-	struct command_assessment *assessed = command_policy_classify(self, command);
+	CommandAssessment *assessed = this->classify(command);
 	struct shell_scan scan;
 	const char *override;
 
@@ -3934,10 +3910,10 @@ struct command_assessment *command_policy_classify_script(const struct command_p
 
 	if (assessed->classification != COMMAND_CLASSIFICATION_DANGEROUS || !command ||
 	    !*sp_strip(command) ||
-	    re_search(SHELL_SYNTAX, command_policy_strip_heredoc_bodies(command)))
+	    re_search(SHELL_SYNTAX, CommandPolicy::strip_heredoc_bodies(command)))
 		return assessed;
 
-	scan = shell_capabilities(self, command_policy_strip_heredoc_bodies(command), 0);
+	scan = shell_capabilities(this, CommandPolicy::strip_heredoc_bodies(command), 0);
 
 	if (sp_err())
 		return NULL;
@@ -3955,7 +3931,6 @@ struct command_assessment *command_policy_classify_script(const struct command_p
  * No classification is changed: the paths are exposed read-only, and the
  * mount stays the write boundary.
  *
- * @param self        Classifier.
  * @param assessment  Assessment to extend; it is not modified.
  * @param host_reads  Paths to expose; NULL for none. The list is copied.
  * @return The assessment itself when there is nothing to attach or it is
@@ -3963,21 +3938,20 @@ struct command_assessment *command_policy_classify_script(const struct command_p
  *         exactly these paths.
  */
 
-struct command_assessment *command_policy_with_host_reads(
-	const struct command_policy *self, struct command_assessment *assessment_in,
-	const struct sp_strv *host_reads)
+CommandAssessment *CommandPolicy::with_host_reads(CommandAssessment *assessment_in,
+							  const Strv *host_reads) const
 {
-	struct command_assessment *copy;
+	CommandAssessment *copy;
 
 	if (!host_reads || !host_reads->len ||
 	    assessment_in->classification == COMMAND_CLASSIFICATION_DANGEROUS)
 		return assessment_in;
 
-	copy = SP_NEW(struct command_assessment);
+	copy = SP_NEW(CommandAssessment);
 	*copy = *assessment_in;
-	copy->required_capabilities = sp_set_copy(assessment_in->required_capabilities);
-	sp_set_add(copy->required_capabilities, CAP(HOST_READ));
-	copy->host_read_paths = sp_strv_copy(host_reads);
+	copy->required_capabilities = assessment_in->required_capabilities->copy();
+	Set::add(copy->required_capabilities, CAP(HOST_READ));
+	copy->host_read_paths = host_reads->copy();
 
 	return copy;
 }
@@ -3991,8 +3965,8 @@ struct command_assessment *command_policy_with_host_reads(
  * @return The assessment.
  */
 
-static struct command_assessment *classify_argv(const struct command_policy *self,
-						const char *command, const struct sp_strv *argv)
+static CommandAssessment *classify_argv(const CommandPolicy *self,
+						const char *command, const Strv *argv)
 {
 	const char *binary = sp_path_name(argv->items[0]);
 
@@ -4002,22 +3976,22 @@ static struct command_assessment *classify_argv(const struct command_policy *sel
 
 	if (syntax_check(argv))
 		return assessment(command, argv, COMMAND_CLASSIFICATION_READ_ONLY, "",
-				  sp_set_of(CAP(FILESYSTEM_READ), NULL), NULL);
+				  Set::of(CAP(FILESYSTEM_READ), NULL), NULL);
 
-	if (sp_set_has(S(deferred_runners), binary) || sp_set_has(S(unmodelled_launchers), binary))
+	if (Set::has(S(deferred_runners), binary) || Set::has(S(unmodelled_launchers), binary))
 		return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
 				  stage_danger(self, argv, 0), NULL, NULL);
 
-	if (sp_set_has(S(awk_bins), binary) && *stage_danger(self, argv, 0))
+	if (Set::has(S(awk_bins), binary) && *stage_danger(self, argv, 0))
 		return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
 				  stage_danger(self, argv, 0), NULL, NULL);
 
 	if (sandbox_runs_code(binary) ||
-	    (strchr(argv->items[0], '/') && !sp_set_has(S(dangerous_bins), binary))) {
+	    (strchr(argv->items[0], '/') && !Set::has(S(dangerous_bins), binary))) {
 		/* What a launcher is handed (`bash -c 'rm -rf src'`) is judged as the command it is. */
 
 		struct shell_scan scan = shell_capabilities(
-			self, command_policy_strip_heredoc_bodies(command), 0);
+			self, CommandPolicy::strip_heredoc_bodies(command), 0);
 
 		if (sp_err())
 			return NULL;
@@ -4027,13 +4001,13 @@ static struct command_assessment *classify_argv(const struct command_policy *sel
 					  *scan.danger ? scan.danger : scan.refusal, NULL, NULL);
 
 		return assessment(command, argv, COMMAND_CLASSIFICATION_WORKSPACE_MUTATING, "",
-				  sp_set_of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL), NULL);
+				  Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL), NULL);
 	}
 
 	if (runs_code(binary))
 		return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
 				  sp_fmt("unapproved executable: '%s'%s", argv->items[0],
-					 sp_set_has(S(removal_bins), binary)
+					 Set::has(S(removal_bins), binary)
 						 ? NO_DELETE_HINT
 						 : " — use edit_file/write_file to change files, "
 						   "and make/pytest to build and test"),
@@ -4042,13 +4016,13 @@ static struct command_assessment *classify_argv(const struct command_policy *sel
 	if (sp_streq(binary, "git")) {
 		const char *subcommand = git_subcommand(self, argv);
 
-		if (sp_set_has(S(git_read_only), subcommand) ||
-		    sp_set_has(S(git_network_only), subcommand))
+		if (Set::has(S(git_read_only), subcommand) ||
+		    Set::has(S(git_network_only), subcommand))
 			return assessment(command, argv, COMMAND_CLASSIFICATION_READ_ONLY, "",
 					  simple_capabilities(self, argv, false), NULL);
 
-		if (sp_set_has(S(git_local_write), subcommand) ||
-		    sp_set_has(S(git_network_write), subcommand))
+		if (Set::has(S(git_local_write), subcommand) ||
+		    Set::has(S(git_network_write), subcommand))
 			return assessment(command, argv, COMMAND_CLASSIFICATION_WORKSPACE_MUTATING, "",
 					  simple_capabilities(self, argv, false), NULL);
 
@@ -4057,7 +4031,7 @@ static struct command_assessment *classify_argv(const struct command_policy *sel
 		 * keeps the refusal below.
 		 */
 
-		if ((sp_set_has(S(git_commit), subcommand) || sp_set_has(S(git_merge), subcommand)) &&
+		if ((Set::has(S(git_commit), subcommand) || Set::has(S(git_merge), subcommand)) &&
 		    validated_git_write(self, argv))
 			return assessment(command, argv, COMMAND_CLASSIFICATION_WORKSPACE_MUTATING, "",
 					  simple_capabilities(self, argv, false), NULL);
@@ -4066,18 +4040,18 @@ static struct command_assessment *classify_argv(const struct command_policy *sel
 				  "non-read-only git command", NULL, NULL);
 	}
 
-	if (sp_set_has(S(network_bins), binary) || sp_set_has(S(ssh_bins), binary) ||
-	    sp_set_has(S(container_bins), binary) || sp_set_has(S(gpu_bins), binary))
+	if (Set::has(S(network_bins), binary) || Set::has(S(ssh_bins), binary) ||
+	    Set::has(S(container_bins), binary) || Set::has(S(gpu_bins), binary))
 		return assessment(command, argv, sensitive_classification(self, argv), "",
 				  simple_capabilities(self, argv, false), NULL);
 
-	if (sp_set_has(S(read_only_bins), binary)) {
+	if (Set::has(S(read_only_bins), binary)) {
 		static const char *const find_actions[] = { "-exec", "-execdir", "-delete", "-fprint",
 							    "-fprintf", NULL };
 		size_t i;
 
 		for (i = 0; sp_streq(binary, "find") && find_actions[i]; i++) {
-			if (sp_strv_contains(argv, find_actions[i]))
+			if (argv->contains(find_actions[i]))
 				return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
 						  "mutating find action", NULL, NULL);
 		}
@@ -4094,7 +4068,7 @@ static struct command_assessment *classify_argv(const struct command_policy *sel
 				  simple_capabilities(self, argv, false), NULL);
 	}
 
-	if (sp_set_has(S(workspace_mutating_bins), binary)) {
+	if (Set::has(S(workspace_mutating_bins), binary)) {
 		if (sp_streq(binary, "cp")) {
 			const char *refusal = copy_refusal(argv);
 
@@ -4112,7 +4086,7 @@ static struct command_assessment *classify_argv(const struct command_policy *sel
 	 * these misleads: say what is actually true.
 	 */
 
-	if (sp_set_has(S(removal_bins), binary))
+	if (Set::has(S(removal_bins), binary))
 		return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
 				  sp_fmt("'%s' is not allowlisted" NO_DELETE_HINT, binary), NULL, NULL);
 
@@ -4128,15 +4102,13 @@ static struct command_assessment *classify_argv(const struct command_policy *sel
 /**
  * @brief Gives the capabilities a mode grants.
  *
- * @param self  Classifier.
  * @param mode  Execution mode.
  * @return The capability values of that mode.
  */
 
-struct sp_set *command_policy_available_capabilities(const struct command_policy *self,
-						     enum execution_mode mode)
+Set *CommandPolicy::available_capabilities(enum execution_mode mode) const
 {
-	return capability_policy_for_mode(self->capability_policy, mode);
+	return this->capability_policy->for_mode(mode);
 }
 
 /**
@@ -4144,7 +4116,6 @@ struct sp_set *command_policy_available_capabilities(const struct command_policy
  *
  * ASK confirms whatever is not read-only or needs a sensitive capability.
  *
- * @param self         Classifier.
  * @param assessment   Command as classified.
  * @param mode         Execution mode.
  * @param approve      Confirmation prompt; NULL when nothing can be confirmed.
@@ -4153,17 +4124,18 @@ struct sp_set *command_policy_available_capabilities(const struct command_policy
  *         result; NULL with a pending error when the prompt was interrupted.
  */
 
-struct authorization_result *command_policy_authorize(
-	const struct command_policy *self, const struct command_assessment *assessment_in,
-	enum execution_mode mode, command_policy_approve_fn approve, void *approve_ctx)
+AuthorizationResult *CommandPolicy::authorize(const CommandAssessment *assessment_in,
+						      enum execution_mode mode,
+						      command_policy_approve_fn approve,
+						      void *approve_ctx) const
 {
 	enum command_classification kind = assessment_in->classification;
-	struct sp_set *unavailable;
+	Set *unavailable;
 	bool requires_confirmation;
 
 	if (kind == COMMAND_CLASSIFICATION_DANGEROUS)
-		return authorization_result_new(
-			tool_result_new("denied", sp_fmt("command denied: %s", assessment_in->reason)),
+		return AuthorizationResult::create(
+			ToolResult::create("denied", sp_fmt("command denied: %s", assessment_in->reason)),
 			NULL);
 
 	/*
@@ -4172,25 +4144,25 @@ struct authorization_result *command_policy_authorize(
 	 */
 
 	if (mode == EXECUTION_MODE_SAFE && kind == COMMAND_CLASSIFICATION_WORKSPACE_MUTATING)
-		return authorization_result_new(
-			tool_result_new("denied", sp_fmt("%s commands are disabled in safe mode",
+		return AuthorizationResult::create(
+			ToolResult::create("denied", sp_fmt("%s commands are disabled in safe mode",
 							 command_classification_str(kind))),
 			NULL);
 
-	unavailable = sp_set_difference(assessment_in->required_capabilities,
-					command_policy_available_capabilities(self, mode));
+	unavailable = assessment_in->required_capabilities->difference(
+					this->available_capabilities(mode));
 
-	if (sp_set_len(unavailable)) {
-		const char *names = sp_join(", ", sp_set_sorted(unavailable));
+	if (Set::len(unavailable)) {
+		const char *names = sp_join(", ", unavailable->sorted());
 		const char *hint = "";
 
-		if (sp_set_has(unavailable, CAP(HOST_READ)))
-			hint = command_policy_boundary_hint(self);
+		if (Set::has(unavailable, CAP(HOST_READ)))
+			hint = this->boundary_hint();
 
-		hint = sp_cat(hint, command_policy_capability_hint(self, unavailable, mode), NULL);
+		hint = sp_cat(hint, this->capability_hint(unavailable, mode), NULL);
 
-		return authorization_result_new(
-			tool_result_new("denied", sp_fmt("required capabilities are not allowed: %s%s",
+		return AuthorizationResult::create(
+			ToolResult::create("denied", sp_fmt("required capabilities are not allowed: %s%s",
 							 names, hint)),
 			NULL);
 	}
@@ -4198,22 +4170,22 @@ struct authorization_result *command_policy_authorize(
 	/* SAFE grants neither write nor network: nothing sensitive is left to confirm. */
 
 	if (mode == EXECUTION_MODE_SAFE)
-		return authorization_result_new(NULL, assessment_in->required_capabilities);
+		return AuthorizationResult::create(NULL, assessment_in->required_capabilities);
 
 	if (mode == EXECUTION_MODE_AUTO &&
 	    (kind == COMMAND_CLASSIFICATION_READ_ONLY ||
 	     kind == COMMAND_CLASSIFICATION_WORKSPACE_MUTATING ||
 	     kind == COMMAND_CLASSIFICATION_SHELL_COMPLEX))
-		return authorization_result_new(NULL, assessment_in->required_capabilities);
+		return AuthorizationResult::create(NULL, assessment_in->required_capabilities);
 
 	/* ASK: a sensitive capability is confirmable even for a read-only command. */
 
 	requires_confirmation =
 		kind != COMMAND_CLASSIFICATION_READ_ONLY ||
-		!sp_set_isdisjoint(assessment_in->required_capabilities, S(sensitive_capabilities));
+		!assessment_in->required_capabilities->isdisjoint(S(sensitive_capabilities));
 
 	if (!requires_confirmation)
-		return authorization_result_new(NULL, assessment_in->required_capabilities);
+		return AuthorizationResult::create(NULL, assessment_in->required_capabilities);
 
 	if (approve) {
 		bool approved = approve(approve_ctx, sp_fmt("Run: %s ?", assessment_in->command));
@@ -4222,10 +4194,10 @@ struct authorization_result *command_policy_authorize(
 			return NULL;
 
 		if (approved)
-			return authorization_result_new(NULL, assessment_in->required_capabilities);
+			return AuthorizationResult::create(NULL, assessment_in->required_capabilities);
 	}
 
-	return authorization_result_new(tool_result_new("cancelled", "command was not approved"),
+	return AuthorizationResult::create(ToolResult::create("cancelled", "command was not approved"),
 					NULL);
 }
 
@@ -4238,10 +4210,10 @@ struct authorization_result *command_policy_authorize(
  * @return The policy.
  */
 
-struct tool_policy *tool_policy_new(enum execution_mode mode, command_policy_approve_fn approve,
-				    void *approve_ctx)
+ToolPolicy *ToolPolicy::create(enum execution_mode mode, command_policy_approve_fn approve,
+				       void *approve_ctx)
 {
-	struct tool_policy *self = SP_NEW(struct tool_policy);
+	ToolPolicy *self = SP_NEW(ToolPolicy);
 
 	self->mode = mode;
 	self->approve = approve;
@@ -4253,24 +4225,22 @@ struct tool_policy *tool_policy_new(enum execution_mode mode, command_policy_app
 /**
  * @brief Authorizes one filesystem or persistence mutation.
  *
- * @param self         Policy.
  * @param description  Prompt shown when the mode asks.
  * @return NULL when the mutation may run; otherwise a "denied" or "cancelled"
  *         result. NULL is also returned, with a pending error, when the
  *         prompt was interrupted.
  */
 
-struct tool_result *tool_policy_authorize_mutation(const struct tool_policy *self,
-						   const char *description)
+ToolResult *ToolPolicy::authorize_mutation(const char *description) const
 {
-	if (self->mode == EXECUTION_MODE_SAFE)
-		return tool_result_new("denied", "mutations are disabled in safe mode");
+	if (this->mode == EXECUTION_MODE_SAFE)
+		return ToolResult::create("denied", "mutations are disabled in safe mode");
 
-	if (self->mode == EXECUTION_MODE_AUTO)
+	if (this->mode == EXECUTION_MODE_AUTO)
 		return NULL;
 
-	if (self->approve) {
-		bool approved = self->approve(self->approve_ctx, description);
+	if (this->approve) {
+		bool approved = this->approve(this->approve_ctx, description);
 
 		if (sp_err())
 			return NULL;
@@ -4279,5 +4249,5 @@ struct tool_result *tool_policy_authorize_mutation(const struct tool_policy *sel
 			return NULL;
 	}
 
-	return tool_result_new("cancelled", "mutation was not approved");
+	return ToolResult::create("cancelled", "mutation was not approved");
 }

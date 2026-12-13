@@ -22,11 +22,11 @@
  * @return The values, sorted, each once.
  */
 
-static struct sp_strv *distinct(const sp_val *args, const char *dest)
+static Strv *distinct(const sp_val *args, const char *dest)
 {
-	struct sp_strv *values = sp_args_get_strv(args, dest);
+	Strv *values = Args::get_strv(args, dest);
 
-	return sp_strv_sorted(sp_strv_unique(values ? values : sp_strv_new()));
+	return (Strv::unique(values ? values : Strv::create()))->sorted();
 }
 
 /**
@@ -37,15 +37,15 @@ static struct sp_strv *distinct(const sp_val *args, const char *dest)
  * @exception ValueError when a project is both included and excluded.
  */
 
-static struct training_data_governance_policy *governance(const sp_val *args)
+static TrainingDataGovernancePolicy *governance(const sp_val *args)
 {
-	struct training_data_governance_policy *policy = training_data_governance_policy_new();
+	TrainingDataGovernancePolicy *policy = TrainingDataGovernancePolicy::create();
 
 	policy->include_projects = distinct(args, "include_project");
 	policy->exclude_projects = distinct(args, "exclude_project");
 	policy->permanent_holdout_groups = distinct(args, "holdout_group");
 
-	if (training_data_governance_policy_validate(policy) < 0)
+	if (policy->validate() < 0)
 		return NULL;
 
 	return policy;
@@ -57,7 +57,7 @@ static struct training_data_governance_policy *governance(const sp_val *args)
  * @return The parser.
  */
 
-static struct sp_args *parser(void)
+static Args *parser(void)
 {
 	static const char *const names[] = { "readiness", "freeze" };
 	struct sp_args_parser_opt parser_opts = {
@@ -71,42 +71,42 @@ static struct sp_args *parser(void)
 	struct sp_args_opt percent = { .type = &sp_args_type_int };
 	struct sp_args_opt profile = {
 		.dflt = spv_str("qwen4_35b_a3b_sft"),
-		.choices = sp_args_choices("qwen4_35b_a3b_sft", NULL),
+		.choices = Args::choices("qwen4_35b_a3b_sft", NULL),
 	};
-	struct sp_args *root = sp_args_new(&parser_opts);
-	struct sp_args_arg *sub = sp_args_add_subparsers(root, &sub_opts);
-	struct sp_args *item;
+	Args *root = Args::create(&parser_opts);
+	struct sp_args_arg *sub = Args::add_subparsers(root, &sub_opts);
+	Args *item;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(names); i++) {
-		item = sp_args_add_parser(sub, names[i], NULL);
-		sp_args_add(item, "--source", &required);
-		sp_args_add(item, "--include-project", &append);
-		sp_args_add(item, "--exclude-project", &append);
-		sp_args_add(item, "--holdout-group", &append);
+		item = Args::add_parser(sub, names[i], NULL);
+		item->add("--source", &required);
+		item->add("--include-project", &append);
+		item->add("--exclude-project", &append);
+		item->add("--holdout-group", &append);
 		percent.dflt = spv_int(90);
-		sp_args_add(item, "--train-percent", &percent);
+		item->add("--train-percent", &percent);
 		percent.dflt = spv_int(5);
-		sp_args_add(item, "--validation-percent", &percent);
-		sp_args_add(item, "--test-percent", &percent);
+		item->add("--validation-percent", &percent);
+		item->add("--test-percent", &percent);
 
 		if (i == 1) {
-			sp_args_add(item, "--output", &required);
-			sp_args_add(item, "--profile", &profile);
-			sp_args_add(item, "--base-model", NULL);
-			sp_args_add(item, "--tokenizer-path", NULL);
-			sp_args_add(item, "--hardware-report", &store_true);
-			sp_args_add(item, "--target-hardware-json", NULL);
-			sp_args_add(item, "--dry-run", &store_true);
-			sp_args_add(item, "--report-only", &store_true);
+			item->add("--output", &required);
+			item->add("--profile", &profile);
+			item->add("--base-model", NULL);
+			item->add("--tokenizer-path", NULL);
+			item->add("--hardware-report", &store_true);
+			item->add("--target-hardware-json", NULL);
+			item->add("--dry-run", &store_true);
+			item->add("--report-only", &store_true);
 		}
 	}
 
-	item = sp_args_add_parser(sub, "inspect-bundle", NULL);
-	sp_args_add(item, "bundle", NULL);
-	item = sp_args_add_parser(sub, "validate-bundle", NULL);
-	sp_args_add(item, "bundle", NULL);
-	sp_args_add(item, "--source", NULL);
+	item = Args::add_parser(sub, "inspect-bundle", NULL);
+	item->add("bundle", NULL);
+	item = Args::add_parser(sub, "validate-bundle", NULL);
+	item->add("bundle", NULL);
+	item->add("--source", NULL);
 
 	return root;
 }
@@ -119,15 +119,15 @@ static struct sp_args *parser(void)
  * @exception ValueError when the percentages are invalid.
  */
 
-static struct split_configuration *split_from(const sp_val *args)
+static SplitConfiguration *split_from(const sp_val *args)
 {
-	struct split_configuration *split = split_configuration_new();
+	SplitConfiguration *split = SplitConfiguration::create();
 
-	split->train = sp_args_get_int(args, "train_percent", 90);
-	split->validation = sp_args_get_int(args, "validation_percent", 5);
-	split->test = sp_args_get_int(args, "test_percent", 5);
+	split->train = Args::get_int(args, "train_percent", 90);
+	split->validation = Args::get_int(args, "validation_percent", 5);
+	split->test = Args::get_int(args, "test_percent", 5);
 
-	if (split_configuration_validate(split) < 0)
+	if (split->validate() < 0)
 		return NULL;
 
 	return split;
@@ -153,15 +153,15 @@ static void print_json(const sp_val *value)
 
 static int run_readiness(const sp_val *args)
 {
-	struct training_data_governance_policy *policy;
-	struct training_readiness_report *report;
-	struct split_configuration *split = split_from(args);
-	struct training_store *store;
+	TrainingDataGovernancePolicy *policy;
+	TrainingReadinessReport *report;
+	SplitConfiguration *split = split_from(args);
+	TrainingStore *store;
 
 	if (!split)
 		return -1;
 
-	store = training_store_new(sp_args_get_str(args, "source"));
+	store = TrainingStore::create(Args::get_str(args, "source"));
 
 	if (!store)
 		return -1;
@@ -177,7 +177,7 @@ static int run_readiness(const sp_val *args)
 	if (!report)
 		return -1;
 
-	print_json(training_readiness_report_to_val(report));
+	print_json(report->to_val());
 
 	return 0;
 }
@@ -191,14 +191,14 @@ static int run_readiness(const sp_val *args)
 
 static int run_freeze(const sp_val *args)
 {
-	struct training_bundle_configuration *configuration;
-	struct training_hardware_report *hardware = NULL;
-	struct training_bundle_builder *builder;
-	struct source_model_profile *model;
-	struct split_configuration *split = split_from(args);
-	struct training_store *store;
+	TrainingBundleConfiguration *configuration;
+	TrainingHardwareReport *hardware = NULL;
+	TrainingBundleBuilder *builder;
+	SourceModelProfile *model;
+	SplitConfiguration *split = split_from(args);
+	TrainingStore *store;
 	const char *directory = NULL;
-	const char *target = sp_args_get_str(args, "target_hardware_json");
+	const char *target = Args::get_str(args, "target_hardware_json");
 	char *text;
 	sp_val *value;
 	sp_val *summary;
@@ -207,13 +207,13 @@ static int run_freeze(const sp_val *args)
 	if (!split)
 		return -1;
 
-	model = source_model_profile_named(sp_args_get_str(args, "profile"));
+	model = SourceModelProfile::named(Args::get_str(args, "profile"));
 
 	if (!model)
 		return -1;
 
-	if (!sp_empty(sp_args_get_str(args, "base_model")))
-		model->base_model = sp_args_get_str(args, "base_model");
+	if (!sp_empty(Args::get_str(args, "base_model")))
+		model->base_model = Args::get_str(args, "base_model");
 
 	if (!sp_empty(target)) {
 		text = sp_fs_read_text(target);
@@ -226,14 +226,14 @@ static int run_freeze(const sp_val *args)
 		if (sp_err())
 			return -1;
 
-		hardware = training_hardware_report_from_val(value);
+		hardware = TrainingHardwareReport::from_val(value);
 
 		if (!hardware)
 			return -1;
 
 		hardware = training_hardware_report_classify(hardware);
-	} else if (sp_args_get_bool(args, "hardware_report")) {
-		hardware = training_hardware_report_detect(sp_args_get_str(args, "output"));
+	} else if (Args::get_bool(args, "hardware_report")) {
+		hardware = TrainingHardwareReport::detect(Args::get_str(args, "output"));
 
 		if (!hardware)
 			return -1;
@@ -241,7 +241,7 @@ static int run_freeze(const sp_val *args)
 		hardware = training_hardware_report_classify(hardware);
 	}
 
-	configuration = training_bundle_configuration_new();
+	configuration = TrainingBundleConfiguration::create();
 	configuration->model = model;
 	configuration->governance = governance(args);
 
@@ -249,10 +249,10 @@ static int run_freeze(const sp_val *args)
 		return -1;
 
 	configuration->split = split;
-	configuration->tokenizer_path = sp_args_get_str(args, "tokenizer_path");
+	configuration->tokenizer_path = Args::get_str(args, "tokenizer_path");
 	configuration->hardware_report = hardware;
 
-	store = training_store_new(sp_args_get_str(args, "source"));
+	store = TrainingStore::create(Args::get_str(args, "source"));
 
 	if (!store)
 		return -1;
@@ -262,9 +262,9 @@ static int run_freeze(const sp_val *args)
 	if (!builder)
 		return -1;
 
-	summary = training_bundle_builder_freeze(builder, sp_args_get_str(args, "output"),
-						 sp_args_get_bool(args, "dry_run") ||
-							 sp_args_get_bool(args, "report_only"),
+	summary = builder->freeze(Args::get_str(args, "output"),
+						 Args::get_bool(args, "dry_run") ||
+							 Args::get_bool(args, "report_only"),
 						 &directory);
 
 	if (!summary)
@@ -287,7 +287,7 @@ static int run_freeze(const sp_val *args)
 static int run_inspect(const sp_val *args)
 {
 	static const char *const names[] = { "manifest.json", "readiness.json", "governance.json" };
-	char *root = sp_path_resolve(sp_args_get_str(args, "bundle"), false);
+	char *root = sp_path_resolve(Args::get_str(args, "bundle"), false);
 	sp_val *value = spv_dict();
 	sp_val *item;
 	char *text;
@@ -324,18 +324,18 @@ static int run_inspect(const sp_val *args)
 
 static int run_validate(const sp_val *args)
 {
-	const char *source = sp_args_get_str(args, "source");
-	struct training_store *store = NULL;
+	const char *source = Args::get_str(args, "source");
+	TrainingStore *store = NULL;
 	sp_val *manifest;
 
 	if (source) {
-		store = training_store_new(source);
+		store = TrainingStore::create(source);
 
 		if (!store)
 			return -1;
 	}
 
-	manifest = training_bundle_validate_training_bundle(sp_args_get_str(args, "bundle"), store);
+	manifest = training_bundle_validate_training_bundle(Args::get_str(args, "bundle"), store);
 
 	if (!manifest)
 		return -1;
@@ -365,14 +365,14 @@ static int run_validate(const sp_val *args)
 
 int training_main_main(int argc, char **argv)
 {
-	sp_val *args = sp_args_parse_argv(parser(), argc, argv);
+	sp_val *args = parser()->parse_argv(argc, argv);
 	const char *command;
 	int rc;
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	command = sp_args_get_str(args, "command");
+	command = Args::get_str(args, "command");
 
 	if (sp_streq(command, "readiness"))
 		rc = run_readiness(args);

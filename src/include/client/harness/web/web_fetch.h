@@ -20,6 +20,30 @@
 
 #include <common/sp.h>
 
+class FetchResult;
+
+/**
+ * @brief Sends one GET without following redirects.
+ *
+ * @param ctx     The caller's context.
+ * @param target  Absolute url of this hop.
+ * @return The response; NULL with a pending error on a connection, TLS or
+ *         timeout failure.
+ */
+
+typedef struct web_fetch_response *(*web_fetch_get_fn)(void *ctx, const char *target);
+
+/**
+ * @brief Resolves a host name.
+ *
+ * @param ctx   The caller's context.
+ * @param host  Host name or address literal.
+ * @return Every address the host resolves to, as text; NULL with a pending
+ *         OSError when it does not resolve.
+ */
+
+typedef Strv *(*web_fetch_resolve_fn)(void *ctx, const char *host);
+
 /** Byte cap of a body read into text. */
 
 #define WEB_FETCH_MAX_BYTES (8 * 1024 * 1024)
@@ -56,7 +80,8 @@ SP_EXC_DECLARE(FetchRefused);
  * @brief One fetched document, as text.
  */
 
-struct fetch_result {
+class FetchResult {
+public:
 	const char *url;          /**< The url asked for. */
 	const char *final_url;    /**< The url that answered, after redirects. */
 	const char *content_type; /**< Media type without parameters; "unknown" when not given. */
@@ -64,27 +89,26 @@ struct fetch_result {
 	bool truncated;           /**< A byte or character cap cut the text. */
 	const char *note;         /**< What part was read, e.g. the PDF pages; "" by default. */
 	const char *next_pages;   /**< Range continuing a PDF, e.g. "61-121"; NULL when none. */
+
+	/**
+	 * @brief Builds an empty result: no note, no following pages.
+	 *
+	 * @return The result; the caller fills the other fields.
+	 */
+
+	static FetchResult *create();
+
+	/**
+	 * @brief The result as the model reads it: a header, then the text.
+	 *
+	 * A truncated result names the way forward: the next page range of a PDF,
+	 * or a more specific page of the site.
+	 *
+	 * @return The rendered text.
+	 */
+
+	char *render() const;
 };
-
-/**
- * @brief Builds an empty result: no note, no following pages.
- *
- * @return The result; the caller fills the other fields.
- */
-
-struct fetch_result *fetch_result_new(void);
-
-/**
- * @brief The result as the model reads it: a header, then the text.
- *
- * A truncated result names the way forward: the next page range of a PDF,
- * or a more specific page of the site.
- *
- * @param self  The result.
- * @return The rendered text.
- */
-
-char *fetch_result_render(const struct fetch_result *self);
 
 /**
  * @brief One HTTP response, before its body is read.
@@ -109,28 +133,6 @@ struct web_fetch_response {
 	void (*close)(void *self);
 	void *self;            /**< Passed back to read and close. */
 };
-
-/**
- * @brief Sends one GET without following redirects.
- *
- * @param ctx     The caller's context.
- * @param target  Absolute url of this hop.
- * @return The response; NULL with a pending error on a connection, TLS or
- *         timeout failure.
- */
-
-typedef struct web_fetch_response *(*web_fetch_get_fn)(void *ctx, const char *target);
-
-/**
- * @brief Resolves a host name.
- *
- * @param ctx   The caller's context.
- * @param host  Host name or address literal.
- * @return Every address the host resolves to, as text; NULL with a pending
- *         OSError when it does not resolve.
- */
-
-typedef struct sp_strv *(*web_fetch_resolve_fn)(void *ctx, const char *host);
 
 /**
  * @brief A 1-based inclusive window of PDF pages from a range.
@@ -212,6 +214,6 @@ struct web_fetch_fetch_opts {
  *            document cannot be parsed or holds no text.
  */
 
-struct fetch_result *web_fetch_fetch(const char *url, const struct web_fetch_fetch_opts *opts);
+FetchResult *web_fetch_fetch(const char *url, const struct web_fetch_fetch_opts *opts);
 
 #endif

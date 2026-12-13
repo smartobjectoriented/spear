@@ -20,9 +20,9 @@
 #include <common/sp_proc.h>
 #include <common/sp_re.h>
 
-struct sp_vec *corpus_search_collection;
+Vec *corpus_search_collection;
 
-static struct sp_map *auto_corpus_by_collection;
+static Map *auto_corpus_by_collection;
 
 static bool archive_warning;
 
@@ -45,10 +45,10 @@ static const char FILENAME_RX[] = "[A-Za-z0-9_.-]+\\.[A-Za-z0-9_]{1,8}";
  * @return The live map, collection name -> corpus name (const char *).
  */
 
-struct sp_map *corpus_search_auto_corpus_by_collection(void)
+Map *corpus_search_auto_corpus_by_collection(void)
 {
 	if (!auto_corpus_by_collection)
-		auto_corpus_by_collection = sp_map_new();
+		auto_corpus_by_collection = Map::create();
 
 	return auto_corpus_by_collection;
 }
@@ -61,10 +61,10 @@ struct sp_map *corpus_search_auto_corpus_by_collection(void)
  * @return The pair.
  */
 
-struct corpus_search_corpus *corpus_search_corpus_new(struct vector_collection *collection,
-						      const char *prefix)
+CorpusSearchCorpus *CorpusSearchCorpus::create(VectorCollection *collection,
+							const char *prefix)
 {
-	struct corpus_search_corpus *corpus = SP_NEW(struct corpus_search_corpus);
+	CorpusSearchCorpus *corpus = SP_NEW(CorpusSearchCorpus);
 
 	corpus->collection = collection;
 	corpus->prefix = prefix ? prefix : "";
@@ -76,14 +76,14 @@ struct corpus_search_corpus *corpus_search_corpus_new(struct vector_collection *
  * @brief Wraps one collection as a retrieval set of its own, with an empty prefix.
  *
  * @param collection  The index to search.
- * @return A one-element list (struct corpus_search_corpus *).
+ * @return A one-element list (CorpusSearchCorpus *).
  */
 
-struct sp_vec *corpus_search_single(struct vector_collection *collection)
+Vec *corpus_search_single(VectorCollection *collection)
 {
-	struct sp_vec *corpora = sp_vec_new();
+	Vec *corpora = Vec::create();
 
-	sp_vec_push(corpora, corpus_search_corpus_new(collection, ""));
+	corpora->push(CorpusSearchCorpus::create(collection, ""));
 
 	return corpora;
 }
@@ -126,7 +126,7 @@ const char *corpus_search_collection_name_for(const sp_val *spec)
  *         it, the absolute path otherwise.
  */
 
-char *corpus_search_corpus_prefix(const char *path)
+char *CorpusSearchCorpus::get_prefix(const char *path)
 {
 	char *corpus = sp_path_realpath(path);
 	char *root = sp_path_realpath(session_workspace_project_root());
@@ -149,10 +149,10 @@ char *corpus_search_corpus_prefix(const char *path)
  * @return Its values, in order.
  */
 
-static struct sp_strv *cli_values(const char *flag)
+static Strv *cli_values(const char *flag)
 {
-	struct sp_strv *argv = chat_settings_argv();
-	struct sp_strv *out = sp_strv_new();
+	Strv *argv = chat_settings_argv();
+	Strv *out = Strv::create();
 	const char *with_eq = sp_cat(flag, "=", NULL);
 	size_t i;
 
@@ -160,9 +160,9 @@ static struct sp_strv *cli_values(const char *flag)
 		const char *a = argv->items[i];
 
 		if (sp_streq(a, flag) && i + 1 < argv->len)
-			sp_strv_push(out, argv->items[i + 1]);
+			out->push(argv->items[i + 1]);
 		else if (sp_startswith(a, with_eq))
-			sp_strv_push(out, sp_split_n(a, "=", 1)->items[1]);
+			out->push(sp_split_n(a, "=", 1)->items[1]);
 	}
 
 	return out;
@@ -180,51 +180,51 @@ static struct sp_strv *cli_values(const char *flag)
  * @return The corpus names, in order, without duplicates.
  */
 
-struct sp_strv *corpus_search_attached_corpus_names(const sp_val *spec, const sp_val *projects)
+Strv *corpus_search_attached_corpus_names(const sp_val *spec, const sp_val *projects)
 {
-	struct sp_strv *names = sp_strv_new();
-	struct sp_strv *families, *with, *kept;
-	struct sp_set *dropped;
+	Strv *names = Strv::create();
+	Strv *families, *with, *kept;
+	Set *dropped;
 	const char *name;
 	sp_val *item, *sub;
 	size_t i;
 
 	SPV_LIST_FOREACH(spv_get(spec, "corpora"), item)
-		sp_strv_push(names, spv_to_str(item));
+		names->push(spv_to_str(item));
 
-	families = workspace_context_project_families(spec, NULL);
+	families = WorkspaceContext::get_project_families(spec, NULL);
 
 	SPV_DICT_FOREACH(projects, name, sub) {
-		struct sp_strv *shared;
+		Strv *shared;
 		bool common = false;
 
-		if (sp_strv_contains(names, name))
+		if (names->contains(name))
 			continue;
 
 		if (!spv_truthy(spv_get(sub, "shared"))) {
-			shared = workspace_context_project_families(
+			shared = WorkspaceContext::get_project_families(
 				spv_dict_of("families", spv_get(sub, "shared_families"), NULL), NULL);
 
 			for (i = 0; i < shared->len && !common; i++)
-				common = sp_strv_contains(families, shared->items[i]);
+				common = families->contains(shared->items[i]);
 
 			if (!common)
 				continue;
 		}
 
-		sp_strv_push(names, name);
+		names->push(name);
 	}
 
 	with = cli_values("--with");
 	for (i = 0; i < with->len; i++)
-		if (!sp_strv_contains(names, with->items[i]))
-			sp_strv_push(names, with->items[i]);
+		if (!names->contains(with->items[i]))
+			names->push(with->items[i]);
 
-	dropped = sp_set_from_strv(cli_values("--without"));
-	kept = sp_strv_new();
+	dropped = Set::from_strv(cli_values("--without"));
+	kept = Strv::create();
 	for (i = 0; i < names->len; i++)
-		if (!sp_set_has(dropped, names->items[i]))
-			sp_strv_push(kept, names->items[i]);
+		if (!Set::has(dropped, names->items[i]))
+			kept->push(names->items[i]);
 
 	return kept;
 }
@@ -252,17 +252,17 @@ static sp_val *session_spec(const sp_val *projects)
  * A corpus that is not registered or has no index is reported on the standard
  * output and skipped. The session's own corpus is left to the caller.
  *
- * @return The attached corpora (struct corpus_search_corpus *), possibly
+ * @return The attached corpora (CorpusSearchCorpus *), possibly
  *         none; NULL with a pending error on failure.
  * @exception Exception when the vector store cannot be opened.
  */
 
-struct sp_vec *corpus_search_federated_corpora(void)
+Vec *corpus_search_federated_corpora(void)
 {
-	struct sp_vec *out = sp_vec_new();
-	struct layered_index *client;
-	struct sp_strv *names;
-	struct sp_map *by_collection;
+	Vec *out = Vec::create();
+	LayeredIndex *client;
+	Strv *names;
+	Map *by_collection;
 	sp_val *projects, *spec, *auto_names;
 	const char *own;
 	size_t i;
@@ -283,7 +283,7 @@ struct sp_vec *corpus_search_federated_corpora(void)
 
 	auto_names = spv_get(spec, "auto_corpora");
 	by_collection = corpus_search_auto_corpus_by_collection();
-	sp_map_clear(by_collection);
+	by_collection->clear();
 
 	/*
 	 * The session's own corpus is CORPUS_ROOT, not the cwd: compared against
@@ -296,7 +296,7 @@ struct sp_vec *corpus_search_federated_corpora(void)
 	for (i = 0; i < names->len; i++) {
 		const char *n = names->items[i];
 		sp_val *sub = spv_get(projects, n);
-		struct vector_collection *col;
+		VectorCollection *col;
 		const char *path, *collection;
 
 		if (!spv_truthy(sub)) {
@@ -311,7 +311,7 @@ struct sp_vec *corpus_search_federated_corpora(void)
 			continue;
 
 		collection = corpus_search_collection_name_for(sub);
-		col = collection ? layered_index_get_collection(client, collection) : NULL;
+		col = collection ? client->get_collection(collection) : NULL;
 
 		if (!col) {
 			const char *how;
@@ -335,10 +335,10 @@ struct sp_vec *corpus_search_federated_corpora(void)
 			continue;
 		}
 
-		sp_vec_push(out, corpus_search_corpus_new(col, corpus_search_corpus_prefix(path)));
+		out->push(CorpusSearchCorpus::create(col, CorpusSearchCorpus::get_prefix(path)));
 
 		if (spv_contains_str(auto_names, n))
-			sp_map_set(by_collection, vector_collection_name(col), (void *)n);
+			by_collection->set(col->get_name(), (void *)n);
 	}
 
 	return out;
@@ -350,18 +350,18 @@ struct sp_vec *corpus_search_federated_corpora(void)
  * A corpus declaring "autoindex" has its missing index built first; any other
  * gets a line saying that indexing is optional.
  *
- * @return The corpora (struct corpus_search_corpus *), own first; NULL when
+ * @return The corpora (CorpusSearchCorpus *), own first; NULL when
  *         the session has no retrieval. NULL is also the failure value: test
  *         sp_err().
  * @exception Exception when the vector store cannot be opened, or when the
  *            index is still missing after it was built.
  */
 
-struct sp_vec *corpus_search_init_store(void)
+Vec *corpus_search_init_store(void)
 {
-	struct sp_vec *attached, *corpora;
-	struct layered_index *client;
-	struct vector_collection *col;
+	Vec *attached, *corpora;
+	LayeredIndex *client;
+	VectorCollection *col;
 	const char *name = session_workspace_collection_name();
 	char *prefix;
 	size_t i;
@@ -374,26 +374,26 @@ struct sp_vec *corpus_search_init_store(void)
 	if (!client)
 		return NULL;
 
-	corpora = sp_vec_new();
+	corpora = Vec::create();
 
 	/*
 	 * After /cd the corpus sits below the directory the tools run in, and
 	 * its chunks are addressed from there like a federated one's.
 	 */
 
-	prefix = corpus_search_corpus_prefix(session_workspace_corpus_root());
-	col = layered_index_get_collection(client, name);
+	prefix = CorpusSearchCorpus::get_prefix(session_workspace_corpus_root());
+	col = client->get_collection(name);
 
 	if (col) {
-		sp_vec_push(corpora, corpus_search_corpus_new(col, sp_path_isabs(prefix) ? "" : prefix));
+		corpora->push(CorpusSearchCorpus::create(col, sp_path_isabs(prefix) ? "" : prefix));
 	} else {
 		if (!sp_err_is(&Exception))
 			return NULL;
 
 		sp_err_clear();
 
-		if (corpus_search_corpus_autoindexes()) {
-			struct sp_strv *argv;
+		if (CorpusSearchCorpus::autoindexes()) {
+			Strv *argv;
 
 			/* This corpus declares that a missing index is built on sight. */
 
@@ -403,11 +403,11 @@ struct sp_vec *corpus_search_init_store(void)
 			if (!argv || !sp_proc_run(argv, NULL))
 				return NULL;
 
-			col = layered_index_get_collection(client, name);
+			col = client->get_collection(name);
 			if (!col)
 				return NULL;
 
-			sp_vec_push(corpora, corpus_search_corpus_new(col, ""));
+			corpora->push(CorpusSearchCorpus::create(col, ""));
 		} else {
 			/*
 			 * Indexing a generic tree is opt-in. Said even when other
@@ -429,14 +429,14 @@ struct sp_vec *corpus_search_init_store(void)
 		}
 	}
 
-	sp_vec_extend(corpora, attached);
+	corpora->extend(attached);
 
 	if (attached->len) {
 		int64_t total = 0;
 
 		for (i = 0; i < corpora->len; i++) {
-			struct corpus_search_corpus *c = static_cast<struct corpus_search_corpus*>(corpora->items[i]);
-			int64_t count = vector_collection_count(c->collection);
+			CorpusSearchCorpus *c = static_cast<CorpusSearchCorpus*>(corpora->items[i]);
+			int64_t count = VectorCollection::count(c->collection);
 
 			if (count < 0)
 				return NULL;
@@ -474,19 +474,19 @@ static int longer_first(const void *a, const void *b, void *ctx)
  * @return A sorted copy.
  */
 
-static struct sp_strv *by_length_desc(const struct sp_strv *items)
+static Strv *by_length_desc(const Strv *items)
 {
-	struct sp_vec *v = sp_vec_new();
-	struct sp_strv *out = sp_strv_new();
+	Vec *v = Vec::create();
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; i < items->len; i++)
-		sp_vec_push(v, (void *)items->items[i]);
+		v->push((void *)items->items[i]);
 
-	sp_vec_sort(v, longer_first, NULL);
+	v->sort(longer_first, NULL);
 
 	for (i = 0; i < v->len; i++)
-		sp_strv_push(out, static_cast<const char*>(v->items[i]));
+		out->push(static_cast<const char*>(v->items[i]));
 
 	return out;
 }
@@ -502,11 +502,11 @@ static struct sp_strv *by_length_desc(const struct sp_strv *items)
  * @return The terms, without duplicates.
  */
 
-struct sp_strv *corpus_search_ident_terms(const char *query, int64_t max_terms)
+Strv *corpus_search_ident_terms(const char *query, int64_t max_terms)
 {
-	struct sp_strv *found = sp_re_findall_p(IDENT_RX, 0, query);
-	struct sp_strv *terms = sp_strv_new();
-	struct sp_strv *sorted;
+	Strv *found = Re::findall_p(IDENT_RX, 0, query);
+	Strv *terms = Strv::create();
+	Strv *sorted;
 	size_t i;
 
 	for (i = 0; i < found->len; i++) {
@@ -527,14 +527,14 @@ struct sp_strv *corpus_search_ident_terms(const char *query, int64_t max_terms)
 				inner_capital = true;
 
 		if (strchr(t, '_') || strchr(t, '.') || sp_isupper(t) || inner_capital)
-			sp_strv_push(terms, t);
+			terms->push(t);
 	}
 
 	/* longest first: those are the most specific */
 
-	sorted = by_length_desc(sp_strv_unique(terms));
+	sorted = by_length_desc(Strv::unique(terms));
 
-	return sp_strv_slice(sorted, 0, max_terms);
+	return Strv::slice(sorted, 0, max_terms);
 }
 
 /**
@@ -551,7 +551,7 @@ struct sp_strv *corpus_search_ident_terms(const char *query, int64_t max_terms)
 
 static int64_t definition_lines(const char *body, const char *term)
 {
-	struct sp_strv *lines = sp_split(body, "\n");
+	Strv *lines = sp_split(body, "\n");
 	const char *define = sp_cat("#define ", term, NULL);
 	const char *call = sp_cat(term, "(", NULL);
 	int64_t n = 0;
@@ -584,7 +584,7 @@ static int64_t definition_lines(const char *body, const char *term)
 int64_t corpus_search_definition_score(const char *doc, const sp_val *meta, const char *term)
 {
 	const char *path = spv_str_or(spv_get(meta, "filepath"), "");
-	struct sp_strv *parts;
+	Strv *parts;
 	const char *body;
 	int64_t score = 0;
 
@@ -627,41 +627,41 @@ static int fused_cmp(const void *a, const void *b, void *ctx)
 /**
  * @brief Merges rankings by Reciprocal Rank Fusion.
  *
- * @param ranked_lists  The rankings, best first (struct sp_strv * of ids).
+ * @param ranked_lists  The rankings, best first (Strv * of ids).
  * @param k             Constant that flattens the weight of the list heads
  *                      (60 by default).
  * @return Every id, by decreasing fused score; ties keep first-seen order.
  */
 
-struct sp_strv *corpus_search_rrf(const struct sp_vec *ranked_lists, int64_t k)
+Strv *corpus_search_rrf(const Vec *ranked_lists, int64_t k)
 {
-	struct sp_map *index = sp_map_new();
-	struct sp_vec *order = sp_vec_new();
-	struct sp_strv *out = sp_strv_new();
+	Map *index = Map::create();
+	Vec *order = Vec::create();
+	Strv *out = Strv::create();
 	size_t i, rank;
 
 	for (i = 0; i < ranked_lists->len; i++) {
-		const struct sp_strv *lst = static_cast<const struct sp_strv*>(ranked_lists->items[i]);
+		const Strv *lst = static_cast<const Strv*>(ranked_lists->items[i]);
 
 		for (rank = 0; rank < lst->len; rank++) {
-			struct fused *f = static_cast<struct fused*>(sp_map_get(index, lst->items[rank]));
+			struct fused *f = static_cast<struct fused*>(index->get(lst->items[rank]));
 
 			if (!f) {
 				f = SP_NEW(struct fused);
 				f->id = lst->items[rank];
 				f->score = 0.0;
-				sp_map_set(index, f->id, f);
-				sp_vec_push(order, f);
+				index->set(f->id, f);
+				order->push(f);
 			}
 
 			f->score = f->score + 1.0 / (double)(k + (int64_t)rank + 1);
 		}
 	}
 
-	sp_vec_sort(order, fused_cmp, NULL);
+	order->sort(fused_cmp, NULL);
 
 	for (i = 0; i < order->len; i++)
-		sp_strv_push(out, ((struct fused *)order->items[i])->id);
+		out->push(((struct fused *)order->items[i])->id);
 
 	return out;
 }
@@ -689,19 +689,19 @@ struct candidate {
  *         absent or too common to discriminate.
  */
 
-static struct sp_vec *lex_get(struct vector_collection *collection, const char *needle)
+static Vec *lex_get(VectorCollection *collection, const char *needle)
 {
 	struct vector_store_get_opts opts = {
 		.where_document = spv_dict_of("$contains", spv_str(needle), NULL),
 		.limit = CORPUS_SEARCH_LEX_SATURATION,
 		.include = VECTOR_STORE_INCLUDE_DOCUMENTS | VECTOR_STORE_INCLUDE_METADATAS,
 	};
-	struct sp_strv *ids, *docs;
-	struct sp_vec *out;
+	Strv *ids, *docs;
+	Vec *out;
 	sp_val *hit, *metas;
 	size_t i;
 
-	hit = vector_collection_get(collection, &opts);
+	hit = VectorCollection::get(collection, &opts);
 
 	if (!hit) {
 		if (!sp_err_is(&Exception))
@@ -712,14 +712,14 @@ static struct sp_vec *lex_get(struct vector_collection *collection, const char *
 		return NULL;
 	}
 
-	ids = vector_store_result_strings(spv_get(hit, "ids"));
+	ids = VectorStore::result_strings(spv_get(hit, "ids"));
 
 	if (!ids->len || ids->len >= CORPUS_SEARCH_LEX_SATURATION)
 		return NULL;
 
-	docs = vector_store_result_strings(spv_get(hit, "documents"));
+	docs = VectorStore::result_strings(spv_get(hit, "documents"));
 	metas = spv_get(hit, "metadatas");
-	out = sp_vec_new();
+	out = Vec::create();
 
 	for (i = 0; i < ids->len && i < docs->len && i < spv_len(metas); i++) {
 		struct candidate *c = SP_NEW(struct candidate);
@@ -727,7 +727,7 @@ static struct sp_vec *lex_get(struct vector_collection *collection, const char *
 		c->id = ids->items[i];
 		c->doc = docs->items[i];
 		c->meta = spv_at(metas, (int64_t)i);
-		sp_vec_push(out, c);
+		out->push(c);
 	}
 
 	return out;
@@ -744,10 +744,10 @@ static struct sp_vec *lex_get(struct vector_collection *collection, const char *
  * @return The candidates (struct candidate *), or NULL.
  */
 
-static struct sp_vec *lex_candidates(struct vector_collection *collection, const char *term)
+static Vec *lex_candidates(VectorCollection *collection, const char *term)
 {
-	if (sp_re_fullmatch_p(FILENAME_RX, 0, term)) {
-		struct sp_vec *anchored = lex_get(collection, sp_cat("/", term, NULL));
+	if (Re::fullmatch_p(FILENAME_RX, 0, term)) {
+		Vec *anchored = lex_get(collection, sp_cat("/", term, NULL));
 
 		if (anchored && anchored->len)
 			return anchored;
@@ -792,19 +792,19 @@ struct chunk {
  * @param query       The question.
  * @param top_k       Breadth of the search.
  * @param pool        Receives the chunks by id (struct chunk *, prefix unset).
- * @param lists       Receives the rankings to fuse (struct sp_strv * of ids).
+ * @param lists       Receives the rankings to fuse (Strv * of ids).
  * @return 0; -1 with a pending error on failure.
  */
 
-static int retrieve_one(struct vector_collection *collection, const char *query, int64_t top_k,
-			struct sp_map **pool, struct sp_vec **lists)
+static int retrieve_one(VectorCollection *collection, const char *query, int64_t top_k,
+			Map **pool, Vec **lists)
 {
 	struct vector_store_query_opts opts = {
 		.n_results = top_k * 2,
 		.include = VECTOR_STORE_INCLUDE_DOCUMENTS | VECTOR_STORE_INCLUDE_METADATAS |
 			   VECTOR_STORE_INCLUDE_DISTANCES,
 	};
-	struct sp_strv *ids, *docs, *terms;
+	Strv *ids, *docs, *terms;
 	sp_val *dense, *metas;
 	float *qvec;
 	size_t dim = 0, i, j;
@@ -815,39 +815,39 @@ static int retrieve_one(struct vector_collection *collection, const char *query,
 		if (sp_err())
 			return -1;
 
-		opts.query_texts = sp_strv_of(query, NULL);
+		opts.query_texts = Strv::of(query, NULL);
 	} else {
 		opts.query_embeddings = qvec;
 		opts.n_queries = 1;
 		opts.dim = dim;
 	}
 
-	dense = vector_collection_query(collection, &opts);
+	dense = VectorCollection::query(collection, &opts);
 	if (!dense)
 		return -1;
 
-	ids = vector_store_result_strings(spv_at(spv_get(dense, "ids"), 0));
-	docs = vector_store_result_strings(spv_at(spv_get(dense, "documents"), 0));
+	ids = VectorStore::result_strings(spv_at(spv_get(dense, "ids"), 0));
+	docs = VectorStore::result_strings(spv_at(spv_get(dense, "documents"), 0));
 	metas = spv_at(spv_get(dense, "metadatas"), 0);
 
-	*pool = sp_map_new();
-	*lists = sp_vec_new();
+	*pool = Map::create();
+	*lists = Vec::create();
 
 	for (i = 0; i < ids->len && i < docs->len && i < spv_len(metas); i++) {
 		struct chunk *c = SP_NEW(struct chunk);
 
 		c->doc = docs->items[i];
 		c->meta = spv_at(metas, (int64_t)i);
-		sp_map_set(*pool, ids->items[i], c);
+		(*pool)->set(ids->items[i], c);
 	}
 
-	sp_vec_push(*lists, sp_strv_copy(ids));
+	(*lists)->push(ids->copy());
 
 	terms = corpus_search_ident_terms(query, CORPUS_SEARCH_LEX_MAX_TERMS);
 
 	for (j = 0; j < terms->len; j++) {
-		struct sp_vec *candidates = lex_candidates(collection, terms->items[j]);
-		struct sp_strv *ranked;
+		Vec *candidates = lex_candidates(collection, terms->items[j]);
+		Strv *ranked;
 
 		if (sp_err())
 			return -1;
@@ -862,25 +862,25 @@ static int retrieve_one(struct vector_collection *collection, const char *query,
 								  terms->items[j]);
 		}
 
-		sp_vec_sort(candidates, candidate_cmp, NULL);
+		candidates->sort(candidate_cmp, NULL);
 
-		ranked = sp_strv_new();
+		ranked = Strv::create();
 
 		for (i = 0; i < candidates->len && i < CORPUS_SEARCH_LEX_PER_TERM; i++) {
 			struct candidate *c = static_cast<struct candidate*>(candidates->items[i]);
 
-			if (!sp_map_has(*pool, c->id)) {
+			if (!(*pool)->has(c->id)) {
 				struct chunk *chunk = SP_NEW(struct chunk);
 
 				chunk->doc = c->doc;
 				chunk->meta = c->meta;
-				sp_map_set(*pool, c->id, chunk);
+				(*pool)->set(c->id, chunk);
 			}
 
-			sp_strv_push(ranked, c->id);
+			ranked->push(c->id);
 		}
 
-		sp_vec_push(*lists, ranked);
+		(*lists)->push(ranked);
 	}
 
 	return 0;
@@ -980,7 +980,7 @@ static __attribute__((unused)) bool mentioned(const char *name, const char *path
 			continue;
 
 		if (!sp_empty(words[i]) &&
-		    sp_re_search_p(sp_fmt("\\b%s\\b", sp_re_escape(words[i])), SP_RE_I, query))
+		    Re::search_p(sp_fmt("\\b%s\\b", Re::escape(words[i])), SP_RE_I, query))
 			return true;
 	}
 
@@ -994,26 +994,26 @@ static __attribute__((unused)) bool mentioned(const char *name, const char *path
  * workspace's own name is kept, else all of them. Corpora that were not
  * discovered by an umbrella are untouched.
  *
- * @param corpora   The retrieval set (struct corpus_search_corpus *).
+ * @param corpora   The retrieval set (CorpusSearchCorpus *).
  * @param query     The question.
  * @param projects  The projects, {name: spec}; NULL to read the registry.
  * @return The corpora to query, in the same order.
  */
 
-struct sp_vec *corpus_search_select_corpora(const struct sp_vec *corpora, const char *query,
+Vec *corpus_search_select_corpora(const Vec *corpora, const char *query,
 					    const sp_val *projects)
 {
-	struct sp_map *by_collection = corpus_search_auto_corpus_by_collection();
-	struct sp_strv *values, *names, *keep;
-	struct sp_set *named = sp_set_new();
+	Map *by_collection = corpus_search_auto_corpus_by_collection();
+	Strv *values, *names, *keep;
+	Set *named = Set::create();
 	const char *project = session_workspace_project();
 	const char *primary = NULL;
-	struct sp_vec *out, *map_values;
+	Vec *out, *map_values;
 	char *remaining;
 	size_t i, j;
 
-	if (!sp_map_len(by_collection) || sp_empty(query))
-		return sp_vec_copy(corpora);
+	if (!Map::get_len(by_collection) || sp_empty(query))
+		return corpora->copy();
 
 	if (!projects) {
 		projects = corpus_registry_load_projects();
@@ -1029,22 +1029,22 @@ struct sp_vec *corpus_search_select_corpora(const struct sp_vec *corpora, const 
 	 * so `\bso3\b` would fire inside `lib-so3`.
 	 */
 
-	values = sp_strv_new();
-	map_values = sp_map_values(by_collection);
+	values = Strv::create();
+	map_values = Map::values(by_collection);
 	for (i = 0; i < map_values->len; i++)
-		sp_strv_push(values, static_cast<const char*>(map_values->items[i]));
+		values->push(static_cast<const char*>(map_values->items[i]));
 
-	values = sp_strv_unique(values);
+	values = Strv::unique(values);
 	names = by_length_desc(values);
 	remaining = sp_strdup(query);
 
 	for (i = 0; i < names->len; i++) {
 		const char *name = names->items[i];
 		const char *path = spv_str_or(spv_get(spv_get(projects, name), "path"), "");
-		struct sp_strv *words = sp_strv_of(name, NULL);
+		Strv *words = Strv::of(name, NULL);
 
-		if (!sp_strv_contains(words, sp_path_basename(sp_rstrip_chars(path, "/"))))
-			sp_strv_push(words, sp_path_basename(sp_rstrip_chars(path, "/")));
+		if (!words->contains(sp_path_basename(sp_rstrip_chars(path, "/"))))
+			words->push(sp_path_basename(sp_rstrip_chars(path, "/")));
 
 		words = by_length_desc(words);
 
@@ -1056,33 +1056,33 @@ struct sp_vec *corpus_search_select_corpora(const struct sp_vec *corpora, const 
 
 			/* A following `/` is fine: `so3/usr/src` names the corpus too. */
 
-			pattern = sp_fmt("(?<![\\w-])%s(?![\\w-])", sp_re_escape(words->items[j]));
+			pattern = sp_fmt("(?<![\\w-])%s(?![\\w-])", Re::escape(words->items[j]));
 
-			if (sp_re_search_p(pattern, SP_RE_I, remaining)) {
-				sp_set_add(named, name);
-				remaining = sp_re_sub_p(pattern, SP_RE_I, " ", remaining, 0);
+			if (Re::search_p(pattern, SP_RE_I, remaining)) {
+				Set::add(named, name);
+				remaining = Re::sub_p(pattern, SP_RE_I, " ", remaining, 0);
 
 				break;
 			}
 		}
 	}
 
-	if (sp_set_len(named))
-		keep = sp_set_items(named);
-	else if (primary && sp_strv_contains(values, primary))
-		keep = sp_strv_of(primary, NULL);
+	if (Set::len(named))
+		keep = Set::items(named);
+	else if (primary && values->contains(primary))
+		keep = Strv::of(primary, NULL);
 	else
 		keep = values;
 
-	out = sp_vec_new();
+	out = Vec::create();
 
 	for (i = 0; i < corpora->len; i++) {
-		struct corpus_search_corpus *c = static_cast<struct corpus_search_corpus*>(corpora->items[i]);
-		const char *auto_name = static_cast<const char*>(sp_map_get(by_collection,
-						   vector_collection_name(c->collection)));
+		CorpusSearchCorpus *c = static_cast<CorpusSearchCorpus*>(corpora->items[i]);
+		const char *auto_name = static_cast<const char*>(by_collection->get(
+						   c->collection->get_name()));
 
-		if (!auto_name || sp_strv_contains(keep, auto_name))
-			sp_vec_push(out, c);
+		if (!auto_name || keep->contains(auto_name))
+			out->push(c);
 	}
 
 	return out;
@@ -1096,7 +1096,7 @@ struct sp_vec *corpus_search_select_corpora(const struct sp_vec *corpora, const 
  * run in. A chunk that would exceed CORPUS_SEARCH_MAX_CONTEXT_CHARS is left
  * out without stopping the ones after it.
  *
- * @param corpora  The retrieval set (struct corpus_search_corpus *); see
+ * @param corpora  The retrieval set (CorpusSearchCorpus *); see
  *                 corpus_search_single() for a lone collection.
  * @param query    The question.
  * @param top_k    Breadth of the search (CORPUS_SEARCH_TOP_K by default); up
@@ -1106,15 +1106,15 @@ struct sp_vec *corpus_search_select_corpora(const struct sp_vec *corpora, const 
  *         with a pending error on failure.
  */
 
-char *corpus_search_retrieve_context(const struct sp_vec *corpora, const char *query,
-				     int64_t top_k, struct sp_set **seen)
+char *corpus_search_retrieve_context(const Vec *corpora, const char *query,
+				     int64_t top_k, Set **seen)
 {
-	struct sp_map *pool = sp_map_new();
-	struct sp_vec *lists = sp_vec_new();
-	struct sp_strv *parts = sp_strv_new();
-	struct sp_set *paths = sp_set_new();
-	struct sp_strv *order;
-	struct sp_vec *selected;
+	Map *pool = Map::create();
+	Vec *lists = Vec::create();
+	Strv *parts = Strv::create();
+	Set *paths = Set::create();
+	Strv *order;
+	Vec *selected;
 	size_t total = 0, i, j;
 
 	selected = corpus_search_select_corpora(corpora, query, NULL);
@@ -1122,10 +1122,10 @@ char *corpus_search_retrieve_context(const struct sp_vec *corpora, const char *q
 		return NULL;
 
 	for (i = 0; i < selected->len; i++) {
-		struct corpus_search_corpus *c = static_cast<struct corpus_search_corpus*>(selected->items[i]);
-		struct sp_map *sub_pool;
-		struct sp_vec *sub_lists;
-		struct sp_strv *keys;
+		CorpusSearchCorpus *c = static_cast<CorpusSearchCorpus*>(selected->items[i]);
+		Map *sub_pool;
+		Vec *sub_lists;
+		Strv *keys;
 		const char *name;
 
 		if (retrieve_one(c->collection, query, top_k, &sub_pool, &sub_lists) < 0) {
@@ -1143,37 +1143,37 @@ char *corpus_search_retrieve_context(const struct sp_vec *corpora, const char *q
 		 * relative path: the key holds the corpus as well.
 		 */
 
-		name = vector_collection_name(c->collection);
-		keys = sp_map_keys(sub_pool);
+		name = c->collection->get_name();
+		keys = Map::keys(sub_pool);
 
 		for (j = 0; j < keys->len; j++) {
-			struct chunk *src = static_cast<struct chunk*>(sp_map_get(sub_pool, keys->items[j]));
+			struct chunk *src = static_cast<struct chunk*>(sub_pool->get(keys->items[j]));
 			struct chunk *dst = SP_NEW(struct chunk);
 
 			*dst = *src;
 			dst->prefix = c->prefix;
-			sp_map_set(pool, sp_cat(name, "\n", keys->items[j], NULL), dst);
+			pool->set(sp_cat(name, "\n", keys->items[j], NULL), dst);
 		}
 
 		for (j = 0; j < sub_lists->len; j++) {
-			const struct sp_strv *l = static_cast<const struct sp_strv*>(sub_lists->items[j]);
-			struct sp_strv *keyed = sp_strv_new();
+			const Strv *l = static_cast<const Strv*>(sub_lists->items[j]);
+			Strv *keyed = Strv::create();
 			size_t k;
 
 			for (k = 0; k < l->len; k++)
-				sp_strv_push(keyed, sp_cat(name, "\n", l->items[k], NULL));
+				keyed->push(sp_cat(name, "\n", l->items[k], NULL));
 
-			sp_vec_push(lists, keyed);
+			lists->push(keyed);
 		}
 	}
 
 	if (lists->len > 1)
 		order = corpus_search_rrf(lists, 60);
 	else
-		order = static_cast<struct sp_strv*>(lists->len ? lists->items[0] : sp_strv_new());
+		order = static_cast<Strv*>(lists->len ? lists->items[0] : Strv::create());
 
 	for (i = 0; i < order->len && (int64_t)i < top_k * 2; i++) {
-		struct chunk *c = static_cast<struct chunk*>(sp_map_get(pool, order->items[i]));
+		struct chunk *c = static_cast<struct chunk*>(pool->get(order->items[i]));
 		const char *rooted;
 		const char *doc = reroot(sp_or(c->doc, ""), c->meta, c->prefix, &rooted);
 		size_t len = sp_cplen(doc);
@@ -1183,9 +1183,9 @@ char *corpus_search_retrieve_context(const struct sp_vec *corpora, const char *q
 		if (total + len > CORPUS_SEARCH_MAX_CONTEXT_CHARS)
 			continue;
 
-		sp_strv_push(parts, doc);
+		parts->push(doc);
 		total += len;
-		sp_set_add(paths, rooted);
+		Set::add(paths, rooted);
 	}
 
 	if (seen)
@@ -1204,60 +1204,60 @@ char *corpus_search_retrieve_context(const struct sp_vec *corpora, const char *q
  * @exception Exception when a store cannot be opened.
  */
 
-struct layered_index *corpus_search_db(void)
+LayeredIndex *corpus_search_db(void)
 {
 	const char *candidates[2] = { chat_settings_project_db_path(),
 				      chat_settings_shipped_db_path() };
-	struct sp_vec *shipped = sp_vec_new();
-	struct sp_set *seen = sp_set_new();
-	struct vector_store *own;
+	Vec *shipped = Vec::create();
+	Set *seen = Set::create();
+	VectorStore *own;
 	size_t i;
 
-	own = vector_store_open(chat_settings_db_path());
+	own = VectorStore::open(chat_settings_db_path());
 	if (!own)
 		return NULL;
 
-	sp_set_add(seen, sp_path_realpath(chat_settings_db_path()));
+	Set::add(seen, sp_path_realpath(chat_settings_db_path()));
 
 	for (i = 0; i < 2; i++) {
 		const char *path = candidates[i];
 		const char *resolved;
-		struct vector_store *store;
+		VectorStore *store;
 
 		if (sp_empty(path) ||
 		    !sp_fs_is_file(sp_path_join(path, VECTOR_STORE_CATALOG_FILE, NULL)))
 			continue;
 
 		resolved = sp_path_realpath(path);
-		if (sp_set_has(seen, resolved))
+		if (Set::has(seen, resolved))
 			continue;
 
-		store = vector_store_open(path);
+		store = VectorStore::open(path);
 		if (!store)
 			return NULL;
 
-		sp_vec_push(shipped, store);
-		sp_set_add(seen, resolved);
+		shipped->push(store);
+		Set::add(seen, resolved);
 	}
 
-	return layered_index_new(own, shipped);
+	return LayeredIndex::create(own, shipped);
 }
 
 /**
  * @brief Layers a personal store over shipped ones.
  *
  * @param own      The personal store.
- * @param shipped  The shipped stores in priority order (struct vector_store *);
+ * @param shipped  The shipped stores in priority order (VectorStore *);
  *                 NULL for none.
  * @return The layered index.
  */
 
-struct layered_index *layered_index_new(struct vector_store *own, const struct sp_vec *shipped)
+LayeredIndex *LayeredIndex::create(VectorStore *own, const Vec *shipped)
 {
-	struct layered_index *self = SP_NEW(struct layered_index);
+	LayeredIndex *self = SP_NEW(LayeredIndex);
 
 	self->own = own;
-	self->shipped = shipped ? sp_vec_copy(shipped) : sp_vec_new();
+	self->shipped = shipped ? shipped->copy() : Vec::create();
 
 	return self;
 }
@@ -1265,21 +1265,19 @@ struct layered_index *layered_index_new(struct vector_store *own, const struct s
 /**
  * @brief Opens a collection from the first store that has it.
  *
- * @param self  The layered index.
  * @param name  Collection name.
  * @return The collection; NULL with a pending error on failure.
  * @exception NotFoundError when no store has the collection.
  * @exception Exception when a store fails for another reason.
  */
 
-struct vector_collection *layered_index_get_collection(struct layered_index *self,
-						       const char *name)
+VectorCollection *LayeredIndex::get_collection(const char *name)
 {
-	struct vector_store *client = self->own;
+	VectorStore *client = this->own;
 	size_t i;
 
-	for (i = 0; i < self->shipped->len; i++) {
-		struct vector_collection *col = vector_store_get_collection(client, name);
+	for (i = 0; i < this->shipped->len; i++) {
+		VectorCollection *col = VectorStore::get_collection(client, name);
 
 		if (col)
 			return col;
@@ -1288,41 +1286,40 @@ struct vector_collection *layered_index_get_collection(struct layered_index *sel
 			return NULL;
 
 		sp_err_clear();
-		client = static_cast<struct vector_store*>(self->shipped->items[i]);
+		client = static_cast<VectorStore*>(this->shipped->items[i]);
 	}
 
-	return vector_store_get_collection(client, name);
+	return VectorStore::get_collection(client, name);
 }
 
 /**
  * @brief Lists the collections of every store, the first of a name winning.
  *
- * @param self  The layered index.
- * @return The collections (struct vector_collection *); NULL with a pending
+ * @return The collections (VectorCollection *); NULL with a pending
  *         error on failure.
  */
 
-struct sp_vec *layered_index_list_collections(struct layered_index *self)
+Vec *LayeredIndex::list_collections()
 {
-	struct sp_map *found = sp_map_new();
-	struct sp_vec *out = sp_vec_new();
+	Map *found = Map::create();
+	Vec *out = Vec::create();
 	size_t i, j;
 
-	for (i = 0; i <= self->shipped->len; i++) {
-		struct vector_store *client = static_cast<struct vector_store*>(i ? self->shipped->items[i - 1] : self->own);
-		struct sp_vec *colls = vector_store_list_collections(client);
+	for (i = 0; i <= this->shipped->len; i++) {
+		VectorStore *client = static_cast<VectorStore*>(i ? this->shipped->items[i - 1] : this->own);
+		Vec *colls = VectorStore::list_collections(client);
 
 		if (!colls)
 			return NULL;
 
 		for (j = 0; j < colls->len; j++) {
-			const char *name = vector_collection_name(static_cast<const struct vector_collection*>(colls->items[j]));
+			const char *name = (static_cast<const VectorCollection*>(colls->items[j]))->get_name();
 
-			if (sp_map_has(found, name))
+			if (found->has(name))
 				continue;
 
-			sp_map_set(found, name, colls->items[j]);
-			sp_vec_push(out, colls->items[j]);
+			found->set(name, colls->items[j]);
+			out->push(colls->items[j]);
 		}
 	}
 
@@ -1353,7 +1350,7 @@ static const char *archive_operation(const char *action, const sp_val *payload)
 	spv_update(request, payload);
 	opts.input = sp_json_dumps_ex(request, SP_JSON_UNICODE, -1);
 
-	result = sp_proc_run(sp_strv_of(sp_app_program("spear-corpus"), "archive-worker", NULL), &opts);
+	result = sp_proc_run(Strv::of(sp_app_program("spear-corpus"), "archive-worker", NULL), &opts);
 
 	if (!result) {
 		sp_err_clear();
@@ -1450,7 +1447,7 @@ const char *corpus_search_archive_search(const char *query, int64_t n)
  * @return The declared value, or `dflt`.
  */
 
-sp_val *corpus_search_corpus_property(const char *name, sp_val *dflt)
+sp_val *CorpusSearchCorpus::property(const char *name, sp_val *dflt)
 {
 	sp_val *projects = corpus_registry_load_projects();
 	sp_val *spec;
@@ -1472,9 +1469,9 @@ sp_val *corpus_search_corpus_property(const char *name, sp_val *dflt)
  *         the declared value is not a string.
  */
 
-const char *corpus_search_corpus_indexer(void)
+const char *CorpusSearchCorpus::indexer()
 {
-	sp_val *value = corpus_search_corpus_property("indexer", spv_str("generic"));
+	sp_val *value = CorpusSearchCorpus::property("indexer", spv_str("generic"));
 
 	return spv_is_str(value) ? spv_as_str(value) : NULL;
 }
@@ -1485,9 +1482,9 @@ const char *corpus_search_corpus_indexer(void)
  * @return Whether the corpus declares "autoindex".
  */
 
-bool corpus_search_corpus_autoindexes(void)
+bool CorpusSearchCorpus::autoindexes()
 {
-	return spv_truthy(corpus_search_corpus_property("autoindex", spv_bool(false)));
+	return spv_truthy(CorpusSearchCorpus::property("autoindex", spv_bool(false)));
 }
 
 /**
@@ -1533,12 +1530,12 @@ static int to_int(const sp_val *v, int64_t *out)
  * @exception ValueError when the declared "max_files" is not a number.
  */
 
-struct sp_strv *corpus_search_reindex_options(void)
+Strv *corpus_search_reindex_options(void)
 {
-	struct sp_strv *excludes = sp_strv_new();
-	struct sp_strv *opts = sp_strv_new();
-	struct sp_strv *below;
-	struct sp_map *corpora;
+	Strv *excludes = Strv::create();
+	Strv *opts = Strv::create();
+	Strv *below;
+	Map *corpora;
 	sp_val *projects, *spec, *item;
 	const char *root;
 	size_t i;
@@ -1550,7 +1547,7 @@ struct sp_strv *corpus_search_reindex_options(void)
 	spec = session_spec(projects);
 
 	SPV_LIST_FOREACH(spv_get(spec, "exclude"), item)
-		sp_strv_push(excludes, spv_to_str(item));
+		excludes->push(spv_to_str(item));
 
 	/*
 	 * As a path relative to the corpus root, not a bare name: a bare name is
@@ -1560,26 +1557,26 @@ struct sp_strv *corpus_search_reindex_options(void)
 
 	root = sp_path_realpath(session_workspace_corpus_root());
 	corpora = corpus_registry_corpora_below(projects, session_workspace_corpus_root());
-	below = sp_map_keys(corpora);
+	below = Map::keys(corpora);
 
 	for (i = 0; i < below->len; i++) {
-		const char *path = static_cast<const char*>(sp_map_get(corpora, below->items[i]));
+		const char *path = static_cast<const char*>(corpora->get(below->items[i]));
 		const char *rel = sp_path_relpath(path, root);
 
-		if (sp_strv_contains(excludes, rel) ||
-		    sp_strv_contains(excludes, sp_path_basename(path)))
+		if (excludes->contains(rel) ||
+		    excludes->contains(sp_path_basename(path)))
 			continue;
 
-		sp_strv_push(excludes, sp_path_join(".", rel, NULL));
+		excludes->push(sp_path_join(".", rel, NULL));
 	}
 
 	for (i = 0; i < excludes->len; i++) {
-		sp_strv_push(opts, "--exclude");
-		sp_strv_push(opts, excludes->items[i]);
+		opts->push("--exclude");
+		opts->push(excludes->items[i]);
 	}
 
 	if (spv_truthy(spv_get(spec, "include_build")))
-		sp_strv_push(opts, "--include-build");
+		opts->push("--include-build");
 
 	/* A tree larger than the indexer's runaway guard says so in the registry. */
 
@@ -1589,8 +1586,8 @@ struct sp_strv *corpus_search_reindex_options(void)
 		if (to_int(spv_get(spec, "max_files"), &n) < 0)
 			return NULL;
 
-		sp_strv_push(opts, "--max-files");
-		sp_strv_push(opts, sp_int_str(n));
+		opts->push("--max-files");
+		opts->push(sp_int_str(n));
 	}
 
 	return opts;
@@ -1607,21 +1604,21 @@ struct sp_strv *corpus_search_reindex_options(void)
  * @exception ValueError when the declared "max_files" is not a number.
  */
 
-struct sp_strv *corpus_search_reindex_command(void)
+Strv *corpus_search_reindex_command(void)
 {
-	bool curated = sp_streq(corpus_search_corpus_indexer(), "buildsystem");
-	struct sp_strv *argv, *options;
+	bool curated = sp_streq(CorpusSearchCorpus::indexer(), "buildsystem");
+	Strv *argv, *options;
 
-	argv = sp_strv_of(sp_app_program("spear-corpus"), curated ? "index" : "index-dir",
+	argv = Strv::of(sp_app_program("spear-corpus"), curated ? "index" : "index-dir",
 			  session_workspace_corpus_root(), NULL);
 
 	options = corpus_search_reindex_options();
 	if (!options)
 		return NULL;
 
-	sp_strv_extend(argv, options);
-	sp_strv_push(argv, "--collection");
-	sp_strv_push(argv, session_workspace_collection_name());
+	argv->extend(options);
+	argv->push("--collection");
+	argv->push(session_workspace_collection_name());
 
 	return argv;
 }

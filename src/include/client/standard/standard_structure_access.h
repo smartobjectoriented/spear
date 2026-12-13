@@ -18,10 +18,11 @@
 
 #include <common/sp.h>
 
-struct standard_approval_store;
-struct standard_semantic_store;
-struct standard_store;
-struct standard_structure_store;
+class StandardApprovalStore;
+class StandardSemanticStore;
+class StandardStore;
+class StandardStructureAccess;
+class StandardStructureStore;
 
 /*
  * Machine-readable refusals. A caller that cannot have a structure is told
@@ -97,7 +98,7 @@ void *structure_access_error_new(const char *reason, const char *detail,
 
 sp_val *structure_access_error_to_val(const sp_val *payload);
 
-/** Optional arguments of standard_structure_access_get(). */
+/** Optional arguments of StandardStructureAccess::get(). */
 
 struct standard_structure_access_get_opts {
 	const char *definition_id;		/**< "bfd-" and 16 hex digits */
@@ -108,57 +109,54 @@ struct standard_structure_access_get_opts {
 
 /** Serves persisted definitions, and only while their evidence holds. */
 
-struct standard_structure_access {
-	struct standard_store *store;
-	struct standard_semantic_store *semantics;
-	struct standard_approval_store *approvals;
-	struct standard_structure_store *structures;
+class StandardStructureAccess {
+public:
+	StandardStore *store;
+	StandardSemanticStore *semantics;
+	StandardApprovalStore *approvals;
+	StandardStructureStore *structures;
+
+	/**
+	 * @brief The structure access over a standard store.
+	 *
+	 * @param store  The standard store holding the revisions.
+	 * @return The access object.
+	 */
+
+	static StandardStructureAccess *create(StandardStore *store);
+
+	/**
+	 * @brief What can be asked for, by identity. No fields, no inference.
+	 *
+	 * @param standard_id  Standard identifier.
+	 * @param revision     Revision label.
+	 * @return A dict with "standard_id", "revision", "semantic_fingerprint",
+	 *         "approved_structure_count" and "structures", the approved
+	 *         structures ordered by definition id; NULL with a pending error on
+	 *         failure.
+	 * @exception StructureAccessError with NO_STRUCTURE_STORE or
+	 *            STALE_SEMANTIC_STORE when the stores cannot be read as current.
+	 */
+
+	sp_val *index(const char *standard_id, const char *revision);
+
+	/**
+	 * @brief One approved structure, rendered word by word and field by field.
+	 *
+	 * With neither identifier in opts, every definition matches, and more than
+	 * one is a refusal. Nothing is guessed at or matched by name: a refusal
+	 * carries what a valid identifier is and where to get one.
+	 *
+	 * @param standard_id  Standard identifier.
+	 * @param revision     Revision label.
+	 * @param opts         Which structure, and how strictly; NULL for the defaults.
+	 * @return The structure, a dict; NULL with a pending error on failure.
+	 * @exception StructureAccessError with the refusal constant that names the
+	 *            fact that stopped the request.
+	 */
+
+	sp_val *get(const char *standard_id, const char *revision,
+		    const struct standard_structure_access_get_opts *opts);
 };
-
-/**
- * @brief The structure access over a standard store.
- *
- * @param store  The standard store holding the revisions.
- * @return The access object.
- */
-
-struct standard_structure_access *standard_structure_access_new(struct standard_store *store);
-
-/**
- * @brief What can be asked for, by identity. No fields, no inference.
- *
- * @param self         The access object.
- * @param standard_id  Standard identifier.
- * @param revision     Revision label.
- * @return A dict with "standard_id", "revision", "semantic_fingerprint",
- *         "approved_structure_count" and "structures", the approved
- *         structures ordered by definition id; NULL with a pending error on
- *         failure.
- * @exception StructureAccessError with NO_STRUCTURE_STORE or
- *            STALE_SEMANTIC_STORE when the stores cannot be read as current.
- */
-
-sp_val *standard_structure_access_index(struct standard_structure_access *self,
-					const char *standard_id, const char *revision);
-
-/**
- * @brief One approved structure, rendered word by word and field by field.
- *
- * With neither identifier in opts, every definition matches, and more than
- * one is a refusal. Nothing is guessed at or matched by name: a refusal
- * carries what a valid identifier is and where to get one.
- *
- * @param self         The access object.
- * @param standard_id  Standard identifier.
- * @param revision     Revision label.
- * @param opts         Which structure, and how strictly; NULL for the defaults.
- * @return The structure, a dict; NULL with a pending error on failure.
- * @exception StructureAccessError with the refusal constant that names the
- *            fact that stopped the request.
- */
-
-sp_val *standard_structure_access_get(struct standard_structure_access *self,
-				      const char *standard_id, const char *revision,
-				      const struct standard_structure_access_get_opts *opts);
 
 #endif

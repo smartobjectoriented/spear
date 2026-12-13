@@ -19,17 +19,17 @@
  * @return The message.
  */
 
-static struct conversation_message *message(const char *role, const char *authored_by,
+static ConversationMessage *message(const char *role, const char *authored_by,
 					    const char *first, const char *second)
 {
-	struct sp_vec *content = sp_vec_new();
+	Vec *content = Vec::create();
 
-	sp_vec_push(content, text_block_new(first));
+	content->push(TextBlock::create(first));
 
 	if (second)
-		sp_vec_push(content, text_block_new(second));
+		content->push(TextBlock::create(second));
 
-	return conversation_message_new(role, content, authored_by);
+	return ConversationMessage::create(role, content, authored_by);
 }
 
 /**
@@ -94,27 +94,27 @@ static void test_carried(void)
 
 static void test_tools_and_conversation(void)
 {
-	struct sp_vec *tools = sp_vec_new(), *conversation = sp_vec_new();
-	struct tool_spec *shell = SP_NEW(struct tool_spec), *web = SP_NEW(struct tool_spec);
-	struct sp_vec *offered;
+	Vec *tools = Vec::create(), *conversation = Vec::create();
+	ToolSpec *shell = SP_NEW(ToolSpec), *web = SP_NEW(ToolSpec);
+	Vec *offered;
 
 	shell->category = TOOL_CATEGORY_COMMAND;
 	web->category = TOOL_CATEGORY_WEB;
-	sp_vec_push(tools, shell);
-	sp_vec_push(tools, web);
+	tools->push(shell);
+	tools->push(web);
 	offered = answer_scope_offered(tools, "NORMATIVE", true);
 	SP_EXPECT_INT(offered->len, 1);
 	SP_EXPECT(offered->items[0] == web);
 	SP_EXPECT(answer_scope_offered(tools, "MIXED", true) == tools);
 
-	sp_vec_push(conversation, message("user", NULL, "fix main.c", NULL));
-	sp_vec_push(conversation, message("assistant", NULL, "ok", NULL));
-	sp_vec_push(conversation, message("user", "harness", "nudge", NULL));
-	sp_vec_push(conversation, message("user", NULL, "what about", "the spec?"));
+	conversation->push(message("user", NULL, "fix main.c", NULL));
+	conversation->push(message("assistant", NULL, "ok", NULL));
+	conversation->push(message("user", "harness", "nudge", NULL));
+	conversation->push(message("user", NULL, "what about", "the spec?"));
 	SP_EXPECT_STR(sp_join("|", answer_scope_operator_messages(conversation)),
 		      "fix main.c|what about\nthe spec?");
 	SP_EXPECT_STR(answer_scope_prior_scope(conversation, false, false), "IMPLEMENTATION");
-	SP_EXPECT_STR(answer_scope_prior_scope(sp_vec_slice(conversation, 0, 1), false, false),
+	SP_EXPECT_STR(answer_scope_prior_scope(Vec::slice(conversation, 0, 1), false, false),
 		      NULL);
 }
 

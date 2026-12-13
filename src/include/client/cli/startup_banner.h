@@ -75,7 +75,7 @@ char *startup_banner_standard_row(void);
  * @return The line, terminal sequences included.
  */
 
-char *startup_banner_content_row(const struct sp_map *dirs);
+char *startup_banner_content_row(const Map *dirs);
 
 /**
  * @brief Prints the header in the platform gradient, before anything else.
@@ -87,13 +87,13 @@ void startup_banner_banner_art(void);
  * @brief Sums up what the session retrieves from, on one line.
  *
  * @param corpora  The session's retrieval set as the corpus search opens
- *                 it: one struct corpus_search_corpus * per corpus.
+ *                 it: one CorpusSearchCorpus * per corpus.
  * @return "<n> chunks" for a single corpus, else the total, the number of
  *         corpora and their prefixes; NULL with a pending error when a
  *         collection cannot be counted.
  */
 
-char *startup_banner_corpus_summary(const struct sp_vec *corpora);
+char *startup_banner_corpus_summary(const Vec *corpora);
 
 /**
  * @brief Describes the thinking profile every core call is sent with.
@@ -122,7 +122,7 @@ char *startup_banner_thinking_row(void);
  *            file that cannot be read).
  */
 
-int startup_banner_banner(const struct sp_vec *collection, const sp_val *history,
+int startup_banner_banner(const Vec *collection, const sp_val *history,
 			  int64_t n_rules, const char *model_name, int64_t n_mem,
 			  const char *thinking);
 

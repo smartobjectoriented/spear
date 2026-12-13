@@ -94,7 +94,7 @@ sp_val *build_converse(const sp_val *item, const sp_val *messages, const sp_val 
  */
 
 const char *build_sample(const sp_val *messages, const sp_val *tools, double timeout,
-			 struct sp_strv **calls);
+			 Strv **calls);
 
 /**
  * @brief Samples every authored pair and writes synthetic_samples.json after each one.

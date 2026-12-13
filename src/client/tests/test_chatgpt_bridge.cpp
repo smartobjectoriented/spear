@@ -49,39 +49,39 @@ static void test_turn_recording(void)
 {
 	char *dir = sp_fs_mkdtemp("bridge-turns-", "", NULL);
 	char *path = sp_path_join(dir, "turns.jsonl", NULL);
-	struct turn_recording *turns = turn_recording_new(path);
-	struct turn_recording_cursor *cursor = turn_recording_end(turns);
+	TurnRecording *turns = TurnRecording::create(path);
+	struct turn_recording_cursor *cursor = turns->end();
 
 	SP_EXPECT(cursor && cursor->missing);
 	append(path, "{\"kind\":\"turn_end\",\"terminal_reason\":\"completed\"}\n");
-	SP_EXPECT_STR(turn_recording_reason(turns, cursor), "completed");
+	SP_EXPECT_STR(turns->reason(cursor), "completed");
 
-	cursor = turn_recording_end(turns);
+	cursor = turns->end();
 	append(path, "{\"kind\":\"x\"}\n{\"kind\":\"turn_end\",\"terminal_reason\":\"stalled\"}\n");
-	SP_EXPECT_STR(turn_recording_reason(turns, cursor), "stalled");
+	SP_EXPECT_STR(turns->reason(cursor), "stalled");
 
-	cursor = turn_recording_end(turns);
+	cursor = turns->end();
 	append(path, "{\"kind\":\"turn_end\",\"terminal_reason\":\"completed\"}\n"
 		     "{\"kind\":\"turn_end\",\"terminal_reason\":\"completed\"}\n");
-	SP_EXPECT(!turn_recording_reason(turns, cursor));
+	SP_EXPECT(!turns->reason(cursor));
 
-	cursor = turn_recording_end(turns);
+	cursor = turns->end();
 	append(path, "{\"kind\":\"turn_end\",\"terminal_reason\":\"nope\"}\n");
-	SP_EXPECT(!turn_recording_reason(turns, cursor));
+	SP_EXPECT(!turns->reason(cursor));
 
-	cursor = turn_recording_end(turns);
+	cursor = turns->end();
 	sp_fs_unlink(path, false);
 	append(path, "{\"kind\":\"turn_end\",\"terminal_reason\":\"completed\"}\n");
-	SP_EXPECT(!turn_recording_reason(turns, cursor));
+	SP_EXPECT(!turns->reason(cursor));
 
 	/* The original crashed on a line that is JSON but not an object. */
 
-	cursor = turn_recording_end(turns);
+	cursor = turns->end();
 	append(path, "[1]\n");
-	SP_EXPECT(!turn_recording_reason(turns, cursor));
+	SP_EXPECT(!turns->reason(cursor));
 	SP_EXPECT(!sp_err());
 
-	SP_EXPECT(!turn_recording_end(turn_recording_new(dir)));
+	SP_EXPECT(!(TurnRecording::create(dir))->end());
 	sp_fs_rmtree(dir, true);
 }
 
@@ -96,10 +96,10 @@ static void test_turn_recording(void)
  * @return The log.
  */
 
-static char *exchange(struct bridge *bridge, const char *message, const char *headers,
+static char *exchange(Bridge *bridge, const char *message, const char *headers,
 		      int64_t *status, char **body)
 {
-	struct reply *reply = chatgpt_bridge_respond(bridge, sp_json_loads(message),
+	Reply *reply = chatgpt_bridge_respond(bridge, sp_json_loads(message),
 						     sp_json_loads(headers), NULL);
 
 	if (!reply)
@@ -119,7 +119,7 @@ static char *exchange(struct bridge *bridge, const char *message, const char *he
 
 static void test_respond(void)
 {
-	struct bridge *bridge = bridge_new("/bin/true", sp_strv_of("/tmp", NULL), "/nonexistent",
+	Bridge *bridge = Bridge::create("/bin/true", Strv::of("/tmp", NULL), "/nonexistent",
 					   "/tmp/x", NULL);
 	char *body = NULL, *named;
 	int64_t status = 0;
@@ -214,34 +214,34 @@ static void test_respond(void)
 
 static void test_calls_and_groups(void)
 {
-	struct bridge *bridge = bridge_new("/bin/true", sp_strv_of("/tmp", NULL), "/nonexistent",
+	Bridge *bridge = Bridge::create("/bin/true", Strv::of("/tmp", NULL), "/nonexistent",
 					   "/tmp/x", NULL);
 	char *dir = sp_fs_mkdtemp("bridge-groups-", "", NULL);
 	char *path = sp_path_join(dir, "g", NULL);
 	sp_val *args = sp_json_loads("{\"args\": [\"--model\", \"x\"]}");
-	struct sp_set *groups;
+	Set *groups;
 
-	SP_EXPECT(!bridge_call(bridge, "nope", spv_dict()));
+	SP_EXPECT(!bridge->call("nope", spv_dict()));
 	SP_EXPECT_STR(sp_err_msg(), "unknown tool: nope");
 	sp_err_clear();
-	SP_EXPECT(!bridge_call(bridge, "wait", spv_list()));
+	SP_EXPECT(!bridge->call("wait", spv_list()));
 	SP_EXPECT_STR(sp_err_msg(), "arguments must be an object");
 	sp_err_clear();
-	SP_EXPECT(!bridge_start_session(bridge, args));
+	SP_EXPECT(!Bridge::start_session(bridge, args));
 	SP_EXPECT_STR(sp_err_msg(), "flag '--model' is not allowed by this bridge (allowed: "
 				    "--checkout, --corpus, --fresh, --here, --project, "
 				    "--single-root, --with, --without)");
 	sp_err_clear();
-	SP_EXPECT(!bridge_start_session(bridge, sp_json_loads("{\"args\": [\"--corpus\"]}")));
+	SP_EXPECT(!Bridge::start_session(bridge, sp_json_loads("{\"args\": [\"--corpus\"]}")));
 	SP_EXPECT_STR(sp_err_msg(), "--corpus needs a value");
 	sp_err_clear();
 
-	groups = chatgpt_bridge_event_groups(sp_strv_of("a", NULL), path);
-	SP_EXPECT(groups && sp_set_len(groups) == 1);
+	groups = chatgpt_bridge_event_groups(Strv::of("a", NULL), path);
+	SP_EXPECT(groups && Set::len(groups) == 1);
 	sp_fs_write_text(path, "# c\n  b \n\n#x\nc\n");
-	groups = chatgpt_bridge_event_groups(sp_strv_of("a", NULL), path);
-	SP_EXPECT_STR(groups ? sp_join(",", sp_set_sorted(groups)) : NULL, "a,b,c");
-	SP_EXPECT(!chatgpt_bridge_event_groups(sp_strv_of("bad group!", "z/", NULL),
+	groups = chatgpt_bridge_event_groups(Strv::of("a", NULL), path);
+	SP_EXPECT_STR(groups ? sp_join(",", groups->sorted()) : NULL, "a,b,c");
+	SP_EXPECT(!chatgpt_bridge_event_groups(Strv::of("bad group!", "z/", NULL),
 					       sp_path_join(dir, "none", NULL)));
 	SP_EXPECT_STR(sp_err_msg(), "not a group name: bad group!, z/");
 	sp_err_clear();

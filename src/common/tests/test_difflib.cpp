@@ -14,15 +14,15 @@
 
 static const char *ops_str(const struct sp_opcodes *ops)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	size_t i;
 
 	for (i = 0; i < ops->len; i++)
-		sp_buf_addf(out, "%s %lld:%lld %lld:%lld;", sp_diff_tag_str(ops->items[i].tag),
+		out->addf("%s %lld:%lld %lld:%lld;", sp_diff_tag_str(ops->items[i].tag),
 			    (long long)ops->items[i].i1, (long long)ops->items[i].i2,
 			    (long long)ops->items[i].j1, (long long)ops->items[i].j2);
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 /**
@@ -34,14 +34,14 @@ static const char *ops_str(const struct sp_opcodes *ops)
 
 static const char *blocks_str(const struct sp_matches *blocks)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	size_t i;
 
 	for (i = 0; i < blocks->len; i++)
-		sp_buf_addf(out, "%lld,%lld,%lld;", (long long)blocks->items[i].a,
+		out->addf("%lld,%lld,%lld;", (long long)blocks->items[i].a,
 			    (long long)blocks->items[i].b, (long long)blocks->items[i].size);
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 /**
@@ -53,15 +53,15 @@ static const char *blocks_str(const struct sp_matches *blocks)
 
 static const char *groups_str(const struct sp_opcode_groups *groups)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	size_t g;
 
 	for (g = 0; g < groups->len; g++) {
-		sp_buf_add(out, ops_str(&groups->items[g]));
-		sp_buf_addc(out, '|');
+		out->add(ops_str(&groups->items[g]));
+		out->addc('|');
 	}
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 /**
@@ -86,7 +86,7 @@ static const char *match_str(struct sp_diff_match x)
  * @return The matches, best first.
  */
 
-static const char *closest(const char *word, const struct sp_strv *among, int64_t n, double cutoff)
+static const char *closest(const char *word, const Strv *among, int64_t n, double cutoff)
 {
 	return sp_join(",", sp_get_close_matches(word, among, n, cutoff));
 }
@@ -104,7 +104,7 @@ static const char *closest(const char *word, const struct sp_strv *among, int64_
  * @return The diff.
  */
 
-static const char *udiff(const struct sp_strv *a, const struct sp_strv *b, const char *from,
+static const char *udiff(const Strv *a, const Strv *b, const char *from,
 			 const char *to, const char *fdate, const char *tdate, int64_t n)
 {
 	return sp_join("", sp_unified_diff(a, b, from, to, fdate, tdate, n, NULL));
@@ -118,13 +118,13 @@ static const char *udiff(const struct sp_strv *a, const struct sp_strv *b, const
  * @return The lines, each ended by a newline.
  */
 
-static struct sp_strv *numbered(int lo, int hi)
+static Strv *numbered(int lo, int hi)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	int i;
 
 	for (i = lo; i < hi; i++)
-		sp_strv_push(out, sp_fmt("%d\n", i));
+		out->push(sp_fmt("%d\n", i));
 
 	return out;
 }
@@ -200,14 +200,14 @@ static void test_ratios(void)
 		  "a\360\237\230\200a",
 		  "0.6666666666666666", "0.6666666666666666", "1.0" },
 	};
-	struct sp_matcher *m;
+	Matcher *m;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		m = sp_matcher_new(cases[i].a, cases[i].b);
-		SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), cases[i].ratio);
-		SP_EXPECT_STR(sp_float_repr(sp_matcher_quick_ratio(m)), cases[i].quick);
-		SP_EXPECT_STR(sp_float_repr(sp_matcher_real_quick_ratio(m)), cases[i].real_quick);
+		m = Matcher::create(cases[i].a, cases[i].b);
+		SP_EXPECT_STR(sp_float_repr(m->ratio()), cases[i].ratio);
+		SP_EXPECT_STR(sp_float_repr(m->quick_ratio()), cases[i].quick);
+		SP_EXPECT_STR(sp_float_repr(m->real_quick_ratio()), cases[i].real_quick);
 		SP_EXPECT_STR(sp_float_repr(sp_ratio(cases[i].a, cases[i].b)), cases[i].ratio);
 	}
 
@@ -221,101 +221,101 @@ static void test_ratios(void)
 
 static void test_autojunk(void)
 {
-	struct sp_matcher *m;
+	Matcher *m;
 	const char *a, *b;
 
 	a = sp_repeat("abcd ", 60);
 	b = sp_repeat("abcd ", 59);
-	m = sp_matcher_new(a, b);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.9915966386554622");
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_quick_ratio(m)), "0.9915966386554622");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::create(a, b);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.9915966386554622");
+	SP_EXPECT_STR(sp_float_repr(m->quick_ratio()), "0.9915966386554622");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,295;300,295,0;");
-	m = sp_matcher_new_ex(a, b, false);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.9915966386554622");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::new_ex(a, b, false);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.9915966386554622");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,295;300,295,0;");
 
 	a = sp_cat(sp_repeat("x = compute(a, b)\n", 12), "tail", NULL);
 	b = sp_cat("head", sp_repeat("x = compute(a, c)\n", 12), NULL);
-	m = sp_matcher_new(a, b);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.0");
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_quick_ratio(m)), "0.9318181818181818");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::create(a, b);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.0");
+	SP_EXPECT_STR(sp_float_repr(m->quick_ratio()), "0.9318181818181818");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "220,220,0;");
-	m = sp_matcher_new_ex(a, b, false);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.9272727272727272");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::new_ex(a, b, false);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.9272727272727272");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,4,15;16,20,17;34,38,17;52,56,17;70,74,17;88,92,17;106,110,17;124,128,1"
 		      "7;142,146,17;160,164,17;178,182,17;196,200,17;214,218,2;220,220,0;");
 
 	a = sp_repeat("a", 250);
 	b = sp_cat(sp_repeat("a", 100), "b", sp_repeat("a", 150), NULL);
-	m = sp_matcher_new(a, b);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.3992015968063872");
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_quick_ratio(m)), "0.998003992015968");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::create(a, b);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.3992015968063872");
+	SP_EXPECT_STR(sp_float_repr(m->quick_ratio()), "0.998003992015968");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,100;250,251,0;");
-	m = sp_matcher_new_ex(a, b, false);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.5988023952095808");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::new_ex(a, b, false);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.5988023952095808");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,101,150;250,251,0;");
 
 	a = sp_repeat("0123456789", 19);
 	b = sp_cat(sp_repeat("0123456789", 19), "0123456789", NULL);
-	m = sp_matcher_new(a, b);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.9743589743589743");
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_quick_ratio(m)), "0.9743589743589743");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::create(a, b);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.9743589743589743");
+	SP_EXPECT_STR(sp_float_repr(m->quick_ratio()), "0.9743589743589743");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,190;190,200,0;");
-	m = sp_matcher_new_ex(a, b, false);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.9743589743589743");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::new_ex(a, b, false);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.9743589743589743");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,190;190,200,0;");
 
 	a = sp_repeat("0123456789", 20);
 	b = sp_repeat("0123456789", 19);
-	m = sp_matcher_new(a, b);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.9743589743589743");
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_quick_ratio(m)), "0.9743589743589743");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::create(a, b);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.9743589743589743");
+	SP_EXPECT_STR(sp_float_repr(m->quick_ratio()), "0.9743589743589743");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,190;200,190,0;");
-	m = sp_matcher_new_ex(a, b, false);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.9743589743589743");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::new_ex(a, b, false);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.9743589743589743");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,190;200,190,0;");
 
 	a = sp_repeat("\303\251 word and more words\n", 20);
 	b = sp_repeat("e word and more words\n", 20);
-	m = sp_matcher_new(a, b);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.0");
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_quick_ratio(m)), "0.9545454545454546");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::create(a, b);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.0");
+	SP_EXPECT_STR(sp_float_repr(m->quick_ratio()), "0.9545454545454546");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "440,440,0;");
-	m = sp_matcher_new_ex(a, b, false);
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.9545454545454546");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	m = Matcher::new_ex(a, b, false);
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.9545454545454546");
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "1,1,21;23,23,21;45,45,21;67,67,21;89,89,21;111,111,21;133,133,21;155,155"
 		      ",21;177,177,21;199,199,21;221,221,21;243,243,21;265,265,21;287,287,21;30"
 		      "9,309,21;331,331,21;353,353,21;375,375,21;397,397,21;419,419,21;440,440,"
 		      "0;");
 
 	{
-		struct sp_strv *la = sp_strv_new(), *lb = sp_strv_new();
+		Strv *la = Strv::create(), *lb = Strv::create();
 		int i;
 
 		for (i = 0; i < 300; i++) {
-			sp_strv_push(la, sp_fmt("%d\n", i % 3));
-			sp_strv_push(lb, sp_fmt("%d\n", (i + 1) % 3));
+			la->push(sp_fmt("%d\n", i % 3));
+			lb->push(sp_fmt("%d\n", (i + 1) % 3));
 		}
 
-		m = sp_matcher_new_lines(la, lb, true);
-		SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.0");
-		SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+		m = Matcher::new_lines(la, lb, true);
+		SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.0");
+		SP_EXPECT_STR(ops_str(m->get_opcodes()),
 			      "replace 0:300 0:300;");
-		m = sp_matcher_new_lines(la, lb, false);
-		SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.9966666666666667");
-		SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+		m = Matcher::new_lines(la, lb, false);
+		SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.9966666666666667");
+		SP_EXPECT_STR(ops_str(m->get_opcodes()),
 			      "delete 0:1 0:0;equal 1:300 0:299;insert 300:300 299:300;");
 	}
 }
@@ -326,102 +326,102 @@ static void test_autojunk(void)
 
 static void test_opcodes(void)
 {
-	struct sp_matcher *m;
-	struct sp_strv *old, *new_;
+	Matcher *m;
+	Strv *old, *new_;
 
-	m = sp_matcher_new("qabxcd",
+	m = Matcher::create("qabxcd",
 			   "abycdf");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "1,0,2;4,3,2;6,6,0;");
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "delete 0:1 0:0;equal 1:3 0:2;replace 3:4 2:3;equal 4:6 3:5;insert 6:6 5:"
 		      "6;");
 
-	m = sp_matcher_new("abxcd",
+	m = Matcher::create("abxcd",
 			   "abcd");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,2;3,2,2;5,4,0;");
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "equal 0:2 0:2;delete 2:3 2:2;equal 3:5 2:4;");
 
-	m = sp_matcher_new("",
+	m = Matcher::create("",
 			   "abc");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,3,0;");
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "insert 0:0 0:3;");
 
-	m = sp_matcher_new("abc",
+	m = Matcher::create("abc",
 			   "");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "3,0,0;");
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "delete 0:3 0:0;");
 
-	m = sp_matcher_new("",
+	m = Matcher::create("",
 			   "");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,0;");
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "");
 
-	m = sp_matcher_new("same",
+	m = Matcher::create("same",
 			   "same");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,4;4,4,0;");
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "equal 0:4 0:4;");
 
-	m = sp_matcher_new("h\303\251llo w\303\266rld \344\270\255",
+	m = Matcher::create("h\303\251llo w\303\266rld \344\270\255",
 			   "hello world \344\270\255\346\226\207");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,1;2,2,5;8,8,5;13,14,0;");
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "equal 0:1 0:1;replace 1:2 1:2;equal 2:7 2:7;replace 7:8 7:8;equal 8:13 8"
 		      ":13;insert 13:13 13:14;");
 
-	m = sp_matcher_new("the cat sat on the mat",
+	m = Matcher::create("the cat sat on the mat",
 			   "the dog sat on a mat today");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,4;7,7,8;18,16,4;22,26,0;");
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "equal 0:4 0:4;replace 4:7 4:7;equal 7:15 7:15;replace 15:18 15:16;equal "
 		      "18:22 16:20;insert 22:22 20:26;");
 
-	m = sp_matcher_new("abcabcabc",
+	m = Matcher::create("abcabcabc",
 			   "cabcab");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "2,0,6;9,6,0;");
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "delete 0:2 0:0;equal 2:8 0:6;delete 8:9 6:6;");
 
-	m = sp_matcher_new(" abcd", "abcd abcd");
-	SP_EXPECT_STR(match_str(sp_matcher_find_longest_match(m, 0, 5, 0, 9)),
+	m = Matcher::create(" abcd", "abcd abcd");
+	SP_EXPECT_STR(match_str(m->find_longest_match(0, 5, 0, 9)),
 		      "0,4,5");
-	SP_EXPECT_STR(match_str(sp_matcher_find_longest_match(m, 0, 5, 1, 9)),
+	SP_EXPECT_STR(match_str(m->find_longest_match(0, 5, 1, 9)),
 		      "0,4,5");
-	SP_EXPECT_STR(match_str(sp_matcher_find_longest_match(m, 1, 3, 2, 9)),
+	SP_EXPECT_STR(match_str(m->find_longest_match(1, 3, 2, 9)),
 		      "1,5,2");
-	SP_EXPECT_STR(match_str(sp_matcher_find_longest_match(m, 2, 2, 0, 9)),
+	SP_EXPECT_STR(match_str(m->find_longest_match(2, 2, 0, 9)),
 		      "2,0,0");
-	SP_EXPECT_STR(match_str(sp_matcher_find_longest_match(m, 0, 5, 9, 9)),
+	SP_EXPECT_STR(match_str(m->find_longest_match(0, 5, 9, 9)),
 		      "0,9,0");
-	SP_EXPECT_STR(match_str(sp_matcher_find_longest_match(m, 0, SP_END, 0, SP_END)),
+	SP_EXPECT_STR(match_str(m->find_longest_match(0, SP_END, 0, SP_END)),
 		      "0,4,5");
 
 	old = sp_split("one\ntwo\nthree\nfour\nfive", "\n");
 	new_ = sp_split("one\n2\nthree\nfive\nsix\nseven", "\n");
-	m = sp_matcher_new_lines(old, new_, false);
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	m = Matcher::new_lines(old, new_, false);
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "equal 0:1 0:1;replace 1:2 1:2;equal 2:3 2:3;delete 3:4 3:3;equal 4:5 3:4"
 		      ";insert 5:5 4:6;");
-	SP_EXPECT_STR(blocks_str(sp_matcher_get_matching_blocks(m)),
+	SP_EXPECT_STR(blocks_str(m->get_matching_blocks()),
 		      "0,0,1;2,2,1;4,3,1;5,6,0;");
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "0.5454545454545454");
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_quick_ratio(m)), "0.5454545454545454");
-	m = sp_matcher_new_lines(NULL, sp_strv_new(), false);
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)), "");
-	SP_EXPECT_STR(sp_float_repr(sp_matcher_ratio(m)), "1.0");
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "0.5454545454545454");
+	SP_EXPECT_STR(sp_float_repr(m->quick_ratio()), "0.5454545454545454");
+	m = Matcher::new_lines(NULL, Strv::create(), false);
+	SP_EXPECT_STR(ops_str(m->get_opcodes()), "");
+	SP_EXPECT_STR(sp_float_repr(m->ratio()), "1.0");
 	SP_EXPECT_STR(sp_diff_tag_str(SP_DIFF_INSERT), "insert");
 }
 
@@ -431,44 +431,44 @@ static void test_opcodes(void)
 
 static void test_grouped(void)
 {
-	struct sp_strv *a = numbered(1, 40), *b = numbered(1, 40);
-	struct sp_matcher *m;
+	Strv *a = numbered(1, 40), *b = numbered(1, 40);
+	Matcher *m;
 
-	sp_strv_insert(b, 8, "i\n");
+	b->insert(8, "i\n");
 	b->items[20] = "20x\n";
-	sp_strv_pop(b, 23);
-	sp_strv_pop(b, 23);
-	sp_strv_pop(b, 23);
-	sp_strv_pop(b, 23);
-	sp_strv_pop(b, 23);
+	b->pop(23);
+	b->pop(23);
+	b->pop(23);
+	b->pop(23);
+	b->pop(23);
 	b->items[30] = "35y\n";
-	m = sp_matcher_new_lines(a, b, true);
+	m = Matcher::new_lines(a, b, true);
 
-	SP_EXPECT_STR(groups_str(sp_matcher_get_grouped_opcodes(m, 3)),
+	SP_EXPECT_STR(groups_str(m->get_grouped_opcodes(3)),
 		      "equal 5:8 5:8;insert 8:8 8:9;equal 8:11 9:12;|equal 16:19 17:20;replace "
 		      "19:20 20:21;equal 20:22 21:23;delete 22:27 23:23;equal 27:30 23:26;|equa"
 		      "l 31:34 27:30;replace 34:35 30:31;equal 35:38 31:34;|");
-	SP_EXPECT_STR(groups_str(sp_matcher_get_grouped_opcodes(m, 0)),
+	SP_EXPECT_STR(groups_str(m->get_grouped_opcodes(0)),
 		      "equal 8:8 8:8;insert 8:8 8:9;equal 8:8 9:9;|equal 19:19 20:20;replace 19"
 		      ":20 20:21;equal 20:20 21:21;|equal 22:22 23:23;delete 22:27 23:23;equal "
 		      "27:27 23:23;|equal 34:34 30:30;replace 34:35 30:31;equal 35:35 31:31;|");
-	SP_EXPECT_STR(groups_str(sp_matcher_get_grouped_opcodes(m, 1)),
+	SP_EXPECT_STR(groups_str(m->get_grouped_opcodes(1)),
 		      "equal 7:8 7:8;insert 8:8 8:9;equal 8:9 9:10;|equal 18:19 19:20;replace 1"
 		      "9:20 20:21;equal 20:22 21:23;delete 22:27 23:23;equal 27:28 23:24;|equal"
 		      " 33:34 29:30;replace 34:35 30:31;equal 35:36 31:32;|");
-	SP_EXPECT_STR(groups_str(sp_matcher_get_grouped_opcodes(m, 10)),
+	SP_EXPECT_STR(groups_str(m->get_grouped_opcodes(10)),
 		      "equal 0:8 0:8;insert 8:8 8:9;equal 8:19 9:20;replace 19:20 20:21;equal 2"
 		      "0:22 21:23;delete 22:27 23:23;equal 27:34 23:30;replace 34:35 30:31;equa"
 		      "l 35:39 31:35;|");
-	SP_EXPECT_STR(ops_str(sp_matcher_get_opcodes(m)),
+	SP_EXPECT_STR(ops_str(m->get_opcodes()),
 		      "equal 0:8 0:8;insert 8:8 8:9;equal 8:19 9:20;replace 19:20 20:21;equal 2"
 		      "0:22 21:23;delete 22:27 23:23;equal 27:34 23:30;replace 34:35 30:31;equa"
 		      "l 35:39 31:35;");
-	m = sp_matcher_new_lines(a, a, true);
-	SP_EXPECT_STR(groups_str(sp_matcher_get_grouped_opcodes(m, 3)),
+	m = Matcher::new_lines(a, a, true);
+	SP_EXPECT_STR(groups_str(m->get_grouped_opcodes(3)),
 		      "");
-	m = sp_matcher_new_lines(NULL, NULL, true);
-	SP_EXPECT_STR(groups_str(sp_matcher_get_grouped_opcodes(m, 3)),
+	m = Matcher::new_lines(NULL, NULL, true);
+	SP_EXPECT_STR(groups_str(m->get_grouped_opcodes(3)),
 		      "");
 
 	SP_EXPECT_STR(udiff(a, b, "a/numbers.txt", "b/numbers.txt", NULL, NULL, 3),
@@ -494,14 +494,14 @@ static void test_grouped(void)
 		      " 34\n-35\n+35y\n 36\n");
 
 	{
-		struct sp_strv *bare_a = sp_strv_new(), *bare_b = sp_strv_new(), *diff;
+		Strv *bare_a = Strv::create(), *bare_b = Strv::create(), *diff;
 		size_t i;
 
 		for (i = 0; i < 12; i++)
-			sp_strv_push(bare_a, sp_rstrip(a->items[i]));
+			bare_a->push(sp_rstrip(a->items[i]));
 
 		for (i = 0; i < 13; i++)
-			sp_strv_push(bare_b, sp_rstrip(b->items[i]));
+			bare_b->push(sp_rstrip(b->items[i]));
 
 
 		diff = sp_unified_diff(bare_a, bare_b, "x", "y", NULL, NULL, 2, "");
@@ -602,16 +602,16 @@ static void test_unified_text(void)
 
 static void test_close_matches(void)
 {
-	struct sp_strv *fruit = sp_strv_of("ape", "apple", "peach", "puppy", NULL);
-	struct sp_strv *words = sp_split(
+	Strv *fruit = Strv::of("ape", "apple", "peach", "puppy", NULL);
+	Strv *words = sp_split(
 		"False None True and as assert async await break class continue def del"
 		" elif else except finally for from global if import in is lambda nonlo"
 		"cal not or pass raise return try while with yield", " ");
-	struct sp_strv *tools = sp_split(
+	Strv *tools = sp_split(
 		"delegate_task edit_file memory patch read_file search_files session_se"
 		"arch skill_view skills_list terminal todo web_extract web_search write"
 		"_file", " ");
-	struct sp_strv *among;
+	Strv *among;
 
 	SP_EXPECT_STR(closest("appel", fruit, 3, 0.6),
 		      "apple,ape");

@@ -29,9 +29,9 @@ static void expect_error(bool ok, const struct sp_exc_type *type, const char *me
  * @return The spec.
  */
 
-static struct check_spec *spec(const char *check_id, bool required)
+static CheckSpec *spec(const char *check_id, bool required)
 {
-	struct check_spec *s = SP_NEW(struct check_spec);
+	CheckSpec *s = SP_NEW(CheckSpec);
 
 	s->check_id = check_id;
 	s->required = required;
@@ -58,19 +58,19 @@ static sp_val *fixed_generation(void *ctx)
 
 static void test_check_run(void)
 {
-	expect_error(check_run_new(CHECK_RUN_STATUS_COMPLETED, spv_bool(true), NULL), &TypeError,
+	expect_error(CheckRun::create(CHECK_RUN_STATUS_COMPLETED, spv_bool(true), NULL), &TypeError,
 		     "exit_code must be a real int or None, not bool");
-	expect_error(check_run_new(CHECK_RUN_STATUS_COMPLETED, spv_float(1.0), NULL), &TypeError,
+	expect_error(CheckRun::create(CHECK_RUN_STATUS_COMPLETED, spv_float(1.0), NULL), &TypeError,
 		     "exit_code must be a real int or None, not float");
-	expect_error(check_run_new(CHECK_RUN_STATUS_COMPLETED, NULL, NULL), &ValueError,
+	expect_error(CheckRun::create(CHECK_RUN_STATUS_COMPLETED, NULL, NULL), &ValueError,
 		     "a completed check run must carry an exit code");
-	expect_error(check_run_new(CHECK_RUN_STATUS_COMPLETED, spv_int(0), "x"), &ValueError,
+	expect_error(CheckRun::create(CHECK_RUN_STATUS_COMPLETED, spv_int(0), "x"), &ValueError,
 		     "a completed check run must not be blocked");
-	expect_error(check_run_new(CHECK_RUN_STATUS_BLOCKED, spv_int(0), NULL), &ValueError,
+	expect_error(CheckRun::create(CHECK_RUN_STATUS_BLOCKED, spv_int(0), NULL), &ValueError,
 		     "a blocked check run must not carry an exit code");
-	expect_error(check_run_new(CHECK_RUN_STATUS_BLOCKED, NULL, "  "), &ValueError,
+	expect_error(CheckRun::create(CHECK_RUN_STATUS_BLOCKED, NULL, "  "), &ValueError,
 		     "a blocked check run must say why it was blocked");
-	SP_EXPECT(check_run_new(CHECK_RUN_STATUS_COMPLETED, spv_int(2), NULL) != NULL);
+	SP_EXPECT(CheckRun::create(CHECK_RUN_STATUS_COMPLETED, spv_int(2), NULL) != NULL);
 }
 
 /**
@@ -79,31 +79,31 @@ static void test_check_run(void)
 
 static void test_declaration(void)
 {
-	struct declared_check *a = declared_check_new(spec("a", true), "make");
-	struct declared_check *b = declared_check_new(spec("b", false), "test");
-	struct sp_vec *checks = sp_vec_new();
-	struct task_contract_declaration *declaration;
+	DeclaredCheck *a = DeclaredCheck::create(spec("a", true), "make");
+	DeclaredCheck *b = DeclaredCheck::create(spec("b", false), "test");
+	Vec *checks = Vec::create();
+	TaskContractDeclaration *declaration;
 
-	expect_error(declared_check_new(spec("a", true), " \t"), &ValueError,
+	expect_error(DeclaredCheck::create(spec("a", true), " \t"), &ValueError,
 		     "a declared check must bind a non-empty command");
 
-	sp_vec_push(checks, a);
-	sp_vec_push(checks, a);
-	expect_error(task_contract_declaration_new("c", checks), &ValueError,
+	checks->push(a);
+	checks->push(a);
+	expect_error(TaskContractDeclaration::create("c", checks), &ValueError,
 		     "duplicate check id: 'a'");
-	expect_error(task_contract_declaration_new("c", sp_vec_new()), &ValueError,
+	expect_error(TaskContractDeclaration::create("c", Vec::create()), &ValueError,
 		     "a declaration must bind at least one check");
 
-	checks = sp_vec_new();
-	sp_vec_push(checks, b);
-	expect_error(task_contract_declaration_new("c", checks), &ValueError,
+	checks = Vec::create();
+	checks->push(b);
+	expect_error(TaskContractDeclaration::create("c", checks), &ValueError,
 		     "a declaration must include at least one required check");
 
-	checks = sp_vec_new();
-	sp_vec_push(checks, a);
-	sp_vec_push(checks, b);
-	declaration = task_contract_declaration_new("c", checks);
-	SP_EXPECT_STR(sp_json_dumps(task_contract_declaration_commands(declaration)),
+	checks = Vec::create();
+	checks->push(a);
+	checks->push(b);
+	declaration = TaskContractDeclaration::create("c", checks);
+	SP_EXPECT_STR(sp_json_dumps(declaration->commands()),
 		      "[[\"a\", \"make\"], [\"b\", \"test\"]]");
 }
 
@@ -113,21 +113,21 @@ static void test_declaration(void)
 
 static void test_generation(void)
 {
-	struct sp_vec *checks = sp_vec_new();
-	struct task_contract_declaration *declaration;
-	struct contract_runner *runner;
+	Vec *checks = Vec::create();
+	TaskContractDeclaration *declaration;
+	ContractRunner *runner;
 
-	sp_vec_push(checks, declared_check_new(spec("a", true), "make"));
-	declaration = task_contract_declaration_new("c", checks);
+	checks->push(DeclaredCheck::create(spec("a", true), "make"));
+	declaration = TaskContractDeclaration::create("c", checks);
 
-	runner = contract_runner_new(declaration, NULL, NULL, fixed_generation, spv_bool(true),
+	runner = ContractRunner::create(declaration, NULL, NULL, fixed_generation, spv_bool(true),
 				     NULL, NULL);
-	expect_error(contract_runner_run(runner) != NULL, &TypeError,
+	expect_error(runner->run() != NULL, &TypeError,
 		     "generation must be a real int, got bool");
 
-	runner = contract_runner_new(declaration, NULL, NULL, fixed_generation, spv_int(-1),
+	runner = ContractRunner::create(declaration, NULL, NULL, fixed_generation, spv_int(-1),
 				     NULL, NULL);
-	expect_error(contract_runner_run(runner) != NULL, &ValueError,
+	expect_error(runner->run() != NULL, &ValueError,
 		     "generation must be non-negative");
 }
 

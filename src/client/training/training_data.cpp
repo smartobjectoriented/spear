@@ -197,13 +197,13 @@ static const char *req_str(const sp_val *v)
  * @return The texts, every item as its text.
  */
 
-static struct sp_strv *str_list(const sp_val *v)
+static Strv *str_list(const sp_val *v)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	sp_val *item;
 
 	SPV_LIST_FOREACH(v, item) {
-		sp_strv_push(out, req_str(item));
+		out->push(req_str(item));
 	}
 
 	return out;
@@ -229,23 +229,23 @@ static sp_val *str_or_none(const char *s)
  * @return "<cls>.__init__() missing N required positional argument(s): 'a', 'b', and 'c'".
  */
 
-static char *missing_message(const char *cls, const struct sp_strv *missing)
+static char *missing_message(const char *cls, const Strv *missing)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
-	sp_buf_addf(buf, "%s.__init__() missing %zu required positional argument%s: ", cls,
+	buf->addf("%s.__init__() missing %zu required positional argument%s: ", cls,
 		    missing->len, missing->len == 1 ? "" : "s");
 
 	for (i = 0; i < missing->len; i++) {
 		if (i > 0)
-			sp_buf_add(buf, missing->len == 2 ? " and " :
+			buf->add(missing->len == 2 ? " and " :
 				   (i == missing->len - 1 ? ", and " : ", "));
 
-		sp_buf_addf(buf, "'%s'", missing->items[i]);
+		buf->addf("'%s'", missing->items[i]);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -299,9 +299,9 @@ static sp_val *as_dict(const sp_val *v)
  * @return The call: every text NULL but provenance, arguments an empty dict.
  */
 
-struct training_tool_call *training_tool_call_new(void)
+TrainingToolCall *TrainingToolCall::create()
 {
-	struct training_tool_call *self = SP_NEW(struct training_tool_call);
+	TrainingToolCall *self = SP_NEW(TrainingToolCall);
 
 	self->arguments = spv_dict();
 	self->provenance = training_provenance_str(TRAINING_PROVENANCE_TOOL_OUTPUT);
@@ -312,20 +312,19 @@ struct training_tool_call *training_tool_call_new(void)
 /**
  * @brief Gives a tool call as a dict, field by field.
  *
- * @param self  The call.
  * @return A fresh dict with one key per field.
  */
 
-sp_val *training_tool_call_to_val(const struct training_tool_call *self)
+sp_val *TrainingToolCall::to_val() const
 {
-	return spv_dict_of("tool_call_id", spv_str(self->tool_call_id),
-			   "name", spv_str(self->name),
-			   "arguments", spv_deepcopy(self->arguments),
-			   "action_id", str_or_none(self->action_id),
-			   "status", str_or_none(self->status),
-			   "model_content", str_or_none(self->model_content),
-			   "result_reference", str_or_none(self->result_reference),
-			   "provenance", str_or_none(self->provenance),
+	return spv_dict_of("tool_call_id", spv_str(this->tool_call_id),
+			   "name", spv_str(this->name),
+			   "arguments", spv_deepcopy(this->arguments),
+			   "action_id", str_or_none(this->action_id),
+			   "status", str_or_none(this->status),
+			   "model_content", str_or_none(this->model_content),
+			   "result_reference", str_or_none(this->result_reference),
+			   "provenance", str_or_none(this->provenance),
 			   NULL);
 }
 
@@ -338,35 +337,35 @@ sp_val *training_tool_call_to_val(const struct training_tool_call *self)
  *            arguments, or holds a key that is not a field.
  */
 
-struct training_tool_call *training_tool_call_from_val(const sp_val *raw)
+TrainingToolCall *TrainingToolCall::from_val(const sp_val *raw)
 {
-	struct training_tool_call *self;
-	struct sp_strv *missing = sp_strv_new();
+	TrainingToolCall *self;
+	Strv *missing = Strv::create();
 	const char *key;
 	sp_val *value;
 	size_t i;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct training_tool_call*>(sp_raise(&TypeError, "training.training_data.TrainingToolCall() argument "
+		return static_cast<TrainingToolCall*>(sp_raise(&TypeError, "training.training_data.TrainingToolCall() argument "
 				"after ** must be a mapping, not %s", type_name(raw)));
 
 	SPV_DICT_FOREACH(raw, key, value) {
 		(void)value;
 
 		if (!is_field(CALL_FIELDS, SP_ARRAY_LEN(CALL_FIELDS), key))
-			return static_cast<struct training_tool_call*>(sp_raise(&TypeError, "TrainingToolCall.__init__() got an unexpected "
+			return static_cast<TrainingToolCall*>(sp_raise(&TypeError, "TrainingToolCall.__init__() got an unexpected "
 					"keyword argument '%s'", key));
 	}
 
 	for (i = 0; i < CALL_REQUIRED; i++) {
 		if (!spv_has(raw, CALL_FIELDS[i]))
-			sp_strv_push(missing, CALL_FIELDS[i]);
+			missing->push(CALL_FIELDS[i]);
 	}
 
 	if (missing->len)
-		return static_cast<struct training_tool_call*>(sp_raise(&TypeError, "%s", missing_message("TrainingToolCall", missing)));
+		return static_cast<TrainingToolCall*>(sp_raise(&TypeError, "%s", missing_message("TrainingToolCall", missing)));
 
-	self = training_tool_call_new();
+	self = TrainingToolCall::create();
 	self->tool_call_id = req_str(spv_get(raw, "tool_call_id"));
 	self->name = req_str(spv_get(raw, "name"));
 	self->arguments = spv_deepcopy(spv_get(raw, "arguments"));
@@ -387,18 +386,18 @@ struct training_tool_call *training_tool_call_from_val(const sp_val *raw)
  * @return The turn: empty lists, zero generations, "" output, NULL optionals.
  */
 
-struct training_turn *training_turn_new(void)
+TrainingTurn *TrainingTurn::create()
 {
-	struct training_turn *self = SP_NEW(struct training_turn);
+	TrainingTurn *self = SP_NEW(TrainingTurn);
 
 	self->messages = spv_list();
-	self->tool_names = sp_strv_new();
+	self->tool_names = Strv::create();
 	self->assistant_output = "";
-	self->tool_calls = sp_vec_new();
-	self->labels = sp_strv_new();
-	self->recovers_turn_ids = sp_strv_new();
-	self->provenance = sp_strv_new();
-	self->memory_provenance_ids = sp_strv_new();
+	self->tool_calls = Vec::create();
+	self->labels = Strv::create();
+	self->recovers_turn_ids = Strv::create();
+	self->provenance = Strv::create();
+	self->memory_provenance_ids = Strv::create();
 
 	return self;
 }
@@ -406,44 +405,43 @@ struct training_turn *training_turn_new(void)
 /**
  * @brief Gives a turn as a dict, field by field, tool calls included.
  *
- * @param self  The turn.
  * @return A fresh, deep dict with one key per field.
  */
 
-sp_val *training_turn_to_val(const struct training_turn *self)
+sp_val *TrainingTurn::to_val() const
 {
 	sp_val *calls = spv_list();
 	size_t i;
 
-	for (i = 0; i < self->tool_calls->len; i++)
-		spv_append(calls, training_tool_call_to_val(static_cast<const struct training_tool_call*>(self->tool_calls->items[i])));
+	for (i = 0; i < this->tool_calls->len; i++)
+		spv_append(calls, (static_cast<const TrainingToolCall*>(this->tool_calls->items[i]))->to_val());
 
-	return spv_dict_of("turn_id", spv_str(self->turn_id),
-			   "episode_id", spv_str(self->episode_id),
-			   "task_id", spv_str(self->task_id),
-			   "session_id", str_or_none(self->session_id),
-			   "turn_index", spv_int(self->turn_index),
-			   "role", spv_str(self->role),
-			   "purpose", spv_str(self->purpose),
-			   "primary_candidate", spv_bool(self->primary_candidate),
-			   "system", spv_str(self->system),
-			   "messages", spv_deepcopy(self->messages),
-			   "tool_view_hash", spv_str(self->tool_view_hash),
-			   "tool_names", spv_from_strv(self->tool_names),
-			   "tools_enabled", spv_bool(self->tools_enabled),
-			   "assistant_output", spv_str(self->assistant_output),
-			   "stop_reason", str_or_none(self->stop_reason),
+	return spv_dict_of("turn_id", spv_str(this->turn_id),
+			   "episode_id", spv_str(this->episode_id),
+			   "task_id", spv_str(this->task_id),
+			   "session_id", str_or_none(this->session_id),
+			   "turn_index", spv_int(this->turn_index),
+			   "role", spv_str(this->role),
+			   "purpose", spv_str(this->purpose),
+			   "primary_candidate", spv_bool(this->primary_candidate),
+			   "system", spv_str(this->system),
+			   "messages", spv_deepcopy(this->messages),
+			   "tool_view_hash", spv_str(this->tool_view_hash),
+			   "tool_names", spv_from_strv(this->tool_names),
+			   "tools_enabled", spv_bool(this->tools_enabled),
+			   "assistant_output", spv_str(this->assistant_output),
+			   "stop_reason", str_or_none(this->stop_reason),
 			   "tool_calls", calls,
-			   "labels", spv_from_strv(self->labels),
-			   "recovers_turn_ids", spv_from_strv(self->recovers_turn_ids),
-			   "mutation_generation_before", spv_int(self->mutation_generation_before),
-			   "mutation_generation_after", spv_int(self->mutation_generation_after),
-			   "verification_generation", spv_copy(self->verification_generation),
-			   "model_action_id", str_or_none(self->model_action_id),
-			   "usage", spv_deepcopy(self->usage),
-			   "error", str_or_none(self->error),
-			   "provenance", spv_from_strv(self->provenance),
-			   "memory_provenance_ids", spv_from_strv(self->memory_provenance_ids),
+			   "labels", spv_from_strv(this->labels),
+			   "recovers_turn_ids", spv_from_strv(this->recovers_turn_ids),
+			   "mutation_generation_before", spv_int(this->mutation_generation_before),
+			   "mutation_generation_after", spv_int(this->mutation_generation_after),
+			   "verification_generation", spv_copy(this->verification_generation),
+			   "model_action_id", str_or_none(this->model_action_id),
+			   "usage", spv_deepcopy(this->usage),
+			   "error", str_or_none(this->error),
+			   "provenance", spv_from_strv(this->provenance),
+			   "memory_provenance_ids", spv_from_strv(this->memory_provenance_ids),
 			   NULL);
 }
 
@@ -459,42 +457,42 @@ sp_val *training_turn_to_val(const struct training_turn *self)
  * @exception TypeError when a required field is absent or a tool call is malformed.
  */
 
-static struct training_turn *turn_from_raw(const sp_val *raw)
+static TrainingTurn *turn_from_raw(const sp_val *raw)
 {
-	struct training_turn *self;
-	struct sp_strv *missing = sp_strv_new();
-	struct sp_vec *calls = sp_vec_new();
+	TrainingTurn *self;
+	Strv *missing = Strv::create();
+	Vec *calls = Vec::create();
 	sp_val *raw_calls;
 	sp_val *item;
 	size_t i;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct training_turn*>(sp_raise(&AttributeError, "'%s' object has no attribute 'get'",
+		return static_cast<TrainingTurn*>(sp_raise(&AttributeError, "'%s' object has no attribute 'get'",
 				type_name(raw)));
 
 	raw_calls = spv_get(raw, "tool_calls");
 
 	if (raw_calls && !spv_is_list(raw_calls))
-		return static_cast<struct training_turn*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(raw_calls)));
+		return static_cast<TrainingTurn*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(raw_calls)));
 
 	SPV_LIST_FOREACH(raw_calls, item) {
-		struct training_tool_call *call = training_tool_call_from_val(item);
+		TrainingToolCall *call = TrainingToolCall::from_val(item);
 
 		if (!call)
 			return NULL;
 
-		sp_vec_push(calls, call);
+		calls->push(call);
 	}
 
 	for (i = 0; i < TURN_REQUIRED; i++) {
 		if (!spv_has(raw, TURN_FIELDS[i]))
-			sp_strv_push(missing, TURN_FIELDS[i]);
+			missing->push(TURN_FIELDS[i]);
 	}
 
 	if (missing->len)
-		return static_cast<struct training_turn*>(sp_raise(&TypeError, "%s", missing_message("TrainingTurn", missing)));
+		return static_cast<TrainingTurn*>(sp_raise(&TypeError, "%s", missing_message("TrainingTurn", missing)));
 
-	self = training_turn_new();
+	self = TrainingTurn::create();
 	self->turn_id = req_str(spv_get(raw, "turn_id"));
 	self->episode_id = req_str(spv_get(raw, "episode_id"));
 	self->task_id = req_str(spv_get(raw, "task_id"));
@@ -546,7 +544,7 @@ static struct training_turn *turn_from_raw(const sp_val *raw)
  * @exception TypeError when a required field is absent or a tool call is malformed.
  */
 
-struct training_turn *training_turn_from_val(const sp_val *raw)
+TrainingTurn *TrainingTurn::from_val(const sp_val *raw)
 {
 	return turn_from_raw(raw);
 }
@@ -557,14 +555,14 @@ struct training_turn *training_turn_from_val(const sp_val *raw)
  * @return The episode: no turns, empty dicts, NULL texts.
  */
 
-struct training_episode *training_episode_new(void)
+TrainingEpisode *TrainingEpisode::create()
 {
-	struct training_episode *self = SP_NEW(struct training_episode);
+	TrainingEpisode *self = SP_NEW(TrainingEpisode);
 
 	self->schema_version = TRAINING_DATA_TRAINING_SCHEMA_VERSION;
 	self->provenance = spv_dict();
 	self->task = spv_dict();
-	self->turns = sp_vec_new();
+	self->turns = Vec::create();
 	self->tool_views = spv_dict();
 	self->execution = spv_dict();
 	self->outcome = spv_dict();
@@ -576,30 +574,29 @@ struct training_episode *training_episode_new(void)
 /**
  * @brief Gives an episode as a dict, the form that is stored.
  *
- * @param self  The episode.
  * @return A fresh, deep dict with one key per field.
  */
 
-sp_val *training_episode_to_val(const struct training_episode *self)
+sp_val *TrainingEpisode::to_val() const
 {
 	sp_val *turns = spv_list();
 	size_t i;
 
-	for (i = 0; i < self->turns->len; i++)
-		spv_append(turns, training_turn_to_val(static_cast<const struct training_turn*>(self->turns->items[i])));
+	for (i = 0; i < this->turns->len; i++)
+		spv_append(turns, (static_cast<const TrainingTurn*>(this->turns->items[i]))->to_val());
 
-	return spv_dict_of("schema_version", spv_int(self->schema_version),
-			   "episode_id", spv_str(self->episode_id),
-			   "task_id", spv_str(self->task_id),
-			   "session_id", str_or_none(self->session_id),
-			   "timestamp", spv_str(self->timestamp),
-			   "provenance", spv_deepcopy(self->provenance),
-			   "task", spv_deepcopy(self->task),
+	return spv_dict_of("schema_version", spv_int(this->schema_version),
+			   "episode_id", spv_str(this->episode_id),
+			   "task_id", spv_str(this->task_id),
+			   "session_id", str_or_none(this->session_id),
+			   "timestamp", spv_str(this->timestamp),
+			   "provenance", spv_deepcopy(this->provenance),
+			   "task", spv_deepcopy(this->task),
 			   "turns", turns,
-			   "tool_views", spv_deepcopy(self->tool_views),
-			   "execution", spv_deepcopy(self->execution),
-			   "outcome", spv_deepcopy(self->outcome),
-			   "training_metadata", spv_deepcopy(self->training_metadata),
+			   "tool_views", spv_deepcopy(this->tool_views),
+			   "execution", spv_deepcopy(this->execution),
+			   "outcome", spv_deepcopy(this->outcome),
+			   "training_metadata", spv_deepcopy(this->training_metadata),
 			   NULL);
 }
 
@@ -611,7 +608,7 @@ sp_val *training_episode_to_val(const struct training_episode *self)
  * @return 0; -1 with a pending TypeError when a field is not a dict.
  */
 
-static int episode_dicts(struct training_episode *self, const sp_val *raw)
+static int episode_dicts(TrainingEpisode *self, const sp_val *raw)
 {
 	sp_val **targets[] = {
 		&self->provenance, &self->task, &self->tool_views, &self->execution,
@@ -647,42 +644,42 @@ static int episode_dicts(struct training_episode *self, const sp_val *raw)
  * @exception AttributeError when an item of "turns" is not a dict.
  */
 
-struct training_episode *training_episode_from_val(const sp_val *raw)
+TrainingEpisode *TrainingEpisode::from_val(const sp_val *raw)
 {
 	static const char *const required[] = {
 		"episode_id", "task_id", "timestamp", "provenance", "task", "turns",
 		"tool_views", "execution", "outcome", "training_metadata",
 	};
-	struct training_episode *self;
+	TrainingEpisode *self;
 	sp_val *version;
 	sp_val *turns;
 	sp_val *item;
 	size_t i;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct training_episode*>(sp_raise(&TrainingDataError, "training episode must be an object"));
+		return static_cast<TrainingEpisode*>(sp_raise(&TrainingDataError, "training episode must be an object"));
 
 	version = spv_get(raw, "schema_version");
 
 	if (!spv_is_number(version) && !spv_is_bool(version))
-		return static_cast<struct training_episode*>(sp_raise(&TrainingDataError, "unsupported training schema: %s",
+		return static_cast<TrainingEpisode*>(sp_raise(&TrainingDataError, "unsupported training schema: %s",
 				spv_repr(version)));
 
 	if (!spv_eq(version, spv_int(TRAINING_DATA_TRAINING_SCHEMA_VERSION)))
-		return static_cast<struct training_episode*>(sp_raise(&TrainingDataError, "unsupported training schema: %s",
+		return static_cast<TrainingEpisode*>(sp_raise(&TrainingDataError, "unsupported training schema: %s",
 				spv_repr(version)));
 
 	for (i = 0; i < SP_ARRAY_LEN(required); i++) {
 		if (!spv_has(raw, required[i]))
-			return static_cast<struct training_episode*>(sp_raise(&TrainingDataError, "malformed training episode"));
+			return static_cast<TrainingEpisode*>(sp_raise(&TrainingDataError, "malformed training episode"));
 	}
 
 	turns = spv_get(raw, "turns");
 
 	if (!spv_is_list(turns))
-		return static_cast<struct training_episode*>(sp_raise(&TrainingDataError, "training turns must be an array"));
+		return static_cast<TrainingEpisode*>(sp_raise(&TrainingDataError, "training turns must be an array"));
 
-	self = training_episode_new();
+	self = TrainingEpisode::create();
 
 	/*
 	 * Unknown keys are dropped rather than refused: an episode written by a
@@ -690,18 +687,18 @@ struct training_episode *training_episode_from_val(const sp_val *raw)
 	 */
 
 	SPV_LIST_FOREACH(turns, item) {
-		struct training_turn *turn = turn_from_raw(item);
+		TrainingTurn *turn = turn_from_raw(item);
 
 		if (!turn) {
 			if (sp_err_is(&TypeError) || sp_err_is(&ValueError) ||
 			    sp_err_is(&KeyError))
-				return static_cast<struct training_episode*>(sp_raise(&TrainingDataError, "malformed training episode: %s",
+				return static_cast<TrainingEpisode*>(sp_raise(&TrainingDataError, "malformed training episode: %s",
 						sp_err_msg()));
 
 			return NULL;
 		}
 
-		sp_vec_push(self->turns, turn);
+		self->turns->push(turn);
 	}
 
 	self->schema_version = TRAINING_DATA_TRAINING_SCHEMA_VERSION;
@@ -711,7 +708,7 @@ struct training_episode *training_episode_from_val(const sp_val *raw)
 	self->timestamp = req_str(spv_get(raw, "timestamp"));
 
 	if (episode_dicts(self, raw) < 0)
-		return static_cast<struct training_episode*>(sp_raise(&TrainingDataError, "malformed training episode: %s", sp_err_msg()));
+		return static_cast<TrainingEpisode*>(sp_raise(&TrainingDataError, "malformed training episode: %s", sp_err_msg()));
 
 	return self;
 }
@@ -744,12 +741,11 @@ static int longer_first(const void *a, const void *b, void *ctx)
  * @return The policy.
  */
 
-struct training_redaction_policy *training_redaction_policy_new(
-	const struct sp_strv *sensitive_values)
+TrainingRedactionPolicy *TrainingRedactionPolicy::create(const Strv *sensitive_values)
 {
-	struct training_redaction_policy *self = SP_NEW(struct training_redaction_policy);
-	struct sp_strv *kept = sp_strv_new();
-	struct sp_vec *order = sp_vec_new();
+	TrainingRedactionPolicy *self = SP_NEW(TrainingRedactionPolicy);
+	Strv *kept = Strv::create();
+	Vec *order = Vec::create();
 	size_t i;
 
 	/*
@@ -761,18 +757,18 @@ struct training_redaction_policy *training_redaction_policy_new(
 	for (i = 0; sensitive_values && i < sensitive_values->len; i++) {
 		const char *value = sensitive_values->items[i];
 
-		if (value && sp_cplen(value) >= 8 && !sp_strv_contains(kept, value))
-			sp_strv_push(kept, value);
+		if (value && sp_cplen(value) >= 8 && !kept->contains(value))
+			kept->push(value);
 	}
 
 	for (i = 0; i < kept->len; i++)
-		sp_vec_push(order, (void *)kept->items[i]);
+		order->push((void *)kept->items[i]);
 
-	sp_vec_sort(order, longer_first, NULL);
-	self->sensitive_values = sp_strv_new();
+	order->sort(longer_first, NULL);
+	self->sensitive_values = Strv::create();
 
 	for (i = 0; i < order->len; i++)
-		sp_strv_push(self->sensitive_values, static_cast<const char*>(order->items[i]));
+		self->sensitive_values->push(static_cast<const char*>(order->items[i]));
 
 	return self;
 }
@@ -784,20 +780,19 @@ struct training_redaction_policy *training_redaction_policy_new(
  * @return The policy.
  */
 
-struct training_redaction_policy *training_redaction_policy_from_environment(
-	const sp_val *environment)
+TrainingRedactionPolicy *TrainingRedactionPolicy::from_environment(const sp_val *environment)
 {
 	const sp_val *env = environment ? environment : sp_environ();
-	struct sp_strv *values = sp_strv_new();
+	Strv *values = Strv::create();
 	const char *key;
 	sp_val *value;
 
 	SPV_DICT_FOREACH(env, key, value) {
-		if (sp_re_search_p(KEY_PATTERN, SP_RE_I, key) && spv_is_str(value))
-			sp_strv_push(values, spv_as_str(value));
+		if (Re::search_p(KEY_PATTERN, SP_RE_I, key) && spv_is_str(value))
+			values->push(spv_as_str(value));
 	}
 
-	return training_redaction_policy_new(values);
+	return TrainingRedactionPolicy::create(values);
 }
 
 /**
@@ -808,11 +803,11 @@ struct training_redaction_policy *training_redaction_policy_from_environment(
  * @param n         How much to add.
  */
 
-static void count_add(struct sp_map *counts, const char *category, int64_t n)
+static void count_add(Map *counts, const char *category, int64_t n)
 {
-	sp_val *current = static_cast<sp_val*>(sp_map_get(counts, category));
+	sp_val *current = static_cast<sp_val*>(counts->get(category));
 
-	sp_map_set(counts, category, spv_int(spv_as_int(current, 0) + n));
+	counts->set(category, spv_int(spv_as_int(current, 0) + n));
 }
 
 /**
@@ -824,8 +819,8 @@ static void count_add(struct sp_map *counts, const char *category, int64_t n)
  * @return The redacted text.
  */
 
-static char *replace_text(const struct training_redaction_policy *self, const char *text,
-			  struct sp_map *counts)
+static char *replace_text(const TrainingRedactionPolicy *self, const char *text,
+			  Map *counts)
 {
 	char *result = sp_strdup(text);
 	size_t i;
@@ -841,10 +836,10 @@ static char *replace_text(const struct training_redaction_policy *self, const ch
 	}
 
 	for (i = 0; i < SP_ARRAY_LEN(PATTERNS); i++) {
-		struct sp_re *re = sp_re_compile(PATTERNS[i].pattern, PATTERNS[i].flags);
+		Re *re = Re::compile(PATTERNS[i].pattern, PATTERNS[i].flags);
 		char *replacement = sp_fmt("[REDACTED:%s]", PATTERNS[i].kind);
 		size_t count = 0;
-		char *next = sp_re_subn(re, replacement, result, 0, &count);
+		char *next = Re::subn(re, replacement, result, 0, &count);
 
 		if (!next) {
 			sp_err_clear();
@@ -873,10 +868,10 @@ static char *replace_text(const struct training_redaction_policy *self, const ch
  * @return The redacted copy.
  */
 
-static sp_val *walk(const struct training_redaction_policy *self, const sp_val *item,
-		    const char *key, struct sp_map *counts)
+static sp_val *walk(const TrainingRedactionPolicy *self, const sp_val *item,
+		    const char *key, Map *counts)
 {
-	if (key && sp_re_search_p(KEY_PATTERN, SP_RE_I, key)) {
+	if (key && Re::search_p(KEY_PATTERN, SP_RE_I, key)) {
 		count_add(counts, "sensitive_field", 1);
 
 		return spv_str("[REDACTED:sensitive_field]");
@@ -918,19 +913,17 @@ static sp_val *walk(const struct training_redaction_policy *self, const sp_val *
  * other string has the known secrets and the secret-shaped patterns replaced
  * by "[REDACTED:<kind>]". Numbers, booleans and None pass through.
  *
- * @param self      The policy.
  * @param value     Any value; it is not modified.
  * @param metadata  Receives {"policy_version", "redaction_count",
  *                  "categories"}; may be NULL.
  * @return The redacted copy; NULL when value is None, never an error.
  */
 
-sp_val *training_redaction_policy_redact(const struct training_redaction_policy *self,
-					 const sp_val *value, sp_val **metadata)
+sp_val *TrainingRedactionPolicy::redact(const sp_val *value, sp_val **metadata) const
 {
-	struct sp_map *counts = sp_map_new();
-	sp_val *redacted = walk(self, value, NULL, counts);
-	struct sp_strv *categories;
+	Map *counts = Map::create();
+	sp_val *redacted = walk(this, value, NULL, counts);
+	Strv *categories;
 	int64_t total = 0;
 	const char *key;
 	sp_val *count;
@@ -940,7 +933,7 @@ sp_val *training_redaction_policy_redact(const struct training_redaction_policy 
 		total += spv_as_int(count, 0);
 	}
 
-	categories = sp_strv_sorted(sp_map_keys(counts));
+	categories = (Map::keys(counts))->sorted();
 
 	if (metadata)
 		*metadata = spv_dict_of("policy_version", spv_int(1),
@@ -957,9 +950,9 @@ sp_val *training_redaction_policy_redact(const struct training_redaction_policy 
  * @return The policy.
  */
 
-struct training_eligibility_policy *training_eligibility_policy_new(void)
+TrainingEligibilityPolicy *TrainingEligibilityPolicy::create()
 {
-	struct training_eligibility_policy *self = SP_NEW(struct training_eligibility_policy);
+	TrainingEligibilityPolicy *self = SP_NEW(TrainingEligibilityPolicy);
 
 	self->version = TRAINING_ELIGIBILITY_POLICY_VERSION;
 
@@ -972,7 +965,6 @@ struct training_eligibility_policy *training_eligibility_policy_new(void)
  * Nothing here throws data away: an episode that fails a check becomes a
  * failure trajectory, which is kept but not imitated.
  *
- * @param self                 The policy.
  * @param state                Authoritative working state of the task.
  * @param task_status          Terminal status of the task.
  * @param terminal_reason      Why the task ended.
@@ -984,41 +976,44 @@ struct training_eligibility_policy *training_eligibility_policy_new(void)
  * @return The eligibility.
  */
 
-enum training_eligibility training_eligibility_policy_classify(
-	struct training_eligibility_policy *self, const struct working_state *state,
-	const char *task_status, const char *terminal_reason, const char *verification_status,
-	const char *checkpoint_status, bool complete, bool excluded, struct sp_strv **reasons)
+enum training_eligibility TrainingEligibilityPolicy::classify(const WorkingState *state,
+							      const char *task_status,
+							      const char *terminal_reason,
+							      const char *verification_status,
+							      const char *checkpoint_status,
+							      bool complete, bool excluded,
+							      Strv **reasons)
 {
-	struct sp_strv *found = sp_strv_new();
-	struct sp_vec *unresolved;
+	Strv *found = Strv::create();
+	Vec *unresolved;
 	size_t i;
 
 	if (excluded) {
-		*reasons = sp_strv_of("policy_excluded", NULL);
+		*reasons = Strv::of("policy_excluded", NULL);
 
 		return TRAINING_ELIGIBILITY_EXCLUDED;
 	}
 
 	if (!complete) {
-		*reasons = sp_strv_of("not_finalized", NULL);
+		*reasons = Strv::of("not_finalized", NULL);
 
 		return TRAINING_ELIGIBILITY_INCOMPLETE;
 	}
 
 	if (state->terminal_status == TERMINAL_STATUS_INTERRUPTED ||
 	    sp_streq(task_status, "interrupted"))
-		sp_strv_push(found, "cancelled");
+		found->push("cancelled");
 
 	if (sp_streq(terminal_reason, "stalled"))
-		sp_strv_push(found, "stalled");
+		found->push("stalled");
 
 	if (sp_streq(task_status, "budget_exhausted") ||
 	    sp_streq(terminal_reason, "budget_exhausted"))
-		sp_strv_push(found, "budget_exhausted");
+		found->push("budget_exhausted");
 
 	if (!sp_streq(task_status, "completed") ||
 	    state->terminal_status != TERMINAL_STATUS_COMPLETED)
-		sp_strv_push(found, "task_not_completed");
+		found->push("task_not_completed");
 
 	/*
 	 * A task that changed nothing has nothing to verify or roll back, so
@@ -1028,10 +1023,10 @@ enum training_eligibility training_eligibility_policy_classify(
 	if (state->mutation_generation > 0) {
 		if (!sp_streq(verification_status, completion_verification_status_str(
 				      COMPLETION_VERIFICATION_STATUS_VERIFIED)))
-			sp_strv_push(found, "current_generation_not_verified");
+			found->push("current_generation_not_verified");
 
 		if (!sp_streq(checkpoint_status, "finalized"))
-			sp_strv_push(found, "checkpoint_not_finalized");
+			found->push("checkpoint_not_finalized");
 	}
 
 	/*
@@ -1039,21 +1034,21 @@ enum training_eligibility training_eligibility_policy_classify(
 	 * an unresolved one means the episode does not describe a clean run.
 	 */
 
-	unresolved = working_state_unresolved_failures(state);
+	unresolved = state->unresolved_failures();
 
 	for (i = 0; unresolved && i < unresolved->len; i++) {
-		const struct failure_record *item = static_cast<const struct failure_record*>(unresolved->items[i]);
+		const FailureRecord *item = static_cast<const FailureRecord*>(unresolved->items[i]);
 
 		if (sp_streq(item->category, "runtime_error") ||
 		    sp_streq(item->category, "model_error") ||
 		    sp_streq(item->category, "interrupted") ||
 		    sp_streq(item->category, "checkpoint_conflict")) {
-			sp_strv_push(found, "unresolved_blocking_runtime_failure");
+			found->push("unresolved_blocking_runtime_failure");
 			break;
 		}
 	}
 
-	*reasons = sp_strv_unique(found);
+	*reasons = Strv::unique(found);
 
 	if ((*reasons)->len)
 		return TRAINING_ELIGIBILITY_FAILURE_TRAJECTORY;
@@ -1068,7 +1063,7 @@ enum training_eligibility training_eligibility_policy_classify(
  * @return {"role", "content": [blocks]}.
  */
 
-static sp_val *canonical_message(const struct conversation_message *message)
+static sp_val *canonical_message(const ConversationMessage *message)
 {
 	sp_val *blocks = spv_list();
 	size_t i;
@@ -1077,12 +1072,12 @@ static sp_val *canonical_message(const struct conversation_message *message)
 		const struct content_block *block = static_cast<const struct content_block*>(message->content->items[i]);
 
 		if (block->kind == CONTENT_BLOCK_TEXT) {
-			const struct text_block *text = static_cast<const struct text_block*>((const void *)block);
+			const TextBlock *text = static_cast<const TextBlock*>((const void *)block);
 
 			spv_append(blocks, spv_dict_of("type", spv_str("text"),
 						       "text", spv_str(text->text), NULL));
 		} else if (block->kind == CONTENT_BLOCK_TOOL_USE) {
-			const struct tool_use_block *use = static_cast<const struct tool_use_block*>((const void *)block);
+			const ToolUseBlock *use = static_cast<const ToolUseBlock*>((const void *)block);
 			sp_val *arguments = spv_is_dict(use->arguments) ? spv_copy(use->arguments)
 								       : spv_dict();
 
@@ -1091,7 +1086,7 @@ static sp_val *canonical_message(const struct conversation_message *message)
 						       "name", spv_str(use->name),
 						       "arguments", arguments, NULL));
 		} else if (block->kind == CONTENT_BLOCK_TOOL_RESULT) {
-			const struct tool_result_block *result = static_cast<const struct tool_result_block*>((const void *)block);
+			const ToolResultBlock *result = static_cast<const ToolResultBlock*>((const void *)block);
 
 			spv_append(blocks, spv_dict_of("type", spv_str("tool_result"),
 						       "tool_call_id", spv_str(result->tool_call_id),
@@ -1107,18 +1102,18 @@ static sp_val *canonical_message(const struct conversation_message *message)
 /**
  * @brief Snapshots the tools offered to a turn and hashes the snapshot.
  *
- * @param tools     struct tool_definition *, as offered.
+ * @param tools     ToolDefinition *, as offered.
  * @param snapshot  Receives {"schema_version": 1, "tools": [...]}.
  * @return The SHA-256 of the snapshot's canonical form.
  */
 
-static char *tool_view(const struct sp_vec *tools, sp_val **snapshot)
+static char *tool_view(const Vec *tools, sp_val **snapshot)
 {
 	sp_val *items = spv_list();
 	size_t i;
 
 	for (i = 0; tools && i < tools->len; i++) {
-		const struct tool_definition *item = static_cast<const struct tool_definition*>(tools->items[i]);
+		const ToolDefinition *item = static_cast<const ToolDefinition*>(tools->items[i]);
 		sp_val *schema = spv_is_dict(item->input_schema) ? spv_copy(item->input_schema)
 								 : spv_dict();
 
@@ -1143,12 +1138,12 @@ static char *tool_view(const struct sp_vec *tools, sp_val **snapshot)
  * @return The turn, one of episode->turns; NULL when no turn answered.
  */
 
-struct training_turn *training_data_answer_turn(const struct training_episode *episode)
+TrainingTurn *training_data_answer_turn(const TrainingEpisode *episode)
 {
 	size_t i;
 
 	for (i = episode->turns->len; i > 0; i--) {
-		struct training_turn *turn = static_cast<struct training_turn*>(episode->turns->items[i - 1]);
+		TrainingTurn *turn = static_cast<TrainingTurn*>(episode->turns->items[i - 1]);
 
 		if (turn->primary_candidate && turn->tool_calls->len == 0)
 			return turn;
@@ -1182,7 +1177,7 @@ static char *squash(const char *text)
  * @return True when the turn's output is in the response.
  */
 
-static bool answered_by(const struct training_turn *turn, const char *final_response)
+static bool answered_by(const TrainingTurn *turn, const char *final_response)
 {
 	char *output;
 
@@ -1243,7 +1238,7 @@ const char *training_data_discover_git_commit(const char *workspace)
 	opts.capture_output = true;
 	opts.text = true;
 	opts.timeout = 1;
-	result = sp_proc_run(sp_strv_of("git", "-C", workspace, "rev-parse", "HEAD", NULL), &opts);
+	result = sp_proc_run(Strv::of("git", "-C", workspace, "rev-parse", "HEAD", NULL), &opts);
 
 	if (!result) {
 		sp_err_clear();
@@ -1256,7 +1251,7 @@ const char *training_data_discover_git_commit(const char *workspace)
 
 	value = sp_strip(result->out ? result->out : "");
 
-	if (result->returncode == 0 && sp_re_fullmatch_p("[0-9a-f]{40,64}", 0, value))
+	if (result->returncode == 0 && Re::fullmatch_p("[0-9a-f]{40,64}", 0, value))
 		return value;
 
 	return NULL;
@@ -1270,10 +1265,10 @@ const char *training_data_discover_git_commit(const char *workspace)
  * @return The redacted copy.
  */
 
-static sp_val *clean(struct training_recorder *self, const sp_val *value)
+static sp_val *clean(TrainingRecorder *self, const sp_val *value)
 {
 	sp_val *metadata = NULL;
-	sp_val *cleaned = training_redaction_policy_redact(self->redaction_policy, value,
+	sp_val *cleaned = self->redaction_policy->redact(value,
 							   &metadata);
 	sp_val *category;
 
@@ -1292,7 +1287,7 @@ static sp_val *clean(struct training_recorder *self, const sp_val *value)
  * @return The redacted text.
  */
 
-static const char *clean_str(struct training_recorder *self, const char *text)
+static const char *clean_str(TrainingRecorder *self, const char *text)
 {
 	return spv_as_str(clean(self, spv_str(text ? text : "")));
 }
@@ -1304,13 +1299,13 @@ static const char *clean_str(struct training_recorder *self, const char *text)
  * @return The draft dict, marked incomplete.
  */
 
-static sp_val *draft_payload(struct training_recorder *self)
+static sp_val *draft_payload(TrainingRecorder *self)
 {
 	sp_val *turns = spv_list();
 	size_t i;
 
 	for (i = 0; i < self->turns->len; i++)
-		spv_append(turns, training_turn_to_val(static_cast<const struct training_turn*>(self->turns->items[i])));
+		spv_append(turns, (static_cast<const TrainingTurn*>(self->turns->items[i]))->to_val());
 
 	return spv_dict_of("schema_version", spv_int(TRAINING_DATA_TRAINING_SCHEMA_VERSION),
 			   "episode_id", spv_str(self->episode_id),
@@ -1329,9 +1324,9 @@ static sp_val *draft_payload(struct training_recorder *self)
  * @return 0; -1 with a pending error.
  */
 
-static int save_draft(struct training_recorder *self)
+static int save_draft(TrainingRecorder *self)
 {
-	return training_store_save_draft(self->store, self->episode_id,
+	return self->store->save_draft(self->episode_id,
 					 draft_payload(self)) ? 0 : -1;
 }
 
@@ -1345,14 +1340,14 @@ static int save_draft(struct training_recorder *self)
  * @exception AttributeError when a turn of the draft is not a dict.
  */
 
-static int load_draft_turns(struct training_recorder *self, const sp_val *draft)
+static int load_draft_turns(TrainingRecorder *self, const sp_val *draft)
 {
 	sp_val *raw_turns = spv_get(draft, "turns");
 	sp_val *views;
 	sp_val *value;
 	size_t i;
 
-	self->turns = sp_vec_new();
+	self->turns = Vec::create();
 
 	if (raw_turns && !spv_is_list(raw_turns)) {
 		sp_raise(&TrainingDataError, "malformed training draft: '%s' object is not iterable",
@@ -1362,7 +1357,7 @@ static int load_draft_turns(struct training_recorder *self, const sp_val *draft)
 	}
 
 	SPV_LIST_FOREACH(raw_turns, value) {
-		struct training_turn *turn = turn_from_raw(value);
+		TrainingTurn *turn = turn_from_raw(value);
 
 		if (!turn) {
 			if (sp_err_is(&TypeError) || sp_err_is(&ValueError) ||
@@ -1373,7 +1368,7 @@ static int load_draft_turns(struct training_recorder *self, const sp_val *draft)
 			return -1;
 		}
 
-		sp_vec_push(self->turns, turn);
+		self->turns->push(turn);
 	}
 
 	views = spv_has(draft, "tool_views") ? as_dict(spv_get(draft, "tool_views")) : spv_dict();
@@ -1387,10 +1382,10 @@ static int load_draft_turns(struct training_recorder *self, const sp_val *draft)
 	self->tool_views = views;
 
 	for (i = 0; i < self->turns->len; i++) {
-		struct training_turn *turn = static_cast<struct training_turn*>(self->turns->items[i]);
+		TrainingTurn *turn = static_cast<TrainingTurn*>(self->turns->items[i]);
 
-		if (sp_strv_contains(turn->labels, "failed_tool_action"))
-			sp_strv_push(self->failed_turn_ids, turn->turn_id);
+		if (turn->labels->contains("failed_tool_action"))
+			self->failed_turn_ids->push(turn->turn_id);
 	}
 
 	return 0;
@@ -1413,13 +1408,13 @@ static int load_draft_turns(struct training_recorder *self, const sp_val *draft)
  * @exception TrainingStoreError when the draft cannot be read or written.
  */
 
-struct training_recorder *training_recorder_new(struct training_store *store,
-						const char *task_id, const char *session_id,
-						const char *objective, const char *workspace,
-						const struct training_recorder_opts *opts)
+TrainingRecorder *TrainingRecorder::create(TrainingStore *store,
+						   const char *task_id, const char *session_id,
+						   const char *objective, const char *workspace,
+						   const struct training_recorder_opts *opts)
 {
 	struct training_recorder_opts defaults = { 0 };
-	struct training_recorder *self = SP_NEW(struct training_recorder);
+	TrainingRecorder *self = SP_NEW(TrainingRecorder);
 	sp_val *draft;
 
 	if (!opts)
@@ -1445,15 +1440,15 @@ struct training_recorder *training_recorder_new(struct training_store *store,
 	self->conversation = opts->conversation;
 	self->redaction_policy = opts->redaction_policy
 					 ? opts->redaction_policy
-					 : training_redaction_policy_from_environment(NULL);
+					 : TrainingRedactionPolicy::from_environment(NULL);
 	self->standard_binding = spv_truthy(opts->standard_binding)
 					 ? spv_copy(opts->standard_binding) : NULL;
-	self->turns = sp_vec_new();
+	self->turns = Vec::create();
 	self->tool_views = spv_dict();
 	self->auxiliary_calls = spv_list();
-	self->redaction_counts = sp_map_new();
+	self->redaction_counts = Map::create();
 	self->open_turn = NULL;
-	self->failed_turn_ids = sp_strv_new();
+	self->failed_turn_ids = Strv::create();
 	self->final_episode = NULL;
 
 	/*
@@ -1461,7 +1456,7 @@ struct training_recorder *training_recorder_new(struct training_store *store,
 	 * its earlier turns instead of recording a truncated episode.
 	 */
 
-	draft = training_store_load_draft(store, self->episode_id);
+	draft = store->load_draft(self->episode_id);
 
 	if (!draft && sp_err())
 		return NULL;
@@ -1478,10 +1473,9 @@ struct training_recorder *training_recorder_new(struct training_store *store,
 /**
  * @brief Opens a turn with what the model is about to be shown.
  *
- * @param self                   The recorder.
  * @param system                 System prompt.
- * @param conversation           struct conversation_message *, as sent.
- * @param tools                  struct tool_definition *, as offered.
+ * @param conversation           ConversationMessage *, as sent.
+ * @param tools                  ToolDefinition *, as offered.
  * @param role                   Agent role.
  * @param purpose                Purpose of the call.
  * @param mutation_generation    Mutation generation before the call.
@@ -1491,15 +1485,14 @@ struct training_recorder *training_recorder_new(struct training_store *store,
  * @return 0; -1 with a pending error.
  */
 
-int training_recorder_begin_model_turn(struct training_recorder *self, const char *system,
-				       const struct sp_vec *conversation,
-				       const struct sp_vec *tools, const char *role,
+int TrainingRecorder::begin_model_turn(const char *system, const Vec *conversation,
+				       const Vec *tools, const char *role,
 				       const char *purpose, int64_t mutation_generation,
-				       const struct sp_strv *memory_provenance_ids,
+				       const Strv *memory_provenance_ids,
 				       bool external_context, bool tools_enabled)
 {
-	struct training_turn *turn;
-	struct sp_set *provenance = sp_set_new();
+	TrainingTurn *turn;
+	Set *provenance = Set::create();
 	sp_val *view = NULL;
 	sp_val *cleaned_view;
 	sp_val *messages = spv_list();
@@ -1513,65 +1506,65 @@ int training_recorder_begin_model_turn(struct training_recorder *self, const cha
 	 */
 
 	view_hash = tool_view(tools, &view);
-	cleaned_view = clean(self, view);
+	cleaned_view = clean(this, view);
 
-	if (!spv_has(self->tool_views, view_hash))
-		spv_set(self->tool_views, view_hash, cleaned_view);
+	if (!spv_has(this->tool_views, view_hash))
+		spv_set(this->tool_views, view_hash, cleaned_view);
 
 	/*
 	 * Where this turn's content came from, which decides what the episode
 	 * may later be used for.
 	 */
 
-	sp_set_add(provenance, training_provenance_str(TRAINING_PROVENANCE_GENERATED));
+	Set::add(provenance, training_provenance_str(TRAINING_PROVENANCE_GENERATED));
 
 	for (i = 0; conversation && i < conversation->len; i++) {
-		const struct conversation_message *item = static_cast<const struct conversation_message*>(conversation->items[i]);
+		const ConversationMessage *item = static_cast<const ConversationMessage*>(conversation->items[i]);
 
 		if (sp_streq(item->role, "user")) {
-			sp_set_add(provenance,
+			Set::add(provenance,
 				   training_provenance_str(TRAINING_PROVENANCE_LOCAL_USER));
 			break;
 		}
 	}
 
 	if (external_context)
-		sp_set_add(provenance, training_provenance_str(TRAINING_PROVENANCE_EXTERNAL_WEB));
+		Set::add(provenance, training_provenance_str(TRAINING_PROVENANCE_EXTERNAL_WEB));
 
 	if (memory_provenance_ids && memory_provenance_ids->len)
-		sp_set_add(provenance,
+		Set::add(provenance,
 			   training_provenance_str(TRAINING_PROVENANCE_DURABLE_MEMORY));
 
-	turn = training_turn_new();
-	turn->turn_id = sp_fmt("turn_%06zu", self->turns->len);
-	turn->episode_id = self->episode_id;
-	turn->task_id = self->task_id;
-	turn->session_id = self->session_id;
-	turn->turn_index = (int64_t)self->turns->len;
+	turn = TrainingTurn::create();
+	turn->turn_id = sp_fmt("turn_%06zu", this->turns->len);
+	turn->episode_id = this->episode_id;
+	turn->task_id = this->task_id;
+	turn->session_id = this->session_id;
+	turn->turn_index = (int64_t)this->turns->len;
 	turn->role = role;
 	turn->purpose = purpose;
 	turn->primary_candidate = sp_streq(role, "main") && sp_streq(purpose, "primary_agent");
-	turn->system = clean_str(self, system);
+	turn->system = clean_str(this, system);
 
 	for (i = 0; conversation && i < conversation->len; i++)
-		spv_append(messages, canonical_message(static_cast<const struct conversation_message*>(conversation->items[i])));
+		spv_append(messages, canonical_message(static_cast<const ConversationMessage*>(conversation->items[i])));
 
-	cleaned_messages = clean(self, messages);
+	cleaned_messages = clean(this, messages);
 	turn->messages = cleaned_messages;
 	turn->tool_view_hash = view_hash;
 
 	for (i = 0; tools && i < tools->len; i++)
-		sp_strv_push(turn->tool_names,
-			     ((const struct tool_definition *)tools->items[i])->name);
+		turn->tool_names->push(
+			     ((const ToolDefinition *)tools->items[i])->name);
 
 	turn->tools_enabled = tools_enabled;
 	turn->mutation_generation_before = mutation_generation;
 	turn->mutation_generation_after = mutation_generation;
-	turn->provenance = sp_set_sorted(provenance);
-	turn->memory_provenance_ids = memory_provenance_ids ? sp_strv_copy(memory_provenance_ids)
-							    : sp_strv_new();
-	sp_vec_push(self->turns, turn);
-	self->open_turn = turn;
+	turn->provenance = provenance->sorted();
+	turn->memory_provenance_ids = memory_provenance_ids ? memory_provenance_ids->copy()
+							    : Strv::create();
+	this->turns->push(turn);
+	this->open_turn = turn;
 
 	return 0;
 }
@@ -1581,7 +1574,6 @@ int training_recorder_begin_model_turn(struct training_recorder *self, const cha
  *
  * Does nothing when no turn is open.
  *
- * @param self                 The recorder.
  * @param turn                 What the model returned.
  * @param model_action_id      Action identifier of the model call.
  * @param mutation_generation  Mutation generation after the call.
@@ -1589,38 +1581,36 @@ int training_recorder_begin_model_turn(struct training_recorder *self, const cha
  * @exception TrainingStoreError when the draft cannot be written.
  */
 
-int training_recorder_complete_model_turn(struct training_recorder *self,
-					  const struct model_turn *turn,
-					  const char *model_action_id,
-					  int64_t mutation_generation)
+int TrainingRecorder::complete_model_turn(const ModelTurn *turn,
+					  const char *model_action_id, int64_t mutation_generation)
 {
-	struct training_turn *target = self->open_turn;
+	TrainingTurn *target = this->open_turn;
 	size_t i;
 
 	if (!target)
 		return 0;
 
-	target->assistant_output = clean_str(self, turn->text);
+	target->assistant_output = clean_str(this, turn->text);
 	target->stop_reason = stop_reason_str(turn->stop_reason);
-	target->tool_calls = sp_vec_new();
+	target->tool_calls = Vec::create();
 
 	for (i = 0; turn->tool_calls && i < turn->tool_calls->len; i++) {
-		const struct model_tool_call *item = static_cast<const struct model_tool_call*>(turn->tool_calls->items[i]);
-		struct training_tool_call *call = training_tool_call_new();
+		const ModelToolCall *item = static_cast<const ModelToolCall*>(turn->tool_calls->items[i]);
+		TrainingToolCall *call = TrainingToolCall::create();
 
 		call->tool_call_id = item->id;
 		call->name = item->name;
-		call->arguments = clean(self, spv_is_dict(item->arguments)
+		call->arguments = clean(this, spv_is_dict(item->arguments)
 					? spv_copy(item->arguments) : spv_dict());
-		sp_vec_push(target->tool_calls, call);
+		target->tool_calls->push(call);
 	}
 
 	target->model_action_id = model_action_id;
 	target->mutation_generation_after = mutation_generation;
 	target->usage = spv_truthy(turn->usage) ? spv_copy(turn->usage) : NULL;
-	self->open_turn = NULL;
+	this->open_turn = NULL;
 
-	return save_draft(self);
+	return save_draft(this);
 }
 
 /**
@@ -1628,7 +1618,6 @@ int training_recorder_complete_model_turn(struct training_recorder *self,
  *
  * Does nothing when no turn is open.
  *
- * @param self                 The recorder.
  * @param error                Message of the failure; its first 240 characters are kept.
  * @param model_action_id      Action identifier of the model call.
  * @param mutation_generation  Mutation generation after the call.
@@ -1636,22 +1625,22 @@ int training_recorder_complete_model_turn(struct training_recorder *self,
  * @exception TrainingStoreError when the draft cannot be written.
  */
 
-int training_recorder_fail_model_turn(struct training_recorder *self, const char *error,
-				      const char *model_action_id, int64_t mutation_generation)
+int TrainingRecorder::fail_model_turn(const char *error, const char *model_action_id,
+				      int64_t mutation_generation)
 {
-	struct training_turn *open = self->open_turn;
+	TrainingTurn *open = this->open_turn;
 
 	if (!open)
 		return 0;
 
-	open->error = clean_str(self, sp_cpslice(error ? error : "None", 0, 240));
+	open->error = clean_str(this, sp_cpslice(error ? error : "None", 0, 240));
 	open->model_action_id = model_action_id;
 	open->mutation_generation_after = mutation_generation;
-	open->labels = sp_strv_of("failed_model_call", NULL);
-	sp_strv_push(self->failed_turn_ids, open->turn_id);
-	self->open_turn = NULL;
+	open->labels = Strv::of("failed_model_call", NULL);
+	this->failed_turn_ids->push(open->turn_id);
+	this->open_turn = NULL;
 
-	return save_draft(self);
+	return save_draft(this);
 }
 
 /**
@@ -1665,17 +1654,17 @@ int training_recorder_fail_model_turn(struct training_recorder *self, const char
  * @return The turn; NULL when no recorded turn made it.
  */
 
-static struct training_turn *turn_of_call(struct training_recorder *self,
+static TrainingTurn *turn_of_call(TrainingRecorder *self,
 					  const char *tool_call_id)
 {
 	size_t i;
 	size_t j;
 
 	for (i = self->turns->len; i > 0; i--) {
-		struct training_turn *turn = static_cast<struct training_turn*>(self->turns->items[i - 1]);
+		TrainingTurn *turn = static_cast<TrainingTurn*>(self->turns->items[i - 1]);
 
 		for (j = 0; j < turn->tool_calls->len; j++) {
-			const struct training_tool_call *call = static_cast<const struct training_tool_call*>(turn->tool_calls->items[j]);
+			const TrainingToolCall *call = static_cast<const TrainingToolCall*>(turn->tool_calls->items[j]);
 
 			if (sp_streq(call->tool_call_id, tool_call_id))
 				return turn;
@@ -1692,10 +1681,10 @@ static struct training_turn *turn_of_call(struct training_recorder *self,
  * @param label   The label.
  */
 
-static void add_label(struct sp_strv *labels, const char *label)
+static void add_label(Strv *labels, const char *label)
 {
-	if (!sp_strv_contains(labels, label))
-		sp_strv_push(labels, label);
+	if (!labels->contains(label))
+		labels->push(label);
 }
 
 /**
@@ -1703,7 +1692,6 @@ static void add_label(struct sp_strv *labels, const char *label)
  *
  * Does nothing when no recorded turn made that call.
  *
- * @param self                        The recorder.
  * @param envelope                    The tool result.
  * @param mutation_generation_before  Mutation generation before the tool ran.
  * @param mutation_generation_after   Mutation generation after it ran.
@@ -1713,16 +1701,15 @@ static void add_label(struct sp_strv *labels, const char *label)
  * @exception TrainingStoreError when the draft cannot be written.
  */
 
-int training_recorder_record_tool_result(struct training_recorder *self,
-					 const struct tool_result_envelope *envelope,
+int TrainingRecorder::record_tool_result(const ToolResultEnvelope *envelope,
 					 int64_t mutation_generation_before,
 					 int64_t mutation_generation_after,
 					 const sp_val *verification_generation)
 {
-	struct training_turn *target = turn_of_call(self, envelope->tool_call_id);
+	TrainingTurn *target = turn_of_call(this, envelope->tool_call_id);
 	const char *model_content = envelope->model_content ? envelope->model_content : "";
-	struct sp_vec *updated;
-	struct sp_strv *labels;
+	Vec *updated;
+	Strv *labels;
 	bool failed;
 	size_t i;
 
@@ -1730,29 +1717,29 @@ int training_recorder_record_tool_result(struct training_recorder *self,
 		return 0;
 
 	failed = !envelope->success;
-	updated = sp_vec_new();
+	updated = Vec::create();
 
 	for (i = 0; i < target->tool_calls->len; i++) {
-		struct training_tool_call *call = static_cast<struct training_tool_call*>(target->tool_calls->items[i]);
+		TrainingToolCall *call = static_cast<TrainingToolCall*>(target->tool_calls->items[i]);
 
 		if (sp_streq(call->tool_call_id, envelope->tool_call_id)) {
-			struct training_tool_call *next = training_tool_call_new();
+			TrainingToolCall *next = TrainingToolCall::create();
 
 			next->tool_call_id = call->tool_call_id;
 			next->name = call->name;
 			next->arguments = call->arguments;
 			next->action_id = envelope->action_id;
 			next->status = tool_result_status_str(envelope->status);
-			next->model_content = clean_str(self, model_content);
+			next->model_content = clean_str(this, model_content);
 			next->result_reference = envelope->result_reference;
-			sp_vec_push(updated, next);
+			updated->push(next);
 		} else {
-			sp_vec_push(updated, call);
+			updated->push(call);
 		}
 	}
 
 	target->tool_calls = updated;
-	labels = sp_strv_copy(target->labels);
+	labels = target->labels->copy();
 	add_label(labels, failed ? "failed_tool_action" : "successful_tool_action");
 
 	if (envelope->status == TOOL_RESULT_STATUS_CACHED)
@@ -1773,11 +1760,11 @@ int training_recorder_record_tool_result(struct training_recorder *self,
 
 	if (sp_streq(envelope->tool_name, "search_internet") ||
 	    sp_streq(envelope->tool_name, "web")) {
-		struct sp_set *provenance = sp_set_from_strv(target->provenance);
+		Set *provenance = Set::from_strv(target->provenance);
 
-		sp_set_add(provenance, training_provenance_str(TRAINING_PROVENANCE_EXTERNAL_WEB));
-		sp_set_add(provenance, training_provenance_str(TRAINING_PROVENANCE_TOOL_OUTPUT));
-		target->provenance = sp_set_sorted(provenance);
+		Set::add(provenance, training_provenance_str(TRAINING_PROVENANCE_EXTERNAL_WEB));
+		Set::add(provenance, training_provenance_str(TRAINING_PROVENANCE_TOOL_OUTPUT));
+		target->provenance = provenance->sorted();
 	}
 
 	/*
@@ -1785,16 +1772,16 @@ int training_recorder_record_tool_result(struct training_recorder *self,
 	 * and the turns it recovered from are named so the pair can be learned.
 	 */
 
-	if (!failed && self->failed_turn_ids->len) {
-		sp_strv_push(labels, "recovery_after_failure");
-		target->recovers_turn_ids = sp_strv_copy(self->failed_turn_ids);
-		sp_strv_clear(self->failed_turn_ids);
+	if (!failed && this->failed_turn_ids->len) {
+		labels->push("recovery_after_failure");
+		target->recovers_turn_ids = this->failed_turn_ids->copy();
+		this->failed_turn_ids->clear();
 	}
 
-	if (failed && !sp_strv_contains(self->failed_turn_ids, target->turn_id))
-		sp_strv_push(self->failed_turn_ids, target->turn_id);
+	if (failed && !this->failed_turn_ids->contains(target->turn_id))
+		this->failed_turn_ids->push(target->turn_id);
 
-	target->labels = sp_strv_unique(labels);
+	target->labels = Strv::unique(labels);
 
 	if (mutation_generation_before < target->mutation_generation_before)
 		target->mutation_generation_before = mutation_generation_before;
@@ -1808,21 +1795,21 @@ int training_recorder_record_tool_result(struct training_recorder *self,
 	 */
 
 	if (envelope->mutation) {
-		for (i = 0; i < self->turns->len; i++) {
-			struct training_turn *prior = static_cast<struct training_turn*>(self->turns->items[i]);
+		for (i = 0; i < this->turns->len; i++) {
+			TrainingTurn *prior = static_cast<TrainingTurn*>(this->turns->items[i]);
 
 			if (prior->verification_generation &&
 			    spv_cmp(prior->verification_generation,
 				    spv_int(mutation_generation_after)) < 0) {
-				struct sp_strv *marked = sp_strv_copy(prior->labels);
+				Strv *marked = prior->labels->copy();
 
-				sp_strv_push(marked, "stale_verification");
-				prior->labels = sp_strv_unique(marked);
+				marked->push("stale_verification");
+				prior->labels = Strv::unique(marked);
 			}
 		}
 	}
 
-	return save_draft(self);
+	return save_draft(this);
 }
 
 /**
@@ -1832,11 +1819,11 @@ int training_recorder_record_tool_result(struct training_recorder *self,
  * @return The dict.
  */
 
-static sp_val *plan_step_val(const struct plan_step *item)
+static sp_val *plan_step_val(const PlanStep *item)
 {
 	return spv_dict_of("step_id", spv_str(item->step_id),
 			   "description", spv_str(item->description),
-			   "status", spv_str(plan_step_status_str(item->status)),
+			   "status", spv_str(PlanStep::status_str(item->status)),
 			   "evidence_action_ids", spv_from_strv(item->evidence_action_ids),
 			   "dependencies", spv_from_strv(item->dependencies),
 			   "completion_criteria", spv_from_strv(item->completion_criteria),
@@ -1851,7 +1838,7 @@ static sp_val *plan_step_val(const struct plan_step *item)
  * @return The dict.
  */
 
-static sp_val *action_val(const struct action_record *item)
+static sp_val *action_val(const ActionRecord *item)
 {
 	return spv_dict_of("action_id", spv_str(item->action_id),
 			   "kind", spv_str(action_kind_str(item->kind)),
@@ -1873,7 +1860,7 @@ static sp_val *action_val(const struct action_record *item)
  * @return The dict.
  */
 
-static sp_val *failure_val(const struct failure_record *item)
+static sp_val *failure_val(const FailureRecord *item)
 {
 	return spv_dict_of("failure_id", spv_str(item->failure_id),
 			   "action_id", str_or_none(item->action_id),
@@ -1893,7 +1880,7 @@ static sp_val *failure_val(const struct failure_record *item)
  * @return The dict.
  */
 
-static sp_val *verification_val(const struct verification_record *item)
+static sp_val *verification_val(const VerificationRecord *item)
 {
 	return spv_dict_of("verification_id", spv_str(item->verification_id),
 			   "kind", spv_str(item->kind),
@@ -1923,50 +1910,50 @@ static sp_val *verification_val(const struct verification_record *item)
  * @return The "execution" dict of the episode.
  */
 
-static sp_val *state_projection(struct training_recorder *self,
-				const struct working_state *state)
+static sp_val *state_projection(TrainingRecorder *self,
+				const WorkingState *state)
 {
 	sp_val *actions = spv_list();
 	sp_val *failures = spv_list();
 	sp_val *verifications = spv_list();
 	sp_val *steps = spv_list();
-	struct sp_set *references = sp_set_new();
+	Set *references = Set::create();
 	const char *key;
 	void *value;
 	size_t i;
 	size_t j;
 
 	for (i = 0; state->actions && i < state->actions->len; i++)
-		spv_append(actions, action_val(static_cast<const struct action_record*>(state->actions->items[i])));
+		spv_append(actions, action_val(static_cast<const ActionRecord*>(state->actions->items[i])));
 
 	SP_MAP_FOREACH(state->failures, key, value) {
 		(void)key;
-		spv_append(failures, failure_val(static_cast<const struct failure_record*>(value)));
+		spv_append(failures, failure_val(static_cast<const FailureRecord*>(value)));
 	}
 
 	for (i = 0; state->verifications && i < state->verifications->len; i++)
-		spv_append(verifications, verification_val(static_cast<const struct verification_record*>(state->verifications->items[i])));
+		spv_append(verifications, verification_val(static_cast<const VerificationRecord*>(state->verifications->items[i])));
 
 	SP_MAP_FOREACH(state->plan_steps, key, value) {
 		(void)key;
-		spv_append(steps, plan_step_val(static_cast<const struct plan_step*>(value)));
+		spv_append(steps, plan_step_val(static_cast<const PlanStep*>(value)));
 	}
 
 	for (i = 0; i < self->turns->len; i++) {
-		const struct training_turn *turn = static_cast<const struct training_turn*>(self->turns->items[i]);
+		const TrainingTurn *turn = static_cast<const TrainingTurn*>(self->turns->items[i]);
 
 		for (j = 0; j < turn->tool_calls->len; j++) {
-			const struct training_tool_call *call = static_cast<const struct training_tool_call*>(turn->tool_calls->items[j]);
+			const TrainingToolCall *call = static_cast<const TrainingToolCall*>(turn->tool_calls->items[j]);
 
 			if (call->result_reference && call->result_reference[0])
-				sp_set_add(references, call->result_reference);
+				Set::add(references, call->result_reference);
 		}
 	}
 
-	return spv_dict_of("files_read", spv_from_strv(sp_set_sorted(state->files_read)),
-			   "files_modified", spv_from_strv(sp_set_sorted(state->modified_files)),
-			   "files_created", spv_from_strv(sp_set_sorted(state->created_files)),
-			   "files_deleted", spv_from_strv(sp_set_sorted(state->deleted_files)),
+	return spv_dict_of("files_read", spv_from_strv(state->files_read->sorted()),
+			   "files_modified", spv_from_strv(state->modified_files->sorted()),
+			   "files_created", spv_from_strv(state->created_files->sorted()),
+			   "files_deleted", spv_from_strv(state->deleted_files->sorted()),
 			   "mutation_generation", spv_int(state->mutation_generation),
 			   "actions", actions,
 			   "failures", failures,
@@ -1974,7 +1961,7 @@ static sp_val *state_projection(struct training_recorder *self,
 			   "retries", spv_int(state->retry_count),
 			   "repeated_actions", spv_int(state->repeated_action_count),
 			   "plan_steps", steps,
-			   "result_references", spv_from_strv(sp_set_sorted(references)),
+			   "result_references", spv_from_strv(references->sorted()),
 			   "auxiliary_calls", self->auxiliary_calls,
 			   NULL);
 }
@@ -1984,7 +1971,6 @@ static sp_val *state_projection(struct training_recorder *self,
  *
  * Finalizing twice returns the first episode instead of writing a second one.
  *
- * @param self                 The recorder.
  * @param state                Authoritative working state of the task.
  * @param task_status          Terminal status of the task.
  * @param terminal_reason      Why the task ended.
@@ -1999,23 +1985,22 @@ static sp_val *state_projection(struct training_recorder *self,
  * @exception TrainingStoreError when the episode cannot be stored.
  */
 
-struct training_episode *training_recorder_finalize(struct training_recorder *self,
-						    const struct working_state *state,
+TrainingEpisode *TrainingRecorder::finalize(const WorkingState *state,
 						    const char *task_status,
 						    const char *terminal_reason,
 						    const char *verification_status,
 						    const char *checkpoint_status,
 						    const char *final_response,
 						    const char *review_status, const sp_val *budget,
-						    const struct sp_strv *standard_source_ids)
+						    const Strv *standard_source_ids)
 {
-	struct training_eligibility_policy *policy;
+	TrainingEligibilityPolicy *policy;
 	enum training_eligibility eligibility;
-	struct sp_strv *reasons = NULL;
-	struct sp_set *labels = sp_set_new();
-	struct sp_set *sources = sp_set_new();
-	struct sp_strv *default_turns = sp_strv_new();
-	struct sp_vec *unresolved;
+	Strv *reasons = NULL;
+	Set *labels = Set::create();
+	Set *sources = Set::create();
+	Strv *default_turns = Strv::create();
+	Vec *unresolved;
 	sp_val *unresolved_val = spv_list();
 	sp_val *provenance;
 	sp_val *task;
@@ -2024,7 +2009,7 @@ struct training_episode *training_recorder_finalize(struct training_recorder *se
 	sp_val *metadata;
 	sp_val *raw;
 	sp_val *cleaned;
-	struct training_episode *episode;
+	TrainingEpisode *episode;
 	const char *key;
 	void *count;
 	int64_t fields_redacted = 0;
@@ -2037,33 +2022,33 @@ struct training_episode *training_recorder_finalize(struct training_recorder *se
 	 * first result is remembered and returned.
 	 */
 
-	if (self->final_episode)
-		return self->final_episode;
+	if (this->final_episode)
+		return this->final_episode;
 
-	policy = training_eligibility_policy_new();
-	eligibility = training_eligibility_policy_classify(policy, state, task_status,
+	policy = TrainingEligibilityPolicy::create();
+	eligibility = policy->classify(state, task_status,
 							   terminal_reason, verification_status,
 							   checkpoint_status, true, false, &reasons);
 
-	if (eligibility == TRAINING_ELIGIBILITY_POSITIVE_CANDIDATE && self->turns->len) {
-		struct training_turn *last = static_cast<struct training_turn*>(self->turns->items[self->turns->len - 1]);
+	if (eligibility == TRAINING_ELIGIBILITY_POSITIVE_CANDIDATE && this->turns->len) {
+		TrainingTurn *last = static_cast<TrainingTurn*>(this->turns->items[this->turns->len - 1]);
 
 		if (answered_by(last, final_response)) {
-			struct sp_strv *marked = sp_strv_copy(last->labels);
+			Strv *marked = last->labels->copy();
 
-			sp_strv_push(marked, "final_success");
-			last->labels = sp_strv_unique(marked);
+			marked->push("final_success");
+			last->labels = Strv::unique(marked);
 		}
 	}
 
 	for (i = 0; standard_source_ids && i < standard_source_ids->len; i++)
-		sp_set_add(sources, standard_source_ids->items[i]);
+		Set::add(sources, standard_source_ids->items[i]);
 
 	provenance = spv_dict_of(
-		"harness_git_commit", str_or_none(self->harness_commit),
-		"project", str_or_none(self->project),
-		"data_origin", str_or_none(self->data_origin),
-		"conversation", str_or_none(self->conversation),
+		"harness_git_commit", str_or_none(this->harness_commit),
+		"project", str_or_none(this->project),
+		"data_origin", str_or_none(this->data_origin),
+		"conversation", str_or_none(this->conversation),
 
 		/*
 		 * The workspace is identified by hash rather than by path: the
@@ -2071,44 +2056,44 @@ struct training_episode *training_recorder_finalize(struct training_recorder *se
 		 * where it lives.
 		 */
 
-		"workspace_fingerprint", spv_str(sp_sha256_hex(self->workspace)),
-		"model_backend", str_or_none(self->provider),
-		"model", str_or_none(self->model),
-		"generation_configuration", self->generation_config,
+		"workspace_fingerprint", spv_str(sp_sha256_hex(this->workspace)),
+		"model_backend", str_or_none(this->provider),
+		"model", str_or_none(this->model),
+		"generation_configuration", this->generation_config,
 		"system_prompt_hash", spv_str(sp_sha256_hex(
-			self->turns->len ? ((struct training_turn *)self->turns->items[0])->system
+			this->turns->len ? ((TrainingTurn *)this->turns->items[0])->system
 					 : "")),
 		"policy_versions", spv_dict_of("eligibility", spv_int(1),
 					       "redaction", spv_int(1), NULL),
-		"standard_binding", self->standard_binding,
-		"standard_source_ids_used", spv_from_strv(sp_set_sorted(sources)),
+		"standard_binding", this->standard_binding,
+		"standard_source_ids_used", spv_from_strv(sources->sorted()),
 		NULL);
-	task = spv_dict_of("objective", spv_str(self->objective),
+	task = spv_dict_of("objective", spv_str(this->objective),
 			   "explicit_constraints", spv_from_strv(state->user_constraints),
 			   "acceptance_criteria", spv_from_strv(state->acceptance_criteria),
 			   NULL);
 
-	for (i = 0; i < self->turns->len; i++) {
-		const struct training_turn *turn = static_cast<const struct training_turn*>(self->turns->items[i]);
+	for (i = 0; i < this->turns->len; i++) {
+		const TrainingTurn *turn = static_cast<const TrainingTurn*>(this->turns->items[i]);
 
-		spv_append(turns, training_turn_to_val(turn));
+		spv_append(turns, turn->to_val());
 
 		for (j = 0; j < turn->labels->len; j++)
-			sp_set_add(labels, turn->labels->items[j]);
+			Set::add(labels, turn->labels->items[j]);
 
-		if (sp_strv_contains(turn->provenance,
+		if (turn->provenance->contains(
 				     training_provenance_str(TRAINING_PROVENANCE_EXTERNAL_WEB)))
 			external = true;
 
-		if (turn->primary_candidate && !sp_strv_contains(turn->labels, "failed_tool_action") &&
+		if (turn->primary_candidate && !turn->labels->contains("failed_tool_action") &&
 		    !(turn->error && turn->error[0]))
-			sp_strv_push(default_turns, turn->turn_id);
+			default_turns->push(turn->turn_id);
 	}
 
-	unresolved = working_state_unresolved_failures(state);
+	unresolved = state->unresolved_failures();
 
 	for (i = 0; unresolved && i < unresolved->len; i++)
-		spv_append(unresolved_val, failure_val(static_cast<const struct failure_record*>(unresolved->items[i])));
+		spv_append(unresolved_val, failure_val(static_cast<const FailureRecord*>(unresolved->items[i])));
 
 	outcome = spv_dict_of(
 		"terminal_task_status", spv_str(task_status),
@@ -2123,38 +2108,37 @@ struct training_episode *training_recorder_finalize(struct training_recorder *se
 		"final_response", spv_str(final_response),
 		NULL);
 
-	SP_MAP_FOREACH(self->redaction_counts, key, count) {
+	SP_MAP_FOREACH(this->redaction_counts, key, count) {
 		(void)key;
 		fields_redacted += spv_as_int(static_cast<const sp_val*>(count), 0);
 	}
 
 	metadata = spv_dict_of(
 		"eligibility", spv_str(training_eligibility_str(eligibility)),
-		"quality_labels", spv_from_strv(sp_set_sorted(labels)),
+		"quality_labels", spv_from_strv(labels->sorted()),
 		"exclusion_reasons", spv_from_strv(reasons),
 		"redaction", spv_dict_of("policy_version", spv_int(1),
-					 "categories", spv_from_strv(sp_strv_sorted(
-						 sp_map_keys(self->redaction_counts))),
+					 "categories", spv_from_strv((Map::keys(this->redaction_counts))->sorted()),
 					 "fields_redacted", spv_int(fields_redacted), NULL),
 		"contains_external_web", spv_bool(external),
 		"contains_licensed_standard", spv_bool(
-			self->standard_binding &&
-			sp_streq(spv_as_str(spv_get(self->standard_binding, "data_origin")),
+			this->standard_binding &&
+			sp_streq(spv_as_str(spv_get(this->standard_binding, "data_origin")),
 				 "LICENSED_STANDARD")),
-		"standard_export_prohibited", spv_bool(self->standard_binding != NULL),
-		"requires_governance_review", spv_bool(self->standard_binding != NULL),
+		"standard_export_prohibited", spv_bool(this->standard_binding != NULL),
+		"requires_governance_review", spv_bool(this->standard_binding != NULL),
 		"default_sft_turns", spv_from_strv(default_turns),
 		NULL);
 	raw = spv_dict_of("schema_version", spv_int(TRAINING_DATA_TRAINING_SCHEMA_VERSION),
-			  "episode_id", spv_str(self->episode_id),
-			  "task_id", spv_str(self->task_id),
-			  "session_id", str_or_none(self->session_id),
-			  "timestamp", spv_str(sp_datetime_now_iso(true, NULL)),
+			  "episode_id", spv_str(this->episode_id),
+			  "task_id", spv_str(this->task_id),
+			  "session_id", str_or_none(this->session_id),
+			  "timestamp", spv_str(Datetime::now_iso(true, NULL)),
 			  "provenance", provenance,
 			  "task", task,
 			  "turns", turns,
-			  "tool_views", self->tool_views,
-			  "execution", state_projection(self, state),
+			  "tool_views", this->tool_views,
+			  "execution", state_projection(this, state),
 			  "outcome", outcome,
 			  "training_metadata", metadata,
 			  NULL);
@@ -2164,19 +2148,19 @@ struct training_episode *training_recorder_finalize(struct training_recorder *se
 	 * fields were cleaned as they arrived, this catches what they compose into.
 	 */
 
-	cleaned = clean(self, raw);
-	episode = training_episode_from_val(cleaned);
+	cleaned = clean(this, raw);
+	episode = TrainingEpisode::from_val(cleaned);
 
 	if (!episode)
 		return NULL;
 
-	if (!training_store_save_episode(self->store, episode))
+	if (!this->store->save_episode(episode))
 		return NULL;
 
-	if (training_store_discard_draft(self->store, self->episode_id) < 0)
+	if (this->store->discard_draft(this->episode_id) < 0)
 		return NULL;
 
-	self->final_episode = episode;
+	this->final_episode = episode;
 
 	return episode;
 }

@@ -26,7 +26,9 @@
 
 #include <common/sp.h>
 
-struct provision_ledger;
+class EvidenceUnit;
+class NormativeEvidence;
+class ProvisionLedger;
 
 /**
  * @brief The kinds of finding, as the "kind" of a finding dict.
@@ -74,7 +76,7 @@ struct provision_ledger;
  * @return The matches, in order of occurrence.
  */
 
-struct sp_strv *normative_claims_identifier_findall(const char *text);
+Strv *normative_claims_identifier_findall(const char *text);
 
 /**
  * @brief Gives the upper-case tokens that have the identifier shape and are not field names.
@@ -86,7 +88,7 @@ struct sp_strv *normative_claims_identifier_findall(const char *text);
  * @return The set, in upper case.
  */
 
-const struct sp_set *normative_claims_not_identifiers(void);
+const Set *normative_claims_not_identifiers(void);
 
 /**
  * @brief Gives one spelling for comparison: Req-V, ReqV and req_v are one name.
@@ -107,40 +109,40 @@ char *normative_claims_normalise(const char *token);
  * @return First occurrences in order, less the tokens that are not identifiers.
  */
 
-struct sp_strv *normative_claims_identifiers_in(const char *text);
+Strv *normative_claims_identifiers_in(const char *text);
 
 /**
  * @brief One unit the normative tools returned, with its words.
  */
 
-struct evidence_unit {
+class EvidenceUnit {
+public:
 	const char *section;
 	const char *source_id;
 	const char *modality; /**< as stored: SHALL, MUST, SHOULD, MAY or NONE */
 	const char *content_type;
 	const char *text;
+
+	/**
+	 * @brief Creates a unit with the defaults.
+	 *
+	 * @return A unit whose modality is "NONE" and whose other fields are "".
+	 */
+
+	static EvidenceUnit *create();
+
+	/**
+	 * @brief Gives what a unit is entitled to establish.
+	 *
+	 * The stronger of the stored modality and of the modal words of the text:
+	 * where the store disagrees with the words, the words win, because the words
+	 * are the document and the stored type is an extraction artefact.
+	 *
+	 * @return One of the NORMATIVE_CLAIMS_* levels.
+	 */
+
+	int64_t level() const;
 };
-
-/**
- * @brief Creates a unit with the defaults.
- *
- * @return A unit whose modality is "NONE" and whose other fields are "".
- */
-
-struct evidence_unit *evidence_unit_new(void);
-
-/**
- * @brief Gives what a unit is entitled to establish.
- *
- * The stronger of the stored modality and of the modal words of the text:
- * where the store disagrees with the words, the words win, because the words
- * are the document and the stored type is an extraction artefact.
- *
- * @param self  Unit.
- * @return One of the NORMATIVE_CLAIMS_* levels.
- */
-
-int64_t evidence_unit_level(const struct evidence_unit *self);
 
 /**
  * @brief Every unit the normative tools returned this turn, with its words.
@@ -151,187 +153,168 @@ int64_t evidence_unit_level(const struct evidence_unit *self);
  * grounded by the others.
  */
 
-struct normative_evidence {
-	struct sp_vec *units;                /**< struct evidence_unit * */
-	struct provision_ledger *provisions; /**< the retrievals, provision by provision */
+class NormativeEvidence {
+public:
+	Vec *units;                /**< EvidenceUnit * */
+	ProvisionLedger *provisions; /**< the retrievals, provision by provision */
+
+	/**
+	 * @brief Creates an empty evidence record.
+	 *
+	 * @return Evidence without units, over a new provision ledger.
+	 */
+
+	static NormativeEvidence *create();
+
+	/**
+	 * @brief Collects the units and provisions of one tool result.
+	 *
+	 * Every dict of the payload, at any depth, whose "text" or "snippet" is a
+	 * non-blank string is a unit. The payload is not modified.
+	 *
+	 * @param payload  Decoded tool result.
+	 * @return self; NULL with a pending error when the provision ledger fails.
+	 */
+
+	NormativeEvidence *observe(const sp_val *payload);
+
+	/**
+	 * @brief Gives the text of every unit, one per line.
+	 *
+	 * @return The unit texts joined by newlines.
+	 */
+
+	char *text() const;
+
+	/**
+	 * @brief Tells whether anything was retrieved.
+	 *
+	 * @return True when there is at least one unit.
+	 */
+
+	bool knows_anything() const;
+
+	/**
+	 * @brief Gives the strongest thing the retrieved evidence establishes.
+	 *
+	 * @return The highest unit level, informative when there is no unit.
+	 */
+
+	int64_t level() const;
+
+	/**
+	 * @brief Collects every technical identifier the evidence itself uses, normalised.
+	 *
+	 * Normalised because a document spells one field two ways (Req-V in a
+	 * heading, ReqV in a table row) and an answer may pick either.
+	 *
+	 * @return The normalised identifiers.
+	 */
+
+	Set *identifiers() const;
+
+	/**
+	 * @brief Lists the identifiers the evidence uses, as it spells them.
+	 *
+	 * For telling a writer which spelling the document actually uses.
+	 *
+	 * @return The distinct spellings, sorted.
+	 */
+
+	Strv *identifier_forms() const;
+
+	/**
+	 * @brief Selects the units that restrict rather than permit.
+	 *
+	 * @return Vector of EvidenceUnit * whose text prohibits or bounds a quantity.
+	 */
+
+	Vec *restrictive_units() const;
+
+	/**
+	 * @brief Tells whether a retrieved unit states a bound.
+	 *
+	 * @return True when the text of some unit states a maximum, a minimum or an exact count.
+	 */
+
+	bool states_a_bound() const;
+
+	/**
+	 * @brief Resolves the provisions an answer cites.
+	 *
+	 * Asked of the provision ledger: substring matching against unit text cannot
+	 * tell a Rule from a Recommendation sharing a label and often a unit.
+	 *
+	 * @param answer     Answer text; NULL reads as empty.
+	 * @param resolved   Receives the keys of the cited provisions, as the ledger
+	 *                   gives them.
+	 * @param ambiguous  Receives the citations that name more than one provision,
+	 *                   as the ledger reports them.
+	 * @return 0; -1 with a pending error when the ledger fails.
+	 */
+
+	int cited_provisions(const char *answer, Vec **resolved,
+			     Vec **ambiguous) const;
+
+	/**
+	 * @brief Gives the provision records an answer points at, as evidence.
+	 *
+	 * A record is returned only when the printed label names exactly one
+	 * declaration: nothing is grounded by guessing which instance was meant.
+	 *
+	 * @param answer  Answer text; NULL reads as empty.
+	 * @return Vector of ProvisionRecord *; NULL with a pending error on failure.
+	 */
+
+	Vec *cited_units(const char *answer) const;
+
+	/**
+	 * @brief Gives the exact provision instances an answer rests on.
+	 *
+	 * Carried through rather than derived again from the rendered citation: a
+	 * printed label may name several declarations.
+	 *
+	 * @param answer  Answer text; NULL reads as empty.
+	 * @return Vector of ProvisionInstanceId *, one per cited record; NULL
+	 *         with a pending error on failure.
+	 */
+
+	Vec *cited_instances(const char *answer) const;
+
+	/**
+	 * @brief Gives the level of the units that carry the given citations.
+	 *
+	 * A citation with a kind ("Rule 8.3.1.5-2") must match kind and number,
+	 * whatever the spacing and case; a bare number matches any unit carrying it.
+	 *
+	 * @param citations  Citations as written.
+	 * @return The highest level among the matching units; the level of all the
+	 *         evidence when no unit matches.
+	 */
+
+	int64_t level_for(const Strv *citations) const;
+
+	/**
+	 * @brief Collects the values the retrieved clauses actually bound things to.
+	 *
+	 * "only one bit out of three" states a bound of one; the three is the size of
+	 * the set being chosen from.
+	 *
+	 * @return The values in lower case, as digits or as number words.
+	 */
+
+	Set *bound_values() const;
+
+	/**
+	 * @brief Tells whether a clause states a bound and names this value.
+	 *
+	 * @param value  Value as digits or as a number word from one to ten.
+	 * @return True when a retrieved clause bounds something to this value, in
+	 *         either spelling.
+	 */
+
+	bool states_bound_of(const char *value) const;
 };
-
-/**
- * @brief Creates an empty evidence record.
- *
- * @return Evidence without units, over a new provision ledger.
- */
-
-struct normative_evidence *normative_evidence_new(void);
-
-/**
- * @brief Collects the units and provisions of one tool result.
- *
- * Every dict of the payload, at any depth, whose "text" or "snippet" is a
- * non-blank string is a unit. The payload is not modified.
- *
- * @param self     Evidence to extend.
- * @param payload  Decoded tool result.
- * @return self; NULL with a pending error when the provision ledger fails.
- */
-
-struct normative_evidence *normative_evidence_observe(struct normative_evidence *self,
-						      const sp_val *payload);
-
-/**
- * @brief Gives the text of every unit, one per line.
- *
- * @param self  Evidence.
- * @return The unit texts joined by newlines.
- */
-
-char *normative_evidence_text(const struct normative_evidence *self);
-
-/**
- * @brief Tells whether anything was retrieved.
- *
- * @param self  Evidence.
- * @return True when there is at least one unit.
- */
-
-bool normative_evidence_knows_anything(const struct normative_evidence *self);
-
-/**
- * @brief Gives the strongest thing the retrieved evidence establishes.
- *
- * @param self  Evidence.
- * @return The highest unit level, informative when there is no unit.
- */
-
-int64_t normative_evidence_level(const struct normative_evidence *self);
-
-/**
- * @brief Collects every technical identifier the evidence itself uses, normalised.
- *
- * Normalised because a document spells one field two ways (Req-V in a
- * heading, ReqV in a table row) and an answer may pick either.
- *
- * @param self  Evidence.
- * @return The normalised identifiers.
- */
-
-struct sp_set *normative_evidence_identifiers(const struct normative_evidence *self);
-
-/**
- * @brief Lists the identifiers the evidence uses, as it spells them.
- *
- * For telling a writer which spelling the document actually uses.
- *
- * @param self  Evidence.
- * @return The distinct spellings, sorted.
- */
-
-struct sp_strv *normative_evidence_identifier_forms(const struct normative_evidence *self);
-
-/**
- * @brief Selects the units that restrict rather than permit.
- *
- * @param self  Evidence.
- * @return Vector of struct evidence_unit * whose text prohibits or bounds a quantity.
- */
-
-struct sp_vec *normative_evidence_restrictive_units(const struct normative_evidence *self);
-
-/**
- * @brief Tells whether a retrieved unit states a bound.
- *
- * @param self  Evidence.
- * @return True when the text of some unit states a maximum, a minimum or an exact count.
- */
-
-bool normative_evidence_states_a_bound(const struct normative_evidence *self);
-
-/**
- * @brief Resolves the provisions an answer cites.
- *
- * Asked of the provision ledger: substring matching against unit text cannot
- * tell a Rule from a Recommendation sharing a label and often a unit.
- *
- * @param self       Evidence.
- * @param answer     Answer text; NULL reads as empty.
- * @param resolved   Receives the keys of the cited provisions, as the ledger
- *                   gives them.
- * @param ambiguous  Receives the citations that name more than one provision,
- *                   as the ledger reports them.
- * @return 0; -1 with a pending error when the ledger fails.
- */
-
-int normative_evidence_cited_provisions(const struct normative_evidence *self,
-					const char *answer, struct sp_vec **resolved,
-					struct sp_vec **ambiguous);
-
-/**
- * @brief Gives the provision records an answer points at, as evidence.
- *
- * A record is returned only when the printed label names exactly one
- * declaration: nothing is grounded by guessing which instance was meant.
- *
- * @param self    Evidence.
- * @param answer  Answer text; NULL reads as empty.
- * @return Vector of struct provision_record *; NULL with a pending error on failure.
- */
-
-struct sp_vec *normative_evidence_cited_units(const struct normative_evidence *self,
-					      const char *answer);
-
-/**
- * @brief Gives the exact provision instances an answer rests on.
- *
- * Carried through rather than derived again from the rendered citation: a
- * printed label may name several declarations.
- *
- * @param self    Evidence.
- * @param answer  Answer text; NULL reads as empty.
- * @return Vector of struct provision_instance_id *, one per cited record; NULL
- *         with a pending error on failure.
- */
-
-struct sp_vec *normative_evidence_cited_instances(const struct normative_evidence *self,
-						  const char *answer);
-
-/**
- * @brief Gives the level of the units that carry the given citations.
- *
- * A citation with a kind ("Rule 8.3.1.5-2") must match kind and number,
- * whatever the spacing and case; a bare number matches any unit carrying it.
- *
- * @param self       Evidence.
- * @param citations  Citations as written.
- * @return The highest level among the matching units; the level of all the
- *         evidence when no unit matches.
- */
-
-int64_t normative_evidence_level_for(const struct normative_evidence *self,
-				     const struct sp_strv *citations);
-
-/**
- * @brief Collects the values the retrieved clauses actually bound things to.
- *
- * "only one bit out of three" states a bound of one; the three is the size of
- * the set being chosen from.
- *
- * @param self  Evidence.
- * @return The values in lower case, as digits or as number words.
- */
-
-struct sp_set *normative_evidence_bound_values(const struct normative_evidence *self);
-
-/**
- * @brief Tells whether a clause states a bound and names this value.
- *
- * @param self   Evidence.
- * @param value  Value as digits or as a number word from one to ten.
- * @return True when a retrieved clause bounds something to this value, in
- *         either spelling.
- */
-
-bool normative_evidence_states_bound_of(const struct normative_evidence *self,
-					const char *value);
 
 /**
  * @brief Extracts the opening claim of an answer, as prose.
@@ -379,10 +362,10 @@ sp_val *normative_claims_claim_level(const char *sentence, const char *question)
  */
 
 sp_val *normative_claims_identifier_findings(const char *answer,
-					     const struct normative_evidence *evidence,
-					     const struct sp_set *permitted,
+					     const NormativeEvidence *evidence,
+					     const Set *permitted,
 					     const sp_val *binding,
-					     const struct sp_strv *requested);
+					     const Strv *requested);
 
 /**
  * @brief Finds a conclusion stronger than the evidence it rests on.
@@ -398,7 +381,7 @@ sp_val *normative_claims_identifier_findings(const char *answer,
  */
 
 sp_val *normative_claims_modality_findings(const char *answer,
-					   const struct normative_evidence *evidence,
+					   const NormativeEvidence *evidence,
 					   const char *question);
 
 /**
@@ -415,7 +398,7 @@ sp_val *normative_claims_modality_findings(const char *answer,
  */
 
 sp_val *normative_claims_coherence_findings(const char *answer,
-					    const struct normative_evidence *evidence,
+					    const NormativeEvidence *evidence,
 					    const char *question);
 
 /**
@@ -431,7 +414,7 @@ sp_val *normative_claims_coherence_findings(const char *answer,
  */
 
 sp_val *normative_claims_cardinality_findings(const char *answer,
-					      const struct normative_evidence *evidence,
+					      const NormativeEvidence *evidence,
 					      const char *question);
 
 /**
@@ -449,7 +432,7 @@ sp_val *normative_claims_cardinality_findings(const char *answer,
  */
 
 sp_val *normative_claims_attribution_findings(const char *answer,
-					      const struct normative_evidence *evidence);
+					      const NormativeEvidence *evidence);
 
 /**
  * @brief Finds the citations that name more than one provision.
@@ -465,7 +448,7 @@ sp_val *normative_claims_attribution_findings(const char *answer,
  */
 
 sp_val *normative_claims_ambiguity_findings(const char *answer,
-					    const struct normative_evidence *evidence);
+					    const NormativeEvidence *evidence);
 
 /**
  * @brief Finds a field placed where no retrieved description puts it.
@@ -479,7 +462,7 @@ sp_val *normative_claims_ambiguity_findings(const char *answer,
  */
 
 sp_val *normative_claims_position_findings(const char *answer,
-					   const struct normative_evidence *evidence);
+					   const NormativeEvidence *evidence);
 
 /**
  * @brief Runs every check on an answer.
@@ -495,9 +478,9 @@ sp_val *normative_claims_position_findings(const char *answer,
  *         with a pending error on failure.
  */
 
-sp_val *normative_claims_findings(const char *answer, const struct normative_evidence *evidence,
-				  const char *question, const struct sp_set *permitted,
-				  const sp_val *binding, const struct sp_strv *requested);
+sp_val *normative_claims_findings(const char *answer, const NormativeEvidence *evidence,
+				  const char *question, const Set *permitted,
+				  const sp_val *binding, const Strv *requested);
 
 /**
  * @brief Gives the answer, the part the evidence supports, or a note on why it is withheld.
@@ -519,9 +502,9 @@ sp_val *normative_claims_findings(const char *answer, const struct normative_evi
  *         pending error on failure.
  */
 
-const char *normative_claims_guard(const char *answer, const struct normative_evidence *evidence,
-				   const char *question, const struct sp_set *permitted,
-				   const sp_val *binding, const struct sp_strv *requested,
+const char *normative_claims_guard(const char *answer, const NormativeEvidence *evidence,
+				   const char *question, const Set *permitted,
+				   const sp_val *binding, const Strv *requested,
 				   sp_val **problems, bool *fired);
 
 #endif

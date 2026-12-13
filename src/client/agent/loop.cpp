@@ -22,13 +22,13 @@
  * @return A result with no record, stop "completed", no iteration, no error.
  */
 
-struct core_result *core_result_new(const char *final, sp_val *messages)
+CoreResult *CoreResult::create(const char *final, sp_val *messages)
 {
-	struct core_result *self = SP_NEW(struct core_result);
+	CoreResult *self = SP_NEW(CoreResult);
 
 	self->final = final ? final : "";
 	self->messages = messages;
-	self->records = sp_vec_new();
+	self->records = Vec::create();
 	self->stop = "completed";
 	self->iterations = 0;
 	self->error = NULL;
@@ -165,12 +165,12 @@ static sp_val *tool_message(const sp_val *call, const char *content)
  * @return The result, with the stub, the guidance and the notice applied.
  */
 
-static const char *guardrails(struct tool_call_guardrail_controller *guard, const char *name,
+static const char *guardrails(ToolCallGuardrailController *guard, const char *name,
 			      const sp_val *arguments, const char *call_id, const char *result,
-			      struct tool_guardrail_decision **halt)
+			      ToolGuardrailDecision **halt)
 {
-	struct tool_guardrail_decision *decision, *streak;
-	struct identical_call_observation *observation;
+	ToolGuardrailDecision *decision, *streak;
+	IdenticalCallObservation *observation;
 	bool failed;
 
 	failed = tool_guardrails_classify_tool_failure(name, result, NULL);
@@ -186,7 +186,7 @@ static const char *guardrails(struct tool_call_guardrail_controller *guard, cons
 	if (sp_streq(decision->action, "warn") || sp_streq(decision->action, "halt"))
 		result = tool_guardrails_append_toolguard_guidance(result, decision);
 
-	if (tool_guardrail_decision_should_halt(decision)) {
+	if (decision->should_halt()) {
 		*halt = decision;
 	} else {
 		streak = tool_call_guardrail_controller_halt_decision(guard);
@@ -208,7 +208,7 @@ static const char *guardrails(struct tool_call_guardrail_controller *guard, cons
 struct run {
 	const struct loop_run_opts *opts; /**< Arguments of the run. */
 	sp_val *messages;                 /**< The conversation. */
-	struct core_result *result;       /**< What the run returns. */
+	CoreResult *result;       /**< What the run returns. */
 	int64_t max_tokens;               /**< Output limit per request. */
 };
 
@@ -222,7 +222,7 @@ struct run {
  * @return The result.
  */
 
-static struct core_result *finish(struct run *run, const char *stop, const char *final,
+static CoreResult *finish(struct run *run, const char *stop, const char *final,
 				  const char *error)
 {
 	run->result->stop = stop;
@@ -253,9 +253,9 @@ static void user(sp_val *messages, const char *content)
  * @return The result; NULL with a pending error.
  */
 
-static struct core_result *summarize(struct run *run, const char *stop)
+static CoreResult *summarize(struct run *run, const char *stop)
 {
-	struct raw_turn *turn;
+	RawTurn *turn;
 	sp_val *sent;
 	char *final;
 
@@ -297,9 +297,9 @@ static bool is_cancelled(const struct loop_run_opts *opts)
  * @return 0, or -1 with a pending error.
  */
 
-static int run_calls(struct run *run, struct tool_call_guardrail_controller *guard, sp_val *state,
-		     const struct sp_strv *names, const sp_val *calls,
-		     struct tool_guardrail_decision **halt)
+static int run_calls(struct run *run, ToolCallGuardrailController *guard, sp_val *state,
+		     const Strv *names, const sp_val *calls,
+		     ToolGuardrailDecision **halt)
 {
 	const struct loop_run_opts *opts = run->opts;
 	sp_val *call;
@@ -310,8 +310,8 @@ static int run_calls(struct run *run, struct tool_call_guardrail_controller *gua
 		const char *id = spv_get_str(call, "id");
 		const char *name = spv_get_str(call, "name");
 		const char *raw = spv_get_str(call, "arguments");
-		struct tool_guardrail_decision *blocked, *decision;
-		struct tool_record *record;
+		ToolGuardrailDecision *blocked, *decision;
+		ToolRecord *record;
 		const char *output, *note;
 		sp_val *arguments;
 
@@ -327,13 +327,13 @@ static int run_calls(struct run *run, struct tool_call_guardrail_controller *gua
 			arguments = spv_dict();
 
 		blocked = tool_call_guardrail_controller_before_call(guard, name, arguments);
-		if (!tool_guardrail_decision_allows_execution(blocked)) {
+		if (!blocked->allows_execution()) {
 			output = tool_guardrails_toolguard_synthetic_result(blocked);
 			if (!*halt)
 				*halt = blocked;
-			record = tool_record_new(id, name, arguments, output, false);
+			record = ToolRecord::create(id, name, arguments, output, false);
 			record->refused = true;
-			host_after_tool(opts->host, record);
+			opts->host->get_after_tool(record);
 			if (sp_err())
 				return -1;
 		} else {
@@ -352,7 +352,7 @@ static int run_calls(struct run *run, struct tool_call_guardrail_controller *gua
 				*halt = decision;
 		}
 
-		sp_vec_push(run->result->records, record);
+		run->result->records->push(record);
 
 		/*
 		 * Advisory is runtime guidance, not a tool observation. The
@@ -385,12 +385,12 @@ static int run_calls(struct run *run, struct tool_call_guardrail_controller *gua
  *            arguments, would be offered that nothing here executes.
  */
 
-struct core_result *loop_run(const struct loop_run_opts *opts)
+CoreResult *loop_run(const struct loop_run_opts *opts)
 {
 	int64_t length = 0, truncated_call = 0, dropped = 0, invalid_count = 0, continued = 0;
 	bool empty_nudged = false, after_tools = false;
-	struct tool_call_guardrail_controller *guard;
-	struct sp_strv *names = sp_strv_new();
+	ToolCallGuardrailController *guard;
+	Strv *names = Strv::create();
 	struct run run;
 	int64_t compress_at;
 	sp_val *state, *item;
@@ -416,21 +416,21 @@ struct core_result *loop_run(const struct loop_run_opts *opts)
 
 			return NULL;
 		}
-		sp_strv_push(names, spv_to_str(spv_get(function, "name")));
+		names->push(spv_to_str(spv_get(function, "name")));
 	}
 
 	guard = tool_call_guardrail_controller_new(
-		tool_call_guardrail_config_from_mapping(spv_dict(), "cli"));
-	tool_call_guardrail_controller_reset_for_turn(guard);
+		ToolCallGuardrailConfig::from_mapping(spv_dict(), "cli"));
+	guard->reset_for_turn();
 	state = tools_new_state();
-	run.result = core_result_new("", run.messages);
+	run.result = CoreResult::create("", run.messages);
 	compress_at = opts->context_window
 			      ? (int64_t)((double)(opts->context_window - run.max_tokens) * 0.5)
 			      : 0;
 
 	for (;;) {
-		struct tool_guardrail_decision *halt;
-		struct raw_turn *turn;
+		ToolGuardrailDecision *halt;
+		RawTurn *turn;
 		sp_val *sent, *calls, *call;
 		const char *content;
 
@@ -501,7 +501,7 @@ struct core_result *loop_run(const struct loop_run_opts *opts)
 		}
 
 		if (spv_len(calls)) {
-			struct sp_set *seen = sp_set_new();
+			Set *seen = Set::create();
 			sp_val *invalid = spv_dict();
 			sp_val *unique = spv_list();
 
@@ -556,7 +556,7 @@ struct core_result *loop_run(const struct loop_run_opts *opts)
 				if (!args)
 					return NULL;
 				key = sp_cat(sp_repr(spv_get_str(call, "name")), ",", args, NULL);
-				if (sp_set_add(seen, key))
+				if (Set::add(seen, key))
 					spv_append(unique, call);
 			}
 

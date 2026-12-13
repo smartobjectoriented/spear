@@ -79,12 +79,12 @@ sp_val *chatgpt_bridge_server_info(void)
  * @return The versions; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_modern_versions(void)
+const Strv *chatgpt_bridge_modern_versions(void)
 {
-	static const struct sp_strv *versions;
+	static const Strv *versions;
 
 	if (!versions)
-		versions = sp_strv_of("2026-07-28", NULL);
+		versions = Strv::of("2026-07-28", NULL);
 
 	return versions;
 }
@@ -95,12 +95,12 @@ const struct sp_strv *chatgpt_bridge_modern_versions(void)
  * @return The versions, newest first; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_legacy_versions(void)
+const Strv *chatgpt_bridge_legacy_versions(void)
 {
-	static const struct sp_strv *versions;
+	static const Strv *versions;
 
 	if (!versions)
-		versions = sp_strv_of("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", NULL);
+		versions = Strv::of("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", NULL);
 
 	return versions;
 }
@@ -111,14 +111,14 @@ const struct sp_strv *chatgpt_bridge_legacy_versions(void)
  * @return The versions; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_supported_versions(void)
+const Strv *chatgpt_bridge_supported_versions(void)
 {
-	static struct sp_strv *versions;
+	static Strv *versions;
 
 	if (!versions) {
-		struct sp_strv *all = sp_strv_copy(chatgpt_bridge_modern_versions());
+		Strv *all = chatgpt_bridge_modern_versions()->copy();
 
-		sp_strv_extend(all, chatgpt_bridge_legacy_versions());
+		all->extend(chatgpt_bridge_legacy_versions());
 		versions = all;
 	}
 
@@ -134,12 +134,12 @@ const struct sp_strv *chatgpt_bridge_supported_versions(void)
  * @return ChatGPT's origins; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_default_origins(void)
+const Strv *chatgpt_bridge_default_origins(void)
 {
-	static const struct sp_strv *origins;
+	static const Strv *origins;
 
 	if (!origins)
-		origins = sp_strv_of("https://chatgpt.com", "https://chat.openai.com", NULL);
+		origins = Strv::of("https://chatgpt.com", "https://chat.openai.com", NULL);
 
 	return origins;
 }
@@ -153,12 +153,12 @@ const struct sp_strv *chatgpt_bridge_default_origins(void)
  * @return The flags; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_default_allowed(void)
+const Strv *chatgpt_bridge_default_allowed(void)
 {
-	static const struct sp_strv *allowed;
+	static const Strv *allowed;
 
 	if (!allowed)
-		allowed = sp_strv_of("--fresh", "--here", "--single-root", "--corpus", "--project",
+		allowed = Strv::of("--fresh", "--here", "--single-root", "--corpus", "--project",
 				     "--checkout", "--with", "--without", NULL);
 
 	return allowed;
@@ -170,12 +170,12 @@ const struct sp_strv *chatgpt_bridge_default_allowed(void)
  * @return The flags; shared, never modified.
  */
 
-const struct sp_set *chatgpt_bridge_takes_value(void)
+const Set *chatgpt_bridge_takes_value(void)
 {
-	static const struct sp_set *flags;
+	static const Set *flags;
 
 	if (!flags)
-		flags = sp_set_of("--corpus", "--project", "--checkout", "--with", "--without",
+		flags = Set::of("--corpus", "--project", "--checkout", "--with", "--without",
 				  "--provider", "--model", "--pod-host", "--pod-port", "--record",
 				  "--replay", NULL);
 
@@ -205,12 +205,12 @@ const char *chatgpt_bridge_supervisor_launcher(void)
  * @return "predicate", "local", "openai"; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_reviewers(void)
+const Strv *chatgpt_bridge_reviewers(void)
 {
-	static const struct sp_strv *reviewers;
+	static const Strv *reviewers;
 
 	if (!reviewers)
-		reviewers = sp_strv_of("predicate", "local", "openai", NULL);
+		reviewers = Strv::of("predicate", "local", "openai", NULL);
 
 	return reviewers;
 }
@@ -221,12 +221,12 @@ const struct sp_strv *chatgpt_bridge_reviewers(void)
  * @return "" (none), "local", "openai"; shared, never modified.
  */
 
-const struct sp_strv *chatgpt_bridge_repairs(void)
+const Strv *chatgpt_bridge_repairs(void)
 {
-	static const struct sp_strv *repairs;
+	static const Strv *repairs;
 
 	if (!repairs)
-		repairs = sp_strv_of("", "local", "openai", NULL);
+		repairs = Strv::of("", "local", "openai", NULL);
 
 	return repairs;
 }
@@ -347,12 +347,12 @@ static int arg_int(const sp_val *arguments, const char *key, int64_t dflt, int64
  * @return The compiled pattern.
  */
 
-static const struct sp_re *ansi(void)
+static const Re *ansi(void)
 {
-	static const struct sp_re *pattern;
+	static const Re *pattern;
 
 	if (!pattern)
-		pattern = sp_re_compile(ANSI_PATTERN, 0);
+		pattern = Re::compile(ANSI_PATTERN, 0);
 
 	return pattern;
 }
@@ -363,12 +363,12 @@ static const struct sp_re *ansi(void)
  * @return The compiled pattern.
  */
 
-static const struct sp_re *id_pattern(void)
+static const Re *id_pattern(void)
 {
-	static const struct sp_re *pattern;
+	static const Re *pattern;
 
 	if (!pattern)
-		pattern = sp_re_compile(ID_PATTERN, 0);
+		pattern = Re::compile(ID_PATTERN, 0);
 
 	return pattern;
 }
@@ -385,8 +385,8 @@ static const struct sp_re *id_pattern(void)
 
 char *chatgpt_bridge_clean(const char *raw)
 {
-	char *text = sp_re_sub(ansi(), "", sp_replace(raw, "\r\n", "\n"), 0);
-	struct sp_strv *lines = sp_split(text, "\n");
+	char *text = ansi()->sub("", sp_replace(raw, "\r\n", "\n"), 0);
+	Strv *lines = sp_split(text, "\n");
 
 	/* A status line redrawn with \r leaves only its last state. */
 
@@ -440,16 +440,16 @@ char *chatgpt_bridge_page(const char *text, const sp_val *cursor, int64_t max_ch
  * @return The reason values; shared, never modified.
  */
 
-const struct sp_set *turn_recording_known_reasons(void)
+const Set *TurnRecording::known_reasons()
 {
-	static struct sp_set *reasons;
+	static Set *reasons;
 
 	if (!reasons) {
-		struct sp_set *all = sp_set_new();
+		Set *all = Set::create();
 
 		for (int reason = RUNTIME_TERMINAL_REASON_COMPLETED;
 		     reason <= RUNTIME_TERMINAL_REASON_BUDGET_EXHAUSTED; reason++)
-			sp_set_add(all, runtime_terminal_reason_str(static_cast<runtime_terminal_reason>(reason)));
+			Set::add(all, runtime_terminal_reason_str(static_cast<runtime_terminal_reason>(reason)));
 
 		reasons = all;
 	}
@@ -464,9 +464,9 @@ const struct sp_set *turn_recording_known_reasons(void)
  * @return The reader.
  */
 
-struct turn_recording *turn_recording_new(const char *path)
+TurnRecording *TurnRecording::create(const char *path)
 {
-	struct turn_recording *self = SP_NEW(struct turn_recording);
+	TurnRecording *self = SP_NEW(TurnRecording);
 
 	self->path = path;
 
@@ -481,18 +481,17 @@ struct turn_recording *turn_recording_new(const char *path)
  * changed between being named and being opened, yields no cursor rather
  * than a confident 0.
  *
- * @param self  The recording.
  * @return The cursor; NULL, with no error, when there is none.
  */
 
-struct turn_recording_cursor *turn_recording_end(const struct turn_recording *self)
+struct turn_recording_cursor *TurnRecording::end() const
 {
 	struct turn_recording_cursor *cursor;
 	struct sp_stat named, opened;
 	off_t position;
 	int fd;
 
-	if (sp_fs_stat(self->path, &named) < 0) {
+	if (sp_fs_stat(this->path, &named) < 0) {
 		bool missing = sp_err_is(&FileNotFoundError);
 
 		sp_err_clear();
@@ -506,7 +505,7 @@ struct turn_recording_cursor *turn_recording_end(const struct turn_recording *se
 		return cursor;
 	}
 
-	fd = sp_fd_open(self->path, O_RDONLY, 0);
+	fd = sp_fd_open(this->path, O_RDONLY, 0);
 
 	if (fd < 0) {
 		sp_err_clear();
@@ -558,8 +557,8 @@ struct turn_recording_cursor *turn_recording_end(const struct turn_recording *se
  * @return True when the window was read whole from the same file.
  */
 
-static bool recording_window(const struct turn_recording *self,
-			     const struct turn_recording_cursor *cursor, struct sp_buf *window)
+static bool recording_window(const TurnRecording *self,
+			     const struct turn_recording_cursor *cursor, Buf *window)
 {
 	int64_t start = cursor->missing ? 0 : cursor->position, wanted;
 	struct sp_stat opened;
@@ -599,7 +598,7 @@ static bool recording_window(const struct turn_recording *self,
 		if (got == 0)
 			break;
 
-		sp_buf_addn(window, chunk, (size_t)got);
+		window->addn(chunk, (size_t)got);
 	}
 
 	sp_fd_close(fd);
@@ -622,27 +621,25 @@ static bool recording_window(const struct turn_recording *self,
  * ambiguous, holds a line that is not a record, or carries a reason that is
  * not a known one.
  *
- * @param self    The recording.
  * @param cursor  The cursor taken at submission; NULL for none.
  * @return The reason; NULL, with no error, when none may be stated.
  */
 
-const char *turn_recording_reason(const struct turn_recording *self,
-				  const struct turn_recording_cursor *cursor)
+const char *TurnRecording::reason(const struct turn_recording_cursor *cursor) const
 {
-	struct sp_buf *window = sp_buf_new();
+	Buf *window = Buf::create();
 	const char *found = NULL;
-	struct sp_strv *lines;
+	Strv *lines;
 
-	if (!cursor || !recording_window(self, cursor, window))
+	if (!cursor || !recording_window(this, cursor, window))
 		return NULL;
 
 	/* A NUL byte is never part of a record. */
 
-	if (strlen(sp_buf_str(window)) != window->len)
+	if (strlen(window->str()) != window->len)
 		return NULL;
 
-	lines = sp_split(sp_replace(sp_replace(sp_buf_str(window), "\r\n", "\n"), "\r", "\n"),
+	lines = sp_split(sp_replace(sp_replace(window->str(), "\r\n", "\n"), "\r", "\n"),
 			 "\n");
 
 	for (size_t i = 0; i < lines->len; i++) {
@@ -682,7 +679,7 @@ const char *turn_recording_reason(const struct turn_recording *self,
 		reason = spv_get(record, "terminal_reason");
 
 		if (!spv_is_str(reason) ||
-		    !sp_set_has(turn_recording_known_reasons(), spv_as_str(reason)))
+		    !Set::has(TurnRecording::known_reasons(), spv_as_str(reason)))
 			return NULL;
 
 		found = spv_as_str(reason);
@@ -696,11 +693,11 @@ const char *turn_recording_reason(const struct turn_recording *self,
  */
 
 struct spear_process_child {
-	struct sp_popen *popen;
+	Popen *popen;
 };
 
 static void read_console(void *ctx);
-static char *observe_locked(struct spear_process *self);
+static char *observe_locked(SpearProcess *self);
 
 /**
  * @brief Starts a session and the thread that reads its console.
@@ -722,18 +719,18 @@ static char *observe_locked(struct spear_process *self);
  *            cannot be started.
  */
 
-struct spear_process *spear_process_new(const char *session_id, const struct sp_strv *command,
-					const char *cwd, const sp_val *env,
-					const char *log_dir, bridge_events_sink_fn sink,
-					void *sink_ctx, const char *group)
+SpearProcess *SpearProcess::create(const char *session_id, const Strv *command,
+					   const char *cwd, const sp_val *env, const char *log_dir,
+					   bridge_events_sink_fn sink, void *sink_ctx,
+					   const char *group)
 {
-	struct spear_process *self = SP_NEW(struct spear_process);
+	SpearProcess *self = SP_NEW(SpearProcess);
 	struct sp_proc_opts opts = { 0 };
-	struct sp_strv *envp;
+	Strv *envp;
 
 	self->session_id = session_id;
 	self->group = group;
-	self->command = sp_strv_copy(command);
+	self->command = command->copy();
 	self->cwd = cwd;
 	self->started = sp_time_now();
 	self->log_dir = log_dir;
@@ -747,19 +744,19 @@ struct spear_process *spear_process_new(const char *session_id, const struct sp_
 	 */
 
 	self->inputs_file = sp_path_join(log_dir, "inputs.jsonl", NULL);
-	self->raw = sp_buf_new();
+	self->raw = Buf::create();
 	self->prompts = 0;
 	self->sent = 0;
 	self->pending = NULL;
 	self->last_reason = NULL;
-	self->lock = sp_cond_new();
-	self->tracker = turn_tracker_new(session_id, SP_TEMP(struct turn_tracker_opts, {
+	self->lock = Cond::create();
+	self->tracker = TurnTracker::create(session_id, SP_TEMP(struct turn_tracker_opts, {
 		.sink = sink, .sink_ctx = sink_ctx, .group = group }));
-	self->turns = turn_recording_new(self->turns_file);
+	self->turns = TurnRecording::create(self->turns_file);
 	self->console = fopen(sp_path_join(log_dir, "console.log", NULL), "a");
 
 	if (!self->console)
-		return static_cast<struct spear_process*>(sp_raise_errno(errno, sp_path_join(log_dir, "console.log", NULL)));
+		return static_cast<SpearProcess*>(sp_raise_errno(errno, sp_path_join(log_dir, "console.log", NULL)));
 
 	/*
 	 * Its own process group, so an interrupt reaches the whole turn as
@@ -774,7 +771,7 @@ struct spear_process *spear_process_new(const char *session_id, const struct sp_
 	opts.stderr_mode = SP_PROC_STDOUT;
 	opts.start_new_session = true;
 	self->process = SP_NEW(struct spear_process_child);
-	self->process->popen = sp_popen_new(command, &opts);
+	self->process->popen = Popen::create(command, &opts);
 
 	if (!self->process->popen) {
 		struct sp_err_state *error = sp_err_fetch();
@@ -785,7 +782,7 @@ struct spear_process *spear_process_new(const char *session_id, const struct sp_
 		return NULL;
 	}
 
-	self->reader = sp_thread_spawn(read_console, self, "spear-session-reader", true);
+	self->reader = Thread::spawn(read_console, self, "spear-session-reader", true);
 
 	if (!self->reader)
 		return NULL;
@@ -799,18 +796,18 @@ struct spear_process *spear_process_new(const char *session_id, const struct sp_
  * The reader is the first to see the prompt come back, and may be the only
  * one: a turn may end with no call but it.
  *
- * @param ctx  The struct spear_process.
+ * @param ctx  The SpearProcess.
  */
 
 static void read_console(void *ctx)
 {
-	struct spear_process *self = static_cast<struct spear_process*>(ctx);
+	SpearProcess *self = static_cast<SpearProcess*>(ctx);
 	size_t mark = strlen(CHATGPT_BRIDGE_PROMPT_MARK);
 
 	for (;;) {
-		struct sp_buf *bytes = sp_buf_new();
+		Buf *bytes = Buf::create();
 		size_t length = 0;
-		char *chunk = sp_popen_stdout_read(self->process->popen, 65536, &length);
+		char *chunk = Popen::stdout_read(self->process->popen, 65536, &length);
 		const char *text, *tail;
 		size_t kept;
 
@@ -823,16 +820,16 @@ static void read_console(void *ctx)
 
 		for (size_t i = 0; i < length; i++) {
 			if (chunk[i])
-				sp_buf_addc(bytes, chunk[i]);
+				bytes->addc(chunk[i]);
 		}
 
 		text = sp_utf8_replace(bytes->data ? bytes->data : "", bytes->len);
 
-		sp_cond_acquire(self->lock);
+		Cond::acquire(self->lock);
 		kept = self->raw->len < mark ? self->raw->len : mark;
 		tail = sp_strndup((self->raw->data ? self->raw->data : "") + self->raw->len - kept,
 				  kept);
-		sp_buf_add(self->raw, text);
+		self->raw->add(text);
 		self->prompts += (int64_t)sp_count(sp_cat(tail, text, NULL),
 						    CHATGPT_BRIDGE_PROMPT_MARK) -
 				 (int64_t)sp_count(tail, CHATGPT_BRIDGE_PROMPT_MARK);
@@ -840,33 +837,32 @@ static void read_console(void *ctx)
 		fflush(self->console);
 		observe_locked(self);
 		sp_err_clear();
-		sp_cond_notify_all(self->lock);
-		sp_cond_release(self->lock);
+		self->lock->notify_all();
+		Cond::release(self->lock);
 	}
 
-	sp_popen_wait(self->process->popen, SP_NO_TIMEOUT);
+	self->process->popen->wait(SP_NO_TIMEOUT);
 	sp_err_clear();
-	sp_popen_stdout_close(self->process->popen);
+	Popen::stdout_close(self->process->popen);
 
-	sp_cond_acquire(self->lock);
+	Cond::acquire(self->lock);
 	fclose(self->console);
 	self->console = NULL;
 	observe_locked(self);
 	sp_err_clear();
-	sp_cond_notify_all(self->lock);
-	sp_cond_release(self->lock);
+	self->lock->notify_all();
+	Cond::release(self->lock);
 }
 
 /**
  * @brief Tells whether the session's process still runs.
  *
- * @param self  The session.
  * @return True until it has exited.
  */
 
-bool spear_process_alive(const struct spear_process *self)
+bool SpearProcess::alive() const
 {
-	return !sp_popen_poll(self->process->popen);
+	return !Popen::poll(this->process->popen);
 }
 
 /**
@@ -875,21 +871,20 @@ bool spear_process_alive(const struct spear_process *self)
  * Every message is answered by a prompt once its turn is over; the first
  * prompt is the session being ready.
  *
- * @param self  The session.
  * @return "idle", "running" or "exited (<status>)".
  */
 
-char *spear_process_state(struct spear_process *self)
+char *SpearProcess::state()
 {
-	if (!spear_process_alive(self))
-		return sp_fmt("exited (%d)", sp_popen_returncode(self->process->popen));
+	if (!this->alive())
+		return sp_fmt("exited (%d)", this->process->popen->get_returncode());
 
 	/*
 	 * Every message is answered by a prompt once its turn is over; the
 	 * first prompt is the session being ready.
 	 */
 
-	return sp_strdup(self->prompts > self->sent ? "idle" : "running");
+	return sp_strdup(this->prompts > this->sent ? "idle" : "running");
 }
 
 /**
@@ -904,12 +899,12 @@ char *spear_process_state(struct spear_process *self)
  * @param state  The state just read.
  */
 
-static void turn_reason_locked(struct spear_process *self, const char *state)
+static void turn_reason_locked(SpearProcess *self, const char *state)
 {
 	if (!sp_streq(state, "idle") || !self->pending)
 		return;
 
-	self->last_reason = turn_recording_reason(self->turns, self->pending);
+	self->last_reason = self->turns->reason(self->pending);
 	self->pending = NULL;
 }
 
@@ -925,21 +920,21 @@ static void turn_reason_locked(struct spear_process *self, const char *state)
  * @return The state.
  */
 
-static char *observe_locked(struct spear_process *self)
+static char *observe_locked(SpearProcess *self)
 {
-	char *state = spear_process_state(self);
+	char *state = self->state();
 
 	if (sp_streq(state, "idle")) {
 		turn_reason_locked(self, state);
-		turn_tracker_finish(self->tracker, BRIDGE_EVENTS_OUTCOME_IDLE, NULL, NULL, NULL);
+		self->tracker->finish(BRIDGE_EVENTS_OUTCOME_IDLE, NULL, NULL, NULL);
 	} else if (!sp_streq(state, "running")) {
 		/*
 		 * The session left on the open turn: the end is the interrupt
 		 * the bridge marked for it, else the exit.
 		 */
 
-		turn_tracker_finish(self->tracker,
-				    turn_tracker_marked_interrupted(self->tracker) ?
+		self->tracker->finish(
+				    self->tracker->marked_interrupted() ?
 					    BRIDGE_EVENTS_OUTCOME_INTERRUPTED :
 					    BRIDGE_EVENTS_OUTCOME_EXITED,
 				    NULL, NULL, NULL);
@@ -951,17 +946,16 @@ static char *observe_locked(struct spear_process *self)
 /**
  * @brief Reads the state and emits the end of the open turn if it has ended.
  *
- * @param self  The session.
- * @return The state, as spear_process_state().
+ * @return The state, as SpearProcess::state().
  */
 
-char *spear_process_observe(struct spear_process *self)
+char *SpearProcess::observe()
 {
 	char *state;
 
-	sp_cond_acquire(self->lock);
-	state = observe_locked(self);
-	sp_cond_release(self->lock);
+	Cond::acquire(this->lock);
+	state = observe_locked(this);
+	Cond::release(this->lock);
 
 	return state;
 }
@@ -974,7 +968,6 @@ char *spear_process_observe(struct spear_process *self)
  * A multi-line message is sent as one bracketed paste. The message is also
  * recorded beside the console.
  *
- * @param self     The session.
  * @param message  The text; line ends are normalised.
  * @return True when a turn was running; false also on error, so test
  *         sp_err().
@@ -982,16 +975,16 @@ char *spear_process_observe(struct spear_process *self)
  * @exception OSError when the record or the session's pipe cannot be written.
  */
 
-bool spear_process_send(struct spear_process *self, const char *message)
+bool SpearProcess::send(const char *message)
 {
 	char *text, *data, *line;
 	sp_val *record;
 	bool busy;
 	int status;
 
-	if (!spear_process_alive(self))
+	if (!this->alive())
 		return sp_raise(&chatgpt_bridge_ToolError, "session %s has exited",
-				self->session_id), false;
+				this->session_id), false;
 
 	text = sp_strip_chars(sp_replace(message, "\r\n", "\n"), "\n");
 
@@ -1005,8 +998,8 @@ bool spear_process_send(struct spear_process *self, const char *message)
 	 * it awaits no prompt of its own either.
 	 */
 
-	sp_cond_acquire(self->lock);
-	busy = sp_streq(observe_locked(self), "running");
+	Cond::acquire(this->lock);
+	busy = sp_streq(observe_locked(this), "running");
 
 	if (!busy) {
 		/*
@@ -1015,10 +1008,10 @@ bool spear_process_send(struct spear_process *self, const char *message)
 		 * recording's present end belongs to this one.
 		 */
 
-		self->sent += 1;
-		turn_tracker_start_turn(self->tracker, NULL);
-		self->last_reason = NULL;
-		self->pending = turn_recording_end(self->turns);
+		this->sent += 1;
+		this->tracker->start_turn(NULL);
+		this->last_reason = NULL;
+		this->pending = this->turns->end();
 	}
 
 	record = spv_dict_of("time", spv_str(sp_time_strftime("%Y-%m-%dT%H:%M:%S%z",
@@ -1026,16 +1019,16 @@ bool spear_process_send(struct spear_process *self, const char *message)
 			     "text", spv_str(text), "mid_turn", spv_bool(busy),
 			     "console_chars",
 			     spv_int((int64_t)sp_cplen(chatgpt_bridge_clean(
-				     self->raw->data ? self->raw->data : ""))),
+				     this->raw->data ? this->raw->data : ""))),
 			     NULL);
 	line = sp_cat(sp_json_dumps_ex(record, SP_JSON_UNICODE, -1), "\n", NULL);
-	status = sp_fs_append_text(self->inputs_file, line);
-	sp_cond_release(self->lock);
+	status = sp_fs_append_text(this->inputs_file, line);
+	Cond::release(this->lock);
 
 	if (status < 0)
 		return false;
 
-	if (sp_popen_stdin_write(self->process->popen, data, strlen(data)) < 0)
+	if (this->process->popen->stdin_write(data, strlen(data)) < 0)
 		return false;
 
 	return busy;
@@ -1044,29 +1037,28 @@ bool spear_process_send(struct spear_process *self, const char *message)
 /**
  * @brief Waits for the running turn to finish.
  *
- * @param self     The session.
  * @param seconds  Longest wait.
  * @return The state when the wait ended.
  */
 
-char *spear_process_wait(struct spear_process *self, double seconds)
+char *SpearProcess::wait(double seconds)
 {
 	double deadline = sp_time_monotonic() + seconds;
 	char *state;
 
-	sp_cond_acquire(self->lock);
+	Cond::acquire(this->lock);
 
-	while (sp_streq(observe_locked(self), "running")) {
+	while (sp_streq(observe_locked(this), "running")) {
 		double left = deadline - sp_time_monotonic();
 
 		if (left <= 0)
 			break;
 
-		sp_cond_wait(self->lock, left < 1.0 ? left : 1.0);
+		Cond::wait(this->lock, left < 1.0 ? left : 1.0);
 	}
 
-	state = observe_locked(self);
-	sp_cond_release(self->lock);
+	state = observe_locked(this);
+	Cond::release(this->lock);
 
 	return state;
 }
@@ -1074,17 +1066,16 @@ char *spear_process_wait(struct spear_process *self, double seconds)
 /**
  * @brief Gives the console so far, cleaned.
  *
- * @param self  The session.
  * @return The text, as chatgpt_bridge_clean() leaves it.
  */
 
-char *spear_process_text(struct spear_process *self)
+char *SpearProcess::text()
 {
 	char *text;
 
-	sp_cond_acquire(self->lock);
-	text = chatgpt_bridge_clean(self->raw->data ? self->raw->data : "");
-	sp_cond_release(self->lock);
+	Cond::acquire(this->lock);
+	text = chatgpt_bridge_clean(this->raw->data ? this->raw->data : "");
+	Cond::release(this->lock);
 
 	return text;
 }
@@ -1092,89 +1083,86 @@ char *spear_process_text(struct spear_process *self)
 /**
  * @brief Interrupts the running turn, as Ctrl-C at the terminal.
  *
- * @param self  The session.
  */
 
-void spear_process_interrupt(struct spear_process *self)
+void SpearProcess::interrupt()
 {
 	/*
 	 * The mark rides the lock with the observation, so an interrupt either
 	 * ends the turn it reached or marked nothing.
 	 */
 
-	sp_cond_acquire(self->lock);
+	Cond::acquire(this->lock);
 
-	if (sp_streq(spear_process_state(self), "running"))
-		turn_tracker_mark_interrupted(self->tracker);
+	if (sp_streq(this->state(), "running"))
+		this->tracker->mark_interrupted();
 
-	sp_cond_release(self->lock);
+	Cond::release(this->lock);
 
-	if (spear_process_alive(self))
-		sp_popen_killpg(self->process->popen, SIGINT);
+	if (this->alive())
+		this->process->popen->killpg(SIGINT);
 }
 
 /**
  * @brief Ends the session: asks, then terminates, then kills.
  *
- * @param self   The session.
  * @param grace  Seconds given to each step (10 for a tool call).
  */
 
-void spear_process_stop(struct spear_process *self, double grace)
+void SpearProcess::stop(double grace)
 {
-	struct sp_popen *child = self->process->popen;
+	Popen *child = this->process->popen;
 
-	if (!spear_process_alive(self))
+	if (!this->alive())
 		return;
 
-	if (sp_popen_stdin_write(child, "exit\n", 5) == 0) {
-		sp_popen_stdin_close(child);
+	if (child->stdin_write("exit\n", 5) == 0) {
+		Popen::stdin_close(child);
 	} else if (sp_err_is(&OSError)) {
 		sp_err_clear();
 	} else {
 		return;
 	}
 
-	if (!sp_popen_wait(child, grace)) {
+	if (!child->wait(grace)) {
 		if (sp_err())
 			return;
 
-		if (sp_popen_killpg(child, SIGTERM) < 0)
+		if (child->killpg(SIGTERM) < 0)
 			return;
 
-		if (!sp_popen_wait(child, grace)) {
+		if (!child->wait(grace)) {
 			if (sp_err())
 				return;
 
-			if (sp_popen_killpg(child, SIGKILL) < 0)
+			if (child->killpg(SIGKILL) < 0)
 				return;
 		}
 	}
 
 	/* The turn an interrupted or stopped session was on ends here. */
 
-	spear_process_observe(self);
+	this->observe();
 }
 
 /**
  * @brief Describes the session for list_sessions and start_session.
  *
- * @param self  The session.
  * @return A dict: session, state, cwd, command, started, messages_sent,
  *         console_chars, group and last_terminal_reason when there is one,
  *         and the tracker's observation of the turns.
  */
 
-sp_val *spear_process_describe(struct spear_process *self)
+sp_val *SpearProcess::describe()
 {
 	sp_val *out = spv_dict_of(
-		"session", spv_str(self->session_id),
-		"state", spv_str(spear_process_state(self)),
-		"cwd", spv_str(self->cwd),
-		"command", spv_from_strv(self->command),
-		"started", spv_str(sp_time_strftime("%Y-%m-%dT%H:%M:%S", self->started, true)),
-		"messages_sent", spv_int(self->sent),
-		"console_chars", spv_int((int64_t)sp_cplen(spear_process_text(self))), NULL);
+		"session", spv_str(this->session_id),
+		"state", spv_str(this->state()),
+		"cwd", spv_str(this->cwd),
+		"command", spv_from_strv(this->command),
+		"started", spv_str(sp_time_strftime("%Y-%m-%dT%H:%M:%S", this->started, true)),
+		"messages_sent", spv_int(this->sent),
+		"console_chars", spv_int((int64_t)sp_cplen(this->text())), NULL);
 
 	/*
 	 * Additive: the tracker's observation of the turns. A client that reads
@@ -1182,13 +1170,13 @@ sp_val *spear_process_describe(struct spear_process *self)
 	 * it ignores.
 	 */
 
-	if (!sp_empty(self->group))
-		spv_set_str(out, "group", self->group);
+	if (!sp_empty(this->group))
+		spv_set_str(out, "group", this->group);
 
-	if (!sp_empty(self->last_reason))
-		spv_set_str(out, "last_terminal_reason", self->last_reason);
+	if (!sp_empty(this->last_reason))
+		spv_set_str(out, "last_terminal_reason", this->last_reason);
 
-	spv_update(out, turn_tracker_describe(self->tracker));
+	spv_update(out, this->tracker->describe());
 
 	return out;
 }
@@ -1317,9 +1305,9 @@ char *chatgpt_bridge_supervisor_run_dir(const sp_val *env)
  * @return The reader.
  */
 
-struct audit_reader *audit_reader_new(const char *state_dir)
+AuditReader *AuditReader::create(const char *state_dir)
 {
-	struct audit_reader *self = SP_NEW(struct audit_reader);
+	AuditReader *self = SP_NEW(AuditReader);
 
 	self->state_dir = state_dir;
 	self->sessions = sp_path_join(state_dir, "audit", "sessions", NULL);
@@ -1336,11 +1324,11 @@ struct audit_reader *audit_reader_new(const char *state_dir)
  * @return The directory; NULL with a pending ToolError.
  */
 
-static char *session_dir(const struct audit_reader *self, const char *audit_id)
+static char *session_dir(const AuditReader *self, const char *audit_id)
 {
 	char *path;
 
-	if (!audit_id || !sp_re_fullmatch(id_pattern(), audit_id))
+	if (!audit_id || !id_pattern()->fullmatch(audit_id))
 		return static_cast<char*>(sp_raise(&chatgpt_bridge_ToolError, "malformed audit session id"));
 
 	path = sp_path_join(self->sessions, audit_id, NULL);
@@ -1352,7 +1340,7 @@ static char *session_dir(const struct audit_reader *self, const char *audit_id)
 }
 
 /**
- * @brief A recorded session found by audit_reader_list().
+ * @brief A recorded session found by AuditReader::list().
  */
 
 struct audit_entry {
@@ -1382,23 +1370,22 @@ static int newest_first(const void *a, const void *b, void *ctx)
 /**
  * @brief Lists recorded sessions, most recently written first.
  *
- * @param self   The reader.
  * @param since  Epoch seconds: only sessions written from then on; NULL for
  *               all.
  * @param limit  Most sessions to list (20 for a tool call).
  * @return A list of {"audit_session", "written"} dicts.
  */
 
-sp_val *audit_reader_list(const struct audit_reader *self, const sp_val *since, int64_t limit)
+sp_val *AuditReader::list(const sp_val *since, int64_t limit) const
 {
-	struct sp_vec *found = sp_vec_new();
-	struct sp_strv *names;
+	Vec *found = Vec::create();
+	Strv *names;
 	sp_val *out = spv_list();
 
-	if (!sp_fs_is_dir(self->sessions))
+	if (!sp_fs_is_dir(this->sessions))
 		return out;
 
-	names = sp_fs_listdir(self->sessions);
+	names = sp_fs_listdir(this->sessions);
 
 	if (!names) {
 		sp_err_clear();
@@ -1410,7 +1397,7 @@ sp_val *audit_reader_list(const struct audit_reader *self, const sp_val *since, 
 		struct sp_stat info;
 		struct audit_entry *entry;
 
-		if (sp_fs_stat(sp_path_join(self->sessions, names->items[i], "snapshot.json", NULL),
+		if (sp_fs_stat(sp_path_join(this->sessions, names->items[i], "snapshot.json", NULL),
 			       &info) < 0) {
 			sp_err_clear();
 			continue;
@@ -1422,10 +1409,10 @@ sp_val *audit_reader_list(const struct audit_reader *self, const sp_val *since, 
 		entry = SP_NEW(struct audit_entry);
 		entry->written = info.mtime;
 		entry->name = names->items[i];
-		sp_vec_push(found, entry);
+		found->push(entry);
 	}
 
-	sp_vec_sort(found, newest_first, NULL);
+	found->sort(newest_first, NULL);
 
 	for (size_t i = 0; i < found->len && (int64_t)i < limit; i++) {
 		const struct audit_entry *entry = static_cast<const struct audit_entry*>(found->items[i]);
@@ -1443,7 +1430,6 @@ sp_val *audit_reader_list(const struct audit_reader *self, const sp_val *since, 
 /**
  * @brief Reads a recorded session's snapshot.
  *
- * @param self      The reader.
  * @param audit_id  The audit session id; NULL when the caller gave something
  *                  that is not a string.
  * @return The snapshot's JSON value; NULL with a pending error.
@@ -1451,9 +1437,9 @@ sp_val *audit_reader_list(const struct audit_reader *self, const sp_val *since, 
  *            recorded session, or its snapshot cannot be read.
  */
 
-sp_val *audit_reader_snapshot(const struct audit_reader *self, const char *audit_id)
+sp_val *AuditReader::snapshot(const char *audit_id) const
 {
-	char *dir = session_dir(self, audit_id), *text;
+	char *dir = session_dir(this, audit_id), *text;
 	sp_val *snapshot;
 
 	if (!dir)
@@ -1482,7 +1468,6 @@ sp_val *audit_reader_snapshot(const struct audit_reader *self, const char *audit
  * @brief Reads the full text behind a result reference, checked against its
  *        hash.
  *
- * @param self       The reader.
  * @param reference  A result_<sha256> reference; NULL when the caller gave
  *                   something that is not a string.
  * @return The stored text; NULL with a pending error.
@@ -1490,17 +1475,17 @@ sp_val *audit_reader_snapshot(const struct audit_reader *self, const char *audit
  *            result, or the store refuses the reference.
  */
 
-char *audit_reader_result(const struct audit_reader *self, const char *reference)
+char *AuditReader::result(const char *reference) const
 {
 	char *text;
 
-	if (!sp_fs_is_dir(self->results))
+	if (!sp_fs_is_dir(this->results))
 		return static_cast<char*>(sp_raise(&chatgpt_bridge_ToolError, "no tool-result store"));
 
 	if (!reference)
 		return static_cast<char*>(sp_raise(&chatgpt_bridge_ToolError, "malformed result reference"));
 
-	text = result_store_get_text(result_store_new(self->results), reference, NULL);
+	text = (ResultStore::create(this->results))->get_text(reference, NULL);
 
 	if (!text) {
 		char *reason;
@@ -1529,16 +1514,15 @@ char *audit_reader_result(const struct audit_reader *self, const char *reference
  * The trajectory keeps what the model was shown; a reference names the
  * output it was cut from, and that output is returned when the store has it.
  *
- * @param self      The reader.
  * @param audit_id  The audit session id.
  * @return A dict: audit_session, task_id, in_flight, calls; NULL with a
  *         pending error.
- * @exception chatgpt_bridge_ToolError as audit_reader_snapshot().
+ * @exception chatgpt_bridge_ToolError as AuditReader::snapshot().
  */
 
-sp_val *audit_reader_tool_results(const struct audit_reader *self, const char *audit_id)
+sp_val *AuditReader::tool_results(const char *audit_id) const
 {
-	sp_val *snapshot = audit_reader_snapshot(self, audit_id), *calls = spv_list(), *step;
+	sp_val *snapshot = this->snapshot(audit_id), *calls = spv_list(), *step;
 	int64_t index = -1;
 
 	if (!snapshot)
@@ -1562,7 +1546,7 @@ sp_val *audit_reader_tool_results(const struct audit_reader *self, const char *a
 		 */
 
 		if (spv_truthy(reference)) {
-			char *full = audit_reader_result(self, spv_as_str(reference));
+			char *full = this->result(spv_as_str(reference));
 
 			if (full) {
 				result = spv_str(full);
@@ -1914,16 +1898,16 @@ sp_val *chatgpt_bridge_tools(void)
  * @return The names; shared, never modified.
  */
 
-const struct sp_set *chatgpt_bridge_tool_names(void)
+const Set *chatgpt_bridge_tool_names(void)
 {
-	static struct sp_set *names;
+	static Set *names;
 
 	if (!names) {
-		struct sp_set *all = sp_set_new();
+		Set *all = Set::create();
 		sp_val *item;
 
 		SPV_LIST_FOREACH(chatgpt_bridge_tools(), item)
-			sp_set_add(all, spv_get_str(item, "name"));
+			Set::add(all, spv_get_str(item, "name"));
 
 		names = all;
 	}
@@ -1938,7 +1922,7 @@ const struct sp_set *chatgpt_bridge_tool_names(void)
 struct bridge_sinks {
 	bridge_events_sink_fn sink;		/**< The one a test gives; NULL for none. */
 	void *sink_ctx;
-	struct event_service *service;		/**< NULL without events. */
+	EventService *service;		/**< NULL without events. */
 };
 
 /**
@@ -1963,20 +1947,20 @@ static void fan_sinks(void *ctx, sp_val *event)
 	}
 
 	if (sinks->service)
-		event_service_publish(sinks->service, event);
+		sinks->service->publish(event);
 }
 
 /**
  * @brief The event service's way to learn a live session's group.
  *
- * @param ctx      The struct bridge.
+ * @param ctx      The Bridge.
  * @param session  A bridge session id.
  * @return The group; NULL for an unknown session.
  */
 
 static const char *group_of_session(void *ctx, const char *session)
 {
-	return bridge_session_group(static_cast<struct bridge*>(ctx), session);
+	return (static_cast<Bridge*>(ctx))->session_group(session);
 }
 
 /**
@@ -1991,32 +1975,32 @@ static const char *group_of_session(void *ctx, const char *session)
  * @return The bridge, with no session.
  */
 
-struct bridge *bridge_new(const char *launcher, const struct sp_strv *roots,
-			  const char *state_dir, const char *log_root,
-			  const struct bridge_opts *opts)
+Bridge *Bridge::create(const char *launcher, const Strv *roots,
+			      const char *state_dir, const char *log_root,
+			      const struct bridge_opts *opts)
 {
-	struct bridge *self = SP_NEW(struct bridge);
-	const struct sp_strv *allowed = opts && opts->allowed ? opts->allowed :
+	Bridge *self = SP_NEW(Bridge);
+	const Strv *allowed = opts && opts->allowed ? opts->allowed :
 							       chatgpt_bridge_default_allowed();
 	bridge_events_sink_fn sink = opts ? opts->event_sink : NULL;
 
 	self->launcher = launcher;
 	self->thinking = opts ? opts->thinking : NULL;
-	self->roots = sp_strv_new();
+	self->roots = Strv::create();
 
 	for (size_t i = 0; roots && i < roots->len; i++) {
 		char *root = sp_path_resolve(roots->items[i], false);
 
-		sp_strv_push(self->roots, root ? root : sp_path_abspath(roots->items[i]));
+		self->roots->push(root ? root : sp_path_abspath(roots->items[i]));
 		sp_err_clear();
 	}
 
 	self->state_dir = state_dir;
-	self->audit = audit_reader_new(state_dir);
+	self->audit = AuditReader::create(state_dir);
 	self->log_root = log_root;
-	self->spear_args = opts && opts->spear_args ? sp_strv_copy(opts->spear_args) :
-						       sp_strv_new();
-	self->allowed = sp_set_from_strv(allowed);
+	self->spear_args = opts && opts->spear_args ? opts->spear_args->copy() :
+						       Strv::create();
+	self->allowed = Set::from_strv(allowed);
 	self->env = spv_copy(opts && opts->env ? opts->env : sp_environ());
 
 	/*
@@ -2026,8 +2010,8 @@ struct bridge *bridge_new(const char *launcher, const struct sp_strv *roots,
 	 */
 
 	self->event_service = opts ? opts->event_service : NULL;
-	self->groups = self->event_service ? sp_set_copy(self->event_service->groups) :
-					     sp_set_new();
+	self->groups = self->event_service ? self->event_service->groups->copy() :
+					     Set::create();
 
 	if (sink && !self->event_service) {
 		self->event_sink = sink;
@@ -2042,19 +2026,19 @@ struct bridge *bridge_new(const char *launcher, const struct sp_strv *roots,
 		self->event_sink_ctx = sinks;
 	}
 
-	self->sessions = sp_map_new();
-	self->lock = sp_lock_new();
+	self->sessions = Map::create();
+	self->lock = Lock::create();
 
 	/* The shared tables are built once here, before any request thread. */
 
 	chatgpt_bridge_tool_names();
 	chatgpt_bridge_takes_value();
-	turn_recording_known_reasons();
+	TurnRecording::known_reasons();
 	id_pattern();
 	ansi();
 
 	if (self->event_service)
-		event_service_attach(self->event_service, group_of_session, self);
+		self->event_service->attach(group_of_session, self);
 
 	return self;
 }
@@ -2062,21 +2046,20 @@ struct bridge *bridge_new(const char *launcher, const struct sp_strv *roots,
 /**
  * @brief Tells the supervision group of a live session of this bridge.
  *
- * @param self        The bridge.
  * @param session_id  A bridge session id.
  * @return The group; NULL for an unknown or exited session, or one in no
  *         group.
  */
 
-const char *bridge_session_group(struct bridge *self, const char *session_id)
+const char *Bridge::session_group(const char *session_id)
 {
-	struct spear_process *process;
+	SpearProcess *process;
 
-	sp_lock_acquire(self->lock);
-	process = static_cast<struct spear_process*>(sp_map_get(self->sessions, session_id));
-	sp_lock_release(self->lock);
+	Lock::acquire(this->lock);
+	process = static_cast<SpearProcess*>(this->sessions->get(session_id));
+	Lock::release(this->lock);
 
-	return process && spear_process_alive(process) ? process->group : NULL;
+	return process && process->alive() ? process->group : NULL;
 }
 
 /**
@@ -2087,20 +2070,20 @@ const char *bridge_session_group(struct bridge *self, const char *session_id)
  * @return The session; NULL with a pending ToolError.
  */
 
-static struct spear_process *session_of(struct bridge *self, const sp_val *arguments)
+static SpearProcess *session_of(Bridge *self, const sp_val *arguments)
 {
 	sp_val *name = spv_get(arguments, "session");
-	struct spear_process *found = NULL;
+	SpearProcess *found = NULL;
 
-	sp_lock_acquire(self->lock);
+	Lock::acquire(self->lock);
 
 	if (spv_is_str(name))
-		found = static_cast<struct spear_process*>(sp_map_get(self->sessions, spv_as_str(name)));
+		found = static_cast<SpearProcess*>(self->sessions->get(spv_as_str(name)));
 
-	sp_lock_release(self->lock);
+	Lock::release(self->lock);
 
 	if (!found)
-		return static_cast<struct spear_process*>(sp_raise(&chatgpt_bridge_ToolError, "no bridge session %s; see list_sessions",
+		return static_cast<SpearProcess*>(sp_raise(&chatgpt_bridge_ToolError, "no bridge session %s; see list_sessions",
 				spv_repr(name)));
 
 	return found;
@@ -2117,7 +2100,7 @@ static struct spear_process *session_of(struct bridge *self, const sp_val *argum
  * @exception TypeError when it is not text.
  */
 
-static const char *cwd_of(struct bridge *self, const sp_val *requested)
+static const char *cwd_of(Bridge *self, const sp_val *requested)
 {
 	char *path;
 	bool served = false;
@@ -2164,7 +2147,7 @@ static const char *cwd_of(struct bridge *self, const sp_val *requested)
  * @exception TypeError when the argument cannot be iterated.
  */
 
-static sp_val *args_of(struct bridge *self, const sp_val *requested)
+static sp_val *args_of(Bridge *self, const sp_val *requested)
 {
 	sp_val *args = spv_list();
 	size_t index = 0;
@@ -2193,12 +2176,12 @@ static sp_val *args_of(struct bridge *self, const sp_val *requested)
 		if (spv_is_str(flag))
 			sp_partition(spv_as_str(flag), "=", &name, NULL);
 
-		if (!name || !sp_set_has(self->allowed, name))
+		if (!name || !Set::has(self->allowed, name))
 			return static_cast<sp_val*>(sp_raise(&chatgpt_bridge_ToolError,
 					"flag %s is not allowed by this bridge (allowed: %s)",
-					spv_repr(flag), sp_join(", ", sp_set_sorted(self->allowed))));
+					spv_repr(flag), sp_join(", ", self->allowed->sorted())));
 
-		if (sp_set_has(chatgpt_bridge_takes_value(), spv_as_str(flag))) {
+		if (Set::has(chatgpt_bridge_takes_value(), spv_as_str(flag))) {
 			index += 1;
 
 			if (index >= spv_len(args))
@@ -2223,9 +2206,9 @@ static sp_val *args_of(struct bridge *self, const sp_val *requested)
  * @return The audit ids, a list of values; NULL with a pending ToolError.
  */
 
-static sp_val *audit_ids(struct bridge *self, const sp_val *arguments)
+static sp_val *audit_ids(Bridge *self, const sp_val *arguments)
 {
-	struct spear_process *process;
+	SpearProcess *process;
 	sp_val *found, *out = spv_list();
 
 	if (spv_truthy(spv_get(arguments, "audit_session")))
@@ -2239,7 +2222,7 @@ static sp_val *audit_ids(struct bridge *self, const sp_val *arguments)
 	if (!process)
 		return NULL;
 
-	found = audit_reader_list(self->audit, spv_float(process->started - 1), 1000);
+	found = self->audit->list(spv_float(process->started - 1), 1000);
 
 	for (int64_t i = (int64_t)spv_len(found) - 1; i >= 0; i--)
 		spv_append(out, spv_get(spv_at(found, i), "audit_session"));
@@ -2256,18 +2239,18 @@ static sp_val *audit_ids(struct bridge *self, const sp_val *arguments)
  * @return {session, state, output, cursor, more}; NULL with a pending error.
  */
 
-static sp_val *output_of(struct spear_process *process, const sp_val *cursor, int64_t max_chars)
+static sp_val *output_of(SpearProcess *process, const sp_val *cursor, int64_t max_chars)
 {
 	int64_t end;
 	bool more;
-	char *text = chatgpt_bridge_page(spear_process_text(process), cursor, max_chars, &end,
+	char *text = chatgpt_bridge_page(process->text(), cursor, max_chars, &end,
 					 &more);
 
 	if (!text)
 		return NULL;
 
 	return spv_dict_of("session", spv_str(process->session_id),
-			   "state", spv_str(spear_process_state(process)), "output", spv_str(text),
+			   "state", spv_str(process->state()), "output", spv_str(text),
 			   "cursor", spv_int(end), "more", spv_bool(more), NULL);
 }
 
@@ -2361,7 +2344,7 @@ static sp_val *paged_json(const sp_val *value, const sp_val *arguments)
  * @param env   The session's environment, changed in place.
  */
 
-static void thinking_env(struct bridge *self, sp_val *env)
+static void thinking_env(Bridge *self, sp_val *env)
 {
 	if (!self->thinking)
 		return;
@@ -2385,22 +2368,22 @@ static void thinking_env(struct bridge *self, sp_val *env)
  * @exception OSError when the session cannot be started.
  */
 
-sp_val *bridge_start_session(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::start_session(Bridge *self, const sp_val *arguments)
 {
 	sp_val *group = spv_get(arguments, "group"), *args, *env, *out, *output;
-	struct sp_strv *command;
-	struct spear_process *process;
+	Strv *command;
+	SpearProcess *process;
 	const char *cwd;
 	char *session_id, *log_dir;
 	int64_t wait;
 
-	if (group && (!spv_is_str(group) || !sp_set_has(self->groups, spv_as_str(group))))
+	if (group && (!spv_is_str(group) || !Set::has(self->groups, spv_as_str(group))))
 		return static_cast<sp_val*>(sp_raise(&chatgpt_bridge_ToolError,
 				"group %s is not a supervision group the operator authorized%s",
 				sp_repr(sp_cpslice(text_of(group), 0, 64)),
-				sp_set_len(self->groups) ?
+				Set::len(self->groups) ?
 					sp_fmt(" (authorized: %s)",
-					       sp_join(", ", sp_set_sorted(self->groups))) :
+					       sp_join(", ", self->groups->sorted())) :
 					" (none is: events are off)"));
 
 	cwd = cwd_of(self, spv_get(arguments, "cwd"));
@@ -2413,8 +2396,8 @@ sp_val *bridge_start_session(struct bridge *self, const sp_val *arguments)
 	if (!args)
 		return NULL;
 
-	command = sp_strv_of(self->launcher, NULL);
-	sp_strv_extend(command, self->spear_args);
+	command = Strv::of(self->launcher, NULL);
+	command->extend(self->spear_args);
 	session_id = sp_slice(sp_uuid4_hex(), 0, 12);
 	log_dir = sp_path_join(self->log_root, session_id, NULL);
 
@@ -2428,7 +2411,7 @@ sp_val *bridge_start_session(struct bridge *self, const sp_val *arguments)
 			return static_cast<sp_val*>(sp_raise(&TypeError, "expected str, bytes or os.PathLike object, not %s",
 					type_name(arg)));
 
-		sp_strv_push(command, spv_as_str(arg));
+		command->push(spv_as_str(arg));
 	}
 
 	/*
@@ -2448,24 +2431,24 @@ sp_val *bridge_start_session(struct bridge *self, const sp_val *arguments)
 		spv_set(env, "SPEAR_BRIDGE_GROUP", group);
 
 	thinking_env(self, env);
-	process = spear_process_new(session_id, command, cwd, env, log_dir, self->event_sink,
+	process = SpearProcess::create(session_id, command, cwd, env, log_dir, self->event_sink,
 				    self->event_sink_ctx, spv_as_str(group));
 
 	if (!process)
 		return NULL;
 
-	sp_lock_acquire(self->lock);
-	sp_map_set(self->sessions, session_id, process);
-	sp_lock_release(self->lock);
+	Lock::acquire(self->lock);
+	self->sessions->set(session_id, process);
+	Lock::release(self->lock);
 
 	if (wait_of(arguments, &wait) < 0)
 		return NULL;
 
-	spear_process_wait(process, (double)wait);
-	out = spear_process_describe(process);
+	process->wait((double)wait);
+	out = process->describe();
 
 	if (self->thinking)
-		spv_set_str(out, "thinking", thinking_policy_describe(self->thinking));
+		spv_set_str(out, "thinking", self->thinking->describe());
 
 	output = output_of(process, spv_int(0), CHATGPT_BRIDGE_DEFAULT_CHARS);
 
@@ -2488,9 +2471,9 @@ sp_val *bridge_start_session(struct bridge *self, const sp_val *arguments)
  *            an empty message.
  */
 
-sp_val *bridge_send(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::send(Bridge *self, const sp_val *arguments)
 {
-	struct spear_process *process = session_of(self, arguments);
+	SpearProcess *process = session_of(self, arguments);
 	sp_val *message, *result;
 	int64_t cursor, wait;
 	bool was_busy;
@@ -2503,8 +2486,8 @@ sp_val *bridge_send(struct bridge *self, const sp_val *arguments)
 	if (!spv_is_str(message) || sp_empty(sp_strip(spv_as_str(message))))
 		return static_cast<sp_val*>(sp_raise(&chatgpt_bridge_ToolError, "message must be non-empty text"));
 
-	cursor = (int64_t)sp_cplen(spear_process_text(process));
-	was_busy = spear_process_send(process, spv_as_str(message));
+	cursor = (int64_t)sp_cplen(process->text());
+	was_busy = process->send(spv_as_str(message));
 
 	if (sp_err())
 		return NULL;
@@ -2515,7 +2498,7 @@ sp_val *bridge_send(struct bridge *self, const sp_val *arguments)
 	if (wait_of(arguments, &wait) < 0)
 		return NULL;
 
-	spear_process_wait(process, (double)wait);
+	process->wait((double)wait);
 	result = output_of(process, spv_int(cursor), CHATGPT_BRIDGE_DEFAULT_CHARS);
 
 	if (result && was_busy)
@@ -2534,15 +2517,15 @@ sp_val *bridge_send(struct bridge *self, const sp_val *arguments)
  * @exception chatgpt_bridge_ToolError for an unknown session.
  */
 
-sp_val *bridge_wait(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::wait(Bridge *self, const sp_val *arguments)
 {
-	struct spear_process *process = session_of(self, arguments);
+	SpearProcess *process = session_of(self, arguments);
 	int64_t wait;
 
 	if (!process || wait_of(arguments, &wait) < 0)
 		return NULL;
 
-	spear_process_wait(process, (double)wait);
+	process->wait((double)wait);
 
 	return output_of(process, cursor_arg(arguments), CHATGPT_BRIDGE_DEFAULT_CHARS);
 }
@@ -2556,9 +2539,9 @@ sp_val *bridge_wait(struct bridge *self, const sp_val *arguments)
  * @exception chatgpt_bridge_ToolError for an unknown session.
  */
 
-sp_val *bridge_read_output(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::read_output(Bridge *self, const sp_val *arguments)
 {
-	struct spear_process *process = session_of(self, arguments);
+	SpearProcess *process = session_of(self, arguments);
 	int64_t limit;
 
 	if (!process || limit_of(arguments, &limit) < 0)
@@ -2576,22 +2559,22 @@ sp_val *bridge_read_output(struct bridge *self, const sp_val *arguments)
  * @exception chatgpt_bridge_ToolError for an unknown session.
  */
 
-sp_val *bridge_interrupt(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::interrupt(Bridge *self, const sp_val *arguments)
 {
-	struct spear_process *process = session_of(self, arguments);
+	SpearProcess *process = session_of(self, arguments);
 
 	if (!process)
 		return NULL;
 
-	spear_process_interrupt(process);
+	process->interrupt();
 
 	if (sp_err())
 		return NULL;
 
-	spear_process_wait(process, 10);
+	process->wait(10);
 
 	return spv_dict_of("session", spv_str(process->session_id),
-			   "state", spv_str(spear_process_state(process)), NULL);
+			   "state", spv_str(process->state()), NULL);
 }
 
 /**
@@ -2603,20 +2586,20 @@ sp_val *bridge_interrupt(struct bridge *self, const sp_val *arguments)
  * @exception chatgpt_bridge_ToolError for an unknown session.
  */
 
-sp_val *bridge_stop_session(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::stop_session(Bridge *self, const sp_val *arguments)
 {
-	struct spear_process *process = session_of(self, arguments);
+	SpearProcess *process = session_of(self, arguments);
 
 	if (!process)
 		return NULL;
 
-	spear_process_stop(process, 10);
+	process->stop(10);
 
 	if (sp_err())
 		return NULL;
 
 	return spv_dict_of("session", spv_str(process->session_id),
-			   "state", spv_str(spear_process_state(process)), NULL);
+			   "state", spv_str(process->state()), NULL);
 }
 
 /**
@@ -2627,21 +2610,21 @@ sp_val *bridge_stop_session(struct bridge *self, const sp_val *arguments)
  * @return {bridge_sessions, audit_sessions}.
  */
 
-sp_val *bridge_list_sessions(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::list_sessions(Bridge *self, const sp_val *arguments)
 {
 	sp_val *mine = spv_list();
-	struct sp_vec *processes;
+	Vec *processes;
 
-	sp_lock_acquire(self->lock);
-	processes = sp_map_values(self->sessions);
+	Lock::acquire(self->lock);
+	processes = Map::values(self->sessions);
 
 	for (size_t i = 0; i < processes->len; i++)
-		spv_append(mine, spear_process_describe(static_cast<struct spear_process*>(processes->items[i])));
+		spv_append(mine, (static_cast<SpearProcess*>(processes->items[i]))->describe());
 
-	sp_lock_release(self->lock);
+	Lock::release(self->lock);
 
 	return spv_dict_of("bridge_sessions", mine,
-			   "audit_sessions", audit_reader_list(self->audit, NULL, 20), NULL);
+			   "audit_sessions", self->audit->list(NULL, 20), NULL);
 }
 
 /**
@@ -2653,19 +2636,19 @@ sp_val *bridge_list_sessions(struct bridge *self, const sp_val *arguments)
  * @return A list of event dicts, session by session.
  */
 
-sp_val *bridge_events(struct bridge *self)
+sp_val *Bridge::events(Bridge *self)
 {
-	struct sp_vec *processes;
+	Vec *processes;
 	sp_val *out = spv_list();
 
-	sp_lock_acquire(self->lock);
-	processes = sp_map_values(self->sessions);
-	sp_lock_release(self->lock);
+	Lock::acquire(self->lock);
+	processes = Map::values(self->sessions);
+	Lock::release(self->lock);
 
 	for (size_t i = 0; i < processes->len; i++) {
-		struct spear_process *process = static_cast<struct spear_process*>(processes->items[i]);
+		SpearProcess *process = static_cast<SpearProcess*>(processes->items[i]);
 
-		spv_extend(out, turn_tracker_events(process->tracker));
+		spv_extend(out, process->tracker->get_events());
 	}
 
 	return out;
@@ -2681,7 +2664,7 @@ sp_val *bridge_events(struct bridge *self)
  *            cannot be read.
  */
 
-sp_val *bridge_tool_results(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::tool_results(Bridge *self, const sp_val *arguments)
 {
 	sp_val *ids = audit_ids(self, arguments), *recorded = spv_list(), *id;
 
@@ -2689,7 +2672,7 @@ sp_val *bridge_tool_results(struct bridge *self, const sp_val *arguments)
 		return NULL;
 
 	SPV_LIST_FOREACH(ids, id) {
-		sp_val *calls = audit_reader_tool_results(self->audit, spv_as_str(id));
+		sp_val *calls = self->audit->tool_results(spv_as_str(id));
 
 		if (!calls)
 			return NULL;
@@ -2760,7 +2743,7 @@ static sp_val *original_request(const sp_val *snapshot, const sp_val *audit_id)
  *            cannot be read.
  */
 
-sp_val *bridge_transcript(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::transcript(Bridge *self, const sp_val *arguments)
 {
 	sp_val *ids = audit_ids(self, arguments), *out = spv_list(), *id;
 
@@ -2768,7 +2751,7 @@ sp_val *bridge_transcript(struct bridge *self, const sp_val *arguments)
 		return NULL;
 
 	SPV_LIST_FOREACH(ids, id) {
-		sp_val *snapshot = audit_reader_snapshot(self->audit, spv_as_str(id));
+		sp_val *snapshot = self->audit->snapshot(spv_as_str(id));
 		sp_val *conversation;
 
 		if (!snapshot)
@@ -2792,12 +2775,12 @@ sp_val *bridge_transcript(struct bridge *self, const sp_val *arguments)
  * @param self       The bridge.
  * @param arguments  reference, cursor, max_chars.
  * @return {result, cursor, more}; NULL with a pending error.
- * @exception chatgpt_bridge_ToolError as audit_reader_result().
+ * @exception chatgpt_bridge_ToolError as AuditReader::result().
  */
 
-sp_val *bridge_result(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::result(Bridge *self, const sp_val *arguments)
 {
-	char *text = audit_reader_result(self->audit, spv_get_str(arguments, "reference"));
+	char *text = self->audit->result(spv_get_str(arguments, "reference"));
 	int64_t limit, end;
 	bool more;
 	char *body;
@@ -2906,7 +2889,7 @@ static char *setting(const sp_val *env, const char *first, const char *other)
  * @return The reviewer; NULL with a pending ToolError.
  */
 
-static const char *reviewer_of(struct bridge *self, const sp_val *arguments, sp_val **env)
+static const char *reviewer_of(Bridge *self, const sp_val *arguments, sp_val **env)
 {
 	sp_val *given = spv_get(arguments, "reviewer");
 	const char *reviewer = spv_as_str(given);
@@ -2914,7 +2897,7 @@ static const char *reviewer_of(struct bridge *self, const sp_val *arguments, sp_
 	char *model = setting(self->env, "SPEAR_MODEL_NAME", "SPEAR_SUPERVISOR_OPENAI_MODEL");
 	char *key = setting(self->env, "SPEAR_SUPERVISOR_OPENAI_API_KEY", NULL);
 
-	if (!reviewer || !sp_strv_contains(chatgpt_bridge_reviewers(), reviewer))
+	if (!reviewer || !chatgpt_bridge_reviewers()->contains(reviewer))
 		return static_cast<const char*>(sp_raise(&chatgpt_bridge_ToolError,
 				"reviewer must be one of ('predicate', 'local', 'openai'), "
 				"explicitly named; there is no default"));
@@ -2986,7 +2969,7 @@ static const char *reviewer_of(struct bridge *self, const sp_val *arguments, sp_
  * @return The repair architect, "" for none; NULL with a pending ToolError.
  */
 
-static const char *repair_of(struct bridge *self, const sp_val *arguments, sp_val **env)
+static const char *repair_of(Bridge *self, const sp_val *arguments, sp_val **env)
 {
 	sp_val *given = spv_get(arguments, "repair");
 	const char *repair = spv_truthy(given) ? spv_as_str(given) : "";
@@ -2994,7 +2977,7 @@ static const char *repair_of(struct bridge *self, const sp_val *arguments, sp_va
 	char *model = setting(self->env, "SPEAR_MODEL_NAME", "SPEAR_SUPERVISOR_OPENAI_MODEL");
 	char *key = setting(self->env, "SPEAR_SUPERVISOR_OPENAI_API_KEY", NULL);
 
-	if (!repair || !sp_strv_contains(chatgpt_bridge_repairs(), repair))
+	if (!repair || !chatgpt_bridge_repairs()->contains(repair))
 		return static_cast<const char*>(sp_raise(&chatgpt_bridge_ToolError,
 				"repair must be one of ('', 'local', 'openai') (absent or 'local' "
 				"or 'openai'); there is no default"));
@@ -3046,7 +3029,7 @@ static const char *repair_of(struct bridge *self, const sp_val *arguments, sp_va
  * @return The environment dict.
  */
 
-static sp_val *launcher_env(struct bridge *self, const sp_val *env)
+static sp_val *launcher_env(Bridge *self, const sp_val *env)
 {
 	sp_val *launch_env = spv_copy(self->env);
 
@@ -3065,15 +3048,15 @@ static sp_val *launcher_env(struct bridge *self, const sp_val *env)
  * @param self       The bridge.
  * @param arguments  plan_path, reviewer, repair, interval.
  * @param launcher   The launcher; NULL for chatgpt_bridge_supervisor_launcher().
- * @return As bridge_supervisor_start().
+ * @return As Bridge::supervisor_start().
  */
 
-static sp_val *supervisor_start_with(struct bridge *self, const sp_val *arguments,
+static sp_val *supervisor_start_with(Bridge *self, const sp_val *arguments,
 				     const char *launcher)
 {
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *done;
-	struct sp_strv *command;
+	Strv *command;
 	sp_val *plan, *reviewer_env = NULL, *repair_env = NULL, *env, *started;
 	const char *reviewer, *repair;
 	char *plan_path = NULL, *pid_file, *out, *err;
@@ -3118,15 +3101,15 @@ static sp_val *supervisor_start_with(struct bridge *self, const sp_val *argument
 	if (arg_int(arguments, "interval", 5, &interval) < 0)
 		return NULL;
 
-	command = sp_strv_of(launcher, "start", "--plan", plan_path, "--worker",
+	command = Strv::of(launcher, "start", "--plan", plan_path, "--worker",
 			     spv_get_str(plan, "session"), "--reviewer", reviewer, "--interval",
 			     sp_int_str(interval < CHATGPT_BRIDGE_MAX_REVIEWER_WAIT ?
 						interval : CHATGPT_BRIDGE_MAX_REVIEWER_WAIT),
 			     NULL);
 
 	if (*repair) {
-		sp_strv_push(command, "--repair");
-		sp_strv_push(command, repair);
+		command->push("--repair");
+		command->push(repair);
 	}
 
 	/*
@@ -3184,20 +3167,20 @@ static sp_val *supervisor_start_with(struct bridge *self, const sp_val *argument
  * @exception chatgpt_bridge_ToolError naming what is missing or refused.
  */
 
-sp_val *bridge_supervisor_start(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::supervisor_start(Bridge *self, const sp_val *arguments)
 {
 	return supervisor_start_with(self, arguments, NULL);
 }
 
 /**
- * @brief Tool supervisor_status: whether a supervisor runs, and its state.
+ * @brief Tool Supervisor::status: whether a supervisor runs, and its state.
  *
  * @param self       The bridge.
  * @param arguments  None is read.
  * @return {running, pid, state}.
  */
 
-sp_val *bridge_supervisor_status(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::supervisor_status(Bridge *self, const sp_val *arguments)
 {
 	char *pid_file = sp_path_join(chatgpt_bridge_supervisor_run_dir(self->env),
 				      "supervisor.pid", NULL);
@@ -3216,9 +3199,9 @@ sp_val *bridge_supervisor_status(struct bridge *self, const sp_val *arguments)
  * @return {jsonl, cursor, more, file}; NULL with a pending error.
  */
 
-static sp_val *session_file(struct bridge *self, const sp_val *arguments, bool turns)
+static sp_val *session_file(Bridge *self, const sp_val *arguments, bool turns)
 {
-	struct spear_process *process = session_of(self, arguments);
+	SpearProcess *process = session_of(self, arguments);
 	const char *path;
 	char *text, *body;
 	int64_t limit, end;
@@ -3259,7 +3242,7 @@ static sp_val *session_file(struct bridge *self, const sp_val *arguments, bool t
  * @exception chatgpt_bridge_ToolError for an unknown session.
  */
 
-sp_val *bridge_trace(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::trace(Bridge *self, const sp_val *arguments)
 {
 	return session_file(self, arguments, false);
 }
@@ -3273,7 +3256,7 @@ sp_val *bridge_trace(struct bridge *self, const sp_val *arguments)
  * @exception chatgpt_bridge_ToolError for an unknown session.
  */
 
-sp_val *bridge_model_turns(struct bridge *self, const sp_val *arguments)
+sp_val *Bridge::model_turns(Bridge *self, const sp_val *arguments)
 {
 	return session_file(self, arguments, true);
 }
@@ -3282,12 +3265,11 @@ sp_val *bridge_model_turns(struct bridge *self, const sp_val *arguments)
  * @brief A tool of the bridge.
  */
 
-typedef sp_val *(*bridge_tool_fn)(struct bridge *self, const sp_val *arguments);
+typedef sp_val *(*bridge_tool_fn)(Bridge *self, const sp_val *arguments);
 
 /**
  * @brief Runs one tool by name.
  *
- * @param self       The bridge.
  * @param name       One of chatgpt_bridge_tool_names().
  * @param arguments  The tool's arguments; must be a dict.
  * @return What the tool answers; NULL with a pending error.
@@ -3295,29 +3277,29 @@ typedef sp_val *(*bridge_tool_fn)(struct bridge *self, const sp_val *arguments);
  *            are not an object, and whatever the tool refuses with.
  */
 
-sp_val *bridge_call(struct bridge *self, const char *name, const sp_val *arguments)
+sp_val *Bridge::call(const char *name, const sp_val *arguments)
 {
 	static const struct {
 		const char *name;
 		bridge_tool_fn run;
 	} table[] = {
-		{ "start_session", bridge_start_session },
-		{ "send", bridge_send },
-		{ "wait", bridge_wait },
-		{ "read_output", bridge_read_output },
-		{ "interrupt", bridge_interrupt },
-		{ "stop_session", bridge_stop_session },
-		{ "list_sessions", bridge_list_sessions },
-		{ "tool_results", bridge_tool_results },
-		{ "transcript", bridge_transcript },
-		{ "result", bridge_result },
-		{ "trace", bridge_trace },
-		{ "model_turns", bridge_model_turns },
-		{ "supervisor_status", bridge_supervisor_status },
-		{ "supervisor_start", bridge_supervisor_start },
+		{ "start_session", Bridge::start_session },
+		{ "send", Bridge::send },
+		{ "wait", Bridge::wait },
+		{ "read_output", Bridge::read_output },
+		{ "interrupt", Bridge::interrupt },
+		{ "stop_session", Bridge::stop_session },
+		{ "list_sessions", Bridge::list_sessions },
+		{ "tool_results", Bridge::tool_results },
+		{ "transcript", Bridge::transcript },
+		{ "result", Bridge::result },
+		{ "trace", Bridge::trace },
+		{ "model_turns", Bridge::model_turns },
+		{ "supervisor_status", Bridge::supervisor_status },
+		{ "supervisor_start", Bridge::supervisor_start },
 	};
 
-	if (!name || !sp_set_has(chatgpt_bridge_tool_names(), name))
+	if (!name || !Set::has(chatgpt_bridge_tool_names(), name))
 		return static_cast<sp_val*>(sp_raise(&chatgpt_bridge_ToolError, "unknown tool: %s", name ? name : "None"));
 
 	if (!spv_is_dict(arguments))
@@ -3325,7 +3307,7 @@ sp_val *bridge_call(struct bridge *self, const char *name, const sp_val *argumen
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(table); i++) {
 		if (sp_streq(table[i].name, name))
-			return table[i].run(self, arguments);
+			return table[i].run(this, arguments);
 	}
 
 	return static_cast<sp_val*>(sp_raise(&chatgpt_bridge_ToolError, "unknown tool: %s", name));
@@ -3337,24 +3319,23 @@ sp_val *bridge_call(struct bridge *self, const char *name, const sp_val *argumen
  * The sessions run in process groups of their own, so a signal to the
  * bridge does not reach them: the bridge ends them rather than orphan them.
  *
- * @param self  The bridge.
  */
 
-void bridge_close(struct bridge *self)
+void Bridge::close()
 {
-	struct sp_vec *running;
+	Vec *running;
 
-	sp_lock_acquire(self->lock);
-	running = sp_map_values(self->sessions);
-	sp_lock_release(self->lock);
+	Lock::acquire(this->lock);
+	running = Map::values(this->sessions);
+	Lock::release(this->lock);
 
 	for (size_t i = 0; i < running->len; i++) {
-		spear_process_stop(static_cast<struct spear_process*>(running->items[i]), 5);
+		(static_cast<SpearProcess*>(running->items[i]))->stop(5);
 		sp_err_clear();
 	}
 
-	if (self->event_service)
-		event_service_close(self->event_service, 3.0);
+	if (this->event_service)
+		this->event_service->close(3.0);
 }
 
 /**
@@ -3364,7 +3345,7 @@ void bridge_close(struct bridge *self)
  * @return The text.
  */
 
-char *chatgpt_bridge_instructions(const struct bridge *bridge)
+char *chatgpt_bridge_instructions(const Bridge *bridge)
 {
 	return sp_cat(CHATGPT_BRIDGE_INSTRUCTIONS,
 		      bridge && bridge->event_service ? CHATGPT_BRIDGE_EVENTS_INSTRUCTIONS : "",
@@ -3378,12 +3359,12 @@ char *chatgpt_bridge_instructions(const struct bridge *bridge)
  * @return {"tools": {}}, and the event service's own when there is one.
  */
 
-sp_val *chatgpt_bridge_capabilities(const struct bridge *bridge)
+sp_val *chatgpt_bridge_capabilities(const Bridge *bridge)
 {
 	sp_val *out = spv_dict_of("tools", spv_dict(), NULL);
 
 	if (bridge && bridge->event_service)
-		spv_update(out, event_service_capabilities(bridge->event_service));
+		spv_update(out, bridge->event_service->capabilities());
 
 	return out;
 }
@@ -3397,9 +3378,9 @@ sp_val *chatgpt_bridge_capabilities(const struct bridge *bridge)
  * @return The reply.
  */
 
-struct reply *reply_new(int64_t status, sp_val *body, sp_val *log)
+Reply *Reply::create(int64_t status, sp_val *body, sp_val *log)
 {
-	struct reply *self = SP_NEW(struct reply);
+	Reply *self = SP_NEW(Reply);
 
 	self->status = status;
 	self->body = body;
@@ -3441,7 +3422,7 @@ static bool printable_cp(uint32_t cp)
 
 static char *printable(const sp_val *value, int64_t limit)
 {
-	struct sp_buf *kept = sp_buf_new();
+	Buf *kept = Buf::create();
 	const char *p = text_of(value);
 	char *text;
 
@@ -3449,10 +3430,10 @@ static char *printable(const sp_val *value, int64_t limit)
 		uint32_t cp = sp_utf8_next(&p);
 
 		if (cp != ' ' && printable_cp(cp))
-			sp_buf_addcp(kept, cp);
+			kept->addcp(cp);
 	}
 
-	text = sp_cpslice(sp_buf_str(kept), 0, limit);
+	text = sp_cpslice(kept->str(), 0, limit);
 
 	return *text ? text : sp_strdup("-");
 }
@@ -3544,7 +3525,7 @@ static const char *era_of(const char *method, const char *header_version,
 
 	*version = spv_str(header_version);
 
-	if (sp_strv_contains(chatgpt_bridge_legacy_versions(), header_version))
+	if (chatgpt_bridge_legacy_versions()->contains(header_version))
 		return "legacy";
 
 	return "modern";
@@ -3675,7 +3656,7 @@ static struct refusal *modern_failure(const char *method, const sp_val *params,
 	}
 
 	if (!spv_is_str(version) ||
-	    !sp_strv_contains(chatgpt_bridge_modern_versions(), spv_as_str(version))) {
+	    !chatgpt_bridge_modern_versions()->contains(spv_as_str(version))) {
 		out->code = CHATGPT_BRIDGE_UNSUPPORTED_VERSION;
 		out->message = "Unsupported protocol version";
 		out->data = spv_dict_of("supported", spv_from_strv(chatgpt_bridge_supported_versions()),
@@ -3693,7 +3674,7 @@ static struct refusal *modern_failure(const char *method, const sp_val *params,
 	}
 
 	if (named && (sp_streq(method, "tools/call") ||
-		      sp_strv_contains(bridge_subscriptions_named_methods(), method))) {
+		      bridge_subscriptions_named_methods()->contains(method))) {
 		char *decoded = header_value(named);
 		sp_val *name = spv_get(params, "name");
 		bool same = decoded ? spv_eq(spv_str(decoded), name) : name == NULL;
@@ -3723,12 +3704,12 @@ static struct refusal *modern_failure(const char *method, const sp_val *params,
  *         tool may report.
  */
 
-static sp_val *dispatch(struct bridge *bridge, const char *method, const sp_val *ident,
+static sp_val *dispatch(Bridge *bridge, const char *method, const sp_val *ident,
 			const sp_val *params, bool modern, sp_val *log, const char *principal)
 {
 	if (sp_streq(method, "initialize")) {
 		const char *asked = spv_get_str(params, "protocolVersion");
-		const char *version = asked && sp_strv_contains(chatgpt_bridge_legacy_versions(),
+		const char *version = asked && chatgpt_bridge_legacy_versions()->contains(
 								asked) ?
 					      asked : chatgpt_bridge_legacy_versions()->items[0];
 
@@ -3759,11 +3740,11 @@ static sp_val *dispatch(struct bridge *bridge, const char *method, const sp_val 
 	 * asks of a server that does not offer it.
 	 */
 
-	if (sp_strv_contains(bridge_subscriptions_methods(), method) && bridge->event_service) {
+	if (bridge_subscriptions_methods()->contains(method) && bridge->event_service) {
 		sp_val *result, *payload, *data;
 
 		spv_set_str(log, "event", printable(spv_get(params, "name"), 64));
-		result = event_service_handle(bridge->event_service, method, params, principal);
+		result = bridge->event_service->handle(method, params, principal);
 
 		if (result)
 			return rpc_result(ident, result, modern);
@@ -3812,7 +3793,7 @@ static sp_val *dispatch(struct bridge *bridge, const char *method, const sp_val 
 
 		spv_set_str(log, "tool", printable(name, 64));
 
-		if (!spv_is_str(name) || !sp_set_has(chatgpt_bridge_tool_names(), spv_as_str(name)))
+		if (!spv_is_str(name) || !Set::has(chatgpt_bridge_tool_names(), spv_as_str(name)))
 			return rpc_error(ident, CHATGPT_BRIDGE_INVALID_PARAMS,
 					 sp_cat("Unknown tool: ", printable(name, 64), NULL), NULL);
 
@@ -3820,7 +3801,7 @@ static sp_val *dispatch(struct bridge *bridge, const char *method, const sp_val 
 			return rpc_error(ident, CHATGPT_BRIDGE_INVALID_PARAMS,
 					 "arguments must be an object", NULL);
 
-		value = bridge_call(bridge, spv_as_str(name),
+		value = bridge->call(spv_as_str(name),
 				    spv_truthy(arguments) ? arguments : spv_dict());
 
 		if (!value && sp_err()) {
@@ -3879,7 +3860,7 @@ static sp_val *log_fields(sp_val *first, const sp_val *rest)
  * @return The reply.
  */
 
-struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *message,
+Reply *chatgpt_bridge_respond(Bridge *bridge, const sp_val *message,
 				     const sp_val *headers, const char *principal)
 {
 	sp_val *method_value, *ident, *params, *meta, *meta_version, *version, *log, *answer;
@@ -3887,7 +3868,7 @@ struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *messag
 	sp_val *error;
 
 	if (!spv_is_dict(message) || !sp_streq(spv_get_str(message, "jsonrpc"), "2.0"))
-		return reply_new(400,
+		return Reply::create(400,
 				 rpc_error(NULL, CHATGPT_BRIDGE_INVALID_REQUEST,
 					   "not a JSON-RPC 2.0 message", NULL),
 				 spv_dict_of("rpc", spv_str("invalid"), NULL));
@@ -3898,7 +3879,7 @@ struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *messag
 	/* A notification, or a response from a client: accepted with no body. */
 
 	if (!spv_is_str(method_value) || !spv_has(message, "id"))
-		return reply_new(202, NULL,
+		return Reply::create(202, NULL,
 				 spv_dict_of("method", spv_str(printable(method_value, 64)),
 					     "rpc", spv_str("notification"), NULL));
 
@@ -3909,7 +3890,7 @@ struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *messag
 		params = spv_dict();
 
 	if (!spv_is_dict(params))
-		return reply_new(400,
+		return Reply::create(400,
 				 rpc_error(ident, CHATGPT_BRIDGE_INVALID_PARAMS,
 					   "params must be an object", NULL),
 				 spv_dict_of("method", spv_str(printable(method_value, 64)),
@@ -3932,10 +3913,10 @@ struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *messag
 	if (sp_streq(era, "modern")) {
 		struct refusal *failure = modern_failure(method, params, headers, header_version,
 							 meta_version);
-		struct sp_strv *missing = sp_strv_new();
+		Strv *missing = Strv::create();
 
 		if (failure)
-			return reply_new(400,
+			return Reply::create(400,
 					 rpc_error(ident, failure->code, failure->message,
 						   failure->data),
 					 log_fields(spv_dict_of("rpc", spv_int(failure->code), NULL),
@@ -3947,10 +3928,10 @@ struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *messag
 		 */
 
 		if (!spv_len(meta))
-			sp_strv_push(missing, "_meta");
+			missing->push("_meta");
 
 		if (!spv_has(headers, "mcp-method"))
-			sp_strv_push(missing, "Mcp-Method");
+			missing->push("Mcp-Method");
 
 		spv_set(log, "lenient", missing->len ? spv_str(sp_join(",", missing)) : NULL);
 	}
@@ -3963,7 +3944,7 @@ struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *messag
 	error = spv_get(answer, "error");
 
 	if (!error)
-		return reply_new(200, answer, log);
+		return Reply::create(200, answer, log);
 
 	spv_set(log, "rpc", spv_get(error, "code"));
 
@@ -3972,7 +3953,7 @@ struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *messag
 	 * so a client tells it apart from a server that hosts no MCP endpoint.
 	 */
 
-	return reply_new(sp_streq(era, "modern") &&
+	return Reply::create(sp_streq(era, "modern") &&
 					 spv_get_int(error, "code", 0) == CHATGPT_BRIDGE_METHOD_NOT_FOUND ?
 				 404 : 200,
 			 answer, log);
@@ -3987,10 +3968,10 @@ struct reply *chatgpt_bridge_respond(struct bridge *bridge, const sp_val *messag
  * @param started  Monotonic time the request arrived at, in seconds.
  */
 
-void chatgpt_bridge_log_exchange(const struct reply *reply, double started)
+void chatgpt_bridge_log_exchange(const Reply *reply, double started)
 {
 	sp_val *fields = spv_dict_of("http", spv_int(reply->status), NULL), *value;
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	const char *key;
 
 	spv_update(fields, reply->log);
@@ -3999,7 +3980,7 @@ void chatgpt_bridge_log_exchange(const struct reply *reply, double started)
 
 	SPV_DICT_FOREACH(fields, key, value) {
 		if (value)
-			sp_strv_push(parts, sp_fmt("%s=%s", key, spv_to_str(value)));
+			parts->push(sp_fmt("%s=%s", key, spv_to_str(value)));
 	}
 
 	fprintf(stderr, "[%s] mcp %s\n", CHATGPT_BRIDGE_SERVER_NAME, sp_join(" ", parts));
@@ -4016,7 +3997,7 @@ void chatgpt_bridge_log_exchange(const struct reply *reply, double started)
 static bool accepts_json(const sp_val *headers)
 {
 	const char *accept = spv_get_str(headers, "accept");
-	struct sp_strv *parts;
+	Strv *parts;
 
 	if (!accept)
 		return true;
@@ -4038,9 +4019,9 @@ static bool accepts_json(const sp_val *headers)
 }
 
 struct chatgpt_bridge_handler {
-	struct bridge *bridge;
+	Bridge *bridge;
 	const char *token;
-	struct sp_set *allowed_origins;	/**< Without a trailing slash, in lower case. */
+	Set *allowed_origins;	/**< Without a trailing slash, in lower case. */
 	const char *principal;		/**< The subscriber the token names. */
 };
 
@@ -4054,19 +4035,19 @@ struct chatgpt_bridge_handler {
  * @return The handler to serve requests with.
  */
 
-struct chatgpt_bridge_handler *chatgpt_bridge_make_handler(struct bridge *bridge,
+struct chatgpt_bridge_handler *chatgpt_bridge_make_handler(Bridge *bridge,
 							   const char *token,
-							   const struct sp_strv *origins)
+							   const Strv *origins)
 {
 	struct chatgpt_bridge_handler *self = SP_NEW(struct chatgpt_bridge_handler);
 
 	origins = origins ? origins : chatgpt_bridge_default_origins();
 	self->bridge = bridge;
 	self->token = token;
-	self->allowed_origins = sp_set_new();
+	self->allowed_origins = Set::create();
 
 	for (size_t i = 0; i < origins->len; i++)
-		sp_set_add(self->allowed_origins, sp_lower(sp_rstrip_chars(origins->items[i], "/")));
+		Set::add(self->allowed_origins, sp_lower(sp_rstrip_chars(origins->items[i], "/")));
 
 	self->principal = bridge_subscriptions_principal_for(token);
 	chatgpt_bridge_tools();
@@ -4083,7 +4064,7 @@ struct chatgpt_bridge_handler *chatgpt_bridge_make_handler(struct bridge *bridge
  * @return The dict; a name sent twice keeps its last value.
  */
 
-static sp_val *headers_of(const struct sp_httpd_req *req)
+static sp_val *headers_of(const HttpdReq *req)
 {
 	sp_val *headers = spv_dict();
 
@@ -4106,7 +4087,7 @@ static sp_val *headers_of(const struct sp_httpd_req *req)
  *         the path is not the endpoint's.
  */
 
-static int authorised(const struct chatgpt_bridge_handler *self, const struct sp_httpd_req *req)
+static int authorised(const struct chatgpt_bridge_handler *self, const HttpdReq *req)
 {
 	char *path = sp_rstrip_chars(req->path, "/");
 	const char *given = "";
@@ -4114,7 +4095,7 @@ static int authorised(const struct chatgpt_bridge_handler *self, const struct sp
 	if (sp_startswith(path, "/mcp/")) {
 		given = path + strlen("/mcp/");
 	} else if (sp_streq(path, "/mcp")) {
-		const char *header = sp_or(sp_httpd_req_header(req, "Authorization"), "");
+		const char *header = sp_or(req->header("Authorization"), "");
 
 		given = sp_startswith(header, "Bearer ") ? header + 7 : "";
 	} else {
@@ -4133,20 +4114,20 @@ static int authorised(const struct chatgpt_bridge_handler *self, const struct sp
  * @param allow   The Allow header's value; NULL for none.
  */
 
-static void send_answer(struct sp_httpd_resp *resp, int64_t status, const char *body,
+static void send_answer(HttpdResp *resp, int64_t status, const char *body,
 			const char *allow)
 {
 	size_t length = body ? strlen(body) : 0;
 
-	sp_httpd_resp_status(resp, (int)status, NULL);
+	resp->get_status((int)status, NULL);
 
 	if (length)
-		sp_httpd_resp_header(resp, "Content-Type", "application/json");
+		resp->header("Content-Type", "application/json");
 
 	if (allow)
-		sp_httpd_resp_header(resp, "Allow", allow);
+		resp->header("Allow", allow);
 
-	sp_httpd_resp_send(resp, body, length);
+	resp->send(body, length);
 	sp_err_clear();
 }
 
@@ -4158,7 +4139,7 @@ static void send_answer(struct sp_httpd_resp *resp, int64_t status, const char *
  * @param started  Monotonic time the request arrived at.
  */
 
-static void answer(struct sp_httpd_resp *resp, const struct reply *reply, double started)
+static void answer(HttpdResp *resp, const Reply *reply, double started)
 {
 	send_answer(resp, reply->status,
 		    reply->body ? sp_json_dumps_ex(reply->body, SP_JSON_UNICODE, -1) : NULL, NULL);
@@ -4175,16 +4156,16 @@ static void answer(struct sp_httpd_resp *resp, const struct reply *reply, double
  */
 
 static bool origin_refused(const struct chatgpt_bridge_handler *self,
-			   const struct sp_httpd_req *req, struct sp_httpd_resp *resp)
+			   const HttpdReq *req, HttpdResp *resp)
 {
-	const char *origin = sp_httpd_req_header(req, "Origin");
+	const char *origin = req->header("Origin");
 
-	if (!origin || sp_set_has(self->allowed_origins, sp_lower(sp_rstrip_chars(origin, "/"))))
+	if (!origin || Set::has(self->allowed_origins, sp_lower(sp_rstrip_chars(origin, "/"))))
 		return false;
 
-	sp_httpd_resp_close(resp);
+	resp->get_close();
 	answer(resp,
-	       reply_new(403, rpc_error(NULL, CHATGPT_BRIDGE_INVALID_REQUEST, "Origin not allowed",
+	       Reply::create(403, rpc_error(NULL, CHATGPT_BRIDGE_INVALID_REQUEST, "Origin not allowed",
 					NULL),
 			 spv_dict_of("rpc", spv_str("origin"),
 				     "origin", spv_str(printable(spv_str(origin), 64)), NULL)),
@@ -4204,8 +4185,8 @@ static bool origin_refused(const struct chatgpt_bridge_handler *self,
  * @param resp  Where to answer.
  */
 
-static void do_get(const struct chatgpt_bridge_handler *self, struct sp_httpd_req *req,
-		   struct sp_httpd_resp *resp)
+static void do_get(const struct chatgpt_bridge_handler *self, HttpdReq *req,
+		   HttpdResp *resp)
 {
 	int allowed = authorised(self, req);
 
@@ -4229,7 +4210,7 @@ static void do_get(const struct chatgpt_bridge_handler *self, struct sp_httpd_re
  * @return The reply; NULL with a pending error.
  */
 
-static struct reply *batch(const struct chatgpt_bridge_handler *self, const sp_val *messages,
+static Reply *batch(const struct chatgpt_bridge_handler *self, const sp_val *messages,
 			   const sp_val *headers)
 {
 	const char *version = spv_has(headers, "mcp-protocol-version") ?
@@ -4238,14 +4219,14 @@ static struct reply *batch(const struct chatgpt_bridge_handler *self, const sp_v
 
 	if (!spv_len(messages) ||
 	    !(sp_streq(version, "2025-03-26") || sp_streq(version, "2024-11-05")))
-		return reply_new(400,
+		return Reply::create(400,
 				 rpc_error(NULL, CHATGPT_BRIDGE_INVALID_REQUEST,
 					   "a batch is not allowed at this version", NULL),
 				 spv_dict_of("rpc", spv_int(CHATGPT_BRIDGE_INVALID_REQUEST),
 					     "method", spv_str("batch"), NULL));
 
 	SPV_LIST_FOREACH(messages, message) {
-		struct reply *reply = chatgpt_bridge_respond(self->bridge, message, headers,
+		Reply *reply = chatgpt_bridge_respond(self->bridge, message, headers,
 							     self->principal);
 
 		if (!reply)
@@ -4255,7 +4236,7 @@ static struct reply *batch(const struct chatgpt_bridge_handler *self, const sp_v
 			spv_append(bodies, reply->body);
 	}
 
-	return reply_new(spv_len(bodies) ? 200 : 202, spv_len(bodies) ? bodies : NULL,
+	return Reply::create(spv_len(bodies) ? 200 : 202, spv_len(bodies) ? bodies : NULL,
 			 spv_dict_of("era", spv_str("legacy"), "method", spv_str("batch"),
 				     "size", spv_int((int64_t)spv_len(messages)), NULL));
 }
@@ -4268,16 +4249,16 @@ static struct reply *batch(const struct chatgpt_bridge_handler *self, const sp_v
  * @param resp  Where to answer.
  */
 
-static void do_post(const struct chatgpt_bridge_handler *self, struct sp_httpd_req *req,
-		    struct sp_httpd_resp *resp)
+static void do_post(const struct chatgpt_bridge_handler *self, HttpdReq *req,
+		    HttpdResp *resp)
 {
 	double started = sp_time_monotonic();
 	int allowed = authorised(self, req);
-	struct sp_buf *raw = sp_buf_new();
+	Buf *raw = Buf::create();
 	sp_val *headers, *message;
 	const char *kind, *given;
 	char *media = NULL;
-	struct reply *reply;
+	Reply *reply;
 	int64_t length = 0;
 
 	/*
@@ -4286,7 +4267,7 @@ static void do_post(const struct chatgpt_bridge_handler *self, struct sp_httpd_r
 	 */
 
 	if (allowed != 1) {
-		sp_httpd_resp_close(resp);
+		resp->get_close();
 		send_answer(resp, allowed < 0 ? 404 : 401, NULL, NULL);
 
 		return;
@@ -4302,7 +4283,7 @@ static void do_post(const struct chatgpt_bridge_handler *self, struct sp_httpd_r
 		length = -1;
 
 	if (length < 0 || length > CHATGPT_BRIDGE_MAX_BODY) {
-		answer(resp, reply_new(length > CHATGPT_BRIDGE_MAX_BODY ? 413 : 400, NULL,
+		answer(resp, Reply::create(length > CHATGPT_BRIDGE_MAX_BODY ? 413 : 400, NULL,
 				       spv_dict_of("rpc", spv_str("body"), NULL)),
 		       started);
 
@@ -4311,7 +4292,7 @@ static void do_post(const struct chatgpt_bridge_handler *self, struct sp_httpd_r
 
 	while ((int64_t)raw->len < length) {
 		size_t got = 0;
-		char *chunk = sp_httpd_req_read(req, (size_t)(length - (int64_t)raw->len), &got);
+		char *chunk = req->read((size_t)(length - (int64_t)raw->len), &got);
 
 		if (!chunk)
 			return;
@@ -4319,7 +4300,7 @@ static void do_post(const struct chatgpt_bridge_handler *self, struct sp_httpd_r
 		if (!got)
 			break;
 
-		sp_buf_addn(raw, chunk, got);
+		raw->addn(chunk, got);
 	}
 
 	kind = spv_has(headers, "content-type") ? spv_get_str(headers, "content-type") :
@@ -4327,14 +4308,14 @@ static void do_post(const struct chatgpt_bridge_handler *self, struct sp_httpd_r
 	sp_partition(kind, ";", &media, NULL);
 
 	if (!sp_contains(sp_lower(media), "json")) {
-		answer(resp, reply_new(415, NULL, spv_dict_of("rpc", spv_str("content-type"), NULL)),
+		answer(resp, Reply::create(415, NULL, spv_dict_of("rpc", spv_str("content-type"), NULL)),
 		       started);
 
 		return;
 	}
 
 	if (!accepts_json(headers)) {
-		answer(resp, reply_new(406, NULL, spv_dict_of("rpc", spv_str("accept"), NULL)),
+		answer(resp, Reply::create(406, NULL, spv_dict_of("rpc", spv_str("accept"), NULL)),
 		       started);
 
 		return;
@@ -4342,17 +4323,17 @@ static void do_post(const struct chatgpt_bridge_handler *self, struct sp_httpd_r
 
 	message = NULL;
 
-	if (strlen(sp_buf_str(raw)) == raw->len && sp_utf8_valid(raw->data, raw->len))
-		message = sp_json_loads(sp_buf_str(raw));
+	if (strlen(raw->str()) == raw->len && sp_utf8_valid(raw->data, raw->len))
+		message = sp_json_loads(raw->str());
 
-	if (!message && (sp_err() || strlen(sp_buf_str(raw)) != raw->len ||
+	if (!message && (sp_err() || strlen(raw->str()) != raw->len ||
 			 !sp_utf8_valid(raw->data, raw->len))) {
 		if (sp_err() && !sp_err_is(&ValueError))
 			return;
 
 		sp_err_clear();
 		answer(resp,
-		       reply_new(400, rpc_error(NULL, CHATGPT_BRIDGE_PARSE_ERROR, "Parse error", NULL),
+		       Reply::create(400, rpc_error(NULL, CHATGPT_BRIDGE_PARSE_ERROR, "Parse error", NULL),
 				 spv_dict_of("rpc", spv_int(CHATGPT_BRIDGE_PARSE_ERROR), NULL)),
 		       started);
 
@@ -4381,7 +4362,7 @@ static void do_post(const struct chatgpt_bridge_handler *self, struct sp_httpd_r
  * @param resp  Where to answer.
  */
 
-static void serve(void *ctx, struct sp_httpd_req *req, struct sp_httpd_resp *resp)
+static void serve(void *ctx, HttpdReq *req, HttpdResp *resp)
 {
 	const struct chatgpt_bridge_handler *self = static_cast<const struct chatgpt_bridge_handler*>(ctx);
 
@@ -4390,7 +4371,7 @@ static void serve(void *ctx, struct sp_httpd_req *req, struct sp_httpd_resp *res
 	else if (sp_streq(req->method, "POST"))
 		do_post(self, req, resp);
 	else
-		sp_httpd_resp_error(resp, 501,
+		resp->error(501,
 				    sp_fmt("Unsupported method (%s)", sp_repr(req->method)));
 }
 
@@ -4477,10 +4458,10 @@ char *chatgpt_bridge_load_token(const char *path)
  * @exception ValueError naming what is not a group name.
  */
 
-struct sp_set *chatgpt_bridge_event_groups(const struct sp_strv *given, const char *path)
+Set *chatgpt_bridge_event_groups(const Strv *given, const char *path)
 {
-	struct sp_set *groups = given ? sp_set_from_strv(given) : sp_set_new();
-	struct sp_strv *wrong = sp_strv_new(), *lines, *all;
+	Set *groups = given ? Set::from_strv(given) : Set::create();
+	Strv *wrong = Strv::create(), *lines, *all;
 	char *text = sp_fs_read_text(path);
 
 	if (!text) {
@@ -4497,18 +4478,18 @@ struct sp_set *chatgpt_bridge_event_groups(const struct sp_strv *given, const ch
 		char *line = sp_strip(lines->items[i]);
 
 		if (*line && !sp_startswith(sp_lstrip(lines->items[i]), "#"))
-			sp_set_add(groups, line);
+			Set::add(groups, line);
 	}
 
-	all = sp_set_sorted(groups);
+	all = groups->sorted();
 
 	for (size_t i = 0; i < all->len; i++) {
-		if (!sp_re_match(bridge_subscriptions_group(), all->items[i]))
-			sp_strv_push(wrong, all->items[i]);
+		if (!bridge_subscriptions_group()->match(all->items[i]))
+			wrong->push(all->items[i]);
 	}
 
 	if (wrong->len)
-		return static_cast<struct sp_set*>(sp_raise(&ValueError, "not a group name: %s", sp_join(", ", wrong)));
+		return static_cast<Set*>(sp_raise(&ValueError, "not a group name: %s", sp_join(", ", wrong)));
 
 	return groups;
 }
@@ -4522,16 +4503,16 @@ struct sp_set *chatgpt_bridge_event_groups(const struct sp_strv *given, const ch
  * @param token      The bridge's token, which names the one subscriber.
  * @param options    The event options of the command line.
  * @return The service; NULL, with no error, when no group is authorized;
- *         NULL with a pending error as event_service_new().
+ *         NULL with a pending error as EventService::create().
  */
 
-struct event_service *chatgpt_bridge_event_service(const struct sp_set *groups,
+EventService *chatgpt_bridge_event_service(const Set *groups,
 						   const char *state_dir, const char *token,
 						   const struct chatgpt_bridge_options *options)
 {
-	struct bridge_webhooks_transport *transport;
+	BridgeWebhooksTransport *transport;
 
-	if (!groups || !sp_set_len(groups))
+	if (!groups || !Set::len(groups))
 		return NULL;
 
 	transport = bridge_webhooks_transport_new(SP_TEMP(struct bridge_webhooks_transport_opts, {
@@ -4540,7 +4521,7 @@ struct event_service *chatgpt_bridge_event_service(const struct sp_set *groups,
 		.hosts = options->event_callback_host,
 	}));
 
-	return event_service_new(groups,
+	return EventService::create(groups,
 				 sp_path_join(state_dir, "bridge", "events", "subscriptions.json",
 					      NULL),
 				 bridge_subscriptions_principal_for(token),
@@ -4563,14 +4544,14 @@ struct event_service *chatgpt_bridge_event_service(const struct sp_set *groups,
  * @exception ThinkingConfigurationError when the profile does not hold.
  */
 
-struct thinking_policy *chatgpt_bridge_operator_thinking(const char *profile,
+ThinkingPolicy *chatgpt_bridge_operator_thinking(const char *profile,
 							 const sp_val *budget,
 							 const sp_val *env)
 {
 	if (!sp_empty(profile) || budget)
-		return thinking_policy_new(sp_empty(profile) ? "unrestricted" : profile, budget);
+		return ThinkingPolicy::create(sp_empty(profile) ? "unrestricted" : profile, budget);
 
-	return thinking_policy_from_env(env);
+	return ThinkingPolicy::from_env(env);
 }
 
 /**
@@ -4581,9 +4562,9 @@ struct thinking_policy *chatgpt_bridge_operator_thinking(const char *profile,
  * @return Its values; NULL when the option has no value at all.
  */
 
-static struct sp_strv *list_option(const sp_val *args, const char *dest)
+static Strv *list_option(const sp_val *args, const char *dest)
 {
-	sp_val *value = sp_args_get(args, dest);
+	sp_val *value = Args::get(args, dest);
 
 	return value ? spv_to_strv(value) : NULL;
 }
@@ -4621,83 +4602,83 @@ int chatgpt_bridge_main(int argc, char **argv)
 		.prog = "spear-bridge",
 		.description = "A SPEAR session driven over MCP, for an assistant that is not SPEAR.",
 	};
-	struct sp_args *parser = sp_args_new(&popts);
+	Args *parser = Args::create(&popts);
 	struct chatgpt_bridge_options options = { 0 };
-	struct thinking_policy *thinking;
-	struct event_service *events;
+	ThinkingPolicy *thinking;
+	EventService *events;
 	struct chatgpt_bridge_handler *handler;
-	struct sp_strv *origins, *roots;
-	struct sp_set *groups;
-	struct bridge *bridge;
-	struct sp_httpd *server;
+	Strv *origins, *roots;
+	Set *groups;
+	Bridge *bridge;
+	Httpd *server;
 	const char *state_dir_default = sp_env_get("SPEAR_STATE_DIR", "");
 	const char *state_dir, *token, *token_origin;
 	char *token_file;
 	sp_val *args;
 
-	sp_args_add(parser, "--host", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("127.0.0.1") }));
-	sp_args_add(parser, "--port", SP_TEMP(struct sp_args_opt, {
+	parser->add("--host", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("127.0.0.1") }));
+	parser->add("--port", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(CHATGPT_BRIDGE_DEFAULT_PORT), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--root", SP_TEMP(struct sp_args_opt, {
+	parser->add("--root", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
 		.help = "a directory sessions may run in (repeatable; default: the current "
 			"directory)" }));
-	sp_args_add(parser, "--spear-arg", SP_TEMP(struct sp_args_opt, {
+	parser->add("--spear-arg", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
 		.help = "a spear-chat argument given to every session" }));
-	sp_args_add(parser, "--allow-arg", SP_TEMP(struct sp_args_opt, {
+	parser->add("--allow-arg", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .help = "a spear-chat flag a client may add (repeatable)" }));
-	sp_args_add(parser, "--state-dir", SP_TEMP(struct sp_args_opt, {
+	parser->add("--state-dir", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(*state_dir_default ? state_dir_default :
 						     chatgpt_bridge_app_dir()) }));
-	sp_args_add(parser, "--allow-origin", SP_TEMP(struct sp_args_opt, {
+	parser->add("--allow-origin", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
 		.help = "an Origin a request may carry besides ChatGPT's (repeatable)" }));
-	sp_args_add(parser, "--launcher", SP_TEMP(struct sp_args_opt, {
+	parser->add("--launcher", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_path_join(chatgpt_bridge_app_dir(), "spear-chat.sh", NULL)) }));
-	sp_args_add(parser, "--thinking", SP_TEMP(struct sp_args_opt, {
+	parser->add("--thinking", SP_TEMP(struct sp_args_opt, {
 		.choices = spv_from_strv(thinking_profiles()),
 		.help = "the thinking profile of every session (default: SPEAR_THINKING, else "
 			"unrestricted)" }));
-	sp_args_add(parser, "--thinking-budget", SP_TEMP(struct sp_args_opt, {
+	parser->add("--thinking-budget", SP_TEMP(struct sp_args_opt, {
 		.type = &sp_args_type_int,
 		.help = "reasoning tokens per model call, with --thinking bounded" }));
-	sp_args_add(parser, "--new-token", SP_TEMP(struct sp_args_opt, {
+	parser->add("--new-token", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "replace the stored token (invalidates the old URL)" }));
-	sp_args_add(parser, "--event-group", SP_TEMP(struct sp_args_opt, {
+	parser->add("--event-group", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
 		.help = "a supervision group whose turn ends are offered as MCP events "
 			"(repeatable; also read from <state>/bridge/event-groups)" }));
-	sp_args_add(parser, "--event-callback-host", SP_TEMP(struct sp_args_opt, {
+	parser->add("--event-callback-host", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
 		.help = "a host webhook callbacks may go to (repeatable; '.example.com' for its "
 			"subdomains; default: any public host)" }));
-	sp_args_add(parser, "--event-allow-private", SP_TEMP(struct sp_args_opt, {
+	parser->add("--event-allow-private", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "test receivers only: allow callbacks to private and loopback addresses" }));
-	sp_args_add(parser, "--event-ca-file", SP_TEMP(struct sp_args_opt, {
+	parser->add("--event-ca-file", SP_TEMP(struct sp_args_opt, {
 		.help = "test receivers only: the CA their certificate is checked against" }));
-	args = sp_args_parse_argv(parser, argc, argv);
+	args = parser->parse_argv(argc, argv);
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	options.host = sp_args_get_str(args, "host");
-	options.port = sp_args_get_int(args, "port", CHATGPT_BRIDGE_DEFAULT_PORT);
+	options.host = Args::get_str(args, "host");
+	options.port = Args::get_int(args, "port", CHATGPT_BRIDGE_DEFAULT_PORT);
 	options.root = list_option(args, "root");
 	options.spear_arg = list_option(args, "spear_arg");
 	options.allow_arg = list_option(args, "allow_arg");
-	options.state_dir = sp_args_get_str(args, "state_dir");
+	options.state_dir = Args::get_str(args, "state_dir");
 	options.allow_origin = list_option(args, "allow_origin");
-	options.launcher = sp_args_get_str(args, "launcher");
-	options.thinking = sp_args_get_str(args, "thinking");
-	options.thinking_budget = sp_args_get(args, "thinking_budget");
-	options.new_token = spv_truthy(sp_args_get(args, "new_token"));
+	options.launcher = Args::get_str(args, "launcher");
+	options.thinking = Args::get_str(args, "thinking");
+	options.thinking_budget = Args::get(args, "thinking_budget");
+	options.new_token = spv_truthy(Args::get(args, "new_token"));
 	options.event_group = list_option(args, "event_group");
 	options.event_callback_host = list_option(args, "event_callback_host");
-	options.event_allow_private = spv_truthy(sp_args_get(args, "event_allow_private"));
-	options.event_ca_file = sp_args_get_str(args, "event_ca_file");
+	options.event_allow_private = spv_truthy(Args::get(args, "event_allow_private"));
+	options.event_ca_file = Args::get_str(args, "event_ca_file");
 
 	thinking = chatgpt_bridge_operator_thinking(options.thinking, options.thinking_budget,
 						    NULL);
@@ -4710,9 +4691,9 @@ int chatgpt_bridge_main(int argc, char **argv)
 
 		reason = sp_strdup(sp_err_msg());
 		sp_err_clear();
-		sp_args_error(parser, "%s", reason);
+		parser->error("%s", reason);
 
-		return sp_args_exit_code();
+		return Args::exit_code();
 	}
 
 	state_dir = sp_path_pure(options.state_dir);
@@ -4741,9 +4722,9 @@ int chatgpt_bridge_main(int argc, char **argv)
 
 		reason = sp_strdup(sp_err_msg());
 		sp_err_clear();
-		sp_args_error(parser, "%s", reason);
+		parser->error("%s", reason);
 
-		return sp_args_exit_code();
+		return Args::exit_code();
 	}
 
 	events = chatgpt_bridge_event_service(groups, state_dir, token, &options);
@@ -4752,8 +4733,8 @@ int chatgpt_bridge_main(int argc, char **argv)
 		return failed();
 
 	roots = options.root && options.root->len ? options.root :
-						    sp_strv_of(sp_fs_getcwd(), NULL);
-	bridge = bridge_new(options.launcher, roots, state_dir,
+						    Strv::of(sp_fs_getcwd(), NULL);
+	bridge = Bridge::create(options.launcher, roots, state_dir,
 			    sp_path_join(state_dir, "bridge", "sessions", NULL),
 			    SP_TEMP(struct bridge_opts, {
 				    .spear_args = options.spear_arg,
@@ -4761,10 +4742,10 @@ int chatgpt_bridge_main(int argc, char **argv)
 				    .thinking = thinking,
 				    .event_service = events,
 			    }));
-	origins = sp_strv_copy(chatgpt_bridge_default_origins());
-	sp_strv_extend(origins, options.allow_origin);
+	origins = chatgpt_bridge_default_origins()->copy();
+	origins->extend(options.allow_origin);
 	handler = chatgpt_bridge_make_handler(bridge, token, origins);
-	server = sp_httpd_new(SP_TEMP(struct sp_httpd_opts, {
+	server = Httpd::create(SP_TEMP(struct sp_httpd_opts, {
 				      .host = options.host,
 				      .port = (int)options.port,
 				      .close_grace = 0.1,
@@ -4781,9 +4762,9 @@ int chatgpt_bridge_main(int argc, char **argv)
 	printf("  token      : %s\n", token_origin);
 	printf("  roots      : %s\n", sp_join(", ", bridge->roots));
 	printf("  state      : %s\n", state_dir);
-	printf("  thinking   : %s\n", thinking_policy_describe(thinking));
+	printf("  thinking   : %s\n", thinking->describe());
 	printf("  events     : %s%s\n",
-	       sp_set_len(groups) ? sp_join(", ", sp_set_sorted(groups)) : "off",
+	       Set::len(groups) ? sp_join(", ", groups->sorted()) : "off",
 	       events && options.event_allow_private ? " (private callbacks allowed: test only)" :
 						       "");
 	printf("  For ChatGPT, expose this port through an HTTPS tunnel and add "
@@ -4800,11 +4781,11 @@ int chatgpt_bridge_main(int argc, char **argv)
 	sp_signal_interrupt(SIGTERM);
 	sp_err_clear();
 
-	if (sp_httpd_serve_forever(server) < 0 && sp_err_is(&KeyboardInterrupt))
+	if (server->serve_forever() < 0 && sp_err_is(&KeyboardInterrupt))
 		sp_err_clear();
 
-	sp_httpd_close(server);
-	bridge_close(bridge);
+	Httpd::close(server);
+	bridge->close();
 
 	return sp_err() ? 1 : 0;
 }

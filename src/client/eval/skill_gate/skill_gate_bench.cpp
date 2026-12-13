@@ -61,7 +61,7 @@ const char *skill_gate_bench_here(void)
  * @exception KeyError when a project entry has no "path".
  */
 
-struct workspace_context *skill_gate_bench_workspace_for(const char *name,
+WorkspaceContext *skill_gate_bench_workspace_for(const char *name,
 							 const sp_val *workspaces,
 							 const sp_val *projects)
 {
@@ -74,18 +74,18 @@ struct workspace_context *skill_gate_bench_workspace_for(const char *name,
 		const char *path;
 
 		if (!spv_has(spec, "path"))
-			return static_cast<struct workspace_context*>(sp_raise(&KeyError, "'path'"));
+			return static_cast<WorkspaceContext*>(sp_raise(&KeyError, "'path'"));
 
 		path = spv_to_str(spv_get(spec, "path"));
 
-		return workspace_context_from_session(name, spec, true, path, path, NULL, NULL);
+		return WorkspaceContext::from_session(name, spec, true, path, path, NULL, NULL);
 	}
 
 	entry = spv_get(workspaces, name);
 	registered = spv_truthy(spv_get(entry, "registered"));
 	root = sp_fmt("/nonexistent/%s", name);
 
-	return workspace_context_from_session(registered ? name : "", spv_get(entry, "spec"),
+	return WorkspaceContext::from_session(registered ? name : "", spv_get(entry, "spec"),
 					      registered, root, root, NULL, NULL);
 }
 
@@ -95,12 +95,12 @@ struct workspace_context *skill_gate_bench_workspace_for(const char *name,
  * @return The embedder; NULL with a pending error when it cannot be set up.
  */
 
-struct mini_lm *mini_lm_new(void)
+MiniLm *MiniLm::create()
 {
-	struct mini_lm *self = SP_NEW(struct mini_lm);
+	MiniLm *self = SP_NEW(MiniLm);
 
-	self->function = (void *)vector_store_default_embedding_function;
-	self->cache = sp_map_new();
+	self->function = (void *)VectorStore::default_embedding_function;
+	self->cache = Map::create();
 
 	return self;
 }
@@ -108,21 +108,20 @@ struct mini_lm *mini_lm_new(void)
 /**
  * @brief Embeds a text, once.
  *
- * @param self  The embedder.
  * @param text  Text to embed.
  * @param dim   Receives the number of components.
  * @return The vector, shared with the cache; NULL with a pending error when
  *         the embedding fails.
  */
 
-const float *mini_lm_vector(struct mini_lm *self, const char *text, size_t *dim)
+const float *MiniLm::vector(const char *text, size_t *dim)
 {
-	struct cached_vector *cached = static_cast<struct cached_vector*>(sp_map_get(self->cache, text));
+	struct cached_vector *cached = static_cast<struct cached_vector*>(this->cache->get(text));
 
 	if (!cached) {
-		vector_store_embed_fn embed = (vector_store_embed_fn)self->function;
+		vector_store_embed_fn embed = (vector_store_embed_fn)this->function;
 		size_t n = 0;
-		float *data = embed(NULL, sp_strv_of(text, NULL), &n);
+		float *data = embed(NULL, Strv::of(text, NULL), &n);
 
 		if (!data)
 			return NULL;
@@ -130,7 +129,7 @@ const float *mini_lm_vector(struct mini_lm *self, const char *text, size_t *dim)
 		cached = SP_NEW(struct cached_vector);
 		cached->data = data;
 		cached->dim = n;
-		sp_map_set(self->cache, text, cached);
+		this->cache->set(text, cached);
 	}
 
 	*dim = cached->dim;
@@ -141,7 +140,6 @@ const float *mini_lm_vector(struct mini_lm *self, const char *text, size_t *dim)
 /**
  * @brief Measures the cosine distance between two texts.
  *
- * @param self   The embedder.
  * @param left   First text.
  * @param right  Second text.
  * @return One minus the cosine of their vectors. 0 with a pending error on
@@ -149,18 +147,18 @@ const float *mini_lm_vector(struct mini_lm *self, const char *text, size_t *dim)
  * @exception ZeroDivisionError when one of the vectors is null.
  */
 
-double mini_lm_distance(struct mini_lm *self, const char *left, const char *right)
+double MiniLm::distance(const char *left, const char *right)
 {
 	double dot = 0, na = 0, nb = 0, norm;
 	const float *a, *b;
 	size_t da, db, i;
 
-	a = mini_lm_vector(self, left, &da);
+	a = this->vector(left, &da);
 
 	if (!a)
 		return 0;
 
-	b = mini_lm_vector(self, right, &db);
+	b = this->vector(right, &db);
 
 	if (!b)
 		return 0;
@@ -195,10 +193,10 @@ double mini_lm_distance(struct mini_lm *self, const char *left, const char *righ
  * @return The trigger terms, in order; empty when the skill declares none.
  */
 
-struct sp_strv *skill_gate_bench_triggers(const struct skill *skill)
+Strv *skill_gate_bench_triggers(const Skill *skill)
 {
-	const char *value = static_cast<const char*>(skill->extra ? sp_map_get(skill->extra, "triggers") : NULL);
-	struct sp_strv *found = sp_strv_new(), *items;
+	const char *value = static_cast<const char*>(skill->extra ? skill->extra->get("triggers") : NULL);
+	Strv *found = Strv::create(), *items;
 	size_t i;
 
 	items = sp_split(sp_strip_chars(value ? value : "", "[]"), ",");
@@ -207,7 +205,7 @@ struct sp_strv *skill_gate_bench_triggers(const struct skill *skill)
 		char *item = sp_strip(items->items[i]);
 
 		if (!sp_empty(item))
-			sp_strv_push(found, sp_strip_chars(item, "'\""));
+			found->push(sp_strip_chars(item, "'\""));
 	}
 
 	return found;
@@ -224,16 +222,16 @@ struct sp_strv *skill_gate_bench_triggers(const struct skill *skill)
  * @return true when at least one trigger occurs.
  */
 
-bool skill_gate_bench_triggered(const struct skill *skill, const char *request)
+bool skill_gate_bench_triggered(const Skill *skill, const char *request)
 {
-	struct sp_strv *terms = skill_gate_bench_triggers(skill);
+	Strv *terms = skill_gate_bench_triggers(skill);
 	char *words = sp_lower(request);
 	size_t i;
 
 	for (i = 0; i < terms->len; i++) {
-		char *pattern = sp_fmt("(?<![\\w-])%s(?![\\w-])", sp_re_escape(sp_lower(terms->items[i])));
+		char *pattern = sp_fmt("(?<![\\w-])%s(?![\\w-])", Re::escape(sp_lower(terms->items[i])));
 
-		if (sp_re_search_p(pattern, 0, words))
+		if (Re::search_p(pattern, 0, words))
 			return true;
 	}
 
@@ -247,7 +245,7 @@ bool skill_gate_bench_triggered(const struct skill *skill, const char *request)
  * @return "skill:<name>".
  */
 
-static char *skill_id(const struct skill *skill)
+static char *skill_id(const Skill *skill)
 {
 	return sp_fmt("skill:%s", skill->name);
 }
@@ -255,17 +253,17 @@ static char *skill_id(const struct skill *skill)
 /**
  * @brief Indexes a library by skill identifier.
  *
- * @param library  The skills (struct skill *).
- * @return Map, "skill:<name>" -> struct skill *, in library order.
+ * @param library  The skills (Skill *).
+ * @return Map, "skill:<name>" -> Skill *, in library order.
  */
 
-static struct sp_map *by_id(const struct sp_vec *library)
+static Map *by_id(const Vec *library)
 {
-	struct sp_map *map = sp_map_new();
+	Map *map = Map::create();
 	size_t i;
 
 	for (i = 0; i < library->len; i++)
-		sp_map_set(map, skill_id(static_cast<const struct skill*>(library->items[i])), library->items[i]);
+		map->set(skill_id(static_cast<const Skill*>(library->items[i])), library->items[i]);
 
 	return map;
 }
@@ -308,7 +306,7 @@ static sp_val *nearest_first(const sp_val *ids, const sp_val *distance)
  *
  * @param spec      The case file: {"cases": [{"id", "workspace", "request",
  *                  "phases", "relevant", "irrelevant"}], "workspaces": {...}}.
- * @param library   The skills (struct skill *).
+ * @param library   The skills (Skill *).
  * @param projects  As skill_gate_bench_workspace_for().
  * @param minilm    The embedder.
  * @return A list of row dicts: "case", "phase", "eligible" (ids
@@ -318,23 +316,23 @@ static sp_val *nearest_first(const sp_val *ids, const sp_val *distance)
  * @exception KeyError when a case lacks one of its keys.
  */
 
-sp_val *skill_gate_bench_evaluate(const sp_val *spec, const struct sp_vec *library,
-				  const sp_val *projects, struct mini_lm *minilm)
+sp_val *skill_gate_bench_evaluate(const sp_val *spec, const Vec *library,
+				  const sp_val *projects, MiniLm *minilm)
 {
-	struct sp_map *index = by_id(library);
-	struct sp_vec *entries = sp_vec_new(), *candidates;
+	Map *index = by_id(library);
+	Vec *entries = Vec::create(), *candidates;
 	sp_val *rows = spv_list(), *workspaces = spv_get(spec, "workspaces"), *c, *phase;
-	struct sp_strv *ids = sp_map_keys(index);
+	Strv *ids = Map::keys(index);
 	size_t i;
 
 	for (i = 0; i < library->len; i++) {
-		const struct skill *skill = static_cast<const struct skill*>(library->items[i]);
+		const Skill *skill = static_cast<const Skill*>(library->items[i]);
 		struct context_sources_skill_entry *entry = SP_NEW(struct context_sources_skill_entry);
 
 		entry->name = skill->name;
-		entry->text = skill_document(skill);
-		entry->names = skill->scope_declared ? skill->scope : sp_strv_new();
-		sp_vec_push(entries, entry);
+		entry->text = skill->document();
+		entry->names = skill->scope_declared ? skill->scope : Strv::create();
+		entries->push(entry);
 	}
 
 	candidates = context_sources_skill_candidates(entries);
@@ -343,7 +341,7 @@ sp_val *skill_gate_bench_evaluate(const sp_val *spec, const struct sp_vec *libra
 		workspaces = spv_dict();
 
 	SPV_LIST_FOREACH(spv_get(spec, "cases"), c) {
-		struct workspace_context *workspace;
+		WorkspaceContext *workspace;
 		const char *request = spv_get_str(c, "request");
 
 		if (!spv_has(c, "workspace") || !spv_has(c, "phases") || !request)
@@ -358,13 +356,13 @@ sp_val *skill_gate_bench_evaluate(const sp_val *spec, const struct sp_vec *libra
 			return NULL;
 
 		SPV_LIST_FOREACH(spv_get(c, "phases"), phase) {
-			struct context_selection *selection;
+			ContextSelection *selection;
 			sp_val *eligible = spv_list(), *distance = spv_dict();
 			double started = sp_time_perf_counter();
 			size_t j;
 
 			selection = deterministic_context_selector_select(
-				deterministic_context_selector_new(), workspace, spv_as_str(phase),
+				DeterministicContextSelector::create(), workspace, spv_as_str(phase),
 				candidates, request, NULL);
 
 			if (!selection)
@@ -375,8 +373,8 @@ sp_val *skill_gate_bench_evaluate(const sp_val *spec, const struct sp_vec *libra
 							      selection->selected->items[j])->item_id));
 
 			for (j = 0; j < ids->len; j++) {
-				const struct skill *skill = static_cast<const struct skill*>(sp_map_get(index, ids->items[j]));
-				double d = mini_lm_distance(minilm, request, skill_document(skill));
+				const Skill *skill = static_cast<const Skill*>(index->get(ids->items[j]));
+				double d = minilm->distance(request, skill->document());
 
 				if (sp_err())
 					return NULL;
@@ -400,7 +398,7 @@ sp_val *skill_gate_bench_evaluate(const sp_val *spec, const struct sp_vec *libra
  * @param row        A row of skill_gate_bench_evaluate().
  * @param policy     "all", "metadata", or anything else for the similarity
  *                   lookup ("current").
- * @param library    The skills (struct skill *).
+ * @param library    The skills (Skill *).
  * @param threshold  Distance kept, a float; callers default to
  *                   SKILL_GATE_BENCH_DISTANCE. NULL only with "all".
  * @param cap        Skills kept at most, an int; callers default to
@@ -409,40 +407,40 @@ sp_val *skill_gate_bench_evaluate(const sp_val *spec, const struct sp_vec *libra
  * @exception TypeError when a policy that compares distances has no threshold.
  */
 
-struct sp_strv *skill_gate_bench_choose(const sp_val *row, const char *policy,
-					const struct sp_vec *library, const sp_val *threshold,
+Strv *skill_gate_bench_choose(const sp_val *row, const char *policy,
+					const Vec *library, const sp_val *threshold,
 					const sp_val *cap)
 {
-	struct sp_map *index = by_id(library);
+	Map *index = by_id(library);
 	const sp_val *distance = spv_get(row, "distance");
 	const char *request = spv_get_str(spv_get(row, "case"), "request");
 	sp_val *ranked = nearest_first(spv_get(row, "eligible"), distance), *item;
-	struct sp_strv *chosen = sp_strv_new();
+	Strv *chosen = Strv::create();
 
 	if (sp_streq(policy, "all")) {
 		chosen = spv_to_strv(ranked);
 	} else if (sp_streq(policy, "metadata")) {
 		SPV_LIST_FOREACH(ranked, item) {
 			const char *id = spv_as_str(item);
-			const struct skill *skill = static_cast<const struct skill*>(sp_map_get(index, id));
+			const Skill *skill = static_cast<const Skill*>(index->get(id));
 			bool declares = skill_gate_bench_triggers(skill)->len > 0;
 
 			if (declares) {
 				if (skill_gate_bench_triggered(skill, request))
-					sp_strv_push(chosen, id);
+					chosen->push(id);
 
 				continue;
 			}
 
 			if (!spv_is_number(threshold))
-				return static_cast<struct sp_strv*>(sp_raise(&TypeError, "'<=' not supported between instances of "
+				return static_cast<Strv*>(sp_raise(&TypeError, "'<=' not supported between instances of "
 							    "'float' and 'NoneType'"));
 
 			if (spv_get_float(distance, id, 0) <= spv_as_float(threshold, 0))
-				sp_strv_push(chosen, id);
+				chosen->push(id);
 		}
 	} else {
-		struct sp_set *hits = sp_set_new();
+		Set *hits = Set::create();
 		sp_val *nearest = spv_get(row, "nearest");
 		size_t i;
 
@@ -450,23 +448,23 @@ struct sp_strv *skill_gate_bench_choose(const sp_val *row, const char *policy,
 			const char *id = spv_as_str(spv_at(nearest, (int64_t)i));
 
 			if (!spv_is_number(threshold))
-				return static_cast<struct sp_strv*>(sp_raise(&TypeError, "'<=' not supported between instances of "
+				return static_cast<Strv*>(sp_raise(&TypeError, "'<=' not supported between instances of "
 							    "'float' and 'NoneType'"));
 
 			if (spv_get_float(distance, id, 0) <= spv_as_float(threshold, 0))
-				sp_set_add(hits, id);
+				Set::add(hits, id);
 		}
 
 		SPV_LIST_FOREACH(ranked, item) {
-			if (sp_set_has(hits, spv_as_str(item)))
-				sp_strv_push(chosen, spv_as_str(item));
+			if (Set::has(hits, spv_as_str(item)))
+				chosen->push(spv_as_str(item));
 		}
 	}
 
 	if (!cap)
 		return chosen;
 
-	return sp_strv_slice(chosen, 0, spv_as_int(cap, 0));
+	return Strv::slice(chosen, 0, spv_as_int(cap, 0));
 }
 
 /**
@@ -477,14 +475,14 @@ struct sp_strv *skill_gate_bench_choose(const sp_val *row, const char *policy,
  * @return The set of the kept members.
  */
 
-static struct sp_set *within(const sp_val *list, const struct sp_set *keep)
+static Set *within(const sp_val *list, const Set *keep)
 {
-	struct sp_set *found = sp_set_new();
+	Set *found = Set::create();
 	sp_val *item;
 
 	SPV_LIST_FOREACH(list, item) {
-		if (spv_is_str(item) && sp_set_has(keep, spv_as_str(item)))
-			sp_set_add(found, spv_as_str(item));
+		if (spv_is_str(item) && Set::has(keep, spv_as_str(item)))
+			Set::add(found, spv_as_str(item));
 	}
 
 	return found;
@@ -497,7 +495,7 @@ static struct sp_set *within(const sp_val *list, const struct sp_set *keep)
  *
  * @param rows    Rows of skill_gate_bench_evaluate().
  * @param picks   What the policy chose for each row, in the same order
- *                (struct sp_strv *).
+ *                (Strv *).
  * @param tokens  Dict, skill id -> token cost of its document.
  * @return A dict: "precision", "recall" (1.0 when nothing was chosen or
  *         relevant), "false_inclusions", "false_exclusions", "average" and
@@ -508,7 +506,7 @@ static struct sp_set *within(const sp_val *list, const struct sp_set *keep)
  * @exception KeyError when a chosen skill has no token cost.
  */
 
-sp_val *skill_gate_bench_tally(const sp_val *rows, const struct sp_vec *picks,
+sp_val *skill_gate_bench_tally(const sp_val *rows, const Vec *picks,
 			       const sp_val *tokens)
 {
 	int64_t truth = 0, false_in = 0, false_out = 0, maximum = 0, total = 0;
@@ -517,26 +515,26 @@ sp_val *skill_gate_bench_tally(const sp_val *rows, const struct sp_vec *picks,
 	size_t r = 0, i;
 
 	SPV_LIST_FOREACH(rows, row) {
-		const struct sp_strv *picked = static_cast<const struct sp_strv*>(r < picks->len ? picks->items[r] : sp_strv_new());
-		struct sp_set *eligible = sp_set_from_strv(spv_to_strv(spv_get(row, "eligible")));
+		const Strv *picked = static_cast<const Strv*>(r < picks->len ? picks->items[r] : Strv::create());
+		Set *eligible = Set::from_strv(spv_to_strv(spv_get(row, "eligible")));
 		sp_val *c = spv_get(row, "case");
-		struct sp_set *relevant = within(spv_get(c, "relevant"), eligible);
-		struct sp_set *irrelevant = within(spv_get(c, "irrelevant"), eligible);
-		struct sp_set *chosen = sp_set_from_strv(picked);
-		struct sp_strv *wrong, *missed, *members;
+		Set *relevant = within(spv_get(c, "relevant"), eligible);
+		Set *irrelevant = within(spv_get(c, "irrelevant"), eligible);
+		Set *chosen = Set::from_strv(picked);
+		Strv *wrong, *missed, *members;
 		char *where;
 
-		wrong = sp_set_sorted(sp_set_intersection(chosen, irrelevant));
-		missed = sp_set_sorted(sp_set_difference(relevant, chosen));
-		truth += (int64_t)sp_set_len(sp_set_intersection(chosen, relevant));
+		wrong = chosen->intersection(irrelevant)->sorted();
+		missed = relevant->difference(chosen)->sorted();
+		truth += (int64_t)Set::len(chosen->intersection(relevant));
 		false_in += (int64_t)wrong->len;
 		false_out += (int64_t)missed->len;
-		total += (int64_t)sp_set_len(chosen);
+		total += (int64_t)Set::len(chosen);
 
-		if (r == 0 || (int64_t)sp_set_len(chosen) > maximum)
-			maximum = (int64_t)sp_set_len(chosen);
+		if (r == 0 || (int64_t)Set::len(chosen) > maximum)
+			maximum = (int64_t)Set::len(chosen);
 
-		members = sp_set_items(chosen);
+		members = Set::items(chosen);
 
 		for (i = 0; i < members->len; i++) {
 			if (!spv_has(tokens, members->items[i]))
@@ -591,7 +589,7 @@ struct policy {
  * @param cap       Skills kept at most, an int; NULL for no cap.
  */
 
-static void add_policy(struct sp_vec *policies, const char *label, const char *name,
+static void add_policy(Vec *policies, const char *label, const char *name,
 		       sp_val *threshold, sp_val *cap)
 {
 	struct policy *policy = SP_NEW(struct policy);
@@ -600,7 +598,7 @@ static void add_policy(struct sp_vec *policies, const char *label, const char *n
 	policy->name = name;
 	policy->threshold = threshold;
 	policy->cap = cap;
-	sp_vec_push(policies, policy);
+	policies->push(policy);
 }
 
 /**
@@ -650,13 +648,13 @@ static int run(const sp_val *args)
 {
 	static const double thresholds[] = { 0.65, 0.75, 0.85 };
 	static const int64_t caps[] = { 2, 3, 0 };
-	const char *projects_file = sp_args_get_str(args, "projects");
-	struct sp_vec *library, *policies = sp_vec_new();
+	const char *projects_file = Args::get_str(args, "projects");
+	Vec *library, *policies = Vec::create();
 	sp_val *spec, *projects, *tokens = spv_dict(), *rows, *row, *ms = spv_list();
 	int64_t with_triggers = 0, top[3] = { 0, 0, 0 }, relevant_total = 0;
 	size_t i, t, c;
 
-	spec = load_json(sp_args_get_str(args, "cases"));
+	spec = load_json(Args::get_str(args, "cases"));
 
 	if (!spec)
 		return -1;
@@ -666,22 +664,22 @@ static int run(const sp_val *args)
 	if (!projects)
 		return -1;
 
-	library = skill_library_load_library(sp_args_get_str(args, "skills"));
+	library = Skill::library_load_library(Args::get_str(args, "skills"));
 
 	if (!library)
 		return -1;
 
 	for (i = 0; i < library->len; i++) {
-		const struct skill *skill = static_cast<const struct skill*>(library->items[i]);
+		const Skill *skill = static_cast<const Skill*>(library->items[i]);
 
 		spv_set_int(tokens, skill_id(skill),
-			    context_selection_estimate_tokens(skill_document(skill)));
+			    ContextSelection::estimate_tokens(skill->document()));
 
 		if (skill_gate_bench_triggers(skill)->len)
 			with_triggers++;
 	}
 
-	rows = skill_gate_bench_evaluate(spec, library, projects, mini_lm_new());
+	rows = skill_gate_bench_evaluate(spec, library, projects, MiniLm::create());
 
 	if (!rows)
 		return -1;
@@ -713,19 +711,19 @@ static int run(const sp_val *args)
 
 	for (i = 0; i < policies->len; i++) {
 		const struct policy *policy = static_cast<const struct policy*>(policies->items[i]);
-		struct sp_vec *picks = sp_vec_new();
+		Vec *picks = Vec::create();
 		sp_val *result, *mistake;
 		bool reference;
 
 		SPV_LIST_FOREACH(rows, row) {
-			struct sp_strv *chosen = skill_gate_bench_choose(row, policy->name, library,
+			Strv *chosen = skill_gate_bench_choose(row, policy->name, library,
 									 policy->threshold,
 									 policy->cap);
 
 			if (!chosen)
 				return -1;
 
-			sp_vec_push(picks, chosen);
+			picks->push(chosen);
 		}
 
 		result = skill_gate_bench_tally(rows, picks, tokens);
@@ -748,7 +746,7 @@ static int run(const sp_val *args)
 			    policy->threshold &&
 			    spv_as_float(policy->threshold, 0) == SKILL_GATE_BENCH_DISTANCE;
 
-		if (sp_args_get_bool(args, "details") || reference) {
+		if (Args::get_bool(args, "details") || reference) {
 			SPV_LIST_FOREACH(spv_get(result, "mistakes"), mistake)
 				printf("       %s\n", spv_as_str(mistake));
 		}
@@ -758,14 +756,14 @@ static int run(const sp_val *args)
 
 	SPV_LIST_FOREACH(rows, row) {
 		sp_val *ranked = nearest_first(spv_get(row, "eligible"), spv_get(row, "distance"));
-		struct sp_set *eligible = sp_set_from_strv(spv_to_strv(spv_get(row, "eligible")));
-		struct sp_set *relevant = within(spv_get(spv_get(row, "case"), "relevant"), eligible);
+		Set *eligible = Set::from_strv(spv_to_strv(spv_get(row, "eligible")));
+		Set *relevant = within(spv_get(spv_get(row, "case"), "relevant"), eligible);
 		int k;
 
-		relevant_total += (int64_t)sp_set_len(relevant);
+		relevant_total += (int64_t)Set::len(relevant);
 
 		for (k = 1; k <= 3; k++)
-			top[k - 1] += (int64_t)sp_set_len(within(spv_slice(ranked, 0, k), relevant));
+			top[k - 1] += (int64_t)Set::len(within(spv_slice(ranked, 0, k), relevant));
 	}
 
 	printf("  rank of relevant eligible skills by MiniLM distance: in top-1 %lld/%lld, "
@@ -777,7 +775,7 @@ static int run(const sp_val *args)
 	SPV_LIST_FOREACH(rows, row) {
 		sp_val *c_ = spv_get(row, "case"), *marks = spv_dict(), *item;
 		sp_val *distance = spv_get(row, "distance");
-		struct sp_strv *shown = sp_strv_new();
+		Strv *shown = Strv::create();
 
 		SPV_LIST_FOREACH(spv_get(c_, "relevant"), item)
 			spv_set_str(marks, spv_to_str(item), "*");
@@ -792,7 +790,7 @@ static int run(const sp_val *args)
 			if (!sp_partition(id, ":", &head, &name))
 				return SP_RAISE_INT(&IndexError, "list index out of range");
 
-			sp_strv_push(shown, sp_fmt("%s%s=%.2f", name, sp_or(spv_get_str(marks, id), ""),
+			shown->push(sp_fmt("%s%s=%.2f", name, sp_or(spv_get_str(marks, id), ""),
 						   spv_get_float(distance, id, 0)));
 		}
 
@@ -824,22 +822,22 @@ static int run(const sp_val *args)
 
 int skill_gate_bench_main(int argc, char **argv)
 {
-	struct sp_args *parser = sp_args_new(SP_TEMP(struct sp_args_parser_opt, {
+	Args *parser = Args::create(SP_TEMP(struct sp_args_parser_opt, {
 		.description = "Labelled benchmark for the skill gate: which skills a turn is "
 			       "offered." }));
 	sp_val *args;
 	int status;
 
-	sp_args_add(parser, "--skills", SP_TEMP(struct sp_args_opt, {
+	parser->add("--skills", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_path_join(skill_gate_bench_here(), "fixture", NULL)) }));
-	sp_args_add(parser, "--cases", SP_TEMP(struct sp_args_opt, {
+	parser->add("--cases", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_path_join(skill_gate_bench_here(), "cases.json", NULL)) }));
-	sp_args_add(parser, "--projects", NULL);
-	sp_args_add(parser, "--details", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	args = sp_args_parse_argv(parser, argc, argv);
+	parser->add("--projects", NULL);
+	parser->add("--details", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
+	args = parser->parse_argv(argc, argv);
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	status = run(args);
 	fflush(stdout);

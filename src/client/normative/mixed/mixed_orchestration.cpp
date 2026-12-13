@@ -47,8 +47,8 @@
  */
 
 struct metered {
-	struct model_backend face;    /**< What the passes are given. */
-	struct model_backend *inner;  /**< The backend being metered. */
+	ModelBackend face;    /**< What the passes are given. */
+	ModelBackend *inner;  /**< The backend being metered. */
 	sp_val *tokens;               /**< The record's token dict. */
 	const char *phase;            /**< Bucket the next request is counted in. */
 };
@@ -60,14 +60,14 @@ struct metered {
  *         implementation "NO_CHANGE" and normative status "NOT_DEMONSTRATED".
  */
 
-struct mixed_record *mixed_record_new(void)
+MixedRecord *MixedRecord::create()
 {
-	struct mixed_record *self = SP_NEW(struct mixed_record);
+	MixedRecord *self = SP_NEW(MixedRecord);
 
 	self->packet = NULL;
 	self->prepass = "";
-	self->statuses = sp_vec_new();
-	self->checks = sp_vec_new();
+	self->statuses = Vec::create();
+	self->checks = Vec::create();
 	self->implementation = "NO_CHANGE";
 	self->normative = NORMATIVE_CONSTRAINTS_NOT_DEMONSTRATED;
 	self->verdict = "";
@@ -75,7 +75,7 @@ struct mixed_record *mixed_record_new(void)
 	self->tokens = spv_dict();
 	self->excluded = 0;
 	self->report = spv_dict();
-	self->check_runs = sp_vec_new();
+	self->check_runs = Vec::create();
 
 	return self;
 }
@@ -93,7 +93,7 @@ struct mixed_record *mixed_record_new(void)
 
 static char *fill(const char *template_, const char *const *names, const char *const *values)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *p = template_;
 
 	while (*p) {
@@ -104,7 +104,7 @@ static char *fill(const char *template_, const char *const *names, const char *c
 				size_t len = strlen(names[i]);
 
 				if (strncmp(p + 1, names[i], len) == 0 && p[1 + len] == '}') {
-					sp_buf_add(buf, values[i]);
+					buf->add(values[i]);
 					p += len + 2;
 					done = true;
 					break;
@@ -113,10 +113,10 @@ static char *fill(const char *template_, const char *const *names, const char *c
 		}
 
 		if (!done)
-			sp_buf_addc(buf, *p++);
+			buf->addc(*p++);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -135,13 +135,13 @@ static char *fill(const char *template_, const char *const *names, const char *c
  * @return MIXED_ORCHESTRATION_PREPASS_ANSWERED, _WITHHELD or _FAILED.
  */
 
-const char *mixed_orchestration_prepass_outcome(const struct agent_context *normative,
-						const struct agent_result *prepass,
-						const struct normative_constraint_set *packet,
+const char *mixed_orchestration_prepass_outcome(const AgentContext *normative,
+						const AgentResult *prepass,
+						const NormativeConstraintSet *packet,
 						const char **reason)
 {
-	const struct finalization *window = normative->finalization;
-	const struct standard_answer_policy *policy = normative->standard_policy;
+	const Finalization *window = normative->finalization;
+	const StandardAnswerPolicy *policy = normative->standard_policy;
 	enum runtime_terminal_reason ended = prepass->terminal_reason;
 	const char *why = "";
 	const char *outcome = MIXED_ORCHESTRATION_PREPASS_ANSWERED;
@@ -213,13 +213,13 @@ static void metered_count(struct metered *self, const sp_val *usage)
  * @return The turn; NULL with a pending error.
  */
 
-static struct model_turn *metered_complete(void *self, const char *system,
-					   const struct sp_vec *conversation,
-					   const struct sp_vec *tools, bool use_tools,
+static ModelTurn *metered_complete(void *self, const char *system,
+					   const Vec *conversation,
+					   const Vec *tools, bool use_tools,
 					   model_backend_token_fn on_token, void *on_token_ctx)
 {
 	struct metered *metered = static_cast<struct metered*>(self);
-	struct model_turn *turn = model_backend_complete(metered->inner, system, conversation,
+	ModelTurn *turn = metered->inner->get_complete(system, conversation,
 							 tools, use_tools, on_token, on_token_ctx);
 
 	if (turn)
@@ -242,14 +242,14 @@ static struct model_turn *metered_complete(void *self, const char *system,
  * @return The raw turn; NULL with a pending error.
  */
 
-static struct raw_turn *metered_complete_messages(void *self, const sp_val *messages,
+static RawTurn *metered_complete_messages(void *self, const sp_val *messages,
 						  const sp_val *tools, int64_t max_tokens,
 						  model_backend_token_fn on_token,
 						  void *on_token_ctx, model_backend_stop_fn stop,
 						  void *stop_ctx)
 {
 	struct metered *metered = static_cast<struct metered*>(self);
-	struct raw_turn *turn = model_backend_complete_messages(metered->inner, messages, tools,
+	RawTurn *turn = metered->inner->get_complete_messages(messages, tools,
 								max_tokens, on_token, on_token_ctx,
 								stop, stop_ctx);
 
@@ -296,7 +296,7 @@ static sp_val *metered_attr(void *self, const char *name)
  * @return The metered backend, in the "prepass" phase.
  */
 
-static struct metered *metered_new(struct model_backend *inner, sp_val *tokens)
+static struct metered *metered_new(ModelBackend *inner, sp_val *tokens)
 {
 	struct metered *self = SP_NEW(struct metered);
 
@@ -324,10 +324,10 @@ static struct metered *metered_new(struct model_backend *inner, sp_val *tokens)
  * @return true when the three passes should run instead of one loop.
  */
 
-bool mixed_orchestration_applies(const struct task_controller *controller,
-				 const struct task_request *request,
-				 const struct agent_context *context,
-				 const struct tool_view *view)
+bool mixed_orchestration_applies(const TaskController *controller,
+				 const TaskRequest *request,
+				 const AgentContext *context,
+				 const ToolView *view)
 {
 	const char *scope;
 
@@ -339,7 +339,7 @@ bool mixed_orchestration_applies(const struct task_controller *controller,
 				false);
 
 	return sp_streq(scope, ANSWER_SCOPE_MIXED) &&
-	       agent_notes_wants_write((struct agent_context *)context, request->objective);
+	       agent_notes_wants_write((AgentContext *)context, request->objective);
 }
 
 /**
@@ -350,9 +350,9 @@ bool mixed_orchestration_applies(const struct task_controller *controller,
  * @return The orchestrator.
  */
 
-struct mixed_orchestrator *mixed_orchestrator_new(struct task_controller *controller)
+MixedOrchestrator *MixedOrchestrator::create(TaskController *controller)
 {
-	struct mixed_orchestrator *self = SP_NEW(struct mixed_orchestrator);
+	MixedOrchestrator *self = SP_NEW(MixedOrchestrator);
 
 	self->controller = controller;
 	self->bindings = NULL;
@@ -369,16 +369,16 @@ struct mixed_orchestrator *mixed_orchestrator_new(struct task_controller *contro
  * @param metadata    Details, a dict.
  */
 
-static void event(struct agent_context *context, enum event_type event_type, sp_val *metadata)
+static void event(AgentContext *context, enum event_type event_type, sp_val *metadata)
 {
 	struct trace_fields fields = { 0 };
 
-	fields.session_id = agent_context_session_id(context);
+	fields.session_id = context->session_id();
 	fields.status = EVENT_STATUS_OK;
 	fields.metadata = metadata;
 
 	if (context->trace)
-		trace_emitter_emit(context->trace, event_type, agent_context_task_id(context),
+		context->trace->emit(event_type, context->task_id(),
 				   &fields);
 
 	if (context->observer && context->observer->notice)
@@ -395,7 +395,7 @@ static void event(struct agent_context *context, enum event_type event_type, sp_
  * @return The value, or NULL when the phase or the key is absent.
  */
 
-static sp_val *phase_value(const struct agent_context *context, const char *phase,
+static sp_val *phase_value(const AgentContext *context, const char *phase,
 			   const char *key)
 {
 	return spv_get(spv_get(context->phase_contexts, phase), key);
@@ -404,16 +404,16 @@ static sp_val *phase_value(const struct agent_context *context, const char *phas
 /**
  * @brief Names the tools of a vector of definitions.
  *
- * @param definitions  Vector of struct tool_definition *.
+ * @param definitions  Vector of ToolDefinition *.
  * @return Their names, in order.
  */
 
-static struct sp_strv *names_of(const struct sp_vec *definitions)
+static Strv *names_of(const Vec *definitions)
 {
-	struct sp_strv *names = sp_strv_new();
+	Strv *names = Strv::create();
 
 	for (size_t i = 0; definitions && i < definitions->len; i++)
-		sp_strv_push(names, ((const struct tool_definition *)definitions->items[i])->name);
+		names->push(((const ToolDefinition *)definitions->items[i])->name);
 
 	return names;
 }
@@ -431,26 +431,26 @@ static struct sp_strv *names_of(const struct sp_vec *definitions)
  * @return 0; -1 with a pending error when the view breaks the contract.
  */
 
-static int toolset(struct mixed_orchestrator *self, struct agent_context *context,
-		   const char *phase, const struct sp_vec *definitions, bool coding)
+static int toolset(MixedOrchestrator *self, AgentContext *context,
+		   const char *phase, const Vec *definitions, bool coding)
 {
-	const struct gateway *gateway = context->capability_gateway;
-	const struct sp_strv *external = NULL;
-	struct tool_selection *selection;
+	const Gateway *gateway = context->capability_gateway;
+	const Strv *external = NULL;
+	ToolSelection *selection;
 
-	if (gateway && sp_map_len(gateway->items))
+	if (gateway && Map::get_len(gateway->items))
 		external = gateway->providers;
 
-	selection = deterministic_tool_selector_select(deterministic_tool_selector_new(), phase,
+	selection = deterministic_tool_selector_select(DeterministicToolSelector::create(), phase,
 						       names_of(definitions), coding, external);
 
 	if (!selection)
 		return -1;
 
-	if (tool_selection_check_contract(definitions, self->controller->registry, coding) < 0)
+	if (ToolSelection::check_contract(definitions, self->controller->registry, coding) < 0)
 		return -1;
 
-	event(context, EVENT_TYPE_TOOLSET_SELECTED, tool_selection_to_val(selection));
+	event(context, EVENT_TYPE_TOOLSET_SELECTED, selection->to_val());
 
 	return 0;
 }
@@ -468,18 +468,18 @@ static int toolset(struct mixed_orchestrator *self, struct agent_context *contex
  * @return The view; NULL with a pending error.
  */
 
-static struct tool_view *view_for(struct mixed_orchestrator *self, struct agent_context *context,
+static ToolView *view_for(MixedOrchestrator *self, AgentContext *context,
 				  const char *objective, bool coding)
 {
 	struct tool_exposure_policy_select_opts opts = { 0 };
-	struct sp_vec *definitions;
-	struct tool_view *view;
+	Vec *definitions;
+	ToolView *view;
 
 	opts.objective = objective;
 	opts.standard_bound = !coding;
 	opts.toolset = coding ? "coding" : NULL;
 	opts.retrieval_unavailable = true;
-	view = tool_exposure_policy_select(self->controller->tool_exposure_policy,
+	view = self->controller->tool_exposure_policy->select(
 					   self->controller->registry, AGENT_ROLE_MAIN, NULL, &opts);
 
 	if (!view)
@@ -488,13 +488,13 @@ static struct tool_view *view_for(struct mixed_orchestrator *self, struct agent_
 	definitions = view->definitions;
 
 	if (!coding) {
-		definitions = sp_vec_new();
+		definitions = Vec::create();
 
 		for (size_t i = 0; i < view->definitions->len; i++) {
-			struct tool_definition *item = static_cast<struct tool_definition*>(view->definitions->items[i]);
+			ToolDefinition *item = static_cast<ToolDefinition*>(view->definitions->items[i]);
 
 			if (sp_startswith(item->name, "standard."))
-				sp_vec_push(definitions, item);
+				definitions->push(item);
 		}
 	}
 
@@ -511,7 +511,7 @@ static struct tool_view *view_for(struct mixed_orchestrator *self, struct agent_
  */
 
 struct standard_only {
-	struct sp_set *offered;                 /**< Names of the tools offered. */
+	Set *offered;                 /**< Names of the tools offered. */
 	agent_context_tool_executor_fn execute; /**< The turn's own executor. */
 	void *execute_ctx;                      /**< Its context. */
 };
@@ -524,9 +524,9 @@ struct standard_only {
  * @return A denied result, as the model reads it.
  */
 
-static struct tool_result_envelope *refusal(const char *call_id, const char *name)
+static ToolResultEnvelope *refusal(const char *call_id, const char *name)
 {
-	struct tool_result_envelope *envelope = tool_result_envelope_new();
+	ToolResultEnvelope *envelope = ToolResultEnvelope::create();
 	char *text = sp_fmt("ERROR: '%s' is not available here: this pass answers from the "
 			    "bound standard alone, with the standard's own tools.", name);
 
@@ -558,14 +558,14 @@ static struct tool_result_envelope *refusal(const char *call_id, const char *nam
  * @return The result, or a refusal for a tool that was not offered.
  */
 
-static struct tool_result_envelope *standard_only_execute(void *ctx,
-							  struct agent_context *context,
+static ToolResultEnvelope *standard_only_execute(void *ctx,
+							  AgentContext *context,
 							  const char *call_id, const char *name,
 							  const sp_val *arguments, sp_val *cache)
 {
 	struct standard_only *self = static_cast<struct standard_only*>(ctx);
 
-	if (!sp_set_has(self->offered, name))
+	if (!Set::has(self->offered, name))
 		return refusal(call_id, name);
 
 	return self->execute(self->execute_ctx, context, call_id, name, arguments, cache);
@@ -575,12 +575,12 @@ static struct tool_result_envelope *standard_only_execute(void *ctx,
  * @brief Gives the conversation of a pass: the turn without its last message, then more.
  *
  * @param turn  The turn's conversation.
- * @return A new vector of struct conversation_message *.
+ * @return A new vector of ConversationMessage *.
  */
 
-static struct sp_vec *turn_head(const struct sp_vec *turn)
+static Vec *turn_head(const Vec *turn)
 {
-	return sp_vec_slice(turn, 0, -1);
+	return Vec::slice(turn, 0, -1);
 }
 
 /**
@@ -597,30 +597,30 @@ static struct sp_vec *turn_head(const struct sp_vec *turn)
  * @return The context; NULL with a pending error.
  */
 
-static struct agent_context *normative_context(struct mixed_orchestrator *self,
-					       struct agent_context *context,
-					       const char *question, const struct sp_vec *turn)
+static AgentContext *normative_context(MixedOrchestrator *self,
+					       AgentContext *context,
+					       const char *question, const Vec *turn)
 {
-	struct agent_context *normative = SP_NEW(struct agent_context);
+	AgentContext *normative = SP_NEW(AgentContext);
 	struct standard_only *executor;
-	struct conversation_message *message;
-	struct sp_vec *items;
+	ConversationMessage *message;
+	Vec *items;
 
 	*normative = *context;
-	normative->working_state = working_state_start(agent_context_task_id(context), question,
+	normative->working_state = WorkingState::start(context->task_id(), question,
 						       spv_int(context->max_model_rounds),
 						       spv_int(context->max_tool_actions));
 
 	if (!normative->working_state)
 		return NULL;
 
-	message = conversation_message_of("user", NULL, text_block_new(question), NULL);
+	message = ConversationMessage::of("user", NULL, TextBlock::create(question), NULL);
 
 	if (!message)
 		return NULL;
 
 	normative->conversation = turn_head(turn);
-	sp_vec_push(normative->conversation, message);
+	normative->conversation->push(message);
 	normative->work_phase = NULL;
 	normative->capability_gateway = NULL;
 	normative->knowledge_door = NULL;
@@ -628,10 +628,10 @@ static struct agent_context *normative_context(struct mixed_orchestrator *self,
 	if (!view_for(self, normative, question, false))
 		return NULL;
 
-	items = static_cast<struct sp_vec*>(spv_as_ptr(phase_value(context, CONTEXT_SELECTION_MIXED_PREPASS, "context_items")));
+	items = static_cast<Vec*>(spv_as_ptr(phase_value(context, CONTEXT_SELECTION_MIXED_PREPASS, "context_items")));
 
 	if (items && items->len) {
-		struct sp_buf *prompt = sp_buf_new();
+		Buf *prompt = Buf::create();
 
 		/*
 		 * The pre-pass reads the standard: it is given the normative
@@ -641,16 +641,16 @@ static struct agent_context *normative_context(struct mixed_orchestrator *self,
 		normative->context_items = items;
 
 		for (size_t i = 0; i < items->len; i++)
-			sp_buf_add(prompt, ((const struct context_item *)items->items[i])->content);
+			prompt->add(((const ContextItem *)items->items[i])->content);
 
-		normative->system_prompt = sp_buf_str(prompt);
+		normative->system_prompt = prompt->str();
 	}
 
 	if (toolset(self, normative, CONTEXT_SELECTION_MIXED_PREPASS, normative->tools, false) < 0)
 		return NULL;
 
 	executor = SP_NEW(struct standard_only);
-	executor->offered = sp_set_from_strv(names_of(normative->tools));
+	executor->offered = Set::from_strv(names_of(normative->tools));
 	executor->execute = context->tool_executor;
 	executor->execute_ctx = context->tool_executor_ctx;
 	normative->tool_executor = standard_only_execute;
@@ -670,32 +670,32 @@ static struct agent_context *normative_context(struct mixed_orchestrator *self,
  * @return The universe.
  */
 
-static struct universe *universe_of(struct mixed_orchestrator *self,
-				    const struct standard_binding *binding,
-				    const struct sp_map *records)
+static Universe *universe_of(MixedOrchestrator *self,
+				    const StandardBinding *binding,
+				    const Map *records)
 {
-	struct task_controller *controller = self->controller;
-	struct sp_map *cache = controller->_provision_universe;
+	TaskController *controller = self->controller;
+	Map *cache = controller->_provision_universe;
 	const char *key = sp_json_dumps(spv_list_of(2, spv_str(binding->standard_id),
 						    spv_str(binding->revision)));
-	struct universe *universe;
-	struct sp_vec *loaded, *found;
+	Universe *universe;
+	Vec *loaded, *found;
 	sp_val *units;
 
 	if (!cache)
-		cache = sp_map_new();
+		cache = Map::create();
 
-	if (sp_map_has(cache, key))
-		return static_cast<struct universe*>(sp_map_get(cache, key));
+	if (cache->has(key))
+		return static_cast<Universe*>(cache->get(key));
 
 	loaded = controller->standard_store
-			 ? standard_store_load_units(controller->standard_store,
+			 ? controller->standard_store->load_units(
 						     binding->standard_id, binding->revision)
 			 : NULL;
 	units = spv_list();
 
 	for (size_t i = 0; loaded && i < loaded->len; i++)
-		spv_append(units, standard_document_unit_to_val(static_cast<const struct standard_document_unit*>(loaded->items[i])));
+		spv_append(units, (static_cast<const StandardDocumentUnit*>(loaded->items[i]))->to_val());
 
 	found = loaded ? provision_identity_records_for_units(units, NULL) : NULL;
 
@@ -703,11 +703,11 @@ static struct universe *universe_of(struct mixed_orchestrator *self,
 		if (sp_err_is(&Exception))
 			sp_err_clear();
 
-		return universe_new(sp_map_values(records), spv_list());
+		return Universe::create(Map::values(records), spv_list());
 	}
 
-	universe = universe_new(found, units);
-	sp_map_set(cache, key, universe);
+	universe = Universe::create(found, units);
+	cache->set(key, universe);
 	controller->_provision_universe = cache;
 
 	return universe;
@@ -726,32 +726,32 @@ static struct universe *universe_of(struct mixed_orchestrator *self,
  * @return Map from a printed key to the records read from the store.
  */
 
-static struct sp_map *cited_sources(struct mixed_orchestrator *self,
-				    const struct standard_binding *binding, const char *answer,
-				    const struct sp_map *records)
+static Map *cited_sources(MixedOrchestrator *self,
+				    const StandardBinding *binding, const char *answer,
+				    const Map *records)
 {
-	struct standard_store *store = self->controller->standard_store;
-	struct sp_map *found = sp_map_new();
-	struct sp_set *known = sp_set_new();
-	struct sp_strv *cited;
+	StandardStore *store = self->controller->standard_store;
+	Map *found = Map::create();
+	Set *known = Set::create();
+	Strv *cited;
 
 	if (!store)
 		return found;
 
 	for (size_t i = 0; i < records->len; i++)
-		sp_set_add(known, sp_or(((const struct provision_record *)
+		Set::add(known, sp_or(((const ProvisionRecord *)
 					 records->entries[i].value)->source_id, ""));
 
-	cited = sp_strv_unique(sp_re_findall_p("std-[0-9a-f]{32}", 0, answer));
+	cited = Strv::unique(Re::findall_p("std-[0-9a-f]{32}", 0, answer));
 
 	for (size_t i = 0; i < cited->len; i++) {
-		struct standard_document_unit *unit;
-		struct sp_vec *derived;
+		StandardDocumentUnit *unit;
+		Vec *derived;
 
-		if (sp_set_has(known, cited->items[i]))
+		if (Set::has(known, cited->items[i]))
 			continue;
 
-		unit = standard_store_resolve_source(store, binding->standard_id, binding->revision,
+		unit = store->resolve_source(binding->standard_id, binding->revision,
 						     cited->items[i]);
 
 		if (!unit) {
@@ -762,7 +762,7 @@ static struct sp_map *cited_sources(struct mixed_orchestrator *self,
 		}
 
 		derived = provision_identity_records_for_units(
-			spv_list_of(1, standard_document_unit_to_val(unit)), NULL);
+			spv_list_of(1, unit->to_val()), NULL);
 
 		if (!derived) {
 			if (sp_err_is(&Exception))
@@ -772,9 +772,9 @@ static struct sp_map *cited_sources(struct mixed_orchestrator *self,
 		}
 
 		for (size_t j = 0; j < derived->len; j++) {
-			const struct provision_record *item = static_cast<const struct provision_record*>(derived->items[j]);
+			const ProvisionRecord *item = static_cast<const ProvisionRecord*>(derived->items[j]);
 
-			sp_map_set(found, provision_identity_key_str(item->key), (void *)item);
+			found->set(ProvisionIdentityKey::str(item->key), (void *)item);
 		}
 	}
 
@@ -797,24 +797,24 @@ static struct sp_map *cited_sources(struct mixed_orchestrator *self,
  * @return The packet; NULL with a pending error.
  */
 
-static struct normative_constraint_set *packet_of(struct mixed_orchestrator *self,
-						  struct agent_context *context,
-						  struct task_request *request,
-						  const struct standard_binding *binding,
-						  const struct sp_map *records, const char *answer)
+static NormativeConstraintSet *packet_of(MixedOrchestrator *self,
+						  AgentContext *context,
+						  TaskRequest *request,
+						  const StandardBinding *binding,
+						  const Map *records, const char *answer)
 {
-	struct universe *universe = universe_of(self, binding, records);
-	struct sp_strv *retrieved = sp_strv_new();
-	struct sp_set *known = sp_set_new();
-	struct sp_vec *cited, *quoted, *bindings, *declarations, *cited_entries, *added_entries;
-	struct sp_strv *problems;
-	struct sp_map *declared = sp_map_new(), *bound = sp_map_new(), *decisions = sp_map_new();
-	struct coverage *coverage;
+	Universe *universe = universe_of(self, binding, records);
+	Strv *retrieved = Strv::create();
+	Set *known = Set::create();
+	Vec *cited, *quoted, *bindings, *declarations, *cited_entries, *added_entries;
+	Strv *problems;
+	Map *declared = Map::create(), *bound = Map::create(), *decisions = Map::create();
+	Coverage *coverage;
 	sp_val *added = spv_list(), *cited_ids = spv_list();
 	int64_t excluded = 0;
 
 	for (size_t i = 0; i < records->len; i++)
-		sp_strv_push(retrieved, normative_coverage_instance_of(static_cast<const struct provision_record*>(records->entries[i].value)));
+		retrieved->push(normative_coverage_instance_of(static_cast<const ProvisionRecord*>(records->entries[i].value)));
 
 	cited = normative_constraints_cited(records, answer);
 
@@ -822,13 +822,13 @@ static struct normative_constraint_set *packet_of(struct mixed_orchestrator *sel
 		return NULL;
 
 	for (size_t i = 0; i < cited->len; i++)
-		sp_set_add(known, normative_coverage_instance_of(static_cast<const struct provision_record*>(cited->items[i])));
+		Set::add(known, normative_coverage_instance_of(static_cast<const ProvisionRecord*>(cited->items[i])));
 
 	quoted = normative_coverage_quoted(answer, universe);
 
 	for (size_t i = 0; quoted && i < quoted->len; i++) {
-		if (!sp_set_has(known, normative_coverage_instance_of(static_cast<const struct provision_record*>(quoted->items[i]))))
-			sp_vec_push(cited, quoted->items[i]);
+		if (!Set::has(known, normative_coverage_instance_of(static_cast<const ProvisionRecord*>(quoted->items[i]))))
+			cited->push(quoted->items[i]);
 	}
 
 	coverage = normative_coverage_close(cited, universe, retrieved);
@@ -836,17 +836,17 @@ static struct normative_constraint_set *packet_of(struct mixed_orchestrator *sel
 	if (!coverage)
 		return NULL;
 
-	cited_entries = coverage_cited(coverage);
-	added_entries = coverage_added(coverage);
+	cited_entries = coverage->cited();
+	added_entries = coverage->added();
 
 	for (size_t i = 0; i < cited_entries->len; i++)
-		spv_append(cited_ids, spv_str(coverage_entry_instance(static_cast<const struct coverage_entry*>(cited_entries->items[i]))));
+		spv_append(cited_ids, spv_str((static_cast<const CoverageEntry*>(cited_entries->items[i]))->instance()));
 
 	for (size_t i = 0; i < added_entries->len; i++) {
-		const struct coverage_entry *item = static_cast<const struct coverage_entry*>(added_entries->items[i]);
+		const CoverageEntry *item = static_cast<const CoverageEntry*>(added_entries->items[i]);
 
 		spv_append(added, spv_dict_of(
-			"instance", spv_str(coverage_entry_instance(item)),
+			"instance", spv_str(item->instance()),
 			"reason", spv_str(item->coverage_reason),
 			"relation", spv_str(item->source_relation),
 			"originating", spv_str(item->originating),
@@ -868,71 +868,71 @@ static struct normative_constraint_set *packet_of(struct mixed_orchestrator *sel
 		return NULL;
 
 	for (size_t i = 0; i < declarations->len; i++) {
-		const struct applicability_declaration *item = static_cast<const struct applicability_declaration*>(declarations->items[i]);
-		struct sp_vec *found = universe_resolve(universe, item->provision);
+		const ApplicabilityDeclaration *item = static_cast<const ApplicabilityDeclaration*>(declarations->items[i]);
+		Vec *found = universe->resolve(item->provision);
 
 		if (!found || !found->len)
-			sp_strv_push(problems, sp_fmt("normative_applicability: %s names no single "
+			problems->push(sp_fmt("normative_applicability: %s names no single "
 						      "provision of the bound revision",
 						      item->provision));
 
 		for (size_t j = 0; found && j < found->len; j++) {
-			const char *instance = normative_coverage_instance_of(static_cast<const struct provision_record*>(found->items[j]));
+			const char *instance = normative_coverage_instance_of(static_cast<const ProvisionRecord*>(found->items[j]));
 			struct normative_coverage_statement *statement =
 				SP_NEW(struct normative_coverage_statement);
-			struct sp_vec *list = static_cast<struct sp_vec*>(sp_map_get(declared, instance));
+			Vec *list = static_cast<Vec*>(declared->get(instance));
 
 			if (!list) {
-				list = sp_vec_new();
-				sp_map_set(declared, instance, list);
+				list = Vec::create();
+				declared->set(instance, list);
 			}
 
 			statement->status = item->status;
 			statement->reason = item->reason;
 			statement->authority = item->authority;
-			sp_vec_push(list, statement);
+			list->push(statement);
 		}
 	}
 
 	self->bindings = bindings;
-	self->bound_instances = sp_map_new();
+	self->bound_instances = Map::create();
 
 	for (size_t i = 0; i < bindings->len; i++) {
-		const struct constraint_check_binding *item = static_cast<const struct constraint_check_binding*>(bindings->items[i]);
-		struct sp_set *instances = sp_set_new();
-		struct sp_strv *members;
+		const ConstraintCheckBinding *item = static_cast<const ConstraintCheckBinding*>(bindings->items[i]);
+		Set *instances = Set::create();
+		Strv *members;
 
 		for (size_t j = 0; j < item->provisions->len; j++) {
 			const char *identity = item->provisions->items[j];
-			struct sp_vec *found = universe_resolve(universe, identity);
+			Vec *found = universe->resolve(identity);
 
 			if (!found || !found->len)
-				sp_strv_push(problems, sp_fmt("normative_checks %s: %s names no single "
+				problems->push(sp_fmt("normative_checks %s: %s names no single "
 							      "provision of the bound revision",
 							      item->binding_id, identity));
 
 			for (size_t k = 0; found && k < found->len; k++)
-				sp_set_add(instances, normative_coverage_instance_of(static_cast<const struct provision_record*>(found->items[k])));
+				Set::add(instances, normative_coverage_instance_of(static_cast<const ProvisionRecord*>(found->items[k])));
 		}
 
-		sp_map_set(self->bound_instances, item->binding_id, instances);
-		members = sp_set_items(instances);
+		self->bound_instances->set(item->binding_id, instances);
+		members = Set::items(instances);
 
 		for (size_t j = 0; j < members->len; j++) {
-			struct sp_set *ids = static_cast<struct sp_set*>(sp_map_get(bound, members->items[j]));
+			Set *ids = static_cast<Set*>(bound->get(members->items[j]));
 
 			if (!ids) {
-				ids = sp_set_new();
-				sp_map_set(bound, members->items[j], ids);
+				ids = Set::create();
+				bound->set(members->items[j], ids);
 			}
 
-			sp_set_add(ids, item->binding_id);
+			Set::add(ids, item->binding_id);
 		}
 
 		event(context, EVENT_TYPE_NORMATIVE_CHECK_BINDING_LOADED, spv_dict_of(
 			"binding_id", spv_str(item->binding_id),
 			"provisions", spv_from_strv(item->provisions),
-			"instances", spv_from_strv(sp_set_sorted(instances)),
+			"instances", spv_from_strv(instances->sorted()),
 			"command", spv_str(item->command), "semantics", spv_str(item->semantics),
 			"authority", spv_str(item->authority), "enabled", spv_bool(item->enabled),
 			NULL));
@@ -940,27 +940,27 @@ static struct normative_constraint_set *packet_of(struct mixed_orchestrator *sel
 
 	if (problems->len)
 		event(context, EVENT_TYPE_NORMATIVE_CHECK_BINDING_LOADED, spv_dict_of(
-			"problems", spv_from_strv(sp_strv_slice(problems, 0, 20)), NULL));
+			"problems", spv_from_strv(Strv::slice(problems, 0, 20)), NULL));
 
 	for (size_t i = 0; i < coverage->entries->len; i++) {
-		const struct coverage_entry *entry = static_cast<const struct coverage_entry*>(coverage->entries->items[i]);
-		struct applicability *decision = normative_coverage_decide(entry, request->objective,
+		const CoverageEntry *entry = static_cast<const CoverageEntry*>(coverage->entries->items[i]);
+		Applicability *decision = normative_coverage_decide(entry, request->objective,
 									   declared, bound);
 
 		if (!decision)
 			return NULL;
 
-		sp_map_set(decisions, coverage_entry_instance(entry), decision);
+		decisions->set(entry->instance(), decision);
 		event(context, EVENT_TYPE_CONSTRAINT_APPLICABILITY_DECIDED, spv_dict_of(
-			"instance", spv_str(coverage_entry_instance(entry)),
-			"provision", spv_str(provision_identity_key_str(entry->record->key)),
+			"instance", spv_str(entry->instance()),
+			"provision", spv_str(ProvisionIdentityKey::str(entry->record->key)),
 			"origin", spv_str(entry->origin), "applicability", spv_str(decision->status),
 			"basis", spv_str(decision->basis), "advisory", spv_str(decision->advisory),
 			NULL));
 	}
 
 	for (size_t i = 0; i < decisions->len; i++) {
-		const struct applicability *decision = static_cast<const struct applicability*>(decisions->entries[i].value);
+		const Applicability *decision = static_cast<const Applicability*>(decisions->entries[i].value);
 
 		if (sp_streq(decision->status, NORMATIVE_COVERAGE_NOT_APPLICABLE))
 			excluded++;
@@ -990,17 +990,17 @@ static struct normative_constraint_set *packet_of(struct mixed_orchestrator *sel
  * @return The core's result; NULL with a pending error.
  */
 
-static struct agent_result *implement(struct mixed_orchestrator *self,
-				      struct agent_context *context,
-				      struct task_request *request, const struct sp_vec *turn,
+static AgentResult *implement(MixedOrchestrator *self,
+				      AgentContext *context,
+				      TaskRequest *request, const Vec *turn,
 				      const char *text, const sp_val *history)
 {
 	sp_val *implementation = spv_get(context->phase_contexts,
 					 CONTEXT_SELECTION_MIXED_IMPLEMENTATION);
-	const struct mixed_record *record = context->mixed_record;
-	struct conversation_message *message;
-	struct agent_result *result;
-	struct verdict *verdict;
+	const MixedRecord *record = context->mixed_record;
+	ConversationMessage *message;
+	AgentResult *result;
+	Verdict *verdict;
 	sp_val *pair, *changed = spv_list();
 
 	event(context, EVENT_TYPE_IMPLEMENTATION_STARTED, spv_dict_of(
@@ -1015,8 +1015,8 @@ static struct agent_result *implement(struct mixed_orchestrator *self,
 		context->coding_retrieval = spv_str_or(spv_get(implementation, "retrieval"), "");
 	}
 
-	context->capability_gateway = static_cast<struct gateway*>(spv_as_ptr(spv_get(implementation, "gateway")));
-	context->knowledge_door = static_cast<struct workspace_knowledge_door*>(spv_as_ptr(spv_get(implementation, "knowledge_door")));
+	context->capability_gateway = static_cast<Gateway*>(spv_as_ptr(spv_get(implementation, "gateway")));
+	context->knowledge_door = static_cast<WorkspaceKnowledgeDoor*>(spv_as_ptr(spv_get(implementation, "knowledge_door")));
 
 	if (toolset(self, context, CONTEXT_SELECTION_MIXED_IMPLEMENTATION, context->tools,
 		    true) < 0)
@@ -1038,22 +1038,22 @@ static struct agent_result *implement(struct mixed_orchestrator *self,
 	context->conversation = turn_head(turn);
 
 	SPV_LIST_FOREACH(history, pair) {
-		message = conversation_message_of(spv_as_str(spv_at(pair, 0)), NULL,
-						  text_block_new(spv_as_str(spv_at(pair, 1))), NULL);
+		message = ConversationMessage::of(spv_as_str(spv_at(pair, 0)), NULL,
+						  TextBlock::create(spv_as_str(spv_at(pair, 1))), NULL);
 
 		if (!message)
 			return NULL;
 
-		sp_vec_push(context->conversation, message);
+		context->conversation->push(message);
 	}
 
-	message = conversation_message_of("user", NULL, text_block_new(text), NULL);
+	message = ConversationMessage::of("user", NULL, TextBlock::create(text), NULL);
 
 	if (!message)
 		return NULL;
 
-	sp_vec_push(context->conversation, message);
-	result = agent_runtime_run(self->controller->runtime, context, true);
+	context->conversation->push(message);
+	result = AgentRuntime::run(self->controller->runtime, context, true);
 
 	if (!result)
 		return NULL;
@@ -1076,9 +1076,9 @@ static struct agent_result *implement(struct mixed_orchestrator *self,
  */
 
 struct check_scope {
-	struct mixed_orchestrator *self;        /**< For the bound instances. */
-	struct agent_context *context;          /**< For the audit and the runner. */
-	const struct normative_constraint_set *packet;
+	MixedOrchestrator *self;        /**< For the bound instances. */
+	AgentContext *context;          /**< For the audit and the runner. */
+	const NormativeConstraintSet *packet;
 	const char *root;                       /**< Project root, for the fingerprint. */
 };
 
@@ -1087,20 +1087,20 @@ struct check_scope {
  *
  * @param ctx      struct check_scope *.
  * @param binding  The binding.
- * @return Vector of struct constraint *.
+ * @return Vector of Constraint *.
  */
 
-static struct sp_vec *check_bound(void *ctx, const struct constraint_check_binding *binding)
+static Vec *check_bound(void *ctx, const ConstraintCheckBinding *binding)
 {
 	struct check_scope *scope = static_cast<struct check_scope*>(ctx);
-	struct sp_set *instances = static_cast<struct sp_set*>(sp_map_get(scope->self->bound_instances, binding->binding_id));
-	struct sp_vec *found = sp_vec_new();
+	Set *instances = static_cast<Set*>(scope->self->bound_instances->get(binding->binding_id));
+	Vec *found = Vec::create();
 
 	for (size_t i = 0; i < scope->packet->constraints->len; i++) {
-		struct constraint *constraint = static_cast<struct constraint*>(scope->packet->constraints->items[i]);
+		Constraint *constraint = static_cast<Constraint*>(scope->packet->constraints->items[i]);
 
-		if (instances && sp_set_has(instances, constraint->instance_id))
-			sp_vec_push(found, constraint);
+		if (instances && Set::has(instances, constraint->instance_id))
+			found->push(constraint);
 	}
 
 	return found;
@@ -1121,7 +1121,7 @@ static int check_runner(void *ctx, const char *command, const char **status, sp_
 			const char **output)
 {
 	struct check_scope *scope = static_cast<struct check_scope*>(ctx);
-	struct agent_context *context = scope->context;
+	AgentContext *context = scope->context;
 	const char *outcome;
 
 	*exit_code = NULL;
@@ -1181,13 +1181,13 @@ static void check_notice(void *ctx, const char *name, sp_val *metadata)
  * @return The candidate, with the second reading's word as its advisory.
  */
 
-static struct candidate_finding *advised(struct agent_context *context,
-					 const struct normative_constraint_set *packet,
-					 struct candidate_finding *candidate,
-					 const struct sp_map *files)
+static CandidateFinding *advised(AgentContext *context,
+					 const NormativeConstraintSet *packet,
+					 CandidateFinding *candidate,
+					 const Map *files)
 {
-	struct candidate_finding *copy;
-	struct sp_buf *claim;
+	CandidateFinding *copy;
+	Buf *claim;
 	const char *verdict = "";
 	sp_val *messages;
 
@@ -1195,23 +1195,22 @@ static struct candidate_finding *advised(struct agent_context *context,
 	    !candidate->facts || !candidate->facts->len)
 		return candidate;
 
-	claim = sp_buf_new();
-	sp_buf_add(claim, candidate->interpretation);
+	claim = Buf::create();
+	claim->add(candidate->interpretation);
 
 	for (size_t i = 0; i < candidate->facts->len; i++) {
-		const struct source_fact *fact = static_cast<const struct source_fact*>(candidate->facts->items[i]);
+		const SourceFact *fact = static_cast<const SourceFact*>(candidate->facts->items[i]);
 
-		sp_buf_addf(claim, "\n%s:%s: %s", fact->path, spv_to_str(fact->line),
+		claim->addf("\n%s:%s: %s", fact->path, spv_to_str(fact->line),
 			    fact->excerpt);
 	}
 
 	messages = normative_constraints_confirmation_messages(
-		normative_constraint_set_get(packet, candidate->constraint_id), sp_buf_str(claim),
+		packet->get(candidate->constraint_id), claim->str(),
 		files);
 
 	if (messages) {
-		struct raw_turn *turn = model_backend_complete_messages(
-			context->backend, messages, spv_list(),
+		RawTurn *turn = context->backend->get_complete_messages(messages, spv_list(),
 			MIXED_ORCHESTRATION_VERIFIER_MAX_TOKENS, NULL, NULL, NULL, NULL);
 
 		if (turn) {
@@ -1227,7 +1226,7 @@ static struct candidate_finding *advised(struct agent_context *context,
 		verdict = "";
 	}
 
-	copy = SP_NEW(struct candidate_finding);
+	copy = SP_NEW(CandidateFinding);
 	*copy = *candidate;
 	copy->advisory = sp_streq(verdict, "CONFIRMED") || sp_streq(verdict, "REFUTED")
 				 ? verdict : "NO_ANSWER";
@@ -1243,24 +1242,24 @@ static struct candidate_finding *advised(struct agent_context *context,
  * @param packet       The packet.
  * @param root         Project root.
  * @param fingerprint  Receives the source fingerprint the files were read at.
- * @return Vector of struct constraint_status *; NULL with a pending error.
+ * @return Vector of ConstraintStatus *; NULL with a pending error.
  */
 
-static struct sp_vec *check(struct mixed_orchestrator *self, struct agent_context *context,
-			    const struct normative_constraint_set *packet, const char *root,
+static Vec *check(MixedOrchestrator *self, AgentContext *context,
+			    const NormativeConstraintSet *packet, const char *root,
 			    const char **fingerprint)
 {
 	struct check_scope *scope = SP_NEW(struct check_scope);
-	struct project_check_provider *checks;
-	struct sp_map *files, *candidates, *by_constraint = sp_map_new();
-	struct sp_vec *evidence, *more, *statuses;
+	ProjectCheckProvider *checks;
+	Map *files, *candidates, *by_constraint = Map::create();
+	Vec *evidence, *more, *statuses;
 	const char *answer = "";
 	sp_val *messages;
 
 	context->capability_gateway = NULL;
 	context->knowledge_door = NULL;
 
-	if (toolset(self, context, CONTEXT_SELECTION_MIXED_POSTCHECK, sp_vec_new(), false) < 0)
+	if (toolset(self, context, CONTEXT_SELECTION_MIXED_POSTCHECK, Vec::create(), false) < 0)
 		return NULL;
 
 	event(context, EVENT_TYPE_NORMATIVE_POSTCHECK_STARTED, spv_dict_of(
@@ -1270,13 +1269,12 @@ static struct sp_vec *check(struct mixed_orchestrator *self, struct agent_contex
 	files = mixed_orchestration_final_files(root);
 
 	if (!packet->constraints->len)
-		return sp_vec_new();
+		return Vec::create();
 
 	messages = normative_constraints_verifier_messages(packet, files);
 
 	if (messages) {
-		struct raw_turn *turn = model_backend_complete_messages(
-			context->backend, messages, spv_list(),
+		RawTurn *turn = context->backend->get_complete_messages(messages, spv_list(),
 			MIXED_ORCHESTRATION_VERIFIER_MAX_TOKENS, NULL, NULL, NULL, NULL);
 
 		if (turn)
@@ -1296,10 +1294,10 @@ static struct sp_vec *check(struct mixed_orchestrator *self, struct agent_contex
 		return NULL;
 
 	for (size_t i = 0; i < candidates->len; i++)
-		candidates->entries[i].value = advised(context, packet, static_cast<struct candidate_finding*>(candidates->entries[i].value),
+		candidates->entries[i].value = advised(context, packet, static_cast<CandidateFinding*>(candidates->entries[i].value),
 						       files);
 
-	evidence = source_predicate_provider_evidence(source_predicate_provider_new(), packet,
+	evidence = (SourcePredicateProvider::create())->evidence(packet,
 						      files, *fingerprint);
 
 	if (!evidence)
@@ -1309,17 +1307,17 @@ static struct sp_vec *check(struct mixed_orchestrator *self, struct agent_contex
 	scope->context = context;
 	scope->packet = packet;
 	scope->root = root;
-	checks = project_check_provider_new(self->bindings ? self->bindings : sp_vec_new(),
+	checks = ProjectCheckProvider::create(self->bindings ? self->bindings : Vec::create(),
 					    check_bound, scope,
 					    context->normative_check_runner ? check_runner : NULL,
 					    scope, check_fingerprint, scope, check_notice, scope);
-	more = project_check_provider_evidence(checks, packet, files, *fingerprint);
+	more = checks->evidence(packet, files, *fingerprint);
 
 	if (!more)
 		return NULL;
 
-	sp_vec_extend(evidence, more);
-	sp_vec_extend(context->mixed_record->check_runs, checks->runs);
+	evidence->extend(more);
+	context->mixed_record->check_runs->extend(checks->runs);
 	statuses = normative_constraints_adjudicate(packet, candidates, files, evidence,
 						    *fingerprint);
 
@@ -1327,27 +1325,27 @@ static struct sp_vec *check(struct mixed_orchestrator *self, struct agent_contex
 		return NULL;
 
 	for (size_t i = 0; i < evidence->len; i++) {
-		struct normative_evidence_evidence *item = static_cast<struct normative_evidence_evidence*>(evidence->items[i]);
-		struct sp_vec *list = static_cast<struct sp_vec*>(sp_map_get(by_constraint, item->constraint_id));
+		NormativeEvidenceEvidence *item = static_cast<NormativeEvidenceEvidence*>(evidence->items[i]);
+		Vec *list = static_cast<Vec*>(by_constraint->get(item->constraint_id));
 
 		if (!list) {
-			list = sp_vec_new();
-			sp_map_set(by_constraint, item->constraint_id, list);
+			list = Vec::create();
+			by_constraint->set(item->constraint_id, list);
 		}
 
-		sp_vec_push(list, item);
+		list->push(item);
 	}
 
 	for (size_t i = 0; i < statuses->len; i++) {
-		const struct constraint_status *item = static_cast<const struct constraint_status*>(statuses->items[i]);
-		const struct constraint *constraint = normative_constraint_set_get(packet,
+		const ConstraintStatus *item = static_cast<const ConstraintStatus*>(statuses->items[i]);
+		const Constraint *constraint = packet->get(
 										   item->constraint_id);
-		struct candidate_finding *candidate = item->candidate;
-		struct sp_vec *found = static_cast<struct sp_vec*>(sp_map_get(by_constraint, item->constraint_id));
+		CandidateFinding *candidate = item->candidate;
+		Vec *found = static_cast<Vec*>(by_constraint->get(item->constraint_id));
 		sp_val *facts = spv_list(), *listed = spv_list();
 
 		if (!candidate) {
-			candidate = candidate_finding_new();
+			candidate = CandidateFinding::create();
 			candidate->constraint_id = item->constraint_id;
 		}
 
@@ -1359,10 +1357,10 @@ static struct sp_vec *check(struct mixed_orchestrator *self, struct agent_contex
 				"reason", spv_str(sp_cpslice(item->reason, 0, 400)), NULL));
 
 		for (size_t j = 0; candidate->facts && j < candidate->facts->len && j < 5; j++)
-			spv_append(facts, source_fact_to_val(static_cast<const struct source_fact*>(candidate->facts->items[j])));
+			spv_append(facts, (static_cast<const SourceFact*>(candidate->facts->items[j]))->to_val());
 
 		for (size_t j = 0; found && j < found->len; j++) {
-			const struct normative_evidence_evidence *piece = static_cast<const struct normative_evidence_evidence*>(found->items[j]);
+			const NormativeEvidenceEvidence *piece = static_cast<const NormativeEvidenceEvidence*>(found->items[j]);
 
 			spv_append(listed, spv_dict_of(
 				"provider", spv_str(piece->provider), "kind", spv_str(piece->kind),
@@ -1395,7 +1393,7 @@ static struct sp_vec *check(struct mixed_orchestrator *self, struct agent_contex
  * @param fingerprint  Source fingerprint it read.
  */
 
-static void record_check(struct mixed_record *record, struct sp_vec *statuses,
+static void record_check(MixedRecord *record, Vec *statuses,
 			 const char *fingerprint)
 {
 	struct mixed_record_check *entry = SP_NEW(struct mixed_record_check);
@@ -1403,31 +1401,31 @@ static void record_check(struct mixed_record *record, struct sp_vec *statuses,
 	entry->statuses = statuses;
 	entry->fingerprint = fingerprint;
 	record->statuses = statuses;
-	sp_vec_push(record->checks, entry);
+	record->checks->push(entry);
 }
 
 /**
  * @brief Writes the brief that asks the core to repair established violations.
  *
  * @param packet    The packet.
- * @param violated  Vector of struct constraint_status *.
+ * @param violated  Vector of ConstraintStatus *.
  * @param binding   The bound standard.
  * @return The brief.
  */
 
-static char *repair_brief(const struct normative_constraint_set *packet,
-			  const struct sp_vec *violated, const struct standard_binding *binding)
+static char *repair_brief(const NormativeConstraintSet *packet,
+			  const Vec *violated, const StandardBinding *binding)
 {
 	static const char *const names[] = { "items", "set_id", "standard", "revision", NULL };
-	struct sp_strv *items = sp_strv_new();
+	Strv *items = Strv::create();
 	const char *values[4];
 
 	for (size_t i = 0; i < violated->len; i++) {
-		const struct constraint_status *item = static_cast<const struct constraint_status*>(violated->items[i]);
-		const struct constraint *constraint = normative_constraint_set_get(packet,
+		const ConstraintStatus *item = static_cast<const ConstraintStatus*>(violated->items[i]);
+		const Constraint *constraint = packet->get(
 										   item->constraint_id);
 
-		sp_strv_push(items, sp_fmt("%s [%s, %s] %s\n   Contradiction: %s", item->constraint_id,
+		items->push(sp_fmt("%s [%s, %s] %s\n   Contradiction: %s", item->constraint_id,
 					   constraint->provision, constraint->modality,
 					   constraint->requirement, item->reason));
 	}
@@ -1447,7 +1445,6 @@ static char *repair_brief(const struct normative_constraint_set *packet,
  * on the context. The final answer is headed by the verdict and qualified by
  * the normative status; a check of an earlier tree is never carried forward.
  *
- * @param self     Orchestrator.
  * @param request  The task: objective and project scope.
  * @param context  Context of the turn, already bound to a standard.
  * @return The task result, completed or blocked when completion was deferred,
@@ -1455,35 +1452,34 @@ static char *repair_brief(const struct normative_constraint_set *packet,
  *         pass fails.
  */
 
-struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
-					   struct task_request *request,
-					   struct agent_context *context)
+TaskResult *MixedOrchestrator::run(TaskRequest *request,
+					   AgentContext *context)
 {
 	static const char *const objective_name[] = { "objective", NULL };
 	const char *objective_value[1];
-	struct standard_binding *binding = standard_binding_from_val(context->standard_binding);
-	struct mixed_record *record = mixed_record_new();
-	struct agent_context *normative;
-	struct agent_result *prepass, *result;
-	struct normative_constraint_set *packet;
-	struct sp_vec *turn, *violated;
-	struct sp_map *records;
-	const struct standard_answer_policy *policy;
+	StandardBinding *binding = StandardBinding::from_val(context->standard_binding);
+	MixedRecord *record = MixedRecord::create();
+	AgentContext *normative;
+	AgentResult *prepass, *result;
+	NormativeConstraintSet *packet;
+	Vec *turn, *violated;
+	Map *records;
+	const StandardAnswerPolicy *policy;
 	struct metered *metered;
-	struct sp_strv *provisions, *instances, *unresolved;
+	Strv *provisions, *instances, *unresolved;
 	const char *root, *question, *why, *brief, *before, *checked, *now, *answer;
-	struct verdict *verdict;
+	Verdict *verdict;
 	sp_val *instance_list, *provision_list, *unresolved_list;
 
 	if (!binding)
 		return NULL;
 
-	root = sp_path_realpath(sp_strv_at(request->project_scope, 0));
+	root = sp_path_realpath(Strv::at(request->project_scope, 0));
 
 	if (!root)
 		return NULL;
 
-	turn = sp_vec_copy(context->conversation);
+	turn = context->conversation->copy();
 	metered = metered_new(context->backend, record->tokens);
 	context->backend = &metered->face;
 	context->mixed_record = record;
@@ -1495,26 +1491,26 @@ struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
 		"revision", spv_str(binding->revision), NULL));
 	objective_value[0] = sp_or(request->objective, "");
 	question = fill(MIXED_ORCHESTRATION_PREPASS, objective_name, objective_value);
-	normative = normative_context(self, context, question, turn);
+	normative = normative_context(this, context, question, turn);
 
 	if (!normative)
 		return NULL;
 
-	prepass = agent_runtime_run(self->controller->runtime, normative, true);
+	prepass = AgentRuntime::run(this->controller->runtime, normative, true);
 
 	if (!prepass)
 		return NULL;
 
 	spv_set_str(record->tokens, "prepass_status", terminal_status_str(prepass->terminal_status));
 	policy = normative->standard_policy;
-	records = sp_map_new();
+	records = Map::create();
 
 	if (policy && policy->claim_evidence && policy->claim_evidence->provisions)
-		records = provision_ledger_records(policy->claim_evidence->provisions);
+		records = policy->claim_evidence->provisions->records();
 
 	answer = sp_or(prepass->final_response, "");
-	sp_map_update(records, cited_sources(self, binding, answer, records));
-	record->packet = packet_of(self, context, request, binding, records, answer);
+	records->update(cited_sources(this, binding, answer, records));
+	record->packet = packet_of(this, context, request, binding, records, answer);
 
 	if (!record->packet)
 		return NULL;
@@ -1523,7 +1519,7 @@ struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
 							      &why);
 
 	if (!sp_empty(why) && !record->packet->constraints->len) {
-		packet = SP_NEW(struct normative_constraint_set);
+		packet = SP_NEW(NormativeConstraintSet);
 		*packet = *record->packet;
 		packet->coverage_reason = why;
 		record->packet = packet;
@@ -1544,18 +1540,18 @@ struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
 		return NULL;
 
 	spv_set_int(record->tokens, "packet_chars", (int64_t)sp_cplen(brief));
-	provisions = sp_strv_new();
-	instances = sp_strv_new();
-	unresolved = sp_strv_new();
+	provisions = Strv::create();
+	instances = Strv::create();
+	unresolved = Strv::create();
 
 	for (size_t i = 0; i < packet->constraints->len; i++) {
-		const struct constraint *item = static_cast<const struct constraint*>(packet->constraints->items[i]);
+		const Constraint *item = static_cast<const Constraint*>(packet->constraints->items[i]);
 
-		sp_strv_push(provisions, item->provision);
-		sp_strv_push(instances, item->instance_id);
+		provisions->push(item->provision);
+		instances->push(item->instance_id);
 
 		if (!item->resolved)
-			sp_strv_push(unresolved, item->constraint_id);
+			unresolved->push(item->constraint_id);
 	}
 
 	provision_list = spv_from_strv(provisions);
@@ -1573,7 +1569,7 @@ struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
 
 	metered->phase = "implementation";
 	context->core_evidence = NULL;
-	result = implement(self, context, request, turn, brief, spv_list());
+	result = implement(this, context, request, turn, brief, spv_list());
 
 	if (!result)
 		return NULL;
@@ -1583,7 +1579,7 @@ struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
 	/* 3. The check of the final source. */
 
 	metered->phase = "postcheck";
-	record->statuses = check(self, context, packet, root, &checked);
+	record->statuses = check(this, context, packet, root, &checked);
 
 	if (!record->statuses)
 		return NULL;
@@ -1601,13 +1597,13 @@ struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
 		return NULL;
 
 	if (violated->len) {
-		struct sp_vec *statuses;
+		Vec *statuses;
 		sp_val *ids = spv_list(), *history;
 
 		record->repaired = true;
 
 		for (size_t i = 0; i < violated->len; i++)
-			spv_append(ids, spv_str(((const struct constraint_status *)
+			spv_append(ids, spv_str(((const ConstraintStatus *)
 						 violated->items[i])->constraint_id));
 
 		event(context, EVENT_TYPE_REPAIR_STARTED, spv_dict_of(
@@ -1616,14 +1612,14 @@ struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
 		history = spv_list_of(2, spv_list_of(2, spv_str("user"), spv_str(brief)),
 				      spv_list_of(2, spv_str("assistant"),
 						  spv_str(sp_or(result->final_response, ""))));
-		result = implement(self, context, request, turn,
+		result = implement(this, context, request, turn,
 				   repair_brief(packet, violated, binding), history);
 
 		if (!result)
 			return NULL;
 
 		metered->phase = "postcheck-after-repair";
-		statuses = check(self, context, packet, root, &checked);
+		statuses = check(this, context, packet, root, &checked);
 
 		if (!statuses)
 			return NULL;
@@ -1652,19 +1648,19 @@ struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
 		"source_changed_by_check", spv_bool(!sp_streq(before, checked)),
 		"report", record->report, NULL));
 
-	result->final_response = mixed_orchestrator_render(record, binding,
+	result->final_response = MixedOrchestrator::render(record, binding,
 							   sp_or(result->final_response, ""));
 	context->backend = metered->inner;
-	result = recording_mixin_complete(self->controller->runtime, context, result);
+	result = recording_mixin_complete(this->controller->runtime, context, result);
 
 	if (!result)
 		return NULL;
 
-	return task_controller_result(request,
+	return TaskController::result(request,
 				      result->completion_deferred ? TASK_STATUS_BLOCKED
 								  : TASK_STATUS_COMPLETED,
 				      result, NULL, NULL, NULL,
-				      sp_strv_of(sp_cat("mixed:", record->verdict, NULL), NULL));
+				      Strv::of(sp_cat("mixed:", record->verdict, NULL), NULL));
 }
 
 /**
@@ -1694,30 +1690,30 @@ static const char *field_of(const sp_val *report, const char *key)
  * @return The answer to give.
  */
 
-char *mixed_orchestrator_render(const struct mixed_record *record,
-				const struct standard_binding *binding, const char *answer)
+char *MixedOrchestrator::render(const MixedRecord *record,
+				const StandardBinding *binding, const char *answer)
 {
-	const struct normative_constraint_set *packet = record->packet;
+	const NormativeConstraintSet *packet = record->packet;
 	const sp_val *report = record->report;
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_map *by_id = sp_map_new();
+	Strv *lines = Strv::create();
+	Map *by_id = Map::create();
 
 	if (!spv_truthy(report))
 		report = normative_constraints_coverage_report(packet, record->statuses,
 							       record->excluded);
 
-	sp_strv_push(lines, sp_fmt("**MIXED VERDICT: %s** — %s %s, constraint set %s (%zu "
+	lines->push(sp_fmt("**MIXED VERDICT: %s** — %s %s, constraint set %s (%zu "
 				   "constraint(s); compliance is judged against these only).",
 				   record->verdict, binding->standard_id, binding->revision,
 				   packet->set_id, packet->constraints->len));
-	sp_strv_push(lines, sp_fmt("Coverage: %s — %s cited, %s added by the document's "
+	lines->push(sp_fmt("Coverage: %s — %s cited, %s added by the document's "
 				   "structure, %s excluded as not applicable%s.",
 				   field_of(report, "coverage"), field_of(report, "cited"),
 				   field_of(report, "closure_added"),
 				   field_of(report, "not_applicable_excluded"),
 				   sp_empty(packet->coverage_reason)
 					   ? "" : sp_fmt(" (%s)", packet->coverage_reason)));
-	sp_strv_push(lines, sp_fmt("Required: %s — applicable %s (satisfied %s, violated %s, not "
+	lines->push(sp_fmt("Required: %s — applicable %s (satisfied %s, violated %s, not "
 				   "demonstrated %s), applicability unresolved %s, evidence "
 				   "conflicts %s.",
 				   field_of(report, "required"),
@@ -1728,16 +1724,16 @@ char *mixed_orchestrator_render(const struct mixed_record *record,
 				   field_of(report, "conflicts")));
 
 	for (size_t i = 0; record->statuses && i < record->statuses->len; i++) {
-		const struct constraint_status *status = static_cast<const struct constraint_status*>(record->statuses->items[i]);
+		const ConstraintStatus *status = static_cast<const ConstraintStatus*>(record->statuses->items[i]);
 
-		sp_map_set(by_id, status->constraint_id, (void *)status);
+		by_id->set(status->constraint_id, (void *)status);
 	}
 
 	for (size_t i = 0; i < packet->constraints->len; i++) {
-		const struct constraint *item = static_cast<const struct constraint*>(packet->constraints->items[i]);
-		const struct constraint_status *status = static_cast<const struct constraint_status*>(sp_map_get(by_id, item->constraint_id));
-		struct sp_strv *where = sp_strv_new();
-		struct sp_buf *line = sp_buf_new();
+		const Constraint *item = static_cast<const Constraint*>(packet->constraints->items[i]);
+		const ConstraintStatus *status = static_cast<const ConstraintStatus*>(by_id->get(item->constraint_id));
+		Strv *where = Strv::create();
+		Buf *line = Buf::create();
 		sp_val *located;
 
 		if (status) {
@@ -1745,35 +1741,35 @@ char *mixed_orchestrator_render(const struct mixed_record *record,
 				if (where->len == 2)
 					break;
 
-				sp_strv_push(where, sp_fmt("%s:%s", spv_to_str(spv_at(located, 0)),
+				where->push(sp_fmt("%s:%s", spv_to_str(spv_at(located, 0)),
 							   spv_to_str(spv_at(located, 1))));
 			}
 		}
 
-		sp_buf_addf(line, "- %s %s (%s", item->constraint_id, item->provision,
+		line->addf("- %s %s (%s", item->constraint_id, item->provision,
 			    item->modality);
 
 		if (!sp_empty(item->condition))
-			sp_buf_addf(line, ", %s", item->condition);
+			line->addf(", %s", item->condition);
 
-		sp_buf_addf(line, "; applicability %s", item->applicability);
+		line->addf("; applicability %s", item->applicability);
 
 		if (sp_streq(item->origin, "CLOSURE"))
-			sp_buf_addf(line, "; added: %s", item->source_relation);
+			line->addf("; added: %s", item->source_relation);
 
-		sp_buf_addf(line, "): %s",
+		line->addf("): %s",
 			    status ? status->status : NORMATIVE_CONSTRAINTS_NOT_DEMONSTRATED);
 
 		if (status && !sp_empty(status->reason))
-			sp_buf_addf(line, " — %s", status->reason);
+			line->addf(" — %s", status->reason);
 
 		if (where->len)
-			sp_buf_addf(line, " [%s]", sp_join(", ", where));
+			line->addf(" [%s]", sp_join(", ", where));
 
-		sp_strv_push(lines, sp_buf_str(line));
+		lines->push(line->str());
 	}
 
-	sp_strv_push(lines, sp_fmt("Implementation evidence: %s. Normative: %s.%s",
+	lines->push(sp_fmt("Implementation evidence: %s. Normative: %s.%s",
 				   record->implementation, record->normative,
 				   record->repaired ? " One repair cycle ran." : ""));
 
@@ -1794,19 +1790,19 @@ char *mixed_orchestrator_render(const struct mixed_record *record,
  *         path once, in the order git lists them.
  */
 
-struct sp_map *mixed_orchestration_final_files(const char *root)
+Map *mixed_orchestration_final_files(const char *root)
 {
-	struct sp_strv *names = sp_strv_new();
-	struct sp_map *files = sp_map_new();
-	struct sp_strv *commands[2];
+	Strv *names = Strv::create();
+	Map *files = Map::create();
+	Strv *commands[2];
 
-	commands[0] = sp_strv_of("git", "-C", root, "diff", "--name-only", "HEAD", NULL);
-	commands[1] = sp_strv_of("git", "-C", root, "ls-files", "-o", "--exclude-standard", NULL);
+	commands[0] = Strv::of("git", "-C", root, "diff", "--name-only", "HEAD", NULL);
+	commands[1] = Strv::of("git", "-C", root, "ls-files", "-o", "--exclude-standard", NULL);
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(commands); i++) {
 		struct sp_proc_opts opts = { 0 };
 		struct sp_proc_result *done;
-		struct sp_strv *lines;
+		Strv *lines;
 
 		opts.capture_output = true;
 		opts.text = true;
@@ -1826,18 +1822,18 @@ struct sp_map *mixed_orchestration_final_files(const char *root)
 
 		for (size_t j = 0; j < lines->len; j++) {
 			if (!sp_empty(sp_strip(lines->items[j])))
-				sp_strv_push(names, lines->items[j]);
+				names->push(lines->items[j]);
 		}
 	}
 
-	names = sp_strv_unique(names);
+	names = Strv::unique(names);
 
 	for (size_t i = 0; i < names->len; i++) {
 		const char *name = names->items[i];
 		const char *path, *text;
 		int64_t size;
 
-		if (verdict_generated_path(name))
+		if (Verdict::generated_path(name))
 			continue;
 
 		path = sp_path_join(root, name, NULL);
@@ -1862,7 +1858,7 @@ struct sp_map *mixed_orchestration_final_files(const char *root)
 			continue;
 		}
 
-		sp_map_set(files, name, (void *)text);
+		files->set(name, (void *)text);
 	}
 
 	return files;

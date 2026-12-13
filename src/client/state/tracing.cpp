@@ -310,7 +310,7 @@ char *tracing_new_event_id(void)
 
 char *tracing_new_action_id(const char *prefix)
 {
-	char *safe_prefix = sp_re_sub_p("[^a-zA-Z0-9_-]", 0, "_", sp_or(prefix, ""), 0);
+	char *safe_prefix = Re::sub_p("[^a-zA-Z0-9_-]", 0, "_", sp_or(prefix, ""), 0);
 
 	safe_prefix = sp_cpslice(sp_or(safe_prefix, ""), 0, 32);
 
@@ -328,9 +328,9 @@ char *tracing_new_action_id(const char *prefix)
  * @return The replacement text.
  */
 
-static char *redact_assignment(const struct sp_match *m, void *ctx)
+static char *redact_assignment(const Match *m, void *ctx)
 {
-	return sp_cat(sp_match_group(m, 1), "=[REDACTED]", NULL);
+	return sp_cat(Match::group(m, 1), "=[REDACTED]", NULL);
 }
 
 /**
@@ -342,17 +342,17 @@ static char *redact_assignment(const struct sp_match *m, void *ctx)
 
 static char *redact_string(const char *value)
 {
-	static struct sp_re *assignment, *bearer;
+	static Re *assignment, *bearer;
 	char *result;
 
 	if (!assignment) {
-		assignment = sp_re_compile(SECRET_ASSIGNMENT, 0);
-		bearer = sp_re_compile(BEARER, 0);
+		assignment = Re::compile(SECRET_ASSIGNMENT, 0);
+		bearer = Re::compile(BEARER, 0);
 	}
 
-	result = sp_re_sub_fn(assignment, redact_assignment, NULL, value, 0);
+	result = Re::sub_fn(assignment, redact_assignment, NULL, value, 0);
 
-	return sp_re_sub(bearer, "Bearer [REDACTED]", result, 0);
+	return bearer->sub("Bearer [REDACTED]", result, 0);
 }
 
 /**
@@ -363,9 +363,9 @@ static char *redact_string(const char *value)
  * @return true when value is in seen.
  */
 
-static bool seen_has(const struct sp_vec *seen, const sp_val *value)
+static bool seen_has(const Vec *seen, const sp_val *value)
 {
-	return sp_vec_index(seen, value) >= 0;
+	return Vec::index(seen, value) >= 0;
 }
 
 /**
@@ -380,9 +380,9 @@ static bool seen_has(const struct sp_vec *seen, const sp_val *value)
  * @return The converted value.
  */
 
-static sp_val *safe_value_at(const sp_val *value, int depth, struct sp_vec *seen)
+static sp_val *safe_value_at(const sp_val *value, int depth, Vec *seen)
 {
-	static struct sp_re *secret_key;
+	static Re *secret_key;
 	const char *key;
 	sp_val *item, *result;
 
@@ -418,9 +418,9 @@ static sp_val *safe_value_at(const sp_val *value, int depth, struct sp_vec *seen
 
 	if (spv_is_dict(value)) {
 		if (!secret_key)
-			secret_key = sp_re_compile(SECRET_KEY, SP_RE_I);
+			secret_key = Re::compile(SECRET_KEY, SP_RE_I);
 
-		sp_vec_push(seen, (void *)value);
+		seen->push((void *)value);
 		result = spv_dict();
 
 		/*
@@ -429,24 +429,24 @@ static sp_val *safe_value_at(const sp_val *value, int depth, struct sp_vec *seen
 		 */
 
 		SPV_DICT_FOREACH(value, key, item) {
-			if (sp_re_search(secret_key, key))
+			if (secret_key->search(key))
 				spv_set(result, key, spv_str("[REDACTED]"));
 			else
 				spv_set(result, key, safe_value_at(item, depth + 1, seen));
 		}
 
-		sp_vec_pop(seen, -1);
+		seen->pop(-1);
 
 		return result;
 	}
 
-	sp_vec_push(seen, (void *)value);
+	seen->push((void *)value);
 	result = spv_list();
 
 	SPV_LIST_FOREACH(value, item)
 		spv_append(result, safe_value_at(item, depth + 1, seen));
 
-	sp_vec_pop(seen, -1);
+	seen->pop(-1);
 
 	return result;
 }
@@ -465,7 +465,7 @@ static sp_val *safe_value_at(const sp_val *value, int depth, struct sp_vec *seen
 
 sp_val *tracing_safe_value(const sp_val *value)
 {
-	return safe_value_at(value, 0, sp_vec_new());
+	return safe_value_at(value, 0, Vec::create());
 }
 
 /**
@@ -511,10 +511,10 @@ static int64_t monotonic_ns(void)
  * @return The event.
  */
 
-struct trace_event *trace_event_new(enum event_type event_type, const char *task_id,
-				    const struct trace_fields *fields)
+TraceEvent *TraceEvent::create(enum event_type event_type, const char *task_id,
+				       const struct trace_fields *fields)
 {
-	struct trace_event *self = SP_NEW(struct trace_event);
+	TraceEvent *self = SP_NEW(TraceEvent);
 	static const struct trace_fields none = {};
 
 	if (!fields)
@@ -524,7 +524,7 @@ struct trace_event *trace_event_new(enum event_type event_type, const char *task
 	self->task_id = task_id;
 	self->event_id = tracing_new_event_id();
 	self->timestamp = utc_now_milliseconds();
-	self->monotonic_ns = monotonic_ns();
+	self->monotonic_ns = ::monotonic_ns();
 	self->session_id = fields->session_id;
 	self->parent_event_id = fields->parent_event_id;
 	self->status = fields->status;
@@ -578,43 +578,42 @@ static void put_val(sp_val *result, const char *name, const sp_val *value)
  * through tracing_safe_value() and the metadata is present only when it is
  * not empty.
  *
- * @param self  The event.
  * @return The dict, in the order of the trace format.
  */
 
-sp_val *trace_event_to_val(const struct trace_event *self)
+sp_val *TraceEvent::to_val() const
 {
 	sp_val *result = spv_dict();
 
-	spv_set_str(result, "event_id", self->event_id);
-	spv_set_str(result, "task_id", self->task_id);
-	spv_set_str(result, "timestamp", self->timestamp);
-	spv_set_int(result, "monotonic_ns", self->monotonic_ns);
-	spv_set_str(result, "event_type", event_type_str(self->event_type));
+	spv_set_str(result, "event_id", this->event_id);
+	spv_set_str(result, "task_id", this->task_id);
+	spv_set_str(result, "timestamp", this->timestamp);
+	spv_set_int(result, "monotonic_ns", this->monotonic_ns);
+	spv_set_str(result, "event_type", event_type_str(this->event_type));
 
 	/*
 	 * Absent fields are omitted rather than written as null, which keeps
 	 * the JSONL narrow and makes an event's shape say what it carried.
 	 */
 
-	put_str(result, "session_id", self->session_id);
-	put_str(result, "parent_event_id", self->parent_event_id);
-	put_str(result, "provider", self->provider);
-	put_str(result, "model", self->model);
-	put_str(result, "tool_name", self->tool_name);
-	put_str(result, "action_id", self->action_id);
-	put_val(result, "duration_ms", self->duration_ms);
-	put_val(result, "input_tokens", self->input_tokens);
-	put_val(result, "output_tokens", self->output_tokens);
-	put_val(result, "context_tokens_estimate", self->context_tokens_estimate);
-	put_str(result, "error_category", self->error_category);
-	put_str(result, "error_summary", self->error_summary);
+	put_str(result, "session_id", this->session_id);
+	put_str(result, "parent_event_id", this->parent_event_id);
+	put_str(result, "provider", this->provider);
+	put_str(result, "model", this->model);
+	put_str(result, "tool_name", this->tool_name);
+	put_str(result, "action_id", this->action_id);
+	put_val(result, "duration_ms", this->duration_ms);
+	put_val(result, "input_tokens", this->input_tokens);
+	put_val(result, "output_tokens", this->output_tokens);
+	put_val(result, "context_tokens_estimate", this->context_tokens_estimate);
+	put_str(result, "error_category", this->error_category);
+	put_str(result, "error_summary", this->error_summary);
 
-	if (self->status != EVENT_STATUS_NONE)
-		spv_set_str(result, "status", event_status_str(self->status));
+	if (this->status != EVENT_STATUS_NONE)
+		spv_set_str(result, "status", event_status_str(this->status));
 
-	if (spv_truthy(self->metadata))
-		spv_set(result, "metadata", tracing_safe_value(self->metadata));
+	if (spv_truthy(this->metadata))
+		spv_set(result, "metadata", tracing_safe_value(this->metadata));
 
 	return result;
 }
@@ -622,13 +621,12 @@ sp_val *trace_event_to_val(const struct trace_event *self)
 /**
  * @brief Hands an event to a recorder.
  *
- * @param self   The recorder.
  * @param event  The event to keep.
  */
 
-void trace_recorder_record(struct trace_recorder *self, const struct trace_event *event)
+void TraceRecorder::get_record(const TraceEvent *event)
 {
-	self->record(self->self, event);
+	this->record(this->self, event);
 }
 
 /**
@@ -638,9 +636,9 @@ void trace_recorder_record(struct trace_recorder *self, const struct trace_event
  * @param event  Ignored.
  */
 
-static void null_record(void *self, const struct trace_event *event)
+static void null_record(void *self, const TraceEvent *event)
 {
-	null_trace_recorder_record(static_cast<struct null_trace_recorder*>(self), event);
+	(static_cast<NullTraceRecorder*>(self))->record(event);
 }
 
 /**
@@ -649,9 +647,9 @@ static void null_record(void *self, const struct trace_event *event)
  * @return The recorder.
  */
 
-struct null_trace_recorder *null_trace_recorder_new(void)
+NullTraceRecorder *NullTraceRecorder::create()
 {
-	struct null_trace_recorder *self = SP_NEW(struct null_trace_recorder);
+	NullTraceRecorder *self = SP_NEW(NullTraceRecorder);
 
 	self->base.record = null_record;
 	self->base.self = self;
@@ -662,12 +660,10 @@ struct null_trace_recorder *null_trace_recorder_new(void)
 /**
  * @brief Drops the event.
  *
- * @param self   The recorder.
  * @param event  Ignored.
  */
 
-void null_trace_recorder_record(struct null_trace_recorder *self,
-				const struct trace_event *event)
+void NullTraceRecorder::record(const TraceEvent *event)
 {
 }
 
@@ -678,9 +674,9 @@ void null_trace_recorder_record(struct null_trace_recorder *self,
  * @param event  The event to write.
  */
 
-static void jsonl_record(void *self, const struct trace_event *event)
+static void jsonl_record(void *self, const TraceEvent *event)
 {
-	jsonl_trace_recorder_record(static_cast<struct jsonl_trace_recorder*>(self), event);
+	JsonlTraceRecorder::record(static_cast<JsonlTraceRecorder*>(self), event);
 }
 
 /**
@@ -692,9 +688,9 @@ static void jsonl_record(void *self, const struct trace_event *event)
  * @return The recorder.
  */
 
-struct jsonl_trace_recorder *jsonl_trace_recorder_new(const char *path)
+JsonlTraceRecorder *JsonlTraceRecorder::create(const char *path)
 {
-	struct jsonl_trace_recorder *self = SP_NEW(struct jsonl_trace_recorder);
+	JsonlTraceRecorder *self = SP_NEW(JsonlTraceRecorder);
 
 	self->base.record = jsonl_record;
 	self->base.self = self;
@@ -716,8 +712,7 @@ struct jsonl_trace_recorder *jsonl_trace_recorder_new(const char *path)
  * @param event  The event to write.
  */
 
-void jsonl_trace_recorder_record(struct jsonl_trace_recorder *self,
-				 const struct trace_event *event)
+void JsonlTraceRecorder::record(JsonlTraceRecorder *self, const TraceEvent *event)
 {
 	char *line;
 	int rc = -1;
@@ -727,7 +722,7 @@ void jsonl_trace_recorder_record(struct jsonl_trace_recorder *self,
 	 * never holds up another thread's write.
 	 */
 
-	line = sp_json_dumps_ex(trace_event_to_val(event), SP_JSON_UNICODE | SP_JSON_COMPACT, -1);
+	line = sp_json_dumps_ex(event->to_val(), SP_JSON_UNICODE | SP_JSON_COMPACT, -1);
 
 	if (line) {
 		pthread_mutex_lock(&self->lock);
@@ -760,11 +755,11 @@ void jsonl_trace_recorder_record(struct jsonl_trace_recorder *self,
  * @return The emitter.
  */
 
-struct trace_emitter *trace_emitter_new(struct trace_recorder *recorder)
+TraceEmitter *TraceEmitter::create(TraceRecorder *recorder)
 {
-	struct trace_emitter *self = SP_NEW(struct trace_emitter);
+	TraceEmitter *self = SP_NEW(TraceEmitter);
 
-	self->recorder = recorder ? recorder : &null_trace_recorder_new()->base;
+	self->recorder = recorder ? recorder : &NullTraceRecorder::create()->base;
 	self->enabled = self->recorder->record != null_record;
 
 	return self;
@@ -783,16 +778,16 @@ struct trace_emitter *trace_emitter_new(struct trace_recorder *recorder)
  * @return The event, or NULL when the emitter is disabled.
  */
 
-struct trace_event *trace_emitter_emit(struct trace_emitter *self, enum event_type event_type,
-				       const char *task_id, const struct trace_fields *fields)
+TraceEvent *TraceEmitter::emit(enum event_type event_type,
+			       const char *task_id, const struct trace_fields *fields)
 {
-	struct trace_event *event;
+	TraceEvent *event;
 
-	if (!self->enabled)
+	if (!this->enabled)
 		return NULL;
 
-	event = trace_event_new(event_type, task_id, fields);
-	trace_recorder_record(self->recorder, event);
+	event = TraceEvent::create(event_type, task_id, fields);
+	this->recorder->get_record(event);
 
 	/*
 	 * A custom recorder or malformed caller metadata is never allowed to
@@ -802,7 +797,7 @@ struct trace_event *trace_emitter_emit(struct trace_emitter *self, enum event_ty
 	if (sp_err()) {
 		sp_err_clear();
 
-		return trace_event_new(event_type, task_id, NULL);
+		return TraceEvent::create(event_type, task_id, NULL);
 	}
 
 	return event;
@@ -814,26 +809,24 @@ struct trace_event *trace_emitter_emit(struct trace_emitter *self, enum event_ty
  * The started event is emitted now with the status "started". The action id
  * is the one of the fields, or a new one prefixed with the started type.
  *
- * @param self           The emitter.
  * @param started_type   Event emitted now.
- * @param finished_type  Event emitted by trace_span_finish().
- * @param failed_type    Event emitted by trace_span_fail().
+ * @param finished_type  Event emitted by TraceSpan::finish().
+ * @param failed_type    Event emitted by TraceSpan::fail().
  * @param task_id        Task the span belongs to.
  * @param fields         The optional fields of the started event; NULL for none.
  * @return The span; a null span, which emits nothing, when the emitter is disabled.
  */
 
-struct trace_span *trace_emitter_start_span(struct trace_emitter *self,
-					    enum event_type started_type,
+TraceSpan *TraceEmitter::start_span(enum event_type started_type,
 					    enum event_type finished_type,
 					    enum event_type failed_type, const char *task_id,
 					    const struct trace_fields *fields)
 {
 	struct trace_fields started_fields = { 0 };
-	struct trace_event *started;
+	TraceEvent *started;
 
-	if (!self->enabled)
-		return &null_trace_span_new()->base;
+	if (!this->enabled)
+		return &NullTraceSpan::create()->base;
 
 	if (fields)
 		started_fields = *fields;
@@ -842,9 +835,9 @@ struct trace_span *trace_emitter_start_span(struct trace_emitter *self,
 		started_fields.action_id = tracing_new_action_id(event_type_str(started_type));
 
 	started_fields.status = EVENT_STATUS_STARTED;
-	started = trace_emitter_emit(self, started_type, task_id, &started_fields);
+	started = this->emit(started_type, task_id, &started_fields);
 
-	return trace_span_new(self, started, finished_type, failed_type);
+	return TraceSpan::create(this, started, finished_type, failed_type);
 }
 
 /**
@@ -852,21 +845,21 @@ struct trace_span *trace_emitter_start_span(struct trace_emitter *self,
  *
  * @param emitter        The emitter the closing event goes through.
  * @param started        The started event.
- * @param finished_type  Event emitted by trace_span_finish().
- * @param failed_type    Event emitted by trace_span_fail().
+ * @param finished_type  Event emitted by TraceSpan::finish().
+ * @param failed_type    Event emitted by TraceSpan::fail().
  * @return The open span.
  */
 
-struct trace_span *trace_span_new(struct trace_emitter *emitter, struct trace_event *started,
-				  enum event_type finished_type, enum event_type failed_type)
+TraceSpan *TraceSpan::create(TraceEmitter *emitter, TraceEvent *started,
+				     enum event_type finished_type, enum event_type failed_type)
 {
-	struct trace_span *self = SP_NEW(struct trace_span);
+	TraceSpan *self = SP_NEW(TraceSpan);
 
 	self->emitter = emitter;
 	self->started = started;
 	self->finished_type = finished_type;
 	self->failed_type = failed_type;
-	self->started_ns = monotonic_ns();
+	self->started_ns = ::monotonic_ns();
 	self->closed = false;
 
 	return self;
@@ -881,7 +874,7 @@ struct trace_span *trace_span_new(struct trace_emitter *emitter, struct trace_ev
  * @return The fields to emit.
  */
 
-static struct trace_fields closing_fields(const struct trace_span *self,
+static struct trace_fields closing_fields(const TraceSpan *self,
 					  const struct trace_fields *fields,
 					  enum event_status status)
 {
@@ -910,18 +903,16 @@ static struct trace_fields closing_fields(const struct trace_span *self,
  * and the duration. The status is "ok" unless the fields state one, and the
  * session id is the started event's unless the fields state one.
  *
- * @param self    The span.
  * @param fields  The optional fields; NULL for none.
  * @return The event; NULL when the span was already closed, is a null span,
  *         or the emitter is disabled.
  */
 
-struct trace_event *trace_span_finish(struct trace_span *self,
-				      const struct trace_fields *fields)
+TraceEvent *TraceSpan::finish(const struct trace_fields *fields)
 {
 	struct trace_fields closing;
 
-	if (!self->emitter)
+	if (!this->emitter)
 		return NULL;
 
 	/*
@@ -929,13 +920,13 @@ struct trace_event *trace_span_finish(struct trace_span *self,
 	 * work twice and double its duration in any aggregate.
 	 */
 
-	if (self->closed)
+	if (this->closed)
 		return NULL;
 
-	self->closed = true;
-	closing = closing_fields(self, fields, EVENT_STATUS_OK);
+	this->closed = true;
+	closing = closing_fields(this, fields, EVENT_STATUS_OK);
 
-	return trace_emitter_emit(self->emitter, self->finished_type, self->started->task_id,
+	return this->emitter->emit(this->finished_type, this->started->task_id,
 				  &closing);
 }
 
@@ -946,7 +937,6 @@ struct trace_event *trace_span_finish(struct trace_span *self,
  * of the error type, else "error". The summary is the first 240 characters
  * of the message and the status is "failed" unless the fields state one.
  *
- * @param self        The span.
  * @param error_type  Type of the error that ended the work; NULL when the
  *                    error is only a message.
  * @param error       The error message.
@@ -955,27 +945,26 @@ struct trace_event *trace_span_finish(struct trace_span *self,
  *         or the emitter is disabled.
  */
 
-struct trace_event *trace_span_fail(struct trace_span *self,
-				    const struct sp_exc_type *error_type, const char *error,
+TraceEvent *TraceSpan::fail(const struct sp_exc_type *error_type, const char *error,
 				    const struct trace_fields *fields)
 {
 	struct trace_fields closing;
 
-	if (!self->emitter)
+	if (!this->emitter)
 		return NULL;
 
-	if (self->closed)
+	if (this->closed)
 		return NULL;
 
-	self->closed = true;
-	closing = closing_fields(self, fields, EVENT_STATUS_FAILED);
+	this->closed = true;
+	closing = closing_fields(this, fields, EVENT_STATUS_FAILED);
 
 	if (!closing.error_category)
 		closing.error_category = error_type ? error_type->name : "error";
 
 	closing.error_summary = sp_cpslice(sp_or(error, ""), 0, 240);
 
-	return trace_emitter_emit(self->emitter, self->failed_type, self->started->task_id,
+	return this->emitter->emit(this->failed_type, this->started->task_id,
 				  &closing);
 }
 
@@ -985,9 +974,9 @@ struct trace_event *trace_span_fail(struct trace_span *self,
  * @return The span.
  */
 
-struct null_trace_span *null_trace_span_new(void)
+NullTraceSpan *NullTraceSpan::create()
 {
-	struct null_trace_span *self = SP_NEW(struct null_trace_span);
+	NullTraceSpan *self = SP_NEW(NullTraceSpan);
 
 	self->base.emitter = NULL;
 	self->base.closed = false;
@@ -998,25 +987,23 @@ struct null_trace_span *null_trace_span_new(void)
 /**
  * @brief Does nothing.
  *
- * @param self    The span.
  * @param fields  Ignored.
  */
 
-void null_trace_span_finish(struct null_trace_span *self, const struct trace_fields *fields)
+void NullTraceSpan::finish(const struct trace_fields *fields)
 {
 }
 
 /**
  * @brief Does nothing.
  *
- * @param self        The span.
  * @param error_type  Ignored.
  * @param error       Ignored.
  * @param fields      Ignored.
  */
 
-void null_trace_span_fail(struct null_trace_span *self, const struct sp_exc_type *error_type,
-			  const char *error, const struct trace_fields *fields)
+void NullTraceSpan::fail(const struct sp_exc_type *error_type, const char *error,
+			 const struct trace_fields *fields)
 {
 }
 
@@ -1028,12 +1015,12 @@ void null_trace_span_fail(struct null_trace_span *self, const struct sp_exc_type
  * @return The value, or NULL when it is not set.
  */
 
-static const char *env_lookup(const struct sp_map *environment, const char *name)
+static const char *env_lookup(const Map *environment, const char *name)
 {
 	if (!environment)
 		return sp_env_get(name, NULL);
 
-	return static_cast<const char*>(sp_map_get(environment, name));
+	return static_cast<const char*>(environment->get(name));
 }
 
 /**
@@ -1044,7 +1031,7 @@ static const char *env_lookup(const struct sp_map *environment, const char *name
  * @return true when the variable is "1", "true", "yes" or "on", in any case.
  */
 
-bool tracing_tracing_enabled(const struct sp_map *environment)
+bool tracing_tracing_enabled(const Map *environment)
 {
 	char *value = sp_lower(sp_strip(sp_or(env_lookup(environment, "SPEAR_TRACE"), "")));
 
@@ -1061,18 +1048,18 @@ bool tracing_tracing_enabled(const struct sp_map *environment)
  * @return An emitter writing JSONL when tracing is enabled, else a disabled one.
  */
 
-struct trace_emitter *tracing_create_trace_emitter(const char *default_path,
-						   const struct sp_map *environment)
+TraceEmitter *tracing_create_trace_emitter(const char *default_path,
+						   const Map *environment)
 {
 	const char *path;
 
 	if (!tracing_tracing_enabled(environment))
-		return trace_emitter_new(&null_trace_recorder_new()->base);
+		return TraceEmitter::create(&NullTraceRecorder::create()->base);
 
 	path = env_lookup(environment, "SPEAR_TRACE_FILE");
 
 	if (sp_empty(path))
 		path = default_path;
 
-	return trace_emitter_new(&jsonl_trace_recorder_new(path)->base);
+	return TraceEmitter::create(&JsonlTraceRecorder::create(path)->base);
 }

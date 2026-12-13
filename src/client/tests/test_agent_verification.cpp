@@ -11,15 +11,15 @@
  * @return The log.
  */
 
-static struct sp_strv *tool_log(size_t n)
+static Strv *tool_log(size_t n)
 {
-	struct sp_strv *log = sp_strv_of(
+	Strv *log = Strv::of(
 		"write_file {\"path\": \"src/a.c\", \"content\": \"x\"}\nOK: src/a.c updated",
 		"edit_file {\"path\": \"b.c\"}\nERROR: no", "edit_file {\"path\": \"src/a.c\"}\nOK",
 		"bash {\"command\": \"make clean\"}\nmake: *** No rule (exit 2)",
 		"bash {\"command\": \"gcc -c src/a.c\"}\n", NULL);
 
-	return sp_strv_slice(log, 0, (int64_t)n);
+	return Strv::slice(log, 0, (int64_t)n);
 }
 
 /**
@@ -49,7 +49,7 @@ static void test_changed(void)
 	SP_EXPECT_STR(sp_join(",", agent_verification_changed_files(tool_log(5))), "src/a.c");
 	SP_EXPECT(!agent_verification_unverified_change(tool_log(5)));
 	SP_EXPECT(agent_verification_unverified_change(tool_log(3)));
-	SP_EXPECT(!agent_verification_unverified_change(sp_strv_new()));
+	SP_EXPECT(!agent_verification_unverified_change(Strv::create()));
 }
 
 /**
@@ -66,7 +66,7 @@ static void test_unverified_write_note(void)
 		      "\n\n⚠ UNVERIFIED: src/a.c changed, and nothing was run afterwards that "
 		      "could show the change works — no build, no test, no lint. Treat the "
 		      "change above as unverified.");
-	SP_EXPECT_STR(agent_verification_unverified_write_note(sp_strv_new(), NULL, NULL), "");
+	SP_EXPECT_STR(agent_verification_unverified_write_note(Strv::create(), NULL, NULL), "");
 }
 
 /**
@@ -77,17 +77,17 @@ static void test_write_note(void)
 {
 	struct agent_verification_project_run not_run = { "make", "not_run", "" };
 	struct agent_verification_project_run passed = { "make", "passed", "" };
-	struct sp_vec *runs = sp_vec_new();
-	struct sp_vec *projects = sp_vec_new();
+	Vec *runs = Vec::create();
+	Vec *projects = Vec::create();
 
-	sp_vec_push(projects, &passed);
-	SP_EXPECT_STR(agent_verification_write_note(sp_strv_of("a.c", NULL), NULL, projects, NULL),
+	projects->push(&passed);
+	SP_EXPECT_STR(agent_verification_write_note(Strv::of("a.c", NULL), NULL, projects, NULL),
 		      "");
 
-	projects = sp_vec_new();
-	sp_vec_push(projects, &not_run);
-	sp_vec_push(runs, run("gcc -c a.c", false));
-	SP_EXPECT_STR(agent_verification_write_note(sp_strv_of("a.c", "b.c", NULL), runs, projects,
+	projects = Vec::create();
+	projects->push(&not_run);
+	runs->push(run("gcc -c a.c", false));
+	SP_EXPECT_STR(agent_verification_write_note(Strv::of("a.c", "b.c", NULL), runs, projects,
 						    NULL),
 		      "\n\n⚠ UNVERIFIED: a.c, b.c changed, and the last verification to run did "
 		      "not pass: `gcc -c a.c`. The change above is not shown to work as written.");
@@ -99,15 +99,15 @@ static void test_write_note(void)
 
 static void test_syntax_only(void)
 {
-	struct sp_vec *runs = sp_vec_new();
-	struct sp_vec *linked = sp_vec_new();
+	Vec *runs = Vec::create();
+	Vec *linked = Vec::create();
 
-	sp_vec_push(runs, run("gcc -c a.c", true));
-	sp_vec_push(runs, run("clang -fsyntax-only x.c", false));
-	sp_vec_push(linked, run("gcc -o p a.c", true));
+	runs->push(run("gcc -c a.c", true));
+	runs->push(run("clang -fsyntax-only x.c", false));
+	linked->push(run("gcc -o p a.c", true));
 	SP_EXPECT(agent_verification_syntax_only_verification(runs));
 	SP_EXPECT(!agent_verification_syntax_only_verification(linked));
-	SP_EXPECT(!agent_verification_syntax_only_verification(sp_vec_new()));
+	SP_EXPECT(!agent_verification_syntax_only_verification(Vec::create()));
 	SP_EXPECT(!agent_verification_syntax_only_verification(NULL));
 }
 
@@ -119,14 +119,14 @@ static void test_demand_and_ask(void)
 {
 	sp_val *yes = spv_bool(true);
 
-	SP_EXPECT(sp_startswith(agent_verification_verify_demand(sp_strv_new()),
+	SP_EXPECT(sp_startswith(agent_verification_verify_demand(Strv::create()),
 				"You changed a file and ran nothing afterwards, so nothing shows "
 				"the change works. Verify it now with bash: "));
 	SP_EXPECT(agent_verification_asked_to_write_and_did_not(
-		"fix it", sp_strv_of("read_file {}\nx", NULL), false, yes));
+		"fix it", Strv::of("read_file {}\nx", NULL), false, yes));
 	SP_EXPECT(!agent_verification_asked_to_write_and_did_not(
-		"fix it", sp_strv_of("edit_file {}\nERROR", NULL), false, yes));
-	SP_EXPECT(!agent_verification_asked_to_write_and_did_not("fix it", sp_strv_new(), true,
+		"fix it", Strv::of("edit_file {}\nERROR", NULL), false, yes));
+	SP_EXPECT(!agent_verification_asked_to_write_and_did_not("fix it", Strv::create(), true,
 								 yes));
 }
 

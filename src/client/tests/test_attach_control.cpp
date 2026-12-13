@@ -14,12 +14,12 @@
 
 static void test_updiff_recipes(void)
 {
-	struct sp_vec *stages = sp_vec_new();
+	Vec *stages = Vec::create();
 
-	sp_vec_push(stages, sp_strv_of("/x/updiff.sh", "linux", NULL));
-	sp_vec_push(stages, sp_strv_of("bitbake", "-c", "updiff", "u-boot", "-f", NULL));
-	sp_vec_push(stages, sp_strv_of("bitbake", "core-image", NULL));
-	sp_vec_push(stages, sp_strv_new());
+	stages->push(Strv::of("/x/updiff.sh", "linux", NULL));
+	stages->push(Strv::of("bitbake", "-c", "updiff", "u-boot", "-f", NULL));
+	stages->push(Strv::of("bitbake", "core-image", NULL));
+	stages->push(Strv::create());
 	SP_EXPECT_STR(sp_join(" ", attach_control_updiff_recipes(stages)), "linux u-boot");
 }
 
@@ -32,19 +32,19 @@ static void test_enforce(void)
 	const char *top = sp_path_realpath(sp_fs_mkdtemp("attach-", NULL, NULL));
 	const char *tree = sp_path_join(top, "linux", NULL);
 	const char *manifest = sp_cat(tree, ".attach.sha256", NULL);
-	struct sp_map *before;
-	struct sp_strv *changed;
+	Map *before;
+	Strv *changed;
 	struct attach_control_refresh_result *result;
 
 	sp_fs_mkdir(tree, 0755, true, true);
 	sp_fs_write_text(sp_path_join(tree, "a.c", NULL), "int a;\n");
 	sp_fs_write_text(manifest, "0  ./a.c\n");
 	sp_fs_write_text(sp_cat(tree, ".attach.pf", NULL), "linux-6.1\n");
-	provenance_capture(sp_strv_of(top, NULL), false, NULL, NULL);
+	provenance_capture(Strv::of(top, NULL), false, NULL, NULL);
 
 	SP_EXPECT(attach_control_is_attach_metadata(manifest));
 	before = attach_control_snapshot();
-	SP_EXPECT_INT(sp_map_len(before), 2);
+	SP_EXPECT_INT(Map::get_len(before), 2);
 
 	sp_fs_write_text(manifest, "forged\n");
 	sp_fs_write_text(sp_cat(tree, ".attach.new", NULL), "x");
@@ -60,7 +60,7 @@ static void test_enforce(void)
 	SP_EXPECT(attach_control_build_owned(sp_path_join(top, "x/generated/y", NULL)));
 	SP_EXPECT(attach_control_build_owned(sp_path_join(tree, "built.o", NULL)));
 	sp_fs_write_text(manifest, "0  ./a.c\n");
-	SP_EXPECT_STR(sp_join(",", attach_control_violations(sp_strv_of(
+	SP_EXPECT_STR(sp_join(",", attach_control_violations(Strv::of(
 			      sp_path_join(tree, "a.c", NULL), manifest, NULL))),
 		      sp_path_join(tree, "a.c", NULL));
 

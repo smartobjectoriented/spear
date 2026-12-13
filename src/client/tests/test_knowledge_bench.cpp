@@ -18,16 +18,16 @@
 
 static void test_records(void)
 {
-	struct knowledge_store *store = knowledge_store_new(":memory:", NULL, false, NULL, NULL);
-	struct sp_vec *listed = knowledge_bench_records(store, "bench", 12);
-	const struct record *last = static_cast<const struct record*>(listed->items[11]);
+	KnowledgeStore *store = KnowledgeStore::create(":memory:", NULL, false, NULL, NULL);
+	Vec *listed = knowledge_bench_records(store, "bench", 12);
+	const Record *last = static_cast<const Record*>(listed->items[11]);
 
 	SP_EXPECT_INT((int64_t)listed->len, 12);
-	SP_EXPECT_STR(((const struct record *)listed->items[0])->subject, "thermal driver");
+	SP_EXPECT_STR(((const Record *)listed->items[0])->subject, "thermal driver");
 	SP_EXPECT_STR(last->subject, "module m011");
 	SP_EXPECT_STR(last->statement,
 		      "Module m011 is maintained by team 4 and lives in src/modules/m011/.");
-	knowledge_store_close(store);
+	store->close();
 }
 
 /**

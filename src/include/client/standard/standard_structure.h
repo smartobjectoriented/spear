@@ -16,6 +16,15 @@
 
 #include <common/sp.h>
 
+class StandardBitLabel;
+class StandardBitfieldCandidate;
+class StandardBitfieldSpan;
+class StandardStructureSet;
+class StandardStructureStandardTableCell;
+class StandardTableCandidate;
+class StandardTableContinuation;
+class StandardTableRow;
+
 #define STANDARD_STRUCTURE_STRUCTURE_SCHEMA_VERSION 2
 #define STANDARD_STRUCTURE_STRUCTURE_EXTRACTOR_VERSION "geometry-tables-v2"
 
@@ -107,183 +116,182 @@ bool header_candidate_parse(const char *text, enum header_candidate *out);
 
 /** One proposed cell of a table candidate. */
 
-struct standard_structure_standard_table_cell {
+class StandardStructureStandardTableCell {
+public:
 	const char *cell_id;
 	int64_t row_index;
 	int64_t column_index;
 	int64_t page;
 	double bbox[4];
 	const char *text;
-	struct sp_strv *source_ids;	/**< defaults to empty */
+	Strv *source_ids;	/**< defaults to empty */
 	int64_t colspan_candidate;	/**< defaults to 1 */
 	int64_t rowspan_candidate;	/**< defaults to 1 */
-	struct sp_strv *warnings;	/**< defaults to empty */
+	Strv *warnings;	/**< defaults to empty */
 	enum provenance_quality provenance;	/**< defaults to UNRESOLVED */
 	bool semantic;	/**< defaults to true; false for blank or punctuation-only text */
+
+	/**
+	 * @brief Allocates a cell holding the defaults.
+	 *
+	 * @return The cell; its required fields are zero until the caller sets them.
+	 */
+
+	static StandardStructureStandardTableCell *create();
+
+	/**
+	 * @brief Serializes a cell, fields in declaration order.
+	 *
+	 * @return A dict with one key per field.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates a cell holding the defaults.
- *
- * @return The cell; its required fields are zero until the caller sets them.
- */
-
-struct standard_structure_standard_table_cell *standard_structure_standard_table_cell_new(
-	void);
-
-/**
- * @brief Serializes a cell, fields in declaration order.
- *
- * @param self  Cell to serialize.
- * @return A dict with one key per field.
- */
-
-sp_val *standard_structure_standard_table_cell_to_val(
-	const struct standard_structure_standard_table_cell *self);
 
 /** One proposed row of a table candidate. */
 
-struct standard_table_row {
+class StandardTableRow {
+public:
 	int64_t row_index;
 	int64_t page;
 	double bbox[4];
-	struct sp_vec *cells;	/**< struct standard_structure_standard_table_cell * */
+	Vec *cells;	/**< StandardStructureStandardTableCell * */
 	enum header_candidate header_candidate;	/**< defaults to UNKNOWN */
-	struct sp_strv *evidence;	/**< defaults to empty */
-	struct sp_strv *warnings;	/**< defaults to empty */
+	Strv *evidence;	/**< defaults to empty */
+	Strv *warnings;	/**< defaults to empty */
+
+	/**
+	 * @brief Allocates a row holding the defaults.
+	 *
+	 * @return The row; its required fields are zero and cells is empty.
+	 */
+
+	static StandardTableRow *create();
+
+	/**
+	 * @brief Serializes a row and its cells.
+	 *
+	 * @return A dict: row_index, page, bbox, cells, header_candidate, evidence,
+	 *         warnings.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates a row holding the defaults.
- *
- * @return The row; its required fields are zero and cells is empty.
- */
-
-struct standard_table_row *standard_table_row_new(void);
-
-/**
- * @brief Serializes a row and its cells.
- *
- * @param self  Row to serialize.
- * @return A dict: row_index, page, bbox, cells, header_candidate, evidence,
- *         warnings.
- */
-
-sp_val *standard_table_row_to_val(const struct standard_table_row *self);
 
 /** One visible bit label of a ruler row, with the box it was printed in. */
 
-struct standard_bit_label {
+class StandardBitLabel {
+public:
 	int64_t value;
 	int64_t column_index;
 	double bbox[4];
+
+	/**
+	 * @brief Allocates a zeroed bit label.
+	 *
+	 * @return The label.
+	 */
+
+	static StandardBitLabel *create();
+
+	/**
+	 * @brief Serializes a bit label.
+	 *
+	 * @return A dict: value, column_index, bbox.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates a zeroed bit label.
- *
- * @return The label.
- */
-
-struct standard_bit_label *standard_bit_label_new(void);
-
-/**
- * @brief Serializes a bit label.
- *
- * @param self  Label to serialize.
- * @return A dict: value, column_index, bbox.
- */
-
-sp_val *standard_bit_label_to_val(const struct standard_bit_label *self);
 
 /** A cell that reaches across several bit labels. */
 
-struct standard_bitfield_span {
+class StandardBitfieldSpan {
+public:
 	const char *text;
 	int64_t row_index;
 	double bbox[4];
 	sp_val *covered_labels;		/**< list of int */
-	struct sp_strv *source_ids;	/**< defaults to empty */
-	struct sp_strv *warnings;	/**< defaults to empty */
+	Strv *source_ids;	/**< defaults to empty */
+	Strv *warnings;	/**< defaults to empty */
+
+	/**
+	 * @brief Allocates a span holding the defaults.
+	 *
+	 * @return The span; text is NULL and covered_labels an empty list.
+	 */
+
+	static StandardBitfieldSpan *create();
+
+	/**
+	 * @brief Serializes a span.
+	 *
+	 * @return A dict: text, row_index, bbox, covered_labels, source_ids, warnings.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates a span holding the defaults.
- *
- * @return The span; text is NULL and covered_labels an empty list.
- */
-
-struct standard_bitfield_span *standard_bitfield_span_new(void);
-
-/**
- * @brief Serializes a span.
- *
- * @param self  Span to serialize.
- * @return A dict: text, row_index, bbox, covered_labels, source_ids, warnings.
- */
-
-sp_val *standard_bitfield_span_to_val(const struct standard_bitfield_span *self);
 
 /** Geometry that resembles a bit-position layout. Not a packet definition. */
 
-struct standard_bitfield_candidate {
+class StandardBitfieldCandidate {
+public:
 	const char *bitfield_id;
 	const char *table_id;
 	int64_t page;
 	int64_t label_row_index;
-	struct sp_vec *bit_labels;	/**< struct standard_bit_label * */
-	struct sp_vec *spans;		/**< struct standard_bitfield_span * */
-	struct sp_strv *evidence;	/**< defaults to empty */
-	struct sp_strv *warnings;	/**< defaults to empty */
+	Vec *bit_labels;	/**< StandardBitLabel * */
+	Vec *spans;		/**< StandardBitfieldSpan * */
+	Strv *evidence;	/**< defaults to empty */
+	Strv *warnings;	/**< defaults to empty */
 	const char *review_status;	/**< defaults to "UNREVIEWED" */
+
+	/**
+	 * @brief Allocates a bitfield candidate holding the defaults.
+	 *
+	 * @return The candidate; its identities are NULL and its lists empty.
+	 */
+
+	static StandardBitfieldCandidate *create();
+
+	/**
+	 * @brief Serializes a bitfield candidate with its labels and spans.
+	 *
+	 * @return A dict with one key per field, in declaration order.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates a bitfield candidate holding the defaults.
- *
- * @return The candidate; its identities are NULL and its lists empty.
- */
-
-struct standard_bitfield_candidate *standard_bitfield_candidate_new(void);
-
-/**
- * @brief Serializes a bitfield candidate with its labels and spans.
- *
- * @param self  Candidate to serialize.
- * @return A dict with one key per field, in declaration order.
- */
-
-sp_val *standard_bitfield_candidate_to_val(const struct standard_bitfield_candidate *self);
 
 /** A proposed link from a table to the one that continues it on the next page. */
 
-struct standard_table_continuation {
+class StandardTableContinuation {
+public:
 	const char *from_table_id;
 	const char *to_table_id;
-	struct sp_strv *evidence;	/**< defaults to empty */
-	struct sp_strv *warnings;	/**< defaults to empty */
+	Strv *evidence;	/**< defaults to empty */
+	Strv *warnings;	/**< defaults to empty */
+
+	/**
+	 * @brief Allocates a continuation holding the defaults.
+	 *
+	 * @return The continuation; its table identities are NULL.
+	 */
+
+	static StandardTableContinuation *create();
+
+	/**
+	 * @brief Serializes a continuation.
+	 *
+	 * @return A dict: from_table_id, to_table_id, evidence, warnings.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates a continuation holding the defaults.
- *
- * @return The continuation; its table identities are NULL.
- */
-
-struct standard_table_continuation *standard_table_continuation_new(void);
-
-/**
- * @brief Serializes a continuation.
- *
- * @param self  Continuation to serialize.
- * @return A dict: from_table_id, to_table_id, evidence, warnings.
- */
-
-sp_val *standard_table_continuation_to_val(const struct standard_table_continuation *self);
 
 /** One proposed table: its rows, where it sits and what it was derived from. */
 
-struct standard_table_candidate {
+class StandardTableCandidate {
+public:
 	int64_t schema_version;
 	const char *table_id;
 	const char *standard_id;
@@ -296,73 +304,71 @@ struct standard_table_candidate {
 	double bbox[4];
 	int64_t row_count;
 	int64_t column_count;
-	struct sp_vec *rows;			/**< struct standard_table_row * */
-	struct sp_strv *caption_source_ids;	/**< defaults to empty */
-	struct sp_strv *supporting_source_ids;	/**< defaults to empty */
-	struct sp_strv *continuation_ids;	/**< defaults to empty */
-	struct sp_strv *evidence;		/**< defaults to empty */
-	struct sp_strv *warnings;		/**< defaults to empty */
+	Vec *rows;			/**< StandardTableRow * */
+	Strv *caption_source_ids;	/**< defaults to empty */
+	Strv *supporting_source_ids;	/**< defaults to empty */
+	Strv *continuation_ids;	/**< defaults to empty */
+	Strv *evidence;		/**< defaults to empty */
+	Strv *warnings;		/**< defaults to empty */
 	enum geometry_status geometry_status;	/**< defaults to NEEDS_REVIEW */
 	const char *review_status;		/**< defaults to "UNREVIEWED" */
+
+	/**
+	 * @brief Allocates a table candidate holding the defaults.
+	 *
+	 * @return The candidate; its required fields are zero and its lists empty.
+	 */
+
+	static StandardTableCandidate *create();
+
+	/**
+	 * @brief Serializes a table candidate with its rows and cells.
+	 *
+	 * @return A dict with one key per field, in declaration order.
+	 */
+
+	sp_val *to_val() const;
+
+	/**
+	 * @brief Lays the table out as text, for an operator to read at a glance.
+	 *
+	 * @return One Strv * per row, column_count texts each; a column no
+	 *         cell of the row occupies holds "".
+	 */
+
+	Vec *grid() const;
 };
-
-/**
- * @brief Allocates a table candidate holding the defaults.
- *
- * @return The candidate; its required fields are zero and its lists empty.
- */
-
-struct standard_table_candidate *standard_table_candidate_new(void);
-
-/**
- * @brief Serializes a table candidate with its rows and cells.
- *
- * @param self  Candidate to serialize.
- * @return A dict with one key per field, in declaration order.
- */
-
-sp_val *standard_table_candidate_to_val(const struct standard_table_candidate *self);
-
-/**
- * @brief Lays the table out as text, for an operator to read at a glance.
- *
- * @param self  Table to lay out.
- * @return One struct sp_strv * per row, column_count texts each; a column no
- *         cell of the row occupies holds "".
- */
-
-struct sp_vec *standard_table_candidate_grid(const struct standard_table_candidate *self);
 
 /** Everything the geometry pass proposes for one revision. */
 
-struct standard_structure_set {
-	struct sp_vec *tables;		/**< struct standard_table_candidate * */
-	struct sp_vec *bitfields;	/**< struct standard_bitfield_candidate * */
-	struct sp_vec *continuations;	/**< struct standard_table_continuation * */
+class StandardStructureSet {
+public:
+	Vec *tables;		/**< StandardTableCandidate * */
+	Vec *bitfields;	/**< StandardBitfieldCandidate * */
+	Vec *continuations;	/**< StandardTableContinuation * */
+
+	/**
+	 * @brief Allocates an empty structure set.
+	 *
+	 * @return The set, with three empty lists.
+	 */
+
+	static StandardStructureSet *create();
+
+	/**
+	 * @brief Serializes a structure set.
+	 *
+	 * @return A dict: tables, bitfields, continuations.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Allocates an empty structure set.
- *
- * @return The set, with three empty lists.
- */
-
-struct standard_structure_set *standard_structure_set_new(void);
-
-/**
- * @brief Serializes a structure set.
- *
- * @param self  Set to serialize.
- * @return A dict: tables, bitfields, continuations.
- */
-
-sp_val *standard_structure_set_to_val(const struct standard_structure_set *self);
 
 /**
  * @brief Proposes table and bitfield geometry for one revision. Reads only.
  *
  * @param units               Canonical units of the revision
- *                            (struct standard_document_unit *).
+ *                            (StandardDocumentUnit *).
  * @param artifact            Layout artifact of the same revision, a dict.
  * @param standard_id         Standard the units belong to.
  * @param revision            Revision of that standard.
@@ -373,8 +379,8 @@ sp_val *standard_structure_set_to_val(const struct standard_structure_set *self)
  * @exception KeyError when a page, block or line of the artifact lacks a key.
  */
 
-struct standard_structure_set *standard_structure_extract_structures(
-	const struct sp_vec *units, const sp_val *artifact, const char *standard_id,
+StandardStructureSet *standard_structure_extract_structures(
+	const Vec *units, const sp_val *artifact, const char *standard_id,
 	const char *revision, const char *corpus_fingerprint);
 
 /**
@@ -389,20 +395,20 @@ struct standard_structure_set *standard_structure_extract_structures(
  *            table is unknown, or bit labels are not a consecutive run.
  */
 
-int standard_structure_validate_structures(const struct standard_structure_set *structures,
+int standard_structure_validate_structures(const StandardStructureSet *structures,
 					   const sp_val *artifact,
-					   const struct sp_set *source_ids);
+					   const Set *source_ids);
 
 /**
  * @brief Lists the text-bearing cells that carry no canonical source at all.
  *
  * @param table  Table to inspect.
  * @return The cells, in row then column order
- *         (struct standard_structure_standard_table_cell *).
+ *         (StandardStructureStandardTableCell *).
  */
 
-struct sp_vec *standard_structure_unresolved_semantic_cells(
-	const struct standard_table_candidate *table);
+Vec *standard_structure_unresolved_semantic_cells(
+	const StandardTableCandidate *table);
 
 /**
  * @brief Says whether a later phase could promote this geometry to meaning.
@@ -415,17 +421,17 @@ struct sp_vec *standard_structure_unresolved_semantic_cells(
  * @return "BLOCKED_UNRESOLVED_PROVENANCE" or "PROVENANCE_SUFFICIENT".
  */
 
-const char *standard_structure_promotion_state(const struct standard_table_candidate *table);
+const char *standard_structure_promotion_state(const StandardTableCandidate *table);
 
 /**
  * @brief Counts the cells of some tables by provenance quality.
  *
- * @param tables  Tables to count (struct standard_table_candidate *).
+ * @param tables  Tables to count (StandardTableCandidate *).
  * @return A dict of int: one key per quality met, "UNRESOLVED_SEMANTIC" when
  *         a semantic cell has no source, and "TOTAL" last.
  */
 
-sp_val *standard_structure_provenance_counts(const struct sp_vec *tables);
+sp_val *standard_structure_provenance_counts(const Vec *tables);
 
 /**
  * @brief Fingerprints a structure set together with the extractor that made it.
@@ -435,6 +441,6 @@ sp_val *standard_structure_provenance_counts(const struct sp_vec *tables);
  * @exception ValueError when a box holds a NaN or an infinity.
  */
 
-char *standard_structure_structure_fingerprint(const struct standard_structure_set *structures);
+char *standard_structure_structure_fingerprint(const StandardStructureSet *structures);
 
 #endif

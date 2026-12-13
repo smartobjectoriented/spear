@@ -30,7 +30,7 @@
 
 char *evidence_handles_redact(const char *text)
 {
-	return sp_re_sub(sp_re_compile(HANDLE, 0), EVIDENCE_HANDLES_REDACTED, text, 0);
+	return (Re::compile(HANDLE, 0))->sub(EVIDENCE_HANDLES_REDACTED, text, 0);
 }
 
 /**
@@ -40,9 +40,9 @@ char *evidence_handles_redact(const char *text)
  * @return The handles, in order, repeats included.
  */
 
-struct sp_strv *evidence_handles_handles_in(const char *text)
+Strv *evidence_handles_handles_in(const char *text)
 {
-	return sp_re_findall(sp_re_compile(HANDLE, 0), text);
+	return Re::findall(Re::compile(HANDLE, 0), text);
 }
 
 /**
@@ -56,21 +56,21 @@ struct sp_strv *evidence_handles_handles_in(const char *text)
  *         set when there is no cache.
  */
 
-struct sp_set *evidence_handles_issued_this_turn(sp_val *cache)
+Set *evidence_handles_issued_this_turn(sp_val *cache)
 {
-	struct sp_set *issued;
+	Set *issued;
 
 	if (!cache)
-		return sp_set_new();
+		return Set::create();
 
-	issued = static_cast<struct sp_set*>(spv_as_ptr(spv_get(cache, ISSUED)));
+	issued = static_cast<Set*>(spv_as_ptr(spv_get(cache, ISSUED)));
 
 	if (!issued && !spv_has(cache, ISSUED)) {
-		issued = sp_set_new();
+		issued = Set::create();
 		spv_set(cache, ISSUED, spv_ptr(issued, "sp_set"));
 	}
 
-	return issued ? issued : sp_set_new();
+	return issued ? issued : Set::create();
 }
 
 /**
@@ -84,15 +84,15 @@ struct sp_set *evidence_handles_issued_this_turn(sp_val *cache)
  * @return The handles found in the text; empty when there is no cache.
  */
 
-struct sp_set *evidence_handles_issue(sp_val *cache, const char *text)
+Set *evidence_handles_issue(sp_val *cache, const char *text)
 {
-	struct sp_set *found;
+	Set *found;
 
 	if (!cache)
-		return sp_set_new();
+		return Set::create();
 
-	found = sp_set_from_strv(evidence_handles_handles_in(text));
-	sp_set_update(evidence_handles_issued_this_turn(cache), found);
+	found = Set::from_strv(evidence_handles_handles_in(text));
+	evidence_handles_issued_this_turn(cache)->update(found);
 
 	return found;
 }
@@ -107,5 +107,5 @@ struct sp_set *evidence_handles_issue(sp_val *cache, const char *text)
 
 bool evidence_handles_owns(sp_val *cache, const char *handle)
 {
-	return handle && sp_set_has(evidence_handles_issued_this_turn(cache), handle);
+	return handle && Set::has(evidence_handles_issued_this_turn(cache), handle);
 }

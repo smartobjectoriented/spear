@@ -181,16 +181,16 @@ static char *env_option_lines(void)
 {
 	const struct chat_settings_env_option *option;
 	const struct chat_settings_env_switch *toggle;
-	struct sp_vec *options = sp_vec_new();
-	struct sp_vec *switches = sp_vec_new();
-	struct sp_strv *rows = sp_strv_new();
+	Vec *options = Vec::create();
+	Vec *switches = Vec::create();
+	Strv *rows = Strv::create();
 	const char *blank = sp_ljust("", 25, ' ');
 	size_t i;
 
 	for (option = chat_settings_env_options(); option->flag; option++)
-		sp_vec_push(options, (void *)option);
+		options->push((void *)option);
 
-	sp_vec_sort(options, option_cmp, NULL);
+	options->sort(option_cmp, NULL);
 
 	for (i = 0; i < options->len; i++) {
 		char *label;
@@ -199,26 +199,26 @@ static char *env_option_lines(void)
 		label = sp_fmt("%s VALUE", option->flag);
 
 		if (sp_cplen(label) > 24) {
-			sp_strv_push(rows, sp_fmt("  %s", label));
-			sp_strv_push(rows, sp_fmt("  %s%s  (%s)", blank, option->description,
+			rows->push(sp_fmt("  %s", label));
+			rows->push(sp_fmt("  %s%s  (%s)", blank, option->description,
 						  option->variable));
 		} else {
-			sp_strv_push(rows, sp_fmt("  %s%s", sp_ljust(label, 25, ' '),
+			rows->push(sp_fmt("  %s%s", sp_ljust(label, 25, ' '),
 						  option->description));
-			sp_strv_push(rows, sp_fmt("  %s%s", blank, option->variable));
+			rows->push(sp_fmt("  %s%s", blank, option->variable));
 		}
 	}
 
 	for (toggle = chat_settings_env_switches(); toggle->flag; toggle++)
-		sp_vec_push(switches, (void *)toggle);
+		switches->push((void *)toggle);
 
-	sp_vec_sort(switches, switch_cmp, NULL);
+	switches->sort(switch_cmp, NULL);
 
 	for (i = 0; i < switches->len; i++) {
 		toggle = static_cast<const struct chat_settings_env_switch*>(switches->items[i]);
-		sp_strv_push(rows, sp_fmt("  %s%s", sp_ljust(toggle->flag, 25, ' '),
+		rows->push(sp_fmt("  %s%s", sp_ljust(toggle->flag, 25, ' '),
 					  toggle->description));
-		sp_strv_push(rows, sp_fmt("  %s%s=1", blank, toggle->variable));
+		rows->push(sp_fmt("  %s%s=1", blank, toggle->variable));
 	}
 
 	return sp_join("\n", rows);
@@ -327,11 +327,11 @@ static char *none_bound_row(void)
 
 char *startup_banner_standard_row(void)
 {
-	struct standard_store *store = chat_settings_standard_store();
-	struct standard_operator *op = chat_settings_standard_operator();
-	struct sp_vec *standards = standard_store_list_standards(store);
-	struct standard_binding *binding;
-	struct sp_vec *companions;
+	StandardStore *store = chat_settings_standard_store();
+	StandardOperator *op = chat_settings_standard_operator();
+	Vec *standards = store->list_standards();
+	StandardBinding *binding;
+	Vec *companions;
 	const char *beside;
 	char *summary;
 	size_t i;
@@ -347,8 +347,8 @@ char *startup_banner_standard_row(void)
 		return NULL;
 
 	if (!standard_session_machine_binding_applies()) {
-		struct sp_vec *bound = standard_operator_bound_names(op);
-		struct sp_strv *parts = sp_strv_new();
+		Vec *bound = op->bound_names();
+		Strv *parts = Strv::create();
 		char *names;
 
 		if (!bound)
@@ -357,7 +357,7 @@ char *startup_banner_standard_row(void)
 		for (i = 0; i < bound->len; i++) {
 			struct standard_operator_bound_name *name = static_cast<struct standard_operator_bound_name*>(bound->items[i]);
 
-			sp_strv_push(parts, sp_fmt("%s %s", name->standard_id, name->revision));
+			parts->push(sp_fmt("%s %s", name->standard_id, name->revision));
 		}
 
 		names = sp_join(" + ", parts);
@@ -377,7 +377,7 @@ char *startup_banner_standard_row(void)
 	 * leave it to be found out from the first normative answer.
 	 */
 
-	binding = standard_operator_active_binding(op);
+	binding = op->active_binding();
 
 	if (!binding && sp_err()) {
 		char *row;
@@ -394,7 +394,7 @@ char *startup_banner_standard_row(void)
 	if (!binding)
 		return none_bound_row();
 
-	companions = standard_operator_companion_bindings(op);
+	companions = op->companion_bindings();
 
 	if (!companions) {
 		if (!sp_err_is(&StandardCommandError))
@@ -404,15 +404,15 @@ char *startup_banner_standard_row(void)
 				NULL);
 		sp_err_clear();
 	} else {
-		struct sp_buf *buf = sp_buf_new();
+		Buf *buf = Buf::create();
 
 		for (i = 0; i < companions->len; i++) {
-			struct standard_binding *item = static_cast<struct standard_binding*>(companions->items[i]);
+			StandardBinding *item = static_cast<StandardBinding*>(companions->items[i]);
 
-			sp_buf_addf(buf, " + %s %s", item->standard_id, item->revision);
+			buf->addf(" + %s %s", item->standard_id, item->revision);
 		}
 
-		beside = sp_strdup(sp_buf_str(buf));
+		beside = sp_strdup(buf->str());
 	}
 
 	summary = standard_commands_retrieval_summary(store, binding->standard_id,
@@ -451,21 +451,21 @@ static bool is_in_tree(const char *path, const char *app_dir)
  * @return The line, terminal sequences included.
  */
 
-char *startup_banner_content_row(const struct sp_map *dirs)
+char *startup_banner_content_row(const Map *dirs)
 {
 	const char *app_dir = real_path(chat_settings_app_dir());
-	struct sp_strv *missing = sp_strv_new();
+	Strv *missing = Strv::create();
 	bool all_in_tree = true;
 	const char *name;
 	const char *path;
 	char *row;
 
 	if (!dirs) {
-		struct sp_map *session = sp_map_new();
+		Map *session = Map::create();
 
-		sp_map_set(session, "rules", (void *)chat_settings_rules_dir());
-		sp_map_set(session, "skills", (void *)knowledge_commands_skills_dir());
-		sp_map_set(session, "benches", (void *)project_checks_bench_dir());
+		session->set("rules", (void *)chat_settings_rules_dir());
+		session->set("skills", (void *)knowledge_commands_skills_dir());
+		session->set("benches", (void *)project_checks_bench_dir());
 		dirs = session;
 	}
 
@@ -482,7 +482,7 @@ char *startup_banner_content_row(const struct sp_map *dirs)
 		all_in_tree = false;
 
 		if (!sp_fs_is_dir(path))
-			sp_strv_push(missing, name);
+			missing->push(name);
 	}
 
 	if (all_in_tree) {
@@ -494,26 +494,26 @@ char *startup_banner_content_row(const struct sp_map *dirs)
 		 * holding all three, reads as that tree and not as three paths.
 		 */
 
-		struct sp_map *parents = sp_map_new();
-		struct sp_strv *parts = sp_strv_new();
+		Map *parents = Map::create();
+		Strv *parts = Strv::create();
 		const char *home = sp_path_expanduser("~");
 		const char *home_dir = sp_cat(home, "/", NULL);
 		const char *parent;
-		struct sp_strv *names;
+		Strv *names;
 
 		SP_MAP_FOREACH(dirs, name, path) {
 			parent = is_in_tree(path, app_dir) ?
 					 "in-tree" :
 					 sp_path_dirname(sp_path_normpath(path));
-			names = static_cast<struct sp_strv*>(sp_map_setdefault(parents, parent, sp_strv_new()));
-			sp_strv_push(names, name);
+			names = static_cast<Strv*>(parents->setdefault(parent, Strv::create()));
+			names->push(name);
 		}
 
 		SP_MAP_FOREACH(parents, parent, names) {
 			if (sp_startswith(parent, home_dir))
 				parent = sp_cat("~", parent + strlen(home), NULL);
 
-			sp_strv_push(parts, sp_cat(parent, " ", C_DIM, "(", sp_join(", ", names),
+			parts->push(sp_cat(parent, " ", C_DIM, "(", sp_join(", ", names),
 						   ")", C_RST, NULL));
 		}
 
@@ -561,23 +561,23 @@ void startup_banner_banner_art(void)
  * @brief Sums up what the session retrieves from, on one line.
  *
  * @param corpora  The session's retrieval set as the corpus search opens
- *                 it: one struct corpus_search_corpus * per corpus.
+ *                 it: one CorpusSearchCorpus * per corpus.
  * @return "<n> chunks" for a single corpus, else the total, the number of
  *         corpora and their prefixes; NULL with a pending error when a
  *         collection cannot be counted.
  */
 
-char *startup_banner_corpus_summary(const struct sp_vec *corpora)
+char *startup_banner_corpus_summary(const Vec *corpora)
 {
-	struct sp_strv *names = sp_strv_new();
+	Strv *names = Strv::create();
 	int64_t total = 0;
 	int64_t count;
 	size_t i;
 
 	if (corpora && corpora->len == 1) {
-		struct corpus_search_corpus *only = static_cast<struct corpus_search_corpus*>(corpora->items[0]);
+		CorpusSearchCorpus *only = static_cast<CorpusSearchCorpus*>(corpora->items[0]);
 
-		count = vector_collection_count(only->collection);
+		count = VectorCollection::count(only->collection);
 
 		if (count < 0 && sp_err())
 			return NULL;
@@ -586,9 +586,9 @@ char *startup_banner_corpus_summary(const struct sp_vec *corpora)
 	}
 
 	for (i = 0; corpora && i < corpora->len; i++) {
-		struct corpus_search_corpus *corpus = static_cast<struct corpus_search_corpus*>(corpora->items[i]);
+		CorpusSearchCorpus *corpus = static_cast<CorpusSearchCorpus*>(corpora->items[i]);
 
-		count = vector_collection_count(corpus->collection);
+		count = VectorCollection::count(corpus->collection);
 
 		if (count < 0 && sp_err())
 			return NULL;
@@ -597,9 +597,9 @@ char *startup_banner_corpus_summary(const struct sp_vec *corpora)
 	}
 
 	for (i = 0; corpora && i < corpora->len; i++) {
-		struct corpus_search_corpus *corpus = static_cast<struct corpus_search_corpus*>(corpora->items[i]);
+		CorpusSearchCorpus *corpus = static_cast<CorpusSearchCorpus*>(corpora->items[i]);
 
-		sp_strv_push(names, sp_empty(corpus->prefix) ? "." : corpus->prefix);
+		names->push(sp_empty(corpus->prefix) ? "." : corpus->prefix);
 	}
 
 	return sp_fmt("%lld chunks across %zu corpora (%s)", (long long)total,
@@ -615,7 +615,7 @@ char *startup_banner_corpus_summary(const struct sp_vec *corpora)
 
 char *startup_banner_thinking_row(void)
 {
-	struct thinking_policy *policy = thinking_policy_from_env(NULL);
+	ThinkingPolicy *policy = ThinkingPolicy::from_env(NULL);
 	char *row;
 
 	if (!policy) {
@@ -628,7 +628,7 @@ char *startup_banner_thinking_row(void)
 		return row;
 	}
 
-	return thinking_policy_describe(policy);
+	return policy->describe();
 }
 
 /**
@@ -649,7 +649,7 @@ char *startup_banner_thinking_row(void)
  *            file that cannot be read).
  */
 
-int startup_banner_banner(const struct sp_vec *collection, const sp_val *history,
+int startup_banner_banner(const Vec *collection, const sp_val *history,
 			  int64_t n_rules, const char *model_name, int64_t n_mem,
 			  const char *thinking)
 {
@@ -658,10 +658,10 @@ int startup_banner_banner(const struct sp_vec *collection, const sp_val *history
 	const char *project = sp_or(session_workspace_project(), "");
 	const char *project_root = sp_or(session_workspace_project_root(), "");
 	const char *corpus_root = sp_or(session_workspace_corpus_root(), "");
-	struct workspace *workspace = session_workspace_workspace();
-	struct sp_strv *rows = sp_strv_new();
+	Workspace *workspace = session_workspace_workspace();
+	Strv *rows = Strv::create();
 	struct sp_err_state *pending;
-	struct spinner *spinner;
+	Spinner *spinner;
 	const char *cwd = sp_fs_getcwd();
 	const char *summary;
 	const char *stored;
@@ -695,16 +695,16 @@ int startup_banner_banner(const struct sp_vec *collection, const sp_val *history
 			 "fresh (stored conversation not loaded)" :
 			 sp_fmt("%zu messages", spv_len(history));
 
-	sp_strv_push(rows, sp_cat(C_DIM, "model:", C_RST, "    ", sp_or(model_name, ""),
+	rows->push(sp_cat(C_DIM, "model:", C_RST, "    ", sp_or(model_name, ""),
 				  " + RAG   ", C_DIM, "thinking:", C_RST, " ", thinking, NULL));
-	sp_strv_push(rows, sp_cat(C_DIM, "corpus:", C_RST, "   ", project, sep, summary, sep,
+	rows->push(sp_cat(C_DIM, "corpus:", C_RST, "   ", project, sep, summary, sep,
 				  sp_fmt("%lld rules", (long long)n_rules), NULL));
-	sp_strv_push(rows, sp_cat(C_DIM, "history:", C_RST, "  ", stored,
+	rows->push(sp_cat(C_DIM, "history:", C_RST, "  ", stored,
 				  n_mem ? sp_fmt("   %sknowledge:%s %lld", C_DIM, C_RST,
 						 (long long)n_mem) :
 					  "",
 				  NULL));
-	sp_strv_push(rows, sp_cat(C_DIM, "tools in:", C_RST, " ", cwd, "  ", C_DIM,
+	rows->push(sp_cat(C_DIM, "tools in:", C_RST, " ", cwd, "  ", C_DIM,
 				  "(current directory)", C_RST, NULL));
 
 	/*
@@ -712,30 +712,30 @@ int startup_banner_banner(const struct sp_vec *collection, const sp_val *history
 	 * a large document takes minutes, not a blink.
 	 */
 
-	spinner = spinner_enter(spinner_new("Checking the bound standard…"));
+	spinner = (Spinner::create("Checking the bound standard…"))->enter();
 	standard = startup_banner_standard_row();
 	failed = !standard && sp_err();
 	pending = sp_err_fetch();
-	spinner_exit(spinner);
+	spinner->exit();
 	sp_err_restore(pending);
 
 	if (failed)
 		return -1;
 
 	if (standard)
-		sp_strv_insert(rows, 2, standard);
+		rows->insert(2, standard);
 
-	sp_strv_insert(rows, -1, startup_banner_content_row(NULL));
-	sp_strv_push(rows, startup_banner_permissions_row(session_workspace_execution_mode()));
+	rows->insert(-1, startup_banner_content_row(NULL));
+	rows->push(startup_banner_permissions_row(session_workspace_execution_mode()));
 
 	if (workspace && workspace->extra_roots && workspace->extra_roots->len) {
 		/* Widening the write boundary must never be silent. */
 
-		sp_strv_push(rows, sp_cat(C_DIM, "writable:", C_RST, " cwd + ",
+		rows->push(sp_cat(C_DIM, "writable:", C_RST, " cwd + ",
 					  sp_fmt("%zu", workspace->extra_roots->len),
 					  " declared corpora ", C_DIM,
 					  "(--single-root to restrict to the cwd)", C_RST, NULL));
-		sp_strv_push(rows, sp_cat(C_DIM, "readable:", C_RST,
+		rows->push(sp_cat(C_DIM, "readable:", C_RST,
 					  " anywhere else by absolute path, read-only ", C_DIM,
 					  "(credential stores refused)", C_RST, NULL));
 	}
@@ -748,7 +748,7 @@ int startup_banner_banner(const struct sp_vec *collection, const sp_val *history
 
 	if (!(sp_streq(project_root, corpus_root) ||
 	      sp_startswith(project_root, sp_cat(corpus_root, "/", NULL))))
-		sp_strv_push(rows, sp_cat(C_DIM, "note: cwd is outside the '", project,
+		rows->push(sp_cat(C_DIM, "note: cwd is outside the '", project,
 					  "' corpus tree (", corpus_root, ")", C_RST, NULL));
 
 	for (i = 0; i < rows->len; i++)

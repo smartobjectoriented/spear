@@ -62,18 +62,18 @@ static void test_definition_score(void)
 
 static void test_rrf(void)
 {
-	struct sp_vec *lists = sp_vec_new();
+	Vec *lists = Vec::create();
 
-	sp_vec_push(lists, sp_strv_of("a", "b", "c", NULL));
-	sp_vec_push(lists, sp_strv_of("d", "b", "e", NULL));
+	lists->push(Strv::of("a", "b", "c", NULL));
+	lists->push(Strv::of("d", "b", "e", NULL));
 	SP_EXPECT_STR(sp_join(",", corpus_search_rrf(lists, 60)), "b,a,d,c,e");
 
-	lists = sp_vec_new();
-	sp_vec_push(lists, sp_strv_of("x", "y", NULL));
-	sp_vec_push(lists, sp_strv_of("y", "x", NULL));
+	lists = Vec::create();
+	lists->push(Strv::of("x", "y", NULL));
+	lists->push(Strv::of("y", "x", NULL));
 	SP_EXPECT_STR(sp_join(",", corpus_search_rrf(lists, 60)), "x,y");
 
-	SP_EXPECT_STR(sp_join(",", corpus_search_rrf(sp_vec_new(), 60)), "");
+	SP_EXPECT_STR(sp_join(",", corpus_search_rrf(Vec::create(), 60)), "");
 }
 
 /**

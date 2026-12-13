@@ -55,11 +55,11 @@ static void test_round_trip(void)
 	char *root = sp_fs_mkdtemp("spear-test-session-", NULL, NULL);
 	char *session = sp_path_join(root, "session_one", NULL);
 	char *copy_root = sp_path_join(root, "copy", NULL);
-	struct file_session_store *store, *copy;
-	struct session_snapshot *snapshot;
-	struct session_event *event;
-	struct sp_vec *events;
-	struct sp_strv *lines;
+	FileSessionStore *store, *copy;
+	SessionSnapshot *snapshot;
+	SessionEvent *event;
+	Vec *events;
+	Strv *lines;
 	struct sp_stat info;
 	sp_val *payload;
 
@@ -67,8 +67,8 @@ static void test_round_trip(void)
 	sp_fs_write_text(sp_path_join(session, "snapshot.json", NULL), reference_snapshot);
 	sp_fs_write_text(sp_path_join(session, "events.jsonl", NULL),
 			 sp_cat(reference_events, "{\"torn", NULL));
-	store = file_session_store_new(root);
-	snapshot = file_session_store_load_snapshot(store, "session_one");
+	store = FileSessionStore::create(root);
+	snapshot = store->load_snapshot("session_one");
 	SP_EXPECT(snapshot != NULL);
 
 	if (!snapshot)
@@ -76,38 +76,38 @@ static void test_round_trip(void)
 
 	SP_EXPECT_INT(snapshot->sequence, 2);
 	SP_EXPECT_INT(snapshot->conversation->len, 3);
-	events = file_session_store_events(store, "session_one", 0);
+	events = store->events("session_one", 0);
 	SP_EXPECT(events != NULL);
 	SP_EXPECT_INT(events->len, 2);
-	SP_EXPECT_STR(spv_get_str(((struct session_event *)events->items[0])->payload, "text"),
+	SP_EXPECT_STR(spv_get_str(((SessionEvent *)events->items[0])->payload, "text"),
 		      "h\xc3\xa9llo");
-	SP_EXPECT_INT(file_session_store_events(store, "session_one", 1)->len, 1);
+	SP_EXPECT_INT(store->events("session_one", 1)->len, 1);
 
-	copy = file_session_store_new(copy_root);
-	SP_EXPECT_INT(file_session_store_save_snapshot(copy, snapshot), 0);
+	copy = FileSessionStore::create(copy_root);
+	SP_EXPECT_INT(FileSessionStore::save_snapshot(copy, snapshot), 0);
 	SP_EXPECT_STR(sp_fs_read_text(sp_path_join(copy_root, "session_one", "snapshot.json",
 						   NULL)), reference_snapshot);
 	SP_EXPECT_INT(sp_fs_stat(sp_path_join(copy_root, "session_one", "snapshot.json", NULL),
 			     &info), 0);
 	SP_EXPECT_INT(info.mode & 0777, 0600);
-	SP_EXPECT_INT(file_session_store_append(copy, static_cast<const struct session_event*>(events->items[0])), 0);
-	SP_EXPECT_INT(file_session_store_append(copy, static_cast<const struct session_event*>(events->items[1])), 0);
+	SP_EXPECT_INT(FileSessionStore::append(copy, static_cast<const SessionEvent*>(events->items[0])), 0);
+	SP_EXPECT_INT(FileSessionStore::append(copy, static_cast<const SessionEvent*>(events->items[1])), 0);
 	SP_EXPECT_STR(sp_fs_read_text(sp_path_join(copy_root, "session_one", "events.jsonl",
 						   NULL)), reference_events);
 
 	/* The torn tail is cut before the next line goes in. */
 
 	payload = spv_dict_of("token", spv_str("secret"), NULL);
-	event = session_event_new(SESSION_EVENT_TYPE_TASK_COMPLETED, "session_one", "task_one", 3,
+	event = SessionEvent::create(SESSION_EVENT_TYPE_TASK_COMPLETED, "session_one", "task_one", 3,
 				  payload);
-	SP_EXPECT_INT(file_session_store_append(store, event), 0);
+	SP_EXPECT_INT(FileSessionStore::append(store, event), 0);
 	lines = sp_fs_read_lines(sp_path_join(session, "events.jsonl", NULL), false);
 	SP_EXPECT_INT(lines->len, 3);
 	SP_EXPECT(sp_contains(lines->items[2], "\"payload\": {\"token\": \"[REDACTED]\"}"));
-	SP_EXPECT_INT(file_session_store_append(store, event), -1);
+	SP_EXPECT_INT(FileSessionStore::append(store, event), -1);
 	SP_EXPECT(sp_err_is(&SessionError));
 	sp_err_clear();
-	SP_EXPECT(session_event_new(SESSION_EVENT_TYPE_TASK_COMPLETED, "bad id", "task_one", 4,
+	SP_EXPECT(SessionEvent::create(SESSION_EVENT_TYPE_TASK_COMPLETED, "bad id", "task_one", 4,
 				    NULL) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "invalid session_id");
 	sp_err_clear();
@@ -122,13 +122,13 @@ static void test_malformed_message(void)
 {
 	char *root = sp_fs_mkdtemp("spear-test-session-", NULL, NULL);
 	char *session = sp_path_join(root, "session_one", NULL);
-	struct file_session_store *store = file_session_store_new(root);
+	FileSessionStore *store = FileSessionStore::create(root);
 
 	sp_fs_mkdir(session, 0700, true, true);
 	sp_fs_write_text(sp_path_join(session, "snapshot.json", NULL),
 			 sp_replace(reference_snapshot, "\"conversation\": [",
 				    "\"conversation\": [\"oops\", "));
-	SP_EXPECT(file_session_store_load_snapshot(store, "session_one") == NULL);
+	SP_EXPECT(store->load_snapshot("session_one") == NULL);
 	SP_EXPECT(sp_err_is(&SessionError));
 	SP_EXPECT_STR(sp_err_msg(), "malformed conversation message");
 	sp_err_clear();

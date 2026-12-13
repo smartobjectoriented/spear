@@ -24,20 +24,20 @@
 int sandbox_probe_main(int argc, char **argv)
 {
 	struct sp_err_state *saved;
-	struct workspace *workspace;
-	struct tool_result *result = NULL;
-	struct sp_strv *command;
+	Workspace *workspace;
+	ToolResult *result = NULL;
+	Strv *command;
 	char *tmp;
 
 	tmp = sp_fs_mkdtemp(NULL, NULL, NULL);
 	if (!tmp)
 		goto fail;
 
-	workspace = workspace_from_path(tmp, false, NULL);
+	workspace = Workspace::from_path(tmp, false, NULL);
 	if (workspace) {
-		command = sp_strv_new();
-		sp_strv_push(command, "/bin/true");
-		result = bubblewrap_sandbox_run(bubblewrap_sandbox_new(NULL), workspace, command,
+		command = Strv::create();
+		command->push("/bin/true");
+		result = (BubblewrapSandbox::create(NULL))->run(workspace, command,
 						NULL, NETWORK_BACKEND_CLOSED, NULL);
 	}
 
@@ -49,7 +49,7 @@ int sandbox_probe_main(int argc, char **argv)
 	if (sp_err())
 		goto fail;
 
-	return tool_result_ok(result) ? 0 : 1;
+	return result->ok() ? 0 : 1;
 
 fail:
 	fprintf(stderr, "%s\n", sp_err_format());

@@ -17,14 +17,6 @@
 SP_EXC_DEFINE(tool_selection_ToolContractError, RuntimeError);
 
 /**
- * @brief The deterministic selector; it holds no state.
- */
-
-struct deterministic_tool_selector {
-	int unused; /**< Keeps the struct non-empty. */
-};
-
-/**
  * @brief Gives the phases an external family may join.
  *
  * Those that run on the coding core: IMPLEMENTATION, GENERAL and
@@ -33,12 +25,12 @@ struct deterministic_tool_selector {
  * @return The shared set of phase names: do not modify it.
  */
 
-const struct sp_set *tool_selection_external_phases(void)
+const Set *ToolSelection::external_phases()
 {
-	static const struct sp_set *phases;
+	static const Set *phases;
 
 	if (!phases)
-		phases = sp_set_of(CONTEXT_SELECTION_IMPLEMENTATION, CONTEXT_SELECTION_GENERAL,
+		phases = Set::of(CONTEXT_SELECTION_IMPLEMENTATION, CONTEXT_SELECTION_GENERAL,
 				   CONTEXT_SELECTION_MIXED_IMPLEMENTATION, NULL);
 
 	return phases;
@@ -53,12 +45,12 @@ const struct sp_set *tool_selection_external_phases(void)
  * @return The shared list: do not modify it.
  */
 
-const struct sp_strv *tool_selection_coding_tools(void)
+const Strv *ToolSelection::coding_tools()
 {
-	static const struct sp_strv *tools;
+	static const Strv *tools;
 
 	if (!tools)
-		tools = sp_strv_of("read_file", "search_files", "patch", "write_file",
+		tools = Strv::of("read_file", "search_files", "patch", "write_file",
 				   "delete_file", "terminal", NULL);
 
 	return tools;
@@ -67,21 +59,21 @@ const struct sp_strv *tool_selection_coding_tools(void)
 /**
  * @brief Gives the coding core's surface with the two web tools.
  *
- * tool_selection_coding_tools() followed by "search_internet" and
+ * ToolSelection::coding_tools() followed by "search_internet" and
  * "fetch_url", which a session exposes only when it allows network.
  *
  * @return The shared list: do not modify it.
  */
 
-const struct sp_strv *tool_selection_web_coding_tools(void)
+const Strv *ToolSelection::web_coding_tools()
 {
-	static const struct sp_strv *tools;
+	static const Strv *tools;
 
 	if (!tools) {
-		struct sp_strv *built = sp_strv_copy(tool_selection_coding_tools());
+		Strv *built = (ToolSelection::coding_tools())->copy();
 
-		sp_strv_push(built, "search_internet");
-		sp_strv_push(built, "fetch_url");
+		built->push("search_internet");
+		built->push("fetch_url");
 		tools = built;
 	}
 
@@ -100,17 +92,17 @@ const struct sp_strv *tool_selection_web_coding_tools(void)
  * @return The selection.
  */
 
-struct tool_selection *tool_selection_new(const char *phase, const char *family,
-					  const struct sp_strv *tools, const char *reason)
+ToolSelection *ToolSelection::create(const char *phase, const char *family,
+					     const Strv *tools, const char *reason)
 {
-	struct tool_selection *self = SP_NEW(struct tool_selection);
+	ToolSelection *self = SP_NEW(ToolSelection);
 
 	self->phase = phase;
 	self->family = family;
-	self->tools = tools ? sp_strv_copy(tools) : sp_strv_new();
+	self->tools = tools ? tools->copy() : Strv::create();
 	self->reason = reason;
-	self->families = sp_strv_new();
-	self->external = sp_strv_new();
+	self->families = Strv::create();
+	self->external = Strv::create();
 
 	return self;
 }
@@ -118,21 +110,20 @@ struct tool_selection *tool_selection_new(const char *phase, const char *family,
 /**
  * @brief Gives the selection as the dict the trace records.
  *
- * @param self  Selection.
  * @return {"phase", "family", "tools", "reason", "families",
  *         "external_providers"}; "families" is the turn's own family alone
  *         when none was recorded.
  */
 
-sp_val *tool_selection_to_val(const struct tool_selection *self)
+sp_val *ToolSelection::to_val() const
 {
-	sp_val *families = self->families->len ? spv_from_strv(self->families)
-					       : spv_list_of(1, spv_str(self->family));
+	sp_val *families = this->families->len ? spv_from_strv(this->families)
+					       : spv_list_of(1, spv_str(this->family));
 
-	return spv_dict_of("phase", spv_str(self->phase), "family", spv_str(self->family),
-			   "tools", spv_from_strv(self->tools), "reason", spv_str(self->reason),
+	return spv_dict_of("phase", spv_str(this->phase), "family", spv_str(this->family),
+			   "tools", spv_from_strv(this->tools), "reason", spv_str(this->reason),
 			   "families", families, "external_providers",
-			   spv_from_strv(self->external), NULL);
+			   spv_from_strv(this->external), NULL);
 }
 
 /**
@@ -141,9 +132,9 @@ sp_val *tool_selection_to_val(const struct tool_selection *self)
  * @return The selector.
  */
 
-struct deterministic_tool_selector *deterministic_tool_selector_new(void)
+DeterministicToolSelector *DeterministicToolSelector::create()
 {
-	return SP_NEW(struct deterministic_tool_selector);
+	return SP_NEW(DeterministicToolSelector);
 }
 
 /**
@@ -157,13 +148,13 @@ struct deterministic_tool_selector *deterministic_tool_selector_new(void)
  *            outside the coding family.
  */
 
-static struct tool_selection *own(const char *phase, const struct sp_strv *names, bool coding)
+static ToolSelection *own(const char *phase, const Strv *names, bool coding)
 {
 	const char *family;
 	const char *why;
 
 	if (sp_streq(phase, CONTEXT_SELECTION_MIXED_POSTCHECK))
-		return tool_selection_new(phase, TOOL_SELECTION_EVIDENCE_PROVIDERS, NULL,
+		return ToolSelection::create(phase, TOOL_SELECTION_EVIDENCE_PROVIDERS, NULL,
 					  "tool-less adjudication; the evidence providers belong "
 					  "to the orchestrator");
 
@@ -173,13 +164,12 @@ static struct tool_selection *own(const char *phase, const struct sp_strv *names
 		 * exposes it. A name outside both is a contract failure.
 		 */
 
-		struct sp_set *stray = sp_set_difference(
-			sp_set_from_strv(names), sp_set_from_strv(tool_selection_web_coding_tools()));
+		Set *stray = (Set::from_strv(names))->difference(Set::from_strv(ToolSelection::web_coding_tools()));
 
-		if (sp_set_len(stray))
-			return static_cast<struct tool_selection*>(sp_raise(&tool_selection_ToolContractError,
+		if (Set::len(stray))
+			return static_cast<ToolSelection*>(sp_raise(&tool_selection_ToolContractError,
 					"%s: tools outside the coding family: %s", phase,
-					sp_join(", ", sp_set_sorted(stray))));
+					sp_join(", ", stray->sorted())));
 
 		if (sp_streq(phase, CONTEXT_SELECTION_GENERAL)) {
 			family = TOOL_SELECTION_GENERAL_FAMILY;
@@ -189,12 +179,12 @@ static struct tool_selection *own(const char *phase, const struct sp_strv *names
 			why = "a change to the working tree: the coding core";
 		}
 
-		return tool_selection_new(phase, family, names, why);
+		return ToolSelection::create(phase, family, names, why);
 	}
 
 	if (sp_streq(phase, CONTEXT_SELECTION_NORMATIVE) ||
 	    sp_streq(phase, CONTEXT_SELECTION_MIXED_PREPASS))
-		return tool_selection_new(phase, TOOL_SELECTION_NORMATIVE_FAMILY, names,
+		return ToolSelection::create(phase, TOOL_SELECTION_NORMATIVE_FAMILY, names,
 					  "a question about the bound standard: the normative "
 					  "runtime");
 
@@ -206,7 +196,7 @@ static struct tool_selection *own(const char *phase, const struct sp_strv *names
 		why = "a turn in a standard-bound session: the normative runtime";
 	}
 
-	return tool_selection_new(phase, family, names, why);
+	return ToolSelection::create(phase, family, names, why);
 }
 
 /**
@@ -216,7 +206,7 @@ static struct tool_selection *own(const char *phase, const struct sp_strv *names
  * the request names no subject, and every tool of its view must be on the
  * coding core's surface. Any other turn is served by the normative runtime.
  * The external providers are kept only for a coding turn in one of
- * tool_selection_external_phases(), and then EXTERNAL joins the families.
+ * ToolSelection::external_phases(), and then EXTERNAL joins the families.
  *
  * @param self        Selector.
  * @param phase       Selection phase.
@@ -228,28 +218,28 @@ static struct tool_selection *own(const char *phase, const struct sp_strv *names
  *            outside the coding family.
  */
 
-struct tool_selection *
-deterministic_tool_selector_select(struct deterministic_tool_selector *self, const char *phase,
-				   const struct sp_strv *view_names, bool coding,
-				   const struct sp_strv *external)
+ToolSelection *
+deterministic_tool_selector_select(DeterministicToolSelector *self, const char *phase,
+				   const Strv *view_names, bool coding,
+				   const Strv *external)
 {
-	struct tool_selection *selection = own(phase, view_names ? view_names : sp_strv_new(),
+	ToolSelection *selection = own(phase, view_names ? view_names : Strv::create(),
 					       coding);
-	struct tool_selection *out;
+	ToolSelection *out;
 
 	if (!selection)
 		return NULL;
 
-	out = tool_selection_new(selection->phase, selection->family, selection->tools,
+	out = ToolSelection::create(selection->phase, selection->family, selection->tools,
 				 selection->reason);
 
-	if (external && sp_set_has(tool_selection_external_phases(), phase) && coding)
-		out->external = sp_strv_copy(external);
+	if (external && Set::has(ToolSelection::external_phases(), phase) && coding)
+		out->external = external->copy();
 
-	sp_strv_push(out->families, selection->family);
+	out->families->push(selection->family);
 
 	if (out->external->len)
-		sp_strv_push(out->families, TOOL_SELECTION_EXTERNAL_FAMILY);
+		out->families->push(TOOL_SELECTION_EXTERNAL_FAMILY);
 
 	return out;
 }
@@ -262,7 +252,7 @@ deterministic_tool_selector_select(struct deterministic_tool_selector *self, con
  * to the registry: a tool it does not hold would be advertised and fail.
  * Without a registry such a view is not checked.
  *
- * @param definitions  Vector of struct tool_definition *.
+ * @param definitions  Vector of ToolDefinition *.
  * @param registry     Registry of the session; may be NULL.
  * @param coding       The view is the coding core's.
  * @return 0 when the view holds; -1 with a pending error.
@@ -270,17 +260,17 @@ deterministic_tool_selector_select(struct deterministic_tool_selector *self, con
  *            view, or when a tool of another view is not registered.
  */
 
-int tool_selection_check_contract(const struct sp_vec *definitions, struct tool_registry *registry,
+int ToolSelection::check_contract(const Vec *definitions, ToolRegistry *registry,
 				  bool coding)
 {
-	struct sp_strv *missing;
+	Strv *missing;
 	size_t i;
 
 	if (coding) {
 		sp_val *surface = spv_list();
 
 		for (i = 0; i < definitions->len; i++) {
-			const struct tool_definition *item = static_cast<const struct tool_definition*>(definitions->items[i]);
+			const ToolDefinition *item = static_cast<const ToolDefinition*>(definitions->items[i]);
 			sp_val *function = spv_dict_of("name", spv_str(item->name), "parameters",
 						       spv_copy(item->input_schema), NULL);
 
@@ -311,17 +301,17 @@ int tool_selection_check_contract(const struct sp_vec *definitions, struct tool_
 	 * is not a command and has no handler, so a registered tool can run.
 	 */
 
-	missing = sp_strv_new();
+	missing = Strv::create();
 
 	for (i = 0; i < definitions->len; i++) {
-		const struct tool_definition *item = static_cast<const struct tool_definition*>(definitions->items[i]);
+		const ToolDefinition *item = static_cast<const ToolDefinition*>(definitions->items[i]);
 
-		if (!tool_registry_get(registry, item->name, NULL)) {
+		if (!registry->get(item->name, NULL)) {
 			if (!sp_err_is(&KeyError))
 				return -1;
 
 			sp_err_clear();
-			sp_strv_push(missing, sp_fmt("%s: not registered", item->name));
+			missing->push(sp_fmt("%s: not registered", item->name));
 		}
 	}
 
@@ -342,7 +332,7 @@ int tool_selection_check_contract(const struct sp_vec *definitions, struct tool_
  * @return The phase name.
  */
 
-const char *tool_selection_phase_of(const char *task_class, const char *mixed_phase)
+const char *ToolSelection::phase_of(const char *task_class, const char *mixed_phase)
 {
 	if (!sp_empty(mixed_phase))
 		return mixed_phase;

@@ -23,9 +23,9 @@
 
 static bool standard_engaged_before;
 static const char *standard_read_context = "";
-static const struct sp_strv *standard_prior_clauses;
+static const Strv *standard_prior_clauses;
 static const char *standard_prior_answer = "";
-static struct requirement_set *standard_prior_requirements;
+static RequirementSet *standard_prior_requirements;
 
 /**
  * @brief Tells whether any turn of this session has engaged the bound standard.
@@ -77,10 +77,10 @@ void standard_session_set_standard_read_context(const char *text)
  * @return The section identifiers; empty at the start.
  */
 
-const struct sp_strv *standard_session_standard_prior_clauses(void)
+const Strv *standard_session_standard_prior_clauses(void)
 {
 	if (!standard_prior_clauses)
-		standard_prior_clauses = sp_strv_new();
+		standard_prior_clauses = Strv::create();
 
 	return standard_prior_clauses;
 }
@@ -91,9 +91,9 @@ const struct sp_strv *standard_session_standard_prior_clauses(void)
  * @param clauses  The section identifiers; NULL for none.
  */
 
-void standard_session_set_standard_prior_clauses(const struct sp_strv *clauses)
+void standard_session_set_standard_prior_clauses(const Strv *clauses)
 {
-	standard_prior_clauses = clauses ? clauses : sp_strv_new();
+	standard_prior_clauses = clauses ? clauses : Strv::create();
 }
 
 /**
@@ -124,10 +124,10 @@ void standard_session_set_standard_prior_answer(const char *answer)
  * @return The set; a new empty one at the start.
  */
 
-struct requirement_set *standard_session_standard_prior_requirements(void)
+RequirementSet *standard_session_standard_prior_requirements(void)
 {
 	if (!standard_prior_requirements)
-		standard_prior_requirements = requirement_set_new(NULL, NULL);
+		standard_prior_requirements = RequirementSet::create(NULL, NULL);
 
 	return standard_prior_requirements;
 }
@@ -138,9 +138,9 @@ struct requirement_set *standard_session_standard_prior_requirements(void)
  * @param requirements  The set; NULL for a new empty one.
  */
 
-void standard_session_set_standard_prior_requirements(struct requirement_set *requirements)
+void standard_session_set_standard_prior_requirements(RequirementSet *requirements)
 {
-	standard_prior_requirements = requirements ? requirements : requirement_set_new(NULL, NULL);
+	standard_prior_requirements = requirements ? requirements : RequirementSet::create(NULL, NULL);
 }
 
 /**
@@ -157,8 +157,8 @@ void standard_session_set_standard_prior_requirements(struct requirement_set *re
 
 const char *standard_session_standard_url_refusal(const char *url)
 {
-	struct standard_binding *binding;
-	struct sp_strv *terms;
+	StandardBinding *binding;
+	Strv *terms;
 	char *flat;
 	bool named = false;
 	size_t i;
@@ -166,7 +166,7 @@ const char *standard_session_standard_url_refusal(const char *url)
 	if (sp_empty(url) || !standard_engaged_before)
 		return "";
 
-	binding = standard_operator_active_binding(chat_settings_standard_operator());
+	binding = chat_settings_standard_operator()->active_binding();
 
 	if (!binding) {
 		if (!sp_err())
@@ -180,16 +180,16 @@ const char *standard_session_standard_url_refusal(const char *url)
 		return "";
 	}
 
-	flat = sp_re_sub_p("[^a-z0-9]", 0, "", sp_lower(url), 0);
+	flat = Re::sub_p("[^a-z0-9]", 0, "", sp_lower(url), 0);
 
 	if (!flat)
 		return NULL;
 
-	terms = sp_set_items(standard_scope_identity_terms(binding->standard_id,
+	terms = Set::items(standard_scope_identity_terms(binding->standard_id,
 							   binding->revision));
 
 	for (i = 0; i < terms->len; i++) {
-		char *value = sp_re_sub_p("[^a-z0-9]", 0, "", terms->items[i], 0);
+		char *value = Re::sub_p("[^a-z0-9]", 0, "", terms->items[i], 0);
 
 		if (!value)
 			return NULL;
@@ -219,7 +219,7 @@ const char *standard_session_standard_url_refusal(const char *url)
 
 void standard_session_announce_carried_spec(const char *question)
 {
-	struct requirement_set *requirements;
+	RequirementSet *requirements;
 	const char *carried = "";
 	size_t count;
 
@@ -227,9 +227,9 @@ void standard_session_announce_carried_spec(const char *question)
 		return;
 
 	requirements = standard_session_standard_prior_requirements();
-	count = requirement_set_len(requirements);
+	count = requirements->len();
 
-	if (count && requirement_set_refers_back(question))
+	if (count && RequirementSet::refers_back(question))
 		carried = sp_fmt(", %zu requirement(s) to close", count);
 
 	sp_print("  %s⎿  carrying forward this session's answer as the "
@@ -282,9 +282,9 @@ static bool declared_names(const sp_val *declared, const char *standard_id)
  * @return The answer.
  */
 
-bool standard_session_governs_this_corpus(const struct standard_binding *binding)
+bool standard_session_governs_this_corpus(const StandardBinding *binding)
 {
-	struct standard_operator *operator_ = chat_settings_standard_operator();
+	StandardOperator *operator_ = chat_settings_standard_operator();
 	const sp_val *declared;
 
 	if (operator_ && operator_->selected_this_session)
@@ -337,7 +337,7 @@ bool standard_session_workspace_registered(void)
 
 bool standard_session_machine_binding_applies(void)
 {
-	struct standard_operator *operator_ = chat_settings_standard_operator();
+	StandardOperator *operator_ = chat_settings_standard_operator();
 	const sp_val *declared;
 
 	if (operator_ && operator_->selected_this_session)
@@ -366,10 +366,10 @@ bool standard_session_machine_binding_applies(void)
 
 sp_val *standard_session_standard_binding_for(const char *question)
 {
-	struct standard_operator *operator_;
-	struct standard_binding *binding;
-	struct sp_vec *companions;
-	struct sp_buf *beside;
+	StandardOperator *operator_;
+	StandardBinding *binding;
+	Vec *companions;
+	Buf *beside;
 	const char *context;
 	sp_val *payload;
 	bool engaged;
@@ -382,7 +382,7 @@ sp_val *standard_session_standard_binding_for(const char *question)
 	}
 
 	operator_ = chat_settings_standard_operator();
-	binding = standard_operator_active_binding(operator_);
+	binding = operator_->active_binding();
 
 	if (!binding && sp_err()) {
 		char *reason;
@@ -392,7 +392,7 @@ sp_val *standard_session_standard_binding_for(const char *question)
 
 		reason = sp_strdup(sp_err_msg());
 		sp_err_clear();
-		sp_print("  %s⎿  %s%s", C_DIM, standard_operator_stale_binding_status(operator_, reason),
+		sp_print("  %s⎿  %s%s", C_DIM, operator_->stale_binding_status(reason),
 			 C_RST);
 		sp_print("  %s   answering unbound: no normative grounding this "
 			 "turn%s",
@@ -407,7 +407,7 @@ sp_val *standard_session_standard_binding_for(const char *question)
 	if (!binding || !standard_session_governs_this_corpus(binding))
 		return NULL;
 
-	companions = standard_operator_companion_bindings(operator_);
+	companions = operator_->companion_bindings();
 
 	if (!companions) {
 		if (!sp_err_is(&StandardCommandError))
@@ -417,7 +417,7 @@ sp_val *standard_session_standard_binding_for(const char *question)
 			 "alone%s",
 			 C_DIM, sp_err_msg(), C_RST);
 		sp_err_clear();
-		companions = sp_vec_new();
+		companions = Vec::create();
 	}
 
 	/*
@@ -428,7 +428,7 @@ sp_val *standard_session_standard_binding_for(const char *question)
 	engaged = standard_scope_engages(binding, question, standard_engaged_before, context);
 
 	for (i = 0; !engaged && i < companions->len; i++)
-		engaged = standard_scope_engages(SP_VEC_AT(struct standard_binding, companions, i),
+		engaged = standard_scope_engages(SP_VEC_AT(StandardBinding, companions, i),
 						 question, standard_engaged_before, context);
 
 	if (!engaged)
@@ -438,22 +438,22 @@ sp_val *standard_session_standard_binding_for(const char *question)
 
 	standard_engaged_before = true;
 
-	beside = sp_buf_new();
+	beside = Buf::create();
 
 	for (i = 0; i < companions->len; i++) {
-		const struct standard_binding *item = SP_VEC_AT(struct standard_binding,
+		const StandardBinding *item = SP_VEC_AT(StandardBinding,
 								companions, i);
 
-		sp_buf_addf(beside, " + %s %s", item->standard_id, item->revision);
+		beside->addf(" + %s %s", item->standard_id, item->revision);
 	}
 
 	sp_print("  %s⎿  bound standard: %s "
 		 "%s%s — normative claims are grounded in "
 		 "%s and cited%s",
-		 C_DIM, binding->standard_id, binding->revision, sp_buf_str(beside),
+		 C_DIM, binding->standard_id, binding->revision, beside->str(),
 		 companions->len ? "them" : "it", C_RST);
 
-	payload = standard_binding_to_val(binding);
+	payload = binding->to_val();
 
 	if (!payload)
 		return NULL;
@@ -462,8 +462,7 @@ sp_val *standard_session_standard_binding_for(const char *question)
 		sp_val *list = spv_list();
 
 		for (i = 0; i < companions->len; i++) {
-			sp_val *item = standard_binding_to_val(
-				SP_VEC_AT(struct standard_binding, companions, i));
+			sp_val *item = SP_VEC_AT(StandardBinding, companions, i)->to_val();
 
 			if (!item)
 				return NULL;

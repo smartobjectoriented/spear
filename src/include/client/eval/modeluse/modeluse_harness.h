@@ -21,7 +21,7 @@
 
 #include <common/sp.h>
 
-struct tool_registry;
+class ToolRegistry;
 
 /**
  * @brief Chat completions endpoint the battery drives.
@@ -82,7 +82,7 @@ sp_val *modeluse_harness_inference(void);
  *         such binding or a tool cannot be registered.
  */
 
-struct tool_registry *modeluse_harness_build_registry(sp_val **binding);
+ToolRegistry *modeluse_harness_build_registry(sp_val **binding);
 
 /**
  * @brief Gives the normative tools in the OpenAI function shape the model sees.
@@ -92,7 +92,7 @@ struct tool_registry *modeluse_harness_build_registry(sp_val **binding);
  *         "parameters"}}, sorted by name, limited to the standard tools.
  */
 
-sp_val *modeluse_harness_tool_specs(struct tool_registry *registry);
+sp_val *modeluse_harness_tool_specs(ToolRegistry *registry);
 
 /**
  * @brief Runs one question through the real loop and gives the whole trace.
@@ -122,7 +122,7 @@ sp_val *modeluse_harness_tool_specs(struct tool_registry *registry);
  * @exception KeyError when the server's answer lacks an expected member.
  */
 
-sp_val *modeluse_harness_run_case(const char *question, struct tool_registry *registry,
+sp_val *modeluse_harness_run_case(const char *question, ToolRegistry *registry,
 				  sp_val *binding, const char *system, int64_t max_rounds);
 
 /**

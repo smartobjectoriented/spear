@@ -27,21 +27,21 @@ static sp_val *facts(void *ctx)
 static void test_door(void)
 {
 	const char *state = sp_fs_mkdtemp("status-", NULL, NULL);
-	struct runtime_status_door *door = runtime_status_door_new(facts, (void *)state);
+	RuntimeStatusDoor *door = RuntimeStatusDoor::create(facts, (void *)state);
 	const char *text = NULL;
 
 	sp_env_unset("SPEAR_STATE_DIR");
 	sp_env_unset("SPEAR_BRIDGE_SESSION");
 	sp_env_set("SPEAR_CONNECT_RUN", state);
 	sp_env_set("SPEAR_SUPERVISOR_RUN", state);
-	SP_EXPECT_INT(runtime_status_door_run(door, "spear-status now", &text), 2);
+	SP_EXPECT_INT(door->run("spear-status now", &text), 2);
 	SP_EXPECT_STR(text, "spear-status takes no arguments.");
 
 	sp_fs_mkdir(sp_path_join(state, "supervisor", NULL), 0755, true, true);
 	sp_fs_write_text(sp_path_join(state, "supervisor", "state.json", NULL),
 			 "{\"controller\":\"c\",\"session\":\"w\",\"items\":[{\"id\":\"a\","
 			 "\"state\":\"passed\"},{\"id\":\"b\",\"state\":\"failed\",\"reason\":\"r\"}]}");
-	SP_EXPECT_INT(runtime_status_door_run(door, "spear-status", &text), 0);
+	SP_EXPECT_INT(door->run("spear-status", &text), 0);
 	SP_EXPECT_STR(text, sp_fmt(
 		"SPEAR runtime\n  mode          auto\n  model         m1\n  state         %s\n"
 		"  bridge        not seen from here; sessions mode unset, thinking unset\n"
@@ -56,7 +56,7 @@ static void test_door(void)
 	/* Fixed: a record that is not an object was a crash. */
 
 	sp_fs_write_text(sp_path_join(state, "supervisor", "state.json", NULL), "[1]");
-	SP_EXPECT_INT(runtime_status_door_run(door, "spear-status", &text), 0);
+	SP_EXPECT_INT(door->run("spear-status", &text), 0);
 	SP_EXPECT(sp_contains(text, "                no plan recorded\n"));
 	sp_fs_rmtree(state, true);
 }

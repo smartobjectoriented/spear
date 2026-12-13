@@ -20,6 +20,18 @@
 
 #include <common/sp.h>
 
+class Journal;
+class WorkerLease;
+
+/**
+ * @brief Source of the timestamps written in the journal.
+ *
+ * @param ctx  The pointer registered with the function.
+ * @return Seconds since the epoch.
+ */
+
+typedef double (*local_supervisor_store_clock_fn)(void *ctx);
+
 /**
  * @brief Version of the state document; a document of another version is refused.
  */
@@ -27,7 +39,7 @@
 #define LOCAL_SUPERVISOR_STORE_SCHEMA_VERSION 1
 
 /**
- * @brief Number of journal steps journal_read_journal() returns when the caller has no bound.
+ * @brief Number of journal steps Journal::read_journal() returns when the caller has no bound.
  */
 
 #define LOCAL_SUPERVISOR_STORE_JOURNAL_LIMIT 1000
@@ -41,15 +53,6 @@
 SP_EXC_DECLARE(SupervisorLockError);
 
 /**
- * @brief Source of the timestamps written in the journal.
- *
- * @param ctx  The pointer registered with the function.
- * @return Seconds since the epoch.
- */
-
-typedef double (*local_supervisor_store_clock_fn)(void *ctx);
-
-/**
  * @brief The per-worker lease: one controller per bridge worker.
  *
  * The lock file is named by a hash of the (bridge URL, session) pair and
@@ -57,49 +60,50 @@ typedef double (*local_supervisor_store_clock_fn)(void *ctx);
  * the controller's own state directory.
  */
 
-struct worker_lease {
+class WorkerLease {
+public:
 	const char *root; /**< Directory holding every lease of this machine. */
 	const char *path; /**< Lock file of this (URL, session) pair. */
 	int stream;       /**< Descriptor holding the lease, -1 while not held. */
+
+	/**
+	 * @brief Names the lease of one worker, without taking it.
+	 *
+	 * @param root     Directory the lease files live in.
+	 * @param url      Bridge URL the controller dispatches to.
+	 * @param session  Worker session of the plan.
+	 * @return The lease, not yet acquired.
+	 */
+
+	static WorkerLease *create(const char *root, const char *url, const char *session);
+
+	/**
+	 * @brief Takes the lease for this process and writes its pid in the lock file.
+	 *
+	 * @return 0, or -1 with a pending error.
+	 * @exception SupervisorLockError when another supervisor holds the lease.
+	 * @exception OSError when the root or the lock file cannot be created.
+	 */
+
+	int acquire();
+
+	/**
+	 * @brief Gives the lease back; does nothing when it is not held.
+	 *
+	 * @param self  The lease.
+	 * @return 0, or -1 with a pending error.
+	 * @exception OSError when the unlock fails; the descriptor is closed all the same.
+	 */
+
+	static int release(WorkerLease *self);
 };
-
-/**
- * @brief Names the lease of one worker, without taking it.
- *
- * @param root     Directory the lease files live in.
- * @param url      Bridge URL the controller dispatches to.
- * @param session  Worker session of the plan.
- * @return The lease, not yet acquired.
- */
-
-struct worker_lease *worker_lease_new(const char *root, const char *url, const char *session);
-
-/**
- * @brief Takes the lease for this process and writes its pid in the lock file.
- *
- * @param self  The lease.
- * @return 0, or -1 with a pending error.
- * @exception SupervisorLockError when another supervisor holds the lease.
- * @exception OSError when the root or the lock file cannot be created.
- */
-
-int worker_lease_acquire(struct worker_lease *self);
-
-/**
- * @brief Gives the lease back; does nothing when it is not held.
- *
- * @param self  The lease.
- * @return 0, or -1 with a pending error.
- * @exception OSError when the unlock fails; the descriptor is closed all the same.
- */
-
-int worker_lease_release(struct worker_lease *self);
 
 /**
  * @brief The state document and the step journal, in one directory.
  */
 
-struct journal {
+class Journal {
+public:
 	const char *root;         /**< The state directory, mode 0700. */
 	const char *state_path;   /**< root/state.json */
 	const char *journal_path; /**< root/journal.jsonl */
@@ -107,98 +111,93 @@ struct journal {
 	local_supervisor_store_clock_fn clock; /**< NULL reads the wall clock. */
 	void *clock_ctx;
 	int lock_stream; /**< Descriptor holding the controller lock, -1 while not held. */
+
+	/**
+	 * @brief Opens the state directory, creating it with mode 0700.
+	 *
+	 * @param directory  The state directory.
+	 * @param clock      Timestamp source of the journal; NULL for the wall clock.
+	 * @param clock_ctx  Passed to clock.
+	 * @return The journal; NULL with a pending error.
+	 * @exception OSError when the directory cannot be created or restricted.
+	 */
+
+	static Journal *create(const char *directory, local_supervisor_store_clock_fn clock,
+				      void *clock_ctx);
+
+	/**
+	 * @brief Takes the one controller lock of the directory for this process.
+	 *
+	 * The lock file is created, never replaced: a controller that recreated it
+	 * would lock another inode than the one the first controller holds.
+	 *
+	 * @return 0, or -1 with a pending error.
+	 * @exception SupervisorLockError when a supervisor already runs against the directory.
+	 * @exception OSError when the lock file cannot be opened.
+	 */
+
+	int acquire();
+
+	/**
+	 * @brief Gives the controller lock back; does nothing when it is not held.
+	 *
+	 * @param self  The journal.
+	 * @return 0, or -1 with a pending error.
+	 * @exception OSError when the unlock fails; the descriptor is closed all the same.
+	 */
+
+	static int release(Journal *self);
+
+	/**
+	 * @brief Reads the persisted state.
+	 *
+	 * @return The state dict; NULL without a pending error when none was written yet (test
+	 *         sp_err()), NULL with one on failure.
+	 * @exception SupervisorLockError when the document is unreadable, is not JSON, or is not of
+	 *            this schema version.
+	 */
+
+	sp_val *load();
+
+	/**
+	 * @brief Replaces the state document atomically.
+	 *
+	 * The document is written to a temporary file, synced, renamed over the
+	 * state file, and the directory is synced too, so a crash leaves either the
+	 * old state or the new one.
+	 *
+	 * @param state  The whole state.
+	 * @return 0, or -1 with a pending error.
+	 * @exception OSError when the document cannot be written.
+	 */
+
+	int save(const sp_val *state);
+
+	/**
+	 * @brief Appends one step to the journal and syncs it.
+	 *
+	 * The line carries the clock's time under "at" unless the event names its
+	 * own.
+	 *
+	 * @param event  Dict describing the step.
+	 * @return 0, or -1 with a pending error.
+	 * @exception OSError when the journal cannot be appended.
+	 */
+
+	int record(const sp_val *event);
+
+	/**
+	 * @brief Reads the recorded steps, oldest first.
+	 *
+	 * A torn last line, left by a crash in the middle of an append, is dropped.
+	 *
+	 * @param limit  Keeps the last limit steps (LOCAL_SUPERVISOR_STORE_JOURNAL_LIMIT by default).
+	 * @return A list of event dicts, empty when there is no journal; NULL with a pending error.
+	 * @exception JSONDecodeError when a line other than the last does not parse.
+	 * @exception OSError when the journal exists and cannot be read.
+	 */
+
+	sp_val *read_journal(int64_t limit);
 };
-
-/**
- * @brief Opens the state directory, creating it with mode 0700.
- *
- * @param directory  The state directory.
- * @param clock      Timestamp source of the journal; NULL for the wall clock.
- * @param clock_ctx  Passed to clock.
- * @return The journal; NULL with a pending error.
- * @exception OSError when the directory cannot be created or restricted.
- */
-
-struct journal *journal_new(const char *directory, local_supervisor_store_clock_fn clock,
-			    void *clock_ctx);
-
-/**
- * @brief Takes the one controller lock of the directory for this process.
- *
- * The lock file is created, never replaced: a controller that recreated it
- * would lock another inode than the one the first controller holds.
- *
- * @param self  The journal.
- * @return 0, or -1 with a pending error.
- * @exception SupervisorLockError when a supervisor already runs against the directory.
- * @exception OSError when the lock file cannot be opened.
- */
-
-int journal_acquire(struct journal *self);
-
-/**
- * @brief Gives the controller lock back; does nothing when it is not held.
- *
- * @param self  The journal.
- * @return 0, or -1 with a pending error.
- * @exception OSError when the unlock fails; the descriptor is closed all the same.
- */
-
-int journal_release(struct journal *self);
-
-/**
- * @brief Reads the persisted state.
- *
- * @param self  The journal.
- * @return The state dict; NULL without a pending error when none was written yet (test
- *         sp_err()), NULL with one on failure.
- * @exception SupervisorLockError when the document is unreadable, is not JSON, or is not of
- *            this schema version.
- */
-
-sp_val *journal_load(struct journal *self);
-
-/**
- * @brief Replaces the state document atomically.
- *
- * The document is written to a temporary file, synced, renamed over the
- * state file, and the directory is synced too, so a crash leaves either the
- * old state or the new one.
- *
- * @param self   The journal.
- * @param state  The whole state.
- * @return 0, or -1 with a pending error.
- * @exception OSError when the document cannot be written.
- */
-
-int journal_save(struct journal *self, const sp_val *state);
-
-/**
- * @brief Appends one step to the journal and syncs it.
- *
- * The line carries the clock's time under "at" unless the event names its
- * own.
- *
- * @param self   The journal.
- * @param event  Dict describing the step.
- * @return 0, or -1 with a pending error.
- * @exception OSError when the journal cannot be appended.
- */
-
-int journal_record(struct journal *self, const sp_val *event);
-
-/**
- * @brief Reads the recorded steps, oldest first.
- *
- * A torn last line, left by a crash in the middle of an append, is dropped.
- *
- * @param self   The journal.
- * @param limit  Keeps the last limit steps (LOCAL_SUPERVISOR_STORE_JOURNAL_LIMIT by default).
- * @return A list of event dicts, empty when there is no journal; NULL with a pending error.
- * @exception JSONDecodeError when a line other than the last does not parse.
- * @exception OSError when the journal exists and cannot be read.
- */
-
-sp_val *journal_read_journal(struct journal *self, int64_t limit);
 
 #endif

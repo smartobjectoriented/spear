@@ -12,7 +12,10 @@
 
 #include <common/sp.h>
 
-struct tool_record;
+class ExperimentSpec;
+class FocusedCoach;
+class ToolRecord;
+class Trial;
 
 /** Pattern a case or family label must match entirely. */
 
@@ -28,7 +31,7 @@ struct tool_record;
  * @return "baseline", "adaptive".
  */
 
-const struct sp_strv *strategy_learning_modes(void);
+const Strv *strategy_learning_modes(void);
 
 /**
  * @brief Gives the strategies a trial may be classified as.
@@ -36,7 +39,7 @@ const struct sp_strv *strategy_learning_modes(void);
  * @return "focused", "exploratory", "masked_first", "no_probe".
  */
 
-const struct sp_strv *strategy_learning_strategies(void);
+const Strv *strategy_learning_strategies(void);
 
 /**
  * @brief Gives the recommendations a trial may run under.
@@ -44,7 +47,7 @@ const struct sp_strv *strategy_learning_strategies(void);
  * @return "none", "focused", "exploratory".
  */
 
-const struct sp_strv *strategy_learning_recommendations(void);
+const Strv *strategy_learning_recommendations(void);
 
 /**
  * @brief Gives the tools counted as inspections before a probe.
@@ -52,39 +55,39 @@ const struct sp_strv *strategy_learning_recommendations(void);
  * @return "read_file", "search_files".
  */
 
-const struct sp_strv *strategy_learning_inspections(void);
+const Strv *strategy_learning_inspections(void);
 
 /**
  * @brief An experiment the operator armed for the next task.
  */
 
-struct experiment_spec {
+class ExperimentSpec {
+public:
 	const char *root;
 	const char *case_; /**< the "case" field */
 	const char *family;
 	const char *mode;
-	struct sp_strv *commands; /**< exact command alternatives that count as the probe */
+	Strv *commands; /**< exact command alternatives that count as the probe */
 	int64_t expected_exit;
 	const char *marker; /**< text the probe's output must contain */
+
+	/**
+	 * @brief Allocates an empty experiment.
+	 *
+	 * @return An experiment with no command.
+	 */
+
+	static ExperimentSpec *create();
+
+	/**
+	 * @brief Identifies the oracle of an experiment.
+	 *
+	 * @return The SHA-256, in hex, of the sorted commands, the expected exit and
+	 *         the marker.
+	 */
+
+	char *oracle() const;
 };
-
-/**
- * @brief Allocates an empty experiment.
- *
- * @return An experiment with no command.
- */
-
-struct experiment_spec *experiment_spec_new(void);
-
-/**
- * @brief Identifies the oracle of an experiment.
- *
- * @param self  Experiment.
- * @return The SHA-256, in hex, of the sorted commands, the expected exit and
- *         the marker.
- */
-
-char *experiment_spec_oracle(const struct experiment_spec *self);
 
 /**
  * @brief Reads an experiment from the operator's JSON.
@@ -98,45 +101,46 @@ char *experiment_spec_oracle(const struct experiment_spec *self);
  * @exception JSONDecodeError when the payload is not JSON.
  */
 
-struct experiment_spec *strategy_learning_parse_spec(const char *payload, const char *root);
+ExperimentSpec *strategy_learning_parse_spec(const char *payload, const char *root);
 
 /**
  * @brief Live steering independent of the hidden oracle; no action is blocked.
  */
 
-struct focused_coach {
+class FocusedCoach {
+public:
 	int64_t actions;
 	bool probe_seen;
 	int64_t next_review;
+
+	/**
+	 * @brief Creates a coach that reviews after the third action.
+	 *
+	 * @return The coach.
+	 */
+
+	static FocusedCoach *create();
+
+	/**
+	 * @brief Records one call and returns the remark it deserves.
+	 *
+	 * @param item  Record of the call.
+	 * @return A remark on the first completed build or test-like probe, or when
+	 *         none has been seen by the next review; NULL otherwise.
+	 */
+
+	const char *observe(const ToolRecord *item);
 };
-
-/**
- * @brief Creates a coach that reviews after the third action.
- *
- * @return The coach.
- */
-
-struct focused_coach *focused_coach_new(void);
-
-/**
- * @brief Records one call and returns the remark it deserves.
- *
- * @param self  Coach.
- * @param item  Record of the call.
- * @return A remark on the first completed build or test-like probe, or when
- *         none has been seen by the next review; NULL otherwise.
- */
-
-const char *focused_coach_observe(struct focused_coach *self, const struct tool_record *item);
 
 /**
  * @brief One run of an experiment, classified as it is observed.
  */
 
-struct trial {
-	const struct experiment_spec *spec;
+class Trial {
+public:
+	const ExperimentSpec *spec;
 	const char *recommendation;
-	struct focused_coach *coach; /**< NULL unless the recommendation is "focused" */
+	FocusedCoach *coach; /**< NULL unless the recommendation is "focused" */
 	int64_t actions;
 	int64_t prior_inspections;
 	bool prior_other;
@@ -144,42 +148,40 @@ struct trial {
 	const char *strategy;
 	sp_val *hit_action; /**< int: the action that satisfied the oracle; NULL until then */
 	bool mutated;
+
+	/**
+	 * @brief Creates a trial.
+	 *
+	 * @param spec            Experiment being run.
+	 * @param recommendation  Advice the run was given; NULL reads as "none".
+	 * @return The trial.
+	 */
+
+	static Trial *create(const ExperimentSpec *spec, const char *recommendation);
+
+	/**
+	 * @brief Records one call of the run.
+	 *
+	 * @param item               Record of the call.
+	 * @param changed            Whether a change was observed.
+	 * @param generation_before  Mutation generation before the call.
+	 * @param generation_after   Mutation generation after the call.
+	 */
+
+	void observe(const ToolRecord *item, bool changed, int64_t generation_before,
+		     int64_t generation_after);
+
+	/**
+	 * @brief Closes the trial and renders what is stored with the episode.
+	 *
+	 * @param status  Final task status.
+	 * @param reason  Reason the run stopped.
+	 * @return A dict with the case, family, oracle, mode, recommendation,
+	 *         strategy, hit_action, policy_version and passed.
+	 */
+
+	sp_val *finish(const char *status, const char *reason) const;
 };
-
-/**
- * @brief Creates a trial.
- *
- * @param spec            Experiment being run.
- * @param recommendation  Advice the run was given; NULL reads as "none".
- * @return The trial.
- */
-
-struct trial *trial_new(const struct experiment_spec *spec, const char *recommendation);
-
-/**
- * @brief Records one call of the run.
- *
- * @param self               Trial.
- * @param item               Record of the call.
- * @param changed            Whether a change was observed.
- * @param generation_before  Mutation generation before the call.
- * @param generation_after   Mutation generation after the call.
- */
-
-void trial_observe(struct trial *self, const struct tool_record *item, bool changed,
-		   int64_t generation_before, int64_t generation_after);
-
-/**
- * @brief Closes the trial and renders what is stored with the episode.
- *
- * @param self    Trial.
- * @param status  Final task status.
- * @param reason  Reason the run stopped.
- * @return A dict with the case, family, oracle, mode, recommendation,
- *         strategy, hit_action, policy_version and passed.
- */
-
-sp_val *trial_finish(const struct trial *self, const char *status, const char *reason);
 
 /**
  * @brief Validates a stored trial against the episode that carries it.
@@ -208,7 +210,7 @@ struct strategy_learning_stats {
 struct strategy_learning_comparison {
 	const char *case_;
 	const char *winner;
-	struct sp_map *stats; /**< strategy -> struct strategy_learning_stats * */
+	Map *stats; /**< strategy -> struct strategy_learning_stats * */
 };
 
 /**
@@ -225,7 +227,7 @@ struct strategy_learning_comparison {
  *         only cases with a strict "focused" or "exploratory" winner.
  */
 
-struct sp_vec *strategy_learning_comparisons(const sp_val *episodes, const char *family,
+Vec *strategy_learning_comparisons(const sp_val *episodes, const char *family,
 					     const char *exclude_case);
 
 /**
@@ -239,7 +241,7 @@ struct sp_vec *strategy_learning_comparisons(const sp_val *episodes, const char 
  */
 
 const char *strategy_learning_recommendation(const sp_val *episodes,
-					     const struct experiment_spec *spec, const char **note);
+					     const ExperimentSpec *spec, const char **note);
 
 /**
  * @brief Lists the observed trials for the operator.

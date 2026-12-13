@@ -39,7 +39,7 @@ char *operator_input_corpus_mention_hint(const char *user_input, const sp_val *p
  * about a latest release, and a request to read, list, search or fix a file.
  *
  * @param user_msg     The operator's message.
- * @param collection   The session's retrieval set (struct corpus_search_corpus *);
+ * @param collection   The session's retrieval set (CorpusSearchCorpus *);
  *                     not consulted.
  * @param description  Receives a one-line description of what was run; NULL
  *                     when nothing was.
@@ -47,7 +47,7 @@ char *operator_input_corpus_mention_hint(const char *user_input, const sp_val *p
  *         recognised, or with a pending error.
  */
 
-char *operator_input_auto_detect_and_run(const char *user_msg, const struct sp_vec *collection,
+char *operator_input_auto_detect_and_run(const char *user_msg, const Vec *collection,
 					 char **description);
 
 /**
@@ -78,7 +78,7 @@ char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell)
  * @return The commands, in display order.
  */
 
-const struct sp_strv *operator_input_session_commands(void);
+const Strv *operator_input_session_commands(void);
 
 /**
  * @brief The operator-only slash commands.
@@ -86,7 +86,7 @@ const struct sp_strv *operator_input_session_commands(void);
  * @return The commands, in display order.
  */
 
-const struct sp_strv *operator_input_operator_commands(void);
+const Strv *operator_input_operator_commands(void);
 
 /**
  * @brief What Tab offers for the word being typed.
@@ -99,7 +99,7 @@ const struct sp_strv *operator_input_operator_commands(void);
  * @return The candidates; NULL with a pending error.
  */
 
-struct sp_strv *operator_input_completion_candidates(const char *line, const char *text);
+Strv *operator_input_completion_candidates(const char *line, const char *text);
 
 /**
  * @brief File the input history is kept in, under the state directory.

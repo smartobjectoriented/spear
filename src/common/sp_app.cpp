@@ -13,7 +13,7 @@
 #define SPEAR_SOURCE_DIR "."
 #endif
 
-static struct sp_strv *app_argv;
+static Strv *app_argv;
 
 /**
  * @brief Reads an environment variable that counts only when it is not empty.
@@ -55,7 +55,7 @@ static char *dir_of(const char *path)
 
 void sp_app_init(int argc, char **argv)
 {
-	app_argv = sp_strv_from_argv(argc, argv);
+	app_argv = Strv::from_argv(argc, argv);
 }
 
 /**
@@ -191,10 +191,10 @@ int sp_app_run_commands(int argc, char **argv, const struct sp_command *commands
  * @return The arguments; an empty vector before sp_app_init().
  */
 
-const struct sp_strv *sp_app_argv(void)
+const Strv *sp_app_argv(void)
 {
 	if (!app_argv)
-		app_argv = sp_strv_new();
+		app_argv = Strv::create();
 
 	return app_argv;
 }
@@ -207,7 +207,7 @@ const struct sp_strv *sp_app_argv(void)
 
 const char *sp_app_prog(void)
 {
-	const char *arg0 = sp_strv_at(sp_app_argv(), 0);
+	const char *arg0 = Strv::at(sp_app_argv(), 0);
 	const char *slash;
 
 	if (!arg0)
@@ -238,7 +238,7 @@ const char *sp_app_exe(void)
 	if (len > 0)
 		exe = sp_strndup(buf, (size_t)len);
 	else
-		exe = sp_strdup(sp_or(sp_strv_at(sp_app_argv(), 0), "spear"));
+		exe = sp_strdup(sp_or(Strv::at(sp_app_argv(), 0), "spear"));
 
 	return exe;
 }

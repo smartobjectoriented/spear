@@ -23,20 +23,20 @@
 
 sp_val *stage_content_header(const char *text)
 {
-	struct sp_match *match = sp_re_match_p("\\A---\\s*\n(.*?)\n---\\s*(?:\n|\\Z)", SP_RE_S, text);
-	struct sp_vec *fields;
+	Match *match = Re::match_p("\\A---\\s*\n(.*?)\n---\\s*(?:\n|\\Z)", SP_RE_S, text);
+	Vec *fields;
 	sp_val *result;
 	size_t i;
 
 	if (!match)
 		return NULL;
 
-	fields = sp_re_finditer_p("^(\\w+):\\s*(.*?)\\s*$", SP_RE_M, sp_match_group(match, 1));
+	fields = Re::finditer_p("^(\\w+):\\s*(.*?)\\s*$", SP_RE_M, Match::group(match, 1));
 	result = spv_dict();
 
 	for (i = 0; fields && i < fields->len; i++)
-		spv_set_str(result, sp_match_group(static_cast<const struct sp_match*>(fields->items[i]), 1),
-			    sp_match_group(static_cast<const struct sp_match*>(fields->items[i]), 2));
+		spv_set_str(result, Match::group(static_cast<const Match*>(fields->items[i]), 1),
+			    Match::group(static_cast<const Match*>(fields->items[i]), 2));
 
 	return result;
 }
@@ -48,15 +48,15 @@ sp_val *stage_content_header(const char *text)
  * @return The non-empty names, in order.
  */
 
-struct sp_strv *stage_content_values(const char *text)
+Strv *stage_content_values(const char *text)
 {
-	struct sp_strv *parts = sp_re_split_p("[,\\s\\[\\]]+", 0, text ? text : "", 0);
-	struct sp_strv *names = sp_strv_new();
+	Strv *parts = Re::split_p("[,\\s\\[\\]]+", 0, text ? text : "", 0);
+	Strv *names = Strv::create();
 	size_t i;
 
 	for (i = 0; parts && i < parts->len; i++) {
 		if (!sp_empty(parts->items[i]))
-			sp_strv_push(names, parts->items[i]);
+			names->push(parts->items[i]);
 	}
 
 	return names;
@@ -69,7 +69,7 @@ struct sp_strv *stage_content_values(const char *text)
  * @return The joined text.
  */
 
-static char *comma_list(const struct sp_strv *names)
+static char *comma_list(const Strv *names)
 {
 	return sp_join(", ", names);
 }
@@ -85,12 +85,12 @@ static char *comma_list(const struct sp_strv *names)
  * @return Whether the rule is kept.
  */
 
-bool stage_content_rule_verdict(void *ctx, const char *text, const struct sp_set *corpora,
-				const struct sp_set *families, char **why)
+bool stage_content_rule_verdict(void *ctx, const char *text, const Set *corpora,
+				const Set *families, char **why)
 {
 	sp_val *fields = stage_content_header(text);
 	const char *scope = fields ? spv_get_str(fields, "scope") : NULL;
-	struct sp_strv *names, *hit;
+	Strv *names, *hit;
 	char *kind, *rest;
 
 	if (!fields || sp_empty(scope)) {
@@ -111,20 +111,20 @@ bool stage_content_rule_verdict(void *ctx, const char *text, const struct sp_set
 	}
 
 	if (sp_streq(kind, "corpus")) {
-		hit = sp_set_sorted(sp_set_intersection(sp_set_from_strv(names), corpora));
+		hit = ((Set::from_strv(names))->intersection(corpora))->sorted();
 		*why = sp_cat("corpus ", comma_list(hit->len ? hit : names), NULL);
 
 		return hit->len > 0;
 	}
 
 	if (sp_streq(kind, "family")) {
-		struct sp_set *folded = sp_set_new();
+		Set *folded = Set::create();
 		size_t i;
 
 		for (i = 0; i < names->len; i++)
-			sp_set_add(folded, sp_casefold(names->items[i]));
+			Set::add(folded, sp_casefold(names->items[i]));
 
-		hit = sp_set_sorted(sp_set_intersection(folded, families));
+		hit = folded->intersection(families)->sorted();
 		*why = sp_cat("family ", comma_list(hit->len ? hit : names), NULL);
 
 		return hit->len > 0;
@@ -152,12 +152,12 @@ bool stage_content_rule_verdict(void *ctx, const char *text, const struct sp_set
  * @return Whether the skill is kept.
  */
 
-bool stage_content_skill_verdict(void *ctx, const char *text, const struct sp_set *corpora,
-				 const struct sp_set *families, char **why)
+bool stage_content_skill_verdict(void *ctx, const char *text, const Set *corpora,
+				 const Set *families, char **why)
 {
 	sp_val *fields = stage_content_header(text);
-	struct sp_strv *scope, *hit, *fam_hit;
-	struct sp_set *fams = sp_set_new(), *names = sp_set_new();
+	Strv *scope, *hit, *fam_hit;
+	Set *fams = Set::create(), *names = Set::create();
 	size_t i;
 
 	scope = stage_content_values(fields ? spv_get_str(fields, "scope") : "");
@@ -168,7 +168,7 @@ bool stage_content_skill_verdict(void *ctx, const char *text, const struct sp_se
 		return false;
 	}
 
-	if (sp_strv_contains(scope, "any")) {
+	if (scope->contains("any")) {
 		*why = (char*)"any";
 
 		return true;
@@ -176,19 +176,19 @@ bool stage_content_skill_verdict(void *ctx, const char *text, const struct sp_se
 
 	for (i = 0; i < scope->len; i++) {
 		if (sp_startswith(scope->items[i], FAMILY))
-			sp_set_add(fams, sp_casefold(scope->items[i] + strlen(FAMILY)));
+			Set::add(fams, sp_casefold(scope->items[i] + strlen(FAMILY)));
 		else
-			sp_set_add(names, scope->items[i]);
+			Set::add(names, scope->items[i]);
 	}
 
-	hit = sp_set_sorted(sp_set_intersection(names, corpora));
-	fam_hit = sp_set_sorted(sp_set_intersection(fams, families));
+	hit = names->intersection(corpora)->sorted();
+	fam_hit = fams->intersection(families)->sorted();
 
 	for (i = 0; i < fam_hit->len; i++)
 		fam_hit->items[i] = sp_cat(FAMILY, fam_hit->items[i], NULL);
 
-	sp_strv_sort(fam_hit);
-	sp_strv_extend(hit, fam_hit);
+	fam_hit->sort();
+	hit->extend(fam_hit);
 	*why = comma_list(hit->len ? hit : scope);
 
 	return hit->len > 0;
@@ -239,9 +239,9 @@ int stage_content_place(const char *path, const char *dst, const char *label, co
 
 int stage_content_stage_dir(const char *src, const char *dst, const char *label,
 			    stage_content_verdict_fn verdict, void *verdict_ctx,
-			    const struct sp_set *corpora, const struct sp_set *families)
+			    const Set *corpora, const Set *families)
 {
-	struct sp_strv *paths;
+	Strv *paths;
 	size_t i;
 
 	if (sp_fs_mkdir(dst, 0777, true, true))
@@ -296,7 +296,7 @@ int stage_content_stage_dir(const char *src, const char *dst, const char *label,
  * @exception TypeError for a value that cannot be iterated.
  */
 
-static int add_families(struct sp_set *families, const sp_val *spec)
+static int add_families(Set *families, const sp_val *spec)
 {
 	sp_val *raw = spv_get(spec, "families"), *item;
 	const char *key;
@@ -305,13 +305,13 @@ static int add_families(struct sp_set *families, const sp_val *spec)
 		return 0;
 
 	if (spv_is_str(raw)) {
-		sp_set_add(families, sp_casefold(spv_as_str(raw)));
+		Set::add(families, sp_casefold(spv_as_str(raw)));
 	} else if (spv_is_list(raw)) {
 		SPV_LIST_FOREACH(raw, item)
-			sp_set_add(families, sp_casefold(spv_to_str(item)));
+			Set::add(families, sp_casefold(spv_to_str(item)));
 	} else if (spv_is_dict(raw)) {
 		SPV_DICT_FOREACH(raw, key, item)
-			sp_set_add(families, sp_casefold(key));
+			Set::add(families, sp_casefold(key));
 	} else {
 		return SP_RAISE_INT(&TypeError, "'%s' object is not iterable",
 				    spv_is_bool(raw) ? "bool" : spv_is_int(raw) ? "int" : "float");
@@ -330,36 +330,36 @@ static int add_families(struct sp_set *families, const sp_val *spec)
 
 int stage_content_main(int argc, char **argv)
 {
-	struct sp_args *ap = sp_args_new(NULL);
-	struct sp_strv *bake, *trees, *rules_dirs, *skills_dirs, *benches_dirs, *maps_found;
-	struct sp_set *corpora = sp_set_new(), *families = sp_set_new();
-	struct sp_map *named = sp_map_new();
+	Args *ap = Args::create(NULL);
+	Strv *bake, *trees, *rules_dirs, *skills_dirs, *benches_dirs, *maps_found;
+	Set *corpora = Set::create(), *families = Set::create();
+	Map *named = Map::create();
 	sp_val *args, *registry, *specs = spv_dict(), *spec;
 	const char *out, *name, *text, *subs[] = { "rules.d", "skills", "benches" };
 	size_t i, j;
 
-	sp_args_add(ap, "--bake", SP_TEMP(struct sp_args_opt, { .dflt = spv_str(""),
+	ap->add("--bake", SP_TEMP(struct sp_args_opt, { .dflt = spv_str(""),
 		    .help = "comma-separated corpus names" }));
-	sp_args_add(ap, "--registry", SP_TEMP(struct sp_args_opt, {
+	ap->add("--registry", SP_TEMP(struct sp_args_opt, {
 		    .dflt = spv_str(sp_path_div(sp_app_root(), "docker", "projects.docker.json",
 						NULL)) }));
-	sp_args_add(ap, "--rules", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("") }));
-	sp_args_add(ap, "--skills", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("") }));
-	sp_args_add(ap, "--benches", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("") }));
-	sp_args_add(ap, "--tree", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_APPEND,
+	ap->add("--rules", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("") }));
+	ap->add("--skills", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("") }));
+	ap->add("--benches", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("") }));
+	ap->add("--tree", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_APPEND,
 		    .dflt = spv_list(),
 		    .help = "a content tree holding rules.d/, skills/, benches/; repeatable" }));
-	sp_args_add(ap, "out", NULL);
-	args = sp_args_parse_argv(ap, argc, argv);
+	ap->add("out", NULL);
+	args = ap->parse_argv(argc, argv);
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	out = sp_path_pure(sp_args_get_str(args, "out"));
+	out = sp_path_pure(Args::get_str(args, "out"));
 
 	if (sp_fs_exists(out) && sp_fs_rmtree(out, false))
 		goto fail;
 
-	text = sp_fs_read_text(sp_args_get_str(args, "registry"));
+	text = sp_fs_read_text(Args::get_str(args, "registry"));
 	if (!text)
 		goto fail;
 
@@ -367,15 +367,15 @@ int stage_content_main(int argc, char **argv)
 	if (!registry)
 		goto fail;
 
-	bake = sp_split(sp_args_get_str(args, "bake"), ",");
+	bake = sp_split(Args::get_str(args, "bake"), ",");
 
 	for (i = 0; i < bake->len; i++) {
 		sp_val *entry;
 
-		if (sp_empty(sp_strip(bake->items[i])) || sp_set_has(corpora, bake->items[i]))
+		if (sp_empty(sp_strip(bake->items[i])) || Set::has(corpora, bake->items[i]))
 			continue;
 
-		sp_set_add(corpora, bake->items[i]);
+		Set::add(corpora, bake->items[i]);
 		entry = spv_get(registry, bake->items[i]);
 		spv_set(specs, bake->items[i], spv_truthy(entry) ? entry : spv_dict());
 	}
@@ -390,22 +390,22 @@ int stage_content_main(int argc, char **argv)
 			goto fail;
 	}
 
-	trees = sp_args_get_strv(args, "tree");
-	rules_dirs = sp_strv_new();
-	skills_dirs = sp_strv_new();
-	benches_dirs = sp_strv_new();
+	trees = Args::get_strv(args, "tree");
+	rules_dirs = Strv::create();
+	skills_dirs = Strv::create();
+	benches_dirs = Strv::create();
 
-	if (!sp_empty(sp_args_get_str(args, "rules")))
-		sp_strv_push(rules_dirs, sp_path_pure(sp_args_get_str(args, "rules")));
-	if (!sp_empty(sp_args_get_str(args, "skills")))
-		sp_strv_push(skills_dirs, sp_path_pure(sp_args_get_str(args, "skills")));
-	if (!sp_empty(sp_args_get_str(args, "benches")))
-		sp_strv_push(benches_dirs, sp_path_pure(sp_args_get_str(args, "benches")));
+	if (!sp_empty(Args::get_str(args, "rules")))
+		rules_dirs->push(sp_path_pure(Args::get_str(args, "rules")));
+	if (!sp_empty(Args::get_str(args, "skills")))
+		skills_dirs->push(sp_path_pure(Args::get_str(args, "skills")));
+	if (!sp_empty(Args::get_str(args, "benches")))
+		benches_dirs->push(sp_path_pure(Args::get_str(args, "benches")));
 
 	for (i = 0; i < trees->len; i++) {
-		sp_strv_push(rules_dirs, sp_path_div(trees->items[i], "rules.d", NULL));
-		sp_strv_push(skills_dirs, sp_path_div(trees->items[i], "skills", NULL));
-		sp_strv_push(benches_dirs, sp_path_div(trees->items[i], "benches", NULL));
+		rules_dirs->push(sp_path_div(trees->items[i], "rules.d", NULL));
+		skills_dirs->push(sp_path_div(trees->items[i], "skills", NULL));
+		benches_dirs->push(sp_path_div(trees->items[i], "benches", NULL));
 	}
 
 	for (i = 0; i < trees->len; i++)
@@ -436,7 +436,7 @@ int stage_content_main(int argc, char **argv)
 			const char *path = maps_found->items[j];
 			char *stem = sp_path_stem(path);
 
-			if (sp_set_has(corpora, stem)) {
+			if (Set::has(corpora, stem)) {
 				if (stage_content_place(path, staged_maps, "rules",
 							sp_cat("corpora/ map of ", stem, NULL)))
 					goto fail;
@@ -458,13 +458,13 @@ int stage_content_main(int argc, char **argv)
 		sp_val *bench = spv_get(spec, "bench");
 
 		if (spv_truthy(bench) && spv_is_str(bench))
-			sp_map_set(named, spv_as_str(bench), (void *)name);
+			named->set(spv_as_str(bench), (void *)name);
 	}
 
 	for (i = 0; i < benches_dirs->len; i++) {
 		const char *benches = benches_dirs->items[i];
 		char *staged = sp_path_div(out, "benches", NULL);
-		struct sp_strv *paths;
+		Strv *paths;
 
 		if (sp_fs_mkdir(staged, 0777, true, true))
 			goto fail;
@@ -485,10 +485,10 @@ int stage_content_main(int argc, char **argv)
 			if (sp_fs_is_dir(path))
 				continue;
 
-			if (sp_map_has(named, fname)) {
+			if (named->has(fname)) {
 				if (stage_content_place(path, staged, "benches",
 							sp_cat("bench of ",
-							       (const char *)sp_map_get(named, fname),
+							       (const char *)named->get(fname),
 							       NULL)))
 					goto fail;
 			} else if (sp_streq(suffix, ".md") || sp_streq(suffix, ".txt") ||

@@ -11,7 +11,7 @@
 
 struct fake {
 	int records;              /**< Calls of after_tool. */
-	struct tool_record *last; /**< Last record. */
+	ToolRecord *last; /**< Last record. */
 };
 
 /**
@@ -117,11 +117,11 @@ static const char *fake_delete_file(void *self, const char *path, const char *re
  * @return The outcome.
  */
 
-static struct command_outcome *fake_run_command(void *self, const char *command,
+static CommandOutcome *fake_run_command(void *self, const char *command,
 						const char *script, int64_t timeout,
 						int64_t output_chars)
 {
-	return command_outcome_new("ok", TOOLS_MARK "\nexit 0\nsize 3\ncwd /tmp\n" TOOLS_MARK
+	return CommandOutcome::create("ok", TOOLS_MARK "\nexit 0\nsize 3\ncwd /tmp\n" TOOLS_MARK
 				   "\nhi\n", NULL, NULL);
 }
 
@@ -132,7 +132,7 @@ static struct command_outcome *fake_run_command(void *self, const char *command,
  * @param record  Record of the call.
  */
 
-static void fake_after_tool(void *self, struct tool_record *record)
+static void fake_after_tool(void *self, ToolRecord *record)
 {
 	struct fake *f = static_cast<struct fake*>(self);
 
@@ -147,9 +147,9 @@ static void fake_after_tool(void *self, struct tool_record *record)
  * @return The host.
  */
 
-static struct host *fake_host(struct fake *f)
+static Host *fake_host(struct fake *f)
 {
-	struct host *h = SP_NEW(struct host);
+	Host *h = SP_NEW(Host);
 
 	h->self = f;
 	h->workspace_root = "/tmp";
@@ -168,7 +168,7 @@ static struct host *fake_host(struct fake *f)
 /** @brief A scripted model: the turns it answers, in order. */
 
 struct script {
-	struct raw_turn **turns; /**< Turns to answer. */
+	RawTurn **turns; /**< Turns to answer. */
 	int next;                /**< Index of the next one. */
 	sp_val *sent[8];         /**< Messages of each request. */
 };
@@ -183,7 +183,7 @@ struct script {
  * @return The turn.
  */
 
-static struct raw_turn *scripted(void *ctx, sp_val *messages, sp_val *tools, int64_t max_tokens)
+static RawTurn *scripted(void *ctx, sp_val *messages, sp_val *tools, int64_t max_tokens)
 {
 	struct script *s = static_cast<struct script*>(ctx);
 
@@ -225,17 +225,17 @@ static struct loop_run_opts *opts_for(struct script *s, struct fake *f)
 
 static void test_completed(void)
 {
-	struct raw_turn *turns[] = {
-		raw_turn_new("", sp_json_loads("[{\"id\": \"a\", \"name\": \"ghost\", "
+	RawTurn *turns[] = {
+		RawTurn::create("", sp_json_loads("[{\"id\": \"a\", \"name\": \"ghost\", "
 					       "\"arguments\": \"{}\"}, {\"id\": \"b\", \"name\": "
 					       "\"ghost\", \"arguments\": \"{ }\"}]"),
 			     "tool_calls", NULL, NULL, NULL, NULL),
-		raw_turn_new("<think>x</think> Done. ", NULL, "stop", NULL, NULL, NULL, NULL),
+		RawTurn::create("<think>x</think> Done. ", NULL, "stop", NULL, NULL, NULL, NULL),
 	};
 	struct script s = { turns, 0, { 0 } };
 	struct fake f = { 0 };
 	struct loop_run_opts *o = opts_for(&s, &f);
-	struct core_result *r;
+	CoreResult *r;
 
 	o->history = sp_json_loads("[{\"role\": \"user\", \"content\": \" hi \"}]");
 	r = loop_run(o);
@@ -261,12 +261,12 @@ static void test_invalid_json(void)
 {
 	sp_val *calls = sp_json_loads("[{\"id\": \"a\", \"name\": \"terminal\", "
 				      "\"arguments\": \"{bad\"}]");
-	struct raw_turn *bad = raw_turn_new("x", calls, "tool_calls", NULL, NULL, NULL, NULL);
-	struct raw_turn *turns[] = { bad, bad, bad,
-				     raw_turn_new("ok", NULL, "stop", NULL, NULL, NULL, NULL) };
+	RawTurn *bad = RawTurn::create("x", calls, "tool_calls", NULL, NULL, NULL, NULL);
+	RawTurn *turns[] = { bad, bad, bad,
+				     RawTurn::create("ok", NULL, "stop", NULL, NULL, NULL, NULL) };
 	struct script s = { turns, 0, { 0 } };
 	struct fake f = { 0 };
-	struct core_result *r = loop_run(opts_for(&s, &f));
+	CoreResult *r = loop_run(opts_for(&s, &f));
 
 	SP_EXPECT(r != NULL);
 	if (!r)

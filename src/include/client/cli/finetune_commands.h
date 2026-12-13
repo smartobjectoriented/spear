@@ -6,7 +6,8 @@
 
 #include <common/sp.h>
 
-struct training_controller;
+class FinetuneCommand;
+class TrainingController;
 
 /**
  * @brief Help text of the /finetune command.
@@ -34,7 +35,8 @@ SP_EXC_DECLARE(FinetuneCommandError);
  * @brief One parsed /finetune command.
  */
 
-struct finetune_command {
+class FinetuneCommand {
+public:
 	const char *action; /**< "help", "status", "doctor", "ingest", "prepare", "start",
 			     *   "stop", "logs", "list" or "inspect". */
 	const char *method; /**< "sft", "kto" or "dpo". */
@@ -43,6 +45,17 @@ struct finetune_command {
 			     *   path to ingest. */
 	int64_t lines;      /**< Log lines wanted. */
 	bool remote;        /**< Probe the remote host too. */
+
+	/**
+	 * @brief Creates a command with the defaults.
+	 *
+	 * Method "sft", no force, no job, 100 lines, local only.
+	 *
+	 * @param action  The action.
+	 * @return The command.
+	 */
+
+	static FinetuneCommand *create(const char *action);
 };
 
 /**
@@ -55,17 +68,6 @@ struct finetune_command {
 const char *finetune_commands_default_trajectory_file(void);
 
 /**
- * @brief Creates a command with the defaults.
- *
- * Method "sft", no force, no job, 100 lines, local only.
- *
- * @param action  The action.
- * @return The command.
- */
-
-struct finetune_command *finetune_command_new(const char *action);
-
-/**
  * @brief Parses one /finetune line.
  *
  * The line is split as a shell would. Unknown actions, surplus or repeated
@@ -76,7 +78,7 @@ struct finetune_command *finetune_command_new(const char *action);
  * @exception FinetuneCommandError when the line is not a valid command.
  */
 
-struct finetune_command *finetune_commands_parse_finetune_command(const char *text);
+FinetuneCommand *finetune_commands_parse_finetune_command(const char *text);
 
 /**
  * @brief Runs one /finetune line and formats its outcome for the operator.
@@ -92,6 +94,6 @@ struct finetune_command *finetune_commands_parse_finetune_command(const char *te
  */
 
 char *finetune_commands_handle_finetune_command(const char *text,
-						struct training_controller *controller);
+						TrainingController *controller);
 
 #endif

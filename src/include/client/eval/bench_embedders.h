@@ -20,7 +20,7 @@
 
 #include <common/sp.h>
 
-struct vector_collection;
+class VectorCollection;
 
 /**
  * @brief How one candidate embedder is driven.
@@ -72,7 +72,7 @@ const char *bench_embedders_results(void);
  *         not to be modified.
  */
 
-const struct sp_map *bench_embedders_models(void);
+const Map *bench_embedders_models(void);
 
 /**
  * @brief Derives the collection suffix of a model.
@@ -94,7 +94,7 @@ char *bench_embedders_tag(const char *model);
  * @return 0; -1 with a pending error when the collection cannot be read.
  */
 
-int bench_embedders_source_chunks(struct sp_strv **ids, struct sp_strv **documents,
+int bench_embedders_source_chunks(Strv **ids, Strv **documents,
 				  sp_val **metadatas);
 
 /**
@@ -132,7 +132,7 @@ const char *bench_embedders_build(const char *model, double *seconds);
  *         pending error on failure.
  */
 
-struct sp_set *bench_embedders_retrieve(struct vector_collection *col, const float *qvec,
+Set *bench_embedders_retrieve(VectorCollection *col, const float *qvec,
 					size_t dim, const char *query, bool hybrid);
 
 /**

@@ -60,11 +60,11 @@ static void test_safe_value(void)
 
 static void test_enabled(void)
 {
-	struct sp_map *env = sp_map_new();
+	Map *env = Map::create();
 
-	sp_map_set(env, "SPEAR_TRACE", (void*)(" Yes "));
+	env->set("SPEAR_TRACE", (void*)(" Yes "));
 	SP_EXPECT(tracing_tracing_enabled(env));
-	sp_map_set(env, "SPEAR_TRACE", (void*)("2"));
+	env->set("SPEAR_TRACE", (void*)("2"));
 	SP_EXPECT(!tracing_tracing_enabled(env));
 	SP_EXPECT(!tracing_create_trace_emitter("/nonexistent/t.jsonl", env)->enabled);
 }
@@ -77,18 +77,18 @@ static void test_span(void)
 {
 	char *dir = sp_fs_mkdtemp("spear-test-trace-", NULL, NULL);
 	char *path = sp_path_join(dir, "sub", "t.jsonl", NULL);
-	struct jsonl_trace_recorder *recorder = jsonl_trace_recorder_new(path);
-	struct trace_emitter *emitter = trace_emitter_new(&recorder->base);
+	JsonlTraceRecorder *recorder = JsonlTraceRecorder::create(path);
+	TraceEmitter *emitter = TraceEmitter::create(&recorder->base);
 	struct trace_fields fields = { .session_id = "s1", .tool_name = "run" };
-	struct trace_span *span;
-	struct sp_strv *lines;
+	TraceSpan *span;
+	Strv *lines;
 	sp_val *started, *failed;
 
-	span = trace_emitter_start_span(emitter, EVENT_TYPE_TOOL_CALL_STARTED,
+	span = emitter->start_span(EVENT_TYPE_TOOL_CALL_STARTED,
 					EVENT_TYPE_TOOL_CALL_FINISHED, EVENT_TYPE_TOOL_CALL_FAILED,
 					"task_1", &fields);
-	SP_EXPECT(trace_span_fail(span, &ValueError, "token=abc broke", NULL) != NULL);
-	SP_EXPECT(trace_span_finish(span, NULL) == NULL);
+	SP_EXPECT(span->fail(&ValueError, "token=abc broke", NULL) != NULL);
+	SP_EXPECT(span->finish(NULL) == NULL);
 	lines = sp_fs_read_lines(path, false);
 	SP_EXPECT_INT(lines->len, 2);
 	started = sp_json_loads(lines->items[0]);

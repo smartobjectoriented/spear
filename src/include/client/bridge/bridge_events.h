@@ -20,6 +20,31 @@
 
 #include <common/sp.h>
 
+class TurnTracker;
+
+/**
+ * @brief Takes a copy of each finished turn's event.
+ *
+ * Called on the thread that saw the turn end, under the session's lock, so
+ * it must not block. An error it leaves pending is dropped: the turn is
+ * finished either way.
+ *
+ * @param ctx    The sink's own state.
+ * @param event  The event dict; the sink owns this copy.
+ */
+
+typedef void (*bridge_events_sink_fn)(void *ctx, sp_val *event);
+
+/**
+ * @brief Gives the timestamp text of a moment.
+ *
+ * @param ctx     The clock's own state.
+ * @param moment  Seconds since the epoch; NULL for now.
+ * @return The timestamp.
+ */
+
+typedef char *(*bridge_events_clock_fn)(void *ctx, const sp_val *moment);
+
 /**
  * @brief Name of the one event type: the end of a submitted turn.
  */
@@ -48,7 +73,7 @@
  * @return "turn", "outcome", "state", "id", "task_id"; shared, never modified.
  */
 
-const struct sp_strv *bridge_events_outcome_fields(void);
+const Strv *bridge_events_outcome_fields(void);
 
 /**
  * @brief The outcomes a turn may end with.
@@ -56,7 +81,7 @@ const struct sp_strv *bridge_events_outcome_fields(void);
  * @return "idle", "interrupted", "exited"; shared, never modified.
  */
 
-const struct sp_strv *bridge_events_outcomes(void);
+const Strv *bridge_events_outcomes(void);
 
 /**
  * @brief Every key an event may carry, in the order it is written.
@@ -66,30 +91,7 @@ const struct sp_strv *bridge_events_outcomes(void);
  * @return The key names; shared, never modified.
  */
 
-const struct sp_strv *bridge_events_payload_fields(void);
-
-/**
- * @brief Takes a copy of each finished turn's event.
- *
- * Called on the thread that saw the turn end, under the session's lock, so
- * it must not block. An error it leaves pending is dropped: the turn is
- * finished either way.
- *
- * @param ctx    The sink's own state.
- * @param event  The event dict; the sink owns this copy.
- */
-
-typedef void (*bridge_events_sink_fn)(void *ctx, sp_val *event);
-
-/**
- * @brief Gives the timestamp text of a moment.
- *
- * @param ctx     The clock's own state.
- * @param moment  Seconds since the epoch; NULL for now.
- * @return The timestamp.
- */
-
-typedef char *(*bridge_events_clock_fn)(void *ctx, const sp_val *moment);
+const Strv *bridge_events_payload_fields(void);
 
 /**
  * @brief Formats an RFC 3339 timestamp, seconds precision, local zone named.
@@ -129,7 +131,8 @@ struct turn_tracker_opts {
  * Not locked: every call is made under the lock of the session it tracks.
  */
 
-struct turn_tracker {
+class TurnTracker {
+public:
 	const char *session;
 	const char *group;		/**< NULL when the session has none. */
 	bridge_events_sink_fn sink;
@@ -140,99 +143,92 @@ struct turn_tracker {
 	int64_t turn;			/**< Turns opened so far. */
 	sp_val *open;			/**< The open turn's dict; NULL when none. */
 	sp_val *events;			/**< Journal: list of event dicts, oldest first. */
-	struct sp_set *ids;		/**< Ids of the events still in the journal. */
+	Set *ids;		/**< Ids of the events still in the journal. */
+
+	/**
+	 * @brief Creates the tracker of one session.
+	 *
+	 * @param session_id  The bridge session id.
+	 * @param opts        Sink, journal size, clock and group; NULL for defaults.
+	 * @return The tracker, with no turn opened.
+	 */
+
+	static TurnTracker *create(const char *session_id,
+					   const struct turn_tracker_opts *opts);
+
+	/**
+	 * @brief Records that a submitted turn of the session begins.
+	 *
+	 * @param moment  When it began, in epoch seconds; NULL for now.
+	 * @return The turn's position in the session, from 1.
+	 */
+
+	int64_t start_turn(const sp_val *moment);
+
+	/**
+	 * @brief Marks the open turn as interrupted by the bridge.
+	 *
+	 * When the turn then ends, its end says so. With no turn open (the interrupt
+	 * met the prompt) nothing is marked.
+	 *
+	 */
+
+	void mark_interrupted();
+
+	/**
+	 * @brief Tells whether a turn is open and was marked interrupted.
+	 *
+	 * @return True when the open turn carries the mark.
+	 */
+
+	bool marked_interrupted() const;
+
+	/**
+	 * @brief Ends the open turn and emits its event.
+	 *
+	 * One event per turn actually opened: an end with no turn open, or with an
+	 * outcome that is not one of bridge_events_outcomes(), yields nothing. A
+	 * prompt that came back after an interrupt was marked ends the turn as
+	 * "interrupted", not "idle". The event joins the journal and a copy of it
+	 * goes to the sink.
+	 *
+	 * @param outcome  One of the BRIDGE_EVENTS_OUTCOME_ values.
+	 * @param moment   When it ended, in epoch seconds; NULL for now.
+	 * @param state    The state to report; NULL or "" for the outcome itself.
+	 * @param task_id  The task the turn ran, when known; NULL or "" otherwise.
+	 * @return The event dict; NULL, with no error, when nothing ended.
+	 */
+
+	sp_val *finish(const char *outcome, const sp_val *moment, const char *state,
+		       const char *task_id);
+
+	/**
+	 * @brief Lists the finished turns of the session, oldest first, bounded.
+	 *
+	 * @return A new list holding the journal's event dicts.
+	 */
+
+	sp_val *get_events() const;
+
+	/**
+	 * @brief Summarises what the bridge observed of the turns.
+	 *
+	 * "turns_seen" always; "last_outcome" (the bridge_events_outcome_fields()
+	 * keys of the most recent event) once a turn has finished; "open_turn" while
+	 * one is open. Metadata only, as the events are.
+	 *
+	 * @return The summary dict.
+	 */
+
+	sp_val *describe() const;
+
+	/**
+	 * @brief Gives the ids of the events still in the journal.
+	 *
+	 * @return A copy of the id set.
+	 */
+
+	Set *known_ids() const;
 };
-
-/**
- * @brief Creates the tracker of one session.
- *
- * @param session_id  The bridge session id.
- * @param opts        Sink, journal size, clock and group; NULL for defaults.
- * @return The tracker, with no turn opened.
- */
-
-struct turn_tracker *turn_tracker_new(const char *session_id,
-				      const struct turn_tracker_opts *opts);
-
-/**
- * @brief Records that a submitted turn of the session begins.
- *
- * @param self    The tracker.
- * @param moment  When it began, in epoch seconds; NULL for now.
- * @return The turn's position in the session, from 1.
- */
-
-int64_t turn_tracker_start_turn(struct turn_tracker *self, const sp_val *moment);
-
-/**
- * @brief Marks the open turn as interrupted by the bridge.
- *
- * When the turn then ends, its end says so. With no turn open (the interrupt
- * met the prompt) nothing is marked.
- *
- * @param self  The tracker.
- */
-
-void turn_tracker_mark_interrupted(struct turn_tracker *self);
-
-/**
- * @brief Tells whether a turn is open and was marked interrupted.
- *
- * @param self  The tracker.
- * @return True when the open turn carries the mark.
- */
-
-bool turn_tracker_marked_interrupted(const struct turn_tracker *self);
-
-/**
- * @brief Ends the open turn and emits its event.
- *
- * One event per turn actually opened: an end with no turn open, or with an
- * outcome that is not one of bridge_events_outcomes(), yields nothing. A
- * prompt that came back after an interrupt was marked ends the turn as
- * "interrupted", not "idle". The event joins the journal and a copy of it
- * goes to the sink.
- *
- * @param self     The tracker.
- * @param outcome  One of the BRIDGE_EVENTS_OUTCOME_ values.
- * @param moment   When it ended, in epoch seconds; NULL for now.
- * @param state    The state to report; NULL or "" for the outcome itself.
- * @param task_id  The task the turn ran, when known; NULL or "" otherwise.
- * @return The event dict; NULL, with no error, when nothing ended.
- */
-
-sp_val *turn_tracker_finish(struct turn_tracker *self, const char *outcome,
-			    const sp_val *moment, const char *state, const char *task_id);
-
-/**
- * @brief Lists the finished turns of the session, oldest first, bounded.
- *
- * @param self  The tracker.
- * @return A new list holding the journal's event dicts.
- */
-
-sp_val *turn_tracker_events(const struct turn_tracker *self);
-
-/**
- * @brief Summarises what the bridge observed of the turns.
- *
- * "turns_seen" always; "last_outcome" (the bridge_events_outcome_fields()
- * keys of the most recent event) once a turn has finished; "open_turn" while
- * one is open. Metadata only, as the events are.
- *
- * @param self  The tracker.
- * @return The summary dict.
- */
-
-sp_val *turn_tracker_describe(const struct turn_tracker *self);
-
-/**
- * @brief Gives the ids of the events still in the journal.
- *
- * @param self  The tracker.
- * @return A copy of the id set.
- */
-
-struct sp_set *turn_tracker_known_ids(const struct turn_tracker *self);
 
 #endif

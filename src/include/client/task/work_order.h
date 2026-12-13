@@ -41,11 +41,11 @@ typedef bool (*work_order_run_fn)(void *ctx, const char *command);
  * it has at least two lettered sections: a file read for reference is not a
  * task list.
  *
- * @param conversation  History entries (struct conversation_message *); may be NULL.
+ * @param conversation  History entries (ConversationMessage *); may be NULL.
  * @return The file's text, or "" when the turn has no work order.
  */
 
-const char *work_order_find(const struct sp_vec *conversation);
+const char *work_order_find(const Vec *conversation);
 
 /**
  * @brief Each lettered section, with the files it names.
@@ -90,7 +90,7 @@ sp_val *work_order_unmet(const char *text, work_order_run_fn run, void *ctx);
  * @return The untouched sections, as work_order_sections() gives them.
  */
 
-sp_val *work_order_unaddressed(const char *text, const struct sp_strv *changed);
+sp_val *work_order_unaddressed(const char *text, const Strv *changed);
 
 /**
  * @brief The one message that sends a turn back to the sections it skipped.
@@ -113,7 +113,7 @@ const char *work_order_demand(const sp_val *missing);
  * @return The tally, or "" when nothing is missing.
  */
 
-const char *work_order_record(const char *text, const struct sp_strv *changed,
+const char *work_order_record(const char *text, const Strv *changed,
 			      const sp_val *missing);
 
 #endif

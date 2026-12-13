@@ -17,7 +17,7 @@
 
 #include <common/sp.h>
 
-struct provider_config;
+class ProviderConfig;
 
 /**
  * @brief Counts the tokens of a text.
@@ -56,18 +56,18 @@ const char *capabilities_bench_here(void);
  *         catalog tool declared read-only.
  */
 
-const struct provider_config *capabilities_bench_provider(void);
+const ProviderConfig *capabilities_bench_provider(void);
 
 /**
  * @brief Builds the capabilities of the first tools of the catalog.
  *
  * @param size  Number of tools taken from the head of the catalog.
- * @return The capabilities (struct capabilities_capability *), provenance
+ * @return The capabilities (CapabilitiesCapability *), provenance
  *         "catalog"; NULL with a pending error on failure.
  * @exception CapabilityError when a declaration's schema is not an object schema.
  */
 
-struct sp_vec *capabilities_bench_family(int64_t size);
+Vec *capabilities_bench_family(int64_t size);
 
 /**
  * @brief Chooses how tokens are counted.

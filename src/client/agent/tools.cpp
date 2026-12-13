@@ -246,7 +246,7 @@ void tools_invalidate_path(sp_val *state, const char *resolved)
 {
 	char *prefix = sp_cat("(", sp_repr(resolved), ", ", NULL);
 	sp_val *dedup = spv_get(state, "dedup");
-	struct sp_strv *keys = spv_keys(dedup);
+	Strv *keys = spv_keys(dedup);
 	size_t i;
 
 	for (i = 0; i < keys->len; i++) {
@@ -299,12 +299,12 @@ static int64_t coerce_int(const sp_val *value, int64_t dflt)
  * @return At most 50 names; empty when ls fails; NULL with a pending error.
  */
 
-static struct sp_strv *listing(const char *host_dir, const char *collation)
+static Strv *listing(const char *host_dir, const char *collation)
 {
 	struct sp_proc_opts opts = { 0 };
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	struct sp_proc_result *done;
-	struct sp_strv *names;
+	Strv *names;
 	size_t i;
 
 	if (collation && *collation) {
@@ -316,7 +316,7 @@ static struct sp_strv *listing(const char *host_dir, const char *collation)
 	opts.capture_output = true;
 	opts.timeout = 10;
 
-	done = sp_proc_run(sp_strv_of("ls", "-1", "--", host_dir, NULL), &opts);
+	done = sp_proc_run(Strv::of("ls", "-1", "--", host_dir, NULL), &opts);
 	if (!done) {
 		if (!sp_err_is(&OSError))
 			return NULL;
@@ -330,7 +330,7 @@ static struct sp_strv *listing(const char *host_dir, const char *collation)
 	names = sp_split(sp_strip(sp_utf8_replace(done->out, done->out_len)), "\n");
 	for (i = 0; i < names->len && out->len < 50; i++)
 		if (*names->items[i])
-			sp_strv_push(out, names->items[i]);
+			out->push(names->items[i]);
 
 	return out;
 }
@@ -365,16 +365,16 @@ static int by_score(const void *a, const void *b, void *ctx)
  * @return The set.
  */
 
-static struct sp_set *char_set(const char *s)
+static Set *char_set(const char *s)
 {
-	struct sp_set *set = sp_set_new();
+	Set *set = Set::create();
 	const char *p = s;
 
 	while (*p) {
 		const char *start = p;
 
 		sp_utf8_next(&p);
-		sp_set_add(set, sp_strndup(start, (size_t)(p - start)));
+		Set::add(set, sp_strndup(start, (size_t)(p - start)));
 	}
 
 	return set;
@@ -389,14 +389,14 @@ static struct sp_set *char_set(const char *s)
  * @return At most five paths, best first; NULL with a pending error.
  */
 
-static struct sp_strv *similar_files(const char *display, const char *resolved,
+static Strv *similar_files(const char *display, const char *resolved,
 				     const char *collation)
 {
 	char *dir_path = sp_path_dirname(display);
 	char *filename = sp_path_basename(display);
 	char *basename_no_ext, *ext, *lower_name;
-	struct sp_strv *entries, *out = sp_strv_new();
-	struct sp_vec *scored = sp_vec_new();
+	Strv *entries, *out = Strv::create();
+	Vec *scored = Vec::create();
 	size_t i;
 
 	if (!*dir_path)
@@ -428,7 +428,7 @@ static struct sp_strv *similar_files(const char *display, const char *resolved,
 		} else if (sp_contains(lower_name, lf) && sp_cplen(lf) > 2) {
 			score = 40;
 		} else if (*ext && sp_streq(sp_lower(f_ext), ext)) {
-			size_t common = sp_set_len(sp_set_intersection(char_set(lower_name),
+			size_t common = Set::len(char_set(lower_name)->intersection(
 								       char_set(lf)));
 			size_t longest = sp_cplen(lower_name) > sp_cplen(lf) ? sp_cplen(lower_name)
 									    : sp_cplen(lf);
@@ -445,13 +445,13 @@ static struct sp_strv *similar_files(const char *display, const char *resolved,
 
 			s->score = score;
 			s->path = sp_path_join(dir_path, f, NULL);
-			sp_vec_push(scored, s);
+			scored->push(s);
 		}
 	}
 
-	sp_vec_sort(scored, by_score, NULL);
+	scored->sort(by_score, NULL);
 	for (i = 0; i < scored->len && i < 5; i++)
-		sp_strv_push(out, SP_VEC_AT(struct scored, scored, i)->path);
+		out->push(SP_VEC_AT(struct scored, scored, i)->path);
 
 	return out;
 }
@@ -471,7 +471,7 @@ static struct sp_strv *similar_files(const char *display, const char *resolved,
 static sp_val *read_window(const char *display, const char *resolved, int64_t offset,
 			   int64_t limit, const char *collation)
 {
-	struct sp_strv *lines, *window, *numbered;
+	Strv *lines, *window, *numbered;
 	struct sp_bytes *data;
 	int64_t file_size, end_line, total_lines;
 	size_t sample_len, i;
@@ -480,7 +480,7 @@ static sp_val *read_window(const char *display, const char *resolved, int64_t of
 	char *text;
 
 	if (!sp_fs_exists(resolved)) {
-		struct sp_strv *similar;
+		Strv *similar;
 
 		/* The empty content is kept, an empty suggestion list is dropped. */
 
@@ -535,7 +535,7 @@ static sp_val *read_window(const char *display, const char *resolved, int64_t of
 	lines = sp_split(text, "\n");
 	ends_nl = sp_endswith(text, "\n");
 	if (ends_nl)
-		sp_strv_pop(lines, -1);
+		lines->pop(-1);
 
 	if (offset > total_lines && total_lines > 0 && offset > (int64_t)lines->len)
 		return spv_dict_of("content", spv_str(""), "total_lines", spv_int(total_lines),
@@ -547,7 +547,7 @@ static sp_val *read_window(const char *display, const char *resolved, int64_t of
 							  (long long)total_lines)),
 				   "is_binary", spv_bool(false), "is_image", spv_bool(false), NULL);
 
-	window = sp_strv_slice(lines, offset - 1, end_line);
+	window = Strv::slice(lines, offset - 1, end_line);
 	if (offset == 1 && window->len)
 		window->items[0] = file_helpers_strip_bom(window->items[0], NULL);
 
@@ -561,16 +561,16 @@ static sp_val *read_window(const char *display, const char *resolved, int64_t of
 	 */
 
 	if (window->len && (truncated || ends_nl))
-		sp_strv_push(window, "");
+		window->push("");
 
-	numbered = sp_strv_new();
+	numbered = Strv::create();
 	for (i = 0; i < window->len; i++) {
 		char *line = sp_cpslice(window->items[i], 0, 4 * TOOLS_MAX_LINE_LENGTH + 1);
 
 		if (sp_cplen(line) > TOOLS_MAX_LINE_LENGTH)
 			line = sp_cat(sp_cpslice(line, 0, TOOLS_MAX_LINE_LENGTH), "... [truncated]",
 				      NULL);
-		sp_strv_push(numbered, sp_fmt("%lld|%s", (long long)(offset + (int64_t)i), line));
+		numbered->push(sp_fmt("%lld|%s", (long long)(offset + (int64_t)i), line));
 	}
 
 	/* The hint, when there is one, sits between truncated and is_binary. */
@@ -808,11 +808,11 @@ struct rg_result {
  * @return 0, or -1 with a pending error (rg could not be started).
  */
 
-static int rg(struct sp_strv *args, const char *cwd, double timeout, struct rg_result *r)
+static int rg(Strv *args, const char *cwd, double timeout, struct rg_result *r)
 {
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *done;
-	struct sp_strv *argv;
+	Strv *argv;
 	char *path = sp_fs_which("rg", NULL);
 
 	r->out = (char*)"";
@@ -821,8 +821,8 @@ static int rg(struct sp_strv *args, const char *cwd, double timeout, struct rg_r
 	if (!path)
 		return 0;
 
-	argv = sp_strv_of(path, NULL);
-	sp_strv_extend(argv, args);
+	argv = Strv::of(path, NULL);
+	argv->extend(args);
 	opts.cwd = cwd;
 	opts.capture_output = true;
 	opts.text = true;
@@ -856,13 +856,13 @@ static int rg(struct sp_strv *args, const char *cwd, double timeout, struct rg_r
 
 static char *head_lines(const char *text, int64_t n)
 {
-	struct sp_strv *lines = sp_split(text, "\n");
-	struct sp_strv *kept = sp_strv_new();
+	Strv *lines = sp_split(text, "\n");
+	Strv *kept = Strv::create();
 	size_t i;
 
 	for (i = 0; i < lines->len && (int64_t)kept->len < n; i++)
 		if (*lines->items[i])
-			sp_strv_push(kept, lines->items[i]);
+			kept->push(lines->items[i]);
 
 	return sp_join("\n", kept);
 }
@@ -875,13 +875,13 @@ static char *head_lines(const char *text, int64_t n)
  * @return The total of the counts.
  */
 
-static int64_t tally(const char *stdout_text, struct sp_strv **per_file)
+static int64_t tally(const char *stdout_text, Strv **per_file)
 {
-	struct sp_strv *lines = sp_splitlines(sp_strip(stdout_text ? stdout_text : ""), false);
+	Strv *lines = sp_splitlines(sp_strip(stdout_text ? stdout_text : ""), false);
 	int64_t total = 0, n;
 	size_t i;
 
-	*per_file = sp_strv_new();
+	*per_file = Strv::create();
 	for (i = 0; i < lines->len; i++) {
 		char *p, *count;
 
@@ -891,7 +891,7 @@ static int64_t tally(const char *stdout_text, struct sp_strv **per_file)
 		}
 		if (sp_isdigit(count) && sp_parse_int(count, &n)) {
 			total += n;
-			sp_strv_push(*per_file, p);
+			(*per_file)->push(p);
 		}
 	}
 
@@ -905,10 +905,10 @@ static int64_t tally(const char *stdout_text, struct sp_strv **per_file)
  * @return The note.
  */
 
-static char *paths_note(const struct sp_strv *per_file)
+static char *paths_note(const Strv *per_file)
 {
 	int64_t extra = (int64_t)per_file->len - 5;
-	char *note = sp_join(", ", sp_strv_slice(per_file, 0, 5));
+	char *note = sp_join(", ", Strv::slice(per_file, 0, 5));
 
 	if (extra > 0)
 		note = sp_fmt("%s (+%lld more)", note, (long long)extra);
@@ -929,18 +929,18 @@ static char *paths_note(const struct sp_strv *per_file)
  * @return 0, or -1 with a pending error.
  */
 
-static int probe(const struct sp_strv *opts, const char *pattern, const char *path_arg,
-		 const char *file_glob, const char *cwd, struct sp_strv **paths, int64_t *total)
+static int probe(const Strv *opts, const char *pattern, const char *path_arg,
+		 const char *file_glob, const char *cwd, Strv **paths, int64_t *total)
 {
-	struct sp_strv *args = sp_strv_copy(opts);
+	Strv *args = opts->copy();
 	struct rg_result r;
 
-	sp_strv_push(args, "--count-matches");
+	args->push("--count-matches");
 	if (file_glob && *file_glob) {
-		sp_strv_push(args, "--glob");
-		sp_strv_push(args, file_glob);
+		args->push("--glob");
+		args->push(file_glob);
 	}
-	sp_strv_extend(args, sp_strv_of("-e", pattern, "--", path_arg, NULL));
+	args->extend(Strv::of("-e", pattern, "--", path_arg, NULL));
 	if (rg(args, cwd, 30, &r) < 0)
 		return -1;
 	*total = tally(head_lines(r.out, 50), paths);
@@ -962,18 +962,18 @@ static int probe(const struct sp_strv *opts, const char *pattern, const char *pa
 static char *zero_match_probe(const char *pattern, const char *path_arg, const char *file_glob,
 			      const char *cwd)
 {
-	struct sp_strv *paths;
+	Strv *paths;
 	int64_t total;
-	struct sp_match *meta;
+	Match *meta;
 
-	if (probe(sp_strv_of("-i", NULL), pattern, path_arg, file_glob, cwd, &paths, &total) < 0)
+	if (probe(Strv::of("-i", NULL), pattern, path_arg, file_glob, cwd, &paths, &total) < 0)
 		return NULL;
 	if (total > 0)
 		return sp_fmt("0 exact matches, but %lld case-insensitive match(es) in %zu "
 			      "file(s): %s — the pattern's casing may be wrong.",
 			      (long long)total, paths->len, paths_note(paths));
 
-	if (probe(sp_strv_of("--hidden", "--no-ignore", NULL), pattern, path_arg, file_glob, cwd,
+	if (probe(Strv::of("--hidden", "--no-ignore", NULL), pattern, path_arg, file_glob, cwd,
 		  &paths, &total) < 0)
 		return NULL;
 	if (total > 0)
@@ -981,9 +981,9 @@ static char *zero_match_probe(const char *pattern, const char *path_arg, const c
 			      "gitignored file(s): %s — these are excluded by default.",
 			      (long long)total, paths->len, paths_note(paths));
 
-	meta = sp_re_search_p("[.\\[\\](){}?*+^$\\\\|]", 0, pattern);
+	meta = Re::search_p("[.\\[\\](){}?*+^$\\\\|]", 0, pattern);
 	if (meta) {
-		if (probe(sp_strv_of("-F", NULL), pattern, path_arg, file_glob, cwd, &paths,
+		if (probe(Strv::of("-F", NULL), pattern, path_arg, file_glob, cwd, &paths,
 			  &total) < 0)
 			return NULL;
 		if (total > 0)
@@ -1008,8 +1008,8 @@ struct match_row {
 
 struct search_fields {
 	int64_t total_count;
-	const struct sp_vec *matches; /**< struct match_row *; NULL for none. */
-	const struct sp_strv *files;  /**< NULL for none. */
+	const Vec *matches; /**< struct match_row *; NULL for none. */
+	const Strv *files;  /**< NULL for none. */
 	sp_val *counts;               /**< Dict, or NULL. */
 	bool truncated;
 	const char *limit_reason;
@@ -1031,17 +1031,17 @@ static sp_val *search_dict(const struct search_fields *f)
 
 	if (f->matches && f->matches->len) {
 		if (f->matches->len >= 5) {
-			struct sp_strv *lines = sp_strv_new();
+			Strv *lines = Strv::create();
 			const char *current = NULL;
 
 			for (i = 0; i < f->matches->len; i++) {
 				struct match_row *m = static_cast<struct match_row*>(f->matches->items[i]);
 
 				if (!current || !sp_streq(m->path, current)) {
-					sp_strv_push(lines, m->path);
+					lines->push(m->path);
 					current = m->path;
 				}
-				sp_strv_push(lines, sp_fmt("  %lld: %s", (long long)m->line,
+				lines->push(sp_fmt("  %lld: %s", (long long)m->line,
 							   sp_rstrip(m->content)));
 			}
 
@@ -1086,15 +1086,15 @@ static sp_val *search_dict(const struct search_fields *f)
  * @return The lines.
  */
 
-static struct sp_strv *nonempty_lines(const char *text)
+static Strv *nonempty_lines(const char *text)
 {
-	struct sp_strv *lines = sp_split(text, "\n");
-	struct sp_strv *out = sp_strv_new();
+	Strv *lines = sp_split(text, "\n");
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; i < lines->len; i++)
 		if (*lines->items[i])
-			sp_strv_push(out, lines->items[i]);
+			out->push(lines->items[i]);
 
 	return out;
 }
@@ -1114,7 +1114,7 @@ static sp_val *search_missing(const char *path_arg, const char *resolved)
 	char *parent = sp_path_dirname(path_arg);
 	char *query = sp_path_basename(path_arg);
 	char *host_parent = sp_path_dirname(resolved);
-	struct sp_strv *parts = sp_strv_of(sp_fmt("Path not found: %s", path_arg), NULL);
+	Strv *parts = Strv::of(sp_fmt("Path not found: %s", path_arg), NULL);
 
 	if (!*parent)
 		parent = (char*)".";
@@ -1122,25 +1122,25 @@ static sp_val *search_missing(const char *path_arg, const char *resolved)
 	if (sp_fs_is_dir(host_parent) && *query) {
 		char *lower_q = sp_lower(query);
 		char *prefix = sp_cpslice(lower_q, 0, 3);
-		struct sp_strv *entries = sp_fs_listdir(host_parent);
-		struct sp_strv *candidates = sp_strv_new();
+		Strv *entries = sp_fs_listdir(host_parent);
+		Strv *candidates = Strv::create();
 		size_t i;
 
 		if (!entries)
 			return NULL;
-		sp_strv_sort(entries);
+		entries->sort();
 		for (i = 0; i < entries->len && i < 20; i++) {
 			char *entry = sp_lower(entries->items[i]);
 
 			if (sp_contains(entry, lower_q) || sp_contains(lower_q, entry) ||
 			    sp_startswith(entry, prefix))
-				sp_strv_push(candidates,
+				candidates->push(
 					     sp_path_join(parent, entries->items[i], NULL));
 		}
 
 		if (candidates->len)
-			sp_strv_push(parts, sp_cat("Similar paths: ",
-						   sp_join(", ", sp_strv_slice(candidates, 0, 5)),
+			parts->push(sp_cat("Similar paths: ",
+						   sp_join(", ", Strv::slice(candidates, 0, 5)),
 						   NULL));
 	}
 
@@ -1167,23 +1167,23 @@ static sp_val *search_names(const char *path_arg, const char *cwd, const char *p
 	const char *glob = sp_contains(pattern, "/") || sp_startswith(pattern, "*")
 				   ? pattern : sp_cat("*", pattern, NULL);
 	int64_t fetch = limit + offset;
-	struct sp_strv *names;
+	Strv *names;
 	struct rg_result r;
 
-	if (rg(sp_strv_of("--files", "--sortr=modified", "-g", glob, "--", path_arg, NULL), cwd,
+	if (rg(Strv::of("--files", "--sortr=modified", "-g", glob, "--", path_arg, NULL), cwd,
 	       TOOLS_SEARCH_TIMEOUT, &r) < 0)
 		return NULL;
 	names = nonempty_lines(head_lines(r.out, fetch));
 
 	if (!names->len && !r.limit_reason) {
-		if (rg(sp_strv_of("--files", "-g", glob, "--", path_arg, NULL), cwd,
+		if (rg(Strv::of("--files", "-g", glob, "--", path_arg, NULL), cwd,
 		       TOOLS_SEARCH_TIMEOUT, &r) < 0)
 			return NULL;
 		names = nonempty_lines(head_lines(r.out, fetch));
 	}
 
 	f.total_count = (int64_t)names->len;
-	f.files = sp_strv_slice(names, offset, offset + limit);
+	f.files = Strv::slice(names, offset, offset + limit);
 	f.truncated = (int64_t)names->len >= fetch || r.limit_reason;
 	f.limit_reason = r.limit_reason;
 
@@ -1208,7 +1208,7 @@ static sp_val *search_content(const char *path_arg, const char *cwd, const char 
 			      const char *file_glob, int64_t limit, int64_t offset,
 			      const char *output_mode, int64_t context)
 {
-	struct sp_strv *args = sp_strv_of("--line-number", "--no-heading", "--with-filename", NULL);
+	Strv *args = Strv::of("--line-number", "--no-heading", "--with-filename", NULL);
 	struct search_fields f = { 0 };
 	struct rg_result r;
 	char *first, *note = NULL;
@@ -1218,22 +1218,22 @@ static sp_val *search_content(const char *path_arg, const char *cwd, const char 
 	size_t i;
 
 	multiline = sp_contains(pattern, "\n") ||
-		    sp_re_search_p("(?<!\\\\)(?:\\\\\\\\)*\\\\n", 0, pattern);
+		    Re::search_p("(?<!\\\\)(?:\\\\\\\\)*\\\\n", 0, pattern);
 	if (multiline)
-		sp_strv_push(args, "--multiline");
+		args->push("--multiline");
 	if (context > 0) {
-		sp_strv_push(args, "-C");
-		sp_strv_push(args, sp_int_str(context));
+		args->push("-C");
+		args->push(sp_int_str(context));
 	}
 	if (file_glob && *file_glob) {
-		sp_strv_push(args, "--glob");
-		sp_strv_push(args, file_glob);
+		args->push("--glob");
+		args->push(file_glob);
 	}
 	if (sp_streq(output_mode, "files_only"))
-		sp_strv_push(args, "-l");
+		args->push("-l");
 	else if (sp_streq(output_mode, "count"))
-		sp_strv_push(args, "-c");
-	sp_strv_extend(args, sp_strv_of("-e", pattern, "--", path_arg, NULL));
+		args->push("-c");
+	args->extend(Strv::of("-e", pattern, "--", path_arg, NULL));
 
 	if (rg(args, cwd, TOOLS_SEARCH_TIMEOUT, &r) < 0)
 		return NULL;
@@ -1244,22 +1244,22 @@ static sp_val *search_content(const char *path_arg, const char *cwd, const char 
 		       "the regex can match across line boundaries.";
 
 	sp_partition(r.out, "\n", &first, NULL);
-	if (r.code == 2 && !sp_re_match_p(MATCH_RE, 0, first)) {
+	if (r.code == 2 && !Re::match_p(MATCH_RE, 0, first)) {
 		char *out = sp_strip(r.out);
 
 		f.error = sp_fmt("Search failed: %s", *out ? out : "Search error");
 		result = search_dict(&f);
 	} else if (sp_streq(output_mode, "files_only")) {
-		struct sp_strv *files = nonempty_lines(r.out);
+		Strv *files = nonempty_lines(r.out);
 
 		f.total_count = (int64_t)files->len;
-		f.files = sp_strv_slice(files, offset, offset + limit);
+		f.files = Strv::slice(files, offset, offset + limit);
 		f.truncated = r.limit_reason;
 		f.limit_reason = r.limit_reason;
 		f.warning = note;
 		result = search_dict(&f);
 	} else if (sp_streq(output_mode, "count")) {
-		struct sp_strv *lines = sp_split(r.out, "\n");
+		Strv *lines = sp_split(r.out, "\n");
 		sp_val *counts = spv_dict();
 		int64_t total = 0, n;
 		const char *k;
@@ -1282,37 +1282,37 @@ static sp_val *search_content(const char *path_arg, const char *cwd, const char 
 		f.limit_reason = r.limit_reason;
 		result = search_dict(&f);
 	} else {
-		struct sp_strv *lines = sp_split(r.out, "\n");
-		struct sp_vec *matches = sp_vec_new();
+		Strv *lines = sp_split(r.out, "\n");
+		Vec *matches = Vec::create();
 		int64_t total;
 
 		for (i = 0; i < lines->len; i++) {
 			const char *line = lines->items[i];
-			struct sp_match *m;
+			Match *m;
 			struct match_row *row;
 			int64_t n = 0;
 
 			if (!*line || sp_streq(line, "--"))
 				continue;
 
-			m = sp_re_match_p(MATCH_RE, 0, line);
+			m = Re::match_p(MATCH_RE, 0, line);
 			if (!m && context > 0)
-				m = sp_re_match_p(CONTEXT_RE, 0, line);
+				m = Re::match_p(CONTEXT_RE, 0, line);
 			if (!m)
 				continue;
 
-			sp_parse_int(sp_match_group(m, 3), &n);
+			sp_parse_int(Match::group(m, 3), &n);
 			row = SP_NEW(struct match_row);
-			row->path = sp_cat(sp_or(sp_match_group(m, 1), ""), sp_match_group(m, 2),
+			row->path = sp_cat(sp_or(Match::group(m, 1), ""), Match::group(m, 2),
 					   NULL);
 			row->line = n;
-			row->content = sp_cpslice(sp_match_group(m, 4), 0, 500);
-			sp_vec_push(matches, row);
+			row->content = sp_cpslice(Match::group(m, 4), 0, 500);
+			matches->push(row);
 		}
 
 		total = (int64_t)matches->len;
 		f.total_count = total;
-		f.matches = sp_vec_slice(matches, offset, offset + limit);
+		f.matches = Vec::slice(matches, offset, offset + limit);
 		f.truncated = total > offset + limit || r.limit_reason;
 		f.limit_reason = r.limit_reason;
 		f.warning = note;
@@ -1429,8 +1429,8 @@ sp_val *tools_lint_delta(const char *path, const char *pre, const char *post)
 {
 	file_helpers_lint_fn linter;
 	const char *err = "", *pre_err = "";
-	struct sp_strv *pre_lines, *err_lines, *added;
-	struct sp_set *known;
+	Strv *pre_lines, *err_lines, *added;
+	Set *known;
 	char *ext;
 	bool ok, pre_ok;
 	size_t i;
@@ -1460,22 +1460,22 @@ sp_val *tools_lint_delta(const char *path, const char *pre, const char *post)
 	if (pre_ok || !pre_err || !*pre_err || sp_streq(pre_err, "__SKIP__"))
 		return spv_dict_of("status", spv_str("error"), "output", spv_str(err), NULL);
 
-	known = sp_set_new();
+	known = Set::create();
 	pre_lines = sp_splitlines(pre_err, false);
 	for (i = 0; i < pre_lines->len; i++) {
 		char *line = sp_strip(pre_lines->items[i]);
 
 		if (*line)
-			sp_set_add(known, line);
+			Set::add(known, line);
 	}
 
-	added = sp_strv_new();
+	added = Strv::create();
 	err_lines = sp_splitlines(err, false);
 	for (i = 0; i < err_lines->len; i++) {
 		char *line = sp_strip(err_lines->items[i]);
 
-		if (*line && !sp_set_has(known, line))
-			sp_strv_push(added, err_lines->items[i]);
+		if (*line && !Set::has(known, line))
+			added->push(err_lines->items[i]);
 	}
 
 	if (!added->len)
@@ -1798,7 +1798,7 @@ char *tools_write_file(sp_val *state, const char *display, const char *resolved,
 	sp_path_splitext(resolved, NULL, &ext);
 	ext = sp_lower(ext);
 
-	if (sp_set_has(file_helpers_fail_closed_inproc_exts(), ext)) {
+	if (Set::has(file_helpers_fail_closed_inproc_exts(), ext)) {
 		const char *err = "";
 
 		linter = file_helpers_linters_inproc(ext);
@@ -2073,7 +2073,7 @@ char *tools_session_script(const char *command, const char *cwd, const char *exp
 	char *snap_tag = sp_cat("__SPEAR_SNAP_", sp_token_hex(8), NULL);
 	int head = (int)(TOOLS_MAX_OUTPUT_CHARS * 0.4);
 	int tail = TOOLS_MAX_OUTPUT_CHARS - head;
-	struct sp_strv *s = sp_strv_new();
+	Strv *s = Strv::create();
 
 	/*
 	 * The command runs exactly as Hermes runs it: `bash -c <wrapper>`,
@@ -2083,42 +2083,42 @@ char *tools_session_script(const char *command, const char *cwd, const char *exp
 	 * and HERMES_AGENT; GIT_PAGER and PAGER; the session cwd; the command.
 	 */
 
-	sp_strv_push(s, "__SPEAR_D=$(mktemp -d)");
-	sp_strv_push(s, sp_fmt("cat > \"$__SPEAR_D/snap\" <<'%s'", snap_tag));
+	s->push("__SPEAR_D=$(mktemp -d)");
+	s->push(sp_fmt("cat > \"$__SPEAR_D/snap\" <<'%s'", snap_tag));
 	if (exports && *exports)
-		sp_strv_push(s, exports);
-	sp_strv_push(s, snap_tag);
-	sp_strv_push(s, sp_fmt("cat > \"$__SPEAR_D/inner\" <<'%s'", tag));
-	sp_strv_push(s, "source \"$__SPEAR_D/snap\" >/dev/null 2>&1 || true");
-	sp_strv_push(s, "export AI_AGENT=\"${AI_AGENT:-hermes-agent}\" "
+		s->push(exports);
+	s->push(snap_tag);
+	s->push(sp_fmt("cat > \"$__SPEAR_D/inner\" <<'%s'", tag));
+	s->push("source \"$__SPEAR_D/snap\" >/dev/null 2>&1 || true");
+	s->push("export AI_AGENT=\"${AI_AGENT:-hermes-agent}\" "
 			"HERMES_AGENT=\"${HERMES_AGENT:-true}\"");
-	sp_strv_push(s, "export GIT_PAGER=\"${GIT_PAGER:-cat}\" PAGER=\"${PAGER:-cat}\"");
-	sp_strv_push(s, sp_fmt("builtin cd -- %s || exit 126",
+	s->push("export GIT_PAGER=\"${GIT_PAGER:-cat}\" PAGER=\"${PAGER:-cat}\"");
+	s->push(sp_fmt("builtin cd -- %s || exit 126",
 			       cwd && *cwd ? tools_quote_cwd_for_cd(cwd) : "."));
-	sp_strv_push(s, sp_fmt("eval '%s'", escaped));
-	sp_strv_push(s, "__spear_ec=$?");
-	sp_strv_push(s, "pwd -P > \"$__SPEAR_D/cwd\"");
-	sp_strv_push(s, "export -p > \"$__SPEAR_D/env\"");
-	sp_strv_push(s, "exit $__spear_ec");
-	sp_strv_push(s, tag);
-	sp_strv_push(s, "export __SPEAR_D");
+	s->push(sp_fmt("eval '%s'", escaped));
+	s->push("__spear_ec=$?");
+	s->push("pwd -P > \"$__SPEAR_D/cwd\"");
+	s->push("export -p > \"$__SPEAR_D/env\"");
+	s->push("exit $__spear_ec");
+	s->push(tag);
+	s->push("export __SPEAR_D");
 	if (start && *start)
-		sp_strv_push(s, sp_fmt("builtin cd -- %s 2>/dev/null", sp_shlex_quote(start)));
-	sp_strv_push(s, sp_fmt("timeout -k 2 %lld \"$(command -v bash)\" -c "
+		s->push(sp_fmt("builtin cd -- %s 2>/dev/null", sp_shlex_quote(start)));
+	s->push(sp_fmt("timeout -k 2 %lld \"$(command -v bash)\" -c "
 			       "\"$(cat \"$__SPEAR_D/inner\")\" > \"$__SPEAR_D/out\" "
 			       "2>&1 < /dev/null", (long long)timeout));
-	sp_strv_push(s, "__spear_ec=$?");
-	sp_strv_push(s, "__spear_size=$(wc -c < \"$__SPEAR_D/out\")");
-	sp_strv_push(s, "printf '%s\\n' '" TOOLS_MARK "'");
-	sp_strv_push(s, "printf 'exit %s\\nsize %s\\n' \"$__spear_ec\" \"$__spear_size\"");
-	sp_strv_push(s, "printf 'cwd %s\\n' \"$(cat \"$__SPEAR_D/cwd\" 2>/dev/null)\"");
-	sp_strv_push(s, "cat \"$__SPEAR_D/env\" 2>/dev/null");
-	sp_strv_push(s, "printf '%s\\n' '" TOOLS_MARK "'");
-	sp_strv_push(s, sp_fmt("if [ \"$__spear_size\" -gt %d ]; then", TOOLS_MAX_OUTPUT_CHARS));
-	sp_strv_push(s, sp_fmt("  head -c %d \"$__SPEAR_D/out\"; printf '%%s' '" TOOLS_MARK "'; "
+	s->push("__spear_ec=$?");
+	s->push("__spear_size=$(wc -c < \"$__SPEAR_D/out\")");
+	s->push("printf '%s\\n' '" TOOLS_MARK "'");
+	s->push("printf 'exit %s\\nsize %s\\n' \"$__spear_ec\" \"$__spear_size\"");
+	s->push("printf 'cwd %s\\n' \"$(cat \"$__SPEAR_D/cwd\" 2>/dev/null)\"");
+	s->push("cat \"$__SPEAR_D/env\" 2>/dev/null");
+	s->push("printf '%s\\n' '" TOOLS_MARK "'");
+	s->push(sp_fmt("if [ \"$__spear_size\" -gt %d ]; then", TOOLS_MAX_OUTPUT_CHARS));
+	s->push(sp_fmt("  head -c %d \"$__SPEAR_D/out\"; printf '%%s' '" TOOLS_MARK "'; "
 			       "tail -c %d \"$__SPEAR_D/out\"", head, tail));
-	sp_strv_push(s, "else cat \"$__SPEAR_D/out\"; fi");
-	sp_strv_push(s, "exit $__spear_ec");
+	s->push("else cat \"$__SPEAR_D/out\"; fi");
+	s->push("exit $__spear_ec");
 
 	return sp_join("\n", s);
 }
@@ -2135,7 +2135,7 @@ struct tools_parse_session_result *tools_parse_session(const char *text)
 {
 	const char *mark_nl = TOOLS_MARK "\n";
 	struct tools_parse_session_result *r;
-	struct sp_strv *lines, *exports;
+	Strv *lines, *exports;
 	char *header, *body;
 	sp_val *fields;
 	int64_t code, size;
@@ -2156,11 +2156,11 @@ struct tools_parse_session_result *tools_parse_session(const char *text)
 			spv_set_str(fields, k, v);
 	}
 
-	exports = sp_strv_new();
+	exports = Strv::create();
 	for (i = 3; i < lines->len; i++)
 		if (sp_startswith(lines->items[i], "declare -x ") &&
-		    !sp_re_match_p(SESSION_VARS, 0, lines->items[i]))
-			sp_strv_push(exports, lines->items[i]);
+		    !Re::match_p(SESSION_VARS, 0, lines->items[i]))
+			exports->push(lines->items[i]);
 
 	if (!sp_parse_int(spv_str_or(spv_get(fields, "exit"), ""), &code) ||
 	    !sp_parse_int(spv_str_or(spv_get(fields, "size"), "0"), &size))
@@ -2224,7 +2224,7 @@ static char *realpath_quiet(const char *path)
  * @return The JSON the model reads.
  */
 
-char *tools_terminal_from_outcome(const char *command, const struct command_outcome *outcome,
+char *tools_terminal_from_outcome(const char *command, const CommandOutcome *outcome,
 				  sp_val *session, const char *root, int64_t timeout,
 				  const char *workdir, int64_t *exit_code, bool *timed_out)
 {
@@ -2344,7 +2344,7 @@ static void bump(sp_val *counts, const char *key)
 
 static sp_val *parse_status(const char *porcelain, sp_val **counts)
 {
-	struct sp_strv *lines = sp_splitlines(porcelain, false);
+	Strv *lines = sp_splitlines(porcelain, false);
 	sp_val *branch = spv_dict();
 	size_t i;
 
@@ -2353,7 +2353,7 @@ static sp_val *parse_status(const char *porcelain, sp_val **counts)
 
 	for (i = 0; i < lines->len; i++) {
 		const char *line = lines->items[i];
-		struct sp_strv *parts;
+		Strv *parts;
 
 		if (sp_startswith(line, "# branch.head")) {
 			parts = sp_split_n(line, NULL, 2);
@@ -2396,13 +2396,13 @@ static sp_val *parse_status(const char *porcelain, sp_val **counts)
  * @return Its stripped output; "" when it fails or cannot run.
  */
 
-static char *git(const char *root, struct sp_strv *args)
+static char *git(const char *root, Strv *args)
 {
 	struct sp_proc_opts opts = { 0 };
-	struct sp_strv *argv = sp_strv_of("git", "-C", root, NULL);
+	Strv *argv = Strv::of("git", "-C", root, NULL);
 	struct sp_proc_result *done;
 
-	sp_strv_extend(argv, args);
+	argv->extend(args);
 	opts.capture_output = true;
 	opts.text = true;
 	opts.errors = SP_PROC_ERRORS_REPLACE;
@@ -2432,8 +2432,8 @@ static char *git(const char *root, struct sp_strv *args)
 char *tools_workspace_block(const char *cwd)
 {
 	static const char *const labels[] = { "staged", "modified", "untracked", "conflicts" };
-	char *root = git(cwd, sp_strv_of("rev-parse", "--show-toplevel", NULL));
-	struct sp_strv *lines, *dirty;
+	char *root = git(cwd, Strv::of("rev-parse", "--show-toplevel", NULL));
+	Strv *lines, *dirty;
 	char *head, *git_dir, *common_dir, *recent;
 	sp_val *branch, *counts;
 	size_t i;
@@ -2441,9 +2441,9 @@ char *tools_workspace_block(const char *cwd)
 	if (!*root)
 		return (char*)"";
 
-	lines = sp_strv_of("Workspace (snapshot at session start — re-check with `git` before "
+	lines = Strv::of("Workspace (snapshot at session start — re-check with `git` before "
 			   "acting on it):", sp_fmt("- Root: %s", root), NULL);
-	branch = parse_status(git(root, sp_strv_of("status", "--porcelain=2", "--branch", NULL)),
+	branch = parse_status(git(root, Strv::of("status", "--porcelain=2", "--branch", NULL)),
 			      &counts);
 	head = (char *)spv_str_or(spv_get(branch, "head"), "");
 
@@ -2460,35 +2460,35 @@ char *tools_workspace_block(const char *cwd)
 				line = sp_fmt("%s (ahead %s, behind %s)", line, ahead, behind);
 		}
 
-		sp_strv_push(lines, line);
+		lines->push(line);
 	} else if (sp_streq(head, "(detached)")) {
-		sp_strv_push(lines, "- Branch: (detached HEAD)");
+		lines->push("- Branch: (detached HEAD)");
 	}
 
-	git_dir = git(root, sp_strv_of("rev-parse", "--git-dir", NULL));
-	common_dir = git(root, sp_strv_of("rev-parse", "--git-common-dir", NULL));
+	git_dir = git(root, Strv::of("rev-parse", "--git-dir", NULL));
+	common_dir = git(root, Strv::of("rev-parse", "--git-common-dir", NULL));
 
 	if (*git_dir && *common_dir &&
 	    !sp_streq(realpath_quiet(sp_path_join(root, git_dir, NULL)),
 		      realpath_quiet(sp_path_join(root, common_dir, NULL))))
-		sp_strv_push(lines, "- Worktree: linked (git state shared with primary tree)");
+		lines->push("- Worktree: linked (git state shared with primary tree)");
 
-	dirty = sp_strv_new();
+	dirty = Strv::create();
 	for (i = 0; i < SP_ARRAY_LEN(labels); i++) {
 		int64_t n = spv_get_int(counts, labels[i], 0);
 
 		if (n)
-			sp_strv_push(dirty, sp_fmt("%lld %s", (long long)n, labels[i]));
+			dirty->push(sp_fmt("%lld %s", (long long)n, labels[i]));
 	}
-	sp_strv_push(lines, sp_fmt("- Status: %s", dirty->len ? sp_join(", ", dirty) : "clean"));
+	lines->push(sp_fmt("- Status: %s", dirty->len ? sp_join(", ", dirty) : "clean"));
 
-	recent = git(root, sp_strv_of("log", "-3", "--pretty=%h %s", NULL));
+	recent = git(root, Strv::of("log", "-3", "--pretty=%h %s", NULL));
 	if (*recent) {
-		struct sp_strv *commits = sp_splitlines(recent, false);
+		Strv *commits = sp_splitlines(recent, false);
 
-		sp_strv_push(lines, "- Recent commits:");
+		lines->push("- Recent commits:");
 		for (i = 0; i < commits->len; i++)
-			sp_strv_push(lines, sp_fmt("    %s", commits->items[i]));
+			lines->push(sp_fmt("    %s", commits->items[i]));
 	}
 
 	return sp_join("\n", lines);

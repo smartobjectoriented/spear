@@ -8,8 +8,8 @@
 
 #include <common/sp_time.h>
 
-static void journal(struct turn_tracker *self);
-static void deliver(struct turn_tracker *self, const sp_val *event);
+static void journal(TurnTracker *self);
+static void deliver(TurnTracker *self, const sp_val *event);
 
 /**
  * @brief Keys of an event that a session description repeats for its last turn.
@@ -17,12 +17,12 @@ static void deliver(struct turn_tracker *self, const sp_val *event);
  * @return "turn", "outcome", "state", "id", "task_id"; shared, never modified.
  */
 
-const struct sp_strv *bridge_events_outcome_fields(void)
+const Strv *bridge_events_outcome_fields(void)
 {
-	static const struct sp_strv *fields;
+	static const Strv *fields;
 
 	if (!fields)
-		fields = sp_strv_of("turn", "outcome", "state", "id", "task_id", NULL);
+		fields = Strv::of("turn", "outcome", "state", "id", "task_id", NULL);
 
 	return fields;
 }
@@ -33,12 +33,12 @@ const struct sp_strv *bridge_events_outcome_fields(void)
  * @return "idle", "interrupted", "exited"; shared, never modified.
  */
 
-const struct sp_strv *bridge_events_outcomes(void)
+const Strv *bridge_events_outcomes(void)
 {
-	static const struct sp_strv *outcomes;
+	static const Strv *outcomes;
 
 	if (!outcomes)
-		outcomes = sp_strv_of(BRIDGE_EVENTS_OUTCOME_IDLE,
+		outcomes = Strv::of(BRIDGE_EVENTS_OUTCOME_IDLE,
 				      BRIDGE_EVENTS_OUTCOME_INTERRUPTED,
 				      BRIDGE_EVENTS_OUTCOME_EXITED, NULL);
 
@@ -53,12 +53,12 @@ const struct sp_strv *bridge_events_outcomes(void)
  * @return The key names; shared, never modified.
  */
 
-const struct sp_strv *bridge_events_payload_fields(void)
+const Strv *bridge_events_payload_fields(void)
 {
-	static const struct sp_strv *fields;
+	static const Strv *fields;
 
 	if (!fields)
-		fields = sp_strv_of("id", "type", "session", "group", "turn", "state",
+		fields = Strv::of("id", "type", "session", "group", "turn", "state",
 				    "outcome", "started_at", "finished_at", "duration_ms",
 				    "task_id", NULL);
 
@@ -116,10 +116,10 @@ static char *stamp_clock(void *ctx, const sp_val *moment)
  * @return The tracker, with no turn opened.
  */
 
-struct turn_tracker *turn_tracker_new(const char *session_id,
-				      const struct turn_tracker_opts *opts)
+TurnTracker *TurnTracker::create(const char *session_id,
+					 const struct turn_tracker_opts *opts)
 {
-	struct turn_tracker *self = SP_NEW(struct turn_tracker);
+	TurnTracker *self = SP_NEW(TurnTracker);
 
 	self->session = session_id;
 	self->group = opts ? opts->group : NULL;
@@ -131,7 +131,7 @@ struct turn_tracker *turn_tracker_new(const char *session_id,
 	self->turn = 0;
 	self->open = NULL;
 	self->events = spv_list();
-	self->ids = sp_set_new();
+	self->ids = Set::create();
 
 	return self;
 }
@@ -139,20 +139,19 @@ struct turn_tracker *turn_tracker_new(const char *session_id,
 /**
  * @brief Records that a submitted turn of the session begins.
  *
- * @param self    The tracker.
  * @param moment  When it began, in epoch seconds; NULL for now.
  * @return The turn's position in the session, from 1.
  */
 
-int64_t turn_tracker_start_turn(struct turn_tracker *self, const sp_val *moment)
+int64_t TurnTracker::start_turn(const sp_val *moment)
 {
-	self->turn += 1;
-	self->open = spv_dict_of("turn", spv_int(self->turn),
+	this->turn += 1;
+	this->open = spv_dict_of("turn", spv_int(this->turn),
 				 "started", spv_float(sp_time_now()),
-				 "started_at", spv_str(self->clock(self->clock_ctx, moment)),
+				 "started_at", spv_str(this->clock(this->clock_ctx, moment)),
 				 NULL);
 
-	return self->turn;
+	return this->turn;
 }
 
 /**
@@ -161,25 +160,23 @@ int64_t turn_tracker_start_turn(struct turn_tracker *self, const sp_val *moment)
  * When the turn then ends, its end says so. With no turn open (the interrupt
  * met the prompt) nothing is marked.
  *
- * @param self  The tracker.
  */
 
-void turn_tracker_mark_interrupted(struct turn_tracker *self)
+void TurnTracker::mark_interrupted()
 {
-	if (self->open)
-		spv_set_bool(self->open, "interrupted", true);
+	if (this->open)
+		spv_set_bool(this->open, "interrupted", true);
 }
 
 /**
  * @brief Tells whether a turn is open and was marked interrupted.
  *
- * @param self  The tracker.
  * @return True when the open turn carries the mark.
  */
 
-bool turn_tracker_marked_interrupted(const struct turn_tracker *self)
+bool TurnTracker::marked_interrupted() const
 {
-	return self->open && spv_truthy(spv_get(self->open, "interrupted"));
+	return this->open && spv_truthy(spv_get(this->open, "interrupted"));
 }
 
 /**
@@ -191,7 +188,6 @@ bool turn_tracker_marked_interrupted(const struct turn_tracker *self)
  * "interrupted", not "idle". The event joins the journal and a copy of it
  * goes to the sink.
  *
- * @param self     The tracker.
  * @param outcome  One of the BRIDGE_EVENTS_OUTCOME_ values.
  * @param moment   When it ended, in epoch seconds; NULL for now.
  * @param state    The state to report; NULL or "" for the outcome itself.
@@ -199,35 +195,35 @@ bool turn_tracker_marked_interrupted(const struct turn_tracker *self)
  * @return The event dict; NULL, with no error, when nothing ended.
  */
 
-sp_val *turn_tracker_finish(struct turn_tracker *self, const char *outcome,
-			    const sp_val *moment, const char *state, const char *task_id)
+sp_val *TurnTracker::finish(const char *outcome, const sp_val *moment, const char *state,
+			    const char *task_id)
 {
 	sp_val *event;
 	int64_t turn;
 	double elapsed;
 
-	if (!self->open || !outcome || !sp_strv_contains(bridge_events_outcomes(), outcome))
+	if (!this->open || !outcome || !bridge_events_outcomes()->contains(outcome))
 		return NULL;
 
-	if (spv_truthy(spv_pop_key(self->open, "interrupted")) &&
+	if (spv_truthy(spv_pop_key(this->open, "interrupted")) &&
 	    sp_streq(outcome, BRIDGE_EVENTS_OUTCOME_IDLE))
 		outcome = BRIDGE_EVENTS_OUTCOME_INTERRUPTED;
 
-	turn = spv_get_int(self->open, "turn", 0);
+	turn = spv_get_int(this->open, "turn", 0);
 	event = spv_dict();
-	spv_set_str(event, "id", bridge_events_make_event_id(self->session, turn));
+	spv_set_str(event, "id", bridge_events_make_event_id(this->session, turn));
 	spv_set_str(event, "type", BRIDGE_EVENTS_EVENT_TURN_FINISHED);
-	spv_set_str(event, "session", self->session);
+	spv_set_str(event, "session", this->session);
 
-	if (!sp_empty(self->group))
-		spv_set_str(event, "group", self->group);
+	if (!sp_empty(this->group))
+		spv_set_str(event, "group", this->group);
 
 	spv_set_int(event, "turn", turn);
 	spv_set_str(event, "state", sp_empty(state) ? outcome : state);
 	spv_set_str(event, "outcome", outcome);
-	spv_set(event, "started_at", spv_get(self->open, "started_at"));
-	spv_set_str(event, "finished_at", self->clock(self->clock_ctx, moment));
-	elapsed = (sp_time_now() - spv_get_float(self->open, "started", 0.0)) * 1000;
+	spv_set(event, "started_at", spv_get(this->open, "started_at"));
+	spv_set_str(event, "finished_at", this->clock(this->clock_ctx, moment));
+	elapsed = (sp_time_now() - spv_get_float(this->open, "started", 0.0)) * 1000;
 	spv_set_int(event, "duration_ms", elapsed > 0 ? (int64_t)elapsed : 0);
 
 	if (!sp_empty(task_id))
@@ -238,13 +234,13 @@ sp_val *turn_tracker_finish(struct turn_tracker *self, const char *outcome,
 	 * with no turn open, changes nothing.
 	 */
 
-	self->open = NULL;
-	spv_append(self->events, event);
-	sp_set_add(self->ids, spv_get_str(event, "id"));
-	journal(self);
+	this->open = NULL;
+	spv_append(this->events, event);
+	Set::add(this->ids, spv_get_str(event, "id"));
+	journal(this);
 
-	if (self->sink)
-		deliver(self, event);
+	if (this->sink)
+		deliver(this, event);
 
 	return event;
 }
@@ -252,13 +248,12 @@ sp_val *turn_tracker_finish(struct turn_tracker *self, const char *outcome,
 /**
  * @brief Lists the finished turns of the session, oldest first, bounded.
  *
- * @param self  The tracker.
  * @return A new list holding the journal's event dicts.
  */
 
-sp_val *turn_tracker_events(const struct turn_tracker *self)
+sp_val *TurnTracker::get_events() const
 {
-	return spv_copy(self->events);
+	return spv_copy(this->events);
 }
 
 /**
@@ -268,17 +263,16 @@ sp_val *turn_tracker_events(const struct turn_tracker *self)
  * keys of the most recent event) once a turn has finished; "open_turn" while
  * one is open. Metadata only, as the events are.
  *
- * @param self  The tracker.
  * @return The summary dict.
  */
 
-sp_val *turn_tracker_describe(const struct turn_tracker *self)
+sp_val *TurnTracker::describe() const
 {
-	sp_val *out = spv_dict_of("turns_seen", spv_int(self->turn), NULL);
-	const struct sp_strv *fields = bridge_events_outcome_fields();
+	sp_val *out = spv_dict_of("turns_seen", spv_int(this->turn), NULL);
+	const Strv *fields = bridge_events_outcome_fields();
 
-	if (spv_len(self->events)) {
-		sp_val *last = spv_at(self->events, -1);
+	if (spv_len(this->events)) {
+		sp_val *last = spv_at(this->events, -1);
 		sp_val *kept = spv_dict();
 
 		for (size_t i = 0; i < fields->len; i++) {
@@ -289,8 +283,8 @@ sp_val *turn_tracker_describe(const struct turn_tracker *self)
 		spv_set(out, "last_outcome", kept);
 	}
 
-	if (self->open)
-		spv_set(out, "open_turn", spv_get(self->open, "turn"));
+	if (this->open)
+		spv_set(out, "open_turn", spv_get(this->open, "turn"));
 
 	return out;
 }
@@ -298,13 +292,12 @@ sp_val *turn_tracker_describe(const struct turn_tracker *self)
 /**
  * @brief Gives the ids of the events still in the journal.
  *
- * @param self  The tracker.
  * @return A copy of the id set.
  */
 
-struct sp_set *turn_tracker_known_ids(const struct turn_tracker *self)
+Set *TurnTracker::known_ids() const
 {
-	return sp_set_copy(self->ids);
+	return this->ids->copy();
 }
 
 /**
@@ -313,7 +306,7 @@ struct sp_set *turn_tracker_known_ids(const struct turn_tracker *self)
  * @param self  The tracker.
  */
 
-static void journal(struct turn_tracker *self)
+static void journal(TurnTracker *self)
 {
 	int64_t count = (int64_t)spv_len(self->events);
 	sp_val *dropped, *event;
@@ -325,7 +318,7 @@ static void journal(struct turn_tracker *self)
 	self->events = spv_slice(self->events, -self->limit, SP_END);
 
 	SPV_LIST_FOREACH(dropped, event)
-		sp_set_del(self->ids, spv_get_str(event, "id"));
+		Set::del(self->ids, spv_get_str(event, "id"));
 }
 
 /**
@@ -338,7 +331,7 @@ static void journal(struct turn_tracker *self)
  * @param event  The event just journalled.
  */
 
-static void deliver(struct turn_tracker *self, const sp_val *event)
+static void deliver(TurnTracker *self, const sp_val *event)
 {
 	self->sink(self->sink_ctx, spv_copy(event));
 

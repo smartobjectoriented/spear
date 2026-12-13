@@ -8,9 +8,9 @@
 
 #include <common/sp.h>
 
-struct model_backend;
-struct openai_client;
-struct spinner;
+class ModelBackend;
+class OpenaiClient;
+class Spinner;
 
 /**
  * @brief Reads the provider and the model named on the command line.
@@ -25,7 +25,7 @@ struct spinner;
  * @exception ModelBackendConfigurationError when the provider is neither of the two.
  */
 
-int model_io_model_provider_from_argv(const struct sp_strv *argv, const char **provider,
+int model_io_model_provider_from_argv(const Strv *argv, const char **provider,
 				      const char **model);
 
 /** @brief Where to get the `ant` program, quoted when it is not on PATH. */
@@ -65,7 +65,7 @@ int model_io_offer_anthropic_login(void);
  * @exception ReplayConditionsError when a recording of the agent core states no conditions.
  */
 
-struct model_backend *model_io_create_model_backend(const struct sp_strv *argv,
+ModelBackend *model_io_create_model_backend(const Strv *argv,
 						    const char **provider);
 
 /**
@@ -192,10 +192,10 @@ sp_val *model_io_enforce_ctx_budget(const sp_val *messages, int64_t max_out);
  * @brief Turns a persisted text history into typed conversation messages.
  *
  * @param history  A list of {"role", "content"} dicts.
- * @return A vector of struct conversation_message *, each with one text block.
+ * @return A vector of ConversationMessage *, each with one text block.
  */
 
-struct sp_vec *model_io_canonical_history(const sp_val *history);
+Vec *model_io_canonical_history(const sp_val *history);
 
 /**
  * @brief Runs one streaming chat completion with native tool calls.
@@ -218,8 +218,8 @@ struct sp_vec *model_io_canonical_history(const sp_val *history);
  * @exception APIStatusError for any other error status of the server.
  */
 
-int model_io_chat_once(struct openai_client *client, const sp_val *messages, bool use_tools,
-		       struct spinner *spinner, char **text, sp_val **calls);
+int model_io_chat_once(OpenaiClient *client, const sp_val *messages, bool use_tools,
+		       Spinner *spinner, char **text, sp_val **calls);
 
 /**
  * @brief Gives the path of the editable tool-usage rules.

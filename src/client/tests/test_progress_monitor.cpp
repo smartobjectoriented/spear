@@ -26,7 +26,7 @@ static void test_read_evidence(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++)
-		SP_EXPECT_STR(sp_join("|", progress_monitor_read_evidence(cases[i][0])),
+		SP_EXPECT_STR(sp_join("|", ProgressMonitor::read_evidence(cases[i][0])),
 			      cases[i][1]);
 }
 
@@ -36,14 +36,14 @@ static void test_read_evidence(void)
 
 static void test_fingerprint(void)
 {
-	SP_EXPECT_STR(progress_monitor_action_fingerprint(
+	SP_EXPECT_STR(ProgressMonitor::action_fingerprint(
 			      "terminal", spv_dict_of("command", spv_str("cat  -A  f.c"), NULL)),
 		      "bash:read:f.c");
-	SP_EXPECT_STR(progress_monitor_action_fingerprint(
+	SP_EXPECT_STR(ProgressMonitor::action_fingerprint(
 			      "terminal", spv_dict_of("command", spv_str("make   'a b'  c"),
 						      "timeout", spv_int(5), NULL)),
 		      "terminal:{\"command\":\"make 'a b' c\",\"timeout\":5}");
-	SP_EXPECT_STR(progress_monitor_action_fingerprint(
+	SP_EXPECT_STR(ProgressMonitor::action_fingerprint(
 			      "read_file", spv_dict_of("path", spv_str("\xC3\xA9.c"), "b",
 						       spv_list_of(2, spv_int(1), spv_int(2)),
 						       NULL)),
@@ -56,10 +56,10 @@ static void test_fingerprint(void)
 
 static void test_stall(void)
 {
-	struct progress_monitor *m = progress_monitor_from_dict(
+	ProgressMonitor *m = ProgressMonitor::from_dict(
 		spv_dict_of("schema_version", spv_int(1), "stall_threshold", spv_int(3), NULL));
 	sp_val *args = spv_dict_of("command", spv_str("make"), NULL);
-	struct progress_observation *o;
+	ProgressObservation *o;
 	int i;
 
 	for (i = 0; i < 3; i++)
@@ -68,7 +68,7 @@ static void test_stall(void)
 	SP_EXPECT(o->repeated);
 	SP_EXPECT_INT(o->consecutive_without_progress, 2);
 	SP_EXPECT(o->stalled);
-	SP_EXPECT_STR(sp_json_dumps(progress_monitor_to_dict(m)),
+	SP_EXPECT_STR(sp_json_dumps(m->to_dict()),
 		      "{\"schema_version\": 1, \"stall_threshold\": 3, \"last_fingerprint\": "
 		      "\"terminal:{\\\"command\\\":\\\"make\\\"}\", \"without_progress\": 2, "
 		      "\"evidence\": []}");
@@ -80,9 +80,9 @@ static void test_stall(void)
 
 static void test_inspection(void)
 {
-	SP_EXPECT(exploration_monitor_is_inspection(
+	SP_EXPECT(ExplorationMonitor::is_inspection(
 		"terminal", spv_dict_of("command", spv_str("cd x && rg foo"), NULL)));
-	SP_EXPECT(!exploration_monitor_is_inspection(
+	SP_EXPECT(!ExplorationMonitor::is_inspection(
 		"terminal", spv_dict_of("command", spv_str("make"), NULL)));
 }
 

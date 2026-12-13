@@ -38,7 +38,7 @@
 
 sp_val *stage_index_export_index(const char *index, const char *out, const sp_val *keep)
 {
-	return vector_store_export(index, out, spv_keys(keep));
+	return VectorStore::export_(index, out, spv_keys(keep));
 }
 
 /**
@@ -65,28 +65,28 @@ static int by_name(const void *a, const void *b, void *ctx)
 
 int stage_index_main(int argc, char **argv)
 {
-	struct sp_args *ap = sp_args_new(SP_TEMP(struct sp_args_parser_opt, { .description = DESCRIPTION }));
+	Args *ap = Args::create(SP_TEMP(struct sp_args_parser_opt, { .description = DESCRIPTION }));
 	sp_val *args, *registry, *keep = spv_dict(), *counts, *pairs = spv_list(), *pair;
-	struct sp_strv *bake, *files;
+	Strv *bake, *files;
 	const char *index, *out, *collection;
 	int64_t size = 0;
 	char *text;
 	size_t i;
 
-	sp_args_add(ap, "--bake", SP_TEMP(struct sp_args_opt, { .dflt = spv_str(""),
+	ap->add("--bake", SP_TEMP(struct sp_args_opt, { .dflt = spv_str(""),
 		    .help = "comma-separated corpus names" }));
-	sp_args_add(ap, "--registry", SP_TEMP(struct sp_args_opt, {
+	ap->add("--registry", SP_TEMP(struct sp_args_opt, {
 		    .dflt = spv_str(sp_path_div(sp_app_root(), "docker/projects.docker.json",
 						NULL)) }));
-	sp_args_add(ap, "--index", SP_TEMP(struct sp_args_opt, {
-		    .dflt = spv_str(vector_store_dir_in(sp_path_div(sp_app_root(), "client", NULL))) }));
-	sp_args_add(ap, "out", NULL);
-	args = sp_args_parse_argv(ap, argc, argv);
+	ap->add("--index", SP_TEMP(struct sp_args_opt, {
+		    .dflt = spv_str(VectorStore::dir_in(sp_path_div(sp_app_root(), "client", NULL))) }));
+	ap->add("out", NULL);
+	args = ap->parse_argv(argc, argv);
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	index = sp_path_pure(sp_args_get_str(args, "index"));
-	out = sp_path_pure(sp_args_get_str(args, "out"));
+	index = sp_path_pure(Args::get_str(args, "index"));
+	out = sp_path_pure(Args::get_str(args, "out"));
 
 	if (!sp_fs_is_file(sp_path_div(index, VECTOR_STORE_CATALOG_FILE, NULL))) {
 		if (sp_fs_mkdir(out, 0777, true, true))
@@ -97,7 +97,7 @@ int stage_index_main(int argc, char **argv)
 		return 0;
 	}
 
-	text = sp_fs_read_text(sp_args_get_str(args, "registry"));
+	text = sp_fs_read_text(Args::get_str(args, "registry"));
 	if (!text)
 		goto fail;
 
@@ -105,7 +105,7 @@ int stage_index_main(int argc, char **argv)
 	if (!registry)
 		goto fail;
 
-	bake = sp_split(sp_args_get_str(args, "bake"), ",");
+	bake = sp_split(Args::get_str(args, "bake"), ",");
 
 	for (i = 0; i < bake->len; i++) {
 		const char *name = bake->items[i];

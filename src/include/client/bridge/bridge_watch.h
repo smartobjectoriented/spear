@@ -19,6 +19,40 @@
 
 #include <common/sp.h>
 
+class Client;
+class Follower;
+
+/**
+ * @brief Calls one bridge tool in place of the client's own HTTP exchange.
+ *
+ * @param ctx        The replacement's own state.
+ * @param name       The tool.
+ * @param arguments  Its arguments dict.
+ * @return The tool's decoded answer; NULL with a pending error on failure.
+ */
+
+typedef sp_val *(*bridge_watch_call_fn)(void *ctx, const char *name, const sp_val *arguments);
+
+/**
+ * @brief Reads a monotonic clock, in seconds.
+ *
+ * @param ctx  The clock's own state.
+ * @return The time.
+ */
+
+typedef double (*bridge_watch_clock_fn)(void *ctx);
+
+/**
+ * @brief Pauses the watcher between two polls.
+ *
+ * It may leave an error pending (an interrupt): the watch then ends with it.
+ *
+ * @param ctx      The sleeper's own state.
+ * @param seconds  How long.
+ */
+
+typedef void (*bridge_watch_sleep_fn)(void *ctx, double seconds);
+
 /**
  * @brief The MCP revision the client speaks.
  */
@@ -55,71 +89,59 @@ SP_EXC_DECLARE(WatchError);
 SP_EXC_DECLARE(BridgeUnreachable);
 
 /**
- * @brief Calls one bridge tool in place of the client's own HTTP exchange.
- *
- * @param ctx        The replacement's own state.
- * @param name       The tool.
- * @param arguments  Its arguments dict.
- * @return The tool's decoded answer; NULL with a pending error on failure.
- */
-
-typedef sp_val *(*bridge_watch_call_fn)(void *ctx, const char *name, const sp_val *arguments);
-
-/**
  * @brief The bridge's read-only tools over loopback MCP.
  */
 
-struct client {
+class Client {
+public:
 	const char *url;
 	const char *token;		/**< Never printed, never in an error. */
 	bridge_watch_call_fn call;	/**< Replaces the exchange; NULL normally. */
 	void *call_ctx;
+
+	/**
+	 * @brief Creates a client of one bridge.
+	 *
+	 * @param url    The bridge's MCP endpoint.
+	 * @param token  The bridge's token.
+	 * @return The client.
+	 */
+
+	static Client *create(const char *url, const char *token);
+
+	/**
+	 * @brief Calls one tool of the bridge and decodes its answer.
+	 *
+	 * Goes through the client's replacement when it has one, else through
+	 * Client::call_base().
+	 *
+	 * @param name       The tool.
+	 * @param arguments  Its arguments dict.
+	 * @return The JSON value the tool answered; NULL with a pending error.
+	 * @exception WatchError, BridgeUnreachable, JSONDecodeError as
+	 *            Client::call_base().
+	 */
+
+	sp_val *get_call(const char *name, const sp_val *arguments);
+
+	/**
+	 * @brief Makes the tools/call exchange itself, whatever replacement is set.
+	 *
+	 * What a replacement falls back on for the tools it does not handle. The
+	 * error says what failed and never what was sent: the request carries the
+	 * token.
+	 *
+	 * @param name       The tool.
+	 * @param arguments  Its arguments dict.
+	 * @return The JSON value the tool answered; NULL with a pending error.
+	 * @exception BridgeUnreachable when nothing answers, or with HTTP 5xx.
+	 * @exception WatchError for another HTTP error, an answer that is not JSON,
+	 *            a JSON-RPC error, or a tool error (its text is the message).
+	 * @exception JSONDecodeError when the tool's text is not JSON.
+	 */
+
+	sp_val *call_base(const char *name, const sp_val *arguments);
 };
-
-/**
- * @brief Creates a client of one bridge.
- *
- * @param url    The bridge's MCP endpoint.
- * @param token  The bridge's token.
- * @return The client.
- */
-
-struct client *client_new(const char *url, const char *token);
-
-/**
- * @brief Calls one tool of the bridge and decodes its answer.
- *
- * Goes through the client's replacement when it has one, else through
- * client_call_base().
- *
- * @param self       The client.
- * @param name       The tool.
- * @param arguments  Its arguments dict.
- * @return The JSON value the tool answered; NULL with a pending error.
- * @exception WatchError, BridgeUnreachable, JSONDecodeError as
- *            client_call_base().
- */
-
-sp_val *client_call(struct client *self, const char *name, const sp_val *arguments);
-
-/**
- * @brief Makes the tools/call exchange itself, whatever replacement is set.
- *
- * What a replacement falls back on for the tools it does not handle. The
- * error says what failed and never what was sent: the request carries the
- * token.
- *
- * @param self       The client.
- * @param name       The tool.
- * @param arguments  Its arguments dict.
- * @return The JSON value the tool answered; NULL with a pending error.
- * @exception BridgeUnreachable when nothing answers, or with HTTP 5xx.
- * @exception WatchError for another HTTP error, an answer that is not JSON,
- *            a JSON-RPC error, or a tool error (its text is the message).
- * @exception JSONDecodeError when the tool's text is not JSON.
- */
-
-sp_val *client_call_base(struct client *self, const char *name, const sp_val *arguments);
 
 /**
  * @brief Reads the bridge's token.
@@ -152,26 +174,6 @@ sp_val *bridge_watch_newest_running(const sp_val *sessions);
 #define FOLLOWER_HEARTBEAT 30.0
 
 /**
- * @brief Reads a monotonic clock, in seconds.
- *
- * @param ctx  The clock's own state.
- * @return The time.
- */
-
-typedef double (*bridge_watch_clock_fn)(void *ctx);
-
-/**
- * @brief Pauses the watcher between two polls.
- *
- * It may leave an error pending (an interrupt): the watch then ends with it.
- *
- * @param ctx      The sleeper's own state.
- * @param seconds  How long.
- */
-
-typedef void (*bridge_watch_sleep_fn)(void *ctx, double seconds);
-
-/**
  * @brief A message sent to the session, waiting to be shown in its place.
  */
 
@@ -195,8 +197,9 @@ struct follower_opts {
  * @brief One session's console, its messages and its state, printed in order.
  */
 
-struct follower {
-	struct client *client;
+class Follower {
+public:
+	Client *client;
 	bool live;			/**< Redraw the progress line in place. */
 	bridge_watch_clock_fn clock;
 	void *clock_ctx;
@@ -211,63 +214,60 @@ struct follower {
 	int64_t tail;
 	const char *state;		/**< Last state shown; NULL before the first. */
 	int64_t shown_inputs;		/**< Recorded messages already taken. */
-	struct sp_set *shown_tasks;
-	struct sp_vec *pending;		/**< struct follower_message *, not yet shown. */
+	Set *shown_tasks;
+	Vec *pending;		/**< struct follower_message *, not yet shown. */
 	double checked_transcript;	/**< When the audit was last asked for requests. */
+
+	/**
+	 * @brief Creates the follower of one session.
+	 *
+	 * @param client     The bridge's tools.
+	 * @param session    The bridge session id.
+	 * @param state_dir  SPEAR's state directory.
+	 * @param out        Where to print.
+	 * @param tail       Console characters shown from before the start; negative
+	 *                   for all of it.
+	 * @param opts       Terminal mode and clock; NULL for the defaults.
+	 * @return The follower.
+	 */
+
+	static Follower *create(Client *client, const char *session,
+				       const char *state_dir, FILE *out, int64_t tail,
+				       const struct follower_opts *opts);
+
+	/**
+	 * @brief Prints text and flushes.
+	 *
+	 * @param text  What to print, as is.
+	 */
+
+	void write(const char *text);
+
+	/**
+	 * @brief Prints a line of the watcher's own, never mixed into the progress
+	 *        line.
+	 *
+	 * @param text  The notice, without its frame.
+	 */
+
+	void notice(const char *text);
+
+	/**
+	 * @brief Prints what is new, and gives the session's state after it.
+	 *
+	 * The console is not append-only: a progress line is redrawn in place, so
+	 * the text after the last newline changes, and may shrink, from one read to
+	 * the next. Only finished lines advance the cursor; the unfinished one is
+	 * read again every time and shown as it is now.
+	 *
+	 * @return The state; NULL when the bridge names none, or with a pending
+	 *         error, so test sp_err().
+	 * @exception WatchError when the bridge no longer has the session, and
+	 *            whatever Client::get_call() raises.
+	 */
+
+	const char *poll();
 };
-
-/**
- * @brief Creates the follower of one session.
- *
- * @param client     The bridge's tools.
- * @param session    The bridge session id.
- * @param state_dir  SPEAR's state directory.
- * @param out        Where to print.
- * @param tail       Console characters shown from before the start; negative
- *                   for all of it.
- * @param opts       Terminal mode and clock; NULL for the defaults.
- * @return The follower.
- */
-
-struct follower *follower_new(struct client *client, const char *session,
-			      const char *state_dir, FILE *out, int64_t tail,
-			      const struct follower_opts *opts);
-
-/**
- * @brief Prints text and flushes.
- *
- * @param self  The follower.
- * @param text  What to print, as is.
- */
-
-void follower_write(struct follower *self, const char *text);
-
-/**
- * @brief Prints a line of the watcher's own, never mixed into the progress
- *        line.
- *
- * @param self  The follower.
- * @param text  The notice, without its frame.
- */
-
-void follower_notice(struct follower *self, const char *text);
-
-/**
- * @brief Prints what is new, and gives the session's state after it.
- *
- * The console is not append-only: a progress line is redrawn in place, so
- * the text after the last newline changes, and may shrink, from one read to
- * the next. Only finished lines advance the cursor; the unfinished one is
- * read again every time and shown as it is now.
- *
- * @param self  The follower.
- * @return The state; NULL when the bridge names none, or with a pending
- *         error, so test sp_err().
- * @exception WatchError when the bridge no longer has the session, and
- *            whatever client_call() raises.
- */
-
-const char *follower_poll(struct follower *self);
 
 /**
  * @brief How a watch runs. Every field is read as given: start from
@@ -304,7 +304,7 @@ struct bridge_watch_watch_opts {
  * @exception KeyboardInterrupt when interrupted.
  */
 
-int bridge_watch_watch(struct client *client, const char *state_dir, const char *session,
+int bridge_watch_watch(Client *client, const char *state_dir, const char *session,
 		       const struct bridge_watch_watch_opts *opts);
 
 /**

@@ -154,7 +154,7 @@ sp_val *synthetic_structure(const char *seed, sp_val *fields,
 			    const struct synthetic_structure_opts *opts)
 {
 	struct synthetic_structure_opts dflt = SYNTHETIC_STRUCTURE_OPTS_INIT;
-	struct sp_set *cited = sp_set_new();
+	Set *cited = Set::create();
 	sp_val *field;
 	sp_val *source;
 
@@ -170,7 +170,7 @@ sp_val *synthetic_structure(const char *seed, sp_val *fields,
 		ids = spv_get(field, "canonical_source_ids");
 
 		SPV_LIST_FOREACH(ids, source)
-			sp_set_add(cited, spv_to_str(source));
+			Set::add(cited, spv_to_str(source));
 	}
 
 	return spv_dict_of(
@@ -191,7 +191,7 @@ sp_val *synthetic_structure(const char *seed, sp_val *fields,
 		"packing_groups", opts->packing_groups ? spv_copy(opts->packing_groups)
 						       : spv_list(),
 		"warnings", spv_list(),
-		"citation_source_ids", spv_from_strv(sp_set_sorted(cited)),
+		"citation_source_ids", spv_from_strv(cited->sorted()),
 		NULL);
 }
 

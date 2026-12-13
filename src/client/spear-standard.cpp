@@ -10,8 +10,8 @@
 
 static const struct sp_command commands[] = {
 	{ "check", standard_check_main, "which standards the image carries, at container start" },
-	{ "review", standard_review_main, "human review of a standard's extraction" },
-	{ "structure-review", standard_structure_review_main, "human review of derived table geometry" },
+	{ "review", StandardReview::main, "human review of a standard's extraction" },
+	{ "structure-review", StandardStructureReview::main, "human review of derived table geometry" },
 	{ NULL },
 };
 

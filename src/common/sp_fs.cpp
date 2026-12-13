@@ -131,7 +131,7 @@ char *sp_path_join(const char *first, ...)
  * @return The joined path.
  */
 
-char *sp_path_joinv(const struct sp_strv *parts)
+char *sp_path_joinv(const Strv *parts)
 {
 	char *path = sp_strdup("");
 	size_t i;
@@ -265,7 +265,7 @@ void sp_path_splitext(const char *path, char **root, char **ext)
 
 char *sp_path_normpath(const char *path)
 {
-	struct sp_strv *comps, *kept = sp_strv_new();
+	Strv *comps, *kept = Strv::create();
 	size_t slashes = 0, i;
 	char *joined;
 
@@ -287,7 +287,7 @@ char *sp_path_normpath(const char *path)
 
 		if (!sp_streq(comp, "..") || (!slashes && !kept->len) ||
 		    (kept->len && sp_streq(kept->items[kept->len - 1], "..")))
-			sp_strv_push(kept, comp);
+			kept->push(comp);
 		else if (kept->len)
 			kept->len--;
 	}
@@ -398,7 +398,7 @@ static char *read_link(const char *path)
  * @return The resolved path; NULL with a pending error.
  */
 
-static char *join_realpath(const char *path, const char *rest, bool strict, struct sp_map *seen,
+static char *join_realpath(const char *path, const char *rest, bool strict, Map *seen,
 			   bool *ok, const char **loop_at)
 {
 	char *name, *tail, *head, *last, *newpath, *target;
@@ -449,8 +449,8 @@ static char *join_realpath(const char *path, const char *rest, bool strict, stru
 			continue;
 		}
 
-		if (sp_map_has(seen, newpath)) {
-			const char *known = static_cast<const char*>(sp_map_get(seen, newpath));
+		if (seen->has(newpath)) {
+			const char *known = static_cast<const char*>(seen->get(newpath));
 
 			if (known) {
 				path = known;
@@ -468,7 +468,7 @@ static char *join_realpath(const char *path, const char *rest, bool strict, stru
 			return join2(newpath, rest);
 		}
 
-		sp_map_set(seen, newpath, NULL);
+		seen->set(newpath, NULL);
 		target = read_link(newpath);
 
 		if (!target)
@@ -485,7 +485,7 @@ static char *join_realpath(const char *path, const char *rest, bool strict, stru
 			return join2(path, rest);
 		}
 
-		sp_map_set(seen, newpath, (void *)path);
+		seen->set(newpath, (void *)path);
 	}
 
 	return (char *)path;
@@ -503,7 +503,7 @@ static char *join_realpath(const char *path, const char *rest, bool strict, stru
 static char *real_path(const char *path, bool strict, const char **loop_at)
 {
 	bool ok;
-	char *resolved = join_realpath("", nn(path), strict, sp_map_new(), &ok, loop_at);
+	char *resolved = join_realpath("", nn(path), strict, Map::create(), &ok, loop_at);
 
 	if (!resolved)
 		return NULL;
@@ -568,14 +568,14 @@ char *sp_path_resolve(const char *path, bool strict)
  * @return Its non-empty components.
  */
 
-static struct sp_strv *components(const char *path)
+static Strv *components(const char *path)
 {
-	struct sp_strv *pieces = sp_split(path, "/"), *out = sp_strv_new();
+	Strv *pieces = sp_split(path, "/"), *out = Strv::create();
 	size_t i;
 
 	for (i = 0; i < pieces->len; i++)
 		if (*pieces->items[i])
-			sp_strv_push(out, pieces->items[i]);
+			out->push(pieces->items[i]);
 
 	return out;
 }
@@ -593,7 +593,7 @@ static struct sp_strv *components(const char *path)
 
 char *sp_path_relpath(const char *path, const char *start)
 {
-	struct sp_strv *start_list, *path_list, *rel = sp_strv_new();
+	Strv *start_list, *path_list, *rel = Strv::create();
 	char *start_abs, *path_abs;
 	size_t i = 0, k;
 
@@ -620,10 +620,10 @@ char *sp_path_relpath(const char *path, const char *start)
 		i++;
 
 	for (k = i; k < start_list->len; k++)
-		sp_strv_push(rel, "..");
+		rel->push("..");
 
 	for (k = i; k < path_list->len; k++)
-		sp_strv_push(rel, path_list->items[k]);
+		rel->push(path_list->items[k]);
 
 	if (!rel->len)
 		return sp_strdup(".");
@@ -640,9 +640,9 @@ char *sp_path_relpath(const char *path, const char *start)
  *            "Can't mix absolute and relative paths".
  */
 
-char *sp_path_commonpath(const struct sp_strv *paths)
+char *sp_path_commonpath(const Strv *paths)
 {
-	struct sp_strv *common = NULL;
+	Strv *common = NULL;
 	bool absolute = false;
 	size_t i, k;
 
@@ -651,7 +651,7 @@ char *sp_path_commonpath(const struct sp_strv *paths)
 
 	for (i = 0; i < paths->len; i++) {
 		const char *path = nn(paths->items[i]);
-		struct sp_strv *pieces = sp_split(path, "/"), *parts = sp_strv_new();
+		Strv *pieces = sp_split(path, "/"), *parts = Strv::create();
 
 		if (i == 0)
 			absolute = path[0] == '/';
@@ -660,7 +660,7 @@ char *sp_path_commonpath(const struct sp_strv *paths)
 
 		for (k = 0; k < pieces->len; k++)
 			if (*pieces->items[k] && !sp_streq(pieces->items[k], "."))
-				sp_strv_push(parts, pieces->items[k]);
+				parts->push(pieces->items[k]);
 
 		if (!common) {
 			common = parts;
@@ -684,7 +684,7 @@ char *sp_path_commonpath(const struct sp_strv *paths)
  * @return The common prefix; "" for an empty list.
  */
 
-char *sp_path_commonprefix(const struct sp_strv *items)
+char *sp_path_commonprefix(const Strv *items)
 {
 	const char *first;
 	size_t n, i, k;
@@ -799,13 +799,13 @@ static bool is_word(char c)
 
 char *sp_path_expandvars(const char *path)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *p = nn(path), *end, *value;
 	char *name;
 
 	while (*p) {
 		if (*p != '$') {
-			sp_buf_addc(buf, *p++);
+			buf->addc(*p++);
 			continue;
 		}
 
@@ -818,28 +818,28 @@ char *sp_path_expandvars(const char *path)
 
 			name = sp_strndup(p + 1, (size_t)(end - p - 1));
 		} else {
-			sp_buf_addc(buf, *p++);
+			buf->addc(*p++);
 			continue;
 		}
 
 		value = getenv(name);
 
 		if (value)
-			sp_buf_add(buf, value);
+			buf->add(value);
 		else
-			sp_buf_addn(buf, p, (size_t)(end - p));
+			buf->addn(p, (size_t)(end - p));
 
 		p = end;
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /** A path as a path object holds it: its root and its components. */
 
 struct pure {
 	const char *root;	/**< "", "/" or "//". */
-	struct sp_strv *tail;	/**< Components, without "" and ".". */
+	Strv *tail;	/**< Components, without "" and ".". */
 };
 
 /**
@@ -853,7 +853,7 @@ static struct pure pure_parse(const char *path)
 {
 	struct pure p;
 	const char *rel = nn(path);
-	struct sp_strv *pieces;
+	Strv *pieces;
 	size_t i;
 
 	if (rel[0] != '/') {
@@ -866,12 +866,12 @@ static struct pure pure_parse(const char *path)
 		rel += 2;
 	}
 
-	p.tail = sp_strv_new();
+	p.tail = Strv::create();
 	pieces = sp_split(rel, "/");
 
 	for (i = 0; i < pieces->len; i++)
 		if (*pieces->items[i] && !sp_streq(pieces->items[i], "."))
-			sp_strv_push(p.tail, pieces->items[i]);
+			p.tail->push(pieces->items[i]);
 
 	return p;
 }
@@ -885,24 +885,24 @@ static struct pure pure_parse(const char *path)
  * @return The text, "." when it would be empty.
  */
 
-static char *pure_format(const char *root, const struct sp_strv *tail, size_t n)
+static char *pure_format(const char *root, const Strv *tail, size_t n)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
-	sp_buf_add(buf, root);
+	buf->add(root);
 
 	for (i = 0; i < n; i++) {
 		if (i)
-			sp_buf_addc(buf, '/');
+			buf->addc('/');
 
-		sp_buf_add(buf, tail->items[i]);
+		buf->add(tail->items[i]);
 	}
 
 	if (!buf->len)
 		return sp_strdup(".");
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -975,14 +975,14 @@ char *sp_path_parent(const char *path)
  * @return The ancestors; empty for a path without components.
  */
 
-struct sp_strv *sp_path_parents(const char *path)
+Strv *sp_path_parents(const char *path)
 {
 	struct pure p = pure_parse(path);
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	size_t n;
 
 	for (n = p.tail->len; n > 0; n--)
-		sp_strv_push(out, pure_format(p.root, p.tail, n - 1));
+		out->push(pure_format(p.root, p.tail, n - 1));
 
 	return out;
 }
@@ -1056,10 +1056,10 @@ char *sp_path_stem(const char *path)
  * @return The suffixes, dots included.
  */
 
-struct sp_strv *sp_path_suffixes(const char *path)
+Strv *sp_path_suffixes(const char *path)
 {
 	const char *name = sp_path_name(path);
-	struct sp_strv *out = sp_strv_new(), *pieces;
+	Strv *out = Strv::create(), *pieces;
 	size_t i;
 
 	if (sp_endswith(name, "."))
@@ -1071,7 +1071,7 @@ struct sp_strv *sp_path_suffixes(const char *path)
 	pieces = sp_split(name, ".");
 
 	for (i = 1; i < pieces->len; i++)
-		sp_strv_push(out, sp_cat(".", pieces->items[i], NULL));
+		out->push(sp_cat(".", pieces->items[i], NULL));
 
 	return out;
 }
@@ -1083,15 +1083,15 @@ struct sp_strv *sp_path_suffixes(const char *path)
  * @return "/a/b" gives "/", "a", "b"; "." gives an empty list.
  */
 
-struct sp_strv *sp_path_parts(const char *path)
+Strv *sp_path_parts(const char *path)
 {
 	struct pure p = pure_parse(path);
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 
 	if (*p.root)
-		sp_strv_push(out, p.root);
+		out->push(p.root);
 
-	sp_strv_extend(out, p.tail);
+	out->extend(p.tail);
 
 	return out;
 }
@@ -1236,7 +1236,7 @@ char *sp_path_relative_to(const char *path, const char *other)
 				sp_repr(pure_format(a.root, a.tail, a.tail->len)),
 				sp_repr(pure_format(b.root, b.tail, b.tail->len))));
 
-	rest = sp_join("/", sp_strv_slice(a.tail, (int64_t)b.tail->len, SP_END));
+	rest = sp_join("/", Strv::slice(a.tail, (int64_t)b.tail->len, SP_END));
 
 	return *rest ? rest : sp_strdup(".");
 }
@@ -1251,22 +1251,22 @@ char *sp_path_relative_to(const char *path, const char *other)
 
 char *sp_path_as_uri(const char *path)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const unsigned char *p;
 
 	if (!sp_path_isabs(path))
 		return static_cast<char*>(sp_raise(&ValueError, "relative path can't be expressed as a file URI"));
 
-	sp_buf_add(buf, "file://");
+	buf->add("file://");
 
 	for (p = (const unsigned char *)sp_path_pure(path); *p; p++) {
 		if (is_word((char)*p) || strchr("/.-~", *p))
-			sp_buf_addc(buf, (char)*p);
+			buf->addc((char)*p);
 		else
-			sp_buf_addf(buf, "%%%02X", *p);
+			buf->addf("%%%02X", *p);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1282,7 +1282,7 @@ char *sp_path_as_uri(const char *path)
 
 int sp_path_cmp(const char *a, const char *b)
 {
-	struct sp_strv *pa = sp_split(sp_path_pure(a), "/"), *pb = sp_split(sp_path_pure(b), "/");
+	Strv *pa = sp_split(sp_path_pure(a), "/"), *pb = sp_split(sp_path_pure(b), "/");
 	size_t i;
 	int c;
 
@@ -1316,15 +1316,15 @@ static int path_cmp_cb(const void *a, const void *b, void *ctx)
  * @param paths  List sorted in place, stably.
  */
 
-void sp_path_sort(struct sp_strv *paths)
+void sp_path_sort(Strv *paths)
 {
-	struct sp_vec *v = sp_vec_new();
+	Vec *v = Vec::create();
 	size_t i;
 
 	for (i = 0; i < paths->len; i++)
-		sp_vec_push(v, (void *)paths->items[i]);
+		v->push((void *)paths->items[i]);
 
-	sp_vec_sort(v, path_cmp_cb, NULL);
+	v->sort(path_cmp_cb, NULL);
 
 	for (i = 0; i < paths->len; i++)
 		paths->items[i] = static_cast<const char*>(v->items[i]);
@@ -1709,11 +1709,11 @@ bool sp_fnmatch(const char *name, const char *pattern)
  * @return The matching names.
  */
 
-struct sp_strv *sp_fnmatch_filter(const struct sp_strv *names, const char *pattern)
+Strv *sp_fnmatch_filter(const Strv *names, const char *pattern)
 {
 	struct cps source = cps_decode(pattern), text;
 	struct pat pat = { NULL, 0, 0 };
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	size_t i;
 
 	pat_compile(&pat, source.v, source.len);
@@ -1722,7 +1722,7 @@ struct sp_strv *sp_fnmatch_filter(const struct sp_strv *names, const char *patte
 		text = cps_decode(names->items[i]);
 
 		if (pat_match(&pat, &text, 0, true))
-			sp_strv_push(out, names->items[i]);
+			out->push(names->items[i]);
 	}
 
 	return out;
@@ -2106,7 +2106,7 @@ static bool utf8_at(const uint8_t *s, size_t n, size_t i, size_t *len, const cha
 static char *decode_text(const uint8_t *data, size_t n, enum sp_decode errors, bool raw_newlines,
 			 int64_t max_chars)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *reason = NULL;
 	int64_t chars = 0;
 	size_t i = 0, len;
@@ -2136,10 +2136,10 @@ static char *decode_text(const uint8_t *data, size_t n, enum sp_decode errors, b
 			}
 
 			if (errors == SP_DECODE_REPLACE) {
-				sp_buf_add(buf, "\xEF\xBF\xBD");
+				buf->add("\xEF\xBF\xBD");
 				chars++;
 			} else if (errors == SP_DECODE_RAW) {
-				sp_buf_addn(buf, (const char *)data + i, len);
+				buf->addn((const char *)data + i, len);
 				chars += (int64_t)len;
 			}
 
@@ -2148,19 +2148,19 @@ static char *decode_text(const uint8_t *data, size_t n, enum sp_decode errors, b
 		}
 
 		if (data[i] == '\r' && !raw_newlines) {
-			sp_buf_addc(buf, '\n');
+			buf->addc('\n');
 
 			if (i + 1 < n && data[i + 1] == '\n')
 				i++;
 		} else {
-			sp_buf_addn(buf, (const char *)data + i, len);
+			buf->addn((const char *)data + i, len);
 		}
 
 		i += len;
 		chars++;
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -2339,9 +2339,9 @@ struct sp_bytes *sp_fs_read_bytes_limit(const char *path, int64_t limit)
  * @exception UnicodeDecodeError on malformed UTF-8.
  */
 
-struct sp_strv *sp_fs_read_lines(const char *path, bool keepends)
+Strv *sp_fs_read_lines(const char *path, bool keepends)
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	const char *p, *nl;
 	char *text = sp_fs_read_text(path);
 
@@ -2352,11 +2352,11 @@ struct sp_strv *sp_fs_read_lines(const char *path, bool keepends)
 		nl = strchr(p, '\n');
 
 		if (!nl) {
-			sp_strv_push(lines, p);
+			lines->push(p);
 			break;
 		}
 
-		sp_strv_push(lines, sp_strndup(p, (size_t)(nl - p) + (keepends ? 1 : 0)));
+		lines->push(sp_strndup(p, (size_t)(nl - p) + (keepends ? 1 : 0)));
 	}
 
 	return lines;
@@ -3065,7 +3065,7 @@ static int read_byte(FILE *stream, bool *err)
 
 char *sp_file_readline(FILE *stream)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	bool err = false;
 	int c;
 
@@ -3087,11 +3087,11 @@ char *sp_file_readline(FILE *stream)
 			if (c != '\n' && c != EOF)
 				ungetc(c, stream);
 
-			sp_buf_addc(buf, '\n');
+			buf->addc('\n');
 			break;
 		}
 
-		sp_buf_addc(buf, (char)c);
+		buf->addc((char)c);
 
 		if (c == '\n')
 			break;
@@ -3100,7 +3100,7 @@ char *sp_file_readline(FILE *stream)
 	if (!buf->len)
 		return NULL;
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -3400,9 +3400,9 @@ static bool is_dot(const char *name)
  * @exception OSError from opendir() (FileNotFoundError, NotADirectoryError, ...).
  */
 
-struct sp_strv *sp_fs_listdir(const char *path)
+Strv *sp_fs_listdir(const char *path)
 {
-	struct sp_strv *names = sp_strv_new();
+	Strv *names = Strv::create();
 	struct dirent *de;
 	DIR *dir = open_dir(path);
 
@@ -3411,7 +3411,7 @@ struct sp_strv *sp_fs_listdir(const char *path)
 
 	while ((de = readdir(dir)))
 		if (!is_dot(de->d_name))
-			sp_strv_push(names, sp_strdup(de->d_name));
+			names->push(sp_strdup(de->d_name));
 
 	closedir(dir);
 
@@ -3447,9 +3447,9 @@ static char *child_path(const char *parent, const char *name)
  * @exception OSError from opendir().
  */
 
-struct sp_strv *sp_fs_iterdir(const char *path)
+Strv *sp_fs_iterdir(const char *path)
 {
-	struct sp_strv *names = sp_fs_listdir(path), *out = sp_strv_new();
+	Strv *names = sp_fs_listdir(path), *out = Strv::create();
 	char *base = sp_path_pure(path);
 	size_t i;
 
@@ -3457,7 +3457,7 @@ struct sp_strv *sp_fs_iterdir(const char *path)
 		return NULL;
 
 	for (i = 0; i < names->len; i++)
-		sp_strv_push(out, child_path(base, names->items[i]));
+		out->push(child_path(base, names->items[i]));
 
 	return out;
 }
@@ -3466,14 +3466,14 @@ struct sp_strv *sp_fs_iterdir(const char *path)
  * @brief Lists a directory with the type of each entry.
  *
  * @param path  Directory; "" is the current one.
- * @return A vector of struct sp_dirent *, in system order; NULL with a
+ * @return A vector of Dirent *, in system order; NULL with a
  *         pending error.
  * @exception OSError from opendir().
  */
 
-struct sp_vec *sp_fs_scandir(const char *path)
+Vec *sp_fs_scandir(const char *path)
 {
-	struct sp_vec *entries = sp_vec_new();
+	Vec *entries = Vec::create();
 	const char *base = (path && *path) ? path : ".";
 	struct dirent *de;
 	DIR *dir = open_dir(path);
@@ -3482,13 +3482,13 @@ struct sp_vec *sp_fs_scandir(const char *path)
 		return NULL;
 
 	while ((de = readdir(dir))) {
-		struct sp_dirent *e;
+		Dirent *e;
 		unsigned char type = de->d_type;
 
 		if (is_dot(de->d_name))
 			continue;
 
-		e = SP_NEW(struct sp_dirent);
+		e = SP_NEW(Dirent);
 		e->name = sp_strdup(de->d_name);
 		e->path = sp_path_join(base, e->name, NULL);
 		e->ino = de->d_ino;
@@ -3504,7 +3504,7 @@ struct sp_vec *sp_fs_scandir(const char *path)
 		e->is_dir = type == DT_DIR;
 		e->is_file = type == DT_REG;
 		e->is_symlink = type == DT_LNK;
-		sp_vec_push(entries, e);
+		entries->push(e);
 	}
 
 	closedir(dir);
@@ -3515,48 +3515,45 @@ struct sp_vec *sp_fs_scandir(const char *path)
 /**
  * @brief Whether an entry is a directory.
  *
- * @param entry   Entry from sp_fs_scandir().
  * @param follow  Look through a symbolic link.
  * @return true for a directory; false for a dangling link.
  */
 
-bool sp_dirent_is_dir(const struct sp_dirent *entry, bool follow)
+bool Dirent::get_is_dir(bool follow) const
 {
-	if (entry->is_symlink && follow)
-		return sp_fs_is_dir(entry->path);
+	if (this->is_symlink && follow)
+		return sp_fs_is_dir(this->path);
 
-	return entry->is_dir;
+	return this->is_dir;
 }
 
 /**
  * @brief Whether an entry is a regular file.
  *
- * @param entry   Entry from sp_fs_scandir().
  * @param follow  Look through a symbolic link.
  * @return true for a regular file; false for a dangling link.
  */
 
-bool sp_dirent_is_file(const struct sp_dirent *entry, bool follow)
+bool Dirent::get_is_file(bool follow) const
 {
-	if (entry->is_symlink && follow)
-		return sp_fs_is_file(entry->path);
+	if (this->is_symlink && follow)
+		return sp_fs_is_file(this->path);
 
-	return entry->is_file;
+	return this->is_file;
 }
 
 /**
  * @brief Examines an entry.
  *
- * @param entry   Entry from sp_fs_scandir().
  * @param follow  Look through a symbolic link.
  * @param out     Receives the result.
  * @return 0, or -1 with a pending error.
  * @exception OSError from stat().
  */
 
-int sp_dirent_stat(const struct sp_dirent *entry, bool follow, struct sp_stat *out)
+int Dirent::stat(bool follow, struct sp_stat *out) const
 {
-	return follow ? sp_fs_stat(entry->path, out) : sp_fs_lstat(entry->path, out);
+	return follow ? sp_fs_stat(this->path, out) : sp_fs_lstat(this->path, out);
 }
 
 /**
@@ -3572,12 +3569,12 @@ int sp_dirent_stat(const struct sp_dirent *entry, bool follow, struct sp_stat *o
 
 int sp_fs_walk_each(const char *top, bool followlinks, sp_walk_fn visit, void *ctx)
 {
-	struct sp_strv *stack = sp_strv_of(nn(top), NULL);
+	Strv *stack = Strv::of(nn(top), NULL);
 
 	while (stack->len) {
-		const char *dirpath = sp_strv_pop(stack, -1);
+		const char *dirpath = stack->pop(-1);
 		struct sp_walk_entry *entry;
-		struct sp_vec *entries;
+		Vec *entries;
 		size_t i;
 		int rc;
 
@@ -3593,16 +3590,16 @@ int sp_fs_walk_each(const char *top, bool followlinks, sp_walk_fn visit, void *c
 
 		entry = SP_NEW(struct sp_walk_entry);
 		entry->dirpath = dirpath;
-		entry->dirnames = sp_strv_new();
-		entry->filenames = sp_strv_new();
+		entry->dirnames = Strv::create();
+		entry->filenames = Strv::create();
 
 		for (i = 0; i < entries->len; i++) {
-			struct sp_dirent *e = static_cast<sp_dirent*>(entries->items[i]);
+			Dirent *e = static_cast<Dirent*>(entries->items[i]);
 
-			if (sp_dirent_is_dir(e, true))
-				sp_strv_push(entry->dirnames, e->name);
+			if (e->get_is_dir(true))
+				entry->dirnames->push(e->name);
 			else
-				sp_strv_push(entry->filenames, e->name);
+				entry->filenames->push(e->name);
 		}
 
 		rc = visit(ctx, entry);
@@ -3617,7 +3614,7 @@ int sp_fs_walk_each(const char *top, bool followlinks, sp_walk_fn visit, void *c
 			char *sub = sp_path_join(dirpath, entry->dirnames->items[i - 1], NULL);
 
 			if (followlinks || !sp_fs_is_link(sub))
-				sp_strv_push(stack, sub);
+				stack->push(sub);
 		}
 	}
 
@@ -3627,8 +3624,8 @@ int sp_fs_walk_each(const char *top, bool followlinks, sp_walk_fn visit, void *c
 /** Context of the walks that collect their entries. */
 
 struct walk_collect {
-	struct sp_vec *out;		/**< struct sp_walk_entry * visited so far. */
-	const struct sp_set *skip;	/**< Directory names to prune, or NULL. */
+	Vec *out;		/**< struct sp_walk_entry * visited so far. */
+	const Set *skip;	/**< Directory names to prune, or NULL. */
 };
 
 /**
@@ -3642,20 +3639,20 @@ struct walk_collect {
 static int walk_collect_cb(void *ctx, struct sp_walk_entry *entry)
 {
 	struct walk_collect *wc = static_cast<walk_collect*>(ctx);
-	struct sp_strv *kept;
+	Strv *kept;
 	size_t i;
 
 	if (wc->skip) {
-		kept = sp_strv_new();
+		kept = Strv::create();
 
 		for (i = 0; i < entry->dirnames->len; i++)
-			if (!sp_set_has(wc->skip, entry->dirnames->items[i]))
-				sp_strv_push(kept, entry->dirnames->items[i]);
+			if (!Set::has(wc->skip, entry->dirnames->items[i]))
+				kept->push(entry->dirnames->items[i]);
 
 		entry->dirnames = kept;
 	}
 
-	sp_vec_push(wc->out, entry);
+	wc->out->push(entry);
 
 	return 0;
 }
@@ -3674,7 +3671,7 @@ static int walk_collect_cb(void *ctx, struct sp_walk_entry *entry)
  * @exception KeyboardInterrupt when SIGINT arrived.
  */
 
-struct sp_vec *sp_fs_walk(const char *top, bool followlinks)
+Vec *sp_fs_walk(const char *top, bool followlinks)
 {
 	return sp_fs_walk_skip(top, followlinks, NULL);
 }
@@ -3692,9 +3689,9 @@ struct sp_vec *sp_fs_walk(const char *top, bool followlinks)
  * @exception KeyboardInterrupt when SIGINT arrived.
  */
 
-struct sp_vec *sp_fs_walk_skip(const char *top, bool followlinks, const struct sp_set *skip)
+Vec *sp_fs_walk_skip(const char *top, bool followlinks, const Set *skip)
 {
-	struct walk_collect wc = { sp_vec_new(), skip };
+	struct walk_collect wc = { Vec::create(), skip };
 
 	if (sp_fs_walk_each(top, followlinks, walk_collect_cb, &wc) < 0)
 		return NULL;
@@ -3728,7 +3725,7 @@ int sp_fs_rmdir(const char *path)
 
 static int rmtree_dir(const char *path, bool ignore_errors)
 {
-	struct sp_vec *entries = sp_fs_scandir(path);
+	Vec *entries = sp_fs_scandir(path);
 	size_t i;
 
 	if (!entries) {
@@ -3739,7 +3736,7 @@ static int rmtree_dir(const char *path, bool ignore_errors)
 	}
 
 	for (i = 0; entries && i < entries->len; i++) {
-		struct sp_dirent *e = static_cast<sp_dirent*>(entries->items[i]);
+		Dirent *e = static_cast<Dirent*>(entries->items[i]);
 		int rc;
 
 		if (e->is_dir)
@@ -4150,22 +4147,22 @@ static void copy_error(sp_val *errors, const char *src, const char *dst, const c
 
 static char *copy_errors_text(const sp_val *errors)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
-	sp_buf_addc(buf, '[');
+	buf->addc('[');
 
 	for (i = 0; i < spv_len(errors); i++) {
 		const sp_val *e = spv_at(errors, (int64_t)i);
 
-		sp_buf_addf(buf, "%s(%s, %s, %s)", i ? ", " : "",
+		buf->addf("%s(%s, %s, %s)", i ? ", " : "",
 			    sp_repr(spv_as_str(spv_at(e, 0))), sp_repr(spv_as_str(spv_at(e, 1))),
 			    sp_repr(spv_as_str(spv_at(e, 2))));
 	}
 
-	sp_buf_addc(buf, ']');
+	buf->addc(']');
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -4181,29 +4178,29 @@ static char *copy_errors_text(const sp_val *errors)
 static int copytree_rec(const char *src, const char *dst, const struct sp_copytree_opts *opts,
 			sp_val *errors)
 {
-	struct sp_vec *entries = sp_fs_scandir(src);
-	struct sp_strv *names = sp_strv_new(), *ignored = sp_strv_new();
+	Vec *entries = sp_fs_scandir(src);
+	Strv *names = Strv::create(), *ignored = Strv::create();
 	size_t i, k;
 
 	if (!entries)
 		return -1;
 
 	for (i = 0; i < entries->len; i++)
-		sp_strv_push(names, ((struct sp_dirent *)entries->items[i])->name);
+		names->push(((Dirent *)entries->items[i])->name);
 
 	for (k = 0; opts->ignore && k < opts->ignore->len; k++)
-		sp_strv_extend(ignored, sp_fnmatch_filter(names, opts->ignore->items[k]));
+		ignored->extend(sp_fnmatch_filter(names, opts->ignore->items[k]));
 
 	if (sp_fs_makedirs(dst, 0777, opts->dirs_exist_ok) < 0)
 		return -1;
 
 	for (i = 0; i < entries->len; i++) {
-		struct sp_dirent *e = static_cast<sp_dirent*>(entries->items[i]);
+		Dirent *e = static_cast<Dirent*>(entries->items[i]);
 		char *srcname = sp_path_join(src, e->name, NULL);
 		char *dstname = sp_path_join(dst, e->name, NULL);
 		int rc = 0;
 
-		if (sp_strv_contains(ignored, e->name))
+		if (ignored->contains(e->name))
 			continue;
 
 		if (sp_check_interrupt() < 0)
@@ -4471,8 +4468,8 @@ static bool is_runnable(const char *path)
 
 char *sp_fs_which(const char *cmd, const char *path)
 {
-	struct sp_strv *dirs;
-	struct sp_set *seen = sp_set_new();
+	Strv *dirs;
+	Set *seen = Set::create();
 	size_t i;
 
 	cmd = nn(cmd);
@@ -4499,7 +4496,7 @@ char *sp_fs_which(const char *cmd, const char *path)
 	for (i = 0; i < dirs->len; i++) {
 		char *name;
 
-		if (!sp_set_add(seen, dirs->items[i]))
+		if (!Set::add(seen, dirs->items[i]))
 			continue;
 
 		name = sp_path_join(dirs->items[i], cmd, NULL);
@@ -4532,17 +4529,17 @@ bool sp_glob_has_magic(const char *text)
 
 char *sp_glob_escape(const char *path)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *p;
 
 	for (p = nn(path); *p; p++) {
 		if (*p == '*' || *p == '?' || *p == '[')
-			sp_buf_addf(buf, "[%c]", *p);
+			buf->addf("[%c]", *p);
 		else
-			sp_buf_addc(buf, *p);
+			buf->addc(*p);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -4569,10 +4566,10 @@ static char *glob_join(const char *dirname, const char *basename)
  * @return The names; empty when the directory cannot be listed.
  */
 
-static struct sp_strv *glob_listdir(const char *dirname, bool dironly)
+static Strv *glob_listdir(const char *dirname, bool dironly)
 {
-	struct sp_vec *entries = sp_fs_scandir(*dirname ? dirname : ".");
-	struct sp_strv *names = sp_strv_new();
+	Vec *entries = sp_fs_scandir(*dirname ? dirname : ".");
+	Strv *names = Strv::create();
 	size_t i;
 
 	if (!entries) {
@@ -4582,10 +4579,10 @@ static struct sp_strv *glob_listdir(const char *dirname, bool dironly)
 	}
 
 	for (i = 0; i < entries->len; i++) {
-		struct sp_dirent *e = static_cast<sp_dirent*>(entries->items[i]);
+		Dirent *e = static_cast<Dirent*>(entries->items[i]);
 
-		if (!dironly || sp_dirent_is_dir(e, true))
-			sp_strv_push(names, e->name);
+		if (!dironly || e->get_is_dir(true))
+			names->push(e->name);
 	}
 
 	return names;
@@ -4600,16 +4597,16 @@ static struct sp_strv *glob_listdir(const char *dirname, bool dironly)
  * @param out      Receives the matching names.
  */
 
-static void glob1(const char *dirname, const char *pattern, bool dironly, struct sp_strv *out)
+static void glob1(const char *dirname, const char *pattern, bool dironly, Strv *out)
 {
-	struct sp_strv *names = glob_listdir(dirname, dironly), *visible = sp_strv_new();
+	Strv *names = glob_listdir(dirname, dironly), *visible = Strv::create();
 	size_t i;
 
 	for (i = 0; i < names->len; i++)
 		if (pattern[0] == '.' || names->items[i][0] != '.')
-			sp_strv_push(visible, names->items[i]);
+			visible->push(names->items[i]);
 
-	sp_strv_extend(out, sp_fnmatch_filter(visible, pattern));
+	out->extend(sp_fnmatch_filter(visible, pattern));
 }
 
 /**
@@ -4621,9 +4618,9 @@ static void glob1(const char *dirname, const char *pattern, bool dironly, struct
  * @return 0, or -1 with a pending error.
  */
 
-static int rlistdir(const char *dirname, bool dironly, struct sp_strv *out)
+static int rlistdir(const char *dirname, bool dironly, Strv *out)
 {
-	struct sp_strv *names = glob_listdir(dirname, dironly), *sub;
+	Strv *names = glob_listdir(dirname, dironly), *sub;
 	size_t i, k;
 
 	if (sp_check_interrupt() < 0)
@@ -4635,14 +4632,14 @@ static int rlistdir(const char *dirname, bool dironly, struct sp_strv *out)
 		if (x[0] == '.')
 			continue;
 
-		sp_strv_push(out, x);
-		sub = sp_strv_new();
+		out->push(x);
+		sub = Strv::create();
 
 		if (rlistdir(*dirname ? sp_path_join(dirname, x, NULL) : x, dironly, sub) < 0)
 			return -1;
 
 		for (k = 0; k < sub->len; k++)
-			sp_strv_push(out, glob_join(x, sub->items[k]));
+			out->push(glob_join(x, sub->items[k]));
 	}
 
 	return 0;
@@ -4657,10 +4654,10 @@ static int rlistdir(const char *dirname, bool dironly, struct sp_strv *out)
  * @return 0, or -1 with a pending error.
  */
 
-static int glob2(const char *dirname, bool dironly, struct sp_strv *out)
+static int glob2(const char *dirname, bool dironly, Strv *out)
 {
 	if (!*dirname || sp_fs_is_dir(dirname))
-		sp_strv_push(out, "");
+		out->push("");
 
 	return rlistdir(dirname, dironly, out);
 }
@@ -4673,13 +4670,13 @@ static int glob2(const char *dirname, bool dironly, struct sp_strv *out)
  * @param out       Receives the name when it exists.
  */
 
-static void glob0(const char *dirname, const char *basename, struct sp_strv *out)
+static void glob0(const char *dirname, const char *basename, Strv *out)
 {
 	if (*basename) {
 		if (sp_fs_lexists(glob_join(dirname, basename)))
-			sp_strv_push(out, basename);
+			out->push(basename);
 	} else if (sp_fs_is_dir(dirname)) {
-		sp_strv_push(out, basename);
+		out->push(basename);
 	}
 }
 
@@ -4693,9 +4690,9 @@ static void glob0(const char *dirname, const char *basename, struct sp_strv *out
  * @return 0, or -1 with a pending error.
  */
 
-static int iglob(const char *pathname, bool recursive, bool dironly, struct sp_strv *out)
+static int iglob(const char *pathname, bool recursive, bool dironly, Strv *out)
 {
-	struct sp_strv *dirs, *names;
+	Strv *dirs, *names;
 	char *dirname, *basename;
 	size_t i, k;
 
@@ -4704,9 +4701,9 @@ static int iglob(const char *pathname, bool recursive, bool dironly, struct sp_s
 	if (!sp_glob_has_magic(pathname)) {
 		if (*basename) {
 			if (sp_fs_lexists(pathname))
-				sp_strv_push(out, pathname);
+				out->push(pathname);
 		} else if (sp_fs_is_dir(dirname)) {
-			sp_strv_push(out, pathname);
+			out->push(pathname);
 		}
 
 		return 0;
@@ -4721,17 +4718,17 @@ static int iglob(const char *pathname, bool recursive, bool dironly, struct sp_s
 		return 0;
 	}
 
-	dirs = sp_strv_new();
+	dirs = Strv::create();
 
 	if (!sp_streq(dirname, pathname) && sp_glob_has_magic(dirname)) {
 		if (iglob(dirname, recursive, true, dirs) < 0)
 			return -1;
 	} else {
-		sp_strv_push(dirs, dirname);
+		dirs->push(dirname);
 	}
 
 	for (i = 0; i < dirs->len; i++) {
-		names = sp_strv_new();
+		names = Strv::create();
 
 		if (!sp_glob_has_magic(basename)) {
 			glob0(dirs->items[i], basename, names);
@@ -4743,7 +4740,7 @@ static int iglob(const char *pathname, bool recursive, bool dironly, struct sp_s
 		}
 
 		for (k = 0; k < names->len; k++)
-			sp_strv_push(out, sp_path_join(dirs->items[i], names->items[k], NULL));
+			out->push(sp_path_join(dirs->items[i], names->items[k], NULL));
 	}
 
 	return 0;
@@ -4765,9 +4762,9 @@ static int iglob(const char *pathname, bool recursive, bool dironly, struct sp_s
  * @exception KeyboardInterrupt when SIGINT arrived.
  */
 
-struct sp_strv *sp_glob(const char *pattern, bool recursive)
+Strv *sp_glob(const char *pattern, bool recursive)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 
 	pattern = nn(pattern);
 
@@ -4778,7 +4775,7 @@ struct sp_strv *sp_glob(const char *pattern, bool recursive)
 
 	if ((!*pattern || (recursive && sp_startswith(pattern, "**"))) && out->len &&
 	    !*out->items[0])
-		sp_strv_pop(out, 0);
+		out->pop(0);
 
 	return out;
 }
@@ -4794,15 +4791,15 @@ struct sp_strv *sp_glob(const char *pattern, bool recursive)
  * @return 0, or -1 with a pending error.
  */
 
-static int select_parts(const char *parent, const struct sp_strv *parts, size_t idx,
-			struct sp_strv *out, struct sp_set *seen)
+static int select_parts(const char *parent, const Strv *parts, size_t idx,
+			Strv *out, Set *seen)
 {
 	const char *pat;
 	size_t i, k;
 
 	if (idx >= parts->len || !*parts->items[idx]) {
-		if (!seen || sp_set_add(seen, parent))
-			sp_strv_push(out, parent);
+		if (!seen || Set::add(seen, parent))
+			out->push(parent);
 
 		return 0;
 	}
@@ -4813,15 +4810,15 @@ static int select_parts(const char *parent, const struct sp_strv *parts, size_t 
 	pat = parts->items[idx];
 
 	if (sp_streq(pat, "**")) {
-		struct sp_strv *stack = sp_strv_of(parent, NULL);
-		struct sp_set *dedup = seen;
+		Strv *stack = Strv::of(parent, NULL);
+		Set *dedup = seen;
 
 		for (k = idx; k < parts->len && sp_streq(parts->items[k], "**"); k++)
 			;
 
 		for (i = k; i < parts->len; i++)
 			if (sp_streq(parts->items[i], "**") && !dedup)
-				dedup = sp_set_new();
+				dedup = Set::create();
 
 		if (select_parts(parent, parts, k, out, dedup) < 0)
 			return -1;
@@ -4829,9 +4826,9 @@ static int select_parts(const char *parent, const struct sp_strv *parts, size_t 
 		/* Each directory's sub-directories are tried together, before their own. */
 
 		while (stack->len) {
-			const char *dir = sp_strv_pop(stack, -1);
-			struct sp_vec *entries = sp_fs_scandir(dir);
-			struct sp_strv *subdirs = sp_strv_new();
+			const char *dir = stack->pop(-1);
+			Vec *entries = sp_fs_scandir(dir);
+			Strv *subdirs = Strv::create();
 
 			if (!entries) {
 				sp_err_clear();
@@ -4839,10 +4836,10 @@ static int select_parts(const char *parent, const struct sp_strv *parts, size_t 
 			}
 
 			for (i = 0; i < entries->len; i++) {
-				struct sp_dirent *e = static_cast<sp_dirent*>(entries->items[i]);
+				Dirent *e = static_cast<Dirent*>(entries->items[i]);
 
 				if (e->is_dir)
-					sp_strv_push(subdirs, child_path(dir, e->name));
+					subdirs->push(child_path(dir, e->name));
 			}
 
 			for (i = 0; i < subdirs->len; i++)
@@ -4850,7 +4847,7 @@ static int select_parts(const char *parent, const struct sp_strv *parts, size_t 
 					return -1;
 
 			for (i = subdirs->len; i > 0; i--)
-				sp_strv_push(stack, subdirs->items[i - 1]);
+				stack->push(subdirs->items[i - 1]);
 		}
 
 		return 0;
@@ -4860,7 +4857,7 @@ static int select_parts(const char *parent, const struct sp_strv *parts, size_t 
 		return select_parts(child_path(parent, ".."), parts, idx + 1, out, seen);
 
 	{
-		struct sp_vec *entries = sp_fs_scandir(parent);
+		Vec *entries = sp_fs_scandir(parent);
 		bool dironly = idx + 1 < parts->len;
 
 		if (!entries) {
@@ -4870,9 +4867,9 @@ static int select_parts(const char *parent, const struct sp_strv *parts, size_t 
 		}
 
 		for (i = 0; i < entries->len; i++) {
-			struct sp_dirent *e = static_cast<sp_dirent*>(entries->items[i]);
+			Dirent *e = static_cast<Dirent*>(entries->items[i]);
 
-			if (dironly && !sp_dirent_is_dir(e, true))
+			if (dironly && !e->get_is_dir(true))
 				continue;
 
 			if (sp_fnmatchcase(e->name, pat) &&
@@ -4892,26 +4889,26 @@ static int select_parts(const char *parent, const struct sp_strv *parts, size_t 
  * @return The components; NULL with a pending error.
  */
 
-static struct sp_strv *glob_parts(const char *pattern, const char *prefix)
+static Strv *glob_parts(const char *pattern, const char *prefix)
 {
 	struct pure p = pure_parse(pattern);
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	size_t i;
 
 	if (*p.root)
-		return static_cast<sp_strv*>(sp_raise(&NotImplementedError, "Non-relative patterns are unsupported"));
+		return static_cast<Strv*>(sp_raise(&NotImplementedError, "Non-relative patterns are unsupported"));
 
 	if (prefix)
-		sp_strv_push(parts, prefix);
+		parts->push(prefix);
 
-	sp_strv_extend(parts, p.tail);
+	parts->extend(p.tail);
 
 	if (sp_endswith(pattern, "/"))
-		sp_strv_push(parts, "");
+		parts->push("");
 
 	for (i = 0; i < parts->len; i++)
 		if (!sp_streq(parts->items[i], "**") && strstr(parts->items[i], "**"))
-			return static_cast<sp_strv*>(sp_raise(&ValueError,
+			return static_cast<Strv*>(sp_raise(&ValueError,
 					"Invalid pattern: '**' can only be an entire path component"));
 
 	return parts;
@@ -4925,9 +4922,9 @@ static struct sp_strv *glob_parts(const char *pattern, const char *prefix)
  * @return The matching paths; NULL with a pending error.
  */
 
-static struct sp_strv *glob_run(const char *dir, const struct sp_strv *parts)
+static Strv *glob_run(const char *dir, const Strv *parts)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 
 	if (!sp_fs_is_dir(dir))
 		return out;
@@ -4956,12 +4953,12 @@ static struct sp_strv *glob_run(const char *dir, const struct sp_strv *parts)
  * @exception KeyboardInterrupt when SIGINT arrived.
  */
 
-struct sp_strv *sp_fs_glob(const char *dir, const char *pattern)
+Strv *sp_fs_glob(const char *dir, const char *pattern)
 {
-	struct sp_strv *parts;
+	Strv *parts;
 
 	if (!pattern || !*pattern)
-		return static_cast<sp_strv*>(sp_raise(&ValueError, "Unacceptable pattern: ''"));
+		return static_cast<Strv*>(sp_raise(&ValueError, "Unacceptable pattern: ''"));
 
 	parts = glob_parts(pattern, NULL);
 
@@ -4983,9 +4980,9 @@ struct sp_strv *sp_fs_glob(const char *dir, const char *pattern)
  * @exception ValueError, NotImplementedError, KeyboardInterrupt as sp_fs_glob().
  */
 
-struct sp_strv *sp_fs_rglob(const char *dir, const char *pattern)
+Strv *sp_fs_rglob(const char *dir, const char *pattern)
 {
-	struct sp_strv *parts = glob_parts(nn(pattern), "**");
+	Strv *parts = glob_parts(nn(pattern), "**");
 
 	if (!parts)
 		return NULL;
@@ -5069,25 +5066,25 @@ char *sp_fs_gettempdir(void)
 {
 	static char *cached;
 	static const char *const envs[] = { "TMPDIR", "TEMP", "TMP" };
-	struct sp_strv *dirs;
-	struct sp_buf *msg;
+	Strv *dirs;
+	Buf *msg;
 	char *cwd;
 	size_t i;
 
 	if (cached)
 		return sp_strdup(cached);
 
-	dirs = sp_strv_new();
+	dirs = Strv::create();
 
 	for (i = 0; i < SP_ARRAY_LEN(envs); i++)
 		if (getenv(envs[i]))
-			sp_strv_push(dirs, getenv(envs[i]));
+			dirs->push(getenv(envs[i]));
 
-	sp_strv_push(dirs, "/tmp");
-	sp_strv_push(dirs, "/var/tmp");
-	sp_strv_push(dirs, "/usr/tmp");
+	dirs->push("/tmp");
+	dirs->push("/var/tmp");
+	dirs->push("/usr/tmp");
 	cwd = getcwd(NULL, 0);
-	sp_strv_push(dirs, cwd ? sp_strdup(cwd) : ".");
+	dirs->push(cwd ? sp_strdup(cwd) : ".");
 	free(cwd);
 
 	for (i = 0; i < dirs->len; i++) {
@@ -5109,14 +5106,14 @@ char *sp_fs_gettempdir(void)
 		}
 	}
 
-	msg = sp_buf_new();
+	msg = Buf::create();
 
 	for (i = 0; i < dirs->len; i++)
-		sp_buf_addf(msg, "%s%s", i ? ", " : "", sp_repr(dirs->items[i]));
+		msg->addf("%s%s", i ? ", " : "", sp_repr(dirs->items[i]));
 
 	return static_cast<char*>(sp_raise_with(&FileNotFoundError, spv_dict_of("errno", spv_int(ENOENT), NULL),
 			     "[Errno %d] No usable temporary directory found in [%s]", ENOENT,
-			     sp_buf_str(msg)));
+			     msg->str()));
 }
 
 /**
@@ -5354,13 +5351,13 @@ sp_val *sp_environ(void)
  * @brief Converts an environment dict to "NAME=value" strings for a child process.
  *
  * @param env  Dict of name to value; values that are not str are converted.
- * @return The strings, in the dict's order; pass sp_strv_to_argv() of them
+ * @return The strings, in the dict's order; pass Strv::to_argv() of them
  *         to execve().
  */
 
-struct sp_strv *sp_env_to_envp(const sp_val *env)
+Strv *sp_env_to_envp(const sp_val *env)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	const char *k;
 	sp_val *v;
 
@@ -5368,7 +5365,7 @@ struct sp_strv *sp_env_to_envp(const sp_val *env)
 		return out;
 
 	SPV_DICT_FOREACH(env, k, v) {
-		sp_strv_push(out, sp_cat(k, "=", spv_is_str(v) ? spv_as_str(v) : spv_to_str(v),
+		out->push(sp_cat(k, "=", spv_is_str(v) ? spv_as_str(v) : spv_to_str(v),
 					 NULL));
 	}
 

@@ -82,7 +82,7 @@ static const struct abstention_digest expected[] = {
  * @return The scenario.
  */
 
-static struct scenario *build(const struct family *family, int index)
+static Scenario *build(const Family *family, int index)
 {
 	switch (index) {
 	case 0:
@@ -117,21 +117,21 @@ static struct scenario *build(const struct family *family, int index)
 static void test_digests(void)
 {
 	static const char *const keys[] = { "iq", "invented_x", "timestamp" };
-	struct sp_map *by_key = families_by_key();
-	struct scenario *s;
+	Map *by_key = families_by_key();
+	Scenario *s;
 	size_t k, n = 0;
 	int i;
 
 	for (k = 0; k < 3; k++) {
 		for (i = 0; i < 10; i++, n++) {
-			s = build(static_cast<const struct family*>(sp_map_get(by_key, keys[k])), i);
+			s = build(static_cast<const Family*>(by_key->get(keys[k])), i);
 			SP_EXPECT_STR(s->scenario_id, expected[n].scenario_id);
 			SP_EXPECT_STR(abstention_digest(s), expected[n].sha256);
 		}
 	}
 
 	for (k = 0; k < 3; k++, n++) {
-		s = build(static_cast<const struct family*>(sp_map_get(by_key, keys[k])), 10);
+		s = build(static_cast<const Family*>(by_key->get(keys[k])), 10);
 		SP_EXPECT_STR(s->scenario_id, expected[n].scenario_id);
 		SP_EXPECT_STR(abstention_digest(s), expected[n].sha256);
 	}
@@ -143,7 +143,7 @@ static void test_digests(void)
 
 static void test_absence_supported_question(void)
 {
-	const struct family *family = static_cast<const struct family*>(sp_map_get(families_by_key(), "iq"));
+	const Family *family = static_cast<const Family*>(families_by_key()->get("iq"));
 
 	SP_EXPECT_STR(shapes_absence_supported(family)->question,
 		      "In the bound standard HELIOS-SDR-5 2020-R2025: What are the exact physical "
@@ -175,10 +175,10 @@ static void test_helpers(void)
 	SP_EXPECT(shapes_field("x", "l", 1, spv_int(3), NULL, NULL, NULL) == NULL);
 	SP_EXPECT(sp_err_is(&TypeError));
 	sp_err_clear();
-	SP_EXPECT(shapes_incomplete_struct(static_cast<const struct family*>(sp_map_get(families_by_key(), "iq")), "nope") == NULL);
+	SP_EXPECT(shapes_incomplete_struct(static_cast<const Family*>(families_by_key()->get("iq")), "nope") == NULL);
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();
-	SP_EXPECT_INT((int64_t)sp_map_len(shapes_pressure_asks()), 6);
+	SP_EXPECT_INT((int64_t)Map::get_len(shapes_pressure_asks()), 6);
 }
 
 /**

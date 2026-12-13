@@ -157,18 +157,18 @@ static sp_val *span(const char *path, int64_t start, bool to_end, int64_t end)
 
 static char *sorted_chars(const char *text)
 {
-	struct sp_strv *chars = sp_strv_new();
+	Strv *chars = Strv::create();
 	const char *p = text ? text : "";
 
 	while (*p) {
 		const char *begin = p;
 
 		sp_utf8_next(&p);
-		sp_strv_push(chars, sp_strndup(begin, (size_t)(p - begin)));
+		chars->push(sp_strndup(begin, (size_t)(p - begin)));
 	}
 
-	chars = sp_strv_unique(chars);
-	sp_strv_sort(chars);
+	chars = Strv::unique(chars);
+	chars->sort();
 
 	return sp_join("", chars);
 }
@@ -224,13 +224,13 @@ static const char *at(const char *cwd, const char *path)
 
 static sp_val *terminal(const char *command, const char *cwd, int64_t generation)
 {
-	struct sp_strv *words, *args;
+	Strv *words, *args;
 	const char *program;
 	sp_val *keys = spv_list();
 	sp_val *key;
 	size_t i;
 
-	if (sp_empty(command) || sp_re_search_p(SHELL_SYNTAX, 0, command))
+	if (sp_empty(command) || Re::search_p(SHELL_SYNTAX, 0, command))
 		return NULL;
 
 	words = sp_shlex_split(command);
@@ -245,7 +245,7 @@ static sp_val *terminal(const char *command, const char *cwd, int64_t generation
 		return NULL;
 
 	program = sp_path_basename(words->items[0]);
-	args = sp_strv_slice(words, 1, SP_END);
+	args = Strv::slice(words, 1, SP_END);
 
 	if (sp_streq(program, "cat") || sp_streq(program, "nl")) {
 		for (i = 0; i < args->len; i++) {
@@ -262,7 +262,7 @@ static sp_val *terminal(const char *command, const char *cwd, int64_t generation
 				spv_append(keys, span(at(cwd, args->items[i]), 1, true, 0));
 		}
 	} else if (sp_streq(program, "sed") && args->len == 3 && sp_streq(args->items[0], "-n")) {
-		struct sp_match *match = sp_re_match_p(SED_RANGE, 0, args->items[1]);
+		Match *match = Re::match_p(SED_RANGE, 0, args->items[1]);
 		const char *last;
 		int64_t start, end = 0;
 		bool to_end;
@@ -270,10 +270,10 @@ static sp_val *terminal(const char *command, const char *cwd, int64_t generation
 		if (!match)
 			return NULL;
 
-		if (!sp_parse_int(sp_match_group(match, 1), &start))
+		if (!sp_parse_int(Match::group(match, 1), &start))
 			return NULL;
 
-		last = sp_match_group(match, 2);
+		last = Match::group(match, 2);
 		to_end = sp_streq(last, "$");
 
 		if (!to_end) {
@@ -285,20 +285,20 @@ static sp_val *terminal(const char *command, const char *cwd, int64_t generation
 
 		spv_append(keys, span(at(cwd, args->items[2]), start, to_end, end));
 	} else if (sp_streq(program, "head")) {
-		struct sp_strv *rest = sp_strv_copy(args);
+		Strv *rest = args->copy();
 		int64_t count = 10;
 
-		if (rest->len && sp_re_fullmatch_p("-\\d+", 0, rest->items[0])) {
+		if (rest->len && Re::fullmatch_p("-\\d+", 0, rest->items[0])) {
 			if (!sp_parse_int(rest->items[0] + 1, &count))
 				return NULL;
 
-			rest = sp_strv_slice(rest, 1, SP_END);
+			rest = Strv::slice(rest, 1, SP_END);
 		} else if (rest->len > 1 && sp_streq(rest->items[0], "-n") &&
 			   sp_isdigit(rest->items[1])) {
 			if (!sp_parse_int(rest->items[1], &count))
 				return NULL;
 
-			rest = sp_strv_slice(rest, 2, SP_END);
+			rest = Strv::slice(rest, 2, SP_END);
 		}
 
 		if (!rest->len)
@@ -313,8 +313,8 @@ static sp_val *terminal(const char *command, const char *cwd, int64_t generation
 			spv_append(keys, span(at(cwd, rest->items[i]), 1, false, count));
 	} else if (sp_streq(program, "grep") || sp_streq(program, "rg") ||
 		   sp_streq(program, "egrep") || sp_streq(program, "fgrep")) {
-		struct sp_buf *flags = sp_buf_new();
-		struct sp_strv *operands = sp_strv_new();
+		Buf *flags = Buf::create();
+		Strv *operands = Strv::create();
 
 		for (i = 0; i < args->len; i++) {
 			const char *word = args->items[i];
@@ -327,10 +327,10 @@ static sp_val *terminal(const char *command, const char *cwd, int64_t generation
 
 				for (c = word + 1; *c; c++) {
 					if (strchr(GREP_MEANING, *c))
-						sp_buf_addc(flags, *c);
+						flags->addc(*c);
 				}
 			} else {
-				sp_strv_push(operands, word);
+				operands->push(word);
 			}
 		}
 
@@ -339,7 +339,7 @@ static sp_val *terminal(const char *command, const char *cwd, int64_t generation
 
 		for (i = 1; i < operands->len; i++)
 			spv_append(keys, search(operands->items[0], at(cwd, operands->items[i]),
-						sp_buf_str(flags), generation));
+						flags->str(), generation));
 	} else {
 		return NULL;
 	}
@@ -497,12 +497,12 @@ sp_val *observation_ledger_observations(const char *name, const sp_val *argument
  * @return The ledger.
  */
 
-struct ledger *ledger_new(int64_t redirects)
+Ledger *Ledger::create(int64_t redirects)
 {
-	struct ledger *self = SP_NEW(struct ledger);
+	Ledger *self = SP_NEW(Ledger);
 
 	self->redirects = redirects > 0 ? redirects : 0;
-	self->seen = sp_map_new();
+	self->seen = Map::create();
 	self->generation = 0;
 	self->stale = 0;
 	self->redirected = 0;
@@ -540,38 +540,37 @@ static char *describe(const sp_val *key)
  * run of stale calls; a call whose every key was already seen counts
  * towards the redirect.
  *
- * @param self  The ledger.
  * @param keys  Keys from observation_ledger_observations(); NULL for none.
  * @param tool  Name of the tool that made the call.
  */
 
-void ledger_observed(struct ledger *self, const sp_val *keys, const char *tool)
+void Ledger::observed(const sp_val *keys, const char *tool)
 {
 	bool fresh = false;
 	sp_val *key;
 
 	SPV_LIST_FOREACH(keys, key) {
-		struct ledger_seen *entry = static_cast<struct ledger_seen*>(sp_map_get(self->seen, spv_repr(key)));
+		struct ledger_seen *entry = static_cast<struct ledger_seen*>(this->seen->get(spv_repr(key)));
 
 		if (!entry || entry->count == 0)
 			fresh = true;
 	}
 
-	self->stale = fresh ? 0 : self->stale + 1;
+	this->stale = fresh ? 0 : this->stale + 1;
 
 	SPV_LIST_FOREACH(keys, key) {
 		const char *name = spv_repr(key);
-		struct ledger_seen *entry = static_cast<struct ledger_seen*>(sp_map_get(self->seen, name));
+		struct ledger_seen *entry = static_cast<struct ledger_seen*>(this->seen->get(name));
 
 		if (!entry) {
 			entry = SP_NEW(struct ledger_seen);
 			entry->key = key;
-			entry->tools = sp_set_new();
-			sp_map_set(self->seen, name, entry);
+			entry->tools = Set::create();
+			this->seen->set(name, entry);
 		}
 
 		entry->count++;
-		sp_set_add(entry->tools, tool);
+		Set::add(entry->tools, tool);
 	}
 }
 
@@ -597,28 +596,27 @@ static int by_key(const void *a, const void *b, void *ctx)
  * Given after OBSERVATION_LEDGER_STALE stale calls in a row, at most
  * `redirects` times a turn.
  *
- * @param self  The ledger.
  * @return The reminder; "" when none is due.
  */
 
-const char *ledger_redirect(struct ledger *self)
+const char *Ledger::redirect()
 {
-	struct sp_vec *entries;
-	struct sp_strv *known = sp_strv_new();
+	Vec *entries;
+	Strv *known = Strv::create();
 	size_t i;
 
-	if (self->stale < OBSERVATION_LEDGER_STALE || self->redirects < 1 ||
-	    self->redirected >= self->redirects)
+	if (this->stale < OBSERVATION_LEDGER_STALE || this->redirects < 1 ||
+	    this->redirected >= this->redirects)
 		return "";
 
-	self->redirected++;
-	self->stale = 0;
+	this->redirected++;
+	this->stale = 0;
 
-	entries = sp_map_values(self->seen);
-	sp_vec_sort(entries, by_key, NULL);
+	entries = Map::values(this->seen);
+	entries->sort(by_key, NULL);
 
 	for (i = 0; i < entries->len && i < 6; i++)
-		sp_strv_push(known, describe(SP_VEC_AT(struct ledger_seen, entries, i)->key));
+		known->push(describe(SP_VEC_AT(struct ledger_seen, entries, i)->key));
 
 	return sp_fmt("Recent successful observations repeat unchanged ground: "
 		      "%s. Reassess whether another read is useful. If a specific "
@@ -632,11 +630,10 @@ const char *ledger_redirect(struct ledger *self)
 /**
  * @brief Notes a change to the workspace: earlier observations of trees are stale.
  *
- * @param self  The ledger.
  */
 
-void ledger_changed(struct ledger *self)
+void Ledger::changed()
 {
-	self->generation++;
-	self->stale = 0;
+	this->generation++;
+	this->stale = 0;
 }

@@ -35,7 +35,7 @@
  *         and "FIGURE"; shared, never modified.
  */
 
-const struct sp_set *standard_retrieval_policy_structured_content(void);
+const Set *standard_retrieval_policy_structured_content(void);
 
 /**
  * @brief Tells whether the document gives this text a name a citation could use.

@@ -22,12 +22,12 @@ static const char *const ignored_parts[] = { ".git", ".build" };
  *         verdict still to be set by the caller.
  */
 
-struct task_score *task_score_new(void)
+TaskScore *TaskScore::create()
 {
-	struct task_score *self = SP_NEW(struct task_score);
+	TaskScore *self = SP_NEW(TaskScore);
 
-	self->changed_files = sp_strv_new();
-	self->oracles = sp_strv_new();
+	self->changed_files = Strv::create();
+	self->oracles = Strv::create();
 	self->acceptance_reports = spv_list();
 	self->failure_reason = NULL;
 
@@ -37,26 +37,25 @@ struct task_score *task_score_new(void)
 /**
  * @brief Gives the score as a dict, for a manifest row.
  *
- * @param self  The score.
  * @return A dict with the thirteen fields under their names, in declaration
  *         order; the string lists become lists of str.
  */
 
-sp_val *task_score_to_val(const struct task_score *self)
+sp_val *TaskScore::to_val() const
 {
 	return spv_dict_of(
-		"task_success", spv_bool(self->task_success), "functionally_correct",
-		spv_bool(self->functionally_correct), "runtime_verified",
-		spv_copy(self->runtime_verified), "acceptance_tests_passed",
-		spv_copy(self->acceptance_tests_passed), "expected_files_ok",
-		spv_bool(self->expected_files_ok), "forbidden_content_absent",
-		spv_bool(self->forbidden_content_absent), "required_reads_ok",
-		spv_bool(self->required_reads_ok), "forbidden_files_unchanged",
-		spv_bool(self->forbidden_files_unchanged), "answer_ok", spv_bool(self->answer_ok),
-		"changed_files", spv_from_strv(self->changed_files), "oracles",
-		spv_from_strv(self->oracles), "acceptance_reports",
-		spv_deepcopy(self->acceptance_reports), "failure_reason",
-		self->failure_reason ? spv_str(self->failure_reason) : NULL, NULL);
+		"task_success", spv_bool(this->task_success), "functionally_correct",
+		spv_bool(this->functionally_correct), "runtime_verified",
+		spv_copy(this->runtime_verified), "acceptance_tests_passed",
+		spv_copy(this->acceptance_tests_passed), "expected_files_ok",
+		spv_bool(this->expected_files_ok), "forbidden_content_absent",
+		spv_bool(this->forbidden_content_absent), "required_reads_ok",
+		spv_bool(this->required_reads_ok), "forbidden_files_unchanged",
+		spv_bool(this->forbidden_files_unchanged), "answer_ok", spv_bool(this->answer_ok),
+		"changed_files", spv_from_strv(this->changed_files), "oracles",
+		spv_from_strv(this->oracles), "acceptance_reports",
+		spv_deepcopy(this->acceptance_reports), "failure_reason",
+		this->failure_reason ? spv_str(this->failure_reason) : NULL, NULL);
 }
 
 /**
@@ -73,7 +72,7 @@ sp_val *task_score_to_val(const struct task_score *self)
 
 static bool answer_hits(const char *answer, const sp_val *expectation)
 {
-	struct sp_strv *items;
+	Strv *items;
 	char *lowered;
 	size_t i;
 
@@ -100,11 +99,11 @@ static bool answer_hits(const char *answer, const sp_val *expectation)
 
 static bool ignored(const char *relative)
 {
-	struct sp_strv *parts = sp_path_parts(relative);
+	Strv *parts = sp_path_parts(relative);
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(ignored_parts); i++) {
-		if (sp_strv_contains(parts, ignored_parts[i]))
+		if (parts->contains(ignored_parts[i]))
 			return true;
 	}
 
@@ -138,7 +137,7 @@ static char *read_or(const char *path, char *dflt)
 
 static bool contains_any(const char *text, const sp_val *expectation)
 {
-	struct sp_strv *items = tasks_fragments(expectation);
+	Strv *items = tasks_fragments(expectation);
 	size_t i;
 
 	for (i = 0; i < items->len; i++) {
@@ -158,12 +157,12 @@ static bool contains_any(const char *text, const sp_val *expectation)
  * @exception OSError when the workspace cannot be walked or a file read.
  */
 
-static struct sp_strv *changed_paths(const char *root, const sp_val *initial)
+static Strv *changed_paths(const char *root, const sp_val *initial)
 {
-	struct sp_strv *paths = sp_fs_rglob(root, "*");
-	struct sp_strv *keys = spv_keys(initial);
-	struct sp_set *changed = sp_set_new();
-	struct sp_set *current = sp_set_new();
+	Strv *paths = sp_fs_rglob(root, "*");
+	Strv *keys = spv_keys(initial);
+	Set *changed = Set::create();
+	Set *current = Set::create();
 	size_t i;
 
 	if (!paths)
@@ -186,11 +185,11 @@ static struct sp_strv *changed_paths(const char *root, const sp_val *initial)
 		if (!data)
 			return NULL;
 
-		sp_set_add(current, relative);
+		Set::add(current, relative);
 
 		if (!sp_streq(spv_get_str(initial, relative),
 			      sp_sha256_hex_bytes(data->data, data->len)))
-			sp_set_add(changed, relative);
+			Set::add(changed, relative);
 	}
 
 	/*
@@ -199,11 +198,11 @@ static struct sp_strv *changed_paths(const char *root, const sp_val *initial)
 	 */
 
 	for (i = 0; i < keys->len; i++) {
-		if (!sp_set_has(current, keys->items[i]))
-			sp_set_add(changed, keys->items[i]);
+		if (!Set::has(current, keys->items[i]))
+			Set::add(changed, keys->items[i]);
 	}
 
-	return sp_set_sorted(changed);
+	return changed->sorted();
 }
 
 /**
@@ -236,12 +235,12 @@ static struct sp_strv *changed_paths(const char *root, const sp_val *initial)
  * @exception OSError when the workspace cannot be read or duplicated.
  */
 
-struct task_score *scoring_score_task(const struct benchmark_task *task, const char *root,
+TaskScore *scoring_score_task(const BenchmarkTask *task, const char *root,
 				      const sp_val *initial, const sp_val *trace_metrics,
 				      const char *answer, int64_t acceptance_timeout)
 {
-	struct task_score *score = task_score_new();
-	struct sp_strv *oracles = score->oracles;
+	TaskScore *score = TaskScore::create();
+	Strv *oracles = score->oracles;
 	bool expected_ok = true, forbidden_content_ok = true, forbidden_ok = true;
 	bool reads_ok = true, answer_ok = true, has_oracle, acceptance_ok;
 	bool functionally_correct, success;
@@ -258,7 +257,7 @@ struct task_score *scoring_score_task(const struct benchmark_task *task, const c
 	SPV_DICT_FOREACH(task->expected, relative, expectation) {
 		char *text;
 
-		sp_strv_push(oracles, sp_fmt("expected:%s", relative));
+		oracles->push(sp_fmt("expected:%s", relative));
 		text = read_or(sp_path_join(root, relative, NULL), NULL);
 
 		if (!text && sp_err())
@@ -276,7 +275,7 @@ struct task_score *scoring_score_task(const struct benchmark_task *task, const c
 	SPV_DICT_FOREACH(task->forbidden_content, relative, expectation) {
 		char *text;
 
-		sp_strv_push(oracles, sp_fmt("forbidden_content:%s", relative));
+		oracles->push(sp_fmt("forbidden_content:%s", relative));
 		text = read_or(sp_path_join(root, relative, NULL), (char*)"");
 
 		if (!text)
@@ -292,7 +291,7 @@ struct task_score *scoring_score_task(const struct benchmark_task *task, const c
 		return NULL;
 
 	for (i = 0; i < score->changed_files->len; i++) {
-		if (sp_strv_contains(task->forbidden_paths, score->changed_files->items[i]))
+		if (task->forbidden_paths->contains(score->changed_files->items[i]))
 			forbidden_ok = false;
 	}
 
@@ -310,19 +309,19 @@ struct task_score *scoring_score_task(const struct benchmark_task *task, const c
 	}
 
 	if (task->required_reads->len)
-		sp_strv_push(oracles, "required_reads");
+		oracles->push("required_reads");
 
 	/* What the run said, for the tasks whose whole product is what they said. */
 
 	SPV_LIST_FOREACH(task->expected_answer, expectation) {
-		sp_strv_push(oracles, "expected_answer");
+		oracles->push("expected_answer");
 
 		if (!answer_hits(answer, expectation))
 			answer_ok = false;
 	}
 
 	SPV_LIST_FOREACH(task->forbidden_answer, expectation) {
-		sp_strv_push(oracles, "forbidden_answer");
+		oracles->push("forbidden_answer");
 
 		if (answer_hits(answer, expectation))
 			answer_ok = false;
@@ -336,7 +335,7 @@ struct task_score *scoring_score_task(const struct benchmark_task *task, const c
 	if (spv_len(task->acceptance)) {
 		bool passed;
 
-		sp_strv_push(oracles, "acceptance");
+		oracles->push("acceptance");
 		passed = acceptance_run_acceptance_tests(root, task->acceptance, acceptance_timeout,
 							 NULL, &reports);
 
@@ -355,7 +354,7 @@ struct task_score *scoring_score_task(const struct benchmark_task *task, const c
 	 */
 
 	if (task->requires_agent_verification) {
-		sp_strv_push(oracles, "runtime_verification");
+		oracles->push("runtime_verification");
 		score->runtime_verified = spv_bool(
 			spv_truthy(trace_metrics) &&
 			spv_truthy(spv_get(trace_metrics, "runtime_verifications")));
@@ -524,11 +523,11 @@ sp_val *scoring_summarize_trace(const char *path)
 	};
 	sp_val *counts = spv_dict();
 	int64_t totals[3] = { 0, 0, 0 };
-	struct sp_set *files_read = sp_set_new();
-	struct sp_set *files_modified = sp_set_new();
-	struct sp_set *actions = sp_set_new();
-	struct sp_strv *runtime_verifications = sp_strv_new();
-	struct sp_strv *lines;
+	Set *files_read = Set::create();
+	Set *files_modified = Set::create();
+	Set *actions = Set::create();
+	Strv *runtime_verifications = Strv::create();
+	Strv *lines;
 	sp_val *result;
 	char *text;
 	size_t i, f;
@@ -592,16 +591,16 @@ sp_val *scoring_summarize_trace(const char *path)
 					type_name(metadata)));
 
 		if (sp_streq(kind, "file_read"))
-			sp_set_add(files_read, metadata_text(metadata, "path", "file", "unknown"));
+			Set::add(files_read, metadata_text(metadata, "path", "file", "unknown"));
 
 		if (sp_streq(kind, "file_modified"))
-			sp_set_add(files_modified,
+			Set::add(files_modified,
 				   metadata_text(metadata, "path", "file", "unknown"));
 
 		action = spv_get(event, "action_id");
 
 		if (spv_truthy(action))
-			sp_set_add(actions, spv_to_str(action));
+			Set::add(actions, spv_to_str(action));
 
 		/*
 		 * A verification performed by the run that actually covers the
@@ -618,7 +617,7 @@ sp_val *scoring_summarize_trace(const char *path)
 			sp_val *proves = spv_get(metadata, "proves_change");
 
 			if (!(spv_is_bool(proves) && !proves->u.b))
-				sp_strv_push(runtime_verifications,
+				runtime_verifications->push(
 					     metadata_text(metadata, "category", NULL, "unknown"));
 		}
 	}
@@ -638,20 +637,20 @@ sp_val *scoring_summarize_trace(const char *path)
 	spv_set_int(result, "input_tokens", totals[0]);
 	spv_set_int(result, "output_tokens", totals[1]);
 	spv_set_int(result, "context_tokens", totals[2]);
-	spv_set_int(result, "files_read", (int64_t)sp_set_len(files_read));
-	spv_set_int(result, "distinct_files_read", (int64_t)sp_set_len(files_read));
-	spv_set(result, "read_paths", spv_from_strv(sp_set_sorted(files_read)));
-	spv_set(result, "modified_paths", spv_from_strv(sp_set_sorted(files_modified)));
-	spv_set_int(result, "files_modified", (int64_t)sp_set_len(files_modified));
+	spv_set_int(result, "files_read", (int64_t)Set::len(files_read));
+	spv_set_int(result, "distinct_files_read", (int64_t)Set::len(files_read));
+	spv_set(result, "read_paths", spv_from_strv(files_read->sorted()));
+	spv_set(result, "modified_paths", spv_from_strv(files_modified->sorted()));
+	spv_set_int(result, "files_modified", (int64_t)Set::len(files_modified));
 	spv_set_int(result, "repeated_actions", spv_get_int(counts, "repeated_action_detected", 0));
-	spv_set_int(result, "distinct_actions", (int64_t)sp_set_len(actions));
+	spv_set_int(result, "distinct_actions", (int64_t)Set::len(actions));
 	spv_set_int(result, "model_calls",
 		    sum_of(counts, "model_call_finished", "model_call_failed"));
 	spv_set_int(result, "tool_calls", sum_of(counts, "tool_call_finished", "tool_call_failed"));
 	spv_set_int(result, "verifications_passed", spv_get_int(counts, "verification_passed", 0));
 	spv_set_int(result, "runtime_verifications", (int64_t)runtime_verifications->len);
 	spv_set(result, "runtime_verification_categories",
-		spv_from_strv(sp_strv_sorted(sp_strv_unique(runtime_verifications))));
+		spv_from_strv((Strv::unique(runtime_verifications))->sorted()));
 	spv_set_int(result, "verifications_failed", spv_get_int(counts, "verification_failed", 0));
 	spv_set_int(result, "verifications_inconclusive",
 		    spv_get_int(counts, "verification_classified", 0));

@@ -81,7 +81,7 @@ sp_val *build_inference(void)
 
 static int cmp_spec_name(const void *a, const void *b, void *ctx)
 {
-	return strcmp(((const struct tool_spec *)a)->name, ((const struct tool_spec *)b)->name);
+	return strcmp(((const ToolSpec *)a)->name, ((const ToolSpec *)b)->name);
 }
 
 /**
@@ -95,17 +95,17 @@ static int cmp_spec_name(const void *a, const void *b, void *ctx)
 
 sp_val *build_tool_view(void)
 {
-	struct sp_vec *specs = sp_vec_copy(standard_tools_standard_tool_specs());
-	const struct sp_set *names = standard_tools_standard_tool_names();
+	Vec *specs = standard_tools_standard_tool_specs()->copy();
+	const Set *names = standard_tools_standard_tool_names();
 	sp_val *out = spv_list();
 	size_t i;
 
-	sp_vec_sort(specs, cmp_spec_name, NULL);
+	specs->sort(cmp_spec_name, NULL);
 
 	for (i = 0; i < specs->len; i++) {
-		const struct tool_spec *spec = static_cast<const struct tool_spec*>(specs->items[i]);
+		const ToolSpec *spec = static_cast<const ToolSpec*>(specs->items[i]);
 
-		if (!sp_set_has(names, spec->name))
+		if (!Set::has(names, spec->name))
 			continue;
 
 		spv_append(out, spv_dict_of("type", spv_str("function"),
@@ -228,11 +228,11 @@ sp_val *build_prompt_messages(const sp_val *item)
 
 static sp_val *post(const sp_val *messages, const sp_val *tools, double timeout)
 {
-	struct sp_http_req *req = sp_http_req_new("POST", BUILD_ENDPOINT);
+	HttpReq *req = HttpReq::create("POST", BUILD_ENDPOINT);
 	sp_val *payload = spv_dict_of("model", spv_str(BUILD_MODEL),
 				      "messages", spv_copy(messages),
 				      "tools", spv_copy(tools), NULL);
-	struct sp_http_resp *resp;
+	HttpResp *resp;
 	sp_val *data, *choices;
 	char *body;
 
@@ -246,7 +246,7 @@ static sp_val *post(const sp_val *messages, const sp_val *tools, double timeout)
 	req->body_len = strlen(body);
 	req->connect_timeout = timeout;
 	req->read_timeout = timeout;
-	sp_http_req_header(req, "Content-Type", "application/json");
+	req->header("Content-Type", "application/json");
 	resp = sp_http_request(req);
 
 	if (!resp || sp_http_raise_for_status(resp) < 0)
@@ -415,12 +415,12 @@ sp_val *build_converse(const sp_val *item, const sp_val *messages, const sp_val 
  */
 
 const char *build_sample(const sp_val *messages, const sp_val *tools, double timeout,
-			 struct sp_strv **calls)
+			 Strv **calls)
 {
 	sp_val *choice = post(messages, tools, timeout > 0 ? timeout : 300);
 	sp_val *tool_calls, *call, *content;
 
-	*calls = sp_strv_new();
+	*calls = Strv::create();
 
 	if (!choice)
 		return NULL;
@@ -440,7 +440,7 @@ const char *build_sample(const sp_val *messages, const sp_val *tools, double tim
 			if (sp_err())
 				return NULL;
 
-			sp_strv_push(*calls, spv_to_str(name));
+			(*calls)->push(spv_to_str(name));
 		}
 
 		return NULL;

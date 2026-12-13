@@ -44,9 +44,9 @@
 
 #define SEARCH_CORPUS_KEY "\001tool_handlers.search_corpus\001"
 
-static struct tool_result_policy *bash_policy;
-static struct gitlab_mr_client *gitlab_client_cache;
-static struct gitlab_mr_client *gitlab_client_override;
+static ToolResultPolicy *bash_policy;
+static GitlabMrClient *gitlab_client_cache;
+static GitlabMrClient *gitlab_client_override;
 static bool network_ready;
 static bool network_enabled;
 
@@ -106,7 +106,7 @@ static const char *arg_text(const sp_val *args, const char *key)
  * @return The generation; 0 before the router recorded any.
  */
 
-static int64_t mutation_generation(const struct tool_execution_context *context)
+static int64_t mutation_generation(const ToolExecutionContext *context)
 {
 	const sp_val *ledger = spv_get(context->cache, TOOL_ROUTER_REPEAT_KEY);
 
@@ -127,7 +127,7 @@ static int64_t mutation_generation(const struct tool_execution_context *context)
  * @return true while the block counts as shown.
  */
 
-static bool still_shown(struct tool_execution_context *context, const sp_val *seen,
+static bool still_shown(ToolExecutionContext *context, const sp_val *seen,
 			const char *block, int64_t generation)
 {
 	const sp_val *record = spv_get(seen, block);
@@ -171,11 +171,11 @@ static bool still_shown(struct tool_execution_context *context, const sp_val *se
  * @return The note, or "".
  */
 
-static const char *already_in_evidence(struct tool_execution_context *context,
+static const char *already_in_evidence(ToolExecutionContext *context,
 				       const char *command)
 {
-	struct sp_strv *blocks = progress_monitor_read_evidence(command);
-	struct sp_strv *where;
+	Strv *blocks = ProgressMonitor::read_evidence(command);
+	Strv *where;
 	int64_t generation;
 	bool fresh = false;
 	sp_val *seen;
@@ -200,16 +200,16 @@ static const char *already_in_evidence(struct tool_execution_context *context,
 		return "";
 	}
 
-	where = sp_strv_new();
+	where = Strv::create();
 
 	for (i = 0; i < blocks->len; i++) {
 		const char *file = sp_split_n(blocks->items[i], "#", 1)->items[0];
 
-		if (!sp_strv_contains(where, file))
-			sp_strv_push(where, file);
+		if (!where->contains(file))
+			where->push(file);
 	}
 
-	sp_strv_sort(where);
+	where->sort();
 
 	return sp_cat("(ALREADY IN EVIDENCE this turn — these lines of ", sp_join(", ", where),
 		      " are already above in this conversation, and nothing has been "
@@ -224,14 +224,14 @@ static const char *already_in_evidence(struct tool_execution_context *context,
  * @return The policy.
  */
 
-static struct tool_result_policy *bash_result_policy(void)
+static ToolResultPolicy *bash_result_policy(void)
 {
 	if (!bash_policy) {
-		struct sp_vec *specs = tool_registry_native_tool_specs();
+		Vec *specs = ToolRegistry::native_tool_specs();
 		size_t i;
 
 		for (i = 0; specs && i < specs->len; i++) {
-			struct tool_spec *spec = SP_VEC_AT(struct tool_spec, specs, i);
+			ToolSpec *spec = SP_VEC_AT(ToolSpec, specs, i);
 
 			if (sp_streq(spec->name, "bash")) {
 				bash_policy = spec->result_policy;
@@ -241,7 +241,7 @@ static struct tool_result_policy *bash_result_policy(void)
 
 		if (!bash_policy) {
 			sp_err_clear();
-			bash_policy = tool_result_policy_new(TOOL_RESULT_POLICY_MODEL_CONTEXT_CHARS,
+			bash_policy = ToolResultPolicy::create(TOOL_RESULT_POLICY_MODEL_CONTEXT_CHARS,
 							     TOOL_RESULT_POLICY_STORE_LARGE_RESULTS,
 							     TOOL_RESULT_POLICY_PREVIEW_CHARS);
 		}
@@ -265,11 +265,11 @@ static struct tool_result_policy *bash_result_policy(void)
  * @param status   The command's status.
  */
 
-static void forget_unshown_read(struct tool_execution_context *context, const char *command,
+static void forget_unshown_read(ToolExecutionContext *context, const char *command,
 				const char *result, const char *status)
 {
-	struct sp_strv *blocks = progress_monitor_read_evidence(command);
-	struct tool_result_policy *policy;
+	Strv *blocks = ProgressMonitor::read_evidence(command);
+	ToolResultPolicy *policy;
 	sp_val *seen;
 	size_t i;
 
@@ -294,12 +294,12 @@ static void forget_unshown_read(struct tool_execution_context *context, const ch
  * @return The set of program names.
  */
 
-const struct sp_set *tool_handlers_content_reading_bins(void)
+const Set *tool_handlers_content_reading_bins(void)
 {
-	static struct sp_set *bins;
+	static Set *bins;
 
 	if (!bins)
-		bins = sp_set_of("cat", "sed", "head", "tail", "grep", "egrep", "fgrep", "nl", "awk",
+		bins = Set::of("cat", "sed", "head", "tail", "grep", "egrep", "fgrep", "nl", "awk",
 				 "less", "more", "strings", "diff", "rg", NULL);
 
 	return bins;
@@ -313,15 +313,15 @@ const struct sp_set *tool_handlers_content_reading_bins(void)
  * @return The set.
  */
 
-static struct sp_set *cache_set(sp_val *cache, const char *key)
+static Set *cache_set(sp_val *cache, const char *key)
 {
 	const sp_val *value = spv_get(cache, key);
-	struct sp_set *set;
+	Set *set;
 
 	if (value && value->kind == SPV_PTR)
-		return static_cast<struct sp_set*>(spv_as_ptr(value));
+		return static_cast<Set*>(spv_as_ptr(value));
 
-	set = sp_set_new();
+	set = Set::create();
 	spv_set(cache, key, spv_ptr(set, "sp_set"));
 
 	return set;
@@ -334,14 +334,14 @@ static struct sp_set *cache_set(sp_val *cache, const char *key)
  * @return The real paths; empty before any read.
  */
 
-static struct sp_strv *read_paths_now(const sp_val *cache)
+static Strv *read_paths_now(const sp_val *cache)
 {
 	const sp_val *value = spv_get(cache, TOOL_HANDLERS_READ_PATHS);
 
 	if (!value || value->kind != SPV_PTR)
-		return sp_strv_new();
+		return Strv::create();
 
-	return sp_set_items(static_cast<const struct sp_set*>(spv_as_ptr(value)));
+	return Set::items(static_cast<const Set*>(spv_as_ptr(value)));
 }
 
 /**
@@ -353,8 +353,8 @@ static struct sp_strv *read_paths_now(const sp_val *cache)
 
 static void note_files_read(sp_val *cache, const char *cmd)
 {
-	struct sp_strv *argv = sp_shlex_split(cmd);
-	struct sp_set *seen;
+	Strv *argv = sp_shlex_split(cmd);
+	Set *seen;
 	size_t i;
 
 	if (!argv) {
@@ -365,7 +365,7 @@ static void note_files_read(sp_val *cache, const char *cmd)
 	}
 
 	if (!argv->len ||
-	    !sp_set_has(tool_handlers_content_reading_bins(), sp_path_basename(argv->items[0])))
+	    !Set::has(tool_handlers_content_reading_bins(), sp_path_basename(argv->items[0])))
 		return;
 
 	seen = cache_set(cache, TOOL_HANDLERS_READ_PATHS);
@@ -398,7 +398,7 @@ static void note_files_read(sp_val *cache, const char *cmd)
 			continue;
 		}
 
-		sp_set_add(seen, real);
+		Set::add(seen, real);
 	}
 }
 
@@ -421,7 +421,7 @@ static bool was_read_this_turn(const sp_val *cache, const char *fpath)
 		return false;
 	}
 
-	return value && value->kind == SPV_PTR && sp_set_has(static_cast<const struct sp_set*>(spv_as_ptr(value)), real);
+	return value && value->kind == SPV_PTR && Set::has(static_cast<const Set*>(spv_as_ptr(value)), real);
 }
 
 /**
@@ -434,7 +434,7 @@ static bool was_read_this_turn(const sp_val *cache, const char *fpath)
  * @return A new dict.
  */
 
-sp_val *tool_handlers_effect_metadata(const struct mutation_outcome *outcome)
+sp_val *tool_handlers_effect_metadata(const MutationOutcome *outcome)
 {
 	sp_val *meta = spv_dict_of("mutation_effect", spv_str(mutation_effect_str(outcome->effect)),
 				   NULL);
@@ -462,20 +462,20 @@ sp_val *tool_handlers_effect_metadata(const struct mutation_outcome *outcome)
  * @return The labels.
  */
 
-static struct sp_strv *observed_paths(const char *fpath, bool ok,
-				      const struct mutation_outcome *outcome)
+static Strv *observed_paths(const char *fpath, bool ok,
+				      const MutationOutcome *outcome)
 {
 	if (!outcome)
-		return ok && fpath ? sp_strv_of(tool_handlers_workspace_label(fpath), NULL) :
-				     sp_strv_new();
+		return ok && fpath ? Strv::of(tool_handlers_workspace_label(fpath), NULL) :
+				     Strv::create();
 
 	if (outcome->effect == MUTATION_EFFECT_CHANGED && !outcome->recovery_failed)
-		return sp_strv_of(tool_handlers_workspace_label(outcome->path), NULL);
+		return Strv::of(tool_handlers_workspace_label(outcome->path), NULL);
 
 	if (outcome->observed)
-		return sp_strv_of(tool_handlers_workspace_label(outcome->path), NULL);
+		return Strv::of(tool_handlers_workspace_label(outcome->path), NULL);
 
-	return sp_strv_new();
+	return Strv::create();
 }
 
 /**
@@ -487,7 +487,7 @@ static struct sp_strv *observed_paths(const char *fpath, bool ok,
 
 static char *first_line_summary(const char *text)
 {
-	struct sp_strv *lines = sp_splitlines(text, false);
+	Strv *lines = sp_splitlines(text, false);
 
 	return lines->len ? sp_cpslice(lines->items[0], 0, 240) : sp_strdup("");
 }
@@ -504,12 +504,12 @@ static char *first_line_summary(const char *text)
  * @return The result.
  */
 
-struct tool_handler_result *
+ToolHandlerResult *
 tool_handlers_classified_handler_result(const char *text,
 					const struct tool_handlers_classified_opts *opts)
 {
 	static const struct tool_handlers_classified_opts defaults = { 0 };
-	struct tool_handler_result *result = tool_handler_result_new(text);
+	ToolHandlerResult *result = ToolHandlerResult::create(text);
 	enum tool_result_status status;
 	sp_val *exit_code = NULL;
 	bool failed;
@@ -523,7 +523,7 @@ tool_handlers_classified_handler_result(const char *text,
 		status = opts->status;
 		exit_code = opts->exit_code;
 	} else {
-		const char *digits = sp_match_group(sp_re_search_p("\\(exit\\s+(-?\\d+)\\)", 0, text),
+		const char *digits = Match::group(Re::search_p("\\(exit\\s+(-?\\d+)\\)", 0, text),
 						    1);
 
 		if (digits)
@@ -548,9 +548,9 @@ tool_handlers_classified_handler_result(const char *text,
 	result->metadata = spv_truthy(opts->metadata) ? opts->metadata : spv_dict();
 	result->mutation = opts->mutation && !failed;
 	result->affected_paths = opts->affected_paths && !failed ?
-					 sp_strv_copy(opts->affected_paths) : sp_strv_new();
-	result->read_paths = opts->read_paths && !failed ? sp_strv_copy(opts->read_paths) :
-							   sp_strv_new();
+					 opts->affected_paths->copy() : Strv::create();
+	result->read_paths = opts->read_paths && !failed ? opts->read_paths->copy() :
+							   Strv::create();
 	result->error_category = failed ? tool_result_status_str(status) : NULL;
 	result->error_summary = failed ? first_line_summary(text) : NULL;
 
@@ -564,7 +564,7 @@ tool_handlers_classified_handler_result(const char *text,
  * @return The result.
  */
 
-static struct tool_handler_result *classified(const char *text)
+static ToolHandlerResult *classified(const char *text)
 {
 	return tool_handlers_classified_handler_result(text, NULL);
 }
@@ -577,7 +577,7 @@ static struct tool_handler_result *classified(const char *text)
  * @return The result.
  */
 
-static struct tool_handler_result *classified_status(const char *text,
+static ToolHandlerResult *classified_status(const char *text,
 						     enum tool_result_status status)
 {
 	struct tool_handlers_classified_opts opts = { 0 };
@@ -600,8 +600,8 @@ static struct tool_handler_result *classified_status(const char *text,
  * @return The result.
  */
 
-static struct tool_handler_result *mutation_result(const char *text, bool ok, const char *fpath,
-						   const struct mutation_outcome *outcome)
+static ToolHandlerResult *mutation_result(const char *text, bool ok, const char *fpath,
+						   const MutationOutcome *outcome)
 {
 	struct tool_handlers_classified_opts opts = { 0 };
 
@@ -621,7 +621,7 @@ static struct tool_handler_result *mutation_result(const char *text, bool ok, co
 
 char *tool_handlers_workspace_label(const char *path)
 {
-	struct workspace *workspace = session_workspace_workspace();
+	Workspace *workspace = session_workspace_workspace();
 	char *label;
 
 	if (!workspace)
@@ -630,7 +630,7 @@ char *tool_handlers_workspace_label(const char *path)
 	if (!path)
 		return sp_strdup("[workspace-path]");
 
-	label = workspace_relative(workspace, path);
+	label = workspace->relative(path);
 
 	if (!label) {
 		if (!sp_err_is(&PathPolicyError) && !sp_err_is(&OSError) && !sp_err_is(&TypeError))
@@ -665,8 +665,8 @@ static void show_result(const char *text)
 
 static bool not_read_only(const char *cmd)
 {
-	struct command_assessment *assessment =
-		command_policy_classify(session_workspace_command_policy(), cmd);
+	CommandAssessment *assessment =
+		session_workspace_command_policy()->classify(cmd);
 
 	return assessment && assessment->classification != COMMAND_CLASSIFICATION_READ_ONLY;
 }
@@ -682,14 +682,14 @@ static bool not_read_only(const char *cmd)
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *tool_handlers_registered_command(struct tool_execution_context *context,
+ToolHandlerResult *tool_handlers_registered_command(ToolExecutionContext *context,
 							     const char *command)
 {
 	struct session_workspace_run_cmd_result_opts opts = { 0 };
 	static const enum execution_mode safe = EXECUTION_MODE_SAFE;
-	struct sp_strv *reads_before, *reads_after, *new_reads;
-	struct tool_handler_result *answer;
-	struct tool_result *command_result;
+	Strv *reads_before, *reads_after, *new_reads;
+	ToolHandlerResult *answer;
+	ToolResult *command_result;
 	enum tool_result_status status;
 	const char *kind = "", *reason = "";
 	const char *settled;
@@ -705,7 +705,7 @@ struct tool_handler_result *tool_handlers_registered_command(struct tool_executi
 
 	if (spv_has(context->cache, cmd)) {
 		const sp_val *denied = spv_get(context->cache, TOOL_HANDLERS_DENIED_COMMANDS);
-		bool refused = denied && denied->kind == SPV_PTR && sp_set_has(static_cast<const struct sp_set*>(spv_as_ptr(denied)), cmd);
+		bool refused = denied && denied->kind == SPV_PTR && Set::has(static_cast<const Set*>(spv_as_ptr(denied)), cmd);
 
 		terminal_ui_tool_result(refused ? "(refused before — same refusal)" :
 						  "(cached — already executed this turn)",
@@ -720,7 +720,7 @@ struct tool_handler_result *tool_handlers_registered_command(struct tool_executi
 			 * indefinitely.
 			 */
 
-			answer = tool_handler_result_new(
+			answer = ToolHandlerResult::create(
 				sp_cat("REFUSED ALREADY this turn — it did not run, and repeating it "
 				       "will not change that. Take the other route named below.\n",
 				       sp_cpslice(spv_to_str(spv_get(context->cache, cmd)), 0, 1500),
@@ -790,7 +790,7 @@ struct tool_handler_result *tool_handlers_registered_command(struct tool_executi
 	 */
 
 	if (context->scope) {
-		const char *hint = request_scope_missing_command_hint(
+		const char *hint = RequestScope::missing_command_hint(
 			cmd,
 			sp_cat(sp_or(command_result->stdout, ""), sp_or(command_result->stderr, ""),
 			       NULL),
@@ -836,7 +836,7 @@ struct tool_handler_result *tool_handlers_registered_command(struct tool_executi
 			fields.metadata = spv_dict_of(
 				"reason", spv_str(sp_or(gate_reason, "investigation_incomplete")),
 				"arguments_recorded", spv_bool(false), NULL);
-			trace_emitter_emit(context->trace, EVENT_TYPE_TOOL_CALL_FAILED,
+			context->trace->emit(EVENT_TYPE_TOOL_CALL_FAILED,
 					   context->task_id, &fields);
 		}
 	}
@@ -847,8 +847,8 @@ struct tool_handler_result *tool_handlers_registered_command(struct tool_executi
 	 */
 
 	if (context->read_only && sp_streq(command_result->status, "denied") && not_read_only(cmd)) {
-		struct command_assessment *assessment =
-			command_policy_classify(session_workspace_command_policy(), cmd);
+		CommandAssessment *assessment =
+			session_workspace_command_policy()->classify(cmd);
 		struct trace_fields fields = { 0 };
 		int64_t violations =
 			spv_as_int(spv_get(context->cache, TOOL_HANDLERS_READ_ONLY_VIOLATIONS), 0) + 1;
@@ -865,7 +865,7 @@ struct tool_handler_result *tool_handlers_registered_command(struct tool_executi
 			"attempt", spv_int(violations), "classification",
 			spv_str(command_classification_str(assessment->classification)),
 			"arguments_recorded", spv_bool(false), NULL);
-		trace_emitter_emit(context->trace, EVENT_TYPE_READ_ONLY_VIOLATION, context->task_id,
+		context->trace->emit(EVENT_TYPE_READ_ONLY_VIOLATION, context->task_id,
 				   &fields);
 	}
 
@@ -874,7 +874,7 @@ struct tool_handler_result *tool_handlers_registered_command(struct tool_executi
 	spv_set_str(context->cache, cmd, result);
 
 	if (sp_streq(command_result->status, "denied"))
-		sp_set_add(cache_set(context->cache, TOOL_HANDLERS_DENIED_COMMANDS), cmd);
+		Set::add(cache_set(context->cache, TOOL_HANDLERS_DENIED_COMMANDS), cmd);
 
 	forget_unshown_read(context, cmd, result, command_result->status);
 
@@ -937,26 +937,26 @@ struct tool_handler_result *tool_handlers_registered_command(struct tool_executi
 		spv_set(metadata, "read_only_violations",
 			spv_copy(spv_get(context->cache, TOOL_HANDLERS_READ_ONLY_VIOLATIONS)));
 
-	if (tool_router_invalidates_reads(status, false, metadata))
+	if (ToolRouter::invalidates_reads(status, false, metadata))
 		session_workspace_forget_cached_reads(context, cmd);
 
-	new_reads = sp_strv_new();
+	new_reads = Strv::create();
 
 	for (i = 0; i < reads_after->len; i++)
-		if (!sp_strv_contains(reads_before, reads_after->items[i]))
-			sp_strv_push(new_reads, reads_after->items[i]);
+		if (!reads_before->contains(reads_after->items[i]))
+			new_reads->push(reads_after->items[i]);
 
-	sp_strv_sort(new_reads);
-	answer = tool_handler_result_new(result);
+	new_reads->sort();
+	answer = ToolHandlerResult::create(result);
 	answer->status = status;
 	answer->exit_code = command_result->exit_code;
 	answer->stdout = command_result->stdout;
 	answer->stderr = command_result->stderr;
 	answer->metadata = metadata;
-	answer->read_paths = sp_strv_new();
+	answer->read_paths = Strv::create();
 
 	for (i = 0; i < new_reads->len; i++)
-		sp_strv_push(answer->read_paths, tool_handlers_workspace_label(new_reads->items[i]));
+		answer->read_paths->push(tool_handlers_workspace_label(new_reads->items[i]));
 
 	answer->error_category = status == TOOL_RESULT_STATUS_OK ? NULL :
 								   tool_result_status_str(status);
@@ -976,9 +976,9 @@ struct tool_handler_result *tool_handlers_registered_command(struct tool_executi
  * @return The denial.
  */
 
-static struct tool_handler_result *sandbox_down_result(const char *label, const char *path)
+static ToolHandlerResult *sandbox_down_result(const char *label, const char *path)
 {
-	struct tool_handler_result *result = tool_handler_result_new(TOOL_HANDLERS_SANDBOX_DOWN_MSG);
+	ToolHandlerResult *result = ToolHandlerResult::create(TOOL_HANDLERS_SANDBOX_DOWN_MSG);
 
 	terminal_ui_tool_use(label, path, C_ERR);
 	show_result(TOOL_HANDLERS_SANDBOX_DOWN_MSG);
@@ -1003,7 +1003,7 @@ static struct tool_handler_result *sandbox_down_result(const char *label, const 
  * @return The refusal, or NULL when the target may be mutated: test sp_err().
  */
 
-static struct tool_handler_result *protected_result(const char *action, const char *path,
+static ToolHandlerResult *protected_result(const char *action, const char *path,
 						    const char *fpath, bool follow, bool deleting)
 {
 	const char *refusal = target_policy_refusal(fpath, path, follow, deleting);
@@ -1014,7 +1014,7 @@ static struct tool_handler_result *protected_result(const char *action, const ch
 
 	result = sp_fmt("ERROR: %s.", refusal);
 	session_workspace_audit_rejected_mutation(action, "protected target",
-						  sp_strv_of(fpath, NULL));
+						  Strv::of(fpath, NULL));
 	show_result(result);
 
 	return classified(result);
@@ -1030,7 +1030,7 @@ static struct tool_handler_result *protected_result(const char *action, const ch
  * @return The refusal, or NULL when the write may proceed: test sp_err().
  */
 
-static struct tool_handler_result *override_result(const char *action, const char *fpath,
+static ToolHandlerResult *override_result(const char *action, const char *fpath,
 						   const char *content, bool appending)
 {
 	char *before = sp_fs_read_text_ex(fpath, SP_DECODE_REPLACE, false);
@@ -1048,14 +1048,14 @@ static struct tool_handler_result *override_result(const char *action, const cha
 	/* A diff adds its "+" lines to what is there. */
 
 	if (terminal_ui_looks_like_diff(content)) {
-		struct sp_strv *lines = sp_splitlines(content, false);
-		struct sp_strv *added = sp_strv_new();
+		Strv *lines = sp_splitlines(content, false);
+		Strv *added = Strv::create();
 		size_t i;
 
 		for (i = 0; i < lines->len; i++)
 			if (sp_startswith(lines->items[i], "+") &&
 			    !sp_startswith(lines->items[i], "+++"))
-				sp_strv_push(added, lines->items[i] + 1);
+				added->push(lines->items[i] + 1);
 
 		content = sp_join("\n", added);
 		appending = true;
@@ -1069,7 +1069,7 @@ static struct tool_handler_result *override_result(const char *action, const cha
 
 	result = sp_fmt("ERROR: %s.", refusal);
 	session_workspace_audit_rejected_mutation(action, "control-plane override",
-						  sp_strv_of(fpath, NULL));
+						  Strv::of(fpath, NULL));
 	show_result(result);
 
 	return classified(result);
@@ -1117,21 +1117,21 @@ static const char *apply_diff(void *ctx)
  * @return The text for the model; NULL with a pending error.
  */
 
-static char *apply_patch(struct tool_execution_context *context, const char *path,
+static char *apply_patch(ToolExecutionContext *context, const char *path,
 			 const char *fpath, const char *diff, bool *ok,
-			 struct mutation_outcome **outcome)
+			 MutationOutcome **outcome)
 {
 	struct diff_job job = { fpath, diff };
-	struct tool_result *blocked;
+	ToolResult *blocked;
 
 	*ok = false;
 	*outcome = NULL;
 	blocked = session_workspace_authorize_mutation(
 		sp_fmt("Apply patch to %s%s%s ?", C_BOLD, path, C_RST), "apply_patch",
-		sp_strv_of(fpath, NULL), NULL);
+		Strv::of(fpath, NULL), NULL);
 
 	if (blocked)
-		return tool_result_to_legacy_text(blocked);
+		return blocked->to_legacy_text();
 
 	if (sp_err())
 		return NULL;
@@ -1141,7 +1141,7 @@ static char *apply_patch(struct tool_execution_context *context, const char *pat
 			return NULL;
 
 		session_workspace_audit_rejected_mutation("apply_patch", "checkpoint capture failed",
-							  sp_strv_of(fpath, NULL));
+							  Strv::of(fpath, NULL));
 
 		return sp_fmt("ERROR: the checkpoint could not capture %s before "
 			      "the patch, so the change could not be made "
@@ -1163,11 +1163,11 @@ static char *apply_patch(struct tool_execution_context *context, const char *pat
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_edit_file(struct tool_execution_context *context, const sp_val *args)
+ToolHandlerResult *
+tool_handlers_registered_edit_file(ToolExecutionContext *context, const sp_val *args)
 {
 	const char *path = sp_strip(arg_text(args, "path"));
-	struct mutation_outcome *outcome = NULL;
+	MutationOutcome *outcome = NULL;
 	const char *old_text, *new_text, *diff = "";
 	const char *fpath = NULL;
 	char *refused;
@@ -1189,7 +1189,7 @@ tool_handlers_registered_edit_file(struct tool_execution_context *context, const
 
 	if (!sp_empty(refused)) {
 		session_workspace_audit_denied_mutation("edit_file", "safe mode",
-							sp_strv_of(path, NULL));
+							Strv::of(path, NULL));
 		show_result(refused);
 
 		return classified(refused);
@@ -1212,9 +1212,9 @@ tool_handlers_registered_edit_file(struct tool_execution_context *context, const
 			sp_err_clear();
 			result = sp_fmt("ERROR: %s", reason);
 			session_workspace_audit_rejected_mutation("apply_patch", reason,
-								  sp_strv_of(path, NULL));
+								  Strv::of(path, NULL));
 		} else {
-			struct tool_handler_result *protected_ =
+			ToolHandlerResult *protected_ =
 				protected_result("apply_patch", path, fpath, true, false);
 
 			if (!protected_ && !sp_err())
@@ -1251,7 +1251,7 @@ tool_handlers_registered_edit_file(struct tool_execution_context *context, const
 
 static void show_added_lines(const char *content)
 {
-	struct sp_strv *lines = sp_split(content, "\n");
+	Strv *lines = sp_split(content, "\n");
 	size_t i;
 
 	for (i = 0; i < lines->len && i < 8; i++)
@@ -1291,13 +1291,13 @@ static int append_lines(void *ctx)
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_append_file(struct tool_execution_context *context, const sp_val *args)
+ToolHandlerResult *
+tool_handlers_registered_append_file(ToolExecutionContext *context, const sp_val *args)
 {
 	const char *path = sp_strip(arg_text(args, "path"));
-	struct tool_handler_result *protected_;
-	struct mutation_outcome *outcome = NULL;
-	struct tool_result *blocked;
+	ToolHandlerResult *protected_;
+	MutationOutcome *outcome = NULL;
+	ToolResult *blocked;
 	const char *content, *fpath;
 	char *refused;
 	char *result;
@@ -1311,7 +1311,7 @@ tool_handlers_registered_append_file(struct tool_execution_context *context, con
 
 	if (!sp_empty(refused)) {
 		session_workspace_audit_denied_mutation("append_file", "safe mode",
-							sp_strv_of(path, NULL));
+							Strv::of(path, NULL));
 		show_result(refused);
 
 		return classified(refused);
@@ -1331,7 +1331,7 @@ tool_handlers_registered_append_file(struct tool_execution_context *context, con
 		sp_err_clear();
 		result = sp_fmt("ERROR: %s", reason);
 		session_workspace_audit_rejected_mutation("append_file", reason,
-							  sp_strv_of(path, NULL));
+							  Strv::of(path, NULL));
 		show_result(result);
 
 		return classified(result);
@@ -1360,7 +1360,7 @@ tool_handlers_registered_append_file(struct tool_execution_context *context, con
 
 	blocked = session_workspace_authorize_mutation(
 		sp_fmt("Append to %s%s%s ?", C_BOLD, path, C_RST), "append_file",
-		sp_strv_of(fpath, NULL), NULL);
+		Strv::of(fpath, NULL), NULL);
 
 	if (!blocked && sp_err())
 		return NULL;
@@ -1373,7 +1373,7 @@ tool_handlers_registered_append_file(struct tool_execution_context *context, con
 			if (!sp_err()) {
 				session_workspace_audit_rejected_mutation(
 					"append_file", "checkpoint capture failed",
-					sp_strv_of(fpath, NULL));
+					Strv::of(fpath, NULL));
 				result = sp_fmt("ERROR: the checkpoint could not capture %s before "
 						"the append, so the change could not be made "
 						"rollback-able; nothing was written",
@@ -1419,7 +1419,7 @@ tool_handlers_registered_append_file(struct tool_execution_context *context, con
 		if (!result)
 			return NULL;
 	} else {
-		result = tool_result_to_legacy_text(blocked);
+		result = blocked->to_legacy_text();
 		ok = false;
 		outcome = NULL;
 	}
@@ -1439,7 +1439,7 @@ tool_handlers_registered_append_file(struct tool_execution_context *context, con
 
 char *tool_handlers_named_link(const char *path)
 {
-	struct workspace *workspace;
+	Workspace *workspace;
 	const char *parent;
 	char *candidate, *named;
 
@@ -1482,7 +1482,7 @@ char *tool_handlers_named_link(const char *path)
 
 static int64_t count_objects(const char *top)
 {
-	struct sp_vec *entries = sp_fs_walk(top, false);
+	Vec *entries = sp_fs_walk(top, false);
 	int64_t count = 0;
 	size_t i;
 
@@ -1535,12 +1535,12 @@ static int remove_file(void *ctx)
  * @return The result; NULL with a pending error.
  */
 
-static struct tool_handler_result *delete_session_tree(struct tool_execution_context *context,
+static ToolHandlerResult *delete_session_tree(ToolExecutionContext *context,
 							const char *path, const char *fpath)
 {
 	const char *refusal = provenance_removal_refusal(fpath, path);
-	struct mutation_outcome *outcome = NULL;
-	struct tool_result *blocked;
+	MutationOutcome *outcome = NULL;
+	ToolResult *blocked;
 	char *result;
 	bool ok = false;
 
@@ -1553,7 +1553,7 @@ static struct tool_handler_result *delete_session_tree(struct tool_execution_con
 				"deleted.",
 				path, refusal);
 		session_workspace_audit_rejected_mutation("delete_file", "not session-created",
-							  sp_strv_of(fpath, NULL));
+							  Strv::of(fpath, NULL));
 		show_result(result);
 
 		return classified(result);
@@ -1561,10 +1561,10 @@ static struct tool_handler_result *delete_session_tree(struct tool_execution_con
 
 	blocked = session_workspace_authorize_mutation(
 		sp_fmt("Delete the directory %s%s%s ?", C_BOLD, path, C_RST), "delete_file",
-		sp_strv_of(fpath, NULL), NULL);
+		Strv::of(fpath, NULL), NULL);
 
 	if (blocked) {
-		result = tool_result_to_legacy_text(blocked);
+		result = blocked->to_legacy_text();
 	} else {
 		int64_t count;
 
@@ -1611,13 +1611,13 @@ static struct tool_handler_result *delete_session_tree(struct tool_execution_con
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_delete_file(struct tool_execution_context *context, const sp_val *args)
+ToolHandlerResult *
+tool_handlers_registered_delete_file(ToolExecutionContext *context, const sp_val *args)
 {
 	const char *path = sp_strip(arg_text(args, "path"));
-	struct tool_handler_result *protected_;
-	struct mutation_outcome *outcome = NULL;
-	struct tool_result *blocked;
+	ToolHandlerResult *protected_;
+	MutationOutcome *outcome = NULL;
+	ToolResult *blocked;
 	const char *reason, *fpath;
 	char *link = NULL;
 	char *result;
@@ -1647,7 +1647,7 @@ tool_handlers_registered_delete_file(struct tool_execution_context *context, con
 		why = sp_strdup(sp_err_msg());
 		sp_err_clear();
 		result = sp_fmt("ERROR: %s", why);
-		session_workspace_audit_rejected_mutation("delete_file", why, sp_strv_of(path, NULL));
+		session_workspace_audit_rejected_mutation("delete_file", why, Strv::of(path, NULL));
 		show_result(result);
 
 		return classified(result);
@@ -1672,7 +1672,7 @@ tool_handlers_registered_delete_file(struct tool_execution_context *context, con
 		return protected_;
 
 	blocked = session_workspace_authorize_mutation(sp_fmt("Delete %s%s%s ?", C_BOLD, path, C_RST),
-						       "delete_file", sp_strv_of(fpath, NULL),
+						       "delete_file", Strv::of(fpath, NULL),
 						       NULL);
 
 	if (!blocked && sp_err())
@@ -1696,7 +1696,7 @@ tool_handlers_registered_delete_file(struct tool_execution_context *context, con
 			if (!sp_err()) {
 				session_workspace_audit_rejected_mutation(
 					"delete_file", "checkpoint capture failed",
-					sp_strv_of(fpath, NULL));
+					Strv::of(fpath, NULL));
 				result = sp_fmt("ERROR: the checkpoint could not capture %s before "
 						"the deletion, so it could not be made rollback-able; "
 						"nothing was deleted",
@@ -1723,7 +1723,7 @@ tool_handlers_registered_delete_file(struct tool_execution_context *context, con
 			result = sp_fmt("OK: deleted the link %s (it pointed to %s) (verified absent)",
 					path, link);
 	} else {
-		result = tool_result_to_legacy_text(blocked);
+		result = blocked->to_legacy_text();
 		ok = false;
 		outcome = NULL;
 	}
@@ -1761,11 +1761,11 @@ static int write_contents(void *ctx)
  * @return The result; NULL with a pending error.
  */
 
-static struct tool_handler_result *write_file_as_patch(struct tool_execution_context *context,
+static ToolHandlerResult *write_file_as_patch(ToolExecutionContext *context,
 							const char *path, const char *fpath,
 							const char *content)
 {
-	struct mutation_outcome *outcome = NULL;
+	MutationOutcome *outcome = NULL;
 	char *result;
 	bool ok = false;
 
@@ -1790,15 +1790,15 @@ static struct tool_handler_result *write_file_as_patch(struct tool_execution_con
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_write_file(struct tool_execution_context *context, const sp_val *args)
+ToolHandlerResult *
+tool_handlers_registered_write_file(ToolExecutionContext *context, const sp_val *args)
 {
 	const char *path = sp_strip(arg_text(args, "path"));
 	struct tool_handlers_classified_opts opts = { 0 };
-	struct tool_handler_result *protected_;
-	struct mutation_outcome *outcome = NULL;
-	struct tool_result *blocked;
-	struct sp_strv *affected;
+	ToolHandlerResult *protected_;
+	MutationOutcome *outcome = NULL;
+	ToolResult *blocked;
+	Strv *affected;
 	const char *content, *fpath, *verb;
 	struct write_job job = { 0 };
 	int64_t lines, size;
@@ -1831,7 +1831,7 @@ tool_handlers_registered_write_file(struct tool_execution_context *context, cons
 		reason = sp_strdup(sp_err_msg());
 		sp_err_clear();
 		result = sp_fmt("ERROR: %s", reason);
-		session_workspace_audit_rejected_mutation("write_file", reason, sp_strv_of(path, NULL));
+		session_workspace_audit_rejected_mutation("write_file", reason, Strv::of(path, NULL));
 		show_result(result);
 
 		return classified(result);
@@ -1855,7 +1855,7 @@ tool_handlers_registered_write_file(struct tool_execution_context *context, cons
 
 	if (!sp_empty(refused)) {
 		session_workspace_audit_denied_mutation("write_file", "safe mode",
-							sp_strv_of(fpath, NULL));
+							Strv::of(fpath, NULL));
 		show_result(refused);
 
 		return classified(refused);
@@ -1906,7 +1906,7 @@ tool_handlers_registered_write_file(struct tool_execution_context *context, cons
 				"for an existing file.",
 				path, path);
 		session_workspace_audit_rejected_mutation("write_file", "file not read this turn",
-							  sp_strv_of(fpath, NULL));
+							  Strv::of(fpath, NULL));
 		show_result(result);
 
 		return classified(result);
@@ -1940,7 +1940,7 @@ tool_handlers_registered_write_file(struct tool_execution_context *context, cons
 
 	blocked = session_workspace_authorize_mutation(
 		sp_fmt("%s %s%s%s ?", verb, C_BOLD, path, C_RST), "write_file",
-		sp_strv_of(fpath, NULL), NULL);
+		Strv::of(fpath, NULL), NULL);
 
 	if (!blocked && sp_err())
 		return NULL;
@@ -1951,7 +1951,7 @@ tool_handlers_registered_write_file(struct tool_execution_context *context, cons
 				return NULL;
 
 			session_workspace_audit_rejected_mutation(
-				"write_file", "checkpoint capture failed", sp_strv_of(fpath, NULL));
+				"write_file", "checkpoint capture failed", Strv::of(fpath, NULL));
 			result = sp_fmt("ERROR: the checkpoint could not capture %s before "
 					"the write, so the change could not be made "
 					"rollback-able; nothing was written",
@@ -1974,7 +1974,7 @@ tool_handlers_registered_write_file(struct tool_execution_context *context, cons
 				return NULL;
 		}
 	} else {
-		result = tool_result_to_legacy_text(blocked);
+		result = blocked->to_legacy_text();
 	}
 
 	show_result(result);
@@ -2003,7 +2003,7 @@ tool_handlers_registered_write_file(struct tool_execution_context *context, cons
  * @return The result, marked as a mutation unless it failed.
  */
 
-static struct tool_handler_result *mutating_result(const char *text)
+static ToolHandlerResult *mutating_result(const char *text)
 {
 	struct tool_handlers_classified_opts opts = { 0 };
 
@@ -2020,11 +2020,11 @@ static struct tool_handler_result *mutating_result(const char *text)
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_remember(struct tool_execution_context *context, const sp_val *args)
+ToolHandlerResult *
+tool_handlers_registered_remember(ToolExecutionContext *context, const sp_val *args)
 {
 	const char *note = sp_strip(arg_text(args, "note"));
-	struct tool_result *blocked;
+	ToolResult *blocked;
 	char *result;
 
 	sp_print("%s", "");
@@ -2047,7 +2047,7 @@ tool_handlers_registered_remember(struct tool_execution_context *context, const 
 
 			session_workspace_audit_mutation_result("remember", result, NULL, NULL);
 		} else {
-			result = tool_result_to_legacy_text(blocked);
+			result = blocked->to_legacy_text();
 		}
 	}
 
@@ -2068,15 +2068,15 @@ tool_handlers_registered_remember(struct tool_execution_context *context, const 
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_save_skill(struct tool_execution_context *context, const sp_val *args)
+ToolHandlerResult *
+tool_handlers_registered_save_skill(ToolExecutionContext *context, const sp_val *args)
 {
 	const char *name = sp_strip(arg_text(args, "name"));
 	const char *content = sp_cpslice(arg_text(args, "content"), 0, 2500);
 	const char *description =
 		sp_cpslice(sp_replace(sp_strip(arg_text(args, "description")), "\n", " "), 0, 200);
-	struct sp_strv *lines = sp_split(content, "\n");
-	struct tool_result *blocked;
+	Strv *lines = sp_split(content, "\n");
+	ToolResult *blocked;
 	char *result;
 	size_t i;
 
@@ -2102,7 +2102,7 @@ tool_handlers_registered_save_skill(struct tool_execution_context *context, cons
 
 		session_workspace_audit_mutation_result("save_skill", result, NULL, NULL);
 	} else {
-		result = tool_result_to_legacy_text(blocked);
+		result = blocked->to_legacy_text();
 	}
 
 	show_result(result);
@@ -2118,8 +2118,8 @@ tool_handlers_registered_save_skill(struct tool_execution_context *context, cons
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_search_history(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_search_history(ToolExecutionContext *context,
 					const sp_val *args)
 {
 	const char *query = sp_strip(arg_text(args, "query"));
@@ -2147,7 +2147,7 @@ tool_handlers_registered_search_history(struct tool_execution_context *context,
  * @return 0, or -1 with a pending error when the write gate raised.
  */
 
-int tool_handlers_turn_restriction(struct tool_execution_context *context, const char **kind,
+int tool_handlers_turn_restriction(ToolExecutionContext *context, const char **kind,
 				   const char **reason)
 {
 	const char *role = context->role ? context->role : "main";
@@ -2196,7 +2196,7 @@ int tool_handlers_turn_restriction(struct tool_execution_context *context, const
  *         pending error when the gate raised.
  */
 
-bool tool_handlers_write_gate_closed(struct tool_execution_context *context)
+bool tool_handlers_write_gate_closed(ToolExecutionContext *context)
 {
 	const char *reason = NULL, *message = NULL;
 	bool allowed;
@@ -2224,16 +2224,16 @@ bool tool_handlers_write_gate_closed(struct tool_execution_context *context)
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_plan_change(struct tool_execution_context *context, const sp_val *args)
+ToolHandlerResult *
+tool_handlers_registered_plan_change(ToolExecutionContext *context, const sp_val *args)
 {
 	const sp_val *stored = spv_get(context->cache, TOOL_HANDLERS_WORK_PHASE);
-	struct work_phase_ledger *ledger =
-		static_cast<struct work_phase_ledger*>(stored && stored->kind == SPV_PTR ? spv_as_ptr(stored) : NULL);
-	const struct sp_strv *fields = gap_item_fields();
-	struct plan_acceptance *outcome;
-	struct sp_strv *lines, *kept;
-	struct sp_vec *outstanding;
+	WorkPhaseLedger *ledger =
+		static_cast<WorkPhaseLedger*>(stored && stored->kind == SPV_PTR ? spv_as_ptr(stored) : NULL);
+	const Strv *fields = GapItem::fields();
+	PlanAcceptance *outcome;
+	Strv *lines, *kept;
+	Vec *outstanding;
 	sp_val *item = spv_dict();
 	char *text;
 	size_t i;
@@ -2254,7 +2254,7 @@ tool_handlers_registered_plan_change(struct tool_execution_context *context, con
 				  "and nothing was waiting for it. Proceed with the change.");
 	}
 
-	outcome = work_phase_ledger_record_plan(ledger, spv_list_of(1, item),
+	outcome = ledger->record_plan(spv_list_of(1, item),
 						sp_strip(arg_text(args, "supersedes")),
 						sp_strip(arg_text(args, "reason")),
 						sp_strip(arg_text(args, "new_evidence")));
@@ -2262,36 +2262,36 @@ tool_handlers_registered_plan_change(struct tool_execution_context *context, con
 	if (!outcome)
 		return NULL;
 
-	outstanding = work_phase_ledger_uncovered_requirements(ledger);
-	lines = sp_strv_new();
+	outstanding = ledger->uncovered_requirements();
+	lines = Strv::create();
 
-	if (plan_acceptance_any_accepted(outcome) && !outstanding->len) {
-		sp_strv_push(lines, sp_fmt("Recorded. %zu planned change(s) now stand.",
+	if (outcome->any_accepted() && !outstanding->len) {
+		lines->push(sp_fmt("Recorded. %zu planned change(s) now stand.",
 					   ledger->items->len));
-		sp_strv_push(lines, "The write gate is open. Make this change, then run the "
+		lines->push("The write gate is open. Make this change, then run the "
 				    "project's own build and tests.");
-	} else if (plan_acceptance_any_accepted(outcome)) {
-		struct sp_strv *keys = sp_strv_new();
+	} else if (outcome->any_accepted()) {
+		Strv *keys = Strv::create();
 
 		for (i = 0; i < outstanding->len && i < 8; i++)
-			sp_strv_push(keys, SP_VEC_AT(struct requirement, outstanding, i)->key);
+			keys->push(SP_VEC_AT(Requirement, outstanding, i)->key);
 
-		sp_strv_push(lines, sp_fmt("Recorded. %zu planned change(s) now stand.",
+		lines->push(sp_fmt("Recorded. %zu planned change(s) now stand.",
 					   ledger->items->len));
-		sp_strv_push(lines, sp_fmt("%zu carried requirement(s) still have no "
+		lines->push(sp_fmt("%zu carried requirement(s) still have no "
 					   "disposition, so the write gate stays shut: %s",
 					   outstanding->len, sp_join(", ", keys)));
 	} else {
-		sp_strv_push(lines, "Not recorded.");
-		sp_strv_push(lines, plan_acceptance_report(outcome));
-		sp_strv_push(lines, WORK_PHASE_WRITE_BLOCKED);
+		lines->push("Not recorded.");
+		lines->push(outcome->report());
+		lines->push(WORK_PHASE_WRITE_BLOCKED);
 	}
 
-	kept = sp_strv_new();
+	kept = Strv::create();
 
 	for (i = 0; i < lines->len; i++)
 		if (!sp_empty(lines->items[i]))
-			sp_strv_push(kept, lines->items[i]);
+			kept->push(lines->items[i]);
 
 	text = sp_join("\n", kept);
 	show_result(sp_splitlines(text, false)->len ? sp_splitlines(text, false)->items[0] : "");
@@ -2310,13 +2310,13 @@ tool_handlers_registered_plan_change(struct tool_execution_context *context, con
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_search_corpus(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_search_corpus(ToolExecutionContext *context,
 				       const sp_val *args)
 {
 	const char *query = sp_strip(arg_text(args, "query"));
 	char *key = sp_cat(SEARCH_CORPUS_KEY, query, NULL);
-	struct spinner *spinner;
+	Spinner *spinner;
 	char *result;
 
 	sp_print("%s", "");
@@ -2330,9 +2330,9 @@ tool_handlers_registered_search_corpus(struct tool_execution_context *context,
 					 spv_to_str(spv_get(context->cache, key)), NULL));
 	}
 
-	spinner = spinner_enter(spinner_new("Searching the corpus…"));
+	spinner = (Spinner::create("Searching the corpus…"))->enter();
 	result = corpus_search_search_corpus(query, CORPUS_SEARCH_SEARCH_CORPUS_TOP_K);
-	spinner_exit(spinner);
+	spinner->exit();
 
 	if (!result)
 		return NULL;
@@ -2368,10 +2368,10 @@ static char *offline_refusal(const char *tool)
  * @exception GitLabMRConfigError when the configuration is not usable.
  */
 
-static struct gitlab_mr_client *gitlab_client(void)
+static GitlabMrClient *gitlab_client(void)
 {
 	if (!gitlab_client_cache)
-		gitlab_client_cache = gitlab_mr_client_from_env(NULL);
+		gitlab_client_cache = GitlabMrClient::from_env(NULL);
 
 	return gitlab_client_cache;
 }
@@ -2382,7 +2382,7 @@ static struct gitlab_mr_client *gitlab_client(void)
  * @return The injected client, or NULL.
  */
 
-struct gitlab_mr_client *tool_handlers_gitlab_client_override(void)
+GitlabMrClient *tool_handlers_gitlab_client_override(void)
 {
 	return gitlab_client_override;
 }
@@ -2393,7 +2393,7 @@ struct gitlab_mr_client *tool_handlers_gitlab_client_override(void)
  * @param client  The client; NULL to go back to the configured one.
  */
 
-void tool_handlers_set_gitlab_client_override(struct gitlab_mr_client *client)
+void tool_handlers_set_gitlab_client_override(GitlabMrClient *client)
 {
 	gitlab_client_override = client;
 }
@@ -2406,7 +2406,7 @@ void tool_handlers_set_gitlab_client_override(struct gitlab_mr_client *client)
  * @return The result; NULL with a pending error.
  */
 
-typedef struct tool_handler_result *(*gitlab_run_fn)(void *ctx, struct gitlab_mr_client *client);
+typedef ToolHandlerResult *(*gitlab_run_fn)(void *ctx, GitlabMrClient *client);
 
 /**
  * @brief Tells whether the pending error is one of the adapter's own.
@@ -2442,15 +2442,15 @@ static bool adapter_error(const char *const *prefixes)
  * @return The result; NULL with a pending error.
  */
 
-static struct tool_handler_result *gitlab_operation(const char *verb, bool no_network,
+static ToolHandlerResult *gitlab_operation(const char *verb, bool no_network,
 						    gitlab_run_fn run, void *ctx)
 {
 	static const char *const any_adapter[] = { "GitLabMR", NULL };
 	static const char *const sanitized[] = { "GitLabMRDenied",	"GitLabMRBlocked",
 						 "GitLabMRAuthError",	"GitLabMRConfigError",
 						 "GitLabMRError",	NULL };
-	struct gitlab_mr_client *client;
-	struct tool_handler_result *result;
+	GitlabMrClient *client;
+	ToolHandlerResult *result;
 	enum tool_result_status status;
 	const char *text;
 
@@ -2506,11 +2506,11 @@ static char *gitlab_view_text(const sp_val *view)
 					    "detailed_merge_status", "pipeline_status",
 					    "pipeline_sha",   "merged_commit_sha",
 					    "web_url" };
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	size_t i;
 
 	for (i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
-		sp_strv_push(parts, sp_fmt("%s=%s", keys[i], spv_to_str(spv_get(view, keys[i]))));
+		parts->push(sp_fmt("%s=%s", keys[i], spv_to_str(spv_get(view, keys[i]))));
 
 	return sp_join(", ", parts);
 }
@@ -2523,10 +2523,10 @@ static char *gitlab_view_text(const sp_val *view)
  * @return The result; NULL with a pending error.
  */
 
-static struct tool_handler_result *run_status(void *ctx, struct gitlab_mr_client *client)
+static ToolHandlerResult *run_status(void *ctx, GitlabMrClient *client)
 {
 	struct tool_handlers_classified_opts opts = { 0 };
-	sp_val *view = gitlab_mr_client_status(client, static_cast<const sp_val*>(ctx), false);
+	sp_val *view = client->status(static_cast<const sp_val*>(ctx), false);
 	const sp_val *iid;
 
 	if (!view)
@@ -2546,9 +2546,9 @@ static struct tool_handler_result *run_status(void *ctx, struct gitlab_mr_client
  * @param result  The result.
  */
 
-static void show_gitlab_result(const struct tool_handler_result *result)
+static void show_gitlab_result(const ToolHandlerResult *result)
 {
-	struct sp_strv *lines = sp_splitlines(sp_or(result->text, ""), false);
+	Strv *lines = sp_splitlines(sp_or(result->text, ""), false);
 
 	show_result(lines->len ? lines->items[0] : "");
 }
@@ -2565,25 +2565,25 @@ static void show_gitlab_result(const struct tool_handler_result *result)
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_gitlab_mr_status(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_gitlab_mr_status(ToolExecutionContext *context,
 					  const sp_val *args)
 {
 	sp_val *iid = spv_copy(spv_get(args, "iid"));
 	enum execution_mode mode = session_workspace_execution_mode();
-	struct tool_handler_result *result;
+	ToolHandlerResult *result;
 
 	sp_print("%s", "");
 	terminal_ui_tool_use("GitLab", sp_fmt("status !%s", spv_to_str(iid)), C_TOOL);
 
 	if (mode != EXECUTION_MODE_SAFE) {
-		struct sp_set *granted =
-			capability_policy_for_mode(session_workspace_capability_policy(), mode);
+		Set *granted =
+			session_workspace_capability_policy()->for_mode(mode);
 
 		if (!granted)
 			return NULL;
 
-		if (!sp_set_has(granted, tool_primitives_capability_str(
+		if (!Set::has(granted, tool_primitives_capability_str(
 						 TOOL_PRIMITIVES_CAPABILITY_NETWORK)))
 			return classified_status(offline_refusal("gitlab_mr_status"),
 						 TOOL_RESULT_STATUS_DENIED);
@@ -2607,11 +2607,11 @@ tool_handlers_registered_gitlab_mr_status(struct tool_execution_context *context
  * @return The result; NULL with a pending error.
  */
 
-static struct tool_handler_result *run_checks(void *ctx, struct gitlab_mr_client *client)
+static ToolHandlerResult *run_checks(void *ctx, GitlabMrClient *client)
 {
-	sp_val *view = gitlab_mr_client_checks(client, static_cast<const sp_val*>(ctx), false);
-	struct sp_strv *parts = sp_strv_new();
-	struct sp_strv *keys;
+	sp_val *view = client->checks(static_cast<const sp_val*>(ctx), false);
+	Strv *parts = Strv::create();
+	Strv *keys;
 	size_t i;
 
 	if (!view)
@@ -2620,7 +2620,7 @@ static struct tool_handler_result *run_checks(void *ctx, struct gitlab_mr_client
 	keys = spv_keys(view);
 
 	for (i = 0; i < keys->len; i++)
-		sp_strv_push(parts, sp_fmt("%s=%s", keys->items[i],
+		parts->push(sp_fmt("%s=%s", keys->items[i],
 					   spv_to_str(spv_get(view, keys->items[i]))));
 
 	return classified(sp_fmt("OK: merge request !%s checks: %s", spv_to_str(static_cast<const sp_val*>(ctx)),
@@ -2634,7 +2634,7 @@ static struct tool_handler_result *run_checks(void *ctx, struct gitlab_mr_client
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *tool_handlers_operator_gitlab_checks(int64_t iid)
+ToolHandlerResult *tool_handlers_operator_gitlab_checks(int64_t iid)
 {
 	return gitlab_operation("checks", false, run_checks, spv_int(iid));
 }
@@ -2660,7 +2660,7 @@ struct merge_job {
  * @return The result; NULL with a pending error.
  */
 
-static struct tool_handler_result *run_merge(void *ctx, struct gitlab_mr_client *client)
+static ToolHandlerResult *run_merge(void *ctx, GitlabMrClient *client)
 {
 	struct merge_job *job = static_cast<struct merge_job*>(ctx);
 	struct tool_handlers_classified_opts opts = { 0 };
@@ -2677,7 +2677,7 @@ static struct tool_handler_result *run_merge(void *ctx, struct gitlab_mr_client 
 		merge_opts.capability = auto_mode;
 		merge_opts.no_network = false;
 		merge_opts.cancel_pending_pipeline_id = job->cancel_pending_pipeline_id;
-		result = gitlab_mr_client_merge_skip_ci(client, job->iid, job->sha, &merge_opts);
+		result = client->merge_skip_ci(job->iid, job->sha, &merge_opts);
 	} else {
 		struct gitlab_mr_client_merge_opts merge_opts = { 0 };
 
@@ -2685,7 +2685,7 @@ static struct tool_handler_result *run_merge(void *ctx, struct gitlab_mr_client 
 		merge_opts.operator_confirmed = job->confirmed;
 		merge_opts.capability = auto_mode;
 		merge_opts.no_network = false;
-		result = gitlab_mr_client_merge(client, job->iid, job->sha, &merge_opts);
+		result = client->merge(job->iid, job->sha, &merge_opts);
 	}
 
 	if (!result)
@@ -2728,7 +2728,7 @@ static struct tool_handler_result *run_merge(void *ctx, struct gitlab_mr_client 
  * @return The result; NULL with a pending error.
  */
 
-static struct tool_handler_result *gitlab_merge(struct tool_execution_context *context,
+static ToolHandlerResult *gitlab_merge(ToolExecutionContext *context,
 						const sp_val *args, bool skip_ci,
 						const sp_val *cancel_pending_pipeline_id)
 {
@@ -2737,8 +2737,8 @@ static struct tool_handler_result *gitlab_merge(struct tool_execution_context *c
 	enum execution_mode mode_value = session_workspace_execution_mode();
 	const char *mode = execution_mode_str(mode_value);
 	struct merge_job job = { 0 };
-	struct tool_handler_result *result;
-	struct sp_set *granted;
+	ToolHandlerResult *result;
+	Set *granted;
 	bool confirmed = false;
 	char *command;
 
@@ -2759,12 +2759,12 @@ static struct tool_handler_result *gitlab_merge(struct tool_execution_context *c
 						 TOOL_RESULT_STATUS_DENIED);
 	}
 
-	granted = capability_policy_for_mode(session_workspace_capability_policy(), mode_value);
+	granted = session_workspace_capability_policy()->for_mode(mode_value);
 
 	if (!granted)
 		return NULL;
 
-	if (!sp_set_has(granted,
+	if (!Set::has(granted,
 			tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE))) {
 		session_workspace_audit_denied_mutation(
 			"gitlab_mr_merge",
@@ -2777,7 +2777,7 @@ static struct tool_handler_result *gitlab_merge(struct tool_execution_context *c
 	}
 
 	if (sp_streq(mode, "ask")) {
-		struct tool_result *blocked;
+		ToolResult *blocked;
 		char *prompt;
 
 		prompt = sp_fmt("Merge GitLab merge request !%s at %s… into main "
@@ -2804,7 +2804,7 @@ static struct tool_handler_result *gitlab_merge(struct tool_execution_context *c
 								NULL);
 
 			return classified_status(sp_fmt("ERROR gitlab_mr_merge: %s",
-							tool_result_to_legacy_text(blocked)),
+							blocked->to_legacy_text()),
 						 TOOL_RESULT_STATUS_DENIED);
 		}
 
@@ -2845,8 +2845,8 @@ static struct tool_handler_result *gitlab_merge(struct tool_execution_context *c
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_gitlab_mr_merge(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_gitlab_mr_merge(ToolExecutionContext *context,
 					 const sp_val *args)
 {
 	return gitlab_merge(context, args, false, NULL);
@@ -2865,8 +2865,8 @@ tool_handlers_registered_gitlab_mr_merge(struct tool_execution_context *context,
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_gitlab_mr_merge_skip_ci(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_gitlab_mr_merge_skip_ci(ToolExecutionContext *context,
 						 const sp_val *args,
 						 sp_val *cancel_pending_pipeline_id)
 {
@@ -2881,11 +2881,11 @@ tool_handlers_registered_gitlab_mr_merge_skip_ci(struct tool_execution_context *
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_search_internet(struct tool_execution_context *context,
+ToolHandlerResult *
+tool_handlers_registered_search_internet(ToolExecutionContext *context,
 					 const sp_val *args)
 {
-	struct spinner *spinner;
+	Spinner *spinner;
 	const char *query;
 	char *result;
 
@@ -2895,9 +2895,9 @@ tool_handlers_registered_search_internet(struct tool_execution_context *context,
 	query = sp_strip(arg_text(args, "query"));
 	sp_print("%s", "");
 	terminal_ui_tool_use("Web", query, C_TOOL);
-	spinner = spinner_enter(spinner_new("Searching the web…"));
+	spinner = (Spinner::create("Searching the web…"))->enter();
 	result = tool_handlers_web_search(query, 6);
-	spinner_exit(spinner);
+	spinner->exit();
 
 	if (!result)
 		return NULL;
@@ -2942,13 +2942,13 @@ static int save_document(void *ctx)
  * @exception FetchRefused when the download is refused.
  */
 
-static char *fetch_url_to_disk(struct tool_execution_context *context, const char *url,
-			       const char *save_as, bool *ok, struct mutation_outcome **outcome)
+static char *fetch_url_to_disk(ToolExecutionContext *context, const char *url,
+			       const char *save_as, bool *ok, MutationOutcome **outcome)
 {
 	struct web_fetch_download_result *download;
 	struct write_job job = { 0 };
-	struct tool_result *blocked;
-	struct spinner *spinner;
+	ToolResult *blocked;
+	Spinner *spinner;
 	const char *protected_;
 	const char *fpath;
 	char *result;
@@ -2966,7 +2966,7 @@ static char *fetch_url_to_disk(struct tool_execution_context *context, const cha
 		reason = sp_strdup(sp_err_msg());
 		sp_err_clear();
 		session_workspace_audit_rejected_mutation("fetch_url", reason,
-							  sp_strv_of(save_as, NULL));
+							  Strv::of(save_as, NULL));
 
 		return sp_fmt("ERROR fetch_url: %s", reason);
 	}
@@ -2981,14 +2981,14 @@ static char *fetch_url_to_disk(struct tool_execution_context *context, const cha
 
 	if (*protected_) {
 		session_workspace_audit_rejected_mutation("fetch_url", "protected target",
-							  sp_strv_of(fpath, NULL));
+							  Strv::of(fpath, NULL));
 
 		return sp_fmt("ERROR fetch_url: %s.", protected_);
 	}
 
-	spinner = spinner_enter(spinner_new("Downloading…"));
+	spinner = (Spinner::create("Downloading…"))->enter();
 	download = web_fetch_download(url, NULL);
-	spinner_exit(spinner);
+	spinner->exit();
 
 	if (!download)
 		return NULL;
@@ -2996,10 +2996,10 @@ static char *fetch_url_to_disk(struct tool_execution_context *context, const cha
 	blocked = session_workspace_authorize_mutation(
 		sp_fmt("Save %s%s%s (%zu KB, %s) to %s%s%s ?", C_BOLD, download->final_url, C_RST,
 		       download->data.len / 1024, download->content_type, C_BOLD, save_as, C_RST),
-		"fetch_url", sp_strv_of(fpath, NULL), NULL);
+		"fetch_url", Strv::of(fpath, NULL), NULL);
 
 	if (blocked)
-		return tool_result_to_legacy_text(blocked);
+		return blocked->to_legacy_text();
 
 	if (sp_err())
 		return NULL;
@@ -3009,7 +3009,7 @@ static char *fetch_url_to_disk(struct tool_execution_context *context, const cha
 			return NULL;
 
 		session_workspace_audit_rejected_mutation("fetch_url", "checkpoint capture failed",
-							  sp_strv_of(fpath, NULL));
+							  Strv::of(fpath, NULL));
 
 		return sp_fmt("ERROR: the checkpoint could not capture %s before the "
 			      "download was saved, so the change could not be made "
@@ -3051,13 +3051,13 @@ static char *fetch_url_to_disk(struct tool_execution_context *context, const cha
  * @return The result; NULL with a pending error.
  */
 
-struct tool_handler_result *
-tool_handlers_registered_fetch_url(struct tool_execution_context *context, const sp_val *args)
+ToolHandlerResult *
+tool_handlers_registered_fetch_url(ToolExecutionContext *context, const sp_val *args)
 {
 	struct tool_handlers_classified_opts opts = { 0 };
-	struct mutation_outcome *outcome = NULL;
+	MutationOutcome *outcome = NULL;
 	const char *url, *save_as, *pages, *refusal;
-	struct sp_strv *affected = NULL;
+	Strv *affected = NULL;
 	sp_val *meta = NULL;
 	bool mutation = false;
 	char *result;
@@ -3100,13 +3100,13 @@ tool_handlers_registered_fetch_url(struct tool_execution_context *context, const
 		}
 	} else {
 		struct web_fetch_fetch_opts fetch_opts = { 0 };
-		struct spinner *spinner = spinner_enter(spinner_new("Reading the page…"));
-		struct fetch_result *page;
+		Spinner *spinner = (Spinner::create("Reading the page…"))->enter();
+		FetchResult *page;
 
 		fetch_opts.pages = *pages ? pages : NULL;
 		page = web_fetch_fetch(url, &fetch_opts);
-		spinner_exit(spinner);
-		result = page ? fetch_result_render(page) : NULL;
+		spinner->exit();
+		result = page ? page->render() : NULL;
 	}
 
 	if (!result) {
@@ -3142,7 +3142,7 @@ tool_handlers_registered_fetch_url(struct tool_execution_context *context, const
 bool tool_handlers_network_enabled(void)
 {
 	if (!network_ready) {
-		const struct sp_strv *argv = sp_app_argv();
+		const Strv *argv = sp_app_argv();
 		bool offline = false;
 		size_t i;
 

@@ -47,10 +47,10 @@ enum abort_reason {
  */
 
 struct xfer {
-	const struct sp_http_req *req;
-	struct sp_http_resp *resp;
+	const HttpReq *req;
+	HttpResp *resp;
 	CURL *curl;
-	struct sp_buf *body;       /**< Collected body, when not streamed. */
+	Buf *body;       /**< Collected body, when not streamed. */
 	size_t received;           /**< Body bytes of the final response so far. */
 	bool follow;               /**< A redirect answer will be followed. */
 	bool skip_body;            /**< This answer is a redirect: drop its body. */
@@ -95,9 +95,9 @@ static double now_s(void)
  * @return The request.
  */
 
-struct sp_http_req *sp_http_req_new(const char *method, const char *url)
+HttpReq *HttpReq::create(const char *method, const char *url)
 {
-	struct sp_http_req *req = SP_NEW(struct sp_http_req);
+	HttpReq *req = SP_NEW(HttpReq);
 
 	req->method = method;
 	req->url = url;
@@ -108,16 +108,15 @@ struct sp_http_req *sp_http_req_new(const char *method, const char *url)
 /**
  * @brief Appends a "Name: value" header to a request.
  *
- * @param req    The request.
  * @param name   Header name.
  * @param value  Its value.
  */
 
-void sp_http_req_header(struct sp_http_req *req, const char *name, const char *value)
+void HttpReq::header(const char *name, const char *value)
 {
-	if (!req->headers)
-		req->headers = sp_strv_new();
-	sp_strv_push(req->headers, sp_cat(name, ": ", value, NULL));
+	if (!this->headers)
+		this->headers = Strv::create();
+	this->headers->push(sp_cat(name, ": ", value, NULL));
 }
 
 /**
@@ -129,7 +128,7 @@ void sp_http_req_header(struct sp_http_req *req, const char *name, const char *v
  * @return Index of the line; -1 when absent.
  */
 
-static ssize_t header_index(const struct sp_strv *headers, const char *name, size_t from)
+static ssize_t header_index(const Strv *headers, const char *name, size_t from)
 {
 	size_t nlen = strlen(name);
 
@@ -164,33 +163,31 @@ static const char *header_value(const char *line)
 /**
  * @brief A response header, whatever its case.
  *
- * @param resp  The response.
  * @param name  Header name.
  * @return The value of the first header of that name; NULL when absent.
  */
 
-const char *sp_http_resp_header(const struct sp_http_resp *resp, const char *name)
+const char *HttpResp::header(const char *name) const
 {
-	ssize_t i = header_index(resp->headers, name, 0);
+	ssize_t i = header_index(this->headers, name, 0);
 
-	return i < 0 ? NULL : header_value(resp->headers->items[i]);
+	return i < 0 ? NULL : header_value(this->headers->items[i]);
 }
 
 /**
  * @brief Every value of a repeated response header, whatever its case.
  *
- * @param resp  The response.
  * @param name  Header name.
  * @return The values in order; empty when absent.
  */
 
-struct sp_strv *sp_http_resp_header_all(const struct sp_http_resp *resp, const char *name)
+Strv *HttpResp::header_all(const char *name) const
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	ssize_t i = -1;
 
-	while ((i = header_index(resp->headers, name, (size_t)(i + 1))) >= 0)
-		sp_strv_push(out, header_value(resp->headers->items[i]));
+	while ((i = header_index(this->headers, name, (size_t)(i + 1))) >= 0)
+		out->push(header_value(this->headers->items[i]));
 
 	return out;
 }
@@ -198,14 +195,13 @@ struct sp_strv *sp_http_resp_header_all(const struct sp_http_resp *resp, const c
 /**
  * @brief The body parsed as JSON.
  *
- * @param resp  The response.
  * @return The value; NULL with a pending error.
  * @exception JSONDecodeError when the body is not JSON.
  */
 
-sp_val *sp_http_resp_json(const struct sp_http_resp *resp)
+sp_val *HttpResp::json() const
 {
-	return sp_json_loads(resp->body ? resp->body : "");
+	return sp_json_loads(this->body ? this->body : "");
 }
 
 /**
@@ -220,7 +216,7 @@ sp_val *sp_http_resp_json(const struct sp_http_resp *resp)
  * @exception HTTPStatusError for a status from 400 to 599.
  */
 
-int sp_http_raise_for_status(const struct sp_http_resp *resp)
+int sp_http_raise_for_status(const HttpResp *resp)
 {
 	const char *kind;
 	sp_val *payload;
@@ -287,11 +283,11 @@ static bool headers_complete(struct xfer *x)
 	int64_t length;
 
 	x->skip_body = x->follow && is_redirect(x->resp->status) &&
-		       sp_http_resp_header(x->resp, "Location");
+		       x->resp->header("Location");
 	if (x->skip_body)
 		return true;
 
-	cl = sp_http_resp_header(x->resp, "Content-Length");
+	cl = x->resp->header("Content-Length");
 	if (x->req->max_bytes && !x->req->truncate && cl && sp_parse_int(cl, &length) &&
 	    length > (int64_t)x->req->max_bytes) {
 		x->abort = ABORT_TOO_LARGE;
@@ -321,14 +317,14 @@ static bool headers_complete(struct xfer *x)
 static size_t on_header(char *data, size_t size, size_t n, void *arg)
 {
 	struct xfer *x = static_cast<xfer*>(arg);
-	struct sp_http_resp *resp = x->resp;
+	HttpResp *resp = x->resp;
 	size_t len = size * n;
 	char *line = chomp(data, len);
 
 	if (sp_startswith(line, "HTTP/")) {
 		const char *sp = strchr(line, ' ');
 
-		resp->headers = sp_strv_new();
+		resp->headers = Strv::create();
 		resp->version = sp ? sp_strndup(line, (size_t)(sp - line)) : line;
 		resp->status = sp ? atoi(sp + 1) : 0;
 		sp = sp ? strchr(sp + 1, ' ') : NULL;
@@ -353,10 +349,10 @@ static size_t on_header(char *data, size_t size, size_t n, void *arg)
 		char *name, *value;
 
 		if (sp_partition(line, ":", &name, &value))
-			sp_strv_push(resp->headers, sp_cat(sp_rstrip(name), ": ", sp_strip(value),
+			resp->headers->push(sp_cat(sp_rstrip(name), ": ", sp_strip(value),
 							   NULL));
 		else
-			sp_strv_push(resp->headers, line);
+			resp->headers->push(line);
 	}
 
 	return len;
@@ -406,7 +402,7 @@ static size_t on_write(char *data, size_t size, size_t n, void *arg)
 				return 0;
 			}
 		} else {
-			sp_buf_addn(x->body, data, keep);
+			x->body->addn(data, keep);
 		}
 	}
 
@@ -569,12 +565,12 @@ static bool http_scheme(const char *url)
 
 static const char *url_host(const char *url, int *port)
 {
-	struct sp_url *u = sp_url_split(url);
-	const char *host = sp_url_hostname(u);
+	Url *u = Url::split(url);
+	const char *host = u->hostname();
 	int p;
 
 	sp_err_clear();
-	p = sp_url_port(u);
+	p = u->port();
 	if (p <= 0 || sp_err()) {
 		sp_err_clear();
 		p = strncasecmp(url, "https:", 6) == 0 ? 443 : 80;
@@ -598,9 +594,9 @@ static const char *url_host(const char *url, int *port)
  */
 
 static int perform(struct xfer *x, const char *method, const char *url, bool body,
-		   const struct sp_strv *headers, double timeout)
+		   const Strv *headers, double timeout)
 {
-	const struct sp_http_req *req = x->req;
+	const HttpReq *req = x->req;
 	char errbuf[CURL_ERROR_SIZE] = "";
 	struct curl_slist *hl = NULL, *resolve = NULL;
 	CURL *curl;
@@ -618,8 +614,8 @@ static int perform(struct xfer *x, const char *method, const char *url, bool bod
 	x->redirect = NULL;
 	x->last_dl = x->last_ul = 0;
 	x->last_activity = now_s();
-	x->body = sp_buf_new();
-	x->resp->headers = sp_strv_new();
+	x->body = Buf::create();
+	x->resp->headers = Strv::create();
 	x->resp->status = 0;
 	x->resp->reason = "";
 	x->resp->truncated = false;
@@ -719,12 +715,12 @@ static int perform(struct xfer *x, const char *method, const char *url, bool bod
  * @param name     Header name, any case.
  */
 
-static void drop_header(struct sp_strv *headers, const char *name)
+static void drop_header(Strv *headers, const char *name)
 {
 	ssize_t i;
 
 	while ((i = header_index(headers, name, 0)) >= 0)
-		sp_strv_pop(headers, i);
+		headers->pop(i);
 }
 
 /**
@@ -747,11 +743,11 @@ static void drop_header(struct sp_strv *headers, const char *name)
  *            transfer.
  */
 
-struct sp_http_resp *sp_http_request(const struct sp_http_req *req)
+HttpResp *sp_http_request(const HttpReq *req)
 {
-	struct sp_http_resp *resp = SP_NEW(struct sp_http_resp);
+	HttpResp *resp = SP_NEW(HttpResp);
 	struct xfer x = { .req = req, .resp = resp };
-	struct sp_strv *headers = req->headers ? sp_strv_copy(req->headers) : sp_strv_new();
+	Strv *headers = req->headers ? req->headers->copy() : Strv::create();
 	double start = now_s();
 	const char *method, *url = req->url;
 	bool body = req->body != NULL;
@@ -760,13 +756,13 @@ struct sp_http_resp *sp_http_request(const struct sp_http_req *req)
 	pthread_once(&curl_once, curl_init_once);
 
 	if (!url || !http_scheme(url))
-		return static_cast<sp_http_resp*>(sp_raise(&ValueError, "unsupported URL: %s", url ? sp_repr(url) : "None"));
+		return static_cast<HttpResp*>(sp_raise(&ValueError, "unsupported URL: %s", url ? sp_repr(url) : "None"));
 
 	method = req->method ? req->method : (body ? "POST" : "GET");
 	if (!*method)
-		return static_cast<sp_http_resp*>(sp_raise(&ValueError, "empty method"));
+		return static_cast<HttpResp*>(sp_raise(&ValueError, "empty method"));
 
-	resp->history = sp_strv_new();
+	resp->history = Strv::create();
 	x.follow = req->follow_redirects;
 
 	for (;;) {
@@ -776,7 +772,7 @@ struct sp_http_resp *sp_http_request(const struct sp_http_req *req)
 		if (req->timeout > 0) {
 			left = req->timeout - (now_s() - start);
 			if (left <= 0)
-				return static_cast<sp_http_resp*>(sp_raise(&HTTPTimeoutError, "%s: timed out", url));
+				return static_cast<HttpResp*>(sp_raise(&HTTPTimeoutError, "%s: timed out", url));
 		}
 
 		if (perform(&x, method, url, body, headers, left) < 0)
@@ -787,13 +783,13 @@ struct sp_http_resp *sp_http_request(const struct sp_http_req *req)
 			break;
 
 		if ((int)resp->history->len >= max)
-			return static_cast<sp_http_resp*>(sp_raise(&HTTPRedirectError, "Exceeded %d redirects.", max));
+			return static_cast<HttpResp*>(sp_raise(&HTTPRedirectError, "Exceeded %d redirects.", max));
 
-		sp_strv_push(resp->history, url);
+		resp->history->push(url);
 
 		if (!sp_streq(url_host(url, NULL), url_host(next, NULL))) {
 			if (req->resolve_ip)
-				return static_cast<sp_http_resp*>(sp_raise(&HTTPRedirectError, "%s redirects to another host "
+				return static_cast<HttpResp*>(sp_raise(&HTTPRedirectError, "%s redirects to another host "
 						"than the pinned address: %s", url, next));
 			drop_header(headers, "Authorization");
 		}
@@ -809,12 +805,12 @@ struct sp_http_resp *sp_http_request(const struct sp_http_req *req)
 		}
 
 		if (!http_scheme(next))
-			return static_cast<sp_http_resp*>(sp_raise(&HTTPRedirectError,
+			return static_cast<HttpResp*>(sp_raise(&HTTPRedirectError,
 					"%s redirects to an unsupported URL: %s", url, next));
 		url = next;
 	}
 
-	resp->body = sp_buf_str(x.body);
+	resp->body = x.body->str();
 	resp->body_len = x.body->len;
 	resp->elapsed = now_s() - start;
 
@@ -830,9 +826,9 @@ struct sp_http_resp *sp_http_request(const struct sp_http_req *req)
  * @return The response; NULL with a pending error, as sp_http_request().
  */
 
-struct sp_http_resp *sp_http_get(const char *url, struct sp_strv *headers, double timeout)
+HttpResp *sp_http_get(const char *url, Strv *headers, double timeout)
 {
-	struct sp_http_req *req = sp_http_req_new("GET", url);
+	HttpReq *req = HttpReq::create("GET", url);
 
 	req->headers = headers;
 	req->timeout = timeout;
@@ -851,18 +847,18 @@ struct sp_http_resp *sp_http_get(const char *url, struct sp_strv *headers, doubl
  * @return The response; NULL with a pending error, as sp_http_request().
  */
 
-struct sp_http_resp *sp_http_post_json(const char *url, const sp_val *body,
-				       struct sp_strv *headers, double timeout)
+HttpResp *sp_http_post_json(const char *url, const sp_val *body,
+				       Strv *headers, double timeout)
 {
-	struct sp_http_req *req = sp_http_req_new("POST", url);
+	HttpReq *req = HttpReq::create("POST", url);
 	char *text = sp_json_dumps_ex(body, SP_JSON_UNICODE | SP_JSON_COMPACT, -1);
 
 	if (!text)
 		return NULL;
 
-	req->headers = headers ? sp_strv_copy(headers) : sp_strv_new();
+	req->headers = headers ? headers->copy() : Strv::create();
 	if (header_index(req->headers, "Content-Type", 0) < 0)
-		sp_strv_push(req->headers, "Content-Type: application/json");
+		req->headers->push("Content-Type: application/json");
 	req->body = text;
 	req->body_len = strlen(text);
 	req->timeout = timeout;
@@ -876,14 +872,14 @@ struct sp_http_resp *sp_http_post_json(const char *url, const sp_val *body,
  * @return The parser.
  */
 
-struct sp_sse *sp_sse_new(void)
+Sse *Sse::create()
 {
-	struct sp_sse *sse = SP_NEW(struct sp_sse);
+	Sse *sse = SP_NEW(Sse);
 
-	sse->line = sp_buf_new();
-	sse->data = sp_strv_new();
+	sse->line = Buf::create();
+	sse->data = Strv::create();
 	sse->retry = -1;
-	sse->ready = sp_vec_new();
+	sse->ready = Vec::create();
 
 	return sse;
 }
@@ -895,7 +891,7 @@ struct sp_sse *sp_sse_new(void)
  * @param line  The line, without its end.
  */
 
-static void sse_line(struct sp_sse *sse, const char *line)
+static void sse_line(Sse *sse, const char *line)
 {
 	char *field, *value;
 	int64_t retry;
@@ -912,9 +908,9 @@ static void sse_line(struct sp_sse *sse, const char *line)
 		ev->data = sp_join("\n", sse->data);
 		ev->id = sse->id;
 		ev->retry = sse->retry;
-		sp_vec_push(sse->ready, ev);
+		sse->ready->push(ev);
 		sse->event = NULL;
-		sse->data = sp_strv_new();
+		sse->data = Strv::create();
 		sse->retry = -1;
 
 		return;
@@ -933,7 +929,7 @@ static void sse_line(struct sp_sse *sse, const char *line)
 	if (strcmp(field, "event") == 0)
 		sse->event = value;
 	else if (strcmp(field, "data") == 0)
-		sp_strv_push(sse->data, value);
+		sse->data->push(value);
 	else if (strcmp(field, "id") == 0)
 		sse->id = value;
 	else if (strcmp(field, "retry") == 0 && sp_parse_int(value, &retry))
@@ -941,28 +937,27 @@ static void sse_line(struct sp_sse *sse, const char *line)
 }
 
 /**
- * @brief Feeds bytes; complete events become available to sp_sse_next().
+ * @brief Feeds bytes; complete events become available to Sse::get_next().
  *
- * @param sse   The parser.
  * @param data  Bytes of the stream.
  * @param len   Their number.
  */
 
-void sp_sse_feed(struct sp_sse *sse, const char *data, size_t len)
+void Sse::feed(const char *data, size_t len)
 {
 	for (size_t i = 0; i < len; i++) {
 		char c = data[i];
 
-		if (c == '\n' && sse->last_cr) {
-			sse->last_cr = false;
+		if (c == '\n' && this->last_cr) {
+			this->last_cr = false;
 			continue;
 		}
-		sse->last_cr = c == '\r';
+		this->last_cr = c == '\r';
 		if (c == '\r' || c == '\n') {
-			sse_line(sse, sp_buf_str(sse->line));
-			sse->line = sp_buf_new();
+			sse_line(this, this->line->str());
+			this->line = Buf::create();
 		} else {
-			sp_buf_addc(sse->line, c);
+			this->line->addc(c);
 		}
 	}
 }
@@ -971,39 +966,37 @@ void sp_sse_feed(struct sp_sse *sse, const char *data, size_t len)
  * @brief Ends the stream: a last unterminated line is read, and an event
  *        that no blank line closed is dropped.
  *
- * @param sse  The parser.
  */
 
-void sp_sse_finish(struct sp_sse *sse)
+void Sse::finish()
 {
-	if (sse->line->len)
-		sse_line(sse, sp_buf_str(sse->line));
-	sse->line = sp_buf_new();
-	sse->last_cr = false;
-	sse->event = NULL;
-	sse->data = sp_strv_new();
-	sse->retry = -1;
+	if (this->line->len)
+		sse_line(this, this->line->str());
+	this->line = Buf::create();
+	this->last_cr = false;
+	this->event = NULL;
+	this->data = Strv::create();
+	this->retry = -1;
 }
 
 /**
  * @brief Takes the next complete event.
  *
- * @param sse  The parser.
  * @return The event; NULL when none is ready.
  */
 
-struct sp_sse_event *sp_sse_next(struct sp_sse *sse)
+struct sp_sse_event *Sse::get_next()
 {
-	if (sse->next >= sse->ready->len) {
-		if (sse->next) {
-			sp_vec_clear(sse->ready);
-			sse->next = 0;
+	if (this->next >= this->ready->len) {
+		if (this->next) {
+			this->ready->clear();
+			this->next = 0;
 		}
 
 		return NULL;
 	}
 
-	return static_cast<sp_sse_event*>(sse->ready->items[sse->next++]);
+	return static_cast<sp_sse_event*>(this->ready->items[this->next++]);
 }
 
 /**
@@ -1011,11 +1004,11 @@ struct sp_sse_event *sp_sse_next(struct sp_sse *sse)
  */
 
 struct sse_stream {
-	struct sp_sse *parser;
+	Sse *parser;
 	sp_http_sse_fn on_event;
 	void *ctx;
 	bool parse;                /**< The status is 2xx: the body is the stream. */
-	struct sp_buf *error_body; /**< Otherwise the body, for the caller. */
+	Buf *error_body; /**< Otherwise the body, for the caller. */
 	size_t cap;
 };
 
@@ -1027,7 +1020,7 @@ struct sse_stream {
  * @return 0.
  */
 
-static int sse_on_response(void *arg, const struct sp_http_resp *resp)
+static int sse_on_response(void *arg, const HttpResp *resp)
 {
 	struct sse_stream *s = static_cast<sse_stream*>(arg);
 
@@ -1053,13 +1046,13 @@ static int sse_on_data(void *arg, const char *data, size_t len)
 	if (!s->parse) {
 		size_t room = s->error_body->len < s->cap ? s->cap - s->error_body->len : 0;
 
-		sp_buf_addn(s->error_body, data, len < room ? len : room);
+		s->error_body->addn(data, len < room ? len : room);
 
 		return 0;
 	}
 
-	sp_sse_feed(s->parser, data, len);
-	while ((ev = sp_sse_next(s->parser)))
+	s->parser->feed(data, len);
+	while ((ev = s->parser->get_next()))
 		if (s->on_event(s->ctx, ev))
 			return 1;
 
@@ -1080,20 +1073,20 @@ static int sse_on_data(void *arg, const char *data, size_t len)
  * @return The response; NULL with a pending error, as sp_http_request().
  */
 
-struct sp_http_resp *sp_http_stream_sse(const struct sp_http_req *req, sp_http_sse_fn on_event,
+HttpResp *sp_http_stream_sse(const HttpReq *req, sp_http_sse_fn on_event,
 					void *ctx)
 {
-	struct sp_http_req copy = *req;
+	HttpReq copy = *req;
 	struct sse_stream s = {
-		.parser = sp_sse_new(), .on_event = on_event, .ctx = ctx,
-		.error_body = sp_buf_new(),
+		.parser = Sse::create(), .on_event = on_event, .ctx = ctx,
+		.error_body = Buf::create(),
 		.cap = req->max_bytes ? req->max_bytes : SSE_ERROR_BODY_CAP,
 	};
-	struct sp_http_resp *resp;
+	HttpResp *resp;
 
-	copy.headers = req->headers ? sp_strv_copy(req->headers) : sp_strv_new();
+	copy.headers = req->headers ? req->headers->copy() : Strv::create();
 	if (header_index(copy.headers, "Accept", 0) < 0)
-		sp_strv_push(copy.headers, "Accept: text/event-stream");
+		copy.headers->push("Accept: text/event-stream");
 	copy.on_data = sse_on_data;
 	copy.data_ctx = &s;
 	copy.on_response = sse_on_response;
@@ -1104,9 +1097,9 @@ struct sp_http_resp *sp_http_stream_sse(const struct sp_http_req *req, sp_http_s
 		return NULL;
 
 	if (s.parse) {
-		sp_sse_finish(s.parser);
+		s.parser->finish();
 	} else {
-		resp->body = sp_buf_str(s.error_body);
+		resp->body = s.error_body->str();
 		resp->body_len = s.error_body->len;
 	}
 

@@ -12,7 +12,7 @@
  * @return Its items joined by "|".
  */
 
-static char *joined(const struct sp_strv *scope)
+static char *joined(const Strv *scope)
 {
 	return sp_join("|", scope);
 }
@@ -28,8 +28,8 @@ static void test_parse_rule(void)
 		"paths: doc/**, src/x.c\npriority: 70\nid: doc-build\n---\nBody text\n");
 
 	SP_EXPECT_STR(joined(r->scope), "projects|family:embedded|family:linux");
-	SP_EXPECT_INT(sp_set_len(r->tasks), 2);
-	SP_EXPECT(sp_set_has(r->tasks, "implementation"));
+	SP_EXPECT_INT(Set::len(r->tasks), 2);
+	SP_EXPECT(Set::has(r->tasks, "implementation"));
 	SP_EXPECT_STR(joined(r->paths), "doc/**|src/x.c");
 	SP_EXPECT_INT(spv_as_int(r->priority, -1), 70);
 	SP_EXPECT_STR(r->rule_id, "doc-build");
@@ -56,15 +56,15 @@ static void test_parse_rule(void)
 
 static void test_skill_candidates(void)
 {
-	struct sp_vec *skills = sp_vec_new();
+	Vec *skills = Vec::create();
 	struct context_sources_skill_entry a = { "a", "A", NULL };
-	struct context_sources_skill_entry b = { "b", "B", sp_strv_of("p", "any", NULL) };
-	struct context_sources_skill_entry c = { "c", "C", sp_strv_of("p", "q", NULL) };
-	struct sp_vec *found;
+	struct context_sources_skill_entry b = { "b", "B", Strv::of("p", "any", NULL) };
+	struct context_sources_skill_entry c = { "c", "C", Strv::of("p", "q", NULL) };
+	Vec *found;
 
-	sp_vec_push(skills, &a);
-	sp_vec_push(skills, &b);
-	sp_vec_push(skills, &c);
+	skills->push(&a);
+	skills->push(&b);
+	skills->push(&c);
 	found = context_sources_skill_candidates(skills);
 	SP_EXPECT_STR(joined(SP_VEC_AT(struct candidate, found, 0)->scope),
 		      "nowhere|" CONTEXT_SOURCES_NO_SCOPE);

@@ -19,38 +19,38 @@
  * @return The parser.
  */
 
-static struct sp_args *make_parser(void)
+static Args *make_parser(void)
 {
 	struct sp_args_parser_opt popts = {
 		.description = "Mine grounded preference data from canonical SPEAR episodes.",
 	};
-	struct sp_args *parser = sp_args_new(&popts);
+	Args *parser = Args::create(&popts);
 
-	sp_args_add(parser, "--source", SP_TEMP(struct sp_args_opt, { .required = true }));
-	sp_args_add(parser, "--output", SP_TEMP(struct sp_args_opt, { .required = true }));
-	sp_args_add(parser, "--profile", SP_TEMP(struct sp_args_opt, {
+	parser->add("--source", SP_TEMP(struct sp_args_opt, { .required = true }));
+	parser->add("--output", SP_TEMP(struct sp_args_opt, { .required = true }));
+	parser->add("--profile", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(preference_profile_str(PREFERENCE_PROFILE_PAIRED_DPO)),
-		.choices = sp_args_choices("paired_dpo", "unpaired_outcome", NULL) }));
-	sp_args_add(parser, "--train-percent", SP_TEMP(struct sp_args_opt, {
+		.choices = Args::choices("paired_dpo", "unpaired_outcome", NULL) }));
+	parser->add("--train-percent", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(90), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--validation-percent", SP_TEMP(struct sp_args_opt, {
+	parser->add("--validation-percent", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(5), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--test-percent", SP_TEMP(struct sp_args_opt, {
+	parser->add("--test-percent", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(5), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--max-approximate-tokens", SP_TEMP(struct sp_args_opt, {
+	parser->add("--max-approximate-tokens", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(32768), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--project", SP_TEMP(struct sp_args_opt, {
+	parser->add("--project", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list() }));
-	sp_args_add(parser, "--split", SP_TEMP(struct sp_args_opt, {
+	parser->add("--split", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
-		.choices = sp_args_choices("train", "validation", "test", NULL) }));
-	sp_args_add(parser, "--superseded-memory-id", SP_TEMP(struct sp_args_opt, {
+		.choices = Args::choices("train", "validation", "test", NULL) }));
+	parser->add("--superseded-memory-id", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list() }));
-	sp_args_add(parser, "--allow-external-web", SP_TEMP(struct sp_args_opt, {
+	parser->add("--allow-external-web", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--dry-run", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--report-only", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--rebuild-index", SP_TEMP(struct sp_args_opt, {
+	parser->add("--dry-run", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
+	parser->add("--report-only", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
+	parser->add("--rebuild-index", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE }));
 
 	return parser;
@@ -64,9 +64,9 @@ static struct sp_args *make_parser(void)
  * @return The sorted distinct strings.
  */
 
-static struct sp_strv *sorted_set(const sp_val *args, const char *dest)
+static Strv *sorted_set(const sp_val *args, const char *dest)
 {
-	return sp_strv_sorted(sp_strv_unique(sp_args_get_strv(args, dest)));
+	return (Strv::unique(Args::get_strv(args, dest)))->sorted();
 }
 
 /**
@@ -78,49 +78,49 @@ static struct sp_strv *sorted_set(const sp_val *args, const char *dest)
 
 static int run(const sp_val *args)
 {
-	struct preference_configuration *configuration = preference_configuration_new();
-	struct preference_dataset_builder *builder;
-	struct preference_build_result *result;
-	struct training_store *store;
+	PreferenceConfiguration *configuration = PreferenceConfiguration::create();
+	PreferenceDatasetBuilder *builder;
+	PreferenceBuildResult *result;
+	TrainingStore *store;
 	const char *dataset_dir = NULL;
 	sp_val *summary;
 	char *text;
-	bool dry_run = sp_args_get_bool(args, "dry_run");
-	bool report_only = sp_args_get_bool(args, "report_only");
+	bool dry_run = Args::get_bool(args, "dry_run");
+	bool report_only = Args::get_bool(args, "report_only");
 
-	configuration->split->train = sp_args_get_int(args, "train_percent", 90);
-	configuration->split->validation = sp_args_get_int(args, "validation_percent", 5);
-	configuration->split->test = sp_args_get_int(args, "test_percent", 5);
+	configuration->split->train = Args::get_int(args, "train_percent", 90);
+	configuration->split->validation = Args::get_int(args, "validation_percent", 5);
+	configuration->split->test = Args::get_int(args, "test_percent", 5);
 
-	if (split_configuration_validate(configuration->split) < 0)
+	if (configuration->split->validate() < 0)
 		return -1;
 
-	configuration->profile = sp_args_get_str(args, "profile");
-	configuration->allow_external_web = sp_args_get_bool(args, "allow_external_web");
-	configuration->max_approximate_tokens = sp_args_get_int(args, "max_approximate_tokens",
+	configuration->profile = Args::get_str(args, "profile");
+	configuration->allow_external_web = Args::get_bool(args, "allow_external_web");
+	configuration->max_approximate_tokens = Args::get_int(args, "max_approximate_tokens",
 								  32768);
 	configuration->project_filters = sorted_set(args, "project");
 	configuration->split_filters = sorted_set(args, "split");
 	configuration->superseded_memory_ids = sorted_set(args, "superseded_memory_id");
 
-	if (preference_configuration_validate(configuration) < 0)
+	if (configuration->validate() < 0)
 		return -1;
 
-	store = training_store_new(sp_args_get_str(args, "source"));
+	store = TrainingStore::create(Args::get_str(args, "source"));
 
 	if (!store)
 		return -1;
 
-	builder = preference_dataset_builder_new(store, configuration, NULL, NULL);
+	builder = PreferenceDatasetBuilder::create(store, configuration, NULL, NULL);
 
 	if (!builder)
 		return -1;
 
-	if (sp_args_get_bool(args, "rebuild_index") && !(dry_run || report_only) &&
-	    preference_dataset_builder_rebuild_index(builder) < 0)
+	if (Args::get_bool(args, "rebuild_index") && !(dry_run || report_only) &&
+	    builder->rebuild_index() < 0)
 		return -1;
 
-	result = preference_dataset_builder_materialize(builder, sp_args_get_str(args, "output"),
+	result = builder->materialize(Args::get_str(args, "output"),
 							dry_run, report_only, &dataset_dir);
 
 	if (!result)
@@ -155,11 +155,11 @@ static int run(const sp_val *args)
 
 int preference_export_main(int argc, char **argv)
 {
-	struct sp_args *parser = make_parser();
-	sp_val *args = sp_args_parse_argv(parser, argc, argv);
+	Args *parser = make_parser();
+	sp_val *args = parser->parse_argv(argc, argv);
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	if (run(args) < 0) {
 		fflush(stdout);

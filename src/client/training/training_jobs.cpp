@@ -119,7 +119,7 @@ bool training_method_parse(const char *text, enum training_method *method)
  * @return The value written in job files, e.g. "RUNNING".
  */
 
-const char *training_job_status_str(enum training_job_status status)
+const char *TrainingJob::status_str(enum training_job_status status)
 {
 	return training_job_status_values[status];
 }
@@ -132,7 +132,7 @@ const char *training_job_status_str(enum training_job_status status)
  * @return true when text names a status.
  */
 
-bool training_job_status_parse(const char *text, enum training_job_status *status)
+bool TrainingJob::status_parse(const char *text, enum training_job_status *status)
 {
 	size_t i;
 
@@ -159,7 +159,7 @@ bool training_job_status_parse(const char *text, enum training_job_status *statu
 
 char *training_jobs_utc_now(void)
 {
-	return sp_datetime_now_iso(true, NULL);
+	return Datetime::now_iso(true, NULL);
 }
 
 /**
@@ -167,21 +167,21 @@ char *training_jobs_utc_now(void)
  *
  * The schema version is the current one, the status PREPARED, the creation
  * time now, every dict and list empty. The lineage fields are left NULL for
- * the caller to fill before training_job_validate().
+ * the caller to fill before TrainingJob::validate().
  *
  * @return The new job.
  */
 
-struct training_job *training_job_new(void)
+TrainingJob *TrainingJob::create()
 {
-	struct training_job *self = SP_NEW(struct training_job);
+	TrainingJob *self = SP_NEW(TrainingJob);
 
 	self->dataset_checksums = spv_dict();
 	self->schema_version = TRAINING_JOBS_JOB_SCHEMA_VERSION;
 	self->created_at = training_jobs_utc_now();
-	self->status = training_job_status_str(TRAINING_JOB_STATUS_PREPARED);
+	self->status = TrainingJob::status_str(TRAINING_JOB_STATUS_PREPARED);
 	self->remote_process_identity = spv_dict();
-	self->artifact_references = sp_strv_new();
+	self->artifact_references = Strv::create();
 	self->training_library_metadata = spv_dict();
 	self->hardware_metadata = spv_dict();
 	self->progress_metrics = spv_dict();
@@ -193,29 +193,28 @@ struct training_job *training_job_new(void)
 /**
  * @brief Applies the checks a job must pass once its fields are set.
  *
- * @param self  Job to check.
  * @return 0 when the job is well formed, -1 with a pending error otherwise.
  * @exception TrainingJobError when the identifier is unsafe, the schema
  *            unsupported, the method or status unknown, or the bundle
  *            lineage incomplete.
  */
 
-int training_job_validate(const struct training_job *self)
+int TrainingJob::validate() const
 {
-	if (!training_job_store_validate_job_id(self->job_id))
+	if (!TrainingJobStore::validate_job_id(this->job_id))
 		return -1;
 
-	if (self->schema_version != TRAINING_JOBS_JOB_SCHEMA_VERSION)
+	if (this->schema_version != TRAINING_JOBS_JOB_SCHEMA_VERSION)
 		return SP_RAISE_INT(&TrainingJobError, "unsupported training job schema");
 
-	if (!training_method_parse(self->method, NULL))
+	if (!training_method_parse(this->method, NULL))
 		return SP_RAISE_INT(&TrainingJobError, "invalid training method");
 
-	if (!training_job_status_parse(self->status, NULL))
+	if (!TrainingJob::status_parse(this->status, NULL))
 		return SP_RAISE_INT(&TrainingJobError, "invalid training job status");
 
-	if (sp_empty(self->bundle_id) || sp_empty(self->bundle_checksum) ||
-	    sp_empty(self->training_config_checksum))
+	if (sp_empty(this->bundle_id) || sp_empty(this->bundle_checksum) ||
+	    sp_empty(this->training_config_checksum))
 		return SP_RAISE_INT(&TrainingJobError, "training job lineage is incomplete");
 
 	return 0;
@@ -224,41 +223,40 @@ int training_job_validate(const struct training_job *self)
 /**
  * @brief Gives the job as the dict stored in job.json.
  *
- * @param self  Job to serialise.
  * @return A dict holding every field under its own name.
  */
 
-sp_val *training_job_to_val(const struct training_job *self)
+sp_val *TrainingJob::to_val() const
 {
 	return spv_dict_of(
-		"job_id", spv_str(self->job_id),
-		"method", spv_str(self->method),
-		"bundle_id", spv_str(self->bundle_id),
-		"bundle_path", spv_str(self->bundle_path),
-		"bundle_checksum", spv_str(self->bundle_checksum),
-		"training_config_checksum", spv_str(self->training_config_checksum),
-		"source_model", spv_str(self->source_model),
-		"source_model_revision", spv_str(self->source_model_revision),
-		"dataset_checksums", spv_deepcopy(self->dataset_checksums),
-		"launcher_type", spv_str(self->launcher_type),
-		"target_host", spv_str(self->target_host),
-		"remote_job_directory", spv_str(self->remote_job_directory),
-		"schema_version", spv_int(self->schema_version),
-		"created_at", spv_str(self->created_at),
-		"status", spv_str(self->status),
-		"remote_process_identity", spv_deepcopy(self->remote_process_identity),
-		"start_time", spv_str(self->start_time),
-		"completion_time", spv_str(self->completion_time),
-		"exit_code", spv_deepcopy(self->exit_code),
-		"output_reference", spv_str(self->output_reference),
-		"artifact_references", spv_from_strv(self->artifact_references),
-		"logs_reference", spv_str(self->logs_reference),
-		"failure_summary", spv_str(self->failure_summary),
-		"training_library_metadata", spv_deepcopy(self->training_library_metadata),
-		"hardware_metadata", spv_deepcopy(self->hardware_metadata),
-		"progress_metrics", spv_deepcopy(self->progress_metrics),
-		"readiness_override", spv_bool(self->readiness_override),
-		"inference_handoff", spv_deepcopy(self->inference_handoff),
+		"job_id", spv_str(this->job_id),
+		"method", spv_str(this->method),
+		"bundle_id", spv_str(this->bundle_id),
+		"bundle_path", spv_str(this->bundle_path),
+		"bundle_checksum", spv_str(this->bundle_checksum),
+		"training_config_checksum", spv_str(this->training_config_checksum),
+		"source_model", spv_str(this->source_model),
+		"source_model_revision", spv_str(this->source_model_revision),
+		"dataset_checksums", spv_deepcopy(this->dataset_checksums),
+		"launcher_type", spv_str(this->launcher_type),
+		"target_host", spv_str(this->target_host),
+		"remote_job_directory", spv_str(this->remote_job_directory),
+		"schema_version", spv_int(this->schema_version),
+		"created_at", spv_str(this->created_at),
+		"status", spv_str(this->status),
+		"remote_process_identity", spv_deepcopy(this->remote_process_identity),
+		"start_time", spv_str(this->start_time),
+		"completion_time", spv_str(this->completion_time),
+		"exit_code", spv_deepcopy(this->exit_code),
+		"output_reference", spv_str(this->output_reference),
+		"artifact_references", spv_from_strv(this->artifact_references),
+		"logs_reference", spv_str(this->logs_reference),
+		"failure_summary", spv_str(this->failure_summary),
+		"training_library_metadata", spv_deepcopy(this->training_library_metadata),
+		"hardware_metadata", spv_deepcopy(this->hardware_metadata),
+		"progress_metrics", spv_deepcopy(this->progress_metrics),
+		"readiness_override", spv_bool(this->readiness_override),
+		"inference_handoff", spv_deepcopy(this->inference_handoff),
 		NULL);
 }
 
@@ -326,42 +324,42 @@ static void val_field(const sp_val *value, const char *key, sp_val **out)
  * @return NULL, with TrainingJobError pending.
  */
 
-static void *missing_fields(const struct sp_strv *missing)
+static void *missing_fields(const Strv *missing)
 {
-	struct sp_buf *names = sp_buf_new();
+	Buf *names = Buf::create();
 	size_t i;
 
 	for (i = 0; i < missing->len; i++) {
 		if (i && missing->len > 2)
-			sp_buf_add(names, ", ");
+			names->add(", ");
 
 		if (i && i == missing->len - 1)
-			sp_buf_add(names, missing->len > 2 ? "and " : " and ");
+			names->add(missing->len > 2 ? "and " : " and ");
 
-		sp_buf_add(names, sp_repr(missing->items[i]));
+		names->add(sp_repr(missing->items[i]));
 	}
 
 	return sp_raise(&TrainingJobError,
 			"malformed training job: TrainingJob.__init__() missing %zu required "
 			"positional argument%s: %s", missing->len, missing->len == 1 ? "" : "s",
-			sp_buf_str(names));
+			names->str());
 }
 
 /**
  * @brief Builds a validated job from a stored dict.
  *
- * @param value  Dict as written by training_job_to_val().
+ * @param value  Dict as written by TrainingJob::to_val().
  * @return The job; NULL with a pending error on failure.
  * @exception TrainingJobError when a field is unknown, a required one is
  *            missing or mistyped, or the job fails validation.
  */
 
-struct training_job *training_job_from_val(const sp_val *value)
+TrainingJob *TrainingJob::from_val(const sp_val *value)
 {
-	struct training_job *job;
-	struct sp_strv *unknown = sp_strv_new();
-	struct sp_strv *missing = sp_strv_new();
-	struct sp_buf *listing;
+	TrainingJob *job;
+	Strv *unknown = Strv::create();
+	Strv *missing = Strv::create();
+	Buf *listing;
 	const char *key;
 	const sp_val *item;
 	sp_val *field;
@@ -369,7 +367,7 @@ struct training_job *training_job_from_val(const sp_val *value)
 	bool known;
 
 	if (!spv_is_dict(value))
-		return static_cast<struct training_job*>(sp_raise(&TrainingJobError, "malformed training job: %s",
+		return static_cast<TrainingJob*>(sp_raise(&TrainingJobError, "malformed training job: %s",
 				"argument after ** must be a mapping"));
 
 	SPV_DICT_FOREACH(value, key, field) {
@@ -379,33 +377,33 @@ struct training_job *training_job_from_val(const sp_val *value)
 			known = known || strcmp(key, job_fields[i]) == 0;
 
 		if (!known)
-			sp_strv_push(unknown, key);
+			unknown->push(key);
 	}
 
 	if (unknown->len) {
-		sp_strv_sort(unknown);
-		listing = sp_buf_new();
+		unknown->sort();
+		listing = Buf::create();
 
 		for (i = 0; i < unknown->len; i++) {
 			if (i)
-				sp_buf_add(listing, ", ");
+				listing->add(", ");
 
-			sp_buf_add(listing, sp_repr(unknown->items[i]));
+			listing->add(sp_repr(unknown->items[i]));
 		}
 
-		return static_cast<struct training_job*>(sp_raise(&TrainingJobError, "unknown training job fields: [%s]",
-				sp_buf_str(listing)));
+		return static_cast<TrainingJob*>(sp_raise(&TrainingJobError, "unknown training job fields: [%s]",
+				listing->str()));
 	}
 
 	for (i = 0; i < REQUIRED_JOB_FIELDS; i++) {
 		if (!spv_has(value, job_fields[i]))
-			sp_strv_push(missing, job_fields[i]);
+			missing->push(job_fields[i]);
 	}
 
 	if (missing->len)
-		return static_cast<struct training_job*>(missing_fields(missing));
+		return static_cast<TrainingJob*>(missing_fields(missing));
 
-	job = training_job_new();
+	job = TrainingJob::create();
 
 	if (text_field(value, "job_id", &job->job_id) < 0 ||
 	    text_field(value, "method", &job->method) < 0 ||
@@ -454,18 +452,18 @@ struct training_job *training_job_from_val(const sp_val *value)
 	if (spv_is_list(item)) {
 		SPV_LIST_FOREACH(item, field) {
 			if (!spv_is_str(field))
-				return static_cast<struct training_job*>(sp_raise(&TrainingJobError,
+				return static_cast<TrainingJob*>(sp_raise(&TrainingJobError,
 						"malformed training job: artifact reference %s "
 						"is not a string", spv_repr(field)));
 
-			sp_strv_push(job->artifact_references, field->u.s);
+			job->artifact_references->push(field->u.s);
 		}
 	} else if (item) {
-		return static_cast<struct training_job*>(sp_raise(&TrainingJobError, "malformed training job: '%s' object is "
+		return static_cast<TrainingJob*>(sp_raise(&TrainingJobError, "malformed training job: '%s' object is "
 				"not iterable", spv_is_str(item) ? "str" : spv_repr(item)));
 	}
 
-	if (training_job_validate(job) < 0)
+	if (job->validate() < 0)
 		return NULL;
 
 	return job;
@@ -479,9 +477,9 @@ struct training_job *training_job_from_val(const sp_val *value)
  * @exception OSError when the directory cannot be created.
  */
 
-struct training_job_store *training_job_store_new(const char *root)
+TrainingJobStore *TrainingJobStore::create_(const char *root)
 {
-	struct training_job_store *self = SP_NEW(struct training_job_store);
+	TrainingJobStore *self = SP_NEW(TrainingJobStore);
 
 	self->root = sp_path_resolve(root, false);
 
@@ -502,9 +500,9 @@ struct training_job_store *training_job_store_new(const char *root)
  * @exception TrainingJobError when the identifier has another shape.
  */
 
-const char *training_job_store_validate_job_id(const char *job_id)
+const char *TrainingJobStore::validate_job_id(const char *job_id)
 {
-	if (!job_id || !sp_re_fullmatch_p(SAFE_JOB_ID, 0, job_id))
+	if (!job_id || !Re::fullmatch_p(SAFE_JOB_ID, 0, job_id))
 		return static_cast<const char*>(sp_raise(&TrainingJobError, "unsafe training job id"));
 
 	return job_id;
@@ -517,7 +515,7 @@ const char *training_job_store_validate_job_id(const char *job_id)
  * @return The identifier.
  */
 
-char *training_job_store_new_job_id(const char *seed)
+char *TrainingJobStore::new_job_id(const char *seed)
 {
 	uint8_t material[32];
 	char *digest;
@@ -542,11 +540,11 @@ char *training_job_store_new_job_id(const char *seed)
  *            would leave the store.
  */
 
-static char *job_directory(struct training_job_store *self, const char *job_id)
+static char *job_directory(TrainingJobStore *self, const char *job_id)
 {
 	char *path;
 
-	if (!training_job_store_validate_job_id(job_id))
+	if (!TrainingJobStore::validate_job_id(job_id))
 		return NULL;
 
 	path = sp_path_resolve(sp_path_div(self->root, job_id, NULL), false);
@@ -602,9 +600,9 @@ static int atomic_write(const char *path, const void *content, size_t len)
  * @exception OSError from any step.
  */
 
-static int write_snapshot(const char *directory, const struct training_job *job)
+static int write_snapshot(const char *directory, const TrainingJob *job)
 {
-	char *content = serialize(training_job_to_val(job));
+	char *content = serialize(job->to_val());
 
 	return atomic_write(sp_path_div(directory, "job.json", NULL), content, strlen(content));
 }
@@ -612,7 +610,6 @@ static int write_snapshot(const char *directory, const struct training_job *job)
 /**
  * @brief Records a new job: its directory, its snapshot and its first event.
  *
- * @param self  Store.
  * @param job   Job to record.
  * @return job; NULL with a pending error on failure.
  * @exception TrainingJobError when the identifier is unsafe.
@@ -620,10 +617,9 @@ static int write_snapshot(const char *directory, const struct training_job *job)
  * @exception OSError on another filesystem failure.
  */
 
-struct training_job *training_job_store_create(struct training_job_store *self,
-					       struct training_job *job)
+TrainingJob *TrainingJobStore::create(TrainingJob *job)
 {
-	char *directory = job_directory(self, job->job_id);
+	char *directory = job_directory(this, job->job_id);
 
 	if (!directory)
 		return NULL;
@@ -634,7 +630,7 @@ struct training_job *training_job_store_create(struct training_job_store *self,
 	if (write_snapshot(directory, job) < 0)
 		return NULL;
 
-	if (training_job_store_append_event(self, job, "finetune_job_prepared", NULL) < 0)
+	if (this->append_event(job, "finetune_job_prepared", NULL) < 0)
 		return NULL;
 
 	return job;
@@ -675,7 +671,6 @@ static int append_record(const char *path, const char *record)
  * The snapshot is what makes the journal a recovery source: the job file can
  * be rebuilt from the last complete record without replaying anything.
  *
- * @param self     Store.
  * @param job      Job the event is about.
  * @param event    Event name.
  * @param details  Dict of details; NULL for none.
@@ -684,11 +679,10 @@ static int append_record(const char *path, const char *record)
  * @exception OSError when the journal cannot be written.
  */
 
-int training_job_store_append_event(struct training_job_store *self,
-				    const struct training_job *job, const char *event,
-				    const sp_val *details)
+int TrainingJobStore::append_event(const TrainingJob *job, const char *event,
+				   const sp_val *details)
 {
-	char *directory = job_directory(self, job->job_id);
+	char *directory = job_directory(this, job->job_id);
 	struct sp_err_state *state;
 	char *timestamp;
 	sp_val *record;
@@ -710,7 +704,7 @@ int training_job_store_append_event(struct training_job_store *self,
 			     "timestamp", spv_str(timestamp),
 			     "event", spv_str(event),
 			     "details", spv_is_dict(details) ? spv_copy(details) : spv_dict(),
-			     "job_snapshot", training_job_to_val(job), NULL);
+			     "job_snapshot", job->to_val(), NULL);
 	lock_fd = sp_fd_open(sp_path_div(directory, ".events.lock", NULL), O_RDWR | O_CREAT,
 			     0600);
 
@@ -735,7 +729,6 @@ int training_job_store_append_event(struct training_job_store *self,
 /**
  * @brief Rewrites the snapshot of an existing job and journals the change.
  *
- * @param self     Store.
  * @param job      Job to save.
  * @param event    Event name; NULL for "finetune_job_updated".
  * @param details  Dict of details; NULL for none.
@@ -744,22 +737,21 @@ int training_job_store_append_event(struct training_job_store *self,
  * @exception OSError on a filesystem failure.
  */
 
-struct training_job *training_job_store_save(struct training_job_store *self,
-					     struct training_job *job, const char *event,
-					     const sp_val *details)
+TrainingJob *TrainingJobStore::save(TrainingJob *job, const char *event,
+					    const sp_val *details)
 {
-	char *directory = job_directory(self, job->job_id);
+	char *directory = job_directory(this, job->job_id);
 
 	if (!directory)
 		return NULL;
 
 	if (!sp_fs_is_dir(directory))
-		return static_cast<struct training_job*>(sp_raise(&TrainingJobError, "training job does not exist"));
+		return static_cast<TrainingJob*>(sp_raise(&TrainingJobError, "training job does not exist"));
 
 	if (write_snapshot(directory, job) < 0)
 		return NULL;
 
-	if (training_job_store_append_event(self, job, event ? event : "finetune_job_updated",
+	if (this->append_event(job, event ? event : "finetune_job_updated",
 					    details) < 0)
 		return NULL;
 
@@ -772,7 +764,6 @@ struct training_job *training_job_store_save(struct training_job_store *self,
  * Re-entering the current status is allowed: a refresh that only updates
  * progress metrics is not a transition.
  *
- * @param self     Store.
  * @param job      Job as it stands; left untouched.
  * @param status   Status to reach.
  * @param event    Event name; NULL for "finetune_job_" followed by the
@@ -784,17 +775,16 @@ struct training_job *training_job_store_save(struct training_job_store *self,
  * @exception OSError on a filesystem failure.
  */
 
-struct training_job *training_job_store_transition(struct training_job_store *self,
-						   const struct training_job *job,
-						   enum training_job_status status,
-						   const char *event, const sp_val *updates)
+TrainingJob *TrainingJobStore::transition(const TrainingJob *job,
+						  enum training_job_status status,
+						  const char *event, const sp_val *updates)
 {
 	enum training_job_status current;
-	struct training_job *changed;
+	TrainingJob *changed;
 	sp_val *payload;
 
-	if (!training_job_status_parse(job->status, &current))
-		return static_cast<struct training_job*>(sp_raise(&ValueError, "%s is not a valid TrainingJobStatus",
+	if (!TrainingJob::status_parse(job->status, &current))
+		return static_cast<TrainingJob*>(sp_raise(&ValueError, "%s is not a valid TrainingJobStatus",
 				sp_repr(job->status ? job->status : "None")));
 
 	/*
@@ -803,30 +793,30 @@ struct training_job *training_job_store_transition(struct training_job_store *se
 	 */
 
 	if (status != current && !(transitions[current] & BIT(status)))
-		return static_cast<struct training_job*>(sp_raise(&TrainingJobError, "invalid training job transition: %s -> %s",
-				training_job_status_str(current), training_job_status_str(status)));
+		return static_cast<TrainingJob*>(sp_raise(&TrainingJobError, "invalid training job transition: %s -> %s",
+				TrainingJob::status_str(current), TrainingJob::status_str(status)));
 
-	payload = training_job_to_val(job);
+	payload = job->to_val();
 
 	if (spv_is_dict(updates))
 		spv_update(payload, updates);
 
-	spv_set_str(payload, "status", training_job_status_str(status));
+	spv_set_str(payload, "status", TrainingJob::status_str(status));
 
 	/*
 	 * Round-tripped rather than mutated in place, so an invalid update is
 	 * refused before it can be written.
 	 */
 
-	changed = training_job_from_val(payload);
+	changed = TrainingJob::from_val(payload);
 
 	if (!changed)
 		return NULL;
 
-	return training_job_store_save(self, changed,
+	return this->save(changed,
 				       event ? event
 					     : sp_cat("finetune_job_",
-						      sp_lower(training_job_status_str(status)),
+						      sp_lower(TrainingJob::status_str(status)),
 						      NULL),
 				       NULL);
 }
@@ -843,12 +833,12 @@ struct training_job *training_job_store_transition(struct training_job_store *se
  *            valid snapshot.
  */
 
-static struct training_job *recover(const char *directory)
+static TrainingJob *recover(const char *directory)
 {
 	char *text = sp_fs_read_text(sp_path_div(directory, "events.jsonl", NULL));
-	struct training_job *latest = NULL;
-	struct training_job *job;
-	struct sp_strv *lines;
+	TrainingJob *latest = NULL;
+	TrainingJob *job;
+	Strv *lines;
 	sp_val *item;
 	size_t i;
 
@@ -858,7 +848,7 @@ static struct training_job *recover(const char *directory)
 
 			sp_err_clear();
 
-			return static_cast<struct training_job*>(sp_raise(&TrainingJobError, "training job is unrecoverable: %s",
+			return static_cast<TrainingJob*>(sp_raise(&TrainingJobError, "training job is unrecoverable: %s",
 					message));
 		}
 
@@ -890,7 +880,7 @@ static struct training_job *recover(const char *directory)
 		if (!spv_has(item, "job_snapshot"))
 			continue;
 
-		job = training_job_from_val(spv_get(item, "job_snapshot"));
+		job = TrainingJob::from_val(spv_get(item, "job_snapshot"));
 
 		if (!job) {
 			if (!sp_err_is(&TrainingJobError))
@@ -904,7 +894,7 @@ static struct training_job *recover(const char *directory)
 	}
 
 	if (!latest)
-		return static_cast<struct training_job*>(sp_raise(&TrainingJobError, "training job is unrecoverable"));
+		return static_cast<TrainingJob*>(sp_raise(&TrainingJobError, "training job is unrecoverable"));
 
 	if (write_snapshot(directory, latest) < 0)
 		return NULL;
@@ -915,18 +905,16 @@ static struct training_job *recover(const char *directory)
 /**
  * @brief Loads a job, falling back on its journal when the snapshot is unusable.
  *
- * @param self    Store.
  * @param job_id  Identifier of the job.
  * @return The job; NULL with a pending error on failure.
  * @exception TrainingJobError when the identifier is unsafe or neither the
  *            snapshot nor the journal yields a valid job.
  */
 
-struct training_job *training_job_store_load(struct training_job_store *self,
-					     const char *job_id)
+TrainingJob *TrainingJobStore::load(const char *job_id)
 {
-	char *directory = job_directory(self, job_id);
-	struct training_job *job = NULL;
+	char *directory = job_directory(this, job_id);
+	TrainingJob *job = NULL;
 	char *text;
 	sp_val *value;
 
@@ -944,7 +932,7 @@ struct training_job *training_job_store_load(struct training_job_store *self,
 		value = sp_json_loads(text);
 
 		if (!sp_err())
-			job = training_job_from_val(value);
+			job = TrainingJob::from_val(value);
 	}
 
 	if (job)
@@ -970,8 +958,8 @@ struct training_job *training_job_store_load(struct training_job_store *self,
 
 static int newest_first(const void *a, const void *b, void *ctx)
 {
-	const struct training_job *left = static_cast<const struct training_job*>(a);
-	const struct training_job *right = static_cast<const struct training_job*>(b);
+	const TrainingJob *left = static_cast<const TrainingJob*>(a);
+	const TrainingJob *right = static_cast<const TrainingJob*>(b);
 	int cmp = strcmp(sp_or(right->created_at, ""), sp_or(left->created_at, ""));
 
 	if (cmp)
@@ -985,23 +973,22 @@ static int newest_first(const void *a, const void *b, void *ctx)
  *
  * One unrecoverable job does not make the others unlistable: it is skipped.
  *
- * @param self  Store.
- * @return Vector of struct training_job *; NULL with a pending error on failure.
+ * @return Vector of TrainingJob *; NULL with a pending error on failure.
  * @exception OSError when the root cannot be read.
  */
 
-struct sp_vec *training_job_store_list(struct training_job_store *self)
+Vec *TrainingJobStore::list()
 {
-	struct sp_vec *result = sp_vec_new();
-	struct sp_strv *entries;
-	struct training_job *job;
+	Vec *result = Vec::create();
+	Strv *entries;
+	TrainingJob *job;
 	const char *name;
 	size_t i;
 
-	if (!sp_fs_exists(self->root))
+	if (!sp_fs_exists(this->root))
 		return result;
 
-	entries = sp_fs_iterdir(self->root);
+	entries = sp_fs_iterdir(this->root);
 
 	if (!entries)
 		return NULL;
@@ -1013,10 +1000,10 @@ struct sp_vec *training_job_store_list(struct training_job_store *self)
 	for (i = 0; i < entries->len; i++) {
 		name = sp_path_name(entries->items[i]);
 
-		if (!sp_fs_is_dir(entries->items[i]) || !sp_re_fullmatch_p(SAFE_JOB_ID, 0, name))
+		if (!sp_fs_is_dir(entries->items[i]) || !Re::fullmatch_p(SAFE_JOB_ID, 0, name))
 			continue;
 
-		job = training_job_store_load(self, name);
+		job = this->load(name);
 
 		if (!job) {
 			if (!sp_err_is(&TrainingJobError))
@@ -1026,10 +1013,10 @@ struct sp_vec *training_job_store_list(struct training_job_store *self)
 			continue;
 		}
 
-		sp_vec_push(result, job);
+		result->push(job);
 	}
 
-	sp_vec_sort(result, newest_first, NULL);
+	result->sort(newest_first, NULL);
 
 	return result;
 }
@@ -1037,7 +1024,6 @@ struct sp_vec *training_job_store_list(struct training_job_store *self)
 /**
  * @brief Writes what is known of the remote side of a job, atomically.
  *
- * @param self    Store.
  * @param job_id  Identifier of the job.
  * @param value   Dict to store as remote.json.
  * @return 0 on success, -1 with a pending error on failure.
@@ -1045,10 +1031,9 @@ struct sp_vec *training_job_store_list(struct training_job_store *self)
  * @exception OSError when the file cannot be written.
  */
 
-int training_job_store_write_remote(struct training_job_store *self, const char *job_id,
-				    const sp_val *value)
+int TrainingJobStore::write_remote(const char *job_id, const sp_val *value)
 {
-	char *directory = job_directory(self, job_id);
+	char *directory = job_directory(this, job_id);
 	char *content;
 
 	if (!directory)
@@ -1063,7 +1048,6 @@ int training_job_store_write_remote(struct training_job_store *self, const char 
 /**
  * @brief Keeps the tail of a job's training log beside its record.
  *
- * @param self           Store.
  * @param job_id         Identifier of the job.
  * @param content        Log text, already redacted.
  * @param maximum_bytes  Size of the tail kept; callers normally pass 65536.
@@ -1072,10 +1056,9 @@ int training_job_store_write_remote(struct training_job_store *self, const char 
  * @exception OSError when the file cannot be written.
  */
 
-int training_job_store_cache_logs(struct training_job_store *self, const char *job_id,
-				  const char *content, int64_t maximum_bytes)
+int TrainingJobStore::cache_logs(const char *job_id, const char *content, int64_t maximum_bytes)
 {
-	char *directory = job_directory(self, job_id);
+	char *directory = job_directory(this, job_id);
 	size_t len = strlen(content ? content : "");
 	size_t start = 0;
 

@@ -14,11 +14,12 @@
 
 #include <client/standard/standard_progress.h>
 
-struct standard_store;
-struct standard_binding;
-struct standard_ingestion_manifest;
-struct standard_structure_manifest;
-struct standard_structure_set;
+class StandardBinding;
+class StandardIngestionManifest;
+class StandardOperator;
+class StandardStore;
+class StandardStructureManifest;
+class StandardStructureSet;
 
 /**
  * @brief A `/standard` command that cannot be carried out as typed.
@@ -34,8 +35,9 @@ SP_EXC_DECLARE(StandardCommandError);
  * The binding file belongs to the machine: every session reads the same one.
  */
 
-struct standard_operator {
-	struct standard_store *store; /**< Store the bindings are checked against. */
+class StandardOperator {
+public:
+	StandardStore *store; /**< Store the bindings are checked against. */
 	const char *active_path;      /**< `<root>/.active-binding.json`. */
 
 	/**
@@ -52,6 +54,158 @@ struct standard_operator {
 	 */
 
 	bool selected_this_session;
+
+	/**
+	 * @brief Creates the operator of one store.
+	 *
+	 * No progress callback is set and nothing is selected yet; a caller that
+	 * wants phases reported assigns `progress` and `progress_ctx`.
+	 *
+	 * @param store  Store holding the ingested standards.
+	 * @return The operator.
+	 */
+
+	static StandardOperator *create(StandardStore *store);
+
+	/**
+	 * @brief Gives the active binding, verified against the store.
+	 *
+	 * A corpus that moved under the binding is refused; a retrieval fingerprint
+	 * that moved over an unchanged corpus is refreshed in the binding file. The
+	 * role taxonomy the standard ships is registered on the way.
+	 *
+	 * @return The current binding; NULL when none is bound, and NULL with a
+	 *         pending error on failure (test sp_err()).
+	 * @exception StandardCommandError when the binding file is invalid or the
+	 *            canonical source changed.
+	 */
+
+	StandardBinding *active_binding();
+
+	/**
+	 * @brief Binds one stored standard as the active one.
+	 *
+	 * Companions already bound are kept, except the one that becomes active.
+	 *
+	 * @param standard_id  Identifier of the stored standard.
+	 * @param revision     Its revision.
+	 * @return The new binding; NULL with a pending error on failure.
+	 * @exception StandardStoreError when the store cannot bind that revision.
+	 * @exception FileNotFoundError when the revision is not in the store.
+	 */
+
+	StandardBinding *use(const char *standard_id, const char *revision);
+
+	/**
+	 * @brief Gives the standards bound beside the active one, each verified.
+	 *
+	 * A companion is read, searched and cited like the active standard and is
+	 * held to the same rule: a corpus that moved underneath it is refused.
+	 *
+	 * @return Vector of `StandardBinding *`, possibly empty; NULL with a
+	 *         pending error on failure.
+	 * @exception StandardCommandError when a companion binding is invalid or its
+	 *            canonical source changed.
+	 */
+
+	Vec *companion_bindings();
+
+	/**
+	 * @brief Binds one more standard beside the active one.
+	 *
+	 * @param standard_id  Identifier of the stored standard.
+	 * @param revision     Its revision.
+	 * @return The companion's binding; NULL with a pending error on failure.
+	 * @exception StandardCommandError when nothing is active, or when the
+	 *            standard named is the active one.
+	 * @exception StandardStoreError when the store cannot bind that revision.
+	 */
+
+	StandardBinding *add_companion(const char *standard_id, const char *revision);
+
+	/**
+	 * @brief Unbinds one companion standard.
+	 *
+	 * @param standard_id  Identifier of the companion.
+	 * @return true when it was bound and is no longer; false when nothing is
+	 *         active or it was not a companion, and false with a pending error
+	 *         on failure (test sp_err()).
+	 * @exception StandardCommandError when a binding is invalid.
+	 */
+
+	bool drop_companion(const char *standard_id);
+
+	/**
+	 * @brief Gives the active binding as a session carries it.
+	 *
+	 * @return The binding as a dict, with a "companions" list when there are
+	 *         any; NULL when none is bound, and NULL with a pending error on
+	 *         failure (test sp_err()).
+	 * @exception StandardCommandError when a binding is invalid.
+	 */
+
+	sp_val *session_binding();
+
+	/**
+	 * @brief Explains a binding the store can no longer honour, without guessing.
+	 *
+	 * Reports what the binding file names and, best effort, what the store still
+	 * holds for that revision with the commands that recover it.
+	 *
+	 * @param reason  Message of the StandardCommandError that refused the binding.
+	 * @return The status text, one fact per line. Never fails.
+	 */
+
+	char *stale_binding_status(const char *reason);
+
+	/**
+	 * @brief Summarises the candidate corpora awaiting review, on one line.
+	 *
+	 * @param standard_id  Identifier of the stored standard.
+	 * @param revision     Its revision.
+	 * @return "Candidates: none" or the list of candidate identifiers; NULL with
+	 *         a pending error on failure.
+	 * @exception StandardStoreError when the revision cannot be listed.
+	 */
+
+	char *candidate_summary(const char *standard_id, const char *revision);
+
+	/**
+	 * @brief Gives a metadata-only old-versus-candidate summary of one candidate.
+	 *
+	 * A candidate that cannot be loaded is reported as unreadable, with the
+	 * error, instead of failing.
+	 *
+	 * @param standard_id   Identifier of the stored standard.
+	 * @param revision      Its revision.
+	 * @param candidate_id  Candidate to report.
+	 * @return The indented report.
+	 */
+
+	char *candidate_report(const char *standard_id, const char *revision,
+			       const char *candidate_id);
+
+	/**
+	 * @brief Clears the binding: the file then records no active standard.
+	 *
+	 * @return 0, or -1 with a pending error.
+	 * @exception OSError when the binding file cannot be written.
+	 */
+
+	int unbind();
+
+	/**
+	 * @brief Names the active standard and its companions, as recorded.
+	 *
+	 * Nothing is verified, so nothing slow runs: the binding file is read and
+	 * that is all.
+	 *
+	 * @return Vector of `struct standard_operator_bound_name *`, the active one
+	 *         first; NULL with a pending error on failure.
+	 * @exception OSError when the binding file exists and cannot be read.
+	 */
+
+	Vec *bound_names();
 };
 
 /**
@@ -77,180 +231,11 @@ struct standard_commands_action {
  */
 
 struct standard_commands_load_structure_set_result {
-	struct standard_structure_manifest *manifest; /**< Stored geometry manifest. */
-	struct standard_structure_set *structures;    /**< Geometry extracted again. */
-	struct standard_ingestion_manifest *corpus;   /**< Verified corpus manifest. */
+	StandardStructureManifest *manifest; /**< Stored geometry manifest. */
+	StandardStructureSet *structures;    /**< Geometry extracted again. */
+	StandardIngestionManifest *corpus;   /**< Verified corpus manifest. */
 	sp_val *layout;                               /**< Parsed `layout.json` (dict). */
 };
-
-/**
- * @brief Creates the operator of one store.
- *
- * No progress callback is set and nothing is selected yet; a caller that
- * wants phases reported assigns `progress` and `progress_ctx`.
- *
- * @param store  Store holding the ingested standards.
- * @return The operator.
- */
-
-struct standard_operator *standard_operator_new(struct standard_store *store);
-
-/**
- * @brief Gives the active binding, verified against the store.
- *
- * A corpus that moved under the binding is refused; a retrieval fingerprint
- * that moved over an unchanged corpus is refreshed in the binding file. The
- * role taxonomy the standard ships is registered on the way.
- *
- * @param self  The operator.
- * @return The current binding; NULL when none is bound, and NULL with a
- *         pending error on failure (test sp_err()).
- * @exception StandardCommandError when the binding file is invalid or the
- *            canonical source changed.
- */
-
-struct standard_binding *standard_operator_active_binding(struct standard_operator *self);
-
-/**
- * @brief Binds one stored standard as the active one.
- *
- * Companions already bound are kept, except the one that becomes active.
- *
- * @param self         The operator.
- * @param standard_id  Identifier of the stored standard.
- * @param revision     Its revision.
- * @return The new binding; NULL with a pending error on failure.
- * @exception StandardStoreError when the store cannot bind that revision.
- * @exception FileNotFoundError when the revision is not in the store.
- */
-
-struct standard_binding *standard_operator_use(struct standard_operator *self,
-					       const char *standard_id, const char *revision);
-
-/**
- * @brief Gives the standards bound beside the active one, each verified.
- *
- * A companion is read, searched and cited like the active standard and is
- * held to the same rule: a corpus that moved underneath it is refused.
- *
- * @param self  The operator.
- * @return Vector of `struct standard_binding *`, possibly empty; NULL with a
- *         pending error on failure.
- * @exception StandardCommandError when a companion binding is invalid or its
- *            canonical source changed.
- */
-
-struct sp_vec *standard_operator_companion_bindings(struct standard_operator *self);
-
-/**
- * @brief Binds one more standard beside the active one.
- *
- * @param self         The operator.
- * @param standard_id  Identifier of the stored standard.
- * @param revision     Its revision.
- * @return The companion's binding; NULL with a pending error on failure.
- * @exception StandardCommandError when nothing is active, or when the
- *            standard named is the active one.
- * @exception StandardStoreError when the store cannot bind that revision.
- */
-
-struct standard_binding *standard_operator_add_companion(struct standard_operator *self,
-							 const char *standard_id,
-							 const char *revision);
-
-/**
- * @brief Unbinds one companion standard.
- *
- * @param self         The operator.
- * @param standard_id  Identifier of the companion.
- * @return true when it was bound and is no longer; false when nothing is
- *         active or it was not a companion, and false with a pending error
- *         on failure (test sp_err()).
- * @exception StandardCommandError when a binding is invalid.
- */
-
-bool standard_operator_drop_companion(struct standard_operator *self, const char *standard_id);
-
-/**
- * @brief Gives the active binding as a session carries it.
- *
- * @param self  The operator.
- * @return The binding as a dict, with a "companions" list when there are
- *         any; NULL when none is bound, and NULL with a pending error on
- *         failure (test sp_err()).
- * @exception StandardCommandError when a binding is invalid.
- */
-
-sp_val *standard_operator_session_binding(struct standard_operator *self);
-
-/**
- * @brief Explains a binding the store can no longer honour, without guessing.
- *
- * Reports what the binding file names and, best effort, what the store still
- * holds for that revision with the commands that recover it.
- *
- * @param self    The operator.
- * @param reason  Message of the StandardCommandError that refused the binding.
- * @return The status text, one fact per line. Never fails.
- */
-
-char *standard_operator_stale_binding_status(struct standard_operator *self,
-					     const char *reason);
-
-/**
- * @brief Summarises the candidate corpora awaiting review, on one line.
- *
- * @param self         The operator.
- * @param standard_id  Identifier of the stored standard.
- * @param revision     Its revision.
- * @return "Candidates: none" or the list of candidate identifiers; NULL with
- *         a pending error on failure.
- * @exception StandardStoreError when the revision cannot be listed.
- */
-
-char *standard_operator_candidate_summary(struct standard_operator *self,
-					  const char *standard_id, const char *revision);
-
-/**
- * @brief Gives a metadata-only old-versus-candidate summary of one candidate.
- *
- * A candidate that cannot be loaded is reported as unreadable, with the
- * error, instead of failing.
- *
- * @param self          The operator.
- * @param standard_id   Identifier of the stored standard.
- * @param revision      Its revision.
- * @param candidate_id  Candidate to report.
- * @return The indented report.
- */
-
-char *standard_operator_candidate_report(struct standard_operator *self,
-					 const char *standard_id, const char *revision,
-					 const char *candidate_id);
-
-/**
- * @brief Clears the binding: the file then records no active standard.
- *
- * @param self  The operator.
- * @return 0, or -1 with a pending error.
- * @exception OSError when the binding file cannot be written.
- */
-
-int standard_operator_unbind(struct standard_operator *self);
-
-/**
- * @brief Names the active standard and its companions, as recorded.
- *
- * Nothing is verified, so nothing slow runs: the binding file is read and
- * that is all.
- *
- * @param self  The operator.
- * @return Vector of `struct standard_operator_bound_name *`, the active one
- *         first; NULL with a pending error on failure.
- * @exception OSError when the binding file exists and cannot be read.
- */
-
-struct sp_vec *standard_operator_bound_names(struct standard_operator *self);
 
 /**
  * @brief Every operator action the handler implements, in help order.
@@ -278,7 +263,7 @@ char *standard_commands_standard_usage(void);
  *         verbatim.
  */
 
-struct sp_strv *standard_commands_standard_help_lines(void);
+Strv *standard_commands_standard_help_lines(void);
 
 /**
  * @brief Says how a document is searched right now, and who decided it.
@@ -296,7 +281,7 @@ struct sp_strv *standard_commands_standard_help_lines(void);
  *            names no retrieval mode.
  */
 
-char *standard_commands_retrieval_summary(struct standard_store *store,
+char *standard_commands_retrieval_summary(StandardStore *store,
 					  const char *standard_id, const char *revision);
 
 /**
@@ -314,9 +299,9 @@ char *standard_commands_retrieval_summary(struct standard_store *store,
  *         with a pending error on failure.
  */
 
-struct sp_strv *standard_commands_complete_standard(const struct sp_strv *words,
+Strv *standard_commands_complete_standard(const Strv *words,
 						    const char *text,
-						    struct standard_store *store);
+						    StandardStore *store);
 
 /**
  * @brief Carries out one `/standard` command line.
@@ -337,7 +322,7 @@ struct sp_strv *standard_commands_complete_standard(const struct sp_strv *words,
  */
 
 char *standard_commands_handle_standard_command(const char *command,
-						struct standard_operator *op);
+						StandardOperator *op);
 
 /**
  * @brief Re-derives the stored geometry and proves it is the one on disk.
@@ -358,7 +343,7 @@ char *standard_commands_handle_standard_command(const char *command,
  */
 
 struct standard_commands_load_structure_set_result *
-standard_commands_load_structure_set(struct standard_store *store, const char *standard_id,
+standard_commands_load_structure_set(StandardStore *store, const char *standard_id,
 				     const char *revision);
 
 #endif

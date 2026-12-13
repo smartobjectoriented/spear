@@ -45,6 +45,6 @@ struct line_references_correction {
  */
 
 const char *line_references_check(const char *answer, const char *root,
-				  const struct sp_strv *tool_log, struct sp_vec **corrections);
+				  const Strv *tool_log, Vec **corrections);
 
 #endif

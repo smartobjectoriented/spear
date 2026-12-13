@@ -91,7 +91,7 @@ static void test_names(void)
 
 static void test_refusal(void)
 {
-	struct sp_set *refused;
+	Set *refused;
 
 	target_policy_forget_refused();
 	SP_EXPECT_STR(refusal(".git/config"), GIT_REFUSAL);
@@ -112,11 +112,11 @@ static void test_refusal(void)
 					    true),
 		      GIT_REFUSAL);
 	refused = target_policy_refused_paths();
-	SP_EXPECT_INT(sp_set_len(refused), 7);
-	SP_EXPECT(sp_set_has(refused, sp_path_join(top, "repo/src/gen.h", NULL)));
-	SP_EXPECT(!sp_set_has(refused, sp_path_join(top, "repo/src/main.c", NULL)));
+	SP_EXPECT_INT(Set::len(refused), 7);
+	SP_EXPECT(Set::has(refused, sp_path_join(top, "repo/src/gen.h", NULL)));
+	SP_EXPECT(!Set::has(refused, sp_path_join(top, "repo/src/main.c", NULL)));
 	target_policy_forget_refused();
-	SP_EXPECT_INT(sp_set_len(target_policy_refused_paths()), 0);
+	SP_EXPECT_INT(Set::len(target_policy_refused_paths()), 0);
 }
 
 /**

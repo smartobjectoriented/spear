@@ -52,30 +52,6 @@ struct group_name {
 	size_t index;
 };
 
-/** A compiled pattern; immutable once built, hence shared between threads. */
-
-struct sp_re {
-	const char *pattern;
-	int flags;      /**< As given to sp_re_compile(): part of the cache key. */
-	int eff_flags;  /**< With the inline flags of the pattern. */
-	uint64_t hash;
-	pcre2_code *code;
-	size_t ngroups;
-	size_t *parent; /**< Enclosing capturing group of each group, 0 for none. */
-	struct group_name *names;
-	size_t nnames;
-};
-
-/** One match: offsets and texts of the groups, index 0 being the whole match. */
-
-struct sp_match {
-	const struct sp_re *re;
-	const char *string;
-	ssize_t *span;      /**< Start and end of each group, -1 when unset. */
-	const char **text;  /**< NULL when unset. */
-	size_t lastindex;
-};
-
 /** A PCRE2 match block and how often it served. */
 
 struct md {
@@ -144,7 +120,7 @@ struct tpl_part {
 /** Cursor of the scan loops over the successive matches in a subject. */
 
 struct scan {
-	const struct sp_re *re;
+	const Re *re;
 	const char *s;
 	size_t len;
 	size_t pos;
@@ -159,7 +135,7 @@ static pcre2_compile_context *cctx;
 static pcre2_match_context *mctx;
 
 static pthread_rwlock_t cache_lock = PTHREAD_RWLOCK_INITIALIZER;
-static struct sp_re **cache_slots;
+static Re **cache_slots;
 static size_t cache_len;
 
 static pthread_mutex_t md_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1482,10 +1458,10 @@ static bool xl_run(struct xl *x)
  * @return The compiled pattern; NULL with a pending error.
  */
 
-static struct sp_re *build(const char *pattern, int flags, uint64_t hash)
+static Re *build(const char *pattern, int flags, uint64_t hash)
 {
 	struct xl x = { .src = pattern, .len = strlen(pattern), .flags = flags, .at_start = true };
-	struct sp_re *re;
+	Re *re;
 	uint32_t options = PCRE2_UTF | PCRE2_MATCH_INVALID_UTF | PCRE2_ALT_CIRCUMFLEX;
 	PCRE2_UCHAR message[256];
 	PCRE2_SIZE offset;
@@ -1509,16 +1485,16 @@ static struct sp_re *build(const char *pattern, int flags, uint64_t hash)
 	if (x.flags & SP_RE_S)
 		options |= PCRE2_DOTALL;
 
-	re = SP_NEW(struct sp_re);
+	re = SP_NEW(Re);
 	re->code = pcre2_compile((PCRE2_SPTR)x.out, x.out_len, options, &code, &offset, cctx);
 
 	if (!re->code) {
 		if (code == PCRE2_ERROR_LOOKBEHIND_NOT_FIXED_LENGTH)
-			return static_cast<sp_re*>(sp_raise(&ReError, "look-behind requires fixed-width pattern"));
+			return static_cast<Re*>(sp_raise(&ReError, "look-behind requires fixed-width pattern"));
 
 		pcre2_get_error_message(code, message, sizeof(message));
 
-		return static_cast<sp_re*>(sp_raise(&ReError, "%s%s", (const char *)message,
+		return static_cast<Re*>(sp_raise(&ReError, "%s%s", (const char *)message,
 				where(pattern, offset < x.out_len ? x.map[offset] : x.len)));
 	}
 
@@ -1566,9 +1542,9 @@ static uint64_t cache_hash(const char *pattern, int flags)
  * @return The cached pattern, or NULL.
  */
 
-static struct sp_re *cache_find(const char *pattern, int flags, uint64_t hash)
+static Re *cache_find(const char *pattern, int flags, uint64_t hash)
 {
-	struct sp_re *re;
+	Re *re;
 	size_t i;
 
 	if (!cache_slots)
@@ -1590,12 +1566,12 @@ static struct sp_re *cache_find(const char *pattern, int flags, uint64_t hash)
  * @param re  Pattern to add.
  */
 
-static void cache_add(struct sp_re *re)
+static void cache_add(Re *re)
 {
 	size_t i;
 
 	if (!cache_slots || cache_len >= CACHE_MAX) {
-		cache_slots = SP_NEW_N(struct sp_re *, CACHE_SLOTS);
+		cache_slots = SP_NEW_N(Re *, CACHE_SLOTS);
 		cache_len = 0;
 	}
 
@@ -1617,9 +1593,9 @@ static void cache_add(struct sp_re *re)
  *            position counting characters.
  */
 
-struct sp_re *sp_re_compile(const char *pattern, int flags)
+Re *Re::compile(const char *pattern, int flags)
 {
-	struct sp_re *re, *other;
+	Re *re, *other;
 	uint64_t hash;
 
 	if (!pattern)
@@ -1659,7 +1635,7 @@ struct sp_re *sp_re_compile(const char *pattern, int flags)
  * @return The pattern text, NULL when re is NULL.
  */
 
-const char *sp_re_pattern(const struct sp_re *re)
+const char *Re::get_pattern(const Re *re)
 {
 	return re ? re->pattern : NULL;
 }
@@ -1671,7 +1647,7 @@ const char *sp_re_pattern(const struct sp_re *re)
  * @return Bitwise or of SP_RE_*, with SP_RE_U unless SP_RE_A is set.
  */
 
-int sp_re_flags(const struct sp_re *re)
+int Re::get_flags(const Re *re)
 {
 	if (!re)
 		return 0;
@@ -1686,7 +1662,7 @@ int sp_re_flags(const struct sp_re *re)
  * @return The count, 0 when re is NULL.
  */
 
-size_t sp_re_groups(const struct sp_re *re)
+size_t Re::groups(const Re *re)
 {
 	return re ? re->ngroups : 0;
 }
@@ -1699,7 +1675,7 @@ size_t sp_re_groups(const struct sp_re *re)
  * @return The group number, -1 when the pattern has no such group.
  */
 
-ssize_t sp_re_group_index(const struct sp_re *re, const char *name)
+ssize_t Re::group_index(const Re *re, const char *name)
 {
 	size_t k;
 
@@ -1724,7 +1700,7 @@ ssize_t sp_re_group_index(const struct sp_re *re, const char *name)
  * @return The block, to give back with md_put().
  */
 
-static struct md *md_get(const struct sp_re *re)
+static struct md *md_get(const Re *re)
 {
 	struct md *md = NULL;
 	bool pooled = re->ngroups < MD_PAIRS;
@@ -1784,7 +1760,7 @@ static void md_put(struct md *md)
  * @return True when inner is nested in outer.
  */
 
-static bool encloses(const struct sp_re *re, size_t outer, size_t inner)
+static bool encloses(const Re *re, size_t outer, size_t inner)
 {
 	size_t g;
 
@@ -1804,9 +1780,9 @@ static bool encloses(const struct sp_re *re, size_t outer, size_t inner)
  * @return The match, which no longer depends on the match block.
  */
 
-static struct sp_match *make_match(const struct sp_re *re, const char *s, const PCRE2_SIZE *ov)
+static Match *make_match(const Re *re, const char *s, const PCRE2_SIZE *ov)
 {
-	struct sp_match *m = SP_NEW(struct sp_match);
+	Match *m = SP_NEW(Match);
 	size_t i, n = re->ngroups + 1, last = 0;
 
 	m->re = re;
@@ -1851,9 +1827,9 @@ static struct sp_match *make_match(const struct sp_re *re, const char *s, const 
  * @return The match, NULL when there is none.
  */
 
-static struct sp_match *find(const struct sp_re *re, const char *s, size_t pos, uint32_t options)
+static Match *find(const Re *re, const char *s, size_t pos, uint32_t options)
 {
-	struct sp_match *m = NULL;
+	Match *m = NULL;
 	struct md *md;
 	size_t len;
 
@@ -1881,40 +1857,37 @@ static struct sp_match *find(const struct sp_re *re, const char *s, size_t pos, 
 /**
  * @brief First match anywhere in the subject (pattern.search).
  *
- * @param re  Compiled pattern.
  * @param s   Subject.
  * @return The match, NULL when there is none.
  */
 
-struct sp_match *sp_re_search(const struct sp_re *re, const char *s)
+Match *Re::search(const char *s) const
 {
-	return find(re, s, 0, 0);
+	return find(this, s, 0, 0);
 }
 
 /**
  * @brief Match at the very start of the subject (pattern.match).
  *
- * @param re  Compiled pattern.
  * @param s   Subject.
  * @return The match, NULL when there is none.
  */
 
-struct sp_match *sp_re_match(const struct sp_re *re, const char *s)
+Match *Re::match(const char *s) const
 {
-	return find(re, s, 0, PCRE2_ANCHORED);
+	return find(this, s, 0, PCRE2_ANCHORED);
 }
 
 /**
  * @brief Match of the whole subject (pattern.fullmatch).
  *
- * @param re  Compiled pattern.
  * @param s   Subject.
  * @return The match, NULL when there is none.
  */
 
-struct sp_match *sp_re_fullmatch(const struct sp_re *re, const char *s)
+Match *Re::fullmatch(const char *s) const
 {
-	return find(re, s, 0, PCRE2_ANCHORED | PCRE2_ENDANCHORED);
+	return find(this, s, 0, PCRE2_ANCHORED | PCRE2_ENDANCHORED);
 }
 
 /**
@@ -1923,43 +1896,40 @@ struct sp_match *sp_re_fullmatch(const struct sp_re *re, const char *s)
  * The subject is not cut: ^ still means its real start and a lookbehind sees
  * the text before pos.
  *
- * @param re   Compiled pattern.
  * @param s    Subject.
  * @param pos  Byte offset where the search starts, clamped to the length.
  * @return The match, NULL when there is none.
  */
 
-struct sp_match *sp_re_search_at(const struct sp_re *re, const char *s, size_t pos)
+Match *Re::search_at(const char *s, size_t pos) const
 {
-	return find(re, s, pos, 0);
+	return find(this, s, pos, 0);
 }
 
 /**
  * @brief Match starting exactly at a byte offset (pattern.match(s, pos)).
  *
- * @param re   Compiled pattern.
  * @param s    Subject.
  * @param pos  Byte offset of the match, clamped to the length.
  * @return The match, NULL when there is none.
  */
 
-struct sp_match *sp_re_match_at(const struct sp_re *re, const char *s, size_t pos)
+Match *Re::match_at(const char *s, size_t pos) const
 {
-	return find(re, s, pos, PCRE2_ANCHORED);
+	return find(this, s, pos, PCRE2_ANCHORED);
 }
 
 /**
  * @brief Match from a byte offset to the end (pattern.fullmatch(s, pos)).
  *
- * @param re   Compiled pattern.
  * @param s    Subject.
  * @param pos  Byte offset of the match, clamped to the length.
  * @return The match, NULL when there is none.
  */
 
-struct sp_match *sp_re_fullmatch_at(const struct sp_re *re, const char *s, size_t pos)
+Match *Re::fullmatch_at(const char *s, size_t pos) const
 {
-	return find(re, s, pos, PCRE2_ANCHORED | PCRE2_ENDANCHORED);
+	return find(this, s, pos, PCRE2_ANCHORED | PCRE2_ENDANCHORED);
 }
 
 /**
@@ -1970,7 +1940,7 @@ struct sp_match *sp_re_fullmatch_at(const struct sp_re *re, const char *s, size_
  * @param s   Subject; NULL reads as "".
  */
 
-static void scan_begin(struct scan *sc, const struct sp_re *re, const char *s)
+static void scan_begin(struct scan *sc, const Re *re, const char *s)
 {
 	memset(sc, 0, sizeof(*sc));
 	sc->re = re;
@@ -2025,23 +1995,23 @@ static void scan_end(struct scan *sc)
  *
  * @param re  Compiled pattern.
  * @param s   Subject.
- * @return A vector of struct sp_match *, empty when nothing matches; NULL
+ * @return A vector of Match *, empty when nothing matches; NULL
  *         only when re is NULL.
  */
 
-struct sp_vec *sp_re_finditer(const struct sp_re *re, const char *s)
+Vec *Re::finditer(const Re *re, const char *s)
 {
-	struct sp_vec *out;
+	Vec *out;
 	struct scan sc;
 
 	if (!re)
 		return NULL;
 
-	out = sp_vec_new();
+	out = Vec::create();
 	scan_begin(&sc, re, s);
 
 	while (scan_next(&sc))
-		sp_vec_push(out, make_match(re, sc.s, sc.ov));
+		out->push(make_match(re, sc.s, sc.ov));
 
 	scan_end(&sc);
 
@@ -2053,7 +2023,7 @@ struct sp_vec *sp_re_finditer(const struct sp_re *re, const char *s)
  *
  * Gives the whole match when the pattern has no group, and group 1 when it
  * has exactly one ("" where the group did not take part). A pattern with
- * several groups has no flat answer: use sp_re_finditer().
+ * several groups has no flat answer: use Re::finditer().
  *
  * @param re  Compiled pattern.
  * @param s   Subject.
@@ -2061,9 +2031,9 @@ struct sp_vec *sp_re_finditer(const struct sp_re *re, const char *s)
  * @exception ValueError when the pattern has more than one group.
  */
 
-struct sp_strv *sp_re_findall(const struct sp_re *re, const char *s)
+Strv *Re::findall(const Re *re, const char *s)
 {
-	struct sp_strv *out;
+	Strv *out;
 	struct scan sc;
 	size_t g;
 
@@ -2071,18 +2041,18 @@ struct sp_strv *sp_re_findall(const struct sp_re *re, const char *s)
 		return NULL;
 
 	if (re->ngroups > 1)
-		return static_cast<sp_strv*>(sp_raise(&ValueError, "findall() of a pattern with %zu groups: "
+		return static_cast<Strv*>(sp_raise(&ValueError, "findall() of a pattern with %zu groups: "
 				"use finditer()", re->ngroups));
 
 	g = re->ngroups;
-	out = sp_strv_new();
+	out = Strv::create();
 	scan_begin(&sc, re, s);
 
 	while (scan_next(&sc)) {
 		if (sc.ov[2 * g] == PCRE2_UNSET)
-			sp_strv_push(out, "");
+			out->push("");
 		else
-			sp_strv_push(out, sp_strndup(sc.s + sc.ov[2 * g],
+			out->push(sp_strndup(sc.s + sc.ov[2 * g],
 						     sc.ov[2 * g + 1] - sc.ov[2 * g]));
 	}
 
@@ -2119,7 +2089,7 @@ static void *SP_PRINTF(3, 4) tpl_error(const char *repl, size_t pos, const char 
  * @param lit    Pending literal text; replaced by an empty buffer.
  */
 
-static void tpl_flush(struct sp_vec *parts, struct sp_buf **lit)
+static void tpl_flush(Vec *parts, Buf **lit)
 {
 	struct tpl_part *part;
 
@@ -2127,9 +2097,9 @@ static void tpl_flush(struct sp_vec *parts, struct sp_buf **lit)
 		return;
 
 	part = SP_NEW(struct tpl_part);
-	part->text = sp_buf_str(*lit);
-	sp_vec_push(parts, part);
-	*lit = sp_buf_new();
+	part->text = (*lit)->str();
+	parts->push(part);
+	*lit = Buf::create();
 }
 
 /**
@@ -2140,10 +2110,10 @@ static void tpl_flush(struct sp_vec *parts, struct sp_buf **lit)
  * @return A vector of struct tpl_part *; NULL with a pending error.
  */
 
-static struct sp_vec *tpl_parse(const struct sp_re *re, const char *repl)
+static Vec *tpl_parse(const Re *re, const char *repl)
 {
-	struct sp_vec *parts = sp_vec_new();
-	struct sp_buf *lit = sp_buf_new();
+	Vec *parts = Vec::create();
+	Buf *lit = Buf::create();
 	struct tpl_part *part;
 	const char *p = repl, *end;
 	size_t here, group, pos;
@@ -2154,7 +2124,7 @@ static struct sp_vec *tpl_parse(const struct sp_re *re, const char *repl)
 
 	while (*p) {
 		if (*p != '\\') {
-			sp_buf_addc(lit, *p++);
+			lit->addc(*p++);
 			continue;
 		}
 
@@ -2163,39 +2133,39 @@ static struct sp_vec *tpl_parse(const struct sp_re *re, const char *repl)
 		pos = here + 1;
 
 		if (!c)
-			return static_cast<sp_vec*>(tpl_error(repl, here, "bad escape (end of pattern)"));
+			return static_cast<Vec*>(tpl_error(repl, here, "bad escape (end of pattern)"));
 
 		if (c == 'g') {
 			if (p[2] != '<')
-				return static_cast<sp_vec*>(tpl_error(repl, here + 2, "missing <"));
+				return static_cast<Vec*>(tpl_error(repl, here + 2, "missing <"));
 
 			end = strchr(p + 3, '>');
 			pos = here + 3;
 
 			if (!end && p[3])
-				return static_cast<sp_vec*>(tpl_error(repl, pos, "missing >, unterminated name"));
+				return static_cast<Vec*>(tpl_error(repl, pos, "missing >, unterminated name"));
 
 			if (!end || end == p + 3)
-				return static_cast<sp_vec*>(tpl_error(repl, pos, "missing group name"));
+				return static_cast<Vec*>(tpl_error(repl, pos, "missing group name"));
 
 			name = sp_strndup(p + 3, (size_t)(end - (p + 3)));
 
 			if (all_digits(name)) {
 				if (strlen(name) > 9)
-					return static_cast<sp_vec*>(tpl_error(repl, pos, "invalid group reference %s",
+					return static_cast<Vec*>(tpl_error(repl, pos, "invalid group reference %s",
 							 name));
 
 				group = (size_t)strtoull(name, NULL, 10);
 			} else {
 				if (!sp_isidentifier(name))
-					return static_cast<sp_vec*>(tpl_error(repl, pos,
+					return static_cast<Vec*>(tpl_error(repl, pos,
 							 "bad character in group name %s",
 							 sp_repr(name)));
 
-				index = sp_re_group_index(re, name);
+				index = Re::group_index(re, name);
 
 				if (index < 0)
-					return static_cast<sp_vec*>(sp_raise(&IndexError, "unknown group name %s",
+					return static_cast<Vec*>(sp_raise(&IndexError, "unknown group name %s",
 							sp_repr(name)));
 
 				group = (size_t)index;
@@ -2213,7 +2183,7 @@ static struct sp_vec *tpl_parse(const struct sp_re *re, const char *repl)
 					value = value * 8 + (unsigned int)(*p++ - '0');
 			}
 
-			sp_buf_addcp(lit, value);
+			lit->addcp(value);
 			continue;
 		} else if (c >= '1' && c <= '9') {
 			group = (size_t)(c - '0');
@@ -2226,11 +2196,11 @@ static struct sp_vec *tpl_parse(const struct sp_re *re, const char *repl)
 							       (p[1] - '0'));
 
 					if (value > 0377)
-						return static_cast<sp_vec*>(tpl_error(repl, here, "octal escape value "
+						return static_cast<Vec*>(tpl_error(repl, here, "octal escape value "
 								 "%.4s outside of range 0-0o377",
 								 repl + here));
 
-					sp_buf_addcp(lit, value);
+					lit->addcp(value);
 					p += 2;
 					continue;
 				}
@@ -2242,36 +2212,36 @@ static struct sp_vec *tpl_parse(const struct sp_re *re, const char *repl)
 
 			switch (c) {
 			case 'a':
-				sp_buf_addc(lit, '\a');
+				lit->addc('\a');
 				break;
 			case 'b':
-				sp_buf_addc(lit, '\b');
+				lit->addc('\b');
 				break;
 			case 'f':
-				sp_buf_addc(lit, '\f');
+				lit->addc('\f');
 				break;
 			case 'n':
-				sp_buf_addc(lit, '\n');
+				lit->addc('\n');
 				break;
 			case 'r':
-				sp_buf_addc(lit, '\r');
+				lit->addc('\r');
 				break;
 			case 't':
-				sp_buf_addc(lit, '\t');
+				lit->addc('\t');
 				break;
 			case 'v':
-				sp_buf_addc(lit, '\v');
+				lit->addc('\v');
 				break;
 			case '\\':
-				sp_buf_addc(lit, '\\');
+				lit->addc('\\');
 				break;
 			default:
 				if (ascii_alpha(c))
-					return static_cast<sp_vec*>(tpl_error(repl, here, "bad escape \\%c", c));
+					return static_cast<Vec*>(tpl_error(repl, here, "bad escape \\%c", c));
 
 				/* Kept with its backslash; a longer character follows as is. */
 
-				sp_buf_addc(lit, '\\');
+				lit->addc('\\');
 				p--;
 				break;
 			}
@@ -2280,12 +2250,12 @@ static struct sp_vec *tpl_parse(const struct sp_re *re, const char *repl)
 		}
 
 		if (group > re->ngroups)
-			return static_cast<sp_vec*>(tpl_error(repl, pos, "invalid group reference %zu", group));
+			return static_cast<Vec*>(tpl_error(repl, pos, "invalid group reference %zu", group));
 
 		tpl_flush(parts, &lit);
 		part = SP_NEW(struct tpl_part);
 		part->group = group;
-		sp_vec_push(parts, part);
+		parts->push(part);
 	}
 
 	tpl_flush(parts, &lit);
@@ -2302,7 +2272,7 @@ static struct sp_vec *tpl_parse(const struct sp_re *re, const char *repl)
  * @param ov     PCRE2 offset pairs of the match.
  */
 
-static void tpl_expand(struct sp_buf *out, const struct sp_vec *parts, const char *s,
+static void tpl_expand(Buf *out, const Vec *parts, const char *s,
 		       const PCRE2_SIZE *ov)
 {
 	const struct tpl_part *part;
@@ -2313,9 +2283,9 @@ static void tpl_expand(struct sp_buf *out, const struct sp_vec *parts, const cha
 		g = part->group;
 
 		if (part->text)
-			sp_buf_add(out, part->text);
+			out->add(part->text);
 		else if (ov[2 * g] != PCRE2_UNSET && ov[2 * g + 1] > ov[2 * g])
-			sp_buf_addn(out, s + ov[2 * g], ov[2 * g + 1] - ov[2 * g]);
+			out->addn(s + ov[2 * g], ov[2 * g + 1] - ov[2 * g]);
 	}
 }
 
@@ -2333,10 +2303,10 @@ static void tpl_expand(struct sp_buf *out, const struct sp_vec *parts, const cha
  * @return The new text; NULL when fn left an error pending.
  */
 
-static char *sub_run(const struct sp_re *re, const struct sp_vec *parts, sp_re_repl_fn fn,
+static char *sub_run(const Re *re, const Vec *parts, sp_re_repl_fn fn,
 		     void *ctx, const char *s, int64_t count, size_t *n)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	struct scan sc;
 	size_t last = 0, done = 0;
 	const char *text;
@@ -2344,7 +2314,7 @@ static char *sub_run(const struct sp_re *re, const struct sp_vec *parts, sp_re_r
 	scan_begin(&sc, re, s);
 
 	while ((!count || (int64_t)done < count) && scan_next(&sc)) {
-		sp_buf_addn(out, sc.s + last, sc.ov[0] - last);
+		out->addn(sc.s + last, sc.ov[0] - last);
 
 		if (parts) {
 			tpl_expand(out, parts, sc.s, sc.ov);
@@ -2357,7 +2327,7 @@ static char *sub_run(const struct sp_re *re, const struct sp_vec *parts, sp_re_r
 				return NULL;
 			}
 
-			sp_buf_add(out, text);
+			out->add(text);
 		}
 
 		last = sc.ov[1];
@@ -2365,16 +2335,16 @@ static char *sub_run(const struct sp_re *re, const struct sp_vec *parts, sp_re_r
 	}
 
 	scan_end(&sc);
-	sp_buf_addn(out, sc.s + last, sc.len - last);
+	out->addn(sc.s + last, sc.len - last);
 
 	if (n)
 		*n = done;
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }
 
 /**
- * @brief sp_re_sub() that also reports how many replacements were made.
+ * @brief Re::sub() that also reports how many replacements were made.
  *
  * @param re     Compiled pattern.
  * @param repl   Replacement template.
@@ -2386,10 +2356,9 @@ static char *sub_run(const struct sp_re *re, const struct sp_vec *parts, sp_re_r
  * @exception IndexError for \g<name> naming a group the pattern lacks.
  */
 
-char *sp_re_subn(const struct sp_re *re, const char *repl, const char *s, int64_t count,
-		 size_t *n)
+char *Re::subn(const Re *re, const char *repl, const char *s, int64_t count, size_t *n)
 {
-	struct sp_vec *parts;
+	Vec *parts;
 
 	if (n)
 		*n = 0;
@@ -2412,7 +2381,6 @@ char *sp_re_subn(const struct sp_re *re, const char *repl, const char *s, int64_
  * \f \v \a \b \\ and octal escapes; a group that did not take part expands
  * to nothing. Any other backslash followed by a letter is an error.
  *
- * @param re     Compiled pattern.
  * @param repl   Replacement template; NULL reads as "".
  * @param s      Subject.
  * @param count  Maximum number of replacements, 0 for all of them.
@@ -2421,9 +2389,9 @@ char *sp_re_subn(const struct sp_re *re, const char *repl, const char *s, int64_
  * @exception IndexError for \g<name> naming a group the pattern lacks.
  */
 
-char *sp_re_sub(const struct sp_re *re, const char *repl, const char *s, int64_t count)
+char *Re::sub(const char *repl, const char *s, int64_t count) const
 {
-	return sp_re_subn(re, repl, s, count, NULL);
+	return Re::subn(this, repl, s, count, NULL);
 }
 
 /**
@@ -2437,8 +2405,7 @@ char *sp_re_sub(const struct sp_re *re, const char *repl, const char *s, int64_t
  * @return The new text; NULL with the error fn left pending.
  */
 
-char *sp_re_sub_fn(const struct sp_re *re, sp_re_repl_fn fn, void *ctx, const char *s,
-		   int64_t count)
+char *Re::sub_fn(const Re *re, sp_re_repl_fn fn, void *ctx, const char *s, int64_t count)
 {
 	if (!re)
 		return NULL;
@@ -2458,26 +2425,26 @@ char *sp_re_sub_fn(const struct sp_re *re, sp_re_repl_fn fn, void *ctx, const ch
  * @return The pieces, at least one; NULL only when re is NULL.
  */
 
-struct sp_strv *sp_re_split(const struct sp_re *re, const char *s, int64_t maxsplit)
+Strv *Re::split(const Re *re, const char *s, int64_t maxsplit)
 {
-	struct sp_strv *out;
+	Strv *out;
 	struct scan sc;
 	size_t last = 0, done = 0, g;
 
 	if (!re)
 		return NULL;
 
-	out = sp_strv_new();
+	out = Strv::create();
 	scan_begin(&sc, re, s);
 
 	while ((!maxsplit || (int64_t)done < maxsplit) && scan_next(&sc)) {
-		sp_strv_push(out, sp_strndup(sc.s + last, sc.ov[0] - last));
+		out->push(sp_strndup(sc.s + last, sc.ov[0] - last));
 
 		for (g = 1; g <= re->ngroups; g++) {
 			if (sc.ov[2 * g] == PCRE2_UNSET)
-				sp_strv_push(out, NULL);
+				out->push(NULL);
 			else
-				sp_strv_push(out, sp_strndup(sc.s + sc.ov[2 * g],
+				out->push(sp_strndup(sc.s + sc.ov[2 * g],
 							     sc.ov[2 * g + 1] - sc.ov[2 * g]));
 		}
 
@@ -2486,7 +2453,7 @@ struct sp_strv *sp_re_split(const struct sp_re *re, const char *s, int64_t maxsp
 	}
 
 	scan_end(&sc);
-	sp_strv_push(out, sp_strndup(sc.s + last, sc.len - last));
+	out->push(sp_strndup(sc.s + last, sc.len - last));
 
 	return out;
 }
@@ -2498,19 +2465,19 @@ struct sp_strv *sp_re_split(const struct sp_re *re, const char *s, int64_t maxsp
  * @return The text matching s literally once used in a pattern (re.escape).
  */
 
-char *sp_re_escape(const char *s)
+char *Re::escape(const char *s)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	const char *p;
 
 	for (p = s ? s : ""; *p; p++) {
 		if (strchr("()[]{}?*+-|^$\\.&~# \t\n\r\v\f", *p))
-			sp_buf_addc(out, '\\');
+			out->addc('\\');
 
-		sp_buf_addc(out, *p);
+		out->addc(*p);
 	}
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }
 
 /**
@@ -2523,9 +2490,9 @@ char *sp_re_escape(const char *s)
  * @exception ReError when the pattern is not valid.
  */
 
-struct sp_match *sp_re_search_p(const char *pattern, int flags, const char *s)
+Match *Re::search_p(const char *pattern, int flags, const char *s)
 {
-	return sp_re_search(sp_re_compile(pattern, flags), s);
+	return (Re::compile(pattern, flags))->search(s);
 }
 
 /**
@@ -2538,9 +2505,9 @@ struct sp_match *sp_re_search_p(const char *pattern, int flags, const char *s)
  * @exception ReError when the pattern is not valid.
  */
 
-struct sp_match *sp_re_match_p(const char *pattern, int flags, const char *s)
+Match *Re::match_p(const char *pattern, int flags, const char *s)
 {
-	return sp_re_match(sp_re_compile(pattern, flags), s);
+	return (Re::compile(pattern, flags))->match(s);
 }
 
 /**
@@ -2553,9 +2520,9 @@ struct sp_match *sp_re_match_p(const char *pattern, int flags, const char *s)
  * @exception ReError when the pattern is not valid.
  */
 
-struct sp_match *sp_re_fullmatch_p(const char *pattern, int flags, const char *s)
+Match *Re::fullmatch_p(const char *pattern, int flags, const char *s)
 {
-	return sp_re_fullmatch(sp_re_compile(pattern, flags), s);
+	return (Re::compile(pattern, flags))->fullmatch(s);
 }
 
 /**
@@ -2564,17 +2531,17 @@ struct sp_match *sp_re_fullmatch_p(const char *pattern, int flags, const char *s
  * @param pattern  Pattern text.
  * @param flags    Bitwise or of SP_RE_*.
  * @param s        Subject.
- * @return A vector of struct sp_match *; NULL with a pending error.
+ * @return A vector of Match *; NULL with a pending error.
  * @exception ReError when the pattern is not valid.
  */
 
-struct sp_vec *sp_re_finditer_p(const char *pattern, int flags, const char *s)
+Vec *Re::finditer_p(const char *pattern, int flags, const char *s)
 {
-	return sp_re_finditer(sp_re_compile(pattern, flags), s);
+	return Re::finditer(Re::compile(pattern, flags), s);
 }
 
 /**
- * @brief re.findall(pattern, s, flags); see sp_re_findall().
+ * @brief re.findall(pattern, s, flags); see Re::findall().
  *
  * @param pattern  Pattern text.
  * @param flags    Bitwise or of SP_RE_*.
@@ -2584,13 +2551,13 @@ struct sp_vec *sp_re_finditer_p(const char *pattern, int flags, const char *s)
  * @exception ValueError when the pattern has more than one group.
  */
 
-struct sp_strv *sp_re_findall_p(const char *pattern, int flags, const char *s)
+Strv *Re::findall_p(const char *pattern, int flags, const char *s)
 {
-	return sp_re_findall(sp_re_compile(pattern, flags), s);
+	return Re::findall(Re::compile(pattern, flags), s);
 }
 
 /**
- * @brief re.sub(pattern, repl, s, count, flags); see sp_re_sub().
+ * @brief re.sub(pattern, repl, s, count, flags); see Re::sub().
  *
  * @param pattern  Pattern text.
  * @param flags    Bitwise or of SP_RE_*.
@@ -2602,14 +2569,13 @@ struct sp_strv *sp_re_findall_p(const char *pattern, int flags, const char *s)
  * @exception IndexError for \g<name> naming a group the pattern lacks.
  */
 
-char *sp_re_sub_p(const char *pattern, int flags, const char *repl, const char *s,
-		  int64_t count)
+char *Re::sub_p(const char *pattern, int flags, const char *repl, const char *s, int64_t count)
 {
-	return sp_re_sub(sp_re_compile(pattern, flags), repl, s, count);
+	return (Re::compile(pattern, flags))->sub(repl, s, count);
 }
 
 /**
- * @brief re.subn(pattern, repl, s, count, flags); see sp_re_subn().
+ * @brief re.subn(pattern, repl, s, count, flags); see Re::subn().
  *
  * @param pattern  Pattern text.
  * @param flags    Bitwise or of SP_RE_*.
@@ -2622,14 +2588,14 @@ char *sp_re_sub_p(const char *pattern, int flags, const char *repl, const char *
  * @exception IndexError for \g<name> naming a group the pattern lacks.
  */
 
-char *sp_re_subn_p(const char *pattern, int flags, const char *repl, const char *s,
-		   int64_t count, size_t *n)
+char *Re::subn_p(const char *pattern, int flags, const char *repl, const char *s, int64_t count,
+		 size_t *n)
 {
-	return sp_re_subn(sp_re_compile(pattern, flags), repl, s, count, n);
+	return Re::subn(Re::compile(pattern, flags), repl, s, count, n);
 }
 
 /**
- * @brief re.sub(pattern, function, s, count, flags); see sp_re_sub_fn().
+ * @brief re.sub(pattern, function, s, count, flags); see Re::sub_fn().
  *
  * @param pattern  Pattern text.
  * @param flags    Bitwise or of SP_RE_*.
@@ -2641,14 +2607,14 @@ char *sp_re_subn_p(const char *pattern, int flags, const char *repl, const char 
  * @exception ReError when the pattern is not valid.
  */
 
-char *sp_re_sub_fn_p(const char *pattern, int flags, sp_re_repl_fn fn, void *ctx,
-		     const char *s, int64_t count)
+char *Re::sub_fn_p(const char *pattern, int flags, sp_re_repl_fn fn, void *ctx, const char *s,
+		   int64_t count)
 {
-	return sp_re_sub_fn(sp_re_compile(pattern, flags), fn, ctx, s, count);
+	return Re::sub_fn(Re::compile(pattern, flags), fn, ctx, s, count);
 }
 
 /**
- * @brief re.split(pattern, s, maxsplit, flags); see sp_re_split().
+ * @brief re.split(pattern, s, maxsplit, flags); see Re::split().
  *
  * @param pattern   Pattern text.
  * @param flags     Bitwise or of SP_RE_*.
@@ -2658,9 +2624,9 @@ char *sp_re_sub_fn_p(const char *pattern, int flags, sp_re_repl_fn fn, void *ctx
  * @exception ReError when the pattern is not valid.
  */
 
-struct sp_strv *sp_re_split_p(const char *pattern, int flags, const char *s, int64_t maxsplit)
+Strv *Re::split_p(const char *pattern, int flags, const char *s, int64_t maxsplit)
 {
-	return sp_re_split(sp_re_compile(pattern, flags), s, maxsplit);
+	return Re::split(Re::compile(pattern, flags), s, maxsplit);
 }
 
 /**
@@ -2672,7 +2638,7 @@ struct sp_strv *sp_re_split_p(const char *pattern, int flags, const char *s, int
  *         does not exist.
  */
 
-const char *sp_match_group(const struct sp_match *m, size_t index)
+const char *Match::group(const Match *m, size_t index)
 {
 	if (!m || index > m->re->ngroups)
 		return NULL;
@@ -2689,9 +2655,9 @@ const char *sp_match_group(const struct sp_match *m, size_t index)
  *         does not exist.
  */
 
-const char *sp_match_named(const struct sp_match *m, const char *name)
+const char *Match::named(const Match *m, const char *name)
 {
-	ssize_t index = m ? sp_re_group_index(m->re, name) : -1;
+	ssize_t index = m ? Re::group_index(m->re, name) : -1;
 
 	return index < 0 ? NULL : m->text[index];
 }
@@ -2705,7 +2671,7 @@ const char *sp_match_named(const struct sp_match *m, const char *name)
  *         does not exist, or m is NULL.
  */
 
-ssize_t sp_match_start(const struct sp_match *m, size_t index)
+ssize_t Match::start(const Match *m, size_t index)
 {
 	if (!m || index > m->re->ngroups)
 		return -1;
@@ -2722,7 +2688,7 @@ ssize_t sp_match_start(const struct sp_match *m, size_t index)
  *         does not exist, or m is NULL.
  */
 
-ssize_t sp_match_end(const struct sp_match *m, size_t index)
+ssize_t Match::end(const Match *m, size_t index)
 {
 	if (!m || index > m->re->ngroups)
 		return -1;
@@ -2735,12 +2701,12 @@ ssize_t sp_match_end(const struct sp_match *m, size_t index)
  *
  * @param m     Match.
  * @param name  Group name.
- * @return The offset, -1 as for sp_match_start().
+ * @return The offset, -1 as for Match::start().
  */
 
-ssize_t sp_match_start_named(const struct sp_match *m, const char *name)
+ssize_t Match::start_named(const Match *m, const char *name)
 {
-	ssize_t index = m ? sp_re_group_index(m->re, name) : -1;
+	ssize_t index = m ? Re::group_index(m->re, name) : -1;
 
 	return index < 0 ? -1 : m->span[2 * index];
 }
@@ -2750,12 +2716,12 @@ ssize_t sp_match_start_named(const struct sp_match *m, const char *name)
  *
  * @param m     Match.
  * @param name  Group name.
- * @return The offset, -1 as for sp_match_end().
+ * @return The offset, -1 as for Match::end().
  */
 
-ssize_t sp_match_end_named(const struct sp_match *m, const char *name)
+ssize_t Match::end_named(const Match *m, const char *name)
 {
-	ssize_t index = m ? sp_re_group_index(m->re, name) : -1;
+	ssize_t index = m ? Re::group_index(m->re, name) : -1;
 
 	return index < 0 ? -1 : m->span[2 * index + 1];
 }
@@ -2763,22 +2729,21 @@ ssize_t sp_match_end_named(const struct sp_match *m, const char *name)
 /**
  * @brief Both offsets of a group (m.span(index)).
  *
- * @param m      Match.
  * @param index  0 for the whole match, else the group number.
  * @param start  Receives the start offset or -1; may be NULL.
  * @param end    Receives the end offset or -1; may be NULL.
  * @return True when the group took part in the match.
  */
 
-bool sp_match_span(const struct sp_match *m, size_t index, ssize_t *start, ssize_t *end)
+bool Match::get_span(size_t index, ssize_t *start, ssize_t *end) const
 {
-	ssize_t from = sp_match_start(m, index);
+	ssize_t from = Match::start(this, index);
 
 	if (start)
 		*start = from;
 
 	if (end)
-		*end = sp_match_end(m, index);
+		*end = Match::end(this, index);
 
 	return from >= 0;
 }
@@ -2790,7 +2755,7 @@ bool sp_match_span(const struct sp_match *m, size_t index, ssize_t *start, ssize
  * @return The count, 0 when m is NULL.
  */
 
-size_t sp_match_ngroups(const struct sp_match *m)
+size_t Match::ngroups(const Match *m)
 {
 	return m ? m->re->ngroups : 0;
 }
@@ -2803,18 +2768,18 @@ size_t sp_match_ngroups(const struct sp_match *m)
  *         when m is NULL.
  */
 
-struct sp_strv *sp_match_groups(const struct sp_match *m)
+Strv *Match::groups(const Match *m)
 {
-	struct sp_strv *out;
+	Strv *out;
 	size_t g;
 
 	if (!m)
 		return NULL;
 
-	out = sp_strv_new();
+	out = Strv::create();
 
 	for (g = 1; g <= m->re->ngroups; g++)
-		sp_strv_push(out, m->text[g]);
+		out->push(m->text[g]);
 
 	return out;
 }
@@ -2827,7 +2792,7 @@ struct sp_strv *sp_match_groups(const struct sp_match *m)
  *         take part, in the order of the pattern; NULL when m is NULL.
  */
 
-sp_val *sp_match_groupdict(const struct sp_match *m)
+sp_val *Match::groupdict(const Match *m)
 {
 	sp_val *out;
 	size_t k;
@@ -2853,7 +2818,7 @@ sp_val *sp_match_groupdict(const struct sp_match *m)
  * @return The group number, 0 when no group took part or m is NULL.
  */
 
-size_t sp_match_lastindex(const struct sp_match *m)
+size_t Match::get_lastindex(const Match *m)
 {
 	return m ? m->lastindex : 0;
 }
@@ -2865,7 +2830,7 @@ size_t sp_match_lastindex(const struct sp_match *m)
  * @return The name; NULL when that group has no name or no group took part.
  */
 
-const char *sp_match_lastgroup(const struct sp_match *m)
+const char *Match::lastgroup(const Match *m)
 {
 	size_t k;
 
@@ -2886,7 +2851,7 @@ const char *sp_match_lastgroup(const struct sp_match *m)
  * @return The pointer given to the matching function, "" when that was NULL.
  */
 
-const char *sp_match_string(const struct sp_match *m)
+const char *Match::get_string(const Match *m)
 {
 	return m ? m->string : NULL;
 }
@@ -2898,7 +2863,7 @@ const char *sp_match_string(const struct sp_match *m)
  * @return The compiled pattern, NULL when m is NULL.
  */
 
-const struct sp_re *sp_match_re(const struct sp_match *m)
+const Re *Match::get_re(const Match *m)
 {
 	return m ? m->re : NULL;
 }
@@ -2907,17 +2872,17 @@ const struct sp_re *sp_match_re(const struct sp_match *m)
  * @brief Expands a replacement template on one match (m.expand).
  *
  * @param m     Match.
- * @param repl  Template, in the syntax of sp_re_sub().
+ * @param repl  Template, in the syntax of Re::sub().
  * @return The expanded text; NULL with a pending error, or when m is NULL.
  * @exception ReError for a template that is not valid.
  * @exception IndexError for \g<name> naming a group the pattern lacks.
  */
 
-char *sp_match_expand(const struct sp_match *m, const char *repl)
+char *Match::expand(const Match *m, const char *repl)
 {
 	const struct tpl_part *part;
-	struct sp_vec *parts;
-	struct sp_buf *out;
+	Vec *parts;
+	Buf *out;
 	size_t k;
 
 	if (!m)
@@ -2928,12 +2893,12 @@ char *sp_match_expand(const struct sp_match *m, const char *repl)
 	if (!parts)
 		return NULL;
 
-	out = sp_buf_new();
+	out = Buf::create();
 
 	for (k = 0; k < parts->len; k++) {
 		part = static_cast<const tpl_part*>(parts->items[k]);
-		sp_buf_add(out, part->text ? part->text : m->text[part->group]);
+		out->add(part->text ? part->text : m->text[part->group]);
 	}
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }

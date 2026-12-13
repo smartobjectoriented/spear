@@ -93,7 +93,7 @@ struct trajectory_episodes_episode_from_row_opts {
  *            question or answer, has malformed steps or an unknown verdict.
  */
 
-struct training_episode *trajectory_episodes_episode_from_row(
+TrainingEpisode *trajectory_episodes_episode_from_row(
 	const sp_val *row, const struct trajectory_episodes_episode_from_row_opts *opts);
 
 /**
@@ -119,14 +119,14 @@ struct trajectory_episodes_rows_from_file_result {
  * @exception OSError when the file cannot be read.
  */
 
-struct sp_vec *trajectory_episodes_rows_from_file(const char *path);
+Vec *trajectory_episodes_rows_from_file(const char *path);
 
 /**
  * @brief One line of a trajectories file, as trajectory_episodes_episodes_from_file() converts it.
  */
 
 struct trajectory_episodes_episodes_from_file_result {
-	struct training_episode *episode; /**< NULL when the line was not converted. */
+	TrainingEpisode *episode; /**< NULL when the line was not converted. */
 	const char *error;                /**< "line <n>: <reason>"; NULL when it was. */
 };
 
@@ -145,7 +145,7 @@ struct trajectory_episodes_episodes_from_file_result {
  * @exception OSError when the file cannot be read.
  */
 
-struct sp_vec *trajectory_episodes_episodes_from_file(const char *path, const char *system,
+Vec *trajectory_episodes_episodes_from_file(const char *path, const char *system,
 						      const char *session_id,
 						      const sp_val *tool_schemas);
 

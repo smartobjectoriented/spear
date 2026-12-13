@@ -10,9 +10,9 @@
 
 #include <client/agent/integration/agent_context.h>
 
-struct agent_runtime;
-struct context_snapshot;
-struct model_turn;
+class AgentRuntime;
+class ContextSnapshot;
+class ModelTurn;
 
 /**
  * @brief Rounds between two compactions.
@@ -45,20 +45,20 @@ double agent_model_turn_compaction_urgent(void);
  *
  * A result with no content does not count.
  *
- * @param messages  Messages to read, struct conversation_message *; NULL for none.
+ * @param messages  Messages to read, ConversationMessage *; NULL for none.
  * @return The identifiers of those calls.
  */
 
-struct sp_set *agent_model_turn_tool_result_ids(const struct sp_vec *messages);
+Set *agent_model_turn_tool_result_ids(const Vec *messages);
 
 /**
  * @brief What one model call takes besides its required arguments.
  */
 
 struct model_turn_mixin_complete_model_turn_opts {
-	/** Messages to send, struct conversation_message *; NULL or empty sends the task's own. */
+	/** Messages to send, ConversationMessage *; NULL or empty sends the task's own. */
 
-	const struct sp_vec *conversation;
+	const Vec *conversation;
 
 	agent_context_tick_fn on_token;		/**< Called per streamed token, or NULL. */
 	void *on_token_ctx;
@@ -69,7 +69,7 @@ struct model_turn_mixin_complete_model_turn_opts {
 	 * leak into the next.
 	 */
 
-	const struct sp_strv *only_tools;
+	const Strv *only_tools;
 
 	/** The one call a spent budget still allows: it is not charged. */
 
@@ -93,8 +93,8 @@ struct model_turn_mixin_complete_model_turn_opts {
  * @exception BudgetExceeded when a budget is spent.
  */
 
-struct model_turn *model_turn_mixin_complete_with_retry(
-	struct agent_runtime *self, struct agent_context *context, bool use_tools,
+ModelTurn *model_turn_mixin_complete_with_retry(
+	AgentRuntime *self, AgentContext *context, bool use_tools,
 	const struct model_turn_mixin_complete_model_turn_opts *opts);
 
 /**
@@ -112,8 +112,8 @@ struct model_turn *model_turn_mixin_complete_with_retry(
  * @exception BudgetExceeded when a budget is spent.
  */
 
-struct model_turn *model_turn_mixin_complete_model_turn(
-	struct agent_runtime *self, struct agent_context *context, bool use_tools,
+ModelTurn *model_turn_mixin_complete_model_turn(
+	AgentRuntime *self, AgentContext *context, bool use_tools,
 	const struct model_turn_mixin_complete_model_turn_opts *opts);
 
 /**
@@ -125,28 +125,28 @@ struct model_turn *model_turn_mixin_complete_model_turn(
  *
  * @param self          Runtime the call runs on.
  * @param context       Task the request belongs to.
- * @param conversation  Messages to compose from, struct conversation_message *.
+ * @param conversation  Messages to compose from, ConversationMessage *.
  * @param use_tools     Whether the tool schemas count against the input.
  * @param snapshot      Receives the engine's snapshot.
  * @param system        Receives the system prompt.
- * @param selected      Receives the messages kept, struct conversation_message *.
+ * @param selected      Receives the messages kept, ConversationMessage *.
  * @return 0, or -1 with a pending error.
  */
 
-int model_turn_mixin_compose_context(struct agent_runtime *self, struct agent_context *context,
-				     const struct sp_vec *conversation, bool use_tools,
-				     struct context_snapshot **snapshot, const char **system,
-				     struct sp_vec **selected);
+int model_turn_mixin_compose_context(AgentRuntime *self, AgentContext *context,
+				     const Vec *conversation, bool use_tools,
+				     ContextSnapshot **snapshot, const char **system,
+				     Vec **selected);
 
 /**
  * @brief A rough token count of the tool schemas one request carries.
  *
- * @param tools      Tools offered, struct tool_definition *.
+ * @param tools      Tools offered, ToolDefinition *.
  * @param use_tools  Whether they are sent at all.
  * @return 0 when they are not sent, else a quarter of their characters plus one.
  */
 
-int64_t model_turn_mixin_tool_schema_tokens(const struct sp_vec *tools, bool use_tools);
+int64_t model_turn_mixin_tool_schema_tokens(const Vec *tools, bool use_tools);
 
 /**
  * @brief Shows text the model wrote before its final answer, and keeps it.
@@ -158,7 +158,7 @@ int64_t model_turn_mixin_tool_schema_tokens(const struct sp_vec *tools, bool use
  * @param text        What the model wrote; NULL reads as empty.
  */
 
-void model_turn_mixin_show_intermediate(struct agent_context *context,
-					struct sp_strv *transcript, const char *text);
+void model_turn_mixin_show_intermediate(AgentContext *context,
+					Strv *transcript, const char *text);
 
 #endif

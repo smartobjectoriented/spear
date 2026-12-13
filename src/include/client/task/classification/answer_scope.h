@@ -19,8 +19,8 @@
 #include <common/sp.h>
 #include <common/sp_re.h>
 
-struct tool_spec;
-struct conversation_message;
+class ToolSpec;
+class ConversationMessage;
 
 /**
  * @brief What a turn is asking to be told about: the names a scope takes.
@@ -52,7 +52,7 @@ struct conversation_message;
  * @return The compiled pattern, shared and never modified.
  */
 
-const struct sp_re *answer_scope_code_shaped(void);
+const Re *answer_scope_code_shaped(void);
 
 /**
  * @brief Categories of the tools that reach a working tree.
@@ -61,7 +61,7 @@ const struct sp_re *answer_scope_code_shaped(void);
  *         and never modified.
  */
 
-const struct sp_set *answer_scope_local_categories(void);
+const Set *answer_scope_local_categories(void);
 
 /**
  * @brief Tells whether a message asks the agent to improve itself, on its own.
@@ -159,14 +159,14 @@ bool answer_scope_withholds_local_tools(const char *scope, bool standard_bound);
 /**
  * @brief Gives the tools this turn puts on the table.
  *
- * @param tools           Vector of `struct tool_spec *`.
+ * @param tools           Vector of `ToolSpec *`.
  * @param scope           Scope of the turn (answer_scope_of()).
  * @param standard_bound  A document is bound to the session.
  * @return `tools` itself when nothing is withheld, else a new vector without
  *         the tools of a local category.
  */
 
-struct sp_vec *answer_scope_offered(struct sp_vec *tools, const char *scope, bool standard_bound);
+Vec *answer_scope_offered(Vec *tools, const char *scope, bool standard_bound);
 
 /**
  * @brief Gives what the operator actually typed, oldest first.
@@ -174,17 +174,17 @@ struct sp_vec *answer_scope_offered(struct sp_vec *tools, const char *scope, boo
  * Harness-authored turns carry the user role too and are left out, so a nudge
  * cannot decide the scope of a question nobody asked.
  *
- * @param conversation  Vector of `struct conversation_message *`; NULL reads
+ * @param conversation  Vector of `ConversationMessage *`; NULL reads
  *                      as empty.
  * @return One string per operator message, its text blocks joined by "\n".
  */
 
-struct sp_strv *answer_scope_operator_messages(const struct sp_vec *conversation);
+Strv *answer_scope_operator_messages(const Vec *conversation);
 
 /**
  * @brief Gives the scope of the turn before this one, read from the conversation.
  *
- * @param conversation    Vector of `struct conversation_message *`; NULL reads
+ * @param conversation    Vector of `ConversationMessage *`; NULL reads
  *                        as empty.
  * @param standard_bound  A document is bound to the session.
  * @param project_bound   The session runs in a project of a declared family.
@@ -192,7 +192,7 @@ struct sp_strv *answer_scope_operator_messages(const struct sp_vec *conversation
  *         the operator has said fewer than two things.
  */
 
-const char *answer_scope_prior_scope(const struct sp_vec *conversation, bool standard_bound,
+const char *answer_scope_prior_scope(const Vec *conversation, bool standard_bound,
 				     bool project_bound);
 
 #endif

@@ -77,14 +77,14 @@ static char *pending_error(void)
  * @return Their names, sorted and without duplicates.
  */
 
-static struct sp_strv *test_names(const char *source)
+static Strv *test_names(const char *source)
 {
-	struct sp_strv *names;
+	Strv *names;
 
-	names = sp_re_findall_p("^void[ \\t]+(test\\w*)[ \\t]*\\([ \\t]*void[ \\t]*\\)", SP_RE_M,
+	names = Re::findall_p("^void[ \\t]+(test\\w*)[ \\t]*\\([ \\t]*void[ \\t]*\\)", SP_RE_M,
 				source);
 
-	return sp_strv_sorted(sp_strv_unique(names));
+	return (Strv::unique(names))->sorted();
 }
 
 /**
@@ -94,28 +94,28 @@ static struct sp_strv *test_names(const char *source)
  * @return The driver's source text.
  */
 
-static char *driver_source(const struct sp_strv *names)
+static char *driver_source(const Strv *names)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
-	sp_buf_add(buf, "#undef main\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n"
+	buf->add("#undef main\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n"
 			"void spear_acceptance_fail(const char *file, int line, const char *check)\n"
 			"{\n\tfprintf(stderr, \"CheckFailed: %s\\n  at %s:%d\\n\", check, file, line);\n"
 			"\tfflush(stderr);\n\texit(1);\n}\n\n");
 
 	for (i = 0; i < names->len; i++)
-		sp_buf_addf(buf, "void %s(void);\n", names->items[i]);
+		buf->addf("void %s(void);\n", names->items[i]);
 
-	sp_buf_add(buf, "\nint main(int argc, char **argv)\n{\n\tif (argc != 2)\n\t\treturn 2;\n\n");
+	buf->add("\nint main(int argc, char **argv)\n{\n\tif (argc != 2)\n\t\treturn 2;\n\n");
 
 	for (i = 0; i < names->len; i++)
-		sp_buf_addf(buf, "\tif (strcmp(argv[1], \"%s\") == 0) {\n\t\t%s();\n\t\treturn 0;\n\t}\n\n",
+		buf->addf("\tif (strcmp(argv[1], \"%s\") == 0) {\n\t\t%s();\n\t\treturn 0;\n\t}\n\n",
 			    names->items[i], names->items[i]);
 
-	sp_buf_add(buf, "\treturn 2;\n}\n");
+	buf->add("\treturn 2;\n}\n");
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -124,10 +124,10 @@ static char *driver_source(const struct sp_strv *names)
  * @return Their names, sorted; empty when the directory cannot be read.
  */
 
-static struct sp_strv *workspace_sources(void)
+static Strv *workspace_sources(void)
 {
-	struct sp_strv *names = sp_fs_listdir(".");
-	struct sp_strv *found = sp_strv_new();
+	Strv *names = sp_fs_listdir(".");
+	Strv *found = Strv::create();
 	size_t i;
 
 	if (!names) {
@@ -138,10 +138,10 @@ static struct sp_strv *workspace_sources(void)
 
 	for (i = 0; i < names->len; i++) {
 		if (sp_endswith(names->items[i], ".c") && sp_fs_is_file(names->items[i]))
-			sp_strv_push(found, names->items[i]);
+			found->push(names->items[i]);
 	}
 
-	sp_strv_sort(found);
+	found->sort();
 
 	return found;
 }
@@ -159,7 +159,7 @@ static struct sp_strv *workspace_sources(void)
 
 static const char *first_error(const char *output)
 {
-	struct sp_strv *lines = sp_splitlines(output, false);
+	Strv *lines = sp_splitlines(output, false);
 	size_t i;
 
 	for (i = 0; i < lines->len; i++) {
@@ -182,7 +182,7 @@ static const char *first_error(const char *output)
 
 static char *test_error(const struct sp_proc_result *result)
 {
-	struct sp_strv *lines = sp_splitlines(result->err ? result->err : "", false);
+	Strv *lines = sp_splitlines(result->err ? result->err : "", false);
 	const char *signame;
 	size_t i;
 
@@ -215,13 +215,13 @@ static char *test_error(const struct sp_proc_result *result)
 static bool compile(const char *relative, const char *driver, const char *binary,
 		    const char **error, const char **output)
 {
-	struct sp_strv *argv = sp_strv_of("cc", "-std=gnu11", "-w", "-pipe", "-I.", "-I" BUILD_DIR,
+	Strv *argv = Strv::of("cc", "-std=gnu11", "-w", "-pipe", "-I.", "-I" BUILD_DIR,
 					  "-Dmain=" WORKSPACE_MAIN, "-o", binary, driver, relative,
 					  NULL);
 	struct sp_proc_result *result;
 
-	sp_strv_extend(argv, workspace_sources());
-	sp_strv_push(argv, "-lm");
+	argv->extend(workspace_sources());
+	argv->push("-lm");
 	result = sp_proc_run(argv, SP_TEMP(struct sp_proc_opts, { .capture_output = true, .text = true,
 							   .errors = SP_PROC_ERRORS_REPLACE }));
 
@@ -258,7 +258,7 @@ sp_val *acceptance_child_run_file(const char *relative, int64_t index)
 	sp_val *report = spv_dict_of("path", spv_str(relative), "status", spv_str("passed"),
 				     "tests", spv_int(0), "failures", failures, NULL);
 	const char *error, *output;
-	struct sp_strv *names;
+	Strv *names;
 	char *source, *driver, *binary;
 	int64_t tests = 0;
 	size_t i;
@@ -299,7 +299,7 @@ sp_val *acceptance_child_run_file(const char *relative, int64_t index)
 
 		tests++;
 		spv_set_int(report, "tests", tests);
-		result = sp_proc_run(sp_strv_of(binary, names->items[i], NULL),
+		result = sp_proc_run(Strv::of(binary, names->items[i], NULL),
 				     SP_TEMP(struct sp_proc_opts, { .capture_output = true, .text = true,
 							     .errors = SP_PROC_ERRORS_REPLACE }));
 

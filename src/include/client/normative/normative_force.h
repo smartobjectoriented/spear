@@ -19,6 +19,10 @@
 
 #include <common/sp.h>
 
+class ForceAssessment;
+class Modal;
+class RoleTaxonomy;
+
 /**
  * @brief Forces, ordered so that "at most this strong" is a comparison.
  */
@@ -77,57 +81,55 @@ const char *normative_force_role_of(const char *kind);
  * nobody declared would discard normative text.
  */
 
-struct role_taxonomy {
+class RoleTaxonomy {
+public:
 	const char *name;
 	sp_val *ceilings; /**< dict: role -> force (int) */
 	int64_t default_ceiling;
+
+	/**
+	 * @brief Creates a taxonomy with the defaults.
+	 *
+	 * @return A taxonomy named "conventional", without ceilings, whose default
+	 *         ceiling is NORMATIVE_FORCE_REQUIREMENT_FORCE.
+	 */
+
+	static RoleTaxonomy *create();
+
+	/**
+	 * @brief Builds a taxonomy from a stored profile.
+	 *
+	 * The profile holds "name", "ceilings" (printed role -> force) and
+	 * "default_ceiling"; a force is a force name or its integer.
+	 *
+	 * @param data  Profile, a dict.
+	 * @return The taxonomy; NULL with a pending error on failure.
+	 * @exception ValueError when a force is a boolean.
+	 * @exception KeyError when a force name is unknown.
+	 * @exception AttributeError when data or its ceilings is not a dict.
+	 */
+
+	static RoleTaxonomy *from_mapping(const sp_val *data);
+
+	/**
+	 * @brief Gives the strongest force a provision of a role may establish.
+	 *
+	 * @param role  Role name.
+	 * @return The role's ceiling, the default ceiling when the role is not named.
+	 */
+
+	int64_t ceiling(const char *role) const;
+
+	/**
+	 * @brief Tells whether a role may establish a force.
+	 *
+	 * @param role   Role name.
+	 * @param force  Force to establish.
+	 * @return True when force does not exceed the role's ceiling.
+	 */
+
+	bool may_establish(const char *role, int64_t force) const;
 };
-
-/**
- * @brief Creates a taxonomy with the defaults.
- *
- * @return A taxonomy named "conventional", without ceilings, whose default
- *         ceiling is NORMATIVE_FORCE_REQUIREMENT_FORCE.
- */
-
-struct role_taxonomy *role_taxonomy_new(void);
-
-/**
- * @brief Builds a taxonomy from a stored profile.
- *
- * The profile holds "name", "ceilings" (printed role -> force) and
- * "default_ceiling"; a force is a force name or its integer.
- *
- * @param data  Profile, a dict.
- * @return The taxonomy; NULL with a pending error on failure.
- * @exception ValueError when a force is a boolean.
- * @exception KeyError when a force name is unknown.
- * @exception AttributeError when data or its ceilings is not a dict.
- */
-
-struct role_taxonomy *role_taxonomy_from_mapping(const sp_val *data);
-
-/**
- * @brief Gives the strongest force a provision of a role may establish.
- *
- * @param self  Taxonomy.
- * @param role  Role name.
- * @return The role's ceiling, the default ceiling when the role is not named.
- */
-
-int64_t role_taxonomy_ceiling(const struct role_taxonomy *self, const char *role);
-
-/**
- * @brief Tells whether a role may establish a force.
- *
- * @param self   Taxonomy.
- * @param role   Role name.
- * @param force  Force to establish.
- * @return True when force does not exceed the role's ceiling.
- */
-
-bool role_taxonomy_may_establish(const struct role_taxonomy *self, const char *role,
-				 int64_t force);
 
 /**
  * @brief Gives the conventional reading of the roles.
@@ -140,7 +142,7 @@ bool role_taxonomy_may_establish(const struct role_taxonomy *self, const char *r
  * @return The shared conventional taxonomy; not to be modified.
  */
 
-struct role_taxonomy *normative_force_conventional(void);
+RoleTaxonomy *normative_force_conventional(void);
 
 /**
  * @brief Registers the taxonomy a standard declares for itself.
@@ -150,8 +152,8 @@ struct role_taxonomy *normative_force_conventional(void);
  * @return taxonomy.
  */
 
-struct role_taxonomy *normative_force_register_taxonomy(const char *standard_id,
-							 struct role_taxonomy *taxonomy);
+RoleTaxonomy *normative_force_register_taxonomy(const char *standard_id,
+							 RoleTaxonomy *taxonomy);
 
 /**
  * @brief Looks up the taxonomy declared for a standard.
@@ -163,37 +165,37 @@ struct role_taxonomy *normative_force_register_taxonomy(const char *standard_id,
  * @return The declared taxonomy, else the conventional one.
  */
 
-struct role_taxonomy *normative_force_taxonomy_for(const char *standard_id,
+RoleTaxonomy *normative_force_taxonomy_for(const char *standard_id,
 						    const char *revision);
 
 /**
  * @brief One modal occurrence, and whether its provision is imposing it.
  */
 
-struct modal {
+class Modal {
+public:
 	int64_t force;
 	const char *word;
 	const char *sentence;
 	const char *status; /**< NORMATIVE_FORCE_ESTABLISHED or NORMATIVE_FORCE_REPORTED */
 	const char *why;    /**< why it is reported; "" when established */
+
+	/**
+	 * @brief Creates an empty modal occurrence.
+	 *
+	 * @return A modal whose why is ""; the other fields are left to the caller.
+	 */
+
+	static Modal *create();
+
+	/**
+	 * @brief Tells whether the provision itself imposes this modal.
+	 *
+	 * @return True when its status is NORMATIVE_FORCE_ESTABLISHED.
+	 */
+
+	bool established() const;
 };
-
-/**
- * @brief Creates an empty modal occurrence.
- *
- * @return A modal whose why is ""; the other fields are left to the caller.
- */
-
-struct modal *modal_new(void);
-
-/**
- * @brief Tells whether the provision itself imposes this modal.
- *
- * @param self  Modal occurrence.
- * @return True when its status is NORMATIVE_FORCE_ESTABLISHED.
- */
-
-bool modal_established(const struct modal *self);
 
 /**
  * @brief Finds every modal occurrence in a text, with why it is or is not imposed.
@@ -204,60 +206,58 @@ bool modal_established(const struct modal *self);
  * statement, or when its clause attributes the statement to another text.
  *
  * @param text  Provision text; NULL reads as empty.
- * @return Vector of struct modal *, in order of sentence, then force from the
+ * @return Vector of Modal *, in order of sentence, then force from the
  *         strongest, then position.
  */
 
-struct sp_vec *normative_force_modals(const char *text);
+Vec *normative_force_modals(const char *text);
 
 /**
  * @brief What one provision may be used as evidence for, and why.
  */
 
-struct force_assessment {
+class ForceAssessment {
+public:
 	const char *role;
 	int64_t authority;           /**< the role's ceiling */
-	struct sp_vec *lexical;      /**< struct modal *: every occurrence, graded */
-	struct sp_vec *established;  /**< struct modal *: those the provision imposes */
-	struct sp_vec *reported;     /**< struct modal *: those it only reports */
+	Vec *lexical;      /**< Modal *: every occurrence, graded */
+	Vec *established;  /**< Modal *: those the provision imposes */
+	Vec *reported;     /**< Modal *: those it only reports */
+
+	/**
+	 * @brief Creates an empty assessment.
+	 *
+	 * @return An assessment with three empty vectors; role and authority are left
+	 *         to the caller.
+	 */
+
+	static ForceAssessment *create();
+
+	/**
+	 * @brief Gives the strongest force the provision's own words impose.
+	 *
+	 * @return The strongest established force, informative when there is none.
+	 */
+
+	int64_t spoken() const;
+
+	/**
+	 * @brief Gives what the provision may support: its words, capped by its authority.
+	 *
+	 * @return The weaker of the authority and the spoken force.
+	 */
+
+	int64_t effective() const;
+
+	/**
+	 * @brief Explains the assessment in one line.
+	 *
+	 * @return The role's ceiling, the modal words found, the force supported and,
+	 *         when there are any, the modals reported rather than imposed.
+	 */
+
+	char *explanation() const;
 };
-
-/**
- * @brief Creates an empty assessment.
- *
- * @return An assessment with three empty vectors; role and authority are left
- *         to the caller.
- */
-
-struct force_assessment *force_assessment_new(void);
-
-/**
- * @brief Gives the strongest force the provision's own words impose.
- *
- * @param self  Assessment.
- * @return The strongest established force, informative when there is none.
- */
-
-int64_t force_assessment_spoken(const struct force_assessment *self);
-
-/**
- * @brief Gives what the provision may support: its words, capped by its authority.
- *
- * @param self  Assessment.
- * @return The weaker of the authority and the spoken force.
- */
-
-int64_t force_assessment_effective(const struct force_assessment *self);
-
-/**
- * @brief Explains the assessment in one line.
- *
- * @param self  Assessment.
- * @return The role's ceiling, the modal words found, the force supported and,
- *         when there are any, the modals reported rather than imposed.
- */
-
-char *force_assessment_explanation(const struct force_assessment *self);
 
 /**
  * @brief Assesses what a provision with this printed role and this text may support.
@@ -272,8 +272,8 @@ char *force_assessment_explanation(const struct force_assessment *self);
  * @return The assessment.
  */
 
-struct force_assessment *normative_force_assess(const char *text, const char *role,
+ForceAssessment *normative_force_assess(const char *text, const char *role,
 						const char *kind,
-						const struct role_taxonomy *taxonomy);
+						const RoleTaxonomy *taxonomy);
 
 #endif

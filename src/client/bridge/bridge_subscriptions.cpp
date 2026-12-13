@@ -28,12 +28,12 @@ SP_EXC_DEFINE(EventError, Exception);
  *         modified.
  */
 
-const struct sp_strv *bridge_subscriptions_methods(void)
+const Strv *bridge_subscriptions_methods(void)
 {
-	static const struct sp_strv *methods;
+	static const Strv *methods;
 
 	if (!methods)
-		methods = sp_strv_of("events/list", "events/subscribe", "events/unsubscribe",
+		methods = Strv::of("events/list", "events/subscribe", "events/unsubscribe",
 				     "events/poll", "events/stream", NULL);
 
 	return methods;
@@ -46,12 +46,12 @@ const struct sp_strv *bridge_subscriptions_methods(void)
  *         modified.
  */
 
-const struct sp_strv *bridge_subscriptions_named_methods(void)
+const Strv *bridge_subscriptions_named_methods(void)
 {
-	static const struct sp_strv *methods;
+	static const Strv *methods;
 
 	if (!methods)
-		methods = sp_strv_of("events/subscribe", "events/unsubscribe", "events/poll",
+		methods = Strv::of("events/subscribe", "events/unsubscribe", "events/poll",
 				     "events/stream", NULL);
 
 	return methods;
@@ -63,12 +63,12 @@ const struct sp_strv *bridge_subscriptions_named_methods(void)
  * @return The compiled pattern, shared and never modified.
  */
 
-const struct sp_re *bridge_subscriptions_group(void)
+const Re *bridge_subscriptions_group(void)
 {
-	static const struct sp_re *pattern;
+	static const Re *pattern;
 
 	if (!pattern)
-		pattern = sp_re_compile("^[A-Za-z0-9_.-]{1,64}$", 0);
+		pattern = Re::compile("^[A-Za-z0-9_.-]{1,64}$", 0);
 
 	return pattern;
 }
@@ -79,12 +79,12 @@ const struct sp_re *bridge_subscriptions_group(void)
  * @return The compiled pattern, shared and never modified.
  */
 
-const struct sp_re *bridge_subscriptions_session(void)
+const Re *bridge_subscriptions_session(void)
 {
-	static const struct sp_re *pattern;
+	static const Re *pattern;
 
 	if (!pattern)
-		pattern = sp_re_compile("^[A-Za-z0-9_.-]{1,128}$", 0);
+		pattern = Re::compile("^[A-Za-z0-9_.-]{1,128}$", 0);
 
 	return pattern;
 }
@@ -148,9 +148,9 @@ sp_val *bridge_subscriptions_payload_schema(void)
  * @return The key names; shared, never modified.
  */
 
-const struct sp_strv *bridge_subscriptions_data_fields(void)
+const Strv *bridge_subscriptions_data_fields(void)
 {
-	static const struct sp_strv *fields;
+	static const Strv *fields;
 
 	if (!fields)
 		fields = spv_keys(spv_get(bridge_subscriptions_payload_schema(), "properties"));
@@ -265,7 +265,7 @@ char *bridge_subscriptions_iso(double moment)
 
 sp_val *bridge_subscriptions_occurrence(const sp_val *tracker_event)
 {
-	const struct sp_strv *fields = bridge_subscriptions_data_fields();
+	const Strv *fields = bridge_subscriptions_data_fields();
 	sp_val *data = spv_dict();
 	char *id;
 
@@ -323,20 +323,20 @@ struct sp_bytes *bridge_subscriptions_encode(const sp_val *body)
  *         groups in sorted order.
  */
 
-sp_val *bridge_subscriptions_catalog(const struct sp_set *groups)
+sp_val *bridge_subscriptions_catalog(const Set *groups)
 {
 	sp_val *input = spv_dict_of(
 		"type", spv_str("object"),
 		"properties", spv_dict_of(
 			"group", spv_dict_of("type", spv_str("string"),
-					     "enum", spv_from_strv(sp_set_sorted(groups)),
+					     "enum", spv_from_strv(groups->sorted()),
 					     "description",
 					     spv_str("The supervision group: sessions started "
 						     "with this group."),
 					     NULL),
 			"session", spv_dict_of("type", spv_str("string"),
 					       "pattern",
-					       spv_str(sp_re_pattern(bridge_subscriptions_session())),
+					       spv_str(Re::get_pattern(bridge_subscriptions_session())),
 					       "description",
 					       spv_str("Only this session of the group."), NULL),
 			NULL),
@@ -383,7 +383,7 @@ static void SP_PRINTF(1, 2) log_line(const char *fmt, ...)
  */
 
 struct delivery {
-	struct event_service *service;
+	EventService *service;
 	const char *sub_id;
 	const char *message_id;
 	struct sp_bytes *body;
@@ -404,7 +404,7 @@ struct delivery {
  * @return The delivery, not attempted yet.
  */
 
-static struct delivery *delivery_new(struct event_service *service, const char *sub_id,
+static struct delivery *delivery_new(EventService *service, const char *sub_id,
 				     const char *message_id, struct sp_bytes *body,
 				     const char *label, sp_val *fixed)
 {
@@ -453,7 +453,7 @@ static const char *no_session_group(void *ctx, const char *session)
  * @return Epoch seconds.
  */
 
-static double now_of(struct event_service *self)
+static double now_of(EventService *self)
 {
 	return self->clock(self->clock_ctx);
 }
@@ -471,8 +471,8 @@ static char *verified_key(const char *principal, const char *url)
 	return bridge_subscriptions_canonical(spv_list_of(2, spv_str(principal), spv_str(url)));
 }
 
-static int load(struct event_service *self);
-static void terminate(struct event_service *self, const sp_val *record, const char *reason);
+static int load(EventService *self);
+static void terminate(EventService *self, const sp_val *record, const char *reason);
 static void attempt(void *ctx);
 
 /**
@@ -492,17 +492,17 @@ static void attempt(void *ctx);
  * @exception OSError when the pruned store cannot be written back.
  */
 
-struct event_service *event_service_new(const struct sp_set *groups, const char *path,
-					const char *principal,
-					const struct event_service_opts *opts)
+EventService *EventService::create(const Set *groups, const char *path,
+					   const char *principal,
+					   const struct event_service_opts *opts)
 {
-	struct event_service *self = SP_NEW(struct event_service);
-	const struct sp_strv *hosts = opts ? opts->callback_hosts : NULL;
+	EventService *self = SP_NEW(EventService);
+	const Strv *hosts = opts ? opts->callback_hosts : NULL;
 
-	self->groups = sp_set_copy(groups);
+	self->groups = groups->copy();
 	self->path = path;
 	self->principal = principal;
-	self->callback_hosts = hosts ? sp_strv_copy(hosts) : sp_strv_new();
+	self->callback_hosts = hosts ? hosts->copy() : Strv::create();
 
 	if (opts && opts->transport)
 		self->transport = opts->transport;
@@ -512,7 +512,7 @@ struct event_service *event_service_new(const struct sp_set *groups, const char 
 
 	self->dispatcher = opts && opts->dispatcher ?
 				   opts->dispatcher :
-				   dispatcher_new(BRIDGE_WEBHOOKS_WORKERS,
+				   Dispatcher::create(BRIDGE_WEBHOOKS_WORKERS,
 						  BRIDGE_WEBHOOKS_MAX_PENDING, "events");
 	self->clock = opts && opts->clock ? opts->clock : wall_clock;
 	self->clock_ctx = opts && opts->clock ? opts->clock_ctx : NULL;
@@ -525,13 +525,13 @@ struct event_service *event_service_new(const struct sp_set *groups, const char 
 		self->backoff_len = BRIDGE_WEBHOOKS_BACKOFF_LEN;
 	}
 
-	self->lock = sp_lock_new();
+	self->lock = Lock::create();
 	self->subscriptions = spv_dict();
 	self->verified = spv_dict();
 	self->session_group = no_session_group;
 	self->session_group_ctx = NULL;
-	self->sent = sp_map_new();
-	self->verifications = sp_map_new();
+	self->sent = Map::create();
+	self->verifications = Map::create();
 	self->delivered = 0;
 	self->abandoned = 0;
 
@@ -544,19 +544,17 @@ struct event_service *event_service_new(const struct sp_set *groups, const char 
 /**
  * @brief Tells the service how to learn a live session's group.
  *
- * @param self           The service.
  * @param session_group  The lookup; it answers NULL for an unknown session.
  * @param ctx            Passed to the lookup.
  */
 
-void event_service_attach(struct event_service *self,
-			  bridge_subscriptions_session_group_fn session_group, void *ctx)
+void EventService::attach(bridge_subscriptions_session_group_fn session_group, void *ctx)
 {
-	self->session_group = session_group;
-	self->session_group_ctx = ctx;
+	this->session_group = session_group;
+	this->session_group_ctx = ctx;
 }
 
-static int save_locked(struct event_service *self);
+static int save_locked(EventService *self);
 
 /**
  * @brief Loads the stored subscriptions and verifications.
@@ -569,7 +567,7 @@ static int save_locked(struct event_service *self);
  * @return 0; -1 with a pending error when the store cannot be written back.
  */
 
-static int load(struct event_service *self)
+static int load(EventService *self)
 {
 	sp_val *stored, *record, *entry;
 	sp_val *ended = spv_list();
@@ -618,7 +616,7 @@ static int load(struct event_service *self)
 
 		if (!sp_streq(spv_get_str(record, "principal"), self->principal) ||
 		    !spv_get_str(spv_get(record, "arguments"), "group") ||
-		    !sp_set_has(self->groups, spv_get_str(spv_get(record, "arguments"), "group"))) {
+		    !Set::has(self->groups, spv_get_str(spv_get(record, "arguments"), "group"))) {
 			spv_append(ended, record);
 			continue;
 		}
@@ -643,9 +641,9 @@ static int load(struct event_service *self)
 
 	if (spv_len(ended) ||
 	    spv_len(self->subscriptions) != spv_len(spv_get(stored, "subscriptions"))) {
-		sp_lock_acquire(self->lock);
+		Lock::acquire(self->lock);
 		status = save_locked(self);
-		sp_lock_release(self->lock);
+		Lock::release(self->lock);
 
 		if (status < 0)
 			return -1;
@@ -668,7 +666,7 @@ static int load(struct event_service *self)
  * @return 0; -1 with a pending OSError.
  */
 
-static int save_locked(struct event_service *self)
+static int save_locked(EventService *self)
 {
 	sp_val *kept = spv_dict(), *stored, *subscriptions = spv_list(), *verified = spv_list();
 	char *temporary, *text;
@@ -738,7 +736,7 @@ static int save_locked(struct event_service *self)
  *         have failed to be written).
  */
 
-static sp_val *live_locked(struct event_service *self, const char *sub_id, double now)
+static sp_val *live_locked(EventService *self, const char *sub_id, double now)
 {
 	sp_val *record = spv_get(self->subscriptions, sub_id);
 
@@ -758,7 +756,7 @@ static sp_val *live_locked(struct event_service *self, const char *sub_id, doubl
 
 	if (!sp_streq(spv_get_str(record, "principal"), self->principal) ||
 	    !spv_get_str(spv_get(record, "arguments"), "group") ||
-	    !sp_set_has(self->groups, spv_get_str(spv_get(record, "arguments"), "group")))
+	    !Set::has(self->groups, spv_get_str(spv_get(record, "arguments"), "group")))
 		return NULL;
 
 	return record;
@@ -775,15 +773,15 @@ static sp_val *live_locked(struct event_service *self, const char *sub_id, doubl
  * @return The keys (struct sp_bytes *); NULL with a pending ValueError.
  */
 
-static struct sp_vec *keys_locked(struct event_service *self, const sp_val *record, double now)
+static Vec *keys_locked(EventService *self, const sp_val *record, double now)
 {
-	struct sp_vec *keys = sp_vec_new();
+	Vec *keys = Vec::create();
 	struct sp_bytes *key = bridge_webhooks_parse_secret(spv_get_str(record, "secret"));
 
 	if (!key)
 		return NULL;
 
-	sp_vec_push(keys, key);
+	keys->push(key);
 
 	if (spv_truthy(spv_get(record, "previous_secret")) &&
 	    spv_get_float(record, "previous_until", 0) > now) {
@@ -792,7 +790,7 @@ static struct sp_vec *keys_locked(struct event_service *self, const sp_val *reco
 		if (!key)
 			return NULL;
 
-		sp_vec_push(keys, key);
+		keys->push(key);
 	}
 
 	return keys;
@@ -801,11 +799,10 @@ static struct sp_vec *keys_locked(struct event_service *self, const sp_val *reco
 /**
  * @brief Gives what initialize and server/discover announce.
  *
- * @param self  The service.
  * @return {"events": {}, "extensions": {<extension key>: {}}}.
  */
 
-sp_val *event_service_capabilities(const struct event_service *self)
+sp_val *EventService::capabilities() const
 {
 	return spv_dict_of("events", spv_dict(),
 			   "extensions", spv_dict_of(BRIDGE_SUBSCRIPTIONS_EXTENSION, spv_dict(), NULL),
@@ -815,7 +812,6 @@ sp_val *event_service_capabilities(const struct event_service *self)
 /**
  * @brief Answers one events/ request.
  *
- * @param self       The service.
  * @param method     One of bridge_subscriptions_methods().
  * @param params     The request's params dict.
  * @param principal  The authenticated caller; NULL for none.
@@ -825,12 +821,11 @@ sp_val *event_service_capabilities(const struct event_service *self)
  *            method, and whatever subscribe or unsubscribe refuse with.
  */
 
-sp_val *event_service_handle(struct event_service *self, const char *method,
-			     const sp_val *params, const char *principal)
+sp_val *EventService::handle(const char *method, const sp_val *params, const char *principal)
 {
 	if (sp_streq(method, "events/list"))
 		return spv_dict_of("resultType", spv_str("complete"),
-				   "events", bridge_subscriptions_catalog(self->groups), NULL);
+				   "events", bridge_subscriptions_catalog(this->groups), NULL);
 
 	if (sp_streq(method, "events/poll") || sp_streq(method, "events/stream"))
 		return static_cast<sp_val*>(event_error(BRIDGE_SUBSCRIPTIONS_UNSUPPORTED, "Unsupported",
@@ -839,17 +834,17 @@ sp_val *event_service_handle(struct event_service *self, const char *method,
 								"poll" : "push"),
 					       NULL)));
 
-	if (!principal || !sp_streq(principal, self->principal))
+	if (!principal || !sp_streq(principal, this->principal))
 		return static_cast<sp_val*>(event_error(BRIDGE_SUBSCRIPTIONS_FORBIDDEN, "Forbidden",
 				   spv_dict_of("reason",
 					       spv_str("an authenticated principal is required"),
 					       NULL)));
 
 	if (sp_streq(method, "events/subscribe"))
-		return event_service_subscribe(self, params, principal);
+		return this->subscribe(params, principal);
 
 	if (sp_streq(method, "events/unsubscribe"))
-		return event_service_unsubscribe(self, params, principal);
+		return this->unsubscribe(params, principal);
 
 	return static_cast<sp_val*>(event_error(-32601, "Method not found", NULL));
 }
@@ -865,7 +860,7 @@ sp_val *event_service_handle(struct event_service *self, const char *method,
 static sp_val *arguments_of(const sp_val *params)
 {
 	sp_val *arguments, *group, *session, *out;
-	struct sp_strv *keys;
+	Strv *keys;
 
 	if (!sp_streq(spv_get_str(params, "name"), BRIDGE_SUBSCRIPTIONS_EVENT_NAME))
 		return static_cast<sp_val*>(event_error(BRIDGE_SUBSCRIPTIONS_NOT_FOUND, "NotFound",
@@ -891,12 +886,12 @@ static sp_val *arguments_of(const sp_val *params)
 	group = spv_get(arguments, "group");
 	session = spv_get(arguments, "session");
 
-	if (!spv_is_str(group) || !sp_re_match(bridge_subscriptions_group(), spv_as_str(group)))
+	if (!spv_is_str(group) || !bridge_subscriptions_group()->match(spv_as_str(group)))
 		return static_cast<sp_val*>(event_error(BRIDGE_SUBSCRIPTIONS_INVALID_PARAMS,
 				   "arguments.group is required", NULL));
 
 	if (session && (!spv_is_str(session) ||
-			!sp_re_match(bridge_subscriptions_session(), spv_as_str(session))))
+			!bridge_subscriptions_session()->match(spv_as_str(session))))
 		return static_cast<sp_val*>(event_error(BRIDGE_SUBSCRIPTIONS_INVALID_PARAMS,
 				   "arguments.session is not a session id", NULL));
 
@@ -916,7 +911,7 @@ static sp_val *arguments_of(const sp_val *params)
  * @return The URL; NULL with a pending EventError.
  */
 
-static const char *url_of(struct event_service *self, const sp_val *delivery)
+static const char *url_of(EventService *self, const sp_val *delivery)
 {
 	if (!spv_is_dict(delivery))
 		return static_cast<const char*>(event_error(BRIDGE_SUBSCRIPTIONS_INVALID_PARAMS, "delivery is required",
@@ -984,7 +979,7 @@ static int ttl_of(const sp_val *params, double *ttl)
 	return 0;
 }
 
-static int verify(struct event_service *self, const char *url, struct sp_bytes *key,
+static int verify(EventService *self, const char *url, struct sp_bytes *key,
 		  const char *sub_id, double now);
 
 /**
@@ -1017,7 +1012,6 @@ static sp_val *status_locked(const sp_val *record)
  * that exchange is made with no lock held. A refresh with another secret
  * keeps the previous one valid for the rotation grace.
  *
- * @param self       The service.
  * @param params     name, arguments (group, session), delivery (mode, url,
  *                   secret) and ttlMs.
  * @param principal  The authenticated caller.
@@ -1028,8 +1022,7 @@ static sp_val *status_locked(const sp_val *record)
  * @exception OSError when the store cannot be written.
  */
 
-sp_val *event_service_subscribe(struct event_service *self, const sp_val *params,
-				const char *principal)
+sp_val *EventService::subscribe(const sp_val *params, const char *principal)
 {
 	sp_val *arguments, *delivery, *record, *existing, *status = NULL, *result;
 	const char *url, *group, *session, *secret;
@@ -1059,7 +1052,7 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
 						       NULL)));
 	}
 
-	url = url_of(self, delivery);
+	url = url_of(this, delivery);
 
 	if (!url)
 		return NULL;
@@ -1083,7 +1076,7 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
 
 	group = spv_get_str(arguments, "group");
 
-	if (!sp_set_has(self->groups, group))
+	if (!Set::has(this->groups, group))
 		return static_cast<sp_val*>(event_error(BRIDGE_SUBSCRIPTIONS_FORBIDDEN, "Forbidden",
 				   spv_dict_of("reason",
 					       spv_str("not a supervision group the operator "
@@ -1093,7 +1086,7 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
 	session = spv_get_str(arguments, "session");
 
 	if (session) {
-		const char *known = self->session_group(self->session_group_ctx, session);
+		const char *known = this->session_group(this->session_group_ctx, session);
 
 		if (!known || !sp_streq(known, group))
 			return static_cast<sp_val*>(event_error(BRIDGE_SUBSCRIPTIONS_FORBIDDEN, "Forbidden",
@@ -1105,23 +1098,23 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
 
 	sub_id = bridge_subscriptions_subscription_id(principal, url,
 						      BRIDGE_SUBSCRIPTIONS_EVENT_NAME, arguments);
-	now = now_of(self);
+	now = now_of(this);
 
-	sp_lock_acquire(self->lock);
-	existing = live_locked(self, sub_id, now);
+	Lock::acquire(this->lock);
+	existing = live_locked(this, sub_id, now);
 
 	if (sp_err()) {
-		sp_lock_release(self->lock);
+		Lock::release(this->lock);
 
 		return NULL;
 	}
 
-	verified = spv_get_float(spv_get(self->verified, verified_key(principal, url)), "until",
+	verified = spv_get_float(spv_get(this->verified, verified_key(principal, url)), "until",
 				 0) > now;
 
 	if (!existing &&
-	    (int64_t)spv_len(self->subscriptions) >= BRIDGE_SUBSCRIPTIONS_MAX_SUBSCRIPTIONS) {
-		sp_lock_release(self->lock);
+	    (int64_t)spv_len(this->subscriptions) >= BRIDGE_SUBSCRIPTIONS_MAX_SUBSCRIPTIONS) {
+		Lock::release(this->lock);
 
 		return static_cast<sp_val*>(event_error(BRIDGE_SUBSCRIPTIONS_RESOURCE_EXHAUSTED, "ResourceExhausted",
 				   spv_dict_of("limit", spv_str("subscriptions"),
@@ -1129,16 +1122,16 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
 					       NULL)));
 	}
 
-	sp_lock_release(self->lock);
+	Lock::release(this->lock);
 
 	/* The handshake goes out with no lock held: it may take seconds. */
 
-	if (!verified && verify(self, url, key, sub_id, now) < 0)
+	if (!verified && verify(this, url, key, sub_id, now) < 0)
 		return NULL;
 
 	secret = spv_get_str(delivery, "secret");
-	sp_lock_acquire(self->lock);
-	record = spv_get(self->subscriptions, sub_id);
+	Lock::acquire(this->lock);
+	record = spv_get(this->subscriptions, sub_id);
 	refresh = record != NULL;
 
 	if (!record) {
@@ -1146,7 +1139,7 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
 				     "name", spv_str(BRIDGE_SUBSCRIPTIONS_EVENT_NAME),
 				     "arguments", arguments, "url", spv_str(url),
 				     "created_at", spv_float(now), NULL);
-		spv_set(self->subscriptions, sub_id, record);
+		spv_set(this->subscriptions, sub_id, record);
 	} else if (!sp_streq(spv_get_str(record, "secret"), secret)) {
 		spv_set(record, "previous_secret", spv_get(record, "secret"));
 		spv_set_float(record, "previous_until", now + BRIDGE_SUBSCRIPTIONS_ROTATION_GRACE);
@@ -1157,13 +1150,13 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
 	spv_set_bool(record, "active", true);
 
 	if (!verified)
-		spv_set(self->verified, verified_key(principal, url),
+		spv_set(this->verified, verified_key(principal, url),
 			spv_dict_of("principal", spv_str(principal), "url", spv_str(url),
 				    "until", spv_float(now + BRIDGE_SUBSCRIPTIONS_VERIFIED_FOR),
 				    NULL));
 
-	if (save_locked(self) < 0) {
-		sp_lock_release(self->lock);
+	if (save_locked(this) < 0) {
+		Lock::release(this->lock);
 
 		return NULL;
 	}
@@ -1171,7 +1164,7 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
 	if (refresh)
 		status = status_locked(record);
 
-	sp_lock_release(self->lock);
+	Lock::release(this->lock);
 
 	log_line("%s %s group=%s ttl=%llds", refresh ? "refresh" : "subscribe", sub_id, group,
 		 (long long)ttl);
@@ -1188,7 +1181,6 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
 /**
  * @brief Removes a subscription; one already gone is not an error.
  *
- * @param self       The service.
  * @param params     name, arguments and delivery.url, as subscribed.
  * @param principal  The authenticated caller.
  * @return {"resultType": "complete"}; NULL with a pending error.
@@ -1196,8 +1188,7 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
  * @exception OSError when the store cannot be written.
  */
 
-sp_val *event_service_unsubscribe(struct event_service *self, const sp_val *params,
-				  const char *principal)
+sp_val *EventService::unsubscribe(const sp_val *params, const char *principal)
 {
 	sp_val *arguments = arguments_of(params), *delivery;
 	const char *url;
@@ -1219,16 +1210,16 @@ sp_val *event_service_unsubscribe(struct event_service *self, const sp_val *para
 
 	/* Idempotent, as ChatGPT calls it: no subscription is already gone. */
 
-	sp_lock_acquire(self->lock);
+	Lock::acquire(this->lock);
 
-	if (spv_pop_key(self->subscriptions, sub_id)) {
-		status = save_locked(self);
+	if (spv_pop_key(this->subscriptions, sub_id)) {
+		status = save_locked(this);
 
 		if (status == 0)
 			log_line("unsubscribe %s", sub_id);
 	}
 
-	sp_lock_release(self->lock);
+	Lock::release(this->lock);
 
 	if (status < 0)
 		return NULL;
@@ -1251,32 +1242,32 @@ sp_val *event_service_unsubscribe(struct event_service *self, const sp_val *para
  *         CallbackEndpointError), or another error of the transport.
  */
 
-static int verify(struct event_service *self, const char *url, struct sp_bytes *key,
+static int verify(EventService *self, const char *url, struct sp_bytes *key,
 		  const char *sub_id, double now)
 {
 	struct bridge_webhooks_url *parts = bridge_webhooks_check_callback_url(url, NULL);
 	struct bridge_webhooks_post_result *posted;
 	struct sp_bytes *body;
-	struct sp_vec *keys;
+	Vec *keys;
 	sp_val *recent, *headers, *answer, *echoed;
 	char *challenge;
 
 	if (!parts)
 		return -1;
 
-	sp_lock_acquire(self->lock);
-	recent = static_cast<sp_val*>(sp_map_get(self->verifications, parts->hostname));
+	Lock::acquire(self->lock);
+	recent = static_cast<sp_val*>(self->verifications->get(parts->hostname));
 
 	if (!recent) {
 		recent = spv_list();
-		sp_map_set(self->verifications, parts->hostname, recent);
+		self->verifications->set(parts->hostname, recent);
 	}
 
 	while (spv_len(recent) && spv_as_float(spv_at(recent, 0), 0) < now - 60)
 		spv_pop(recent, 0);
 
 	if ((int64_t)spv_len(recent) >= BRIDGE_SUBSCRIPTIONS_VERIFICATIONS_PER_MINUTE) {
-		sp_lock_release(self->lock);
+		Lock::release(self->lock);
 		event_error(BRIDGE_SUBSCRIPTIONS_RESOURCE_EXHAUSTED, "ResourceExhausted",
 			    spv_dict_of("limit", spv_str("verifications"),
 					"max", spv_int(BRIDGE_SUBSCRIPTIONS_VERIFICATIONS_PER_MINUTE),
@@ -1286,7 +1277,7 @@ static int verify(struct event_service *self, const char *url, struct sp_bytes *
 	}
 
 	spv_append(recent, spv_float(now));
-	sp_lock_release(self->lock);
+	Lock::release(self->lock);
 
 	challenge = sp_token_urlsafe(32);
 	body = bridge_subscriptions_encode(spv_dict_of("type", spv_str("verification"),
@@ -1295,8 +1286,8 @@ static int verify(struct event_service *self, const char *url, struct sp_bytes *
 	if (!body)
 		return -1;
 
-	keys = sp_vec_new();
-	sp_vec_push(keys, key);
+	keys = Vec::create();
+	keys->push(key);
 	headers = bridge_webhooks_signed_headers(keys, sp_cat("msg_verification_",
 							      sp_token_hex(12), NULL),
 						 sub_id, body, NULL);
@@ -1348,7 +1339,7 @@ static int verify(struct event_service *self, const char *url, struct sp_bytes *
  */
 
 struct fan_out_task {
-	struct event_service *service;
+	EventService *service;
 	sp_val *tracker_event;
 };
 
@@ -1360,24 +1351,23 @@ static void fan_out(void *ctx);
  * Called under the session's lock: it never waits. An event of a group the
  * operator did not authorize is ignored.
  *
- * @param self           The service.
  * @param tracker_event  The event of a turn tracker.
  * @return True when the fan-out was scheduled.
  */
 
-bool event_service_publish(struct event_service *self, const sp_val *tracker_event)
+bool EventService::publish(const sp_val *tracker_event)
 {
 	struct fan_out_task *task;
 	const char *group = spv_get_str(tracker_event, "group");
 
-	if (!group || !sp_set_has(self->groups, group))
+	if (!group || !Set::has(this->groups, group))
 		return false;
 
 	task = SP_NEW(struct fan_out_task);
-	task->service = self;
+	task->service = this;
 	task->tracker_event = spv_copy(tracker_event);
 
-	return dispatcher_schedule(self->dispatcher, fan_out, task, 0.0);
+	return this->dispatcher->schedule(fan_out, task, 0.0);
 }
 
 /**
@@ -1392,9 +1382,9 @@ bool event_service_publish(struct event_service *self, const sp_val *tracker_eve
 static void fan_out(void *ctx)
 {
 	struct fan_out_task *task = static_cast<struct fan_out_task*>(ctx);
-	struct event_service *self = task->service;
+	EventService *self = task->service;
 	const sp_val *event = task->tracker_event;
-	struct sp_strv *targets = sp_strv_new(), *ids;
+	Strv *targets = Strv::create(), *ids;
 	struct sp_bytes *body;
 	sp_val *occurred = bridge_subscriptions_occurrence(event);
 	char *message_id;
@@ -1411,7 +1401,7 @@ static void fan_out(void *ctx)
 	message_id = bridge_subscriptions_event_id(event);
 	now = now_of(self);
 
-	sp_lock_acquire(self->lock);
+	Lock::acquire(self->lock);
 	ids = spv_keys(self->subscriptions);
 
 	for (size_t i = 0; i < ids->len; i++) {
@@ -1420,7 +1410,7 @@ static void fan_out(void *ctx)
 		char *key;
 
 		if (sp_err()) {
-			sp_lock_release(self->lock);
+			Lock::release(self->lock);
 
 			return;
 		}
@@ -1439,24 +1429,24 @@ static void fan_out(void *ctx)
 		key = bridge_subscriptions_canonical(spv_list_of(2, spv_str(sub_id),
 								 spv_str(message_id)));
 
-		if (sp_map_has(self->sent, key))
+		if (self->sent->has(key))
 			continue;
 
-		sp_map_set(self->sent, key, NULL);
+		self->sent->set(key, NULL);
 
-		while (sp_map_len(self->sent) > BRIDGE_SUBSCRIPTIONS_DEDUPE_LIMIT)
-			sp_map_del(self->sent, self->sent->entries[0].key);
+		while (Map::get_len(self->sent) > BRIDGE_SUBSCRIPTIONS_DEDUPE_LIMIT)
+			self->sent->del(self->sent->entries[0].key);
 
-		sp_strv_push(targets, sub_id);
+		targets->push(sub_id);
 	}
 
-	sp_lock_release(self->lock);
+	Lock::release(self->lock);
 
 	for (size_t i = 0; i < targets->len; i++) {
 		struct delivery *delivery = delivery_new(self, targets->items[i], message_id, body,
 							 "event", NULL);
 
-		if (!dispatcher_schedule(self->dispatcher, attempt, delivery, 0.0))
+		if (!self->dispatcher->schedule(attempt, delivery, 0.0))
 			log_line("%s %s dropped: schedule full", targets->items[i], message_id);
 	}
 }
@@ -1470,7 +1460,7 @@ static void fan_out(void *ctx)
  * @param reason  Why, as the envelope's error data says it.
  */
 
-static void terminate(struct event_service *self, const sp_val *record, const char *reason)
+static void terminate(EventService *self, const sp_val *record, const char *reason)
 {
 	sp_val *envelope = spv_dict_of(
 		"type", spv_str("terminated"),
@@ -1489,7 +1479,7 @@ static void terminate(struct event_service *self, const sp_val *record, const ch
 	delivery = delivery_new(self, spv_to_str(spv_get(record, "id")),
 				sp_cat("msg_terminated_", sp_token_hex(12), NULL), body,
 				"terminated", fixed);
-	dispatcher_schedule(self->dispatcher, attempt, delivery, 0.0);
+	self->dispatcher->schedule(attempt, delivery, 0.0);
 }
 
 static void failed(struct delivery *delivery, sp_val *record, const sp_val *error,
@@ -1507,13 +1497,13 @@ static void failed(struct delivery *delivery, sp_val *record, const sp_val *erro
 static void attempt(void *ctx)
 {
 	struct delivery *delivery = static_cast<struct delivery*>(ctx);
-	struct event_service *self = delivery->service;
-	struct sp_vec *keys;
+	EventService *self = delivery->service;
+	Vec *keys;
 	sp_val *record = NULL, *headers, *error;
 	const char *url;
 	double now = now_of(self);
 
-	sp_lock_acquire(self->lock);
+	Lock::acquire(self->lock);
 
 	if (delivery->fixed) {
 		struct sp_bytes *key;
@@ -1522,13 +1512,13 @@ static void attempt(void *ctx)
 		key = bridge_webhooks_parse_secret(spv_get_str(delivery->fixed, "secret"));
 
 		if (!key) {
-			sp_lock_release(self->lock);
+			Lock::release(self->lock);
 
 			return;
 		}
 
-		keys = sp_vec_new();
-		sp_vec_push(keys, key);
+		keys = Vec::create();
+		keys->push(key);
 	} else {
 		record = live_locked(self, delivery->sub_id, now);
 
@@ -1539,7 +1529,7 @@ static void attempt(void *ctx)
 					 delivery->message_id);
 			}
 
-			sp_lock_release(self->lock);
+			Lock::release(self->lock);
 
 			return;
 		}
@@ -1548,13 +1538,13 @@ static void attempt(void *ctx)
 		keys = keys_locked(self, record, now);
 
 		if (!keys) {
-			sp_lock_release(self->lock);
+			Lock::release(self->lock);
 
 			return;
 		}
 	}
 
-	sp_lock_release(self->lock);
+	Lock::release(self->lock);
 
 	delivery->attempts += 1;
 	headers = bridge_webhooks_signed_headers(keys, delivery->message_id, delivery->sub_id,
@@ -1571,7 +1561,7 @@ static void attempt(void *ctx)
 		return;
 	}
 
-	sp_lock_acquire(self->lock);
+	Lock::acquire(self->lock);
 
 	if (record) {
 		spv_set_str(record, "lastDeliveryAt", bridge_subscriptions_iso(now));
@@ -1580,7 +1570,7 @@ static void attempt(void *ctx)
 	}
 
 	self->delivered += 1;
-	sp_lock_release(self->lock);
+	Lock::release(self->lock);
 
 	log_line("%s %s %s delivered (attempt %lld)", delivery->sub_id, delivery->label,
 		 delivery->message_id, (long long)delivery->attempts);
@@ -1600,12 +1590,12 @@ static void attempt(void *ctx)
 
 static void failed(struct delivery *delivery, sp_val *record, const sp_val *error, double now)
 {
-	struct event_service *self = delivery->service;
+	EventService *self = delivery->service;
 	const char *category = spv_get_str(error, "category");
 	int64_t status = spv_get_int(error, "status", 0);
 	bool final, retry;
 
-	sp_lock_acquire(self->lock);
+	Lock::acquire(self->lock);
 
 	if (record) {
 		spv_set_str(record, "lastError", category);
@@ -1614,7 +1604,7 @@ static void failed(struct delivery *delivery, sp_val *record, const sp_val *erro
 			spv_set_str(record, "failedSince", bridge_subscriptions_iso(now));
 	}
 
-	sp_lock_release(self->lock);
+	Lock::release(self->lock);
 
 	final = status == 410 || status == 413;
 	retry = !final && delivery->attempts <= (int64_t)self->backoff_len;
@@ -1623,33 +1613,32 @@ static void failed(struct delivery *delivery, sp_val *record, const sp_val *erro
 		 retry ? "" : ", abandoned");
 
 	if (retry) {
-		dispatcher_schedule(self->dispatcher, attempt, delivery,
+		self->dispatcher->schedule(attempt, delivery,
 				    self->backoff[delivery->attempts - 1]);
 	} else {
-		sp_lock_acquire(self->lock);
+		Lock::acquire(self->lock);
 		self->abandoned += 1;
-		sp_lock_release(self->lock);
+		Lock::release(self->lock);
 	}
 }
 
 /**
  * @brief Counts what the service holds and did.
  *
- * @param self  The service.
  * @return {subscriptions, delivered, abandoned, dropped, pending}.
  */
 
-sp_val *event_service_status(struct event_service *self)
+sp_val *EventService::status()
 {
 	sp_val *status;
 
-	sp_lock_acquire(self->lock);
-	status = spv_dict_of("subscriptions", spv_int((int64_t)spv_len(self->subscriptions)),
-			     "delivered", spv_int(self->delivered),
-			     "abandoned", spv_int(self->abandoned),
-			     "dropped", spv_int(self->dispatcher->dropped),
-			     "pending", spv_int(dispatcher_pending(self->dispatcher)), NULL);
-	sp_lock_release(self->lock);
+	Lock::acquire(this->lock);
+	status = spv_dict_of("subscriptions", spv_int((int64_t)spv_len(this->subscriptions)),
+			     "delivered", spv_int(this->delivered),
+			     "abandoned", spv_int(this->abandoned),
+			     "dropped", spv_int(this->dispatcher->dropped),
+			     "pending", spv_int(this->dispatcher->pending()), NULL);
+	Lock::release(this->lock);
 
 	return status;
 }
@@ -1660,12 +1649,11 @@ sp_val *event_service_status(struct event_service *self)
  * The ends of the sessions the bridge just stopped get a short chance to
  * leave; what is still due later is dropped.
  *
- * @param self   The service.
  * @param drain  Seconds given to what is due now (3 usually).
  */
 
-void event_service_close(struct event_service *self, double drain)
+void EventService::close(double drain)
 {
-	dispatcher_idle(self->dispatcher, drain);
-	dispatcher_close(self->dispatcher, 2.0);
+	this->dispatcher->idle(drain);
+	this->dispatcher->close(2.0);
 }

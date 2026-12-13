@@ -74,12 +74,12 @@ int proof_main(int argc, char **argv)
 	const char *img = sp_path_join(sp_app_root(), "doc", "source", "img", NULL);
 	const char *p = sp_path_join(here, ".proof.html", NULL);
 	struct sp_proc_opts opts = { .capture_output = true, .check = true };
-	struct sp_strv *argv_chrome;
+	Strv *argv_chrome;
 
 	if (sp_fs_write_text(p, sp_replace(proof_html(), "{i}", sp_path_as_uri(img))))
 		goto fail;
 
-	argv_chrome = sp_strv_of("google-chrome", "--headless", "--disable-gpu", "--no-sandbox",
+	argv_chrome = Strv::of("google-chrome", "--headless", "--disable-gpu", "--no-sandbox",
 				 "--hide-scrollbars", "--force-device-scale-factor=2",
 				 "--window-size=1160,640",
 				 sp_cat("--screenshot=", here, "/proof.png", NULL),

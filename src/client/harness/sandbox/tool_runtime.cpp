@@ -65,19 +65,19 @@ tool_runtime_command_runner_new(const struct tool_runtime_command_runner_opts *o
  * @exception OSError when the workspace root no longer resolves.
  */
 
-struct tool_result *
+ToolResult *
 tool_runtime_command_runner_ensure_sandbox(struct tool_runtime_command_runner *self,
-					   const struct workspace *workspace,
-					   const struct execution_profile *profile)
+					   const Workspace *workspace,
+					   const ExecutionProfile *profile)
 {
 	char *canonical_workspace;
 
 	if (!self->sandbox)
-		return tool_result_new("failed", "bubblewrap sandbox unavailable");
+		return ToolResult::create("failed", "bubblewrap sandbox unavailable");
 
 	if (profile && profile->network) {
 		if (self->sandbox->network_containment_failed)
-			return tool_result_new("failed", "slirp4netns network backend "
+			return ToolResult::create("failed", "slirp4netns network backend "
 							 "unavailable: containment failure");
 
 		canonical_workspace = sp_path_resolve(workspace->root, true);
@@ -95,12 +95,12 @@ tool_runtime_command_runner_ensure_sandbox(struct tool_runtime_command_runner *s
 
 		if (!self->network_preflight)
 			self->network_preflight =
-				bubblewrap_sandbox_preflight_network(self->sandbox, workspace);
+				self->sandbox->preflight_network(workspace);
 
 		return self->network_preflight;
 	}
 
-	return bubblewrap_sandbox_ensure_available(self->sandbox, workspace);
+	return self->sandbox->ensure_available(workspace);
 }
 
 /**
@@ -122,19 +122,19 @@ tool_runtime_command_runner_ensure_sandbox(struct tool_runtime_command_runner *s
  * @exception OSError when the workspace root no longer resolves.
  */
 
-struct tool_result *
+ToolResult *
 tool_runtime_command_runner_run_sandboxed(struct tool_runtime_command_runner *self,
-					  const struct workspace *workspace,
-					  const struct sp_strv *argv,
-					  const struct execution_profile *profile,
-					  struct tool_result *availability,
-					  struct cancellation_token *cancellation)
+					  const Workspace *workspace,
+					  const Strv *argv,
+					  const ExecutionProfile *profile,
+					  ToolResult *availability,
+					  CancellationToken *cancellation)
 {
 	struct bubblewrap_sandbox_run_opts opts = { 0 };
 	enum network_backend backend = NETWORK_BACKEND_CLOSED;
 
-	if (cancellation && cancellation_token_is_cancelled(cancellation))
-		return tool_result_new("cancelled", "command cancelled before execution");
+	if (cancellation && CancellationToken::is_cancelled(cancellation))
+		return ToolResult::create("cancelled", "command cancelled before execution");
 
 	if (!availability)
 		availability = tool_runtime_command_runner_ensure_sandbox(self, workspace, profile);
@@ -142,11 +142,11 @@ tool_runtime_command_runner_run_sandboxed(struct tool_runtime_command_runner *se
 	if (!availability)
 		return NULL;
 
-	if (!tool_result_ok(availability))
+	if (!availability->ok())
 		return availability;
 
 	if (!self->sandbox)
-		return static_cast<struct tool_result*>(sp_raise(&AssertionError, "%s", ""));
+		return static_cast<ToolResult*>(sp_raise(&AssertionError, "%s", ""));
 
 	if (profile && profile->network)
 		backend = NETWORK_BACKEND_SLIRP4NETNS;
@@ -155,7 +155,7 @@ tool_runtime_command_runner_run_sandboxed(struct tool_runtime_command_runner *se
 	opts.cgroup_limits = self->cgroup_limits;
 	opts.cancellation = cancellation;
 
-	return bubblewrap_sandbox_run(self->sandbox, workspace, argv, profile, backend, &opts);
+	return self->sandbox->run(workspace, argv, profile, backend, &opts);
 }
 
 /**
@@ -165,9 +165,9 @@ tool_runtime_command_runner_run_sandboxed(struct tool_runtime_command_runner *se
  * @return The logger.
  */
 
-struct audit_logger *audit_logger_new(const char *log_path)
+AuditLogger *AuditLogger::create(const char *log_path)
 {
-	struct audit_logger *self = SP_NEW(struct audit_logger);
+	AuditLogger *self = SP_NEW(AuditLogger);
 
 	self->log_path = sp_path_pure(log_path);
 
@@ -188,14 +188,14 @@ struct audit_logger *audit_logger_new(const char *log_path)
 
 static char *command_summary(const char *command)
 {
-	struct sp_strv *argv;
+	Strv *argv;
 	char *redacted;
 	size_t first = 0;
 
 	if (sp_empty(command))
 		return NULL;
 
-	redacted = sp_re_sub_p("(?i)\\b(api[_-]?key|token|password|secret)\\s*=\\s*[^\\s]+", 0,
+	redacted = Re::sub_p("(?i)\\b(api[_-]?key|token|password|secret)\\s*=\\s*[^\\s]+", 0,
 			       "\\1=[REDACTED]", command, 0);
 
 	if (!redacted)
@@ -213,7 +213,7 @@ static char *command_summary(const char *command)
 	}
 
 	while (first < argv->len &&
-	       sp_re_match_p("^[A-Za-z_][A-Za-z0-9_]*=", 0, argv->items[first]))
+	       Re::match_p("^[A-Za-z_][A-Za-z0-9_]*=", 0, argv->items[first]))
 		first++;
 
 	if (first == argv->len)
@@ -256,9 +256,9 @@ static char *utc_now_iso(void)
  * @return The list.
  */
 
-static sp_val *sorted_capabilities(const struct sp_set *capabilities)
+static sp_val *sorted_capabilities(const Set *capabilities)
 {
-	return spv_from_strv(capabilities ? sp_set_sorted(capabilities) : sp_strv_new());
+	return spv_from_strv(capabilities ? capabilities->sorted() : Strv::create());
 }
 
 /**
@@ -270,7 +270,6 @@ static sp_val *sorted_capabilities(const struct sp_set *capabilities)
  * argument count, after secret assignments and leading variable assignments
  * are removed; the summary is cut to 500 characters.
  *
- * @param self       The logger.
  * @param action     Name of the attempted action.
  * @param mode       Execution mode in force.
  * @param workspace  Workspace the paths are labelled against.
@@ -281,10 +280,10 @@ static sp_val *sorted_capabilities(const struct sp_set *capabilities)
  * @exception OSError when the log directory or file cannot be written.
  */
 
-int audit_logger_record_mutation(const struct audit_logger *self, const char *action,
-				 enum execution_mode mode, const struct workspace *workspace,
-				 sp_val *approved, const struct tool_result *result,
-				 const struct audit_logger_record_mutation_opts *opts)
+int AuditLogger::record_mutation(const char *action, enum execution_mode mode,
+				 const Workspace *workspace, sp_val *approved,
+				 const ToolResult *result,
+				 const struct audit_logger_record_mutation_opts *opts) const
 {
 	static const struct audit_logger_record_mutation_opts defaults = {};
 	sp_val *relative_paths = spv_list();
@@ -296,7 +295,7 @@ int audit_logger_record_mutation(const struct audit_logger *self, const char *ac
 		opts = &defaults;
 
 	for (i = 0; opts->paths && i < opts->paths->len; i++) {
-		char *label = workspace_relative(workspace, opts->paths->items[i]);
+		char *label = workspace->relative(opts->paths->items[i]);
 
 		if (!label) {
 			if (!sp_err_is(&PathPolicyError))
@@ -334,7 +333,7 @@ int audit_logger_record_mutation(const struct audit_logger *self, const char *ac
 			     "execution_profile", profile,
 			     NULL);
 
-	if (sp_fs_mkdir(sp_path_parent(self->log_path), 0777, true, true) < 0)
+	if (sp_fs_mkdir(sp_path_parent(this->log_path), 0777, true, true) < 0)
 		return -1;
 
 	line = sp_json_dumps_ex(record, SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1);
@@ -342,5 +341,5 @@ int audit_logger_record_mutation(const struct audit_logger *self, const char *ac
 	if (!line)
 		return -1;
 
-	return sp_fs_append_text(self->log_path, sp_cat(line, "\n", NULL));
+	return sp_fs_append_text(this->log_path, sp_cat(line, "\n", NULL));
 }

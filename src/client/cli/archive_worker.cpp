@@ -28,17 +28,17 @@
  * @exception Exception when the vector store fails.
  */
 
-int archive_worker_archive_index(struct vector_store *db, const sp_val *rec, const char *project)
+int archive_worker_archive_index(VectorStore *db, const sp_val *rec, const char *project)
 {
 	const char *content = sp_cpslice(spv_str_or(spv_get(rec, "content"), ""), 0, 1500);
-	struct vector_collection *coll;
+	VectorCollection *coll;
 	sp_val *ts, *meta;
 	char *rid;
 
 	if (sp_cplen(content) < 40)
 		return 0;
 
-	coll = vector_store_get_or_create_collection(
+	coll = VectorStore::get_or_create_collection(
 		db, ARCHIVE_WORKER_ARCHIVE_COLLECTION, spv_dict_of("hnsw:space", spv_str("cosine"), NULL));
 	if (!coll)
 		return -1;
@@ -50,7 +50,7 @@ int archive_worker_archive_index(struct vector_store *db, const sp_val *rec, con
 			   "role", spv_has(rec, "role") ? spv_get(rec, "role") : spv_str(""),
 			   "project", spv_str(project), NULL);
 
-	return vector_collection_upsert(coll, sp_strv_of(rid, NULL), sp_strv_of(content, NULL),
+	return coll->upsert(Strv::of(rid, NULL), Strv::of(content, NULL),
 					spv_list_of(1, meta), NULL, 0);
 }
 
@@ -62,9 +62,9 @@ int archive_worker_archive_index(struct vector_store *db, const sp_val *rec, con
  * @return 0; -1 with a pending error when the collections cannot be listed.
  */
 
-static int has_archive(struct vector_store *db, bool *found)
+static int has_archive(VectorStore *db, bool *found)
 {
-	struct sp_vec *colls = vector_store_list_collections(db);
+	Vec *colls = VectorStore::list_collections(db);
 	size_t i;
 
 	if (!colls)
@@ -72,7 +72,7 @@ static int has_archive(struct vector_store *db, bool *found)
 
 	*found = false;
 	for (i = 0; i < colls->len; i++)
-		if (sp_streq(vector_collection_name(static_cast<const struct vector_collection*>(colls->items[i])),
+		if (sp_streq((static_cast<const VectorCollection*>(colls->items[i]))->get_name(),
 			     ARCHIVE_WORKER_ARCHIVE_COLLECTION))
 			*found = true;
 
@@ -93,12 +93,12 @@ static int has_archive(struct vector_store *db, bool *found)
  * @exception Exception when the vector store fails.
  */
 
-char *archive_worker_archive_forget(struct vector_store *db, const char *pattern)
+char *archive_worker_archive_forget(VectorStore *db, const char *pattern)
 {
 	struct vector_store_get_opts opts = { .include = VECTOR_STORE_INCLUDE_DOCUMENTS };
-	struct vector_collection *coll;
-	struct sp_strv *ids, *docs, *victims;
-	struct sp_re *rx;
+	VectorCollection *coll;
+	Strv *ids, *docs, *victims;
+	Re *rx;
 	sp_val *got;
 	int64_t count;
 	bool found;
@@ -110,32 +110,32 @@ char *archive_worker_archive_forget(struct vector_store *db, const char *pattern
 	if (!found)
 		return sp_strdup("(history index empty)");
 
-	coll = vector_store_get_collection(db, ARCHIVE_WORKER_ARCHIVE_COLLECTION);
+	coll = VectorStore::get_collection(db, ARCHIVE_WORKER_ARCHIVE_COLLECTION);
 	if (!coll)
 		return NULL;
 
-	got = vector_collection_get(coll, &opts);
+	got = VectorCollection::get(coll, &opts);
 	if (!got)
 		return NULL;
 
-	rx = sp_re_compile(pattern, SP_RE_I);
+	rx = Re::compile(pattern, SP_RE_I);
 	if (!rx)
 		return NULL;
 
-	ids = vector_store_result_strings(spv_get(got, "ids"));
-	docs = vector_store_result_strings(spv_get(got, "documents"));
-	victims = sp_strv_new();
+	ids = VectorStore::result_strings(spv_get(got, "ids"));
+	docs = VectorStore::result_strings(spv_get(got, "documents"));
+	victims = Strv::create();
 	for (i = 0; i < ids->len && i < docs->len; i++) {
-		struct sp_match *m = sp_re_search(rx, sp_or(docs->items[i], ""));
+		Match *m = rx->search(sp_or(docs->items[i], ""));
 
 		if (m)
-			sp_strv_push(victims, ids->items[i]);
+			victims->push(ids->items[i]);
 	}
 
-	if (victims->len && vector_collection_delete(coll, victims, NULL, NULL) < 0)
+	if (victims->len && VectorCollection::delete_(coll, victims, NULL, NULL) < 0)
 		return NULL;
 
-	count = vector_collection_count(coll);
+	count = VectorCollection::count(coll);
 	if (count < 0)
 		return NULL;
 
@@ -206,13 +206,13 @@ static const char *meta_text(const sp_val *meta, const char *key, const char *df
  * @exception Exception when the vector store fails.
  */
 
-char *archive_worker_archive_search(struct vector_store *db, const char *query, int64_t n)
+char *archive_worker_archive_search(VectorStore *db, const char *query, int64_t n)
 {
 	struct vector_store_query_opts opts = { 0 };
-	struct vector_collection *coll;
-	struct sp_set *seen;
-	struct sp_vec *hits;
-	struct sp_strv *out;
+	VectorCollection *coll;
+	Set *seen;
+	Vec *hits;
+	Strv *out;
 	sp_val *r, *docs, *metas, *dists;
 	int64_t count;
 	bool found;
@@ -224,11 +224,11 @@ char *archive_worker_archive_search(struct vector_store *db, const char *query, 
 	if (!found)
 		return sp_strdup("(history index empty)");
 
-	coll = vector_store_get_collection(db, ARCHIVE_WORKER_ARCHIVE_COLLECTION);
+	coll = VectorStore::get_collection(db, ARCHIVE_WORKER_ARCHIVE_COLLECTION);
 	if (!coll)
 		return NULL;
 
-	count = vector_collection_count(coll);
+	count = VectorCollection::count(coll);
 	if (count < 0)
 		return NULL;
 
@@ -242,19 +242,19 @@ char *archive_worker_archive_search(struct vector_store *db, const char *query, 
 	 * excerpts are the antidote, not more model prose.
 	 */
 
-	opts.query_texts = sp_strv_of(query, NULL);
+	opts.query_texts = Strv::of(query, NULL);
 	opts.n_results = 4 * n < count ? 4 * n : count;
 	opts.include = VECTOR_STORE_INCLUDE_DOCUMENTS | VECTOR_STORE_INCLUDE_METADATAS |
 		       VECTOR_STORE_INCLUDE_DISTANCES;
-	r = vector_collection_query(coll, &opts);
+	r = VectorCollection::query(coll, &opts);
 	if (!r)
 		return NULL;
 
 	docs = spv_at(spv_get(r, "documents"), 0);
 	metas = spv_at(spv_get(r, "metadatas"), 0);
 	dists = spv_at(spv_get(r, "distances"), 0);
-	seen = sp_set_new();
-	hits = sp_vec_new();
+	seen = Set::create();
+	hits = Vec::create();
 	for (i = 0; i < spv_len(docs) && i < spv_len(metas) && i < spv_len(dists); i++) {
 		const char *doc = spv_str_or(spv_at(docs, i), "");
 		double dist = spv_as_float(spv_at(dists, i), 0.0);
@@ -267,24 +267,24 @@ char *archive_worker_archive_search(struct vector_store *db, const char *query, 
 			continue;
 
 		key = sp_cpslice(doc, 0, 120);
-		if (sp_set_has(seen, key))
+		if (Set::has(seen, key))
 			continue;
 
-		sp_set_add(seen, key);
+		Set::add(seen, key);
 		h = SP_NEW(struct hit);
 		h->rank = sp_contains(doc, "[tool]") || sp_contains(doc, "$ ") ? 0 : 1;
 		h->dist = dist;
 		h->doc = doc;
 		h->meta = spv_at(metas, i);
-		sp_vec_push(hits, h);
+		hits->push(h);
 	}
 
-	sp_vec_sort(hits, hit_cmp, NULL);
-	out = sp_strv_new();
+	hits->sort(hit_cmp, NULL);
+	out = Strv::create();
 	for (i = 0; i < hits->len && (int64_t)i < n; i++) {
 		struct hit *h = static_cast<struct hit*>(hits->items[i]);
 
-		sp_strv_push(out, sp_fmt("[%s · %s · %s]\n%s", meta_text(h->meta, "ts", "?"),
+		out->push(sp_fmt("[%s · %s · %s]\n%s", meta_text(h->meta, "ts", "?"),
 					 meta_text(h->meta, "role", "?"),
 					 meta_text(h->meta, "project",
 						   meta_text(h->meta, "checkout", "?")),
@@ -321,7 +321,7 @@ static int serve(void)
 {
 	char *text = sp_stdin_read();
 	sp_val *request, *path_v, *action_v;
-	struct vector_store *db;
+	VectorStore *db;
 	const char *path, *action;
 	char *result = NULL;
 	int fd;
@@ -354,7 +354,7 @@ static int serve(void)
 	if (sp_fd_flock(fd, LOCK_EX) < 0)
 		goto fail;
 
-	db = vector_store_open(path);
+	db = VectorStore::open(path);
 	if (!db)
 		goto fail;
 

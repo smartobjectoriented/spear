@@ -62,12 +62,12 @@ struct tree_stamp {
  * @return "lexical", "vector", "hybrid", in that order.
  */
 
-const struct sp_strv *standard_store_retrieval_modes(void)
+const Strv *StandardStore::retrieval_modes()
 {
-	static struct sp_strv *modes;
+	static Strv *modes;
 
 	if (!modes)
-		modes = sp_strv_of("lexical", "vector", "hybrid", NULL);
+		modes = Strv::of("lexical", "vector", "hybrid", NULL);
 
 	return modes;
 }
@@ -82,7 +82,7 @@ const struct sp_strv *standard_store_retrieval_modes(void)
  * @return "cand-" followed by the first 16 characters of the fingerprint.
  */
 
-char *standard_store_candidate_id_for(const char *corpus_manifest_sha256)
+char *StandardStore::candidate_id_for(const char *corpus_manifest_sha256)
 {
 	return sp_cat("cand-", sp_cpslice(corpus_manifest_sha256, 0, 16), NULL);
 }
@@ -94,7 +94,7 @@ char *standard_store_candidate_id_for(const char *corpus_manifest_sha256)
  * @return "gen-" followed by the first 16 characters of the fingerprint.
  */
 
-char *standard_store_generation_id_for(const char *corpus_manifest_sha256)
+char *StandardStore::generation_id_for(const char *corpus_manifest_sha256)
 {
 	return sp_cat("gen-", sp_cpslice(corpus_manifest_sha256, 0, 16), NULL);
 }
@@ -120,17 +120,17 @@ static int by_source_id_val(const void *a, const void *b, void *ctx)
  * The units are ordered by source id first, so the result depends on what
  * they are and not on the order they were extracted in.
  *
- * @param units  Elements: struct standard_document_unit *.
+ * @param units  Elements: StandardDocumentUnit *.
  * @return The lowercase SHA-256 of the canonical JSON of the ordered units.
  */
 
-char *standard_store_corpus_fingerprint(const struct sp_vec *units)
+char *StandardStore::corpus_fingerprint(const Vec *units)
 {
 	sp_val *ordered = spv_list();
 	size_t i;
 
 	for (i = 0; i < units->len; i++)
-		spv_append(ordered, standard_document_unit_to_val(static_cast<const struct standard_document_unit*>(units->items[i])));
+		spv_append(ordered, (static_cast<const StandardDocumentUnit*>(units->items[i]))->to_val());
 
 	spv_sort(ordered, by_source_id_val, NULL);
 
@@ -149,7 +149,7 @@ char *standard_store_corpus_fingerprint(const struct sp_vec *units)
 
 static int by_source_id(const void *a, const void *b, void *ctx)
 {
-	const struct standard_document_unit *left = static_cast<const struct standard_document_unit*>(a), *right = static_cast<const struct standard_document_unit*>(b);
+	const StandardDocumentUnit *left = static_cast<const StandardDocumentUnit*>(a), *right = static_cast<const StandardDocumentUnit*>(b);
 
 	return strcmp(left->source_id, right->source_id);
 }
@@ -157,15 +157,15 @@ static int by_source_id(const void *a, const void *b, void *ctx)
 /**
  * @brief A copy of the units, ordered by source id.
  *
- * @param units  Elements: struct standard_document_unit *.
+ * @param units  Elements: StandardDocumentUnit *.
  * @return The ordered copy.
  */
 
-static struct sp_vec *sorted_units(const struct sp_vec *units)
+static Vec *sorted_units(const Vec *units)
 {
-	struct sp_vec *copy = sp_vec_copy(units);
+	Vec *copy = units->copy();
 
-	sp_vec_sort(copy, by_source_id, NULL);
+	copy->sort(by_source_id, NULL);
 
 	return copy;
 }
@@ -253,13 +253,13 @@ static char *memo_key(const char *standard_id, const char *revision, const char 
  * @return The entry, or NULL when absent or read under another stamp.
  */
 
-static struct memo_entry *memo_get(struct standard_store *self, const char *standard_id,
+static struct memo_entry *memo_get(StandardStore *self, const char *standard_id,
 				   const char *revision, const char *kind, const sp_val *stamp)
 {
 	struct memo_entry *entry;
 
 	pthread_mutex_lock(&self->lock);
-	entry = static_cast<struct memo_entry*>(sp_map_get(self->memo, memo_key(standard_id, revision, kind)));
+	entry = static_cast<struct memo_entry*>(self->memo->get(memo_key(standard_id, revision, kind)));
 	pthread_mutex_unlock(&self->lock);
 
 	if (entry && spv_eq(entry->stamp, stamp))
@@ -280,7 +280,7 @@ static struct memo_entry *memo_get(struct standard_store *self, const char *stan
  * @param second       The index, or NULL.
  */
 
-static void memo_set(struct standard_store *self, const char *standard_id, const char *revision,
+static void memo_set(StandardStore *self, const char *standard_id, const char *revision,
 		     const char *kind, sp_val *stamp, void *first, void *second)
 {
 	struct memo_entry *entry = SP_NEW(struct memo_entry);
@@ -290,7 +290,7 @@ static void memo_set(struct standard_store *self, const char *standard_id, const
 	entry->second = second;
 
 	pthread_mutex_lock(&self->lock);
-	sp_map_set(self->memo, memo_key(standard_id, revision, kind), entry);
+	self->memo->set(memo_key(standard_id, revision, kind), entry);
 	pthread_mutex_unlock(&self->lock);
 }
 
@@ -300,10 +300,10 @@ static void memo_set(struct standard_store *self, const char *standard_id, const
  * @param self  The store.
  */
 
-static void clear_tree_stamps(struct standard_store *self)
+static void clear_tree_stamps(StandardStore *self)
 {
 	pthread_mutex_lock(&self->lock);
-	sp_map_clear(self->tree_stamps);
+	self->tree_stamps->clear();
 	pthread_mutex_unlock(&self->lock);
 }
 
@@ -319,9 +319,9 @@ static void clear_tree_stamps(struct standard_store *self)
  * @exception OSError when the directory cannot be created or read.
  */
 
-struct standard_store *standard_store_new(const char *root)
+StandardStore *StandardStore::create(const char *root)
 {
-	struct standard_store *self = SP_NEW(struct standard_store);
+	StandardStore *self = SP_NEW(StandardStore);
 	char *candidate = sp_path_expanduser(root);
 	struct sp_stat st;
 
@@ -329,7 +329,7 @@ struct standard_store *standard_store_new(const char *root)
 		return NULL;
 
 	if (sp_fs_is_link(candidate))
-		return static_cast<struct standard_store*>(sp_raise(&StandardStoreError, "standard root cannot be a symlink"));
+		return static_cast<StandardStore*>(sp_raise(&StandardStoreError, "standard root cannot be a symlink"));
 
 	self->root = sp_path_resolve(candidate, false);
 	if (!self->root)
@@ -347,8 +347,8 @@ struct standard_store *standard_store_new(const char *root)
 	if ((int64_t)st.uid == sp_os_getuid() && sp_fs_chmod(self->root, 0700) < 0)
 		return NULL;
 
-	self->memo = sp_map_new();
-	self->tree_stamps = sp_map_new();
+	self->memo = Map::create();
+	self->tree_stamps = Map::create();
 	pthread_mutex_init(&self->lock, NULL);
 
 	return self;
@@ -407,11 +407,11 @@ static int by_text(const void *a, const void *b, void *ctx)
  * @exception OSError when the directory cannot be listed.
  */
 
-static char *tree_stamp(struct standard_store *self, const char *directory)
+static char *tree_stamp(StandardStore *self, const char *directory)
 {
 	double now = monotonic();
-	struct sp_vec *entries = sp_vec_new(), *found;
-	struct sp_buf *joined = sp_buf_new();
+	Vec *entries = Vec::create(), *found;
+	Buf *joined = Buf::create();
 	struct tree_stamp *cached, *fresh;
 	sp_val *own;
 	size_t i;
@@ -420,7 +420,7 @@ static char *tree_stamp(struct standard_store *self, const char *directory)
 	SP_PROPAGATE(NULL);
 
 	pthread_mutex_lock(&self->lock);
-	cached = static_cast<struct tree_stamp*>(sp_map_get(self->tree_stamps, directory));
+	cached = static_cast<struct tree_stamp*>(self->tree_stamps->get(directory));
 	pthread_mutex_unlock(&self->lock);
 
 	if (cached && now - cached->at < TREE_STAMP_TTL && spv_eq(cached->own, own))
@@ -429,15 +429,15 @@ static char *tree_stamp(struct standard_store *self, const char *directory)
 	found = sp_fs_scandir(directory);
 
 	for (i = 0; found && i < found->len; i++) {
-		const struct sp_dirent *entry = static_cast<const struct sp_dirent*>(found->items[i]);
+		const Dirent *entry = static_cast<const Dirent*>(found->items[i]);
 		struct sp_stat st;
 
-		if (sp_dirent_stat(entry, false, &st) < 0) {
+		if (entry->stat(false, &st) < 0) {
 			found = NULL;
 			break;
 		}
 
-		sp_vec_push(entries, sp_fmt("%s %lld %lld %lld %llu", entry->name,
+		entries->push(sp_fmt("%s %lld %lld %lld %llu", entry->name,
 					    (long long)st.size, (long long)st.mtime_ns,
 					    (long long)st.ctime_ns, (unsigned long long)st.ino));
 	}
@@ -447,17 +447,17 @@ static char *tree_stamp(struct standard_store *self, const char *directory)
 			return NULL;
 
 		sp_err_clear();
-		entries = sp_vec_new();
-		sp_vec_push(entries, (void *)("<absent>"));
+		entries = Vec::create();
+		entries->push((void *)("<absent>"));
 	}
 
-	sp_vec_sort(entries, by_text, NULL);
+	entries->sort(by_text, NULL);
 
 	for (i = 0; i < entries->len; i++) {
 		if (i)
-			sp_buf_addc(joined, '\n');
+			joined->addc('\n');
 
-		sp_buf_add(joined, static_cast<const char*>(entries->items[i]));
+		joined->add(static_cast<const char*>(entries->items[i]));
 	}
 
 	fresh = SP_NEW(struct tree_stamp);
@@ -466,7 +466,7 @@ static char *tree_stamp(struct standard_store *self, const char *directory)
 	fresh->digest = sp_sha256_hex_bytes(joined->data, joined->len);
 
 	pthread_mutex_lock(&self->lock);
-	sp_map_set(self->tree_stamps, directory, fresh);
+	self->tree_stamps->set(directory, fresh);
 	pthread_mutex_unlock(&self->lock);
 
 	return fresh->digest;
@@ -483,10 +483,10 @@ static char *tree_stamp(struct standard_store *self, const char *directory)
  * @exception StandardStoreError when the revision's path is invalid.
  */
 
-static sp_val *corpus_stamp(struct standard_store *self, const char *standard_id,
+static sp_val *corpus_stamp(StandardStore *self, const char *standard_id,
 			    const char *revision)
 {
-	char *directory = standard_store_revision_dir(self, standard_id, revision, false);
+	char *directory = StandardStoreRevision::dir(self, standard_id, revision, false);
 	sp_val *manifest, *pdf;
 	char *tree;
 
@@ -518,10 +518,10 @@ static sp_val *corpus_stamp(struct standard_store *self, const char *standard_id
  * @exception StandardStoreError when the revision's path is invalid.
  */
 
-static sp_val *index_stamp(struct standard_store *self, const char *standard_id,
+static sp_val *index_stamp(StandardStore *self, const char *standard_id,
 			   const char *revision, const char *kind)
 {
-	char *base = standard_store_revision_dir(self, standard_id, revision, false);
+	char *base = StandardStoreRevision::dir(self, standard_id, revision, false);
 	char *directory;
 	sp_val *stamp, *item;
 
@@ -563,7 +563,7 @@ static sp_val *index_stamp(struct standard_store *self, const char *standard_id,
  * @return The stamp; NULL with a pending error on failure.
  */
 
-static sp_val *stamp_for(struct standard_store *self, const char *standard_id,
+static sp_val *stamp_for(StandardStore *self, const char *standard_id,
 			 const char *revision, const char *key)
 {
 	if (sp_streq(key, "corpus"))
@@ -586,10 +586,10 @@ static sp_val *stamp_for(struct standard_store *self, const char *standard_id,
  * @exception StandardStoreError when the revision's path is invalid.
  */
 
-static int verified(struct standard_store *self, const char *standard_id, const char *revision,
+static int verified(StandardStore *self, const char *standard_id, const char *revision,
 		    const char *key, const sp_val *stamp)
 {
-	char *directory = standard_store_revision_dir(self, standard_id, revision, false);
+	char *directory = StandardStoreRevision::dir(self, standard_id, revision, false);
 	char *text;
 	sp_val *record = NULL;
 
@@ -630,7 +630,7 @@ static int verified(struct standard_store *self, const char *standard_id, const 
  *            record is a symlink.
  */
 
-static int record_verified(struct standard_store *self, const char *standard_id,
+static int record_verified(StandardStore *self, const char *standard_id,
 			   const char *revision, const char *key, sp_val *stamp)
 {
 	char *directory, *path, *text;
@@ -646,7 +646,7 @@ static int record_verified(struct standard_store *self, const char *standard_id,
 	if (!spv_eq(now, stamp))
 		return 0;
 
-	directory = standard_store_revision_dir(self, standard_id, revision, false);
+	directory = StandardStoreRevision::dir(self, standard_id, revision, false);
 	if (!directory)
 		return -1;
 
@@ -672,7 +672,7 @@ static int record_verified(struct standard_store *self, const char *standard_id,
 	content = standard_schema_canonical_json(record);
 	SP_PROPAGATE(-1);
 
-	if (standard_store_atomic_write(path, content.data, content.len) < 0) {
+	if (StandardStore::atomic_write(path, content.data, content.len) < 0) {
 		if (!sp_err_is(&OSError))
 			return -1;
 
@@ -695,7 +695,7 @@ static int record_verified(struct standard_store *self, const char *standard_id,
  * @return 0, or -1 with a pending error.
  */
 
-static int record_written(struct standard_store *self, const char *standard_id,
+static int record_written(StandardStore *self, const char *standard_id,
 			  const char *revision, const char *key)
 {
 	sp_val *stamp;
@@ -717,21 +717,21 @@ static int record_written(struct standard_store *self, const char *standard_id,
  * @param revision     Revision label.
  */
 
-static __attribute__((unused)) void forget(struct standard_store *self,
+static __attribute__((unused)) void forget(StandardStore *self,
 					   const char *standard_id, const char *revision)
 {
 	char *prefix = sp_fmt("%s\x1f%s\x1f", standard_id, revision);
-	struct sp_strv *keys;
+	Strv *keys;
 	size_t i;
 
 	clear_tree_stamps(self);
 
 	pthread_mutex_lock(&self->lock);
-	keys = sp_map_keys(self->memo);
+	keys = Map::keys(self->memo);
 
 	for (i = 0; i < keys->len; i++) {
 		if (sp_startswith(keys->items[i], prefix))
-			sp_map_del(self->memo, keys->items[i]);
+			self->memo->del(keys->items[i]);
 	}
 
 	pthread_mutex_unlock(&self->lock);
@@ -748,7 +748,7 @@ static __attribute__((unused)) void forget(struct standard_store *self,
 
 static const char *component(const char *value, const char *name)
 {
-	if (!value || !sp_re_fullmatch_p(COMPONENT, 0, value))
+	if (!value || !Re::fullmatch_p(COMPONENT, 0, value))
 		return static_cast<const char*>(sp_raise(&StandardStoreError, "invalid %s", name));
 
 	if (sp_streq(value, ".") || sp_streq(value, ".."))
@@ -770,8 +770,8 @@ static const char *component(const char *value, const char *name)
  * @exception OSError when the directory cannot be created.
  */
 
-char *standard_store_revision_dir(struct standard_store *self, const char *standard_id,
-				  const char *revision, bool create)
+char *StandardStoreRevision::dir(StandardStore *self, const char *standard_id,
+				 const char *revision, bool create)
 {
 	const char *sid, *rev;
 	char *standard_dir, *path, *resolved_parent, *resolved_standard, *resolved_root;
@@ -830,7 +830,7 @@ static int write_json(const char *path, const sp_val *value)
 
 	SP_PROPAGATE(-1);
 
-	return standard_store_atomic_write(path, content.data, content.len);
+	return StandardStore::atomic_write(path, content.data, content.len);
 }
 
 /**
@@ -840,9 +840,8 @@ static int write_json(const char *path, const sp_val *value)
  * revision that already holds the same PDF and the same corpus is verified
  * and left alone; one that holds anything else is never overwritten.
  *
- * @param self          The store.
  * @param manifest      Manifest of the ingestion.
- * @param units         Elements: struct standard_document_unit *.
+ * @param units         Elements: StandardDocumentUnit *.
  * @param source_pdf    The source PDF to retain beside the corpus; NULL to keep none.
  * @param progress      Called as the units are written; may be NULL.
  * @param progress_ctx  Passed to progress.
@@ -855,26 +854,27 @@ static int write_json(const char *path, const sp_val *value)
  * @exception OSError when a file cannot be written.
  */
 
-struct standard_ingestion_manifest *standard_store_save_ingestion(
-	struct standard_store *self, struct standard_ingestion_manifest *manifest,
-	const struct sp_vec *units_in, const struct sp_bytes *source_pdf,
-	standard_progress_fn progress, void *progress_ctx)
+StandardIngestionManifest *StandardStore::save_ingestion(StandardIngestionManifest *manifest,
+								  const Vec *units_in,
+								  const struct sp_bytes *source_pdf,
+								  standard_progress_fn progress,
+								  void *progress_ctx)
 {
-	struct sp_vec *units = sorted_units(units_in);
+	Vec *units = sorted_units(units_in);
 	char *fingerprint, *directory, *existing_path, *corpus, *source;
 	const char *paths[3];
 	sp_val *source_metadata;
 	size_t i;
 
-	fingerprint = standard_store_corpus_fingerprint(units);
+	fingerprint = StandardStore::corpus_fingerprint(units);
 	if (!fingerprint)
 		return NULL;
 
 	if (!sp_streq(fingerprint, manifest->corpus_manifest_sha256))
-		return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardStoreError,
+		return static_cast<StandardIngestionManifest*>(sp_raise(&StandardStoreError,
 				"manifest corpus hash does not match canonical units"));
 
-	directory = standard_store_revision_dir(self, manifest->standard_id, manifest->revision,
+	directory = StandardStoreRevision::dir(this, manifest->standard_id, manifest->revision,
 						true);
 	if (!directory)
 		return NULL;
@@ -882,23 +882,23 @@ struct standard_ingestion_manifest *standard_store_save_ingestion(
 	existing_path = sp_path_join(directory, "manifest.json", NULL);
 
 	if (sp_fs_exists(existing_path)) {
-		struct standard_ingestion_manifest *existing =
-			standard_store_load_manifest(self, manifest->standard_id,
+		StandardIngestionManifest *existing =
+			this->load_manifest(manifest->standard_id,
 						     manifest->revision);
 
 		if (!existing)
 			return NULL;
 
 		if (!sp_streq(existing->source_pdf_sha256, manifest->source_pdf_sha256))
-			return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardCollisionError,
+			return static_cast<StandardIngestionManifest*>(sp_raise(&StandardCollisionError,
 					"revision label already exists with different source PDF"));
 
 		if (!sp_streq(existing->corpus_manifest_sha256, manifest->corpus_manifest_sha256))
-			return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardCollisionError,
+			return static_cast<StandardIngestionManifest*>(sp_raise(&StandardCollisionError,
 					"existing canonical corpus differs; refusing silent "
 					"overwrite"));
 
-		if (!standard_store_verify_corpus(self, manifest->standard_id, manifest->revision,
+		if (!this->verify_corpus(manifest->standard_id, manifest->revision,
 						  false))
 			return NULL;
 
@@ -917,18 +917,18 @@ struct standard_ingestion_manifest *standard_store_save_ingestion(
 	}
 
 	for (i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (!sp_streq(unit->standard_id, manifest->standard_id) ||
 		    !sp_streq(unit->revision, manifest->revision))
-			return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardStoreError,
+			return static_cast<StandardIngestionManifest*>(sp_raise(&StandardStoreError,
 					"unit belongs to a different standard binding"));
 
 		standard_progress_report(progress, progress_ctx, "writing corpus",
 					 spv_int((int64_t)i + 1), spv_int((int64_t)units->len));
 
 		if (write_json(sp_path_join(corpus, sp_cat(unit->source_id, ".json", NULL), NULL),
-			       standard_document_unit_to_val(unit)) < 0)
+			       unit->to_val()) < 0)
 			return NULL;
 	}
 
@@ -944,16 +944,16 @@ struct standard_ingestion_manifest *standard_store_save_ingestion(
 	if (write_json(sp_path_join(source, "metadata.json", NULL), source_metadata) < 0)
 		return NULL;
 
-	if (source_pdf && standard_store_atomic_write(sp_path_join(source, "original.pdf", NULL),
+	if (source_pdf && StandardStore::atomic_write(sp_path_join(source, "original.pdf", NULL),
 						      source_pdf->data, source_pdf->len) < 0)
 		return NULL;
 
 	/* The manifest is the commit marker and is always written last. */
 
-	if (write_json(existing_path, standard_ingestion_manifest_to_val(manifest)) < 0)
+	if (write_json(existing_path, manifest->to_val()) < 0)
 		return NULL;
 
-	if (record_written(self, manifest->standard_id, manifest->revision, "corpus") < 0)
+	if (record_written(this, manifest->standard_id, manifest->revision, "corpus") < 0)
 		return NULL;
 
 	return manifest;
@@ -965,7 +965,6 @@ struct standard_ingestion_manifest *standard_store_save_ingestion(
  * Only the classification moves. It is part of no fingerprint and of no
  * binding, so nothing else has to be rebuilt.
  *
- * @param self           The store.
  * @param standard_id    Standard identifier.
  * @param revision       Revision label.
  * @param source_origin  The new classification.
@@ -974,28 +973,27 @@ struct standard_ingestion_manifest *standard_store_save_ingestion(
  * @exception FileNotFoundError when the revision has no manifest.
  */
 
-const char *standard_store_reclassify_origin(struct standard_store *self,
-					      const char *standard_id, const char *revision,
-					      const char *source_origin)
+const char *StandardStore::reclassify_origin(const char *standard_id, const char *revision,
+					     const char *source_origin)
 {
-	struct standard_ingestion_manifest *existing;
+	StandardIngestionManifest *existing;
 	char *directory, *path;
 	sp_val *raw;
 
-	existing = standard_store_load_manifest(self, standard_id, revision);
+	existing = this->load_manifest(standard_id, revision);
 	if (!existing)
 		return NULL;
 
 	if (sp_streq(existing->source_origin, source_origin))
 		return source_origin;
 
-	directory = standard_store_revision_dir(self, standard_id, revision, false);
+	directory = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!directory)
 		return NULL;
 
 	path = sp_path_join(directory, "manifest.json", NULL);
 
-	raw = standard_store_read_json(path);
+	raw = StandardStore::read_json(path);
 	if (!raw)
 		return NULL;
 
@@ -1011,7 +1009,6 @@ const char *standard_store_reclassify_origin(struct standard_store *self,
 /**
  * @brief Reads the manifest of the active corpus.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @return The manifest; NULL with a pending error on failure.
@@ -1020,21 +1017,20 @@ const char *standard_store_reclassify_origin(struct standard_store *self,
  * @exception StandardSchemaError when the manifest is malformed.
  */
 
-struct standard_ingestion_manifest *standard_store_load_manifest(struct standard_store *self,
-								 const char *standard_id,
+StandardIngestionManifest *StandardStore::load_manifest(const char *standard_id,
 								 const char *revision)
 {
-	char *directory = standard_store_revision_dir(self, standard_id, revision, false);
+	char *directory = StandardStoreRevision::dir(this, standard_id, revision, false);
 	sp_val *raw;
 
 	if (!directory)
 		return NULL;
 
-	raw = standard_store_read_json(sp_path_join(directory, "manifest.json", NULL));
+	raw = StandardStore::read_json(sp_path_join(directory, "manifest.json", NULL));
 	if (!raw)
 		return NULL;
 
-	return standard_ingestion_manifest_from_val(raw);
+	return StandardIngestionManifest::from_val(raw);
 }
 
 /**
@@ -1042,15 +1038,15 @@ struct standard_ingestion_manifest *standard_store_load_manifest(struct standard
  *
  * @param directory  The corpus directory.
  * @param malformed  Message of the refusal of an entry that is not a unit file.
- * @return Elements: struct standard_document_unit *; NULL with a pending error.
+ * @return Elements: StandardDocumentUnit *; NULL with a pending error.
  * @exception StandardStoreError when an entry is a symlink, not a file, or
  *            not named after a source id.
  */
 
-static struct sp_vec *read_corpus_dir(const char *directory, const char *malformed)
+static Vec *read_corpus_dir(const char *directory, const char *malformed)
 {
-	struct sp_vec *units = sp_vec_new();
-	struct sp_strv *paths = sp_fs_iterdir(directory);
+	Vec *units = Vec::create();
+	Strv *paths = sp_fs_iterdir(directory);
 	size_t i;
 
 	if (!paths)
@@ -1060,22 +1056,22 @@ static struct sp_vec *read_corpus_dir(const char *directory, const char *malform
 
 	for (i = 0; i < paths->len; i++) {
 		const char *path = paths->items[i];
-		struct standard_document_unit *unit;
+		StandardDocumentUnit *unit;
 		sp_val *raw;
 
 		if (sp_fs_is_link(path) || !sp_fs_is_file(path) ||
-		    !sp_re_fullmatch_p(SOURCE_ID, 0, sp_path_stem(path)))
-			return static_cast<struct sp_vec*>(sp_raise(&StandardStoreError, "%s", malformed));
+		    !Re::fullmatch_p(SOURCE_ID, 0, sp_path_stem(path)))
+			return static_cast<Vec*>(sp_raise(&StandardStoreError, "%s", malformed));
 
-		raw = standard_store_read_json(path);
+		raw = StandardStore::read_json(path);
 		if (!raw)
 			return NULL;
 
-		unit = standard_document_unit_from_val(raw);
+		unit = StandardDocumentUnit::from_val(raw);
 		if (!unit)
 			return NULL;
 
-		sp_vec_push(units, unit);
+		units->push(unit);
 	}
 
 	return units;
@@ -1087,14 +1083,14 @@ static struct sp_vec *read_corpus_dir(const char *directory, const char *malform
  * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
- * @return Elements: struct standard_document_unit *; NULL with a pending error.
+ * @return Elements: StandardDocumentUnit *; NULL with a pending error.
  * @exception StandardStoreError when the corpus is unavailable or holds a malformed entry.
  */
 
-static struct sp_vec *read_units(struct standard_store *self, const char *standard_id,
+static Vec *read_units(StandardStore *self, const char *standard_id,
 				 const char *revision)
 {
-	char *base = standard_store_revision_dir(self, standard_id, revision, false);
+	char *base = StandardStoreRevision::dir(self, standard_id, revision, false);
 	char *directory;
 
 	if (!base)
@@ -1103,7 +1099,7 @@ static struct sp_vec *read_units(struct standard_store *self, const char *standa
 	directory = sp_path_join(base, "corpus", NULL);
 
 	if (!sp_fs_is_dir(directory) || sp_fs_is_link(directory))
-		return static_cast<struct sp_vec*>(sp_raise(&StandardStoreError, "canonical corpus is unavailable"));
+		return static_cast<Vec*>(sp_raise(&StandardStoreError, "canonical corpus is unavailable"));
 
 	return read_corpus_dir(directory, "malformed canonical corpus entry");
 }
@@ -1114,33 +1110,31 @@ static struct sp_vec *read_units(struct standard_store *self, const char *standa
  * Read once per process while the corpus is unchanged on disk; the vector
  * returned is shared and must not be modified.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
- * @return Elements: struct standard_document_unit *; NULL with a pending error on failure.
+ * @return Elements: StandardDocumentUnit *; NULL with a pending error on failure.
  * @exception StandardStoreError when the corpus is unavailable or holds a malformed entry.
  */
 
-struct sp_vec *standard_store_load_units(struct standard_store *self, const char *standard_id,
-					 const char *revision)
+Vec *StandardStore::load_units(const char *standard_id, const char *revision)
 {
 	struct memo_entry *memo;
-	struct sp_vec *units;
+	Vec *units;
 	sp_val *stamp;
 
-	stamp = corpus_stamp(self, standard_id, revision);
+	stamp = corpus_stamp(this, standard_id, revision);
 	if (!stamp)
 		return NULL;
 
-	memo = memo_get(self, standard_id, revision, "units", stamp);
+	memo = memo_get(this, standard_id, revision, "units", stamp);
 	if (memo)
-		return static_cast<struct sp_vec*>(memo->first);
+		return static_cast<Vec*>(memo->first);
 
-	units = read_units(self, standard_id, revision);
+	units = read_units(this, standard_id, revision);
 	if (!units)
 		return NULL;
 
-	memo_set(self, standard_id, revision, "units", stamp, units, NULL);
+	memo_set(this, standard_id, revision, "units", stamp, units, NULL);
 
 	return units;
 }
@@ -1148,7 +1142,6 @@ struct sp_vec *standard_store_load_units(struct standard_store *self, const char
 /**
  * @brief Reads one canonical unit by its source id.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param source_id    Identifier of the unit, "std-" and 32 hex digits.
@@ -1158,44 +1151,43 @@ struct sp_vec *standard_store_load_units(struct standard_store *self, const char
  * @exception KeyError when the corpus holds no such unit.
  */
 
-struct standard_document_unit *standard_store_resolve_source(struct standard_store *self,
-							       const char *standard_id,
-							       const char *revision,
-							       const char *source_id)
+StandardDocumentUnit *StandardStore::resolve_source(const char *standard_id,
+							     const char *revision,
+							     const char *source_id)
 {
-	struct standard_document_unit *unit;
+	StandardDocumentUnit *unit;
 	char *base, *path;
 	sp_val *raw;
 
-	if (!source_id || !sp_re_fullmatch_p(SOURCE_ID, 0, source_id))
-		return static_cast<struct standard_document_unit*>(sp_raise(&StandardStoreError, "invalid source_id"));
+	if (!source_id || !Re::fullmatch_p(SOURCE_ID, 0, source_id))
+		return static_cast<StandardDocumentUnit*>(sp_raise(&StandardStoreError, "invalid source_id"));
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!base)
 		return NULL;
 
 	path = sp_path_join(base, "corpus", sp_cat(source_id, ".json", NULL), NULL);
 
 	if (sp_fs_is_link(path))
-		return static_cast<struct standard_document_unit*>(sp_raise(&StandardStoreError, "source path uses a symlink"));
+		return static_cast<StandardDocumentUnit*>(sp_raise(&StandardStoreError, "source path uses a symlink"));
 
-	raw = standard_store_read_json(path);
+	raw = StandardStore::read_json(path);
 	if (!raw) {
 		if (sp_err_is(&FileNotFoundError)) {
 			sp_err_clear();
-			return static_cast<struct standard_document_unit*>(sp_raise(&KeyError, "%s", sp_repr(source_id)));
+			return static_cast<StandardDocumentUnit*>(sp_raise(&KeyError, "%s", sp_repr(source_id)));
 		}
 
 		return NULL;
 	}
 
-	unit = standard_document_unit_from_val(raw);
+	unit = StandardDocumentUnit::from_val(raw);
 	if (!unit)
 		return NULL;
 
 	if (!sp_streq(unit->source_id, source_id) || !sp_streq(unit->standard_id, standard_id) ||
 	    !sp_streq(unit->revision, revision))
-		return static_cast<struct standard_document_unit*>(sp_raise(&StandardStoreError, "source identity mismatch"));
+		return static_cast<StandardDocumentUnit*>(sp_raise(&StandardStoreError, "source identity mismatch"));
 
 	return unit;
 }
@@ -1210,7 +1202,7 @@ struct standard_document_unit *standard_store_resolve_source(struct standard_sto
 
 static char *file_sha256(const char *path)
 {
-	struct sp_hash *digest = sp_hash_new(SP_HASH_SHA256);
+	Hash *digest = Hash::create(SP_HASH_SHA256);
 	size_t size = (size_t)1 << 24;
 	char *block = static_cast<char*>(sp_alloc_atomic(size));
 	struct sp_err_state *pending;
@@ -1222,7 +1214,7 @@ static char *file_sha256(const char *path)
 		return NULL;
 
 	while ((got = sp_fd_read(fd, block, size)) > 0)
-		sp_hash_update(digest, block, (size_t)got);
+		Hash::update(digest, block, (size_t)got);
 
 	pending = sp_err_fetch();
 	sp_fd_close(fd);
@@ -1231,7 +1223,7 @@ static char *file_sha256(const char *path)
 	if (got < 0)
 		return NULL;
 
-	return sp_hash_hexdigest(digest);
+	return digest->hexdigest();
 }
 
 /**
@@ -1240,7 +1232,6 @@ static char *file_sha256(const char *path)
  * A full check rehashes every unit and the retained PDF. It is skipped while
  * the files it last read are unchanged on disk, unless force is set.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param force        Check in full whatever was recorded.
@@ -1249,69 +1240,67 @@ static char *file_sha256(const char *path)
  * @exception FileNotFoundError when the revision has no manifest.
  */
 
-struct standard_ingestion_manifest *standard_store_verify_corpus(struct standard_store *self,
-								 const char *standard_id,
-								 const char *revision,
-								 bool force)
+StandardIngestionManifest *StandardStore::verify_corpus(const char *standard_id,
+								 const char *revision, bool force)
 {
-	struct standard_ingestion_manifest *manifest;
+	StandardIngestionManifest *manifest;
 	struct memo_entry *memo;
-	struct sp_vec *units;
+	Vec *units;
 	char *fingerprint, *base, *retained;
 	sp_val *stamp;
 	size_t i;
 	int rc;
 
-	stamp = corpus_stamp(self, standard_id, revision);
+	stamp = corpus_stamp(this, standard_id, revision);
 	if (!stamp)
 		return NULL;
 
 	if (!force) {
-		memo = memo_get(self, standard_id, revision, "corpus", stamp);
+		memo = memo_get(this, standard_id, revision, "corpus", stamp);
 		if (memo)
-			return static_cast<struct standard_ingestion_manifest*>(memo->first);
+			return static_cast<StandardIngestionManifest*>(memo->first);
 
-		rc = verified(self, standard_id, revision, "corpus", stamp);
+		rc = verified(this, standard_id, revision, "corpus", stamp);
 		if (rc < 0)
 			return NULL;
 
 		if (rc) {
-			manifest = standard_store_load_manifest(self, standard_id, revision);
+			manifest = this->load_manifest(standard_id, revision);
 			if (!manifest)
 				return NULL;
 
-			memo_set(self, standard_id, revision, "corpus", stamp, manifest, NULL);
+			memo_set(this, standard_id, revision, "corpus", stamp, manifest, NULL);
 
 			return manifest;
 		}
 	}
 
-	manifest = standard_store_load_manifest(self, standard_id, revision);
+	manifest = this->load_manifest(standard_id, revision);
 	if (!manifest)
 		return NULL;
 
-	units = read_units(self, standard_id, revision);
+	units = read_units(this, standard_id, revision);
 	if (!units)
 		return NULL;
 
 	if ((int64_t)units->len != manifest->canonical_unit_count)
-		return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardStoreError, "canonical unit count mismatch"));
+		return static_cast<StandardIngestionManifest*>(sp_raise(&StandardStoreError, "canonical unit count mismatch"));
 
-	fingerprint = standard_store_corpus_fingerprint(units);
+	fingerprint = StandardStore::corpus_fingerprint(units);
 	if (!fingerprint)
 		return NULL;
 
 	if (!sp_streq(fingerprint, manifest->corpus_manifest_sha256))
-		return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardStoreError, "canonical corpus integrity check failed"));
+		return static_cast<StandardIngestionManifest*>(sp_raise(&StandardStoreError, "canonical corpus integrity check failed"));
 
 	for (i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (!sp_streq(unit->source_pdf_sha256, manifest->source_pdf_sha256))
-			return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardStoreError, "canonical unit PDF identity mismatch"));
+			return static_cast<StandardIngestionManifest*>(sp_raise(&StandardStoreError, "canonical unit PDF identity mismatch"));
 	}
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!base)
 		return NULL;
 
@@ -1324,15 +1313,15 @@ struct standard_ingestion_manifest *standard_store_verify_corpus(struct standard
 			return NULL;
 
 		if (!sp_streq(digest, manifest->source_pdf_sha256))
-			return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardStoreError,
+			return static_cast<StandardIngestionManifest*>(sp_raise(&StandardStoreError,
 					"retained source PDF checksum mismatch"));
 	}
 
-	if (record_verified(self, standard_id, revision, "corpus", stamp) < 0)
+	if (record_verified(this, standard_id, revision, "corpus", stamp) < 0)
 		return NULL;
 
-	memo_set(self, standard_id, revision, "corpus", stamp, manifest, NULL);
-	memo_set(self, standard_id, revision, "units", stamp, units, NULL);
+	memo_set(this, standard_id, revision, "corpus", stamp, manifest, NULL);
+	memo_set(this, standard_id, revision, "units", stamp, units, NULL);
 
 	return manifest;
 }
@@ -1347,7 +1336,7 @@ struct standard_ingestion_manifest *standard_store_verify_corpus(struct standard
  */
 
 static bool built_on(const char *pdf_sha256, const char *corpus_sha256,
-		     const struct standard_ingestion_manifest *source)
+		     const StandardIngestionManifest *source)
 {
 	return sp_streq(pdf_sha256, source->source_pdf_sha256) &&
 	       sp_streq(corpus_sha256, source->corpus_manifest_sha256);
@@ -1356,7 +1345,6 @@ static bool built_on(const char *pdf_sha256, const char *corpus_sha256,
 /**
  * @brief Stores the lexical index of a revision.
  *
- * @param self      The store.
  * @param manifest  Manifest of the index.
  * @param index     The index, a dict.
  * @return 0, or -1 with a pending error.
@@ -1364,14 +1352,12 @@ static bool built_on(const char *pdf_sha256, const char *corpus_sha256,
  *            or its path is a symlink.
  */
 
-int standard_store_save_index(struct standard_store *self,
-			      const struct standard_index_manifest *manifest,
-			      const sp_val *index)
+int StandardStore::save_index(const StandardIndexManifest *manifest, const sp_val *index)
 {
-	struct standard_ingestion_manifest *source;
+	StandardIngestionManifest *source;
 	char *base, *directory;
 
-	source = standard_store_verify_corpus(self, manifest->standard_id, manifest->revision,
+	source = this->verify_corpus(manifest->standard_id, manifest->revision,
 					      false);
 	if (!source)
 		return -1;
@@ -1379,7 +1365,7 @@ int standard_store_save_index(struct standard_store *self,
 	if (!built_on(manifest->source_pdf_sha256, manifest->source_corpus_sha256, source))
 		return SP_RAISE_INT(&StandardStoreError, "index source identity mismatch");
 
-	base = standard_store_revision_dir(self, manifest->standard_id, manifest->revision, false);
+	base = StandardStoreRevision::dir(this, manifest->standard_id, manifest->revision, false);
 	if (!base)
 		return -1;
 
@@ -1393,16 +1379,15 @@ int standard_store_save_index(struct standard_store *self,
 
 	if (write_json(sp_path_join(directory, "index.json", NULL), spv_copy(index)) < 0 ||
 	    write_json(sp_path_join(directory, "manifest.json", NULL),
-		       standard_index_manifest_to_val(manifest)) < 0)
+		       manifest->to_val()) < 0)
 		return -1;
 
-	return record_written(self, manifest->standard_id, manifest->revision, "lexical");
+	return record_written(this, manifest->standard_id, manifest->revision, "lexical");
 }
 
 /**
  * @brief Loads the lexical index of a revision, checked against the corpus.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param force        Check in full whatever was recorded.
@@ -1413,18 +1398,17 @@ int standard_store_save_index(struct standard_store *self,
  * @exception FileNotFoundError when the revision has no lexical index.
  */
 
-int standard_store_load_index(struct standard_store *self, const char *standard_id,
-			      const char *revision, bool force,
-			      struct standard_index_manifest **manifest_out, sp_val **index_out)
+int StandardStore::load_index(const char *standard_id, const char *revision, bool force,
+			      StandardIndexManifest **manifest_out, sp_val **index_out)
 {
-	struct standard_ingestion_manifest *source;
-	struct standard_index_manifest *manifest;
+	StandardIngestionManifest *source;
+	StandardIndexManifest *manifest;
 	struct memo_entry *memo;
 	char *base, *directory, *expected, *tokenizer;
 	sp_val *stamp, *raw, *index;
 	int rc;
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!base)
 		return -1;
 
@@ -1433,31 +1417,31 @@ int standard_store_load_index(struct standard_store *self, const char *standard_
 	if (sp_fs_is_link(directory))
 		return SP_RAISE_INT(&StandardStoreError, "index path uses a symlink");
 
-	stamp = index_stamp(self, standard_id, revision, "lexical");
+	stamp = index_stamp(this, standard_id, revision, "lexical");
 	if (!stamp)
 		return -1;
 
-	memo = memo_get(self, standard_id, revision, "lexical", stamp);
+	memo = memo_get(this, standard_id, revision, "lexical", stamp);
 
 	if (!force && memo) {
-		manifest = static_cast<struct standard_index_manifest*>(memo->first);
+		manifest = static_cast<StandardIndexManifest*>(memo->first);
 		index = static_cast<sp_val*>(memo->second);
 		goto done;
 	}
 
-	raw = standard_store_read_json(sp_path_join(directory, "manifest.json", NULL));
+	raw = StandardStore::read_json(sp_path_join(directory, "manifest.json", NULL));
 	if (!raw)
 		return -1;
 
-	manifest = standard_index_manifest_from_val(raw);
+	manifest = StandardIndexManifest::from_val(raw);
 	if (!manifest)
 		return -1;
 
-	index = standard_store_read_json(sp_path_join(directory, "index.json", NULL));
+	index = StandardStore::read_json(sp_path_join(directory, "index.json", NULL));
 	if (!index)
 		return -1;
 
-	source = standard_store_verify_corpus(self, standard_id, revision, force);
+	source = this->verify_corpus(standard_id, revision, force);
 	if (!source)
 		return -1;
 
@@ -1466,12 +1450,12 @@ int standard_store_load_index(struct standard_store *self, const char *standard_
 				    "lexical index is stale for canonical corpus");
 
 	if (!force) {
-		rc = verified(self, standard_id, revision, "lexical", stamp);
+		rc = verified(this, standard_id, revision, "lexical", stamp);
 		if (rc < 0)
 			return -1;
 
 		if (rc) {
-			memo_set(self, standard_id, revision, "lexical", stamp, manifest, index);
+			memo_set(this, standard_id, revision, "lexical", stamp, manifest, index);
 			goto done;
 		}
 	}
@@ -1495,10 +1479,10 @@ int standard_store_load_index(struct standard_store *self, const char *standard_
 	if (!sp_streq(tokenizer, manifest->tokenizer_config_fingerprint))
 		return SP_RAISE_INT(&StandardStoreError, "lexical tokenizer fingerprint mismatch");
 
-	if (record_verified(self, standard_id, revision, "lexical", stamp) < 0)
+	if (record_verified(this, standard_id, revision, "lexical", stamp) < 0)
 		return -1;
 
-	memo_set(self, standard_id, revision, "lexical", stamp, manifest, index);
+	memo_set(this, standard_id, revision, "lexical", stamp, manifest, index);
 done:
 	if (manifest_out)
 		*manifest_out = manifest;
@@ -1515,7 +1499,6 @@ done:
  * The matrix is written first and the manifest last: the manifest is what
  * makes the directory an index.
  *
- * @param self         The store.
  * @param manifest     Manifest of the index.
  * @param index        The index, a dict whose "vectors" entry names the matrix file.
  * @param vectors      The matrix file's bytes, whose SHA-256 index["vectors"] names.
@@ -1525,16 +1508,15 @@ done:
  *            its path is a symlink, or the bytes do not match the index.
  */
 
-int standard_store_save_vector_index(struct standard_store *self,
-				     const struct standard_vector_index_manifest *manifest,
+int StandardStore::save_vector_index(const StandardVectorIndexManifest *manifest,
 				     const sp_val *index, const uint8_t *vectors,
 				     size_t vectors_len)
 {
-	struct standard_ingestion_manifest *source;
+	StandardIngestionManifest *source;
 	char *base, *directory;
 	sp_val *stored;
 
-	source = standard_store_verify_corpus(self, manifest->standard_id, manifest->revision,
+	source = this->verify_corpus(manifest->standard_id, manifest->revision,
 					      false);
 	if (!source)
 		return -1;
@@ -1542,7 +1524,7 @@ int standard_store_save_vector_index(struct standard_store *self,
 	if (!built_on(manifest->source_pdf_sha256, manifest->source_corpus_sha256, source))
 		return SP_RAISE_INT(&StandardStoreError, "vector index source identity mismatch");
 
-	base = standard_store_revision_dir(self, manifest->standard_id, manifest->revision, false);
+	base = StandardStoreRevision::dir(this, manifest->standard_id, manifest->revision, false);
 	if (!base)
 		return -1;
 
@@ -1563,14 +1545,14 @@ int standard_store_save_vector_index(struct standard_store *self,
 
 	/* Matrix first, manifest last: the manifest is what makes it an index. */
 
-	if (standard_store_atomic_write(sp_path_join(directory, STANDARD_STORE_VECTORS_FILE, NULL),
+	if (StandardStore::atomic_write(sp_path_join(directory, STANDARD_STORE_VECTORS_FILE, NULL),
 					vectors, vectors_len) < 0 ||
 	    write_json(sp_path_join(directory, "index.json", NULL), spv_copy(index)) < 0 ||
 	    write_json(sp_path_join(directory, "manifest.json", NULL),
-		       standard_vector_index_manifest_to_val(manifest)) < 0)
+		       manifest->to_val()) < 0)
 		return -1;
 
-	return record_written(self, manifest->standard_id, manifest->revision, "vector");
+	return record_written(this, manifest->standard_id, manifest->revision, "vector");
 }
 
 /**
@@ -1603,15 +1585,15 @@ static bool shape_is(const sp_val *shape, size_t rows, size_t dim)
  * @exception StandardStoreError naming the first check that fails.
  */
 
-static int check_vector_index(struct standard_store *self, const char *standard_id,
+static int check_vector_index(StandardStore *self, const char *standard_id,
 			      const char *revision,
-			      const struct standard_vector_index_manifest *manifest,
-			      const sp_val *index, const struct vector_matrix *matrix,
+			      const StandardVectorIndexManifest *manifest,
+			      const sp_val *index, const VectorMatrix *matrix,
 			      const char *path)
 {
-	struct sp_set *canonical_ids = sp_set_new();
+	Set *canonical_ids = Set::create();
 	sp_val *config, *ids, *text_hashes, *item;
-	struct sp_vec *units;
+	Vec *units;
 	char *expected, *digest, *config_fingerprint;
 	const char *previous = NULL;
 	size_t i, j, count;
@@ -1671,41 +1653,41 @@ static int check_vector_index(struct standard_store *self, const char *standard_
 		previous = spv_as_str(item);
 	}
 
-	units = standard_store_load_units(self, standard_id, revision);
+	units = self->load_units(standard_id, revision);
 	if (!units)
 		return -1;
 
 	for (i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (unit->retrievable)
-			sp_set_add(canonical_ids, unit->source_id);
+			Set::add(canonical_ids, unit->source_id);
 	}
 
 	count = spv_len(ids);
 
-	if (count != sp_set_len(canonical_ids) ||
+	if (count != Set::len(canonical_ids) ||
 	    (int64_t)count != manifest->indexed_source_count)
 		return SP_RAISE_INT(&StandardStoreError,
 				    "vector index has missing or stale source IDs");
 
 	SPV_LIST_FOREACH(ids, item) {
-		if (!sp_set_has(canonical_ids, spv_as_str(item)))
+		if (!Set::has(canonical_ids, spv_as_str(item)))
 			return SP_RAISE_INT(&StandardStoreError,
 					    "vector index has missing or stale source IDs");
 	}
 
 	text_hashes = spv_get(index, "retrieval_text_sha256");
 
-	if (!spv_is_dict(text_hashes) || spv_len(text_hashes) != sp_set_len(canonical_ids))
+	if (!spv_is_dict(text_hashes) || spv_len(text_hashes) != Set::len(canonical_ids))
 		return SP_RAISE_INT(&StandardStoreError,
 				    "vector retrieval-text hashes are incomplete");
 
 	{
-		struct sp_strv *keys = spv_keys(text_hashes);
+		Strv *keys = spv_keys(text_hashes);
 
 		for (i = 0; i < keys->len; i++) {
-			if (!sp_set_has(canonical_ids, keys->items[i]))
+			if (!Set::has(canonical_ids, keys->items[i]))
 				return SP_RAISE_INT(&StandardStoreError,
 						    "vector retrieval-text hashes are incomplete");
 		}
@@ -1744,11 +1726,10 @@ static int check_vector_index(struct standard_store *self, const char *standard_
  * @brief Loads the vector index of a revision, checked against the corpus.
  *
  * index["matrix"] holds the vectors as a pointer value tagged
- * "vector_matrix": a struct vector_matrix * (standard/vector_matrix.h),
+ * "vector_matrix": a VectorMatrix * (standard/vector_matrix.h),
  * mapped from the matrix file and shared by every search of the process. Row
  * i of the matrix is the vector of index["ids"][i].
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param force        Check in full whatever was recorded.
@@ -1760,20 +1741,19 @@ static int check_vector_index(struct standard_store *self, const char *standard_
  * @exception FileNotFoundError when the revision has no vector index.
  */
 
-int standard_store_load_vector_index(struct standard_store *self, const char *standard_id,
-				     const char *revision, bool force,
-				     struct standard_vector_index_manifest **manifest_out,
+int StandardStore::load_vector_index(const char *standard_id, const char *revision, bool force,
+				     StandardVectorIndexManifest **manifest_out,
 				     sp_val **index_out)
 {
-	struct standard_vector_index_manifest *manifest;
-	struct standard_ingestion_manifest *source;
-	struct vector_matrix *matrix;
+	StandardVectorIndexManifest *manifest;
+	StandardIngestionManifest *source;
+	VectorMatrix *matrix;
 	struct memo_entry *memo;
 	char *base, *directory, *path;
 	sp_val *stamp, *raw, *index, *stored;
 	int rc = 0;
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!base)
 		return -1;
 
@@ -1782,23 +1762,23 @@ int standard_store_load_vector_index(struct standard_store *self, const char *st
 	if (sp_fs_is_link(directory))
 		return SP_RAISE_INT(&StandardStoreError, "vector index path uses a symlink");
 
-	stamp = index_stamp(self, standard_id, revision, "vector");
+	stamp = index_stamp(this, standard_id, revision, "vector");
 	if (!stamp)
 		return -1;
 
-	memo = memo_get(self, standard_id, revision, "vector", stamp);
+	memo = memo_get(this, standard_id, revision, "vector", stamp);
 
 	if (!force && memo) {
-		manifest = static_cast<struct standard_vector_index_manifest*>(memo->first);
+		manifest = static_cast<StandardVectorIndexManifest*>(memo->first);
 		index = static_cast<sp_val*>(memo->second);
 		goto done;
 	}
 
-	raw = standard_store_read_json(sp_path_join(directory, "manifest.json", NULL));
+	raw = StandardStore::read_json(sp_path_join(directory, "manifest.json", NULL));
 	if (!raw)
 		return -1;
 
-	manifest = standard_vector_index_manifest_from_val(raw);
+	manifest = StandardVectorIndexManifest::from_val(raw);
 	if (!manifest)
 		return -1;
 
@@ -1810,13 +1790,13 @@ int standard_store_load_vector_index(struct standard_store *self, const char *st
 								  : "None",
 				    standard_id, revision);
 
-	raw = standard_store_read_json(sp_path_join(directory, "index.json", NULL));
+	raw = StandardStore::read_json(sp_path_join(directory, "index.json", NULL));
 	if (!raw)
 		return -1;
 
 	index = spv_copy(raw);
 
-	source = standard_store_verify_corpus(self, standard_id, revision, force);
+	source = this->verify_corpus(standard_id, revision, force);
 	if (!source)
 		return -1;
 
@@ -1834,7 +1814,7 @@ int standard_store_load_vector_index(struct standard_store *self, const char *st
 	if (sp_fs_is_link(path))
 		return SP_RAISE_INT(&StandardStoreError, "vector index path uses a symlink");
 
-	matrix = vector_matrix_load(path);
+	matrix = VectorMatrix::load(path);
 	if (!matrix) {
 		if (sp_err_is(&ValueError)) {
 			char *reason = sp_strdup(sp_err_msg());
@@ -1848,22 +1828,22 @@ int standard_store_load_vector_index(struct standard_store *self, const char *st
 	}
 
 	if (!force) {
-		rc = verified(self, standard_id, revision, "vector", stamp);
+		rc = verified(this, standard_id, revision, "vector", stamp);
 		if (rc < 0)
 			return -1;
 	}
 
 	if (force || !rc) {
-		if (check_vector_index(self, standard_id, revision, manifest, index, matrix,
+		if (check_vector_index(this, standard_id, revision, manifest, index, matrix,
 				       path) < 0)
 			return -1;
 
-		if (record_verified(self, standard_id, revision, "vector", stamp) < 0)
+		if (record_verified(this, standard_id, revision, "vector", stamp) < 0)
 			return -1;
 	}
 
 	spv_set(index, "matrix", spv_ptr(matrix, "vector_matrix"));
-	memo_set(self, standard_id, revision, "vector", stamp, manifest, index);
+	memo_set(this, standard_id, revision, "vector", stamp, manifest, index);
 done:
 	if (manifest_out)
 		*manifest_out = manifest;
@@ -1877,7 +1857,6 @@ done:
 /**
  * @brief Stores the cross-reference index of a revision.
  *
- * @param self      The store.
  * @param manifest  Manifest of the index.
  * @param index     The index, a dict.
  * @return 0, or -1 with a pending error.
@@ -1885,14 +1864,13 @@ done:
  *            or its path is a symlink.
  */
 
-int standard_store_save_cross_reference_index(
-	struct standard_store *self,
-	const struct standard_cross_reference_index_manifest *manifest, const sp_val *index)
+int StandardStore::save_cross_reference_index(const StandardCrossReferenceIndexManifest *manifest,
+					      const sp_val *index)
 {
-	struct standard_ingestion_manifest *source;
+	StandardIngestionManifest *source;
 	char *base, *directory;
 
-	source = standard_store_verify_corpus(self, manifest->standard_id, manifest->revision,
+	source = this->verify_corpus(manifest->standard_id, manifest->revision,
 					      false);
 	if (!source)
 		return -1;
@@ -1901,7 +1879,7 @@ int standard_store_save_cross_reference_index(
 		return SP_RAISE_INT(&StandardStoreError,
 				    "cross-reference index source identity mismatch");
 
-	base = standard_store_revision_dir(self, manifest->standard_id, manifest->revision, false);
+	base = StandardStoreRevision::dir(this, manifest->standard_id, manifest->revision, false);
 	if (!base)
 		return -1;
 
@@ -1913,10 +1891,10 @@ int standard_store_save_cross_reference_index(
 
 	if (write_json(sp_path_join(directory, "index.json", NULL), spv_copy(index)) < 0 ||
 	    write_json(sp_path_join(directory, "manifest.json", NULL),
-		       standard_cross_reference_index_manifest_to_val(manifest)) < 0)
+		       manifest->to_val()) < 0)
 		return -1;
 
-	return record_written(self, manifest->standard_id, manifest->revision, "crossrefs");
+	return record_written(this, manifest->standard_id, manifest->revision, "crossrefs");
 }
 
 /**
@@ -1927,12 +1905,12 @@ int standard_store_save_cross_reference_index(
  * @return true when the list is a subset of ids.
  */
 
-static bool all_in(const sp_val *items, const struct sp_set *ids)
+static bool all_in(const sp_val *items, const Set *ids)
 {
 	sp_val *item;
 
 	SPV_LIST_FOREACH(items, item) {
-		if (!spv_is_str(item) || !sp_set_has(ids, spv_as_str(item)))
+		if (!spv_is_str(item) || !Set::has(ids, spv_as_str(item)))
 			return false;
 	}
 
@@ -1952,12 +1930,12 @@ static bool all_in(const sp_val *items, const struct sp_set *ids)
  */
 
 static int check_cross_reference_index(
-	struct standard_store *self, const char *standard_id, const char *revision,
-	const struct standard_cross_reference_index_manifest *manifest, const sp_val *index)
+	StandardStore *self, const char *standard_id, const char *revision,
+	const StandardCrossReferenceIndexManifest *manifest, const sp_val *index)
 {
-	struct sp_set *canonical_ids = sp_set_new();
+	Set *canonical_ids = Set::create();
 	sp_val *entries, *counts, *relations, *relation;
-	struct sp_vec *units;
+	Vec *units;
 	const char *key;
 	char *expected;
 	size_t i;
@@ -1989,16 +1967,16 @@ static int check_cross_reference_index(
 		return SP_RAISE_INT(&StandardStoreError,
 				    "cross-reference manifest metadata mismatch");
 
-	units = standard_store_load_units(self, standard_id, revision);
+	units = self->load_units(standard_id, revision);
 	if (!units)
 		return -1;
 
 	for (i = 0; i < units->len; i++)
-		sp_set_add(canonical_ids,
-			   SP_VEC_AT(struct standard_document_unit, units, i)->source_id);
+		Set::add(canonical_ids,
+			   SP_VEC_AT(StandardDocumentUnit, units, i)->source_id);
 
 	SPV_DICT_FOREACH(entries, key, relations) {
-		if (!sp_set_has(canonical_ids, key))
+		if (!Set::has(canonical_ids, key))
 			return SP_RAISE_INT(&StandardStoreError,
 					    "cross-reference index has a stale source ID");
 	}
@@ -2026,7 +2004,6 @@ static int check_cross_reference_index(
 /**
  * @brief Loads the cross-reference index of a revision, checked against the corpus.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param force        Check in full whatever was recorded.
@@ -2038,18 +2015,19 @@ static int check_cross_reference_index(
  * @exception FileNotFoundError when the revision has no cross-reference index.
  */
 
-int standard_store_load_cross_reference_index(
-	struct standard_store *self, const char *standard_id, const char *revision, bool force,
-	struct standard_cross_reference_index_manifest **manifest_out, sp_val **index_out)
+int StandardStore::load_cross_reference_index(const char *standard_id, const char *revision,
+					      bool force,
+					      StandardCrossReferenceIndexManifest **manifest_out,
+					      sp_val **index_out)
 {
-	struct standard_cross_reference_index_manifest *manifest;
-	struct standard_ingestion_manifest *source;
+	StandardCrossReferenceIndexManifest *manifest;
+	StandardIngestionManifest *source;
 	struct memo_entry *memo;
 	char *base, *directory;
 	sp_val *stamp, *raw, *index;
 	int rc;
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!base)
 		return -1;
 
@@ -2059,19 +2037,19 @@ int standard_store_load_cross_reference_index(
 		return SP_RAISE_INT(&StandardStoreError,
 				    "cross-reference index path uses a symlink");
 
-	stamp = index_stamp(self, standard_id, revision, "crossrefs");
+	stamp = index_stamp(this, standard_id, revision, "crossrefs");
 	if (!stamp)
 		return -1;
 
-	memo = memo_get(self, standard_id, revision, "crossrefs", stamp);
+	memo = memo_get(this, standard_id, revision, "crossrefs", stamp);
 
 	if (!force && memo) {
-		manifest = static_cast<struct standard_cross_reference_index_manifest*>(memo->first);
+		manifest = static_cast<StandardCrossReferenceIndexManifest*>(memo->first);
 		index = static_cast<sp_val*>(memo->second);
 		goto done;
 	}
 
-	raw = standard_store_read_json(sp_path_join(directory, "manifest.json", NULL));
+	raw = StandardStore::read_json(sp_path_join(directory, "manifest.json", NULL));
 	if (!raw)
 		return -1;
 
@@ -2079,11 +2057,11 @@ int standard_store_load_cross_reference_index(
 	if (!manifest)
 		return -1;
 
-	index = standard_store_read_json(sp_path_join(directory, "index.json", NULL));
+	index = StandardStore::read_json(sp_path_join(directory, "index.json", NULL));
 	if (!index)
 		return -1;
 
-	source = standard_store_verify_corpus(self, standard_id, revision, force);
+	source = this->verify_corpus(standard_id, revision, force);
 	if (!source)
 		return -1;
 
@@ -2092,23 +2070,23 @@ int standard_store_load_cross_reference_index(
 				    "cross-reference index is stale for canonical corpus");
 
 	if (!force) {
-		rc = verified(self, standard_id, revision, "crossrefs", stamp);
+		rc = verified(this, standard_id, revision, "crossrefs", stamp);
 		if (rc < 0)
 			return -1;
 
 		if (rc) {
-			memo_set(self, standard_id, revision, "crossrefs", stamp, manifest, index);
+			memo_set(this, standard_id, revision, "crossrefs", stamp, manifest, index);
 			goto done;
 		}
 	}
 
-	if (check_cross_reference_index(self, standard_id, revision, manifest, index) < 0)
+	if (check_cross_reference_index(this, standard_id, revision, manifest, index) < 0)
 		return -1;
 
-	if (record_verified(self, standard_id, revision, "crossrefs", stamp) < 0)
+	if (record_verified(this, standard_id, revision, "crossrefs", stamp) < 0)
 		return -1;
 
-	memo_set(self, standard_id, revision, "crossrefs", stamp, manifest, index);
+	memo_set(this, standard_id, revision, "crossrefs", stamp, manifest, index);
 done:
 	if (manifest_out)
 		*manifest_out = manifest;
@@ -2146,8 +2124,8 @@ struct checked_manifest {
  */
 
 static struct checked_manifest *checked_index_manifest(
-	struct standard_store *self, const char *standard_id, const char *revision,
-	const char *kind, const struct standard_ingestion_manifest *corpus)
+	StandardStore *self, const char *standard_id, const char *revision,
+	const char *kind, const StandardIngestionManifest *corpus)
 {
 	struct checked_manifest *out = SP_NEW(struct checked_manifest);
 	char *base, *directory;
@@ -2164,25 +2142,25 @@ static struct checked_manifest *checked_index_manifest(
 
 	if (!rc) {
 		if (sp_streq(kind, "lexical")) {
-			struct standard_index_manifest *m;
+			StandardIndexManifest *m;
 
-			if (standard_store_load_index(self, standard_id, revision, false, &m,
+			if (self->load_index(standard_id, revision, false, &m,
 						      NULL) < 0)
 				return NULL;
 
 			out->fingerprint = m->index_fingerprint;
 		} else if (sp_streq(kind, "vector")) {
-			struct standard_vector_index_manifest *m;
+			StandardVectorIndexManifest *m;
 
-			if (standard_store_load_vector_index(self, standard_id, revision, false,
+			if (self->load_vector_index(standard_id, revision, false,
 							     &m, NULL) < 0)
 				return NULL;
 
 			out->fingerprint = m->vector_index_fingerprint;
 		} else {
-			struct standard_cross_reference_index_manifest *m;
+			StandardCrossReferenceIndexManifest *m;
 
-			if (standard_store_load_cross_reference_index(self, standard_id, revision,
+			if (self->load_cross_reference_index(standard_id, revision,
 								      false, &m, NULL) < 0)
 				return NULL;
 
@@ -2192,7 +2170,7 @@ static struct checked_manifest *checked_index_manifest(
 		return out;
 	}
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(self, standard_id, revision, false);
 	if (!base)
 		return NULL;
 
@@ -2201,12 +2179,12 @@ static struct checked_manifest *checked_index_manifest(
 	if (sp_fs_is_link(directory))
 		return static_cast<struct checked_manifest*>(sp_raise(&StandardStoreError, "%s index path uses a symlink", kind));
 
-	raw = standard_store_read_json(sp_path_join(directory, "manifest.json", NULL));
+	raw = StandardStore::read_json(sp_path_join(directory, "manifest.json", NULL));
 	if (!raw)
 		return NULL;
 
 	if (sp_streq(kind, "lexical")) {
-		struct standard_index_manifest *m = standard_index_manifest_from_val(raw);
+		StandardIndexManifest *m = StandardIndexManifest::from_val(raw);
 
 		if (!m)
 			return NULL;
@@ -2215,8 +2193,8 @@ static struct checked_manifest *checked_index_manifest(
 		out->source_corpus_sha256 = m->source_corpus_sha256;
 		out->fingerprint = m->index_fingerprint;
 	} else if (sp_streq(kind, "vector")) {
-		struct standard_vector_index_manifest *m =
-			standard_vector_index_manifest_from_val(raw);
+		StandardVectorIndexManifest *m =
+			StandardVectorIndexManifest::from_val(raw);
 
 		if (!m)
 			return NULL;
@@ -2225,7 +2203,7 @@ static struct checked_manifest *checked_index_manifest(
 		out->source_corpus_sha256 = m->source_corpus_sha256;
 		out->fingerprint = m->vector_index_fingerprint;
 	} else {
-		struct standard_cross_reference_index_manifest *m =
+		StandardCrossReferenceIndexManifest *m =
 			standard_cross_reference_index_manifest_from_val(raw);
 
 		if (!m)
@@ -2256,9 +2234,9 @@ static struct checked_manifest *checked_index_manifest(
  * @return The fingerprint, or NULL.
  */
 
-static const char *optional_fingerprint(struct standard_store *self, const char *standard_id,
+static const char *optional_fingerprint(StandardStore *self, const char *standard_id,
 					const char *revision, const char *kind,
-					const struct standard_ingestion_manifest *corpus)
+					const StandardIngestionManifest *corpus)
 {
 	struct checked_manifest *checked =
 		checked_index_manifest(self, standard_id, revision, kind, corpus);
@@ -2278,7 +2256,6 @@ static const char *optional_fingerprint(struct standard_store *self, const char 
  * The lexical index is required. The vector and cross-reference indexes are
  * optional and leave their fingerprint empty when absent or unusable.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param bound_at     Time the session bound, recorded as given; may be NULL.
@@ -2287,29 +2264,28 @@ static const char *optional_fingerprint(struct standard_store *self, const char 
  * @exception FileNotFoundError when the corpus or the lexical index is absent.
  */
 
-struct standard_binding *standard_store_binding(struct standard_store *self,
-						const char *standard_id, const char *revision,
+StandardBinding *StandardStore::binding(const char *standard_id, const char *revision,
 						const char *bound_at)
 {
-	struct standard_ingestion_manifest *manifest;
+	StandardIngestionManifest *manifest;
 	struct checked_manifest *index_manifest;
-	struct standard_binding *binding;
+	StandardBinding *binding;
 	const char *vector_fingerprint, *crossref_fingerprint;
 	char *retrieval_fingerprint;
 
-	manifest = standard_store_verify_corpus(self, standard_id, revision, false);
+	manifest = this->verify_corpus(standard_id, revision, false);
 	if (!manifest)
 		return NULL;
 
-	index_manifest = checked_index_manifest(self, standard_id, revision, "lexical", manifest);
+	index_manifest = checked_index_manifest(this, standard_id, revision, "lexical", manifest);
 	if (!index_manifest)
 		return NULL;
 
-	vector_fingerprint = optional_fingerprint(self, standard_id, revision, "vector",
+	vector_fingerprint = optional_fingerprint(this, standard_id, revision, "vector",
 						  manifest);
 	SP_PROPAGATE(NULL);
 
-	crossref_fingerprint = optional_fingerprint(self, standard_id, revision, "crossrefs",
+	crossref_fingerprint = optional_fingerprint(this, standard_id, revision, "crossrefs",
 						    manifest);
 	SP_PROPAGATE(NULL);
 
@@ -2329,7 +2305,7 @@ struct standard_binding *standard_store_binding(struct standard_store *self,
 	if (!retrieval_fingerprint)
 		return NULL;
 
-	binding = standard_binding_new();
+	binding = StandardBinding::create();
 	binding->standard_id = standard_id;
 	binding->revision = revision;
 	binding->pdf_sha256 = manifest->source_pdf_sha256;
@@ -2343,7 +2319,7 @@ struct standard_binding *standard_store_binding(struct standard_store *self,
 	binding->cross_reference_index_fingerprint = crossref_fingerprint;
 	binding->retrieval_fingerprint = retrieval_fingerprint;
 
-	if (standard_binding_post_init(binding) < 0)
+	if (binding->post_init() < 0)
 		return NULL;
 
 	return binding;
@@ -2352,7 +2328,6 @@ struct standard_binding *standard_store_binding(struct standard_store *self,
 /**
  * @brief Checks the corpus and every index in full, whatever was recorded.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @return A dict with the keys "corpus", "lexical", "vector" and "crossrefs",
@@ -2360,8 +2335,7 @@ struct standard_binding *standard_store_binding(struct standard_store *self,
  *         pending error when a check fails in another way.
  */
 
-sp_val *standard_store_verify_everything(struct standard_store *self, const char *standard_id,
-					 const char *revision)
+sp_val *StandardStore::verify_everything(const char *standard_id, const char *revision)
 {
 	static const char *const names[] = { "corpus", "lexical", "vector", "crossrefs" };
 	sp_val *results = spv_dict();
@@ -2372,18 +2346,18 @@ sp_val *standard_store_verify_everything(struct standard_store *self, const char
 
 		switch (i) {
 		case 0:
-			ok = standard_store_verify_corpus(self, standard_id, revision, true) != NULL;
+			ok = this->verify_corpus(standard_id, revision, true) != NULL;
 			break;
 		case 1:
-			ok = standard_store_load_index(self, standard_id, revision, true, NULL,
+			ok = this->load_index(standard_id, revision, true, NULL,
 						       NULL) == 0;
 			break;
 		case 2:
-			ok = standard_store_load_vector_index(self, standard_id, revision, true,
+			ok = this->load_vector_index(standard_id, revision, true,
 							      NULL, NULL) == 0;
 			break;
 		default:
-			ok = standard_store_load_cross_reference_index(self, standard_id, revision,
+			ok = this->load_cross_reference_index(standard_id, revision,
 								       true, NULL, NULL) == 0;
 			break;
 		}
@@ -2417,14 +2391,14 @@ sp_val *standard_store_verify_everything(struct standard_store *self, const char
  *            a symlink or leaves the revision.
  */
 
-static char *confined(struct standard_store *self, const char *standard_id,
-		      const char *revision, const struct sp_strv *parts, bool create)
+static char *confined(StandardStore *self, const char *standard_id,
+		      const char *revision, const Strv *parts, bool create)
 {
 	char *base, *path, *base_parent, *resolved, *base_resolved;
-	struct sp_strv *probes;
+	Strv *probes;
 	size_t i;
 
-	base = standard_store_revision_dir(self, standard_id, revision, create);
+	base = StandardStoreRevision::dir(self, standard_id, revision, create);
 	if (!base)
 		return NULL;
 
@@ -2441,7 +2415,7 @@ static char *confined(struct standard_store *self, const char *standard_id,
 
 	base_parent = sp_path_parent(base);
 	probes = sp_path_parents(path);
-	sp_strv_insert(probes, 0, base);
+	probes->insert(0, base);
 
 	for (i = 0; i < probes->len; i++) {
 		const char *probe = probes->items[i];
@@ -2482,9 +2456,8 @@ static char *confined(struct standard_store *self, const char *standard_id,
 /**
  * @brief Stores a re-extraction beside the active corpus without activating it.
  *
- * @param self         The store.
  * @param manifest     Manifest of the candidate.
- * @param units        Elements: struct standard_document_unit *.
+ * @param units        Elements: StandardDocumentUnit *.
  * @param diagnostics  What the re-extraction measured, a dict.
  * @param layout       The layout artifact's bytes; NULL when there is none.
  * @return The candidate's id; NULL with a pending error on failure.
@@ -2494,14 +2467,13 @@ static char *confined(struct standard_store *self, const char *standard_id,
  * @exception FileNotFoundError when the revision has no active corpus.
  */
 
-char *standard_store_save_candidate(struct standard_store *self,
-				    const struct standard_ingestion_manifest *manifest,
-				    const struct sp_vec *units_in, const sp_val *diagnostics,
+char *StandardStore::save_candidate(const StandardIngestionManifest *manifest,
+				    const Vec *units_in, const sp_val *diagnostics,
 				    const struct sp_bytes *layout)
 {
-	struct standard_ingestion_manifest *active;
-	struct sp_vec *units;
-	struct sp_strv *stale;
+	StandardIngestionManifest *active;
+	Vec *units;
+	Strv *stale;
 	char *fingerprint, *candidate_id, *directory, *corpus;
 	size_t i;
 
@@ -2512,14 +2484,14 @@ char *standard_store_save_candidate(struct standard_store *self,
 
 	units = sorted_units(units_in);
 
-	fingerprint = standard_store_corpus_fingerprint(units);
+	fingerprint = StandardStore::corpus_fingerprint(units);
 	if (!fingerprint)
 		return NULL;
 
 	if (!sp_streq(fingerprint, manifest->corpus_manifest_sha256))
 		return static_cast<char*>(sp_raise(&StandardStoreError, "candidate corpus hash does not match its units"));
 
-	active = standard_store_load_manifest(self, manifest->standard_id, manifest->revision);
+	active = this->load_manifest(manifest->standard_id, manifest->revision);
 	if (!active)
 		return NULL;
 
@@ -2527,9 +2499,9 @@ char *standard_store_save_candidate(struct standard_store *self,
 		return static_cast<char*>(sp_raise(&StandardCollisionError,
 				"candidate was extracted from a different source PDF"));
 
-	candidate_id = standard_store_candidate_id_for(manifest->corpus_manifest_sha256);
-	directory = confined(self, manifest->standard_id, manifest->revision,
-			     sp_strv_of("candidates", candidate_id, NULL), true);
+	candidate_id = StandardStore::candidate_id_for(manifest->corpus_manifest_sha256);
+	directory = confined(this, manifest->standard_id, manifest->revision,
+			     Strv::of("candidates", candidate_id, NULL), true);
 	if (!directory)
 		return NULL;
 
@@ -2548,7 +2520,7 @@ char *standard_store_save_candidate(struct standard_store *self,
 	}
 
 	for (i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (!sp_streq(unit->standard_id, manifest->standard_id) ||
 		    !sp_streq(unit->revision, manifest->revision))
@@ -2556,7 +2528,7 @@ char *standard_store_save_candidate(struct standard_store *self,
 					"unit belongs to a different standard binding"));
 
 		if (write_json(sp_path_join(corpus, sp_cat(unit->source_id, ".json", NULL), NULL),
-			       standard_document_unit_to_val(unit)) < 0)
+			       unit->to_val()) < 0)
 			return NULL;
 	}
 
@@ -2564,14 +2536,14 @@ char *standard_store_save_candidate(struct standard_store *self,
 		       spv_copy(diagnostics)) < 0)
 		return NULL;
 
-	if (layout && standard_store_atomic_write(sp_path_join(directory, "layout.json", NULL),
+	if (layout && StandardStore::atomic_write(sp_path_join(directory, "layout.json", NULL),
 						  layout->data, layout->len) < 0)
 		return NULL;
 
 	/* The manifest is the commit marker and is always written last. */
 
 	if (write_json(sp_path_join(directory, "manifest.json", NULL),
-		       standard_ingestion_manifest_to_val(manifest)) < 0)
+		       manifest->to_val()) < 0)
 		return NULL;
 
 	return candidate_id;
@@ -2580,21 +2552,19 @@ char *standard_store_save_candidate(struct standard_store *self,
 /**
  * @brief The candidates stored for a revision.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @return The candidate ids, sorted; NULL with a pending error on failure.
  * @exception StandardStoreError when the revision's path is invalid.
  */
 
-struct sp_strv *standard_store_list_candidates(struct standard_store *self,
-					       const char *standard_id, const char *revision)
+Strv *StandardStore::list_candidates(const char *standard_id, const char *revision)
 {
-	struct sp_strv *names = sp_strv_new(), *entries;
+	Strv *names = Strv::create(), *entries;
 	char *base, *directory;
 	size_t i;
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!base)
 		return NULL;
 
@@ -2612,12 +2582,12 @@ struct sp_strv *standard_store_list_candidates(struct standard_store *self,
 		char *name = sp_path_name(entry);
 
 		if (sp_fs_is_dir(entry) && !sp_fs_is_link(entry) &&
-		    sp_re_fullmatch_p(CANDIDATE_ID, 0, name) &&
+		    Re::fullmatch_p(CANDIDATE_ID, 0, name) &&
 		    sp_fs_is_file(sp_path_join(entry, "manifest.json", NULL)))
-			sp_strv_push(names, name);
+			names->push(name);
 	}
 
-	sp_strv_sort(names);
+	names->sort();
 
 	return names;
 }
@@ -2633,47 +2603,46 @@ struct sp_strv *standard_store_list_candidates(struct standard_store *self,
  * @exception StandardStoreError when the id is malformed or the path unsafe.
  */
 
-static char *candidate_dir(struct standard_store *self, const char *standard_id,
+static char *candidate_dir(StandardStore *self, const char *standard_id,
 			   const char *revision, const char *candidate_id)
 {
-	if (!candidate_id || !sp_re_fullmatch_p(CANDIDATE_ID, 0, candidate_id))
+	if (!candidate_id || !Re::fullmatch_p(CANDIDATE_ID, 0, candidate_id))
 		return static_cast<char*>(sp_raise(&StandardStoreError, "invalid candidate id"));
 
 	return confined(self, standard_id, revision,
-			sp_strv_of("candidates", candidate_id, NULL), false);
+			Strv::of("candidates", candidate_id, NULL), false);
 }
 
 /**
  * @brief Loads a candidate corpus and checks it against its own manifest.
  *
- * @param self          The store.
  * @param standard_id   Standard identifier.
  * @param revision      Revision label.
  * @param candidate_id  Candidate id, "cand-" and 16 hex digits.
  * @param manifest      Receives the candidate's manifest; may be NULL.
- * @param units         Receives its units (struct standard_document_unit *),
+ * @param units         Receives its units (StandardDocumentUnit *),
  *                      ordered by source id; may be NULL.
  * @return 0, or -1 with a pending error.
  * @exception StandardStoreError when the id is malformed or unknown, or the
  *            candidate fails its integrity check.
  */
 
-int standard_store_load_candidate(struct standard_store *self, const char *standard_id,
-				  const char *revision, const char *candidate_id,
-				  struct standard_ingestion_manifest **manifest_out,
-				  struct sp_vec **units_out)
+int StandardStore::load_candidate(const char *standard_id, const char *revision,
+				  const char *candidate_id,
+				  StandardIngestionManifest **manifest_out,
+				  Vec **units_out)
 {
-	struct standard_ingestion_manifest *manifest;
-	struct sp_vec *units;
+	StandardIngestionManifest *manifest;
+	Vec *units;
 	char *directory, *corpus, *fingerprint;
 	sp_val *raw;
 	size_t i;
 
-	directory = candidate_dir(self, standard_id, revision, candidate_id);
+	directory = candidate_dir(this, standard_id, revision, candidate_id);
 	if (!directory)
 		return -1;
 
-	raw = standard_store_read_json(sp_path_join(directory, "manifest.json", NULL));
+	raw = StandardStore::read_json(sp_path_join(directory, "manifest.json", NULL));
 	if (!raw) {
 		if (sp_err_is(&FileNotFoundError)) {
 			sp_err_clear();
@@ -2684,7 +2653,7 @@ int standard_store_load_candidate(struct standard_store *self, const char *stand
 		return -1;
 	}
 
-	manifest = standard_ingestion_manifest_from_val(raw);
+	manifest = StandardIngestionManifest::from_val(raw);
 	if (!manifest)
 		return -1;
 
@@ -2700,19 +2669,19 @@ int standard_store_load_candidate(struct standard_store *self, const char *stand
 	if ((int64_t)units->len != manifest->canonical_unit_count)
 		return SP_RAISE_INT(&StandardStoreError, "candidate corpus integrity check failed");
 
-	fingerprint = standard_store_corpus_fingerprint(units);
+	fingerprint = StandardStore::corpus_fingerprint(units);
 	if (!fingerprint)
 		return -1;
 
 	if (!sp_streq(fingerprint, manifest->corpus_manifest_sha256))
 		return SP_RAISE_INT(&StandardStoreError, "candidate corpus integrity check failed");
 
-	if (!sp_streq(standard_store_candidate_id_for(manifest->corpus_manifest_sha256),
+	if (!sp_streq(StandardStore::candidate_id_for(manifest->corpus_manifest_sha256),
 		      candidate_id))
 		return SP_RAISE_INT(&StandardStoreError, "candidate id does not match its corpus");
 
 	for (i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
 		if (!sp_streq(unit->source_pdf_sha256, manifest->source_pdf_sha256))
 			return SP_RAISE_INT(&StandardStoreError,
@@ -2731,7 +2700,6 @@ int standard_store_load_candidate(struct standard_store *self, const char *stand
 /**
  * @brief What a candidate's re-extraction measured.
  *
- * @param self          The store.
  * @param standard_id   Standard identifier.
  * @param revision      Revision label.
  * @param candidate_id  Candidate id.
@@ -2740,37 +2708,33 @@ int standard_store_load_candidate(struct standard_store *self, const char *stand
  * @exception FileNotFoundError when the candidate has no diagnostics.
  */
 
-sp_val *standard_store_load_candidate_diagnostics(struct standard_store *self,
-						  const char *standard_id,
-						  const char *revision,
+sp_val *StandardStore::load_candidate_diagnostics(const char *standard_id, const char *revision,
 						  const char *candidate_id)
 {
-	char *directory = candidate_dir(self, standard_id, revision, candidate_id);
+	char *directory = candidate_dir(this, standard_id, revision, candidate_id);
 
 	if (!directory)
 		return NULL;
 
-	return standard_store_read_json(sp_path_join(directory, "diagnostics.json", NULL));
+	return StandardStore::read_json(sp_path_join(directory, "diagnostics.json", NULL));
 }
 
 /**
  * @brief The archived generations of a revision.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @return The generation ids, sorted; NULL with a pending error on failure.
  * @exception StandardStoreError when the revision's path is invalid.
  */
 
-struct sp_strv *standard_store_list_generations(struct standard_store *self,
-						const char *standard_id, const char *revision)
+Strv *StandardStore::list_generations(const char *standard_id, const char *revision)
 {
-	struct sp_strv *names = sp_strv_new(), *entries;
+	Strv *names = Strv::create(), *entries;
 	char *base, *directory;
 	size_t i;
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!base)
 		return NULL;
 
@@ -2788,11 +2752,11 @@ struct sp_strv *standard_store_list_generations(struct standard_store *self,
 		char *name = sp_path_name(entry);
 
 		if (sp_fs_is_dir(entry) && !sp_fs_is_link(entry) &&
-		    sp_re_fullmatch_p(GENERATION_ID, 0, name))
-			sp_strv_push(names, name);
+		    Re::fullmatch_p(GENERATION_ID, 0, name))
+			names->push(name);
 	}
 
-	sp_strv_sort(names);
+	names->sort();
 
 	return names;
 }
@@ -2803,7 +2767,6 @@ struct sp_strv *standard_store_list_generations(struct standard_store *self,
  * Derived from what each index manifest claims to be built on: a stored flag
  * would go stale the moment an index was rebuilt.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @return STANDARD_STORE_INDEX_STATE_READY or
@@ -2812,16 +2775,15 @@ struct sp_strv *standard_store_list_generations(struct standard_store *self,
  * @exception StandardStoreError when an index manifest is a symlink or not a JSON object.
  */
 
-const char *standard_store_index_state(struct standard_store *self, const char *standard_id,
-				       const char *revision)
+const char *StandardStore::index_state(const char *standard_id, const char *revision)
 {
 	static const char *const names[] = { "lexical", "vector", "crossrefs" };
-	struct standard_ingestion_manifest *manifest;
+	StandardIngestionManifest *manifest;
 	const char *corpus;
 	char *base, *indexes;
 	size_t i;
 
-	manifest = standard_store_load_manifest(self, standard_id, revision);
+	manifest = this->load_manifest(standard_id, revision);
 	if (!manifest) {
 		if (sp_err_is(&FileNotFoundError) || sp_err_is(&StandardStoreError)) {
 			sp_err_clear();
@@ -2833,7 +2795,7 @@ const char *standard_store_index_state(struct standard_store *self, const char *
 
 	corpus = manifest->corpus_manifest_sha256;
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!base)
 		return NULL;
 
@@ -2849,7 +2811,7 @@ const char *standard_store_index_state(struct standard_store *self, const char *
 		if (!sp_fs_is_file(path) || sp_fs_is_link(path))
 			continue;
 
-		raw = standard_store_read_json(path);
+		raw = StandardStore::read_json(path);
 		if (!raw)
 			return NULL;
 
@@ -2874,14 +2836,14 @@ const char *standard_store_index_state(struct standard_store *self, const char *
  * @return 0, or -1 with a pending error.
  */
 
-static int invalidate_indexes(struct standard_store *self, const char *standard_id,
+static int invalidate_indexes(StandardStore *self, const char *standard_id,
 			      const char *revision, const char *reason, const char *corpus_sha)
 {
 	static const char *const names[] = { "lexical", "vector", "crossrefs" };
 	char *base, *indexes;
 	size_t i, j;
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(self, standard_id, revision, false);
 	if (!base)
 		return -1;
 
@@ -2889,7 +2851,7 @@ static int invalidate_indexes(struct standard_store *self, const char *standard_
 
 	for (i = 0; i < SP_ARRAY_LEN(names); i++) {
 		char *directory = sp_path_join(indexes, names[i], NULL);
-		struct sp_strv *entries;
+		Strv *entries;
 
 		if (!sp_fs_is_dir(directory) || sp_fs_is_link(directory))
 			continue;
@@ -2912,7 +2874,7 @@ static int invalidate_indexes(struct standard_store *self, const char *standard_
 
 	/*
 	 * An audit record of why the indexes went away; freshness itself is
-	 * derived from the index manifests by standard_store_index_state().
+	 * derived from the index manifests by StandardStore::index_state().
 	 */
 
 	return write_json(sp_path_join(indexes, "status.json", NULL),
@@ -2943,7 +2905,6 @@ static int path_reverse(const void *a, const void *b, void *ctx)
  * recoverable. Every derived index is removed; the promoted corpus keeps the
  * active one's classification.
  *
- * @param self          The store.
  * @param standard_id   Standard identifier.
  * @param revision      Revision label.
  * @param candidate_id  Candidate to promote.
@@ -2955,13 +2916,13 @@ static int path_reverse(const void *a, const void *b, void *ctx)
  * @exception OSError when a directory cannot be moved.
  */
 
-struct standard_ingestion_manifest *standard_store_promote_candidate(
-	struct standard_store *self, const char *standard_id, const char *revision,
-	const char *candidate_id)
+StandardIngestionManifest *StandardStore::promote_candidate(const char *standard_id,
+								     const char *revision,
+								     const char *candidate_id)
 {
-	struct standard_ingestion_manifest *candidate, *active, *promoted;
-	struct sp_strv *entries;
-	struct sp_vec *ordered;
+	StandardIngestionManifest *candidate, *active, *promoted;
+	Strv *entries;
+	Vec *ordered;
 	char *base, *generation, *cand_dir, *review;
 	static const char *const carried[] = { "diagnostics.json", "layout.json" };
 	size_t i;
@@ -2972,47 +2933,47 @@ struct standard_ingestion_manifest *standard_store_promote_candidate(
 	 * cross standards or replace a corpus with itself.
 	 */
 
-	if (standard_store_load_candidate(self, standard_id, revision, candidate_id, &candidate,
+	if (this->load_candidate(standard_id, revision, candidate_id, &candidate,
 					  NULL) < 0)
 		return NULL;
 
-	active = standard_store_verify_corpus(self, standard_id, revision, false);
+	active = this->verify_corpus(standard_id, revision, false);
 	if (!active)
 		return NULL;
 
 	if (!sp_streq(candidate->standard_id, standard_id) ||
 	    !sp_streq(candidate->revision, revision))
-		return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardStoreError,
+		return static_cast<StandardIngestionManifest*>(sp_raise(&StandardStoreError,
 				"candidate belongs to a different standard binding"));
 
 	if (!sp_streq(candidate->source_pdf_sha256, active->source_pdf_sha256))
-		return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardCollisionError,
+		return static_cast<StandardIngestionManifest*>(sp_raise(&StandardCollisionError,
 				"candidate was extracted from a different source PDF"));
 
 	if (sp_streq(candidate->corpus_manifest_sha256, active->corpus_manifest_sha256))
-		return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardStoreError,
+		return static_cast<StandardIngestionManifest*>(sp_raise(&StandardStoreError,
 				"candidate corpus is identical to the active corpus"));
 
-	base = standard_store_revision_dir(self, standard_id, revision, false);
+	base = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!base)
 		return NULL;
 
-	generation = confined(self, standard_id, revision,
-			      sp_strv_of("generations",
-					 standard_store_generation_id_for(
+	generation = confined(this, standard_id, revision,
+			      Strv::of("generations",
+					 StandardStore::generation_id_for(
 						 active->corpus_manifest_sha256), NULL),
 			      true);
 	if (!generation)
 		return NULL;
 
 	if (sp_fs_exists(sp_path_join(generation, "corpus", NULL)))
-		return static_cast<struct standard_ingestion_manifest*>(sp_raise(&StandardStoreError, "generation directory is already populated"));
+		return static_cast<StandardIngestionManifest*>(sp_raise(&StandardStoreError, "generation directory is already populated"));
 
 	if (write_json(sp_path_join(generation, "manifest.json", NULL),
-		       standard_ingestion_manifest_to_val(active)) < 0)
+		       active->to_val()) < 0)
 		return NULL;
 
-	cand_dir = candidate_dir(self, standard_id, revision, candidate_id);
+	cand_dir = candidate_dir(this, standard_id, revision, candidate_id);
 	if (!cand_dir)
 		return NULL;
 
@@ -3052,15 +3013,15 @@ struct standard_ingestion_manifest *standard_store_promote_candidate(
 	 * of no fingerprint, so nothing else moves with it.
 	 */
 
-	promoted = SP_NEW(struct standard_ingestion_manifest);
+	promoted = SP_NEW(StandardIngestionManifest);
 	*promoted = *candidate;
 	promoted->source_origin = active->source_origin;
 
 	if (write_json(sp_path_join(base, "manifest.json", NULL),
-		       standard_ingestion_manifest_to_val(promoted)) < 0)
+		       promoted->to_val()) < 0)
 		return NULL;
 
-	if (invalidate_indexes(self, standard_id, revision, "canonical corpus promoted",
+	if (invalidate_indexes(this, standard_id, revision, "canonical corpus promoted",
 			       promoted->corpus_manifest_sha256) < 0)
 		return NULL;
 
@@ -3068,12 +3029,12 @@ struct standard_ingestion_manifest *standard_store_promote_candidate(
 	if (!entries)
 		return NULL;
 
-	ordered = sp_vec_new();
+	ordered = Vec::create();
 
 	for (i = 0; i < entries->len; i++)
-		sp_vec_push(ordered, (void *)entries->items[i]);
+		ordered->push((void *)entries->items[i]);
 
-	sp_vec_sort(ordered, path_reverse, NULL);
+	ordered->sort(path_reverse, NULL);
 
 	for (i = 0; i < ordered->len; i++) {
 		const char *entry = static_cast<const char*>(ordered->items[i]);
@@ -3086,13 +3047,12 @@ struct standard_ingestion_manifest *standard_store_promote_candidate(
 	if (sp_fs_rmdir(cand_dir) < 0)
 		return NULL;
 
-	return standard_store_verify_corpus(self, standard_id, revision, false);
+	return this->verify_corpus(standard_id, revision, false);
 }
 
 /**
  * @brief Records an operator's verdict on the corpus, leaving its identity alone.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param status       The verdict.
@@ -3103,12 +3063,14 @@ struct standard_ingestion_manifest *standard_store_promote_candidate(
  * @exception StandardStoreError when the corpus fails its check.
  */
 
-struct standard_ingestion_manifest *standard_store_record_human_validation(
-	struct standard_store *self, const char *standard_id, const char *revision,
-	enum human_validation_status status, const char *reviewer, const char *reviewed_at,
-	const sp_val *evidence)
+StandardIngestionManifest *StandardStore::record_human_validation(const char *standard_id,
+									   const char *revision,
+									   enum human_validation_status status,
+									   const char *reviewer,
+									   const char *reviewed_at,
+									   const sp_val *evidence)
 {
-	struct standard_ingestion_manifest *manifest, *updated;
+	StandardIngestionManifest *manifest, *updated;
 	char *directory;
 
 	/*
@@ -3116,20 +3078,20 @@ struct standard_ingestion_manifest *standard_store_record_human_validation(
 	 * version identify the bytes, and approving them must not restate them.
 	 */
 
-	manifest = standard_store_verify_corpus(self, standard_id, revision, false);
+	manifest = this->verify_corpus(standard_id, revision, false);
 	if (!manifest)
 		return NULL;
 
-	updated = SP_NEW(struct standard_ingestion_manifest);
+	updated = SP_NEW(StandardIngestionManifest);
 	*updated = *manifest;
 	updated->human_validation_status = status;
 
-	directory = standard_store_revision_dir(self, standard_id, revision, false);
+	directory = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!directory)
 		return NULL;
 
 	if (write_json(sp_path_join(directory, "manifest.json", NULL),
-		       standard_ingestion_manifest_to_val(updated)) < 0)
+		       updated->to_val()) < 0)
 		return NULL;
 
 	if (write_json(sp_path_join(directory, "evaluation", "approval.json", NULL),
@@ -3154,19 +3116,18 @@ struct standard_ingestion_manifest *standard_store_record_human_validation(
 /**
  * @brief Every ingested standard and revision, skipping anything malformed.
  *
- * @param self  The store.
- * @return Elements: struct standard_store_revision *, sorted by standard then
+ * @return Elements: StandardStoreRevision *, sorted by standard then
  *         revision; NULL with a pending error on failure.
  * @exception OSError when the store's directory cannot be read.
  */
 
-struct sp_vec *standard_store_list_standards(struct standard_store *self)
+Vec *StandardStore::list_standards()
 {
-	struct sp_vec *result = sp_vec_new();
-	struct sp_strv *standards;
+	Vec *result = Vec::create();
+	Strv *standards;
 	size_t i, j;
 
-	standards = sp_fs_iterdir(self->root);
+	standards = sp_fs_iterdir(this->root);
 	if (!standards)
 		return NULL;
 
@@ -3175,12 +3136,12 @@ struct sp_vec *standard_store_list_standards(struct standard_store *self)
 	for (i = 0; i < standards->len; i++) {
 		const char *standard = standards->items[i];
 		char *name = sp_path_name(standard);
-		struct sp_strv *revisions;
+		Strv *revisions;
 
 		if (sp_startswith(name, ".") || !sp_fs_is_dir(standard) || sp_fs_is_link(standard))
 			continue;
 
-		if (!sp_re_fullmatch_p(COMPONENT, 0, name))
+		if (!Re::fullmatch_p(COMPONENT, 0, name))
 			continue;
 
 		revisions = sp_fs_iterdir(standard);
@@ -3194,12 +3155,12 @@ struct sp_vec *standard_store_list_standards(struct standard_store *self)
 
 			if (sp_fs_is_dir(revision) && !sp_fs_is_link(revision) &&
 			    sp_fs_is_file(sp_path_join(revision, "manifest.json", NULL))) {
-				struct standard_store_revision *entry =
-					SP_NEW(struct standard_store_revision);
+				StandardStoreRevision *entry =
+					SP_NEW(StandardStoreRevision);
 
 				entry->standard_id = name;
 				entry->revision = sp_path_name(revision);
-				sp_vec_push(result, entry);
+				result->push(entry);
 			}
 		}
 	}
@@ -3213,24 +3174,22 @@ struct sp_vec *standard_store_list_standards(struct standard_store *self)
  * Kept out of every fingerprint on purpose: the indexes are the same
  * whichever way they are searched.
  *
- * @param self                 The store.
  * @param standard_id          Standard identifier.
  * @param revision             Revision label.
- * @param mode                 One of standard_store_retrieval_modes().
+ * @param mode                 One of StandardStore::retrieval_modes().
  * @param evidence_completion  How many units complete a piece of evidence, 0 or more.
  * @return 0, or -1 with a pending error.
  * @exception StandardStoreError when mode or evidence_completion is invalid.
  * @exception FileNotFoundError when the revision has no manifest.
  */
 
-int standard_store_save_retrieval_settings(struct standard_store *self, const char *standard_id,
-					   const char *revision, const char *mode,
-					   int64_t evidence_completion)
+int StandardStore::save_retrieval_settings(const char *standard_id, const char *revision,
+					   const char *mode, int64_t evidence_completion)
 {
-	const struct sp_strv *modes = standard_store_retrieval_modes();
+	const Strv *modes = StandardStore::retrieval_modes();
 	char *directory;
 
-	if (!mode || !sp_strv_contains(modes, mode))
+	if (!mode || !modes->contains(mode))
 		return SP_RAISE_INT(&StandardStoreError, "retrieval mode must be one of %s",
 				    sp_join(", ", modes));
 
@@ -3238,10 +3197,10 @@ int standard_store_save_retrieval_settings(struct standard_store *self, const ch
 		return SP_RAISE_INT(&StandardStoreError,
 				    "evidence completion must be a whole number >= 0");
 
-	if (!standard_store_load_manifest(self, standard_id, revision))
+	if (!this->load_manifest(standard_id, revision))
 		return -1;
 
-	directory = standard_store_revision_dir(self, standard_id, revision, false);
+	directory = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!directory)
 		return -1;
 
@@ -3251,12 +3210,11 @@ int standard_store_save_retrieval_settings(struct standard_store *self, const ch
 }
 
 /**
- * @brief What standard_store_save_retrieval_settings() recorded.
+ * @brief What StandardStore::save_retrieval_settings() recorded.
  *
  * A malformed file is an error, not an empty answer: silently searching a
  * validated document some other way is what the file exists to stop.
  *
- * @param self         The store.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @return A dict with "mode" and "evidence_completion", empty when nothing
@@ -3264,13 +3222,12 @@ int standard_store_save_retrieval_settings(struct standard_store *self, const ch
  * @exception StandardStoreError when the file is malformed.
  */
 
-sp_val *standard_store_load_retrieval_settings(struct standard_store *self,
-					       const char *standard_id, const char *revision)
+sp_val *StandardStore::load_retrieval_settings(const char *standard_id, const char *revision)
 {
 	char *directory, *path;
 	sp_val *raw, *mode, *completion;
 
-	directory = standard_store_revision_dir(self, standard_id, revision, false);
+	directory = StandardStoreRevision::dir(this, standard_id, revision, false);
 	if (!directory)
 		return NULL;
 
@@ -3279,7 +3236,7 @@ sp_val *standard_store_load_retrieval_settings(struct standard_store *self,
 	if (!sp_fs_exists(path) && !sp_fs_is_link(path))
 		return spv_dict();
 
-	raw = standard_store_read_json(path);
+	raw = StandardStore::read_json(path);
 	if (!raw)
 		return NULL;
 
@@ -3287,7 +3244,7 @@ sp_val *standard_store_load_retrieval_settings(struct standard_store *self,
 	completion = spv_get(raw, "evidence_completion");
 
 	if (!spv_is_str(mode) ||
-	    !sp_strv_contains(standard_store_retrieval_modes(), spv_as_str(mode)) ||
+	    !(StandardStore::retrieval_modes())->contains(spv_as_str(mode)) ||
 	    !spv_is_int(completion) || spv_as_int(completion, -1) < 0)
 		return static_cast<sp_val*>(sp_raise(&StandardStoreError, "malformed %s",
 				STANDARD_STORE_RETRIEVAL_SETTINGS_FILE));
@@ -3305,7 +3262,7 @@ sp_val *standard_store_load_retrieval_settings(struct standard_store *self,
  * @exception JSONDecodeError when the file is not JSON.
  */
 
-sp_val *standard_store_read_json(const char *path)
+sp_val *StandardStore::read_json(const char *path)
 {
 	char *text;
 	sp_val *raw;
@@ -3341,7 +3298,7 @@ sp_val *standard_store_read_json(const char *path)
  * @exception OSError when the file cannot be written.
  */
 
-int standard_store_atomic_write(const char *path, const uint8_t *content, size_t len)
+int StandardStore::atomic_write(const char *path, const uint8_t *content, size_t len)
 {
 	char *parent = sp_path_parent(path);
 	char *temporary = NULL;

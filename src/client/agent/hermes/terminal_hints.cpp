@@ -42,7 +42,7 @@ typedef const char *(*output_hint_fn)(const char *command, const char *output);
 
 static const char *hint_gh_unknown_json_field(const char *command, const char *output)
 {
-	struct sp_match *m = sp_re_search_p("Unknown JSON field: \"?(\\w+)", 0, output);
+	Match *m = Re::search_p("Unknown JSON field: \"?(\\w+)", 0, output);
 
 	if (!m)
 		return NULL;
@@ -50,7 +50,7 @@ static const char *hint_gh_unknown_json_field(const char *command, const char *o
 	return sp_fmt("The installed gh does not support the JSON field '%s'. "
 		      "The valid field list is printed in the output above — retry using "
 		      "only fields from that list.",
-		      sp_match_group(m, 1));
+		      Match::group(m, 1));
 }
 
 /**
@@ -66,7 +66,7 @@ static const char *hint_gh_unknown_json_field(const char *command, const char *o
 
 static const char *hint_command_not_found(const char *command, const char *output)
 {
-	struct sp_match *m = sp_re_search_p(
+	Match *m = Re::search_p(
 		"(?:bash: line \\d+: |bash: |sh: \\d*:? ?)?([\\w.+-]+): command not found", 0,
 		output);
 	const char *missing;
@@ -74,7 +74,7 @@ static const char *hint_command_not_found(const char *command, const char *outpu
 	if (!m)
 		return NULL;
 
-	missing = sp_match_group(m, 1);
+	missing = Match::group(m, 1);
 	if (sp_streq(missing, "python"))
 		return "This system has no bare `python` — use `python3`, or the "
 		       "project venv's interpreter (e.g. .venv/bin/python).";
@@ -101,7 +101,7 @@ static const char *hint_command_not_found(const char *command, const char *outpu
 
 static const char *hint_module_not_found(const char *command, const char *output)
 {
-	struct sp_match *m = sp_re_search_p(
+	Match *m = Re::search_p(
 		"(?:ModuleNotFoundError|ImportError): No module named '?([\\w.]+)", 0, output);
 
 	if (!m)
@@ -111,7 +111,7 @@ static const char *hint_module_not_found(const char *command, const char *output
 		      "interpreter is running: activate the project venv (e.g. `source "
 		      ".venv/bin/activate`) or invoke its python directly. Only pip "
 		      "install if the package is genuinely absent from that venv.",
-		      sp_match_group(m, 1));
+		      Match::group(m, 1));
 }
 
 /**
@@ -124,7 +124,7 @@ static const char *hint_module_not_found(const char *command, const char *output
 
 static const char *hint_merge_conflict(const char *command, const char *output)
 {
-	if (!sp_re_search_p("^CONFLICT |Automatic merge failed|needs merge", SP_RE_M, output))
+	if (!Re::search_p("^CONFLICT |Automatic merge failed|needs merge", SP_RE_M, output))
 		return NULL;
 
 	return "Git merge conflict. Do not retry this command. Resolve the "
@@ -143,7 +143,7 @@ static const char *hint_merge_conflict(const char *command, const char *output)
 
 static const char *hint_already_exists(const char *command, const char *output)
 {
-	struct sp_match *m = sp_re_search_p("(?:fatal|error):.*?'([^']+)' already exists", 0,
+	Match *m = Re::search_p("(?:fatal|error):.*?'([^']+)' already exists", 0,
 					    output);
 
 	if (!m)
@@ -152,7 +152,7 @@ static const char *hint_already_exists(const char *command, const char *output)
 	return sp_fmt("'%s' already exists — retrying unchanged will keep "
 		      "failing. Reuse it, choose another name, or delete it first if it is "
 		      "genuinely stale.",
-		      sp_match_group(m, 1));
+		      Match::group(m, 1));
 }
 
 /**
@@ -267,12 +267,12 @@ static const struct exit_code_hint exit_code_hints[] = {
  * @return The set of read, search and content-producing command names.
  */
 
-static const struct sp_set *readonly_heads(void)
+static const Set *readonly_heads(void)
 {
-	static struct sp_set *heads;
+	static Set *heads;
 
 	if (!heads)
-		heads = sp_set_of("grep", "rg", "ag", "find", "ls", "cat", "head", "tail", "jq",
+		heads = Set::of("grep", "rg", "ag", "find", "ls", "cat", "head", "tail", "jq",
 				  "awk", "sed", "strings", "zcat", "journalctl", "dmesg", "echo",
 				  "printf", NULL);
 
@@ -291,7 +291,7 @@ static const struct sp_set *readonly_heads(void)
 
 static const char *first_token(const char *command)
 {
-	struct sp_strv *tokens = sp_split(sp_strip(sp_or(command, "")), NULL);
+	Strv *tokens = sp_split(sp_strip(sp_or(command, "")), NULL);
 	size_t i;
 
 	for (i = 0; i < tokens->len; i++) {
@@ -301,7 +301,7 @@ static const char *first_token(const char *command)
 		    !sp_startswith(tok, "./") && !sp_startswith(tok, "/"))
 			continue;
 
-		return sp_strv_at(sp_rsplit_n(tok, "/", 1), -1);
+		return Strv::at(sp_rsplit_n(tok, "/", 1), -1);
 	}
 
 	return "";
@@ -330,13 +330,13 @@ const char *terminal_hints_annotate_masked_success(const char *command, const ch
 	if (sp_empty(cmd) || sp_empty(window))
 		return NULL;
 
-	if (sp_set_has(readonly_heads(), first_token(cmd)))
+	if (Set::has(readonly_heads(), first_token(cmd)))
 		return NULL;
 
-	if (!sp_re_search_p(FAILURE_SHAPES, 0, window))
+	if (!Re::search_p(FAILURE_SHAPES, 0, window))
 		return NULL;
 
-	if (sp_re_search_p(MASKING_PIPE_RE, 0, cmd))
+	if (Re::search_p(MASKING_PIPE_RE, 0, cmd))
 		return "exit_code 0 here is the status of the last pipeline command "
 		       "(tail/head/cat/...), NOT of the command before the pipe — and "
 		       "the output contains failure indicators. Treat this run as "
@@ -345,7 +345,7 @@ const char *terminal_hints_annotate_masked_success(const char *command, const ch
 		       "file, so piping through tail/head is never needed) to get the "
 		       "real exit code.";
 
-	if (sp_re_search_p(MASKING_OR_RE, 0, cmd))
+	if (Re::search_p(MASKING_OR_RE, 0, cmd))
 		return "exit_code 0 here is the status of the `||` fallback (echo/true), "
 		       "NOT of the command before it — and the output contains failure "
 		       "indicators. Treat this run as FAILED until proven otherwise: "

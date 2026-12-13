@@ -29,18 +29,26 @@
 #include <client/standard/standard_value_pair.h>
 #include <client/standard/standard_word_association.h>
 
-struct sp_re;
-struct standard_document_unit;
-struct standard_bitfield_candidate;
-struct standard_table_candidate;
-struct standard_structure_set;
-struct standard_stated_bit_range;
-struct standard_normative_range_link;
-struct standard_reviewed_link;
-struct standard_packed_slot;
-struct standard_value_segment;
-struct standard_word_association;
-struct field_candidate;
+class FieldCandidate;
+class Re;
+class StandardBitfieldApproval;
+class StandardBitfieldCandidate;
+class StandardBitfieldDefinition;
+class StandardDocumentUnit;
+class StandardFieldDefinition;
+class StandardNormativeRangeLink;
+class StandardPackedSlot;
+class StandardPacketDefinition;
+class StandardReviewedLink;
+class StandardSemanticPosition;
+class StandardSemanticSet;
+class StandardStatedBitRange;
+class StandardStructureSet;
+class StandardTableCandidate;
+class StandardUnresolvedLabel;
+class StandardUnresolvedWord;
+class StandardValueSegment;
+class StandardWordAssociation;
 
 /** @brief Version of the shape of a serialized definition. */
 
@@ -88,7 +96,7 @@ struct field_candidate;
  * @return "PASS" and "ACCEPTABLE_WARNING"; shared, never modified.
  */
 
-const struct sp_strv *standard_semantic_approving_verdicts(void);
+const Strv *standard_semantic_approving_verdicts(void);
 
 /**
  * @brief Gives the pattern of a reviewer name that is an assistant's.
@@ -100,7 +108,7 @@ const struct sp_strv *standard_semantic_approving_verdicts(void);
  * @return The compiled pattern; shared, never modified.
  */
 
-const struct sp_re *standard_semantic_assistant_identity(void);
+const Re *standard_semantic_assistant_identity(void);
 
 /** @brief Direction the ruler's numbers run in. */
 
@@ -271,17 +279,18 @@ SP_EXC_DECLARE(StandardSemanticError);
 
 /** @brief One person's decision about one candidate, tied to what they saw. */
 
-struct standard_bitfield_approval {
+class StandardBitfieldApproval {
+public:
 	const char *candidate_id;
 	const char *verdict;
 	const char *reviewer;
 	const char *reviewed_at;
 	const char *structure_fingerprint;
-	struct sp_strv *span_roles;                /**< Span role names, one per candidate. */
+	Strv *span_roles;                /**< Span role names, one per candidate. */
 	const char *packet_identity;               /**< NULL when the reviewer stated none. */
 	const char *notes;                         /**< NULL when there are none. */
 	int64_t schema_version;
-	struct sp_vec *reviewed_links;             /**< struct standard_reviewed_link *. */
+	Vec *reviewed_links;             /**< StandardReviewedLink *. */
 	const char *review_evidence_fingerprint;   /**< NULL in a record that bound none. */
 
 	/**
@@ -292,42 +301,73 @@ struct standard_bitfield_approval {
 
 	const char *event_id;
 	const char *supersedes;
+
+	/**
+	 * @brief Creates an empty approval.
+	 *
+	 * The caller fills the fields in, then calls
+	 * StandardBitfieldApproval::validate() before using the approval.
+	 *
+	 * @return A zeroed approval with no span role, no reviewed link and the
+	 *         schema version STANDARD_SEMANTIC_APPROVAL_SCHEMA_VERSION.
+	 */
+
+	static StandardBitfieldApproval *create();
+
+	/**
+	 * @brief Checks an approval as its construction requires.
+	 *
+	 * @return 0 when the approval is well formed; -1 with a pending error otherwise.
+	 * @exception StandardSemanticError when the candidate id or the structure
+	 *            fingerprint is malformed, the verdict or a span role is unknown,
+	 *            the reviewer is missing or is an assistant identity, the schema
+	 *            version is newer than this build, or a link is reviewed twice.
+	 */
+
+	int validate() const;
+
+	/**
+	 * @brief Tells whether the verdict approves the promotion.
+	 *
+	 * @return true when the verdict is one of standard_semantic_approving_verdicts().
+	 */
+
+	bool approves() const;
+
+	/**
+	 * @brief Serializes an approval.
+	 *
+	 * @return A dict with one key per field, in declaration order; the reviewed
+	 *         links are serialized too.
+	 */
+
+	sp_val *to_val() const;
+
+	/**
+	 * @brief Reads an approval back from its serialized form, and validates it.
+	 *
+	 * A record written before links existed has no "schema_version" and reads as
+	 * version 1 with no reviewed link. Empty optional strings read as absent.
+	 *
+	 * @param raw  Dict written by StandardBitfieldApproval::to_val().
+	 * @return The approval; NULL with a pending error on failure.
+	 * @exception StandardSemanticError when a required key is missing, a value
+	 *            has the wrong type, a reviewed link is malformed, or the
+	 *            approval does not validate.
+	 */
+
+	static StandardBitfieldApproval *from_val(const sp_val *raw);
 };
-
-/**
- * @brief Creates an empty approval.
- *
- * The caller fills the fields in, then calls
- * standard_bitfield_approval_validate() before using the approval.
- *
- * @return A zeroed approval with no span role, no reviewed link and the
- *         schema version STANDARD_SEMANTIC_APPROVAL_SCHEMA_VERSION.
- */
-
-struct standard_bitfield_approval *standard_bitfield_approval_new(void);
-
-/**
- * @brief Checks an approval as its construction requires.
- *
- * @param self  Approval with its fields filled in.
- * @return 0 when the approval is well formed; -1 with a pending error otherwise.
- * @exception StandardSemanticError when the candidate id or the structure
- *            fingerprint is malformed, the verdict or a span role is unknown,
- *            the reviewer is missing or is an assistant identity, the schema
- *            version is newer than this build, or a link is reviewed twice.
- */
-
-int standard_bitfield_approval_validate(const struct standard_bitfield_approval *self);
 
 /**
  * @brief Gives the links the reviewer accepted.
  *
  * @param self  Approval.
- * @return Vector of struct standard_reviewed_link *, in review order.
+ * @return Vector of StandardReviewedLink *, in review order.
  */
 
-struct sp_vec *
-standard_bitfield_approval_accepted_links(const struct standard_bitfield_approval *self);
+Vec *
+standard_bitfield_approval_accepted_links(const StandardBitfieldApproval *self);
 
 /**
  * @brief Finds the reviewer's decision about the link positioning one cell.
@@ -338,43 +378,9 @@ standard_bitfield_approval_accepted_links(const struct standard_bitfield_approva
  *         reviews none.
  */
 
-struct standard_reviewed_link *
-standard_bitfield_approval_reviewed(const struct standard_bitfield_approval *self,
+StandardReviewedLink *
+standard_bitfield_approval_reviewed(const StandardBitfieldApproval *self,
 				    const char *cell_id);
-
-/**
- * @brief Tells whether the verdict approves the promotion.
- *
- * @param self  Approval.
- * @return true when the verdict is one of standard_semantic_approving_verdicts().
- */
-
-bool standard_bitfield_approval_approves(const struct standard_bitfield_approval *self);
-
-/**
- * @brief Serializes an approval.
- *
- * @param self  Approval.
- * @return A dict with one key per field, in declaration order; the reviewed
- *         links are serialized too.
- */
-
-sp_val *standard_bitfield_approval_to_val(const struct standard_bitfield_approval *self);
-
-/**
- * @brief Reads an approval back from its serialized form, and validates it.
- *
- * A record written before links existed has no "schema_version" and reads as
- * version 1 with no reviewed link. Empty optional strings read as absent.
- *
- * @param raw  Dict written by standard_bitfield_approval_to_val().
- * @return The approval; NULL with a pending error on failure.
- * @exception StandardSemanticError when a required key is missing, a value
- *            has the wrong type, a reviewed link is malformed, or the
- *            approval does not validate.
- */
-
-struct standard_bitfield_approval *standard_bitfield_approval_from_val(const sp_val *raw);
 
 /**
  * @brief One promoted field: its name, its word and its bits.
@@ -388,7 +394,8 @@ struct standard_bitfield_approval *standard_bitfield_approval_from_val(const sp_
  * nothing else: each stays its own quantity of its own width.
  */
 
-struct standard_field_definition {
+class StandardFieldDefinition {
+public:
 	const char *field_id;
 	const char *label;
 	const char *display_label;
@@ -399,9 +406,9 @@ struct standard_field_definition {
 	int64_t lsb;
 	int64_t width;
 	sp_val *covered_bit_labels;            /**< List of int. */
-	struct sp_strv *source_cell_ids;
-	struct sp_strv *supporting_source_ids;
-	struct sp_strv *provenance_grades;
+	Strv *source_cell_ids;
+	Strv *supporting_source_ids;
+	Strv *provenance_grades;
 	const char *word_label;                /**< NULL when the word has no label. */
 	enum association_source word_association_source;
 	const char *normative_source_id;       /**< NULL unless a rule positioned the field. */
@@ -423,63 +430,61 @@ struct standard_field_definition {
 	const char *packing_group_id;          /**< NULL outside a packed word. */
 	const char *packing_slot;
 	const char *projection_reference;
-	struct sp_strv *warnings;
+	Strv *warnings;
+
+	/**
+	 * @brief Creates an empty field definition.
+	 *
+	 * @return A zeroed field with empty lists, a word association from the
+	 *         geometric row, a position from the geometric ruler and word-local
+	 *         coordinates.
+	 */
+
+	static StandardFieldDefinition *create();
+
+	/**
+	 * @brief Tells whether the field's own label states bits in value coordinates.
+	 *
+	 * @return true when the coordinate domain is value-local.
+	 */
+
+	bool value_local() const;
+
+	/**
+	 * @brief Serializes a field definition.
+	 *
+	 * @return A dict with one key per field, in declaration order, enums by name.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates an empty field definition.
- *
- * @return A zeroed field with empty lists, a word association from the
- *         geometric row, a position from the geometric ruler and word-local
- *         coordinates.
- */
-
-struct standard_field_definition *standard_field_definition_new(void);
-
-/**
- * @brief Tells whether the field's own label states bits in value coordinates.
- *
- * @param self  Field.
- * @return true when the coordinate domain is value-local.
- */
-
-bool standard_field_definition_value_local(const struct standard_field_definition *self);
-
-/**
- * @brief Serializes a field definition.
- *
- * @param self  Field.
- * @return A dict with one key per field, in declaration order, enums by name.
- */
-
-sp_val *standard_field_definition_to_val(const struct standard_field_definition *self);
 
 /** @brief One named label the diagram never positions, and why it could not be. */
 
-struct standard_unresolved_label {
+class StandardUnresolvedLabel {
+public:
 	const char *label;
 	const char *cell_id;
 	enum unresolved_cause cause;
 	sp_val *declared_msb;   /**< Int, or NULL when the label states no range. */
 	sp_val *declared_lsb;
+
+	/**
+	 * @brief Creates an empty unresolved label.
+	 *
+	 * @return A zeroed label with no declared range.
+	 */
+
+	static StandardUnresolvedLabel *create();
+
+	/**
+	 * @brief Serializes an unresolved label.
+	 *
+	 * @return A dict with one key per field, the cause by name.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates an empty unresolved label.
- *
- * @return A zeroed label with no declared range.
- */
-
-struct standard_unresolved_label *standard_unresolved_label_new(void);
-
-/**
- * @brief Serializes an unresolved label.
- *
- * @param self  Unresolved label.
- * @return A dict with one key per field, the cause by name.
- */
-
-sp_val *standard_unresolved_label_to_val(const struct standard_unresolved_label *self);
 
 /**
  * @brief A word of the diagram a definition does not describe, and why.
@@ -489,50 +494,50 @@ sp_val *standard_unresolved_label_to_val(const struct standard_unresolved_label 
  * itself whole.
  */
 
-struct standard_unresolved_word {
+class StandardUnresolvedWord {
+public:
 	sp_val *word_index;                      /**< Int, or NULL when the word has no number. */
 	const char *word_label;                  /**< NULL when the word has no label. */
-	struct sp_strv *unpositioned_labels;
-	struct sp_strv *supporting_source_ids;
+	Strv *unpositioned_labels;
+	Strv *supporting_source_ids;
 	int64_t field_count;
 
 	/**
 	 * The same labels as `unpositioned_labels`, with the reason each one
-	 * is here: struct standard_unresolved_label *.
+	 * is here: StandardUnresolvedLabel *.
 	 */
 
-	struct sp_vec *unresolved_labels;
+	Vec *unresolved_labels;
+
+	/**
+	 * @brief Creates an empty unresolved word.
+	 *
+	 * @return A zeroed word with empty lists.
+	 */
+
+	static StandardUnresolvedWord *create();
+
+	/**
+	 * @brief Gives the distinct causes of a word's unresolved labels.
+	 *
+	 * @return The cause names, sorted.
+	 */
+
+	Strv *causes() const;
+
+	/**
+	 * @brief Serializes an unresolved word.
+	 *
+	 * @return A dict with one key per field, then "causes".
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates an empty unresolved word.
- *
- * @return A zeroed word with empty lists.
- */
-
-struct standard_unresolved_word *standard_unresolved_word_new(void);
-
-/**
- * @brief Gives the distinct causes of a word's unresolved labels.
- *
- * @param self  Unresolved word.
- * @return The cause names, sorted.
- */
-
-struct sp_strv *standard_unresolved_word_causes(const struct standard_unresolved_word *self);
-
-/**
- * @brief Serializes an unresolved word.
- *
- * @param self  Unresolved word.
- * @return A dict with one key per field, then "causes".
- */
-
-sp_val *standard_unresolved_word_to_val(const struct standard_unresolved_word *self);
 
 /** @brief One approved bitfield: its fields, and what it rests on. */
 
-struct standard_bitfield_definition {
+class StandardBitfieldDefinition {
+public:
 	int64_t schema_version;
 	const char *definition_id;
 	const char *standard_id;
@@ -546,38 +551,37 @@ struct standard_bitfield_definition {
 	sp_val *pages;                           /**< List of int. */
 	enum bit_order bit_order;
 	sp_val *visible_bit_labels;              /**< List of int. */
-	struct sp_vec *fields;                   /**< struct standard_field_definition *. */
-	struct sp_strv *supporting_source_ids;
+	Vec *fields;                   /**< StandardFieldDefinition *. */
+	Strv *supporting_source_ids;
 	const char *approved_by;
 	const char *approved_at;
 	const char *approval_verdict;
 	const char *provenance_status;
 	enum definition_completeness completeness;
 	enum structural_completeness structural_completeness;
-	struct sp_vec *unresolved_words;         /**< struct standard_unresolved_word *. */
+	Vec *unresolved_words;         /**< StandardUnresolvedWord *. */
 	int64_t unresolved_field_count;
-	struct sp_strv *warnings;
+	Strv *warnings;
 	const char *semantic_fingerprint;
+
+	/**
+	 * @brief Creates an empty bitfield definition.
+	 *
+	 * @return A zeroed definition with empty lists, complete in both senses, and
+	 *         an empty semantic fingerprint.
+	 */
+
+	static StandardBitfieldDefinition *create();
+
+	/**
+	 * @brief Serializes a bitfield definition.
+	 *
+	 * @return A dict with one key per field, in declaration order, enums by name
+	 *         and nested definitions serialized.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates an empty bitfield definition.
- *
- * @return A zeroed definition with empty lists, complete in both senses, and
- *         an empty semantic fingerprint.
- */
-
-struct standard_bitfield_definition *standard_bitfield_definition_new(void);
-
-/**
- * @brief Serializes a bitfield definition.
- *
- * @param self  Definition.
- * @return A dict with one key per field, in declaration order, enums by name
- *         and nested definitions serialized.
- */
-
-sp_val *standard_bitfield_definition_to_val(const struct standard_bitfield_definition *self);
 
 /**
  * @brief Bitfields a reviewer said make one packet.
@@ -585,59 +589,59 @@ sp_val *standard_bitfield_definition_to_val(const struct standard_bitfield_defin
  * Only built when a reviewer stated the packet identity explicitly.
  */
 
-struct standard_packet_definition {
+class StandardPacketDefinition {
+public:
 	int64_t schema_version;
 	const char *packet_id;
 	const char *standard_id;
 	const char *revision;
 	const char *identity;
-	struct sp_strv *bitfield_definition_ids;
-	struct sp_strv *supporting_source_ids;
+	Strv *bitfield_definition_ids;
+	Strv *supporting_source_ids;
 	const char *approved_by;
 	const char *approved_at;
+
+	/**
+	 * @brief Creates an empty packet definition.
+	 *
+	 * @return A zeroed packet with empty lists.
+	 */
+
+	static StandardPacketDefinition *create();
+
+	/**
+	 * @brief Serializes a packet definition.
+	 *
+	 * @return A dict with one key per field, in declaration order.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates an empty packet definition.
- *
- * @return A zeroed packet with empty lists.
- */
-
-struct standard_packet_definition *standard_packet_definition_new(void);
-
-/**
- * @brief Serializes a packet definition.
- *
- * @param self  Packet.
- * @return A dict with one key per field, in declaration order.
- */
-
-sp_val *standard_packet_definition_to_val(const struct standard_packet_definition *self);
 
 /** @brief Everything promoted from one structure set, and everything refused. */
 
-struct standard_semantic_set {
-	struct sp_vec *bitfields;   /**< struct standard_bitfield_definition *. */
-	struct sp_vec *packets;     /**< struct standard_packet_definition *. */
+class StandardSemanticSet {
+public:
+	Vec *bitfields;   /**< StandardBitfieldDefinition *. */
+	Vec *packets;     /**< StandardPacketDefinition *. */
 	sp_val *blocked;            /**< List of {"candidate_id", "reason", "detail"} dicts. */
+
+	/**
+	 * @brief Creates an empty semantic set.
+	 *
+	 * @return A set with no bitfield, no packet and nothing blocked.
+	 */
+
+	static StandardSemanticSet *create();
+
+	/**
+	 * @brief Serializes a semantic set.
+	 *
+	 * @return A dict with "bitfields", "packets" and "blocked".
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates an empty semantic set.
- *
- * @return A set with no bitfield, no packet and nothing blocked.
- */
-
-struct standard_semantic_set *standard_semantic_set_new(void);
-
-/**
- * @brief Serializes a semantic set.
- *
- * @param self  Semantic set.
- * @return A dict with "bitfields", "packets" and "blocked".
- */
-
-sp_val *standard_semantic_set_to_val(const struct standard_semantic_set *self);
 
 /**
  * @brief Identifies a semantic set by its content.
@@ -647,7 +651,7 @@ sp_val *standard_semantic_set_to_val(const struct standard_semantic_set *self);
  *         model version, the bitfields and the packets.
  */
 
-char *standard_semantic_semantic_fingerprint(const struct standard_semantic_set *semantics);
+char *standard_semantic_semantic_fingerprint(const StandardSemanticSet *semantics);
 
 /**
  * @brief Reads the ordering off the ruler itself, never assuming left is the msb.
@@ -673,21 +677,22 @@ enum bit_order standard_semantic_bit_order_of(const sp_val *labels);
  * @exception KeyError when the cell lacks "text" or "cell_id".
  */
 
-struct standard_unresolved_label *standard_semantic_unresolved_label_of(const sp_val *cell,
+StandardUnresolvedLabel *standard_semantic_unresolved_label_of(const sp_val *cell,
 									 const sp_val *ruler_labels,
 									 int64_t word_width);
 
 /** @brief One field's resolved position, and the authority that resolved it. */
 
-struct standard_semantic_position {
+class StandardSemanticPosition {
+public:
 	int64_t msb;
 	int64_t lsb;
 	sp_val *covered;                           /**< List of int: the bits, ascending. */
 	enum position_source source;
-	struct standard_stated_bit_range *stated;  /**< The label's own range, or NULL. */
+	StandardStatedBitRange *stated;  /**< The label's own range, or NULL. */
 	sp_val *geometry_msb;                      /**< Int, or NULL when nothing was measured. */
 	sp_val *geometry_lsb;
-	struct sp_strv *warnings;
+	Strv *warnings;
 
 	/**
 	 * What the label declares: the same as `msb` and `lsb` everywhere
@@ -696,27 +701,24 @@ struct standard_semantic_position {
 
 	sp_val *declared_msb;
 	sp_val *declared_lsb;
+
+	/**
+	 * @brief Gives the number of bits of a position.
+	 *
+	 * @return msb - lsb + 1.
+	 */
+
+	int64_t width() const;
+
+	/**
+	 * @brief Gives the bits the label declares.
+	 *
+	 * @param msb   Receives the declared msb, or the physical one when none is declared.
+	 * @param lsb   Receives the declared lsb, or the physical one when none is declared.
+	 */
+
+	void declared(int64_t *msb, int64_t *lsb) const;
 };
-
-/**
- * @brief Gives the number of bits of a position.
- *
- * @param self  Position.
- * @return msb - lsb + 1.
- */
-
-int64_t standard_semantic_position_width(const struct standard_semantic_position *self);
-
-/**
- * @brief Gives the bits the label declares.
- *
- * @param self  Position.
- * @param msb   Receives the declared msb, or the physical one when none is declared.
- * @param lsb   Receives the declared lsb, or the physical one when none is declared.
- */
-
-void standard_semantic_position_declared(const struct standard_semantic_position *self,
-					 int64_t *msb, int64_t *lsb);
 
 /** @brief Options of standard_semantic_resolve_position(). A zeroed struct holds the defaults. */
 
@@ -725,15 +727,15 @@ struct standard_semantic_resolve_position_opts {
 
 	/** The accepted rule that positions this field from outside the diagram, or NULL. */
 
-	const struct standard_normative_range_link *prose;
+	const StandardNormativeRangeLink *prose;
 
 	/** The proven half of a wider value this cell states, or NULL. */
 
-	const struct standard_value_segment *segment;
+	const StandardValueSegment *segment;
 
 	/** The half of a packed word a rule gives this cell, or NULL. */
 
-	const struct standard_packed_slot *packed;
+	const StandardPackedSlot *packed;
 };
 
 /**
@@ -757,9 +759,9 @@ struct standard_semantic_resolve_position_opts {
  *         error sentinel: test sp_err().
  */
 
-struct standard_semantic_position *
+StandardSemanticPosition *
 standard_semantic_resolve_position(const char *text, const char *cell_id,
-				   const struct sp_strv *source_ids, const char *provenance,
+				   const Strv *source_ids, const char *provenance,
 				   const sp_val *covered_labels, const sp_val *ruler_labels,
 				   const struct standard_semantic_resolve_position_opts *opts,
 				   const char **why, bool *blocking);
@@ -770,10 +772,10 @@ struct standard_semantic_promote_bitfield_opts {
 	int64_t word_width;                  /**< 0: STANDARD_SEMANTIC_DEFAULT_WORD_WIDTH. */
 	const sp_val *words;                 /**< List of the page's word-box dicts; NULL: none. */
 
-	/** Cell id to struct standard_normative_range_link *; NULL: none. */
+	/** Cell id to StandardNormativeRangeLink *; NULL: none. */
 
-	const struct sp_map *prose_links;
-	const struct sp_map *packed_slots;   /**< Cell id to struct standard_packed_slot *. */
+	const Map *prose_links;
+	const Map *packed_slots;   /**< Cell id to StandardPackedSlot *. */
 };
 
 /**
@@ -801,10 +803,10 @@ struct standard_semantic_promote_bitfield_opts {
  *         sentinel: test sp_err().
  */
 
-struct standard_bitfield_definition *
-standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *candidate,
-				   const struct standard_table_candidate *table,
-				   const struct standard_bitfield_approval *approval,
+StandardBitfieldDefinition *
+standard_semantic_promote_bitfield(const StandardBitfieldCandidate *candidate,
+				   const StandardTableCandidate *table,
+				   const StandardBitfieldApproval *approval,
 				   const char *standard_id, const char *revision,
 				   const char *corpus_fingerprint, const char *layout_fingerprint,
 				   const char *structure_fingerprint,
@@ -832,14 +834,14 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
  * @param candidate_id           Identifier of the bitfield candidate.
  * @param structure_fingerprint  Fingerprint of the structures it was read from.
  * @param table                  Table payload (dict) with its "rows" and their "cells".
- * @param originals              Vector of struct field_candidate *, in the
+ * @param originals              Vector of FieldCandidate *, in the
  *                               order they were shown.
  * @param roles                  Role given to each of @p originals.
- * @param associations           Cell id to struct standard_word_association *.
- * @param reviewed_links         Vector of struct standard_reviewed_link *.
- * @param value_segments         Cell id to struct standard_value_segment *;
+ * @param associations           Cell id to StandardWordAssociation *.
+ * @param reviewed_links         Vector of StandardReviewedLink *.
+ * @param value_segments         Cell id to StandardValueSegment *;
  *                               NULL reads as empty.
- * @param packed_slots           Cell id to struct standard_packed_slot *; NULL
+ * @param packed_slots           Cell id to StandardPackedSlot *; NULL
  *                               reads as empty.
  * @return A dict with "model", "approval_schema", "candidate", "structure",
  *         "candidates" and "links"; NULL with a pending error on failure.
@@ -848,12 +850,12 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 
 sp_val *standard_semantic_review_evidence(const char *candidate_id,
 					  const char *structure_fingerprint, const sp_val *table,
-					  const struct sp_vec *originals,
-					  const struct sp_strv *roles,
-					  const struct sp_map *associations,
-					  const struct sp_vec *reviewed_links,
-					  const struct sp_map *value_segments,
-					  const struct sp_map *packed_slots);
+					  const Vec *originals,
+					  const Strv *roles,
+					  const Map *associations,
+					  const Vec *reviewed_links,
+					  const Map *value_segments,
+					  const Map *packed_slots);
 
 /**
  * @brief Gives the hash of the one canonical evidence payload.
@@ -863,12 +865,12 @@ sp_val *standard_semantic_review_evidence(const char *candidate_id,
  * @param candidate_id           Identifier of the bitfield candidate.
  * @param structure_fingerprint  Fingerprint of the structures it was read from.
  * @param table                  Table payload (dict).
- * @param originals              Vector of struct field_candidate *.
+ * @param originals              Vector of FieldCandidate *.
  * @param roles                  Role given to each of @p originals.
- * @param associations           Cell id to struct standard_word_association *.
- * @param reviewed_links         Vector of struct standard_reviewed_link *.
- * @param value_segments         Cell id to struct standard_value_segment *, or NULL.
- * @param packed_slots           Cell id to struct standard_packed_slot *, or NULL.
+ * @param associations           Cell id to StandardWordAssociation *.
+ * @param reviewed_links         Vector of StandardReviewedLink *.
+ * @param value_segments         Cell id to StandardValueSegment *, or NULL.
+ * @param packed_slots           Cell id to StandardPackedSlot *, or NULL.
  * @return SHA-256, in hex, of the canonical JSON of the evidence; NULL with a
  *         pending error on failure.
  * @exception KeyError when the table, a row or a cell lacks a required key.
@@ -877,12 +879,12 @@ sp_val *standard_semantic_review_evidence(const char *candidate_id,
 char *standard_semantic_review_evidence_fingerprint(const char *candidate_id,
 						    const char *structure_fingerprint,
 						    const sp_val *table,
-						    const struct sp_vec *originals,
-						    const struct sp_strv *roles,
-						    const struct sp_map *associations,
-						    const struct sp_vec *reviewed_links,
-						    const struct sp_map *value_segments,
-						    const struct sp_map *packed_slots);
+						    const Vec *originals,
+						    const Strv *roles,
+						    const Map *associations,
+						    const Vec *reviewed_links,
+						    const Map *value_segments,
+						    const Map *packed_slots);
 
 /**
  * @brief Finds where a word's two packed 16-bit quantities sit, when a rule says so.
@@ -896,17 +898,17 @@ char *standard_semantic_review_evidence_fingerprint(const char *candidate_id,
  *
  * @param candidate   Bitfield candidate payload (dict).
  * @param table       Table payload (dict) with its "rows" and their "cells".
- * @param units       Vector of struct standard_document_unit *; NULL or empty
+ * @param units       Vector of StandardDocumentUnit *; NULL or empty
  *                    yields nothing.
  * @param word_width  Width of one word; STANDARD_SEMANTIC_DEFAULT_WORD_WIDTH
  *                    by default.
- * @return Map of cell id to struct standard_packed_slot *, possibly empty;
+ * @return Map of cell id to StandardPackedSlot *, possibly empty;
  *         NULL with a pending error on failure.
  * @exception KeyError when the table, a row or a cell lacks a required key.
  */
 
-struct sp_map *standard_semantic_packed_slots_for(const sp_val *candidate, const sp_val *table,
-						  const struct sp_vec *units,
+Map *standard_semantic_packed_slots_for(const sp_val *candidate, const sp_val *table,
+						  const Vec *units,
 						  int64_t word_width);
 
 /**
@@ -917,20 +919,20 @@ struct sp_map *standard_semantic_packed_slots_for(const sp_val *candidate, const
  *
  * @param candidate   Bitfield candidate.
  * @param table       Table the candidate was read from.
- * @param units       Vector of struct standard_document_unit *; NULL or empty
+ * @param units       Vector of StandardDocumentUnit *; NULL or empty
  *                    yields nothing.
  * @param layout      Layout artifact (dict) the page's words are read from;
  *                    NULL when there is none.
  * @param word_width  Width of one word; STANDARD_SEMANTIC_DEFAULT_WORD_WIDTH
  *                    by default.
- * @return Map of target cell id to struct standard_normative_range_link *,
+ * @return Map of target cell id to StandardNormativeRangeLink *,
  *         possibly empty; NULL with a pending error on failure.
  */
 
-struct sp_map *
-standard_semantic_normative_links_for(const struct standard_bitfield_candidate *candidate,
-				      const struct standard_table_candidate *table,
-				      const struct sp_vec *units, const sp_val *layout,
+Map *
+standard_semantic_normative_links_for(const StandardBitfieldCandidate *candidate,
+				      const StandardTableCandidate *table,
+				      const Vec *units, const sp_val *layout,
 				      int64_t word_width);
 
 /**
@@ -940,24 +942,24 @@ standard_semantic_normative_links_for(const struct standard_bitfield_candidate *
  * packets, by identity.
  *
  * @param structures             Structure set holding the tables and the candidates.
- * @param approvals              Candidate id to struct standard_bitfield_approval *.
+ * @param approvals              Candidate id to StandardBitfieldApproval *.
  * @param standard_id            Identifier of the standard.
  * @param revision               Revision of the standard.
  * @param corpus_fingerprint     Fingerprint of the current corpus.
  * @param layout_fingerprint     Fingerprint of the current layout.
  * @param structure_fingerprint  Fingerprint of the current structures.
  * @param layout                 Layout artifact (dict); NULL when there is none.
- * @param units                  Vector of struct standard_document_unit *;
+ * @param units                  Vector of StandardDocumentUnit *;
  *                               NULL reads as empty.
  * @return The semantic set; NULL with a pending error on failure.
  */
 
-struct standard_semantic_set *
-standard_semantic_build_semantics(const struct standard_structure_set *structures,
-				  const struct sp_map *approvals, const char *standard_id,
+StandardSemanticSet *
+standard_semantic_build_semantics(const StandardStructureSet *structures,
+				  const Map *approvals, const char *standard_id,
 				  const char *revision, const char *corpus_fingerprint,
 				  const char *layout_fingerprint, const char *structure_fingerprint,
-				  const sp_val *layout, const struct sp_vec *units);
+				  const sp_val *layout, const Vec *units);
 
 /**
  * @brief Checks the structural integrity of the definitions.
@@ -977,9 +979,9 @@ standard_semantic_build_semantics(const struct standard_structure_set *structure
  * @exception StandardSemanticError naming the first inconsistency found.
  */
 
-int standard_semantic_validate_semantics(const struct standard_semantic_set *semantics,
-					 const struct standard_structure_set *structures,
-					 const struct sp_set *source_ids,
+int standard_semantic_validate_semantics(const StandardSemanticSet *semantics,
+					 const StandardStructureSet *structures,
+					 const Set *source_ids,
 					 const char *corpus_fingerprint,
 					 const char *layout_fingerprint,
 					 const char *structure_fingerprint);

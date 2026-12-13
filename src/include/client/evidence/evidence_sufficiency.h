@@ -35,7 +35,7 @@
  * @return true when some non-empty set is wholly retrieved.
  */
 
-bool evidence_sufficiency_is_covered(const sp_val *sets, const struct sp_strv *retrieved);
+bool evidence_sufficiency_is_covered(const sp_val *sets, const Strv *retrieved);
 
 /**
  * @brief Gives the smallest rank at which some acceptable set is wholly retrieved.

@@ -13,13 +13,15 @@
 
 #include <common/sp.h>
 
-struct standard_store;
-struct standard_retrieval;
-struct standard_structure_access;
+class StandardRetrieval;
+class StandardStore;
+class StandardStructureAccess;
+class StandardToolService;
+class ToolExecutionContext;
+class ToolHandlerResult;
+class ToolRegistry;
+
 struct local_standard_embedder;
-struct tool_registry;
-struct tool_execution_context;
-struct tool_handler_result;
 
 /**
  * @brief Refusal reason: the identifier is not a canonical source id.
@@ -71,10 +73,107 @@ SP_EXC_DECLARE(StandardToolRefusal);
  * @brief Serves the four standard tools over one store.
  */
 
-struct standard_tool_service {
-	struct standard_store *store;                 /**< Store the bindings name. */
-	struct standard_retrieval *retrieval;         /**< Search, fetch and cite. */
-	struct standard_structure_access *structures; /**< Approved structures. */
+class StandardToolService {
+public:
+	StandardStore *store;                 /**< Store the bindings name. */
+	StandardRetrieval *retrieval;         /**< Search, fetch and cite. */
+	StandardStructureAccess *structures; /**< Approved structures. */
+
+	/**
+	 * @brief Creates the service of one store.
+	 *
+	 * @param store     Store the bindings name.
+	 * @param embedder  Query embedder for vector retrieval; NULL takes the
+	 *                  locally configured one, and none at all when that cannot
+	 *                  be built.
+	 * @return The service.
+	 */
+
+	static StandardToolService *create(StandardStore *store,
+						    struct local_standard_embedder *embedder);
+
+	/**
+	 * @brief Handles `standard.search`.
+	 *
+	 * Searches the standard the arguments name, or every bound standard with
+	 * their results alternating by rank. The answer is kept in the turn's cache
+	 * under the query and the retrieval fingerprints, and served from it.
+	 *
+	 * @param self       The service.
+	 * @param context    Execution context; its metadata carries the binding.
+	 * @param arguments  Dict with "query" and the optional "section", "limit",
+	 *                   "standard_id" and "revision".
+	 * @return The result, whose text is the JSON answer; NULL with a pending
+	 *         error on failure.
+	 * @exception StandardToolRefusal for an empty query, a limit that is not a
+	 *            whole number, or a query the retrieval rejects.
+	 * @exception PermissionError when no standard is bound, the arguments name
+	 *            one that is not, or a binding no longer matches the store.
+	 * @exception StandardConfigurationError when the retrieval mode cannot be
+	 *            decided.
+	 */
+
+	static ToolHandlerResult *search(StandardToolService *self,
+						  ToolExecutionContext *context,
+						  const sp_val *arguments);
+
+	/**
+	 * @brief Handles `standard.fetch`.
+	 *
+	 * Reads one canonical source unit with its parent and neighbours; a table
+	 * caption also gets the row units beside it. The result's text is the whole
+	 * structured answer, its model text the bounded rendering.
+	 *
+	 * @param self       The service.
+	 * @param context    Execution context; its metadata carries the binding.
+	 * @param arguments  Dict with "source_id" and the optional "include_parent",
+	 *                   "text_offset", "standard_id" and "revision".
+	 * @return The result; NULL with a pending error on failure.
+	 * @exception StandardToolRefusal for a malformed source id or text offset,
+	 *            one this turn did not retrieve, or one this revision does not
+	 *            hold.
+	 * @exception PermissionError when no standard is bound or a binding no
+	 *            longer matches the store.
+	 */
+
+	static ToolHandlerResult *fetch(StandardToolService *self,
+						 ToolExecutionContext *context,
+						 const sp_val *arguments);
+
+	/**
+	 * @brief Handles `standard.cite`.
+	 *
+	 * Gives citation metadata only, and only for a handle this turn retrieved:
+	 * the section and the page are what it takes to cite a clause never read.
+	 *
+	 * @param self       The service.
+	 * @param context    Execution context; its metadata carries the binding.
+	 * @param arguments  Dict with "source_id" and the optional "standard_id"
+	 *                   and "revision".
+	 * @return The result; NULL with a pending error on failure.
+	 * @exception StandardToolRefusal for a malformed source id, one this turn
+	 *            did not retrieve, or one this revision does not hold.
+	 * @exception PermissionError when no standard is bound or a binding no
+	 *            longer matches the store.
+	 */
+
+	static ToolHandlerResult *cite(StandardToolService *self,
+						ToolExecutionContext *context,
+						const sp_val *arguments);
+
+	/**
+	 * @brief Registers the four tools with their handlers.
+	 *
+	 * Each handler is wrapped so that a StandardToolRefusal comes back as a
+	 * result, and so that every source id a result shows is recorded as issued
+	 * during this turn.
+	 *
+	 * @param registry  Registry to add the tools to.
+	 * @return 0, or -1 with a pending error.
+	 * @exception ValueError when one of the tools is already registered.
+	 */
+
+	int register_(ToolRegistry *registry);
 };
 
 /**
@@ -84,7 +183,7 @@ struct standard_tool_service {
  *         "standard.get_structure"; it must not be modified.
  */
 
-const struct sp_set *standard_tools_standard_tool_names(void);
+const Set *standard_tools_standard_tool_names(void);
 
 /**
  * @brief Raises a StandardToolRefusal with its payload.
@@ -165,93 +264,11 @@ sp_val *standard_tools_shown_fetch(const sp_val *fetched, const char *rendered);
 /**
  * @brief Declares the four standard tools.
  *
- * @return Vector of `struct tool_spec *`: search, fetch, get_structure and
+ * @return Vector of `ToolSpec *`: search, fetch, get_structure and
  *         cite, in that order.
  */
 
-struct sp_vec *standard_tools_standard_tool_specs(void);
-
-/**
- * @brief Creates the service of one store.
- *
- * @param store     Store the bindings name.
- * @param embedder  Query embedder for vector retrieval; NULL takes the
- *                  locally configured one, and none at all when that cannot
- *                  be built.
- * @return The service.
- */
-
-struct standard_tool_service *standard_tool_service_new(struct standard_store *store,
-							struct local_standard_embedder *embedder);
-
-/**
- * @brief Handles `standard.search`.
- *
- * Searches the standard the arguments name, or every bound standard with
- * their results alternating by rank. The answer is kept in the turn's cache
- * under the query and the retrieval fingerprints, and served from it.
- *
- * @param self       The service.
- * @param context    Execution context; its metadata carries the binding.
- * @param arguments  Dict with "query" and the optional "section", "limit",
- *                   "standard_id" and "revision".
- * @return The result, whose text is the JSON answer; NULL with a pending
- *         error on failure.
- * @exception StandardToolRefusal for an empty query, a limit that is not a
- *            whole number, or a query the retrieval rejects.
- * @exception PermissionError when no standard is bound, the arguments name
- *            one that is not, or a binding no longer matches the store.
- * @exception StandardConfigurationError when the retrieval mode cannot be
- *            decided.
- */
-
-struct tool_handler_result *standard_tool_service_search(struct standard_tool_service *self,
-							 struct tool_execution_context *context,
-							 const sp_val *arguments);
-
-/**
- * @brief Handles `standard.fetch`.
- *
- * Reads one canonical source unit with its parent and neighbours; a table
- * caption also gets the row units beside it. The result's text is the whole
- * structured answer, its model text the bounded rendering.
- *
- * @param self       The service.
- * @param context    Execution context; its metadata carries the binding.
- * @param arguments  Dict with "source_id" and the optional "include_parent",
- *                   "text_offset", "standard_id" and "revision".
- * @return The result; NULL with a pending error on failure.
- * @exception StandardToolRefusal for a malformed source id or text offset,
- *            one this turn did not retrieve, or one this revision does not
- *            hold.
- * @exception PermissionError when no standard is bound or a binding no
- *            longer matches the store.
- */
-
-struct tool_handler_result *standard_tool_service_fetch(struct standard_tool_service *self,
-							struct tool_execution_context *context,
-							const sp_val *arguments);
-
-/**
- * @brief Handles `standard.cite`.
- *
- * Gives citation metadata only, and only for a handle this turn retrieved:
- * the section and the page are what it takes to cite a clause never read.
- *
- * @param self       The service.
- * @param context    Execution context; its metadata carries the binding.
- * @param arguments  Dict with "source_id" and the optional "standard_id"
- *                   and "revision".
- * @return The result; NULL with a pending error on failure.
- * @exception StandardToolRefusal for a malformed source id, one this turn
- *            did not retrieve, or one this revision does not hold.
- * @exception PermissionError when no standard is bound or a binding no
- *            longer matches the store.
- */
-
-struct tool_handler_result *standard_tool_service_cite(struct standard_tool_service *self,
-						       struct tool_execution_context *context,
-						       const sp_val *arguments);
+Vec *standard_tools_standard_tool_specs(void);
 
 /**
  * @brief Handles `standard.get_structure`.
@@ -270,25 +287,9 @@ struct tool_handler_result *standard_tool_service_cite(struct standard_tool_serv
  *            longer matches the store.
  */
 
-struct tool_handler_result *
-standard_tool_service_get_structure(struct standard_tool_service *self,
-				    struct tool_execution_context *context,
+ToolHandlerResult *
+standard_tool_service_get_structure(StandardToolService *self,
+				    ToolExecutionContext *context,
 				    const sp_val *arguments);
-
-/**
- * @brief Registers the four tools with their handlers.
- *
- * Each handler is wrapped so that a StandardToolRefusal comes back as a
- * result, and so that every source id a result shows is recorded as issued
- * during this turn.
- *
- * @param self      The service.
- * @param registry  Registry to add the tools to.
- * @return 0, or -1 with a pending error.
- * @exception ValueError when one of the tools is already registered.
- */
-
-int standard_tool_service_register(struct standard_tool_service *self,
-				   struct tool_registry *registry);
 
 #endif

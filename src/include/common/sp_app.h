@@ -76,7 +76,7 @@ int sp_app_run_commands(int argc, char **argv, const struct sp_command *commands
  * @return The arguments; an empty vector before sp_app_init().
  */
 
-const struct sp_strv *sp_app_argv(void);
+const Strv *sp_app_argv(void);
 
 /**
  * @brief The name the program was started as, without its directory.

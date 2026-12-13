@@ -16,11 +16,11 @@
  * @return 2024-02-29T13:05:09.000250+00:00.
  */
 
-static struct sp_datetime sample(void)
+static Datetime sample(void)
 {
-	struct sp_datetime dt;
+	Datetime dt;
 
-	SP_EXPECT(sp_datetime_make(2024, 2, 29, 13, 5, 9, 250, true, 0, &dt) == 0);
+	SP_EXPECT(Datetime::make(2024, 2, 29, 13, 5, 9, 250, true, 0, &dt) == 0);
 
 	return dt;
 }
@@ -34,17 +34,17 @@ static struct sp_datetime sample(void)
 
 static const char *iso_round(const char *text)
 {
-	struct sp_datetime dt;
+	Datetime dt;
 	const char *out;
 
-	if (sp_datetime_fromisoformat(text, &dt) < 0) {
+	if (Datetime::fromisoformat(text, &dt) < 0) {
 		out = sp_err_format();
 		sp_err_clear();
 
 		return out;
 	}
 
-	return sp_datetime_isoformat(&dt, 'T', NULL);
+	return dt.isoformat('T', NULL);
 }
 
 /**
@@ -53,25 +53,25 @@ static const char *iso_round(const char *text)
 
 static void test_isoformat(void)
 {
-	struct sp_datetime dt = sample(), naive, off;
+	Datetime dt = sample(), naive, off;
 
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, 'T', NULL), "2024-02-29T13:05:09.000250+00:00");
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, 'T', "seconds"), "2024-02-29T13:05:09+00:00");
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, 'T', "milliseconds"),
+	SP_EXPECT_STR(dt.isoformat('T', NULL), "2024-02-29T13:05:09.000250+00:00");
+	SP_EXPECT_STR(dt.isoformat('T', "seconds"), "2024-02-29T13:05:09+00:00");
+	SP_EXPECT_STR(dt.isoformat('T', "milliseconds"),
 		      "2024-02-29T13:05:09.000+00:00");
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, ' ', "minutes"), "2024-02-29 13:05+00:00");
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, 'T', "hours"), "2024-02-29T13+00:00");
-	SP_EXPECT(!sp_datetime_isoformat(&dt, 'T', "bad"));
+	SP_EXPECT_STR(dt.isoformat(' ', "minutes"), "2024-02-29 13:05+00:00");
+	SP_EXPECT_STR(dt.isoformat('T', "hours"), "2024-02-29T13+00:00");
+	SP_EXPECT(!dt.isoformat('T', "bad"));
 	SP_EXPECT_STR(sp_err_format(), "ValueError: Unknown timespec value");
 	sp_err_clear();
 
-	sp_datetime_make(2024, 1, 1, 0, 0, 0, 0, false, 0, &naive);
-	SP_EXPECT_STR(sp_datetime_isoformat(&naive, 'T', NULL), "2024-01-01T00:00:00");
-	sp_datetime_make(2024, 1, 1, 0, 0, 0, 0, true, -(5 * 3600 + 1800), &off);
-	SP_EXPECT_STR(sp_datetime_isoformat(&off, 'T', NULL), "2024-01-01T00:00:00-05:30");
-	sp_datetime_make(2024, 1, 1, 0, 0, 0, 0, true, 3601, &off);
-	SP_EXPECT_STR(sp_datetime_isoformat(&off, 'T', NULL), "2024-01-01T00:00:00+01:00:01");
-	SP_EXPECT_STR(sp_datetime_date_isoformat(&dt), "2024-02-29");
+	Datetime::make(2024, 1, 1, 0, 0, 0, 0, false, 0, &naive);
+	SP_EXPECT_STR(naive.isoformat('T', NULL), "2024-01-01T00:00:00");
+	Datetime::make(2024, 1, 1, 0, 0, 0, 0, true, -(5 * 3600 + 1800), &off);
+	SP_EXPECT_STR(off.isoformat('T', NULL), "2024-01-01T00:00:00-05:30");
+	Datetime::make(2024, 1, 1, 0, 0, 0, 0, true, 3601, &off);
+	SP_EXPECT_STR(off.isoformat('T', NULL), "2024-01-01T00:00:00+01:00:01");
+	SP_EXPECT_STR(dt.date_isoformat(), "2024-02-29");
 }
 
 /**
@@ -80,7 +80,7 @@ static void test_isoformat(void)
 
 static void test_fromisoformat(void)
 {
-	struct sp_datetime dt;
+	Datetime dt;
 
 	SP_EXPECT_STR(iso_round("2024-05-01"), "2024-05-01T00:00:00");
 	SP_EXPECT_STR(iso_round("2024-05-01T12:30"), "2024-05-01T12:30:00");
@@ -105,10 +105,10 @@ static void test_fromisoformat(void)
 	SP_EXPECT_STR(iso_round("2024-05-01T12:3"),
 		      "ValueError: Invalid isoformat string: '2024-05-01T12:3'");
 
-	SP_EXPECT(sp_datetime_fromisoformat("2024-05-01 12:30:00.123+02:00", &dt) == 0);
-	SP_EXPECT(sp_datetime_timestamp(&dt) == 1714559400.123);
-	SP_EXPECT(sp_datetime_fromisoformat("2024-05-01T12:30:00,5-0130", &dt) == 0);
-	SP_EXPECT(sp_datetime_timestamp(&dt) == 1714572000.5);
+	SP_EXPECT(Datetime::fromisoformat("2024-05-01 12:30:00.123+02:00", &dt) == 0);
+	SP_EXPECT(dt.timestamp() == 1714559400.123);
+	SP_EXPECT(Datetime::fromisoformat("2024-05-01T12:30:00,5-0130", &dt) == 0);
+	SP_EXPECT(dt.timestamp() == 1714572000.5);
 }
 
 /**
@@ -117,24 +117,24 @@ static void test_fromisoformat(void)
 
 static void test_timestamp(void)
 {
-	struct sp_datetime dt, local;
+	Datetime dt, local;
 
-	SP_EXPECT(sp_datetime_fromtimestamp(1700000000.1234565, true, &dt) == 0);
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, 'T', NULL), "2023-11-14T22:13:20.123456+00:00");
-	SP_EXPECT(sp_datetime_timestamp(&dt) == 1700000000.123456);
-	sp_datetime_fromtimestamp(-1.5, true, &dt);
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, 'T', NULL), "1969-12-31T23:59:58.500000+00:00");
-	sp_datetime_fromtimestamp(0.0000005, true, &dt);
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, 'T', NULL), "1970-01-01T00:00:00+00:00");
-	sp_datetime_fromtimestamp(0.0000015, true, &dt);
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, 'T', NULL), "1970-01-01T00:00:00.000002+00:00");
+	SP_EXPECT(Datetime::fromtimestamp(1700000000.1234565, true, &dt) == 0);
+	SP_EXPECT_STR(dt.isoformat('T', NULL), "2023-11-14T22:13:20.123456+00:00");
+	SP_EXPECT(dt.timestamp() == 1700000000.123456);
+	Datetime::fromtimestamp(-1.5, true, &dt);
+	SP_EXPECT_STR(dt.isoformat('T', NULL), "1969-12-31T23:59:58.500000+00:00");
+	Datetime::fromtimestamp(0.0000005, true, &dt);
+	SP_EXPECT_STR(dt.isoformat('T', NULL), "1970-01-01T00:00:00+00:00");
+	Datetime::fromtimestamp(0.0000015, true, &dt);
+	SP_EXPECT_STR(dt.isoformat('T', NULL), "1970-01-01T00:00:00.000002+00:00");
 
-	SP_EXPECT(sp_datetime_fromtimestamp(1700000000.5, false, &local) == 0);
+	SP_EXPECT(Datetime::fromtimestamp(1700000000.5, false, &local) == 0);
 	SP_EXPECT(!local.aware);
-	SP_EXPECT_STR(sp_datetime_isoformat(&local, 'T', NULL), "2023-11-14T22:13:20.500000");
-	SP_EXPECT(sp_datetime_timestamp(&local) == 1700000000.5);
-	dt = sp_datetime_astimezone(&local, true);
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, 'T', NULL), "2023-11-14T22:13:20.500000+00:00");
+	SP_EXPECT_STR(local.isoformat('T', NULL), "2023-11-14T22:13:20.500000");
+	SP_EXPECT(local.timestamp() == 1700000000.5);
+	dt = local.astimezone(true);
+	SP_EXPECT_STR(dt.isoformat('T', NULL), "2023-11-14T22:13:20.500000+00:00");
 }
 
 /**
@@ -143,15 +143,15 @@ static void test_timestamp(void)
 
 static void test_strftime(void)
 {
-	struct sp_datetime dt = sample(), naive, off;
+	Datetime dt = sample(), naive, off;
 
-	SP_EXPECT_STR(sp_datetime_strftime(&dt, "%Y-%m-%d %H:%M:%S.%f %z %Z %:z %A %B %j %a %b %%"),
+	SP_EXPECT_STR(dt.strftime("%Y-%m-%d %H:%M:%S.%f %z %Z %:z %A %B %j %a %b %%"),
 		      "2024-02-29 13:05:09.000250 +0000 UTC +00:00 Thursday February 060 Thu Feb %");
-	sp_datetime_make(2024, 1, 1, 0, 0, 0, 0, false, 0, &naive);
-	SP_EXPECT_STR(sp_datetime_strftime(&naive, "[%z][%Z]"), "[][]");
-	SP_EXPECT_STR(sp_datetime_strftime(&naive, ""), "");
-	sp_datetime_make(2024, 1, 1, 0, 0, 0, 0, true, 3600, &off);
-	SP_EXPECT_STR(sp_datetime_strftime(&off, "%Z %z"), "UTC+01:00 +0100");
+	Datetime::make(2024, 1, 1, 0, 0, 0, 0, false, 0, &naive);
+	SP_EXPECT_STR(naive.strftime("[%z][%Z]"), "[][]");
+	SP_EXPECT_STR(naive.strftime(""), "");
+	Datetime::make(2024, 1, 1, 0, 0, 0, 0, true, 3600, &off);
+	SP_EXPECT_STR(off.strftime("%Z %z"), "UTC+01:00 +0100");
 
 	SP_EXPECT_STR(sp_time_strftime("%Y-%m-%dT%H:%M:%SZ", 1700000000, false),
 		      "2023-11-14T22:13:20Z");
@@ -191,7 +191,7 @@ static const char *strp(const char *text, const char *fmt)
 
 static void test_strptime(void)
 {
-	struct sp_datetime dt;
+	Datetime dt;
 	struct tm tm;
 
 	SP_EXPECT_STR(strp("2024-05-01T12:30:00", "%Y-%m-%dT%H:%M:%S"), "2024 5 1 12 30 0 3 122");
@@ -210,9 +210,9 @@ static void test_strptime(void)
 
 	SP_EXPECT(sp_time_strptime("2024-05-01T12:30:00", "%Y-%m-%dT%H:%M:%S", &tm, NULL) == 0);
 	SP_EXPECT(sp_time_mktime(&tm) == 1714566600.0);
-	SP_EXPECT(sp_datetime_strptime("2024-05-01T12:30:00.5+0200", "%Y-%m-%dT%H:%M:%S.%f%z",
+	SP_EXPECT(Datetime::strptime("2024-05-01T12:30:00.5+0200", "%Y-%m-%dT%H:%M:%S.%f%z",
 				       &dt) == 0);
-	SP_EXPECT_STR(sp_datetime_isoformat(&dt, 'T', NULL), "2024-05-01T12:30:00.500000+02:00");
+	SP_EXPECT_STR(dt.isoformat('T', NULL), "2024-05-01T12:30:00.500000+02:00");
 }
 
 /**
@@ -221,27 +221,27 @@ static void test_strptime(void)
 
 static void test_arith(void)
 {
-	struct sp_datetime dt = sample(), later, start, naive, end;
+	Datetime dt = sample(), later, start, naive, end;
 
-	SP_EXPECT(sp_datetime_add(&dt, 86400.5, &later) == 0);
-	SP_EXPECT_STR(sp_datetime_isoformat(&later, 'T', NULL), "2024-03-01T13:05:09.500250+00:00");
-	sp_datetime_make(2024, 1, 1, 0, 0, 0, 0, true, 0, &start);
-	SP_EXPECT(sp_datetime_diff(&dt, &start) == 5144709.00025);
-	SP_EXPECT(sp_datetime_cmp(&dt, &start) > 0);
-	sp_datetime_make(2024, 1, 1, 0, 0, 0, 0, false, 0, &naive);
-	sp_datetime_diff(&dt, &naive);
+	SP_EXPECT(dt.add(86400.5, &later) == 0);
+	SP_EXPECT_STR(later.isoformat('T', NULL), "2024-03-01T13:05:09.500250+00:00");
+	Datetime::make(2024, 1, 1, 0, 0, 0, 0, true, 0, &start);
+	SP_EXPECT(dt.diff(&start) == 5144709.00025);
+	SP_EXPECT(dt.cmp(&start) > 0);
+	Datetime::make(2024, 1, 1, 0, 0, 0, 0, false, 0, &naive);
+	dt.diff(&naive);
 	SP_EXPECT_STR(sp_err_format(),
 		      "TypeError: can't subtract offset-naive and offset-aware datetimes");
 	sp_err_clear();
-	sp_datetime_make(9999, 12, 31, 0, 0, 0, 0, false, 0, &end);
-	SP_EXPECT(sp_datetime_add(&end, 86400, &later) < 0);
+	Datetime::make(9999, 12, 31, 0, 0, 0, 0, false, 0, &end);
+	SP_EXPECT(end.add(86400, &later) < 0);
 	SP_EXPECT_STR(sp_err_format(), "OverflowError: date value out of range");
 	sp_err_clear();
 
-	SP_EXPECT(sp_datetime_make(0, 1, 1, 0, 0, 0, 0, false, 0, &naive) < 0);
+	SP_EXPECT(Datetime::make(0, 1, 1, 0, 0, 0, 0, false, 0, &naive) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "year 0 is out of range");
 	sp_err_clear();
-	SP_EXPECT(sp_datetime_make(2023, 2, 29, 0, 0, 0, 0, false, 0, &naive) < 0);
+	SP_EXPECT(Datetime::make(2023, 2, 29, 0, 0, 0, 0, false, 0, &naive) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "day is out of range for month");
 	sp_err_clear();
 }
@@ -254,7 +254,7 @@ static void test_clocks(void)
 {
 	double t0 = sp_time_monotonic(), now = sp_time_now();
 	int64_t n0 = sp_time_monotonic_ns();
-	struct sp_datetime dt;
+	Datetime dt;
 
 	SP_EXPECT(sp_time_sleep(0.02) == 0);
 	SP_EXPECT(sp_time_monotonic() - t0 >= 0.019);
@@ -265,10 +265,10 @@ static void test_clocks(void)
 	SP_EXPECT_STR(sp_err_format(), "ValueError: sleep length must be non-negative");
 	sp_err_clear();
 
-	dt = sp_datetime_now(true);
-	SP_EXPECT(dt.aware && sp_endswith(sp_datetime_now_iso(true, "seconds"), "+00:00"));
+	dt = Datetime::now(true);
+	SP_EXPECT(dt.aware && sp_endswith(Datetime::now_iso(true, "seconds"), "+00:00"));
 	SP_EXPECT(strlen(sp_date_today_isoformat()) == 10);
-	SP_EXPECT(strlen(sp_datetime_now_iso(false, "seconds")) == 19);
+	SP_EXPECT(strlen(Datetime::now_iso(false, "seconds")) == 19);
 }
 
 /**

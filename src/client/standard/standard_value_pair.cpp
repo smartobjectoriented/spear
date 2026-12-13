@@ -60,14 +60,14 @@ const char *coordinate_domain_str(enum coordinate_domain domain)
  * @return The base name, in upper case with single spaces.
  */
 
-char *standard_value_pair_normalize_value_base(const char *text, const char *range_text)
+char *StandardValuePair::normalize_value_base(const char *text, const char *range_text)
 {
 	const char *value = text ? text : "";
 
 	if (!sp_empty(range_text))
 		value = sp_replace(value, range_text, " ");
 
-	return sp_join(" ", sp_split(sp_upper(sp_re_sub_p(NOT_WORD, 0, " ", value, 0)), NULL));
+	return sp_join(" ", sp_split(sp_upper(Re::sub_p(NOT_WORD, 0, " ", value, 0)), NULL));
 }
 
 /**
@@ -76,15 +76,15 @@ char *standard_value_pair_normalize_value_base(const char *text, const char *ran
  * @return A zeroed segment with an empty source list.
  */
 
-struct standard_value_segment *standard_value_segment_new(void)
+StandardValueSegment *StandardValueSegment::create()
 {
-	struct standard_value_segment *self = SP_NEW(struct standard_value_segment);
+	StandardValueSegment *self = SP_NEW(StandardValueSegment);
 
 	self->cell_id = "";
 	self->text = "";
 	self->base = "";
 	self->provenance = "";
-	self->source_ids = sp_strv_new();
+	self->source_ids = Strv::create();
 	self->range_text = "";
 
 	return self;
@@ -93,54 +93,50 @@ struct standard_value_segment *standard_value_segment_new(void)
 /**
  * @brief Whether the declared numbers mean something other than word bits.
  *
- * @param self  Segment.
  * @return true unless the segment declares the low half's range.
  */
 
-bool standard_value_segment_value_local(const struct standard_value_segment *self)
+bool StandardValueSegment::value_local() const
 {
-	return self->declared_msb != standard_value_pair_low_segment[0] ||
-	       self->declared_lsb != standard_value_pair_low_segment[1];
+	return this->declared_msb != standard_value_pair_low_segment[0] ||
+	       this->declared_lsb != standard_value_pair_low_segment[1];
 }
 
 /**
  * @brief Gives the coordinate system the segment's range is expressed in.
  *
- * @param self  Segment.
  * @return VALUE_LOCAL for a value-local segment, else WORD_LOCAL.
  */
 
-enum coordinate_domain standard_value_segment_coordinate_domain(
-		const struct standard_value_segment *self)
+enum coordinate_domain StandardValueSegment::coordinate_domain() const
 {
-	return standard_value_segment_value_local(self) ? COORDINATE_DOMAIN_VALUE_LOCAL :
+	return this->value_local() ? COORDINATE_DOMAIN_VALUE_LOCAL :
 							  COORDINATE_DOMAIN_WORD_LOCAL;
 }
 
 /**
  * @brief Serializes a segment.
  *
- * @param self  Segment.
  * @return A dict with one key per field plus "coordinate_domain", enums as their names.
  */
 
-sp_val *standard_value_segment_to_val(const struct standard_value_segment *self)
+sp_val *StandardValueSegment::to_val() const
 {
 	sp_val *value = spv_dict();
 
-	spv_set_str(value, "cell_id", self->cell_id);
-	spv_set_str(value, "text", self->text);
-	spv_set_str(value, "base", self->base);
-	spv_set_int(value, "word_index", self->word_index);
-	spv_set_int(value, "declared_msb", self->declared_msb);
-	spv_set_int(value, "declared_lsb", self->declared_lsb);
-	spv_set_str(value, "segment_role", segment_role_str(self->segment_role));
-	spv_set_int(value, "segment_index", self->segment_index);
-	spv_set_str(value, "provenance", self->provenance);
-	spv_set(value, "source_ids", spv_from_strv(self->source_ids));
-	spv_set_str(value, "range_text", self->range_text);
+	spv_set_str(value, "cell_id", this->cell_id);
+	spv_set_str(value, "text", this->text);
+	spv_set_str(value, "base", this->base);
+	spv_set_int(value, "word_index", this->word_index);
+	spv_set_int(value, "declared_msb", this->declared_msb);
+	spv_set_int(value, "declared_lsb", this->declared_lsb);
+	spv_set_str(value, "segment_role", segment_role_str(this->segment_role));
+	spv_set_int(value, "segment_index", this->segment_index);
+	spv_set_str(value, "provenance", this->provenance);
+	spv_set(value, "source_ids", spv_from_strv(this->source_ids));
+	spv_set_str(value, "range_text", this->range_text);
 	spv_set_str(value, "coordinate_domain",
-		    coordinate_domain_str(standard_value_segment_coordinate_domain(self)));
+		    coordinate_domain_str(this->coordinate_domain()));
 
 	return value;
 }
@@ -151,9 +147,9 @@ sp_val *standard_value_segment_to_val(const struct standard_value_segment *self)
  * @return A zeroed pair whose projection source is STANDARD_VALUE_PAIR_ADJACENT_WORD_PAIR.
  */
 
-struct standard_value_pair *standard_value_pair_new(void)
+StandardValuePair *StandardValuePair::create()
 {
-	struct standard_value_pair *self = SP_NEW(struct standard_value_pair);
+	StandardValuePair *self = SP_NEW(StandardValuePair);
 
 	self->group_id = "";
 	self->base = "";
@@ -165,16 +161,15 @@ struct standard_value_pair *standard_value_pair_new(void)
 /**
  * @brief Lists the pair's segments, high first.
  *
- * @param self  Pair.
- * @return Vector of struct standard_value_segment *.
+ * @return Vector of StandardValueSegment *.
  */
 
-struct sp_vec *standard_value_pair_segments(const struct standard_value_pair *self)
+Vec *StandardValuePair::segments() const
 {
-	struct sp_vec *segments = sp_vec_new();
+	Vec *segments = Vec::create();
 
-	sp_vec_push(segments, self->high);
-	sp_vec_push(segments, self->low);
+	segments->push(this->high);
+	segments->push(this->low);
 
 	return segments;
 }
@@ -182,42 +177,39 @@ struct sp_vec *standard_value_pair_segments(const struct standard_value_pair *se
 /**
  * @brief Lists the cells of the pair's segments, high first.
  *
- * @param self  Pair.
  * @return The two cell identifiers.
  */
 
-struct sp_strv *standard_value_pair_cell_ids(const struct standard_value_pair *self)
+Strv *StandardValuePair::cell_ids() const
 {
-	return sp_strv_of(self->high->cell_id, self->low->cell_id, NULL);
+	return Strv::of(this->high->cell_id, this->low->cell_id, NULL);
 }
 
 /**
  * @brief Counts the pair's segments.
  *
- * @param self  Pair.
  * @return The number of segments.
  */
 
-int64_t standard_value_pair_segment_count(const struct standard_value_pair *self)
+int64_t StandardValuePair::segment_count() const
 {
-	return (int64_t)standard_value_pair_segments(self)->len;
+	return (int64_t)this->segments()->len;
 }
 
 /**
  * @brief Indexes the pair's segments by cell.
  *
- * @param self  Pair.
- * @return Map of cell id to struct standard_value_segment *.
+ * @return Map of cell id to StandardValueSegment *.
  */
 
-struct sp_map *standard_value_pair_by_cell(const struct standard_value_pair *self)
+Map *StandardValuePair::by_cell() const
 {
-	struct sp_vec *segments = standard_value_pair_segments(self);
-	struct sp_map *by_cell = sp_map_new();
+	Vec *segments = this->segments();
+	Map *by_cell = Map::create();
 	size_t i;
 
 	for (i = 0; i < segments->len; i++)
-		sp_map_set(by_cell, SP_VEC_AT(struct standard_value_segment, segments, i)->cell_id,
+		by_cell->set(SP_VEC_AT(StandardValueSegment, segments, i)->cell_id,
 			   segments->items[i]);
 
 	return by_cell;
@@ -226,24 +218,23 @@ struct sp_map *standard_value_pair_by_cell(const struct standard_value_pair *sel
 /**
  * @brief Serializes a pair.
  *
- * @param self  Pair.
  * @return A dict: "group_id", "base", "value_width", "projection_source",
  *         "segment_count" and "segments".
  */
 
-sp_val *standard_value_pair_to_val(const struct standard_value_pair *self)
+sp_val *StandardValuePair::to_val() const
 {
-	struct sp_vec *segments = standard_value_pair_segments(self);
+	Vec *segments = this->segments();
 	sp_val *list = spv_list();
 	size_t i;
 
 	for (i = 0; i < segments->len; i++)
-		spv_append(list, standard_value_segment_to_val(static_cast<const struct standard_value_segment*>(segments->items[i])));
+		spv_append(list, (static_cast<const StandardValueSegment*>(segments->items[i]))->to_val());
 
-	return spv_dict_of("group_id", spv_str(self->group_id), "base", spv_str(self->base),
-			   "value_width", spv_int(self->value_width),
-			   "projection_source", spv_str(self->projection_source),
-			   "segment_count", spv_int(standard_value_pair_segment_count(self)),
+	return spv_dict_of("group_id", spv_str(this->group_id), "base", spv_str(this->base),
+			   "value_width", spv_int(this->value_width),
+			   "projection_source", spv_str(this->projection_source),
+			   "segment_count", spv_int(this->segment_count()),
 			   "segments", list, NULL);
 }
 
@@ -251,17 +242,17 @@ sp_val *standard_value_pair_to_val(const struct standard_value_pair *self)
  * @brief Computes the identifier of a value group.
  *
  * @param base      Base name the segments share.
- * @param segments  Vector of struct standard_value_segment *, high first.
+ * @param segments  Vector of StandardValueSegment *, high first.
  * @return "vgr-" followed by 16 hex digits.
  */
 
-static char *group_id(const char *base, const struct sp_vec *segments)
+static char *group_id(const char *base, const Vec *segments)
 {
 	sp_val *items = spv_list();
 	size_t i;
 
 	for (i = 0; i < segments->len; i++) {
-		const struct standard_value_segment *item = static_cast<const struct standard_value_segment*>(segments->items[i]);
+		const StandardValueSegment *item = static_cast<const StandardValueSegment*>(segments->items[i]);
 
 		spv_append(items, spv_list_of(4, spv_str(item->cell_id),
 					      spv_int(item->declared_msb),
@@ -373,12 +364,12 @@ static char *text_of(const sp_val *cell)
 
 static sp_val *candidate_cells(const sp_val *bitfield, const sp_val *table)
 {
-	struct sp_set *reserved = sp_set_new();
+	Set *reserved = Set::create();
 	struct standard_word_association_band *band;
 	sp_val *heading, *index_cells, *rows, *found = spv_list();
 	size_t i, r, c;
 
-	index_cells = standard_word_association_word_index_cells(table, &heading);
+	index_cells = StandardWordAssociation::word_index_cells(table, &heading);
 
 	if (!index_cells)
 		return NULL;
@@ -389,7 +380,7 @@ static sp_val *candidate_cells(const sp_val *bitfield, const sp_val *table)
 		if (sp_err())
 			return NULL;
 
-		sp_set_add(reserved, spv_to_str(id));
+		Set::add(reserved, spv_to_str(id));
 	}
 
 	if (heading) {
@@ -398,10 +389,10 @@ static sp_val *candidate_cells(const sp_val *bitfield, const sp_val *table)
 		if (sp_err())
 			return NULL;
 
-		sp_set_add(reserved, spv_to_str(id));
+		Set::add(reserved, spv_to_str(id));
 	}
 
-	band = standard_word_association_ruler_band(spv_get(bitfield, "bit_labels"));
+	band = StandardWordAssociation::ruler_band(spv_get(bitfield, "bit_labels"));
 
 	if (sp_err())
 		return NULL;
@@ -425,9 +416,9 @@ static sp_val *candidate_cells(const sp_val *bitfield, const sp_val *table)
 			if (sp_err())
 				return NULL;
 
-			if (sp_set_has(reserved, spv_to_str(id)) ||
+			if (Set::has(reserved, spv_to_str(id)) ||
 			    !spv_truthy(spv_get(cell, "semantic")) || sp_empty(text) ||
-			    sp_re_match_p(RULER_LABEL, 0, text))
+			    Re::match_p(RULER_LABEL, 0, text))
 				continue;
 
 			box = req(cell, "bbox");
@@ -435,7 +426,7 @@ static sp_val *candidate_cells(const sp_val *bitfield, const sp_val *table)
 			if (sp_err())
 				return NULL;
 
-			if (standard_word_association_is_pure_numeric_ruler_cell(text, box, band))
+			if (StandardWordAssociation::is_pure_numeric_ruler_cell(text, box, band))
 				continue;
 
 			spv_append(found, cell);
@@ -475,20 +466,20 @@ static sp_val *refusal(const sp_val *note, const char *reason, const char *detai
  * @param word_width  Width of one word; STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH by default.
  * @param refusals    Receives a list of dicts carrying "reason" and "detail"; may be
  *                    NULL when not wanted.
- * @return Vector of struct standard_value_pair *, ordered by base name; NULL with a
+ * @return Vector of StandardValuePair *, ordered by base name; NULL with a
  *         pending error on failure.
  * @exception KeyError when the table, a row, a cell or a bit label lacks a required key.
  */
 
-struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
-		const sp_val *table, int64_t word_width, sp_val **refusals_out)
+Vec *StandardValuePair::value_local_pairs(const sp_val *bitfield, const sp_val *table,
+						    int64_t word_width, sp_val **refusals_out)
 {
-	struct sp_vec *pairs = sp_vec_new();
-	struct sp_map *by_base = sp_map_new();	/* base -> struct sp_vec of segments */
-	struct sp_map *associations;
-	struct range_context *context;
+	Vec *pairs = Vec::create();
+	Map *by_base = Map::create();	/* base -> Vec of segments */
+	Map *associations;
+	RangeContext *context;
 	sp_val *refusals = spv_list(), *labels = spv_list(), *bit_labels, *cells;
-	struct sp_strv *bases;
+	Strv *bases;
 	size_t i, b;
 
 	if (refusals_out)
@@ -516,11 +507,11 @@ struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
 		spv_append(labels, spv_int(value));
 	}
 
-	context = range_context_new();
+	context = RangeContext::create();
 	context->in_bitfield_region = true;
 	context->ruler_labels = labels;
 	context->word_width = word_width;
-	associations = standard_word_association_associate_words(table);
+	associations = StandardWordAssociation::associate_words(table);
 
 	if (!associations)
 		return NULL;
@@ -533,10 +524,10 @@ struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
 	for (i = 0; i < spv_len(cells); i++) {
 		sp_val *cell = spv_at(cells, (int64_t)i);
 		sp_val *text_val = req(cell, "text"), *id_val, *provenance, *sources;
-		struct sp_vec *ranges;
-		const struct standard_word_association *association;
-		struct standard_value_segment *segment;
-		struct parsed_bit_range *found;
+		Vec *ranges;
+		const StandardWordAssociation *association;
+		StandardValueSegment *segment;
+		ParsedBitRange *found;
 		enum segment_role role;
 		const char *text, *cell_id;
 		char *base;
@@ -556,7 +547,7 @@ struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
 		if (ranges->len != 1)
 			continue;
 
-		found = static_cast<struct parsed_bit_range*>(ranges->items[0]);
+		found = static_cast<ParsedBitRange*>(ranges->items[0]);
 		id_val = req(cell, "cell_id");
 
 		if (sp_err())
@@ -584,13 +575,13 @@ struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
 
 		role = found->high_bit == standard_value_pair_high_segment[0] ?
 		       SEGMENT_ROLE_HIGH : SEGMENT_ROLE_LOW;
-		base = standard_value_pair_normalize_value_base(text, found->range_text);
-		association = static_cast<const struct standard_word_association*>(sp_map_get(associations, cell_id));
+		base = StandardValuePair::normalize_value_base(text, found->range_text);
+		association = static_cast<const StandardWordAssociation*>(associations->get(cell_id));
 
 		if (!association)
-			association = standard_word_association_unresolved();
+			association = StandardWordAssociation::unresolved();
 
-		segment = standard_value_segment_new();
+		segment = StandardValueSegment::create();
 		segment->cell_id = cell_id;
 		segment->text = text;
 		segment->base = base;
@@ -611,28 +602,28 @@ struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
 		sources = spv_get(cell, "source_ids");
 
 		for (k = 0; k < seq_len(sources); k++)
-			sp_strv_push(segment->source_ids, spv_to_str(spv_at(sources, (int64_t)k)));
+			segment->source_ids->push(spv_to_str(spv_at(sources, (int64_t)k)));
 
 		segment->range_text = found->range_text;
-		sp_vec_push(static_cast<struct sp_vec*>(sp_map_setdefault(by_base, base, sp_vec_new())), segment);
+		(static_cast<Vec*>(by_base->setdefault(base, Vec::create())))->push(segment);
 	}
 
-	bases = sp_strv_sorted(sp_map_keys(by_base));
+	bases = (Map::keys(by_base))->sorted();
 
 	for (b = 0; b < bases->len; b++) {
 		const char *base = bases->items[b];
-		struct sp_vec *members = static_cast<struct sp_vec*>(sp_map_get(by_base, base));
-		struct sp_vec *highs = sp_vec_new(), *lows = sp_vec_new();
-		struct sp_strv *ids = sp_strv_new();
-		struct standard_value_segment *high, *low;
-		struct standard_value_pair *pair;
+		Vec *members = static_cast<Vec*>(by_base->get(base));
+		Vec *highs = Vec::create(), *lows = Vec::create();
+		Strv *ids = Strv::create();
+		StandardValueSegment *high, *low;
+		StandardValuePair *pair;
 		sp_val *note;
 
 		for (i = 0; i < members->len; i++) {
-			struct standard_value_segment *item = static_cast<struct standard_value_segment*>(members->items[i]);
+			StandardValueSegment *item = static_cast<StandardValueSegment*>(members->items[i]);
 
-			sp_vec_push(item->segment_role == SEGMENT_ROLE_HIGH ? highs : lows, item);
-			sp_strv_push(ids, item->cell_id);
+			(item->segment_role == SEGMENT_ROLE_HIGH ? highs : lows)->push(item);
+			ids->push(item->cell_id);
 		}
 
 		/*
@@ -644,7 +635,7 @@ struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
 			continue;
 
 		note = spv_dict_of("base", spv_str(base),
-				   "cell_ids", spv_from_strv(sp_strv_sorted(ids)), NULL);
+				   "cell_ids", spv_from_strv(ids->sorted()), NULL);
 
 		if (highs->len > 1 || lows->len > 1) {
 			spv_append(refusals, refusal(note, STANDARD_VALUE_PAIR_AMBIGUOUS_SEGMENTS,
@@ -661,8 +652,8 @@ struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
 			continue;
 		}
 
-		high = static_cast<struct standard_value_segment*>(highs->items[0]);
-		low = static_cast<struct standard_value_segment*>(lows->items[0]);
+		high = static_cast<StandardValueSegment*>(highs->items[0]);
+		low = static_cast<StandardValueSegment*>(lows->items[0]);
 
 		if (high->word_index < 0 || low->word_index < 0) {
 			spv_append(refusals, refusal(note,
@@ -713,13 +704,13 @@ struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
 			continue;
 		}
 
-		pair = standard_value_pair_new();
+		pair = StandardValuePair::create();
 		pair->base = base;
 		pair->value_width = STANDARD_VALUE_PAIR_SUPPORTED_VALUE_WIDTH;
 		pair->high = high;
 		pair->low = low;
-		pair->group_id = group_id(base, standard_value_pair_segments(pair));
-		sp_vec_push(pairs, pair);
+		pair->group_id = ::group_id(base, pair->segments());
+		pairs->push(pair);
 	}
 
 	return pairs;
@@ -736,22 +727,22 @@ struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
  * @exception KeyError when the table, a row, a cell or a bit label lacks a required key.
  */
 
-struct sp_map *standard_value_pair_pair_segments(const sp_val *bitfield, const sp_val *table,
-		int64_t word_width)
+Map *StandardValuePair::pair_segments(const sp_val *bitfield, const sp_val *table,
+						int64_t word_width)
 {
-	struct sp_vec *pairs = standard_value_pair_value_local_pairs(bitfield, table, word_width,
+	Vec *pairs = StandardValuePair::value_local_pairs(bitfield, table, word_width,
 								     NULL);
-	struct sp_map *members = sp_map_new();
+	Map *members = Map::create();
 	size_t i;
 
 	if (!pairs)
 		return NULL;
 
 	for (i = 0; i < pairs->len; i++) {
-		struct standard_value_pair *pair = static_cast<struct standard_value_pair*>(pairs->items[i]);
-		struct sp_map *by_cell = standard_value_pair_by_cell(pair);
+		StandardValuePair *pair = static_cast<StandardValuePair*>(pairs->items[i]);
+		Map *by_cell = pair->by_cell();
 		const char *cell_id;
-		struct standard_value_segment *segment;
+		StandardValueSegment *segment;
 
 		SP_MAP_FOREACH(by_cell, cell_id, segment) {
 			struct standard_value_pair_member *member =
@@ -759,7 +750,7 @@ struct sp_map *standard_value_pair_pair_segments(const sp_val *bitfield, const s
 
 			member->pair = pair;
 			member->segment = segment;
-			sp_map_set(members, cell_id, member);
+			members->set(cell_id, member);
 		}
 	}
 

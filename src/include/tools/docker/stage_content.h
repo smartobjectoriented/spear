@@ -50,8 +50,8 @@
  */
 
 typedef bool (*stage_content_verdict_fn)(void *ctx, const char *text,
-					 const struct sp_set *corpora,
-					 const struct sp_set *families, char **why);
+					 const Set *corpora,
+					 const Set *families, char **why);
 
 /**
  * @brief The fields of a front-matter header: "key: value" lines between
@@ -71,7 +71,7 @@ sp_val *stage_content_header(const char *text);
  * @return The non-empty names, in order.
  */
 
-struct sp_strv *stage_content_values(const char *text);
+Strv *stage_content_values(const char *text);
 
 /**
  * @brief Whether a rules.d file travels, on its scope header alone.
@@ -84,8 +84,8 @@ struct sp_strv *stage_content_values(const char *text);
  * @return Whether the rule is kept.
  */
 
-bool stage_content_rule_verdict(void *ctx, const char *text, const struct sp_set *corpora,
-				const struct sp_set *families, char **why);
+bool stage_content_rule_verdict(void *ctx, const char *text, const Set *corpora,
+				const Set *families, char **why);
 
 /**
  * @brief Whether a skill file travels, on its declared scope alone.
@@ -98,8 +98,8 @@ bool stage_content_rule_verdict(void *ctx, const char *text, const struct sp_set
  * @return Whether the skill is kept.
  */
 
-bool stage_content_skill_verdict(void *ctx, const char *text, const struct sp_set *corpora,
-				 const struct sp_set *families, char **why);
+bool stage_content_skill_verdict(void *ctx, const char *text, const Set *corpora,
+				 const Set *families, char **why);
 
 /**
  * @brief Copies a kept file into the staged tree and logs it.
@@ -134,7 +134,7 @@ int stage_content_place(const char *path, const char *dst, const char *label, co
 
 int stage_content_stage_dir(const char *src, const char *dst, const char *label,
 			    stage_content_verdict_fn verdict, void *verdict_ctx,
-			    const struct sp_set *corpora, const struct sp_set *families);
+			    const Set *corpora, const Set *families);
 
 /**
  * @brief Program entry: stages the content of an image into OUT.

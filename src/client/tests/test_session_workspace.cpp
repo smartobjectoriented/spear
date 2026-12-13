@@ -49,17 +49,17 @@ static void test_header(void)
  * @return The result.
  */
 
-static struct tool_result *result_of(const char *status, const char *out, const char *err,
+static ToolResult *result_of(const char *status, const char *out, const char *err,
 				     sp_val *code)
 {
-	struct tool_result *r = SP_NEW(struct tool_result);
+	ToolResult *r = SP_NEW(ToolResult);
 
 	r->status = status;
 	r->summary = "timed out (45s)";
 	r->stdout = out;
 	r->stderr = err;
 	r->exit_code = code;
-	r->changed_paths = sp_strv_new();
+	r->changed_paths = Strv::create();
 
 	return r;
 }
@@ -90,10 +90,10 @@ static void test_command_text(void)
  * @return The outcome.
  */
 
-static struct mutation_outcome *outcome_of(enum mutation_effect effect, bool observed,
+static MutationOutcome *outcome_of(enum mutation_effect effect, bool observed,
 					   const char *detail, bool recovery_failed)
 {
-	struct mutation_outcome *o = SP_NEW(struct mutation_outcome);
+	MutationOutcome *o = SP_NEW(MutationOutcome);
 
 	o->effect = effect;
 	o->path = "p";

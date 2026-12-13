@@ -173,9 +173,9 @@ static int by_value(const void *a, const void *b, void *ctx)
  * @return A list of two-int lists.
  */
 
-static sp_val *ranges(const struct sp_set *bits)
+static sp_val *ranges(const Set *bits)
 {
-	struct sp_strv *items = sp_set_items(bits);
+	Strv *items = Set::items(bits);
 	sp_val *ordered = spv_list(), *found = spv_list(), *value;
 	int64_t *lows = static_cast<int64_t*>(sp_alloc_atomic(sizeof(int64_t) * (items->len + 1)));
 	int64_t *highs = static_cast<int64_t*>(sp_alloc_atomic(sizeof(int64_t) * (items->len + 1)));
@@ -276,10 +276,10 @@ static sp_val *render_field(const sp_val *field)
  * @return Group name -> list of fields (sp_val *), in field order.
  */
 
-static struct sp_map *group_fields(const sp_val *fields, const char *key,
-				   struct sp_strv **groups)
+static Map *group_fields(const sp_val *fields, const char *key,
+				   Strv **groups)
 {
-	struct sp_map *by_group = sp_map_new();
+	Map *by_group = Map::create();
 	sp_val *field;
 
 	SPV_LIST_FOREACH(fields, field) {
@@ -290,11 +290,11 @@ static struct sp_map *group_fields(const sp_val *fields, const char *key,
 			continue;
 
 		name = spv_to_str(group);
-		spv_append(static_cast<sp_val*>(sp_map_setdefault(by_group, name, spv_list())), field);
+		spv_append(static_cast<sp_val*>(by_group->setdefault(name, spv_list())), field);
 	}
 
-	*groups = sp_map_keys(by_group);
-	sp_strv_sort(*groups);
+	*groups = Map::keys(by_group);
+	(*groups)->sort();
 
 	return by_group;
 }
@@ -363,13 +363,13 @@ static sp_val *first_truthy(const sp_val *members, const char *key)
 
 static sp_val *packing_groups(const sp_val *fields)
 {
-	struct sp_strv *groups;
-	struct sp_map *by_group = group_fields(fields, "packing_group_id", &groups);
+	Strv *groups;
+	Map *by_group = group_fields(fields, "packing_group_id", &groups);
 	sp_val *found = spv_list();
 	size_t i;
 
 	for (i = 0; i < groups->len; i++) {
-		sp_val *members = spv_copy(static_cast<const sp_val*>(sp_map_get(by_group, groups->items[i])));
+		sp_val *members = spv_copy(static_cast<const sp_val*>(by_group->get(groups->items[i])));
 		sp_val *ids = spv_list(), *rendered = spv_list(), *m;
 
 		spv_sort(members, by_packing_slot, NULL);
@@ -419,13 +419,13 @@ static sp_val *packing_groups(const sp_val *fields)
 
 static sp_val *value_groups(const sp_val *fields)
 {
-	struct sp_strv *groups;
-	struct sp_map *by_group = group_fields(fields, "value_group_id", &groups);
+	Strv *groups;
+	Map *by_group = group_fields(fields, "value_group_id", &groups);
 	sp_val *found = spv_list();
 	size_t i;
 
 	for (i = 0; i < groups->len; i++) {
-		sp_val *members = spv_copy(static_cast<const sp_val*>(sp_map_get(by_group, groups->items[i])));
+		sp_val *members = spv_copy(static_cast<const sp_val*>(by_group->get(groups->items[i])));
 		sp_val *segments = spv_list(), *m;
 
 		spv_sort(members, by_segment_index, NULL);
@@ -475,11 +475,11 @@ static sp_val *value_groups(const sp_val *fields)
  * @return Placements by cell id; NULL with a pending error on failure.
  */
 
-static struct sp_map *packed_slots(struct standard_store *store, const char *standard_id,
+static Map *packed_slots(StandardStore *store, const char *standard_id,
 				   const char *revision, const sp_val *bitfield,
 				   const sp_val *table)
 {
-	return standard_semantic_store_packed_slots(store, standard_id, revision, bitfield, table);
+	return StandardSemanticStore::packed_slots(store, standard_id, revision, bitfield, table);
 }
 
 /**
@@ -489,14 +489,14 @@ static struct sp_map *packed_slots(struct standard_store *store, const char *sta
  * @return The access object.
  */
 
-struct standard_structure_access *standard_structure_access_new(struct standard_store *store)
+StandardStructureAccess *StandardStructureAccess::create(StandardStore *store)
 {
-	struct standard_structure_access *self = SP_NEW(struct standard_structure_access);
+	StandardStructureAccess *self = SP_NEW(StandardStructureAccess);
 
 	self->store = store;
-	self->semantics = standard_semantic_store_new(store);
-	self->approvals = standard_approval_store_new(store);
-	self->structures = standard_structure_store_new(store);
+	self->semantics = StandardSemanticStore::create(store);
+	self->approvals = StandardApprovalStore::create(store);
+	self->structures = StandardStructureStore::create(store);
 
 	return self;
 }
@@ -504,11 +504,11 @@ struct standard_structure_access *standard_structure_access_new(struct standard_
 /** Everything a request reads, loaded together. */
 
 struct loaded {
-	struct standard_semantic_manifest *manifest;	/**< NULL when nothing was promoted */
+	StandardSemanticManifest *manifest;	/**< NULL when nothing was promoted */
 	sp_val *payload;				/**< stored definitions */
-	struct standard_structure_manifest *geometry;
+	StandardStructureManifest *geometry;
 	sp_val *geometry_payload;
-	struct sp_map *accepted;	/**< candidate id -> struct standard_bitfield_approval * */
+	Map *accepted;	/**< candidate id -> StandardBitfieldApproval * */
 	sp_val *refused;
 };
 
@@ -538,14 +538,14 @@ static void *refuse_pending(const char *reason)
  * @exception StructureAccessError with NO_STRUCTURE_STORE or STALE_SEMANTIC_STORE.
  */
 
-static struct loaded *load(struct standard_structure_access *self, const char *standard_id,
+static struct loaded *load(StandardStructureAccess *self, const char *standard_id,
 			   const char *revision)
 {
 	struct loaded *found = SP_NEW(struct loaded);
 
-	if (standard_structure_store_load(self->structures, standard_id, revision,
+	if (self->structures->load(standard_id, revision,
 					  &found->geometry, &found->geometry_payload) < 0 ||
-	    standard_approval_store_load(self->approvals, standard_id, revision,
+	    self->approvals->load(standard_id, revision,
 					 &found->accepted, &found->refused) < 0) {
 		if (sp_err_is(&StandardStructureError)) {
 			if (sp_contains(sp_err_msg(), "no structures for this revision"))
@@ -561,7 +561,7 @@ static struct loaded *load(struct standard_structure_access *self, const char *s
 		return NULL;
 	}
 
-	if (standard_semantic_store_load(self->semantics, standard_id, revision,
+	if (self->semantics->load(standard_id, revision,
 					 &found->manifest, &found->payload) < 0) {
 		/*
 		 * Never approving anything is a state, not a fault. Only a store
@@ -594,9 +594,9 @@ static struct loaded *load(struct standard_structure_access *self, const char *s
  * @return true when it does.
  */
 
-static bool is_accepted(const struct sp_map *accepted, const sp_val *value)
+static bool is_accepted(const Map *accepted, const sp_val *value)
 {
-	return spv_is_str(value) && sp_map_has(accepted, spv_as_str(value));
+	return spv_is_str(value) && accepted->has(spv_as_str(value));
 }
 
 /**
@@ -616,7 +616,6 @@ static int by_definition_id(const void *a, const void *b, void *ctx)
 /**
  * @brief What can be asked for, by identity. No fields, no inference.
  *
- * @param self         The access object.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @return A dict with "standard_id", "revision", "semantic_fingerprint",
@@ -627,10 +626,9 @@ static int by_definition_id(const void *a, const void *b, void *ctx)
  *            STALE_SEMANTIC_STORE when the stores cannot be read as current.
  */
 
-sp_val *standard_structure_access_index(struct standard_structure_access *self,
-					const char *standard_id, const char *revision)
+sp_val *StandardStructureAccess::index(const char *standard_id, const char *revision)
 {
-	struct loaded *found = load(self, standard_id, revision);
+	struct loaded *found = load(this, standard_id, revision);
 	sp_val *bitfields, *structures = spv_list(), *item, *result;
 
 	if (!found)
@@ -699,9 +697,9 @@ static void *refuse_not_found(const struct loaded *found, const char *definition
 			      const char *source_candidate_id)
 {
 	sp_val *approved = spv_list(), *item, *partner = NULL, *recovery, *pairs;
-	struct sp_map *by_definition = sp_map_new(), *by_candidate = sp_map_new();
-	struct sp_strv *valid_definitions = sp_strv_new(), *valid_candidates = sp_strv_new();
-	struct sp_set *known = sp_set_new();
+	Map *by_definition = Map::create(), *by_candidate = Map::create();
+	Strv *valid_definitions = Strv::create(), *valid_candidates = Strv::create();
+	Set *known = Set::create();
 	const char *reason = STANDARD_STRUCTURE_ACCESS_STRUCTURE_NOT_FOUND;
 	const char *detail = "no approved structure has that identity in this revision";
 	const char *malformed = NULL;
@@ -716,10 +714,10 @@ static void *refuse_not_found(const struct loaded *found, const char *definition
 			continue;
 
 		spv_append(approved, spv_list_of(2, definition, candidate));
-		sp_map_set(by_definition, spv_to_str(definition), candidate);
-		sp_map_set(by_candidate, spv_to_str(candidate), definition);
-		sp_strv_push(valid_definitions, spv_to_str(definition));
-		sp_strv_push(valid_candidates, spv_to_str(candidate));
+		by_definition->set(spv_to_str(definition), candidate);
+		by_candidate->set(spv_to_str(candidate), definition);
+		valid_definitions->push(spv_to_str(definition));
+		valid_candidates->push(spv_to_str(candidate));
 	}
 
 	/*
@@ -728,13 +726,13 @@ static void *refuse_not_found(const struct loaded *found, const char *definition
 	 * another definition. The pairing is not a secret: say which one it is.
 	 */
 
-	if (definition_id && sp_map_has(by_definition, definition_id) && source_candidate_id)
+	if (definition_id && by_definition->has(definition_id) && source_candidate_id)
 		partner = spv_dict_of("definition_id", spv_str(definition_id),
 				      "source_candidate_id",
-				      sp_map_get(by_definition, definition_id), NULL);
-	else if (source_candidate_id && sp_map_has(by_candidate, source_candidate_id) &&
+				      by_definition->get(definition_id), NULL);
+	else if (source_candidate_id && by_candidate->has(source_candidate_id) &&
 		 definition_id)
-		partner = spv_dict_of("definition_id", sp_map_get(by_candidate,
+		partner = spv_dict_of("definition_id", by_candidate->get(
 								  source_candidate_id),
 				      "source_candidate_id", spv_str(source_candidate_id), NULL);
 
@@ -757,10 +755,10 @@ static void *refuse_not_found(const struct loaded *found, const char *definition
 		sp_val *id = req(item, "bitfield_id");
 
 		SP_PROPAGATE(NULL);
-		sp_set_add(known, spv_to_str(id));
+		Set::add(known, spv_to_str(id));
 	}
 
-	if (source_candidate_id && sp_set_has(known, source_candidate_id))
+	if (source_candidate_id && Set::has(known, source_candidate_id))
 		return structure_access_error_new(
 			STANDARD_STRUCTURE_ACCESS_STRUCTURE_NOT_APPROVED,
 			"that candidate exists but no human has approved it", NULL);
@@ -771,9 +769,9 @@ static void *refuse_not_found(const struct loaded *found, const char *definition
 	 * revision; one of the wrong shape or kind is a different fault.
 	 */
 
-	if (definition_id && !sp_re_fullmatch_p(DEFINITION_ID, 0, definition_id))
+	if (definition_id && !Re::fullmatch_p(DEFINITION_ID, 0, definition_id))
 		malformed = definition_id;
-	else if (source_candidate_id && !sp_re_fullmatch_p(CANDIDATE_ID, 0, source_candidate_id))
+	else if (source_candidate_id && !Re::fullmatch_p(CANDIDATE_ID, 0, source_candidate_id))
 		malformed = source_candidate_id;
 
 	if (malformed) {
@@ -795,8 +793,8 @@ static void *refuse_not_found(const struct loaded *found, const char *definition
 		spv_append(pairs, spv_dict_of("definition_id", spv_at(item, 0),
 					      "source_candidate_id", spv_at(item, 1), NULL));
 
-	sp_strv_sort(valid_definitions);
-	sp_strv_sort(valid_candidates);
+	valid_definitions->sort();
+	valid_candidates->sort();
 
 	/*
 	 * The approved structures go as pairs: two flat lists made a grid to
@@ -875,15 +873,15 @@ static int geometry_of(const sp_val *payload, const char *candidate, sp_val **ta
  * @exception StructureAccessError STALE_APPROVAL for a link no longer accepted.
  */
 
-static int check_links(const sp_val *definition, const struct standard_bitfield_approval *approval)
+static int check_links(const sp_val *definition, const StandardBitfieldApproval *approval)
 {
-	struct sp_vec *accepted = standard_bitfield_approval_accepted_links(approval);
-	struct sp_set *allowed = sp_set_new();
+	Vec *accepted = standard_bitfield_approval_accepted_links(approval);
+	Set *allowed = Set::create();
 	sp_val *fields, *field;
 	size_t i;
 
 	for (i = 0; i < accepted->len; i++)
-		sp_set_add(allowed, SP_VEC_AT(struct standard_reviewed_link, accepted,
+		Set::add(allowed, SP_VEC_AT(StandardReviewedLink, accepted,
 					      i)->link_fingerprint);
 
 	fields = req(definition, "fields");
@@ -895,7 +893,7 @@ static int check_links(const sp_val *definition, const struct standard_bitfield_
 		if (!spv_truthy(fingerprint))
 			continue;
 
-		if (!spv_is_str(fingerprint) || !sp_set_has(allowed, spv_as_str(fingerprint))) {
+		if (!spv_is_str(fingerprint) || !Set::has(allowed, spv_as_str(fingerprint))) {
 			sp_val *label = req(field, "display_label");
 
 			SP_PROPAGATE(-1);
@@ -959,12 +957,12 @@ static int field_order(const void *a, const void *b, void *ctx)
  * @param msb   Highest bit.
  */
 
-static void add_bits(struct sp_set *bits, int64_t lsb, int64_t msb)
+static void add_bits(Set *bits, int64_t lsb, int64_t msb)
 {
 	int64_t bit;
 
 	for (bit = lsb; bit <= msb; bit++)
-		sp_set_add(bits, sp_int_str(bit));
+		Set::add(bits, sp_int_str(bit));
 }
 
 /**
@@ -979,14 +977,14 @@ static void add_bits(struct sp_set *bits, int64_t lsb, int64_t msb)
  */
 
 static sp_val *render_word(const sp_val *definition, const sp_val *index,
-			   const struct sp_map *orphans, const struct sp_map *unresolved,
+			   const Map *orphans, const Map *unresolved,
 			   int64_t word_width)
 {
-	struct sp_set *covered = sp_set_new(), *unclaimed = sp_set_new(), *named_set = sp_set_new();
+	Set *covered = Set::create(), *unclaimed = Set::create(), *named_set = Set::create();
 	char *key = index_key(index);
 	sp_val *members = spv_list(), *field, *entry, *labels = spv_list(), *value;
 	sp_val *unresolved_labels = spv_list(), *word_label;
-	struct sp_strv *named;
+	Strv *named;
 	int64_t bit;
 	size_t i;
 
@@ -1007,21 +1005,21 @@ static sp_val *render_word(const sp_val *definition, const sp_val *index,
 	}
 
 	for (bit = 0; bit < word_width; bit++) {
-		if (!sp_set_has(covered, sp_int_str(bit)))
-			sp_set_add(unclaimed, sp_int_str(bit));
+		if (!Set::has(covered, sp_int_str(bit)))
+			Set::add(unclaimed, sp_int_str(bit));
 	}
 
-	entry = static_cast<sp_val*>(sp_map_get(unresolved, key));
+	entry = static_cast<sp_val*>(unresolved->get(key));
 
-	if (sp_map_has(orphans, key)) {
-		SPV_LIST_FOREACH((sp_val *)sp_map_get(orphans, key), value)
-			sp_set_add(named_set, spv_as_str(value));
+	if (orphans->has(key)) {
+		SPV_LIST_FOREACH((sp_val *)orphans->get(key), value)
+			Set::add(named_set, spv_as_str(value));
 	}
 
 	SPV_LIST_FOREACH(get_or(entry, "unpositioned_labels", spv_list()), value)
-		sp_set_add(named_set, spv_to_str(value));
+		Set::add(named_set, spv_to_str(value));
 
-	named = sp_set_sorted(named_set);
+	named = named_set->sorted();
 
 	for (i = 0; i < named->len; i++)
 		spv_append(labels, spv_str(sp_cpslice(named->items[i], 0, MAX_LABEL_CHARS)));
@@ -1075,16 +1073,16 @@ static sp_val *render_word(const sp_val *definition, const sp_val *index,
  * @exception KeyError when the definition lacks a required key.
  */
 
-static sp_val *render(const sp_val *definition, const struct standard_semantic_manifest *manifest,
+static sp_val *render(const sp_val *definition, const StandardSemanticManifest *manifest,
 		      const sp_val *bitfield, const sp_val *table, int64_t word_width)
 {
-	struct sp_map *associations, *orphans = sp_map_new(), *unresolved = sp_map_new();
-	struct sp_set *promoted = sp_set_new(), *citations = sp_set_new(), *seen = sp_set_new();
+	Map *associations, *orphans = Map::create(), *unresolved = Map::create();
+	Set *promoted = Set::create(), *citations = Set::create(), *seen = Set::create();
 	sp_val *fields, *field, *value, *cells, *cell, *indexes = spv_list(), *words = spv_list();
 	sp_val *sorted_fields, *rendered_fields = spv_list(), *packing, *values;
 	size_t i;
 
-	associations = standard_word_association_associate_words(table);
+	associations = StandardWordAssociation::associate_words(table);
 	if (!associations)
 		return NULL;
 
@@ -1093,33 +1091,33 @@ static sp_val *render(const sp_val *definition, const struct standard_semantic_m
 
 	SPV_LIST_FOREACH(fields, field) {
 		SPV_LIST_FOREACH(req(field, "source_cell_ids"), value)
-			sp_set_add(promoted, spv_to_str(value));
+			Set::add(promoted, spv_to_str(value));
 	}
 
 	SP_PROPAGATE(NULL);
 
-	cells = standard_word_association_unpositioned_labels(bitfield, table, NULL);
+	cells = StandardWordAssociation::unpositioned_labels(bitfield, table, NULL);
 	if (!cells)
 		return NULL;
 
 	SPV_LIST_FOREACH(cells, cell) {
 		sp_val *cell_id = req(cell, "cell_id"), *text = req(cell, "text");
-		const struct standard_word_association *association;
+		const StandardWordAssociation *association;
 		char *id, *label;
 
 		SP_PROPAGATE(NULL);
 		id = spv_is_str(cell_id) ? (char *)spv_as_str(cell_id) : spv_to_str(cell_id);
 
-		if (sp_set_has(promoted, id))
+		if (Set::has(promoted, id))
 			continue;
 
-		association = static_cast<const struct standard_word_association*>(sp_map_get(associations, id));
+		association = static_cast<const StandardWordAssociation*>(associations->get(id));
 		if (!association)
-			association = standard_word_association_unresolved();
+			association = StandardWordAssociation::unresolved();
 
 		label = sp_strip(spv_is_str(text) ? spv_as_str(text) :
 				 spv_is_none(text) ? "None" : spv_to_str(text));
-		spv_append(static_cast<sp_val*>(sp_map_setdefault(orphans, index_key(association->word_index),
+		spv_append(static_cast<sp_val*>(orphans->setdefault(index_key(association->word_index),
 					     spv_list())),
 			   spv_str(sp_cpslice(label, 0, MAX_LABEL_CHARS)));
 	}
@@ -1135,20 +1133,20 @@ static sp_val *render(const sp_val *definition, const struct standard_semantic_m
 		sp_val *index = req(value, "word_index");
 
 		SP_PROPAGATE(NULL);
-		sp_map_set(unresolved, index_key(index), value);
+		unresolved->set(index_key(index), value);
 	}
 
 	SPV_LIST_FOREACH(fields, field) {
 		sp_val *index = spv_get(field, "word_index");
 
-		if (sp_set_add(seen, index_key(index)))
+		if (Set::add(seen, index_key(index)))
 			spv_append(indexes, index);
 	}
 
 	SPV_LIST_FOREACH(get_or(definition, "unresolved_words", spv_list()), value) {
 		sp_val *index = spv_get(value, "word_index");
 
-		if (sp_set_add(seen, index_key(index)))
+		if (Set::add(seen, index_key(index)))
 			spv_append(indexes, index);
 	}
 
@@ -1167,10 +1165,10 @@ static sp_val *render(const sp_val *definition, const struct standard_semantic_m
 		sp_val *normative = spv_get(field, "normative_source_id");
 
 		SPV_LIST_FOREACH(req(field, "supporting_source_ids"), value)
-			sp_set_add(citations, spv_to_str(value));
+			Set::add(citations, spv_to_str(value));
 
 		if (spv_truthy(normative))
-			sp_set_add(citations, spv_to_str(normative));
+			Set::add(citations, spv_to_str(normative));
 	}
 
 	SP_PROPAGATE(NULL);
@@ -1226,11 +1224,11 @@ static sp_val *render(const sp_val *definition, const struct standard_semantic_m
 
 		"packing_groups", packing,
 		"word_count", spv_int((int64_t)spv_len(words)),
-		"unresolved_word_count", spv_int((int64_t)sp_map_len(unresolved)),
+		"unresolved_word_count", spv_int((int64_t)Map::get_len(unresolved)),
 		"field_count", spv_int((int64_t)spv_len(fields)),
 		"words", words,
 		"fields", rendered_fields,
-		"citation_source_ids", spv_from_strv(sp_set_sorted(citations)),
+		"citation_source_ids", spv_from_strv(citations->sorted()),
 		NULL);
 	SP_PROPAGATE(NULL);
 
@@ -1252,36 +1250,36 @@ static sp_val *render(const sp_val *definition, const struct standard_semantic_m
  * @exception StructureAccessError STALE_REVIEW_EVIDENCE when the evidence moved.
  */
 
-static int check_evidence(struct standard_structure_access *self, const char *standard_id,
+static int check_evidence(StandardStructureAccess *self, const char *standard_id,
 			  const char *revision, const char *candidate,
-			  const struct standard_structure_manifest *geometry,
-			  const struct standard_bitfield_approval *approval,
+			  const StandardStructureManifest *geometry,
+			  const StandardBitfieldApproval *approval,
 			  const sp_val *bitfield, const sp_val *table)
 {
-	struct sp_map *segments = sp_map_new(), *packed, *associations;
-	struct sp_set *value_local = sp_set_new();
-	struct sp_vec *pairs, *originals;
+	Map *segments = Map::create(), *packed, *associations;
+	Set *value_local = Set::create();
+	Vec *pairs, *originals;
 	char *current;
 	size_t i;
 
-	pairs = standard_value_pair_value_local_pairs(bitfield, table,
+	pairs = StandardValuePair::value_local_pairs(bitfield, table,
 						      STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH, NULL);
 	if (!pairs)
 		return -1;
 
 	for (i = 0; i < pairs->len; i++) {
-		struct sp_map *by_cell = standard_value_pair_by_cell(static_cast<const struct standard_value_pair*>(pairs->items[i]));
-		struct sp_strv *cell_ids = sp_map_keys(by_cell);
+		Map *by_cell = (static_cast<const StandardValuePair*>(pairs->items[i]))->by_cell();
+		Strv *cell_ids = Map::keys(by_cell);
 		size_t j;
 
 		for (j = 0; j < cell_ids->len; j++) {
-			sp_map_set(segments, cell_ids->items[j],
-				   sp_map_get(by_cell, cell_ids->items[j]));
-			sp_set_add(value_local, cell_ids->items[j]);
+			segments->set(cell_ids->items[j],
+				   by_cell->get(cell_ids->items[j]));
+			Set::add(value_local, cell_ids->items[j]);
 		}
 	}
 
-	originals = standard_word_association_field_candidates(bitfield, table, NULL, NULL,
+	originals = StandardWordAssociation::field_candidates(bitfield, table, NULL, NULL,
 								value_local);
 	if (!originals)
 		return -1;
@@ -1290,7 +1288,7 @@ static int check_evidence(struct standard_structure_access *self, const char *st
 	if (!packed)
 		return -1;
 
-	associations = standard_word_association_associate_words(table);
+	associations = StandardWordAssociation::associate_words(table);
 	if (!associations)
 		return -1;
 
@@ -1317,7 +1315,6 @@ static int check_evidence(struct standard_structure_access *self, const char *st
  * one is a refusal. Nothing is guessed at or matched by name: a refusal
  * carries what a valid identifier is and where to get one.
  *
- * @param self         The access object.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param opts         Which structure, and how strictly; NULL for the defaults.
@@ -1326,12 +1323,11 @@ static int check_evidence(struct standard_structure_access *self, const char *st
  *            fact that stopped the request.
  */
 
-sp_val *standard_structure_access_get(struct standard_structure_access *self,
-				      const char *standard_id, const char *revision,
-				      const struct standard_structure_access_get_opts *opts)
+sp_val *StandardStructureAccess::get(const char *standard_id, const char *revision,
+				     const struct standard_structure_access_get_opts *opts)
 {
 	static const struct standard_structure_access_get_opts defaults = {};
-	const struct standard_bitfield_approval *approval;
+	const StandardBitfieldApproval *approval;
 	struct loaded *found;
 	sp_val *matches = spv_list(), *item, *definition, *refusal, *table, *bitfield;
 	const char *candidate;
@@ -1342,7 +1338,7 @@ sp_val *standard_structure_access_get(struct standard_structure_access *self,
 
 	word_width = opts->word_width ? opts->word_width : STANDARD_SEMANTIC_DEFAULT_WORD_WIDTH;
 
-	found = load(self, standard_id, revision);
+	found = load(this, standard_id, revision);
 	if (!found)
 		return NULL;
 
@@ -1384,9 +1380,9 @@ sp_val *standard_structure_access_get(struct standard_structure_access *self,
 				"the approval behind this structure was refused as stale", NULL));
 	}
 
-	approval = static_cast<const struct standard_bitfield_approval*>(sp_map_get(found->accepted, candidate));
+	approval = static_cast<const StandardBitfieldApproval*>(found->accepted->get(candidate));
 
-	if (!approval || !standard_bitfield_approval_approves(approval))
+	if (!approval || !approval->approves())
 		return static_cast<sp_val*>(structure_access_error_new(
 			STANDARD_STRUCTURE_ACCESS_STRUCTURE_NOT_APPROVED,
 			"this structure has no current human approval", NULL));
@@ -1408,7 +1404,7 @@ sp_val *standard_structure_access_get(struct standard_structure_access *self,
 						  NULL));
 
 	if (approval->review_evidence_fingerprint &&
-	    check_evidence(self, standard_id, revision, candidate, found->geometry, approval,
+	    check_evidence(this, standard_id, revision, candidate, found->geometry, approval,
 			   bitfield, table) < 0)
 		return NULL;
 

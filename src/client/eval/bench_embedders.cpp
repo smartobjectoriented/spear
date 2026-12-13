@@ -21,7 +21,7 @@
 #include <common/sp_time.h>
 
 static pthread_once_t once = PTHREAD_ONCE_INIT;
-static struct sp_map *models;
+static Map *models;
 static const char *source;
 static const char *questions;
 
@@ -44,10 +44,10 @@ static void init(void)
 
 	source = sp_strdup(sp_env_get("SPEAR_EVAL_COLLECTION", ""));
 	questions = sp_strdup(sp_env_get("SPEAR_EVAL_QUESTIONS", ""));
-	models = sp_map_new();
+	models = Map::create();
 
 	for (i = 0; i < SP_ARRAY_LEN(table); i++)
-		sp_map_set(models, table[i].name, (void *)&table[i].model);
+		models->set(table[i].name, (void *)&table[i].model);
 }
 
 /**
@@ -115,7 +115,7 @@ const char *bench_embedders_results(void)
  *         not to be modified.
  */
 
-const struct sp_map *bench_embedders_models(void)
+const Map *bench_embedders_models(void)
 {
 	pthread_once(&once, init);
 
@@ -132,7 +132,7 @@ const struct sp_map *bench_embedders_models(void)
 
 static const struct bench_embedders_model *candidate(const char *model)
 {
-	const struct bench_embedders_model *entry = static_cast<const struct bench_embedders_model*>(sp_map_get(bench_embedders_models(), model));
+	const struct bench_embedders_model *entry = static_cast<const struct bench_embedders_model*>(bench_embedders_models()->get(model));
 
 	if (!entry)
 		return static_cast<const struct bench_embedders_model*>(sp_raise(&KeyError, "%s", sp_repr(model)));
@@ -151,7 +151,7 @@ static const struct bench_embedders_model *candidate(const char *model)
 
 char *bench_embedders_tag(const char *model)
 {
-	char *tag = sp_re_sub_p("[^a-z0-9]+", 0, "-", sp_lower(model), 0);
+	char *tag = Re::sub_p("[^a-z0-9]+", 0, "-", sp_lower(model), 0);
 
 	return sp_cpslice(sp_strip_chars(tag, "-"), 0, 40);
 }
@@ -162,9 +162,9 @@ char *bench_embedders_tag(const char *model)
  * @return The store; NULL with a pending error on failure.
  */
 
-static struct vector_store *open_store(void)
+static VectorStore *open_store(void)
 {
-	return vector_store_open(chat_settings_db_path());
+	return VectorStore::open(chat_settings_db_path());
 }
 
 /**
@@ -176,29 +176,29 @@ static struct vector_store *open_store(void)
  * @return 0; -1 with a pending error when the collection cannot be read.
  */
 
-int bench_embedders_source_chunks(struct sp_strv **ids, struct sp_strv **documents,
+int bench_embedders_source_chunks(Strv **ids, Strv **documents,
 				  sp_val **metadatas)
 {
-	struct vector_store *store = open_store();
-	struct vector_collection *col;
+	VectorStore *store = open_store();
+	VectorCollection *col;
 	sp_val *g;
 
 	if (!store)
 		return -1;
 
-	col = vector_store_get_collection(store, bench_embedders_source());
+	col = VectorStore::get_collection(store, bench_embedders_source());
 
 	if (!col)
 		return -1;
 
-	g = vector_collection_get(col, SP_TEMP(struct vector_store_get_opts, {
+	g = VectorCollection::get(col, SP_TEMP(struct vector_store_get_opts, {
 		.include = VECTOR_STORE_INCLUDE_DOCUMENTS | VECTOR_STORE_INCLUDE_METADATAS }));
 
 	if (!g)
 		return -1;
 
-	*ids = vector_store_result_strings(spv_get(g, "ids"));
-	*documents = vector_store_result_strings(spv_get(g, "documents"));
+	*ids = VectorStore::result_strings(spv_get(g, "ids"));
+	*documents = VectorStore::result_strings(spv_get(g, "documents"));
 	*metadatas = spv_get(g, "metadatas");
 
 	return 0;
@@ -240,10 +240,10 @@ static sp_val *semantics(const char *model, const struct bench_embedders_model *
 const char *bench_embedders_build(const char *model, double *seconds)
 {
 	const struct bench_embedders_model *entry = candidate(model);
-	struct sp_strv *ids, *docs;
-	struct vector_store_vectors *vecs;
-	struct vector_collection *col;
-	struct vector_store *client;
+	Strv *ids, *docs;
+	VectorStoreVectors *vecs;
+	VectorCollection *col;
+	VectorStore *client;
 	sp_val *metas;
 	const char *name;
 	double t0, dt;
@@ -281,11 +281,10 @@ const char *bench_embedders_build(const char *model, double *seconds)
 	printf("  %zu chunks encoded in %.0f s (%.0f chunks/s), dim=%zu\n", docs->len, dt,
 	       (double)docs->len / dt, vecs->dim);
 
-	if (vector_store_delete_collection(client, name) < 0)
+	if (VectorStore::delete_collection(client, name) < 0)
 		sp_err_clear();
 
-	col = vector_store_create_collection(
-		client, name, spv_dict_of(VECTOR_STORE_SPACE_KEY, spv_str("cosine"), NULL));
+	col = client->create_collection(name, spv_dict_of(VECTOR_STORE_SPACE_KEY, spv_str("cosine"), NULL));
 
 	if (!col)
 		return NULL;
@@ -293,10 +292,10 @@ const char *bench_embedders_build(const char *model, double *seconds)
 	for (i = 0; i < ids->len; i += 500) {
 		size_t j = i + 500 < ids->len ? i + 500 : ids->len;
 
-		if (vector_collection_add(col, sp_strv_slice(ids, (int64_t)i, (int64_t)j),
-					  sp_strv_slice(docs, (int64_t)i, (int64_t)j),
+		if (col->add(Strv::slice(ids, (int64_t)i, (int64_t)j),
+					  Strv::slice(docs, (int64_t)i, (int64_t)j),
 					  spv_slice(metas, (int64_t)i, (int64_t)j),
-					  vector_store_vectors_at(vecs, i), vecs->dim) < 0)
+					  VectorStoreVectors::at(vecs, i), vecs->dim) < 0)
 			return NULL;
 	}
 
@@ -339,24 +338,24 @@ static int compare_hits(const void *a, const void *b, void *ctx)
  *         pending error on failure.
  */
 
-struct sp_set *bench_embedders_retrieve(struct vector_collection *col, const float *qvec,
+Set *bench_embedders_retrieve(VectorCollection *col, const float *qvec,
 					size_t dim, const char *query, bool hybrid)
 {
 	int64_t top_k = CORPUS_SEARCH_TOP_K;
-	struct sp_vec *lists = sp_vec_new();
-	struct sp_map *pool = sp_map_new();
-	struct sp_set *seen = sp_set_new();
-	struct sp_strv *order, *dense_ids;
+	Vec *lists = Vec::create();
+	Map *pool = Map::create();
+	Set *seen = Set::create();
+	Strv *order, *dense_ids;
 	sp_val *dense, *docs, *metas;
 	int64_t total = 0;
 	size_t i;
 
 	if (!qvec)
-		dense = vector_collection_query(col, SP_TEMP(struct vector_store_query_opts, {
-			.query_texts = sp_strv_of(query, NULL), .n_results = top_k * 2,
+		dense = VectorCollection::query(col, SP_TEMP(struct vector_store_query_opts, {
+			.query_texts = Strv::of(query, NULL), .n_results = top_k * 2,
 			.include = VECTOR_STORE_INCLUDE_DOCUMENTS | VECTOR_STORE_INCLUDE_METADATAS }));
 	else
-		dense = vector_collection_query(col, SP_TEMP(struct vector_store_query_opts, {
+		dense = VectorCollection::query(col, SP_TEMP(struct vector_store_query_opts, {
 			.query_embeddings = qvec, .n_queries = 1, .dim = dim,
 			.n_results = top_k * 2,
 			.include = VECTOR_STORE_INCLUDE_DOCUMENTS | VECTOR_STORE_INCLUDE_METADATAS }));
@@ -364,25 +363,25 @@ struct sp_set *bench_embedders_retrieve(struct vector_collection *col, const flo
 	if (!dense)
 		return NULL;
 
-	dense_ids = vector_store_result_strings(spv_at(spv_get(dense, "ids"), 0));
+	dense_ids = VectorStore::result_strings(spv_at(spv_get(dense, "ids"), 0));
 	docs = spv_at(spv_get(dense, "documents"), 0);
 	metas = spv_at(spv_get(dense, "metadatas"), 0);
 
 	for (i = 0; i < dense_ids->len; i++)
-		sp_map_set(pool, dense_ids->items[i],
+		pool->set(dense_ids->items[i],
 			   spv_list_of(2, spv_at(docs, (int64_t)i), spv_at(metas, (int64_t)i)));
 
-	sp_vec_push(lists, dense_ids);
+	lists->push(dense_ids);
 
 	if (hybrid) {
-		struct sp_strv *terms = corpus_search_ident_terms(query, CORPUS_SEARCH_LEX_MAX_TERMS);
+		Strv *terms = corpus_search_ident_terms(query, CORPUS_SEARCH_LEX_MAX_TERMS);
 
 		for (i = 0; i < terms->len; i++) {
-			struct sp_strv *hit_ids, *ranked_ids = sp_strv_new();
+			Strv *hit_ids, *ranked_ids = Strv::create();
 			sp_val *hit, *ranked = spv_list();
 			size_t j;
 
-			hit = vector_collection_get(col, SP_TEMP(struct vector_store_get_opts, {
+			hit = VectorCollection::get(col, SP_TEMP(struct vector_store_get_opts, {
 				.where_document = spv_dict_of("$contains", spv_str(terms->items[i]),
 							      NULL),
 				.limit = CORPUS_SEARCH_LEX_SATURATION,
@@ -394,7 +393,7 @@ struct sp_set *bench_embedders_retrieve(struct vector_collection *col, const flo
 				continue;
 			}
 
-			hit_ids = vector_store_result_strings(spv_get(hit, "ids"));
+			hit_ids = VectorStore::result_strings(spv_get(hit, "ids"));
 
 			if (!hit_ids->len || (int64_t)hit_ids->len >= CORPUS_SEARCH_LEX_SATURATION)
 				continue;
@@ -417,21 +416,21 @@ struct sp_set *bench_embedders_retrieve(struct vector_collection *col, const flo
 				sp_val *item = spv_at(ranked, (int64_t)j);
 				const char *id = spv_as_str(spv_at(item, 0));
 
-				if (!sp_map_has(pool, id))
-					sp_map_set(pool, id,
+				if (!pool->has(id))
+					pool->set(id,
 						   spv_list_of(2, spv_at(item, 1), spv_at(item, 2)));
 
-				sp_strv_push(ranked_ids, id);
+				ranked_ids->push(id);
 			}
 
-			sp_vec_push(lists, ranked_ids);
+			lists->push(ranked_ids);
 		}
 	}
 
-	order = static_cast<struct sp_strv*>(lists->len > 1 ? corpus_search_rrf(lists, 60) : lists->items[0]);
+	order = static_cast<Strv*>(lists->len > 1 ? corpus_search_rrf(lists, 60) : lists->items[0]);
 
 	for (i = 0; i < order->len && (int64_t)i < top_k * 2; i++) {
-		sp_val *entry = static_cast<sp_val*>(sp_map_get(pool, order->items[i]));
+		sp_val *entry = static_cast<sp_val*>(pool->get(order->items[i]));
 		const char *doc = spv_str_or(spv_at(entry, 0), "");
 		sp_val *meta = spv_at(entry, 1);
 		int64_t len = (int64_t)sp_cplen(doc);
@@ -442,9 +441,9 @@ struct sp_set *bench_embedders_retrieve(struct vector_collection *col, const flo
 		total += len;
 
 		if (!spv_has(meta, "filepath"))
-			return static_cast<struct sp_set*>(sp_raise(&KeyError, "'filepath'"));
+			return static_cast<Set*>(sp_raise(&KeyError, "'filepath'"));
 
-		sp_set_add(seen, spv_to_str(spv_get(meta, "filepath")));
+		Set::add(seen, spv_to_str(spv_get(meta, "filepath")));
 	}
 
 	return seen;
@@ -492,9 +491,9 @@ sp_val *bench_embedders_score(const char *model, const char *coll_name)
 {
 	static const char *const modes[] = { "dense", "hybrid" };
 	const struct bench_embedders_model *entry = candidate(model);
-	struct vector_store_vectors *qvecs = NULL;
-	struct vector_collection *col;
-	struct vector_store *store;
+	VectorStoreVectors *qvecs = NULL;
+	VectorCollection *col;
+	VectorStore *store;
 	sp_val *qs, *out = spv_dict(), *e;
 	size_t m;
 
@@ -507,16 +506,16 @@ sp_val *bench_embedders_score(const char *model, const char *coll_name)
 		return NULL;
 
 	store = open_store();
-	col = store ? vector_store_get_collection(store, coll_name) : NULL;
+	col = store ? VectorStore::get_collection(store, coll_name) : NULL;
 
 	if (!col)
 		return NULL;
 
 	if (!sp_streq(model, EMBEDDING_DEFAULT)) {
-		struct sp_strv *texts = sp_strv_new();
+		Strv *texts = Strv::create();
 
 		SPV_LIST_FOREACH(qs, e)
-			sp_strv_push(texts, spv_str_or(spv_get(e, "q"), ""));
+			texts->push(spv_str_or(spv_get(e, "q"), ""));
 
 		qvecs = embedding_endpoint_embed(texts, semantics(model, entry, entry->query_prefix),
 						 false);
@@ -533,8 +532,8 @@ sp_val *bench_embedders_score(const char *model, const char *coll_name)
 		size_t i = 0;
 
 		SPV_LIST_FOREACH(qs, e) {
-			const float *qv = qvecs ? vector_store_vectors_at(qvecs, i) : NULL;
-			struct sp_set *seen;
+			const float *qv = qvecs ? VectorStoreVectors::at(qvecs, i) : NULL;
+			Set *seen;
 			bool hit = false;
 			sp_val *f;
 
@@ -546,7 +545,7 @@ sp_val *bench_embedders_score(const char *model, const char *coll_name)
 				return NULL;
 
 			SPV_LIST_FOREACH(spv_get(e, "expect"), f) {
-				if (spv_is_str(f) && sp_set_has(seen, spv_as_str(f)))
+				if (spv_is_str(f) && Set::has(seen, spv_as_str(f)))
 					hit = true;
 			}
 
@@ -757,9 +756,9 @@ static int bench_one(const char *model, bool rescore)
 
 int bench_embedders_main(int argc, char **argv)
 {
-	struct sp_strv *args = sp_strv_from_argv(argc - 1, argv + 1);
-	struct sp_strv *names = sp_map_keys(bench_embedders_models());
-	struct sp_strv *rest = sp_strv_new();
+	Strv *args = Strv::from_argv(argc - 1, argv + 1);
+	Strv *names = Map::keys(bench_embedders_models());
+	Strv *rest = Strv::create();
 	const char *model;
 	bool rescore;
 	int status;
@@ -785,11 +784,11 @@ int bench_embedders_main(int argc, char **argv)
 	} else {
 		/* --rescore replays the questions without encoding the chunks again. */
 
-		rescore = sp_strv_contains(args, "--rescore");
+		rescore = args->contains("--rescore");
 
 		for (i = 0; i < args->len; i++) {
 			if (!sp_startswith(args->items[i], "--"))
-				sp_strv_push(rest, args->items[i]);
+				rest->push(args->items[i]);
 		}
 
 		if (!rest->len) {
@@ -803,7 +802,7 @@ int bench_embedders_main(int argc, char **argv)
 		if (sp_streq(model, EMBEDDING_DEFAULT_ALIAS))
 			model = EMBEDDING_DEFAULT;
 
-		if (!sp_map_has(bench_embedders_models(), model)) {
+		if (!bench_embedders_models()->has(model)) {
 			fprintf(stderr, "unknown: %s (see --list)\n", model);
 
 			return 1;

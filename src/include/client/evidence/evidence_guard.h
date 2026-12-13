@@ -19,6 +19,8 @@
 
 #include <common/sp.h>
 
+class EvidenceLedger;
+
 /**
  * @brief Violation kind: the answer denies a fact the evidence states outright.
  */
@@ -39,7 +41,8 @@
  * off, and keeps the printed label in its entry.
  */
 
-struct evidence_ledger {
+class EvidenceLedger {
+public:
 	/**
 	 * Positioned fields: key -> dict of "label", "msb", "lsb", "width",
 	 * "word_index" and "source".
@@ -73,75 +76,67 @@ struct evidence_ledger {
 	sp_val *cell_fields;
 	sp_val *members;		/**< key -> label of a stated member of the record. */
 	sp_val *record;			/**< "label", "octets", "words", "word_width" as stated. */
-	struct sp_vec *fetch_facts;	/**< struct normative_fact *, in arrival order. */
+	Vec *fetch_facts;	/**< NormativeFact *, in arrival order. */
+
+	/**
+	 * @brief Creates an empty ledger.
+	 *
+	 * @return The ledger.
+	 */
+
+	static EvidenceLedger *create();
+
+	/**
+	 * @brief Reads one result of the structure tool. The payload is not modified.
+	 *
+	 * @param payload  Parsed result; anything but a dict contributes nothing.
+	 * @return `self`; NULL with a pending error on failure.
+	 * @exception AttributeError, KeyError when an entry of the payload does not
+	 *            have the shape the structure tool gives.
+	 */
+
+	EvidenceLedger *observe(const sp_val *payload);
+
+	/**
+	 * @brief Reads one result of the fetch tool. The payload is not modified.
+	 *
+	 * Only what the requirement says is stored. A length without an offset stays
+	 * a length: deriving the offset from the record's spare octets is arithmetic
+	 * about a hole, not an assignment.
+	 *
+	 * @param payload  Parsed result.
+	 * @return `self`; NULL with a pending error on failure.
+	 */
+
+	EvidenceLedger *observe_fetch(const sp_val *payload);
+
+	/**
+	 * @brief Reads the diagram cells behind one fetched unit. Nothing is derived.
+	 *
+	 * @param cells  The cells, Cell * of standard/diagram_geometry; NULL
+	 *               for none.
+	 * @return `self`.
+	 */
+
+	EvidenceLedger *observe_cells(const Vec *cells);
+
+	/**
+	 * @brief Collects the octets the evidence actually places.
+	 *
+	 * @return The octet indexes of every field with an offset and a length, each
+	 *         as decimal text.
+	 */
+
+	Set *positioned_octets() const;
+
+	/**
+	 * @brief Tells whether the ledger holds any structural fact.
+	 *
+	 * @return true when a field, a label, a record or a cell was observed.
+	 */
+
+	bool knows_anything() const;
 };
-
-/**
- * @brief Creates an empty ledger.
- *
- * @return The ledger.
- */
-
-struct evidence_ledger *evidence_ledger_new(void);
-
-/**
- * @brief Reads one result of the structure tool. The payload is not modified.
- *
- * @param self     Ledger to extend.
- * @param payload  Parsed result; anything but a dict contributes nothing.
- * @return `self`; NULL with a pending error on failure.
- * @exception AttributeError, KeyError when an entry of the payload does not
- *            have the shape the structure tool gives.
- */
-
-struct evidence_ledger *evidence_ledger_observe(struct evidence_ledger *self,
-						const sp_val *payload);
-
-/**
- * @brief Reads one result of the fetch tool. The payload is not modified.
- *
- * Only what the requirement says is stored. A length without an offset stays
- * a length: deriving the offset from the record's spare octets is arithmetic
- * about a hole, not an assignment.
- *
- * @param self     Ledger to extend.
- * @param payload  Parsed result.
- * @return `self`; NULL with a pending error on failure.
- */
-
-struct evidence_ledger *evidence_ledger_observe_fetch(struct evidence_ledger *self,
-						      const sp_val *payload);
-
-/**
- * @brief Reads the diagram cells behind one fetched unit. Nothing is derived.
- *
- * @param self   Ledger to extend.
- * @param cells  The cells, struct cell * of standard/diagram_geometry; NULL
- *               for none.
- * @return `self`.
- */
-
-struct evidence_ledger *evidence_ledger_observe_cells(struct evidence_ledger *self,
-						      const struct sp_vec *cells);
-
-/**
- * @brief Collects the octets the evidence actually places.
- *
- * @param self  Ledger to ask.
- * @return The octet indexes of every field with an offset and a length, each
- *         as decimal text.
- */
-
-struct sp_set *evidence_ledger_positioned_octets(const struct evidence_ledger *self);
-
-/**
- * @brief Tells whether the ledger holds any structural fact.
- *
- * @param self  Ledger to ask.
- * @return true when a field, a label, a record or a cell was observed.
- */
-
-bool evidence_ledger_knows_anything(const struct evidence_ledger *self);
 
 /**
  * @brief Finds the unsupported concrete structural claims in a finished answer.
@@ -158,7 +153,7 @@ bool evidence_ledger_knows_anything(const struct evidence_ledger *self);
  *         "reason" it is refused. NULL with a pending error on failure.
  */
 
-sp_val *evidence_guard_validate(const char *answer, const struct evidence_ledger *ledger);
+sp_val *evidence_guard_validate(const char *answer, const EvidenceLedger *ledger);
 
 /**
  * @brief Lists the members with no stated offset whose position the constraints force.
@@ -168,7 +163,7 @@ sp_val *evidence_guard_validate(const char *answer, const struct evidence_ledger
  *         stated length can occupy. NULL with a pending error on failure.
  */
 
-sp_val *evidence_guard_entailed_octets(const struct evidence_ledger *ledger);
+sp_val *evidence_guard_entailed_octets(const EvidenceLedger *ledger);
 
 /**
  * @brief Writes a grounded partial answer: what is established, what is not, and why.
@@ -179,7 +174,7 @@ sp_val *evidence_guard_entailed_octets(const struct evidence_ledger *ledger);
  *         pending error on failure.
  */
 
-char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
+char *evidence_guard_safe_rendering(const EvidenceLedger *ledger,
 				    const sp_val *violations);
 
 /**
@@ -196,7 +191,7 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
  *         error on failure.
  */
 
-sp_val *evidence_guard_explain(const char *answer, const struct evidence_ledger *ledger);
+sp_val *evidence_guard_explain(const char *answer, const EvidenceLedger *ledger);
 
 /**
  * @brief What evidence_guard_guard() decided.
@@ -218,6 +213,6 @@ struct evidence_guard_guard_result {
  */
 
 struct evidence_guard_guard_result *evidence_guard_guard(const char *answer,
-							 const struct evidence_ledger *ledger);
+							 const EvidenceLedger *ledger);
 
 #endif

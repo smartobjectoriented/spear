@@ -22,6 +22,13 @@
 
 #include <common/sp.h>
 
+class IdenticalCallObservation;
+class LoopCapConfig;
+class ToolCallGuardrailConfig;
+class ToolCallGuardrailController;
+class ToolCallSignature;
+class ToolGuardrailDecision;
+
 /**
  * @brief Consecutive identical calls after which the loop notice is added.
  *
@@ -46,9 +53,30 @@
  * are and whether hard stops are enabled or not. 0 disables a cap.
  */
 
-struct loop_cap_config {
+class LoopCapConfig {
+public:
 	int64_t max_web_searches; /**< web_search calls; 50 by default. */
 	int64_t max_subagents;    /**< Subagents spawned by delegate_task; 50 by default. */
+
+	/**
+	 * @brief Creates the caps with their defaults.
+	 *
+	 * @return The caps.
+	 */
+
+	static LoopCapConfig *create();
+
+	/**
+	 * @brief Builds the caps from the "loop_caps" section of the configuration.
+	 *
+	 * A key that is absent, negative or not a number keeps its default; 0 is
+	 * valid and disables the cap.
+	 *
+	 * @param data  The section; anything but a dict gives the defaults.
+	 * @return The caps.
+	 */
+
+	static LoopCapConfig *from_mapping(const sp_val *data);
 };
 
 /**
@@ -59,7 +87,8 @@ struct loop_cap_config {
  * nobody can interrupt a model that ignores the warnings.
  */
 
-struct tool_call_guardrail_config {
+class ToolCallGuardrailConfig {
+public:
 	bool warnings_enabled;                  /**< true by default. */
 	bool hard_stop_enabled;                 /**< false by default. */
 	bool non_interactive_hard_stop_enabled; /**< true by default. */
@@ -69,9 +98,35 @@ struct tool_call_guardrail_config {
 	int64_t same_tool_failure_halt_after;   /**< 8 by default. */
 	int64_t no_progress_warn_after;         /**< 2 by default. */
 	int64_t no_progress_block_after;        /**< 5 by default. */
-	const struct sp_set *idempotent_tools;  /**< tool_guardrails_idempotent_tool_names(). */
-	const struct sp_set *mutating_tools;    /**< tool_guardrails_mutating_tool_names(). */
-	struct loop_cap_config *loop_caps;      /**< Never NULL. */
+	const Set *idempotent_tools;  /**< tool_guardrails_idempotent_tool_names(). */
+	const Set *mutating_tools;    /**< tool_guardrails_mutating_tool_names(). */
+	LoopCapConfig *loop_caps;      /**< Never NULL. */
+
+	/**
+	 * @brief Creates the thresholds with their defaults.
+	 *
+	 * @return The configuration.
+	 */
+
+	static ToolCallGuardrailConfig *create();
+
+	/**
+	 * @brief Builds the thresholds from the "tool_loop_guardrails" configuration section.
+	 *
+	 * Thresholds are read from the "warn_after" and "hard_stop_after" sub-dicts
+	 * (keys "exact_failure", "same_tool_failure", "idempotent_no_progress"), then
+	 * from the flat keys named as the fields; a value below 1 keeps the default.
+	 * On a platform that is neither interactive ("cli", "tui", "desktop", "acp")
+	 * nor a supervised task loop ("subagent", "api_server"), hard stops are
+	 * forced on unless non_interactive_hard_stop_enabled is false.
+	 *
+	 * @param data      The section; anything but a dict gives the defaults.
+	 * @param platform  Name of the platform the session runs on; may be NULL.
+	 * @return The configuration.
+	 */
+
+	static ToolCallGuardrailConfig *from_mapping(const sp_val *data,
+							       const char *platform);
 };
 
 /**
@@ -81,51 +136,157 @@ struct tool_call_guardrail_config {
  * notice is appended after it.
  */
 
-struct identical_call_observation {
+class IdenticalCallObservation {
+public:
 	const char *notice; /**< Loop notice to append after the result; NULL for none. */
 	const char *stub;   /**< Reference that replaces a duplicate result; NULL for none. */
+
+	/**
+	 * @brief Creates an observation with neither notice nor stub.
+	 *
+	 * @return The observation.
+	 */
+
+	static IdenticalCallObservation *create();
 };
 
 /** @brief Stable, non-reversible identity of a tool name and its canonical arguments. */
 
-struct tool_call_signature {
+class ToolCallSignature {
+public:
 	const char *tool_name;
 	const char *args_hash; /**< SHA-256 of the canonical arguments, in hexadecimal. */
+
+	/**
+	 * @brief Creates a signature from its two fields.
+	 *
+	 * @param tool_name  Name of the tool.
+	 * @param args_hash  Hash of its canonical arguments.
+	 * @return The signature.
+	 */
+
+	static ToolCallSignature *create(const char *tool_name, const char *args_hash);
+
+	/**
+	 * @brief Computes the signature of a call.
+	 *
+	 * @param tool_name  Name of the tool.
+	 * @param args       Parsed arguments; None reads as an empty dict.
+	 * @return The signature; NULL with a pending error on failure.
+	 * @exception TypeError when args is neither None, an empty value nor a dict.
+	 */
+
+	static ToolCallSignature *from_call(const char *tool_name, const sp_val *args);
+
+	/**
+	 * @brief The signature as public metadata, without the argument values.
+	 *
+	 * @return A dict with "tool_name" and "args_hash".
+	 */
+
+	sp_val *to_metadata() const;
+
+	/**
+	 * @brief Whether two signatures name the same call.
+	 *
+	 * @param a  A signature, or NULL.
+	 * @param b  A signature, or NULL.
+	 * @return true when both fields are equal, or both signatures are NULL.
+	 */
+
+	static bool eq(const ToolCallSignature *a, const ToolCallSignature *b);
 };
 
 /** @brief Decision of the guardrail controller about one tool call. */
 
-struct tool_guardrail_decision {
+class ToolGuardrailDecision {
+public:
 	const char *action;    /**< "allow", "warn", "block" or "halt"; "allow" by default. */
 	const char *code;      /**< Reason, e.g. "same_tool_failure_halt"; "allow" by default. */
 	const char *message;   /**< Guidance for the model; "" by default. */
 	const char *tool_name; /**< "" by default. */
 	int64_t count;         /**< Occurrences that led to the decision. */
-	struct tool_call_signature *signature; /**< NULL when none. */
+	ToolCallSignature *signature; /**< NULL when none. */
+
+	/**
+	 * @brief Creates a decision that allows the call, with the default fields.
+	 *
+	 * @return The decision.
+	 */
+
+	static ToolGuardrailDecision *create();
+
+	/**
+	 * @brief Whether the tool may run: the action is "allow" or "warn".
+	 *
+	 * @return true when the call is not refused.
+	 */
+
+	bool allows_execution() const;
+
+	/**
+	 * @brief Whether the turn must stop: the action is "block" or "halt".
+	 *
+	 * @return true for a hard stop.
+	 */
+
+	bool should_halt() const;
+
+	/**
+	 * @brief The decision as metadata.
+	 *
+	 * @return A dict with "action", "code", "message", "tool_name", "count" and,
+	 *         when there is a signature, "signature".
+	 */
+
+	sp_val *to_metadata() const;
 };
 
 /**
  * @brief Controller of the repeated failed or non-progressing calls of a turn.
  *
  * Only config is meant to be read from outside; the rest is the state that
- * tool_call_guardrail_controller_reset_for_turn() clears. The dicts keyed by
+ * ToolCallGuardrailController::reset_for_turn() clears. The dicts keyed by
  * signature use a string made of the tool name and the arguments hash.
  */
 
-struct tool_call_guardrail_controller {
-	struct tool_call_guardrail_config *config;
+class ToolCallGuardrailController {
+public:
+	ToolCallGuardrailConfig *config;
 	sp_val *exact_failure_counts;     /**< Signature to its count of failures. */
 	sp_val *same_tool_failure_counts; /**< Tool name to its count of failures. */
 	sp_val *progress_since_failure;   /**< Signature to "a mutation landed since". */
 	sp_val *no_progress;              /**< Signature to [result hash, repeat count]. */
-	struct tool_guardrail_decision *halt_decision; /**< Blocking decision of the turn. */
-	struct tool_call_signature *identical_streak_sig; /**< Call of the current streak. */
+	ToolGuardrailDecision *halt_decision; /**< Blocking decision of the turn. */
+	ToolCallSignature *identical_streak_sig; /**< Call of the current streak. */
 	const char *identical_streak_result_hash;
 	int64_t identical_streak_count;
 	const char *identical_streak_first_call_id; /**< Call that carries the full result. */
 	sp_val *persisted_result_paths;   /**< Call id to the file its result went to. */
 	int64_t turn_web_search_count;
 	int64_t turn_subagent_count;
+
+	/**
+	 * @brief Forgets everything observed: counts, streak, halt decision and caps.
+	 *
+	 * Called at the start of every turn, which is what makes the limits apply
+	 * within one turn rather than over the session.
+	 *
+	 */
+
+	void reset_for_turn();
+
+	/**
+	 * @brief Remembers the file a result was persisted to, out of the context.
+	 *
+	 * A later stub that refers to this result then carries the path, so that the
+	 * reference cannot dangle. Ignored when either argument is empty.
+	 *
+	 * @param tool_call_id  Identifier of the call whose result was persisted.
+	 * @param file_path     Path of the file.
+	 */
+
+	void record_persisted_result(const char *tool_call_id, const char *file_path);
 };
 
 /**
@@ -144,7 +305,7 @@ sp_val *tool_guardrails_safe_json_loads(const char *text, sp_val *dflt);
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_guardrails_idempotent_tool_names(void);
+const Set *tool_guardrails_idempotent_tool_names(void);
 
 /**
  * @brief The tools that change state; never treated as idempotent.
@@ -152,7 +313,7 @@ const struct sp_set *tool_guardrails_idempotent_tool_names(void);
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_guardrails_mutating_tool_names(void);
+const Set *tool_guardrails_mutating_tool_names(void);
 
 /**
  * @brief The tools that are legitimately called again with the same arguments.
@@ -162,7 +323,7 @@ const struct sp_set *tool_guardrails_mutating_tool_names(void);
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_guardrails_stall_guard_repeatable_tools(void);
+const Set *tool_guardrails_stall_guard_repeatable_tools(void);
 
 /**
  * @brief The tools whose failure is an ordinary outcome of legitimate work.
@@ -173,7 +334,7 @@ const struct sp_set *tool_guardrails_stall_guard_repeatable_tools(void);
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_guardrails_failure_tolerant_tool_names(void);
+const Set *tool_guardrails_failure_tolerant_tool_names(void);
 
 /**
  * @brief The tools whose success makes the next identical retry a new attempt.
@@ -181,7 +342,7 @@ const struct sp_set *tool_guardrails_failure_tolerant_tool_names(void);
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_guardrails_progress_reset_tool_names(void);
+const Set *tool_guardrails_progress_reset_tool_names(void);
 
 /**
  * @brief Whether a tool is exempt from the identical-call loop notice.
@@ -194,139 +355,6 @@ const struct sp_set *tool_guardrails_progress_reset_tool_names(void);
  */
 
 bool tool_guardrails_is_stall_guard_repeatable(const char *tool_name);
-
-/**
- * @brief Creates the caps with their defaults.
- *
- * @return The caps.
- */
-
-struct loop_cap_config *loop_cap_config_new(void);
-
-/**
- * @brief Builds the caps from the "loop_caps" section of the configuration.
- *
- * A key that is absent, negative or not a number keeps its default; 0 is
- * valid and disables the cap.
- *
- * @param data  The section; anything but a dict gives the defaults.
- * @return The caps.
- */
-
-struct loop_cap_config *loop_cap_config_from_mapping(const sp_val *data);
-
-/**
- * @brief Creates the thresholds with their defaults.
- *
- * @return The configuration.
- */
-
-struct tool_call_guardrail_config *tool_call_guardrail_config_new(void);
-
-/**
- * @brief Builds the thresholds from the "tool_loop_guardrails" configuration section.
- *
- * Thresholds are read from the "warn_after" and "hard_stop_after" sub-dicts
- * (keys "exact_failure", "same_tool_failure", "idempotent_no_progress"), then
- * from the flat keys named as the fields; a value below 1 keeps the default.
- * On a platform that is neither interactive ("cli", "tui", "desktop", "acp")
- * nor a supervised task loop ("subagent", "api_server"), hard stops are
- * forced on unless non_interactive_hard_stop_enabled is false.
- *
- * @param data      The section; anything but a dict gives the defaults.
- * @param platform  Name of the platform the session runs on; may be NULL.
- * @return The configuration.
- */
-
-struct tool_call_guardrail_config *tool_call_guardrail_config_from_mapping(const sp_val *data,
-									    const char *platform);
-
-/**
- * @brief Creates an observation with neither notice nor stub.
- *
- * @return The observation.
- */
-
-struct identical_call_observation *identical_call_observation_new(void);
-
-/**
- * @brief Creates a signature from its two fields.
- *
- * @param tool_name  Name of the tool.
- * @param args_hash  Hash of its canonical arguments.
- * @return The signature.
- */
-
-struct tool_call_signature *tool_call_signature_new(const char *tool_name,
-						    const char *args_hash);
-
-/**
- * @brief Computes the signature of a call.
- *
- * @param tool_name  Name of the tool.
- * @param args       Parsed arguments; None reads as an empty dict.
- * @return The signature; NULL with a pending error on failure.
- * @exception TypeError when args is neither None, an empty value nor a dict.
- */
-
-struct tool_call_signature *tool_call_signature_from_call(const char *tool_name,
-							  const sp_val *args);
-
-/**
- * @brief The signature as public metadata, without the argument values.
- *
- * @param self  The signature.
- * @return A dict with "tool_name" and "args_hash".
- */
-
-sp_val *tool_call_signature_to_metadata(const struct tool_call_signature *self);
-
-/**
- * @brief Whether two signatures name the same call.
- *
- * @param a  A signature, or NULL.
- * @param b  A signature, or NULL.
- * @return true when both fields are equal, or both signatures are NULL.
- */
-
-bool tool_call_signature_eq(const struct tool_call_signature *a,
-			    const struct tool_call_signature *b);
-
-/**
- * @brief Creates a decision that allows the call, with the default fields.
- *
- * @return The decision.
- */
-
-struct tool_guardrail_decision *tool_guardrail_decision_new(void);
-
-/**
- * @brief Whether the tool may run: the action is "allow" or "warn".
- *
- * @param self  The decision.
- * @return true when the call is not refused.
- */
-
-bool tool_guardrail_decision_allows_execution(const struct tool_guardrail_decision *self);
-
-/**
- * @brief Whether the turn must stop: the action is "block" or "halt".
- *
- * @param self  The decision.
- * @return true for a hard stop.
- */
-
-bool tool_guardrail_decision_should_halt(const struct tool_guardrail_decision *self);
-
-/**
- * @brief The decision as metadata.
- *
- * @param self  The decision.
- * @return A dict with "action", "code", "message", "tool_name", "count" and,
- *         when there is a signature, "signature".
- */
-
-sp_val *tool_guardrail_decision_to_metadata(const struct tool_guardrail_decision *self);
 
 /**
  * @brief The canonical JSON of parsed tool arguments: sorted keys, compact.
@@ -364,19 +392,8 @@ bool tool_guardrails_classify_tool_failure(const char *tool_name, const char *re
  * @return The controller.
  */
 
-struct tool_call_guardrail_controller *
-tool_call_guardrail_controller_new(struct tool_call_guardrail_config *config);
-
-/**
- * @brief Forgets everything observed: counts, streak, halt decision and caps.
- *
- * Called at the start of every turn, which is what makes the limits apply
- * within one turn rather than over the session.
- *
- * @param self  The controller.
- */
-
-void tool_call_guardrail_controller_reset_for_turn(struct tool_call_guardrail_controller *self);
+ToolCallGuardrailController *
+tool_call_guardrail_controller_new(ToolCallGuardrailConfig *config);
 
 /**
  * @brief The blocking decision reached in this turn.
@@ -385,8 +402,8 @@ void tool_call_guardrail_controller_reset_for_turn(struct tool_call_guardrail_co
  * @return The last block or halt decision; NULL when there is none.
  */
 
-struct tool_guardrail_decision *
-tool_call_guardrail_controller_halt_decision(const struct tool_call_guardrail_controller *self);
+ToolGuardrailDecision *
+tool_call_guardrail_controller_halt_decision(const ToolCallGuardrailController *self);
 
 /**
  * @brief Decides whether a call may run.
@@ -404,8 +421,8 @@ tool_call_guardrail_controller_halt_decision(const struct tool_call_guardrail_co
  * @return An "allow" or a "block" decision, never NULL.
  */
 
-struct tool_guardrail_decision *
-tool_call_guardrail_controller_before_call(struct tool_call_guardrail_controller *self,
+ToolGuardrailDecision *
+tool_call_guardrail_controller_before_call(ToolCallGuardrailController *self,
 					   const char *tool_name, const sp_val *args);
 
 /**
@@ -428,8 +445,8 @@ tool_call_guardrail_controller_before_call(struct tool_call_guardrail_controller
  * @return The decision, never NULL.
  */
 
-struct tool_guardrail_decision *
-tool_call_guardrail_controller_after_call(struct tool_call_guardrail_controller *self,
+ToolGuardrailDecision *
+tool_call_guardrail_controller_after_call(ToolCallGuardrailController *self,
 					  const char *tool_name, const sp_val *args,
 					  const char *result, const sp_val *failed);
 
@@ -447,7 +464,7 @@ tool_call_guardrail_controller_after_call(struct tool_call_guardrail_controller 
  */
 
 const char *
-tool_call_guardrail_controller_observe_identical_call(struct tool_call_guardrail_controller *self,
+tool_call_guardrail_controller_observe_identical_call(ToolCallGuardrailController *self,
 						      const char *tool_name, const sp_val *args,
 						      const char *result);
 
@@ -474,26 +491,11 @@ tool_call_guardrail_controller_observe_identical_call(struct tool_call_guardrail
  * @return The observation, never NULL.
  */
 
-struct identical_call_observation *
-tool_call_guardrail_controller_observe_call(struct tool_call_guardrail_controller *self,
+IdenticalCallObservation *
+tool_call_guardrail_controller_observe_call(ToolCallGuardrailController *self,
 					    const char *tool_name, const sp_val *args,
 					    const char *result, const char *tool_call_id,
 					    bool failed);
-
-/**
- * @brief Remembers the file a result was persisted to, out of the context.
- *
- * A later stub that refers to this result then carries the path, so that the
- * reference cannot dangle. Ignored when either argument is empty.
- *
- * @param self          The controller.
- * @param tool_call_id  Identifier of the call whose result was persisted.
- * @param file_path     Path of the file.
- */
-
-void tool_call_guardrail_controller_record_persisted_result(
-	struct tool_call_guardrail_controller *self, const char *tool_call_id,
-	const char *file_path);
 
 /**
  * @brief The tool message content that stands for a blocked call.
@@ -502,7 +504,7 @@ void tool_call_guardrail_controller_record_persisted_result(
  * @return JSON text with "error" (the message) and "guardrail" (the metadata).
  */
 
-char *tool_guardrails_toolguard_synthetic_result(const struct tool_guardrail_decision *decision);
+char *tool_guardrails_toolguard_synthetic_result(const ToolGuardrailDecision *decision);
 
 /**
  * @brief Appends the guidance of a decision to a tool result.
@@ -516,6 +518,6 @@ char *tool_guardrails_toolguard_synthetic_result(const struct tool_guardrail_dec
 
 const char *
 tool_guardrails_append_toolguard_guidance(const char *result,
-					  const struct tool_guardrail_decision *decision);
+					  const ToolGuardrailDecision *decision);
 
 #endif

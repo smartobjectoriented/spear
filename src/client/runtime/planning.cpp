@@ -20,22 +20,6 @@ static const char COMPLEX[] =
 static const char KNOWN_FILE[] = "(?:^|\\s)[\\w./-]+\\.[A-Za-z0-9]{1,8}(?=\\s|$|[:,])";
 
 /**
- * @brief The policy holds no state; the member only gives the struct a size.
- */
-
-struct planning_policy {
-	char unused;
-};
-
-/**
- * @brief The service holds no state; the member only gives the struct a size.
- */
-
-struct planning_service {
-	char unused;
-};
-
-/**
  * @brief Builds a planning decision.
  *
  * @param should_plan  Whether the task gets a plan.
@@ -59,9 +43,9 @@ static struct planning_decision *planning_decision_new(bool should_plan, const c
  * @return The policy; it holds no state.
  */
 
-struct planning_policy *planning_policy_new(void)
+PlanningPolicy *PlanningPolicy::create()
 {
-	return SP_NEW(struct planning_policy);
+	return SP_NEW(PlanningPolicy);
 }
 
 /**
@@ -70,7 +54,6 @@ struct planning_policy *planning_policy_new(void)
  * Exploration, several acceptance criteria or wording that announces ordered
  * multi-step work trigger a plan; naming a file does not.
  *
- * @param self                  Policy.
  * @param objective             Text of the request.
  * @param acceptance_criteria   Criteria of the task; NULL means none.
  * @param exploration_required  Whether an exploration runs first.
@@ -78,11 +61,10 @@ struct planning_policy *planning_policy_new(void)
  * @return The decision.
  */
 
-struct planning_decision *planning_policy_decide(const struct planning_policy *self,
-						 const char *objective,
-						 const struct sp_strv *acceptance_criteria,
+struct planning_decision *PlanningPolicy::decide(const char *objective,
+						 const Strv *acceptance_criteria,
 						 bool exploration_required,
-						 const struct sp_strv *known_files)
+						 const Strv *known_files) const
 {
 	if (exploration_required)
 		return planning_decision_new(true, "exploration-dependent task");
@@ -90,7 +72,7 @@ struct planning_decision *planning_policy_decide(const struct planning_policy *s
 	if (acceptance_criteria && acceptance_criteria->len >= 2)
 		return planning_decision_new(true, "multiple acceptance criteria");
 
-	if (sp_re_search_p(COMPLEX, SP_RE_I | SP_RE_S, objective))
+	if (Re::search_p(COMPLEX, SP_RE_I | SP_RE_S, objective))
 		return planning_decision_new(true, "ordered multi-step task");
 
 	/*
@@ -98,7 +80,7 @@ struct planning_decision *planning_policy_decide(const struct planning_policy *s
 	 * plan; the default below is likewise not to plan.
 	 */
 
-	if ((known_files && known_files->len) || sp_re_search_p(KNOWN_FILE, 0, objective))
+	if ((known_files && known_files->len) || Re::search_p(KNOWN_FILE, 0, objective))
 		return planning_decision_new(false, "simple known-location task");
 
 	return planning_decision_new(false, "no deterministic planning trigger");
@@ -116,18 +98,18 @@ struct planning_decision *planning_policy_decide(const struct planning_policy *s
  * @return The definition.
  */
 
-struct plan_step_definition *plan_step_definition_new(const char *step_id, const char *objective,
-						      const struct sp_strv *dependencies,
-						      const struct sp_strv *completion_criteria,
-						      bool requires_evidence)
+PlanStepDefinition *PlanStepDefinition::create(const char *step_id, const char *objective,
+							const Strv *dependencies,
+							const Strv *completion_criteria,
+							bool requires_evidence)
 {
-	struct plan_step_definition *self = SP_NEW(struct plan_step_definition);
+	PlanStepDefinition *self = SP_NEW(PlanStepDefinition);
 
 	self->step_id = step_id;
 	self->objective = objective;
-	self->dependencies = dependencies ? sp_strv_copy(dependencies) : sp_strv_new();
-	self->completion_criteria = completion_criteria ? sp_strv_copy(completion_criteria)
-							: sp_strv_new();
+	self->dependencies = dependencies ? dependencies->copy() : Strv::create();
+	self->completion_criteria = completion_criteria ? completion_criteria->copy()
+							: Strv::create();
 	self->requires_evidence = requires_evidence;
 
 	return self;
@@ -137,18 +119,18 @@ struct plan_step_definition *plan_step_definition_new(const char *step_id, const
  * @brief Builds the outcome of a planning call.
  *
  * @param created  Whether a plan was recorded.
- * @param steps    struct plan_step_definition * items; NULL for none.
+ * @param steps    PlanStepDefinition * items; NULL for none.
  * @param error    Why nothing was recorded; NULL when created.
  * @return The result.
  */
 
-static struct plan_creation_result *plan_creation_result_new(bool created, struct sp_vec *steps,
+static struct plan_creation_result *plan_creation_result_new(bool created, Vec *steps,
 							     const char *error)
 {
 	struct plan_creation_result *self = SP_NEW(struct plan_creation_result);
 
 	self->created = created;
-	self->steps = steps ? steps : sp_vec_new();
+	self->steps = steps ? steps : Vec::create();
 	self->error = error;
 
 	return self;
@@ -160,9 +142,9 @@ static struct plan_creation_result *plan_creation_result_new(bool created, struc
  * @return The service; it holds no state.
  */
 
-struct planning_service *planning_service_new(void)
+PlanningService *PlanningService::create_()
 {
-	return SP_NEW(struct planning_service);
+	return SP_NEW(PlanningService);
 }
 
 /**
@@ -235,21 +217,21 @@ static int subscript(const sp_val *obj, const char *key, sp_val **out)
  * @exception TypeError when the value cannot be iterated.
  */
 
-static struct sp_strv *texts_of(const sp_val *value)
+static Strv *texts_of(const sp_val *value)
 {
-	struct sp_strv *texts = sp_strv_new();
+	Strv *texts = Strv::create();
 	const char *key, *p;
 	sp_val *item;
 
 	switch (spv_kind(value)) {
 	case SPV_LIST:
 		SPV_LIST_FOREACH(value, item)
-			sp_strv_push(texts, spv_to_str(item));
+			texts->push(spv_to_str(item));
 
 		return texts;
 	case SPV_DICT:
 		SPV_DICT_FOREACH(value, key, item)
-			sp_strv_push(texts, key);
+			texts->push(key);
 
 		return texts;
 	case SPV_STR:
@@ -257,12 +239,12 @@ static struct sp_strv *texts_of(const sp_val *value)
 			const char *start = p;
 
 			sp_utf8_next(&p);
-			sp_strv_push(texts, sp_strndup(start, (size_t)(p - start)));
+			texts->push(sp_strndup(start, (size_t)(p - start)));
 		}
 
 		return texts;
 	default:
-		return static_cast<struct sp_strv*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(value)));
+		return static_cast<Strv*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(value)));
 	}
 }
 
@@ -274,16 +256,16 @@ static struct sp_strv *texts_of(const sp_val *value)
  *
  * @param text           The model's answer.
  * @param maximum_steps  Largest plan accepted.
- * @return struct plan_step_definition * items; NULL with a pending error.
+ * @return PlanStepDefinition * items; NULL with a pending error.
  * @exception JSONDecodeError when the answer is not JSON.
  * @exception KeyError, TypeError, ValueError when it is not a valid plan.
  */
 
-static struct sp_vec *parse_plan(const char *text, int64_t maximum_steps)
+static Vec *parse_plan(const char *text, int64_t maximum_steps)
 {
-	struct sp_strv *dependencies, *criteria;
+	Strv *dependencies, *criteria;
 	sp_val *raw, *rows, *row, *step_id, *objective, *value;
-	struct sp_vec *steps = sp_vec_new();
+	Vec *steps = Vec::create();
 	bool requires_evidence;
 
 	raw = sp_json_loads(text);
@@ -294,7 +276,7 @@ static struct sp_vec *parse_plan(const char *text, int64_t maximum_steps)
 		return NULL;
 
 	if (!spv_is_list(rows) || spv_len(rows) <= 1 || (int64_t)spv_len(rows) > maximum_steps)
-		return static_cast<struct sp_vec*>(sp_raise(&ValueError, "plan must contain 2-8 steps"));
+		return static_cast<Vec*>(sp_raise(&ValueError, "plan must contain 2-8 steps"));
 
 	SPV_LIST_FOREACH(rows, row) {
 		if (subscript(row, "step_id", &step_id) < 0 ||
@@ -302,19 +284,19 @@ static struct sp_vec *parse_plan(const char *text, int64_t maximum_steps)
 			return NULL;
 
 		dependencies = spv_has(row, "dependencies")
-			     ? texts_of(spv_get(row, "dependencies")) : sp_strv_new();
+			     ? texts_of(spv_get(row, "dependencies")) : Strv::create();
 		if (!dependencies)
 			return NULL;
 
 		criteria = spv_has(row, "completion_criteria")
-			 ? texts_of(spv_get(row, "completion_criteria")) : sp_strv_new();
+			 ? texts_of(spv_get(row, "completion_criteria")) : Strv::create();
 		if (!criteria)
 			return NULL;
 
 		value = spv_get(row, "requires_evidence");
 		requires_evidence = spv_has(row, "requires_evidence") ? spv_truthy(value) : true;
 
-		sp_vec_push(steps, plan_step_definition_new(spv_to_str(step_id),
+		steps->push(PlanStepDefinition::create(spv_to_str(step_id),
 							    spv_to_str(objective), dependencies,
 							    criteria, requires_evidence));
 	}
@@ -330,15 +312,15 @@ static struct sp_vec *parse_plan(const char *text, int64_t maximum_steps)
  * @exception BudgetExceeded when the call does not fit.
  */
 
-static int charge_call(struct budget_manager *budget)
+static int charge_call(BudgetManager *budget)
 {
 	if (!budget)
 		return 0;
 
-	if (budget_manager_consume(budget, BUDGET_KIND_PRIMARY_MODEL_CALLS, 1, false) < 0)
+	if (budget->consume(BUDGET_KIND_PRIMARY_MODEL_CALLS, 1, false) < 0)
 		return -1;
 
-	return budget_manager_consume(budget, BUDGET_KIND_MODEL_TURNS, 1, false);
+	return budget->consume(BUDGET_KIND_MODEL_TURNS, 1, false);
 }
 
 /**
@@ -353,8 +335,8 @@ static int charge_call(struct budget_manager *budget)
  * @exception BudgetExceeded when the tokens do not fit.
  */
 
-static int charge_tokens(struct budget_manager *budget, const sp_val *prompt,
-			 const struct model_turn *turn, const sp_val *input_tokens,
+static int charge_tokens(BudgetManager *budget, const sp_val *prompt,
+			 const ModelTurn *turn, const sp_val *input_tokens,
 			 const sp_val *output_tokens)
 {
 	int64_t amount;
@@ -366,14 +348,14 @@ static int charge_tokens(struct budget_manager *budget, const sp_val *prompt,
 	if (!amount)
 		amount = (int64_t)strlen(sp_json_dumps(prompt)) / 4 + 1;
 
-	if (budget_manager_consume(budget, BUDGET_KIND_INPUT_TOKENS, amount, !input_tokens) < 0)
+	if (budget->consume(BUDGET_KIND_INPUT_TOKENS, amount, !input_tokens) < 0)
 		return -1;
 
 	amount = spv_as_int(output_tokens, 0);
 	if (!amount)
 		amount = (int64_t)sp_cplen(turn->text) / 4 + 1;
 
-	return budget_manager_consume(budget, BUDGET_KIND_OUTPUT_TOKENS, amount, !output_tokens);
+	return budget->consume(BUDGET_KIND_OUTPUT_TOKENS, amount, !output_tokens);
 }
 
 /**
@@ -386,31 +368,30 @@ static int charge_tokens(struct budget_manager *budget, const sp_val *prompt,
  * @return The turn; NULL with a pending error.
  */
 
-static struct model_turn *complete_plan(struct agent_context *context, const sp_val *prompt)
+static ModelTurn *complete_plan(AgentContext *context, const sp_val *prompt)
 {
 	struct runtime_observer *observer = context->observer;
 	struct runtime_observer_activity *activity;
-	struct conversation_message *message;
-	struct model_turn *turn = NULL;
+	ConversationMessage *message;
+	ModelTurn *turn = NULL;
 	struct sp_err_state *pending;
-	struct sp_vec *conversation;
+	Vec *conversation;
 
 	activity = observer->model_activity(observer->self, "Planning…");
 	if (!activity)
 		return NULL;
 
-	message = conversation_message_of(
+	message = ConversationMessage::of(
 		"user", NULL,
-		text_block_new(sp_json_dumps_ex(prompt, SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1)),
+		TextBlock::create(sp_json_dumps_ex(prompt, SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1)),
 		NULL);
 
 	if (message) {
-		conversation = sp_vec_new();
-		sp_vec_push(conversation, message);
-		turn = model_backend_complete(
-			context->backend,
+		conversation = Vec::create();
+		conversation->push(message);
+		turn = context->backend->get_complete(
 			"Create a concise implementation plan without mutating anything.",
-			conversation, sp_vec_new(), false, activity->tick, activity->tick_ctx);
+			conversation, Vec::create(), false, activity->tick, activity->tick_ctx);
 	}
 
 	pending = sp_err_fetch();
@@ -450,25 +431,23 @@ static sp_val *usage_count(const sp_val *usage, const char *first, const char *o
  * persisted as a session event. Budget exhaustion, a model failure and a
  * malformed plan are reported in the result, never raised.
  *
- * @param self           Service.
  * @param context        Runtime context of the task.
  * @param maximum_steps  Largest plan accepted; see PLANNING_DEFAULT_MAXIMUM_STEPS.
  * @return The result; NULL with a pending error when tracing or persisting
  *         the plan fails.
  */
 
-struct plan_creation_result *planning_service_create(struct planning_service *self,
-						     struct agent_context *context,
+struct plan_creation_result *PlanningService::create(AgentContext *context,
 						     int64_t maximum_steps)
 {
-	struct working_state *state = context->working_state;
-	struct budget_manager *budget = context->budget_manager;
-	const char *task_id = agent_context_task_id(context);
+	WorkingState *state = context->working_state;
+	BudgetManager *budget = context->budget_manager;
+	const char *task_id = context->task_id();
 	sp_val *prompt, *input_tokens, *output_tokens;
 	struct trace_fields fields;
-	struct model_turn *turn;
-	struct trace_span *span;
-	struct sp_vec *steps;
+	ModelTurn *turn;
+	TraceSpan *span;
+	Vec *steps;
 	const char *message;
 
 	if (state->plan_steps->len)
@@ -491,7 +470,7 @@ struct plan_creation_result *planning_service_create(struct planning_service *se
 						"raw_content_recorded", spv_bool(false), NULL),
 		};
 		sp_err_clear();
-		trace_emitter_emit(context->trace, EVENT_TYPE_BUDGET_EXHAUSTED, task_id, &fields);
+		context->trace->emit(EVENT_TYPE_BUDGET_EXHAUSTED, task_id, &fields);
 
 		return plan_creation_result_new(false, NULL, message);
 	}
@@ -501,7 +480,7 @@ struct plan_creation_result *planning_service_create(struct planning_service *se
 		.metadata = spv_dict_of("phase", spv_str("planning"), "tools_exposed", spv_int(0),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(context->trace, EVENT_TYPE_PLAN_CREATED, task_id, &fields);
+	context->trace->emit(EVENT_TYPE_PLAN_CREATED, task_id, &fields);
 
 	prompt = spv_dict_of(
 		"objective", spv_str(state->objective),
@@ -519,7 +498,7 @@ struct plan_creation_result *planning_service_create(struct planning_service *se
 		.metadata = spv_dict_of("purpose", spv_str("planning"), "use_tools", spv_bool(false),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	span = trace_emitter_start_span(context->trace, EVENT_TYPE_MODEL_CALL_STARTED,
+	span = context->trace->start_span(EVENT_TYPE_MODEL_CALL_STARTED,
 					EVENT_TYPE_MODEL_CALL_FINISHED,
 					EVENT_TYPE_MODEL_CALL_FAILED, task_id, &fields);
 
@@ -534,7 +513,7 @@ struct plan_creation_result *planning_service_create(struct planning_service *se
 		sp_err_clear();
 		fields = (struct trace_fields){ .provider = context->provider,
 						.model = context->model };
-		trace_span_fail(span, type, message, &fields);
+		span->fail(type, message, &fields);
 
 		return plan_creation_result_new(false, NULL,
 						sp_fmt("planning model failed: %s", type->name));
@@ -550,7 +529,7 @@ struct plan_creation_result *planning_service_create(struct planning_service *se
 		message = sp_err_msg();
 		sp_err_clear();
 		fields = (struct trace_fields){ .error_category = "budget_exhausted" };
-		trace_span_fail(span, NULL, message, &fields);
+		span->fail(NULL, message, &fields);
 
 		return plan_creation_result_new(false, NULL, message);
 	}
@@ -562,7 +541,7 @@ struct plan_creation_result *planning_service_create(struct planning_service *se
 
 	if (turn->stop_reason == STOP_REASON_ERROR) {
 		fields = (struct trace_fields){ .error_category = "model_error" };
-		trace_span_fail(span, NULL, sp_or(turn->error, "planning model failed"), &fields);
+		span->fail(NULL, sp_or(turn->error, "planning model failed"), &fields);
 	} else {
 		fields = (struct trace_fields){
 			.provider = context->provider,
@@ -572,7 +551,7 @@ struct plan_creation_result *planning_service_create(struct planning_service *se
 			.metadata = spv_dict_of("purpose", spv_str("planning"),
 						"use_tools", spv_bool(false), NULL),
 		};
-		trace_span_finish(span, &fields);
+		span->finish(&fields);
 	}
 
 	if (turn->stop_reason == STOP_REASON_ERROR)
@@ -585,7 +564,7 @@ struct plan_creation_result *planning_service_create(struct planning_service *se
 	 */
 
 	steps = parse_plan(turn->text, maximum_steps);
-	if (!steps || planning_service_apply(context, steps) < 0) {
+	if (!steps || PlanningService::apply(context, steps) < 0) {
 		if (!sp_err_is(&KeyError) && !sp_err_is(&TypeError) && !sp_err_is(&ValueError))
 			return NULL;
 
@@ -600,7 +579,7 @@ struct plan_creation_result *planning_service_create(struct planning_service *se
 		.metadata = spv_dict_of("step_count", spv_int((int64_t)steps->len),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(context->trace, EVENT_TYPE_PLAN_CREATED, task_id, &fields);
+	context->trace->emit(EVENT_TYPE_PLAN_CREATED, task_id, &fields);
 
 	if (recording_mixin_persist_session_event(
 		    context, SESSION_EVENT_TYPE_PLAN_RECORDED,
@@ -618,17 +597,17 @@ struct plan_creation_result *planning_service_create(struct planning_service *se
  * also rules out cycles.
  *
  * @param context  Runtime context of the task.
- * @param steps    struct plan_step_definition * items, in order.
+ * @param steps    PlanStepDefinition * items, in order.
  * @return 0, or -1 with a pending error.
  * @exception ValueError when an identifier is blank or repeated, a dependency
  *            does not refer to an earlier step, or a completion criterion is
  *            blank.
  */
 
-int planning_service_apply(struct agent_context *context, const struct sp_vec *steps)
+int PlanningService::apply(AgentContext *context, const Vec *steps)
 {
-	struct sp_map *existing = context->working_state->plan_steps;
-	struct sp_set *known = sp_set_new();
+	Map *existing = context->working_state->plan_steps;
+	Set *known = Set::create();
 	size_t i, j;
 
 	/*
@@ -637,15 +616,15 @@ int planning_service_apply(struct agent_context *context, const struct sp_vec *s
 	 */
 
 	for (i = 0; i < steps->len; i++) {
-		const struct plan_step_definition *step =
-			SP_VEC_AT(struct plan_step_definition, steps, i);
+		const PlanStepDefinition *step =
+			SP_VEC_AT(PlanStepDefinition, steps, i);
 
 		if (sp_empty(sp_strip(step->step_id)) || sp_empty(sp_strip(step->objective)) ||
-		    sp_set_has(known, step->step_id) || sp_map_has(existing, step->step_id))
+		    Set::has(known, step->step_id) || existing->has(step->step_id))
 			return SP_RAISE_INT(&ValueError, "plan step identifiers must be unique");
 
 		for (j = 0; j < step->dependencies->len; j++)
-			if (!sp_set_has(known, step->dependencies->items[j]))
+			if (!Set::has(known, step->dependencies->items[j]))
 				return SP_RAISE_INT(&ValueError,
 						    "plan dependencies must refer to earlier steps");
 
@@ -654,14 +633,14 @@ int planning_service_apply(struct agent_context *context, const struct sp_vec *s
 				return SP_RAISE_INT(&ValueError,
 						    "plan completion criteria cannot be empty");
 
-		sp_set_add(known, step->step_id);
+		Set::add(known, step->step_id);
 	}
 
 	/* Only now, with the whole plan proven consistent, is anything applied. */
 
 	for (i = 0; i < steps->len; i++) {
-		const struct plan_step_definition *step =
-			SP_VEC_AT(struct plan_step_definition, steps, i);
+		const PlanStepDefinition *step =
+			SP_VEC_AT(PlanStepDefinition, steps, i);
 		sp_val *data = spv_dict_of(
 			"step_id", spv_str(step->step_id),
 			"description", spv_str(step->objective),
@@ -669,7 +648,7 @@ int planning_service_apply(struct agent_context *context, const struct sp_vec *s
 			"completion_criteria", spv_from_strv(step->completion_criteria),
 			"requires_evidence", spv_bool(step->requires_evidence), NULL);
 
-		if (!agent_context_apply_state_event(context, STATE_EVENT_TYPE_PLAN_STEP_ADDED,
+		if (!context->apply_state_event(STATE_EVENT_TYPE_PLAN_STEP_ADDED,
 						     STATE_SOURCE_HARNESS, data))
 			return -1;
 	}
@@ -685,13 +664,13 @@ int planning_service_apply(struct agent_context *context, const struct sp_vec *s
  * @return 0, or -1 with the pending error of the state event.
  */
 
-int planning_service_start_step(struct agent_context *context, const char *step_id)
+int PlanningService::start_step(AgentContext *context, const char *step_id)
 {
 	sp_val *data = spv_dict_of("step_id", spv_str(step_id),
-				   "status", spv_str(plan_step_status_str(PLAN_STEP_STATUS_ACTIVE)),
+				   "status", spv_str(PlanStep::status_str(PLAN_STEP_STATUS_ACTIVE)),
 				   NULL);
 
-	if (!agent_context_apply_state_event(context, STATE_EVENT_TYPE_PLAN_STEP_UPDATED,
+	if (!context->apply_state_event(STATE_EVENT_TYPE_PLAN_STEP_UPDATED,
 					     STATE_SOURCE_HARNESS, data))
 		return -1;
 
@@ -707,15 +686,15 @@ int planning_service_start_step(struct agent_context *context, const char *step_
  * @return 0, or -1 with the pending error of the state event.
  */
 
-int planning_service_complete_step(struct agent_context *context, const char *step_id,
-				   const struct sp_strv *evidence)
+int PlanningService::complete_step(AgentContext *context, const char *step_id,
+				   const Strv *evidence)
 {
 	sp_val *data = spv_dict_of(
 		"step_id", spv_str(step_id),
-		"status", spv_str(plan_step_status_str(PLAN_STEP_STATUS_COMPLETED)),
-		"evidence_action_ids", spv_from_strv(evidence ? evidence : sp_strv_new()), NULL);
+		"status", spv_str(PlanStep::status_str(PLAN_STEP_STATUS_COMPLETED)),
+		"evidence_action_ids", spv_from_strv(evidence ? evidence : Strv::create()), NULL);
 
-	if (!agent_context_apply_state_event(context, STATE_EVENT_TYPE_PLAN_STEP_UPDATED,
+	if (!context->apply_state_event(STATE_EVENT_TYPE_PLAN_STEP_UPDATED,
 					     STATE_SOURCE_HARNESS, data))
 		return -1;
 
@@ -734,18 +713,18 @@ int planning_service_complete_step(struct agent_context *context, const char *st
  * @return 0, or -1 with the pending error of the state event.
  */
 
-int planning_service_revise_step(struct agent_context *context, const char *step_id,
+int PlanningService::revise_step(AgentContext *context, const char *step_id,
 				 const char *objective, const char *reason,
 				 enum plan_step_status status)
 {
-	const char *status_name = plan_step_status_str(status);
+	const char *status_name = PlanStep::status_str(status);
 	struct trace_fields fields;
 	sp_val *data;
 
 	data = spv_dict_of("step_id", spv_str(step_id), "description", spv_str(objective),
 			   "reason", spv_str(reason), "status", spv_str(status_name), NULL);
 
-	if (!agent_context_apply_state_event(context, STATE_EVENT_TYPE_PLAN_STEP_REVISED,
+	if (!context->apply_state_event(STATE_EVENT_TYPE_PLAN_STEP_REVISED,
 					     STATE_SOURCE_HARNESS, data))
 		return -1;
 
@@ -755,7 +734,7 @@ int planning_service_revise_step(struct agent_context *context, const char *step
 					"status", spv_str(status_name),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(context->trace, EVENT_TYPE_PLAN_REVISED, agent_context_task_id(context),
+	context->trace->emit(EVENT_TYPE_PLAN_REVISED, context->task_id(),
 			   &fields);
 
 	return 0;
@@ -771,11 +750,11 @@ int planning_service_revise_step(struct agent_context *context, const char *step
  *         with a pending error when the state event fails.
  */
 
-const char *planning_service_start_next(struct agent_context *context)
+const char *PlanningService::start_next(AgentContext *context)
 {
-	struct sp_map *plan_steps = context->working_state->plan_steps;
+	Map *plan_steps = context->working_state->plan_steps;
 	struct trace_fields fields;
-	struct plan_step *step;
+	PlanStep *step;
 	const char *step_id;
 	size_t i;
 
@@ -792,7 +771,7 @@ const char *planning_service_start_next(struct agent_context *context)
 
 		for (i = 0; i < step->dependencies->len && ready; i++) {
 			const char *item = step->dependencies->items[i];
-			const struct plan_step *dependency = static_cast<const struct plan_step*>(sp_map_get(plan_steps, item));
+			const PlanStep *dependency = static_cast<const PlanStep*>(plan_steps->get(item));
 
 			if (!dependency)
 				return static_cast<const char*>(sp_raise(&KeyError, "%s", sp_repr(item)));
@@ -806,7 +785,7 @@ const char *planning_service_start_next(struct agent_context *context)
 
 		/* The plan is keyed by step id, so the key is the step's own id. */
 
-		if (planning_service_start_step(context, step_id) < 0)
+		if (PlanningService::start_step(context, step_id) < 0)
 			return NULL;
 
 		fields = (struct trace_fields){
@@ -814,8 +793,8 @@ const char *planning_service_start_next(struct agent_context *context)
 			.metadata = spv_dict_of("step_id", spv_str(step_id),
 						"raw_content_recorded", spv_bool(false), NULL),
 		};
-		trace_emitter_emit(context->trace, EVENT_TYPE_PLAN_STEP_STARTED,
-				   agent_context_task_id(context), &fields);
+		context->trace->emit(EVENT_TYPE_PLAN_STEP_STARTED,
+				   context->task_id(), &fields);
 
 		return step_id;
 	}
@@ -837,8 +816,8 @@ const char *planning_service_start_next(struct agent_context *context)
  * @exception KeyError when the evidence kind is not one of the four.
  */
 
-bool planning_service_advance(struct agent_context *context, const char *evidence_kind,
-			      const struct sp_strv *evidence)
+bool PlanningService::advance(AgentContext *context, const char *evidence_kind,
+			      const Strv *evidence)
 {
 	static const char *const patterns[][2] = {
 		{ "exploration", "locat|explor|inspect|discover|analy[sz]|understand" },
@@ -846,7 +825,7 @@ bool planning_service_advance(struct agent_context *context, const char *evidenc
 		{ "verification", "test|verify|build|lint|check" },
 		{ "review", "review|accept|final" },
 	};
-	struct plan_step *step = working_state_current_step(context->working_state);
+	PlanStep *step = context->working_state->current_step();
 	const char *pattern = NULL;
 	struct trace_fields fields;
 	size_t i;
@@ -869,10 +848,10 @@ bool planning_service_advance(struct agent_context *context, const char *evidenc
 		return false;
 	}
 
-	if (!sp_re_search_p(pattern, SP_RE_I, step->description))
+	if (!Re::search_p(pattern, SP_RE_I, step->description))
 		return false;
 
-	if (planning_service_complete_step(context, step->step_id, evidence) < 0)
+	if (PlanningService::complete_step(context, step->step_id, evidence) < 0)
 		return false;
 
 	fields = (struct trace_fields){
@@ -883,10 +862,10 @@ bool planning_service_advance(struct agent_context *context, const char *evidenc
 					spv_int(evidence ? (int64_t)evidence->len : 0),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(context->trace, EVENT_TYPE_PLAN_STEP_COMPLETED,
-			   agent_context_task_id(context), &fields);
+	context->trace->emit(EVENT_TYPE_PLAN_STEP_COMPLETED,
+			   context->task_id(), &fields);
 
-	planning_service_start_next(context);
+	PlanningService::start_next(context);
 	if (sp_err())
 		return false;
 

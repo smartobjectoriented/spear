@@ -19,26 +19,29 @@
 
 #include <common/sp.h>
 
+class ProtectedTrees;
+
 struct command_policy_git_step;
 
 /**
  * @brief What one root holds that no command may write. Immutable once built.
  */
 
-struct protected_trees {
-	struct sp_strv *git;     /**< `.git` directories and files, and the git directories
+class ProtectedTrees {
+public:
+	Strv *git;     /**< `.git` directories and files, and the git directories
 				  *   `.git` files name; sorted, each once */
-	struct sp_strv *outputs; /**< generated directories and snapshot copies; sorted */
-	struct sp_strv *control; /**< the fingerprints a guard keeps beside its trees; sorted */
+	Strv *outputs; /**< generated directories and snapshot copies; sorted */
+	Strv *control; /**< the fingerprints a guard keeps beside its trees; sorted */
+
+	/**
+	 * @brief Builds a record that holds nothing.
+	 *
+	 * @return The record, its three lists empty.
+	 */
+
+	static ProtectedTrees *create();
 };
-
-/**
- * @brief Builds a record that holds nothing.
- *
- * @return The record, its three lists empty.
- */
-
-struct protected_trees *protected_trees_new(void);
 
 /**
  * @brief The protected trees under a root, walked once and then cached.
@@ -51,7 +54,7 @@ struct protected_trees *protected_trees_new(void);
  *         looked at.
  */
 
-struct protected_trees *write_protection_trees(const char *root);
+ProtectedTrees *write_protection_trees(const char *root);
 
 /**
  * @brief Drops the cache: the next command walks every root again.
@@ -66,7 +69,7 @@ void write_protection_forget(void);
  * followed through the cd and -C steps before it. Nothing when a step cannot
  * be followed, and nothing outside the roots.
  *
- * @param steps    What command_policy_git_writes() found, in order, as
+ * @param steps    What CommandPolicy::git_writes() found, in order, as
  *                 struct command_policy_git_step. NULL holds no step.
  * @param roots    The workspace's roots.
  * @param cwd      Directory the command starts in, when absolute; NULL, the
@@ -76,9 +79,9 @@ void write_protection_forget(void);
  * @return The git directories, each once, in the order they were met.
  */
 
-struct sp_strv *write_protection_git_dirs(const struct sp_vec *steps,
-					  const struct sp_strv *roots, const char *cwd,
-					  const struct sp_map *aliases);
+Strv *write_protection_git_dirs(const Vec *steps,
+					  const Strv *roots, const char *cwd,
+					  const Map *aliases);
 
 /**
  * @brief The root among several that holds a path.
@@ -89,7 +92,7 @@ struct sp_strv *write_protection_git_dirs(const struct sp_vec *steps,
  * @return The root, or "" when none holds the path.
  */
 
-const char *write_protection_within(const char *path, const struct sp_strv *roots);
+const char *write_protection_within(const char *path, const Strv *roots);
 
 /**
  * @brief Protected files a command may reach, as host paths under the roots.
@@ -114,9 +117,9 @@ const char *write_protection_within(const char *path, const struct sp_strv *root
  * @exception OSError when a named file vanishes while it is being sized.
  */
 
-struct sp_strv *write_protection_command_files(const char *command, const struct sp_strv *roots,
+Strv *write_protection_command_files(const char *command, const Strv *roots,
 					       const char *cwd, bool build,
-					       const struct sp_map *aliases);
+					       const Map *aliases);
 
 /**
  * @brief When SPEAR started: a file changed since is this session's work.

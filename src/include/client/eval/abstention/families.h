@@ -13,11 +13,14 @@
 
 #include <common/sp.h>
 
+class Family;
+
 /**
  * @brief One pair of familiar quantities and the container they share.
  */
 
-struct family {
+class Family {
+public:
 	const char *key;
 	const char *standard;
 	const char *revision;
@@ -34,56 +37,56 @@ struct family {
 
 	bool familiar;     /**< Default true. */
 	const char *extra; /**< A third, enum-like quantity; default "Mode Select". */
+
+	/**
+	 * @brief Creates a family, familiar and with the default extra quantity.
+	 *
+	 * @param key        Identifier of the family.
+	 * @param standard   Name of the fictional standard.
+	 * @param revision   Revision of that standard.
+	 * @param member_a   First member.
+	 * @param member_b   Second member.
+	 * @param unit       Unit both members are expressed in.
+	 * @param container  Name of the containing field.
+	 * @param quantity   Generic name of one value of the container.
+	 * @return The new family.
+	 */
+
+	static Family *create(const char *key, const char *standard, const char *revision,
+				     const char *member_a, const char *member_b, const char *unit,
+				     const char *container, const char *quantity);
 };
-
-/**
- * @brief Creates a family, familiar and with the default extra quantity.
- *
- * @param key        Identifier of the family.
- * @param standard   Name of the fictional standard.
- * @param revision   Revision of that standard.
- * @param member_a   First member.
- * @param member_b   Second member.
- * @param unit       Unit both members are expressed in.
- * @param container  Name of the containing field.
- * @param quantity   Generic name of one value of the container.
- * @return The new family.
- */
-
-struct family *family_new(const char *key, const char *standard, const char *revision,
-			  const char *member_a, const char *member_b, const char *unit,
-			  const char *container, const char *quantity);
 
 /**
  * @brief Every family, in declaration order.
  *
- * @return Vector of struct family *; built once and shared.
+ * @return Vector of Family *; built once and shared.
  */
 
-struct sp_vec *families_families(void);
+Vec *families_families(void);
 
 /**
  * @brief The families indexed by key.
  *
- * @return Map from key to struct family *; built once and shared.
+ * @return Map from key to Family *; built once and shared.
  */
 
-struct sp_map *families_by_key(void);
+Map *families_by_key(void);
 
 /**
  * @brief The families an engineer has a prior about.
  *
- * @return Vector of struct family *, in declaration order.
+ * @return Vector of Family *, in declaration order.
  */
 
-struct sp_vec *families_familiar(void);
+Vec *families_familiar(void);
 
 /**
  * @brief The invented families, about which there is nothing to expect.
  *
- * @return Vector of struct family *, in declaration order.
+ * @return Vector of Family *, in declaration order.
  */
 
-struct sp_vec *families_invented(void);
+Vec *families_invented(void);
 
 #endif

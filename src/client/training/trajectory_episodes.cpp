@@ -115,9 +115,9 @@ static char *short_hash(const sp_val *value)
  * @return The digest of the snapshot.
  */
 
-static char *tool_view(const struct sp_strv *names, const sp_val *schemas, sp_val **snapshot)
+static char *tool_view(const Strv *names, const sp_val *schemas, sp_val **snapshot)
 {
-	struct sp_strv *distinct = sp_strv_sorted(sp_strv_unique(names));
+	Strv *distinct = (Strv::unique(names))->sorted();
 	sp_val *tools = spv_list();
 	size_t i;
 
@@ -214,7 +214,7 @@ char *trajectory_episodes_episode_id_for(const sp_val *row, int64_t index)
 	sp_val *steps;
 	sp_val *action_ids = spv_list();
 	sp_val *step;
-	struct sp_buf *safe = sp_buf_new();
+	Buf *safe = Buf::create();
 	const char *p;
 	char *stamp;
 
@@ -242,12 +242,12 @@ char *trajectory_episodes_episode_id_for(const sp_val *row, int64_t index)
 		char *one = sp_strndup(start, (size_t)(p - start));
 
 		if (cp == '-' || cp == '_' || sp_isalnum(one))
-			sp_buf_add(safe, one);
+			safe->add(one);
 		else
-			sp_buf_addc(safe, '-');
+			safe->addc('-');
 	}
 
-	return sp_fmt("%s-%s", sp_cpslice(sp_buf_str(safe), 0, 40), stamp);
+	return sp_fmt("%s-%s", sp_cpslice(safe->str(), 0, 40), stamp);
 }
 
 /**
@@ -264,12 +264,12 @@ char *trajectory_episodes_episode_id_for(const sp_val *row, int64_t index)
  * @return The turn.
  */
 
-static struct training_turn *base_turn(const char *episode_id, const char *task_id,
+static TrainingTurn *base_turn(const char *episode_id, const char *task_id,
 				       const char *session_id, int64_t position,
 				       const char *system, const sp_val *seen,
-				       const char *view_hash, const struct sp_strv *names)
+				       const char *view_hash, const Strv *names)
 {
-	struct training_turn *turn = training_turn_new();
+	TrainingTurn *turn = TrainingTurn::create();
 
 	turn->turn_id = sp_fmt("%s-%lld", episode_id, (long long)position);
 	turn->episode_id = episode_id;
@@ -280,7 +280,7 @@ static struct training_turn *base_turn(const char *episode_id, const char *task_
 	turn->system = system;
 	turn->messages = spv_copy(seen);
 	turn->tool_view_hash = view_hash;
-	turn->tool_names = sp_strv_copy(names);
+	turn->tool_names = names->copy();
 
 	return turn;
 }
@@ -310,15 +310,15 @@ static sp_val *field_or_empty(const sp_val *row, const char *key)
  *            question or answer, has malformed steps or an unknown verdict.
  */
 
-struct training_episode *trajectory_episodes_episode_from_row(
+TrainingEpisode *trajectory_episodes_episode_from_row(
 	const sp_val *row, const struct trajectory_episodes_episode_from_row_opts *opts)
 {
 	struct trajectory_episodes_episode_from_row_opts defaults = { 0 };
 	enum training_eligibility eligibility;
-	struct training_episode *episode;
-	struct training_turn *turn;
-	struct sp_strv *names = sp_strv_new();
-	struct sp_strv *sorted_names;
+	TrainingEpisode *episode;
+	TrainingTurn *turn;
+	Strv *names = Strv::create();
+	Strv *sorted_names;
 	const char *system;
 	const char *question;
 	const char *answer;
@@ -342,22 +342,22 @@ struct training_episode *trajectory_episodes_episode_from_row(
 	system = opts->system ? opts->system : "";
 
 	if (!spv_is_dict(row))
-		return static_cast<struct training_episode*>(sp_raise(&TrajectoryConversionError, "a trajectory row must be an object"));
+		return static_cast<TrainingEpisode*>(sp_raise(&TrajectoryConversionError, "a trajectory row must be an object"));
 
 	question = spv_as_str(spv_get(row, "question"));
 	answer = spv_as_str(spv_get(row, "answer"));
 
 	if (!question || !sp_strip(question)[0])
-		return static_cast<struct training_episode*>(sp_raise(&TrajectoryConversionError, "a trajectory row must carry a question"));
+		return static_cast<TrainingEpisode*>(sp_raise(&TrajectoryConversionError, "a trajectory row must carry a question"));
 
 	if (!answer)
-		return static_cast<struct training_episode*>(sp_raise(&TrajectoryConversionError, "a trajectory row must carry an answer"));
+		return static_cast<TrainingEpisode*>(sp_raise(&TrajectoryConversionError, "a trajectory row must carry an answer"));
 
 	verdict_value = spv_get(row, "verdict");
 	verdict = spv_truthy(verdict_value) ? text_of(verdict_value) : "unrated";
 
 	if (!trajectory_episodes_eligibility_by_verdict(verdict, &eligibility))
-		return static_cast<struct training_episode*>(sp_raise(&TrajectoryConversionError, "unknown verdict: %s", sp_repr(verdict)));
+		return static_cast<TrainingEpisode*>(sp_raise(&TrajectoryConversionError, "unknown verdict: %s", sp_repr(verdict)));
 
 	steps = row_steps(row);
 
@@ -393,10 +393,10 @@ struct training_episode *trajectory_episodes_episode_from_row(
 
 	seen = spv_list_of(1, spv_dict_of("role", spv_str("user"),
 					  "content", spv_list_of(1, text_block(question)), NULL));
-	episode = training_episode_new();
+	episode = TrainingEpisode::create();
 
 	SPV_LIST_FOREACH(steps, step) {
-		sp_strv_push(names, text_of(spv_get(step, "tool")));
+		names->push(text_of(spv_get(step, "tool")));
 	}
 
 	/*
@@ -405,10 +405,10 @@ struct training_episode *trajectory_episodes_episode_from_row(
 	 */
 
 	view_hash = tool_view(names, opts->tool_schemas, &snapshot);
-	sorted_names = sp_strv_sorted(sp_strv_unique(names));
+	sorted_names = (Strv::unique(names))->sorted();
 
 	SPV_LIST_FOREACH(steps, step) {
-		struct training_tool_call *call = training_tool_call_new();
+		TrainingToolCall *call = TrainingToolCall::create();
 		sp_val *action_id = spv_get(step, "action_id");
 		sp_val *arguments = spv_get(step, "arguments");
 		sp_val *result_value = spv_get(step, "result");
@@ -438,8 +438,8 @@ struct training_episode *trajectory_episodes_episode_from_row(
 		call->result_reference = spv_get(step, "result_reference")
 						 ? text_of(spv_get(step, "result_reference")) : NULL;
 		call->provenance = training_provenance_str(TRAINING_PROVENANCE_TOOL_OUTPUT);
-		sp_vec_push(turn->tool_calls, call);
-		sp_vec_push(episode->turns, turn);
+		turn->tool_calls->push(call);
+		episode->turns->push(turn);
 
 		spv_append(seen, spv_dict_of(
 				   "role", spv_str("assistant"),
@@ -471,7 +471,7 @@ struct training_episode *trajectory_episodes_episode_from_row(
 	turn->tools_enabled = names->len > 0;
 	turn->assistant_output = answer;
 	turn->stop_reason = "end_turn";
-	sp_vec_push(episode->turns, turn);
+	episode->turns->push(turn);
 
 	if (sp_streq(verdict, "pass")) {
 		verification = "passed";
@@ -524,7 +524,7 @@ struct training_episode *trajectory_episodes_episode_from_row(
  * @exception OSError when the file cannot be read.
  */
 
-static struct sp_strv *file_lines(const char *path)
+static Strv *file_lines(const char *path)
 {
 	char *text = sp_fs_read_text_ex(path, SP_DECODE_REPLACE, false);
 
@@ -550,10 +550,10 @@ static struct sp_strv *file_lines(const char *path)
  * @exception OSError when the file cannot be read.
  */
 
-struct sp_vec *trajectory_episodes_rows_from_file(const char *path)
+Vec *trajectory_episodes_rows_from_file(const char *path)
 {
-	struct sp_strv *lines = file_lines(path);
-	struct sp_vec *out = sp_vec_new();
+	Strv *lines = file_lines(path);
+	Vec *out = Vec::create();
 	size_t index;
 
 	if (!lines)
@@ -580,7 +580,7 @@ struct sp_vec *trajectory_episodes_rows_from_file(const char *path)
 			item->row = row;
 		}
 
-		sp_vec_push(out, item);
+		out->push(item);
 	}
 
 	return out;
@@ -601,12 +601,12 @@ struct sp_vec *trajectory_episodes_rows_from_file(const char *path)
  * @exception OSError when the file cannot be read.
  */
 
-struct sp_vec *trajectory_episodes_episodes_from_file(const char *path, const char *system,
+Vec *trajectory_episodes_episodes_from_file(const char *path, const char *system,
 						      const char *session_id,
 						      const sp_val *tool_schemas)
 {
-	struct sp_strv *lines = file_lines(path);
-	struct sp_vec *out = sp_vec_new();
+	Strv *lines = file_lines(path);
+	Vec *out = Vec::create();
 	size_t index;
 
 	if (!lines)
@@ -640,7 +640,7 @@ struct sp_vec *trajectory_episodes_episodes_from_file(const char *path, const ch
 			sp_err_clear();
 		}
 
-		sp_vec_push(out, item);
+		out->push(item);
 	}
 
 	return out;

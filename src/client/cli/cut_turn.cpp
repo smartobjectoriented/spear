@@ -18,7 +18,7 @@
  *         (1200 characters at most); NULL when the turn left neither.
  */
 
-char *cut_turn_cut_turn_reply(const char *response, const struct sp_strv *tool_log,
+char *cut_turn_cut_turn_reply(const char *response, const Strv *tool_log,
 			      const char *reason)
 {
 	char *stripped = sp_strip(response);
@@ -30,7 +30,7 @@ char *cut_turn_cut_turn_reply(const char *response, const struct sp_strv *tool_l
 	if (!tool_log || !tool_log->len)
 		return NULL;
 
-	done = sp_cpslice(sp_join("\n", sp_strv_slice(tool_log, -3, SP_END)), 0, 1200);
+	done = sp_cpslice(sp_join("\n", Strv::slice(tool_log, -3, SP_END)), 0, 1200);
 
 	return sp_fmt("[turn cut: %s after %zu tool calls. Work already done this turn:\n%s\n]",
 		      sp_or(reason, ""), tool_log->len, done);

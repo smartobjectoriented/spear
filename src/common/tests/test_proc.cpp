@@ -40,7 +40,7 @@ static double now(void)
 
 static struct sp_proc_result *sh(const char *script, const struct sp_proc_opts *opts)
 {
-	return sp_proc_run(sp_strv_of("sh", "-c", script, NULL), opts);
+	return sp_proc_run(Strv::of("sh", "-c", script, NULL), opts);
 }
 
 /**
@@ -55,7 +55,7 @@ static void test_run_basics(void)
 	opts.capture_output = true;
 	opts.text = true;
 	opts.input = "h\xC3\xA9llo\r\nx\ry";
-	r = sp_proc_run(sp_strv_of("cat", NULL), &opts);
+	r = sp_proc_run(Strv::of("cat", NULL), &opts);
 	SP_EXPECT(r && !sp_err());
 	SP_EXPECT_STR(r->out, "h\xC3\xA9llo\nx\ny");
 	SP_EXPECT_STR(r->err, "");
@@ -87,7 +87,7 @@ static void test_run_basics(void)
 
 	opts = (struct sp_proc_opts){ .stdout_mode = SP_PROC_PIPE, .stderr_mode = SP_PROC_STDOUT,
 				      .text = true };
-	SP_EXPECT(!sp_proc_check_output(sp_strv_of("sh", "-c", "echo out; echo err >&2; exit 1",
+	SP_EXPECT(!sp_proc_check_output(Strv::of("sh", "-c", "echo out; echo err >&2; exit 1",
 						   NULL), &opts));
 	SP_EXPECT(sp_err_is(&CalledProcessError));
 	SP_EXPECT_STR(spv_as_str(spv_get(sp_err_payload(), "output")), "out\nerr\n");
@@ -98,7 +98,7 @@ static void test_run_basics(void)
 	SP_EXPECT(r->err == NULL);
 
 	opts = (struct sp_proc_opts){ .capture_output = true, .text = true, .shell = true };
-	r = sp_proc_run(sp_strv_of("echo $0 $1", NULL), &opts);
+	r = sp_proc_run(Strv::of("echo $0 $1", NULL), &opts);
 	SP_EXPECT_STR(r->out, "/bin/sh\n");
 }
 
@@ -111,51 +111,51 @@ static void test_run_errors(void)
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *r;
 
-	SP_EXPECT(!sp_proc_run(sp_strv_of("no-such-prog-xyz", NULL), NULL));
+	SP_EXPECT(!sp_proc_run(Strv::of("no-such-prog-xyz", NULL), NULL));
 	SP_EXPECT(sp_err_is(&FileNotFoundError));
 	SP_EXPECT_STR(sp_err_msg(), "[Errno 2] No such file or directory: 'no-such-prog-xyz'");
 	sp_err_clear();
 
-	SP_EXPECT(!sp_proc_run(sp_strv_of("/etc/passwd", NULL), NULL));
+	SP_EXPECT(!sp_proc_run(Strv::of("/etc/passwd", NULL), NULL));
 	SP_EXPECT(sp_err_is(&PermissionError));
 	SP_EXPECT_STR(sp_err_msg(), "[Errno 13] Permission denied: '/etc/passwd'");
 	sp_err_clear();
 
 	opts.cwd = "/no/such/dir";
-	SP_EXPECT(!sp_proc_run(sp_strv_of("true", NULL), &opts));
+	SP_EXPECT(!sp_proc_run(Strv::of("true", NULL), &opts));
 	SP_EXPECT(sp_err_is(&FileNotFoundError));
 	SP_EXPECT_STR(sp_err_msg(), "[Errno 2] No such file or directory: '/no/such/dir'");
 	sp_err_clear();
 
 	opts = (struct sp_proc_opts){
-		.cwd = "/tmp", .env = sp_strv_of("FOO=bar baz", NULL), .capture_output = true,
+		.cwd = "/tmp", .env = Strv::of("FOO=bar baz", NULL), .capture_output = true,
 		.text = true };
-	r = sp_proc_run(sp_strv_of("env", NULL), &opts);
+	r = sp_proc_run(Strv::of("env", NULL), &opts);
 	SP_EXPECT(r && !sp_err());
 	SP_EXPECT_STR(r ? r->out : NULL, "FOO=bar baz\n");
-	r = sp_proc_run(sp_strv_of("pwd", NULL), &opts);
+	r = sp_proc_run(Strv::of("pwd", NULL), &opts);
 	SP_EXPECT_STR(r ? r->out : NULL, "/tmp\n");
 
 	opts = (struct sp_proc_opts){ .capture_output = true, .text = true };
-	r = sp_proc_run(sp_strv_of("printf", "a\\377b", NULL), &opts);
+	r = sp_proc_run(Strv::of("printf", "a\\377b", NULL), &opts);
 	SP_EXPECT(!r && sp_err_is(&UnicodeDecodeError));
 	SP_EXPECT_STR(sp_err_msg(),
 		      "'utf-8' codec can't decode byte 0xff in position 1: invalid "
 		      "start byte");
 	sp_err_clear();
 
-	r = sp_proc_run(sp_strv_of("printf", "a\\303", NULL), &opts);
+	r = sp_proc_run(Strv::of("printf", "a\\303", NULL), &opts);
 	SP_EXPECT_STR(sp_err_msg(),
 		      "'utf-8' codec can't decode byte 0xc3 in position 1: "
 		      "unexpected end of data");
 	sp_err_clear();
 
 	opts.errors = SP_PROC_ERRORS_REPLACE;
-	r = sp_proc_run(sp_strv_of("printf", "a\\377b", NULL), &opts);
+	r = sp_proc_run(Strv::of("printf", "a\\377b", NULL), &opts);
 	SP_EXPECT_STR(r ? r->out : NULL, "a\xEF\xBF\xBD" "b");
 
 	opts = (struct sp_proc_opts){ .capture_output = true, .stdout_mode = SP_PROC_PIPE };
-	SP_EXPECT(!sp_proc_run(sp_strv_of("true", NULL), &opts) && sp_err_is(&ValueError));
+	SP_EXPECT(!sp_proc_run(Strv::of("true", NULL), &opts) && sp_err_is(&ValueError));
 	sp_err_clear();
 }
 
@@ -215,7 +215,7 @@ static void test_large_output(void)
 
 	opts.input = input;
 	opts.input_len = 1 << 20;
-	r = sp_proc_run(sp_strv_of("cat", NULL), &opts);
+	r = sp_proc_run(Strv::of("cat", NULL), &opts);
 	SP_EXPECT(r && r->out_len == (1 << 20) && memcmp(r->out, input, 1 << 20) == 0);
 }
 
@@ -228,40 +228,40 @@ static void test_popen(void)
 	struct sp_proc_opts opts = { .stdin_mode = SP_PROC_PIPE, .stdout_mode = SP_PROC_PIPE,
 				     .text = true };
 	struct sp_proc_result *r;
-	struct sp_popen *p;
+	Popen *p;
 	int rfd, wfd;
 	char *buf;
 	size_t n;
 
-	p = sp_popen_new(sp_strv_of("cat", NULL), &opts);
-	SP_EXPECT(p && sp_popen_pid(p) > 0);
-	SP_EXPECT(sp_popen_stdin_write(p, "one\r\ntwo\n", 0) == 0);
-	SP_EXPECT_STR(sp_popen_stdout_readline(p), "one\n");
-	SP_EXPECT_STR(sp_popen_stdout_readline(p), "two\n");
-	SP_EXPECT(!sp_popen_poll(p));
-	sp_popen_stdin_close(p);
-	SP_EXPECT(sp_popen_stdout_readline(p) == NULL && !sp_err());
-	SP_EXPECT(sp_popen_wait(p, SP_NO_TIMEOUT));
-	SP_EXPECT_INT(sp_popen_returncode(p), 0);
-	SP_EXPECT(sp_popen_stdin_write(p, "x", 0) < 0 && sp_err_is(&ValueError));
+	p = Popen::create(Strv::of("cat", NULL), &opts);
+	SP_EXPECT(p && p->get_pid() > 0);
+	SP_EXPECT(p->stdin_write("one\r\ntwo\n", 0) == 0);
+	SP_EXPECT_STR(Popen::stdout_readline(p), "one\n");
+	SP_EXPECT_STR(Popen::stdout_readline(p), "two\n");
+	SP_EXPECT(!Popen::poll(p));
+	Popen::stdin_close(p);
+	SP_EXPECT(Popen::stdout_readline(p) == NULL && !sp_err());
+	SP_EXPECT(p->wait(SP_NO_TIMEOUT));
+	SP_EXPECT_INT(p->get_returncode(), 0);
+	SP_EXPECT(p->stdin_write("x", 0) < 0 && sp_err_is(&ValueError));
 	sp_err_clear();
 
 	opts = (struct sp_proc_opts){ .stdout_mode = SP_PROC_PIPE, .text = true };
-	p = sp_popen_new(sp_strv_of("sh", "-c", "echo a; sleep 0.6; echo b", NULL), &opts);
-	r = sp_popen_communicate(p, NULL, 0, 0.2);
+	p = Popen::create(Strv::of("sh", "-c", "echo a; sleep 0.6; echo b", NULL), &opts);
+	r = Popen::communicate(p, NULL, 0, 0.2);
 	SP_EXPECT(r && r->timed_out);
 	SP_EXPECT_STR(r->out, "a\n");
-	r = sp_popen_communicate(p, NULL, 0, SP_NO_TIMEOUT);
+	r = Popen::communicate(p, NULL, 0, SP_NO_TIMEOUT);
 	SP_EXPECT(r && !r->timed_out);
 	SP_EXPECT_STR(r->out, "a\nb\n");
 	SP_EXPECT_INT(r->returncode, 0);
 
-	p = sp_popen_new(sp_strv_of("sleep", "10", NULL), NULL);
-	SP_EXPECT(!sp_popen_wait(p, 0.1) && !sp_err());
-	SP_EXPECT(sp_popen_terminate(p) == 0);
-	SP_EXPECT(sp_popen_wait(p, 5));
-	SP_EXPECT_INT(sp_popen_returncode(p), -15);
-	SP_EXPECT(sp_popen_kill(p) == 0);
+	p = Popen::create(Strv::of("sleep", "10", NULL), NULL);
+	SP_EXPECT(!p->wait(0.1) && !sp_err());
+	SP_EXPECT(p->terminate() == 0);
+	SP_EXPECT(p->wait(5));
+	SP_EXPECT_INT(p->get_returncode(), -15);
+	SP_EXPECT(p->kill() == 0);
 
 	SP_EXPECT(sp_proc_pipe(&rfd, &wfd) == 0);
 	opts = (struct sp_proc_opts){ .pass_fds = &wfd, .pass_fds_len = 1 };
@@ -290,20 +290,20 @@ static void test_process_group(void)
 {
 	struct sp_proc_opts opts = {
 		.stdout_mode = SP_PROC_PIPE, .text = true, .start_new_session = true };
-	struct sp_popen *p;
+	Popen *p;
 	const char *line;
 	pid_t grandchild;
 	int i;
 
-	p = sp_popen_new(sp_strv_of("sh", "-c", "sleep 30 & echo $!; wait", NULL), &opts);
-	line = sp_popen_stdout_readline(p);
+	p = Popen::create(Strv::of("sh", "-c", "sleep 30 & echo $!; wait", NULL), &opts);
+	line = Popen::stdout_readline(p);
 	SP_EXPECT(line != NULL);
 	grandchild = line ? (pid_t)atoi(line) : 0;
 	SP_EXPECT(grandchild > 0);
-	SP_EXPECT_INT(getpgid(grandchild), sp_popen_pid(p));
-	SP_EXPECT(sp_popen_killpg(p, SIGKILL) == 0);
-	SP_EXPECT(sp_popen_wait(p, 5));
-	SP_EXPECT_INT(sp_popen_returncode(p), -9);
+	SP_EXPECT_INT(getpgid(grandchild), p->get_pid());
+	SP_EXPECT(p->killpg(SIGKILL) == 0);
+	SP_EXPECT(p->wait(5));
+	SP_EXPECT_INT(p->get_returncode(), -9);
 
 	/* The orphan is reaped by init; wait until it is gone. */
 
@@ -312,7 +312,7 @@ static void test_process_group(void)
 
 	SP_EXPECT(sp_kill(grandchild, 0) < 0 && sp_err_is(&ProcessLookupError));
 	sp_err_clear();
-	SP_EXPECT(sp_killpg(sp_popen_pid(p), SIGKILL) < 0 && sp_err_is(&ProcessLookupError));
+	SP_EXPECT(sp_killpg(p->get_pid(), SIGKILL) < 0 && sp_err_is(&ProcessLookupError));
 	sp_err_clear();
 }
 
@@ -384,7 +384,7 @@ static void test_signals(void)
 	sp_sigint_install();
 	sp_thread_create(&thread, send_sigint, NULL);
 	start = now();
-	SP_EXPECT(!sp_proc_run(sp_strv_of("sleep", "10", NULL), NULL));
+	SP_EXPECT(!sp_proc_run(Strv::of("sleep", "10", NULL), NULL));
 	SP_EXPECT(sp_err_is(&KeyboardInterrupt));
 	SP_EXPECT(now() - start < 3);
 	sp_err_clear();

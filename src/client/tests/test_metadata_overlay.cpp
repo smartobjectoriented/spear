@@ -12,16 +12,16 @@
 
 static void test_overlay(void)
 {
-	struct provision_key *key = provision_key_new("5.1", "Rule", spv_int(2));
-	struct provision_record *record = provision_record_new(&key->base);
-	struct sp_map *records = sp_map_new();
-	struct sp_map *overlay;
+	ProvisionKey *key = ProvisionKey::create("5.1", "Rule", spv_int(2));
+	ProvisionRecord *record = ProvisionRecord::create(&key->base);
+	Map *records = Map::create();
+	Map *overlay;
 	char *doc;
 
 	record->text = "The x shall y.";
 	record->modality = "SHALL";
 	record->content_type = "INFORMATIVE";
-	SP_EXPECT_STR(provision_record_text_sha256(record),
+	SP_EXPECT_STR(record->text_sha256(),
 		      "b92fa3b716f69ffb981e3a4f67d805d405044bbbb4c79d2ce72efd46086c73b2");
 	doc = sp_fmt(
 		"{\"corrections\": ["
@@ -35,13 +35,13 @@ static void test_overlay(void)
 		"\"field\": \"content_type\", \"value\": \"X\", \"reviewer\": \"cy\"}, "
 		"{\"identity\": {\"section\": \"5.1\", \"kind\": \"Rule\", \"ordinal\": 2}, "
 		"\"field\": \"text\", \"value\": \"no\"}]}",
-		provision_record_text_sha256(record), sp_repeat("0", 64));
+		record->text_sha256(), sp_repeat("0", 64));
 	overlay = metadata_overlay_load(sp_json_loads(doc));
 	SP_EXPECT_INT(overlay->len, 2);
-	SP_EXPECT_INT(((struct sp_vec *)sp_map_get(overlay, "Rule 5.1-2"))->len, 2);
+	SP_EXPECT_INT(((Vec *)overlay->get("Rule 5.1-2"))->len, 2);
 	SP_EXPECT_STR(sp_json_dumps(metadata_overlay_effective(record, overlay)),
 		      "{\"content_type\": \"REQUIREMENT\", \"modality\": \"SHALL\"}");
-	sp_map_set(records, "Rule 5.1-2", record);
+	records->set("Rule 5.1-2", record);
 	SP_EXPECT_STR(
 		sp_json_dumps_ex(metadata_overlay_report(overlay, records), SP_JSON_UNICODE, -1),
 		"[{\"provision\": \"Note \xC2\xA7"
@@ -59,7 +59,7 @@ static void test_overlay(void)
 
 static void test_null_corrections(void)
 {
-	struct sp_map *overlay = metadata_overlay_load(sp_json_loads("{\"corrections\": null}"));
+	Map *overlay = metadata_overlay_load(sp_json_loads("{\"corrections\": null}"));
 
 	SP_EXPECT(overlay != NULL);
 	SP_EXPECT(!sp_err());

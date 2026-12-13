@@ -20,12 +20,12 @@
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_result_classification_file_mutating_tool_names(void)
+const Set *tool_result_classification_file_mutating_tool_names(void)
 {
-	static struct sp_set *names;
+	static Set *names;
 
 	if (!names)
-		names = sp_set_of("write_file", "patch", NULL);
+		names = Set::of("write_file", "patch", NULL);
 
 	return names;
 }
@@ -39,12 +39,12 @@ const struct sp_set *tool_result_classification_file_mutating_tool_names(void)
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *tool_result_classification_no_effect_tool_names(void)
+const Set *tool_result_classification_no_effect_tool_names(void)
 {
-	static struct sp_set *names;
+	static Set *names;
 
 	if (!names)
-		names = sp_set_of("read_file", "search_files", "session_search", "skill_view",
+		names = Set::of("read_file", "search_files", "session_search", "skill_view",
 				  "skills_list", "web_extract", "web_search", "vision_analyze",
 				  "browser_snapshot", "browser_get_images", "browser_console",
 				  "read_terminal", NULL);
@@ -62,7 +62,7 @@ const struct sp_set *tool_result_classification_no_effect_tool_names(void)
 
 bool tool_result_classification_tool_may_have_side_effect(const char *tool_name)
 {
-	return !sp_set_has(tool_result_classification_no_effect_tool_names(), tool_name);
+	return !Set::has(tool_result_classification_no_effect_tool_names(), tool_name);
 }
 
 /**
@@ -81,7 +81,7 @@ bool tool_result_classification_file_mutation_result_landed(const char *tool_nam
 {
 	sp_val *data;
 
-	if (!sp_set_has(tool_result_classification_file_mutating_tool_names(), tool_name) ||
+	if (!Set::has(tool_result_classification_file_mutating_tool_names(), tool_name) ||
 	    !result)
 		return false;
 

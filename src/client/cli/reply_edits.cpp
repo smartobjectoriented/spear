@@ -30,10 +30,10 @@
  * @return The compiled pattern.
  */
 
-static struct sp_re *compiled(struct sp_re **slot, const char *pattern, int flags)
+static Re *compiled(Re **slot, const char *pattern, int flags)
 {
 	if (!*slot)
-		*slot = sp_re_compile(pattern, flags);
+		*slot = Re::compile(pattern, flags);
 
 	return *slot;
 }
@@ -44,9 +44,9 @@ static struct sp_re *compiled(struct sp_re **slot, const char *pattern, int flag
  * @return The pattern.
  */
 
-static struct sp_re *code_block_re(void)
+static Re *code_block_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, REPLY_EDITS_CODE_BLOCK_RE, SP_RE_S);
 }
@@ -57,9 +57,9 @@ static struct sp_re *code_block_re(void)
  * @return The pattern.
  */
 
-static struct sp_re *src_name_re(void)
+static Re *src_name_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, REPLY_EDITS_SRC_NAME_RE, 0);
 }
@@ -76,13 +76,13 @@ static struct sp_re *src_name_re(void)
 
 char *reply_edits_extract_code_block_with_language(const char *text, char **language)
 {
-	struct sp_vec *matches = sp_re_finditer(code_block_re(), sp_or(text, ""));
-	const struct sp_match *best = NULL;
+	Vec *matches = Re::finditer(code_block_re(), sp_or(text, ""));
+	const Match *best = NULL;
 	size_t best_len = 0;
 
 	for (size_t i = 0; i < matches->len; i++) {
-		const struct sp_match *m = static_cast<const struct sp_match*>(matches->items[i]);
-		size_t len = sp_cplen(sp_match_group(m, 2));
+		const Match *m = static_cast<const Match*>(matches->items[i]);
+		size_t len = sp_cplen(Match::group(m, 2));
 
 		if (!best || len > best_len) {
 			best = m;
@@ -98,9 +98,9 @@ char *reply_edits_extract_code_block_with_language(const char *text, char **lang
 	}
 
 	if (language)
-		*language = sp_lower(sp_strip(sp_match_group(best, 1)));
+		*language = sp_lower(sp_strip(Match::group(best, 1)));
 
-	return sp_rstrip_chars(sp_match_group(best, 2), "\n");
+	return sp_rstrip_chars(Match::group(best, 2), "\n");
 }
 
 /**
@@ -120,42 +120,42 @@ char *reply_edits_extract_code_block(const char *text)
  *
  * A language absent from the table is not evidence of anything.
  *
- * @return A map of language to its file extensions (struct sp_set *).
+ * @return A map of language to its file extensions (Set *).
  */
 
-const struct sp_map *reply_edits_block_language_extensions(void)
+const Map *reply_edits_block_language_extensions(void)
 {
-	static struct sp_map *table;
-	struct sp_set *c_family, *cpp_family, *yaml_family;
+	static Map *table;
+	Set *c_family, *cpp_family, *yaml_family;
 
 	if (table)
 		return table;
 
-	c_family = sp_set_of(".c", ".h", NULL);
-	cpp_family = sp_set_of(".cpp", ".hpp", ".cc", ".cxx", ".h", NULL);
-	yaml_family = sp_set_of(".yaml", ".yml", NULL);
+	c_family = Set::of(".c", ".h", NULL);
+	cpp_family = Set::of(".cpp", ".hpp", ".cc", ".cxx", ".h", NULL);
+	yaml_family = Set::of(".yaml", ".yml", NULL);
 
-	table = sp_map_new();
-	sp_map_set(table, "c", c_family);
-	sp_map_set(table, "h", c_family);
-	sp_map_set(table, "cpp", cpp_family);
-	sp_map_set(table, "c++", cpp_family);
-	sp_map_set(table, "python", sp_set_of(".py", NULL));
-	sp_map_set(table, "py", sp_set_of(".py", NULL));
-	sp_map_set(table, "sh", sp_set_of(".sh", NULL));
-	sp_map_set(table, "bash", sp_set_of(".sh", NULL));
-	sp_map_set(table, "shell", sp_set_of(".sh", NULL));
-	sp_map_set(table, "make", sp_set_of(".mk", NULL));
-	sp_map_set(table, "makefile", sp_set_of(".mk", NULL));
-	sp_map_set(table, "cmake", sp_set_of(".cmake", NULL));
-	sp_map_set(table, "yaml", yaml_family);
-	sp_map_set(table, "yml", yaml_family);
-	sp_map_set(table, "json", sp_set_of(".json", NULL));
-	sp_map_set(table, "rst", sp_set_of(".rst", NULL));
-	sp_map_set(table, "restructuredtext", sp_set_of(".rst", NULL));
-	sp_map_set(table, "markdown", sp_set_of(".md", NULL));
-	sp_map_set(table, "md", sp_set_of(".md", NULL));
-	sp_map_set(table, "dts", sp_set_of(".dts", ".dtsi", NULL));
+	table = Map::create();
+	table->set("c", c_family);
+	table->set("h", c_family);
+	table->set("cpp", cpp_family);
+	table->set("c++", cpp_family);
+	table->set("python", Set::of(".py", NULL));
+	table->set("py", Set::of(".py", NULL));
+	table->set("sh", Set::of(".sh", NULL));
+	table->set("bash", Set::of(".sh", NULL));
+	table->set("shell", Set::of(".sh", NULL));
+	table->set("make", Set::of(".mk", NULL));
+	table->set("makefile", Set::of(".mk", NULL));
+	table->set("cmake", Set::of(".cmake", NULL));
+	table->set("yaml", yaml_family);
+	table->set("yml", yaml_family);
+	table->set("json", Set::of(".json", NULL));
+	table->set("rst", Set::of(".rst", NULL));
+	table->set("restructuredtext", Set::of(".rst", NULL));
+	table->set("markdown", Set::of(".md", NULL));
+	table->set("md", Set::of(".md", NULL));
+	table->set("dts", Set::of(".dts", ".dtsi", NULL));
 
 	return table;
 }
@@ -166,9 +166,9 @@ const struct sp_map *reply_edits_block_language_extensions(void)
  * @return The pattern.
  */
 
-static struct sp_re *prose_marker_re(void)
+static Re *prose_marker_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, REPLY_EDITS_PROSE_MARKER_RE, SP_RE_M);
 }
@@ -179,12 +179,12 @@ static struct sp_re *prose_marker_re(void)
  * @return The extensions, dot included.
  */
 
-const struct sp_set *reply_edits_compiled_source_extensions(void)
+const Set *reply_edits_compiled_source_extensions(void)
 {
-	static struct sp_set *extensions;
+	static Set *extensions;
 
 	if (!extensions)
-		extensions = sp_set_of(".c", ".h", ".cpp", ".hpp", ".cc", ".cxx", ".s", ".S", NULL);
+		extensions = Set::of(".c", ".h", ".cpp", ".hpp", ".cc", ".cxx", ".s", ".S", NULL);
 
 	return extensions;
 }
@@ -204,20 +204,20 @@ const struct sp_set *reply_edits_compiled_source_extensions(void)
 
 bool reply_edits_block_fits_target(const char *block, const char *language, const char *target)
 {
-	const struct sp_set *declared;
+	const Set *declared;
 	char *extension;
 
 	sp_path_splitext(target, NULL, &extension);
-	declared = static_cast<const struct sp_set*>(sp_map_get(reply_edits_block_language_extensions(), sp_or(language, "")));
+	declared = static_cast<const Set*>(reply_edits_block_language_extensions()->get(sp_or(language, "")));
 
-	if (declared && !sp_empty(extension) && !sp_set_has(declared, extension))
+	if (declared && !sp_empty(extension) && !Set::has(declared, extension))
 		return false;
 
-	if (sp_set_has(reply_edits_compiled_source_extensions(), extension)) {
+	if (Set::has(reply_edits_compiled_source_extensions(), extension)) {
 		if (!sp_contains(block, "#include") && !sp_contains(block, ";"))
 			return false;
 
-		if (sp_re_search(prose_marker_re(), block))
+		if (prose_marker_re()->search(block))
 			return false;
 	}
 
@@ -230,9 +230,9 @@ bool reply_edits_block_fits_target(const char *block, const char *language, cons
  * @return The pattern.
  */
 
-static struct sp_re *read_cmd_re(void)
+static Re *read_cmd_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, REPLY_EDITS_READ_CMD_RE, 0);
 }
@@ -248,29 +248,29 @@ static struct sp_re *read_cmd_re(void)
  * @return The file's path, or NULL when none is meant or found.
  */
 
-const char *reply_edits_guess_target_file(const char *user_input, const struct sp_strv *tool_log)
+const char *reply_edits_guess_target_file(const char *user_input, const Strv *tool_log)
 {
-	struct sp_vec *found = sp_re_finditer(src_name_re(), sp_or(user_input, ""));
-	struct sp_strv *names = sp_strv_new();
-	struct sp_set *bnames = sp_set_new();
+	Vec *found = Re::finditer(src_name_re(), sp_or(user_input, ""));
+	Strv *names = Strv::create();
+	Set *bnames = Set::create();
 
 	for (size_t i = 0; i < found->len; i++)
-		sp_strv_push(names, sp_match_group(static_cast<const struct sp_match*>(found->items[i]), 1));
+		names->push(Match::group(static_cast<const Match*>(found->items[i]), 1));
 
 	if (!names->len)
 		return NULL;
 
 	for (size_t i = 0; i < names->len; i++)
-		sp_set_add(bnames, sp_path_basename(names->items[i]));
+		Set::add(bnames, sp_path_basename(names->items[i]));
 
 	for (size_t i = 0; tool_log && i < tool_log->len; i++) {
-		struct sp_vec *reads = sp_re_finditer(read_cmd_re(), tool_log->items[i]);
+		Vec *reads = Re::finditer(read_cmd_re(), tool_log->items[i]);
 
 		for (size_t k = 0; k < reads->len; k++) {
-			const char *cand = sp_match_group(static_cast<const struct sp_match*>(reads->items[k]), 1);
+			const char *cand = Match::group(static_cast<const Match*>(reads->items[k]), 1);
 			const char *p;
 
-			if (!sp_set_has(bnames, sp_path_basename(cand)))
+			if (!Set::has(bnames, sp_path_basename(cand)))
 				continue;
 
 			p = session_workspace_resolve_path(cand);
@@ -309,9 +309,9 @@ const char *reply_edits_guess_target_file(const char *user_input, const struct s
  * @return The pattern.
  */
 
-static struct sp_re *leaked_call_re(void)
+static Re *leaked_call_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, REPLY_EDITS_LEAKED_CALL_RE, SP_RE_S);
 }
@@ -322,9 +322,9 @@ static struct sp_re *leaked_call_re(void)
  * @return The pattern.
  */
 
-static struct sp_re *leaked_param_re(void)
+static Re *leaked_param_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, REPLY_EDITS_LEAKED_PARAM_RE, SP_RE_S);
 }
@@ -341,25 +341,25 @@ static struct sp_re *leaked_param_re(void)
 
 char *reply_edits_parse_leaked_tool_calls(const char *text, sp_val **calls)
 {
-	struct sp_vec *matches = sp_re_finditer(leaked_call_re(), text);
+	Vec *matches = Re::finditer(leaked_call_re(), text);
 	sp_val *found = spv_list();
 	sp_val *json_calls = NULL;
 	char *cleaned = sp_strdup(text);
 
 	for (size_t i = 0; i < matches->len; i++) {
-		const struct sp_match *m = static_cast<const struct sp_match*>(matches->items[i]);
-		struct sp_vec *params = sp_re_finditer(leaked_param_re(), sp_match_group(m, 2));
+		const Match *m = static_cast<const Match*>(matches->items[i]);
+		Vec *params = Re::finditer(leaked_param_re(), Match::group(m, 2));
 		sp_val *args = spv_dict();
 
 		for (size_t k = 0; k < params->len; k++)
-			spv_set_str(args, sp_match_group(static_cast<const struct sp_match*>(params->items[k]), 1),
-				    sp_match_group(static_cast<const struct sp_match*>(params->items[k]), 2));
+			spv_set_str(args, Match::group(static_cast<const Match*>(params->items[k]), 1),
+				    Match::group(static_cast<const Match*>(params->items[k]), 2));
 
-		spv_append(found, spv_list_of(2, spv_str(sp_match_group(m, 1)), args));
+		spv_append(found, spv_list_of(2, spv_str(Match::group(m, 1)), args));
 	}
 
 	if (spv_len(found))
-		cleaned = sp_strip(sp_re_sub(leaked_call_re(), "", cleaned, 0));
+		cleaned = sp_strip(leaked_call_re()->sub("", cleaned, 0));
 
 	/* A model may also print the call as bare JSON, without any wrapper. */
 
@@ -378,9 +378,9 @@ char *reply_edits_parse_leaked_tool_calls(const char *text, sp_val **calls)
  * @return The pattern.
  */
 
-static struct sp_re *json_call_re(void)
+static Re *json_call_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, REPLY_EDITS_JSON_CALL_RE, 0);
 }
@@ -399,12 +399,12 @@ static struct sp_re *json_call_re(void)
 char *reply_edits_parse_json_tool_calls(const char *text, sp_val **calls)
 {
 	sp_val *found = spv_list();
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	size_t len = strlen(text);
 	size_t i = 0;
 
 	for (;;) {
-		struct sp_match *m = sp_re_search_at(json_call_re(), text, i);
+		Match *m = json_call_re()->search_at(text, i);
 		size_t start, j;
 		int64_t depth = 0;
 		bool instr = false, esc = false;
@@ -412,12 +412,12 @@ char *reply_edits_parse_json_tool_calls(const char *text, sp_val **calls)
 		sp_val *obj;
 
 		if (!m) {
-			sp_buf_add(out, text + i);
+			out->add(text + i);
 			break;
 		}
 
-		start = (size_t)sp_match_start(m, 0);
-		sp_buf_addn(out, text + i, start - i);
+		start = (size_t)Match::start(m, 0);
+		out->addn(text + i, start - i);
 
 		/* Match braces from the opening one, strings and escapes skipped. */
 
@@ -452,9 +452,9 @@ char *reply_edits_parse_json_tool_calls(const char *text, sp_val **calls)
 				return NULL;
 
 			sp_err_clear();
-			sp_buf_add(out, blob);
+			out->add(blob);
 		} else if (!spv_is_dict(obj)) {
-			sp_buf_add(out, blob);
+			out->add(blob);
 		} else {
 			sp_val *name = spv_get(obj, "name");
 			sp_val *args = spv_get(obj, "arguments");
@@ -462,7 +462,7 @@ char *reply_edits_parse_json_tool_calls(const char *text, sp_val **calls)
 			if (spv_truthy(name) && spv_is_dict(args))
 				spv_append(found, spv_list_of(2, name, args));
 			else
-				sp_buf_add(out, blob);
+				out->add(blob);
 		}
 
 		i = j;
@@ -471,7 +471,7 @@ char *reply_edits_parse_json_tool_calls(const char *text, sp_val **calls)
 	if (calls)
 		*calls = found;
 
-	return sp_strip(sp_buf_str(out));
+	return sp_strip(out->str());
 }
 
 /**
@@ -482,7 +482,7 @@ char *reply_edits_parse_json_tool_calls(const char *text, sp_val **calls)
 
 static void count_token(void *ctx)
 {
-	struct spinner *spinner = static_cast<struct spinner*>(ctx);
+	Spinner *spinner = static_cast<Spinner*>(ctx);
 
 	spinner->tokens++;
 }
@@ -496,7 +496,7 @@ static void count_token(void *ctx)
  *
  * @param backend        Model backend of the session; not consulted.
  * @param system_prompt  System prompt of the turn; not consulted.
- * @param conversation   Messages so far (struct conversation_message *); not modified.
+ * @param conversation   Messages so far (ConversationMessage *); not modified.
  * @param rel            Path of the file, relative to the project root.
  * @param full_block     The rewrite the model printed.
  * @param executed       The turn's tool cache, a dict.
@@ -507,19 +507,19 @@ static void count_token(void *ctx)
  * @return True when at least one targeted edit was applied.
  */
 
-bool reply_edits_try_surgical_edits(struct model_backend *backend, const char *system_prompt,
-				    const struct sp_vec *conversation, const char *rel,
+bool reply_edits_try_surgical_edits(ModelBackend *backend, const char *system_prompt,
+				    const Vec *conversation, const char *rel,
 				    const char *full_block, sp_val *executed,
-				    struct sp_strv *tool_log, const struct sp_vec *context_items,
-				    struct agent_context *agent_context,
-				    struct agent_runtime *runtime)
+				    Strv *tool_log, const Vec *context_items,
+				    AgentContext *agent_context,
+				    AgentRuntime *runtime)
 {
 	struct model_turn_mixin_complete_model_turn_opts opts = { 0 };
-	struct conversation_message *shown, *asked;
+	ConversationMessage *shown, *asked;
 	struct sp_err_state *failure;
-	struct model_turn *turn;
-	struct spinner *spinner;
-	struct sp_vec *msgs;
+	ModelTurn *turn;
+	Spinner *spinner;
+	Vec *msgs;
 	bool applied = false;
 	char *nudge;
 
@@ -538,25 +538,25 @@ bool reply_edits_try_surgical_edits(struct model_backend *backend, const char *s
 		"call(s) now — no prose, no full-file code block.",
 		NULL);
 
-	shown = conversation_message_of("assistant", NULL,
-					text_block_new(sp_cpslice(full_block, 0, 4000)), NULL);
-	asked = conversation_message_of("user", NULL, text_block_new(nudge), NULL);
+	shown = ConversationMessage::of("assistant", NULL,
+					TextBlock::create(sp_cpslice(full_block, 0, 4000)), NULL);
+	asked = ConversationMessage::of("user", NULL, TextBlock::create(nudge), NULL);
 
 	if (!shown || !asked)
 		return false;
 
-	msgs = conversation ? sp_vec_copy(conversation) : sp_vec_new();
-	sp_vec_push(msgs, shown);
-	sp_vec_push(msgs, asked);
+	msgs = conversation ? conversation->copy() : Vec::create();
+	msgs->push(shown);
+	msgs->push(asked);
 
-	spinner = spinner_enter(spinner_new("Refining to a minimal edit…"));
+	spinner = (Spinner::create("Refining to a minimal edit…"))->enter();
 	opts.conversation = msgs;
 	opts.on_token = count_token;
 	opts.on_token_ctx = spinner;
-	turn = model_turn_mixin_complete_model_turn(runtime ? runtime : agent_runtime_new(),
+	turn = model_turn_mixin_complete_model_turn(runtime ? runtime : AgentRuntime::create(),
 						    agent_context, true, &opts);
 	failure = sp_err_fetch();
-	spinner_exit(spinner);
+	spinner->exit();
 	sp_err_restore(failure);
 
 	if (!turn) {
@@ -567,7 +567,7 @@ bool reply_edits_try_surgical_edits(struct model_backend *backend, const char *s
 	}
 
 	for (size_t i = 0; turn->tool_calls && i < turn->tool_calls->len; i++) {
-		const struct model_tool_call *call = static_cast<const struct model_tool_call*>(turn->tool_calls->items[i]);
+		const ModelToolCall *call = static_cast<const ModelToolCall*>(turn->tool_calls->items[i]);
 		sp_val *targs = spv_copy(call->arguments);
 		const char *res;
 
@@ -586,7 +586,7 @@ bool reply_edits_try_surgical_edits(struct model_backend *backend, const char *s
 			sp_err_clear();
 		}
 
-		sp_strv_push(tool_log,
+		tool_log->push(
 			     sp_fmt("%s %s\n%s", call->name,
 				    sp_cpslice(sp_json_dumps_ex(targs, SP_JSON_UNICODE, -1), 0, 200),
 				    sp_cpslice(res, 0, 400)));

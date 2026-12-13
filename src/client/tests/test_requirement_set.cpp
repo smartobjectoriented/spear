@@ -17,20 +17,20 @@
 
 static void test_reading(void)
 {
-	SP_EXPECT_STR(sp_join("|", sp_set_sorted(requirement_set_citations_in(
-			      "See Rule 8.4.1.1-3, §8.5 and table 4.2-1; also clause 7"))),
+	SP_EXPECT_STR(sp_join("|", (RequirementSet::citations_in(
+			      "See Rule 8.4.1.1-3, §8.5 and table 4.2-1; also clause 7"))->sorted()),
 		      "4.2-1|7|8.4.1.1-3|8.5");
-	SP_EXPECT_STR(requirement_set_trigger_of(
+	SP_EXPECT_STR(RequirementSet::trigger_of(
 			      "The sender shall reply  when the request\n arrives; otherwise not."),
 		      "when the request arrives");
-	SP_EXPECT_STR(sp_join("|", requirement_set_family_of("one for each of ReqV, ReqX or ReqS "
+	SP_EXPECT_STR(sp_join("|", RequirementSet::family_of("one for each of ReqV, ReqX or ReqS "
 							     "packets")),
 		      "ReqV|ReqX|ReqS");
-	SP_EXPECT_STR(sp_join("|", requirement_set_family_of("Alpha, Bravo, Charlie")),
+	SP_EXPECT_STR(sp_join("|", RequirementSet::family_of("Alpha, Bravo, Charlie")),
 		      "Alpha|Bravo|Charlie");
-	SP_EXPECT_INT(requirement_set_family_of("the a, b")->len, 0);
-	SP_EXPECT(requirement_set_refers_back("Now make the code comply with this"));
-	SP_EXPECT(!requirement_set_refers_back("Add a --verbose flag"));
+	SP_EXPECT_INT(RequirementSet::family_of("the a, b")->len, 0);
+	SP_EXPECT(RequirementSet::refers_back("Now make the code comply with this"));
+	SP_EXPECT(!RequirementSet::refers_back("Add a --verbose flag"));
 }
 
 /**
@@ -44,43 +44,43 @@ static void test_set(void)
 		{ "doc §8.4.1.1, p.3", "Rule 8.4.1.1-3" }, { "§8.4", "Rule 8.4.1.1-3" },
 		{ "9.1", "Rule 9.1-2" }, { "nothing", NULL },
 	};
-	struct sp_vec *items = sp_vec_new();
-	struct requirement_set *set;
-	struct requirement *item;
+	Vec *items = Vec::create();
+	RequirementSet *set;
+	Requirement *item;
 	sp_val *round;
 
-	item = requirement_new("Rule 8.4.1.1-3");
+	item = Requirement::create("Rule 8.4.1.1-3");
 	item->section = "8.4.1.1";
 	item->source_id = "std-0123456789ab";
-	sp_vec_push(items, item);
-	sp_vec_push(items, requirement_new("Rule 9.1-2"));
-	item = requirement_new("Permission 9.2-1");
+	items->push(item);
+	items->push(Requirement::create("Rule 9.1-2"));
+	item = Requirement::create("Permission 9.2-1");
 	item->origin = "retrieved, not named";
-	sp_vec_push(items, item);
-	set = requirement_set_new(items, "t1");
+	items->push(item);
+	set = RequirementSet::create(items, "t1");
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(citations); i++) {
-		item = requirement_set_match(set, citations[i][0]);
+		item = set->match(citations[i][0]);
 		SP_EXPECT_STR(item ? item->key : NULL, citations[i][1]);
 	}
 
-	SP_EXPECT_INT(requirement_set_len(set), 2);
-	SP_EXPECT_STR(sp_join("|", requirement_set_keys(set)), "Rule 8.4.1.1-3|Rule 9.1-2");
+	SP_EXPECT_INT(set->len(), 2);
+	SP_EXPECT_STR(sp_join("|", set->keys()), "Rule 8.4.1.1-3|Rule 9.1-2");
 
-	item = requirement_set_dispose(set, "rule 9.1-2", "change_planned",
+	item = set->dispose("rule 9.1-2", "change_planned",
 				       sp_repeat("x", 250), NULL);
 	SP_EXPECT_STR(item->disposition, "change_planned");
 	SP_EXPECT_INT(strlen(item->note), 250);
-	requirement_set_dispose(set, "Rule 9.1-2", "satisfied_already", NULL, "harness");
-	requirement_set_dispose(set, "Rule 9.1-2", "undetermined", NULL, NULL);
-	SP_EXPECT_STR(sp_json_dumps(requirement_set_revisions(set)),
+	set->dispose("Rule 9.1-2", "satisfied_already", NULL, "harness");
+	set->dispose("Rule 9.1-2", "undetermined", NULL, NULL);
+	SP_EXPECT_STR(sp_json_dumps(set->revisions()),
 		      "{\"Rule 9.1-2\": [\"change_planned\", \"undetermined\"]}");
-	SP_EXPECT_INT(requirement_set_stated_revisions(set, requirement_set_get(set, "Rule 9.1-2")),
+	SP_EXPECT_INT(set->stated_revisions(set->get("Rule 9.1-2")),
 		      2);
-	SP_EXPECT_INT(requirement_set_open_items(set)->len, 2);
+	SP_EXPECT_INT(set->open_items()->len, 2);
 
-	round = requirement_set_to_val(requirement_set_from_val(requirement_set_to_val(set)));
-	SP_EXPECT_STR(sp_json_dumps(round), sp_json_dumps(requirement_set_to_val(set)));
+	round = (RequirementSet::from_val(set->to_val()))->to_val();
+	SP_EXPECT_STR(sp_json_dumps(round), sp_json_dumps(set->to_val()));
 }
 
 /**
@@ -90,13 +90,13 @@ static void test_set(void)
  * @return The policy.
  */
 
-static struct standard_answer_policy *policy_of(sp_val *payload)
+static StandardAnswerPolicy *policy_of(sp_val *payload)
 {
-	struct standard_answer_policy *policy = SP_NEW(struct standard_answer_policy);
+	StandardAnswerPolicy *policy = SP_NEW(StandardAnswerPolicy);
 
-	policy->claim_evidence = SP_NEW(struct normative_evidence);
-	policy->claim_evidence->provisions = provision_ledger_new();
-	provision_ledger_observe(policy->claim_evidence->provisions, payload);
+	policy->claim_evidence = SP_NEW(NormativeEvidence);
+	policy->claim_evidence->provisions = ProvisionLedger::create();
+	policy->claim_evidence->provisions->observe(payload);
 
 	return policy;
 }
@@ -111,33 +111,33 @@ static struct standard_answer_policy *policy_of(sp_val *payload)
 
 static void test_publish(void)
 {
-	struct standard_answer_policy *policy = policy_of(spv_dict_of("r", spv_list_of(2,
+	StandardAnswerPolicy *policy = policy_of(spv_dict_of("r", spv_list_of(2,
 		spv_dict_of("text", spv_str("Rule 8.3.1-1: The sender shall send ack when ready. "
 					    "Rule 8.2-1: The node must log A, B or C."),
 			    "section", spv_str("8.3.1"), "source_id", spv_str("u1"), NULL),
 		spv_dict_of("text", spv_str("Recommendation 8.1-1: should do."),
 			    "section", spv_str("8.1"), "source_id", spv_str("u2"), NULL)), NULL));
-	struct requirement_set *set = requirement_set_publish(policy, "As Rule 8.3.1-1 says", "",
+	RequirementSet *set = RequirementSet::publish(policy, "As Rule 8.3.1-1 says", "",
 							      REQUIREMENT_SET_CARRY_LIMIT);
-	struct requirement *item;
+	Requirement *item;
 
 	SP_EXPECT_INT(set->items->len, 2);
-	item = static_cast<struct requirement*>(set->items->items[0]);
+	item = static_cast<Requirement*>(set->items->items[0]);
 	SP_EXPECT_STR(item->key, "Rule 8.3.1-1");
 	SP_EXPECT_STR(item->origin, "cited");
 	SP_EXPECT_STR(item->trigger, "when ready");
 	SP_EXPECT_STR(item->section, "8.3.1");
-	item = static_cast<struct requirement*>(set->items->items[1]);
+	item = static_cast<Requirement*>(set->items->items[1]);
 	SP_EXPECT_STR(item->key, "Rule 8.2-1");
 	SP_EXPECT_STR(item->origin, "retrieved, not named in the answer");
 
 	policy = policy_of(spv_dict_of("text", spv_str("Rule 10.1-1: It shall be. "
 							"Rule 9.1-1: It shall be too."),
 				       "section", spv_str("9"), "source_id", spv_str("u3"), NULL));
-	set = requirement_set_publish(policy, "", "", REQUIREMENT_SET_CARRY_LIMIT);
+	set = RequirementSet::publish(policy, "", "", REQUIREMENT_SET_CARRY_LIMIT);
 	SP_EXPECT_INT(set->items->len, 2);
-	SP_EXPECT_STR(((struct requirement *)set->items->items[0])->key, "Rule 9.1-1");
-	SP_EXPECT_STR(((struct requirement *)set->items->items[1])->key, "Rule 10.1-1");
+	SP_EXPECT_STR(((Requirement *)set->items->items[0])->key, "Rule 9.1-1");
+	SP_EXPECT_STR(((Requirement *)set->items->items[1])->key, "Rule 10.1-1");
 }
 
 /**

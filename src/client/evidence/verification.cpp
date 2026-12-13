@@ -130,19 +130,19 @@ static_assert(COMPLETION_VERIFICATION_STATUS_NOT_REQUIRED == 0 &&
 static enum verification_category direct_invocation(enum verification_category category,
 						    enum verification_coverage best,
 						    const char *normalized,
-						    const struct sp_strv *changed_paths,
-						    const struct sp_set *extensions,
+						    const Strv *changed_paths,
+						    const Set *extensions,
 						    enum verification_coverage *coverage);
 
-static bool names_a_changed_path(const char *normalized, const struct sp_strv *changed_paths);
+static bool names_a_changed_path(const char *normalized, const Strv *changed_paths);
 
-static bool touches_language(const struct sp_strv *changed_paths, const struct sp_set *extensions);
+static bool touches_language(const Strv *changed_paths, const Set *extensions);
 
-static const struct sp_set *execution_languages(const char *normalized);
+static const Set *execution_languages(const char *normalized);
 
 static char *normalize(const char *command);
 
-static bool matches_hint(const char *command, const struct sp_strv *hints);
+static bool matches_hint(const char *command, const Strv *hints);
 
 static char *summary_of(enum verification_category category, enum verification_coverage coverage,
 			enum verification_outcome outcome);
@@ -279,12 +279,12 @@ bool completion_verification_status_parse(const char *value,
  *         "unknown"), never modified.
  */
 
-const struct sp_set *verification_non_verifying_categories(void)
+const Set *verification_non_verifying_categories(void)
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	if (!set)
-		set = sp_set_of("general_inspection", "unrelated", "unknown", NULL);
+		set = Set::of("general_inspection", "unrelated", "unknown", NULL);
 
 	return set;
 }
@@ -295,12 +295,12 @@ const struct sp_set *verification_non_verifying_categories(void)
  * @return The shared set of wire values ("full", "partial"), never modified.
  */
 
-const struct sp_set *verification_meaningful_coverage(void)
+const Set *verification_meaningful_coverage(void)
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	if (!set)
-		set = sp_set_of("full", "partial", NULL);
+		set = Set::of("full", "partial", NULL);
 
 	return set;
 }
@@ -309,7 +309,7 @@ const struct sp_set *verification_meaningful_coverage(void)
  * @brief Tells whether a (category, coverage) pair says anything about the change.
  *
  * This is the module-level form, on wire values; it is what a stored
- * verification record carries. verification_evidence_proves_change() asks the
+ * verification record carries. VerificationEvidence::proves_change() asks the
  * same question of an evidence.
  *
  * @param category  Wire value of a category.
@@ -317,10 +317,10 @@ const struct sp_set *verification_meaningful_coverage(void)
  * @return true when the category verifies and the coverage is full or partial.
  */
 
-bool verification_evidence_proves_change_for(const char *category, const char *coverage)
+bool VerificationEvidence::proves_change_for(const char *category, const char *coverage)
 {
-	return !sp_set_has(verification_non_verifying_categories(), category) &&
-	       sp_set_has(verification_meaningful_coverage(), coverage);
+	return !Set::has(verification_non_verifying_categories(), category) &&
+	       Set::has(verification_meaningful_coverage(), coverage);
 }
 
 /**
@@ -338,14 +338,14 @@ bool verification_evidence_proves_change_for(const char *category, const char *c
  * @return The evidence.
  */
 
-struct verification_evidence *verification_evidence_new(const char *verification_id,
-							enum verification_category category,
-							enum verification_coverage coverage,
-							bool executed,
-							enum verification_outcome outcome,
-							int64_t mutation_generation)
+VerificationEvidence *VerificationEvidence::create(const char *verification_id,
+							   enum verification_category category,
+							   enum verification_coverage coverage,
+							   bool executed,
+							   enum verification_outcome outcome,
+							   int64_t mutation_generation)
 {
-	struct verification_evidence *self = SP_NEW(struct verification_evidence);
+	VerificationEvidence *self = SP_NEW(VerificationEvidence);
 
 	self->verification_id = verification_id;
 	self->category = category;
@@ -353,7 +353,7 @@ struct verification_evidence *verification_evidence_new(const char *verification
 	self->executed = executed;
 	self->outcome = outcome;
 	self->mutation_generation = mutation_generation;
-	self->affected_paths = sp_strv_new();
+	self->affected_paths = Strv::create();
 
 	return self;
 }
@@ -365,14 +365,13 @@ struct verification_evidence *verification_evidence_new(const char *verification
  * change works. Callers that report an outcome -- a trace event, a counter,
  * a completion gate -- must ask this first.
  *
- * @param self  Evidence to judge.
  * @return true when its category verifies and its coverage is full or partial.
  */
 
-bool verification_evidence_proves_change(const struct verification_evidence *self)
+bool VerificationEvidence::proves_change() const
 {
-	return verification_evidence_proves_change_for(verification_category_str(self->category),
-						       verification_coverage_str(self->coverage));
+	return VerificationEvidence::proves_change_for(verification_category_str(this->category),
+						       verification_coverage_str(this->coverage));
 }
 
 /**
@@ -380,22 +379,22 @@ bool verification_evidence_proves_change(const struct verification_evidence *sel
  *
  * @param status               The verdict.
  * @param mutation_generation  Generation it is about.
- * @param evidence             Records it rests on, struct verification_record *;
+ * @param evidence             Records it rests on, VerificationRecord *;
  *                             NULL for none.
  * @param reason               Why; NULL reads as "".
  * @return The evaluation.
  */
 
-struct completion_evaluation *completion_evaluation_new(enum completion_verification_status status,
-							int64_t mutation_generation,
-							struct sp_vec *evidence,
-							const char *reason)
+CompletionEvaluation *CompletionEvaluation::create(enum completion_verification_status status,
+							   int64_t mutation_generation,
+							   Vec *evidence,
+							   const char *reason)
 {
-	struct completion_evaluation *self = SP_NEW(struct completion_evaluation);
+	CompletionEvaluation *self = SP_NEW(CompletionEvaluation);
 
 	self->status = status;
 	self->mutation_generation = mutation_generation;
-	self->evidence = evidence ? evidence : sp_vec_new();
+	self->evidence = evidence ? evidence : Vec::create();
 	self->reason = reason ? reason : "";
 
 	return self;
@@ -404,13 +403,12 @@ struct completion_evaluation *completion_evaluation_new(enum completion_verifica
 /**
  * @brief Tells whether the evaluation is a verified completion.
  *
- * @param self  Evaluation to read.
  * @return true when the status is VERIFIED.
  */
 
-bool completion_evaluation_meaningfully_verified(const struct completion_evaluation *self)
+bool CompletionEvaluation::meaningfully_verified() const
 {
-	return self->status == COMPLETION_VERIFICATION_STATUS_VERIFIED;
+	return this->status == COMPLETION_VERIFICATION_STATUS_VERIFIED;
 }
 
 /**
@@ -419,14 +417,14 @@ bool completion_evaluation_meaningfully_verified(const struct completion_evaluat
  * @return The hints, with four empty lists.
  */
 
-struct verification_hints *verification_hints_new(void)
+VerificationHints *VerificationHints::create()
 {
-	struct verification_hints *self = SP_NEW(struct verification_hints);
+	VerificationHints *self = SP_NEW(VerificationHints);
 
-	self->build_commands = sp_strv_new();
-	self->test_commands = sp_strv_new();
-	self->lint_commands = sp_strv_new();
-	self->acceptance_commands = sp_strv_new();
+	self->build_commands = Strv::create();
+	self->test_commands = Strv::create();
+	self->lint_commands = Strv::create();
+	self->acceptance_commands = Strv::create();
 
 	return self;
 }
@@ -440,14 +438,14 @@ struct verification_hints *verification_hints_new(void)
  *         taken as text; empty for anything else.
  */
 
-static struct sp_strv *hint_values(const sp_val *raw, const char *name)
+static Strv *hint_values(const sp_val *raw, const char *name)
 {
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 	const sp_val *value = spv_get(raw, name);
 	sp_val *item;
 
 	if (spv_is_str(value)) {
-		sp_strv_push(found, spv_as_str(value));
+		found->push(spv_as_str(value));
 
 		return found;
 	}
@@ -456,7 +454,7 @@ static struct sp_strv *hint_values(const sp_val *raw, const char *name)
 		char *text = spv_to_str(item);
 
 		if (!sp_empty(sp_strip(text)))
-			sp_strv_push(found, text);
+			found->push(text);
 	}
 
 	return found;
@@ -473,9 +471,9 @@ static struct sp_strv *hint_values(const sp_val *raw, const char *name)
  * @return The hints.
  */
 
-struct verification_hints *verification_hints_from_project(const sp_val *raw)
+VerificationHints *VerificationHints::from_project(const sp_val *raw)
 {
-	struct verification_hints *self = SP_NEW(struct verification_hints);
+	VerificationHints *self = SP_NEW(VerificationHints);
 
 	self->build_commands = hint_values(raw, "build_commands");
 	self->test_commands = hint_values(raw, "test_commands");
@@ -492,11 +490,11 @@ struct verification_hints *verification_hints_from_project(const sp_val *raw)
  * @return The policy.
  */
 
-struct verification_policy *verification_policy_new(struct verification_hints *hints)
+VerificationPolicy *VerificationPolicy::create(VerificationHints *hints)
 {
-	struct verification_policy *self = SP_NEW(struct verification_policy);
+	VerificationPolicy *self = SP_NEW(VerificationPolicy);
 
-	self->hints = hints ? hints : verification_hints_new();
+	self->hints = hints ? hints : VerificationHints::create();
 
 	return self;
 }
@@ -512,7 +510,7 @@ struct verification_policy *verification_policy_new(struct verification_hints *h
 
 static bool found_in(const char *pattern, int flags, const char *text)
 {
-	return sp_re_search(sp_re_compile(pattern, flags), text) != NULL;
+	return (Re::compile(pattern, flags))->search(text) != NULL;
 }
 
 /**
@@ -524,12 +522,12 @@ static bool found_in(const char *pattern, int flags, const char *text)
  * @return The shared set of suffixes and file names.
  */
 
-static const struct sp_set *c_family(void)
+static const Set *c_family(void)
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	if (!set)
-		set = sp_set_of(".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx", ".s",
+		set = Set::of(".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx", ".s",
 				".inc", ".mk", ".cmake", "makefile", "cmakelists.txt", NULL);
 
 	return set;
@@ -541,12 +539,12 @@ static const struct sp_set *c_family(void)
  * @return The shared set: the C family and the other compiled languages.
  */
 
-static const struct sp_set *compiled(void)
+static const Set *compiled(void)
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	if (!set)
-		set = sp_set_union(c_family(), sp_set_of(".rs", ".go", ".zig", ".d", ".m", ".mm",
+		set = c_family()->union_(Set::of(".rs", ".go", ".zig", ".d", ".m", ".mm",
 							 ".asm", NULL));
 
 	return set;
@@ -580,7 +578,6 @@ static bool general_inspection(const char *normalized)
  * sent to the background classifies as unknown: whatever it would have
  * shown, it has not shown it yet.
  *
- * @param self           Policy.
  * @param command        Command line as it was run; NULL reads as "".
  * @param project_bench  The command is the project's bench; false by default.
  * @param changed_paths  Files changed so far; NULL for none. A compiler or an
@@ -589,11 +586,12 @@ static bool general_inspection(const char *normalized)
  * @return The category.
  */
 
-enum verification_category verification_policy_classify_command(
-	const struct verification_policy *self, const char *command, bool project_bench,
-	const struct sp_strv *changed_paths, enum verification_coverage *coverage)
+enum verification_category VerificationPolicy::classify_command(const char *command,
+								bool project_bench,
+								const Strv *changed_paths,
+								enum verification_coverage *coverage) const
 {
-	const struct verification_hints *hints = self->hints;
+	const VerificationHints *hints = this->hints;
 	enum verification_coverage unused;
 	char *normalized = normalize(command);
 
@@ -695,7 +693,7 @@ enum verification_category verification_policy_classify_command(
 	 */
 
 	if (found_in(EXECUTION, SP_RE_I,
-		     normalize(sp_re_sub(sp_re_compile(QUOTED, 0), "''", command, 0))))
+		     normalize((Re::compile(QUOTED, 0))->sub("''", command, 0))))
 		return direct_invocation(VERIFICATION_CATEGORY_EXECUTION,
 					 VERIFICATION_COVERAGE_PARTIAL, normalized, changed_paths,
 					 execution_languages(normalized), coverage);
@@ -722,7 +720,6 @@ enum verification_category verification_policy_classify_command(
  * A command that was refused or never started is recorded as not run rather
  * than as a failure of the code.
  *
- * @param self           Policy.
  * @param envelope       Result of the call.
  * @param arguments      Arguments of the call, a dict; "command" is read.
  * @param state          Working state, for the changed files and the generation.
@@ -732,26 +729,27 @@ enum verification_category verification_policy_classify_command(
  *         failed.
  */
 
-struct verification_evidence *verification_policy_evidence_for_tool(
-	const struct verification_policy *self, struct tool_result_envelope *envelope,
-	const sp_val *arguments, struct working_state *state, bool project_bench)
+VerificationEvidence *VerificationPolicy::evidence_for_tool(ToolResultEnvelope *envelope,
+								    const sp_val *arguments,
+								    WorkingState *state,
+								    bool project_bench) const
 {
-	struct verification_evidence *evidence;
+	VerificationEvidence *evidence;
 	enum verification_category category;
 	enum verification_coverage coverage;
 	enum verification_outcome outcome;
-	struct sp_set *changed;
+	Set *changed;
 	const char *command;
 	bool executed;
 
-	if (!sp_set_has(tool_registry_command_tools(), envelope->tool_name) && !project_bench)
+	if (!Set::has(ToolRegistry::command_tools(), envelope->tool_name) && !project_bench)
 		return NULL;
 
 	command = spv_has(arguments, "command") ? spv_to_str(spv_get(arguments, "command")) : "";
-	changed = sp_set_union(sp_set_union(state->modified_files, state->created_files),
+	changed = state->modified_files->union_(state->created_files)->union_(
 			       state->deleted_files);
-	category = verification_policy_classify_command(self, command, project_bench,
-							sp_set_sorted(changed), &coverage);
+	category = this->classify_command(command, project_bench,
+							changed->sorted(), &coverage);
 
 	/*
 	 * A command that was refused or never started did not observe
@@ -774,13 +772,13 @@ struct verification_evidence *verification_policy_evidence_for_tool(
 	if (category == VERIFICATION_CATEGORY_UNKNOWN && !envelope->success)
 		return NULL;
 
-	evidence = verification_evidence_new(sp_cat("verification_", sp_uuid4_hex(), NULL), category,
+	evidence = VerificationEvidence::create(sp_cat("verification_", sp_uuid4_hex(), NULL), category,
 					     coverage, executed, outcome,
 					     state->mutation_generation);
 	evidence->action_id = envelope->action_id;
 	evidence->command = sp_empty(command) ? NULL : command;
 	evidence->result_reference = envelope->result_reference;
-	evidence->affected_paths = sp_strv_copy(envelope->affected_paths);
+	evidence->affected_paths = envelope->affected_paths->copy();
 	evidence->project_bench = project_bench;
 	evidence->summary = summary_of(category, coverage, outcome);
 
@@ -792,7 +790,6 @@ struct verification_evidence *verification_policy_evidence_for_tool(
  *
  * Always an integration test of full coverage.
  *
- * @param self              Policy.
  * @param state             Working state, for the generation.
  * @param executed          Whether the bench ran.
  * @param passed            Whether it passed; ignored when it did not run.
@@ -802,15 +799,17 @@ struct verification_evidence *verification_policy_evidence_for_tool(
  * @return The evidence.
  */
 
-struct verification_evidence *verification_policy_project_bench_evidence(
-	const struct verification_policy *self, struct working_state *state, bool executed,
-	bool passed, const char *action_id, const char *result_reference, const char *summary)
+VerificationEvidence *VerificationPolicy::project_bench_evidence(WorkingState *state,
+									 bool executed, bool passed,
+									 const char *action_id,
+									 const char *result_reference,
+									 const char *summary) const
 {
 	enum verification_outcome outcome = !executed ? VERIFICATION_OUTCOME_NOT_RUN :
 					    passed ? VERIFICATION_OUTCOME_PASSED :
 						     VERIFICATION_OUTCOME_FAILED;
-	struct verification_evidence *evidence =
-		verification_evidence_new(sp_cat("verification_", sp_uuid4_hex(), NULL),
+	VerificationEvidence *evidence =
+		VerificationEvidence::create(sp_cat("verification_", sp_uuid4_hex(), NULL),
 					  VERIFICATION_CATEGORY_INTEGRATION_TEST,
 					  VERIFICATION_COVERAGE_FULL, executed, outcome,
 					  state->mutation_generation);
@@ -834,7 +833,7 @@ struct verification_evidence *verification_policy_project_bench_evidence(
  * @return true when every member is equal.
  */
 
-static bool same_record(const struct verification_record *a, const struct verification_record *b)
+static bool same_record(const VerificationRecord *a, const VerificationRecord *b)
 {
 	return a == b ||
 	       (sp_streq(a->verification_id, b->verification_id) && sp_streq(a->kind, b->kind) &&
@@ -855,38 +854,36 @@ static bool same_record(const struct verification_record *a, const struct verifi
  * VERIFIED needs one passing check of full coverage; any number of partial
  * ones do not add up to it.
  *
- * @param self   Policy.
  * @param state  Working state holding the recorded verifications.
  * @return The evaluation.
  */
 
-struct completion_evaluation *verification_policy_evaluate_completion(
-	const struct verification_policy *self, struct working_state *state)
+CompletionEvaluation *VerificationPolicy::evaluate_completion(WorkingState *state) const
 {
 	int64_t generation = state->mutation_generation;
-	struct sp_vec *current = sp_vec_new();
-	struct sp_vec *meaningful = sp_vec_new();
-	struct sp_vec *passed = sp_vec_new();
+	Vec *current = Vec::create();
+	Vec *meaningful = Vec::create();
+	Vec *passed = Vec::create();
 	bool any_failed = false, any_full = false;
 	size_t i;
 
 	if (generation == 0)
-		return completion_evaluation_new(COMPLETION_VERIFICATION_STATUS_NOT_REQUIRED,
+		return CompletionEvaluation::create(COMPLETION_VERIFICATION_STATUS_NOT_REQUIRED,
 						 generation, NULL, "no grounded mutation");
 
 	for (i = 0; state->verifications && i < state->verifications->len; i++) {
-		struct verification_record *item =
-			SP_VEC_AT(struct verification_record, state->verifications, i);
+		VerificationRecord *item =
+			SP_VEC_AT(VerificationRecord, state->verifications, i);
 
 		if (item->mutation_generation != generation)
 			continue;
 
-		sp_vec_push(current, item);
+		current->push(item);
 
-		if (!verification_evidence_proves_change_for(item->category, item->coverage))
+		if (!VerificationEvidence::proves_change_for(item->category, item->coverage))
 			continue;
 
-		sp_vec_push(meaningful, item);
+		meaningful->push(item);
 
 		if (item->outcome == VERIFICATION_OUTCOME_FAILED)
 			any_failed = true;
@@ -899,34 +896,34 @@ struct completion_evaluation *verification_policy_evaluate_completion(
 	 */
 
 	if (any_failed) {
-		struct verification_record *latest =
-			SP_VEC_AT(struct verification_record, meaningful, meaningful->len - 1);
+		VerificationRecord *latest =
+			SP_VEC_AT(VerificationRecord, meaningful, meaningful->len - 1);
 		bool later_pass = false;
 		size_t at = 0;
 
-		while (!same_record(SP_VEC_AT(struct verification_record, meaningful, at), latest))
+		while (!same_record(SP_VEC_AT(VerificationRecord, meaningful, at), latest))
 			at++;
 
 		for (i = at + 1; i < meaningful->len; i++) {
-			if (SP_VEC_AT(struct verification_record, meaningful, i)->outcome ==
+			if (SP_VEC_AT(VerificationRecord, meaningful, i)->outcome ==
 			    VERIFICATION_OUTCOME_PASSED)
 				later_pass = true;
 		}
 
 		if (latest->outcome == VERIFICATION_OUTCOME_FAILED && !later_pass)
-			return completion_evaluation_new(COMPLETION_VERIFICATION_STATUS_FAILED,
+			return CompletionEvaluation::create(COMPLETION_VERIFICATION_STATUS_FAILED,
 							 generation, meaningful,
 							 "latest meaningful verification failed");
 	}
 
 	for (i = 0; i < meaningful->len; i++) {
-		struct verification_record *item =
-			SP_VEC_AT(struct verification_record, meaningful, i);
+		VerificationRecord *item =
+			SP_VEC_AT(VerificationRecord, meaningful, i);
 
 		if (item->outcome != VERIFICATION_OUTCOME_PASSED)
 			continue;
 
-		sp_vec_push(passed, item);
+		passed->push(item);
 
 		if (sp_streq(item->coverage, "full"))
 			any_full = true;
@@ -938,15 +935,15 @@ struct completion_evaluation *verification_policy_evaluate_completion(
 	 */
 
 	if (any_full)
-		return completion_evaluation_new(COMPLETION_VERIFICATION_STATUS_VERIFIED, generation,
+		return CompletionEvaluation::create(COMPLETION_VERIFICATION_STATUS_VERIFIED, generation,
 						 passed, "full current-generation evidence passed");
 
 	if (passed->len)
-		return completion_evaluation_new(
+		return CompletionEvaluation::create(
 			COMPLETION_VERIFICATION_STATUS_PARTIALLY_VERIFIED, generation, passed,
 			"only partial current-generation evidence passed");
 
-	return completion_evaluation_new(COMPLETION_VERIFICATION_STATUS_UNVERIFIED, generation,
+	return CompletionEvaluation::create(COMPLETION_VERIFICATION_STATUS_UNVERIFIED, generation,
 					 current, "no meaningful current-generation evidence");
 }
 
@@ -972,8 +969,8 @@ struct completion_evaluation *verification_policy_evaluate_completion(
 static enum verification_category direct_invocation(enum verification_category category,
 						    enum verification_coverage best,
 						    const char *normalized,
-						    const struct sp_strv *changed_paths,
-						    const struct sp_set *extensions,
+						    const Strv *changed_paths,
+						    const Set *extensions,
 						    enum verification_coverage *coverage)
 {
 	if (!changed_paths || !changed_paths->len) {
@@ -1012,14 +1009,14 @@ static enum verification_category direct_invocation(enum verification_category c
  *         its file name.
  */
 
-static bool names_a_changed_path(const char *normalized, const struct sp_strv *changed_paths)
+static bool names_a_changed_path(const char *normalized, const Strv *changed_paths)
 {
-	struct sp_strv *tokens = sp_strv_unique(sp_split(normalized, NULL));
+	Strv *tokens = Strv::unique(sp_split(normalized, NULL));
 	size_t i, j;
 
 	for (i = 0; changed_paths && i < changed_paths->len; i++) {
 		char *candidate = sp_lstrip_chars(sp_lower(changed_paths->items[i]), "./");
-		const char *name = sp_strv_at(sp_rsplit_n(candidate, "/", 1), -1);
+		const char *name = Strv::at(sp_rsplit_n(candidate, "/", 1), -1);
 
 		for (j = 0; j < tokens->len; j++) {
 			char *token = sp_lstrip_chars(tokens->items[j], "./");
@@ -1040,17 +1037,17 @@ static bool names_a_changed_path(const char *normalized, const struct sp_strv *c
  * @return true when one changed file's name or suffix is among them.
  */
 
-static bool touches_language(const struct sp_strv *changed_paths, const struct sp_set *extensions)
+static bool touches_language(const Strv *changed_paths, const Set *extensions)
 {
 	size_t i;
 
 	for (i = 0; changed_paths && i < changed_paths->len; i++) {
 		const char *name =
-			sp_strv_at(sp_rsplit_n(sp_lower(changed_paths->items[i]), "/", 1), -1);
+			Strv::at(sp_rsplit_n(sp_lower(changed_paths->items[i]), "/", 1), -1);
 		ssize_t dot = sp_rfind(name, ".");
 		const char *suffix = dot >= 0 ? name + dot : "";
 
-		if (sp_set_has(extensions, name) || (*suffix && sp_set_has(extensions, suffix)))
+		if (Set::has(extensions, name) || (*suffix && Set::has(extensions, suffix)))
 			return true;
 	}
 
@@ -1065,9 +1062,9 @@ static bool touches_language(const struct sp_strv *changed_paths, const struct s
  *         produces for a program run from the tree or for anything else.
  */
 
-static const struct sp_set *execution_languages(const char *normalized)
+static const Set *execution_languages(const char *normalized)
 {
-	struct sp_strv *tokens = sp_split(normalized, NULL);
+	Strv *tokens = sp_split(normalized, NULL);
 	size_t i, j, k;
 
 	for (i = 0; i < tokens->len; i++) {
@@ -1077,19 +1074,19 @@ static const struct sp_set *execution_languages(const char *normalized)
 		if (sp_startswith(token, "./"))
 			return compiled();
 
-		program = sp_strv_at(sp_rsplit_n(token, "/", 1), -1);
+		program = Strv::at(sp_rsplit_n(token, "/", 1), -1);
 
 		for (j = 0; j < SP_ARRAY_LEN(interpreter_languages); j++) {
 			const struct interpreter_language *known = &interpreter_languages[j];
-			struct sp_set *extensions;
+			Set *extensions;
 
-			if (!sp_re_match(sp_re_compile(known->pattern, 0), program))
+			if (!(Re::compile(known->pattern, 0))->match(program))
 				continue;
 
-			extensions = sp_set_new();
+			extensions = Set::create();
 
 			for (k = 0; known->extensions[k]; k++)
-				sp_set_add(extensions, known->extensions[k]);
+				Set::add(extensions, known->extensions[k]);
 
 			return extensions;
 		}
@@ -1110,7 +1107,7 @@ static const struct sp_set *execution_languages(const char *normalized)
 
 static char *normalize(const char *command)
 {
-	struct sp_strv *words = sp_shlex_split(command ? command : "");
+	Strv *words = sp_shlex_split(command ? command : "");
 
 	if (!words) {
 		if (!sp_err_is(&ValueError))
@@ -1131,7 +1128,7 @@ static char *normalize(const char *command)
  * @return true when the command is a hint or starts with one and a space.
  */
 
-static bool matches_hint(const char *command, const struct sp_strv *hints)
+static bool matches_hint(const char *command, const Strv *hints)
 {
 	size_t i;
 

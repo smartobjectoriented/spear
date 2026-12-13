@@ -91,7 +91,7 @@ const char *machine_config_example(void)
  * @return The revision; NULL when the cache does not hold the model.
  */
 
-const char *machine_config_local_revision(const char *model, const struct sp_map *env)
+const char *machine_config_local_revision(const char *model, const Map *env)
 {
 	const char *path = sp_path_join(embedding_hub_cache_dir(env),
 					sp_cat("models--", sp_replace(model, "/", "--"), NULL),
@@ -262,81 +262,81 @@ sp_val *machine_config_detect_embedding(machine_config_remote_revision_fn remote
 char *machine_config_render(const char *state, const char *private_, const sp_val *embed,
 			    const char *local, const char *now)
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	size_t i;
 
 	if (sp_empty(now)) {
-		struct sp_datetime dt = sp_datetime_now(false);
+		Datetime dt = Datetime::now(false);
 
-		now = sp_datetime_isoformat(&dt, 'T', "seconds");
+		now = dt.isoformat('T', "seconds");
 	}
 
-	sp_strv_push(lines, sp_fmt("%s on %s.", MACHINE_CONFIG_GENERATED, now));
-	sp_strv_push(lines, "# This machine's local configuration, read by spear-chat, "
+	lines->push(sp_fmt("%s on %s.", MACHINE_CONFIG_GENERATED, now));
+	lines->push("# This machine's local configuration, read by spear-chat, "
 			    "spear-corpus and");
-	sp_strv_push(lines, "# scripts/docker/build.sh. Not tracked. Regenerate it rather than "
+	lines->push("# scripts/docker/build.sh. Not tracked. Regenerate it rather than "
 			    "edit it;");
-	sp_strv_push(lines, "# put hand-made settings below the local-additions marker at the "
+	lines->push("# put hand-made settings below the local-additions marker at the "
 			    "end.");
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "# Where sessions accumulate: history, memories, audit, the standard "
+	lines->push("");
+	lines->push("# Where sessions accumulate: history, memories, audit, the standard "
 			    "store.");
-	sp_strv_push(lines, sp_fmt("export SPEAR_STATE_DIR=\"%s\"", state));
-	sp_strv_push(lines, "");
+	lines->push(sp_fmt("export SPEAR_STATE_DIR=\"%s\"", state));
+	lines->push("");
 
 	if (private_) {
 		const char *engagement = sp_path_join(private_, "engagement.env", NULL);
 
-		sp_strv_push(lines, sp_fmt("# The deployment's own content, from %s.", private_));
+		lines->push(sp_fmt("# The deployment's own content, from %s.", private_));
 
 		for (i = 0; i < MACHINE_CONFIG_PRIVATE_DIRS_LEN; i++) {
 			const char *dir = sp_path_join(private_, machine_config_private_dirs[i].name,
 						       NULL);
 
 			if (sp_fs_is_dir(dir))
-				sp_strv_push(lines, sp_fmt("export %s=%s",
+				lines->push(sp_fmt("export %s=%s",
 							   machine_config_private_dirs[i].var, dir));
 		}
 
 		if (sp_fs_is_file(engagement))
-			sp_strv_push(lines, sp_fmt("[ -r %s ] && . %s", engagement, engagement));
+			lines->push(sp_fmt("[ -r %s ] && . %s", engagement, engagement));
 
-		sp_strv_push(lines, "");
+		lines->push("");
 	} else {
-		sp_strv_push(lines, "# No private tree: rules, skills and benches are the in-tree "
+		lines->push("# No private tree: rules, skills and benches are the in-tree "
 				    "ones.");
-		sp_strv_push(lines, "");
+		lines->push("");
 	}
 
 	if (embed) {
-		sp_strv_push(lines, "# Document embedding for normative standards, on the GPU host. "
+		lines->push("# Document embedding for normative standards, on the GPU host. "
 				    "The");
-		sp_strv_push(lines, "# revision is what both ends' Hub caches resolve `main` to. A "
+		lines->push("# revision is what both ends' Hub caches resolve `main` to. A "
 				    "PUBLIC");
-		sp_strv_push(lines, "# standard is embedded there; a licensed one never leaves this "
+		lines->push("# standard is embedded there; a licensed one never leaves this "
 				    "machine");
-		sp_strv_push(lines, "# unless an ingest/rebuild passes --allow-offload.");
-		sp_strv_push(lines, sp_fmt("export SPEAR_STANDARD_EMBED_MODEL=%s",
+		lines->push("# unless an ingest/rebuild passes --allow-offload.");
+		lines->push(sp_fmt("export SPEAR_STANDARD_EMBED_MODEL=%s",
 					   spv_to_str(spv_get(embed, "model"))));
-		sp_strv_push(lines, sp_fmt("export SPEAR_STANDARD_EMBED_REVISION=%s",
+		lines->push(sp_fmt("export SPEAR_STANDARD_EMBED_REVISION=%s",
 					   spv_to_str(spv_get(embed, "revision"))));
-		sp_strv_push(lines, sp_fmt("export SPEAR_STANDARD_EMBED_REMOTE=%s",
+		lines->push(sp_fmt("export SPEAR_STANDARD_EMBED_REMOTE=%s",
 					   spv_to_str(spv_get(embed, "target"))));
-		sp_strv_push(lines, "");
+		lines->push("");
 	} else {
-		sp_strv_push(lines, "# No embedding host: standards are searched lexically.");
-		sp_strv_push(lines, "");
+		lines->push("# No embedding host: standards are searched lexically.");
+		lines->push("");
 	}
 
-	sp_strv_push(lines, "# Retrieval mode and structural completion are set per document");
-	sp_strv_push(lines, "# (/standard retrieval), not here: exported, they would override "
+	lines->push("# Retrieval mode and structural completion are set per document");
+	lines->push("# (/standard retrieval), not here: exported, they would override "
 			    "every");
-	sp_strv_push(lines, "# document for every session.");
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, MACHINE_CONFIG_LOCAL_MARKER);
+	lines->push("# document for every session.");
+	lines->push("");
+	lines->push(MACHINE_CONFIG_LOCAL_MARKER);
 
 	if (local && *sp_strip(local))
-		sp_strv_push(lines, sp_strip_chars(local, "\n"));
+		lines->push(sp_strip_chars(local, "\n"));
 
 	return sp_cat(sp_join("\n", lines), "\n", NULL);
 }
@@ -365,15 +365,15 @@ char *machine_config_split_local(const char *text)
  * @return Its lines, the generated-on line left out.
  */
 
-static struct sp_strv *comparable(const char *text)
+static Strv *comparable(const char *text)
 {
-	struct sp_strv *lines = sp_splitlines(text, false);
-	struct sp_strv *out = sp_strv_new();
+	Strv *lines = sp_splitlines(text, false);
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; i < lines->len; i++)
 		if (!sp_startswith(lines->items[i], MACHINE_CONFIG_GENERATED))
-			sp_strv_push(out, lines->items[i]);
+			out->push(lines->items[i]);
 
 	return out;
 }
@@ -384,30 +384,30 @@ static struct sp_strv *comparable(const char *text)
  * @return The parser.
  */
 
-static struct sp_args *parser(void)
+static Args *parser(void)
 {
 	struct sp_args_parser_opt popts = {
 		.prog = "spear-configure",
 		.description = "Write client/local.conf from what this machine has.",
 	};
-	struct sp_args *ap = sp_args_new(&popts);
+	Args *ap = Args::create(&popts);
 
-	sp_args_add(ap, "--check", SP_TEMP(struct sp_args_opt, {
+	ap->add("--check", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "say whether local.conf still matches; write nothing" }));
-	sp_args_add(ap, "--yes", SP_TEMP(struct sp_args_opt, {
+	ap->add("--yes", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "replace a differing machine.env without asking" }));
-	sp_args_add(ap, "--private", SP_TEMP(struct sp_args_opt, {
+	ap->add("--private", SP_TEMP(struct sp_args_opt, {
 		.help = "the private tree (default: a sibling spear-private/)", .metavar = "DIR" }));
-	sp_args_add(ap, "--no-private", SP_TEMP(struct sp_args_opt, {
+	ap->add("--no-private", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE, .help = "configure without a private tree" }));
-	sp_args_add(ap, "--state", SP_TEMP(struct sp_args_opt, {
+	ap->add("--state", SP_TEMP(struct sp_args_opt, {
 		.help = "session state directory (default: " MACHINE_CONFIG_DEFAULT_STATE ")",
 		.metavar = "DIR" }));
-	sp_args_add(ap, "--no-embed", SP_TEMP(struct sp_args_opt, {
+	ap->add("--no-embed", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE, .help = "leave the embedding host out" }));
-	sp_args_add(ap, "--output", SP_TEMP(struct sp_args_opt, {
+	ap->add("--output", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(machine_config_target()), .metavar = "FILE" }));
 
 	return ap;
@@ -537,7 +537,7 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
 	else
 		sp_print("   embedding (none: lexical search only)");
 
-	if (existing && sp_strv_eq(comparable(existing), comparable(text))) {
+	if (existing && Strv::eq(comparable(existing), comparable(text))) {
 		sp_print("%s is up to date.", target);
 
 		return 0;
@@ -618,14 +618,14 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
  *         it differs and was left, 2 when the configuration cannot be derived.
  */
 
-int machine_config_main_ex(const struct sp_strv *argv,
+int machine_config_main_ex(const Strv *argv,
 			   machine_config_remote_revision_fn remote_revision, void *ctx, FILE *in)
 {
-	sp_val *args = sp_args_parse(parser(), argv);
+	sp_val *args = parser()->parse(argv);
 	int code;
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	code = run(args, remote_revision, ctx, in ? in : stdin);
 
@@ -649,6 +649,6 @@ int machine_config_main_ex(const struct sp_strv *argv,
 
 int machine_config_main(int argc, char **argv)
 {
-	return machine_config_main_ex(sp_strv_slice(sp_app_argv(), 1, INT64_MAX), NULL, NULL,
+	return machine_config_main_ex(Strv::slice(sp_app_argv(), 1, INT64_MAX), NULL, NULL,
 				      NULL);
 }

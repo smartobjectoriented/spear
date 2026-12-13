@@ -50,7 +50,7 @@ static_assert(RETRY_ACTION_RETRY == 0 && RETRY_ACTION_REPROMPT == 1 &&
  * @return The name used in state, traces and messages, e.g. "model_error".
  */
 
-const char *failure_kind_str(enum failure_kind kind)
+const char *Failure::kind_str(enum failure_kind kind)
 {
 	if ((size_t)kind >= SP_ARRAY_LEN(failure_kind_names))
 		return NULL;
@@ -66,7 +66,7 @@ const char *failure_kind_str(enum failure_kind kind)
  * @return true when the name is one of the kinds.
  */
 
-bool failure_kind_parse(const char *text, enum failure_kind *out)
+bool Failure::kind_parse(const char *text, enum failure_kind *out)
 {
 	size_t i;
 
@@ -129,10 +129,10 @@ bool retry_action_parse(const char *text, enum retry_action *out)
  * @return The failure.
  */
 
-struct failure *failure_new(enum failure_kind kind, const char *summary, const char *action_id,
-			    sp_val *retryable)
+Failure *Failure::create(enum failure_kind kind, const char *summary, const char *action_id,
+				sp_val *retryable)
 {
-	struct failure *self = SP_NEW(struct failure);
+	Failure *self = SP_NEW(Failure);
 
 	self->kind = kind;
 	self->summary = summary;
@@ -152,10 +152,10 @@ struct failure *failure_new(enum failure_kind kind, const char *summary, const c
  * @return The decision.
  */
 
-static struct retry_decision *retry_decision_new(enum retry_action action, int64_t attempt,
+static RetryDecision *retry_decision_new(enum retry_action action, int64_t attempt,
 						 int64_t maximum_attempts, const char *reason)
 {
-	struct retry_decision *self = SP_NEW(struct retry_decision);
+	RetryDecision *self = SP_NEW(RetryDecision);
 
 	self->action = action;
 	self->attempt = attempt;
@@ -168,13 +168,12 @@ static struct retry_decision *retry_decision_new(enum retry_action action, int64
 /**
  * @brief Tells whether the decision asks for another attempt.
  *
- * @param self  Decision.
  * @return true for a retry or a re-prompt.
  */
 
-bool retry_decision_should_retry(const struct retry_decision *self)
+bool RetryDecision::should_retry() const
 {
-	return self->action == RETRY_ACTION_RETRY || self->action == RETRY_ACTION_REPROMPT;
+	return this->action == RETRY_ACTION_RETRY || this->action == RETRY_ACTION_REPROMPT;
 }
 
 /**
@@ -186,9 +185,9 @@ bool retry_decision_should_retry(const struct retry_decision *self)
  * @return The policy.
  */
 
-struct retry_policy *retry_policy_new(sp_val *maximum_attempts)
+RetryPolicy *RetryPolicy::create(sp_val *maximum_attempts)
 {
-	struct retry_policy *self = SP_NEW(struct retry_policy);
+	RetryPolicy *self = SP_NEW(RetryPolicy);
 
 	/*
 	 * The default surfaces provider failures: a caller opts into a bounded
@@ -208,24 +207,23 @@ struct retry_policy *retry_policy_new(sp_val *maximum_attempts)
 /**
  * @brief Decides what to do after a failure.
  *
- * @param self            Policy.
  * @param failure         What failed.
  * @param prior_attempts  Attempts already made for it.
  * @return The decision; NULL with a pending error on failure.
  * @exception ValueError when prior_attempts is negative.
  */
 
-struct retry_decision *retry_policy_decide(const struct retry_policy *self,
-					   const struct failure *failure, int64_t prior_attempts)
+RetryDecision *RetryPolicy::decide(const Failure *failure,
+					   int64_t prior_attempts) const
 {
 	enum retry_action action;
 	int64_t maximum;
 	bool terminal;
 
 	if (prior_attempts < 0)
-		return static_cast<struct retry_decision*>(sp_raise(&ValueError, "prior_attempts cannot be negative"));
+		return static_cast<RetryDecision*>(sp_raise(&ValueError, "prior_attempts cannot be negative"));
 
-	maximum = spv_get_int(self->maximum_attempts, failure_kind_str(failure->kind), 0);
+	maximum = spv_get_int(this->maximum_attempts, Failure::kind_str(failure->kind), 0);
 
 	if (spv_is_bool(failure->retryable) && !spv_truthy(failure->retryable))
 		maximum = 0;
@@ -235,7 +233,7 @@ struct retry_decision *retry_policy_decide(const struct retry_policy *self,
 									  : RETRY_ACTION_RETRY;
 
 		return retry_decision_new(action, prior_attempts + 1, maximum,
-					  failure_kind_str(failure->kind));
+					  Failure::kind_str(failure->kind));
 	}
 
 	terminal = failure->kind == FAILURE_KIND_INTERRUPTED ||
@@ -257,8 +255,8 @@ struct retry_decision *retry_policy_decide(const struct retry_policy *self,
  * @return The failure kind.
  */
 
-enum failure_kind failure_policy_classify_tool_failure(const char *status, const char *category,
-						       const sp_val *exit_code)
+enum failure_kind Failure::policy_classify_tool_failure(const char *status, const char *category,
+							const sp_val *exit_code)
 {
 	const char *value = sp_lower(sp_or(category, sp_or(status, "")));
 

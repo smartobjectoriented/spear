@@ -71,12 +71,12 @@ static const struct engine engines[] = {
  * @return "yandex", then "mojeek"; not to be modified.
  */
 
-const struct sp_strv *web_search_search_backends(void)
+const Strv *web_search_search_backends(void)
 {
-	static struct sp_strv *backends;
+	static Strv *backends;
 
 	if (!backends)
-		backends = sp_strv_of("yandex", "mojeek", NULL);
+		backends = Strv::of("yandex", "mojeek", NULL);
 
 	return backends;
 }
@@ -87,7 +87,7 @@ const struct sp_strv *web_search_search_backends(void)
  * @return The logger.
  */
 
-static struct sp_logger *logger(void)
+static Logger *logger(void)
 {
 	return sp_log_get("harness.web.web_search");
 }
@@ -105,7 +105,7 @@ static struct sp_logger *logger(void)
 
 static bool is_absolute_http_url(const sp_val *value)
 {
-	struct sp_url *parsed;
+	Url *parsed;
 	const char *url, *scheme, *hostname;
 	int port;
 
@@ -122,7 +122,7 @@ static bool is_absolute_http_url(const sp_val *value)
 	if (sp_startswith(url, "//"))
 		return false;
 
-	parsed = sp_url_split(url);
+	parsed = Url::split(url);
 
 	if (!parsed) {
 		sp_err_clear();
@@ -130,7 +130,7 @@ static bool is_absolute_http_url(const sp_val *value)
 		return false;
 	}
 
-	port = sp_url_port(parsed);
+	port = parsed->port();
 
 	if (sp_err()) {
 		sp_err_clear();
@@ -138,7 +138,7 @@ static bool is_absolute_http_url(const sp_val *value)
 		return false;
 	}
 
-	if (sp_re_search_p("[\\s\\x00-\\x1f\\x7f]", 0, url))
+	if (Re::search_p("[\\s\\x00-\\x1f\\x7f]", 0, url))
 		return false;
 
 	scheme = sp_lower(parsed->scheme);
@@ -146,12 +146,12 @@ static bool is_absolute_http_url(const sp_val *value)
 	if (!sp_streq(scheme, "http") && !sp_streq(scheme, "https"))
 		return false;
 
-	hostname = sp_url_hostname(parsed);
+	hostname = parsed->hostname();
 
 	if (sp_empty(hostname))
 		return false;
 
-	if (sp_url_username(parsed) || sp_url_password(parsed))
+	if (parsed->username() || parsed->password())
 		return false;
 
 	if (port != -1 && port <= 0)
@@ -217,17 +217,17 @@ static sp_val *clean_result(const sp_val *raw)
 
 static sp_val *dedupe(const sp_val *results)
 {
-	struct sp_set *seen = sp_set_new();
+	Set *seen = Set::create();
 	sp_val *unique = spv_list();
 	sp_val *result;
 
 	SPV_LIST_FOREACH(results, result) {
 		const char *key = spv_get_str(result, "url");
 
-		if (sp_set_has(seen, key))
+		if (Set::has(seen, key))
 			continue;
 
-		sp_set_add(seen, key);
+		Set::add(seen, key);
 		spv_append(unique, result);
 	}
 
@@ -287,18 +287,18 @@ static const char *transport_error_name(void)
 
 static sp_val *brave_api(const char *query, int64_t max_results, const char *token)
 {
-	struct sp_http_req *request;
-	struct sp_http_resp *response;
+	HttpReq *request;
+	HttpResp *response;
 	sp_val *payload, *web, *rows, *row, *cleaned, *usable;
 	const char *name;
 
-	request = sp_http_req_new(
+	request = HttpReq::create(
 		"GET", sp_fmt("%s?%s", WEB_SEARCH_BRAVE_ENDPOINT,
-			      sp_url_encode_of("q", query, "count",
+			      Url::encode_of("q", query, "count",
 					       sp_int_str(max_results < 20 ? max_results : 20),
 					       "text_decorations", "false", NULL)));
-	sp_http_req_header(request, "Accept", "application/json");
-	sp_http_req_header(request, "X-Subscription-Token", token);
+	request->header("Accept", "application/json");
+	request->header("X-Subscription-Token", token);
 	request->connect_timeout = 5;
 	request->read_timeout = 10;
 	request->max_bytes = WEB_SEARCH_MAX_RESPONSE_BYTES + 1;
@@ -396,22 +396,22 @@ static bool is_other(uint32_t cp)
 
 static char *normalize_text(const char *raw)
 {
-	struct sp_buf *kept = sp_buf_new();
+	Buf *kept = Buf::create();
 	const char *p;
 
 	if (sp_empty(raw))
 		return sp_strdup("");
 
-	p = sp_html_unescape(sp_re_sub_p("<.*?>", 0, "", raw, 0));
+	p = sp_html_unescape(Re::sub_p("<.*?>", 0, "", raw, 0));
 
 	while (*p) {
 		uint32_t cp = sp_utf8_next(&p);
 
 		if (!is_other(cp))
-			sp_buf_addcp(kept, cp);
+			kept->addcp(cp);
 	}
 
-	return sp_join(" ", sp_split(sp_buf_str(kept), NULL));
+	return sp_join(" ", sp_split(kept->str(), NULL));
 }
 
 /**
@@ -423,7 +423,7 @@ static char *normalize_text(const char *raw)
 
 static char *normalize_url(const char *url)
 {
-	return sp_empty(url) ? sp_strdup("") : sp_replace(sp_url_unquote(url), " ", "+");
+	return sp_empty(url) ? sp_strdup("") : sp_replace(Url::unquote(url), " ", "+");
 }
 
 /**
@@ -437,7 +437,7 @@ static char *normalize_url(const char *url)
 
 static char *select_text(xmlXPathContextPtr context, xmlNodePtr item, const char *path)
 {
-	struct sp_buf *text = sp_buf_new();
+	Buf *text = Buf::create();
 	xmlXPathObjectPtr found;
 	int i;
 
@@ -448,7 +448,7 @@ static char *select_text(xmlXPathContextPtr context, xmlNodePtr item, const char
 		for (i = 0; i < found->nodesetval->nodeNr; i++) {
 			xmlChar *part = xmlXPathCastNodeToString(found->nodesetval->nodeTab[i]);
 
-			sp_buf_add(text, part ? (const char *)part : "");
+			text->add(part ? (const char *)part : "");
 			xmlFree(part);
 		}
 	}
@@ -456,7 +456,7 @@ static char *select_text(xmlXPathContextPtr context, xmlNodePtr item, const char
 	if (found)
 		xmlXPathFreeObject(found);
 
-	return sp_join(" ", sp_split(sp_buf_str(text), NULL));
+	return sp_join(" ", sp_split(text->str(), NULL));
 }
 
 /**
@@ -524,25 +524,25 @@ static sp_val *extract_results(const struct engine *engine, const char *page, si
 
 static sp_val *aggregate(const sp_val *results)
 {
-	struct sp_map *cache = sp_map_new();
-	struct sp_map *counts = sp_map_new();
-	struct sp_strv *keys;
+	Map *cache = Map::create();
+	Map *counts = Map::create();
+	Strv *keys;
 	sp_val *result, *ordered = spv_list();
 	int64_t best;
 	size_t i, j;
 
 	SPV_LIST_FOREACH(results, result) {
 		const char *key = spv_get_str(result, "href");
-		sp_val *known = static_cast<sp_val*>(sp_map_get(cache, key));
-		int64_t *count = static_cast<int64_t*>(sp_map_get(counts, key));
+		sp_val *known = static_cast<sp_val*>(cache->get(key));
+		int64_t *count = static_cast<int64_t*>(counts->get(key));
 
 		if (!known || sp_cplen(spv_get_str(result, "body")) >
 				      sp_cplen(spv_get_str(known, "body")))
-			sp_map_set(cache, key, result);
+			cache->set(key, result);
 
 		if (!count) {
 			count = SP_NEW(int64_t);
-			sp_map_set(counts, key, count);
+			counts->set(key, count);
 		}
 
 		(*count)++;
@@ -550,19 +550,19 @@ static sp_val *aggregate(const sp_val *results)
 
 	/* By descending count; equal counts keep the order they were first seen in. */
 
-	keys = sp_map_keys(counts);
+	keys = Map::keys(counts);
 	best = 0;
 
 	for (i = 0; i < keys->len; i++) {
-		int64_t count = *(int64_t *)sp_map_get(counts, keys->items[i]);
+		int64_t count = *(int64_t *)counts->get(keys->items[i]);
 
 		best = count > best ? count : best;
 	}
 
 	for (; best > 0; best--) {
 		for (j = 0; j < keys->len; j++) {
-			if (*(int64_t *)sp_map_get(counts, keys->items[j]) == best)
-				spv_append(ordered, static_cast<sp_val*>(sp_map_get(cache, keys->items[j])));
+			if (*(int64_t *)counts->get(keys->items[j]) == best)
+				spv_append(ordered, static_cast<sp_val*>(cache->get(keys->items[j])));
 		}
 	}
 
@@ -577,7 +577,7 @@ static sp_val *aggregate(const sp_val *results)
  * @return true when one of them is a substring of the lower-cased text.
  */
 
-static bool has_any_token(const char *text, const struct sp_strv *tokens)
+static bool has_any_token(const char *text, const Strv *tokens)
 {
 	const char *lower = sp_lower(text);
 	size_t i;
@@ -603,17 +603,17 @@ static bool has_any_token(const char *text, const struct sp_strv *tokens)
 
 static sp_val *rank(const sp_val *results, const char *query)
 {
-	struct sp_strv *words = sp_re_split_p("\\W+", 0, sp_lower(query), 0);
-	struct sp_strv *tokens = sp_strv_new();
+	Strv *words = Re::split_p("\\W+", 0, sp_lower(query), 0);
+	Strv *tokens = Strv::create();
 	sp_val *buckets[5], *result, *ranked = spv_list();
 	size_t i;
 
 	for (i = 0; i < words->len; i++) {
 		if (sp_cplen(words->items[i]) >= 3)
-			sp_strv_push(tokens, words->items[i]);
+			tokens->push(words->items[i]);
 	}
 
-	tokens = sp_strv_unique(tokens);
+	tokens = Strv::unique(tokens);
 
 	for (i = 0; i < SP_ARRAY_LEN(buckets); i++)
 		buckets[i] = spv_list();
@@ -650,12 +650,12 @@ static sp_val *rank(const sp_val *results, const char *query)
  * @return The charset parameter of its Content-Type; NULL when none.
  */
 
-static const char *page_charset(const struct sp_http_resp *response)
+static const char *page_charset(const HttpResp *response)
 {
-	struct sp_match *found = sp_re_search_p("charset\\s*=\\s*[\"']?([^\"';\\s]+)", SP_RE_I,
-						sp_http_resp_header(response, "Content-Type"));
+	Match *found = Re::search_p("charset\\s*=\\s*[\"']?([^\"';\\s]+)", SP_RE_I,
+						response->header("Content-Type"));
 
-	return sp_match_group(found, 1);
+	return Match::group(found, 1);
 }
 
 /**
@@ -674,25 +674,25 @@ static const char *page_charset(const struct sp_http_resp *response)
 
 static sp_val *engine_search(const struct engine *engine, const char *query, int64_t max_results)
 {
-	struct sp_http_req *request;
-	struct sp_http_resp *response;
+	HttpReq *request;
+	HttpResp *response;
 	const char *params;
 	sp_val *results;
 
 	if (sp_streq(engine->name, "yandex"))
-		params = sp_url_encode_of("text", query, "web", "1", "searchid",
+		params = Url::encode_of("text", query, "web", "1", "searchid",
 					  sp_int_str(1000000 + sp_secrets_randbelow(9000000)), NULL);
 	else
-		params = sp_url_encode_of("q", query, NULL);
+		params = Url::encode_of("q", query, NULL);
 
-	request = sp_http_req_new("GET", sp_fmt("%s?%s", engine->search_url, params));
-	sp_http_req_header(request, "User-Agent", BROWSER_AGENT);
-	sp_http_req_header(request, "Accept",
+	request = HttpReq::create("GET", sp_fmt("%s?%s", engine->search_url, params));
+	request->header("User-Agent", BROWSER_AGENT);
+	request->header("Accept",
 			   "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-	sp_http_req_header(request, "Accept-Language", "en-US,en;q=0.5");
+	request->header("Accept-Language", "en-US,en;q=0.5");
 
 	if (engine->cookie)
-		sp_http_req_header(request, "Cookie", engine->cookie);
+		request->header("Cookie", engine->cookie);
 
 	request->timeout = WEB_SEARCH_ATTEMPT_TIMEOUT;
 	request->follow_redirects = true;
@@ -750,8 +750,8 @@ static sp_val *engine_search(const struct engine *engine, const char *query, int
 
 sp_val *web_search_search_web(const char *query, int64_t max_results)
 {
-	const struct sp_strv *backends = web_search_search_backends();
-	struct sp_strv *errors = sp_strv_new();
+	const Strv *backends = web_search_search_backends();
+	Strv *errors = Strv::create();
 	bool answered = false, saw_any_raw_results = false;
 	const char *token;
 	size_t i, j;
@@ -789,8 +789,8 @@ sp_val *web_search_search_web(const char *query, int64_t max_results)
 
 			kind = bound_error_text();
 			sp_err_clear();
-			sp_logger_warning(logger(), "web search backend %s failed: %s", backend, kind);
-			sp_strv_push(errors, sp_fmt("%s: %s", backend, kind));
+			logger()->warning("web search backend %s failed: %s", backend, kind);
+			errors->push(sp_fmt("%s: %s", backend, kind));
 			continue;
 		}
 
@@ -816,7 +816,7 @@ sp_val *web_search_search_web(const char *query, int64_t max_results)
 		 * fallback before declaring emptiness.
 		 */
 
-		sp_logger_info(logger(), "web search backend %s returned no usable results", backend);
+		logger()->info("web search backend %s returned no usable results", backend);
 	}
 
 	/* Every bounded attempt errored: provider failure, not an absence of information. */
@@ -853,7 +853,7 @@ sp_val *web_search_search_web(const char *query, int64_t max_results)
 
 char *web_search_format_results(const sp_val *results)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	sp_val *result;
 	int64_t i = 0;
 
@@ -861,7 +861,7 @@ char *web_search_format_results(const sp_val *results)
 		const sp_val *published = spv_get(result, "published");
 
 		i++;
-		sp_strv_push(out, sp_fmt("[%lld] %s\n    %s%s\n    %s", (long long)i,
+		out->push(sp_fmt("[%lld] %s\n    %s%s\n    %s", (long long)i,
 					 spv_to_str(spv_get(result, "title")),
 					 spv_to_str(spv_get(result, "url")),
 					 spv_truthy(published)

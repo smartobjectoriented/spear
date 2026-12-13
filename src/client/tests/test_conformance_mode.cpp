@@ -10,12 +10,12 @@
  * @return The ledger.
  */
 
-static struct clause_ledger *read_ledger(void)
+static ClauseLedger *read_ledger(void)
 {
-	struct clause_ledger *ledger = clause_ledger_new();
+	ClauseLedger *ledger = ClauseLedger::create();
 
-	sp_set_add(ledger->sections, "8.4.1.1");
-	sp_set_add(ledger->sections, "8.2");
+	Set::add(ledger->sections, "8.4.1.1");
+	Set::add(ledger->sections, "8.2");
 
 	return ledger;
 }
@@ -39,22 +39,22 @@ static void test_is_conformance_turn(void)
  * @return The ledger built, for the record test.
  */
 
-static struct code_read_ledger *observed(void)
+static CodeReadLedger *observed(void)
 {
-	struct code_read_ledger *code = code_read_ledger_new();
+	CodeReadLedger *code = CodeReadLedger::create();
 
-	code_read_ledger_observe(code, "bash",
+	code->observe("bash",
 				 spv_dict_of("command",
 					     spv_str("find . -name \"*.c\" | head; sed -n 1,5p "
 						     "src/a.c | grep x /abs/b.h"),
 					     NULL),
 				 "");
-	code_read_ledger_observe(code, "read_file",
+	code->observe("read_file",
 				 spv_dict_of("path", spv_str("CMakeFiles/3.28.3/CompilerIdC/x.c"),
 					     NULL),
 				 "");
-	code_read_ledger_observe(code, "ls", spv_dict_of("path", spv_str("z.c"), NULL), "");
-	code_read_ledger_observe(code, "search_corpus", spv_dict_of("q", spv_str("ack"), NULL),
+	code->observe("ls", spv_dict_of("path", spv_str("z.c"), NULL), "");
+	code->observe("search_corpus", spv_dict_of("q", spv_str("ack"), NULL),
 				 "");
 
 	return code;
@@ -66,13 +66,13 @@ static struct code_read_ledger *observed(void)
 
 static void test_ledger(void)
 {
-	struct code_read_ledger *code = observed();
+	CodeReadLedger *code = observed();
 
-	SP_EXPECT_STR(sp_join(",", sp_set_sorted(code->files)),
+	SP_EXPECT_STR(sp_join(",", code->files->sorted()),
 		      "/abs/b.h,CMakeFiles/3.28.3/CompilerIdC/x.c,src/a.c");
 	SP_EXPECT_STR(sp_json_dumps(code->tools),
 		      "{\"bash\": 1, \"read_file\": 1, \"search_corpus\": 1}");
-	SP_EXPECT(!code_read_ledger_read_anything(code_read_ledger_new()));
+	SP_EXPECT(!(CodeReadLedger::create())->read_anything());
 }
 
 /**
@@ -81,7 +81,7 @@ static void test_ledger(void)
 
 static void test_render(void)
 {
-	struct code_read_ledger *calls_only = code_read_ledger_new();
+	CodeReadLedger *calls_only = CodeReadLedger::create();
 	const char *head = "ASSESSMENT RECORD (written by the harness from the turn's own tool "
 			   "log; the model neither sees nor writes it)\n";
 
@@ -99,7 +99,7 @@ static void test_render(void)
 			     "Verdict scope: at most the clauses read, on the files read; nothing "
 			     "about the implementation as a whole",
 			     NULL));
-	SP_EXPECT_STR(conformance_mode_render("", read_ledger(), code_read_ledger_new(), NULL, NULL),
+	SP_EXPECT_STR(conformance_mode_render("", read_ledger(), CodeReadLedger::create(), NULL, NULL),
 		      sp_cat("No source file was read this turn: nothing in this answer assesses "
 			     "the implementation.\n\n---\n",
 			     head,
@@ -112,9 +112,9 @@ static void test_render(void)
 			     "above assesses the implementation",
 			     NULL));
 
-	code_read_ledger_observe(calls_only, "bash", spv_dict_of("command", spv_str("ls"), NULL),
+	calls_only->observe("bash", spv_dict_of("command", spv_str("ls"), NULL),
 				 "");
-	SP_EXPECT(sp_endswith(conformance_mode_record("x", clause_ledger_new(), calls_only, "", ""),
+	SP_EXPECT(sp_endswith(conformance_mode_record("x", ClauseLedger::create(), calls_only, "", ""),
 			      "Clauses read this turn: none (0)\n"
 			      "Clauses cited in the answer: none (0)\n"
 			      "Source files read: none identified (1 code-reading calls named no "
@@ -128,9 +128,9 @@ static void test_render(void)
 
 static void test_unaddressed(void)
 {
-	struct sp_strv *carried =
-		sp_strv_of("8.4.1.1-2", "8.4.1.1-3", "8.2", "9.1", "7.3.1", NULL);
-	struct sp_strv *left = conformance_mode_unaddressed_clauses(
+	Strv *carried =
+		Strv::of("8.4.1.1-2", "8.4.1.1-3", "8.2", "9.1", "7.3.1", NULL);
+	Strv *left = conformance_mode_unaddressed_clauses(
 		"Rule 8.4.1.1-2 is done in enc.c line 4. §8 is fine. Rule 7.3.1-4 in a.h.", carried);
 
 	SP_EXPECT_STR(sp_join(",", left), "8.4.1.1-3,8.2,9.1");

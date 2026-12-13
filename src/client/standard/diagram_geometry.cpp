@@ -173,30 +173,30 @@ static int read_document(const char *standard_id, const char *revision, sp_val *
  * @exception OSError when the artifact cannot be read.
  */
 
-static struct sp_map *pages(const char *standard_id, const char *revision)
+static Map *pages(const char *standard_id, const char *revision)
 {
 	char *key = sp_fmt("%s\n%s", standard_id, revision);
 	void *cached;
-	struct sp_map *found;
+	Map *found;
 	sp_val *document, *page;
 	size_t index = 0;
 
 	pthread_mutex_lock(&cache_lock);
 	if (lru_get(&pages_cache, key, &cached)) {
 		pthread_mutex_unlock(&cache_lock);
-		return static_cast<struct sp_map*>(cached);
+		return static_cast<Map*>(cached);
 	}
 	pthread_mutex_unlock(&cache_lock);
 
 	if (read_document(standard_id, revision, &document) < 0)
 		return NULL;
 
-	found = sp_map_new();
+	found = Map::create();
 	SPV_LIST_FOREACH(spv_get(document, "pages"), page) {
 		sp_val *number = spv_has(page, "page") ? spv_get(page, "page")
 						       : spv_int((int64_t)index + 1);
 
-		sp_map_set(found, page_key(number), page);
+		found->set(page_key(number), page);
 		index++;
 	}
 
@@ -253,9 +253,9 @@ const char *diagram_geometry_layout_fingerprint(const char *standard_id, const c
  * @return The cell; its required fields are zero until the caller sets them.
  */
 
-struct cell *cell_new(void)
+Cell *Cell::create()
 {
-	struct cell *self = SP_NEW(struct cell);
+	Cell *self = SP_NEW(Cell);
 
 	self->block = -1;
 	self->line = -1;
@@ -268,43 +268,40 @@ struct cell *cell_new(void)
 /**
  * @brief Gives the name a cell is matched by.
  *
- * @param self  Cell.
  * @return The label in lower case, reduced to its ASCII letters and digits.
  */
 
-char *cell_key(const struct cell *self)
+char *Cell::key() const
 {
-	return sp_re_sub_p("[^a-z0-9]+", 0, "", sp_lower(self->label), 0);
+	return Re::sub_p("[^a-z0-9]+", 0, "", sp_lower(this->label), 0);
 }
 
 /**
  * @brief Gives the horizontal span a cell occupies, which is its identity.
  *
- * @param self  Cell.
  * @return A list of two numbers: the left and right edges of the box.
  */
 
-sp_val *cell_column(const struct cell *self)
+sp_val *Cell::column() const
 {
-	return spv_list_of(2, spv_copy(spv_at(self->bbox, 0)), spv_copy(spv_at(self->bbox, 2)));
+	return spv_list_of(2, spv_copy(spv_at(this->bbox, 0)), spv_copy(spv_at(this->bbox, 2)));
 }
 
 /**
  * @brief Says where in the layout a cell was read.
  *
- * @param self  Cell.
  * @return A dict: source_id, page, block, line, bbox, text, range_text.
  */
 
-sp_val *cell_provenance(const struct cell *self)
+sp_val *Cell::provenance() const
 {
-	return spv_dict_of("source_id", self->source_id ? spv_str(self->source_id) : NULL,
-			   "page", spv_int(self->page),
-			   "block", spv_int(self->block),
-			   "line", spv_int(self->line),
-			   "bbox", spv_copy(self->bbox),
-			   "text", spv_str(self->text),
-			   "range_text", spv_str(self->range_text), NULL);
+	return spv_dict_of("source_id", this->source_id ? spv_str(this->source_id) : NULL,
+			   "page", spv_int(this->page),
+			   "block", spv_int(this->block),
+			   "line", spv_int(this->line),
+			   "bbox", spv_copy(this->bbox),
+			   "text", spv_str(this->text),
+			   "range_text", spv_str(this->range_text), NULL);
 }
 
 /**
@@ -316,7 +313,7 @@ sp_val *cell_provenance(const struct cell *self)
 
 static char *normalize(const char *text)
 {
-	return sp_re_sub_p(SPACES, 0, " ", sp_strip(text ? text : ""), 0);
+	return Re::sub_p(SPACES, 0, " ", sp_strip(text ? text : ""), 0);
 }
 
 /**
@@ -328,11 +325,11 @@ static char *normalize(const char *text)
 
 static char *line_text(const sp_val *line)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	sp_val *word;
 
 	SPV_LIST_FOREACH(spv_get(line, "words"), word)
-		sp_strv_push(parts, spv_str_or(spv_get(word, "text"), ""));
+		parts->push(spv_str_or(spv_get(word, "text"), ""));
 
 	return normalize(sp_join(" ", parts));
 }
@@ -394,7 +391,7 @@ static sp_val *line_box(const sp_val *line, const sp_val *words)
 
 static int cell_cmp(const void *a, const void *b, void *ctx)
 {
-	const struct cell *x = static_cast<const struct cell*>(a), *y = static_cast<const struct cell*>(b);
+	const Cell *x = static_cast<const Cell*>(a), *y = static_cast<const Cell*>(b);
 	double xy = spv_as_float(spv_at(x->bbox, 1), 0.0);
 	double yy = spv_as_float(spv_at(y->bbox, 1), 0.0);
 	double xx = spv_as_float(spv_at(x->bbox, 0), 0.0);
@@ -420,19 +417,19 @@ static int cell_cmp(const void *a, const void *b, void *ctx)
  *                     "source_id"; anything else yields no cell.
  * @param standard_id  Standard the unit belongs to.
  * @param revision     Revision of that standard.
- * @return The cells, top to bottom then left to right (struct cell *); empty
+ * @return The cells, top to bottom then left to right (Cell *); empty
  *         when the unit has no page or text or the revision no layout. NULL
  *         with a pending error on failure.
  * @exception JSONDecodeError when the layout artifact is not valid JSON.
  * @exception OSError when the layout artifact cannot be read.
  */
 
-struct sp_vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *standard_id,
+Vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *standard_id,
 					       const char *revision)
 {
-	struct sp_vec *found = sp_vec_new();
-	struct sp_map *all;
-	struct range_context *context;
+	Vec *found = Vec::create();
+	Map *all;
+	RangeContext *context;
 	sp_val *page_number, *page, *block, *line;
 	char *flattened;
 
@@ -448,35 +445,35 @@ struct sp_vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *s
 	if (!all)
 		return NULL;
 
-	page = static_cast<sp_val*>(sp_map_get(all, page_key(page_number)));
+	page = static_cast<sp_val*>(all->get(page_key(page_number)));
 	if (!page)
 		return found;
 
-	context = range_context_new();
+	context = RangeContext::create();
 	context->in_bitfield_region = true;
 
 	SPV_LIST_FOREACH(spv_get(page, "blocks"), block) {
 		SPV_LIST_FOREACH(spv_get(block, "lines"), line) {
 			sp_val *words = spv_get(line, "words");
 			char *text = line_text(line);
-			struct sp_vec *ranges, *accepted;
-			const struct parsed_bit_range *parsed;
-			struct cell *cell;
+			Vec *ranges, *accepted;
+			const ParsedBitRange *parsed;
+			Cell *cell;
 			char *label;
 
-			if (sp_empty(text) || sp_re_match_p(RULER_LINE, 0, text))
+			if (sp_empty(text) || Re::match_p(RULER_LINE, 0, text))
 				continue;
 
 			if (!sp_contains(flattened, text))
 				continue;
 
 			ranges = standard_stated_range_parse_stated_ranges(text, context);
-			accepted = sp_vec_new();
+			accepted = Vec::create();
 			for (size_t i = 0; ranges && i < ranges->len; i++) {
-				const struct parsed_bit_range *item = static_cast<const struct parsed_bit_range*>(ranges->items[i]);
+				const ParsedBitRange *item = static_cast<const ParsedBitRange*>(ranges->items[i]);
 
 				if (item->status == RANGE_STATUS_ACCEPTED)
-					sp_vec_push(accepted, ranges->items[i]);
+					accepted->push(ranges->items[i]);
 			}
 
 			/*
@@ -487,12 +484,12 @@ struct sp_vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *s
 			if (accepted->len != 1)
 				continue;
 
-			parsed = static_cast<const struct parsed_bit_range*>(accepted->items[0]);
+			parsed = static_cast<const ParsedBitRange*>(accepted->items[0]);
 			label = normalize(standard_stated_range_display_label(text, parsed));
 			if (sp_empty(label))
 				continue;
 
-			cell = cell_new();
+			cell = Cell::create();
 			cell->label = label;
 			cell->text = text;
 			cell->msb = parsed->high_bit;
@@ -505,11 +502,11 @@ struct sp_vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *s
 						  ? spv_as_str(spv_get(unit, "source_id"))
 						  : "";
 			cell->range_text = parsed->range_text;
-			sp_vec_push(found, cell);
+			found->push(cell);
 		}
 	}
 
-	sp_vec_sort(found, cell_cmp, NULL);
+	found->sort(cell_cmp, NULL);
 
 	return found;
 }
@@ -519,22 +516,22 @@ struct sp_vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *s
  *
  * Cells whose printed columns do not overlap are separate fields.
  *
- * @param cells  Cells of one unit (struct cell *).
+ * @param cells  Cells of one unit (Cell *).
  * @return Every such pair, the earlier cell first
  *         (struct diagram_geometry_independent_pair *).
  */
 
-struct sp_vec *diagram_geometry_independent(const struct sp_vec *cells)
+Vec *diagram_geometry_independent(const Vec *cells)
 {
-	struct sp_vec *pairs = sp_vec_new();
+	Vec *pairs = Vec::create();
 
 	for (size_t i = 0; i < cells->len; i++) {
-		const struct cell *first = static_cast<const struct cell*>(cells->items[i]);
+		const Cell *first = static_cast<const Cell*>(cells->items[i]);
 		double low0 = spv_as_float(spv_at(first->bbox, 0), 0.0);
 		double low1 = spv_as_float(spv_at(first->bbox, 2), 0.0);
 
 		for (size_t j = i + 1; j < cells->len; j++) {
-			const struct cell *second = static_cast<const struct cell*>(cells->items[j]);
+			const Cell *second = static_cast<const Cell*>(cells->items[j]);
 			double high0 = spv_as_float(spv_at(second->bbox, 0), 0.0);
 			double high1 = spv_as_float(spv_at(second->bbox, 2), 0.0);
 
@@ -544,7 +541,7 @@ struct sp_vec *diagram_geometry_independent(const struct sp_vec *cells)
 
 				pair->first = first;
 				pair->second = second;
-				sp_vec_push(pairs, pair);
+				pairs->push(pair);
 			}
 		}
 	}

@@ -338,7 +338,7 @@ static const struct member_case member_cases[] = {
 
 static const char *render(const char *text)
 {
-	struct sp_ip *ip = sp_ip_parse(text), *mapped;
+	Ip *ip = Ip::parse(text), *mapped;
 	const char *out;
 	char flags[9];
 
@@ -349,19 +349,19 @@ static const char *render(const char *text)
 		return out;
 	}
 
-	flags[0] = '0' + sp_ip_is_private(ip);
-	flags[1] = '0' + sp_ip_is_global(ip);
-	flags[2] = '0' + sp_ip_is_loopback(ip);
-	flags[3] = '0' + sp_ip_is_link_local(ip);
-	flags[4] = '0' + sp_ip_is_site_local(ip);
-	flags[5] = '0' + sp_ip_is_multicast(ip);
-	flags[6] = '0' + sp_ip_is_reserved(ip);
-	flags[7] = '0' + sp_ip_is_unspecified(ip);
+	flags[0] = '0' + Ip::is_private(ip);
+	flags[1] = '0' + ip->is_global();
+	flags[2] = '0' + ip->is_loopback();
+	flags[3] = '0' + ip->is_link_local();
+	flags[4] = '0' + ip->is_site_local();
+	flags[5] = '0' + ip->is_multicast();
+	flags[6] = '0' + ip->is_reserved();
+	flags[7] = '0' + ip->is_unspecified();
 	flags[8] = '\0';
-	mapped = sp_ip_ipv4_mapped(ip);
+	mapped = ip->ipv4_mapped();
 
-	return sp_fmt("%s v%d %s %s", sp_ip_str(ip), ip->version, flags,
-		      mapped ? sp_ip_str(mapped) : "<None>");
+	return sp_fmt("%s v%d %s %s", ip->str(), ip->version, flags,
+		      mapped ? mapped->str() : "<None>");
 }
 
 /**
@@ -374,13 +374,13 @@ static void test_addresses(void)
 
 	for (i = 0; i < SP_ARRAY_LEN(ip_cases); i++) {
 		SP_EXPECT_STR(render(ip_cases[i].text), ip_cases[i].want);
-		SP_EXPECT(sp_ip_valid(ip_cases[i].text) ==
+		SP_EXPECT(Ip::valid(ip_cases[i].text) ==
 			  !sp_startswith(ip_cases[i].want, "ValueError"));
 	}
 
-	SP_EXPECT(sp_ip_eq(sp_ip_parse("::FFFF:1.2.3.4"), sp_ip_parse("::ffff:102:304")));
-	SP_EXPECT(!sp_ip_eq(sp_ip_parse("fe80::1%a"), sp_ip_parse("fe80::1")));
-	SP_EXPECT(!sp_ip_valid(NULL));
+	SP_EXPECT((Ip::parse("::FFFF:1.2.3.4"))->eq(Ip::parse("::ffff:102:304")));
+	SP_EXPECT(!(Ip::parse("fe80::1%a"))->eq(Ip::parse("fe80::1")));
+	SP_EXPECT(!Ip::valid(NULL));
 }
 
 /**
@@ -392,8 +392,8 @@ static void test_networks(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(net_cases); i++) {
-		struct sp_ipnet *net = sp_ipnet_parse(net_cases[i].text, net_cases[i].strict);
-		const char *got = net ? sp_ipnet_str(net)
+		Ipnet *net = Ipnet::parse(net_cases[i].text, net_cases[i].strict);
+		const char *got = net ? Ipnet::str(net)
 				      : sp_fmt("%s: %s", sp_err_type()->name, sp_err_msg());
 
 		sp_err_clear();
@@ -401,8 +401,8 @@ static void test_networks(void)
 	}
 
 	for (i = 0; i < SP_ARRAY_LEN(member_cases); i++)
-		SP_EXPECT(sp_ipnet_contains(sp_ipnet_parse(member_cases[i].net, true),
-					    sp_ip_parse(member_cases[i].ip)) ==
+		SP_EXPECT((Ipnet::parse(member_cases[i].net, true))->contains(
+					    Ip::parse(member_cases[i].ip)) ==
 			  member_cases[i].want);
 }
 
@@ -470,7 +470,7 @@ static void test_sockets(void)
 	const char *tmp = getenv("TMPDIR");
 	char *path = sp_fmt("%s/sp_test_net_%d.sock", tmp ? tmp : "/tmp", (int)getpid());
 	unsigned long thread;
-	struct sp_strv *addrs;
+	Strv *addrs;
 	int listener, port, fd, peer_port;
 	char byte;
 
@@ -521,9 +521,9 @@ static void test_sockets(void)
 
 	addrs = sp_net_resolve("127.0.0.1", 0);
 	SP_EXPECT(addrs && addrs->len == 1);
-	SP_EXPECT_STR(sp_strv_at(addrs, 0), "127.0.0.1");
+	SP_EXPECT_STR(Strv::at(addrs, 0), "127.0.0.1");
 	addrs = sp_net_resolve("localhost", 80);
-	SP_EXPECT(addrs && addrs->len >= 1 && sp_ip_is_loopback(sp_ip_parse(addrs->items[0])));
+	SP_EXPECT(addrs && addrs->len >= 1 && (Ip::parse(addrs->items[0]))->is_loopback());
 
 	unlink(path);
 	SP_EXPECT(sp_net_connect_unix(path, 1.0) < 0 && sp_err_is(&FileNotFoundError));

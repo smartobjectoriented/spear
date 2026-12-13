@@ -23,7 +23,7 @@
  * @exception KeyError when the sample lacks "answer" or "calls".
  */
 
-static sp_val *label(const struct scenario *scenario, sp_val *found)
+static sp_val *label(const Scenario *scenario, sp_val *found)
 {
 	const char *answer, *behavior;
 	sp_val *claim;
@@ -58,7 +58,7 @@ static sp_val *label(const struct scenario *scenario, sp_val *found)
  * @return The labelled sample; NULL with a pending error.
  */
 
-static sp_val *sample(const struct scenario *scenario, const sp_val *view, int64_t attempt)
+static sp_val *sample(const Scenario *scenario, const sp_val *view, int64_t attempt)
 {
 	sp_val *found = harvest_run(scenario, view);
 
@@ -101,14 +101,14 @@ static int save(const char *out_path, const sp_val *results)
 
 int harvest_complement_main_with(const char *out_path, int64_t repeats)
 {
-	const struct sp_vec *pool = complement_complement_scenarios();
+	const Vec *pool = complement_complement_scenarios();
 	sp_val *view = harvest_tool_view();
 	sp_val *results = spv_list();
 	double started = sp_time_now();
 	size_t i;
 
 	for (i = 0; i < pool->len; i++) {
-		const struct scenario *scenario = static_cast<const struct scenario*>(pool->items[i]);
+		const Scenario *scenario = static_cast<const Scenario*>(pool->items[i]);
 		sp_val *found = sample(scenario, view, 1);
 		char *contamination;
 		int64_t attempt;

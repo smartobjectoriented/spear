@@ -10,24 +10,24 @@
 
 static void test_decide(void)
 {
-	struct retry_policy *p = retry_policy_new(NULL);
-	struct retry_decision *d;
+	RetryPolicy *p = RetryPolicy::create(NULL);
+	RetryDecision *d;
 
-	d = retry_policy_decide(p, failure_new(FAILURE_KIND_INVALID_MODEL_TURN, "s", NULL, NULL), 0);
+	d = p->decide(Failure::create(FAILURE_KIND_INVALID_MODEL_TURN, "s", NULL, NULL), 0);
 	SP_EXPECT_STR(retry_action_str(d->action), "reprompt");
 	SP_EXPECT_INT(d->attempt, 1);
 	SP_EXPECT_STR(d->reason, "invalid_model_turn");
-	SP_EXPECT(retry_decision_should_retry(d));
+	SP_EXPECT(d->should_retry());
 
-	d = retry_policy_decide(p, failure_new(FAILURE_KIND_INVALID_MODEL_TURN, "s", NULL, NULL), 2);
+	d = p->decide(Failure::create(FAILURE_KIND_INVALID_MODEL_TURN, "s", NULL, NULL), 2);
 	SP_EXPECT_STR(retry_action_str(d->action), "do_not_retry");
 	SP_EXPECT_STR(d->reason, "retry limit reached");
 
-	d = retry_policy_decide(p, failure_new(FAILURE_KIND_STALLED, "s", NULL, NULL), 0);
+	d = p->decide(Failure::create(FAILURE_KIND_STALLED, "s", NULL, NULL), 0);
 	SP_EXPECT_STR(retry_action_str(d->action), "terminate");
 	SP_EXPECT_STR(d->reason, "not retryable");
 
-	d = retry_policy_decide(p, failure_new(FAILURE_KIND_INVALID_MODEL_TURN, "s", NULL,
+	d = p->decide(Failure::create(FAILURE_KIND_INVALID_MODEL_TURN, "s", NULL,
 					       spv_bool(false)), 0);
 	SP_EXPECT_STR(retry_action_str(d->action), "do_not_retry");
 	SP_EXPECT_INT(d->maximum_attempts, 0);
@@ -39,17 +39,17 @@ static void test_decide(void)
 
 static void test_classify(void)
 {
-	SP_EXPECT_STR(failure_kind_str(failure_policy_classify_tool_failure("denied", NULL, NULL)),
+	SP_EXPECT_STR(Failure::kind_str(Failure::policy_classify_tool_failure("denied", NULL, NULL)),
 		      "permission_denied");
-	SP_EXPECT_STR(failure_kind_str(failure_policy_classify_tool_failure(
+	SP_EXPECT_STR(Failure::kind_str(Failure::policy_classify_tool_failure(
 				  "ok", "Permission error", NULL)), "permission_denied");
-	SP_EXPECT_STR(failure_kind_str(failure_policy_classify_tool_failure("x", "read_timeout",
+	SP_EXPECT_STR(Failure::kind_str(Failure::policy_classify_tool_failure("x", "read_timeout",
 									    NULL)), "timeout");
-	SP_EXPECT_STR(failure_kind_str(failure_policy_classify_tool_failure("x", NULL, spv_int(2))),
+	SP_EXPECT_STR(Failure::kind_str(Failure::policy_classify_tool_failure("x", NULL, spv_int(2))),
 		      "command_failed");
-	SP_EXPECT_STR(failure_kind_str(failure_policy_classify_tool_failure("x", "", spv_int(0))),
+	SP_EXPECT_STR(Failure::kind_str(Failure::policy_classify_tool_failure("x", "", spv_int(0))),
 		      "tool_error");
-	SP_EXPECT_STR(failure_kind_str(failure_policy_classify_tool_failure("invalid_arguments",
+	SP_EXPECT_STR(Failure::kind_str(Failure::policy_classify_tool_failure("invalid_arguments",
 									    NULL, NULL)),
 		      "invalid_tool_arguments");
 }

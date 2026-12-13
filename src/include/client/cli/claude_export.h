@@ -53,7 +53,7 @@
 
 struct claude_export_session_file {
 	const char *name;           /**< File name under .claude/rules/. */
-	const struct sp_vec *found; /**< Its candidates: struct candidate *. */
+	const Vec *found; /**< Its candidates: struct candidate *. */
 };
 
 /**
@@ -68,8 +68,8 @@ struct claude_export_session_file {
  * @return The names.
  */
 
-struct sp_set *claude_export_corpus_names(const sp_val *projects, const char *corpus,
-					  const struct sp_strv *families);
+Set *claude_export_corpus_names(const sp_val *projects, const char *corpus,
+					  const Strv *families);
 
 /**
  * @brief Lays out the rule files for Claude Code.
@@ -83,18 +83,18 @@ struct sp_set *claude_export_corpus_names(const sp_val *projects, const char *co
  * @return The files, in the order of the sorted rule names.
  */
 
-struct sp_map *claude_export_export_rules(const struct sp_map *rules, const struct sp_set *names);
+Map *claude_export_export_rules(const Map *rules, const Set *names);
 
 /**
  * @brief Lays out the skills whose stated scope covers the corpus.
  *
- * @param skills  The skill library: struct skill *.
+ * @param skills  The skill library: Skill *.
  * @param names   What a scope is matched against.
  * @return The files, one SKILL.md per skill kept.
  */
 
-struct sp_map *claude_export_export_skills(const struct sp_vec *skills,
-					   const struct sp_set *names);
+Map *claude_export_export_skills(const Vec *skills,
+					   const Set *names);
 
 /**
  * @brief Lays out what a turn gets beside the rule directory.
@@ -103,7 +103,7 @@ struct sp_map *claude_export_export_skills(const struct sp_vec *skills,
  * @return The files; one whose candidates hold no text is left out.
  */
 
-struct sp_map *claude_export_export_session(const struct sp_vec *candidates);
+Map *claude_export_export_session(const Vec *candidates);
 
 /**
  * @brief Finds the corpus's map as a turn finds it.
@@ -144,7 +144,7 @@ char *claude_export_knowledge_base(const char *corpus);
  * @exception OSError when the archive cannot be written.
  */
 
-int claude_export_write_tar(const struct sp_map *files, FILE *out);
+int claude_export_write_tar(const Map *files, FILE *out);
 
 /**
  * @brief Writes the files under a directory, creating the directories they need.
@@ -155,7 +155,7 @@ int claude_export_write_tar(const struct sp_map *files, FILE *out);
  * @exception OSError when a file cannot be written.
  */
 
-int claude_export_write_tree(const struct sp_map *files, const char *directory);
+int claude_export_write_tree(const Map *files, const char *directory);
 
 /**
  * @brief Entry point of the spear-claude export program.

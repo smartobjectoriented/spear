@@ -14,12 +14,12 @@
 #include <common/sp.h>
 #include <client/task/work_phase.h>
 
-struct agent_context;
-struct model_turn;
-struct sp_re;
-struct standard_answer_policy;
-struct tool_result_envelope;
-struct work_phase_ledger;
+class AgentContext;
+class ModelTurn;
+class Re;
+class StandardAnswerPolicy;
+class ToolResultEnvelope;
+class WorkPhaseLedger;
 
 /**
  * @brief The tools that change a file: edit_file, patch, write_file, append_file.
@@ -27,7 +27,7 @@ struct work_phase_ledger;
  * @return The names, in that order; shared, not to be modified.
  */
 
-const struct sp_strv *agent_notes_write_tools(void);
+const Strv *agent_notes_write_tools(void);
 
 /**
  * @brief The tool that opens the write gate.
@@ -46,7 +46,7 @@ const struct sp_strv *agent_notes_write_tools(void);
  *         phase still refuses writes.
  */
 
-struct sp_strv *agent_notes_write_round_tools(struct agent_context *context);
+Strv *agent_notes_write_round_tools(AgentContext *context);
 
 /** @brief Deliveries of one result in a turn from which the result says it is a repeat. */
 
@@ -71,15 +71,15 @@ typedef bool (*agent_notes_visible_fn)(void *ctx, const char *call_id);
  * nothing.
  *
  * @param seen      Deliveries so far, updated in place: digest of the result
- *                  text -> struct sp_strv * of tool call ids.
+ *                  text -> Strv * of tool call ids.
  * @param envelope  Result that just came back.
  * @param visible   Filter on earlier deliveries; NULL keeps them all.
  * @param ctx       Context of @p visible.
  * @return The count, this delivery included; 0 for an exempt result.
  */
 
-int64_t agent_notes_repeated_result(struct sp_map *seen,
-				    const struct tool_result_envelope *envelope,
+int64_t agent_notes_repeated_result(Map *seen,
+				    const ToolResultEnvelope *envelope,
 				    agent_notes_visible_fn visible, void *ctx);
 
 /**
@@ -93,8 +93,8 @@ int64_t agent_notes_repeated_result(struct sp_map *seen,
  * @return A copy whose model content carries the note or the refusal.
  */
 
-struct tool_result_envelope *
-agent_notes_with_repeat_note(const struct tool_result_envelope *envelope, int64_t count);
+ToolResultEnvelope *
+agent_notes_with_repeat_note(const ToolResultEnvelope *envelope, int64_t count);
 
 /**
  * @brief Removes the lines in which a model wrote out a tool transcript itself.
@@ -112,7 +112,7 @@ char *agent_notes_strip_fabrications(const char *text);
  *         statuses; shared, not to be modified.
  */
 
-const struct sp_set *agent_notes_refused(void);
+const Set *agent_notes_refused(void);
 
 /** @brief Refusals in one turn before the result says the shell is not the way. */
 
@@ -129,8 +129,8 @@ const struct sp_set *agent_notes_refused(void);
  * @return A copy whose model content carries the note.
  */
 
-struct tool_result_envelope *
-agent_notes_with_refusal_note(const struct tool_result_envelope *envelope, int64_t count);
+ToolResultEnvelope *
+agent_notes_with_refusal_note(const ToolResultEnvelope *envelope, int64_t count);
 
 /**
  * @brief The cap on the reading rounds a turn gets before it is asked to conclude.
@@ -176,16 +176,16 @@ int64_t agent_notes_investigation_ceiling(int64_t round_limit);
  * @return false when there is no manager or no positive wall-clock limit.
  */
 
-bool agent_notes_past_wall_fraction(struct agent_context *context, double fraction);
+bool agent_notes_past_wall_fraction(AgentContext *context, double fraction);
 
 /**
  * @brief Tells whether the harness refused every tool call of a round.
  *
- * @param envelopes  Results of the round (struct tool_result_envelope *).
+ * @param envelopes  Results of the round (ToolResultEnvelope *).
  * @return false for a round with no call.
  */
 
-bool agent_notes_round_was_all_refused(const struct sp_vec *envelopes);
+bool agent_notes_round_was_all_refused(const Vec *envelopes);
 
 /**
  * @brief The operator's own words for this turn, which the policy routes on.
@@ -193,13 +193,13 @@ bool agent_notes_round_was_all_refused(const struct sp_vec *envelopes);
  * Messages the harness wrote are skipped although they carry the user role:
  * read back as the request, they make the harness answer itself.
  *
- * @param conversation  Messages of the turn (struct conversation_message *);
+ * @param conversation  Messages of the turn (ConversationMessage *);
  *                      may be NULL.
  * @return The text blocks of the last operator message that has any, joined
  *         by newlines; "" when there is none.
  */
 
-const char *agent_notes_asked(const struct sp_vec *conversation);
+const char *agent_notes_asked(const Vec *conversation);
 
 /**
  * @brief Puts one tool-less question to the model.
@@ -226,7 +226,7 @@ typedef const char *(*agent_notes_repair_ask_fn)(void *ctx, const char *text);
  *         error sentinel: test sp_err().
  */
 
-struct standard_answer_policy *agent_notes_standard_policy_for(struct agent_context *context,
+StandardAnswerPolicy *agent_notes_standard_policy_for(AgentContext *context,
 							       agent_notes_repair_ask_fn repair_ask,
 							       void *ctx);
 
@@ -252,7 +252,7 @@ bool agent_notes_looks_like_preamble(const char *text);
  * @return true when an announced change is still unmade.
  */
 
-bool agent_notes_announced_but_unmade_change(const char *text, const struct sp_strv *tool_log,
+bool agent_notes_announced_but_unmade_change(const char *text, const Strv *tool_log,
 					     bool did_modify);
 
 /**
@@ -263,7 +263,7 @@ bool agent_notes_announced_but_unmade_change(const char *text, const struct sp_s
  * @return The compiled pattern, case-insensitive; shared.
  */
 
-const struct sp_re *agent_notes_write_request_re(void);
+const Re *agent_notes_write_request_re(void);
 
 /**
  * @brief The turn's answer to "was I asked to change the code", decided once.
@@ -279,7 +279,7 @@ const struct sp_re *agent_notes_write_request_re(void);
  *         observer stays pending: test sp_err().
  */
 
-bool agent_notes_wants_write(struct agent_context *context, const char *question);
+bool agent_notes_wants_write(AgentContext *context, const char *question);
 
 /**
  * @brief Tells whether the user asked for the tree to change, in so many words.
@@ -304,7 +304,7 @@ bool agent_notes_is_write_request(const char *question);
  * @return false for a turn the user told not to change anything.
  */
 
-bool agent_notes_may_demand_write(struct agent_context *context);
+bool agent_notes_may_demand_write(AgentContext *context);
 
 /**
  * @brief The clauses an earlier turn established that this turn owes work on.
@@ -319,7 +319,7 @@ bool agent_notes_may_demand_write(struct agent_context *context);
  *         to; an empty list otherwise.
  */
 
-struct sp_strv *agent_notes_carried_obligations(struct agent_context *context,
+Strv *agent_notes_carried_obligations(AgentContext *context,
 						const char *question);
 
 /**
@@ -332,7 +332,7 @@ struct sp_strv *agent_notes_carried_obligations(struct agent_context *context,
  * @return The nudge; NULL when there is no engaged gate or when it is open.
  */
 
-const char *agent_notes_gated_conclude_demand(struct work_phase_ledger *phase);
+const char *agent_notes_gated_conclude_demand(WorkPhaseLedger *phase);
 
 /**
  * @brief The nudge that ends a turn which has only been reading.
@@ -371,7 +371,7 @@ const char *agent_notes_make_it_demand(const char *text);
  */
 
 const char *agent_notes_unsupported_change_claim(const char *text,
-						 const struct sp_strv *tool_log, bool did_modify);
+						 const Strv *tool_log, bool did_modify);
 
 /**
  * @brief The facts of the turn's tool log, for a demand to quote.
@@ -381,7 +381,7 @@ const char *agent_notes_unsupported_change_claim(const char *text,
  *         empty log.
  */
 
-const char *agent_notes_turn_evidence(const struct sp_strv *tool_log);
+const char *agent_notes_turn_evidence(const Strv *tool_log);
 
 /**
  * @brief Checks that a model turn is one the loop can act on.
@@ -392,7 +392,7 @@ const char *agent_notes_turn_evidence(const struct sp_strv *tool_log);
  *            the backend stopped for any other reason.
  */
 
-const char *agent_notes_validate_agent_turn(const struct model_turn *turn);
+const char *agent_notes_validate_agent_turn(const ModelTurn *turn);
 
 /**
  * @brief The one message that sends an empty writing turn back to the code.

@@ -33,7 +33,7 @@ static const char *const staging[] = { ".git", ".pc", "patches" };
 static SP_EXC_DEFINE(Failed, Exception);
 
 static pthread_once_t patch_once = PTHREAD_ONCE_INIT;
-static struct sp_strv *patch_argv;
+static Strv *patch_argv;
 
 /**
  * @brief Builds the patch tool's command line.
@@ -41,7 +41,7 @@ static struct sp_strv *patch_argv;
 
 static void patch_init(void)
 {
-	patch_argv = sp_strv_of("patch", "-p1", "--forward", "--batch", "--quiet",
+	patch_argv = Strv::of("patch", "-p1", "--forward", "--batch", "--quiet",
 				"--no-backup-if-mismatch", NULL);
 }
 
@@ -52,7 +52,7 @@ static void patch_init(void)
  *         not to be modified.
  */
 
-const struct sp_strv *persistence_check_patch(void)
+const Strv *persistence_check_patch(void)
 {
 	pthread_once(&patch_once, patch_init);
 
@@ -67,15 +67,15 @@ const struct sp_strv *persistence_check_patch(void)
  * @return The result: no differences, no patches, empty digests, 0 seconds.
  */
 
-struct persistence_check_verification *persistence_check_verification_new(bool verified,
-									   const char *reason)
+PersistenceCheckVerification *PersistenceCheckVerification::create(bool verified,
+									    const char *reason)
 {
-	struct persistence_check_verification *self =
-		SP_NEW(struct persistence_check_verification);
+	PersistenceCheckVerification *self =
+		SP_NEW(PersistenceCheckVerification);
 
 	self->verified = verified;
 	self->reason = reason ? reason : "";
-	self->differences = sp_strv_new();
+	self->differences = Strv::create();
 	self->patches = 0;
 	self->base = "";
 	self->series = "";
@@ -92,22 +92,21 @@ struct persistence_check_verification *persistence_check_verification_new(bool v
  * `PERSISTENCE_VERIFIED=true patches=3 differences=0 seconds=1.2 base=...`,
  * each digest cut to 16 characters, with ` reason=...` when there is one.
  *
- * @param self  Result to write.
  * @return The line.
  */
 
-char *persistence_check_verification_summary(const struct persistence_check_verification *self)
+char *PersistenceCheckVerification::summary() const
 {
 	char *line = sp_fmt("PERSISTENCE_VERIFIED=%s patches=%lld differences=%zu seconds=%.1f "
 			    "base=%s series=%s reconstructed=%s attached=%s",
-			    self->verified ? "true" : "false", (long long)self->patches,
-			    self->differences ? self->differences->len : 0, self->seconds,
-			    sp_cpslice(self->base, 0, 16), sp_cpslice(self->series, 0, 16),
-			    sp_cpslice(self->reconstructed, 0, 16),
-			    sp_cpslice(self->attached, 0, 16));
+			    this->verified ? "true" : "false", (long long)this->patches,
+			    this->differences ? this->differences->len : 0, this->seconds,
+			    sp_cpslice(this->base, 0, 16), sp_cpslice(this->series, 0, 16),
+			    sp_cpslice(this->reconstructed, 0, 16),
+			    sp_cpslice(this->attached, 0, 16));
 
-	if (!sp_empty(self->reason))
-		line = sp_cat(line, " reason=", self->reason, NULL);
+	if (!sp_empty(this->reason))
+		line = sp_cat(line, " reason=", this->reason, NULL);
 
 	return line;
 }
@@ -122,7 +121,7 @@ char *persistence_check_verification_summary(const struct persistence_check_veri
 
 static char *file_digest(const char *path)
 {
-	struct sp_hash *digest = sp_hash_new(SP_HASH_SHA256);
+	Hash *digest = Hash::create(SP_HASH_SHA256);
 	size_t size = 1 << 20;
 	char *block = static_cast<char*>(sp_alloc(size));
 	int fd = sp_fd_open(path, O_RDONLY, 0);
@@ -145,12 +144,12 @@ static char *file_digest(const char *path)
 		if (got == 0)
 			break;
 
-		sp_hash_update(digest, block, (size_t)got);
+		Hash::update(digest, block, (size_t)got);
 	}
 
 	sp_fd_close(fd);
 
-	return sp_hash_hexdigest(digest);
+	return digest->hexdigest();
 }
 
 /**
@@ -168,7 +167,7 @@ struct object {
 
 struct walk {
 	const char *root;   /**< top of the tree */
-	struct sp_map *found; /**< relative path -> struct object * */
+	Map *found; /**< relative path -> struct object * */
 };
 
 /**
@@ -186,12 +185,12 @@ struct walk {
 static int visit(void *ctx, struct sp_walk_entry *entry)
 {
 	struct walk *walk = static_cast<struct walk*>(ctx);
-	struct sp_strv *names;
+	Strv *names;
 	size_t i;
 	size_t j;
 
 	if (sp_streq(entry->dirpath, walk->root)) {
-		struct sp_strv *kept = sp_strv_new();
+		Strv *kept = Strv::create();
 
 		for (i = 0; i < entry->dirnames->len; i++) {
 			bool staged = false;
@@ -200,20 +199,20 @@ static int visit(void *ctx, struct sp_walk_entry *entry)
 				staged |= sp_streq(entry->dirnames->items[i], staging[j]);
 
 			if (!staged)
-				sp_strv_push(kept, entry->dirnames->items[i]);
+				kept->push(entry->dirnames->items[i]);
 		}
 
 		entry->dirnames->len = 0;
 
 		for (i = 0; i < kept->len; i++)
-			sp_strv_push(entry->dirnames, kept->items[i]);
+			entry->dirnames->push(kept->items[i]);
 	}
 
-	names = sp_strv_copy(entry->filenames);
+	names = entry->filenames->copy();
 
 	for (i = 0; i < entry->dirnames->len; i++) {
 		if (sp_fs_is_link(sp_path_join(entry->dirpath, entry->dirnames->items[i], NULL)))
-			sp_strv_push(names, entry->dirnames->items[i]);
+			names->push(entry->dirnames->items[i]);
 	}
 
 	for (i = 0; i < names->len; i++) {
@@ -234,7 +233,7 @@ static int visit(void *ctx, struct sp_walk_entry *entry)
 			object->value = "";
 		}
 
-		sp_map_set(walk->found, sp_path_relpath(path, walk->root), object);
+		walk->found->set(sp_path_relpath(path, walk->root), object);
 	}
 
 	return 0;
@@ -248,9 +247,9 @@ static int visit(void *ctx, struct sp_walk_entry *entry)
  * @exception OSError when a link cannot be read.
  */
 
-static struct sp_map *objects(const char *root)
+static Map *objects(const char *root)
 {
-	struct walk walk = { .root = root, .found = sp_map_new() };
+	struct walk walk = { .root = root, .found = Map::create() };
 
 	if (sp_fs_walk_each(root, false, visit, &walk) < 0)
 		return NULL;
@@ -302,18 +301,18 @@ static int bytes_cmp(const void *a, const void *b, void *ctx)
  * @return The sorted paths.
  */
 
-static struct sp_vec *sorted_keys(const struct sp_map *map)
+static Vec *sorted_keys(const Map *map)
 {
-	struct sp_vec *keys = sp_vec_new();
+	Vec *keys = Vec::create();
 	const char *key;
 	void *value;
 
 	SP_MAP_FOREACH(map, key, value) {
 		(void)value;
-		sp_vec_push(keys, (void *)key);
+		keys->push((void *)key);
 	}
 
-	sp_vec_sort(keys, bytes_cmp, NULL);
+	keys->sort(bytes_cmp, NULL);
 
 	return keys;
 }
@@ -325,23 +324,23 @@ static struct sp_vec *sorted_keys(const struct sp_map *map)
  * @return The hexadecimal SHA-256.
  */
 
-static char *digest_of(const struct sp_map *identities)
+static char *digest_of(const Map *identities)
 {
-	struct sp_hash *digest = sp_hash_new(SP_HASH_SHA256);
-	struct sp_vec *keys = sorted_keys(identities);
+	Hash *digest = Hash::create(SP_HASH_SHA256);
+	Vec *keys = sorted_keys(identities);
 	size_t i;
 
 	for (i = 0; i < keys->len; i++) {
 		const char *relative = static_cast<const char*>(keys->items[i]);
-		const char *value = static_cast<const char*>(sp_map_get(identities, relative));
+		const char *value = static_cast<const char*>(identities->get(relative));
 
-		sp_hash_update(digest, relative, strlen(relative));
-		sp_hash_update(digest, "", 1);
-		sp_hash_update(digest, value, strlen(value));
-		sp_hash_update(digest, "\n", 1);
+		Hash::update(digest, relative, strlen(relative));
+		Hash::update(digest, "", 1);
+		Hash::update(digest, value, strlen(value));
+		Hash::update(digest, "\n", 1);
 	}
 
-	return sp_hash_hexdigest(digest);
+	return digest->hexdigest();
 }
 
 /**
@@ -357,8 +356,8 @@ static char *digest_of(const struct sp_map *identities)
 
 char *persistence_check_tree_digest(const char *root)
 {
-	struct sp_map *found = objects(root);
-	struct sp_map *identities = sp_map_new();
+	Map *found = objects(root);
+	Map *identities = Map::create();
 	const char *relative;
 	void *object;
 
@@ -371,7 +370,7 @@ char *persistence_check_tree_digest(const char *root)
 		if (!value)
 			return NULL;
 
-		sp_map_set(identities, relative, value);
+		identities->set(relative, value);
 	}
 
 	return digest_of(identities);
@@ -386,9 +385,9 @@ char *persistence_check_tree_digest(const char *root)
  * @exception OSError when a patch cannot be read.
  */
 
-char *persistence_check_series_digest(const char *patch_dir, const struct sp_strv *listed)
+char *persistence_check_series_digest(const char *patch_dir, const Strv *listed)
 {
-	struct sp_map *identities = sp_map_new();
+	Map *identities = Map::create();
 	size_t i;
 
 	for (i = 0; listed && i < listed->len; i++) {
@@ -397,7 +396,7 @@ char *persistence_check_series_digest(const char *patch_dir, const struct sp_str
 		if (!value)
 			return NULL;
 
-		sp_map_set(identities, listed->items[i], value);
+		identities->set(listed->items[i], value);
 	}
 
 	return digest_of(identities);
@@ -417,7 +416,7 @@ char *persistence_check_series_digest(const char *patch_dir, const struct sp_str
 
 static bool read_string(const char *text, size_t *pos, char **out)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i = *pos;
 	bool raw = false;
 	char quote;
@@ -441,7 +440,7 @@ static bool read_string(const char *text, size_t *pos, char **out)
 			return false;
 
 		if (c != '\\') {
-			sp_buf_addc(buf, c);
+			buf->addc(c);
 			continue;
 		}
 
@@ -451,8 +450,8 @@ static bool read_string(const char *text, size_t *pos, char **out)
 			return false;
 
 		if (raw) {
-			sp_buf_addc(buf, '\\');
-			sp_buf_addc(buf, c);
+			buf->addc('\\');
+			buf->addc(c);
 			continue;
 		}
 
@@ -462,32 +461,32 @@ static bool read_string(const char *text, size_t *pos, char **out)
 		case '\\':
 		case '\'':
 		case '"':
-			sp_buf_addc(buf, c);
+			buf->addc(c);
 			break;
 		case 'n':
-			sp_buf_addc(buf, '\n');
+			buf->addc('\n');
 			break;
 		case 't':
-			sp_buf_addc(buf, '\t');
+			buf->addc('\t');
 			break;
 		case 'r':
-			sp_buf_addc(buf, '\r');
+			buf->addc('\r');
 			break;
 		case 'a':
-			sp_buf_addc(buf, '\a');
+			buf->addc('\a');
 			break;
 		case 'b':
-			sp_buf_addc(buf, '\b');
+			buf->addc('\b');
 			break;
 		case 'f':
-			sp_buf_addc(buf, '\f');
+			buf->addc('\f');
 			break;
 		case 'v':
-			sp_buf_addc(buf, '\v');
+			buf->addc('\v');
 			break;
 		default:
-			sp_buf_addc(buf, '\\');
-			sp_buf_addc(buf, c);
+			buf->addc('\\');
+			buf->addc(c);
 			break;
 		}
 	}
@@ -496,7 +495,7 @@ static bool read_string(const char *text, size_t *pos, char **out)
 		return false;
 
 	*pos = i + 1;
-	*out = sp_strdup(sp_buf_str(buf));
+	*out = sp_strdup(buf->str());
 
 	return true;
 }
@@ -526,15 +525,15 @@ static void skip_space(const char *text, size_t *pos)
  * @exception ValueError when the text is not a literal list of strings.
  */
 
-static struct sp_strv *literal_list(const char *text)
+static Strv *literal_list(const char *text)
 {
-	struct sp_strv *items = sp_strv_new();
+	Strv *items = Strv::create();
 	size_t pos = 0;
 
 	skip_space(text, &pos);
 
 	if (text[pos++] != '[')
-		return static_cast<struct sp_strv*>(sp_raise(&ValueError, "malformed node or string: %s", sp_repr(text)));
+		return static_cast<Strv*>(sp_raise(&ValueError, "malformed node or string: %s", sp_repr(text)));
 
 	for (;;) {
 		char *item;
@@ -546,7 +545,7 @@ static struct sp_strv *literal_list(const char *text)
 			break;
 
 		if (!read_string(text, &pos, &item))
-			return static_cast<struct sp_strv*>(sp_raise(&ValueError, "malformed node or string: %s", sp_repr(text)));
+			return static_cast<Strv*>(sp_raise(&ValueError, "malformed node or string: %s", sp_repr(text)));
 
 		skip_space(text, &pos);
 
@@ -555,7 +554,7 @@ static struct sp_strv *literal_list(const char *text)
 			skip_space(text, &pos);
 		}
 
-		sp_strv_push(items, item);
+		items->push(item);
 
 		if (text[pos] == ',') {
 			pos++;
@@ -563,7 +562,7 @@ static struct sp_strv *literal_list(const char *text)
 		}
 
 		if (text[pos] != ']')
-			return static_cast<struct sp_strv*>(sp_raise(&ValueError, "malformed node or string: %s", sp_repr(text)));
+			return static_cast<Strv*>(sp_raise(&ValueError, "malformed node or string: %s", sp_repr(text)));
 
 		break;
 	}
@@ -572,7 +571,7 @@ static struct sp_strv *literal_list(const char *text)
 	skip_space(text, &pos);
 
 	if (text[pos])
-		return static_cast<struct sp_strv*>(sp_raise(&ValueError, "malformed node or string: %s", sp_repr(text)));
+		return static_cast<Strv*>(sp_raise(&ValueError, "malformed node or string: %s", sp_repr(text)));
 
 	return items;
 }
@@ -588,7 +587,7 @@ static struct sp_strv *literal_list(const char *text)
  *            list, or the list is not a literal one.
  */
 
-struct sp_strv *persistence_check_exclude_patterns(const char *project)
+Strv *persistence_check_exclude_patterns(const char *project)
 {
 	const char *source = sp_fs_read_text(sp_path_join(project, PERSISTENCE_CHECK_CLASS, NULL));
 	const char *block;
@@ -602,18 +601,18 @@ struct sp_strv *persistence_check_exclude_patterns(const char *project)
 	at = sp_find(source, "exclude_patterns = [");
 
 	if (at < 0)
-		return static_cast<struct sp_strv*>(sp_raise(&ValueError, "substring not found"));
+		return static_cast<Strv*>(sp_raise(&ValueError, "substring not found"));
 
 	block = source + at;
 	open = sp_find(block, "[");
 	close = sp_find(block, "]");
 
 	if (close < 0)
-		return static_cast<struct sp_strv*>(sp_raise(&ValueError, "substring not found"));
+		return static_cast<Strv*>(sp_raise(&ValueError, "substring not found"));
 
 	block = close + 1 > open ? sp_strndup(block + open, (size_t)(close + 1 - open)) : "";
 
-	return literal_list(sp_re_sub_p("#.*", 0, "", block, 0));
+	return literal_list(Re::sub_p("#.*", 0, "", block, 0));
 }
 
 /**
@@ -652,14 +651,14 @@ static double left_until(double deadline)
  * @exception OSError when git cannot be run.
  */
 
-static struct sp_set *ignored_by_base(const char *base, const struct sp_strv *paths,
+static Set *ignored_by_base(const char *base, const Strv *paths,
 				      double deadline)
 {
-	struct sp_set *ignored = sp_set_new();
+	Set *ignored = Set::create();
 	struct sp_proc_opts opts = { .capture_output = true, .raise_timeout = true };
 	struct sp_proc_result *done;
 	struct sp_err_state *state;
-	struct sp_strv *names;
+	Strv *names;
 	char *directory;
 	size_t i;
 
@@ -674,16 +673,16 @@ static struct sp_set *ignored_by_base(const char *base, const struct sp_strv *pa
 	opts.check = true;
 	opts.timeout = left_until(deadline);
 	done = sp_err() ? NULL
-			: sp_proc_run(sp_strv_of("git", "init", "-q", directory, NULL), &opts);
+			: sp_proc_run(Strv::of("git", "init", "-q", directory, NULL), &opts);
 
 	if (done) {
-		struct sp_buf *joined = sp_buf_new();
+		Buf *joined = Buf::create();
 
 		for (i = 0; i < paths->len; i++) {
 			if (i)
-				sp_buf_addn(joined, "", 1);
+				joined->addn("", 1);
 
-			sp_buf_add(joined, paths->items[i]);
+			joined->add(paths->items[i]);
 		}
 
 		opts.check = false;
@@ -692,7 +691,7 @@ static struct sp_set *ignored_by_base(const char *base, const struct sp_strv *pa
 		opts.input_len = joined->len;
 
 		done = sp_err() ? NULL
-				: sp_proc_run(sp_strv_of("git", "-c", "core.excludesFile=/dev/null",
+				: sp_proc_run(Strv::of("git", "-c", "core.excludesFile=/dev/null",
 							 "--git-dir",
 							 sp_path_join(directory, ".git", NULL),
 							 "--work-tree", base, "check-ignore",
@@ -708,20 +707,20 @@ static struct sp_set *ignored_by_base(const char *base, const struct sp_strv *pa
 		return NULL;
 
 	if (done->returncode != 0 && done->returncode != 1)
-		return static_cast<struct sp_set*>(sp_raise(&Failed, "the ignore rules could not be read"));
+		return static_cast<Set*>(sp_raise(&Failed, "the ignore rules could not be read"));
 
-	names = sp_strv_new();
+	names = Strv::create();
 
 	for (i = 0; i < done->out_len;) {
 		size_t len = strnlen(done->out + i, done->out_len - i);
 
-		sp_strv_push(names, sp_strndup(done->out + i, len));
+		names->push(sp_strndup(done->out + i, len));
 		i += len + 1;
 	}
 
 	for (i = 0; i < names->len; i++) {
 		if (*names->items[i])
-			sp_set_add(ignored, names->items[i]);
+			Set::add(ignored, names->items[i]);
 	}
 
 	return ignored;
@@ -740,14 +739,14 @@ static struct sp_set *ignored_by_base(const char *base, const struct sp_strv *pa
  * @exception OSError when a patch cannot be opened or the tool run.
  */
 
-static int apply(const char *patch_dir, const struct sp_strv *listed, const char *top,
+static int apply(const char *patch_dir, const Strv *listed, const char *top,
 		 double deadline)
 {
 	size_t i;
 
 	for (i = 0; i < listed->len; i++) {
 		struct sp_proc_opts opts = { .capture_output = true, .raise_timeout = true };
-		struct sp_strv *argv = sp_strv_copy(persistence_check_patch());
+		Strv *argv = persistence_check_patch()->copy();
 		struct sp_proc_result *done = NULL;
 		struct sp_err_state *state;
 		int fd;
@@ -757,8 +756,8 @@ static int apply(const char *patch_dir, const struct sp_strv *listed, const char
 		if (fd < 0)
 			return -1;
 
-		sp_strv_push(argv, "-d");
-		sp_strv_push(argv, top);
+		argv->push("-d");
+		argv->push(top);
 		opts.stdin_mode = SP_PROC_FD;
 		opts.stdin_fd = fd;
 		opts.timeout = left_until(deadline);
@@ -824,9 +823,9 @@ static bool recipe_link(const char *base, const char *path, const struct object 
  * @return true on a match.
  */
 
-static bool named_as_output(const char *path, const struct sp_strv *patterns)
+static bool named_as_output(const char *path, const Strv *patterns)
 {
-	struct sp_strv *parts = sp_split(path, "/");
+	Strv *parts = sp_split(path, "/");
 	size_t i;
 	size_t j;
 
@@ -858,22 +857,22 @@ static bool named_as_output(const char *path, const struct sp_strv *patterns)
  *            be read, or git could not be run.
  */
 
-struct sp_strv *persistence_check_differences(const char *attached, const char *rebuilt,
-					      const char *base, const struct sp_strv *patterns,
+Strv *persistence_check_differences(const char *attached, const char *rebuilt,
+					      const char *base, const Strv *patterns,
 					      double deadline, char **attached_digest,
 					      char **rebuilt_digest)
 {
-	struct sp_map *mine = objects(attached);
-	struct sp_map *theirs;
-	struct sp_map *left = sp_map_new();
-	struct sp_map *right = sp_map_new();
-	struct sp_strv *found = sp_strv_new();
-	struct sp_strv *unnamed = sp_strv_new();
-	struct sp_set *output = sp_set_new();
-	struct sp_set *ignored;
-	struct sp_vec *alone = sp_vec_new();
-	struct sp_vec *both = sp_vec_new();
-	struct sp_vec *keys;
+	Map *mine = objects(attached);
+	Map *theirs;
+	Map *left = Map::create();
+	Map *right = Map::create();
+	Strv *found = Strv::create();
+	Strv *unnamed = Strv::create();
+	Set *output = Set::create();
+	Set *ignored;
+	Vec *alone = Vec::create();
+	Vec *both = Vec::create();
+	Vec *keys;
 	size_t i;
 
 	if (!mine)
@@ -887,22 +886,22 @@ struct sp_strv *persistence_check_differences(const char *attached, const char *
 	keys = sorted_keys(mine);
 
 	for (i = 0; i < keys->len; i++)
-		sp_vec_push(sp_map_has(theirs, static_cast<const char*>(keys->items[i])) ? both : alone, keys->items[i]);
+		(theirs->has(static_cast<const char*>(keys->items[i])) ? both : alone)->push(keys->items[i]);
 
 	keys = sorted_keys(theirs);
 
 	for (i = 0; i < keys->len; i++) {
-		if (!sp_map_has(mine, static_cast<const char*>(keys->items[i])))
-			sp_vec_push(alone, keys->items[i]);
+		if (!mine->has(static_cast<const char*>(keys->items[i])))
+			alone->push(keys->items[i]);
 	}
 
-	sp_vec_sort(alone, bytes_cmp, NULL);
+	alone->sort(bytes_cmp, NULL);
 
 	for (i = 0; i < alone->len; i++) {
 		if (named_as_output(static_cast<const char*>(alone->items[i]), patterns))
-			sp_set_add(output, static_cast<const char*>(alone->items[i]));
+			Set::add(output, static_cast<const char*>(alone->items[i]));
 		else
-			sp_strv_push(unnamed, static_cast<const char*>(alone->items[i]));
+			unnamed->push(static_cast<const char*>(alone->items[i]));
 	}
 
 	ignored = ignored_by_base(base, unnamed, deadline);
@@ -910,17 +909,17 @@ struct sp_strv *persistence_check_differences(const char *attached, const char *
 	if (!ignored)
 		return NULL;
 
-	sp_set_update(output, ignored);
+	output->update(ignored);
 
 	for (i = 0; i < alone->len; i++) {
 		const char *path = static_cast<const char*>(alone->items[i]);
 		struct object *object;
 		char *value;
 
-		if (sp_set_has(output, path))
+		if (Set::has(output, path))
 			continue;
 
-		object = static_cast<struct object*>(sp_map_get(theirs, path));
+		object = static_cast<struct object*>(theirs->get(path));
 
 		if (object) {
 			bool empty = deleted(object);
@@ -932,7 +931,7 @@ struct sp_strv *persistence_check_differences(const char *attached, const char *
 				continue;
 		}
 
-		object = static_cast<struct object*>(sp_map_get(mine, path));
+		object = static_cast<struct object*>(mine->get(path));
 
 		if (object && recipe_link(base, path, object))
 			continue;
@@ -940,22 +939,22 @@ struct sp_strv *persistence_check_differences(const char *attached, const char *
 		SP_PROPAGATE(NULL);
 
 		if (object) {
-			sp_strv_push(found, sp_cat(path, ": not reproduced by the series", NULL));
+			found->push(sp_cat(path, ": not reproduced by the series", NULL));
 			value = identity(object);
 
 			if (!value)
 				return NULL;
 
-			sp_map_set(left, path, value);
+			left->set(path, value);
 		} else {
-			sp_strv_push(found,
+			found->push(
 				     sp_cat(path, ": in the series, not in the attached tree", NULL));
-			value = identity(static_cast<const struct object*>(sp_map_get(theirs, path)));
+			value = identity(static_cast<const struct object*>(theirs->get(path)));
 
 			if (!value)
 				return NULL;
 
-			sp_map_set(right, path, value);
+			right->set(path, value);
 		}
 	}
 
@@ -966,21 +965,21 @@ struct sp_strv *persistence_check_differences(const char *attached, const char *
 
 		left_until(deadline);
 		SP_PROPAGATE(NULL);
-		mine_value = identity(static_cast<const struct object*>(sp_map_get(mine, path)));
+		mine_value = identity(static_cast<const struct object*>(mine->get(path)));
 
 		if (!mine_value)
 			return NULL;
 
-		their_value = identity(static_cast<const struct object*>(sp_map_get(theirs, path)));
+		their_value = identity(static_cast<const struct object*>(theirs->get(path)));
 
 		if (!their_value)
 			return NULL;
 
-		sp_map_set(left, path, mine_value);
-		sp_map_set(right, path, their_value);
+		left->set(path, mine_value);
+		right->set(path, their_value);
 
 		if (!sp_streq(mine_value, their_value))
-			sp_strv_push(found, sp_cat(path, ": differs from the series", NULL));
+			found->push(sp_cat(path, ": differs from the series", NULL));
 	}
 
 	*attached_digest = digest_of(left);
@@ -1005,12 +1004,12 @@ struct sp_strv *persistence_check_differences(const char *attached, const char *
  */
 
 static int check(const char *tree, const char *base, const char *pinned,
-		 const struct sp_strv *patterns, const char *patch_dir,
-		 const struct sp_strv *listed, double deadline, char **scratch,
-		 struct persistence_check_verification *facts)
+		 const Strv *patterns, const char *patch_dir,
+		 const Strv *listed, double deadline, char **scratch,
+		 PersistenceCheckVerification *facts)
 {
 	struct sp_proc_opts opts = { .capture_output = true, .check = true, .raise_timeout = true };
-	struct sp_strv *found;
+	Strv *found;
 	char *attached = NULL;
 	char *reconstructed = NULL;
 	const char *top;
@@ -1031,7 +1030,7 @@ static int check(const char *tree, const char *base, const char *pinned,
 	opts.timeout = left_until(deadline);
 	SP_PROPAGATE(-1);
 
-	if (!sp_proc_run(sp_strv_of("cp", "-a", "--reflink=auto", base, top, NULL), &opts))
+	if (!sp_proc_run(Strv::of("cp", "-a", "--reflink=auto", base, top, NULL), &opts))
 		return -1;
 
 	digest = persistence_check_tree_digest(top);
@@ -1080,19 +1079,19 @@ static int check(const char *tree, const char *base, const char *pinned,
  * @return The result. NULL only with a pending KeyboardInterrupt.
  */
 
-struct persistence_check_verification *
+PersistenceCheckVerification *
 persistence_check_verify(const char *tree, const char *base, const char *pinned,
-			 const struct sp_strv *patterns, const char *patch_dir,
-			 const struct sp_strv *listed, double timeout)
+			 const Strv *patterns, const char *patch_dir,
+			 const Strv *listed, double timeout)
 {
-	struct persistence_check_verification *facts = persistence_check_verification_new(false, "");
+	PersistenceCheckVerification *facts = PersistenceCheckVerification::create(false, "");
 	double started = sp_time_monotonic();
 	struct sp_err_state *state;
 	const char *reason = "";
 	char *scratch = NULL;
 	int rc;
 
-	listed = listed ? listed : sp_strv_new();
+	listed = listed ? listed : Strv::create();
 	facts->patches = (int64_t)listed->len;
 	rc = check(tree, base, pinned, patterns, patch_dir, listed, started + timeout, &scratch,
 		   facts);

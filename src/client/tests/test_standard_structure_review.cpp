@@ -43,15 +43,15 @@ static char *js(const sp_val *v)
  * @return The review.
  */
 
-static struct standard_structure_review *review_of_samples(void)
+static StandardStructureReview *review_of_samples(void)
 {
-	struct standard_structure_review *self = SP_NEW(struct standard_structure_review);
+	StandardStructureReview *self = SP_NEW(StandardStructureReview);
 
 	self->tables = sp_json_loads(tables_json);
 	self->bitfields = spv_dict();
 	self->verdicts = spv_dict();
 	self->reviewer = "ann";
-	self->links = sp_map_new();
+	self->links = Map::create();
 
 	for (size_t i = 0; i < 2; i++)
 		spv_set_bool(spv_at(self->tables, (int64_t)i), "_bitfield", false);
@@ -67,9 +67,9 @@ static void test_sample(void)
 {
 	sp_val *tables = sp_json_loads(tables_json);
 
-	SP_EXPECT_STR(js(spv_from_strv(standard_structure_review_sample_tables(tables, 1))),
+	SP_EXPECT_STR(js(spv_from_strv(StandardStructureReview::sample_tables(tables, 1))),
 		      "[\"t3\", \"t2\", \"t1\"]");
-	SP_EXPECT_STR(js(spv_from_strv(standard_structure_review_sample_tables(
+	SP_EXPECT_STR(js(spv_from_strv(StandardStructureReview::sample_tables(
 			      tables, STANDARD_STRUCTURE_REVIEW_SAMPLE_PER_STRATUM))),
 		      "[\"t3\", \"t2\", \"t1\"]");
 }
@@ -80,11 +80,11 @@ static void test_sample(void)
 
 static void test_review(void)
 {
-	struct standard_structure_review *review = review_of_samples();
+	StandardStructureReview *review = review_of_samples();
 	struct standard_structure_review_selection_opts opts = { 0 };
 	sp_val *row, *page = spv_int(3);
 
-	SP_EXPECT_STR(standard_structure_review_grid_text(review, "t1"),
+	SP_EXPECT_STR(review->grid_text("t1"),
 		      "   H | Name           | A very long cell text \n     |                | x"
 		      "             ");
 	SP_EXPECT_STR(js(spv_from_strv(standard_structure_review_selection(review, NULL))),
@@ -99,7 +99,7 @@ static void test_review(void)
 	SP_EXPECT_STR(js(spv_from_strv(standard_structure_review_selection(review, &opts))),
 		      "[\"t2\", \"t3\"]");
 
-	SP_EXPECT_INT(standard_structure_review_record(review, "t1", "PASS",
+	SP_EXPECT_INT(review->record("t1", "PASS",
 						       spv_dict_of("geometry_correct",
 								   spv_str("YES"), NULL)), 0);
 	row = spv_copy(spv_get(review->verdicts, "t1"));
@@ -114,20 +114,20 @@ static void test_review(void)
 	opts = (struct standard_structure_review_selection_opts){ .only_unreviewed = true };
 	SP_EXPECT_STR(js(spv_from_strv(standard_structure_review_selection(review, &opts))),
 		      "[\"t2\", \"t3\"]");
-	SP_EXPECT_INT(standard_structure_review_resume_at(review, sp_strv_of("t1", "t2", NULL)),
+	SP_EXPECT_INT(review->resume_at(Strv::of("t1", "t2", NULL)),
 		      1);
-	SP_EXPECT_INT(standard_structure_review_resume_at(review, sp_strv_of("t1", NULL)), 0);
-	SP_EXPECT_STR(js(standard_structure_review_summary(review)),
+	SP_EXPECT_INT(review->resume_at(Strv::of("t1", NULL)), 0);
+	SP_EXPECT_STR(js(review->summary()),
 		      "{\"ACCEPTABLE_WARNING\": 0, \"FAIL\": 0, \"NEEDS_FOLLOWUP\": 0, "
 		      "\"PASS\": 1, \"TOTAL\": 3, \"UNREVIEWED\": 2}");
 
-	SP_EXPECT_INT(standard_structure_review_record(review, "t1", "MAYBE", NULL), -1);
+	SP_EXPECT_INT(review->record("t1", "MAYBE", NULL), -1);
 	SP_EXPECT_STR(sp_err_msg(), "unknown verdict MAYBE");
 	sp_err_clear();
-	SP_EXPECT_INT(standard_structure_review_record(review, "t9", "PASS", NULL), -1);
+	SP_EXPECT_INT(review->record("t9", "PASS", NULL), -1);
 	SP_EXPECT_STR(sp_err_msg(), "unknown table t9");
 	sp_err_clear();
-	SP_EXPECT_INT(standard_structure_review_record(review, "t1", "PASS",
+	SP_EXPECT_INT(review->record("t1", "PASS",
 						       spv_dict_of("zed", spv_str("y"),
 								   "bogus", spv_str("x"),
 								   NULL)), -1);
@@ -135,11 +135,11 @@ static void test_review(void)
 	SP_EXPECT_STR(sp_err_msg(), "unknown review dimension ['bogus', 'zed']");
 	sp_err_clear();
 
-	SP_EXPECT_STR(js(standard_structure_review_recommend(review, "t1")),
+	SP_EXPECT_STR(js(review->recommend("t1")),
 		      "{\"candidate\": \"RECOMMEND_REJECT\", \"reasons\": [\"no bit-label "
 		      "geometry on this candidate\"], \"spans\": []}");
-	standard_structure_review_clear(review, "t1");
-	SP_EXPECT_INT(spv_get_int(standard_structure_review_summary(review), "UNREVIEWED", 0), 3);
+	review->clear("t1");
+	SP_EXPECT_INT(spv_get_int(review->summary(), "UNREVIEWED", 0), 3);
 }
 
 /**
@@ -151,8 +151,8 @@ static void test_main_unavailable(void)
 	char *root = sp_fs_mkdtemp("structure-review-", NULL, NULL);
 	char *path = sp_path_join(root, "out.txt", NULL);
 	FILE *out = fopen(path, "w");
-	int rc = standard_structure_review_main_io(
-		sp_strv_of("--standard", "X", "--revision", "1", "--root", root, NULL), NULL, out);
+	int rc = StandardStructureReview::main_io(
+		Strv::of("--standard", "X", "--revision", "1", "--root", root, NULL), NULL, out);
 
 	fclose(out);
 	SP_EXPECT_INT(rc, 2);

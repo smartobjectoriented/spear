@@ -138,7 +138,7 @@ struct rag_chat_parse_budget_command_result *rag_chat_parse_budget_command(const
 {
 	struct rag_chat_parse_budget_command_result *result =
 		SP_NEW(struct rag_chat_parse_budget_command_result);
-	struct sp_strv *parts = sp_split_n(line, NULL, 2);
+	Strv *parts = sp_split_n(line, NULL, 2);
 	int64_t limit;
 
 	result->request = "";
@@ -187,16 +187,16 @@ struct rag_chat_parse_budget_command_result *rag_chat_parse_budget_command(const
  *            its validation raises (TrainingLauncherError).
  */
 
-struct training_controller *rag_chat_operator_training_controller(void)
+TrainingController *rag_chat_operator_training_controller(void)
 {
 	const char *state_dir = chat_settings_state_dir();
 	char *config_path = sp_path_join(state_dir, "training-execution.json", NULL);
 	char *training_root = sp_fmt("%s/audit/training-data", state_dir);
 	struct training_controller_new_opts opts = { 0 };
-	struct training_store *store;
+	TrainingStore *store;
 
 	if (sp_fs_is_file(config_path)) {
-		opts.execution = training_execution_configuration_load(config_path);
+		opts.execution = TrainingExecutionConfiguration::load(config_path);
 
 		if (!opts.execution)
 			return NULL;
@@ -205,7 +205,7 @@ struct training_controller *rag_chat_operator_training_controller(void)
 	store = chat_settings_training_store();
 
 	if (!store) {
-		store = training_store_new(training_root);
+		store = TrainingStore::create(training_root);
 
 		if (!store)
 			return NULL;
@@ -255,10 +255,10 @@ static bool env_int(const char *name, const char *dflt, int64_t *value)
  *         holds a value the policy refuses.
  */
 
-struct compaction_policy *rag_chat_compaction_policy_from_environment(void)
+CompactionPolicy *rag_chat_compaction_policy_from_environment(void)
 {
-	struct compaction_policy init = COMPACTION_POLICY_DEFAULT;
-	struct compaction_policy *policy;
+	CompactionPolicy init = COMPACTION_POLICY_DEFAULT;
+	CompactionPolicy *policy;
 
 	init.mode = COMPACTION_MODE_AUTOMATIC;
 
@@ -273,7 +273,7 @@ struct compaction_policy *rag_chat_compaction_policy_from_environment(void)
 	    env_int("SPEAR_COMPACTION_MIN_TOKENS", "128", &init.minimum_compactable_tokens) &&
 	    env_int("SPEAR_COMPACTION_SUMMARY_CHARS", "2048", &init.max_summary_chars) &&
 	    env_int("SPEAR_COMPACTION_RETRIES", "1", &init.max_retries)) {
-		policy = compaction_policy_new(&init);
+		policy = CompactionPolicy::create(&init);
 
 		if (policy)
 			return policy;
@@ -284,7 +284,7 @@ struct compaction_policy *rag_chat_compaction_policy_from_environment(void)
 
 	sp_err_clear();
 
-	return compaction_policy_new(NULL);
+	return CompactionPolicy::create(NULL);
 }
 
 /**
@@ -301,7 +301,7 @@ struct compaction_policy *rag_chat_compaction_policy_from_environment(void)
 struct rag_chat_corpus_prompt_result *rag_chat_corpus_prompt(void)
 {
 	struct rag_chat_corpus_prompt_result *result = SP_NEW(struct rag_chat_corpus_prompt_result);
-	sp_val *declared = corpus_search_corpus_property("prompt_file", NULL);
+	sp_val *declared = CorpusSearchCorpus::property("prompt_file", NULL);
 	char *global_rules, *project_rules;
 
 	/*
@@ -358,9 +358,9 @@ struct rag_chat_corpus_prompt_result *rag_chat_corpus_prompt(void)
 void rag_chat_reset_conversation_state(void)
 {
 	standard_session_set_standard_engaged_before(false);
-	standard_session_set_standard_prior_clauses(sp_strv_new());
+	standard_session_set_standard_prior_clauses(Strv::create());
 	standard_session_set_standard_prior_answer("");
-	standard_session_set_standard_prior_requirements(requirement_set_new(sp_vec_new(), ""));
+	standard_session_set_standard_prior_requirements(RequirementSet::create(Vec::create(), ""));
 }
 
 /**
@@ -374,7 +374,7 @@ void rag_chat_reset_conversation_state(void)
  * @exception OSError when the lock file cannot be created.
  */
 
-int rag_chat_use_conversation(const char *name, struct conversation_lock *lock)
+int rag_chat_use_conversation(const char *name, ConversationLock *lock)
 {
 	const char *path = conversation_sessions_history_file(
 		session_workspace_default_history_file(), name);
@@ -382,7 +382,7 @@ int rag_chat_use_conversation(const char *name, struct conversation_lock *lock)
 	if (!path)
 		return -1;
 
-	if (conversation_lock_acquire(lock, path) < 0)
+	if (lock->acquire(path) < 0)
 		return -1;
 
 	session_workspace_set_conversation(name);
@@ -400,8 +400,8 @@ int rag_chat_use_conversation(const char *name, struct conversation_lock *lock)
  * @return The history to continue with; NULL with a pending error.
  */
 
-static sp_val *session_request(const struct sp_strv *words, sp_val *history,
-			       struct conversation_lock *lock)
+static sp_val *session_request(const Strv *words, sp_val *history,
+			       ConversationLock *lock)
 {
 	const char *action = words->len ? words->items[0] : "list";
 	const char *name = words->len == 2 ? words->items[1] : NULL;
@@ -409,7 +409,7 @@ static sp_val *session_request(const struct sp_strv *words, sp_val *history,
 	const char *default_file = session_workspace_default_history_file();
 
 	if (sp_streq(action, "list") && words->len <= 1) {
-		struct sp_strv *lines = conversation_sessions_summary_lines(default_file, current,
+		Strv *lines = conversation_sessions_summary_lines(default_file, current,
 									    lock);
 
 		if (!lines)
@@ -435,7 +435,7 @@ static sp_val *session_request(const struct sp_strv *words, sp_val *history,
 		same = !target || (current && sp_streq(target, current));
 
 		if (sp_streq(action, "switch") && !same && !sp_fs_exists(path)) {
-			held = conversation_lock_held_elsewhere(path);
+			held = ConversationLock::held_elsewhere(path);
 			SP_PROPAGATE(NULL);
 
 			if (!held)
@@ -493,7 +493,7 @@ static sp_val *session_request(const struct sp_strv *words, sp_val *history,
  */
 
 sp_val *rag_chat_session_command(const char *argument, sp_val *history,
-				 struct conversation_lock *lock)
+				 ConversationLock *lock)
 {
 	sp_val *result = session_request(sp_split(argument, NULL), history, lock);
 
@@ -565,7 +565,7 @@ static void record_terminal_reason(int64_t turn_index, const char *terminal_reas
  *            raises.
  */
 
-const char *rag_chat_exchange_episode(struct training_store *store, const sp_val *history,
+const char *rag_chat_exchange_episode(TrainingStore *store, const sp_val *history,
 				      const char *last_session_id)
 {
 	sp_val *last = spv_at(history, -1);
@@ -580,7 +580,7 @@ const char *rag_chat_exchange_episode(struct training_store *store, const sp_val
 	if (sp_empty(session_id))
 		return NULL;
 
-	return training_store_latest_episode_id(store, session_id);
+	return store->latest_episode_id(session_id);
 }
 
 /**
@@ -593,14 +593,14 @@ const char *rag_chat_exchange_episode(struct training_store *store, const sp_val
  * @param window   The window, in tokens.
  */
 
-static void note_recording_window(struct model_backend *backend, int64_t window)
+static void note_recording_window(ModelBackend *backend, int64_t window)
 {
-	struct recording_backend *recording = recording_backend_cast(backend);
+	RecordingBackend *recording = RecordingBackend::cast(backend);
 
 	if (!recording)
 		return;
 
-	recording_backend_note_context_window(recording, window);
+	RecordingBackend::note_context_window(recording, window);
 
 	if (sp_err_is(&OSError))
 		sp_err_clear();
@@ -610,12 +610,12 @@ static void note_recording_window(struct model_backend *backend, int64_t window)
 
 struct turn {
 	const char *user_input;
-	struct model_backend *backend;
+	ModelBackend *backend;
 	const char *system_prompt;
-	struct sp_vec *task_context_items;
-	struct agent_runtime *runtime;
-	struct checkpoint_manager *checkpoint_manager;
-	struct diff_evidence_service *diff_service;
+	Vec *task_context_items;
+	AgentRuntime *runtime;
+	CheckpointManager *checkpoint_manager;
+	DiffEvidenceService *diff_service;
 	bool bench_recorded;
 };
 
@@ -631,12 +631,12 @@ struct turn {
  * @return The envelope; NULL with a pending error.
  */
 
-static struct tool_result_envelope *route_call(void *ctx, struct agent_context *context,
+static ToolResultEnvelope *route_call(void *ctx, AgentContext *context,
 					       const char *tool_call_id, const char *name,
 					       const sp_val *arguments, sp_val *cache)
 {
 	struct tool_routing_route_opts opts = {
-		.task_id = agent_context_task_id(context),
+		.task_id = context->task_id(),
 		.trace = context->trace,
 		.tool_call_id = tool_call_id,
 		.cancellation = context->cancellation,
@@ -657,12 +657,12 @@ static struct tool_result_envelope *route_call(void *ctx, struct agent_context *
  * @return The host; NULL with a pending error.
  */
 
-static struct host *coding_host(void *ctx, struct agent_context *context, sp_val *cache,
+static Host *coding_host(void *ctx, AgentContext *context, sp_val *cache,
 				agent_context_core_record_fn record, void *record_ctx)
 {
-	struct spear_host *host = tool_routing_coding_host(context, cache, record, record_ctx);
+	SpearHost *host = tool_routing_coding_host(context, cache, record, record_ctx);
 
-	return host ? spear_host_as_host(host) : NULL;
+	return host ? SpearHost::as_host(host) : NULL;
 }
 
 /**
@@ -703,9 +703,9 @@ static const char *normative_check(void *ctx, const char *command, sp_val **exit
  * @return The run; NULL with a pending error.
  */
 
-static struct check_run *contract_check(void *ctx, const char *command)
+static CheckRun *contract_check(void *ctx, const char *command)
 {
-	struct agent_context *context = static_cast<struct agent_context*>(ctx);
+	AgentContext *context = static_cast<AgentContext*>(ctx);
 
 	return project_checks_run_task_contract_check(command, context->cancellation);
 }
@@ -720,19 +720,19 @@ static struct check_run *contract_check(void *ctx, const char *command)
  * @return The child's session.
  */
 
-static struct session_handle *child_session_factory(void *ctx, enum agent_role role,
-						    struct agent_context *parent,
-						    struct working_state *state)
+static SessionHandle *child_session_factory(void *ctx, enum agent_role role,
+						    AgentContext *parent,
+						    WorkingState *state)
 {
-	struct session_configuration *configuration = session_configuration_new(
+	SessionConfiguration *configuration = SessionConfiguration::create(
 		sp_path_realpath(session_workspace_project_root()), session_workspace_project(),
 		execution_mode_str(EXECUTION_MODE_SAFE));
 
 	configuration->provider = parent->provider;
 	configuration->model = parent->model;
 
-	return session_handle_new(&chat_settings_session_store()->base,
-				  session_store_new_session_id(), configuration, 0);
+	return SessionHandle::create(&chat_settings_session_store()->base,
+				  SessionStore::new_session_id(), configuration, 0);
 }
 
 /**
@@ -743,7 +743,7 @@ static struct session_handle *child_session_factory(void *ctx, enum agent_role r
  * @return The bench's verdict.
  */
 
-static sp_val *verification_runner(void *ctx, struct agent_context *context)
+static sp_val *verification_runner(void *ctx, AgentContext *context)
 {
 	return project_checks_run_project_bench(context);
 }
@@ -751,7 +751,7 @@ static sp_val *verification_runner(void *ctx, struct agent_context *context)
 /** What the read-only Git diff of the workspace produced. */
 
 struct git_diff {
-	struct tool_result *result;
+	ToolResult *result;
 };
 
 /**
@@ -781,10 +781,10 @@ static struct sp_bytes git_diff_bytes(void *ctx)
  * @return The evidence; NULL with a pending error.
  */
 
-static struct diff_evidence *current_diff_evidence(void *ctx, struct agent_context *context)
+static DiffEvidence *current_diff_evidence(void *ctx, AgentContext *context)
 {
 	struct turn *turn = static_cast<struct turn*>(ctx);
-	struct working_state *state = context->working_state;
+	WorkingState *state = context->working_state;
 	enum execution_mode safe = EXECUTION_MODE_SAFE;
 	struct session_workspace_run_cmd_result_opts opts = {
 		.need_confirm = false,
@@ -792,9 +792,9 @@ static struct diff_evidence *current_diff_evidence(void *ctx, struct agent_conte
 		.execution_mode = &safe,
 	};
 	struct git_diff *diff = SP_NEW(struct git_diff);
-	struct sp_set *changed;
-	struct sp_strv *changed_paths;
-	struct diff_evidence *evidence;
+	Set *changed;
+	Strv *changed_paths;
+	DiffEvidence *evidence;
 
 	if (context->checkpoint) {
 		evidence = diff_evidence_service_from_checkpoint(turn->diff_service,
@@ -810,15 +810,14 @@ static struct diff_evidence *current_diff_evidence(void *ctx, struct agent_conte
 
 			sp_err_clear();
 
-			return diff_evidence_service_unavailable(
-				turn->diff_service,
-				sp_set_sorted(working_state_relevant_files(state)), reason);
+			return turn->diff_service->unavailable(
+				state->relevant_files()->sorted(), reason);
 		}
 	}
 
-	changed = sp_set_union(state->modified_files, state->created_files);
-	changed = sp_set_union(changed, state->deleted_files);
-	changed_paths = sp_set_sorted(changed);
+	changed = state->modified_files->union_(state->created_files);
+	changed = changed->union_(state->deleted_files);
+	changed_paths = changed->sorted();
 	diff->result = session_workspace_run_cmd_result("git diff --no-ext-diff --binary -- .",
 							 &opts);
 
@@ -827,12 +826,11 @@ static struct diff_evidence *current_diff_evidence(void *ctx, struct agent_conte
 
 	if (!sp_streq(diff->result->status, "ok") ||
 	    (diff->result->exit_code && spv_as_int(diff->result->exit_code, 0) != 0))
-		return diff_evidence_service_unavailable(
-			turn->diff_service, changed_paths,
+		return turn->diff_service->unavailable(changed_paths,
 			sp_fmt("read-only Git diff unavailable: %s (exit %s)", diff->result->status,
 			       spv_to_str(diff->result->exit_code)));
 
-	return diff_evidence_service_from_git(turn->diff_service, agent_context_task_id(context),
+	return turn->diff_service->from_git(context->task_id(),
 					      git_diff_bytes, diff, changed_paths);
 }
 
@@ -848,11 +846,11 @@ static struct diff_evidence *current_diff_evidence(void *ctx, struct agent_conte
  * @return The result, changed in place; NULL with a pending error.
  */
 
-static struct agent_result *compatibility_mutation(void *ctx, struct agent_context *context,
-						   struct agent_result *result)
+static AgentResult *compatibility_mutation(void *ctx, AgentContext *context,
+						   AgentResult *result)
 {
 	struct turn *turn = static_cast<struct turn*>(ctx);
-	struct sp_strv *tool_log;
+	Strv *tool_log;
 	char *block, *language = NULL;
 	const char *target, *rel;
 	bool looks_garbage;
@@ -867,10 +865,10 @@ static struct agent_result *compatibility_mutation(void *ctx, struct agent_conte
 		!sp_empty(result->final_response) ? result->final_response :
 						    sp_join("\n", result->transcript),
 		&language);
-	tool_log = sp_strv_copy(result->tool_log);
+	tool_log = result->tool_log->copy();
 	target = reply_edits_guess_target_file(turn->user_input, tool_log);
 	looks_garbage = !sp_empty(block) &&
-			sp_re_search_p("<function=|<parameter=|\\{\\s*\"name\"\\s*:\\s*\"", 0,
+			Re::search_p("<function=|<parameter=|\\{\\s*\"name\"\\s*:\\s*\"", 0,
 				       block) != NULL;
 
 	if (!(!sp_empty(block) && !sp_empty(target) && sp_cplen(block) > 200 && !looks_garbage &&
@@ -891,7 +889,7 @@ static struct agent_result *compatibility_mutation(void *ctx, struct agent_conte
 
 	if (sp_fs_is_file(target)) {
 		bool edited = reply_edits_try_surgical_edits(
-			turn->backend, turn->system_prompt, sp_vec_copy(result->conversation), rel,
+			turn->backend, turn->system_prompt, result->conversation->copy(), rel,
 			block, result->execution_cache, tool_log, turn->task_context_items, context,
 			turn->runtime);
 
@@ -919,7 +917,7 @@ static struct agent_result *compatibility_mutation(void *ctx, struct agent_conte
 			sp_err_clear();
 		} else if (sp_startswith(applied, "OK")) {
 			result->did_modify = true;
-			sp_strv_push(tool_log, sp_fmt("write_file %s (from code block)", rel));
+			tool_log->push(sp_fmt("write_file %s (from code block)", rel));
 		}
 	}
 
@@ -938,8 +936,8 @@ static struct agent_result *compatibility_mutation(void *ctx, struct agent_conte
  * @param source   "bench" or "bench_retry"; anything else is ignored.
  */
 
-static void project_bench_observer(void *ctx, struct agent_context *context,
-				   struct agent_result *result, bool verdict, const char *source)
+static void project_bench_observer(void *ctx, AgentContext *context,
+				   AgentResult *result, bool verdict, const char *source)
 {
 	struct turn *turn = static_cast<struct turn*>(ctx);
 	int64_t count;
@@ -949,7 +947,7 @@ static void project_bench_observer(void *ctx, struct agent_context *context,
 
 	count = session_history_save_trajectory(turn->user_input, result->trajectory,
 						result->final_response, verdict ? "pass" : "fail",
-						source, agent_context_task_id(context));
+						source, context->task_id());
 
 	if (count < 0)
 		return;
@@ -996,7 +994,7 @@ static bool benchmark_toggle(const char *name, bool dflt)
  */
 
 static int keep_cut_turn(sp_val *history, const char *user_input, const char *response,
-			 const struct task_result *task_result, const char *reason,
+			 const TaskResult *task_result, const char *reason,
 			 const char *last_session_id)
 {
 	char *reply = cut_turn_cut_turn_reply(response, terminal_ui_runtime_tool_log(task_result),
@@ -1036,7 +1034,7 @@ static int archive(const char *role, const char *content)
  * @return The items; NULL with a pending error.
  */
 
-static struct sp_vec *
+static Vec *
 context_items_for(const struct turn_context_build_task_context_items_opts *base,
 		  const sp_val *rendered)
 {
@@ -1054,40 +1052,40 @@ context_items_for(const struct turn_context_build_task_context_items_opts *base,
 /**
  * @brief Joins the contents of prompt fragments.
  *
- * @param items  struct context_item *.
+ * @param items  ContextItem *.
  * @return The system prompt they make.
  */
 
-static char *join_items(const struct sp_vec *items)
+static char *join_items(const Vec *items)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
 	for (i = 0; i < items->len; i++)
-		sp_buf_add(buf, ((struct context_item *)items->items[i])->content);
+		buf->add(((ContextItem *)items->items[i])->content);
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /** What the chat loop carries from one line to the next. */
 
 struct session {
-	struct conversation_lock *lock;
+	ConversationLock *lock;
 	const char *focus;
 	bool local_shell;
 	struct rag_chat_corpus_prompt_result *prompt;
 	const char *base_prompt;
-	struct sp_vec *collection;
-	struct model_backend *backend;
+	Vec *collection;
+	ModelBackend *backend;
 	const char *provider;
 	sp_val *history;
 	const char *last_session_id;
 	int64_t turn_index;
 	int64_t recorded_reason;
-	struct task_contract_declaration *pending_contract;
+	TaskContractDeclaration *pending_contract;
 	const char *pending_contract_root;
-	struct task_scope *pending_scope;
-	struct experiment_spec *pending_strategy;
+	TaskScope *pending_scope;
+	ExperimentSpec *pending_strategy;
 };
 
 /** How a command handler left the loop. */
@@ -1166,9 +1164,9 @@ static enum step bang_command(struct session *s, const char *user_input)
  * @return The store under the state directory.
  */
 
-static struct episode_store *learning_episode_store(void)
+static EpisodeStore *learning_episode_store(void)
 {
-	return episode_store_new(sp_path_join(chat_settings_state_dir(),
+	return EpisodeStore::create(sp_path_join(chat_settings_state_dir(),
 					      "trajectory-learning.sqlite3", NULL));
 }
 
@@ -1186,8 +1184,8 @@ static enum step strategy_command(struct session *s, const char *payload)
 		s->pending_strategy = NULL;
 		sp_print("Pending strategy experiment cleared.");
 	} else if (!payload[0]) {
-		struct episode_store *store = learning_episode_store();
-		sp_val *recent = store ? episode_store_recent(store,
+		EpisodeStore *store = learning_episode_store();
+		sp_val *recent = store ? store->recent(
 							      session_workspace_project_root(),
 							      TRAJECTORY_LEARNING_MAX_EPISODES) :
 					 NULL;
@@ -1207,7 +1205,7 @@ static enum step strategy_command(struct session *s, const char *payload)
 					 s->pending_strategy->mode);
 		}
 	} else {
-		struct experiment_spec *spec =
+		ExperimentSpec *spec =
 			strategy_learning_parse_spec(payload, session_workspace_project_root());
 
 		if (!spec) {
@@ -1236,7 +1234,7 @@ static enum step strategy_command(struct session *s, const char *payload)
 
 static enum step scope_command(struct session *s, const char *payload)
 {
-	struct task_scope *scope;
+	TaskScope *scope;
 
 	if (sp_streq(payload, "off")) {
 		s->pending_scope = NULL;
@@ -1245,9 +1243,9 @@ static enum step scope_command(struct session *s, const char *payload)
 		sp_print("Usage: /scope <JSON> | /scope off");
 
 		if (s->pending_scope)
-			sp_print("%s", task_scope_prompt_note(s->pending_scope));
+			sp_print("%s", s->pending_scope->prompt_note());
 	} else {
-		scope = task_scope_parse_scope(payload, session_workspace_project_root());
+		scope = TaskScope::parse_scope(payload, session_workspace_project_root());
 
 		if (!scope) {
 			if (!sp_err_is(&ValueError) && !sp_err_is(&TypeError))
@@ -1258,7 +1256,7 @@ static enum step scope_command(struct session *s, const char *payload)
 		} else {
 			s->pending_scope = scope;
 			sp_print("Advisory task focus armed for next task.");
-			sp_print("%s", task_scope_prompt_note(scope));
+			sp_print("%s", scope->prompt_note());
 		}
 	}
 
@@ -1275,7 +1273,7 @@ static enum step scope_command(struct session *s, const char *payload)
 
 static enum step contract_command(struct session *s, const char *payload)
 {
-	struct task_contract_declaration *declaration;
+	TaskContractDeclaration *declaration;
 
 	if (sp_streq(payload, "off")) {
 		s->pending_contract = NULL;
@@ -1318,20 +1316,20 @@ static enum step contract_command(struct session *s, const char *payload)
 
 static enum step standard_command(const char *user_input)
 {
-	struct standard_operator *op = chat_settings_standard_operator();
-	char *label = sp_cat(sp_join(" ", sp_strv_slice(sp_split(user_input, NULL), 0, 2)), "…",
+	StandardOperator *op = chat_settings_standard_operator();
+	char *label = sp_cat(sp_join(" ", Strv::slice(sp_split(user_input, NULL), 0, 2)), "…",
 			     NULL);
-	struct spinner *spinner = spinner_enter(spinner_new(label));
-	struct spinner_progress *progress = spinner_progress_new(spinner);
+	Spinner *spinner = (Spinner::create(label))->enter();
+	SpinnerProgress *progress = SpinnerProgress::create(spinner);
 	struct sp_err_state *pending;
 	char *result;
 
-	op->progress = spinner_progress_call;
+	op->progress = SpinnerProgress::call;
 	op->progress_ctx = progress;
 	result = standard_commands_handle_standard_command(user_input, op);
 	pending = sp_err_fetch();
-	spinner_progress_finish(progress);
-	spinner_exit(spinner);
+	progress->finish();
+	spinner->exit();
 	sp_err_restore(pending);
 	op->progress = NULL;
 	op->progress_ctx = NULL;
@@ -1359,10 +1357,10 @@ static enum step standard_command(const char *user_input)
 
 static enum step finetune_command(const char *user_input)
 {
-	char *label = sp_cat(sp_join(" ", sp_strv_slice(sp_split(user_input, NULL), 0, 2)), "…",
+	char *label = sp_cat(sp_join(" ", Strv::slice(sp_split(user_input, NULL), 0, 2)), "…",
 			     NULL);
-	struct spinner *spinner = spinner_enter(spinner_new(label));
-	struct training_controller *controller = rag_chat_operator_training_controller();
+	Spinner *spinner = (Spinner::create(label))->enter();
+	TrainingController *controller = rag_chat_operator_training_controller();
 	struct sp_err_state *pending;
 	char *result = NULL;
 
@@ -1370,7 +1368,7 @@ static enum step finetune_command(const char *user_input)
 		result = finetune_commands_handle_finetune_command(user_input, controller);
 
 	pending = sp_err_fetch();
-	spinner_exit(spinner);
+	spinner->exit();
 	sp_err_restore(pending);
 
 	if (!result) {
@@ -1433,7 +1431,7 @@ static enum step cd_command(struct session *s, const char *user_input)
 		return STEP_ERROR;
 
 	if (!session_history_fresh_session() &&
-	    conversation_lock_acquire(s->lock, session_workspace_history_file()) < 0) {
+	    s->lock->acquire(session_workspace_history_file()) < 0) {
 		if (!sp_err_is(&ConversationError))
 			return STEP_ERROR;
 
@@ -1485,7 +1483,7 @@ static enum step cd_command(struct session *s, const char *user_input)
  * @return 0; -1 with OSError pending when it could not be started.
  */
 
-static int run_foreground(const struct sp_strv *argv, int *returncode)
+static int run_foreground(const Strv *argv, int *returncode)
 {
 	struct sp_proc_result *result = sp_proc_run(argv, NULL);
 
@@ -1506,7 +1504,7 @@ static int run_foreground(const struct sp_strv *argv, int *returncode)
 
 static enum step reindex_command(struct session *s)
 {
-	struct sp_strv *command;
+	Strv *command;
 	int returncode;
 
 	sp_print("Reindexing...");
@@ -1579,11 +1577,11 @@ static void history_command(struct session *s)
 
 static int skills_command(void)
 {
-	struct sp_vec *skills = knowledge_commands_load_skills();
+	Vec *skills = knowledge_commands_load_skills();
 	struct skill_library_applies_to_opts opts = {
 		.project = session_workspace_project(),
 		.kind = session_workspace_project_kind(),
-		.families = workspace_context_project_families(session_workspace_project_spec(),
+		.families = WorkspaceContext::get_project_families(session_workspace_project_spec(),
 							       NULL),
 	};
 	size_t i;
@@ -1600,9 +1598,9 @@ static int skills_command(void)
 	}
 
 	for (i = 0; i < skills->len; i++) {
-		struct skill *skill = static_cast<struct skill*>(skills->items[i]);
-		struct sp_strv *missing = skill_library_missing_requirements(skill, NULL, NULL);
-		const char *scoped = sp_strv_contains(skill->scope, SKILL_LIBRARY_ANY_SCOPE) ?
+		Skill *skill = static_cast<Skill*>(skills->items[i]);
+		Strv *missing = skill->library_missing_requirements(NULL, NULL);
+		const char *scoped = skill->scope->contains(SKILL_LIBRARY_ANY_SCOPE) ?
 					     "" :
 					     sp_fmt(" [%s]", sp_join(",", skill->scope));
 		const char *state = "";
@@ -1612,11 +1610,11 @@ static int skills_command(void)
 
 		if (missing && missing->len)
 			state = sp_fmt(" %sneeds %s%s", C_DIM, sp_join(", ", missing), C_RST);
-		else if (!skill_library_applies_to(skill, &opts))
+		else if (!skill->library_applies_to(&opts))
 			state = sp_fmt(" %sother corpus%s", C_DIM, C_RST);
 
 		sp_print("  - %s%s%s", skill->name, scoped, state);
-		summary = skill_summary(skill);
+		summary = skill->summary();
 
 		if (!sp_empty(summary))
 			sp_print("    %s%s%s", C_DIM, sp_cpslice(summary, 0, 100), C_RST);
@@ -1635,18 +1633,18 @@ static int skills_command(void)
 
 static void trajectory_command(const char *query)
 {
-	struct episode_store *store = learning_episode_store();
+	EpisodeStore *store = learning_episode_store();
 	const char *root = session_workspace_project_root();
 	char *text = NULL;
 
 	if (store) {
 		if (query[0]) {
-			text = episode_store_recall(store, root, query);
+			text = store->recall(root, query);
 
 			if (text && !text[0])
 				text = (char*)"(no similar recorded trajectories)";
 		} else {
-			text = episode_store_inspect(store, root, 5);
+			text = store->inspect(root, 5);
 		}
 	}
 
@@ -1731,7 +1729,7 @@ static bool complete_exchange(const sp_val *history)
 
 static int rate_command(struct session *s, const char *user_input)
 {
-	struct training_store *store = chat_settings_training_store();
+	TrainingStore *store = chat_settings_training_store();
 	const char *verdict = user_input + 1;
 	const char *q, *a, *where;
 	bool recorded = false;
@@ -1759,7 +1757,7 @@ static int rate_command(struct session *s, const char *user_input)
 		const char *episode_id = rag_chat_exchange_episode(store, s->history,
 								   s->last_session_id);
 
-		if (episode_id && training_store_record_verdict(store, episode_id, verdict) == 0)
+		if (episode_id && store->record_verdict(episode_id, verdict) == 0)
 			recorded = true;
 
 		sp_err_clear();
@@ -1795,7 +1793,7 @@ static int rate_command(struct session *s, const char *user_input)
 
 static int fix_command(struct session *s, const char *user_input)
 {
-	struct training_store *store = chat_settings_training_store();
+	TrainingStore *store = chat_settings_training_store();
 	const char *episode_id = NULL;
 	char *text = sp_strip(user_input + 4);
 
@@ -1831,7 +1829,7 @@ static int fix_command(struct session *s, const char *user_input)
 	if (store) {
 		episode_id = rag_chat_exchange_episode(store, s->history, s->last_session_id);
 
-		if (episode_id && training_store_record_correction(store, episode_id, text) < 0)
+		if (episode_id && store->record_correction(episode_id, text) < 0)
 			episode_id = NULL;
 
 		if (sp_err()) {
@@ -1961,18 +1959,18 @@ static void tools_command(void)
 
 static int model_command(const char *user_input)
 {
-	struct sp_strv *parts = sp_split_n(user_input, NULL, 1);
+	Strv *parts = sp_split_n(user_input, NULL, 1);
 	const char *arg = parts->len > 1 ? sp_strip(parts->items[1]) : "";
 	int returncode;
 
 	if (!arg[0])
-		return run_foreground(sp_strv_of("spear-model", NULL), &returncode);
+		return run_foreground(Strv::of("spear-model", NULL), &returncode);
 
 	sp_print("%sSwitching model — the server reloads (~30-60s), the next message will "
 		 "wait.%s",
 		 C_DIM, C_RST);
 
-	return run_foreground(sp_strv_of("spear-model", arg, NULL), &returncode);
+	return run_foreground(Strv::of("spear-model", arg, NULL), &returncode);
 }
 
 /**
@@ -2038,19 +2036,19 @@ static enum step slash_command(struct session *s, const char **user_input, sp_va
 		return finetune_command(line);
 
 	if (sp_startswith(line, "/search ")) {
-		struct spinner *spinner = spinner_enter(spinner_new("Searching…"));
-		struct sp_set *files = NULL;
+		Spinner *spinner = (Spinner::create("Searching…"))->enter();
+		Set *files = NULL;
 		char *ctx = corpus_search_retrieve_context(s->collection, line + 8, 5, &files);
 		struct sp_err_state *pending = sp_err_fetch();
 
-		spinner_exit(spinner);
+		spinner->exit();
 		sp_err_restore(pending);
 
 		if (!ctx)
 			return STEP_ERROR;
 
 		sp_print("\nFichiers: %s\n%s\n",
-			 sp_join(", ", files ? sp_set_sorted(files) : sp_strv_new()),
+			 sp_join(", ", files ? files->sorted() : Strv::create()),
 			 sp_cpslice(ctx, 0, 3000));
 
 		return STEP_NEXT;
@@ -2059,7 +2057,7 @@ static enum step slash_command(struct session *s, const char **user_input, sp_va
 	if (sp_streq(line, "/corpus") || sp_startswith(line, "/corpus ")) {
 		/* Quoted words: a corpus path may hold spaces. */
 
-		struct sp_strv *words = sp_shlex_split(line);
+		Strv *words = sp_shlex_split(line);
 		char *text;
 
 		if (!words) {
@@ -2070,7 +2068,7 @@ static enum step slash_command(struct session *s, const char **user_input, sp_va
 			sp_err_clear();
 		} else {
 			text = corpus_registry_handle_corpus_command(
-				sp_strv_slice(words, 1, SP_END), session_workspace_project());
+				Strv::slice(words, 1, SP_END), session_workspace_project());
 
 			if (!text)
 				return STEP_ERROR;
@@ -2301,10 +2299,10 @@ static char *working_directory_note(void)
  * @param approximate  Whether its counter is an estimate.
  */
 
-static void add_limit(struct sp_map *limits, enum budget_kind kind, int64_t amount,
+static void add_limit(Map *limits, enum budget_kind kind, int64_t amount,
 		      bool approximate)
 {
-	sp_map_set(limits, budget_kind_str(kind), budget_limit_new(amount, approximate));
+	limits->set(budget_kind_str(kind), BudgetLimit::create(amount, approximate));
 }
 
 /**
@@ -2314,12 +2312,12 @@ static void add_limit(struct sp_map *limits, enum budget_kind kind, int64_t amou
  * compaction policy be measured without changing its thresholds.
  *
  * @param turns  Number of stale messages.
- * @return The messages (struct conversation_message *).
+ * @return The messages (ConversationMessage *).
  */
 
-static struct sp_vec *benchmark_prelude(int64_t turns)
+static Vec *benchmark_prelude(int64_t turns)
 {
-	struct sp_vec *prelude = sp_vec_new();
+	Vec *prelude = Vec::create();
 	char *filler = sp_repeat("Older repository discussion was exploratory and is not "
 				 "authoritative. Record only grounded evidence from tools; this "
 				 "historical note is intentionally irrelevant. ",
@@ -2335,8 +2333,8 @@ static struct sp_vec *benchmark_prelude(int64_t turns)
 				     sp_fmt("Stale historical investigation turn %lld. %s",
 					    (long long)index, filler);
 
-		sp_vec_push(prelude, conversation_message_of(index % 2 == 0 ? "user" : "assistant",
-							     NULL, text_block_new(text), NULL));
+		prelude->push(ConversationMessage::of(index % 2 == 0 ? "user" : "assistant",
+							     NULL, TextBlock::create(text), NULL));
 	}
 
 	return prelude;
@@ -2364,24 +2362,24 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	struct task_controller_opts controller_opts = { 0 };
 	struct task_request_opts request_opts = TASK_REQUEST_OPTS_INIT;
 	struct project_build_commands_opts build_opts = { 0 };
-	struct session_configuration *configuration;
-	struct session_handle *session_handle;
-	struct project_commands *project_commands;
-	struct verification_policy *verification_policy;
-	struct checkpoint *checkpoint;
-	struct budget_manager *task_budget;
-	struct cancellation_source *turn_cancellation;
-	struct agent_context *agent_context;
-	struct task_controller *controller;
-	struct task_result *task_result;
-	struct agent_result *runtime_result;
-	struct terminal_ui_interruptible *guard;
-	struct working_state *working_state;
-	struct workspace *workspace = session_workspace_workspace();
-	struct sp_vec *conversation;
-	struct sp_strv *project_rules, *transcript, *tool_log;
-	struct sp_map *limits;
-	struct sp_buf *history_text;
+	SessionConfiguration *configuration;
+	SessionHandle *session_handle;
+	ProjectCommands *project_commands;
+	VerificationPolicy *verification_policy;
+	Checkpoint *checkpoint;
+	BudgetManager *task_budget;
+	CancellationSource *turn_cancellation;
+	AgentContext *agent_context;
+	TaskController *controller;
+	TaskResult *task_result;
+	AgentResult *runtime_result;
+	TerminalUiInterruptible *guard;
+	WorkingState *working_state;
+	Workspace *workspace = session_workspace_workspace();
+	Vec *conversation;
+	Strv *project_rules, *transcript, *tool_log;
+	Map *limits;
+	Buf *history_text;
 	int64_t max_tool_rounds, max_commands, max_tokens, max_turn_seconds, benchmark_turns;
 	int64_t ctx_limit = model_io_ctx_limit();
 	double fraction;
@@ -2392,7 +2390,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	char *extra, *desc = NULL, *hint, *task_id;
 	sp_val *projects, *project_spec, *hist, *turn_binding, *chosen, *normative, *msg;
 	sp_val *spec_for_hints, *data;
-	struct sp_vec *skill_matches;
+	Vec *skill_matches;
 	size_t i;
 
 	/*
@@ -2441,7 +2439,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 		max_commands = spv_as_int(turn_budget, 0);
 
 	task_id = tracing_new_task_id();
-	working_state = working_state_start(task_id, user_input, spv_int(max_tool_rounds),
+	working_state = WorkingState::start(task_id, user_input, spv_int(max_tool_rounds),
 					    spv_int(max_commands));
 
 	if (!working_state)
@@ -2473,7 +2471,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 		retrieval_ctx = "";
 		retrieval_source = "self_improvement_no_project_rag";
 	} else if (s->collection) {
-		struct sp_set *files = NULL;
+		Set *files = NULL;
 		char *context;
 
 		/*
@@ -2485,15 +2483,15 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 			context = corpus_search_retrieve_context(s->collection, user_input,
 								 CORPUS_SEARCH_TOP_K, &files);
 		} else {
-			struct spinner *spinner = spinner_enter(spinner_new(
+			Spinner *spinner = (Spinner::create(
 				"Loading the embedder (bge-m3) — first query of this session, "
-				"once"));
+				"once"))->enter();
 			struct sp_err_state *pending;
 
 			context = corpus_search_retrieve_context(s->collection, user_input,
 								 CORPUS_SEARCH_TOP_K, &files);
 			pending = sp_err_fetch();
-			spinner_exit(spinner);
+			spinner->exit();
 			sp_err_restore(pending);
 		}
 
@@ -2502,7 +2500,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 
 		retrieval_ctx = sp_cat("\n\n## Retrieved Context\n\n", context, NULL);
 		retrieval_source = "project_vector_index";
-		sp_print("%s  ⎿  RAG: %zu files%s\n", C_DIM, files ? sp_set_len(files) : 0, C_RST);
+		sp_print("%s  ⎿  RAG: %zu files%s\n", C_DIM, files ? Set::len(files) : 0, C_RST);
 	} else {
 		retrieval_ctx = "\n\nNo RAG corpus — inspect files with bash.";
 		retrieval_source = "no_rag_runtime_notice";
@@ -2564,7 +2562,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	if (!projects && sp_err())
 		return -1;
 
-	project_bound = workspace_context_project_bound(spv_has(projects, project),
+	project_bound = WorkspaceContext::project_bound(spv_has(projects, project),
 							spv_get(projects, project));
 
 	for (i = spv_len(hist); i > 0; i--) {
@@ -2587,7 +2585,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	if (!conversation)
 		return -1;
 
-	sp_vec_push(conversation, conversation_message_of("user", NULL, text_block_new(user_msg),
+	conversation->push(ConversationMessage::of("user", NULL, TextBlock::create(user_msg),
 							  NULL));
 
 	if (!sp_parse_int(sp_strip(sp_env_get("SPEAR_BENCH_CONTEXT_TURNS", "0")),
@@ -2595,19 +2593,19 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 		benchmark_turns = 0;
 
 	if (benchmark_turns > 0) {
-		struct sp_vec *prelude = benchmark_prelude(benchmark_turns);
+		Vec *prelude = benchmark_prelude(benchmark_turns);
 
-		sp_vec_extend(prelude, conversation);
+		prelude->extend(conversation);
 		conversation = prelude;
 	}
 
-	configuration = session_configuration_new(real_root, project,
+	configuration = SessionConfiguration::create(real_root, project,
 						  execution_mode_str(
 							  session_workspace_execution_mode()));
 	configuration->provider = trace_provider;
 	configuration->model = trace_model;
-	session_handle = session_handle_new(&chat_settings_session_store()->base,
-					    session_store_new_session_id(), configuration, 0);
+	session_handle = SessionHandle::create(&chat_settings_session_store()->base,
+					    SessionStore::new_session_id(), configuration, 0);
 	s->last_session_id = session_handle->session_id;
 
 	/* What the tree is built and tested with, discovered once. */
@@ -2629,35 +2627,35 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	spec_for_hints = spv_copy(project_spec);
 
 	{
-		struct sp_strv *build = project_checks_as_list(spv_get(project_spec,
+		Strv *build = project_checks_as_list(spv_get(project_spec,
 								       "build_commands"));
-		struct sp_strv *test = project_checks_as_list(spv_get(project_spec,
+		Strv *test = project_checks_as_list(spv_get(project_spec,
 								      "test_commands"));
 
-		build = build ? sp_strv_copy(build) : sp_strv_new();
-		test = test ? sp_strv_copy(test) : sp_strv_new();
+		build = build ? build->copy() : Strv::create();
+		test = test ? test->copy() : Strv::create();
 
 		if (!sp_empty(project_commands->build))
-			sp_strv_push(build, project_commands->build);
+			build->push(project_commands->build);
 
 		if (!sp_empty(project_commands->test))
-			sp_strv_push(test, project_commands->test);
+			test->push(project_commands->test);
 
 		spv_set(spec_for_hints, "build_commands", spv_from_strv(build));
 		spv_set(spec_for_hints, "test_commands", spv_from_strv(test));
 	}
 
-	verification_policy = verification_policy_new(
-		verification_hints_from_project(spec_for_hints));
+	verification_policy = VerificationPolicy::create(
+		VerificationHints::from_project(spec_for_hints));
 	SP_PROPAGATE(-1);
-	turn->checkpoint_manager = checkpoint_manager_new(chat_settings_checkpoint_root(),
+	turn->checkpoint_manager = CheckpointManager::create(chat_settings_checkpoint_root(),
 							  project_root,
 							  workspace ? workspace->extra_roots : NULL);
 
 	if (!turn->checkpoint_manager)
 		return -1;
 
-	checkpoint = checkpoint_manager_begin_checkpoint(turn->checkpoint_manager,
+	checkpoint = turn->checkpoint_manager->begin_checkpoint(
 							 working_state->task_id,
 							 session_handle->session_id);
 
@@ -2673,7 +2671,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	 * harness's own redirects can reach, not the operating limit.
 	 */
 
-	limits = sp_map_new();
+	limits = Map::create();
 	add_limit(limits, BUDGET_KIND_PRIMARY_MODEL_CALLS, max_tool_rounds + 55, false);
 	add_limit(limits, BUDGET_KIND_AUXILIARY_MODEL_CALLS,
 		  max_tool_rounds / 3 > 4 ? max_tool_rounds / 3 : 4, false);
@@ -2685,21 +2683,21 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	add_limit(limits, BUDGET_KIND_WALL_TIME_MS, max_turn_seconds * 1000, false);
 	add_limit(limits, BUDGET_KIND_CHILD_AGENT_CALLS, 3, false);
 	add_limit(limits, BUDGET_KIND_CHILD_MODEL_TURNS, 24, false);
-	task_budget = budget_manager_new("task", limits);
+	task_budget = BudgetManager::create("task", limits);
 
 	if (!task_budget)
 		return -1;
 
 	/* One source per turn: cancelling is a one-way latch. */
 
-	turn_cancellation = cancellation_source_new();
+	turn_cancellation = CancellationSource::create();
 
-	history_text = sp_buf_new();
+	history_text = Buf::create();
 
 	SPV_LIST_FOREACH(hist, msg) {
 		sp_val *content = spv_get(msg, "content");
 
-		sp_buf_add(history_text, spv_truthy(content) ? spv_to_str(content) : "");
+		history_text->add(spv_truthy(content) ? spv_to_str(content) : "");
 	}
 
 	select_opts.user_input = user_input;
@@ -2708,7 +2706,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	select_opts.write = writing;
 	select_opts.project_spec = project_spec;
 	select_opts.project_commands = project_commands;
-	select_opts.history_text = sp_buf_str(history_text);
+	select_opts.history_text = history_text->str();
 	select_opts.memories = "";
 	select_opts.skills = skill_matches;
 	select_opts.retrieval = retrieval_ctx;
@@ -2724,7 +2722,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	if (!selected)
 		return -1;
 
-	turn_phase = context_selection_primary_phase(turn_scope, bound_turn);
+	turn_phase = ContextSelection::primary_phase(turn_scope, bound_turn);
 	chosen = spv_get(selected->rendered, turn_phase);
 
 	if (!chosen)
@@ -2743,7 +2741,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 			 C_DIM, C_RST);
 
 	if (s->pending_scope)
-		focus_note = task_scope_prompt_note(s->pending_scope);
+		focus_note = s->pending_scope->prompt_note();
 
 	item_opts.task_focus = focus_note;
 	turn->task_context_items = context_items_for(&item_opts, chosen);
@@ -2755,7 +2753,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 
 	if (spv_has(selected->rendered, CONTEXT_SELECTION_MIXED_PREPASS)) {
 		sp_val *prepass = spv_get(selected->rendered, CONTEXT_SELECTION_MIXED_PREPASS);
-		struct sp_vec *items = context_items_for(&item_opts, prepass);
+		Vec *items = context_items_for(&item_opts, prepass);
 
 		if (!items)
 			return -1;
@@ -2763,7 +2761,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 		spv_set(prepass, "context_items", spv_ptr(items, "sp_vec"));
 	}
 
-	agent_context = agent_context_new();
+	agent_context = AgentContext::create();
 	agent_context->cancellation = turn_cancellation->token;
 
 	/* One short call per turn, and only when the verb list is silent. */
@@ -2776,7 +2774,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	agent_context->system_prompt = turn->system_prompt;
 	agent_context->context_items = turn->task_context_items;
 	agent_context->conversation = conversation;
-	agent_context->tools = sp_vec_new();
+	agent_context->tools = Vec::create();
 	agent_context->coding_host = coding_host;
 	agent_context->coding_context = spv_get_str(chosen, "coding_context");
 	agent_context->coding_retrieval = spv_get_str(chosen, "retrieval");
@@ -2788,8 +2786,8 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 
 	agent_context->strategy_spec = s->pending_strategy;
 	agent_context->task_scope = s->pending_scope;
-	agent_context->capability_gateway = static_cast<struct gateway*>(spv_as_ptr(spv_get(chosen, "gateway")));
-	agent_context->knowledge_door = static_cast<struct workspace_knowledge_door*>(spv_as_ptr(spv_get(chosen, "knowledge_door")));
+	agent_context->capability_gateway = static_cast<Gateway*>(spv_as_ptr(spv_get(chosen, "gateway")));
+	agent_context->knowledge_door = static_cast<WorkspaceKnowledgeDoor*>(spv_as_ptr(spv_get(chosen, "knowledge_door")));
 	agent_context->workspace_context = selected->workspace;
 	agent_context->context_selections = selected->selections;
 	agent_context->phase_contexts = selected->rendered;
@@ -2814,7 +2812,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	agent_context->provider = trace_provider;
 	agent_context->model = trace_model;
 	agent_context->observer = cli_runtime_observer_as_runtime_observer(
-		cli_runtime_observer_new());
+		CliRuntimeObserver::create());
 	agent_context->task_trace_metadata = spv_dict_of(
 		"project", spv_str(project),
 		"project_kind", spv_str(session_workspace_project_kind()),
@@ -2845,19 +2843,19 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	agent_context->normative_project = normative;
 	agent_context->normative_authority = sp_fmt("projects.json:%s", project);
 	agent_context->normative_check_runner = normative_check;
-	agent_context->prior_clauses = sp_strv_copy(standard_session_standard_prior_clauses());
+	agent_context->prior_clauses = standard_session_standard_prior_clauses()->copy();
 	agent_context->prior_answer = standard_session_standard_prior_answer();
 
 	/* A fresh lifecycle per turn; disengaged, it decides nothing. */
 
-	agent_context->work_phase = work_phase_ledger_new();
+	agent_context->work_phase = WorkPhaseLedger::create();
 
 	/* The contract travels only to a turn that points back at it. */
 
-	agent_context->carried_requirements = requirement_set_refers_back(user_input) ?
+	agent_context->carried_requirements = RequirementSet::refers_back(user_input) ?
 		standard_session_standard_prior_requirements() : NULL;
 
-	if (agent_context_post_init(agent_context) < 0)
+	if (agent_context->post_init() < 0)
 		return -1;
 
 	if (s->pending_scope) {
@@ -2868,7 +2866,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	s->pending_strategy = NULL;
 
 	if (s->pending_contract) {
-		struct task_contract_declaration *declaration = s->pending_contract;
+		TaskContractDeclaration *declaration = s->pending_contract;
 
 		s->pending_contract = NULL;
 
@@ -2877,7 +2875,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 			return -1;
 	}
 
-	if (!session_handle_append(session_handle, SESSION_EVENT_TYPE_SESSION_STARTED,
+	if (!session_handle->append(SESSION_EVENT_TYPE_SESSION_STARTED,
 				   working_state->task_id,
 				   spv_dict_of("provider",
 					       trace_provider ? spv_str(trace_provider) : NULL,
@@ -2886,9 +2884,9 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 		return -1;
 
 	data = spv_dict_of("checkpoint_id", spv_str(checkpoint->checkpoint_id),
-			   "status", spv_str(checkpoint_status_str(checkpoint->status)), NULL);
+			   "status", spv_str(Checkpoint::status_str(checkpoint->status)), NULL);
 
-	if (!agent_context_apply_state_event(agent_context, STATE_EVENT_TYPE_CHECKPOINT_RECORDED,
+	if (!agent_context->apply_state_event(STATE_EVENT_TYPE_CHECKPOINT_RECORDED,
 					     STATE_SOURCE_HARNESS, data))
 		return -1;
 
@@ -2900,14 +2898,14 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 						NULL),
 		};
 
-		trace_emitter_emit(chat_settings_trace(), EVENT_TYPE_CHECKPOINT_STARTED,
+		chat_settings_trace()->emit(EVENT_TYPE_CHECKPOINT_STARTED,
 				   working_state->task_id, &fields);
 	}
 
 	turn->user_input = user_input;
 	turn->backend = s->backend;
-	turn->runtime = agent_runtime_new();
-	turn->diff_service = diff_evidence_service_new(chat_settings_result_store(),
+	turn->runtime = AgentRuntime::create();
+	turn->diff_service = DiffEvidenceService::create(chat_settings_result_store(),
 						       DIFF_EVIDENCE_MODEL_CONTEXT_CHARS);
 	controller_opts.child_session_factory = child_session_factory;
 	controller_opts.verification_runner = verification_runner;
@@ -2919,19 +2917,19 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	controller_opts.compatibility_mutation_ctx = turn;
 	controller_opts.training_store = chat_settings_training_store();
 	controller_opts.standard_store = chat_settings_standard_store();
-	controller = task_controller_new(turn->runtime, tool_routing_tool_registry(), route_call,
+	controller = TaskController::create(turn->runtime, tool_routing_tool_registry(), route_call,
 					 NULL, &controller_opts);
 
 	if (!controller)
 		return -1;
 
-	project_rules = sp_strv_new();
+	project_rules = Strv::create();
 
 	for (i = 0; i < turn->task_context_items->len; i++) {
-		struct context_item *item = static_cast<struct context_item*>(turn->task_context_items->items[i]);
+		ContextItem *item = static_cast<ContextItem*>(turn->task_context_items->items[i]);
 
 		if (item->layer == CONTEXT_LAYER_PROJECT_RULES)
-			sp_strv_push(project_rules, item->content);
+			project_rules->push(item->content);
 	}
 
 	request_opts.project_rules = project_rules;
@@ -2942,7 +2940,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	request_opts.gitlab_merge_enabled =
 		tool_handlers_network_enabled() &&
 		!sp_empty(sp_env_get("SPEAR_GITLAB_PROJECT", "")) &&
-		sp_set_has(capability_policy_for_mode(session_workspace_capability_policy(),
+		Set::has(session_workspace_capability_policy()->for_mode(
 						      session_workspace_execution_mode()),
 			   tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE));
 	request_opts.enable_explorer = benchmark_toggle("explorer", false);
@@ -2964,14 +2962,13 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	 */
 
 	guard = terminal_ui_interruptible_enter(turn_cancellation);
-	task_result = task_controller_run(
-		controller, task_request_new(user_input, agent_context,
-					     sp_strv_of(real_root, NULL), &request_opts));
+	task_result = controller->run(TaskRequest::create(user_input, agent_context,
+					     Strv::of(real_root, NULL), &request_opts));
 
 	{
 		struct sp_err_state *pending = sp_err_fetch();
 
-		terminal_ui_interruptible_exit(guard);
+		TerminalUiInterruptible::exit(guard);
 		sp_err_restore(pending);
 	}
 
@@ -2996,7 +2993,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 		/* Not an error, and not nothing: what the turn said is shown. */
 
 		char *partial = sp_strip(sp_or(task_result->final_response, ""));
-		const struct sp_strv *calls = terminal_ui_runtime_tool_log(task_result);
+		const Strv *calls = terminal_ui_runtime_tool_log(task_result);
 
 		if (partial[0])
 			terminal_ui_print_assistant(partial);
@@ -3011,20 +3008,20 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 
 	if (task_result->status == TASK_STATUS_FAILED ||
 	    task_result->status == TASK_STATUS_BUDGET_EXHAUSTED) {
-		struct agent_result *failed = task_result->agent_result;
-		struct sp_strv *parts = sp_strv_new();
-		const struct sp_strv *calls = terminal_ui_runtime_tool_log(task_result);
+		AgentResult *failed = task_result->agent_result;
+		Strv *parts = Strv::create();
+		const Strv *calls = terminal_ui_runtime_tool_log(task_result);
 		const char *message;
 		bool ceiling;
 
 		/* Say what failed, not merely that something did. */
 
 		if (failed && !sp_empty(failed->error_summary))
-			sp_strv_push(parts, failed->error_summary);
+			parts->push(failed->error_summary);
 
 		if (failed && !sp_empty(failed->error_category) &&
-		    !sp_strv_contains(parts, failed->error_category))
-			sp_strv_push(parts, failed->error_category);
+		    !parts->contains(failed->error_category))
+			parts->push(failed->error_category);
 
 		message = parts->len ? sp_join(" · ", parts) : "no detail recorded";
 
@@ -3061,11 +3058,11 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 
 	if (agent_context->clauses_read && agent_context->clauses_read->len) {
 		const char *final = sp_or(task_result->final_response, "");
-		struct requirement_set *published;
+		RequirementSet *published;
 
 		standard_session_set_standard_prior_clauses(agent_context->clauses_read);
 		standard_session_set_standard_prior_answer(sp_cpslice(final, 0, 4000));
-		published = requirement_set_publish(agent_context->standard_policy, final,
+		published = RequirementSet::publish(agent_context->standard_policy, final,
 						    sp_cpslice(user_input, 0, 120),
 						    REQUIREMENT_SET_CARRY_LIMIT);
 
@@ -3078,8 +3075,8 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	runtime_result = task_result->agent_result;
 	response_text = task_result->final_response;
 	project_checks_record_bench_answer(response_text);
-	transcript = runtime_result->transcript ? runtime_result->transcript : sp_strv_new();
-	tool_log = runtime_result->tool_log ? runtime_result->tool_log : sp_strv_new();
+	transcript = runtime_result->transcript ? runtime_result->transcript : Strv::create();
+	tool_log = runtime_result->tool_log ? runtime_result->tool_log : Strv::create();
 
 	/*
 	 * Recorded wider than judged: a turn nothing judged is "unrated", and
@@ -3129,10 +3126,10 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 	}
 
 	{
-		struct sp_strv *pieces = sp_strv_copy(transcript);
+		Strv *pieces = transcript->copy();
 
 		if (!sp_empty(response_text))
-			sp_strv_push(pieces, response_text);
+			pieces->push(response_text);
 
 		full_response = sp_join("\n\n", pieces);
 	}
@@ -3182,7 +3179,7 @@ static char *discover_model_name(struct session *s)
 	int attempt;
 
 	for (attempt = 0; attempt < 3; attempt++) {
-		const char *discovered = model_backend_discover_model_name(s->backend);
+		const char *discovered = s->backend->get_discover_model_name();
 
 		if (!discovered && sp_err()) {
 			sp_err_clear();
@@ -3191,7 +3188,7 @@ static char *discover_model_name(struct session *s)
 		}
 
 		if (!sp_empty(discovered)) {
-			struct sp_strv *parts = sp_split(discovered, "/");
+			Strv *parts = sp_split(discovered, "/");
 
 			raw = parts->items[parts->len - 1];
 		}
@@ -3206,7 +3203,7 @@ static char *discover_model_name(struct session *s)
 	if (sp_empty(raw))
 		raw = "?";
 
-	model = model_backend_attr(s->backend, "model");
+	model = ModelBackend::get_attr(s->backend, "model");
 	trace_model = spv_truthy(model) ? spv_to_str(model) : raw;
 
 	if (sp_endswith(raw, ".gguf"))
@@ -3217,7 +3214,7 @@ static char *discover_model_name(struct session *s)
 			continue;
 
 		quant = sp_fmt("Q%c", quants[i][1]);
-		raw = sp_re_split_p(sp_fmt("-(?:UD-)?%s", quants[i]), 0, raw, 0)->items[0];
+		raw = Re::split_p(sp_fmt("-(?:UD-)?%s", quants[i]), 0, raw, 0)->items[0];
 		break;
 	}
 
@@ -3237,16 +3234,16 @@ static char *discover_model_name(struct session *s)
 static int64_t active_knowledge(void)
 {
 	static const enum lifecycle active[] = { LIFECYCLE_ACTIVE };
-	struct knowledge_store *store = knowledge_commands_knowledge_store(chat_settings_trace(),
+	KnowledgeStore *store = knowledge_commands_knowledge_store(chat_settings_trace(),
 									   NULL, NULL);
-	struct workspace_context *workspace;
-	struct sp_vec *records = NULL;
+	WorkspaceContext *workspace;
+	Vec *records = NULL;
 
 	if (store) {
 		workspace = knowledge_commands_current_workspace();
 
 		if (workspace)
-			records = knowledge_store_list(store, workspace->workspace_id, active, 1);
+			records = store->list(workspace->workspace_id, active, 1);
 	}
 
 	sp_err_clear();
@@ -3275,10 +3272,10 @@ static int open_session(struct session *s)
 	if (!spec || session_workspace_set_project(spec) < 0)
 		return -1;
 
-	s->lock = conversation_lock_new();
+	s->lock = ConversationLock::create();
 
 	if (!session_history_fresh_session() &&
-	    conversation_lock_acquire(s->lock, session_workspace_history_file()) < 0) {
+	    s->lock->acquire(session_workspace_history_file()) < 0) {
 		if (!sp_err_is(&ConversationError))
 			return -1;
 
@@ -3345,7 +3342,7 @@ static int open_session(struct session *s)
 		return -1;
 
 	model_name = discover_model_name(s);
-	thinking = model_backend_attr(s->backend, "thinking_label");
+	thinking = ModelBackend::get_attr(s->backend, "thinking_label");
 
 	if (startup_banner_banner(s->collection, s->history,
 				  (int64_t)sp_count(s->base_prompt, "\n## Rule: "), model_name,
@@ -3371,7 +3368,7 @@ static int open_session(struct session *s)
 
 static int chat_loop(struct session *s)
 {
-	struct status_line *status = terminal_ui_status();
+	StatusLine *status = terminal_ui_status();
 
 	for (;;) {
 		const char *user_input, *root;
@@ -3379,7 +3376,7 @@ static int chat_loop(struct session *s)
 		enum step step;
 		char *line;
 
-		status_line_end_turn(status);
+		status->end_turn();
 		line = terminal_ui_read_user_input(OPERATOR_INPUT_PROMPT);
 
 		if (!line) {
@@ -3419,7 +3416,7 @@ static int chat_loop(struct session *s)
 
 		/* The turn's clock runs until the answer; every activity reads it. */
 
-		status_line_begin_turn(status);
+		status->begin_turn();
 
 		if (user_input[0] == '!') {
 			if (bang_command(s, user_input) == STEP_ERROR)
@@ -3478,7 +3475,7 @@ static int chat_loop(struct session *s)
 int rag_chat_main(int argc, char **argv)
 {
 	struct session *s = SP_NEW(struct session);
-	struct sp_strv *arguments;
+	Strv *arguments;
 	int opened;
 
 	chat_settings_init(argc, argv);
@@ -3486,7 +3483,7 @@ int rag_chat_main(int argc, char **argv)
 
 	/* Before anything with a side effect: --help resolves no corpus. */
 
-	if (sp_strv_contains(arguments, "--help") || sp_strv_contains(arguments, "-h")) {
+	if (arguments->contains("--help") || arguments->contains("-h")) {
 		startup_banner_print_help();
 
 		return 0;

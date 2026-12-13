@@ -75,36 +75,36 @@ const char *task_status_str(enum task_status status)
  *            carries a different standard binding.
  */
 
-struct task_request *task_request_new(const char *objective, struct agent_context *context,
-				      const struct sp_strv *project_scope,
-				      const struct task_request_opts *opts)
+TaskRequest *TaskRequest::create(const char *objective, AgentContext *context,
+					 const Strv *project_scope,
+					 const struct task_request_opts *opts)
 {
 	static const struct task_request_opts defaults = TASK_REQUEST_OPTS_INIT;
-	struct task_request *self;
+	TaskRequest *self;
 
 	if (!opts)
 		opts = &defaults;
 
 	if (sp_empty(sp_strip(objective ? objective : "")))
-		return static_cast<struct task_request*>(sp_raise(&ValueError, "task objective must not be empty"));
+		return static_cast<TaskRequest*>(sp_raise(&ValueError, "task objective must not be empty"));
 
-	if (!sp_streq(agent_context_task_id(context), context->working_state->task_id))
-		return static_cast<struct task_request*>(sp_raise(&ValueError, "task context identity mismatch"));
+	if (!sp_streq(context->task_id(), context->working_state->task_id))
+		return static_cast<TaskRequest*>(sp_raise(&ValueError, "task context identity mismatch"));
 
 	if (opts->standard_binding) {
 		if (context->standard_binding &&
 		    !spv_eq(context->standard_binding, opts->standard_binding))
-			return static_cast<struct task_request*>(sp_raise(&ValueError, "task request standard binding mismatch"));
+			return static_cast<TaskRequest*>(sp_raise(&ValueError, "task request standard binding mismatch"));
 
 		context->standard_binding = spv_copy(opts->standard_binding);
 	}
 
-	self = SP_NEW(struct task_request);
+	self = SP_NEW(TaskRequest);
 	self->objective = objective;
 	self->context = context;
-	self->project_scope = project_scope ? sp_strv_copy(project_scope) : sp_strv_new();
-	self->project_rules = opts->project_rules ? sp_strv_copy(opts->project_rules) :
-						    sp_strv_new();
+	self->project_scope = project_scope ? project_scope->copy() : Strv::create();
+	self->project_rules = opts->project_rules ? opts->project_rules->copy() :
+						    Strv::create();
 	self->web_enabled = opts->web_enabled;
 	self->memory_write_enabled = opts->memory_write_enabled;
 	self->enable_explorer = opts->enable_explorer;
@@ -128,12 +128,12 @@ struct task_request *task_request_new(const char *objective, struct agent_contex
  * @return The result, for the caller to fill.
  */
 
-struct task_result *task_result_new(void)
+TaskResult *TaskResult::create()
 {
-	struct task_result *self = SP_NEW(struct task_result);
+	TaskResult *self = SP_NEW(TaskResult);
 
 	self->budget = spv_dict();
-	self->warnings = sp_strv_new();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -149,14 +149,14 @@ struct task_result *task_result_new(void)
  * @return The controller.
  */
 
-struct task_controller *task_controller_new(struct agent_runtime *runtime,
-					    struct tool_registry *registry,
-					    task_controller_tool_executor_fn tool_executor,
-					    void *tool_executor_ctx,
-					    const struct task_controller_opts *opts)
+TaskController *TaskController::create(AgentRuntime *runtime,
+					       ToolRegistry *registry,
+					       task_controller_tool_executor_fn tool_executor,
+					       void *tool_executor_ctx,
+					       const struct task_controller_opts *opts)
 {
 	static const struct task_controller_opts none = {};
-	struct task_controller *self = SP_NEW(struct task_controller);
+	TaskController *self = SP_NEW(TaskController);
 
 	if (!opts)
 		opts = &none;
@@ -176,12 +176,12 @@ struct task_controller *task_controller_new(struct agent_runtime *runtime,
 	self->compatibility_mutation = opts->compatibility_mutation;
 	self->compatibility_mutation_ctx = opts->compatibility_mutation_ctx;
 	self->planning_policy = opts->planning_policy ? opts->planning_policy :
-							planning_policy_new();
+							PlanningPolicy::create();
 	self->exploration_policy = opts->exploration_policy ? opts->exploration_policy :
-							      exploration_policy_new();
-	self->review_policy = opts->review_policy ? opts->review_policy : review_policy_new();
+							      ExplorationPolicy::create();
+	self->review_policy = opts->review_policy ? opts->review_policy : ReviewPolicy::create();
 	self->tool_exposure_policy = opts->tool_exposure_policy ? opts->tool_exposure_policy :
-								  tool_exposure_policy_new();
+								  ToolExposurePolicy::create();
 	self->review_repair_policy = opts->review_repair_policy;
 	self->training_store = opts->training_store;
 	self->standard_store = opts->standard_store;
@@ -201,10 +201,10 @@ struct task_controller *task_controller_new(struct agent_runtime *runtime,
  *         NULL with a pending error.
  */
 
-static struct context_item *pinned_rule(const char *item_id, const char *source,
+static ContextItem *pinned_rule(const char *item_id, const char *source,
 					const char *content, const char *inclusion_reason)
 {
-	struct context_item *item = context_item_new();
+	ContextItem *item = ContextItem::create();
 
 	item->item_id = item_id;
 	item->layer = CONTEXT_LAYER_SYSTEM_RULES;
@@ -216,7 +216,7 @@ static struct context_item *pinned_rule(const char *item_id, const char *source,
 	item->inclusion_reason = inclusion_reason;
 	item->truncatable = false;
 
-	if (context_item_validate(item) < 0)
+	if (item->validate() < 0)
 		return NULL;
 
 	return item;
@@ -225,21 +225,21 @@ static struct context_item *pinned_rule(const char *item_id, const char *source,
 /**
  * @brief The context items without the one carrying an identifier.
  *
- * @param items    Vector of struct context_item *; may be NULL.
+ * @param items    Vector of ContextItem *; may be NULL.
  * @param item_id  Identifier to drop.
  * @return A new vector.
  */
 
-static struct sp_vec *items_without(const struct sp_vec *items, const char *item_id)
+static Vec *items_without(const Vec *items, const char *item_id)
 {
-	struct sp_vec *kept = sp_vec_new();
+	Vec *kept = Vec::create();
 	size_t i;
 
 	for (i = 0; items && i < items->len; i++) {
-		struct context_item *item = SP_VEC_AT(struct context_item, items, i);
+		ContextItem *item = SP_VEC_AT(ContextItem, items, i);
 
 		if (!sp_streq(item->item_id, item_id))
-			sp_vec_push(kept, item);
+			kept->push(item);
 	}
 
 	return kept;
@@ -252,7 +252,7 @@ static struct sp_vec *items_without(const struct sp_vec *items, const char *item
  * @return Its retrieval fingerprint, else its index fingerprint.
  */
 
-static const char *retrieval_of(const struct standard_binding *binding)
+static const char *retrieval_of(const StandardBinding *binding)
 {
 	return sp_or(binding->retrieval_fingerprint, binding->index_fingerprint);
 }
@@ -271,27 +271,27 @@ static const char *retrieval_of(const struct standard_binding *binding)
  * @exception ValueError when the canonical normative source changed.
  */
 
-static struct standard_binding *recheck_binding(struct task_controller *self,
-						struct agent_context *context,
-						struct standard_binding *persisted)
+static StandardBinding *recheck_binding(TaskController *self,
+						AgentContext *context,
+						StandardBinding *persisted)
 {
-	struct standard_binding *current;
+	StandardBinding *current;
 	sp_val *companions;
 
-	current = standard_store_binding(self->standard_store, persisted->standard_id,
+	current = self->standard_store->binding(persisted->standard_id,
 					 persisted->revision, persisted->bound_at);
 	if (!current)
 		return NULL;
 
 	if (!sp_streq(persisted->pdf_sha256, current->pdf_sha256) ||
 	    !sp_streq(persisted->corpus_manifest_sha256, current->corpus_manifest_sha256))
-		return static_cast<struct standard_binding*>(sp_raise(&ValueError, "canonical normative source changed; task blocked"));
+		return static_cast<StandardBinding*>(sp_raise(&ValueError, "canonical normative source changed; task blocked"));
 
 	if (sp_streq(retrieval_of(persisted), retrieval_of(current)))
 		return persisted;
 
 	companions = spv_get(context->standard_binding, "companions");
-	context->standard_binding = standard_binding_to_val(current);
+	context->standard_binding = current->to_val();
 
 	if (spv_truthy(companions))
 		spv_set(context->standard_binding, "companions", companions);
@@ -332,16 +332,16 @@ static struct standard_binding *recheck_binding(struct task_controller *self,
  * @return The text.
  */
 
-static char *binding_identity(struct agent_context *context,
-			      const struct standard_binding *persisted)
+static char *binding_identity(AgentContext *context,
+			      const StandardBinding *persisted)
 {
-	struct sp_buf *identity = sp_buf_new();
-	struct sp_strv *lines, *prior, *cited;
+	Buf *identity = Buf::create();
+	Strv *lines, *prior, *cited;
 	sp_val *companions = spv_list(), *item;
 	const char *asked, *answered;
 	size_t i;
 
-	lines = sp_strv_of("\nBOUND STANDARD", persisted->standard_id,
+	lines = Strv::of("\nBOUND STANDARD", persisted->standard_id,
 			   sp_fmt("revision %s", persisted->revision),
 			   sp_fmt("PDF sha256 %s", persisted->pdf_sha256),
 			   sp_fmt("corpus sha256 %s", persisted->corpus_manifest_sha256),
@@ -352,8 +352,8 @@ static char *binding_identity(struct agent_context *context,
 			   "Do not invent values or silently switch revisions; report insufficient "
 			   "or conflicting sources.",
 			   NULL);
-	sp_buf_add(identity, sp_join("\n", lines));
-	sp_buf_add(identity, "\n");
+	identity->add(sp_join("\n", lines));
+	identity->add("\n");
 
 	/* Companions are cited like the bound standard; the model is told which they are. */
 
@@ -363,18 +363,18 @@ static char *binding_identity(struct agent_context *context,
 	}
 
 	if (spv_len(companions)) {
-		lines = sp_strv_of("\nCOMPANION STANDARDS (bound beside it; standard.search covers "
+		lines = Strv::of("\nCOMPANION STANDARDS (bound beside it; standard.search covers "
 				   "them too)",
 				   NULL);
 
 		SPV_LIST_FOREACH(companions, item)
-			sp_strv_push(lines, sp_fmt("%s revision %s",
+			lines->push(sp_fmt("%s revision %s",
 						   spv_to_str(spv_get(item, "standard_id")),
 						   spv_to_str(spv_get(item, "revision"))));
 
-		sp_strv_push(lines, "Cite each clause with the standard it comes from.");
-		sp_buf_add(identity, sp_join("\n", lines));
-		sp_buf_add(identity, "\n");
+		lines->push("Cite each clause with the standard it comes from.");
+		identity->add(sp_join("\n", lines));
+		identity->add("\n");
 	}
 
 	/*
@@ -382,13 +382,13 @@ static char *binding_identity(struct agent_context *context,
 	 * to the binding: the one place a rule reaches every bound turn.
 	 */
 
-	sp_buf_add(identity, NORMATIVE_PRECEDENCE_PRECEDENCE_RULE "\n");
-	sp_buf_add(identity, NORMATIVE_PRECEDENCE_EVIDENCE_RULE "\n");
+	identity->add(NORMATIVE_PRECEDENCE_PRECEDENCE_RULE "\n");
+	identity->add(NORMATIVE_PRECEDENCE_EVIDENCE_RULE "\n");
 
 	asked = agent_notes_asked(context->conversation);
 
 	if (conformance_mode_is_conformance_turn(asked))
-		sp_buf_add(identity, CONFORMANCE_MODE_FORMAT_RULE "\n");
+		identity->add(CONFORMANCE_MODE_FORMAT_RULE "\n");
 
 	/*
 	 * Clauses carried from an earlier turn are this turn's obligations only
@@ -400,31 +400,31 @@ static char *binding_identity(struct agent_context *context,
 	answered = sp_or(context->prior_answer, "");
 
 	if (*answered && agent_notes_is_write_request(asked)) {
-		lines = sp_strv_of("\nWHAT THIS SESSION ALREADY ESTABLISHED", sp_strip(answered),
+		lines = Strv::of("\nWHAT THIS SESSION ALREADY ESTABLISHED", sp_strip(answered),
 				   "That is the specification for the change you are now asked to "
 				   "make. Every rule stated above must hold in the code when you are "
 				   "done, or you must say which does not and why.",
 				   NULL);
-		sp_buf_add(identity, sp_join("\n", lines));
-		sp_buf_add(identity, "\n");
+		identity->add(sp_join("\n", lines));
+		identity->add("\n");
 	}
 
 	if (prior && prior->len) {
-		cited = sp_strv_new();
+		cited = Strv::create();
 		for (i = 0; i < prior->len && i < 16; i++)
-			sp_strv_push(cited, sp_cat("\xC2\xA7", prior->items[i], NULL));
+			cited->push(sp_cat("\xC2\xA7", prior->items[i], NULL));
 
-		lines = sp_strv_of("\nCLAUSES ALREADY ESTABLISHED THIS SESSION", sp_join(", ", cited),
+		lines = Strv::of("\nCLAUSES ALREADY ESTABLISHED THIS SESSION", sp_join(", ", cited),
 				   "These are what the change must satisfy. Before editing, state for "
 				   "each one what the code does today, with file and line. Retrieve "
 				   "any clause you intend to cite that is not in this list; do not "
 				   "cite one you have not read.",
 				   NULL);
-		sp_buf_add(identity, sp_join("\n", lines));
-		sp_buf_add(identity, "\n");
+		identity->add(sp_join("\n", lines));
+		identity->add("\n");
 	}
 
-	return sp_buf_str(identity);
+	return identity->str();
 }
 
 /**
@@ -436,11 +436,11 @@ static char *binding_identity(struct agent_context *context,
  * @exception ValueError when the canonical normative source changed.
  */
 
-static int pin_standard(struct task_controller *self, struct agent_context *context)
+static int pin_standard(TaskController *self, AgentContext *context)
 {
-	struct standard_binding *persisted = standard_binding_from_val(context->standard_binding);
-	struct context_item *item;
-	struct sp_vec *events;
+	StandardBinding *persisted = StandardBinding::from_val(context->standard_binding);
+	ContextItem *item;
+	Vec *events;
 	size_t i;
 
 	if (!persisted)
@@ -459,17 +459,17 @@ static int pin_standard(struct task_controller *self, struct agent_context *cont
 		return -1;
 
 	context->context_items = items_without(context->context_items, "standard:binding");
-	sp_vec_push(context->context_items, item);
+	context->context_items->push(item);
 
 	if (!context->session)
 		return 0;
 
-	events = session_store_events(context->session->store, context->session->session_id, 0);
+	events = context->session->store->get_events(context->session->session_id, 0);
 	if (!events)
 		return -1;
 
 	for (i = 0; i < events->len; i++) {
-		if (SP_VEC_AT(struct session_event, events, i)->event_type ==
+		if (SP_VEC_AT(SessionEvent, events, i)->event_type ==
 		    SESSION_EVENT_TYPE_STANDARD_BINDING_SET)
 			return 0;
 	}
@@ -492,17 +492,17 @@ static int pin_standard(struct task_controller *self, struct agent_context *cont
  * @exception IndexError when the request has no project scope.
  */
 
-static int attach_training_recorder(struct task_controller *self, struct task_request *request)
+static int attach_training_recorder(TaskController *self, TaskRequest *request)
 {
 	static const char *const keys[] = { "temperature", "max_tokens" };
-	struct agent_context *context = request->context;
+	AgentContext *context = request->context;
 	struct training_recorder_opts opts = { 0 };
 	sp_val *generation = spv_dict(), *meta = context->task_trace_metadata, *value;
 	const char *project, *conversation = NULL;
 	size_t i;
 
 	for (i = 0; i < 2; i++) {
-		value = context->backend ? model_backend_attr(context->backend, keys[i]) : NULL;
+		value = context->backend ? ModelBackend::get_attr(context->backend, keys[i]) : NULL;
 
 		if (value && !spv_is_none(value))
 			spv_set(generation, keys[i], value);
@@ -529,9 +529,9 @@ static int attach_training_recorder(struct task_controller *self, struct task_re
 	opts.conversation = conversation;
 	opts.standard_binding = context->standard_binding;
 
-	context->training_recorder = training_recorder_new(
-		self->training_store, agent_context_task_id(context),
-		agent_context_session_id(context), request->objective,
+	context->training_recorder = TrainingRecorder::create(
+		self->training_store, context->task_id(),
+		context->session_id(), request->objective,
 		request->project_scope->items[0], &opts);
 
 	return context->training_recorder ? 0 : -1;
@@ -548,28 +548,28 @@ static int attach_training_recorder(struct task_controller *self, struct task_re
  * @return The view; NULL with a pending error.
  */
 
-static struct tool_view *full_registry_view(struct task_controller *self,
-					    struct task_request *request)
+static ToolView *full_registry_view(TaskController *self,
+					    TaskRequest *request)
 {
-	struct agent_context *context = request->context;
+	AgentContext *context = request->context;
 	sp_val *visible = spv_bool(true);
 	struct tool_registry_list_specs_opts filter = { .model_visible = visible };
-	struct sp_vec *specs, *definitions = sp_vec_new();
-	struct sp_strv *names = sp_strv_new();
-	struct tool_view *view;
+	Vec *specs, *definitions = Vec::create();
+	Strv *names = Strv::create();
+	ToolView *view;
 	int64_t chars = 0;
 	bool read_only;
 	size_t i;
 
-	read_only = tool_exposure_policy_read_only_intent(request->objective);
+	read_only = ToolExposurePolicy::read_only_intent(request->objective);
 	if (sp_err())
 		return NULL;
 
-	specs = tool_registry_list_specs(self->registry, &filter);
+	specs = self->registry->list_specs(&filter);
 
 	for (i = 0; i < specs->len; i++) {
-		const struct tool_spec *spec = SP_VEC_AT(struct tool_spec, specs, i);
-		struct tool_definition *definition;
+		const ToolSpec *spec = SP_VEC_AT(ToolSpec, specs, i);
+		ToolDefinition *definition;
 
 		if (!context->standard_binding && sp_startswith(spec->name, "standard."))
 			continue;
@@ -580,22 +580,22 @@ static struct tool_view *full_registry_view(struct task_controller *self,
 		if (!request->gitlab_merge_enabled && sp_streq(spec->name, "gitlab_mr_merge"))
 			continue;
 
-		definition = tool_definition_new(spec->name, spec->description,
+		definition = ToolDefinition::create(spec->name, spec->description,
 						 spv_copy(spec->input_schema));
-		sp_vec_push(definitions, definition);
-		sp_strv_push(names, definition->name);
+		definitions->push(definition);
+		names->push(definition->name);
 		chars += (int64_t)(sp_cplen(definition->name) + sp_cplen(definition->description) +
 				   sp_cplen(spv_repr(definition->input_schema)));
 	}
 
-	view = tool_view_new(AGENT_ROLE_MAIN, names, definitions, chars / 4 + (chars ? 1 : 0));
+	view = ToolView::create(AGENT_ROLE_MAIN, names, definitions, chars / 4 + (chars ? 1 : 0));
 	view->approximate = true;
 	view->reason = "full registry ablation";
 	view->read_only = read_only;
 	view->advisory = false;
 
 	if (read_only) {
-		view->advisory = tool_exposure_policy_advisory_intent(request->objective);
+		view->advisory = ToolExposurePolicy::advisory_intent(request->objective);
 		if (sp_err())
 			return NULL;
 	}
@@ -611,9 +611,9 @@ static struct tool_view *full_registry_view(struct task_controller *self,
  * @return The view; NULL with a pending error.
  */
 
-static struct tool_view *select_view(struct task_controller *self, struct task_request *request)
+static ToolView *select_view(TaskController *self, TaskRequest *request)
 {
-	struct agent_context *context = request->context;
+	AgentContext *context = request->context;
 	struct tool_exposure_policy_select_opts opts = { 0 };
 	bool bound = context->standard_binding != NULL;
 	bool coding = request->coding_core && !bound;
@@ -635,22 +635,22 @@ static struct tool_view *select_view(struct task_controller *self, struct task_r
 	opts.retrieval_unavailable = !request->retrieval_available;
 	opts.gitlab_merge_enabled = request->gitlab_merge_enabled;
 
-	return tool_exposure_policy_select(self->tool_exposure_policy, self->registry,
+	return self->tool_exposure_policy->select(self->registry,
 					   AGENT_ROLE_MAIN, NULL, &opts);
 }
 
-static int record_toolset(struct task_controller *self, struct task_request *request,
-			  struct agent_context *context, const struct tool_view *view);
-static struct exploration_report *explore(struct task_controller *self,
-					  struct task_request *request);
-static int review(struct task_controller *self, struct task_request *request,
-		  struct planning_service *planning, struct agent_result **agent_result,
-		  struct completion_evaluation **verification, struct review_result **result);
-static sp_val *verify(struct task_controller *self, struct agent_context *context,
-		      struct agent_result *result, const char *source);
-static int advance_verification(struct planning_service *planning, struct agent_context *context,
-				const struct completion_evaluation *verification);
-static struct agent_result *merge(struct agent_result *original, struct agent_result *newer);
+static int record_toolset(TaskController *self, TaskRequest *request,
+			  AgentContext *context, const ToolView *view);
+static ExplorationReport *explore(TaskController *self,
+					  TaskRequest *request);
+static int review(TaskController *self, TaskRequest *request,
+		  PlanningService *planning, AgentResult **agent_result,
+		  CompletionEvaluation **verification, ReviewResult **result);
+static sp_val *verify(TaskController *self, AgentContext *context,
+		      AgentResult *result, const char *source);
+static int advance_verification(PlanningService *planning, AgentContext *context,
+				const CompletionEvaluation *verification);
+static AgentResult *merge(AgentResult *original, AgentResult *newer);
 
 /**
  * @brief Applies the view to the context: tools, read-only boundary, its rule and its record.
@@ -664,10 +664,10 @@ static struct agent_result *merge(struct agent_result *original, struct agent_re
  * @return 0; -1 with a pending error.
  */
 
-static int apply_view(struct task_controller *self, struct task_request *request,
-		      const struct tool_view *view)
+static int apply_view(TaskController *self, TaskRequest *request,
+		      const ToolView *view)
 {
-	struct agent_context *context = request->context;
+	AgentContext *context = request->context;
 	struct trace_fields fields = { 0 };
 
 	context->tools = view->definitions;
@@ -677,7 +677,7 @@ static int apply_view(struct task_controller *self, struct task_request *request
 
 	if (view->read_only) {
 		context->read_only_reason =
-			tool_exposure_policy_read_only_reason(request->objective);
+			ToolExposurePolicy::read_only_reason(request->objective);
 		if (!context->read_only_reason)
 			return -1;
 	}
@@ -689,7 +689,7 @@ static int apply_view(struct task_controller *self, struct task_request *request
 					       TOOL_EXPOSURE_READ_ONLY_RULE_ID);
 
 	if (view->read_only) {
-		struct context_item *item = pinned_rule(
+		ContextItem *item = pinned_rule(
 			TOOL_EXPOSURE_READ_ONLY_RULE_ID, "tool_exposure",
 			view->advisory ? TOOL_EXPOSURE_ADVISORY_RULE : TOOL_EXPOSURE_READ_ONLY_RULE,
 			view->advisory ? "the request asked about a change, not for one" :
@@ -698,7 +698,7 @@ static int apply_view(struct task_controller *self, struct task_request *request
 		if (!item)
 			return -1;
 
-		sp_vec_push(context->context_items, item);
+		context->context_items->push(item);
 	}
 
 	context->tool_exposure = spv_dict_of(
@@ -713,7 +713,7 @@ static int apply_view(struct task_controller *self, struct task_request *request
 	 * "offered and ignored".
 	 */
 
-	fields.session_id = agent_context_session_id(context);
+	fields.session_id = context->session_id();
 	fields.status = EVENT_STATUS_OK;
 	fields.metadata = spv_dict_of(
 		"role", spv_str("main"), "tool_count", spv_int((int64_t)view->names->len),
@@ -722,8 +722,8 @@ static int apply_view(struct task_controller *self, struct task_request *request
 		"schema_token_estimate", spv_int(view->schema_token_estimate),
 		"approximate", spv_bool(view->approximate),
 		"raw_content_recorded", spv_bool(false), NULL);
-	trace_emitter_emit(context->trace, EVENT_TYPE_TOOL_VIEW_SELECTED,
-			   agent_context_task_id(context), &fields);
+	context->trace->emit(EVENT_TYPE_TOOL_VIEW_SELECTED,
+			   context->task_id(), &fields);
 
 	return 0;
 }
@@ -735,9 +735,9 @@ static int apply_view(struct task_controller *self, struct task_request *request
  * @return True when its token is cancelled.
  */
 
-static bool cancelled(const struct agent_context *context)
+static bool cancelled(const AgentContext *context)
 {
-	return context->cancellation && cancellation_token_is_cancelled(context->cancellation);
+	return context->cancellation && CancellationToken::is_cancelled(context->cancellation);
 }
 
 /**
@@ -747,9 +747,9 @@ static bool cancelled(const struct agent_context *context)
  * @return The identifiers.
  */
 
-static struct sp_strv *mutation_ids(const struct agent_context *context)
+static Strv *mutation_ids(const AgentContext *context)
 {
-	return sp_set_sorted(context->working_state->mutation_action_ids);
+	return context->working_state->mutation_action_ids->sorted();
 }
 
 /**
@@ -760,15 +760,15 @@ static struct sp_strv *mutation_ids(const struct agent_context *context)
  * @return 0; -1 with a pending error.
  */
 
-static int harness_says(struct agent_context *context, const char *text)
+static int harness_says(AgentContext *context, const char *text)
 {
-	struct conversation_message *message =
-		conversation_message_of("user", "harness", text_block_new(text), NULL);
+	ConversationMessage *message =
+		ConversationMessage::of("user", "harness", TextBlock::create(text), NULL);
 
 	if (!message)
 		return -1;
 
-	sp_vec_push(context->conversation, message);
+	context->conversation->push(message);
 
 	return 0;
 }
@@ -782,10 +782,10 @@ static int harness_says(struct agent_context *context, const char *text)
  * @return 0; -1 with a pending error.
  */
 
-static int bench(struct task_controller *self, struct agent_context *context,
-		 struct agent_result **agent_result)
+static int bench(TaskController *self, AgentContext *context,
+		 AgentResult **agent_result)
 {
-	struct agent_result *repair;
+	AgentResult *repair;
 	sp_val *verdict;
 
 	verdict = verify(self, context, *agent_result, "bench");
@@ -797,7 +797,7 @@ static int bench(struct task_controller *self, struct agent_context *context,
 	    cancelled(context))
 		return 0;
 
-	if (!agent_context_apply_state_event(context, STATE_EVENT_TYPE_RETRY_RECORDED,
+	if (!context->apply_state_event(STATE_EVENT_TYPE_RETRY_RECORDED,
 					     STATE_SOURCE_HARNESS,
 					     spv_dict_of("reason", spv_str("project_bench_failed"),
 							 NULL)))
@@ -808,7 +808,7 @@ static int bench(struct task_controller *self, struct agent_context *context,
 				  "repair attempt, and verify again.") < 0)
 		return -1;
 
-	repair = agent_runtime_run(self->runtime, context, true);
+	repair = AgentRuntime::run(self->runtime, context, true);
 	if (!repair)
 		return -1;
 
@@ -836,18 +836,18 @@ static int bench(struct task_controller *self, struct agent_context *context,
  * @param warnings      Receives the warnings.
  */
 
-static void warn(struct task_controller *self, struct agent_context *context,
-		 struct agent_result *agent_result, const struct completion_evaluation *verification,
-		 const struct review_result *result, struct sp_strv *warnings)
+static void warn(TaskController *self, AgentContext *context,
+		 AgentResult *agent_result, const CompletionEvaluation *verification,
+		 const ReviewResult *result, Strv *warnings)
 {
 	enum completion_verification_status status = verification->status;
 
 	if (context->review_required &&
-	    !review_policy_completion_allowed(self->review_policy, context->working_state,
+	    !self->review_policy->completion_allowed(context->working_state,
 					      verification)) {
 		const char *verdict = result ? review_verdict_str(result->verdict) : "not_run";
 
-		sp_strv_push(warnings, sp_cat("review:", verdict, NULL));
+		warnings->push(sp_cat("review:", verdict, NULL));
 		agent_result->final_response =
 			sp_cat("\xE2\x9A\xA0 REVIEW ", sp_upper(verdict),
 			       " \xE2\x80\x94 current-generation verification/review gates are not "
@@ -860,16 +860,16 @@ static void warn(struct task_controller *self, struct agent_context *context,
 	    (status == COMPLETION_VERIFICATION_STATUS_UNVERIFIED ||
 	     status == COMPLETION_VERIFICATION_STATUS_PARTIALLY_VERIFIED ||
 	     status == COMPLETION_VERIFICATION_STATUS_FAILED)) {
-		struct sp_set *changed = sp_set_union(context->working_state->modified_files,
+		Set *changed = context->working_state->modified_files->union_(
 						      context->working_state->created_files);
 
-		sp_set_update(changed, context->working_state->deleted_files);
-		sp_strv_push(warnings,
+		changed->update(context->working_state->deleted_files);
+		warnings->push(
 			     sp_cat("verification:", completion_verification_status_str(status),
 				    NULL));
 		agent_result->final_response =
 			sp_cat("\xE2\x9A\xA0 UNVERIFIED \xE2\x80\x94 ",
-			       sp_join(", ", sp_set_sorted(changed)),
+			       sp_join(", ", changed->sorted()),
 			       " changed without sufficient current verification.\n\n",
 			       agent_result->final_response, NULL);
 	}
@@ -882,68 +882,65 @@ static void warn(struct task_controller *self, struct agent_context *context,
  * explores, runs the agent, verifies, optionally reviews and repairs once,
  * then completes the task and derives the training artifacts.
  *
- * @param self     Controller.
  * @param request  The task.
  * @return The result; NULL with a pending error.
  * @exception ValueError when the bound standard's canonical source changed.
  */
 
-struct task_result *task_controller_run(struct task_controller *self,
-					struct task_request *request)
+TaskResult *TaskController::run(TaskRequest *request)
 {
-	struct agent_context *context = request->context;
-	struct planning_service *planning;
+	AgentContext *context = request->context;
+	PlanningService *planning;
 	struct exploration_decision *exploration_decision;
 	struct planning_decision *planning_decision;
-	struct exploration_report *exploration = NULL;
-	struct review_result *result = NULL;
-	struct completion_evaluation *verification;
-	struct agent_result *agent_result;
-	struct sp_strv *warnings = sp_strv_new();
-	struct tool_view *view;
+	ExplorationReport *exploration = NULL;
+	ReviewResult *result = NULL;
+	CompletionEvaluation *verification;
+	AgentResult *agent_result;
+	Strv *warnings = Strv::create();
+	ToolView *view;
 	size_t i;
 
-	if (context->standard_binding && pin_standard(self, context) < 0)
+	if (context->standard_binding && pin_standard(this, context) < 0)
 		return NULL;
 
-	if (self->training_store && !context->training_recorder &&
-	    attach_training_recorder(self, request) < 0)
+	if (this->training_store && !context->training_recorder &&
+	    attach_training_recorder(this, request) < 0)
 		return NULL;
 
 	if (!request->enable_compaction) {
 		/* A context-local override for an ablation run; the production policy is untouched. */
 
-		struct compaction_policy copy = *context->compaction_policy;
+		CompactionPolicy copy = *context->compaction_policy;
 
 		copy.minimum_compactable_tokens = 1000000000;
-		context->compaction_policy = compaction_policy_new(&copy);
+		context->compaction_policy = CompactionPolicy::create(&copy);
 		if (!context->compaction_policy)
 			return NULL;
 	}
 
 	if (!request->selected_memory) {
-		struct sp_vec *kept = sp_vec_new();
+		Vec *kept = Vec::create();
 
 		for (i = 0; context->context_items && i < context->context_items->len; i++) {
-			struct context_item *item =
-				SP_VEC_AT(struct context_item, context->context_items, i);
+			ContextItem *item =
+				SP_VEC_AT(ContextItem, context->context_items, i);
 
 			if (item->layer != CONTEXT_LAYER_DURABLE_MEMORY)
-				sp_vec_push(kept, item);
+				kept->push(item);
 		}
 
 		context->context_items = kept;
 	}
 
-	planning = planning_service_new();
-	exploration_decision = exploration_policy_decide(self->exploration_policy,
+	planning = PlanningService::create_();
+	exploration_decision = this->exploration_policy->decide(
 							 request->objective, NULL, NULL);
-	planning_decision = planning_policy_decide(
-		self->planning_policy, request->objective,
+	planning_decision = this->planning_policy->decide(request->objective,
 		context->working_state->acceptance_criteria,
 		request->enable_explorer && exploration_decision->should_explore, NULL);
 
-	view = select_view(self, request);
+	view = select_view(this, request);
 	if (!view)
 		return NULL;
 
@@ -953,42 +950,42 @@ struct task_result *task_controller_run(struct task_controller *self,
 	 */
 
 	if (request->role_aware_tools &&
-	    mixed_orchestration_applies(self, request, context, view))
-		return mixed_orchestrator_run(mixed_orchestrator_new(self), request, context);
+	    mixed_orchestration_applies(this, request, context, view))
+		return (MixedOrchestrator::create(this))->run(request, context);
 
 	if (sp_err())
 		return NULL;
 
-	if (apply_view(self, request, view) < 0)
+	if (apply_view(this, request, view) < 0)
 		return NULL;
 
 	if (request->enable_planning && planning_decision->should_plan) {
 		struct plan_creation_result *created =
-			planning_service_create(planning, context, PLANNING_DEFAULT_MAXIMUM_STEPS);
+			planning->create(context, PLANNING_DEFAULT_MAXIMUM_STEPS);
 
 		if (!created)
 			return NULL;
 
-		if (created->created && !planning_service_start_next(context) && sp_err())
+		if (created->created && !PlanningService::start_next(context) && sp_err())
 			return NULL;
 	}
 
-	exploration_decision = exploration_policy_decide(self->exploration_policy,
+	exploration_decision = this->exploration_policy->decide(
 							 request->objective, NULL,
 							 context->exploration_reports);
 
 	if (request->enable_explorer && exploration_decision->should_explore) {
-		exploration = explore(self, request);
+		exploration = explore(this, request);
 		if (!exploration && sp_err())
 			return NULL;
 
 		for (i = 0; exploration && i < context->working_state->discoveries->len; i++) {
-			const struct discovery *item =
-				SP_VEC_AT(struct discovery, context->working_state->discoveries, i);
+			const Discovery *item =
+				SP_VEC_AT(Discovery, context->working_state->discoveries, i);
 
 			if (sp_streq(item->action_id, exploration->exploration_id)) {
-				if (!planning_service_advance(context, "exploration",
-							      sp_strv_of(exploration->exploration_id,
+				if (!PlanningService::advance(context, "exploration",
+							      Strv::of(exploration->exploration_id,
 									 NULL)) &&
 				    sp_err())
 					return NULL;
@@ -998,60 +995,60 @@ struct task_result *task_controller_run(struct task_controller *self,
 		}
 	}
 
-	agent_result = agent_runtime_run(self->runtime, context, true);
+	agent_result = AgentRuntime::run(this->runtime, context, true);
 	if (!agent_result)
 		return NULL;
 
 	if (agent_result->terminal_reason == RUNTIME_TERMINAL_REASON_INTERRUPTED)
-		return task_controller_result(request, TASK_STATUS_INTERRUPTED, agent_result, NULL,
+		return TaskController::result(request, TASK_STATUS_INTERRUPTED, agent_result, NULL,
 					      NULL, exploration, NULL);
 
 	if (agent_result->budget_exhausted)
-		return task_controller_result(request, TASK_STATUS_BUDGET_EXHAUSTED, agent_result,
+		return TaskController::result(request, TASK_STATUS_BUDGET_EXHAUSTED, agent_result,
 					      NULL, NULL, exploration, NULL);
 
 	if (agent_result->terminal_status == TERMINAL_STATUS_FAILED)
-		return task_controller_result(request, TASK_STATUS_FAILED, agent_result, NULL, NULL,
+		return TaskController::result(request, TASK_STATUS_FAILED, agent_result, NULL, NULL,
 					      exploration, NULL);
 
-	if (self->compatibility_mutation && !agent_result->did_modify) {
-		agent_result = self->compatibility_mutation(self->compatibility_mutation_ctx,
+	if (this->compatibility_mutation && !agent_result->did_modify) {
+		agent_result = this->compatibility_mutation(this->compatibility_mutation_ctx,
 							    context, agent_result);
 		if (!agent_result)
 			return NULL;
 	}
 
-	if (agent_result->did_modify && sp_set_len(context->working_state->mutation_action_ids) &&
-	    !planning_service_advance(context, "mutation", mutation_ids(context)) && sp_err())
+	if (agent_result->did_modify && Set::len(context->working_state->mutation_action_ids) &&
+	    !PlanningService::advance(context, "mutation", mutation_ids(context)) && sp_err())
 		return NULL;
 
 	if (!sp_empty(agent_result->final_response) && context->working_state->mutation_generation &&
-	    self->verification_runner && bench(self, context, &agent_result) < 0)
+	    this->verification_runner && bench(this, context, &agent_result) < 0)
 		return NULL;
 
-	verification = verification_policy_evaluate_completion(context->verification_policy,
+	verification = context->verification_policy->evaluate_completion(
 							       context->working_state);
 	if (!verification || advance_verification(planning, context, verification) < 0)
 		return NULL;
 
 	if (request->enable_reviewer) {
 		struct review_decision *decision =
-			review_policy_decide(self->review_policy, context->working_state);
+			this->review_policy->decide(context->working_state);
 
 		context->review_required = decision->should_review;
 
 		if (decision->should_review &&
-		    review(self, request, planning, &agent_result, &verification, &result) < 0)
+		    review(this, request, planning, &agent_result, &verification, &result) < 0)
 			return NULL;
 	}
 
-	warn(self, context, agent_result, verification, result, warnings);
+	warn(this, context, agent_result, verification, result, warnings);
 
-	agent_result = recording_mixin_complete(self->runtime, context, agent_result);
+	agent_result = recording_mixin_complete(this->runtime, context, agent_result);
 	if (!agent_result)
 		return NULL;
 
-	return task_controller_result(request,
+	return TaskController::result(request,
 				      agent_result->completion_deferred ? TASK_STATUS_BLOCKED :
 									  TASK_STATUS_COMPLETED,
 				      agent_result, verification, result, exploration, warnings);
@@ -1072,45 +1069,45 @@ struct task_result *task_controller_run(struct task_controller *self,
  * @exception tool_selection_ToolContractError when the view breaks the tool contract.
  */
 
-static int record_toolset(struct task_controller *self, struct task_request *request,
-			  struct agent_context *context, const struct tool_view *view)
+static int record_toolset(TaskController *self, TaskRequest *request,
+			  AgentContext *context, const ToolView *view)
 {
 	bool bound = context->standard_binding != NULL;
 	bool coding = sp_streq(context->execution_core, "coding");
 	bool project = context->workspace_context &&
-		       workspace_context_is_project_bound(context->workspace_context);
-	const struct gateway *gateway = context->capability_gateway;
-	const struct sp_strv *external = NULL;
-	struct sp_strv *names = sp_strv_new();
+		       context->workspace_context->is_project_bound();
+	const Gateway *gateway = context->capability_gateway;
+	const Strv *external = NULL;
+	Strv *names = Strv::create();
 	struct trace_fields fields = { 0 };
-	struct tool_selection *selection;
+	ToolSelection *selection;
 	const char *scope, *phase;
 	size_t i;
 
 	scope = answer_scope_of(request->objective,
 				answer_scope_prior_scope(context->conversation, bound, project),
 				bound, project);
-	phase = context_selection_primary_phase(scope, bound);
+	phase = ContextSelection::primary_phase(scope, bound);
 
 	for (i = 0; i < view->definitions->len; i++)
-		sp_strv_push(names, SP_VEC_AT(struct tool_definition, view->definitions, i)->name);
+		names->push(SP_VEC_AT(ToolDefinition, view->definitions, i)->name);
 
-	if (gateway && gateway->items && sp_map_len(gateway->items))
+	if (gateway && gateway->items && Map::get_len(gateway->items))
 		external = gateway->providers;
 
-	selection = deterministic_tool_selector_select(deterministic_tool_selector_new(), phase,
+	selection = deterministic_tool_selector_select(DeterministicToolSelector::create(), phase,
 						       names, coding, external);
 	if (!selection)
 		return -1;
 
-	if (tool_selection_check_contract(view->definitions, self->registry, coding) < 0)
+	if (ToolSelection::check_contract(view->definitions, self->registry, coding) < 0)
 		return -1;
 
-	fields.session_id = agent_context_session_id(context);
+	fields.session_id = context->session_id();
 	fields.status = EVENT_STATUS_OK;
-	fields.metadata = tool_selection_to_val(selection);
-	trace_emitter_emit(context->trace, EVENT_TYPE_TOOLSET_SELECTED,
-			   agent_context_task_id(context), &fields);
+	fields.metadata = selection->to_val();
+	context->trace->emit(EVENT_TYPE_TOOLSET_SELECTED,
+			   context->task_id(), &fields);
 
 	return 0;
 }
@@ -1141,10 +1138,10 @@ static int64_t bounded(int64_t low, int64_t high, int64_t value)
  * @return The session; NULL with a pending error.
  */
 
-static struct session_handle *explorer_session(void *ctx, struct agent_context *parent,
-					       struct working_state *state)
+static SessionHandle *explorer_session(void *ctx, AgentContext *parent,
+					       WorkingState *state)
 {
-	struct task_controller *self = static_cast<struct task_controller*>(ctx);
+	TaskController *self = static_cast<TaskController*>(ctx);
 
 	return self->child_session_factory(self->child_session_factory_ctx, AGENT_ROLE_EXPLORER,
 					   parent, state);
@@ -1159,10 +1156,10 @@ static struct session_handle *explorer_session(void *ctx, struct agent_context *
  * @return The session; NULL with a pending error.
  */
 
-static struct session_handle *reviewer_session(void *ctx, struct agent_context *parent,
-					       struct working_state *state)
+static SessionHandle *reviewer_session(void *ctx, AgentContext *parent,
+					       WorkingState *state)
 {
-	struct task_controller *self = static_cast<struct task_controller*>(ctx);
+	TaskController *self = static_cast<TaskController*>(ctx);
 
 	return self->child_session_factory(self->child_session_factory_ctx, AGENT_ROLE_REVIEWER,
 					   parent, state);
@@ -1173,11 +1170,11 @@ static struct session_handle *reviewer_session(void *ctx, struct agent_context *
  */
 
 struct explore_job {
-	struct task_controller *controller;
-	struct exploration_service *service;
-	struct exploration_request *typed;
-	struct agent_context *context;
-	struct sp_vec *tools; /**< struct tool_definition * */
+	TaskController *controller;
+	ExplorationService *service;
+	ExplorationRequest *typed;
+	AgentContext *context;
+	Vec *tools; /**< ToolDefinition * */
 };
 
 /**
@@ -1189,15 +1186,15 @@ struct explore_job {
  * @return The delegation result; NULL with a pending error.
  */
 
-static struct delegation_result *explore_handler(void *ctx,
-						 const struct delegation_request *child_request,
-						 struct budget_manager *child_budget)
+static DelegationResult *explore_handler(void *ctx,
+						 const DelegationRequest *child_request,
+						 BudgetManager *child_budget)
 {
 	struct explore_job *job = static_cast<struct explore_job*>(ctx);
-	struct exploration_report *report;
+	ExplorationReport *report;
 	enum delegation_status status;
 
-	report = exploration_service_explore(job->service, job->typed, job->context, job->tools,
+	report = job->service->explore(job->typed, job->context, job->tools,
 					     job->controller->tool_executor,
 					     job->controller->tool_executor_ctx, child_budget);
 	if (!report)
@@ -1220,10 +1217,10 @@ static struct delegation_result *explore_handler(void *ctx,
 		status = DELEGATION_STATUS_FAILED;
 	}
 
-	return delegation_result_new(child_request->delegation_id, AGENT_ROLE_EXPLORER, status,
+	return DelegationResult::create(child_request->delegation_id, AGENT_ROLE_EXPLORER, status,
 				     spv_ptr(report, "exploration_report"),
 				     report->evidence_references,
-				     delegation_usage_new(report->model_calls, report->tool_calls, 0,
+				     DelegationUsage::create(report->model_calls, report->tool_calls, 0,
 							  0),
 				     report->terminal_reason, report->uncertainties, NULL);
 }
@@ -1239,64 +1236,64 @@ static struct delegation_result *explore_handler(void *ctx,
  * @return The report, or NULL when the child produced none; test sp_err().
  */
 
-static struct exploration_report *explore(struct task_controller *self,
-					  struct task_request *request)
+static ExplorationReport *explore(TaskController *self,
+					  TaskRequest *request)
 {
-	struct agent_context *context = request->context;
+	AgentContext *context = request->context;
 	struct agent_roles_explorer_role_opts role_opts = { 0 };
 	struct exploration_request_opts typed_opts = { 0 };
 	struct delegation_request_opts generic_opts = DELEGATION_REQUEST_OPTS_DEFAULT;
 	struct explore_job *job = SP_NEW(struct explore_job);
-	struct delegation_request *generic;
-	struct delegation_manager *manager;
-	struct delegation_result *delegated;
-	struct agent_role_spec *role;
+	DelegationRequest *generic;
+	DelegationManager *manager;
+	DelegationResult *delegated;
+	AgentRoleSpec *role;
 
 	role_opts.max_model_turns = bounded(2, 8, context->max_model_rounds);
 	role_opts.max_tool_calls = bounded(4, 16, context->max_tool_actions);
 	role_opts.context_limit = bounded(INT64_MIN, 32768, context->context_limit);
 
 	role = agent_roles_explorer_role(&role_opts);
-	if (!role || agent_role_spec_validate_registry(role, self->registry) < 0)
+	if (!role || role->validate_registry(self->registry) < 0)
 		return NULL;
 
 	job->controller = self;
 	job->context = context;
-	job->service = exploration_service_new(self->runtime, role,
+	job->service = ExplorationService::create(self->runtime, role,
 					       self->child_session_factory ? explorer_session :
 									     NULL,
 					       self, NULL, NULL);
 
 	typed_opts.scope = request->project_scope;
 	typed_opts.expected_deliverable = "Locate relevant implementation, call chains, and tests";
-	job->typed = exploration_request_new(agent_context_task_id(context), request->objective,
+	job->typed = ExplorationRequest::create(context->task_id(), request->objective,
 					     &typed_opts);
 	if (!job->typed)
 		return NULL;
 
-	job->tools = tool_registry_definitions_for_model(self->registry, "explorer",
+	job->tools = self->registry->definitions_for_model("explorer",
 							 role->allowed_tool_names, NULL);
 
 	generic_opts.context_budget = role->context_limit;
 	generic_opts.model_turn_budget = role->max_model_turns;
 	generic_opts.tool_call_budget = role->max_tool_calls;
-	generic = delegation_request_new(agent_context_task_id(context), AGENT_ROLE_EXPLORER,
+	generic = DelegationRequest::create(context->task_id(), AGENT_ROLE_EXPLORER,
 					 request->objective, request->project_scope,
-					 sp_strv_of("objective", "project_rules",
+					 Strv::of("objective", "project_rules",
 						    "selected_known_facts", NULL),
 					 "ExplorationReport", &generic_opts);
 	if (!generic)
 		return NULL;
 
-	manager = delegation_manager_new(NULL);
-	if (delegation_manager_register(manager, AGENT_ROLE_EXPLORER, explore_handler, job) < 0)
+	manager = DelegationManager::create(NULL);
+	if (manager->register_(AGENT_ROLE_EXPLORER, explore_handler, job) < 0)
 		return NULL;
 
-	delegated = delegation_manager_delegate(manager, generic, context);
+	delegated = manager->delegate(generic, context);
 	if (!delegated)
 		return NULL;
 
-	return static_cast<struct exploration_report*>(spv_as_ptr(delegated->deliverable));
+	return static_cast<ExplorationReport*>(spv_as_ptr(delegated->deliverable));
 }
 
 /**
@@ -1304,12 +1301,12 @@ static struct exploration_report *explore(struct task_controller *self,
  */
 
 struct review_job {
-	struct task_controller *controller;
-	struct task_request *request;
-	struct review_service *service;
-	struct agent_context *context;
-	struct sp_vec *tools;		/**< struct tool_definition * */
-	struct review_request *typed;	/**< the request of the delegation running */
+	TaskController *controller;
+	TaskRequest *request;
+	ReviewService *service;
+	AgentContext *context;
+	Vec *tools;		/**< ToolDefinition * */
+	ReviewRequest *typed;	/**< the request of the delegation running */
 };
 
 /**
@@ -1321,15 +1318,15 @@ struct review_job {
  * @return The delegation result; NULL with a pending error.
  */
 
-static struct delegation_result *review_handler(void *ctx,
-						const struct delegation_request *child_request,
-						struct budget_manager *child_budget)
+static DelegationResult *review_handler(void *ctx,
+						const DelegationRequest *child_request,
+						BudgetManager *child_budget)
 {
 	struct review_job *job = static_cast<struct review_job*>(ctx);
-	struct review_result *result;
+	ReviewResult *result;
 	enum delegation_status status;
 
-	result = review_service_review(job->service, job->typed, job->context, job->tools,
+	result = job->service->review(job->typed, job->context, job->tools,
 				       job->controller->tool_executor,
 				       job->controller->tool_executor_ctx, child_budget);
 	if (!result)
@@ -1346,13 +1343,13 @@ static struct delegation_result *review_handler(void *ctx,
 	else
 		status = DELEGATION_STATUS_FAILED;
 
-	return delegation_result_new(
+	return DelegationResult::create(
 		child_request->delegation_id, AGENT_ROLE_REVIEWER, status,
 		spv_ptr(result, "review_result"), result->evidence_references,
-		delegation_usage_new(result->model_calls, result->tool_calls, 0, 0),
+		DelegationUsage::create(result->model_calls, result->tool_calls, 0, 0),
 		result->terminal_reason, NULL,
 		status == DELEGATION_STATUS_COMPLETED ? NULL :
-							sp_strv_of(result->terminal_reason, NULL));
+							Strv::of(result->terminal_reason, NULL));
 }
 
 /**
@@ -1363,25 +1360,25 @@ static struct delegation_result *review_handler(void *ctx,
  * @return The review, or NULL when the child produced none; test sp_err().
  */
 
-static struct review_result *delegate_review(struct review_job *job,
-					     const struct completion_evaluation *current_verification)
+static ReviewResult *delegate_review(struct review_job *job,
+					     const CompletionEvaluation *current_verification)
 {
-	struct task_controller *self = job->controller;
-	struct agent_context *context = job->context;
+	TaskController *self = job->controller;
+	AgentContext *context = job->context;
 	struct delegation_request_opts generic_opts = DELEGATION_REQUEST_OPTS_DEFAULT;
-	struct delegation_request *generic;
-	struct delegation_manager *manager;
-	struct delegation_result *delegated;
-	struct diff_evidence *diff;
+	DelegationRequest *generic;
+	DelegationManager *manager;
+	DelegationResult *delegated;
+	DiffEvidence *diff;
 
 	if (self->diff_provider) {
 		diff = self->diff_provider(self->diff_provider_ctx, context);
 		if (!diff)
 			return NULL;
 	} else {
-		diff = diff_evidence_new(
+		diff = DiffEvidence::create(
 			"unavailable",
-			sp_set_sorted(working_state_relevant_files(context->working_state)), "", 0,
+			context->working_state->relevant_files()->sorted(), "", 0,
 			false);
 		diff->limitation = "no diff provider configured";
 	}
@@ -1394,24 +1391,24 @@ static struct review_result *delegate_review(struct review_job *job,
 	generic_opts.context_budget = job->typed->context_limit;
 	generic_opts.model_turn_budget = job->typed->max_model_turns;
 	generic_opts.tool_call_budget = job->typed->max_tool_calls;
-	generic = delegation_request_new(agent_context_task_id(context), AGENT_ROLE_REVIEWER,
+	generic = DelegationRequest::create(context->task_id(), AGENT_ROLE_REVIEWER,
 					 "Independently review current-generation implementation",
-					 review_request_changed_files(job->typed),
-					 sp_strv_of("requirements", "grounded_diff",
+					 job->typed->changed_files(),
+					 Strv::of("requirements", "grounded_diff",
 						    "verification_evidence", NULL),
 					 "ReviewResult", &generic_opts);
 	if (!generic)
 		return NULL;
 
-	manager = delegation_manager_new(NULL);
-	if (delegation_manager_register(manager, AGENT_ROLE_REVIEWER, review_handler, job) < 0)
+	manager = DelegationManager::create(NULL);
+	if (manager->register_(AGENT_ROLE_REVIEWER, review_handler, job) < 0)
 		return NULL;
 
-	delegated = delegation_manager_delegate(manager, generic, context);
+	delegated = manager->delegate(generic, context);
 	if (!delegated)
 		return NULL;
 
-	return static_cast<struct review_result*>(spv_as_ptr(delegated->deliverable));
+	return static_cast<ReviewResult*>(spv_as_ptr(delegated->deliverable));
 }
 
 /**
@@ -1426,16 +1423,16 @@ static struct review_result *delegate_review(struct review_job *job,
  * @return 0; -1 with a pending error.
  */
 
-static int review(struct task_controller *self, struct task_request *request,
-		  struct planning_service *planning, struct agent_result **agent_result,
-		  struct completion_evaluation **verification, struct review_result **result)
+static int review(TaskController *self, TaskRequest *request,
+		  PlanningService *planning, AgentResult **agent_result,
+		  CompletionEvaluation **verification, ReviewResult **result)
 {
-	struct agent_context *context = request->context;
+	AgentContext *context = request->context;
 	struct agent_roles_reviewer_role_opts role_opts = { 0 };
 	struct review_job *job = SP_NEW(struct review_job);
-	struct review_repair_policy *repair_policy;
-	struct agent_role_spec *role;
-	struct review_result *current;
+	ReviewRepairPolicy *repair_policy;
+	AgentRoleSpec *role;
+	ReviewResult *current;
 
 	*result = NULL;
 	role_opts.max_model_turns = bounded(2, 8, context->max_model_rounds);
@@ -1443,16 +1440,16 @@ static int review(struct task_controller *self, struct task_request *request,
 	role_opts.context_limit = bounded(INT64_MIN, 32768, context->context_limit);
 
 	role = agent_roles_reviewer_role(&role_opts);
-	if (!role || agent_role_spec_validate_registry(role, self->registry) < 0)
+	if (!role || role->validate_registry(self->registry) < 0)
 		return -1;
 
 	job->controller = self;
 	job->request = request;
 	job->context = context;
-	job->service = review_service_new(self->runtime, role,
+	job->service = ReviewService::create(self->runtime, role,
 					  self->child_session_factory ? reviewer_session : NULL,
 					  self, NULL, NULL);
-	job->tools = tool_registry_definitions_for_model(self->registry, "reviewer",
+	job->tools = self->registry->definitions_for_model("reviewer",
 							 role->allowed_tool_names, NULL);
 
 	current = delegate_review(job, *verification);
@@ -1461,19 +1458,19 @@ static int review(struct task_controller *self, struct task_request *request,
 
 	repair_policy = self->review_repair_policy ?
 				self->review_repair_policy :
-				review_repair_policy_new(request->enable_review_repair ? 1 : 0);
+				ReviewRepairPolicy::create(request->enable_review_repair ? 1 : 0);
 	if (!repair_policy)
 		return -1;
 
-	if (current && review_repair_policy_allows(repair_policy, 0, current) &&
+	if (current && repair_policy->allows(0, current) &&
 	    !cancelled(context) &&
 	    context->working_state->current_round < context->max_model_rounds) {
-		struct plan_step *active = working_state_current_step(context->working_state);
+		PlanStep *active = context->working_state->current_step();
 		int64_t generation;
-		struct agent_result *repair;
+		AgentResult *repair;
 
 		if (active &&
-		    planning_service_revise_step(
+		    PlanningService::revise_step(
 			    context, active->step_id, "Independent review after bounded repair",
 			    "independent reviewer requested current-generation repair",
 			    active->status != PLAN_STEP_STATUS_COMPLETED ?
@@ -1489,7 +1486,7 @@ static int review(struct task_controller *self, struct task_request *request,
 					  "preferences.") < 0)
 			return -1;
 
-		repair = agent_runtime_run(self->runtime, context, true);
+		repair = AgentRuntime::run(self->runtime, context, true);
 		if (!repair)
 			return -1;
 
@@ -1498,7 +1495,7 @@ static int review(struct task_controller *self, struct task_request *request,
 			*agent_result = merge(*agent_result, repair);
 
 		if (context->working_state->mutation_generation > generation) {
-			if (!planning_service_advance(context, "mutation", mutation_ids(context)) &&
+			if (!PlanningService::advance(context, "mutation", mutation_ids(context)) &&
 			    sp_err())
 				return -1;
 
@@ -1506,8 +1503,7 @@ static int review(struct task_controller *self, struct task_request *request,
 			    !verify(self, context, *agent_result, "review_repair") && sp_err())
 				return -1;
 
-			*verification = verification_policy_evaluate_completion(
-				context->verification_policy, context->working_state);
+			*verification = context->verification_policy->evaluate_completion(context->working_state);
 			if (!*verification ||
 			    advance_verification(planning, context, *verification) < 0)
 				return -1;
@@ -1518,14 +1514,14 @@ static int review(struct task_controller *self, struct task_request *request,
 		}
 	}
 
-	*verification = verification_policy_evaluate_completion(context->verification_policy,
+	*verification = context->verification_policy->evaluate_completion(
 								context->working_state);
 	if (!*verification)
 		return -1;
 
-	if (current && review_policy_completion_allowed(self->review_policy,
+	if (current && self->review_policy->completion_allowed(
 							context->working_state, *verification) &&
-	    !planning_service_advance(context, "review", sp_strv_of(current->review_id, NULL)) &&
+	    !PlanningService::advance(context, "review", Strv::of(current->review_id, NULL)) &&
 	    sp_err())
 		return -1;
 
@@ -1544,8 +1540,8 @@ static int review(struct task_controller *self, struct task_request *request,
  * @return The verdict as a bool value, or NULL when nothing ran; test sp_err().
  */
 
-static sp_val *verify(struct task_controller *self, struct agent_context *context,
-		      struct agent_result *result, const char *source)
+static sp_val *verify(TaskController *self, AgentContext *context,
+		      AgentResult *result, const char *source)
 {
 	sp_val *verdict = NULL;
 
@@ -1571,26 +1567,26 @@ static sp_val *verify(struct task_controller *self, struct agent_context *contex
  * @return 0; -1 with a pending error.
  */
 
-static int advance_verification(struct planning_service *planning, struct agent_context *context,
-				const struct completion_evaluation *verification)
+static int advance_verification(PlanningService *planning, AgentContext *context,
+				const CompletionEvaluation *verification)
 {
-	const struct working_state *state = context->working_state;
-	struct sp_strv *evidence = sp_strv_new();
+	const WorkingState *state = context->working_state;
+	Strv *evidence = Strv::create();
 	size_t i;
 
 	if (verification->status != COMPLETION_VERIFICATION_STATUS_VERIFIED)
 		return 0;
 
 	for (i = 0; i < state->verifications->len; i++) {
-		const struct verification_record *item =
-			SP_VEC_AT(struct verification_record, state->verifications, i);
+		const VerificationRecord *item =
+			SP_VEC_AT(VerificationRecord, state->verifications, i);
 
 		if (item->mutation_generation == state->mutation_generation &&
 		    item->outcome == VERIFICATION_OUTCOME_PASSED)
-			sp_strv_push(evidence, item->verification_id);
+			evidence->push(item->verification_id);
 	}
 
-	if (evidence->len && !planning_service_advance(context, "verification", evidence) &&
+	if (evidence->len && !PlanningService::advance(context, "verification", evidence) &&
 	    sp_err())
 		return -1;
 
@@ -1605,15 +1601,15 @@ static int advance_verification(struct planning_service *planning, struct agent_
  * @return newer.
  */
 
-static struct agent_result *merge(struct agent_result *original, struct agent_result *newer)
+static AgentResult *merge(AgentResult *original, AgentResult *newer)
 {
-	struct sp_strv *transcript = sp_strv_new();
+	Strv *transcript = Strv::create();
 
 	if (original->transcript)
-		sp_strv_extend(transcript, original->transcript);
+		transcript->extend(original->transcript);
 
 	if (newer->transcript)
-		sp_strv_extend(transcript, newer->transcript);
+		transcript->extend(newer->transcript);
 
 	newer->transcript = transcript;
 	newer->did_modify = original->did_modify || newer->did_modify;
@@ -1631,7 +1627,7 @@ static struct agent_result *merge(struct agent_result *original, struct agent_re
  * @return True when the error was absorbed.
  */
 
-static bool capture_failed(struct agent_context *context, const char *stage)
+static bool capture_failed(AgentContext *context, const char *stage)
 {
 	const char *category;
 
@@ -1663,24 +1659,23 @@ static bool capture_failed(struct agent_context *context, const char *stage)
  * @return 0; -1 with an interruption pending.
  */
 
-static int capture_training(struct agent_context *context, enum task_status status,
-			    struct agent_result *result,
-			    const struct completion_evaluation *verification,
-			    const struct review_result *review)
+static int capture_training(AgentContext *context, enum task_status status,
+			    AgentResult *result,
+			    const CompletionEvaluation *verification,
+			    const ReviewResult *review)
 {
-	struct training_store *store = context->training_recorder->store;
-	struct training_episode *episode;
+	TrainingStore *store = context->training_recorder->store;
+	TrainingEpisode *episode;
 	bool export_prohibited;
 
-	episode = training_recorder_finalize(
-		context->training_recorder, context->working_state, task_status_str(status),
+	episode = context->training_recorder->finalize(context->working_state, task_status_str(status),
 		runtime_terminal_reason_str(result->terminal_reason),
 		completion_verification_status_str(verification->status),
-		context->checkpoint ? checkpoint_status_str(context->checkpoint->status) : NULL,
+		context->checkpoint ? Checkpoint::status_str(context->checkpoint->status) : NULL,
 		result->final_response, review ? review_verdict_str(review->verdict) : NULL,
-		context->budget_manager ? budget_manager_to_val(context->budget_manager) : spv_dict(),
-		context->standard_source_ids_used ? sp_set_sorted(context->standard_source_ids_used) :
-						    sp_strv_new());
+		context->budget_manager ? context->budget_manager->to_val() : spv_dict(),
+		context->standard_source_ids_used ? context->standard_source_ids_used->sorted() :
+						    Strv::create());
 
 	if (!episode) {
 		if (sp_err() && !capture_failed(context, "finalize"))
@@ -1693,26 +1688,26 @@ static int capture_training(struct agent_context *context, enum task_status stat
 					       "standard_export_prohibited"));
 
 	if (!export_prohibited) {
-		struct sft_dataset_builder *sft = sft_dataset_builder_new(store, NULL, NULL, NULL);
+		SftDatasetBuilder *sft = SftDatasetBuilder::create(store, NULL, NULL, NULL);
 
-		if ((!sft || !sft_dataset_builder_persist_episode_candidates(sft, episode)) &&
+		if ((!sft || !sft->persist_episode_candidates(episode)) &&
 		    sp_err() && !capture_failed(context, "sft_derivation"))
 			return -1;
 	}
 
 	if (!export_prohibited) {
-		struct preference_dataset_builder *preference =
-			preference_dataset_builder_new(store, NULL, NULL, NULL);
+		PreferenceDatasetBuilder *preference =
+			PreferenceDatasetBuilder::create(store, NULL, NULL, NULL);
 
-		if ((!preference || preference_dataset_builder_index_episode(preference, episode) < 0) &&
+		if ((!preference || preference->index_episode(episode) < 0) &&
 		    sp_err() && !capture_failed(context, "preference_derivation"))
 			return -1;
 	}
 
 	{
-		struct training_readiness_index *readiness = training_readiness_index_new(store->root);
+		TrainingReadinessIndex *readiness = TrainingReadinessIndex::create(store->root);
 
-		if ((!readiness || training_readiness_index_update_episode(readiness, episode) < 0) &&
+		if ((!readiness || readiness->update_episode(episode) < 0) &&
 		    sp_err() && !capture_failed(context, "readiness_update"))
 			return -1;
 	}
@@ -1736,26 +1731,26 @@ static int capture_training(struct agent_context *context, enum task_status stat
  * @return The result; NULL with a pending error.
  */
 
-struct task_result *task_controller_result(struct task_request *request, enum task_status status,
-					   struct agent_result *result,
-					   struct completion_evaluation *verification,
-					   struct review_result *review,
-					   struct exploration_report *exploration,
-					   const struct sp_strv *warnings)
+TaskResult *TaskController::result(TaskRequest *request, enum task_status status,
+					   AgentResult *result,
+					   CompletionEvaluation *verification,
+					   ReviewResult *review,
+					   ExplorationReport *exploration,
+					   const Strv *warnings)
 {
-	struct agent_context *context = request->context;
-	struct task_result *task_result;
+	AgentContext *context = request->context;
+	TaskResult *task_result;
 
 	if (!verification) {
-		verification = verification_policy_evaluate_completion(context->verification_policy,
+		verification = context->verification_policy->evaluate_completion(
 								       context->working_state);
 		if (!verification)
 			return NULL;
 	}
 
-	task_result = task_result_new();
-	task_result->task_id = agent_context_task_id(context);
-	task_result->session_id = agent_context_session_id(context);
+	task_result = TaskResult::create();
+	task_result->task_id = context->task_id();
+	task_result->session_id = context->session_id();
 	task_result->status = status;
 	task_result->final_response = result->final_response;
 	task_result->working_state = context->working_state;
@@ -1764,13 +1759,13 @@ struct task_result *task_controller_result(struct task_request *request, enum ta
 	task_result->review = review;
 	task_result->exploration = exploration;
 	task_result->checkpoint_status =
-		context->checkpoint ? checkpoint_status_str(context->checkpoint->status) : NULL;
+		context->checkpoint ? Checkpoint::status_str(context->checkpoint->status) : NULL;
 	task_result->budget = context->budget_manager ?
-				      budget_manager_to_val(context->budget_manager) :
+				      context->budget_manager->to_val() :
 				      spv_dict();
 	task_result->terminal_reason = runtime_terminal_reason_str(result->terminal_reason);
 	if (warnings)
-		task_result->warnings = sp_strv_copy(warnings);
+		task_result->warnings = warnings->copy();
 
 	if (context->trajectory_learning_collector)
 		trajectory_learning_finalize_context(context, result, task_status_str(status));

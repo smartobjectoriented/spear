@@ -19,7 +19,8 @@
 
 #include <common/sp.h>
 
-struct evidence_ledger;
+class EvidenceLedger;
+class ProgressTracker;
 
 /**
  * @brief Why navigation stopped: nothing new was found, or the rounds ran out.
@@ -44,7 +45,7 @@ struct evidence_ledger;
  *         "standard.cite", in that order; shared, never modified.
  */
 
-const struct sp_strv *evidence_progress_evidence_tools(void);
+const Strv *evidence_progress_evidence_tools(void);
 
 /**
  * @brief Gives what one result establishes, as strings two rounds can compare.
@@ -65,55 +66,54 @@ const struct sp_strv *evidence_progress_evidence_tools(void);
  *         "established:", "unresolved:" and "citation:" entries.
  */
 
-struct sp_set *evidence_progress_evidence_signature(const char *name, const char *text,
+Set *evidence_progress_evidence_signature(const char *name, const char *text,
 						    sp_val *payload,
-						    struct evidence_ledger *ledger);
+						    EvidenceLedger *ledger);
 
 /**
  * @brief What the session has established, and how long since that last grew.
  */
 
-struct progress_tracker {
-	struct sp_set *seen;             /**< Every signature entry seen so far. */
+class ProgressTracker {
+public:
+	Set *seen;             /**< Every signature entry seen so far. */
 	int64_t consecutive_no_progress; /**< Evidence rounds in a row that added nothing. */
 	sp_val *by_round;                /**< List of one dict per evidence round. */
 	int64_t evidence_rounds;         /**< Rounds that used an evidence tool. */
+
+	/**
+	 * @brief Creates a tracker that has seen nothing.
+	 *
+	 * @return The tracker.
+	 */
+
+	static ProgressTracker *create();
+
+	/**
+	 * @brief Records one round's results.
+	 *
+	 * Any new evidence puts the no-progress counter back to zero, so the policy
+	 * can never stop a session that is still finding normative material.
+	 *
+	 * @param round_index  Number of the round, recorded in `by_round`.
+	 * @param results      List of `[name, text, payload]` lists, one per tool result.
+	 * @param ledger       Evidence ledger, as for
+	 *                     evidence_progress_evidence_signature(); NULL for none.
+	 * @return Whether the round added evidence; true as well for a round that
+	 *         used no evidence tool, which is not counted.
+	 */
+
+	bool observe_round(int64_t round_index, const sp_val *results,
+			   EvidenceLedger *ledger);
+
+	/**
+	 * @brief Tells whether retrieval has stopped establishing anything.
+	 *
+	 * @return true once EVIDENCE_PROGRESS_NO_PROGRESS_LIMIT rounds in a row added nothing.
+	 */
+
+	bool exhausted() const;
 };
-
-/**
- * @brief Creates a tracker that has seen nothing.
- *
- * @return The tracker.
- */
-
-struct progress_tracker *progress_tracker_new(void);
-
-/**
- * @brief Records one round's results.
- *
- * Any new evidence puts the no-progress counter back to zero, so the policy
- * can never stop a session that is still finding normative material.
- *
- * @param self         The tracker.
- * @param round_index  Number of the round, recorded in `by_round`.
- * @param results      List of `[name, text, payload]` lists, one per tool result.
- * @param ledger       Evidence ledger, as for
- *                     evidence_progress_evidence_signature(); NULL for none.
- * @return Whether the round added evidence; true as well for a round that
- *         used no evidence tool, which is not counted.
- */
-
-bool progress_tracker_observe_round(struct progress_tracker *self, int64_t round_index,
-				    const sp_val *results, struct evidence_ledger *ledger);
-
-/**
- * @brief Tells whether retrieval has stopped establishing anything.
- *
- * @param self  The tracker.
- * @return true once EVIDENCE_PROGRESS_NO_PROGRESS_LIMIT rounds in a row added nothing.
- */
-
-bool progress_tracker_exhausted(const struct progress_tracker *self);
 
 /**
  * @brief Tells whether the loop should stop for exhaustion.
@@ -128,7 +128,7 @@ bool progress_tracker_exhausted(const struct progress_tracker *self);
  * @return true when the loop should stop.
  */
 
-bool evidence_progress_should_terminate(const struct progress_tracker *tracker, bool bound,
+bool evidence_progress_should_terminate(const ProgressTracker *tracker, bool bound,
 					const char *answer, const sp_val *calls);
 
 /**
@@ -147,8 +147,8 @@ bool evidence_progress_should_terminate(const struct progress_tracker *tracker, 
  * @return The text.
  */
 
-char *evidence_progress_bounded_absence(const char *question, const struct evidence_ledger *ledger,
-					const struct progress_tracker *tracker, const char *reason,
-					int64_t rounds, const struct sp_strv *sources);
+char *evidence_progress_bounded_absence(const char *question, const EvidenceLedger *ledger,
+					const ProgressTracker *tracker, const char *reason,
+					int64_t rounds, const Strv *sources);
 
 #endif

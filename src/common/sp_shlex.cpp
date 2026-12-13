@@ -114,7 +114,7 @@ static void skip_line(struct lexer *lx)
 
 static int read_token(struct lexer *lx, char **token)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	bool quoted = false;
 	int escaped_state = STATE_BLANK;
 	int c;
@@ -137,12 +137,12 @@ static int read_token(struct lexer *lx, char **token)
 				escaped_state = STATE_WORD;
 				lx->state = c;
 			} else if (in_set(lx->punct, c)) {
-				sp_buf_addc(buf, (char)c);
+				buf->addc((char)c);
 				lx->state = STATE_PUNCT;
 			} else if (is_quote(c)) {
 				lx->state = c;
 			} else {
-				sp_buf_addc(buf, (char)c);
+				buf->addc((char)c);
 				lx->state = STATE_WORD;
 			}
 		} else if (is_quote(lx->state)) {
@@ -157,7 +157,7 @@ static int read_token(struct lexer *lx, char **token)
 				escaped_state = lx->state;
 				lx->state = c;
 			} else {
-				sp_buf_addc(buf, (char)c);
+				buf->addc((char)c);
 			}
 		} else if (lx->state == '\\') {
 			if (!c)
@@ -166,9 +166,9 @@ static int read_token(struct lexer *lx, char **token)
 			/* Inside quotes only the quote and the backslash can be escaped. */
 
 			if (is_quote(escaped_state) && c != lx->state && c != escaped_state)
-				sp_buf_addc(buf, (char)lx->state);
+				buf->addc((char)lx->state);
 
-			sp_buf_addc(buf, (char)c);
+			buf->addc((char)c);
 			lx->state = escaped_state;
 		} else {
 			if (!c) {
@@ -187,7 +187,7 @@ static int read_token(struct lexer *lx, char **token)
 					break;
 			} else if (lx->state == STATE_PUNCT) {
 				if (in_set(lx->punct, c)) {
-					sp_buf_addc(buf, (char)c);
+					buf->addc((char)c);
 				} else {
 					lx->pushback = c;
 					lx->state = STATE_BLANK;
@@ -199,7 +199,7 @@ static int read_token(struct lexer *lx, char **token)
 				escaped_state = STATE_WORD;
 				lx->state = c;
 			} else if (!in_set(lx->punct, c)) {
-				sp_buf_addc(buf, (char)c);
+				buf->addc((char)c);
 			} else {
 				lx->pushback = c;
 				lx->state = STATE_BLANK;
@@ -213,7 +213,7 @@ static int read_token(struct lexer *lx, char **token)
 	if (!quoted && !buf->len)
 		return 0;
 
-	*token = sp_strdup(sp_buf_str(buf));
+	*token = sp_strdup(buf->str());
 
 	return 1;
 }
@@ -228,15 +228,15 @@ static int read_token(struct lexer *lx, char **token)
  * @exception ValueError for an unbalanced quote or a trailing backslash.
  */
 
-static struct sp_strv *lex(const char *s, const char *commenters, const char *punct)
+static Strv *lex(const char *s, const char *commenters, const char *punct)
 {
 	struct lexer lx = { s, commenters, punct, STATE_BLANK, -1 };
-	struct sp_strv *tokens = sp_strv_new();
+	Strv *tokens = Strv::create();
 	char *token = NULL;
 	int rc;
 
 	while ((rc = read_token(&lx, &token)) > 0)
-		sp_strv_push(tokens, token);
+		tokens->push(token);
 
 	return rc < 0 ? NULL : tokens;
 }
@@ -254,10 +254,10 @@ static struct sp_strv *lex(const char *s, const char *commenters, const char *pu
  *            "s argument must not be None" when s is NULL.
  */
 
-struct sp_strv *sp_shlex_split(const char *s)
+Strv *sp_shlex_split(const char *s)
 {
 	if (!s)
-		return static_cast<sp_strv*>(sp_raise(&ValueError, "s argument must not be None"));
+		return static_cast<Strv*>(sp_raise(&ValueError, "s argument must not be None"));
 
 	return lex(s, "", "");
 }
@@ -273,10 +273,10 @@ struct sp_strv *sp_shlex_split(const char *s)
  * @exception ValueError as sp_shlex_split().
  */
 
-struct sp_strv *sp_shlex_split_comments(const char *s)
+Strv *sp_shlex_split_comments(const char *s)
 {
 	if (!s)
-		return static_cast<sp_strv*>(sp_raise(&ValueError, "s argument must not be None"));
+		return static_cast<Strv*>(sp_raise(&ValueError, "s argument must not be None"));
 
 	return lex(s, "#", "");
 }
@@ -295,7 +295,7 @@ struct sp_strv *sp_shlex_split_comments(const char *s)
  * @exception ValueError "No closing quotation" or "No escaped character".
  */
 
-struct sp_strv *sp_shlex_tokens(const char *s, const char *punctuation_chars)
+Strv *sp_shlex_tokens(const char *s, const char *punctuation_chars)
 {
 	return lex(s ? s : "", "#", punctuation_chars ? punctuation_chars : "");
 }
@@ -312,7 +312,7 @@ struct sp_strv *sp_shlex_tokens(const char *s, const char *punctuation_chars)
 
 char *sp_shlex_quote(const char *s)
 {
-	struct sp_buf *buf;
+	Buf *buf;
 	const char *p;
 	bool safe = true;
 
@@ -331,19 +331,19 @@ char *sp_shlex_quote(const char *s)
 
 	/* A single quote cannot be escaped inside single quotes: it goes in double ones. */
 
-	buf = sp_buf_new();
-	sp_buf_addc(buf, '\'');
+	buf = Buf::create();
+	buf->addc('\'');
 
 	for (p = s; *p; p++) {
 		if (*p == '\'')
-			sp_buf_add(buf, "'\"'\"'");
+			buf->add("'\"'\"'");
 		else
-			sp_buf_addc(buf, *p);
+			buf->addc(*p);
 	}
 
-	sp_buf_addc(buf, '\'');
+	buf->addc('\'');
 
-	return sp_strdup(sp_buf_str(buf));
+	return sp_strdup(buf->str());
 }
 
 /**
@@ -353,13 +353,13 @@ char *sp_shlex_quote(const char *s)
  * @return The quoted words separated by one space.
  */
 
-char *sp_shlex_join(const struct sp_strv *argv)
+char *sp_shlex_join(const Strv *argv)
 {
-	struct sp_strv *quoted = sp_strv_new();
+	Strv *quoted = Strv::create();
 	size_t i;
 
 	for (i = 0; argv && i < argv->len; i++)
-		sp_strv_push(quoted, sp_shlex_quote(argv->items[i]));
+		quoted->push(sp_shlex_quote(argv->items[i]));
 
 	return sp_join(" ", quoted);
 }

@@ -54,6 +54,6 @@ const sp_val *catalog_tools(void);
  * @return The shared table (struct catalog_case *); not to be modified.
  */
 
-const struct sp_vec *catalog_cases(void);
+const Vec *catalog_cases(void);
 
 #endif

@@ -55,33 +55,6 @@ struct sql_shared {
 };
 
 /**
- * @brief A database connection.
- */
-
-struct sp_sql {
-	struct sql_shared *shared;
-	const char *begin;      /**< Statement that opens the implicit transaction, or NULL. */
-	bool check_same_thread;
-	unsigned long thread;   /**< Thread that opened the connection. */
-	enum sp_sql_row_kind row_kind;
-};
-
-/**
- * @brief The result of one execution.
- */
-
-struct sp_sql_cursor {
-	struct sp_sql *db;
-	struct sql_stmt *stmt;   /**< Statement positioned on the next row, or NULL. */
-	struct sp_strv *columns; /**< Result column names, or NULL. */
-	int64_t rowcount;
-	int64_t lastrowid;
-	bool is_dml;
-	bool closed;
-	enum sp_sql_row_kind row_kind;
-};
-
-/**
  * @brief Frees the shared block of a connection nobody refers to any more.
  *
  * @param shared  The block, unlocked.
@@ -212,7 +185,7 @@ static void connection_finalize(void *obj, void *ctx)
 
 static void cursor_finalize(void *obj, void *ctx)
 {
-	struct sp_sql_cursor *cur = static_cast<sp_sql_cursor*>(obj);
+	SqlCursor *cur = static_cast<SqlCursor*>(obj);
 
 	if (cur->stmt)
 		stmt_release(cur->stmt);
@@ -284,7 +257,7 @@ static void *raise_db(sqlite3 *handle)
  * @exception SqliteProgrammingError for a foreign thread or a closed database.
  */
 
-static sqlite3 *check_connection(struct sp_sql *db)
+static sqlite3 *check_connection(Sql *db)
 {
 	unsigned long self = (unsigned long)pthread_self();
 
@@ -459,7 +432,7 @@ static int bind_value(sqlite3_stmt *st, int pos, const sp_val *v)
 		rc = sqlite3_bind_text(st, pos, v->u.s, -1, SQLITE_TRANSIENT);
 		break;
 	case SPV_PTR:
-		bytes = sp_sql_as_bytes(v);
+		bytes = Sql::as_bytes(v);
 		if (!bytes)
 			break;
 
@@ -546,9 +519,9 @@ static int bind_parameters(sqlite3_stmt *st, const sp_val *params)
  * @return The cursor, with no statement and a row count of -1.
  */
 
-static struct sp_sql_cursor *cursor_new(struct sp_sql *db)
+static SqlCursor *cursor_new(Sql *db)
 {
-	struct sp_sql_cursor *cur = SP_NEW(struct sp_sql_cursor);
+	SqlCursor *cur = SP_NEW(SqlCursor);
 
 	cur->db = db;
 	cur->rowcount = -1;
@@ -564,7 +537,7 @@ static struct sp_sql_cursor *cursor_new(struct sp_sql *db)
  * @param cur  The cursor.
  */
 
-static void cursor_release(struct sp_sql_cursor *cur)
+static void cursor_release(SqlCursor *cur)
 {
 	if (cur->stmt)
 		stmt_release(cur->stmt);
@@ -579,7 +552,7 @@ static void cursor_release(struct sp_sql_cursor *cur)
  * @param st   Its statement.
  */
 
-static void cursor_describe(struct sp_sql_cursor *cur, sqlite3_stmt *st)
+static void cursor_describe(SqlCursor *cur, sqlite3_stmt *st)
 {
 	int count = sqlite3_column_count(st);
 	int i;
@@ -587,10 +560,10 @@ static void cursor_describe(struct sp_sql_cursor *cur, sqlite3_stmt *st)
 	if (cur->columns || count <= 0)
 		return;
 
-	cur->columns = sp_strv_new();
+	cur->columns = Strv::create();
 
 	for (i = 0; i < count; i++)
-		sp_strv_push(cur->columns, sp_strdup(sqlite3_column_name(st, i)));
+		cur->columns->push(sp_strdup(sqlite3_column_name(st, i)));
 }
 
 /**
@@ -607,11 +580,11 @@ static void cursor_describe(struct sp_sql_cursor *cur, sqlite3_stmt *st)
  * @return The cursor; NULL with a pending error.
  */
 
-static struct sp_sql_cursor *run_query(struct sp_sql *db, const char *sql, const sp_val *params,
+static SqlCursor *run_query(Sql *db, const char *sql, const sp_val *params,
 				       bool multiple)
 {
 	sqlite3 *handle = check_connection(db);
-	struct sp_sql_cursor *cur;
+	SqlCursor *cur;
 	sqlite3_stmt *st = NULL;
 	const char *tail = NULL;
 	size_t runs, i;
@@ -621,17 +594,17 @@ static struct sp_sql_cursor *run_query(struct sp_sql *db, const char *sql, const
 		return NULL;
 
 	if (multiple && params && !spv_is_list(params))
-		return static_cast<sp_sql_cursor*>(sp_raise(&SqliteProgrammingError, "parameters are of unsupported type"));
+		return static_cast<SqlCursor*>(sp_raise(&SqliteProgrammingError, "parameters are of unsupported type"));
 
 	sql = sql ? sql : "";
 
 	if (sqlite3_prepare_v2(handle, sql, -1, &st, &tail) != SQLITE_OK)
-		return static_cast<sp_sql_cursor*>(raise_db(handle));
+		return static_cast<SqlCursor*>(raise_db(handle));
 
 	if (tail && lstrip_sql(tail)) {
 		sqlite3_finalize(st);
 
-		return static_cast<sp_sql_cursor*>(sp_raise(&SqliteProgrammingError,
+		return static_cast<SqlCursor*>(sp_raise(&SqliteProgrammingError,
 				"You can only execute one statement at a time."));
 	}
 
@@ -705,7 +678,7 @@ error:
  * @exception SqliteOperationalError when a TEXT value is not valid UTF-8.
  */
 
-static sp_val *build_row(struct sp_sql_cursor *cur, sqlite3_stmt *st)
+static sp_val *build_row(SqlCursor *cur, sqlite3_stmt *st)
 {
 	bool named = cur->row_kind == SP_SQL_ROW_NAMED;
 	sp_val *row = named ? spv_dict() : spv_list();
@@ -740,7 +713,7 @@ static sp_val *build_row(struct sp_sql_cursor *cur, sqlite3_stmt *st)
 			item = spv_str(sp_strndup(text, len));
 			break;
 		default:
-			item = sp_sql_bytes(sqlite3_column_blob(st, i),
+			item = Sql::bytes(sqlite3_column_blob(st, i),
 					    (size_t)sqlite3_column_bytes(st, i));
 			break;
 		}
@@ -769,7 +742,7 @@ static sp_val *build_row(struct sp_sql_cursor *cur, sqlite3_stmt *st)
  * @return A SPV_PTR value tagged SP_SQL_BYTES_TAG that holds a struct sp_bytes.
  */
 
-sp_val *sp_sql_bytes(const void *data, size_t len)
+sp_val *Sql::bytes(const void *data, size_t len)
 {
 	struct sp_bytes *bytes = SP_NEW(struct sp_bytes);
 	uint8_t *copy = static_cast<uint8_t*>(sp_alloc_atomic(len + 1));
@@ -785,13 +758,13 @@ sp_val *sp_sql_bytes(const void *data, size_t len)
 }
 
 /**
- * @brief Tells whether a value is a byte string made by sp_sql_bytes().
+ * @brief Tells whether a value is a byte string made by Sql::bytes().
  *
  * @param v  Any value, NULL included.
  * @return true for a BLOB value.
  */
 
-bool sp_sql_is_bytes(const sp_val *v)
+bool Sql::is_bytes(const sp_val *v)
 {
 	return spv_kind(v) == SPV_PTR && sp_streq(v->tag, SP_SQL_BYTES_TAG);
 }
@@ -803,9 +776,9 @@ bool sp_sql_is_bytes(const sp_val *v)
  * @return The byte string, or NULL when v is not a BLOB value.
  */
 
-const struct sp_bytes *sp_sql_as_bytes(const sp_val *v)
+const struct sp_bytes *Sql::as_bytes(const sp_val *v)
 {
-	return sp_sql_is_bytes(v) ? static_cast<const struct sp_bytes *>(spv_as_ptr(v)) : NULL;
+	return Sql::is_bytes(v) ? static_cast<const struct sp_bytes *>(spv_as_ptr(v)) : NULL;
 }
 
 /**
@@ -818,12 +791,12 @@ const struct sp_bytes *sp_sql_as_bytes(const sp_val *v)
  * @exception ValueError when the isolation level is not one of the four allowed.
  */
 
-struct sp_sql *sp_sql_connect(const char *path, const struct sp_sql_opts *opts)
+Sql *Sql::connect(const char *path, const struct sp_sql_opts *opts)
 {
 	static const struct sp_sql_opts defaults = SP_SQL_OPTS_INIT;
 	static const char *const levels[] = { "", "DEFERRED", "IMMEDIATE", "EXCLUSIVE" };
 	struct sql_shared *shared;
-	struct sp_sql *db;
+	Sql *db;
 	sqlite3 *handle = NULL;
 	const char *begin = NULL;
 	size_t i;
@@ -838,7 +811,7 @@ struct sp_sql *sp_sql_connect(const char *path, const struct sp_sql_opts *opts)
 		}
 
 		if (!begin)
-			return static_cast<sp_sql*>(sp_raise(&ValueError, "isolation_level string must be '', "
+			return static_cast<Sql*>(sp_raise(&ValueError, "isolation_level string must be '', "
 					"'DEFERRED', 'IMMEDIATE', or 'EXCLUSIVE'"));
 	}
 
@@ -847,7 +820,7 @@ struct sp_sql *sp_sql_connect(const char *path, const struct sp_sql_opts *opts)
 			     (opts->uri ? SQLITE_OPEN_URI : 0), NULL);
 
 	if (!handle && rc == SQLITE_NOMEM)
-		return static_cast<sp_sql*>(sp_raise(&MemoryError, "%s", ""));
+		return static_cast<Sql*>(sp_raise(&MemoryError, "%s", ""));
 
 	if (rc != SQLITE_OK) {
 		raise_db(handle);
@@ -865,7 +838,7 @@ struct sp_sql *sp_sql_connect(const char *path, const struct sp_sql_opts *opts)
 	pthread_mutex_init(&shared->lock, NULL);
 	shared->db = handle;
 
-	db = SP_NEW(struct sp_sql);
+	db = SP_NEW(Sql);
 	db->shared = shared;
 	db->begin = begin;
 	db->check_same_thread = opts->check_same_thread;
@@ -887,7 +860,7 @@ struct sp_sql *sp_sql_connect(const char *path, const struct sp_sql_opts *opts)
  * @exception SqliteProgrammingError when called from a foreign thread.
  */
 
-int sp_sql_close(struct sp_sql *db)
+int Sql::close(Sql *db)
 {
 	if (db->shared->db && !check_connection(db))
 		return -1;
@@ -900,25 +873,23 @@ int sp_sql_close(struct sp_sql *db)
 /**
  * @brief The underlying sqlite3 handle, for what this module does not wrap.
  *
- * @param db  The connection.
  * @return The handle, or NULL once the connection is closed.
  */
 
-struct sqlite3 *sp_sql_handle(struct sp_sql *db)
+struct sqlite3 *Sql::handle()
 {
-	return db->shared->db;
+	return this->shared->db;
 }
 
 /**
  * @brief Selects the shape of the rows returned by cursors created from now on.
  *
- * @param db    The connection.
  * @param kind  Lists or dicts.
  */
 
-void sp_sql_set_row_factory(struct sp_sql *db, enum sp_sql_row_kind kind)
+void Sql::set_row_factory(enum sp_sql_row_kind kind)
 {
-	db->row_kind = kind;
+	this->row_kind = kind;
 }
 
 /**
@@ -926,9 +897,8 @@ void sp_sql_set_row_factory(struct sp_sql *db, enum sp_sql_row_kind kind)
  *
  * params is a list for `?` placeholders, a dict for `:name` placeholders, or
  * NULL when the statement has none. Each parameter is None (NULL), a bool or
- * an int, a float, a str, or a value made by sp_sql_bytes().
+ * an int, a float, a str, or a value made by Sql::bytes().
  *
- * @param db      The connection.
  * @param sql     One SQL statement.
  * @param params  The parameters, or NULL.
  * @return A cursor positioned before the first row; NULL with a pending error.
@@ -938,28 +908,26 @@ void sp_sql_set_row_factory(struct sp_sql *db, enum sp_sql_row_kind kind)
  *            as reported by SQLite, with its message.
  */
 
-struct sp_sql_cursor *sp_sql_execute(struct sp_sql *db, const char *sql, const sp_val *params)
+SqlCursor *Sql::execute(const char *sql, const sp_val *params)
 {
-	return run_query(db, sql, params, false);
+	return run_query(this, sql, params, false);
 }
 
 /**
  * @brief Runs one data-modifying statement once per parameter set.
  *
- * @param db          The connection.
  * @param sql         One INSERT, UPDATE, DELETE or REPLACE statement.
  * @param param_sets  A list of lists or of dicts; list rows returned by a
  *                    query can be passed as they are. NULL runs nothing.
  * @return A cursor whose row count is the total of the runs; NULL with a
  *         pending error.
  * @exception SqliteProgrammingError when the statement only reads, and as
- *            sp_sql_execute().
+ *            Sql::execute().
  */
 
-struct sp_sql_cursor *sp_sql_executemany(struct sp_sql *db, const char *sql,
-					 const sp_val *param_sets)
+SqlCursor *Sql::executemany(const char *sql, const sp_val *param_sets)
 {
-	return run_query(db, sql, param_sets, true);
+	return run_query(this, sql, param_sets, true);
 }
 
 /**
@@ -968,15 +936,14 @@ struct sp_sql_cursor *sp_sql_executemany(struct sp_sql *db, const char *sql,
  * A transaction left open by earlier statements is committed first. The
  * statements before a failing one stay executed.
  *
- * @param db      The connection.
  * @param script  The statements.
  * @return A cursor without rows; NULL with a pending error.
- * @exception SqliteError and its subclasses, as sp_sql_execute().
+ * @exception SqliteError and its subclasses, as Sql::execute().
  */
 
-struct sp_sql_cursor *sp_sql_executescript(struct sp_sql *db, const char *script)
+SqlCursor *Sql::executescript(const char *script)
 {
-	sqlite3 *handle = check_connection(db);
+	sqlite3 *handle = check_connection(this);
 	const char *tail;
 	sqlite3_stmt *st;
 	int rc;
@@ -988,7 +955,7 @@ struct sp_sql_cursor *sp_sql_executescript(struct sp_sql *db, const char *script
 
 	if (!sqlite3_get_autocommit(handle)) {
 		if (sqlite3_exec(handle, "COMMIT", NULL, NULL, NULL) != SQLITE_OK)
-			return static_cast<sp_sql_cursor*>(raise_db(handle));
+			return static_cast<SqlCursor*>(raise_db(handle));
 	}
 
 	for (;;) {
@@ -1002,7 +969,7 @@ struct sp_sql_cursor *sp_sql_executescript(struct sp_sql *db, const char *script
 		}
 
 		if (rc != SQLITE_OK)
-			return static_cast<sp_sql_cursor*>(raise_db(handle));
+			return static_cast<SqlCursor*>(raise_db(handle));
 
 		if (!*tail)
 			break;
@@ -1010,30 +977,29 @@ struct sp_sql_cursor *sp_sql_executescript(struct sp_sql *db, const char *script
 		script = tail;
 	}
 
-	SQL_KEEP_ALIVE(db);
+	SQL_KEEP_ALIVE(this);
 
-	return cursor_new(db);
+	return cursor_new(this);
 }
 
 /**
  * @brief Runs a statement and returns its first row, leaving no cursor open.
  *
- * @param db      The connection.
  * @param sql     One SQL statement.
  * @param params  The parameters, or NULL.
  * @return The row; NULL when there is none or, with a pending error, on failure.
- * @exception SqliteError and its subclasses, as sp_sql_execute().
+ * @exception SqliteError and its subclasses, as Sql::execute().
  */
 
-sp_val *sp_sql_query_one(struct sp_sql *db, const char *sql, const sp_val *params)
+sp_val *Sql::query_one(const char *sql, const sp_val *params)
 {
-	struct sp_sql_cursor *cur = sp_sql_execute(db, sql, params);
+	SqlCursor *cur = this->execute(sql, params);
 	sp_val *row;
 
 	if (!cur)
 		return NULL;
 
-	row = sp_sql_fetchone(cur);
+	row = Sql::fetchone(cur);
 	cursor_release(cur);
 	SQL_KEEP_ALIVE(cur);
 
@@ -1043,21 +1009,20 @@ sp_val *sp_sql_query_one(struct sp_sql *db, const char *sql, const sp_val *param
 /**
  * @brief Runs a statement and returns all its rows.
  *
- * @param db      The connection.
  * @param sql     One SQL statement.
  * @param params  The parameters, or NULL.
  * @return A list of rows; NULL with a pending error.
- * @exception SqliteError and its subclasses, as sp_sql_execute().
+ * @exception SqliteError and its subclasses, as Sql::execute().
  */
 
-sp_val *sp_sql_query_all(struct sp_sql *db, const char *sql, const sp_val *params)
+sp_val *Sql::query_all(const char *sql, const sp_val *params)
 {
-	struct sp_sql_cursor *cur = sp_sql_execute(db, sql, params);
+	SqlCursor *cur = this->execute(sql, params);
 
 	if (!cur)
 		return NULL;
 
-	return sp_sql_fetchall(cur);
+	return Sql::fetchall(cur);
 }
 
 /**
@@ -1074,7 +1039,7 @@ sp_val *sp_sql_query_all(struct sp_sql *db, const char *sql, const sp_val *param
  *            reported by SQLite.
  */
 
-sp_val *sp_sql_fetchone(struct sp_sql_cursor *cur)
+sp_val *Sql::fetchone(SqlCursor *cur)
 {
 	sqlite3 *handle = check_connection(cur->db);
 	sqlite3_stmt *st;
@@ -1119,15 +1084,15 @@ sp_val *sp_sql_fetchone(struct sp_sql_cursor *cur)
  *
  * @param cur  The cursor.
  * @return A list of rows; NULL with a pending error.
- * @exception SqliteError and its subclasses, as sp_sql_fetchone().
+ * @exception SqliteError and its subclasses, as Sql::fetchone().
  */
 
-sp_val *sp_sql_fetchall(struct sp_sql_cursor *cur)
+sp_val *Sql::fetchall(SqlCursor *cur)
 {
 	sp_val *rows = spv_list();
 	sp_val *row;
 
-	while ((row = sp_sql_fetchone(cur)))
+	while ((row = Sql::fetchone(cur)))
 		spv_append(rows, row);
 
 	if (sp_err())
@@ -1141,10 +1106,10 @@ sp_val *sp_sql_fetchall(struct sp_sql_cursor *cur)
  *
  * @param cur  The cursor.
  * @return The count for INSERT, UPDATE, DELETE and REPLACE (summed over the
- *         runs of sp_sql_executemany()); -1 for any other statement.
+ *         runs of Sql::executemany()); -1 for any other statement.
  */
 
-int64_t sp_sql_rowcount(const struct sp_sql_cursor *cur)
+int64_t Sql::rowcount(const SqlCursor *cur)
 {
 	return cur->rowcount;
 }
@@ -1154,10 +1119,10 @@ int64_t sp_sql_rowcount(const struct sp_sql_cursor *cur)
  *
  * @param cur  The cursor.
  * @return The row id; 0 when nothing was inserted yet and for cursors made by
- *         sp_sql_executemany() and sp_sql_executescript().
+ *         Sql::executemany() and Sql::executescript().
  */
 
-int64_t sp_sql_lastrowid(const struct sp_sql_cursor *cur)
+int64_t Sql::lastrowid(const SqlCursor *cur)
 {
 	return cur->lastrowid;
 }
@@ -1169,7 +1134,7 @@ int64_t sp_sql_lastrowid(const struct sp_sql_cursor *cur)
  * @return The names in order; NULL when the statement returns no column.
  */
 
-const struct sp_strv *sp_sql_columns(const struct sp_sql_cursor *cur)
+const Strv *Sql::columns(const SqlCursor *cur)
 {
 	return cur->columns;
 }
@@ -1177,13 +1142,12 @@ const struct sp_strv *sp_sql_columns(const struct sp_sql_cursor *cur)
 /**
  * @brief Abandons the rest of the result and releases the statement.
  *
- * @param cur  The cursor; fetching from it afterwards is an error.
  */
 
-void sp_sql_cursor_close(struct sp_sql_cursor *cur)
+void SqlCursor::close()
 {
-	cursor_release(cur);
-	cur->closed = true;
+	cursor_release(this);
+	this->closed = true;
 }
 
 /**
@@ -1194,9 +1158,9 @@ void sp_sql_cursor_close(struct sp_sql_cursor *cur)
  * @return The value; NULL (None) when out of range.
  */
 
-sp_val *sp_sql_row_at(const sp_val *row, int64_t index)
+sp_val *Sql::row_at(const sp_val *row, int64_t index)
 {
-	const struct sp_map *map;
+	const Map *map;
 
 	if (!spv_is_dict(row))
 		return spv_at(row, index);
@@ -1215,15 +1179,14 @@ sp_val *sp_sql_row_at(const sp_val *row, int64_t index)
 /**
  * @brief Commits the open transaction, if any.
  *
- * @param db  The connection.
  * @return 0, or -1 with a pending error.
  * @exception SqliteProgrammingError for a closed database.
  * @exception SqliteOperationalError when SQLite refuses the commit.
  */
 
-int sp_sql_commit(struct sp_sql *db)
+int Sql::commit()
 {
-	sqlite3 *handle = check_connection(db);
+	sqlite3 *handle = check_connection(this);
 	int rc = 0;
 
 	if (!handle)
@@ -1232,7 +1195,7 @@ int sp_sql_commit(struct sp_sql *db)
 	if (!sqlite3_get_autocommit(handle))
 		rc = exec_simple(handle, "COMMIT");
 
-	SQL_KEEP_ALIVE(db);
+	SQL_KEEP_ALIVE(this);
 
 	return rc;
 }
@@ -1240,14 +1203,13 @@ int sp_sql_commit(struct sp_sql *db)
 /**
  * @brief Rolls the open transaction back, if any.
  *
- * @param db  The connection.
  * @return 0, or -1 with a pending error.
  * @exception SqliteProgrammingError for a closed database.
  */
 
-int sp_sql_rollback(struct sp_sql *db)
+int Sql::rollback()
 {
-	sqlite3 *handle = check_connection(db);
+	sqlite3 *handle = check_connection(this);
 	int rc = 0;
 
 	if (!handle)
@@ -1256,7 +1218,7 @@ int sp_sql_rollback(struct sp_sql *db)
 	if (!sqlite3_get_autocommit(handle))
 		rc = exec_simple(handle, "ROLLBACK");
 
-	SQL_KEEP_ALIVE(db);
+	SQL_KEEP_ALIVE(this);
 
 	return rc;
 }
@@ -1268,7 +1230,7 @@ int sp_sql_rollback(struct sp_sql *db)
  * @return true between a BEGIN, implicit or not, and its commit or rollback.
  */
 
-bool sp_sql_in_transaction(struct sp_sql *db)
+bool Sql::in_transaction(Sql *db)
 {
 	return db->shared->db && !sqlite3_get_autocommit(db->shared->db);
 }
@@ -1276,14 +1238,13 @@ bool sp_sql_in_transaction(struct sp_sql *db)
 /**
  * @brief Rows inserted, updated or deleted since the connection was opened.
  *
- * @param db  The connection.
  * @return The count; -1 with a pending error for a closed database.
  * @exception SqliteProgrammingError for a closed database.
  */
 
-int64_t sp_sql_total_changes(struct sp_sql *db)
+int64_t Sql::total_changes()
 {
-	sqlite3 *handle = check_connection(db);
+	sqlite3 *handle = check_connection(this);
 
 	if (!handle)
 		return -1;
@@ -1299,30 +1260,29 @@ int64_t sp_sql_total_changes(struct sp_sql *db)
  * commit fails); with a pending error it is rolled back and the error stays
  * pending. The connection stays open.
  *
- * @param db  The connection.
  * @return 0 when committed; -1 with a pending error otherwise.
  * @exception SqliteError and its subclasses, from the commit or the rollback.
  */
 
-int sp_sql_with_exit(struct sp_sql *db)
+int Sql::with_exit()
 {
 	struct sp_err_state *saved;
 
 	if (!sp_err()) {
-		if (sp_sql_commit(db) == 0)
+		if (this->commit() == 0)
 			return 0;
 
 		/* Unlock the database; the commit's error is the one to report. */
 
 		saved = sp_err_fetch();
-		if (sp_sql_rollback(db) == 0)
+		if (this->rollback() == 0)
 			sp_err_restore(saved);
 
 		return -1;
 	}
 
 	saved = sp_err_fetch();
-	if (sp_sql_rollback(db) == 0)
+	if (this->rollback() == 0)
 		sp_err_restore(saved);
 
 	return -1;
@@ -1331,16 +1291,15 @@ int sp_sql_with_exit(struct sp_sql *db)
 /**
  * @brief Runs fn and commits, or rolls back when fn fails.
  *
- * @param db   The connection.
  * @param fn   The statements of the transaction.
  * @param ctx  Passed to fn.
  * @return 0 when committed; -1 with the pending error of fn or of the commit.
  */
 
-int sp_sql_transaction(struct sp_sql *db, sp_sql_txn_fn fn, void *ctx)
+int Sql::transaction(sp_sql_txn_fn fn, void *ctx)
 {
-	if (fn(ctx, db) < 0 && !sp_err())
+	if (fn(ctx, this) < 0 && !sp_err())
 		sp_raise(&RuntimeError, "transaction body failed without an error");
 
-	return sp_sql_with_exit(db);
+	return this->with_exit();
 }

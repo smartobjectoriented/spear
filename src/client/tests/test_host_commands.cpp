@@ -24,7 +24,7 @@ static void test_recognised(void)
 static void test_words(void)
 {
 	const char *problem;
-	struct sp_strv *words;
+	Strv *words;
 
 	words = host_commands_words("spear-capability invoke a/b '{\"x\": 1}'", "spear-capability",
 				    &problem);

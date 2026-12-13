@@ -106,18 +106,18 @@ const sp_val *generate_diagrams_legend(void)
  * @return The names.
  */
 
-const struct sp_strv *generate_diagrams_order(void)
+const Strv *generate_diagrams_order(void)
 {
-	static struct sp_strv *names;
+	static Strv *names;
 	size_t i;
 
 	if (names)
 		return names;
 
-	names = sp_strv_new();
+	names = Strv::create();
 
 	for (i = 0; i < SP_ARRAY_LEN(order); i++)
-		sp_strv_push(names, order[i]);
+		names->push(order[i]);
 
 	return names;
 }
@@ -130,10 +130,10 @@ const struct sp_strv *generate_diagrams_order(void)
  * @return The lines; one empty line for an empty text.
  */
 
-struct sp_strv *generate_diagrams_wrap(const char *s, int64_t width)
+Strv *generate_diagrams_wrap(const char *s, int64_t width)
 {
 	struct sp_text_wrap_opts opts = SP_TEXT_WRAP_DEFAULTS;
-	struct sp_strv *lines;
+	Strv *lines;
 
 	opts.width = width;
 	opts.break_long_words = false;
@@ -141,7 +141,7 @@ struct sp_strv *generate_diagrams_wrap(const char *s, int64_t width)
 	lines = sp_text_wrap(s, &opts);
 
 	if (!lines || !lines->len)
-		return sp_strv_of("", NULL);
+		return Strv::of("", NULL);
 
 	return lines;
 }
@@ -194,14 +194,14 @@ struct generate_diagrams_layout generate_diagrams_layout(const sp_val *nodes)
 	span = cols * W + (cols - 1) * GX;
 	result.width = 2 * M + span > 1020 ? 2 * M + span : 1020;
 	offset = (double)(result.width - span) / 2;
-	result.boxes = sp_map_new();
+	result.boxes = Map::create();
 
 	SPV_LIST_FOREACH(nodes, n) {
 		struct generate_diagrams_box *box = SP_NEW(struct generate_diagrams_box);
 
 		box->x = offset + (double)(spv_as_int(spv_at(n, 1), 0) * (W + GX));
 		box->y = 114 + spv_as_int(spv_at(n, 2), 0) * (H + GY);
-		sp_map_set(result.boxes, spv_as_str(spv_at(n, 0)), box);
+		result.boxes->set(spv_as_str(spv_at(n, 0)), box);
 	}
 
 	result.bottom = 114 + rows * H + (rows - 1) * GY;
@@ -254,17 +254,17 @@ int generate_diagrams_validate(const sp_val *spec)
 {
 	const char *name = spv_as_str(spv_at(spec, 0));
 	const sp_val *nodes = spv_at(spec, 3), *edges = spv_at(spec, 4);
-	struct sp_set *keys = sp_set_new(), *positions = sp_set_new();
+	Set *keys = Set::create(), *positions = Set::create();
 	struct generate_diagrams_layout layout;
 	sp_val *n, *edge;
 
 	SPV_LIST_FOREACH(nodes, n) {
-		sp_set_add(keys, spv_as_str(spv_at(n, 0)));
-		sp_set_add(positions, sp_fmt("%s,%s", spv_to_str(spv_at(n, 1)),
+		Set::add(keys, spv_as_str(spv_at(n, 0)));
+		Set::add(positions, sp_fmt("%s,%s", spv_to_str(spv_at(n, 1)),
 					     spv_to_str(spv_at(n, 2))));
 	}
 
-	if (sp_set_len(keys) != spv_len(nodes) || sp_set_len(positions) != spv_len(nodes))
+	if (Set::len(keys) != spv_len(nodes) || Set::len(positions) != spv_len(nodes))
 		return SP_RAISE_INT(&ValueError, "%s: duplicate node or position", name);
 
 	layout = generate_diagrams_layout(nodes);
@@ -275,11 +275,11 @@ int generate_diagrams_validate(const sp_val *spec)
 		const char *key;
 		double p[4];
 
-		if (!sp_map_has(layout.boxes, a) || !sp_map_has(layout.boxes, b))
+		if (!layout.boxes->has(a) || !layout.boxes->has(b))
 			return SP_RAISE_INT(&ValueError, "%s: unknown edge endpoint", name);
 
-		if (generate_diagrams_endpoints(static_cast<const struct generate_diagrams_box*>(sp_map_get(layout.boxes, a)),
-						static_cast<const struct generate_diagrams_box*>(sp_map_get(layout.boxes, b)), p))
+		if (generate_diagrams_endpoints(static_cast<const struct generate_diagrams_box*>(layout.boxes->get(a)),
+						static_cast<const struct generate_diagrams_box*>(layout.boxes->get(b)), p))
 			return -1;
 
 		SP_MAP_FOREACH(layout.boxes, key, box) {
@@ -310,22 +310,22 @@ int generate_diagrams_validate(const sp_val *spec)
  * @return The literal.
  */
 
-static char *strv_repr(const struct sp_strv *items)
+static char *strv_repr(const Strv *items)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
-	sp_buf_addc(buf, '[');
+	buf->addc('[');
 
 	for (i = 0; i < items->len; i++) {
 		if (i)
-			sp_buf_add(buf, ", ");
-		sp_buf_add(buf, sp_repr(items->items[i]));
+			buf->add(", ");
+		buf->add(sp_repr(items->items[i]));
 	}
 
-	sp_buf_addc(buf, ']');
+	buf->addc(']');
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -361,7 +361,7 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 	const sp_val *nodes = spv_at(spec, 3), *edges = spv_at(spec, 4);
 	struct generate_diagrams_layout layout = generate_diagrams_layout(nodes);
 	int64_t width = layout.width, bottom = layout.bottom, height;
-	struct sp_strv *parts = sp_strv_new(), *foot;
+	Strv *parts = Strv::create(), *foot;
 	double lx = M;
 	bool lx_float = false;
 	sp_val *edge, *n, *entry;
@@ -369,40 +369,40 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 
 	foot = generate_diagrams_wrap(note, width > 1100 ? 128 : 106);
 	height = bottom + 72 + (int64_t)foot->len * 19;
-	sp_strv_push(parts, sp_fmt("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%lld\" "
+	parts->push(sp_fmt("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%lld\" "
 				   "height=\"%lld\" viewBox=\"0 0 %lld %lld\" role=\"img\">",
 				   (long long)width, (long long)height, (long long)width,
 				   (long long)height));
-	sp_strv_push(parts, sp_fmt("<title>%s</title><desc>%s</desc>", sp_html_escape(title, true),
+	parts->push(sp_fmt("<title>%s</title><desc>%s</desc>", sp_html_escape(title, true),
 				   sp_html_escape(sp_cat(sub, " ", note, NULL), true)));
-	sp_strv_push(parts, "<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" "
+	parts->push("<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" "
 			    "markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\">"
 			    "<path d=\"M0 0 L10 5 L0 10 Z\" fill=\"#64788D\"/></marker></defs>");
-	sp_strv_push(parts, sp_fmt("<rect width=\"%lld\" height=\"%lld\" rx=\"12\" fill=\"#FFFFFF\"/>",
+	parts->push(sp_fmt("<rect width=\"%lld\" height=\"%lld\" rx=\"12\" fill=\"#FFFFFF\"/>",
 				   (long long)width, (long long)height));
-	sp_strv_push(parts, sp_fmt("<rect x=\"0\" y=\"0\" width=\"%lld\" height=\"6\" rx=\"3\" "
+	parts->push(sp_fmt("<rect x=\"0\" y=\"0\" width=\"%lld\" height=\"6\" rx=\"3\" "
 				   "fill=\"#254C70\"/>", (long long)width));
-	sp_strv_push(parts, generate_diagrams_txt("34", "38", title, 26, "#16395C", "700", "start"));
-	sp_strv_push(parts, generate_diagrams_txt("34", "64", sub, 15, "#536579", "400", "start"));
+	parts->push(generate_diagrams_txt("34", "38", title, 26, "#16395C", "700", "start"));
+	parts->push(generate_diagrams_txt("34", "64", sub, 15, "#536579", "400", "start"));
 
 	SPV_LIST_FOREACH(edges, edge) {
 		double p[4];
 
-		if (generate_diagrams_endpoints(static_cast<const struct generate_diagrams_box*>(sp_map_get(layout.boxes, spv_as_str(spv_at(edge, 0)))),
-						static_cast<const struct generate_diagrams_box*>(sp_map_get(layout.boxes, spv_as_str(spv_at(edge, 1)))),
+		if (generate_diagrams_endpoints(static_cast<const struct generate_diagrams_box*>(layout.boxes->get(spv_as_str(spv_at(edge, 0)))),
+						static_cast<const struct generate_diagrams_box*>(layout.boxes->get(spv_as_str(spv_at(edge, 1)))),
 						p))
 			return NULL;
 
-		sp_strv_push(parts, sp_fmt("<path d=\"M%.2f %.2f L%.2f %.2f\" fill=\"none\" "
+		parts->push(sp_fmt("<path d=\"M%.2f %.2f L%.2f %.2f\" fill=\"none\" "
 					   "stroke=\"#64788D\" stroke-width=\"2\" "
 					   "marker-end=\"url(#arrow)\"/>", p[0], p[1], p[2], p[3]));
 	}
 
 	SPV_LIST_FOREACH(nodes, n) {
 		const char *key = spv_as_str(spv_at(n, 0));
-		const struct generate_diagrams_box *box = static_cast<const struct generate_diagrams_box*>(sp_map_get(layout.boxes, key));
+		const struct generate_diagrams_box *box = static_cast<const struct generate_diagrams_box*>(layout.boxes->get(key));
 		const struct generate_diagrams_colours *colours;
-		struct sp_strv *titles, *lines;
+		Strv *titles, *lines;
 		double x = box->x;
 		int64_t y = box->y, yy;
 
@@ -410,11 +410,11 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 		if (!colours)
 			return NULL;
 
-		sp_strv_push(parts, sp_fmt("<rect x=\"%s\" y=\"%lld\" width=\"%d\" height=\"%d\" "
+		parts->push(sp_fmt("<rect x=\"%s\" y=\"%lld\" width=\"%d\" height=\"%d\" "
 					   "rx=\"9\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1.5\"/>",
 					   num(x, true), (long long)y, W, H, colours->bg,
 					   colours->stroke));
-		sp_strv_push(parts, sp_fmt("<rect x=\"%s\" y=\"%lld\" width=\"4\" height=\"%d\" "
+		parts->push(sp_fmt("<rect x=\"%s\" y=\"%lld\" width=\"4\" height=\"%d\" "
 					   "rx=\"2\" fill=\"%s\"/>", num(x + 1, true),
 					   (long long)(y + 9), H - 18, colours->stroke));
 		titles = generate_diagrams_wrap(spv_as_str(spv_at(n, 3)), 27);
@@ -428,7 +428,7 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 		yy = y + 22;
 
 		for (i = 0; i < titles->len; i++) {
-			sp_strv_push(parts, generate_diagrams_txt(num(x + 13, true),
+			parts->push(generate_diagrams_txt(num(x + 13, true),
 								  num((double)yy, false),
 								  titles->items[i], 16, colours->ink,
 								  "700", "start"));
@@ -438,7 +438,7 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 		yy += 3;
 
 		for (i = 0; i < lines->len; i++) {
-			sp_strv_push(parts, generate_diagrams_txt(num(x + 13, true),
+			parts->push(generate_diagrams_txt(num(x + 13, true),
 								  num((double)yy, false),
 								  lines->items[i], 14, "#24364A", "400",
 								  "start"));
@@ -453,10 +453,10 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 		double w;
 
 		colours = generate_diagrams_palette(spv_as_str(spv_at(entry, 0)));
-		sp_strv_push(parts, sp_fmt("<rect x=\"%s\" y=\"%lld\" width=\"13\" height=\"13\" "
+		parts->push(sp_fmt("<rect x=\"%s\" y=\"%lld\" width=\"13\" height=\"13\" "
 					   "rx=\"3\" fill=\"%s\" stroke=\"%s\"/>", num(lx, lx_float),
 					   (long long)(bottom + 22), colours->bg, colours->stroke));
-		sp_strv_push(parts, generate_diagrams_txt(num(lx + 19, lx_float),
+		parts->push(generate_diagrams_txt(num(lx + 19, lx_float),
 							  num((double)(bottom + 33), false), label,
 							  12, "#536579", "400", "start"));
 		w = legend_width(label, &w_float);
@@ -464,17 +464,17 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 		lx_float = lx_float || w_float;
 	}
 
-	sp_strv_push(parts, sp_fmt("<line x1=\"%d\" x2=\"%lld\" y1=\"%lld\" y2=\"%lld\" "
+	parts->push(sp_fmt("<line x1=\"%d\" x2=\"%lld\" y1=\"%lld\" y2=\"%lld\" "
 				   "stroke=\"#D7E0E8\"/>", M, (long long)(width - M),
 				   (long long)(bottom + 47), (long long)(bottom + 47)));
 
 	for (i = 0; i < foot->len; i++)
-		sp_strv_push(parts, generate_diagrams_txt("34", num((double)(bottom + 66 + (int64_t)i * 19),
+		parts->push(generate_diagrams_txt("34", num((double)(bottom + 66 + (int64_t)i * 19),
 								    false),
 							  foot->items[i], 14, "#536579", "400",
 							  "start"));
 
-	sp_strv_push(parts, "</svg>");
+	parts->push("</svg>");
 
 	return sp_cat(sp_join("\n", parts), "\n", NULL);
 }
@@ -559,35 +559,35 @@ void generate_diagrams_geo(void *c, const sp_val *attrs)
  * @param value  Raw value.
  */
 
-static void escape_attr(struct sp_buf *buf, const char *value)
+static void escape_attr(Buf *buf, const char *value)
 {
 	const char *p;
 
 	for (p = value; *p; p++) {
 		switch (*p) {
 		case '&':
-			sp_buf_add(buf, "&amp;");
+			buf->add("&amp;");
 			break;
 		case '<':
-			sp_buf_add(buf, "&lt;");
+			buf->add("&lt;");
 			break;
 		case '>':
-			sp_buf_add(buf, "&gt;");
+			buf->add("&gt;");
 			break;
 		case '"':
-			sp_buf_add(buf, "&quot;");
+			buf->add("&quot;");
 			break;
 		case '\r':
-			sp_buf_add(buf, "&#13;");
+			buf->add("&#13;");
 			break;
 		case '\n':
-			sp_buf_add(buf, "&#10;");
+			buf->add("&#10;");
 			break;
 		case '\t':
-			sp_buf_add(buf, "&#09;");
+			buf->add("&#09;");
 			break;
 		default:
-			sp_buf_addc(buf, *p);
+			buf->addc(*p);
 		}
 	}
 }
@@ -601,20 +601,20 @@ static void escape_attr(struct sp_buf *buf, const char *value)
  * @param level  Its depth below the document element.
  */
 
-static void serialize(struct sp_buf *buf, xmlNodePtr node, int level)
+static void serialize(Buf *buf, xmlNodePtr node, int level)
 {
 	xmlAttrPtr attr;
 	xmlNodePtr child;
 	bool has_children = false;
 
-	sp_buf_addf(buf, "<%s", (const char *)node->name);
+	buf->addf("<%s", (const char *)node->name);
 
 	for (attr = node->properties; attr; attr = attr->next) {
 		xmlChar *value = xmlNodeListGetRawString(node->doc, attr->children, 1);
 
-		sp_buf_addf(buf, " %s=\"", (const char *)attr->name);
+		buf->addf(" %s=\"", (const char *)attr->name);
 		escape_attr(buf, value ? (const char *)value : "");
-		sp_buf_addc(buf, '"');
+		buf->addc('"');
 		xmlFree(value);
 	}
 
@@ -623,18 +623,18 @@ static void serialize(struct sp_buf *buf, xmlNodePtr node, int level)
 			continue;
 
 		if (!has_children)
-			sp_buf_addc(buf, '>');
+			buf->addc('>');
 
 		has_children = true;
-		sp_buf_addf(buf, "\n%s", sp_repeat("  ", (size_t)level + 1));
+		buf->addf("\n%s", sp_repeat("  ", (size_t)level + 1));
 		serialize(buf, child, level + 1);
 	}
 
 	if (has_children)
-		sp_buf_addf(buf, "\n%s</%s>", sp_repeat("  ", (size_t)level),
+		buf->addf("\n%s</%s>", sp_repeat("  ", (size_t)level),
 			    (const char *)node->name);
 	else
-		sp_buf_add(buf, " />");
+		buf->add(" />");
 }
 
 /**
@@ -660,7 +660,7 @@ static void put(sp_val *attrs, const char *key, const char *value)
 char *generate_diagrams_drawio(const sp_val *specs)
 {
 	xmlNodePtr mx = xmlNewNode(NULL, BAD_CAST "mxfile");
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	sp_val *spec;
 
 	xmlNewProp(mx, BAD_CAST "host", BAD_CAST "spear-doc");
@@ -732,7 +732,7 @@ char *generate_diagrams_drawio(const sp_val *specs)
 				   "spacing=10;fontSize=15;fillColor=%s;strokeColor=%s;fontColor=%s;",
 				   colours->bg, colours->stroke, colours->ink));
 			c = static_cast<xmlNodePtr>(generate_diagrams_cell(root, key, attrs));
-			box = static_cast<const struct generate_diagrams_box*>(sp_map_get(layout.boxes, key));
+			box = static_cast<const struct generate_diagrams_box*>(layout.boxes->get(key));
 			attrs = spv_dict();
 			put(attrs, "x", num(box->x, true));
 			put(attrs, "y", num((double)box->y, false));
@@ -800,9 +800,9 @@ char *generate_diagrams_drawio(const sp_val *specs)
 
 	serialize(buf, mx, 0);
 	xmlFreeNode(mx);
-	sp_buf_addc(buf, '\n');
+	buf->addc('\n');
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -843,23 +843,23 @@ static int parse_check(const char *content)
 
 int generate_diagrams_main(int argc, char **argv)
 {
-	struct sp_args *ap = sp_args_new(NULL);
+	Args *ap = Args::create(NULL);
 	const char *root = sp_path_join(sp_app_root(), "doc", "design", NULL);
 	const char *out = sp_path_join(sp_app_root(), "doc", "source", "img", NULL);
-	const struct sp_strv *names = generate_diagrams_order();
+	const Strv *names = generate_diagrams_order();
 	sp_val *args, *specs, *by_name, *spec, *ordered;
-	struct sp_strv *paths = sp_strv_new(), *contents = sp_strv_new();
-	struct sp_set *wanted = sp_set_from_strv(names), *have = sp_set_new();
+	Strv *paths = Strv::create(), *contents = Strv::create();
+	Set *wanted = Set::from_strv(names), *have = Set::create();
 	const char *text;
 	bool check;
 	size_t i;
 
-	sp_args_add(ap, "--check", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	args = sp_args_parse_argv(ap, argc, argv);
+	ap->add("--check", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
+	args = ap->parse_argv(argc, argv);
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	check = sp_args_get_bool(args, "check");
+	check = Args::get_bool(args, "check");
 	text = sp_fs_read_text(sp_path_join(root, "diagrams.json", NULL));
 	if (!text)
 		goto fail;
@@ -872,10 +872,10 @@ int generate_diagrams_main(int argc, char **argv)
 
 	SPV_LIST_FOREACH(specs, spec) {
 		spv_set(by_name, spv_as_str(spv_at(spec, 0)), spec);
-		sp_set_add(have, spv_as_str(spv_at(spec, 0)));
+		Set::add(have, spv_as_str(spv_at(spec, 0)));
 	}
 
-	if (!sp_set_eq(have, wanted) || spv_len(by_name) != spv_len(specs)) {
+	if (!have->eq(wanted) || spv_len(by_name) != spv_len(specs)) {
 		sp_raise(&AssertionError, "%s", "");
 		goto fail;
 	}
@@ -896,13 +896,13 @@ int generate_diagrams_main(int argc, char **argv)
 		if (!svg)
 			goto fail;
 
-		sp_strv_push(paths, sp_path_join(out, sp_cat("SPEAR-", spv_as_str(spv_at(spec, 0)),
+		paths->push(sp_path_join(out, sp_cat("SPEAR-", spv_as_str(spv_at(spec, 0)),
 							     ".svg", NULL), NULL));
-		sp_strv_push(contents, svg);
+		contents->push(svg);
 	}
 
-	sp_strv_push(paths, sp_path_join(out, "spear.drawio", NULL));
-	sp_strv_push(contents, generate_diagrams_drawio(ordered));
+	paths->push(sp_path_join(out, "spear.drawio", NULL));
+	contents->push(generate_diagrams_drawio(ordered));
 
 	/*
 	 * The hand-laid-out overview is the approved vector source; the grid
@@ -913,8 +913,8 @@ int generate_diagrams_main(int argc, char **argv)
 	if (!text)
 		goto fail;
 
-	sp_strv_push(paths, sp_path_join(out, "SPEAR-Architecture-01.svg", NULL));
-	sp_strv_push(contents, text);
+	paths->push(sp_path_join(out, "SPEAR-Architecture-01.svg", NULL));
+	contents->push(text);
 
 	for (i = 0; i < paths->len; i++) {
 		if (parse_check(contents->items[i]))

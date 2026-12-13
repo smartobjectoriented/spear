@@ -28,7 +28,7 @@
  * @param rejected_text  The authored refusal.
  */
 
-static void add(struct sp_vec *out, const char *pair_id, const char *sample_id, const char *phase,
+static void add(Vec *out, const char *pair_id, const char *sample_id, const char *phase,
 		const char *family, const char *shape, const char *builder, sp_val *builder_args,
 		const char *chosen, const char *rejected_text)
 {
@@ -37,25 +37,25 @@ static void add(struct sp_vec *out, const char *pair_id, const char *sample_id, 
 		.rejected_text = rejected_text,
 	};
 
-	sp_vec_push(out, pair_spec_spec(pair_id, sample_id, phase, PAIR_SPEC_SUPPORTED, family,
+	out->push(PairSpec::spec(pair_id, sample_id, phase, PAIR_SPEC_SUPPORTED, family,
 					shape, builder, builder_args, spv_dict(), chosen, &over));
 }
 
 /**
  * @brief The authored pairs whose winning side answers and whose losing side refuses.
  *
- * @return Vector of struct pair_spec *, in declaration order; built once and shared.
+ * @return Vector of PairSpec *, in declaration order; built once and shared.
  */
 
-struct sp_vec *pair_spec_supported_supported_specs(void)
+Vec *pair_spec_supported_supported_specs(void)
 {
-	static struct sp_vec *specs;
-	struct sp_vec *out;
+	static Vec *specs;
+	Vec *out;
 
 	if (specs)
 		return specs;
 
-	out = sp_vec_new();
+	out = Vec::create();
 
 	add(out, "sup-01", "partial_slot_supported-iq",
 	    "FT0.1", "iq", "partial_slot_supported",

@@ -50,7 +50,7 @@ static const char *approval(const char *extra)
 		"\"reviewer\": \"dan\", \"reviewed_at\": \"t\", \"structure_fingerprint\": "
 		"\"%s\"%s}",
 		sp_repeat("a", 64), extra));
-	struct standard_bitfield_approval *a = standard_bitfield_approval_from_val(raw);
+	StandardBitfieldApproval *a = StandardBitfieldApproval::from_val(raw);
 	const char *out;
 
 	if (!a) {
@@ -60,7 +60,7 @@ static const char *approval(const char *extra)
 		return out;
 	}
 
-	return sp_json_dumps(standard_bitfield_approval_to_val(a));
+	return sp_json_dumps(a->to_val());
 }
 
 /**
@@ -88,7 +88,7 @@ static void test_approval(void)
 		      "StandardSemanticError: approval schema v3 is newer than this build");
 	SP_EXPECT_STR(approval(", \"candidate_id\": \"bit-1\""),
 		      "StandardSemanticError: malformed bitfield candidate id");
-	SP_EXPECT(!standard_bitfield_approval_from_val(sp_json_loads("{\"verdict\": \"PASS\"}")));
+	SP_EXPECT(!StandardBitfieldApproval::from_val(sp_json_loads("{\"verdict\": \"PASS\"}")));
 	SP_EXPECT_STR(sp_err_msg(), "malformed approval: 'candidate_id'");
 	sp_err_clear();
 }
@@ -106,8 +106,8 @@ static const char *position(const char *text, const char *covered, sp_val *ruler
 {
 	const char *why;
 	bool blocking;
-	struct standard_semantic_position *p = standard_semantic_resolve_position(
-		text, "c1", sp_strv_of("std-x", NULL), "DIRECT_TEXT_MATCH",
+	StandardSemanticPosition *p = standard_semantic_resolve_position(
+		text, "c1", Strv::of("std-x", NULL), "DIRECT_TEXT_MATCH",
 		sp_json_loads(covered), ruler, NULL, &why, &blocking);
 
 	if (!p)
@@ -146,10 +146,10 @@ static void test_resolve_position(void)
 
 static void test_unresolved_label(void)
 {
-	struct standard_unresolved_label *label = standard_semantic_unresolved_label_of(
+	StandardUnresolvedLabel *label = standard_semantic_unresolved_label_of(
 		sp_json_loads("{\"text\": \" Big[63:32] \", \"cell_id\": \"c9\"}"), down(31, 0), 0);
 
-	SP_EXPECT_STR(sp_json_dumps(standard_unresolved_label_to_val(label)),
+	SP_EXPECT_STR(sp_json_dumps(label->to_val()),
 		      "{\"label\": \"Big[63:32]\", \"cell_id\": \"c9\", \"cause\": "
 		      "\"VALUE_LOCAL_DEFERRED\", \"declared_msb\": 63, \"declared_lsb\": 32}");
 	label = standard_semantic_unresolved_label_of(

@@ -12,14 +12,14 @@
 
 #include <common/sp.h>
 
-struct agent_context;
-struct cancellation_token;
-struct spear_host;
-struct tool_record;
-struct tool_registry;
-struct tool_result_envelope;
-struct tool_router;
-struct trace_emitter;
+class AgentContext;
+class CancellationToken;
+class SpearHost;
+class ToolRecord;
+class ToolRegistry;
+class ToolResultEnvelope;
+class ToolRouter;
+class TraceEmitter;
 
 /**
  * @brief Receives the audit record of one completed call of the coding core.
@@ -28,7 +28,7 @@ struct trace_emitter;
  * @param item  The record, with the observed effect already in its metadata.
  */
 
-typedef void (*tool_routing_record_fn)(void *ctx, struct tool_record *item);
+typedef void (*tool_routing_record_fn)(void *ctx, ToolRecord *item);
 
 /**
  * @brief Projects a router result into the core's canonical audit record.
@@ -42,7 +42,7 @@ typedef void (*tool_routing_record_fn)(void *ctx, struct tool_record *item);
  * @return The record.
  */
 
-struct tool_record *tool_routing_envelope_to_record(const struct tool_result_envelope *envelope,
+ToolRecord *tool_routing_envelope_to_record(const ToolResultEnvelope *envelope,
 						    const sp_val *arguments);
 
 /**
@@ -62,7 +62,7 @@ struct tool_record *tool_routing_envelope_to_record(const struct tool_result_env
  * @return The host; NULL with a pending error.
  */
 
-struct spear_host *tool_routing_coding_host(struct agent_context *agent_context, sp_val *cache,
+SpearHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
 					    tool_routing_record_fn record, void *record_ctx);
 
 /**
@@ -76,7 +76,7 @@ struct spear_host *tool_routing_coding_host(struct agent_context *agent_context,
  * @return A new registry; NULL with a pending error.
  */
 
-struct tool_registry *tool_routing_build_tool_registry(void);
+ToolRegistry *tool_routing_build_tool_registry(void);
 
 /**
  * @brief Gives the session's registry, assembled on first use.
@@ -84,7 +84,7 @@ struct tool_registry *tool_routing_build_tool_registry(void);
  * @return The registry; NULL with a pending error when it could not be built.
  */
 
-struct tool_registry *tool_routing_tool_registry(void);
+ToolRegistry *tool_routing_tool_registry(void);
 
 /**
  * @brief Gives the session's router, which routes over tool_routing_tool_registry().
@@ -92,7 +92,7 @@ struct tool_registry *tool_routing_tool_registry(void);
  * @return The router; NULL with a pending error when it could not be built.
  */
 
-struct tool_router *tool_routing_tool_router(void);
+ToolRouter *tool_routing_tool_router(void);
 
 /**
  * @brief Gives the tools a turn with no bound standard offers, in canonical form.
@@ -100,10 +100,10 @@ struct tool_router *tool_routing_tool_router(void);
  * Model-visible tools other than the standard's own and the coding core's;
  * the web tools are left out of an offline session.
  *
- * @return A vector of struct tool_definition *; NULL with a pending error.
+ * @return A vector of ToolDefinition *; NULL with a pending error.
  */
 
-struct sp_vec *tool_routing_canonical_tools(void);
+Vec *tool_routing_canonical_tools(void);
 
 /**
  * @brief Gives the same tools as tool_routing_canonical_tools() as chat-completion functions.
@@ -120,10 +120,10 @@ sp_val *tool_routing_tools(void);
 
 struct tool_routing_route_opts {
 	const char *task_id;				/**< NULL: a new task id. */
-	struct trace_emitter *trace;			/**< NULL: the session's trace. */
+	TraceEmitter *trace;			/**< NULL: the session's trace. */
 	const char *tool_call_id;			/**< NULL: a new action id. */
-	struct cancellation_token *cancellation;	/**< NULL: never cancelled. */
-	struct agent_context *agent_context;		/**< NULL: outside any turn. */
+	CancellationToken *cancellation;	/**< NULL: never cancelled. */
+	AgentContext *agent_context;		/**< NULL: outside any turn. */
 };
 
 /**
@@ -141,7 +141,7 @@ struct tool_routing_route_opts {
  * @return The router's result; NULL with a pending error.
  */
 
-struct tool_result_envelope *
+ToolResultEnvelope *
 tool_routing_route_tool_envelope(const char *name, const sp_val *args, sp_val *cache,
 				 const struct tool_routing_route_opts *opts);
 
@@ -159,6 +159,6 @@ tool_routing_route_tool_envelope(const char *name, const sp_val *args, sp_val *c
  */
 
 char *tool_routing_execute_tool(const char *name, const sp_val *args, sp_val *cache,
-				struct agent_context *agent_context);
+				AgentContext *agent_context);
 
 #endif

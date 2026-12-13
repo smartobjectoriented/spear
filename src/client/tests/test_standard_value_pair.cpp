@@ -72,12 +72,12 @@ static void test_pairs(void)
 {
 	sp_val *table = sp_json_loads(TABLE_JSON), *bitfield = sp_json_loads(BITFIELD_JSON);
 	sp_val *refusals, *out = spv_list();
-	struct sp_vec *pairs = standard_value_pair_value_local_pairs(bitfield, table, 32,
+	Vec *pairs = StandardValuePair::value_local_pairs(bitfield, table, 32,
 								     &refusals);
 	size_t i;
 
 	for (i = 0; i < pairs->len; i++)
-		spv_append(out, standard_value_pair_to_val(static_cast<const struct standard_value_pair*>(pairs->items[i])));
+		spv_append(out, (static_cast<const StandardValuePair*>(pairs->items[i]))->to_val());
 
 	SP_EXPECT_STR(js(out),
 		"[{\"base\": \"TIME\", \"group_id\": \"vgr-b919c6fa90c2e2e8\", \"projection_sou"
@@ -92,11 +92,11 @@ static void test_pairs(void)
 		" \"LOW\", \"source_ids\": [\"s-lo\"], \"text\": \"Time (31..0)\", \"word_index"
 		"\": 2}], \"value_width\": 64}]");
 	SP_EXPECT_STR(js(refusals), "[]");
-	SP_EXPECT_INT(sp_map_len(standard_value_pair_pair_segments(bitfield, table, 32)), 2);
-	SP_EXPECT_INT(standard_value_pair_value_local_pairs(bitfield, table, 16, &refusals)->len, 0);
+	SP_EXPECT_INT(Map::get_len(StandardValuePair::pair_segments(bitfield, table, 32)), 2);
+	SP_EXPECT_INT(StandardValuePair::value_local_pairs(bitfield, table, 16, &refusals)->len, 0);
 	SP_EXPECT_STR(spv_get_str(spv_at(refusals, 0), "detail"),
 		      "value pairing supports 32-bit words and this diagram uses 16");
-	SP_EXPECT_STR(standard_value_pair_normalize_value_base("Time-of-day (63..32) us",
+	SP_EXPECT_STR(StandardValuePair::normalize_value_base("Time-of-day (63..32) us",
 							       "(63..32)"), "TIME OF DAY US");
 }
 
@@ -112,14 +112,14 @@ static void test_refusals(void)
 	sp_val *low = spv_at(spv_get(spv_at(rows, 2), "cells"), 1);
 
 	spv_set_str(low, "text", "Time (31..0) ms");
-	SP_EXPECT_INT(standard_value_pair_value_local_pairs(bitfield, table, 32, &refusals)->len, 0);
+	SP_EXPECT_INT(StandardValuePair::value_local_pairs(bitfield, table, 32, &refusals)->len, 0);
 	SP_EXPECT_STR(js(refusals), "[{\"base\": \"TIME\", \"cell_ids\": [\"hi\"], \"detail\": "
 		      "\"nothing states the matching 31..0 half\", \"reason\": \"NO_LOW_SEGME"
 			"NT\"}]");
 
 	spv_set_str(low, "text", "Time (31..0)");
 	spv_set_str(high, "text", "Time (47..32)");
-	standard_value_pair_value_local_pairs(bitfield, table, 32, &refusals);
+	StandardValuePair::value_local_pairs(bitfield, table, 32, &refusals);
 	SP_EXPECT_STR(js(refusals), "[{\"cell_id\": \"hi\", \"detail\": \"declared 47..32 is not "
 		      "63..32\", \"reason\": \"SEGMENT_WIDTH_UNSUPPORTED\", \"text\": "
 		      "\"Time (47..32)\"}]");

@@ -25,12 +25,12 @@
  */
 
 struct mcp_provider_io {
-	struct sp_popen *process; /**< The running server; NULL before the first start. */
-	struct sp_thread *reader; /**< Thread feeding lines from the server's stdout. */
-	struct sp_queue *lines;   /**< char * lines; NULL once the server closed stdout. */
-	struct sp_lock *lock;     /**< Held for one request and its answer. */
+	Popen *process; /**< The running server; NULL before the first start. */
+	Thread *reader; /**< Thread feeding lines from the server's stdout. */
+	Queue *lines;   /**< char * lines; NULL once the server closed stdout. */
+	Lock *lock;     /**< Held for one request and its answer. */
 	int64_t next;             /**< Id of the last request sent. */
-	struct sp_vec *listed;    /**< struct capabilities_capability *; NULL until listed. */
+	Vec *listed;    /**< CapabilitiesCapability *; NULL until listed. */
 };
 
 /**
@@ -38,8 +38,8 @@ struct mcp_provider_io {
  */
 
 struct reader_job {
-	struct sp_popen *process;
-	struct sp_queue *lines;
+	Popen *process;
+	Queue *lines;
 };
 
 /**
@@ -48,7 +48,7 @@ struct reader_job {
  * @return The clientInfo dict: {"name": "spear", "version": "1"}.
  */
 
-sp_val *mcp_provider_client(void)
+sp_val *McpProvider::client()
 {
 	return spv_dict_of("name", spv_str("spear"), "version", spv_str("1"), NULL);
 }
@@ -61,17 +61,17 @@ sp_val *mcp_provider_client(void)
  * @return The provider.
  */
 
-struct mcp_provider *mcp_provider_new(const struct provider_config *config, const char *cwd)
+McpProvider *McpProvider::create(const ProviderConfig *config, const char *cwd)
 {
-	struct mcp_provider *self = SP_NEW(struct mcp_provider);
+	McpProvider *self = SP_NEW(McpProvider);
 
 	self->config = config;
 	self->id = config->id;
 	self->cwd = cwd;
-	self->skipped = sp_strv_new();
+	self->skipped = Strv::create();
 	self->io = SP_NEW(struct mcp_provider_io);
-	self->io->lines = sp_queue_new();
-	self->io->lock = sp_lock_new();
+	self->io->lines = Queue::create();
+	self->io->lock = Lock::create();
 
 	return self;
 }
@@ -83,13 +83,13 @@ struct mcp_provider *mcp_provider_new(const struct provider_config *config, cons
  * @return true when a server was started and has not exited.
  */
 
-static bool running(struct mcp_provider *self)
+static bool running(McpProvider *self)
 {
-	return self->io->process && !sp_popen_poll(self->io->process);
+	return self->io->process && !Popen::poll(self->io->process);
 }
 
-static sp_val *request(struct mcp_provider *self, const char *method, sp_val *params);
-static int send_message(struct mcp_provider *self, const sp_val *message);
+static sp_val *request(McpProvider *self, const char *method, sp_val *params);
+static int send_message(McpProvider *self, const sp_val *message);
 static void reader(void *ctx);
 
 /**
@@ -103,7 +103,7 @@ static void reader(void *ctx);
  * @exception CapabilityError when it answers the initialisation with an error.
  */
 
-static int start(struct mcp_provider *self)
+static int start(McpProvider *self)
 {
 	struct sp_proc_opts opts = { 0 };
 	struct reader_job *job;
@@ -125,7 +125,7 @@ static int start(struct mcp_provider *self)
 	opts.stdout_mode = SP_PROC_PIPE;
 	opts.stderr_mode = SP_PROC_DEVNULL;
 	opts.text = true;
-	self->io->process = sp_popen_new(self->config->command, &opts);
+	self->io->process = Popen::create(self->config->command, &opts);
 
 	if (!self->io->process) {
 		if (sp_err_is(&OSError)) {
@@ -139,11 +139,11 @@ static int start(struct mcp_provider *self)
 		return -1;
 	}
 
-	self->io->lines = sp_queue_new();
+	self->io->lines = Queue::create();
 	job = SP_NEW(struct reader_job);
 	job->process = self->io->process;
 	job->lines = self->io->lines;
-	self->io->reader = sp_thread_spawn(reader, job, NULL, true);
+	self->io->reader = Thread::spawn(reader, job, NULL, true);
 
 	if (!self->io->reader)
 		return -1;
@@ -151,13 +151,13 @@ static int start(struct mcp_provider *self)
 	answer = request(self, "initialize",
 			 spv_dict_of("protocolVersion", spv_str(MCP_PROVIDER_PROTOCOL_VERSION),
 				     "capabilities", spv_dict(), "clientInfo",
-				     mcp_provider_client(), NULL));
+				     McpProvider::client(), NULL));
 
 	if (!answer)
 		return -1;
 
 	if (!spv_eq(spv_get(answer, "protocolVersion"), spv_str(MCP_PROVIDER_PROTOCOL_VERSION))) {
-		mcp_provider_close(self);
+		self->close();
 		sp_raise(&CapabilityProtocolError, "%s: the server speaks MCP %s; SPEAR speaks %s",
 			 self->id, spv_repr(spv_get(answer, "protocolVersion")),
 			 MCP_PROVIDER_PROTOCOL_VERSION);
@@ -183,8 +183,8 @@ static void reader(void *ctx)
 	struct reader_job *job = static_cast<struct reader_job*>(ctx);
 	char *line;
 
-	while ((line = sp_popen_stdout_readline(job->process)))
-		sp_queue_put(job->lines, line);
+	while ((line = Popen::stdout_readline(job->process)))
+		Queue::put(job->lines, line);
 
 	if (sp_err()) {
 		sp_err_clear();
@@ -192,7 +192,7 @@ static void reader(void *ctx)
 		return;
 	}
 
-	sp_queue_put(job->lines, NULL);
+	Queue::put(job->lines, NULL);
 }
 
 /**
@@ -204,11 +204,11 @@ static void reader(void *ctx)
  * @exception CapabilityUnavailable when the server no longer reads.
  */
 
-static int send_message(struct mcp_provider *self, const sp_val *message)
+static int send_message(McpProvider *self, const sp_val *message)
 {
 	char *line = sp_cat(sp_json_dumps(message), "\n", NULL);
 
-	if (sp_popen_stdin_write(self->io->process, line, strlen(line)) < 0) {
+	if (self->io->process->stdin_write(line, strlen(line)) < 0) {
 		if (sp_err_is(&OSError) || sp_err_is(&ValueError)) {
 			sp_err_clear();
 			sp_raise(&CapabilityUnavailable, "%s: the server is gone", self->id);
@@ -266,13 +266,13 @@ static const char *type_name(const sp_val *value)
  * @exception CapabilityProtocolError when the answer holds no result object.
  */
 
-static sp_val *request(struct mcp_provider *self, const char *method, sp_val *params)
+static sp_val *request(McpProvider *self, const char *method, sp_val *params)
 {
 	struct mcp_provider_io *io = self->io;
 	sp_val *outcome = NULL;
 	int64_t request_id;
 
-	sp_lock_acquire(io->lock);
+	Lock::acquire(io->lock);
 	request_id = ++io->next;
 
 	if (send_message(self, spv_dict_of("jsonrpc", spv_str("2.0"), "id", spv_int(request_id),
@@ -285,18 +285,18 @@ static sp_val *request(struct mcp_provider *self, const char *method, sp_val *pa
 		sp_val *message, *error, *result;
 		const sp_val *said;
 
-		if (!sp_queue_get(io->lines, self->config->timeout, &item)) {
+		if (!Queue::get(io->lines, self->config->timeout, &item)) {
 			if (sp_err())
 				goto out;
 
-			mcp_provider_close(self);
+			self->close();
 			sp_raise(&CapabilityTimeout, "%s: no answer to %s within %g s", self->id,
 				 method, self->config->timeout);
 			goto out;
 		}
 
 		if (!item) {
-			mcp_provider_close(self);
+			self->close();
 			sp_raise(&CapabilityUnavailable, "%s: the server closed the connection",
 				 self->id);
 			goto out;
@@ -348,7 +348,7 @@ static sp_val *request(struct mcp_provider *self, const char *method, sp_val *pa
 	}
 
 out:
-	sp_lock_release(io->lock);
+	Lock::release(io->lock);
 
 	return outcome;
 }
@@ -378,8 +378,7 @@ static char *unindexable(const sp_val *tool)
  * left out, and so is one whose declaration is unusable, with the reason
  * added to `skipped`; the rest stand.
  *
- * @param self  The provider.
- * @return A vector of struct capabilities_capability *; NULL with a pending
+ * @return A vector of CapabilitiesCapability *; NULL with a pending
  *         error on failure.
  * @exception CapabilityUnavailable when the server cannot start or is gone.
  * @exception CapabilityTimeout when the server does not answer in time.
@@ -388,25 +387,25 @@ static char *unindexable(const sp_val *tool)
  * @exception CapabilityError when the server answers with an error.
  */
 
-struct sp_vec *mcp_provider_list(struct mcp_provider *self)
+Vec *McpProvider::list()
 {
-	struct sp_vec *found;
+	Vec *found;
 	sp_val *cursor = NULL;
 	int64_t pages = 0;
 
-	if (self->io->listed && running(self))
-		return sp_vec_copy(self->io->listed);
+	if (this->io->listed && running(this))
+		return this->io->listed->copy();
 
-	if (start(self) < 0)
+	if (start(this) < 0)
 		return NULL;
 
-	found = sp_vec_new();
-	self->skipped = sp_strv_new();
+	found = Vec::create();
+	this->skipped = Strv::create();
 
 	for (;;) {
 		sp_val *result, *tools, *tool;
 
-		result = request(self, "tools/list",
+		result = request(this, "tools/list",
 				 spv_truthy(cursor) ? spv_dict_of("cursor", cursor, NULL)
 						    : spv_dict());
 
@@ -420,47 +419,47 @@ struct sp_vec *mcp_provider_list(struct mcp_provider *self)
 
 		if (!spv_is_list(tools)) {
 			sp_raise(&CapabilityProtocolError,
-				 "%s: tools/list returned tools that are not a list", self->id);
+				 "%s: tools/list returned tools that are not a list", this->id);
 
 			return NULL;
 		}
 
 		SPV_LIST_FOREACH(tools, tool) {
-			struct capabilities_capability *item;
+			CapabilitiesCapability *item;
 			const sp_val *description;
 
 			if (spv_is_dict(tool) &&
-			    sp_set_has(self->config->deny, spv_to_str(spv_get(tool, "name"))))
+			    Set::has(this->config->deny, spv_to_str(spv_get(tool, "name"))))
 				continue;
 
 			if (!spv_is_dict(tool)) {
-				sp_strv_push(self->skipped, unindexable(tool));
+				this->skipped->push(unindexable(tool));
 				continue;
 			}
 
 			if (!spv_has(tool, "name")) {
-				sp_strv_push(self->skipped, "'name'");
+				this->skipped->push("'name'");
 				continue;
 			}
 
 			description = spv_get(tool, "description");
 			item = capabilities_capability(
-				self->config, spv_to_str(spv_get(tool, "name")),
+				this->config, spv_to_str(spv_get(tool, "name")),
 				spv_truthy(description) ? spv_to_str(description) : "",
 				spv_get(tool, "inputSchema"),
-				sp_fmt("mcp:%s:tools/list", self->id));
+				sp_fmt("mcp:%s:tools/list", this->id));
 
 			if (!item) {
 				if (!sp_err_is(&CapabilityError) && !sp_err_is(&KeyError) &&
 				    !sp_err_is(&TypeError))
 					return NULL;
 
-				sp_strv_push(self->skipped, sp_err_msg());
+				this->skipped->push(sp_err_msg());
 				sp_err_clear();
 				continue;
 			}
 
-			sp_vec_push(found, item);
+			found->push(item);
 		}
 
 		cursor = spv_get(result, "nextCursor");
@@ -470,12 +469,12 @@ struct sp_vec *mcp_provider_list(struct mcp_provider *self)
 			break;
 	}
 
-	self->io->listed = found;
+	this->io->listed = found;
 
-	return sp_vec_copy(found);
+	return found->copy();
 }
 
-static const char *with_linked_files(struct mcp_provider *self, const char *text);
+static const char *with_linked_files(McpProvider *self, const char *text);
 
 /**
  * @brief Calls one tool of the server.
@@ -485,7 +484,6 @@ static const char *with_linked_files(struct mcp_provider *self, const char *text
  * directory are shown after it, and the whole is bounded to the
  * registration's result limit.
  *
- * @param self       The provider.
  * @param name       Tool name, as the server declares it.
  * @param arguments  The call's arguments, a dict.
  * @return The invocation result; NULL with a pending error on failure.
@@ -495,19 +493,18 @@ static const char *with_linked_files(struct mcp_provider *self, const char *text
  * @exception CapabilityError when the server answers with an error.
  */
 
-struct invocation *mcp_provider_invoke(struct mcp_provider *self, const char *name,
-				       const sp_val *arguments)
+Invocation *McpProvider::invoke(const char *name, const sp_val *arguments)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	sp_val *result, *content, *block, *structured;
 	const char *text;
 	int64_t limit;
 	size_t length;
 
-	if (start(self) < 0)
+	if (start(this) < 0)
 		return NULL;
 
-	result = request(self, "tools/call",
+	result = request(this, "tools/call",
 			 spv_dict_of("name", spv_str(name), "arguments",
 				     arguments ? spv_copy(arguments) : spv_dict(), NULL));
 
@@ -521,7 +518,7 @@ struct invocation *mcp_provider_invoke(struct mcp_provider *self, const char *na
 
 	if (!spv_is_list(content)) {
 		sp_raise(&CapabilityProtocolError,
-			 "%s: tools/call returned content that is not a list", self->id);
+			 "%s: tools/call returned content that is not a list", this->id);
 
 		return NULL;
 	}
@@ -533,9 +530,9 @@ struct invocation *mcp_provider_invoke(struct mcp_provider *self, const char *na
 		if (spv_eq(spv_get(block, "type"), spv_str("text"))) {
 			const sp_val *said = spv_get(block, "text");
 
-			sp_strv_push(parts, spv_truthy(said) ? spv_to_str(said) : "");
+			parts->push(spv_truthy(said) ? spv_to_str(said) : "");
 		} else {
-			sp_strv_push(parts, sp_fmt("[%s omitted]",
+			parts->push(sp_fmt("[%s omitted]",
 						   spv_has(block, "type")
 							   ? spv_to_str(spv_get(block, "type"))
 							   : "content"));
@@ -545,10 +542,10 @@ struct invocation *mcp_provider_invoke(struct mcp_provider *self, const char *na
 	structured = spv_get(result, "structuredContent");
 
 	if (!parts->len && structured)
-		sp_strv_push(parts, sp_json_dumps_ex(structured, SP_JSON_UNICODE, -1));
+		parts->push(sp_json_dumps_ex(structured, SP_JSON_UNICODE, -1));
 
-	text = with_linked_files(self, sp_join("\n", parts));
-	limit = self->config->max_result_chars;
+	text = with_linked_files(this, sp_join("\n", parts));
+	limit = this->config->max_result_chars;
 	length = sp_cplen(text);
 
 	if ((int64_t)length > limit)
@@ -556,7 +553,7 @@ struct invocation *mcp_provider_invoke(struct mcp_provider *self, const char *na
 			      "smaller depth, one item -- to see the rest]",
 			      sp_cpslice(text, 0, limit), (long long)((int64_t)length - limit));
 
-	return invocation_new(text, spv_truthy(spv_get(result, "isError")));
+	return Invocation::create(text, spv_truthy(spv_get(result, "isError")));
 }
 
 /**
@@ -572,12 +569,12 @@ struct invocation *mcp_provider_invoke(struct mcp_provider *self, const char *na
  * @return The result, followed by the linked files' content.
  */
 
-static const char *with_linked_files(struct mcp_provider *self, const char *text)
+static const char *with_linked_files(McpProvider *self, const char *text)
 {
 	const char *root = self->config->linked_files;
 	const char *base;
-	struct sp_strv *links;
-	struct sp_buf *shown;
+	Strv *links;
+	Buf *shown;
 	size_t i;
 
 	if (sp_empty(root))
@@ -601,9 +598,9 @@ static const char *with_linked_files(struct mcp_provider *self, const char *text
 		}
 	}
 
-	links = sp_strv_unique(sp_re_findall_p(LINK, 0, text));
-	shown = sp_buf_new();
-	sp_buf_add(shown, text);
+	links = Strv::unique(Re::findall_p(LINK, 0, text));
+	shown = Buf::create();
+	shown->add(text);
 
 	for (i = 0; i < links->len; i++) {
 		char *head = NULL, *tail = NULL;
@@ -618,7 +615,7 @@ static const char *with_linked_files(struct mcp_provider *self, const char *text
 			continue;
 		}
 
-		common = sp_path_commonpath(sp_strv_of(root, path, NULL));
+		common = sp_path_commonpath(Strv::of(root, path, NULL));
 
 		if (!common)
 			sp_err_clear();
@@ -637,97 +634,96 @@ static const char *with_linked_files(struct mcp_provider *self, const char *text
 			continue;
 		}
 
-		sp_buf_addf(shown, "\n[linked file %s]\n%s", sp_path_basename(path),
+		shown->addf("\n[linked file %s]\n%s", sp_path_basename(path),
 			    sp_rstrip(body));
 	}
 
-	return sp_buf_str(shown);
+	return shown->str();
 }
 
 /**
  * @brief Stops the server and forgets what it listed.
  *
- * @param self  The provider.
  */
 
-void mcp_provider_close(struct mcp_provider *self)
+void McpProvider::close()
 {
-	struct sp_popen *process = self->io->process;
-	struct sp_thread *thread = self->io->reader;
+	Popen *process = this->io->process;
+	Thread *thread = this->io->reader;
 
-	self->io->process = NULL;
-	self->io->reader = NULL;
-	self->io->listed = NULL;
+	this->io->process = NULL;
+	this->io->reader = NULL;
+	this->io->listed = NULL;
 
 	if (!process)
 		return;
 
-	sp_popen_stdin_close(process);
+	Popen::stdin_close(process);
 
-	if (sp_popen_terminate(process) < 0 || !sp_popen_wait(process, 3)) {
+	if (process->terminate() < 0 || !process->wait(3)) {
 		sp_err_clear();
-		sp_popen_kill(process);
-		sp_popen_wait(process, 3);
+		process->kill();
+		process->wait(3);
 		sp_err_clear();
 	}
 
 	/* The reader reaches the end of the pipe once the server is gone. */
 
-	if (thread && thread != sp_thread_current()) {
-		sp_thread_join_timeout(thread, 1);
+	if (thread && thread != Thread::current()) {
+		Thread::join_timeout(thread, 1);
 		sp_err_clear();
 	}
 
-	sp_popen_stdout_close(process);
+	Popen::stdout_close(process);
 }
 
 /**
  * @brief Lists the tools, behind the capability provider interface.
  *
- * @param self  The struct mcp_provider.
- * @return As mcp_provider_list().
+ * @param self  The McpProvider.
+ * @return As McpProvider::list().
  */
 
-static struct sp_vec *provider_list(void *self)
+static Vec *provider_list(void *self)
 {
-	return mcp_provider_list(static_cast<struct mcp_provider*>(self));
+	return (static_cast<McpProvider*>(self))->list();
 }
 
 /**
  * @brief Calls one tool, behind the capability provider interface.
  *
- * @param self       The struct mcp_provider.
+ * @param self       The McpProvider.
  * @param name       Tool name.
  * @param arguments  The call's arguments.
- * @return As mcp_provider_invoke().
+ * @return As McpProvider::invoke().
  */
 
-static struct invocation *provider_invoke(void *self, const char *name, const sp_val *arguments)
+static Invocation *provider_invoke(void *self, const char *name, const sp_val *arguments)
 {
-	return mcp_provider_invoke(static_cast<struct mcp_provider*>(self), name, arguments);
+	return (static_cast<McpProvider*>(self))->invoke(name, arguments);
 }
 
 /**
  * @brief Stops the server, behind the capability provider interface.
  *
- * @param self  The struct mcp_provider.
+ * @param self  The McpProvider.
  */
 
 static void provider_close(void *self)
 {
-	mcp_provider_close(static_cast<struct mcp_provider*>(self));
+	(static_cast<McpProvider*>(self))->close();
 }
 
 /**
  * @brief Why tools were left out of the last listing.
  *
- * @param self  The struct mcp_provider.
+ * @param self  The McpProvider.
  * @return The reasons, one per tool.
  */
 
-static const struct sp_strv *provider_skipped(void *self)
+static const Strv *provider_skipped(void *self)
 {
-	return ((struct mcp_provider *)self)->skipped;
+	return ((McpProvider *)self)->skipped;
 }
 
 /**
@@ -735,13 +731,13 @@ static const struct sp_strv *provider_skipped(void *self)
  *
  * @param config  The registration.
  * @param cwd     Directory the server starts in; NULL inherits the current one.
- * @return The provider, bound to a new struct mcp_provider; NULL with a
+ * @return The provider, bound to a new McpProvider; NULL with a
  *         pending error on failure.
  * @exception CapabilityError when the registration's protocol and transport
  *            are not MCP over stdio.
  */
 
-struct capability_provider *mcp_provider_provider_for(const struct provider_config *config,
+struct capability_provider *McpProvider::provider_for(const ProviderConfig *config,
 						      const char *cwd)
 {
 	struct capability_provider *provider;
@@ -751,7 +747,7 @@ struct capability_provider *mcp_provider_provider_for(const struct provider_conf
 				config->protocol, config->transport));
 
 	provider = SP_NEW(struct capability_provider);
-	provider->self = mcp_provider_new(config, cwd);
+	provider->self = McpProvider::create(config, cwd);
 	provider->id = config->id;
 	provider->list = provider_list;
 	provider->invoke = provider_invoke;

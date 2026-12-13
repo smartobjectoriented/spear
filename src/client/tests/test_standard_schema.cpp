@@ -22,7 +22,7 @@ static void test_identities(void)
 		"a", spv_list_of(6, spv_float(1e20), spv_float(1e-7), spv_float(0.1),
 				 spv_str("\xc3\xa9\xe2\x80\xa8"), NULL, spv_bool(true)),
 		"c", spv_float(12.0), NULL);
-	struct standard_citation *citation = standard_citation_new();
+	StandardCitation *citation = StandardCitation::create();
 
 	SP_EXPECT_STR((const char *)standard_schema_canonical_json(value).data,
 		      "{\"a\":[1e+20,1e-07,0.1,\"\xc3\xa9\xe2\x80\xa8\",null,true],"
@@ -34,8 +34,8 @@ static void test_identities(void)
 	citation->section = "1.2";
 	citation->page = 3;
 	citation->source_id = "std-00000000000000000000000000000000";
-	SP_EXPECT_INT(standard_citation_post_init(citation), 0);
-	SP_EXPECT_STR(standard_citation_render(citation),
+	SP_EXPECT_INT(citation->post_init(), 0);
+	SP_EXPECT_STR(citation->render(),
 		      "[s r \xc2\xa7" "1.2, p.3, source std-00000000000000000000000000000000]");
 	SP_EXPECT(standard_schema_canonical_json(spv_float(NAN)).data == NULL);
 	SP_EXPECT(sp_err_is(&ValueError));
@@ -57,10 +57,10 @@ static void test_records(void)
 				      "985f37a4\", \"extractor_version\": \"x\", \"parent_source_id\": null,"
 				      " \"cross_references\": [], \"warnings\": [], \"needs_review\": false,"
 				      " \"needs_structured_review\": false, \"schema_version\": 1}");
-	struct standard_document_unit *unit;
+	StandardDocumentUnit *unit;
 	sp_val *v3;
 
-	SP_EXPECT(standard_binding_from_val(spv_dict_of("standard_id", spv_str("a"),
+	SP_EXPECT(StandardBinding::from_val(spv_dict_of("standard_id", spv_str("a"),
 							"revision", spv_str("b"), NULL)) == NULL);
 	SP_EXPECT(sp_err_is(&StandardSchemaError));
 	SP_EXPECT_STR(sp_err_msg(), "malformed standard binding: StandardBinding.__init__() missing 4 required positional arguments: 'pdf_sha256', 'corpus_manifest_sha256', 'index_fingerprint', and 'extractor_version'");
@@ -68,13 +68,13 @@ static void test_records(void)
 
 	spv_set_str(raw, "layout_kind", "COLUMNAR");
 	spv_del(raw, "schema_version");
-	unit = standard_document_unit_from_val(raw);
+	unit = StandardDocumentUnit::from_val(raw);
 	SP_EXPECT(unit != NULL);
 	if (!unit)
 		return;
 
 	SP_EXPECT_STR((const char *)standard_schema_canonical_json(
-			      standard_document_unit_to_val(unit)).data,
+			      unit->to_val()).data,
 		      "{\"content_type\":\"TABLE\",\"cross_references\":[],\"extractor_versi"
 		      "on\":\"x\",\"heading_path\":[\"H\"],\"modality\":\"NONE\",\"needs_rev"
 		      "iew\":false,\"needs_structured_review\":false,\"page\":2,\"parent_sou"
@@ -85,7 +85,7 @@ static void test_records(void)
 		      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"standard_id\":\"s\",\"text\":\""
 		      "Row 1\",\"warnings\":[]}");
 
-	v3 = standard_document_unit_to_val(unit);
+	v3 = unit->to_val();
 	spv_set_int(v3, "schema_version", 3);
 	spv_set_str(v3, "layout_kind", "COLUMNAR");
 	spv_set_int(v3, "unit_position", 4);
@@ -93,23 +93,23 @@ static void test_records(void)
 		"{\"table_id\": \"t1\", \"row_index\": 2, \"columns\": [\"Name\", \"\"], "
 		"\"cells\": [{\"column_index\": 0, \"text\": \"Speed\", \"span_ids\": [\"x\"], "
 		"\"bbox\": [1, 2, 3, 4]}, {\"column_index\": 1, \"text\": \"10\"}], \"page\": 2}"));
-	unit = standard_document_unit_from_val(v3);
+	unit = StandardDocumentUnit::from_val(v3);
 	SP_EXPECT(unit != NULL);
 	if (!unit)
 		return;
 
-	SP_EXPECT_STR(standard_schema_sha256_json(standard_document_unit_to_val(unit)),
+	SP_EXPECT_STR(standard_schema_sha256_json(unit->to_val()),
 		      "0af1b5be70c4959f5c2743b967b535907e7e5eddc5173a79afffb6fab054da3d");
-	SP_EXPECT_STR(standard_table_structure_column_of(unit->table_structure,
-							 static_cast<const struct standard_schema_standard_table_cell*>(unit->table_structure->cells->items[0])),
+	SP_EXPECT_STR(unit->table_structure->column_of(
+							 static_cast<const StandardSchemaStandardTableCell*>(unit->table_structure->cells->items[0])),
 		      "Name");
-	SP_EXPECT_STR(standard_table_structure_column_of(unit->table_structure,
-							 static_cast<const struct standard_schema_standard_table_cell*>(unit->table_structure->cells->items[1])),
+	SP_EXPECT_STR(unit->table_structure->column_of(
+							 static_cast<const StandardSchemaStandardTableCell*>(unit->table_structure->cells->items[1])),
 		      "col1");
 
 	spv_set_int(v3, "schema_version", 1);
 	spv_set_str(v3, "source_content_sha256", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc");
-	SP_EXPECT(standard_document_unit_from_val(v3) == NULL);
+	SP_EXPECT(StandardDocumentUnit::from_val(v3) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "malformed source unit: source content hash mismatch");
 	sp_err_clear();
 }

@@ -23,7 +23,7 @@
  * @return The shared list of phrases; read only.
  */
 
-const struct sp_strv *validate_abstention_tells(void);
+const Strv *validate_abstention_tells(void);
 
 /**
  * @brief The class whose winning side answers rather than abstains.
@@ -39,7 +39,7 @@ const struct sp_strv *validate_abstention_tells(void);
  * @return The shared set of class labels; read only.
  */
 
-const struct sp_set *validate_failure_classes(void);
+const Set *validate_failure_classes(void);
 
 /**
  * @brief How many times the same behaviour must have been seen from one server process.
@@ -63,7 +63,7 @@ const struct sp_set *validate_failure_classes(void);
  * @return The shared list of keys; read only.
  */
 
-const struct sp_strv *validate_required_fields(void);
+const Strv *validate_required_fields(void);
 
 /**
  * @brief Error of the audit; derives from RuntimeError.
@@ -93,7 +93,7 @@ SP_EXC_DECLARE(AuditError);
  * @exception ValueError when "reproductions" is not a number.
  */
 
-struct sp_strv *validate_audit(const sp_val *records, const struct sp_strv *eval_prompts,
+Strv *validate_audit(const sp_val *records, const Strv *eval_prompts,
 			       double duplicate_threshold);
 
 /**

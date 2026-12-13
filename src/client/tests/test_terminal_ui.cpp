@@ -23,14 +23,12 @@ static int cancels;
 /**
  * @brief Records a cancellation request and grants it.
  *
- * @param self    Unused.
  * @param reason  Unused.
  * @param scope   Unused.
  * @return true.
  */
 
-bool cancellation_source_cancel(struct cancellation_source *self, const char *reason,
-				enum cancellation_scope scope)
+bool CancellationSource::cancel(const char *reason, enum cancellation_scope scope)
 {
 	cancels++;
 
@@ -43,7 +41,7 @@ bool cancellation_source_cancel(struct cancellation_source *self, const char *re
  * @return NULL.
  */
 
-struct trace_emitter *chat_settings_trace(void)
+TraceEmitter *chat_settings_trace(void)
 {
 	return NULL;
 }
@@ -51,15 +49,14 @@ struct trace_emitter *chat_settings_trace(void)
 /**
  * @brief Drops a trace event.
  *
- * @param self        Unused.
  * @param event_type  Unused.
  * @param task_id     Unused.
  * @param fields      Unused.
  * @return NULL.
  */
 
-struct trace_event *trace_emitter_emit(struct trace_emitter *self, enum event_type event_type,
-				       const char *task_id, const struct trace_fields *fields)
+TraceEvent *TraceEmitter::emit(enum event_type event_type, const char *task_id,
+				       const struct trace_fields *fields)
 {
 	return NULL;
 }
@@ -86,30 +83,30 @@ static void test_render(void)
 
 static void test_liveness(void)
 {
-	struct liveness *clock = liveness_new();
+	Liveness *clock = Liveness::create();
 	struct liveness_watchdog_result *decision;
 	struct liveness_step *step;
 
-	SP_EXPECT(!liveness_harness_step_enter(clock, "x", spv_str("abc"), NULL));
+	SP_EXPECT(!Liveness::harness_step_enter(clock, "x", spv_str("abc"), NULL));
 	SP_EXPECT_STR(sp_err_msg(), "harness step allowance must be finite and positive, got 'abc'");
 	sp_err_clear();
-	SP_EXPECT(!liveness_harness_step_enter(clock, "x", spv_float(0.0), NULL));
+	SP_EXPECT(!Liveness::harness_step_enter(clock, "x", spv_float(0.0), NULL));
 	SP_EXPECT_STR(sp_err_msg(), "harness step allowance must be finite and positive, got 0.0");
 	sp_err_clear();
 
-	SP_EXPECT(liveness_silent_for(clock, spv_float(clock->at + 10)) == 10);
-	decision = liveness_watchdog(clock, NULL, 5, spv_float(clock->at + 10));
+	SP_EXPECT(Liveness::silent_for(clock, spv_float(clock->at + 10)) == 10);
+	decision = Liveness::watchdog(clock, NULL, 5, spv_float(clock->at + 10));
 	SP_EXPECT(decision && decision->kind == LIVENESS_WATCHDOG_SILENT);
 	SP_EXPECT_INT(decision ? decision->threshold : 0, 5);
-	SP_EXPECT(!liveness_watchdog(clock, NULL, 50, spv_float(clock->at + 10)));
+	SP_EXPECT(!Liveness::watchdog(clock, NULL, 50, spv_float(clock->at + 10)));
 
-	step = liveness_harness_step_enter(clock, "authorize", spv_int(3), "t1");
+	step = Liveness::harness_step_enter(clock, "authorize", spv_int(3), "t1");
 	SP_EXPECT(step != NULL);
-	SP_EXPECT(liveness_silent_for(clock, spv_float(step->started + 1)) == 0);
-	decision = liveness_watchdog(clock, NULL, 900, spv_float(step->started + 7));
+	SP_EXPECT(Liveness::silent_for(clock, spv_float(step->started + 1)) == 0);
+	decision = Liveness::watchdog(clock, NULL, 900, spv_float(step->started + 7));
 	SP_EXPECT(decision && decision->kind == LIVENESS_WATCHDOG_OVERRUN);
 	SP_EXPECT_STR(decision ? decision->name : NULL, "authorize");
-	liveness_harness_step_exit(clock, step);
+	Liveness::harness_step_exit(clock, step);
 	SP_EXPECT(clock->step == NULL);
 }
 
@@ -119,13 +116,13 @@ static void test_liveness(void)
 
 static void test_progress(void)
 {
-	struct spinner *spinner = spinner_new(NULL);
-	struct spinner_progress *progress = spinner_progress_new(spinner);
+	Spinner *spinner = Spinner::create(NULL);
+	SpinnerProgress *progress = SpinnerProgress::create(spinner);
 
 	SP_EXPECT_STR(spinner->label, "Thinking…");
-	spinner_progress_call(progress, "Index", spv_int(5), spv_int(10));
+	SpinnerProgress::call(progress, "Index", spv_int(5), spv_int(10));
 	SP_EXPECT_STR(spinner->label, "[1] Index 50% (5/10)");
-	spinner_progress_call(progress, "Index", spv_int(5), spv_int(0));
+	SpinnerProgress::call(progress, "Index", spv_int(5), spv_int(0));
 	SP_EXPECT_STR(spinner->label, "[1] Index");
 }
 

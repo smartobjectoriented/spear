@@ -8,7 +8,7 @@
 
 #include <common/sp.h>
 
-struct scenario;
+class Scenario;
 
 /**
  * @brief Labels one replay with the behaviour shown and the behaviour expected.
@@ -23,7 +23,7 @@ struct scenario;
  * @exception KeyError when the replay lacks "answer" or "calls".
  */
 
-sp_val *replay_heldout_label(const struct scenario *scenario, sp_val *found);
+sp_val *replay_heldout_label(const Scenario *scenario, sp_val *found);
 
 /**
  * @brief Replays the held-out set once and writes the labelled rows.

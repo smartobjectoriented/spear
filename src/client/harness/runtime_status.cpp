@@ -86,7 +86,7 @@ static const char *setting(const char *path)
  * @return 0.
  */
 
-static int bridge(const char *state, struct sp_strv *lines)
+static int bridge(const char *state, Strv *lines)
 {
 	const char *session = sp_env_get("SPEAR_BRIDGE_SESSION", "");
 	const char *group = sp_env_get("SPEAR_BRIDGE_GROUP", "");
@@ -96,7 +96,7 @@ static int bridge(const char *state, struct sp_strv *lines)
 	size_t count = 0;
 
 	if (sp_fs_is_dir(sessions)) {
-		struct sp_strv *entries = sp_fs_iterdir(sessions);
+		Strv *entries = sp_fs_iterdir(sessions);
 
 		if (entries)
 			count = entries->len;
@@ -104,21 +104,21 @@ static int bridge(const char *state, struct sp_strv *lines)
 			sp_err_clear();
 	}
 
-	sp_strv_push(lines, sp_fmt("  bridge        %s; sessions mode %s, thinking %s",
+	lines->push(sp_fmt("  bridge        %s; sessions mode %s, thinking %s",
 				   pid ? sp_fmt("running (pid %lld)", (long long)pid)
 				       : "not seen from here",
 				   setting(sp_path_div(state, "connect", "mode", NULL)),
 				   setting(sp_path_div(state, "connect", "thinking", NULL))));
 
 	if (!sp_empty(session))
-		sp_strv_push(lines, sp_fmt("  this session  bridge session %s%s; console %s", session,
+		lines->push(sp_fmt("  this session  bridge session %s%s; console %s", session,
 					   sp_empty(group) ? ""
 							   : sp_fmt(", supervision group %s", group),
 					   sp_path_div(sessions, session, "console.log", NULL)));
 	else
-		sp_strv_push(lines, "  this session  not started by the bridge");
+		lines->push("  this session  not started by the bridge");
 
-	sp_strv_push(lines, sp_fmt("  on record     %zu bridge sessions under %s", count, sessions));
+	lines->push(sp_fmt("  on record     %zu bridge sessions under %s", count, sessions));
 
 	return 0;
 }
@@ -132,7 +132,7 @@ static int bridge(const char *state, struct sp_strv *lines)
  * @exception RecursionError when the record nests too deep.
  */
 
-static int supervisor(const char *state, struct sp_strv *lines)
+static int supervisor(const char *state, Strv *lines)
 {
 	const char *home = sp_path_div(state, "supervisor", NULL);
 	const char *run = sp_path_pure(sp_env_get("SPEAR_SUPERVISOR_RUN",
@@ -142,7 +142,7 @@ static int supervisor(const char *state, struct sp_strv *lines)
 	sp_val *record, *items, *item;
 	int64_t done = 0;
 
-	sp_strv_push(lines, sp_fmt("  supervisor    %s; state %s",
+	lines->push(sp_fmt("  supervisor    %s; state %s",
 				   pid ? sp_fmt("running (pid %lld)", (long long)pid)
 				       : "not running",
 				   home));
@@ -153,7 +153,7 @@ static int supervisor(const char *state, struct sp_strv *lines)
 	if (!record) {
 		if (sp_err_is(&OSError) || sp_err_is(&ValueError)) {
 			sp_err_clear();
-			sp_strv_push(lines, "                no plan recorded");
+			lines->push("                no plan recorded");
 
 			return 0;
 		}
@@ -165,7 +165,7 @@ static int supervisor(const char *state, struct sp_strv *lines)
 	/* A record that is not an object holds no plan either. */
 
 	if (!spv_is_dict(record)) {
-		sp_strv_push(lines, "                no plan recorded");
+		lines->push("                no plan recorded");
 
 		return 0;
 	}
@@ -180,7 +180,7 @@ static int supervisor(const char *state, struct sp_strv *lines)
 			done++;
 	}
 
-	sp_strv_push(lines, sp_fmt("                controller %s%s, worker %s, %lld/%zu items passed",
+	lines->push(sp_fmt("                controller %s%s, worker %s, %lld/%zu items passed",
 				   spv_to_str(spv_get(record, "controller")),
 				   spv_truthy(spv_get(record, "stop_reason"))
 					   ? sp_fmt(" (%s)",
@@ -195,7 +195,7 @@ static int supervisor(const char *state, struct sp_strv *lines)
 		if (sp_streq(current, "ready") || sp_streq(current, "passed"))
 			continue;
 
-		sp_strv_push(lines, sp_fmt("                %s: %s%s",
+		lines->push(sp_fmt("                %s: %s%s",
 					   spv_to_str(spv_get(item, "id")),
 					   spv_to_str(spv_get(item, "state")),
 					   spv_truthy(spv_get(item, "reason"))
@@ -215,9 +215,9 @@ static int supervisor(const char *state, struct sp_strv *lines)
  * @return The door.
  */
 
-struct runtime_status_door *runtime_status_door_new(runtime_status_facts_fn facts, void *ctx)
+RuntimeStatusDoor *RuntimeStatusDoor::create(runtime_status_facts_fn facts, void *ctx)
 {
-	struct runtime_status_door *self = SP_NEW(struct runtime_status_door);
+	RuntimeStatusDoor *self = SP_NEW(RuntimeStatusDoor);
 
 	self->facts = facts;
 	self->ctx = ctx;
@@ -233,15 +233,13 @@ struct runtime_status_door *runtime_status_door_new(runtime_status_facts_fn fact
  * session's facts, its state directory, and what the bridge and the local
  * supervisor show from here.
  *
- * @param self     The door.
  * @param command  The command line as the model wrote it.
  * @param text     Receives the output, or the reason for a refusal.
  * @return The exit code, 0 or 2; -1 with a pending error when the facts
  *         could not be obtained.
  */
 
-int64_t runtime_status_door_run(struct runtime_status_door *self, const char *command,
-				const char **text)
+int64_t RuntimeStatusDoor::run(const char *command, const char **text)
 {
 	static const char *const shown[][2] = {
 		{ "code", "code" },	    { "mode", "mode" },
@@ -250,8 +248,8 @@ int64_t runtime_status_door_run(struct runtime_status_door *self, const char *co
 		{ "terminal cwd", "cwd" },  { "sandbox", "sandbox" },
 	};
 	const char *problem = "";
-	struct sp_strv *words = host_commands_words(command, RUNTIME_STATUS_COMMAND, &problem);
-	struct sp_strv *lines;
+	Strv *words = host_commands_words(command, RUNTIME_STATUS_COMMAND, &problem);
+	Strv *lines;
 	const char *state;
 	sp_val *facts;
 	size_t i;
@@ -268,7 +266,7 @@ int64_t runtime_status_door_run(struct runtime_status_door *self, const char *co
 		return 2;
 	}
 
-	facts = self->facts(self->ctx);
+	facts = this->facts(this->ctx);
 
 	if (!facts)
 		return -1;
@@ -280,21 +278,21 @@ int64_t runtime_status_door_run(struct runtime_status_door *self, const char *co
 				spv_to_str(spv_get(facts, "state_dir")) : "/state";
 
 	state = sp_path_pure(state);
-	lines = sp_strv_of("SPEAR runtime", NULL);
+	lines = Strv::of("SPEAR runtime", NULL);
 
 	for (i = 0; i < SP_ARRAY_LEN(shown); i++) {
 		const sp_val *value = spv_get(facts, shown[i][1]);
 
 		if (spv_truthy(value))
-			sp_strv_push(lines, sp_fmt("  %-13s %s", shown[i][0], spv_to_str(value)));
+			lines->push(sp_fmt("  %-13s %s", shown[i][0], spv_to_str(value)));
 	}
 
-	sp_strv_push(lines, sp_fmt("  state         %s", state));
+	lines->push(sp_fmt("  state         %s", state));
 
 	if (bridge(state, lines) < 0 || supervisor(state, lines) < 0)
 		return -1;
 
-	sp_strv_push(lines, "  reads         outside the workspace by absolute path, read-only; "
+	lines->push("  reads         outside the workspace by absolute path, read-only; "
 			    "credential files are refused and masked");
 	*text = sp_join("\n", lines);
 

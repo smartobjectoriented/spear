@@ -10,7 +10,7 @@
 
 static void test_response_kept(void)
 {
-	SP_EXPECT_STR(cut_turn_cut_turn_reply("  done \n", sp_strv_of("a", NULL), "x"), "done");
+	SP_EXPECT_STR(cut_turn_cut_turn_reply("  done \n", Strv::of("a", NULL), "x"), "done");
 }
 
 /**
@@ -19,7 +19,7 @@ static void test_response_kept(void)
 
 static void test_nothing_left(void)
 {
-	SP_EXPECT(cut_turn_cut_turn_reply("", sp_strv_new(), "x") == NULL);
+	SP_EXPECT(cut_turn_cut_turn_reply("", Strv::create(), "x") == NULL);
 	SP_EXPECT(cut_turn_cut_turn_reply(NULL, NULL, "x") == NULL);
 	SP_EXPECT(!sp_err());
 }
@@ -30,11 +30,11 @@ static void test_nothing_left(void)
 
 static void test_note(void)
 {
-	SP_EXPECT_STR(cut_turn_cut_turn_reply(" \n", sp_strv_of("read a.c", "edit b.c", NULL),
+	SP_EXPECT_STR(cut_turn_cut_turn_reply(" \n", Strv::of("read a.c", "edit b.c", NULL),
 					      "interrupted"),
 		      "[turn cut: interrupted after 2 tool calls. Work already done this turn:\n"
 		      "read a.c\nedit b.c\n]");
-	SP_EXPECT_STR(cut_turn_cut_turn_reply("", sp_strv_of("t1", "t2", "t3", "t4", "t5", NULL),
+	SP_EXPECT_STR(cut_turn_cut_turn_reply("", Strv::of("t1", "t2", "t3", "t4", "t5", NULL),
 					      "tool_budget_exhausted"),
 		      "[turn cut: tool_budget_exhausted after 5 tool calls. "
 		      "Work already done this turn:\nt3\nt4\nt5\n]");
@@ -46,7 +46,7 @@ static void test_note(void)
 
 static void test_note_cut_in_characters(void)
 {
-	struct sp_strv *log = sp_strv_of(sp_repeat("\xC3\xA9", 700), sp_repeat("\xC3\xBC", 700), NULL);
+	Strv *log = Strv::of(sp_repeat("\xC3\xA9", 700), sp_repeat("\xC3\xBC", 700), NULL);
 	char *reply = cut_turn_cut_turn_reply("", log, "round_budget_exhausted");
 
 	SP_EXPECT_INT(sp_cplen(reply), 1285);

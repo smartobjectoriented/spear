@@ -37,7 +37,7 @@ static const char *which_all(void *ctx, const char *command)
 
 static void test_normalize(void)
 {
-	SP_EXPECT_STR(skill_library_normalize_name("  Hello World_\xC3\x9Cn\xC3\xAF--Test!! "),
+	SP_EXPECT_STR(Skill::library_normalize_name("  Hello World_\xC3\x9Cn\xC3\xAF--Test!! "),
 		      "hello-world-n---test");
 }
 
@@ -47,30 +47,30 @@ static void test_normalize(void)
 
 static void test_parse_render(void)
 {
-	struct skill *s = skill_library_parse_skill(
+	Skill *s = Skill::library_parse_skill(
 		"x-name", "---\nname: My Skill\ndescription: 'Does it'\nscope: [proj, family:emb]\n"
 			  "requires: make, gcc\nversion: 3\nauthor: me\n---\n\n# Title\nsteps\n");
-	struct skill *plain, *bad;
+	Skill *plain, *bad;
 
 	SP_EXPECT_STR(s->name, "my-skill");
 	SP_EXPECT_STR(s->body, "# Title\nsteps");
 	SP_EXPECT_STR(s->description, "Does it");
 	SP_EXPECT_STR(sp_join("|", s->scope), "proj|family:emb");
 	SP_EXPECT_INT(s->version, 3);
-	SP_EXPECT_STR((const char *)sp_map_get(s->extra, "author"), "me");
+	SP_EXPECT_STR((const char *)s->extra->get("author"), "me");
 	SP_EXPECT(s->declared && s->scope_declared);
-	SP_EXPECT_STR(skill_library_render_skill(s),
+	SP_EXPECT_STR(s->library_render_skill(),
 		      "---\nname: my-skill\ndescription: Does it\nscope: [proj, family:emb]\n"
 		      "requires: [make, gcc]\nversion: 3\nauthor: me\n---\n\n# Title\nsteps\n");
-	SP_EXPECT_STR(skill_digest(s), "c9191bf3a879d38552bc665000dbad0c");
-	SP_EXPECT_STR(skill_summary(s), "Does it");
+	SP_EXPECT_STR(s->digest(), "c9191bf3a879d38552bc665000dbad0c");
+	SP_EXPECT_STR(s->summary(), "Does it");
 
-	plain = skill_library_parse_skill("plain", "  indented: no\n# Head\nbody");
+	plain = Skill::library_parse_skill("plain", "  indented: no\n# Head\nbody");
 	SP_EXPECT(!plain->declared && !plain->scope_declared);
-	SP_EXPECT_STR(skill_digest(plain), "598997900711fc57ef2eb62e4989083b");
-	SP_EXPECT_STR(skill_summary(plain), "indented: no");
+	SP_EXPECT_STR(plain->digest(), "598997900711fc57ef2eb62e4989083b");
+	SP_EXPECT_STR(plain->summary(), "indented: no");
 
-	bad = skill_library_parse_skill("bad", "---\nname: a\n  nested: b\n---\nbody");
+	bad = Skill::library_parse_skill("bad", "---\nname: a\n  nested: b\n---\nbody");
 	SP_EXPECT_STR(bad->name, "bad");
 	SP_EXPECT(!bad->declared);
 	SP_EXPECT_STR(bad->body, "---\nname: a\n  nested: b\n---\nbody");
@@ -82,20 +82,20 @@ static void test_parse_render(void)
 
 static void test_applies_to(void)
 {
-	struct skill *s = skill_library_parse_skill(
+	Skill *s = Skill::library_parse_skill(
 		"x", "---\nscope: [proj, family:emb]\nrequires: make, gcc\n---\nbody\n");
 	struct skill_library_applies_to_opts opts = { .project = "proj", .which = which_all };
-	struct sp_strv *families = sp_strv_of("emb", NULL);
+	Strv *families = Strv::of("emb", NULL);
 
-	SP_EXPECT(skill_library_applies_to(s, &opts));
+	SP_EXPECT(s->library_applies_to(&opts));
 	opts.project = "other";
 	opts.families = families;
-	SP_EXPECT(skill_library_applies_to(s, &opts));
+	SP_EXPECT(s->library_applies_to(&opts));
 	opts.families = NULL;
-	SP_EXPECT(!skill_library_applies_to(s, &opts));
+	SP_EXPECT(!s->library_applies_to(&opts));
 	opts.project = "proj";
 	opts.which = which_no_gcc;
-	SP_EXPECT(!skill_library_applies_to(s, &opts));
+	SP_EXPECT(!s->library_applies_to(&opts));
 }
 
 /**

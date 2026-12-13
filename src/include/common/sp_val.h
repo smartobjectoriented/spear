@@ -43,8 +43,8 @@ typedef struct sp_val {
 		int64_t i;
 		double f;
 		const char *s;
-		struct sp_vec *list; /**< Items are sp_val pointers. */
-		struct sp_map *dict; /**< Values are sp_val pointers. */
+		Vec *list; /**< Items are sp_val pointers. */
+		Map *dict; /**< Values are sp_val pointers. */
 		void *ptr;
 	} u;
 	const char *tag; /**< Names the struct behind a SPV_PTR. */
@@ -444,7 +444,7 @@ void spv_sort(sp_val *list, sp_cmp_fn cmp, void *ctx);
  * @return The list.
  */
 
-sp_val *spv_from_strv(const struct sp_strv *v);
+sp_val *spv_from_strv(const Strv *v);
 
 /**
  * @brief Lists the items of a list as strings.
@@ -454,7 +454,7 @@ sp_val *spv_from_strv(const struct sp_strv *v);
  *         spv_to_str() does; empty when list is not a list.
  */
 
-struct sp_strv *spv_to_strv(const sp_val *list);
+Strv *spv_to_strv(const sp_val *list);
 
 /**
  * @brief Runs the statement that follows for every item of a list, with the
@@ -629,7 +629,7 @@ void spv_update(sp_val *d, const sp_val *other);
  * @return The keys; empty when d is not a dict.
  */
 
-struct sp_strv *spv_keys(const sp_val *d);
+Strv *spv_keys(const sp_val *d);
 
 /**
  * @brief Runs the statement that follows for every entry of a dict, in

@@ -18,7 +18,7 @@
  * @return The JSON text.
  */
 
-static char *js(const struct sp_strv *list)
+static char *js(const Strv *list)
 {
 	return sp_json_dumps_ex(spv_from_strv(list), SP_JSON_UNICODE, -1);
 }
@@ -29,11 +29,11 @@ static char *js(const struct sp_strv *list)
  * @return The store.
  */
 
-static struct standard_store *empty_store(void)
+static StandardStore *empty_store(void)
 {
 	char *root = sp_fs_mkdtemp("standard-commands-", NULL, NULL);
 
-	return standard_store_new(root);
+	return StandardStore::create(root);
 }
 
 /**
@@ -44,7 +44,7 @@ static struct standard_store *empty_store(void)
  * @return What the command said.
  */
 
-static char *run(const char *command, struct standard_operator *op)
+static char *run(const char *command, StandardOperator *op)
 {
 	char *text = standard_commands_handle_standard_command(command, op);
 
@@ -63,7 +63,7 @@ static char *run(const char *command, struct standard_operator *op)
 
 static void test_usage(void)
 {
-	struct sp_strv *lines = standard_commands_standard_help_lines();
+	Strv *lines = standard_commands_standard_help_lines();
 
 	SP_EXPECT_STR(standard_commands_standard_usage(),
 		      "usage: /standard list|ingest|use|add|drop|status|rebuild|retrieval|unbind|"
@@ -82,28 +82,28 @@ static void test_usage(void)
 
 static void test_complete(void)
 {
-	struct standard_store *store = empty_store();
+	StandardStore *store = empty_store();
 
-	SP_EXPECT_STR(js(standard_commands_complete_standard(sp_strv_new(), "a", store)),
+	SP_EXPECT_STR(js(standard_commands_complete_standard(Strv::create(), "a", store)),
 		      "[\"add\", \"approval-history\", \"approve\", \"approve-bitfield\"]");
-	SP_EXPECT_STR(js(standard_commands_complete_standard(sp_strv_of("ingest", NULL), "--",
+	SP_EXPECT_STR(js(standard_commands_complete_standard(Strv::of("ingest", NULL), "--",
 							     store)), "[]");
 	SP_EXPECT_STR(js(standard_commands_complete_standard(
-			      sp_strv_of("ingest", "x.pdf", "--origin", NULL), "", store)),
+			      Strv::of("ingest", "x.pdf", "--origin", NULL), "", store)),
 		      "[\"LICENSED_STANDARD\", \"PUBLIC\"]");
-	SP_EXPECT_STR(js(standard_commands_complete_standard(sp_strv_of("retrieval", NULL), "",
+	SP_EXPECT_STR(js(standard_commands_complete_standard(Strv::of("retrieval", NULL), "",
 							     store)),
 		      "[\"hybrid\", \"lexical\", \"vector\"]");
 	SP_EXPECT_STR(js(standard_commands_complete_standard(
-			      sp_strv_of("retrieval", "vector", NULL), "", store)),
+			      Strv::of("retrieval", "vector", NULL), "", store)),
 		      "[\"--completion\"]");
 	SP_EXPECT_STR(js(standard_commands_complete_standard(
-			      sp_strv_of("retrieval", "A", "B", NULL), "", store)),
+			      Strv::of("retrieval", "A", "B", NULL), "", store)),
 		      "[\"--completion\", \"hybrid\", \"lexical\", \"vector\"]");
 	SP_EXPECT_STR(js(standard_commands_complete_standard(
-			      sp_strv_of("rebuild", "A", "B", NULL), "", store)),
+			      Strv::of("rebuild", "A", "B", NULL), "", store)),
 		      "[\"--allow-offload\"]");
-	SP_EXPECT_STR(js(standard_commands_complete_standard(sp_strv_of("list", NULL), "",
+	SP_EXPECT_STR(js(standard_commands_complete_standard(Strv::of("list", NULL), "",
 							     store)), "[]");
 }
 
@@ -113,7 +113,7 @@ static void test_complete(void)
 
 static void test_commands(void)
 {
-	struct standard_operator *op = standard_operator_new(empty_store());
+	StandardOperator *op = StandardOperator::create(empty_store());
 
 	SP_EXPECT_STR(run("/standard", op), sp_fmt("ERR %s", standard_commands_standard_usage()));
 	SP_EXPECT_STR(run("/standard \"x", op),
@@ -146,26 +146,26 @@ static void test_commands(void)
 
 static void test_binding_file(void)
 {
-	struct standard_operator *op = standard_operator_new(empty_store());
+	StandardOperator *op = StandardOperator::create(empty_store());
 	struct stat st;
 
 	SP_EXPECT_STR(run("/standard unbind", op), "Standard binding cleared.");
 	SP_EXPECT_STR(sp_fs_read_text(op->active_path), "{\"active\":null,\"schema_version\":1}");
 	SP_EXPECT(stat(op->active_path, &st) == 0 && (st.st_mode & 0777) == 0600);
-	SP_EXPECT(standard_operator_active_binding(op) == NULL && !sp_err());
-	SP_EXPECT_INT(standard_operator_bound_names(op)->len, 0);
-	SP_EXPECT(standard_operator_session_binding(op) == NULL && !sp_err());
+	SP_EXPECT(op->active_binding() == NULL && !sp_err());
+	SP_EXPECT_INT(op->bound_names()->len, 0);
+	SP_EXPECT(op->session_binding() == NULL && !sp_err());
 
 	sp_fs_write_text(op->active_path, "{\"active\": null, \"companions\": "
 			 "[{\"standard_id\": \"X\", \"revision\": \"1\"}, 3]}");
-	SP_EXPECT_INT(standard_operator_bound_names(op)->len, 1);
+	SP_EXPECT_INT(op->bound_names()->len, 1);
 
 	sp_fs_write_text(op->active_path, "[1]");
-	SP_EXPECT(standard_operator_active_binding(op) == NULL);
+	SP_EXPECT(op->active_binding() == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "active standard binding is invalid: 'list' object has no "
 		      "attribute 'get'");
 	sp_err_clear();
-	SP_EXPECT_STR(standard_operator_stale_binding_status(op, "why"),
+	SP_EXPECT_STR(op->stale_binding_status("why"),
 		      "Active standard: unavailable\nReason: why");
 }
 

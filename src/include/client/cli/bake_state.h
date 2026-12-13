@@ -22,7 +22,7 @@
 
 #include <common/sp.h>
 
-struct vector_store;
+class VectorStore;
 
 /**
  * @brief Chunks copied per round from one index to the other.
@@ -71,7 +71,7 @@ typedef const char *(*bake_state_collection_name_fn)(void *ctx, const sp_val *sp
 
 sp_val *bake_state_bake_registry(const sp_val *user, const sp_val *shipped, const char *home,
 				 bake_state_collection_name_fn collection_name_for, void *ctx,
-				 struct sp_strv **added);
+				 Strv **added);
 
 /**
  * @brief Copies named collections from one store into another, vectors included.
@@ -87,8 +87,8 @@ sp_val *bake_state_bake_registry(const sp_val *user, const sp_val *shipped, cons
  * @exception Exception when the target store fails.
  */
 
-sp_val *bake_state_bake_index(struct vector_store *own, struct vector_store *shipped,
-			      const struct sp_set *wanted);
+sp_val *bake_state_bake_index(VectorStore *own, VectorStore *shipped,
+			      const Set *wanted);
 
 /**
  * @brief Adds the user's active knowledge records to the common store.
@@ -119,7 +119,7 @@ int64_t bake_state_bake_knowledge(const char *source, const char *target, const 
  * @exception OSError when a file cannot be copied.
  */
 
-struct sp_strv *bake_state_bake_skills(const char *source, const char *target);
+Strv *bake_state_bake_skills(const char *source, const char *target);
 
 /**
  * @brief Adds the rules the user taught to the image's rule of learned ones.

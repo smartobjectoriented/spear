@@ -69,7 +69,7 @@ static const char *const fingerprint_suffixes[] = {
  */
 
 static pthread_mutex_t refused_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct sp_set *refused;
+static Set *refused;
 
 static char *normal(const char *path);
 static const char *judge(const char *path, const char *label, bool follow);
@@ -101,13 +101,13 @@ static bool starts_with_either(const char *line, const char *a, const char *b)
 
 bool target_policy_says_generated(const char *head)
 {
-	struct sp_strv *lines;
+	Strv *lines;
 	size_t i;
 
 	head = head ? head : "";
 
-	if (sp_re_search_p("^\\+\\+\\+ ", SP_RE_M, head) && sp_re_search_p("^@@ ", SP_RE_M, head)) {
-		struct sp_strv *kept = sp_strv_new();
+	if (Re::search_p("^\\+\\+\\+ ", SP_RE_M, head) && Re::search_p("^@@ ", SP_RE_M, head)) {
+		Strv *kept = Strv::create();
 
 		lines = sp_splitlines(head, false);
 
@@ -116,7 +116,7 @@ bool target_policy_says_generated(const char *head)
 
 			if (starts_with_either(line, "--- ", "+++ ") ||
 			    !(line[0] == '+' || line[0] == '-' || line[0] == ' '))
-				sp_strv_push(kept, line);
+				kept->push(line);
 		}
 
 		head = sp_join("\n", kept);
@@ -127,8 +127,8 @@ bool target_policy_says_generated(const char *head)
 	for (i = 0; i < lines->len && i < MARKER_LINES; i++) {
 		const char *line = lines->items[i];
 
-		if (sp_re_match_p(COMMENT_LINE, 0, line) &&
-		    sp_re_search_p(GENERATED_MARK, SP_RE_I, line))
+		if (Re::match_p(COMMENT_LINE, 0, line) &&
+		    Re::search_p(GENERATED_MARK, SP_RE_I, line))
 			return true;
 	}
 
@@ -149,7 +149,7 @@ bool target_policy_says_generated(const char *head)
 
 bool target_policy_is_snapshot(const char *path)
 {
-	struct sp_strv *parts;
+	Strv *parts;
 	size_t count;
 	size_t i;
 	size_t j;
@@ -171,9 +171,9 @@ bool target_policy_is_snapshot(const char *path)
 		}
 
 		if (sp_endswith(part, COPY_SUFFIX) && strlen(part) > strlen(COPY_SUFFIX)) {
-			struct sp_strv *beside = sp_strv_slice(parts, 0, (int64_t)i);
+			Strv *beside = Strv::slice(parts, 0, (int64_t)i);
 
-			sp_strv_push(beside, sp_strndup(part, strlen(part) - strlen(COPY_SUFFIX)));
+			beside->push(sp_strndup(part, strlen(part) - strlen(COPY_SUFFIX)));
 
 			if (sp_fs_is_dir(sp_join("/", beside)))
 				return true;
@@ -228,7 +228,7 @@ const char *target_policy_attach_metadata_tree(const char *path)
 const char *target_policy_fingerprinted_tree(const char *path)
 {
 	const char *attached;
-	struct sp_strv *parts;
+	Strv *parts;
 	char *directory;
 	char *name;
 	bool suffixed = false;
@@ -253,7 +253,7 @@ const char *target_policy_fingerprinted_tree(const char *path)
 		return "";
 
 	for (end = 1; end < parts->len; end++) {
-		const char *tree = sp_join(".", sp_strv_slice(parts, 0, (int64_t)end));
+		const char *tree = sp_join(".", Strv::slice(parts, 0, (int64_t)end));
 
 		if (*tree && sp_fs_is_dir(sp_path_join(*directory ? directory : ".", tree, NULL)))
 			return sp_path_join(directory, tree, NULL);
@@ -333,7 +333,7 @@ bool target_policy_is_git_metadata(const char *path)
 	if (!path)
 		return false;
 
-	if (sp_strv_contains(sp_split(path, "/"), ".git"))
+	if (sp_split(path, "/")->contains(".git"))
 		return true;
 
 	directory = path;
@@ -461,9 +461,9 @@ const char *target_policy_refusal(const char *path, const char *label, bool foll
 		pthread_mutex_lock(&refused_lock);
 
 		if (!refused)
-			refused = sp_set_new();
+			refused = Set::create();
 
-		sp_set_add(refused, real);
+		Set::add(refused, real);
 		pthread_mutex_unlock(&refused_lock);
 	}
 
@@ -489,12 +489,12 @@ char *target_policy_deletion_set_refusal(const char *reason)
  * @return A copy of the record; changing it changes nothing here.
  */
 
-struct sp_set *target_policy_refused_paths(void)
+Set *target_policy_refused_paths(void)
 {
-	struct sp_set *copy;
+	Set *copy;
 
 	pthread_mutex_lock(&refused_lock);
-	copy = refused ? sp_set_copy(refused) : sp_set_new();
+	copy = refused ? refused->copy() : Set::create();
 	pthread_mutex_unlock(&refused_lock);
 
 	return copy;
@@ -526,7 +526,7 @@ void target_policy_forget_refused(void)
 
 static const char *judge(const char *path, const char *label, bool follow)
 {
-	struct sp_strv *candidates = sp_strv_of(path, NULL);
+	Strv *candidates = Strv::of(path, NULL);
 	const char *real;
 	size_t count;
 	size_t i;
@@ -552,7 +552,7 @@ static const char *judge(const char *path, const char *label, bool follow)
 		return NULL;
 
 	if (!sp_streq(real, path))
-		sp_strv_push(candidates, real);
+		candidates->push(real);
 
 	/*
 	 * A directory is judged as the tree it is: `mkdir generated` or a write
@@ -565,7 +565,7 @@ static const char *judge(const char *path, const char *label, bool follow)
 		const char *item = candidates->items[i];
 
 		if (sp_fs_is_dir(item))
-			sp_strv_push(candidates, sp_cat(sp_rstrip_chars(item, "/"), "/", NULL));
+			candidates->push(sp_cat(sp_rstrip_chars(item, "/"), "/", NULL));
 	}
 
 	for (i = 0; i < candidates->len; i++) {
@@ -590,7 +590,7 @@ static const char *judge(const char *path, const char *label, bool follow)
 	for (i = 0; i < candidates->len; i++) {
 		const char *candidate = candidates->items[i];
 
-		if (sp_re_search_p(GENERATED_PATH, 0, candidate))
+		if (Re::search_p(GENERATED_PATH, 0, candidate))
 			return sp_cat(label, GENERATED, NULL);
 
 		if (target_policy_is_snapshot(candidate))
@@ -598,7 +598,7 @@ static const char *judge(const char *path, const char *label, bool follow)
 	}
 
 	if (follow && sp_fs_is_file(real) &&
-	    !sp_re_search_p(SAVED_CONFIG, 0, sp_path_basename(real))) {
+	    !Re::search_p(SAVED_CONFIG, 0, sp_path_basename(real))) {
 		const char *head = head_of(real);
 
 		if (!head)

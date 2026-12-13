@@ -111,7 +111,7 @@ static void test_refusal(void)
 		      "{\"detail\": \"gone\", \"error\": \"STALE\", "
 		      "\"recovery\": {\"how\": \"x\"}}");
 	sp_err_clear();
-	SP_EXPECT(sp_set_has(standard_tools_standard_tool_names(), "standard.fetch"));
+	SP_EXPECT(Set::has(standard_tools_standard_tool_names(), "standard.fetch"));
 	SP_EXPECT_INT(standard_tools_standard_tool_specs()->len, 4);
 }
 

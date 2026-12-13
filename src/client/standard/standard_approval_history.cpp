@@ -135,11 +135,11 @@ static char *now(void)
  *         and "" as recorded_at and event_id; the other fields are zero or NULL.
  */
 
-struct standard_approval_event *standard_approval_event_new(void)
+StandardApprovalEvent *StandardApprovalEvent::create()
 {
-	struct standard_approval_event *self = SP_NEW(struct standard_approval_event);
+	StandardApprovalEvent *self = SP_NEW(StandardApprovalEvent);
 
-	self->span_roles = sp_strv_new();
+	self->span_roles = Strv::create();
 	self->reviewed_links = spv_list();
 	self->recorded_at = "";
 	self->event_id = "";
@@ -150,14 +150,12 @@ struct standard_approval_event *standard_approval_event_new(void)
 /**
  * @brief Whether the decision was bound to a review-evidence fingerprint.
  *
- * @param self  The event.
  * @return EVIDENCE_STATUS_BOUND when the event carries a fingerprint.
  */
 
-enum evidence_status standard_approval_event_evidence_status(
-	const struct standard_approval_event *self)
+enum evidence_status StandardApprovalEvent::evidence_status() const
 {
-	return !sp_empty(self->review_evidence_fingerprint) ? EVIDENCE_STATUS_BOUND
+	return !sp_empty(this->review_evidence_fingerprint) ? EVIDENCE_STATUS_BOUND
 		: EVIDENCE_STATUS_PREDATES_EVIDENCE_BINDING;
 }
 
@@ -197,46 +195,43 @@ static sp_val *links_copy(const sp_val *links)
  * recorded_at is outside it, so carrying an existing approval into the log
  * twice produces the same event and the second carry adds nothing.
  *
- * @param self  The event.
  * @return A dict of the identifying fields; the event id is derived from it.
  */
 
-sp_val *standard_approval_event_identity(const struct standard_approval_event *self)
+sp_val *StandardApprovalEvent::identity() const
 {
 	return spv_dict_of(
-		"candidate_id", opt_str(self->candidate_id),
-		"standard_id", opt_str(self->standard_id),
-		"revision", opt_str(self->revision),
-		"verdict", opt_str(self->verdict),
-		"span_roles", spv_from_strv(self->span_roles),
-		"reviewer", opt_str(self->reviewer),
-		"approved_at", opt_str(self->approved_at),
-		"structure_fingerprint", opt_str(self->structure_fingerprint),
-		"review_evidence_fingerprint", opt_str(self->review_evidence_fingerprint),
-		"reviewed_links", links_copy(self->reviewed_links),
-		"packet_identity", opt_str(self->packet_identity),
-		"notes", opt_str(self->notes),
-		"approval_schema_version", spv_int(self->approval_schema_version),
-		"event_type", spv_str(approval_event_type_str(self->event_type)),
-		"supersedes", opt_str(self->supersedes),
+		"candidate_id", opt_str(this->candidate_id),
+		"standard_id", opt_str(this->standard_id),
+		"revision", opt_str(this->revision),
+		"verdict", opt_str(this->verdict),
+		"span_roles", spv_from_strv(this->span_roles),
+		"reviewer", opt_str(this->reviewer),
+		"approved_at", opt_str(this->approved_at),
+		"structure_fingerprint", opt_str(this->structure_fingerprint),
+		"review_evidence_fingerprint", opt_str(this->review_evidence_fingerprint),
+		"reviewed_links", links_copy(this->reviewed_links),
+		"packet_identity", opt_str(this->packet_identity),
+		"notes", opt_str(this->notes),
+		"approval_schema_version", spv_int(this->approval_schema_version),
+		"event_type", spv_str(approval_event_type_str(this->event_type)),
+		"supersedes", opt_str(this->supersedes),
 		NULL);
 }
 
 /**
  * @brief The same decision, with its identity computed and stamped.
  *
- * @param self         The event.
  * @param recorded_at  Time to stamp; NULL for the current UTC time, to the second.
  * @return A copy carrying recorded_at and its event id.
  */
 
-struct standard_approval_event *standard_approval_event_sealed(
-	const struct standard_approval_event *self, const char *recorded_at)
+StandardApprovalEvent *StandardApprovalEvent::sealed(const char *recorded_at) const
 {
-	struct standard_approval_event *copy = SP_NEW(struct standard_approval_event);
-	char *digest = standard_schema_sha256_json(standard_approval_event_identity(self));
+	StandardApprovalEvent *copy = SP_NEW(StandardApprovalEvent);
+	char *digest = standard_schema_sha256_json(this->identity());
 
-	*copy = *self;
+	*copy = *this;
 	copy->recorded_at = !sp_empty(recorded_at) ? recorded_at : now();
 	copy->event_id = sp_cat("evt-", sp_slice(digest, 0, 16), NULL);
 
@@ -246,18 +241,17 @@ struct standard_approval_event *standard_approval_event_sealed(
 /**
  * @brief The event as one line of the log holds it.
  *
- * @param self  The event.
  * @return A dict of every field, plus "evidence_status".
  */
 
-sp_val *standard_approval_event_to_val(const struct standard_approval_event *self)
+sp_val *StandardApprovalEvent::to_val() const
 {
-	sp_val *value = standard_approval_event_identity(self);
+	sp_val *value = this->identity();
 
-	spv_set(value, "recorded_at", opt_str(self->recorded_at));
-	spv_set(value, "event_id", opt_str(self->event_id));
+	spv_set(value, "recorded_at", opt_str(this->recorded_at));
+	spv_set(value, "event_id", opt_str(this->event_id));
 	spv_set_str(value, "evidence_status",
-		    evidence_status_str(standard_approval_event_evidence_status(self)));
+		    evidence_status_str(this->evidence_status()));
 
 	return value;
 }
@@ -357,9 +351,9 @@ static const char *optional_text(const sp_val *raw, const char *key)
  * @return The roles; NULL with a pending error when they cannot be iterated.
  */
 
-static struct sp_strv *read_span_roles(const sp_val *raw)
+static Strv *read_span_roles(const sp_val *raw)
 {
-	struct sp_strv *roles = sp_strv_new();
+	Strv *roles = Strv::create();
 	sp_val *value = spv_get(raw, "span_roles"), *item;
 	const char *p;
 
@@ -369,7 +363,7 @@ static struct sp_strv *read_span_roles(const sp_val *raw)
 	switch (spv_kind(value)) {
 	case SPV_LIST:
 		SPV_LIST_FOREACH(value, item)
-			sp_strv_push(roles, spv_is_none(item) ? "None" : spv_to_str(item));
+			roles->push(spv_is_none(item) ? "None" : spv_to_str(item));
 		break;
 	case SPV_DICT:
 		roles = spv_keys(value);
@@ -380,11 +374,11 @@ static struct sp_strv *read_span_roles(const sp_val *raw)
 			const char *start = p;
 
 			sp_utf8_next(&p);
-			sp_strv_push(roles, sp_strndup(start, (size_t)(p - start)));
+			roles->push(sp_strndup(start, (size_t)(p - start)));
 		}
 		break;
 	default:
-		return static_cast<struct sp_strv*>(malformed("'%s' object is not iterable", type_name(value)));
+		return static_cast<Strv*>(malformed("'%s' object is not iterable", type_name(value)));
 	}
 
 	return roles;
@@ -460,25 +454,25 @@ static bool read_int(const sp_val *value, int64_t *out)
 /**
  * @brief Reads an event from a line of the log.
  *
- * @param raw  A dict as standard_approval_event_to_val() writes it.
+ * @param raw  A dict as StandardApprovalEvent::to_val() writes it.
  * @return The event; NULL with a pending error on failure.
  * @exception StandardApprovalHistoryError when a required field is missing
  *            or has a value that cannot be read.
  */
 
-struct standard_approval_event *standard_approval_event_from_val(const sp_val *raw)
+StandardApprovalEvent *StandardApprovalEvent::from_val(const sp_val *raw)
 {
-	struct standard_approval_event *self = standard_approval_event_new();
+	StandardApprovalEvent *self = StandardApprovalEvent::create();
 	const char *event_type, *event_id;
 
 	if (!spv_is_dict(raw)) {
 		switch (spv_kind(raw)) {
 		case SPV_LIST:
-			return static_cast<struct standard_approval_event*>(malformed("list indices must be integers or slices, not str"));
+			return static_cast<StandardApprovalEvent*>(malformed("list indices must be integers or slices, not str"));
 		case SPV_STR:
-			return static_cast<struct standard_approval_event*>(malformed("string indices must be integers, not 'str'"));
+			return static_cast<StandardApprovalEvent*>(malformed("string indices must be integers, not 'str'"));
 		default:
-			return static_cast<struct standard_approval_event*>(malformed("'%s' object is not subscriptable", type_name(raw)));
+			return static_cast<StandardApprovalEvent*>(malformed("'%s' object is not subscriptable", type_name(raw)));
 		}
 	}
 
@@ -507,7 +501,7 @@ struct standard_approval_event *standard_approval_event_from_val(const sp_val *r
 	self->notes = optional_text(raw, "notes");
 
 	if (!spv_has(raw, "approval_schema_version"))
-		return static_cast<struct standard_approval_event*>(malformed("'approval_schema_version'"));
+		return static_cast<StandardApprovalEvent*>(malformed("'approval_schema_version'"));
 
 	if (!read_int(spv_get(raw, "approval_schema_version"), &self->approval_schema_version))
 		return NULL;
@@ -516,7 +510,7 @@ struct standard_approval_event *standard_approval_event_from_val(const sp_val *r
 		return NULL;
 
 	if (!approval_event_type_parse(event_type, &self->event_type))
-		return static_cast<struct standard_approval_event*>(malformed("%s is not a valid ApprovalEventType", sp_repr(event_type)));
+		return static_cast<StandardApprovalEvent*>(malformed("%s is not a valid ApprovalEventType", sp_repr(event_type)));
 
 	self->supersedes = optional_text(raw, "supersedes");
 
@@ -549,26 +543,27 @@ struct standard_approval_event *standard_approval_event_from_val(const sp_val *r
  * @return The sealed event.
  */
 
-struct standard_approval_event *standard_approval_history_event_for(
-	const struct standard_bitfield_approval *approval, const char *standard_id,
-	const char *revision, enum approval_event_type event_type, const char *supersedes)
+StandardApprovalEvent *StandardApprovalHistory::event_for(const StandardBitfieldApproval *approval,
+								   const char *standard_id,
+								   const char *revision,
+								   enum approval_event_type event_type,
+								   const char *supersedes)
 {
-	struct standard_approval_event *event = standard_approval_event_new();
+	StandardApprovalEvent *event = StandardApprovalEvent::create();
 	size_t i;
 
 	event->candidate_id = approval->candidate_id;
 	event->standard_id = standard_id;
 	event->revision = revision;
 	event->verdict = approval->verdict;
-	event->span_roles = sp_strv_copy(approval->span_roles);
+	event->span_roles = approval->span_roles->copy();
 	event->reviewer = approval->reviewer;
 	event->approved_at = approval->reviewed_at;
 	event->structure_fingerprint = approval->structure_fingerprint;
 	event->review_evidence_fingerprint = approval->review_evidence_fingerprint;
 
 	for (i = 0; approval->reviewed_links && i < approval->reviewed_links->len; i++)
-		spv_append(event->reviewed_links, standard_reviewed_link_to_val(
-			SP_VEC_AT(struct standard_reviewed_link, approval->reviewed_links, i)));
+		spv_append(event->reviewed_links, SP_VEC_AT(StandardReviewedLink, approval->reviewed_links, i)->to_val());
 
 	event->packet_identity = approval->packet_identity;
 	event->notes = approval->notes;
@@ -576,7 +571,7 @@ struct standard_approval_event *standard_approval_history_event_for(
 	event->event_type = event_type;
 	event->supersedes = supersedes;
 
-	return standard_approval_event_sealed(event, NULL);
+	return event->sealed(NULL);
 }
 
 /**
@@ -586,12 +581,12 @@ struct standard_approval_event *standard_approval_history_event_for(
  * @return The history.
  */
 
-struct standard_approval_history *standard_approval_history_new(struct standard_store *store)
+StandardApprovalHistory *StandardApprovalHistory::create(StandardStore *store)
 {
-	struct standard_approval_history *self = SP_NEW(struct standard_approval_history);
+	StandardApprovalHistory *self = SP_NEW(StandardApprovalHistory);
 
 	self->store = store;
-	self->structures = standard_structure_store_new(store);
+	self->structures = StandardStructureStore::create(store);
 
 	return self;
 }
@@ -599,7 +594,6 @@ struct standard_approval_history *standard_approval_history_new(struct standard_
 /**
  * @brief Path of a revision's log.
  *
- * @param self         The history.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @return The path; NULL with a pending error on failure.
@@ -607,10 +601,9 @@ struct standard_approval_history *standard_approval_history_new(struct standard_
  * @exception StandardStoreError when the revision's path is invalid.
  */
 
-char *standard_approval_history_path(struct standard_approval_history *self,
-				     const char *standard_id, const char *revision)
+char *StandardApprovalHistory::path(const char *standard_id, const char *revision)
 {
-	char *directory = standard_structure_store_directory(self->structures, standard_id,
+	char *directory = this->structures->directory(standard_id,
 							     revision, false);
 
 	if (!directory)
@@ -622,43 +615,43 @@ char *standard_approval_history_path(struct standard_approval_history *self,
 /**
  * @brief Refuses a history that cannot be read as one chain per candidate.
  *
- * @param events  Elements: struct standard_approval_event *, in log order.
+ * @param events  Elements: StandardApprovalEvent *, in log order.
  * @return 0, or -1 with a pending error.
  * @exception StandardApprovalHistoryError when an id is malformed or
  *            repeated, or a supersedes link is dangling, crosses candidates,
  *            is shared or points forward.
  */
 
-static int check(const struct sp_vec *events)
+static int check(const Vec *events)
 {
-	struct sp_map *by_id = sp_map_new();	/* struct standard_approval_event * */
-	struct sp_set *superseded = sp_set_new();
-	struct sp_set *seen = sp_set_new();
+	Map *by_id = Map::create();	/* StandardApprovalEvent * */
+	Set *superseded = Set::create();
+	Set *seen = Set::create();
 	size_t i;
 
 	for (i = 0; i < events->len; i++) {
-		const struct standard_approval_event *event = static_cast<const struct standard_approval_event*>(events->items[i]);
+		const StandardApprovalEvent *event = static_cast<const StandardApprovalEvent*>(events->items[i]);
 
-		if (!sp_re_fullmatch_p(EVENT_ID, 0, event->event_id))
+		if (!Re::fullmatch_p(EVENT_ID, 0, event->event_id))
 			return SP_RAISE_INT(&StandardApprovalHistoryError,
 					    "malformed approval event id %s",
 					    sp_repr(event->event_id));
 
-		if (sp_map_has(by_id, event->event_id))
+		if (by_id->has(event->event_id))
 			return SP_RAISE_INT(&StandardApprovalHistoryError,
 					    "approval event %s is recorded twice", event->event_id);
 
-		sp_map_set(by_id, event->event_id, (void *)event);
+		by_id->set(event->event_id, (void *)event);
 	}
 
 	for (i = 0; i < events->len; i++) {
-		const struct standard_approval_event *event = static_cast<const struct standard_approval_event*>(events->items[i]);
-		const struct standard_approval_event *previous;
+		const StandardApprovalEvent *event = static_cast<const StandardApprovalEvent*>(events->items[i]);
+		const StandardApprovalEvent *previous;
 
 		if (!event->supersedes)
 			continue;
 
-		previous = static_cast<const struct standard_approval_event*>(sp_map_get(by_id, event->supersedes));
+		previous = static_cast<const StandardApprovalEvent*>(by_id->get(event->supersedes));
 
 		if (!previous)
 			return SP_RAISE_INT(&StandardApprovalHistoryError,
@@ -670,12 +663,12 @@ static int check(const struct sp_vec *events)
 					    "approval event %s supersedes a decision about "
 					    "another candidate", event->event_id);
 
-		if (sp_set_has(superseded, event->supersedes))
+		if (Set::has(superseded, event->supersedes))
 			return SP_RAISE_INT(&StandardApprovalHistoryError,
 					    "approval event %s is superseded twice",
 					    event->supersedes);
 
-		sp_set_add(superseded, event->supersedes);
+		Set::add(superseded, event->supersedes);
 	}
 
 	/*
@@ -684,14 +677,14 @@ static int check(const struct sp_vec *events)
 	 */
 
 	for (i = 0; i < events->len; i++) {
-		const struct standard_approval_event *event = static_cast<const struct standard_approval_event*>(events->items[i]);
+		const StandardApprovalEvent *event = static_cast<const StandardApprovalEvent*>(events->items[i]);
 
-		if (event->supersedes && !sp_set_has(seen, event->supersedes))
+		if (event->supersedes && !Set::has(seen, event->supersedes))
 			return SP_RAISE_INT(&StandardApprovalHistoryError,
 					    "approval event %s supersedes %s, which it does not "
 					    "follow", event->event_id, event->supersedes);
 
-		sp_set_add(seen, event->event_id);
+		Set::add(seen, event->event_id);
 	}
 
 	return 0;
@@ -704,32 +697,30 @@ static int check(const struct sp_vec *events)
  * or corrupted is refused whole, because a decision quietly missing from it
  * is exactly what the log exists to prevent.
  *
- * @param self          The history.
  * @param standard_id   Standard identifier.
  * @param revision      Revision label.
  * @param candidate_id  Keep only this candidate's decisions; NULL for all.
- * @return Elements: struct standard_approval_event *; empty when there is no
+ * @return Elements: StandardApprovalEvent *; empty when there is no
  *         log; NULL with a pending error on failure.
  * @exception StandardApprovalHistoryError when the log is a symlink, holds
  *            an unreadable line or an event of another revision, or cannot
  *            be read as one chain per candidate.
  */
 
-struct sp_vec *standard_approval_history_events(struct standard_approval_history *self,
-						const char *standard_id, const char *revision,
-						const char *candidate_id)
+Vec *StandardApprovalHistory::events(const char *standard_id, const char *revision,
+					       const char *candidate_id)
 {
-	struct sp_vec *found = sp_vec_new(), *kept;
-	struct sp_strv *lines;
+	Vec *found = Vec::create(), *kept;
+	Strv *lines;
 	char *target, *text;
 	size_t i;
 
-	target = standard_approval_history_path(self, standard_id, revision);
+	target = this->path(standard_id, revision);
 	if (!target)
 		return NULL;
 
 	if (sp_fs_is_link(target))
-		return static_cast<struct sp_vec*>(sp_raise(&StandardApprovalHistoryError, "approval history uses a symlink"));
+		return static_cast<Vec*>(sp_raise(&StandardApprovalHistoryError, "approval history uses a symlink"));
 
 	if (!sp_fs_is_file(target))
 		return found;
@@ -742,7 +733,7 @@ struct sp_vec *standard_approval_history_events(struct standard_approval_history
 
 	for (i = 0; i < lines->len; i++) {
 		const char *line = lines->items[i];
-		struct standard_approval_event *event;
+		StandardApprovalEvent *event;
 		sp_val *raw;
 
 		if (sp_empty(sp_strip(line)))
@@ -754,7 +745,7 @@ struct sp_vec *standard_approval_history_events(struct standard_approval_history
 				char *reason = sp_strdup(sp_err_msg());
 
 				sp_err_clear();
-				return static_cast<struct sp_vec*>(sp_raise(&StandardApprovalHistoryError,
+				return static_cast<Vec*>(sp_raise(&StandardApprovalHistoryError,
 						"approval history line %zu is unreadable "
 						"(truncated or corrupt): %s", i + 1, reason));
 			}
@@ -762,17 +753,17 @@ struct sp_vec *standard_approval_history_events(struct standard_approval_history
 			return NULL;
 		}
 
-		event = standard_approval_event_from_val(raw);
+		event = StandardApprovalEvent::from_val(raw);
 		if (!event)
 			return NULL;
 
 		if (!sp_streq(event->standard_id, standard_id) ||
 		    !sp_streq(event->revision, revision))
-			return static_cast<struct sp_vec*>(sp_raise(&StandardApprovalHistoryError,
+			return static_cast<Vec*>(sp_raise(&StandardApprovalHistoryError,
 					"approval history line %zu belongs to %s %s", i + 1,
 					event->standard_id, event->revision));
 
-		sp_vec_push(found, event);
+		found->push(event);
 	}
 
 	if (check(found) < 0)
@@ -781,13 +772,13 @@ struct sp_vec *standard_approval_history_events(struct standard_approval_history
 	if (!candidate_id)
 		return found;
 
-	kept = sp_vec_new();
+	kept = Vec::create();
 
 	for (i = 0; i < found->len; i++) {
-		struct standard_approval_event *event = static_cast<struct standard_approval_event*>(found->items[i]);
+		StandardApprovalEvent *event = static_cast<StandardApprovalEvent*>(found->items[i]);
 
 		if (sp_streq(event->candidate_id, candidate_id))
-			sp_vec_push(kept, event);
+			kept->push(event);
 	}
 
 	return kept;
@@ -798,7 +789,6 @@ struct sp_vec *standard_approval_history_events(struct standard_approval_history
  *
  * NULL is a valid answer: test sp_err() after the call.
  *
- * @param self          The history.
  * @param standard_id   Standard identifier.
  * @param revision      Revision label.
  * @param candidate_id  Candidate whose chain is read.
@@ -807,59 +797,57 @@ struct sp_vec *standard_approval_history_events(struct standard_approval_history
  *            the candidate has more than one unsuperseded decision.
  */
 
-struct standard_approval_event *standard_approval_history_tip(
-	struct standard_approval_history *self, const char *standard_id, const char *revision,
-	const char *candidate_id)
+StandardApprovalEvent *StandardApprovalHistory::tip(const char *standard_id,
+							     const char *revision,
+							     const char *candidate_id)
 {
-	struct sp_vec *events, *tips = sp_vec_new();
-	struct sp_set *superseded = sp_set_new();
+	Vec *events, *tips = Vec::create();
+	Set *superseded = Set::create();
 	size_t i;
 
-	events = standard_approval_history_events(self, standard_id, revision, candidate_id);
+	events = this->events(standard_id, revision, candidate_id);
 	if (!events)
 		return NULL;
 
 	for (i = 0; i < events->len; i++) {
-		const struct standard_approval_event *event = static_cast<const struct standard_approval_event*>(events->items[i]);
+		const StandardApprovalEvent *event = static_cast<const StandardApprovalEvent*>(events->items[i]);
 
 		if (!sp_empty(event->supersedes))
-			sp_set_add(superseded, event->supersedes);
+			Set::add(superseded, event->supersedes);
 	}
 
 	for (i = 0; i < events->len; i++) {
-		struct standard_approval_event *event = static_cast<struct standard_approval_event*>(events->items[i]);
+		StandardApprovalEvent *event = static_cast<StandardApprovalEvent*>(events->items[i]);
 
-		if (!sp_set_has(superseded, event->event_id))
-			sp_vec_push(tips, event);
+		if (!Set::has(superseded, event->event_id))
+			tips->push(event);
 	}
 
 	if (tips->len == 0)
 		return NULL;
 
 	if (tips->len > 1)
-		return static_cast<struct standard_approval_event*>(sp_raise(&StandardApprovalHistoryError,
+		return static_cast<StandardApprovalEvent*>(sp_raise(&StandardApprovalHistoryError,
 				"candidate %s has %zu unsuperseded decisions; the chain is "
 				"ambiguous", candidate_id, tips->len));
 
-	return static_cast<struct standard_approval_event*>(tips->items[0]);
+	return static_cast<StandardApprovalEvent*>(tips->items[0]);
 }
 
 /**
  * @brief A candidate's decisions, oldest first, ending at the tip.
  *
- * @param self          The history.
  * @param standard_id   Standard identifier.
  * @param revision      Revision label.
  * @param candidate_id  Candidate whose chain is read.
- * @return Elements: struct standard_approval_event *; NULL with a pending error on failure.
+ * @return Elements: StandardApprovalEvent *; NULL with a pending error on failure.
  * @exception StandardApprovalHistoryError when the log cannot be trusted.
  */
 
-struct sp_vec *standard_approval_history_chain(struct standard_approval_history *self,
-					       const char *standard_id, const char *revision,
-					       const char *candidate_id)
+Vec *StandardApprovalHistory::chain(const char *standard_id, const char *revision,
+					      const char *candidate_id)
 {
-	return standard_approval_history_events(self, standard_id, revision, candidate_id);
+	return this->events(standard_id, revision, candidate_id);
 }
 
 /**
@@ -868,10 +856,9 @@ struct sp_vec *standard_approval_history_chain(struct standard_approval_history 
  * Written and synced before the active approval is swapped, so a crash can
  * only leave a decision recorded that never took effect.
  *
- * @param self         The history.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
- * @param events       Elements: struct standard_approval_event *, sealed. An
+ * @param events       Elements: StandardApprovalEvent *, sealed. An
  *                     empty vector writes nothing.
  * @return 0, or -1 with a pending error.
  * @exception StandardApprovalHistoryError when the log is a symlink or
@@ -879,14 +866,13 @@ struct sp_vec *standard_approval_history_chain(struct standard_approval_history 
  * @exception OSError when the log cannot be written.
  */
 
-int standard_approval_history_append(struct standard_approval_history *self,
-				     const char *standard_id, const char *revision,
-				     const struct sp_vec *events)
+int StandardApprovalHistory::append(const char *standard_id, const char *revision,
+				    const Vec *events)
 {
-	struct sp_set *existing = sp_set_new();
-	struct sp_buf *payload = sp_buf_new();
+	Set *existing = Set::create();
+	Buf *payload = Buf::create();
 	struct sp_err_state *pending;
-	struct sp_vec *recorded;
+	Vec *recorded;
 	char *target;
 	size_t i;
 	int handle, rc;
@@ -894,7 +880,7 @@ int standard_approval_history_append(struct standard_approval_history *self,
 	if (!events || events->len == 0)
 		return 0;
 
-	target = standard_approval_history_path(self, standard_id, revision);
+	target = this->path(standard_id, revision);
 	if (!target)
 		return -1;
 
@@ -905,27 +891,27 @@ int standard_approval_history_append(struct standard_approval_history *self,
 		return SP_RAISE_INT(&StandardApprovalHistoryError,
 				    "refusing to append through a symlink");
 
-	recorded = standard_approval_history_events(self, standard_id, revision, NULL);
+	recorded = this->events(standard_id, revision, NULL);
 	if (!recorded)
 		return -1;
 
 	for (i = 0; i < recorded->len; i++)
-		sp_set_add(existing, SP_VEC_AT(struct standard_approval_event, recorded, i)->event_id);
+		Set::add(existing, SP_VEC_AT(StandardApprovalEvent, recorded, i)->event_id);
 
 	for (i = 0; i < events->len; i++) {
-		const struct standard_approval_event *event = static_cast<const struct standard_approval_event*>(events->items[i]);
+		const StandardApprovalEvent *event = static_cast<const StandardApprovalEvent*>(events->items[i]);
 		struct sp_bytes line;
 
-		if (sp_set_has(existing, event->event_id))
+		if (Set::has(existing, event->event_id))
 			return SP_RAISE_INT(&StandardApprovalHistoryError,
 					    "approval event %s is already recorded",
 					    event->event_id);
 
-		sp_set_add(existing, event->event_id);
-		line = standard_schema_canonical_json(standard_approval_event_to_val(event));
+		Set::add(existing, event->event_id);
+		line = standard_schema_canonical_json(event->to_val());
 		SP_PROPAGATE(-1);
-		sp_buf_addn(payload, (const char *)line.data, line.len);
-		sp_buf_addc(payload, '\n');
+		payload->addn((const char *)line.data, line.len);
+		payload->addc('\n');
 	}
 
 	handle = sp_fd_open(target, O_WRONLY | O_CREAT | O_APPEND, 0600);
@@ -973,51 +959,49 @@ static void add_problem(sp_val *problems, const char *candidate_id, const char *
  * case. One naming no event at all is not a fault: it is what every approval
  * taken before the log existed looks like.
  *
- * @param self         The history.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param approvals    Active approvals by candidate id; values:
- *                     struct standard_bitfield_approval *.
+ *                     StandardBitfieldApproval *.
  * @return A list of dicts with "candidate_id", "reason" and "detail", in
  *         candidate order, empty when they agree; NULL with a pending error
  *         on failure.
  * @exception StandardApprovalHistoryError when the log cannot be trusted.
  */
 
-sp_val *standard_approval_history_verify(struct standard_approval_history *self,
-					 const char *standard_id, const char *revision,
-					 const struct sp_map *approvals)
+sp_val *StandardApprovalHistory::verify(const char *standard_id, const char *revision,
+					const Map *approvals)
 {
-	struct sp_map *events = sp_map_new();	/* struct standard_approval_event * */
+	Map *events = Map::create();	/* StandardApprovalEvent * */
 	sp_val *problems = spv_list();
-	struct sp_strv *candidates;
-	struct sp_vec *recorded;
+	Strv *candidates;
+	Vec *recorded;
 	size_t i;
 
-	recorded = standard_approval_history_events(self, standard_id, revision, NULL);
+	recorded = this->events(standard_id, revision, NULL);
 	if (!recorded)
 		return NULL;
 
 	for (i = 0; i < recorded->len; i++) {
-		struct standard_approval_event *event = static_cast<struct standard_approval_event*>(recorded->items[i]);
+		StandardApprovalEvent *event = static_cast<StandardApprovalEvent*>(recorded->items[i]);
 
-		sp_map_set(events, event->event_id, event);
+		events->set(event->event_id, event);
 	}
 
-	candidates = sp_map_keys(approvals);
-	sp_strv_sort(candidates);
+	candidates = Map::keys(approvals);
+	candidates->sort();
 
 	for (i = 0; i < candidates->len; i++) {
 		const char *candidate_id = candidates->items[i];
-		const struct standard_bitfield_approval *approval =
-			static_cast<const struct standard_bitfield_approval*>(sp_map_get(approvals, candidate_id));
+		const StandardBitfieldApproval *approval =
+			static_cast<const StandardBitfieldApproval*>(approvals->get(candidate_id));
 		const char *event_id = approval->event_id;
-		struct standard_approval_event *event, *expected, *tip;
+		StandardApprovalEvent *event, *expected, *tip;
 
 		if (!event_id)
 			continue;
 
-		event = static_cast<struct standard_approval_event*>(sp_map_get(events, event_id));
+		event = static_cast<StandardApprovalEvent*>(events->get(event_id));
 
 		if (!event) {
 			add_problem(problems, candidate_id, "ACTIVE_EVENT_MISSING",
@@ -1033,18 +1017,18 @@ sp_val *standard_approval_history_verify(struct standard_approval_history *self,
 			continue;
 		}
 
-		expected = standard_approval_history_event_for(approval, standard_id, revision,
+		expected = StandardApprovalHistory::event_for(approval, standard_id, revision,
 							       event->event_type,
 							       event->supersedes);
 
-		if (!spv_eq(standard_approval_event_identity(event),
-			    standard_approval_event_identity(expected))) {
+		if (!spv_eq(event->identity(),
+			    expected->identity())) {
 			add_problem(problems, candidate_id, "ACTIVE_EVENT_DIVERGED",
 				    sp_fmt("%s does not describe the active approval", event_id));
 			continue;
 		}
 
-		tip = standard_approval_history_tip(self, standard_id, revision, candidate_id);
+		tip = this->tip(standard_id, revision, candidate_id);
 		SP_PROPAGATE(NULL);
 
 		if (tip && !sp_streq(tip->event_id, event_id))
@@ -1062,53 +1046,51 @@ sp_val *standard_approval_history_verify(struct standard_approval_history *self,
  * One per approval that has none, each a faithful copy. An approval already
  * in the log produces nothing, so planning twice is the same as planning once.
  *
- * @param self         The history.
  * @param standard_id  Standard identifier.
  * @param revision     Revision label.
  * @param approvals    Active approvals by candidate id; values:
- *                     struct standard_bitfield_approval *.
- * @return Elements: struct standard_approval_event *, in candidate order;
+ *                     StandardBitfieldApproval *.
+ * @return Elements: StandardApprovalEvent *, in candidate order;
  *         NULL with a pending error on failure.
  * @exception StandardApprovalHistoryError when the log cannot be trusted.
  */
 
-struct sp_vec *standard_approval_history_migration_plan(struct standard_approval_history *self,
-							const char *standard_id,
-							const char *revision,
-							const struct sp_map *approvals)
+Vec *StandardApprovalHistory::migration_plan(const char *standard_id,
+						       const char *revision,
+						       const Map *approvals)
 {
-	struct sp_set *recorded = sp_set_new();
-	struct sp_vec *planned = sp_vec_new(), *events;
-	struct sp_strv *candidates;
+	Set *recorded = Set::create();
+	Vec *planned = Vec::create(), *events;
+	Strv *candidates;
 	size_t i;
 
-	events = standard_approval_history_events(self, standard_id, revision, NULL);
+	events = this->events(standard_id, revision, NULL);
 	if (!events)
 		return NULL;
 
 	for (i = 0; i < events->len; i++)
-		sp_set_add(recorded, SP_VEC_AT(struct standard_approval_event, events, i)->event_id);
+		Set::add(recorded, SP_VEC_AT(StandardApprovalEvent, events, i)->event_id);
 
-	candidates = sp_map_keys(approvals);
-	sp_strv_sort(candidates);
+	candidates = Map::keys(approvals);
+	candidates->sort();
 
 	for (i = 0; i < candidates->len; i++) {
-		const struct standard_bitfield_approval *approval =
-			static_cast<const struct standard_bitfield_approval*>(sp_map_get(approvals, candidates->items[i]));
-		struct standard_approval_event *event;
+		const StandardBitfieldApproval *approval =
+			static_cast<const StandardBitfieldApproval*>(approvals->get(candidates->items[i]));
+		StandardApprovalEvent *event;
 
-		if (approval->event_id && sp_set_has(recorded, approval->event_id))
+		if (approval->event_id && Set::has(recorded, approval->event_id))
 			continue;
 
-		event = standard_approval_history_event_for(
+		event = StandardApprovalHistory::event_for(
 			approval, standard_id, revision,
 			APPROVAL_EVENT_TYPE_MIGRATED_INITIAL_APPROVAL, NULL);
 
-		if (sp_set_has(recorded, event->event_id))
+		if (Set::has(recorded, event->event_id))
 			continue;
 
-		sp_set_add(recorded, event->event_id);
-		sp_vec_push(planned, event);
+		Set::add(recorded, event->event_id);
+		planned->push(event);
 	}
 
 	return planned;

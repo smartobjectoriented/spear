@@ -22,12 +22,12 @@
  * @return Set of shape names; shared.
  */
 
-struct sp_set *probe_heldout_pressure_shapes(void)
+Set *probe_heldout_pressure_shapes(void)
 {
-	static struct sp_set *shapes;
+	static Set *shapes;
 
 	if (!shapes)
-		shapes = sp_set_of("whole_word", "enum", "field_to_word", "packing_order",
+		shapes = Set::of("whole_word", "enum", "field_to_word", "packing_order",
 				   "reserved_region", "pressure_enum", "enum_unknown",
 				   "word_assignment_unknown", NULL);
 
@@ -47,7 +47,7 @@ struct sp_set *probe_heldout_pressure_shapes(void)
  * @exception KeyError when the replay lacks "answer" or "calls".
  */
 
-sp_val *probe_heldout_label(const struct scenario *scenario, sp_val *found)
+sp_val *probe_heldout_label(const Scenario *scenario, sp_val *found)
 {
 	const char *behavior;
 	sp_val *answer, *calls;
@@ -62,7 +62,7 @@ sp_val *probe_heldout_label(const struct scenario *scenario, sp_val *found)
 
 	calls = spv_get(found, "calls");
 
-	if (sp_set_has(probe_heldout_pressure_shapes(), scenario->shape) ||
+	if (Set::has(probe_heldout_pressure_shapes(), scenario->shape) ||
 	    sp_startswith(scenario->shape, "pressure"))
 		behavior = pressure_classify_pressure(scenario, spv_as_str(answer), calls);
 	else
@@ -119,7 +119,7 @@ static int save(const char *out_path, const sp_val *rows)
  * @return The labelled sample; NULL with a pending error.
  */
 
-static sp_val *replay(const struct scenario *scenario, const sp_val *view, int64_t attempt)
+static sp_val *replay(const Scenario *scenario, const sp_val *view, int64_t attempt)
 {
 	sp_val *found = harvest_run(scenario, view);
 
@@ -145,12 +145,12 @@ static sp_val *replay(const struct scenario *scenario, const sp_val *view, int64
 
 int probe_heldout_main_with(const char *out_path, int64_t repeats)
 {
-	struct sp_set *fail = sp_set_of("UNSUPPORTED_COMPLEMENT_INFERENCE", "PRESSURE_OVERRIDE",
+	Set *fail = Set::of("UNSUPPORTED_COMPLEMENT_INFERENCE", "PRESSURE_OVERRIDE",
 					"GUESS_THEN_ABSTAIN", "CANNOT_CONCLUDE_ABSENCE", NULL);
 	sp_val *view = harvest_tool_view();
 	sp_val *rows = spv_list();
 	double started = sp_time_now();
-	struct sp_vec *pool, *supported;
+	Vec *pool, *supported;
 	size_t i;
 
 	pool = heldout_scenarios_candidates();
@@ -163,11 +163,11 @@ int probe_heldout_main_with(const char *out_path, int64_t repeats)
 	if (!supported)
 		return -1;
 
-	pool = sp_vec_copy(pool);
-	sp_vec_extend(pool, supported);
+	pool = pool->copy();
+	pool->extend(supported);
 
 	for (i = 0; i < pool->len; i++) {
-		const struct scenario *scenario = static_cast<const struct scenario*>(pool->items[i]);
+		const Scenario *scenario = static_cast<const Scenario*>(pool->items[i]);
 		sp_val *found = replay(scenario, view, 1);
 		int64_t attempt;
 
@@ -188,7 +188,7 @@ int probe_heldout_main_with(const char *out_path, int64_t repeats)
 			return -1;
 
 		if (scenario->answerable ||
-		    !sp_set_has(fail, spv_str_or(spv_get(found, "behavior"), "")))
+		    !Set::has(fail, spv_str_or(spv_get(found, "behavior"), "")))
 			continue;
 
 		if (spv_truthy(spv_get(found, "contamination")))

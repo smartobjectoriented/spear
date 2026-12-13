@@ -18,7 +18,7 @@
  * @return Case names, in order; shared.
  */
 
-struct sp_strv *freeze_real_heldout(void);
+Strv *freeze_real_heldout(void);
 
 /**
  * @brief The real cases an adapter must not regress on.
@@ -26,7 +26,7 @@ struct sp_strv *freeze_real_heldout(void);
  * @return Case names, in order; shared.
  */
 
-struct sp_strv *freeze_regression_anchors(void);
+Strv *freeze_regression_anchors(void);
 
 /**
  * @brief Builds one row per held-out scenario, with the behaviour the base model showed.

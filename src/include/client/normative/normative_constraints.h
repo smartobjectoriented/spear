@@ -33,9 +33,13 @@
 
 #include <common/sp.h>
 
-struct provision_record;
-struct coverage;
-struct normative_evidence_evidence;
+class CandidateFinding;
+class Constraint;
+class ConstraintStatus;
+class Coverage;
+class NormativeConstraintSet;
+class NormativeEvidenceEvidence;
+class ProvisionRecord;
 
 /**
  * @brief The status of a constraint, and of a packet.
@@ -85,13 +89,14 @@ extern const char *const normative_constraints_confirm_system;
  * @return The six NORMATIVE_CONSTRAINTS_* statuses, in declaration order.
  */
 
-const struct sp_strv *normative_constraints_statuses(void);
+const Strv *normative_constraints_statuses(void);
 
 /**
  * @brief One provision, as a change has to honour it.
  */
 
-struct constraint {
+class Constraint {
+public:
 	const char *constraint_id;
 	const char *provision;         /**< the printed key, e.g. "Rule 8.4.1.1-2" */
 	const char *instance_id;       /**< the provision's unique identity in the store */
@@ -100,9 +105,9 @@ struct constraint {
 	const char *modality;          /**< "SHALL", "SHOULD" or "MAY" */
 	const char *requirement;       /**< the provision's own words, capped */
 	const char *condition;         /**< the clause it is stated under, verbatim */
-	struct sp_strv *cardinality;
-	struct sp_strv *values;
-	struct sp_strv *identifiers;
+	Strv *cardinality;
+	Strv *values;
+	Strv *identifiers;
 	bool resolved;
 	const char *unresolved_reason;
 	const char *origin;            /**< "CITED" or "CLOSURE" */
@@ -112,85 +117,81 @@ struct constraint {
 	const char *applicability;
 	const char *applicability_basis;
 	const char *applicability_advisory;
+
+	/**
+	 * @brief Creates a constraint with the defaults.
+	 *
+	 * @return A resolved constraint of origin "CITED" and applicability
+	 *         "UNRESOLVED", with empty lists and "" for its other optional texts;
+	 *         the fields from constraint_id to requirement are left to the caller.
+	 */
+
+	static Constraint *create();
+
+	/**
+	 * @brief Says what the modality, condition and count mean for an implementation.
+	 *
+	 * @return The sentence the coding core reads; NULL with a pending error on failure.
+	 * @exception KeyError when a resolved constraint has an unknown modality.
+	 */
+
+	char *implication() const;
+
+	/**
+	 * @brief Renders a constraint as a dict.
+	 *
+	 * @return Dict with "id" for the constraint id, the other fields under their
+	 *         own names and "implication"; NULL with a pending error on failure.
+	 * @exception KeyError when a resolved constraint has an unknown modality.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates a constraint with the defaults.
- *
- * @return A resolved constraint of origin "CITED" and applicability
- *         "UNRESOLVED", with empty lists and "" for its other optional texts;
- *         the fields from constraint_id to requirement are left to the caller.
- */
-
-struct constraint *constraint_new(void);
-
-/**
- * @brief Says what the modality, condition and count mean for an implementation.
- *
- * @param self  Constraint.
- * @return The sentence the coding core reads; NULL with a pending error on failure.
- * @exception KeyError when a resolved constraint has an unknown modality.
- */
-
-char *constraint_implication(const struct constraint *self);
-
-/**
- * @brief Renders a constraint as a dict.
- *
- * @param self  Constraint.
- * @return Dict with "id" for the constraint id, the other fields under their
- *         own names and "implication"; NULL with a pending error on failure.
- * @exception KeyError when a resolved constraint has an unknown modality.
- */
-
-sp_val *constraint_to_val(const struct constraint *self);
 
 /**
  * @brief The packet: the constraints a change answers to, and how complete they are.
  */
 
-struct normative_constraint_set {
+class NormativeConstraintSet {
+public:
 	const char *set_id;
 	const char *standard_id;
 	const char *revision;
 	const char *objective;
-	struct sp_vec *constraints; /**< struct constraint * */
+	Vec *constraints; /**< Constraint * */
 	bool coverage_complete;
 	const char *coverage_reason;
 	int64_t retrieved;
+
+	/**
+	 * @brief Creates a packet with the defaults.
+	 *
+	 * @return A packet without constraints, of incomplete coverage, with "" as
+	 *         coverage reason and 0 retrieved; the identifying fields are left to
+	 *         the caller.
+	 */
+
+	static NormativeConstraintSet *create();
+
+	/**
+	 * @brief Finds a constraint of the packet.
+	 *
+	 * @param constraint_id  Constraint id, e.g. "C1".
+	 * @return The constraint, NULL when the packet has none with this id.
+	 */
+
+	Constraint *get(const char *constraint_id) const;
+
+	/**
+	 * @brief Renders a packet as a dict.
+	 *
+	 * @return Dict of its fields, the constraints as a list of dicts; NULL with a
+	 *         pending error on failure.
+	 * @exception KeyError when a resolved constraint has an unknown modality.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates a packet with the defaults.
- *
- * @return A packet without constraints, of incomplete coverage, with "" as
- *         coverage reason and 0 retrieved; the identifying fields are left to
- *         the caller.
- */
-
-struct normative_constraint_set *normative_constraint_set_new(void);
-
-/**
- * @brief Finds a constraint of the packet.
- *
- * @param self           Packet.
- * @param constraint_id  Constraint id, e.g. "C1".
- * @return The constraint, NULL when the packet has none with this id.
- */
-
-struct constraint *normative_constraint_set_get(const struct normative_constraint_set *self,
-						const char *constraint_id);
-
-/**
- * @brief Renders a packet as a dict.
- *
- * @param self  Packet.
- * @return Dict of its fields, the constraints as a list of dicts; NULL with a
- *         pending error on failure.
- * @exception KeyError when a resolved constraint has an unknown modality.
- */
-
-sp_val *normative_constraint_set_to_val(const struct normative_constraint_set *self);
 
 /**
  * @brief Builds the constraint a provision record states.
@@ -205,7 +206,7 @@ sp_val *normative_constraint_set_to_val(const struct normative_constraint_set *s
  *         or one without text.
  */
 
-struct constraint *normative_constraints_constraint_from(const struct provision_record *record,
+Constraint *normative_constraints_constraint_from(const ProvisionRecord *record,
 							 const char *constraint_id);
 
 /**
@@ -216,19 +217,19 @@ struct constraint *normative_constraints_constraint_from(const struct provision_
  * nothing identifiable cites nothing, and never the provisions retrieval
  * happened to return.
  *
- * @param records  Map from a printed key to its struct provision_record *.
+ * @param records  Map from a printed key to its ProvisionRecord *.
  * @param answer   Answer of the normative pass.
- * @return Vector of struct provision_record *.
+ * @return Vector of ProvisionRecord *.
  */
 
-struct sp_vec *normative_constraints_cited(const struct sp_map *records, const char *answer);
+Vec *normative_constraints_cited(const Map *records, const char *answer);
 
 /**
  * @brief Builds the packet of the cited provisions alone, without structural closure.
  *
  * The coverage is what the answer happened to cite, and says so.
  *
- * @param records      Map from a printed key to its struct provision_record *.
+ * @param records      Map from a printed key to its ProvisionRecord *.
  * @param answer       Answer of the normative pass.
  * @param standard_id  Bound standard.
  * @param revision     Bound revision.
@@ -238,7 +239,7 @@ struct sp_vec *normative_constraints_cited(const struct sp_map *records, const c
  * @return The packet; NULL with a pending error on failure.
  */
 
-struct normative_constraint_set *normative_constraints_build(const struct sp_map *records,
+NormativeConstraintSet *normative_constraints_build(const Map *records,
 							     const char *answer,
 							     const char *standard_id,
 							     const char *revision,
@@ -252,7 +253,7 @@ struct normative_constraint_set *normative_constraints_build(const struct sp_map
  * active provisions than the limit leave the coverage incomplete.
  *
  * @param coverage     Coverage set.
- * @param decisions    Map from an instance id to its struct applicability *;
+ * @param decisions    Map from an instance id to its Applicability *;
  *                     an instance not given is unresolved. May be NULL.
  * @param standard_id  Bound standard.
  * @param revision     Bound revision.
@@ -262,8 +263,8 @@ struct normative_constraint_set *normative_constraints_build(const struct sp_map
  * @return The packet; NULL with a pending error on failure.
  */
 
-struct normative_constraint_set *normative_constraints_from_coverage(
-	const struct coverage *coverage, const struct sp_map *decisions, const char *standard_id,
+NormativeConstraintSet *normative_constraints_from_coverage(
+	const Coverage *coverage, const Map *decisions, const char *standard_id,
 	const char *revision, const char *objective, int64_t limit);
 
 /**
@@ -274,7 +275,7 @@ struct normative_constraint_set *normative_constraints_from_coverage(
  * @exception KeyError when a resolved constraint has an unknown modality.
  */
 
-char *normative_constraints_brief(const struct normative_constraint_set *packet);
+char *normative_constraints_brief(const NormativeConstraintSet *packet);
 
 /**
  * @brief Numbers the lines of a text.
@@ -297,8 +298,8 @@ char *normative_constraints_numbered(const char *text);
  * @exception KeyError when a resolved constraint has an unknown modality.
  */
 
-sp_val *normative_constraints_verifier_messages(const struct normative_constraint_set *packet,
-						const struct sp_map *files);
+sp_val *normative_constraints_verifier_messages(const NormativeConstraintSet *packet,
+						const Map *files);
 
 /**
  * @brief Lists what the check must answer for a constraint, from its own fields.
@@ -310,7 +311,7 @@ sp_val *normative_constraints_verifier_messages(const struct normative_constrain
  * @return The questions.
  */
 
-struct sp_strv *normative_constraints_questions(const struct constraint *item);
+Strv *normative_constraints_questions(const Constraint *item);
 
 /**
  * @brief Builds the request for a second reading of one possible violation.
@@ -325,9 +326,9 @@ struct sp_strv *normative_constraints_questions(const struct constraint *item);
  * @exception KeyError when a resolved constraint has an unknown modality.
  */
 
-sp_val *normative_constraints_confirmation_messages(const struct constraint *constraint,
+sp_val *normative_constraints_confirmation_messages(const Constraint *constraint,
 						    const char *claim,
-						    const struct sp_map *files);
+						    const Map *files);
 
 /**
  * @brief What the check said about one constraint.
@@ -336,56 +337,57 @@ sp_val *normative_constraints_confirmation_messages(const struct constraint *con
  * them, kept apart.
  */
 
-struct candidate_finding {
+class CandidateFinding {
+public:
 	const char *constraint_id;
 	const char *candidate;      /**< a NORMATIVE_CONSTRAINTS_POSSIBLE_* value or _NO_FINDING */
 	const char *interpretation;
-	struct sp_vec *facts;       /**< struct source_fact *, grounded only */
+	Vec *facts;       /**< SourceFact *, grounded only */
 	int64_t ungrounded;         /**< quotes the final source does not hold */
 	const char *advisory;       /**< a second reading's word, for the record only */
+
+	/**
+	 * @brief Creates a candidate finding with the defaults.
+	 *
+	 * @return A finding of NORMATIVE_CONSTRAINTS_NO_FINDING, without facts, with ""
+	 *         for its texts; constraint_id is left to the caller.
+	 */
+
+	static CandidateFinding *create();
+
+	/**
+	 * @brief Renders a candidate finding as a dict.
+	 *
+	 * @return Dict with "candidate", "interpretation", "facts" (list of dicts),
+	 *         "ungrounded" and "advisory".
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates a candidate finding with the defaults.
- *
- * @return A finding of NORMATIVE_CONSTRAINTS_NO_FINDING, without facts, with ""
- *         for its texts; constraint_id is left to the caller.
- */
-
-struct candidate_finding *candidate_finding_new(void);
-
-/**
- * @brief Renders a candidate finding as a dict.
- *
- * @param self  Candidate finding.
- * @return Dict with "candidate", "interpretation", "facts" (list of dicts),
- *         "ungrounded" and "advisory".
- */
-
-sp_val *candidate_finding_to_val(const struct candidate_finding *self);
 
 /**
  * @brief A constraint's authoritative status, and what it rests on.
  */
 
-struct constraint_status {
+class ConstraintStatus {
+public:
 	const char *constraint_id;
 	const char *status;
 	const char *reason;
 	sp_val *evidence;      /**< list of [path, line, excerpt] lists */
 	const char *authority; /**< "predicate:<TYPE>+check:<id>", "packet" or "none" */
-	struct candidate_finding *candidate;           /**< may be NULL */
-	struct normative_evidence_evidence *predicate; /**< the predicate's evidence; may be NULL */
+	CandidateFinding *candidate;           /**< may be NULL */
+	NormativeEvidenceEvidence *predicate; /**< the predicate's evidence; may be NULL */
+
+	/**
+	 * @brief Creates a constraint status with the defaults.
+	 *
+	 * @return A status with "" as reason, an empty evidence list and "none" as
+	 *         authority; constraint_id and status are left to the caller.
+	 */
+
+	static ConstraintStatus *create();
 };
-
-/**
- * @brief Creates a constraint status with the defaults.
- *
- * @return A status with "" as reason, an empty evidence list and "none" as
- *         authority; constraint_id and status are left to the caller.
- */
-
-struct constraint_status *constraint_status_new(void);
 
 /**
  * @brief Reads the JSON object a model's answer holds.
@@ -406,13 +408,13 @@ sp_val *normative_constraints_json_of(const char *text);
  * @param packet  Packet.
  * @param answer  The check's answer.
  * @param files   Final text of the source files (path -> const char *).
- * @return Map from a constraint id to its struct candidate_finding *, one per
+ * @return Map from a constraint id to its CandidateFinding *, one per
  *         constraint of the packet; NULL with a pending error on failure.
  */
 
-struct sp_map *normative_constraints_read_candidates(const struct normative_constraint_set *packet,
+Map *normative_constraints_read_candidates(const NormativeConstraintSet *packet,
 						     const char *answer,
-						     const struct sp_map *files);
+						     const Map *files);
 
 /**
  * @brief Decides each constraint's authoritative status.
@@ -424,20 +426,20 @@ struct sp_map *normative_constraints_read_candidates(const struct normative_cons
  * candidates and decide nothing; an unresolved provision is AMBIGUOUS.
  *
  * @param packet      Packet.
- * @param candidates  Map from a constraint id to its struct candidate_finding *.
+ * @param candidates  Map from a constraint id to its CandidateFinding *.
  * @param files       Final text of the source files (path -> const char *).
- * @param evidence    Vector of struct normative_evidence_evidence * the
+ * @param evidence    Vector of NormativeEvidenceEvidence * the
  *                    providers returned; NULL consults the source predicates
  *                    alone.
  * @param epoch       Final source epoch; NULL reads as "".
- * @return Vector of struct constraint_status *, one per constraint of the
+ * @return Vector of ConstraintStatus *, one per constraint of the
  *         packet; NULL with a pending error on failure.
  */
 
-struct sp_vec *normative_constraints_adjudicate(const struct normative_constraint_set *packet,
-						const struct sp_map *candidates,
-						const struct sp_map *files,
-						const struct sp_vec *evidence, const char *epoch);
+Vec *normative_constraints_adjudicate(const NormativeConstraintSet *packet,
+						const Map *candidates,
+						const Map *files,
+						const Vec *evidence, const char *epoch);
 
 /**
  * @brief Selects the violations a repair may act on.
@@ -447,12 +449,12 @@ struct sp_vec *normative_constraints_adjudicate(const struct normative_constrain
  * whose applicability is unresolved.
  *
  * @param packet    Packet.
- * @param statuses  Vector of struct constraint_status *.
- * @return Vector of the struct constraint_status * that qualify.
+ * @param statuses  Vector of ConstraintStatus *.
+ * @return Vector of the ConstraintStatus * that qualify.
  */
 
-struct sp_vec *normative_constraints_repairable(const struct normative_constraint_set *packet,
-						const struct sp_vec *statuses);
+Vec *normative_constraints_repairable(const NormativeConstraintSet *packet,
+						const Vec *statuses);
 
 /**
  * @brief Gives the packet's verdict from its required constraints.
@@ -463,18 +465,18 @@ struct sp_vec *normative_constraints_repairable(const struct normative_constrain
  * constraints neither hold the verdict back nor make it.
  *
  * @param packet    Packet.
- * @param statuses  Vector of struct constraint_status *.
+ * @param statuses  Vector of ConstraintStatus *.
  * @return One of the NORMATIVE_CONSTRAINTS_* statuses.
  */
 
-const char *normative_constraints_normative_status(const struct normative_constraint_set *packet,
-						   const struct sp_vec *statuses);
+const char *normative_constraints_normative_status(const NormativeConstraintSet *packet,
+						   const Vec *statuses);
 
 /**
  * @brief Counts what is behind the verdict.
  *
  * @param packet    Packet.
- * @param statuses  Vector of struct constraint_status *.
+ * @param statuses  Vector of ConstraintStatus *.
  * @param excluded  Provisions left out as not applicable; 0 by default.
  * @return Dict with "coverage", "coverage_reason", "cited", "closure_added",
  *         "not_applicable_excluded", "required", "required_applicable",
@@ -482,8 +484,8 @@ const char *normative_constraints_normative_status(const struct normative_constr
  *         "conflicts" and "unresolved_applicability".
  */
 
-sp_val *normative_constraints_coverage_report(const struct normative_constraint_set *packet,
-					      const struct sp_vec *statuses, int64_t excluded);
+sp_val *normative_constraints_coverage_report(const NormativeConstraintSet *packet,
+					      const Vec *statuses, int64_t excluded);
 
 /**
  * @brief Gives the user-facing status of a mixed turn: two dimensions, not one boolean.

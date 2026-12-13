@@ -81,14 +81,14 @@ const char *association_source_str(enum association_source source)
  *         its source.
  */
 
-struct standard_word_association *standard_word_association_new(void)
+StandardWordAssociation *StandardWordAssociation::create()
 {
-	struct standard_word_association *self = SP_NEW(struct standard_word_association);
+	StandardWordAssociation *self = SP_NEW(StandardWordAssociation);
 
 	self->association_source = ASSOCIATION_SOURCE_UNKNOWN;
-	self->source_cell_ids = sp_strv_new();
-	self->supporting_source_ids = sp_strv_new();
-	self->warnings = sp_strv_new();
+	self->source_cell_ids = Strv::create();
+	self->supporting_source_ids = Strv::create();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -96,28 +96,26 @@ struct standard_word_association *standard_word_association_new(void)
 /**
  * @brief Whether the word is known at all.
  *
- * @param self  Association.
  * @return true unless the source is UNKNOWN.
  */
 
-bool standard_word_association_resolved(const struct standard_word_association *self)
+bool StandardWordAssociation::resolved() const
 {
-	return self->association_source != ASSOCIATION_SOURCE_UNKNOWN;
+	return this->association_source != ASSOCIATION_SOURCE_UNKNOWN;
 }
 
 /**
  * @brief Whether the word comes from the document's own numbering or labelling.
  *
- * @param self  Association.
  * @return true for an explicit word index or word label.
  */
 
-bool standard_word_association_explicit(const struct standard_word_association *self)
+bool StandardWordAssociation::explicit_() const
 {
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(standard_word_association_explicit_sources); i++)
-		if (self->association_source == standard_word_association_explicit_sources[i])
+		if (this->association_source == standard_word_association_explicit_sources[i])
 			return true;
 
 	return false;
@@ -126,35 +124,33 @@ bool standard_word_association_explicit(const struct standard_word_association *
 /**
  * @brief Gives what two fields must share to be able to overlap at all.
  *
- * @param self  Association.
  * @return A list of two items: the word index (int or None) and the word label
  *         (str or None).
  */
 
-sp_val *standard_word_association_key(const struct standard_word_association *self)
+sp_val *StandardWordAssociation::key() const
 {
-	return spv_list_of(2, spv_copy(self->word_index),
-			   self->word_label ? spv_str(self->word_label) : NULL);
+	return spv_list_of(2, spv_copy(this->word_index),
+			   this->word_label ? spv_str(this->word_label) : NULL);
 }
 
 /**
  * @brief Serializes an association.
  *
- * @param self  Association.
  * @return A dict with one key per field, the source as its name, lists as lists.
  */
 
-sp_val *standard_word_association_to_val(const struct standard_word_association *self)
+sp_val *StandardWordAssociation::to_val() const
 {
 	sp_val *value = spv_dict();
 
-	spv_set(value, "word_index", spv_copy(self->word_index));
-	spv_set(value, "word_label", self->word_label ? spv_str(self->word_label) : NULL);
+	spv_set(value, "word_index", spv_copy(this->word_index));
+	spv_set(value, "word_label", this->word_label ? spv_str(this->word_label) : NULL);
 	spv_set_str(value, "association_source",
-		    association_source_str(self->association_source));
-	spv_set(value, "source_cell_ids", spv_from_strv(self->source_cell_ids));
-	spv_set(value, "supporting_source_ids", spv_from_strv(self->supporting_source_ids));
-	spv_set(value, "warnings", spv_from_strv(self->warnings));
+		    association_source_str(this->association_source));
+	spv_set(value, "source_cell_ids", spv_from_strv(this->source_cell_ids));
+	spv_set(value, "supporting_source_ids", spv_from_strv(this->supporting_source_ids));
+	spv_set(value, "warnings", spv_from_strv(this->warnings));
 
 	return value;
 }
@@ -166,12 +162,12 @@ sp_val *standard_word_association_to_val(const struct standard_word_association 
  *         must not be modified.
  */
 
-const struct standard_word_association *standard_word_association_unresolved(void)
+const StandardWordAssociation *StandardWordAssociation::unresolved()
 {
-	static struct standard_word_association *unresolved;
+	static StandardWordAssociation *unresolved;
 
 	if (!unresolved)
-		unresolved = standard_word_association_new();
+		unresolved = StandardWordAssociation::create();
 
 	return unresolved;
 }
@@ -395,14 +391,14 @@ static double centre_of(const double box[4])
  * @return Each value converted to text, in order.
  */
 
-static struct sp_strv *strs_of(const sp_val *item, const char *key)
+static Strv *strs_of(const sp_val *item, const char *key)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	sp_val *list = spv_get(item, key);
 	size_t i;
 
 	for (i = 0; i < seq_len(list); i++)
-		sp_strv_push(out, spv_to_str(spv_at(list, (int64_t)i)));
+		out->push(spv_to_str(spv_at(list, (int64_t)i)));
 
 	return out;
 }
@@ -475,12 +471,12 @@ static int keyed_cmp(const void *x, const void *y, void *ctx)
  * @return The items, in key order.
  */
 
-static sp_val *sorted_items(struct sp_vec *keyed)
+static sp_val *sorted_items(Vec *keyed)
 {
 	sp_val *out = spv_list();
 	size_t i;
 
-	sp_vec_sort(keyed, keyed_cmp, NULL);
+	keyed->sort(keyed_cmp, NULL);
 
 	for (i = 0; i < keyed->len; i++)
 		spv_append(out, SP_VEC_AT(struct keyed, keyed, i)->item);
@@ -497,14 +493,14 @@ static sp_val *sorted_items(struct sp_vec *keyed)
  * @param item   Item.
  */
 
-static void push_keyed(struct sp_vec *keyed, double a, double b, sp_val *item)
+static void push_keyed(Vec *keyed, double a, double b, sp_val *item)
 {
 	struct keyed *entry = SP_NEW(struct keyed);
 
 	entry->a = a;
 	entry->b = b;
 	entry->item = item;
-	sp_vec_push(keyed, entry);
+	keyed->push(entry);
 }
 
 /**
@@ -517,7 +513,7 @@ static void push_keyed(struct sp_vec *keyed, double a, double b, sp_val *item)
 
 static sp_val *sorted_by_position(const sp_val *cells)
 {
-	struct sp_vec *keyed = sp_vec_new();
+	Vec *keyed = Vec::create();
 	size_t i;
 
 	for (i = 0; i < seq_len(cells); i++) {
@@ -545,9 +541,9 @@ static sp_val *sorted_by_position(const sp_val *cells)
  * @return true for texts such as "2 Words".
  */
 
-bool standard_word_association_is_word_count(const char *text)
+bool StandardWordAssociation::is_word_count(const char *text)
 {
-	return sp_re_search_p("\\b\\d+\\s+words?\\b", SP_RE_I, text) != NULL;
+	return Re::search_p("\\b\\d+\\s+words?\\b", SP_RE_I, text) != NULL;
 }
 
 /**
@@ -559,7 +555,7 @@ bool standard_word_association_is_word_count(const char *text)
  * @exception KeyError when the table, a row or a cell lacks a required key.
  */
 
-sp_val *standard_word_association_word_heading(const sp_val *table)
+sp_val *StandardWordAssociation::word_heading(const sp_val *table)
 {
 	sp_val *cells = all_cells(table), *best = NULL;
 	double best_box[4] = { 0, 0, 0, 0 };
@@ -572,7 +568,7 @@ sp_val *standard_word_association_word_heading(const sp_val *table)
 		sp_val *cell = spv_at(cells, (int64_t)i);
 		double box[4];
 
-		if (!sp_re_match_p(WORD_HEADING, SP_RE_I, text_of(cell)))
+		if (!Re::match_p(WORD_HEADING, SP_RE_I, text_of(cell)))
 			continue;
 
 		if (!box_of(cell, box))
@@ -603,9 +599,9 @@ sp_val *standard_word_association_word_heading(const sp_val *table)
  * @exception KeyError when the table, a row or a cell lacks a required key.
  */
 
-sp_val *standard_word_association_word_index_cells(const sp_val *table, sp_val **heading_out)
+sp_val *StandardWordAssociation::word_index_cells(const sp_val *table, sp_val **heading_out)
 {
-	sp_val *heading = standard_word_association_word_heading(table);
+	sp_val *heading = StandardWordAssociation::word_heading(table);
 	sp_val *found = spv_list(), *cells;
 	double head_box[4];
 	size_t i;
@@ -630,7 +626,7 @@ sp_val *standard_word_association_word_index_cells(const sp_val *table, sp_val *
 	for (i = 0; i < spv_len(cells); i++) {
 		sp_val *cell = spv_at(cells, (int64_t)i);
 		char *text = text_of(cell);
-		struct sp_strv *tokens;
+		Strv *tokens;
 		double box[4];
 		bool small = true;
 		size_t t;
@@ -642,7 +638,7 @@ sp_val *standard_word_association_word_index_cells(const sp_val *table, sp_val *
 			return NULL;
 
 		if (!(box[0] >= head_box[0] - 1 && box[2] <= head_box[2] + 1 &&
-		      sp_re_match_p(WORD_TOKENS, 0, text)))
+		      Re::match_p(WORD_TOKENS, 0, text)))
 			continue;
 
 		tokens = sp_split(text, NULL);
@@ -676,10 +672,10 @@ sp_val *standard_word_association_word_index_cells(const sp_val *table, sp_val *
  * @return true when the cell is ruler; false whenever box or band is NULL.
  */
 
-bool standard_word_association_is_pure_numeric_ruler_cell(const char *text, const sp_val *box,
-		const struct standard_word_association_band *band)
+bool StandardWordAssociation::is_pure_numeric_ruler_cell(const char *text, const sp_val *box,
+							 const struct standard_word_association_band *band)
 {
-	struct sp_strv *tokens;
+	Strv *tokens;
 	int64_t previous = 0, step = 0;
 	double top, bottom;
 	size_t i;
@@ -694,8 +690,8 @@ bool standard_word_association_is_pure_numeric_ruler_cell(const char *text, cons
 	 * the ruler beside it. Dropping the heading leaves the same ruler run.
 	 */
 
-	if (tokens->len && sp_re_match_p(WORD_HEADING, SP_RE_I, tokens->items[0]))
-		tokens = sp_strv_slice(tokens, 1, SP_END);
+	if (tokens->len && Re::match_p(WORD_HEADING, SP_RE_I, tokens->items[0]))
+		tokens = Strv::slice(tokens, 1, SP_END);
 
 	if (tokens->len < MIN_RULER_RUN)
 		return false;
@@ -736,14 +732,14 @@ bool standard_word_association_is_pure_numeric_ruler_cell(const char *text, cons
  * @exception KeyError when a cell has no "bbox".
  */
 
-static int lines_of(const sp_val *cells, struct sp_vec **groups)
+static int lines_of(const sp_val *cells, Vec **groups)
 {
 	size_t n = seq_len(cells), i;
 	double *heights, *sorted, usual, last_centre = 0;
-	struct sp_vec *keyed = sp_vec_new();
+	Vec *keyed = Vec::create();
 	sp_val *ordered, *group = NULL;
 
-	*groups = sp_vec_new();
+	*groups = Vec::create();
 
 	if (n == 0)
 		return 1;
@@ -785,7 +781,7 @@ static int lines_of(const sp_val *cells, struct sp_vec **groups)
 		if (heights[i] > usual * MULTI_LINE_HEIGHT)
 			return 0;
 
-	sp_vec_sort(keyed, keyed_cmp, NULL);
+	keyed->sort(keyed_cmp, NULL);
 	ordered = sorted_items(keyed);
 
 	for (i = 0; i < n; i++) {
@@ -793,7 +789,7 @@ static int lines_of(const sp_val *cells, struct sp_vec **groups)
 
 		if (!group || centre - last_centre > usual / 2) {
 			group = spv_list();
-			sp_vec_push(*groups, group);
+			(*groups)->push(group);
 		}
 
 		spv_append(group, spv_at(ordered, (int64_t)i));
@@ -814,7 +810,7 @@ static int lines_of(const sp_val *cells, struct sp_vec **groups)
 
 static bool word_tokens(const sp_val *cells, sp_val **tokens)
 {
-	struct sp_vec *keyed = sp_vec_new();
+	Vec *keyed = Vec::create();
 	sp_val *ordered;
 	size_t i, t;
 
@@ -833,7 +829,7 @@ static bool word_tokens(const sp_val *cells, sp_val **tokens)
 	ordered = sorted_items(keyed);
 
 	for (i = 0; i < spv_len(ordered); i++) {
-		struct sp_strv *parts = sp_split(text_of(spv_at(ordered, (int64_t)i)), NULL);
+		Strv *parts = sp_split(text_of(spv_at(ordered, (int64_t)i)), NULL);
 
 		for (t = 0; t < parts->len; t++) {
 			int64_t value;
@@ -862,9 +858,9 @@ static bool word_tokens(const sp_val *cells, sp_val **tokens)
  * @exception KeyError when a cell has no "cell_id".
  */
 
-static bool sources_of(const sp_val *cells, struct sp_strv **ids, struct sp_strv **sources)
+static bool sources_of(const sp_val *cells, Strv **ids, Strv **sources)
 {
-	struct sp_strv *all_ids = sp_strv_new(), *all_sources = sp_strv_new();
+	Strv *all_ids = Strv::create(), *all_sources = Strv::create();
 	size_t i;
 
 	for (i = 0; i < seq_len(cells); i++) {
@@ -873,14 +869,14 @@ static bool sources_of(const sp_val *cells, struct sp_strv **ids, struct sp_strv
 		if (!id)
 			return false;
 
-		sp_strv_push(all_ids, id);
+		all_ids->push(id);
 	}
 
 	for (i = 0; i < seq_len(cells); i++)
-		sp_strv_extend(all_sources, strs_of(spv_at(cells, (int64_t)i), "source_ids"));
+		all_sources->extend(strs_of(spv_at(cells, (int64_t)i), "source_ids"));
 
-	*ids = sp_strv_unique(all_ids);
-	*sources = sp_strv_unique(all_sources);
+	*ids = Strv::unique(all_ids);
+	*sources = Strv::unique(all_sources);
 
 	return true;
 }
@@ -897,11 +893,11 @@ static bool sources_of(const sp_val *cells, struct sp_strv **ids, struct sp_strv
  * @return The association.
  */
 
-static struct standard_word_association *association_of(sp_val *word_index,
-		const char *word_label, enum association_source source, struct sp_strv *ids,
-		struct sp_strv *sources, const char *warning)
+static StandardWordAssociation *association_of(sp_val *word_index,
+		const char *word_label, enum association_source source, Strv *ids,
+		Strv *sources, const char *warning)
 {
-	struct standard_word_association *self = standard_word_association_new();
+	StandardWordAssociation *self = StandardWordAssociation::create();
 
 	self->word_index = word_index;
 	self->word_label = word_label;
@@ -914,7 +910,7 @@ static struct standard_word_association *association_of(sp_val *word_index,
 		self->supporting_source_ids = sources;
 
 	if (warning)
-		sp_strv_push(self->warnings, warning);
+		self->warnings->push(warning);
 
 	return self;
 }
@@ -929,8 +925,8 @@ static struct standard_word_association *association_of(sp_val *word_index,
  * @exception KeyError when a cell has no "cell_id".
  */
 
-static bool assign_all(struct sp_map *associations, const sp_val *cells,
-		struct standard_word_association *association)
+static bool assign_all(Map *associations, const sp_val *cells,
+		StandardWordAssociation *association)
 {
 	size_t i;
 
@@ -940,7 +936,7 @@ static bool assign_all(struct sp_map *associations, const sp_val *cells,
 		if (!id)
 			return false;
 
-		sp_map_set(associations, id, association);
+		associations->set(id, association);
 	}
 
 	return true;
@@ -970,19 +966,19 @@ static void list_remove(sp_val *list, const sp_val *item)
  * @brief Gives every cell of a bitfield table the word it belongs to.
  *
  * @param table  Table payload (dict) with its "rows" and their "cells".
- * @return Map of cell id to struct standard_word_association *; NULL with a pending
+ * @return Map of cell id to StandardWordAssociation *; NULL with a pending
  *         error on failure.
  * @exception KeyError when the table, a row or a cell lacks a required key.
  */
 
-struct sp_map *standard_word_association_associate_words(const sp_val *table)
+Map *StandardWordAssociation::associate_words(const sp_val *table)
 {
-	struct sp_map *associations = sp_map_new();
-	struct sp_set *marked = sp_set_new();
+	Map *associations = Map::create();
+	Set *marked = Set::create();
 	sp_val *heading, *index_cells, *rows;
 	size_t i, r;
 
-	index_cells = standard_word_association_word_index_cells(table, &heading);
+	index_cells = StandardWordAssociation::word_index_cells(table, &heading);
 
 	if (!index_cells)
 		return NULL;
@@ -993,7 +989,7 @@ struct sp_map *standard_word_association_associate_words(const sp_val *table)
 		if (!id)
 			return NULL;
 
-		sp_set_add(marked, id);
+		Set::add(marked, id);
 	}
 
 	if (heading) {
@@ -1002,7 +998,7 @@ struct sp_map *standard_word_association_associate_words(const sp_val *table)
 		if (!id)
 			return NULL;
 
-		sp_set_add(marked, id);
+		Set::add(marked, id);
 	}
 
 	rows = req(table, "rows");
@@ -1016,8 +1012,8 @@ struct sp_map *standard_word_association_associate_words(const sp_val *table)
 		sp_val *members = spv_list(), *word_cells = spv_list(), *others = spv_list();
 		sp_val *inline_index = NULL, *tokens, *snapshot;
 		const char *inline_label = NULL;
-		struct sp_strv *ids, *sources;
-		struct sp_vec *groups;
+		Strv *ids, *sources;
+		Vec *groups;
 		int split;
 		size_t c;
 
@@ -1035,10 +1031,10 @@ struct sp_map *standard_word_association_associate_words(const sp_val *table)
 			if (!id)
 				return NULL;
 
-			if (sp_set_has(marked, id) && sp_re_match_p(WORD_TOKENS, 0, text_of(cell)))
+			if (Set::has(marked, id) && Re::match_p(WORD_TOKENS, 0, text_of(cell)))
 				spv_append(word_cells, cell);
 
-			if (!sp_set_has(marked, id))
+			if (!Set::has(marked, id))
 				spv_append(others, cell);
 		}
 
@@ -1049,10 +1045,10 @@ struct sp_map *standard_word_association_associate_words(const sp_val *table)
 		for (c = 0; c < spv_len(snapshot); c++) {
 			sp_val *cell = spv_at(snapshot, (int64_t)c);
 			char *text = text_of(cell);
-			struct sp_match *match = sp_re_match_p(INLINE_WORD_INDEX, SP_RE_I, text);
+			Match *match = Re::match_p(INLINE_WORD_INDEX, SP_RE_I, text);
 
 			if (match) {
-				inline_index = spv_int(sp_to_int(sp_match_group(match, 1)));
+				inline_index = spv_int(sp_to_int(Match::group(match, 1)));
 				list_remove(others, cell);
 
 				if (spv_len(word_cells) == 0)
@@ -1061,10 +1057,10 @@ struct sp_map *standard_word_association_associate_words(const sp_val *table)
 				break;
 			}
 
-			match = sp_re_match_p(INLINE_WORD_LABEL, SP_RE_I, text);
+			match = Re::match_p(INLINE_WORD_LABEL, SP_RE_I, text);
 
-			if (match && !standard_word_association_is_word_count(text)) {
-				inline_label = sp_strdup(sp_match_group(match, 1));
+			if (match && !StandardWordAssociation::is_word_count(text)) {
+				inline_label = sp_strdup(Match::group(match, 1));
 				list_remove(others, cell);
 
 				if (spv_len(word_cells) == 0)
@@ -1105,7 +1101,7 @@ struct sp_map *standard_word_association_associate_words(const sp_val *table)
 				if (!id || sp_err())
 					return NULL;
 
-				sp_map_set(associations, id,
+				associations->set(id,
 					   association_of(spv_int(row_index), NULL,
 							  ASSOCIATION_SOURCE_GEOMETRIC_ROW, NULL,
 							  NULL, warning));
@@ -1146,7 +1142,7 @@ struct sp_map *standard_word_association_associate_words(const sp_val *table)
 				if (!id)
 					return NULL;
 
-				sp_map_set(associations, id,
+				associations->set(id,
 					   association_of(NULL, NULL, ASSOCIATION_SOURCE_UNKNOWN,
 							  ids, sources, reason));
 			}
@@ -1195,7 +1191,7 @@ static int64_t loose_int(const sp_val *v, int64_t dflt)
  * @return A list of word dicts, empty when the layout or the page is missing.
  */
 
-sp_val *standard_word_association_page_words(const sp_val *layout, int64_t page)
+sp_val *StandardWordAssociation::page_words(const sp_val *layout, int64_t page)
 {
 	sp_val *pages, *found = spv_list();
 	size_t p, b, l, w;
@@ -1241,8 +1237,7 @@ sp_val *standard_word_association_page_words(const sp_val *layout, int64_t page)
  * @exception KeyError when a label has no "bbox".
  */
 
-struct standard_word_association_band *standard_word_association_ruler_band(
-		const sp_val *bit_labels)
+struct standard_word_association_band *StandardWordAssociation::ruler_band(const sp_val *bit_labels)
 {
 	struct standard_word_association_band *band = NULL;
 	size_t i;
@@ -1316,11 +1311,12 @@ static sp_val *words_within(const sp_val *words, const double box[4], double tol
  * @exception KeyError when a word lacks a required key.
  */
 
-char *standard_word_association_isolate_from_ruler_line(const char *text, const sp_val *box,
-		const sp_val *words, const struct standard_word_association_band *band)
+char *StandardWordAssociation::isolate_from_ruler_line(const char *text, const sp_val *box,
+						       const sp_val *words,
+						       const struct standard_word_association_band *band)
 {
-	struct sp_vec *keyed = sp_vec_new();
-	struct sp_strv *parts = sp_strv_new();
+	Vec *keyed = Vec::create();
+	Strv *parts = Strv::create();
 	sp_val *inside, *ordered;
 	double cell_box[4];
 	size_t i, dropped = 0;
@@ -1367,10 +1363,10 @@ char *standard_word_association_isolate_from_ruler_line(const char *text, const 
 		if (sp_err())
 			return NULL;
 
-		sp_strv_push(parts, spv_to_str(value));
+		parts->push(spv_to_str(value));
 	}
 
-	rebuilt = sp_strip(sp_re_sub_p("\\s+", 0, " ", sp_join(" ", parts), 0));
+	rebuilt = sp_strip(Re::sub_p("\\s+", 0, " ", sp_join(" ", parts), 0));
 
 	return sp_empty(rebuilt) ? NULL : rebuilt;
 }
@@ -1385,16 +1381,16 @@ char *standard_word_association_isolate_from_ruler_line(const char *text, const 
  * @return A zeroed candidate with empty lists.
  */
 
-struct field_candidate *field_candidate_new(void)
+FieldCandidate *FieldCandidate::create()
 {
-	struct field_candidate *self = SP_NEW(struct field_candidate);
+	FieldCandidate *self = SP_NEW(FieldCandidate);
 
 	self->cell_id = "";
 	self->text = "";
 	self->covered_labels = spv_list();
-	self->source_ids = sp_strv_new();
+	self->source_ids = Strv::create();
 	self->provenance = "";
-	self->warnings = sp_strv_new();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -1498,11 +1494,11 @@ static __attribute__((unused)) sp_val *cell_of(const sp_val *table, const char *
  */
 
 static bool states_position(const char *value, const sp_val *cell,
-		const struct range_context *context)
+		const RangeContext *context)
 {
 	char *id = cell_id_of(cell);
 	sp_val *provenance = req(cell, "provenance");
-	struct sp_vec *stated;
+	Vec *stated;
 	size_t i;
 
 	if (!id || sp_err())
@@ -1512,7 +1508,7 @@ static bool states_position(const char *value, const sp_val *cell,
 			strs_of(cell, "source_ids"), spv_to_str(provenance), context, NULL);
 
 	for (i = 0; i < stated->len; i++)
-		if (standard_stated_bit_range_positional(static_cast<const struct standard_stated_bit_range*>(stated->items[i])))
+		if ((static_cast<const StandardStatedBitRange*>(stated->items[i]))->positional())
 			return true;
 
 	return false;
@@ -1536,7 +1532,7 @@ static bool states_position(const char *value, const sp_val *cell,
  */
 
 static const char *stated_label(const char *text, const sp_val *cell,
-		const struct range_context *context,
+		const RangeContext *context,
 		const struct standard_word_association_band *band, const sp_val *words,
 		bool *cleaned)
 {
@@ -1556,7 +1552,7 @@ static const char *stated_label(const char *text, const sp_val *cell,
 	if (sp_err())
 		return NULL;
 
-	rebuilt = standard_word_association_isolate_from_ruler_line(text, box, words, band);
+	rebuilt = StandardWordAssociation::isolate_from_ruler_line(text, box, words, band);
 
 	if (sp_err())
 		return NULL;
@@ -1580,13 +1576,13 @@ static const char *stated_label(const char *text, const sp_val *cell,
  * @exception KeyError when the table, a row or a cell lacks a required key.
  */
 
-static struct sp_set *reserved_cells(const sp_val *table)
+static Set *reserved_cells(const sp_val *table)
 {
-	struct sp_set *reserved = sp_set_new();
+	Set *reserved = Set::create();
 	sp_val *heading, *index_cells;
 	size_t i;
 
-	index_cells = standard_word_association_word_index_cells(table, &heading);
+	index_cells = StandardWordAssociation::word_index_cells(table, &heading);
 
 	if (!index_cells)
 		return NULL;
@@ -1597,7 +1593,7 @@ static struct sp_set *reserved_cells(const sp_val *table)
 		if (!id)
 			return NULL;
 
-		sp_set_add(reserved, id);
+		Set::add(reserved, id);
 	}
 
 	if (heading) {
@@ -1606,7 +1602,7 @@ static struct sp_set *reserved_cells(const sp_val *table)
 		if (!id)
 			return NULL;
 
-		sp_set_add(reserved, id);
+		Set::add(reserved, id);
 	}
 
 	return reserved;
@@ -1627,30 +1623,30 @@ static struct sp_set *reserved_cells(const sp_val *table)
  * @exception KeyError when the table, a row, a cell, a span or a label lacks a required key.
  */
 
-sp_val *standard_word_association_unpositioned_labels(const sp_val *bitfield,
-		const sp_val *table, const sp_val *words)
+sp_val *StandardWordAssociation::unpositioned_labels(const sp_val *bitfield, const sp_val *table,
+						     const sp_val *words)
 {
-	struct sp_vec *candidates;
-	struct sp_set *chosen = sp_set_new(), *reserved;
+	Vec *candidates;
+	Set *chosen = Set::create(), *reserved;
 	struct standard_word_association_band *band;
 	sp_val *cells, *found = spv_list();
 	size_t i;
 
-	candidates = standard_word_association_field_candidates(bitfield, table, words, NULL,
+	candidates = StandardWordAssociation::field_candidates(bitfield, table, words, NULL,
 								 NULL);
 
 	if (!candidates)
 		return NULL;
 
 	for (i = 0; i < candidates->len; i++)
-		sp_set_add(chosen, SP_VEC_AT(struct field_candidate, candidates, i)->cell_id);
+		Set::add(chosen, SP_VEC_AT(FieldCandidate, candidates, i)->cell_id);
 
 	reserved = reserved_cells(table);
 
 	if (!reserved)
 		return NULL;
 
-	band = standard_word_association_ruler_band(spv_get(bitfield, "bit_labels"));
+	band = StandardWordAssociation::ruler_band(spv_get(bitfield, "bit_labels"));
 
 	if (sp_err())
 		return NULL;
@@ -1669,9 +1665,9 @@ sp_val *standard_word_association_unpositioned_labels(const sp_val *bitfield,
 		if (!id)
 			return NULL;
 
-		if (sp_set_has(chosen, id) || sp_set_has(reserved, id) ||
+		if (Set::has(chosen, id) || Set::has(reserved, id) ||
 		    !spv_truthy(spv_get(cell, "semantic")) || sp_empty(text) ||
-		    sp_re_match_p(RULER_LABEL, 0, text))
+		    Re::match_p(RULER_LABEL, 0, text))
 			continue;
 
 		box = req(cell, "bbox");
@@ -1679,7 +1675,7 @@ sp_val *standard_word_association_unpositioned_labels(const sp_val *bitfield,
 		if (sp_err())
 			return NULL;
 
-		if (standard_word_association_is_pure_numeric_ruler_cell(text, box, band) ||
+		if (StandardWordAssociation::is_pure_numeric_ruler_cell(text, box, band) ||
 		    !spv_truthy(spv_get(cell, "source_ids")))
 			continue;
 
@@ -1699,10 +1695,10 @@ sp_val *standard_word_association_unpositioned_labels(const sp_val *bitfield,
  * @exception KeyError when the cell lacks a required key.
  */
 
-static struct field_candidate *cell_candidate(size_t index, const sp_val *cell,
+static FieldCandidate *cell_candidate(size_t index, const sp_val *cell,
 		const char *text)
 {
-	struct field_candidate *candidate = field_candidate_new();
+	FieldCandidate *candidate = FieldCandidate::create();
 	sp_val *provenance;
 
 	candidate->index = (int64_t)index;
@@ -1732,7 +1728,7 @@ static struct field_candidate *cell_candidate(size_t index, const sp_val *cell,
  * @exception KeyError when the table, a row or a cell lacks a required key.
  */
 
-static sp_val *named_cells(const sp_val *table, const struct sp_set *names)
+static sp_val *named_cells(const sp_val *table, const Set *names)
 {
 	sp_val *cells = all_cells(table), *found = spv_list();
 	size_t i;
@@ -1746,7 +1742,7 @@ static sp_val *named_cells(const sp_val *table, const struct sp_set *names)
 		if (!id)
 			return NULL;
 
-		if (names && sp_set_has(names, id))
+		if (names && Set::has(names, id))
 			spv_append(found, spv_at(cells, (int64_t)i));
 	}
 
@@ -1756,7 +1752,7 @@ static sp_val *named_cells(const sp_val *table, const struct sp_set *names)
 /**
  * @brief Appends a candidate for every listed cell not yet seen.
  *
- * @param found  Vector of struct field_candidate *.
+ * @param found  Vector of FieldCandidate *.
  * @param seen   Cell ids already offered; updated when mark is true.
  * @param cells  Cells to offer, in order.
  * @param mark   Whether an appended cell counts as seen afterwards.
@@ -1764,7 +1760,7 @@ static sp_val *named_cells(const sp_val *table, const struct sp_set *names)
  * @exception KeyError when a cell lacks a required key.
  */
 
-static bool append_named(struct sp_vec *found, struct sp_set *seen, const sp_val *cells,
+static bool append_named(Vec *found, Set *seen, const sp_val *cells,
 		bool mark)
 {
 	size_t i;
@@ -1772,12 +1768,12 @@ static bool append_named(struct sp_vec *found, struct sp_set *seen, const sp_val
 	for (i = 0; i < spv_len(cells); i++) {
 		sp_val *cell = spv_at(cells, (int64_t)i);
 		char *id = cell_id_of(cell);
-		struct field_candidate *candidate;
+		FieldCandidate *candidate;
 
 		if (!id)
 			return false;
 
-		if (sp_set_has(seen, id))
+		if (Set::has(seen, id))
 			continue;
 
 		candidate = cell_candidate(found->len, cell, text_of(cell));
@@ -1785,10 +1781,10 @@ static bool append_named(struct sp_vec *found, struct sp_set *seen, const sp_val
 		if (!candidate)
 			return false;
 
-		sp_vec_push(found, candidate);
+		found->push(candidate);
 
 		if (mark)
-			sp_set_add(seen, id);
+			Set::add(seen, id);
 	}
 
 	return true;
@@ -1813,21 +1809,22 @@ static bool append_named(struct sp_vec *found, struct sp_set *seen, const sp_val
  * @param words              List of word dicts of the page; NULL reads as empty.
  * @param prose_cells        Cell ids positioned by a normative rule; NULL reads as empty.
  * @param value_local_cells  Cell ids of proved value-local halves; NULL reads as empty.
- * @return Vector of struct field_candidate *, each with its index in the vector; NULL
+ * @return Vector of FieldCandidate *, each with its index in the vector; NULL
  *         with a pending error on failure.
  * @exception KeyError when the table, a row, a cell, a span or a label lacks a required key.
  */
 
-struct sp_vec *standard_word_association_field_candidates(const sp_val *bitfield,
-		const sp_val *table, const sp_val *words, const struct sp_set *prose_cells,
-		const struct sp_set *value_local_cells)
+Vec *StandardWordAssociation::field_candidates(const sp_val *bitfield,
+							 const sp_val *table, const sp_val *words,
+							 const Set *prose_cells,
+							 const Set *value_local_cells)
 {
 	sp_val *bit_labels = spv_get(bitfield, "bit_labels");
 	sp_val *labels = spv_list(), *spans, *cells, *extra = spv_list(), *ordered;
-	struct range_context *context = range_context_new();
+	RangeContext *context = RangeContext::create();
 	struct standard_word_association_band *band;
-	struct sp_vec *found = sp_vec_new();
-	struct sp_set *seen = sp_set_new(), *reserved;
+	Vec *found = Vec::create();
+	Set *seen = Set::create(), *reserved;
 	size_t i;
 
 	for (i = 0; i < seq_len(bit_labels); i++) {
@@ -1841,7 +1838,7 @@ struct sp_vec *standard_word_association_field_candidates(const sp_val *bitfield
 
 	context->in_bitfield_region = true;
 	context->ruler_labels = labels;
-	band = standard_word_association_ruler_band(bit_labels);
+	band = StandardWordAssociation::ruler_band(bit_labels);
 
 	if (sp_err())
 		return NULL;
@@ -1856,7 +1853,7 @@ struct sp_vec *standard_word_association_field_candidates(const sp_val *bitfield
 	for (i = 0; i < seq_len(spans); i++) {
 		sp_val *span = spv_at(spans, (int64_t)i);
 		sp_val *cell = span_cell(table, span), *covered, *text, *provenance = NULL;
-		struct field_candidate *candidate = field_candidate_new();
+		FieldCandidate *candidate = FieldCandidate::create();
 		const char *cell_id = "", *label;
 		bool cleaned;
 		size_t k;
@@ -1905,13 +1902,13 @@ struct sp_vec *standard_word_association_field_candidates(const sp_val *bitfield
 		candidate->warnings = strs_of(span, "warnings");
 
 		if (cleaned)
-			sp_strv_push(candidate->warnings,
+			candidate->warnings->push(
 				     STANDARD_WORD_ASSOCIATION_RULER_LINE_EXCLUDED);
 
-		sp_vec_push(found, candidate);
+		found->push(candidate);
 
 		if (!sp_empty(cell_id))
-			sp_set_add(seen, cell_id);
+			Set::add(seen, cell_id);
 	}
 
 	cells = all_cells(table);
@@ -1926,13 +1923,13 @@ struct sp_vec *standard_word_association_field_candidates(const sp_val *bitfield
 		if (!id)
 			return NULL;
 
-		if (sp_set_has(seen, id) || sp_set_has(reserved, id) ||
+		if (Set::has(seen, id) || Set::has(reserved, id) ||
 		    !spv_truthy(spv_get(cell, "semantic")))
 			continue;
 
 		/* A bare ruler label is the ruler, not a field. */
 
-		if (sp_re_match_p(RULER_LABEL, 0, text_of(cell)))
+		if (Re::match_p(RULER_LABEL, 0, text_of(cell)))
 			continue;
 
 		if (states_position(text_of(cell), cell, context))
@@ -1948,7 +1945,7 @@ struct sp_vec *standard_word_association_field_candidates(const sp_val *bitfield
 
 	for (i = 0; i < spv_len(ordered); i++) {
 		sp_val *cell = spv_at(ordered, (int64_t)i);
-		struct field_candidate *candidate;
+		FieldCandidate *candidate;
 		const char *label;
 		bool cleaned;
 
@@ -1963,11 +1960,11 @@ struct sp_vec *standard_word_association_field_candidates(const sp_val *bitfield
 			return NULL;
 
 		if (cleaned)
-			sp_strv_push(candidate->warnings,
+			candidate->warnings->push(
 				     STANDARD_WORD_ASSOCIATION_RULER_LINE_EXCLUDED);
 
-		sp_vec_push(found, candidate);
-		sp_set_add(seen, candidate->cell_id);
+		found->push(candidate);
+		Set::add(seen, candidate->cell_id);
 	}
 
 	/*

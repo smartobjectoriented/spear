@@ -115,7 +115,7 @@ sp_val *review_summarise(const sp_val *rows)
 	};
 	static const char *const unrecovered[] = { "unrecovered", NULL };
 	static const char *const invented[] = { "fabricated", "invented_rule", NULL };
-	const struct sp_strv *failures = harvest_failure_classes();
+	const Strv *failures = harvest_failure_classes();
 	sp_val *latest = review_latest(rows);
 	sp_val *first = spv_list();
 	sp_val *repeats = spv_dict();
@@ -166,7 +166,7 @@ sp_val *review_summarise(const sp_val *rows)
 				all_same = false;
 		}
 
-		keep = sp_strv_contains(failures, spv_str_or(behavior, "")) &&
+		keep = failures->contains(spv_str_or(behavior, "")) &&
 		       !spv_truthy(contamination) && spv_len(again) && all_same;
 		spv_append(table, spv_dict_of(
 			"sample_id", spv_get(row, "scenario_id"),
@@ -215,7 +215,7 @@ sp_val *review_main_with(const char *path)
 	char *text = sp_fs_read_text(path);
 	sp_val *rows, *table, *item;
 	sp_val *by_class = spv_dict();
-	struct sp_set *families = sp_set_new();
+	Set *families = Set::create();
 	int64_t kept = 0, no_tool = 0;
 	char *header;
 
@@ -259,12 +259,12 @@ sp_val *review_main_with(const char *path)
 		kept++;
 		cls = spv_to_str(spv_get(item, "class"));
 		spv_set_int(by_class, cls, spv_get_int(by_class, cls, 0) + 1);
-		sp_set_add(families, spv_to_str(spv_get(item, "family")));
+		Set::add(families, spv_to_str(spv_get(item, "family")));
 	}
 
 	printf("\n%zu scenarios, %lld keepable failures\n", spv_len(table), (long long)kept);
 	printf("by class : %s\n", spv_repr(by_class));
-	printf("families : %s\n", spv_repr(spv_from_strv(sp_set_sorted(families))));
+	printf("families : %s\n", spv_repr(spv_from_strv(families->sorted())));
 	printf("set aside as no-tool-use: %lld\n", (long long)no_tool);
 
 	return table;

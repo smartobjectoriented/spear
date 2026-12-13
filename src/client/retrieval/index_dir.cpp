@@ -46,8 +46,8 @@ static const char *collection_name;
 static const char *db_path;
 static bool allow_partial;
 static int64_t max_files;
-static struct sp_set *skip_dirs;
-static struct sp_set *skip_rel_paths;
+static Set *skip_dirs;
+static Set *skip_rel_paths;
 
 /**
  * @brief Derives the settings from the program's arguments on first use.
@@ -60,7 +60,7 @@ static int ensure_configured(void)
 	if (configured)
 		return 0;
 
-	return index_dir_configure(sp_strv_slice(sp_app_argv(), 1, SP_END));
+	return index_dir_configure(Strv::slice(sp_app_argv(), 1, SP_END));
 }
 
 /**
@@ -105,28 +105,28 @@ static int count_cmp(const void *a, const void *b, void *ctx)
 char *tree_truncated_report(const sp_val *payload)
 {
 	sp_val *counts = spv_dict(), *pair, *tops = spv_list(), *entry;
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	const char *k;
 	size_t i;
 
 	SPV_LIST_FOREACH(spv_get(payload, "files"), pair) {
-		struct sp_strv *parts = sp_split(spv_str_or(spv_at(pair, 1), ""), "/");
+		Strv *parts = sp_split(spv_str_or(spv_at(pair, 1), ""), "/");
 		const char *top = parts->items[0];
 
 		spv_set_int(counts, top, spv_get_int(counts, top, 0) + 1);
 	}
 
-	sp_strv_push(lines, sp_fmt("ERROR: file cap reached (%lld) — REFUSING to build a partial "
+	lines->push(sp_fmt("ERROR: file cap reached (%lld) — REFUSING to build a partial "
 				   "index.", (long long)cap()));
-	sp_strv_push(lines, "  The walk stopped mid-tree, so what it collected is not a sample of "
+	lines->push("  The walk stopped mid-tree, so what it collected is not a sample of "
 			    "the corpus,");
-	sp_strv_push(lines, "  it is whichever directories came first. The existing index is left "
+	lines->push("  it is whichever directories came first. The existing index is left "
 			    "untouched.");
-	sp_strv_push(lines, "  Fix it with --exclude DIR (vendored trees usually belong in their "
+	lines->push("  Fix it with --exclude DIR (vendored trees usually belong in their "
 			    "own corpus),");
-	sp_strv_push(lines, "  raise --max-files N, or accept a partial index on purpose with "
+	lines->push("  raise --max-files N, or accept a partial index on purpose with "
 			    "--allow-partial.");
-	sp_strv_push(lines, "  Reached so far, by top-level directory:");
+	lines->push("  Reached so far, by top-level directory:");
 
 	SPV_DICT_FOREACH(counts, k, entry)
 		spv_append(tops, spv_list_of(2, spv_str(k), entry));
@@ -136,7 +136,7 @@ char *tree_truncated_report(const sp_val *payload)
 	spv_sort(tops, count_cmp, NULL);
 	for (i = 0; i < spv_len(tops) && i < 8; i++) {
 		entry = spv_at(tops, (int64_t)i);
-		sp_strv_push(lines, sp_fmt("    %6lld  %s", (long long)spv_as_int(spv_at(entry, 1), 0),
+		lines->push(sp_fmt("    %6lld  %s", (long long)spv_as_int(spv_at(entry, 1), 0),
 					   spv_as_str(spv_at(entry, 0))));
 	}
 
@@ -172,12 +172,12 @@ static int parse_int(const char *text, int64_t *out)
  * @exception ValueError when the value of --max-files is not an integer.
  */
 
-struct index_dir_parse_args_result *index_dir_parse_args(const struct sp_strv *argv)
+struct index_dir_parse_args_result *index_dir_parse_args(const Strv *argv)
 {
 	struct index_dir_parse_args_result *r = SP_NEW(struct index_dir_parse_args_result);
 	size_t i;
 
-	r->excludes = sp_strv_new();
+	r->excludes = Strv::create();
 	for (i = 0; argv && i < argv->len; i++) {
 		const char *a = argv->items[i];
 
@@ -193,7 +193,7 @@ struct index_dir_parse_args_result *index_dir_parse_args(const struct sp_strv *a
 			if (parse_int(i + 1 < argv->len ? argv->items[++i] : "8000", &r->max_files) < 0)
 				return NULL;
 		} else if (!strcmp(a, "--exclude")) {
-			sp_strv_push(r->excludes, i + 1 < argv->len ? argv->items[++i] : "");
+			r->excludes->push(i + 1 < argv->len ? argv->items[++i] : "");
 		} else if (!strcmp(a, "--collection")) {
 			r->collection = i + 1 < argv->len ? argv->items[++i] : "";
 		} else if (!strcmp(a, "--include-build")) {
@@ -220,7 +220,7 @@ struct index_dir_parse_args_result *index_dir_parse_args(const struct sp_strv *a
  *            integer.
  */
 
-int index_dir_configure(const struct sp_strv *argv)
+int index_dir_configure(const Strv *argv)
 {
 	struct index_dir_parse_args_result *r = index_dir_parse_args(argv);
 	const char *env;
@@ -237,15 +237,15 @@ int index_dir_configure(const struct sp_strv *argv)
 	/* SPEAR_DB_PATH keeps a test or a container from writing into the live store. */
 
 	env = sp_env_get("SPEAR_DB_PATH", NULL);
-	db_path = !sp_empty(env) ? env : vector_store_dir_in(sp_app_dir());
+	db_path = !sp_empty(env) ? env : VectorStore::dir_in(sp_app_dir());
 	allow_partial = r->allow_partial;
 	max_files = r->max_files;
 	if (!max_files && parse_int(sp_env_get("SPEAR_INDEX_MAX_FILES", "60000"), &max_files) < 0)
 		return -1;
 
-	skip_dirs = sp_set_of(".git", ".svn", "build", "out", "output", "tmp", "dist", "__pycache__",
+	skip_dirs = Set::of(".git", ".svn", "build", "out", "output", "tmp", "dist", "__pycache__",
 			      "node_modules", ".cache", ".vscode", ".idea", NULL);
-	skip_rel_paths = sp_set_new();
+	skip_rel_paths = Set::create();
 
 	/*
 	 * An exclusion spelled with a separator names one directory relative to
@@ -256,9 +256,9 @@ int index_dir_configure(const struct sp_strv *argv)
 		const char *e = r->excludes->items[i];
 
 		if (strchr(e, '/'))
-			sp_set_add(skip_rel_paths, sp_path_normpath(e));
+			Set::add(skip_rel_paths, sp_path_normpath(e));
 		else
-			sp_set_add(skip_dirs, e);
+			Set::add(skip_dirs, e);
 	}
 
 	/*
@@ -269,9 +269,9 @@ int index_dir_configure(const struct sp_strv *argv)
 	if (r->include_build) {
 		const char *heavy[] = { "tmp", "sstate-cache", "downloads", "cache", "deploy" };
 
-		sp_set_del(skip_dirs, "build");
+		Set::del(skip_dirs, "build");
 		for (i = 0; i < SP_ARRAY_LEN(heavy); i++)
-			sp_set_add(skip_rel_paths, sp_path_join("build", heavy[i], NULL));
+			Set::add(skip_rel_paths, sp_path_join("build", heavy[i], NULL));
 	}
 
 	configured = true;
@@ -326,7 +326,7 @@ const char *index_dir_collection_name(void)
  * @brief Gives the directory of the vector store.
  *
  * @return SPEAR_DB_PATH, else the store directory of the application
- *         directory (vector_store_dir_in()).
+ *         directory (VectorStore::dir_in()).
  */
 
 const char *index_dir_db_path(void)
@@ -368,12 +368,12 @@ int64_t index_dir_max_files(void)
  * @return The extensions, dot included.
  */
 
-const struct sp_set *index_dir_extensions(void)
+const Set *index_dir_extensions(void)
 {
-	static struct sp_set *s;
+	static Set *s;
 
 	if (!s)
-		s = sp_set_of(".c", ".h", ".S", ".s", ".cpp", ".hpp", ".cc", ".py", ".sh", ".pl", ".mk",
+		s = Set::of(".c", ".h", ".S", ".s", ".cpp", ".hpp", ".cc", ".py", ".sh", ".pl", ".mk",
 			      ".cmake", ".md", ".rst", ".txt", ".dts", ".dtsi", ".its", ".cfg", ".conf",
 			      ".ini", ".yaml", ".yml", ".json", ".bb", ".bbclass", ".bbappend", ".inc",
 			      NULL);
@@ -387,12 +387,12 @@ const struct sp_set *index_dir_extensions(void)
  * @return The names.
  */
 
-const struct sp_set *index_dir_basenames(void)
+const Set *index_dir_basenames(void)
 {
-	static struct sp_set *s;
+	static Set *s;
 
 	if (!s)
-		s = sp_set_of("Makefile", "Kconfig", "Kbuild", "Dockerfile", "README", "defconfig",
+		s = Set::of("Makefile", "Kconfig", "Kbuild", "Dockerfile", "README", "defconfig",
 			      "CMakeLists.txt", NULL);
 
 	return s;
@@ -407,7 +407,7 @@ const struct sp_set *index_dir_basenames(void)
  * @return The names.
  */
 
-const struct sp_set *index_dir_skip_dirs(void)
+const Set *index_dir_skip_dirs(void)
 {
 	if (ensure_configured() < 0)
 		sp_err_clear();
@@ -426,12 +426,12 @@ const struct sp_set *index_dir_skip_dirs(void)
  * @return The suffixes, dot included.
  */
 
-const struct sp_strv *index_dir_skip_dir_suffixes(void)
+const Strv *index_dir_skip_dir_suffixes(void)
 {
-	static struct sp_strv *v;
+	static Strv *v;
 
 	if (!v)
-		v = sp_strv_of(".back", ".pristine", ".GOOD", ".orig", ".bak", NULL);
+		v = Strv::of(".back", ".pristine", ".GOOD", ".orig", ".bak", NULL);
 
 	return v;
 }
@@ -445,7 +445,7 @@ const struct sp_strv *index_dir_skip_dir_suffixes(void)
  * @return The paths, relative to the root.
  */
 
-const struct sp_set *index_dir_skip_rel_paths(void)
+const Set *index_dir_skip_rel_paths(void)
 {
 	if (ensure_configured() < 0)
 		sp_err_clear();
@@ -463,17 +463,17 @@ const struct sp_set *index_dir_skip_rel_paths(void)
 
 bool index_dir_skip_dir(const char *name, const char *relpath)
 {
-	const struct sp_strv *suffixes = index_dir_skip_dir_suffixes();
+	const Strv *suffixes = index_dir_skip_dir_suffixes();
 	size_t i;
 
-	if (sp_set_has(index_dir_skip_dirs(), name))
+	if (Set::has(index_dir_skip_dirs(), name))
 		return true;
 
 	for (i = 0; i < suffixes->len; i++)
 		if (sp_endswith(name, suffixes->items[i]))
 			return true;
 
-	return sp_set_has(index_dir_skip_rel_paths(), relpath);
+	return Set::has(index_dir_skip_rel_paths(), relpath);
 }
 
 /**
@@ -488,26 +488,26 @@ bool index_dir_wanted(const char *name)
 {
 	char *ext;
 
-	if (sp_set_has(index_dir_basenames(), name) || sp_endswith(name, "_defconfig"))
+	if (Set::has(index_dir_basenames(), name) || sp_endswith(name, "_defconfig"))
 		return true;
 
 	sp_path_splitext(name, NULL, &ext);
 
-	return sp_set_has(index_dir_extensions(), ext);
+	return Set::has(index_dir_extensions(), ext);
 }
 
 /**
  * @brief Visits one directory of the walk: prunes it, then keeps its files.
  *
- * @param ctx    The file list (struct sp_vec *).
+ * @param ctx    The file list (Vec *).
  * @param entry  Directory.
  * @return 0 to go on; -1 with TreeTruncated pending when the cap is reached.
  */
 
 static int collect_visit(void *ctx, struct sp_walk_entry *entry)
 {
-	struct sp_vec *files = static_cast<struct sp_vec*>(ctx);
-	struct sp_strv *dirs = sp_strv_new();
+	Vec *files = static_cast<Vec*>(ctx);
+	Strv *dirs = Strv::create();
 	const char *root = index_dir_root();
 	size_t i;
 
@@ -516,11 +516,11 @@ static int collect_visit(void *ctx, struct sp_walk_entry *entry)
 		char *rel = sp_path_relpath(sp_path_join(entry->dirpath, d, NULL), root);
 
 		if (!index_dir_skip_dir(d, rel))
-			sp_strv_push(dirs, d);
+			dirs->push(d);
 	}
 
-	sp_strv_clear(entry->dirnames);
-	sp_strv_extend(entry->dirnames, dirs);
+	entry->dirnames->clear();
+	entry->dirnames->extend(dirs);
 
 	for (i = 0; i < entry->filenames->len; i++) {
 		const char *n = entry->filenames->items[i];
@@ -544,7 +544,7 @@ static int collect_visit(void *ctx, struct sp_walk_entry *entry)
 		f = SP_NEW(struct index_dir_file);
 		f->path = p;
 		f->relpath = sp_path_relpath(p, root);
-		sp_vec_push(files, f);
+		files->push(f);
 
 		if ((int64_t)files->len >= index_dir_max_files() && !index_dir_allow_partial()) {
 			sp_val *pairs = spv_list();
@@ -578,9 +578,9 @@ static int collect_visit(void *ctx, struct sp_walk_entry *entry)
  *            is not allowed.
  */
 
-struct sp_vec *index_dir_collect(void)
+Vec *index_dir_collect(void)
 {
-	struct sp_vec *files = sp_vec_new();
+	Vec *files = Vec::create();
 
 	if (ensure_configured() < 0)
 		return NULL;
@@ -598,16 +598,16 @@ struct sp_vec *index_dir_collect(void)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int build(struct sp_vec *files)
+static int build(Vec *files)
 {
-	struct vector_store *client;
-	struct vector_collection *coll;
-	struct sp_strv *docs = sp_strv_new(), *ids = sp_strv_new();
+	VectorStore *client;
+	VectorCollection *coll;
+	Strv *docs = Strv::create(), *ids = Strv::create();
 	sp_val *metas = spv_list();
-	struct vector_store_vectors *vecs;
+	VectorStoreVectors *vecs;
 	size_t i, n;
 
-	client = vector_store_open(index_dir_db_path());
+	client = VectorStore::open(index_dir_db_path());
 	if (!client)
 		return -1;
 
@@ -631,8 +631,8 @@ static int build(struct sp_vec *files)
 			continue;
 
 		if ((int64_t)sp_cplen(content) <= INDEX_CORPUS_CHUNK_SIZE) {
-			sp_strv_push(docs, sp_fmt("# File: %s\n\n%s", f->relpath, content));
-			sp_strv_push(ids, sp_slice(sp_md5_hex(f->relpath), 0, 16));
+			docs->push(sp_fmt("# File: %s\n\n%s", f->relpath, content));
+			ids->push(sp_slice(sp_md5_hex(f->relpath), 0, 16));
 			spv_append(metas, spv_dict_of("filepath", spv_str(f->relpath), "chunk",
 						      spv_str("full"), NULL));
 		} else {
@@ -646,10 +646,10 @@ static int build(struct sp_vec *files)
 				long long start = (long long)spv_get_int(ch, "start_line", 0);
 				long long end = (long long)spv_get_int(ch, "end_line", 0);
 
-				sp_strv_push(docs, sp_fmt("# File: %s (lines %lld-%lld)\n\n%s",
+				docs->push(sp_fmt("# File: %s (lines %lld-%lld)\n\n%s",
 							  f->relpath, start, end,
 							  spv_get_str(ch, "text")));
-				sp_strv_push(ids, sp_slice(sp_md5_hex(sp_fmt("%s:%zu", f->relpath, j)),
+				ids->push(sp_slice(sp_md5_hex(sp_fmt("%s:%zu", f->relpath, j)),
 							   0, 16));
 				spv_append(metas, spv_dict_of("filepath", spv_str(f->relpath), "chunk",
 							      spv_str(sp_fmt("%lld-%lld", start, end)),
@@ -666,8 +666,8 @@ static int build(struct sp_vec *files)
 	for (i = 0; i < n; i += 100) {
 		size_t end = i + 100 < n ? i + 100 : n;
 
-		if (vector_collection_add(coll, sp_strv_slice(ids, (int64_t)i, (int64_t)end),
-					  sp_strv_slice(docs, (int64_t)i, (int64_t)end),
+		if (coll->add(Strv::slice(ids, (int64_t)i, (int64_t)end),
+					  Strv::slice(docs, (int64_t)i, (int64_t)end),
 					  spv_slice(metas, (int64_t)i, (int64_t)end),
 					  vecs ? vecs->data + i * vecs->dim : NULL,
 					  vecs ? vecs->dim : 0) < 0)
@@ -680,7 +680,7 @@ static int build(struct sp_vec *files)
 		return -1;
 
 	printf("\nDone: %zu chunks in %s\n", n, index_dir_collection_name());
-	vector_store_close(client);
+	VectorStore::close(client);
 
 	return 0;
 }
@@ -699,9 +699,9 @@ static int build(struct sp_vec *files)
 
 int index_dir_main(int argc, char **argv)
 {
-	struct sp_vec *files;
+	Vec *files;
 
-	if (index_dir_configure(sp_strv_from_argv(argc - 1, argv + 1)) < 0) {
+	if (index_dir_configure(Strv::from_argv(argc - 1, argv + 1)) < 0) {
 		if (sp_err_is(&SystemExit))
 			return (int)spv_as_int(sp_err_payload(), 0);
 

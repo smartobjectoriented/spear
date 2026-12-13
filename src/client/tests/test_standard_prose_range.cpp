@@ -30,10 +30,10 @@ static char *js(const sp_val *v)
  * @return The unit.
  */
 
-static struct standard_document_unit *unit(enum standard_content_type type,
+static StandardDocumentUnit *unit(enum standard_content_type type,
 		const char *section, const char *source_id, const char *text)
 {
-	struct standard_document_unit *self = standard_document_unit_new();
+	StandardDocumentUnit *self = StandardDocumentUnit::create();
 
 	self->content_type = type;
 	self->section = section;
@@ -49,7 +49,7 @@ static struct standard_document_unit *unit(enum standard_content_type type,
 
 static void test_text(void)
 {
-	struct sp_vec *statements = standard_prose_range_normative_statements(
+	Vec *statements = standard_prose_range_normative_statements(
 		"Intro text. Rule 4.2-1: The \u201cMode\u201d subfield shall occupy bits 31-28 of "
 		"the second header word. Rule 4.2-2: other.");
 	sp_val *out = spv_list();
@@ -76,9 +76,9 @@ static void test_text(void)
 
 static void test_links(void)
 {
-	struct sp_vec *targets = sp_vec_new(), *units = sp_vec_new(), *links, *refused;
-	struct prose_field_target *a = prose_field_target_new(), *b = prose_field_target_new();
-	struct standard_reviewed_link *reviewed;
+	Vec *targets = Vec::create(), *units = Vec::create(), *links, *refused;
+	ProseFieldTarget *a = ProseFieldTarget::create(), *b = ProseFieldTarget::create();
+	StandardReviewedLink *reviewed;
 	sp_val *out = spv_list(), *out_refused = spv_list();
 	size_t i;
 
@@ -88,21 +88,21 @@ static void test_links(void)
 	b->cell_id = "cB";
 	b->label = "Other";
 	b->word_index = spv_int(0);
-	sp_vec_push(targets, a);
-	sp_vec_push(targets, b);
-	sp_vec_push(units, unit(STANDARD_CONTENT_TYPE_REQUIREMENT, "4.2", "src1",
+	targets->push(a);
+	targets->push(b);
+	units->push(unit(STANDARD_CONTENT_TYPE_REQUIREMENT, "4.2", "src1",
 		"Rule 4.2-1: The \u201cMode Select\u201d subfield shall occupy bits 31-28 of the "
 		"second header word."));
-	sp_vec_push(units, unit(STANDARD_CONTENT_TYPE_RECOMMENDATION, "4.2", "src2",
+	units->push(unit(STANDARD_CONTENT_TYPE_RECOMMENDATION, "4.2", "src2",
 		"Rule 4.2-3: The \u201cMode Select\u201d subfield bits 27-24 of the 2nd word."));
 	links = standard_prose_range_normative_range_links(targets, units, "cand",
-			sp_set_of("4.2", NULL), spv_list_of(2, spv_int(0), spv_int(1)), 32, &refused);
+			Set::of("4.2", NULL), spv_list_of(2, spv_int(0), spv_int(1)), 32, &refused);
 
 	for (i = 0; i < links->len; i++)
-		spv_append(out, standard_normative_range_link_to_val(static_cast<const struct standard_normative_range_link*>(links->items[i])));
+		spv_append(out, (static_cast<const StandardNormativeRangeLink*>(links->items[i]))->to_val());
 
 	for (i = 0; i < refused->len; i++)
-		spv_append(out_refused, standard_normative_range_link_to_val(static_cast<const struct standard_normative_range_link*>(refused->items[i])));
+		spv_append(out_refused, (static_cast<const StandardNormativeRangeLink*>(refused->items[i]))->to_val());
 
 	SP_EXPECT_STR(js(out),
 		"[{\"candidate_id\": \"cand\", \"high_bit\": 31, \"link_fingerprint\": \"lnk-f9"
@@ -121,11 +121,11 @@ static void test_links(void)
 		"id\": \"cA\", \"target_label\": \"Mode Select\", \"warnings\": [\"NOT_NORMATIV"
 		"E\"], \"width\": 4, \"word_index\": 1}]");
 
-	reviewed = standard_reviewed_link_of(static_cast<const struct standard_normative_range_link*>(links->items[0]), true, NULL);
+	reviewed = StandardReviewedLink::of(static_cast<const StandardNormativeRangeLink*>(links->items[0]), true, NULL);
 	SP_EXPECT(reviewed != NULL);
-	SP_EXPECT(standard_reviewed_link_matches(reviewed, static_cast<const struct standard_normative_range_link*>(links->items[0])));
-	SP_EXPECT(standard_reviewed_link_from_val(standard_reviewed_link_to_val(reviewed)) != NULL);
-	SP_EXPECT(standard_reviewed_link_from_val(spv_dict_of("link_fingerprint",
+	SP_EXPECT(reviewed->matches(static_cast<const StandardNormativeRangeLink*>(links->items[0])));
+	SP_EXPECT(StandardReviewedLink::from_val(reviewed->to_val()) != NULL);
+	SP_EXPECT(StandardReviewedLink::from_val(spv_dict_of("link_fingerprint",
 							      spv_str("x"), NULL)) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "malformed reviewed link: 'target_cell_id'");
 	sp_err_clear();

@@ -87,14 +87,14 @@ sp_val *bridge_stats_select_session(const sp_val *sessions, const char *requeste
  * @param counts      Set to a dict of status to count, in order of first
  *                    occurrence.
  * @return 0; -1 with a pending error.
- * @exception WatchError, BridgeUnreachable as client_call().
+ * @exception WatchError, BridgeUnreachable as Client::get_call().
  * @exception JSONDecodeError when the pages do not join into JSON.
  */
 
-int bridge_stats_tool_call_counts(struct client *client, const char *session,
+int bridge_stats_tool_call_counts(Client *client, const char *session,
 				  bool *has_record, int64_t *total, sp_val **counts)
 {
-	struct sp_strv *pages = sp_strv_new();
+	Strv *pages = Strv::create();
 	sp_val *cursor = spv_int(0);
 	sp_val *recorded, *entry, *call;
 	int64_t sum = 0;
@@ -104,12 +104,12 @@ int bridge_stats_tool_call_counts(struct client *client, const char *session,
 	for (;;) {
 		sp_val *arguments = spv_dict_of("session", spv_str(session), "cursor", cursor,
 						"max_chars", spv_int(200000), NULL);
-		sp_val *page = client_call(client, "tool_results", arguments);
+		sp_val *page = client->get_call("tool_results", arguments);
 
 		if (!page)
 			return -1;
 
-		sp_strv_push(pages, spv_has(page, "json") ? text_of(spv_get(page, "json")) : "");
+		pages->push(spv_has(page, "json") ? text_of(spv_get(page, "json")) : "");
 
 		if (spv_has(page, "cursor"))
 			cursor = spv_get(page, "cursor");
@@ -222,37 +222,37 @@ static int by_count(const void *a, const void *b, void *ctx)
  * @return The lines, statuses by decreasing count then by name.
  */
 
-struct sp_strv *bridge_stats_render(const sp_val *record, bool has_record, int64_t total,
+Strv *bridge_stats_render(const sp_val *record, bool has_record, int64_t total,
 				    const sp_val *counts)
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	char *running;
 
-	sp_strv_push(lines, sp_cat("session   ", text_of(spv_get(record, "session")), NULL));
-	sp_strv_push(lines, sp_cat("state     ", text_of(spv_get(record, "state")), NULL));
-	sp_strv_push(lines, sp_cat("started   ", text_of(spv_get(record, "started")), NULL));
+	lines->push(sp_cat("session   ", text_of(spv_get(record, "session")), NULL));
+	lines->push(sp_cat("state     ", text_of(spv_get(record, "state")), NULL));
+	lines->push(sp_cat("started   ", text_of(spv_get(record, "started")), NULL));
 	running = bridge_stats_elapsed(spv_get(record, "started"), spv_get(record, "state"));
 
 	if (!running)
-		sp_strv_push(lines, "elapsed   " BRIDGE_STATS_UNAVAILABLE
+		lines->push("elapsed   " BRIDGE_STATS_UNAVAILABLE
 			     " (the record keeps the start, not the end)");
 	else if (sp_streq(running, BRIDGE_STATS_UNAVAILABLE))
-		sp_strv_push(lines, "elapsed   " BRIDGE_STATS_UNAVAILABLE
+		lines->push("elapsed   " BRIDGE_STATS_UNAVAILABLE
 			     " (no recorded start time)");
 	else
-		sp_strv_push(lines, sp_cat("elapsed   ", running, " since the start", NULL));
+		lines->push(sp_cat("elapsed   ", running, " since the start", NULL));
 
-	sp_strv_push(lines, sp_cat("cwd       ", text_of(spv_get(record, "cwd")), NULL));
-	sp_strv_push(lines, sp_cat("messages  ", text_of(spv_get(record, "messages_sent")),
+	lines->push(sp_cat("cwd       ", text_of(spv_get(record, "cwd")), NULL));
+	lines->push(sp_cat("messages  ", text_of(spv_get(record, "messages_sent")),
 				   " sent", NULL));
 
 	if (!has_record) {
-		sp_strv_push(lines, "tool calls  unavailable "
+		lines->push("tool calls  unavailable "
 			     "(no recorded audit session for this bridge session)");
 	} else if (total == 0) {
-		sp_strv_push(lines, "tool calls  0 recorded");
+		lines->push("tool calls  0 recorded");
 	} else {
-		struct sp_strv *parts = sp_strv_new();
+		Strv *parts = Strv::create();
 		sp_val *items = spv_list(), *item;
 		const char *status;
 		sp_val *count;
@@ -263,10 +263,10 @@ struct sp_strv *bridge_stats_render(const sp_val *record, bool has_record, int64
 		spv_sort(items, by_count, NULL);
 
 		SPV_LIST_FOREACH(items, item)
-			sp_strv_push(parts, sp_fmt("%lld %s", (long long)spv_as_int(spv_at(item, 1), 0),
+			parts->push(sp_fmt("%lld %s", (long long)spv_as_int(spv_at(item, 1), 0),
 						   spv_as_str(spv_at(item, 0))));
 
-		sp_strv_push(lines, sp_fmt("tool calls  %lld recorded: %s", (long long)total,
+		lines->push(sp_fmt("tool calls  %lld recorded: %s", (long long)total,
 					   sp_join(", ", parts)));
 	}
 
@@ -281,17 +281,17 @@ struct sp_strv *bridge_stats_render(const sp_val *record, bool has_record, int64
  * @param out      Where to print; NULL for the standard output.
  * @return 0; -1 with a pending error.
  * @exception StatsError as bridge_stats_select_session().
- * @exception WatchError, BridgeUnreachable as client_call().
+ * @exception WatchError, BridgeUnreachable as Client::get_call().
  */
 
-int bridge_stats_stats(struct client *client, const char *session, FILE *out)
+int bridge_stats_stats(Client *client, const char *session, FILE *out)
 {
 	sp_val *listed, *sessions, *record, *counts;
 	bool has_record = false;
 	int64_t total = 0;
 
 	out = out ? out : stdout;
-	listed = client_call(client, "list_sessions", spv_dict());
+	listed = client->get_call("list_sessions", spv_dict());
 
 	if (!listed)
 		return -1;
@@ -329,38 +329,38 @@ int bridge_stats_main(int argc, char **argv)
 		.description = "One-shot statistics on a SPEAR session the bridge drives "
 			       "(read-only).",
 	};
-	struct sp_args *parser = sp_args_new(&popts);
+	Args *parser = Args::create(&popts);
 	const char *session, *state_dir, *url, *token;
-	struct client *client;
+	Client *client;
 	sp_val *args;
 
-	sp_args_add(parser, "session", SP_TEMP(struct sp_args_opt, {
+	parser->add("session", SP_TEMP(struct sp_args_opt, {
 		.nargs = SP_ARGS_NARGS_OPTIONAL,
 		.help = "a bridge session id; default: the newest running one, else the "
 			"newest one at all" }));
-	sp_args_add(parser, "--state-dir", SP_TEMP(struct sp_args_opt, {
+	parser->add("--state-dir", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_env_get("SPEAR_STATE_DIR", "/state")) }));
-	sp_args_add(parser, "--url", SP_TEMP(struct sp_args_opt, {
+	parser->add("--url", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_env_get("SPEAR_BRIDGE_URL", bridge_watch_default_url())) }));
-	args = sp_args_parse_argv(parser, argc, argv);
+	args = parser->parse_argv(argc, argv);
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	session = sp_args_get_str(args, "session");
+	session = Args::get_str(args, "session");
 
 	if (session && !sp_isalnum(sp_replace(session, "-", ""))) {
-		sp_args_error(parser, "a session id is letters and digits");
+		parser->error("a session id is letters and digits");
 
-		return sp_args_exit_code();
+		return Args::exit_code();
 	}
 
-	state_dir = sp_args_get_str(args, "state_dir");
-	url = sp_args_get_str(args, "url");
+	state_dir = Args::get_str(args, "state_dir");
+	url = Args::get_str(args, "url");
 	token = bridge_watch_load_token(state_dir);
 
 	if (token) {
-		client = client_new(url, token);
+		client = Client::create(url, token);
 
 		if (bridge_stats_stats(client, session, NULL) == 0)
 			return 0;

@@ -15,15 +15,15 @@
  * @return Map from a path to its content.
  */
 
-static struct sp_map *files(void)
+static Map *files(void)
 {
-	struct sp_map *files = sp_map_new();
+	Map *files = Map::create();
 
-	sp_map_set(files, "a.c",
+	files->set("a.c",
 		   (void*)("/* ack_mask = 7 */\nint ack_bits[3] = {1, 2, 3};\nstatic int ack_mask = 0x1F;\n"
 		   "void f(void) {\n  if (x) { retry_limit = 4; }\n  mode_value = flag ? 2 : 5;\n"
 		   "  use(&ptr_val);\n}\nint ptr_val = 2;\n"));
-	sp_map_set(files, "b.py",
+	files->set("b.py",
 		   (void*)("# comment ack_mask\nTIMEOUT_SECONDS = 30\nNAMES = [\"a\", \"b\", \"c\", \"d\"]\n"
 		   "def g():\n    if y:\n        z = 1\n    retry_count = 3\n"
 		   "    label_text = 'x' if verbose else 'y'\n"));
@@ -42,9 +42,9 @@ static struct sp_map *files(void)
 
 static const char *decide(const char *requirement, const char *condition)
 {
-	struct constraint *constraint = SP_NEW(struct constraint);
-	struct predicate_result *result;
-	struct sp_strv *parts;
+	Constraint *constraint = SP_NEW(Constraint);
+	PredicateResult *result;
+	Strv *parts;
 
 	constraint->provision = "Rule 1.2-3";
 	constraint->modality = "SHALL";
@@ -56,13 +56,13 @@ static const char *decide(const char *requirement, const char *condition)
 	if (!result)
 		return "None";
 
-	parts = sp_strv_of(result->predicate, result->expected, result->observed,
+	parts = Strv::of(result->predicate, result->expected, result->observed,
 			   result->holds ? "True" : "False", NULL);
 
 	for (size_t i = 0; i < result->facts->len; i++) {
-		const struct source_fact *fact = static_cast<const struct source_fact*>(result->facts->items[i]);
+		const SourceFact *fact = static_cast<const SourceFact*>(result->facts->items[i]);
 
-		sp_strv_push(parts, sp_fmt("%s:%s:%s:%s:%s:%s", fact->path, spv_to_str(fact->line),
+		parts->push(sp_fmt("%s:%s:%s:%s:%s:%s", fact->path, spv_to_str(fact->line),
 					   fact->excerpt, fact->digest, fact->symbol,
 					   fact->observed));
 	}

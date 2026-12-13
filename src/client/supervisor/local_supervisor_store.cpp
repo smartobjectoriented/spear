@@ -111,9 +111,9 @@ static int unlock_file(int *stream)
  * @return The lease, not yet acquired.
  */
 
-struct worker_lease *worker_lease_new(const char *root, const char *url, const char *session)
+WorkerLease *WorkerLease::create(const char *root, const char *url, const char *session)
 {
-	struct worker_lease *self = SP_NEW(struct worker_lease);
+	WorkerLease *self = SP_NEW(WorkerLease);
 	char *key;
 
 	key = sp_slice(sp_sha256_hex(sp_fmt("%s\n%s", sp_or(url, ""), sp_or(session, ""))), 0, 32);
@@ -127,30 +127,29 @@ struct worker_lease *worker_lease_new(const char *root, const char *url, const c
 /**
  * @brief Takes the lease for this process and writes its pid in the lock file.
  *
- * @param self  The lease.
  * @return 0, or -1 with a pending error.
  * @exception SupervisorLockError when another supervisor holds the lease.
  * @exception OSError when the root or the lock file cannot be created.
  */
 
-int worker_lease_acquire(struct worker_lease *self)
+int WorkerLease::acquire()
 {
 	int descriptor;
 
-	if (sp_fs_mkdir(self->root, 0700, true, true) < 0)
+	if (sp_fs_mkdir(this->root, 0700, true, true) < 0)
 		return -1;
 
-	if (sp_fs_chmod(self->root, 0700) < 0)
+	if (sp_fs_chmod(this->root, 0700) < 0)
 		return -1;
 
-	descriptor = lock_file(self->path,
+	descriptor = lock_file(this->path,
 			       sp_fmt("another supervisor already holds the lease on the worker "
-				      "at %s", sp_path_parent(self->path)));
+				      "at %s", sp_path_parent(this->path)));
 
 	if (descriptor < 0)
 		return -1;
 
-	self->stream = descriptor;
+	this->stream = descriptor;
 
 	return 0;
 }
@@ -163,7 +162,7 @@ int worker_lease_acquire(struct worker_lease *self)
  * @exception OSError when the unlock fails; the descriptor is closed all the same.
  */
 
-int worker_lease_release(struct worker_lease *self)
+int WorkerLease::release(WorkerLease *self)
 {
 	return unlock_file(&self->stream);
 }
@@ -226,10 +225,10 @@ static int atomic_write(const char *path, const char *data, size_t len)
  * @exception OSError when the directory cannot be created or restricted.
  */
 
-struct journal *journal_new(const char *directory, local_supervisor_store_clock_fn clock,
-			    void *clock_ctx)
+Journal *Journal::create(const char *directory, local_supervisor_store_clock_fn clock,
+				void *clock_ctx)
 {
-	struct journal *self = SP_NEW(struct journal);
+	Journal *self = SP_NEW(Journal);
 
 	self->root = sp_path_pure(directory);
 
@@ -255,23 +254,22 @@ struct journal *journal_new(const char *directory, local_supervisor_store_clock_
  * The lock file is created, never replaced: a controller that recreated it
  * would lock another inode than the one the first controller holds.
  *
- * @param self  The journal.
  * @return 0, or -1 with a pending error.
  * @exception SupervisorLockError when a supervisor already runs against the directory.
  * @exception OSError when the lock file cannot be opened.
  */
 
-int journal_acquire(struct journal *self)
+int Journal::acquire()
 {
 	int descriptor;
 
-	descriptor = lock_file(self->lock_path,
-			       sp_fmt("a supervisor already runs against %s", self->root));
+	descriptor = lock_file(this->lock_path,
+			       sp_fmt("a supervisor already runs against %s", this->root));
 
 	if (descriptor < 0)
 		return -1;
 
-	self->lock_stream = descriptor;
+	this->lock_stream = descriptor;
 
 	return 0;
 }
@@ -284,7 +282,7 @@ int journal_acquire(struct journal *self)
  * @exception OSError when the unlock fails; the descriptor is closed all the same.
  */
 
-int journal_release(struct journal *self)
+int Journal::release(Journal *self)
 {
 	return unlock_file(&self->lock_stream);
 }
@@ -292,19 +290,18 @@ int journal_release(struct journal *self)
 /**
  * @brief Reads the persisted state.
  *
- * @param self  The journal.
  * @return The state dict; NULL without a pending error when none was written yet (test
  *         sp_err()), NULL with one on failure.
  * @exception SupervisorLockError when the document is unreadable, is not JSON, or is not of
  *            this schema version.
  */
 
-sp_val *journal_load(struct journal *self)
+sp_val *Journal::load()
 {
 	sp_val *data = NULL;
 	char *text;
 
-	text = sp_fs_read_text(self->state_path);
+	text = sp_fs_read_text(this->state_path);
 
 	if (text)
 		data = sp_json_loads(text);
@@ -322,7 +319,7 @@ sp_val *journal_load(struct journal *self)
 			sp_err_clear();
 
 			return static_cast<sp_val*>(sp_raise(&SupervisorLockError, "unreadable supervisor state %s: %s",
-					self->state_path, why));
+					this->state_path, why));
 		}
 
 		return NULL;
@@ -332,7 +329,7 @@ sp_val *journal_load(struct journal *self)
 	    !spv_eq(spv_get(data, "schema_version"),
 		    spv_int(LOCAL_SUPERVISOR_STORE_SCHEMA_VERSION)))
 		return static_cast<sp_val*>(sp_raise(&SupervisorLockError, "supervisor state %s is not this schema",
-				self->state_path));
+				this->state_path));
 
 	return data;
 }
@@ -344,13 +341,12 @@ sp_val *journal_load(struct journal *self)
  * state file, and the directory is synced too, so a crash leaves either the
  * old state or the new one.
  *
- * @param self   The journal.
  * @param state  The whole state.
  * @return 0, or -1 with a pending error.
  * @exception OSError when the document cannot be written.
  */
 
-int journal_save(struct journal *self, const sp_val *state)
+int Journal::save(const sp_val *state)
 {
 	char *data;
 
@@ -359,7 +355,7 @@ int journal_save(struct journal *self, const sp_val *state)
 	if (!data)
 		return -1;
 
-	return atomic_write(self->state_path, data, strlen(data));
+	return atomic_write(this->state_path, data, strlen(data));
 }
 
 /**
@@ -368,13 +364,12 @@ int journal_save(struct journal *self, const sp_val *state)
  * The line carries the clock's time under "at" unless the event names its
  * own.
  *
- * @param self   The journal.
  * @param event  Dict describing the step.
  * @return 0, or -1 with a pending error.
  * @exception OSError when the journal cannot be appended.
  */
 
-int journal_record(struct journal *self, const sp_val *event)
+int Journal::record(const sp_val *event)
 {
 	struct sp_err_state *pending;
 	sp_val *stamped = spv_dict();
@@ -382,7 +377,7 @@ int journal_record(struct journal *self, const sp_val *event)
 	int descriptor;
 	int rc = 0;
 
-	spv_set_float(stamped, "at", self->clock ? self->clock(self->clock_ctx) : sp_time_now());
+	spv_set_float(stamped, "at", this->clock ? this->clock(this->clock_ctx) : sp_time_now());
 	SP_PROPAGATE(-1);
 	spv_update(stamped, event);
 	line = sp_json_dumps_ex(stamped, SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1);
@@ -391,7 +386,7 @@ int journal_record(struct journal *self, const sp_val *event)
 		return -1;
 
 	line = sp_cat(line, "\n", NULL);
-	descriptor = sp_fd_open(self->journal_path, O_WRONLY | O_CREAT | O_APPEND, 0666);
+	descriptor = sp_fd_open(this->journal_path, O_WRONLY | O_CREAT | O_APPEND, 0666);
 
 	if (descriptor < 0)
 		return -1;
@@ -415,20 +410,19 @@ int journal_record(struct journal *self, const sp_val *event)
  *
  * A torn last line, left by a crash in the middle of an append, is dropped.
  *
- * @param self   The journal.
  * @param limit  Keeps the last limit steps (LOCAL_SUPERVISOR_STORE_JOURNAL_LIMIT by default).
  * @return A list of event dicts, empty when there is no journal; NULL with a pending error.
  * @exception JSONDecodeError when a line other than the last does not parse.
  * @exception OSError when the journal exists and cannot be read.
  */
 
-sp_val *journal_read_journal(struct journal *self, int64_t limit)
+sp_val *Journal::read_journal(int64_t limit)
 {
-	struct sp_strv *lines;
+	Strv *lines;
 	sp_val *found = spv_list();
 	char *raw;
 
-	raw = sp_fs_read_text(self->journal_path);
+	raw = sp_fs_read_text(this->journal_path);
 
 	if (!raw) {
 		if (sp_err_is(&FileNotFoundError)) {

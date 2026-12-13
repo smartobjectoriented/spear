@@ -68,10 +68,10 @@ static const char *const modifier_lead[] = {
 #define CLAUSE "[,;]"
 
 static pthread_once_t conventional_once = PTHREAD_ONCE_INIT;
-static struct role_taxonomy *conventional;
+static RoleTaxonomy *conventional;
 
 static pthread_mutex_t taxonomies_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct sp_map *taxonomies; /* standard id -> struct role_taxonomy * */
+static Map *taxonomies; /* standard id -> RoleTaxonomy * */
 
 /**
  * @brief Names a force.
@@ -166,7 +166,7 @@ const char *normative_force_role_of(const char *kind)
 		{ "tablerow", NORMATIVE_FORCE_UNLABELLED },
 		{ "tablecell", NORMATIVE_FORCE_UNLABELLED },
 	};
-	const char *spelled = sp_lower(sp_re_sub_p("[\\s_-]", 0, "", sp_or(kind, ""), 0));
+	const char *spelled = sp_lower(Re::sub_p("[\\s_-]", 0, "", sp_or(kind, ""), 0));
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(table); i++) {
@@ -184,9 +184,9 @@ const char *normative_force_role_of(const char *kind)
  *         ceiling is NORMATIVE_FORCE_REQUIREMENT_FORCE.
  */
 
-struct role_taxonomy *role_taxonomy_new(void)
+RoleTaxonomy *RoleTaxonomy::create()
 {
-	struct role_taxonomy *self = SP_NEW(struct role_taxonomy);
+	RoleTaxonomy *self = SP_NEW(RoleTaxonomy);
 
 	self->name = "conventional";
 	self->ceilings = spv_dict();
@@ -268,22 +268,22 @@ static int as_force(const sp_val *value, int64_t *force)
  * @exception AttributeError when data or its ceilings is not a dict.
  */
 
-struct role_taxonomy *role_taxonomy_from_mapping(const sp_val *data)
+RoleTaxonomy *RoleTaxonomy::from_mapping(const sp_val *data)
 {
-	struct role_taxonomy *self;
+	RoleTaxonomy *self;
 	sp_val *declared, *ceilings = spv_dict();
 	const char *role;
 	sp_val *value;
 	int64_t force;
 
 	if (!spv_is_dict(data))
-		return static_cast<struct role_taxonomy*>(sp_raise(&AttributeError, "'%s' object has no attribute 'get'",
+		return static_cast<RoleTaxonomy*>(sp_raise(&AttributeError, "'%s' object has no attribute 'get'",
 				type_name(data)));
 
 	declared = spv_get(data, "ceilings");
 
 	if (spv_truthy(declared) && !spv_is_dict(declared))
-		return static_cast<struct role_taxonomy*>(sp_raise(&AttributeError, "'%s' object has no attribute 'items'",
+		return static_cast<RoleTaxonomy*>(sp_raise(&AttributeError, "'%s' object has no attribute 'items'",
 				type_name(declared)));
 
 	if (spv_truthy(declared)) {
@@ -295,7 +295,7 @@ struct role_taxonomy *role_taxonomy_from_mapping(const sp_val *data)
 		}
 	}
 
-	self = SP_NEW(struct role_taxonomy);
+	self = SP_NEW(RoleTaxonomy);
 	self->name = spv_has(data, "name") ? spv_to_str(spv_get(data, "name")) : "declared";
 	self->ceilings = ceilings;
 
@@ -314,32 +314,29 @@ struct role_taxonomy *role_taxonomy_from_mapping(const sp_val *data)
 /**
  * @brief Gives the strongest force a provision of a role may establish.
  *
- * @param self  Taxonomy.
  * @param role  Role name.
  * @return The role's ceiling, the default ceiling when the role is not named.
  */
 
-int64_t role_taxonomy_ceiling(const struct role_taxonomy *self, const char *role)
+int64_t RoleTaxonomy::ceiling(const char *role) const
 {
-	if (spv_has(self->ceilings, role))
-		return spv_get_int(self->ceilings, role, self->default_ceiling);
+	if (spv_has(this->ceilings, role))
+		return spv_get_int(this->ceilings, role, this->default_ceiling);
 
-	return self->default_ceiling;
+	return this->default_ceiling;
 }
 
 /**
  * @brief Tells whether a role may establish a force.
  *
- * @param self   Taxonomy.
  * @param role   Role name.
  * @param force  Force to establish.
  * @return True when force does not exceed the role's ceiling.
  */
 
-bool role_taxonomy_may_establish(const struct role_taxonomy *self, const char *role,
-				 int64_t force)
+bool RoleTaxonomy::may_establish(const char *role, int64_t force) const
 {
-	return force <= role_taxonomy_ceiling(self, role);
+	return force <= this->ceiling(role);
 }
 
 /**
@@ -348,7 +345,7 @@ bool role_taxonomy_may_establish(const struct role_taxonomy *self, const char *r
 
 static void conventional_init(void)
 {
-	struct role_taxonomy *self = role_taxonomy_new();
+	RoleTaxonomy *self = RoleTaxonomy::create();
 	sp_val *c = self->ceilings;
 
 	spv_set_int(c, NORMATIVE_FORCE_RULE, NORMATIVE_FORCE_REQUIREMENT_FORCE);
@@ -373,7 +370,7 @@ static void conventional_init(void)
  * @return The shared conventional taxonomy; not to be modified.
  */
 
-struct role_taxonomy *normative_force_conventional(void)
+RoleTaxonomy *normative_force_conventional(void)
 {
 	pthread_once(&conventional_once, conventional_init);
 
@@ -388,15 +385,15 @@ struct role_taxonomy *normative_force_conventional(void)
  * @return taxonomy.
  */
 
-struct role_taxonomy *normative_force_register_taxonomy(const char *standard_id,
-							 struct role_taxonomy *taxonomy)
+RoleTaxonomy *normative_force_register_taxonomy(const char *standard_id,
+							 RoleTaxonomy *taxonomy)
 {
 	pthread_mutex_lock(&taxonomies_lock);
 
 	if (!taxonomies)
-		taxonomies = sp_map_new();
+		taxonomies = Map::create();
 
-	sp_map_set(taxonomies, sp_or(standard_id, "None"), taxonomy);
+	taxonomies->set(sp_or(standard_id, "None"), taxonomy);
 	pthread_mutex_unlock(&taxonomies_lock);
 
 	return taxonomy;
@@ -412,20 +409,20 @@ struct role_taxonomy *normative_force_register_taxonomy(const char *standard_id,
  * @return The declared taxonomy, else the conventional one.
  */
 
-struct role_taxonomy *normative_force_taxonomy_for(const char *standard_id,
+RoleTaxonomy *normative_force_taxonomy_for(const char *standard_id,
 						    const char *revision)
 {
-	struct role_taxonomy *found = NULL;
+	RoleTaxonomy *found = NULL;
 
 	standard_id = standard_id ? standard_id : "None";
 	revision = revision ? revision : "None";
 	pthread_mutex_lock(&taxonomies_lock);
 
 	if (taxonomies) {
-		found = static_cast<struct role_taxonomy*>(sp_map_get(taxonomies, sp_fmt("%s@%s", standard_id, revision)));
+		found = static_cast<RoleTaxonomy*>(taxonomies->get(sp_fmt("%s@%s", standard_id, revision)));
 
 		if (!found)
-			found = static_cast<struct role_taxonomy*>(sp_map_get(taxonomies, standard_id));
+			found = static_cast<RoleTaxonomy*>(taxonomies->get(standard_id));
 	}
 
 	pthread_mutex_unlock(&taxonomies_lock);
@@ -439,9 +436,9 @@ struct role_taxonomy *normative_force_taxonomy_for(const char *standard_id,
  * @return A modal whose why is ""; the other fields are left to the caller.
  */
 
-struct modal *modal_new(void)
+Modal *Modal::create()
 {
-	struct modal *self = SP_NEW(struct modal);
+	Modal *self = SP_NEW(Modal);
 
 	self->why = "";
 
@@ -451,13 +448,12 @@ struct modal *modal_new(void)
 /**
  * @brief Tells whether the provision itself imposes this modal.
  *
- * @param self  Modal occurrence.
  * @return True when its status is NORMATIVE_FORCE_ESTABLISHED.
  */
 
-bool modal_established(const struct modal *self)
+bool Modal::established() const
 {
-	return sp_streq(self->status, NORMATIVE_FORCE_ESTABLISHED);
+	return sp_streq(this->status, NORMATIVE_FORCE_ESTABLISHED);
 }
 
 /**
@@ -471,10 +467,10 @@ bool modal_established(const struct modal *self)
  * @return The occurrence.
  */
 
-static struct modal *modal_of(int64_t force, const char *word, const char *sentence,
+static Modal *modal_of(int64_t force, const char *word, const char *sentence,
 			      const char *status, const char *why)
 {
-	struct modal *self = modal_new();
+	Modal *self = Modal::create();
 
 	self->force = force;
 	self->word = word;
@@ -489,12 +485,12 @@ static struct modal *modal_of(int64_t force, const char *word, const char *sente
  * @brief Finds the quoted spans of a sentence.
  *
  * @param sentence  Sentence to scan.
- * @return Vector of struct sp_match *, group 1 being the quoted text.
+ * @return Vector of Match *, group 1 being the quoted text.
  */
 
-static struct sp_vec *quoted_spans(const char *sentence)
+static Vec *quoted_spans(const char *sentence)
 {
-	return sp_re_finditer_p(QUOTED, 0, sentence);
+	return Re::finditer_p(QUOTED, 0, sentence);
 }
 
 /**
@@ -511,26 +507,26 @@ static struct sp_vec *quoted_spans(const char *sentence)
 
 static const char *reported_because(const char *sentence, size_t position)
 {
-	struct sp_vec *spans = quoted_spans(sentence);
-	struct sp_strv *clauses;
-	struct sp_match *subject;
+	Vec *spans = quoted_spans(sentence);
+	Strv *clauses;
+	Match *subject;
 	const char *before, *lead;
 	bool modifier = false;
 	size_t i;
 
 	for (i = 0; spans && i < spans->len; i++) {
-		const struct sp_match *span = static_cast<const struct sp_match*>(spans->items[i]);
+		const Match *span = static_cast<const Match*>(spans->items[i]);
 
-		if (sp_match_start(span, 1) <= (ssize_t)position &&
-		    (ssize_t)position < sp_match_end(span, 1))
+		if (Match::start(span, 1) <= (ssize_t)position &&
+		    (ssize_t)position < Match::end(span, 1))
 			return "inside a quotation";
 	}
 
 	before = sp_strndup(sentence, position);
-	subject = sp_re_search_p(CITATION_SUBJECT, SP_RE_I, before);
+	subject = Re::search_p(CITATION_SUBJECT, SP_RE_I, before);
 
 	if (subject) {
-		lead = sp_lower(sp_or(sp_match_named(subject, "lead"), ""));
+		lead = sp_lower(sp_or(Match::named(subject, "lead"), ""));
 
 		for (i = 0; i < SP_ARRAY_LEN(modifier_lead); i++) {
 			if (sp_streq(modifier_lead[i], lead))
@@ -547,9 +543,9 @@ static const char *reported_because(const char *sentence, size_t position)
 	 * the obligation that follows it a reported one.
 	 */
 
-	clauses = sp_re_split_p(CLAUSE, 0, before, 0);
+	clauses = Re::split_p(CLAUSE, 0, before, 0);
 
-	if (sp_re_search_p(ATTRIBUTION, SP_RE_I, sp_strv_at(clauses, -1)))
+	if (Re::search_p(ATTRIBUTION, SP_RE_I, Strv::at(clauses, -1)))
 		return "attributed to another text";
 
 	return "";
@@ -564,32 +560,32 @@ static const char *reported_because(const char *sentence, size_t position)
  * statement, or when its clause attributes the statement to another text.
  *
  * @param text  Provision text; NULL reads as empty.
- * @return Vector of struct modal *, in order of sentence, then force from the
+ * @return Vector of Modal *, in order of sentence, then force from the
  *         strongest, then position.
  */
 
-struct sp_vec *normative_force_modals(const char *text)
+Vec *normative_force_modals(const char *text)
 {
-	struct sp_vec *found = sp_vec_new();
-	struct sp_strv *sentences = sp_re_split_p(SENTENCE, 0, sp_or(text, ""), 0);
+	Vec *found = Vec::create();
+	Strv *sentences = Re::split_p(SENTENCE, 0, sp_or(text, ""), 0);
 	size_t s, p, m;
 
 	for (s = 0; s < sentences->len; s++) {
 		const char *sentence = sentences->items[s];
 
 		for (p = 0; p < SP_ARRAY_LEN(modal_patterns); p++) {
-			struct sp_vec *matches =
-				sp_re_finditer_p(modal_patterns[p].pattern, SP_RE_I, sentence);
+			Vec *matches =
+				Re::finditer_p(modal_patterns[p].pattern, SP_RE_I, sentence);
 
 			for (m = 0; matches && m < matches->len; m++) {
-				const struct sp_match *match = static_cast<const struct sp_match*>(matches->items[m]);
+				const Match *match = static_cast<const Match*>(matches->items[m]);
 				const char *why;
 
 				why = reported_because(sentence,
-						       (size_t)sp_match_start(match, 0));
-				sp_vec_push(found,
+						       (size_t)Match::start(match, 0));
+				found->push(
 					    modal_of(modal_patterns[p].force,
-						     sp_match_group(match, 0), sp_strip(sentence),
+						     Match::group(match, 0), sp_strip(sentence),
 						     *why ? NORMATIVE_FORCE_REPORTED :
 							    NORMATIVE_FORCE_ESTABLISHED,
 						     why));
@@ -607,13 +603,13 @@ struct sp_vec *normative_force_modals(const char *text)
  *         to the caller.
  */
 
-struct force_assessment *force_assessment_new(void)
+ForceAssessment *ForceAssessment::create()
 {
-	struct force_assessment *self = SP_NEW(struct force_assessment);
+	ForceAssessment *self = SP_NEW(ForceAssessment);
 
-	self->lexical = sp_vec_new();
-	self->established = sp_vec_new();
-	self->reported = sp_vec_new();
+	self->lexical = Vec::create();
+	self->established = Vec::create();
+	self->reported = Vec::create();
 
 	return self;
 }
@@ -621,18 +617,17 @@ struct force_assessment *force_assessment_new(void)
 /**
  * @brief Gives the strongest force the provision's own words impose.
  *
- * @param self  Assessment.
  * @return The strongest established force, informative when there is none.
  */
 
-int64_t force_assessment_spoken(const struct force_assessment *self)
+int64_t ForceAssessment::spoken() const
 {
 	int64_t spoken = NORMATIVE_FORCE_INFORMATIVE_FORCE;
 	bool any = false;
 	size_t i;
 
-	for (i = 0; i < self->established->len; i++) {
-		const struct modal *item = static_cast<const struct modal*>(self->established->items[i]);
+	for (i = 0; i < this->established->len; i++) {
+		const Modal *item = static_cast<const Modal*>(this->established->items[i]);
 
 		if (!any || item->force > spoken)
 			spoken = item->force;
@@ -646,64 +641,62 @@ int64_t force_assessment_spoken(const struct force_assessment *self)
 /**
  * @brief Gives what the provision may support: its words, capped by its authority.
  *
- * @param self  Assessment.
  * @return The weaker of the authority and the spoken force.
  */
 
-int64_t force_assessment_effective(const struct force_assessment *self)
+int64_t ForceAssessment::effective() const
 {
-	int64_t spoken = force_assessment_spoken(self);
+	int64_t spoken = this->spoken();
 
-	return self->authority < spoken ? self->authority : spoken;
+	return this->authority < spoken ? this->authority : spoken;
 }
 
 /**
  * @brief Explains the assessment in one line.
  *
- * @param self  Assessment.
  * @return The role's ceiling, the modal words found, the force supported and,
  *         when there are any, the modals reported rather than imposed.
  */
 
-char *force_assessment_explanation(const struct force_assessment *self)
+char *ForceAssessment::explanation() const
 {
-	struct sp_set *words = sp_set_new(), *reported = sp_set_new();
+	Set *words = Set::create(), *reported = Set::create();
 	const char *authority, *effective, *spoken, *found;
 	size_t i;
 
-	for (i = 0; i < self->lexical->len; i++) {
-		const struct modal *item = static_cast<const struct modal*>(self->lexical->items[i]);
+	for (i = 0; i < this->lexical->len; i++) {
+		const Modal *item = static_cast<const Modal*>(this->lexical->items[i]);
 
-		sp_set_add(words, sp_lower(item->word));
+		Set::add(words, sp_lower(item->word));
 	}
 
-	spoken = sp_join(", ", sp_set_sorted(words));
+	spoken = sp_join(", ", words->sorted());
 
 	if (!*spoken)
 		spoken = "none";
 
-	for (i = 0; i < self->reported->len; i++) {
-		const struct modal *item = static_cast<const struct modal*>(self->reported->items[i]);
+	for (i = 0; i < this->reported->len; i++) {
+		const Modal *item = static_cast<const Modal*>(this->reported->items[i]);
 
-		sp_set_add(reported, sp_fmt("%s (%s)", sp_lower(item->word), item->why));
+		Set::add(reported, sp_fmt("%s (%s)", sp_lower(item->word), item->why));
 	}
 
-	authority = force_name_checked(self->authority);
+	authority = force_name_checked(this->authority);
 
 	if (!authority)
 		return NULL;
 
-	effective = force_name_checked(force_assessment_effective(self));
+	effective = force_name_checked(this->effective());
 
 	if (!effective)
 		return NULL;
 
-	found = sp_fmt("role %s may establish at most %s; words: %s; supports %s", self->role,
+	found = sp_fmt("role %s may establish at most %s; words: %s; supports %s", this->role,
 		       authority, spoken, effective);
 
-	if (sp_set_len(reported))
+	if (Set::len(reported))
 		return sp_fmt("%s; reported rather than imposed: %s", found,
-			      sp_join(", ", sp_set_sorted(reported)));
+			      sp_join(", ", reported->sorted()));
 
 	return sp_strdup(found);
 }
@@ -721,12 +714,12 @@ char *force_assessment_explanation(const struct force_assessment *self)
  * @return The assessment.
  */
 
-struct force_assessment *normative_force_assess(const char *text, const char *role,
+ForceAssessment *normative_force_assess(const char *text, const char *role,
 						const char *kind,
-						const struct role_taxonomy *taxonomy)
+						const RoleTaxonomy *taxonomy)
 {
-	struct force_assessment *self = force_assessment_new();
-	struct sp_vec *found;
+	ForceAssessment *self = ForceAssessment::create();
+	Vec *found;
 	int64_t ceiling;
 	size_t i;
 
@@ -736,7 +729,7 @@ struct force_assessment *normative_force_assess(const char *text, const char *ro
 	if (!taxonomy)
 		taxonomy = normative_force_conventional();
 
-	ceiling = role_taxonomy_ceiling(taxonomy, role);
+	ceiling = taxonomy->ceiling(role);
 	found = normative_force_modals(text);
 
 	/*
@@ -746,7 +739,7 @@ struct force_assessment *normative_force_assess(const char *text, const char *ro
 	 */
 
 	for (i = 0; i < found->len; i++) {
-		struct modal *item = static_cast<struct modal*>(found->items[i]);
+		Modal *item = static_cast<Modal*>(found->items[i]);
 
 		if (!sp_streq(item->status, NORMATIVE_FORCE_REPORTED) && item->force > ceiling) {
 			const char *name = force_name_checked(item->force);
@@ -759,8 +752,8 @@ struct force_assessment *normative_force_assess(const char *text, const char *ro
 					sp_fmt("role %s cannot establish %s", role, name));
 		}
 
-		sp_vec_push(self->lexical, item);
-		sp_vec_push(modal_established(item) ? self->established : self->reported, item);
+		self->lexical->push(item);
+		(item->established() ? self->established : self->reported)->push(item);
 	}
 
 	self->role = role;

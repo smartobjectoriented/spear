@@ -10,9 +10,9 @@
  * @return The ledger.
  */
 
-static struct evidence_ledger *structure_ledger(void)
+static EvidenceLedger *structure_ledger(void)
 {
-	struct evidence_ledger *ledger = evidence_ledger_new();
+	EvidenceLedger *ledger = EvidenceLedger::create();
 	sp_val *payload = sp_json_loads(
 		"{\"definition_id\": \"D1\", \"citation_source_ids\": [\"S1\", \"S1\", \"S2\"], "
 		"\"fields\": [{\"display_label\": \"Vertical Beamwidth\", \"msb\": 15, \"lsb\": 0, "
@@ -21,7 +21,7 @@ static struct evidence_ledger *structure_ledger(void)
 		"\"words\": [{\"word_index\": 0, \"word_width\": 32, "
 		"\"unpositioned_labels\": [\"Spare Bits\"]}]}");
 
-	return evidence_ledger_observe(ledger, payload);
+	return ledger->observe(payload);
 }
 
 /**
@@ -30,9 +30,9 @@ static struct evidence_ledger *structure_ledger(void)
  * @return The ledger.
  */
 
-static struct evidence_ledger *octet_ledger(void)
+static EvidenceLedger *octet_ledger(void)
 {
-	struct evidence_ledger *ledger = evidence_ledger_new();
+	EvidenceLedger *ledger = EvidenceLedger::create();
 
 	ledger->record = sp_json_loads("{\"label\": \"Header\", \"octets\": 8}");
 	ledger->octet_fields = sp_json_loads(
@@ -55,11 +55,11 @@ static struct evidence_ledger *octet_ledger(void)
 
 static char *reasons(const sp_val *violations)
 {
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 	sp_val *item;
 
 	SPV_LIST_FOREACH(violations, item)
-		sp_strv_push(found, spv_get_str(item, "reason"));
+		found->push(spv_get_str(item, "reason"));
 
 	return sp_join(" / ", found);
 }
@@ -70,14 +70,14 @@ static char *reasons(const sp_val *violations)
 
 static void test_observe(void)
 {
-	struct evidence_ledger *ledger = structure_ledger();
+	EvidenceLedger *ledger = structure_ledger();
 
 	SP_EXPECT_STR(sp_json_dumps(ledger->unresolved),
 		      "{\"reserved\": \"Reserved\", \"sparebits\": \"Spare Bits\"}");
 	SP_EXPECT_STR(sp_json_dumps(ledger->sources), "[\"S1\", \"S2\"]");
 	SP_EXPECT_STR(sp_json_dumps(ledger->word_widths), "{\"0\": 32}");
-	SP_EXPECT(evidence_ledger_knows_anything(ledger));
-	SP_EXPECT(!evidence_ledger_knows_anything(evidence_ledger_new()));
+	SP_EXPECT(ledger->knows_anything());
+	SP_EXPECT(!(EvidenceLedger::create())->knows_anything());
 }
 
 /**
@@ -86,7 +86,7 @@ static void test_observe(void)
 
 static void test_validate_bits(void)
 {
-	struct evidence_ledger *ledger = structure_ledger();
+	EvidenceLedger *ledger = structure_ledger();
 	sp_val *found;
 
 	found = evidence_guard_validate("**Vertical Beamwidth**: occupies bits 31..16.", ledger);
@@ -119,7 +119,7 @@ static void test_validate_bits(void)
 
 static void test_validate_octets(void)
 {
-	struct evidence_ledger *ledger = octet_ledger();
+	EvidenceLedger *ledger = octet_ledger();
 	sp_val *explained;
 
 	SP_EXPECT_INT(spv_len(evidence_guard_validate("Reserved occupies octets 4..7.", ledger)),

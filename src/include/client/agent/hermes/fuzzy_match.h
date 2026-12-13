@@ -68,7 +68,7 @@ struct fuzzy_match_fuzzy_find_and_replace_result {
  *         order of position; empty when the strategy finds nothing.
  */
 
-typedef struct sp_vec *(*fuzzy_match_strategy_fn)(const char *content, const char *pattern);
+typedef Vec *(*fuzzy_match_strategy_fn)(const char *content, const char *pattern);
 
 /**
  * @brief The typographic characters read as their ASCII equivalent.
@@ -81,7 +81,7 @@ typedef struct sp_vec *(*fuzzy_match_strategy_fn)(const char *content, const cha
  *         must not be modified.
  */
 
-const struct sp_map *fuzzy_match_unicode_map(void);
+const Map *fuzzy_match_unicode_map(void);
 
 /**
  * @brief Whether the requested edit is already present in the file.
@@ -130,7 +130,7 @@ fuzzy_match_fuzzy_find_and_replace(const char *content, const char *old_string,
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_exact(const char *content, const char *pattern);
+Vec *fuzzy_match_strategy_exact(const char *content, const char *pattern);
 
 /**
  * @brief Strategy 2: blocks of lines equal once each line is stripped.
@@ -140,7 +140,7 @@ struct sp_vec *fuzzy_match_strategy_exact(const char *content, const char *patte
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_line_trimmed(const char *content, const char *pattern);
+Vec *fuzzy_match_strategy_line_trimmed(const char *content, const char *pattern);
 
 /**
  * @brief Strategy 3: occurrences once runs of spaces and tabs are one space.
@@ -150,7 +150,7 @@ struct sp_vec *fuzzy_match_strategy_line_trimmed(const char *content, const char
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_whitespace_normalized(const char *content,
+Vec *fuzzy_match_strategy_whitespace_normalized(const char *content,
 							  const char *pattern);
 
 /**
@@ -161,7 +161,7 @@ struct sp_vec *fuzzy_match_strategy_whitespace_normalized(const char *content,
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_indentation_flexible(const char *content,
+Vec *fuzzy_match_strategy_indentation_flexible(const char *content,
 							 const char *pattern);
 
 /**
@@ -175,7 +175,7 @@ struct sp_vec *fuzzy_match_strategy_indentation_flexible(const char *content,
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_escape_normalized(const char *content, const char *pattern);
+Vec *fuzzy_match_strategy_escape_normalized(const char *content, const char *pattern);
 
 /**
  * @brief Strategy 6: blocks equal once their first and last lines are stripped.
@@ -185,7 +185,7 @@ struct sp_vec *fuzzy_match_strategy_escape_normalized(const char *content, const
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_trimmed_boundary(const char *content, const char *pattern);
+Vec *fuzzy_match_strategy_trimmed_boundary(const char *content, const char *pattern);
 
 /**
  * @brief Strategy 7: exact, then line-trimmed, on ASCII-normalised copies.
@@ -199,7 +199,7 @@ struct sp_vec *fuzzy_match_strategy_trimmed_boundary(const char *content, const 
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_unicode_normalized(const char *content,
+Vec *fuzzy_match_strategy_unicode_normalized(const char *content,
 						       const char *pattern);
 
 /**
@@ -214,7 +214,7 @@ struct sp_vec *fuzzy_match_strategy_unicode_normalized(const char *content,
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_block_anchor(const char *content, const char *pattern);
+Vec *fuzzy_match_strategy_block_anchor(const char *content, const char *pattern);
 
 /**
  * @brief Strategy 9: blocks whose every line resembles its pattern line.
@@ -228,7 +228,7 @@ struct sp_vec *fuzzy_match_strategy_block_anchor(const char *content, const char
  * @return Vector of struct fuzzy_match_span *.
  */
 
-struct sp_vec *fuzzy_match_strategy_context_aware(const char *content, const char *pattern);
+Vec *fuzzy_match_strategy_context_aware(const char *content, const char *pattern);
 
 /**
  * @brief The strategy of a name, as the result's strategy field gives it.

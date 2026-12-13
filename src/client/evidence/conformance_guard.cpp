@@ -92,7 +92,7 @@
 	"figure|section|sect\\.?|clause)\\s*|§\\s*)\\d+(?:\\.\\d+)+(?:-\\d+)?"            \
 	"[\\s,]*(?:of|in|from|per)?\\s*$"
 
-static struct sp_strv *identity_terms(const sp_val *binding);
+static Strv *identity_terms(const sp_val *binding);
 
 static int longest_first(const void *a, const void *b, void *ctx);
 
@@ -111,14 +111,14 @@ static char *loose(const char *term);
  *         a pattern that matches nothing. NULL with a pending error on failure.
  */
 
-struct sp_re *conformance_guard_bare_standard(const sp_val *binding)
+Re *conformance_guard_bare_standard(const sp_val *binding)
 {
 	const char *spelled = conformance_guard_standard_names(binding);
 
 	if (sp_empty(spelled))
-		return sp_re_compile("(?!x)x", 0);
+		return Re::compile("(?!x)x", 0);
 
-	return sp_re_compile(sp_cat("\\b", CLAIMS, "\\s+(?:the\\s+)?(?:", spelled, ")",
+	return Re::compile(sp_cat("\\b", CLAIMS, "\\s+(?:the\\s+)?(?:", spelled, ")",
 				    "(?:\\s+(?:standard|spec(?:ification)?))?\\b", NULL),
 			     SP_RE_I);
 }
@@ -137,21 +137,21 @@ struct sp_re *conformance_guard_bare_standard(const sp_val *binding)
 
 const char *conformance_guard_standard_names(const sp_val *binding)
 {
-	struct sp_strv *terms = identity_terms(binding);
-	struct sp_vec *ordered = sp_vec_new();
-	struct sp_strv *spelled = sp_strv_new();
+	Strv *terms = identity_terms(binding);
+	Vec *ordered = Vec::create();
+	Strv *spelled = Strv::create();
 	size_t i;
 
 	if (!terms->len)
 		return "";
 
 	for (i = 0; i < terms->len; i++)
-		sp_vec_push(ordered, (void *)terms->items[i]);
+		ordered->push((void *)terms->items[i]);
 
-	sp_vec_sort(ordered, longest_first, NULL);
+	ordered->sort(longest_first, NULL);
 
 	for (i = 0; i < ordered->len; i++)
-		sp_strv_push(spelled, loose(static_cast<const char*>(ordered->items[i])));
+		spelled->push(loose(static_cast<const char*>(ordered->items[i])));
 
 	return sp_join("|", spelled);
 }
@@ -182,13 +182,13 @@ static int longest_first(const void *a, const void *b, void *ctx)
 
 static char *loose(const char *term)
 {
-	struct sp_strv *parts = sp_re_split_p("[\\s\\-/.]+", 0, term, 0);
-	struct sp_strv *escaped = sp_strv_new();
+	Strv *parts = Re::split_p("[\\s\\-/.]+", 0, term, 0);
+	Strv *escaped = Strv::create();
 	size_t i;
 
 	for (i = 0; i < parts->len; i++) {
 		if (*parts->items[i])
-			sp_strv_push(escaped, sp_re_escape(parts->items[i]));
+			escaped->push(Re::escape(parts->items[i]));
 	}
 
 	return sp_join("[\\s\\-/.]*", escaped);
@@ -202,13 +202,13 @@ static char *loose(const char *term)
  * every call site. Companions bound beside the active standard travel inside
  * its dict, and a sentence naming any of them speaks for a bound standard.
  *
- * @param binding  A dict, an SPV_PTR to a struct standard_binding, or NULL.
+ * @param binding  A dict, an SPV_PTR to a StandardBinding, or NULL.
  * @return The terms longer than three characters, each once, in the order found.
  */
 
-static struct sp_strv *identity_terms(const sp_val *binding)
+static Strv *identity_terms(const sp_val *binding)
 {
-	struct sp_strv *terms = sp_strv_new();
+	Strv *terms = Strv::create();
 	sp_val *subjects;
 	sp_val *item;
 
@@ -228,7 +228,7 @@ static struct sp_strv *identity_terms(const sp_val *binding)
 
 	SPV_LIST_FOREACH(subjects, item) {
 		const char *standard_id = "", *revision = "";
-		struct sp_strv *found;
+		Strv *found;
 		size_t i;
 
 		if (spv_is_dict(item)) {
@@ -238,17 +238,17 @@ static struct sp_strv *identity_terms(const sp_val *binding)
 			standard_id = spv_truthy(id) ? spv_to_str(id) : "";
 			revision = spv_truthy(rev) ? spv_to_str(rev) : "";
 		} else if (spv_as_ptr(item)) {
-			const struct standard_binding *bound = static_cast<const struct standard_binding*>(spv_as_ptr(item));
+			const StandardBinding *bound = static_cast<const StandardBinding*>(spv_as_ptr(item));
 
 			standard_id = bound->standard_id;
 			revision = bound->revision;
 		}
 
-		found = sp_set_items(standard_scope_identity_terms(standard_id, revision));
+		found = Set::items(standard_scope_identity_terms(standard_id, revision));
 
 		for (i = 0; i < found->len; i++) {
-			if (sp_cplen(found->items[i]) > 3 && !sp_strv_contains(terms, found->items[i]))
-				sp_strv_push(terms, found->items[i]);
+			if (sp_cplen(found->items[i]) > 3 && !terms->contains(found->items[i]))
+				terms->push(found->items[i]);
 		}
 	}
 
@@ -269,18 +269,18 @@ static struct sp_strv *identity_terms(const sp_val *binding)
  */
 
 bool conformance_guard_names_standard_as_object(const char *sentence,
-						const struct sp_re *pattern)
+						const Re *pattern)
 {
-	struct sp_vec *found;
+	Vec *found;
 	size_t i;
 
 	sentence = sentence ? sentence : "";
-	found = sp_re_finditer(pattern, sentence);
+	found = Re::finditer(pattern, sentence);
 
 	for (i = 0; found && i < found->len; i++) {
-		ssize_t start = sp_match_start(static_cast<const struct sp_match*>(found->items[i]), 0);
+		ssize_t start = Match::start(static_cast<const Match*>(found->items[i]), 0);
 
-		if (!sp_re_search_p(ATTRIBUTIVE, SP_RE_I, sp_strndup(sentence, (size_t)start)))
+		if (!Re::search_p(ATTRIBUTIVE, SP_RE_I, sp_strndup(sentence, (size_t)start)))
 			return true;
 	}
 
@@ -294,15 +294,15 @@ bool conformance_guard_names_standard_as_object(const char *sentence,
  * @return The parts between sentence ends and line breaks, blank ones dropped.
  */
 
-static struct sp_strv *sentences(const char *text)
+static Strv *sentences(const char *text)
 {
-	struct sp_strv *parts = sp_re_split_p("(?<=[.!?])\\s+|\\n+", 0, text ? text : "", 0);
-	struct sp_strv *kept = sp_strv_new();
+	Strv *parts = Re::split_p("(?<=[.!?])\\s+|\\n+", 0, text ? text : "", 0);
+	Strv *kept = Strv::create();
 	size_t i;
 
 	for (i = 0; i < parts->len; i++) {
 		if (!sp_empty(sp_strip(parts->items[i])))
-			sp_strv_push(kept, parts->items[i]);
+			kept->push(parts->items[i]);
 	}
 
 	return kept;
@@ -318,14 +318,14 @@ static struct sp_strv *sentences(const char *text)
  * @return The set of sections.
  */
 
-struct sp_set *conformance_guard_clauses_in(const char *text)
+Set *conformance_guard_clauses_in(const char *text)
 {
-	struct sp_set *found = sp_set_new();
-	struct sp_vec *matches = sp_re_finditer_p(CLAUSE, SP_RE_I, text ? text : "");
+	Set *found = Set::create();
+	Vec *matches = Re::finditer_p(CLAUSE, SP_RE_I, text ? text : "");
 	size_t i;
 
 	for (i = 0; matches && i < matches->len; i++)
-		sp_set_add(found, sp_match_group(static_cast<const struct sp_match*>(matches->items[i]), 1));
+		Set::add(found, Match::group(static_cast<const Match*>(matches->items[i]), 1));
 
 	return found;
 }
@@ -336,12 +336,12 @@ struct sp_set *conformance_guard_clauses_in(const char *text)
  * @return The ledger.
  */
 
-struct clause_ledger *clause_ledger_new(void)
+ClauseLedger *ClauseLedger::create()
 {
-	struct clause_ledger *self = SP_NEW(struct clause_ledger);
+	ClauseLedger *self = SP_NEW(ClauseLedger);
 
-	self->sections = sp_set_new();
-	self->provisions = provision_ledger_new();
+	self->sections = Set::create();
+	self->provisions = ProvisionLedger::create();
 
 	return self;
 }
@@ -356,7 +356,7 @@ struct clause_ledger *clause_ledger_new(void)
  * @param node  A dict, a list, or anything else (ignored).
  */
 
-static void walk(struct clause_ledger *self, const sp_val *node)
+static void walk(ClauseLedger *self, const sp_val *node)
 {
 	static const char *const keys[] = { "text", "snippet", "rendered", "heading_path" };
 	const char *key;
@@ -367,20 +367,20 @@ static void walk(struct clause_ledger *self, const sp_val *node)
 		sp_val *section = spv_get(node, "section");
 
 		if (spv_is_str(section) &&
-		    sp_re_fullmatch_p("\\d+(?:\\.\\d+)*", 0, sp_strip(spv_as_str(section))))
-			sp_set_add(self->sections, sp_strip(spv_as_str(section)));
+		    Re::fullmatch_p("\\d+(?:\\.\\d+)*", 0, sp_strip(spv_as_str(section))))
+			Set::add(self->sections, sp_strip(spv_as_str(section)));
 
 		for (i = 0; i < SP_ARRAY_LEN(keys); i++) {
 			sp_val *found = spv_get(node, keys[i]);
 			sp_val *item;
 
 			if (spv_is_str(found)) {
-				sp_set_update(self->sections,
+				self->sections->update(
 					      conformance_guard_clauses_in(spv_as_str(found)));
 			} else if (spv_is_list(found)) {
 				SPV_LIST_FOREACH(found, item) {
 					if (spv_is_str(item))
-						sp_set_update(self->sections,
+						self->sections->update(
 							      conformance_guard_clauses_in(
 								      spv_as_str(item)));
 				}
@@ -406,56 +406,51 @@ static void walk(struct clause_ledger *self, const sp_val *node)
  * its section -- and from clause identifiers in the text second. Nothing is
  * derived, and the payload is not modified.
  *
- * @param self     Ledger to extend.
  * @param payload  Parsed result; anything but a dict contributes nothing.
  * @param text     The result as the model was shown it; NULL or "" for none.
  * @return `self`; NULL with a pending error on failure.
  */
 
-struct clause_ledger *clause_ledger_observe(struct clause_ledger *self, const sp_val *payload,
-					    const char *text)
+ClauseLedger *ClauseLedger::observe(const sp_val *payload, const char *text)
 {
 	if (spv_is_dict(payload))
-		walk(self, payload);
+		walk(this, payload);
 
 	if (!sp_empty(text))
-		sp_set_update(self->sections, conformance_guard_clauses_in(text));
+		this->sections->update(conformance_guard_clauses_in(text));
 
-	if (spv_is_dict(payload) && !provision_ledger_observe(self->provisions, payload))
+	if (spv_is_dict(payload) && !this->provisions->observe(payload))
 		return NULL;
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Tells whether this very provision was retrieved.
  *
- * Provision-level grounding. clause_ledger_covers() is section-level and
+ * Provision-level grounding. ClauseLedger::covers() is section-level and
  * must never stand in for this: a section holds many provisions.
  *
- * @param self  Ledger to ask.
  * @param key   Printed citation key of the provision.
  * @return true when the label was retrieved and names one declaration.
  */
 
-bool clause_ledger_covers_provision(const struct clause_ledger *self, struct provision_key *key)
+bool ClauseLedger::covers_provision(ProvisionKey *key) const
 {
-	return provision_ledger_has(self->provisions, &key->base);
+	return this->provisions->has(&key->base);
 }
 
 /**
  * @brief Lists every provision kind retrieved under one section and ordinal.
  *
- * @param self     Ledger to ask.
  * @param section  Section number.
  * @param ordinal  Ordinal within the section, an int; NULL for none.
  * @return The kinds, sorted.
  */
 
-struct sp_strv *clause_ledger_kinds_sharing(const struct clause_ledger *self,
-					    const char *section, const sp_val *ordinal)
+Strv *ClauseLedger::kinds_sharing(const char *section, const sp_val *ordinal) const
 {
-	return provision_ledger_kinds_for(self->provisions, section, ordinal);
+	return this->provisions->kinds_for(section, ordinal);
 }
 
 /**
@@ -466,14 +461,13 @@ struct sp_strv *clause_ledger_kinds_sharing(const struct clause_ledger *self,
  * does not cover a child clause, because the child's text was never in front
  * of the model.
  *
- * @param self     Ledger to ask.
  * @param section  Section number.
  * @return true when the section, or one below it, was read.
  */
 
-bool clause_ledger_covers(const struct clause_ledger *self, const char *section)
+bool ClauseLedger::covers(const char *section) const
 {
-	struct sp_strv *known = sp_set_items(self->sections);
+	Strv *known = Set::items(this->sections);
 	char *below = sp_cat(section, ".", NULL);
 	size_t i;
 
@@ -488,13 +482,12 @@ bool clause_ledger_covers(const struct clause_ledger *self, const char *section)
 /**
  * @brief Tells whether any section was read.
  *
- * @param self  Ledger to ask.
  * @return true when the ledger holds a section.
  */
 
-bool clause_ledger_knows_anything(const struct clause_ledger *self)
+bool ClauseLedger::knows_anything() const
 {
-	return sp_set_len(self->sections) > 0;
+	return Set::len(this->sections) > 0;
 }
 
 /**
@@ -506,7 +499,7 @@ bool clause_ledger_knows_anything(const struct clause_ledger *self)
  * @return The dict.
  */
 
-static sp_val *finding(const char *kind, const char *sentence, const struct sp_strv *clauses)
+static sp_val *finding(const char *kind, const char *sentence, const Strv *clauses)
 {
 	return spv_dict_of("kind", spv_str(kind), "sentence", spv_str(sentence), "clauses",
 			   spv_from_strv(clauses), NULL);
@@ -524,12 +517,12 @@ static sp_val *finding(const char *kind, const char *sentence, const struct sp_s
  *         a pending error on failure.
  */
 
-sp_val *conformance_guard_findings(const char *answer, const struct clause_ledger *ledger,
+sp_val *conformance_guard_findings(const char *answer, const ClauseLedger *ledger,
 				   const sp_val *binding)
 {
 	sp_val *found = spv_list();
-	struct sp_re *named_standard = conformance_guard_bare_standard(binding);
-	struct sp_strv *parts = sentences(answer);
+	Re *named_standard = conformance_guard_bare_standard(binding);
+	Strv *parts = sentences(answer);
 	size_t i, j;
 
 	if (!named_standard)
@@ -537,34 +530,34 @@ sp_val *conformance_guard_findings(const char *answer, const struct clause_ledge
 
 	for (i = 0; i < parts->len; i++) {
 		const char *sentence = parts->items[i];
-		struct sp_set *named;
-		struct sp_strv *sections, *unread;
+		Set *named;
+		Strv *sections, *unread;
 
-		if (!sp_re_search_p(VERDICT, SP_RE_I, sentence) ||
-		    sp_re_search_p(NEGATED, SP_RE_I, sentence))
+		if (!Re::search_p(VERDICT, SP_RE_I, sentence) ||
+		    Re::search_p(NEGATED, SP_RE_I, sentence))
 			continue;
 
 		named = conformance_guard_clauses_in(sentence);
-		sections = sp_set_sorted(named);
+		sections = named->sorted();
 
-		if (sp_re_search_p(GLOBAL_SUBJECT, SP_RE_I, sentence) ||
+		if (Re::search_p(GLOBAL_SUBJECT, SP_RE_I, sentence) ||
 		    conformance_guard_names_standard_as_object(sentence, named_standard)) {
 			spv_append(found, finding(CONFORMANCE_GUARD_UNSCOPED_VERDICT, sentence,
 						  sections));
 			continue;
 		}
 
-		if (!sp_set_len(named)) {
+		if (!Set::len(named)) {
 			spv_append(found, finding(CONFORMANCE_GUARD_UNSCOPED_VERDICT, sentence,
-						  sp_strv_new()));
+						  Strv::create()));
 			continue;
 		}
 
-		unread = sp_strv_new();
+		unread = Strv::create();
 
 		for (j = 0; j < sections->len; j++) {
-			if (!clause_ledger_covers(ledger, sections->items[j]))
-				sp_strv_push(unread, sections->items[j]);
+			if (!ledger->covers(sections->items[j]))
+				unread->push(sections->items[j]);
 		}
 
 		if (unread->len)
@@ -585,8 +578,8 @@ sp_val *conformance_guard_findings(const char *answer, const struct clause_ledge
 
 static int section_order(const void *a, const void *b, void *ctx)
 {
-	struct sp_strv *left = sp_split((const char *)a, ".");
-	struct sp_strv *right = sp_split((const char *)b, ".");
+	Strv *left = sp_split((const char *)a, ".");
+	Strv *right = sp_split((const char *)b, ".");
 	size_t i;
 
 	for (i = 0; i < left->len && i < right->len; i++) {
@@ -609,33 +602,33 @@ static int section_order(const void *a, const void *b, void *ctx)
  * @return The statement.
  */
 
-static char *replacement(const struct clause_ledger *ledger, const char *standard_id,
+static char *replacement(const ClauseLedger *ledger, const char *standard_id,
 			 const char *revision)
 {
-	struct sp_strv *parts = sp_strv_new();
-	struct sp_vec *read = sp_vec_new();
-	struct sp_strv *shown = sp_strv_new();
-	struct sp_strv *sections = sp_set_items(ledger->sections);
+	Strv *parts = Strv::create();
+	Vec *read = Vec::create();
+	Strv *shown = Strv::create();
+	Strv *sections = Set::items(ledger->sections);
 	const char *name;
 	char *listed;
 	size_t i;
 
 	if (!sp_empty(standard_id))
-		sp_strv_push(parts, standard_id);
+		parts->push(standard_id);
 
 	if (!sp_empty(revision))
-		sp_strv_push(parts, revision);
+		parts->push(revision);
 
 	name = parts->len ? sp_join(" ", parts) : "the bound standard";
 
 	for (i = 0; i < sections->len; i++)
-		sp_vec_push(read, (void *)sections->items[i]);
+		read->push((void *)sections->items[i]);
 
-	sp_vec_sort(read, section_order, NULL);
+	read->sort(section_order, NULL);
 
 	if (read->len) {
 		for (i = 0; i < read->len && i < 12; i++)
-			sp_strv_push(shown, sp_cat("§", read->items[i], NULL));
+			shown->push(sp_cat("§", read->items[i], NULL));
 
 		listed = sp_join(", ", shown);
 
@@ -665,13 +658,13 @@ static char *replacement(const struct clause_ledger *ledger, const char *standar
  *         verdict; NULL with a pending error on failure.
  */
 
-const char *conformance_guard_sanitize(const char *answer, const struct clause_ledger *ledger,
+const char *conformance_guard_sanitize(const char *answer, const ClauseLedger *ledger,
 				       const char *standard_id, const char *revision,
-				       const sp_val *binding, struct sp_strv **replaced)
+				       const sp_val *binding, Strv **replaced)
 {
 	const char *text = answer ? answer : "";
 	sp_val *problems = conformance_guard_findings(text, ledger, binding);
-	struct sp_strv *taken = sp_strv_new();
+	Strv *taken = Strv::create();
 	char *note;
 	bool placed = false;
 	sp_val *problem;
@@ -695,11 +688,11 @@ const char *conformance_guard_sanitize(const char *answer, const struct clause_l
 
 		text = sp_replace_n(text, sentence, placed ? "" : note, 1);
 		placed = true;
-		sp_strv_push(taken, sentence);
+		taken->push(sentence);
 	}
 
-	text = sp_re_sub_p("[ \\t]+\\n", 0, "\n", text, 0);
-	text = sp_strip(sp_re_sub_p("\\n{3,}", 0, "\n\n", text, 0));
+	text = Re::sub_p("[ \\t]+\\n", 0, "\n", text, 0);
+	text = sp_strip(Re::sub_p("\\n{3,}", 0, "\n\n", text, 0));
 
 	return text;
 }
@@ -717,7 +710,7 @@ const char *conformance_guard_sanitize(const char *answer, const struct clause_l
  */
 
 struct conformance_guard_guard_result *conformance_guard_guard(const char *answer,
-								const struct clause_ledger *ledger,
+								const ClauseLedger *ledger,
 								const char *standard_id,
 								const char *revision,
 								const sp_val *binding)
@@ -731,7 +724,7 @@ struct conformance_guard_guard_result *conformance_guard_guard(const char *answe
 
 	result->answer = answer;
 	result->findings = problems;
-	result->replaced = sp_strv_new();
+	result->replaced = Strv::create();
 
 	if (!spv_len(problems))
 		return result;

@@ -139,7 +139,7 @@ const char *machine_config_example(void);
  * @return The revision; NULL when the cache does not hold the model.
  */
 
-const char *machine_config_local_revision(const char *model, const struct sp_map *env);
+const char *machine_config_local_revision(const char *model, const Map *env);
 
 /**
  * @brief Finds the private tree.
@@ -220,7 +220,7 @@ char *machine_config_split_local(const char *text);
  *         it differs and was left, 2 when the configuration cannot be derived.
  */
 
-int machine_config_main_ex(const struct sp_strv *argv,
+int machine_config_main_ex(const Strv *argv,
 			   machine_config_remote_revision_fn remote_revision, void *ctx, FILE *in);
 
 /**

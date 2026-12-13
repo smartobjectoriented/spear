@@ -44,9 +44,9 @@ const char *runtime_terminal_reason_str(enum runtime_terminal_reason reason)
  * @return The client.
  */
 
-struct client *client_new(const char *url, const char *token)
+Client *Client::create(const char *url, const char *token)
 {
-	struct client *self = SP_NEW(struct client);
+	Client *self = SP_NEW(Client);
 
 	self->url = url;
 	self->token = token;
@@ -57,27 +57,25 @@ struct client *client_new(const char *url, const char *token)
 /**
  * @brief Stand-in: goes through the client's replacement.
  *
- * @param self       The client.
  * @param name       The tool.
  * @param arguments  Its arguments.
  * @return The replacement's answer.
  */
 
-sp_val *client_call(struct client *self, const char *name, const sp_val *arguments)
+sp_val *Client::get_call(const char *name, const sp_val *arguments)
 {
-	return self->call(self->call_ctx, name, arguments);
+	return this->call(this->call_ctx, name, arguments);
 }
 
 /**
  * @brief Stand-in: there is no real bridge here.
  *
- * @param self       The client.
  * @param name       The tool.
  * @param arguments  Its arguments.
  * @return NULL with BridgeUnreachable.
  */
 
-sp_val *client_call_base(struct client *self, const char *name, const sp_val *arguments)
+sp_val *Client::call_base(const char *name, const sp_val *arguments)
 {
 	return static_cast<sp_val*>(sp_raise(&BridgeUnreachable, "no bridge in this test"));
 }
@@ -113,8 +111,8 @@ struct fake {
 	int64_t sent;
 	int64_t turns;
 	const char *console;
-	struct sp_strv *audits;
-	struct sp_strv *calls; /**< Names of the tools called, in order. */
+	Strv *audits;
+	Strv *calls; /**< Names of the tools called, in order. */
 };
 
 /**
@@ -147,7 +145,7 @@ static sp_val *fake_call(void *ctx, const char *name, const sp_val *arguments)
 	const char *audit = spv_get_str(arguments, "audit_session");
 	int64_t cursor = spv_get_int(arguments, "cursor", 0);
 
-	sp_strv_push(fake->calls, name);
+	fake->calls->push(name);
 
 	if (sp_streq(name, "list_sessions")) {
 		sp_val *audits = spv_list();
@@ -172,7 +170,7 @@ static sp_val *fake_call(void *ctx, const char *name, const sp_val *arguments)
 		fake->sent++;
 		fake->turns++;
 		fake->console = sp_cat(fake->console, "ran ok\n", NULL);
-		sp_strv_push(fake->audits, "a2");
+		fake->audits->push("a2");
 
 		return spv_dict_of("state", spv_str("running"), NULL);
 	}
@@ -335,25 +333,25 @@ static void test_whole_item(void)
 	struct supervisor_new_opts opts = SUPERVISOR_NEW_OPTS_DEFAULTS;
 	struct supervisor_run_opts run = { .max_steps = spv_int(10) };
 	struct fake fake = { .sent = 3, .turns = 7, .console = "hello\n" };
-	struct client *client = client_new("http://x", "t");
+	Client *client = Client::create("http://x", "t");
 	char *dir = sp_fs_mkdtemp("test_state.", NULL, NULL);
-	struct supervisor *supervisor;
-	struct journal *journal;
+	Supervisor *supervisor;
+	Journal *journal;
 	sp_val *plan, *state;
 
-	fake.audits = sp_strv_of("a1", NULL);
-	fake.calls = sp_strv_new();
+	fake.audits = Strv::of("a1", NULL);
+	fake.calls = Strv::create();
 	client->call = fake_call;
 	client->call_ctx = &fake;
-	journal = journal_new(dir, fixed_clock, NULL);
+	journal = Journal::create(dir, fixed_clock, NULL);
 	plan = local_supervisor_validate_plan(sp_json_loads(
 		"{\"session\": \"w1\", \"items\": [{\"message\": \"fix it\", \"max_tool_calls\": 5, "
 		"\"accepts\": {\"kind\": \"contains\", \"text\": \"ran ok\"}}]}"));
 	opts.clock = fixed_clock;
 	opts.sleep = no_sleep;
-	supervisor = supervisor_new(client, journal, plan, &opts);
+	supervisor = Supervisor::create(client, journal, plan, &opts);
 	SP_EXPECT(supervisor != NULL);
-	SP_EXPECT_STR(supervisor_run(supervisor, &run), "done");
+	SP_EXPECT_STR(supervisor->run(&run), "done");
 
 	state = sp_json_loads(sp_fs_read_text(sp_path_div(dir, "state.json", NULL)));
 	spv_del(spv_get(spv_at(spv_get(state, "items"), 0), "baseline"), "captured_at");

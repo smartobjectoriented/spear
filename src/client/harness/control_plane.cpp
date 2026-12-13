@@ -112,7 +112,7 @@ const char *control_plane_policy_class(const char *text)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(policy_classes); i++) {
-		if (sp_re_search_p(policy_classes[i].pattern, 0, text))
+		if (Re::search_p(policy_classes[i].pattern, 0, text))
 			return policy_classes[i].name;
 	}
 
@@ -139,9 +139,9 @@ char *control_plane_core_vocabulary(const char *text)
 
 	for (i = 0; i < SP_ARRAY_LEN(core_vocabulary); i++) {
 		const struct vocabulary_entry *entry = &core_vocabulary[i];
-		const char *pattern = entry->literal ? sp_re_escape(entry->pattern)
+		const char *pattern = entry->literal ? Re::escape(entry->pattern)
 						     : entry->pattern;
-		char *next = sp_re_sub_p(pattern, 0, entry->replacement, out, 0);
+		char *next = Re::sub_p(pattern, 0, entry->replacement, out, 0);
 
 		if (!next)
 			return NULL;
@@ -161,7 +161,7 @@ struct spear_host_state {
 	const char *session_cwd;      /**< Where a command without workdir starts. */
 	const char *session_last;     /**< Where the last command finished. */
 	const char *deleting;         /**< Path the delete_file call being authorised asked for. */
-	struct host *view;            /**< The interface handed to the core. */
+	Host *view;            /**< The interface handed to the core. */
 };
 
 /**
@@ -274,7 +274,7 @@ static const char *failed_refusal(void)
  *         exception is left pending.
  */
 
-static const char *resolved(struct spear_host *self, const char *path, const char *purpose,
+static const char *resolved(SpearHost *self, const char *path, const char *purpose,
 			    const char **refusal)
 {
 	const struct spear_host_opts *ports = &self->state->ports;
@@ -302,7 +302,7 @@ static const char *resolved(struct spear_host *self, const char *path, const cha
  *         also returned with a pending error.
  */
 
-static bool names_link(struct spear_host *self, const char *path)
+static bool names_link(SpearHost *self, const char *path)
 {
 	const char *candidate;
 	const char *directory;
@@ -337,7 +337,7 @@ static bool names_link(struct spear_host *self, const char *path)
  * @return The answer in the session format; NULL with a pending error.
  */
 
-static struct command_outcome *answer(struct spear_host *self, const char *command)
+static CommandOutcome *answer(SpearHost *self, const char *command)
 {
 	const char *name = host_commands_recognised(command);
 	struct control_plane_door *door;
@@ -355,7 +355,7 @@ static struct command_outcome *answer(struct spear_host *self, const char *comma
 		door = self->status;
 		missing = "The runtime status is not available to this turn.";
 	} else {
-		return static_cast<struct command_outcome*>(sp_raise(&KeyError, "%s", sp_repr(name)));
+		return static_cast<CommandOutcome*>(sp_raise(&KeyError, "%s", sp_repr(name)));
 	}
 
 	if (!door) {
@@ -384,7 +384,7 @@ static struct command_outcome *answer(struct spear_host *self, const char *comma
  * @return 0, or -1 with a pending error.
  */
 
-static int follow(struct spear_host *self, struct tool_record *record)
+static int follow(SpearHost *self, ToolRecord *record)
 {
 	struct spear_host_state *state = self->state;
 	sp_val *result = sp_json_loads(record->result);
@@ -417,7 +417,7 @@ static int follow(struct spear_host *self, struct tool_record *record)
 	if (spv_truthy(cwd))
 		observed = spv_is_str(cwd) ? spv_as_str(cwd) : spv_to_str(cwd);
 	else if (entered)
-		observed = spear_host_command_cwd(self, record->arguments);
+		observed = self->command_cwd(record->arguments);
 
 	if (!sp_empty(observed)) {
 		state->session_last = observed;
@@ -430,98 +430,98 @@ static int follow(struct spear_host *self, struct tool_record *record)
 }
 
 /**
- * @brief struct host adapter of spear_host_authorize().
+ * @brief Host adapter of SpearHost::authorize().
  */
 
 static const char *view_authorize(void *self, const char *name, sp_val *arguments)
 {
-	return spear_host_authorize(static_cast<struct spear_host*>(self), name, arguments);
+	return (static_cast<SpearHost*>(self))->authorize(name, arguments);
 }
 
 /**
- * @brief struct host adapter of spear_host_resolve_read().
+ * @brief Host adapter of SpearHost::resolve_read().
  */
 
 static const char *view_resolve_read(void *self, const char *path, const char **refusal)
 {
-	return spear_host_resolve_read(static_cast<struct spear_host*>(self), path, refusal);
+	return (static_cast<SpearHost*>(self))->resolve_read(path, refusal);
 }
 
 /**
- * @brief struct host adapter of spear_host_resolve_write().
+ * @brief Host adapter of SpearHost::resolve_write().
  */
 
 static const char *view_resolve_write(void *self, const char *path, const char **refusal)
 {
-	return spear_host_resolve_write(static_cast<struct spear_host*>(self), path, refusal);
+	return (static_cast<SpearHost*>(self))->resolve_write(path, refusal);
 }
 
 /**
- * @brief struct host adapter of spear_host_resolve_workdir().
+ * @brief Host adapter of SpearHost::resolve_workdir().
  */
 
 static const char *view_resolve_workdir(void *self, const char *path, const char **refusal)
 {
-	return spear_host_resolve_workdir(static_cast<struct spear_host*>(self), path, refusal);
+	return (static_cast<SpearHost*>(self))->resolve_workdir(path, refusal);
 }
 
 /**
- * @brief struct host adapter of spear_host_write_file().
+ * @brief Host adapter of SpearHost::write_file().
  */
 
 static const char *view_write_file(void *self, const char *path, const char *content,
 				   const char *action)
 {
-	return spear_host_write_file(static_cast<struct spear_host*>(self), path, content, action);
+	return SpearHost::write_file(static_cast<SpearHost*>(self), path, content, action);
 }
 
 /**
- * @brief struct host adapter of spear_host_delete_file().
+ * @brief Host adapter of SpearHost::delete_file().
  */
 
 static const char *view_delete_file(void *self, const char *path, const char *reason)
 {
-	return spear_host_delete_file(static_cast<struct spear_host*>(self), path, reason);
+	return SpearHost::delete_file(static_cast<SpearHost*>(self), path, reason);
 }
 
 /**
- * @brief struct host adapter of spear_host_run_command().
+ * @brief Host adapter of SpearHost::run_command().
  */
 
-static struct command_outcome *view_run_command(void *self, const char *command,
+static CommandOutcome *view_run_command(void *self, const char *command,
 						const char *script, int64_t timeout,
 						int64_t output_chars)
 {
-	return spear_host_run_command(static_cast<struct spear_host*>(self), command, script, timeout, output_chars);
+	return SpearHost::run_command(static_cast<SpearHost*>(self), command, script, timeout, output_chars);
 }
 
 /**
- * @brief struct host adapter of spear_host_web().
+ * @brief Host adapter of SpearHost::web().
  */
 
 static const char *view_web(void *self, const char *name, sp_val *arguments, const char **status)
 {
-	return spear_host_web(static_cast<struct spear_host*>(self), name, arguments, status);
+	return SpearHost::web(static_cast<SpearHost*>(self), name, arguments, status);
 }
 
 /**
- * @brief struct host adapter of spear_host_after_tool().
+ * @brief Host adapter of SpearHost::after_tool().
  */
 
-static void view_after_tool(void *self, struct tool_record *record)
+static void view_after_tool(void *self, ToolRecord *record)
 {
-	spear_host_after_tool(static_cast<struct spear_host*>(self), record);
+	SpearHost::after_tool(static_cast<SpearHost*>(self), record);
 }
 
 /**
- * @brief struct host adapter of spear_host_execute_tool().
+ * @brief Host adapter of SpearHost::execute_tool().
  */
 
-static const char *view_execute_tool(void *self, struct host *host, sp_val *state,
+static const char *view_execute_tool(void *self, Host *host, sp_val *state,
 				     const char *call_id, const char *name, sp_val *arguments,
-				     const struct sp_strv *available, struct tool_record **record)
+				     const Strv *available, ToolRecord **record)
 {
-	return spear_host_execute_tool(static_cast<struct spear_host*>(self), host, state, call_id, name, arguments, available,
+	return SpearHost::execute_tool(static_cast<SpearHost*>(self), host, state, call_id, name, arguments, available,
 				       record);
 }
 
@@ -532,9 +532,9 @@ static const char *view_execute_tool(void *self, struct host *host, sp_val *stat
  * @return The host.
  */
 
-struct spear_host *spear_host_new(const struct spear_host_opts *opts)
+SpearHost *SpearHost::create(const struct spear_host_opts *opts)
 {
-	struct spear_host *self = SP_NEW(struct spear_host);
+	SpearHost *self = SP_NEW(SpearHost);
 	struct spear_host_state *state = SP_NEW(struct spear_host_state);
 
 	state->ports = *opts;
@@ -555,20 +555,20 @@ struct spear_host *spear_host_new(const struct spear_host_opts *opts)
 /**
  * @brief Gives the host as the interface the coding core calls.
  *
- * The same struct host on every call, with self pointing at @p self. Its
+ * The same Host on every call, with self pointing at @p self. Its
  * execute_tool member is NULL unless an execution port was supplied.
  *
  * @param self  Host.
  * @return The host view.
  */
 
-struct host *spear_host_as_host(struct spear_host *self)
+Host *SpearHost::as_host(SpearHost *self)
 {
 	struct spear_host_state *state = self->state;
-	struct host *view = state->view;
+	Host *view = state->view;
 
 	if (!view) {
-		view = SP_NEW(struct host);
+		view = SP_NEW(Host);
 		view->self = self;
 		view->authorize = view_authorize;
 		view->resolve_read = view_resolve_read;
@@ -593,16 +593,16 @@ struct host *spear_host_as_host(struct spear_host *self)
  * @brief Gives the SPEAR host behind a host view.
  *
  * @param host  A host the core runs against; may be NULL.
- * @return The host that spear_host_as_host() built the view from, or NULL
+ * @return The host that SpearHost::as_host() built the view from, or NULL
  *         when the view belongs to another implementation.
  */
 
-struct spear_host *spear_host_from_host(struct host *host)
+SpearHost *SpearHost::from_host(Host *host)
 {
 	if (!host || host->authorize != view_authorize)
 		return NULL;
 
-	return static_cast<struct spear_host*>(host->self);
+	return static_cast<SpearHost*>(host->self);
 }
 
 /**
@@ -613,7 +613,7 @@ struct spear_host *spear_host_from_host(struct host *host)
  *         returned with a pending error when the port failed: test sp_err().
  */
 
-sp_val *spear_host_authorization_state(struct spear_host *self)
+sp_val *SpearHost::authorization_state(SpearHost *self)
 {
 	const struct spear_host_opts *ports = &self->state->ports;
 
@@ -638,9 +638,9 @@ sp_val *spear_host_authorization_state(struct spear_host *self)
  * @exception RuntimeError when no execution port was supplied.
  */
 
-const char *spear_host_execute_tool(struct spear_host *self, struct host *host, sp_val *state,
+const char *SpearHost::execute_tool(SpearHost *self, Host *host, sp_val *state,
 				    const char *call_id, const char *name, sp_val *arguments,
-				    const struct sp_strv *available, struct tool_record **record)
+				    const Strv *available, ToolRecord **record)
 {
 	const struct spear_host_opts *ports = &self->state->ports;
 
@@ -657,24 +657,23 @@ const char *spear_host_execute_tool(struct spear_host *self, struct host *host, 
  * Its "workdir" argument, taken from where the last command finished; else
  * where the session stands; else the workspace root.
  *
- * @param self       Host.
  * @param arguments  Dict of the terminal call's arguments; NULL reads as empty.
  * @return The directory.
  */
 
-const char *spear_host_command_cwd(struct spear_host *self, const sp_val *arguments)
+const char *SpearHost::command_cwd(const sp_val *arguments)
 {
-	const struct spear_host_state *state = self->state;
+	const struct spear_host_state *state = this->state;
 	const char *workdir = argument_text(arguments, "workdir");
 
 	if (*workdir) {
 		const char *start = tools_usable_dir(sp_or(state->session_last,
-							   self->workspace_root));
+							   this->workspace_root));
 
 		return sp_path_normpath(sp_path_join(start, sp_path_expanduser(workdir), NULL));
 	}
 
-	return sp_or(state->session_cwd, self->workspace_root);
+	return sp_or(state->session_cwd, this->workspace_root);
 }
 
 /**
@@ -686,7 +685,6 @@ const char *spear_host_command_cwd(struct spear_host *self, const sp_val *argume
  * Everything else is the authorize port's verdict, asked without
  * scope_reason.
  *
- * @param self       Host.
  * @param name       Tool name.
  * @param arguments  Dict of the call's arguments; may be rewritten.
  * @return NULL to allow the call, or "refused: ..." as the model reads it.
@@ -694,9 +692,9 @@ const char *spear_host_command_cwd(struct spear_host *self, const sp_val *argume
  *         test sp_err().
  */
 
-const char *spear_host_authorize(struct spear_host *self, const char *name, sp_val *arguments)
+const char *SpearHost::authorize(const char *name, sp_val *arguments)
 {
-	struct spear_host_state *state = self->state;
+	struct spear_host_state *state = this->state;
 	const struct spear_host_opts *ports = &state->ports;
 	sp_val *filtered;
 	const char *key;
@@ -715,7 +713,7 @@ const char *spear_host_authorize(struct spear_host *self, const char *name, sp_v
 
 		if (sp_startswith(where, SESSION_SCRATCH_SANDBOX_TMP)) {
 			const char *unused;
-			const char *found = resolved(self, where, "read", &unused);
+			const char *found = resolved(this, where, "read", &unused);
 
 			if (sp_err())
 				return NULL;
@@ -737,7 +735,7 @@ const char *spear_host_authorize(struct spear_host *self, const char *name, sp_v
 	}
 
 	if (sp_streq(name, "terminal")) {
-		cwd = spear_host_command_cwd(self, filtered);
+		cwd = this->command_cwd(filtered);
 
 		if (host_commands_recognised(argument_text(filtered, "command")))
 			return NULL;
@@ -754,46 +752,40 @@ const char *spear_host_authorize(struct spear_host *self, const char *name, sp_v
 /**
  * @brief Resolves a path the model wants to read.
  *
- * @param self     Host.
  * @param path     Path as the model gave it; NULL or "" reads as ".".
  * @param refusal  Receives NULL, or the refusal as the model reads it.
  * @return The absolute path, or NULL when the workspace policy refused it.
  */
 
-const char *spear_host_resolve_read(struct spear_host *self, const char *path,
-				    const char **refusal)
+const char *SpearHost::resolve_read(const char *path, const char **refusal)
 {
-	return resolved(self, path, "read", refusal);
+	return resolved(this, path, "read", refusal);
 }
 
 /**
  * @brief Resolves a path the model wants to write or delete.
  *
- * @param self     Host.
  * @param path     Path as the model gave it; NULL or "" reads as ".".
  * @param refusal  Receives NULL, or the refusal as the model reads it.
  * @return The absolute path, or NULL when the workspace policy refused it.
  */
 
-const char *spear_host_resolve_write(struct spear_host *self, const char *path,
-				     const char **refusal)
+const char *SpearHost::resolve_write(const char *path, const char **refusal)
 {
-	return resolved(self, path, "write", refusal);
+	return resolved(this, path, "write", refusal);
 }
 
 /**
  * @brief Resolves a directory a command may start in.
  *
- * @param self     Host.
  * @param path     Directory as asked; NULL or "" reads as ".".
  * @param refusal  Receives NULL, or the refusal as the model reads it.
  * @return The absolute path, or NULL when the workspace policy refused it.
  */
 
-const char *spear_host_resolve_workdir(struct spear_host *self, const char *path,
-				       const char **refusal)
+const char *SpearHost::resolve_workdir(const char *path, const char **refusal)
 {
-	return resolved(self, path, "workdir", refusal);
+	return resolved(this, path, "workdir", refusal);
 }
 
 /**
@@ -809,7 +801,7 @@ const char *spear_host_resolve_workdir(struct spear_host *self, const char *path
  * @return NULL on success, else "refused: ..." as the model reads it.
  */
 
-const char *spear_host_write_file(struct spear_host *self, const char *path, const char *content,
+const char *SpearHost::write_file(SpearHost *self, const char *path, const char *content,
 				  const char *action)
 {
 	const struct spear_host_opts *ports = &self->state->ports;
@@ -834,7 +826,7 @@ const char *spear_host_write_file(struct spear_host *self, const char *path, con
  * @return NULL on success, else "refused: ..." as the model reads it.
  */
 
-const char *spear_host_delete_file(struct spear_host *self, const char *path, const char *reason)
+const char *SpearHost::delete_file(SpearHost *self, const char *path, const char *reason)
 {
 	const struct spear_host_opts *ports = &self->state->ports;
 	const char *requested = self->state->deleting;
@@ -869,24 +861,24 @@ const char *spear_host_delete_file(struct spear_host *self, const char *path, co
  * @return The text the model reads.
  */
 
-const char *spear_host_web(struct spear_host *self, const char *name, sp_val *arguments,
+const char *SpearHost::web(SpearHost *self, const char *name, sp_val *arguments,
 			   const char **status)
 {
 	const struct spear_host_opts *ports = &self->state->ports;
-	const struct sp_set *allowed = NULL;
+	const Set *allowed = NULL;
 	const char *text;
 
 	if (sp_streq(name, "search_internet"))
-		allowed = sp_set_of("query", NULL);
+		allowed = Set::of("query", NULL);
 	else if (sp_streq(name, "fetch_url"))
-		allowed = sp_set_of("url", "pages", NULL);
+		allowed = Set::of("url", "pages", NULL);
 
 	if (allowed) {
-		const struct sp_strv *given = spv_keys(arguments);
+		const Strv *given = spv_keys(arguments);
 		size_t i;
 
 		for (i = 0; given && i < given->len; i++) {
-			if (!sp_set_has(allowed, given->items[i])) {
+			if (!Set::has(allowed, given->items[i])) {
 				allowed = NULL;
 				break;
 			}
@@ -935,12 +927,12 @@ const char *spear_host_web(struct spear_host *self, const char *name, sp_val *ar
  * @return The outcome.
  */
 
-struct command_outcome *spear_host_run_command(struct spear_host *self, const char *command,
+CommandOutcome *SpearHost::run_command(SpearHost *self, const char *command,
 					       const char *script, int64_t timeout,
 					       int64_t output_chars)
 {
 	const struct spear_host_opts *ports = &self->state->ports;
-	struct command_outcome *outcome;
+	CommandOutcome *outcome;
 
 	if (host_commands_recognised(command))
 		return answer(self, command);
@@ -951,11 +943,11 @@ struct command_outcome *spear_host_run_command(struct spear_host *self, const ch
 		if (!sp_err_is(&Exception))
 			return NULL;
 
-		return command_outcome_new("error", "", spv_int(-1), failed_refusal());
+		return CommandOutcome::create("error", "", spv_int(-1), failed_refusal());
 	}
 
 	if (outcome && sp_streq(outcome->status, "denied"))
-		return command_outcome_new("denied", "", spv_int(-1),
+		return CommandOutcome::create("denied", "", spv_int(-1),
 					   short_refusal(outcome->summary));
 
 	return outcome;
@@ -972,7 +964,7 @@ struct command_outcome *spear_host_run_command(struct spear_host *self, const ch
  * @param record  Record of the call.
  */
 
-void spear_host_after_tool(struct spear_host *self, struct tool_record *record)
+void SpearHost::after_tool(SpearHost *self, ToolRecord *record)
 {
 	const struct spear_host_opts *ports = &self->state->ports;
 

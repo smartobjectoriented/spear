@@ -27,7 +27,7 @@ int embed_worker_main(int argc, char **argv)
 {
 	struct sp_bytes *raw;
 	sp_val *req, *batch;
-	struct vector_store_vectors *vecs;
+	VectorStoreVectors *vecs;
 	size_t i;
 
 	if (!sp_env_setdefault("SPEAR_EMBED_DEVICE", "cuda"))

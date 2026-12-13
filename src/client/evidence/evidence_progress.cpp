@@ -26,12 +26,12 @@
  *         "standard.cite", in that order; shared, never modified.
  */
 
-const struct sp_strv *evidence_progress_evidence_tools(void)
+const Strv *evidence_progress_evidence_tools(void)
 {
-	static struct sp_strv *tools;
+	static Strv *tools;
 
 	if (!tools)
-		tools = sp_strv_of("standard.search", "standard.fetch", "standard.get_structure",
+		tools = Strv::of("standard.search", "standard.fetch", "standard.get_structure",
 				   "standard.cite", NULL);
 
 	return tools;
@@ -56,10 +56,10 @@ static char *opt_text(const sp_val *value)
  * @return "fact:" followed by its class, key and every numeric field.
  */
 
-static char *fact_key(const struct normative_fact *fact)
+static char *fact_key(const NormativeFact *fact)
 {
 	return sp_fmt("fact:%s:%s:%s:%s:%s:%s:%s:%s:%s", fact->fact_class,
-		      normative_fact_key(fact), opt_text(fact->offset), opt_text(fact->length),
+		      fact->key(), opt_text(fact->offset), opt_text(fact->length),
 		      opt_text(fact->word_index), opt_text(fact->msb), opt_text(fact->lsb),
 		      opt_text(fact->octets), opt_text(fact->words));
 }
@@ -73,14 +73,14 @@ static char *fact_key(const struct normative_fact *fact)
  * @param text     The text searched.
  */
 
-static void add_matches(struct sp_set *found, const char *prefix, const char *pattern,
+static void add_matches(Set *found, const char *prefix, const char *pattern,
 			const char *text)
 {
-	struct sp_strv *values = sp_re_findall_p(pattern, 0, text);
+	Strv *values = Re::findall_p(pattern, 0, text);
 	size_t i;
 
 	for (i = 0; values && i < values->len; i++)
-		sp_set_add(found, sp_cat(prefix, values->items[i], NULL));
+		Set::add(found, sp_cat(prefix, values->items[i], NULL));
 }
 
 /**
@@ -90,9 +90,9 @@ static void add_matches(struct sp_set *found, const char *prefix, const char *pa
  * @return The keys.
  */
 
-static struct sp_set *key_set(const sp_val *dict)
+static Set *key_set(const sp_val *dict)
 {
-	return sp_set_from_strv(spv_keys(dict));
+	return Set::from_strv(spv_keys(dict));
 }
 
 /**
@@ -114,13 +114,13 @@ static struct sp_set *key_set(const sp_val *dict)
  *         "established:", "unresolved:" and "citation:" entries.
  */
 
-struct sp_set *evidence_progress_evidence_signature(const char *name, const char *text,
+Set *evidence_progress_evidence_signature(const char *name, const char *text,
 						    sp_val *payload,
-						    struct evidence_ledger *ledger)
+						    EvidenceLedger *ledger)
 {
-	struct sp_set *found = sp_set_new();
+	Set *found = Set::create();
 	const sp_val *unit, *citation;
-	struct sp_vec *facts;
+	Vec *facts;
 	sp_val *values[2];
 	size_t i;
 
@@ -136,32 +136,32 @@ struct sp_set *evidence_progress_evidence_signature(const char *name, const char
 		unit = spv_get(payload, "unit");
 
 		if (spv_truthy(spv_get(unit, "source_id")))
-			sp_set_add(found, sp_cat("unit:", spv_to_str(spv_get(unit, "source_id")),
+			Set::add(found, sp_cat("unit:", spv_to_str(spv_get(unit, "source_id")),
 						 NULL));
 
 		facts = evidence_fetch_unit_facts(payload);
 
 		for (i = 0; i < facts->len; i++)
-			sp_set_add(found, fact_key(static_cast<const struct normative_fact*>(facts->items[i])));
+			Set::add(found, fact_key(static_cast<const NormativeFact*>(facts->items[i])));
 	}
 
 	if (sp_streq(name, "standard.get_structure") && ledger) {
-		struct sp_set *before = sp_set_union(key_set(ledger->established),
+		Set *before = key_set(ledger->established)->union_(
 						     key_set(ledger->unresolved));
-		struct sp_strv *fresh;
+		Strv *fresh;
 
-		if (!evidence_ledger_observe(ledger, payload))
+		if (!ledger->observe(payload))
 			return NULL;
 
-		fresh = sp_set_items(sp_set_difference(key_set(ledger->established), before));
+		fresh = Set::items(key_set(ledger->established)->difference(before));
 
 		for (i = 0; i < fresh->len; i++)
-			sp_set_add(found, sp_cat("established:", fresh->items[i], NULL));
+			Set::add(found, sp_cat("established:", fresh->items[i], NULL));
 
-		fresh = sp_set_items(sp_set_difference(key_set(ledger->unresolved), before));
+		fresh = Set::items(key_set(ledger->unresolved)->difference(before));
 
 		for (i = 0; i < fresh->len; i++)
-			sp_set_add(found, sp_cat("unresolved:", fresh->items[i], NULL));
+			Set::add(found, sp_cat("unresolved:", fresh->items[i], NULL));
 	}
 
 	citation = spv_get(payload, "citation");
@@ -170,7 +170,7 @@ struct sp_set *evidence_progress_evidence_signature(const char *name, const char
 
 	for (i = 0; i < 2; i++) {
 		if (spv_truthy(values[i]))
-			sp_set_add(found, sp_cat("citation:", spv_to_str(values[i]), NULL));
+			Set::add(found, sp_cat("citation:", spv_to_str(values[i]), NULL));
 	}
 
 	return found;
@@ -182,11 +182,11 @@ struct sp_set *evidence_progress_evidence_signature(const char *name, const char
  * @return The tracker.
  */
 
-struct progress_tracker *progress_tracker_new(void)
+ProgressTracker *ProgressTracker::create()
 {
-	struct progress_tracker *self = SP_NEW(struct progress_tracker);
+	ProgressTracker *self = SP_NEW(ProgressTracker);
 
-	self->seen = sp_set_new();
+	self->seen = Set::create();
 	self->consecutive_no_progress = 0;
 	self->by_round = spv_list();
 	self->evidence_rounds = 0;
@@ -200,7 +200,6 @@ struct progress_tracker *progress_tracker_new(void)
  * Any new evidence puts the no-progress counter back to zero, so the policy
  * can never stop a session that is still finding normative material.
  *
- * @param self         The tracker.
  * @param round_index  Number of the round, recorded in `by_round`.
  * @param results      List of `[name, text, payload]` lists, one per tool result.
  * @param ledger       Evidence ledger, as for
@@ -209,36 +208,36 @@ struct progress_tracker *progress_tracker_new(void)
  *         used no evidence tool, which is not counted.
  */
 
-bool progress_tracker_observe_round(struct progress_tracker *self, int64_t round_index,
-				    const sp_val *results, struct evidence_ledger *ledger)
+bool ProgressTracker::observe_round(int64_t round_index, const sp_val *results,
+				    EvidenceLedger *ledger)
 {
-	const struct sp_strv *evidence = evidence_progress_evidence_tools();
-	struct sp_set *fresh = sp_set_new();
-	struct sp_strv *tools = sp_strv_new();
+	const Strv *evidence = evidence_progress_evidence_tools();
+	Set *fresh = Set::create();
+	Strv *tools = Strv::create();
 	sp_val *result;
 
 	SPV_LIST_FOREACH(results, result) {
 		const char *name = spv_as_str(spv_at(result, 0));
-		struct sp_set *signature;
+		Set *signature;
 
-		if (!name || !sp_strv_contains(evidence, name))
+		if (!name || !evidence->contains(name))
 			continue;
 
-		sp_strv_push(tools, name);
+		tools->push(name);
 		signature = evidence_progress_evidence_signature(name, spv_as_str(spv_at(result, 1)),
 								 spv_at(result, 2), ledger);
 
 		if (!signature)
 			return false;
 
-		sp_set_update(fresh, sp_set_difference(signature, self->seen));
+		fresh->update(signature->difference(this->seen));
 	}
 
 	if (!tools->len)
 		return true;
 
-	self->evidence_rounds++;
-	sp_set_update(self->seen, fresh);
+	this->evidence_rounds++;
+	this->seen->update(fresh);
 
 	/*
 	 * Any genuinely new evidence puts the counter back to zero, so the
@@ -246,33 +245,32 @@ bool progress_tracker_observe_round(struct progress_tracker *self, int64_t round
 	 * material.
 	 */
 
-	if (sp_set_len(fresh))
-		self->consecutive_no_progress = 0;
+	if (Set::len(fresh))
+		this->consecutive_no_progress = 0;
 	else
-		self->consecutive_no_progress++;
+		this->consecutive_no_progress++;
 
-	spv_append(self->by_round,
+	spv_append(this->by_round,
 		   spv_dict_of("round", spv_int(round_index),
 			       "tools", spv_from_strv(tools),
-			       "new_evidence", spv_from_strv(sp_set_sorted(fresh)),
-			       "new_count", spv_int((int64_t)sp_set_len(fresh)),
-			       "progress", spv_bool(sp_set_len(fresh) > 0),
-			       "consecutive_no_progress", spv_int(self->consecutive_no_progress),
+			       "new_evidence", spv_from_strv(fresh->sorted()),
+			       "new_count", spv_int((int64_t)Set::len(fresh)),
+			       "progress", spv_bool(Set::len(fresh) > 0),
+			       "consecutive_no_progress", spv_int(this->consecutive_no_progress),
 			       NULL));
 
-	return sp_set_len(fresh) > 0;
+	return Set::len(fresh) > 0;
 }
 
 /**
  * @brief Tells whether retrieval has stopped establishing anything.
  *
- * @param self  The tracker.
  * @return true once EVIDENCE_PROGRESS_NO_PROGRESS_LIMIT rounds in a row added nothing.
  */
 
-bool progress_tracker_exhausted(const struct progress_tracker *self)
+bool ProgressTracker::exhausted() const
 {
-	return self->consecutive_no_progress >= EVIDENCE_PROGRESS_NO_PROGRESS_LIMIT;
+	return this->consecutive_no_progress >= EVIDENCE_PROGRESS_NO_PROGRESS_LIMIT;
 }
 
 /**
@@ -288,10 +286,10 @@ bool progress_tracker_exhausted(const struct progress_tracker *self)
  * @return true when the loop should stop.
  */
 
-bool evidence_progress_should_terminate(const struct progress_tracker *tracker, bool bound,
+bool evidence_progress_should_terminate(const ProgressTracker *tracker, bool bound,
 					const char *answer, const sp_val *calls)
 {
-	const struct sp_strv *evidence = evidence_progress_evidence_tools();
+	const Strv *evidence = evidence_progress_evidence_tools();
 	bool used = false;
 	sp_val *call;
 
@@ -299,7 +297,7 @@ bool evidence_progress_should_terminate(const struct progress_tracker *tracker, 
 		return false;
 
 	SPV_LIST_FOREACH(calls, call) {
-		if (sp_strv_contains(evidence, spv_str_or(spv_get(call, "tool"), ""))) {
+		if (evidence->contains(spv_str_or(spv_get(call, "tool"), ""))) {
 			used = true;
 			break;
 		}
@@ -308,7 +306,7 @@ bool evidence_progress_should_terminate(const struct progress_tracker *tracker, 
 	if (!used)
 		return false;
 
-	return progress_tracker_exhausted(tracker);
+	return tracker->exhausted();
 }
 
 /**
@@ -318,25 +316,25 @@ bool evidence_progress_should_terminate(const struct progress_tracker *tracker, 
  * @return At most four names of more than one word, first seen first.
  */
 
-static struct sp_strv *wanted(const char *question)
+static Strv *wanted(const char *question)
 {
-	struct sp_strv *found, *ordered = sp_strv_new();
+	Strv *found, *ordered = Strv::create();
 	size_t i;
 
 	question = sp_or(question, "");
-	found = sp_re_findall_p("\\b([A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,3})\\s+(?:and|"
+	found = Re::findall_p("\\b([A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,3})\\s+(?:and|"
 				"fields?|field)\\b", 0, question);
-	sp_strv_extend(found, sp_re_findall_p("\\b([A-Z][a-z]+(?:\\s+[A-Z][a-z]+){1,3})\\b", 0,
+	found->extend(Re::findall_p("\\b([A-Z][a-z]+(?:\\s+[A-Z][a-z]+){1,3})\\b", 0,
 					      question));
 
 	for (i = 0; i < found->len; i++) {
 		const char *name = found->items[i];
 
-		if (!sp_strv_contains(ordered, name) && sp_split(name, NULL)->len > 1)
-			sp_strv_push(ordered, name);
+		if (!ordered->contains(name) && sp_split(name, NULL)->len > 1)
+			ordered->push(name);
 	}
 
-	return sp_strv_slice(ordered, 0, 4);
+	return Strv::slice(ordered, 0, 4);
 }
 
 /**
@@ -380,13 +378,13 @@ static int by_position(const void *a, const void *b, void *ctx)
  * @return The text.
  */
 
-char *evidence_progress_bounded_absence(const char *question, const struct evidence_ledger *ledger,
-					const struct progress_tracker *tracker, const char *reason,
-					int64_t rounds, const struct sp_strv *sources)
+char *evidence_progress_bounded_absence(const char *question, const EvidenceLedger *ledger,
+					const ProgressTracker *tracker, const char *reason,
+					int64_t rounds, const Strv *sources)
 {
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_strv *asked = wanted(question);
-	struct sp_strv *citations = sp_strv_new();
+	Strv *lines = Strv::create();
+	Strv *asked = wanted(question);
+	Strv *citations = Strv::create();
 	const char *outcome, *why;
 	bool positional;
 	size_t i;
@@ -394,15 +392,15 @@ char *evidence_progress_bounded_absence(const char *question, const struct evide
 	reason = sp_or(reason, EVIDENCE_PROGRESS_EXHAUSTED);
 
 	if (asked->len) {
-		sp_strv_push(lines, sp_cat("Requested: ", sp_join(", ", asked), ".", NULL));
-		sp_strv_push(lines, "");
+		lines->push(sp_cat("Requested: ", sp_join(", ", asked), ".", NULL));
+		lines->push("");
 	}
 
 	if (spv_len(ledger->established)) {
-		struct sp_vec *facts = sp_map_values(ledger->established->u.dict);
+		Vec *facts = Map::values(ledger->established->u.dict);
 
-		sp_strv_push(lines, "Established by the normative evidence retrieved:");
-		sp_vec_sort(facts, by_position, NULL);
+		lines->push("Established by the normative evidence retrieved:");
+		facts->sort(by_position, NULL);
 
 		for (i = 0; i < facts->len && i < 12; i++) {
 			const sp_val *item = static_cast<const sp_val*>(facts->items[i]);
@@ -411,33 +409,33 @@ char *evidence_progress_bounded_absence(const char *question, const struct evide
 						    "" :
 						    sp_cat(" of word ", spv_to_str(word), NULL);
 
-			sp_strv_push(lines, sp_fmt("- %s \xE2\x80\x94 bits %s..%s%s",
+			lines->push(sp_fmt("- %s \xE2\x80\x94 bits %s..%s%s",
 						   spv_to_str(spv_get(item, "label")),
 						   spv_to_str(spv_get(item, "msb")),
 						   spv_to_str(spv_get(item, "lsb")), where));
 		}
 
-		sp_strv_push(lines, "");
+		lines->push("");
 	}
 
 	if (spv_len(ledger->unresolved)) {
-		struct sp_strv *labels = sp_strv_new();
+		Strv *labels = Strv::create();
 		sp_val *label;
 		const char *key;
 
-		sp_strv_push(lines, "Present in the evidence with no established position:");
+		lines->push("Present in the evidence with no established position:");
 
 		SPV_DICT_FOREACH(ledger->unresolved, key, label) {
 			(void)key;
-			sp_strv_push(labels, spv_to_str(label));
+			labels->push(spv_to_str(label));
 		}
 
-		sp_strv_sort(labels);
+		labels->sort();
 
 		for (i = 0; i < labels->len; i++)
-			sp_strv_push(lines, sp_cat("- ", labels->items[i], NULL));
+			lines->push(sp_cat("- ", labels->items[i], NULL));
 
-		sp_strv_push(lines, "");
+		lines->push("");
 	}
 
 	/*
@@ -457,23 +455,23 @@ char *evidence_progress_bounded_absence(const char *question, const struct evide
 	else
 		why = sp_fmt("Navigation stopped after %lld rounds of retrieval", (long long)rounds);
 
-	sp_strv_push(lines, sp_fmt("The retrieved normative evidence %s. %s; %zu distinct pieces "
+	lines->push(sp_fmt("The retrieved normative evidence %s. %s; %zu distinct pieces "
 				   "of evidence were read in total.",
-				   outcome, why, sp_set_len(tracker->seen)));
-	sp_strv_push(lines, "");
-	sp_strv_push(lines, "No position, range or width is inferred here beyond what the "
+				   outcome, why, Set::len(tracker->seen)));
+	lines->push("");
+	lines->push("No position, range or width is inferred here beyond what the "
 			    "evidence states. Nothing above is a guess.");
 
 	for (i = 0; sources && i < sources->len; i++) {
 		if (sp_startswith(sources->items[i], "std-"))
-			sp_strv_push(citations, sources->items[i]);
+			citations->push(sources->items[i]);
 	}
 
-	citations = sp_strv_slice(citations, 0, 8);
+	citations = Strv::slice(citations, 0, 8);
 
 	if (citations->len) {
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, sp_cat("Sources read: ", sp_join(", ", citations), NULL));
+		lines->push("");
+		lines->push(sp_cat("Sources read: ", sp_join(", ", citations), NULL));
 	}
 
 	return sp_join("\n", lines);

@@ -54,7 +54,7 @@ static int64_t limit_from_env(const char *name, const char *dflt, int64_t *cache
  * @exception ValueError when the variable is not an integer.
  */
 
-int64_t refusal_breaker_limit(void)
+int64_t RefusalBreaker::get_limit()
 {
 	static int64_t cached;
 	static bool known;
@@ -71,7 +71,7 @@ int64_t refusal_breaker_limit(void)
  * @exception ValueError when the variable is not an integer.
  */
 
-int64_t refusal_breaker_capability_limit(void)
+int64_t RefusalBreaker::get_capability_limit()
 {
 	static int64_t cached;
 	static bool known;
@@ -120,9 +120,9 @@ static const char *target(const char *name, const sp_val *arguments)
 		text = text_or_empty(value);
 	}
 
-	text = sp_re_sub_p("[\"']", 0, "", text, 0);
-	text = sp_re_sub_p("(?<![\\w.])\\./", 0, "", text, 0);
-	text = sp_re_sub_p("/+(?=\\s|$)", 0, "", text, 0);
+	text = Re::sub_p("[\"']", 0, "", text, 0);
+	text = Re::sub_p("(?<![\\w.])\\./", 0, "", text, 0);
+	text = Re::sub_p("/+(?=\\s|$)", 0, "", text, 0);
 
 	return sp_join(" ", sp_split(text, NULL));
 }
@@ -139,8 +139,8 @@ static const char *reason(const char *result)
 	const char *stripped = sp_strip(result);
 	const char *first = *stripped ? sp_splitlines(stripped, false)->items[0] : "";
 
-	first = sp_re_sub_p(PATH, 0, "<path>", first, 0);
-	first = sp_re_sub_p(NUMBER, 0, "#", first, 0);
+	first = Re::sub_p(PATH, 0, "<path>", first, 0);
+	first = Re::sub_p(NUMBER, 0, "#", first, 0);
 
 	return sp_cpslice(first, 0, 160);
 }
@@ -175,7 +175,7 @@ static struct refusal_breaker_key *key_new(const char *name, const char *target,
  * @return The operation.
  */
 
-struct refusal_breaker_key *refusal_breaker_signature(const char *name, const sp_val *arguments,
+struct refusal_breaker_key *RefusalBreaker::signature(const char *name, const sp_val *arguments,
 						      const char *result)
 {
 	return key_new(name, target(name, arguments), reason(result));
@@ -193,26 +193,26 @@ struct refusal_breaker_key *refusal_breaker_signature(const char *name, const sp
 
 static const char *authorization_repr(const sp_val *authorization)
 {
-	struct sp_buf *buf;
+	Buf *buf;
 	const sp_val *item;
 	size_t count = 0;
 
 	if (!spv_is_list(authorization))
 		return spv_repr(authorization);
 
-	buf = sp_buf_new();
-	sp_buf_addc(buf, '(');
+	buf = Buf::create();
+	buf->addc('(');
 
 	SPV_LIST_FOREACH(authorization, item) {
 		if (count++)
-			sp_buf_add(buf, ", ");
+			buf->add(", ");
 
-		sp_buf_add(buf, spv_repr(item));
+		buf->add(spv_repr(item));
 	}
 
-	sp_buf_add(buf, count == 1 ? ",)" : ")");
+	buf->add(count == 1 ? ",)" : ")");
 
-	return sp_strdup(sp_buf_str(buf));
+	return sp_strdup(buf->str());
 }
 
 /**
@@ -226,16 +226,16 @@ static const char *authorization_repr(const sp_val *authorization)
  *         missing capability.
  */
 
-struct refusal_breaker_key *refusal_breaker_capability_signature(const char *name,
+struct refusal_breaker_key *RefusalBreaker::capability_signature(const char *name,
 								 const char *result,
 								 const sp_val *authorization)
 {
-	const struct sp_match *found = sp_re_search_p(MISSING, 0, result);
+	const Match *found = Re::search_p(MISSING, 0, result);
 
 	if (!found)
 		return NULL;
 
-	return key_new(name, sp_cat(CAPABILITY_TARGET, sp_match_group(found, 1), NULL),
+	return key_new(name, sp_cat(CAPABILITY_TARGET, Match::group(found, 1), NULL),
 		       sp_cat("authorization ", authorization_repr(authorization), NULL));
 }
 
@@ -256,19 +256,19 @@ static const char *key_text(const struct refusal_breaker_key *key)
  * @brief Builds a breaker with nothing counted.
  *
  * @param limit             Refusals of one operation that trip it, at least
- *                          1; refusal_breaker_limit() by default.
+ *                          1; RefusalBreaker::get_limit() by default.
  * @param capability_limit  Refusals for one capability that trip it, at least
- *                          1; refusal_breaker_capability_limit() by default.
+ *                          1; RefusalBreaker::get_capability_limit() by default.
  * @return The breaker.
  */
 
-struct refusal_breaker *refusal_breaker_new(int64_t limit, int64_t capability_limit)
+RefusalBreaker *RefusalBreaker::create(int64_t limit, int64_t capability_limit)
 {
-	struct refusal_breaker *self = SP_NEW(struct refusal_breaker);
+	RefusalBreaker *self = SP_NEW(RefusalBreaker);
 
 	self->limit = limit > 1 ? limit : 1;
 	self->capability_limit = capability_limit > 1 ? capability_limit : 1;
-	self->counts = sp_map_new();
+	self->counts = Map::create();
 	self->tripped = NULL;
 	self->refusal = "";
 
@@ -281,7 +281,6 @@ struct refusal_breaker *refusal_breaker_new(int64_t limit, int64_t capability_li
  * A call that was not refused, and any call after the breaker tripped,
  * counts nothing.
  *
- * @param self           Breaker.
  * @param name           Tool called.
  * @param arguments      The call's arguments; anything but a dict reads as none.
  * @param result         What the tool answered; NULL reads as "".
@@ -290,74 +289,70 @@ struct refusal_breaker *refusal_breaker_new(int64_t limit, int64_t capability_li
  * @return true once the breaker has tripped.
  */
 
-bool refusal_breaker_observe(struct refusal_breaker *self, const char *name,
-			     const sp_val *arguments, const char *result, bool refused,
-			     const sp_val *authorization)
+bool RefusalBreaker::observe(const char *name, const sp_val *arguments, const char *result,
+			     bool refused, const sp_val *authorization)
 {
 	struct refusal_breaker_key *key;
 	const char *text;
 	int64_t limit;
 	int64_t count;
 
-	if (!refused || self->tripped)
-		return self->tripped != NULL;
+	if (!refused || this->tripped)
+		return this->tripped != NULL;
 
-	key = refusal_breaker_capability_signature(name, result, authorization);
-	limit = self->capability_limit;
+	key = RefusalBreaker::capability_signature(name, result, authorization);
+	limit = this->capability_limit;
 
 	if (!key) {
-		key = refusal_breaker_signature(name, arguments, result);
-		limit = self->limit;
+		key = RefusalBreaker::signature(name, arguments, result);
+		limit = this->limit;
 	}
 
 	text = key_text(key);
-	count = spv_as_int(static_cast<const sp_val*>(sp_map_get(self->counts, text)), 0) + 1;
-	sp_map_set(self->counts, text, spv_int(count));
+	count = spv_as_int(static_cast<const sp_val*>(this->counts->get(text)), 0) + 1;
+	this->counts->set(text, spv_int(count));
 
 	if (count >= limit) {
-		struct sp_strv *lines = sp_splitlines(sp_strip(result), false);
+		Strv *lines = sp_splitlines(sp_strip(result), false);
 
-		self->tripped = key;
-		self->refusal = sp_cpslice(lines->len ? lines->items[0] : "", 0, 800);
+		this->tripped = key;
+		this->refusal = sp_cpslice(lines->len ? lines->items[0] : "", 0, 800);
 	}
 
-	return self->tripped != NULL;
+	return this->tripped != NULL;
 }
 
 /**
  * @brief How many refusals were counted under an operation.
  *
- * @param self  Breaker.
  * @param key   Operation; NULL counts nothing.
  * @return The count, 0 for an operation never refused.
  */
 
-int64_t refusal_breaker_count(const struct refusal_breaker *self,
-			      const struct refusal_breaker_key *key)
+int64_t RefusalBreaker::count(const struct refusal_breaker_key *key) const
 {
 	if (!key)
 		return 0;
 
-	return spv_as_int(static_cast<const sp_val*>(sp_map_get(self->counts, key_text(key))), 0);
+	return spv_as_int(static_cast<const sp_val*>(this->counts->get(key_text(key))), 0);
 }
 
 /**
  * @brief What the turn says when it is stopped.
  *
- * @param self  A breaker that tripped.
  * @return The final answer; NULL with a pending error on failure.
  * @exception TypeError when the breaker has not tripped.
  */
 
-char *refusal_breaker_conclusion(const struct refusal_breaker *self)
+char *RefusalBreaker::conclusion() const
 {
-	const struct refusal_breaker_key *key = self->tripped;
+	const struct refusal_breaker_key *key = this->tripped;
 	long long count;
 
 	if (!key)
 		return static_cast<char*>(sp_raise(&TypeError, "cannot unpack non-iterable NoneType object"));
 
-	count = (long long)refusal_breaker_count(self, key);
+	count = (long long)this->count(key);
 
 	if (sp_startswith(key->target, CAPABILITY_TARGET))
 		return sp_fmt("I stopped: %lld commands were refused for the "
@@ -366,7 +361,7 @@ char *refusal_breaker_conclusion(const struct refusal_breaker *self)
 			      "refusal was: %s. The changes made before this point, if "
 			      "any, are listed above; the remaining step needs what the refusal names "
 			      "(a turn that allows it, or an operator decision).",
-			      count, key->target + strlen(CAPABILITY_TARGET), self->refusal);
+			      count, key->target + strlen(CAPABILITY_TARGET), this->refusal);
 
 	return sp_fmt("I stopped: the same %s operation (%s) was "
 		      "refused %lld times, and repeating it cannot change "

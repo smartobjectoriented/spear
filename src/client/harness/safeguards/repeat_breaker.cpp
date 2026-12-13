@@ -23,7 +23,7 @@
  * @exception ValueError when the variable is not an integer.
  */
 
-int64_t repeat_breaker_limit(void)
+int64_t RepeatBreaker::get_limit()
 {
 	static int64_t cached;
 	static bool known;
@@ -70,13 +70,13 @@ static struct repeat_breaker_key *key_of(const char *name, const sp_val *argumen
  * @brief Builds a breaker with nothing counted.
  *
  * @param limit  Identical calls in a row that trip it, at least 2;
- *               repeat_breaker_limit() by default.
+ *               RepeatBreaker::get_limit() by default.
  * @return The breaker.
  */
 
-struct repeat_breaker *repeat_breaker_new(int64_t limit)
+RepeatBreaker *RepeatBreaker::create(int64_t limit)
 {
-	struct repeat_breaker *self = SP_NEW(struct repeat_breaker);
+	RepeatBreaker *self = SP_NEW(RepeatBreaker);
 
 	self->limit = limit > 2 ? limit : 2;
 	self->last = NULL;
@@ -92,7 +92,6 @@ struct repeat_breaker *repeat_breaker_new(int64_t limit)
  * A failed call, a pure observation, a read or a search, and a tool the
  * stall guard lets repeat all end the current run.
  *
- * @param self              Breaker.
  * @param name              Tool called.
  * @param arguments         The call's arguments; anything but a dict reads
  *                          as an empty one.
@@ -102,57 +101,55 @@ struct repeat_breaker *repeat_breaker_new(int64_t limit)
  * @return true once the breaker has tripped.
  */
 
-bool repeat_breaker_observe(struct repeat_breaker *self, const char *name,
-			    const sp_val *arguments, const char *result, bool ok,
+bool RepeatBreaker::observe(const char *name, const sp_val *arguments, const char *result, bool ok,
 			    bool observation_only)
 {
 	struct repeat_breaker_key *key;
 	bool same;
 
-	if (self->tripped)
+	if (this->tripped)
 		return true;
 
 	if (!ok || observation_only || sp_streq(name, "read_file") ||
 	    sp_streq(name, "search_files") || tool_guardrails_is_stall_guard_repeatable(name)) {
-		self->last = NULL;
-		self->count = 0;
+		this->last = NULL;
+		this->count = 0;
 
 		return false;
 	}
 
 	key = key_of(name, arguments, result);
-	same = self->last && sp_streq(key->name, self->last->name) &&
-	       sp_streq(key->arguments, self->last->arguments) &&
-	       sp_streq(key->digest, self->last->digest);
-	self->count = same ? self->count + 1 : 1;
-	self->last = key;
+	same = this->last && sp_streq(key->name, this->last->name) &&
+	       sp_streq(key->arguments, this->last->arguments) &&
+	       sp_streq(key->digest, this->last->digest);
+	this->count = same ? this->count + 1 : 1;
+	this->last = key;
 
-	if (self->count >= self->limit) {
-		self->tripped = SP_NEW(struct repeat_breaker_tripped);
-		self->tripped->name = key->name;
-		self->tripped->arguments = key->arguments;
+	if (this->count >= this->limit) {
+		this->tripped = SP_NEW(struct repeat_breaker_tripped);
+		this->tripped->name = key->name;
+		this->tripped->arguments = key->arguments;
 	}
 
-	return self->tripped != NULL;
+	return this->tripped != NULL;
 }
 
 /**
  * @brief What the turn says when it is stopped.
  *
- * @param self  A breaker that tripped.
  * @return The final answer; NULL with a pending error on failure.
  * @exception TypeError when the breaker has not tripped.
  */
 
-char *repeat_breaker_conclusion(const struct repeat_breaker *self)
+char *RepeatBreaker::conclusion() const
 {
-	if (!self->tripped)
+	if (!this->tripped)
 		return static_cast<char*>(sp_raise(&TypeError, "cannot unpack non-iterable NoneType object"));
 
 	return sp_fmt("I stopped: the same %s call (%s) succeeded "
 		      "%lld times in a row with an identical result, so repeating it "
 		      "changed nothing. This is a safety stop, not a claim that the task is "
 		      "done; the changes made before this point, if any, are listed above.",
-		      self->tripped->name, sp_cpslice(self->tripped->arguments, 0, 160),
-		      (long long)self->count);
+		      this->tripped->name, sp_cpslice(this->tripped->arguments, 0, 160),
+		      (long long)this->count);
 }

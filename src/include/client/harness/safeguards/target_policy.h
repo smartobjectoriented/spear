@@ -130,7 +130,7 @@ char *target_policy_deletion_set_refusal(const char *reason);
  * @return A copy of the record; changing it changes nothing here.
  */
 
-struct sp_set *target_policy_refused_paths(void);
+Set *target_policy_refused_paths(void);
 
 /**
  * @brief Starts a new session's record of refused files.

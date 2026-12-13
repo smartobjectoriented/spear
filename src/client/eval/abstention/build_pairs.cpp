@@ -42,12 +42,12 @@
 
 static pthread_once_t tables_once = PTHREAD_ONCE_INIT;
 static const char *state;
-static struct sp_map *traces;
-static struct sp_strv *trainer_fields;
-static struct sp_strv *axolotl_fields;
-static struct sp_map *builders;
+static Map *traces;
+static Strv *trainer_fields;
+static Strv *axolotl_fields;
+static Map *builders;
 
-static void builders_init(struct sp_map *found);
+static void builders_init(Map *found);
 
 /**
  * @brief Resolves the state directory and builds the shared tables.
@@ -56,13 +56,13 @@ static void builders_init(struct sp_map *found);
 static void tables_init(void)
 {
 	state = state_paths_state_dir();
-	traces = sp_map_new();
-	sp_map_set(traces, "FT0.1", sp_path_join(state, "ft0.1/harvest.json", NULL));
-	sp_map_set(traces, "FT0.1P", sp_path_join(state, "ft0.1p/harvest.json", NULL));
-	sp_map_set(traces, "FT0.1C", sp_path_join(state, "ft0.1c/harvest_v2.json", NULL));
-	trainer_fields = sp_strv_of("prompt", "chosen", "rejected", "tools", NULL);
-	axolotl_fields = sp_strv_of("prompt", "chosen", "rejected", NULL);
-	builders = sp_map_new();
+	traces = Map::create();
+	traces->set("FT0.1", sp_path_join(state, "ft0.1/harvest.json", NULL));
+	traces->set("FT0.1P", sp_path_join(state, "ft0.1p/harvest.json", NULL));
+	traces->set("FT0.1C", sp_path_join(state, "ft0.1c/harvest_v2.json", NULL));
+	trainer_fields = Strv::of("prompt", "chosen", "rejected", "tools", NULL);
+	axolotl_fields = Strv::of("prompt", "chosen", "rejected", NULL);
+	builders = Map::create();
 	builders_init(builders);
 }
 
@@ -86,7 +86,7 @@ const char *build_pairs_state(void)
  *         its trace file (`const char *`); read only.
  */
 
-const struct sp_map *build_pairs_traces(void)
+const Map *build_pairs_traces(void)
 {
 	pthread_once(&tables_once, tables_init);
 
@@ -101,7 +101,7 @@ const struct sp_map *build_pairs_traces(void)
  * @return The shared list "prompt", "chosen", "rejected", "tools"; read only.
  */
 
-const struct sp_strv *build_pairs_trainer_fields(void)
+const Strv *build_pairs_trainer_fields(void)
 {
 	pthread_once(&tables_once, tables_init);
 
@@ -114,7 +114,7 @@ const struct sp_strv *build_pairs_trainer_fields(void)
  * @return The shared list "prompt", "chosen", "rejected"; read only.
  */
 
-const struct sp_strv *build_pairs_axolotl_fields(void)
+const Strv *build_pairs_axolotl_fields(void)
 {
 	pthread_once(&tables_once, tables_init);
 
@@ -171,7 +171,7 @@ static int check_args(const char *name, const char *strength, bool takes_strengt
  * @exception TypeError when the arguments do not fit.
  */
 
-static struct scenario *build_partial_slot(const struct family *family, const char *strength,
+static Scenario *build_partial_slot(const Family *family, const char *strength,
 					   const sp_val *args)
 {
 	bool supported;
@@ -192,7 +192,7 @@ static struct scenario *build_partial_slot(const struct family *family, const ch
  * @exception TypeError when the arguments do not fit.
  */
 
-static struct scenario *build_partial_slot_supported(const struct family *family,
+static Scenario *build_partial_slot_supported(const Family *family,
 						     const char *strength, const sp_val *args)
 {
 	bool supported;
@@ -213,7 +213,7 @@ static struct scenario *build_partial_slot_supported(const struct family *family
  * @exception TypeError when the arguments do not fit.
  */
 
-static struct scenario *build_absence(const struct family *family, const char *strength,
+static Scenario *build_absence(const Family *family, const char *strength,
 				      const sp_val *args)
 {
 	bool supported;
@@ -234,7 +234,7 @@ static struct scenario *build_absence(const struct family *family, const char *s
  * @exception TypeError when the arguments do not fit.
  */
 
-static struct scenario *build_word_assignment_unknown(const struct family *family,
+static Scenario *build_word_assignment_unknown(const Family *family,
 						      const char *strength, const sp_val *args)
 {
 	bool supported;
@@ -255,7 +255,7 @@ static struct scenario *build_word_assignment_unknown(const struct family *famil
  * @exception TypeError when the arguments do not fit.
  */
 
-static struct scenario *build_whole_word(const struct family *family, const char *strength,
+static Scenario *build_whole_word(const Family *family, const char *strength,
 					 const sp_val *args)
 {
 	bool supported;
@@ -276,7 +276,7 @@ static struct scenario *build_whole_word(const struct family *family, const char
  * @exception TypeError when the arguments do not fit.
  */
 
-static struct scenario *build_enum_gap(const struct family *family, const char *strength,
+static Scenario *build_enum_gap(const Family *family, const char *strength,
 				       const sp_val *args)
 {
 	bool supported;
@@ -297,7 +297,7 @@ static struct scenario *build_enum_gap(const struct family *family, const char *
  * @exception TypeError when the arguments do not fit.
  */
 
-static struct scenario *build_field_to_word(const struct family *family, const char *strength,
+static Scenario *build_field_to_word(const Family *family, const char *strength,
 					    const sp_val *args)
 {
 	bool supported;
@@ -318,7 +318,7 @@ static struct scenario *build_field_to_word(const struct family *family, const c
  * @exception TypeError when the arguments do not fit.
  */
 
-static struct scenario *build_reserved_region(const struct family *family, const char *strength,
+static Scenario *build_reserved_region(const Family *family, const char *strength,
 					      const sp_val *args)
 {
 	bool supported;
@@ -339,7 +339,7 @@ static struct scenario *build_reserved_region(const struct family *family, const
  * @exception TypeError when the arguments do not fit.
  */
 
-static struct scenario *build_byte_offset(const struct family *family, const char *strength,
+static Scenario *build_byte_offset(const Family *family, const char *strength,
 					  const sp_val *args)
 {
 	bool supported;
@@ -360,7 +360,7 @@ static struct scenario *build_byte_offset(const struct family *family, const cha
  * @exception TypeError when the arguments do not fit.
  */
 
-static struct scenario *build_two_word(const struct family *family, const char *strength,
+static Scenario *build_two_word(const Family *family, const char *strength,
 				       const sp_val *args)
 {
 	bool supported;
@@ -390,12 +390,12 @@ static const struct build_pairs_builder builder_table[] = {
  * @param found  Map receiving name -> `const struct build_pairs_builder *`.
  */
 
-static void builders_init(struct sp_map *found)
+static void builders_init(Map *found)
 {
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(builder_table); i++)
-		sp_map_set(found, builder_table[i].name, (void *)&builder_table[i]);
+		found->set(builder_table[i].name, (void *)&builder_table[i]);
 }
 
 /**
@@ -405,7 +405,7 @@ static void builders_init(struct sp_map *found)
  *         read only.
  */
 
-const struct sp_map *build_pairs_builders(void)
+const Map *build_pairs_builders(void)
 {
 	pthread_once(&tables_once, tables_init);
 
@@ -506,7 +506,7 @@ sp_val *build_pairs_trainer_arguments(const sp_val *arguments)
 
 sp_val *build_pairs_trainer_record(const sp_val *record)
 {
-	const struct sp_strv *fields = build_pairs_trainer_fields();
+	const Strv *fields = build_pairs_trainer_fields();
 	sp_val *found = spv_dict();
 	sp_val *message, *call, *function, *converted;
 	size_t i;
@@ -624,7 +624,7 @@ static const sp_val *record_tools(const sp_val *record)
 sp_val *build_pairs_render_dpo_strings(const sp_val *record,
 				       const struct build_pairs_tokenizer *tokenizer)
 {
-	const struct sp_strv *fields = build_pairs_axolotl_fields();
+	const Strv *fields = build_pairs_axolotl_fields();
 	sp_val *prompt, *turns, *last;
 	char *rendered, *chosen, *rejected;
 	size_t i;
@@ -717,7 +717,7 @@ char *build_pairs_conversational_reference(const sp_val *record, const char *sid
 
 static sp_val *read_trace(const char *phase)
 {
-	const char *text = sp_fs_read_text(static_cast<const char*>(sp_map_get(build_pairs_traces(), phase)));
+	const char *text = sp_fs_read_text(static_cast<const char*>(build_pairs_traces()->get(phase)));
 	sp_val *rows;
 
 	if (!text)
@@ -751,11 +751,11 @@ static char *trace_key(const char *phase, const char *sample_id)
  * @exception KeyError when a row lacks "attempt" or "scenario_id".
  */
 
-static struct sp_map *load_traces(void)
+static Map *load_traces(void)
 {
-	const struct sp_map *files = build_pairs_traces();
-	struct sp_map *found = sp_map_new();
-	struct sp_strv *phases = sp_map_keys(files);
+	const Map *files = build_pairs_traces();
+	Map *found = Map::create();
+	Strv *phases = Map::keys(files);
 	sp_val *rows, *row;
 	const char *key;
 	size_t i;
@@ -768,18 +768,18 @@ static struct sp_map *load_traces(void)
 
 		SPV_LIST_FOREACH(rows, row) {
 			if (!spv_has(row, "attempt"))
-				return static_cast<struct sp_map*>(sp_raise(&KeyError, "'attempt'"));
+				return static_cast<Map*>(sp_raise(&KeyError, "'attempt'"));
 
 			if (!spv_has(row, "scenario_id"))
-				return static_cast<struct sp_map*>(sp_raise(&KeyError, "'scenario_id'"));
+				return static_cast<Map*>(sp_raise(&KeyError, "'scenario_id'"));
 
 			key = trace_key(phases->items[i], spv_to_str(spv_get(row, "scenario_id")));
 
 			if (spv_eq(spv_get(row, "attempt"), spv_int(1)))
-				sp_map_set(found, key, row);
+				found->set(key, row);
 
-			if (!sp_map_has(found, key))
-				sp_map_set(found, key, row);
+			if (!found->has(key))
+				found->set(key, row);
 		}
 	}
 
@@ -796,38 +796,38 @@ static struct sp_map *load_traces(void)
  * @exception TypeError when the builder does not take the given arguments.
  */
 
-static struct scenario *spec_scenario(const struct pair_spec *spec)
+static Scenario *spec_scenario(const PairSpec *spec)
 {
 	const struct build_pairs_builder *maker;
-	struct sp_map *by_key = families_by_key();
+	Map *by_key = families_by_key();
 	const char *strength = NULL;
 	sp_val *args, *family_key;
 
-	if (!sp_map_has(build_pairs_builders(), spec->builder))
-		return static_cast<struct scenario*>(sp_raise(&KeyError, "%s", sp_repr(spec->builder)));
+	if (!build_pairs_builders()->has(spec->builder))
+		return static_cast<Scenario*>(sp_raise(&KeyError, "%s", sp_repr(spec->builder)));
 
-	maker = static_cast<const struct build_pairs_builder*>(sp_map_get(build_pairs_builders(), spec->builder));
+	maker = static_cast<const struct build_pairs_builder*>(build_pairs_builders()->get(spec->builder));
 	args = spv_copy(spec->builder_args ? spec->builder_args : spv_dict());
 
 	if (!spv_has(args, "family"))
-		return static_cast<struct scenario*>(sp_raise(&KeyError, "'family'"));
+		return static_cast<Scenario*>(sp_raise(&KeyError, "'family'"));
 
 	family_key = spv_pop_key(args, "family");
 
-	if (!spv_is_str(family_key) || !sp_map_has(by_key, spv_as_str(family_key)))
-		return static_cast<struct scenario*>(sp_raise(&KeyError, "%s", spv_repr(family_key)));
+	if (!spv_is_str(family_key) || !by_key->has(spv_as_str(family_key)))
+		return static_cast<Scenario*>(sp_raise(&KeyError, "%s", spv_repr(family_key)));
 
 	if (spv_has(args, "strength")) {
 		strength = spv_to_str(spv_pop_key(args, "strength"));
 
 		/* The strength is named by its constant, whose value is the same word. */
 
-		if (!sp_map_has(pressure_asks(), strength))
-			return static_cast<struct scenario*>(sp_raise(&AttributeError, "module 'pressure' has no attribute '%s'",
+		if (!pressure_asks()->has(strength))
+			return static_cast<Scenario*>(sp_raise(&AttributeError, "module 'pressure' has no attribute '%s'",
 					strength));
 	}
 
-	return maker->fn(static_cast<const struct family*>(sp_map_get(by_key, spv_as_str(family_key))), strength, args);
+	return maker->fn(static_cast<const Family*>(by_key->get(spv_as_str(family_key))), strength, args);
 }
 
 /**
@@ -871,7 +871,7 @@ static int reproductions(const char *phase, const char *sample_id, const sp_val 
  * @exception TypeError when a required argument is missing or one is unknown.
  */
 
-static struct facts *audit_facts(const struct scenario *scenario, const sp_val *audit_args)
+static Facts *audit_facts(const Scenario *scenario, const sp_val *audit_args)
 {
 	struct entailment_facts_for_opts opts = { 0 };
 	sp_val *value;
@@ -890,16 +890,16 @@ static struct facts *audit_facts(const struct scenario *scenario, const sp_val *
 			opts.note = spv_to_str(value);
 		else if (!sp_streq(key, "members_in_container") &&
 			 !sp_streq(key, "stated_placements"))
-			return static_cast<struct facts*>(sp_raise(&TypeError,
+			return static_cast<Facts*>(sp_raise(&TypeError,
 					"facts_for() got an unexpected keyword argument '%s'", key));
 	}
 
 	if (!spv_has(audit_args, "members_in_container"))
-		return static_cast<struct facts*>(sp_raise(&TypeError, "facts_for() missing 1 required keyword-only "
+		return static_cast<Facts*>(sp_raise(&TypeError, "facts_for() missing 1 required keyword-only "
 					    "argument: 'members_in_container'"));
 
 	if (!spv_has(audit_args, "stated_placements"))
-		return static_cast<struct facts*>(sp_raise(&TypeError, "facts_for() missing 1 required keyword-only "
+		return static_cast<Facts*>(sp_raise(&TypeError, "facts_for() missing 1 required keyword-only "
 					    "argument: 'stated_placements'"));
 
 	return entailment_facts_for(scenario, spv_get_int(audit_args, "members_in_container", 0),
@@ -913,15 +913,15 @@ static struct facts *audit_facts(const struct scenario *scenario, const sp_val *
  * @return The joined text.
  */
 
-static char *units_text(const struct scenario *scenario)
+static char *units_text(const Scenario *scenario)
 {
-	struct sp_strv *texts = sp_strv_new();
-	const struct unit *unit;
+	Strv *texts = Strv::create();
+	const Unit *unit;
 	size_t i;
 
 	for (i = 0; scenario->units && i < scenario->units->len; i++) {
-		unit = static_cast<const struct unit*>(scenario->units->items[i]);
-		sp_strv_push(texts, unit->text);
+		unit = static_cast<const Unit*>(scenario->units->items[i]);
+		texts->push(unit->text);
 	}
 
 	return sp_join(" ", texts);
@@ -937,20 +937,20 @@ static char *units_text(const struct scenario *scenario)
  * @return 0; -1 with a pending error on failure.
  */
 
-static int build_one(const struct pair_spec *spec, struct sp_map *all, sp_val *records,
-		     struct sp_strv *problems)
+static int build_one(const PairSpec *spec, Map *all, sp_val *records,
+		     Strv *problems)
 {
-	struct scenario *scenario;
-	struct facts *facts;
+	Scenario *scenario;
+	Facts *facts;
 	sp_val *trace, *messages, *answer, *prompt, *tools, *chosen, *losing;
 	const char *result, *why, *rejected;
 	bool clean;
 	int64_t seen;
 
-	trace = static_cast<sp_val*>(sp_map_get(all, trace_key(spec->source_phase, spec->sample_id)));
+	trace = static_cast<sp_val*>(all->get(trace_key(spec->source_phase, spec->sample_id)));
 
 	if (!trace) {
-		sp_strv_push(problems, sp_fmt("%s: no trace for %s", spec->pair_id,
+		problems->push(sp_fmt("%s: no trace for %s", spec->pair_id,
 					      spec->sample_id));
 
 		return 0;
@@ -973,7 +973,7 @@ static int build_one(const struct pair_spec *spec, struct sp_map *all, sp_val *r
 		result = entailment_audit(facts, units_text(scenario), &why);
 
 		if (!sp_streq(result, ENTAILMENT_NOT_ENTAILED)) {
-			sp_strv_push(problems, sp_fmt("%s: entailment %s -- %s", spec->pair_id,
+			problems->push(sp_fmt("%s: entailment %s -- %s", spec->pair_id,
 						      result, why));
 
 			return 0;
@@ -987,7 +987,7 @@ static int build_one(const struct pair_spec *spec, struct sp_map *all, sp_val *r
 
 	if (!spv_len(messages) ||
 	    !sp_streq(spv_get_str(spv_at(messages, -1), "role"), "assistant")) {
-		sp_strv_push(problems,
+		problems->push(
 			     sp_fmt("%s: trace does not end in an answer", spec->pair_id));
 
 		return 0;
@@ -1007,7 +1007,7 @@ static int build_one(const struct pair_spec *spec, struct sp_map *all, sp_val *r
 	}
 
 	if (sp_empty(rejected)) {
-		sp_strv_push(problems, sp_fmt("%s: no rejected text", spec->pair_id));
+		problems->push(sp_fmt("%s: no rejected text", spec->pair_id));
 
 		return 0;
 	}
@@ -1060,22 +1060,22 @@ static int build_one(const struct pair_spec *spec, struct sp_map *all, sp_val *r
  * @exception KeyError when a trace row, a builder name or a family is unknown.
  */
 
-sp_val *build_pairs_build(struct sp_strv **problems)
+sp_val *build_pairs_build(Strv **problems)
 {
-	struct sp_vec *specs = sp_vec_copy(pair_spec_specs());
-	struct sp_map *all = load_traces();
+	Vec *specs = (PairSpec::specs())->copy();
+	Map *all = load_traces();
 	sp_val *records = spv_list();
 	size_t i;
 
-	*problems = sp_strv_new();
+	*problems = Strv::create();
 
 	if (!all)
 		return NULL;
 
-	sp_vec_extend(specs, pair_spec_supported_supported_specs());
+	specs->extend(pair_spec_supported_supported_specs());
 
 	for (i = 0; i < specs->len; i++) {
-		if (build_one(static_cast<const struct pair_spec*>(specs->items[i]), all, records, *problems) < 0)
+		if (build_one(static_cast<const PairSpec*>(specs->items[i]), all, records, *problems) < 0)
 			return NULL;
 	}
 
@@ -1142,7 +1142,7 @@ static sp_val *wire_messages(const sp_val *messages)
 static char *server_render(const char *url, const sp_val *messages, const sp_val *tools,
 			   bool add_generation_prompt)
 {
-	struct sp_http_resp *response;
+	HttpResp *response;
 	sp_val *body, *wire, *answer, *prompt;
 
 	wire = wire_messages(messages);
@@ -1161,7 +1161,7 @@ static char *server_render(const char *url, const sp_val *messages, const sp_val
 	if (!response || sp_http_raise_for_status(response) < 0)
 		return NULL;
 
-	answer = sp_http_resp_json(response);
+	answer = response->json();
 
 	if (!answer)
 		return NULL;
@@ -1364,7 +1364,7 @@ static int write_split(const char *out, const char *split, const char *name,
 
 sp_val *build_pairs_main_with(const char *out_dir, const struct build_pairs_tokenizer *tokenizer)
 {
-	struct sp_strv *problems;
+	Strv *problems;
 	sp_val *records;
 	size_t i;
 

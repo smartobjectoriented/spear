@@ -23,7 +23,7 @@
  *         "standard.cite", in that order; shared, never modified.
  */
 
-const struct sp_strv *evidence_bootstrap_standard_tools(void);
+const Strv *evidence_bootstrap_standard_tools(void);
 
 /**
  * @brief Tells whether this turn asks for something the bound standard would settle.

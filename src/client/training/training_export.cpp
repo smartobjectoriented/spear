@@ -19,43 +19,43 @@
  * @return The parser.
  */
 
-static struct sp_args *make_parser(void)
+static Args *make_parser(void)
 {
 	struct sp_args_parser_opt popts = {
 		.description = "Curate canonical SPEAR episodes into OpenAI-message SFT data.",
 	};
-	struct sp_args *parser = sp_args_new(&popts);
+	Args *parser = Args::create(&popts);
 
-	sp_args_add(parser, "--source", SP_TEMP(struct sp_args_opt, {
+	parser->add("--source", SP_TEMP(struct sp_args_opt, {
 		.required = true, .help = "Canonical TrainingStore root (contains episodes/)." }));
-	sp_args_add(parser, "--output", SP_TEMP(struct sp_args_opt, {
+	parser->add("--output", SP_TEMP(struct sp_args_opt, {
 		.required = true,
 		.help = "Directory below which an immutable dataset ID is written." }));
-	sp_args_add(parser, "--profile", SP_TEMP(struct sp_args_opt, {
+	parser->add("--profile", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(export_profile_str(EXPORT_PROFILE_QWEN_AXOLOTL)),
-		.choices = sp_args_choices("qwen_axolotl", "final_response_only",
+		.choices = Args::choices("qwen_axolotl", "final_response_only",
 					   "agent_tool_use", NULL) }));
-	sp_args_add(parser, "--train-percent", SP_TEMP(struct sp_args_opt, {
+	parser->add("--train-percent", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(90), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--validation-percent", SP_TEMP(struct sp_args_opt, {
+	parser->add("--validation-percent", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(5), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--test-percent", SP_TEMP(struct sp_args_opt, {
+	parser->add("--test-percent", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(5), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--max-approximate-tokens", SP_TEMP(struct sp_args_opt, {
+	parser->add("--max-approximate-tokens", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(32768), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--project", SP_TEMP(struct sp_args_opt, {
+	parser->add("--project", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
 		.help = "Only include an exact project/corpus name; repeatable." }));
-	sp_args_add(parser, "--superseded-memory-id", SP_TEMP(struct sp_args_opt, {
+	parser->add("--superseded-memory-id", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
 		.help = "Current superseded memory provenance ID; repeatable." }));
-	sp_args_add(parser, "--allow-external-web", SP_TEMP(struct sp_args_opt, {
+	parser->add("--allow-external-web", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "Explicitly include reviewed external-web-dependent targets." }));
-	sp_args_add(parser, "--dry-run", SP_TEMP(struct sp_args_opt, {
+	parser->add("--dry-run", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "Build and validate in memory without writing trainer files." }));
-	sp_args_add(parser, "--report-only", SP_TEMP(struct sp_args_opt, {
+	parser->add("--report-only", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "Print aggregate quality data without writing any files." }));
 
@@ -70,9 +70,9 @@ static struct sp_args *make_parser(void)
  * @return The sorted distinct strings.
  */
 
-static struct sp_strv *sorted_set(const sp_val *args, const char *dest)
+static Strv *sorted_set(const sp_val *args, const char *dest)
 {
-	return sp_strv_sorted(sp_strv_unique(sp_args_get_strv(args, dest)));
+	return (Strv::unique(Args::get_strv(args, dest)))->sorted();
 }
 
 /**
@@ -84,45 +84,45 @@ static struct sp_strv *sorted_set(const sp_val *args, const char *dest)
 
 static int run(const sp_val *args)
 {
-	struct sft_export_configuration *configuration = sft_export_configuration_new();
-	struct sft_dataset_builder *builder;
-	struct sft_build_result *result;
-	struct training_store *store;
+	SftExportConfiguration *configuration = SftExportConfiguration::create();
+	SftDatasetBuilder *builder;
+	SftBuildResult *result;
+	TrainingStore *store;
 	const char *dataset_dir = NULL;
 	sp_val *report;
 	sp_val *summary;
 	char *text;
 
-	configuration->split->train = sp_args_get_int(args, "train_percent", 90);
-	configuration->split->validation = sp_args_get_int(args, "validation_percent", 5);
-	configuration->split->test = sp_args_get_int(args, "test_percent", 5);
+	configuration->split->train = Args::get_int(args, "train_percent", 90);
+	configuration->split->validation = Args::get_int(args, "validation_percent", 5);
+	configuration->split->test = Args::get_int(args, "test_percent", 5);
 
-	if (split_configuration_validate(configuration->split) < 0)
+	if (configuration->split->validate() < 0)
 		return -1;
 
-	configuration->profile = sp_args_get_str(args, "profile");
-	configuration->allow_external_web = sp_args_get_bool(args, "allow_external_web");
-	configuration->max_approximate_tokens = sp_args_get_int(args, "max_approximate_tokens",
+	configuration->profile = Args::get_str(args, "profile");
+	configuration->allow_external_web = Args::get_bool(args, "allow_external_web");
+	configuration->max_approximate_tokens = Args::get_int(args, "max_approximate_tokens",
 								  32768);
 	configuration->project_filters = sorted_set(args, "project");
 	configuration->superseded_memory_ids = sorted_set(args, "superseded_memory_id");
 
-	if (sft_export_configuration_validate(configuration) < 0)
+	if (configuration->validate() < 0)
 		return -1;
 
-	store = training_store_new(sp_args_get_str(args, "source"));
+	store = TrainingStore::create(Args::get_str(args, "source"));
 
 	if (!store)
 		return -1;
 
-	builder = sft_dataset_builder_new(store, configuration, NULL, NULL);
+	builder = SftDatasetBuilder::create(store, configuration, NULL, NULL);
 
 	if (!builder)
 		return -1;
 
-	result = sft_dataset_builder_materialize(builder, sp_args_get_str(args, "output"),
-						 sp_args_get_bool(args, "dry_run"),
-						 sp_args_get_bool(args, "report_only"), &dataset_dir);
+	result = builder->materialize(Args::get_str(args, "output"),
+						 Args::get_bool(args, "dry_run"),
+						 Args::get_bool(args, "report_only"), &dataset_dir);
 
 	if (!result)
 		return -1;
@@ -163,11 +163,11 @@ static int run(const sp_val *args)
 
 int training_export_main(int argc, char **argv)
 {
-	struct sp_args *parser = make_parser();
-	sp_val *args = sp_args_parse_argv(parser, argc, argv);
+	Args *parser = make_parser();
+	sp_val *args = parser->parse_argv(argc, argv);
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	if (run(args) < 0) {
 		fflush(stdout);

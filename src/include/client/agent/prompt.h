@@ -30,7 +30,7 @@ struct prompt_build_opts {
 	const char *project_rules;      /**< The project's context files; NULL = none. */
 	const char *retrieved_context;  /**< Search results given as leads; NULL = none. */
 	const char *reasoning_guidance; /**< Experimental guidance; NULL = none. */
-	const struct sp_datetime *now;  /**< Start of the conversation; NULL = now, local. */
+	const Datetime *now;  /**< Start of the conversation; NULL = now, local. */
 };
 
 /**
@@ -51,7 +51,7 @@ const char *prompt_identity(void);
  * @return The block.
  */
 
-char *prompt_coding_block(const struct sp_strv *tool_names);
+char *prompt_coding_block(const Strv *tool_names);
 
 /**
  * @brief The one system message of a coding turn.
@@ -67,7 +67,7 @@ char *prompt_coding_block(const struct sp_strv *tool_names);
  * @return The system message.
  */
 
-char *prompt_build(const char *cwd, const struct sp_strv *tool_names, const char *model,
+char *prompt_build(const char *cwd, const Strv *tool_names, const char *model,
 		   const struct prompt_build_opts *opts);
 
 #endif

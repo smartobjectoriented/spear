@@ -229,7 +229,7 @@ char *file_helpers_describe_binary_file(const uint8_t *sample, size_t sample_len
 
 static bool lint_json_inproc(const char *content, const char **error)
 {
-	struct sp_match *m;
+	Match *m;
 
 	sp_json_loads(content);
 	if (!sp_err()) {
@@ -239,12 +239,12 @@ static bool lint_json_inproc(const char *content, const char **error)
 	}
 
 	if (sp_err_is(&JSONDecodeError)) {
-		m = sp_re_fullmatch_p("(.*): line (\\d+) column (\\d+) \\(char \\d+\\)", SP_RE_S,
+		m = Re::fullmatch_p("(.*): line (\\d+) column (\\d+) \\(char \\d+\\)", SP_RE_S,
 				      sp_err_msg());
 		if (m) {
 			*error = sp_fmt("JSONDecodeError: %s (line %s, column %s)",
-					sp_match_group(m, 1), sp_match_group(m, 2),
-					sp_match_group(m, 3));
+					Match::group(m, 1), Match::group(m, 2),
+					Match::group(m, 3));
 			sp_err_clear();
 
 			return false;
@@ -372,14 +372,14 @@ struct yaml_checker {
 	const char *error;       /**< Message of the first error. */
 	bool done;
 	int64_t flow_level;
-	struct sp_vec *tokens;   /**< Queue of struct yaml_token *. */
+	Vec *tokens;   /**< Queue of struct yaml_token *. */
 	int64_t tokens_taken;
 	int64_t indent;
 	int64_t *indents;
 	size_t n_indents;
 	size_t cap_indents;
 	bool allow_simple_key;
-	struct sp_vec *simple_keys; /**< struct yaml_simple_key *, in insertion order. */
+	Vec *simple_keys; /**< struct yaml_simple_key *, in insertion order. */
 	enum yaml_state state;
 	enum yaml_state *states;
 	size_t n_states;
@@ -387,7 +387,7 @@ struct yaml_checker {
 	struct yaml_mark *marks;
 	size_t n_marks;
 	size_t cap_marks;
-	struct sp_set *tag_handles;
+	Set *tag_handles;
 	bool have_version;
 };
 
@@ -498,13 +498,13 @@ static bool yprefix_is(const struct yaml_checker *y, const char *s)
 
 static char *yprefix(const struct yaml_checker *y, int64_t length)
 {
-	struct sp_buf *b = sp_buf_new();
+	Buf *b = Buf::create();
 	int64_t k;
 
 	for (k = 0; k < length; k++)
-		sp_buf_addcp(b, ypeek(y, k));
+		b->addcp(ypeek(y, k));
 
-	return sp_buf_str(b);
+	return b->str();
 }
 
 /**
@@ -516,14 +516,14 @@ static char *yprefix(const struct yaml_checker *y, int64_t length)
 
 static char *yrepr(uint32_t ch)
 {
-	struct sp_buf *b = sp_buf_new();
+	Buf *b = Buf::create();
 
 	if (ch == 0)
 		return (char*)"'\\x00'";
 
-	sp_buf_addcp(b, ch);
+	b->addcp(ch);
 
-	return sp_repr(sp_buf_str(b));
+	return sp_repr(b->str());
 }
 
 /**
@@ -590,7 +590,7 @@ static char *ymark_str(const struct yaml_checker *y, struct yaml_mark m)
 	const int64_t indent = 4, max_length = 75;
 	const char *head = "", *tail = "";
 	int64_t start = m.index, end = m.index;
-	struct sp_buf *b = sp_buf_new();
+	Buf *b = Buf::create();
 	int64_t i;
 
 	while (start > 0 && !ysnippet_stop(y->buf[start - 1])) {
@@ -611,18 +611,18 @@ static char *ymark_str(const struct yaml_checker *y, struct yaml_mark m)
 		}
 	}
 
-	sp_buf_addf(b, "  in \"<unicode string>\", line %lld, column %lld:\n",
+	b->addf("  in \"<unicode string>\", line %lld, column %lld:\n",
 		    (long long)(m.line + 1), (long long)(m.column + 1));
-	sp_buf_add(b, sp_repeat(" ", (size_t)indent));
-	sp_buf_add(b, head);
+	b->add(sp_repeat(" ", (size_t)indent));
+	b->add(head);
 	for (i = start; i < end; i++)
-		sp_buf_addcp(b, y->buf[i]);
-	sp_buf_add(b, tail);
-	sp_buf_addc(b, '\n');
-	sp_buf_add(b, sp_repeat(" ", (size_t)(indent + m.index - start + (int64_t)strlen(head))));
-	sp_buf_addc(b, '^');
+		b->addcp(y->buf[i]);
+	b->add(tail);
+	b->addc('\n');
+	b->add(sp_repeat(" ", (size_t)(indent + m.index - start + (int64_t)strlen(head))));
+	b->addc('^');
 
-	return sp_buf_str(b);
+	return b->str();
 }
 
 /**
@@ -641,20 +641,20 @@ static __attribute__((noreturn)) void yfail(struct yaml_checker *y, const char *
 					    const struct yaml_mark *cmark, const char *problem,
 					    const struct yaml_mark *pmark)
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 
 	if (context)
-		sp_strv_push(lines, context);
+		lines->push(context);
 
 	if (cmark && (!problem || !pmark || cmark->line != pmark->line ||
 		      cmark->column != pmark->column))
-		sp_strv_push(lines, ymark_str(y, *cmark));
+		lines->push(ymark_str(y, *cmark));
 
 	if (problem)
-		sp_strv_push(lines, problem);
+		lines->push(problem);
 
 	if (pmark)
-		sp_strv_push(lines, ymark_str(y, *pmark));
+		lines->push(ymark_str(y, *pmark));
 
 	y->error = sp_cat("YAMLError: ", sp_join("\n", lines), NULL);
 	longjmp(y->jmp, 1);
@@ -723,7 +723,7 @@ static void yadd_here(struct yaml_checker *y, enum yaml_token_kind kind)
 {
 	struct yaml_mark m = ymark(y);
 
-	sp_vec_push(y->tokens, ytoken(kind, m, m));
+	y->tokens->push(ytoken(kind, m, m));
 }
 
 /**
@@ -738,7 +738,7 @@ static void yadd_forward(struct yaml_checker *y, enum yaml_token_kind kind)
 	struct yaml_mark start = ymark(y);
 
 	yforward(y, 1);
-	sp_vec_push(y->tokens, ytoken(kind, start, ymark(y)));
+	y->tokens->push(ytoken(kind, start, ymark(y)));
 }
 
 /**
@@ -813,7 +813,7 @@ static void ystale_possible_simple_keys(struct yaml_checker *y)
 			if (key->required)
 				yfail_here(y, "while scanning a simple key", &key->mark,
 					   "could not find expected ':'");
-			sp_vec_pop(y->simple_keys, (int64_t)i);
+			y->simple_keys->pop((int64_t)i);
 			continue;
 		}
 		i++;
@@ -837,7 +837,7 @@ static void yremove_possible_simple_key(struct yaml_checker *y)
 	if (key->required)
 		yfail_here(y, "while scanning a simple key", &key->mark,
 			   "could not find expected ':'");
-	sp_vec_pop(y->simple_keys, (int64_t)pos);
+	y->simple_keys->pop((int64_t)pos);
 }
 
 /**
@@ -865,7 +865,7 @@ static void ysave_possible_simple_key(struct yaml_checker *y)
 	key->line = y->line;
 	key->column = y->column;
 	key->mark = ymark(y);
-	sp_vec_push(y->simple_keys, key);
+	y->simple_keys->push(key);
 }
 
 /**
@@ -1748,7 +1748,7 @@ static void yscan_uri_escapes(struct yaml_checker *y, const char *name,
 			      const struct yaml_mark *start_mark)
 {
 	struct yaml_mark mark = ymark(y);
-	struct sp_buf *codes = sp_buf_new();
+	Buf *codes = Buf::create();
 	const char *bytes;
 	size_t n, start, end;
 	const char *reason;
@@ -1763,12 +1763,12 @@ static void yscan_uri_escapes(struct yaml_checker *y, const char *name,
 						  "numbers, but found %s",
 						  yrepr(ypeek(y, k))));
 		}
-		sp_buf_addc(codes, (char)strtoul(yprefix(y, 2), NULL, 16));
+		codes->addc((char)strtoul(yprefix(y, 2), NULL, 16));
 		yforward(y, 2);
 	}
 
 	n = codes->len;
-	bytes = sp_buf_str(codes);
+	bytes = codes->str();
 	if (utf8_first_error((const uint8_t *)bytes, n, &start, &end, &reason)) {
 		const char *problem;
 
@@ -1799,7 +1799,7 @@ static void yfetch_document_indicator(struct yaml_checker *y, enum yaml_token_ki
 	y->allow_simple_key = false;
 	start_mark = ymark(y);
 	yforward(y, 3);
-	sp_vec_push(y->tokens, ytoken(kind, start_mark, ymark(y)));
+	y->tokens->push(ytoken(kind, start_mark, ymark(y)));
 }
 
 /**
@@ -1812,7 +1812,7 @@ static void yfetch_document_indicator(struct yaml_checker *y, enum yaml_token_ki
 
 static void yinsert(struct yaml_checker *y, int64_t index, struct yaml_token *t)
 {
-	sp_vec_insert(y->tokens, index, t);
+	y->tokens->insert(index, t);
 }
 
 /**
@@ -1827,7 +1827,7 @@ static void yfetch_value(struct yaml_checker *y)
 	struct yaml_simple_key *key = ykey_at(y, y->flow_level, &pos);
 
 	if (key) {
-		sp_vec_pop(y->simple_keys, (int64_t)pos);
+		y->simple_keys->pop((int64_t)pos);
 		yinsert(y, key->token_number - y->tokens_taken,
 			ytoken(YT_KEY, key->mark, key->mark));
 		if (!y->flow_level && yadd_indent(y, key->column))
@@ -1883,7 +1883,7 @@ static void yfetch_more_tokens(struct yaml_checker *y)
 		yunwind_indent(y, -1);
 		yremove_possible_simple_key(y);
 		y->allow_simple_key = false;
-		y->simple_keys = sp_vec_new();
+		y->simple_keys = Vec::create();
 		yadd_here(y, YT_STREAM_END);
 		y->done = true;
 
@@ -1894,7 +1894,7 @@ static void yfetch_more_tokens(struct yaml_checker *y)
 		yunwind_indent(y, -1);
 		yremove_possible_simple_key(y);
 		y->allow_simple_key = false;
-		sp_vec_push(y->tokens, yscan_directive(y));
+		y->tokens->push(yscan_directive(y));
 
 		return;
 	}
@@ -1978,7 +1978,7 @@ static void yfetch_more_tokens(struct yaml_checker *y)
 	if (ch == '*' || ch == '&') {
 		ysave_possible_simple_key(y);
 		y->allow_simple_key = false;
-		sp_vec_push(y->tokens, yscan_anchor(y, ch == '*' ? YT_ALIAS : YT_ANCHOR));
+		y->tokens->push(yscan_anchor(y, ch == '*' ? YT_ALIAS : YT_ANCHOR));
 
 		return;
 	}
@@ -1986,7 +1986,7 @@ static void yfetch_more_tokens(struct yaml_checker *y)
 	if (ch == '!') {
 		ysave_possible_simple_key(y);
 		y->allow_simple_key = false;
-		sp_vec_push(y->tokens, yscan_tag(y));
+		y->tokens->push(yscan_tag(y));
 
 		return;
 	}
@@ -1994,7 +1994,7 @@ static void yfetch_more_tokens(struct yaml_checker *y)
 	if ((ch == '|' || ch == '>') && !y->flow_level) {
 		y->allow_simple_key = true;
 		yremove_possible_simple_key(y);
-		sp_vec_push(y->tokens, yscan_block_scalar(y));
+		y->tokens->push(yscan_block_scalar(y));
 
 		return;
 	}
@@ -2002,7 +2002,7 @@ static void yfetch_more_tokens(struct yaml_checker *y)
 	if (ch == '\'' || ch == '"') {
 		ysave_possible_simple_key(y);
 		y->allow_simple_key = false;
-		sp_vec_push(y->tokens, yscan_flow_scalar(y, ch == '"'));
+		y->tokens->push(yscan_flow_scalar(y, ch == '"'));
 
 		return;
 	}
@@ -2010,7 +2010,7 @@ static void yfetch_more_tokens(struct yaml_checker *y)
 	if (ycheck_plain(y)) {
 		ysave_possible_simple_key(y);
 		y->allow_simple_key = false;
-		sp_vec_push(y->tokens, yscan_plain(y));
+		y->tokens->push(yscan_plain(y));
 
 		return;
 	}
@@ -2089,7 +2089,7 @@ static struct yaml_token *yget_token(struct yaml_checker *y)
 
 	y->tokens_taken++;
 
-	return static_cast<struct yaml_token*>(sp_vec_pop(y->tokens, 0));
+	return static_cast<struct yaml_token*>(y->tokens->pop(0));
 }
 
 /**
@@ -2175,7 +2175,7 @@ static __attribute__((noreturn)) void yparser_fail(struct yaml_checker *y, const
 static void yprocess_directives(struct yaml_checker *y)
 {
 	y->have_version = false;
-	y->tag_handles = sp_set_new();
+	y->tag_handles = Set::create();
 	while (ycheck(y, YT_DIRECTIVE)) {
 		struct yaml_token *t = yget_token(y);
 
@@ -2191,16 +2191,16 @@ static void yprocess_directives(struct yaml_checker *y)
 					     t->start);
 			y->have_version = true;
 		} else if (sp_streq(t->name, "TAG")) {
-			if (sp_set_has(y->tag_handles, t->handle))
+			if (Set::has(y->tag_handles, t->handle))
 				yparser_fail(y, NULL, NULL,
 					     sp_fmt("duplicate tag handle %s", sp_repr(t->handle)),
 					     t->start);
-			sp_set_add(y->tag_handles, t->handle);
+			Set::add(y->tag_handles, t->handle);
 		}
 	}
 
-	sp_set_add(y->tag_handles, "!");
-	sp_set_add(y->tag_handles, "!!");
+	Set::add(y->tag_handles, "!");
+	Set::add(y->tag_handles, "!!");
 }
 
 /**
@@ -2248,7 +2248,7 @@ static void yparse_node(struct yaml_checker *y, bool block, bool indentless_sequ
 		}
 	}
 
-	if (have_tag && handle && !sp_set_has(y->tag_handles, handle))
+	if (have_tag && handle && !Set::has(y->tag_handles, handle))
 		yparser_fail(y, "while parsing a node", &start_mark,
 			     sp_fmt("found undefined tag handle %s", sp_repr(handle)), tag_mark);
 
@@ -2346,7 +2346,7 @@ static void yparse_step(struct yaml_checker *y)
 		return;
 	case YS_IMPLICIT_DOCUMENT_START:
 		if (!ycheck_any(y, 3, YT_DIRECTIVE, YT_DOCUMENT_START, YT_STREAM_END, static_cast<yaml_token_kind>(0))) {
-			y->tag_handles = sp_set_of("!", "!!", NULL);
+			y->tag_handles = Set::of("!", "!!", NULL);
 			ypeek_token(y);
 			ypush_state(y, YS_DOCUMENT_END);
 			y->state = YS_BLOCK_NODE;
@@ -2622,11 +2622,11 @@ static const char *yaml_check(const char *content)
 	}
 	y->len = (int64_t)n + 1;
 
-	y->tokens = sp_vec_new();
-	y->simple_keys = sp_vec_new();
+	y->tokens = Vec::create();
+	y->simple_keys = Vec::create();
 	y->indent = -1;
 	y->allow_simple_key = true;
-	y->tag_handles = sp_set_new();
+	y->tag_handles = Set::create();
 	y->state = YS_STREAM_START;
 	yadd_here(y, YT_STREAM_START);
 
@@ -2679,21 +2679,21 @@ enum toml_flag {
 struct toml_flag_node {
 	bool flags[2];
 	bool recursive_flags[2];
-	struct sp_map *nested; /**< Name to struct toml_flag_node *. */
+	Map *nested; /**< Name to struct toml_flag_node *. */
 };
 
 /** A flag set on a key at the next table header. */
 
 struct toml_pending {
-	struct sp_strv *key;
+	Strv *key;
 	enum toml_flag flag;
 };
 
 /** The flags of a document or of an inline table. */
 
 struct toml_flags {
-	struct sp_map *root;   /**< Name to struct toml_flag_node *. */
-	struct sp_vec *pending; /**< struct toml_pending *. */
+	Map *root;   /**< Name to struct toml_flag_node *. */
+	Vec *pending; /**< struct toml_pending *. */
 };
 
 /** The state of one TOML check. */
@@ -2921,13 +2921,13 @@ static size_t toml_skip_comments_and_array_ws(struct toml_parser *p, size_t pos)
  * @return The text.
  */
 
-static char *toml_key_repr(const struct sp_strv *key)
+static char *toml_key_repr(const Strv *key)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	size_t i;
 
 	for (i = 0; i < key->len; i++)
-		sp_strv_push(parts, sp_repr(key->items[i]));
+		parts->push(sp_repr(key->items[i]));
 
 	return sp_fmt("(%s%s)", sp_join(", ", parts), key->len == 1 ? "," : "");
 }
@@ -2941,13 +2941,13 @@ static char *toml_key_repr(const struct sp_strv *key)
  * @return The concatenation.
  */
 
-static struct sp_strv *toml_key_cat(const struct sp_strv *a, const struct sp_strv *b, size_t n)
+static Strv *toml_key_cat(const Strv *a, const Strv *b, size_t n)
 {
-	struct sp_strv *out = sp_strv_copy(a);
+	Strv *out = a->copy();
 	size_t i;
 
 	for (i = 0; i < n && i < b->len; i++)
-		sp_strv_push(out, b->items[i]);
+		out->push(b->items[i]);
 
 	return out;
 }
@@ -2962,8 +2962,8 @@ static struct toml_flags *toml_flags_new(void)
 {
 	struct toml_flags *f = SP_NEW(struct toml_flags);
 
-	f->root = sp_map_new();
-	f->pending = sp_vec_new();
+	f->root = Map::create();
+	f->pending = Vec::create();
 
 	return f;
 }
@@ -2977,19 +2977,19 @@ static struct toml_flags *toml_flags_new(void)
  * @param recursive  Applies to every key below it too.
  */
 
-static void toml_flags_set(struct toml_flags *f, const struct sp_strv *key, enum toml_flag flag,
+static void toml_flags_set(struct toml_flags *f, const Strv *key, enum toml_flag flag,
 			   bool recursive)
 {
-	struct sp_map *cont = f->root;
+	Map *cont = f->root;
 	struct toml_flag_node *node = NULL;
 	size_t i;
 
 	for (i = 0; i < key->len; i++) {
-		node = static_cast<struct toml_flag_node*>(sp_map_get(cont, key->items[i]));
+		node = static_cast<struct toml_flag_node*>(cont->get(key->items[i]));
 		if (!node) {
 			node = SP_NEW(struct toml_flag_node);
-			node->nested = sp_map_new();
-			sp_map_set(cont, key->items[i], node);
+			node->nested = Map::create();
+			cont->set(key->items[i], node);
 		}
 		if (i + 1 < key->len)
 			cont = node->nested;
@@ -3012,14 +3012,14 @@ static void toml_flags_set(struct toml_flags *f, const struct sp_strv *key, enum
  * @param flag  Flag.
  */
 
-static void toml_flags_add_pending(struct toml_flags *f, const struct sp_strv *key,
+static void toml_flags_add_pending(struct toml_flags *f, const Strv *key,
 				   enum toml_flag flag)
 {
 	struct toml_pending *pend = SP_NEW(struct toml_pending);
 
-	pend->key = sp_strv_copy(key);
+	pend->key = key->copy();
 	pend->flag = flag;
-	sp_vec_push(f->pending, pend);
+	f->pending->push(pend);
 }
 
 /**
@@ -3037,7 +3037,7 @@ static void toml_flags_finalize_pending(struct toml_flags *f)
 
 		toml_flags_set(f, pend->key, pend->flag, false);
 	}
-	sp_vec_clear(f->pending);
+	f->pending->clear();
 }
 
 /**
@@ -3047,13 +3047,13 @@ static void toml_flags_finalize_pending(struct toml_flags *f)
  * @param key  Key.
  */
 
-static void toml_flags_unset_all(struct toml_flags *f, const struct sp_strv *key)
+static void toml_flags_unset_all(struct toml_flags *f, const Strv *key)
 {
-	struct sp_map *cont = f->root;
+	Map *cont = f->root;
 	size_t i;
 
 	for (i = 0; i + 1 < key->len; i++) {
-		struct toml_flag_node *node = static_cast<struct toml_flag_node*>(sp_map_get(cont, key->items[i]));
+		struct toml_flag_node *node = static_cast<struct toml_flag_node*>(cont->get(key->items[i]));
 
 		if (!node)
 			return;
@@ -3061,7 +3061,7 @@ static void toml_flags_unset_all(struct toml_flags *f, const struct sp_strv *key
 	}
 
 	if (key->len)
-		sp_map_del(cont, key->items[key->len - 1]);
+		cont->del(key->items[key->len - 1]);
 }
 
 /**
@@ -3073,10 +3073,10 @@ static void toml_flags_unset_all(struct toml_flags *f, const struct sp_strv *key
  * @return true when it has it.
  */
 
-static bool toml_flags_is(const struct toml_flags *f, const struct sp_strv *key,
+static bool toml_flags_is(const struct toml_flags *f, const Strv *key,
 			  enum toml_flag flag)
 {
-	struct sp_map *cont = f->root;
+	Map *cont = f->root;
 	struct toml_flag_node *node;
 	size_t i;
 
@@ -3084,7 +3084,7 @@ static bool toml_flags_is(const struct toml_flags *f, const struct sp_strv *key,
 		return false;
 
 	for (i = 0; i + 1 < key->len; i++) {
-		node = static_cast<struct toml_flag_node*>(sp_map_get(cont, key->items[i]));
+		node = static_cast<struct toml_flag_node*>(cont->get(key->items[i]));
 		if (!node)
 			return false;
 
@@ -3093,7 +3093,7 @@ static bool toml_flags_is(const struct toml_flags *f, const struct sp_strv *key,
 		cont = node->nested;
 	}
 
-	node = static_cast<struct toml_flag_node*>(sp_map_get(cont, key->items[key->len - 1]));
+	node = static_cast<struct toml_flag_node*>(cont->get(key->items[key->len - 1]));
 	if (node)
 		return node->flags[flag] || node->recursive_flags[flag];
 
@@ -3111,7 +3111,7 @@ static bool toml_flags_is(const struct toml_flags *f, const struct sp_strv *key,
  */
 
 static sp_val *toml_get_or_create_nest(struct toml_parser *p, sp_val *root,
-				       const struct sp_strv *key, bool access_lists)
+				       const Strv *key, bool access_lists)
 {
 	sp_val *cont = root;
 	size_t i;
@@ -3329,34 +3329,34 @@ static size_t toml_parse_one_line_basic_str(struct toml_parser *p, size_t pos, c
 
 static char *toml_decode_basic(const char *s)
 {
-	struct sp_buf *b = sp_buf_new();
+	Buf *b = Buf::create();
 
 	while (*s) {
 		if (*s != '\\') {
-			sp_buf_addc(b, *s++);
+			b->addc(*s++);
 			continue;
 		}
 
 		s++;
 		switch (*s) {
 		case 'b':
-			sp_buf_addc(b, '\b');
+			b->addc('\b');
 			s++;
 			break;
 		case 't':
-			sp_buf_addc(b, '\t');
+			b->addc('\t');
 			s++;
 			break;
 		case 'n':
-			sp_buf_addc(b, '\n');
+			b->addc('\n');
 			s++;
 			break;
 		case 'f':
-			sp_buf_addc(b, '\f');
+			b->addc('\f');
 			s++;
 			break;
 		case 'r':
-			sp_buf_addc(b, '\r');
+			b->addc('\r');
 			s++;
 			break;
 		case 'u':
@@ -3364,17 +3364,17 @@ static char *toml_decode_basic(const char *s)
 			size_t n = *s == 'u' ? 4 : 8;
 			char *hex = sp_strndup(s + 1, n);
 
-			sp_buf_addcp(b, (uint32_t)strtoul(hex, NULL, 16));
+			b->addcp((uint32_t)strtoul(hex, NULL, 16));
 			s += 1 + n;
 			break;
 		}
 		default:
-			sp_buf_addc(b, *s++);
+			b->addc(*s++);
 			break;
 		}
 	}
 
-	return sp_buf_str(b);
+	return b->str();
 }
 
 /**
@@ -3422,19 +3422,19 @@ static size_t toml_parse_key_part(struct toml_parser *p, size_t pos, char **out)
  * @return The offset after the key and the whitespace that follows it.
  */
 
-static size_t toml_parse_key(struct toml_parser *p, size_t pos, struct sp_strv **key)
+static size_t toml_parse_key(struct toml_parser *p, size_t pos, Strv **key)
 {
 	char *part;
 
-	*key = sp_strv_new();
+	*key = Strv::create();
 	pos = toml_parse_key_part(p, pos, &part);
-	sp_strv_push(*key, part);
+	(*key)->push(part);
 	pos = toml_skip_ws(p, pos, false);
 
 	while (toml_at(p, pos) == '.') {
 		pos = toml_skip_ws(p, pos + 1, false);
 		pos = toml_parse_key_part(p, pos, &part);
-		sp_strv_push(*key, part);
+		(*key)->push(part);
 		pos = toml_skip_ws(p, pos, false);
 	}
 
@@ -3451,7 +3451,7 @@ static size_t toml_parse_key(struct toml_parser *p, size_t pos, struct sp_strv *
  * @return The offset after the value.
  */
 
-static size_t toml_parse_key_value_pair(struct toml_parser *p, size_t pos, struct sp_strv **key,
+static size_t toml_parse_key_value_pair(struct toml_parser *p, size_t pos, Strv **key,
 					sp_val **value)
 {
 	pos = toml_parse_key(p, pos, key);
@@ -3522,14 +3522,14 @@ static size_t toml_parse_inline_table(struct toml_parser *p, size_t pos, sp_val 
 		return pos + 1;
 
 	for (;;) {
-		struct sp_strv *key, *key_parent;
+		Strv *key, *key_parent;
 		const char *key_stem;
 		sp_val *val, *nest;
 		int c;
 
 		pos = toml_parse_key_value_pair(p, pos, &key, &val);
-		key_parent = sp_strv_slice(key, 0, -1);
-		key_stem = sp_strv_at(key, -1);
+		key_parent = Strv::slice(key, 0, -1);
+		key_stem = Strv::at(key, -1);
 		if (toml_flags_is(flags, key, TOML_FROZEN))
 			toml_fail(p, pos, sp_fmt("Cannot mutate immutable namespace %s",
 						 toml_key_repr(key)));
@@ -3598,7 +3598,7 @@ static bool toml_valid_date(int64_t year, int64_t month, int64_t day)
 static size_t toml_parse_value(struct toml_parser *p, size_t pos, sp_val **value)
 {
 	int c = toml_at(p, pos);
-	struct sp_match *m;
+	Match *m;
 
 	*value = spv_bool(true);
 
@@ -3628,22 +3628,22 @@ static size_t toml_parse_value(struct toml_parser *p, size_t pos, sp_val **value
 	if (c == '{')
 		return toml_parse_inline_table(p, pos, value);
 
-	m = sp_re_match_at(sp_re_compile(TOML_DATETIME_RE, 0), p->src, pos);
+	m = (Re::compile(TOML_DATETIME_RE, 0))->match_at(p->src, pos);
 	if (m) {
-		if (!toml_valid_date(sp_to_int(sp_match_group(m, 1)), sp_to_int(sp_match_group(m, 2)),
-				     sp_to_int(sp_match_group(m, 3))))
+		if (!toml_valid_date(sp_to_int(Match::group(m, 1)), sp_to_int(Match::group(m, 2)),
+				     sp_to_int(Match::group(m, 3))))
 			toml_fail(p, pos, "Invalid date or datetime");
 
-		return (size_t)sp_match_end(m, 0);
+		return (size_t)Match::end(m, 0);
 	}
 
-	m = sp_re_match_at(sp_re_compile(TOML_TIME_RE, 0), p->src, pos);
+	m = (Re::compile(TOML_TIME_RE, 0))->match_at(p->src, pos);
 	if (m)
-		return (size_t)sp_match_end(m, 0);
+		return (size_t)Match::end(m, 0);
 
-	m = sp_re_match_at(sp_re_compile(TOML_NUMBER_RE, 0), p->src, pos);
+	m = (Re::compile(TOML_NUMBER_RE, 0))->match_at(p->src, pos);
 	if (m)
-		return (size_t)sp_match_end(m, 0);
+		return (size_t)Match::end(m, 0);
 
 	if (toml_startswith(p, pos, "inf") || toml_startswith(p, pos, "nan"))
 		return pos + 3;
@@ -3667,9 +3667,9 @@ static size_t toml_parse_value(struct toml_parser *p, size_t pos, sp_val **value
  */
 
 static size_t toml_create_dict_rule(struct toml_parser *p, size_t pos, sp_val *data,
-				    struct toml_flags *flags, struct sp_strv **header)
+				    struct toml_flags *flags, Strv **header)
 {
-	struct sp_strv *key;
+	Strv *key;
 
 	pos = toml_skip_ws(p, pos + 1, false);
 	pos = toml_parse_key(p, pos, &key);
@@ -3701,9 +3701,9 @@ static size_t toml_create_dict_rule(struct toml_parser *p, size_t pos, sp_val *d
  */
 
 static size_t toml_create_list_rule(struct toml_parser *p, size_t pos, sp_val *data,
-				    struct toml_flags *flags, struct sp_strv **header)
+				    struct toml_flags *flags, Strv **header)
 {
-	struct sp_strv *key;
+	Strv *key;
 	sp_val *cont;
 	const char *last_key;
 
@@ -3718,11 +3718,11 @@ static size_t toml_create_list_rule(struct toml_parser *p, size_t pos, sp_val *d
 	toml_flags_unset_all(flags, key);
 	toml_flags_set(flags, key, TOML_EXPLICIT_NEST, false);
 
-	cont = toml_get_or_create_nest(p, data, sp_strv_slice(key, 0, -1), true);
+	cont = toml_get_or_create_nest(p, data, Strv::slice(key, 0, -1), true);
 	if (!cont)
 		toml_fail(p, pos, "Cannot overwrite a value");
 
-	last_key = sp_strv_at(key, -1);
+	last_key = Strv::at(key, -1);
 	if (spv_has(cont, last_key)) {
 		sp_val *list = spv_get(cont, last_key);
 
@@ -3753,19 +3753,19 @@ static size_t toml_create_list_rule(struct toml_parser *p, size_t pos, sp_val *d
  */
 
 static size_t toml_key_value_rule(struct toml_parser *p, size_t pos, sp_val *data,
-				  struct toml_flags *flags, const struct sp_strv *header)
+				  struct toml_flags *flags, const Strv *header)
 {
-	struct sp_strv *key, *abs_key_parent;
+	Strv *key, *abs_key_parent;
 	const char *key_stem;
 	sp_val *value, *nest;
 	size_t i;
 
 	pos = toml_parse_key_value_pair(p, pos, &key, &value);
-	key_stem = sp_strv_at(key, -1);
+	key_stem = Strv::at(key, -1);
 	abs_key_parent = toml_key_cat(header, key, key->len - 1);
 
 	for (i = 1; i < key->len; i++) {
-		struct sp_strv *cont_key = toml_key_cat(header, key, i);
+		Strv *cont_key = toml_key_cat(header, key, i);
 
 		/* A dotted key cannot redefine an existing table. */
 
@@ -3802,7 +3802,7 @@ static const char *toml_check(const char *content)
 	struct toml_parser *p = SP_NEW(struct toml_parser);
 	struct toml_flags *flags = toml_flags_new();
 	sp_val *data = spv_dict();
-	struct sp_strv *header = sp_strv_new();
+	Strv *header = Strv::create();
 	volatile size_t pos = 0;
 
 	/* CRLF may be read as LF, even inside strings. */
@@ -3922,7 +3922,7 @@ static bool lint_script_inproc(const char *content, const char **error)
 	opts.errors = SP_PROC_ERRORS_REPLACE;
 	opts.timeout = 30;
 
-	r = sp_proc_run(sp_strv_of(SCRIPT_INTERPRETER, "-I", "-c", SCRIPT_SYNTAX_CHECK, NULL),
+	r = sp_proc_run(Strv::of(SCRIPT_INTERPRETER, "-I", "-c", SCRIPT_SYNTAX_CHECK, NULL),
 			&opts);
 	if (!r) {
 		sp_err_clear();
@@ -3984,12 +3984,12 @@ file_helpers_lint_fn file_helpers_linters_inproc(const char *ext)
  * @return The set, which must not be modified.
  */
 
-const struct sp_set *file_helpers_fail_closed_inproc_exts(void)
+const Set *file_helpers_fail_closed_inproc_exts(void)
 {
-	static struct sp_set *exts;
+	static Set *exts;
 
 	if (!exts)
-		exts = sp_set_of(".json", ".yaml", ".yml", ".toml", NULL);
+		exts = Set::of(".json", ".yaml", ".yml", ".toml", NULL);
 
 	return exts;
 }
@@ -4046,7 +4046,7 @@ bool file_helpers_is_likely_binary_bytes(const uint8_t *sample, size_t sample_le
 const char *file_helpers_truncate_to_char_budget(const char *content, int64_t max_chars,
 						 int64_t *lines_kept, bool *truncated)
 {
-	struct sp_strv *lines, *kept;
+	Strv *lines, *kept;
 	int64_t running = 0;
 	size_t i;
 
@@ -4060,21 +4060,21 @@ const char *file_helpers_truncate_to_char_budget(const char *content, int64_t ma
 	}
 
 	lines = sp_split(content, "\n");
-	kept = sp_strv_new();
+	kept = Strv::create();
 	for (i = 0; i < lines->len; i++) {
 		int64_t addition = (int64_t)sp_cplen(lines->items[i]) + (kept->len ? 1 : 0);
 
 		if (running + addition > max_chars)
 			break;
 
-		sp_strv_push(kept, lines->items[i]);
+		kept->push(lines->items[i]);
 		running += addition;
 	}
 
 	/* Not even the first line fits: cut it rather than return nothing. */
 
 	if (!kept->len)
-		sp_strv_push(kept, sp_cpslice(lines->items[0], 0, max_chars));
+		kept->push(sp_cpslice(lines->items[0], 0, max_chars));
 
 	if (lines_kept)
 		*lines_kept = (int64_t)kept->len;
@@ -4128,8 +4128,8 @@ static bool is_internal_file_status_text(const char *content)
 
 static bool looks_like_read_file_line_numbered_content(const char *content)
 {
-	struct sp_strv *all, *lines;
-	struct sp_vec *numbered;
+	Strv *all, *lines;
+	Vec *numbered;
 	int64_t consecutive_pairs = 0;
 	size_t i;
 
@@ -4137,16 +4137,16 @@ static bool looks_like_read_file_line_numbered_content(const char *content)
 		return false;
 
 	all = sp_splitlines(content, false);
-	lines = sp_strv_new();
+	lines = Strv::create();
 	for (i = 0; i < all->len; i++) {
 		if (!sp_empty(sp_strip(all->items[i])))
-			sp_strv_push(lines, all->items[i]);
+			lines->push(all->items[i]);
 	}
 
 	if (lines->len < 2)
 		return false;
 
-	numbered = sp_vec_new();
+	numbered = Vec::create();
 	for (i = 0; i < lines->len; i++) {
 		char *prefix, *rest;
 		int64_t *n;
@@ -4166,7 +4166,7 @@ static bool looks_like_read_file_line_numbered_content(const char *content)
 		if (!sp_parse_int(prefix, n))
 			continue;
 
-		sp_vec_push(numbered, n);
+		numbered->push(n);
 	}
 
 	if (numbered->len < 2)

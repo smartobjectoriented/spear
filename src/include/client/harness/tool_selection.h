@@ -21,7 +21,9 @@
 
 #include <common/sp.h>
 
-struct tool_registry;
+class DeterministicToolSelector;
+class ToolRegistry;
+class ToolSelection;
 
 /** @brief Family of the coding core's surface. */
 
@@ -44,39 +46,6 @@ struct tool_registry;
 #define TOOL_SELECTION_EVIDENCE_PROVIDERS "ORCHESTRATOR_EVIDENCE_PROVIDERS"
 
 /**
- * @brief Gives the phases an external family may join.
- *
- * Those that run on the coding core: IMPLEMENTATION, GENERAL and
- * MIXED_IMPLEMENTATION. Nothing normative, and never the orchestrator's check.
- *
- * @return The shared set of phase names: do not modify it.
- */
-
-const struct sp_set *tool_selection_external_phases(void);
-
-/**
- * @brief Gives the coding core's surface.
- *
- * "read_file", "search_files", "patch", "write_file", "delete_file" and
- * "terminal".
- *
- * @return The shared list: do not modify it.
- */
-
-const struct sp_strv *tool_selection_coding_tools(void);
-
-/**
- * @brief Gives the coding core's surface with the two web tools.
- *
- * tool_selection_coding_tools() followed by "search_internet" and
- * "fetch_url", which a session exposes only when it allows network.
- *
- * @return The shared list: do not modify it.
- */
-
-const struct sp_strv *tool_selection_web_coding_tools(void);
-
-/**
  * @brief A view holds a tool its family cannot execute. Derives from RuntimeError.
  */
 
@@ -88,10 +57,11 @@ SP_EXC_DECLARE(tool_selection_ToolContractError);
  * Immutable once built.
  */
 
-struct tool_selection {
+class ToolSelection {
+public:
 	const char *phase;
 	const char *family;
-	struct sp_strv *tools; /**< Never NULL. */
+	Strv *tools; /**< Never NULL. */
 	const char *reason;
 
 	/**
@@ -100,35 +70,98 @@ struct tool_selection {
 	 * empty reads as the turn's own family alone.
 	 */
 
-	struct sp_strv *families;
-	struct sp_strv *external; /**< Admitted provider ids; never NULL. */
+	Strv *families;
+	Strv *external; /**< Admitted provider ids; never NULL. */
+
+	/**
+	 * @brief Gives the phases an external family may join.
+	 *
+	 * Those that run on the coding core: IMPLEMENTATION, GENERAL and
+	 * MIXED_IMPLEMENTATION. Nothing normative, and never the orchestrator's check.
+	 *
+	 * @return The shared set of phase names: do not modify it.
+	 */
+
+	static const Set *external_phases();
+
+	/**
+	 * @brief Gives the coding core's surface.
+	 *
+	 * "read_file", "search_files", "patch", "write_file", "delete_file" and
+	 * "terminal".
+	 *
+	 * @return The shared list: do not modify it.
+	 */
+
+	static const Strv *coding_tools();
+
+	/**
+	 * @brief Gives the coding core's surface with the two web tools.
+	 *
+	 * ToolSelection::coding_tools() followed by "search_internet" and
+	 * "fetch_url", which a session exposes only when it allows network.
+	 *
+	 * @return The shared list: do not modify it.
+	 */
+
+	static const Strv *web_coding_tools();
+
+	/**
+	 * @brief Builds a selection with its required fields.
+	 *
+	 * families and external start empty. Set them directly.
+	 *
+	 * @param phase   Selection phase.
+	 * @param family  Family the phase is served by.
+	 * @param tools   Names of the tools offered; copied, NULL for none.
+	 * @param reason  Why this family.
+	 * @return The selection.
+	 */
+
+	static ToolSelection *create(const char *phase, const char *family,
+					     const Strv *tools, const char *reason);
+
+	/**
+	 * @brief Gives the selection as the dict the trace records.
+	 *
+	 * @return {"phase", "family", "tools", "reason", "families",
+	 *         "external_providers"}; "families" is the turn's own family alone
+	 *         when none was recorded.
+	 */
+
+	sp_val *to_val() const;
+
+	/**
+	 * @brief Checks that every visible tool has a handler and that every argument
+	 *        it declares is read.
+	 *
+	 * The coding view is held to the core's own contract. Any other view is held
+	 * to the registry: a tool it does not hold would be advertised and fail.
+	 * Without a registry such a view is not checked.
+	 *
+	 * @param definitions  Vector of ToolDefinition *.
+	 * @param registry     Registry of the session; may be NULL.
+	 * @param coding       The view is the coding core's.
+	 * @return 0 when the view holds; -1 with a pending error.
+	 * @exception tool_selection_ToolContractError when the coding core refuses the
+	 *            view, or when a tool of another view is not registered.
+	 */
+
+	static int check_contract(const Vec *definitions, ToolRegistry *registry,
+				  bool coding);
+
+	/**
+	 * @brief Gives the selection phase of a request class.
+	 *
+	 * @param task_class   "IMPLEMENTATION", "GENERAL", "NORMATIVE" or "MIXED";
+	 *                     anything else reads as GENERAL.
+	 * @param mixed_phase  The phase of a MIXED pass, which then wins; NULL or ""
+	 *                     outside one.
+	 * @return The phase name.
+	 */
+
+	static const char *phase_of(const char *task_class, const char *mixed_phase);
 };
-
-/**
- * @brief Builds a selection with its required fields.
- *
- * families and external start empty. Set them directly.
- *
- * @param phase   Selection phase.
- * @param family  Family the phase is served by.
- * @param tools   Names of the tools offered; copied, NULL for none.
- * @param reason  Why this family.
- * @return The selection.
- */
-
-struct tool_selection *tool_selection_new(const char *phase, const char *family,
-					  const struct sp_strv *tools, const char *reason);
-
-/**
- * @brief Gives the selection as the dict the trace records.
- *
- * @param self  Selection.
- * @return {"phase", "family", "tools", "reason", "families",
- *         "external_providers"}; "families" is the turn's own family alone
- *         when none was recorded.
- */
-
-sp_val *tool_selection_to_val(const struct tool_selection *self);
 
 /**
  * @brief Anything that can name the family of a view.
@@ -139,9 +172,9 @@ sp_val *tool_selection_to_val(const struct tool_selection *self);
  */
 
 struct tool_selector {
-	struct tool_selection *(*select)(void *self, const char *phase,
-					 const struct sp_strv *view_names, bool coding,
-					 const struct sp_strv *external);
+	ToolSelection *(*select)(void *self, const char *phase,
+					 const Strv *view_names, bool coding,
+					 const Strv *external);
 	void *self;
 };
 
@@ -150,15 +183,22 @@ struct tool_selector {
  *        follow the exposure policy. It holds no state of its own.
  */
 
-struct deterministic_tool_selector;
-
 /**
- * @brief Builds a deterministic selector.
- *
- * @return The selector.
+ * @brief The deterministic selector; it holds no state.
  */
 
-struct deterministic_tool_selector *deterministic_tool_selector_new(void);
+class DeterministicToolSelector {
+public:
+	int unused; /**< Keeps the struct non-empty. */
+
+	/**
+	 * @brief Builds a deterministic selector.
+	 *
+	 * @return The selector.
+	 */
+
+	static DeterministicToolSelector *create();
+};
 
 /**
  * @brief Names the family a view belongs to.
@@ -167,7 +207,7 @@ struct deterministic_tool_selector *deterministic_tool_selector_new(void);
  * the request names no subject, and every tool of its view must be on the
  * coding core's surface. Any other turn is served by the normative runtime.
  * The external providers are kept only for a coding turn in one of
- * tool_selection_external_phases(), and then EXTERNAL joins the families.
+ * ToolSelection::external_phases(), and then EXTERNAL joins the families.
  *
  * @param self        Selector.
  * @param phase       Selection phase.
@@ -179,40 +219,9 @@ struct deterministic_tool_selector *deterministic_tool_selector_new(void);
  *            outside the coding family.
  */
 
-struct tool_selection *
-deterministic_tool_selector_select(struct deterministic_tool_selector *self, const char *phase,
-				   const struct sp_strv *view_names, bool coding,
-				   const struct sp_strv *external);
-
-/**
- * @brief Checks that every visible tool has a handler and that every argument
- *        it declares is read.
- *
- * The coding view is held to the core's own contract. Any other view is held
- * to the registry: a tool it does not hold would be advertised and fail.
- * Without a registry such a view is not checked.
- *
- * @param definitions  Vector of struct tool_definition *.
- * @param registry     Registry of the session; may be NULL.
- * @param coding       The view is the coding core's.
- * @return 0 when the view holds; -1 with a pending error.
- * @exception tool_selection_ToolContractError when the coding core refuses the
- *            view, or when a tool of another view is not registered.
- */
-
-int tool_selection_check_contract(const struct sp_vec *definitions, struct tool_registry *registry,
-				  bool coding);
-
-/**
- * @brief Gives the selection phase of a request class.
- *
- * @param task_class   "IMPLEMENTATION", "GENERAL", "NORMATIVE" or "MIXED";
- *                     anything else reads as GENERAL.
- * @param mixed_phase  The phase of a MIXED pass, which then wins; NULL or ""
- *                     outside one.
- * @return The phase name.
- */
-
-const char *tool_selection_phase_of(const char *task_class, const char *mixed_phase);
+ToolSelection *
+deterministic_tool_selector_select(DeterministicToolSelector *self, const char *phase,
+				   const Strv *view_names, bool coding,
+				   const Strv *external);
 
 #endif

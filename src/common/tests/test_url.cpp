@@ -712,7 +712,7 @@ static const char *show(const char *s)
 
 static const char *render(const char *url)
 {
-	struct sp_url *s = sp_url_split(url), *p;
+	Url *s = Url::split(url), *p;
 	const char *port_text;
 	int port;
 
@@ -723,8 +723,8 @@ static const char *render(const char *url)
 		return port_text;
 	}
 
-	p = sp_url_parse(url);
-	port = sp_url_port(s);
+	p = Url::parse(url);
+	port = s->port();
 
 	if (sp_err()) {
 		port_text = sp_fmt("%s: %s", sp_err_type()->name, sp_err_msg());
@@ -733,10 +733,10 @@ static const char *render(const char *url)
 		port_text = port < 0 ? "<None>" : sp_fmt("%d", port);
 	}
 
-	return sp_join(" | ", sp_strv_of(s->scheme, s->netloc, s->path, s->query, s->fragment,
-					 p->path, p->params, show(sp_url_username(s)),
-					 show(sp_url_password(s)), show(sp_url_hostname(s)),
-					 port_text, sp_url_unsplit(s), sp_url_unparse(p), NULL));
+	return sp_join(" | ", Strv::of(s->scheme, s->netloc, s->path, s->query, s->fragment,
+					 p->path, p->params, show(s->username()),
+					 show(s->password()), show(s->hostname()),
+					 port_text, s->unsplit(), p->unparse(), NULL));
 }
 
 /**
@@ -761,16 +761,16 @@ static void test_join(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(join_cases); i++)
-		SP_EXPECT_STR(sp_url_join(join_cases[i].base, join_cases[i].ref),
+		SP_EXPECT_STR(Url::join(join_cases[i].base, join_cases[i].ref),
 			      join_cases[i].want);
 
-	SP_EXPECT_STR(sp_url_defrag("http://h/p;x?q#frag", &fragment), "http://h/p;x?q");
+	SP_EXPECT_STR(Url::defrag("http://h/p;x?q#frag", &fragment), "http://h/p;x?q");
 	SP_EXPECT_STR(fragment, "frag");
-	SP_EXPECT_STR(sp_url_defrag("http://h/p", &fragment), "http://h/p");
+	SP_EXPECT_STR(Url::defrag("http://h/p", &fragment), "http://h/p");
 	SP_EXPECT_STR(fragment, "");
-	SP_EXPECT_STR(sp_url_unsplit(sp_url_split_ex("//h/p#f", "https", false)), "https://h/p#f");
-	SP_EXPECT_STR(sp_url_split_ex("h/p#f", " ht\ttps ", false)->path, "h/p#f");
-	SP_EXPECT_STR(sp_url_split_ex("h/p#f", " ht\ttps ", false)->scheme, "https");
+	SP_EXPECT_STR((Url::split_ex("//h/p#f", "https", false))->unsplit(), "https://h/p#f");
+	SP_EXPECT_STR(Url::split_ex("h/p#f", " ht\ttps ", false)->path, "h/p#f");
+	SP_EXPECT_STR(Url::split_ex("h/p#f", " ht\ttps ", false)->scheme, "https");
 }
 
 /**
@@ -783,23 +783,23 @@ static void test_quote(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(quote_cases); i++)
-		SP_EXPECT_STR(sp_url_quote(quote_cases[i].text, quote_cases[i].safe),
+		SP_EXPECT_STR(Url::quote(quote_cases[i].text, quote_cases[i].safe),
 			      quote_cases[i].want);
 
 	for (i = 0; i < SP_ARRAY_LEN(plus_cases); i++)
-		SP_EXPECT_STR(sp_url_quote_plus(plus_cases[i].text, plus_cases[i].safe),
+		SP_EXPECT_STR(Url::quote_plus(plus_cases[i].text, plus_cases[i].safe),
 			      plus_cases[i].want);
 
 	for (i = 0; i < SP_ARRAY_LEN(unquote_cases); i++) {
-		SP_EXPECT_STR(sp_url_unquote(unquote_cases[i].text), unquote_cases[i].want);
-		SP_EXPECT_STR(sp_url_unquote_plus(unquote_cases[i].text),
+		SP_EXPECT_STR(Url::unquote(unquote_cases[i].text), unquote_cases[i].want);
+		SP_EXPECT_STR(Url::unquote_plus(unquote_cases[i].text),
 			      unquote_cases[i].want_plus);
 	}
 
-	raw = sp_url_unquote_to_bytes("a%00%ffb%4");
+	raw = Url::unquote_to_bytes("a%00%ffb%4");
 	SP_EXPECT_INT(raw.len, 6);
 	SP_EXPECT(!memcmp(raw.data, "a\0\377b%4", 6));
-	SP_EXPECT_STR(sp_url_quote_bytes((const uint8_t *)"\0\377 /", 4, NULL), "%00%FF%20/");
+	SP_EXPECT_STR(Url::quote_bytes((const uint8_t *)"\0\377 /", 4, NULL), "%00%FF%20/");
 }
 
 /**
@@ -819,24 +819,24 @@ static void test_query(void)
 				    spv_list_of(2, spv_str("b c"), spv_str("d/e")));
 	size_t i;
 
-	SP_EXPECT_STR(sp_url_encode(mixed, false), "q=a+b%26c&n=5&f=1.5&t=True&none=None&u=%C3%BC");
-	SP_EXPECT_STR(sp_url_encode(lists, true), "k=a&k=b+c&k=3&s=x");
-	SP_EXPECT_STR(sp_url_encode(lists, false),
+	SP_EXPECT_STR(Url::encode(mixed, false), "q=a+b%26c&n=5&f=1.5&t=True&none=None&u=%C3%BC");
+	SP_EXPECT_STR(Url::encode(lists, true), "k=a&k=b+c&k=3&s=x");
+	SP_EXPECT_STR(Url::encode(lists, false),
 		      "k=%5B%27a%27%2C+%27b+c%27%2C+3%5D&e=%5B%5D&s=x");
-	SP_EXPECT_STR(sp_url_encode(pairs, false), "a=1&a=2&b+c=d%2Fe");
-	SP_EXPECT_STR(sp_url_encode(spv_dict(), true), "");
-	SP_EXPECT_STR(sp_url_encode_of("q", "x y", "count", "20", NULL), "q=x+y&count=20");
-	SP_EXPECT(!sp_url_encode(spv_str("a=1"), false) && sp_err_is(&TypeError));
+	SP_EXPECT_STR(Url::encode(pairs, false), "a=1&a=2&b+c=d%2Fe");
+	SP_EXPECT_STR(Url::encode(spv_dict(), true), "");
+	SP_EXPECT_STR(Url::encode_of("q", "x y", "count", "20", NULL), "q=x+y&count=20");
+	SP_EXPECT(!Url::encode(spv_str("a=1"), false) && sp_err_is(&TypeError));
 	sp_err_clear();
 
 	for (i = 0; i < SP_ARRAY_LEN(qs_cases); i++) {
-		SP_EXPECT_STR(sp_json_dumps(sp_url_parse_qs(qs_cases[i].qs, false)),
+		SP_EXPECT_STR(sp_json_dumps(Url::parse_qs(qs_cases[i].qs, false)),
 			      qs_cases[i].dict);
-		SP_EXPECT_STR(sp_json_dumps(sp_url_parse_qs(qs_cases[i].qs, true)),
+		SP_EXPECT_STR(sp_json_dumps(Url::parse_qs(qs_cases[i].qs, true)),
 			      qs_cases[i].dict_blank);
-		SP_EXPECT_STR(sp_json_dumps(sp_url_parse_qsl(qs_cases[i].qs, false)),
+		SP_EXPECT_STR(sp_json_dumps(Url::parse_qsl(qs_cases[i].qs, false)),
 			      qs_cases[i].pairs);
-		SP_EXPECT_STR(sp_json_dumps(sp_url_parse_qsl(qs_cases[i].qs, true)),
+		SP_EXPECT_STR(sp_json_dumps(Url::parse_qsl(qs_cases[i].qs, true)),
 			      qs_cases[i].pairs_blank);
 	}
 }

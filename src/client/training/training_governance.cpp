@@ -64,11 +64,11 @@ bool data_origin_parse(const char *text, enum data_origin *origin)
  * @return The new decision.
  */
 
-struct governance_decision *governance_decision_new(void)
+GovernanceDecision *GovernanceDecision::create()
 {
-	struct governance_decision *self = SP_NEW(struct governance_decision);
+	GovernanceDecision *self = SP_NEW(GovernanceDecision);
 
-	self->reasons = sp_strv_new();
+	self->reasons = Strv::create();
 
 	return self;
 }
@@ -82,15 +82,15 @@ struct governance_decision *governance_decision_new(void)
  * @return The new policy.
  */
 
-struct training_data_governance_policy *training_data_governance_policy_new(void)
+TrainingDataGovernancePolicy *TrainingDataGovernancePolicy::create()
 {
-	struct training_data_governance_policy *self =
-		SP_NEW(struct training_data_governance_policy);
+	TrainingDataGovernancePolicy *self =
+		SP_NEW(TrainingDataGovernancePolicy);
 
-	self->include_projects = sp_strv_new();
-	self->exclude_projects = sp_strv_new();
-	self->permanent_holdout_groups = sp_strv_new();
-	self->allowed_origins = sp_strv_of(data_origin_str(DATA_ORIGIN_NORMAL_USAGE),
+	self->include_projects = Strv::create();
+	self->exclude_projects = Strv::create();
+	self->permanent_holdout_groups = Strv::create();
+	self->allowed_origins = Strv::of(data_origin_str(DATA_ORIGIN_NORMAL_USAGE),
 					   data_origin_str(DATA_ORIGIN_MANUAL_IMPORT), NULL);
 	self->policy_version = TRAINING_GOVERNANCE_GOVERNANCE_POLICY_VERSION;
 
@@ -102,23 +102,22 @@ struct training_data_governance_policy *training_data_governance_policy_new(void
  *
  * Call it after filling or changing a policy, before using it.
  *
- * @param self  Policy to check.
  * @return 0 when the policy is coherent, -1 with a pending error otherwise.
  * @exception ValueError when an allowed origin is unknown, or a project is
  *            both included and excluded.
  */
 
-int training_data_governance_policy_validate(const struct training_data_governance_policy *self)
+int TrainingDataGovernancePolicy::validate() const
 {
 	size_t i;
 
-	for (i = 0; i < self->allowed_origins->len; i++) {
-		if (!data_origin_parse(self->allowed_origins->items[i], NULL))
+	for (i = 0; i < this->allowed_origins->len; i++) {
+		if (!data_origin_parse(this->allowed_origins->items[i], NULL))
 			return SP_RAISE_INT(&ValueError, "unknown allowed data origin");
 	}
 
-	for (i = 0; i < self->include_projects->len; i++) {
-		if (sp_strv_contains(self->exclude_projects, self->include_projects->items[i]))
+	for (i = 0; i < this->include_projects->len; i++) {
+		if (this->exclude_projects->contains(this->include_projects->items[i]))
 			return SP_RAISE_INT(&ValueError,
 					    "project cannot be both included and excluded");
 	}
@@ -150,7 +149,7 @@ static const char *text_or(const sp_val *value, const char *dflt)
  * @return A data origin value or "UNKNOWN".
  */
 
-const char *training_data_governance_policy_origin_for(const struct training_episode *episode)
+const char *TrainingDataGovernancePolicy::origin_for(const TrainingEpisode *episode)
 {
 	const sp_val *binding = spv_get(episode->provenance, "standard_binding");
 	const char *value;
@@ -189,13 +188,13 @@ const char *training_data_governance_policy_origin_for(const struct training_epi
  * @return The decision; NULL with a pending error when the split group cannot be derived.
  */
 
-struct governance_decision *
-training_data_governance_policy_assess(const struct training_data_governance_policy *self,
-				       const struct training_episode *episode)
+GovernanceDecision *
+training_data_governance_policy_assess(const TrainingDataGovernancePolicy *self,
+				       const TrainingEpisode *episode)
 {
-	struct governance_decision *decision;
-	struct sp_strv *reasons = sp_strv_new();
-	const char *origin = training_data_governance_policy_origin_for(episode);
+	GovernanceDecision *decision;
+	Strv *reasons = Strv::create();
+	const char *origin = TrainingDataGovernancePolicy::origin_for(episode);
 	const char *project = text_or(spv_get(episode->provenance, "project"), "unknown");
 	const char *group = training_splits_split_group_for_episode(episode);
 
@@ -207,34 +206,34 @@ training_data_governance_policy_assess(const struct training_data_governance_pol
 	 * just the first, so an operator sees the whole picture at once.
 	 */
 
-	if (!sp_strv_contains(self->allowed_origins, origin)) {
+	if (!self->allowed_origins->contains(origin)) {
 		if (strcmp(origin, data_origin_str(DATA_ORIGIN_BENCHMARK)) == 0)
-			sp_strv_push(reasons, "benchmark_excluded");
+			reasons->push("benchmark_excluded");
 		else if (strcmp(origin, data_origin_str(DATA_ORIGIN_TEST_FIXTURE)) == 0)
-			sp_strv_push(reasons, "test_fixture_excluded");
+			reasons->push("test_fixture_excluded");
 		else if (strcmp(origin, data_origin_str(DATA_ORIGIN_SYNTHETIC)) == 0)
-			sp_strv_push(reasons, "synthetic_excluded");
+			reasons->push("synthetic_excluded");
 		else if (strcmp(origin, data_origin_str(DATA_ORIGIN_LICENSED_STANDARD)) == 0)
-			sp_strv_push(reasons, "licensed_standard_review_required");
+			reasons->push("licensed_standard_review_required");
 		else
-			sp_strv_push(reasons, "origin_not_allowed");
+			reasons->push("origin_not_allowed");
 	}
 
-	if (self->include_projects->len && !sp_strv_contains(self->include_projects, project))
-		sp_strv_push(reasons, "project_not_included");
+	if (self->include_projects->len && !self->include_projects->contains(project))
+		reasons->push("project_not_included");
 
-	if (sp_strv_contains(self->exclude_projects, project))
-		sp_strv_push(reasons, "project_excluded");
+	if (self->exclude_projects->contains(project))
+		reasons->push("project_excluded");
 
-	if (sp_strv_contains(self->permanent_holdout_groups, group))
-		sp_strv_push(reasons, "permanent_holdout");
+	if (self->permanent_holdout_groups->contains(group))
+		reasons->push("permanent_holdout");
 
-	decision = SP_NEW(struct governance_decision);
+	decision = SP_NEW(GovernanceDecision);
 	decision->allowed = reasons->len == 0;
 	decision->origin = origin;
 	decision->project = project;
 	decision->split_group_id = group;
-	decision->reasons = sp_strv_unique(reasons);
+	decision->reasons = Strv::unique(reasons);
 
 	return decision;
 }
@@ -242,16 +241,15 @@ training_data_governance_policy_assess(const struct training_data_governance_pol
 /**
  * @brief Gives the policy as the dict written in readiness and governance reports.
  *
- * @param self  Policy to serialise.
  * @return A dict with policy_version and the four lists.
  */
 
-sp_val *training_data_governance_policy_to_val(const struct training_data_governance_policy *self)
+sp_val *TrainingDataGovernancePolicy::to_val() const
 {
-	return spv_dict_of("policy_version", spv_int(self->policy_version),
-			   "include_projects", spv_from_strv(self->include_projects),
-			   "exclude_projects", spv_from_strv(self->exclude_projects),
+	return spv_dict_of("policy_version", spv_int(this->policy_version),
+			   "include_projects", spv_from_strv(this->include_projects),
+			   "exclude_projects", spv_from_strv(this->exclude_projects),
 			   "permanent_holdout_groups",
-			   spv_from_strv(self->permanent_holdout_groups),
-			   "allowed_origins", spv_from_strv(self->allowed_origins), NULL);
+			   spv_from_strv(this->permanent_holdout_groups),
+			   "allowed_origins", spv_from_strv(this->allowed_origins), NULL);
 }

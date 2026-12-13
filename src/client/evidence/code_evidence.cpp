@@ -58,12 +58,12 @@ struct content_line {
  * @return The shared set ("read_file", "search_corpus", "bash"), never modified.
  */
 
-const struct sp_set *code_evidence_grounding_tools(void)
+const Set *code_evidence_grounding_tools(void)
 {
-	static struct sp_set *tools;
+	static Set *tools;
 
 	if (!tools)
-		tools = sp_set_of("read_file", "search_corpus", "bash", NULL);
+		tools = Set::of("read_file", "search_corpus", "bash", NULL);
 
 	return tools;
 }
@@ -75,22 +75,22 @@ const struct sp_set *code_evidence_grounding_tools(void)
  * @return The lines (struct content_line *), in order.
  */
 
-static struct sp_vec *content_lines(const char *text)
+static Vec *content_lines(const char *text)
 {
-	struct sp_vec *found = sp_vec_new();
-	struct sp_strv *lines = sp_splitlines(text, false);
+	Vec *found = Vec::create();
+	Strv *lines = sp_splitlines(text, false);
 	size_t i;
 
 	for (i = 0; i < lines->len; i++) {
 		const char *line = lines->items[i];
-		struct sp_match *located = sp_re_match(sp_re_compile(LOCATED, 0), line);
+		Match *located = (Re::compile(LOCATED, 0))->match(line);
 		struct content_line *item;
 
 		if (located) {
 			item = SP_NEW(struct content_line);
-			item->path = sp_match_named(located, "path");
-			item->body = sp_match_named(located, "body");
-			sp_vec_push(found, item);
+			item->path = Match::named(located, "path");
+			item->body = Match::named(located, "body");
+			found->push(item);
 			continue;
 		}
 
@@ -99,13 +99,13 @@ static struct sp_vec *content_lines(const char *text)
 		 * `src/a.c:12:x` is read as content and `src/a.c` is not.
 		 */
 
-		if (sp_empty(sp_strip(line)) || sp_re_match(sp_re_compile(LISTED, 0), line))
+		if (sp_empty(sp_strip(line)) || (Re::compile(LISTED, 0))->match(line))
 			continue;
 
 		item = SP_NEW(struct content_line);
 		item->path = "";
-		item->body = sp_re_sub(sp_re_compile(EMBEDDED_PATH, 0), " ", line, 0);
-		sp_vec_push(found, item);
+		item->body = (Re::compile(EMBEDDED_PATH, 0))->sub(" ", line, 0);
+		found->push(item);
 	}
 
 	return found;
@@ -118,13 +118,13 @@ static struct sp_vec *content_lines(const char *text)
  * @return The identifier, with empty `files` and `tools`.
  */
 
-struct code_identifier *code_identifier_new(const char *form)
+CodeIdentifier *CodeIdentifier::create(const char *form)
 {
-	struct code_identifier *self = SP_NEW(struct code_identifier);
+	CodeIdentifier *self = SP_NEW(CodeIdentifier);
 
 	self->form = form;
-	self->files = sp_set_new();
-	self->tools = sp_set_new();
+	self->files = Set::create();
+	self->tools = Set::create();
 
 	return self;
 }
@@ -132,15 +132,14 @@ struct code_identifier *code_identifier_new(const char *form)
 /**
  * @brief Gives the audit form of one identifier.
  *
- * @param self  The identifier.
  * @return A dict with "identifier", then "files" and "tools" as sorted lists.
  */
 
-sp_val *code_identifier_to_val(const struct code_identifier *self)
+sp_val *CodeIdentifier::to_val() const
 {
-	return spv_dict_of("identifier", spv_str(self->form),
-			   "files", spv_from_strv(sp_set_sorted(self->files)),
-			   "tools", spv_from_strv(sp_set_sorted(self->tools)), NULL);
+	return spv_dict_of("identifier", spv_str(this->form),
+			   "files", spv_from_strv(this->files->sorted()),
+			   "tools", spv_from_strv(this->tools->sorted()), NULL);
 }
 
 /**
@@ -149,12 +148,12 @@ sp_val *code_identifier_to_val(const struct code_identifier *self)
  * @return The ledger.
  */
 
-struct code_evidence_ledger *code_evidence_ledger_new(void)
+CodeEvidenceLedger *CodeEvidenceLedger::create()
 {
-	struct code_evidence_ledger *self = SP_NEW(struct code_evidence_ledger);
+	CodeEvidenceLedger *self = SP_NEW(CodeEvidenceLedger);
 
-	self->seen = sp_map_new();
-	self->located = sp_set_new();
+	self->seen = Map::create();
+	self->located = Set::create();
 
 	return self;
 }
@@ -167,64 +166,61 @@ struct code_evidence_ledger *code_evidence_ledger_new(void)
  * one fruitless search. A result of a tool outside
  * code_evidence_grounding_tools() is ignored.
  *
- * @param self  The ledger.
  * @param name  Tool that produced the result.
  * @param text  The result; NULL or "" records nothing.
  * @return `self`.
  */
 
-struct code_evidence_ledger *code_evidence_ledger_observe(struct code_evidence_ledger *self,
-							   const char *name, const char *text)
+CodeEvidenceLedger *CodeEvidenceLedger::observe(const char *name, const char *text)
 {
-	struct sp_vec *lines;
+	Vec *lines;
 	size_t i, j;
 
-	if (!name || !sp_set_has(code_evidence_grounding_tools(), name) || sp_empty(text))
-		return self;
+	if (!name || !Set::has(code_evidence_grounding_tools(), name) || sp_empty(text))
+		return this;
 
 	lines = content_lines(text);
 
 	for (i = 0; i < lines->len; i++) {
 		struct content_line *line = static_cast<struct content_line*>(lines->items[i]);
-		struct sp_strv *forms = normative_claims_identifiers_in(line->body);
+		Strv *forms = normative_claims_identifiers_in(line->body);
 
 		if (!sp_empty(line->path))
-			sp_set_add(self->located, line->path);
+			Set::add(this->located, line->path);
 
 		for (j = 0; forms && j < forms->len; j++) {
 			const char *form = forms->items[j];
 			const char *key = normative_claims_normalise(form);
-			struct code_identifier *entry = static_cast<struct code_identifier*>(sp_map_get(self->seen, key));
+			CodeIdentifier *entry = static_cast<CodeIdentifier*>(this->seen->get(key));
 
 			if (!entry) {
-				entry = code_identifier_new(form);
-				sp_map_set(self->seen, key, entry);
+				entry = CodeIdentifier::create(form);
+				this->seen->set(key, entry);
 			}
 
-			sp_set_add(entry->tools, name);
+			Set::add(entry->tools, name);
 
 			if (!sp_empty(line->path))
-				sp_set_add(entry->files, line->path);
+				Set::add(entry->files, line->path);
 		}
 	}
 
-	return self;
+	return this;
 }
 
 /**
  * @brief Gives the spellings, for the identifier check to permit.
  *
- * @param self  The ledger.
  * @return The `form` of every identifier seen.
  */
 
-struct sp_set *code_evidence_ledger_identifiers(const struct code_evidence_ledger *self)
+Set *CodeEvidenceLedger::identifiers() const
 {
-	struct sp_set *found = sp_set_new();
+	Set *found = Set::create();
 	size_t i;
 
-	for (i = 0; i < self->seen->len; i++)
-		sp_set_add(found, ((struct code_identifier *)self->seen->entries[i].value)->form);
+	for (i = 0; i < this->seen->len; i++)
+		Set::add(found, ((CodeIdentifier *)this->seen->entries[i].value)->form);
 
 	return found;
 }
@@ -235,18 +231,17 @@ struct sp_set *code_evidence_ledger_identifiers(const struct code_evidence_ledge
  * Every `path:line:body` a result carried is content of that file, whatever
  * the call's arguments named.
  *
- * @param self  The ledger.
  * @return `located` plus the files of every identifier.
  */
 
-struct sp_set *code_evidence_ledger_files(const struct code_evidence_ledger *self)
+Set *CodeEvidenceLedger::files() const
 {
-	struct sp_set *found = sp_set_copy(self->located);
+	Set *found = this->located->copy();
 	size_t i;
 
-	for (i = 0; i < self->seen->len; i++)
-		sp_set_update(found,
-			      ((struct code_identifier *)self->seen->entries[i].value)->files);
+	for (i = 0; i < this->seen->len; i++)
+		found->update(
+			      ((CodeIdentifier *)this->seen->entries[i].value)->files);
 
 	return found;
 }
@@ -254,31 +249,29 @@ struct sp_set *code_evidence_ledger_files(const struct code_evidence_ledger *sel
 /**
  * @brief Tells whether a name was put in front of the model this turn.
  *
- * @param self   The ledger.
  * @param token  The name, in any spelling the normalisation folds together.
  * @return true when its normalised spelling was seen.
  */
 
-bool code_evidence_ledger_knows(const struct code_evidence_ledger *self, const char *token)
+bool CodeEvidenceLedger::knows(const char *token) const
 {
-	return sp_map_has(self->seen, normative_claims_normalise(token));
+	return this->seen->has(normative_claims_normalise(token));
 }
 
 /**
  * @brief Gives the audit's record, ordered so two runs write the same bytes.
  *
- * @param self  The ledger.
- * @return A list of code_identifier_to_val() dicts, by sorted normalised spelling.
+ * @return A list of CodeIdentifier::to_val() dicts, by sorted normalised spelling.
  */
 
-sp_val *code_evidence_ledger_provenance(const struct code_evidence_ledger *self)
+sp_val *CodeEvidenceLedger::provenance() const
 {
-	struct sp_strv *keys = sp_strv_sorted(sp_map_keys(self->seen));
+	Strv *keys = (Map::keys(this->seen))->sorted();
 	sp_val *found = spv_list();
 	size_t i;
 
 	for (i = 0; i < keys->len; i++)
-		spv_append(found, code_identifier_to_val(static_cast<const struct code_identifier*>(sp_map_get(self->seen, keys->items[i]))));
+		spv_append(found, (static_cast<const CodeIdentifier*>(this->seen->get(keys->items[i])))->to_val());
 
 	return found;
 }

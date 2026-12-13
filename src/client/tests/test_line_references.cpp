@@ -30,8 +30,8 @@ static const char *tree(void)
 static void test_check(void)
 {
 	const char *root = tree();
-	struct sp_strv *log = sp_strv_of("read_file src/smp.c", NULL);
-	struct sp_vec *made;
+	Strv *log = Strv::of("read_file src/smp.c", NULL);
+	Vec *made;
 	const struct line_references_correction *first;
 	const char *same = "ipi_setup_sgi is at smp.c:3 already.";
 

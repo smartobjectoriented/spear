@@ -38,7 +38,7 @@ static const char *const SAMPLE_FIELDS[] = {
  * @return Its text.
  */
 
-const char *sft_sample_type_str(enum sft_sample_type value)
+const char *SftSample::type_str(enum sft_sample_type value)
 {
 	switch (value) {
 	case SFT_SAMPLE_TYPE_FINAL_RESPONSE:
@@ -149,21 +149,21 @@ bool export_profile_parse(const char *text, enum export_profile *value)
 /**
  * @brief Allocates an export configuration with the default field values.
  *
- * Call sft_export_configuration_validate() after changing a field.
+ * Call SftExportConfiguration::validate() after changing a field.
  *
  * @return The configuration.
  */
 
-struct sft_export_configuration *sft_export_configuration_new(void)
+SftExportConfiguration *SftExportConfiguration::create()
 {
-	struct sft_export_configuration *self = SP_NEW(struct sft_export_configuration);
+	SftExportConfiguration *self = SP_NEW(SftExportConfiguration);
 
 	self->profile = export_profile_str(EXPORT_PROFILE_QWEN_AXOLOTL);
-	self->split = split_configuration_new();
+	self->split = SplitConfiguration::create();
 	self->allow_external_web = false;
 	self->max_approximate_tokens = 32768;
-	self->project_filters = sp_strv_new();
-	self->superseded_memory_ids = sp_strv_new();
+	self->project_filters = Strv::create();
+	self->superseded_memory_ids = Strv::create();
 	self->trim_tool_context = true;
 	self->kept_recent_tool_results = 4;
 
@@ -173,24 +173,23 @@ struct sft_export_configuration *sft_export_configuration_new(void)
 /**
  * @brief Checks an export configuration.
  *
- * @param self  The configuration.
  * @return 0; -1 with a pending error.
  * @exception ValueError when the profile is unknown, kept_recent_tool_results
  *            is negative or max_approximate_tokens is not positive.
  */
 
-int sft_export_configuration_validate(const struct sft_export_configuration *self)
+int SftExportConfiguration::validate() const
 {
 	enum export_profile profile;
 
-	if (!export_profile_parse(self->profile, &profile))
+	if (!export_profile_parse(this->profile, &profile))
 		return SP_RAISE_INT(&ValueError, "unsupported SFT export profile: %s",
-				    self->profile ? self->profile : "None");
+				    this->profile ? this->profile : "None");
 
-	if (self->kept_recent_tool_results < 0)
+	if (this->kept_recent_tool_results < 0)
 		return SP_RAISE_INT(&ValueError, "kept recent tool results must not be negative");
 
-	if (self->max_approximate_tokens <= 0)
+	if (this->max_approximate_tokens <= 0)
 		return SP_RAISE_INT(&ValueError, "max approximate tokens must be positive");
 
 	return 0;
@@ -202,22 +201,22 @@ int sft_export_configuration_validate(const struct sft_export_configuration *sel
  * @return The sample: empty lists and dicts, NULL texts, zero counts.
  */
 
-struct sft_sample *sft_sample_new(void)
+SftSample *SftSample::create()
 {
-	struct sft_sample *self = SP_NEW(struct sft_sample);
+	SftSample *self = SP_NEW(SftSample);
 
 	self->schema_version = SFT_DATASET_SFT_SCHEMA_VERSION;
 	self->messages = spv_list();
 	self->tools = spv_list();
 	self->target = spv_dict();
-	self->source_labels = sp_strv_new();
-	self->tool_action_ids = sp_strv_new();
-	self->recovery_turn_ids = sp_strv_new();
-	self->provenance_classes = sp_strv_new();
-	self->memory_provenance_ids = sp_strv_new();
+	self->source_labels = Strv::create();
+	self->tool_action_ids = Strv::create();
+	self->recovery_turn_ids = Strv::create();
+	self->provenance_classes = Strv::create();
+	self->memory_provenance_ids = Strv::create();
 	self->redaction_status = spv_dict();
-	self->quality_gates_passed = sp_strv_new();
-	self->review_flags = sp_strv_new();
+	self->quality_gates_passed = Strv::create();
+	self->review_flags = Strv::create();
 
 	return self;
 }
@@ -237,48 +236,47 @@ static sp_val *str_or_none(const char *s)
 /**
  * @brief Gives a sample as a dict, the form that is stored.
  *
- * @param self  The sample.
  * @return A fresh, deep dict with one key per field.
  */
 
-sp_val *sft_sample_to_val(const struct sft_sample *self)
+sp_val *SftSample::to_val() const
 {
 	return spv_dict_of(
-		"sample_id", spv_str(self->sample_id),
-		"episode_id", spv_str(self->episode_id),
-		"source_turn_id", spv_str(self->source_turn_id),
-		"task_id", spv_str(self->task_id),
-		"split_group_id", spv_str(self->split_group_id),
-		"schema_version", spv_int(self->schema_version),
-		"messages", spv_deepcopy(self->messages),
-		"tools", spv_deepcopy(self->tools),
-		"target", spv_deepcopy(self->target),
-		"target_message_index", spv_int(self->target_message_index),
-		"sample_type", spv_str(self->sample_type),
-		"source_labels", spv_from_strv(self->source_labels),
-		"task_outcome", spv_str(self->task_outcome),
-		"verification_state", spv_str(self->verification_state),
-		"mutation_generation", spv_int(self->mutation_generation),
-		"tool_action_ids", spv_from_strv(self->tool_action_ids),
-		"recovery_turn_ids", spv_from_strv(self->recovery_turn_ids),
-		"provenance_classes", spv_from_strv(self->provenance_classes),
-		"memory_provenance_ids", spv_from_strv(self->memory_provenance_ids),
-		"redaction_status", spv_deepcopy(self->redaction_status),
-		"quality_gates_passed", spv_from_strv(self->quality_gates_passed),
-		"review_status", spv_str(self->review_status),
-		"review_flags", spv_from_strv(self->review_flags),
-		"length_status", spv_str(self->length_status),
-		"character_count", spv_int(self->character_count),
-		"token_count", spv_int(self->token_count),
-		"token_count_kind", spv_str(self->token_count_kind),
-		"message_count", spv_int(self->message_count),
-		"tool_schema_size", spv_int(self->tool_schema_size),
-		"source_episode_checksum", spv_str(self->source_episode_checksum),
-		"harness_commit", str_or_none(self->harness_commit),
-		"tool_view_hash", spv_str(self->tool_view_hash),
-		"system_prompt_hash", spv_str(self->system_prompt_hash),
-		"fingerprint", spv_str(self->fingerprint),
-		"split", spv_str(self->split),
+		"sample_id", spv_str(this->sample_id),
+		"episode_id", spv_str(this->episode_id),
+		"source_turn_id", spv_str(this->source_turn_id),
+		"task_id", spv_str(this->task_id),
+		"split_group_id", spv_str(this->split_group_id),
+		"schema_version", spv_int(this->schema_version),
+		"messages", spv_deepcopy(this->messages),
+		"tools", spv_deepcopy(this->tools),
+		"target", spv_deepcopy(this->target),
+		"target_message_index", spv_int(this->target_message_index),
+		"sample_type", spv_str(this->sample_type),
+		"source_labels", spv_from_strv(this->source_labels),
+		"task_outcome", spv_str(this->task_outcome),
+		"verification_state", spv_str(this->verification_state),
+		"mutation_generation", spv_int(this->mutation_generation),
+		"tool_action_ids", spv_from_strv(this->tool_action_ids),
+		"recovery_turn_ids", spv_from_strv(this->recovery_turn_ids),
+		"provenance_classes", spv_from_strv(this->provenance_classes),
+		"memory_provenance_ids", spv_from_strv(this->memory_provenance_ids),
+		"redaction_status", spv_deepcopy(this->redaction_status),
+		"quality_gates_passed", spv_from_strv(this->quality_gates_passed),
+		"review_status", spv_str(this->review_status),
+		"review_flags", spv_from_strv(this->review_flags),
+		"length_status", spv_str(this->length_status),
+		"character_count", spv_int(this->character_count),
+		"token_count", spv_int(this->token_count),
+		"token_count_kind", spv_str(this->token_count_kind),
+		"message_count", spv_int(this->message_count),
+		"tool_schema_size", spv_int(this->tool_schema_size),
+		"source_episode_checksum", spv_str(this->source_episode_checksum),
+		"harness_commit", str_or_none(this->harness_commit),
+		"tool_view_hash", spv_str(this->tool_view_hash),
+		"system_prompt_hash", spv_str(this->system_prompt_hash),
+		"fingerprint", spv_str(this->fingerprint),
+		"split", spv_str(this->split),
 		NULL);
 }
 
@@ -358,19 +356,19 @@ static sp_val *as_list(const sp_val *v)
  * @return The texts; NULL with a pending TypeError when v is not iterable.
  */
 
-static struct sp_strv *as_strv(const sp_val *v)
+static Strv *as_strv(const sp_val *v)
 {
 	sp_val *list = as_list(v);
-	struct sp_strv *out;
+	Strv *out;
 	sp_val *item;
 
 	if (!list)
 		return NULL;
 
-	out = sp_strv_new();
+	out = Strv::create();
 
 	SPV_LIST_FOREACH(list, item) {
-		sp_strv_push(out, text_of(item));
+		out->push(text_of(item));
 	}
 
 	return out;
@@ -398,25 +396,25 @@ static void *no_get(const sp_val *v)
  *            disagrees with its messages.
  */
 
-struct sft_sample *sft_sample_from_val(const sp_val *raw)
+SftSample *SftSample::from_val(const sp_val *raw)
 {
 	static const char *const sequences[] = {
 		"messages", "tools", "source_labels", "tool_action_ids", "recovery_turn_ids",
 		"provenance_classes", "memory_provenance_ids", "quality_gates_passed",
 		"review_flags",
 	};
-	struct sft_sample *sample;
+	SftSample *sample;
 	sp_val *values[SP_ARRAY_LEN(sequences)];
 	sp_val *target;
 	size_t i;
 
 	if (!spv_is_dict(raw) ||
 	    !spv_eq(spv_get(raw, "schema_version"), spv_int(SFT_DATASET_SFT_SCHEMA_VERSION)))
-		return static_cast<struct sft_sample*>(sp_raise(&SFTDatasetError, "unsupported or malformed SFT sample"));
+		return static_cast<SftSample*>(sp_raise(&SFTDatasetError, "unsupported or malformed SFT sample"));
 
 	for (i = 0; i < SP_ARRAY_LEN(SAMPLE_FIELDS); i++) {
 		if (!spv_has(raw, SAMPLE_FIELDS[i]))
-			return static_cast<struct sft_sample*>(sp_raise(&SFTDatasetError, "SFT sample omits required fields"));
+			return static_cast<SftSample*>(sp_raise(&SFTDatasetError, "SFT sample omits required fields"));
 	}
 
 	for (i = 0; i < SP_ARRAY_LEN(sequences); i++) {
@@ -426,7 +424,7 @@ struct sft_sample *sft_sample_from_val(const sp_val *raw)
 			return NULL;
 	}
 
-	sample = sft_sample_new();
+	sample = SftSample::create();
 	sample->sample_id = text_of(spv_get(raw, "sample_id"));
 	sample->episode_id = text_of(spv_get(raw, "episode_id"));
 	sample->source_turn_id = text_of(spv_get(raw, "source_turn_id"));
@@ -471,14 +469,14 @@ struct sft_sample *sft_sample_from_val(const sp_val *raw)
 	target = spv_at(sample->messages, sample->target_message_index);
 
 	if (!spv_eq(sample->target, target))
-		return static_cast<struct sft_sample*>(sp_raise(&SFTDatasetError, "SFT target metadata disagrees with messages"));
+		return static_cast<SftSample*>(sp_raise(&SFTDatasetError, "SFT target metadata disagrees with messages"));
 
 	return sample;
 
 fail:
 	if (sp_err_is(&KeyError) || sp_err_is(&TypeError) || sp_err_is(&ValueError) ||
 	    sp_err_is(&IndexError))
-		return static_cast<struct sft_sample*>(sp_raise(&SFTDatasetError, "malformed SFT sample: %s", sp_err_msg()));
+		return static_cast<SftSample*>(sp_raise(&SFTDatasetError, "malformed SFT sample: %s", sp_err_msg()));
 
 	return NULL;
 }
@@ -486,16 +484,15 @@ fail:
 /**
  * @brief Gives the record a trainer reads: the messages, and the tools if any.
  *
- * @param self  The sample.
  * @return {"messages"} with "tools" added when the sample has some.
  */
 
-sp_val *sft_sample_trainer_record(const struct sft_sample *self)
+sp_val *SftSample::trainer_record() const
 {
-	sp_val *value = spv_dict_of("messages", spv_deepcopy(self->messages), NULL);
+	sp_val *value = spv_dict_of("messages", spv_deepcopy(this->messages), NULL);
 
-	if (spv_len(self->tools))
-		spv_set(value, "tools", spv_deepcopy(self->tools));
+	if (spv_len(this->tools))
+		spv_set(value, "tools", spv_deepcopy(this->tools));
 
 	return value;
 }
@@ -506,12 +503,12 @@ sp_val *sft_sample_trainer_record(const struct sft_sample *self)
  * @return The result: empty lists and dicts.
  */
 
-struct sft_build_result *sft_build_result_new(void)
+SftBuildResult *SftBuildResult::create()
 {
-	struct sft_build_result *self = SP_NEW(struct sft_build_result);
+	SftBuildResult *self = SP_NEW(SftBuildResult);
 
-	self->samples = sp_vec_new();
-	self->all_samples = sp_vec_new();
+	self->samples = Vec::create();
+	self->all_samples = Vec::create();
 	self->report = spv_dict();
 	self->source_checksums = spv_dict();
 	self->tool_schemas = spv_dict();
@@ -623,7 +620,7 @@ static sp_val *get_or(const sp_val *d, const char *key, sp_val *dflt)
  * @exception SFTDatasetError when a message has unsupported content or role.
  */
 
-sp_val *sft_dataset_openai_context(const struct training_turn *turn)
+sp_val *sft_dataset_openai_context(const TrainingTurn *turn)
 {
 	sp_val *result = spv_list_of(1, spv_dict_of("role", spv_str("system"),
 						    "content", spv_str(turn->system), NULL));
@@ -636,7 +633,7 @@ sp_val *sft_dataset_openai_context(const struct training_turn *turn)
 	 */
 
 	SPV_LIST_FOREACH(turn->messages, message) {
-		struct sp_buf *text = sp_buf_new();
+		Buf *text = Buf::create();
 		sp_val *calls = spv_list();
 		sp_val *tool_results = spv_list();
 		sp_val *role;
@@ -661,7 +658,7 @@ sp_val *sft_dataset_openai_context(const struct training_turn *turn)
 			type = spv_as_str(spv_get(block, "type"));
 
 			if (sp_streq(type, "text"))
-				sp_buf_add(text, text_of(get_or(block, "text", spv_str(""))));
+				text->add(text_of(get_or(block, "text", spv_str(""))));
 			else if (sp_streq(type, "tool_use"))
 				spv_append(calls, block);
 			else if (sp_streq(type, "tool_result"))
@@ -670,7 +667,7 @@ sp_val *sft_dataset_openai_context(const struct training_turn *turn)
 
 		if (sp_streq(spv_as_str(role), "assistant")) {
 			sp_val *item = spv_dict_of("role", spv_str("assistant"),
-						   "content", spv_str(sp_buf_str(text)), NULL);
+						   "content", spv_str(text->str()), NULL);
 
 			if (spv_len(calls)) {
 				sp_val *converted = spv_list();
@@ -699,7 +696,7 @@ sp_val *sft_dataset_openai_context(const struct training_turn *turn)
 
 			spv_append(result, item);
 		} else if (sp_streq(spv_as_str(role), "user") && spv_len(tool_results)) {
-			const char *joined = sp_buf_str(text);
+			const char *joined = text->str();
 
 			/*
 			 * The canonical form carries tool results inside a user
@@ -721,7 +718,7 @@ sp_val *sft_dataset_openai_context(const struct training_turn *turn)
 			}
 		} else if (sp_streq(spv_as_str(role), "user")) {
 			spv_append(result, spv_dict_of("role", spv_str("user"),
-						       "content", spv_str(sp_buf_str(text)), NULL));
+						       "content", spv_str(text->str()), NULL));
 		} else {
 			return static_cast<sp_val*>(sp_raise(&SFTDatasetError, "unsupported canonical message role: %s",
 					spv_repr(role)));
@@ -784,7 +781,7 @@ sp_val *sft_dataset_trim_tool_context(const sp_val *messages, const sp_val *tool
 				      int64_t budget, int64_t keep_recent, int64_t *elided)
 {
 	sp_val *trimmed = spv_copy(messages);
-	struct sp_vec *tool_indexes = sp_vec_new();
+	Vec *tool_indexes = Vec::create();
 	int64_t candidates;
 	int64_t count = 0;
 	size_t len = spv_len(trimmed);
@@ -792,7 +789,7 @@ sp_val *sft_dataset_trim_tool_context(const sp_val *messages, const sp_val *tool
 
 	for (i = 0; i + 1 < len; i++) {
 		if (sp_streq(spv_as_str(spv_get(spv_at(trimmed, (int64_t)i), "role")), "tool"))
-			sp_vec_push(tool_indexes, (void *)(uintptr_t)i);
+			tool_indexes->push((void *)(uintptr_t)i);
 	}
 
 	candidates = (int64_t)tool_indexes->len - keep_recent;
@@ -830,7 +827,7 @@ sp_val *sft_dataset_trim_tool_context(const sp_val *messages, const sp_val *tool
  *         turn made some.
  */
 
-sp_val *sft_dataset_target_message(const struct training_turn *turn)
+sp_val *sft_dataset_target_message(const TrainingTurn *turn)
 {
 	sp_val *target = spv_dict_of("role", spv_str("assistant"),
 				     "content", spv_str(turn->assistant_output), NULL);
@@ -843,7 +840,7 @@ sp_val *sft_dataset_target_message(const struct training_turn *turn)
 	calls = spv_list();
 
 	for (i = 0; i < turn->tool_calls->len; i++) {
-		const struct training_tool_call *call = static_cast<const struct training_tool_call*>(turn->tool_calls->items[i]);
+		const TrainingToolCall *call = static_cast<const TrainingToolCall*>(turn->tool_calls->items[i]);
 
 		spv_append(calls, spv_dict_of(
 				   "id", spv_str(call->tool_call_id),
@@ -1118,9 +1115,9 @@ int sft_dataset_validate_structure(const sp_val *messages, const sp_val *tools,
  * @return The policy.
  */
 
-struct sft_selection_policy *sft_selection_policy_new(void)
+SftSelectionPolicy *SftSelectionPolicy::create()
 {
-	struct sft_selection_policy *self = SP_NEW(struct sft_selection_policy);
+	SftSelectionPolicy *self = SP_NEW(SftSelectionPolicy);
 
 	self->version = SFT_SELECTION_POLICY_VERSION;
 
@@ -1133,12 +1130,12 @@ struct sft_selection_policy *sft_selection_policy_new(void)
  * @return The set; it must not be modified.
  */
 
-const struct sp_set *sft_selection_policy_bad_labels(void)
+const Set *SftSelectionPolicy::bad_labels()
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	if (!set)
-		set = sp_set_of("failed_tool_action", "repeated_action", "stalled",
+		set = Set::of("failed_tool_action", "repeated_action", "stalled",
 				"invalid_model_turn", "failed_model_call", "policy_failure",
 				"security_failure", "stale_verification", "budget_exhausted",
 				"ungrounded_completion_claim", "cancelled", "cancelled_action", NULL);
@@ -1152,12 +1149,12 @@ const struct sp_set *sft_selection_policy_bad_labels(void)
  * @return The set; it must not be modified.
  */
 
-const struct sp_set *sft_selection_policy_useful_labels(void)
+const Set *SftSelectionPolicy::useful_labels()
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	if (!set)
-		set = sp_set_of("new_discovery", "useful_read", "useful_search",
+		set = Set::of("new_discovery", "useful_read", "useful_search",
 				"grounded_mutation", "verification_action",
 				"meaningful_verification", "recovery_after_failure", "plan_progress",
 				"meaningful_progress", NULL);
@@ -1171,14 +1168,14 @@ const struct sp_set *sft_selection_policy_useful_labels(void)
  * @return The set; it must not be modified.
  */
 
-const struct sp_set *sft_selection_policy_read_search_names(void)
+const Set *SftSelectionPolicy::read_search_names()
 {
-	static struct sp_set *set;
+	static Set *set;
 
 	/* Reading the bound standard is reading too. */
 
 	if (!set)
-		set = sp_set_of("read_file", "read_files", "search_files", "search_code",
+		set = Set::of("read_file", "read_files", "search_files", "search_code",
 				"find_files", "list_files", "grep", "rg", "retrieve",
 				"memory_search", "search_corpus", "standard.search",
 				"standard.fetch", "standard.get_structure", "standard.cite", NULL);
@@ -1192,17 +1189,17 @@ const struct sp_set *sft_selection_policy_read_search_names(void)
  * @return Map of label -> const char * reason; it must not be modified.
  */
 
-const struct sp_map *sft_selection_policy_reason_names(void)
+const Map *SftSelectionPolicy::reason_names()
 {
-	static struct sp_map *map;
+	static Map *map;
 
 	if (!map) {
-		struct sp_map *m = sp_map_new();
+		Map *m = Map::create();
 
-		sp_map_set(m, "failed_tool_action", (void *)("failed_action"));
-		sp_map_set(m, "policy_failure", (void *)("policy_security_failure"));
-		sp_map_set(m, "security_failure", (void *)("policy_security_failure"));
-		sp_map_set(m, "cancelled_action", (void *)("cancelled"));
+		m->set("failed_tool_action", (void *)("failed_action"));
+		m->set("policy_failure", (void *)("policy_security_failure"));
+		m->set("security_failure", (void *)("policy_security_failure"));
+		m->set("cancelled_action", (void *)("cancelled"));
 		map = m;
 	}
 
@@ -1216,15 +1213,15 @@ const struct sp_map *sft_selection_policy_reason_names(void)
  * @return True when every call names a read or search tool.
  */
 
-static bool only_reads(const struct training_turn *turn)
+static bool only_reads(const TrainingTurn *turn)
 {
-	const struct sp_set *names = sft_selection_policy_read_search_names();
+	const Set *names = SftSelectionPolicy::read_search_names();
 	size_t i;
 
 	for (i = 0; i < turn->tool_calls->len; i++) {
-		const struct training_tool_call *call = static_cast<const struct training_tool_call*>(turn->tool_calls->items[i]);
+		const TrainingToolCall *call = static_cast<const TrainingToolCall*>(turn->tool_calls->items[i]);
 
-		if (!sp_set_has(names, call->name))
+		if (!Set::has(names, call->name))
 			return false;
 	}
 
@@ -1273,7 +1270,6 @@ static int to_int(const sp_val *v, int64_t *out)
  * The gates run first and are absolute; only a turn that clears all of them
  * is then classified by what it accomplished.
  *
- * @param self                The policy.
  * @param episode             The episode the turn belongs to.
  * @param turn                The turn.
  * @param allow_external_web  Accepts a turn that depends on external web content.
@@ -1283,54 +1279,53 @@ static int to_int(const sp_val *v, int64_t *out)
  * @exception ValueError when the episode's mutation generation is not a number.
  */
 
-int sft_selection_policy_select(struct sft_selection_policy *self,
-				const struct training_episode *episode,
-				const struct training_turn *turn, bool allow_external_web,
-				enum sft_sample_type *sample_type, struct sp_strv **reasons)
+int SftSelectionPolicy::select(const TrainingEpisode *episode,
+			       const TrainingTurn *turn, bool allow_external_web,
+			       enum sft_sample_type *sample_type, Strv **reasons)
 {
-	struct sp_strv *found = sp_strv_new();
-	struct sp_set *labels = sp_set_from_strv(turn->labels);
-	struct sp_strv *bad = sp_strv_new();
+	Strv *found = Strv::create();
+	Set *labels = Set::from_strv(turn->labels);
+	Strv *bad = Strv::create();
 	const char *role = sp_lower(turn->role ? turn->role : "");
 	const char *final;
 	bool is_final;
 	size_t i;
 
-	*reasons = sp_strv_new();
+	*reasons = Strv::create();
 
 	if (!sp_streq(spv_as_str(spv_get(episode->training_metadata, "eligibility")),
 		      training_eligibility_str(TRAINING_ELIGIBILITY_POSITIVE_CANDIDATE)))
-		sp_strv_push(found, "episode_not_positive");
+		found->push("episode_not_positive");
 
 	if (!turn->primary_candidate || sp_streq(role, "explorer") || sp_streq(role, "reviewer"))
-		sp_strv_push(found, "auxiliary_turn");
+		found->push("auxiliary_turn");
 
 	for (i = 0; i < turn->labels->len; i++) {
 		const char *label = turn->labels->items[i];
 		const char *reason;
 
-		if (!sp_set_has(sft_selection_policy_bad_labels(), label))
+		if (!Set::has(SftSelectionPolicy::bad_labels(), label))
 			continue;
 
-		reason = static_cast<const char*>(sp_map_get(sft_selection_policy_reason_names(), label));
+		reason = static_cast<const char*>((SftSelectionPolicy::reason_names())->get(label));
 
-		if (!sp_strv_contains(bad, reason ? reason : label))
-			sp_strv_push(bad, reason ? reason : label);
+		if (!bad->contains(reason ? reason : label))
+			bad->push(reason ? reason : label);
 	}
 
-	sp_strv_extend(found, sp_strv_sorted(bad));
+	found->extend(bad->sorted());
 
 	if ((turn->error && turn->error[0]) || sp_streq(turn->stop_reason, "error") ||
 	    sp_streq(turn->stop_reason, "max_tokens") || sp_streq(turn->stop_reason, "refusal"))
-		sp_strv_push(found, "invalid_model_turn");
+		found->push("invalid_model_turn");
 
-	if (sp_strv_contains(turn->provenance,
+	if (turn->provenance->contains(
 			     training_provenance_str(TRAINING_PROVENANCE_EXTERNAL_WEB)) &&
 	    !allow_external_web)
-		sp_strv_push(found, "external_web_dependency");
+		found->push("external_web_dependency");
 
 	if (found->len) {
-		*reasons = sp_strv_unique(found);
+		*reasons = Strv::unique(found);
 
 		return 0;
 	}
@@ -1339,10 +1334,10 @@ int sft_selection_policy_select(struct sft_selection_policy *self,
 		bool useful = false;
 
 		for (i = 0; i < turn->tool_calls->len; i++) {
-			const struct training_tool_call *call = static_cast<const struct training_tool_call*>(turn->tool_calls->items[i]);
+			const TrainingToolCall *call = static_cast<const TrainingToolCall*>(turn->tool_calls->items[i]);
 
 			if (!sp_streq(call->status, "ok") && !sp_streq(call->status, "success")) {
-				*reasons = sp_strv_of("failed_action", NULL);
+				*reasons = Strv::of("failed_action", NULL);
 
 				return 0;
 			}
@@ -1354,14 +1349,14 @@ int sft_selection_policy_select(struct sft_selection_policy *self,
 		 * reasonable thing to do straight after a failure.
 		 */
 
-		if (sp_set_has(labels, "recovery_after_failure") && turn->recovers_turn_ids->len) {
+		if (Set::has(labels, "recovery_after_failure") && turn->recovers_turn_ids->len) {
 			bool progress = false;
 
 			for (i = 0; i < turn->labels->len; i++) {
 				const char *label = turn->labels->items[i];
 
 				if (strcmp(label, "recovery_after_failure") != 0 &&
-				    sp_set_has(sft_selection_policy_useful_labels(), label))
+				    Set::has(SftSelectionPolicy::useful_labels(), label))
 					progress = true;
 			}
 
@@ -1371,23 +1366,23 @@ int sft_selection_policy_select(struct sft_selection_policy *self,
 				return 1;
 			}
 
-			*reasons = sp_strv_of("insufficient_recovery_progress", NULL);
+			*reasons = Strv::of("insufficient_recovery_progress", NULL);
 
 			return 0;
 		}
 
-		if (sp_set_has(labels, "grounded_mutation")) {
+		if (Set::has(labels, "grounded_mutation")) {
 			*sample_type = SFT_SAMPLE_TYPE_MUTATION_ACTION;
 
 			return 1;
 		}
 
-		if (sp_set_has(labels, "verification_action") ||
-		    sp_set_has(labels, "meaningful_verification")) {
+		if (Set::has(labels, "verification_action") ||
+		    Set::has(labels, "meaningful_verification")) {
 			if (turn->verification_generation &&
 			    !spv_eq(turn->verification_generation,
 				    spv_int(turn->mutation_generation_after))) {
-				*reasons = sp_strv_of("stale_verification", NULL);
+				*reasons = Strv::of("stale_verification", NULL);
 
 				return 0;
 			}
@@ -1403,7 +1398,7 @@ int sft_selection_policy_select(struct sft_selection_policy *self,
 		 */
 
 		for (i = 0; i < turn->labels->len; i++) {
-			if (sp_set_has(sft_selection_policy_useful_labels(), turn->labels->items[i]))
+			if (Set::has(SftSelectionPolicy::useful_labels(), turn->labels->items[i]))
 				useful = true;
 		}
 
@@ -1413,13 +1408,13 @@ int sft_selection_policy_select(struct sft_selection_policy *self,
 			return 1;
 		}
 
-		*reasons = sp_strv_of("insufficient_progress_evidence", NULL);
+		*reasons = Strv::of("insufficient_progress_evidence", NULL);
 
 		return 0;
 	}
 
 	final = spv_as_str(spv_get(episode->outcome, "final_response"));
-	is_final = sp_set_has(labels, "final_success") ||
+	is_final = Set::has(labels, "final_success") ||
 		   (sp_strip(turn->assistant_output)[0] && final &&
 		    strcmp(turn->assistant_output, final) == 0);
 
@@ -1435,13 +1430,13 @@ int sft_selection_policy_select(struct sft_selection_policy *self,
 		bool mutated;
 
 		if (!sp_streq(spv_as_str(spv_get(outcome, "terminal_task_status")), "completed")) {
-			*reasons = sp_strv_of("task_not_completed", NULL);
+			*reasons = Strv::of("task_not_completed", NULL);
 
 			return 0;
 		}
 
 		if (spv_truthy(spv_get(outcome, "unresolved_failures"))) {
-			*reasons = sp_strv_of("unresolved_failure", NULL);
+			*reasons = Strv::of("unresolved_failure", NULL);
 
 			return 0;
 		}
@@ -1453,14 +1448,14 @@ int sft_selection_policy_select(struct sft_selection_policy *self,
 
 		if (mutated && !sp_streq(spv_as_str(spv_get(outcome, "verification_status")),
 					 "verified")) {
-			*reasons = sp_strv_of("unverified", NULL);
+			*reasons = Strv::of("unverified", NULL);
 
 			return 0;
 		}
 
 		if (mutated && !sp_streq(spv_as_str(spv_get(outcome, "checkpoint_status")),
 					 "finalized")) {
-			*reasons = sp_strv_of("checkpoint_not_finalized", NULL);
+			*reasons = Strv::of("checkpoint_not_finalized", NULL);
 
 			return 0;
 		}
@@ -1470,7 +1465,7 @@ int sft_selection_policy_select(struct sft_selection_policy *self,
 		return 1;
 	}
 
-	*reasons = sp_strv_of("not_a_selected_target_type", NULL);
+	*reasons = Strv::of("not_a_selected_target_type", NULL);
 
 	return 0;
 }
@@ -1486,26 +1481,26 @@ int sft_selection_policy_select(struct sft_selection_policy *self,
  * @exception ValueError when the configuration is invalid.
  */
 
-struct sft_dataset_builder *sft_dataset_builder_new(
-	struct training_store *store, struct sft_export_configuration *configuration,
-	struct training_redaction_policy *redaction_policy,
-	struct sft_selection_policy *selection_policy)
+SftDatasetBuilder *SftDatasetBuilder::create(TrainingStore *store,
+						      SftExportConfiguration *configuration,
+						      TrainingRedactionPolicy *redaction_policy,
+						      SftSelectionPolicy *selection_policy)
 {
-	struct sft_dataset_builder *self = SP_NEW(struct sft_dataset_builder);
+	SftDatasetBuilder *self = SP_NEW(SftDatasetBuilder);
 
 	self->store = store;
-	self->configuration = configuration ? configuration : sft_export_configuration_new();
+	self->configuration = configuration ? configuration : SftExportConfiguration::create();
 
-	if (sft_export_configuration_validate(self->configuration) < 0)
+	if (self->configuration->validate() < 0)
 		return NULL;
 
-	if (split_configuration_validate(self->configuration->split) < 0)
+	if (self->configuration->split->validate() < 0)
 		return NULL;
 
 	self->redaction_policy = redaction_policy
 					 ? redaction_policy
-					 : training_redaction_policy_from_environment(NULL);
-	self->selection_policy = selection_policy ? selection_policy : sft_selection_policy_new();
+					 : TrainingRedactionPolicy::from_environment(NULL);
+	self->selection_policy = selection_policy ? selection_policy : SftSelectionPolicy::create();
 
 	return self;
 }
@@ -1519,7 +1514,7 @@ struct sft_dataset_builder *sft_dataset_builder_new(
  * @exception SFTDatasetError when the sidecar is missing or malformed.
  */
 
-static const char *source_checksum(struct sft_dataset_builder *self, const char *episode_id)
+static const char *source_checksum(SftDatasetBuilder *self, const char *episode_id)
 {
 	char *path = sp_path_div(self->store->episodes, sp_cat(episode_id, ".sha256", NULL), NULL);
 	char *value = sp_fs_read_text(path);
@@ -1535,7 +1530,7 @@ static const char *source_checksum(struct sft_dataset_builder *self, const char 
 
 	value = sp_strip(value);
 
-	if (!sp_re_fullmatch_p("[0-9a-f]{64}", 0, value))
+	if (!Re::fullmatch_p("[0-9a-f]{64}", 0, value))
 		return static_cast<const char*>(sp_raise(&SFTDatasetError, "malformed source checksum for %s", episode_id));
 
 	return value;
@@ -1549,7 +1544,7 @@ static const char *source_checksum(struct sft_dataset_builder *self, const char 
  * @return True when the profile keeps it.
  */
 
-static bool profile_allows(struct sft_dataset_builder *self, enum sft_sample_type sample_type)
+static bool profile_allows(SftDatasetBuilder *self, enum sft_sample_type sample_type)
 {
 	const char *profile = self->configuration->profile;
 
@@ -1569,7 +1564,7 @@ static bool profile_allows(struct sft_dataset_builder *self, enum sft_sample_typ
  * @return True when the turn called a tool or saw a tool block.
  */
 
-static bool has_tool_context(const struct training_turn *turn)
+static bool has_tool_context(const TrainingTurn *turn)
 {
 	sp_val *message;
 
@@ -1599,17 +1594,17 @@ static bool has_tool_context(const struct training_turn *turn)
  * @return The distinct strings of a also in b, sorted.
  */
 
-static struct sp_strv *common_sorted(const struct sp_strv *a, const struct sp_strv *b)
+static Strv *common_sorted(const Strv *a, const Strv *b)
 {
-	struct sp_set *shared = sp_set_new();
+	Set *shared = Set::create();
 	size_t i;
 
 	for (i = 0; a && i < a->len; i++) {
-		if (sp_strv_contains(b, a->items[i]))
-			sp_set_add(shared, a->items[i]);
+		if (b->contains(a->items[i]))
+			Set::add(shared, a->items[i]);
 	}
 
-	return sp_set_sorted(shared);
+	return shared->sorted();
 }
 
 /**
@@ -1624,14 +1619,14 @@ static struct sp_strv *common_sorted(const struct sp_strv *a, const struct sp_st
  * @exception SFTDatasetError when the tool view is missing or the sample is malformed.
  */
 
-static struct sft_sample *make_sample(struct sft_dataset_builder *self,
-				      const struct training_episode *episode,
-				      const struct training_turn *turn,
+static SftSample *make_sample(SftDatasetBuilder *self,
+				      const TrainingEpisode *episode,
+				      const TrainingTurn *turn,
 				      enum sft_sample_type sample_type, const char *checksum)
 {
-	struct sft_sample *sample;
-	struct sp_strv *flags = sp_strv_new();
-	struct sp_strv *superseded;
+	SftSample *sample;
+	Strv *flags = Strv::create();
+	Strv *superseded;
 	enum length_status length_status;
 	enum review_status review = REVIEW_STATUS_AUTO_APPROVED;
 	sp_val *snapshot;
@@ -1656,7 +1651,7 @@ static struct sft_sample *make_sample(struct sft_dataset_builder *self,
 	snapshot = spv_get(episode->tool_views, turn->tool_view_hash);
 
 	if (!snapshot)
-		return static_cast<struct sft_sample*>(sp_raise(&SFTDatasetError, "selected turn references a missing tool view"));
+		return static_cast<SftSample*>(sp_raise(&SFTDatasetError, "selected turn references a missing tool view"));
 
 	tools = (turn->tools_enabled || has_tool_context(turn))
 			? sft_dataset_openai_tools(snapshot) : spv_list();
@@ -1678,8 +1673,7 @@ static struct sft_sample *make_sample(struct sft_dataset_builder *self,
 
 	unredacted_target = sft_dataset_canonical_bytes(target);
 	spv_append(context, target);
-	payload = training_redaction_policy_redact(
-		self->redaction_policy,
+	payload = self->redaction_policy->redact(
 		spv_dict_of("messages", context, "tools", tools, NULL), &redaction);
 	messages = spv_get(payload, "messages");
 	tools = spv_get(payload, "tools");
@@ -1710,7 +1704,7 @@ static struct sft_sample *make_sample(struct sft_dataset_builder *self,
 							   (int64_t)spv_len(messages) - 1, false) < 0)
 				return NULL;
 
-			sp_strv_push(flags, "context_trimmed");
+			flags->push("context_trimmed");
 		}
 	}
 
@@ -1720,22 +1714,22 @@ static struct sft_sample *make_sample(struct sft_dataset_builder *self,
 	length_status = approx_tokens > budget ? LENGTH_STATUS_OVERLONG : LENGTH_STATUS_EXPORTABLE;
 
 	if (target_changed) {
-		sp_strv_push(flags, "target_redacted");
+		flags->push("target_redacted");
 		review = REVIEW_STATUS_NEEDS_REVIEW;
 	} else if (spv_as_int(spv_get(redaction, "redaction_count"), 0)) {
-		sp_strv_push(flags, "input_redacted");
+		flags->push("input_redacted");
 	}
 
 	superseded = common_sorted(turn->memory_provenance_ids,
 				   self->configuration->superseded_memory_ids);
 
 	if (superseded->len) {
-		sp_strv_push(flags, "superseded_memory");
+		flags->push("superseded_memory");
 		review = REVIEW_STATUS_NEEDS_REVIEW;
 	}
 
 	if (length_status == LENGTH_STATUS_OVERLONG) {
-		sp_strv_push(flags, "overlong");
+		flags->push("overlong");
 		review = REVIEW_STATUS_NEEDS_REVIEW;
 	}
 
@@ -1754,7 +1748,7 @@ static struct sft_sample *make_sample(struct sft_dataset_builder *self,
 			       "policy", spv_int(self->selection_policy->version),
 			       NULL);
 
-	sample = sft_sample_new();
+	sample = SftSample::create();
 	sample->sample_id = sp_cat("sft_", sp_slice(sft_dataset_hash(identity), 0, 32), NULL);
 	sample->episode_id = episode->episode_id;
 	sample->source_turn_id = turn->turn_id;
@@ -1765,8 +1759,8 @@ static struct sft_sample *make_sample(struct sft_dataset_builder *self,
 	sample->tools = tools;
 	sample->target = target;
 	sample->target_message_index = (int64_t)spv_len(messages) - 1;
-	sample->sample_type = sft_sample_type_str(sample_type);
-	sample->source_labels = sp_strv_copy(turn->labels);
+	sample->sample_type = SftSample::type_str(sample_type);
+	sample->source_labels = turn->labels->copy();
 	sample->task_outcome = text_of(get_or(episode->outcome, "terminal_task_status",
 					      spv_str("")));
 	sample->verification_state = text_of(get_or(episode->outcome, "verification_status",
@@ -1774,23 +1768,23 @@ static struct sft_sample *make_sample(struct sft_dataset_builder *self,
 	sample->mutation_generation = turn->mutation_generation_after;
 
 	for (i = 0; i < turn->tool_calls->len; i++) {
-		const struct training_tool_call *call = static_cast<const struct training_tool_call*>(turn->tool_calls->items[i]);
+		const TrainingToolCall *call = static_cast<const TrainingToolCall*>(turn->tool_calls->items[i]);
 
 		if (call->action_id && call->action_id[0])
-			sp_strv_push(sample->tool_action_ids, call->action_id);
+			sample->tool_action_ids->push(call->action_id);
 	}
 
-	sample->recovery_turn_ids = sp_strv_copy(turn->recovers_turn_ids);
-	sample->provenance_classes = sp_strv_copy(turn->provenance);
-	sample->memory_provenance_ids = sp_strv_copy(turn->memory_provenance_ids);
+	sample->recovery_turn_ids = turn->recovers_turn_ids->copy();
+	sample->provenance_classes = turn->provenance->copy();
+	sample->memory_provenance_ids = turn->memory_provenance_ids->copy();
 	sample->redaction_status = spv_copy(redaction);
 	spv_set(sample->redaction_status, "target_changed", spv_bool(target_changed));
-	sample->quality_gates_passed = sp_strv_of("positive_episode", "primary_turn",
+	sample->quality_gates_passed = Strv::of("positive_episode", "primary_turn",
 						  "structure_valid", "external_policy",
 						  "export_redaction_applied", NULL);
 
 	if (!target_changed)
-		sp_strv_push(sample->quality_gates_passed, "target_unmodified");
+		sample->quality_gates_passed->push("target_unmodified");
 
 	sample->review_status = review_status_str(review);
 	sample->review_flags = flags;
@@ -1808,7 +1802,7 @@ static struct sft_sample *make_sample(struct sft_dataset_builder *self,
 	sample->system_prompt_hash = text_of(get_or(episode->provenance, "system_prompt_hash",
 						    spv_str("")));
 	sample->fingerprint = fingerprint;
-	sample->split = split_configuration_assign(self->configuration->split, split_group);
+	sample->split = self->configuration->split->assign(split_group);
 
 	return sample;
 }
@@ -1825,31 +1819,31 @@ static struct sft_sample *make_sample(struct sft_dataset_builder *self,
  *            sample is malformed.
  */
 
-static struct sft_sample *correction_sample(struct sft_dataset_builder *self,
-					    const struct training_episode *episode,
+static SftSample *correction_sample(SftDatasetBuilder *self,
+					    const TrainingEpisode *episode,
 					    const char *correction, const char *checksum)
 {
-	struct training_turn *turn = training_data_answer_turn(episode);
-	struct training_turn *corrected;
-	struct sft_sample *sample;
+	TrainingTurn *turn = training_data_answer_turn(episode);
+	TrainingTurn *corrected;
+	SftSample *sample;
 
 	if (!turn)
-		return static_cast<struct sft_sample*>(sp_raise(&SFTDatasetError, "a corrected episode has no answering turn"));
+		return static_cast<SftSample*>(sp_raise(&SFTDatasetError, "a corrected episode has no answering turn"));
 
-	corrected = SP_NEW(struct training_turn);
+	corrected = SP_NEW(TrainingTurn);
 	*corrected = *turn;
 	corrected->turn_id = sp_cat(turn->turn_id, ":correction", NULL);
 	corrected->assistant_output = correction;
-	corrected->tool_calls = sp_vec_new();
+	corrected->tool_calls = Vec::create();
 	sample = make_sample(self, episode, corrected, SFT_SAMPLE_TYPE_FINAL_RESPONSE, checksum);
 
 	if (!sample)
 		return NULL;
 
-	sample->review_flags = sp_strv_copy(sample->review_flags);
-	sp_strv_push(sample->review_flags, "operator_correction");
-	sample->quality_gates_passed = sp_strv_copy(sample->quality_gates_passed);
-	sp_strv_push(sample->quality_gates_passed, "operator_correction");
+	sample->review_flags = sample->review_flags->copy();
+	sample->review_flags->push("operator_correction");
+	sample->quality_gates_passed = sample->quality_gates_passed->copy();
+	sample->quality_gates_passed->push("operator_correction");
 
 	return sample;
 }
@@ -1876,7 +1870,7 @@ static void counter_add(sp_val *counter, const char *key, int64_t n)
 
 static sp_val *sorted_dict(const sp_val *d)
 {
-	struct sp_strv *keys = sp_strv_sorted(spv_keys(d));
+	Strv *keys = spv_keys(d)->sorted();
 	sp_val *out = spv_dict();
 	size_t i;
 
@@ -1911,38 +1905,38 @@ static int by_episode_id(const void *a, const void *b, void *ctx)
 
 static int by_sample_id(const void *a, const void *b, void *ctx)
 {
-	return strcmp(((const struct sft_sample *)a)->sample_id,
-		      ((const struct sft_sample *)b)->sample_id);
+	return strcmp(((const SftSample *)a)->sample_id,
+		      ((const SftSample *)b)->sample_id);
 }
 
 /**
  * @brief Adds a split to the set kept for one key of a leakage map.
  *
- * @param map    Key -> struct sp_set * of splits.
+ * @param map    Key -> Set * of splits.
  * @param key    The key.
  * @param split  The split.
  */
 
-static void add_split(struct sp_map *map, const char *key, const char *split)
+static void add_split(Map *map, const char *key, const char *split)
 {
-	struct sp_set *set = static_cast<struct sp_set*>(sp_map_get(map, key));
+	Set *set = static_cast<Set*>(map->get(key));
 
 	if (!set) {
-		set = sp_set_new();
-		sp_map_set(map, key, set);
+		set = Set::create();
+		map->set(key, set);
 	}
 
-	sp_set_add(set, split);
+	Set::add(set, split);
 }
 
 /**
  * @brief Tells whether any key of a leakage map has more than one split.
  *
- * @param map  Key -> struct sp_set * of splits.
+ * @param map  Key -> Set * of splits.
  * @return True when some key spans splits.
  */
 
-static bool leaks(const struct sp_map *map)
+static bool leaks(const Map *map)
 {
 	const char *key;
 	void *set;
@@ -1950,7 +1944,7 @@ static bool leaks(const struct sp_map *map)
 	SP_MAP_FOREACH(map, key, set) {
 		(void)key;
 
-		if (sp_set_len(static_cast<const struct sp_set*>(set)) > 1)
+		if (Set::len(static_cast<const Set*>(set)) > 1)
 			return true;
 	}
 
@@ -1960,19 +1954,19 @@ static bool leaks(const struct sp_map *map)
 /**
  * @brief Refuses samples whose episode, split group or content spans splits.
  *
- * @param samples  struct sft_sample *
+ * @param samples  SftSample *
  * @return 0; -1 with a pending SFTDatasetError.
  */
 
-static int check_leakage(const struct sp_vec *samples)
+static int check_leakage(const Vec *samples)
 {
-	struct sp_map *episode_splits = sp_map_new();
-	struct sp_map *group_splits = sp_map_new();
-	struct sp_map *fingerprint_splits = sp_map_new();
+	Map *episode_splits = Map::create();
+	Map *group_splits = Map::create();
+	Map *fingerprint_splits = Map::create();
 	size_t i;
 
 	for (i = 0; i < samples->len; i++) {
-		const struct sft_sample *sample = static_cast<const struct sft_sample*>(samples->items[i]);
+		const SftSample *sample = static_cast<const SftSample*>(samples->items[i]);
 
 		add_split(episode_splits, sample->episode_id, sample->split);
 		add_split(group_splits, sample->split_group_id, sample->split);
@@ -2016,7 +2010,7 @@ static int by_int(const void *a, const void *b, void *ctx)
  * @return The length; 0 when there is none.
  */
 
-static int64_t percentile(const struct sp_vec *lengths, double p)
+static int64_t percentile(const Vec *lengths, double p)
 {
 	int64_t last;
 	int64_t at;
@@ -2035,38 +2029,38 @@ static int64_t percentile(const struct sp_vec *lengths, double p)
  *
  * @param episodes    Dict of episode counts.
  * @param considered  Number of turns considered.
- * @param candidates  struct sft_sample *: every candidate before deduplication.
- * @param unique      struct sft_sample *: the unique candidates.
- * @param approved    struct sft_sample *: what ships.
+ * @param candidates  SftSample *: every candidate before deduplication.
+ * @param unique      SftSample *: the unique candidates.
+ * @param approved    SftSample *: what ships.
  * @param exclusions  Dict of exclusion counts.
  * @param projects    Dict of the episodes represented per project.
  * @return The report dict.
  */
 
 static sp_val *quality_report(const sp_val *episodes, int64_t considered,
-			      const struct sp_vec *candidates, const struct sp_vec *unique,
-			      const struct sp_vec *approved, const sp_val *exclusions,
+			      const Vec *candidates, const Vec *unique,
+			      const Vec *approved, const sp_val *exclusions,
 			      const sp_val *projects)
 {
 	sp_val *review = spv_dict();
 	sp_val *types = spv_dict();
 	sp_val *splits = spv_dict();
 	sp_val *tools = spv_dict();
-	struct sp_vec *lengths = sp_vec_new();
+	Vec *lengths = Vec::create();
 	int64_t trimmed = 0;
 	int64_t minimum = 0;
 	int64_t maximum = 0;
 	size_t i;
 
 	for (i = 0; i < unique->len; i++) {
-		const struct sft_sample *item = static_cast<const struct sft_sample*>(unique->items[i]);
+		const SftSample *item = static_cast<const SftSample*>(unique->items[i]);
 
 		counter_add(review, item->review_status, 1);
-		sp_vec_push(lengths, (void *)(intptr_t)item->token_count);
+		lengths->push((void *)(intptr_t)item->token_count);
 	}
 
 	for (i = 0; i < approved->len; i++) {
-		const struct sft_sample *item = static_cast<const struct sft_sample*>(approved->items[i]);
+		const SftSample *item = static_cast<const SftSample*>(approved->items[i]);
 		sp_val *message;
 
 		counter_add(types, item->sample_type, 1);
@@ -2084,11 +2078,11 @@ static sp_val *quality_report(const sp_val *episodes, int64_t considered,
 			}
 		}
 
-		if (sp_strv_contains(item->review_flags, "context_trimmed"))
+		if (item->review_flags->contains("context_trimmed"))
 			trimmed++;
 	}
 
-	sp_vec_sort(lengths, by_int, NULL);
+	lengths->sort(by_int, NULL);
 
 	if (lengths->len) {
 		minimum = (int64_t)(intptr_t)lengths->items[0];
@@ -2130,9 +2124,9 @@ static sp_val *quality_report(const sp_val *episodes, int64_t considered,
  * @return The number of draft files; -1 with a pending error.
  */
 
-static int64_t count_drafts(struct sft_dataset_builder *self)
+static int64_t count_drafts(SftDatasetBuilder *self)
 {
-	struct sp_strv *drafts = sp_fs_glob(self->store->drafts, "*.json");
+	Strv *drafts = sp_fs_glob(self->store->drafts, "*.json");
 
 	return drafts ? (int64_t)drafts->len : -1;
 }
@@ -2144,23 +2138,23 @@ static int64_t count_drafts(struct sft_dataset_builder *self)
  * @param episode     The episode.
  * @param checksum    Its checksum.
  * @param corrected   Its answering turn when the operator corrected it, else NULL.
- * @param candidates  struct sft_sample *, appended to.
+ * @param candidates  SftSample *, appended to.
  * @param rejections  Dict of rejection counts, updated.
  * @return 0; -1 with a pending error.
  */
 
-static int select_turns(struct sft_dataset_builder *self, const struct training_episode *episode,
-			const char *checksum, const struct training_turn *corrected,
-			struct sp_vec *candidates, sp_val *rejections)
+static int select_turns(SftDatasetBuilder *self, const TrainingEpisode *episode,
+			const char *checksum, const TrainingTurn *corrected,
+			Vec *candidates, sp_val *rejections)
 {
 	size_t i;
 	size_t j;
 
 	for (i = 0; i < episode->turns->len; i++) {
-		const struct training_turn *turn = static_cast<const struct training_turn*>(episode->turns->items[i]);
+		const TrainingTurn *turn = static_cast<const TrainingTurn*>(episode->turns->items[i]);
 		enum sft_sample_type sample_type = SFT_SAMPLE_TYPE_TOOL_ACTION;
-		struct sp_strv *reasons = NULL;
-		struct sft_sample *sample;
+		Strv *reasons = NULL;
+		SftSample *sample;
 		int selected;
 
 		/*
@@ -2173,7 +2167,7 @@ static int select_turns(struct sft_dataset_builder *self, const struct training_
 			continue;
 		}
 
-		selected = sft_selection_policy_select(self->selection_policy, episode, turn,
+		selected = self->selection_policy->select(episode, turn,
 						       self->configuration->allow_external_web,
 						       &sample_type, &reasons);
 
@@ -2182,7 +2176,7 @@ static int select_turns(struct sft_dataset_builder *self, const struct training_
 
 		if (!selected) {
 			if (!reasons->len)
-				reasons = sp_strv_of("policy_rejected", NULL);
+				reasons = Strv::of("policy_rejected", NULL);
 
 			for (j = 0; j < reasons->len; j++)
 				counter_add(rejections, reasons->items[j], 1);
@@ -2206,7 +2200,7 @@ static int select_turns(struct sft_dataset_builder *self, const struct training_
 			continue;
 		}
 
-		sp_vec_push(candidates, sample);
+		candidates->push(sample);
 	}
 
 	return 0;
@@ -2220,7 +2214,7 @@ static int select_turns(struct sft_dataset_builder *self, const struct training_
  * @return 0; -1 with a pending SFTDatasetError.
  */
 
-static int register_tool_views(const struct training_episode *episode, sp_val *tool_schemas)
+static int register_tool_views(const TrainingEpisode *episode, sp_val *tool_schemas)
 {
 	const char *view_hash;
 	sp_val *snapshot;
@@ -2248,23 +2242,22 @@ static int register_tool_views(const struct training_episode *episode, sp_val *t
 /**
  * @brief Curates every exportable sample the stored episodes support.
  *
- * @param self  The builder.
  * @return The result; NULL with a pending error.
  * @exception SFTDatasetError when a source episode or its checksum is corrupt,
  *            a tool view does not match its hash, or an episode, a split
  *            group or an exact duplicate spans more than one split.
  */
 
-struct sft_build_result *sft_dataset_builder_build(struct sft_dataset_builder *self)
+SftBuildResult *SftDatasetBuilder::build()
 {
-	struct sft_build_result *result = sft_build_result_new();
-	struct sp_vec *candidates = sp_vec_new();
-	struct sp_vec *metadata;
-	struct sp_vec *sorted;
-	struct sp_vec *unique = sp_vec_new();
-	struct sp_vec *approved = sp_vec_new();
-	struct sp_map *verdicts;
-	struct sp_map *corrections;
+	SftBuildResult *result = SftBuildResult::create();
+	Vec *candidates = Vec::create();
+	Vec *metadata;
+	Vec *sorted;
+	Vec *unique = Vec::create();
+	Vec *approved = Vec::create();
+	Map *verdicts;
+	Map *corrections;
 	sp_val *episode_counts = spv_dict();
 	sp_val *rejections = spv_dict();
 	sp_val *projects = spv_dict();
@@ -2279,25 +2272,25 @@ struct sft_build_result *sft_dataset_builder_build(struct sft_dataset_builder *s
 	counter_add(episode_counts, "failure", 0);
 	counter_add(episode_counts, "incomplete", 0);
 	counter_add(episode_counts, "excluded", 0);
-	drafts = count_drafts(self);
+	drafts = count_drafts(this);
 
 	if (drafts < 0)
 		return NULL;
 
 	spv_set_int(episode_counts, "incomplete", drafts);
-	metadata = training_store_iterate_metadata(self->store, NULL);
+	metadata = this->store->iterate_metadata(NULL);
 
 	if (!metadata)
 		return NULL;
 
-	metadata = sp_vec_copy(metadata);
-	sp_vec_sort(metadata, by_episode_id, NULL);
-	verdicts = training_store_operator_verdicts(self->store);
+	metadata = metadata->copy();
+	metadata->sort(by_episode_id, NULL);
+	verdicts = this->store->operator_verdicts();
 
 	if (!verdicts)
 		return NULL;
 
-	corrections = training_store_operator_corrections(self->store);
+	corrections = this->store->operator_corrections();
 
 	if (!corrections)
 		return NULL;
@@ -2310,27 +2303,27 @@ struct sft_build_result *sft_dataset_builder_build(struct sft_dataset_builder *s
 		const char *checksum;
 		const char *project;
 		const char *correction;
-		const struct training_turn *corrected = NULL;
-		struct training_episode *episode;
+		const TrainingTurn *corrected = NULL;
+		TrainingEpisode *episode;
 		sp_val *project_value;
 
-		episode = training_store_load_episode(self->store, episode_id);
+		episode = this->store->load_episode(episode_id);
 
 		if (!episode) {
 			if (sp_err_is(&TrainingStoreError))
-				return static_cast<struct sft_build_result*>(sp_raise(&SFTDatasetError, "corrupt source episode %s: %s",
+				return static_cast<SftBuildResult*>(sp_raise(&SFTDatasetError, "corrupt source episode %s: %s",
 						episode_id, sp_err_msg()));
 
 			return NULL;
 		}
 
-		checksum = source_checksum(self, episode_id);
+		checksum = source_checksum(this, episode_id);
 
 		if (!checksum)
 			return NULL;
 
 		if (!sp_streq(checksum, text_of(get_or(item, "checksum", spv_str("")))))
-			return static_cast<struct sft_build_result*>(sp_raise(&SFTDatasetError, "source manifest checksum mismatch: %s",
+			return static_cast<SftBuildResult*>(sp_raise(&SFTDatasetError, "source manifest checksum mismatch: %s",
 					episode_id));
 
 		spv_set_str(result->source_checksums, episode_id, checksum);
@@ -2354,8 +2347,8 @@ struct sft_build_result *sft_dataset_builder_build(struct sft_dataset_builder *s
 		project = spv_truthy(project_value) ? text_of(project_value) : "unknown";
 		considered += (int64_t)episode->turns->len;
 
-		if (self->configuration->project_filters->len &&
-		    !sp_strv_contains(self->configuration->project_filters, project)) {
+		if (this->configuration->project_filters->len &&
+		    !this->configuration->project_filters->contains(project)) {
 			counter_add(rejections, "project_filtered", (int64_t)episode->turns->len);
 			continue;
 		}
@@ -2365,14 +2358,14 @@ struct sft_build_result *sft_dataset_builder_build(struct sft_dataset_builder *s
 		 * the answer it replaces, whatever became of the rest.
 		 */
 
-		correction = static_cast<const char*>(sp_map_get(corrections, episode_id));
+		correction = static_cast<const char*>(corrections->get(episode_id));
 
-		if (sp_map_has(corrections, episode_id)) {
-			struct sft_sample *sample = correction_sample(self, episode, correction,
+		if (corrections->has(episode_id)) {
+			SftSample *sample = correction_sample(this, episode, correction,
 								      checksum);
 
 			if (sample) {
-				sp_vec_push(candidates, sample);
+				candidates->push(sample);
 			} else {
 				if (!sp_err_is(&SFTDatasetError))
 					return NULL;
@@ -2387,7 +2380,7 @@ struct sft_build_result *sft_dataset_builder_build(struct sft_dataset_builder *s
 		 * the automatic labels say.
 		 */
 
-		if (sp_streq(static_cast<const char*>(sp_map_get(verdicts, episode_id)), "bad")) {
+		if (sp_streq(static_cast<const char*>(verdicts->get(episode_id)), "bad")) {
 			counter_add(rejections, "operator_rejected", (int64_t)episode->turns->len);
 			continue;
 		}
@@ -2397,10 +2390,10 @@ struct sft_build_result *sft_dataset_builder_build(struct sft_dataset_builder *s
 		if (register_tool_views(episode, result->tool_schemas) < 0)
 			return NULL;
 
-		if (sp_map_has(corrections, episode_id))
+		if (corrections->has(episode_id))
 			corrected = training_data_answer_turn(episode);
 
-		if (select_turns(self, episode, checksum, corrected, candidates, rejections) < 0)
+		if (select_turns(this, episode, checksum, corrected, candidates, rejections) < 0)
 			return NULL;
 	}
 
@@ -2409,18 +2402,18 @@ struct sft_build_result *sft_dataset_builder_build(struct sft_dataset_builder *s
 	 * one, whatever order the store was walked in.
 	 */
 
-	sorted = sp_vec_copy(candidates);
-	sp_vec_sort(sorted, by_sample_id, NULL);
+	sorted = candidates->copy();
+	sorted->sort(by_sample_id, NULL);
 
 	for (i = 0; i < sorted->len; i++) {
-		struct sft_sample *sample = static_cast<struct sft_sample*>(sorted->items[i]);
-		struct sft_sample *existing = static_cast<struct sft_sample*>(spv_as_ptr(spv_get(by_fingerprint,
+		SftSample *sample = static_cast<SftSample*>(sorted->items[i]);
+		SftSample *existing = static_cast<SftSample*>(spv_as_ptr(spv_get(by_fingerprint,
 								 sample->fingerprint)));
 		sp_val *sources;
 
 		if (!existing) {
 			spv_set(by_fingerprint, sample->fingerprint, spv_ptr(sample, "sft_sample"));
-			sp_vec_push(unique, sample);
+			unique->push(sample);
 			continue;
 		}
 
@@ -2439,23 +2432,23 @@ struct sft_build_result *sft_dataset_builder_build(struct sft_dataset_builder *s
 	 */
 
 	for (i = 0; i < unique->len; i++) {
-		struct sft_sample *item = static_cast<struct sft_sample*>(unique->items[i]);
+		SftSample *item = static_cast<SftSample*>(unique->items[i]);
 
 		if (sp_streq(item->review_status, review_status_str(REVIEW_STATUS_AUTO_APPROVED)) &&
 		    sp_streq(item->length_status, length_status_str(LENGTH_STATUS_EXPORTABLE)))
-			sp_vec_push(approved, item);
+			approved->push(item);
 	}
 
 	for (i = 0; i < unique->len; i++) {
-		const struct sft_sample *sample = static_cast<const struct sft_sample*>(unique->items[i]);
+		const SftSample *sample = static_cast<const SftSample*>(unique->items[i]);
 
-		if (sp_strv_contains(sample->review_flags, "target_redacted"))
+		if (sample->review_flags->contains("target_redacted"))
 			counter_add(rejections, "secret_redaction_quarantine", 1);
 
-		if (sp_strv_contains(sample->review_flags, "overlong"))
+		if (sample->review_flags->contains("overlong"))
 			counter_add(rejections, "overlong", 1);
 
-		if (sp_strv_contains(sample->review_flags, "superseded_memory"))
+		if (sample->review_flags->contains("superseded_memory"))
 			counter_add(rejections, "superseded_memory", 1);
 	}
 
@@ -2527,7 +2520,7 @@ static int immutable_write(const char *path, const char *content)
  * @return 0; -1 with a pending error.
  */
 
-static int sft_dirs(struct sft_dataset_builder *self, const char *dirs[3])
+static int sft_dirs(SftDatasetBuilder *self, const char *dirs[3])
 {
 	char *root = sp_path_div(self->store->root, "datasets", "sft", NULL);
 	size_t i;
@@ -2550,7 +2543,6 @@ static int sft_dirs(struct sft_dataset_builder *self, const char *dirs[3])
  * Cheap and append-safe: it writes the immutable per-sample, per-schema and
  * per-episode files below datasets/sft in the store and never a trainer file.
  *
- * @param self     The builder.
  * @param episode  The stored episode.
  * @return Paths of the sample files; NULL with a pending error.
  * @exception SFTDatasetError when the source checksum is missing or malformed,
@@ -2559,11 +2551,10 @@ static int sft_dirs(struct sft_dataset_builder *self, const char *dirs[3])
  * @exception OSError when a file cannot be written.
  */
 
-struct sp_strv *sft_dataset_builder_persist_episode_candidates(
-	struct sft_dataset_builder *self, const struct training_episode *episode)
+Strv *SftDatasetBuilder::persist_episode_candidates(const TrainingEpisode *episode)
 {
-	const char *checksum = source_checksum(self, episode->episode_id);
-	struct sp_strv *written = sp_strv_new();
+	const char *checksum = source_checksum(this, episode->episode_id);
+	Strv *written = Strv::create();
 	sp_val *rows = spv_list();
 	const char *dirs[3];
 	const char *view_hash;
@@ -2574,7 +2565,7 @@ struct sp_strv *sft_dataset_builder_persist_episode_candidates(
 	if (!checksum)
 		return NULL;
 
-	if (sft_dirs(self, dirs) < 0)
+	if (sft_dirs(this, dirs) < 0)
 		return NULL;
 
 	SPV_DICT_FOREACH(episode->tool_views, view_hash, snapshot) {
@@ -2586,16 +2577,16 @@ struct sp_strv *sft_dataset_builder_persist_episode_candidates(
 	}
 
 	for (i = 0; i < episode->turns->len; i++) {
-		const struct training_turn *turn = static_cast<const struct training_turn*>(episode->turns->items[i]);
+		const TrainingTurn *turn = static_cast<const TrainingTurn*>(episode->turns->items[i]);
 		enum sft_sample_type sample_type = SFT_SAMPLE_TYPE_TOOL_ACTION;
-		struct sp_strv *reasons = NULL;
-		struct sft_sample *sample;
+		Strv *reasons = NULL;
+		SftSample *sample;
 		sp_val *value;
 		char *path;
 		int selected;
 
-		selected = sft_selection_policy_select(self->selection_policy, episode, turn,
-						       self->configuration->allow_external_web,
+		selected = this->selection_policy->select(episode, turn,
+						       this->configuration->allow_external_web,
 						       &sample_type, &reasons);
 
 		if (selected < 0)
@@ -2604,19 +2595,19 @@ struct sp_strv *sft_dataset_builder_persist_episode_candidates(
 		if (!selected)
 			continue;
 
-		sample = make_sample(self, episode, turn, sample_type, checksum);
+		sample = make_sample(this, episode, turn, sample_type, checksum);
 
 		if (!sample)
 			return NULL;
 
-		value = sft_sample_to_val(sample);
+		value = sample->to_val();
 		path = sp_path_div(dirs[0], sp_cat(sample->sample_id, ".json", NULL), NULL);
 
 		if (immutable_write(path, sp_cat(sft_dataset_canonical_bytes(value), "\n",
 						 NULL)) < 0)
 			return NULL;
 
-		sp_strv_push(written, path);
+		written->push(path);
 		spv_append(rows, spv_dict_of("sample_id", spv_str(sample->sample_id),
 					     "checksum", spv_str(sft_dataset_hash(value)), NULL));
 	}
@@ -2707,10 +2698,10 @@ static int write_text(const char *path, const char *text)
  * @return 0; -1 with a pending error.
  */
 
-static int persist_build_artifacts(struct sft_dataset_builder *self,
-				   const struct sft_build_result *result, const char *dataset_id)
+static int persist_build_artifacts(SftDatasetBuilder *self,
+				   const SftBuildResult *result, const char *dataset_id)
 {
-	struct sp_strv *ids = sp_strv_new();
+	Strv *ids = Strv::create();
 	const char *dirs[3];
 	const char *view_hash;
 	sp_val *snapshot;
@@ -2728,14 +2719,14 @@ static int persist_build_artifacts(struct sft_dataset_builder *self,
 	}
 
 	for (i = 0; i < result->all_samples->len; i++) {
-		const struct sft_sample *sample = static_cast<const struct sft_sample*>(result->all_samples->items[i]);
+		const SftSample *sample = static_cast<const SftSample*>(result->all_samples->items[i]);
 		char *path = sp_path_div(dirs[0], sp_cat(sample->sample_id, ".json", NULL), NULL);
 
 		if (immutable_write(path, sp_cat(sft_dataset_canonical_bytes(
-							 sft_sample_to_val(sample)), "\n", NULL)) < 0)
+							 sample->to_val()), "\n", NULL)) < 0)
 			return -1;
 
-		sp_strv_push(ids, sample->sample_id);
+		ids->push(sample->sample_id);
 	}
 
 	return immutable_write(
@@ -2744,7 +2735,7 @@ static int persist_build_artifacts(struct sft_dataset_builder *self,
 			       "schema_version", spv_int(SFT_DATASET_SFT_SCHEMA_VERSION),
 			       "dataset_id", spv_str(dataset_id),
 			       "source_episode_checksums", result->source_checksums,
-			       "sample_ids", spv_from_strv(sp_strv_sorted(ids)),
+			       "sample_ids", spv_from_strv(ids->sorted()),
 			       "duplicate_sources", result->duplicate_sources, NULL)),
 		       "\n", NULL));
 }
@@ -2760,37 +2751,37 @@ static char *human_report(const sp_val *report)
 {
 	sp_val *episodes = spv_get(report, "episodes");
 	sp_val *turns = spv_get(report, "turn_candidates");
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *key;
 	sp_val *value;
 
-	sp_buf_add(buf, "# SFT quality report\n\n");
-	sp_buf_addf(buf, "Finalized episodes: %s\n",
+	buf->add("# SFT quality report\n\n");
+	buf->addf("Finalized episodes: %s\n",
 		    spv_to_str(get_or(episodes, "finalized", spv_int(0))));
-	sp_buf_addf(buf, "Positive episodes: %s\n",
+	buf->addf("Positive episodes: %s\n",
 		    spv_to_str(get_or(episodes, "positive", spv_int(0))));
-	sp_buf_addf(buf, "Failure trajectories: %s\n",
+	buf->addf("Failure trajectories: %s\n",
 		    spv_to_str(get_or(episodes, "failure", spv_int(0))));
-	sp_buf_addf(buf, "Incomplete episodes: %s\n",
+	buf->addf("Incomplete episodes: %s\n",
 		    spv_to_str(get_or(episodes, "incomplete", spv_int(0))));
-	sp_buf_addf(buf, "Excluded episodes: %s\n\n",
+	buf->addf("Excluded episodes: %s\n\n",
 		    spv_to_str(get_or(episodes, "excluded", spv_int(0))));
-	sp_buf_addf(buf, "Turns considered: %s\n",
+	buf->addf("Turns considered: %s\n",
 		    spv_to_str(get_or(turns, "considered", spv_int(0))));
-	sp_buf_addf(buf, "Samples exported: %s\n\n",
+	buf->addf("Samples exported: %s\n\n",
 		    spv_to_str(get_or(turns, "selected", spv_int(0))));
-	sp_buf_add(buf, "## Exclusions\n");
+	buf->add("## Exclusions\n");
 
 	SPV_DICT_FOREACH(spv_get(report, "exclusion_reasons"), key, value) {
-		sp_buf_addf(buf, "\n- %s: %s", key, spv_to_str(value));
+		buf->addf("\n- %s: %s", key, spv_to_str(value));
 	}
 
 	if (spv_truthy(spv_get(report, "small_sample_warning")))
-		sp_buf_add(buf, "\n\nThe dataset is too small for statistically useful split claims.");
+		buf->add("\n\nThe dataset is too small for statistically useful split claims.");
 
-	sp_buf_add(buf, "\n");
+	buf->add("\n");
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -2802,15 +2793,15 @@ static char *human_report(const sp_val *report)
 
 static char *jsonl(const sp_val *rows)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	sp_val *row;
 
 	SPV_LIST_FOREACH(rows, row) {
-		sp_buf_add(buf, sft_dataset_canonical_bytes(row));
-		sp_buf_addc(buf, '\n');
+		buf->add(sft_dataset_canonical_bytes(row));
+		buf->addc('\n');
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -2823,7 +2814,7 @@ static char *jsonl(const sp_val *rows)
  * @return 0; -1 with a pending error.
  */
 
-static int write_dataset(struct sft_dataset_builder *self, const struct sft_build_result *result,
+static int write_dataset(SftDatasetBuilder *self, const SftBuildResult *result,
 			 const char *dataset_id, const char *dataset_dir)
 {
 	static const char *const splits[] = { "train", "validation", "test" };
@@ -2834,9 +2825,9 @@ static int write_dataset(struct sft_dataset_builder *self, const struct sft_buil
 	sp_val *provenance = spv_dict();
 	sp_val *views = spv_dict();
 	sp_val *sample_checksums = spv_dict();
-	struct sp_set *commits = sp_set_new();
-	struct sp_vec *sorted;
-	struct sp_vec *metadata;
+	Set *commits = Set::create();
+	Vec *sorted;
+	Vec *metadata;
 	sp_val *manifest;
 	const char *created = NULL;
 	const char *key;
@@ -2852,10 +2843,10 @@ static int write_dataset(struct sft_dataset_builder *self, const struct sft_buil
 		char *content;
 
 		for (j = 0; j < result->samples->len; j++) {
-			const struct sft_sample *sample = static_cast<const struct sft_sample*>(result->samples->items[j]);
+			const SftSample *sample = static_cast<const SftSample*>(result->samples->items[j]);
 
 			if (sp_streq(sample->split, splits[i]))
-				spv_append(rows, sft_sample_trainer_record(sample));
+				spv_append(rows, sample->trainer_record());
 		}
 
 		content = jsonl(rows);
@@ -2866,12 +2857,12 @@ static int write_dataset(struct sft_dataset_builder *self, const struct sft_buil
 		spv_set_str(checksums, name, sp_sha256_hex(content));
 	}
 
-	sorted = sp_vec_copy(result->all_samples);
-	sp_vec_sort(sorted, by_sample_id, NULL);
+	sorted = result->all_samples->copy();
+	sorted->sort(by_sample_id, NULL);
 
 	for (i = 0; i < sorted->len; i++) {
-		const struct sft_sample *sample = static_cast<const struct sft_sample*>(sorted->items[i]);
-		sp_val *rich = sft_sample_to_val(sample);
+		const SftSample *sample = static_cast<const SftSample*>(sorted->items[i]);
+		sp_val *rich = sample->to_val();
 
 		spv_del(rich, "messages");
 		spv_del(rich, "tools");
@@ -2887,7 +2878,7 @@ static int write_dataset(struct sft_dataset_builder *self, const struct sft_buil
 		return -1;
 
 	spv_set_str(checksums, "sample-manifest.jsonl", sp_sha256_hex(side));
-	metadata = training_store_iterate_metadata(self->store, NULL);
+	metadata = self->store->iterate_metadata(NULL);
 
 	if (!metadata)
 		return -1;
@@ -2907,17 +2898,17 @@ static int write_dataset(struct sft_dataset_builder *self, const struct sft_buil
 	}
 
 	for (i = 0; i < result->all_samples->len; i++) {
-		const struct sft_sample *sample = static_cast<const struct sft_sample*>(result->all_samples->items[i]);
+		const SftSample *sample = static_cast<const SftSample*>(result->all_samples->items[i]);
 
 		if (sample->harness_commit && sample->harness_commit[0])
-			sp_set_add(commits, sample->harness_commit);
+			Set::add(commits, sample->harness_commit);
 
 		spv_set_str(sample_checksums, sample->sample_id,
-			    sft_dataset_hash(sft_sample_to_val(sample)));
+			    sft_dataset_hash(sample->to_val()));
 	}
 
 	for (i = 0; i < result->samples->len; i++) {
-		const struct sft_sample *sample = static_cast<const struct sft_sample*>(result->samples->items[i]);
+		const SftSample *sample = static_cast<const SftSample*>(result->samples->items[i]);
 
 		counter_add(sample_counts, sample->split, 1);
 		counter_add(type_counts, sample->sample_type, 1);
@@ -2939,7 +2930,7 @@ static int write_dataset(struct sft_dataset_builder *self, const struct sft_buil
 		"creation_timestamp", spv_str(created ? created : "1970-01-01T00:00:00+00:00"),
 		"source_training_store", spv_str(self->store->root),
 		"source_episode_count", spv_int((int64_t)spv_len(result->source_checksums)),
-		"source_harness_commits", spv_from_strv(sp_set_sorted(commits)),
+		"source_harness_commits", spv_from_strv(commits->sorted()),
 		"selection_policy_version", spv_int(self->selection_policy->version),
 		"exporter_profile", spv_str(self->configuration->profile),
 		"exporter_version", spv_int(SFT_DATASET_SFT_EXPORTER_VERSION),
@@ -2960,7 +2951,7 @@ static int write_dataset(struct sft_dataset_builder *self, const struct sft_buil
 		"output_checksums", checksums,
 		"source_episode_checksums", result->source_checksums,
 		"source_sample_checksums", sample_checksums,
-		"tool_schema_registry", spv_from_strv(sp_strv_sorted(spv_keys(result->tool_schemas))),
+		"tool_schema_registry", spv_from_strv(spv_keys(result->tool_schemas)->sorted()),
 		"small_sample_warning", spv_get(result->report, "small_sample_warning"),
 		NULL);
 
@@ -2984,25 +2975,22 @@ static int write_dataset(struct sft_dataset_builder *self, const struct sft_buil
  * per split, the sample manifest, the dataset manifest and the quality
  * report.
  *
- * @param self              The builder.
  * @param output_directory  Directory below which the dataset directory goes.
  * @param dry_run           Builds and validates without writing anything.
  * @param report_only       Same: nothing is written.
  * @param dataset_dir       Receives the dataset directory, NULL when nothing
  *                          was written; may be NULL.
  * @return The build result; NULL with a pending error.
- * @exception SFTDatasetError as sft_dataset_builder_build(), or when an
+ * @exception SFTDatasetError as SftDatasetBuilder::build(), or when an
  *            immutable stored file differs from what would be written.
  * @exception OSError when a file cannot be written.
  */
 
-struct sft_build_result *sft_dataset_builder_materialize(struct sft_dataset_builder *self,
-							 const char *output_directory,
-							 bool dry_run, bool report_only,
-							 const char **dataset_dir)
+SftBuildResult *SftDatasetBuilder::materialize(const char *output_directory, bool dry_run,
+							bool report_only, const char **dataset_dir)
 {
-	struct sft_build_result *result = sft_dataset_builder_build(self);
-	struct sft_export_configuration *config = self->configuration;
+	SftBuildResult *result = this->build();
+	SftExportConfiguration *config = this->configuration;
 	char *output_root;
 	char *dataset_id;
 	char *directory;
@@ -3024,15 +3012,15 @@ struct sft_build_result *sft_dataset_builder_materialize(struct sft_dataset_buil
 
 	logical = spv_dict_of("sources", result->source_checksums,
 			      "profile", spv_str(config->profile),
-			      "split", split_configuration_to_val(config->split),
-			      "policy", spv_int(self->selection_policy->version),
+			      "split", config->split->to_val(),
+			      "policy", spv_int(this->selection_policy->version),
 			      "external", spv_bool(config->allow_external_web),
 			      "max_tokens", spv_int(config->max_approximate_tokens),
 			      "projects", spv_from_strv(config->project_filters),
 			      NULL);
 	dataset_id = sp_cat("sft_", sp_slice(sft_dataset_hash(logical), 0, 20), NULL);
 
-	if (persist_build_artifacts(self, result, dataset_id) < 0)
+	if (persist_build_artifacts(this, result, dataset_id) < 0)
 		return NULL;
 
 	directory = sp_path_div(output_root, dataset_id, NULL);
@@ -3040,7 +3028,7 @@ struct sft_build_result *sft_dataset_builder_materialize(struct sft_dataset_buil
 	if (sp_fs_mkdir(directory, 0700, true, true) < 0)
 		return NULL;
 
-	if (write_dataset(self, result, dataset_id, directory) < 0)
+	if (write_dataset(this, result, dataset_id, directory) < 0)
 		return NULL;
 
 	if (dataset_dir)

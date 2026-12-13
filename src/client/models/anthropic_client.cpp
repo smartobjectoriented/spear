@@ -47,38 +47,13 @@ SP_EXC_DEFINE(anthropic_WorkloadIdentityError, anthropic_AnthropicError);
 #define AUTH_TYPE_OIDC_FEDERATION "oidc_federation"
 #define AUTH_TYPE_USER_OAUTH "user_oauth"
 
-/** @brief Where a set of credentials gets its tokens. */
-
-enum credentials_kind {
-	CREDENTIALS_STATIC,  /**< A fixed token. */
-	CREDENTIALS_PROFILE, /**< A profile on disk. */
-};
-
-/**
- * @brief A resolved way of obtaining bearer tokens, and the token cache
- *        of the client that uses it.
- */
-
-struct anthropic_credentials {
-	enum credentials_kind kind;
-	const char *token;            /**< CREDENTIALS_STATIC: the token. */
-	const char *profile;          /**< CREDENTIALS_PROFILE: its name. */
-	const char *config_path;      /**< configs/<profile>.json. */
-	const char *bound_base_url;   /**< The owning client's URL, or NULL. */
-	sp_val *config;               /**< Parsed config, once loaded. */
-	const char *credentials_path; /**< Set when the config is loaded. */
-	const char *base_url;         /**< Host of token exchanges. */
-	struct anthropic_access_token *cached; /**< The client's cached token. */
-	bool next_force;              /**< Force the next mint (after a 401). */
-};
-
 /**
  * @brief The logger of this client.
  *
  * @return The logger.
  */
 
-static struct sp_logger *logger(void)
+static Logger *logger(void)
 {
 	return sp_log_get("anthropic");
 }
@@ -300,9 +275,9 @@ static int require_https(const char *url, const char *field)
  * @return The credentials.
  */
 
-static struct anthropic_credentials *static_credentials(const char *token)
+static AnthropicCredentials *static_credentials(const char *token)
 {
-	struct anthropic_credentials *self = SP_NEW(struct anthropic_credentials);
+	AnthropicCredentials *self = SP_NEW(AnthropicCredentials);
 
 	self->kind = CREDENTIALS_STATIC;
 	self->token = token;
@@ -317,9 +292,9 @@ static struct anthropic_credentials *static_credentials(const char *token)
  * @return The credentials; NULL with a pending error for an unsafe name.
  */
 
-static struct anthropic_credentials *profile_credentials(const char *profile)
+static AnthropicCredentials *profile_credentials(const char *profile)
 {
-	struct anthropic_credentials *self = SP_NEW(struct anthropic_credentials);
+	AnthropicCredentials *self = SP_NEW(AnthropicCredentials);
 
 	self->kind = CREDENTIALS_PROFILE;
 	self->profile = profile ? profile : active_profile();
@@ -345,7 +320,7 @@ static struct anthropic_credentials *profile_credentials(const char *profile)
  * @return The URL without a trailing slash.
  */
 
-static const char *resolve_base_url(const struct anthropic_credentials *self,
+static const char *resolve_base_url(const AnthropicCredentials *self,
 				    const sp_val *config)
 {
 	if (spv_truthy(spv_get(config, "base_url")))
@@ -394,7 +369,7 @@ static void fill_missing_from_env(sp_val *config, sp_val *auth)
  * @return The config; NULL with a pending anthropic_AnthropicError.
  */
 
-static sp_val *load_config(struct anthropic_credentials *self)
+static sp_val *load_config(AnthropicCredentials *self)
 {
 	sp_val *config, *auth;
 	const char *override;
@@ -479,7 +454,7 @@ static sp_val *load_config(struct anthropic_credentials *self)
  * @return 0, or -1 with a pending anthropic_AnthropicError.
  */
 
-static int bind_base_url(struct anthropic_credentials *self, const char *base_url)
+static int bind_base_url(AnthropicCredentials *self, const char *base_url)
 {
 	char *bound;
 
@@ -505,17 +480,16 @@ static int bind_base_url(struct anthropic_credentials *self, const char *base_ur
 /**
  * @brief Headers the profile wants on every request.
  *
- * @param self  The credentials.
  * @return A dict of str, e.g. {"anthropic-workspace-id": ...}; empty for
  *         credentials that come from no profile.
  */
 
-sp_val *anthropic_credentials_extra_headers(const struct anthropic_credentials *self)
+sp_val *AnthropicCredentials::extra_headers() const
 {
-	struct anthropic_credentials *mutable_self = (struct anthropic_credentials *)self;
+	AnthropicCredentials *mutable_self = (AnthropicCredentials *)this;
 	sp_val *headers = spv_dict(), *config, *workspace_id;
 
-	if (self->kind != CREDENTIALS_PROFILE)
+	if (this->kind != CREDENTIALS_PROFILE)
 		return headers;
 
 	config = load_config(mutable_self);
@@ -541,18 +515,17 @@ sp_val *anthropic_credentials_extra_headers(const struct anthropic_credentials *
 /**
  * @brief The API host the profile is configured for.
  *
- * @param self  The credentials.
  * @return The URL without a trailing "/", or NULL when the profile names none.
  */
 
-const char *anthropic_credentials_base_url(const struct anthropic_credentials *self)
+const char *AnthropicCredentials::get_base_url() const
 {
 	sp_val *config;
 
-	if (self->kind != CREDENTIALS_PROFILE)
+	if (this->kind != CREDENTIALS_PROFILE)
 		return NULL;
 
-	config = load_config((struct anthropic_credentials *)self);
+	config = load_config((AnthropicCredentials *)this);
 
 	if (!config) {
 		sp_err_clear();
@@ -570,7 +543,7 @@ const char *anthropic_credentials_base_url(const struct anthropic_credentials *s
  * @brief Runs steps 2 to 4 of the resolution described at the top of this file.
  *
  * Selecting a credential is not holding one: a profile left behind by a
- * sign-out still resolves here. anthropic_credentials_token() settles it.
+ * sign-out still resolves here. AnthropicCredentials::get_token() settles it.
  *
  * @param base_url  Where token exchanges go unless the profile names its own
  *                  host; NULL for the default URL.
@@ -583,9 +556,9 @@ const char *anthropic_credentials_base_url(const struct anthropic_credentials *s
  *            neither https nor a loopback http address.
  */
 
-struct anthropic_credentials *anthropic_client_default_credentials(const char *base_url)
+AnthropicCredentials *AnthropicClient::default_credentials(const char *base_url)
 {
-	struct anthropic_credentials *creds;
+	AnthropicCredentials *creds;
 	const char *auth_token;
 	char *pointer;
 
@@ -613,7 +586,7 @@ struct anthropic_credentials *anthropic_client_default_credentials(const char *b
 		creds = profile_credentials(NULL);
 
 		if (!creds || bind_base_url(creds, base_url) < 0 ||
-		    !anthropic_credentials_extra_headers(creds))
+		    !creds->extra_headers())
 			return NULL;
 
 		return creds;
@@ -625,7 +598,7 @@ struct anthropic_credentials *anthropic_client_default_credentials(const char *b
 		if (!creds || bind_base_url(creds, base_url) < 0)
 			return NULL;
 
-		if (!anthropic_credentials_extra_headers(creds)) {
+		if (!creds->extra_headers()) {
 			if (sp_err_is(&anthropic_AnthropicError))
 				sp_err_clear();
 
@@ -688,7 +661,7 @@ static int coerce_expires_at(const sp_val *value, const char *source, sp_val **o
  * @return The dict; NULL with a pending anthropic_AnthropicError.
  */
 
-static sp_val *read_credentials(struct anthropic_credentials *self)
+static sp_val *read_credentials(AnthropicCredentials *self)
 {
 	const char *path = self->credentials_path;
 	struct sp_stat st;
@@ -730,7 +703,7 @@ static sp_val *read_credentials(struct anthropic_credentials *self)
 				"600 %s` before retrying.", path, mode, path));
 
 	if (mode & 0070)
-		sp_logger_warning(logger(),
+		logger()->warning(
 				  "Credentials file at %s is group-readable (mode %#o); consider "
 				  "`chmod 600 %s`.", path, mode, path);
 
@@ -791,7 +764,7 @@ static sp_val *read_credentials(struct anthropic_credentials *self)
  * @return 0, or -1 with a pending OSError.
  */
 
-static int write_credentials(struct anthropic_credentials *self, const sp_val *data)
+static int write_credentials(AnthropicCredentials *self, const sp_val *data)
 {
 	struct sp_atomic_opts opts = { 0 };
 	char *parent = sp_path_dirname(self->credentials_path);
@@ -880,13 +853,13 @@ static void *raise_workload_error(const char *message, int status, sp_val *body,
  * @return The new token; NULL with a pending error.
  */
 
-static struct anthropic_access_token *refresh_user_oauth(struct anthropic_credentials *self,
+static struct anthropic_access_token *refresh_user_oauth(AnthropicCredentials *self,
 							 sp_val *creds, const char *refresh_token,
 							 const char *client_id)
 {
 	struct anthropic_access_token *token;
-	struct sp_http_req *req;
-	struct sp_http_resp *resp;
+	HttpReq *req;
+	HttpResp *resp;
 	sp_val *payload, *raw_expires_in, *redacted;
 	const char *request_id, *new_access, *new_refresh;
 	char *body, *message;
@@ -895,13 +868,13 @@ static struct anthropic_access_token *refresh_user_oauth(struct anthropic_creden
 	body = sp_json_dumps(spv_dict_of("grant_type", spv_str("refresh_token"),
 					 "refresh_token", spv_str(refresh_token),
 					 "client_id", spv_str(client_id), NULL));
-	req = sp_http_req_new("POST", sp_cat(self->base_url, TOKEN_ENDPOINT, NULL));
-	sp_http_req_header(req, "Content-Type", "application/json");
+	req = HttpReq::create("POST", sp_cat(self->base_url, TOKEN_ENDPOINT, NULL));
+	req->header("Content-Type", "application/json");
 
 	/* Only the OAuth flag: the federation one would misroute this grant. */
 
-	sp_http_req_header(req, "anthropic-beta", ANTHROPIC_CLIENT_OAUTH_BETA);
-	sp_http_req_header(req, "User-Agent", OPENAI_CLIENT_USER_AGENT);
+	req->header("anthropic-beta", ANTHROPIC_CLIENT_OAUTH_BETA);
+	req->header("User-Agent", OPENAI_CLIENT_USER_AGENT);
 	req->body = body;
 	req->body_len = strlen(body);
 	req->timeout = TOKEN_EXCHANGE_TIMEOUT;
@@ -919,7 +892,7 @@ static struct anthropic_access_token *refresh_user_oauth(struct anthropic_creden
 		return static_cast<struct anthropic_access_token*>(raise_workload_error(message, 0, NULL, NULL));
 	}
 
-	request_id = sp_http_resp_header(resp, "request-id");
+	request_id = resp->header("request-id");
 	payload = sp_json_loads(resp->body);
 
 	if (!payload && sp_err())
@@ -997,7 +970,7 @@ static struct anthropic_access_token *refresh_user_oauth(struct anthropic_creden
  * @return The token; NULL with a pending error.
  */
 
-static struct anthropic_access_token *call_user_oauth(struct anthropic_credentials *self,
+static struct anthropic_access_token *call_user_oauth(AnthropicCredentials *self,
 						      const sp_val *auth, bool force_refresh)
 {
 	struct anthropic_access_token *token = SP_NEW(struct anthropic_access_token);
@@ -1059,7 +1032,6 @@ static struct anthropic_access_token *call_user_oauth(struct anthropic_credentia
  * credentials file atomically. A profile of another authentication type is
  * refused.
  *
- * @param self           The credentials.
  * @param force_refresh  Ignore any stored token that still looks fresh.
  * @return The token; NULL with a pending error when there is nothing to
  *         mint from or the exchange fails.
@@ -1069,21 +1041,20 @@ static struct anthropic_access_token *call_user_oauth(struct anthropic_credentia
  *            exchange or cannot be reached.
  */
 
-struct anthropic_access_token *anthropic_credentials_token(struct anthropic_credentials *self,
-							    bool force_refresh)
+struct anthropic_access_token *AnthropicCredentials::get_token(bool force_refresh)
 {
 	struct anthropic_access_token *token;
 	sp_val *config;
 	const char *auth_type;
 
-	if (self->kind == CREDENTIALS_STATIC) {
+	if (this->kind == CREDENTIALS_STATIC) {
 		token = SP_NEW(struct anthropic_access_token);
-		token->token = self->token;
+		token->token = this->token;
 
 		return token;
 	}
 
-	config = load_config(self);
+	config = load_config(this);
 
 	if (!config)
 		return NULL;
@@ -1091,20 +1062,20 @@ struct anthropic_access_token *anthropic_credentials_token(struct anthropic_cred
 	auth_type = spv_get_str(spv_get(config, "authentication"), "type");
 
 	if (sp_streq(auth_type, AUTH_TYPE_USER_OAUTH))
-		return call_user_oauth(self, spv_get(config, "authentication"), force_refresh);
+		return call_user_oauth(this, spv_get(config, "authentication"), force_refresh);
 
 	if (sp_streq(auth_type, AUTH_TYPE_OIDC_FEDERATION))
 		return static_cast<struct anthropic_access_token*>(sp_raise(&anthropic_AnthropicError,
 				"Profile %s at %s uses authentication.type %s, which this client "
 				"does not support; set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN "
 				"instead.",
-				sp_repr(self->profile), self->config_path,
+				sp_repr(this->profile), this->config_path,
 				sp_repr(AUTH_TYPE_OIDC_FEDERATION)));
 
 	return static_cast<struct anthropic_access_token*>(sp_raise(&anthropic_AnthropicError,
 			"Unknown authentication.type %s at %s. Expected %s or %s.",
 			spv_repr(spv_get(spv_get(config, "authentication"), "type")),
-			self->config_path, sp_repr(AUTH_TYPE_OIDC_FEDERATION),
+			this->config_path, sp_repr(AUTH_TYPE_OIDC_FEDERATION),
 			sp_repr(AUTH_TYPE_USER_OAUTH)));
 }
 
@@ -1115,15 +1086,15 @@ struct anthropic_access_token *anthropic_credentials_token(struct anthropic_cred
  * @return The token; NULL with a pending error.
  */
 
-static struct anthropic_access_token *call_provider(struct anthropic_credentials *self)
+static struct anthropic_access_token *call_provider(AnthropicCredentials *self)
 {
 	bool force = self->next_force;
-	struct anthropic_access_token *token = anthropic_credentials_token(self, force);
+	struct anthropic_access_token *token = self->get_token(force);
 
 	if (!token && sp_err_is(&anthropic_WorkloadIdentityError) &&
 	    spv_get_int(sp_err_payload(), "status_code", 0) == 401) {
 		sp_err_clear();
-		token = anthropic_credentials_token(self, true);
+		token = self->get_token(true);
 	}
 
 	if (token)
@@ -1143,7 +1114,7 @@ static struct anthropic_access_token *call_provider(struct anthropic_credentials
  * @return The token text; NULL with a pending error.
  */
 
-static const char *cached_token(struct anthropic_credentials *self)
+static const char *cached_token(AnthropicCredentials *self)
 {
 	struct anthropic_access_token *cached = self->cached, *fresh;
 	double remaining;
@@ -1164,7 +1135,7 @@ static const char *cached_token(struct anthropic_credentials *self)
 				if (!sp_err_is(&Exception))
 					return NULL;
 
-				sp_logger_warning(logger(), "Advisory token refresh failed: %s",
+				logger()->warning("Advisory token refresh failed: %s",
 						  sp_err_msg());
 				sp_err_clear();
 
@@ -1193,7 +1164,7 @@ static const char *cached_token(struct anthropic_credentials *self)
  * @param self  The credentials.
  */
 
-static void invalidate(struct anthropic_credentials *self)
+static void invalidate(AnthropicCredentials *self)
 {
 	self->cached = NULL;
 	self->next_force = true;
@@ -1248,14 +1219,14 @@ static const struct anthropic_client_ops http_ops = { http_request, http_stream 
  *            profile is broken.
  */
 
-struct anthropic_client *anthropic_client_new(const struct anthropic_client_opts *opts)
+AnthropicClient *AnthropicClient::create(const struct anthropic_client_opts *opts)
 {
 	static const struct anthropic_client_opts defaults = {};
-	struct anthropic_client *self = SP_NEW(struct anthropic_client);
-	struct anthropic_credentials *credentials;
+	AnthropicClient *self = SP_NEW(AnthropicClient);
+	AnthropicCredentials *credentials;
 	sp_val *headers = spv_dict(), *credential_headers = NULL;
 	const char *base_url, *custom, *profile_url;
-	struct sp_strv *lines;
+	Strv *lines;
 	char *name, *value;
 	bool explicit_url;
 	size_t i;
@@ -1295,7 +1266,7 @@ struct anthropic_client *anthropic_client_new(const struct anthropic_client_opts
 
 	if (opts->profile) {
 		if (credentials)
-			return static_cast<struct anthropic_client*>(sp_raise(&TypeError,
+			return static_cast<AnthropicClient*>(sp_raise(&TypeError,
 					"Pass at most one of `credentials=`, `config=`, or `profile=`."));
 
 		credentials = profile_credentials(opts->profile);
@@ -1303,30 +1274,30 @@ struct anthropic_client *anthropic_client_new(const struct anthropic_client_opts
 		if (!credentials)
 			return NULL;
 
-		credential_headers = anthropic_credentials_extra_headers(credentials);
+		credential_headers = credentials->extra_headers();
 
 		if (!credential_headers)
 			return NULL;
 
-		profile_url = anthropic_credentials_base_url(credentials);
+		profile_url = credentials->get_base_url();
 
 		if (!explicit_url && profile_url)
 			base_url = profile_url;
 	}
 
 	if (!credentials && !self->api_key && !self->auth_token) {
-		credentials = anthropic_client_default_credentials(base_url);
+		credentials = AnthropicClient::default_credentials(base_url);
 
 		if (!credentials && sp_err())
 			return NULL;
 
 		if (credentials) {
-			credential_headers = anthropic_credentials_extra_headers(credentials);
+			credential_headers = credentials->extra_headers();
 
 			if (!credential_headers)
 				return NULL;
 
-			profile_url = anthropic_credentials_base_url(credentials);
+			profile_url = credentials->get_base_url();
 
 			if (!explicit_url && profile_url)
 				base_url = profile_url;
@@ -1375,10 +1346,10 @@ struct anthropic_client *anthropic_client_new(const struct anthropic_client_opts
  * @return The client.
  */
 
-struct anthropic_client *anthropic_client_new_with_ops(const struct anthropic_client_ops *ops,
-							void *self, const char *base_url)
+AnthropicClient *AnthropicClient::new_with_ops(const struct anthropic_client_ops *ops,
+						       void *self, const char *base_url)
 {
-	struct anthropic_client *client = SP_NEW(struct anthropic_client);
+	AnthropicClient *client = SP_NEW(AnthropicClient);
 
 	client->base_url = base_url ? base_url : "";
 	client->timeout = ANTHROPIC_CLIENT_DEFAULT_TIMEOUT;
@@ -1397,7 +1368,6 @@ struct anthropic_client *anthropic_client_new_with_ops(const struct anthropic_cl
  *
  * POST <base_url>v1/messages.
  *
- * @param client  The client.
  * @param params  The request.
  * @return The message object: "id", "type", "role", "model", "content" (a
  *         list of blocks), "stop_reason", "stop_sequence", "usage"; NULL with
@@ -1416,7 +1386,7 @@ struct anthropic_client *anthropic_client_new_with_ops(const struct anthropic_cl
  * @exception KeyboardInterrupt when interrupted.
  */
 
-sp_val *anthropic_client_messages_create(struct anthropic_client *client, const sp_val *params)
+sp_val *AnthropicClient::messages_create(const sp_val *params)
 {
 	int64_t max_tokens;
 
@@ -1432,7 +1402,7 @@ sp_val *anthropic_client_messages_create(struct anthropic_client *client, const 
 				"https://docs.anthropic.com/en/api/errors#long-requests "
 				"for more details"));
 
-	return client->ops->request(client->self, "POST", "/v1/messages", params);
+	return this->ops->request(this->self, "POST", "/v1/messages", params);
 }
 
 /**
@@ -1468,7 +1438,7 @@ static int accumulate(void *ctx, sp_val *event)
 			return rc;
 	}
 
-	acc->snapshot = anthropic_client_accumulate_event(acc->snapshot, event);
+	acc->snapshot = AnthropicClient::accumulate_event(acc->snapshot, event);
 
 	if (!acc->snapshot)
 		return -1;
@@ -1496,7 +1466,6 @@ static int accumulate(void *ctx, sp_val *event)
  * it reports. on_event sees every event before it is applied, on_text every
  * text delta after it.
  *
- * @param client     The client.
  * @param params     The request, as for the non-streaming call.
  * @param on_text    Receives each text delta; may be NULL.
  * @param text_ctx   Context of on_text.
@@ -1521,16 +1490,16 @@ static int accumulate(void *ctx, sp_val *event)
  *            pending.
  */
 
-sp_val *anthropic_client_messages_stream(struct anthropic_client *client, const sp_val *params,
-					 anthropic_client_text_fn on_text, void *text_ctx,
-					 anthropic_client_event_fn on_event, void *event_ctx)
+sp_val *AnthropicClient::messages_stream(const sp_val *params, anthropic_client_text_fn on_text,
+					 void *text_ctx, anthropic_client_event_fn on_event,
+					 void *event_ctx)
 {
 	struct stream_acc acc = { NULL, on_text, text_ctx, on_event, event_ctx };
 	sp_val *request = params ? spv_copy(params) : spv_dict();
 
 	spv_set_bool(request, "stream", true);
 
-	if (client->ops->stream(client->self, "POST", "/v1/messages", request, accumulate,
+	if (this->ops->stream(this->self, "POST", "/v1/messages", request, accumulate,
 				&acc) < 0)
 		return NULL;
 
@@ -1582,7 +1551,7 @@ static int decode_tool_input(sp_val *block, bool strict)
 /**
  * @brief Applies one stream event to the message being accumulated.
  *
- * The rules are those listed with anthropic_client_messages_stream().
+ * The rules are those listed with AnthropicClient::messages_stream().
  *
  * @param snapshot  The message so far; NULL before "message_start".
  * @param event     The decoded event.
@@ -1593,7 +1562,7 @@ static int decode_tool_input(sp_val *block, bool strict)
  * @exception ValueError when a tool's streamed input is not valid JSON.
  */
 
-sp_val *anthropic_client_accumulate_event(sp_val *snapshot, const sp_val *event)
+sp_val *AnthropicClient::accumulate_event(sp_val *snapshot, const sp_val *event)
 {
 	const char *type = spv_get_str(event, "type");
 	sp_val *content, *block, *delta, *usage, *event_usage, *citations, *value;
@@ -1798,7 +1767,7 @@ static void *raise_status(int64_t status, const sp_val *headers, const char *tex
  * @exception anthropic_APIStatusError or its subtype for the status.
  */
 
-void *anthropic_client_raise_status_error(int64_t status, const sp_val *headers, const char *text)
+void *AnthropicClient::raise_status_error(int64_t status, const sp_val *headers, const char *text)
 {
 	sp_val *body = NULL;
 	char *message, *stripped;
@@ -1851,7 +1820,7 @@ static void *raise_connection_error(bool timeout)
 
 static void header_put(sp_val *headers, const char *name, const char *value)
 {
-	struct sp_strv *keys = spv_keys(headers);
+	Strv *keys = spv_keys(headers);
 	size_t i;
 
 	for (i = 0; i < keys->len; i++) {
@@ -1892,14 +1861,14 @@ static void header_put_all(sp_val *headers, const sp_val *more)
  *            token cannot be minted.
  */
 
-static struct sp_http_req *prepare(struct anthropic_client *client, const char *method,
+static HttpReq *prepare(AnthropicClient *client, const char *method,
 				   const char *path, const sp_val *params)
 {
 	static const char *const options[] = { "extra_headers", "extra_query", "extra_body",
 					       "timeout" };
 	sp_val *headers = spv_dict(), *body = spv_dict(), *value, *timeout;
-	struct sp_strv *flags;
-	struct sp_http_req *req;
+	Strv *flags;
+	HttpReq *req;
 	const char *key, *token, *beta, *url;
 	bool option;
 	char *text;
@@ -1935,7 +1904,7 @@ static struct sp_http_req *prepare(struct anthropic_client *client, const char *
 
 	if (!header_get(headers, "x-api-key") && !header_get(headers, "authorization")) {
 		if (!client->credentials)
-			return static_cast<struct sp_http_req*>(sp_raise(&TypeError,
+			return static_cast<HttpReq*>(sp_raise(&TypeError,
 					"\"Could not resolve authentication method. Expected one of "
 					"api_key, auth_token, or credentials to be set. Or for one of "
 					"the `X-Api-Key` or `Authorization` headers to be explicitly "
@@ -1948,28 +1917,28 @@ static struct sp_http_req *prepare(struct anthropic_client *client, const char *
 
 		header_put(headers, "Authorization", sp_cat("Bearer ", token, NULL));
 		beta = header_get(headers, "anthropic-beta");
-		flags = sp_strv_new();
+		flags = Strv::create();
 
 		if (beta) {
-			struct sp_strv *parts = sp_split(beta, ",");
+			Strv *parts = sp_split(beta, ",");
 
 			for (i = 0; i < parts->len; i++) {
 				if (!sp_empty(sp_strip(parts->items[i])))
-					sp_strv_push(flags, sp_strip(parts->items[i]));
+					flags->push(sp_strip(parts->items[i]));
 			}
 		}
 
-		if (!sp_strv_contains(flags, ANTHROPIC_CLIENT_OAUTH_BETA)) {
-			sp_strv_push(flags, ANTHROPIC_CLIENT_OAUTH_BETA);
+		if (!flags->contains(ANTHROPIC_CLIENT_OAUTH_BETA)) {
+			flags->push(ANTHROPIC_CLIENT_OAUTH_BETA);
 			header_put(headers, "anthropic-beta", sp_join(", ", flags));
 		}
 	}
 
 	url = sp_cat(client->base_url, path[0] == '/' ? path + 1 : path, NULL);
-	req = sp_http_req_new(method, url);
+	req = HttpReq::create(method, url);
 
 	SPV_DICT_FOREACH(headers, key, value)
-		sp_http_req_header(req, key, spv_to_str(value));
+		req->header(key, spv_to_str(value));
 
 	if (!sp_streq(method, "GET")) {
 		text = sp_json_dumps_ex(body, SP_JSON_UNICODE | SP_JSON_COMPACT, -1);
@@ -2001,7 +1970,7 @@ static struct sp_http_req *prepare(struct anthropic_client *client, const char *
  * @return A fresh dict of str.
  */
 
-static sp_val *resp_headers(const struct sp_http_resp *resp)
+static sp_val *resp_headers(const HttpResp *resp)
 {
 	sp_val *result = spv_dict();
 	char *name, *value;
@@ -2028,8 +1997,8 @@ struct stream_state {
 	bool closed;          /**< A callback ended the stream on purpose. */
 	bool failed;          /**< The error pending came from processing an event. */
 	sp_val *headers;      /**< Headers of the response. */
-	struct sp_buf *error_body;
-	struct sp_sse *sse;
+	Buf *error_body;
+	Sse *sse;
 };
 
 /**
@@ -2040,7 +2009,7 @@ struct stream_state {
  * @return 0.
  */
 
-static int stream_response(void *ctx, const struct sp_http_resp *resp)
+static int stream_response(void *ctx, const HttpResp *resp)
 {
 	struct stream_state *state = static_cast<struct stream_state*>(ctx);
 
@@ -2138,14 +2107,14 @@ static int stream_data(void *ctx, const char *data, size_t len)
 	int rc;
 
 	if (!state->opened) {
-		sp_buf_addn(state->error_body, data, len);
+		state->error_body->addn(data, len);
 
 		return 0;
 	}
 
-	sp_sse_feed(state->sse, data, len);
+	state->sse->feed(data, len);
 
-	while ((event = sp_sse_next(state->sse))) {
+	while ((event = state->sse->get_next())) {
 		rc = stream_event(state, event);
 
 		if (rc < 0) {
@@ -2200,12 +2169,12 @@ static int raise_stream_transport_error(void)
  *         one when a callback ended the stream.
  */
 
-static struct sp_http_resp *exchange(struct anthropic_client *client, const char *method,
+static HttpResp *exchange(AnthropicClient *client, const char *method,
 				     const char *path, const sp_val *params,
 				     struct stream_state *state)
 {
-	struct sp_http_resp *resp;
-	struct sp_http_req *req;
+	HttpResp *resp;
+	HttpReq *req;
 	sp_val *headers;
 	int64_t retries_taken;
 	bool timeout, retry;
@@ -2218,8 +2187,8 @@ static struct sp_http_resp *exchange(struct anthropic_client *client, const char
 
 		if (state) {
 			state->opened = false;
-			state->error_body = sp_buf_new();
-			state->sse = sp_sse_new();
+			state->error_body = Buf::create();
+			state->sse = Sse::create();
 			req->on_response = stream_response;
 			req->response_ctx = state;
 			req->on_data = stream_data;
@@ -2253,18 +2222,18 @@ static struct sp_http_resp *exchange(struct anthropic_client *client, const char
 
 			if (retries_taken < client->max_retries) {
 				client->sleep_fn(client->sleep_ctx,
-						 openai_client_retry_delay(retries_taken, NULL,
-									   sp_random_random(NULL)));
+						 OpenaiClient::retry_delay(retries_taken, NULL,
+									   Random::random(NULL)));
 				SP_PROPAGATE(NULL);
 				continue;
 			}
 
-			return static_cast<struct sp_http_resp*>(raise_connection_error(timeout));
+			return static_cast<HttpResp*>(raise_connection_error(timeout));
 		}
 
 		if (resp->status < 400) {
 			if (state)
-				sp_sse_finish(state->sse);
+				state->sse->finish();
 
 			return resp;
 		}
@@ -2283,18 +2252,18 @@ static struct sp_http_resp *exchange(struct anthropic_client *client, const char
 			retry = retries_taken == 0;
 		}
 
-		retry = retry || openai_client_should_retry(resp->status, headers);
+		retry = retry || OpenaiClient::should_retry(resp->status, headers);
 
 		if (retries_taken < client->max_retries && retry) {
 			client->sleep_fn(client->sleep_ctx,
-					 openai_client_retry_delay(retries_taken, headers,
-								   sp_random_random(NULL)));
+					 OpenaiClient::retry_delay(retries_taken, headers,
+								   Random::random(NULL)));
 			SP_PROPAGATE(NULL);
 			continue;
 		}
 
-		return static_cast<struct sp_http_resp*>(anthropic_client_raise_status_error(resp->status, headers,
-							   state ? sp_buf_str(state->error_body)
+		return static_cast<HttpResp*>(AnthropicClient::raise_status_error(resp->status, headers,
+							   state ? state->error_body->str()
 								 : resp->body));
 	}
 }
@@ -2312,7 +2281,7 @@ static struct sp_http_resp *exchange(struct anthropic_client *client, const char
 static sp_val *http_request(void *self, const char *method, const char *path,
 			    const sp_val *params)
 {
-	struct sp_http_resp *resp = exchange(static_cast<struct anthropic_client*>(self), method, path, params, NULL);
+	HttpResp *resp = exchange(static_cast<AnthropicClient*>(self), method, path, params, NULL);
 	sp_val *value;
 
 	if (!resp)
@@ -2351,14 +2320,14 @@ static int http_stream(void *self, const char *method, const char *path, const s
 		       anthropic_client_event_fn on_event, void *ctx)
 {
 	struct stream_state state = { .on_event = on_event, .ctx = ctx };
-	struct sp_http_resp *resp = exchange(static_cast<struct anthropic_client*>(self), method, path, params, &state);
+	HttpResp *resp = exchange(static_cast<AnthropicClient*>(self), method, path, params, &state);
 	struct sp_sse_event *event;
 	int rc;
 
 	if (!resp)
 		return sp_err() ? -1 : 0;
 
-	while ((event = sp_sse_next(state.sse))) {
+	while ((event = state.sse->get_next())) {
 		rc = stream_event(&state, event);
 
 		if (rc < 0)

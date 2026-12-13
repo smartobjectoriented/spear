@@ -18,6 +18,8 @@
 
 #include <common/sp.h>
 
+class Table;
+
 /**
  * @brief Tells whether a unit looks like a row of a table, rather than prose.
  *
@@ -43,66 +45,62 @@ bool evidence_graph_is_caption(const sp_val *unit);
  * @brief One caption and the rows derived for it.
  */
 
-struct table {
+class Table {
+public:
 	sp_val *caption; /**< The caption unit, a dict. */
 	sp_val *rows;    /**< List of row units, in reading order. */
+
+	/**
+	 * @brief Creates a table with no row yet.
+	 *
+	 * @param caption  The caption unit.
+	 * @return The table.
+	 */
+
+	static Table *create(sp_val *caption);
+
+	/**
+	 * @brief Gives the section the caption sits in.
+	 *
+	 * @return The caption's "section", "" when it has none.
+	 */
+
+	const char *section() const;
+
+	/**
+	 * @brief Gives the caption's source id.
+	 *
+	 * @return The caption's "source_id", "" when it has none.
+	 */
+
+	const char *source_id() const;
+
+	/**
+	 * @brief Gives the caption's text on one line.
+	 *
+	 * @return The text with every whitespace run folded to one space.
+	 */
+
+	const char *title() const;
+
+	/**
+	 * @brief Gives the provision key of every row, in the order they were read.
+	 *
+	 * @return The keys (TableRowKey *); NULL with a pending error when
+	 *         reading a row's records fails.
+	 */
+
+	Vec *keys() const;
+
+	/**
+	 * @brief Gives the row unit whose leading key is `key`.
+	 *
+	 * @param key   The number a row starts with.
+	 * @return The first such row; NULL when there is none.
+	 */
+
+	sp_val *row_for(int64_t key) const;
 };
-
-/**
- * @brief Creates a table with no row yet.
- *
- * @param caption  The caption unit.
- * @return The table.
- */
-
-struct table *table_new(sp_val *caption);
-
-/**
- * @brief Gives the section the caption sits in.
- *
- * @param self  The table.
- * @return The caption's "section", "" when it has none.
- */
-
-const char *table_section(const struct table *self);
-
-/**
- * @brief Gives the caption's source id.
- *
- * @param self  The table.
- * @return The caption's "source_id", "" when it has none.
- */
-
-const char *table_source_id(const struct table *self);
-
-/**
- * @brief Gives the caption's text on one line.
- *
- * @param self  The table.
- * @return The text with every whitespace run folded to one space.
- */
-
-const char *table_title(const struct table *self);
-
-/**
- * @brief Gives the provision key of every row, in the order they were read.
- *
- * @param self  The table.
- * @return The keys (struct table_row_key *); NULL with a pending error when
- *         reading a row's records fails.
- */
-
-struct sp_vec *table_keys(const struct table *self);
-
-/**
- * @brief Gives the row unit whose leading key is `key`.
- *
- * @param self  The table.
- * @param key   The number a row starts with.
- * @return The first such row; NULL when there is none.
- */
-
-sp_val *table_row_for(const struct table *self, int64_t key);
 
 /**
  * @brief Gives every table recoverable from a sequence of units.
@@ -113,10 +111,10 @@ sp_val *table_row_for(const struct table *self, int64_t key);
  * ends the table.
  *
  * @param units  List of units; items that are not dicts are skipped.
- * @return The tables (struct table *), in document order.
+ * @return The tables (Table *), in document order.
  */
 
-struct sp_vec *evidence_graph_tables_in(const sp_val *units);
+Vec *evidence_graph_tables_in(const sp_val *units);
 
 /**
  * @brief Links rows and captions in both directions.

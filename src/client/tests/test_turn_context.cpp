@@ -14,7 +14,7 @@
 
 static char *scope_of(const char *content, char **body)
 {
-	struct sp_strv *scope = NULL;
+	Strv *scope = NULL;
 
 	turn_context_rule_scope(content, &scope, body);
 

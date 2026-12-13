@@ -29,10 +29,31 @@
 
 #include <client/bridge/bridge_events.h>
 
-struct sp_re;
-struct sp_lock;
-struct bridge_webhooks_transport;
-struct dispatcher;
+class BridgeWebhooksTransport;
+class Dispatcher;
+class EventService;
+class Lock;
+class Re;
+
+/**
+ * @brief Tells the current time, in seconds since the epoch.
+ *
+ * @param ctx  The clock's own state.
+ * @return The time.
+ */
+
+typedef double (*bridge_subscriptions_clock_fn)(void *ctx);
+
+/**
+ * @brief Tells the supervision group of a live session.
+ *
+ * @param ctx      The answerer's own state.
+ * @param session  A bridge session id.
+ * @return The group; NULL for a session it does not know, or one in no
+ *         group.
+ */
+
+typedef const char *(*bridge_subscriptions_session_group_fn)(void *ctx, const char *session);
 
 /**
  * @brief The extension's capability key, and the event it offers.
@@ -82,7 +103,7 @@ struct dispatcher;
  *         modified.
  */
 
-const struct sp_strv *bridge_subscriptions_methods(void);
+const Strv *bridge_subscriptions_methods(void);
 
 /**
  * @brief Lists the events/ methods whose params name an event.
@@ -91,7 +112,7 @@ const struct sp_strv *bridge_subscriptions_methods(void);
  *         modified.
  */
 
-const struct sp_strv *bridge_subscriptions_named_methods(void);
+const Strv *bridge_subscriptions_named_methods(void);
 
 /**
  * @brief Pattern of a supervision group name: 1 to 64 of [A-Za-z0-9_.-].
@@ -99,7 +120,7 @@ const struct sp_strv *bridge_subscriptions_named_methods(void);
  * @return The compiled pattern, shared and never modified.
  */
 
-const struct sp_re *bridge_subscriptions_group(void);
+const Re *bridge_subscriptions_group(void);
 
 /**
  * @brief Pattern of a bridge session id: 1 to 128 of [A-Za-z0-9_.-].
@@ -107,7 +128,7 @@ const struct sp_re *bridge_subscriptions_group(void);
  * @return The compiled pattern, shared and never modified.
  */
 
-const struct sp_re *bridge_subscriptions_session(void);
+const Re *bridge_subscriptions_session(void);
 
 /**
  * @brief JSON Schema of an event's data.
@@ -123,7 +144,7 @@ sp_val *bridge_subscriptions_payload_schema(void);
  * @return The key names; shared, never modified.
  */
 
-const struct sp_strv *bridge_subscriptions_data_fields(void);
+const Strv *bridge_subscriptions_data_fields(void);
 
 /**
  * @brief An events/ request the service refuses.
@@ -219,40 +240,20 @@ struct sp_bytes *bridge_subscriptions_encode(const sp_val *body);
  *         groups in sorted order.
  */
 
-sp_val *bridge_subscriptions_catalog(const struct sp_set *groups);
-
-/**
- * @brief Tells the current time, in seconds since the epoch.
- *
- * @param ctx  The clock's own state.
- * @return The time.
- */
-
-typedef double (*bridge_subscriptions_clock_fn)(void *ctx);
-
-/**
- * @brief Tells the supervision group of a live session.
- *
- * @param ctx      The answerer's own state.
- * @param session  A bridge session id.
- * @return The group; NULL for a session it does not know, or one in no
- *         group.
- */
-
-typedef const char *(*bridge_subscriptions_session_group_fn)(void *ctx, const char *session);
+sp_val *bridge_subscriptions_catalog(const Set *groups);
 
 /**
  * @brief What an event service is built with besides what it requires.
  */
 
 struct event_service_opts {
-	struct bridge_webhooks_transport *transport;	/**< NULL: one for callback_hosts. */
-	struct dispatcher *dispatcher;			/**< NULL: a default one. */
+	BridgeWebhooksTransport *transport;	/**< NULL: one for callback_hosts. */
+	Dispatcher *dispatcher;			/**< NULL: a default one. */
 	bridge_subscriptions_clock_fn clock;		/**< NULL: the wall clock. */
 	void *clock_ctx;
 	const double *backoff;		/**< NULL: bridge_webhooks_backoff. */
 	size_t backoff_len;		/**< Read only when backoff is not NULL. */
-	const struct sp_strv *callback_hosts;	/**< Allowed hosts; NULL for any. */
+	const Strv *callback_hosts;	/**< Allowed hosts; NULL for any. */
 };
 
 /**
@@ -262,152 +263,141 @@ struct event_service_opts {
  * is never held across a network exchange.
  */
 
-struct event_service {
-	struct sp_set *groups;		/**< Groups the operator authorized. */
+class EventService {
+public:
+	Set *groups;		/**< Groups the operator authorized. */
 	const char *path;		/**< The store file. */
 	const char *principal;		/**< The only subscriber served. */
-	struct sp_strv *callback_hosts;
-	struct bridge_webhooks_transport *transport;
-	struct dispatcher *dispatcher;
+	Strv *callback_hosts;
+	BridgeWebhooksTransport *transport;
+	Dispatcher *dispatcher;
 	bridge_subscriptions_clock_fn clock;
 	void *clock_ctx;
 	const double *backoff;
 	size_t backoff_len;
-	struct sp_lock *lock;
+	Lock *lock;
 	sp_val *subscriptions;		/**< Subscription id -> its record dict. */
 	sp_val *verified;		/**< "(principal, url)" -> {principal, url, until}. */
 	bridge_subscriptions_session_group_fn session_group;
 	void *session_group_ctx;
-	struct sp_map *sent;		/**< "(sub id, event id)" keys, oldest first. */
-	struct sp_map *verifications;	/**< Host -> sp_val list of recent attempt times. */
+	Map *sent;		/**< "(sub id, event id)" keys, oldest first. */
+	Map *verifications;	/**< Host -> sp_val list of recent attempt times. */
 	int64_t delivered;
 	int64_t abandoned;
+
+	/**
+	 * @brief Creates the service and loads its stored subscriptions.
+	 *
+	 * Expired subscriptions are forgotten. Those of another principal, or of a
+	 * group no longer authorized, are sent a "terminated" envelope and dropped.
+	 * An unreadable store starts the service empty.
+	 *
+	 * @param groups     The supervision groups the operator authorized.
+	 * @param path       The store file; created, with its directory, on the
+	 *                   first save.
+	 * @param principal  The subscriber the bridge's token names.
+	 * @param opts       Transport, schedule, clock, retry waits and allowed
+	 *                   callback hosts; NULL for the defaults.
+	 * @return The service; NULL with a pending error.
+	 * @exception OSError when the pruned store cannot be written back.
+	 */
+
+	static EventService *create(const Set *groups, const char *path,
+					    const char *principal,
+					    const struct event_service_opts *opts);
+
+	/**
+	 * @brief Tells the service how to learn a live session's group.
+	 *
+	 * @param session_group  The lookup; it answers NULL for an unknown session.
+	 * @param ctx            Passed to the lookup.
+	 */
+
+	void attach(bridge_subscriptions_session_group_fn session_group, void *ctx);
+
+	/**
+	 * @brief Gives what initialize and server/discover announce.
+	 *
+	 * @return {"events": {}, "extensions": {<extension key>: {}}}.
+	 */
+
+	sp_val *capabilities() const;
+
+	/**
+	 * @brief Answers one events/ request.
+	 *
+	 * @param method     One of bridge_subscriptions_methods().
+	 * @param params     The request's params dict.
+	 * @param principal  The authenticated caller; NULL for none.
+	 * @return The result dict; NULL with a pending error.
+	 * @exception EventError Unsupported for poll and stream, Forbidden for a
+	 *            caller that is not the service's principal, -32601 for another
+	 *            method, and whatever subscribe or unsubscribe refuse with.
+	 */
+
+	sp_val *handle(const char *method, const sp_val *params, const char *principal);
+
+	/**
+	 * @brief Creates a subscription, or refreshes the one already there.
+	 *
+	 * An unverified callback URL is first sent a signed challenge it must echo;
+	 * that exchange is made with no lock held. A refresh with another secret
+	 * keeps the previous one valid for the rotation grace.
+	 *
+	 * @param params     name, arguments (group, session), delivery (mode, url,
+	 *                   secret) and ttlMs.
+	 * @param principal  The authenticated caller.
+	 * @return {resultType, id, refreshBefore, cursor, truncated}, and
+	 *         deliveryStatus on a refresh; NULL with a pending error.
+	 * @exception EventError NotFound, InvalidParams, Unsupported, Forbidden,
+	 *            ResourceExhausted or CallbackEndpointError, by what is wrong.
+	 * @exception OSError when the store cannot be written.
+	 */
+
+	sp_val *subscribe(const sp_val *params, const char *principal);
+
+	/**
+	 * @brief Removes a subscription; one already gone is not an error.
+	 *
+	 * @param params     name, arguments and delivery.url, as subscribed.
+	 * @param principal  The authenticated caller.
+	 * @return {"resultType": "complete"}; NULL with a pending error.
+	 * @exception EventError NotFound or InvalidParams, by what is wrong.
+	 * @exception OSError when the store cannot be written.
+	 */
+
+	sp_val *unsubscribe(const sp_val *params, const char *principal);
+
+	/**
+	 * @brief Takes the end of a turn and schedules its delivery.
+	 *
+	 * Called under the session's lock: it never waits. An event of a group the
+	 * operator did not authorize is ignored.
+	 *
+	 * @param tracker_event  The event of a turn tracker.
+	 * @return True when the fan-out was scheduled.
+	 */
+
+	bool publish(const sp_val *tracker_event);
+
+	/**
+	 * @brief Counts what the service holds and did.
+	 *
+	 * @return {subscriptions, delivered, abandoned, dropped, pending}.
+	 */
+
+	sp_val *status();
+
+	/**
+	 * @brief Lets due deliveries leave, then stops the schedule.
+	 *
+	 * The ends of the sessions the bridge just stopped get a short chance to
+	 * leave; what is still due later is dropped.
+	 *
+	 * @param drain  Seconds given to what is due now (3 usually).
+	 */
+
+	void close(double drain);
 };
-
-/**
- * @brief Creates the service and loads its stored subscriptions.
- *
- * Expired subscriptions are forgotten. Those of another principal, or of a
- * group no longer authorized, are sent a "terminated" envelope and dropped.
- * An unreadable store starts the service empty.
- *
- * @param groups     The supervision groups the operator authorized.
- * @param path       The store file; created, with its directory, on the
- *                   first save.
- * @param principal  The subscriber the bridge's token names.
- * @param opts       Transport, schedule, clock, retry waits and allowed
- *                   callback hosts; NULL for the defaults.
- * @return The service; NULL with a pending error.
- * @exception OSError when the pruned store cannot be written back.
- */
-
-struct event_service *event_service_new(const struct sp_set *groups, const char *path,
-					const char *principal,
-					const struct event_service_opts *opts);
-
-/**
- * @brief Tells the service how to learn a live session's group.
- *
- * @param self           The service.
- * @param session_group  The lookup; it answers NULL for an unknown session.
- * @param ctx            Passed to the lookup.
- */
-
-void event_service_attach(struct event_service *self,
-			  bridge_subscriptions_session_group_fn session_group, void *ctx);
-
-/**
- * @brief Gives what initialize and server/discover announce.
- *
- * @param self  The service.
- * @return {"events": {}, "extensions": {<extension key>: {}}}.
- */
-
-sp_val *event_service_capabilities(const struct event_service *self);
-
-/**
- * @brief Answers one events/ request.
- *
- * @param self       The service.
- * @param method     One of bridge_subscriptions_methods().
- * @param params     The request's params dict.
- * @param principal  The authenticated caller; NULL for none.
- * @return The result dict; NULL with a pending error.
- * @exception EventError Unsupported for poll and stream, Forbidden for a
- *            caller that is not the service's principal, -32601 for another
- *            method, and whatever subscribe or unsubscribe refuse with.
- */
-
-sp_val *event_service_handle(struct event_service *self, const char *method,
-			     const sp_val *params, const char *principal);
-
-/**
- * @brief Creates a subscription, or refreshes the one already there.
- *
- * An unverified callback URL is first sent a signed challenge it must echo;
- * that exchange is made with no lock held. A refresh with another secret
- * keeps the previous one valid for the rotation grace.
- *
- * @param self       The service.
- * @param params     name, arguments (group, session), delivery (mode, url,
- *                   secret) and ttlMs.
- * @param principal  The authenticated caller.
- * @return {resultType, id, refreshBefore, cursor, truncated}, and
- *         deliveryStatus on a refresh; NULL with a pending error.
- * @exception EventError NotFound, InvalidParams, Unsupported, Forbidden,
- *            ResourceExhausted or CallbackEndpointError, by what is wrong.
- * @exception OSError when the store cannot be written.
- */
-
-sp_val *event_service_subscribe(struct event_service *self, const sp_val *params,
-				const char *principal);
-
-/**
- * @brief Removes a subscription; one already gone is not an error.
- *
- * @param self       The service.
- * @param params     name, arguments and delivery.url, as subscribed.
- * @param principal  The authenticated caller.
- * @return {"resultType": "complete"}; NULL with a pending error.
- * @exception EventError NotFound or InvalidParams, by what is wrong.
- * @exception OSError when the store cannot be written.
- */
-
-sp_val *event_service_unsubscribe(struct event_service *self, const sp_val *params,
-				  const char *principal);
-
-/**
- * @brief Takes the end of a turn and schedules its delivery.
- *
- * Called under the session's lock: it never waits. An event of a group the
- * operator did not authorize is ignored.
- *
- * @param self           The service.
- * @param tracker_event  The event of a turn tracker.
- * @return True when the fan-out was scheduled.
- */
-
-bool event_service_publish(struct event_service *self, const sp_val *tracker_event);
-
-/**
- * @brief Counts what the service holds and did.
- *
- * @param self  The service.
- * @return {subscriptions, delivered, abandoned, dropped, pending}.
- */
-
-sp_val *event_service_status(struct event_service *self);
-
-/**
- * @brief Lets due deliveries leave, then stops the schedule.
- *
- * The ends of the sessions the bridge just stopped get a short chance to
- * leave; what is still due later is dropped.
- *
- * @param self   The service.
- * @param drain  Seconds given to what is due now (3 usually).
- */
-
-void event_service_close(struct event_service *self, double drain);
 
 #endif

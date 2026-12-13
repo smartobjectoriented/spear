@@ -13,15 +13,15 @@
 
 #include <common/sp.h>
 
-struct audit_logger;
-struct trace_emitter;
-struct context_engine;
-struct result_store;
-struct file_session_store;
-struct training_store;
-struct standard_store;
-struct standard_operator;
-struct standard_tool_service;
+class AuditLogger;
+class TraceEmitter;
+class ContextEngine;
+class ResultStore;
+class FileSessionStore;
+class TrainingStore;
+class StandardStore;
+class StandardOperator;
+class StandardToolService;
 
 /**
  * @brief Soft limit, in characters, on everything the rules inject.
@@ -84,7 +84,7 @@ void chat_settings_init(int argc, char **argv);
  *         first item, in a list of its own.
  */
 
-struct sp_strv *chat_settings_argv(void);
+Strv *chat_settings_argv(void);
 
 /**
  * @brief Gives the settings flags that carry a value.
@@ -117,7 +117,7 @@ const struct chat_settings_env_switch *chat_settings_env_switches(void);
  *            argument; the message, "<flag> needs a value", is the payload.
  */
 
-struct sp_strv *chat_settings_apply_env_options(const struct sp_strv *argv);
+Strv *chat_settings_apply_env_options(const Strv *argv);
 
 /**
  * @brief Gives the directory the application ships in.
@@ -228,7 +228,7 @@ const char *chat_settings_learned_rules_file(void);
  *         directory.
  */
 
-struct audit_logger *chat_settings_audit_logger(void);
+AuditLogger *chat_settings_audit_logger(void);
 
 /**
  * @brief Gives the session's runtime trace.
@@ -237,7 +237,7 @@ struct audit_logger *chat_settings_audit_logger(void);
  *         state directory when tracing is on, and nowhere otherwise.
  */
 
-struct trace_emitter *chat_settings_trace(void);
+TraceEmitter *chat_settings_trace(void);
 
 /**
  * @brief Gives the engine that composes every model request of the session.
@@ -245,7 +245,7 @@ struct trace_emitter *chat_settings_trace(void);
  * @return The context engine.
  */
 
-struct context_engine *chat_settings_context_engine(void);
+ContextEngine *chat_settings_context_engine(void);
 
 /**
  * @brief Gives the store of tool results a later turn may read again.
@@ -253,7 +253,7 @@ struct context_engine *chat_settings_context_engine(void);
  * @return The store rooted at audit/tool-results under the state directory.
  */
 
-struct result_store *chat_settings_result_store(void);
+ResultStore *chat_settings_result_store(void);
 
 /**
  * @brief Gives the store of session records.
@@ -261,7 +261,7 @@ struct result_store *chat_settings_result_store(void);
  * @return The store rooted at audit/sessions under the state directory.
  */
 
-struct file_session_store *chat_settings_session_store(void);
+FileSessionStore *chat_settings_session_store(void);
 
 /**
  * @brief Gives the directory of the file checkpoints an undo restores from.
@@ -287,7 +287,7 @@ bool chat_settings_training_capture_enabled(void);
  *         NULL when capture is disabled.
  */
 
-struct training_store *chat_settings_training_store(void);
+TrainingStore *chat_settings_training_store(void);
 
 /**
  * @brief Gives the store of ingested standards.
@@ -296,7 +296,7 @@ struct training_store *chat_settings_training_store(void);
  *         else at standards under the state directory.
  */
 
-struct standard_store *chat_settings_standard_store(void);
+StandardStore *chat_settings_standard_store(void);
 
 /**
  * @brief Gives the operator's control over the standards store.
@@ -304,7 +304,7 @@ struct standard_store *chat_settings_standard_store(void);
  * @return The operator bound to chat_settings_standard_store().
  */
 
-struct standard_operator *chat_settings_standard_operator(void);
+StandardOperator *chat_settings_standard_operator(void);
 
 /**
  * @brief Gives the service behind the standard tools the model calls.
@@ -312,6 +312,6 @@ struct standard_operator *chat_settings_standard_operator(void);
  * @return The service bound to chat_settings_standard_store().
  */
 
-struct standard_tool_service *chat_settings_standard_tool_service(void);
+StandardToolService *chat_settings_standard_tool_service(void);
 
 #endif

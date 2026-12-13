@@ -53,21 +53,21 @@ static void fixture(void)
 
 static void test_summary(void)
 {
-	struct persistence_check_verification *v = persistence_check_verification_new(false, "boom");
+	PersistenceCheckVerification *v = PersistenceCheckVerification::create(false, "boom");
 
-	sp_strv_push(v->differences, "a");
+	v->differences->push("a");
 	v->patches = 3;
 	v->base = "0123456789abcdefXYZ";
 	v->series = "s";
 	v->reconstructed = "r";
 	v->attached = "a";
 	v->seconds = 1.25;
-	SP_EXPECT_STR(persistence_check_verification_summary(v),
+	SP_EXPECT_STR(v->summary(),
 		      "PERSISTENCE_VERIFIED=false patches=3 differences=1 seconds=1.2 "
 		      "base=0123456789abcdef series=s reconstructed=r attached=a reason=boom");
-	v = persistence_check_verification_new(true, NULL);
+	v = PersistenceCheckVerification::create(true, NULL);
 	v->seconds = 0.05;
-	SP_EXPECT_STR(persistence_check_verification_summary(v),
+	SP_EXPECT_STR(v->summary(),
 		      "PERSISTENCE_VERIFIED=true patches=0 differences=0 seconds=0.1 base= series= "
 		      "reconstructed= attached=");
 }
@@ -81,7 +81,7 @@ static void test_digests(void)
 	pin = persistence_check_tree_digest(sp_path_join(top, "pkg.pristine", NULL));
 	SP_EXPECT_STR(pin, "ddbf7f065aec13f022fd140066c0c2737881b57bbdffce152e81b94850397b20");
 	SP_EXPECT_STR(persistence_check_series_digest(sp_path_join(top, "patches", NULL),
-						      sp_strv_of("0001.patch", NULL)),
+						      Strv::of("0001.patch", NULL)),
 		      "032757b9929f426b0e08dd147ffab678a303e4d9d9daa898e550acbb01e372e9");
 	SP_EXPECT_STR(sp_join(" ", persistence_check_exclude_patterns(
 					   sp_path_join(top, "proj", NULL))),
@@ -99,12 +99,12 @@ static void test_digests(void)
  * @return The result.
  */
 
-static struct persistence_check_verification *check(struct sp_strv *listed, const char *pinned,
+static PersistenceCheckVerification *check(Strv *listed, const char *pinned,
 						    double timeout)
 {
 	return persistence_check_verify(sp_path_join(top, "pkg", NULL),
 					sp_path_join(top, "pkg.pristine", NULL), pinned,
-					sp_strv_of("*.o", NULL), sp_path_join(top, "patches", NULL),
+					Strv::of("*.o", NULL), sp_path_join(top, "patches", NULL),
 					listed, timeout);
 }
 
@@ -114,8 +114,8 @@ static struct persistence_check_verification *check(struct sp_strv *listed, cons
 
 static void test_verify(void)
 {
-	struct sp_strv *one = sp_strv_of("0001.patch", NULL);
-	struct persistence_check_verification *v;
+	Strv *one = Strv::of("0001.patch", NULL);
+	PersistenceCheckVerification *v;
 
 	v = check(one, pin, 300);
 	SP_EXPECT(v->verified);
@@ -141,12 +141,12 @@ static void test_verify(void)
 	SP_EXPECT_STR(sp_cpslice(v->series, 0, 8), "032757b9");
 	SP_EXPECT_STR(v->attached, "");
 
-	v = check(sp_strv_of("0001.patch", "0002.patch", NULL), pin, 300);
+	v = check(Strv::of("0001.patch", "0002.patch", NULL), pin, 300);
 	SP_EXPECT_STR(v->reason, "0002.patch does not apply");
 	SP_EXPECT_INT(v->patches, 2);
 	SP_EXPECT_STR(sp_cpslice(v->series, 0, 8), "d0cc423e");
 
-	v = check(sp_strv_of("0003.patch", NULL), pin, 300);
+	v = check(Strv::of("0003.patch", NULL), pin, 300);
 	SP_EXPECT(sp_startswith(v->reason, "reconstruction failed: FileNotFoundError: "));
 	SP_EXPECT_STR(v->series, "");
 

@@ -19,7 +19,7 @@
 
 #include <common/sp.h>
 
-struct client;
+class Client;
 
 /**
  * @brief What is printed for a figure the record does not keep.
@@ -60,11 +60,11 @@ sp_val *bridge_stats_select_session(const sp_val *sessions, const char *requeste
  * @param counts      Set to a dict of status to count, in order of first
  *                    occurrence.
  * @return 0; -1 with a pending error.
- * @exception WatchError, BridgeUnreachable as client_call().
+ * @exception WatchError, BridgeUnreachable as Client::get_call().
  * @exception JSONDecodeError when the pages do not join into JSON.
  */
 
-int bridge_stats_tool_call_counts(struct client *client, const char *session,
+int bridge_stats_tool_call_counts(Client *client, const char *session,
 				  bool *has_record, int64_t *total, sp_val **counts);
 
 /**
@@ -89,7 +89,7 @@ char *bridge_stats_elapsed(const sp_val *started, const sp_val *state);
  * @return The lines, statuses by decreasing count then by name.
  */
 
-struct sp_strv *bridge_stats_render(const sp_val *record, bool has_record, int64_t total,
+Strv *bridge_stats_render(const sp_val *record, bool has_record, int64_t total,
 				    const sp_val *counts);
 
 /**
@@ -100,10 +100,10 @@ struct sp_strv *bridge_stats_render(const sp_val *record, bool has_record, int64
  * @param out      Where to print; NULL for the standard output.
  * @return 0; -1 with a pending error.
  * @exception StatsError as bridge_stats_select_session().
- * @exception WatchError, BridgeUnreachable as client_call().
+ * @exception WatchError, BridgeUnreachable as Client::get_call().
  */
 
-int bridge_stats_stats(struct client *client, const char *session, FILE *out);
+int bridge_stats_stats(Client *client, const char *session, FILE *out);
 
 /**
  * @brief Runs "spear-connect stats".

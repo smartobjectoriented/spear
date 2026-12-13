@@ -18,14 +18,14 @@
  * @exception OSError when a link cannot be read.
  */
 
-static int add_real(struct sp_set *seen, const char *path)
+static int add_real(Set *seen, const char *path)
 {
 	char *real = sp_path_realpath(path);
 
 	if (!real)
 		return -1;
 
-	sp_set_add(seen, real);
+	Set::add(seen, real);
 
 	return 0;
 }
@@ -38,7 +38,7 @@ static int add_real(struct sp_set *seen, const char *path)
  * @return true when one of them is a proper ancestor of path.
  */
 
-static bool nested(const char *path, const struct sp_strv *trees)
+static bool nested(const char *path, const Strv *trees)
 {
 	char *prefix;
 	size_t i, len;
@@ -75,8 +75,8 @@ static bool nested(const char *path, const struct sp_strv *trees)
 
 int mount_trees_main(int argc, char **argv)
 {
-	struct sp_strv *names, *trees, *minimal = sp_strv_new();
-	struct sp_set *seen = sp_set_new();
+	Strv *names, *trees, *minimal = Strv::create();
+	Set *seen = Set::create();
 	const char *path;
 	sp_val *projects;
 	size_t i;
@@ -106,10 +106,10 @@ int mount_trees_main(int argc, char **argv)
 	if (add_real(seen, chat_settings_root_dir()) < 0 || add_real(seen, argv[1]) < 0)
 		goto fail;
 
-	trees = sp_strv_sorted(sp_set_items(seen));
+	trees = (Set::items(seen))->sorted();
 	for (i = 0; i < trees->len; i++)
 		if (sp_fs_is_dir(trees->items[i]) && !nested(trees->items[i], trees))
-			sp_strv_push(minimal, trees->items[i]);
+			minimal->push(trees->items[i]);
 
 	printf("%s\n", sp_join("\n", minimal));
 

@@ -25,16 +25,16 @@ static void test_load(void)
 		"\"normative_applicability\": [{\"provision\": \"Rule 8.4-2\", \"applicability\": "
 		"\"not_applicable\", \"reason\": \"no acks\"}, {\"provision\": \"P\", "
 		"\"applicability\": \"APPLICABLE\", \"reason\": \" \"}, 3]}");
-	struct sp_vec *bindings, *declarations;
-	struct sp_strv *problems;
-	const struct constraint_check_binding *b;
-	const struct applicability_declaration *d;
+	Vec *bindings, *declarations;
+	Strv *problems;
+	const ConstraintCheckBinding *b;
+	const ApplicabilityDeclaration *d;
 
 	SP_EXPECT_INT(normative_evidence_load(spec, "STD", "1", "projects.json", &bindings,
 					      &declarations, &problems),
 		      0);
 	SP_EXPECT_INT(bindings->len, 1);
-	b = static_cast<const struct constraint_check_binding*>(bindings->items[0]);
+	b = static_cast<const ConstraintCheckBinding*>(bindings->items[0]);
 	SP_EXPECT_STR(b->binding_id, "ack");
 	SP_EXPECT_STR(sp_join("|", b->provisions), "Rule 8.4-1@abc");
 	SP_EXPECT_STR(b->command, "ctest -R ack");
@@ -42,7 +42,7 @@ static void test_load(void)
 	SP_EXPECT_STR(b->check_kind, "test");
 	SP_EXPECT(!b->enabled);
 	SP_EXPECT_INT(declarations->len, 1);
-	d = static_cast<const struct applicability_declaration*>(declarations->items[0]);
+	d = static_cast<const ApplicabilityDeclaration*>(declarations->items[0]);
 	SP_EXPECT_STR(d->status, "NOT_APPLICABLE");
 	SP_EXPECT_STR(d->reason, "no acks");
 	SP_EXPECT_STR(sp_join("\n", problems),
@@ -63,18 +63,18 @@ static void test_load(void)
  * @return C1 and C2 for b1, C3 otherwise.
  */
 
-static struct sp_vec *bound(void *ctx, const struct constraint_check_binding *binding)
+static Vec *bound(void *ctx, const ConstraintCheckBinding *binding)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	const char *ids[] = { "C1", "C2", "C3" };
 	size_t i, from = sp_streq(binding->binding_id, "b1") ? 0 : 2;
 	size_t to = from ? 3 : 2;
 
 	for (i = from; i < to; i++) {
-		struct constraint *c = constraint_new();
+		Constraint *c = Constraint::create();
 
 		c->constraint_id = ids[i];
-		sp_vec_push(found, c);
+		found->push(c);
 	}
 
 	return found;
@@ -137,12 +137,12 @@ static void notice(void *ctx, const char *event, sp_val *metadata)
 
 static void test_checks(void)
 {
-	struct constraint_check_binding *b1 = constraint_check_binding_new();
-	struct constraint_check_binding *b2 = constraint_check_binding_new();
-	struct project_check_provider *provider;
-	struct normative_evidence_evidence *e;
-	struct constraint_check_evidence *run;
-	struct sp_vec *bindings = sp_vec_new(), *found;
+	ConstraintCheckBinding *b1 = ConstraintCheckBinding::create();
+	ConstraintCheckBinding *b2 = ConstraintCheckBinding::create();
+	ProjectCheckProvider *provider;
+	NormativeEvidenceEvidence *e;
+	ConstraintCheckEvidence *run;
+	Vec *bindings = Vec::create(), *found;
 	sp_val *events = spv_list();
 	int calls = 0;
 
@@ -151,18 +151,18 @@ static void test_checks(void)
 	b1->semantics = NORMATIVE_EVIDENCE_PASS_AND_FAIL_DECISIVE;
 	b2->binding_id = "b2";
 	b2->command = "boom";
-	sp_vec_push(bindings, b1);
-	sp_vec_push(bindings, b2);
-	provider = project_check_provider_new(bindings, bound, NULL, runner, NULL, fingerprint,
+	bindings->push(b1);
+	bindings->push(b2);
+	provider = ProjectCheckProvider::create(bindings, bound, NULL, runner, NULL, fingerprint,
 					      &calls, notice, events);
-	found = project_check_provider_evidence(provider, NULL, NULL, "E1");
+	found = provider->evidence(NULL, NULL, "E1");
 	SP_EXPECT_INT(found->len, 3);
-	e = static_cast<struct normative_evidence_evidence*>(found->items[1]);
+	e = static_cast<NormativeEvidenceEvidence*>(found->items[1]);
 	SP_EXPECT_STR(e->status, "VIOLATED");
 	SP_EXPECT(e->decisive);
 	SP_EXPECT_STR(e->reason, "project check b1 (`ctest one`) failed (exit 2); its binding "
 				 "makes a failure decisive");
-	e = static_cast<struct normative_evidence_evidence*>(found->items[2]);
+	e = static_cast<NormativeEvidenceEvidence*>(found->items[2]);
 	SP_EXPECT_STR(e->status, "NOT_DEMONSTRATED");
 	SP_EXPECT_STR(e->source_epoch, "changed-by-check:E2");
 	SP_EXPECT_STR(e->reason, "project check b2 (`boom`) could not complete (infrastructure "
@@ -181,12 +181,12 @@ static void test_checks(void)
 		      "null, \"output_sha256\": "
 		      "\"968a0151382dd4b3bf9e85cf45395701c6ff50c32eb9c678c9a2ce59886565e5\", "
 		      "\"source_epoch_matches\": false}]]");
-	run = static_cast<struct constraint_check_evidence*>(provider->runs->items[0]);
+	run = static_cast<ConstraintCheckEvidence*>(provider->runs->items[0]);
 	SP_EXPECT_INT(sp_cplen(run->output_tail), 600);
-	provider = project_check_provider_new(sp_vec_slice(bindings, 0, 1), bound, NULL, NULL,
+	provider = ProjectCheckProvider::create(Vec::slice(bindings, 0, 1), bound, NULL, NULL,
 					      NULL, fingerprint, &calls, NULL, NULL);
-	found = project_check_provider_evidence(provider, NULL, NULL, "E2");
-	e = static_cast<struct normative_evidence_evidence*>(found->items[0]);
+	found = provider->evidence(NULL, NULL, "E2");
+	e = static_cast<NormativeEvidenceEvidence*>(found->items[0]);
 	SP_EXPECT_STR(e->reason, "project check b1 (`ctest one`) did not run");
 	SP_EXPECT(!e->decisive);
 }

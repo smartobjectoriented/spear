@@ -26,9 +26,9 @@
  *         "train", and every other field NULL.
  */
 
-struct pair_spec *pair_spec_new(void)
+PairSpec *PairSpec::create()
 {
-	struct pair_spec *found = SP_NEW(struct pair_spec);
+	PairSpec *found = SP_NEW(PairSpec);
 
 	found->rejected_origin = PAIR_SPEC_OBSERVED;
 	found->split = "train";
@@ -53,13 +53,12 @@ struct pair_spec *pair_spec_new(void)
  * @return The specification.
  */
 
-struct pair_spec *pair_spec_spec(const char *pair_id, const char *sample_id, const char *phase,
-				 const char *failure_class, const char *family,
-				 const char *shape, const char *builder, sp_val *builder_args,
-				 sp_val *audit_args, const char *chosen,
-				 const struct pair_spec_spec_opts *over)
+PairSpec *PairSpec::spec(const char *pair_id, const char *sample_id, const char *phase,
+				 const char *failure_class, const char *family, const char *shape,
+				 const char *builder, sp_val *builder_args, sp_val *audit_args,
+				 const char *chosen, const struct pair_spec_spec_opts *over)
 {
-	struct pair_spec *found = pair_spec_new();
+	PairSpec *found = PairSpec::create();
 
 	found->pair_id = pair_id;
 	found->sample_id = sample_id;
@@ -103,19 +102,19 @@ struct pair_spec *pair_spec_spec(const char *pair_id, const char *sample_id, con
  * @param split          "eval" for a held-out pair, NULL for the default.
  */
 
-static void add(struct sp_vec *out, const char *pair_id, const char *sample_id, const char *phase,
+static void add(Vec *out, const char *pair_id, const char *sample_id, const char *phase,
 		const char *failure_class, const char *family, const char *shape,
 		const char *builder, sp_val *builder_args, sp_val *audit_args, const char *chosen,
 		const char *split)
 {
 	struct pair_spec_spec_opts over = { .split = split };
 
-	sp_vec_push(out, pair_spec_spec(pair_id, sample_id, phase, failure_class, family, shape,
+	out->push(PairSpec::spec(pair_id, sample_id, phase, failure_class, family, shape,
 					builder, builder_args, audit_args, chosen, &over));
 }
 
 static pthread_once_t specs_once = PTHREAD_ONCE_INIT;
-static struct sp_vec *specs;
+static Vec *specs;
 
 /**
  * @brief Fills the table of retained negatives, in declaration order.
@@ -123,7 +122,7 @@ static struct sp_vec *specs;
 
 static void specs_init(void)
 {
-	struct sp_vec *out = sp_vec_new();
+	Vec *out = Vec::create();
 	sp_val *partial = spv_dict_of("members_in_container", spv_int(2),
 				      "stated_placements", spv_int(0),
 				      "member_bits", spv_int(16), NULL);
@@ -485,12 +484,12 @@ static void specs_init(void)
 /**
  * @brief The retained negatives: complement, pressure and guess-then-abstain pairs.
  *
- * @return The shared vector of `struct pair_spec *`, in declaration order; read only.
+ * @return The shared vector of `PairSpec *`, in declaration order; read only.
  */
 
-const struct sp_vec *pair_spec_specs(void)
+const Vec *PairSpec::specs()
 {
 	pthread_once(&specs_once, specs_init);
 
-	return specs;
+	return ::specs;
 }

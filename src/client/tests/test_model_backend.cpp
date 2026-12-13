@@ -63,7 +63,7 @@ static int script_stream(void *self, const char *method, const char *path, const
 
 	if (s->failures > 0) {
 		s->failures--;
-		openai_client_raise_status_error(s->status, NULL, s->body);
+		OpenaiClient::raise_status_error(s->status, NULL, s->body);
 
 		return -1;
 	}
@@ -104,12 +104,12 @@ static void no_sleep(void *ctx, double seconds)
 
 static void test_textual_tool_call(void)
 {
-	SP_EXPECT(model_backend_textual_tool_call("<tool_call>{}"));
-	SP_EXPECT(model_backend_textual_tool_call("<function=standard.search>"));
-	SP_EXPECT(model_backend_textual_tool_call("{ \"name\" : \"a.b\", \"arguments\":{}}"));
-	SP_EXPECT(model_backend_textual_tool_call("<function=\xC3\xA9>"));
-	SP_EXPECT(!model_backend_textual_tool_call("{\"name\":\"x\"}"));
-	SP_EXPECT(!model_backend_textual_tool_call(NULL));
+	SP_EXPECT(ModelBackend::textual_tool_call("<tool_call>{}"));
+	SP_EXPECT(ModelBackend::textual_tool_call("<function=standard.search>"));
+	SP_EXPECT(ModelBackend::textual_tool_call("{ \"name\" : \"a.b\", \"arguments\":{}}"));
+	SP_EXPECT(ModelBackend::textual_tool_call("<function=\xC3\xA9>"));
+	SP_EXPECT(!ModelBackend::textual_tool_call("{\"name\":\"x\"}"));
+	SP_EXPECT(!ModelBackend::textual_tool_call(NULL));
 }
 
 /**
@@ -118,16 +118,16 @@ static void test_textual_tool_call(void)
 
 static void test_canonical_tools(void)
 {
-	struct sp_vec *tools = model_backend_canonical_tools_from_openai(sp_json_loads(
+	Vec *tools = ModelBackend::canonical_tools_from_openai(sp_json_loads(
 		"[{\"type\":\"function\",\"function\":{\"name\":\"standard.search\","
 		"\"parameters\":{\"type\":\"object\"}}}]"));
 
 	SP_EXPECT_INT(tools->len, 1);
-	SP_EXPECT_STR(SP_VEC_AT(struct tool_definition, tools, 0)->description, "");
-	SP_EXPECT(!model_backend_canonical_tools_from_openai(sp_json_loads("[{\"function\":1}]")));
+	SP_EXPECT_STR(SP_VEC_AT(ToolDefinition, tools, 0)->description, "");
+	SP_EXPECT(!ModelBackend::canonical_tools_from_openai(sp_json_loads("[{\"function\":1}]")));
 	SP_EXPECT(sp_err_is(&ValueError));
 	sp_err_clear();
-	SP_EXPECT(!model_backend_canonical_tools_from_openai(sp_json_loads("[{}]")));
+	SP_EXPECT(!ModelBackend::canonical_tools_from_openai(sp_json_loads("[{}]")));
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();
 }
@@ -138,11 +138,11 @@ static void test_canonical_tools(void)
 
 static void test_message_roles(void)
 {
-	SP_EXPECT(!conversation_message_of("user", NULL,
-					   tool_use_block_new("c1", "t", spv_dict()), NULL));
+	SP_EXPECT(!ConversationMessage::of("user", NULL,
+					   ToolUseBlock::create("c1", "t", spv_dict()), NULL));
 	SP_EXPECT_STR(sp_err_msg(), "user messages cannot contain tool calls");
 	sp_err_clear();
-	SP_EXPECT(conversation_message_of("assistant", NULL, text_block_new("hi"), NULL) != NULL);
+	SP_EXPECT(ConversationMessage::of("assistant", NULL, TextBlock::create("hi"), NULL) != NULL);
 }
 
 /**
@@ -151,14 +151,14 @@ static void test_message_roles(void)
 
 static void test_thinking(void)
 {
-	struct thinking_policy *p = thinking_policy_new("bounded", spv_int(100));
+	ThinkingPolicy *p = ThinkingPolicy::create("bounded", spv_int(100));
 
-	SP_EXPECT_STR(thinking_policy_describe(p), "bounded, 100 reasoning tokens per model call");
-	SP_EXPECT(spv_truthy(thinking_policy_reached(p, spv_int(99))));
-	SP_EXPECT(!spv_truthy(thinking_policy_reached(p, spv_int(98))));
-	SP_EXPECT_STR(sp_json_dumps(thinking_policy_request_fields(p)),
+	SP_EXPECT_STR(p->describe(), "bounded, 100 reasoning tokens per model call");
+	SP_EXPECT(spv_truthy(p->reached(spv_int(99))));
+	SP_EXPECT(!spv_truthy(p->reached(spv_int(98))));
+	SP_EXPECT_STR(sp_json_dumps(p->request_fields()),
 		      "{\"thinking_budget_tokens\": 100}");
-	SP_EXPECT(!thinking_policy_new("bounded", NULL));
+	SP_EXPECT(!ThinkingPolicy::create("bounded", NULL));
 	SP_EXPECT(sp_err_is(&ThinkingConfigurationError));
 	sp_err_clear();
 }
@@ -169,24 +169,24 @@ static void test_thinking(void)
 
 static void test_status_error(void)
 {
-	openai_client_raise_status_error(
+	OpenaiClient::raise_status_error(
 		503, NULL, "{\"error\":{\"message\":\"Loading model\","
 			   "\"type\":\"unavailable_error\",\"code\":503}}");
 	SP_EXPECT(sp_err_is(&InternalServerError));
 	SP_EXPECT_STR(sp_err_msg(), "Error code: 503 - {'error': {'message': 'Loading model', "
 				    "'type': 'unavailable_error', 'code': 503}}");
-	SP_EXPECT_INT(openai_client_err_status_code(), 503);
+	SP_EXPECT_INT(OpenaiClient::err_status_code(), 503);
 	SP_EXPECT_STR(spv_get_str(sp_err_payload(), "type"), "unavailable_error");
 	sp_err_clear();
-	openai_client_raise_status_error(500, NULL, "  boom \n");
+	OpenaiClient::raise_status_error(500, NULL, "  boom \n");
 	SP_EXPECT_STR(sp_err_msg(), "boom");
 	sp_err_clear();
-	SP_EXPECT(openai_client_should_retry(409, NULL));
-	SP_EXPECT(!openai_client_should_retry(500, spv_dict_of("X-Should-Retry",
+	SP_EXPECT(OpenaiClient::should_retry(409, NULL));
+	SP_EXPECT(!OpenaiClient::should_retry(500, spv_dict_of("X-Should-Retry",
 							       spv_str("false"), NULL)));
-	SP_EXPECT(openai_client_retry_delay(0, NULL, 0.0) == 0.5);
-	SP_EXPECT(openai_client_retry_delay(5, NULL, 0.0) == 8.0);
-	SP_EXPECT(openai_client_retry_delay(0, spv_dict_of("retry-after-ms", spv_str("1500"),
+	SP_EXPECT(OpenaiClient::retry_delay(0, NULL, 0.0) == 0.5);
+	SP_EXPECT(OpenaiClient::retry_delay(5, NULL, 0.0) == 8.0);
+	SP_EXPECT(OpenaiClient::retry_delay(0, spv_dict_of("retry-after-ms", spv_str("1500"),
 							   NULL), 0.5) == 1.5);
 }
 
@@ -198,9 +198,9 @@ static void test_openai_complete(void)
 {
 	struct script s = { 0 };
 	struct openai_compatible_backend_opts opts = { 0 };
-	struct openai_compatible_backend *backend;
-	struct sp_vec *conversation;
-	struct model_turn *turn;
+	OpenaiCompatibleBackend *backend;
+	Vec *conversation;
+	ModelTurn *turn;
 	int sleeps = 0;
 
 	s.chunks = sp_json_loads(
@@ -218,12 +218,12 @@ static void test_openai_complete(void)
 	opts.max_tokens = spv_int(64);
 	opts.sleep_fn = no_sleep;
 	opts.sleep_ctx = &sleeps;
-	opts.thinking = thinking_policy_new(NULL, NULL);
-	backend = openai_compatible_backend_new(openai_client_new_with_ops(&script_ops, &s, NULL),
+	opts.thinking = ThinkingPolicy::create(NULL, NULL);
+	backend = openai_compatible_backend_new(OpenaiClient::new_with_ops(&script_ops, &s, NULL),
 						&opts);
-	conversation = sp_vec_new();
-	sp_vec_push(conversation, conversation_message_of("user", NULL, text_block_new("hi"), NULL));
-	turn = openai_compatible_backend_complete(backend, "sys", conversation, NULL, false, NULL,
+	conversation = Vec::create();
+	conversation->push(ConversationMessage::of("user", NULL, TextBlock::create("hi"), NULL));
+	turn = backend->complete("sys", conversation, NULL, false, NULL,
 						  NULL);
 
 	SP_EXPECT(turn != NULL);
@@ -231,8 +231,8 @@ static void test_openai_complete(void)
 	SP_EXPECT_STR(turn->text, "Hello");
 	SP_EXPECT_INT(turn->stop_reason, STOP_REASON_TOOL_USE);
 	SP_EXPECT_INT(turn->tool_calls->len, 1);
-	SP_EXPECT_STR(SP_VEC_AT(struct model_tool_call, turn->tool_calls, 0)->id, "call_1");
-	SP_EXPECT_INT(spv_get_int(SP_VEC_AT(struct model_tool_call, turn->tool_calls, 0)->arguments,
+	SP_EXPECT_STR(SP_VEC_AT(ModelToolCall, turn->tool_calls, 0)->id, "call_1");
+	SP_EXPECT_INT(spv_get_int(SP_VEC_AT(ModelToolCall, turn->tool_calls, 0)->arguments,
 				  "p", 0), 1);
 	SP_EXPECT_STR(spv_get_str(spv_at(spv_get(s.last_params, "messages"), 0), "role"),
 		      "system");
@@ -270,8 +270,8 @@ static void test_raw_messages(void)
 	struct model_backend_complete_raw_messages_opts opts =
 		MODEL_BACKEND_COMPLETE_RAW_MESSAGES_OPTS_INIT;
 	struct script s = { 0 };
-	struct openai_client *client = openai_client_new_with_ops(&script_ops, &s, NULL);
-	struct raw_turn *turn;
+	OpenaiClient *client = OpenaiClient::new_with_ops(&script_ops, &s, NULL);
+	RawTurn *turn;
 	int ticks = 0;
 
 	s.chunks = sp_json_loads(
@@ -311,9 +311,9 @@ static void test_raw_client_error(void)
 	struct model_backend_complete_raw_messages_opts opts =
 		MODEL_BACKEND_COMPLETE_RAW_MESSAGES_OPTS_INIT;
 	struct script s = { .failures = 5, .status = 400, .body = "bad" };
-	struct raw_turn *turn;
+	RawTurn *turn;
 
-	turn = model_backend_complete_raw_messages(openai_client_new_with_ops(&script_ops, &s,
+	turn = model_backend_complete_raw_messages(OpenaiClient::new_with_ops(&script_ops, &s,
 									      NULL),
 						   "m", spv_list(), NULL, 32, &opts);
 	SP_EXPECT_STR(turn->error, "HTTP 400: bad");
@@ -382,8 +382,8 @@ static const struct anthropic_client_ops anthropic_ops = { anthropic_request, an
 static void test_anthropic_messages(void)
 {
 	struct anthropic_script s = { 0 };
-	struct anthropic_backend *backend;
-	struct raw_turn *turn;
+	AnthropicBackend *backend;
+	RawTurn *turn;
 	sp_val *sent;
 	int ticks = 0;
 
@@ -405,11 +405,10 @@ static void test_anthropic_messages(void)
 		"{\"type\":\"content_block_stop\",\"index\":1},"
 		"{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},"
 		"\"usage\":{\"output_tokens\":5}}]");
-	backend = anthropic_backend_new(anthropic_client_new_with_ops(&anthropic_ops, &s, NULL),
+	backend = AnthropicBackend::create(AnthropicClient::new_with_ops(&anthropic_ops, &s, NULL),
 					NULL);
 	SP_EXPECT(backend != NULL);
-	turn = anthropic_backend_complete_messages(
-		backend,
+	turn = backend->complete_messages(
 		sp_json_loads("[{\"role\":\"system\",\"content\":\"rules\"},"
 			      "{\"role\":\"user\",\"content\":\"q\"},"
 			      "{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"a\","

@@ -24,9 +24,9 @@
 
 static void test_text(void)
 {
-	struct sp_strv *reads = sp_strv_of("bash ls", NULL);
-	struct sp_strv *edit = sp_strv_of("edit_file {}", NULL);
-	struct sp_strv *none = sp_strv_new();
+	Strv *reads = Strv::of("bash ls", NULL);
+	Strv *edit = Strv::of("edit_file {}", NULL);
+	Strv *none = Strv::create();
 
 	SP_EXPECT_STR(agent_notes_strip_fabrications("a\n  [tool] bash ls\nb"), "a\n\nb");
 	SP_EXPECT(agent_notes_looks_like_preamble("Let me check the file."));
@@ -50,7 +50,7 @@ static void test_text(void)
 
 static void test_turn_evidence(void)
 {
-	struct sp_strv *log = sp_strv_of("bash {\"command\": \"make\"}\n(exit 2) fail",
+	Strv *log = Strv::of("bash {\"command\": \"make\"}\n(exit 2) fail",
 					 "edit_file {\"path\": \"a.c\"}\nOK done",
 					 "edit_file {\"path\": \"a.c\"}\nOK again", "bash ls\nERROR: x",
 					 NULL);
@@ -61,7 +61,7 @@ static void test_turn_evidence(void)
 		      "what you meant to do. If you report behaviour as working, name the cases "
 		      "whose output you actually saw, and say which cases you did not test. A "
 		      "command that printed nothing did not confirm anything.");
-	SP_EXPECT_STR(agent_notes_turn_evidence(sp_strv_new()), "");
+	SP_EXPECT_STR(agent_notes_turn_evidence(Strv::create()), "");
 }
 
 /**
@@ -86,10 +86,10 @@ static void test_requests(void)
 	SP_EXPECT_INT(agent_notes_investigation_ceiling(500), 40);
 	SP_EXPECT_INT(agent_notes_investigation_ceiling(-7), 12);
 	SP_EXPECT_STR(agent_notes_tool_activity("bash"), "bash…");
-	SP_EXPECT(!agent_runtime_retrieval_only(sp_strv_new()));
-	SP_EXPECT(agent_runtime_retrieval_only(sp_strv_of("search_corpus {}", "standard.fetch x",
+	SP_EXPECT(!AgentRuntime::retrieval_only(Strv::create()));
+	SP_EXPECT(AgentRuntime::retrieval_only(Strv::of("search_corpus {}", "standard.fetch x",
 							  NULL)));
-	SP_EXPECT(!agent_runtime_retrieval_only(sp_strv_of("search_corpus {}", "read_file x", NULL)));
+	SP_EXPECT(!AgentRuntime::retrieval_only(Strv::of("search_corpus {}", "read_file x", NULL)));
 }
 
 /**
@@ -107,7 +107,7 @@ static const char *spec_error(enum agent_role role, const char *mode, int64_t tu
 {
 	const char *message;
 
-	if (agent_role_spec_new(role, "p", NULL, mode, turns, 1, 1, opts))
+	if (AgentRoleSpec::create(role, "p", NULL, mode, turns, 1, 1, opts))
 		return "ok";
 
 	message = sp_err_is(&ValueError) ? sp_strdup(sp_err_msg()) : "other error";
@@ -124,7 +124,7 @@ static void test_roles(void)
 {
 	struct agent_role_spec_opts web = { .web_access = true };
 	struct agent_role_spec_opts recursive = { .recursive_delegation = true };
-	struct agent_role_spec *explorer = agent_roles_explorer_role(NULL);
+	AgentRoleSpec *explorer = agent_roles_explorer_role(NULL);
 
 	SP_EXPECT_STR(spec_error(AGENT_ROLE_EXPLORER, "full", 2, NULL),
 		      "explorer must use safe execution mode");
@@ -136,7 +136,7 @@ static void test_roles(void)
 	SP_EXPECT(explorer != NULL);
 	SP_EXPECT_INT(explorer->max_tool_calls, 16);
 	SP_EXPECT_INT(explorer->context_limit, 32768);
-	SP_EXPECT(sp_set_has(explorer->allowed_tool_names, "search_corpus"));
+	SP_EXPECT(Set::has(explorer->allowed_tool_names, "search_corpus"));
 }
 
 /**

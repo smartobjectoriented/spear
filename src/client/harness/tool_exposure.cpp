@@ -87,14 +87,6 @@ static const char *const coding_read[] = { "read_file", "search_files", "termina
 static const char *const coding_write[] = { "patch", "write_file", "delete_file" };
 
 /**
- * @brief The exposure policy; it holds no state.
- */
-
-struct tool_exposure_policy {
-	int unused; /**< Keeps the struct non-empty. */
-};
-
-/**
  * @brief Builds a view with its required fields.
  *
  * The other fields start as: approximate, the reason "static role view",
@@ -102,15 +94,15 @@ struct tool_exposure_policy {
  *
  * @param role                   Role the view is for.
  * @param names                  Tool names, kept by reference.
- * @param definitions            Vector of struct tool_definition *, kept by reference.
+ * @param definitions            Vector of ToolDefinition *, kept by reference.
  * @param schema_token_estimate  Estimated size of the schemas, in tokens.
  * @return The view.
  */
 
-struct tool_view *tool_view_new(enum agent_role role, struct sp_strv *names,
-				struct sp_vec *definitions, int64_t schema_token_estimate)
+ToolView *ToolView::create(enum agent_role role, Strv *names,
+				   Vec *definitions, int64_t schema_token_estimate)
 {
-	struct tool_view *self = SP_NEW(struct tool_view);
+	ToolView *self = SP_NEW(ToolView);
 
 	self->role = role;
 	self->names = names;
@@ -130,9 +122,9 @@ struct tool_view *tool_view_new(enum agent_role role, struct sp_strv *names,
  * @return The policy.
  */
 
-struct tool_exposure_policy *tool_exposure_policy_new(void)
+ToolExposurePolicy *ToolExposurePolicy::create()
 {
-	return SP_NEW(struct tool_exposure_policy);
+	return SP_NEW(ToolExposurePolicy);
 }
 
 /**
@@ -147,9 +139,9 @@ struct tool_exposure_policy *tool_exposure_policy_new(void)
  *         pending error when the request could not be classified.
  */
 
-bool tool_exposure_policy_read_only_intent(const char *objective)
+bool ToolExposurePolicy::read_only_intent(const char *objective)
 {
-	const char *reason = tool_exposure_policy_read_only_reason(objective);
+	const char *reason = ToolExposurePolicy::read_only_reason(objective);
 
 	return !sp_empty(reason);
 }
@@ -167,19 +159,19 @@ bool tool_exposure_policy_read_only_intent(const char *objective)
  *         could not be classified.
  */
 
-const char *tool_exposure_policy_read_only_reason(const char *objective)
+const char *ToolExposurePolicy::read_only_reason(const char *objective)
 {
-	const struct sp_match *found = sp_re_search_p(READ_ONLY_INTENT, SP_RE_I,
+	const Match *found = Re::search_p(READ_ONLY_INTENT, SP_RE_I,
 						      sp_or(objective, ""));
 	bool advisory;
 
 	if (found)
-		return sp_fmt("the request says \"%s\"", sp_strip(sp_match_group(found, 0)));
+		return sp_fmt("the request says \"%s\"", sp_strip(Match::group(found, 0)));
 
 	if (sp_err())
 		return NULL;
 
-	advisory = tool_exposure_policy_advisory_intent(objective);
+	advisory = ToolExposurePolicy::advisory_intent(objective);
 
 	if (sp_err())
 		return NULL;
@@ -199,9 +191,9 @@ const char *tool_exposure_policy_read_only_reason(const char *objective)
  *         error when the request could not be classified.
  */
 
-bool tool_exposure_policy_advisory_intent(const char *objective)
+bool ToolExposurePolicy::advisory_intent(const char *objective)
 {
-	if (sp_re_search_p(READ_ONLY_INTENT, SP_RE_I, sp_or(objective, "")))
+	if (Re::search_p(READ_ONLY_INTENT, SP_RE_I, sp_or(objective, "")))
 		return false;
 
 	if (sp_err())
@@ -218,12 +210,12 @@ bool tool_exposure_policy_advisory_intent(const char *objective)
  * @param count  Number of names.
  */
 
-static void push_all(struct sp_strv *out, const char *const *names, size_t count)
+static void push_all(Strv *out, const char *const *names, size_t count)
 {
 	size_t i;
 
 	for (i = 0; i < count; i++)
-		sp_strv_push(out, names[i]);
+		out->push(names[i]);
 }
 
 /**
@@ -240,10 +232,9 @@ static void push_all(struct sp_strv *out, const char *const *names, size_t count
  * @return A new list of tool names.
  */
 
-struct sp_strv *tool_exposure_policy_floor(enum agent_role role, bool read_only,
-					   const char *toolset)
+Strv *ToolExposurePolicy::floor(enum agent_role role, bool read_only, const char *toolset)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 
 	if (sp_streq(toolset, "coding")) {
 		push_all(out, coding_read, SP_ARRAY_LEN(coding_read));
@@ -295,7 +286,7 @@ static bool in_table(const char *const *names, size_t count, const char *name)
  * @return true to select it.
  */
 
-static bool selects(const struct tool_spec *tool, enum agent_role role,
+static bool selects(const ToolSpec *tool, enum agent_role role,
 		    const struct tool_exposure_policy_select_opts *opts, const char *objective,
 		    bool read_only, bool mutation)
 {
@@ -339,11 +330,11 @@ static bool selects(const struct tool_spec *tool, enum agent_role role,
 		return false;
 
 	if (sp_streq(tool->name, "fetch_url") && !sp_streq(opts->toolset, "coding") &&
-	    !sp_re_search_p(NETWORK_INTENT, SP_RE_I, objective))
+	    !Re::search_p(NETWORK_INTENT, SP_RE_I, objective))
 		return false;
 
 	if (tool->category == TOOL_CATEGORY_MEMORY &&
-	    !(opts->memory_write_enabled && sp_re_search_p(MEMORY, SP_RE_I, objective)))
+	    !(opts->memory_write_enabled && Re::search_p(MEMORY, SP_RE_I, objective)))
 		return false;
 
 	return true;
@@ -360,7 +351,6 @@ static bool selects(const struct tool_spec *tool, enum agent_role role,
  * tree. The coding view shows the coding schemas in place of the registered
  * ones.
  *
- * @param self       Policy.
  * @param registry   Registry the tools are taken from.
  * @param role       Role the view is for; ignored when @p role_spec is given.
  * @param role_spec  A role specification, whose role and allowed tool names
@@ -371,23 +361,21 @@ static bool selects(const struct tool_spec *tool, enum agent_role role,
  * @exception JSONDecodeError when that file is not valid JSON.
  */
 
-struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
-					      struct tool_registry *registry,
-					      enum agent_role role,
-					      const struct agent_role_spec *role_spec,
-					      const struct tool_exposure_policy_select_opts *opts)
+ToolView *ToolExposurePolicy::select(ToolRegistry *registry, enum agent_role role,
+					     const AgentRoleSpec *role_spec,
+					     const struct tool_exposure_policy_select_opts *opts)
 {
 	static const struct tool_exposure_policy_select_opts defaults = {};
 	struct tool_registry_list_specs_opts filters = { 0 };
 	enum agent_role role_name = role_spec ? role_spec->role : role;
 	bool coding;
-	struct sp_vec *listed;
-	struct sp_vec *candidates = sp_vec_new();
-	struct sp_vec *selected = sp_vec_new();
-	struct sp_vec *definitions = sp_vec_new();
-	struct sp_strv *names = sp_strv_new();
-	struct sp_strv *floor;
-	struct sp_set *keep;
+	Vec *listed;
+	Vec *candidates = Vec::create();
+	Vec *selected = Vec::create();
+	Vec *definitions = Vec::create();
+	Strv *names = Strv::create();
+	Strv *floor;
+	Set *keep;
 	const char *objective;
 	sp_val *overrides;
 	bool read_only;
@@ -395,7 +383,7 @@ struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
 	bool mutation;
 	bool advisory;
 	int64_t chars = 0;
-	struct tool_view *view;
+	ToolView *view;
 	size_t i;
 
 	if (!opts)
@@ -407,7 +395,7 @@ struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
 	filters.model_visible = spv_bool(true);
 	filters.names = role_spec ? role_spec->allowed_tool_names : NULL;
 	filters.toolset = coding ? "coding" : "default";
-	listed = tool_registry_list_specs(registry, &filters);
+	listed = registry->list_specs(&filters);
 
 	/*
 	 * The task type picks the vocabulary: a coding turn gets the coding
@@ -415,7 +403,7 @@ struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
 	 */
 
 	for (i = 0; i < listed->len; i++) {
-		const struct tool_spec *tool = static_cast<const struct tool_spec*>(listed->items[i]);
+		const ToolSpec *tool = static_cast<const ToolSpec*>(listed->items[i]);
 		bool keep_it;
 
 		if (coding)
@@ -424,15 +412,15 @@ struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
 				  sp_streq(tool->name, "search_internet") ||
 				  sp_streq(tool->name, "fetch_url");
 		else
-			keep_it = !sp_strv_contains(tool_registry_coding_tool_names(), tool->name);
+			keep_it = !(ToolRegistry::coding_tool_names())->contains(tool->name);
 
 		if (keep_it)
-			sp_vec_push(candidates, (void *)tool);
+			candidates->push((void *)tool);
 	}
 
 	/* An explicit prohibition first: it wins over every verb found. */
 
-	read_only = tool_exposure_policy_read_only_intent(objective);
+	read_only = ToolExposurePolicy::read_only_intent(objective);
 
 	if (sp_err())
 		return NULL;
@@ -449,13 +437,13 @@ struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
 	else if (opts->mutation_expected)
 		mutation = spv_truthy(opts->mutation_expected);
 	else
-		mutation = sp_re_search_p(MUTATION, SP_RE_I, objective) != NULL;
+		mutation = Re::search_p(MUTATION, SP_RE_I, objective) != NULL;
 
 	for (i = 0; i < candidates->len; i++) {
-		const struct tool_spec *tool = static_cast<const struct tool_spec*>(candidates->items[i]);
+		const ToolSpec *tool = static_cast<const ToolSpec*>(candidates->items[i]);
 
 		if (selects(tool, role_name, opts, objective, read_only, mutation))
-			sp_vec_push(selected, (void *)tool);
+			selected->push((void *)tool);
 	}
 
 	/*
@@ -463,26 +451,26 @@ struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
 	 * role was already allowed.
 	 */
 
-	floor = tool_exposure_policy_floor(role_name, read_only, opts->toolset);
-	keep = sp_set_new();
+	floor = ToolExposurePolicy::floor(role_name, read_only, opts->toolset);
+	keep = Set::create();
 
 	for (i = 0; i < selected->len; i++)
-		sp_set_add(keep, ((const struct tool_spec *)selected->items[i])->name);
+		Set::add(keep, ((const ToolSpec *)selected->items[i])->name);
 
 	for (i = 0; i < candidates->len; i++) {
-		const struct tool_spec *tool = static_cast<const struct tool_spec*>(candidates->items[i]);
+		const ToolSpec *tool = static_cast<const ToolSpec*>(candidates->items[i]);
 
-		if (sp_strv_contains(floor, tool->name))
-			sp_set_add(keep, tool->name);
+		if (floor->contains(tool->name))
+			Set::add(keep, tool->name);
 	}
 
-	selected = sp_vec_new();
+	selected = Vec::create();
 
 	for (i = 0; i < candidates->len; i++) {
-		const struct tool_spec *tool = static_cast<const struct tool_spec*>(candidates->items[i]);
+		const ToolSpec *tool = static_cast<const ToolSpec*>(candidates->items[i]);
 
-		if (sp_set_has(keep, tool->name))
-			sp_vec_push(selected, (void *)tool);
+		if (Set::has(keep, tool->name))
+			selected->push((void *)tool);
 	}
 
 	/*
@@ -492,14 +480,14 @@ struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
 	 */
 
 	if (withhold_local) {
-		struct sp_vec *kept = sp_vec_new();
+		Vec *kept = Vec::create();
 
 		for (i = 0; i < selected->len; i++) {
-			const struct tool_spec *tool = static_cast<const struct tool_spec*>(selected->items[i]);
+			const ToolSpec *tool = static_cast<const ToolSpec*>(selected->items[i]);
 
-			if (!sp_set_has(answer_scope_local_categories(),
+			if (!Set::has(answer_scope_local_categories(),
 					tool_category_str(tool->category)))
-				sp_vec_push(kept, (void *)tool);
+				kept->push((void *)tool);
 		}
 
 		selected = kept;
@@ -508,7 +496,7 @@ struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
 	/* The coding view shows the model schemas in place of the registered ones. */
 
 	if (coding) {
-		overrides = tool_registry_coding_schemas();
+		overrides = ToolRegistry::coding_schemas();
 
 		if (!overrides)
 			return NULL;
@@ -517,31 +505,31 @@ struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
 	}
 
 	for (i = 0; i < selected->len; i++) {
-		const struct tool_spec *tool = static_cast<const struct tool_spec*>(selected->items[i]);
+		const ToolSpec *tool = static_cast<const ToolSpec*>(selected->items[i]);
 		const sp_val *override = spv_get(overrides, tool->name);
-		struct tool_definition *item;
+		ToolDefinition *item;
 
 		if (spv_has(overrides, tool->name))
-			item = tool_definition_new(tool->name,
+			item = ToolDefinition::create(tool->name,
 						   spv_to_str(spv_get(override, "description")),
 						   spv_copy(spv_get(override, "parameters")));
 		else
-			item = tool_definition_new(tool->name, tool->description,
+			item = ToolDefinition::create(tool->name, tool->description,
 						   spv_copy(tool->input_schema));
 
-		sp_vec_push(definitions, item);
-		sp_strv_push(names, item->name);
+		definitions->push(item);
+		names->push(item->name);
 		chars += (int64_t)(sp_cplen(item->name) + sp_cplen(item->description) +
 				   sp_cplen(sp_json_dumps_ex(item->input_schema, SP_JSON_SORT_KEYS,
 							     -1)));
 	}
 
-	advisory = read_only && tool_exposure_policy_advisory_intent(objective);
+	advisory = read_only && ToolExposurePolicy::advisory_intent(objective);
 
 	if (sp_err())
 		return NULL;
 
-	view = tool_view_new(role_name, names, definitions, chars / 4 + (chars ? 1 : 0));
+	view = ToolView::create(role_name, names, definitions, chars / 4 + (chars ? 1 : 0));
 	view->approximate = true;
 
 	if (advisory)

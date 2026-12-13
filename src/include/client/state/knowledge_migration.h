@@ -24,7 +24,7 @@
 
 #include <common/sp.h>
 
-struct knowledge_store;
+class KnowledgeStore;
 
 /**
  * @brief The outcomes a migration counts notes under, in report order.
@@ -33,7 +33,7 @@ struct knowledge_store;
  *         "duplicate", "skipped_rule_like", "invalid", "superseded".
  */
 
-const struct sp_strv *knowledge_migration_outcomes(void);
+const Strv *knowledge_migration_outcomes(void);
 
 /**
  * @brief The file that records a legacy file was migrated.
@@ -50,11 +50,11 @@ char *knowledge_migration_marker(const char *path);
  * A sidecar that is malformed is ignored rather than fatal.
  *
  * @param path  The legacy Markdown file.
- * @return The notes (struct memory_record *); NULL with a pending error.
+ * @return The notes (MemoryRecord *); NULL with a pending error.
  * @exception MemoryStoreError when the Markdown itself cannot be read.
  */
 
-struct sp_vec *knowledge_migration_legacy_notes(const char *path);
+Vec *knowledge_migration_legacy_notes(const char *path);
 
 /**
  * @brief Migrates a legacy file's notes into a workspace's knowledge.
@@ -73,7 +73,7 @@ struct sp_vec *knowledge_migration_legacy_notes(const char *path);
  * @exception OSError when the marker cannot be written.
  */
 
-sp_val *knowledge_migration_migrate(struct knowledge_store *store, const char *workspace_id,
+sp_val *knowledge_migration_migrate(KnowledgeStore *store, const char *workspace_id,
 				    const char *path, bool apply);
 
 #endif

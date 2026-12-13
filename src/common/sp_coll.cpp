@@ -9,84 +9,80 @@
  * @return The vector.
  */
 
-struct sp_vec *sp_vec_new(void)
+Vec *Vec::create()
 {
-	return SP_NEW(struct sp_vec);
+	return SP_NEW(Vec);
 }
 
 /**
  * @brief Appends an item to a vector.
  *
- * @param v     Vector to extend.
  * @param item  Item to append; may be NULL.
  */
 
-void sp_vec_push(struct sp_vec *v, void *item)
+void Vec::push(void *item)
 {
-	if (v->len == v->cap) {
-		v->cap = v->cap ? v->cap * 2 : 8;
-		v->items = static_cast<void**>(sp_realloc(v->items, v->cap * sizeof(*v->items)));
+	if (this->len == this->cap) {
+		this->cap = this->cap ? this->cap * 2 : 8;
+		this->items = static_cast<void**>(sp_realloc(this->items, this->cap * sizeof(*this->items)));
 	}
 
-	v->items[v->len++] = item;
+	this->items[this->len++] = item;
 }
 
 /**
  * @brief Appends every item of another vector.
  *
- * @param v      Vector to extend.
  * @param other  Items to append; may be NULL.
  */
 
-void sp_vec_extend(struct sp_vec *v, const struct sp_vec *other)
+void Vec::extend(const Vec *other)
 {
 	size_t i, n = other ? other->len : 0;
 
 	for (i = 0; i < n; i++)
-		sp_vec_push(v, other->items[i]);
+		this->push(other->items[i]);
 }
 
 /**
  * @brief Inserts an item before a position.
  *
- * @param v      Vector to change.
  * @param index  Position; negative counts from the end, out of range is
  *               clamped to the nearest end.
  * @param item   Item to insert.
  */
 
-void sp_vec_insert(struct sp_vec *v, int64_t index, void *item)
+void Vec::insert(int64_t index, void *item)
 {
 	int64_t end = index;
 
-	sp_slice_bounds(v->len, &index, &end);
-	sp_vec_push(v, NULL);
-	memmove(v->items + index + 1, v->items + index, (v->len - 1 - (size_t)index) * sizeof(*v->items));
-	v->items[index] = item;
+	sp_slice_bounds(this->len, &index, &end);
+	this->push(NULL);
+	memmove(this->items + index + 1, this->items + index, (this->len - 1 - (size_t)index) * sizeof(*this->items));
+	this->items[index] = item;
 }
 
 /**
  * @brief Removes the item at a position and returns it.
  *
- * @param v      Vector to change.
  * @param index  Position; negative counts from the end.
  * @return The item; NULL with a pending error on failure.
  * @exception IndexError when index is out of range.
  */
 
-void *sp_vec_pop(struct sp_vec *v, int64_t index)
+void *Vec::pop(int64_t index)
 {
 	void *item;
 
 	if (index < 0)
-		index += (int64_t)v->len;
+		index += (int64_t)this->len;
 
-	if (index < 0 || index >= (int64_t)v->len)
+	if (index < 0 || index >= (int64_t)this->len)
 		return sp_raise(&IndexError, "pop index out of range");
 
-	item = v->items[index];
-	memmove(v->items + index, v->items + index + 1, (v->len - 1 - (size_t)index) * sizeof(*v->items));
-	v->len--;
+	item = this->items[index];
+	memmove(this->items + index, this->items + index + 1, (this->len - 1 - (size_t)index) * sizeof(*this->items));
+	this->len--;
 
 	return item;
 }
@@ -99,7 +95,7 @@ void *sp_vec_pop(struct sp_vec *v, int64_t index)
  * @return The item; NULL when index is out of range.
  */
 
-void *sp_vec_at(const struct sp_vec *v, int64_t index)
+void *Vec::at(const Vec *v, int64_t index)
 {
 	if (!v)
 		return NULL;
@@ -116,12 +112,11 @@ void *sp_vec_at(const struct sp_vec *v, int64_t index)
 /**
  * @brief Empties a vector.
  *
- * @param v  Vector to empty.
  */
 
-void sp_vec_clear(struct sp_vec *v)
+void Vec::clear()
 {
-	v->len = 0;
+	this->len = 0;
 }
 
 /**
@@ -134,9 +129,9 @@ void sp_vec_clear(struct sp_vec *v)
  * @return The slice.
  */
 
-struct sp_vec *sp_vec_slice(const struct sp_vec *v, int64_t start, int64_t end)
+Vec *Vec::slice(const Vec *v, int64_t start, int64_t end)
 {
-	struct sp_vec *out = sp_vec_new();
+	Vec *out = Vec::create();
 	int64_t i;
 
 	if (!v)
@@ -145,7 +140,7 @@ struct sp_vec *sp_vec_slice(const struct sp_vec *v, int64_t start, int64_t end)
 	sp_slice_bounds(v->len, &start, &end);
 
 	for (i = start; i < end; i++)
-		sp_vec_push(out, v->items[i]);
+		out->push(v->items[i]);
 
 	return out;
 }
@@ -153,30 +148,28 @@ struct sp_vec *sp_vec_slice(const struct sp_vec *v, int64_t start, int64_t end)
 /**
  * @brief Copies a vector; the items themselves are shared.
  *
- * @param v  Vector to copy; may be NULL.
  * @return The copy.
  */
 
-struct sp_vec *sp_vec_copy(const struct sp_vec *v)
+Vec *Vec::copy() const
 {
-	return sp_vec_slice(v, 0, SP_END);
+	return Vec::slice(this, 0, SP_END);
 }
 
 /**
  * @brief Reverses a vector in place.
  *
- * @param v  Vector to reverse.
  */
 
-void sp_vec_reverse(struct sp_vec *v)
+void Vec::reverse()
 {
 	size_t i;
 
-	for (i = 0; i < v->len / 2; i++) {
-		void *tmp = v->items[i];
+	for (i = 0; i < this->len / 2; i++) {
+		void *tmp = this->items[i];
 
-		v->items[i] = v->items[v->len - 1 - i];
-		v->items[v->len - 1 - i] = tmp;
+		this->items[i] = this->items[this->len - 1 - i];
+		this->items[this->len - 1 - i] = tmp;
 	}
 }
 
@@ -189,7 +182,7 @@ void sp_vec_reverse(struct sp_vec *v)
  *         there is none.
  */
 
-ssize_t sp_vec_index(const struct sp_vec *v, const void *item)
+ssize_t Vec::index(const Vec *v, const void *item)
 {
 	size_t i;
 
@@ -237,17 +230,16 @@ static void merge_sort(void **items, void **scratch, size_t len, sp_cmp_fn cmp, 
 /**
  * @brief Sorts a vector in place; items that compare equal keep their order.
  *
- * @param v    Vector to sort.
  * @param cmp  Ordering of two items.
  * @param ctx  Passed to cmp.
  */
 
-void sp_vec_sort(struct sp_vec *v, sp_cmp_fn cmp, void *ctx)
+void Vec::sort(sp_cmp_fn cmp, void *ctx)
 {
-	if (v->len < 2)
+	if (this->len < 2)
 		return;
 
-	merge_sort(v->items, SP_NEW_N(void *, v->len), v->len, cmp, ctx);
+	merge_sort(this->items, SP_NEW_N(void *, this->len), this->len, cmp, ctx);
 }
 
 /**
@@ -274,7 +266,7 @@ static uint64_t hash_key(const char *key)
  * @param index_cap  Number of slots: a power of two above the number of entries.
  */
 
-static void rebuild_index(struct sp_map *m, size_t index_cap)
+static void rebuild_index(Map *m, size_t index_cap)
 {
 	size_t i, slot;
 
@@ -303,7 +295,7 @@ static void rebuild_index(struct sp_map *m, size_t index_cap)
  * @return Position of the entry in m->entries; -1 when the key is absent.
  */
 
-static ssize_t find_entry(const struct sp_map *m, const char *key, uint64_t hash)
+static ssize_t find_entry(const Map *m, const char *key, uint64_t hash)
 {
 	size_t slot;
 
@@ -330,9 +322,9 @@ static ssize_t find_entry(const struct sp_map *m, const char *key, uint64_t hash
  * @return The map.
  */
 
-struct sp_map *sp_map_new(void)
+Map *Map::create()
 {
-	return SP_NEW(struct sp_map);
+	return SP_NEW(Map);
 }
 
 /**
@@ -341,12 +333,11 @@ struct sp_map *sp_map_new(void)
  * Setting a key the map already has replaces its value and keeps its
  * position.
  *
- * @param m      Map to change.
  * @param key    Key, copied; NULL is a fatal error.
  * @param value  Value to store; may be NULL.
  */
 
-void sp_map_set(struct sp_map *m, const char *key, void *value)
+void Map::set(const char *key, void *value)
 {
 	uint64_t hash;
 	ssize_t at;
@@ -356,63 +347,61 @@ void sp_map_set(struct sp_map *m, const char *key, void *value)
 		sp_panic("sp_map_set: NULL key");
 
 	hash = hash_key(key);
-	at = find_entry(m, key, hash);
+	at = find_entry(this, key, hash);
 
 	if (at >= 0) {
-		m->entries[at].value = value;
+		this->entries[at].value = value;
 		return;
 	}
 
-	if (m->len == m->cap) {
-		m->cap = m->cap ? m->cap * 2 : 8;
-		m->entries = static_cast<sp_map_entry*>(sp_realloc(m->entries, m->cap * sizeof(*m->entries)));
+	if (this->len == this->cap) {
+		this->cap = this->cap ? this->cap * 2 : 8;
+		this->entries = static_cast<sp_map_entry*>(sp_realloc(this->entries, this->cap * sizeof(*this->entries)));
 	}
 
-	m->entries[m->len].key = sp_strdup(key);
-	m->entries[m->len].value = value;
-	m->entries[m->len].hash = hash;
-	m->len++;
+	this->entries[this->len].key = sp_strdup(key);
+	this->entries[this->len].value = value;
+	this->entries[this->len].hash = hash;
+	this->len++;
 
-	if (m->len * 2 > m->index_cap) {
-		rebuild_index(m, m->index_cap ? m->index_cap * 2 : 16);
+	if (this->len * 2 > this->index_cap) {
+		rebuild_index(this, this->index_cap ? this->index_cap * 2 : 16);
 		return;
 	}
 
-	slot = hash & (m->index_cap - 1);
+	slot = hash & (this->index_cap - 1);
 
-	while (m->index[slot] >= 0)
-		slot = (slot + 1) & (m->index_cap - 1);
+	while (this->index[slot] >= 0)
+		slot = (slot + 1) & (this->index_cap - 1);
 
-	m->index[slot] = (int32_t)(m->len - 1);
+	this->index[slot] = (int32_t)(this->len - 1);
 }
 
 /**
  * @brief Reads the value stored under a key.
  *
- * @param m    Map to read; may be NULL.
  * @param key  Key to look up.
- * @return The value; NULL when the key is absent. Use sp_map_has() where a
+ * @return The value; NULL when the key is absent. Use Map::has() where a
  *         NULL value may be stored.
  */
 
-void *sp_map_get(const struct sp_map *m, const char *key)
+void *Map::get(const char *key) const
 {
-	ssize_t at = key ? find_entry(m, key, hash_key(key)) : -1;
+	ssize_t at = key ? find_entry(this, key, hash_key(key)) : -1;
 
-	return at < 0 ? NULL : m->entries[at].value;
+	return at < 0 ? NULL : this->entries[at].value;
 }
 
 /**
  * @brief Tells whether a map has a key.
  *
- * @param m    Map to read; may be NULL.
  * @param key  Key to look up.
  * @return true when the key is present, whatever its value.
  */
 
-bool sp_map_has(const struct sp_map *m, const char *key)
+bool Map::has(const char *key) const
 {
-	return key && find_entry(m, key, hash_key(key)) >= 0;
+	return key && find_entry(this, key, hash_key(key)) >= 0;
 }
 
 /**
@@ -423,7 +412,7 @@ bool sp_map_has(const struct sp_map *m, const char *key)
  * @return The value; NULL when the key was absent.
  */
 
-void *sp_map_pop(struct sp_map *m, const char *key)
+void *Map::pop(Map *m, const char *key)
 {
 	ssize_t at = key ? find_entry(m, key, hash_key(key)) : -1;
 	void *value;
@@ -443,17 +432,16 @@ void *sp_map_pop(struct sp_map *m, const char *key)
 /**
  * @brief Removes a key.
  *
- * @param m    Map to change.
  * @param key  Key to remove.
  * @return false when the key was absent.
  */
 
-bool sp_map_del(struct sp_map *m, const char *key)
+bool Map::del(const char *key)
 {
-	if (!sp_map_has(m, key))
+	if (!this->has(key))
 		return false;
 
-	sp_map_pop(m, key);
+	Map::pop(this, key);
 
 	return true;
 }
@@ -461,18 +449,17 @@ bool sp_map_del(struct sp_map *m, const char *key)
 /**
  * @brief Stores a value under a key unless the map already has that key.
  *
- * @param m     Map to change.
  * @param key   Key to look up.
  * @param dflt  Value stored when the key is absent.
  * @return The value now under the key.
  */
 
-void *sp_map_setdefault(struct sp_map *m, const char *key, void *dflt)
+void *Map::setdefault(const char *key, void *dflt)
 {
-	if (!sp_map_has(m, key))
-		sp_map_set(m, key, dflt);
+	if (!this->has(key))
+		this->set(key, dflt);
 
-	return sp_map_get(m, key);
+	return this->get(key);
 }
 
 /**
@@ -482,7 +469,7 @@ void *sp_map_setdefault(struct sp_map *m, const char *key, void *dflt)
  * @return The number of entries.
  */
 
-size_t sp_map_len(const struct sp_map *m)
+size_t Map::get_len(const Map *m)
 {
 	return m ? m->len : 0;
 }
@@ -490,42 +477,39 @@ size_t sp_map_len(const struct sp_map *m)
 /**
  * @brief Empties a map.
  *
- * @param m  Map to empty.
  */
 
-void sp_map_clear(struct sp_map *m)
+void Map::clear()
 {
-	memset(m, 0, sizeof(*m));
+	memset(this, 0, sizeof(*this));
 }
 
 /**
  * @brief Stores every entry of another map, replacing the values of the keys
  *        both have.
  *
- * @param m      Map to change.
  * @param other  Entries to store; may be NULL.
  */
 
-void sp_map_update(struct sp_map *m, const struct sp_map *other)
+void Map::update(const Map *other)
 {
 	size_t i, n = other ? other->len : 0;
 
 	for (i = 0; i < n; i++)
-		sp_map_set(m, other->entries[i].key, other->entries[i].value);
+		this->set(other->entries[i].key, other->entries[i].value);
 }
 
 /**
  * @brief Copies a map; the values themselves are shared.
  *
- * @param m  Map to copy; may be NULL.
  * @return The copy.
  */
 
-struct sp_map *sp_map_copy(const struct sp_map *m)
+Map *Map::copy() const
 {
-	struct sp_map *out = sp_map_new();
+	Map *out = Map::create();
 
-	sp_map_update(out, m);
+	out->update(this);
 
 	return out;
 }
@@ -537,13 +521,13 @@ struct sp_map *sp_map_copy(const struct sp_map *m)
  * @return The keys.
  */
 
-struct sp_strv *sp_map_keys(const struct sp_map *m)
+Strv *Map::keys(const Map *m)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; m && i < m->len; i++)
-		sp_strv_push(out, m->entries[i].key);
+		out->push(m->entries[i].key);
 
 	return out;
 }
@@ -555,13 +539,13 @@ struct sp_strv *sp_map_keys(const struct sp_map *m)
  * @return The values.
  */
 
-struct sp_vec *sp_map_values(const struct sp_map *m)
+Vec *Map::values(const Map *m)
 {
-	struct sp_vec *out = sp_vec_new();
+	Vec *out = Vec::create();
 	size_t i;
 
 	for (i = 0; m && i < m->len; i++)
-		sp_vec_push(out, m->entries[i].value);
+		out->push(m->entries[i].value);
 
 	return out;
 }
@@ -572,9 +556,9 @@ struct sp_vec *sp_map_values(const struct sp_map *m)
  * @return The set.
  */
 
-struct sp_set *sp_set_new(void)
+Set *Set::create()
 {
-	return SP_NEW(struct sp_set);
+	return SP_NEW(Set);
 }
 
 /**
@@ -585,16 +569,16 @@ struct sp_set *sp_set_new(void)
  * @return The set.
  */
 
-struct sp_set *sp_set_of(const char *first, ...)
+Set *Set::of(const char *first, ...)
 {
-	struct sp_set *s = sp_set_new();
+	Set *s = Set::create();
 	const char *item;
 	va_list ap;
 
 	va_start(ap, first);
 
 	for (item = first; item; item = va_arg(ap, const char *))
-		sp_set_add(s, item);
+		Set::add(s, item);
 
 	va_end(ap);
 
@@ -608,13 +592,13 @@ struct sp_set *sp_set_of(const char *first, ...)
  * @return The set.
  */
 
-struct sp_set *sp_set_from_strv(const struct sp_strv *v)
+Set *Set::from_strv(const Strv *v)
 {
-	struct sp_set *s = sp_set_new();
+	Set *s = Set::create();
 	size_t i;
 
 	for (i = 0; v && i < v->len; i++)
-		sp_set_add(s, v->items[i]);
+		Set::add(s, v->items[i]);
 
 	return s;
 }
@@ -627,12 +611,12 @@ struct sp_set *sp_set_from_strv(const struct sp_strv *v)
  * @return false when the set already had it.
  */
 
-bool sp_set_add(struct sp_set *s, const char *item)
+bool Set::add(Set *s, const char *item)
 {
-	if (sp_map_has(&s->map, item))
+	if (s->map.has(item))
 		return false;
 
-	sp_map_set(&s->map, item, s);
+	s->map.set(item, s);
 
 	return true;
 }
@@ -645,9 +629,9 @@ bool sp_set_add(struct sp_set *s, const char *item)
  * @return true when the set has it.
  */
 
-bool sp_set_has(const struct sp_set *s, const char *item)
+bool Set::has(const Set *s, const char *item)
 {
-	return s && sp_map_has(&s->map, item);
+	return s && s->map.has(item);
 }
 
 /**
@@ -658,9 +642,9 @@ bool sp_set_has(const struct sp_set *s, const char *item)
  * @return false when the set did not have it.
  */
 
-bool sp_set_del(struct sp_set *s, const char *item)
+bool Set::del(Set *s, const char *item)
 {
-	return sp_map_del(&s->map, item);
+	return s->map.del(item);
 }
 
 /**
@@ -670,7 +654,7 @@ bool sp_set_del(struct sp_set *s, const char *item)
  * @return The number of members.
  */
 
-size_t sp_set_len(const struct sp_set *s)
+size_t Set::len(const Set *s)
 {
 	return s ? s->map.len : 0;
 }
@@ -682,23 +666,22 @@ size_t sp_set_len(const struct sp_set *s)
  * @return The members.
  */
 
-struct sp_strv *sp_set_items(const struct sp_set *s)
+Strv *Set::items(const Set *s)
 {
-	return sp_map_keys(s ? &s->map : NULL);
+	return Map::keys(s ? &s->map : NULL);
 }
 
 /**
  * @brief Lists the members of a set in code-point order.
  *
- * @param s  Set to read; may be NULL.
  * @return The members, sorted.
  */
 
-struct sp_strv *sp_set_sorted(const struct sp_set *s)
+Strv *Set::sorted() const
 {
-	struct sp_strv *out = sp_set_items(s);
+	Strv *out = Set::items(this);
 
-	sp_strv_sort(out);
+	out->sort();
 
 	return out;
 }
@@ -706,30 +689,28 @@ struct sp_strv *sp_set_sorted(const struct sp_set *s)
 /**
  * @brief Adds every member of another set.
  *
- * @param s      Set to change.
  * @param other  Members to add; may be NULL.
  */
 
-void sp_set_update(struct sp_set *s, const struct sp_set *other)
+void Set::update(const Set *other)
 {
-	size_t i, n = sp_set_len(other);
+	size_t i, n = Set::len(other);
 
 	for (i = 0; i < n; i++)
-		sp_set_add(s, other->map.entries[i].key);
+		Set::add(this, other->map.entries[i].key);
 }
 
 /**
  * @brief Copies a set.
  *
- * @param s  Set to copy; may be NULL.
  * @return The copy.
  */
 
-struct sp_set *sp_set_copy(const struct sp_set *s)
+Set *Set::copy() const
 {
-	struct sp_set *out = sp_set_new();
+	Set *out = Set::create();
 
-	sp_set_update(out, s);
+	out->update(this);
 
 	return out;
 }
@@ -737,16 +718,15 @@ struct sp_set *sp_set_copy(const struct sp_set *s)
 /**
  * @brief Builds the set of the members of either set.
  *
- * @param a  First set; may be NULL.
  * @param b  Second set; may be NULL.
  * @return A new set: the members of a, then those only b has.
  */
 
-struct sp_set *sp_set_union(const struct sp_set *a, const struct sp_set *b)
+Set *Set::union_(const Set *b) const
 {
-	struct sp_set *out = sp_set_copy(a);
+	Set *out = this->copy();
 
-	sp_set_update(out, b);
+	out->update(b);
 
 	return out;
 }
@@ -754,19 +734,18 @@ struct sp_set *sp_set_union(const struct sp_set *a, const struct sp_set *b)
 /**
  * @brief Builds the set of the members both sets have.
  *
- * @param a  First set; may be NULL.
  * @param b  Second set; may be NULL.
  * @return A new set, in the order of a.
  */
 
-struct sp_set *sp_set_intersection(const struct sp_set *a, const struct sp_set *b)
+Set *Set::intersection(const Set *b) const
 {
-	struct sp_set *out = sp_set_new();
+	Set *out = Set::create();
 	size_t i;
 
-	for (i = 0; i < sp_set_len(a); i++)
-		if (sp_set_has(b, a->map.entries[i].key))
-			sp_set_add(out, a->map.entries[i].key);
+	for (i = 0; i < Set::len(this); i++)
+		if (Set::has(b, this->map.entries[i].key))
+			Set::add(out, this->map.entries[i].key);
 
 	return out;
 }
@@ -774,19 +753,18 @@ struct sp_set *sp_set_intersection(const struct sp_set *a, const struct sp_set *
 /**
  * @brief Builds the set of the members of a that b does not have.
  *
- * @param a  Set to filter; may be NULL.
  * @param b  Members to leave out; may be NULL.
  * @return A new set, in the order of a.
  */
 
-struct sp_set *sp_set_difference(const struct sp_set *a, const struct sp_set *b)
+Set *Set::difference(const Set *b) const
 {
-	struct sp_set *out = sp_set_new();
+	Set *out = Set::create();
 	size_t i;
 
-	for (i = 0; i < sp_set_len(a); i++)
-		if (!sp_set_has(b, a->map.entries[i].key))
-			sp_set_add(out, a->map.entries[i].key);
+	for (i = 0; i < Set::len(this); i++)
+		if (!Set::has(b, this->map.entries[i].key))
+			Set::add(out, this->map.entries[i].key);
 
 	return out;
 }
@@ -794,17 +772,16 @@ struct sp_set *sp_set_difference(const struct sp_set *a, const struct sp_set *b)
 /**
  * @brief Tells whether every member of a set belongs to another.
  *
- * @param a  Candidate subset; may be NULL.
  * @param b  Candidate superset; may be NULL.
  * @return true when b has every member of a.
  */
 
-bool sp_set_issubset(const struct sp_set *a, const struct sp_set *b)
+bool Set::issubset(const Set *b) const
 {
 	size_t i;
 
-	for (i = 0; i < sp_set_len(a); i++)
-		if (!sp_set_has(b, a->map.entries[i].key))
+	for (i = 0; i < Set::len(this); i++)
+		if (!Set::has(b, this->map.entries[i].key))
 			return false;
 
 	return true;
@@ -813,17 +790,16 @@ bool sp_set_issubset(const struct sp_set *a, const struct sp_set *b)
 /**
  * @brief Tells whether two sets have no member in common.
  *
- * @param a  First set; may be NULL.
  * @param b  Second set; may be NULL.
  * @return true when they share nothing.
  */
 
-bool sp_set_isdisjoint(const struct sp_set *a, const struct sp_set *b)
+bool Set::isdisjoint(const Set *b) const
 {
 	size_t i;
 
-	for (i = 0; i < sp_set_len(a); i++)
-		if (sp_set_has(b, a->map.entries[i].key))
+	for (i = 0; i < Set::len(this); i++)
+		if (Set::has(b, this->map.entries[i].key))
 			return false;
 
 	return true;
@@ -832,12 +808,11 @@ bool sp_set_isdisjoint(const struct sp_set *a, const struct sp_set *b)
 /**
  * @brief Tells whether two sets have the same members, in any order.
  *
- * @param a  First set; may be NULL.
  * @param b  Second set; may be NULL.
  * @return true when they are equal.
  */
 
-bool sp_set_eq(const struct sp_set *a, const struct sp_set *b)
+bool Set::eq(const Set *b) const
 {
-	return sp_set_len(a) == sp_set_len(b) && sp_set_issubset(a, b);
+	return Set::len(this) == Set::len(b) && this->issubset(b);
 }

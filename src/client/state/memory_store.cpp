@@ -22,8 +22,8 @@ SP_EXC_DEFINE(MemoryStoreError, ValueError);
 
 static const char *memory_id_for(enum memory_scope scope, const char *created,
 				 const char *content, int64_t occurrence);
-static struct sp_set *terms_of(const char *value);
-static struct sp_strv *strings(const sp_val *value);
+static Set *terms_of(const char *value);
+static Strv *strings(const sp_val *value);
 static int optional_string(const sp_val *value, const char **out);
 static int boolean(const sp_val *value, const char *name, bool *out);
 
@@ -143,24 +143,24 @@ bool memory_source_parse(const char *value, enum memory_source *out)
  *            confidence outside [0, 1].
  */
 
-struct memory_record *memory_record_new(const char *memory_id, const char *content,
-					enum memory_scope scope, enum memory_source source,
-					const char *provenance, const char *created_at,
-					const char *updated_at, double confidence,
-					const struct sp_strv *tags,
-					const struct sp_strv *supersedes,
-					const char *superseded_by, const char *last_validated,
-					bool active)
+MemoryRecord *MemoryRecord::create(const char *memory_id, const char *content,
+					   enum memory_scope scope, enum memory_source source,
+					   const char *provenance, const char *created_at,
+					   const char *updated_at, double confidence,
+					   const Strv *tags,
+					   const Strv *supersedes,
+					   const char *superseded_by, const char *last_validated,
+					   bool active)
 {
-	struct memory_record *self;
+	MemoryRecord *self;
 
 	if (!sp_startswith(memory_id, "mem_") || sp_empty(sp_strip(content)))
-		return static_cast<struct memory_record*>(sp_raise(&MemoryStoreError, "malformed memory record"));
+		return static_cast<MemoryRecord*>(sp_raise(&MemoryStoreError, "malformed memory record"));
 
 	if (!(0.0 <= confidence && confidence <= 1.0))
-		return static_cast<struct memory_record*>(sp_raise(&MemoryStoreError, "memory confidence must be between zero and one"));
+		return static_cast<MemoryRecord*>(sp_raise(&MemoryStoreError, "memory confidence must be between zero and one"));
 
-	self = SP_NEW(struct memory_record);
+	self = SP_NEW(MemoryRecord);
 	self->memory_id = memory_id;
 	self->content = content;
 	self->scope = scope;
@@ -169,8 +169,8 @@ struct memory_record *memory_record_new(const char *memory_id, const char *conte
 	self->created_at = created_at;
 	self->updated_at = updated_at;
 	self->confidence = confidence;
-	self->tags = tags ? sp_strv_copy(tags) : sp_strv_new();
-	self->supersedes = supersedes ? sp_strv_copy(supersedes) : sp_strv_new();
+	self->tags = tags ? tags->copy() : Strv::create();
+	self->supersedes = supersedes ? supersedes->copy() : Strv::create();
 	self->superseded_by = superseded_by;
 	self->last_validated = last_validated;
 	self->active = active;
@@ -181,25 +181,24 @@ struct memory_record *memory_record_new(const char *memory_id, const char *conte
 /**
  * @brief The record as a dict, enums as their string values.
  *
- * @param self  The record.
  * @return The dict.
  */
 
-sp_val *memory_record_to_val(const struct memory_record *self)
+sp_val *MemoryRecord::to_val() const
 {
-	return spv_dict_of("memory_id", spv_str(self->memory_id),
-			   "content", spv_str(self->content),
-			   "scope", spv_str(memory_scope_str(self->scope)),
-			   "source", spv_str(memory_source_str(self->source)),
-			   "provenance", spv_str(self->provenance),
-			   "created_at", spv_str(self->created_at),
-			   "updated_at", spv_str(self->updated_at),
-			   "confidence", spv_float(self->confidence),
-			   "tags", spv_from_strv(self->tags),
-			   "supersedes", spv_from_strv(self->supersedes),
-			   "superseded_by", spv_str(self->superseded_by),
-			   "last_validated", spv_str(self->last_validated),
-			   "active", spv_bool(self->active),
+	return spv_dict_of("memory_id", spv_str(this->memory_id),
+			   "content", spv_str(this->content),
+			   "scope", spv_str(memory_scope_str(this->scope)),
+			   "source", spv_str(memory_source_str(this->source)),
+			   "provenance", spv_str(this->provenance),
+			   "created_at", spv_str(this->created_at),
+			   "updated_at", spv_str(this->updated_at),
+			   "confidence", spv_float(this->confidence),
+			   "tags", spv_from_strv(this->tags),
+			   "supersedes", spv_from_strv(this->supersedes),
+			   "superseded_by", spv_str(this->superseded_by),
+			   "last_validated", spv_str(this->last_validated),
+			   "active", spv_bool(this->active),
 			   NULL);
 }
 
@@ -263,7 +262,7 @@ static int float_of(const sp_val *value, double *out)
 /**
  * @brief Builds a record from a dict of its fields, with defaults for the rest.
  *
- * Shared by the reading of a sidecar entry and memory_record_from_val(): every
+ * Shared by the reading of a sidecar entry and MemoryRecord::from_val(): every
  * failure, whatever its type, is left pending for the caller to rename.
  *
  * @param raw           Fields to read.
@@ -277,26 +276,26 @@ static int float_of(const sp_val *value, double *out)
  * @return The record; NULL with a pending error.
  */
 
-static struct memory_record *record_from_fields(const sp_val *raw, const char *memory_id,
+static MemoryRecord *record_from_fields(const sp_val *raw, const char *memory_id,
 						const char *content, const char *scope_dflt,
 						const char *source_dflt, const char *prov_dflt,
 						const char *created, const char *updated_dflt)
 {
 	const char *scope_text = text_of(lookup(raw, "scope", spv_str(scope_dflt)));
 	const char *source_text, *superseded_by, *last_validated;
-	struct sp_strv *tags, *supersedes;
+	Strv *tags, *supersedes;
 	enum memory_scope scope;
 	enum memory_source source;
 	double confidence;
 	bool active;
 
 	if (!memory_scope_parse(scope_text, &scope))
-		return static_cast<struct memory_record*>(sp_raise(&ValueError, "%s is not a valid MemoryScope", sp_repr(scope_text)));
+		return static_cast<MemoryRecord*>(sp_raise(&ValueError, "%s is not a valid MemoryScope", sp_repr(scope_text)));
 
 	source_text = text_of(lookup(raw, "source", spv_str(source_dflt)));
 
 	if (!memory_source_parse(source_text, &source))
-		return static_cast<struct memory_record*>(sp_raise(&ValueError, "%s is not a valid MemorySource",
+		return static_cast<MemoryRecord*>(sp_raise(&ValueError, "%s is not a valid MemorySource",
 				sp_repr(source_text)));
 
 	if (float_of(lookup(raw, "confidence", spv_float(1.0)), &confidence) < 0)
@@ -321,7 +320,7 @@ static struct memory_record *record_from_fields(const sp_val *raw, const char *m
 	if (boolean(lookup(raw, "active", spv_bool(true)), "active", &active) < 0)
 		return NULL;
 
-	return memory_record_new(memory_id, content, scope, source,
+	return MemoryRecord::create(memory_id, content, scope, source,
 				 text_of(lookup(raw, "provenance", spv_str(prov_dflt))), created,
 				 text_of(lookup(raw, "updated_at", spv_str(updated_dflt))),
 				 confidence, tags, supersedes, superseded_by, last_validated,
@@ -331,28 +330,28 @@ static struct memory_record *record_from_fields(const sp_val *raw, const char *m
 /**
  * @brief Reads a record back from its dict.
  *
- * @param raw  A dict as memory_record_to_val() makes it; confidence, tags,
+ * @param raw  A dict as MemoryRecord::to_val() makes it; confidence, tags,
  *             supersedes, superseded_by, last_validated and active may be
  *             missing.
  * @return The record; NULL with a pending error.
  * @exception MemoryStoreError when a key is missing or a value is mistyped.
  */
 
-struct memory_record *memory_record_from_val(const sp_val *raw)
+MemoryRecord *MemoryRecord::from_val(const sp_val *raw)
 {
 	static const char *const required[] = {
 		"memory_id", "content", "scope", "source", "provenance", "created_at",
 		"updated_at",
 	};
-	struct memory_record *record;
+	MemoryRecord *record;
 	size_t i;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct memory_record*>(sp_raise(&MemoryStoreError, "malformed memory record"));
+		return static_cast<MemoryRecord*>(sp_raise(&MemoryStoreError, "malformed memory record"));
 
 	for (i = 0; i < SP_ARRAY_LEN(required); i++) {
 		if (!spv_has(raw, required[i]))
-			return static_cast<struct memory_record*>(sp_raise(&MemoryStoreError, "malformed memory record"));
+			return static_cast<MemoryRecord*>(sp_raise(&MemoryStoreError, "malformed memory record"));
 	}
 
 	record = record_from_fields(raw, text_of(spv_get(raw, "memory_id")),
@@ -369,7 +368,7 @@ struct memory_record *memory_record_from_val(const sp_val *raw)
 
 		sp_err_clear();
 
-		return static_cast<struct memory_record*>(sp_raise(&MemoryStoreError, "malformed memory record"));
+		return static_cast<MemoryRecord*>(sp_raise(&MemoryStoreError, "malformed memory record"));
 	}
 
 	return record;
@@ -378,19 +377,19 @@ struct memory_record *memory_record_from_val(const sp_val *raw)
 /**
  * @brief Creates a selection.
  *
- * @param records         The chosen records (struct memory_record *).
+ * @param records         The chosen records (MemoryRecord *).
  * @param query           The query they were chosen for.
  * @param total_active    Active memories that were eligible.
  * @param excluded_count  Eligible memories left out.
  * @return The selection.
  */
 
-struct memory_selection *memory_selection_new(struct sp_vec *records, const char *query,
-					      int64_t total_active, int64_t excluded_count)
+MemorySelection *MemorySelection::create(Vec *records, const char *query,
+						 int64_t total_active, int64_t excluded_count)
 {
-	struct memory_selection *self = SP_NEW(struct memory_selection);
+	MemorySelection *self = SP_NEW(MemorySelection);
 
-	self->records = records ? records : sp_vec_new();
+	self->records = records ? records : Vec::create();
 	self->query = query;
 	self->total_active = total_active;
 	self->excluded_count = excluded_count;
@@ -401,24 +400,23 @@ struct memory_selection *memory_selection_new(struct sp_vec *records, const char
 /**
  * @brief The selection as the prompt section a turn is given.
  *
- * @param self  The selection.
  * @return The section, preceded by a blank line; "" when nothing was selected.
  */
 
-char *memory_selection_render(const struct memory_selection *self)
+char *MemorySelection::render() const
 {
-	struct sp_strv *lines;
+	Strv *lines;
 	size_t i;
 
-	if (!self->records->len)
+	if (!this->records->len)
 		return sp_strdup("");
 
-	lines = sp_strv_of("## Relevant memories (durable knowledge, not task truth)", "", NULL);
+	lines = Strv::of("## Relevant memories (durable knowledge, not task truth)", "", NULL);
 
-	for (i = 0; i < self->records->len; i++) {
-		const struct memory_record *item = static_cast<const struct memory_record*>(self->records->items[i]);
+	for (i = 0; i < this->records->len; i++) {
+		const MemoryRecord *item = static_cast<const MemoryRecord*>(this->records->items[i]);
 
-		sp_strv_push(lines, sp_fmt("- [%s] %s", sp_cpslice(item->created_at, 0, 10),
+		lines->push(sp_fmt("- [%s] %s", sp_cpslice(item->created_at, 0, 10),
 					   item->content));
 	}
 
@@ -436,12 +434,12 @@ char *memory_selection_render(const struct memory_selection *self)
  * @return The store.
  */
 
-struct markdown_memory_store *markdown_memory_store_new(const char *markdown_path,
-							enum memory_scope default_scope,
-							const char *metadata_path,
-							bool read_metadata)
+MarkdownMemoryStore *MarkdownMemoryStore::create(const char *markdown_path,
+							  enum memory_scope default_scope,
+							  const char *metadata_path,
+							  bool read_metadata)
 {
-	struct markdown_memory_store *self = SP_NEW(struct markdown_memory_store);
+	MarkdownMemoryStore *self = SP_NEW(MarkdownMemoryStore);
 
 	self->path = sp_path_pure(markdown_path);
 
@@ -455,8 +453,8 @@ struct markdown_memory_store *markdown_memory_store_new(const char *markdown_pat
 	return self;
 }
 
-static sp_val *load_metadata(struct markdown_memory_store *self);
-static int write_metadata(struct markdown_memory_store *self, const sp_val *value);
+static sp_val *load_metadata(MarkdownMemoryStore *self);
+static int write_metadata(MarkdownMemoryStore *self, const sp_val *value);
 
 /**
  * @brief Every memory in the Markdown file, enriched by the sidecar where present.
@@ -464,21 +462,20 @@ static int write_metadata(struct markdown_memory_store *self, const sp_val *valu
  * The Markdown decides what exists; the sidecar only adds what Markdown
  * cannot express. A memory with no sidecar entry is complete, just plain.
  *
- * @param self  The store.
- * @return The records (struct memory_record *) in file order, empty when the
+ * @return The records (MemoryRecord *) in file order, empty when the
  *         file does not exist; NULL with a pending error.
  * @exception MemoryStoreError when the Markdown cannot be read or the
  *            sidecar is malformed or of another schema.
  */
 
-struct sp_vec *markdown_memory_store_records(struct markdown_memory_store *self)
+Vec *MarkdownMemoryStore::records()
 {
-	sp_val *metadata = load_metadata(self);
+	sp_val *metadata = load_metadata(this);
 	const sp_val *enrichments, *raw;
-	struct sp_map *occurrences;
-	struct sp_vec *records;
-	struct sp_strv *lines;
-	struct sp_re *line_re;
+	Map *occurrences;
+	Vec *records;
+	Strv *lines;
+	Re *line_re;
 	const char *text;
 	size_t i;
 
@@ -488,15 +485,15 @@ struct sp_vec *markdown_memory_store_records(struct markdown_memory_store *self)
 	enrichments = lookup(metadata, "records", spv_dict());
 
 	if (!spv_is_dict(enrichments))
-		return static_cast<struct sp_vec*>(sp_raise(&MemoryStoreError, "memory metadata records must be an object"));
+		return static_cast<Vec*>(sp_raise(&MemoryStoreError, "memory metadata records must be an object"));
 
-	records = sp_vec_new();
-	occurrences = sp_map_new();
+	records = Vec::create();
+	occurrences = Map::create();
 
-	if (!sp_fs_exists(self->path))
+	if (!sp_fs_exists(this->path))
 		return records;
 
-	text = sp_fs_read_text(self->path);
+	text = sp_fs_read_text(this->path);
 
 	if (!text) {
 		if (!sp_err_is(&OSError))
@@ -505,24 +502,24 @@ struct sp_vec *markdown_memory_store_records(struct markdown_memory_store *self)
 		text = sp_err_msg();
 		sp_err_clear();
 
-		return static_cast<struct sp_vec*>(sp_raise(&MemoryStoreError, "cannot read memory Markdown: %s", text));
+		return static_cast<Vec*>(sp_raise(&MemoryStoreError, "cannot read memory Markdown: %s", text));
 	}
 
 	lines = sp_splitlines(text, false);
-	line_re = sp_re_compile(LINE_RE, 0);
+	line_re = Re::compile(LINE_RE, 0);
 
 	for (i = 0; i < lines->len; i++) {
-		struct sp_match *match = sp_re_match(line_re, lines->items[i]);
+		Match *match = line_re->match(lines->items[i]);
 		const char *date, *content, *created, *memory_id, *key;
-		struct memory_record *record;
+		MemoryRecord *record;
 		int64_t *count;
 		int64_t occurrence;
 
 		if (!match)
 			continue;
 
-		date = sp_match_group(match, 1);
-		content = sp_strip(sp_match_group(match, 2));
+		date = Match::group(match, 1);
+		content = sp_strip(Match::group(match, 2));
 		created = date ? sp_fmt("%sT00:00:00+00:00", date) : "1970-01-01T00:00:00+00:00";
 
 		/*
@@ -532,20 +529,20 @@ struct sp_vec *markdown_memory_store_records(struct markdown_memory_store *self)
 		 */
 
 		key = sp_cat(created, "\x1f", content, NULL);
-		count = static_cast<int64_t*>(sp_map_get(occurrences, key));
+		count = static_cast<int64_t*>(occurrences->get(key));
 		occurrence = count ? *count : 0;
 
 		if (!count) {
 			count = SP_NEW(int64_t);
-			sp_map_set(occurrences, key, count);
+			occurrences->set(key, count);
 		}
 
 		*count = occurrence + 1;
-		memory_id = memory_id_for(self->default_scope, created, content, occurrence);
+		memory_id = memory_id_for(this->default_scope, created, content, occurrence);
 		raw = lookup(enrichments, memory_id, spv_dict());
 
 		if (spv_truthy(raw) && !spv_is_dict(raw))
-			return static_cast<struct sp_vec*>(sp_raise(&MemoryStoreError, "metadata for %s must be an object",
+			return static_cast<Vec*>(sp_raise(&MemoryStoreError, "metadata for %s must be an object",
 					memory_id));
 
 		/* An empty entry (null, [], 0, "") is no metadata, as a missing one is. */
@@ -554,8 +551,8 @@ struct sp_vec *markdown_memory_store_records(struct markdown_memory_store *self)
 			raw = spv_dict();
 
 		record = record_from_fields(raw, memory_id, content,
-					    memory_scope_str(self->default_scope),
-					    memory_source_str(MEMORY_SOURCE_IMPORTED), self->path,
+					    memory_scope_str(this->default_scope),
+					    memory_source_str(MEMORY_SOURCE_IMPORTED), this->path,
 					    created, created);
 
 		if (!record) {
@@ -564,10 +561,10 @@ struct sp_vec *markdown_memory_store_records(struct markdown_memory_store *self)
 
 			sp_err_clear();
 
-			return static_cast<struct sp_vec*>(sp_raise(&MemoryStoreError, "malformed metadata for %s", memory_id));
+			return static_cast<Vec*>(sp_raise(&MemoryStoreError, "malformed metadata for %s", memory_id));
 		}
 
-		sp_vec_push(records, record);
+		records->push(record);
 	}
 
 	return records;
@@ -603,10 +600,10 @@ static char *utc_isoformat(const struct timespec *instant)
  * @return The new list.
  */
 
-static struct sp_strv *unique(const struct sp_strv *items, bool strip)
+static Strv *unique(const Strv *items, bool strip)
 {
-	struct sp_strv *result = sp_strv_new();
-	struct sp_set *seen = sp_set_new();
+	Strv *result = Strv::create();
+	Set *seen = Set::create();
 	size_t i;
 
 	for (i = 0; items && i < items->len; i++) {
@@ -619,8 +616,8 @@ static struct sp_strv *unique(const struct sp_strv *items, bool strip)
 			item = sp_strip(item);
 		}
 
-		if (sp_set_add(seen, item))
-			sp_strv_push(result, item);
+		if (Set::add(seen, item))
+			result->push(item);
 	}
 
 	return result;
@@ -637,9 +634,9 @@ static struct sp_strv *unique(const struct sp_strv *items, bool strip)
  * @return The dict kept in the sidecar.
  */
 
-static sp_val *enrichment(const struct memory_record *record)
+static sp_val *enrichment(const MemoryRecord *record)
 {
-	sp_val *value = memory_record_to_val(record);
+	sp_val *value = record->to_val();
 
 	spv_pop_key(value, "memory_id");
 	spv_pop_key(value, "content");
@@ -654,7 +651,6 @@ static sp_val *enrichment(const struct memory_record *record)
  * Superseded memories stay in the Markdown but are marked inactive in the
  * sidecar. A failed sidecar write loses enrichment, never the memory itself.
  *
- * @param self     The store.
  * @param content  The memory: one non-empty line once stripped.
  * @param opts     The optional arguments; NULL for the defaults.
  * @return The new record; NULL with a pending error.
@@ -663,16 +659,15 @@ static sp_val *enrichment(const struct memory_record *record)
  * @exception OSError when the Markdown or the sidecar cannot be written.
  */
 
-struct memory_record *markdown_memory_store_add(struct markdown_memory_store *self,
-						const char *content,
-						const struct markdown_memory_store_add_opts *opts)
+MemoryRecord *MarkdownMemoryStore::add(const char *content,
+					       const struct markdown_memory_store_add_opts *opts)
 {
 	static const struct markdown_memory_store_add_opts defaults = {};
 	const char *created, *date, *day_start, *memory_id, *provenance;
-	struct memory_record *record;
+	MemoryRecord *record;
 	struct timespec instant;
-	struct sp_map *known;
-	struct sp_vec *existing;
+	Map *known;
+	Vec *existing;
 	sp_val *metadata, *entries;
 	enum memory_scope scope;
 	enum memory_source source;
@@ -691,7 +686,7 @@ struct memory_record *markdown_memory_store_add(struct markdown_memory_store *se
 	content = sp_strip(sp_or(content, ""));
 
 	if (sp_empty(content) || strchr(content, '\n'))
-		return static_cast<struct memory_record*>(sp_raise(&MemoryStoreError, "memory content must be one non-empty line"));
+		return static_cast<MemoryRecord*>(sp_raise(&MemoryStoreError, "memory content must be one non-empty line"));
 
 	if (opts->now)
 		instant = *opts->now;
@@ -701,17 +696,17 @@ struct memory_record *markdown_memory_store_add(struct markdown_memory_store *se
 	created = utc_isoformat(&instant);
 	date = sp_slice(created, 0, 10);
 	day_start = sp_fmt("%sT00:00:00+00:00", date);
-	scope = opts->scope ? *opts->scope : self->default_scope;
+	scope = opts->scope ? *opts->scope : this->default_scope;
 	source = opts->source ? *opts->source : MEMORY_SOURCE_USER;
 	provenance = opts->provenance ? opts->provenance : "explicit";
 	confidence = opts->confidence ? spv_as_float(opts->confidence, 1.0) : 1.0;
-	existing = markdown_memory_store_records(self);
+	existing = this->records();
 
 	if (!existing)
 		return NULL;
 
 	for (i = 0; i < existing->len; i++) {
-		const struct memory_record *item = static_cast<const struct memory_record*>(existing->items[i]);
+		const MemoryRecord *item = static_cast<const MemoryRecord*>(existing->items[i]);
 
 		if (sp_streq(sp_cpslice(item->created_at, 0, 10), date) &&
 		    sp_streq(item->content, content))
@@ -719,7 +714,7 @@ struct memory_record *markdown_memory_store_add(struct markdown_memory_store *se
 	}
 
 	memory_id = memory_id_for(scope, day_start, content, occurrence);
-	record = memory_record_new(memory_id, content, scope, source, provenance, day_start,
+	record = MemoryRecord::create(memory_id, content, scope, source, provenance, day_start,
 				   created, confidence, unique(opts->tags, true),
 				   unique(opts->supersedes, false), NULL, created, true);
 
@@ -731,27 +726,27 @@ struct memory_record *markdown_memory_store_add(struct markdown_memory_store *se
 	 * not exist would leave the sidecar pointing at nothing.
 	 */
 
-	known = sp_map_new();
+	known = Map::create();
 
 	for (i = 0; i < existing->len; i++) {
-		struct memory_record *item = static_cast<struct memory_record*>(existing->items[i]);
+		MemoryRecord *item = static_cast<MemoryRecord*>(existing->items[i]);
 
-		sp_map_set(known, item->memory_id, item);
+		known->set(item->memory_id, item);
 	}
 
 	for (i = 0; i < record->supersedes->len; i++) {
-		if (!sp_map_has(known, record->supersedes->items[i]))
-			return static_cast<struct memory_record*>(sp_raise(&MemoryStoreError, "unknown superseded memory: %s",
+		if (!known->has(record->supersedes->items[i]))
+			return static_cast<MemoryRecord*>(sp_raise(&MemoryStoreError, "unknown superseded memory: %s",
 					record->supersedes->items[i]));
 	}
 
-	if (sp_fs_mkdir(sp_path_parent(self->path), 0777, true, true) < 0)
+	if (sp_fs_mkdir(sp_path_parent(this->path), 0777, true, true) < 0)
 		return NULL;
 
-	if (sp_fs_append_text(self->path, sp_fmt("- [%s] %s\n", date, content)) < 0)
+	if (sp_fs_append_text(this->path, sp_fmt("- [%s] %s\n", date, content)) < 0)
 		return NULL;
 
-	metadata = load_metadata(self);
+	metadata = load_metadata(this);
 
 	if (!metadata)
 		return NULL;
@@ -759,7 +754,7 @@ struct memory_record *markdown_memory_store_add(struct markdown_memory_store *se
 	entries = spv_copy(lookup(metadata, "records", spv_dict()));
 
 	if (!spv_is_dict(entries))
-		return static_cast<struct memory_record*>(sp_raise(&TypeError, "cannot convert dictionary update sequence element #0"
+		return static_cast<MemoryRecord*>(sp_raise(&TypeError, "cannot convert dictionary update sequence element #0"
 				" to a sequence"));
 
 	spv_set(entries, memory_id, enrichment(record));
@@ -772,8 +767,8 @@ struct memory_record *markdown_memory_store_add(struct markdown_memory_store *se
 
 	for (i = 0; i < record->supersedes->len; i++) {
 		const char *old_id = record->supersedes->items[i];
-		struct memory_record *old = static_cast<struct memory_record*>(sp_map_get(known, old_id));
-		struct memory_record *changed = SP_NEW(struct memory_record);
+		MemoryRecord *old = static_cast<MemoryRecord*>(known->get(old_id));
+		MemoryRecord *changed = SP_NEW(MemoryRecord);
 
 		*changed = *old;
 		changed->active = false;
@@ -782,7 +777,7 @@ struct memory_record *markdown_memory_store_add(struct markdown_memory_store *se
 		spv_set(entries, old_id, enrichment(changed));
 	}
 
-	if (write_metadata(self, spv_dict_of("schema_version",
+	if (write_metadata(this, spv_dict_of("schema_version",
 					     spv_int(MEMORY_STORE_SCHEMA_VERSION),
 					     "records", entries, NULL)) < 0)
 		return NULL;
@@ -797,7 +792,7 @@ struct memory_record *markdown_memory_store_add(struct markdown_memory_store *se
 struct scored_memory {
 	double score;
 	int64_t position;
-	struct memory_record *item;
+	MemoryRecord *item;
 };
 
 /**
@@ -828,7 +823,6 @@ static int compare_scored(const void *a, const void *b, void *ctx)
  * With a query only matching memories are offered; without one everything
  * active is eligible and file order decides.
  *
- * @param self      The store.
  * @param query     The request text; NULL or "" for no query.
  * @param scopes    Scopes allowed; NULL allows every scope.
  * @param n_scopes  Number of scopes; with a non-NULL scopes, 0 allows none.
@@ -837,55 +831,54 @@ static int compare_scored(const void *a, const void *b, void *ctx)
  * @exception MemoryStoreError when limit is below 1 or the store is unreadable.
  */
 
-struct memory_selection *markdown_memory_store_select(struct markdown_memory_store *self,
-						      const char *query,
-						      const enum memory_scope *scopes,
-						      size_t n_scopes, int64_t limit)
+MemorySelection *MarkdownMemoryStore::select(const char *query,
+						     const enum memory_scope *scopes,
+						     size_t n_scopes, int64_t limit)
 {
-	struct sp_vec *all, *active, *scored, *selected;
-	struct sp_set *terms;
+	Vec *all, *active, *scored, *selected;
+	Set *terms;
 	size_t i, j;
 
 	if (limit < 1)
-		return static_cast<struct memory_selection*>(sp_raise(&MemoryStoreError, "memory selection limit must be positive"));
+		return static_cast<MemorySelection*>(sp_raise(&MemoryStoreError, "memory selection limit must be positive"));
 
-	all = markdown_memory_store_records(self);
+	all = this->records();
 
 	if (!all)
 		return NULL;
 
-	active = sp_vec_new();
+	active = Vec::create();
 
 	for (i = 0; i < all->len; i++) {
-		struct memory_record *item = static_cast<struct memory_record*>(all->items[i]);
+		MemoryRecord *item = static_cast<MemoryRecord*>(all->items[i]);
 		bool allowed = !scopes;
 
 		for (j = 0; scopes && j < n_scopes; j++)
 			allowed = allowed || scopes[j] == item->scope;
 
 		if (item->active && !item->superseded_by && allowed)
-			sp_vec_push(active, item);
+			active->push(item);
 	}
 
 	query = sp_or(query, "");
 	terms = terms_of(query);
-	scored = sp_vec_new();
+	scored = Vec::create();
 
 	for (i = 0; i < active->len; i++) {
-		struct memory_record *item = static_cast<struct memory_record*>(active->items[i]);
-		struct sp_strv *words = sp_strv_of(item->content, NULL);
+		MemoryRecord *item = static_cast<MemoryRecord*>(active->items[i]);
+		Strv *words = Strv::of(item->content, NULL);
 		struct scored_memory *entry;
 		size_t overlap;
 
-		sp_strv_extend(words, item->tags);
-		overlap = sp_set_len(sp_set_intersection(terms, terms_of(sp_join(" ", words))));
+		words->extend(item->tags);
+		overlap = Set::len(terms->intersection(terms_of(sp_join(" ", words))));
 
 		/*
 		 * With a query, only matching memories are offered; without
 		 * one, everything is eligible and file order decides.
 		 */
 
-		if (sp_set_len(terms) && overlap == 0)
+		if (Set::len(terms) && overlap == 0)
 			continue;
 
 		/*
@@ -898,30 +891,29 @@ struct memory_selection *markdown_memory_store_select(struct markdown_memory_sto
 			       (double)i / (double)(active->len > 1 ? active->len : 1);
 		entry->position = (int64_t)i;
 		entry->item = item;
-		sp_vec_push(scored, entry);
+		scored->push(entry);
 	}
 
-	sp_vec_sort(scored, compare_scored, NULL);
-	selected = sp_vec_new();
+	scored->sort(compare_scored, NULL);
+	selected = Vec::create();
 
 	for (i = 0; i < scored->len && (int64_t)i < limit; i++)
-		sp_vec_push(selected, ((struct scored_memory *)scored->items[i])->item);
+		selected->push(((struct scored_memory *)scored->items[i])->item);
 
-	return memory_selection_new(selected, query, (int64_t)active->len,
+	return MemorySelection::create(selected, query, (int64_t)active->len,
 				    (int64_t)(active->len - selected->len));
 }
 
 /**
  * @brief Number of memories in the Markdown file.
  *
- * @param self  The store.
  * @return The count; -1 with a pending error.
- * @exception MemoryStoreError as markdown_memory_store_records().
+ * @exception MemoryStoreError as MarkdownMemoryStore::records().
  */
 
-int64_t markdown_memory_store_count(struct markdown_memory_store *self)
+int64_t MarkdownMemoryStore::count()
 {
-	struct sp_vec *records = markdown_memory_store_records(self);
+	Vec *records = this->records();
 
 	if (!records)
 		return -1;
@@ -938,7 +930,7 @@ int64_t markdown_memory_store_count(struct markdown_memory_store *self)
  *            or is of another schema.
  */
 
-static sp_val *load_metadata(struct markdown_memory_store *self)
+static sp_val *load_metadata(MarkdownMemoryStore *self)
 {
 	const char *text;
 	sp_val *raw;
@@ -988,7 +980,7 @@ static sp_val *load_metadata(struct markdown_memory_store *self)
  * @exception OSError when the file cannot be written.
  */
 
-static int write_metadata(struct markdown_memory_store *self, const sp_val *value)
+static int write_metadata(MarkdownMemoryStore *self, const sp_val *value)
 {
 	struct sp_atomic_opts opts = { 0 };
 	char *text;
@@ -1019,17 +1011,17 @@ static int write_metadata(struct markdown_memory_store *self, const sp_val *valu
 static const char *memory_id_for(enum memory_scope scope, const char *created,
 				 const char *content, int64_t occurrence)
 {
-	struct sp_hash *hash = sp_hash_new(SP_HASH_SHA256);
+	Hash *hash = Hash::create(SP_HASH_SHA256);
 
-	sp_hash_update_str(hash, memory_scope_str(scope));
-	sp_hash_update(hash, "", 1);
-	sp_hash_update_str(hash, created);
-	sp_hash_update(hash, "", 1);
-	sp_hash_update_str(hash, content);
-	sp_hash_update(hash, "", 1);
-	sp_hash_update_str(hash, sp_int_str(occurrence));
+	hash->update_str(memory_scope_str(scope));
+	Hash::update(hash, "", 1);
+	hash->update_str(created);
+	Hash::update(hash, "", 1);
+	hash->update_str(content);
+	Hash::update(hash, "", 1);
+	hash->update_str(sp_int_str(occurrence));
 
-	return sp_cat("mem_", sp_slice(sp_hash_hexdigest(hash), 0, 24), NULL);
+	return sp_cat("mem_", sp_slice(hash->hexdigest(), 0, 24), NULL);
 }
 
 /**
@@ -1039,20 +1031,20 @@ static const char *memory_id_for(enum memory_scope scope, const char *created,
  * @return The set of terms.
  */
 
-static struct sp_set *terms_of(const char *value)
+static Set *terms_of(const char *value)
 {
-	static struct sp_re *term_re;
-	struct sp_strv *found;
-	struct sp_set *result = sp_set_new();
+	static Re *term_re;
+	Strv *found;
+	Set *result = Set::create();
 	size_t i;
 
 	if (!term_re)
-		term_re = sp_re_compile(TERM_RE, SP_RE_U);
+		term_re = Re::compile(TERM_RE, SP_RE_U);
 
-	found = sp_re_findall(term_re, value);
+	found = Re::findall(term_re, value);
 
 	for (i = 0; found && i < found->len; i++)
-		sp_set_add(result, sp_casefold(found->items[i]));
+		Set::add(result, sp_casefold(found->items[i]));
 
 	return result;
 }
@@ -1065,16 +1057,16 @@ static struct sp_set *terms_of(const char *value)
  * @exception MemoryStoreError when value is not a list of strings.
  */
 
-static struct sp_strv *strings(const sp_val *value)
+static Strv *strings(const sp_val *value)
 {
 	const sp_val *item;
 
 	if (!spv_is_list(value))
-		return static_cast<struct sp_strv*>(sp_raise(&MemoryStoreError, "memory metadata sequence must contain strings"));
+		return static_cast<Strv*>(sp_raise(&MemoryStoreError, "memory metadata sequence must contain strings"));
 
 	SPV_LIST_FOREACH(value, item) {
 		if (!spv_is_str(item))
-			return static_cast<struct sp_strv*>(sp_raise(&MemoryStoreError,
+			return static_cast<Strv*>(sp_raise(&MemoryStoreError,
 					"memory metadata sequence must contain strings"));
 	}
 

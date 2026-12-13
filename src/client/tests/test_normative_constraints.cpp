@@ -244,11 +244,11 @@
  * @return The record.
  */
 
-static struct provision_record *record(const char *kind, int64_t ordinal, const char *source_id,
+static ProvisionRecord *record(const char *kind, int64_t ordinal, const char *source_id,
 				       const char *text, bool needs_review)
 {
-	struct provision_record *r =
-		provision_record_new(&provision_key_new("8.4", kind, spv_int(ordinal))->base);
+	ProvisionRecord *r =
+		ProvisionRecord::create(&ProvisionKey::create("8.4", kind, spv_int(ordinal))->base);
 
 	r->source_id = source_id;
 	r->text = text;
@@ -260,26 +260,26 @@ static struct provision_record *record(const char *kind, int64_t ordinal, const 
 /**
  * @brief Gives the records retrieval returned, keyed by printed label.
  *
- * @return Map from a label to its struct provision_record *.
+ * @return Map from a label to its ProvisionRecord *.
  */
 
-static struct sp_map *records(void)
+static Map *records(void)
 {
-	struct sp_map *map = sp_map_new();
-	struct provision_record *r1 = record(
+	Map *map = Map::create();
+	ProvisionRecord *r1 = record(
 		"Rule", 1, "std-650fe01d1234aa",
 		"When the Ack flag is set, the  packet shall contain exactly four AckV entries and "
 		"the field shall be set to 0x1F.",
 		false);
 
 	r1->page = spv_int(3);
-	sp_map_set(map, "Rule 8.4-10", record("Rule", 10, "s4", "The CRC shall be 16 bits.", false));
-	sp_map_set(map, "Rule 8.4-1", r1);
-	sp_map_set(map, "Permission 8.4-2",
+	map->set("Rule 8.4-10", record("Rule", 10, "s4", "The CRC shall be 16 bits.", false));
+	map->set("Rule 8.4-1", r1);
+	map->set("Permission 8.4-2",
 		   record("Permission", 2, "s2", "The device may send bits 3-5 of SubType.", false));
-	sp_map_set(map, "Observation 8.4-3",
+	map->set("Observation 8.4-3",
 		   record("Observation", 3, "s3", "The device must do it.", false));
-	sp_map_set(map, "Rule 8.4-5", record("Rule", 5, "s5", "The LEN field should be 2.", true));
+	map->set("Rule 8.4-5", record("Rule", 5, "s5", "The LEN field should be 2.", true));
 
 	return map;
 }
@@ -297,12 +297,12 @@ static struct sp_map *records(void)
  * @return The evidence.
  */
 
-static struct normative_evidence_evidence *evidence(const char *id, const char *provider,
+static NormativeEvidenceEvidence *evidence(const char *id, const char *provider,
 						    const char *kind, const char *status,
 						    bool decisive, const char *epoch,
 						    const char *reason)
 {
-	struct normative_evidence_evidence *e = normative_evidence_evidence_new();
+	NormativeEvidenceEvidence *e = NormativeEvidenceEvidence::create();
 
 	e->constraint_id = id;
 	e->provider = provider;
@@ -318,17 +318,17 @@ static struct normative_evidence_evidence *evidence(const char *id, const char *
 /**
  * @brief Renders statuses as the reference prints them.
  *
- * @param statuses  Vector of struct constraint_status *.
+ * @param statuses  Vector of ConstraintStatus *.
  * @return JSON text of [id, status, reason, evidence, authority] lists.
  */
 
-static char *statuses_json(const struct sp_vec *statuses)
+static char *statuses_json(const Vec *statuses)
 {
 	sp_val *list = spv_list();
 	size_t i;
 
 	for (i = 0; i < statuses->len; i++) {
-		const struct constraint_status *s = static_cast<const struct constraint_status*>(statuses->items[i]);
+		const ConstraintStatus *s = static_cast<const ConstraintStatus*>(statuses->items[i]);
 
 		spv_append(list, spv_list_of(5, spv_str(s->constraint_id), spv_str(s->status),
 					     spv_str(s->reason), s->evidence, spv_str(s->authority)));
@@ -343,28 +343,28 @@ static char *statuses_json(const struct sp_vec *statuses)
 
 static void test_packet(void)
 {
-	struct sp_map *recs = records(), *files = sp_map_new();
-	struct normative_constraint_set *p;
-	struct sp_vec *cited = normative_constraints_cited(recs, ANSWER);
+	Map *recs = records(), *files = Map::create();
+	NormativeConstraintSet *p;
+	Vec *cited = normative_constraints_cited(recs, ANSWER);
 	sp_val *labels = spv_list();
 	size_t i;
 
 	for (i = 0; i < cited->len; i++)
-		spv_append(labels, spv_str(provision_identity_key_str(
-					   ((struct provision_record *)cited->items[i])->key)));
+		spv_append(labels, spv_str(ProvisionIdentityKey::str(
+					   ((ProvisionRecord *)cited->items[i])->key)));
 
 	SP_EXPECT_STR(sp_json_dumps(labels), WANT_CITED);
 	p = normative_constraints_build(recs, ANSWER, "STD", "1", "  Implement acks. ",
 					NORMATIVE_CONSTRAINTS_CARRY_LIMIT);
-	SP_EXPECT_STR(sp_json_dumps(normative_constraint_set_to_val(p)), WANT_PACKET);
+	SP_EXPECT_STR(sp_json_dumps(p->to_val()), WANT_PACKET);
 	SP_EXPECT_STR(normative_constraints_brief(p), WANT_BRIEF);
-	sp_map_set(files, "a.c", (void*)("int x;\nint y = 0x1F;\n"));
-	sp_map_set(files, "b.c", (void*)("z"));
+	files->set("a.c", (void*)("int x;\nint y = 0x1F;\n"));
+	files->set("b.c", (void*)("z"));
 	SP_EXPECT_STR(sp_json_dumps(normative_constraints_verifier_messages(p, files)),
 		      WANT_VERIFIER);
-	sp_map_del(files, "b.c");
+	files->del("b.c");
 	SP_EXPECT_STR(sp_json_dumps(normative_constraints_confirmation_messages(
-			      static_cast<const struct constraint*>(p->constraints->items[1]), "it is wrong", files)),
+			      static_cast<const Constraint*>(p->constraints->items[1]), "it is wrong", files)),
 		      WANT_CONFIRM);
 }
 
@@ -374,10 +374,10 @@ static void test_packet(void)
 
 static void test_adjudication(void)
 {
-	struct normative_constraint_set *p = normative_constraints_build(
+	NormativeConstraintSet *p = normative_constraints_build(
 		records(), ANSWER, "STD", "1", "  Implement acks. ", 12);
-	struct sp_map *files = sp_map_new(), *cands;
-	struct sp_vec *ev = sp_vec_new(), *statuses;
+	Map *files = Map::create(), *cands;
+	Vec *ev = Vec::create(), *statuses;
 	sp_val *rendered = spv_dict();
 	const char *answer =
 		"noise {\"constraints\": [{\"id\": \"C2\", \"status\": \"violated\", \"reason\": "
@@ -385,26 +385,26 @@ static void test_adjudication(void)
 		"y = 0x1F;\"}, {\"file\": \"a.c\", \"line\": \"40\", \"text\": \"int y\"}, "
 		"{\"file\": \"b.c\", \"text\": \"nothing\"}]}, {\"id\": \"C1\", \"status\": "
 		"\"SATISFIED\"}]} tail";
-	struct normative_evidence_evidence *pred;
+	NormativeEvidenceEvidence *pred;
 	size_t i;
 
-	sp_map_set(files, "a.c", (void*)("int x;\nint y = 0x1F;\n"));
+	files->set("a.c", (void*)("int x;\nint y = 0x1F;\n"));
 	cands = normative_constraints_read_candidates(p, answer, files);
 
 	for (i = 0; i < cands->len; i++)
 		spv_set(rendered, cands->entries[i].key,
-			candidate_finding_to_val(static_cast<const struct candidate_finding*>(cands->entries[i].value)));
+			(static_cast<const CandidateFinding*>(cands->entries[i].value))->to_val());
 
 	SP_EXPECT_STR(sp_json_dumps(rendered), WANT_CANDIDATES);
 	pred = evidence("C1", "predicate", "VALUE_EQUALS", "VIOLATED", true, "E1", "pred says no");
 	spv_append(pred->facts, spv_list_of(3, spv_str("a.c"), spv_int(2), spv_str("int y")));
-	sp_vec_push(ev, evidence("C1", "check", "b1", "SATISFIED", true, "E1",
+	ev->push(evidence("C1", "check", "b1", "SATISFIED", true, "E1",
 				 "project check b1 passed"));
-	sp_vec_push(ev, pred);
-	sp_vec_push(ev, evidence("C2", "check", "b2", "SATISFIED", true, "E0", "old pass"));
-	sp_vec_push(ev, evidence("C2", "check", "b3", "NOT_DEMONSTRATED", false, "E1",
+	ev->push(pred);
+	ev->push(evidence("C2", "check", "b2", "SATISFIED", true, "E0", "old pass"));
+	ev->push(evidence("C2", "check", "b3", "NOT_DEMONSTRATED", false, "E1",
 				 "b3 did not run"));
-	sp_vec_push(ev, evidence("C3", "check", "b4", "SATISFIED", true, "E1", "b4 passed"));
+	ev->push(evidence("C3", "check", "b4", "SATISFIED", true, "E1", "b4 passed"));
 	statuses = normative_constraints_adjudicate(p, cands, files, ev, "E1");
 	SP_EXPECT_STR(statuses_json(statuses), WANT_STATUSES);
 	SP_EXPECT_STR(normative_constraints_normative_status(p, statuses), WANT_STATUS);

@@ -16,7 +16,7 @@
  */
 
 struct seen_entry {
-	struct causal_review_observation *observation;
+	CausalReviewObservation *observation;
 	bool has_marker;         /**< whether a repeated failure was already remarked */
 	int64_t marker_before;   /**< generation of that remark */
 	int64_t marker_previous; /**< earlier exit code of that remark */
@@ -30,7 +30,7 @@ struct seen_entry {
  * @return false only when SPEAR_CAUSAL_REVIEW is "0".
  */
 
-bool causal_review_enabled(void)
+bool CausalReview::enabled()
 {
 	return !sp_streq(sp_env_get("SPEAR_CAUSAL_REVIEW", "1"), "0");
 }
@@ -57,10 +57,10 @@ static bool is_zero(const sp_val *value)
  * @return true when the zero exit may not belong to the intended check.
  */
 
-bool causal_review_possibly_masked(const struct tool_record *item)
+bool CausalReview::possibly_masked(const ToolRecord *item)
 {
 	sp_val *parsed, *hint = NULL;
-	struct sp_strv *tokens;
+	Strv *tokens;
 	ssize_t last = -1;
 	const char *next;
 	size_t i;
@@ -110,9 +110,9 @@ bool causal_review_possibly_masked(const struct tool_record *item)
  * @return A zeroed observation.
  */
 
-struct causal_review_observation *causal_review_observation_new(void)
+CausalReviewObservation *CausalReviewObservation::create()
 {
-	struct causal_review_observation *self = SP_NEW(struct causal_review_observation);
+	CausalReviewObservation *self = SP_NEW(CausalReviewObservation);
 
 	self->call_id = "";
 
@@ -130,11 +130,11 @@ struct causal_review_observation *causal_review_observation_new(void)
  * @return The observation.
  */
 
-static struct causal_review_observation *observation_of(const char *call_id, sp_val *exit_code,
+static CausalReviewObservation *observation_of(const char *call_id, sp_val *exit_code,
 							int64_t before, int64_t after,
 							const char *environment)
 {
-	struct causal_review_observation *self = causal_review_observation_new();
+	CausalReviewObservation *self = CausalReviewObservation::create();
 
 	self->call_id = call_id;
 	self->exit_code = exit_code;
@@ -151,9 +151,9 @@ static struct causal_review_observation *observation_of(const char *call_id, sp_
  * @return A zeroed comparison.
  */
 
-struct comparison *comparison_new(void)
+Comparison *Comparison::create()
 {
-	struct comparison *self = SP_NEW(struct comparison);
+	Comparison *self = SP_NEW(Comparison);
 
 	self->kind = "";
 
@@ -169,10 +169,10 @@ struct comparison *comparison_new(void)
  * @return The comparison.
  */
 
-static struct comparison *comparison_of(const char *kind, struct causal_review_observation *current,
-					struct causal_review_observation *previous)
+static Comparison *comparison_of(const char *kind, CausalReviewObservation *current,
+					CausalReviewObservation *previous)
 {
-	struct comparison *self = comparison_new();
+	Comparison *self = Comparison::create();
 
 	self->kind = kind;
 	self->current = current;
@@ -184,57 +184,54 @@ static struct comparison *comparison_of(const char *kind, struct causal_review_o
 /**
  * @brief Compares the shell environment of the two observations.
  *
- * @param self  Comparison.
  * @return "same_snapshot", "changed_snapshot", or "unknown" when either
  *         side has no environment identity.
  */
 
-const char *comparison_environment(const struct comparison *self)
+const char *Comparison::environment() const
 {
-	const struct causal_review_observation *p = self->previous;
+	const CausalReviewObservation *p = this->previous;
 
-	if (!p || sp_empty(p->environment) || sp_empty(self->current->environment))
+	if (!p || sp_empty(p->environment) || sp_empty(this->current->environment))
 		return "unknown";
 
-	return sp_streq(p->environment, self->current->environment) ? "same_snapshot"
+	return sp_streq(p->environment, this->current->environment) ? "same_snapshot"
 								     : "changed_snapshot";
 }
 
 /**
  * @brief Renders the comparison for the trace.
  *
- * @param self  Comparison.
  * @return A dict with the kind, both call ids, exit codes and generations,
  *         and the environment comparison.
  */
 
-sp_val *comparison_metadata(const struct comparison *self)
+sp_val *Comparison::metadata() const
 {
-	const struct causal_review_observation *c = self->current, *p = self->previous;
+	const CausalReviewObservation *c = this->current, *p = this->previous;
 
 	return spv_dict_of(
-		"comparison", spv_str(self->kind), "call_id", spv_str(c->call_id), "exit_code",
+		"comparison", spv_str(this->kind), "call_id", spv_str(c->call_id), "exit_code",
 		c->exit_code, "generation_before", spv_int(c->before), "generation_after",
 		spv_int(c->after), "previous_call_id", p ? spv_str(p->call_id) : NULL,
 		"previous_exit_code", p ? p->exit_code : NULL, "previous_generation_before",
 		p ? spv_int(p->before) : NULL, "previous_generation_after",
-		p ? spv_int(p->after) : NULL, "environment", spv_str(comparison_environment(self)),
+		p ? spv_int(p->after) : NULL, "environment", spv_str(this->environment()),
 		NULL);
 }
 
 /**
  * @brief Words the comparison for the model.
  *
- * @param self  Comparison.
  * @return The diagnostic text.
  */
 
-char *comparison_diagnostic(const struct comparison *self)
+char *Comparison::diagnostic() const
 {
-	const struct causal_review_observation *c = self->current, *p = self->previous;
+	const CausalReviewObservation *c = this->current, *p = this->previous;
 	char *prefix;
 
-	if (sp_streq(self->kind, "not_executed"))
+	if (sp_streq(this->kind, "not_executed"))
 		return sp_strdup("Causal review: the terminal did not establish a completed "
 				 "experiment. This is not evidence of a source defect. "
 				 "Inspect the exact refusal or execution diagnostic; if the "
@@ -242,7 +239,7 @@ char *comparison_diagnostic(const struct comparison *self)
 				 "preserve its status. Do not change production code merely "
 				 "to work around an unexecuted check.");
 
-	if (sp_streq(self->kind, "inconclusive_status"))
+	if (sp_streq(this->kind, "inconclusive_status"))
 		return sp_strdup("Causal review: shell exit 0 may belong to a trailing print, "
 				 "fallback or output filter rather than the intended check. "
 				 "Do not use it as a successful experimental observation. "
@@ -264,9 +261,9 @@ char *comparison_diagnostic(const struct comparison *self)
 			"carried shell environment: %s). ",
 			spv_to_str(p->exit_code), spv_to_str(c->exit_code), (long long)p->before,
 			(long long)p->after, (long long)c->before, (long long)c->after,
-			comparison_environment(self));
+			this->environment());
 
-	if (sp_streq(self->kind, "repeated_failure"))
+	if (sp_streq(this->kind, "repeated_failure"))
 		return sp_cat(prefix,
 			      "No intervening generation change was recorded. This does "
 			      "not establish identical errors or unchanged environment. "
@@ -292,10 +289,10 @@ char *comparison_diagnostic(const struct comparison *self)
  * @return The review.
  */
 
-struct causal_review *causal_review_new(const struct causal_review_opts *opts)
+CausalReview *CausalReview::create(const struct causal_review_opts *opts)
 {
 	static const struct causal_review_opts defaults = { 64, 2, 3, 8 };
-	struct causal_review *self = SP_NEW(struct causal_review);
+	CausalReview *self = SP_NEW(CausalReview);
 	size_t i;
 
 	if (!opts)
@@ -311,7 +308,7 @@ struct causal_review *causal_review_new(const struct causal_review_opts *opts)
 	for (i = 0; i < self->limits->u.dict->len; i++)
 		spv_set_int(self->counts, self->limits->u.dict->entries[i].key, 0);
 
-	self->seen = sp_map_new();
+	self->seen = Map::create();
 
 	return self;
 }
@@ -324,7 +321,7 @@ struct causal_review *causal_review_new(const struct causal_review_opts *opts)
  * @return false when the limit for the kind is reached.
  */
 
-static bool take(struct causal_review *self, const char *kind)
+static bool take(CausalReview *self, const char *kind)
 {
 	int64_t count = spv_get_int(self->counts, kind, 0);
 
@@ -358,7 +355,6 @@ static const char *meta_text(const sp_val *meta, const char *key)
  * result; a refused, cancelled or timed-out command is reported as not
  * executed. A nonzero exit is a valid negative observation.
  *
- * @param self    Review.
  * @param item    Record of the call.
  * @param before  Mutation generation before the call.
  * @param after   Mutation generation after the call.
@@ -366,13 +362,13 @@ static const char *meta_text(const sp_val *meta, const char *key)
  *         limit for its kind is reached.
  */
 
-struct comparison *causal_review_observe(struct causal_review *self, const struct tool_record *item,
-					 int64_t before, int64_t after)
+Comparison *CausalReview::observe(const ToolRecord *item, int64_t before,
+					 int64_t after)
 {
 	const sp_val *meta = spv_truthy(item->metadata) ? item->metadata : NULL;
 	sp_val *code = item->exit_code;
 	sp_val *key_val = spv_get(meta, "causal_command_key");
-	struct causal_review_observation *current, *previous = NULL;
+	CausalReviewObservation *current, *previous = NULL;
 	struct seen_entry *entry, *old;
 	const char *kind = NULL;
 	const char *key;
@@ -381,7 +377,7 @@ struct comparison *causal_review_observe(struct causal_review *self, const struc
 		return NULL;
 
 	if (item->refused || item->timed_out || !spv_truthy(spv_get(meta, "causal_executed"))) {
-		if (!take(self, "not_executed"))
+		if (!take(this, "not_executed"))
 			return NULL;
 
 		return comparison_of("not_executed",
@@ -395,15 +391,15 @@ struct comparison *causal_review_observe(struct causal_review *self, const struc
 	current = observation_of(item->call_id, code, before, after,
 				 meta_text(meta, "causal_env_key"));
 
-	if (causal_review_possibly_masked(item)) {
-		if (!take(self, "inconclusive_status"))
+	if (CausalReview::possibly_masked(item)) {
+		if (!take(this, "inconclusive_status"))
 			return NULL;
 
 		return comparison_of("inconclusive_status", current, NULL);
 	}
 
 	key = spv_to_str(key_val);
-	old = static_cast<struct seen_entry*>(sp_map_pop(self->seen, key));
+	old = static_cast<struct seen_entry*>(Map::pop(this->seen, key));
 	entry = SP_NEW(struct seen_entry);
 
 	if (old) {
@@ -442,12 +438,12 @@ struct comparison *causal_review_observe(struct causal_review *self, const struc
 		}
 	}
 
-	sp_map_set(self->seen, key, entry);
+	this->seen->set(key, entry);
 
-	while ((int64_t)self->seen->len > self->capacity)
-		sp_map_del(self->seen, self->seen->entries[0].key);
+	while ((int64_t)this->seen->len > this->capacity)
+		this->seen->del(this->seen->entries[0].key);
 
-	if (!kind || !take(self, kind))
+	if (!kind || !take(this, kind))
 		return NULL;
 
 	return comparison_of(kind, current, previous);

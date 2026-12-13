@@ -106,7 +106,7 @@ sp_val *runner_hardware_config(void)
 	char *out;
 
 	out = sp_proc_check_output(
-		sp_strv_of("nvidia-smi", "--query-gpu=name,memory.total,driver_version",
+		Strv::of("nvidia-smi", "--query-gpu=name,memory.total,driver_version",
 			   "--format=csv,noheader", NULL),
 		SP_TEMP(struct sp_proc_opts, {
 					.timeout = 2 , .stderr_mode = SP_PROC_DEVNULL, .text = true }));
@@ -158,7 +158,7 @@ static char *read_answer(const char *path)
 
 char *runner_commit(void)
 {
-	char *out = sp_proc_check_output(sp_strv_of("git", "rev-parse", "HEAD", NULL),
+	char *out = sp_proc_check_output(Strv::of("git", "rev-parse", "HEAD", NULL),
 					 SP_TEMP(struct sp_proc_opts, {
 						.stderr_mode = SP_PROC_DEVNULL, .text = true }));
 
@@ -183,11 +183,11 @@ char *runner_commit(void)
  *         error only for what is neither a start failure nor a timeout.
  */
 
-static char *launch(const struct benchmark_task *task, const struct ablation_config *configuration,
+static char *launch(const BenchmarkTask *task, const AblationConfig *configuration,
 		    const char *root, sp_val *env, int64_t timeout)
 {
 	struct sp_proc_result *process;
-	struct sp_strv *command;
+	Strv *command;
 	const char *key;
 	sp_val *value;
 
@@ -197,7 +197,7 @@ static char *launch(const struct benchmark_task *task, const struct ablation_con
 	 * constructs its task request.
 	 */
 
-	SPV_DICT_FOREACH(ablation_config_to_val(configuration), key, value) {
+	SPV_DICT_FOREACH(configuration->to_val(), key, value) {
 		if (!sp_streq(key, "name"))
 			spv_set_str(env, sp_cat("SPEAR_BENCH_", sp_upper(key), NULL),
 				    spv_truthy(value) ? "1" : "0");
@@ -208,7 +208,7 @@ static char *launch(const struct benchmark_task *task, const struct ablation_con
 	 * prelude that exercises the existing compaction threshold.
 	 */
 
-	if (sp_strv_contains(task->tags, "compaction"))
+	if (task->tags->contains("compaction"))
 		spv_set_str(env, "SPEAR_BENCH_CONTEXT_TURNS", "38");
 
 	/*
@@ -217,7 +217,7 @@ static char *launch(const struct benchmark_task *task, const struct ablation_con
 	 * and nowhere else.
 	 */
 
-	command = sp_strv_of(sp_app_program("spear-rag-chat"), "--auto", "--here", "--single-root",
+	command = Strv::of(sp_app_program("spear-rag-chat"), "--auto", "--here", "--single-root",
 			     NULL);
 	process = sp_proc_run(command, SP_TEMP(struct sp_proc_opts, {
 					       .cwd = root,
@@ -275,8 +275,8 @@ static sp_val *existing(const char *path)
  * @return The score; NULL with a pending error on failure.
  */
 
-static struct task_score *run_fixture(const struct benchmark_task *task,
-				      const struct ablation_config *configuration,
+static TaskScore *run_fixture(const BenchmarkTask *task,
+				      const AblationConfig *configuration,
 				      const char *root, const sp_val *paths, bool real,
 				      int64_t timeout, int64_t acceptance_timeout,
 				      const char **failure, sp_val **trace)
@@ -367,15 +367,15 @@ static struct task_score *run_fixture(const struct benchmark_task *task,
  * @exception ValueError as runner_model_config().
  */
 
-sp_val *runner_run_one(const struct benchmark_task *task,
-		       const struct ablation_config *configuration, const char *output,
+sp_val *runner_run_one(const BenchmarkTask *task,
+		       const AblationConfig *configuration, const char *output,
 		       int64_t repetition, bool real, int64_t timeout,
 		       int64_t acceptance_timeout)
 {
 	char *resolved = sp_path_resolve(output, false);
 	char *run_id, *trace_path, *memories_path = NULL, *answer_path, *state_dir, *db_path;
 	struct sp_err_state *pending;
-	struct task_score *score;
+	TaskScore *score;
 	const char *failure;
 	char *directory;
 	sp_val *paths, *trace = NULL, *row, *model;
@@ -442,12 +442,12 @@ sp_val *runner_run_one(const struct benchmark_task *task,
 			  spv_int(repetition), "commit", spv_str(runner_commit()), "suite_version",
 			  spv_str(BENCHMARKS_SUITE_VERSION), "fixture_version",
 			  spv_str(tasks_fixture_version(task)), "configuration",
-			  ablation_config_to_val(configuration), "model", model, NULL);
+			  configuration->to_val(), "model", model, NULL);
 	spv_set_bool(row, "task_success", score->task_success && !failure);
 	spv_set_bool(row, "success", score->task_success && !failure);
 	spv_set_bool(row, "functionally_correct", score->functionally_correct);
 	spv_set(row, "runtime_verified", spv_copy(score->runtime_verified));
-	spv_set(row, "scores", task_score_to_val(score));
+	spv_set(row, "scores", score->to_val());
 	spv_set(row, "usage", trace);
 	spv_set_float(row, "duration_seconds",
 		      round((sp_time_monotonic() - start) * 1000) / 1000);
@@ -455,7 +455,7 @@ sp_val *runner_run_one(const struct benchmark_task *task,
 	spv_set(row, "failure_reason",
 		failure ? spv_str(failure)
 			: (score->failure_reason ? spv_str(score->failure_reason) : NULL));
-	spv_set(row, "oracles", spv_from_strv(benchmark_task_oracles(task)));
+	spv_set(row, "oracles", spv_from_strv(task->oracles()));
 	spv_set(row, "memories_reference", memories_path ? spv_str(memories_path) : NULL);
 	spv_set(row, "answer_reference", existing(answer_path));
 	spv_set(row, "state_reference", existing(state_dir));
@@ -466,7 +466,7 @@ sp_val *runner_run_one(const struct benchmark_task *task,
 	if (sp_err())
 		return NULL;
 
-	spv_set_str(row, "timestamp", sp_datetime_now_iso(true, NULL));
+	spv_set_str(row, "timestamp", Datetime::now_iso(true, NULL));
 
 	return row;
 }
@@ -479,7 +479,7 @@ sp_val *runner_run_one(const struct benchmark_task *task,
  * its own, and those must not pile up in the operator's index.
  *
  * @param output  Directory of the campaign.
- * @return vector_store_dir_in() of the output, made absolute.
+ * @return VectorStore::dir_in() of the output, made absolute.
  */
 
 char *runner_campaign_db(const char *output)
@@ -489,7 +489,7 @@ char *runner_campaign_db(const char *output)
 	if (!resolved)
 		return NULL;
 
-	return vector_store_dir_in(resolved);
+	return VectorStore::dir_in(resolved);
 }
 
 /**
@@ -505,7 +505,7 @@ static sp_val *read_rows(const char *manifest)
 {
 	char *text = sp_fs_read_text(manifest);
 	sp_val *rows = spv_list();
-	struct sp_strv *lines;
+	Strv *lines;
 	size_t i;
 
 	if (!text)
@@ -536,33 +536,33 @@ static sp_val *read_rows(const char *manifest)
  * @return The parser.
  */
 
-static struct sp_args *make_parser(void)
+static Args *make_parser(void)
 {
-	struct sp_args *parser = sp_args_new(SP_TEMP(struct sp_args_parser_opt, {
+	Args *parser = Args::create(SP_TEMP(struct sp_args_parser_opt, {
 		.description = DESCRIPTION }));
-	sp_val *choices = spv_from_strv(sp_map_keys(config_configurations()));
+	sp_val *choices = spv_from_strv(Map::keys(config_configurations()));
 
-	sp_args_add(parser, "--configuration --config",
+	parser->add("--configuration --config",
 		    SP_TEMP(struct sp_args_opt, { .dflt = spv_str("full"), .choices = choices }));
-	sp_args_add(parser, "--task", SP_TEMP(struct sp_args_opt, {
+	parser->add("--task", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(), .dest = "tasks" }));
-	sp_args_add(parser, "--repetitions",
+	parser->add("--repetitions",
 		    SP_TEMP(struct sp_args_opt, {
 			.dflt = spv_int(1), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--output", NULL);
-	sp_args_add(parser, "--real", SP_TEMP(struct sp_args_opt, {
+	parser->add("--output", NULL);
+	parser->add("--real", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE, .help = "run the normal local ModelBackend CLI" }));
-	sp_args_add(parser, "--smoke", SP_TEMP(struct sp_args_opt, {
+	parser->add("--smoke", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "fixture/manifest smoke run; not a quality result" }));
-	sp_args_add(parser, "--timeout",
+	parser->add("--timeout",
 		    SP_TEMP(struct sp_args_opt, {
 			.dflt = spv_int(180), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--acceptance-timeout",
+	parser->add("--acceptance-timeout",
 		    SP_TEMP(struct sp_args_opt, { .dflt = spv_int(60), .type = &sp_args_type_int,
 					   .help = "seconds allowed for a task's acceptance tests" }));
-	sp_args_add(parser, "--resume", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--report", SP_TEMP(struct sp_args_opt, {
+	parser->add("--resume", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
+	parser->add("--report", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "aggregate an existing manifest in --output" }));
 
@@ -577,22 +577,22 @@ static struct sp_args *make_parser(void)
  * @return 0; -1 with a pending error (SystemExit for a usage error).
  */
 
-static int run(struct sp_args *parser, const sp_val *args)
+static int run(Args *parser, const sp_val *args)
 {
-	int64_t repetitions = sp_args_get_int(args, "repetitions", 1);
-	int64_t timeout = sp_args_get_int(args, "timeout", 180);
-	int64_t acceptance_timeout = sp_args_get_int(args, "acceptance_timeout", 60);
-	const struct ablation_config *configuration;
-	const struct sp_vec *tasks;
-	struct sp_set *completed = sp_set_new();
-	const char *output = sp_args_get_str(args, "output");
+	int64_t repetitions = Args::get_int(args, "repetitions", 1);
+	int64_t timeout = Args::get_int(args, "timeout", 180);
+	int64_t acceptance_timeout = Args::get_int(args, "acceptance_timeout", 60);
+	const AblationConfig *configuration;
+	const Vec *tasks;
+	Set *completed = Set::create();
+	const char *output = Args::get_str(args, "output");
 	char *manifest, *resolved, *db, *text, *now;
 	sp_val *rows, *task_ids, *campaign, *model;
 	bool real;
 	size_t i;
 
 	if (repetitions < 1) {
-		sp_args_error(parser, "--repetitions must be positive");
+		parser->error("--repetitions must be positive");
 
 		return -1;
 	}
@@ -616,7 +616,7 @@ static int run(struct sp_args *parser, const sp_val *args)
 
 	manifest = sp_path_join(output, "manifest.jsonl", NULL);
 
-	if (sp_args_get_bool(args, "report")) {
+	if (Args::get_bool(args, "report")) {
 		rows = read_rows(manifest);
 
 		if (!rows || reporting_write_report(rows, output, NULL, NULL) < 0)
@@ -625,23 +625,23 @@ static int run(struct sp_args *parser, const sp_val *args)
 		return 0;
 	}
 
-	real = sp_args_get_bool(args, "real");
+	real = Args::get_bool(args, "real");
 
-	if (!real && !sp_args_get_bool(args, "smoke")) {
-		sp_args_error(parser, "choose --real or --smoke; smoke output is not a model "
+	if (!real && !Args::get_bool(args, "smoke")) {
+		parser->error("choose --real or --smoke; smoke output is not a model "
 				      "measurement");
 
 		return -1;
 	}
 
-	configuration = config_get_configuration(sp_args_get_str(args, "configuration"));
+	configuration = config_get_configuration(Args::get_str(args, "configuration"));
 
 	if (!configuration)
 		return -1;
 
-	tasks = tasks_get_tasks(sp_args_get_strv(args, "tasks"));
+	tasks = tasks_get_tasks(Args::get_strv(args, "tasks"));
 
-	if (sp_args_get_bool(args, "resume") && sp_fs_exists(manifest)) {
+	if (Args::get_bool(args, "resume") && sp_fs_exists(manifest)) {
 		sp_val *row;
 
 		rows = read_rows(manifest);
@@ -654,7 +654,7 @@ static int run(struct sp_args *parser, const sp_val *args)
 				return SP_RAISE_INT(&AttributeError,
 						    "object has no attribute 'get'");
 
-			sp_set_add(completed, spv_to_str(spv_get(row, "run_id")));
+			Set::add(completed, spv_to_str(spv_get(row, "run_id")));
 		}
 	}
 
@@ -664,12 +664,12 @@ static int run(struct sp_args *parser, const sp_val *args)
 		return -1;
 
 	for (i = 0; i < tasks->len; i++) {
-		const struct benchmark_task *task = static_cast<const struct benchmark_task*>(tasks->items[i]);
+		const BenchmarkTask *task = static_cast<const BenchmarkTask*>(tasks->items[i]);
 		int64_t repetition;
 
 		for (repetition = 1; repetition <= repetitions; repetition++) {
 			char *prefix = sp_fmt("%s-r%lld-", task->task_id, (long long)repetition);
-			struct sp_strv *done = sp_set_items(completed);
+			Strv *done = Set::items(completed);
 			bool skip = false;
 			sp_val *row;
 			size_t j;
@@ -723,7 +723,7 @@ static int run(struct sp_args *parser, const sp_val *args)
 
 	for (i = 0; i < tasks->len; i++)
 		spv_append(task_ids,
-			   spv_str(((const struct benchmark_task *)tasks->items[i])->task_id));
+			   spv_str(((const BenchmarkTask *)tasks->items[i])->task_id));
 
 	campaign = spv_dict_of("output", spv_str(resolved), "configuration",
 			       spv_str(configuration->name), "tasks", task_ids, "repetitions",
@@ -731,7 +731,7 @@ static int run(struct sp_args *parser, const sp_val *args)
 			       "suite_version", spv_str(BENCHMARKS_SUITE_VERSION), "commit",
 			       spv_str(runner_commit()), "vector_store", spv_str(db), "state_root",
 			       spv_str(sp_path_join(resolved, "state", NULL)), "model", model,
-			       "timestamp", spv_str(sp_datetime_now_iso(true, NULL)), NULL);
+			       "timestamp", spv_str(Datetime::now_iso(true, NULL)), NULL);
 	text = sp_json_dumps_ex(campaign, SP_JSON_SORT_KEYS, 2);
 
 	if (!text || sp_fs_write_text(sp_path_join(output, "campaign.json", NULL),
@@ -761,12 +761,12 @@ static int run(struct sp_args *parser, const sp_val *args)
 
 int runner_main(int argc, char **argv)
 {
-	struct sp_args *parser = make_parser();
-	sp_val *args = sp_args_parse_argv(parser, argc, argv);
+	Args *parser = make_parser();
+	sp_val *args = parser->parse_argv(argc, argv);
 
 	if (!args || run(parser, args) < 0) {
 		if (sp_err_is(&SystemExit))
-			return sp_args_exit_code();
+			return Args::exit_code();
 
 		fprintf(stderr, "%s\n", sp_err_format());
 

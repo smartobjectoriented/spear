@@ -65,17 +65,6 @@ static bool one_of(const char *value, const char *const *values, size_t count)
 #define ONE_OF(value, table) one_of(value, table, SP_ARRAY_LEN(table))
 
 /**
- * @brief The merge request client's state.
- */
-
-struct gitlab_mr_client {
-	const char *project;                  /**< Validated project path. */
-	const char *token;                    /**< Access token; sent as a header only. */
-	const char *base;                     /**< Validated API base, without trailing slash. */
-	struct gitlab_mr_transport *transport; /**< Where requests go. */
-};
-
-/**
  * @brief The value of a mode: "safe", "ask" or "auto".
  *
  * @param mode  The mode.
@@ -123,9 +112,9 @@ bool mode_parse(const char *value, enum mode *out)
  * @return The reply.
  */
 
-struct transport_reply *transport_reply_new(int64_t status, const uint8_t *body, size_t len)
+TransportReply *TransportReply::create(int64_t status, const uint8_t *body, size_t len)
 {
-	struct transport_reply *self = SP_NEW(struct transport_reply);
+	TransportReply *self = SP_NEW(TransportReply);
 	uint8_t *copy = static_cast<uint8_t*>(sp_alloc_atomic(len + 1));
 
 	if (!body)
@@ -148,20 +137,19 @@ struct transport_reply *transport_reply_new(int64_t status, const uint8_t *body,
  * An empty body reads as an empty object. A JSON null is NULL without a
  * pending error: test sp_err() to tell it from a failure.
  *
- * @param self  The reply.
  * @return The decoded value; NULL with a pending error on failure.
  * @exception GitLabMRError when the body is not valid UTF-8 JSON.
  */
 
-sp_val *transport_reply_json(const struct transport_reply *self)
+sp_val *TransportReply::json() const
 {
-	const char *text = (const char *)self->body.data;
+	const char *text = (const char *)this->body.data;
 	sp_val *value;
 
-	if (!self->body.len)
+	if (!this->body.len)
 		return spv_dict();
 
-	if (!sp_utf8_valid(text, self->body.len) || memchr(text, 0, self->body.len))
+	if (!sp_utf8_valid(text, this->body.len) || memchr(text, 0, this->body.len))
 		return static_cast<sp_val*>(sp_raise(&GitLabMRError,
 				"the GitLab API returned a response that is not valid JSON"));
 
@@ -186,15 +174,14 @@ sp_val *transport_reply_json(const struct transport_reply *self)
  * @return A transport with no request function.
  */
 
-struct gitlab_mr_transport *gitlab_mr_transport_new(void)
+GitlabMrTransport *GitlabMrTransport::create()
 {
-	return SP_NEW(struct gitlab_mr_transport);
+	return SP_NEW(GitlabMrTransport);
 }
 
 /**
  * @brief Sends one request through a transport.
  *
- * @param self     The transport.
  * @param method   HTTP method.
  * @param url      Absolute URL of the request.
  * @param headers  Request headers, a dict of strings.
@@ -205,34 +192,33 @@ struct gitlab_mr_transport *gitlab_mr_transport_new(void)
  * @exception NotImplementedError when the transport has no request function.
  */
 
-struct transport_reply *gitlab_mr_transport_request(struct gitlab_mr_transport *self,
-						    const char *method, const char *url,
-						    const sp_val *headers,
-						    const struct sp_bytes *body, double timeout)
+TransportReply *GitlabMrTransport::get_request(const char *method, const char *url,
+						       const sp_val *headers,
+						       const struct sp_bytes *body, double timeout)
 {
-	if (!self->request)
-		return static_cast<struct transport_reply*>(sp_raise(&NotImplementedError, "%s", ""));
+	if (!this->request)
+		return static_cast<TransportReply*>(sp_raise(&NotImplementedError, "%s", ""));
 
-	return self->request(self->self, method, url, headers, body, timeout);
+	return this->request(this->self, method, url, headers, body, timeout);
 }
 
 /**
  * @brief The HTTPS transport behind the transport interface.
  *
- * @param self     The struct urllib_transport.
+ * @param self     The UrllibTransport.
  * @param method   HTTP method.
  * @param url      Absolute URL.
  * @param headers  Request headers.
  * @param body     Request body, or NULL.
  * @param timeout  Timeout in seconds.
- * @return As urllib_transport_request().
+ * @return As UrllibTransport::request().
  */
 
-static struct transport_reply *urllib_request(void *self, const char *method, const char *url,
+static TransportReply *urllib_request(void *self, const char *method, const char *url,
 					      const sp_val *headers, const struct sp_bytes *body,
 					      double timeout)
 {
-	return urllib_transport_request(static_cast<struct urllib_transport*>(self), method, url, headers, body, timeout);
+	return (static_cast<UrllibTransport*>(self))->request(method, url, headers, body, timeout);
 }
 
 /**
@@ -241,9 +227,9 @@ static struct transport_reply *urllib_request(void *self, const char *method, co
  * @return The transport; its base is what a client takes.
  */
 
-struct urllib_transport *urllib_transport_new(void)
+UrllibTransport *UrllibTransport::create()
 {
-	struct urllib_transport *self = SP_NEW(struct urllib_transport);
+	UrllibTransport *self = SP_NEW(UrllibTransport);
 
 	self->base.request = urllib_request;
 	self->base.self = self;
@@ -258,7 +244,6 @@ struct urllib_transport *urllib_transport_new(void)
  * client maps it to its sanitized text; the body is discarded, never
  * returned or logged.
  *
- * @param self     The transport.
  * @param method   HTTP method.
  * @param url      Absolute URL; must start with "https://".
  * @param headers  Request headers, a dict of strings.
@@ -269,23 +254,22 @@ struct urllib_transport *urllib_transport_new(void)
  *            network fails or the response exceeds GITLAB_MR_MAX_RESPONSE_BYTES.
  */
 
-struct transport_reply *urllib_transport_request(struct urllib_transport *self,
-						 const char *method, const char *url,
+TransportReply *UrllibTransport::request(const char *method, const char *url,
 						 const sp_val *headers, const struct sp_bytes *body,
 						 double timeout)
 {
-	struct sp_http_req *request;
-	struct sp_http_resp *response;
+	HttpReq *request;
+	HttpResp *response;
 	const char *name;
 	sp_val *value;
 
 	if (!sp_startswith(url, "https://"))
-		return static_cast<struct transport_reply*>(sp_raise(&GitLabMRError, "only HTTPS requests to the GitLab API are allowed"));
+		return static_cast<TransportReply*>(sp_raise(&GitLabMRError, "only HTTPS requests to the GitLab API are allowed"));
 
-	request = sp_http_req_new(method, url);
+	request = HttpReq::create(method, url);
 
 	SPV_DICT_FOREACH(headers, name, value)
-		sp_http_req_header(request, name, spv_to_str(value));
+		request->header(name, spv_to_str(value));
 
 	if (body) {
 		request->body = body->data;
@@ -306,15 +290,15 @@ struct transport_reply *urllib_transport_request(struct urllib_transport *self,
 
 		sp_err_clear();
 
-		return static_cast<struct transport_reply*>(sp_raise(&GitLabMRError, "network failure while contacting the GitLab API"));
+		return static_cast<TransportReply*>(sp_raise(&GitLabMRError, "network failure while contacting the GitLab API"));
 	}
 
 	/* GitLab API calls must never be redirected; refuse instead. */
 
 	if ((response->status == 301 || response->status == 302 || response->status == 303 ||
 	     response->status == 307 || response->status == 308) &&
-	    (sp_http_resp_header(response, "Location") || sp_http_resp_header(response, "URI")))
-		return static_cast<struct transport_reply*>(sp_raise(&GitLabMRError, "the GitLab API attempted an HTTP redirect; "
+	    (response->header("Location") || response->header("URI")))
+		return static_cast<TransportReply*>(sp_raise(&GitLabMRError, "the GitLab API attempted an HTTP redirect; "
 						"redirects are not followed"));
 
 	/*
@@ -323,12 +307,12 @@ struct transport_reply *urllib_transport_request(struct urllib_transport *self,
 	 */
 
 	if (response->status < 200 || response->status >= 300)
-		return transport_reply_new(response->status, NULL, 0);
+		return TransportReply::create(response->status, NULL, 0);
 
 	if (response->body_len > GITLAB_MR_MAX_RESPONSE_BYTES)
-		return static_cast<struct transport_reply*>(sp_raise(&GitLabMRError, "the GitLab API response exceeds the size limit"));
+		return static_cast<TransportReply*>(sp_raise(&GitLabMRError, "the GitLab API response exceeds the size limit"));
 
-	return transport_reply_new(response->status, (const uint8_t *)response->body,
+	return TransportReply::create(response->status, (const uint8_t *)response->body,
 				   response->body_len);
 }
 
@@ -377,7 +361,7 @@ static const char *validate_project(const char *project)
 
 	project = sp_strip(project);
 
-	if (!sp_re_fullmatch_p(PROJECT_RE, 0, project))
+	if (!Re::fullmatch_p(PROJECT_RE, 0, project))
 		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
 				"SPEAR_GITLAB_PROJECT must be a GitLab project path of the form "
 				"group/project (e.g. mecatronyx/opencnc/opencn-ng)"));
@@ -397,13 +381,13 @@ static const char *validate_project(const char *project)
 
 static const char *validate_base_url(const char *base_url)
 {
-	struct sp_url *parts;
+	Url *parts;
 
 	if (!base_url || sp_empty(sp_strip(base_url)))
 		return GITLAB_MR_DEFAULT_BASE_URL;
 
 	base_url = sp_strip(base_url);
-	parts = sp_url_split(base_url);
+	parts = Url::split(base_url);
 
 	if (!parts)
 		return NULL;
@@ -412,8 +396,8 @@ static const char *validate_base_url(const char *base_url)
 		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
 				"SPEAR_GITLAB_BASE_URL must use the https scheme"));
 
-	if (sp_empty(parts->netloc) || !sp_empty(sp_url_username(parts)) ||
-	    !sp_empty(sp_url_password(parts)))
+	if (sp_empty(parts->netloc) || !sp_empty(parts->username()) ||
+	    !sp_empty(parts->password()))
 		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
 				"SPEAR_GITLAB_BASE_URL must be a bare HTTPS host with a path"));
 
@@ -471,7 +455,7 @@ static int64_t validate_iid(const sp_val *iid)
 
 static const char *validate_sha(const char *sha)
 {
-	if (!sha || !sp_re_fullmatch_p(SHA_RE, 0, sha))
+	if (!sha || !Re::fullmatch_p(SHA_RE, 0, sha))
 		return static_cast<const char*>(sp_raise(&ValueError, "the expected merge request SHA must be a full "
 					     "40-character hex string"));
 
@@ -496,7 +480,7 @@ static const char *safe_str_limit(const sp_val *value, int64_t limit)
 	if (!value)
 		return NULL;
 
-	text = sp_re_sub_p("[\\x00-\\x1f\\x7f]", 0, " ", spv_to_str(value), 0);
+	text = Re::sub_p("[\\x00-\\x1f\\x7f]", 0, " ", spv_to_str(value), 0);
 	text = sp_strip(sp_cpslice(text, 0, limit));
 
 	return sp_empty(text) ? NULL : text;
@@ -523,7 +507,7 @@ static const char *safe_str(const sp_val *value)
 
 static const char *safe_sha(const sp_val *value)
 {
-	if (spv_is_str(value) && sp_re_fullmatch_p(SHA_RE, 0, spv_as_str(value)))
+	if (spv_is_str(value) && Re::fullmatch_p(SHA_RE, 0, spv_as_str(value)))
 		return sp_lower(spv_as_str(value));
 
 	return NULL;
@@ -544,14 +528,14 @@ static const char *safe_sha(const sp_val *value)
 
 static int safe_web_url(const sp_val *value, const char *base_url, const char **out)
 {
-	struct sp_url *parts, *base;
+	Url *parts, *base;
 
 	*out = NULL;
 
 	if (!spv_is_str(value) || sp_empty(spv_as_str(value)))
 		return 0;
 
-	parts = sp_url_split(spv_as_str(value));
+	parts = Url::split(spv_as_str(value));
 
 	if (!parts)
 		return -1;
@@ -559,13 +543,13 @@ static int safe_web_url(const sp_val *value, const char *base_url, const char **
 	if (!sp_streq(parts->scheme, "https") || sp_empty(parts->netloc))
 		return 0;
 
-	if (!sp_empty(sp_url_username(parts)) || !sp_empty(sp_url_password(parts)))
+	if (!sp_empty(parts->username()) || !sp_empty(parts->password()))
 		return 0;
 
 	if (!sp_empty(parts->query) || !sp_empty(parts->fragment))
 		return 0;
 
-	base = sp_url_split(base_url);
+	base = Url::split(base_url);
 
 	if (!base)
 		return -1;
@@ -666,11 +650,11 @@ static int authorize_merge(const char *mode, bool operator_confirmed, bool capab
  *            and without query or fragment.
  */
 
-struct gitlab_mr_client *gitlab_mr_client_new(const char *project, const char *token,
-					      const char *base_url,
-					      struct gitlab_mr_transport *transport)
+GitlabMrClient *GitlabMrClient::create(const char *project, const char *token,
+						const char *base_url,
+						GitlabMrTransport *transport)
 {
-	struct gitlab_mr_client *self = SP_NEW(struct gitlab_mr_client);
+	GitlabMrClient *self = SP_NEW(GitlabMrClient);
 
 	self->project = validate_project(project);
 
@@ -680,7 +664,7 @@ struct gitlab_mr_client *gitlab_mr_client_new(const char *project, const char *t
 	token = token ? sp_strip(token) : "";
 
 	if (sp_empty(token))
-		return static_cast<struct gitlab_mr_client*>(sp_raise(&GitLabMRConfigError, "no GitLab token configured; set "
+		return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError, "no GitLab token configured; set "
 						      "SPEAR_GITLAB_TOKEN or SPEAR_GITLAB_TOKEN_FILE"));
 
 	self->token = token;
@@ -689,7 +673,7 @@ struct gitlab_mr_client *gitlab_mr_client_new(const char *project, const char *t
 	if (!self->base)
 		return NULL;
 
-	self->transport = transport ? transport : &urllib_transport_new()->base;
+	self->transport = transport ? transport : &UrllibTransport::create()->base;
 
 	return self;
 }
@@ -727,7 +711,7 @@ static const char *env_value(const sp_val *env, const char *name)
  *            refuses the values.
  */
 
-struct gitlab_mr_client *gitlab_mr_client_from_env(const sp_val *env)
+GitlabMrClient *GitlabMrClient::from_env(const sp_val *env)
 {
 	const char *token = sp_strip(env_value(env, "SPEAR_GITLAB_TOKEN"));
 	const char *token_file = sp_strip(env_value(env, "SPEAR_GITLAB_TOKEN_FILE"));
@@ -748,24 +732,24 @@ struct gitlab_mr_client *gitlab_mr_client_from_env(const sp_val *env)
 
 			sp_err_clear();
 
-			return static_cast<struct gitlab_mr_client*>(sp_raise(&GitLabMRConfigError,
+			return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError,
 					"the configured SPEAR_GITLAB_TOKEN_FILE could not be read"));
 		}
 
 		token = sp_strip(sp_utf8_replace((const char *)data->data, data->len));
 
 		if (sp_empty(token) || data->len > GITLAB_MR_MAX_TOKEN_FILE_BYTES)
-			return static_cast<struct gitlab_mr_client*>(sp_raise(&GitLabMRConfigError,
+			return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError,
 					"the configured SPEAR_GITLAB_TOKEN_FILE is empty or too "
 					"large to be a token"));
 	}
 
 	if (sp_empty(sp_strip(env_value(env, "SPEAR_GITLAB_PROJECT"))))
-		return static_cast<struct gitlab_mr_client*>(sp_raise(&GitLabMRConfigError, "SPEAR_GITLAB_PROJECT is not configured"));
+		return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError, "SPEAR_GITLAB_PROJECT is not configured"));
 
 	base_url = env_value(env, "SPEAR_GITLAB_BASE_URL");
 
-	return gitlab_mr_client_new(env_value(env, "SPEAR_GITLAB_PROJECT"), token,
+	return GitlabMrClient::create(env_value(env, "SPEAR_GITLAB_PROJECT"), token,
 				    sp_empty(base_url) ? GITLAB_MR_DEFAULT_BASE_URL : base_url,
 				    NULL);
 }
@@ -777,9 +761,9 @@ struct gitlab_mr_client *gitlab_mr_client_from_env(const sp_val *env)
  * @return The URL.
  */
 
-static char *project_url(const struct gitlab_mr_client *self)
+static char *project_url(const GitlabMrClient *self)
 {
-	return sp_fmt("%s/projects/%s", self->base, sp_url_quote(self->project, ""));
+	return sp_fmt("%s/projects/%s", self->base, Url::quote(self->project, ""));
 }
 
 /**
@@ -789,10 +773,10 @@ static char *project_url(const struct gitlab_mr_client *self)
  * @return The URL, ending with a slash.
  */
 
-static char *mr_base_url(const struct gitlab_mr_client *self)
+static char *mr_base_url(const GitlabMrClient *self)
 {
 	return sp_fmt("%s/projects/%s/merge_requests/", self->base,
-		      sp_url_quote(self->project, ""));
+		      Url::quote(self->project, ""));
 }
 
 /**
@@ -803,7 +787,7 @@ static char *mr_base_url(const struct gitlab_mr_client *self)
  * @return The URL.
  */
 
-static char *mr_url(const struct gitlab_mr_client *self, int64_t iid)
+static char *mr_url(const GitlabMrClient *self, int64_t iid)
 {
 	return sp_fmt("%s%lld", mr_base_url(self), (long long)iid);
 }
@@ -816,7 +800,7 @@ static char *mr_url(const struct gitlab_mr_client *self, int64_t iid)
  * @return The headers, a dict.
  */
 
-static sp_val *headers(const struct gitlab_mr_client *self, bool json_body)
+static sp_val *headers(const GitlabMrClient *self, bool json_body)
 {
 	sp_val *found = spv_dict_of("PRIVATE-TOKEN", spv_str(self->token), "Accept",
 				    spv_str("application/json"), NULL);
@@ -839,10 +823,10 @@ static sp_val *headers(const struct gitlab_mr_client *self, bool json_body)
  * @exception GitLabMRError on a transport failure.
  */
 
-static struct transport_reply *send_request(struct gitlab_mr_client *self, const char *method,
+static TransportReply *send_request(GitlabMrClient *self, const char *method,
 					    const char *url, const char *json_body)
 {
-	struct transport_reply *reply;
+	TransportReply *reply;
 	struct sp_bytes body;
 
 	if (json_body) {
@@ -850,7 +834,7 @@ static struct transport_reply *send_request(struct gitlab_mr_client *self, const
 		body.len = strlen(json_body);
 	}
 
-	reply = gitlab_mr_transport_request(self->transport, method, url,
+	reply = self->transport->get_request(method, url,
 					    headers(self, json_body != NULL),
 					    json_body ? &body : NULL,
 					    GITLAB_MR_REQUEST_TIMEOUT_SECONDS);
@@ -859,7 +843,7 @@ static struct transport_reply *send_request(struct gitlab_mr_client *self, const
 		return NULL;
 
 	if (reply->status < 200 || reply->status >= 300)
-		return static_cast<struct transport_reply*>(http_error(reply->status));
+		return static_cast<TransportReply*>(http_error(reply->status));
 
 	return reply;
 }
@@ -873,15 +857,15 @@ static struct transport_reply *send_request(struct gitlab_mr_client *self, const
  * @exception GitLabMRError when the reply is not a JSON object, and as send_request().
  */
 
-static sp_val *get_json(struct gitlab_mr_client *self, const char *url)
+static sp_val *get_json(GitlabMrClient *self, const char *url)
 {
-	struct transport_reply *reply = send_request(self, "GET", url, NULL);
+	TransportReply *reply = send_request(self, "GET", url, NULL);
 	sp_val *payload;
 
 	if (!reply)
 		return NULL;
 
-	payload = transport_reply_json(reply);
+	payload = reply->json();
 
 	if (sp_err())
 		return NULL;
@@ -902,15 +886,15 @@ static sp_val *get_json(struct gitlab_mr_client *self, const char *url)
  * @exception GitLabMRError and its kinds, as get_json().
  */
 
-static sp_val *get_mr(struct gitlab_mr_client *self, int64_t iid)
+static sp_val *get_mr(GitlabMrClient *self, int64_t iid)
 {
 	return get_json(self, mr_url(self, iid));
 }
 
-static sp_val *mr_view(struct gitlab_mr_client *self, const sp_val *mr);
-static struct sp_strv *check_project_binding(struct gitlab_mr_client *self, const sp_val *mr,
+static sp_val *mr_view(GitlabMrClient *self, const sp_val *mr);
+static Strv *check_project_binding(GitlabMrClient *self, const sp_val *mr,
 					     int64_t iid);
-static int require_ci_setting(struct gitlab_mr_client *self, int64_t project_id);
+static int require_ci_setting(GitlabMrClient *self, int64_t project_id);
 static bool verified_project_id(const sp_val *mr, int64_t *out);
 
 /**
@@ -921,7 +905,6 @@ static bool verified_project_id(const sp_val *mr, int64_t *out);
  * merged_commit_sha; a field the API did not give, or gave in an unusable
  * form, is None.
  *
- * @param self        The client.
  * @param iid         Merge request iid: an int of at least 1, not a bool.
  * @param no_network  True when the session has no network access.
  * @return The view; NULL with a pending error on failure.
@@ -932,8 +915,7 @@ static bool verified_project_id(const sp_val *mr, int64_t *out);
  * @exception GitLabMRError on any other API or transport failure.
  */
 
-sp_val *gitlab_mr_client_status(struct gitlab_mr_client *self, const sp_val *iid,
-				bool no_network)
+sp_val *GitlabMrClient::status(const sp_val *iid, bool no_network)
 {
 	int64_t number;
 	sp_val *mr;
@@ -947,9 +929,9 @@ sp_val *gitlab_mr_client_status(struct gitlab_mr_client *self, const sp_val *iid
 	if (sp_err())
 		return NULL;
 
-	mr = get_mr(self, number);
+	mr = get_mr(this, number);
 
-	return mr ? mr_view(self, mr) : NULL;
+	return mr ? mr_view(this, mr) : NULL;
 }
 
 /**
@@ -983,7 +965,6 @@ static sp_val *optional(const char *text)
  * merge_status, has_conflicts, blocking_discussions_resolved, can_merge,
  * pipeline_id and pipeline_status; a field of the wrong type is None.
  *
- * @param self        The client.
  * @param iid         Merge request iid: an int of at least 1, not a bool.
  * @param no_network  True when the session has no network access.
  * @return The checks; NULL with a pending error on failure.
@@ -995,10 +976,9 @@ static sp_val *optional(const char *text)
  * @exception GitLabMRError on any other API or transport failure.
  */
 
-sp_val *gitlab_mr_client_checks(struct gitlab_mr_client *self, const sp_val *iid,
-				bool no_network)
+sp_val *GitlabMrClient::checks(const sp_val *iid, bool no_network)
 {
-	struct sp_strv *issues;
+	Strv *issues;
 	sp_val *mr, *pipeline, *user, *id;
 	int64_t number, project_id;
 	int setting;
@@ -1011,12 +991,12 @@ sp_val *gitlab_mr_client_checks(struct gitlab_mr_client *self, const sp_val *iid
 	if (sp_err())
 		return NULL;
 
-	mr = get_mr(self, number);
+	mr = get_mr(this, number);
 
 	if (!mr)
 		return NULL;
 
-	issues = check_project_binding(self, mr, number);
+	issues = check_project_binding(this, mr, number);
 
 	if (issues->len)
 		return static_cast<sp_val*>(sp_raise(&GitLabMRBlocked, "%s", sp_join("; ", issues)));
@@ -1024,7 +1004,7 @@ sp_val *gitlab_mr_client_checks(struct gitlab_mr_client *self, const sp_val *iid
 	if (!verified_project_id(mr, &project_id))
 		return NULL;
 
-	setting = require_ci_setting(self, project_id);
+	setting = require_ci_setting(this, project_id);
 
 	if (setting < 0)
 		return NULL;
@@ -1049,10 +1029,10 @@ sp_val *gitlab_mr_client_checks(struct gitlab_mr_client *self, const sp_val *iid
 		"pipeline_status", optional(safe_str(spv_get(pipeline, "status"))), NULL);
 }
 
-static int check_merge_preconditions(struct gitlab_mr_client *self, const sp_val *mr,
+static int check_merge_preconditions(GitlabMrClient *self, const sp_val *mr,
 				     int64_t iid, const char *expected,
 				     bool allow_ci_only_blocker);
-static sp_val *merge_result(struct gitlab_mr_client *self, int64_t iid, const sp_val *after);
+static sp_val *merge_result(GitlabMrClient *self, int64_t iid, const sp_val *after);
 
 /**
  * @brief Merges a merge request only if every precondition holds.
@@ -1067,7 +1047,6 @@ static sp_val *merge_result(struct gitlab_mr_client *self, int64_t iid, const sp
  * merge. The dict holds iid, accepted, merged, pending, state,
  * detailed_merge_status, merged_commit_sha, web_url and message.
  *
- * @param self          The client.
  * @param iid           Merge request iid: an int of at least 1, not a bool.
  * @param expected_sha  Full 40-character hex head SHA that was verified.
  * @param opts          Session gates; NULL is safe mode with nothing granted.
@@ -1082,9 +1061,8 @@ static sp_val *merge_result(struct gitlab_mr_client *self, int64_t iid, const sp
  * @exception GitLabMRError on any other API or transport failure.
  */
 
-sp_val *gitlab_mr_client_merge(struct gitlab_mr_client *self, const sp_val *iid,
-			       const char *expected_sha,
-			       const struct gitlab_mr_client_merge_opts *opts)
+sp_val *GitlabMrClient::merge(const sp_val *iid, const char *expected_sha,
+			      const struct gitlab_mr_client_merge_opts *opts)
 {
 	static const struct gitlab_mr_client_merge_opts defaults = {};
 	const char *expected, *url;
@@ -1108,13 +1086,13 @@ sp_val *gitlab_mr_client_merge(struct gitlab_mr_client *self, const sp_val *iid,
 	if (!expected)
 		return NULL;
 
-	url = sp_fmt("%s%lld/merge", mr_base_url(self), (long long)number);
-	before = get_mr(self, number);
+	url = sp_fmt("%s%lld/merge", mr_base_url(this), (long long)number);
+	before = get_mr(this, number);
 
-	if (!before || check_merge_preconditions(self, before, number, expected, false) < 0)
+	if (!before || check_merge_preconditions(this, before, number, expected, false) < 0)
 		return NULL;
 
-	if (!send_request(self, "PUT", url,
+	if (!send_request(this, "PUT", url,
 			  sp_json_dumps(spv_dict_of("sha", spv_str(expected), NULL))))
 		return NULL;
 
@@ -1123,19 +1101,19 @@ sp_val *gitlab_mr_client_merge(struct gitlab_mr_client *self, const sp_val *iid,
 	 * report what the merge request actually is now.
 	 */
 
-	after = get_mr(self, number);
+	after = get_mr(this, number);
 
-	return after ? merge_result(self, number, after) : NULL;
+	return after ? merge_result(this, number, after) : NULL;
 }
 
 static bool is_ci_only_blocked(const sp_val *mr);
-static int set_ci_setting(struct gitlab_mr_client *self, int64_t project_id, bool value);
-static int restore_ci_setting_or_raise(struct gitlab_mr_client *self, int64_t project_id,
+static int set_ci_setting(GitlabMrClient *self, int64_t project_id, bool value);
+static int restore_ci_setting_or_raise(GitlabMrClient *self, int64_t project_id,
 				       bool original);
-static sp_val *wait_for_mergeable(struct gitlab_mr_client *self, int64_t iid,
+static sp_val *wait_for_mergeable(GitlabMrClient *self, int64_t iid,
 				  const char *expected, int64_t attempts, double delay,
 				  bool allow_ci_only);
-static int execute_merge(struct gitlab_mr_client *self, int64_t iid, const char *expected);
+static int execute_merge(GitlabMrClient *self, int64_t iid, const char *expected);
 
 /**
  * @brief Whether a value is exactly the boolean given.
@@ -1165,7 +1143,7 @@ static bool is_bool(const sp_val *value, bool what)
  * @exception GitLabMRError and its kinds when the API refuses.
  */
 
-static int cancel_pending(struct gitlab_mr_client *self, const sp_val *before, bool original,
+static int cancel_pending(GitlabMrClient *self, const sp_val *before, bool original,
 			  const sp_val *cancel)
 {
 	sp_val *pipeline = pipeline_of(before);
@@ -1213,7 +1191,7 @@ static int cancel_pending(struct gitlab_mr_client *self, const sp_val *before, b
  * @exception GitLabMRError and its kinds when the API refuses.
  */
 
-static int merge_relaxed(struct gitlab_mr_client *self, int64_t number, const char *expected,
+static int merge_relaxed(GitlabMrClient *self, int64_t number, const char *expected,
 			 int64_t project_id, bool original, bool relax_needed, sp_val **after)
 {
 	sp_val *candidate, *user;
@@ -1295,15 +1273,14 @@ static int merge_relaxed(struct gitlab_mr_client *self, int64_t number, const ch
  * raised and never hidden by the merge outcome. A setting that was already
  * off is never changed.
  *
- * The result is the one of gitlab_mr_client_merge() with two more keys:
+ * The result is the one of GitlabMrClient::merge() with two more keys:
  * ci_setting_restored and cancel_pending_pipeline_id.
  *
- * @param self          The client.
  * @param iid           Merge request iid: an int of at least 1, not a bool.
  * @param expected_sha  Full 40-character hex head SHA that was verified.
  * @param opts          Session gates and options; NULL is safe mode.
  * @return The merge result; NULL with a pending error on failure.
- * @exception GitLabMRDenied as for gitlab_mr_client_merge().
+ * @exception GitLabMRDenied as for GitlabMrClient::merge().
  * @exception ValueError when iid or expected_sha is malformed.
  * @exception GitLabMRBlocked when a precondition fails, the cancellation
  *            preconditions are not met, the CI setting cannot be read or
@@ -1313,9 +1290,8 @@ static int merge_relaxed(struct gitlab_mr_client *self, int64_t number, const ch
  *            with "CRITICAL:" when the project setting could not be restored.
  */
 
-sp_val *gitlab_mr_client_merge_skip_ci(struct gitlab_mr_client *self, const sp_val *iid,
-				       const char *expected_sha,
-				       const struct gitlab_mr_client_merge_skip_ci_opts *opts)
+sp_val *GitlabMrClient::merge_skip_ci(const sp_val *iid, const char *expected_sha,
+				      const struct gitlab_mr_client_merge_skip_ci_opts *opts)
 {
 	static const struct gitlab_mr_client_merge_skip_ci_opts defaults = {};
 	const char *expected;
@@ -1341,15 +1317,15 @@ sp_val *gitlab_mr_client_merge_skip_ci(struct gitlab_mr_client *self, const sp_v
 	if (!expected)
 		return NULL;
 
-	before = get_mr(self, number);
+	before = get_mr(this, number);
 
-	if (!before || check_merge_preconditions(self, before, number, expected, true) < 0)
+	if (!before || check_merge_preconditions(this, before, number, expected, true) < 0)
 		return NULL;
 
 	if (!verified_project_id(before, &project_id))
 		return NULL;
 
-	setting = require_ci_setting(self, project_id);
+	setting = require_ci_setting(this, project_id);
 
 	if (setting < 0)
 		return NULL;
@@ -1357,16 +1333,16 @@ sp_val *gitlab_mr_client_merge_skip_ci(struct gitlab_mr_client *self, const sp_v
 	original = setting;
 
 	if (opts->cancel_pending_pipeline_id &&
-	    cancel_pending(self, before, original, opts->cancel_pending_pipeline_id) < 0)
+	    cancel_pending(this, before, original, opts->cancel_pending_pipeline_id) < 0)
 		return NULL;
 
 	relax_needed = original && is_ci_only_blocked(before);
-	rc = merge_relaxed(self, number, expected, project_id, original, relax_needed, &after);
+	rc = merge_relaxed(this, number, expected, project_id, original, relax_needed, &after);
 
 	if (relax_needed) {
 		struct sp_err_state *pending = sp_err_fetch();
 
-		if (restore_ci_setting_or_raise(self, project_id, original) < 0) {
+		if (restore_ci_setting_or_raise(this, project_id, original) < 0) {
 			const char *state;
 
 			if (!sp_err_is(&GitLabMRError))
@@ -1390,7 +1366,7 @@ sp_val *gitlab_mr_client_merge_skip_ci(struct gitlab_mr_client *self, const sp_v
 	if (rc < 0)
 		return NULL;
 
-	result = merge_result(self, number, after);
+	result = merge_result(this, number, after);
 
 	if (!result)
 		return NULL;
@@ -1445,7 +1421,7 @@ static bool verified_project_id(const sp_val *mr, int64_t *out)
  * @exception GitLabMRError and its kinds when the API refuses.
  */
 
-static int require_ci_setting(struct gitlab_mr_client *self, int64_t project_id)
+static int require_ci_setting(GitlabMrClient *self, int64_t project_id)
 {
 	sp_val *payload = get_json(self, project_url(self));
 	const sp_val *setting;
@@ -1478,7 +1454,7 @@ static int require_ci_setting(struct gitlab_mr_client *self, int64_t project_id)
  * @exception GitLabMRError and its kinds when the API refuses.
  */
 
-static int set_ci_setting(struct gitlab_mr_client *self, int64_t project_id, bool value)
+static int set_ci_setting(GitlabMrClient *self, int64_t project_id, bool value)
 {
 	char *body = sp_json_dumps(spv_dict_of("only_allow_merge_if_pipeline_succeeds",
 					       spv_bool(value), NULL));
@@ -1499,7 +1475,7 @@ static int set_ci_setting(struct gitlab_mr_client *self, int64_t project_id, boo
  * @exception GitLabMRError when the restoration cannot be completed or verified.
  */
 
-static int restore_ci_setting_or_raise(struct gitlab_mr_client *self, int64_t project_id,
+static int restore_ci_setting_or_raise(GitlabMrClient *self, int64_t project_id,
 				       bool original)
 {
 	int verified = -1;
@@ -1575,7 +1551,7 @@ static bool is_ci_only_blocked(const sp_val *mr)
  * @exception GitLabMRError and its kinds when the API refuses.
  */
 
-static sp_val *wait_for_mergeable(struct gitlab_mr_client *self, int64_t iid,
+static sp_val *wait_for_mergeable(GitlabMrClient *self, int64_t iid,
 				  const char *expected, int64_t attempts, double delay,
 				  bool allow_ci_only)
 {
@@ -1620,7 +1596,7 @@ static sp_val *wait_for_mergeable(struct gitlab_mr_client *self, int64_t iid,
  * @exception GitLabMRError and its kinds when the API refuses.
  */
 
-static int execute_merge(struct gitlab_mr_client *self, int64_t iid, const char *expected)
+static int execute_merge(GitlabMrClient *self, int64_t iid, const char *expected)
 {
 	char *body = sp_json_dumps(spv_dict_of("sha", spv_str(expected), "auto_merge",
 					       spv_bool(false), NULL));
@@ -1629,9 +1605,9 @@ static int execute_merge(struct gitlab_mr_client *self, int64_t iid, const char 
 			    body) ? 0 : -1;
 }
 
-static struct sp_strv *check_pipeline(const sp_val *mr, const char *expected,
+static Strv *check_pipeline(const sp_val *mr, const char *expected,
 				      bool allow_ci_only_blocker);
-static struct sp_strv *check_mergeable(const sp_val *mr, bool allow_ci_only_blocker);
+static Strv *check_mergeable(const sp_val *mr, bool allow_ci_only_blocker);
 
 /**
  * @brief Gathers every failed merge precondition into one refusal.
@@ -1649,11 +1625,11 @@ static struct sp_strv *check_mergeable(const sp_val *mr, bool allow_ci_only_bloc
  * @exception GitLabMRBlocked listing every failed precondition.
  */
 
-static int check_merge_preconditions(struct gitlab_mr_client *self, const sp_val *mr,
+static int check_merge_preconditions(GitlabMrClient *self, const sp_val *mr,
 				     int64_t iid, const char *expected,
 				     bool allow_ci_only_blocker)
 {
-	struct sp_strv *issues = sp_strv_new();
+	Strv *issues = Strv::create();
 	const char *state = safe_str(spv_get(mr, "state"));
 	const char *title = safe_str(spv_get(mr, "title"));
 	const char *source = safe_str(spv_get(mr, "source_branch"));
@@ -1663,14 +1639,14 @@ static int check_merge_preconditions(struct gitlab_mr_client *self, const sp_val
 	size_t i;
 
 	if (!ONE_OF(state, open_states))
-		sp_strv_push(issues, sp_fmt("merge request is not open (state=%s)",
+		issues->push(sp_fmt("merge request is not open (state=%s)",
 					    state ? state : "None"));
 
 	title = title ? title : "";
 
 	if (spv_truthy(spv_get(mr, "draft")) || sp_streq(sp_lower(sp_cpslice(title, 0, 6)), "draft:") ||
 	    sp_streq(sp_lower(sp_cpslice(title, 0, 4)), "wip:"))
-		sp_strv_push(issues, "merge request is a draft");
+		issues->push("merge request is a draft");
 
 	source = source ? source : "";
 
@@ -1678,24 +1654,24 @@ static int check_merge_preconditions(struct gitlab_mr_client *self, const sp_val
 		prefixed = prefixed || sp_startswith(source, source_branch_prefixes[i]);
 
 	if (!prefixed)
-		sp_strv_push(issues, sp_fmt("source branch is not a feature/fix/feat branch "
+		issues->push(sp_fmt("source branch is not a feature/fix/feat branch "
 					    "(source=%s)",
 					    sp_empty(source) ? "unknown" : source));
 
 	if (!sp_streq(target, TARGET_BRANCH))
-		sp_strv_push(issues, sp_fmt("target branch is not %s (target=%s)", TARGET_BRANCH,
+		issues->push(sp_fmt("target branch is not %s (target=%s)", TARGET_BRANCH,
 					    target ? target : "unknown"));
 
-	sp_strv_extend(issues, check_project_binding(self, mr, iid));
+	issues->extend(check_project_binding(self, mr, iid));
 	head = safe_sha(spv_get(mr, "sha"));
 
 	if (!sp_streq(head, expected))
-		sp_strv_push(issues, sp_fmt("head SHA does not match the expected SHA "
+		issues->push(sp_fmt("head SHA does not match the expected SHA "
 					    "(expected=%s, actual=%s)",
 					    expected, head ? head : "unknown"));
 
-	sp_strv_extend(issues, check_pipeline(mr, expected, allow_ci_only_blocker));
-	sp_strv_extend(issues, check_mergeable(mr, allow_ci_only_blocker));
+	issues->extend(check_pipeline(mr, expected, allow_ci_only_blocker));
+	issues->extend(check_mergeable(mr, allow_ci_only_blocker));
 
 	if (issues->len)
 		return SP_RAISE_INT(&GitLabMRBlocked, "merge blocked; no mutation was made: %s",
@@ -1718,12 +1694,12 @@ static int check_merge_preconditions(struct gitlab_mr_client *self, const sp_val
  * @return The issues found; empty when the binding holds.
  */
 
-static struct sp_strv *check_project_binding(struct gitlab_mr_client *self, const sp_val *mr,
+static Strv *check_project_binding(GitlabMrClient *self, const sp_val *mr,
 					     int64_t iid)
 {
 	static const char *const names[] = { "project_id", "target_project_id",
 					     "source_project_id" };
-	struct sp_strv *issues = sp_strv_new();
+	Strv *issues = Strv::create();
 	const sp_val *reported_iid = spv_get(mr, "iid");
 	const sp_val *ids[SP_ARRAY_LEN(names)];
 	const sp_val *references;
@@ -1731,14 +1707,14 @@ static struct sp_strv *check_project_binding(struct gitlab_mr_client *self, cons
 	size_t i;
 
 	if (spv_is_bool(reported_iid) || !spv_eq(reported_iid, spv_int(iid)))
-		sp_strv_push(issues, "the merge request's iid does not match the requested iid");
+		issues->push("the merge request's iid does not match the requested iid");
 
 	for (i = 0; i < SP_ARRAY_LEN(names); i++) {
 		ids[i] = spv_get(mr, names[i]);
 
 		if (!is_int(ids[i])) {
 			all_ints = false;
-			sp_strv_push(issues, sp_fmt("the merge request's %s is missing; its project "
+			issues->push(sp_fmt("the merge request's %s is missing; its project "
 						    "binding cannot be verified",
 						    names[i]));
 		}
@@ -1746,9 +1722,9 @@ static struct sp_strv *check_project_binding(struct gitlab_mr_client *self, cons
 
 	if (all_ints && !(spv_eq(ids[0], ids[1]) && spv_eq(ids[1], ids[2]))) {
 		if (!spv_eq(ids[2], ids[0]))
-			sp_strv_push(issues, "merge request source comes from a different project");
+			issues->push("merge request source comes from a different project");
 		else
-			sp_strv_push(issues,
+			issues->push(
 				     "merge request does not belong to the configured project");
 	}
 
@@ -1759,7 +1735,7 @@ static struct sp_strv *check_project_binding(struct gitlab_mr_client *self, cons
 
 		if (spv_is_str(full) &&
 		    !sp_streq(spv_as_str(full), sp_fmt("%s!%lld", self->project, (long long)iid)))
-			sp_strv_push(issues, "merge request reference does not match the configured "
+			issues->push("merge request reference does not match the configured "
 					     "project");
 	}
 
@@ -1776,7 +1752,7 @@ static struct sp_strv *check_project_binding(struct gitlab_mr_client *self, cons
  * @return The issues found; empty when the pipeline is acceptable.
  */
 
-static struct sp_strv *check_pipeline(const sp_val *mr, const char *expected,
+static Strv *check_pipeline(const sp_val *mr, const char *expected,
 				      bool allow_ci_only_blocker)
 {
 	sp_val *pipeline = pipeline_of(mr);
@@ -1786,15 +1762,15 @@ static struct sp_strv *check_pipeline(const sp_val *mr, const char *expected,
 		/* With the requirement waived there is no pipeline to belong to another commit. */
 
 		if (allow_ci_only_blocker)
-			return sp_strv_new();
+			return Strv::create();
 
-		return sp_strv_of("no pipeline has run for this merge request", NULL);
+		return Strv::of("no pipeline has run for this merge request", NULL);
 	}
 
 	pipeline_sha = safe_sha(spv_get(pipeline, "sha"));
 
 	if (!sp_streq(pipeline_sha, expected))
-		return sp_strv_of(sp_fmt("the pipeline does not belong to the expected head SHA "
+		return Strv::of(sp_fmt("the pipeline does not belong to the expected head SHA "
 					 "(pipeline sha=%s)",
 					 pipeline_sha ? pipeline_sha : "unknown"),
 				  NULL);
@@ -1803,15 +1779,15 @@ static struct sp_strv *check_pipeline(const sp_val *mr, const char *expected,
 
 	if (!sp_streq(status, "success")) {
 		if (allow_ci_only_blocker)
-			return sp_strv_new();
+			return Strv::create();
 
-		return sp_strv_of(sp_fmt("the pipeline for this SHA is not successful (pipeline "
+		return Strv::of(sp_fmt("the pipeline for this SHA is not successful (pipeline "
 					 "status=%s); re-check status once it finishes",
 					 status ? status : "unknown"),
 				  NULL);
 	}
 
-	return sp_strv_new();
+	return Strv::create();
 }
 
 /**
@@ -1822,17 +1798,17 @@ static struct sp_strv *check_pipeline(const sp_val *mr, const char *expected,
  * @return The issues found; empty when the request is mergeable.
  */
 
-static struct sp_strv *check_mergeable(const sp_val *mr, bool allow_ci_only_blocker)
+static Strv *check_mergeable(const sp_val *mr, bool allow_ci_only_blocker)
 {
 	const char *detailed = safe_str(spv_get(mr, "detailed_merge_status"));
 
 	if (ONE_OF(detailed, mergeable_statuses))
-		return sp_strv_new();
+		return Strv::create();
 
 	if (allow_ci_only_blocker && ONE_OF(detailed, ci_only_blocked_statuses))
-		return sp_strv_new();
+		return Strv::create();
 
-	return sp_strv_of(sp_fmt("merge request is not mergeable (detailed_merge_status=%s); "
+	return Strv::of(sp_fmt("merge request is not mergeable (detailed_merge_status=%s); "
 				 "approvals, conflicts and branch protection must resolve on the "
 				 "GitLab side",
 				 detailed ? detailed : "unknown"),
@@ -1848,7 +1824,7 @@ static struct sp_strv *check_mergeable(const sp_val *mr, bool allow_ci_only_bloc
  * @exception ValueError when its web URL cannot be split.
  */
 
-static sp_val *mr_view(struct gitlab_mr_client *self, const sp_val *mr)
+static sp_val *mr_view(GitlabMrClient *self, const sp_val *mr)
 {
 	sp_val *pipeline = pipeline_of(mr);
 	const char *web_url;
@@ -1880,7 +1856,7 @@ static sp_val *mr_view(struct gitlab_mr_client *self, const sp_val *mr)
  * @exception ValueError when its web URL cannot be split.
  */
 
-static sp_val *merge_result(struct gitlab_mr_client *self, int64_t iid, const sp_val *after)
+static sp_val *merge_result(GitlabMrClient *self, int64_t iid, const sp_val *after)
 {
 	const char *state = safe_str(spv_get(after, "state"));
 	bool merged = sp_streq(state, "merged");
@@ -1916,10 +1892,10 @@ static sp_val *merge_result(struct gitlab_mr_client *self, int64_t iid, const sp
  *
  * @param env  A dict standing for the environment; NULL reads the process environment.
  * @return The client; NULL with a pending error on failure.
- * @exception GitLabMRConfigError as for gitlab_mr_client_from_env().
+ * @exception GitLabMRConfigError as for GitlabMrClient::from_env().
  */
 
-struct gitlab_mr_client *gitlab_mr_configure_from_env(const sp_val *env)
+GitlabMrClient *gitlab_mr_configure_from_env(const sp_val *env)
 {
-	return gitlab_mr_client_from_env(env);
+	return GitlabMrClient::from_env(env);
 }

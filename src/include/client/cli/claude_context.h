@@ -25,7 +25,7 @@
 
 #include <common/sp.h>
 
-struct corpus_index;
+class CorpusIndex;
 
 /**
  * @brief Heading of the retrieved passages.
@@ -107,7 +107,7 @@ int claude_context_workspace(const char *corpus, const char *cwd, const sp_val *
  *         matched or nothing fits. NULL with a pending error on failure.
  */
 
-char *claude_context_retrieved(struct corpus_index *index, const char *prompt,
+char *claude_context_retrieved(CorpusIndex *index, const char *prompt,
 			       const char *corpus, int64_t room);
 
 /**
@@ -136,7 +136,7 @@ char *claude_context_knowledge(const char *prompt, const char *workspace_id, con
  * @return The text; "" when there is nothing to add.
  */
 
-char *claude_context_compose(struct corpus_index *index, const char *prompt, const char *cwd,
+char *claude_context_compose(CorpusIndex *index, const char *prompt, const char *cwd,
 			     const sp_val *projects);
 
 /**
@@ -155,7 +155,7 @@ char *claude_context_compose(struct corpus_index *index, const char *prompt, con
  * @exception RuntimeError when a thread cannot be started.
  */
 
-int claude_context_serve(struct corpus_index *index, const sp_val *projects, const char *path);
+int claude_context_serve(CorpusIndex *index, const sp_val *projects, const char *path);
 
 /**
  * @brief Asks the session server.
@@ -182,7 +182,7 @@ char *claude_context_ask(const char *path, const sp_val *request);
  * @return The exit status, always 0.
  */
 
-int claude_context_hook(const struct sp_strv *argv, FILE *in, FILE *out);
+int claude_context_hook(const Strv *argv, FILE *in, FILE *out);
 
 /**
  * @brief Runs `spear-knowledge` as SPEAR's own turns have it.
@@ -195,7 +195,7 @@ int claude_context_hook(const struct sp_strv *argv, FILE *in, FILE *out);
  * @exception Exception when the knowledge store cannot be opened.
  */
 
-int claude_context_knowledge_command(const struct sp_strv *argv, FILE *out);
+int claude_context_knowledge_command(const Strv *argv, FILE *out);
 
 /**
  * @brief Entry point of the spear-claude context program.

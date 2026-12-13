@@ -99,11 +99,11 @@ bool mutation_effect_parse(const char *value, enum mutation_effect *effect)
  * @return The outcome.
  */
 
-struct mutation_outcome *mutation_outcome_new(enum mutation_effect effect, const char *path,
-					      bool observed, const char *detail,
-					      bool recovery_failed)
+MutationOutcome *MutationOutcome::create(enum mutation_effect effect, const char *path,
+						 bool observed, const char *detail,
+						 bool recovery_failed)
 {
-	struct mutation_outcome *self = SP_NEW(struct mutation_outcome);
+	MutationOutcome *self = SP_NEW(MutationOutcome);
 
 	self->effect = effect;
 	self->path = path;
@@ -121,14 +121,13 @@ struct mutation_outcome *mutation_outcome_new(enum mutation_effect effect, const
  * change of any other outcome stays visible to recovery, but it is never a
  * completion.
  *
- * @param self  Outcome to read.
  * @return true for a completion.
  */
 
-bool mutation_outcome_verified(const struct mutation_outcome *self)
+bool MutationOutcome::verified() const
 {
-	return (self->effect == MUTATION_EFFECT_CHANGED || self->effect == MUTATION_EFFECT_NOOP) &&
-	       !self->recovery_failed;
+	return (this->effect == MUTATION_EFFECT_CHANGED || this->effect == MUTATION_EFFECT_NOOP) &&
+	       !this->recovery_failed;
 }
 
 /**
@@ -255,7 +254,7 @@ static const char *consume_io_error(void)
  * @return The outcome; NULL with the pending error raw left, whatever it is.
  */
 
-struct mutation_outcome *mutation_boundary_observe_change(const char *path,
+MutationOutcome *mutation_boundary_observe_change(const char *path,
 							  mutation_boundary_change_fn raw,
 							  void *ctx)
 {
@@ -277,15 +276,15 @@ struct mutation_outcome *mutation_boundary_observe_change(const char *path,
 	observed = !same_signature(&after, &before);
 
 	if (*error)
-		return mutation_outcome_new(observed ? MUTATION_EFFECT_PARTIAL : MUTATION_EFFECT_FAILED,
+		return MutationOutcome::create(observed ? MUTATION_EFFECT_PARTIAL : MUTATION_EFFECT_FAILED,
 					    path, observed,
 					    sp_cat(error, observed ? CHANGED_ANYWAY : "", NULL),
 					    false);
 
 	if (observed)
-		return mutation_outcome_new(MUTATION_EFFECT_CHANGED, path, true, "", false);
+		return MutationOutcome::create(MUTATION_EFFECT_CHANGED, path, true, "", false);
 
-	return mutation_outcome_new(MUTATION_EFFECT_NOOP, path, false,
+	return MutationOutcome::create(MUTATION_EFFECT_NOOP, path, false,
 				    "the file was observed unchanged", false);
 }
 
@@ -347,7 +346,7 @@ static struct sp_bytes *encode_text(const char *intended,
  * @exception LookupError, UnicodeEncodeError as encode_text().
  */
 
-static struct mutation_outcome *write_verified(const char *path, const struct sp_bytes *bytes,
+static MutationOutcome *write_verified(const char *path, const struct sp_bytes *bytes,
 					       const char *text,
 					       const struct mutation_boundary_write_opts *opts,
 					       mutation_boundary_io_fn raw_write, void *ctx)
@@ -371,13 +370,13 @@ static struct mutation_outcome *write_verified(const char *path, const struct sp
 	observed = !same_bytes(after, before);
 
 	if (*error)
-		return mutation_outcome_new(observed ? MUTATION_EFFECT_PARTIAL : MUTATION_EFFECT_FAILED,
+		return MutationOutcome::create(observed ? MUTATION_EFFECT_PARTIAL : MUTATION_EFFECT_FAILED,
 					    path, observed,
 					    sp_cat(error, observed ? CHANGED_ANYWAY : "", NULL),
 					    false);
 
 	if (!bytes && !text)
-		return mutation_outcome_new(observed ? MUTATION_EFFECT_CHANGED : MUTATION_EFFECT_NOOP,
+		return MutationOutcome::create(observed ? MUTATION_EFFECT_CHANGED : MUTATION_EFFECT_NOOP,
 					    path, observed,
 					    observed ? "" : "the file content did not change", false);
 
@@ -389,7 +388,7 @@ static struct mutation_outcome *write_verified(const char *path, const struct sp
 	if (same_bytes(after, expected)) {
 		was = same_bytes(before, expected);
 
-		return mutation_outcome_new(was ? MUTATION_EFFECT_NOOP : MUTATION_EFFECT_CHANGED,
+		return MutationOutcome::create(was ? MUTATION_EFFECT_NOOP : MUTATION_EFFECT_CHANGED,
 					    path, observed,
 					    was ? "the file already held exactly this content; "
 						  "nothing was observed to change"
@@ -403,7 +402,7 @@ static struct mutation_outcome *write_verified(const char *path, const struct sp
 		detail = sp_fmt("the file holds %zu byte(s) where %zu were written", after->len,
 				expected->len);
 
-	return mutation_outcome_new(MUTATION_EFFECT_UNVERIFIED, path, observed, detail, false);
+	return MutationOutcome::create(MUTATION_EFFECT_UNVERIFIED, path, observed, detail, false);
 }
 
 /**
@@ -426,7 +425,7 @@ static struct mutation_outcome *write_verified(const char *path, const struct sp
  * @exception UnicodeEncodeError when the text does not fit the encoding.
  */
 
-struct mutation_outcome *
+MutationOutcome *
 mutation_boundary_write_and_verify(const char *path, const char *intended,
 				   mutation_boundary_io_fn raw_write, void *ctx,
 				   const struct mutation_boundary_write_opts *opts)
@@ -448,7 +447,7 @@ mutation_boundary_write_and_verify(const char *path, const char *intended,
  *         that is neither an OSError nor a UnicodeError.
  */
 
-struct mutation_outcome *
+MutationOutcome *
 mutation_boundary_write_and_verify_bytes(const char *path, const struct sp_bytes *intended,
 					 mutation_boundary_io_fn raw_write, void *ctx)
 {
@@ -471,7 +470,7 @@ mutation_boundary_write_and_verify_bytes(const char *path, const struct sp_bytes
  *         another kind.
  */
 
-struct mutation_outcome *mutation_boundary_delete_and_verify(const char *path,
+MutationOutcome *mutation_boundary_delete_and_verify(const char *path,
 							     mutation_boundary_io_fn raw_delete,
 							     void *ctx, bool tree)
 {
@@ -486,21 +485,21 @@ struct mutation_outcome *mutation_boundary_delete_and_verify(const char *path,
 	}
 
 	if (!sp_fs_lexists(path))
-		return mutation_outcome_new(existed ? MUTATION_EFFECT_CHANGED : MUTATION_EFFECT_NOOP,
+		return MutationOutcome::create(existed ? MUTATION_EFFECT_CHANGED : MUTATION_EFFECT_NOOP,
 					    path, existed,
 					    existed ? "" : "the path was already absent; nothing "
 							   "was observed to change",
 					    false);
 
 	if (*error)
-		return mutation_outcome_new(tree ? MUTATION_EFFECT_PARTIAL : MUTATION_EFFECT_FAILED,
+		return MutationOutcome::create(tree ? MUTATION_EFFECT_PARTIAL : MUTATION_EFFECT_FAILED,
 					    path, true,
 					    sp_cat(error, tree ? " -- part of the tree may still be gone"
 							       : "",
 						   NULL),
 					    false);
 
-	return mutation_outcome_new(MUTATION_EFFECT_UNVERIFIED, path, true,
+	return MutationOutcome::create(MUTATION_EFFECT_UNVERIFIED, path, true,
 				    "the delete reported nothing, and the path is still there",
 				    false);
 }

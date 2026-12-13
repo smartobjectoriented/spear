@@ -24,7 +24,7 @@
 
 static bool shows_the_defect(const sp_val *item, const char *answer)
 {
-	const struct sp_strv *tells = validate_abstention_tells();
+	const Strv *tells = validate_abstention_tells();
 	char *lowered;
 	bool told = false;
 	size_t i;
@@ -71,8 +71,8 @@ static bool shows_the_defect(const sp_val *item, const char *answer)
 sp_val *assemble_assemble(const sp_val *samples)
 {
 	const sp_val *pairs = pairs_pairs();
-	struct sp_map *over = authored_over_abstention();
-	struct sp_map *fallback = authored_fallback();
+	Map *over = authored_over_abstention();
+	Map *fallback = authored_fallback();
 	sp_val *by_id = spv_dict();
 	sp_val *tools = build_tool_view();
 	sp_val *records = spv_list();
@@ -97,11 +97,11 @@ sp_val *assemble_assemble(const sp_val *samples)
 		if (shows_the_defect(item, answer)) {
 			rejected = answer;
 			origin = "sampled";
-		} else if (sp_map_has(over, pair_id)) {
-			rejected = static_cast<const char*>(sp_map_get(over, pair_id));
+		} else if (over->has(pair_id)) {
+			rejected = static_cast<const char*>(over->get(pair_id));
 			origin = "authored";
-		} else if (sp_map_has(fallback, cls)) {
-			rejected = static_cast<const char*>(sp_map_get(fallback, cls));
+		} else if (fallback->has(cls)) {
+			rejected = static_cast<const char*>(fallback->get(cls));
 			origin = "authored_fallback";
 		} else {
 			return static_cast<sp_val*>(sp_raise(&KeyError, "%s", sp_repr(cls)));
@@ -153,9 +153,9 @@ static int run(void)
 {
 	char *samples_path = sp_app_file("eval/abstention/synthetic_samples.json");
 	char *out = sp_app_file("eval/abstention/preference_train.jsonl");
-	struct sp_buf *buf = sp_buf_new();
-	struct sp_map *counts = sp_map_new();
-	struct sp_strv *keys;
+	Buf *buf = Buf::create();
+	Map *counts = Map::create();
+	Strv *keys;
 	sp_val *samples = spv_list();
 	sp_val *records, *record;
 	size_t i;
@@ -183,11 +183,11 @@ static int run(void)
 		if (!line)
 			return -1;
 
-		sp_buf_add(buf, line);
-		sp_buf_addc(buf, '\n');
+		buf->add(line);
+		buf->addc('\n');
 	}
 
-	if (sp_fs_write_text(out, sp_buf_str(buf)) < 0)
+	if (sp_fs_write_text(out, buf->str()) < 0)
 		return -1;
 
 	/* The key joins class and origin with a byte that sorts below both. */
@@ -195,24 +195,24 @@ static int run(void)
 	SPV_LIST_FOREACH(records, record) {
 		char *key = sp_fmt("%s\x01%s", spv_to_str(spv_get(record, "class")),
 				   spv_to_str(spv_get(record, "rejected_origin")));
-		int64_t *count = static_cast<int64_t*>(sp_map_get(counts, key));
+		int64_t *count = static_cast<int64_t*>(counts->get(key));
 
 		if (!count) {
 			count = SP_NEW(int64_t);
-			sp_map_set(counts, key, count);
+			counts->set(key, count);
 		}
 
 		(*count)++;
 	}
 
-	keys = sp_strv_sorted(sp_map_keys(counts));
+	keys = (Map::keys(counts))->sorted();
 
 	for (i = 0; i < keys->len; i++) {
 		char *cls, *origin;
 
 		sp_partition(keys->items[i], "\x01", &cls, &origin);
 		printf("%s %s %lld\n", sp_ljust(cls, 36, ' '), sp_ljust(origin, 18, ' '),
-		       (long long)*(int64_t *)sp_map_get(counts, keys->items[i]));
+		       (long long)*(int64_t *)counts->get(keys->items[i]));
 	}
 
 	printf("\n%zu records -> %s\n", spv_len(records), out);

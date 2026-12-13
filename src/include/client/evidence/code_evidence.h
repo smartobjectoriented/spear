@@ -18,6 +18,9 @@
 
 #include <common/sp.h>
 
+class CodeEvidenceLedger;
+class CodeIdentifier;
+
 /**
  * @brief Gives the tools whose results may ground an identifier.
  *
@@ -27,42 +30,43 @@
  * @return The shared set ("read_file", "search_corpus", "bash"), never modified.
  */
 
-const struct sp_set *code_evidence_grounding_tools(void);
+const Set *code_evidence_grounding_tools(void);
 
 /**
  * @brief One name, and the answer to "why was this considered grounded?".
  */
 
-struct code_identifier {
+class CodeIdentifier {
+public:
 	const char *form;     /**< The spelling first seen. */
-	struct sp_set *files; /**< Files whose shown lines carried the name. */
-	struct sp_set *tools; /**< Tools whose results carried the name. */
+	Set *files; /**< Files whose shown lines carried the name. */
+	Set *tools; /**< Tools whose results carried the name. */
+
+	/**
+	 * @brief Creates an identifier seen nowhere yet.
+	 *
+	 * @param form  The spelling as the tool result printed it.
+	 * @return The identifier, with empty `files` and `tools`.
+	 */
+
+	static CodeIdentifier *create(const char *form);
+
+	/**
+	 * @brief Gives the audit form of one identifier.
+	 *
+	 * @return A dict with "identifier", then "files" and "tools" as sorted lists.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates an identifier seen nowhere yet.
- *
- * @param form  The spelling as the tool result printed it.
- * @return The identifier, with empty `files` and `tools`.
- */
-
-struct code_identifier *code_identifier_new(const char *form);
-
-/**
- * @brief Gives the audit form of one identifier.
- *
- * @param self  The identifier.
- * @return A dict with "identifier", then "files" and "tools" as sorted lists.
- */
-
-sp_val *code_identifier_to_val(const struct code_identifier *self);
 
 /**
  * @brief Every identifier this turn's code-reading tools put in front of the model.
  */
 
-struct code_evidence_ledger {
-	struct sp_map *seen; /**< Normalised spelling -> struct code_identifier *. */
+class CodeEvidenceLedger {
+public:
+	Map *seen; /**< Normalised spelling -> CodeIdentifier *. */
 
 	/**
 	 * Files a result showed as `path:line:body`, whether or not the line
@@ -70,72 +74,66 @@ struct code_evidence_ledger {
 	 * while still being content of its file.
 	 */
 
-	struct sp_set *located;
+	Set *located;
+
+	/**
+	 * @brief Creates an empty ledger.
+	 *
+	 * @return The ledger.
+	 */
+
+	static CodeEvidenceLedger *create();
+
+	/**
+	 * @brief Records one tool result, exactly as the model was shown it.
+	 *
+	 * The result only: a pattern the model searched for is a name it already
+	 * believed in, and grounding on it would ground every invention that survives
+	 * one fruitless search. A result of a tool outside
+	 * code_evidence_grounding_tools() is ignored.
+	 *
+	 * @param name  Tool that produced the result.
+	 * @param text  The result; NULL or "" records nothing.
+	 * @return `self`.
+	 */
+
+	CodeEvidenceLedger *observe(const char *name, const char *text);
+
+	/**
+	 * @brief Gives the spellings, for the identifier check to permit.
+	 *
+	 * @return The `form` of every identifier seen.
+	 */
+
+	Set *identifiers() const;
+
+	/**
+	 * @brief Gives the files whose content a tool result named, line by line.
+	 *
+	 * Every `path:line:body` a result carried is content of that file, whatever
+	 * the call's arguments named.
+	 *
+	 * @return `located` plus the files of every identifier.
+	 */
+
+	Set *files() const;
+
+	/**
+	 * @brief Tells whether a name was put in front of the model this turn.
+	 *
+	 * @param token  The name, in any spelling the normalisation folds together.
+	 * @return true when its normalised spelling was seen.
+	 */
+
+	bool knows(const char *token) const;
+
+	/**
+	 * @brief Gives the audit's record, ordered so two runs write the same bytes.
+	 *
+	 * @return A list of CodeIdentifier::to_val() dicts, by sorted normalised spelling.
+	 */
+
+	sp_val *provenance() const;
 };
-
-/**
- * @brief Creates an empty ledger.
- *
- * @return The ledger.
- */
-
-struct code_evidence_ledger *code_evidence_ledger_new(void);
-
-/**
- * @brief Records one tool result, exactly as the model was shown it.
- *
- * The result only: a pattern the model searched for is a name it already
- * believed in, and grounding on it would ground every invention that survives
- * one fruitless search. A result of a tool outside
- * code_evidence_grounding_tools() is ignored.
- *
- * @param self  The ledger.
- * @param name  Tool that produced the result.
- * @param text  The result; NULL or "" records nothing.
- * @return `self`.
- */
-
-struct code_evidence_ledger *code_evidence_ledger_observe(struct code_evidence_ledger *self,
-							   const char *name, const char *text);
-
-/**
- * @brief Gives the spellings, for the identifier check to permit.
- *
- * @param self  The ledger.
- * @return The `form` of every identifier seen.
- */
-
-struct sp_set *code_evidence_ledger_identifiers(const struct code_evidence_ledger *self);
-
-/**
- * @brief Gives the files whose content a tool result named, line by line.
- *
- * Every `path:line:body` a result carried is content of that file, whatever
- * the call's arguments named.
- *
- * @param self  The ledger.
- * @return `located` plus the files of every identifier.
- */
-
-struct sp_set *code_evidence_ledger_files(const struct code_evidence_ledger *self);
-
-/**
- * @brief Tells whether a name was put in front of the model this turn.
- *
- * @param self   The ledger.
- * @param token  The name, in any spelling the normalisation folds together.
- * @return true when its normalised spelling was seen.
- */
-
-bool code_evidence_ledger_knows(const struct code_evidence_ledger *self, const char *token);
-
-/**
- * @brief Gives the audit's record, ordered so two runs write the same bytes.
- *
- * @param self  The ledger.
- * @return A list of code_identifier_to_val() dicts, by sorted normalised spelling.
- */
-
-sp_val *code_evidence_ledger_provenance(const struct code_evidence_ledger *self);
 
 #endif

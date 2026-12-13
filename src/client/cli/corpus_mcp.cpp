@@ -22,12 +22,12 @@ SP_EXC_DEFINE(corpus_mcp_ToolError, Exception);
  * @return The versions.
  */
 
-const struct sp_strv *corpus_mcp_protocol_versions(void)
+const Strv *corpus_mcp_protocol_versions(void)
 {
-	static struct sp_strv *versions;
+	static Strv *versions;
 
 	if (!versions)
-		versions = sp_strv_of("2025-06-18", "2025-03-26", "2024-11-05", NULL);
+		versions = Strv::of("2025-06-18", "2025-03-26", "2024-11-05", NULL);
 
 	return versions;
 }
@@ -93,9 +93,9 @@ sp_val *corpus_mcp_tools(void)
  * @exception Exception when the vector store cannot be opened.
  */
 
-struct corpus_index *corpus_index_new(const char *default_)
+CorpusIndex *CorpusIndex::create(const char *default_)
 {
-	struct corpus_index *self = SP_NEW(struct corpus_index);
+	CorpusIndex *self = SP_NEW(CorpusIndex);
 
 	self->projects = corpus_registry_load_projects();
 	if (!self->projects)
@@ -105,7 +105,7 @@ struct corpus_index *corpus_index_new(const char *default_)
 	if (!self->client)
 		return NULL;
 
-	self->collections = sp_map_new();
+	self->collections = Map::create();
 	pthread_mutex_init(&self->lock, NULL);
 	self->default_ = default_;
 
@@ -122,25 +122,25 @@ struct corpus_index *corpus_index_new(const char *default_)
  * @return The collection; NULL when the corpus has none.
  */
 
-static struct vector_collection *collection(struct corpus_index *self, const char *name)
+static VectorCollection *collection(CorpusIndex *self, const char *name)
 {
-	if (!sp_map_has(self->collections, name)) {
+	if (!self->collections->has(name)) {
 		sp_val *spec = spv_get(self->projects, name);
-		struct vector_collection *found = NULL;
+		VectorCollection *found = NULL;
 
 		if (spv_truthy(spec)) {
 			const char *cname = corpus_search_collection_name_for(spec);
 
-			found = cname ? layered_index_get_collection(self->client, cname) : NULL;
+			found = cname ? self->client->get_collection(cname) : NULL;
 
 			if (!found && sp_err_is(&Exception))
 				sp_err_clear();
 		}
 
-		sp_map_set(self->collections, name, found);
+		self->collections->set(name, found);
 	}
 
-	return static_cast<struct vector_collection*>(sp_map_get(self->collections, name));
+	return static_cast<VectorCollection*>(self->collections->get(name));
 }
 
 /**
@@ -151,16 +151,16 @@ static struct vector_collection *collection(struct corpus_index *self, const cha
  * @return Their names, in attachment order.
  */
 
-static struct sp_strv *attached(struct corpus_index *self, const char *name)
+static Strv *attached(CorpusIndex *self, const char *name)
 {
 	sp_val *spec = spv_get(self->projects, name);
-	struct sp_strv *names = corpus_search_attached_corpus_names(spec, self->projects);
-	struct sp_strv *out = sp_strv_new();
+	Strv *names = corpus_search_attached_corpus_names(spec, self->projects);
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; i < names->len; i++)
 		if (!sp_streq(names->items[i], name) && collection(self, names->items[i]))
-			sp_strv_push(out, names->items[i]);
+			out->push(names->items[i]);
 
 	return out;
 }
@@ -168,24 +168,23 @@ static struct sp_strv *attached(struct corpus_index *self, const char *name)
 /**
  * @brief Lists the registered corpora that have an index.
  *
- * @param self  The index.
  * @return Their names, sorted.
  */
 
-struct sp_strv *corpus_index_names(struct corpus_index *self)
+Strv *CorpusIndex::names()
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	const char *name;
 	sp_val *spec;
 
-	SPV_DICT_FOREACH(self->projects, name, spec) {
+	SPV_DICT_FOREACH(this->projects, name, spec) {
 		(void)spec;
 
-		if (collection(self, name))
-			sp_strv_push(out, name);
+		if (collection(this, name))
+			out->push(name);
 	}
 
-	sp_strv_sort(out);
+	out->sort();
 
 	return out;
 }
@@ -196,36 +195,35 @@ struct sp_strv *corpus_index_names(struct corpus_index *self)
  * A line gives the name, the number of chunks, the indexed corpora searched
  * along with it, and marks the default one.
  *
- * @param self  The index.
  * @return The lines, or "(no indexed corpus)"; NULL with a pending error on
  *         failure.
  */
 
-char *corpus_index_describe(struct corpus_index *self)
+char *CorpusIndex::describe()
 {
-	struct sp_strv *names = corpus_index_names(self);
-	struct sp_strv *lines = sp_strv_new();
+	Strv *names = this->names();
+	Strv *lines = Strv::create();
 	size_t i;
 
 	for (i = 0; i < names->len; i++) {
 		const char *name = names->items[i];
-		int64_t count = vector_collection_count(collection(self, name));
-		struct sp_strv *others;
+		int64_t count = VectorCollection::count(collection(this, name));
+		Strv *others;
 		char *line;
 
 		if (count < 0)
 			return NULL;
 
 		line = sp_fmt("%s: %lld chunks", name, (long long)count);
-		others = attached(self, name);
+		others = attached(this, name);
 
 		if (others->len)
 			line = sp_fmt("%s (searched with: %s)", line, sp_join(", ", others));
 
-		if (sp_streq(name, self->default_))
+		if (sp_streq(name, this->default_))
 			line = sp_cat(line, " [default]", NULL);
 
-		sp_strv_push(lines, line);
+		lines->push(line);
 	}
 
 	return lines->len ? sp_join("\n", lines) : sp_strdup("(no indexed corpus)");
@@ -239,16 +237,16 @@ char *corpus_index_describe(struct corpus_index *self)
  *
  * @param self  The index.
  * @param name  Corpus name.
- * @return The corpora (struct corpus_search_corpus *); NULL with a pending
+ * @return The corpora (CorpusSearchCorpus *); NULL with a pending
  *         error on failure.
  * @exception KeyError when the corpus is not registered or has no "path".
  */
 
-static struct sp_vec *corpora(struct corpus_index *self, const char *name)
+static Vec *corpora(CorpusIndex *self, const char *name)
 {
 	sp_val *spec = spv_get(self->projects, name);
-	struct sp_vec *out = sp_vec_new();
-	struct sp_strv *others;
+	Vec *out = Vec::create();
+	Strv *others;
 	const char *root;
 	size_t i;
 
@@ -265,7 +263,7 @@ static struct sp_vec *corpora(struct corpus_index *self, const char *name)
 	}
 
 	root = sp_path_realpath(spv_str_or(spv_get(spec, "path"), ""));
-	sp_vec_push(out, corpus_search_corpus_new(collection(self, name), ""));
+	out->push(CorpusSearchCorpus::create(collection(self, name), ""));
 
 	others = attached(self, name);
 
@@ -274,7 +272,7 @@ static struct sp_vec *corpora(struct corpus_index *self, const char *name)
 		const char *path = sp_path_realpath(spv_str_or(spv_get(other, "path"), ""));
 		bool inside = sp_startswith(path, sp_cat(sp_rstrip_chars(root, "/"), "/", NULL));
 
-		sp_vec_push(out, corpus_search_corpus_new(collection(self, others->items[i]),
+		out->push(CorpusSearchCorpus::create(collection(self, others->items[i]),
 							  inside ? sp_path_relpath(path, root) :
 								   path));
 	}
@@ -292,10 +290,10 @@ static struct sp_vec *corpora(struct corpus_index *self, const char *name)
  * @return The retrieved chunks; NULL with a pending error on failure.
  */
 
-static char *locked_retrieve(struct corpus_index *self, const char *query, const char *name,
+static char *locked_retrieve(CorpusIndex *self, const char *query, const char *name,
 			     int64_t top_k)
 {
-	struct sp_vec *set;
+	Vec *set;
 	char *context = NULL;
 
 	pthread_mutex_lock(&self->lock);
@@ -312,7 +310,6 @@ static char *locked_retrieve(struct corpus_index *self, const char *query, const
 /**
  * @brief Searches a corpus and the ones attached to it.
  *
- * @param self    The index.
  * @param query   What to look for.
  * @param corpus  Corpus name; NULL for the default one, or the only one.
  * @param top_k   Breadth of the search (CORPUS_MCP_TOP_K by default).
@@ -322,14 +319,13 @@ static char *locked_retrieve(struct corpus_index *self, const char *query, const
  *            one has no index.
  */
 
-char *corpus_index_search(struct corpus_index *self, const char *query, const char *corpus,
-			  int64_t top_k)
+char *CorpusIndex::search(const char *query, const char *corpus, int64_t top_k)
 {
-	const char *name = !sp_empty(corpus) ? corpus : self->default_;
+	const char *name = !sp_empty(corpus) ? corpus : this->default_;
 	char *context;
 
 	if (sp_empty(name)) {
-		struct sp_strv *names = corpus_index_names(self);
+		Strv *names = this->names();
 
 		if (names->len != 1) {
 			sp_raise(&corpus_mcp_ToolError, "name a corpus: %s",
@@ -341,14 +337,14 @@ char *corpus_index_search(struct corpus_index *self, const char *query, const ch
 		name = names->items[0];
 	}
 
-	if (!collection(self, name)) {
+	if (!collection(this, name)) {
 		sp_raise(&corpus_mcp_ToolError, "no indexed corpus named '%s'; list_corpora names "
 			 "the ones there are", name);
 
 		return NULL;
 	}
 
-	context = locked_retrieve(self, query, name, top_k);
+	context = locked_retrieve(this, query, name, top_k);
 	if (!context)
 		return NULL;
 
@@ -367,7 +363,6 @@ char *corpus_index_search(struct corpus_index *self, const char *query, const ch
  *
  * The corpus and the ones attached to it, at the breadth a turn uses.
  *
- * @param self   The index.
  * @param query  The request.
  * @param name   Corpus name.
  * @return The retrieved chunks, "" when nothing matched; NULL with a pending
@@ -375,9 +370,9 @@ char *corpus_index_search(struct corpus_index *self, const char *query, const ch
  * @exception KeyError when the corpus is not registered.
  */
 
-char *corpus_index_context(struct corpus_index *self, const char *query, const char *name)
+char *CorpusIndex::context(const char *query, const char *name)
 {
-	return locked_retrieve(self, query, name, CORPUS_SEARCH_TOP_K);
+	return locked_retrieve(this, query, name, CORPUS_SEARCH_TOP_K);
 }
 
 /**
@@ -392,7 +387,7 @@ char *corpus_index_context(struct corpus_index *self, const char *query, const c
  *            cannot be served.
  */
 
-char *corpus_mcp_call_tool(struct corpus_index *index, const sp_val *name,
+char *corpus_mcp_call_tool(CorpusIndex *index, const sp_val *name,
 			   const sp_val *arguments)
 {
 	const sp_val *query, *corpus, *top_k;
@@ -405,7 +400,7 @@ char *corpus_mcp_call_tool(struct corpus_index *index, const sp_val *name,
 	}
 
 	if (spv_is_str(name) && sp_streq(spv_as_str(name), "list_corpora"))
-		return corpus_index_describe(index);
+		return index->describe();
 
 	if (!spv_is_str(name) || !sp_streq(spv_as_str(name), "search_corpus")) {
 		sp_raise(&corpus_mcp_ToolError, "unknown tool '%s'",
@@ -447,7 +442,7 @@ char *corpus_mcp_call_tool(struct corpus_index *index, const sp_val *name,
 	if (k < 1)
 		k = 1;
 
-	return corpus_index_search(index, spv_as_str(query),
+	return index->search(spv_as_str(query),
 				   corpus && *spv_as_str(corpus) ? spv_as_str(corpus) : NULL, k);
 }
 
@@ -521,7 +516,7 @@ static const char *version(void)
  *         a response to a request this server never sends).
  */
 
-sp_val *corpus_mcp_handle(struct corpus_index *index, const sp_val *message)
+sp_val *corpus_mcp_handle(CorpusIndex *index, const sp_val *message)
 {
 	const sp_val *method, *ident, *params;
 	const char *m;
@@ -555,7 +550,7 @@ sp_val *corpus_mcp_handle(struct corpus_index *index, const sp_val *message)
 		const char *chosen = corpus_mcp_protocol_versions()->items[0];
 
 		if (spv_is_str(asked) &&
-		    sp_strv_contains(corpus_mcp_protocol_versions(), spv_as_str(asked)))
+		    corpus_mcp_protocol_versions()->contains(spv_as_str(asked)))
 			chosen = spv_as_str(asked);
 
 		return result(ident, spv_dict_of(
@@ -614,7 +609,7 @@ sp_val *corpus_mcp_handle(struct corpus_index *index, const sp_val *message)
  * @exception OSError when a response cannot be written.
  */
 
-int corpus_mcp_serve(struct corpus_index *index, FILE *lines, FILE *out)
+int corpus_mcp_serve(CorpusIndex *index, FILE *lines, FILE *out)
 {
 	char *line;
 
@@ -666,15 +661,15 @@ int corpus_mcp_serve(struct corpus_index *index, FILE *lines, FILE *out)
 
 int corpus_mcp_main(int argc, char **argv)
 {
-	const struct sp_strv *args = sp_strv_slice(sp_app_argv(), 1, INT64_MAX);
+	const Strv *args = Strv::slice(sp_app_argv(), 1, INT64_MAX);
 	const char *dflt = sp_env_get("SPEAR_MCP_CORPUS", NULL);
-	struct corpus_index *index;
-	struct sp_strv *names;
+	CorpusIndex *index;
+	Strv *names;
 	ssize_t at;
 	FILE *out;
 	int fd;
 
-	at = sp_strv_index(args, "--corpus");
+	at = Strv::index(args, "--corpus");
 
 	if (at >= 0) {
 		if ((size_t)at + 1 >= args->len) {
@@ -704,7 +699,7 @@ int corpus_mcp_main(int argc, char **argv)
 		return 1;
 	}
 
-	index = corpus_index_new(dflt);
+	index = CorpusIndex::create(dflt);
 
 	if (!index) {
 		sp_eprint("%s", sp_err_format());
@@ -712,9 +707,9 @@ int corpus_mcp_main(int argc, char **argv)
 		return 1;
 	}
 
-	names = corpus_index_names(index);
+	names = index->names();
 
-	if (dflt && !sp_strv_contains(names, dflt)) {
+	if (dflt && !names->contains(dflt)) {
 		sp_eprint("spear-mcp: no indexed corpus named '%s' (indexed: %s)", dflt,
 			  names->len ? sp_join(", ", names) : "none");
 
@@ -729,10 +724,10 @@ int corpus_mcp_main(int argc, char **argv)
 	if (!dflt) {
 		const char *here = corpus_registry_detect_project(index->projects, NULL);
 
-		index->default_ = here && sp_strv_contains(names, here) ? here : NULL;
+		index->default_ = here && names->contains(here) ? here : NULL;
 	}
 
-	if (sp_strv_contains(args, "--context") &&
+	if (args->contains("--context") &&
 	    claude_context_serve(index, index->projects, NULL) < 0) {
 		sp_eprint("%s", sp_err_format());
 

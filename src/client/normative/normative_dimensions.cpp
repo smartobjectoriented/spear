@@ -10,7 +10,7 @@
 #include <common/sp_re.h>
 
 static pthread_once_t nouns_once = PTHREAD_ONCE_INIT;
-static struct sp_map *nouns;
+static Map *nouns;
 
 /**
  * @brief Builds the table of noun patterns, once.
@@ -18,17 +18,17 @@ static struct sp_map *nouns;
 
 static void nouns_init(void)
 {
-	struct sp_map *map = sp_map_new();
+	Map *map = Map::create();
 
-	sp_map_set(map, NORMATIVE_DIMENSIONS_WORD,
-		   sp_strv_of("word\\s*(?:number|index|position)?", "located", "location",
+	map->set(NORMATIVE_DIMENSIONS_WORD,
+		   Strv::of("word\\s*(?:number|index|position)?", "located", "location",
 			      "carried", "placement", "which word", NULL));
-	sp_map_set(map, NORMATIVE_DIMENSIONS_BITS,
-		   sp_strv_of("bit\\s*ranges?", "bit\\s*positions?", "bits?", "msb", "lsb", NULL));
-	sp_map_set(map, NORMATIVE_DIMENSIONS_OFFSET,
-		   sp_strv_of("octet\\s*offsets?", "octets?", "offsets?", "bytes?", NULL));
-	sp_map_set(map, NORMATIVE_DIMENSIONS_WORD_COUNT,
-		   sp_strv_of("word\\s*count", "number\\s+of\\s+words", "how\\s+many\\s+words",
+	map->set(NORMATIVE_DIMENSIONS_BITS,
+		   Strv::of("bit\\s*ranges?", "bit\\s*positions?", "bits?", "msb", "lsb", NULL));
+	map->set(NORMATIVE_DIMENSIONS_OFFSET,
+		   Strv::of("octet\\s*offsets?", "octets?", "offsets?", "bytes?", NULL));
+	map->set(NORMATIVE_DIMENSIONS_WORD_COUNT,
+		   Strv::of("word\\s*count", "number\\s+of\\s+words", "how\\s+many\\s+words",
 			      NULL));
 	nouns = map;
 }
@@ -39,11 +39,11 @@ static void nouns_init(void)
  * The order inside a dimension does not matter; what matters is which
  * dimension is named earliest in a text.
  *
- * @return Map from a dimension to its noun patterns (struct sp_strv * of regular
+ * @return Map from a dimension to its noun patterns (Strv * of regular
  *         expression sources), dimensions in declaration order.
  */
 
-const struct sp_map *normative_dimensions_nouns(void)
+const Map *normative_dimensions_nouns(void)
 {
 	pthread_once(&nouns_once, nouns_init);
 
@@ -59,25 +59,25 @@ const struct sp_map *normative_dimensions_nouns(void)
 
 const char *normative_dimensions_first_noun(const char *text)
 {
-	const struct sp_map *table = normative_dimensions_nouns();
+	const Map *table = normative_dimensions_nouns();
 	const char *best = NULL;
 	ssize_t best_start = -1;
 	size_t i, j;
 
 	for (i = 0; i < table->len; i++) {
-		const struct sp_strv *patterns = static_cast<const struct sp_strv*>(table->entries[i].value);
+		const Strv *patterns = static_cast<const Strv*>(table->entries[i].value);
 
 		for (j = 0; j < patterns->len; j++) {
-			struct sp_match *found;
+			Match *found;
 			ssize_t start;
 
-			found = sp_re_search_p(sp_fmt("\\b(?:%s)\\b", patterns->items[j]),
+			found = Re::search_p(sp_fmt("\\b(?:%s)\\b", patterns->items[j]),
 					       SP_RE_I, text);
 
 			if (!found)
 				continue;
 
-			start = sp_match_start(found, 0);
+			start = Match::start(found, 0);
 
 			if (!best || start < best_start) {
 				best_start = start;

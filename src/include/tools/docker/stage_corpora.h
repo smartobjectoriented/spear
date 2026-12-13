@@ -36,6 +36,8 @@
 
 #include <common/sp.h>
 
+class StageCorporaExcluder;
+
 /**
  * @brief Never copied into an image: build products and history, not
  *        sources. A .git alone routinely outweighs the tree it belongs to.
@@ -130,7 +132,7 @@ char *stage_corpora_human(int64_t n);
  *         pending.
  */
 
-struct sp_strv *stage_corpora_tracked_files(const char *src);
+Strv *stage_corpora_tracked_files(const char *src);
 
 /**
  * @brief The registry's exclusions, with the indexer's reading: a bare name
@@ -138,30 +140,30 @@ struct sp_strv *stage_corpora_tracked_files(const char *src);
  *        under the root.
  */
 
-struct stage_corpora_excluder {
-	struct sp_set *names; /**< Bare names. */
-	struct sp_set *paths; /**< Relative paths, normalised. */
+class StageCorporaExcluder {
+public:
+	Set *names; /**< Bare names. */
+	Set *paths; /**< Relative paths, normalised. */
+
+	/**
+	 * @brief Builds the excluder of a corpus.
+	 *
+	 * @param excludes  The registry's "exclude" list; NULL for none.
+	 * @return The excluder.
+	 */
+
+	static StageCorporaExcluder *create(const sp_val *excludes);
+
+	/**
+	 * @brief Whether a path of the tree is excluded.
+	 *
+	 * @param rel   The path, relative to the tree's root.
+	 * @return true when one of its components is an excluded name, or one of its
+	 *         leading paths an excluded path.
+	 */
+
+	bool skips(const char *rel) const;
 };
-
-/**
- * @brief Builds the excluder of a corpus.
- *
- * @param excludes  The registry's "exclude" list; NULL for none.
- * @return The excluder.
- */
-
-struct stage_corpora_excluder *stage_corpora_excluder_new(const sp_val *excludes);
-
-/**
- * @brief Whether a path of the tree is excluded.
- *
- * @param self  The excluder.
- * @param rel   The path, relative to the tree's root.
- * @return true when one of its components is an excluded name, or one of its
- *         leading paths an excluded path.
- */
-
-bool stage_corpora_excluder_skips(const struct stage_corpora_excluder *self, const char *rel);
 
 /**
  * @brief Copies the tracked files of a tree, links as links.
@@ -176,8 +178,8 @@ bool stage_corpora_excluder_skips(const struct stage_corpora_excluder *self, con
  * @exception OSError when a file cannot be copied.
  */
 
-int stage_corpora_copy_tracked(const char *src, const char *dst, const struct sp_strv *files,
-			       const struct stage_corpora_excluder *excluder);
+int stage_corpora_copy_tracked(const char *src, const char *dst, const Strv *files,
+			       const StageCorporaExcluder *excluder);
 
 /**
  * @brief Copies a fetched tree whole, links as links, but for its build output.
@@ -194,7 +196,7 @@ int stage_corpora_copy_tracked(const char *src, const char *dst, const struct sp
  */
 
 int stage_corpora_copy_fetched(const char *src, const char *dst,
-			       const struct stage_corpora_excluder *excluder);
+			       const StageCorporaExcluder *excluder);
 
 /**
  * @brief Copies one corpus tree.

@@ -63,7 +63,7 @@ const char *knowledge_bench_here(void);
  * @return The shared table (struct knowledge_bench_fact *); not to be modified.
  */
 
-const struct sp_vec *knowledge_bench_facts(void);
+const Vec *knowledge_bench_facts(void);
 
 /**
  * @brief Gives the labelled discovery cases, one per fact.
@@ -71,7 +71,7 @@ const struct sp_vec *knowledge_bench_facts(void);
  * @return The shared table (struct knowledge_bench_case *); not to be modified.
  */
 
-const struct sp_vec *knowledge_bench_cases(void);
+const Vec *knowledge_bench_cases(void);
 
 /**
  * @brief Fills a workspace of a store with user-confirmed records.
@@ -82,12 +82,12 @@ const struct sp_vec *knowledge_bench_cases(void);
  * @param store      Store to write into.
  * @param workspace  Workspace identifier.
  * @param size       Number of records to add.
- * @return The records as stored (struct record *), in order; NULL with a
+ * @return The records as stored (Record *), in order; NULL with a
  *         pending error on failure.
  * @exception KnowledgeError when the store refuses a record.
  */
 
-struct sp_vec *knowledge_bench_records(struct knowledge_store *store, const char *workspace,
+Vec *knowledge_bench_records(KnowledgeStore *store, const char *workspace,
 				       int64_t size);
 
 /**

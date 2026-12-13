@@ -15,6 +15,14 @@
 
 #include <common/sp.h>
 
+class JsonlTraceRecorder;
+class NullTraceRecorder;
+class NullTraceSpan;
+class TraceEmitter;
+class TraceEvent;
+class TraceRecorder;
+class TraceSpan;
+
 /**
  * @brief What a trace event reports; the string form is the JSONL value.
  */
@@ -255,7 +263,8 @@ struct trace_fields {
  * @brief One recorded fact about a task.
  */
 
-struct trace_event {
+class TraceEvent {
+public:
 	enum event_type event_type;
 	const char *task_id;
 	const char *event_id;
@@ -275,32 +284,31 @@ struct trace_event {
 	const char *error_category;
 	const char *error_summary;
 	sp_val *metadata;        /**< A dict, never NULL. */
+
+	/**
+	 * @brief Creates an event stamped with a new id, the time and the clock.
+	 *
+	 * @param event_type  What the event reports.
+	 * @param task_id     Task the event belongs to.
+	 * @param fields      The optional fields; NULL for none.
+	 * @return The event.
+	 */
+
+	static TraceEvent *create(enum event_type event_type, const char *task_id,
+					  const struct trace_fields *fields);
+
+	/**
+	 * @brief The event as the dict written in a trace line.
+	 *
+	 * Absent fields are omitted rather than written as null, values are passed
+	 * through tracing_safe_value() and the metadata is present only when it is
+	 * not empty.
+	 *
+	 * @return The dict, in the order of the trace format.
+	 */
+
+	sp_val *to_val() const;
 };
-
-/**
- * @brief Creates an event stamped with a new id, the time and the clock.
- *
- * @param event_type  What the event reports.
- * @param task_id     Task the event belongs to.
- * @param fields      The optional fields; NULL for none.
- * @return The event.
- */
-
-struct trace_event *trace_event_new(enum event_type event_type, const char *task_id,
-				    const struct trace_fields *fields);
-
-/**
- * @brief The event as the dict written in a trace line.
- *
- * Absent fields are omitted rather than written as null, values are passed
- * through tracing_safe_value() and the metadata is present only when it is
- * not empty.
- *
- * @param self  The event.
- * @return The dict, in the order of the trace format.
- */
-
-sp_val *trace_event_to_val(const struct trace_event *self);
 
 /**
  * @brief Anything that can keep an event.
@@ -308,237 +316,228 @@ sp_val *trace_event_to_val(const struct trace_event *self);
  * A recorder that fails leaves an error pending; the emitter clears it.
  */
 
-struct trace_recorder {
-	void (*record)(void *self, const struct trace_event *event);
+class TraceRecorder {
+public:
+	void (*record)(void *self, const TraceEvent *event);
 	void *self; /**< The recorder object, passed back to record. */
+
+	/**
+	 * @brief Hands an event to a recorder.
+	 *
+	 * @param event  The event to keep.
+	 */
+
+	void get_record(const TraceEvent *event);
 };
-
-/**
- * @brief Hands an event to a recorder.
- *
- * @param self   The recorder.
- * @param event  The event to keep.
- */
-
-void trace_recorder_record(struct trace_recorder *self, const struct trace_event *event);
 
 /**
  * @brief The recorder that keeps nothing.
  */
 
-struct null_trace_recorder {
-	struct trace_recorder base; /**< The recorder interface of this object. */
+class NullTraceRecorder {
+public:
+	TraceRecorder base; /**< The recorder interface of this object. */
+
+	/**
+	 * @brief Creates a recorder that keeps nothing.
+	 *
+	 * @return The recorder.
+	 */
+
+	static NullTraceRecorder *create();
+
+	/**
+	 * @brief Drops the event.
+	 *
+	 * @param event  Ignored.
+	 */
+
+	void record(const TraceEvent *event);
 };
-
-/**
- * @brief Creates a recorder that keeps nothing.
- *
- * @return The recorder.
- */
-
-struct null_trace_recorder *null_trace_recorder_new(void);
-
-/**
- * @brief Drops the event.
- *
- * @param self   The recorder.
- * @param event  Ignored.
- */
-
-void null_trace_recorder_record(struct null_trace_recorder *self,
-				const struct trace_event *event);
 
 /**
  * @brief Appends one event per line; recording failures are retained, not raised.
  */
 
-struct jsonl_trace_recorder {
-	struct trace_recorder base; /**< The recorder interface of this object. */
+class JsonlTraceRecorder {
+public:
+	TraceRecorder base; /**< The recorder interface of this object. */
 	const char *path;
 	int64_t failure_count;      /**< Events that could not be written. */
 	const char *last_error;     /**< "Type: message" of the last failure, or NULL. */
 	pthread_mutex_t lock;       /**< Serializes the writes. */
+
+	/**
+	 * @brief Creates a recorder that appends to a JSONL file.
+	 *
+	 * Nothing is opened or created before the first event.
+	 *
+	 * @param path  The trace file.
+	 * @return The recorder.
+	 */
+
+	static JsonlTraceRecorder *create(const char *path);
+
+	/**
+	 * @brief Appends the event as one compact JSON line.
+	 *
+	 * The parent directory is created when missing. A failure is counted in
+	 * failure_count and described in last_error; it never reaches the caller.
+	 *
+	 * @param self   The recorder.
+	 * @param event  The event to write.
+	 */
+
+	static void record(JsonlTraceRecorder *self, const TraceEvent *event);
 };
-
-/**
- * @brief Creates a recorder that appends to a JSONL file.
- *
- * Nothing is opened or created before the first event.
- *
- * @param path  The trace file.
- * @return The recorder.
- */
-
-struct jsonl_trace_recorder *jsonl_trace_recorder_new(const char *path);
-
-/**
- * @brief Appends the event as one compact JSON line.
- *
- * The parent directory is created when missing. A failure is counted in
- * failure_count and described in last_error; it never reaches the caller.
- *
- * @param self   The recorder.
- * @param event  The event to write.
- */
-
-void jsonl_trace_recorder_record(struct jsonl_trace_recorder *self,
-				 const struct trace_event *event);
 
 /**
  * @brief Failure-isolating facade used by the production integration points.
  */
 
-struct trace_emitter {
-	struct trace_recorder *recorder;
+class TraceEmitter {
+public:
+	TraceRecorder *recorder;
 	bool enabled; /**< false when the recorder keeps nothing. */
+
+	/**
+	 * @brief Creates an emitter in front of a recorder.
+	 *
+	 * @param recorder  Where the events go; NULL for a recorder that keeps nothing.
+	 * @return The emitter.
+	 */
+
+	static TraceEmitter *create(TraceRecorder *recorder);
+
+	/**
+	 * @brief Builds an event and records it.
+	 *
+	 * A failing recorder never affects the caller: the event that comes back is
+	 * then a bare one, with the type and the task only.
+	 *
+	 * @param event_type  What the event reports.
+	 * @param task_id     Task the event belongs to.
+	 * @param fields      The optional fields; NULL for none.
+	 * @return The event, or NULL when the emitter is disabled.
+	 */
+
+	TraceEvent *emit(enum event_type event_type, const char *task_id,
+				 const struct trace_fields *fields);
+
+	/**
+	 * @brief Opens a started / finished-or-failed pair sharing one action id.
+	 *
+	 * The started event is emitted now with the status "started". The action id
+	 * is the one of the fields, or a new one prefixed with the started type.
+	 *
+	 * @param started_type   Event emitted now.
+	 * @param finished_type  Event emitted by TraceSpan::finish().
+	 * @param failed_type    Event emitted by TraceSpan::fail().
+	 * @param task_id        Task the span belongs to.
+	 * @param fields         The optional fields of the started event; NULL for none.
+	 * @return The span; a null span, which emits nothing, when the emitter is disabled.
+	 */
+
+	TraceSpan *start_span(enum event_type started_type, enum event_type finished_type,
+				      enum event_type failed_type, const char *task_id,
+				      const struct trace_fields *fields);
 };
-
-struct trace_span;
-
-/**
- * @brief Creates an emitter in front of a recorder.
- *
- * @param recorder  Where the events go; NULL for a recorder that keeps nothing.
- * @return The emitter.
- */
-
-struct trace_emitter *trace_emitter_new(struct trace_recorder *recorder);
-
-/**
- * @brief Builds an event and records it.
- *
- * A failing recorder never affects the caller: the event that comes back is
- * then a bare one, with the type and the task only.
- *
- * @param self        The emitter.
- * @param event_type  What the event reports.
- * @param task_id     Task the event belongs to.
- * @param fields      The optional fields; NULL for none.
- * @return The event, or NULL when the emitter is disabled.
- */
-
-struct trace_event *trace_emitter_emit(struct trace_emitter *self, enum event_type event_type,
-				       const char *task_id, const struct trace_fields *fields);
-
-/**
- * @brief Opens a started / finished-or-failed pair sharing one action id.
- *
- * The started event is emitted now with the status "started". The action id
- * is the one of the fields, or a new one prefixed with the started type.
- *
- * @param self           The emitter.
- * @param started_type   Event emitted now.
- * @param finished_type  Event emitted by trace_span_finish().
- * @param failed_type    Event emitted by trace_span_fail().
- * @param task_id        Task the span belongs to.
- * @param fields         The optional fields of the started event; NULL for none.
- * @return The span; a null span, which emits nothing, when the emitter is disabled.
- */
-
-struct trace_span *trace_emitter_start_span(struct trace_emitter *self,
-					    enum event_type started_type,
-					    enum event_type finished_type,
-					    enum event_type failed_type, const char *task_id,
-					    const struct trace_fields *fields);
 
 /**
  * @brief A piece of work between its started event and its closing one.
  */
 
-struct trace_span {
-	struct trace_emitter *emitter; /**< NULL for a null span. */
-	struct trace_event *started;
+class TraceSpan {
+public:
+	TraceEmitter *emitter; /**< NULL for a null span. */
+	TraceEvent *started;
 	enum event_type finished_type;
 	enum event_type failed_type;
 	int64_t started_ns;            /**< Monotonic clock when the span opened. */
 	bool closed;                   /**< A span closes once. */
+
+	/**
+	 * @brief Creates a span around an already emitted started event.
+	 *
+	 * @param emitter        The emitter the closing event goes through.
+	 * @param started        The started event.
+	 * @param finished_type  Event emitted by TraceSpan::finish().
+	 * @param failed_type    Event emitted by TraceSpan::fail().
+	 * @return The open span.
+	 */
+
+	static TraceSpan *create(TraceEmitter *emitter, TraceEvent *started,
+					 enum event_type finished_type,
+					 enum event_type failed_type);
+
+	/**
+	 * @brief Closes the span with its finished event.
+	 *
+	 * The event carries the span's action id, the started event as its parent
+	 * and the duration. The status is "ok" unless the fields state one, and the
+	 * session id is the started event's unless the fields state one.
+	 *
+	 * @param fields  The optional fields; NULL for none.
+	 * @return The event; NULL when the span was already closed, is a null span,
+	 *         or the emitter is disabled.
+	 */
+
+	TraceEvent *finish(const struct trace_fields *fields);
+
+	/**
+	 * @brief Closes the span with its failed event.
+	 *
+	 * The error category is the fields' own when they state one, else the name
+	 * of the error type, else "error". The summary is the first 240 characters
+	 * of the message and the status is "failed" unless the fields state one.
+	 *
+	 * @param error_type  Type of the error that ended the work; NULL when the
+	 *                    error is only a message.
+	 * @param error       The error message.
+	 * @param fields      The optional fields; NULL for none.
+	 * @return The event; NULL when the span was already closed, is a null span,
+	 *         or the emitter is disabled.
+	 */
+
+	TraceEvent *fail(const struct sp_exc_type *error_type, const char *error,
+				 const struct trace_fields *fields);
 };
-
-/**
- * @brief Creates a span around an already emitted started event.
- *
- * @param emitter        The emitter the closing event goes through.
- * @param started        The started event.
- * @param finished_type  Event emitted by trace_span_finish().
- * @param failed_type    Event emitted by trace_span_fail().
- * @return The open span.
- */
-
-struct trace_span *trace_span_new(struct trace_emitter *emitter, struct trace_event *started,
-				  enum event_type finished_type, enum event_type failed_type);
-
-/**
- * @brief Closes the span with its finished event.
- *
- * The event carries the span's action id, the started event as its parent
- * and the duration. The status is "ok" unless the fields state one, and the
- * session id is the started event's unless the fields state one.
- *
- * @param self    The span.
- * @param fields  The optional fields; NULL for none.
- * @return The event; NULL when the span was already closed, is a null span,
- *         or the emitter is disabled.
- */
-
-struct trace_event *trace_span_finish(struct trace_span *self,
-				      const struct trace_fields *fields);
-
-/**
- * @brief Closes the span with its failed event.
- *
- * The error category is the fields' own when they state one, else the name
- * of the error type, else "error". The summary is the first 240 characters
- * of the message and the status is "failed" unless the fields state one.
- *
- * @param self        The span.
- * @param error_type  Type of the error that ended the work; NULL when the
- *                    error is only a message.
- * @param error       The error message.
- * @param fields      The optional fields; NULL for none.
- * @return The event; NULL when the span was already closed, is a null span,
- *         or the emitter is disabled.
- */
-
-struct trace_event *trace_span_fail(struct trace_span *self,
-				    const struct sp_exc_type *error_type, const char *error,
-				    const struct trace_fields *fields);
 
 /**
  * @brief The span of a disabled emitter: closing it emits nothing.
  */
 
-struct null_trace_span {
-	struct trace_span base; /**< A span without emitter, usable as any span. */
+class NullTraceSpan {
+public:
+	TraceSpan base; /**< A span without emitter, usable as any span. */
+
+	/**
+	 * @brief Creates a span that emits nothing.
+	 *
+	 * @return The span.
+	 */
+
+	static NullTraceSpan *create();
+
+	/**
+	 * @brief Does nothing.
+	 *
+	 * @param fields  Ignored.
+	 */
+
+	void finish(const struct trace_fields *fields);
+
+	/**
+	 * @brief Does nothing.
+	 *
+	 * @param error_type  Ignored.
+	 * @param error       Ignored.
+	 * @param fields      Ignored.
+	 */
+
+	void fail(const struct sp_exc_type *error_type, const char *error,
+		  const struct trace_fields *fields);
 };
-
-/**
- * @brief Creates a span that emits nothing.
- *
- * @return The span.
- */
-
-struct null_trace_span *null_trace_span_new(void);
-
-/**
- * @brief Does nothing.
- *
- * @param self    The span.
- * @param fields  Ignored.
- */
-
-void null_trace_span_finish(struct null_trace_span *self, const struct trace_fields *fields);
-
-/**
- * @brief Does nothing.
- *
- * @param self        The span.
- * @param error_type  Ignored.
- * @param error       Ignored.
- * @param fields      Ignored.
- */
-
-void null_trace_span_fail(struct null_trace_span *self, const struct sp_exc_type *error_type,
-			  const char *error, const struct trace_fields *fields);
 
 /**
  * @brief Tells whether SPEAR_TRACE asks for tracing.
@@ -548,7 +547,7 @@ void null_trace_span_fail(struct null_trace_span *self, const struct sp_exc_type
  * @return true when the variable is "1", "true", "yes" or "on", in any case.
  */
 
-bool tracing_tracing_enabled(const struct sp_map *environment);
+bool tracing_tracing_enabled(const Map *environment);
 
 /**
  * @brief Creates the emitter the environment asks for.
@@ -559,7 +558,7 @@ bool tracing_tracing_enabled(const struct sp_map *environment);
  * @return An emitter writing JSONL when tracing is enabled, else a disabled one.
  */
 
-struct trace_emitter *tracing_create_trace_emitter(const char *default_path,
-						   const struct sp_map *environment);
+TraceEmitter *tracing_create_trace_emitter(const char *default_path,
+						   const Map *environment);
 
 #endif

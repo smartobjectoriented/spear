@@ -179,16 +179,16 @@ static const char *const lettered_pages[] = {
 /**
  * @brief Fingerprints the serialization of every unit, in order.
  *
- * @param units  Units (struct standard_document_unit *).
+ * @param units  Units (StandardDocumentUnit *).
  * @return The fingerprint.
  */
 
-static char *units_fingerprint(const struct sp_vec *units)
+static char *units_fingerprint(const Vec *units)
 {
 	sp_val *list = spv_list();
 
 	for (size_t i = 0; i < units->len; i++)
-		spv_append(list, standard_document_unit_to_val(static_cast<const struct standard_document_unit*>(units->items[i])));
+		spv_append(list, (static_cast<const StandardDocumentUnit*>(units->items[i]))->to_val());
 
 	return standard_schema_sha256_json(list);
 }
@@ -201,12 +201,12 @@ static char *units_fingerprint(const struct sp_vec *units)
  * @return The list.
  */
 
-static struct sp_strv *page_list(const char *const *pages, size_t n)
+static Strv *page_list(const char *const *pages, size_t n)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 
 	for (size_t i = 0; i < n; i++)
-		sp_strv_push(out, pages[i]);
+		out->push(pages[i]);
 
 	return out;
 }
@@ -217,10 +217,10 @@ static struct sp_strv *page_list(const char *const *pages, size_t n)
 
 static void test_numbered(void)
 {
-	struct sp_vec *units = standard_ingest_canonical_units(
+	Vec *units = standard_ingest_canonical_units(
 		page_list(numbered_pages, SP_ARRAY_LEN(numbered_pages)), "acme", "2020",
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NULL, NULL, NULL);
-	const struct standard_document_unit *unit;
+	const StandardDocumentUnit *unit;
 	struct sp_bytes diag, verify;
 
 	SP_EXPECT(units != NULL);
@@ -230,12 +230,12 @@ static void test_numbered(void)
 	SP_EXPECT_INT(units->len, 28);
 	SP_EXPECT_STR(units_fingerprint(units),
 		      "7562951a1b5d34e0cc07c8983317f716c4a217548f69579bb36500d1bf3191eb");
-	unit = static_cast<const struct standard_document_unit*>(units->items[8]);
+	unit = static_cast<const StandardDocumentUnit*>(units->items[8]);
 	SP_EXPECT_STR(unit->section, "1");
 	SP_EXPECT_INT(unit->layout_kind, STANDARD_LAYOUT_KIND_HEADING);
-	unit = static_cast<const struct standard_document_unit*>(units->items[24]);
+	unit = static_cast<const StandardDocumentUnit*>(units->items[24]);
 	SP_EXPECT(unit->section == NULL);
-	SP_EXPECT_STR(sp_strv_at(unit->warnings, 1), "clause number was already opened earlier");
+	SP_EXPECT_STR(Strv::at(unit->warnings, 1), "clause number was already opened earlier");
 	diag = standard_schema_canonical_json(standard_ingest_extraction_diagnostics(units));
 	SP_EXPECT_STR((const char *)diag.data,
 		      "{\"backwards_transitions\":1,\"columnar_units\":1,\"content_type_coun"
@@ -266,7 +266,7 @@ static void test_numbered(void)
 
 static void test_lettered(void)
 {
-	struct sp_vec *units = standard_ingest_canonical_units(
+	Vec *units = standard_ingest_canonical_units(
 		page_list(lettered_pages, SP_ARRAY_LEN(lettered_pages)), "arm", "a",
 		"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", NULL, NULL, NULL);
 

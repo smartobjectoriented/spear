@@ -19,7 +19,7 @@ static const char *const check_run_status_names[] = { "completed", "blocked" };
  * @return "completed" or "blocked".
  */
 
-const char *check_run_status_str(enum check_run_status status)
+const char *CheckRun::status_str(enum check_run_status status)
 {
 	return check_run_status_names[status];
 }
@@ -98,13 +98,13 @@ static int validate_generation(const sp_val *value, const char *what, int64_t *o
  *            reason, or a blocked run carries an exit code or no reason.
  */
 
-struct check_run *check_run_new(enum check_run_status status, sp_val *exit_code,
-				const char *blocked_reason)
+CheckRun *CheckRun::create(enum check_run_status status, sp_val *exit_code,
+				   const char *blocked_reason)
 {
-	struct check_run *self;
+	CheckRun *self;
 
 	if (exit_code && !spv_is_none(exit_code) && !spv_is_int(exit_code))
-		return static_cast<struct check_run*>(sp_raise(&TypeError, "exit_code must be a real int or None, not %s",
+		return static_cast<CheckRun*>(sp_raise(&TypeError, "exit_code must be a real int or None, not %s",
 				type_name(exit_code)));
 
 	if (spv_is_none(exit_code))
@@ -112,22 +112,22 @@ struct check_run *check_run_new(enum check_run_status status, sp_val *exit_code,
 
 	if (status == CHECK_RUN_STATUS_COMPLETED) {
 		if (!exit_code)
-			return static_cast<struct check_run*>(sp_raise(&ValueError,
+			return static_cast<CheckRun*>(sp_raise(&ValueError,
 					"a completed check run must carry an exit code"));
 
 		if (blocked_reason)
-			return static_cast<struct check_run*>(sp_raise(&ValueError, "a completed check run must not be blocked"));
+			return static_cast<CheckRun*>(sp_raise(&ValueError, "a completed check run must not be blocked"));
 	} else {
 		if (exit_code)
-			return static_cast<struct check_run*>(sp_raise(&ValueError,
+			return static_cast<CheckRun*>(sp_raise(&ValueError,
 					"a blocked check run must not carry an exit code"));
 
 		if (!blocked_reason || sp_empty(sp_strip(blocked_reason)))
-			return static_cast<struct check_run*>(sp_raise(&ValueError,
+			return static_cast<CheckRun*>(sp_raise(&ValueError,
 					"a blocked check run must say why it was blocked"));
 	}
 
-	self = SP_NEW(struct check_run);
+	self = SP_NEW(CheckRun);
 	self->status = status;
 	self->exit_code = exit_code;
 	self->blocked_reason = blocked_reason;
@@ -144,14 +144,14 @@ struct check_run *check_run_new(enum check_run_status status, sp_val *exit_code,
  * @exception ValueError when the command is empty or blank.
  */
 
-struct declared_check *declared_check_new(struct check_spec *spec, const char *command)
+DeclaredCheck *DeclaredCheck::create(CheckSpec *spec, const char *command)
 {
-	struct declared_check *self;
+	DeclaredCheck *self;
 
 	if (sp_empty(sp_strip(command ? command : "")))
-		return static_cast<struct declared_check*>(sp_raise(&ValueError, "a declared check must bind a non-empty command"));
+		return static_cast<DeclaredCheck*>(sp_raise(&ValueError, "a declared check must bind a non-empty command"));
 
-	self = SP_NEW(struct declared_check);
+	self = SP_NEW(DeclaredCheck);
 	self->spec = spec;
 	self->command = command;
 
@@ -165,46 +165,46 @@ struct declared_check *declared_check_new(struct check_spec *spec, const char *c
  * would produce evidence that can never fail anything.
  *
  * @param contract_id  Identifier of the contract.
- * @param checks       Declared checks (struct declared_check *); copied.
+ * @param checks       Declared checks (DeclaredCheck *); copied.
  * @return The declaration; NULL with a pending error.
  * @exception ValueError on a duplicate check id, an empty check list, or no
  *            required check.
  */
 
-struct task_contract_declaration *task_contract_declaration_new(const char *contract_id,
-								 const struct sp_vec *checks)
+TaskContractDeclaration *TaskContractDeclaration::create(const char *contract_id,
+								  const Vec *checks)
 {
-	struct task_contract_declaration *self;
-	struct sp_set *seen = sp_set_new();
+	TaskContractDeclaration *self;
+	Set *seen = Set::create();
 	bool any_required = false;
 	size_t i;
 
 	for (i = 0; checks && i < checks->len; i++) {
-		const struct declared_check *declared =
-			SP_VEC_AT(struct declared_check, checks, i);
+		const DeclaredCheck *declared =
+			SP_VEC_AT(DeclaredCheck, checks, i);
 
-		if (sp_set_has(seen, declared->spec->check_id))
-			return static_cast<struct task_contract_declaration*>(sp_raise(&ValueError, "duplicate check id: %s",
+		if (Set::has(seen, declared->spec->check_id))
+			return static_cast<TaskContractDeclaration*>(sp_raise(&ValueError, "duplicate check id: %s",
 					sp_repr(declared->spec->check_id)));
 
-		sp_set_add(seen, declared->spec->check_id);
+		Set::add(seen, declared->spec->check_id);
 	}
 
 	if (!checks || !checks->len)
-		return static_cast<struct task_contract_declaration*>(sp_raise(&ValueError, "a declaration must bind at least one check"));
+		return static_cast<TaskContractDeclaration*>(sp_raise(&ValueError, "a declaration must bind at least one check"));
 
 	for (i = 0; i < checks->len; i++) {
-		if (SP_VEC_AT(struct declared_check, checks, i)->spec->required)
+		if (SP_VEC_AT(DeclaredCheck, checks, i)->spec->required)
 			any_required = true;
 	}
 
 	if (!any_required)
-		return static_cast<struct task_contract_declaration*>(sp_raise(&ValueError,
+		return static_cast<TaskContractDeclaration*>(sp_raise(&ValueError,
 				"a declaration must include at least one required check"));
 
-	self = SP_NEW(struct task_contract_declaration);
+	self = SP_NEW(TaskContractDeclaration);
 	self->contract_id = contract_id;
-	self->checks = sp_vec_copy(checks);
+	self->checks = checks->copy();
 
 	return self;
 }
@@ -212,38 +212,35 @@ struct task_contract_declaration *task_contract_declaration_new(const char *cont
 /**
  * @brief The pure contract this declaration executes: same ids, scopes and required flags.
  *
- * @param self  Declaration.
  * @return The contract; NULL with a pending error raised by the contract's own validation.
  * @exception ValueError when the contract refuses the declaration.
  */
 
-struct task_contract *task_contract_declaration_to_contract(
-	const struct task_contract_declaration *self)
+TaskContract *TaskContractDeclaration::to_contract() const
 {
-	struct sp_vec *specs = sp_vec_new();
+	Vec *specs = Vec::create();
 	size_t i;
 
-	for (i = 0; i < self->checks->len; i++)
-		sp_vec_push(specs, SP_VEC_AT(struct declared_check, self->checks, i)->spec);
+	for (i = 0; i < this->checks->len; i++)
+		specs->push(SP_VEC_AT(DeclaredCheck, this->checks, i)->spec);
 
-	return task_contract_new(self->contract_id, specs);
+	return TaskContract::create(this->contract_id, specs);
 }
 
 /**
  * @brief The bound commands, in declaration order.
  *
- * @param self  Declaration.
  * @return A list of two-item lists [check_id, command].
  */
 
-sp_val *task_contract_declaration_commands(const struct task_contract_declaration *self)
+sp_val *TaskContractDeclaration::commands() const
 {
 	sp_val *commands = spv_list();
 	size_t i;
 
-	for (i = 0; i < self->checks->len; i++) {
-		const struct declared_check *declared =
-			SP_VEC_AT(struct declared_check, self->checks, i);
+	for (i = 0; i < this->checks->len; i++) {
+		const DeclaredCheck *declared =
+			SP_VEC_AT(DeclaredCheck, this->checks, i);
 
 		spv_append(commands, spv_list_of(2, spv_str(declared->spec->check_id),
 						 spv_str(declared->command)));
@@ -266,15 +263,15 @@ sp_val *task_contract_declaration_commands(const struct task_contract_declaratio
  * @return The runner, with an empty cache.
  */
 
-struct contract_runner *contract_runner_new(struct task_contract_declaration *declaration,
-					    task_contract_runner_check_runner_fn runner,
-					    void *runner_ctx,
-					    task_contract_runner_generation_fn generation,
-					    void *generation_ctx,
-					    task_contract_runner_source_epoch_fn source_epoch,
-					    void *source_epoch_ctx)
+ContractRunner *ContractRunner::create(TaskContractDeclaration *declaration,
+					       task_contract_runner_check_runner_fn runner,
+					       void *runner_ctx,
+					       task_contract_runner_generation_fn generation,
+					       void *generation_ctx,
+					       task_contract_runner_source_epoch_fn source_epoch,
+					       void *source_epoch_ctx)
 {
-	struct contract_runner *self = SP_NEW(struct contract_runner);
+	ContractRunner *self = SP_NEW(ContractRunner);
 
 	self->_declaration = declaration;
 	self->_runner = runner;
@@ -284,7 +281,7 @@ struct contract_runner *contract_runner_new(struct task_contract_declaration *de
 	self->_source_epoch = source_epoch;
 	self->_source_epoch_ctx = source_epoch_ctx;
 	self->_cache_key = NULL;
-	self->_cache = sp_map_new();
+	self->_cache = Map::create();
 
 	return self;
 }
@@ -292,13 +289,12 @@ struct contract_runner *contract_runner_new(struct task_contract_declaration *de
 /**
  * @brief The declaration this runner executes.
  *
- * @param self  Runner.
  * @return The declaration given at construction.
  */
 
-struct task_contract_declaration *contract_runner_declaration(const struct contract_runner *self)
+TaskContractDeclaration *ContractRunner::declaration() const
 {
-	return self->_declaration;
+	return this->_declaration;
 }
 
 /**
@@ -311,7 +307,7 @@ struct task_contract_declaration *contract_runner_declaration(const struct contr
  * @exception ValueError when the generation is negative.
  */
 
-static int current_generation(struct contract_runner *self, int64_t *out)
+static int current_generation(ContractRunner *self, int64_t *out)
 {
 	sp_val *value = self->_generation(self->_generation_ctx);
 
@@ -330,7 +326,7 @@ static int current_generation(struct contract_runner *self, int64_t *out)
  * @exception ValueError when the generation is negative.
  */
 
-static sp_val *current_key(struct contract_runner *self)
+static sp_val *current_key(ContractRunner *self)
 {
 	sp_val *epoch;
 	int64_t generation;
@@ -363,16 +359,16 @@ static sp_val *current_key(struct contract_runner *self)
  * @exception TypeError when the runner returns nothing without an error.
  */
 
-static struct task_contract_observation *run_check(struct contract_runner *self,
-						   const struct declared_check *declared,
+static TaskContractObservation *run_check(ContractRunner *self,
+						   const DeclaredCheck *declared,
 						   int64_t before_generation)
 {
 	const char *check_id = declared->spec->check_id;
-	struct check_run *result;
+	CheckRun *result;
 	char *reason;
 
 	if (!self->_runner)
-		return task_contract_observation_new(check_id, NULL, before_generation,
+		return TaskContractObservation::create(check_id, NULL, before_generation,
 						     "no check runner is available");
 
 	result = self->_runner(self->_runner_ctx, declared->command);
@@ -383,14 +379,14 @@ static struct task_contract_observation *run_check(struct contract_runner *self,
 		reason = sp_fmt("check runner raised %s", sp_err_type()->name);
 		sp_err_clear();
 
-		return task_contract_observation_new(check_id, NULL, before_generation, reason);
+		return TaskContractObservation::create(check_id, NULL, before_generation, reason);
 	}
 
 	if (!result)
-		return static_cast<struct task_contract_observation*>(sp_raise(&TypeError, "check runner for %s must return CheckRun, got NoneType",
+		return static_cast<TaskContractObservation*>(sp_raise(&TypeError, "check runner for %s must return CheckRun, got NoneType",
 				sp_repr(check_id)));
 
-	return task_contract_observation_new(check_id, result->exit_code, before_generation,
+	return TaskContractObservation::create(check_id, result->exit_code, before_generation,
 					     result->blocked_reason);
 }
 
@@ -408,9 +404,9 @@ static struct task_contract_observation *run_check(struct contract_runner *self,
  *         a pending error.
  */
 
-static struct sp_vec *collect(struct contract_runner *self, bool *mixed)
+static Vec *collect(ContractRunner *self, bool *mixed)
 {
-	struct sp_map *observations = sp_map_new();
+	Map *observations = Map::create();
 	sp_val *key, *after;
 	size_t i;
 
@@ -420,15 +416,15 @@ static struct sp_vec *collect(struct contract_runner *self, bool *mixed)
 		return NULL;
 
 	if (self->_cache_key && spv_eq(self->_cache_key, key))
-		return sp_map_values(self->_cache);
+		return Map::values(self->_cache);
 
 	self->_cache_key = NULL;
-	self->_cache = sp_map_new();
+	self->_cache = Map::create();
 
 	for (i = 0; i < self->_declaration->checks->len; i++) {
-		const struct declared_check *declared =
-			SP_VEC_AT(struct declared_check, self->_declaration->checks, i);
-		struct task_contract_observation *result;
+		const DeclaredCheck *declared =
+			SP_VEC_AT(DeclaredCheck, self->_declaration->checks, i);
+		TaskContractObservation *result;
 
 		result = run_check(self, declared, spv_as_int(spv_at(key, 0), 0));
 		if (!result)
@@ -441,16 +437,16 @@ static struct sp_vec *collect(struct contract_runner *self, bool *mixed)
 		if (!spv_eq(after, key)) {
 			*mixed = true;
 
-			return sp_vec_new();
+			return Vec::create();
 		}
 
-		sp_map_set(observations, declared->spec->check_id, result);
+		observations->set(declared->spec->check_id, result);
 	}
 
 	self->_cache_key = key;
-	self->_cache = sp_map_copy(observations);
+	self->_cache = observations->copy();
 
-	return sp_map_values(observations);
+	return Map::values(observations);
 }
 
 /**
@@ -460,9 +456,9 @@ static struct sp_vec *collect(struct contract_runner *self, bool *mixed)
  * @return The observations; NULL with a pending error.
  */
 
-static struct sp_vec *mixed_observations(struct contract_runner *self)
+static Vec *mixed_observations(ContractRunner *self)
 {
-	struct sp_vec *observations = sp_vec_new();
+	Vec *observations = Vec::create();
 	int64_t generation;
 	size_t i;
 
@@ -470,17 +466,17 @@ static struct sp_vec *mixed_observations(struct contract_runner *self)
 		return NULL;
 
 	for (i = 0; i < self->_declaration->checks->len; i++) {
-		const struct declared_check *declared =
-			SP_VEC_AT(struct declared_check, self->_declaration->checks, i);
-		struct task_contract_observation *observation;
+		const DeclaredCheck *declared =
+			SP_VEC_AT(DeclaredCheck, self->_declaration->checks, i);
+		TaskContractObservation *observation;
 
-		observation = task_contract_observation_new(
+		observation = TaskContractObservation::create(
 			declared->spec->check_id, NULL, generation,
 			"the tree changed while the contract checks ran");
 		if (!observation)
 			return NULL;
 
-		sp_vec_push(observations, observation);
+		observations->push(observation);
 	}
 
 	return observations;
@@ -493,58 +489,56 @@ static struct sp_vec *mixed_observations(struct contract_runner *self)
  * while the commands run, the remaining commands are skipped and every check
  * comes back blocked at the current generation.
  *
- * @param self  Runner.
- * @return The observations (struct task_contract_observation *), in declaration
+ * @return The observations (TaskContractObservation *), in declaration
  *         order; NULL with a pending error.
  * @exception TypeError when a generation source or the check runner returns
  *            something of the wrong kind.
  * @exception ValueError when a generation is negative.
  */
 
-struct sp_vec *contract_runner_run(struct contract_runner *self)
+Vec *ContractRunner::run()
 {
-	struct sp_vec *observations;
+	Vec *observations;
 	bool mixed;
 
-	observations = collect(self, &mixed);
+	observations = collect(this, &mixed);
 	if (!observations)
 		return NULL;
 
-	return mixed ? mixed_observations(self) : observations;
+	return mixed ? mixed_observations(this) : observations;
 }
 
 /**
  * @brief Runs or reuses the checks and reduces them against the current generation.
  *
- * @param self  Runner.
  * @return The evaluation; NULL with a pending error.
- * @exception TypeError as contract_runner_run().
- * @exception ValueError as contract_runner_run().
+ * @exception TypeError as ContractRunner::run().
+ * @exception ValueError as ContractRunner::run().
  */
 
-struct contract_evaluation *contract_runner_evaluate(struct contract_runner *self)
+ContractEvaluation *ContractRunner::evaluate()
 {
-	struct sp_vec *observations;
-	struct task_contract *contract;
+	Vec *observations;
+	TaskContract *contract;
 	int64_t generation;
 	bool mixed;
 
-	observations = collect(self, &mixed);
+	observations = collect(this, &mixed);
 	if (!observations)
 		return NULL;
 
-	if (current_generation(self, &generation) < 0)
+	if (current_generation(this, &generation) < 0)
 		return NULL;
 
 	if (mixed) {
-		observations = mixed_observations(self);
+		observations = mixed_observations(this);
 		if (!observations)
 			return NULL;
 	}
 
-	contract = task_contract_declaration_to_contract(self->_declaration);
+	contract = this->_declaration->to_contract();
 	if (!contract)
 		return NULL;
 
-	return task_contract_evaluate(contract, observations, generation);
+	return contract->evaluate(observations, generation);
 }

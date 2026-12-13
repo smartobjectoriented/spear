@@ -29,7 +29,7 @@
  */
 
 struct message_reference {
-	struct conversation_message *message;
+	ConversationMessage *message;
 	const char *content;
 	bool text_only;
 };
@@ -66,26 +66,26 @@ static bool system_context_layer(enum context_layer layer)
  * instruction -- it is simply not available for that round, and it comes
  * back immediately afterwards.
  *
- * @param tools  Every tool of the task, struct tool_definition *.
+ * @param tools  Every tool of the task, ToolDefinition *.
  * @param names  The only tools allowed; NULL or empty allows them all.
  * @return The tools kept, or all of them when none matches.
  */
 
-static const struct sp_vec *narrowed(const struct sp_vec *tools, const struct sp_strv *names)
+static const Vec *narrowed(const Vec *tools, const Strv *names)
 {
-	struct sp_vec *kept;
+	Vec *kept;
 	size_t i;
 
 	if (!names || names->len == 0)
 		return tools;
 
-	kept = sp_vec_new();
+	kept = Vec::create();
 
 	for (i = 0; tools && i < tools->len; i++) {
-		struct tool_definition *tool = SP_VEC_AT(struct tool_definition, tools, i);
+		ToolDefinition *tool = SP_VEC_AT(ToolDefinition, tools, i);
 
-		if (sp_strv_contains(names, tool->name))
-			sp_vec_push(kept, tool);
+		if (names->contains(tool->name))
+			kept->push(tool);
 	}
 
 	return kept->len ? kept : tools;
@@ -158,10 +158,10 @@ double agent_model_turn_compaction_urgent(void)
  *         arguments cannot be written as JSON.
  */
 
-static char *message_context_content(const struct conversation_message *message,
+static char *message_context_content(const ConversationMessage *message,
 				     bool *text_only)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	size_t i;
 
 	*text_only = true;
@@ -170,12 +170,12 @@ static char *message_context_content(const struct conversation_message *message,
 		struct content_block *block = SP_VEC_AT(struct content_block, message->content, i);
 
 		if (block->kind == CONTENT_BLOCK_TEXT) {
-			sp_strv_push(parts, ((struct text_block *)block)->text);
+			parts->push(((TextBlock *)block)->text);
 		} else if (block->kind == CONTENT_BLOCK_TOOL_RESULT) {
 			*text_only = false;
-			sp_strv_push(parts, ((struct tool_result_block *)block)->content);
+			parts->push(((ToolResultBlock *)block)->content);
 		} else if (block->kind == CONTENT_BLOCK_TOOL_USE) {
-			struct tool_use_block *use = (struct tool_use_block *)block;
+			ToolUseBlock *use = (ToolUseBlock *)block;
 			sp_val *arguments = use->arguments ? use->arguments : spv_dict();
 			char *json;
 
@@ -185,7 +185,7 @@ static char *message_context_content(const struct conversation_message *message,
 			if (!json)
 				return NULL;
 
-			sp_strv_push(parts, sp_fmt("%s %s", use->name, json));
+			parts->push(sp_fmt("%s %s", use->name, json));
 		}
 	}
 
@@ -198,25 +198,25 @@ static char *message_context_content(const struct conversation_message *message,
  * Each item refers back to its message, so the selection can be rendered as
  * messages again.
  *
- * @param conversation  Messages, struct conversation_message *.
- * @return The items, struct context_item *; NULL with a pending error.
+ * @param conversation  Messages, ConversationMessage *.
+ * @return The items, ContextItem *; NULL with a pending error.
  */
 
-static struct sp_vec *conversation_context_items(const struct sp_vec *conversation)
+static Vec *conversation_context_items(const Vec *conversation)
 {
-	struct sp_vec *items = sp_vec_new();
-	struct sp_map *call_groups = sp_map_new();	/* call id -> group (const char *) */
+	Vec *items = Vec::create();
+	Map *call_groups = Map::create();	/* call id -> group (const char *) */
 	const char *plain_group = NULL;
 	int64_t count = conversation ? (int64_t)conversation->len : 0;
 	int64_t index;
 
 	for (index = 0; index < count; index++) {
-		struct conversation_message *message =
-			SP_VEC_AT(struct conversation_message, conversation, index);
-		struct sp_strv *call_ids = sp_strv_new();
-		struct sp_vec *results = sp_vec_new();
+		ConversationMessage *message =
+			SP_VEC_AT(ConversationMessage, conversation, index);
+		Strv *call_ids = Strv::create();
+		Vec *results = Vec::create();
 		struct message_reference *reference;
-		struct context_item *item;
+		ContextItem *item;
 		const char *group;
 		int64_t distance;
 		bool text_only, is_tool;
@@ -233,9 +233,9 @@ static struct sp_vec *conversation_context_items(const struct sp_vec *conversati
 				SP_VEC_AT(struct content_block, message->content, i);
 
 			if (block->kind == CONTENT_BLOCK_TOOL_USE)
-				sp_strv_push(call_ids, ((struct tool_use_block *)block)->id);
+				call_ids->push(((ToolUseBlock *)block)->id);
 			else if (block->kind == CONTENT_BLOCK_TOOL_RESULT)
-				sp_vec_push(results, block);
+				results->push(block);
 		}
 
 		/*
@@ -248,20 +248,20 @@ static struct sp_vec *conversation_context_items(const struct sp_vec *conversati
 			group = sp_cat("tool-exchange:", sp_join(",", call_ids), NULL);
 
 			for (i = 0; i < call_ids->len; i++)
-				sp_map_set(call_groups, call_ids->items[i], (void *)group);
+				call_groups->set(call_ids->items[i], (void *)group);
 		} else if (results->len) {
-			struct sp_set *groups = sp_set_new();
+			Set *groups = Set::create();
 
 			for (i = 0; i < results->len; i++) {
-				struct tool_result_block *block =
-					SP_VEC_AT(struct tool_result_block, results, i);
-				const char *known = static_cast<const char*>(sp_map_get(call_groups, block->tool_call_id));
+				ToolResultBlock *block =
+					SP_VEC_AT(ToolResultBlock, results, i);
+				const char *known = static_cast<const char*>(call_groups->get(block->tool_call_id));
 
-				sp_set_add(groups, known ? known
+				Set::add(groups, known ? known
 							 : sp_fmt("tool-result:%s", block->tool_call_id));
 			}
 
-			group = sp_join("+", sp_set_sorted(groups));
+			group = sp_join("+", groups->sorted());
 		} else {
 			/*
 			 * A plain exchange is grouped from its user message through
@@ -286,7 +286,7 @@ static struct sp_vec *conversation_context_items(const struct sp_vec *conversati
 		reference->content = content;
 		reference->text_only = text_only;
 
-		item = context_item_new();
+		item = ContextItem::create();
 		item->item_id = sp_fmt("conversation:%lld", (long long)index);
 		item->layer = is_tool ? CONTEXT_LAYER_TOOL_EVIDENCE
 				      : CONTEXT_LAYER_RECENT_CONVERSATION;
@@ -302,7 +302,7 @@ static struct sp_vec *conversation_context_items(const struct sp_vec *conversati
 		item->reference = spv_ptr(reference, MESSAGE_REFERENCE_TAG);
 		item->eviction_group = group;
 		item->truncatable = text_only;
-		sp_vec_push(items, item);
+		items->push(item);
 	}
 
 	return items;
@@ -313,26 +313,26 @@ static struct sp_vec *conversation_context_items(const struct sp_vec *conversati
  *
  * A result with no content does not count.
  *
- * @param messages  Messages to read, struct conversation_message *; NULL for none.
+ * @param messages  Messages to read, ConversationMessage *; NULL for none.
  * @return The identifiers of those calls.
  */
 
-struct sp_set *agent_model_turn_tool_result_ids(const struct sp_vec *messages)
+Set *agent_model_turn_tool_result_ids(const Vec *messages)
 {
-	struct sp_set *ids = sp_set_new();
+	Set *ids = Set::create();
 	size_t i, j;
 
 	for (i = 0; messages && i < messages->len; i++) {
-		struct conversation_message *message =
-			SP_VEC_AT(struct conversation_message, messages, i);
+		ConversationMessage *message =
+			SP_VEC_AT(ConversationMessage, messages, i);
 
 		for (j = 0; message && message->content && j < message->content->len; j++) {
 			struct content_block *block =
 				SP_VEC_AT(struct content_block, message->content, j);
-			struct tool_result_block *result = (struct tool_result_block *)block;
+			ToolResultBlock *result = (ToolResultBlock *)block;
 
 			if (block->kind == CONTENT_BLOCK_TOOL_RESULT && !sp_empty(result->content))
-				sp_set_add(ids, result->tool_call_id);
+				Set::add(ids, result->tool_call_id);
 		}
 	}
 
@@ -346,7 +346,7 @@ struct sp_set *agent_model_turn_tool_result_ids(const struct sp_vec *messages)
  * @return true for a message of text blocks only, an empty one included.
  */
 
-static bool all_text(const struct conversation_message *message)
+static bool all_text(const ConversationMessage *message)
 {
 	size_t i;
 
@@ -365,15 +365,15 @@ static bool all_text(const struct conversation_message *message)
  * @return The texts, joined without separator.
  */
 
-static char *joined_text(const struct conversation_message *message)
+static char *joined_text(const ConversationMessage *message)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i;
 
 	for (i = 0; i < message->content->len; i++)
-		sp_buf_add(buf, SP_VEC_AT(struct text_block, message->content, i)->text);
+		buf->add(SP_VEC_AT(TextBlock, message->content, i)->text);
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -381,30 +381,30 @@ static char *joined_text(const struct conversation_message *message)
  *
  * @param snapshot      The engine's selection.
  * @param system        Receives the system prompt.
- * @param conversation  Receives the messages, struct conversation_message *.
+ * @param conversation  Receives the messages, ConversationMessage *.
  * @return 0, or -1 with a pending error.
  */
 
-static int render_context_snapshot(const struct context_snapshot *snapshot, const char **system,
-				   struct sp_vec **conversation)
+static int render_context_snapshot(const ContextSnapshot *snapshot, const char **system,
+				   Vec **conversation)
 {
-	struct sp_buf *text = sp_buf_new();
-	struct sp_vec *messages = sp_vec_new();
+	Buf *text = Buf::create();
+	Vec *messages = Vec::create();
 	size_t i;
 
 	for (i = 0; i < snapshot->selected_items->len; i++) {
-		struct context_item *item =
-			SP_VEC_AT(struct context_item, snapshot->selected_items, i);
+		ContextItem *item =
+			SP_VEC_AT(ContextItem, snapshot->selected_items, i);
 
 		if (system_context_layer(item->layer) && !item->reference)
-			sp_buf_add(text, item->content);
+			text->add(item->content);
 	}
 
 	for (i = 0; i < snapshot->selected_items->len; i++) {
-		struct context_item *item =
-			SP_VEC_AT(struct context_item, snapshot->selected_items, i);
+		ContextItem *item =
+			SP_VEC_AT(ContextItem, snapshot->selected_items, i);
 		struct message_reference *reference;
-		struct conversation_message *message, *last;
+		ConversationMessage *message, *last;
 
 		if (!item->reference)
 			continue;
@@ -413,8 +413,8 @@ static int render_context_snapshot(const struct context_snapshot *snapshot, cons
 		message = reference->message;
 
 		if (reference->text_only && !sp_streq(item->content, reference->content)) {
-			message = conversation_message_of(message->role, message->authored_by,
-							  text_block_new(item->content), NULL);
+			message = ConversationMessage::of(message->role, message->authored_by,
+							  TextBlock::create(item->content), NULL);
 
 			if (!message)
 				return -1;
@@ -427,26 +427,26 @@ static int render_context_snapshot(const struct context_snapshot *snapshot, cons
 		 * authored_by exists to prevent.
 		 */
 
-		last = static_cast<struct conversation_message*>(messages->len ? messages->items[messages->len - 1] : NULL);
+		last = static_cast<ConversationMessage*>(messages->len ? messages->items[messages->len - 1] : NULL);
 
 		if (last && sp_streq(last->role, message->role) &&
 		    sp_streq(last->authored_by, message->authored_by) && all_text(last) &&
 		    all_text(message)) {
 			char *merged = sp_fmt("%s\n\n%s", joined_text(last), joined_text(message));
 
-			last = conversation_message_of(message->role, message->authored_by,
-						       text_block_new(merged), NULL);
+			last = ConversationMessage::of(message->role, message->authored_by,
+						       TextBlock::create(merged), NULL);
 
 			if (!last)
 				return -1;
 
 			messages->items[messages->len - 1] = last;
 		} else {
-			sp_vec_push(messages, message);
+			messages->push(message);
 		}
 	}
 
-	*system = sp_buf_str(text);
+	*system = text->str();
 	*conversation = messages;
 
 	return 0;
@@ -486,15 +486,15 @@ static sp_val *usage_token(const sp_val *usage, const char *first, const char *s
  * @param use_tools     Whether the tools are offered.
  */
 
-static void trace_context(struct agent_context *context, const struct context_snapshot *snapshot,
-			  const char *system, const struct sp_vec *conversation, bool use_tools)
+static void trace_context(AgentContext *context, const ContextSnapshot *snapshot,
+			  const char *system, const Vec *conversation, bool use_tools)
 {
 	sp_val *layer_tokens = spv_dict();
 	sp_val *layer_items = spv_dict();
 	sp_val *exclusions = spv_dict();
 	sp_val *truncations = spv_dict();
 	struct trace_fields fields = { 0 };
-	struct layer_statistics *stats;
+	LayerStatistics *stats;
 	const char *layer;
 	size_t i;
 
@@ -509,16 +509,16 @@ static void trace_context(struct agent_context *context, const struct context_sn
 	 */
 
 	for (i = 0; i < snapshot->excluded_items->len; i++) {
-		struct excluded_context_item *excluded =
-			SP_VEC_AT(struct excluded_context_item, snapshot->excluded_items, i);
+		ExcludedContextItem *excluded =
+			SP_VEC_AT(ExcludedContextItem, snapshot->excluded_items, i);
 
 		spv_set_int(exclusions, excluded->reason,
 			    spv_get_int(exclusions, excluded->reason, 0) + 1);
 	}
 
 	for (i = 0; i < snapshot->truncation_decisions->len; i++) {
-		struct truncation_decision *decision =
-			SP_VEC_AT(struct truncation_decision, snapshot->truncation_decisions, i);
+		TruncationDecision *decision =
+			SP_VEC_AT(TruncationDecision, snapshot->truncation_decisions, i);
 
 		spv_set_int(truncations, decision->reason,
 			    spv_get_int(truncations, decision->reason, 0) + 1);
@@ -548,8 +548,8 @@ static void trace_context(struct agent_context *context, const struct context_sn
 		"overflow_tokens", spv_int(snapshot->overflow_tokens),
 		"token_estimate_approximate", spv_bool(snapshot->estimate_is_approximate),
 		"raw_content_recorded", spv_bool(false), NULL);
-	trace_emitter_emit(context->trace, EVENT_TYPE_CONTEXT_COMPOSED,
-			   agent_context_task_id(context), &fields);
+	context->trace->emit(EVENT_TYPE_CONTEXT_COMPOSED,
+			   context->task_id(), &fields);
 }
 
 /**
@@ -561,7 +561,7 @@ static void trace_context(struct agent_context *context, const struct context_sn
  * @param stage    Which capture failed.
  */
 
-static void training_capture_failed(struct agent_context *context, const char *stage)
+static void training_capture_failed(AgentContext *context, const char *stage)
 {
 	const char *category = sp_err_type()->name;
 
@@ -587,35 +587,35 @@ static void training_capture_failed(struct agent_context *context, const char *s
  * @exception BudgetExceeded when a budget is spent.
  */
 
-struct model_turn *model_turn_mixin_complete_with_retry(
-	struct agent_runtime *self, struct agent_context *context, bool use_tools,
+ModelTurn *model_turn_mixin_complete_with_retry(
+	AgentRuntime *self, AgentContext *context, bool use_tools,
 	const struct model_turn_mixin_complete_model_turn_opts *opts)
 {
 	int64_t attempts = 0;
 
 	for (;;) {
 		struct trace_fields fields = { 0 };
-		struct retry_decision *decision;
+		RetryDecision *decision;
 		struct sp_err_state *error;
-		struct model_turn *turn;
-		struct budget_manager *manager;
+		ModelTurn *turn;
+		BudgetManager *manager;
 		const char *summary;
 		bool should_retry;
 
-		if (cancellation_token_raise_if_cancelled(context->cancellation) < 0)
+		if (context->cancellation->raise_if_cancelled() < 0)
 			return NULL;
 
 		if (recording_mixin_persist_session(
 			    context, SESSION_EVENT_TYPE_MODEL_TURN_STARTED,
 			    spv_dict_of("attempt", spv_int(attempts + 1), NULL),
-			    in_flight_operation_new("model", tracing_new_action_id("model_call"),
+			    InFlightOperation::create("model", tracing_new_action_id("model_call"),
 						    "model_complete", false),
 			    NULL) < 0)
 			return NULL;
 
 		turn = model_turn_mixin_complete_model_turn(self, context, use_tools, opts);
 
-		if (turn && cancellation_token_raise_if_cancelled(context->cancellation) == 0 &&
+		if (turn && context->cancellation->raise_if_cancelled() == 0 &&
 		    recording_mixin_persist_session(
 			    context, SESSION_EVENT_TYPE_MODEL_TURN_COMPLETED,
 			    spv_dict_of("stop_reason", spv_str(stop_reason_str(turn->stop_reason)),
@@ -636,24 +636,23 @@ struct model_turn *model_turn_mixin_complete_with_retry(
 
 		summary = sp_cpslice(sp_err_msg(), 0, 240);
 		error = sp_err_fetch();
-		decision = retry_policy_decide(
-			context->retry_policy,
-			failure_new(FAILURE_KIND_MODEL_ERROR, summary, NULL, NULL), attempts);
+		decision = context->retry_policy->decide(
+			Failure::create(FAILURE_KIND_MODEL_ERROR, summary, NULL, NULL), attempts);
 
 		if (!decision)
 			return NULL;
 
-		should_retry = retry_decision_should_retry(decision);
+		should_retry = decision->should_retry();
 
-		fields.session_id = agent_context_session_id(context);
+		fields.session_id = context->session_id();
 		fields.status = should_retry ? EVENT_STATUS_DETECTED : EVENT_STATUS_FAILED;
-		fields.error_category = failure_kind_str(FAILURE_KIND_MODEL_ERROR);
+		fields.error_category = Failure::kind_str(FAILURE_KIND_MODEL_ERROR);
 		fields.metadata = spv_dict_of(
 			"decision", spv_str(retry_action_str(decision->action)),
 			"attempt", spv_int(decision->attempt),
 			"maximum_attempts", spv_int(decision->maximum_attempts), NULL);
-		trace_emitter_emit(context->trace, EVENT_TYPE_RETRY_DECISION,
-				   agent_context_task_id(context), &fields);
+		context->trace->emit(EVENT_TYPE_RETRY_DECISION,
+				   context->task_id(), &fields);
 
 		if (!should_retry) {
 			sp_err_restore(error);
@@ -673,13 +672,12 @@ struct model_turn *model_turn_mixin_complete_with_retry(
 		manager = context->budget_manager;
 
 		if (manager) {
-			budget_manager_refund(manager, BUDGET_KIND_PRIMARY_MODEL_CALLS, 1);
-			budget_manager_refund(manager, BUDGET_KIND_MODEL_TURNS, 1);
+			manager->refund(BUDGET_KIND_PRIMARY_MODEL_CALLS, 1);
+			manager->refund(BUDGET_KIND_MODEL_TURNS, 1);
 		}
 
-		if (!agent_context_apply_state_event(
-			    context, STATE_EVENT_TYPE_RETRY_RECORDED, STATE_SOURCE_HARNESS,
-			    spv_dict_of("reason", spv_str(failure_kind_str(FAILURE_KIND_MODEL_ERROR)),
+		if (!context->apply_state_event(STATE_EVENT_TYPE_RETRY_RECORDED, STATE_SOURCE_HARNESS,
+			    spv_dict_of("reason", spv_str(Failure::kind_str(FAILURE_KIND_MODEL_ERROR)),
 					NULL)))
 			return NULL;
 	}
@@ -697,8 +695,8 @@ struct model_turn *model_turn_mixin_complete_with_retry(
  * @param action_id  The call's action identifier.
  */
 
-static void model_call_raised(struct agent_context *context, struct training_recorder *recorder,
-			      struct trace_span *span, const char *action_id)
+static void model_call_raised(AgentContext *context, TrainingRecorder *recorder,
+			      TraceSpan *span, const char *action_id)
 {
 	const struct sp_exc_type *type = sp_err_type();
 	const char *message = sp_err_msg();
@@ -707,7 +705,7 @@ static void model_call_raised(struct agent_context *context, struct training_rec
 	const char *summary;
 
 	if (recorder &&
-	    training_recorder_fail_model_turn(recorder, message, action_id,
+	    recorder->fail_model_turn(message, action_id,
 					      context->working_state->mutation_generation) < 0) {
 		sp_err_clear();
 		context->training_recorder = NULL;
@@ -715,12 +713,11 @@ static void model_call_raised(struct agent_context *context, struct training_rec
 
 	fields.provider = context->provider;
 	fields.model = context->model;
-	trace_span_fail(span, type, message, &fields);
+	span->fail(type, message, &fields);
 
 	summary = sp_cpslice(message, 0, 240);
 
-	if (!agent_context_apply_state_event(
-		    context, STATE_EVENT_TYPE_ACTION_FAILED, STATE_SOURCE_HARNESS,
+	if (!context->apply_state_event(STATE_EVENT_TYPE_ACTION_FAILED, STATE_SOURCE_HARNESS,
 		    spv_dict_of("action_id", spv_str(action_id),
 				"kind", spv_str(action_kind_str(ACTION_KIND_MODEL)),
 				"name", spv_str("model_complete"),
@@ -749,19 +746,19 @@ static void model_call_raised(struct agent_context *context, struct training_rec
  * @exception BudgetExceeded when a budget is spent.
  */
 
-struct model_turn *model_turn_mixin_complete_model_turn(
-	struct agent_runtime *self, struct agent_context *context, bool use_tools,
+ModelTurn *model_turn_mixin_complete_model_turn(
+	AgentRuntime *self, AgentContext *context, bool use_tools,
 	const struct model_turn_mixin_complete_model_turn_opts *opts)
 {
 	static const struct model_turn_mixin_complete_model_turn_opts defaults = {};
-	const struct sp_vec *conversation;
-	struct training_recorder *recorder;
-	struct context_snapshot *snapshot;
+	const Vec *conversation;
+	TrainingRecorder *recorder;
+	ContextSnapshot *snapshot;
 	struct trace_fields span_fields = { 0 };
 	struct trace_fields fields = { 0 };
-	struct sp_vec *selected;
-	struct trace_span *span;
-	struct model_turn *turn;
+	Vec *selected;
+	TraceSpan *span;
+	ModelTurn *turn;
 	const char *system, *action_id;
 	sp_val *usage, *output_tokens;
 	size_t i;
@@ -787,11 +784,11 @@ struct model_turn *model_turn_mixin_complete_model_turn(
 	 */
 
 	if (context->budget_manager && !opts->grace) {
-		if (budget_manager_consume(context->budget_manager, BUDGET_KIND_PRIMARY_MODEL_CALLS,
+		if (context->budget_manager->consume(BUDGET_KIND_PRIMARY_MODEL_CALLS,
 					   1, false) < 0 ||
-		    budget_manager_consume(context->budget_manager, BUDGET_KIND_MODEL_TURNS, 1,
+		    context->budget_manager->consume(BUDGET_KIND_MODEL_TURNS, 1,
 					   false) < 0 ||
-		    budget_manager_consume(context->budget_manager, BUDGET_KIND_INPUT_TOKENS,
+		    context->budget_manager->consume(BUDGET_KIND_INPUT_TOKENS,
 					   snapshot->estimated_input_tokens, true) < 0)
 			return NULL;
 	}
@@ -808,7 +805,7 @@ struct model_turn *model_turn_mixin_complete_model_turn(
 	recorder = context->training_recorder;
 
 	if (recorder) {
-		struct sp_strv *memory = sp_strv_new();
+		Strv *memory = Strv::create();
 		bool external = false;
 		const char *purpose = opts->purpose;
 
@@ -816,19 +813,18 @@ struct model_turn *model_turn_mixin_complete_model_turn(
 			purpose = sp_streq(context->role, "main") ? "primary_agent" : context->role;
 
 		for (i = 0; i < snapshot->selected_items->len; i++) {
-			struct context_item *item =
-				SP_VEC_AT(struct context_item, snapshot->selected_items, i);
+			ContextItem *item =
+				SP_VEC_AT(ContextItem, snapshot->selected_items, i);
 
 			if (item->layer == CONTEXT_LAYER_DURABLE_MEMORY)
-				sp_strv_push(memory, item->item_id);
+				memory->push(item->item_id);
 
 			if (sp_streq(item->source, "external_web") ||
 			    sp_streq(item->source, "search_internet") || sp_streq(item->source, "web"))
 				external = true;
 		}
 
-		if (training_recorder_begin_model_turn(
-			    recorder, system, selected, context->tools, context->role, purpose,
+		if (recorder->begin_model_turn(system, selected, context->tools, context->role, purpose,
 			    context->working_state->mutation_generation, memory, external,
 			    use_tools) < 0) {
 			if (!sp_err_is(&Exception))
@@ -848,12 +844,12 @@ struct model_turn *model_turn_mixin_complete_model_turn(
 		"tool_schema_count",
 		spv_int(use_tools && context->tools ? (int64_t)context->tools->len : 0),
 		"use_tools", spv_bool(use_tools), NULL);
-	span = trace_emitter_start_span(context->trace, EVENT_TYPE_MODEL_CALL_STARTED,
+	span = context->trace->start_span(EVENT_TYPE_MODEL_CALL_STARTED,
 					EVENT_TYPE_MODEL_CALL_FINISHED,
-					EVENT_TYPE_MODEL_CALL_FAILED, agent_context_task_id(context),
+					EVENT_TYPE_MODEL_CALL_FAILED, context->task_id(),
 					&span_fields);
 
-	turn = model_backend_complete(context->backend, system, selected,
+	turn = context->backend->get_complete(system, selected,
 				      narrowed(context->tools, opts->only_tools), use_tools,
 				      opts->on_token, opts->on_token_ctx);
 
@@ -874,7 +870,7 @@ struct model_turn *model_turn_mixin_complete_model_turn(
 	if (context->budget_manager) {
 		output_tokens = usage_token(usage, "output_tokens", "completion_tokens");
 
-		if (budget_manager_consume(context->budget_manager, BUDGET_KIND_OUTPUT_TOKENS,
+		if (context->budget_manager->consume(BUDGET_KIND_OUTPUT_TOKENS,
 					   output_tokens ? spv_as_int(output_tokens, 0)
 							 : (int64_t)sp_cplen(turn->text) / 4 + 1,
 					   !output_tokens) < 0)
@@ -901,10 +897,9 @@ struct model_turn *model_turn_mixin_complete_model_turn(
 		const char *error = sp_or(turn->error, "model backend returned an error");
 
 		fields.error_category = "model_error";
-		trace_span_fail(span, NULL, error, &fields);
+		span->fail(NULL, error, &fields);
 
-		if (!agent_context_apply_state_event(
-			    context, STATE_EVENT_TYPE_ACTION_FAILED, STATE_SOURCE_HARNESS,
+		if (!context->apply_state_event(STATE_EVENT_TYPE_ACTION_FAILED, STATE_SOURCE_HARNESS,
 			    spv_dict_of("action_id", spv_str(action_id),
 					"kind", spv_str(action_kind_str(ACTION_KIND_MODEL)),
 					"name", spv_str("model_complete"),
@@ -915,10 +910,9 @@ struct model_turn *model_turn_mixin_complete_model_turn(
 					spv_int(context->working_state->current_round), NULL)))
 			return NULL;
 	} else {
-		trace_span_finish(span, &fields);
+		span->finish(&fields);
 
-		if (!agent_context_apply_state_event(
-			    context, STATE_EVENT_TYPE_ACTION_SUCCEEDED, STATE_SOURCE_HARNESS,
+		if (!context->apply_state_event(STATE_EVENT_TYPE_ACTION_SUCCEEDED, STATE_SOURCE_HARNESS,
 			    spv_dict_of("action_id", spv_str(action_id),
 					"kind", spv_str(action_kind_str(ACTION_KIND_MODEL)),
 					"name", spv_str("model_complete"),
@@ -933,12 +927,10 @@ struct model_turn *model_turn_mixin_complete_model_turn(
 		int rc;
 
 		if (turn->stop_reason == STOP_REASON_ERROR)
-			rc = training_recorder_fail_model_turn(
-				recorder, sp_or(turn->error, "model backend returned an error"),
+			rc = recorder->fail_model_turn(sp_or(turn->error, "model backend returned an error"),
 				action_id, context->working_state->mutation_generation);
 		else
-			rc = training_recorder_complete_model_turn(
-				recorder, turn, action_id,
+			rc = recorder->complete_model_turn(turn, action_id,
 				context->working_state->mutation_generation);
 
 		if (rc < 0) {
@@ -959,7 +951,7 @@ struct model_turn *model_turn_mixin_complete_model_turn(
  * @param activity  The activity to close.
  */
 
-static void end_activity(struct agent_context *context, struct runtime_observer_activity *activity)
+static void end_activity(AgentContext *context, struct runtime_observer_activity *activity)
 {
 	struct sp_err_state *saved = sp_err_fetch();
 
@@ -979,14 +971,14 @@ static void end_activity(struct agent_context *context, struct runtime_observer_
  * @return The request to compose; NULL with a pending error.
  */
 
-static struct context_request *compact_context(struct agent_context *context,
-					       struct context_request *request)
+static ContextRequest *compact_context(AgentContext *context,
+					       ContextRequest *request)
 {
-	struct compaction_artifact *artifact = context->compaction_artifact;
-	struct compaction_request *compaction_request;
+	CompactionArtifact *artifact = context->compaction_artifact;
+	CompactionRequest *compaction_request;
 	struct runtime_observer_activity *activity;
-	struct context_request *effective;
-	struct compaction_service *service;
+	ContextRequest *effective;
+	CompactionService *service;
 	struct compaction_result *result;
 	struct trace_fields fields = { 0 };
 	const struct sp_exc_type *type;
@@ -994,14 +986,14 @@ static struct context_request *compact_context(struct agent_context *context,
 	double pressure, urgent;
 	const char *message;
 
-	service = compaction_service_new(
+	service = CompactionService::create(
 		context->context_engine,
-		model_backend_summarizer_as_conversation_summarizer(model_backend_summarizer_new(
+		ModelBackendSummarizer::as_conversation_summarizer(ModelBackendSummarizer::create(
 			context->backend, context->trace, context->provider, context->model,
 			context->budget_manager)),
 		context->compaction_policy, context->trace);
 
-	effective = artifact ? compaction_service_apply_artifact(service, request, artifact)
+	effective = artifact ? service->apply_artifact(request, artifact)
 			     : request;
 
 	if (!effective)
@@ -1026,7 +1018,7 @@ static struct context_request *compact_context(struct agent_context *context,
 	if (limit < 1)
 		limit = 1;
 
-	estimate = context_engine_estimate_request_tokens(context->context_engine, effective);
+	estimate = context->context_engine->estimate_request_tokens(effective);
 
 	if (estimate < 0 && sp_err())
 		return NULL;
@@ -1040,7 +1032,7 @@ static struct context_request *compact_context(struct agent_context *context,
 	if (since < cooldown && pressure < urgent)
 		return effective;
 
-	compaction_request = compaction_request_new(context->working_state, effective, artifact,
+	compaction_request = CompactionRequest::create(context->working_state, effective, artifact,
 						    "automatic_context_pressure");
 
 	/*
@@ -1050,7 +1042,7 @@ static struct context_request *compact_context(struct agent_context *context,
 	 * label shown and the work done cannot disagree.
 	 */
 
-	if (!compaction_service_will_compact(service, compaction_request)) {
+	if (!service->will_compact(compaction_request)) {
 		SP_PROPAGATE(NULL);
 
 		return effective;
@@ -1064,7 +1056,7 @@ static struct context_request *compact_context(struct agent_context *context,
 						     "Compacting context\xE2\x80\xA6");
 
 	if (activity) {
-		result = compaction_service_compact(service, compaction_request);
+		result = service->compact(compaction_request);
 		end_activity(context, activity);
 
 		if (result && result->succeeded) {
@@ -1078,8 +1070,7 @@ static struct context_request *compact_context(struct agent_context *context,
 						"messages_compacted",
 						spv_int(result->artifact->messages_compacted), NULL),
 				    NULL, NULL) == 0) {
-				struct context_request *applied = compaction_service_apply_artifact(
-					service, request, result->artifact);
+				ContextRequest *applied = service->apply_artifact(request, result->artifact);
 
 				if (applied)
 					return applied;
@@ -1102,8 +1093,8 @@ static struct context_request *compact_context(struct agent_context *context,
 	fields.metadata = spv_dict_of("trigger_reason", spv_str("automatic_context_pressure"),
 				      "validation_result", spv_str("not_committed"),
 				      "raw_content_recorded", spv_bool(false), NULL);
-	trace_emitter_emit(context->trace, EVENT_TYPE_COMPACTION_FAILED,
-			   agent_context_task_id(context), &fields);
+	context->trace->emit(EVENT_TYPE_COMPACTION_FAILED,
+			   context->task_id(), &fields);
 
 	/*
 	 * Said once per turn, not once per round. A summarizer that cannot
@@ -1132,25 +1123,25 @@ static struct context_request *compact_context(struct agent_context *context,
  *
  * @param self          Runtime the call runs on.
  * @param context       Task the request belongs to.
- * @param conversation  Messages to compose from, struct conversation_message *.
+ * @param conversation  Messages to compose from, ConversationMessage *.
  * @param use_tools     Whether the tool schemas count against the input.
  * @param snapshot      Receives the engine's snapshot.
  * @param system        Receives the system prompt.
- * @param selected      Receives the messages kept, struct conversation_message *.
+ * @param selected      Receives the messages kept, ConversationMessage *.
  * @return 0, or -1 with a pending error.
  */
 
-int model_turn_mixin_compose_context(struct agent_runtime *self, struct agent_context *context,
-				     const struct sp_vec *conversation, bool use_tools,
-				     struct context_snapshot **snapshot, const char **system,
-				     struct sp_vec **selected)
+int model_turn_mixin_compose_context(AgentRuntime *self, AgentContext *context,
+				     const Vec *conversation, bool use_tools,
+				     ContextSnapshot **snapshot, const char **system,
+				     Vec **selected)
 {
-	struct context_item *projection;
-	struct context_request *request;
-	struct sp_vec *items = sp_vec_new();
-	struct sp_vec *messages;
-	struct context_snapshot *composed;
-	struct sp_set *dropped;
+	ContextItem *projection;
+	ContextRequest *request;
+	Vec *items = Vec::create();
+	Vec *messages;
+	ContextSnapshot *composed;
+	Set *dropped;
 	const char *rendered;
 	int64_t output_reserve;
 	bool replaced = false;
@@ -1161,39 +1152,39 @@ int model_turn_mixin_compose_context(struct agent_runtime *self, struct agent_co
 	 * copy carried in the context items is swapped out rather than added to.
 	 */
 
-	projection = context_engine_working_state_context_item(context->working_state);
+	projection = ContextEngine::working_state_context_item(context->working_state);
 
 	if (!projection)
 		return -1;
 
 	for (i = 0; context->context_items && i < context->context_items->len; i++) {
-		struct context_item *item =
-			SP_VEC_AT(struct context_item, context->context_items, i);
+		ContextItem *item =
+			SP_VEC_AT(ContextItem, context->context_items, i);
 
 		if (item->layer == CONTEXT_LAYER_TASK_WORKING_STATE) {
-			sp_vec_push(items, projection);
+			items->push(projection);
 			replaced = true;
 		} else {
-			sp_vec_push(items, item);
+			items->push(item);
 		}
 	}
 
 	if (!replaced)
-		sp_vec_push(items, projection);
+		items->push(projection);
 
 	messages = conversation_context_items(conversation);
 
 	if (!messages)
 		return -1;
 
-	sp_vec_extend(items, messages);
+	items->extend(messages);
 
 	/* Room the reply will need, which the engine must not spend on input. */
 
 	if (context->output_reserve) {
 		output_reserve = spv_as_int(context->output_reserve, 0);
 	} else {
-		sp_val *value = model_backend_attr(context->backend, "max_tokens");
+		sp_val *value = ModelBackend::get_attr(context->backend, "max_tokens");
 
 		if ((spv_is_int(value) || spv_is_bool(value)) && spv_as_int(value, 0) >= 0)
 			output_reserve = spv_as_int(value, 0);
@@ -1201,7 +1192,7 @@ int model_turn_mixin_compose_context(struct agent_runtime *self, struct agent_co
 			output_reserve = 8192;
 	}
 
-	request = context_request_new();
+	request = ContextRequest::create();
 	request->items = items;
 	request->context_limit = context->context_limit;
 	request->output_reserve = output_reserve;
@@ -1214,7 +1205,7 @@ int model_turn_mixin_compose_context(struct agent_runtime *self, struct agent_co
 	if (!request)
 		return -1;
 
-	composed = context_engine_compose(context->context_engine, request);
+	composed = context->context_engine->compose(request);
 
 	if (!composed)
 		return -1;
@@ -1222,7 +1213,7 @@ int model_turn_mixin_compose_context(struct agent_runtime *self, struct agent_co
 	if (render_context_snapshot(composed, &rendered, &messages) < 0)
 		return -1;
 
-	dropped = sp_set_difference(agent_model_turn_tool_result_ids(context->conversation),
+	dropped = agent_model_turn_tool_result_ids(context->conversation)->difference(
 				    agent_model_turn_tool_result_ids(messages));
 	context->dropped_tool_results = dropped;
 
@@ -1236,12 +1227,12 @@ int model_turn_mixin_compose_context(struct agent_runtime *self, struct agent_co
 /**
  * @brief A rough token count of the tool schemas one request carries.
  *
- * @param tools      Tools offered, struct tool_definition *.
+ * @param tools      Tools offered, ToolDefinition *.
  * @param use_tools  Whether they are sent at all.
  * @return 0 when they are not sent, else a quarter of their characters plus one.
  */
 
-int64_t model_turn_mixin_tool_schema_tokens(const struct sp_vec *tools, bool use_tools)
+int64_t model_turn_mixin_tool_schema_tokens(const Vec *tools, bool use_tools)
 {
 	int64_t chars = 0;
 	size_t i;
@@ -1250,7 +1241,7 @@ int64_t model_turn_mixin_tool_schema_tokens(const struct sp_vec *tools, bool use
 		return 0;
 
 	for (i = 0; tools && i < tools->len; i++) {
-		struct tool_definition *tool = SP_VEC_AT(struct tool_definition, tools, i);
+		ToolDefinition *tool = SP_VEC_AT(ToolDefinition, tools, i);
 		char *schema = sp_json_dumps_ex(tool->input_schema,
 						SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1);
 
@@ -1274,12 +1265,12 @@ int64_t model_turn_mixin_tool_schema_tokens(const struct sp_vec *tools, bool use
  * @param text        What the model wrote; NULL reads as empty.
  */
 
-void model_turn_mixin_show_intermediate(struct agent_context *context,
-					struct sp_strv *transcript, const char *text)
+void model_turn_mixin_show_intermediate(AgentContext *context,
+					Strv *transcript, const char *text)
 {
 	if (sp_empty(text))
 		return;
 
 	context->observer->intermediate_text(context->observer->self, text);
-	sp_strv_push(transcript, text);
+	transcript->push(text);
 }

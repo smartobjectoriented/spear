@@ -10,28 +10,28 @@
 
 static void test_ledger(void)
 {
-	struct budget_manager *m = budget_manager_from_legacy("main", 2, 3, 100);
-	struct sp_map *limits = sp_map_new();
-	struct budget_manager *child;
+	BudgetManager *m = BudgetManager::from_legacy("main", 2, 3, 100);
+	Map *limits = Map::create();
+	BudgetManager *child;
 
-	SP_EXPECT_INT(budget_manager_consume(m, BUDGET_KIND_TOOL_CALLS, 2, false), 0);
-	SP_EXPECT_INT(budget_manager_consume(m, BUDGET_KIND_TOOL_CALLS, 2, false), -1);
+	SP_EXPECT_INT(m->consume(BUDGET_KIND_TOOL_CALLS, 2, false), 0);
+	SP_EXPECT_INT(m->consume(BUDGET_KIND_TOOL_CALLS, 2, false), -1);
 	SP_EXPECT(sp_err_is(&BudgetExceeded));
 	SP_EXPECT_STR(sp_err_msg(), "main tool_calls budget exhausted");
 	sp_err_clear();
 
-	sp_map_set(limits, "model_turns", budget_limit_new(1, false));
-	child = budget_manager_allocate_child(m, "c1", "explorer", limits);
+	limits->set("model_turns", BudgetLimit::create(1, false));
+	child = m->allocate_child("c1", "explorer", limits);
 	SP_EXPECT(child != NULL);
 
-	limits = sp_map_new();
-	sp_map_set(limits, "tool_calls", budget_limit_new(5, false));
-	SP_EXPECT(budget_manager_allocate_child(m, "c2", "x", limits) == NULL);
+	limits = Map::create();
+	limits->set("tool_calls", BudgetLimit::create(5, false));
+	SP_EXPECT(m->allocate_child("c2", "x", limits) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "main tool_calls budget exhausted");
 	sp_err_clear();
 
-	SP_EXPECT_INT(budget_manager_consume(child, BUDGET_KIND_MODEL_TURNS, 1, false), 0);
-	SP_EXPECT_STR(sp_json_dumps_ex(budget_manager_to_val(m), SP_JSON_SORT_KEYS, -1),
+	SP_EXPECT_INT(child->consume(BUDGET_KIND_MODEL_TURNS, 1, false), 0);
+	SP_EXPECT_STR(sp_json_dumps_ex(m->to_val(), SP_JSON_SORT_KEYS, -1),
 		      "{\"approximate\": [], \"children\": {\"c1\": {\"approximate\": [], "
 		      "\"children\": {}, \"component\": \"explorer\", \"consumed\": "
 		      "{\"model_turns\": 1}, \"limits\": {\"model_turns\": {\"amount\": 1, "
@@ -42,10 +42,10 @@ static void test_ledger(void)
 		      "false}, \"primary_model_calls\": {\"amount\": 6, \"approximate\": false}, "
 		      "\"tool_calls\": {\"amount\": 3, \"approximate\": false}}, "
 		      "\"schema_version\": 1}");
-	SP_EXPECT_INT(spv_as_int(budget_manager_remaining(m, BUDGET_KIND_TOOL_CALLS), -1), 1);
-	SP_EXPECT(budget_manager_remaining(m, BUDGET_KIND_OUTPUT_TOKENS) == NULL);
+	SP_EXPECT_INT(spv_as_int(m->remaining(BUDGET_KIND_TOOL_CALLS), -1), 1);
+	SP_EXPECT(m->remaining(BUDGET_KIND_OUTPUT_TOKENS) == NULL);
 
-	budget_manager_refund(m, BUDGET_KIND_TOOL_CALLS, 5);
+	m->refund(BUDGET_KIND_TOOL_CALLS, 5);
 	SP_EXPECT_INT(spv_get_int(m->consumed, "tool_calls", -1), 0);
 }
 
@@ -69,7 +69,7 @@ static void test_from_val(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		SP_EXPECT(budget_manager_from_val(sp_json_loads(cases[i][0])) == NULL);
+		SP_EXPECT(BudgetManager::from_val(sp_json_loads(cases[i][0])) == NULL);
 		SP_EXPECT(sp_err_is(&BudgetError));
 		SP_EXPECT_STR(sp_err_msg(), cases[i][1]);
 		sp_err_clear();

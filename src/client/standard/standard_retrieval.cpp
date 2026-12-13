@@ -34,9 +34,9 @@
  * @return The compiled pattern.
  */
 
-static struct sp_re *token_pattern(void)
+static Re *token_pattern(void)
 {
-	return sp_re_compile("[A-Za-z0-9]+(?:[._/-][A-Za-z0-9]+)*", 0);
+	return Re::compile("[A-Za-z0-9]+(?:[._/-][A-Za-z0-9]+)*", 0);
 }
 
 /**
@@ -47,9 +47,9 @@ static struct sp_re *token_pattern(void)
  * @return The compiled pattern.
  */
 
-static struct sp_re *section_query(void)
+static Re *section_query(void)
 {
-	return sp_re_compile("^\\s*(?:section|\xc2\xa7)?\\s*([A-Z]?\\d+(?:\\.\\d+)+)\\s*$", SP_RE_I);
+	return Re::compile("^\\s*(?:section|\xc2\xa7)?\\s*([A-Z]?\\d+(?:\\.\\d+)+)\\s*$", SP_RE_I);
 }
 
 /**
@@ -58,9 +58,9 @@ static struct sp_re *section_query(void)
  * @return The compiled pattern.
  */
 
-static struct sp_re *source_query(void)
+static Re *source_query(void)
 {
-	return sp_re_compile("^std-[0-9a-f]{32}$", 0);
+	return Re::compile("^std-[0-9a-f]{32}$", 0);
 }
 
 /** @brief One scored candidate of a ranking. */
@@ -150,19 +150,19 @@ static bool same_section(const char *a, const char *b)
 /**
  * @brief Indexes the units of a revision by source identifier.
  *
- * @param units  Vector of struct standard_document_unit *.
- * @return Source id to struct standard_document_unit *.
+ * @param units  Vector of StandardDocumentUnit *.
+ * @return Source id to StandardDocumentUnit *.
  */
 
-static struct sp_map *units_by_id(const struct sp_vec *units)
+static Map *units_by_id(const Vec *units)
 {
-	struct sp_map *map = sp_map_new();
+	Map *map = Map::create();
 	size_t i;
 
 	for (i = 0; i < units->len; i++) {
-		struct standard_document_unit *unit = static_cast<struct standard_document_unit*>(units->items[i]);
+		StandardDocumentUnit *unit = static_cast<StandardDocumentUnit*>(units->items[i]);
 
-		sp_map_set(map, unit->source_id, unit);
+		map->set(unit->source_id, unit);
 	}
 
 	return map;
@@ -171,18 +171,18 @@ static struct sp_map *units_by_id(const struct sp_vec *units)
 /**
  * @brief Looks a unit up by source identifier.
  *
- * @param units      Source id to struct standard_document_unit *.
+ * @param units      Source id to StandardDocumentUnit *.
  * @param source_id  Unit wanted.
  * @return The unit; NULL with a pending error when it is not there.
  * @exception KeyError when no unit has that identifier.
  */
 
-static struct standard_document_unit *unit_at(const struct sp_map *units, const char *source_id)
+static StandardDocumentUnit *unit_at(const Map *units, const char *source_id)
 {
-	struct standard_document_unit *unit = static_cast<struct standard_document_unit*>(sp_map_get(units, source_id));
+	StandardDocumentUnit *unit = static_cast<StandardDocumentUnit*>(units->get(source_id));
 
 	if (!unit)
-		return static_cast<struct standard_document_unit*>(sp_raise(&KeyError, "%s", sp_repr(source_id)));
+		return static_cast<StandardDocumentUnit*>(sp_raise(&KeyError, "%s", sp_repr(source_id)));
 
 	return unit;
 }
@@ -196,9 +196,9 @@ static struct standard_document_unit *unit_at(const struct sp_map *units, const 
 
 static const char *exact_section_of(const char *query)
 {
-	struct sp_match *match = sp_re_match(section_query(), query);
+	Match *match = section_query()->match(query);
 
-	return match ? sp_upper(sp_match_group(match, 1)) : NULL;
+	return match ? sp_upper(Match::group(match, 1)) : NULL;
 }
 
 /**
@@ -207,7 +207,7 @@ static const char *exact_section_of(const char *query)
  * @return A fresh dict: {"name": "casefold-alnum-compound", "version": 1}.
  */
 
-sp_val *standard_retrieval_tokenizer_config(void)
+sp_val *StandardRetrieval::tokenizer_config()
 {
 	return spv_dict_of("name", spv_str("casefold-alnum-compound"), "version", spv_int(1),
 			   NULL);
@@ -221,9 +221,9 @@ sp_val *standard_retrieval_tokenizer_config(void)
  *         and the version "standard-retrieval-policy-v1".
  */
 
-struct standard_retrieval_policy *standard_retrieval_policy_new(void)
+StandardRetrievalPolicy *StandardRetrievalPolicy::create()
 {
-	struct standard_retrieval_policy *self = SP_NEW(struct standard_retrieval_policy);
+	StandardRetrievalPolicy *self = SP_NEW(StandardRetrievalPolicy);
 
 	self->lexical_candidate_count = 20;
 	self->vector_candidate_count = 20;
@@ -239,32 +239,30 @@ struct standard_retrieval_policy *standard_retrieval_policy_new(void)
 /**
  * @brief Serializes a policy.
  *
- * @param self  Policy.
  * @return A dict with one key per field, in declaration order.
  */
 
-sp_val *standard_retrieval_policy_to_val(const struct standard_retrieval_policy *self)
+sp_val *StandardRetrievalPolicy::to_val() const
 {
-	return spv_dict_of("lexical_candidate_count", spv_int(self->lexical_candidate_count),
-			   "vector_candidate_count", spv_int(self->vector_candidate_count),
-			   "final_top_k", spv_int(self->final_top_k),
-			   "rrf_constant", spv_int(self->rrf_constant),
-			   "neighbor_context_size", spv_int(self->neighbor_context_size),
+	return spv_dict_of("lexical_candidate_count", spv_int(this->lexical_candidate_count),
+			   "vector_candidate_count", spv_int(this->vector_candidate_count),
+			   "final_top_k", spv_int(this->final_top_k),
+			   "rrf_constant", spv_int(this->rrf_constant),
+			   "neighbor_context_size", spv_int(this->neighbor_context_size),
 			   "cross_reference_expansion_limit",
-			   spv_int(self->cross_reference_expansion_limit),
-			   "version", spv_str(self->version), NULL);
+			   spv_int(this->cross_reference_expansion_limit),
+			   "version", spv_str(this->version), NULL);
 }
 
 /**
  * @brief Identifies a policy by its content.
  *
- * @param self  Policy.
  * @return SHA-256, in hex, of the canonical JSON of the policy's fields.
  */
 
-char *standard_retrieval_policy_fingerprint(const struct standard_retrieval_policy *self)
+char *StandardRetrievalPolicy::fingerprint() const
 {
-	return standard_schema_sha256_json(standard_retrieval_policy_to_val(self));
+	return standard_schema_sha256_json(this->to_val());
 }
 
 /**
@@ -277,14 +275,14 @@ char *standard_retrieval_policy_fingerprint(const struct standard_retrieval_poli
  * @return The terms, in reading order.
  */
 
-struct sp_strv *standard_retrieval_tokenize(const char *text)
+Strv *StandardRetrieval::tokenize(const char *text)
 {
-	struct sp_strv *tokens = sp_strv_new();
-	struct sp_vec *matches = sp_re_finditer(token_pattern(), sp_or(text, ""));
+	Strv *tokens = Strv::create();
+	Vec *matches = Re::finditer(token_pattern(), sp_or(text, ""));
 	size_t i;
 
 	for (i = 0; matches && i < matches->len; i++)
-		sp_strv_push(tokens, sp_casefold(sp_match_group(static_cast<const struct sp_match*>(matches->items[i]), 0)));
+		tokens->push(sp_casefold(Match::group(static_cast<const Match*>(matches->items[i]), 0)));
 
 	return tokens;
 }
@@ -298,7 +296,7 @@ struct sp_strv *standard_retrieval_tokenize(const char *text)
 
 static sp_val *sorted_dict(const sp_val *d)
 {
-	struct sp_strv *keys = sp_strv_sorted(spv_keys(d));
+	Strv *keys = spv_keys(d)->sorted();
 	sp_val *out = spv_dict();
 	size_t i;
 
@@ -325,15 +323,16 @@ static sp_val *sorted_dict(const sp_val *d)
  *            retrievable unit.
  */
 
-struct standard_index_manifest *standard_retrieval_rebuild_lexical_index(
-	struct standard_store *store, const char *standard_id, const char *revision,
-	const struct standard_retrieval_rebuild_lexical_index_opts *opts)
+StandardIndexManifest *StandardRetrieval::rebuild_lexical_index(StandardStore *store,
+									 const char *standard_id,
+									 const char *revision,
+									 const struct standard_retrieval_rebuild_lexical_index_opts *opts)
 {
 	struct standard_retrieval_rebuild_lexical_index_opts defaults = { 0 };
 	const char *indexer_version, *created_at;
-	struct standard_ingestion_manifest *source;
-	struct standard_index_manifest *manifest;
-	struct sp_vec *all, *units;
+	StandardIngestionManifest *source;
+	StandardIndexManifest *manifest;
+	Vec *all, *units;
 	sp_val *documents, *document_frequency, *index, *sorted_frequency;
 	char *config_fingerprint, *fingerprint;
 	int64_t total_length = 0;
@@ -346,7 +345,7 @@ struct standard_index_manifest *standard_retrieval_rebuild_lexical_index(
 						: STANDARD_RETRIEVAL_INDEXER_VERSION;
 	standard_progress_report(opts->progress, opts->progress_ctx, "verifying corpus", NULL,
 				 NULL);
-	source = standard_store_verify_corpus(store, standard_id, revision, false);
+	source = store->verify_corpus(standard_id, revision, false);
 
 	if (!source)
 		return NULL;
@@ -356,31 +355,31 @@ struct standard_index_manifest *standard_retrieval_rebuild_lexical_index(
 	 * provenance, but they are navigation, not normative text to retrieve.
 	 */
 
-	all = standard_store_load_units(store, standard_id, revision);
+	all = store->load_units(standard_id, revision);
 
 	if (!all)
 		return NULL;
 
-	units = sp_vec_new();
+	units = Vec::create();
 
 	for (i = 0; i < all->len; i++) {
-		struct standard_document_unit *unit = static_cast<struct standard_document_unit*>(all->items[i]);
+		StandardDocumentUnit *unit = static_cast<StandardDocumentUnit*>(all->items[i]);
 
 		if (unit->retrievable)
-			sp_vec_push(units, unit);
+			units->push(unit);
 	}
 
 	if (!units->len)
-		return static_cast<struct standard_index_manifest*>(sp_raise(&StandardStoreError, "canonical corpus has no retrievable units"));
+		return static_cast<StandardIndexManifest*>(sp_raise(&StandardStoreError, "canonical corpus has no retrievable units"));
 
 	documents = spv_dict();
 	document_frequency = spv_dict();
 
 	for (i = 0; i < units->len; i++) {
-		struct standard_document_unit *unit = static_cast<struct standard_document_unit*>(units->items[i]);
-		struct sp_strv *parts = sp_strv_new(), *tokens;
+		StandardDocumentUnit *unit = static_cast<StandardDocumentUnit*>(units->items[i]);
+		Strv *parts = Strv::create(), *tokens;
 		sp_val *frequencies = spv_dict();
-		struct sp_strv *terms;
+		Strv *terms;
 
 		standard_progress_report(opts->progress, opts->progress_ctx, "lexical index",
 					 spv_int((int64_t)i + 1), spv_int((int64_t)units->len));
@@ -391,11 +390,11 @@ struct standard_index_manifest *standard_retrieval_rebuild_lexical_index(
 		 * store recorded no grid.
 		 */
 
-		sp_strv_push(parts, sp_or(unit->section, ""));
-		sp_strv_extend(parts, unit->heading_path);
-		sp_strv_extend(parts, standard_vector_index_structural_context(unit));
-		sp_strv_push(parts, unit->text);
-		tokens = standard_retrieval_tokenize(sp_join(" ", parts));
+		parts->push(sp_or(unit->section, ""));
+		parts->extend(unit->heading_path);
+		parts->extend(standard_vector_index_structural_context(unit));
+		parts->push(unit->text);
+		tokens = StandardRetrieval::tokenize(sp_join(" ", parts));
 
 		for (j = 0; j < tokens->len; j++)
 			spv_set_int(frequencies, tokens->items[j],
@@ -421,10 +420,10 @@ struct standard_index_manifest *standard_retrieval_rebuild_lexical_index(
 		"average_document_length", spv_float((double)total_length / (double)units->len),
 		"documents", sorted_dict(documents),
 		"document_frequency", sorted_frequency,
-		"tokenizer_config", standard_retrieval_tokenizer_config(),
+		"tokenizer_config", StandardRetrieval::tokenizer_config(),
 		"bm25", spv_dict_of("k1", spv_float(1.5), "b", spv_float(0.75), NULL),
 		NULL);
-	config_fingerprint = standard_schema_sha256_json(standard_retrieval_tokenizer_config());
+	config_fingerprint = standard_schema_sha256_json(StandardRetrieval::tokenizer_config());
 
 	if (!config_fingerprint)
 		return NULL;
@@ -438,8 +437,8 @@ struct standard_index_manifest *standard_retrieval_rebuild_lexical_index(
 		return NULL;
 
 	created_at = !sp_empty(opts->created_at) ? opts->created_at
-						 : sp_datetime_now_iso(true, "seconds");
-	manifest = standard_index_manifest_new();
+						 : Datetime::now_iso(true, "seconds");
+	manifest = StandardIndexManifest::create();
 	manifest->standard_id = standard_id;
 	manifest->revision = revision;
 	manifest->source_pdf_sha256 = source->source_pdf_sha256;
@@ -451,10 +450,10 @@ struct standard_index_manifest *standard_retrieval_rebuild_lexical_index(
 	manifest->index_fingerprint = fingerprint;
 	manifest->created_at = created_at;
 
-	if (standard_index_manifest_post_init(manifest) < 0)
+	if (manifest->post_init() < 0)
 		return NULL;
 
-	if (standard_store_save_index(store, manifest, index) < 0)
+	if (store->save_index(manifest, index) < 0)
 		return NULL;
 
 	return manifest;
@@ -467,11 +466,11 @@ struct standard_index_manifest *standard_retrieval_rebuild_lexical_index(
  *         "lexical".
  */
 
-struct standard_search_result *standard_search_result_new(void)
+StandardSearchResult *StandardSearchResult::create()
 {
-	struct standard_search_result *self = SP_NEW(struct standard_search_result);
+	StandardSearchResult *self = SP_NEW(StandardSearchResult);
 
-	self->heading_path = sp_strv_new();
+	self->heading_path = Strv::create();
 	self->match_reason = "lexical";
 
 	return self;
@@ -492,36 +491,35 @@ static sp_val *str_or_none(const char *s)
 /**
  * @brief Serializes a search result.
  *
- * @param self  Search result.
  * @return A dict with one key per field, in the order a tool reports them.
  */
 
-sp_val *standard_search_result_to_val(const struct standard_search_result *self)
+sp_val *StandardSearchResult::to_val() const
 {
 	sp_val *d = spv_dict();
 
-	spv_set(d, "source_id", spv_str(self->source_id));
-	spv_set(d, "standard_id", spv_str(self->standard_id));
-	spv_set(d, "revision", spv_str(self->revision));
-	spv_set(d, "section", str_or_none(self->section));
-	spv_set(d, "page", spv_int(self->page));
-	spv_set(d, "heading_path", spv_from_strv(self->heading_path));
-	spv_set(d, "content_type", spv_str(self->content_type));
-	spv_set(d, "modality", spv_str(self->modality));
-	spv_set(d, "snippet", spv_str(self->snippet));
-	spv_set(d, "score", spv_float(self->score));
-	spv_set(d, "lexical_score", self->lexical_score);
-	spv_set(d, "vector_score", self->vector_score);
-	spv_set(d, "rank", spv_int(self->rank));
-	spv_set(d, "lexical_rank", self->lexical_rank);
-	spv_set(d, "vector_rank", self->vector_rank);
-	spv_set(d, "fused_rank", self->fused_rank);
-	spv_set(d, "match_reason", spv_str(self->match_reason));
-	spv_set(d, "exact_section_match", spv_bool(self->exact_section_match));
-	spv_set(d, "exact_term_match", spv_bool(self->exact_term_match));
-	spv_set(d, "parent_source_id", str_or_none(self->parent_source_id));
-	spv_set(d, "referenced_from", str_or_none(self->referenced_from));
-	spv_set(d, "cross_reference_relation", str_or_none(self->cross_reference_relation));
+	spv_set(d, "source_id", spv_str(this->source_id));
+	spv_set(d, "standard_id", spv_str(this->standard_id));
+	spv_set(d, "revision", spv_str(this->revision));
+	spv_set(d, "section", str_or_none(this->section));
+	spv_set(d, "page", spv_int(this->page));
+	spv_set(d, "heading_path", spv_from_strv(this->heading_path));
+	spv_set(d, "content_type", spv_str(this->content_type));
+	spv_set(d, "modality", spv_str(this->modality));
+	spv_set(d, "snippet", spv_str(this->snippet));
+	spv_set(d, "score", spv_float(this->score));
+	spv_set(d, "lexical_score", this->lexical_score);
+	spv_set(d, "vector_score", this->vector_score);
+	spv_set(d, "rank", spv_int(this->rank));
+	spv_set(d, "lexical_rank", this->lexical_rank);
+	spv_set(d, "vector_rank", this->vector_rank);
+	spv_set(d, "fused_rank", this->fused_rank);
+	spv_set(d, "match_reason", spv_str(this->match_reason));
+	spv_set(d, "exact_section_match", spv_bool(this->exact_section_match));
+	spv_set(d, "exact_term_match", spv_bool(this->exact_term_match));
+	spv_set(d, "parent_source_id", str_or_none(this->parent_source_id));
+	spv_set(d, "referenced_from", str_or_none(this->referenced_from));
+	spv_set(d, "cross_reference_relation", str_or_none(this->cross_reference_relation));
 
 	return d;
 }
@@ -533,12 +531,12 @@ sp_val *standard_search_result_to_val(const struct standard_search_result *self)
  *         capability and STANDARD_RETRIEVAL_NO_COMPLETION.
  */
 
-struct standard_search_response *standard_search_response_new(void)
+StandardSearchResponse *StandardSearchResponse::create()
 {
-	struct standard_search_response *self = SP_NEW(struct standard_search_response);
+	StandardSearchResponse *self = SP_NEW(StandardSearchResponse);
 
-	self->results = sp_vec_new();
-	self->expanded_cross_reference_ids = sp_strv_new();
+	self->results = Vec::create();
+	self->expanded_cross_reference_ids = Strv::create();
 	self->retrieval_capability = "";
 	self->evidence_completion = STANDARD_RETRIEVAL_NO_COMPLETION;
 
@@ -576,15 +574,15 @@ static const char *capability(const char *requested, const char *used)
  * @return The retrieval.
  */
 
-struct standard_retrieval *standard_retrieval_new(struct standard_store *store,
-						  struct local_standard_embedder *embedder,
-						  struct standard_retrieval_policy *policy)
+StandardRetrieval *StandardRetrieval::create(StandardStore *store,
+						     struct local_standard_embedder *embedder,
+						     StandardRetrievalPolicy *policy)
 {
-	struct standard_retrieval *self = SP_NEW(struct standard_retrieval);
+	StandardRetrieval *self = SP_NEW(StandardRetrieval);
 
 	self->store = store;
 	self->embedder = embedder;
-	self->policy = policy ? policy : standard_retrieval_policy_new();
+	self->policy = policy ? policy : StandardRetrievalPolicy::create();
 	self->last_response = NULL;
 	self->last_expansion = spv_dict();
 	self->completion = NULL;
@@ -605,13 +603,13 @@ struct standard_retrieval *standard_retrieval_new(struct standard_store *store,
  * @exception StandardStoreError, FileNotFoundError when the index is unavailable.
  */
 
-static struct sp_vec *lexical(struct standard_retrieval *self, const char *standard_id,
+static Vec *lexical(StandardRetrieval *self, const char *standard_id,
 			      const char *revision, const char *query, const char *section)
 {
 	sp_val *index, *document_frequency, *documents, *bm25;
-	struct sp_vec *all, *scored;
-	struct sp_map *units;
-	struct sp_strv *terms;
+	Vec *all, *scored;
+	Map *units;
+	Strv *terms;
 	const char *exact_section;
 	int64_t count;
 	double avg, k1, b;
@@ -619,10 +617,10 @@ static struct sp_vec *lexical(struct standard_retrieval *self, const char *stand
 	sp_val *document;
 	size_t j;
 
-	if (standard_store_load_index(self->store, standard_id, revision, false, NULL, &index) < 0)
+	if (self->store->load_index(standard_id, revision, false, NULL, &index) < 0)
 		return NULL;
 
-	all = standard_store_load_units(self->store, standard_id, revision);
+	all = self->store->load_units(standard_id, revision);
 
 	if (!all)
 		return NULL;
@@ -641,20 +639,20 @@ static struct sp_vec *lexical(struct standard_retrieval *self, const char *stand
 	 */
 
 	document_frequency = spv_get(index, "document_frequency");
-	terms = standard_query_expansion_expand(standard_retrieval_tokenize(query),
+	terms = standard_query_expansion_expand(StandardRetrieval::tokenize(query),
 						document_frequency, document_frequency, count,
 						query, &self->last_expansion);
 	bm25 = spv_get(index, "bm25");
 	k1 = spv_as_float(spv_get(bm25, "k1"), 0);
 	b = spv_as_float(spv_get(bm25, "b"), 0);
 	exact_section = exact_section_of(query);
-	scored = sp_vec_new();
+	scored = Vec::create();
 	documents = spv_get(index, "documents");
 	source_id = NULL;
 	document = NULL;
 
 	SPV_DICT_FOREACH(documents, source_id, document) {
-		struct standard_document_unit *unit = unit_at(units, source_id);
+		StandardDocumentUnit *unit = unit_at(units, source_id);
 		sp_val *document_terms = spv_get(document, "terms");
 		int64_t length = spv_as_int(spv_get(document, "length"), 0);
 		double score = 0.0;
@@ -692,12 +690,12 @@ static struct sp_vec *lexical(struct standard_retrieval *self, const char *stand
 			score += 1000;
 
 		if (score > 0)
-			sp_vec_push(scored, scored_new(score, source_id));
+			scored->push(scored_new(score, source_id));
 	}
 
-	sp_vec_sort(scored, cmp_scored, NULL);
+	scored->sort(cmp_scored, NULL);
 
-	return sp_vec_slice(scored, 0, self->policy->lexical_candidate_count);
+	return Vec::slice(scored, 0, self->policy->lexical_candidate_count);
 }
 
 /**
@@ -718,28 +716,28 @@ static struct sp_vec *lexical(struct standard_retrieval *self, const char *stand
  * @exception FileNotFoundError when the revision has no vector index.
  */
 
-static struct sp_vec *vector(struct standard_retrieval *self, const char *standard_id,
+static Vec *vector(StandardRetrieval *self, const char *standard_id,
 			     const char *revision, const char *query, const char *section)
 {
-	struct standard_vector_index_manifest *manifest;
-	const struct vector_matrix *matrix;
-	struct sp_vec *scored;
+	StandardVectorIndexManifest *manifest;
+	const VectorMatrix *matrix;
+	Vec *scored;
 	sp_val *index, *ids;
 	double *query_vector;
 	float *query32;
 	size_t dimension = 0, n, i, d;
-	struct sp_map *units = NULL;
+	Map *units = NULL;
 
 	if (!self->embedder)
-		return static_cast<struct sp_vec*>(sp_raise(&StandardStoreError, "no local standard embedder is configured"));
+		return static_cast<Vec*>(sp_raise(&StandardStoreError, "no local standard embedder is configured"));
 
-	if (standard_store_load_vector_index(self->store, standard_id, revision, false, &manifest,
+	if (self->store->load_vector_index(standard_id, revision, false, &manifest,
 					     &index) < 0)
 		return NULL;
 
 	if (!sp_streq(manifest->embedding_model_id, self->embedder->model_id) ||
 	    !sp_streq(manifest->embedding_model_revision, self->embedder->model_revision))
-		return static_cast<struct sp_vec*>(sp_raise(&StandardStoreError,
+		return static_cast<Vec*>(sp_raise(&StandardStoreError,
 				"configured embedding model does not match vector index"));
 
 	query_vector = self->embedder->embed_query(self->embedder->self, query, &dimension);
@@ -748,10 +746,10 @@ static struct sp_vec *vector(struct standard_retrieval *self, const char *standa
 		return NULL;
 
 	if ((int64_t)dimension != manifest->embedding_dimension)
-		return static_cast<struct sp_vec*>(sp_raise(&StandardStoreError, "vector dimension mismatch"));
+		return static_cast<Vec*>(sp_raise(&StandardStoreError, "vector dimension mismatch"));
 
 	ids = spv_get(index, "ids");
-	matrix = static_cast<const struct vector_matrix*>(spv_as_ptr(spv_get(index, "matrix")));
+	matrix = static_cast<const VectorMatrix*>(spv_as_ptr(spv_get(index, "matrix")));
 	n = spv_len(ids);
 
 	query32 = static_cast<float*>(sp_alloc_atomic(sizeof(float) * (dimension ? dimension : 1)));
@@ -760,7 +758,7 @@ static struct sp_vec *vector(struct standard_retrieval *self, const char *standa
 		query32[d] = (float)query_vector[d];
 
 	if (section) {
-		struct sp_vec *all = standard_store_load_units(self->store, standard_id, revision);
+		Vec *all = self->store->load_units(standard_id, revision);
 
 		if (!all)
 			return NULL;
@@ -768,7 +766,7 @@ static struct sp_vec *vector(struct standard_retrieval *self, const char *standa
 		units = units_by_id(all);
 	}
 
-	scored = sp_vec_new();
+	scored = Vec::create();
 
 	for (i = 0; i < n; i++) {
 		const char *source_id = spv_as_str(spv_at(ids, (int64_t)i));
@@ -776,7 +774,7 @@ static struct sp_vec *vector(struct standard_retrieval *self, const char *standa
 		float score = 0.0f;
 
 		if (units) {
-			struct standard_document_unit *unit = unit_at(units, source_id);
+			StandardDocumentUnit *unit = unit_at(units, source_id);
 
 			if (!unit)
 				return NULL;
@@ -788,14 +786,14 @@ static struct sp_vec *vector(struct standard_retrieval *self, const char *standa
 		for (d = 0; d < dimension; d++)
 			score += row[d] * query32[d];
 
-		sp_vec_push(scored, scored_new((double)score, source_id));
+		scored->push(scored_new((double)score, source_id));
 	}
 
 	/* A full sort breaks a tie at the cut by source id. */
 
-	sp_vec_sort(scored, cmp_scored, NULL);
+	scored->sort(cmp_scored, NULL);
 
-	return sp_vec_slice(scored, 0, self->policy->vector_candidate_count);
+	return Vec::slice(scored, 0, self->policy->vector_candidate_count);
 }
 
 /**
@@ -817,15 +815,15 @@ static bool vector_unavailable(void)
  * @return Source id to the rank, stored as an integer in the pointer.
  */
 
-static struct sp_map *ranks_of(const struct sp_vec *ranking)
+static Map *ranks_of(const Vec *ranking)
 {
-	struct sp_map *ranks = sp_map_new();
+	Map *ranks = Map::create();
 	size_t i;
 
 	for (i = 0; i < ranking->len; i++) {
 		const struct scored *item = static_cast<const struct scored*>(ranking->items[i]);
 
-		sp_map_set(ranks, item->source_id, (void *)(uintptr_t)(i + 1));
+		ranks->set(item->source_id, (void *)(uintptr_t)(i + 1));
 	}
 
 	return ranks;
@@ -838,15 +836,15 @@ static struct sp_map *ranks_of(const struct sp_vec *ranking)
  * @return Source id to the struct scored * holding its score.
  */
 
-static struct sp_map *scores_of(const struct sp_vec *ranking)
+static Map *scores_of(const Vec *ranking)
 {
-	struct sp_map *scores = sp_map_new();
+	Map *scores = Map::create();
 	size_t i;
 
 	for (i = 0; i < ranking->len; i++) {
 		struct scored *item = static_cast<struct scored*>(ranking->items[i]);
 
-		sp_map_set(scores, item->source_id, item);
+		scores->set(item->source_id, item);
 	}
 
 	return scores;
@@ -855,7 +853,7 @@ static struct sp_map *scores_of(const struct sp_vec *ranking)
 /** @brief What the final ordering of the primary hits needs to know. */
 
 struct order_ctx {
-	struct sp_map *units;      /**< Source id to struct standard_document_unit *. */
+	Map *units;      /**< Source id to StandardDocumentUnit *. */
 	const char *exact_section; /**< Section the query names, or NULL. */
 };
 
@@ -869,7 +867,7 @@ struct order_ctx {
 
 static int in_exact_section(const struct order_ctx *ctx, const char *source_id)
 {
-	const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(sp_map_get(ctx->units, source_id));
+	const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(ctx->units->get(source_id));
 
 	return ctx->exact_section && unit && sp_streq(unit->section, ctx->exact_section);
 }
@@ -909,16 +907,16 @@ static int cmp_ordered(const void *a, const void *b, void *ctx)
  * @return 0, or -1 with a pending error.
  */
 
-static int expand_cross_references(struct standard_retrieval *self, const char *standard_id,
-				   const char *revision, const struct sp_vec *primary,
-				   struct sp_vec *expanded)
+static int expand_cross_references(StandardRetrieval *self, const char *standard_id,
+				   const char *revision, const Vec *primary,
+				   Vec *expanded)
 {
 	int64_t limit = self->policy->cross_reference_expansion_limit;
-	struct sp_set *selected = sp_set_new();
+	Set *selected = Set::create();
 	sp_val *crossrefs, *entries;
 	size_t i;
 
-	if (standard_store_load_cross_reference_index(self->store, standard_id, revision, false,
+	if (self->store->load_cross_reference_index(standard_id, revision, false,
 						      NULL, &crossrefs) < 0) {
 		if (sp_err_is(&FileNotFoundError) || sp_err_is(&StandardStoreError)) {
 			sp_err_clear();
@@ -934,7 +932,7 @@ static int expand_cross_references(struct standard_retrieval *self, const char *
 	entries = spv_get(crossrefs, "entries");
 
 	for (i = 0; i < primary->len; i++)
-		sp_set_add(selected, ((const struct scored *)primary->items[i])->source_id);
+		Set::add(selected, ((const struct scored *)primary->items[i])->source_id);
 
 	for (i = 0; i < primary->len; i++) {
 		const char *source_id = ((const struct scored *)primary->items[i])->source_id;
@@ -948,15 +946,15 @@ static int expand_cross_references(struct standard_retrieval *self, const char *
 					const char *target_id = spv_as_str(target);
 					struct appended *item;
 
-					if (sp_set_has(selected, target_id))
+					if (Set::has(selected, target_id))
 						continue;
 
 					item = SP_NEW(struct appended);
 					item->score = 0.0;
 					item->source_id = target_id;
 					item->referenced_from = source_id;
-					sp_vec_push(expanded, item);
-					sp_set_add(selected, target_id);
+					expanded->push(item);
+					Set::add(selected, target_id);
 
 					if ((int64_t)expanded->len >= limit)
 						break;
@@ -987,7 +985,7 @@ static int expand_cross_references(struct standard_retrieval *self, const char *
  *         but any other error is left pending (test sp_err()).
  */
 
-static int64_t completion_budget(struct standard_retrieval *self, const char *standard_id,
+static int64_t completion_budget(StandardRetrieval *self, const char *standard_id,
 				 const char *revision)
 {
 	const char *configured = sp_strip(sp_env_get("SPEAR_STANDARD_EVIDENCE_COMPLETION", ""));
@@ -1001,7 +999,7 @@ static int64_t completion_budget(struct standard_retrieval *self, const char *st
 		return value > 0 ? value : 0;
 	}
 
-	declared = standard_store_load_retrieval_settings(self->store, standard_id, revision);
+	declared = self->store->load_retrieval_settings(standard_id, revision);
 
 	if (!declared) {
 		if (sp_err_is(&StandardStoreError))
@@ -1024,18 +1022,18 @@ static int64_t completion_budget(struct standard_retrieval *self, const char *st
  * @param query     The query.
  * @param primary   Source ids of the primary hits.
  * @param expanded  Vector of struct appended *, the cross references taken.
- * @param units     Vector of struct standard_document_unit *, the corpus.
+ * @param units     Vector of StandardDocumentUnit *, the corpus.
  * @param budget    Most companions to take.
  * @param key       Standard and revision the corpus belongs to.
- * @return A list of companion dicts, as completion_candidates() gives them;
+ * @return A list of companion dicts, as Completion::candidates() gives them;
  *         NULL with a pending error on failure.
  */
 
-static sp_val *companions(struct standard_retrieval *self, const char *query,
-			  const struct sp_strv *primary, const struct sp_vec *expanded,
-			  const struct sp_vec *units, int64_t budget, const char *key)
+static sp_val *companions(StandardRetrieval *self, const char *query,
+			  const Strv *primary, const Vec *expanded,
+			  const Vec *units, int64_t budget, const char *key)
 {
-	struct sp_set *already;
+	Set *already;
 	sp_val *found;
 	size_t i;
 
@@ -1048,9 +1046,9 @@ static sp_val *companions(struct standard_retrieval *self, const char *query,
 		sp_val *dicts = spv_list();
 
 		for (i = 0; i < units->len; i++)
-			spv_append(dicts, standard_document_unit_to_val(static_cast<const struct standard_document_unit*>(units->items[i])));
+			spv_append(dicts, (static_cast<const StandardDocumentUnit*>(units->items[i]))->to_val());
 
-		self->completion = completion_new(dicts);
+		self->completion = Completion::create(dicts);
 
 		if (!self->completion)
 			return NULL;
@@ -1058,12 +1056,12 @@ static sp_val *companions(struct standard_retrieval *self, const char *query,
 		self->completion_key = sp_strdup(key);
 	}
 
-	already = sp_set_from_strv(primary);
+	already = Set::from_strv(primary);
 
 	for (i = 0; i < expanded->len; i++)
-		sp_set_add(already, ((const struct appended *)expanded->items[i])->source_id);
+		Set::add(already, ((const struct appended *)expanded->items[i])->source_id);
 
-	found = completion_candidates(self->completion, query, sp_set_items(already));
+	found = self->completion->candidates(query, Set::items(already));
 
 	if (!found)
 		return NULL;
@@ -1102,7 +1100,7 @@ static char *snippet_of(const char *text)
  * @return Its retrieval fingerprint, or its index fingerprint when that is absent.
  */
 
-static const char *fingerprint_of(const struct standard_binding *binding)
+static const char *fingerprint_of(const StandardBinding *binding)
 {
 	return !sp_empty(binding->retrieval_fingerprint) ? binding->retrieval_fingerprint
 							 : binding->index_fingerprint;
@@ -1121,23 +1119,23 @@ static const char *fingerprint_of(const struct standard_binding *binding)
  * @return The response; NULL with a pending error on failure.
  */
 
-static struct standard_search_response *
-exact_source(struct standard_retrieval *self, const char *standard_id, const char *revision,
+static StandardSearchResponse *
+exact_source(StandardRetrieval *self, const char *standard_id, const char *revision,
 	     const char *source_id, const char *section, const char *mode,
-	     const struct standard_binding *binding)
+	     const StandardBinding *binding)
 {
-	struct standard_document_unit *unit;
-	struct standard_search_response *response;
+	StandardDocumentUnit *unit;
+	StandardSearchResponse *response;
 
-	unit = standard_store_resolve_source(self->store, standard_id, revision, source_id);
+	unit = self->store->resolve_source(standard_id, revision, source_id);
 
 	if (!unit)
 		return NULL;
 
-	response = standard_search_response_new();
+	response = StandardSearchResponse::create();
 
 	if (!(section && !same_section(unit->section, section))) {
-		struct standard_search_result *result = standard_search_result_new();
+		StandardSearchResult *result = StandardSearchResult::create();
 
 		result->source_id = unit->source_id;
 		result->standard_id = unit->standard_id;
@@ -1155,7 +1153,7 @@ exact_source(struct standard_retrieval *self, const char *standard_id, const cha
 		result->match_reason = "exact_source";
 		result->exact_section_match = false;
 		result->exact_term_match = true;
-		sp_vec_push(response->results, result);
+		response->results->push(result);
 	}
 
 	response->retrieval_mode_requested = mode;
@@ -1187,18 +1185,18 @@ exact_source(struct standard_retrieval *self, const char *standard_id, const cha
  *            lexical index or the source a direct lookup names.
  */
 
-struct standard_search_response *
-standard_retrieval_search_response(struct standard_retrieval *self, const char *standard_id,
+StandardSearchResponse *
+standard_retrieval_search_response(StandardRetrieval *self, const char *standard_id,
 				   const char *revision, const char *query,
 				   const struct standard_retrieval_search_opts *opts)
 {
 	struct standard_retrieval_search_opts defaults = { 0 };
-	struct standard_search_response *response;
-	struct standard_binding *binding;
-	struct sp_vec *lexical_hits, *vector_hits, *ordered, *primary, *expanded, *all, *hits;
-	struct sp_map *lr, *vr, *ls, *vs, *units, *relations;
-	struct sp_strv *primary_ids;
-	struct sp_set *query_terms;
+	StandardSearchResponse *response;
+	StandardBinding *binding;
+	Vec *lexical_hits, *vector_hits, *ordered, *primary, *expanded, *all, *hits;
+	Map *lr, *vr, *ls, *vs, *units, *relations;
+	Strv *primary_ids;
+	Set *query_terms;
 	struct order_ctx order;
 	const char *mode, *used, *section, *stripped, *exact_section;
 	bool expand;
@@ -1215,22 +1213,22 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 	stripped = sp_strip(sp_or(query, ""));
 
 	if (!*stripped)
-		return static_cast<struct standard_search_response*>(sp_raise(&ValueError, "standard search query must not be empty"));
+		return static_cast<StandardSearchResponse*>(sp_raise(&ValueError, "standard search query must not be empty"));
 
 	limit = opts->limit ? spv_as_int(opts->limit, 0) : self->policy->final_top_k;
 
 	if (!(1 <= limit && limit <= 20) ||
 	    !(sp_streq(mode, "lexical") || sp_streq(mode, "vector") || sp_streq(mode, "hybrid")))
-		return static_cast<struct standard_search_response*>(sp_raise(&ValueError, "invalid standard retrieval limit or mode"));
+		return static_cast<StandardSearchResponse*>(sp_raise(&ValueError, "invalid standard retrieval limit or mode"));
 
-	binding = standard_store_binding(self->store, standard_id, revision, NULL);
+	binding = self->store->binding(standard_id, revision, NULL);
 
 	if (!binding)
 		return NULL;
 
 	/* A bare source id is a direct lookup, not a search. */
 
-	if (sp_re_fullmatch(source_query(), stripped))
+	if (source_query()->fullmatch(stripped))
 		return exact_source(self, standard_id, revision, stripped, section, mode, binding);
 
 	if (!sp_streq(mode, "vector")) {
@@ -1239,10 +1237,10 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 		if (!lexical_hits)
 			return NULL;
 	} else {
-		lexical_hits = sp_vec_new();
+		lexical_hits = Vec::create();
 	}
 
-	vector_hits = sp_vec_new();
+	vector_hits = Vec::create();
 	used = mode;
 
 	/*
@@ -1251,7 +1249,7 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 	 */
 
 	if (!sp_streq(mode, "lexical")) {
-		struct sp_vec *got = vector(self, standard_id, revision, query, section);
+		Vec *got = vector(self, standard_id, revision, query, section);
 
 		if (got) {
 			vector_hits = got;
@@ -1282,39 +1280,39 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 	 */
 
 	if (sp_streq(used, "lexical") || sp_streq(used, "lexical_fallback")) {
-		ordered = sp_vec_copy(lexical_hits);
+		ordered = lexical_hits->copy();
 	} else if (sp_streq(used, "vector")) {
-		ordered = sp_vec_copy(vector_hits);
+		ordered = vector_hits->copy();
 	} else {
-		struct sp_set *ids = sp_set_new();
-		struct sp_strv *members;
+		Set *ids = Set::create();
+		Strv *members;
 
 		for (i = 0; i < lexical_hits->len; i++)
-			sp_set_add(ids, ((const struct scored *)lexical_hits->items[i])->source_id);
+			Set::add(ids, ((const struct scored *)lexical_hits->items[i])->source_id);
 
 		for (i = 0; i < vector_hits->len; i++)
-			sp_set_add(ids, ((const struct scored *)vector_hits->items[i])->source_id);
+			Set::add(ids, ((const struct scored *)vector_hits->items[i])->source_id);
 
-		members = sp_set_items(ids);
-		ordered = sp_vec_new();
+		members = Set::items(ids);
+		ordered = Vec::create();
 
 		for (i = 0; i < members->len; i++) {
 			const char *sid = members->items[i];
 			double fused = 0;
 
-			if (sp_map_has(lr, sid))
+			if (lr->has(sid))
 				fused += 1.0 / (double)(self->policy->rrf_constant +
-							(int64_t)(uintptr_t)sp_map_get(lr, sid));
+							(int64_t)(uintptr_t)lr->get(sid));
 
-			if (sp_map_has(vr, sid))
+			if (vr->has(sid))
 				fused += 1.0 / (double)(self->policy->rrf_constant +
-							(int64_t)(uintptr_t)sp_map_get(vr, sid));
+							(int64_t)(uintptr_t)vr->get(sid));
 
-			sp_vec_push(ordered, scored_new(fused, sid));
+			ordered->push(scored_new(fused, sid));
 		}
 	}
 
-	all = standard_store_load_units(self->store, standard_id, revision);
+	all = self->store->load_units(standard_id, revision);
 
 	if (!all)
 		return NULL;
@@ -1329,9 +1327,9 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 
 	order.units = units;
 	order.exact_section = exact_section;
-	sp_vec_sort(ordered, cmp_ordered, &order);
-	primary = sp_vec_slice(ordered, 0, limit);
-	expanded = sp_vec_new();
+	ordered->sort(cmp_ordered, &order);
+	primary = Vec::slice(ordered, 0, limit);
+	expanded = Vec::create();
 
 	if (expand && primary->len) {
 		if (expand_cross_references(self, standard_id, revision, primary, expanded) < 0)
@@ -1348,10 +1346,10 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 	if (sp_err())
 		return NULL;
 
-	primary_ids = sp_strv_new();
+	primary_ids = Strv::create();
 
 	for (i = 0; i < primary->len; i++)
-		sp_strv_push(primary_ids, ((const struct scored *)primary->items[i])->source_id);
+		primary_ids->push(((const struct scored *)primary->items[i])->source_id);
 
 	found = companions(self, query, primary_ids, expanded, all, budget,
 			   sp_cat(standard_id, "\n", revision, NULL));
@@ -1359,13 +1357,13 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 	if (!found)
 		return NULL;
 
-	query_terms = sp_set_from_strv(standard_retrieval_tokenize(query));
-	relations = sp_map_new();
+	query_terms = Set::from_strv(StandardRetrieval::tokenize(query));
+	relations = Map::create();
 
 	SPV_LIST_FOREACH(found, item)
-		sp_map_set(relations, spv_get_str(item, "source_id"), item);
+		relations->set(spv_get_str(item, "source_id"), item);
 
-	hits = sp_vec_new();
+	hits = Vec::create();
 
 	for (i = 0; i < primary->len; i++) {
 		const struct scored *item = static_cast<const struct scored*>(primary->items[i]);
@@ -1373,10 +1371,10 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 
 		hit->score = item->score;
 		hit->source_id = item->source_id;
-		sp_vec_push(hits, hit);
+		hits->push(hit);
 	}
 
-	sp_vec_extend(hits, expanded);
+	hits->extend(expanded);
 
 	SPV_LIST_FOREACH(found, item) {
 		struct appended *hit = SP_NEW(struct appended);
@@ -1384,16 +1382,16 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 		hit->score = 0.0;
 		hit->source_id = spv_get_str(item, "source_id");
 		hit->referenced_from = spv_get_str(item, "reached_from");
-		sp_vec_push(hits, hit);
+		hits->push(hit);
 	}
 
-	response = standard_search_response_new();
+	response = StandardSearchResponse::create();
 
 	for (i = 0; i < hits->len; i++) {
 		const struct appended *hit = static_cast<const struct appended*>(hits->items[i]);
 		int64_t rank = (int64_t)i + 1;
-		struct standard_document_unit *unit = unit_at(units, hit->source_id);
-		struct standard_search_result *result;
+		StandardDocumentUnit *unit = unit_at(units, hit->source_id);
+		StandardSearchResult *result;
 		sp_val *companion;
 		bool exact, exact_term;
 
@@ -1401,11 +1399,11 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 			return NULL;
 
 		exact = exact_section && sp_streq(unit->section, exact_section);
-		exact_term = sp_set_len(query_terms) &&
-			     sp_set_issubset(query_terms,
-					     sp_set_from_strv(standard_retrieval_tokenize(unit->text)));
-		companion = static_cast<sp_val*>(sp_map_get(relations, hit->source_id));
-		result = standard_search_result_new();
+		exact_term = Set::len(query_terms) &&
+			     query_terms->issubset(
+					     Set::from_strv(StandardRetrieval::tokenize(unit->text)));
+		companion = static_cast<sp_val*>(relations->get(hit->source_id));
+		result = StandardSearchResult::create();
 		result->source_id = unit->source_id;
 		result->standard_id = unit->standard_id;
 		result->revision = unit->revision;
@@ -1419,11 +1417,11 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 		result->rank = rank;
 		result->parent_source_id = unit->parent_source_id;
 
-		if (sp_map_has(lr, hit->source_id))
-			result->lexical_rank = spv_int((int64_t)(uintptr_t)sp_map_get(lr, hit->source_id));
+		if (lr->has(hit->source_id))
+			result->lexical_rank = spv_int((int64_t)(uintptr_t)lr->get(hit->source_id));
 
-		if (sp_map_has(vr, hit->source_id))
-			result->vector_rank = spv_int((int64_t)(uintptr_t)sp_map_get(vr, hit->source_id));
+		if (vr->has(hit->source_id))
+			result->vector_rank = spv_int((int64_t)(uintptr_t)vr->get(hit->source_id));
 
 		if (sp_streq(used, "hybrid") && !hit->referenced_from)
 			result->fused_rank = spv_int(rank);
@@ -1434,9 +1432,9 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 			result->match_reason = "cross_reference";
 		else if (exact)
 			result->match_reason = "exact_section";
-		else if (sp_map_has(lr, hit->source_id) && sp_map_has(vr, hit->source_id))
+		else if (lr->has(hit->source_id) && vr->has(hit->source_id))
 			result->match_reason = "hybrid";
-		else if (sp_map_has(vr, hit->source_id))
+		else if (vr->has(hit->source_id))
 			result->match_reason = "vector";
 		else
 			result->match_reason = "lexical";
@@ -1446,15 +1444,15 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 		result->referenced_from = hit->referenced_from;
 		result->cross_reference_relation = hit->referenced_from ? "direct_one_hop" : NULL;
 
-		if (sp_map_has(ls, hit->source_id))
+		if (ls->has(hit->source_id))
 			result->lexical_score = spv_float(round_to(
-				((const struct scored *)sp_map_get(ls, hit->source_id))->score, 8));
+				((const struct scored *)ls->get(hit->source_id))->score, 8));
 
-		if (sp_map_has(vs, hit->source_id))
+		if (vs->has(hit->source_id))
 			result->vector_score = spv_float(round_to(
-				((const struct scored *)sp_map_get(vs, hit->source_id))->score, 8));
+				((const struct scored *)vs->get(hit->source_id))->score, 8));
 
-		sp_vec_push(response->results, result);
+		response->results->push(result);
 	}
 
 	response->retrieval_mode_requested = mode;
@@ -1463,7 +1461,7 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 	response->vector_candidate_count = (int64_t)vector_hits->len;
 
 	for (i = 0; i < expanded->len; i++)
-		sp_strv_push(response->expanded_cross_reference_ids,
+		response->expanded_cross_reference_ids->push(
 			     ((const struct appended *)expanded->items[i])->source_id);
 
 	response->retrieval_fingerprint = fingerprint_of(binding);
@@ -1480,24 +1478,22 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 /**
  * @brief Retrieves against the bound standard and gives the results alone.
  *
- * @param self         Retrieval.
  * @param standard_id  Identifier of the standard.
  * @param revision     Revision of the standard.
  * @param query        What to search for.
  * @param opts         Options; NULL for the defaults.
- * @return Vector of struct standard_search_result *, by rank; NULL with a
+ * @return Vector of StandardSearchResult *, by rank; NULL with a
  *         pending error on failure.
  * @exception ValueError when the query is blank, or the limit or the mode is invalid.
  * @exception StandardStoreError as standard_retrieval_search_response().
  */
 
-struct sp_vec *standard_retrieval_search(struct standard_retrieval *self,
-					 const char *standard_id, const char *revision,
+Vec *StandardRetrieval::search(const char *standard_id, const char *revision,
 					 const char *query,
 					 const struct standard_retrieval_search_opts *opts)
 {
-	struct standard_search_response *response =
-		standard_retrieval_search_response(self, standard_id, revision, query, opts);
+	StandardSearchResponse *response =
+		standard_retrieval_search_response(this, standard_id, revision, query, opts);
 
 	return response ? response->results : NULL;
 }
@@ -1514,10 +1510,10 @@ struct sp_vec *standard_retrieval_search(struct standard_retrieval *self,
  * @return Its dict, with "citation_rendered" when a citation could be made.
  */
 
-static sp_val *with_citation(const struct standard_document_unit *unit)
+static sp_val *with_citation(const StandardDocumentUnit *unit)
 {
-	sp_val *payload = standard_document_unit_to_val(unit);
-	struct standard_citation *citation = standard_citation_new();
+	sp_val *payload = unit->to_val();
+	StandardCitation *citation = StandardCitation::create();
 	char *rendered;
 
 	citation->standard_id = unit->standard_id;
@@ -1526,8 +1522,8 @@ static sp_val *with_citation(const struct standard_document_unit *unit)
 	citation->page = unit->page;
 	citation->source_id = unit->source_id;
 
-	if (standard_citation_post_init(citation) < 0 ||
-	    !(rendered = standard_citation_render(citation))) {
+	if (citation->post_init() < 0 ||
+	    !(rendered = citation->render())) {
 		if (sp_err_is(&StandardSchemaError) || sp_err_is(&TypeError) ||
 		    sp_err_is(&ValueError))
 			sp_err_clear();
@@ -1551,7 +1547,7 @@ static sp_val *with_citation(const struct standard_document_unit *unit)
 
 static int cmp_reading_order(const void *a, const void *b, void *ctx)
 {
-	const struct standard_document_unit *x = static_cast<const struct standard_document_unit*>(a), *y = static_cast<const struct standard_document_unit*>(b);
+	const StandardDocumentUnit *x = static_cast<const StandardDocumentUnit*>(a), *y = static_cast<const StandardDocumentUnit*>(b);
 	int c;
 
 	if (x->page != y->page)
@@ -1572,7 +1568,6 @@ static int cmp_reading_order(const void *a, const void *b, void *ctx)
  * under "citation_rendered"; a unit whose identity will not make a citation
  * is returned without one.
  *
- * @param self            Retrieval.
  * @param standard_id     Identifier of the standard.
  * @param revision        Revision of the standard.
  * @param source_id       Unit to read.
@@ -1585,24 +1580,23 @@ static int cmp_reading_order(const void *a, const void *b, void *ctx)
  * @exception StandardStoreError when the source does not resolve.
  */
 
-sp_val *standard_retrieval_fetch(struct standard_retrieval *self, const char *standard_id,
-				 const char *revision, const char *source_id,
-				 bool include_parent, int64_t neighbor_limit)
+sp_val *StandardRetrieval::fetch(const char *standard_id, const char *revision,
+				 const char *source_id, bool include_parent, int64_t neighbor_limit)
 {
-	struct standard_document_unit *unit, *parent_unit = NULL;
-	struct standard_citation *citation;
-	struct sp_vec *ordered, *window;
+	StandardDocumentUnit *unit, *parent_unit = NULL;
+	StandardCitation *citation;
+	Vec *ordered, *window;
 	sp_val *parent = NULL, *neighbors, *resolved, *unresolved, *crossrefs;
 	int64_t position = -1;
 	size_t i;
 
-	unit = standard_store_resolve_source(self->store, standard_id, revision, source_id);
+	unit = this->store->resolve_source(standard_id, revision, source_id);
 
 	if (!unit)
 		return NULL;
 
 	if (include_parent && !sp_empty(unit->parent_source_id)) {
-		parent_unit = standard_store_resolve_source(self->store, standard_id, revision,
+		parent_unit = this->store->resolve_source(standard_id, revision,
 							    unit->parent_source_id);
 
 		if (!parent_unit)
@@ -1612,16 +1606,16 @@ sp_val *standard_retrieval_fetch(struct standard_retrieval *self, const char *st
 	if (parent_unit)
 		parent = with_citation(parent_unit);
 
-	ordered = standard_store_load_units(self->store, standard_id, revision);
+	ordered = this->store->load_units(standard_id, revision);
 
 	if (!ordered)
 		return NULL;
 
-	ordered = sp_vec_copy(ordered);
-	sp_vec_sort(ordered, cmp_reading_order, NULL);
+	ordered = ordered->copy();
+	ordered->sort(cmp_reading_order, NULL);
 
 	for (i = 0; i < ordered->len; i++) {
-		if (sp_streq(((const struct standard_document_unit *)ordered->items[i])->source_id,
+		if (sp_streq(((const StandardDocumentUnit *)ordered->items[i])->source_id,
 			     source_id)) {
 			position = (int64_t)i;
 			break;
@@ -1631,13 +1625,13 @@ sp_val *standard_retrieval_fetch(struct standard_retrieval *self, const char *st
 	if (position < 0)
 		return static_cast<sp_val*>(sp_raise(&StopIteration, "%s", ""));
 
-	window = sp_vec_slice(ordered, position - neighbor_limit > 0 ? position - neighbor_limit : 0,
+	window = Vec::slice(ordered, position - neighbor_limit > 0 ? position - neighbor_limit : 0,
 			      position);
-	sp_vec_extend(window, sp_vec_slice(ordered, position + 1, position + 1 + neighbor_limit));
+	window->extend(Vec::slice(ordered, position + 1, position + 1 + neighbor_limit));
 	neighbors = spv_list();
 
 	for (i = 0; i < window->len; i++) {
-		const struct standard_document_unit *item = static_cast<const struct standard_document_unit*>(window->items[i]);
+		const StandardDocumentUnit *item = static_cast<const StandardDocumentUnit*>(window->items[i]);
 
 		if (same_section(item->section, unit->section))
 			spv_append(neighbors, with_citation(item));
@@ -1646,7 +1640,7 @@ sp_val *standard_retrieval_fetch(struct standard_retrieval *self, const char *st
 	resolved = spv_list();
 	unresolved = spv_list();
 
-	if (standard_store_load_cross_reference_index(self->store, standard_id, revision, false,
+	if (this->store->load_cross_reference_index(standard_id, revision, false,
 						      NULL, &crossrefs) < 0) {
 		if (!(sp_err_is(&FileNotFoundError) || sp_err_is(&StandardStoreError)))
 			return NULL;
@@ -1674,26 +1668,25 @@ sp_val *standard_retrieval_fetch(struct standard_retrieval *self, const char *st
 		}
 	}
 
-	citation = standard_citation_new();
+	citation = StandardCitation::create();
 	citation->standard_id = unit->standard_id;
 	citation->revision = unit->revision;
 	citation->section = unit->section;
 	citation->page = unit->page;
 	citation->source_id = unit->source_id;
 
-	if (standard_citation_post_init(citation) < 0)
+	if (citation->post_init() < 0)
 		return NULL;
 
 	return spv_dict_of("unit", with_citation(unit), "parent", parent, "neighbors", neighbors,
 			   "resolved_cross_references", resolved,
 			   "unresolved_cross_references", unresolved,
-			   "citation", standard_citation_to_val(citation), NULL);
+			   "citation", citation->to_val(), NULL);
 }
 
 /**
  * @brief Builds the citation of one unit.
  *
- * @param self         Retrieval.
  * @param standard_id  Identifier of the standard.
  * @param revision     Revision of the standard.
  * @param source_id    Unit to cite.
@@ -1702,26 +1695,25 @@ sp_val *standard_retrieval_fetch(struct standard_retrieval *self, const char *st
  * @exception StandardSchemaError when the unit's identity does not make a citation.
  */
 
-struct standard_citation *standard_retrieval_cite(struct standard_retrieval *self,
-						  const char *standard_id, const char *revision,
+StandardCitation *StandardRetrieval::cite(const char *standard_id, const char *revision,
 						  const char *source_id)
 {
-	struct standard_document_unit *unit;
-	struct standard_citation *citation;
+	StandardDocumentUnit *unit;
+	StandardCitation *citation;
 
-	unit = standard_store_resolve_source(self->store, standard_id, revision, source_id);
+	unit = this->store->resolve_source(standard_id, revision, source_id);
 
 	if (!unit)
 		return NULL;
 
-	citation = standard_citation_new();
+	citation = StandardCitation::create();
 	citation->standard_id = unit->standard_id;
 	citation->revision = unit->revision;
 	citation->section = unit->section;
 	citation->page = unit->page;
 	citation->source_id = unit->source_id;
 
-	if (standard_citation_post_init(citation) < 0)
+	if (citation->post_init() < 0)
 		return NULL;
 
 	return citation;

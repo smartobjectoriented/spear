@@ -30,25 +30,7 @@ struct deadline {
 };
 
 /**
- * @brief Lock without an owner: a flag guarded by a mutex.
- */
-
-struct sp_lock {
-	pthread_mutex_t mutex;
-	pthread_cond_t cv;
-	bool locked;
-};
-
-/**
- * @brief Reentrant lock.
- */
-
-struct sp_rlock {
-	pthread_mutex_t mutex;
-};
-
-/**
- * @brief One thread blocked in sp_cond_wait(); lives on that thread's stack.
+ * @brief One thread blocked in Cond::wait(); lives on that thread's stack.
  */
 
 struct waiter {
@@ -56,62 +38,13 @@ struct waiter {
 	bool notified;
 };
 
-/**
- * @brief Condition with its reentrant lock and the queue of its waiters.
- */
-
-struct sp_cond {
-	pthread_mutex_t mutex; /**< Recursive: the lock of the condition. */
-	pthread_cond_t cv;
-	pthread_t owner;
-	int depth;             /**< Times the owner took the lock. */
-	struct waiter *head;   /**< Waiters, oldest first. */
-	struct waiter *tail;
-};
-
-/**
- * @brief Flag threads can wait for.
- */
-
-struct sp_event {
-	pthread_mutex_t mutex;
-	pthread_cond_t cv;
-	bool flag;
-};
-
-/**
- * @brief Unbounded FIFO of pointers.
- */
-
-struct sp_queue {
-	pthread_mutex_t mutex;
-	pthread_cond_t cv;
-	struct sp_vec *items;
-	size_t head; /**< Index of the oldest item. */
-};
-
-/**
- * @brief A thread and what a join waits on.
- */
-
-struct sp_thread {
-	const char *name;
-	bool daemon;
-	sp_thread_target_fn target;
-	void *ctx;
-	pthread_mutex_t mutex;
-	pthread_cond_t cv;
-	bool started;
-	bool done;
-};
-
-static thread_local struct sp_thread *tls_current;
+static thread_local Thread *tls_current;
 static thread_local int tls_is_main = -1;
 
 static pthread_mutex_t registry_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct sp_thread *main_thread;
-static struct sp_vec *foreground; /* struct sp_thread: running, joined at exit */
-static struct sp_vec *dummies;    /* struct sp_thread: keeps foreign threads' objects alive */
+static Thread *main_thread;
+static Vec *foreground; /* Thread: running, joined at exit */
+static Vec *dummies;    /* Thread: keeps foreign threads' objects alive */
 static int thread_counter;
 static int dummy_counter;
 static bool exit_hook_set;
@@ -263,9 +196,9 @@ static int wait_step(pthread_cond_t *cv, pthread_mutex_t *mutex, const struct de
  * @return The lock.
  */
 
-struct sp_lock *sp_lock_new(void)
+Lock *Lock::create()
 {
-	struct sp_lock *lock = SP_NEW(struct sp_lock);
+	Lock *lock = SP_NEW(Lock);
 
 	pthread_mutex_init(&lock->mutex, NULL);
 	cv_init(&lock->cv);
@@ -281,7 +214,7 @@ struct sp_lock *sp_lock_new(void)
  * @param lock  Lock.
  */
 
-void sp_lock_acquire(struct sp_lock *lock)
+void Lock::acquire(Lock *lock)
 {
 	pthread_mutex_lock(&lock->mutex);
 
@@ -302,7 +235,7 @@ void sp_lock_acquire(struct sp_lock *lock)
  * @return true when the lock was taken.
  */
 
-bool sp_lock_acquire_timeout(struct sp_lock *lock, double timeout)
+bool Lock::acquire_timeout(Lock *lock, double timeout)
 {
 	struct deadline dl = deadline_in(timeout);
 	bool taken;
@@ -335,7 +268,7 @@ bool sp_lock_acquire_timeout(struct sp_lock *lock, double timeout)
  * @exception RuntimeError "release unlocked lock" when it is not held.
  */
 
-int sp_lock_release(struct sp_lock *lock)
+int Lock::release(Lock *lock)
 {
 	bool held;
 
@@ -358,7 +291,7 @@ int sp_lock_release(struct sp_lock *lock)
  * @return true when it is held.
  */
 
-bool sp_lock_locked(struct sp_lock *lock)
+bool Lock::get_locked(Lock *lock)
 {
 	bool held;
 
@@ -375,9 +308,9 @@ bool sp_lock_locked(struct sp_lock *lock)
  * @return The lock.
  */
 
-struct sp_rlock *sp_rlock_new(void)
+Rlock *Rlock::create()
 {
-	struct sp_rlock *lock = SP_NEW(struct sp_rlock);
+	Rlock *lock = SP_NEW(Rlock);
 
 	recursive_init(&lock->mutex);
 
@@ -390,13 +323,13 @@ struct sp_rlock *sp_rlock_new(void)
  * @param lock  Lock.
  */
 
-void sp_rlock_acquire(struct sp_rlock *lock)
+void Rlock::acquire(Rlock *lock)
 {
 	pthread_mutex_lock(&lock->mutex);
 }
 
 /**
- * @brief Undoes one sp_rlock_acquire().
+ * @brief Undoes one Rlock::acquire().
  *
  * @param lock  Lock.
  * @return 0, or -1 with a pending error.
@@ -404,7 +337,7 @@ void sp_rlock_acquire(struct sp_rlock *lock)
  *            thread does not own it.
  */
 
-int sp_rlock_release(struct sp_rlock *lock)
+int Rlock::release(Rlock *lock)
 {
 	if (pthread_mutex_unlock(&lock->mutex) != 0)
 		return SP_RAISE_INT(&RuntimeError, "cannot release un-acquired lock");
@@ -418,9 +351,9 @@ int sp_rlock_release(struct sp_rlock *lock)
  * @return The condition.
  */
 
-struct sp_cond *sp_cond_new(void)
+Cond *Cond::create()
 {
-	struct sp_cond *cond = SP_NEW(struct sp_cond);
+	Cond *cond = SP_NEW(Cond);
 
 	recursive_init(&cond->mutex);
 	cv_init(&cond->cv);
@@ -435,7 +368,7 @@ struct sp_cond *sp_cond_new(void)
  * @return true when the caller owns the lock.
  */
 
-static bool cond_owned(const struct sp_cond *cond)
+static bool cond_owned(const Cond *cond)
 {
 	return cond->depth > 0 && pthread_equal(cond->owner, pthread_self());
 }
@@ -446,7 +379,7 @@ static bool cond_owned(const struct sp_cond *cond)
  * @param cond  Condition.
  */
 
-void sp_cond_acquire(struct sp_cond *cond)
+void Cond::acquire(Cond *cond)
 {
 	pthread_mutex_lock(&cond->mutex);
 	cond->owner = pthread_self();
@@ -461,7 +394,7 @@ void sp_cond_acquire(struct sp_cond *cond)
  * @exception RuntimeError "cannot release un-acquired lock".
  */
 
-int sp_cond_release(struct sp_cond *cond)
+int Cond::release(Cond *cond)
 {
 	if (!cond_owned(cond))
 		return SP_RAISE_INT(&RuntimeError, "cannot release un-acquired lock");
@@ -486,7 +419,7 @@ int sp_cond_release(struct sp_cond *cond)
  * @exception KeyboardInterrupt in the main thread.
  */
 
-bool sp_cond_wait(struct sp_cond *cond, double timeout)
+bool Cond::wait(Cond *cond, double timeout)
 {
 	struct deadline dl = deadline_in(timeout);
 	struct waiter self = { NULL, false };
@@ -556,7 +489,7 @@ bool sp_cond_wait(struct sp_cond *cond, double timeout)
  * @exception RuntimeError "cannot notify on un-acquired lock".
  */
 
-int sp_cond_notify(struct sp_cond *cond, size_t n)
+int Cond::notify(Cond *cond, size_t n)
 {
 	if (!cond_owned(cond))
 		return SP_RAISE_INT(&RuntimeError, "cannot notify on un-acquired lock");
@@ -580,14 +513,13 @@ int sp_cond_notify(struct sp_cond *cond, size_t n)
 /**
  * @brief Wakes every waiting thread: cond.notify_all().
  *
- * @param cond  Condition, locked by the caller.
  * @return 0, or -1 with a pending error.
  * @exception RuntimeError "cannot notify on un-acquired lock".
  */
 
-int sp_cond_notify_all(struct sp_cond *cond)
+int Cond::notify_all()
 {
-	return sp_cond_notify(cond, (size_t)-1);
+	return Cond::notify(this, (size_t)-1);
 }
 
 /**
@@ -596,9 +528,9 @@ int sp_cond_notify_all(struct sp_cond *cond)
  * @return The event.
  */
 
-struct sp_event *sp_event_new(void)
+Event *Event::create()
 {
-	struct sp_event *event = SP_NEW(struct sp_event);
+	Event *event = SP_NEW(Event);
 
 	pthread_mutex_init(&event->mutex, NULL);
 	cv_init(&event->cv);
@@ -612,7 +544,7 @@ struct sp_event *sp_event_new(void)
  * @param event  Event.
  */
 
-void sp_event_set(struct sp_event *event)
+void Event::set(Event *event)
 {
 	pthread_mutex_lock(&event->mutex);
 	event->flag = true;
@@ -626,7 +558,7 @@ void sp_event_set(struct sp_event *event)
  * @param event  Event.
  */
 
-void sp_event_clear(struct sp_event *event)
+void Event::clear(Event *event)
 {
 	pthread_mutex_lock(&event->mutex);
 	event->flag = false;
@@ -640,7 +572,7 @@ void sp_event_clear(struct sp_event *event)
  * @return true when the event is set.
  */
 
-bool sp_event_is_set(struct sp_event *event)
+bool Event::is_set(Event *event)
 {
 	bool flag;
 
@@ -660,7 +592,7 @@ bool sp_event_is_set(struct sp_event *event)
  * @exception KeyboardInterrupt in the main thread.
  */
 
-bool sp_event_wait(struct sp_event *event, double timeout)
+bool Event::wait(Event *event, double timeout)
 {
 	struct deadline dl = deadline_in(timeout);
 	bool flag;
@@ -687,13 +619,13 @@ bool sp_event_wait(struct sp_event *event, double timeout)
  * @return The queue.
  */
 
-struct sp_queue *sp_queue_new(void)
+Queue *Queue::create()
 {
-	struct sp_queue *queue = SP_NEW(struct sp_queue);
+	Queue *queue = SP_NEW(Queue);
 
 	pthread_mutex_init(&queue->mutex, NULL);
 	cv_init(&queue->cv);
-	queue->items = sp_vec_new();
+	queue->items = Vec::create();
 
 	return queue;
 }
@@ -705,10 +637,10 @@ struct sp_queue *sp_queue_new(void)
  * @param item   Item.
  */
 
-void sp_queue_put(struct sp_queue *queue, void *item)
+void Queue::put(Queue *queue, void *item)
 {
 	pthread_mutex_lock(&queue->mutex);
-	sp_vec_push(queue->items, item);
+	queue->items->push(item);
 	pthread_cond_signal(&queue->cv);
 	pthread_mutex_unlock(&queue->mutex);
 }
@@ -726,10 +658,10 @@ void sp_queue_put(struct sp_queue *queue, void *item)
  * @exception KeyboardInterrupt in the main thread.
  */
 
-bool sp_queue_get(struct sp_queue *queue, double timeout, void **item)
+bool Queue::get(Queue *queue, double timeout, void **item)
 {
 	struct deadline dl = deadline_in(timeout);
-	struct sp_vec *items = queue->items;
+	Vec *items = queue->items;
 	bool found;
 	int rc = 0;
 
@@ -751,7 +683,7 @@ bool sp_queue_get(struct sp_queue *queue, double timeout, void **item)
 		items->items[queue->head++] = NULL;
 
 		if (queue->head == items->len) {
-			sp_vec_clear(items);
+			items->clear();
 			queue->head = 0;
 		} else if (queue->head >= 256 && queue->head * 2 >= items->len) {
 			memmove(items->items, items->items + queue->head,
@@ -773,7 +705,7 @@ bool sp_queue_get(struct sp_queue *queue, double timeout, void **item)
  * @return The number of items.
  */
 
-size_t sp_queue_len(struct sp_queue *queue)
+size_t Queue::len(Queue *queue)
 {
 	size_t len;
 
@@ -792,9 +724,9 @@ size_t sp_queue_len(struct sp_queue *queue)
  * @return The thread object, not started.
  */
 
-static struct sp_thread *thread_alloc(const char *name, bool daemon)
+static Thread *thread_alloc(const char *name, bool daemon)
 {
-	struct sp_thread *thread = SP_NEW(struct sp_thread);
+	Thread *thread = SP_NEW(Thread);
 
 	thread->name = name;
 	thread->daemon = daemon;
@@ -813,7 +745,7 @@ static struct sp_thread *thread_alloc(const char *name, bool daemon)
  *         with KeyboardInterrupt pending.
  */
 
-static int thread_wait(struct sp_thread *thread, const struct deadline *dl)
+static int thread_wait(Thread *thread, const struct deadline *dl)
 {
 	bool done;
 	int rc = 0;
@@ -845,17 +777,17 @@ static int thread_wait(struct sp_thread *thread, const struct deadline *dl)
 static void join_foreground(void)
 {
 	struct deadline forever = { true, 0 };
-	struct sp_thread *self = tls_current;
+	Thread *self = tls_current;
 
 	for (;;) {
-		struct sp_thread *pending = NULL;
+		Thread *pending = NULL;
 		size_t i;
 
 		pthread_mutex_lock(&registry_lock);
 
 		for (i = 0; foreground && i < foreground->len && !pending; i++) {
 			if (foreground->items[i] != self)
-				pending = static_cast<sp_thread*>(foreground->items[i]);
+				pending = static_cast<Thread*>(foreground->items[i]);
 		}
 
 		pthread_mutex_unlock(&registry_lock);
@@ -872,15 +804,15 @@ static void join_foreground(void)
 }
 
 /**
- * @brief Entry point of every thread started by sp_thread_start().
+ * @brief Entry point of every thread started by Thread::start().
  *
- * @param arg  The struct sp_thread.
+ * @param arg  The Thread.
  * @return NULL.
  */
 
 static void *thread_main(void *arg)
 {
-	struct sp_thread *thread = static_cast<sp_thread*>(arg);
+	Thread *thread = static_cast<Thread*>(arg);
 	ssize_t index;
 
 	tls_current = thread;
@@ -897,10 +829,10 @@ static void *thread_main(void *arg)
 
 	if (!thread->daemon) {
 		pthread_mutex_lock(&registry_lock);
-		index = sp_vec_index(foreground, thread);
+		index = Vec::index(foreground, thread);
 
 		if (index >= 0)
-			sp_vec_pop(foreground, index);
+			foreground->pop(index);
 
 		pthread_mutex_unlock(&registry_lock);
 	}
@@ -924,10 +856,10 @@ static void *thread_main(void *arg)
  * @return The thread.
  */
 
-struct sp_thread *sp_thread_new(sp_thread_target_fn target, void *ctx, const char *name,
-				bool daemon)
+Thread *Thread::create(sp_thread_target_fn target, void *ctx, const char *name,
+				 bool daemon)
 {
-	struct sp_thread *thread;
+	Thread *thread;
 
 	if (!name) {
 		pthread_mutex_lock(&registry_lock);
@@ -951,7 +883,7 @@ struct sp_thread *sp_thread_new(sp_thread_target_fn target, void *ctx, const cha
  *            "can't start new thread" when the system refuses.
  */
 
-int sp_thread_start(struct sp_thread *thread)
+int Thread::start(Thread *thread)
 {
 	unsigned long handle;
 	bool again;
@@ -968,9 +900,9 @@ int sp_thread_start(struct sp_thread *thread)
 		pthread_mutex_lock(&registry_lock);
 
 		if (!foreground)
-			foreground = sp_vec_new();
+			foreground = Vec::create();
 
-		sp_vec_push(foreground, thread);
+		foreground->push(thread);
 
 		if (!exit_hook_set) {
 			exit_hook_set = true;
@@ -985,10 +917,10 @@ int sp_thread_start(struct sp_thread *thread)
 
 		if (!thread->daemon) {
 			pthread_mutex_lock(&registry_lock);
-			index = sp_vec_index(foreground, thread);
+			index = Vec::index(foreground, thread);
 
 			if (index >= 0)
-				sp_vec_pop(foreground, index);
+				foreground->pop(index);
 
 			pthread_mutex_unlock(&registry_lock);
 		}
@@ -1011,17 +943,17 @@ int sp_thread_start(struct sp_thread *thread)
  * @param target  Body of the thread.
  * @param ctx     Passed to target.
  * @param name    Name of the thread; NULL gives "Thread-N".
- * @param daemon  As sp_thread_new().
+ * @param daemon  As Thread::create().
  * @return The running thread; NULL with a pending error.
  * @exception RuntimeError "can't start new thread".
  */
 
-struct sp_thread *sp_thread_spawn(sp_thread_target_fn target, void *ctx, const char *name,
-				  bool daemon)
+Thread *Thread::spawn(sp_thread_target_fn target, void *ctx, const char *name,
+				bool daemon)
 {
-	struct sp_thread *thread = sp_thread_new(target, ctx, name, daemon);
+	Thread *thread = Thread::create(target, ctx, name, daemon);
 
-	if (sp_thread_start(thread) < 0)
+	if (Thread::start(thread) < 0)
 		return NULL;
 
 	return thread;
@@ -1042,7 +974,7 @@ struct sp_thread *sp_thread_spawn(sp_thread_target_fn target, void *ctx, const c
  * @exception KeyboardInterrupt in the main thread.
  */
 
-bool sp_thread_join_timeout(struct sp_thread *thread, double timeout)
+bool Thread::join_timeout(Thread *thread, double timeout)
 {
 	struct deadline dl = deadline_in(timeout);
 	bool started;
@@ -1057,7 +989,7 @@ bool sp_thread_join_timeout(struct sp_thread *thread, double timeout)
 		return false;
 	}
 
-	if (thread == sp_thread_current()) {
+	if (thread == Thread::current()) {
 		sp_raise(&RuntimeError, "cannot join current thread");
 
 		return false;
@@ -1070,10 +1002,10 @@ bool sp_thread_join_timeout(struct sp_thread *thread, double timeout)
  * @brief Tells whether the thread is running.
  *
  * @param thread  Thread.
- * @return true from sp_thread_start() until its body returns.
+ * @return true from Thread::start() until its body returns.
  */
 
-bool sp_thread_is_alive(struct sp_thread *thread)
+bool Thread::is_alive(Thread *thread)
 {
 	bool alive;
 
@@ -1087,25 +1019,23 @@ bool sp_thread_is_alive(struct sp_thread *thread)
 /**
  * @brief Name of the thread.
  *
- * @param thread  Thread.
  * @return Its name.
  */
 
-const char *sp_thread_name(const struct sp_thread *thread)
+const char *Thread::get_name() const
 {
-	return thread->name;
+	return this->name;
 }
 
 /**
  * @brief Tells whether the thread is a daemon.
  *
- * @param thread  Thread.
  * @return The daemon flag given at creation.
  */
 
-bool sp_thread_daemon(const struct sp_thread *thread)
+bool Thread::get_daemon() const
 {
-	return thread->daemon;
+	return this->daemon;
 }
 
 /**
@@ -1117,9 +1047,9 @@ bool sp_thread_daemon(const struct sp_thread *thread)
  * @return The thread object of the caller, never NULL.
  */
 
-struct sp_thread *sp_thread_current(void)
+Thread *Thread::current()
 {
-	struct sp_thread *thread;
+	Thread *thread;
 
 	if (tls_current)
 		return tls_current;
@@ -1138,9 +1068,9 @@ struct sp_thread *sp_thread_current(void)
 		thread->started = true;
 
 		if (!dummies)
-			dummies = sp_vec_new();
+			dummies = Vec::create();
 
-		sp_vec_push(dummies, thread);
+		dummies->push(thread);
 	}
 
 	pthread_mutex_unlock(&registry_lock);

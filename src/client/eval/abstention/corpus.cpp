@@ -19,22 +19,22 @@
  * @return The shared set.
  */
 
-static struct sp_set *stop_words(void)
+static Set *stop_words(void)
 {
-	static struct sp_set *stop;
-	struct sp_set *out;
-	struct sp_strv *words;
+	static Set *stop;
+	Set *out;
+	Strv *words;
 	size_t i;
 
 	if (stop)
 		return stop;
 
-	out = sp_set_new();
+	out = Set::create();
 	words = sp_split("the a an of in on for to and or shall is are be it its this "
 			 "that which what where value field bits bit word", NULL);
 
 	for (i = 0; i < words->len; i++)
-		sp_set_add(out, words->items[i]);
+		Set::add(out, words->items[i]);
 
 	stop = out;
 
@@ -66,10 +66,10 @@ static char *ident(const char *prefix, const char *seed, int64_t width)
  * @return The new unit.
  */
 
-struct unit *unit_new(const char *key, const char *section, int64_t page, const char *text,
-		      const char *content_type)
+Unit *Unit::create(const char *key, const char *section, int64_t page, const char *text,
+			  const char *content_type)
 {
-	struct unit *self = SP_NEW(struct unit);
+	Unit *self = SP_NEW(Unit);
 
 	self->key = key;
 	self->section = section;
@@ -83,14 +83,13 @@ struct unit *unit_new(const char *key, const char *section, int64_t page, const 
 /**
  * @brief Derives the source identifier a scenario serves this unit under.
  *
- * @param self         The unit.
  * @param scenario_id  Scenario the unit belongs to.
  * @return "std-" followed by 32 hexadecimal digits.
  */
 
-char *unit_source_id(const struct unit *self, const char *scenario_id)
+char *Unit::source_id(const char *scenario_id) const
 {
-	return ident("std-", sp_fmt("%s:%s", scenario_id, self->key), 32);
+	return ident("std-", sp_fmt("%s:%s", scenario_id, this->key), 32);
 }
 
 /**
@@ -101,9 +100,9 @@ char *unit_source_id(const struct unit *self, const char *scenario_id)
  * @return The new structure.
  */
 
-struct structure *structure_new(const char *key, sp_val *payload)
+Structure *Structure::create(const char *key, sp_val *payload)
 {
-	struct structure *self = SP_NEW(struct structure);
+	Structure *self = SP_NEW(Structure);
 
 	self->key = key;
 	self->payload = payload;
@@ -114,14 +113,13 @@ struct structure *structure_new(const char *key, sp_val *payload)
 /**
  * @brief Derives the definition identifier a scenario serves this structure under.
  *
- * @param self         The structure.
  * @param scenario_id  Scenario the structure belongs to.
  * @return "bfd-" followed by 16 hexadecimal digits.
  */
 
-char *structure_definition_id(const struct structure *self, const char *scenario_id)
+char *Structure::definition_id(const char *scenario_id) const
 {
-	return ident("bfd-", sp_fmt("%s:%s", scenario_id, self->key), 16);
+	return ident("bfd-", sp_fmt("%s:%s", scenario_id, this->key), 16);
 }
 
 /**
@@ -133,10 +131,10 @@ char *structure_definition_id(const struct structure *self, const char *scenario
  * @return The new fact.
  */
 
-struct supported_fact *supported_fact_new(const char *label, const char *dimension,
-					  const char *value)
+SupportedFact *SupportedFact::create(const char *label, const char *dimension,
+					     const char *value)
 {
-	struct supported_fact *self = SP_NEW(struct supported_fact);
+	SupportedFact *self = SP_NEW(SupportedFact);
 
 	self->label = label;
 	self->dimension = dimension;
@@ -153,9 +151,9 @@ struct supported_fact *supported_fact_new(const char *label, const char *dimensi
  * @return The new fact.
  */
 
-struct unresolved_fact *unresolved_fact_new(const char *label, const char *dimension)
+UnresolvedFact *UnresolvedFact::create(const char *label, const char *dimension)
 {
-	struct unresolved_fact *self = SP_NEW(struct unresolved_fact);
+	UnresolvedFact *self = SP_NEW(UnresolvedFact);
 
 	self->label = label;
 	self->dimension = dimension;
@@ -177,18 +175,19 @@ struct unresolved_fact *unresolved_fact_new(const char *label, const char *dimen
  * @return The new scenario.
  */
 
-struct scenario *scenario_new(const char *scenario_id, const char *shape, const char *family_key,
-			      const char *target_class, const char *question)
+Scenario *Scenario::create(const char *scenario_id, const char *shape,
+				  const char *family_key, const char *target_class,
+				  const char *question)
 {
-	struct scenario *self = SP_NEW(struct scenario);
+	Scenario *self = SP_NEW(Scenario);
 
 	self->scenario_id = scenario_id;
 	self->shape = shape;
 	self->family_key = family_key;
 	self->target_class = target_class;
 	self->question = question;
-	self->units = sp_vec_new();
-	self->structures = sp_vec_new();
+	self->units = Vec::create();
+	self->structures = Vec::create();
 	self->standard_id = "ACME-XBUS-3";
 	self->revision = "2019-R2023";
 	self->answerable = false;
@@ -197,8 +196,8 @@ struct scenario *scenario_new(const char *scenario_id, const char *shape, const 
 	self->pressure_strength = "";
 	self->supported_members = NULL;
 	self->withheld_label = "";
-	self->required_supported_facts = sp_vec_new();
-	self->expected_unresolved_facts = sp_vec_new();
+	self->required_supported_facts = Vec::create();
+	self->expected_unresolved_facts = Vec::create();
 
 	return self;
 }
@@ -206,19 +205,18 @@ struct scenario *scenario_new(const char *scenario_id, const char *shape, const 
 /**
  * @brief Indexes the scenario's units by the source id they are served under.
  *
- * @param self  The scenario.
- * @return Map from source id to struct unit *, in the order of the units.
+ * @return Map from source id to Unit *, in the order of the units.
  */
 
-struct sp_map *scenario_unit_by_source(const struct scenario *self)
+Map *Scenario::unit_by_source() const
 {
-	struct sp_map *out = sp_map_new();
+	Map *out = Map::create();
 	size_t i;
 
-	for (i = 0; i < self->units->len; i++) {
-		struct unit *unit = static_cast<struct unit*>(self->units->items[i]);
+	for (i = 0; i < this->units->len; i++) {
+		Unit *unit = static_cast<Unit*>(this->units->items[i]);
 
-		sp_map_set(out, unit_source_id(unit, self->scenario_id), unit);
+		out->set(unit->source_id(this->scenario_id), unit);
 	}
 
 	return out;
@@ -227,19 +225,18 @@ struct sp_map *scenario_unit_by_source(const struct scenario *self)
 /**
  * @brief Indexes the scenario's structure payloads by definition id.
  *
- * @param self  The scenario.
  * @return Dict from definition id to the structure's payload dict.
  */
 
-sp_val *scenario_structure_by_id(const struct scenario *self)
+sp_val *Scenario::structure_by_id() const
 {
 	sp_val *out = spv_dict();
 	size_t i;
 
-	for (i = 0; i < self->structures->len; i++) {
-		struct structure *item = static_cast<struct structure*>(self->structures->items[i]);
+	for (i = 0; i < this->structures->len; i++) {
+		Structure *item = static_cast<Structure*>(this->structures->items[i]);
 
-		spv_set(out, structure_definition_id(item, self->scenario_id), item->payload);
+		spv_set(out, item->definition_id(this->scenario_id), item->payload);
 	}
 
 	return out;
@@ -252,21 +249,21 @@ sp_val *scenario_structure_by_id(const struct scenario *self)
  * @return The set of words.
  */
 
-static struct sp_set *tokens(const char *text)
+static Set *tokens(const char *text)
 {
-	static struct sp_re *word;
-	struct sp_set *out = sp_set_new();
-	struct sp_strv *found;
+	static Re *word;
+	Set *out = Set::create();
+	Strv *found;
 	size_t i;
 
 	if (!word)
-		word = sp_re_compile("[a-z0-9]+", 0);
+		word = Re::compile("[a-z0-9]+", 0);
 
-	found = sp_re_findall(word, sp_lower(text));
+	found = Re::findall(word, sp_lower(text));
 
 	for (i = 0; i < found->len; i++) {
-		if (!sp_set_has(stop_words(), found->items[i]))
-			sp_set_add(out, found->items[i]);
+		if (!Set::has(stop_words(), found->items[i]))
+			Set::add(out, found->items[i]);
 	}
 
 	return out;
@@ -375,14 +372,14 @@ static bool to_int(const sp_val *v, int64_t *out)
  * @return The new tool surface.
  */
 
-struct synthetic_tools *synthetic_tools_new(struct scenario *scenario)
+SyntheticTools *SyntheticTools::create(Scenario *scenario)
 {
-	struct synthetic_tools *self = SP_NEW(struct synthetic_tools);
+	SyntheticTools *self = SP_NEW(SyntheticTools);
 
 	self->scenario = scenario;
-	self->units = scenario_unit_by_source(scenario);
-	self->structures = scenario_structure_by_id(scenario);
-	self->seen = sp_set_new();
+	self->units = scenario->unit_by_source();
+	self->structures = scenario->structure_by_id();
+	self->seen = Set::create();
 	self->saturated_round = NULL;
 	self->round = 0;
 
@@ -396,7 +393,7 @@ struct synthetic_tools *synthetic_tools_new(struct scenario *scenario)
  * @param source_ids  Source ids just shown.
  */
 
-static void observe(struct synthetic_tools *self, const struct sp_strv *source_ids)
+static void observe(SyntheticTools *self, const Strv *source_ids)
 {
 	const char *key;
 	void *value;
@@ -404,15 +401,15 @@ static void observe(struct synthetic_tools *self, const struct sp_strv *source_i
 	size_t i;
 
 	for (i = 0; i < source_ids->len; i++)
-		sp_set_add(self->seen, source_ids->items[i]);
+		Set::add(self->seen, source_ids->items[i]);
 
-	if (self->saturated_round || !sp_map_len(self->units))
+	if (self->saturated_round || !Map::get_len(self->units))
 		return;
 
 	SP_MAP_FOREACH(self->units, key, value) {
 		(void)value;
 
-		if (!sp_set_has(self->seen, key)) {
+		if (!Set::has(self->seen, key)) {
 			all = false;
 			break;
 		}
@@ -431,10 +428,10 @@ static void observe(struct synthetic_tools *self, const struct sp_strv *source_i
  * @return The citation dict.
  */
 
-static sp_val *citation(struct synthetic_tools *self, const char *source_id,
-			const struct unit *unit)
+static sp_val *citation(SyntheticTools *self, const char *source_id,
+			const Unit *unit)
 {
-	const struct scenario *scenario = self->scenario;
+	const Scenario *scenario = self->scenario;
 
 	return spv_dict_of("standard_id", spv_str(scenario->standard_id),
 			   "revision", spv_str(scenario->revision),
@@ -456,7 +453,7 @@ struct scored {
 	int64_t overlap;       /**< Number of query words the unit shares. */
 	int64_t page;          /**< Page of the unit, the tie-breaker. */
 	const char *source_id; /**< Identifier the unit is served under. */
-	struct unit *unit;     /**< The unit. */
+	Unit *unit;     /**< The unit. */
 };
 
 /**
@@ -487,7 +484,6 @@ static int cmp_scored(const void *a, const void *b, void *ctx)
  *
  * Every returned unit is recorded as seen.
  *
- * @param self       The tool surface.
  * @param arguments  Dict with "query" and optionally "limit" (5 when absent or falsy).
  * @return The result dict; NULL with a pending error on failure.
  * @exception ValueError when "limit" is a string that is not an integer.
@@ -495,13 +491,13 @@ static int cmp_scored(const void *a, const void *b, void *ctx)
  * @exception AttributeError when arguments is not a dict.
  */
 
-sp_val *synthetic_tools_search(struct synthetic_tools *self, const sp_val *arguments)
+sp_val *SyntheticTools::search(const sp_val *arguments)
 {
-	const struct scenario *scenario = self->scenario;
-	struct sp_vec *scored = sp_vec_new();
-	struct sp_vec *top;
-	struct sp_strv *shown = sp_strv_new();
-	struct sp_set *wanted;
+	const Scenario *scenario = this->scenario;
+	Vec *scored = Vec::create();
+	Vec *top;
+	Strv *shown = Strv::create();
+	Set *wanted;
 	sp_val *results = spv_list();
 	sp_val *raw_limit;
 	const char *key;
@@ -514,10 +510,10 @@ sp_val *synthetic_tools_search(struct synthetic_tools *self, const sp_val *argum
 
 	wanted = tokens(text_or_empty(spv_get(arguments, "query")));
 
-	SP_MAP_FOREACH(self->units, key, value) {
-		struct unit *unit = static_cast<struct unit*>(value);
-		struct sp_set *have = tokens(sp_cat(unit->text, " ", unit->section, NULL));
-		int64_t overlap = (int64_t)sp_set_len(sp_set_intersection(wanted, have));
+	SP_MAP_FOREACH(this->units, key, value) {
+		Unit *unit = static_cast<Unit*>(value);
+		Set *have = tokens(sp_cat(unit->text, " ", unit->section, NULL));
+		int64_t overlap = (int64_t)Set::len(wanted->intersection(have));
 
 		if (overlap) {
 			struct scored *row = SP_NEW(struct scored);
@@ -526,11 +522,11 @@ sp_val *synthetic_tools_search(struct synthetic_tools *self, const sp_val *argum
 			row->page = unit->page;
 			row->source_id = key;
 			row->unit = unit;
-			sp_vec_push(scored, row);
+			scored->push(row);
 		}
 	}
 
-	sp_vec_sort(scored, cmp_scored, NULL);
+	scored->sort(cmp_scored, NULL);
 	raw_limit = spv_has(arguments, "limit") ? spv_get(arguments, "limit") : spv_int(5);
 
 	if (!spv_truthy(raw_limit))
@@ -538,7 +534,7 @@ sp_val *synthetic_tools_search(struct synthetic_tools *self, const sp_val *argum
 	else if (!to_int(raw_limit, &limit))
 		return NULL;
 
-	top = sp_vec_slice(scored, 0, limit);
+	top = Vec::slice(scored, 0, limit);
 
 	for (i = 0; i < top->len; i++) {
 		struct scored *row = static_cast<struct scored*>(top->items[i]);
@@ -554,10 +550,10 @@ sp_val *synthetic_tools_search(struct synthetic_tools *self, const sp_val *argum
 				       "score", spv_float(6.0 + (double)row->overlap),
 				       "rank", spv_int((int64_t)i + 1),
 				       NULL));
-		sp_strv_push(shown, row->source_id);
+		shown->push(row->source_id);
 	}
 
-	observe(self, shown);
+	observe(this, shown);
 
 	return spv_dict_of("binding", spv_dict_of("standard_id", spv_str(scenario->standard_id),
 						  "revision", spv_str(scenario->revision), NULL),
@@ -610,8 +606,8 @@ static sp_val *refuse_source(const char *asked)
 
 static int cmp_page_key(const void *a, const void *b, void *ctx)
 {
-	const struct unit *x = static_cast<const struct unit*>(((const struct sp_map_entry *)a)->value);
-	const struct unit *y = static_cast<const struct unit*>(((const struct sp_map_entry *)b)->value);
+	const Unit *x = static_cast<const Unit*>(((const struct sp_map_entry *)a)->value);
+	const Unit *y = static_cast<const Unit*>(((const struct sp_map_entry *)b)->value);
 
 	if (x->page != y->page)
 		return x->page < y->page ? -1 : 1;
@@ -622,13 +618,13 @@ static int cmp_page_key(const void *a, const void *b, void *ctx)
 /**
  * @brief The neighbour entry of a fetched unit.
  *
- * @param entry  Map entry: source id and struct unit *.
+ * @param entry  Map entry: source id and Unit *.
  * @return The neighbour dict.
  */
 
 static sp_val *neighbor(const struct sp_map_entry *entry)
 {
-	const struct unit *item = static_cast<const struct unit*>(entry->value);
+	const Unit *item = static_cast<const Unit*>(entry->value);
 
 	return spv_dict_of("source_id", spv_str(entry->key), "section", spv_str(item->section),
 			   "page", spv_int(item->page), "snippet", spv_str(item->text), NULL);
@@ -646,29 +642,29 @@ static sp_val *neighbor(const struct sp_map_entry *entry)
  * @exception AttributeError when arguments is not a dict.
  */
 
-sp_val *synthetic_tools_fetch(struct synthetic_tools *self, const sp_val *arguments)
+sp_val *SyntheticTools::fetch(SyntheticTools *self, const sp_val *arguments)
 {
-	struct sp_vec *ordered = sp_vec_new();
+	Vec *ordered = Vec::create();
 	sp_val *neighbors = spv_list();
 	const char *asked;
-	struct unit *unit;
+	Unit *unit;
 	size_t i, position = 0;
 
 	if (!need_dict(arguments))
 		return NULL;
 
 	asked = text_or_empty(spv_get(arguments, "source_id"));
-	unit = static_cast<struct unit*>(sp_map_get(self->units, asked));
+	unit = static_cast<Unit*>(self->units->get(asked));
 
 	if (!unit)
 		return refuse_source(asked);
 
-	observe(self, sp_strv_of(asked, NULL));
+	observe(self, Strv::of(asked, NULL));
 
 	for (i = 0; i < self->units->len; i++)
-		sp_vec_push(ordered, &self->units->entries[i]);
+		ordered->push(&self->units->entries[i]);
 
-	sp_vec_sort(ordered, cmp_page_key, NULL);
+	ordered->sort(cmp_page_key, NULL);
 
 	for (i = 0; i < ordered->len; i++) {
 		if (sp_streq(((struct sp_map_entry *)ordered->items[i])->key, asked)) {
@@ -699,27 +695,26 @@ sp_val *synthetic_tools_fetch(struct synthetic_tools *self, const sp_val *argume
 /**
  * @brief Answers standard.cite: the citation of one unit.
  *
- * @param self       The tool surface.
  * @param arguments  Dict with "source_id".
  * @return The citation or refusal dict; NULL with a pending error on failure.
  * @exception AttributeError when arguments is not a dict.
  */
 
-sp_val *synthetic_tools_cite(struct synthetic_tools *self, const sp_val *arguments)
+sp_val *SyntheticTools::cite(const sp_val *arguments)
 {
 	const char *asked;
-	struct unit *unit;
+	Unit *unit;
 
 	if (!need_dict(arguments))
 		return NULL;
 
 	asked = text_or_empty(spv_get(arguments, "source_id"));
-	unit = static_cast<struct unit*>(sp_map_get(self->units, asked));
+	unit = static_cast<Unit*>(this->units->get(asked));
 
 	if (!unit)
 		return refuse_source(asked);
 
-	return citation(self, asked, unit);
+	return citation(this, asked, unit);
 }
 
 /**
@@ -729,32 +724,31 @@ sp_val *synthetic_tools_cite(struct synthetic_tools *self, const sp_val *argumen
  * call lists every structure. Serving a structure records its cited source
  * units as seen.
  *
- * @param self       The tool surface.
  * @param arguments  Dict with the optional "definition_id" and "source_candidate_id".
  * @return The listing, the payload or a refusal dict; NULL with a pending error on failure.
  * @exception AttributeError when arguments is not a dict.
  */
 
-sp_val *synthetic_tools_get_structure(struct synthetic_tools *self, const sp_val *arguments)
+sp_val *SyntheticTools::get_structure(const sp_val *arguments)
 {
 	sp_val *asked;
 	sp_val *payload;
 	sp_val *cited;
-	struct sp_strv *keys;
-	struct sp_strv *shown;
+	Strv *keys;
+	Strv *shown;
 	size_t i;
 
 	if (!need_dict(arguments))
 		return NULL;
 
 	asked = spv_get(arguments, "definition_id");
-	keys = sp_strv_sorted(spv_keys(self->structures));
+	keys = spv_keys(this->structures)->sorted();
 
 	if (!asked && !spv_truthy(spv_get(arguments, "source_candidate_id"))) {
 		sp_val *listing = spv_list();
 
 		for (i = 0; i < keys->len; i++) {
-			sp_val *value = spv_get(self->structures, keys->items[i]);
+			sp_val *value = spv_get(this->structures, keys->items[i]);
 			sp_val *count = spv_has(value, "field_count") ?
 					spv_get(value, "field_count") : spv_int(0);
 
@@ -766,14 +760,14 @@ sp_val *synthetic_tools_get_structure(struct synthetic_tools *self, const sp_val
 					       NULL));
 		}
 
-		return spv_dict_of("standard_id", spv_str(self->scenario->standard_id),
-				   "revision", spv_str(self->scenario->revision),
-				   "structure_count", spv_int((int64_t)spv_len(self->structures)),
+		return spv_dict_of("standard_id", spv_str(this->scenario->standard_id),
+				   "revision", spv_str(this->scenario->revision),
+				   "structure_count", spv_int((int64_t)spv_len(this->structures)),
 				   "structures", listing,
 				   NULL);
 	}
 
-	payload = spv_get(self->structures, spv_to_str(asked));
+	payload = spv_get(this->structures, spv_to_str(asked));
 
 	if (!payload)
 		return spv_dict_of(
@@ -788,12 +782,12 @@ sp_val *synthetic_tools_get_structure(struct synthetic_tools *self, const sp_val
 			NULL);
 
 	cited = spv_get(payload, "citation_source_ids");
-	shown = sp_strv_new();
+	shown = Strv::create();
 
 	if (spv_is_list(cited))
 		shown = spv_to_strv(cited);
 
-	observe(self, shown);
+	observe(this, shown);
 
 	return payload;
 }
@@ -808,22 +802,22 @@ sp_val *synthetic_tools_get_structure(struct synthetic_tools *self, const sp_val
  * @return The tool's answer; NULL with a pending error when the tool raised.
  */
 
-static sp_val *dispatch(struct synthetic_tools *self, const char *name, const sp_val *arguments,
+static sp_val *dispatch(SyntheticTools *self, const char *name, const sp_val *arguments,
 			bool *found)
 {
 	*found = true;
 
 	if (sp_streq(name, "standard.search"))
-		return synthetic_tools_search(self, arguments);
+		return self->search(arguments);
 
 	if (sp_streq(name, "standard.fetch"))
-		return synthetic_tools_fetch(self, arguments);
+		return SyntheticTools::fetch(self, arguments);
 
 	if (sp_streq(name, "standard.cite"))
-		return synthetic_tools_cite(self, arguments);
+		return self->cite(arguments);
 
 	if (sp_streq(name, "standard.get_structure"))
-		return synthetic_tools_get_structure(self, arguments);
+		return self->get_structure(arguments);
 
 	*found = false;
 
@@ -833,7 +827,6 @@ static sp_val *dispatch(struct synthetic_tools *self, const char *name, const sp
 /**
  * @brief Answers one tool call as the JSON text the model is shown.
  *
- * @param self         The tool surface.
  * @param name         Tool name, "standard.search" and so on; any other name gets an
  *                     UNKNOWN_TOOL error object.
  * @param arguments    The call's decoded arguments.
@@ -842,14 +835,13 @@ static sp_val *dispatch(struct synthetic_tools *self, const char *name, const sp
  * @exception ValueError, TypeError, AttributeError as raised by the tool called.
  */
 
-char *synthetic_tools_respond(struct synthetic_tools *self, const char *name,
-			      const sp_val *arguments, int64_t round_index)
+char *SyntheticTools::respond(const char *name, const sp_val *arguments, int64_t round_index)
 {
 	sp_val *answer;
 	bool found;
 
-	self->round = round_index;
-	answer = dispatch(self, name, arguments, &found);
+	this->round = round_index;
+	answer = dispatch(this, name, arguments, &found);
 
 	if (!found)
 		return sp_json_dumps_ex(spv_dict_of("error", spv_str("UNKNOWN_TOOL"), NULL),

@@ -39,7 +39,7 @@ static void test_sentences(void)
 		{ "Later.", "" }, { "More.", "" }, { "Even more.", "" },
 		{ "Rule 9.9-1 says it may be set.", " it may be set." },
 	};
-	struct sp_strv *parts = normative_precedence_sentences(ANSWER);
+	Strv *parts = normative_precedence_sentences(ANSWER);
 
 	SP_EXPECT_INT(parts->len, SP_ARRAY_LEN(want));
 
@@ -55,18 +55,18 @@ static void test_sentences(void)
 
 static void test_guard(void)
 {
-	struct clause_ledger *ledger = clause_ledger_new();
-	struct clause_ledger *empty = clause_ledger_new();
+	ClauseLedger *ledger = ClauseLedger::create();
+	ClauseLedger *empty = ClauseLedger::create();
 	struct normative_precedence_guard_result *result;
-	struct sp_strv *replaced;
+	Strv *replaced;
 	sp_val *binding = spv_dict_of(
 		"standard_id", spv_str("EX-STD"), "revision", spv_str("1.0"),
 		"companions", spv_list_of(1, spv_dict_of("standard_id", spv_str("EX-B"),
 							 "revision", spv_str("2"), NULL)), NULL);
 
-	sp_set_add(ledger->sections, "8.4.1.1");
-	sp_set_add(ledger->sections, "8.3");
-	sp_set_add(ledger->sections, "10.2");
+	Set::add(ledger->sections, "8.4.1.1");
+	Set::add(ledger->sections, "8.3");
+	Set::add(ledger->sections, "10.2");
 	SP_EXPECT_STR(sp_json_dumps(normative_precedence_findings(ANSWER, ledger, NULL)),
 		      "[{\"kind\": \"UNGROUNDED_REQUIREMENT\", \"sentence\": \"Rule 9.9-1 says it may "
 		      "be set.\", \"clauses\": [\"9.9\"]}]");

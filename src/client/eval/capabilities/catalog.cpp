@@ -162,7 +162,7 @@ static const struct catalog_case cases[] = {
 
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static sp_val *tools;
-static struct sp_vec *case_table;
+static Vec *case_table;
 
 /**
  * @brief Builds one tool declaration.
@@ -231,7 +231,7 @@ static void build(void)
 {
 	static const struct property subject = { "name", STR, "subject" };
 	static const char *const subject_required[] = { "name" };
-	struct sp_set *names = sp_set_new();
+	Set *names = Set::create();
 	sp_val *item;
 	size_t i;
 
@@ -257,15 +257,15 @@ static void build(void)
 		spv_append(tools, tool(sp_fmt("%s_%s", generated[i].area, generated[i].verb),
 				       generated[i].text, &subject, 1, subject_required, 1));
 
-	case_table = sp_vec_new();
+	case_table = Vec::create();
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++)
-		sp_vec_push(case_table, (void *)&cases[i]);
+		case_table->push((void *)&cases[i]);
 
 	SPV_LIST_FOREACH(tools, item)
-		sp_set_add(names, spv_get_str(item, "name"));
+		Set::add(names, spv_get_str(item, "name"));
 
-	if (spv_len(tools) != 50 || sp_set_len(names) != 50)
+	if (spv_len(tools) != 50 || Set::len(names) != 50)
 		sp_panic("catalog: fifty tools with distinct names are expected");
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
@@ -299,7 +299,7 @@ const sp_val *catalog_tools(void)
  * @return The shared table (struct catalog_case *); not to be modified.
  */
 
-const struct sp_vec *catalog_cases(void)
+const Vec *catalog_cases(void)
 {
 	pthread_once(&once, build);
 

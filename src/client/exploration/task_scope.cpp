@@ -11,12 +11,12 @@
  * @return The scope.
  */
 
-struct task_scope *task_scope_new(void)
+TaskScope *TaskScope::create()
 {
-	struct task_scope *self = SP_NEW(struct task_scope);
+	TaskScope *self = SP_NEW(TaskScope);
 
-	self->focus = sp_strv_new();
-	self->non_goals = sp_strv_new();
+	self->focus = Strv::create();
+	self->non_goals = Strv::create();
 
 	return self;
 }
@@ -24,14 +24,13 @@ struct task_scope *task_scope_new(void)
 /**
  * @brief Words the focus for the system prompt.
  *
- * @param self  Scope.
  * @return The note, which states that the focus is advisory.
  */
 
-char *task_scope_prompt_note(const struct task_scope *self)
+char *TaskScope::prompt_note() const
 {
-	const char *focus = sp_or(sp_join(", ", self->focus), "follow the objective");
-	const char *non_goals = sp_or(sp_join("; ", self->non_goals), "none specified");
+	const char *focus = sp_or(sp_join(", ", this->focus), "follow the objective");
+	const char *non_goals = sp_or(sp_join("; ", this->non_goals), "none specified");
 
 	return sp_fmt("\n\n## Operator task focus (advisory, not access control)\n"
 		      "Task: %s\nObjective: %s\n"
@@ -44,7 +43,7 @@ char *task_scope_prompt_note(const struct task_scope *self)
 		      "Record unrelated findings separately rather than repairing them by default. "
 		      "Do not treat this guidance as a filesystem permission or refuse "
 		      "a useful operation merely because its path is outside the focus.\n",
-		      self->scope_id, self->objective, focus, non_goals);
+		      this->scope_id, this->objective, focus, non_goals);
 }
 
 /**
@@ -55,7 +54,7 @@ char *task_scope_prompt_note(const struct task_scope *self)
  * @return true when an entry names the path or a subtree holding it.
  */
 
-static bool in_focus(const struct sp_strv *focus, const char *relative)
+static bool in_focus(const Strv *focus, const char *relative)
 {
 	for (size_t i = 0; i < focus->len; i++) {
 		const char *f = focus->items[i];
@@ -74,18 +73,16 @@ static bool in_focus(const struct sp_strv *focus, const char *relative)
  * Not a complete change audit: paths outside the project root are not
  * classified.
  *
- * @param self   Scope.
  * @param paths  Changed paths, absolute or relative to the root.
  * @return The project-relative paths outside the focus, first occurrences in
  *         order; empty when the scope has no focus.
  */
 
-struct sp_strv *task_scope_outside_focus(const struct task_scope *self,
-					 const struct sp_strv *paths)
+Strv *TaskScope::outside_focus(const Strv *paths) const
 {
-	struct sp_strv *outside = sp_strv_new();
+	Strv *outside = Strv::create();
 
-	if (!self->focus || self->focus->len == 0)
+	if (!this->focus || this->focus->len == 0)
 		return outside;
 
 	for (size_t i = 0; paths && i < paths->len; i++) {
@@ -95,8 +92,8 @@ struct sp_strv *task_scope_outside_focus(const struct task_scope *self,
 		if (sp_empty(path))
 			continue;
 
-		absolute = sp_path_abspath(sp_path_join(self->root, path, NULL));
-		relative = sp_path_relpath(absolute, self->root);
+		absolute = sp_path_abspath(sp_path_join(this->root, path, NULL));
+		relative = sp_path_relpath(absolute, this->root);
 		if (!relative)
 			return NULL;
 
@@ -106,8 +103,8 @@ struct sp_strv *task_scope_outside_focus(const struct task_scope *self,
 		    sp_streq(relative, "."))
 			continue;
 
-		if (!in_focus(self->focus, relative) && !sp_strv_contains(outside, relative))
-			sp_strv_push(outside, relative);
+		if (!in_focus(this->focus, relative) && !outside->contains(relative))
+			outside->push(relative);
 	}
 
 	return outside;
@@ -120,12 +117,12 @@ struct sp_strv *task_scope_outside_focus(const struct task_scope *self,
  * @return The monitor.
  */
 
-struct scope_monitor *scope_monitor_new(const struct task_scope *scope)
+ScopeMonitor *ScopeMonitor::create(const TaskScope *scope)
 {
-	struct scope_monitor *self = SP_NEW(struct scope_monitor);
+	ScopeMonitor *self = SP_NEW(ScopeMonitor);
 
 	self->scope = scope;
-	self->seen = sp_set_new();
+	self->seen = Set::create();
 
 	return self;
 }
@@ -133,44 +130,42 @@ struct scope_monitor *scope_monitor_new(const struct task_scope *scope)
 /**
  * @brief Records changed paths and returns those worth a reminder.
  *
- * @param self   Monitor.
  * @param paths  Changed paths.
  * @return Up to 8 paths outside the focus not reported before; NULL when
  *         there is none or the monitor has reported its fill.
  */
 
-struct sp_strv *scope_monitor_observe(struct scope_monitor *self, const struct sp_strv *paths)
+Strv *ScopeMonitor::observe(const Strv *paths)
 {
-	struct sp_strv *outside = task_scope_outside_focus(self->scope, paths);
-	struct sp_strv *fresh = sp_strv_new();
+	Strv *outside = this->scope->outside_focus(paths);
+	Strv *fresh = Strv::create();
 	size_t room;
 
 	if (!outside)
 		return NULL;
 
 	for (size_t i = 0; i < outside->len; i++)
-		if (!sp_set_has(self->seen, outside->items[i]))
-			sp_strv_push(fresh, outside->items[i]);
+		if (!Set::has(this->seen, outside->items[i]))
+			fresh->push(outside->items[i]);
 
-	if (fresh->len == 0 || sp_set_len(self->seen) >= 256)
+	if (fresh->len == 0 || Set::len(this->seen) >= 256)
 		return NULL;
 
-	room = 256 - sp_set_len(self->seen);
+	room = 256 - Set::len(this->seen);
 	for (size_t i = 0; i < fresh->len && i < room; i++)
-		sp_set_add(self->seen, fresh->items[i]);
+		Set::add(this->seen, fresh->items[i]);
 
-	return sp_strv_slice(fresh, 0, 8);
+	return Strv::slice(fresh, 0, 8);
 }
 
 /**
  * @brief Words the reminder for the model.
  *
- * @param self   Monitor.
- * @param paths  Paths returned by scope_monitor_observe().
+ * @param paths  Paths returned by ScopeMonitor::observe().
  * @return The diagnostic text, the paths as an ASCII JSON list.
  */
 
-char *scope_monitor_diagnostic(const struct scope_monitor *self, const struct sp_strv *paths)
+char *ScopeMonitor::diagnostic(const Strv *paths) const
 {
 	char *listed = sp_json_dumps(spv_from_strv(paths));
 
@@ -215,14 +210,14 @@ static char *scope_field(const sp_val *value, size_t limit)
  * @exception ValueError when the field is not a list of at most 64 valid texts.
  */
 
-static struct sp_strv *scope_sequence(const sp_val *raw, const char *key, size_t limit)
+static Strv *scope_sequence(const sp_val *raw, const char *key, size_t limit)
 {
-	struct sp_strv *result = sp_strv_new();
+	Strv *result = Strv::create();
 	sp_val *values = spv_has(raw, key) ? spv_get(raw, key) : spv_list();
 	sp_val *item;
 
 	if (!spv_is_list(values) || spv_len(values) > 64)
-		return static_cast<struct sp_strv*>(sp_raise(&ValueError, "invalid scope list: %s", key));
+		return static_cast<Strv*>(sp_raise(&ValueError, "invalid scope list: %s", key));
 
 	SPV_LIST_FOREACH(values, item) {
 		char *text = scope_field(item, limit);
@@ -230,7 +225,7 @@ static struct sp_strv *scope_sequence(const sp_val *raw, const char *key, size_t
 		if (!text)
 			return NULL;
 
-		sp_strv_push(result, text);
+		result->push(text);
 	}
 
 	return result;
@@ -251,25 +246,25 @@ static struct sp_strv *scope_sequence(const sp_val *raw, const char *key, size_t
  * @exception JSONDecodeError when the text is not JSON.
  */
 
-struct task_scope *task_scope_parse_scope(const char *text, const char *root)
+TaskScope *TaskScope::parse_scope(const char *text, const char *root)
 {
 	static const char *const allowed[] = { "id", "objective", "focus", "non_goals" };
-	struct task_scope *scope;
+	TaskScope *scope;
 	const char *dup_key = NULL;
-	struct sp_strv *focus, *non_goals;
+	Strv *focus, *non_goals;
 	const char *key;
 	sp_val *raw, *value;
 	char *scope_id, *objective;
 
 	if (sp_cplen(text) > 32768)
-		return static_cast<struct task_scope*>(sp_raise(&ValueError, "scope exceeds 32768 characters"));
+		return static_cast<TaskScope*>(sp_raise(&ValueError, "scope exceeds 32768 characters"));
 
 	raw = sp_json_loads_dup(text, &dup_key);
 	if (sp_err())
 		return NULL;
 
 	if (dup_key)
-		return static_cast<struct task_scope*>(sp_raise(&ValueError, "duplicate scope field: %s", dup_key));
+		return static_cast<TaskScope*>(sp_raise(&ValueError, "duplicate scope field: %s", dup_key));
 
 	if (!spv_is_dict(raw) || !spv_has(raw, "id") || !spv_has(raw, "objective"))
 		goto shape;
@@ -291,7 +286,7 @@ struct task_scope *task_scope_parse_scope(const char *text, const char *root)
 
 	for (size_t i = 0; i < focus->len; i++) {
 		const char *path = focus->items[i];
-		struct sp_strv *parts = sp_split(sp_rstrip_chars(path, "/"), "/");
+		Strv *parts = sp_split(sp_rstrip_chars(path, "/"), "/");
 		bool bad = sp_startswith(path, "/");
 
 		for (size_t j = 0; !bad && j < parts->len; j++)
@@ -299,7 +294,7 @@ struct task_scope *task_scope_parse_scope(const char *text, const char *root)
 			      sp_streq(parts->items[j], "..");
 
 		if (bad)
-			return static_cast<struct task_scope*>(sp_raise(&ValueError, "focus paths must be project-relative files or "
+			return static_cast<TaskScope*>(sp_raise(&ValueError, "focus paths must be project-relative files or "
 				       "subtrees ending in /"));
 	}
 
@@ -319,7 +314,7 @@ struct task_scope *task_scope_parse_scope(const char *text, const char *root)
 	if (!non_goals)
 		return NULL;
 
-	scope = task_scope_new();
+	scope = TaskScope::create();
 	scope->root = root;
 	scope->scope_id = scope_id;
 	scope->objective = objective;
@@ -329,6 +324,6 @@ struct task_scope *task_scope_parse_scope(const char *text, const char *root)
 	return scope;
 
 shape:
-	return static_cast<struct task_scope*>(sp_raise(&ValueError, "scope requires id and objective; optional focus and "
+	return static_cast<TaskScope*>(sp_raise(&ValueError, "scope requires id and objective; optional focus and "
 		       "non_goals"));
 }

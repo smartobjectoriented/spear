@@ -52,16 +52,16 @@ static void test_stamp(void)
 static void test_tracker(void)
 {
 	int delivered = 0;
-	struct turn_tracker *tracker = turn_tracker_new("s1", SP_TEMP(struct turn_tracker_opts, {
+	TurnTracker *tracker = TurnTracker::create("s1", SP_TEMP(struct turn_tracker_opts, {
 		.sink = count_sink, .sink_ctx = &delivered ,
 		.limit = 2, .clock = fixed_clock, .group = "g"}));
 	sp_val *event, *description;
 
-	SP_EXPECT(!turn_tracker_finish(tracker, BRIDGE_EVENTS_OUTCOME_IDLE, NULL, NULL, NULL));
-	turn_tracker_start_turn(tracker, NULL);
-	turn_tracker_mark_interrupted(tracker);
-	SP_EXPECT(turn_tracker_marked_interrupted(tracker));
-	event = turn_tracker_finish(tracker, BRIDGE_EVENTS_OUTCOME_IDLE, NULL, NULL, "task-1");
+	SP_EXPECT(!tracker->finish(BRIDGE_EVENTS_OUTCOME_IDLE, NULL, NULL, NULL));
+	tracker->start_turn(NULL);
+	tracker->mark_interrupted();
+	SP_EXPECT(tracker->marked_interrupted());
+	event = tracker->finish(BRIDGE_EVENTS_OUTCOME_IDLE, NULL, NULL, "task-1");
 	spv_del(event, "duration_ms");
 	SP_EXPECT_STR(sp_json_dumps_ex(event, SP_JSON_COMPACT, -1),
 		      "{\"id\":\"spear.turn.finished:s1:1\",\"type\":\"spear.turn.finished\","
@@ -69,19 +69,19 @@ static void test_tracker(void)
 		      "\"outcome\":\"interrupted\",\"started_at\":\"T\",\"finished_at\":\"T\","
 		      "\"task_id\":\"task-1\"}");
 
-	turn_tracker_start_turn(tracker, NULL);
-	SP_EXPECT(!turn_tracker_finish(tracker, "bogus", NULL, NULL, NULL));
-	turn_tracker_finish(tracker, BRIDGE_EVENTS_OUTCOME_EXITED, NULL, NULL, NULL);
-	turn_tracker_start_turn(tracker, NULL);
-	turn_tracker_finish(tracker, BRIDGE_EVENTS_OUTCOME_IDLE, NULL, NULL, NULL);
+	tracker->start_turn(NULL);
+	SP_EXPECT(!tracker->finish("bogus", NULL, NULL, NULL));
+	tracker->finish(BRIDGE_EVENTS_OUTCOME_EXITED, NULL, NULL, NULL);
+	tracker->start_turn(NULL);
+	tracker->finish(BRIDGE_EVENTS_OUTCOME_IDLE, NULL, NULL, NULL);
 	SP_EXPECT_INT(delivered, 3);
-	SP_EXPECT_INT(spv_len(turn_tracker_events(tracker)), 2);
-	SP_EXPECT_INT(spv_get_int(spv_at(turn_tracker_events(tracker), 0), "turn", 0), 2);
-	SP_EXPECT_INT(sp_set_len(turn_tracker_known_ids(tracker)), 2);
-	SP_EXPECT(!sp_set_has(turn_tracker_known_ids(tracker), "spear.turn.finished:s1:1"));
+	SP_EXPECT_INT(spv_len(tracker->get_events()), 2);
+	SP_EXPECT_INT(spv_get_int(spv_at(tracker->get_events(), 0), "turn", 0), 2);
+	SP_EXPECT_INT(Set::len(tracker->known_ids()), 2);
+	SP_EXPECT(!Set::has(tracker->known_ids(), "spear.turn.finished:s1:1"));
 
-	turn_tracker_start_turn(tracker, NULL);
-	description = turn_tracker_describe(tracker);
+	tracker->start_turn(NULL);
+	description = tracker->describe();
 	SP_EXPECT_STR(sp_json_dumps_ex(description, SP_JSON_COMPACT, -1),
 		      "{\"turns_seen\":4,\"last_outcome\":{\"turn\":3,\"outcome\":\"idle\","
 		      "\"state\":\"idle\",\"id\":\"spear.turn.finished:s1:3\"},\"open_turn\":4}");

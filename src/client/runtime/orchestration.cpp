@@ -139,15 +139,15 @@ bool delegation_status_parse(const char *text, enum delegation_status *out)
  *            positive.
  */
 
-struct delegation_request *delegation_request_new(const char *parent_task_id,
-						  enum agent_role role, const char *objective,
-						  const struct sp_strv *scope,
-						  const struct sp_strv *context_manifest,
-						  const char *expected_deliverable_type,
-						  const struct delegation_request_opts *opts)
+DelegationRequest *DelegationRequest::create(const char *parent_task_id,
+						     enum agent_role role, const char *objective,
+						     const Strv *scope,
+						     const Strv *context_manifest,
+						     const char *expected_deliverable_type,
+						     const struct delegation_request_opts *opts)
 {
 	static const struct delegation_request_opts defaults = DELEGATION_REQUEST_OPTS_DEFAULT;
-	struct delegation_request *self = SP_NEW(struct delegation_request);
+	DelegationRequest *self = SP_NEW(DelegationRequest);
 	int64_t smallest;
 
 	if (!opts)
@@ -156,9 +156,9 @@ struct delegation_request *delegation_request_new(const char *parent_task_id,
 	self->parent_task_id = parent_task_id;
 	self->role = role;
 	self->objective = objective;
-	self->scope = scope ? sp_strv_copy(scope) : sp_strv_new();
-	self->context_manifest = context_manifest ? sp_strv_copy(context_manifest)
-						  : sp_strv_new();
+	self->scope = scope ? scope->copy() : Strv::create();
+	self->context_manifest = context_manifest ? context_manifest->copy()
+						  : Strv::create();
 	self->expected_deliverable_type = expected_deliverable_type;
 	self->tool_policy = opts->tool_policy ? opts->tool_policy : "trusted_role_default";
 	self->execution_mode = opts->execution_mode ? opts->execution_mode : "safe";
@@ -174,10 +174,10 @@ struct delegation_request *delegation_request_new(const char *parent_task_id,
 						  : sp_cat("delegate_", sp_uuid4_hex(), NULL);
 
 	if (role != AGENT_ROLE_EXPLORER && role != AGENT_ROLE_REVIEWER)
-		return static_cast<struct delegation_request*>(sp_raise(&ValueError, "delegation role is not trusted/supported"));
+		return static_cast<DelegationRequest*>(sp_raise(&ValueError, "delegation role is not trusted/supported"));
 
 	if (!sp_streq(self->execution_mode, "safe") || self->recursion_allowed)
-		return static_cast<struct delegation_request*>(sp_raise(&ValueError, "delegated roles must be safe and non-recursive"));
+		return static_cast<DelegationRequest*>(sp_raise(&ValueError, "delegated roles must be safe and non-recursive"));
 
 	smallest = self->context_budget;
 	if (self->model_turn_budget < smallest)
@@ -186,7 +186,7 @@ struct delegation_request *delegation_request_new(const char *parent_task_id,
 		smallest = self->tool_call_budget;
 
 	if (smallest < 1)
-		return static_cast<struct delegation_request*>(sp_raise(&ValueError, "delegation budgets must be positive"));
+		return static_cast<DelegationRequest*>(sp_raise(&ValueError, "delegation budgets must be positive"));
 
 	return self;
 }
@@ -201,10 +201,10 @@ struct delegation_request *delegation_request_new(const char *parent_task_id,
  * @return The record.
  */
 
-struct delegation_usage *delegation_usage_new(int64_t model_turns, int64_t tool_calls,
-					      int64_t input_tokens, int64_t output_tokens)
+DelegationUsage *DelegationUsage::create(int64_t model_turns, int64_t tool_calls,
+						 int64_t input_tokens, int64_t output_tokens)
 {
-	struct delegation_usage *self = SP_NEW(struct delegation_usage);
+	DelegationUsage *self = SP_NEW(DelegationUsage);
 
 	self->model_turns = model_turns;
 	self->tool_calls = tool_calls;
@@ -230,27 +230,27 @@ struct delegation_usage *delegation_usage_new(int64_t model_turns, int64_t tool_
  * @return The result.
  */
 
-struct delegation_result *delegation_result_new(const char *delegation_id, enum agent_role role,
-						enum delegation_status status,
-						sp_val *deliverable,
-						const struct sp_strv *evidence_references,
-						struct delegation_usage *usage,
-						const char *terminal_reason,
-						const struct sp_strv *uncertainties,
-						const struct sp_strv *errors)
+DelegationResult *DelegationResult::create(const char *delegation_id, enum agent_role role,
+						   enum delegation_status status,
+						   sp_val *deliverable,
+						   const Strv *evidence_references,
+						   DelegationUsage *usage,
+						   const char *terminal_reason,
+						   const Strv *uncertainties,
+						   const Strv *errors)
 {
-	struct delegation_result *self = SP_NEW(struct delegation_result);
+	DelegationResult *self = SP_NEW(DelegationResult);
 
 	self->delegation_id = delegation_id;
 	self->role = role;
 	self->status = status;
 	self->deliverable = deliverable;
-	self->evidence_references = evidence_references ? sp_strv_copy(evidence_references)
-							: sp_strv_new();
-	self->usage = usage ? usage : delegation_usage_new(0, 0, 0, 0);
+	self->evidence_references = evidence_references ? evidence_references->copy()
+							: Strv::create();
+	self->usage = usage ? usage : DelegationUsage::create(0, 0, 0, 0);
 	self->terminal_reason = terminal_reason;
-	self->uncertainties = uncertainties ? sp_strv_copy(uncertainties) : sp_strv_new();
-	self->errors = errors ? sp_strv_copy(errors) : sp_strv_new();
+	self->uncertainties = uncertainties ? uncertainties->copy() : Strv::create();
+	self->errors = errors ? errors->copy() : Strv::create();
 
 	return self;
 }
@@ -261,16 +261,15 @@ struct delegation_result *delegation_result_new(const char *delegation_id, enum 
  * Only a reference to the deliverable is recorded, never the deliverable
  * itself.
  *
- * @param self  Result.
  * @return A dict with the identifiers, status, deliverable reference,
  *         evidence references, usage, terminal reason and the two counts.
  */
 
-sp_val *delegation_result_persistence_record(const struct delegation_result *self)
+sp_val *DelegationResult::persistence_record() const
 {
-	const struct delegation_usage *usage = self->usage;
+	const DelegationUsage *usage = this->usage;
 	const char *reference = NULL;
-	const sp_val *deliverable = self->deliverable;
+	const sp_val *deliverable = this->deliverable;
 
 	/*
 	 * Only a reference to the deliverable is persisted, never the
@@ -278,33 +277,25 @@ sp_val *delegation_result_persistence_record(const struct delegation_result *sel
 	 */
 
 	if (deliverable && sp_streq(deliverable->tag, "exploration_report"))
-		reference = ((const struct exploration_report *)spv_as_ptr(deliverable))
+		reference = ((const ExplorationReport *)spv_as_ptr(deliverable))
 				    ->exploration_id;
 	else if (deliverable && sp_streq(deliverable->tag, "review_result"))
-		reference = ((const struct review_result *)spv_as_ptr(deliverable))->review_id;
+		reference = ((const ReviewResult *)spv_as_ptr(deliverable))->review_id;
 
 	return spv_dict_of(
-		"delegation_id", spv_str(self->delegation_id),
-		"role", spv_str(agent_role_str(self->role)),
-		"status", spv_str(delegation_status_str(self->status)),
+		"delegation_id", spv_str(this->delegation_id),
+		"role", spv_str(agent_role_str(this->role)),
+		"status", spv_str(delegation_status_str(this->status)),
 		"deliverable_reference", spv_str(sp_empty(reference) ? NULL : reference),
-		"evidence_references", spv_from_strv(self->evidence_references),
+		"evidence_references", spv_from_strv(this->evidence_references),
 		"usage", spv_dict_of("model_turns", spv_int(usage->model_turns),
 				     "tool_calls", spv_int(usage->tool_calls),
 				     "input_tokens", spv_int(usage->input_tokens),
 				     "output_tokens", spv_int(usage->output_tokens), NULL),
-		"terminal_reason", spv_str(self->terminal_reason),
-		"uncertainty_count", spv_int((int64_t)self->uncertainties->len),
-		"error_count", spv_int((int64_t)self->errors->len), NULL);
+		"terminal_reason", spv_str(this->terminal_reason),
+		"uncertainty_count", spv_int((int64_t)this->uncertainties->len),
+		"error_count", spv_int((int64_t)this->errors->len), NULL);
 }
-
-/**
- * @brief The registry holds no state: the trusted roles are fixed in code.
- */
-
-struct trusted_role_registry {
-	char unused;
-};
 
 /**
  * @brief Creates the registry of the explorer and reviewer roles.
@@ -312,23 +303,21 @@ struct trusted_role_registry {
  * @return The registry.
  */
 
-struct trusted_role_registry *trusted_role_registry_new(void)
+TrustedRoleRegistry *TrustedRoleRegistry::create()
 {
-	return SP_NEW(struct trusted_role_registry);
+	return SP_NEW(TrustedRoleRegistry);
 }
 
 /**
  * @brief Gives the specification of a trusted role.
  *
- * @param self  Registry.
  * @param role  Role named by a request.
  * @return A fresh specification with the role's defaults; NULL with a pending
  *         error on failure.
  * @exception ValueError when the role is not a trusted one.
  */
 
-struct agent_role_spec *trusted_role_registry_resolve(const struct trusted_role_registry *self,
-						      enum agent_role role)
+AgentRoleSpec *TrustedRoleRegistry::resolve(enum agent_role role) const
 {
 	switch (role) {
 	case AGENT_ROLE_EXPLORER:
@@ -336,7 +325,7 @@ struct agent_role_spec *trusted_role_registry_resolve(const struct trusted_role_
 	case AGENT_ROLE_REVIEWER:
 		return agent_roles_reviewer_role(NULL);
 	default:
-		return static_cast<struct agent_role_spec*>(sp_raise(&ValueError, "untrusted delegation role"));
+		return static_cast<AgentRoleSpec*>(sp_raise(&ValueError, "untrusted delegation role"));
 	}
 }
 
@@ -356,12 +345,12 @@ struct registered_handler {
  * @return The manager, with no handler.
  */
 
-struct delegation_manager *delegation_manager_new(struct trusted_role_registry *roles)
+DelegationManager *DelegationManager::create(TrustedRoleRegistry *roles)
 {
-	struct delegation_manager *self = SP_NEW(struct delegation_manager);
+	DelegationManager *self = SP_NEW(DelegationManager);
 
-	self->roles = roles ? roles : trusted_role_registry_new();
-	self->handlers = sp_map_new();
+	self->roles = roles ? roles : TrustedRoleRegistry::create();
+	self->handlers = Map::create();
 
 	return self;
 }
@@ -369,7 +358,6 @@ struct delegation_manager *delegation_manager_new(struct trusted_role_registry *
 /**
  * @brief Wires a trusted role to the code that runs it.
  *
- * @param self     Manager.
  * @param role     Role served.
  * @param handler  Function running the role.
  * @param ctx      Passed to the handler.
@@ -377,8 +365,8 @@ struct delegation_manager *delegation_manager_new(struct trusted_role_registry *
  * @exception ValueError when the role is not trusted or already has a handler.
  */
 
-int delegation_manager_register(struct delegation_manager *self, enum agent_role role,
-				orchestration_delegation_handler_fn handler, void *ctx)
+int DelegationManager::register_(enum agent_role role, orchestration_delegation_handler_fn handler,
+				 void *ctx)
 {
 	struct registered_handler *entry;
 
@@ -387,16 +375,16 @@ int delegation_manager_register(struct delegation_manager *self, enum agent_role
 	 * handler at all.
 	 */
 
-	if (!trusted_role_registry_resolve(self->roles, role))
+	if (!this->roles->resolve(role))
 		return -1;
 
-	if (sp_map_has(self->handlers, agent_role_str(role)))
+	if (this->handlers->has(agent_role_str(role)))
 		return SP_RAISE_INT(&ValueError, "delegation handler already registered");
 
 	entry = SP_NEW(struct registered_handler);
 	entry->fn = handler;
 	entry->ctx = ctx;
-	sp_map_set(self->handlers, agent_role_str(role), entry);
+	this->handlers->set(agent_role_str(role), entry);
 
 	return 0;
 }
@@ -409,12 +397,12 @@ int delegation_manager_register(struct delegation_manager *self, enum agent_role
  * @return 0, or -1 with a pending error when the session could not be written.
  */
 
-static int record_result(struct agent_context *parent, const struct delegation_result *result)
+static int record_result(AgentContext *parent, const DelegationResult *result)
 {
-	spv_append(parent->delegation_results, delegation_result_persistence_record(result));
+	spv_append(parent->delegation_results, result->persistence_record());
 
 	return recording_mixin_persist_session_event(parent, SESSION_EVENT_TYPE_DELEGATION_COMPLETED,
-						     delegation_result_persistence_record(result));
+						     result->persistence_record());
 }
 
 /**
@@ -426,8 +414,8 @@ static int record_result(struct agent_context *parent, const struct delegation_r
  * @exception ValueError when the request tries to widen the role.
  */
 
-static int check_request(const struct delegation_request *request,
-			 const struct agent_role_spec *role)
+static int check_request(const DelegationRequest *request,
+			 const AgentRoleSpec *role)
 {
 	if (!sp_streq(role->execution_mode, request->execution_mode) || role->recursive_delegation)
 		return SP_RAISE_INT(&ValueError, "delegation cannot override trusted role policy");
@@ -456,25 +444,25 @@ static int check_request(const struct delegation_request *request,
  * @brief Builds the allowance a delegation request asks for.
  *
  * @param request  Delegation asked for.
- * @return Budget kind name -> struct budget_limit *.
+ * @return Budget kind name -> BudgetLimit *.
  */
 
-static struct sp_map *child_limits(const struct delegation_request *request)
+static Map *child_limits(const DelegationRequest *request)
 {
-	struct sp_map *limits = sp_map_new();
+	Map *limits = Map::create();
 
-	sp_map_set(limits, budget_kind_str(BUDGET_KIND_MODEL_TURNS),
-		   budget_limit_new(request->model_turn_budget, false));
-	sp_map_set(limits, budget_kind_str(BUDGET_KIND_PRIMARY_MODEL_CALLS),
-		   budget_limit_new(request->model_turn_budget, false));
-	sp_map_set(limits, budget_kind_str(BUDGET_KIND_TOOL_CALLS),
-		   budget_limit_new(request->tool_call_budget, false));
-	sp_map_set(limits, budget_kind_str(BUDGET_KIND_INPUT_TOKENS),
-		   budget_limit_new(request->context_budget, true));
+	limits->set(budget_kind_str(BUDGET_KIND_MODEL_TURNS),
+		   BudgetLimit::create(request->model_turn_budget, false));
+	limits->set(budget_kind_str(BUDGET_KIND_PRIMARY_MODEL_CALLS),
+		   BudgetLimit::create(request->model_turn_budget, false));
+	limits->set(budget_kind_str(BUDGET_KIND_TOOL_CALLS),
+		   BudgetLimit::create(request->tool_call_budget, false));
+	limits->set(budget_kind_str(BUDGET_KIND_INPUT_TOKENS),
+		   BudgetLimit::create(request->context_budget, true));
 
 	if (request->wall_time_ms)
-		sp_map_set(limits, budget_kind_str(BUDGET_KIND_WALL_TIME_MS),
-			   budget_limit_new(spv_as_int(request->wall_time_ms, 0), false));
+		limits->set(budget_kind_str(BUDGET_KIND_WALL_TIME_MS),
+			   BudgetLimit::create(spv_as_int(request->wall_time_ms, 0), false));
 
 	return limits;
 }
@@ -490,42 +478,42 @@ static struct sp_map *child_limits(const struct delegation_request *request)
  * @return The result; NULL with a pending error when it could not be persisted.
  */
 
-static struct delegation_result *unfunded(const struct delegation_request *request,
-					  struct agent_context *parent)
+static DelegationResult *unfunded(const DelegationRequest *request,
+					  AgentContext *parent)
 {
 	const char *role = agent_role_str(request->role);
-	const char *task_id = agent_context_task_id(parent);
+	const char *task_id = parent->task_id();
 	const char *kind = spv_get_str(sp_err_payload(), "kind");
 	const char *message = sp_err_msg();
-	struct delegation_result *result;
+	DelegationResult *result;
 	struct trace_fields fields;
 
 	sp_err_clear();
-	result = delegation_result_new(request->delegation_id, request->role,
+	result = DelegationResult::create(request->delegation_id, request->role,
 				       DELEGATION_STATUS_BUDGET_EXHAUSTED, NULL, NULL, NULL, kind,
-				       NULL, sp_strv_of(message, NULL));
+				       NULL, Strv::of(message, NULL));
 
 	if (record_result(parent, result) < 0)
 		return NULL;
 
 	fields = (struct trace_fields){
-		.session_id = agent_context_session_id(parent),
+		.session_id = parent->session_id(),
 		.status = EVENT_STATUS_EXHAUSTED,
 		.metadata = spv_dict_of("delegation_id", spv_str(request->delegation_id),
 					"role", spv_str(role), "reason", spv_str(kind),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(parent->trace, EVENT_TYPE_BUDGET_EXHAUSTED, task_id, &fields);
+	parent->trace->emit(EVENT_TYPE_BUDGET_EXHAUSTED, task_id, &fields);
 
 	fields = (struct trace_fields){
-		.session_id = agent_context_session_id(parent),
+		.session_id = parent->session_id(),
 		.status = EVENT_STATUS_FAILED,
 		.metadata = spv_dict_of("delegation_id", spv_str(request->delegation_id),
 					"role", spv_str(role),
 					"status", spv_str(delegation_status_str(result->status)),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(parent->trace, EVENT_TYPE_DELEGATION_FINISHED, task_id, &fields);
+	parent->trace->emit(EVENT_TYPE_DELEGATION_FINISHED, task_id, &fields);
 
 	return result;
 }
@@ -537,7 +525,6 @@ static struct delegation_result *unfunded(const struct delegation_request *reque
  * budget exhaustion and handler failures included, the parent gets a result;
  * it is appended to the parent's delegation results, persisted and traced.
  *
- * @param self     Manager.
  * @param request  Delegation to run.
  * @param parent   Runtime context of the delegating task.
  * @return The result; NULL with a pending error on failure.
@@ -545,33 +532,32 @@ static struct delegation_result *unfunded(const struct delegation_request *reque
  *            widen the trusted role, or names a role without a handler.
  */
 
-struct delegation_result *delegation_manager_delegate(struct delegation_manager *self,
-						      const struct delegation_request *request,
-						      struct agent_context *parent)
+DelegationResult *DelegationManager::delegate(const DelegationRequest *request,
+						      AgentContext *parent)
 {
-	const char *task_id = agent_context_task_id(parent);
+	const char *task_id = parent->task_id();
 	const char *role_name = agent_role_str(request->role);
-	struct budget_manager *parent_budget, *child_budget;
+	BudgetManager *parent_budget, *child_budget;
 	const struct registered_handler *handler;
-	struct agent_role_spec *role;
-	struct delegation_result *result;
+	AgentRoleSpec *role;
+	DelegationResult *result;
 	struct trace_fields fields;
 
 	if (!sp_streq(request->parent_task_id, task_id))
-		return static_cast<struct delegation_result*>(sp_raise(&ValueError, "delegation parent task does not match runtime context"));
+		return static_cast<DelegationResult*>(sp_raise(&ValueError, "delegation parent task does not match runtime context"));
 
 	/*
 	 * The request may only ever narrow what the trusted role already allows.
 	 * Every check refuses a request trying to widen it instead.
 	 */
 
-	role = trusted_role_registry_resolve(self->roles, request->role);
+	role = this->roles->resolve(request->role);
 	if (!role || check_request(request, role) < 0)
 		return NULL;
 
-	handler = static_cast<const struct registered_handler*>(sp_map_get(self->handlers, role_name));
+	handler = static_cast<const struct registered_handler*>(this->handlers->get(role_name));
 	if (!handler)
-		return static_cast<struct delegation_result*>(sp_raise(&ValueError, "no trusted handler for delegation role"));
+		return static_cast<DelegationResult*>(sp_raise(&ValueError, "no trusted handler for delegation role"));
 
 	/*
 	 * The child's budget is carved out of the parent's, so a delegation can
@@ -581,7 +567,7 @@ struct delegation_result *delegation_manager_delegate(struct delegation_manager 
 	parent_budget = parent->budget_manager;
 
 	if (!parent_budget) {
-		parent_budget = budget_manager_from_legacy("main", parent->max_model_rounds,
+		parent_budget = BudgetManager::from_legacy("main", parent->max_model_rounds,
 							   parent->max_tool_actions, 0);
 		if (!parent_budget)
 			return NULL;
@@ -590,7 +576,7 @@ struct delegation_result *delegation_manager_delegate(struct delegation_manager 
 	}
 
 	fields = (struct trace_fields){
-		.session_id = agent_context_session_id(parent),
+		.session_id = parent->session_id(),
 		.status = EVENT_STATUS_OK,
 		.metadata = spv_dict_of("delegation_id", spv_str(request->delegation_id),
 					"component", spv_str(role_name),
@@ -600,9 +586,9 @@ struct delegation_result *delegation_manager_delegate(struct delegation_manager 
 					"context_tokens_approximate", spv_bool(true),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(parent->trace, EVENT_TYPE_BUDGET_ALLOCATED, task_id, &fields);
+	parent->trace->emit(EVENT_TYPE_BUDGET_ALLOCATED, task_id, &fields);
 
-	child_budget = budget_manager_allocate_child(parent_budget, request->delegation_id,
+	child_budget = parent_budget->allocate_child(request->delegation_id,
 						     role_name, child_limits(request));
 	if (!child_budget) {
 		if (!sp_err_is(&BudgetExceeded))
@@ -612,13 +598,13 @@ struct delegation_result *delegation_manager_delegate(struct delegation_manager 
 	}
 
 	fields = (struct trace_fields){
-		.session_id = agent_context_session_id(parent),
+		.session_id = parent->session_id(),
 		.status = EVENT_STATUS_STARTED,
 		.metadata = spv_dict_of("delegation_id", spv_str(request->delegation_id),
 					"role", spv_str(role_name), "recursion", spv_bool(false),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(parent->trace, EVENT_TYPE_DELEGATION_STARTED, task_id, &fields);
+	parent->trace->emit(EVENT_TYPE_DELEGATION_STARTED, task_id, &fields);
 
 	/*
 	 * However the child ends, the parent gets a result rather than an error:
@@ -633,15 +619,15 @@ struct delegation_result *delegation_manager_delegate(struct delegation_manager 
 		const char *message = sp_err_msg();
 
 		sp_err_clear();
-		result = delegation_result_new(
+		result = DelegationResult::create(
 			request->delegation_id, request->role, DELEGATION_STATUS_BUDGET_EXHAUSTED,
 			NULL, NULL,
-			delegation_usage_new(
+			DelegationUsage::create(
 				spv_get_int(consumed, budget_kind_str(BUDGET_KIND_MODEL_TURNS), 0),
 				spv_get_int(consumed, budget_kind_str(BUDGET_KIND_TOOL_CALLS), 0),
 				spv_get_int(consumed, budget_kind_str(BUDGET_KIND_INPUT_TOKENS), 0),
 				spv_get_int(consumed, budget_kind_str(BUDGET_KIND_OUTPUT_TOKENS), 0)),
-			kind, NULL, sp_strv_of(message, NULL));
+			kind, NULL, Strv::of(message, NULL));
 	} else if (!result) {
 		const char *type;
 
@@ -649,9 +635,9 @@ struct delegation_result *delegation_manager_delegate(struct delegation_manager 
 			return NULL;
 
 		type = sp_err_type()->name;
-		result = delegation_result_new(request->delegation_id, request->role,
+		result = DelegationResult::create(request->delegation_id, request->role,
 					       DELEGATION_STATUS_FAILED, NULL, NULL, NULL, type, NULL,
-					       sp_strv_of(sp_cpslice(sp_err_msg(), 0, 240), NULL));
+					       Strv::of(sp_cpslice(sp_err_msg(), 0, 240), NULL));
 		sp_err_clear();
 	}
 
@@ -659,7 +645,7 @@ struct delegation_result *delegation_manager_delegate(struct delegation_manager 
 		return NULL;
 
 	fields = (struct trace_fields){
-		.session_id = agent_context_session_id(parent),
+		.session_id = parent->session_id(),
 		.status = result->status == DELEGATION_STATUS_COMPLETED ? EVENT_STATUS_OK
 									: EVENT_STATUS_FAILED,
 		.metadata = spv_dict_of("delegation_id", spv_str(request->delegation_id),
@@ -669,7 +655,7 @@ struct delegation_result *delegation_manager_delegate(struct delegation_manager 
 					"tool_calls", spv_int(result->usage->tool_calls),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(parent->trace, EVENT_TYPE_DELEGATION_FINISHED, task_id, &fields);
+	parent->trace->emit(EVENT_TYPE_DELEGATION_FINISHED, task_id, &fields);
 
 	return result;
 }
@@ -730,9 +716,9 @@ char *orchestration_new_exploration_id(void)
  * @return A copy; an empty list for NULL.
  */
 
-static struct sp_strv *strv_or_empty(const struct sp_strv *v)
+static Strv *strv_or_empty(const Strv *v)
 {
-	return v ? sp_strv_copy(v) : sp_strv_new();
+	return v ? v->copy() : Strv::create();
 }
 
 /**
@@ -745,12 +731,12 @@ static struct sp_strv *strv_or_empty(const struct sp_strv *v)
  * @exception ValueError when the parent task is empty or the objective blank.
  */
 
-struct exploration_request *exploration_request_new(const char *parent_task_id,
-						    const char *objective,
-						    const struct exploration_request_opts *opts)
+ExplorationRequest *ExplorationRequest::create(const char *parent_task_id,
+						       const char *objective,
+						       const struct exploration_request_opts *opts)
 {
 	static const struct exploration_request_opts defaults = {};
-	struct exploration_request *self = SP_NEW(struct exploration_request);
+	ExplorationRequest *self = SP_NEW(ExplorationRequest);
 
 	if (!opts)
 		opts = &defaults;
@@ -772,7 +758,7 @@ struct exploration_request *exploration_request_new(const char *parent_task_id,
 							  : "initial_repository_exploration";
 
 	if (sp_empty(parent_task_id) || sp_empty(sp_strip(sp_or(objective, ""))))
-		return static_cast<struct exploration_request*>(sp_raise(&ValueError, "exploration requires parent task and objective"));
+		return static_cast<ExplorationRequest*>(sp_raise(&ValueError, "exploration requires parent task and objective"));
 
 	return self;
 }
@@ -793,15 +779,15 @@ struct exploration_request *exploration_request_new(const char *parent_task_id,
  * @return The report.
  */
 
-struct exploration_report *exploration_report_new(const char *exploration_id,
-						  const char *parent_task_id,
-						  const char *child_task_id,
-						  const char *child_session_id,
-						  const char *deduplication_key,
-						  enum exploration_status status,
-						  const char *summary)
+ExplorationReport *ExplorationReport::create(const char *exploration_id,
+						     const char *parent_task_id,
+						     const char *child_task_id,
+						     const char *child_session_id,
+						     const char *deduplication_key,
+						     enum exploration_status status,
+						     const char *summary)
 {
-	struct exploration_report *self = SP_NEW(struct exploration_report);
+	ExplorationReport *self = SP_NEW(ExplorationReport);
 
 	self->exploration_id = exploration_id;
 	self->parent_task_id = parent_task_id;
@@ -810,17 +796,17 @@ struct exploration_report *exploration_report_new(const char *exploration_id,
 	self->deduplication_key = deduplication_key;
 	self->status = status;
 	self->summary = summary;
-	self->key_findings = sp_strv_new();
-	self->relevant_files = sp_strv_new();
-	self->entry_points = sp_strv_new();
-	self->symbols = sp_strv_new();
-	self->call_chains = sp_strv_new();
-	self->tests = sp_strv_new();
-	self->architecture = sp_strv_new();
-	self->uncertainties = sp_strv_new();
-	self->unanswered_questions = sp_strv_new();
-	self->evidence_references = sp_strv_new();
-	self->files_inspected = sp_strv_new();
+	self->key_findings = Strv::create();
+	self->relevant_files = Strv::create();
+	self->entry_points = Strv::create();
+	self->symbols = Strv::create();
+	self->call_chains = Strv::create();
+	self->tests = Strv::create();
+	self->architecture = Strv::create();
+	self->uncertainties = Strv::create();
+	self->unanswered_questions = Strv::create();
+	self->evidence_references = Strv::create();
+	self->files_inspected = Strv::create();
 	self->terminal_reason = "completed";
 
 	return self;
@@ -834,9 +820,9 @@ struct exploration_report *exploration_report_new(const char *exploration_id,
  * @return The address of the field; NULL for another name.
  */
 
-static struct sp_strv **report_list(struct exploration_report *self, const char *name)
+static Strv **report_list(ExplorationReport *self, const char *name)
 {
-	struct sp_strv **fields[] = {
+	Strv **fields[] = {
 		&self->key_findings, &self->relevant_files, &self->entry_points, &self->symbols,
 		&self->call_chains, &self->tests, &self->architecture, &self->uncertainties,
 		&self->unanswered_questions, &self->evidence_references, &self->files_inspected,
@@ -853,35 +839,34 @@ static struct sp_strv **report_list(struct exploration_report *self, const char 
 /**
  * @brief Renders a report as the dict kept on the parent and persisted.
  *
- * @param self  Report.
  * @return A dict with one entry per field, in field order; the status is its
  *         serialized name.
  */
 
-sp_val *exploration_report_to_val(const struct exploration_report *self)
+sp_val *ExplorationReport::to_val() const
 {
 	return spv_dict_of(
-		"exploration_id", spv_str(self->exploration_id),
-		"parent_task_id", spv_str(self->parent_task_id),
-		"child_task_id", spv_str(self->child_task_id),
-		"child_session_id", spv_str(self->child_session_id),
-		"deduplication_key", spv_str(self->deduplication_key),
-		"status", spv_str(exploration_status_str(self->status)),
-		"summary", spv_str(self->summary),
-		"key_findings", spv_from_strv(self->key_findings),
-		"relevant_files", spv_from_strv(self->relevant_files),
-		"entry_points", spv_from_strv(self->entry_points),
-		"symbols", spv_from_strv(self->symbols),
-		"call_chains", spv_from_strv(self->call_chains),
-		"tests", spv_from_strv(self->tests),
-		"architecture", spv_from_strv(self->architecture),
-		"uncertainties", spv_from_strv(self->uncertainties),
-		"unanswered_questions", spv_from_strv(self->unanswered_questions),
-		"evidence_references", spv_from_strv(self->evidence_references),
-		"files_inspected", spv_from_strv(self->files_inspected),
-		"model_calls", spv_int(self->model_calls),
-		"tool_calls", spv_int(self->tool_calls),
-		"terminal_reason", spv_str(self->terminal_reason), NULL);
+		"exploration_id", spv_str(this->exploration_id),
+		"parent_task_id", spv_str(this->parent_task_id),
+		"child_task_id", spv_str(this->child_task_id),
+		"child_session_id", spv_str(this->child_session_id),
+		"deduplication_key", spv_str(this->deduplication_key),
+		"status", spv_str(exploration_status_str(this->status)),
+		"summary", spv_str(this->summary),
+		"key_findings", spv_from_strv(this->key_findings),
+		"relevant_files", spv_from_strv(this->relevant_files),
+		"entry_points", spv_from_strv(this->entry_points),
+		"symbols", spv_from_strv(this->symbols),
+		"call_chains", spv_from_strv(this->call_chains),
+		"tests", spv_from_strv(this->tests),
+		"architecture", spv_from_strv(this->architecture),
+		"uncertainties", spv_from_strv(this->uncertainties),
+		"unanswered_questions", spv_from_strv(this->unanswered_questions),
+		"evidence_references", spv_from_strv(this->evidence_references),
+		"files_inspected", spv_from_strv(this->files_inspected),
+		"model_calls", spv_int(this->model_calls),
+		"tool_calls", spv_int(this->tool_calls),
+		"terminal_reason", spv_str(this->terminal_reason), NULL);
 }
 
 /**
@@ -894,21 +879,21 @@ sp_val *exploration_report_to_val(const struct exploration_report *self)
  * @exception TypeError when the value cannot be iterated.
  */
 
-static struct sp_strv *texts_of(const sp_val *value)
+static Strv *texts_of(const sp_val *value)
 {
-	struct sp_strv *texts = sp_strv_new();
+	Strv *texts = Strv::create();
 	const char *key, *p;
 	sp_val *item;
 
 	switch (spv_kind(value)) {
 	case SPV_LIST:
 		SPV_LIST_FOREACH(value, item)
-			sp_strv_push(texts, spv_to_str(item));
+			texts->push(spv_to_str(item));
 
 		return texts;
 	case SPV_DICT:
 		SPV_DICT_FOREACH(value, key, item)
-			sp_strv_push(texts, key);
+			texts->push(key);
 
 		return texts;
 	case SPV_STR:
@@ -916,20 +901,20 @@ static struct sp_strv *texts_of(const sp_val *value)
 			const char *start = p;
 
 			sp_utf8_next(&p);
-			sp_strv_push(texts, sp_strndup(start, (size_t)(p - start)));
+			texts->push(sp_strndup(start, (size_t)(p - start)));
 		}
 
 		return texts;
 	case SPV_NONE:
-		return static_cast<struct sp_strv*>(sp_raise(&TypeError, "'NoneType' object is not iterable"));
+		return static_cast<Strv*>(sp_raise(&TypeError, "'NoneType' object is not iterable"));
 	case SPV_BOOL:
-		return static_cast<struct sp_strv*>(sp_raise(&TypeError, "'bool' object is not iterable"));
+		return static_cast<Strv*>(sp_raise(&TypeError, "'bool' object is not iterable"));
 	case SPV_INT:
-		return static_cast<struct sp_strv*>(sp_raise(&TypeError, "'int' object is not iterable"));
+		return static_cast<Strv*>(sp_raise(&TypeError, "'int' object is not iterable"));
 	case SPV_FLOAT:
-		return static_cast<struct sp_strv*>(sp_raise(&TypeError, "'float' object is not iterable"));
+		return static_cast<Strv*>(sp_raise(&TypeError, "'float' object is not iterable"));
 	default:
-		return static_cast<struct sp_strv*>(sp_raise(&TypeError, "'object' object is not iterable"));
+		return static_cast<Strv*>(sp_raise(&TypeError, "'object' object is not iterable"));
 	}
 }
 
@@ -940,19 +925,19 @@ static struct sp_strv *texts_of(const sp_val *value)
  * @return "'a'", "'a' and 'b'", or "'a', 'b', and 'c'".
  */
 
-static char *quoted_list(const struct sp_strv *names)
+static char *quoted_list(const Strv *names)
 {
-	struct sp_strv *quoted = sp_strv_new();
+	Strv *quoted = Strv::create();
 	const char *last;
 	size_t i;
 
 	for (i = 0; i < names->len; i++)
-		sp_strv_push(quoted, sp_fmt("'%s'", names->items[i]));
+		quoted->push(sp_fmt("'%s'", names->items[i]));
 
 	if (quoted->len < 2)
 		return sp_join("", quoted);
 
-	last = sp_strv_pop(quoted, -1);
+	last = quoted->pop(-1);
 
 	if (quoted->len == 1)
 		return sp_fmt("%s and %s", quoted->items[0], last);
@@ -963,7 +948,7 @@ static char *quoted_list(const struct sp_strv *names)
 /**
  * @brief Reads a report back from its dict.
  *
- * @param raw  Dict written by exploration_report_to_val().
+ * @param raw  Dict written by ExplorationReport::to_val().
  * @return The report; NULL with a pending error on failure.
  * @exception KeyError when the status is missing.
  * @exception ValueError when the status is not a known one.
@@ -971,26 +956,26 @@ static char *quoted_list(const struct sp_strv *names)
  *            present.
  */
 
-struct exploration_report *exploration_report_from_val(const sp_val *raw)
+ExplorationReport *ExplorationReport::from_val(const sp_val *raw)
 {
 	static const char *const required[] = {
 		"exploration_id", "parent_task_id", "child_task_id", "child_session_id",
 		"deduplication_key", "status", "summary",
 	};
 	static const char *const scalars[] = { "model_calls", "tool_calls", "terminal_reason" };
-	struct exploration_report *self;
+	ExplorationReport *self;
 	enum exploration_status status;
-	struct sp_strv *missing = sp_strv_new();
-	struct sp_strv *keys = spv_keys(raw);
+	Strv *missing = Strv::create();
+	Strv *keys = spv_keys(raw);
 	const char *key, *status_text;
 	size_t i, k;
 
 	if (!spv_has(raw, "status"))
-		return static_cast<struct exploration_report*>(sp_raise(&KeyError, "'status'"));
+		return static_cast<ExplorationReport*>(sp_raise(&KeyError, "'status'"));
 
 	status_text = spv_to_str(spv_get(raw, "status"));
 	if (!exploration_status_parse(status_text, &status))
-		return static_cast<struct exploration_report*>(sp_raise(&ValueError, "%s is not a valid ExplorationStatus",
+		return static_cast<ExplorationReport*>(sp_raise(&ValueError, "%s is not a valid ExplorationStatus",
 				sp_repr(status_text)));
 
 	/*
@@ -1013,21 +998,21 @@ struct exploration_report *exploration_report_from_val(const sp_val *raw)
 			known = known || sp_streq(key, report_list_fields[i]);
 
 		if (!known)
-			return static_cast<struct exploration_report*>(sp_raise(&TypeError, "ExplorationReport.__init__() got an unexpected "
+			return static_cast<ExplorationReport*>(sp_raise(&TypeError, "ExplorationReport.__init__() got an unexpected "
 					"keyword argument %s", sp_repr(key)));
 	}
 
 	for (i = 0; i < SP_ARRAY_LEN(required); i++)
 		if (!spv_has(raw, required[i]))
-			sp_strv_push(missing, required[i]);
+			missing->push(required[i]);
 
 	if (missing->len)
-		return static_cast<struct exploration_report*>(sp_raise(&TypeError,
+		return static_cast<ExplorationReport*>(sp_raise(&TypeError,
 				"ExplorationReport.__init__() missing %zu required positional "
 				"argument%s: %s", missing->len, missing->len == 1 ? "" : "s",
 				quoted_list(missing)));
 
-	self = exploration_report_new(spv_str_or(spv_get(raw, "exploration_id"), NULL),
+	self = ExplorationReport::create(spv_str_or(spv_get(raw, "exploration_id"), NULL),
 				      spv_str_or(spv_get(raw, "parent_task_id"), NULL),
 				      spv_str_or(spv_get(raw, "child_task_id"), NULL),
 				      spv_str_or(spv_get(raw, "child_session_id"), NULL),
@@ -1035,7 +1020,7 @@ struct exploration_report *exploration_report_from_val(const sp_val *raw)
 				      spv_str_or(spv_get(raw, "summary"), NULL));
 
 	for (i = 0; i < SP_ARRAY_LEN(report_list_fields); i++) {
-		struct sp_strv *texts;
+		Strv *texts;
 
 		if (!spv_has(raw, report_list_fields[i]))
 			continue;
@@ -1059,30 +1044,29 @@ struct exploration_report *exploration_report_from_val(const sp_val *raw)
 /**
  * @brief Builds the context item that shows the report to the parent.
  *
- * @param self  Report.
  * @return An unprotected retrieved-context item whose payload is capped.
  */
 
-struct context_item *exploration_report_context_item(const struct exploration_report *self)
+ContextItem *ExplorationReport::context_item() const
 {
-	struct context_item *item = context_item_new();
+	ContextItem *item = ContextItem::create();
 	sp_val *payload;
 	char *text;
 
 	payload = spv_dict_of(
-		"status", spv_str(exploration_status_str(self->status)),
-		"summary", spv_str(self->summary),
-		"key_findings", spv_from_strv(self->key_findings),
-		"relevant_files", spv_from_strv(self->relevant_files),
-		"entry_points", spv_from_strv(self->entry_points),
-		"symbols", spv_from_strv(self->symbols),
-		"call_chains", spv_from_strv(self->call_chains),
-		"tests", spv_from_strv(self->tests),
-		"architecture", spv_from_strv(self->architecture),
-		"uncertainties", spv_from_strv(self->uncertainties),
-		"unanswered_questions", spv_from_strv(self->unanswered_questions),
-		"evidence_references", spv_from_strv(self->evidence_references),
-		"files_inspected", spv_from_strv(self->files_inspected), NULL);
+		"status", spv_str(exploration_status_str(this->status)),
+		"summary", spv_str(this->summary),
+		"key_findings", spv_from_strv(this->key_findings),
+		"relevant_files", spv_from_strv(this->relevant_files),
+		"entry_points", spv_from_strv(this->entry_points),
+		"symbols", spv_from_strv(this->symbols),
+		"call_chains", spv_from_strv(this->call_chains),
+		"tests", spv_from_strv(this->tests),
+		"architecture", spv_from_strv(this->architecture),
+		"uncertainties", spv_from_strv(this->uncertainties),
+		"unanswered_questions", spv_from_strv(this->unanswered_questions),
+		"evidence_references", spv_from_strv(this->evidence_references),
+		"files_inspected", spv_from_strv(this->files_inspected), NULL);
 
 	/*
 	 * Labelled as evidence rather than as truth: the parent decides what to
@@ -1091,9 +1075,9 @@ struct context_item *exploration_report_context_item(const struct exploration_re
 
 	text = sp_json_dumps_ex(payload, SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1);
 
-	item->item_id = sp_fmt("exploration:%s", self->exploration_id);
+	item->item_id = sp_fmt("exploration:%s", this->exploration_id);
 	item->layer = CONTEXT_LAYER_RETRIEVED_CONTEXT;
-	item->source = sp_fmt("explorer:%s", self->exploration_id);
+	item->source = sp_fmt("explorer:%s", this->exploration_id);
 	item->content = sp_cat("Explorer report (structured evidence, not task truth):\n",
 			       sp_cpslice(text, 0, 12000), NULL);
 	item->priority = 84;
@@ -1103,14 +1087,6 @@ struct context_item *exploration_report_context_item(const struct exploration_re
 
 	return item;
 }
-
-/**
- * @brief The policy holds no state; the member only gives the struct a size.
- */
-
-struct exploration_policy {
-	char unused;
-};
 
 /**
  * @brief Builds an exploration decision.
@@ -1137,9 +1113,9 @@ static struct exploration_decision *exploration_decision_new(bool should_explore
  * @return The policy; it holds no state.
  */
 
-struct exploration_policy *exploration_policy_new(void)
+ExplorationPolicy *ExplorationPolicy::create()
 {
-	return SP_NEW(struct exploration_policy);
+	return SP_NEW(ExplorationPolicy);
 }
 
 /**
@@ -1147,7 +1123,6 @@ struct exploration_policy *exploration_policy_new(void)
  *
  * A previous report or a named file settles it against exploring.
  *
- * @param self           Policy.
  * @param objective      Text of the request.
  * @param known_files    Files already identified; NULL means none.
  * @param prior_reports  List of report dicts the task already holds; NULL
@@ -1155,10 +1130,9 @@ struct exploration_policy *exploration_policy_new(void)
  * @return The decision.
  */
 
-struct exploration_decision *exploration_policy_decide(const struct exploration_policy *self,
-						       const char *objective,
-						       const struct sp_strv *known_files,
-						       const sp_val *prior_reports)
+struct exploration_decision *ExplorationPolicy::decide(const char *objective,
+						       const Strv *known_files,
+						       const sp_val *prior_reports) const
 {
 	if (spv_len(prior_reports))
 		return exploration_decision_new(false, "completed exploration already available");
@@ -1168,10 +1142,10 @@ struct exploration_decision *exploration_policy_decide(const struct exploration_
 	 * whole child agent would be pure cost.
 	 */
 
-	if ((known_files && known_files->len) || sp_re_search_p(KNOWN_FILE, 0, objective))
+	if ((known_files && known_files->len) || Re::search_p(KNOWN_FILE, 0, objective))
 		return exploration_decision_new(false, "target file already known");
 
-	if (sp_re_search_p(REPOSITORY_INTENT, SP_RE_I | SP_RE_S, objective))
+	if (Re::search_p(REPOSITORY_INTENT, SP_RE_I | SP_RE_S, objective))
 		return exploration_decision_new(true, "repository-scale discovery requested");
 
 	return exploration_decision_new(false,
@@ -1192,14 +1166,14 @@ struct exploration_decision *exploration_policy_decide(const struct exploration_
  * @return The service.
  */
 
-struct exploration_service *exploration_service_new(
-	struct agent_runtime *runtime, struct agent_role_spec *role,
-	orchestration_child_session_factory_fn child_session_factory,
-	void *child_session_factory_ctx,
-	orchestration_model_override_resolver_fn model_override_resolver,
-	void *model_override_resolver_ctx)
+ExplorationService *ExplorationService::create(AgentRuntime *runtime,
+						       AgentRoleSpec *role,
+						       orchestration_child_session_factory_fn child_session_factory,
+						       void *child_session_factory_ctx,
+						       orchestration_model_override_resolver_fn model_override_resolver,
+						       void *model_override_resolver_ctx)
 {
-	struct exploration_service *self = SP_NEW(struct exploration_service);
+	ExplorationService *self = SP_NEW(ExplorationService);
 
 	self->runtime = runtime;
 	self->role = role ? role : agent_roles_explorer_role(NULL);
@@ -1216,19 +1190,18 @@ struct exploration_service *exploration_service_new(
  *
  * May be called from another thread than the one exploring.
  *
- * @param self    Service.
  * @param reason  Why; NULL means "Explorer cancelled".
  * @return true when a running child was cancelled by this call.
  */
 
-bool exploration_service_cancel_active(struct exploration_service *self, const char *reason)
+bool ExplorationService::cancel_active(const char *reason)
 {
-	struct cancellation_source *source = self->active_cancellation;
+	CancellationSource *source = this->active_cancellation;
 
 	if (!source)
 		return false;
 
-	return cancellation_source_cancel(source, reason ? reason : "Explorer cancelled",
+	return source->cancel(reason ? reason : "Explorer cancelled",
 					  CANCELLATION_SCOPE_TASK);
 }
 
@@ -1241,8 +1214,8 @@ bool exploration_service_cancel_active(struct exploration_service *self, const c
  * @return 0, or -1 with a pending error when the stored report is malformed.
  */
 
-static int existing_report(const struct agent_context *parent, const char *key,
-			   struct exploration_report **out)
+static int existing_report(const AgentContext *parent, const char *key,
+			   ExplorationReport **out)
 {
 	sp_val *raw;
 
@@ -1250,7 +1223,7 @@ static int existing_report(const struct agent_context *parent, const char *key,
 
 	SPV_LIST_FOREACH(parent->exploration_reports, raw) {
 		if (spv_eq(spv_get(raw, "deduplication_key"), spv_str(key))) {
-			*out = exploration_report_from_val(raw);
+			*out = ExplorationReport::from_val(raw);
 
 			return *out ? 0 : -1;
 		}
@@ -1273,12 +1246,12 @@ static int existing_report(const struct agent_context *parent, const char *key,
  * @return The item; NULL with a pending error when it is not valid.
  */
 
-static struct context_item *child_item(const char *item_id, enum context_layer layer,
+static ContextItem *child_item(const char *item_id, enum context_layer layer,
 				       const char *source, const char *content, int64_t priority,
 				       bool protected_, const char *inclusion_reason,
 				       bool truncatable)
 {
-	struct context_item *item = context_item_new();
+	ContextItem *item = ContextItem::create();
 
 	item->item_id = item_id;
 	item->layer = layer;
@@ -1290,7 +1263,7 @@ static struct context_item *child_item(const char *item_id, enum context_layer l
 	item->inclusion_reason = inclusion_reason;
 	item->truncatable = truncatable;
 
-	if (context_item_validate(item) < 0)
+	if (item->validate() < 0)
 		return NULL;
 
 	return item;
@@ -1308,16 +1281,16 @@ static struct context_item *child_item(const char *item_id, enum context_layer l
  * @param self     Service.
  * @param request  Exploration asked for.
  * @param parent   Runtime context of the parent task.
- * @return struct context_item * items; NULL with a pending error.
+ * @return ContextItem * items; NULL with a pending error.
  */
 
-static struct sp_vec *context_items(struct exploration_service *self,
-				    const struct exploration_request *request,
-				    const struct agent_context *parent)
+static Vec *context_items(ExplorationService *self,
+				    const ExplorationRequest *request,
+				    const AgentContext *parent)
 {
-	struct sp_vec *items = sp_vec_new();
-	struct context_item *item;
-	struct sp_strv *facts;
+	Vec *items = Vec::create();
+	ContextItem *item;
+	Strv *facts;
 	size_t i;
 
 	item = child_item(sp_fmt("explorer-role:%s", request->exploration_id),
@@ -1327,20 +1300,20 @@ static struct sp_vec *context_items(struct exploration_service *self,
 	if (!item)
 		return NULL;
 
-	sp_vec_push(items, item);
+	items->push(item);
 
 	for (i = 0; i < parent->context_items->len; i++) {
-		item = SP_VEC_AT(struct context_item, parent->context_items, i);
+		item = SP_VEC_AT(ContextItem, parent->context_items, i);
 
 		if (sp_streq(item->item_id, TOOL_EXPOSURE_READ_ONLY_RULE_ID))
-			sp_vec_push(items, item);
+			items->push(item);
 	}
 
 	for (i = 0; i < parent->context_items->len; i++) {
-		item = SP_VEC_AT(struct context_item, parent->context_items, i);
+		item = SP_VEC_AT(ContextItem, parent->context_items, i);
 
 		if (item->layer == CONTEXT_LAYER_PROJECT_RULES)
-			sp_vec_push(items, item);
+			items->push(item);
 	}
 
 	for (i = 0; i < request->project_rules->len; i++) {
@@ -1351,13 +1324,13 @@ static struct sp_vec *context_items(struct exploration_service *self,
 		if (!item)
 			return NULL;
 
-		sp_vec_push(items, item);
+		items->push(item);
 	}
 
 	if (request->known_facts->len) {
-		facts = sp_strv_new();
+		facts = Strv::create();
 		for (i = 0; i < request->known_facts->len; i++)
-			sp_strv_push(facts, sp_fmt("- %s", request->known_facts->items[i]));
+			facts->push(sp_fmt("- %s", request->known_facts->items[i]));
 
 		item = child_item(sp_fmt("explorer-known-facts:%s", request->exploration_id),
 				  CONTEXT_LAYER_RETRIEVED_CONTEXT, "parent_selected_facts",
@@ -1366,7 +1339,7 @@ static struct sp_vec *context_items(struct exploration_service *self,
 		if (!item)
 			return NULL;
 
-		sp_vec_push(items, item);
+		items->push(item);
 	}
 
 	return items;
@@ -1379,7 +1352,7 @@ static struct sp_vec *context_items(struct exploration_service *self,
  * @return The message text.
  */
 
-static char *request_text(const struct exploration_request *request)
+static char *request_text(const ExplorationRequest *request)
 {
 	sp_val *fields = spv_dict_of(
 		"objective", spv_str(request->objective),
@@ -1402,9 +1375,9 @@ static char *request_text(const struct exploration_request *request)
  * @return The strings, each at most 1000 characters.
  */
 
-static struct sp_strv *strings(const sp_val *value)
+static Strv *strings(const sp_val *value)
 {
-	struct sp_strv *result = sp_strv_new();
+	Strv *result = Strv::create();
 	sp_val *item;
 
 	if (!spv_is_list(value))
@@ -1414,7 +1387,7 @@ static struct sp_strv *strings(const sp_val *value)
 		const char *text = spv_to_str(item);
 
 		if (!sp_empty(sp_strip(text)))
-			sp_strv_push(result, sp_cpslice(text, 0, 1000));
+			result->push(sp_cpslice(text, 0, 1000));
 	}
 
 	return result;
@@ -1436,7 +1409,7 @@ static sp_val *parse_report(const char *text)
 	const char *fenced, *candidate;
 	sp_val *parsed;
 
-	fenced = sp_match_group(sp_re_search_p("```(?:json)?\\s*(\\{.*\\})\\s*```", SP_RE_S, value),
+	fenced = Match::group(Re::search_p("```(?:json)?\\s*(\\{.*\\})\\s*```", SP_RE_S, value),
 				1);
 	candidate = fenced ? fenced : value;
 
@@ -1461,7 +1434,7 @@ static sp_val *parse_report(const char *text)
  * @return The exploration status.
  */
 
-static enum exploration_status report_status(const struct agent_result *result)
+static enum exploration_status report_status(const AgentResult *result)
 {
 	switch (result->terminal_reason) {
 	case RUNTIME_TERMINAL_REASON_INTERRUPTED:
@@ -1504,35 +1477,35 @@ static enum exploration_status report_status(const struct agent_result *result)
  * @return The report.
  */
 
-static struct exploration_report *build_report(const struct exploration_request *request,
-					       const struct agent_context *child,
-					       const struct agent_result *result)
+static ExplorationReport *build_report(const ExplorationRequest *request,
+					       const AgentContext *child,
+					       const AgentResult *result)
 {
 	sp_val *parsed = parse_report(result->final_response);
-	struct sp_strv *grounded = sp_set_sorted(result->working_state->files_read);
-	struct sp_set *valid = sp_set_copy(child->result_references);
-	struct sp_set *cited = sp_set_copy(child->result_references);
-	struct sp_strv *reported, *ranked = sp_strv_new();
-	struct exploration_report *report;
+	Strv *grounded = result->working_state->files_read->sorted();
+	Set *valid = child->result_references->copy();
+	Set *cited = child->result_references->copy();
+	Strv *reported, *ranked = Strv::create();
+	ExplorationReport *report;
 	const sp_val *summary;
 	const char *text;
 	size_t i;
 
 	reported = strings(spv_get(parsed, "relevant_files"));
-	sp_strv_extend(reported, grounded);
+	reported->extend(grounded);
 
 	for (i = 0; i < reported->len; i++)
-		if (!sp_strv_contains(ranked, reported->items[i]))
-			sp_strv_push(ranked, reported->items[i]);
+		if (!ranked->contains(reported->items[i]))
+			ranked->push(reported->items[i]);
 
 	for (i = 0; i < result->working_state->actions->len; i++)
-		sp_set_add(valid, SP_VEC_AT(struct action_record, result->working_state->actions,
+		Set::add(valid, SP_VEC_AT(ActionRecord, result->working_state->actions,
 					    i)->action_id);
 
 	reported = strings(spv_get(parsed, "evidence_references"));
 	for (i = 0; i < reported->len; i++)
-		if (sp_set_has(valid, reported->items[i]))
-			sp_set_add(cited, reported->items[i]);
+		if (Set::has(valid, reported->items[i]))
+			Set::add(cited, reported->items[i]);
 
 	summary = spv_get(parsed, "summary");
 	if (spv_truthy(summary))
@@ -1540,8 +1513,8 @@ static struct exploration_report *build_report(const struct exploration_request 
 	else
 		text = sp_or(result->final_response, "Explorer returned no narrative summary.");
 
-	report = exploration_report_new(request->exploration_id, request->parent_task_id,
-					result->task_id, agent_context_session_id(child),
+	report = ExplorationReport::create(request->exploration_id, request->parent_task_id,
+					result->task_id, child->session_id(),
 					request->deduplication_key, report_status(result),
 					sp_cpslice(text, 0, 4000));
 	report->key_findings = strings(spv_get(parsed, "key_findings"));
@@ -1553,7 +1526,7 @@ static struct exploration_report *build_report(const struct exploration_request 
 	report->architecture = strings(spv_get(parsed, "architecture"));
 	report->uncertainties = strings(spv_get(parsed, "uncertainties"));
 	report->unanswered_questions = strings(spv_get(parsed, "unanswered_questions"));
-	report->evidence_references = sp_set_sorted(cited);
+	report->evidence_references = cited->sorted();
 	report->files_inspected = grounded;
 	report->model_calls = result->model_calls;
 	report->tool_calls = result->tool_actions;
@@ -1582,22 +1555,22 @@ static struct exploration_report *build_report(const struct exploration_request 
  * @return The context; NULL with a pending error.
  */
 
-static struct agent_context *child_context(
-	struct exploration_service *self, const struct exploration_request *request,
-	struct agent_context *parent, struct working_state *state, struct sp_vec *items,
-	struct model_backend *backend, struct cancellation_token *token,
-	const struct sp_vec *tools, orchestration_tool_executor_fn tool_executor,
-	void *tool_executor_ctx, struct budget_manager *budget_manager)
+static AgentContext *child_context(
+	ExplorationService *self, const ExplorationRequest *request,
+	AgentContext *parent, WorkingState *state, Vec *items,
+	ModelBackend *backend, CancellationToken *token,
+	const Vec *tools, orchestration_tool_executor_fn tool_executor,
+	void *tool_executor_ctx, BudgetManager *budget_manager)
 {
-	struct agent_context *child = agent_context_new();
-	struct conversation_message *message;
-	struct sp_strv *contents = sp_strv_new();
+	AgentContext *child = AgentContext::create();
+	ConversationMessage *message;
+	Strv *contents = Strv::create();
 	size_t i;
 
 	for (i = 0; i < items->len; i++)
-		sp_strv_push(contents, SP_VEC_AT(struct context_item, items, i)->content);
+		contents->push(SP_VEC_AT(ContextItem, items, i)->content);
 
-	message = conversation_message_of("user", NULL, text_block_new(request_text(request)),
+	message = ConversationMessage::of("user", NULL, TextBlock::create(request_text(request)),
 					  NULL);
 	if (!message)
 		return NULL;
@@ -1608,9 +1581,9 @@ static struct agent_context *child_context(
 	child->trace = parent->trace;
 	child->system_prompt = sp_join("", contents);
 	child->context_items = items;
-	child->conversation = sp_vec_new();
-	sp_vec_push(child->conversation, message);
-	child->tools = tools ? sp_vec_copy(tools) : sp_vec_new();
+	child->conversation = Vec::create();
+	child->conversation->push(message);
+	child->tools = tools ? tools->copy() : Vec::create();
 	child->tool_executor = tool_executor;
 	child->tool_executor_ctx = tool_executor_ctx;
 	child->max_model_rounds = self->role->max_model_turns;
@@ -1618,23 +1591,23 @@ static struct agent_context *child_context(
 	child->context_limit = parent->context_limit < self->role->context_limit
 			     ? parent->context_limit : self->role->context_limit;
 	child->output_reserve = parent->output_reserve;
-	child->compaction_policy = compaction_policy_new(NULL);
+	child->compaction_policy = CompactionPolicy::create(NULL);
 	child->provider = parent->provider;
 	child->model = sp_empty(self->role->model_override) ? parent->model
 							     : self->role->model_override;
 	child->cancellation = token;
-	child->progress_monitor = progress_monitor_new();
+	child->progress_monitor = ProgressMonitor::create();
 	child->role = agent_role_str(self->role->role);
 	child->budget_manager = budget_manager;
 	child->checkpoint_manager = NULL;
 	child->checkpoint = NULL;
 	child->task_trace_metadata = spv_dict_of(
 		"role", spv_str(agent_role_str(self->role->role)),
-		"parent_task_id", spv_str(agent_context_task_id(parent)),
+		"parent_task_id", spv_str(parent->task_id()),
 		"exploration_id", spv_str(request->exploration_id),
 		"raw_content_recorded", spv_bool(false), NULL);
 
-	if (agent_context_post_init(child) < 0)
+	if (child->post_init() < 0)
 		return NULL;
 
 	return child;
@@ -1647,10 +1620,9 @@ static struct agent_context *child_context(
  * has no checkpoint, and is cancelled with the parent. A child that fails
  * outright still yields a report.
  *
- * @param self               Service.
  * @param request            What to explore.
  * @param parent             Runtime context of the parent task.
- * @param tools              struct tool_definition * items exposed to the child.
+ * @param tools              ToolDefinition * items exposed to the child.
  * @param tool_executor      Executes the child's tool calls.
  * @param tool_executor_ctx  Passed to the executor.
  * @param budget_manager     Budget of the child; may be NULL.
@@ -1660,23 +1632,24 @@ static struct agent_context *child_context(
  *            was given.
  */
 
-struct exploration_report *exploration_service_explore(
-	struct exploration_service *self, const struct exploration_request *request,
-	struct agent_context *parent, const struct sp_vec *tools,
-	orchestration_tool_executor_fn tool_executor, void *tool_executor_ctx,
-	struct budget_manager *budget_manager)
+ExplorationReport *ExplorationService::explore(const ExplorationRequest *request,
+						       AgentContext *parent,
+						       const Vec *tools,
+						       orchestration_tool_executor_fn tool_executor,
+						       void *tool_executor_ctx,
+						       BudgetManager *budget_manager)
 {
-	const char *parent_task_id = agent_context_task_id(parent);
-	struct linked_cancellation_token *child_token;
-	struct cancellation_source *local_source;
-	struct exploration_report *report;
-	struct model_backend *backend;
-	struct working_state *state;
-	struct agent_context *child;
-	struct agent_result *result;
+	const char *parent_task_id = parent->task_id();
+	LinkedCancellationToken *child_token;
+	CancellationSource *local_source;
+	ExplorationReport *report;
+	ModelBackend *backend;
+	WorkingState *state;
+	AgentContext *child;
+	AgentResult *result;
 	enum event_type status_event;
 	struct trace_fields fields;
-	struct sp_vec *items;
+	Vec *items;
 	double started;
 
 	/*
@@ -1690,43 +1663,43 @@ struct exploration_report *exploration_service_explore(
 	if (report)
 		return report;
 
-	state = working_state_start(sp_cat("task_", sp_uuid4_hex(), NULL), request->objective,
-				    spv_int(self->role->max_model_turns),
-				    spv_int(self->role->max_tool_calls));
+	state = WorkingState::start(sp_cat("task_", sp_uuid4_hex(), NULL), request->objective,
+				    spv_int(this->role->max_model_turns),
+				    spv_int(this->role->max_tool_calls));
 	if (!state)
 		return NULL;
 
 	/*
 	 * Linked, not shared: cancelling the parent cancels the child, while
-	 * exploration_service_cancel_active() stops the child alone.
+	 * ExplorationService::cancel_active() stops the child alone.
 	 */
 
 	cancellation_linked_cancellation(parent->cancellation, &local_source, &child_token);
-	self->active_cancellation = local_source;
+	this->active_cancellation = local_source;
 
-	items = context_items(self, request, parent);
+	items = context_items(this, request, parent);
 	if (!items)
 		return NULL;
 
 	backend = parent->backend;
 
-	if (!sp_empty(self->role->model_override)) {
-		if (!self->model_override_resolver)
-			return static_cast<struct exploration_report*>(sp_raise(&ValueError, "Explorer model override requires a resolver"));
+	if (!sp_empty(this->role->model_override)) {
+		if (!this->model_override_resolver)
+			return static_cast<ExplorationReport*>(sp_raise(&ValueError, "Explorer model override requires a resolver"));
 
-		backend = self->model_override_resolver(self->model_override_resolver_ctx,
-							self->role->model_override);
+		backend = this->model_override_resolver(this->model_override_resolver_ctx,
+							this->role->model_override);
 		if (!backend)
 			return NULL;
 	}
 
-	child = child_context(self, request, parent, state, items, backend, &child_token->token,
+	child = child_context(this, request, parent, state, items, backend, &child_token->token,
 			      tools, tool_executor, tool_executor_ctx, budget_manager);
 	if (!child)
 		return NULL;
 
-	if (self->child_session_factory) {
-		child->session = self->child_session_factory(self->child_session_factory_ctx, parent,
+	if (this->child_session_factory) {
+		child->session = this->child_session_factory(this->child_session_factory_ctx, parent,
 							     state);
 		if (!child->session)
 			return NULL;
@@ -1735,36 +1708,36 @@ struct exploration_report *exploration_service_explore(
 	started = monotonic_seconds();
 
 	fields = (struct trace_fields){
-		.session_id = agent_context_session_id(parent),
+		.session_id = parent->session_id(),
 		.status = EVENT_STATUS_STARTED,
 		.metadata = spv_dict_of("exploration_id", spv_str(request->exploration_id),
-					"child_task_id", spv_str(agent_context_task_id(child)),
-					"child_session_id", spv_str(agent_context_session_id(child)),
+					"child_task_id", spv_str(child->task_id()),
+					"child_session_id", spv_str(child->session_id()),
 					"role", spv_str("explorer"),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(parent->trace, EVENT_TYPE_EXPLORATION_STARTED, parent_task_id, &fields);
+	parent->trace->emit(EVENT_TYPE_EXPLORATION_STARTED, parent_task_id, &fields);
 
 	/*
 	 * A child that fails outright still yields a report: the parent is given
 	 * a status it can act on, never the child's error.
 	 */
 
-	result = agent_runtime_run(self->runtime, child, false);
+	result = AgentRuntime::run(this->runtime, child, false);
 	report = result ? build_report(request, child, result) : NULL;
-	self->active_cancellation = NULL;
+	this->active_cancellation = NULL;
 
 	if (!report) {
 		if (!sp_err_is(&Exception))
 			return NULL;
 
-		report = exploration_report_new(
-			request->exploration_id, parent_task_id, agent_context_task_id(child),
-			agent_context_session_id(child), request->deduplication_key,
-			cancellation_token_is_cancelled(&child_token->token)
+		report = ExplorationReport::create(
+			request->exploration_id, parent_task_id, child->task_id(),
+			child->session_id(), request->deduplication_key,
+			CancellationToken::is_cancelled(&child_token->token)
 				? EXPLORATION_STATUS_CANCELLED : EXPLORATION_STATUS_FAILED,
 			"Explorer did not produce a complete report.");
-		report->uncertainties = sp_strv_of(sp_cpslice(sp_err_msg(), 0, 240), NULL);
+		report->uncertainties = Strv::of(sp_cpslice(sp_err_msg(), 0, 240), NULL);
 		report->terminal_reason = sp_err_type()->name;
 		sp_err_clear();
 	}
@@ -1779,7 +1752,7 @@ struct exploration_report *exploration_service_explore(
 		     ? EVENT_TYPE_EXPLORATION_FINISHED : EVENT_TYPE_EXPLORATION_FAILED;
 
 	fields = (struct trace_fields){
-		.session_id = agent_context_session_id(parent),
+		.session_id = parent->session_id(),
 		.status = status_event == EVENT_TYPE_EXPLORATION_FINISHED ? EVENT_STATUS_OK
 			: report->status == EXPLORATION_STATUS_CANCELLED ? EVENT_STATUS_CANCELLED
 			: EVENT_STATUS_FAILED,
@@ -1795,9 +1768,9 @@ struct exploration_report *exploration_service_explore(
 			"report_chars", spv_int((int64_t)sp_cplen(report->summary)),
 			"raw_content_recorded", spv_bool(false), NULL),
 	};
-	trace_emitter_emit(parent->trace, status_event, parent_task_id, &fields);
+	parent->trace->emit(status_event, parent_task_id, &fields);
 
-	if (exploration_service_ingest(parent, report) < 0)
+	if (ExplorationService::ingest(parent, report) < 0)
 		return NULL;
 
 	return report;
@@ -1814,10 +1787,10 @@ struct exploration_report *exploration_service_explore(
  * @return 0, or -1 with the pending error of the state or session event.
  */
 
-int exploration_service_ingest(struct agent_context *parent,
-			       const struct exploration_report *report)
+int ExplorationService::ingest(AgentContext *parent,
+			       const ExplorationReport *report)
 {
-	struct sp_vec *items;
+	Vec *items;
 	sp_val *raw;
 	size_t i;
 
@@ -1825,10 +1798,10 @@ int exploration_service_ingest(struct agent_context *parent,
 		if (spv_eq(spv_get(raw, "deduplication_key"), spv_str(report->deduplication_key)))
 			return 0;
 
-	spv_append(parent->exploration_reports, exploration_report_to_val(report));
+	spv_append(parent->exploration_reports, report->to_val());
 
-	items = sp_vec_copy(parent->context_items);
-	sp_vec_push(items, exploration_report_context_item(report));
+	items = parent->context_items->copy();
+	items->push(report->context_item());
 	parent->context_items = items;
 
 	/*
@@ -1842,7 +1815,7 @@ int exploration_service_ingest(struct agent_context *parent,
 			"file_path", spv_str(report->files_inspected->items[i]),
 			"action_id", spv_str(report->exploration_id), NULL);
 
-		if (!agent_context_apply_state_event(parent, STATE_EVENT_TYPE_DISCOVERY_RECORDED,
+		if (!parent->apply_state_event(STATE_EVENT_TYPE_DISCOVERY_RECORDED,
 						     STATE_SOURCE_RETRIEVAL, data))
 			return -1;
 	}

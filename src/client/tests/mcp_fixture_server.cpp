@@ -256,7 +256,7 @@ static int list_tools(const struct options *options, const sp_val *tools,
  * @exception KeyError when the tool name or a mandatory argument is absent.
  */
 
-static int call_tool(const struct options *options, struct sp_strv *notes,
+static int call_tool(const struct options *options, Strv *notes,
 		     const sp_val *message, sp_val *request_id)
 {
 	sp_val *params, *given, *arguments, *value;
@@ -308,7 +308,7 @@ static int call_tool(const struct options *options, struct sp_strv *notes,
 		if (member(arguments, "title", &value) < 0)
 			return -1;
 
-		sp_strv_push(notes, spv_to_str(value));
+		notes->push(spv_to_str(value));
 		text = sp_fmt("note %zu created: %s", notes->len, spv_to_str(value));
 	} else if (sp_startswith(name, "read_metric_")) {
 		text = sp_fmt("%s: 42", name);
@@ -349,7 +349,7 @@ static int call_tool(const struct options *options, struct sp_strv *notes,
 static int serve(const struct options *options)
 {
 	sp_val *tools = declare_tools(options->extra, options->malformed);
-	struct sp_strv *notes = sp_strv_new();
+	Strv *notes = Strv::create();
 	char *line;
 
 	while ((line = sp_file_readline(stdin)) != NULL) {
@@ -424,53 +424,53 @@ static int serve(const struct options *options)
 
 int mcp_fixture_server_main(int argc, char **argv)
 {
-	struct sp_args *parser = sp_args_new(NULL);
+	Args *parser = Args::create(NULL);
 	struct options options;
 	sp_val *args;
 	int status;
 
-	sp_args_add(parser, "--extra", SP_TEMP(struct sp_args_opt, {
+	parser->add("--extra", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(0), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--inject", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--slow", SP_TEMP(struct sp_args_opt, {
+	parser->add("--inject", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
+	parser->add("--slow", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_float(0.0), .type = &sp_args_type_float }));
-	sp_args_add(parser, "--malformed",
+	parser->add("--malformed",
 		    SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--page", SP_TEMP(struct sp_args_opt, {
+	parser->add("--page", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(0), .type = &sp_args_type_int }));
-	sp_args_add(parser, "--exit-on-call",
+	parser->add("--exit-on-call",
 		    SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--exit-on-list",
+	parser->add("--exit-on-list",
 		    SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--list-error",
+	parser->add("--list-error",
 		    SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--version", NULL);
-	sp_args_add(parser, "--malformed-call",
+	parser->add("--version", NULL);
+	parser->add("--malformed-call",
 		    SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_STORE_TRUE }));
-	sp_args_add(parser, "--forget", NULL);
-	sp_args_add(parser, "--link", NULL);
-	sp_args_add(parser, "--pad", SP_TEMP(struct sp_args_opt, {
+	parser->add("--forget", NULL);
+	parser->add("--link", NULL);
+	parser->add("--pad", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_int(0), .type = &sp_args_type_int }));
 
-	args = sp_err() ? NULL : sp_args_parse_argv(parser, argc, argv);
+	args = sp_err() ? NULL : parser->parse_argv(argc, argv);
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	options = (struct options){
-		.extra = sp_args_get_int(args, "extra", 0),
-		.inject = sp_args_get_bool(args, "inject"),
-		.slow = sp_args_get_float(args, "slow", 0.0),
-		.malformed = sp_args_get_bool(args, "malformed"),
-		.page = sp_args_get_int(args, "page", 0),
-		.exit_on_call = sp_args_get_bool(args, "exit_on_call"),
-		.exit_on_list = sp_args_get_bool(args, "exit_on_list"),
-		.list_error = sp_args_get_bool(args, "list_error"),
-		.version = sp_args_get_str(args, "version"),
-		.malformed_call = sp_args_get_bool(args, "malformed_call"),
-		.forget = sp_args_get_str(args, "forget"),
-		.link = sp_args_get_str(args, "link"),
-		.pad = sp_args_get_int(args, "pad", 0),
+		.extra = Args::get_int(args, "extra", 0),
+		.inject = Args::get_bool(args, "inject"),
+		.slow = Args::get_float(args, "slow", 0.0),
+		.malformed = Args::get_bool(args, "malformed"),
+		.page = Args::get_int(args, "page", 0),
+		.exit_on_call = Args::get_bool(args, "exit_on_call"),
+		.exit_on_list = Args::get_bool(args, "exit_on_list"),
+		.list_error = Args::get_bool(args, "list_error"),
+		.version = Args::get_str(args, "version"),
+		.malformed_call = Args::get_bool(args, "malformed_call"),
+		.forget = Args::get_str(args, "forget"),
+		.link = Args::get_str(args, "link"),
+		.pad = Args::get_int(args, "pad", 0),
 	};
 
 	status = serve(&options);

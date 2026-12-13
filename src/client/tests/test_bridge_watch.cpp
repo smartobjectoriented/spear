@@ -77,19 +77,19 @@ static char *drain(FILE *out, char **text)
 static void test_follower(void)
 {
 	struct fake_bridge fake = { "abc\ndef\nghi\njk", "running" };
-	struct client *client = client_new("http://127.0.0.1:1/mcp", "t");
+	Client *client = Client::create("http://127.0.0.1:1/mcp", "t");
 	char *text = NULL;
 	size_t size = 0;
 	FILE *out = open_memstream(&text, &size);
-	struct follower *follower;
+	Follower *follower;
 	struct follower_message *message = SP_NEW(struct follower_message);
 
 	client->call = fake_call;
 	client->call_ctx = &fake;
-	follower = follower_new(client, "s1", "/nonexistent", out, 5,
+	follower = Follower::create(client, "s1", "/nonexistent", out, 5,
 				SP_TEMP(struct follower_opts, { .live = spv_bool(false),
 							 .clock = stopped_clock }));
-	SP_EXPECT_STR(follower_poll(follower), "running");
+	SP_EXPECT_STR(follower->poll(), "running");
 	SP_EXPECT_STR(drain(out, &text),
 		      "\x1b[2m── following s1 in /w (started T0, 1 messages sent) — last 5 chars "
 		      "· Ctrl-C stops watching, not the session ──\x1b[0m\n\n\x1b[1;36m▶ "
@@ -100,10 +100,10 @@ static void test_follower(void)
 	message->at = spv_int(13);
 	message->kind = "prompt";
 	message->text = "hello  ";
-	sp_vec_push(follower->pending, message);
+	follower->pending->push(message);
 	fake.output = "jk more\nnext";
 	fake.state = "idle";
-	SP_EXPECT_STR(follower_poll(follower), "idle");
+	SP_EXPECT_STR(follower->poll(), "idle");
 	SP_EXPECT_STR(drain(out, &text),
 		      "\n\x1b[1;36m▶ prompt:\x1b[0m hello\njk more\n\x1b[2m── s1: idle ──\x1b[0m\n");
 	SP_EXPECT_INT(follower->pending->len, 0);

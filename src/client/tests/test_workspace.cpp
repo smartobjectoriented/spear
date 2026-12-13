@@ -10,11 +10,11 @@
 
 static void test_identity_mount(void)
 {
-	SP_EXPECT(!workspace_identity_mount_for("/", NULL));
-	SP_EXPECT(!workspace_identity_mount_for("/usr/local", NULL));
-	SP_EXPECT(!workspace_identity_mount_for("/home/x", sp_strv_of("/home/x/y", NULL)));
+	SP_EXPECT(!Workspace::identity_mount_for("/", NULL));
+	SP_EXPECT(!Workspace::identity_mount_for("/usr/local", NULL));
+	SP_EXPECT(!Workspace::identity_mount_for("/home/x", Strv::of("/home/x/y", NULL)));
 	SP_EXPECT(!sp_err());
-	SP_EXPECT_STR(workspace_identity_mount_for("/opt/llm/nonexist/zz", NULL),
+	SP_EXPECT_STR(Workspace::identity_mount_for("/opt/llm/nonexist/zz", NULL),
 		      "/opt/llm/nonexist/zz");
 }
 
@@ -24,14 +24,14 @@ static void test_identity_mount(void)
 
 static void test_mount_map(void)
 {
-	struct workspace *ws = workspace_new("/srv/a", false,
-					     sp_strv_of("/data/so3", "/other/so3", "/z/w", NULL));
-	struct sp_map *mounts = workspace_mount_map(ws, NULL, false);
+	Workspace *ws = Workspace::create("/srv/a", false,
+					     Strv::of("/data/so3", "/other/so3", "/z/w", NULL));
+	Map *mounts = ws->mount_map(NULL, false);
 
-	SP_EXPECT_STR(sp_map_get(mounts, "/srv/a"), "/workspace");
-	SP_EXPECT_STR(sp_map_get(mounts, "/data/so3"), "/workspaces/so3");
-	SP_EXPECT_STR(sp_map_get(mounts, "/other/so3"), "/workspaces/so3-2");
-	SP_EXPECT_STR(sp_map_get(mounts, "/z/w"), "/workspaces/w");
+	SP_EXPECT_STR(mounts->get("/srv/a"), "/workspace");
+	SP_EXPECT_STR(mounts->get("/data/so3"), "/workspaces/so3");
+	SP_EXPECT_STR(mounts->get("/other/so3"), "/workspaces/so3-2");
+	SP_EXPECT_STR(mounts->get("/z/w"), "/workspaces/w");
 }
 
 /**
@@ -40,12 +40,12 @@ static void test_mount_map(void)
 
 static void test_boundary_hint(void)
 {
-	struct workspace *ws = workspace_new("/srv/a", false,
-					     sp_strv_of("/data/so3", "/other/so3", "/z/w", NULL));
+	Workspace *ws = Workspace::create("/srv/a", false,
+					     Strv::of("/data/so3", "/other/so3", "/z/w", NULL));
 
-	SP_EXPECT_STR(workspace_boundary_hint(ws, false),
+	SP_EXPECT_STR(ws->boundary_hint(false),
 		      " Writable trees: /srv/a, /data/so3, /other/so3 (+1 more).");
-	SP_EXPECT_STR(workspace_boundary_hint(ws, true),
+	SP_EXPECT_STR(ws->boundary_hint(true),
 		      " Writable trees: /srv/a, /data/so3, /other/so3 (+1 more). Anywhere else is "
 		      "READ-ONLY and reachable by absolute path, from bash (cat/sed/ls/grep) and "
 		      "from read_file and search_files. To make a tree writable, declare it as a "
@@ -58,13 +58,13 @@ static void test_boundary_hint(void)
 
 static void test_relative(void)
 {
-	struct workspace *ws = workspace_new("/srv/a", false,
-					     sp_strv_of("/data/so3", "/other/so3", "/z/w", NULL));
+	Workspace *ws = Workspace::create("/srv/a", false,
+					     Strv::of("/data/so3", "/other/so3", "/z/w", NULL));
 
-	SP_EXPECT_STR(workspace_relative(ws, "/data/so3/x/y"), "so3:x/y");
-	SP_EXPECT_STR(workspace_relative(ws, "/srv/a"), ".");
-	SP_EXPECT_STR(workspace_relative(ws, "sub/f"), "sub/f");
-	SP_EXPECT(!workspace_relative(ws, "/elsewhere/f"));
+	SP_EXPECT_STR(ws->relative("/data/so3/x/y"), "so3:x/y");
+	SP_EXPECT_STR(ws->relative("/srv/a"), ".");
+	SP_EXPECT_STR(ws->relative("sub/f"), "sub/f");
+	SP_EXPECT(!ws->relative("/elsewhere/f"));
 	SP_EXPECT_STR(sp_err_msg(), "path escapes the workspace");
 	sp_err_clear();
 }

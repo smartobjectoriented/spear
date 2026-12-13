@@ -57,7 +57,7 @@ typedef bool (*sp_text_line_fn)(void *ctx, const char *line);
  *            placeholder does not fit on a line.
  */
 
-struct sp_strv *sp_text_wrap(const char *text, const struct sp_text_wrap_opts *opts);
+Strv *sp_text_wrap(const char *text, const struct sp_text_wrap_opts *opts);
 
 /**
  * @brief Wraps one paragraph at a given width, everything else by default.
@@ -68,7 +68,7 @@ struct sp_strv *sp_text_wrap(const char *text, const struct sp_text_wrap_opts *o
  * @exception ValueError when the width is not positive.
  */
 
-struct sp_strv *sp_text_wrap_width(const char *text, int64_t width);
+Strv *sp_text_wrap_width(const char *text, int64_t width);
 
 /**
  * @brief Wraps one paragraph and joins the lines with newlines.

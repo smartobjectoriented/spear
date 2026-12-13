@@ -52,11 +52,11 @@ static const char FIXTURE[] =
 
 static void test_names(void)
 {
-	const struct sp_strv *modes = standard_store_retrieval_modes();
+	const Strv *modes = StandardStore::retrieval_modes();
 
-	SP_EXPECT_STR(standard_store_candidate_id_for("0123456789abcdef0123"),
+	SP_EXPECT_STR(StandardStore::candidate_id_for("0123456789abcdef0123"),
 		      "cand-0123456789abcdef");
-	SP_EXPECT_STR(standard_store_generation_id_for("fedcba9876543210ff"),
+	SP_EXPECT_STR(StandardStore::generation_id_for("fedcba9876543210ff"),
 		      "gen-fedcba9876543210");
 	SP_EXPECT_STR(sp_join(", ", modes), "lexical, vector, hybrid");
 }
@@ -85,23 +85,23 @@ static void test_round_trip(void)
 	static const char content[] = "%PDF-1.4 fake";
 	struct sp_bytes pdf = { (const uint8_t *)content, sizeof(content) - 1 };
 	sp_val *fixture = sp_json_loads(FIXTURE), *item, *settings, *results;
-	struct sp_vec *units = sp_vec_new(), *listed;
-	struct standard_ingestion_manifest *manifest;
-	struct standard_store *store;
+	Vec *units = Vec::create(), *listed;
+	StandardIngestionManifest *manifest;
+	StandardStore *store;
 	char *root = sp_fs_mkdtemp("standard-store-", NULL, NULL), *revision;
 
-	store = standard_store_new(root);
+	store = StandardStore::create(root);
 	SP_EXPECT(store != NULL);
 
 	SPV_LIST_FOREACH(spv_get(fixture, "units"), item)
-		sp_vec_insert(units, 0, standard_document_unit_from_val(item));
+		units->insert(0, StandardDocumentUnit::from_val(item));
 
-	manifest = standard_ingestion_manifest_from_val(spv_get(fixture, "manifest"));
+	manifest = StandardIngestionManifest::from_val(spv_get(fixture, "manifest"));
 	SP_EXPECT(manifest != NULL);
-	SP_EXPECT_STR(standard_store_corpus_fingerprint(units), "637a6a509ee62d740356a5d05981d56aabd41e767f3db373be9da942a1cdb5dc");
+	SP_EXPECT_STR(StandardStore::corpus_fingerprint(units), "637a6a509ee62d740356a5d05981d56aabd41e767f3db373be9da942a1cdb5dc");
 
-	SP_EXPECT(standard_store_save_ingestion(store, manifest, units, &pdf, NULL, NULL) != NULL);
-	SP_EXPECT(standard_store_verify_corpus(store, "std", "r1", true) != NULL);
+	SP_EXPECT(store->save_ingestion(manifest, units, &pdf, NULL, NULL) != NULL);
+	SP_EXPECT(store->verify_corpus("std", "r1", true) != NULL);
 	SP_EXPECT(!sp_err());
 	sp_err_clear();
 
@@ -110,29 +110,29 @@ static void test_round_trip(void)
 	SP_EXPECT_STR(file_hash(revision, "source/metadata.json"), "e580868d76dd8642feca417892f44fe87320730a0b5ebc13c4b5aeb05521fa49");
 	SP_EXPECT_STR(file_hash(revision, "corpus/std-19d2e6f2b84917cdf073a834eb33ceb4.json"), "4d9b7c0d992244bafa0ffcfe5c1211ebf80eebf47946043ccf305c654ba85954");
 
-	listed = standard_store_list_standards(store);
+	listed = store->list_standards();
 	SP_EXPECT_INT(listed ? listed->len : 0, 1);
-	SP_EXPECT_STR(standard_store_index_state(store, "std", "r1"), "REBUILD_REQUIRED");
+	SP_EXPECT_STR(store->index_state("std", "r1"), "REBUILD_REQUIRED");
 
-	SP_EXPECT_INT(standard_store_save_retrieval_settings(store, "std", "r1", "hybrid", 2), 0);
-	settings = standard_store_load_retrieval_settings(store, "std", "r1");
+	SP_EXPECT_INT(store->save_retrieval_settings("std", "r1", "hybrid", 2), 0);
+	settings = store->load_retrieval_settings("std", "r1");
 	SP_EXPECT_STR(sp_json_dumps(settings), "{\"mode\": \"hybrid\", \"evidence_completion\": 2}");
 
-	SP_EXPECT(!standard_store_revision_dir(store, "std", "../x", false));
+	SP_EXPECT(!StandardStoreRevision::dir(store, "std", "../x", false));
 	SP_EXPECT_STR(sp_err_msg(), "invalid revision");
 	sp_err_clear();
 
-	SP_EXPECT_INT(standard_store_save_retrieval_settings(store, "std", "r1", "fuzzy", 2), -1);
+	SP_EXPECT_INT(store->save_retrieval_settings("std", "r1", "fuzzy", 2), -1);
 	SP_EXPECT_STR(sp_err_msg(), "retrieval mode must be one of lexical, vector, hybrid");
 	sp_err_clear();
 
-	SP_EXPECT(!standard_store_resolve_source(store, "std", "r1",
+	SP_EXPECT(!store->resolve_source("std", "r1",
 						 "std-00000000000000000000000000000000"));
 	SP_EXPECT(sp_err_is(&KeyError));
 	SP_EXPECT_STR(sp_err_msg(), "'std-00000000000000000000000000000000'");
 	sp_err_clear();
 
-	results = standard_store_verify_everything(store, "std", "r1");
+	results = store->verify_everything("std", "r1");
 	SP_EXPECT_STR(sp_json_dumps(results), "{\"corpus\": \"ok\", \"lexical\": \"absent\", "
 		      "\"vector\": \"absent\", \"crossrefs\": \"absent\"}");
 	sp_err_clear();

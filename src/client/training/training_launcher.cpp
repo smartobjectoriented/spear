@@ -147,7 +147,7 @@ static const char LOGS_SCRIPT[] =
 
 static bool fullmatch(const char *pattern, const char *text)
 {
-	return text && sp_re_fullmatch_p(pattern, 0, text) != NULL;
+	return text && Re::fullmatch_p(pattern, 0, text) != NULL;
 }
 
 /**
@@ -161,7 +161,7 @@ static bool fullmatch(const char *pattern, const char *text)
  * @exception TrainingLauncherError when revision is not 40 to 64 hex digits.
  */
 
-const char *training_launcher_validate_source_model_revision(const char *revision)
+const char *TrainingLauncher::validate_source_model_revision(const char *revision)
 {
 	if (!fullmatch(IMMUTABLE_REVISION, revision))
 		return static_cast<const char*>(sp_raise(&TrainingLauncherError,
@@ -179,10 +179,10 @@ const char *training_launcher_validate_source_model_revision(const char *revisio
  * @return The new configuration.
  */
 
-struct training_execution_configuration *training_execution_configuration_new(void)
+TrainingExecutionConfiguration *TrainingExecutionConfiguration::create()
 {
-	struct training_execution_configuration *self =
-		SP_NEW(struct training_execution_configuration);
+	TrainingExecutionConfiguration *self =
+		SP_NEW(TrainingExecutionConfiguration);
 
 	self->launcher = "ssh";
 	self->host = "";
@@ -215,9 +215,9 @@ struct training_execution_configuration *training_execution_configuration_new(vo
 
 static bool has_parent_part(const char *path)
 {
-	struct sp_strv *parts = sp_path_parts(path);
+	Strv *parts = sp_path_parts(path);
 
-	return sp_strv_contains(parts, "..");
+	return parts->contains("..");
 }
 
 /**
@@ -236,19 +236,18 @@ static bool safe_remote_tree(const char *value)
 /**
  * @brief Checks that every setting is safe to hand to ssh and to the remote scripts.
  *
- * @param self  Configuration to check.
  * @return 0 when it is usable, -1 with a pending error otherwise.
  * @exception TrainingLauncherError naming the first setting that is missing,
  *            unsafe or out of range.
  */
 
-int training_execution_configuration_validate(const struct training_execution_configuration *self)
+int TrainingExecutionConfiguration::validate() const
 {
 	const char *names[3];
 	const char *values[3];
 	size_t i;
 
-	if (!sp_streq(self->launcher, "ssh"))
+	if (!sp_streq(this->launcher, "ssh"))
 		return SP_RAISE_INT(&TrainingLauncherError,
 				    "only the ssh training launcher is configured");
 
@@ -257,67 +256,67 @@ int training_execution_configuration_validate(const struct training_execution_co
 	 * errors and get different sentences.
 	 */
 
-	if (sp_empty(self->host))
+	if (sp_empty(this->host))
 		return SP_RAISE_INT(&TrainingLauncherError,
 				    "no SSH host configured for training (set \"host\" in the "
 				    "training execution configuration)");
 
-	if (!fullmatch(SAFE_HOST, self->host))
+	if (!fullmatch(SAFE_HOST, this->host))
 		return SP_RAISE_INT(&TrainingLauncherError, "unsafe SSH host");
 
-	if (self->ssh_identity_file &&
-	    (!sp_path_isabs(self->ssh_identity_file) ||
-	     !fullmatch(SAFE_LOCAL_PATH, self->ssh_identity_file)))
+	if (this->ssh_identity_file &&
+	    (!sp_path_isabs(this->ssh_identity_file) ||
+	     !fullmatch(SAFE_LOCAL_PATH, this->ssh_identity_file)))
 		return SP_RAISE_INT(&TrainingLauncherError, "unsafe SSH identity-file path");
 
-	if (sp_empty(self->remote_root))
+	if (sp_empty(this->remote_root))
 		return SP_RAISE_INT(&TrainingLauncherError,
 				    "no remote training root configured (set \"remote_root\" in "
 				    "the training execution configuration)");
 
-	if (!sp_path_isabs(self->remote_root) || has_parent_part(self->remote_root) ||
-	    strcmp(self->remote_root, "/") == 0 || !fullmatch(SAFE_REMOTE_ROOT, self->remote_root))
+	if (!sp_path_isabs(this->remote_root) || has_parent_part(this->remote_root) ||
+	    strcmp(this->remote_root, "/") == 0 || !fullmatch(SAFE_REMOTE_ROOT, this->remote_root))
 		return SP_RAISE_INT(&TrainingLauncherError, "unsafe remote training root");
 
-	if (!fullmatch(SAFE_EXECUTABLE, self->axolotl_executable))
+	if (!fullmatch(SAFE_EXECUTABLE, this->axolotl_executable))
 		return SP_RAISE_INT(&TrainingLauncherError, "unsafe Axolotl executable");
 
-	if (!fullmatch(SAFE_EXECUTABLE, self->interpreter_executable))
+	if (!fullmatch(SAFE_EXECUTABLE, this->interpreter_executable))
 		return SP_RAISE_INT(&TrainingLauncherError, "unsafe Python executable");
 
-	if (!safe_remote_tree(self->tokenizer_cache_root))
+	if (!safe_remote_tree(this->tokenizer_cache_root))
 		return SP_RAISE_INT(&TrainingLauncherError, "unsafe tokenizer cache root");
 
-	if (!safe_remote_tree(self->hf_cache_root))
+	if (!safe_remote_tree(this->hf_cache_root))
 		return SP_RAISE_INT(&TrainingLauncherError, "unsafe HF cache root");
 
-	if (!sp_streq(self->cuda_visibility_policy, "operator_default") &&
-	    !sp_streq(self->cuda_visibility_policy, "all") &&
-	    !sp_streq(self->cuda_visibility_policy, "configured"))
+	if (!sp_streq(this->cuda_visibility_policy, "operator_default") &&
+	    !sp_streq(this->cuda_visibility_policy, "all") &&
+	    !sp_streq(this->cuda_visibility_policy, "configured"))
 		return SP_RAISE_INT(&TrainingLauncherError, "unknown CUDA visibility policy");
 
-	if (self->cuda_visible_devices && !fullmatch(GPU_SELECTOR, self->cuda_visible_devices))
+	if (this->cuda_visible_devices && !fullmatch(GPU_SELECTOR, this->cuda_visible_devices))
 		return SP_RAISE_INT(&TrainingLauncherError, "unsafe CUDA visible-device selector");
 
-	if (self->minimum_free_vram_gib && spv_as_float(self->minimum_free_vram_gib, 0) < 0)
+	if (this->minimum_free_vram_gib && spv_as_float(this->minimum_free_vram_gib, 0) < 0)
 		return SP_RAISE_INT(&TrainingLauncherError, "minimum free VRAM cannot be negative");
 
-	if (self->minimum_model_storage_gib &&
-	    spv_as_float(self->minimum_model_storage_gib, 0) < 0)
+	if (this->minimum_model_storage_gib &&
+	    spv_as_float(this->minimum_model_storage_gib, 0) < 0)
 		return SP_RAISE_INT(&TrainingLauncherError,
 				    "minimum model storage cannot be negative");
 
-	if (!sp_streq(self->inference_service_type, "manual_wrapper") &&
-	    !sp_streq(self->inference_service_type, "systemd") &&
-	    !sp_streq(self->inference_service_type, "disabled"))
+	if (!sp_streq(this->inference_service_type, "manual_wrapper") &&
+	    !sp_streq(this->inference_service_type, "systemd") &&
+	    !sp_streq(this->inference_service_type, "disabled"))
 		return SP_RAISE_INT(&TrainingLauncherError, "unknown inference service type");
 
 	names[0] = "inference service wrapper";
-	values[0] = self->inference_service_wrapper;
+	values[0] = this->inference_service_wrapper;
 	names[1] = "inference service binary";
-	values[1] = self->inference_service_binary;
+	values[1] = this->inference_service_binary;
 	names[2] = "inference service model";
-	values[2] = self->inference_service_model;
+	values[2] = this->inference_service_model;
 
 	for (i = 0; i < 3; i++) {
 		if (values[i] && (!sp_path_isabs(values[i]) ||
@@ -331,43 +330,43 @@ int training_execution_configuration_validate(const struct training_execution_co
 	 * Refused here rather than at the far end of an ssh call.
 	 */
 
-	if (!sp_streq(self->inference_service_type, "disabled")) {
-		if (sp_empty(self->inference_service_binary))
+	if (!sp_streq(this->inference_service_type, "disabled")) {
+		if (sp_empty(this->inference_service_binary))
 			return SP_RAISE_INT(&TrainingLauncherError,
 					    "inference service binary path is not configured "
 					    "(required unless inference_service_type is "
 					    "\"disabled\")");
 
-		if (sp_empty(self->inference_service_model))
+		if (sp_empty(this->inference_service_model))
 			return SP_RAISE_INT(&TrainingLauncherError,
 					    "inference service model path is not configured "
 					    "(required unless inference_service_type is "
 					    "\"disabled\")");
 	}
 
-	if (self->inference_service_port < 1 || self->inference_service_port > 65535)
+	if (this->inference_service_port < 1 || this->inference_service_port > 65535)
 		return SP_RAISE_INT(&TrainingLauncherError, "invalid inference service port");
 
-	if (!fullmatch("/[A-Za-z0-9_.-]+", self->inference_service_health_path))
+	if (!fullmatch("/[A-Za-z0-9_.-]+", this->inference_service_health_path))
 		return SP_RAISE_INT(&TrainingLauncherError, "unsafe inference health path");
 
-	if (self->inference_service_gpu_uuid &&
-	    !fullmatch(GPU_SELECTOR, self->inference_service_gpu_uuid))
+	if (this->inference_service_gpu_uuid &&
+	    !fullmatch(GPU_SELECTOR, this->inference_service_gpu_uuid))
 		return SP_RAISE_INT(&TrainingLauncherError, "unsafe inference GPU selector");
 
-	if (self->inference_stop_timeout_seconds < 1 || self->inference_stop_timeout_seconds > 300)
+	if (this->inference_stop_timeout_seconds < 1 || this->inference_stop_timeout_seconds > 300)
 		return SP_RAISE_INT(&TrainingLauncherError, "invalid inference stop timeout");
 
-	if (self->preprocess_examples < 1 || self->preprocess_examples > 20)
+	if (this->preprocess_examples < 1 || this->preprocess_examples > 20)
 		return SP_RAISE_INT(&TrainingLauncherError,
 				    "preprocess example count must be between 1 and 20");
 
-	if (self->stop_timeout_seconds < 1 || self->stop_timeout_seconds > 60)
+	if (this->stop_timeout_seconds < 1 || this->stop_timeout_seconds > 60)
 		return SP_RAISE_INT(&TrainingLauncherError,
 				    "stop timeout must be between 1 and 60 seconds");
 
-	if (self->source_model_revision &&
-	    !training_launcher_validate_source_model_revision(self->source_model_revision))
+	if (this->source_model_revision &&
+	    !TrainingLauncher::validate_source_model_revision(this->source_model_revision))
 		return -1;
 
 	return 0;
@@ -501,9 +500,9 @@ static int number_setting(const sp_val *value, const char *key, sp_val **out)
  * @exception TypeError when a setting has a value of the wrong kind.
  */
 
-struct training_execution_configuration *training_execution_configuration_load(const char *path)
+TrainingExecutionConfiguration *TrainingExecutionConfiguration::load(const char *path)
 {
-	struct training_execution_configuration *config;
+	TrainingExecutionConfiguration *config;
 	char *text = sp_fs_read_text(path);
 	sp_val *value;
 	const char *key;
@@ -520,7 +519,7 @@ struct training_execution_configuration *training_execution_configuration_load(c
 		return NULL;
 
 	if (!spv_is_dict(value))
-		return static_cast<struct training_execution_configuration*>(sp_raise(&TrainingLauncherError,
+		return static_cast<TrainingExecutionConfiguration*>(sp_raise(&TrainingLauncherError,
 				"training execution config must be an object"));
 
 	SPV_DICT_FOREACH(value, key, item) {
@@ -531,7 +530,7 @@ struct training_execution_configuration *training_execution_configuration_load(c
 			known = known || strcmp(key, configuration_keys[i]) == 0;
 
 		if (!known)
-			return static_cast<struct training_execution_configuration*>(sp_raise(&TrainingLauncherError,
+			return static_cast<TrainingExecutionConfiguration*>(sp_raise(&TrainingLauncherError,
 					"unknown training execution configuration fields"));
 	}
 
@@ -540,7 +539,7 @@ struct training_execution_configuration *training_execution_configuration_load(c
 	 * ignore a setting the operator believed they had set.
 	 */
 
-	config = training_execution_configuration_new();
+	config = TrainingExecutionConfiguration::create();
 
 	if (text_setting(value, "launcher", false, &config->launcher) < 0 ||
 	    text_setting(value, "host", false, &config->host) < 0 ||
@@ -581,7 +580,7 @@ struct training_execution_configuration *training_execution_configuration_load(c
 		config->restart_inference_after_training =
 			spv_truthy(spv_get(value, "restart_inference_after_training"));
 
-	if (training_execution_configuration_validate(config) < 0)
+	if (config->validate() < 0)
 		return NULL;
 
 	return config;
@@ -593,9 +592,9 @@ struct training_execution_configuration *training_execution_configuration_load(c
  * @return The new result.
  */
 
-struct preflight_result *preflight_result_new(void)
+PreflightResult *PreflightResult::create()
 {
-	struct preflight_result *self = SP_NEW(struct preflight_result);
+	PreflightResult *self = SP_NEW(PreflightResult);
 
 	self->summary = "";
 	self->hardware = spv_dict();
@@ -616,11 +615,11 @@ struct preflight_result *preflight_result_new(void)
  * @return The result.
  */
 
-static struct preflight_result *make_preflight(bool success, const char *summary,
+static PreflightResult *make_preflight(bool success, const char *summary,
 					       const char *axolotl_version, sp_val *hardware,
 					       bool checksum_verified, const char *output)
 {
-	struct preflight_result *result = preflight_result_new();
+	PreflightResult *result = PreflightResult::create();
 
 	result->success = success;
 	result->summary = summary;
@@ -638,9 +637,9 @@ static struct preflight_result *make_preflight(bool success, const char *summary
  * @return The new result.
  */
 
-struct start_result *start_result_new(void)
+StartResult *StartResult::create()
 {
-	struct start_result *self = SP_NEW(struct start_result);
+	StartResult *self = SP_NEW(StartResult);
 
 	self->process_identity = spv_dict();
 	self->summary = "";
@@ -654,9 +653,9 @@ struct start_result *start_result_new(void)
  * @return The new result.
  */
 
-struct status_result *status_result_new(void)
+StatusResult *StatusResult::create()
 {
-	struct status_result *self = SP_NEW(struct status_result);
+	StatusResult *self = SP_NEW(StatusResult);
 
 	self->metrics = spv_dict();
 	self->identity_valid = true;
@@ -667,20 +666,19 @@ struct status_result *status_result_new(void)
 /**
  * @brief Gives a status result as a dict of its fields.
  *
- * @param self  Result to serialise.
  * @return A dict holding every field under its own name.
  */
 
-sp_val *status_result_to_val(const struct status_result *self)
+sp_val *StatusResult::to_val() const
 {
-	return spv_dict_of("process_running", spv_bool(self->process_running),
-			   "terminal", spv_bool(self->terminal),
-			   "exit_code", spv_copy(self->exit_code),
-			   "started_at", spv_str(self->started_at),
-			   "completed_at", spv_str(self->completed_at),
-			   "output_reference", spv_str(self->output_reference),
-			   "metrics", self->metrics ? self->metrics : spv_dict(),
-			   "identity_valid", spv_bool(self->identity_valid), NULL);
+	return spv_dict_of("process_running", spv_bool(this->process_running),
+			   "terminal", spv_bool(this->terminal),
+			   "exit_code", spv_copy(this->exit_code),
+			   "started_at", spv_str(this->started_at),
+			   "completed_at", spv_str(this->completed_at),
+			   "output_reference", spv_str(this->output_reference),
+			   "metrics", this->metrics ? this->metrics : spv_dict(),
+			   "identity_valid", spv_bool(this->identity_valid), NULL);
 }
 
 /**
@@ -697,7 +695,7 @@ sp_val *status_result_to_val(const struct status_result *self)
  */
 
 static struct training_launcher_command_result *run_locally(void *self,
-							    const struct sp_strv *argv,
+							    const Strv *argv,
 							    const char *input_text,
 							    int64_t timeout)
 {
@@ -729,10 +727,10 @@ static struct training_launcher_command_result *run_locally(void *self,
  * @return The new runner.
  */
 
-struct training_launcher_command_runner *training_launcher_command_runner_new(void)
+TrainingLauncherCommandRunner *TrainingLauncherCommandRunner::create()
 {
-	struct training_launcher_command_runner *self =
-		SP_NEW(struct training_launcher_command_runner);
+	TrainingLauncherCommandRunner *self =
+		SP_NEW(TrainingLauncherCommandRunner);
 
 	self->run = run_locally;
 
@@ -752,96 +750,96 @@ struct training_launcher_command_runner *training_launcher_command_runner_new(vo
  */
 
 struct training_launcher_command_result *
-training_launcher_command_runner_run(struct training_launcher_command_runner *self,
-				     const struct sp_strv *argv, const char *input_text,
+training_launcher_command_runner_run(TrainingLauncherCommandRunner *self,
+				     const Strv *argv, const char *input_text,
 				     int64_t timeout)
 {
 	return self->run(self->self, argv, input_text, timeout);
 }
 
 /**
- * @brief Interface adapter for ssh_training_launcher_preflight().
+ * @brief Interface adapter for SshTrainingLauncher::preflight().
  *
  * @param self         SSH launcher.
  * @param job          Job being launched.
  * @param bundle       Local bundle directory.
  * @param config_name  Training configuration file name.
- * @return As ssh_training_launcher_preflight().
+ * @return As SshTrainingLauncher::preflight().
  */
 
-static struct preflight_result *view_preflight(void *self, const struct training_job *job,
+static PreflightResult *view_preflight(void *self, const TrainingJob *job,
 					       const char *bundle, const char *config_name)
 {
-	return ssh_training_launcher_preflight(static_cast<struct ssh_training_launcher*>(self), job, bundle, config_name);
+	return (static_cast<SshTrainingLauncher*>(self))->preflight(job, bundle, config_name);
 }
 
 /**
- * @brief Interface adapter for ssh_training_launcher_start().
+ * @brief Interface adapter for SshTrainingLauncher::start().
  *
  * @param self         SSH launcher.
  * @param job          Job being launched.
  * @param bundle       Local bundle directory.
  * @param config_name  Training configuration file name.
- * @return As ssh_training_launcher_start().
+ * @return As SshTrainingLauncher::start().
  */
 
-static struct start_result *view_start(void *self, const struct training_job *job,
+static StartResult *view_start(void *self, const TrainingJob *job,
 				       const char *bundle, const char *config_name)
 {
-	return ssh_training_launcher_start(static_cast<struct ssh_training_launcher*>(self), job, bundle, config_name);
+	return (static_cast<SshTrainingLauncher*>(self))->start(job, bundle, config_name);
 }
 
 /**
- * @brief Interface adapter for ssh_training_launcher_status().
+ * @brief Interface adapter for SshTrainingLauncher::status().
  *
  * @param self  SSH launcher.
  * @param job   Job to look up.
- * @return As ssh_training_launcher_status().
+ * @return As SshTrainingLauncher::status().
  */
 
-static struct status_result *view_status(void *self, const struct training_job *job)
+static StatusResult *view_status(void *self, const TrainingJob *job)
 {
-	return ssh_training_launcher_status(static_cast<struct ssh_training_launcher*>(self), job);
+	return (static_cast<SshTrainingLauncher*>(self))->status(job);
 }
 
 /**
- * @brief Interface adapter for ssh_training_launcher_stop().
+ * @brief Interface adapter for SshTrainingLauncher::stop().
  *
  * @param self  SSH launcher.
  * @param job   Job to stop.
- * @return As ssh_training_launcher_stop().
+ * @return As SshTrainingLauncher::stop().
  */
 
-static struct status_result *view_stop(void *self, const struct training_job *job)
+static StatusResult *view_stop(void *self, const TrainingJob *job)
 {
-	return ssh_training_launcher_stop(static_cast<struct ssh_training_launcher*>(self), job);
+	return (static_cast<SshTrainingLauncher*>(self))->stop(job);
 }
 
 /**
- * @brief Interface adapter for ssh_training_launcher_logs().
+ * @brief Interface adapter for SshTrainingLauncher::logs().
  *
  * @param self   SSH launcher.
  * @param job    Job whose log is wanted.
  * @param lines  Number of lines.
- * @return As ssh_training_launcher_logs().
+ * @return As SshTrainingLauncher::logs().
  */
 
-static char *view_logs(void *self, const struct training_job *job, int64_t lines)
+static char *view_logs(void *self, const TrainingJob *job, int64_t lines)
 {
-	return ssh_training_launcher_logs(static_cast<struct ssh_training_launcher*>(self), job, lines);
+	return (static_cast<SshTrainingLauncher*>(self))->logs(job, lines);
 }
 
 /**
- * @brief Interface adapter for ssh_training_launcher_inspect().
+ * @brief Interface adapter for SshTrainingLauncher::inspect().
  *
  * @param self  SSH launcher.
  * @param job   Job to inspect.
- * @return As ssh_training_launcher_inspect().
+ * @return As SshTrainingLauncher::inspect().
  */
 
-static sp_val *view_inspect(void *self, const struct training_job *job)
+static sp_val *view_inspect(void *self, const TrainingJob *job)
 {
-	return ssh_training_launcher_inspect(static_cast<struct ssh_training_launcher*>(self), job);
+	return (static_cast<SshTrainingLauncher*>(self))->inspect(job);
 }
 
 /**
@@ -853,22 +851,22 @@ static sp_val *view_inspect(void *self, const struct training_job *job)
  * @exception TrainingLauncherError when the configuration does not validate.
  */
 
-struct ssh_training_launcher *
-ssh_training_launcher_new(struct training_execution_configuration *configuration,
-			  struct training_launcher_command_runner *runner)
+SshTrainingLauncher *
+ssh_training_launcher_new(TrainingExecutionConfiguration *configuration,
+			  TrainingLauncherCommandRunner *runner)
 {
-	struct ssh_training_launcher *self;
-	struct training_launcher *view;
+	SshTrainingLauncher *self;
+	TrainingLauncher *view;
 
-	if (training_execution_configuration_validate(configuration) < 0)
+	if (configuration->validate() < 0)
 		return NULL;
 
-	self = SP_NEW(struct ssh_training_launcher);
+	self = SP_NEW(SshTrainingLauncher);
 	self->launcher_type = "ssh";
 	self->configuration = configuration;
-	self->runner = runner ? runner : training_launcher_command_runner_new();
+	self->runner = runner ? runner : TrainingLauncherCommandRunner::create();
 
-	view = SP_NEW(struct training_launcher);
+	view = SP_NEW(TrainingLauncher);
 	view->launcher_type = "ssh";
 	view->self = self;
 	view->preflight = view_preflight;
@@ -885,13 +883,12 @@ ssh_training_launcher_new(struct training_execution_configuration *configuration
 /**
  * @brief Gives the launcher interface bound to an SSH launcher.
  *
- * @param self  SSH launcher.
  * @return The interface whose functions act on self.
  */
 
-struct training_launcher *ssh_training_launcher_as_launcher(struct ssh_training_launcher *self)
+TrainingLauncher *SshTrainingLauncher::as_launcher()
 {
-	return self->view;
+	return this->view;
 }
 
 /**
@@ -902,13 +899,13 @@ struct training_launcher *ssh_training_launcher_as_launcher(struct ssh_training_
  *         of launcher, whatever launcher_type it declares.
  */
 
-struct ssh_training_launcher *
-ssh_training_launcher_from_launcher(const struct training_launcher *launcher)
+SshTrainingLauncher *
+ssh_training_launcher_from_launcher(const TrainingLauncher *launcher)
 {
 	if (!launcher || launcher->preflight != view_preflight)
 		return NULL;
 
-	return static_cast<struct ssh_training_launcher*>(launcher->self);
+	return static_cast<SshTrainingLauncher*>(launcher->self);
 }
 
 /**
@@ -918,26 +915,24 @@ ssh_training_launcher_from_launcher(const struct training_launcher *launcher)
  * @return "-i" and the file, or nothing when none is configured.
  */
 
-static struct sp_strv *ssh_options(const struct ssh_training_launcher *self)
+static Strv *ssh_options(const SshTrainingLauncher *self)
 {
 	if (!sp_empty(self->configuration->ssh_identity_file))
-		return sp_strv_of("-i", self->configuration->ssh_identity_file, NULL);
+		return Strv::of("-i", self->configuration->ssh_identity_file, NULL);
 
-	return sp_strv_new();
+	return Strv::create();
 }
 
 /**
  * @brief Gives the remote directory of a job, confined to the configured root.
  *
- * @param self    SSH launcher.
  * @param job_id  Identifier of the job.
  * @return The absolute remote path; NULL with a pending error on failure.
  * @exception TrainingLauncherError when the identifier is unsafe or the path
  *            would leave the jobs directory.
  */
 
-char *ssh_training_launcher_remote_directory(const struct ssh_training_launcher *self,
-					     const char *job_id)
+char *SshTrainingLauncher::remote_directory(const char *job_id) const
 {
 	char *jobs;
 	char *path;
@@ -947,7 +942,7 @@ char *ssh_training_launcher_remote_directory(const struct ssh_training_launcher 
 	if (!training_job_store_shim_validate_job_id(job_id))
 		return NULL;
 
-	jobs = sp_path_div(self->configuration->remote_root, "jobs", NULL);
+	jobs = sp_path_div(this->configuration->remote_root, "jobs", NULL);
 	path = sp_path_div(jobs, job_id, NULL);
 
 	/*
@@ -979,10 +974,10 @@ char *ssh_training_launcher_remote_directory(const struct ssh_training_launcher 
  */
 
 static struct training_launcher_command_result *
-remote_run(struct ssh_training_launcher *self, const char *script, const struct sp_strv *args,
+remote_run(SshTrainingLauncher *self, const char *script, const Strv *args,
 	   int64_t timeout)
 {
-	struct sp_strv *argv;
+	Strv *argv;
 	size_t i;
 
 	for (i = 0; i < args->len; i++) {
@@ -990,14 +985,14 @@ remote_run(struct ssh_training_launcher *self, const char *script, const struct 
 			return static_cast<struct training_launcher_command_result*>(sp_raise(&TrainingLauncherError, "unsafe remote argument"));
 	}
 
-	argv = sp_strv_of("ssh", NULL);
-	sp_strv_extend(argv, ssh_options(self));
-	sp_strv_push(argv, "--");
-	sp_strv_push(argv, self->configuration->host);
-	sp_strv_push(argv, "sh");
-	sp_strv_push(argv, "-s");
-	sp_strv_push(argv, "--");
-	sp_strv_extend(argv, args);
+	argv = Strv::of("ssh", NULL);
+	argv->extend(ssh_options(self));
+	argv->push("--");
+	argv->push(self->configuration->host);
+	argv->push("sh");
+	argv->push("-s");
+	argv->push("--");
+	argv->extend(args);
 
 	return training_launcher_command_runner_run(self->runner, argv, script, timeout);
 }
@@ -1026,7 +1021,7 @@ static char *bounded(const struct training_launcher_command_result *result, int6
 
 static const char *probe_version(const char *output)
 {
-	struct sp_strv *lines = sp_splitlines(output, false);
+	Strv *lines = sp_splitlines(output, false);
 	char *head;
 	char *tail;
 	char *version;
@@ -1072,11 +1067,11 @@ static bool has_digit(const char *line)
 
 static sp_val *probe_hardware(const char *output)
 {
-	struct sp_strv *lines = sp_splitlines(output, false);
-	struct sp_strv *gpu_lines = sp_strv_new();
-	struct sp_strv *models = sp_strv_new();
-	struct sp_strv *fields;
-	struct sp_strv *parts;
+	Strv *lines = sp_splitlines(output, false);
+	Strv *gpu_lines = Strv::create();
+	Strv *models = Strv::create();
+	Strv *fields;
+	Strv *parts;
 	const char *feasibility;
 	double total_mib = 0.0;
 	double free_mib = 0.0;
@@ -1087,15 +1082,15 @@ static sp_val *probe_hardware(const char *output)
 
 	for (i = 0; i < lines->len; i++) {
 		if (strchr(lines->items[i], ',') && has_digit(lines->items[i]))
-			sp_strv_push(gpu_lines, sp_strip(lines->items[i]));
+			gpu_lines->push(sp_strip(lines->items[i]));
 	}
 
 	for (i = 0; i < gpu_lines->len && i < 16; i++) {
 		parts = sp_split(gpu_lines->items[i], ",");
-		fields = sp_strv_new();
+		fields = Strv::create();
 
 		for (j = 0; j < parts->len; j++)
-			sp_strv_push(fields, sp_strip(parts->items[j]));
+			fields->push(sp_strip(parts->items[j]));
 
 		if (fields->len < 3)
 			continue;
@@ -1111,7 +1106,7 @@ static sp_val *probe_hardware(const char *output)
 			continue;
 
 		free_mib += number;
-		sp_strv_push(models, sp_join(",", sp_strv_slice(fields, 0,
+		models->push(sp_join(",", Strv::slice(fields, 0,
 								 (int64_t)fields->len - 2)));
 	}
 
@@ -1144,21 +1139,20 @@ static sp_val *probe_hardware(const char *output)
 /**
  * @brief Checks the host can run training at all, before anything is transferred.
  *
- * @param self  SSH launcher.
  * @return The result, with the host's version and hardware when it answered;
  *         NULL with a pending error on failure.
  * @exception OSError when ssh cannot be started.
  * @exception TimeoutExpired when the host does not answer in time.
  */
 
-struct preflight_result *ssh_training_launcher_probe(struct ssh_training_launcher *self)
+PreflightResult *SshTrainingLauncher::probe()
 {
-	const struct training_execution_configuration *config = self->configuration;
+	const TrainingExecutionConfiguration *config = this->configuration;
 	struct training_launcher_command_result *result;
 	char *output;
 
-	result = remote_run(self, PROBE_SCRIPT,
-			    sp_strv_of(config->axolotl_executable, config->remote_root,
+	result = remote_run(this, PROBE_SCRIPT,
+			    Strv::of(config->axolotl_executable, config->remote_root,
 				       sp_or(config->cuda_visible_devices, ""), NULL),
 			    30);
 
@@ -1182,16 +1176,16 @@ struct preflight_result *ssh_training_launcher_probe(struct ssh_training_launche
  * @exception TrainingLauncherError, OSError, TimeoutExpired as remote_run().
  */
 
-static struct training_launcher_command_result *prepare_remote(struct ssh_training_launcher *self,
-							       const struct training_job *job)
+static struct training_launcher_command_result *prepare_remote(SshTrainingLauncher *self,
+							       const TrainingJob *job)
 {
-	char *remote = ssh_training_launcher_remote_directory(self, job->job_id);
+	char *remote = self->remote_directory(job->job_id);
 
 	if (!remote)
 		return NULL;
 
 	return remote_run(self, PREPARE_REMOTE_SCRIPT,
-			  sp_strv_of(self->configuration->remote_root, job->job_id, remote, NULL),
+			  Strv::of(self->configuration->remote_root, job->job_id, remote, NULL),
 			  30);
 }
 
@@ -1209,10 +1203,10 @@ static struct training_launcher_command_result *prepare_remote(struct ssh_traini
  * @exception OSError, TimeoutExpired from the runner.
  */
 
-static struct training_launcher_command_result *transfer(struct ssh_training_launcher *self,
+static struct training_launcher_command_result *transfer(SshTrainingLauncher *self,
 							 const char *bundle, const char *remote)
 {
-	const struct training_execution_configuration *config = self->configuration;
+	const TrainingExecutionConfiguration *config = self->configuration;
 	char *destination;
 	char *rsh;
 	char *source;
@@ -1231,7 +1225,7 @@ static struct training_launcher_command_result *transfer(struct ssh_training_lau
 
 	return training_launcher_command_runner_run(
 		self->runner,
-		sp_strv_of("rsync", "--archive", "--checksum", "--protect-args", "--rsh", rsh, "--",
+		Strv::of("rsync", "--archive", "--checksum", "--protect-args", "--rsh", rsh, "--",
 			   sp_cat(source, "/", NULL), destination, NULL),
 		NULL, 600);
 }
@@ -1242,7 +1236,6 @@ static struct training_launcher_command_result *transfer(struct ssh_training_lau
  * Nothing trains here. The point is to fail on the host, with a readable
  * reason, rather than partway into a run that has already taken the GPU.
  *
- * @param self         SSH launcher.
  * @param job          Job being launched.
  * @param bundle       Local bundle directory.
  * @param config_name  One of the three training configuration file names.
@@ -1253,16 +1246,14 @@ static struct training_launcher_command_result *transfer(struct ssh_training_lau
  * @exception TimeoutExpired when a remote step runs past its bound.
  */
 
-struct preflight_result *ssh_training_launcher_preflight(struct ssh_training_launcher *self,
-							 const struct training_job *job,
-							 const char *bundle,
-							 const char *config_name)
+PreflightResult *SshTrainingLauncher::preflight(const TrainingJob *job,
+							const char *bundle, const char *config_name)
 {
-	const struct training_execution_configuration *config = self->configuration;
+	const TrainingExecutionConfiguration *config = this->configuration;
 	struct training_launcher_command_result *created;
 	struct training_launcher_command_result *transferred;
 	struct training_launcher_command_result *result;
-	struct preflight_result *probe;
+	PreflightResult *probe;
 	char *remote;
 	char *output;
 
@@ -1274,14 +1265,14 @@ struct preflight_result *ssh_training_launcher_preflight(struct ssh_training_lau
 	if (!sp_streq(config_name, "axolotl-sft.yml") &&
 	    !sp_streq(config_name, "axolotl-kto.yml") &&
 	    !sp_streq(config_name, "axolotl-dpo.yml"))
-		return static_cast<struct preflight_result*>(sp_raise(&TrainingLauncherError, "invalid training config name"));
+		return static_cast<PreflightResult*>(sp_raise(&TrainingLauncherError, "invalid training config name"));
 
-	probe = ssh_training_launcher_probe(self);
+	probe = this->probe();
 
 	if (!probe || !probe->success)
 		return probe;
 
-	created = prepare_remote(self, job);
+	created = prepare_remote(this, job);
 
 	if (!created)
 		return NULL;
@@ -1291,12 +1282,12 @@ struct preflight_result *ssh_training_launcher_preflight(struct ssh_training_lau
 				      probe->axolotl_version, probe->hardware, false,
 				      bounded(created, 16000));
 
-	remote = ssh_training_launcher_remote_directory(self, job->job_id);
+	remote = this->remote_directory(job->job_id);
 
 	if (!remote)
 		return NULL;
 
-	transferred = transfer(self, bundle, remote);
+	transferred = transfer(this, bundle, remote);
 
 	if (!transferred)
 		return NULL;
@@ -1305,8 +1296,8 @@ struct preflight_result *ssh_training_launcher_preflight(struct ssh_training_lau
 		return make_preflight(false, "bundle transfer failed", probe->axolotl_version,
 				      probe->hardware, false, bounded(transferred, 16000));
 
-	result = remote_run(self, PREFLIGHT_SCRIPT,
-			    sp_strv_of(config->remote_root, job->job_id, remote,
+	result = remote_run(this, PREFLIGHT_SCRIPT,
+			    Strv::of(config->remote_root, job->job_id, remote,
 				       config->axolotl_executable, config_name,
 				       sp_int_str(config->preprocess_examples),
 				       sp_or(job->bundle_checksum, ""),
@@ -1334,7 +1325,7 @@ struct preflight_result *ssh_training_launcher_preflight(struct ssh_training_lau
 
 static sp_val *key_values(const char *output)
 {
-	struct sp_strv *lines = sp_splitlines(output, false);
+	Strv *lines = sp_splitlines(output, false);
 	sp_val *values = spv_dict();
 	char *key;
 	char *value;
@@ -1369,7 +1360,6 @@ static int to_int(const char *text, int64_t *out)
 /**
  * @brief Starts the detached training process on the host.
  *
- * @param self         SSH launcher.
  * @param job          Job being launched.
  * @param bundle       Local bundle directory.
  * @param config_name  Training configuration file name.
@@ -1380,14 +1370,13 @@ static int to_int(const char *text, int64_t *out)
  * @exception TimeoutExpired when the host does not answer in time.
  */
 
-struct start_result *ssh_training_launcher_start(struct ssh_training_launcher *self,
-						 const struct training_job *job,
-						 const char *bundle, const char *config_name)
+StartResult *SshTrainingLauncher::start(const TrainingJob *job, const char *bundle,
+						const char *config_name)
 {
-	const struct training_execution_configuration *config = self->configuration;
+	const TrainingExecutionConfiguration *config = this->configuration;
 	struct training_launcher_command_result *result;
-	struct start_result *started = start_result_new();
-	char *remote = ssh_training_launcher_remote_directory(self, job->job_id);
+	StartResult *started = StartResult::create();
+	char *remote = this->remote_directory(job->job_id);
 	sp_val *values;
 	const char *pid;
 	int64_t pid_value;
@@ -1396,8 +1385,8 @@ struct start_result *ssh_training_launcher_start(struct ssh_training_launcher *s
 	if (!remote)
 		return NULL;
 
-	result = remote_run(self, START_SCRIPT,
-			    sp_strv_of(config->remote_root, job->job_id, remote,
+	result = remote_run(this, START_SCRIPT,
+			    Strv::of(config->remote_root, job->job_id, remote,
 				       config->axolotl_executable, config_name,
 				       sp_or(config->cuda_visible_devices, ""), NULL),
 			    30);
@@ -1440,7 +1429,7 @@ struct start_result *ssh_training_launcher_start(struct ssh_training_launcher *s
  * @return The text of the stored pgid; "" when none is stored.
  */
 
-static char *expected_group(const struct training_job *job)
+static char *expected_group(const TrainingJob *job)
 {
 	if (!spv_has(job->remote_process_identity, "pgid"))
 		return (char*)"";
@@ -1468,9 +1457,9 @@ static sp_val *parse_metrics(const char *output)
 		"(?:['\"]?epoch['\"]?)\\s*[:=]\\s*([0-9]+(?:\\.[0-9]+)?)",
 		"(?:learning_rate|lr)['\"]?\\s*[:=]\\s*([0-9.eE+-]+)",
 	};
-	struct sp_strv *lines = sp_splitlines(output, false);
-	struct sp_strv *log = sp_strv_new();
-	struct sp_strv *matches;
+	Strv *lines = sp_splitlines(output, false);
+	Strv *log = Strv::create();
+	Strv *matches;
 	sp_val *metrics = spv_dict();
 	const char *raw;
 	char *text;
@@ -1480,13 +1469,13 @@ static sp_val *parse_metrics(const char *output)
 
 	for (i = 0; i < lines->len; i++) {
 		if (sp_startswith(lines->items[i], "SPEAR_LOG:"))
-			sp_strv_push(log, lines->items[i] + strlen("SPEAR_LOG:"));
+			log->push(lines->items[i] + strlen("SPEAR_LOG:"));
 	}
 
 	text = sp_cpslice(sp_join("\n", log), -16000, SP_END);
 
 	for (i = 0; i < SP_ARRAY_LEN(names); i++) {
-		matches = sp_re_findall_p(patterns[i], SP_RE_I, text);
+		matches = Re::findall_p(patterns[i], SP_RE_I, text);
 
 		if (!matches || !matches->len)
 			continue;
@@ -1507,7 +1496,6 @@ static sp_val *parse_metrics(const char *output)
 /**
  * @brief Asks the host what became of a job's process.
  *
- * @param self  SSH launcher.
  * @param job   Job to look up.
  * @return The status; NULL with a pending error on failure.
  * @exception TrainingLauncherError when the stored process identity is invalid
@@ -1516,12 +1504,11 @@ static sp_val *parse_metrics(const char *output)
  * @exception TimeoutExpired when the host does not answer in time.
  */
 
-struct status_result *ssh_training_launcher_status(struct ssh_training_launcher *self,
-						   const struct training_job *job)
+StatusResult *SshTrainingLauncher::status(const TrainingJob *job)
 {
 	struct training_launcher_command_result *result;
-	struct status_result *status = status_result_new();
-	char *remote = ssh_training_launcher_remote_directory(self, job->job_id);
+	StatusResult *status = StatusResult::create();
+	char *remote = this->remote_directory(job->job_id);
 	const char *expected;
 	const char *raw_exit;
 	sp_val *values;
@@ -1533,10 +1520,10 @@ struct status_result *ssh_training_launcher_status(struct ssh_training_launcher 
 	expected = expected_group(job);
 
 	if (expected[0] && !fullmatch(SAFE_PROCESS, expected))
-		return static_cast<struct status_result*>(sp_raise(&TrainingLauncherError, "invalid stored process identity"));
+		return static_cast<StatusResult*>(sp_raise(&TrainingLauncherError, "invalid stored process identity"));
 
-	result = remote_run(self, STATUS_SCRIPT,
-			    sp_strv_of(self->configuration->remote_root, job->job_id, remote,
+	result = remote_run(this, STATUS_SCRIPT,
+			    Strv::of(this->configuration->remote_root, job->job_id, remote,
 				       expected, NULL),
 			    30);
 
@@ -1544,7 +1531,7 @@ struct status_result *ssh_training_launcher_status(struct ssh_training_launcher 
 		return NULL;
 
 	if (result->returncode)
-		return static_cast<struct status_result*>(sp_raise(&TrainingLauncherError, "remote status failed"));
+		return static_cast<StatusResult*>(sp_raise(&TrainingLauncherError, "remote status failed"));
 
 	values = key_values(result->stdout_text);
 
@@ -1583,7 +1570,6 @@ struct status_result *ssh_training_launcher_status(struct ssh_training_launcher 
  * recorded identity: a signal sent to the wrong group would kill somebody
  * else's work.
  *
- * @param self  SSH launcher.
  * @param job   Job to stop.
  * @return The status after the stop; NULL with a pending error on failure.
  * @exception TrainingLauncherError when the job has no validated process
@@ -1592,12 +1578,11 @@ struct status_result *ssh_training_launcher_status(struct ssh_training_launcher 
  * @exception TimeoutExpired when the host does not answer in time.
  */
 
-struct status_result *ssh_training_launcher_stop(struct ssh_training_launcher *self,
-						 const struct training_job *job)
+StatusResult *SshTrainingLauncher::stop(const TrainingJob *job)
 {
 	struct training_launcher_command_result *result;
-	struct status_result *status;
-	char *remote = ssh_training_launcher_remote_directory(self, job->job_id);
+	StatusResult *status;
+	char *remote = this->remote_directory(job->job_id);
 	const char *expected;
 	sp_val *values;
 
@@ -1612,24 +1597,24 @@ struct status_result *ssh_training_launcher_stop(struct ssh_training_launcher *s
 	expected = expected_group(job);
 
 	if (!fullmatch(SAFE_PROCESS, expected))
-		return static_cast<struct status_result*>(sp_raise(&TrainingLauncherError,
+		return static_cast<StatusResult*>(sp_raise(&TrainingLauncherError,
 				"cannot stop job without validated process group"));
 
-	result = remote_run(self, STOP_SCRIPT,
-			    sp_strv_of(self->configuration->remote_root, job->job_id, remote,
+	result = remote_run(this, STOP_SCRIPT,
+			    Strv::of(this->configuration->remote_root, job->job_id, remote,
 				       expected,
-				       sp_int_str(self->configuration->stop_timeout_seconds),
+				       sp_int_str(this->configuration->stop_timeout_seconds),
 				       NULL),
-			    self->configuration->stop_timeout_seconds + 10);
+			    this->configuration->stop_timeout_seconds + 10);
 
 	if (!result)
 		return NULL;
 
 	if (result->returncode)
-		return static_cast<struct status_result*>(sp_raise(&TrainingLauncherError, "validated remote stop failed"));
+		return static_cast<StatusResult*>(sp_raise(&TrainingLauncherError, "validated remote stop failed"));
 
 	values = key_values(result->stdout_text);
-	status = status_result_new();
+	status = StatusResult::create();
 	status->process_running = sp_streq(spv_get_str(values, "running"), "1");
 	status->terminal = sp_streq(spv_get_str(values, "stopped"), "1");
 
@@ -1639,7 +1624,6 @@ struct status_result *ssh_training_launcher_stop(struct ssh_training_launcher *s
 /**
  * @brief Fetches the tail of a job's training log.
  *
- * @param self   SSH launcher.
  * @param job    Job whose log is wanted.
  * @param lines  Number of lines, 1 to 500.
  * @return At most the last 65536 code points of the log; NULL with a pending
@@ -1650,8 +1634,7 @@ struct status_result *ssh_training_launcher_stop(struct ssh_training_launcher *s
  * @exception TimeoutExpired when the host does not answer in time.
  */
 
-char *ssh_training_launcher_logs(struct ssh_training_launcher *self,
-				 const struct training_job *job, int64_t lines)
+char *SshTrainingLauncher::logs(const TrainingJob *job, int64_t lines)
 {
 	struct training_launcher_command_result *result;
 	char *remote;
@@ -1659,13 +1642,13 @@ char *ssh_training_launcher_logs(struct ssh_training_launcher *self,
 	if (lines < 1 || lines > 500)
 		return static_cast<char*>(sp_raise(&TrainingLauncherError, "log line count must be between 1 and 500"));
 
-	remote = ssh_training_launcher_remote_directory(self, job->job_id);
+	remote = this->remote_directory(job->job_id);
 
 	if (!remote)
 		return NULL;
 
-	result = remote_run(self, LOGS_SCRIPT,
-			    sp_strv_of(self->configuration->remote_root, job->job_id, remote,
+	result = remote_run(this, LOGS_SCRIPT,
+			    Strv::of(this->configuration->remote_root, job->job_id, remote,
 				       sp_int_str(lines), NULL),
 			    30);
 
@@ -1681,27 +1664,25 @@ char *ssh_training_launcher_logs(struct ssh_training_launcher *self,
 /**
  * @brief Gives a job's remote status and directory as one dict.
  *
- * @param self  SSH launcher.
  * @param job   Job to inspect.
  * @return A dict with status and remote_directory; NULL with a pending error on failure.
- * @exception TrainingLauncherError as ssh_training_launcher_status().
+ * @exception TrainingLauncherError as SshTrainingLauncher::status().
  */
 
-sp_val *ssh_training_launcher_inspect(struct ssh_training_launcher *self,
-				      const struct training_job *job)
+sp_val *SshTrainingLauncher::inspect(const TrainingJob *job)
 {
-	struct status_result *status = ssh_training_launcher_status(self, job);
+	StatusResult *status = this->status(job);
 	char *remote;
 
 	if (!status)
 		return NULL;
 
-	remote = ssh_training_launcher_remote_directory(self, job->job_id);
+	remote = this->remote_directory(job->job_id);
 
 	if (!remote)
 		return NULL;
 
-	return spv_dict_of("status", status_result_to_val(status),
+	return spv_dict_of("status", status->to_val(),
 			   "remote_directory", spv_str(remote), NULL);
 }
 
@@ -1719,7 +1700,7 @@ const char *training_job_store_shim_validate_job_id(const char *job_id)
 {
 	/* Avoids depending on the job store while keeping exactly one visible format. */
 
-	if (!sp_re_fullmatch_p("ftjob_[0-9a-f]{24}", 0, job_id ? job_id : ""))
+	if (!Re::fullmatch_p("ftjob_[0-9a-f]{24}", 0, job_id ? job_id : ""))
 		return static_cast<const char*>(sp_raise(&TrainingLauncherError, "unsafe training job id"));
 
 	return job_id;

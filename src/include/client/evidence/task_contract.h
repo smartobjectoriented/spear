@@ -25,6 +25,12 @@
 
 #include <common/sp.h>
 
+class CheckResult;
+class CheckSpec;
+class ContractEvaluation;
+class TaskContract;
+class TaskContractObservation;
+
 /**
  * @brief Evaluation result for a single contract check.
  */
@@ -74,29 +80,31 @@ const char *contract_outcome_str(enum contract_outcome outcome);
  * @brief One declared check, fixed before execution begins.
  */
 
-struct check_spec {
+class CheckSpec {
+public:
 	const char *check_id;
 	bool required;
 	const char *scope;
+
+	/**
+	 * @brief Declares one check.
+	 *
+	 * @param check_id  Identifier of the check.
+	 * @param required  Whether the contract cannot be verified without it.
+	 * @param scope     What the check covers.
+	 * @return The check; NULL with a pending error on failure.
+	 * @exception ValueError when `check_id` or `scope` is empty or blank.
+	 */
+
+	static CheckSpec *create(const char *check_id, bool required, const char *scope);
 };
-
-/**
- * @brief Declares one check.
- *
- * @param check_id  Identifier of the check.
- * @param required  Whether the contract cannot be verified without it.
- * @param scope     What the check covers.
- * @return The check; NULL with a pending error on failure.
- * @exception ValueError when `check_id` or `scope` is empty or blank.
- */
-
-struct check_spec *check_spec_new(const char *check_id, bool required, const char *scope);
 
 /**
  * @brief A recorded outcome of a check at some mutation generation.
  */
 
-struct task_contract_observation {
+class TaskContractObservation {
+public:
 	const char *check_id;
 
 	/** Exit status of the tool that ran the check, as an int value; NULL when none. */
@@ -111,122 +119,118 @@ struct task_contract_observation {
 	 */
 
 	const char *blocked_reason;
+
+	/**
+	 * @brief Records one observation.
+	 *
+	 * A bool, float or string exit code is a caller bug, not a recorded status:
+	 * none may silently pass as exit 0.
+	 *
+	 * @param check_id        Check the observation answers.
+	 * @param exit_code       Exit status, an int value; NULL when there is none.
+	 * @param generation      Mutation generation the observation was taken at.
+	 * @param blocked_reason  Why the check could not be attempted; NULL by default.
+	 * @return The observation; NULL with a pending error on failure.
+	 * @exception TypeError when `exit_code` is a value of another kind than int.
+	 * @exception ValueError when `generation` is negative.
+	 */
+
+	static TaskContractObservation *create(const char *check_id, sp_val *exit_code,
+							int64_t generation,
+							const char *blocked_reason);
 };
-
-/**
- * @brief Records one observation.
- *
- * A bool, float or string exit code is a caller bug, not a recorded status:
- * none may silently pass as exit 0.
- *
- * @param check_id        Check the observation answers.
- * @param exit_code       Exit status, an int value; NULL when there is none.
- * @param generation      Mutation generation the observation was taken at.
- * @param blocked_reason  Why the check could not be attempted; NULL by default.
- * @return The observation; NULL with a pending error on failure.
- * @exception TypeError when `exit_code` is a value of another kind than int.
- * @exception ValueError when `generation` is negative.
- */
-
-struct task_contract_observation *task_contract_observation_new(const char *check_id,
-								sp_val *exit_code,
-								int64_t generation,
-								const char *blocked_reason);
 
 /**
  * @brief The result of one check of a contract.
  */
 
-struct check_result {
+class CheckResult {
+public:
 	const char *check_id;
 	bool required;
 	const char *scope;
 	enum check_status status;
 	const char *detail;                            /**< Why the check has this status. */
-	struct task_contract_observation *observation; /**< The one that counted; may be NULL. */
+	TaskContractObservation *observation; /**< The one that counted; may be NULL. */
+
+	/**
+	 * @brief Creates the result of one check.
+	 *
+	 * @param check_id     Identifier of the check.
+	 * @param required     Whether the check is required.
+	 * @param scope        What the check covers.
+	 * @param status       Its status.
+	 * @param detail       Why it has this status.
+	 * @param observation  The observation that counted; NULL for none.
+	 * @return The result.
+	 */
+
+	static CheckResult *create(const char *check_id, bool required, const char *scope,
+					   enum check_status status, const char *detail,
+					   TaskContractObservation *observation);
 };
-
-/**
- * @brief Creates the result of one check.
- *
- * @param check_id     Identifier of the check.
- * @param required     Whether the check is required.
- * @param scope        What the check covers.
- * @param status       Its status.
- * @param detail       Why it has this status.
- * @param observation  The observation that counted; NULL for none.
- * @return The result.
- */
-
-struct check_result *check_result_new(const char *check_id, bool required, const char *scope,
-				      enum check_status status, const char *detail,
-				      struct task_contract_observation *observation);
 
 /**
  * @brief The evaluation of a whole contract.
  */
 
-struct contract_evaluation {
+class ContractEvaluation {
+public:
 	enum contract_outcome outcome;
-	struct sp_vec *results; /**< struct check_result *, in declaration order. */
+	Vec *results; /**< CheckResult *, in declaration order. */
+
+	/**
+	 * @brief Creates an evaluation.
+	 *
+	 * @param outcome  The whole-contract outcome.
+	 * @param results  The per-check results (CheckResult *).
+	 * @return The evaluation.
+	 */
+
+	static ContractEvaluation *create(enum contract_outcome outcome,
+						  Vec *results);
+
+	/**
+	 * @brief Gives the checks that ran and failed.
+	 *
+	 * @return The results (CheckResult *) of status CHECK_STATUS_FAILED.
+	 */
+
+	Vec *failed() const;
+
+	/**
+	 * @brief Gives the checks whose evidence predates the current tree.
+	 *
+	 * @return The results (CheckResult *) of status CHECK_STATUS_STALE.
+	 */
+
+	Vec *stale() const;
+
+	/**
+	 * @brief Gives the checks with no usable evidence.
+	 *
+	 * @return The results (CheckResult *) of status CHECK_STATUS_UNVERIFIED.
+	 */
+
+	Vec *unverified() const;
+
+	/**
+	 * @brief Gives the optional checks that could not be attempted.
+	 *
+	 * @return The results (CheckResult *) of status CHECK_STATUS_BLOCKED
+	 *         that are not required.
+	 */
+
+	Vec *blocked_optional() const;
+
+	/**
+	 * @brief Gives the checks that passed on the current tree.
+	 *
+	 * @return The results (CheckResult *) of status CHECK_STATUS_VERIFIED.
+	 */
+
+	Vec *verified() const;
 };
-
-/**
- * @brief Creates an evaluation.
- *
- * @param outcome  The whole-contract outcome.
- * @param results  The per-check results (struct check_result *).
- * @return The evaluation.
- */
-
-struct contract_evaluation *contract_evaluation_new(enum contract_outcome outcome,
-						    struct sp_vec *results);
-
-/**
- * @brief Gives the checks that ran and failed.
- *
- * @param self  The evaluation.
- * @return The results (struct check_result *) of status CHECK_STATUS_FAILED.
- */
-
-struct sp_vec *contract_evaluation_failed(const struct contract_evaluation *self);
-
-/**
- * @brief Gives the checks whose evidence predates the current tree.
- *
- * @param self  The evaluation.
- * @return The results (struct check_result *) of status CHECK_STATUS_STALE.
- */
-
-struct sp_vec *contract_evaluation_stale(const struct contract_evaluation *self);
-
-/**
- * @brief Gives the checks with no usable evidence.
- *
- * @param self  The evaluation.
- * @return The results (struct check_result *) of status CHECK_STATUS_UNVERIFIED.
- */
-
-struct sp_vec *contract_evaluation_unverified(const struct contract_evaluation *self);
-
-/**
- * @brief Gives the optional checks that could not be attempted.
- *
- * @param self  The evaluation.
- * @return The results (struct check_result *) of status CHECK_STATUS_BLOCKED
- *         that are not required.
- */
-
-struct sp_vec *contract_evaluation_blocked_optional(const struct contract_evaluation *self);
-
-/**
- * @brief Gives the checks that passed on the current tree.
- *
- * @param self  The evaluation.
- * @return The results (struct check_result *) of status CHECK_STATUS_VERIFIED.
- */
-
-struct sp_vec *contract_evaluation_verified(const struct contract_evaluation *self);
 
 /**
  * @brief An immutable declared contract: required and optional checks.
@@ -235,76 +239,72 @@ struct sp_vec *contract_evaluation_verified(const struct contract_evaluation *se
  * observations; they do not change the contract.
  */
 
-struct task_contract {
+class TaskContract {
+public:
 	const char *contract_id;
-	struct sp_vec *checks; /**< struct check_spec *, in declaration order. */
+	Vec *checks; /**< CheckSpec *, in declaration order. */
+
+	/**
+	 * @brief Declares a contract.
+	 *
+	 * The checks are copied, so a later change of the caller's vector cannot
+	 * change the contract. A contract whose everything is optional can never be
+	 * failed by missing evidence, hence the required check.
+	 *
+	 * @param contract_id  Identifier of the contract.
+	 * @param checks       The declared checks (CheckSpec *).
+	 * @return The contract; NULL with a pending error on failure.
+	 * @exception ValueError when `contract_id` is empty or blank, when a check id
+	 *            is declared twice, when there is no check, or when none of them
+	 *            is required.
+	 */
+
+	static TaskContract *create(const char *contract_id, const Vec *checks);
+
+	/**
+	 * @brief Gives the checks the contract cannot be verified without.
+	 *
+	 * @return The required checks (CheckSpec *), in declaration order.
+	 */
+
+	Vec *required_checks() const;
+
+	/**
+	 * @brief Gives the checks that only inform.
+	 *
+	 * @return The optional checks (CheckSpec *), in declaration order.
+	 */
+
+	Vec *optional_checks() const;
+
+	/**
+	 * @brief Gives the declaration of one check.
+	 *
+	 * @param check_id  Identifier of the check.
+	 * @return The check; NULL with a pending error when it is not declared.
+	 * @exception KeyError when the contract declares no such check.
+	 */
+
+	CheckSpec *spec_for(const char *check_id) const;
+
+	/**
+	 * @brief Reduces recorded observations to per-check results.
+	 *
+	 * Only the latest observation per check id counts. An observation older than
+	 * `current_generation` is stale: the tree moved after the evidence was taken,
+	 * so it can neither pass nor fail the current state, a blocked observation
+	 * included. A blocked observation is recorded as blocked, never as verified.
+	 *
+	 * @param observations        The recorded observations
+	 *                            (TaskContractObservation *); NULL reads as none.
+	 * @param current_generation  Mutation generation of the tree now.
+	 * @return The evaluation; NULL with a pending error on failure.
+	 * @exception ValueError when `current_generation` is negative, or when an
+	 *            observation is from a later generation.
+	 */
+
+	ContractEvaluation *evaluate(const Vec *observations,
+					     int64_t current_generation) const;
 };
-
-/**
- * @brief Declares a contract.
- *
- * The checks are copied, so a later change of the caller's vector cannot
- * change the contract. A contract whose everything is optional can never be
- * failed by missing evidence, hence the required check.
- *
- * @param contract_id  Identifier of the contract.
- * @param checks       The declared checks (struct check_spec *).
- * @return The contract; NULL with a pending error on failure.
- * @exception ValueError when `contract_id` is empty or blank, when a check id
- *            is declared twice, when there is no check, or when none of them
- *            is required.
- */
-
-struct task_contract *task_contract_new(const char *contract_id, const struct sp_vec *checks);
-
-/**
- * @brief Gives the checks the contract cannot be verified without.
- *
- * @param self  The contract.
- * @return The required checks (struct check_spec *), in declaration order.
- */
-
-struct sp_vec *task_contract_required_checks(const struct task_contract *self);
-
-/**
- * @brief Gives the checks that only inform.
- *
- * @param self  The contract.
- * @return The optional checks (struct check_spec *), in declaration order.
- */
-
-struct sp_vec *task_contract_optional_checks(const struct task_contract *self);
-
-/**
- * @brief Gives the declaration of one check.
- *
- * @param self      The contract.
- * @param check_id  Identifier of the check.
- * @return The check; NULL with a pending error when it is not declared.
- * @exception KeyError when the contract declares no such check.
- */
-
-struct check_spec *task_contract_spec_for(const struct task_contract *self, const char *check_id);
-
-/**
- * @brief Reduces recorded observations to per-check results.
- *
- * Only the latest observation per check id counts. An observation older than
- * `current_generation` is stale: the tree moved after the evidence was taken,
- * so it can neither pass nor fail the current state, a blocked observation
- * included. A blocked observation is recorded as blocked, never as verified.
- *
- * @param self                The contract.
- * @param observations        The recorded observations
- *                            (struct task_contract_observation *); NULL reads as none.
- * @param current_generation  Mutation generation of the tree now.
- * @return The evaluation; NULL with a pending error on failure.
- * @exception ValueError when `current_generation` is negative, or when an
- *            observation is from a later generation.
- */
-
-struct contract_evaluation *task_contract_evaluate(const struct task_contract *self,
-						   const struct sp_vec *observations,
-						   int64_t current_generation);
 
 #endif

@@ -18,9 +18,9 @@
  * @return An entry whose texts are ""; record and origin are left to the caller.
  */
 
-struct coverage_entry *coverage_entry_new(void)
+CoverageEntry *CoverageEntry::create()
 {
-	struct coverage_entry *self = SP_NEW(struct coverage_entry);
+	CoverageEntry *self = SP_NEW(CoverageEntry);
 
 	self->coverage_reason = "";
 	self->source_relation = "";
@@ -33,13 +33,12 @@ struct coverage_entry *coverage_entry_new(void)
 /**
  * @brief Gives the identity of the entry's provision.
  *
- * @param self  Entry.
  * @return normative_coverage_instance_of() of its record.
  */
 
-const char *coverage_entry_instance(const struct coverage_entry *self)
+const char *CoverageEntry::instance() const
 {
-	return normative_coverage_instance_of(self->record);
+	return normative_coverage_instance_of(this->record);
 }
 
 /**
@@ -48,14 +47,14 @@ const char *coverage_entry_instance(const struct coverage_entry *self)
  * @return A set without entries, not complete, with "" as its reason.
  */
 
-struct coverage *coverage_new(void)
+Coverage *Coverage::create()
 {
-	struct coverage *self = SP_NEW(struct coverage);
+	Coverage *self = SP_NEW(Coverage);
 
-	self->retrieved = sp_strv_new();
-	self->entries = sp_vec_new();
+	self->retrieved = Strv::create();
+	self->entries = Vec::create();
 	self->incomplete_reason = "";
-	self->ungrouped = sp_strv_new();
+	self->ungrouped = Strv::create();
 
 	return self;
 }
@@ -65,19 +64,19 @@ struct coverage *coverage_new(void)
  *
  * @param self    Coverage set.
  * @param origin  NORMATIVE_COVERAGE_CITED or NORMATIVE_COVERAGE_CLOSURE.
- * @return Vector of struct coverage_entry *.
+ * @return Vector of CoverageEntry *.
  */
 
-static struct sp_vec *entries_of(const struct coverage *self, const char *origin)
+static Vec *entries_of(const Coverage *self, const char *origin)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t i;
 
 	for (i = 0; i < self->entries->len; i++) {
-		const struct coverage_entry *item = static_cast<const struct coverage_entry*>(self->entries->items[i]);
+		const CoverageEntry *item = static_cast<const CoverageEntry*>(self->entries->items[i]);
 
 		if (sp_streq(item->origin, origin))
-			sp_vec_push(found, (void *)item);
+			found->push((void *)item);
 	}
 
 	return found;
@@ -86,25 +85,23 @@ static struct sp_vec *entries_of(const struct coverage *self, const char *origin
 /**
  * @brief Selects the entries the normative pass cited.
  *
- * @param self  Coverage set.
- * @return Vector of struct coverage_entry * whose origin is NORMATIVE_COVERAGE_CITED.
+ * @return Vector of CoverageEntry * whose origin is NORMATIVE_COVERAGE_CITED.
  */
 
-struct sp_vec *coverage_cited(const struct coverage *self)
+Vec *Coverage::cited() const
 {
-	return entries_of(self, NORMATIVE_COVERAGE_CITED);
+	return entries_of(this, NORMATIVE_COVERAGE_CITED);
 }
 
 /**
  * @brief Selects the entries structural closure added.
  *
- * @param self  Coverage set.
- * @return Vector of struct coverage_entry * whose origin is NORMATIVE_COVERAGE_CLOSURE.
+ * @return Vector of CoverageEntry * whose origin is NORMATIVE_COVERAGE_CLOSURE.
  */
 
-struct sp_vec *coverage_added(const struct coverage *self)
+Vec *Coverage::added() const
 {
-	return entries_of(self, NORMATIVE_COVERAGE_CLOSURE);
+	return entries_of(this, NORMATIVE_COVERAGE_CLOSURE);
 }
 
 /**
@@ -115,17 +112,17 @@ struct sp_vec *coverage_added(const struct coverage *self)
  *         instance identity.
  */
 
-const char *normative_coverage_instance_of(const struct provision_record *record)
+const char *normative_coverage_instance_of(const ProvisionRecord *record)
 {
-	struct provision_instance_id *identity = provision_record_instance_id(record);
+	ProvisionInstanceId *identity = record->instance_id();
 
 	if (!identity) {
 		sp_err_clear();
 
-		return provision_identity_key_str(record->key);
+		return ProvisionIdentityKey::str(record->key);
 	}
 
-	return provision_instance_id_str(identity);
+	return identity->str();
 }
 
 /**
@@ -136,9 +133,9 @@ const char *normative_coverage_instance_of(const struct provision_record *record
  *         a requirement.
  */
 
-bool normative_coverage_normative(const struct provision_record *record)
+bool normative_coverage_normative(const ProvisionRecord *record)
 {
-	int64_t force = provision_record_effective_force(record);
+	int64_t force = record->effective_force();
 
 	if (sp_err()) {
 		sp_err_clear();
@@ -152,21 +149,21 @@ bool normative_coverage_normative(const struct provision_record *record)
 /**
  * @brief Appends a record to the vector a map holds under a key, creating it.
  *
- * @param map     Map of struct sp_vec *.
+ * @param map     Map of Vec *.
  * @param key     Key.
  * @param record  Record to append.
  */
 
-static void file_under(struct sp_map *map, const char *key, const struct provision_record *record)
+static void file_under(Map *map, const char *key, const ProvisionRecord *record)
 {
-	struct sp_vec *items = static_cast<struct sp_vec*>(sp_map_get(map, key));
+	Vec *items = static_cast<Vec*>(map->get(key));
 
 	if (!items) {
-		items = sp_vec_new();
-		sp_map_set(map, key, items);
+		items = Vec::create();
+		map->set(key, items);
 	}
 
-	sp_vec_push(items, (void *)record);
+	items->push((void *)record);
 }
 
 /**
@@ -177,9 +174,9 @@ static void file_under(struct sp_map *map, const char *key, const struct provisi
  * @return List of the headings, empty when the unit has none.
  */
 
-static sp_val *heading_of(const struct universe *self, const struct provision_record *record)
+static sp_val *heading_of(const Universe *self, const ProvisionRecord *record)
 {
-	const sp_val *unit = static_cast<const sp_val*>(sp_map_get(self->units, record->source_id));
+	const sp_val *unit = static_cast<const sp_val*>(self->units->get(record->source_id));
 	sp_val *heading = spv_get(unit, "heading_path");
 
 	if (!spv_truthy(heading))
@@ -199,7 +196,7 @@ static sp_val *heading_of(const struct universe *self, const struct provision_re
  * @return Its section, kind and heading path, written as one text.
  */
 
-static char *list_of(const struct universe *self, const struct provision_record *record)
+static char *list_of(const Universe *self, const ProvisionRecord *record)
 {
 	return spv_repr(spv_list_of(3, spv_str(record->key->section), spv_str(record->key->kind),
 				    heading_of(self, record)));
@@ -212,7 +209,7 @@ static char *list_of(const struct universe *self, const struct provision_record 
  * @return Its section and table, written as one text.
  */
 
-static char *table_of(const struct table_row_key *key)
+static char *table_of(const TableRowKey *key)
 {
 	return spv_repr(spv_list_of(2, spv_str(key->base.section), spv_str(key->table)));
 }
@@ -224,9 +221,9 @@ static char *table_of(const struct table_row_key *key)
  * @return The provision key, NULL when it is not one or has no ordinal.
  */
 
-static const struct provision_key *numbered(const struct provision_identity_key *key)
+static const ProvisionKey *numbered(const ProvisionIdentityKey *key)
 {
-	const struct provision_key *provision = provision_key_of(key);
+	const ProvisionKey *provision = ProvisionKey::of(key);
 
 	return provision && provision->ordinal ? provision : NULL;
 }
@@ -237,36 +234,36 @@ static const struct provision_key *numbered(const struct provision_identity_key 
  * Only declarations enter the lists, the tables and the sections; every
  * record is filed under its printed key.
  *
- * @param records  Vector of struct provision_record *.
+ * @param records  Vector of ProvisionRecord *.
  * @param units    List of the units the records come from (dicts with
  *                 "source_id", "heading_path" and "unit_position"); may be
  *                 empty or NULL.
  * @return The universe.
  */
 
-struct universe *universe_new(const struct sp_vec *records, const sp_val *units)
+Universe *Universe::create(const Vec *records, const sp_val *units)
 {
-	struct universe *self = SP_NEW(struct universe);
+	Universe *self = SP_NEW(Universe);
 	size_t i;
 
-	self->units = sp_map_new();
-	self->lists = sp_map_new();
-	self->tables = sp_map_new();
-	self->by_key = sp_map_new();
-	self->sections = sp_map_new();
+	self->units = Map::create();
+	self->lists = Map::create();
+	self->tables = Map::create();
+	self->by_key = Map::create();
+	self->sections = Map::create();
 
 	for (i = 0; i < spv_len(units); i++) {
 		sp_val *unit = spv_at(units, (int64_t)i);
 
-		sp_map_set(self->units, spv_to_str(spv_get(unit, "source_id")), unit);
+		self->units->set(spv_to_str(spv_get(unit, "source_id")), unit);
 	}
 
 	for (i = 0; records && i < records->len; i++) {
-		const struct provision_record *record = static_cast<const struct provision_record*>(records->items[i]);
-		const struct provision_identity_key *key = record->key;
-		const struct table_row_key *row = table_row_key_of(key);
+		const ProvisionRecord *record = static_cast<const ProvisionRecord*>(records->items[i]);
+		const ProvisionIdentityKey *key = record->key;
+		const TableRowKey *row = TableRowKey::of(key);
 
-		file_under(self->by_key, provision_identity_key_str(key), record);
+		file_under(self->by_key, ProvisionIdentityKey::str(key), record);
 
 		if (normative_coverage_normative(record) &&
 		    sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION))
@@ -290,46 +287,45 @@ struct universe *universe_new(const struct sp_vec *records, const sp_val *units)
  * A numbered provision belongs to the list of its section, kind and immediate
  * heading; a table row to its table.
  *
- * @param self     Universe.
  * @param record   Provision record.
  * @param parent   Receives a description of the group, "" when there is none.
- * @param members  Receives the vector of struct provision_record * of the group,
+ * @param members  Receives the vector of ProvisionRecord * of the group,
  *                 empty when there is none.
  * @return NORMATIVE_COVERAGE_SAME_NORMATIVE_LIST or NORMATIVE_COVERAGE_SAME_TABLE;
  *         NULL when the record is in no group.
  */
 
-const char *universe_group(const struct universe *self, const struct provision_record *record,
-			   const char **parent, struct sp_vec **members)
+const char *Universe::group(const ProvisionRecord *record, const char **parent,
+			    Vec **members) const
 {
-	const struct provision_identity_key *key = record->key;
-	const struct table_row_key *row = table_row_key_of(key);
-	struct sp_vec *found;
+	const ProvisionIdentityKey *key = record->key;
+	const TableRowKey *row = TableRowKey::of(key);
+	Vec *found;
 
 	if (numbered(key)) {
-		sp_val *heading = heading_of(self, record);
+		sp_val *heading = heading_of(this, record);
 
 		*parent = sp_fmt("%s list of §%s", key->kind, key->section);
 
 		if (spv_len(heading))
 			*parent = sp_fmt("%s (%s)", *parent, spv_to_str(spv_at(heading, -1)));
 
-		found = static_cast<struct sp_vec*>(sp_map_get(self->lists, list_of(self, record)));
-		*members = found ? found : sp_vec_new();
+		found = static_cast<Vec*>(this->lists->get(list_of(this, record)));
+		*members = found ? found : Vec::create();
 
 		return NORMATIVE_COVERAGE_SAME_NORMATIVE_LIST;
 	}
 
 	if (row) {
 		*parent = sp_fmt("Table %s of §%s", row->table, key->section);
-		found = static_cast<struct sp_vec*>(sp_map_get(self->tables, table_of(row)));
-		*members = found ? found : sp_vec_new();
+		found = static_cast<Vec*>(this->tables->get(table_of(row)));
+		*members = found ? found : Vec::create();
 
 		return NORMATIVE_COVERAGE_SAME_TABLE;
 	}
 
 	*parent = "";
-	*members = sp_vec_new();
+	*members = Vec::create();
 
 	return NULL;
 }
@@ -337,16 +333,15 @@ const char *universe_group(const struct universe *self, const struct provision_r
 /**
  * @brief Gives the normative declarations the store files under one section.
  *
- * @param self     Universe.
  * @param section  Section number.
- * @return Vector of struct provision_record *, empty when there is none.
+ * @return Vector of ProvisionRecord *, empty when there is none.
  */
 
-struct sp_vec *universe_in_section(const struct universe *self, const char *section)
+Vec *Universe::in_section(const char *section) const
 {
-	struct sp_vec *found = static_cast<struct sp_vec*>(sp_map_get(self->sections, section));
+	Vec *found = static_cast<Vec*>(this->sections->get(section));
 
-	return found ? found : sp_vec_new();
+	return found ? found : Vec::create();
 }
 
 /**
@@ -355,14 +350,13 @@ struct sp_vec *universe_in_section(const struct universe *self, const char *sect
  * An instance identity ("key@digest") matches exactly; a printed key matches
  * only when it names exactly one instance. Anything else names none.
  *
- * @param self      Universe.
  * @param identity  Instance identity or printed key.
- * @return Vector of struct provision_record *, possibly empty.
+ * @return Vector of ProvisionRecord *, possibly empty.
  */
 
-struct sp_vec *universe_resolve(const struct universe *self, const char *identity)
+Vec *Universe::resolve(const char *identity) const
 {
-	struct sp_vec *found, *named = sp_vec_new();
+	Vec *found, *named = Vec::create();
 	char *key;
 	size_t i;
 
@@ -370,17 +364,17 @@ struct sp_vec *universe_resolve(const struct universe *self, const char *identit
 
 	if (sp_contains(identity, "@")) {
 		sp_rpartition(identity, "@", &key, NULL);
-		found = static_cast<struct sp_vec*>(sp_map_get(self->by_key, key));
+		found = static_cast<Vec*>(this->by_key->get(key));
 
 		for (i = 0; found && i < found->len; i++) {
-			if (sp_streq(normative_coverage_instance_of(static_cast<const struct provision_record*>(found->items[i])), identity))
-				sp_vec_push(named, found->items[i]);
+			if (sp_streq(normative_coverage_instance_of(static_cast<const ProvisionRecord*>(found->items[i])), identity))
+				named->push(found->items[i]);
 		}
 
 		return named;
 	}
 
-	found = static_cast<struct sp_vec*>(sp_map_get(self->by_key, identity));
+	found = static_cast<Vec*>(this->by_key->get(identity));
 
 	return found && found->len == 1 ? found : named;
 }
@@ -388,16 +382,15 @@ struct sp_vec *universe_resolve(const struct universe *self, const char *identit
 /**
  * @brief Gives the sort key of a record in document order.
  *
- * @param self    Universe.
  * @param record  Provision record.
  * @return List of the ordinal the document prints (0 when none), the position
  *         of the record's unit and its source id, to compare with spv_cmp().
  */
 
-sp_val *universe_order(const struct universe *self, const struct provision_record *record)
+sp_val *Universe::order(const ProvisionRecord *record) const
 {
-	const sp_val *unit = static_cast<const sp_val*>(sp_map_get(self->units, record->source_id));
-	const struct provision_key *provision = provision_key_of(record->key);
+	const sp_val *unit = static_cast<const sp_val*>(this->units->get(record->source_id));
+	const ProvisionKey *provision = ProvisionKey::of(record->key);
 	sp_val *ordinal = provision ? provision->ordinal : NULL;
 	sp_val *position = spv_has(unit, "unit_position") ? spv_get(unit, "unit_position") :
 							    spv_int(0);
@@ -419,9 +412,9 @@ sp_val *universe_order(const struct universe *self, const struct provision_recor
 
 static int order_cmp(const void *a, const void *b, void *ctx)
 {
-	const struct universe *universe = static_cast<const struct universe*>(ctx);
+	const Universe *universe = static_cast<const Universe*>(ctx);
 
-	return spv_cmp(universe_order(universe, static_cast<const struct provision_record*>(a)), universe_order(universe, static_cast<const struct provision_record*>(b)));
+	return spv_cmp(universe->order(static_cast<const ProvisionRecord*>(a)), universe->order(static_cast<const ProvisionRecord*>(b)));
 }
 
 /**
@@ -446,37 +439,37 @@ static char *collapse(const char *text)
  *
  * @param answer    Answer of the normative pass.
  * @param universe  Records of the bound revision.
- * @return Vector of struct provision_record *, each once, in order of discovery.
+ * @return Vector of ProvisionRecord *, each once, in order of discovery.
  */
 
-struct sp_vec *normative_coverage_quoted(const char *answer, const struct universe *universe)
+Vec *normative_coverage_quoted(const char *answer, const Universe *universe)
 {
-	struct sp_map *found = sp_map_new();
-	struct sp_vec *citations, *result = sp_vec_new();
+	Map *found = Map::create();
+	Vec *citations, *result = Vec::create();
 	size_t index, i, q, f, r;
 
 	answer = sp_or(answer, "");
-	citations = sp_re_finditer_p(SECTION_CITATION, 0, answer);
+	citations = Re::finditer_p(SECTION_CITATION, 0, answer);
 
 	for (index = 0; citations && index < citations->len; index++) {
-		const struct sp_match *match = static_cast<const struct sp_match*>(citations->items[index]);
+		const Match *match = static_cast<const Match*>(citations->items[index]);
 		ssize_t end = index + 1 < citations->len ?
-				      sp_match_start(static_cast<const struct sp_match*>(citations->items[index + 1]), 0) :
+				      Match::start(static_cast<const Match*>(citations->items[index + 1]), 0) :
 				      (ssize_t)strlen(answer);
-		char *span = sp_slice(answer, sp_match_end(match, 0), end);
-		struct sp_vec *records = universe_in_section(universe, sp_match_group(match, 1));
-		struct sp_strv *bodies = sp_strv_new();
-		struct sp_vec *quotes = sp_re_finditer_p(QUOTE, 0, span);
+		char *span = sp_slice(answer, Match::end(match, 0), end);
+		Vec *records = universe->in_section(Match::group(match, 1));
+		Strv *bodies = Strv::create();
+		Vec *quotes = Re::finditer_p(QUOTE, 0, span);
 
 		for (r = 0; r < records->len; r++)
-			sp_strv_push(bodies,
-				     collapse(((const struct provision_record *)records->items[r])
+			bodies->push(
+				     collapse(((const ProvisionRecord *)records->items[r])
 						      ->text));
 
 		for (q = 0; quotes && q < quotes->len; q++) {
-			struct sp_strv *fragments =
-				sp_re_split_p("\\.\\.\\.|…", 0,
-					      sp_match_group(static_cast<const struct sp_match*>(quotes->items[q]), 1), 0);
+			Strv *fragments =
+				Re::split_p("\\.\\.\\.|…", 0,
+					      Match::group(static_cast<const Match*>(quotes->items[q]), 1), 0);
 
 			for (f = 0; f < fragments->len; f++) {
 				char *fragment = sp_strip_chars(collapse(fragments->items[f]), " .");
@@ -492,10 +485,10 @@ struct sp_vec *normative_coverage_quoted(const char *answer, const struct univer
 					     sp_contains(fragment, sp_rstrip_chars(text, ".")))) {
 						const char *instance =
 							normative_coverage_instance_of(
-								static_cast<const struct provision_record*>(records->items[i]));
+								static_cast<const ProvisionRecord*>(records->items[i]));
 
-						if (!sp_map_has(found, instance))
-							sp_map_set(found, instance, records->items[i]);
+						if (!found->has(instance))
+							found->set(instance, records->items[i]);
 					}
 				}
 			}
@@ -503,7 +496,7 @@ struct sp_vec *normative_coverage_quoted(const char *answer, const struct univer
 	}
 
 	for (i = 0; i < found->len; i++)
-		sp_vec_push(result, found->entries[i].value);
+		result->push(found->entries[i].value);
 
 	return result;
 }
@@ -511,16 +504,16 @@ struct sp_vec *normative_coverage_quoted(const char *answer, const struct univer
 /**
  * @brief Adds an entry to the coverage set unless its instance is already there.
  *
- * @param chosen  Map from an instance to its struct coverage_entry *.
+ * @param chosen  Map from an instance to its CoverageEntry *.
  * @param entry   Entry to add.
  */
 
-static void choose(struct sp_map *chosen, struct coverage_entry *entry)
+static void choose(Map *chosen, CoverageEntry *entry)
 {
-	const char *instance = coverage_entry_instance(entry);
+	const char *instance = entry->instance();
 
-	if (!sp_map_has(chosen, instance))
-		sp_map_set(chosen, instance, entry);
+	if (!chosen->has(instance))
+		chosen->set(instance, entry);
 }
 
 /**
@@ -535,12 +528,12 @@ static void choose(struct sp_map *chosen, struct coverage_entry *entry)
  * @return The entry.
  */
 
-static struct coverage_entry *entry_of(const struct provision_record *record,
+static CoverageEntry *entry_of(const ProvisionRecord *record,
 				       const char *origin, const char *reason,
 				       const char *relation, const char *originating,
 				       const char *parent)
 {
-	struct coverage_entry *entry = coverage_entry_new();
+	CoverageEntry *entry = CoverageEntry::create();
 
 	entry->record = record;
 	entry->origin = origin;
@@ -560,85 +553,85 @@ static struct coverage_entry *entry_of(const struct provision_record *record,
  * group or a closure over its limit is not absorbed and leaves the coverage
  * incomplete, as does an empty citation.
  *
- * @param cited      Vector of struct provision_record * the answer cites.
+ * @param cited      Vector of ProvisionRecord * the answer cites.
  * @param universe   Records of the bound revision.
  * @param retrieved  Instance ids the normative pass looked at; may be NULL.
  * @return The coverage set; NULL with a pending error on failure.
  */
 
-struct coverage *normative_coverage_close(const struct sp_vec *cited,
-					  const struct universe *universe,
-					  const struct sp_strv *retrieved)
+Coverage *normative_coverage_close(const Vec *cited,
+					  const Universe *universe,
+					  const Strv *retrieved)
 {
-	struct sp_map *chosen = sp_map_new();
-	struct sp_strv *reasons = sp_strv_new();
-	struct coverage *coverage = coverage_new();
-	struct sp_vec *snapshot, *added = sp_vec_new();
+	Map *chosen = Map::create();
+	Strv *reasons = Strv::create();
+	Coverage *coverage = Coverage::create();
+	Vec *snapshot, *added = Vec::create();
 	bool complete = true;
 	size_t i, j, m;
 
 	for (i = 0; cited && i < cited->len; i++)
-		choose(chosen, entry_of(static_cast<const struct provision_record*>(cited->items[i]), NORMATIVE_COVERAGE_CITED,
+		choose(chosen, entry_of(static_cast<const ProvisionRecord*>(cited->items[i]), NORMATIVE_COVERAGE_CITED,
 					"cited by the normative pass", "", "", ""));
 
 	if (!chosen->len) {
 		complete = false;
-		sp_strv_push(reasons, "the normative pass cited no provision");
+		reasons->push("the normative pass cited no provision");
 	}
 
-	snapshot = sp_map_values(chosen);
+	snapshot = Map::values(chosen);
 
 	for (i = 0; i < snapshot->len; i++) {
-		const struct coverage_entry *entry = static_cast<const struct coverage_entry*>(snapshot->items[i]);
-		const struct provision_record *record = entry->record;
-		const char *instance = coverage_entry_instance(entry);
-		struct sp_vec *group, *members = sp_vec_new(), *labels;
+		const CoverageEntry *entry = static_cast<const CoverageEntry*>(snapshot->items[i]);
+		const ProvisionRecord *record = entry->record;
+		const char *instance = entry->instance();
+		Vec *group, *members = Vec::create(), *labels;
 		const char *relation, *parent;
 
-		relation = universe_group(universe, record, &parent, &group);
+		relation = universe->group(record, &parent, &group);
 
 		for (j = 0; j < group->len; j++) {
-			if (normative_coverage_normative(static_cast<const struct provision_record*>(group->items[j])))
-				sp_vec_push(members, group->items[j]);
+			if (normative_coverage_normative(static_cast<const ProvisionRecord*>(group->items[j])))
+				members->push(group->items[j]);
 		}
 
 		if (!relation) {
-			sp_strv_push(coverage->ungrouped, instance);
+			coverage->ungrouped->push(instance);
 		} else if (members->len > NORMATIVE_COVERAGE_GROUP_LIMIT) {
 			complete = false;
-			sp_strv_push(reasons, sp_fmt("%s has %zu normative members, over the "
+			reasons->push(sp_fmt("%s has %zu normative members, over the "
 						     "limit of %d",
 						     parent, members->len,
 						     NORMATIVE_COVERAGE_GROUP_LIMIT));
 		} else {
-			sp_vec_sort(members, order_cmp, (void *)universe);
+			members->sort(order_cmp, (void *)universe);
 
 			for (j = 0; j < members->len; j++) {
-				const struct provision_record *member = static_cast<const struct provision_record*>(members->items[j]);
+				const ProvisionRecord *member = static_cast<const ProvisionRecord*>(members->items[j]);
 
 				choose(chosen,
 				       entry_of(member, NORMATIVE_COVERAGE_CLOSURE,
 						sp_fmt("%s is in the same %s as %s",
-						       provision_identity_key_str(member->key),
+						       ProvisionIdentityKey::str(member->key),
 						       parent,
-						       provision_identity_key_str(record->key)),
+						       ProvisionIdentityKey::str(record->key)),
 						relation, instance, parent));
 			}
 		}
 
 		/* A provision the cited one names outright: one step, never onward. */
 
-		labels = sp_re_finditer_p(PROVISION_IDENTITY_LABEL_PATTERN, 0, sp_or(record->text, ""));
+		labels = Re::finditer_p(PROVISION_IDENTITY_LABEL_PATTERN, 0, sp_or(record->text, ""));
 
 		for (j = 0; labels && j < labels->len; j++) {
-			const struct sp_match *match = static_cast<const struct sp_match*>(labels->items[j]);
-			char *label = sp_fmt("%s %s-%s", sp_match_named(match, "kind"),
-					     sp_match_named(match, "section"),
-					     sp_match_named(match, "ordinal"));
-			struct sp_vec *targets = static_cast<struct sp_vec*>(sp_map_get(universe->by_key, label));
+			const Match *match = static_cast<const Match*>(labels->items[j]);
+			char *label = sp_fmt("%s %s-%s", Match::named(match, "kind"),
+					     Match::named(match, "section"),
+					     Match::named(match, "ordinal"));
+			Vec *targets = static_cast<Vec*>(universe->by_key->get(label));
 
 			for (m = 0; targets && m < targets->len; m++) {
-				const struct provision_record *target = static_cast<const struct provision_record*>(targets->items[m]);
+				const ProvisionRecord *target = static_cast<const ProvisionRecord*>(targets->items[m]);
 
 				if (normative_coverage_normative(target) &&
 				    sp_streq(target->declaration_status,
@@ -646,48 +639,48 @@ struct coverage *normative_coverage_close(const struct sp_vec *cited,
 					choose(chosen,
 					       entry_of(target, NORMATIVE_COVERAGE_CLOSURE,
 							sp_fmt("%s names %s",
-							       provision_identity_key_str(record->key),
-							       provision_identity_key_str(target->key)),
+							       ProvisionIdentityKey::str(record->key),
+							       ProvisionIdentityKey::str(target->key)),
 							NORMATIVE_COVERAGE_EXPLICIT_REFERENCE, instance,
-							provision_identity_key_str(record->key)));
+							ProvisionIdentityKey::str(record->key)));
 			}
 		}
 	}
 
 	for (i = 0; i < chosen->len; i++) {
-		struct coverage_entry *item = static_cast<struct coverage_entry*>(chosen->entries[i].value);
+		CoverageEntry *item = static_cast<CoverageEntry*>(chosen->entries[i].value);
 
 		if (sp_streq(item->origin, NORMATIVE_COVERAGE_CLOSURE))
-			sp_vec_push(added, item);
+			added->push(item);
 	}
 
 	if (added->len > NORMATIVE_COVERAGE_CLOSURE_LIMIT) {
-		struct sp_set *keep = sp_set_new();
-		struct sp_map *kept = sp_map_new();
+		Set *keep = Set::create();
+		Map *kept = Map::create();
 
 		complete = false;
-		sp_strv_push(reasons, sp_fmt("structural closure would add %zu provisions, over "
+		reasons->push(sp_fmt("structural closure would add %zu provisions, over "
 					     "the limit of %d",
 					     added->len, NORMATIVE_COVERAGE_CLOSURE_LIMIT));
 
 		for (i = 0; i < NORMATIVE_COVERAGE_CLOSURE_LIMIT; i++)
-			sp_set_add(keep, coverage_entry_instance(static_cast<const struct coverage_entry*>(added->items[i])));
+			Set::add(keep, (static_cast<const CoverageEntry*>(added->items[i]))->instance());
 
 		for (i = 0; i < chosen->len; i++) {
-			struct coverage_entry *item = static_cast<struct coverage_entry*>(chosen->entries[i].value);
+			CoverageEntry *item = static_cast<CoverageEntry*>(chosen->entries[i].value);
 
 			if (sp_streq(item->origin, NORMATIVE_COVERAGE_CITED) ||
-			    sp_set_has(keep, chosen->entries[i].key))
-				sp_map_set(kept, chosen->entries[i].key, item);
+			    Set::has(keep, chosen->entries[i].key))
+				kept->set(chosen->entries[i].key, item);
 		}
 
 		chosen = kept;
 	}
 
 	if (retrieved)
-		coverage->retrieved = sp_strv_copy(retrieved);
+		coverage->retrieved = retrieved->copy();
 
-	coverage->entries = sp_map_values(chosen);
+	coverage->entries = Map::values(chosen);
 	coverage->complete = complete;
 	coverage->incomplete_reason = sp_join("; ", reasons);
 
@@ -701,9 +694,9 @@ struct coverage *normative_coverage_close(const struct sp_vec *cited,
  *         the caller.
  */
 
-struct applicability *applicability_new(void)
+Applicability *Applicability::create()
 {
-	struct applicability *self = SP_NEW(struct applicability);
+	Applicability *self = SP_NEW(Applicability);
 
 	self->advisory = "";
 
@@ -719,10 +712,10 @@ struct applicability *applicability_new(void)
  * @return The applicability.
  */
 
-static struct applicability *applicability_of(const char *status, const char *basis,
+static Applicability *applicability_of(const char *status, const char *basis,
 					      const char *advisory)
 {
-	struct applicability *self = applicability_new();
+	Applicability *self = Applicability::create();
 
 	self->status = status;
 	self->basis = basis;
@@ -741,27 +734,27 @@ static struct applicability *applicability_of(const char *status, const char *ba
  */
 
 const char *normative_coverage_named_by(const char *objective,
-					const struct provision_record *record)
+					const ProvisionRecord *record)
 {
-	const struct provision_identity_key *key = record->key;
+	const ProvisionIdentityKey *key = record->key;
 	const char *section = key->section;
 	char *label;
 
 	objective = sp_or(objective, "");
 
 	if (numbered(key)) {
-		label = provision_identity_key_str(key);
+		label = ProvisionIdentityKey::str(key);
 
-		if (sp_re_search_p(sp_fmt("\\b%s(?![\\d\\-]|\\.\\d)", sp_re_escape(label)), SP_RE_I,
+		if (Re::search_p(sp_fmt("\\b%s(?![\\d\\-]|\\.\\d)", Re::escape(label)), SP_RE_I,
 				   objective))
 			return sp_fmt("the request names %s", label);
 	}
 
 	if (!sp_empty(section) &&
-	    sp_re_search_p(sp_fmt("(?:\\b(?:rule|rules|permission|permissions|recommendation|"
+	    Re::search_p(sp_fmt("(?:\\b(?:rule|rules|permission|permissions|recommendation|"
 				  "recommendations|requirement|requirements|section|clause)\\s+|"
 				  "§\\s*)%s(?![\\d\\-]|\\.\\d)",
-				  sp_re_escape(section)),
+				  Re::escape(section)),
 			   SP_RE_I, objective))
 		return sp_fmt("the request names §%s", section);
 
@@ -779,39 +772,39 @@ const char *normative_coverage_named_by(const char *objective,
  * @param entry      Coverage entry.
  * @param objective  The user's request.
  * @param declared   Map from an instance id to the project's statements about
- *                   it (struct sp_vec * of struct normative_coverage_statement *).
+ *                   it (Vec * of struct normative_coverage_statement *).
  * @param bound      Map from an instance id to the ids of the project checks
- *                   bound to it (struct sp_set *).
+ *                   bound to it (Set *).
  * @return The applicability.
  */
 
-struct applicability *normative_coverage_decide(const struct coverage_entry *entry,
+Applicability *normative_coverage_decide(const CoverageEntry *entry,
 						const char *objective,
-						const struct sp_map *declared,
-						const struct sp_map *bound)
+						const Map *declared,
+						const Map *bound)
 {
-	const char *instance = coverage_entry_instance(entry);
+	const char *instance = entry->instance();
 	const char *advisory = sp_streq(entry->origin, NORMATIVE_COVERAGE_CITED) ?
 				       "POSSIBLY_APPLICABLE: cited by the normative pass" : "";
-	const struct sp_vec *statements = static_cast<const struct sp_vec*>(declared ? sp_map_get(declared, instance) : NULL);
-	const struct sp_set *checks = static_cast<const struct sp_set*>(bound ? sp_map_get(bound, instance) : NULL);
-	struct sp_set *said = sp_set_new();
+	const Vec *statements = static_cast<const Vec*>(declared ? declared->get(instance) : NULL);
+	const Set *checks = static_cast<const Set*>(bound ? bound->get(instance) : NULL);
+	Set *said = Set::create();
 	const char *named;
 	size_t i;
 
 	for (i = 0; statements && i < statements->len; i++)
-		sp_set_add(said,
+		Set::add(said,
 			   ((const struct normative_coverage_statement *)statements->items[i])
 				   ->status);
 
-	if (sp_set_len(said) > 1)
+	if (Set::len(said) > 1)
 		return applicability_of(NORMATIVE_COVERAGE_UNRESOLVED,
 					"the project declares it both applicable and not "
 					"applicable",
 					advisory);
 
-	if (sp_set_len(said) == 1 && (sp_set_has(said, NORMATIVE_COVERAGE_NOT_APPLICABLE) ||
-				      sp_set_has(said, NORMATIVE_COVERAGE_APPLICABLE))) {
+	if (Set::len(said) == 1 && (Set::has(said, NORMATIVE_COVERAGE_NOT_APPLICABLE) ||
+				      Set::has(said, NORMATIVE_COVERAGE_APPLICABLE))) {
 		const struct normative_coverage_statement *first = static_cast<const struct normative_coverage_statement*>(statements->items[0]);
 
 		return applicability_of(first->status,
@@ -819,10 +812,10 @@ struct applicability *normative_coverage_decide(const struct coverage_entry *ent
 					advisory);
 	}
 
-	if (sp_set_len(checks))
+	if (Set::len(checks))
 		return applicability_of(NORMATIVE_COVERAGE_APPLICABLE,
 					sp_fmt("the project binds a conformance check to it (%s)",
-					       sp_join(", ", sp_set_sorted(checks))),
+					       sp_join(", ", checks->sorted())),
 					advisory);
 
 	named = normative_coverage_named_by(objective, entry->record);

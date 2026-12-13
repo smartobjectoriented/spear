@@ -122,13 +122,13 @@ static const char *evidence_key(const struct evidence_reference *ref)
  * @return The set of their keys.
  */
 
-static struct sp_set *evidence_keys(const struct sp_vec *evidence)
+static Set *evidence_keys(const Vec *evidence)
 {
-	struct sp_set *keys = sp_set_new();
+	Set *keys = Set::create();
 	size_t i;
 
 	for (i = 0; i < evidence->len; i++)
-		sp_set_add(keys, evidence_key(SP_VEC_AT(struct evidence_reference, evidence, i)));
+		Set::add(keys, evidence_key(SP_VEC_AT(struct evidence_reference, evidence, i)));
 
 	return keys;
 }
@@ -145,22 +145,21 @@ static struct sp_set *evidence_keys(const struct sp_vec *evidence)
  * @exception CompactionError when there is no working state.
  */
 
-struct structured_compaction_state *structured_compaction_state_from_working_state(
-	const struct working_state *state)
+StructuredCompactionState *StructuredCompactionState::from_working_state(const WorkingState *state)
 {
-	struct structured_compaction_state *self;
-	struct sp_set *important_ids, *action_refs, *evidence_ids;
-	struct sp_vec *important, *unresolved;
-	struct sp_strv *open_work, *sorted_ids;
-	const struct plan_step *step;
-	struct sp_vec *steps;
+	StructuredCompactionState *self;
+	Set *important_ids, *action_refs, *evidence_ids;
+	Vec *important, *unresolved;
+	Strv *open_work, *sorted_ids;
+	const PlanStep *step;
+	Vec *steps;
 	size_t i, j, start;
 
 	if (!state)
-		return static_cast<struct structured_compaction_state*>(sp_raise(&CompactionError, "structured compaction requires WorkingState"));
+		return static_cast<StructuredCompactionState*>(sp_raise(&CompactionError, "structured compaction requires WorkingState"));
 
-	unresolved = working_state_unresolved_failures(state);
-	steps = sp_map_values(state->plan_steps);
+	unresolved = state->unresolved_failures();
+	steps = Map::values(state->plan_steps);
 
 	/*
 	 * Everything that did not succeed is kept whatever its age, plus a
@@ -168,28 +167,28 @@ struct structured_compaction_state *structured_compaction_state_from_working_sta
 	 * rarely does.
 	 */
 
-	important = sp_vec_new();
-	important_ids = sp_set_new();
+	important = Vec::create();
+	important_ids = Set::create();
 
 	for (i = 0; i < state->actions->len; i++) {
-		const struct action_record *action =
-			SP_VEC_AT(struct action_record, state->actions, i);
+		const ActionRecord *action =
+			SP_VEC_AT(ActionRecord, state->actions, i);
 
 		if (action->status != ACTION_STATUS_SUCCEEDED) {
-			sp_vec_push(important, (void *)action);
-			sp_set_add(important_ids, action->action_id);
+			important->push((void *)action);
+			Set::add(important_ids, action->action_id);
 		}
 	}
 
 	start = state->actions->len > 12 ? state->actions->len - 12 : 0;
 
 	for (i = start; i < state->actions->len; i++) {
-		const struct action_record *action =
-			SP_VEC_AT(struct action_record, state->actions, i);
+		const ActionRecord *action =
+			SP_VEC_AT(ActionRecord, state->actions, i);
 
-		if (!sp_set_has(important_ids, action->action_id)) {
-			sp_vec_push(important, (void *)action);
-			sp_set_add(important_ids, action->action_id);
+		if (!Set::has(important_ids, action->action_id)) {
+			important->push((void *)action);
+			Set::add(important_ids, action->action_id);
 		}
 	}
 
@@ -198,47 +197,47 @@ struct structured_compaction_state *structured_compaction_state_from_working_sta
 	 * even when the action itself is dropped, so no citation is left dangling.
 	 */
 
-	action_refs = sp_set_new();
+	action_refs = Set::create();
 	for (i = 0; i < state->actions->len; i++)
-		sp_set_add(action_refs, SP_VEC_AT(struct action_record, state->actions, i)->action_id);
+		Set::add(action_refs, SP_VEC_AT(ActionRecord, state->actions, i)->action_id);
 
-	evidence_ids = sp_set_new();
+	evidence_ids = Set::create();
 
 	for (i = 0; i < steps->len; i++) {
-		step = SP_VEC_AT(struct plan_step, steps, i);
+		step = SP_VEC_AT(PlanStep, steps, i);
 
 		for (j = 0; j < step->evidence_action_ids->len; j++)
-			sp_set_add(evidence_ids, step->evidence_action_ids->items[j]);
+			Set::add(evidence_ids, step->evidence_action_ids->items[j]);
 	}
 
 	for (i = 0; i < state->discoveries->len; i++) {
-		const char *id = SP_VEC_AT(struct discovery, state->discoveries, i)->action_id;
+		const char *id = SP_VEC_AT(Discovery, state->discoveries, i)->action_id;
 
 		if (!sp_empty(id))
-			sp_set_add(evidence_ids, id);
+			Set::add(evidence_ids, id);
 	}
 
 	for (i = 0; i < state->decisions->len; i++) {
 		const char *id =
-			SP_VEC_AT(struct working_state_decision, state->decisions, i)->action_id;
+			SP_VEC_AT(WorkingStateDecision, state->decisions, i)->action_id;
 
 		if (!sp_empty(id))
-			sp_set_add(evidence_ids, id);
+			Set::add(evidence_ids, id);
 	}
 
 	for (i = 0; i < state->verifications->len; i++) {
 		const char *id =
-			SP_VEC_AT(struct verification_record, state->verifications, i)->action_id;
+			SP_VEC_AT(VerificationRecord, state->verifications, i)->action_id;
 
 		if (!sp_empty(id))
-			sp_set_add(evidence_ids, id);
+			Set::add(evidence_ids, id);
 	}
 
 	for (i = 0; i < unresolved->len; i++) {
-		const char *id = SP_VEC_AT(struct failure_record, unresolved, i)->action_id;
+		const char *id = SP_VEC_AT(FailureRecord, unresolved, i)->action_id;
 
 		if (!sp_empty(id))
-			sp_set_add(evidence_ids, id);
+			Set::add(evidence_ids, id);
 	}
 
 	/*
@@ -246,49 +245,49 @@ struct structured_compaction_state *structured_compaction_state_from_working_sta
 	 * needs to carry forward.
 	 */
 
-	open_work = sp_strv_new();
+	open_work = Strv::create();
 
 	for (i = 0; i < steps->len; i++) {
-		step = SP_VEC_AT(struct plan_step, steps, i);
+		step = SP_VEC_AT(PlanStep, steps, i);
 
 		if (step->status == PLAN_STEP_STATUS_PENDING ||
 		    step->status == PLAN_STEP_STATUS_ACTIVE ||
 		    step->status == PLAN_STEP_STATUS_BLOCKED)
-			sp_strv_push(open_work, sp_fmt("plan:%s:%s", step->step_id,
-						       plan_step_status_str(step->status)));
+			open_work->push(sp_fmt("plan:%s:%s", step->step_id,
+						       PlanStep::status_str(step->status)));
 	}
 
 	for (i = 0; i < unresolved->len; i++)
-		sp_strv_push(open_work, sp_fmt("failure:%s",
-					       SP_VEC_AT(struct failure_record, unresolved, i)
+		open_work->push(sp_fmt("failure:%s",
+					       SP_VEC_AT(FailureRecord, unresolved, i)
 						       ->failure_id));
 
-	self = SP_NEW(struct structured_compaction_state);
+	self = SP_NEW(StructuredCompactionState);
 	self->schema_version = COMPACTION_COMPACTION_SCHEMA_VERSION;
 	self->task_id = state->task_id;
 	self->objective = state->objective;
-	self->user_constraints = sp_strv_copy(state->user_constraints);
-	self->acceptance_criteria = sp_strv_copy(state->acceptance_criteria);
+	self->user_constraints = state->user_constraints->copy();
+	self->acceptance_criteria = state->acceptance_criteria->copy();
 
-	self->plan = sp_vec_new();
+	self->plan = Vec::create();
 	for (i = 0; i < steps->len; i++) {
 		struct compact_plan_step *item = SP_NEW(struct compact_plan_step);
 
-		step = SP_VEC_AT(struct plan_step, steps, i);
+		step = SP_VEC_AT(PlanStep, steps, i);
 
 		item->step_id = step->step_id;
 		item->description = step->description;
-		item->status = plan_step_status_str(step->status);
-		item->evidence_action_ids = sp_strv_copy(step->evidence_action_ids);
-		item->dependencies = sp_strv_copy(step->dependencies);
-		item->completion_criteria = sp_strv_copy(step->completion_criteria);
+		item->status = PlanStep::status_str(step->status);
+		item->evidence_action_ids = step->evidence_action_ids->copy();
+		item->dependencies = step->dependencies->copy();
+		item->completion_criteria = step->completion_criteria->copy();
 		item->requires_evidence = step->requires_evidence;
-		sp_vec_push(self->plan, item);
+		self->plan->push(item);
 	}
 
 	self->discoveries = spv_list();
 	for (i = 0; i < state->discoveries->len; i++) {
-		const struct discovery *item = SP_VEC_AT(struct discovery, state->discoveries, i);
+		const Discovery *item = SP_VEC_AT(Discovery, state->discoveries, i);
 
 		spv_append(self->discoveries,
 			   spv_list_of(4, spv_str(item->summary), spv_str(item->file_path),
@@ -297,17 +296,17 @@ struct structured_compaction_state *structured_compaction_state_from_working_sta
 
 	self->decisions = spv_list();
 	for (i = 0; i < state->decisions->len; i++) {
-		const struct working_state_decision *item =
-			SP_VEC_AT(struct working_state_decision, state->decisions, i);
+		const WorkingStateDecision *item =
+			SP_VEC_AT(WorkingStateDecision, state->decisions, i);
 
 		spv_append(self->decisions,
 			   spv_list_of(3, spv_str(item->summary), spv_str(item->rationale),
 				       spv_str(item->action_id)));
 	}
 
-	self->important_actions = sp_vec_new();
+	self->important_actions = Vec::create();
 	for (i = 0; i < important->len; i++) {
-		const struct action_record *item = SP_VEC_AT(struct action_record, important, i);
+		const ActionRecord *item = SP_VEC_AT(ActionRecord, important, i);
 		struct compact_action *action = SP_NEW(struct compact_action);
 
 		action->action_id = item->action_id;
@@ -316,25 +315,25 @@ struct structured_compaction_state *structured_compaction_state_from_working_sta
 		action->status = action_status_str(item->status);
 		action->summary = item->summary;
 		action->exit_code = item->exit_code;
-		sp_vec_push(self->important_actions, action);
+		self->important_actions->push(action);
 	}
 
-	self->unresolved_failures = sp_vec_new();
+	self->unresolved_failures = Vec::create();
 	for (i = 0; i < unresolved->len; i++) {
-		const struct failure_record *item = SP_VEC_AT(struct failure_record, unresolved, i);
+		const FailureRecord *item = SP_VEC_AT(FailureRecord, unresolved, i);
 		struct compact_failure *failure = SP_NEW(struct compact_failure);
 
 		failure->failure_id = item->failure_id;
 		failure->action_id = item->action_id;
 		failure->category = item->category;
 		failure->summary = item->summary;
-		sp_vec_push(self->unresolved_failures, failure);
+		self->unresolved_failures->push(failure);
 	}
 
-	self->verifications = sp_vec_new();
+	self->verifications = Vec::create();
 	for (i = 0; i < state->verifications->len; i++) {
-		const struct verification_record *item =
-			SP_VEC_AT(struct verification_record, state->verifications, i);
+		const VerificationRecord *item =
+			SP_VEC_AT(VerificationRecord, state->verifications, i);
 		struct compact_verification *verification = SP_NEW(struct compact_verification);
 
 		verification->verification_id = item->verification_id;
@@ -347,21 +346,21 @@ struct structured_compaction_state *structured_compaction_state_from_working_sta
 		verification->coverage = item->coverage;
 		verification->mutation_generation = item->mutation_generation;
 		verification->project_bench = item->project_bench;
-		sp_vec_push(self->verifications, verification);
+		self->verifications->push(verification);
 	}
 
-	self->files_read = sp_set_sorted(state->files_read);
-	self->files_modified = sp_set_sorted(state->modified_files);
-	self->files_created = sp_set_sorted(state->created_files);
-	self->files_deleted = sp_set_sorted(state->deleted_files);
+	self->files_read = state->files_read->sorted();
+	self->files_modified = state->modified_files->sorted();
+	self->files_created = state->created_files->sorted();
+	self->files_deleted = state->deleted_files->sorted();
 	self->open_work = open_work;
 
-	self->evidence = sp_vec_new();
-	sorted_ids = sp_set_sorted(evidence_ids);
+	self->evidence = Vec::create();
+	sorted_ids = evidence_ids->sorted();
 	for (i = 0; i < sorted_ids->len; i++)
-		sp_vec_push(self->evidence,
+		self->evidence->push(
 			    evidence_reference_new(sorted_ids->items[i], "working_state_action",
-						   sp_set_has(action_refs, sorted_ids->items[i])));
+						   Set::has(action_refs, sorted_ids->items[i])));
 
 	self->terminal_status = terminal_status_str(state->terminal_status);
 
@@ -373,20 +372,19 @@ struct structured_compaction_state *structured_compaction_state_from_working_sta
  *
  * Discoveries and decisions are written with named fields.
  *
- * @param self  Projection.
  * @return A dict with one entry per field, in field order.
  */
 
-sp_val *structured_compaction_state_to_val(const struct structured_compaction_state *self)
+sp_val *StructuredCompactionState::to_val() const
 {
 	sp_val *plan = spv_list(), *actions = spv_list(), *failures = spv_list();
 	sp_val *verifications = spv_list(), *evidence = spv_list();
 	sp_val *discoveries = spv_list(), *decisions = spv_list(), *item;
 	size_t i;
 
-	for (i = 0; i < self->plan->len; i++) {
+	for (i = 0; i < this->plan->len; i++) {
 		const struct compact_plan_step *step =
-			SP_VEC_AT(struct compact_plan_step, self->plan, i);
+			SP_VEC_AT(struct compact_plan_step, this->plan, i);
 
 		spv_append(plan, spv_dict_of(
 			"step_id", spv_str(step->step_id),
@@ -403,19 +401,19 @@ sp_val *structured_compaction_state_to_val(const struct structured_compaction_st
 	 * named fields, so it can read them without knowing the order.
 	 */
 
-	SPV_LIST_FOREACH(self->discoveries, item)
+	SPV_LIST_FOREACH(this->discoveries, item)
 		spv_append(discoveries, spv_dict_of(
 			"summary", spv_at(item, 0), "file_path", spv_at(item, 1),
 			"symbol", spv_at(item, 2), "action_id", spv_at(item, 3), NULL));
 
-	SPV_LIST_FOREACH(self->decisions, item)
+	SPV_LIST_FOREACH(this->decisions, item)
 		spv_append(decisions, spv_dict_of(
 			"summary", spv_at(item, 0), "rationale", spv_at(item, 1),
 			"action_id", spv_at(item, 2), NULL));
 
-	for (i = 0; i < self->important_actions->len; i++) {
+	for (i = 0; i < this->important_actions->len; i++) {
 		const struct compact_action *action =
-			SP_VEC_AT(struct compact_action, self->important_actions, i);
+			SP_VEC_AT(struct compact_action, this->important_actions, i);
 
 		spv_append(actions, spv_dict_of(
 			"action_id", spv_str(action->action_id), "kind", spv_str(action->kind),
@@ -423,9 +421,9 @@ sp_val *structured_compaction_state_to_val(const struct structured_compaction_st
 			"summary", spv_str(action->summary), "exit_code", action->exit_code, NULL));
 	}
 
-	for (i = 0; i < self->unresolved_failures->len; i++) {
+	for (i = 0; i < this->unresolved_failures->len; i++) {
 		const struct compact_failure *failure =
-			SP_VEC_AT(struct compact_failure, self->unresolved_failures, i);
+			SP_VEC_AT(struct compact_failure, this->unresolved_failures, i);
 
 		spv_append(failures, spv_dict_of(
 			"failure_id", spv_str(failure->failure_id),
@@ -434,9 +432,9 @@ sp_val *structured_compaction_state_to_val(const struct structured_compaction_st
 			"summary", spv_str(failure->summary), NULL));
 	}
 
-	for (i = 0; i < self->verifications->len; i++) {
+	for (i = 0; i < this->verifications->len; i++) {
 		const struct compact_verification *v =
-			SP_VEC_AT(struct compact_verification, self->verifications, i);
+			SP_VEC_AT(struct compact_verification, this->verifications, i);
 
 		spv_append(verifications, spv_dict_of(
 			"verification_id", spv_str(v->verification_id), "kind", spv_str(v->kind),
@@ -447,9 +445,9 @@ sp_val *structured_compaction_state_to_val(const struct structured_compaction_st
 			"project_bench", spv_bool(v->project_bench), NULL));
 	}
 
-	for (i = 0; i < self->evidence->len; i++) {
+	for (i = 0; i < this->evidence->len; i++) {
 		const struct evidence_reference *ref =
-			SP_VEC_AT(struct evidence_reference, self->evidence, i);
+			SP_VEC_AT(struct evidence_reference, this->evidence, i);
 
 		spv_append(evidence, spv_dict_of(
 			"reference_id", spv_str(ref->reference_id), "kind", spv_str(ref->kind),
@@ -457,24 +455,24 @@ sp_val *structured_compaction_state_to_val(const struct structured_compaction_st
 	}
 
 	return spv_dict_of(
-		"schema_version", spv_int(self->schema_version),
-		"task_id", spv_str(self->task_id),
-		"objective", spv_str(self->objective),
-		"user_constraints", spv_from_strv(self->user_constraints),
-		"acceptance_criteria", spv_from_strv(self->acceptance_criteria),
+		"schema_version", spv_int(this->schema_version),
+		"task_id", spv_str(this->task_id),
+		"objective", spv_str(this->objective),
+		"user_constraints", spv_from_strv(this->user_constraints),
+		"acceptance_criteria", spv_from_strv(this->acceptance_criteria),
 		"plan", plan,
 		"discoveries", discoveries,
 		"decisions", decisions,
 		"important_actions", actions,
 		"unresolved_failures", failures,
 		"verifications", verifications,
-		"files_read", spv_from_strv(self->files_read),
-		"files_modified", spv_from_strv(self->files_modified),
-		"files_created", spv_from_strv(self->files_created),
-		"files_deleted", spv_from_strv(self->files_deleted),
-		"open_work", spv_from_strv(self->open_work),
+		"files_read", spv_from_strv(this->files_read),
+		"files_modified", spv_from_strv(this->files_modified),
+		"files_created", spv_from_strv(this->files_created),
+		"files_deleted", spv_from_strv(this->files_deleted),
+		"open_work", spv_from_strv(this->open_work),
 		"evidence", evidence,
-		"terminal_status", spv_str(self->terminal_status), NULL);
+		"terminal_status", spv_str(this->terminal_status), NULL);
 }
 
 /**
@@ -597,16 +595,16 @@ static sp_val *field_objects(const sp_val *raw, const char *key)
  * @exception CompactionError when the field is not a list of text.
  */
 
-static struct sp_strv *field_text_tuple(const sp_val *raw, const char *key)
+static Strv *field_text_tuple(const sp_val *raw, const char *key)
 {
 	sp_val *value = spv_get(raw, key), *item;
 
 	if (!spv_is_list(value))
-		return static_cast<struct sp_strv*>(sp_raise(&CompactionError, "%s must be an array of text", key));
+		return static_cast<Strv*>(sp_raise(&CompactionError, "%s must be an array of text", key));
 
 	SPV_LIST_FOREACH(value, item)
 		if (!spv_is_str(item))
-			return static_cast<struct sp_strv*>(sp_raise(&CompactionError, "%s must be an array of text", key));
+			return static_cast<Strv*>(sp_raise(&CompactionError, "%s must be an array of text", key));
 
 	return spv_to_strv(value);
 }
@@ -697,9 +695,9 @@ static const char *field_str_or(const sp_val *raw, const char *key, const char *
  * @exception TypeError, ValueError when a mutation generation is not a number.
  */
 
-static struct structured_compaction_state *read_projection(const sp_val *raw)
+static StructuredCompactionState *read_projection(const sp_val *raw)
 {
-	struct structured_compaction_state *self = SP_NEW(struct structured_compaction_state);
+	StructuredCompactionState *self = SP_NEW(StructuredCompactionState);
 	sp_val *items, *item;
 
 	self->schema_version = COMPACTION_COMPACTION_SCHEMA_VERSION;
@@ -713,7 +711,7 @@ static struct structured_compaction_state *read_projection(const sp_val *raw)
 	if (!(items = field_objects(raw, "plan")))
 		return NULL;
 
-	self->plan = sp_vec_new();
+	self->plan = Vec::create();
 	SPV_LIST_FOREACH(items, item) {
 		struct compact_plan_step *step = SP_NEW(struct compact_plan_step);
 
@@ -726,7 +724,7 @@ static struct structured_compaction_state *read_projection(const sp_val *raw)
 			return NULL;
 
 		step->requires_evidence = spv_truthy(spv_get(item, "requires_evidence"));
-		sp_vec_push(self->plan, step);
+		self->plan->push(step);
 	}
 
 	if (!(items = field_objects(raw, "discoveries")))
@@ -765,7 +763,7 @@ static struct structured_compaction_state *read_projection(const sp_val *raw)
 	if (!(items = field_objects(raw, "important_actions")))
 		return NULL;
 
-	self->important_actions = sp_vec_new();
+	self->important_actions = Vec::create();
 	SPV_LIST_FOREACH(items, item) {
 		struct compact_action *action = SP_NEW(struct compact_action);
 
@@ -777,13 +775,13 @@ static struct structured_compaction_state *read_projection(const sp_val *raw)
 		    field_optional_int(item, "exit_code", &action->exit_code) < 0)
 			return NULL;
 
-		sp_vec_push(self->important_actions, action);
+		self->important_actions->push(action);
 	}
 
 	if (!(items = field_objects(raw, "unresolved_failures")))
 		return NULL;
 
-	self->unresolved_failures = sp_vec_new();
+	self->unresolved_failures = Vec::create();
 	SPV_LIST_FOREACH(items, item) {
 		struct compact_failure *failure = SP_NEW(struct compact_failure);
 
@@ -793,13 +791,13 @@ static struct structured_compaction_state *read_projection(const sp_val *raw)
 		    !(failure->summary = field_text(item, "summary", false)))
 			return NULL;
 
-		sp_vec_push(self->unresolved_failures, failure);
+		self->unresolved_failures->push(failure);
 	}
 
 	if (!(items = field_objects(raw, "verifications")))
 		return NULL;
 
-	self->verifications = sp_vec_new();
+	self->verifications = Vec::create();
 	SPV_LIST_FOREACH(items, item) {
 		struct compact_verification *v = SP_NEW(struct compact_verification);
 
@@ -820,7 +818,7 @@ static struct structured_compaction_state *read_projection(const sp_val *raw)
 			return NULL;
 
 		v->project_bench = spv_truthy(spv_get(item, "project_bench"));
-		sp_vec_push(self->verifications, v);
+		self->verifications->push(v);
 	}
 
 	if (!(self->files_read = field_text_tuple(raw, "files_read")) ||
@@ -833,7 +831,7 @@ static struct structured_compaction_state *read_projection(const sp_val *raw)
 	if (!(items = field_objects(raw, "evidence")))
 		return NULL;
 
-	self->evidence = sp_vec_new();
+	self->evidence = Vec::create();
 	SPV_LIST_FOREACH(items, item) {
 		const char *reference_id, *kind;
 		bool available;
@@ -843,7 +841,7 @@ static struct structured_compaction_state *read_projection(const sp_val *raw)
 		    field_bool(item, "available", &available) < 0)
 			return NULL;
 
-		sp_vec_push(self->evidence, evidence_reference_new(reference_id, kind, available));
+		self->evidence->push(evidence_reference_new(reference_id, kind, available));
 	}
 
 	if (!(self->terminal_status = field_text(raw, "terminal_status", false)))
@@ -857,27 +855,27 @@ static struct structured_compaction_state *read_projection(const sp_val *raw)
  *
  * Every field is re-typed, not trusted.
  *
- * @param raw  Dict written by structured_compaction_state_to_val().
+ * @param raw  Dict written by StructuredCompactionState::to_val().
  * @return The projection; NULL with a pending error on failure.
  * @exception CompactionError when raw is not a dict, the schema version is
  *            another one, or a field is missing or of the wrong type.
  * @exception ValueError when a verification's mutation generation is not a number.
  */
 
-struct structured_compaction_state *structured_compaction_state_from_val(const sp_val *raw)
+StructuredCompactionState *StructuredCompactionState::from_val(const sp_val *raw)
 {
-	struct structured_compaction_state *self;
+	StructuredCompactionState *self;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct structured_compaction_state*>(sp_raise(&CompactionError, "structured_state must be an object"));
+		return static_cast<StructuredCompactionState*>(sp_raise(&CompactionError, "structured_state must be an object"));
 
 	if (!spv_eq(spv_get(raw, "schema_version"), spv_int(COMPACTION_COMPACTION_SCHEMA_VERSION)))
-		return static_cast<struct structured_compaction_state*>(sp_raise(&CompactionError, "unsupported structured compaction schema"));
+		return static_cast<StructuredCompactionState*>(sp_raise(&CompactionError, "unsupported structured compaction schema"));
 
 	self = read_projection(raw);
 
 	if (!self && (sp_err_is(&KeyError) || sp_err_is(&TypeError)))
-		return static_cast<struct structured_compaction_state*>(sp_raise(&CompactionError, "malformed structured_state: %s", sp_err_msg()));
+		return static_cast<StructuredCompactionState*>(sp_raise(&CompactionError, "malformed structured_state: %s", sp_err_msg()));
 
 	return self;
 }
@@ -892,11 +890,11 @@ struct structured_compaction_state *structured_compaction_state_from_val(const s
  * @return The summary.
  */
 
-struct conversation_summary *conversation_summary_new(int64_t generation, const char *content,
-						       int64_t token_estimate,
-						       bool summary_derived)
+ConversationSummary *ConversationSummary::create(int64_t generation, const char *content,
+							 int64_t token_estimate,
+							 bool summary_derived)
 {
-	struct conversation_summary *self = SP_NEW(struct conversation_summary);
+	ConversationSummary *self = SP_NEW(ConversationSummary);
 
 	self->generation = generation;
 	self->content = content;
@@ -921,13 +919,15 @@ struct conversation_summary *conversation_summary_new(int64_t generation, const 
  * @return The artifact.
  */
 
-struct compaction_artifact *compaction_artifact_new(
-	struct structured_compaction_state *structured_state,
-	struct conversation_summary *conversation_summary, struct sp_set *compacted_item_ids,
-	int64_t messages_compacted, int64_t tool_evidence_compacted, int64_t tokens_before,
-	int64_t tokens_after, const char *trigger_reason, int64_t retries)
+CompactionArtifact *CompactionArtifact::create(StructuredCompactionState *structured_state,
+						       ConversationSummary *conversation_summary,
+						       Set *compacted_item_ids,
+						       int64_t messages_compacted,
+						       int64_t tool_evidence_compacted,
+						       int64_t tokens_before, int64_t tokens_after,
+						       const char *trigger_reason, int64_t retries)
 {
-	struct compaction_artifact *self = SP_NEW(struct compaction_artifact);
+	CompactionArtifact *self = SP_NEW(CompactionArtifact);
 
 	self->structured_state = structured_state;
 	self->conversation_summary = conversation_summary;
@@ -945,23 +945,21 @@ struct compaction_artifact *compaction_artifact_new(
 /**
  * @brief Builds the context item that carries the summary.
  *
- * @param self  Artifact.
  * @return A protected conversation-summary item named after the task.
  */
 
-struct context_item *compaction_artifact_summary_context_item(
-	const struct compaction_artifact *self)
+ContextItem *CompactionArtifact::summary_context_item() const
 {
-	struct context_item *item = context_item_new();
+	ContextItem *item = ContextItem::create();
 
-	item->item_id = sp_fmt("compaction-summary:%s", self->structured_state->task_id);
+	item->item_id = sp_fmt("compaction-summary:%s", this->structured_state->task_id);
 	item->layer = CONTEXT_LAYER_CONVERSATION_SUMMARY;
 	item->source = "semantic_compaction";
-	item->content = sp_cat(CONTINUITY_HEADING, self->conversation_summary->content, NULL);
+	item->content = sp_cat(CONTINUITY_HEADING, this->conversation_summary->content, NULL);
 	item->priority = 80;
 	item->freshness = FRESHNESS_RECENT;
 	item->protected_ = true;
-	item->token_estimate = spv_int(self->conversation_summary->token_estimate);
+	item->token_estimate = spv_int(this->conversation_summary->token_estimate);
 	item->inclusion_reason = "validated compacted conversational continuity";
 
 	return item;
@@ -980,7 +978,7 @@ struct context_item *compaction_artifact_summary_context_item(
  */
 
 static struct compaction_result *compaction_result_new(bool attempted, bool succeeded,
-						       struct compaction_artifact *artifact,
+						       CompactionArtifact *artifact,
 						       const char *error_category,
 						       const char *error_summary, int64_t retries)
 {
@@ -1006,31 +1004,31 @@ static struct compaction_result *compaction_result_new(bool attempted, bool succ
  *            negative, or max_summary_chars is not positive.
  */
 
-struct compaction_policy *compaction_policy_new(const struct compaction_policy *init)
+CompactionPolicy *CompactionPolicy::create(const CompactionPolicy *init)
 {
-	static const struct compaction_policy defaults = COMPACTION_POLICY_DEFAULT;
-	struct compaction_policy *self = SP_NEW(struct compaction_policy);
+	static const CompactionPolicy defaults = COMPACTION_POLICY_DEFAULT;
+	CompactionPolicy *self = SP_NEW(CompactionPolicy);
 
 	*self = init ? *init : defaults;
 
 	if (!(0 < self->pressure_threshold && self->pressure_threshold <= 1))
-		return static_cast<struct compaction_policy*>(sp_raise(&CompactionError, "pressure threshold must be in (0, 1]"));
+		return static_cast<CompactionPolicy*>(sp_raise(&CompactionError, "pressure threshold must be in (0, 1]"));
 
 	if (self->recent_tail_groups < 0)
-		return static_cast<struct compaction_policy*>(sp_raise(&CompactionError, "recent_tail_groups must be non-negative"));
+		return static_cast<CompactionPolicy*>(sp_raise(&CompactionError, "recent_tail_groups must be non-negative"));
 
 	if (self->minimum_compactable_tokens < 0)
-		return static_cast<struct compaction_policy*>(sp_raise(&CompactionError,
+		return static_cast<CompactionPolicy*>(sp_raise(&CompactionError,
 				"minimum_compactable_tokens must be non-negative"));
 
 	if (self->max_summary_chars < 0)
-		return static_cast<struct compaction_policy*>(sp_raise(&CompactionError, "max_summary_chars must be non-negative"));
+		return static_cast<CompactionPolicy*>(sp_raise(&CompactionError, "max_summary_chars must be non-negative"));
 
 	if (self->max_retries < 0)
-		return static_cast<struct compaction_policy*>(sp_raise(&CompactionError, "max_retries must be non-negative"));
+		return static_cast<CompactionPolicy*>(sp_raise(&CompactionError, "max_retries must be non-negative"));
 
 	if (self->max_summary_chars < 1)
-		return static_cast<struct compaction_policy*>(sp_raise(&CompactionError, "max_summary_chars must be positive"));
+		return static_cast<CompactionPolicy*>(sp_raise(&CompactionError, "max_summary_chars must be positive"));
 
 	return self;
 }
@@ -1042,17 +1040,16 @@ struct compaction_policy *compaction_policy_new(const struct compaction_policy *
  * the size floor both have to be met; without any input budget the floor
  * alone decides.
  *
- * @param self              Policy.
  * @param raw_tokens        Estimated size of the request.
  * @param available_tokens  Input budget of the request.
  * @param eligible_tokens   Estimated size of what could be compacted.
  * @return true when a compaction should run.
  */
 
-bool compaction_policy_triggered(const struct compaction_policy *self, int64_t raw_tokens,
-				 int64_t available_tokens, int64_t eligible_tokens)
+bool CompactionPolicy::triggered(int64_t raw_tokens, int64_t available_tokens,
+				 int64_t eligible_tokens) const
 {
-	if (self->mode == COMPACTION_MODE_MANUAL)
+	if (this->mode == COMPACTION_MODE_MANUAL)
 		return eligible_tokens > 0;
 
 	/*
@@ -1061,10 +1058,10 @@ bool compaction_policy_triggered(const struct compaction_policy *self, int64_t r
 	 */
 
 	if (available_tokens <= 0)
-		return eligible_tokens >= self->minimum_compactable_tokens;
+		return eligible_tokens >= this->minimum_compactable_tokens;
 
-	return (double)raw_tokens / (double)available_tokens >= self->pressure_threshold &&
-	       eligible_tokens >= self->minimum_compactable_tokens;
+	return (double)raw_tokens / (double)available_tokens >= this->pressure_threshold &&
+	       eligible_tokens >= this->minimum_compactable_tokens;
 }
 
 /**
@@ -1077,12 +1074,12 @@ bool compaction_policy_triggered(const struct compaction_policy *self, int64_t r
  * @return The request.
  */
 
-struct compaction_request *compaction_request_new(struct working_state *working_state,
-						  struct context_request *context_request,
-						  struct compaction_artifact *existing_artifact,
-						  const char *trigger_reason)
+CompactionRequest *CompactionRequest::create(WorkingState *working_state,
+						     ContextRequest *context_request,
+						     CompactionArtifact *existing_artifact,
+						     const char *trigger_reason)
 {
-	struct compaction_request *self = SP_NEW(struct compaction_request);
+	CompactionRequest *self = SP_NEW(CompactionRequest);
 
 	self->working_state = working_state;
 	self->context_request = context_request;
@@ -1093,28 +1090,19 @@ struct compaction_request *compaction_request_new(struct working_state *working_
 }
 
 /**
- * @brief The extractive summarizer holds no state; the member gives it a size.
- */
-
-struct extractive_summarizer {
-	char unused;
-};
-
-/**
  * @brief Creates the extractive summarizer.
  *
  * @return The summarizer; it holds no state.
  */
 
-struct extractive_summarizer *extractive_summarizer_new(void)
+ExtractiveSummarizer *ExtractiveSummarizer::create()
 {
-	return SP_NEW(struct extractive_summarizer);
+	return SP_NEW(ExtractiveSummarizer);
 }
 
 /**
  * @brief Keeps the tail of the previous summary followed by the older context.
  *
- * @param self               Summarizer.
  * @param structured_state   Projection; not used.
  * @param existing_summary   Previous summary; may be NULL.
  * @param source_text        Context being compacted.
@@ -1122,12 +1110,11 @@ struct extractive_summarizer *extractive_summarizer_new(void)
  * @return A JSON object with the "narrative_summary".
  */
 
-char *extractive_summarizer_summarize(struct extractive_summarizer *self,
-				      const struct structured_compaction_state *structured_state,
+char *ExtractiveSummarizer::summarize(const StructuredCompactionState *structured_state,
 				      const char *existing_summary, const char *source_text,
 				      int64_t max_summary_chars)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	int64_t length;
 	char *text;
 
@@ -1137,10 +1124,10 @@ char *extractive_summarizer_summarize(struct extractive_summarizer *self,
 	 */
 
 	if (!sp_empty(existing_summary))
-		sp_strv_push(parts, existing_summary);
+		parts->push(existing_summary);
 
 	if (!sp_empty(source_text))
-		sp_strv_push(parts, source_text);
+		parts->push(source_text);
 
 	text = sp_join("\n", parts);
 	length = (int64_t)sp_cplen(text);
@@ -1155,19 +1142,19 @@ char *extractive_summarizer_summarize(struct extractive_summarizer *self,
 /**
  * @brief Summarizer entry of the contract for the extractive summarizer.
  *
- * @param self               struct extractive_summarizer *.
+ * @param self               ExtractiveSummarizer *.
  * @param structured_state   Projection.
  * @param existing_summary   Previous summary.
  * @param source_text        Context being compacted.
  * @param max_summary_chars  Characters to keep.
- * @return As extractive_summarizer_summarize().
+ * @return As ExtractiveSummarizer::summarize().
  */
 
-static char *extractive_entry(void *self, const struct structured_compaction_state *structured_state,
+static char *extractive_entry(void *self, const StructuredCompactionState *structured_state,
 			      const char *existing_summary, const char *source_text,
 			      int64_t max_summary_chars)
 {
-	return extractive_summarizer_summarize(static_cast<struct extractive_summarizer*>(self), structured_state, existing_summary,
+	return (static_cast<ExtractiveSummarizer*>(self))->summarize(structured_state, existing_summary,
 					       source_text, max_summary_chars);
 }
 
@@ -1178,8 +1165,7 @@ static char *extractive_entry(void *self, const struct structured_compaction_sta
  * @return The contract bound to it.
  */
 
-struct conversation_summarizer *extractive_summarizer_as_conversation_summarizer(
-	struct extractive_summarizer *self)
+struct conversation_summarizer *ExtractiveSummarizer::as_conversation_summarizer(ExtractiveSummarizer *self)
 {
 	struct conversation_summarizer *contract = SP_NEW(struct conversation_summarizer);
 
@@ -1200,12 +1186,14 @@ struct conversation_summarizer *extractive_summarizer_as_conversation_summarizer
  * @return The summarizer.
  */
 
-struct model_backend_summarizer *model_backend_summarizer_new(
-	struct model_backend *backend, struct trace_emitter *trace, const char *provider,
-	const char *model, struct budget_manager *budget_manager)
+ModelBackendSummarizer *ModelBackendSummarizer::create(ModelBackend *backend,
+								TraceEmitter *trace,
+								const char *provider,
+								const char *model,
+								BudgetManager *budget_manager)
 {
-	struct model_backend_summarizer *self = SP_NEW(struct model_backend_summarizer);
-	const sp_val *own_model = model_backend_attr(backend, "model");
+	ModelBackendSummarizer *self = SP_NEW(ModelBackendSummarizer);
+	const sp_val *own_model = ModelBackend::get_attr(backend, "model");
 
 	self->backend = backend;
 	self->trace = trace;
@@ -1250,28 +1238,28 @@ static sp_val *usage_token(const sp_val *usage, const char *first, const char *o
  * @return The turn; NULL with a pending error.
  */
 
-static struct model_turn *summarizer_call(struct model_backend_summarizer *self,
+static ModelTurn *summarizer_call(ModelBackendSummarizer *self,
 					  const char *prompt)
 {
-	struct conversation_message *message;
-	struct sp_vec *conversation;
+	ConversationMessage *message;
+	Vec *conversation;
 
 	if (self->budget_manager &&
-	    budget_manager_consume(self->budget_manager, BUDGET_KIND_AUXILIARY_MODEL_CALLS, 1,
+	    self->budget_manager->consume(BUDGET_KIND_AUXILIARY_MODEL_CALLS, 1,
 				   false) < 0)
 		return NULL;
 
-	message = conversation_message_of("user", NULL, text_block_new(prompt), NULL);
+	message = ConversationMessage::of("user", NULL, TextBlock::create(prompt), NULL);
 	if (!message)
 		return NULL;
 
-	conversation = sp_vec_new();
-	sp_vec_push(conversation, message);
+	conversation = Vec::create();
+	conversation->push(message);
 
-	return model_backend_complete(self->backend,
+	return self->backend->get_complete(
 				      "You compact agent context. Never emit hidden reasoning "
 				      "or chain-of-thought.",
-				      conversation, sp_vec_new(), false, NULL, NULL);
+				      conversation, Vec::create(), false, NULL, NULL);
 }
 
 /**
@@ -1280,7 +1268,6 @@ static struct model_turn *summarizer_call(struct model_backend_summarizer *self,
  * The call is auxiliary work: it is charged as an auxiliary model call, then
  * for its tokens, and traced as a model call without tools.
  *
- * @param self               Summarizer.
  * @param structured_state   Authoritative facts put in the prompt.
  * @param existing_summary   Previous summary; may be NULL.
  * @param source_text        Context being compacted.
@@ -1291,15 +1278,14 @@ static struct model_turn *summarizer_call(struct model_backend_summarizer *self,
  * @exception Exception whatever the backend raises, passed on unchanged.
  */
 
-char *model_backend_summarizer_summarize(
-	struct model_backend_summarizer *self,
-	const struct structured_compaction_state *structured_state, const char *existing_summary,
-	const char *source_text, int64_t max_summary_chars)
+char *ModelBackendSummarizer::summarize(const StructuredCompactionState *structured_state,
+					const char *existing_summary, const char *source_text,
+					int64_t max_summary_chars)
 {
-	struct trace_span *span = NULL;
+	TraceSpan *span = NULL;
 	sp_val *input_tokens, *output_tokens;
 	struct trace_fields fields;
-	struct model_turn *turn;
+	ModelTurn *turn;
 	const char *facts;
 	char *prompt;
 
@@ -1308,8 +1294,7 @@ char *model_backend_summarizer_summarize(
 	 * checked against them afterwards; the model may narrate, not amend.
 	 */
 
-	facts = sp_json_dumps_ex(tracing_safe_value(structured_compaction_state_to_val(
-					 structured_state)),
+	facts = sp_json_dumps_ex(tracing_safe_value(structured_state->to_val()),
 				 SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1);
 
 	prompt = sp_fmt("Return JSON only: {\"narrative_summary\": \"...\"}. Summarize "
@@ -1322,20 +1307,20 @@ char *model_backend_summarizer_summarize(
 			(long long)max_summary_chars, facts, sp_or(existing_summary, ""),
 			sp_or(source_text, ""));
 
-	if (self->trace) {
+	if (this->trace) {
 		fields = (struct trace_fields){
-			.provider = self->provider,
-			.model = self->model,
+			.provider = this->provider,
+			.model = this->model,
 			.metadata = spv_dict_of("purpose", spv_str("context_compaction"),
 						"use_tools", spv_bool(false), NULL),
 		};
-		span = trace_emitter_start_span(self->trace, EVENT_TYPE_MODEL_CALL_STARTED,
+		span = this->trace->start_span(EVENT_TYPE_MODEL_CALL_STARTED,
 						EVENT_TYPE_MODEL_CALL_FINISHED,
 						EVENT_TYPE_MODEL_CALL_FAILED,
 						structured_state->task_id, &fields);
 	}
 
-	turn = summarizer_call(self, prompt);
+	turn = summarizer_call(this, prompt);
 	if (!turn) {
 		if (span && sp_err_is(&Exception)) {
 			struct sp_err_state *pending;
@@ -1343,9 +1328,9 @@ char *model_backend_summarizer_summarize(
 			const char *message = sp_err_msg();
 
 			pending = sp_err_fetch();
-			fields = (struct trace_fields){ .provider = self->provider,
-							.model = self->model };
-			trace_span_fail(span, type, message, &fields);
+			fields = (struct trace_fields){ .provider = this->provider,
+							.model = this->model };
+			span->fail(type, message, &fields);
 			sp_err_restore(pending);
 		}
 
@@ -1355,14 +1340,14 @@ char *model_backend_summarizer_summarize(
 	input_tokens = usage_token(turn->usage, "input_tokens", "prompt_tokens");
 	output_tokens = usage_token(turn->usage, "output_tokens", "completion_tokens");
 
-	if (self->budget_manager) {
-		if (budget_manager_consume(self->budget_manager, BUDGET_KIND_INPUT_TOKENS,
+	if (this->budget_manager) {
+		if (this->budget_manager->consume(BUDGET_KIND_INPUT_TOKENS,
 					   input_tokens ? spv_as_int(input_tokens, 0)
 							: (int64_t)sp_cplen(prompt) / 4 + 1,
 					   !input_tokens) < 0)
 			return NULL;
 
-		if (budget_manager_consume(self->budget_manager, BUDGET_KIND_OUTPUT_TOKENS,
+		if (this->budget_manager->consume(BUDGET_KIND_OUTPUT_TOKENS,
 					   output_tokens ? spv_as_int(output_tokens, 0)
 							 : (int64_t)sp_cplen(turn->text) / 4 + 1,
 					   !output_tokens) < 0)
@@ -1370,8 +1355,8 @@ char *model_backend_summarizer_summarize(
 	}
 
 	fields = (struct trace_fields){
-		.provider = self->provider,
-		.model = self->model,
+		.provider = this->provider,
+		.model = this->model,
 		.input_tokens = input_tokens,
 		.output_tokens = output_tokens,
 		.metadata = spv_dict_of("purpose", spv_str("context_compaction"),
@@ -1383,7 +1368,7 @@ char *model_backend_summarizer_summarize(
 	if (turn->stop_reason == STOP_REASON_ERROR) {
 		if (span) {
 			fields.error_category = "model_error";
-			trace_span_fail(span, NULL, sp_or(turn->error, "compaction model failed"),
+			span->fail(NULL, sp_or(turn->error, "compaction model failed"),
 					&fields);
 		}
 
@@ -1391,7 +1376,7 @@ char *model_backend_summarizer_summarize(
 	}
 
 	if (span)
-		trace_span_finish(span, &fields);
+		span->finish(&fields);
 
 	return (char *)turn->text;
 }
@@ -1399,19 +1384,19 @@ char *model_backend_summarizer_summarize(
 /**
  * @brief Summarizer entry of the contract for the model-backed summarizer.
  *
- * @param self               struct model_backend_summarizer *.
+ * @param self               ModelBackendSummarizer *.
  * @param structured_state   Projection.
  * @param existing_summary   Previous summary.
  * @param source_text        Context being compacted.
  * @param max_summary_chars  Length asked for.
- * @return As model_backend_summarizer_summarize().
+ * @return As ModelBackendSummarizer::summarize().
  */
 
-static char *model_entry(void *self, const struct structured_compaction_state *structured_state,
+static char *model_entry(void *self, const StructuredCompactionState *structured_state,
 			 const char *existing_summary, const char *source_text,
 			 int64_t max_summary_chars)
 {
-	return model_backend_summarizer_summarize(static_cast<struct model_backend_summarizer*>(self), structured_state, existing_summary,
+	return (static_cast<ModelBackendSummarizer*>(self))->summarize(structured_state, existing_summary,
 						  source_text, max_summary_chars);
 }
 
@@ -1422,8 +1407,7 @@ static char *model_entry(void *self, const struct structured_compaction_state *s
  * @return The contract bound to it.
  */
 
-struct conversation_summarizer *model_backend_summarizer_as_conversation_summarizer(
-	struct model_backend_summarizer *self)
+struct conversation_summarizer *ModelBackendSummarizer::as_conversation_summarizer(ModelBackendSummarizer *self)
 {
 	struct conversation_summarizer *contract = SP_NEW(struct conversation_summarizer);
 
@@ -1440,7 +1424,7 @@ struct conversation_summarizer *model_backend_summarizer_as_conversation_summari
  * @return The verdict.
  */
 
-static struct compaction_validation_result *validation_result_new(struct sp_strv *errors)
+static struct compaction_validation_result *validation_result_new(Strv *errors)
 {
 	struct compaction_validation_result *self = SP_NEW(struct compaction_validation_result);
 
@@ -1467,12 +1451,12 @@ static struct compaction_validation_result *validation_result_new(struct sp_strv
  */
 
 struct compaction_validation_result *compaction_validate_compaction(
-	const struct working_state *state, const struct structured_compaction_state *candidate,
-	const char *narrative, const struct structured_compaction_state *expected_projection)
+	const WorkingState *state, const StructuredCompactionState *candidate,
+	const char *narrative, const StructuredCompactionState *expected_projection)
 {
-	const struct structured_compaction_state *expected = expected_projection;
-	struct sp_set *expected_evidence, *candidate_evidence, *action_ids;
-	struct sp_strv *errors = sp_strv_new();
+	const StructuredCompactionState *expected = expected_projection;
+	Set *expected_evidence, *candidate_evidence, *action_ids;
+	Strv *errors = Strv::create();
 	sp_val *expected_val, *candidate_val, *value;
 	bool passed_claim, any_passed = false;
 	const char *field;
@@ -1480,7 +1464,7 @@ struct compaction_validation_result *compaction_validate_compaction(
 	size_t i;
 
 	if (!expected) {
-		expected = structured_compaction_state_from_working_state(state);
+		expected = StructuredCompactionState::from_working_state(state);
 		if (!expected)
 			return NULL;
 	}
@@ -1490,39 +1474,39 @@ struct compaction_validation_result *compaction_validate_compaction(
 	 * sole exception: compaction legitimately adds references of its own.
 	 */
 
-	expected_val = structured_compaction_state_to_val(expected);
-	candidate_val = structured_compaction_state_to_val(candidate);
+	expected_val = expected->to_val();
+	candidate_val = candidate->to_val();
 
 	SPV_DICT_FOREACH(expected_val, field, value)
 		if (!sp_streq(field, "evidence") && !spv_eq(spv_get(candidate_val, field), value))
-			sp_strv_push(errors, sp_fmt("authoritative field changed: %s", field));
+			errors->push(sp_fmt("authoritative field changed: %s", field));
 
 	expected_evidence = evidence_keys(expected->evidence);
 	candidate_evidence = evidence_keys(candidate->evidence);
 
-	if (!sp_set_issubset(expected_evidence, candidate_evidence))
-		sp_strv_push(errors, "evidence references disappeared");
+	if (!expected_evidence->issubset(candidate_evidence))
+		errors->push("evidence references disappeared");
 
 	/*
 	 * An added reference is only legitimate if it points at compacted context
 	 * and does not claim to be available; anything else was invented.
 	 */
 
-	action_ids = sp_set_new();
+	action_ids = Set::create();
 	for (i = 0; i < state->actions->len; i++)
-		sp_set_add(action_ids, SP_VEC_AT(struct action_record, state->actions, i)->action_id);
+		Set::add(action_ids, SP_VEC_AT(ActionRecord, state->actions, i)->action_id);
 
 	for (i = 0; i < candidate->evidence->len; i++) {
 		const struct evidence_reference *ref =
 			SP_VEC_AT(struct evidence_reference, candidate->evidence, i);
 
-		if (ref->available && !sp_set_has(action_ids, ref->reference_id))
-			sp_strv_push(errors,
+		if (ref->available && !Set::has(action_ids, ref->reference_id))
+			errors->push(
 				     sp_fmt("invalid evidence reference: %s", ref->reference_id));
 
-		if (!sp_set_has(expected_evidence, evidence_key(ref)) &&
+		if (!Set::has(expected_evidence, evidence_key(ref)) &&
 		    (!sp_streq(ref->kind, "compacted_context") || ref->available))
-			sp_strv_push(errors,
+			errors->push(
 				     sp_fmt("invented evidence reference: %s", ref->reference_id));
 	}
 
@@ -1532,12 +1516,12 @@ struct compaction_validation_result *compaction_validate_compaction(
 	 */
 
 	lowered = sp_casefold(narrative);
-	passed_claim = sp_re_search_p("\\b(?:tests?|verification|bench)\\b.{0,32}\\bpassed\\b", 0,
+	passed_claim = Re::search_p("\\b(?:tests?|verification|bench)\\b.{0,32}\\bpassed\\b", 0,
 				      lowered) != NULL;
 
 	for (i = 0; i < state->verifications->len && !any_passed; i++) {
-		const struct verification_record *item =
-			SP_VEC_AT(struct verification_record, state->verifications, i);
+		const VerificationRecord *item =
+			SP_VEC_AT(VerificationRecord, state->verifications, i);
 
 		any_passed = item->executed && item->outcome == VERIFICATION_OUTCOME_PASSED &&
 			     item->mutation_generation == state->mutation_generation &&
@@ -1545,13 +1529,13 @@ struct compaction_validation_result *compaction_validate_compaction(
 	}
 
 	if (passed_claim && !any_passed)
-		sp_strv_push(errors, "narrative invents passed verification");
+		errors->push("narrative invents passed verification");
 
 	if (state->verifications->len &&
-	    SP_VEC_AT(struct verification_record, state->verifications,
+	    SP_VEC_AT(VerificationRecord, state->verifications,
 		      state->verifications->len - 1)->outcome == VERIFICATION_OUTCOME_FAILED &&
-	    sp_re_search_p("\\b(?:all tests|verification|bench)\\b.{0,24}\\bpassed\\b", 0, lowered))
-		sp_strv_push(errors, "narrative contradicts failed verification");
+	    Re::search_p("\\b(?:all tests|verification|bench)\\b.{0,24}\\bpassed\\b", 0, lowered))
+		errors->push("narrative contradicts failed verification");
 
 	return validation_result_new(errors);
 }
@@ -1566,18 +1550,18 @@ struct compaction_validation_result *compaction_validate_compaction(
  * @return The service.
  */
 
-struct compaction_service *compaction_service_new(struct context_engine *engine,
-						  struct conversation_summarizer *summarizer,
-						  struct compaction_policy *policy,
-						  struct trace_emitter *trace)
+CompactionService *CompactionService::create(ContextEngine *engine,
+						     struct conversation_summarizer *summarizer,
+						     CompactionPolicy *policy,
+						     TraceEmitter *trace)
 {
-	struct compaction_service *self = SP_NEW(struct compaction_service);
+	CompactionService *self = SP_NEW(CompactionService);
 
-	self->engine = engine ? engine : context_engine_new(NULL);
+	self->engine = engine ? engine : ContextEngine::create(NULL);
 	self->summarizer = summarizer ? summarizer
-				      : extractive_summarizer_as_conversation_summarizer(
-					      extractive_summarizer_new());
-	self->policy = policy ? policy : compaction_policy_new(NULL);
+				      : ExtractiveSummarizer::as_conversation_summarizer(
+					      ExtractiveSummarizer::create());
+	self->policy = policy ? policy : CompactionPolicy::create(NULL);
 	self->trace = trace;
 
 	return self;
@@ -1591,7 +1575,7 @@ struct compaction_service *compaction_service_new(struct context_engine *engine,
  * @return The estimate; -1 with a pending error.
  */
 
-static int64_t estimate(struct compaction_service *self, const char *text)
+static int64_t estimate(CompactionService *self, const char *text)
 {
 	struct token_estimator *estimator = self->engine->estimator;
 
@@ -1606,7 +1590,7 @@ static int64_t estimate(struct compaction_service *self, const char *text)
  * @return The tokens; -1 with a pending error.
  */
 
-static int64_t item_tokens(struct compaction_service *self, const struct context_item *item)
+static int64_t item_tokens(CompactionService *self, const ContextItem *item)
 {
 	int64_t tokens;
 
@@ -1629,53 +1613,53 @@ static int64_t item_tokens(struct compaction_service *self, const struct context
  * whole.
  *
  * @param self       Service.
- * @param items      struct context_item * items of the request.
+ * @param items      ContextItem * items of the request.
  * @param prior_ids  Items already compacted, never reconsidered.
- * @return struct context_item * items to compact, in order.
+ * @return ContextItem * items to compact, in order.
  */
 
-static struct sp_vec *eligible_items(struct compaction_service *self, const struct sp_vec *items,
-				     const struct sp_set *prior_ids)
+static Vec *eligible_items(CompactionService *self, const Vec *items,
+				     const Set *prior_ids)
 {
-	struct sp_map *by_group = sp_map_new();
-	struct sp_vec *groups = sp_vec_new();
-	struct sp_vec *result = sp_vec_new();
+	Map *by_group = Map::create();
+	Vec *groups = Vec::create();
+	Vec *result = Vec::create();
 	int64_t cutoff;
 	size_t i, j;
 
 	for (i = 0; i < items->len; i++) {
-		struct context_item *item = SP_VEC_AT(struct context_item, items, i);
-		struct sp_vec *members;
+		ContextItem *item = SP_VEC_AT(ContextItem, items, i);
+		Vec *members;
 		const char *key;
 
-		if (sp_set_has(prior_ids, item->item_id) ||
+		if (Set::has(prior_ids, item->item_id) ||
 		    (item->layer != CONTEXT_LAYER_RECENT_CONVERSATION &&
 		     item->layer != CONTEXT_LAYER_TOOL_EVIDENCE))
 			continue;
 
 		key = sp_empty(item->eviction_group) ? sp_fmt("item:%zu", i) : item->eviction_group;
-		members = static_cast<struct sp_vec*>(sp_map_get(by_group, key));
+		members = static_cast<Vec*>(by_group->get(key));
 
 		if (!members) {
-			members = sp_vec_new();
-			sp_map_set(by_group, key, members);
-			sp_vec_push(groups, members);
+			members = Vec::create();
+			by_group->set(key, members);
+			groups->push(members);
 		}
 
-		sp_vec_push(members, item);
+		members->push(item);
 	}
 
 	cutoff = (int64_t)groups->len - self->policy->recent_tail_groups;
 
 	for (i = 0; (int64_t)i < cutoff; i++) {
-		struct sp_vec *members = SP_VEC_AT(struct sp_vec, groups, i);
+		Vec *members = SP_VEC_AT(Vec, groups, i);
 		bool protected_ = false;
 
 		for (j = 0; j < members->len; j++)
-			protected_ = protected_ || SP_VEC_AT(struct context_item, members, j)->protected_;
+			protected_ = protected_ || SP_VEC_AT(ContextItem, members, j)->protected_;
 
 		if (!protected_)
-			sp_vec_extend(result, members);
+			result->extend(members);
 	}
 
 	return result;
@@ -1686,8 +1670,8 @@ static struct sp_vec *eligible_items(struct compaction_service *self, const stru
  */
 
 struct trigger_inputs {
-	struct sp_set *prior_ids;
-	struct sp_vec *candidates;	/**< struct context_item *. */
+	Set *prior_ids;
+	Vec *candidates;	/**< ContextItem *. */
 	int64_t eligible_tokens;
 	int64_t raw_tokens;
 	int64_t available;
@@ -1705,21 +1689,21 @@ struct trigger_inputs {
  * @return 0, or -1 with a pending error.
  */
 
-static int trigger_inputs(struct compaction_service *self, const struct compaction_request *request,
+static int trigger_inputs(CompactionService *self, const CompactionRequest *request,
 			  struct trigger_inputs *out)
 {
-	const struct context_request *context = request->context_request;
+	const ContextRequest *context = request->context_request;
 	int64_t available;
 	size_t i;
 
 	out->prior_ids = request->existing_artifact ? request->existing_artifact->compacted_item_ids
-						    : sp_set_new();
+						    : Set::create();
 	out->candidates = eligible_items(self, context->items, out->prior_ids);
 	out->eligible_tokens = 0;
 
 	for (i = 0; i < out->candidates->len; i++) {
 		int64_t tokens = item_tokens(self,
-					     SP_VEC_AT(struct context_item, out->candidates, i));
+					     SP_VEC_AT(ContextItem, out->candidates, i));
 
 		if (tokens < 0)
 			return -1;
@@ -1727,7 +1711,7 @@ static int trigger_inputs(struct compaction_service *self, const struct compacti
 		out->eligible_tokens += tokens;
 	}
 
-	out->raw_tokens = context_engine_estimate_request_tokens(self->engine, context);
+	out->raw_tokens = self->engine->estimate_request_tokens(context);
 	if (out->raw_tokens < 0)
 		return -1;
 
@@ -1738,29 +1722,27 @@ static int trigger_inputs(struct compaction_service *self, const struct compacti
 }
 
 /**
- * @brief Tells whether compaction_service_compact() would do anything at all.
+ * @brief Tells whether CompactionService::compact() would do anything at all.
  *
  * It is the same question asked of the same numbers, so the two cannot
  * disagree.
  *
- * @param self     Service.
  * @param request  Request to evaluate.
  * @return true when the policy triggers; false also when the request has no
  *         working state.
  */
 
-bool compaction_service_will_compact(struct compaction_service *self,
-				     const struct compaction_request *request)
+bool CompactionService::will_compact(const CompactionRequest *request)
 {
 	struct trigger_inputs inputs;
 
 	if (!request->working_state)
 		return false;
 
-	if (trigger_inputs(self, request, &inputs) < 0)
+	if (trigger_inputs(this, request, &inputs) < 0)
 		return false;
 
-	return compaction_policy_triggered(self->policy, inputs.raw_tokens, inputs.available,
+	return this->policy->triggered(inputs.raw_tokens, inputs.available,
 					   inputs.eligible_tokens);
 }
 
@@ -1773,11 +1755,11 @@ bool compaction_service_will_compact(struct compaction_service *self,
  * @param fields      Its fields.
  */
 
-static void emit(struct compaction_service *self, enum event_type event_type,
+static void emit(CompactionService *self, enum event_type event_type,
 		 const char *task_id, const struct trace_fields *fields)
 {
 	if (self->trace)
-		trace_emitter_emit(self->trace, event_type, task_id, fields);
+		self->trace->emit(event_type, task_id, fields);
 }
 
 /**
@@ -1785,20 +1767,20 @@ static void emit(struct compaction_service *self, enum event_type event_type,
  *
  * Tracing's bounded obvious-secret redaction is reused before model use.
  *
- * @param items  struct context_item * items.
+ * @param items  ContextItem * items.
  * @return The text, one labelled block per item.
  */
 
-static char *source_text(const struct sp_vec *items)
+static char *source_text(const Vec *items)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	size_t i;
 
 	for (i = 0; i < items->len; i++) {
-		const struct context_item *item = SP_VEC_AT(struct context_item, items, i);
+		const ContextItem *item = SP_VEC_AT(ContextItem, items, i);
 		sp_val *content = tracing_safe_value(spv_str(item->content));
 
-		sp_strv_push(parts, sp_fmt("[%s:%s]\n%s", context_layer_str(item->layer),
+		parts->push(sp_fmt("[%s:%s]\n%s", context_layer_str(item->layer),
 					   item->item_id, spv_to_str(content)));
 	}
 
@@ -1830,7 +1812,7 @@ static const char *parse(const char *raw, sp_val **claimed)
 	text = sp_strip(raw);
 
 	if (sp_startswith(text, "```")) {
-		text = sp_re_sub_p("^```(?:json)?\\s*|\\s*```$", SP_RE_I, "", text, 0);
+		text = Re::sub_p("^```(?:json)?\\s*|\\s*```$", SP_RE_I, "", text, 0);
 		if (!text)
 			return NULL;
 	}
@@ -1867,15 +1849,15 @@ static const char *parse(const char *raw, sp_val **claimed)
 /**
  * @brief Builds a request with the given items and the limits of another.
  *
- * @param items     struct context_item * items.
+ * @param items     ContextItem * items.
  * @param template  Request whose limits are copied.
  * @return The request.
  */
 
-static struct context_request *request_like(struct sp_vec *items,
-					    const struct context_request *template_)
+static ContextRequest *request_like(Vec *items,
+					    const ContextRequest *template_)
 {
-	struct context_request *request = context_request_new();
+	ContextRequest *request = ContextRequest::create();
 
 	request->items = items;
 	request->context_limit = template_->context_limit;
@@ -1899,22 +1881,22 @@ static struct context_request *request_like(struct sp_vec *items,
  * @return The artifact; NULL with a pending error when the attempt failed.
  */
 
-static struct compaction_artifact *attempt_once(struct compaction_service *self,
-						const struct compaction_request *request,
+static CompactionArtifact *attempt_once(CompactionService *self,
+						const CompactionRequest *request,
 						const struct trigger_inputs *inputs,
-						struct structured_compaction_state *structured,
+						StructuredCompactionState *structured,
 						const char *source, int64_t attempt,
 						int64_t *asked_chars)
 {
-	const struct compaction_artifact *existing = request->existing_artifact;
-	const struct context_request *context = request->context_request;
-	struct structured_compaction_state *candidate = structured;
+	const CompactionArtifact *existing = request->existing_artifact;
+	const ContextRequest *context = request->context_request;
+	StructuredCompactionState *candidate = structured;
 	struct compaction_validation_result *validation;
 	int64_t written, summary_tokens, generation, after, messages = 0, evidence = 0;
-	struct compaction_artifact *artifact;
-	struct context_snapshot *snapshot;
-	struct sp_vec *remaining;
-	struct sp_set *compacted;
+	CompactionArtifact *artifact;
+	ContextSnapshot *snapshot;
+	Vec *remaining;
+	Set *compacted;
 	sp_val *claimed = NULL;
 	const char *narrative;
 	char *raw;
@@ -1949,7 +1931,7 @@ static struct compaction_artifact *attempt_once(struct compaction_service *self,
 		if (*asked_chars < 200)
 			*asked_chars = 200;
 
-		return static_cast<struct compaction_artifact*>(sp_raise(&CompactionError, "narrative summary exceeds configured bound"));
+		return static_cast<CompactionArtifact*>(sp_raise(&CompactionError, "narrative summary exceeds configured bound"));
 	}
 
 	/*
@@ -1958,7 +1940,7 @@ static struct compaction_artifact *attempt_once(struct compaction_service *self,
 	 */
 
 	if (claimed) {
-		candidate = structured_compaction_state_from_val(claimed);
+		candidate = StructuredCompactionState::from_val(claimed);
 		if (!candidate)
 			return NULL;
 	}
@@ -1969,12 +1951,12 @@ static struct compaction_artifact *attempt_once(struct compaction_service *self,
 		return NULL;
 
 	if (!validation->valid)
-		return static_cast<struct compaction_artifact*>(sp_raise(&CompactionError, "%s", sp_join("; ", validation->errors)));
+		return static_cast<CompactionArtifact*>(sp_raise(&CompactionError, "%s", sp_join("; ", validation->errors)));
 
-	compacted = sp_set_copy(inputs->prior_ids);
+	compacted = inputs->prior_ids->copy();
 	for (i = 0; i < inputs->candidates->len; i++)
-		sp_set_add(compacted,
-			   SP_VEC_AT(struct context_item, inputs->candidates, i)->item_id);
+		Set::add(compacted,
+			   SP_VEC_AT(ContextItem, inputs->candidates, i)->item_id);
 
 	summary_tokens = estimate(self, sp_cat(CONTINUITY_HEADING, narrative, NULL));
 	if (summary_tokens < 0)
@@ -1982,29 +1964,29 @@ static struct compaction_artifact *attempt_once(struct compaction_service *self,
 
 	generation = existing ? existing->conversation_summary->generation + 1 : 1;
 
-	remaining = sp_vec_new();
+	remaining = Vec::create();
 	for (i = 0; i < context->items->len; i++) {
-		struct context_item *item = SP_VEC_AT(struct context_item, context->items, i);
+		ContextItem *item = SP_VEC_AT(ContextItem, context->items, i);
 
-		if (!sp_set_has(compacted, item->item_id))
-			sp_vec_push(remaining, item);
+		if (!Set::has(compacted, item->item_id))
+			remaining->push(item);
 	}
 
 	for (i = 0; i < inputs->candidates->len; i++) {
 		enum context_layer layer =
-			SP_VEC_AT(struct context_item, inputs->candidates, i)->layer;
+			SP_VEC_AT(ContextItem, inputs->candidates, i)->layer;
 
 		messages += layer == CONTEXT_LAYER_RECENT_CONVERSATION;
 		evidence += layer == CONTEXT_LAYER_TOOL_EVIDENCE;
 	}
 
-	after = context_engine_estimate_request_tokens(self->engine,
+	after = self->engine->estimate_request_tokens(
 						       request_like(remaining, context));
 	if (after < 0)
 		return NULL;
 
-	artifact = compaction_artifact_new(
-		candidate, conversation_summary_new(generation, narrative, summary_tokens, true),
+	artifact = CompactionArtifact::create(
+		candidate, ConversationSummary::create(generation, narrative, summary_tokens, true),
 		compacted, messages, evidence, inputs->raw_tokens, after + summary_tokens,
 		request->trigger_reason, attempt);
 
@@ -2013,13 +1995,13 @@ static struct compaction_artifact *attempt_once(struct compaction_service *self,
 	 * problem it was run for.
 	 */
 
-	snapshot = context_engine_compose(self->engine,
-					  compaction_service_apply_artifact(self, context, artifact));
+	snapshot = self->engine->compose(
+					  self->apply_artifact(context, artifact));
 	if (!snapshot)
 		return NULL;
 
 	if (snapshot->overflow_tokens)
-		return static_cast<struct compaction_artifact*>(sp_raise(&CompactionError,
+		return static_cast<CompactionArtifact*>(sp_raise(&CompactionError,
 				"compacted context cannot fit effective input budget"));
 
 	return artifact;
@@ -2032,22 +2014,20 @@ static struct compaction_artifact *attempt_once(struct compaction_service *self,
  * its bound, drops or invents a fact, or still does not fit costs a retry,
  * never the context. A failed pass is reported in the result and traced.
  *
- * @param self     Service.
  * @param request  Request to serve.
  * @return The result; NULL with a pending error on failure.
  * @exception CompactionError when the request has no working state.
  */
 
-struct compaction_result *compaction_service_compact(struct compaction_service *self,
-						     const struct compaction_request *request)
+struct compaction_result *CompactionService::compact(const CompactionRequest *request)
 {
-	struct working_state *state = request->working_state;
-	struct structured_compaction_state *structured;
+	WorkingState *state = request->working_state;
+	StructuredCompactionState *structured;
 	const char *category = "CompactionError", *summary = "compaction failed";
-	struct sp_vec *evidence, *candidates;
+	Vec *evidence, *candidates;
 	struct trigger_inputs inputs;
 	struct trace_fields fields;
-	struct sp_set *seen;
+	Set *seen;
 	int64_t started_ns, asked_chars, attempt;
 	const char *source;
 	size_t i;
@@ -2055,10 +2035,10 @@ struct compaction_result *compaction_service_compact(struct compaction_service *
 	if (!state)
 		return static_cast<struct compaction_result*>(sp_raise(&CompactionError, "compaction request requires WorkingState"));
 
-	if (trigger_inputs(self, request, &inputs) < 0)
+	if (trigger_inputs(this, request, &inputs) < 0)
 		return NULL;
 
-	if (!compaction_policy_triggered(self->policy, inputs.raw_tokens, inputs.available,
+	if (!this->policy->triggered(inputs.raw_tokens, inputs.available,
 					 inputs.eligible_tokens))
 		return compaction_result_new(false, false, NULL, NULL, NULL, 0);
 
@@ -2071,9 +2051,9 @@ struct compaction_result *compaction_service_compact(struct compaction_service *
 					"eligible_item_count", spv_int((int64_t)candidates->len),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	emit(self, EVENT_TYPE_COMPACTION_STARTED, state->task_id, &fields);
+	emit(this, EVENT_TYPE_COMPACTION_STARTED, state->task_id, &fields);
 
-	structured = structured_compaction_state_from_working_state(state);
+	structured = StructuredCompactionState::from_working_state(state);
 	if (!structured)
 		return NULL;
 
@@ -2083,33 +2063,33 @@ struct compaction_result *compaction_service_compact(struct compaction_service *
 	 * ones. A reference already listed is not listed twice.
 	 */
 
-	evidence = sp_vec_copy(structured->evidence);
+	evidence = structured->evidence->copy();
 
 	if (request->existing_artifact) {
-		const struct sp_vec *prior = request->existing_artifact->structured_state->evidence;
+		const Vec *prior = request->existing_artifact->structured_state->evidence;
 
 		for (i = 0; i < prior->len; i++) {
 			struct evidence_reference *ref =
 				SP_VEC_AT(struct evidence_reference, prior, i);
 
 			if (sp_streq(ref->kind, "compacted_context"))
-				sp_vec_push(evidence, ref);
+				evidence->push(ref);
 		}
 	}
 
 	for (i = 0; i < candidates->len; i++)
-		sp_vec_push(evidence, evidence_reference_new(
-				    SP_VEC_AT(struct context_item, candidates, i)->item_id,
+		evidence->push(evidence_reference_new(
+				    SP_VEC_AT(ContextItem, candidates, i)->item_id,
 				    "compacted_context", false));
 
-	seen = sp_set_new();
-	structured->evidence = sp_vec_new();
+	seen = Set::create();
+	structured->evidence = Vec::create();
 
 	for (i = 0; i < evidence->len; i++) {
 		struct evidence_reference *ref = SP_VEC_AT(struct evidence_reference, evidence, i);
 
-		if (sp_set_add(seen, evidence_key(ref)))
-			sp_vec_push(structured->evidence, ref);
+		if (Set::add(seen, evidence_key(ref)))
+			structured->evidence->push(ref);
 	}
 
 	source = source_text(candidates);
@@ -2120,12 +2100,12 @@ struct compaction_result *compaction_service_compact(struct compaction_service *
 	 * for less than the attempt that overran; the bound checked never moves.
 	 */
 
-	asked_chars = self->policy->max_summary_chars;
+	asked_chars = this->policy->max_summary_chars;
 
-	for (attempt = 0; attempt < self->policy->max_retries + 1; attempt++) {
-		struct compaction_artifact *artifact;
+	for (attempt = 0; attempt < this->policy->max_retries + 1; attempt++) {
+		CompactionArtifact *artifact;
 
-		artifact = attempt_once(self, request, &inputs, structured, source, attempt,
+		artifact = attempt_once(this, request, &inputs, structured, source, attempt,
 					&asked_chars);
 
 		if (!artifact) {
@@ -2153,7 +2133,7 @@ struct compaction_result *compaction_service_compact(struct compaction_service *
 				"retries", spv_int(attempt),
 				"raw_content_recorded", spv_bool(false), NULL),
 		};
-		emit(self, EVENT_TYPE_COMPACTION_FINISHED, state->task_id, &fields);
+		emit(this, EVENT_TYPE_COMPACTION_FINISHED, state->task_id, &fields);
 
 		return compaction_result_new(true, true, artifact, NULL, NULL, attempt);
 	}
@@ -2171,13 +2151,13 @@ struct compaction_result *compaction_service_compact(struct compaction_service *
 		.metadata = spv_dict_of("trigger_reason", spv_str(request->trigger_reason),
 					"context_tokens_before", spv_int(inputs.raw_tokens),
 					"validation_result", spv_str("failed"),
-					"retries", spv_int(self->policy->max_retries),
+					"retries", spv_int(this->policy->max_retries),
 					"raw_content_recorded", spv_bool(false), NULL),
 	};
-	emit(self, EVENT_TYPE_COMPACTION_FAILED, state->task_id, &fields);
+	emit(this, EVENT_TYPE_COMPACTION_FAILED, state->task_id, &fields);
 
 	return compaction_result_new(true, false, NULL, category, summary,
-				     self->policy->max_retries);
+				     this->policy->max_retries);
 }
 
 /**
@@ -2185,17 +2165,15 @@ struct compaction_result *compaction_service_compact(struct compaction_service *
  *
  * The previous summary item is dropped too. The caller commits the artifact.
  *
- * @param self             Service.
  * @param context_request  Request to rewrite; left unchanged.
  * @param artifact         Artifact to apply.
  * @return A new request with the same limits.
  */
 
-struct context_request *compaction_service_apply_artifact(
-	struct compaction_service *self, const struct context_request *context_request,
-	const struct compaction_artifact *artifact)
+ContextRequest *CompactionService::apply_artifact(const ContextRequest *context_request,
+							  const CompactionArtifact *artifact)
 {
-	struct sp_vec *items = sp_vec_new();
+	Vec *items = Vec::create();
 	size_t i;
 
 	/*
@@ -2204,14 +2182,14 @@ struct context_request *compaction_service_apply_artifact(
 	 */
 
 	for (i = 0; i < context_request->items->len; i++) {
-		struct context_item *item = SP_VEC_AT(struct context_item, context_request->items, i);
+		ContextItem *item = SP_VEC_AT(ContextItem, context_request->items, i);
 
-		if (!sp_set_has(artifact->compacted_item_ids, item->item_id) &&
+		if (!Set::has(artifact->compacted_item_ids, item->item_id) &&
 		    item->layer != CONTEXT_LAYER_CONVERSATION_SUMMARY)
-			sp_vec_push(items, item);
+			items->push(item);
 	}
 
-	sp_vec_push(items, compaction_artifact_summary_context_item(artifact));
+	items->push(artifact->summary_context_item());
 
 	return request_like(items, context_request);
 }

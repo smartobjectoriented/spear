@@ -24,10 +24,10 @@ static void check_classified(const char *text, const char *status, int64_t exit_
 			     bool mutation, const char *summary)
 {
 	struct tool_handlers_classified_opts opts = { 0 };
-	struct tool_handler_result *result;
+	ToolHandlerResult *result;
 
 	opts.mutation = true;
-	opts.affected_paths = sp_strv_of("a", NULL);
+	opts.affected_paths = Strv::of("a", NULL);
 	result = tool_handlers_classified_handler_result(text, &opts);
 	SP_EXPECT_STR(tool_result_status_str(result->status), status);
 
@@ -70,7 +70,7 @@ static void test_classified_from_text(void)
 static void test_classified_stated(void)
 {
 	struct tool_handlers_classified_opts opts = { 0 };
-	struct tool_handler_result *result;
+	ToolHandlerResult *result;
 
 	opts.has_status = true;
 	opts.status = TOOL_RESULT_STATUS_DENIED;
@@ -88,7 +88,7 @@ static void test_classified_stated(void)
 
 static void test_effect_metadata(void)
 {
-	struct mutation_outcome outcome = { MUTATION_EFFECT_CHANGED, "/w/f", true,
+	MutationOutcome outcome = { MUTATION_EFFECT_CHANGED, "/w/f", true,
 					    sp_repeat("d", 300), false };
 	sp_val *meta = tool_handlers_effect_metadata(&outcome);
 
@@ -105,7 +105,7 @@ static void test_effect_metadata(void)
 
 static void test_content_reading_bins(void)
 {
-	SP_EXPECT_STR(sp_join(",", sp_strv_sorted(sp_set_items(tool_handlers_content_reading_bins()))),
+	SP_EXPECT_STR(sp_join(",", (Set::items(tool_handlers_content_reading_bins()))->sorted()),
 		      "awk,cat,diff,egrep,fgrep,grep,head,less,more,nl,rg,sed,strings,tail");
 }
 

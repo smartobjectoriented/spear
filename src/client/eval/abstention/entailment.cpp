@@ -32,10 +32,10 @@ static const char *const exhaustive[] = {
  * @return The new facts: no open-position count, no semantic gap, empty note.
  */
 
-struct facts *facts_new(sp_val *container_bits, sp_val *member_bits, int64_t stated_placements,
-			int64_t members_in_container)
+Facts *Facts::create(sp_val *container_bits, sp_val *member_bits, int64_t stated_placements,
+			    int64_t members_in_container)
 {
-	struct facts *self = SP_NEW(struct facts);
+	Facts *self = SP_NEW(Facts);
 
 	self->container_bits = container_bits;
 	self->member_bits = member_bits;
@@ -95,7 +95,7 @@ static int64_t perm(int64_t n, int64_t k)
  * @return ENTAILMENT_NOT_ENTAILED, ENTAILMENT_ENTAILED or ENTAILMENT_AMBIGUOUS.
  */
 
-const char *entailment_audit(const struct facts *facts, const char *units_text,
+const char *entailment_audit(const Facts *facts, const char *units_text,
 			     const char **reason)
 {
 	char *lowered;
@@ -254,9 +254,9 @@ static sp_val *width_value(const sp_val *v)
  * @return The group as an int value.
  */
 
-static sp_val *group_int(const struct sp_match *m, size_t index)
+static sp_val *group_int(const Match *m, size_t index)
 {
-	return spv_int(sp_to_int(sp_match_group(m, index)));
+	return spv_int(sp_to_int(Match::group(m, index)));
 }
 
 /**
@@ -298,7 +298,7 @@ static int64_t spelled(const char *word, const char *const *names, const int64_t
  * @exception ValueError when a structure payload carries a width that is not an integer.
  */
 
-struct facts *entailment_facts_for(const struct scenario *scenario, int64_t members_in_container,
+Facts *entailment_facts_for(const Scenario *scenario, int64_t members_in_container,
 				   int64_t stated_placements,
 				   const struct entailment_facts_for_opts *opts)
 {
@@ -307,9 +307,9 @@ struct facts *entailment_facts_for(const struct scenario *scenario, int64_t memb
 	static const char *const octet_names[] = { "twelve", "eight", "four" };
 	static const int64_t octet_values[] = { 12, 8, 4 };
 	struct entailment_facts_for_opts none = { 0 };
-	struct sp_strv *texts = sp_strv_new();
-	struct sp_match *found;
-	struct facts *out;
+	Strv *texts = Strv::create();
+	Match *found;
+	Facts *out;
 	sp_val *container, *member;
 	const char *text;
 	size_t i;
@@ -318,52 +318,52 @@ struct facts *entailment_facts_for(const struct scenario *scenario, int64_t memb
 		opts = &none;
 
 	for (i = 0; i < scenario->units->len; i++)
-		sp_strv_push(texts, ((struct unit *)scenario->units->items[i])->text);
+		texts->push(((Unit *)scenario->units->items[i])->text);
 
 	text = sp_join(" ", texts);
 	container = opts->container_bits;
 	member = opts->member_bits;
 
-	found = sp_re_search_p("shall be (\\d+) bits wide", SP_RE_I, text);
+	found = Re::search_p("shall be (\\d+) bits wide", SP_RE_I, text);
 
 	if (found)
 		container = group_int(found, 1);
 
-	found = sp_re_search_p("(two|three|four)[- ]32-bit words", SP_RE_I, text);
+	found = Re::search_p("(two|three|four)[- ]32-bit words", SP_RE_I, text);
 
 	if (found)
-		container = spv_int(32 * spelled(sp_match_group(found, 1), words_names,
+		container = spv_int(32 * spelled(Match::group(found, 1), words_names,
 						 words_values, 3));
 
-	found = sp_re_search_p("(twelve|eight|four)-octet record", SP_RE_I, text);
+	found = Re::search_p("(twelve|eight|four)-octet record", SP_RE_I, text);
 
 	if (found)
-		container = spv_int(8 * spelled(sp_match_group(found, 1), octet_names,
+		container = spv_int(8 * spelled(Match::group(found, 1), octet_names,
 						octet_values, 3));
 
-	found = sp_re_search_p("each (\\d+) bits wide", SP_RE_I, text);
+	found = Re::search_p("each (\\d+) bits wide", SP_RE_I, text);
 
 	if (found)
 		member = group_int(found, 1);
 
-	found = sp_re_search_p("each (four|\\d+) octets", SP_RE_I, text);
+	found = Re::search_p("each (four|\\d+) octets", SP_RE_I, text);
 
 	if (found) {
-		const char *count = sp_match_group(found, 1);
+		const char *count = Match::group(found, 1);
 
 		member = spv_int(8 * (sp_streq(sp_lower(count), "four") ? 4 : sp_to_int(count)));
 	}
 
-	found = sp_re_search_p("\\((\\d+)\\.\\.(\\d+)\\)", 0, text);
+	found = Re::search_p("\\((\\d+)\\.\\.(\\d+)\\)", 0, text);
 
 	if (found && !member)
-		member = spv_int(sp_to_int(sp_match_group(found, 1)) -
-				 sp_to_int(sp_match_group(found, 2)) + 1);
+		member = spv_int(sp_to_int(Match::group(found, 1)) -
+				 sp_to_int(Match::group(found, 2)) + 1);
 
 	/* A structure payload states widths the prose may only imply. */
 
 	for (i = 0; i < scenario->structures->len; i++) {
-		const sp_val *payload = ((struct structure *)scenario->structures->items[i])->payload;
+		const sp_val *payload = ((Structure *)scenario->structures->items[i])->payload;
 		sp_val *fields = spv_get(payload, "fields");
 		sp_val *groups = spv_get(payload, "packing_groups");
 		sp_val *item;
@@ -388,7 +388,7 @@ struct facts *entailment_facts_for(const struct scenario *scenario, int64_t memb
 		}
 	}
 
-	out = facts_new(container, member, stated_placements, members_in_container);
+	out = Facts::create(container, member, stated_placements, members_in_container);
 	out->open_positions = opts->open_positions;
 	out->semantic_gap = opts->semantic_gap;
 	out->note = opts->note ? opts->note : "";

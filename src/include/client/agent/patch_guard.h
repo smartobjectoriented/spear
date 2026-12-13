@@ -24,7 +24,7 @@
 
 #include <client/agent/hermes/fuzzy_match.h>
 
-struct sp_re;
+class Re;
 
 /** @brief Refusal of an approximate match inside a unified diff. */
 
@@ -54,7 +54,7 @@ struct sp_re;
  * @return The compiled pattern, shared and never modified.
  */
 
-const struct sp_re *patch_guard_diff_hunk(void);
+const Re *patch_guard_diff_hunk(void);
 
 /**
  * @brief Pattern of a file header at the start of a line ("--- x", "+++ x").
@@ -62,7 +62,7 @@ const struct sp_re *patch_guard_diff_hunk(void);
  * @return The compiled pattern, shared and never modified.
  */
 
-const struct sp_re *patch_guard_diff_file(void);
+const Re *patch_guard_diff_file(void);
 
 /**
  * @brief Whether a content is a unified diff.
@@ -87,7 +87,7 @@ bool patch_guard_is_unified_diff(const char *content);
  * @return The refusal for the first such pair; NULL when there is none.
  */
 
-char *patch_guard_marker_drift(const char *content, const struct sp_vec *matches,
+char *patch_guard_marker_drift(const char *content, const Vec *matches,
 			       const char *old_string);
 
 /**

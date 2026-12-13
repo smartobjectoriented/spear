@@ -23,15 +23,15 @@
  *         revision ships no usable profile.
  */
 
-struct role_taxonomy *standard_profiles_register_for(struct standard_store *store,
+RoleTaxonomy *standard_profiles_register_for(StandardStore *store,
 						     const char *standard_id,
 						     const char *revision)
 {
 	char *dir, *path, *text;
 	sp_val *data;
-	struct role_taxonomy *taxonomy;
+	RoleTaxonomy *taxonomy;
 
-	dir = standard_store_revision_dir(store, standard_id, revision, false);
+	dir = StandardStoreRevision::dir(store, standard_id, revision, false);
 	if (!dir) {
 		sp_err_clear();
 		return NULL;
@@ -43,7 +43,7 @@ struct role_taxonomy *standard_profiles_register_for(struct standard_store *stor
 
 	text = sp_fs_read_text(path);
 	data = text ? sp_json_loads(text) : NULL;
-	taxonomy = data ? role_taxonomy_from_mapping(data) : NULL;
+	taxonomy = data ? RoleTaxonomy::from_mapping(data) : NULL;
 	if (!taxonomy) {
 		sp_err_clear();
 		return NULL;

@@ -18,16 +18,16 @@ static void test_policy(void)
 		{ "hello", "task does not require repository-scale discovery" },
 		{ "Find the call-chain", "repository-scale discovery requested" },
 	};
-	struct exploration_policy *p = exploration_policy_new();
+	ExplorationPolicy *p = ExplorationPolicy::create();
 	struct exploration_decision *d;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		d = exploration_policy_decide(p, cases[i][0], NULL, NULL);
+		d = p->decide(cases[i][0], NULL, NULL);
 		SP_EXPECT_STR(d->reason, cases[i][1]);
 	}
 
-	d = exploration_policy_decide(p, "codebase", NULL, spv_list_of(1, spv_dict()));
+	d = p->decide("codebase", NULL, spv_list_of(1, spv_dict()));
 	SP_EXPECT_STR(d->reason, "completed exploration already available");
 }
 
@@ -53,7 +53,7 @@ static void test_from_val(void)
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		SP_EXPECT(exploration_report_from_val(sp_json_loads(cases[i][0])) == NULL);
+		SP_EXPECT(ExplorationReport::from_val(sp_json_loads(cases[i][0])) == NULL);
 		SP_EXPECT_STR(sp_err_msg(), cases[i][1]);
 		sp_err_clear();
 	}
@@ -65,12 +65,12 @@ static void test_from_val(void)
 
 static void test_context_item(void)
 {
-	struct exploration_report *r = exploration_report_new("e", "p", "c", NULL, "k",
+	ExplorationReport *r = ExplorationReport::create("e", "p", "c", NULL, "k",
 							      EXPLORATION_STATUS_PARTIAL, "sum");
-	struct context_item *item;
+	ContextItem *item;
 
-	r->key_findings = sp_strv_of("\xC3\xA9", NULL);
-	item = exploration_report_context_item(r);
+	r->key_findings = Strv::of("\xC3\xA9", NULL);
+	item = r->context_item();
 	SP_EXPECT_STR(item->item_id, "exploration:e");
 	SP_EXPECT_STR(item->source, "explorer:e");
 	SP_EXPECT_STR(item->content,
@@ -80,7 +80,7 @@ static void test_context_item(void)
 		      "\"relevant_files\": [], \"status\": \"partial\", \"summary\": \"sum\", "
 		      "\"symbols\": [], \"tests\": [], \"unanswered_questions\": [], "
 		      "\"uncertainties\": []}");
-	SP_EXPECT(exploration_report_from_val(exploration_report_to_val(r)) != NULL);
+	SP_EXPECT(ExplorationReport::from_val(r->to_val()) != NULL);
 }
 
 /**

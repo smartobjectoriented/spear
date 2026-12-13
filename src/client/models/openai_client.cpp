@@ -87,10 +87,10 @@ static const struct openai_client_ops http_ops = { http_request, http_stream };
  * @exception OpenAIError when no API key is given and OPENAI_API_KEY is unset.
  */
 
-struct openai_client *openai_client_new(const struct openai_client_opts *opts)
+OpenaiClient *OpenaiClient::create(const struct openai_client_opts *opts)
 {
 	static const struct openai_client_opts defaults = {};
-	struct openai_client *self = SP_NEW(struct openai_client);
+	OpenaiClient *self = SP_NEW(OpenaiClient);
 	const char *base_url;
 
 	if (!opts)
@@ -99,7 +99,7 @@ struct openai_client *openai_client_new(const struct openai_client_opts *opts)
 	self->api_key = opts->api_key ? opts->api_key : sp_env_get("OPENAI_API_KEY", NULL);
 
 	if (!self->api_key)
-		return static_cast<struct openai_client*>(sp_raise(&OpenAIError,
+		return static_cast<OpenaiClient*>(sp_raise(&OpenAIError,
 				"The api_key client option must be set either by passing api_key "
 				"to the client or by setting the OPENAI_API_KEY environment "
 				"variable"));
@@ -152,10 +152,10 @@ struct openai_client *openai_client_new(const struct openai_client_opts *opts)
  * @return The client.
  */
 
-struct openai_client *openai_client_new_with_ops(const struct openai_client_ops *ops, void *self,
+OpenaiClient *OpenaiClient::new_with_ops(const struct openai_client_ops *ops, void *self,
 						 const char *base_url)
 {
-	struct openai_client *client = SP_NEW(struct openai_client);
+	OpenaiClient *client = SP_NEW(OpenaiClient);
 
 	client->base_url = base_url ? base_url : "";
 	client->timeout = OPENAI_CLIENT_DEFAULT_TIMEOUT;
@@ -175,13 +175,12 @@ struct openai_client *openai_client_new_with_ops(const struct openai_client_ops 
  *
  * POST <base_url>chat/completions.
  *
- * @param client  The client.
  * @param params  The request: "model", "messages", and any of "tools",
  *                "max_tokens", "temperature", ... plus the request options.
  * @return The chat completion object ("choices", "usage", ...); NULL with a
  *         pending error.
  * @exception ValueError when params asks for "stream": use
- *            openai_client_chat_completions_stream().
+ *            OpenaiClient::chat_completions_stream().
  * @exception APIStatusError (or its subtype for the status) on a 4xx or 5xx
  *            answer left after the retries.
  * @exception APIConnectionError, APITimeoutError when no answer came back.
@@ -189,13 +188,13 @@ struct openai_client *openai_client_new_with_ops(const struct openai_client_ops 
  * @exception KeyboardInterrupt when interrupted.
  */
 
-sp_val *openai_client_chat_completions_create(struct openai_client *client, const sp_val *params)
+sp_val *OpenaiClient::chat_completions_create(const sp_val *params)
 {
 	if (spv_truthy(spv_get(params, "stream")))
 		return static_cast<sp_val*>(sp_raise(&ValueError, "stream=True needs "
 				"openai_client_chat_completions_stream()"));
 
-	return openai_client_request(client, "POST", "/chat/completions", params);
+	return this->request("POST", "/chat/completions", params);
 }
 
 /**
@@ -205,10 +204,9 @@ sp_val *openai_client_chat_completions_create(struct openai_client *client, cons
  * server streams, in order, until the "[DONE]" marker, the end of the body
  * or a non-zero return of on_chunk. Errors come in two phases, told apart by
  * *opened: before the stream opens they are the ones of
- * openai_client_chat_completions_create(), after automatic retries; once it
+ * OpenaiClient::chat_completions_create(), after automatic retries; once it
  * is open nothing is retried and a broken connection is raised bare.
  *
- * @param client    The client.
  * @param params    The request, as for the non-streaming call.
  * @param on_chunk  Receives each chunk.
  * @param ctx       Context of on_chunk.
@@ -225,14 +223,14 @@ sp_val *openai_client_chat_completions_create(struct openai_client *client, cons
  * @exception KeyboardInterrupt when interrupted; whatever on_chunk left pending.
  */
 
-int openai_client_chat_completions_stream(struct openai_client *client, const sp_val *params,
-					  openai_client_chunk_fn on_chunk, void *ctx, bool *opened)
+int OpenaiClient::chat_completions_stream(const sp_val *params, openai_client_chunk_fn on_chunk,
+					  void *ctx, bool *opened)
 {
 	sp_val *request = params ? spv_copy(params) : spv_dict();
 
 	spv_set_bool(request, "stream", true);
 
-	return openai_client_stream(client, "POST", "/chat/completions", request, on_chunk, ctx,
+	return this->stream("POST", "/chat/completions", request, on_chunk, ctx,
 				    opened);
 }
 
@@ -241,16 +239,15 @@ int openai_client_chat_completions_stream(struct openai_client *client, const sp
  *
  * GET <base_url>models.
  *
- * @param client  The client.
  * @return The list object: {"object": "list", "data": [{"id": ...}, ...]};
  *         NULL with a pending error.
  * @exception APIStatusError, APIConnectionError, APITimeoutError,
  *            APIResponseValidationError as for a chat completion.
  */
 
-sp_val *openai_client_models_list(struct openai_client *client)
+sp_val *OpenaiClient::models_list()
 {
-	return openai_client_request(client, "GET", "/models", NULL);
+	return this->request("GET", "/models", NULL);
 }
 
 /**
@@ -258,7 +255,6 @@ sp_val *openai_client_models_list(struct openai_client *client)
  *
  * POST <base_url>embeddings.
  *
- * @param client  The client.
  * @param params  The request: "model", "input" (a str or a list of str), ...
  * @return The answer: {"data": [{"index": i, "embedding": [...]}, ...],
  *         "usage": ...}; NULL with a pending error.
@@ -266,15 +262,14 @@ sp_val *openai_client_models_list(struct openai_client *client)
  *            APIResponseValidationError as for a chat completion.
  */
 
-sp_val *openai_client_embeddings_create(struct openai_client *client, const sp_val *params)
+sp_val *OpenaiClient::embeddings_create(const sp_val *params)
 {
-	return openai_client_request(client, "POST", "/embeddings", params);
+	return this->request("POST", "/embeddings", params);
 }
 
 /**
  * @brief Sends any request of the API and returns the decoded answer.
  *
- * @param client  The client.
  * @param method  "GET", "POST", "DELETE", ...
  * @param path    Path under the base URL, with or without a leading "/"; an
  *                absolute URL is used as it is.
@@ -286,34 +281,31 @@ sp_val *openai_client_embeddings_create(struct openai_client *client, const sp_v
  *            APIResponseValidationError as for a chat completion.
  */
 
-sp_val *openai_client_request(struct openai_client *client, const char *method, const char *path,
-			      const sp_val *params)
+sp_val *OpenaiClient::request(const char *method, const char *path, const sp_val *params)
 {
-	return client->ops->request(client->self, method, path, params);
+	return this->ops->request(this->self, method, path, params);
 }
 
 /**
  * @brief Sends any request of the API and delivers the streamed answer.
  *
- * @param client    The client.
  * @param method    "POST" in practice.
  * @param path      Path under the base URL.
  * @param params    The request dict; sent as given, so the caller sets "stream".
  * @param on_chunk  Receives each object.
  * @param ctx       Context of on_chunk.
- * @param opened    As for openai_client_chat_completions_stream().
+ * @param opened    As for OpenaiClient::chat_completions_stream().
  * @return 0, or -1 with a pending error.
- * @exception The ones of openai_client_chat_completions_stream().
+ * @exception The ones of OpenaiClient::chat_completions_stream().
  */
 
-int openai_client_stream(struct openai_client *client, const char *method, const char *path,
-			 const sp_val *params, openai_client_chunk_fn on_chunk, void *ctx,
-			 bool *opened)
+int OpenaiClient::stream(const char *method, const char *path, const sp_val *params,
+			 openai_client_chunk_fn on_chunk, void *ctx, bool *opened)
 {
 	if (opened)
 		*opened = false;
 
-	return client->ops->stream(client->self, method, path, params, on_chunk, ctx, opened);
+	return this->ops->stream(this->self, method, path, params, on_chunk, ctx, opened);
 }
 
 /**
@@ -323,7 +315,7 @@ int openai_client_stream(struct openai_client *client, const char *method, const
  *         is pending or it carries none (a connection error, a timeout).
  */
 
-int64_t openai_client_err_status_code(void)
+int64_t OpenaiClient::err_status_code()
 {
 	sp_val *payload;
 
@@ -365,7 +357,7 @@ static const char *header_get(const sp_val *headers, const char *name)
  * @return true when another attempt is due, attempts permitting.
  */
 
-bool openai_client_should_retry(int64_t status, const sp_val *headers)
+bool OpenaiClient::should_retry(int64_t status, const sp_val *headers)
 {
 	const char *should_retry = header_get(headers, "x-should-retry");
 
@@ -391,7 +383,7 @@ bool openai_client_should_retry(int64_t status, const sp_val *headers)
 static bool retry_after(const sp_val *headers, double *out)
 {
 	const char *value = header_get(headers, "retry-after-ms");
-	struct sp_datetime when, now;
+	Datetime when, now;
 
 	if (value && sp_parse_float(value, out)) {
 		*out /= 1000;
@@ -407,7 +399,7 @@ static bool retry_after(const sp_val *headers, double *out)
 	if (sp_parse_float(value, out))
 		return true;
 
-	if (sp_datetime_strptime(value, "%a, %d %b %Y %H:%M:%S GMT", &when) < 0) {
+	if (Datetime::strptime(value, "%a, %d %b %Y %H:%M:%S GMT", &when) < 0) {
 		sp_err_clear();
 
 		return false;
@@ -415,8 +407,8 @@ static bool retry_after(const sp_val *headers, double *out)
 
 	when.aware = true;
 	when.offset = 0;
-	now = sp_datetime_now(true);
-	*out = sp_datetime_diff(&when, &now);
+	now = Datetime::now(true);
+	*out = when.diff(&now);
 
 	return true;
 }
@@ -432,7 +424,7 @@ static bool retry_after(const sp_val *headers, double *out)
  * @return The delay in seconds, never negative.
  */
 
-double openai_client_retry_delay(int64_t retries_taken, const sp_val *headers, double random)
+double OpenaiClient::retry_delay(int64_t retries_taken, const sp_val *headers, double random)
 {
 	double wait, sleep_seconds, timeout;
 
@@ -515,7 +507,7 @@ static sp_val *lower_headers(const sp_val *headers)
  * @exception APIStatusError or its subtype for the status.
  */
 
-void *openai_client_raise_status_error(int64_t status, const sp_val *headers, const char *text)
+void *OpenaiClient::raise_status_error(int64_t status, const sp_val *headers, const char *text)
 {
 	sp_val *body = NULL, *payload, *error;
 	char *message, *stripped;
@@ -580,22 +572,22 @@ static void *raise_connection_error(bool timeout)
  * @param value   Its value; NULL removes it.
  */
 
-static void header_put(struct sp_strv *names, struct sp_strv *values, const char *name,
+static void header_put(Strv *names, Strv *values, const char *name,
 		       const char *value)
 {
 	size_t i;
 
 	for (i = 0; i < names->len; i++) {
 		if (sp_streq(sp_lower(names->items[i]), sp_lower(name))) {
-			sp_strv_pop(names, (int64_t)i);
-			sp_strv_pop(values, (int64_t)i);
+			names->pop((int64_t)i);
+			values->pop((int64_t)i);
 			break;
 		}
 	}
 
 	if (value) {
-		sp_strv_push(names, name);
-		sp_strv_push(values, value);
+		names->push(name);
+		values->push(value);
 	}
 }
 
@@ -607,7 +599,7 @@ static void header_put(struct sp_strv *names, struct sp_strv *values, const char
  * @param headers  Dict of headers, or NULL.
  */
 
-static void header_put_all(struct sp_strv *names, struct sp_strv *values, const sp_val *headers)
+static void header_put_all(Strv *names, Strv *values, const sp_val *headers)
 {
 	const char *key;
 	sp_val *value;
@@ -621,7 +613,7 @@ static void header_put_all(struct sp_strv *names, struct sp_strv *values, const 
  */
 
 struct prepared {
-	struct sp_http_req *req;
+	HttpReq *req;
 	char *body;  /**< JSON body, or NULL. */
 };
 
@@ -636,11 +628,11 @@ struct prepared {
  * @exception ValueError when the body cannot be written as JSON.
  */
 
-static struct prepared *prepare(struct openai_client *client, const char *method,
+static struct prepared *prepare(OpenaiClient *client, const char *method,
 				const char *path, const sp_val *params)
 {
 	struct prepared *p = SP_NEW(struct prepared);
-	struct sp_strv *names = sp_strv_new(), *values = sp_strv_new();
+	Strv *names = Strv::create(), *values = Strv::create();
 	sp_val *body = spv_dict(), *query = spv_copy(client->default_query), *value, *timeout;
 	const char *key, *url;
 	bool option;
@@ -665,9 +657,9 @@ static struct prepared *prepare(struct openai_client *client, const char *method
 		url = sp_cat(client->base_url, path[0] == '/' ? path + 1 : path, NULL);
 
 	if (spv_len(query))
-		url = sp_cat(url, strchr(url, '?') ? "&" : "?", sp_url_encode(query, true), NULL);
+		url = sp_cat(url, strchr(url, '?') ? "&" : "?", Url::encode(query, true), NULL);
 
-	p->req = sp_http_req_new(method, url);
+	p->req = HttpReq::create(method, url);
 
 	header_put(names, values, "Accept", "application/json");
 	header_put(names, values, "Content-Type", "application/json");
@@ -687,7 +679,7 @@ static struct prepared *prepare(struct openai_client *client, const char *method
 	header_put_all(names, values, spv_get(params, "extra_headers"));
 
 	for (i = 0; i < names->len; i++)
-		sp_http_req_header(p->req, names->items[i], values->items[i]);
+		p->req->header(names->items[i], values->items[i]);
 
 	if (!sp_streq(method, "GET") && !sp_streq(method, "HEAD")) {
 		p->body = sp_json_dumps_ex(body, SP_JSON_UNICODE | SP_JSON_COMPACT, -1);
@@ -719,7 +711,7 @@ static struct prepared *prepare(struct openai_client *client, const char *method
  * @return A fresh dict of str.
  */
 
-static sp_val *resp_headers(const struct sp_http_resp *resp)
+static sp_val *resp_headers(const HttpResp *resp)
 {
 	sp_val *result = spv_dict();
 	char *name, *value;
@@ -744,8 +736,8 @@ struct stream_state {
 	bool opened;          /**< The response started with a success status. */
 	bool closed;          /**< The stream was ended on purpose: [DONE] or the callback. */
 	bool failed;          /**< The error pending came from processing an event. */
-	struct sp_buf *error_body; /**< Body of a failed response. */
-	struct sp_sse *sse;
+	Buf *error_body; /**< Body of a failed response. */
+	Sse *sse;
 };
 
 /**
@@ -756,7 +748,7 @@ struct stream_state {
  * @return 0.
  */
 
-static int stream_response(void *ctx, const struct sp_http_resp *resp)
+static int stream_response(void *ctx, const HttpResp *resp)
 {
 	struct stream_state *state = static_cast<struct stream_state*>(ctx);
 
@@ -843,14 +835,14 @@ static int stream_data(void *ctx, const char *data, size_t len)
 	int rc;
 
 	if (!state->opened) {
-		sp_buf_addn(state->error_body, data, len);
+		state->error_body->addn(data, len);
 
 		return 0;
 	}
 
-	sp_sse_feed(state->sse, data, len);
+	state->sse->feed(data, len);
 
-	while ((event = sp_sse_next(state->sse))) {
+	while ((event = state->sse->get_next())) {
 		rc = stream_event(state, event);
 
 		if (rc < 0) {
@@ -905,12 +897,12 @@ static int raise_stream_transport_error(void)
  *         one when a stream was ended on purpose.
  */
 
-static struct sp_http_resp *exchange(struct openai_client *client, const char *method,
+static HttpResp *exchange(OpenaiClient *client, const char *method,
 				     const char *path, const sp_val *params,
 				     struct stream_state *state)
 {
 	struct prepared *p = prepare(client, method, path, params);
-	struct sp_http_resp *resp;
+	HttpResp *resp;
 	sp_val *headers;
 	int64_t retries_taken;
 	bool timeout;
@@ -928,8 +920,8 @@ static struct sp_http_resp *exchange(struct openai_client *client, const char *m
 	for (retries_taken = 0;; retries_taken++) {
 		if (state) {
 			state->opened = false;
-			state->error_body = sp_buf_new();
-			state->sse = sp_sse_new();
+			state->error_body = Buf::create();
+			state->sse = Sse::create();
 		}
 
 		resp = sp_http_request(p->req);
@@ -959,18 +951,18 @@ static struct sp_http_resp *exchange(struct openai_client *client, const char *m
 
 			if (retries_taken < client->max_retries) {
 				client->sleep_fn(client->sleep_ctx,
-						 openai_client_retry_delay(retries_taken, NULL,
-									   sp_random_random(NULL)));
+						 OpenaiClient::retry_delay(retries_taken, NULL,
+									   Random::random(NULL)));
 				SP_PROPAGATE(NULL);
 				continue;
 			}
 
-			return static_cast<struct sp_http_resp*>(raise_connection_error(timeout));
+			return static_cast<HttpResp*>(raise_connection_error(timeout));
 		}
 
 		if (resp->status < 400) {
 			if (state)
-				sp_sse_finish(state->sse);
+				state->sse->finish();
 
 			return resp;
 		}
@@ -978,16 +970,16 @@ static struct sp_http_resp *exchange(struct openai_client *client, const char *m
 		headers = resp_headers(resp);
 
 		if (retries_taken < client->max_retries &&
-		    openai_client_should_retry(resp->status, headers)) {
+		    OpenaiClient::should_retry(resp->status, headers)) {
 			client->sleep_fn(client->sleep_ctx,
-					 openai_client_retry_delay(retries_taken, headers,
-								   sp_random_random(NULL)));
+					 OpenaiClient::retry_delay(retries_taken, headers,
+								   Random::random(NULL)));
 			SP_PROPAGATE(NULL);
 			continue;
 		}
 
-		return static_cast<struct sp_http_resp*>(openai_client_raise_status_error(resp->status, headers,
-							state ? sp_buf_str(state->error_body)
+		return static_cast<HttpResp*>(OpenaiClient::raise_status_error(resp->status, headers,
+							state ? state->error_body->str()
 							      : resp->body));
 	}
 }
@@ -1005,7 +997,7 @@ static struct sp_http_resp *exchange(struct openai_client *client, const char *m
 static sp_val *http_request(void *self, const char *method, const char *path,
 			    const sp_val *params)
 {
-	struct sp_http_resp *resp = exchange(static_cast<struct openai_client*>(self), method, path, params, NULL);
+	HttpResp *resp = exchange(static_cast<OpenaiClient*>(self), method, path, params, NULL);
 	sp_val *value;
 
 	if (!resp)
@@ -1048,7 +1040,7 @@ static int http_stream(void *self, const char *method, const char *path, const s
 		       openai_client_chunk_fn on_chunk, void *ctx, bool *opened)
 {
 	struct stream_state state = { .on_chunk = on_chunk, .ctx = ctx };
-	struct sp_http_resp *resp = exchange(static_cast<struct openai_client*>(self), method, path, params, &state);
+	HttpResp *resp = exchange(static_cast<OpenaiClient*>(self), method, path, params, &state);
 	struct sp_sse_event *event;
 	int rc;
 
@@ -1060,7 +1052,7 @@ static int http_stream(void *self, const char *method, const char *path, const s
 
 	/* A last event closed by the end of the body is still delivered. */
 
-	while ((event = sp_sse_next(state.sse))) {
+	while ((event = state.sse->get_next())) {
 		rc = stream_event(&state, event);
 
 		if (rc < 0)

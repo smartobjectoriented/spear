@@ -102,7 +102,7 @@ sp_val *spv_list(void)
 {
 	sp_val *v = new_val(SPV_LIST);
 
-	v->u.list = sp_vec_new();
+	v->u.list = Vec::create();
 
 	return v;
 }
@@ -117,7 +117,7 @@ sp_val *spv_dict(void)
 {
 	sp_val *v = new_val(SPV_DICT);
 
-	v->u.dict = sp_map_new();
+	v->u.dict = Map::create();
 
 	return v;
 }
@@ -414,54 +414,54 @@ void *spv_as_ptr(const sp_val *v)
  * @param v    Value to write.
  */
 
-static void repr_into(struct sp_buf *buf, const sp_val *v)
+static void repr_into(Buf *buf, const sp_val *v)
 {
 	size_t i;
 
 	switch (spv_kind(v)) {
 	case SPV_NONE:
-		sp_buf_add(buf, "None");
+		buf->add("None");
 		break;
 	case SPV_BOOL:
-		sp_buf_add(buf, v->u.b ? "True" : "False");
+		buf->add(v->u.b ? "True" : "False");
 		break;
 	case SPV_INT:
-		sp_buf_addf(buf, "%lld", (long long)v->u.i);
+		buf->addf("%lld", (long long)v->u.i);
 		break;
 	case SPV_FLOAT:
-		sp_buf_add(buf, sp_float_repr(v->u.f));
+		buf->add(sp_float_repr(v->u.f));
 		break;
 	case SPV_STR:
-		sp_buf_add(buf, sp_repr(v->u.s));
+		buf->add(sp_repr(v->u.s));
 		break;
 	case SPV_LIST:
-		sp_buf_addc(buf, '[');
+		buf->addc('[');
 
 		for (i = 0; i < v->u.list->len; i++) {
 			if (i)
-				sp_buf_add(buf, ", ");
+				buf->add(", ");
 
 			repr_into(buf, static_cast<const sp_val*>(v->u.list->items[i]));
 		}
 
-		sp_buf_addc(buf, ']');
+		buf->addc(']');
 		break;
 	case SPV_DICT:
-		sp_buf_addc(buf, '{');
+		buf->addc('{');
 
 		for (i = 0; i < v->u.dict->len; i++) {
 			if (i)
-				sp_buf_add(buf, ", ");
+				buf->add(", ");
 
-			sp_buf_add(buf, sp_repr(v->u.dict->entries[i].key));
-			sp_buf_add(buf, ": ");
+			buf->add(sp_repr(v->u.dict->entries[i].key));
+			buf->add(": ");
 			repr_into(buf, static_cast<const sp_val*>(v->u.dict->entries[i].value));
 		}
 
-		sp_buf_addc(buf, '}');
+		buf->addc('}');
 		break;
 	case SPV_PTR:
-		sp_buf_addf(buf, "<%s object>", v->tag ? v->tag : "opaque");
+		buf->addf("<%s object>", v->tag ? v->tag : "opaque");
 		break;
 	}
 }
@@ -476,11 +476,11 @@ static void repr_into(struct sp_buf *buf, const sp_val *v)
 
 char *spv_repr(const sp_val *v)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 
 	repr_into(buf, v);
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -579,8 +579,8 @@ bool spv_eq(const sp_val *a, const sp_val *b)
 		for (i = 0; i < a->u.dict->len; i++) {
 			const char *key = a->u.dict->entries[i].key;
 
-			if (!sp_map_has(b->u.dict, key) ||
-			    !spv_eq(static_cast<const sp_val*>(a->u.dict->entries[i].value), static_cast<const sp_val*>(sp_map_get(b->u.dict, key))))
+			if (!b->u.dict->has(key) ||
+			    !spv_eq(static_cast<const sp_val*>(a->u.dict->entries[i].value), static_cast<const sp_val*>(b->u.dict->get(key))))
 				return false;
 		}
 
@@ -676,9 +676,9 @@ sp_val *spv_copy(const sp_val *v)
 	*out = *v;
 
 	if (v->kind == SPV_LIST)
-		out->u.list = sp_vec_copy(v->u.list);
+		out->u.list = v->u.list->copy();
 	else if (v->kind == SPV_DICT)
-		out->u.dict = sp_map_copy(v->u.dict);
+		out->u.dict = v->u.dict->copy();
 
 	return out;
 }
@@ -716,7 +716,7 @@ sp_val *spv_deepcopy(const sp_val *v)
 
 sp_val *spv_at(const sp_val *list, int64_t index)
 {
-	return spv_is_list(list) ? static_cast<sp_val *>(sp_vec_at(list->u.list, index)) : NULL;
+	return spv_is_list(list) ? static_cast<sp_val *>(Vec::at(list->u.list, index)) : NULL;
 }
 
 /**
@@ -743,7 +743,7 @@ static void need(const sp_val *v, enum spv_kind kind, const char *what)
 void spv_append(sp_val *list, sp_val *item)
 {
 	need(list, SPV_LIST, "spv_append");
-	sp_vec_push(list->u.list, item);
+	list->u.list->push(item);
 }
 
 /**
@@ -758,7 +758,7 @@ void spv_extend(sp_val *list, const sp_val *other)
 	need(list, SPV_LIST, "spv_extend");
 
 	if (spv_is_list(other))
-		sp_vec_extend(list->u.list, other->u.list);
+		list->u.list->extend(other->u.list);
 }
 
 /**
@@ -773,7 +773,7 @@ void spv_extend(sp_val *list, const sp_val *other)
 void spv_insert(sp_val *list, int64_t index, sp_val *item)
 {
 	need(list, SPV_LIST, "spv_insert");
-	sp_vec_insert(list->u.list, index, item);
+	list->u.list->insert(index, item);
 }
 
 /**
@@ -790,7 +790,7 @@ sp_val *spv_pop(sp_val *list, int64_t index)
 {
 	need(list, SPV_LIST, "spv_pop");
 
-	return static_cast<sp_val*>(sp_vec_pop(list->u.list, index));
+	return static_cast<sp_val*>(list->u.list->pop(index));
 }
 
 /**
@@ -807,7 +807,7 @@ sp_val *spv_slice(const sp_val *list, int64_t start, int64_t end)
 {
 	sp_val *out = new_val(SPV_LIST);
 
-	out->u.list = sp_vec_slice(spv_is_list(list) ? list->u.list : NULL, start, end);
+	out->u.list = Vec::slice(spv_is_list(list) ? list->u.list : NULL, start, end);
 
 	return out;
 }
@@ -833,7 +833,7 @@ bool spv_contains(const sp_val *v, const sp_val *item)
 
 		return false;
 	case SPV_DICT:
-		return spv_is_str(item) && sp_map_has(v->u.dict, item->u.s);
+		return spv_is_str(item) && v->u.dict->has(item->u.s);
 	case SPV_STR:
 		return spv_is_str(item) && sp_contains(v->u.s, item->u.s);
 	default:
@@ -860,7 +860,7 @@ bool spv_contains_str(const sp_val *v, const char *item)
 }
 
 /**
- * @brief Orders two values with spv_cmp(), for sp_vec_sort().
+ * @brief Orders two values with spv_cmp(), for Vec::sort().
  *
  * @param a    First value.
  * @param b    Second value.
@@ -886,7 +886,7 @@ static int cmp_vals(const void *a, const void *b, void *ctx)
 void spv_sort(sp_val *list, sp_cmp_fn cmp, void *ctx)
 {
 	need(list, SPV_LIST, "spv_sort");
-	sp_vec_sort(list->u.list, cmp ? cmp : cmp_vals, ctx);
+	list->u.list->sort(cmp ? cmp : cmp_vals, ctx);
 }
 
 /**
@@ -896,7 +896,7 @@ void spv_sort(sp_val *list, sp_cmp_fn cmp, void *ctx)
  * @return The list.
  */
 
-sp_val *spv_from_strv(const struct sp_strv *v)
+sp_val *spv_from_strv(const Strv *v)
 {
 	sp_val *list = spv_list();
 	size_t i;
@@ -915,13 +915,13 @@ sp_val *spv_from_strv(const struct sp_strv *v)
  *         spv_to_str() does; empty when list is not a list.
  */
 
-struct sp_strv *spv_to_strv(const sp_val *list)
+Strv *spv_to_strv(const sp_val *list)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 	size_t i;
 
 	for (i = 0; spv_is_list(list) && i < list->u.list->len; i++)
-		sp_strv_push(out, spv_to_str(static_cast<const sp_val*>(list->u.list->items[i])));
+		out->push(spv_to_str(static_cast<const sp_val*>(list->u.list->items[i])));
 
 	return out;
 }
@@ -937,7 +937,7 @@ struct sp_strv *spv_to_strv(const sp_val *list)
 
 sp_val *spv_get(const sp_val *d, const char *key)
 {
-	return spv_is_dict(d) ? static_cast<sp_val *>(sp_map_get(d->u.dict, key)) : NULL;
+	return spv_is_dict(d) ? static_cast<sp_val *>(d->u.dict->get(key)) : NULL;
 }
 
 /**
@@ -951,7 +951,7 @@ sp_val *spv_get(const sp_val *d, const char *key)
 
 bool spv_has(const sp_val *d, const char *key)
 {
-	return spv_is_dict(d) && sp_map_has(d->u.dict, key);
+	return spv_is_dict(d) && d->u.dict->has(key);
 }
 
 /**
@@ -965,7 +965,7 @@ bool spv_has(const sp_val *d, const char *key)
 void spv_set(sp_val *d, const char *key, sp_val *value)
 {
 	need(d, SPV_DICT, "spv_set");
-	sp_map_set(d->u.dict, key, value);
+	d->u.dict->set(key, value);
 }
 
 /**
@@ -1087,7 +1087,7 @@ sp_val *spv_setdefault(sp_val *d, const char *key, sp_val *dflt)
 {
 	need(d, SPV_DICT, "spv_setdefault");
 
-	return static_cast<sp_val*>(sp_map_setdefault(d->u.dict, key, dflt));
+	return static_cast<sp_val*>(d->u.dict->setdefault(key, dflt));
 }
 
 /**
@@ -1100,7 +1100,7 @@ sp_val *spv_setdefault(sp_val *d, const char *key, sp_val *dflt)
 
 sp_val *spv_pop_key(sp_val *d, const char *key)
 {
-	return spv_is_dict(d) ? static_cast<sp_val *>(sp_map_pop(d->u.dict, key)) : NULL;
+	return spv_is_dict(d) ? static_cast<sp_val *>(Map::pop(d->u.dict, key)) : NULL;
 }
 
 /**
@@ -1113,7 +1113,7 @@ sp_val *spv_pop_key(sp_val *d, const char *key)
 
 bool spv_del(sp_val *d, const char *key)
 {
-	return spv_is_dict(d) && sp_map_del(d->u.dict, key);
+	return spv_is_dict(d) && d->u.dict->del(key);
 }
 
 /**
@@ -1129,7 +1129,7 @@ void spv_update(sp_val *d, const sp_val *other)
 	need(d, SPV_DICT, "spv_update");
 
 	if (spv_is_dict(other))
-		sp_map_update(d->u.dict, other->u.dict);
+		d->u.dict->update(other->u.dict);
 }
 
 /**
@@ -1139,9 +1139,9 @@ void spv_update(sp_val *d, const sp_val *other)
  * @return The keys; empty when d is not a dict.
  */
 
-struct sp_strv *spv_keys(const sp_val *d)
+Strv *spv_keys(const sp_val *d)
 {
-	return sp_map_keys(spv_is_dict(d) ? d->u.dict : NULL);
+	return Map::keys(spv_is_dict(d) ? d->u.dict : NULL);
 }
 
 /**
@@ -1149,7 +1149,7 @@ struct sp_strv *spv_keys(const sp_val *d)
  */
 
 struct writer {
-	struct sp_buf *buf;
+	Buf *buf;
 	int flags;
 	int indent;
 };
@@ -1165,7 +1165,7 @@ static void write_string(struct writer *w, const char *s)
 {
 	const char *p = s;
 
-	sp_buf_addc(w->buf, '"');
+	w->buf->addc('"');
 
 	while (*p) {
 		const char *before = p;
@@ -1173,51 +1173,51 @@ static void write_string(struct writer *w, const char *s)
 
 		switch (cp) {
 		case '"':
-			sp_buf_add(w->buf, "\\\"");
+			w->buf->add("\\\"");
 			continue;
 		case '\\':
-			sp_buf_add(w->buf, "\\\\");
+			w->buf->add("\\\\");
 			continue;
 		case '\n':
-			sp_buf_add(w->buf, "\\n");
+			w->buf->add("\\n");
 			continue;
 		case '\r':
-			sp_buf_add(w->buf, "\\r");
+			w->buf->add("\\r");
 			continue;
 		case '\t':
-			sp_buf_add(w->buf, "\\t");
+			w->buf->add("\\t");
 			continue;
 		case '\b':
-			sp_buf_add(w->buf, "\\b");
+			w->buf->add("\\b");
 			continue;
 		case '\f':
-			sp_buf_add(w->buf, "\\f");
+			w->buf->add("\\f");
 			continue;
 		default:
 			break;
 		}
 
 		if (cp < 0x20) {
-			sp_buf_addf(w->buf, "\\u%04x", cp);
+			w->buf->addf("\\u%04x", cp);
 		} else if (cp < 0x80) {
-			sp_buf_addc(w->buf, (char)cp);
+			w->buf->addc((char)cp);
 		} else if (!(w->flags & SP_JSON_UNICODE)) {
 			if (cp >= 0x10000) {
 				cp -= 0x10000;
-				sp_buf_addf(w->buf, "\\u%04x\\u%04x", 0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF));
+				w->buf->addf("\\u%04x\\u%04x", 0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF));
 			} else {
-				sp_buf_addf(w->buf, "\\u%04x", cp);
+				w->buf->addf("\\u%04x", cp);
 			}
 		} else if (cp >= 0xDC80 && cp <= 0xDCFF && p - before == 1) {
 			/* A byte that is not UTF-8 cannot be written as text. */
 
-			sp_buf_add(w->buf, "\xEF\xBF\xBD");
+			w->buf->add("\xEF\xBF\xBD");
 		} else {
-			sp_buf_addn(w->buf, before, (size_t)(p - before));
+			w->buf->addn(before, (size_t)(p - before));
 		}
 	}
 
-	sp_buf_addc(w->buf, '"');
+	w->buf->addc('"');
 }
 
 /**
@@ -1231,10 +1231,10 @@ static void write_newline(struct writer *w, int depth)
 {
 	int i;
 
-	sp_buf_addc(w->buf, '\n');
+	w->buf->addc('\n');
 
 	for (i = 0; i < depth * w->indent; i++)
-		sp_buf_addc(w->buf, ' ');
+		w->buf->addc(' ');
 }
 
 /**
@@ -1268,18 +1268,18 @@ static int write_value(struct writer *w, const sp_val *v, int depth)
 {
 	const char *item_sep = w->indent >= 0 || (w->flags & SP_JSON_COMPACT) ? "," : ", ";
 	const char *key_sep = w->flags & SP_JSON_COMPACT ? ":" : ": ";
-	struct sp_vec *order;
+	Vec *order;
 	size_t i;
 
 	switch (spv_kind(v)) {
 	case SPV_NONE:
-		sp_buf_add(w->buf, "null");
+		w->buf->add("null");
 		return 0;
 	case SPV_BOOL:
-		sp_buf_add(w->buf, v->u.b ? "true" : "false");
+		w->buf->add(v->u.b ? "true" : "false");
 		return 0;
 	case SPV_INT:
-		sp_buf_addf(w->buf, "%lld", (long long)v->u.i);
+		w->buf->addf("%lld", (long long)v->u.i);
 		return 0;
 	case SPV_FLOAT:
 		if ((w->flags & SP_JSON_NO_NAN) && !isfinite(v->u.f))
@@ -1287,11 +1287,11 @@ static int write_value(struct writer *w, const sp_val *v, int depth)
 					    sp_float_repr(v->u.f));
 
 		if (isnan(v->u.f))
-			sp_buf_add(w->buf, "NaN");
+			w->buf->add("NaN");
 		else if (isinf(v->u.f))
-			sp_buf_add(w->buf, v->u.f < 0 ? "-Infinity" : "Infinity");
+			w->buf->add(v->u.f < 0 ? "-Infinity" : "Infinity");
 		else
-			sp_buf_add(w->buf, sp_float_repr(v->u.f));
+			w->buf->add(sp_float_repr(v->u.f));
 
 		return 0;
 	case SPV_STR:
@@ -1299,15 +1299,15 @@ static int write_value(struct writer *w, const sp_val *v, int depth)
 		return 0;
 	case SPV_LIST:
 		if (!v->u.list->len) {
-			sp_buf_add(w->buf, "[]");
+			w->buf->add("[]");
 			return 0;
 		}
 
-		sp_buf_addc(w->buf, '[');
+		w->buf->addc('[');
 
 		for (i = 0; i < v->u.list->len; i++) {
 			if (i)
-				sp_buf_add(w->buf, item_sep);
+				w->buf->add(item_sep);
 
 			if (w->indent >= 0)
 				write_newline(w, depth + 1);
@@ -1319,35 +1319,35 @@ static int write_value(struct writer *w, const sp_val *v, int depth)
 		if (w->indent >= 0)
 			write_newline(w, depth);
 
-		sp_buf_addc(w->buf, ']');
+		w->buf->addc(']');
 		return 0;
 	case SPV_DICT:
 		if (!v->u.dict->len) {
-			sp_buf_add(w->buf, "{}");
+			w->buf->add("{}");
 			return 0;
 		}
 
-		order = sp_vec_new();
+		order = Vec::create();
 
 		for (i = 0; i < v->u.dict->len; i++)
-			sp_vec_push(order, &v->u.dict->entries[i]);
+			order->push(&v->u.dict->entries[i]);
 
 		if (w->flags & SP_JSON_SORT_KEYS)
-			sp_vec_sort(order, cmp_entries, NULL);
+			order->sort(cmp_entries, NULL);
 
-		sp_buf_addc(w->buf, '{');
+		w->buf->addc('{');
 
 		for (i = 0; i < order->len; i++) {
 			const struct sp_map_entry *e = static_cast<const sp_map_entry*>(order->items[i]);
 
 			if (i)
-				sp_buf_add(w->buf, item_sep);
+				w->buf->add(item_sep);
 
 			if (w->indent >= 0)
 				write_newline(w, depth + 1);
 
 			write_string(w, e->key);
-			sp_buf_add(w->buf, key_sep);
+			w->buf->add(key_sep);
 
 			if (write_value(w, static_cast<const sp_val*>(e->value), depth + 1) < 0)
 				return -1;
@@ -1356,7 +1356,7 @@ static int write_value(struct writer *w, const sp_val *v, int depth)
 		if (w->indent >= 0)
 			write_newline(w, depth);
 
-		sp_buf_addc(w->buf, '}');
+		w->buf->addc('}');
 		return 0;
 	case SPV_PTR:
 		if (w->flags & SP_JSON_DEFAULT_STR) {
@@ -1385,12 +1385,12 @@ static int write_value(struct writer *w, const sp_val *v, int depth)
 
 char *sp_json_dumps_ex(const sp_val *v, int flags, int indent)
 {
-	struct writer w = { sp_buf_new(), flags, indent };
+	struct writer w = { Buf::create(), flags, indent };
 
 	if (write_value(&w, v, 0) < 0)
 		return NULL;
 
-	return sp_buf_str(w.buf);
+	return w.buf->str();
 }
 
 /**
@@ -1498,7 +1498,7 @@ static int hex4(const char *p, uint32_t *out)
 
 static char *read_string(struct reader *r)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *start = r->p;
 	uint32_t cp, low;
 
@@ -1512,14 +1512,14 @@ static char *read_string(struct reader *r)
 
 		if (c == '"') {
 			r->p++;
-			return sp_buf_str(buf);
+			return buf->str();
 		}
 
 		if (c < 0x20 && !r->lax)
 			return static_cast<char*>(json_error(r, "Invalid control character at", r->p));
 
 		if (c != '\\') {
-			sp_buf_addc(buf, (char)c);
+			buf->addc((char)c);
 			r->p++;
 			continue;
 		}
@@ -1528,28 +1528,28 @@ static char *read_string(struct reader *r)
 
 		switch (*r->p) {
 		case '"':
-			sp_buf_addc(buf, '"');
+			buf->addc('"');
 			break;
 		case '\\':
-			sp_buf_addc(buf, '\\');
+			buf->addc('\\');
 			break;
 		case '/':
-			sp_buf_addc(buf, '/');
+			buf->addc('/');
 			break;
 		case 'b':
-			sp_buf_addc(buf, '\b');
+			buf->addc('\b');
 			break;
 		case 'f':
-			sp_buf_addc(buf, '\f');
+			buf->addc('\f');
 			break;
 		case 'n':
-			sp_buf_addc(buf, '\n');
+			buf->addc('\n');
 			break;
 		case 'r':
-			sp_buf_addc(buf, '\r');
+			buf->addc('\r');
 			break;
 		case 't':
-			sp_buf_addc(buf, '\t');
+			buf->addc('\t');
 			break;
 		case 'u':
 			if (hex4(r->p + 1, &cp) < 0)
@@ -1565,7 +1565,7 @@ static char *read_string(struct reader *r)
 
 			/* NUL cannot live in a C string. */
 
-			sp_buf_addcp(buf, cp ? cp : 0xFFFD);
+			buf->addcp(cp ? cp : 0xFFFD);
 			break;
 		default:
 			return static_cast<char*>(json_error(r, "Invalid \\escape", r->p - 1));

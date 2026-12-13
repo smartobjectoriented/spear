@@ -27,6 +27,8 @@
 
 #include <client/retrieval/vector_store.h>
 
+class EmbeddingModel;
+
 /**
  * @brief A configured remote embedder produced no vectors.
  *
@@ -91,11 +93,21 @@ SP_EXC_DECLARE(EmbeddingEndpointError);
  * not at all, they cost recall.
  */
 
-struct embedding_model {
+class EmbeddingModel {
+public:
 	const char *name;            /**< Model identifier, also the name asked of the endpoint. */
 	const char *document_prefix; /**< Prepended to every corpus text. */
 	const char *query_prefix;    /**< Prepended to a query. */
 	bool trust_remote_code;      /**< Whether the model ships code of its own to run. */
+
+	/**
+	 * @brief Looks a model up in the registry.
+	 *
+	 * @param name  Model identifier.
+	 * @return Its entry; NULL when the registry does not have it.
+	 */
+
+	static const EmbeddingModel *find(const char *name);
 };
 
 /**
@@ -105,16 +117,7 @@ struct embedding_model {
  * @return The entries in registry order, EMBEDDING_DEFAULT first.
  */
 
-const struct embedding_model *embedding_models(size_t *count);
-
-/**
- * @brief Looks a model up in the registry.
- *
- * @param name  Model identifier.
- * @return Its entry; NULL when the registry does not have it.
- */
-
-const struct embedding_model *embedding_model_find(const char *name);
+const EmbeddingModel *embedding_models(size_t *count);
 
 /**
  * @brief Gives the file naming the active embedder.
@@ -186,7 +189,7 @@ const char *embedding_active_model(void);
  * @return true when the cache holds a directory for the model.
  */
 
-bool embedding_is_cached(const char *model, const struct sp_map *env);
+bool embedding_is_cached(const char *model, const Map *env);
 
 /**
  * @brief Gives the local model cache, resolved in the documented order.
@@ -196,7 +199,7 @@ bool embedding_is_cached(const char *model, const struct sp_map *env);
  *         under XDG_CACHE_HOME, or under ~/.cache.
  */
 
-const char *embedding_hub_cache_dir(const struct sp_map *env);
+const char *embedding_hub_cache_dir(const Map *env);
 
 /**
  * @brief Decides whether the model hub is kept out of a load.
@@ -209,7 +212,7 @@ const char *embedding_hub_cache_dir(const struct sp_map *env);
  *         choice is left alone. Otherwise whether the model is cached.
  */
 
-bool embedding_should_go_offline(const char *model, const struct sp_map *env);
+bool embedding_should_go_offline(const char *model, const Map *env);
 
 /**
  * @brief Tells whether a model already answered in this process, without asking it.
@@ -255,7 +258,7 @@ const char *embedding_endpoint_url(void);
  * @exception KeyboardInterrupt when interrupted between two batches.
  */
 
-struct vector_store_vectors *embedding_endpoint_embed(const struct sp_strv *texts,
+VectorStoreVectors *embedding_endpoint_embed(const Strv *texts,
 						      const sp_val *semantics, bool progress);
 
 /**
@@ -278,7 +281,7 @@ const char *embedding_remote_target(void);
  *         environment variables expanded; else an empty vector.
  */
 
-struct sp_strv *embedding_remote_ssh_opts(void);
+Strv *embedding_remote_ssh_opts(void);
 
 /**
  * @brief Gives the worker command to run on the remote host.
@@ -292,7 +295,7 @@ struct sp_strv *embedding_remote_ssh_opts(void);
  * @exception ValueError when the command has an unbalanced quote.
  */
 
-struct sp_strv *embedding_remote_command(void);
+Strv *embedding_remote_command(void);
 
 /**
  * @brief Gathers everything the encoding of a corpus text needs.
@@ -321,7 +324,7 @@ sp_val *embedding_document_semantics(const char *model, int64_t batch_size);
  *         EMBEDDING_PROTOCOL_KEY and "texts".
  */
 
-struct sp_bytes embedding_protocol_request(const struct sp_strv *texts, const sp_val *semantics);
+struct sp_bytes embedding_protocol_request(const Strv *texts, const sp_val *semantics);
 
 /**
  * @brief Reads the vectors out of a worker's standard output.
@@ -339,7 +342,7 @@ struct sp_bytes embedding_protocol_request(const struct sp_strv *texts, const sp
  * @exception RemoteEmbeddingError for each of the refusals above.
  */
 
-struct vector_store_vectors *embedding_protocol_response(const uint8_t *raw, size_t raw_len,
+VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_len,
 							 int64_t expected, const char *target);
 
 /**
@@ -362,7 +365,7 @@ struct vector_store_vectors *embedding_protocol_response(const uint8_t *raw, siz
  * @exception ValueError when SPEAR_EMBED_REMOTE_BATCH is not a number.
  */
 
-struct vector_store_vectors *embedding_embed_remote(const struct sp_strv *texts,
+VectorStoreVectors *embedding_embed_remote(const Strv *texts,
 						    const char *model, const char *target,
 						    int64_t batch_size, bool progress);
 
@@ -385,7 +388,7 @@ struct vector_store_vectors *embedding_embed_remote(const struct sp_strv *texts,
  * @exception KeyError when the registry does not have the model.
  */
 
-struct vector_store_vectors *embedding_embed_documents(const struct sp_strv *texts,
+VectorStoreVectors *embedding_embed_documents(const Strv *texts,
 						       const char *model, int64_t batch_size,
 						       bool progress);
 
@@ -418,7 +421,7 @@ float *embedding_embed_query(const char *text, const char *model, size_t *dim);
  * @exception InvalidArgumentError when the name is refused.
  */
 
-struct vector_collection *embedding_create_collection(struct vector_store *client,
+VectorCollection *embedding_create_collection(VectorStore *client,
 						      const char *name, const char *model);
 
 /**
@@ -429,7 +432,7 @@ struct vector_collection *embedding_create_collection(struct vector_store *clien
  *         is missing or the metadata cannot be read.
  */
 
-const char *embedding_collection_model(const struct vector_collection *collection);
+const char *embedding_collection_model(const VectorCollection *collection);
 
 /**
  * @brief Creates a working collection beside `name`, which stays untouched.
@@ -445,7 +448,7 @@ const char *embedding_collection_model(const struct vector_collection *collectio
  * @exception InvalidArgumentError when the name is refused.
  */
 
-struct vector_collection *embedding_staged_collection(struct vector_store *client,
+VectorCollection *embedding_staged_collection(VectorStore *client,
 						      const char *name, const char *model);
 
 /**
@@ -461,6 +464,6 @@ struct vector_collection *embedding_staged_collection(struct vector_store *clien
  * @exception NotFoundError when there is no working collection.
  */
 
-struct vector_collection *embedding_commit_staged(struct vector_store *client, const char *name);
+VectorCollection *embedding_commit_staged(VectorStore *client, const char *name);
 
 #endif

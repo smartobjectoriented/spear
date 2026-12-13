@@ -33,12 +33,12 @@ static const char *const normative_words[] = {
  *         "standard.cite", in that order; shared, never modified.
  */
 
-const struct sp_strv *evidence_bootstrap_standard_tools(void)
+const Strv *evidence_bootstrap_standard_tools(void)
 {
-	static struct sp_strv *tools;
+	static Strv *tools;
 
 	if (!tools)
-		tools = sp_strv_of("standard.search", "standard.fetch", "standard.get_structure",
+		tools = Strv::of("standard.search", "standard.fetch", "standard.get_structure",
 				   "standard.cite", NULL);
 
 	return tools;
@@ -69,7 +69,7 @@ bool evidence_bootstrap_is_normative_turn(const char *question, bool bound)
 		return false;
 
 	for (i = 0; i < SP_ARRAY_LEN(normative_words); i++) {
-		if (sp_re_search_p(sp_fmt("\\b%s\\b", normative_words[i]), 0, lowered))
+		if (Re::search_p(sp_fmt("\\b%s\\b", normative_words[i]), 0, lowered))
 			return true;
 	}
 
@@ -85,11 +85,11 @@ bool evidence_bootstrap_is_normative_turn(const char *question, bool bound)
 
 bool evidence_bootstrap_used_standard_tools(const sp_val *calls)
 {
-	const struct sp_strv *tools = evidence_bootstrap_standard_tools();
+	const Strv *tools = evidence_bootstrap_standard_tools();
 	sp_val *call;
 
 	SPV_LIST_FOREACH(calls, call) {
-		if (sp_strv_contains(tools, spv_str_or(spv_get(call, "tool"), "")))
+		if (tools->contains(spv_str_or(spv_get(call, "tool"), "")))
 			return true;
 	}
 
@@ -145,11 +145,11 @@ bool evidence_bootstrap_should_bootstrap(const char *question, const sp_val *cal
 
 void evidence_bootstrap_route(const char *question, const char **tool, sp_val **arguments)
 {
-	struct sp_match *found = sp_re_search_p(STRUCTURE_ID, 0, question);
+	Match *found = Re::search_p(STRUCTURE_ID, 0, question);
 
 	if (found) {
 		*tool = "standard.get_structure";
-		*arguments = spv_dict_of("definition_id", spv_str(sp_match_group(found, 0)), NULL);
+		*arguments = spv_dict_of("definition_id", spv_str(Match::group(found, 0)), NULL);
 
 		return;
 	}

@@ -8,19 +8,9 @@
 #include <common/sp_coll.h>
 #include <common/sp_str.h>
 
-/**
- * @brief One named logger.
- */
-
-struct sp_logger {
-	const char *name; /**< Dotted name, "root" for the root. */
-	int level;        /**< Own level, SP_LOG_NOTSET to inherit. */
-	bool is_root;
-};
-
 static pthread_mutex_t log_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct sp_logger root_logger = { "root", SP_LOG_WARNING, true };
-static struct sp_map *loggers; /* name -> struct sp_logger */
+static Logger root_logger = { "root", SP_LOG_WARNING, true };
+static Map *loggers; /* name -> Logger */
 static bool configured;
 static sp_log_sink_fn log_sink;
 static void *log_sink_ctx;
@@ -35,9 +25,9 @@ static void *log_sink_ctx;
  * @return The logger, never NULL.
  */
 
-struct sp_logger *sp_log_get(const char *name)
+Logger *sp_log_get(const char *name)
 {
-	struct sp_logger *logger;
+	Logger *logger;
 
 	if (sp_empty(name) || sp_streq(name, "root"))
 		return &root_logger;
@@ -45,14 +35,14 @@ struct sp_logger *sp_log_get(const char *name)
 	pthread_mutex_lock(&log_lock);
 
 	if (!loggers)
-		loggers = sp_map_new();
+		loggers = Map::create();
 
-	logger = static_cast<sp_logger*>(sp_map_get(loggers, name));
+	logger = static_cast<Logger*>(loggers->get(name));
 
 	if (!logger) {
-		logger = SP_NEW(struct sp_logger);
+		logger = SP_NEW(Logger);
 		logger->name = sp_strdup(name);
-		sp_map_set(loggers, logger->name, logger);
+		loggers->set(logger->name, logger);
 	}
 
 	pthread_mutex_unlock(&log_lock);
@@ -63,26 +53,24 @@ struct sp_logger *sp_log_get(const char *name)
 /**
  * @brief Name of a logger.
  *
- * @param logger  Logger.
  * @return Its name, "root" for the root logger.
  */
 
-const char *sp_logger_name(const struct sp_logger *logger)
+const char *Logger::get_name() const
 {
-	return logger->name;
+	return this->name;
 }
 
 /**
  * @brief Sets the level of one logger: logger.setLevel(level).
  *
- * @param logger  Logger.
  * @param level   Lowest level it lets through; SP_LOG_NOTSET to inherit again.
  */
 
-void sp_logger_set_level(struct sp_logger *logger, int level)
+void Logger::set_level(int level)
 {
 	pthread_mutex_lock(&log_lock);
-	logger->level = level;
+	this->level = level;
 	pthread_mutex_unlock(&log_lock);
 }
 
@@ -93,7 +81,7 @@ void sp_logger_set_level(struct sp_logger *logger, int level)
  * @return The level of the logger or of its nearest ancestor that has one.
  */
 
-static int effective_level_locked(const struct sp_logger *logger)
+static int effective_level_locked(const Logger *logger)
 {
 	char *name;
 	char *dot;
@@ -104,10 +92,10 @@ static int effective_level_locked(const struct sp_logger *logger)
 	name = sp_strdup(logger->name);
 
 	while ((dot = strrchr(name, '.')) != NULL) {
-		const struct sp_logger *parent;
+		const Logger *parent;
 
 		*dot = '\0';
-		parent = static_cast<const sp_logger*>(sp_map_get(loggers, name));
+		parent = static_cast<const Logger*>(loggers->get(name));
 
 		if (parent && parent->level)
 			return parent->level;
@@ -119,17 +107,16 @@ static int effective_level_locked(const struct sp_logger *logger)
 /**
  * @brief Level a logger really applies: logger.getEffectiveLevel().
  *
- * @param logger  Logger.
  * @return Its own level, else the one of the nearest ancestor that has one;
  *         the root starts at SP_LOG_WARNING.
  */
 
-int sp_logger_effective_level(const struct sp_logger *logger)
+int Logger::effective_level() const
 {
 	int level;
 
 	pthread_mutex_lock(&log_lock);
-	level = effective_level_locked(logger);
+	level = effective_level_locked(this);
 	pthread_mutex_unlock(&log_lock);
 
 	return level;
@@ -138,14 +125,13 @@ int sp_logger_effective_level(const struct sp_logger *logger)
 /**
  * @brief Tells whether a record of this level would be processed.
  *
- * @param logger  Logger.
  * @param level   Level of the record.
  * @return true when level reaches the effective level.
  */
 
-bool sp_logger_enabled_for(const struct sp_logger *logger, int level)
+bool Logger::enabled_for(int level) const
 {
-	return level >= sp_logger_effective_level(logger);
+	return level >= this->effective_level();
 }
 
 /**
@@ -179,13 +165,12 @@ const char *sp_log_level_name(int level)
 /**
  * @brief Logs one record from a va_list.
  *
- * @param logger  Logger.
  * @param level   Level of the record.
  * @param fmt     printf format of the message.
  * @param ap      Arguments of the format.
  */
 
-void sp_logger_vlog(struct sp_logger *logger, int level, const char *fmt, va_list ap)
+void Logger::vlog(int level, const char *fmt, va_list ap)
 {
 	sp_log_sink_fn sink;
 	void *sink_ctx;
@@ -194,7 +179,7 @@ void sp_logger_vlog(struct sp_logger *logger, int level, const char *fmt, va_lis
 	bool prefixed;
 
 	pthread_mutex_lock(&log_lock);
-	wanted = level >= effective_level_locked(logger);
+	wanted = level >= effective_level_locked(this);
 
 	/* Unconfigured, the only output is a last resort that starts at WARNING. */
 
@@ -212,7 +197,7 @@ void sp_logger_vlog(struct sp_logger *logger, int level, const char *fmt, va_lis
 	line = sp_vfmt(fmt, ap);
 
 	if (prefixed)
-		line = sp_fmt("%s:%s:%s", sp_log_level_name(level), logger->name, line);
+		line = sp_fmt("%s:%s:%s", sp_log_level_name(level), this->name, line);
 
 	if (sink) {
 		sink(sink_ctx, line);
@@ -232,97 +217,91 @@ void sp_logger_vlog(struct sp_logger *logger, int level, const char *fmt, va_lis
 /**
  * @brief Logs one record: logger.log(level, fmt, ...).
  *
- * @param logger  Logger.
  * @param level   Level of the record.
  * @param fmt     printf format of the message.
  */
 
-void sp_logger_log(struct sp_logger *logger, int level, const char *fmt, ...)
+void Logger::log(int level, const char *fmt, ...)
 {
 	va_list ap;
 
 	va_start(ap, fmt);
-	sp_logger_vlog(logger, level, fmt, ap);
+	this->vlog(level, fmt, ap);
 	va_end(ap);
 }
 
 /**
  * @brief Logs at SP_LOG_DEBUG.
  *
- * @param logger  Logger.
  * @param fmt     printf format of the message.
  */
 
-void sp_logger_debug(struct sp_logger *logger, const char *fmt, ...)
+void Logger::debug(const char *fmt, ...)
 {
 	va_list ap;
 
 	va_start(ap, fmt);
-	sp_logger_vlog(logger, SP_LOG_DEBUG, fmt, ap);
+	this->vlog(SP_LOG_DEBUG, fmt, ap);
 	va_end(ap);
 }
 
 /**
  * @brief Logs at SP_LOG_INFO.
  *
- * @param logger  Logger.
  * @param fmt     printf format of the message.
  */
 
-void sp_logger_info(struct sp_logger *logger, const char *fmt, ...)
+void Logger::info(const char *fmt, ...)
 {
 	va_list ap;
 
 	va_start(ap, fmt);
-	sp_logger_vlog(logger, SP_LOG_INFO, fmt, ap);
+	this->vlog(SP_LOG_INFO, fmt, ap);
 	va_end(ap);
 }
 
 /**
  * @brief Logs at SP_LOG_WARNING.
  *
- * @param logger  Logger.
  * @param fmt     printf format of the message.
  */
 
-void sp_logger_warning(struct sp_logger *logger, const char *fmt, ...)
+void Logger::warning(const char *fmt, ...)
 {
 	va_list ap;
 
 	va_start(ap, fmt);
-	sp_logger_vlog(logger, SP_LOG_WARNING, fmt, ap);
+	this->vlog(SP_LOG_WARNING, fmt, ap);
 	va_end(ap);
 }
 
 /**
  * @brief Logs at SP_LOG_ERROR.
  *
- * @param logger  Logger.
  * @param fmt     printf format of the message.
  */
 
-void sp_logger_error(struct sp_logger *logger, const char *fmt, ...)
+void Logger::error(const char *fmt, ...)
 {
 	va_list ap;
 
 	va_start(ap, fmt);
-	sp_logger_vlog(logger, SP_LOG_ERROR, fmt, ap);
+	this->vlog(SP_LOG_ERROR, fmt, ap);
 	va_end(ap);
 }
 
 /**
  * @brief Logs at SP_LOG_CRITICAL.
  *
- * @param logger  Logger.
  * @param fmt     printf format of the message.
  */
 
-void sp_logger_critical(struct sp_logger *logger, const char *fmt, ...)
+void Logger::critical(const char *fmt, ...)
 {
 	va_list ap;
 
 	va_start(ap, fmt);
-	sp_logger_vlog(logger, SP_LOG_CRITICAL, fmt, ap);
+	this->vlog(SP_LOG_CRITICAL, fmt, ap);
 	va_end(ap);
 }
 

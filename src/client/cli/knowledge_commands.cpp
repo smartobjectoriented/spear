@@ -19,7 +19,7 @@
 
 /** @brief The store opened for this session, or NULL before the first call. */
 
-static struct knowledge_store *opened_store;
+static KnowledgeStore *opened_store;
 
 /**
  * @brief Directory of the shipped skills.
@@ -50,7 +50,7 @@ const char *knowledge_commands_own_skills_dir(void)
 	static bool settled;
 
 	if (!settled) {
-		dir = skill_library_own_directory(knowledge_commands_skills_dir(),
+		dir = Skill::library_own_directory(knowledge_commands_skills_dir(),
 						  chat_settings_state_dir());
 		settled = true;
 	}
@@ -61,12 +61,12 @@ const char *knowledge_commands_own_skills_dir(void)
 /**
  * @brief Loads the library a session works from: the shipped skills and the user's.
  *
- * @return The skills: struct skill *.
+ * @return The skills: Skill *.
  */
 
-struct sp_vec *knowledge_commands_load_skills(void)
+Vec *knowledge_commands_load_skills(void)
 {
-	return skill_library_load_layered(knowledge_commands_skills_dir(),
+	return Skill::library_load_layered(knowledge_commands_skills_dir(),
 					  knowledge_commands_own_skills_dir());
 }
 
@@ -83,19 +83,19 @@ struct sp_vec *knowledge_commands_load_skills(void)
  */
 
 char *knowledge_commands_skill_save(const char *name, const char *content,
-				    const char *description, const struct sp_strv *scope,
-				    const struct sp_strv *requires_)
+				    const char *description, const Strv *scope,
+				    const Strv *requires_)
 {
 	struct skill_library_save_opts opts = {
 		.description = description ? description : "",
 		.scope = scope,
 		.requires_ = requires_,
 	};
-	struct skill *skill;
-	struct sp_vec *library;
+	Skill *skill;
+	Vec *library;
 	const char *revised;
 
-	skill = skill_library_save_layered(knowledge_commands_skills_dir(),
+	skill = Skill::library_save_layered(knowledge_commands_skills_dir(),
 					   knowledge_commands_own_skills_dir(), name, content, &opts);
 
 	if (!skill) {
@@ -129,29 +129,29 @@ char *knowledge_commands_skill_save(const char *name, const char *content,
  * @return The skills: struct knowledge_commands_library_skill *.
  */
 
-struct sp_vec *knowledge_commands_library_skills(void)
+Vec *knowledge_commands_library_skills(void)
 {
-	struct sp_vec *skills = knowledge_commands_load_skills();
-	struct sp_vec *out;
+	Vec *skills = knowledge_commands_load_skills();
+	Vec *out;
 	size_t i;
 
 	if (!skills)
 		return NULL;
 
-	out = sp_vec_new();
+	out = Vec::create();
 
 	for (i = 0; i < skills->len; i++) {
-		const struct skill *skill = static_cast<const struct skill*>(skills->items[i]);
+		const Skill *skill = static_cast<const Skill*>(skills->items[i]);
 		struct knowledge_commands_library_skill *entry;
 
-		if (skill_library_missing_requirements(skill, NULL, NULL)->len)
+		if (skill->library_missing_requirements(NULL, NULL)->len)
 			continue;
 
 		entry = SP_NEW(struct knowledge_commands_library_skill);
 		entry->name = skill->name;
-		entry->document = skill_document(skill);
-		entry->scope = skill->scope_declared && skill->scope ? skill->scope : sp_strv_new();
-		sp_vec_push(out, entry);
+		entry->document = skill->document();
+		entry->scope = skill->scope_declared && skill->scope ? skill->scope : Strv::create();
+		out->push(entry);
 	}
 
 	return out;
@@ -180,8 +180,8 @@ static char *collapse(const char *text)
 
 char *knowledge_commands_remember_fact(const char *note)
 {
-	struct knowledge_store *store;
-	struct record *same, *record;
+	KnowledgeStore *store;
+	Record *same, *record;
 	const char *here;
 	char *statement;
 	bool configured;
@@ -192,7 +192,7 @@ char *knowledge_commands_remember_fact(const char *note)
 
 	here = knowledge_commands_current_workspace()->workspace_id;
 	statement = collapse(note);
-	same = knowledge_store_duplicate(store, here, KIND_PROJECT_FACT,
+	same = store->duplicate(here, KIND_PROJECT_FACT,
 					 sp_cpslice(statement, 0, 60), statement, NULL);
 
 	if (same)
@@ -202,7 +202,7 @@ char *knowledge_commands_remember_fact(const char *note)
 	if (sp_err())
 		return NULL;
 
-	record = knowledge_store_add(store, here, KIND_PROJECT_FACT, "", statement,
+	record = store->add(here, KIND_PROJECT_FACT, "", statement,
 				     PROVENANCE_USER_CONFIRMED, NULL);
 
 	if (!record) {
@@ -217,7 +217,7 @@ char *knowledge_commands_remember_fact(const char *note)
 		return msg;
 	}
 
-	configured = sp_re_search_p("\\b(?:build|test|validation)\\s+command\\b", SP_RE_I,
+	configured = Re::search_p("\\b(?:build|test|validation)\\s+command\\b", SP_RE_I,
 				    statement) != NULL;
 
 	return sp_fmt("%s stored as workspace knowledge for %s [%s, %s]%s", record->record_id, here,
@@ -241,8 +241,8 @@ char *knowledge_commands_remember_fact(const char *note)
 
 char *knowledge_commands_propose_knowledge(const char *note)
 {
-	struct knowledge_store *store;
-	struct record *record;
+	KnowledgeStore *store;
+	Record *record;
 	const char *here;
 
 	store = knowledge_commands_knowledge_store(chat_settings_trace(), "", NULL);
@@ -250,7 +250,7 @@ char *knowledge_commands_propose_knowledge(const char *note)
 		return NULL;
 
 	here = knowledge_commands_current_workspace()->workspace_id;
-	record = knowledge_store_add(store, here, KIND_PROJECT_FACT, "", collapse(note),
+	record = store->add(here, KIND_PROJECT_FACT, "", collapse(note),
 				     PROVENANCE_MODEL_DERIVED, NULL);
 
 	if (!record) {
@@ -281,7 +281,7 @@ char *knowledge_commands_propose_knowledge(const char *note)
 char *knowledge_commands_legacy_notes_notice(void)
 {
 	const char *path = session_workspace_memories_file();
-	struct sp_vec *notes;
+	Vec *notes;
 	int64_t count = 0;
 	size_t i;
 
@@ -298,7 +298,7 @@ char *knowledge_commands_legacy_notes_notice(void)
 	}
 
 	for (i = 0; i < notes->len; i++)
-		if (((const struct memory_record *)notes->items[i])->active)
+		if (((const MemoryRecord *)notes->items[i])->active)
 			count++;
 
 	if (!count)
@@ -314,7 +314,7 @@ char *knowledge_commands_legacy_notes_notice(void)
  */
 
 struct audit_target {
-	struct trace_emitter *trace; /**< The trace, or NULL for none. */
+	TraceEmitter *trace; /**< The trace, or NULL for none. */
 	const char *task_id;         /**< Task the events belong to. */
 	const char *session_id;      /**< Session they belong to, or NULL. */
 };
@@ -342,7 +342,7 @@ static void audit(void *ctx, const char *kind, sp_val *metadata)
 	fields.session_id = target->session_id;
 	fields.status = EVENT_STATUS_OK;
 	fields.metadata = spv_copy(metadata);
-	trace_emitter_emit(target->trace, type, target->task_id, &fields);
+	target->trace->emit(type, target->task_id, &fields);
 }
 
 /**
@@ -358,7 +358,7 @@ static void audit(void *ctx, const char *kind, sp_val *metadata)
  * @exception Exception when the store cannot be opened.
  */
 
-struct knowledge_store *knowledge_commands_knowledge_store(struct trace_emitter *trace,
+KnowledgeStore *knowledge_commands_knowledge_store(TraceEmitter *trace,
 							   const char *task_id,
 							   const char *session_id)
 {
@@ -367,9 +367,9 @@ struct knowledge_store *knowledge_commands_knowledge_store(struct trace_emitter 
 
 	if (!opened_store || !sp_streq(opened_store->path, path)) {
 		if (opened_store)
-			knowledge_store_close(opened_store);
+			opened_store->close();
 
-		opened_store = knowledge_store_new(path, workspace_knowledge_default_common_path(),
+		opened_store = KnowledgeStore::create(path, workspace_knowledge_default_common_path(),
 						   false, NULL, NULL);
 		if (!opened_store)
 			return NULL;
@@ -391,7 +391,7 @@ struct knowledge_store *knowledge_commands_knowledge_store(struct trace_emitter 
  * @return The workspace.
  */
 
-struct workspace_context *knowledge_commands_current_workspace(void)
+WorkspaceContext *knowledge_commands_current_workspace(void)
 {
 	sp_val *projects = corpus_registry_load_projects();
 	bool registered;
@@ -403,7 +403,7 @@ struct workspace_context *knowledge_commands_current_workspace(void)
 
 	registered = spv_has(projects, session_workspace_project());
 
-	return workspace_context_from_session(session_workspace_project(), spv_dict(), registered,
+	return WorkspaceContext::from_session(session_workspace_project(), spv_dict(), registered,
 					      session_workspace_project_root(),
 					      session_workspace_corpus_root(), NULL, NULL);
 }
@@ -437,18 +437,18 @@ static const char *kind_value(const char *name)
 /**
  * @brief Joins the ids of records.
  *
- * @param records  The records (struct record *).
+ * @param records  The records (Record *).
  * @param sep      Separator.
  * @return The ids joined by sep.
  */
 
-static char *ids_of(const struct sp_vec *records, const char *sep)
+static char *ids_of(const Vec *records, const char *sep)
 {
-	struct sp_strv *ids = sp_strv_new();
+	Strv *ids = Strv::create();
 	size_t i;
 
 	for (i = 0; i < records->len; i++)
-		sp_strv_push(ids, ((const struct record *)records->items[i])->record_id);
+		ids->push(((const Record *)records->items[i])->record_id);
 
 	return sp_join(sep, ids);
 }
@@ -462,7 +462,7 @@ static char *ids_of(const struct sp_vec *records, const char *sep)
  * @return The text; NULL with a pending error.
  */
 
-static char *command_list(struct knowledge_store *store, struct workspace_context *workspace,
+static char *command_list(KnowledgeStore *store, WorkspaceContext *workspace,
 			  const char *arguments)
 {
 	static const char *const flags[] = { "all", "proposed", "stale", "revoked" };
@@ -470,14 +470,14 @@ static char *command_list(struct knowledge_store *store, struct workspace_contex
 						 LIFECYCLE_REVOKED };
 	enum lifecycle active = LIFECYCLE_ACTIVE;
 	const enum lifecycle *lifecycles = &active;
-	struct sp_strv *words = sp_split(arguments, NULL);
-	struct sp_strv *lines = sp_strv_new();
+	Strv *words = sp_split(arguments, NULL);
+	Strv *lines = Strv::create();
 	const char *here = workspace->workspace_id;
-	struct sp_vec *records;
+	Vec *records;
 	size_t n = 1, i;
 
 	for (i = 0; i < SP_ARRAY_LEN(flags); i++) {
-		if (!sp_strv_contains(words, sp_cat("--", flags[i], NULL)))
+		if (!words->contains(sp_cat("--", flags[i], NULL)))
 			continue;
 
 		lifecycles = i ? &wanted[i - 1] : NULL;
@@ -485,21 +485,21 @@ static char *command_list(struct knowledge_store *store, struct workspace_contex
 		break;
 	}
 
-	if (!knowledge_store_validate(store, here, workspace->root))
+	if (!store->validate(here, workspace->root))
 		return NULL;
 
-	records = knowledge_store_list(store, here, lifecycles, n);
+	records = store->list(here, lifecycles, n);
 	if (!records)
 		return NULL;
 
 	for (i = 0; i < records->len; i++) {
-		const struct record *record = static_cast<const struct record*>(records->items[i]);
-		const char *layer = knowledge_store_layer(store, here, record->record_id);
+		const Record *record = static_cast<const Record*>(records->items[i]);
+		const char *layer = store->layer(here, record->record_id);
 
 		if (sp_err())
 			return NULL;
 
-		sp_strv_push(lines, sp_fmt("%s  [%s, %s%s]",
+		lines->push(sp_fmt("%s  [%s, %s%s]",
 					   workspace_knowledge_summary(
 						   record, WORKSPACE_KNOWLEDGE_SUMMARY_CHARS, true),
 					   lifecycle_str(record->lifecycle),
@@ -523,18 +523,18 @@ static char *command_list(struct knowledge_store *store, struct workspace_contex
  * @return The text; NULL with a pending error, KnowledgeError included.
  */
 
-static char *command_add(struct knowledge_store *store, struct workspace_context *workspace,
-			 struct sp_map *options, const char *text)
+static char *command_add(KnowledgeStore *store, WorkspaceContext *workspace,
+			 Map *options, const char *text)
 {
 	static const char *const known[] = { "kind", "subject", "tags", "path", "source", "quote" };
 	struct knowledge_store_add_opts opts = { 0 };
 	enum provenance provenance = PROVENANCE_USER_CONFIRMED;
-	struct sp_strv *names = sp_strv_sorted(sp_map_keys(options));
-	struct sp_strv *tags = sp_strv_new(), *pieces;
+	Strv *names = (Map::keys(options))->sorted();
+	Strv *tags = Strv::create(), *pieces;
 	const char *here = workspace->workspace_id;
 	const char *kind_name, *source;
-	struct sp_vec *clashes, *clash = NULL, *active_records;
-	struct record *record;
+	Vec *clashes, *clash = NULL, *active_records;
+	Record *record;
 	enum lifecycle active = LIFECYCLE_ACTIVE;
 	enum kind kind;
 	size_t i, j;
@@ -550,7 +550,7 @@ static char *command_add(struct knowledge_store *store, struct workspace_context
 				      KNOWLEDGE_COMMANDS_KNOWLEDGE_USAGE);
 	}
 
-	kind_name = sp_map_has(options, "kind") ? kind_value(static_cast<const char*>(sp_map_get(options, "kind"))) :
+	kind_name = options->has("kind") ? kind_value(static_cast<const char*>(options->get("kind"))) :
 						  kind_value("fact");
 
 	/* An unknown kind is refused like any other invalid record. */
@@ -561,16 +561,16 @@ static char *command_add(struct knowledge_store *store, struct workspace_context
 		return NULL;
 	}
 
-	source = static_cast<const char*>(sp_map_get(options, "source"));
+	source = static_cast<const char*>(options->get("source"));
 
 	if (!sp_empty(source)) {
 		char *path, *line;
 		const char *why = "";
-		struct source_ref *ref;
+		SourceRef *ref;
 
 		sp_partition(source, ":", &path, &line);
 		ref = workspace_knowledge_source_evidence(
-			workspace->root, path, sp_or(static_cast<const char*>(sp_map_get(options, "quote")), ""),
+			workspace->root, path, sp_or(static_cast<const char*>(options->get("quote")), ""),
 			sp_isdigit(line) ? spv_int(sp_to_int(line)) : NULL, &why);
 
 		if (sp_err())
@@ -579,48 +579,48 @@ static char *command_add(struct knowledge_store *store, struct workspace_context
 		if (!ref)
 			return sp_fmt("not recorded: %s", why);
 
-		opts.sources = sp_vec_new();
-		sp_vec_push((struct sp_vec *)opts.sources, ref);
+		opts.sources = Vec::create();
+		((Vec *)opts.sources)->push(ref);
 		provenance = PROVENANCE_PROJECT_SOURCE;
 	}
 
-	pieces = sp_split(sp_or(static_cast<const char*>(sp_map_get(options, "tags")), ""), ",");
+	pieces = sp_split(sp_or(static_cast<const char*>(options->get("tags")), ""), ",");
 	for (i = 0; i < pieces->len; i++)
 		if (*pieces->items[i])
-			sp_strv_push(tags, pieces->items[i]);
+			tags->push(pieces->items[i]);
 
 	opts.tags = tags;
-	opts.paths = !sp_empty(static_cast<const char*>(sp_map_get(options, "path"))) ?
-			     sp_strv_of(static_cast<const char*>(sp_map_get(options, "path")), NULL) :
-			     sp_strv_new();
+	opts.paths = !sp_empty(static_cast<const char*>(options->get("path"))) ?
+			     Strv::of(static_cast<const char*>(options->get("path")), NULL) :
+			     Strv::create();
 
-	record = knowledge_store_add(store, here, kind, sp_or(static_cast<const char*>(sp_map_get(options, "subject")), ""),
+	record = store->add(here, kind, sp_or(static_cast<const char*>(options->get("subject")), ""),
 				     text, provenance, &opts);
 	if (!record)
 		return NULL;
 
-	active_records = knowledge_store_list(store, here, &active, 1);
+	active_records = store->list(here, &active, 1);
 	if (!active_records)
 		return NULL;
 
 	clashes = workspace_knowledge_conflicts(active_records);
 
 	for (i = 0; i < clashes->len && !clash; i++) {
-		struct sp_vec *group = static_cast<struct sp_vec*>(clashes->items[i]);
+		Vec *group = static_cast<Vec*>(clashes->items[i]);
 
 		for (j = 0; j < group->len; j++)
-			if (sp_streq(((struct record *)group->items[j])->record_id,
+			if (sp_streq(((Record *)group->items[j])->record_id,
 				     record->record_id))
 				clash = group;
 	}
 
 	if (clash) {
-		struct sp_vec *others = sp_vec_new();
+		Vec *others = Vec::create();
 
 		for (j = 0; j < clash->len; j++)
-			if (!sp_streq(((struct record *)clash->items[j])->record_id,
+			if (!sp_streq(((Record *)clash->items[j])->record_id,
 				      record->record_id))
-				sp_vec_push(others, clash->items[j]);
+				others->push(clash->items[j]);
 
 		return sp_fmt("%s recorded for %s [%s, %s]\nKNOWLEDGE CONFLICT with %s: both stay "
 			      "active and neither is preferred; amend or revoke one",
@@ -642,30 +642,30 @@ static char *command_add(struct knowledge_store *store, struct workspace_context
  * @return The text; NULL with a pending error.
  */
 
-static char *command_check(struct knowledge_store *store, struct workspace_context *workspace)
+static char *command_check(KnowledgeStore *store, WorkspaceContext *workspace)
 {
 	enum lifecycle active = LIFECYCLE_ACTIVE;
 	const char *here = workspace->workspace_id;
-	struct sp_vec *stale, *restored, *records, *clashes;
-	struct sp_strv *groups = sp_strv_new();
+	Vec *stale, *restored, *records, *clashes;
+	Strv *groups = Strv::create();
 	const char *a, *b, *c;
 	size_t i;
 
-	stale = knowledge_store_validate(store, here, workspace->root);
+	stale = store->validate(here, workspace->root);
 	if (!stale)
 		return NULL;
 
-	restored = knowledge_store_revalidate(store, here, workspace->root);
+	restored = store->revalidate(here, workspace->root);
 	if (!restored)
 		return NULL;
 
-	records = knowledge_store_list(store, here, &active, 1);
+	records = store->list(here, &active, 1);
 	if (!records)
 		return NULL;
 
 	clashes = workspace_knowledge_conflicts(records);
 	for (i = 0; i < clashes->len; i++)
-		sp_strv_push(groups, ids_of(static_cast<const struct sp_vec*>(clashes->items[i]), " vs "));
+		groups->push(ids_of(static_cast<const Vec*>(clashes->items[i]), " vs "));
 
 	a = stale->len ? ids_of(stale, ", ") : "none";
 	b = restored->len ? ids_of(restored, ", ") : "none";
@@ -683,11 +683,11 @@ static char *command_check(struct knowledge_store *store, struct workspace_conte
  * @return The text; NULL with a pending error.
  */
 
-static char *command_migrate(struct knowledge_store *store, const char *here,
-			     const struct sp_strv *rest)
+static char *command_migrate(KnowledgeStore *store, const char *here,
+			     const Strv *rest)
 {
 	const char *memories = session_workspace_memories_file();
-	struct sp_strv *counts = sp_strv_new();
+	Strv *counts = Strv::create();
 	sp_val *report, *value;
 	const char *key;
 	bool applied;
@@ -699,7 +699,7 @@ static char *command_migrate(struct knowledge_store *store, const char *here,
 					 "--apply: a dry run)");
 
 	report = knowledge_migration_migrate(store, here, memories,
-					     sp_strv_contains(rest, "--apply"));
+					     rest->contains("--apply"));
 	if (!report)
 		return NULL;
 
@@ -713,7 +713,7 @@ static char *command_migrate(struct knowledge_store *store, const char *here,
 					 "reason", spv_str("legacy remembered notes"), NULL));
 
 	SPV_DICT_FOREACH(spv_get(report, "counts"), key, value)
-		sp_strv_push(counts, sp_fmt("%s %s", sp_replace(key, "_", " "), spv_to_str(value)));
+		counts->push(sp_fmt("%s %s", sp_replace(key, "_", " "), spv_to_str(value)));
 
 	return sp_fmt("%s: %s legacy notes in %s\n%s%s",
 		      applied ? "migrated" : "dry run, nothing changed",
@@ -734,12 +734,12 @@ static char *command_migrate(struct knowledge_store *store, const char *here,
  * @return The text; NULL with a pending error.
  */
 
-static char *command_purge(struct knowledge_store *store, const char *here,
+static char *command_purge(KnowledgeStore *store, const char *here,
 			   knowledge_commands_approve_fn approve, void *ctx)
 {
 	const char *prompt = sp_fmt("Delete every knowledge record of %s, history included?",
 				    here);
-	struct sp_vec *left;
+	Vec *left;
 	int64_t deleted;
 	bool approved;
 
@@ -748,11 +748,11 @@ static char *command_purge(struct knowledge_store *store, const char *here,
 	if (!approved)
 		return sp_strdup("nothing deleted");
 
-	deleted = knowledge_store_purge(store, here);
+	deleted = store->purge(here);
 	if (deleted < 0)
 		return NULL;
 
-	left = knowledge_store_list(store, here, NULL, 0);
+	left = store->list(here, NULL, 0);
 	if (!left)
 		return NULL;
 
@@ -777,13 +777,13 @@ static char *command_purge(struct knowledge_store *store, const char *here,
  *         failure.
  */
 
-static char *dispatch(struct knowledge_store *store, struct workspace_context *workspace,
-		      const char *arguments, const char *verb, struct sp_map *options,
+static char *dispatch(KnowledgeStore *store, WorkspaceContext *workspace,
+		      const char *arguments, const char *verb, Map *options,
 		      const char *text, knowledge_commands_approve_fn approve, void *ctx)
 {
-	struct sp_strv *rest = sp_streq(verb, "add") ? sp_strv_new() : sp_split(text, NULL);
+	Strv *rest = sp_streq(verb, "add") ? Strv::create() : sp_split(text, NULL);
 	const char *here = workspace->workspace_id;
-	struct record *record;
+	Record *record;
 
 	if (sp_streq(verb, "list"))
 		return command_list(store, workspace, arguments);
@@ -792,9 +792,9 @@ static char *dispatch(struct knowledge_store *store, struct workspace_context *w
 		return command_add(store, workspace, options, text);
 
 	if (sp_streq(verb, "show") && rest->len == 1) {
-		struct sp_vec *history;
+		Vec *history;
 
-		record = knowledge_store_get(store, here, rest->items[0]);
+		record = store->get(here, rest->items[0]);
 
 		if (!record) {
 			if (sp_err())
@@ -803,7 +803,7 @@ static char *dispatch(struct knowledge_store *store, struct workspace_context *w
 			return sp_fmt("%s: no such record in this workspace", rest->items[0]);
 		}
 
-		history = knowledge_store_history(store, here, rest->items[0]);
+		history = store->history(here, rest->items[0]);
 		if (!history)
 			return NULL;
 
@@ -811,14 +811,14 @@ static char *dispatch(struct knowledge_store *store, struct workspace_context *w
 	}
 
 	if (sp_streq(verb, "accept") && rest->len == 1) {
-		record = knowledge_store_accept(store, here, rest->items[0]);
+		record = store->accept(here, rest->items[0]);
 
 		return record ? sp_fmt("%s is now active", record->record_id) : NULL;
 	}
 
 	if (sp_streq(verb, "revoke") && rest->len) {
-		record = knowledge_store_revoke(store, here, rest->items[0],
-						sp_join(" ", sp_strv_slice(rest, 1, INT64_MAX)));
+		record = store->revoke(here, rest->items[0],
+						sp_join(" ", Strv::slice(rest, 1, INT64_MAX)));
 
 		return record ? sp_fmt("%s revoked (kept in the history; /knowledge purge deletes)",
 				       record->record_id) :
@@ -826,7 +826,7 @@ static char *dispatch(struct knowledge_store *store, struct workspace_context *w
 	}
 
 	if (sp_streq(verb, "amend") && rest->len >= 2) {
-		record = knowledge_store_amend(store, here, rest->items[0],
+		record = store->amend(here, rest->items[0],
 					       sp_split_n(text, NULL, 1)->items[1]);
 
 		return record ? sp_fmt("%s is now version %lld", record->record_id,
@@ -838,7 +838,7 @@ static char *dispatch(struct knowledge_store *store, struct workspace_context *w
 		return command_check(store, workspace);
 
 	if (sp_streq(verb, "export") && rest->len <= 1) {
-		sp_val *exported = knowledge_store_export(store, here);
+		sp_val *exported = store->export_(here);
 		char *json;
 
 		if (!exported)
@@ -883,9 +883,9 @@ static char *dispatch(struct knowledge_store *store, struct workspace_context *w
 char *knowledge_commands_knowledge_command(const char *arguments,
 					   knowledge_commands_approve_fn approve, void *ctx)
 {
-	struct sp_map *options = sp_map_new();
-	struct knowledge_store *store;
-	struct workspace_context *workspace;
+	Map *options = Map::create();
+	KnowledgeStore *store;
+	WorkspaceContext *workspace;
 	char *verb, *remainder, *result;
 
 	store = knowledge_commands_knowledge_store(chat_settings_trace(), "", NULL);
@@ -906,19 +906,19 @@ char *knowledge_commands_knowledge_command(const char *arguments,
 		verb = (char*)"list";
 
 	for (;;) {
-		struct sp_match *m = sp_re_match_p("\\s*--(\\w+)\\s+(\"[^\"]*\"|'[^']*'|\\S+)", 0,
+		Match *m = Re::match_p("\\s*--(\\w+)\\s+(\"[^\"]*\"|'[^']*'|\\S+)", 0,
 						   remainder);
 		const char *value;
 
 		if (!m)
 			break;
 
-		value = sp_match_group(m, 2);
+		value = Match::group(m, 2);
 		if (*value == '"' || *value == '\'')
 			value = sp_slice(value, 1, -1);
 
-		sp_map_set(options, sp_match_group(m, 1), (void *)value);
-		remainder = remainder + sp_match_end(m, 0);
+		options->set(Match::group(m, 1), (void *)value);
+		remainder = remainder + Match::end(m, 0);
 	}
 
 	result = dispatch(store, workspace, sp_or(arguments, ""), verb, options,

@@ -2,8 +2,8 @@
 /*
  * The workspace boundary and where the sandbox exposes it.
  *
- * struct workspace confines the paths of the filesystem tools to declared
- * roots; struct sandbox_spec and the mount helpers decide the path those
+ * Workspace confines the paths of the filesystem tools to declared
+ * roots; SandboxSpec and the mount helpers decide the path those
  * roots answer to inside the sandbox, so the prompt and the sandbox agree
  * on it.
  */
@@ -29,17 +29,17 @@ static const char *const runtime_mounts[] = {
  *         "/run", "/boot", in that order. Shared: do not modify.
  */
 
-const struct sp_strv *workspace_runtime_mounts(void)
+const Strv *Workspace::runtime_mounts()
 {
-	static struct sp_strv *mounts;
-	struct sp_strv *built;
+	static Strv *mounts;
+	Strv *built;
 	size_t i;
 
 	if (!mounts) {
-		built = sp_strv_new();
+		built = Strv::create();
 
-		for (i = 0; i < SP_ARRAY_LEN(runtime_mounts); i++)
-			sp_strv_push(built, runtime_mounts[i]);
+		for (i = 0; i < SP_ARRAY_LEN(::runtime_mounts); i++)
+			built->push(::runtime_mounts[i]);
 
 		mounts = built;
 	}
@@ -73,7 +73,7 @@ static bool under(const char *path, const char *parent)
  *         binding it at its own path is unsafe and the neutral mount applies.
  */
 
-const char *workspace_identity_mount_for(const char *root, const struct sp_strv *reserved)
+const char *Workspace::identity_mount_for(const char *root, const Strv *reserved)
 {
 	char *r = sp_path_realpath(root);
 	size_t i;
@@ -86,8 +86,8 @@ const char *workspace_identity_mount_for(const char *root, const struct sp_strv 
 	if (sp_streq(r, "/"))
 		return NULL;
 
-	for (i = 0; i < SP_ARRAY_LEN(runtime_mounts); i++) {
-		const char *m = runtime_mounts[i];
+	for (i = 0; i < SP_ARRAY_LEN(::runtime_mounts); i++) {
+		const char *m = ::runtime_mounts[i];
 
 		/*
 		 * At or under a runtime mount: the bind would layer on top of
@@ -125,9 +125,9 @@ const char *workspace_identity_mount_for(const char *root, const struct sp_strv 
  * @return A fresh spec holding the values given with each field.
  */
 
-struct sandbox_spec *sandbox_spec_new(void)
+SandboxSpec *SandboxSpec::create()
 {
-	struct sandbox_spec *spec = SP_NEW(struct sandbox_spec);
+	SandboxSpec *spec = SP_NEW(SandboxSpec);
 
 	spec->workspace_mount = "/workspace";
 	spec->home = "/home/sandbox";
@@ -143,9 +143,9 @@ struct sandbox_spec *sandbox_spec_new(void)
 	/* Some build tools refuse to start without a UTF-8 locale. */
 
 	spec->locale = "en_US.UTF-8";
-	spec->identity_files = sp_strv_of("/etc/passwd", "/etc/group", NULL);
+	spec->identity_files = Strv::of("/etc/passwd", "/etc/group", NULL);
 	spec->alternatives = "/etc/alternatives";
-	spec->toolchain_dirs = sp_strv_of("/opt/toolchains", NULL);
+	spec->toolchain_dirs = Strv::of("/opt/toolchains", NULL);
 
 	return spec;
 }
@@ -163,17 +163,17 @@ struct sandbox_spec *sandbox_spec_new(void)
  * @return The tree's own canonical path, or spec->workspace_mount.
  */
 
-const char *workspace_effective_mount_root(const char *root, const struct sandbox_spec *spec)
+const char *Workspace::effective_mount_root(const char *root, const SandboxSpec *spec)
 {
 	const char *mount;
 
 	if (!spec)
-		spec = sandbox_spec_new();
+		spec = SandboxSpec::create();
 
 	if (sp_streq(sp_env_get("SPEAR_SANDBOX_IDENTITY_MOUNT", "1"), "0"))
 		return spec->workspace_mount;
 
-	mount = workspace_identity_mount_for(root, sp_strv_of(spec->home, spec->tmpdir, NULL));
+	mount = Workspace::identity_mount_for(root, Strv::of(spec->home, spec->tmpdir, NULL));
 
 	if (!mount && sp_err())
 		return NULL;
@@ -185,19 +185,19 @@ const char *workspace_effective_mount_root(const char *root, const struct sandbo
  * @brief Builds a workspace from fields taken as they are, without any check.
  *
  * @param root                  Primary root, already canonical.
- * @param allow_absolute_paths  See struct workspace.
+ * @param allow_absolute_paths  See Workspace.
  * @param extra_roots           Secondary roots, already canonical; NULL for none.
  * @return The workspace.
  */
 
-struct workspace *workspace_new(const char *root, bool allow_absolute_paths,
-				const struct sp_strv *extra_roots)
+Workspace *Workspace::create(const char *root, bool allow_absolute_paths,
+				    const Strv *extra_roots)
 {
-	struct workspace *self = SP_NEW(struct workspace);
+	Workspace *self = SP_NEW(Workspace);
 
 	self->root = sp_strdup(root);
 	self->allow_absolute_paths = allow_absolute_paths;
-	self->extra_roots = extra_roots ? sp_strv_copy(extra_roots) : sp_strv_new();
+	self->extra_roots = extra_roots ? extra_roots->copy() : Strv::create();
 
 	return self;
 }
@@ -227,10 +227,10 @@ static char *expanded(const char *path)
  * @exception RuntimeError when a candidate is a symbolic link loop.
  */
 
-static struct sp_strv *canonical_extra_roots(const char *root, const struct sp_strv *candidates)
+static Strv *canonical_extra_roots(const char *root, const Strv *candidates)
 {
-	struct sp_strv *kept = sp_strv_new();
-	struct sp_strv *outside;
+	Strv *kept = Strv::create();
+	Strv *outside;
 	size_t i, j;
 
 	for (i = 0; candidates && i < candidates->len; i++) {
@@ -260,15 +260,15 @@ static struct sp_strv *canonical_extra_roots(const char *root, const struct sp_s
 		if (nested)
 			continue;
 
-		outside = sp_strv_new();
+		outside = Strv::create();
 
 		for (j = 0; j < kept->len; j++) {
 			if (!sp_path_is_relative_to(kept->items[j], resolved))
-				sp_strv_push(outside, kept->items[j]);
+				outside->push(kept->items[j]);
 		}
 
 		kept = outside;
-		sp_strv_push(kept, resolved);
+		kept->push(resolved);
 	}
 
 	return kept;
@@ -283,45 +283,44 @@ static struct sp_strv *canonical_extra_roots(const char *root, const struct sp_s
  * dropped silently.
  *
  * @param path                  Directory that becomes the primary root.
- * @param allow_absolute_paths  See struct workspace.
+ * @param allow_absolute_paths  See Workspace.
  * @param extra_roots           Candidate secondary roots; NULL for none.
  * @return The workspace; NULL with a pending error on failure.
  * @exception PathPolicyError when `path` is not a directory.
  * @exception OSError when `path` does not exist or cannot be resolved.
  */
 
-struct workspace *workspace_from_path(const char *path, bool allow_absolute_paths,
-				      const struct sp_strv *extra_roots)
+Workspace *Workspace::from_path(const char *path, bool allow_absolute_paths,
+				       const Strv *extra_roots)
 {
 	char *root = sp_path_resolve(expanded(path), true);
-	struct sp_strv *extra;
+	Strv *extra;
 
 	if (!root)
 		return NULL;
 
 	if (!sp_fs_is_dir(root))
-		return static_cast<struct workspace*>(sp_raise(&PathPolicyError, "workspace is not a directory: %s", root));
+		return static_cast<Workspace*>(sp_raise(&PathPolicyError, "workspace is not a directory: %s", root));
 
 	extra = canonical_extra_roots(root, extra_roots);
 
 	if (!extra)
 		return NULL;
 
-	return workspace_new(root, allow_absolute_paths, extra);
+	return Workspace::create(root, allow_absolute_paths, extra);
 }
 
 /**
  * @brief Every writable tree, primary first.
  *
- * @param self  The workspace.
  * @return A fresh list: root, then the extra roots in order.
  */
 
-struct sp_strv *workspace_roots(const struct workspace *self)
+Strv *Workspace::roots() const
 {
-	struct sp_strv *roots = sp_strv_of(self->root, NULL);
+	Strv *roots = Strv::of(this->root, NULL);
 
-	sp_strv_extend(roots, self->extra_roots);
+	roots->extend(this->extra_roots);
 
 	return roots;
 }
@@ -329,16 +328,15 @@ struct sp_strv *workspace_roots(const struct workspace *self)
 /**
  * @brief Names the trees a refusal leaves available, and the way out of it.
  *
- * @param self                The workspace.
  * @param readable_elsewhere  Add that every other path is read-only and how
  *                            to reach it (the default behaviour is true).
  * @return The sentence, starting with a space, to append to a refusal.
  */
 
-char *workspace_boundary_hint(const struct workspace *self, bool readable_elsewhere)
+char *Workspace::boundary_hint(bool readable_elsewhere) const
 {
-	struct sp_strv *roots = workspace_roots(self);
-	struct sp_strv *shown = sp_strv_slice(roots, 0, 3);
+	Strv *roots = this->roots();
+	Strv *shown = Strv::slice(roots, 0, 3);
 	int64_t more = (int64_t)roots->len - (int64_t)shown->len;
 	char *listed = sp_join(", ", shown);
 	char *hint;
@@ -365,24 +363,22 @@ char *workspace_boundary_hint(const struct workspace *self, bool readable_elsewh
  * made unique with a numeric suffix. With identity each secondary root keeps
  * its own path when that is safe.
  *
- * @param self           The workspace.
  * @param primary_mount  Mount of the primary root; NULL for "/workspace".
  * @param identity       The roots are bound at their own host path.
  * @return Map of host root to mount path (values are `const char *`), in the
- *         order of workspace_roots().
+ *         order of Workspace::roots().
  */
 
-struct sp_map *workspace_mount_map(const struct workspace *self, const char *primary_mount,
-				   bool identity)
+Map *Workspace::mount_map(const char *primary_mount, bool identity) const
 {
-	struct sp_map *mounts = sp_map_new();
-	struct sp_set *used;
+	Map *mounts = Map::create();
+	Set *used;
 	size_t i;
 
 	if (!primary_mount)
 		primary_mount = "/workspace";
 
-	sp_map_set(mounts, self->root, (void *)primary_mount);
+	mounts->set(this->root, (void *)primary_mount);
 
 	if (identity) {
 		/*
@@ -390,39 +386,39 @@ struct sp_map *workspace_mount_map(const struct workspace *self, const char *pri
 		 * the map is the identity wherever that path is safe.
 		 */
 
-		for (i = 0; i < self->extra_roots->len; i++) {
-			const char *extra = self->extra_roots->items[i];
-			const char *mount = workspace_effective_mount_root(extra, NULL);
+		for (i = 0; i < this->extra_roots->len; i++) {
+			const char *extra = this->extra_roots->items[i];
+			const char *mount = Workspace::effective_mount_root(extra, NULL);
 
 			if (!mount)
 				return NULL;
 
-			if (sp_streq(mount, sandbox_spec_new()->workspace_mount))
+			if (sp_streq(mount, SandboxSpec::create()->workspace_mount))
 				mount = sp_fmt("%ss/%s", primary_mount, sp_path_name(extra));
 
-			sp_map_set(mounts, extra, (void *)mount);
+			mounts->set(extra, (void *)mount);
 		}
 
 		return mounts;
 	}
 
-	used = sp_set_new();
+	used = Set::create();
 
-	for (i = 0; i < self->extra_roots->len; i++) {
-		const char *extra = self->extra_roots->items[i];
+	for (i = 0; i < this->extra_roots->len; i++) {
+		const char *extra = this->extra_roots->items[i];
 		const char *base = sp_path_name(extra);
 		const char *name = base;
 		int64_t suffix = 2;
 
 		/* Two roots may share a basename. */
 
-		while (sp_set_has(used, name)) {
+		while (Set::has(used, name)) {
 			name = sp_fmt("%s-%lld", base, (long long)suffix);
 			suffix++;
 		}
 
-		sp_set_add(used, name);
-		sp_map_set(mounts, extra, sp_fmt("%ss/%s", primary_mount, name));
+		Set::add(used, name);
+		mounts->set(extra, sp_fmt("%ss/%s", primary_mount, name));
 	}
 
 	return mounts;
@@ -436,7 +432,7 @@ struct sp_map *workspace_mount_map(const struct workspace *self, const char *pri
  * @return The host path behind `candidate`; NULL when it names no mount.
  */
 
-static const char *host_of_mount(const struct sp_map *mounts, const char *candidate)
+static const char *host_of_mount(const Map *mounts, const char *candidate)
 {
 	const char *host;
 	void *mount;
@@ -461,18 +457,16 @@ static const char *host_of_mount(const struct sp_map *mounts, const char *candid
  * force. The translation is purely lexical and happens before containment is
  * checked, so a ".." out of a mount is still caught by the caller.
  *
- * @param self        The workspace.
  * @param candidate   Path as a tool received it.
  * @param from_mount  Set to true when the path named a mount; may be NULL.
  * @return The host path, or `candidate` itself when it is relative or names
  *         no mount.
  */
 
-const char *workspace_from_mount_path(const struct workspace *self, const char *candidate,
-				      bool *from_mount)
+const char *Workspace::from_mount_path(const char *candidate, bool *from_mount) const
 {
 	const char *effective, *host;
-	struct sp_map *mounts;
+	Map *mounts;
 
 	candidate = sp_path_pure(candidate);
 
@@ -490,15 +484,15 @@ const char *workspace_from_mount_path(const struct workspace *self, const char *
 	 * other rather than merged.
 	 */
 
-	effective = workspace_effective_mount_root(self->root, NULL);
+	effective = Workspace::effective_mount_root(this->root, NULL);
 
 	if (!effective)
 		return NULL;
 
-	host = host_of_mount(workspace_mount_map(self, NULL, false), candidate);
+	host = host_of_mount(this->mount_map(NULL, false), candidate);
 
-	if (!host && !sp_streq(effective, sandbox_spec_new()->workspace_mount)) {
-		mounts = workspace_mount_map(self, effective, true);
+	if (!host && !sp_streq(effective, SandboxSpec::create()->workspace_mount)) {
+		mounts = this->mount_map(effective, true);
 
 		if (!mounts)
 			return NULL;
@@ -518,22 +512,21 @@ const char *workspace_from_mount_path(const struct workspace *self, const char *
 /**
  * @brief Finds the root a resolved path lies in.
  *
- * @param self      The workspace.
  * @param resolved  Canonical host path.
  * @return The first root that is `resolved` or one of its parents; NULL (no
  *         error pending) when the path is outside every root.
  */
 
-const char *workspace_containing_root(const struct workspace *self, const char *resolved)
+const char *Workspace::containing_root(const char *resolved) const
 {
 	size_t i;
 
-	if (sp_path_is_relative_to(resolved, self->root))
-		return self->root;
+	if (sp_path_is_relative_to(resolved, this->root))
+		return this->root;
 
-	for (i = 0; i < self->extra_roots->len; i++) {
-		if (sp_path_is_relative_to(resolved, self->extra_roots->items[i]))
-			return self->extra_roots->items[i];
+	for (i = 0; i < this->extra_roots->len; i++) {
+		if (sp_path_is_relative_to(resolved, this->extra_roots->items[i]))
+			return this->extra_roots->items[i];
 	}
 
 	return NULL;
@@ -547,7 +540,7 @@ const char *workspace_containing_root(const struct workspace *self, const char *
  * @return `candidate` when absolute, else the primary root joined to it.
  */
 
-static const char *anchored(const struct workspace *self, const char *candidate)
+static const char *anchored(const Workspace *self, const char *candidate)
 {
 	if (sp_path_isabs(candidate))
 		return candidate;
@@ -569,7 +562,7 @@ static const char *anchored(const struct workspace *self, const char *candidate)
  * @exception PathPolicyError when the path leaves the scratch through a link.
  */
 
-static char *scratch_path(const struct workspace *self, const char *candidate)
+static char *scratch_path(const Workspace *self, const char *candidate)
 {
 	const char *host = session_scratch_to_host(candidate);
 	char *lexical = sp_path_pure(sp_path_normpath(candidate));
@@ -584,7 +577,7 @@ static char *scratch_path(const struct workspace *self, const char *candidate)
 	 * own path: the sandbox mounts it there, over the scratch.
 	 */
 
-	if (workspace_containing_root(self, lexical))
+	if (self->containing_root(lexical))
 		return NULL;
 
 	root = session_scratch_directory(true);
@@ -608,7 +601,6 @@ static char *scratch_path(const struct workspace *self, const char *candidate)
  * resolves against the primary root only; a host absolute path into the
  * primary root needs allow_absolute_paths.
  *
- * @param self        The workspace.
  * @param raw_path    Path as the user or the model wrote it.
  * @param must_exist  Refuse a path that does not exist.
  * @return The canonical host path; NULL with a pending error on refusal.
@@ -617,7 +609,7 @@ static char *scratch_path(const struct workspace *self, const char *candidate)
  * @exception PathNotFoundError when `must_exist` is set and nothing is there.
  */
 
-char *workspace_resolve(const struct workspace *self, const char *raw_path, bool must_exist)
+char *Workspace::resolve(const char *raw_path, bool must_exist) const
 {
 	char *value = sp_strip(raw_path);
 	char *scratch, *resolved, *shown;
@@ -627,7 +619,7 @@ char *workspace_resolve(const struct workspace *self, const char *raw_path, bool
 	if (!*value)
 		return static_cast<char*>(sp_raise(&PathPolicyError, "path is empty"));
 
-	scratch = scratch_path(self, expanded(value));
+	scratch = scratch_path(this, expanded(value));
 
 	if (scratch) {
 		if (must_exist && !sp_fs_exists(scratch))
@@ -639,12 +631,12 @@ char *workspace_resolve(const struct workspace *self, const char *raw_path, bool
 	if (sp_err())
 		return NULL;
 
-	candidate = workspace_from_mount_path(self, expanded(value), &from_mount);
+	candidate = this->from_mount_path(expanded(value), &from_mount);
 
 	if (!candidate)
 		return NULL;
 
-	resolved = sp_path_resolve(anchored(self, candidate), false);
+	resolved = sp_path_resolve(anchored(this, candidate), false);
 
 	if (!resolved)
 		return NULL;
@@ -657,11 +649,11 @@ char *workspace_resolve(const struct workspace *self, const char *raw_path, bool
 		 * directory accepts.
 		 */
 
-		containing = workspace_containing_root(self, resolved);
+		containing = this->containing_root(resolved);
 
 		if (!containing)
 			return static_cast<char*>(sp_raise(&PathPolicyError, "path escapes the workspace.%s",
-					workspace_boundary_hint(self, true)));
+					this->boundary_hint(true)));
 
 		/*
 		 * The flag gates host absolute paths into the launch
@@ -669,20 +661,20 @@ char *workspace_resolve(const struct workspace *self, const char *raw_path, bool
 		 * the harness itself told the model to use.
 		 */
 
-		if (sp_streq(containing, self->root) && !self->allow_absolute_paths &&
+		if (sp_streq(containing, this->root) && !this->allow_absolute_paths &&
 		    !from_mount) {
-			shown = sp_path_relative_to(resolved, self->root);
+			shown = sp_path_relative_to(resolved, this->root);
 
 			return static_cast<char*>(sp_raise(&PathPolicyError,
 					"absolute paths are not allowed for the launch directory — "
 					"pass it relative to %s, e.g. '%s'",
-					self->root, sp_empty(shown) ? "." : shown));
+					this->root, sp_empty(shown) ? "." : shown));
 		}
-	} else if (!sp_path_is_relative_to(resolved, self->root)) {
+	} else if (!sp_path_is_relative_to(resolved, this->root)) {
 		/* Relative paths resolve against the primary root only. */
 
 		return static_cast<char*>(sp_raise(&PathPolicyError, "path escapes the workspace.%s",
-				workspace_boundary_hint(self, true)));
+				this->boundary_hint(true)));
 	}
 
 	if (must_exist && !sp_fs_exists(resolved))
@@ -698,14 +690,13 @@ char *workspace_resolve(const struct workspace *self, const char *raw_path, bool
  * as "<root basename>:<relative path>", a scratch file by its /tmp path, and
  * a root itself is ".".
  *
- * @param self  The workspace.
  * @param path  Absolute path, or a path relative to the primary root.
  * @return The label; NULL with a pending error on refusal.
  * @exception PathPolicyError when the path is in no root and not in the
  *            session's scratch.
  */
 
-char *workspace_relative(const struct workspace *self, const char *path)
+char *Workspace::relative(const char *path) const
 {
 	char *candidate = expanded(path);
 	char *resolved, *label;
@@ -717,13 +708,13 @@ char *workspace_relative(const struct workspace *self, const char *path)
 	 * checked label; it never grants access.
 	 */
 
-	resolved = sp_path_resolve(anchored(self, candidate), false);
+	resolved = sp_path_resolve(anchored(this, candidate), false);
 
 	if (!resolved)
 		return NULL;
 
 	scratch = session_scratch_label(resolved);
-	containing = workspace_containing_root(self, resolved);
+	containing = this->containing_root(resolved);
 
 	if (scratch && !containing)
 		return sp_strdup(scratch);
@@ -741,7 +732,7 @@ char *workspace_relative(const struct workspace *self, const char *path)
 	 * a file of the launch directory, in the audit trail above all.
 	 */
 
-	if (sp_streq(containing, self->root))
+	if (sp_streq(containing, this->root))
 		return label;
 
 	return sp_fmt("%s:%s", sp_path_name(containing), label);

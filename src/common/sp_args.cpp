@@ -31,9 +31,9 @@ SP_EXC_DEFINE(ArgumentTypeError, Exception);
 /** One declared argument. */
 
 struct sp_args_arg {
-	struct sp_args *parser;
+	Args *parser;
 	enum sp_args_action action;
-	struct sp_strv *option_strings;      /**< empty for a positional */
+	Strv *option_strings;      /**< empty for a positional */
 	const char *dest;
 	int nargs;
 	sp_val *const_;
@@ -43,46 +43,11 @@ struct sp_args_arg {
 	bool required;
 	const char *help;
 	const char *metavar;
-	const struct sp_strv *metavar_tuple;
+	const Strv *metavar_tuple;
 	const char *version;
 	const char *prog_prefix;             /**< subcommand argument: prefix of the program names */
-	struct sp_map *parsers;              /**< subcommand argument: name -> struct sp_args */
-	struct sp_vec *choice_actions;       /**< subcommand argument: struct sp_args_arg, help lines */
-};
-
-/** A help section, or a set of mutually exclusive arguments. */
-
-struct sp_args_group {
-	struct sp_args *parser;
-	struct sp_args_group *container;     /**< mutually exclusive: the section listing its arguments */
-	const char *title;
-	const char *description;
-	struct sp_vec *actions;              /**< struct sp_args_arg */
-	bool mutex;
-	bool required;
-};
-
-/** A parser. */
-
-struct sp_args {
-	const char *prog;
-	const char *usage;
-	const char *description;
-	const char *epilog;
-	int formatter;
-	bool allow_abbrev;
-	bool exit_on_error;
-	struct sp_vec *actions;              /**< struct sp_args_arg, in declaration order */
-	struct sp_map *option_actions;       /**< option string -> struct sp_args_arg */
-	struct sp_vec *groups;               /**< struct sp_args_group: the help sections */
-	struct sp_vec *mutex_groups;         /**< struct sp_args_group */
-	sp_val *defaults;                    /**< dict of the parser-level defaults */
-	bool has_negative_number_optionals;
-	struct sp_args_group *positionals;
-	struct sp_args_group *optionals;
-	struct sp_args_group *subparsers;    /**< section of the subcommand argument, NULL without one */
-	const struct sp_exc_type *build_err_type;
-	const char *build_err_msg;
+	Map *parsers;              /**< subcommand argument: name -> Args */
+	Vec *choice_actions;       /**< subcommand argument: struct sp_args_arg, help lines */
 };
 
 /** A compiled regular expression and its match buffer. */
@@ -202,21 +167,21 @@ static char *spaces(int64_t n)
  * @return The choices as strings; NULL when the argument has none.
  */
 
-static struct sp_strv *choice_strs(const struct sp_args_arg *a)
+static Strv *choice_strs(const struct sp_args_arg *a)
 {
-	struct sp_strv *out;
+	Strv *out;
 	size_t i;
 
 	if (a->parsers)
-		return sp_map_keys(a->parsers);
+		return Map::keys(a->parsers);
 
 	if (!a->choices)
 		return NULL;
 
-	out = sp_strv_new();
+	out = Strv::create();
 
 	for (i = 0; i < spv_len(a->choices); i++)
-		sp_strv_push(out, spv_to_str(spv_at(a->choices, (int64_t)i)));
+		out->push(spv_to_str(spv_at(a->choices, (int64_t)i)));
 
 	return out;
 }
@@ -231,7 +196,7 @@ static struct sp_strv *choice_strs(const struct sp_args_arg *a)
 
 static const char *action_name(const struct sp_args_arg *a)
 {
-	struct sp_strv *choices;
+	Strv *choices;
 
 	if (!a)
 		return NULL;
@@ -286,7 +251,7 @@ static void *SP_PRINTF(2, 3) arg_error(const struct sp_args_arg *a, const char *
  * @return NULL, always.
  */
 
-static void *SP_PRINTF(3, 4) build_error(struct sp_args *p, const struct sp_exc_type *type,
+static void *SP_PRINTF(3, 4) build_error(Args *p, const struct sp_exc_type *type,
 					 const char *fmt, ...)
 {
 	char *msg;
@@ -326,7 +291,7 @@ typedef sp_val *(*percent_lookup_fn)(void *ctx, const char *name, bool *found);
 
 static char *percent_format(const char *text, percent_lookup_fn lookup, void *ctx)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	const char *p = text, *close;
 	sp_val *value;
 	bool found;
@@ -334,12 +299,12 @@ static char *percent_format(const char *text, percent_lookup_fn lookup, void *ct
 
 	while (*p) {
 		if (*p != '%') {
-			sp_buf_addc(out, *p++);
+			out->addc(*p++);
 			continue;
 		}
 
 		if (p[1] == '%') {
-			sp_buf_addc(out, '%');
+			out->addc('%');
 			p += 2;
 			continue;
 		}
@@ -347,7 +312,7 @@ static char *percent_format(const char *text, percent_lookup_fn lookup, void *ct
 		close = p[1] == '(' ? strchr(p, ')') : NULL;
 
 		if (!close) {
-			sp_buf_addc(out, *p++);
+			out->addc(*p++);
 			continue;
 		}
 
@@ -358,13 +323,13 @@ static char *percent_format(const char *text, percent_lookup_fn lookup, void *ct
 		value = lookup(ctx, name, &found);
 
 		if (found)
-			sp_buf_add(out, *p == 'r' ? spv_repr(value) : spv_to_str(value));
+			out->add(*p == 'r' ? spv_repr(value) : spv_to_str(value));
 
 		if (*p)
 			p++;
 	}
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }
 
 /**
@@ -429,8 +394,8 @@ struct fmt_item {
 	enum fmt_kind kind;
 	struct fmt_section *section;
 	const char *text;                    /**< FMT_TEXT: the text; FMT_USAGE: the given usage */
-	const struct sp_vec *actions;        /**< FMT_USAGE */
-	const struct sp_vec *groups;         /**< FMT_USAGE: the mutually exclusive groups */
+	const Vec *actions;        /**< FMT_USAGE */
+	const Vec *groups;         /**< FMT_USAGE: the mutually exclusive groups */
 	const char *prefix;                  /**< FMT_USAGE: NULL for "usage: " */
 	struct sp_args_arg *action;          /**< FMT_ACTION */
 };
@@ -440,7 +405,7 @@ struct fmt_item {
 struct fmt_section {
 	struct fmt_section *parent;
 	const char *heading;
-	struct sp_vec *items;                /**< struct fmt_item */
+	Vec *items;                /**< struct fmt_item */
 };
 
 /** The layout state of one usage or help text. */
@@ -471,7 +436,7 @@ static struct fmt_section *fmt_section_new(struct fmt_section *parent, const cha
 
 	section->parent = parent;
 	section->heading = heading;
-	section->items = sp_vec_new();
+	section->items = Vec::create();
 
 	return section;
 }
@@ -483,7 +448,7 @@ static struct fmt_section *fmt_section_new(struct fmt_section *parent, const cha
  * @return The formatter.
  */
 
-static struct formatter *fmt_new(const struct sp_args *p)
+static struct formatter *fmt_new(const Args *p)
 {
 	struct formatter *f = SP_NEW(struct formatter);
 	int64_t room;
@@ -513,7 +478,7 @@ static struct fmt_item *fmt_add_item(struct formatter *f, enum fmt_kind kind)
 	struct fmt_item *item = SP_NEW(struct fmt_item);
 
 	item->kind = kind;
-	sp_vec_push(f->current->items, item);
+	f->current->items->push(item);
 
 	return item;
 }
@@ -569,8 +534,8 @@ static void fmt_add_text(struct formatter *f, const char *text)
  * @param prefix   What precedes it; NULL for "usage: ".
  */
 
-static void fmt_add_usage(struct formatter *f, const char *usage, const struct sp_vec *actions,
-			  const struct sp_vec *groups, const char *prefix)
+static void fmt_add_usage(struct formatter *f, const char *usage, const Vec *actions,
+			  const Vec *groups, const char *prefix)
 {
 	struct fmt_item *item;
 
@@ -594,14 +559,14 @@ static void fmt_add_usage(struct formatter *f, const char *usage, const struct s
  *         count times the same placeholder.
  */
 
-static struct sp_strv *metavars(const struct sp_args_arg *a, const char *dflt, size_t count)
+static Strv *metavars(const struct sp_args_arg *a, const char *dflt, size_t count)
 {
-	struct sp_strv *out;
+	Strv *out;
 	const char *result;
 	size_t i;
 
 	if (a->metavar_tuple)
-		return sp_strv_copy(a->metavar_tuple);
+		return a->metavar_tuple->copy();
 
 	if (a->metavar)
 		result = a->metavar;
@@ -610,10 +575,10 @@ static struct sp_strv *metavars(const struct sp_args_arg *a, const char *dflt, s
 	else
 		result = dflt;
 
-	out = sp_strv_new();
+	out = Strv::create();
 
 	for (i = 0; i < count; i++)
-		sp_strv_push(out, result);
+		out->push(result);
 
 	return out;
 }
@@ -628,34 +593,34 @@ static struct sp_strv *metavars(const struct sp_args_arg *a, const char *dflt, s
 
 static char *format_args(const struct sp_args_arg *a, const char *dflt)
 {
-	struct sp_strv *m;
+	Strv *m;
 
 	switch (a->nargs) {
 	case 0:
-		return sp_strdup(sp_strv_at(metavars(a, dflt, 1), 0));
+		return sp_strdup(Strv::at(metavars(a, dflt, 1), 0));
 	case SP_ARGS_NARGS_OPTIONAL:
-		return sp_fmt("[%s]", sp_strv_at(metavars(a, dflt, 1), 0));
+		return sp_fmt("[%s]", Strv::at(metavars(a, dflt, 1), 0));
 	case SP_ARGS_NARGS_ZERO_OR_MORE:
 		m = metavars(a, dflt, 1);
 
 		if (m->len == 2)
 			return sp_fmt("[%s [%s ...]]", m->items[0], m->items[1]);
 
-		return sp_fmt("[%s ...]", sp_strv_at(m, 0));
+		return sp_fmt("[%s ...]", Strv::at(m, 0));
 	case SP_ARGS_NARGS_ONE_OR_MORE:
 		m = metavars(a, dflt, 2);
 
-		return sp_fmt("%s [%s ...]", sp_strv_at(m, 0), sp_strv_at(m, 1));
+		return sp_fmt("%s [%s ...]", Strv::at(m, 0), Strv::at(m, 1));
 	case SP_ARGS_NARGS_REMAINDER:
 		return sp_strdup("...");
 	case NARGS_PARSER:
-		return sp_fmt("%s ...", sp_strv_at(metavars(a, dflt, 1), 0));
+		return sp_fmt("%s ...", Strv::at(metavars(a, dflt, 1), 0));
 	case NARGS_FLAG:
 		return sp_strdup("");
 	default:
 		m = metavars(a, dflt, (size_t)a->nargs);
 
-		return sp_join(" ", sp_strv_slice(m, 0, a->nargs));
+		return sp_join(" ", Strv::slice(m, 0, a->nargs));
 	}
 }
 
@@ -686,21 +651,21 @@ static const char *default_metavar(const struct formatter *f, const struct sp_ar
 
 static char *format_action_invocation(const struct formatter *f, const struct sp_args_arg *a)
 {
-	struct sp_strv *parts;
+	Strv *parts;
 	char *args;
 	size_t i;
 
 	if (!is_optional(a))
-		return sp_strdup(sp_strv_at(metavars(a, default_metavar(f, a), 1), 0));
+		return sp_strdup(Strv::at(metavars(a, default_metavar(f, a), 1), 0));
 
 	if (a->nargs == NARGS_FLAG)
 		return sp_join(", ", a->option_strings);
 
-	parts = sp_strv_new();
+	parts = Strv::create();
 	args = format_args(a, default_metavar(f, a));
 
 	for (i = 0; i < a->option_strings->len; i++)
-		sp_strv_push(parts, sp_fmt("%s %s", a->option_strings->items[i], args));
+		parts->push(sp_fmt("%s %s", a->option_strings->items[i], args));
 
 	return sp_join(", ", parts);
 }
@@ -742,7 +707,7 @@ static void fmt_add_argument(struct formatter *f, struct sp_args_arg *a)
  * @return The chunks; joined, they give the text back.
  */
 
-static struct sp_strv *wrap_chunks(const char *text)
+static Strv *wrap_chunks(const char *text)
 {
 #define WS "[\\t\\n\\x0b\\x0c\\r ]"
 #define NWS "[^\\t\\n\\x0b\\x0c\\r ]"
@@ -760,7 +725,7 @@ static struct sp_strv *wrap_chunks(const char *text)
 #undef NWS
 #undef WP
 #undef LT
-	struct sp_strv *chunks = sp_strv_new();
+	Strv *chunks = Strv::create();
 	struct rx *rx = rx_new(pattern);
 	size_t pos = 0, len = strlen(text);
 	PCRE2_SIZE *ov;
@@ -770,14 +735,14 @@ static struct sp_strv *wrap_chunks(const char *text)
 			break;
 
 		if (ov[0] > pos)
-			sp_strv_push(chunks, sp_strndup(text + pos, ov[0] - pos));
+			chunks->push(sp_strndup(text + pos, ov[0] - pos));
 
-		sp_strv_push(chunks, sp_strndup(text + ov[0], ov[1] - ov[0]));
+		chunks->push(sp_strndup(text + ov[0], ov[1] - ov[0]));
 		pos = ov[1];
 	}
 
 	if (pos < len)
-		sp_strv_push(chunks, sp_strdup(text + pos));
+		chunks->push(sp_strdup(text + pos));
 
 	rx_free(rx);
 
@@ -795,9 +760,9 @@ static struct sp_strv *wrap_chunks(const char *text)
  * @return The lines.
  */
 
-static struct sp_strv *wrap_text(const char *text, int64_t width, const char *indent)
+static Strv *wrap_text(const char *text, int64_t width, const char *indent)
 {
-	struct sp_strv *chunks = wrap_chunks(text), *lines = sp_strv_new(), *cur;
+	Strv *chunks = wrap_chunks(text), *lines = Strv::create(), *cur;
 	int64_t avail = width - (int64_t)sp_cplen(indent), cur_len, l, space_left, end;
 	const char *chunk;
 	char *head;
@@ -805,7 +770,7 @@ static struct sp_strv *wrap_text(const char *text, int64_t width, const char *in
 	ssize_t hyphen;
 
 	while (pos < chunks->len) {
-		cur = sp_strv_new();
+		cur = Strv::create();
 		cur_len = 0;
 
 		if (lines->len && !sp_strip(chunks->items[pos])[0])
@@ -817,7 +782,7 @@ static struct sp_strv *wrap_text(const char *text, int64_t width, const char *in
 			if (cur_len + l > avail)
 				break;
 
-			sp_strv_push(cur, chunks->items[pos++]);
+			cur->push(chunks->items[pos++]);
 			cur_len += l;
 		}
 
@@ -836,15 +801,15 @@ static struct sp_strv *wrap_text(const char *text, int64_t width, const char *in
 				}
 			}
 
-			sp_strv_push(cur, sp_cpslice(chunk, 0, end));
+			cur->push(sp_cpslice(chunk, 0, end));
 			chunks->items[pos] = sp_cpslice(chunk, end, SP_END);
 		}
 
 		if (cur->len && !sp_strip(cur->items[cur->len - 1])[0])
-			sp_strv_pop(cur, -1);
+			cur->pop(-1);
 
 		if (cur->len)
-			sp_strv_push(lines, sp_cat(indent, sp_join("", cur), NULL));
+			lines->push(sp_cat(indent, sp_join("", cur), NULL));
 	}
 
 	return lines;
@@ -859,19 +824,19 @@ static struct sp_strv *wrap_text(const char *text, int64_t width, const char *in
 
 static char *collapse_blanks(const char *text)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	const char *p = text;
 
 	while (*p) {
 		if (strchr(" \t\n\r\f\v", *p)) {
 			p += strspn(p, " \t\n\r\f\v");
-			sp_buf_addc(out, ' ');
+			out->addc(' ');
 		} else {
-			sp_buf_addc(out, *p++);
+			out->addc(*p++);
 		}
 	}
 
-	return sp_strip(sp_buf_str(out));
+	return sp_strip(out->str());
 }
 
 /**
@@ -884,7 +849,7 @@ static char *collapse_blanks(const char *text)
  *         rewrapped.
  */
 
-static struct sp_strv *split_lines(const struct formatter *f, const char *text, int64_t width)
+static Strv *split_lines(const struct formatter *f, const char *text, int64_t width)
 {
 	if (f->flags & SP_ARGS_FMT_RAW_TEXT)
 		return sp_splitlines(text, false);
@@ -906,22 +871,22 @@ static struct sp_strv *split_lines(const struct formatter *f, const char *text, 
 static char *fill_text(const struct formatter *f, const char *text, int64_t width,
 		       const char *indent)
 {
-	struct sp_strv *lines;
-	struct sp_buf *out;
+	Strv *lines;
+	Buf *out;
 	size_t i;
 
 	if (!(f->flags & (SP_ARGS_FMT_RAW_DESCRIPTION | SP_ARGS_FMT_RAW_TEXT)))
 		return sp_join("\n", wrap_text(collapse_blanks(text), width, indent));
 
 	lines = sp_splitlines(text, true);
-	out = sp_buf_new();
+	out = Buf::create();
 
 	for (i = 0; i < lines->len; i++) {
-		sp_buf_add(out, indent);
-		sp_buf_add(out, lines->items[i]);
+		out->add(indent);
+		out->add(lines->items[i]);
 	}
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }
 
 /**
@@ -955,7 +920,7 @@ static char *format_text(const struct formatter *f, const char *text)
 static sp_val *lookup_action(void *ctx, const char *name, bool *found)
 {
 	const struct sp_args_arg *a = static_cast<const sp_args_arg*>(ctx);
-	struct sp_strv *choices;
+	Strv *choices;
 
 	if (!strcmp(name, "prog"))
 		return spv_str(a->parser->prog);
@@ -1065,21 +1030,21 @@ static char *format_action(struct formatter *f, struct sp_args_arg *a)
 	int64_t help_width = f->width - help_position > 11 ? f->width - help_position : 11;
 	int64_t action_width = help_position - f->current_indent - 2, indent_first = 0;
 	char *header = format_action_invocation(f, a), *help_text;
-	struct sp_buf *out = sp_buf_new();
-	struct sp_strv *lines;
+	Buf *out = Buf::create();
+	Strv *lines;
 	bool newline = true;
 	size_t i;
 
-	sp_buf_add(out, spaces(f->current_indent));
-	sp_buf_add(out, header);
+	out->add(spaces(f->current_indent));
+	out->add(header);
 
 	if (sp_empty(a->help)) {
-		sp_buf_addc(out, '\n');
+		out->addc('\n');
 	} else if ((int64_t)sp_cplen(header) <= action_width) {
-		sp_buf_add(out, spaces(action_width - (int64_t)sp_cplen(header) + 2));
+		out->add(spaces(action_width - (int64_t)sp_cplen(header) + 2));
 		newline = false;
 	} else {
-		sp_buf_addc(out, '\n');
+		out->addc('\n');
 		indent_first = help_position;
 	}
 
@@ -1090,23 +1055,23 @@ static char *format_action(struct formatter *f, struct sp_args_arg *a)
 			lines = split_lines(f, help_text, help_width);
 
 			for (i = 0; i < lines->len; i++)
-				sp_buf_addf(out, "%s%s\n", spaces(i ? help_position : indent_first),
+				out->addf("%s%s\n", spaces(i ? help_position : indent_first),
 					    lines->items[i]);
 		}
 	} else if (!newline) {
-		sp_buf_addc(out, '\n');
+		out->addc('\n');
 	}
 
 	if (a->choice_actions) {
 		f->current_indent += f->indent_increment;
 
 		for (i = 0; i < a->choice_actions->len; i++)
-			sp_buf_add(out, format_action(f, static_cast<sp_args_arg*>(a->choice_actions->items[i])));
+			out->add(format_action(f, static_cast<sp_args_arg*>(a->choice_actions->items[i])));
 
 		f->current_indent -= f->indent_increment;
 	}
 
-	return sp_strdup(sp_buf_str(out));
+	return sp_strdup(out->str());
 }
 
 /**
@@ -1114,33 +1079,33 @@ static char *format_action(struct formatter *f, struct sp_args_arg *a)
  *
  * @param f        The formatter.
  * @param actions  The arguments, struct sp_args_arg.
- * @param groups   The mutually exclusive groups, struct sp_args_group.
+ * @param groups   The mutually exclusive groups, ArgsGroup.
  * @return For instance "[-h] [--a | --b] FILE".
  */
 
-static char *format_actions_usage(const struct formatter *f, const struct sp_vec *actions,
-				  const struct sp_vec *groups)
+static char *format_actions_usage(const struct formatter *f, const Vec *actions,
+				  const Vec *groups)
 {
 	size_t n = actions->len, i, j, start, end, exposed;
 	const char **inserts = SP_NEW_N(const char *, n + 2);
 	const char **parts = SP_NEW_N(const char *, n + 1);
-	struct sp_vec *grouped = sp_vec_new();
-	struct sp_strv *words = sp_strv_new();
-	const struct sp_args_group *g;
+	Vec *grouped = Vec::create();
+	Strv *words = Strv::create();
+	const ArgsGroup *g;
 	const struct sp_args_arg *a;
-	struct sp_buf *out;
+	Buf *out;
 	const char *text;
 	ssize_t first;
 	char *part;
 	bool same;
 
 	for (i = 0; i < groups->len; i++) {
-		g = static_cast<const sp_args_group*>(groups->items[i]);
+		g = static_cast<const ArgsGroup*>(groups->items[i]);
 
 		if (!g->actions->len)
 			continue;
 
-		first = sp_vec_index(actions, g->actions->items[0]);
+		first = Vec::index(actions, g->actions->items[0]);
 
 		if (first < 0)
 			continue;
@@ -1159,7 +1124,7 @@ static char *format_actions_usage(const struct formatter *f, const struct sp_vec
 
 		for (j = 0; j < g->actions->len; j++) {
 			a = static_cast<const sp_args_arg*>(g->actions->items[j]);
-			sp_vec_push(grouped, (void *)a);
+			grouped->push((void *)a);
 
 			if (!is_suppress(a->help))
 				exposed++;
@@ -1195,7 +1160,7 @@ static char *format_actions_usage(const struct formatter *f, const struct sp_vec
 		if (!is_optional(a)) {
 			part = format_args(a, default_metavar(f, a));
 
-			if (sp_vec_index(grouped, a) >= 0 && part[0] == '[' &&
+			if (Vec::index(grouped, a) >= 0 && part[0] == '[' &&
 			    part[strlen(part) - 1] == ']')
 				part = sp_slice(part, 1, -1);
 		} else {
@@ -1207,7 +1172,7 @@ static char *format_actions_usage(const struct formatter *f, const struct sp_vec
 			else
 				part = sp_strdup(a->option_strings->items[0]);
 
-			if (!a->required && sp_vec_index(grouped, a) < 0)
+			if (!a->required && Vec::index(grouped, a) < 0)
 				part = sp_fmt("[%s]", part);
 		}
 
@@ -1216,36 +1181,36 @@ static char *format_actions_usage(const struct formatter *f, const struct sp_vec
 
 	for (i = 0; i <= n; i++) {
 		if (inserts[i])
-			sp_strv_push(words, inserts[i]);
+			words->push(inserts[i]);
 
 		if (i < n && parts[i])
-			sp_strv_push(words, parts[i]);
+			words->push(parts[i]);
 	}
 
 	/* No blank inside a bracket, and no bracket around nothing. */
 
 	text = sp_join(" ", words);
-	out = sp_buf_new();
+	out = Buf::create();
 
 	for (i = 0; text[i]; i++) {
-		sp_buf_addc(out, text[i]);
+		out->addc(text[i]);
 
 		if (strchr("[(", text[i]) && text[i + 1] == ' ')
 			i++;
 	}
 
-	text = sp_strdup(sp_buf_str(out));
-	out = sp_buf_new();
+	text = sp_strdup(out->str());
+	out = Buf::create();
 
 	for (i = 0; text[i]; i++) {
 		if (text[i] == ' ' && text[i + 1] && strchr("])", text[i + 1]))
 			i++;
 
-		sp_buf_addc(out, text[i]);
+		out->addc(text[i]);
 	}
 
-	text = sp_strdup(sp_buf_str(out));
-	out = sp_buf_new();
+	text = sp_strdup(out->str());
+	out = Buf::create();
 
 	for (i = 0; text[i]; i++) {
 		if (strchr("[(", text[i])) {
@@ -1257,10 +1222,10 @@ static char *format_actions_usage(const struct formatter *f, const struct sp_vec
 			}
 		}
 
-		sp_buf_addc(out, text[i]);
+		out->addc(text[i]);
 	}
 
-	return sp_strip(sp_buf_str(out));
+	return sp_strip(out->str());
 }
 
 /**
@@ -1270,15 +1235,15 @@ static char *format_actions_usage(const struct formatter *f, const struct sp_vec
  * @return Its words, a bracketed or parenthesised run counting as one.
  */
 
-static struct sp_strv *usage_parts(const char *usage)
+static Strv *usage_parts(const char *usage)
 {
 	struct rx *rx = rx_new("\\(.*?\\)+(?=\\s|$)|\\[.*?\\]+(?=\\s|$)|\\S+");
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	size_t pos = 0, len = strlen(usage);
 	PCRE2_SIZE *ov;
 
 	while (pos <= len && (ov = rx_exec(rx, usage, pos, false)) != NULL) {
-		sp_strv_push(parts, sp_strndup(usage + ov[0], ov[1] - ov[0]));
+		parts->push(sp_strndup(usage + ov[0], ov[1] - ov[0]));
 		pos = ov[1] > ov[0] ? ov[1] : ov[1] + 1;
 	}
 
@@ -1298,27 +1263,27 @@ static struct sp_strv *usage_parts(const char *usage)
  * @return The lines.
  */
 
-static struct sp_strv *usage_lines(const struct sp_strv *parts, const char *indent,
+static Strv *usage_lines(const Strv *parts, const char *indent,
 				   const char *prefix, int64_t text_width)
 {
-	struct sp_strv *lines = sp_strv_new(), *line = sp_strv_new();
+	Strv *lines = Strv::create(), *line = Strv::create();
 	int64_t indent_length = (int64_t)sp_cplen(indent);
 	int64_t line_len = prefix ? (int64_t)sp_cplen(prefix) - 1 : indent_length - 1;
 	size_t i;
 
 	for (i = 0; i < parts->len; i++) {
 		if (line_len + 1 + (int64_t)sp_cplen(parts->items[i]) > text_width && line->len) {
-			sp_strv_push(lines, sp_cat(indent, sp_join(" ", line), NULL));
-			line = sp_strv_new();
+			lines->push(sp_cat(indent, sp_join(" ", line), NULL));
+			line = Strv::create();
 			line_len = indent_length - 1;
 		}
 
-		sp_strv_push(line, parts->items[i]);
+		line->push(parts->items[i]);
 		line_len += (int64_t)sp_cplen(parts->items[i]) + 1;
 	}
 
 	if (line->len)
-		sp_strv_push(lines, sp_cat(indent, sp_join(" ", line), NULL));
+		lines->push(sp_cat(indent, sp_join(" ", line), NULL));
 
 	if (prefix && lines->len)
 		lines->items[0] = sp_cpslice(lines->items[0], indent_length, SP_END);
@@ -1341,11 +1306,11 @@ static struct sp_strv *usage_lines(const struct sp_strv *parts, const char *inde
  */
 
 static char *format_usage(const struct formatter *f, const char *usage,
-			  const struct sp_vec *actions, const struct sp_vec *groups,
+			  const Vec *actions, const Vec *groups,
 			  const char *prefix)
 {
-	struct sp_vec *optionals, *positionals, *all;
-	struct sp_strv *opt_parts, *pos_parts, *lines, *parts;
+	Vec *optionals, *positionals, *all;
+	Strv *opt_parts, *pos_parts, *lines, *parts;
 	int64_t text_width, lead;
 	char *action_usage, *indent;
 	const char *prog = f->prog;
@@ -1360,15 +1325,15 @@ static char *format_usage(const struct formatter *f, const char *usage,
 	if (!actions->len)
 		return sp_fmt("%s%s\n\n", prefix, prog);
 
-	optionals = sp_vec_new();
-	positionals = sp_vec_new();
+	optionals = Vec::create();
+	positionals = Vec::create();
 
 	for (i = 0; i < actions->len; i++)
-		sp_vec_push(is_optional(static_cast<const sp_args_arg*>(actions->items[i])) ? optionals : positionals,
+		(is_optional(static_cast<const sp_args_arg*>(actions->items[i])) ? optionals : positionals)->push(
 			    actions->items[i]);
 
-	all = sp_vec_copy(optionals);
-	sp_vec_extend(all, positionals);
+	all = optionals->copy();
+	all->extend(positionals);
 	action_usage = format_actions_usage(f, all, groups);
 	usage = prog[0] && action_usage[0] ? sp_cat(prog, " ", action_usage, NULL) :
 		sp_cat(prog, action_usage, NULL);
@@ -1383,30 +1348,30 @@ static char *format_usage(const struct formatter *f, const char *usage,
 
 	if ((double)lead <= 0.75 * (double)text_width) {
 		indent = spaces(lead + 1);
-		parts = sp_strv_of(prog, NULL);
+		parts = Strv::of(prog, NULL);
 
 		if (opt_parts->len) {
-			sp_strv_extend(parts, opt_parts);
+			parts->extend(opt_parts);
 			lines = usage_lines(parts, indent, prefix, text_width);
-			sp_strv_extend(lines, usage_lines(pos_parts, indent, NULL, text_width));
+			lines->extend(usage_lines(pos_parts, indent, NULL, text_width));
 		} else if (pos_parts->len) {
-			sp_strv_extend(parts, pos_parts);
+			parts->extend(pos_parts);
 			lines = usage_lines(parts, indent, prefix, text_width);
 		} else {
 			lines = parts;
 		}
 	} else {
 		indent = spaces((int64_t)sp_cplen(prefix));
-		parts = sp_strv_copy(opt_parts);
-		sp_strv_extend(parts, pos_parts);
+		parts = opt_parts->copy();
+		parts->extend(pos_parts);
 		lines = usage_lines(parts, indent, NULL, text_width);
 
 		if (lines->len > 1) {
 			lines = usage_lines(opt_parts, indent, NULL, text_width);
-			sp_strv_extend(lines, usage_lines(pos_parts, indent, NULL, text_width));
+			lines->extend(usage_lines(pos_parts, indent, NULL, text_width));
 		}
 
-		sp_strv_insert(lines, 0, prog);
+		lines->insert(0, prog);
 	}
 
 	return sp_fmt("%s%s\n\n", prefix, sp_join("\n", lines));
@@ -1422,7 +1387,7 @@ static char *format_usage(const struct formatter *f, const char *usage,
 
 static char *format_section(struct formatter *f, const struct fmt_section *section)
 {
-	struct sp_buf *body = sp_buf_new();
+	Buf *body = Buf::create();
 	const struct fmt_item *item;
 	char *heading = (char*)"";
 	size_t i;
@@ -1435,17 +1400,17 @@ static char *format_section(struct formatter *f, const struct fmt_section *secti
 
 		switch (item->kind) {
 		case FMT_SECTION:
-			sp_buf_add(body, format_section(f, item->section));
+			body->add(format_section(f, item->section));
 			break;
 		case FMT_TEXT:
-			sp_buf_add(body, format_text(f, item->text));
+			body->add(format_text(f, item->text));
 			break;
 		case FMT_USAGE:
-			sp_buf_add(body, format_usage(f, item->text, item->actions, item->groups,
+			body->add(format_usage(f, item->text, item->actions, item->groups,
 						      item->prefix));
 			break;
 		case FMT_ACTION:
-			sp_buf_add(body, format_action(f, item->action));
+			body->add(format_action(f, item->action));
 			break;
 		}
 	}
@@ -1459,7 +1424,7 @@ static char *format_section(struct formatter *f, const struct fmt_section *secti
 	if (section->heading && !is_suppress(section->heading))
 		heading = sp_fmt("%s%s:\n", spaces(f->current_indent), section->heading);
 
-	return sp_cat("\n", heading, sp_buf_str(body), "\n", NULL);
+	return sp_cat("\n", heading, body->str(), "\n", NULL);
 }
 
 /**
@@ -1473,7 +1438,7 @@ static char *format_section(struct formatter *f, const struct fmt_section *secti
 static char *fmt_format_help(struct formatter *f)
 {
 	const char *help = format_section(f, f->root);
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	size_t run = 0;
 
 	if (!help[0])
@@ -1483,10 +1448,10 @@ static char *fmt_format_help(struct formatter *f)
 		run = *help == '\n' ? run + 1 : 0;
 
 		if (run <= 2)
-			sp_buf_addc(out, *help);
+			out->addc(*help);
 	}
 
-	return sp_cat(sp_strip_chars(sp_buf_str(out), "\n"), "\n", NULL);
+	return sp_cat(sp_strip_chars(out->str(), "\n"), "\n", NULL);
 }
 
 /*
@@ -1502,15 +1467,15 @@ static char *fmt_format_help(struct formatter *f)
  * @return The group, not yet listed in the parser.
  */
 
-static struct sp_args_group *group_new(struct sp_args *p, const char *title,
+static ArgsGroup *group_new(Args *p, const char *title,
 				       const char *description)
 {
-	struct sp_args_group *g = SP_NEW(struct sp_args_group);
+	ArgsGroup *g = SP_NEW(ArgsGroup);
 
 	g->parser = p;
 	g->title = title;
 	g->description = description;
-	g->actions = sp_vec_new();
+	g->actions = Vec::create();
 
 	return g;
 }
@@ -1542,16 +1507,16 @@ static bool is_negative_number(const char *s)
  *         option strings is already taken.
  */
 
-static struct sp_args_arg *register_action(struct sp_args *p, struct sp_args_group *g,
+static struct sp_args_arg *register_action(Args *p, ArgsGroup *g,
 					   struct sp_args_arg *a)
 {
-	struct sp_strv *conflicts = sp_strv_new();
+	Strv *conflicts = Strv::create();
 	const char *name;
 	size_t i;
 
 	for (i = 0; i < a->option_strings->len; i++) {
-		if (sp_map_has(p->option_actions, a->option_strings->items[i]))
-			sp_strv_push(conflicts, a->option_strings->items[i]);
+		if (p->option_actions->has(a->option_strings->items[i]))
+			conflicts->push(a->option_strings->items[i]);
 	}
 
 	if (conflicts->len) {
@@ -1561,16 +1526,16 @@ static struct sp_args_arg *register_action(struct sp_args *p, struct sp_args_gro
 				   name, conflicts->len > 1 ? "s" : "", sp_join(", ", conflicts)));
 	}
 
-	sp_vec_push(p->actions, a);
+	p->actions->push(a);
 
 	for (i = 0; i < a->option_strings->len; i++) {
-		sp_map_set(p->option_actions, a->option_strings->items[i], a);
+		p->option_actions->set(a->option_strings->items[i], a);
 
 		if (is_negative_number(a->option_strings->items[i]))
 			p->has_negative_number_optionals = true;
 	}
 
-	sp_vec_push(g->actions, a);
+	g->actions->push(a);
 
 	return a;
 }
@@ -1584,12 +1549,12 @@ static struct sp_args_arg *register_action(struct sp_args *p, struct sp_args_gro
  * @return The argument; NULL with a pending error when the declaration is wrong.
  */
 
-static struct sp_args_arg *make_action(struct sp_args *p, const char *names,
+static struct sp_args_arg *make_action(Args *p, const char *names,
 				       const struct sp_args_opt *opts)
 {
 	static const struct sp_args_opt none = {};
 	struct sp_args_arg *a = SP_NEW(struct sp_args_arg);
-	struct sp_strv *words = sp_split(names, NULL), *doubled;
+	Strv *words = sp_split(names, NULL), *doubled;
 	bool has_dflt, takes_values;
 	const char *dest = NULL;
 	size_t i, want;
@@ -1600,7 +1565,7 @@ static struct sp_args_arg *make_action(struct sp_args *p, const char *names,
 	has_dflt = opts->dflt || opts->dflt_set;
 	a->parser = p;
 	a->action = opts->action;
-	a->option_strings = sp_strv_new();
+	a->option_strings = Strv::create();
 	a->nargs = opts->nargs;
 	a->const_ = opts->const_;
 	a->dflt = opts->dflt;
@@ -1634,7 +1599,7 @@ static struct sp_args_arg *make_action(struct sp_args *p, const char *names,
 						   "invalid option string %s: must start with a character '-'",
 						   sp_repr(words->items[i])));
 
-			sp_strv_push(a->option_strings, words->items[i]);
+			a->option_strings->push(words->items[i]);
 
 			if (!dest && words->items[i][1] == '-')
 				dest = words->items[i];
@@ -1696,13 +1661,13 @@ static struct sp_args_arg *make_action(struct sp_args *p, const char *names,
 
 		break;
 	case SP_ARGS_BOOLEAN_OPTIONAL:
-		doubled = sp_strv_new();
+		doubled = Strv::create();
 
 		for (i = 0; i < a->option_strings->len; i++) {
-			sp_strv_push(doubled, a->option_strings->items[i]);
+			doubled->push(a->option_strings->items[i]);
 
 			if (sp_startswith(a->option_strings->items[i], "--"))
-				sp_strv_push(doubled,
+				doubled->push(
 					     sp_cat("--no-", a->option_strings->items[i] + 2, NULL));
 		}
 
@@ -1747,10 +1712,10 @@ static struct sp_args_arg *make_action(struct sp_args *p, const char *names,
  * @return The parser.
  */
 
-struct sp_args *sp_args_new(const struct sp_args_parser_opt *opts)
+Args *Args::create(const struct sp_args_parser_opt *opts)
 {
 	static const struct sp_args_parser_opt none = {};
-	struct sp_args *p = SP_NEW(struct sp_args);
+	Args *p = SP_NEW(Args);
 
 	if (!opts)
 		opts = &none;
@@ -1762,16 +1727,16 @@ struct sp_args *sp_args_new(const struct sp_args_parser_opt *opts)
 	p->formatter = opts->formatter;
 	p->allow_abbrev = !opts->no_abbrev;
 	p->exit_on_error = !opts->no_exit;
-	p->actions = sp_vec_new();
-	p->option_actions = sp_map_new();
-	p->groups = sp_vec_new();
-	p->mutex_groups = sp_vec_new();
+	p->actions = Vec::create();
+	p->option_actions = Map::create();
+	p->groups = Vec::create();
+	p->mutex_groups = Vec::create();
 	p->defaults = spv_dict();
-	p->positionals = sp_args_add_group(p, "positional arguments", NULL);
-	p->optionals = sp_args_add_group(p, "options", NULL);
+	p->positionals = p->add_group("positional arguments", NULL);
+	p->optionals = p->add_group("options", NULL);
 
 	if (!opts->no_help)
-		sp_args_add(p, "-h --help", SP_TEMP(struct sp_args_opt, {
+		p->add("-h --help", SP_TEMP(struct sp_args_opt, {
 			.action = SP_ARGS_HELP, .help = "show this help message and exit" }));
 
 	return p;
@@ -1785,7 +1750,6 @@ struct sp_args *sp_args_new(const struct sp_args_parser_opt *opts)
  * the dashes and with '-' turned into '_'. An empty names with opts->dest
  * declares a positional under that dest.
  *
- * @param parser  The parser.
  * @param names   Positional name or option strings.
  * @param opts    The argument's properties; NULL for a plain stored string.
  * @return The argument; NULL with a pending error when the declaration is wrong.
@@ -1794,33 +1758,30 @@ struct sp_args *sp_args_new(const struct sp_args_parser_opt *opts)
  * @exception ArgumentError an option string that is already declared.
  */
 
-struct sp_args_arg *sp_args_add(struct sp_args *parser, const char *names,
-				const struct sp_args_opt *opts)
+struct sp_args_arg *Args::add(const char *names, const struct sp_args_opt *opts)
 {
-	struct sp_args_arg *a = make_action(parser, names, opts);
+	struct sp_args_arg *a = make_action(this, names, opts);
 
 	if (!a)
 		return NULL;
 
-	return register_action(parser, is_optional(a) ? parser->optionals : parser->positionals, a);
+	return register_action(this, is_optional(a) ? this->optionals : this->positionals, a);
 }
 
 /**
  * @brief Creates a titled section of the help; arguments are added to it with
- *        sp_args_group_add().
+ *        ArgsGroup::add().
  *
- * @param parser       The parser.
  * @param title        Heading of the section; may be NULL.
  * @param description  Text under the heading; may be NULL.
  * @return The group.
  */
 
-struct sp_args_group *sp_args_add_group(struct sp_args *parser, const char *title,
-					const char *description)
+ArgsGroup *Args::add_group(const char *title, const char *description)
 {
-	struct sp_args_group *g = group_new(parser, title, description);
+	ArgsGroup *g = group_new(this, title, description);
 
-	sp_vec_push(parser->groups, g);
+	this->groups->push(g);
 
 	return g;
 }
@@ -1828,18 +1789,17 @@ struct sp_args_group *sp_args_add_group(struct sp_args *parser, const char *titl
 /**
  * @brief Creates a group of options of which at most one may be given.
  *
- * @param parser    The parser.
  * @param required  Exactly one of them must be given.
  * @return The group.
  */
 
-struct sp_args_group *sp_args_add_mutex(struct sp_args *parser, bool required)
+ArgsGroup *Args::add_mutex(bool required)
 {
-	struct sp_args_group *g = group_new(parser, NULL, NULL);
+	ArgsGroup *g = group_new(this, NULL, NULL);
 
 	g->mutex = true;
 	g->required = required;
-	sp_vec_push(parser->mutex_groups, g);
+	this->mutex_groups->push(g);
 
 	return g;
 }
@@ -1848,24 +1808,22 @@ struct sp_args_group *sp_args_add_mutex(struct sp_args *parser, bool required)
  * @brief Creates a mutually exclusive group whose options are listed in a
  *        titled group's section.
  *
- * @param group     A group made by sp_args_add_group().
  * @param required  Exactly one of them must be given.
  * @return The mutually exclusive group.
  */
 
-struct sp_args_group *sp_args_group_add_mutex(struct sp_args_group *group, bool required)
+ArgsGroup *ArgsGroup::add_mutex(bool required)
 {
-	struct sp_args_group *g = sp_args_add_mutex(group->parser, required);
+	ArgsGroup *g = this->parser->add_mutex(required);
 
-	g->container = group->mutex ? group->container : group;
+	g->container = this->mutex ? this->container : this;
 
 	return g;
 }
 
 /**
- * @brief Declares an argument in a group; as sp_args_add().
+ * @brief Declares an argument in a group; as Args::add().
  *
- * @param group  The group.
  * @param names  Positional name or option strings.
  * @param opts   The argument's properties; NULL for a plain stored string.
  * @return The argument; NULL with a pending error when the declaration is wrong.
@@ -1874,22 +1832,21 @@ struct sp_args_group *sp_args_group_add_mutex(struct sp_args_group *group, bool 
  * @exception ArgumentError an option string that is already declared.
  */
 
-struct sp_args_arg *sp_args_group_add(struct sp_args_group *group, const char *names,
-				      const struct sp_args_opt *opts)
+struct sp_args_arg *ArgsGroup::add(const char *names, const struct sp_args_opt *opts)
 {
-	struct sp_args *p = group->parser;
+	Args *p = this->parser;
 	struct sp_args_arg *a = make_action(p, names, opts);
-	struct sp_args_group *section = group;
+	ArgsGroup *section = this;
 
 	if (!a)
 		return NULL;
 
-	if (group->mutex) {
+	if (this->mutex) {
 		if (a->required)
 			return static_cast<sp_args_arg*>(build_error(p, &ValueError,
 					   "mutually exclusive arguments must be optional"));
 
-		section = group->container;
+		section = this->container;
 
 		if (!section)
 			section = is_optional(a) ? p->optionals : p->positionals;
@@ -1898,8 +1855,8 @@ struct sp_args_arg *sp_args_group_add(struct sp_args_group *group, const char *n
 	if (!register_action(p, section, a))
 		return NULL;
 
-	if (group->mutex)
-		sp_vec_push(group->actions, a);
+	if (this->mutex)
+		this->actions->push(a);
 
 	return a;
 }
@@ -1911,14 +1868,14 @@ struct sp_args_arg *sp_args_group_add(struct sp_args_group *group, const char *n
  * @return Its arguments without option strings, in declaration order.
  */
 
-static struct sp_vec *positional_actions(const struct sp_args *p)
+static Vec *positional_actions(const Args *p)
 {
-	struct sp_vec *out = sp_vec_new();
+	Vec *out = Vec::create();
 	size_t i;
 
 	for (i = 0; i < p->actions->len; i++) {
 		if (!is_optional(static_cast<const sp_args_arg*>(p->actions->items[i])))
-			sp_vec_push(out, p->actions->items[i]);
+			out->push(p->actions->items[i]);
 	}
 
 	return out;
@@ -1929,12 +1886,11 @@ static struct sp_vec *positional_actions(const struct sp_args *p)
  *
  * @param parser  The parser.
  * @param opts    Its properties; NULL for the defaults.
- * @return The subcommand argument, for sp_args_add_parser(); NULL with a
+ * @return The subcommand argument, for Args::add_parser(); NULL with a
  *         pending SystemExit when the parser already has one.
  */
 
-struct sp_args_arg *sp_args_add_subparsers(struct sp_args *parser,
-					   const struct sp_args_sub_opt *opts)
+struct sp_args_arg *Args::add_subparsers(Args *parser, const struct sp_args_sub_opt *opts)
 {
 	static const struct sp_args_sub_opt none = {};
 	struct sp_args_arg *a;
@@ -1944,10 +1900,10 @@ struct sp_args_arg *sp_args_add_subparsers(struct sp_args *parser,
 		opts = &none;
 
 	if (parser->subparsers)
-		return static_cast<sp_args_arg*>(sp_args_error(parser, "cannot have multiple subparser arguments"));
+		return static_cast<sp_args_arg*>(parser->error("cannot have multiple subparser arguments"));
 
 	if (opts->title || opts->description)
-		parser->subparsers = sp_args_add_group(parser, sp_or(opts->title, "subcommands"),
+		parser->subparsers = parser->add_group(sp_or(opts->title, "subcommands"),
 						       opts->description);
 	else
 		parser->subparsers = parser->positionals;
@@ -1955,14 +1911,14 @@ struct sp_args_arg *sp_args_add_subparsers(struct sp_args *parser,
 	a = SP_NEW(struct sp_args_arg);
 	a->parser = parser;
 	a->action = SP_ARGS_PARSERS;
-	a->option_strings = sp_strv_new();
+	a->option_strings = Strv::create();
 	a->dest = opts->dest ? opts->dest : SP_ARGS_SUPPRESS;
 	a->nargs = NARGS_PARSER;
 	a->required = opts->required;
 	a->help = opts->help;
 	a->metavar = opts->metavar;
-	a->parsers = sp_map_new();
-	a->choice_actions = sp_vec_new();
+	a->parsers = Map::create();
+	a->choice_actions = Vec::create();
 
 	if (opts->prog) {
 		a->prog_prefix = opts->prog;
@@ -1990,25 +1946,25 @@ struct sp_args_arg *sp_args_add_subparsers(struct sp_args *parser,
  * @exception ArgumentError a name or an alias that is already declared.
  */
 
-struct sp_args *sp_args_add_parser(struct sp_args_arg *sub, const char *name,
-				   const struct sp_args_parser_opt *opts)
+Args *Args::add_parser(struct sp_args_arg *sub, const char *name,
+				 const struct sp_args_parser_opt *opts)
 {
 	static const struct sp_args_parser_opt none = {};
 	struct sp_args_parser_opt sub_opts;
 	struct sp_args_arg *choice;
-	struct sp_args *p;
+	Args *p;
 	size_t i;
 
 	if (!opts)
 		opts = &none;
 
-	if (sp_map_has(sub->parsers, name))
-		return static_cast<sp_args*>(build_error(sub->parser, &ArgumentError, "argument %s: conflicting subparser: %s",
+	if (sub->parsers->has(name))
+		return static_cast<Args*>(build_error(sub->parser, &ArgumentError, "argument %s: conflicting subparser: %s",
 				   action_name(sub), name));
 
 	for (i = 0; opts->aliases && i < opts->aliases->len; i++) {
-		if (sp_map_has(sub->parsers, opts->aliases->items[i]))
-			return static_cast<sp_args*>(build_error(sub->parser, &ArgumentError,
+		if (sub->parsers->has(opts->aliases->items[i]))
+			return static_cast<Args*>(build_error(sub->parser, &ArgumentError,
 					   "argument %s: conflicting subparser alias: %s",
 					   action_name(sub), opts->aliases->items[i]));
 	}
@@ -2016,7 +1972,7 @@ struct sp_args *sp_args_add_parser(struct sp_args_arg *sub, const char *name,
 	if (opts->help) {
 		choice = SP_NEW(struct sp_args_arg);
 		choice->parser = sub->parser;
-		choice->option_strings = sp_strv_new();
+		choice->option_strings = Strv::create();
 		choice->dest = name;
 		choice->help = opts->help;
 		choice->metavar = name;
@@ -2024,7 +1980,7 @@ struct sp_args *sp_args_add_parser(struct sp_args_arg *sub, const char *name,
 		if (opts->aliases && opts->aliases->len)
 			choice->metavar = sp_fmt("%s (%s)", name, sp_join(", ", opts->aliases));
 
-		sp_vec_push(sub->choice_actions, choice);
+		sub->choice_actions->push(choice);
 	}
 
 	sub_opts = *opts;
@@ -2032,11 +1988,11 @@ struct sp_args *sp_args_add_parser(struct sp_args_arg *sub, const char *name,
 	if (!sub_opts.prog)
 		sub_opts.prog = sp_fmt("%s %s", sub->prog_prefix, name);
 
-	p = sp_args_new(&sub_opts);
-	sp_map_set(sub->parsers, name, p);
+	p = Args::create(&sub_opts);
+	sub->parsers->set(name, p);
 
 	for (i = 0; opts->aliases && i < opts->aliases->len; i++)
-		sp_map_set(sub->parsers, opts->aliases->items[i], p);
+		sub->parsers->set(opts->aliases->items[i], p);
 
 	return p;
 }
@@ -2048,20 +2004,19 @@ struct sp_args *sp_args_add_parser(struct sp_args_arg *sub, const char *name,
  * record which function handles it (spv_ptr()). An argument already declared
  * under that dest takes the value as its default.
  *
- * @param parser  The parser.
  * @param dest    The namespace key.
  * @param value   Its default value.
  */
 
-void sp_args_set_default(struct sp_args *parser, const char *dest, sp_val *value)
+void Args::set_default(const char *dest, sp_val *value)
 {
 	struct sp_args_arg *a;
 	size_t i;
 
-	spv_set(parser->defaults, dest, value);
+	spv_set(this->defaults, dest, value);
 
-	for (i = 0; i < parser->actions->len; i++) {
-		a = static_cast<sp_args_arg*>(parser->actions->items[i]);
+	for (i = 0; i < this->actions->len; i++) {
+		a = static_cast<sp_args_arg*>(this->actions->items[i]);
 
 		if (sp_streq(a->dest, dest))
 			a->dflt = value;
@@ -2075,15 +2030,14 @@ void sp_args_set_default(struct sp_args *parser, const char *dest, sp_val *value
 /**
  * @brief The usage text: "usage: prog [-h] ...", wrapped to the terminal.
  *
- * @param parser  The parser.
  * @return The text, ended by a newline.
  */
 
-char *sp_args_format_usage(struct sp_args *parser)
+char *Args::format_usage()
 {
-	struct formatter *f = fmt_new(parser);
+	struct formatter *f = fmt_new(this);
 
-	fmt_add_usage(f, parser->usage, parser->actions, parser->mutex_groups, NULL);
+	fmt_add_usage(f, this->usage, this->actions, this->mutex_groups, NULL);
 
 	return fmt_format_help(f);
 }
@@ -2091,21 +2045,20 @@ char *sp_args_format_usage(struct sp_args *parser)
 /**
  * @brief The full help: usage, description, arguments by section, epilog.
  *
- * @param parser  The parser.
  * @return The text, ended by a newline.
  */
 
-char *sp_args_format_help(struct sp_args *parser)
+char *Args::format_help()
 {
-	struct formatter *f = fmt_new(parser);
-	const struct sp_args_group *g;
+	struct formatter *f = fmt_new(this);
+	const ArgsGroup *g;
 	size_t i, j;
 
-	fmt_add_usage(f, parser->usage, parser->actions, parser->mutex_groups, NULL);
-	fmt_add_text(f, parser->description);
+	fmt_add_usage(f, this->usage, this->actions, this->mutex_groups, NULL);
+	fmt_add_text(f, this->description);
 
-	for (i = 0; i < parser->groups->len; i++) {
-		g = static_cast<const sp_args_group*>(parser->groups->items[i]);
+	for (i = 0; i < this->groups->len; i++) {
+		g = static_cast<const ArgsGroup*>(this->groups->items[i]);
 		fmt_start_section(f, g->title);
 		fmt_add_text(f, g->description);
 
@@ -2115,7 +2068,7 @@ char *sp_args_format_help(struct sp_args *parser)
 		fmt_end_section(f);
 	}
 
-	fmt_add_text(f, parser->epilog);
+	fmt_add_text(f, this->epilog);
 
 	return fmt_format_help(f);
 }
@@ -2139,49 +2092,45 @@ static void print_message(const char *message, FILE *file)
 /**
  * @brief Writes the usage text.
  *
- * @param parser  The parser.
  * @param file    Where to; NULL for stdout.
  */
 
-void sp_args_print_usage(struct sp_args *parser, FILE *file)
+void Args::print_usage(FILE *file)
 {
-	print_message(sp_args_format_usage(parser), file ? file : stdout);
+	print_message(this->format_usage(), file ? file : stdout);
 }
 
 /**
  * @brief Writes the full help.
  *
- * @param parser  The parser.
  * @param file    Where to; NULL for stdout.
  */
 
-void sp_args_print_help(struct sp_args *parser, FILE *file)
+void Args::print_help(FILE *file)
 {
-	print_message(sp_args_format_help(parser), file ? file : stdout);
+	print_message(this->format_help(), file ? file : stdout);
 }
 
 /**
  * @brief The program name the parser prints.
  *
- * @param parser  The parser.
  * @return The name.
  */
 
-const char *sp_args_prog(const struct sp_args *parser)
+const char *Args::get_prog() const
 {
-	return parser->prog;
+	return this->prog;
 }
 
 /**
  * @brief Ends the program from argument handling.
  *
- * @param parser   The parser.
  * @param status   The exit status.
  * @param message  Printed on stderr first; may be NULL.
  * @return NULL, always, with a pending SystemExit carrying the status.
  */
 
-void *sp_args_exit(struct sp_args *parser, int status, const char *message)
+void *Args::exit(int status, const char *message)
 {
 	print_message(message, stderr);
 
@@ -2193,12 +2142,11 @@ void *sp_args_exit(struct sp_args *parser, int status, const char *message)
  *
  * Prints the usage and "prog: error: message" on stderr.
  *
- * @param parser  The parser.
  * @param fmt     The message, printf style.
  * @return NULL, always, with a pending SystemExit carrying status 2.
  */
 
-void *sp_args_error(struct sp_args *parser, const char *fmt, ...)
+void *Args::error(const char *fmt, ...)
 {
 	char *msg;
 	va_list ap;
@@ -2208,9 +2156,9 @@ void *sp_args_error(struct sp_args *parser, const char *fmt, ...)
 	va_end(ap);
 
 	sp_err_clear();
-	sp_args_print_usage(parser, stderr);
+	this->print_usage(stderr);
 
-	return sp_args_exit(parser, 2, sp_fmt("%s: error: %s\n", parser->prog, msg));
+	return this->exit(2, sp_fmt("%s: error: %s\n", this->prog, msg));
 }
 
 /**
@@ -2221,7 +2169,7 @@ void *sp_args_error(struct sp_args *parser, const char *fmt, ...)
  *         error.
  */
 
-int sp_args_exit_code(void)
+int Args::exit_code()
 {
 	const sp_val *payload;
 	const char *msg;
@@ -2264,26 +2212,26 @@ struct opt_tuple {
 
 struct action_call {
 	struct sp_args_arg *action;
-	struct sp_strv *args;
+	Strv *args;
 	const char *option_string;
 };
 
 /** The state of one parse. */
 
 struct parse_state {
-	struct sp_args *parser;
+	Args *parser;
 	sp_val *ns;
-	const struct sp_strv *args;
+	const Strv *args;
 	const char *pattern;                 /**< one of 'O', 'A', '-' per string of args */
 	struct opt_tuple **opt_at;           /**< the reading of each 'O' string */
-	struct sp_vec *seen;                 /**< struct sp_args_arg that matched */
-	struct sp_vec *seen_non_default;     /**< those of them given a value of their own */
-	struct sp_strv *extras;              /**< the strings nothing matched */
-	struct sp_vec *positionals;          /**< the positionals still to match */
+	Vec *seen;                 /**< struct sp_args_arg that matched */
+	Vec *seen_non_default;     /**< those of them given a value of their own */
+	Strv *extras;              /**< the strings nothing matched */
+	Vec *positionals;          /**< the positionals still to match */
 };
 
-static sp_val *parse_known(struct sp_args *p, const struct sp_strv *args,
-			   struct sp_strv **extras);
+static sp_val *parse_known(Args *p, const Strv *args,
+			   Strv **extras);
 
 /**
  * @brief Creates one reading of an option string.
@@ -2320,9 +2268,9 @@ static struct opt_tuple *opt_tuple_new(struct sp_args_arg *action, const char *o
  * @return The readings, struct opt_tuple.
  */
 
-static struct sp_vec *option_tuples(const struct sp_args *p, const char *arg)
+static Vec *option_tuples(const Args *p, const char *arg)
 {
-	struct sp_vec *result = sp_vec_new();
+	Vec *result = Vec::create();
 	const char *option_string;
 	char *prefix, *explicit_arg = NULL, *short_prefix;
 	bool has_sep;
@@ -2336,7 +2284,7 @@ static struct sp_vec *option_tuples(const struct sp_args *p, const char *arg)
 
 		SP_MAP_FOREACH(p->option_actions, option_string, action) {
 			if (sp_startswith(option_string, prefix))
-				sp_vec_push(result, opt_tuple_new(static_cast<sp_args_arg*>(action), option_string,
+				result->push(opt_tuple_new(static_cast<sp_args_arg*>(action), option_string,
 								  has_sep ? "=" : NULL,
 								  has_sep ? explicit_arg : NULL));
 		}
@@ -2349,9 +2297,9 @@ static struct sp_vec *option_tuples(const struct sp_args *p, const char *arg)
 
 	SP_MAP_FOREACH(p->option_actions, option_string, action) {
 		if (!strcmp(option_string, short_prefix))
-			sp_vec_push(result, opt_tuple_new(static_cast<sp_args_arg*>(action), option_string, "", explicit_arg));
+			result->push(opt_tuple_new(static_cast<sp_args_arg*>(action), option_string, "", explicit_arg));
 		else if (sp_startswith(option_string, arg))
-			sp_vec_push(result, opt_tuple_new(static_cast<sp_args_arg*>(action), option_string, NULL, NULL));
+			result->push(opt_tuple_new(static_cast<sp_args_arg*>(action), option_string, NULL, NULL));
 	}
 
 	return result;
@@ -2366,36 +2314,36 @@ static struct sp_vec *option_tuples(const struct sp_args *p, const char *arg)
  *         with a pending SystemExit for an ambiguous abbreviation.
  */
 
-static struct opt_tuple *parse_optional(struct sp_args *p, const char *arg)
+static struct opt_tuple *parse_optional(Args *p, const char *arg)
 {
-	struct sp_strv *matches;
-	struct sp_vec *tuples;
+	Strv *matches;
+	Vec *tuples;
 	char *option_string, *explicit_arg;
 	size_t i;
 
 	if (!arg[0] || arg[0] != '-')
 		return NULL;
 
-	if (sp_map_has(p->option_actions, arg))
-		return opt_tuple_new(static_cast<sp_args_arg*>(sp_map_get(p->option_actions, arg)), arg, NULL, NULL);
+	if (p->option_actions->has(arg))
+		return opt_tuple_new(static_cast<sp_args_arg*>(p->option_actions->get(arg)), arg, NULL, NULL);
 
 	if (sp_cplen(arg) == 1)
 		return NULL;
 
 	if (sp_partition(arg, "=", &option_string, &explicit_arg) &&
-	    sp_map_has(p->option_actions, option_string))
-		return opt_tuple_new(static_cast<sp_args_arg*>(sp_map_get(p->option_actions, option_string)), option_string,
+	    p->option_actions->has(option_string))
+		return opt_tuple_new(static_cast<sp_args_arg*>(p->option_actions->get(option_string)), option_string,
 				     "=", explicit_arg);
 
 	tuples = option_tuples(p, arg);
 
 	if (tuples->len > 1) {
-		matches = sp_strv_new();
+		matches = Strv::create();
 
 		for (i = 0; i < tuples->len; i++)
-			sp_strv_push(matches, SP_VEC_AT(struct opt_tuple, tuples, i)->option_string);
+			matches->push(SP_VEC_AT(struct opt_tuple, tuples, i)->option_string);
 
-		return static_cast<opt_tuple*>(sp_args_error(p, "ambiguous option: %s could match %s", arg,
+		return static_cast<opt_tuple*>(p->error("ambiguous option: %s could match %s", arg,
 				     sp_join(", ", matches)));
 	}
 
@@ -2421,7 +2369,7 @@ static struct opt_tuple *parse_optional(struct sp_args *p, const char *arg)
 
 static char *nargs_pattern(const struct sp_args_arg *a)
 {
-	struct sp_buf *buf;
+	Buf *buf;
 	char *pattern;
 	int i;
 
@@ -2448,14 +2396,14 @@ static char *nargs_pattern(const struct sp_args_arg *a)
 		pattern = (char*)"(-*-*)";
 		break;
 	default:
-		buf = sp_buf_new();
-		sp_buf_add(buf, "(-*");
+		buf = Buf::create();
+		buf->add("(-*");
 
 		for (i = 0; i < a->nargs; i++)
-			sp_buf_add(buf, i ? "-*A" : "A");
+			buf->add(i ? "-*A" : "A");
 
-		sp_buf_add(buf, "-*)");
-		pattern = sp_buf_str(buf);
+		buf->add("-*)");
+		pattern = buf->str();
 		break;
 	}
 
@@ -2514,21 +2462,21 @@ static int64_t match_argument(const struct sp_args_arg *a, const char *pattern)
  * @return The number of positionals matched, possibly 0.
  */
 
-static size_t match_arguments_partial(const struct sp_vec *actions, const char *pattern,
+static size_t match_arguments_partial(const Vec *actions, const char *pattern,
 				      int64_t **counts)
 {
-	struct sp_buf *buf;
+	Buf *buf;
 	PCRE2_SIZE *ov;
 	struct rx *rx;
 	size_t n, i;
 
 	for (n = actions->len; n > 0; n--) {
-		buf = sp_buf_new();
+		buf = Buf::create();
 
 		for (i = 0; i < n; i++)
-			sp_buf_add(buf, nargs_pattern(static_cast<const sp_args_arg*>(actions->items[i])));
+			buf->add(nargs_pattern(static_cast<const sp_args_arg*>(actions->items[i])));
 
-		rx = rx_new(sp_buf_str(buf));
+		rx = rx_new(buf->str());
 		ov = rx_exec(rx, pattern, 0, true);
 
 		if (ov) {
@@ -2596,23 +2544,23 @@ static sp_val *get_value(const struct sp_args_arg *a, sp_val *text)
 
 static int check_value(const struct sp_args_arg *a, const sp_val *value)
 {
-	struct sp_strv *reprs = sp_strv_new(), *names;
+	Strv *reprs = Strv::create(), *names;
 	size_t i;
 
 	if (a->parsers) {
-		if (spv_is_str(value) && sp_map_has(a->parsers, value->u.s))
+		if (spv_is_str(value) && a->parsers->has(value->u.s))
 			return 0;
 
-		names = sp_map_keys(a->parsers);
+		names = Map::keys(a->parsers);
 
 		for (i = 0; i < names->len; i++)
-			sp_strv_push(reprs, sp_repr(names->items[i]));
+			reprs->push(sp_repr(names->items[i]));
 	} else if (a->choices) {
 		if (spv_contains(a->choices, value))
 			return 0;
 
 		for (i = 0; i < spv_len(a->choices); i++)
-			sp_strv_push(reprs, spv_repr(spv_at(a->choices, (int64_t)i)));
+			reprs->push(spv_repr(spv_at(a->choices, (int64_t)i)));
 	} else {
 		return 0;
 	}
@@ -2631,7 +2579,7 @@ static int check_value(const struct sp_args_arg *a, const sp_val *value)
  * @return The list of values; NULL with a pending ArgumentError.
  */
 
-static sp_val *get_value_list(const struct sp_args_arg *a, const struct sp_strv *args,
+static sp_val *get_value_list(const struct sp_args_arg *a, const Strv *args,
 			      size_t check)
 {
 	sp_val *list = spv_list(), *value;
@@ -2666,12 +2614,12 @@ static sp_val *get_value_list(const struct sp_args_arg *a, const struct sp_strv 
  *         with sp_err() since None is valid.
  */
 
-static sp_val *get_values(const struct sp_args_arg *a, struct sp_strv *args)
+static sp_val *get_values(const struct sp_args_arg *a, Strv *args)
 {
 	sp_val *value;
 
 	if (!is_optional(a) && a->nargs != NARGS_PARSER && a->nargs != SP_ARGS_NARGS_REMAINDER)
-		sp_strv_remove(args, "--");
+		args->remove("--");
 
 	if (!args->len && a->nargs == SP_ARGS_NARGS_OPTIONAL) {
 		value = is_optional(a) ? a->const_ : a->dflt;
@@ -2739,18 +2687,18 @@ static sp_val *copy_items(const sp_val *ns, const char *dest)
 static int call_parsers(struct parse_state *st, const struct sp_args_arg *a, const sp_val *values)
 {
 	const char *name = spv_as_str(spv_at(values, 0)), *key;
-	struct sp_strv *rest = spv_to_strv(spv_slice(values, 1, SP_END)), *extras = NULL;
+	Strv *rest = spv_to_strv(spv_slice(values, 1, SP_END)), *extras = NULL;
 	sp_val *sub_ns, *value, *unknown;
-	struct sp_args *sub;
+	Args *sub;
 
 	if (!is_suppress(a->dest))
 		spv_set_str(st->ns, a->dest, name);
 
-	sub = static_cast<sp_args*>(sp_map_get(a->parsers, name));
+	sub = static_cast<Args*>(a->parsers->get(name));
 
 	if (!sub) {
 		arg_error(a, "unknown parser %s (choices: %s)", sp_repr(name),
-			  sp_join(", ", sp_map_keys(a->parsers)));
+			  sp_join(", ", Map::keys(a->parsers)));
 
 		return -1;
 	}
@@ -2784,7 +2732,7 @@ static int call_parsers(struct parse_state *st, const struct sp_args_arg *a, con
 static int call_action(struct parse_state *st, const struct sp_args_arg *a, sp_val *values,
 		       const char *option_string)
 {
-	struct sp_args *p = st->parser;
+	Args *p = st->parser;
 	struct formatter *f;
 	sp_val *items;
 
@@ -2812,19 +2760,19 @@ static int call_action(struct parse_state *st, const struct sp_args_arg *a, sp_v
 		spv_set_int(st->ns, a->dest, spv_get_int(st->ns, a->dest, 0) + 1);
 		break;
 	case SP_ARGS_HELP:
-		sp_args_print_help(p, stdout);
-		sp_args_exit(p, 0, NULL);
+		p->print_help(stdout);
+		p->exit(0, NULL);
 
 		return -1;
 	case SP_ARGS_VERSION:
 		f = fmt_new(p);
 		fmt_add_text(f, sp_or(a->version, ""));
 		print_message(fmt_format_help(f), stdout);
-		sp_args_exit(p, 0, NULL);
+		p->exit(0, NULL);
 
 		return -1;
 	case SP_ARGS_BOOLEAN_OPTIONAL:
-		if (sp_strv_contains(a->option_strings, option_string))
+		if (a->option_strings->contains(option_string))
 			spv_set_bool(st->ns, a->dest, !sp_startswith(option_string, "--no-"));
 
 		break;
@@ -2848,16 +2796,16 @@ static int call_action(struct parse_state *st, const struct sp_args_arg *a, sp_v
  * @return 0, or -1 with a pending error.
  */
 
-static int take_action(struct parse_state *st, struct sp_args_arg *a, struct sp_strv *args,
+static int take_action(struct parse_state *st, struct sp_args_arg *a, Strv *args,
 		       const char *option_string)
 {
-	const struct sp_args_group *g;
+	const ArgsGroup *g;
 	struct sp_args_arg *other;
 	sp_val *values;
 	size_t i, j;
 
-	if (sp_vec_index(st->seen, a) < 0)
-		sp_vec_push(st->seen, a);
+	if (Vec::index(st->seen, a) < 0)
+		st->seen->push(a);
 
 	values = get_values(a, args);
 
@@ -2865,19 +2813,19 @@ static int take_action(struct parse_state *st, struct sp_args_arg *a, struct sp_
 		return -1;
 
 	if (values != a->dflt) {
-		if (sp_vec_index(st->seen_non_default, a) < 0)
-			sp_vec_push(st->seen_non_default, a);
+		if (Vec::index(st->seen_non_default, a) < 0)
+			st->seen_non_default->push(a);
 
 		for (i = 0; i < st->parser->mutex_groups->len; i++) {
-			g = static_cast<const sp_args_group*>(st->parser->mutex_groups->items[i]);
+			g = static_cast<const ArgsGroup*>(st->parser->mutex_groups->items[i]);
 
-			if (sp_vec_index(g->actions, a) < 0)
+			if (Vec::index(g->actions, a) < 0)
 				continue;
 
 			for (j = 0; j < g->actions->len; j++) {
 				other = static_cast<sp_args_arg*>(g->actions->items[j]);
 
-				if (other != a && sp_vec_index(st->seen_non_default, other) >= 0) {
+				if (other != a && Vec::index(st->seen_non_default, other) >= 0) {
 					arg_error(a, "not allowed with argument %s",
 						  action_name(other));
 
@@ -2902,7 +2850,7 @@ static int take_action(struct parse_state *st, struct sp_args_arg *a, struct sp_
  * @param option_string  The option string that was typed.
  */
 
-static void push_call(struct sp_vec *calls, struct sp_args_arg *a, struct sp_strv *args,
+static void push_call(Vec *calls, struct sp_args_arg *a, Strv *args,
 		      const char *option_string)
 {
 	struct action_call *call = SP_NEW(struct action_call);
@@ -2910,7 +2858,7 @@ static void push_call(struct sp_vec *calls, struct sp_args_arg *a, struct sp_str
 	call->action = a;
 	call->args = args;
 	call->option_string = option_string;
-	sp_vec_push(calls, call);
+	calls->push(call);
 }
 
 /**
@@ -2930,7 +2878,7 @@ static int64_t consume_optional(struct parse_state *st, int64_t start_index)
 	const char *option_string = t->option_string, *sep = t->sep;
 	const char *explicit_arg = t->explicit_arg, *first;
 	struct sp_args_arg *action = t->action;
-	struct sp_vec *calls = sp_vec_new();
+	Vec *calls = Vec::create();
 	const struct action_call *call;
 	int64_t stop, start, arg_count;
 	char *joined;
@@ -2938,7 +2886,7 @@ static int64_t consume_optional(struct parse_state *st, int64_t start_index)
 
 	for (;;) {
 		if (!action) {
-			sp_strv_push(st->extras, st->args->items[start_index]);
+			st->extras->push(st->args->items[start_index]);
 
 			return start_index + 1;
 		}
@@ -2951,7 +2899,7 @@ static int64_t consume_optional(struct parse_state *st, int64_t start_index)
 				return -1;
 
 			stop = start + arg_count;
-			push_call(calls, action, sp_strv_slice(st->args, start, stop), option_string);
+			push_call(calls, action, Strv::slice(st->args, start, stop), option_string);
 			break;
 		}
 
@@ -2969,18 +2917,18 @@ static int64_t consume_optional(struct parse_state *st, int64_t start_index)
 
 			/* A flag: the rest of the string is more flags, or the next one's value. */
 
-			push_call(calls, action, sp_strv_new(), option_string);
+			push_call(calls, action, Strv::create(), option_string);
 			first = sp_cpslice(explicit_arg, 0, 1);
 			joined = sp_cat("-", first, NULL);
 
-			if (!sp_map_has(st->parser->option_actions, joined)) {
-				sp_strv_push(st->extras, sp_cat("-", explicit_arg, NULL));
+			if (!st->parser->option_actions->has(joined)) {
+				st->extras->push(sp_cat("-", explicit_arg, NULL));
 				stop = start_index + 1;
 				break;
 			}
 
 			option_string = joined;
-			action = static_cast<sp_args_arg*>(sp_map_get(st->parser->option_actions, joined));
+			action = static_cast<sp_args_arg*>(st->parser->option_actions->get(joined));
 			explicit_arg = sp_cpslice(explicit_arg, 1, SP_END);
 
 			if (!explicit_arg[0]) {
@@ -2993,7 +2941,7 @@ static int64_t consume_optional(struct parse_state *st, int64_t start_index)
 			}
 		} else if (arg_count == 1) {
 			stop = start_index + 1;
-			push_call(calls, action, sp_strv_of(explicit_arg, NULL), option_string);
+			push_call(calls, action, Strv::of(explicit_arg, NULL), option_string);
 			break;
 		} else {
 			arg_error(action, "ignored explicit argument %s", sp_repr(explicit_arg));
@@ -3027,14 +2975,14 @@ static int64_t consume_positionals(struct parse_state *st, int64_t start_index)
 
 	for (i = 0; i < n; i++) {
 		if (take_action(st, static_cast<sp_args_arg*>(st->positionals->items[i]),
-				sp_strv_slice(st->args, start_index, start_index + counts[i]),
+				Strv::slice(st->args, start_index, start_index + counts[i]),
 				NULL) < 0)
 			return -1;
 
 		start_index += counts[i];
 	}
 
-	st->positionals = sp_vec_slice(st->positionals, (int64_t)n, SP_END);
+	st->positionals = Vec::slice(st->positionals, (int64_t)n, SP_END);
 
 	return start_index;
 }
@@ -3053,14 +3001,14 @@ static int64_t consume_positionals(struct parse_state *st, int64_t start_index)
  * @return 0, or -1 with a pending error.
  */
 
-static int parse_into(struct sp_args *p, const struct sp_strv *args, sp_val *ns,
-		      struct sp_strv **extras)
+static int parse_into(Args *p, const Strv *args, sp_val *ns,
+		      Strv **extras)
 {
 	struct parse_state *st = SP_NEW(struct parse_state);
 	int64_t n = (int64_t)args->len, i, start_index = 0, max_index = -1, next, end;
 	char *pattern = static_cast<char*>(sp_alloc_atomic((size_t)n + 1));
-	struct sp_strv *required = sp_strv_new(), *names;
-	const struct sp_args_group *g;
+	Strv *required = Strv::create(), *names;
+	const ArgsGroup *g;
 	struct sp_args_arg *a;
 	bool after_dashes = false, used;
 	sp_val *value;
@@ -3070,9 +3018,9 @@ static int parse_into(struct sp_args *p, const struct sp_strv *args, sp_val *ns,
 	st->ns = ns;
 	st->args = args;
 	st->opt_at = SP_NEW_N(struct opt_tuple *, n + 1);
-	st->seen = sp_vec_new();
-	st->seen_non_default = sp_vec_new();
-	st->extras = sp_strv_new();
+	st->seen = Vec::create();
+	st->seen_non_default = Vec::create();
+	st->extras = Strv::create();
 	st->positionals = positional_actions(p);
 	*extras = st->extras;
 
@@ -3114,7 +3062,7 @@ static int parse_into(struct sp_args *p, const struct sp_strv *args, sp_val *ns,
 		}
 
 		if (!st->opt_at[start_index]) {
-			sp_strv_extend(st->extras, sp_strv_slice(args, start_index, next));
+			st->extras->extend(Strv::slice(args, start_index, next));
 			start_index = next;
 		}
 
@@ -3129,16 +3077,16 @@ static int parse_into(struct sp_args *p, const struct sp_strv *args, sp_val *ns,
 	if (end < 0)
 		return -1;
 
-	sp_strv_extend(st->extras, sp_strv_slice(args, end, SP_END));
+	st->extras->extend(Strv::slice(args, end, SP_END));
 
 	for (k = 0; k < p->actions->len; k++) {
 		a = static_cast<sp_args_arg*>(p->actions->items[k]);
 
-		if (sp_vec_index(st->seen, a) >= 0)
+		if (Vec::index(st->seen, a) >= 0)
 			continue;
 
 		if (a->required) {
-			sp_strv_push(required, sp_or(action_name(a), "None"));
+			required->push(sp_or(action_name(a), "None"));
 		} else if (spv_is_str(a->dflt) && spv_has(ns, a->dest) &&
 			   spv_get(ns, a->dest) == a->dflt) {
 			/* A default given as a string goes through the type too. */
@@ -3153,30 +3101,30 @@ static int parse_into(struct sp_args *p, const struct sp_strv *args, sp_val *ns,
 	}
 
 	if (required->len) {
-		sp_args_error(p, "the following arguments are required: %s", sp_join(", ", required));
+		p->error("the following arguments are required: %s", sp_join(", ", required));
 
 		return -1;
 	}
 
 	for (k = 0; k < p->mutex_groups->len; k++) {
-		g = static_cast<const sp_args_group*>(p->mutex_groups->items[k]);
+		g = static_cast<const ArgsGroup*>(p->mutex_groups->items[k]);
 
 		if (!g->required)
 			continue;
 
 		used = false;
-		names = sp_strv_new();
+		names = Strv::create();
 
 		for (j = 0; j < g->actions->len; j++) {
 			a = static_cast<sp_args_arg*>(g->actions->items[j]);
-			used = used || sp_vec_index(st->seen_non_default, a) >= 0;
+			used = used || Vec::index(st->seen_non_default, a) >= 0;
 
 			if (!is_suppress(a->help))
-				sp_strv_push(names, sp_or(action_name(a), "None"));
+				names->push(sp_or(action_name(a), "None"));
 		}
 
 		if (!used) {
-			sp_args_error(p, "one of the arguments %s is required", sp_join(" ", names));
+			p->error("one of the arguments %s is required", sp_join(" ", names));
 
 			return -1;
 		}
@@ -3196,7 +3144,7 @@ static int parse_into(struct sp_args *p, const struct sp_strv *args, sp_val *ns,
  *         exit.
  */
 
-static sp_val *parse_known(struct sp_args *p, const struct sp_strv *args, struct sp_strv **extras)
+static sp_val *parse_known(Args *p, const Strv *args, Strv **extras)
 {
 	sp_val *ns = spv_dict(), *value, *unknown;
 	const struct sp_args_arg *a;
@@ -3219,10 +3167,10 @@ static sp_val *parse_known(struct sp_args *p, const struct sp_strv *args, struct
 			spv_set(ns, key, value);
 	}
 
-	if (parse_into(p, args ? args : sp_strv_new(), ns, extras) < 0) {
+	if (parse_into(p, args ? args : Strv::create(), ns, extras) < 0) {
 		if (p->exit_on_error && sp_err_is(&ArgumentError)) {
 			msg = sp_strdup(sp_err_msg());
-			sp_args_error(p, "%s", msg);
+			p->error("%s", msg);
 		}
 
 		return NULL;
@@ -3230,7 +3178,7 @@ static sp_val *parse_known(struct sp_args *p, const struct sp_strv *args, struct
 
 	if (spv_has(ns, UNRECOGNIZED_ARGS_ATTR)) {
 		unknown = spv_pop_key(ns, UNRECOGNIZED_ARGS_ATTR);
-		sp_strv_extend(*extras, spv_to_strv(unknown));
+		(*extras)->extend(spv_to_strv(unknown));
 	}
 
 	return ns;
@@ -3239,17 +3187,15 @@ static sp_val *parse_known(struct sp_args *p, const struct sp_strv *args, struct
 /**
  * @brief Parses what it knows and hands back the strings it does not.
  *
- * @param parser  The parser.
  * @param args    The strings, without the program name.
  * @param extras  Receives the unrecognised strings, in order.
- * @return The namespace; NULL with a pending error, as sp_args_parse().
+ * @return The namespace; NULL with a pending error, as Args::parse().
  */
 
-sp_val *sp_args_parse_known(struct sp_args *parser, const struct sp_strv *args,
-			    struct sp_strv **extras)
+sp_val *Args::parse_known(const Strv *args, Strv **extras)
 {
-	struct sp_strv *unknown = NULL;
-	sp_val *ns = parse_known(parser, args, &unknown);
+	Strv *unknown = NULL;
+	sp_val *ns = ::parse_known(this, args, &unknown);
 
 	if (extras)
 		*extras = ns ? unknown : NULL;
@@ -3260,23 +3206,22 @@ sp_val *sp_args_parse_known(struct sp_args *parser, const struct sp_strv *args,
 /**
  * @brief Parses a list of command-line strings; an unknown one is a mistake.
  *
- * @param parser  The parser.
  * @param args    The strings, without the program name.
  * @return The namespace; NULL with a pending error.
  * @exception SystemExit status 2 after a mistake, 0 after help or version.
  * @exception ArgumentError a mistake, when the parser does not exit.
  */
 
-sp_val *sp_args_parse(struct sp_args *parser, const struct sp_strv *args)
+sp_val *Args::parse(const Strv *args)
 {
-	struct sp_strv *extras = NULL;
-	sp_val *ns = parse_known(parser, args, &extras);
+	Strv *extras = NULL;
+	sp_val *ns = ::parse_known(this, args, &extras);
 
 	if (!ns)
 		return NULL;
 
 	if (extras->len)
-		return static_cast<sp_val*>(sp_args_error(parser, "unrecognized arguments: %s", sp_join(" ", extras)));
+		return static_cast<sp_val*>(this->error("unrecognized arguments: %s", sp_join(" ", extras)));
 
 	return ns;
 }
@@ -3284,21 +3229,20 @@ sp_val *sp_args_parse(struct sp_args *parser, const struct sp_strv *args)
 /**
  * @brief Parses a main()'s arguments: argv[1] and the following.
  *
- * @param parser  The parser.
  * @param argc    Number of items of argv.
  * @param argv    The program name, then its arguments.
- * @return The namespace; NULL with a pending error, as sp_args_parse().
+ * @return The namespace; NULL with a pending error, as Args::parse().
  */
 
-sp_val *sp_args_parse_argv(struct sp_args *parser, int argc, char **argv)
+sp_val *Args::parse_argv(int argc, char **argv)
 {
-	struct sp_strv *args = sp_strv_new();
+	Strv *args = Strv::create();
 	int i;
 
 	for (i = 1; i < argc; i++)
-		sp_strv_push(args, argv[i]);
+		args->push(argv[i]);
 
-	return sp_args_parse(parser, args);
+	return this->parse(args);
 }
 
 /*
@@ -3361,13 +3305,13 @@ static sp_val *type_str(void *ctx, const char *text)
 
 static sp_val *type_path(void *ctx, const char *text)
 {
-	struct sp_strv *parts = sp_split(text, "/"), *kept = sp_strv_new();
+	Strv *parts = sp_split(text, "/"), *kept = Strv::create();
 	size_t slashes = strspn(text, "/"), i;
 	const char *root = slashes == 2 ? "//" : slashes ? "/" : "";
 
 	for (i = 0; i < parts->len; i++) {
 		if (parts->items[i][0] && strcmp(parts->items[i], "."))
-			sp_strv_push(kept, parts->items[i]);
+			kept->push(parts->items[i]);
 	}
 
 	if (!kept->len)
@@ -3388,7 +3332,7 @@ const struct sp_args_type sp_args_type_path = { "Path", type_path, NULL };
  * @return The list.
  */
 
-sp_val *sp_args_choices(const char *first, ...)
+sp_val *Args::choices(const char *first, ...)
 {
 	sp_val *list = spv_list();
 	const char *item;
@@ -3415,7 +3359,7 @@ sp_val *sp_args_choices(const char *first, ...)
  * @return true when the key is there, whatever its value.
  */
 
-bool sp_args_has(const sp_val *ns, const char *dest)
+bool Args::has(const sp_val *ns, const char *dest)
 {
 	return spv_has(ns, dest);
 }
@@ -3428,7 +3372,7 @@ bool sp_args_has(const sp_val *ns, const char *dest)
  * @return The value; NULL when it is None or the key is absent.
  */
 
-sp_val *sp_args_get(const sp_val *ns, const char *dest)
+sp_val *Args::get(const sp_val *ns, const char *dest)
 {
 	return spv_get(ns, dest);
 }
@@ -3441,7 +3385,7 @@ sp_val *sp_args_get(const sp_val *ns, const char *dest)
  * @return The string; NULL when the value is None or not a string.
  */
 
-const char *sp_args_get_str(const sp_val *ns, const char *dest)
+const char *Args::get_str(const sp_val *ns, const char *dest)
 {
 	return spv_get_str(ns, dest);
 }
@@ -3455,7 +3399,7 @@ const char *sp_args_get_str(const sp_val *ns, const char *dest)
  * @return The integer.
  */
 
-int64_t sp_args_get_int(const sp_val *ns, const char *dest, int64_t dflt)
+int64_t Args::get_int(const sp_val *ns, const char *dest, int64_t dflt)
 {
 	return spv_get_int(ns, dest, dflt);
 }
@@ -3469,7 +3413,7 @@ int64_t sp_args_get_int(const sp_val *ns, const char *dest, int64_t dflt)
  * @return The number.
  */
 
-double sp_args_get_float(const sp_val *ns, const char *dest, double dflt)
+double Args::get_float(const sp_val *ns, const char *dest, double dflt)
 {
 	return spv_get_float(ns, dest, dflt);
 }
@@ -3482,7 +3426,7 @@ double sp_args_get_float(const sp_val *ns, const char *dest, double dflt)
  * @return false when the value is None, False, 0, "" or an empty list.
  */
 
-bool sp_args_get_bool(const sp_val *ns, const char *dest)
+bool Args::get_bool(const sp_val *ns, const char *dest)
 {
 	return spv_truthy(spv_get(ns, dest));
 }
@@ -3495,7 +3439,7 @@ bool sp_args_get_bool(const sp_val *ns, const char *dest)
  * @return The items; NULL when the value is None or not a list.
  */
 
-struct sp_strv *sp_args_get_strv(const sp_val *ns, const char *dest)
+Strv *Args::get_strv(const sp_val *ns, const char *dest)
 {
 	const sp_val *value = spv_get(ns, dest);
 
@@ -3503,7 +3447,7 @@ struct sp_strv *sp_args_get_strv(const sp_val *ns, const char *dest)
 }
 
 /**
- * @brief An opaque default set with sp_args_set_default(), such as the
+ * @brief An opaque default set with Args::set_default(), such as the
  *        function that handles a subcommand.
  *
  * @param ns    The namespace.
@@ -3511,7 +3455,7 @@ struct sp_strv *sp_args_get_strv(const sp_val *ns, const char *dest)
  * @return The pointer; NULL when the value is not one.
  */
 
-void *sp_args_get_ptr(const sp_val *ns, const char *dest)
+void *Args::get_ptr(const sp_val *ns, const char *dest)
 {
 	return spv_as_ptr(spv_get(ns, dest));
 }

@@ -107,10 +107,10 @@ void network_watch_log(const char *message)
  * @return Whether the server answered.
  */
 
-static bool answered(struct sp_http_req *req, const char *where, struct sp_http_resp **resp,
+static bool answered(HttpReq *req, const char *where, HttpResp **resp,
 		     const char **why)
 {
-	struct sp_http_resp *r = sp_http_request(req);
+	HttpResp *r = sp_http_request(req);
 
 	if (!r) {
 		*why = sp_fmt("%s: %s", where, sp_err_msg());
@@ -141,7 +141,7 @@ static bool answered(struct sp_http_req *req, const char *where, struct sp_http_
 bool network_watch_check_inference(const char *base, double timeout, const char **why)
 {
 	const char *url = sp_cat(sp_rstrip_chars(base, "/"), "/models", NULL);
-	struct sp_http_req *req = sp_http_req_new("GET", url);
+	HttpReq *req = HttpReq::create("GET", url);
 	const char *reason = "";
 	bool ok;
 
@@ -189,19 +189,19 @@ bool network_watch_check_mcp(const char *port, const char *host, double timeout,
 	const char *token = sp_env_get("SPEAR_BRIDGE_TOKEN", "");
 	const char *data = sp_json_dumps(body);
 	const char *reason = "";
-	struct sp_http_resp *resp = NULL;
-	struct sp_http_req *req;
+	HttpResp *resp = NULL;
+	HttpReq *req;
 	bool ok;
 
-	req = sp_http_req_new("POST", sp_fmt("http://%s:%s/mcp", host ? host : "127.0.0.1", port));
+	req = HttpReq::create("POST", sp_fmt("http://%s:%s/mcp", host ? host : "127.0.0.1", port));
 	req->body = data;
 	req->body_len = strlen(data);
-	sp_http_req_header(req, "Content-Type", "application/json");
-	sp_http_req_header(req, "Accept", "application/json, text/event-stream");
-	sp_http_req_header(req, "MCP-Protocol-Version", "2026-07-28");
+	req->header("Content-Type", "application/json");
+	req->header("Accept", "application/json, text/event-stream");
+	req->header("MCP-Protocol-Version", "2026-07-28");
 
 	if (*token)
-		sp_http_req_header(req, "Authorization", sp_cat("Bearer ", token, NULL));
+		req->header("Authorization", sp_cat("Bearer ", token, NULL));
 
 	req->connect_timeout = timeout;
 	req->read_timeout = timeout;
@@ -239,14 +239,14 @@ bool network_watch_run_checks(const char **why)
 {
 	const char *inference = sp_rstrip_chars(sp_env_get("SPEAR_NET_CHECK_INFERENCE", ""), "/");
 	const char *mcp = sp_env_get("SPEAR_NET_CHECK_MCP", "");
-	struct sp_strv *failures = sp_strv_new();
+	Strv *failures = Strv::create();
 	const char *reason;
 
 	if (*inference && !network_watch_check_inference(inference, 6.0, &reason))
-		sp_strv_push(failures, sp_cat("inference ", reason, NULL));
+		failures->push(sp_cat("inference ", reason, NULL));
 
 	if (*mcp && !network_watch_check_mcp(mcp, NULL, 6.0, &reason))
-		sp_strv_push(failures, sp_cat("mcp ", reason, NULL));
+		failures->push(sp_cat("mcp ", reason, NULL));
 
 	if (why)
 		*why = failures->len ? sp_join("; ", failures) : "";
@@ -316,7 +316,7 @@ static void recover(void)
 	if (!*command)
 		return;
 
-	result = sp_proc_run(sp_strv_of("/bin/sh", "-c", command, NULL), &opts);
+	result = sp_proc_run(Strv::of("/bin/sh", "-c", command, NULL), &opts);
 
 	if (!result) {
 		if (!sp_err_is(&OSError)) {
@@ -409,17 +409,17 @@ static int watch(void)
 
 int network_watch_main(int argc, char **argv)
 {
-	struct sp_args *parser = sp_args_new(SP_TEMP(struct sp_args_parser_opt, {
+	Args *parser = Args::create(SP_TEMP(struct sp_args_parser_opt, {
 		.description = "Effective-connectivity checks and bounded-backoff recovery for "
 			       "tunnels." }));
 	sp_val *args;
 
-	sp_args_add(parser, "mode", SP_TEMP(struct sp_args_opt, {
+	parser->add("mode", SP_TEMP(struct sp_args_opt, {
 		.choices = spv_list_of(2, spv_str("check"), spv_str("watch")) }));
 
-	args = sp_args_parse(parser, sp_strv_slice(sp_app_argv(), 1, INT64_MAX));
+	args = parser->parse(Strv::slice(sp_app_argv(), 1, INT64_MAX));
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	network_watch_check_interval();
 	network_watch_backoff_start();

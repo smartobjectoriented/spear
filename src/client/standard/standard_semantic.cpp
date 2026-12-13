@@ -31,12 +31,12 @@ const enum span_role standard_semantic_promoting_roles[2] = { SPAN_ROLE_FIELD,
  * @return "PASS" and "ACCEPTABLE_WARNING"; shared, never modified.
  */
 
-const struct sp_strv *standard_semantic_approving_verdicts(void)
+const Strv *standard_semantic_approving_verdicts(void)
 {
-	static struct sp_strv *verdicts;
+	static Strv *verdicts;
 
 	if (!verdicts)
-		verdicts = sp_strv_of("PASS", "ACCEPTABLE_WARNING", NULL);
+		verdicts = Strv::of("PASS", "ACCEPTABLE_WARNING", NULL);
 
 	return verdicts;
 }
@@ -51,9 +51,9 @@ const struct sp_strv *standard_semantic_approving_verdicts(void)
  * @return The compiled pattern; shared, never modified.
  */
 
-const struct sp_re *standard_semantic_assistant_identity(void)
+const Re *standard_semantic_assistant_identity(void)
 {
-	return sp_re_compile("^(?:claude|assistant|model|gpt|llm)\\b", SP_RE_I);
+	return Re::compile("^(?:claude|assistant|model|gpt|llm)\\b", SP_RE_I);
 }
 
 /**
@@ -200,7 +200,7 @@ const char *unresolved_cause_str(enum unresolved_cause cause)
 
 static __attribute__((unused)) char *now(void)
 {
-	return sp_datetime_now_iso(true, "seconds");
+	return Datetime::now_iso(true, "seconds");
 }
 
 /* ------------------------------------------------------------------------ */
@@ -342,13 +342,13 @@ static const char *text_of(const sp_val *v)
  * @return true when one of them was already in the set.
  */
 
-static bool add_bits(struct sp_set *set, int64_t lsb, int64_t msb)
+static bool add_bits(Set *set, int64_t lsb, int64_t msb)
 {
 	bool clash = false;
 	int64_t bit;
 
 	for (bit = lsb; bit <= msb; bit++) {
-		if (!sp_set_add(set, sp_int_str(bit)))
+		if (!Set::add(set, sp_int_str(bit)))
 			clash = true;
 	}
 
@@ -364,12 +364,12 @@ static bool add_bits(struct sp_set *set, int64_t lsb, int64_t msb)
  * @return true when one of them is in the set.
  */
 
-static bool meets_bits(const struct sp_set *set, int64_t lsb, int64_t msb)
+static bool meets_bits(const Set *set, int64_t lsb, int64_t msb)
 {
 	int64_t bit;
 
 	for (bit = lsb; bit <= msb; bit++) {
-		if (sp_set_has(set, sp_int_str(bit)))
+		if (Set::has(set, sp_int_str(bit)))
 			return true;
 	}
 
@@ -383,9 +383,9 @@ static bool meets_bits(const struct sp_set *set, int64_t lsb, int64_t msb)
  * @return The distinct strings, in order.
  */
 
-static struct sp_strv *dedupe(const struct sp_strv *v)
+static Strv *dedupe(const Strv *v)
 {
-	return sp_strv_unique(v);
+	return Strv::unique(v);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -396,19 +396,19 @@ static struct sp_strv *dedupe(const struct sp_strv *v)
  * @brief Creates an empty approval.
  *
  * The caller fills the fields in, then calls
- * standard_bitfield_approval_validate() before using the approval.
+ * StandardBitfieldApproval::validate() before using the approval.
  *
  * @return A zeroed approval with no span role, no reviewed link and the
  *         schema version STANDARD_SEMANTIC_APPROVAL_SCHEMA_VERSION.
  */
 
-struct standard_bitfield_approval *standard_bitfield_approval_new(void)
+StandardBitfieldApproval *StandardBitfieldApproval::create()
 {
-	struct standard_bitfield_approval *self = SP_NEW(struct standard_bitfield_approval);
+	StandardBitfieldApproval *self = SP_NEW(StandardBitfieldApproval);
 
-	self->span_roles = sp_strv_new();
+	self->span_roles = Strv::create();
 	self->schema_version = STANDARD_SEMANTIC_APPROVAL_SCHEMA_VERSION;
-	self->reviewed_links = sp_vec_new();
+	self->reviewed_links = Vec::create();
 
 	return self;
 }
@@ -416,7 +416,6 @@ struct standard_bitfield_approval *standard_bitfield_approval_new(void)
 /**
  * @brief Checks an approval as its construction requires.
  *
- * @param self  Approval with its fields filled in.
  * @return 0 when the approval is well formed; -1 with a pending error otherwise.
  * @exception StandardSemanticError when the candidate id or the structure
  *            fingerprint is malformed, the verdict or a span role is unknown,
@@ -424,47 +423,47 @@ struct standard_bitfield_approval *standard_bitfield_approval_new(void)
  *            version is newer than this build, or a link is reviewed twice.
  */
 
-int standard_bitfield_approval_validate(const struct standard_bitfield_approval *self)
+int StandardBitfieldApproval::validate() const
 {
-	struct sp_set *seen = sp_set_new();
+	Set *seen = Set::create();
 	size_t i;
 
-	if (!sp_re_fullmatch_p("^bit-[0-9a-f]{16}$", 0, sp_or(self->candidate_id, "")))
+	if (!Re::fullmatch_p("^bit-[0-9a-f]{16}$", 0, sp_or(this->candidate_id, "")))
 		return SP_RAISE_INT(&StandardSemanticError, "malformed bitfield candidate id");
 
-	if (!(sp_streq(self->verdict, "PASS") || sp_streq(self->verdict, "ACCEPTABLE_WARNING") ||
-	      sp_streq(self->verdict, "FAIL") || sp_streq(self->verdict, "NEEDS_FOLLOWUP")))
+	if (!(sp_streq(this->verdict, "PASS") || sp_streq(this->verdict, "ACCEPTABLE_WARNING") ||
+	      sp_streq(this->verdict, "FAIL") || sp_streq(this->verdict, "NEEDS_FOLLOWUP")))
 		return SP_RAISE_INT(&StandardSemanticError, "unknown verdict %s",
-				    sp_repr(sp_or(self->verdict, "")));
+				    sp_repr(sp_or(this->verdict, "")));
 
-	if (!sp_re_fullmatch_p("^[0-9a-f]{64}$", 0, sp_or(self->structure_fingerprint, "")))
+	if (!Re::fullmatch_p("^[0-9a-f]{64}$", 0, sp_or(this->structure_fingerprint, "")))
 		return SP_RAISE_INT(&StandardSemanticError,
 				    "approval must name a structure fingerprint");
 
-	if (sp_empty(self->reviewer) || !*sp_strip(self->reviewer))
+	if (sp_empty(this->reviewer) || !*sp_strip(this->reviewer))
 		return SP_RAISE_INT(&StandardSemanticError, "approval must name a reviewer");
 
 	/* An assistant pass is recorded elsewhere; it cannot approve. */
 
-	if (sp_re_match(standard_semantic_assistant_identity(), sp_strip(self->reviewer)))
+	if (standard_semantic_assistant_identity()->match(sp_strip(this->reviewer)))
 		return SP_RAISE_INT(&StandardSemanticError,
 				    "an assistant identity cannot approve a semantic promotion");
 
-	for (i = 0; i < self->span_roles->len; i++) {
-		if (!span_role_parse(self->span_roles->items[i], NULL))
+	for (i = 0; i < this->span_roles->len; i++) {
+		if (!span_role_parse(this->span_roles->items[i], NULL))
 			return SP_RAISE_INT(&StandardSemanticError, "unknown span role %s",
-					    sp_repr(self->span_roles->items[i]));
+					    sp_repr(this->span_roles->items[i]));
 	}
 
-	if (self->schema_version > STANDARD_SEMANTIC_APPROVAL_SCHEMA_VERSION)
+	if (this->schema_version > STANDARD_SEMANTIC_APPROVAL_SCHEMA_VERSION)
 		return SP_RAISE_INT(&StandardSemanticError,
 				    "approval schema v%lld is newer than this build",
-				    (long long)self->schema_version);
+				    (long long)this->schema_version);
 
-	for (i = 0; i < self->reviewed_links->len; i++) {
-		const struct standard_reviewed_link *link = static_cast<const struct standard_reviewed_link*>(self->reviewed_links->items[i]);
+	for (i = 0; i < this->reviewed_links->len; i++) {
+		const StandardReviewedLink *link = static_cast<const StandardReviewedLink*>(this->reviewed_links->items[i]);
 
-		if (!sp_set_add(seen, link->link_fingerprint))
+		if (!Set::add(seen, link->link_fingerprint))
 			return SP_RAISE_INT(&StandardSemanticError,
 					    "a link is reviewed twice in one approval");
 	}
@@ -476,20 +475,20 @@ int standard_bitfield_approval_validate(const struct standard_bitfield_approval 
  * @brief Gives the links the reviewer accepted.
  *
  * @param self  Approval.
- * @return Vector of struct standard_reviewed_link *, in review order.
+ * @return Vector of StandardReviewedLink *, in review order.
  */
 
-struct sp_vec *
-standard_bitfield_approval_accepted_links(const struct standard_bitfield_approval *self)
+Vec *
+standard_bitfield_approval_accepted_links(const StandardBitfieldApproval *self)
 {
-	struct sp_vec *out = sp_vec_new();
+	Vec *out = Vec::create();
 	size_t i;
 
 	for (i = 0; i < self->reviewed_links->len; i++) {
-		struct standard_reviewed_link *link = static_cast<struct standard_reviewed_link*>(self->reviewed_links->items[i]);
+		StandardReviewedLink *link = static_cast<StandardReviewedLink*>(self->reviewed_links->items[i]);
 
 		if (link->accepted)
-			sp_vec_push(out, link);
+			out->push(link);
 	}
 
 	return out;
@@ -504,14 +503,14 @@ standard_bitfield_approval_accepted_links(const struct standard_bitfield_approva
  *         reviews none.
  */
 
-struct standard_reviewed_link *
-standard_bitfield_approval_reviewed(const struct standard_bitfield_approval *self,
+StandardReviewedLink *
+standard_bitfield_approval_reviewed(const StandardBitfieldApproval *self,
 				    const char *cell_id)
 {
 	size_t i;
 
 	for (i = 0; i < self->reviewed_links->len; i++) {
-		struct standard_reviewed_link *link = static_cast<struct standard_reviewed_link*>(self->reviewed_links->items[i]);
+		StandardReviewedLink *link = static_cast<StandardReviewedLink*>(self->reviewed_links->items[i]);
 
 		if (sp_streq(link->target_cell_id, cell_id))
 			return link;
@@ -523,45 +522,43 @@ standard_bitfield_approval_reviewed(const struct standard_bitfield_approval *sel
 /**
  * @brief Tells whether the verdict approves the promotion.
  *
- * @param self  Approval.
  * @return true when the verdict is one of standard_semantic_approving_verdicts().
  */
 
-bool standard_bitfield_approval_approves(const struct standard_bitfield_approval *self)
+bool StandardBitfieldApproval::approves() const
 {
-	return sp_strv_contains(standard_semantic_approving_verdicts(), self->verdict);
+	return standard_semantic_approving_verdicts()->contains(this->verdict);
 }
 
 /**
  * @brief Serializes an approval.
  *
- * @param self  Approval.
  * @return A dict with one key per field, in declaration order; the reviewed
  *         links are serialized too.
  */
 
-sp_val *standard_bitfield_approval_to_val(const struct standard_bitfield_approval *self)
+sp_val *StandardBitfieldApproval::to_val() const
 {
 	sp_val *links = spv_list();
 	size_t i;
 
-	for (i = 0; i < self->reviewed_links->len; i++)
-		spv_append(links, standard_reviewed_link_to_val(static_cast<const struct standard_reviewed_link*>(self->reviewed_links->items[i])));
+	for (i = 0; i < this->reviewed_links->len; i++)
+		spv_append(links, (static_cast<const StandardReviewedLink*>(this->reviewed_links->items[i]))->to_val());
 
-	return spv_dict_of("candidate_id", spv_str(self->candidate_id),
-			   "verdict", spv_str(self->verdict),
-			   "reviewer", spv_str(self->reviewer),
-			   "reviewed_at", spv_str(self->reviewed_at),
-			   "structure_fingerprint", spv_str(self->structure_fingerprint),
-			   "span_roles", spv_from_strv(self->span_roles),
-			   "packet_identity", str_or_none(self->packet_identity),
-			   "notes", str_or_none(self->notes),
-			   "schema_version", spv_int(self->schema_version),
+	return spv_dict_of("candidate_id", spv_str(this->candidate_id),
+			   "verdict", spv_str(this->verdict),
+			   "reviewer", spv_str(this->reviewer),
+			   "reviewed_at", spv_str(this->reviewed_at),
+			   "structure_fingerprint", spv_str(this->structure_fingerprint),
+			   "span_roles", spv_from_strv(this->span_roles),
+			   "packet_identity", str_or_none(this->packet_identity),
+			   "notes", str_or_none(this->notes),
+			   "schema_version", spv_int(this->schema_version),
 			   "reviewed_links", links,
 			   "review_evidence_fingerprint",
-			   str_or_none(self->review_evidence_fingerprint),
-			   "event_id", str_or_none(self->event_id),
-			   "supersedes", str_or_none(self->supersedes), NULL);
+			   str_or_none(this->review_evidence_fingerprint),
+			   "event_id", str_or_none(this->event_id),
+			   "supersedes", str_or_none(this->supersedes), NULL);
 }
 
 /**
@@ -691,16 +688,16 @@ static sp_val *items_of(const sp_val *raw, const char *key)
  * A record written before links existed has no "schema_version" and reads as
  * version 1 with no reviewed link. Empty optional strings read as absent.
  *
- * @param raw  Dict written by standard_bitfield_approval_to_val().
+ * @param raw  Dict written by StandardBitfieldApproval::to_val().
  * @return The approval; NULL with a pending error on failure.
  * @exception StandardSemanticError when a required key is missing, a value
  *            has the wrong type, a reviewed link is malformed, or the
  *            approval does not validate.
  */
 
-struct standard_bitfield_approval *standard_bitfield_approval_from_val(const sp_val *raw)
+StandardBitfieldApproval *StandardBitfieldApproval::from_val(const sp_val *raw)
 {
-	struct standard_bitfield_approval *self = standard_bitfield_approval_new();
+	StandardBitfieldApproval *self = StandardBitfieldApproval::create();
 	sp_val *roles, *links, *item, *version;
 
 	if (!required_text(raw, "candidate_id", &self->candidate_id) ||
@@ -716,7 +713,7 @@ struct standard_bitfield_approval *standard_bitfield_approval_from_val(const sp_
 		return NULL;
 
 	SPV_LIST_FOREACH(roles, item)
-		sp_strv_push(self->span_roles, text_of(item));
+		self->span_roles->push(text_of(item));
 
 	self->packet_identity = optional_text(raw, "packet_identity");
 	self->notes = optional_text(raw, "notes");
@@ -736,10 +733,10 @@ struct standard_bitfield_approval *standard_bitfield_approval_from_val(const sp_
 		self->schema_version = (int64_t)spv_as_float(version, 0);
 	} else if (spv_is_str(version)) {
 		if (!sp_parse_int(spv_as_str(version), &self->schema_version))
-			return static_cast<struct standard_bitfield_approval*>(sp_raise(&ValueError, "invalid literal for int() with base 10: %s",
+			return static_cast<StandardBitfieldApproval*>(sp_raise(&ValueError, "invalid literal for int() with base 10: %s",
 					sp_repr(spv_as_str(version))));
 	} else {
-		return static_cast<struct standard_bitfield_approval*>(malformed(sp_fmt("int() argument must be a string, a bytes-like object "
+		return static_cast<StandardBitfieldApproval*>(malformed(sp_fmt("int() argument must be a string, a bytes-like object "
 					"or a real number, not '%s'",
 					type_name(version))));
 	}
@@ -750,7 +747,7 @@ struct standard_bitfield_approval *standard_bitfield_approval_from_val(const sp_
 		return NULL;
 
 	SPV_LIST_FOREACH(links, item) {
-		struct standard_reviewed_link *link = standard_reviewed_link_from_val(item);
+		StandardReviewedLink *link = StandardReviewedLink::from_val(item);
 
 		if (!link) {
 			if (sp_err_is(&KeyError) || sp_err_is(&TypeError) ||
@@ -759,20 +756,20 @@ struct standard_bitfield_approval *standard_bitfield_approval_from_val(const sp_
 
 				sp_err_clear();
 
-				return static_cast<struct standard_bitfield_approval*>(malformed(detail));
+				return static_cast<StandardBitfieldApproval*>(malformed(detail));
 			}
 
 			return NULL;
 		}
 
-		sp_vec_push(self->reviewed_links, link);
+		self->reviewed_links->push(link);
 	}
 
 	self->review_evidence_fingerprint = optional_text(raw, "review_evidence_fingerprint");
 	self->event_id = optional_text(raw, "event_id");
 	self->supersedes = optional_text(raw, "supersedes");
 
-	if (standard_bitfield_approval_validate(self) < 0)
+	if (self->validate() < 0)
 		return NULL;
 
 	return self;
@@ -790,18 +787,18 @@ struct standard_bitfield_approval *standard_bitfield_approval_from_val(const sp_
  *         coordinates.
  */
 
-struct standard_field_definition *standard_field_definition_new(void)
+StandardFieldDefinition *StandardFieldDefinition::create()
 {
-	struct standard_field_definition *self = SP_NEW(struct standard_field_definition);
+	StandardFieldDefinition *self = SP_NEW(StandardFieldDefinition);
 
 	self->covered_bit_labels = spv_list();
-	self->source_cell_ids = sp_strv_new();
-	self->supporting_source_ids = sp_strv_new();
-	self->provenance_grades = sp_strv_new();
+	self->source_cell_ids = Strv::create();
+	self->supporting_source_ids = Strv::create();
+	self->provenance_grades = Strv::create();
 	self->word_association_source = ASSOCIATION_SOURCE_GEOMETRIC_ROW;
 	self->position_source = POSITION_SOURCE_GEOMETRIC_RULER;
 	self->coordinate_domain = COORDINATE_DOMAIN_WORD_LOCAL;
-	self->warnings = sp_strv_new();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -809,62 +806,60 @@ struct standard_field_definition *standard_field_definition_new(void)
 /**
  * @brief Tells whether the field's own label states bits in value coordinates.
  *
- * @param self  Field.
  * @return true when the coordinate domain is value-local.
  */
 
-bool standard_field_definition_value_local(const struct standard_field_definition *self)
+bool StandardFieldDefinition::value_local() const
 {
-	return self->coordinate_domain == COORDINATE_DOMAIN_VALUE_LOCAL;
+	return this->coordinate_domain == COORDINATE_DOMAIN_VALUE_LOCAL;
 }
 
 /**
  * @brief Serializes a field definition.
  *
- * @param self  Field.
  * @return A dict with one key per field, in declaration order, enums by name.
  */
 
-sp_val *standard_field_definition_to_val(const struct standard_field_definition *self)
+sp_val *StandardFieldDefinition::to_val() const
 {
 	sp_val *d = spv_dict();
 
-	spv_set_str(d, "field_id", self->field_id);
-	spv_set_str(d, "label", self->label);
-	spv_set_str(d, "display_label", self->display_label);
-	spv_set_str(d, "normalized_identifier", self->normalized_identifier);
-	spv_set_str(d, "semantic_role", semantic_role_str(self->semantic_role));
-	spv_set(d, "word_index", self->word_index);
-	spv_set_int(d, "msb", self->msb);
-	spv_set_int(d, "lsb", self->lsb);
-	spv_set_int(d, "width", self->width);
-	spv_set(d, "covered_bit_labels", spv_copy(self->covered_bit_labels));
-	spv_set(d, "source_cell_ids", spv_from_strv(self->source_cell_ids));
-	spv_set(d, "supporting_source_ids", spv_from_strv(self->supporting_source_ids));
-	spv_set(d, "provenance_grades", spv_from_strv(self->provenance_grades));
-	spv_set(d, "word_label", str_or_none(self->word_label));
+	spv_set_str(d, "field_id", this->field_id);
+	spv_set_str(d, "label", this->label);
+	spv_set_str(d, "display_label", this->display_label);
+	spv_set_str(d, "normalized_identifier", this->normalized_identifier);
+	spv_set_str(d, "semantic_role", semantic_role_str(this->semantic_role));
+	spv_set(d, "word_index", this->word_index);
+	spv_set_int(d, "msb", this->msb);
+	spv_set_int(d, "lsb", this->lsb);
+	spv_set_int(d, "width", this->width);
+	spv_set(d, "covered_bit_labels", spv_copy(this->covered_bit_labels));
+	spv_set(d, "source_cell_ids", spv_from_strv(this->source_cell_ids));
+	spv_set(d, "supporting_source_ids", spv_from_strv(this->supporting_source_ids));
+	spv_set(d, "provenance_grades", spv_from_strv(this->provenance_grades));
+	spv_set(d, "word_label", str_or_none(this->word_label));
 	spv_set_str(d, "word_association_source",
-		    association_source_str(self->word_association_source));
-	spv_set(d, "normative_source_id", str_or_none(self->normative_source_id));
-	spv_set(d, "normative_link_fingerprint", str_or_none(self->normative_link_fingerprint));
-	spv_set_str(d, "position_source", position_source_str(self->position_source));
-	spv_set(d, "stated_range_text", str_or_none(self->stated_range_text));
-	spv_set(d, "stated_range_syntax", str_or_none(self->stated_range_syntax));
-	spv_set_bool(d, "geometry_conflict", self->geometry_conflict);
-	spv_set(d, "geometry_msb", self->geometry_msb);
-	spv_set(d, "geometry_lsb", self->geometry_lsb);
-	spv_set_str(d, "coordinate_domain", coordinate_domain_str(self->coordinate_domain));
-	spv_set(d, "declared_msb", self->declared_msb);
-	spv_set(d, "declared_lsb", self->declared_lsb);
-	spv_set(d, "value_group_id", str_or_none(self->value_group_id));
-	spv_set(d, "value_width", self->value_width);
-	spv_set(d, "segment_index", self->segment_index);
-	spv_set(d, "segment_count", self->segment_count);
-	spv_set(d, "projection_source", str_or_none(self->projection_source));
-	spv_set(d, "packing_group_id", str_or_none(self->packing_group_id));
-	spv_set(d, "packing_slot", str_or_none(self->packing_slot));
-	spv_set(d, "projection_reference", str_or_none(self->projection_reference));
-	spv_set(d, "warnings", spv_from_strv(self->warnings));
+		    association_source_str(this->word_association_source));
+	spv_set(d, "normative_source_id", str_or_none(this->normative_source_id));
+	spv_set(d, "normative_link_fingerprint", str_or_none(this->normative_link_fingerprint));
+	spv_set_str(d, "position_source", position_source_str(this->position_source));
+	spv_set(d, "stated_range_text", str_or_none(this->stated_range_text));
+	spv_set(d, "stated_range_syntax", str_or_none(this->stated_range_syntax));
+	spv_set_bool(d, "geometry_conflict", this->geometry_conflict);
+	spv_set(d, "geometry_msb", this->geometry_msb);
+	spv_set(d, "geometry_lsb", this->geometry_lsb);
+	spv_set_str(d, "coordinate_domain", coordinate_domain_str(this->coordinate_domain));
+	spv_set(d, "declared_msb", this->declared_msb);
+	spv_set(d, "declared_lsb", this->declared_lsb);
+	spv_set(d, "value_group_id", str_or_none(this->value_group_id));
+	spv_set(d, "value_width", this->value_width);
+	spv_set(d, "segment_index", this->segment_index);
+	spv_set(d, "segment_count", this->segment_count);
+	spv_set(d, "projection_source", str_or_none(this->projection_source));
+	spv_set(d, "packing_group_id", str_or_none(this->packing_group_id));
+	spv_set(d, "packing_slot", str_or_none(this->packing_slot));
+	spv_set(d, "projection_reference", str_or_none(this->projection_reference));
+	spv_set(d, "warnings", spv_from_strv(this->warnings));
 
 	return d;
 }
@@ -875,9 +870,9 @@ sp_val *standard_field_definition_to_val(const struct standard_field_definition 
  * @return A zeroed label with no declared range.
  */
 
-struct standard_unresolved_label *standard_unresolved_label_new(void)
+StandardUnresolvedLabel *StandardUnresolvedLabel::create()
 {
-	struct standard_unresolved_label *self = SP_NEW(struct standard_unresolved_label);
+	StandardUnresolvedLabel *self = SP_NEW(StandardUnresolvedLabel);
 
 	self->cause = UNRESOLVED_CAUSE_NO_DETERMINISTIC_RANGE;
 
@@ -887,15 +882,14 @@ struct standard_unresolved_label *standard_unresolved_label_new(void)
 /**
  * @brief Serializes an unresolved label.
  *
- * @param self  Unresolved label.
  * @return A dict with one key per field, the cause by name.
  */
 
-sp_val *standard_unresolved_label_to_val(const struct standard_unresolved_label *self)
+sp_val *StandardUnresolvedLabel::to_val() const
 {
-	return spv_dict_of("label", spv_str(self->label), "cell_id", spv_str(self->cell_id),
-			   "cause", spv_str(unresolved_cause_str(self->cause)),
-			   "declared_msb", self->declared_msb, "declared_lsb", self->declared_lsb,
+	return spv_dict_of("label", spv_str(this->label), "cell_id", spv_str(this->cell_id),
+			   "cause", spv_str(unresolved_cause_str(this->cause)),
+			   "declared_msb", this->declared_msb, "declared_lsb", this->declared_lsb,
 			   NULL);
 }
 
@@ -905,13 +899,13 @@ sp_val *standard_unresolved_label_to_val(const struct standard_unresolved_label 
  * @return A zeroed word with empty lists.
  */
 
-struct standard_unresolved_word *standard_unresolved_word_new(void)
+StandardUnresolvedWord *StandardUnresolvedWord::create()
 {
-	struct standard_unresolved_word *self = SP_NEW(struct standard_unresolved_word);
+	StandardUnresolvedWord *self = SP_NEW(StandardUnresolvedWord);
 
-	self->unpositioned_labels = sp_strv_new();
-	self->supporting_source_ids = sp_strv_new();
-	self->unresolved_labels = sp_vec_new();
+	self->unpositioned_labels = Strv::create();
+	self->supporting_source_ids = Strv::create();
+	self->unresolved_labels = Vec::create();
 
 	return self;
 }
@@ -919,46 +913,44 @@ struct standard_unresolved_word *standard_unresolved_word_new(void)
 /**
  * @brief Gives the distinct causes of a word's unresolved labels.
  *
- * @param self  Unresolved word.
  * @return The cause names, sorted.
  */
 
-struct sp_strv *standard_unresolved_word_causes(const struct standard_unresolved_word *self)
+Strv *StandardUnresolvedWord::causes() const
 {
-	struct sp_set *causes = sp_set_new();
+	Set *causes = Set::create();
 	size_t i;
 
-	for (i = 0; i < self->unresolved_labels->len; i++) {
-		const struct standard_unresolved_label *item = static_cast<const struct standard_unresolved_label*>(self->unresolved_labels->items[i]);
+	for (i = 0; i < this->unresolved_labels->len; i++) {
+		const StandardUnresolvedLabel *item = static_cast<const StandardUnresolvedLabel*>(this->unresolved_labels->items[i]);
 
-		sp_set_add(causes, unresolved_cause_str(item->cause));
+		Set::add(causes, unresolved_cause_str(item->cause));
 	}
 
-	return sp_set_sorted(causes);
+	return causes->sorted();
 }
 
 /**
  * @brief Serializes an unresolved word.
  *
- * @param self  Unresolved word.
  * @return A dict with one key per field, then "causes".
  */
 
-sp_val *standard_unresolved_word_to_val(const struct standard_unresolved_word *self)
+sp_val *StandardUnresolvedWord::to_val() const
 {
 	sp_val *labels = spv_list();
 	size_t i;
 
-	for (i = 0; i < self->unresolved_labels->len; i++)
-		spv_append(labels, standard_unresolved_label_to_val(static_cast<const struct standard_unresolved_label*>(self->unresolved_labels->items[i])));
+	for (i = 0; i < this->unresolved_labels->len; i++)
+		spv_append(labels, (static_cast<const StandardUnresolvedLabel*>(this->unresolved_labels->items[i]))->to_val());
 
-	return spv_dict_of("word_index", self->word_index,
-			   "word_label", str_or_none(self->word_label),
-			   "unpositioned_labels", spv_from_strv(self->unpositioned_labels),
-			   "supporting_source_ids", spv_from_strv(self->supporting_source_ids),
-			   "field_count", spv_int(self->field_count),
+	return spv_dict_of("word_index", this->word_index,
+			   "word_label", str_or_none(this->word_label),
+			   "unpositioned_labels", spv_from_strv(this->unpositioned_labels),
+			   "supporting_source_ids", spv_from_strv(this->supporting_source_ids),
+			   "field_count", spv_int(this->field_count),
 			   "unresolved_labels", labels,
-			   "causes", spv_from_strv(standard_unresolved_word_causes(self)), NULL);
+			   "causes", spv_from_strv(this->causes()), NULL);
 }
 
 /**
@@ -968,18 +960,18 @@ sp_val *standard_unresolved_word_to_val(const struct standard_unresolved_word *s
  *         an empty semantic fingerprint.
  */
 
-struct standard_bitfield_definition *standard_bitfield_definition_new(void)
+StandardBitfieldDefinition *StandardBitfieldDefinition::create()
 {
-	struct standard_bitfield_definition *self = SP_NEW(struct standard_bitfield_definition);
+	StandardBitfieldDefinition *self = SP_NEW(StandardBitfieldDefinition);
 
 	self->pages = spv_list();
 	self->visible_bit_labels = spv_list();
-	self->fields = sp_vec_new();
-	self->supporting_source_ids = sp_strv_new();
+	self->fields = Vec::create();
+	self->supporting_source_ids = Strv::create();
 	self->completeness = DEFINITION_COMPLETENESS_COMPLETE;
 	self->structural_completeness = STRUCTURAL_COMPLETENESS_STRUCTURALLY_COMPLETE;
-	self->unresolved_words = sp_vec_new();
-	self->warnings = sp_strv_new();
+	self->unresolved_words = Vec::create();
+	self->warnings = Strv::create();
 	self->semantic_fingerprint = "";
 
 	return self;
@@ -988,48 +980,47 @@ struct standard_bitfield_definition *standard_bitfield_definition_new(void)
 /**
  * @brief Serializes a bitfield definition.
  *
- * @param self  Definition.
  * @return A dict with one key per field, in declaration order, enums by name
  *         and nested definitions serialized.
  */
 
-sp_val *standard_bitfield_definition_to_val(const struct standard_bitfield_definition *self)
+sp_val *StandardBitfieldDefinition::to_val() const
 {
 	sp_val *d = spv_dict(), *fields = spv_list(), *words = spv_list();
 	size_t i;
 
-	for (i = 0; i < self->fields->len; i++)
-		spv_append(fields, standard_field_definition_to_val(static_cast<const struct standard_field_definition*>(self->fields->items[i])));
+	for (i = 0; i < this->fields->len; i++)
+		spv_append(fields, (static_cast<const StandardFieldDefinition*>(this->fields->items[i]))->to_val());
 
-	for (i = 0; i < self->unresolved_words->len; i++)
-		spv_append(words, standard_unresolved_word_to_val(static_cast<const struct standard_unresolved_word*>(self->unresolved_words->items[i])));
+	for (i = 0; i < this->unresolved_words->len; i++)
+		spv_append(words, (static_cast<const StandardUnresolvedWord*>(this->unresolved_words->items[i]))->to_val());
 
-	spv_set_int(d, "schema_version", self->schema_version);
-	spv_set_str(d, "definition_id", self->definition_id);
-	spv_set_str(d, "standard_id", self->standard_id);
-	spv_set_str(d, "revision", self->revision);
-	spv_set_str(d, "corpus_fingerprint", self->corpus_fingerprint);
-	spv_set_str(d, "layout_fingerprint", self->layout_fingerprint);
-	spv_set_str(d, "structure_fingerprint", self->structure_fingerprint);
-	spv_set_str(d, "semantic_model_version", self->semantic_model_version);
-	spv_set_str(d, "source_bitfield_candidate_id", self->source_bitfield_candidate_id);
-	spv_set_str(d, "source_table_id", self->source_table_id);
-	spv_set(d, "pages", spv_copy(self->pages));
-	spv_set_str(d, "bit_order", bit_order_str(self->bit_order));
-	spv_set(d, "visible_bit_labels", spv_copy(self->visible_bit_labels));
+	spv_set_int(d, "schema_version", this->schema_version);
+	spv_set_str(d, "definition_id", this->definition_id);
+	spv_set_str(d, "standard_id", this->standard_id);
+	spv_set_str(d, "revision", this->revision);
+	spv_set_str(d, "corpus_fingerprint", this->corpus_fingerprint);
+	spv_set_str(d, "layout_fingerprint", this->layout_fingerprint);
+	spv_set_str(d, "structure_fingerprint", this->structure_fingerprint);
+	spv_set_str(d, "semantic_model_version", this->semantic_model_version);
+	spv_set_str(d, "source_bitfield_candidate_id", this->source_bitfield_candidate_id);
+	spv_set_str(d, "source_table_id", this->source_table_id);
+	spv_set(d, "pages", spv_copy(this->pages));
+	spv_set_str(d, "bit_order", bit_order_str(this->bit_order));
+	spv_set(d, "visible_bit_labels", spv_copy(this->visible_bit_labels));
 	spv_set(d, "fields", fields);
-	spv_set(d, "supporting_source_ids", spv_from_strv(self->supporting_source_ids));
-	spv_set_str(d, "approved_by", self->approved_by);
-	spv_set_str(d, "approved_at", self->approved_at);
-	spv_set_str(d, "approval_verdict", self->approval_verdict);
-	spv_set_str(d, "provenance_status", self->provenance_status);
-	spv_set_str(d, "completeness", definition_completeness_str(self->completeness));
+	spv_set(d, "supporting_source_ids", spv_from_strv(this->supporting_source_ids));
+	spv_set_str(d, "approved_by", this->approved_by);
+	spv_set_str(d, "approved_at", this->approved_at);
+	spv_set_str(d, "approval_verdict", this->approval_verdict);
+	spv_set_str(d, "provenance_status", this->provenance_status);
+	spv_set_str(d, "completeness", definition_completeness_str(this->completeness));
 	spv_set_str(d, "structural_completeness",
-		    structural_completeness_str(self->structural_completeness));
+		    structural_completeness_str(this->structural_completeness));
 	spv_set(d, "unresolved_words", words);
-	spv_set_int(d, "unresolved_field_count", self->unresolved_field_count);
-	spv_set(d, "warnings", spv_from_strv(self->warnings));
-	spv_set_str(d, "semantic_fingerprint", self->semantic_fingerprint);
+	spv_set_int(d, "unresolved_field_count", this->unresolved_field_count);
+	spv_set(d, "warnings", spv_from_strv(this->warnings));
+	spv_set_str(d, "semantic_fingerprint", this->semantic_fingerprint);
 
 	return d;
 }
@@ -1040,12 +1031,12 @@ sp_val *standard_bitfield_definition_to_val(const struct standard_bitfield_defin
  * @return A zeroed packet with empty lists.
  */
 
-struct standard_packet_definition *standard_packet_definition_new(void)
+StandardPacketDefinition *StandardPacketDefinition::create()
 {
-	struct standard_packet_definition *self = SP_NEW(struct standard_packet_definition);
+	StandardPacketDefinition *self = SP_NEW(StandardPacketDefinition);
 
-	self->bitfield_definition_ids = sp_strv_new();
-	self->supporting_source_ids = sp_strv_new();
+	self->bitfield_definition_ids = Strv::create();
+	self->supporting_source_ids = Strv::create();
 
 	return self;
 }
@@ -1053,21 +1044,20 @@ struct standard_packet_definition *standard_packet_definition_new(void)
 /**
  * @brief Serializes a packet definition.
  *
- * @param self  Packet.
  * @return A dict with one key per field, in declaration order.
  */
 
-sp_val *standard_packet_definition_to_val(const struct standard_packet_definition *self)
+sp_val *StandardPacketDefinition::to_val() const
 {
-	return spv_dict_of("schema_version", spv_int(self->schema_version),
-			   "packet_id", spv_str(self->packet_id),
-			   "standard_id", spv_str(self->standard_id),
-			   "revision", spv_str(self->revision),
-			   "identity", spv_str(self->identity),
-			   "bitfield_definition_ids", spv_from_strv(self->bitfield_definition_ids),
-			   "supporting_source_ids", spv_from_strv(self->supporting_source_ids),
-			   "approved_by", spv_str(self->approved_by),
-			   "approved_at", spv_str(self->approved_at), NULL);
+	return spv_dict_of("schema_version", spv_int(this->schema_version),
+			   "packet_id", spv_str(this->packet_id),
+			   "standard_id", spv_str(this->standard_id),
+			   "revision", spv_str(this->revision),
+			   "identity", spv_str(this->identity),
+			   "bitfield_definition_ids", spv_from_strv(this->bitfield_definition_ids),
+			   "supporting_source_ids", spv_from_strv(this->supporting_source_ids),
+			   "approved_by", spv_str(this->approved_by),
+			   "approved_at", spv_str(this->approved_at), NULL);
 }
 
 /**
@@ -1076,12 +1066,12 @@ sp_val *standard_packet_definition_to_val(const struct standard_packet_definitio
  * @return A set with no bitfield, no packet and nothing blocked.
  */
 
-struct standard_semantic_set *standard_semantic_set_new(void)
+StandardSemanticSet *StandardSemanticSet::create()
 {
-	struct standard_semantic_set *self = SP_NEW(struct standard_semantic_set);
+	StandardSemanticSet *self = SP_NEW(StandardSemanticSet);
 
-	self->bitfields = sp_vec_new();
-	self->packets = sp_vec_new();
+	self->bitfields = Vec::create();
+	self->packets = Vec::create();
 	self->blocked = spv_list();
 
 	return self;
@@ -1090,17 +1080,17 @@ struct standard_semantic_set *standard_semantic_set_new(void)
 /**
  * @brief Serializes the bitfield definitions of a set.
  *
- * @param bitfields  Vector of struct standard_bitfield_definition *.
+ * @param bitfields  Vector of StandardBitfieldDefinition *.
  * @return A list of their dicts.
  */
 
-static sp_val *bitfields_to_val(const struct sp_vec *bitfields)
+static sp_val *bitfields_to_val(const Vec *bitfields)
 {
 	sp_val *out = spv_list();
 	size_t i;
 
 	for (i = 0; i < bitfields->len; i++)
-		spv_append(out, standard_bitfield_definition_to_val(static_cast<const struct standard_bitfield_definition*>(bitfields->items[i])));
+		spv_append(out, (static_cast<const StandardBitfieldDefinition*>(bitfields->items[i]))->to_val());
 
 	return out;
 }
@@ -1108,17 +1098,17 @@ static sp_val *bitfields_to_val(const struct sp_vec *bitfields)
 /**
  * @brief Serializes the packet definitions of a set.
  *
- * @param packets  Vector of struct standard_packet_definition *.
+ * @param packets  Vector of StandardPacketDefinition *.
  * @return A list of their dicts.
  */
 
-static sp_val *packets_to_val(const struct sp_vec *packets)
+static sp_val *packets_to_val(const Vec *packets)
 {
 	sp_val *out = spv_list();
 	size_t i;
 
 	for (i = 0; i < packets->len; i++)
-		spv_append(out, standard_packet_definition_to_val(static_cast<const struct standard_packet_definition*>(packets->items[i])));
+		spv_append(out, (static_cast<const StandardPacketDefinition*>(packets->items[i]))->to_val());
 
 	return out;
 }
@@ -1126,19 +1116,18 @@ static sp_val *packets_to_val(const struct sp_vec *packets)
 /**
  * @brief Serializes a semantic set.
  *
- * @param self  Semantic set.
  * @return A dict with "bitfields", "packets" and "blocked".
  */
 
-sp_val *standard_semantic_set_to_val(const struct standard_semantic_set *self)
+sp_val *StandardSemanticSet::to_val() const
 {
 	sp_val *blocked = spv_list(), *item;
 
-	SPV_LIST_FOREACH(self->blocked, item)
+	SPV_LIST_FOREACH(this->blocked, item)
 		spv_append(blocked, spv_copy(item));
 
-	return spv_dict_of("bitfields", bitfields_to_val(self->bitfields),
-			   "packets", packets_to_val(self->packets), "blocked", blocked, NULL);
+	return spv_dict_of("bitfields", bitfields_to_val(this->bitfields),
+			   "packets", packets_to_val(this->packets), "blocked", blocked, NULL);
 }
 
 /**
@@ -1149,7 +1138,7 @@ sp_val *standard_semantic_set_to_val(const struct standard_semantic_set *self)
  *         model version, the bitfields and the packets.
  */
 
-char *standard_semantic_semantic_fingerprint(const struct standard_semantic_set *semantics)
+char *standard_semantic_semantic_fingerprint(const StandardSemanticSet *semantics)
 {
 	return standard_schema_sha256_json(spv_dict_of(
 		"semantic_schema_version", spv_int(STANDARD_SEMANTIC_SEMANTIC_SCHEMA_VERSION),
@@ -1204,7 +1193,7 @@ enum bit_order standard_semantic_bit_order_of(const sp_val *labels)
 
 static char *normalized_identifier(const char *label)
 {
-	return sp_upper(sp_strip_chars(sp_re_sub_p("[^A-Za-z0-9]+", 0, "_", label, 0), "_"));
+	return sp_upper(sp_strip_chars(Re::sub_p("[^A-Za-z0-9]+", 0, "_", label, 0), "_"));
 }
 
 /**
@@ -1241,20 +1230,20 @@ static bool contiguous(const sp_val *labels)
  * @exception KeyError when the cell lacks "text" or "cell_id".
  */
 
-struct standard_unresolved_label *standard_semantic_unresolved_label_of(const sp_val *cell,
+StandardUnresolvedLabel *standard_semantic_unresolved_label_of(const sp_val *cell,
 									 const sp_val *ruler_labels,
 									 int64_t word_width)
 {
-	struct standard_unresolved_label *label = standard_unresolved_label_new();
-	struct range_context *context = range_context_new();
-	struct sp_vec *ranges;
+	StandardUnresolvedLabel *label = StandardUnresolvedLabel::create();
+	RangeContext *context = RangeContext::create();
+	Vec *ranges;
 	size_t i;
 
 	if (!spv_has(cell, "text"))
-		return static_cast<struct standard_unresolved_label*>(sp_raise(&KeyError, "'text'"));
+		return static_cast<StandardUnresolvedLabel*>(sp_raise(&KeyError, "'text'"));
 
 	if (!spv_has(cell, "cell_id"))
-		return static_cast<struct standard_unresolved_label*>(sp_raise(&KeyError, "'cell_id'"));
+		return static_cast<StandardUnresolvedLabel*>(sp_raise(&KeyError, "'cell_id'"));
 
 	context->in_bitfield_region = true;
 	context->ruler_labels = spv_copy(ruler_labels);
@@ -1267,7 +1256,7 @@ struct standard_unresolved_label *standard_semantic_unresolved_label_of(const sp
 		return NULL;
 
 	for (i = 0; i < ranges->len; i++) {
-		const struct parsed_bit_range *item = static_cast<const struct parsed_bit_range*>(ranges->items[i]);
+		const ParsedBitRange *item = static_cast<const ParsedBitRange*>(ranges->items[i]);
 
 		if (item->status == RANGE_STATUS_ACCEPTED &&
 		    item->domain == RANGE_DOMAIN_EXCEEDS_WORD_WIDTH) {
@@ -1299,28 +1288,25 @@ static sp_val *blocked_record(const char *candidate_id, const char *reason, cons
 /**
  * @brief Gives the number of bits of a position.
  *
- * @param self  Position.
  * @return msb - lsb + 1.
  */
 
-int64_t standard_semantic_position_width(const struct standard_semantic_position *self)
+int64_t StandardSemanticPosition::width() const
 {
-	return self->msb - self->lsb + 1;
+	return this->msb - this->lsb + 1;
 }
 
 /**
  * @brief Gives the bits the label declares.
  *
- * @param self  Position.
  * @param msb   Receives the declared msb, or the physical one when none is declared.
  * @param lsb   Receives the declared lsb, or the physical one when none is declared.
  */
 
-void standard_semantic_position_declared(const struct standard_semantic_position *self,
-					 int64_t *msb, int64_t *lsb)
+void StandardSemanticPosition::declared(int64_t *msb, int64_t *lsb) const
 {
-	*msb = self->declared_msb ? spv_as_int(self->declared_msb, 0) : self->msb;
-	*lsb = self->declared_lsb ? spv_as_int(self->declared_lsb, 0) : self->lsb;
+	*msb = this->declared_msb ? spv_as_int(this->declared_msb, 0) : this->msb;
+	*lsb = this->declared_lsb ? spv_as_int(this->declared_lsb, 0) : this->lsb;
 }
 
 /**
@@ -1333,16 +1319,16 @@ void standard_semantic_position_declared(const struct standard_semantic_position
  * @return The position, with no stated range, measurement or warning.
  */
 
-static struct standard_semantic_position *position_new(int64_t msb, int64_t lsb, sp_val *covered,
+static StandardSemanticPosition *position_new(int64_t msb, int64_t lsb, sp_val *covered,
 						       enum position_source source)
 {
-	struct standard_semantic_position *self = SP_NEW(struct standard_semantic_position);
+	StandardSemanticPosition *self = SP_NEW(StandardSemanticPosition);
 
 	self->msb = msb;
 	self->lsb = lsb;
 	self->covered = covered;
 	self->source = source;
-	self->warnings = sp_strv_new();
+	self->warnings = Strv::create();
 
 	return self;
 }
@@ -1359,11 +1345,11 @@ static struct standard_semantic_position *position_new(int64_t msb, int64_t lsb,
  * @return The position; NULL when the run is empty, broken or off the ruler.
  */
 
-static struct standard_semantic_position *geometric_position(const sp_val *covered,
+static StandardSemanticPosition *geometric_position(const sp_val *covered,
 							     const sp_val *labels,
 							     int64_t word_width)
 {
-	struct standard_semantic_position *position;
+	StandardSemanticPosition *position;
 	size_t n;
 	int64_t *values;
 	sp_val *ascending = spv_list();
@@ -1383,7 +1369,7 @@ static struct standard_semantic_position *geometric_position(const sp_val *cover
 	position->geometry_lsb = spv_int(values[0]);
 
 	if (!standard_stated_range_ruler_is_trusted(labels, word_width))
-		sp_strv_push(position->warnings, STANDARD_SEMANTIC_PARTIAL_RULER_WARNING);
+		position->warnings->push(STANDARD_SEMANTIC_PARTIAL_RULER_WARNING);
 
 	return position;
 }
@@ -1391,19 +1377,19 @@ static struct standard_semantic_position *geometric_position(const sp_val *cover
 /**
  * @brief Finds the stated range that states exactly a pair of bits.
  *
- * @param ranges  Vector of struct standard_stated_bit_range *.
+ * @param ranges  Vector of StandardStatedBitRange *.
  * @param msb     Highest bit wanted.
  * @param lsb     Lowest bit wanted.
  * @return The first such range, or NULL.
  */
 
-static struct standard_stated_bit_range *range_stating(const struct sp_vec *ranges, int64_t msb,
+static StandardStatedBitRange *range_stating(const Vec *ranges, int64_t msb,
 						       int64_t lsb)
 {
 	size_t i;
 
 	for (i = 0; i < ranges->len; i++) {
-		struct standard_stated_bit_range *item = static_cast<struct standard_stated_bit_range*>(ranges->items[i]);
+		StandardStatedBitRange *item = static_cast<StandardStatedBitRange*>(ranges->items[i]);
 
 		if (item->high_bit == msb && item->low_bit == lsb)
 			return item;
@@ -1433,18 +1419,18 @@ static struct standard_stated_bit_range *range_stating(const struct sp_vec *rang
  *         error sentinel: test sp_err().
  */
 
-struct standard_semantic_position *
+StandardSemanticPosition *
 standard_semantic_resolve_position(const char *text, const char *cell_id,
-				   const struct sp_strv *source_ids, const char *provenance,
+				   const Strv *source_ids, const char *provenance,
 				   const sp_val *covered_labels, const sp_val *ruler_labels,
 				   const struct standard_semantic_resolve_position_opts *opts,
 				   const char **why, bool *blocking)
 {
 	struct standard_semantic_resolve_position_opts defaults = { 0 };
-	struct range_context *context = range_context_new();
-	struct standard_semantic_position *position, *geometry;
-	struct standard_stated_bit_range *stated;
-	struct sp_vec *ranges, *usable;
+	RangeContext *context = RangeContext::create();
+	StandardSemanticPosition *position, *geometry;
+	StandardStatedBitRange *stated;
+	Vec *ranges, *usable;
 	int64_t word_width;
 	size_t i;
 
@@ -1464,7 +1450,7 @@ standard_semantic_resolve_position(const char *text, const char *cell_id,
 		return NULL;
 
 	if (opts->packed) {
-		const struct standard_packed_slot *packed = opts->packed;
+		const StandardPackedSlot *packed = opts->packed;
 
 		/*
 		 * The label states its own bits from zero; a rule of the document
@@ -1482,8 +1468,8 @@ standard_semantic_resolve_position(const char *text, const char *cell_id,
 		return position;
 	}
 
-	if (opts->segment && standard_value_segment_value_local(opts->segment)) {
-		const struct standard_value_segment *segment = opts->segment;
+	if (opts->segment && opts->segment->value_local()) {
+		const StandardValueSegment *segment = opts->segment;
 
 		/*
 		 * A position in the value and in no word: the word holding it was
@@ -1501,11 +1487,11 @@ standard_semantic_resolve_position(const char *text, const char *cell_id,
 		return position;
 	}
 
-	usable = sp_vec_new();
+	usable = Vec::create();
 
 	for (i = 0; i < ranges->len; i++) {
-		if (standard_stated_bit_range_promotable(static_cast<const struct standard_stated_bit_range*>(ranges->items[i])))
-			sp_vec_push(usable, ranges->items[i]);
+		if ((static_cast<const StandardStatedBitRange*>(ranges->items[i]))->promotable())
+			usable->push(ranges->items[i]);
 	}
 
 	if (usable->len > 1) {
@@ -1515,7 +1501,7 @@ standard_semantic_resolve_position(const char *text, const char *cell_id,
 	}
 
 	if (usable->len && opts->prose) {
-		const struct standard_stated_bit_range *first = static_cast<const struct standard_stated_bit_range*>(usable->items[0]);
+		const StandardStatedBitRange *first = static_cast<const StandardStatedBitRange*>(usable->items[0]);
 
 		/*
 		 * The diagram and a rule both position this field, differently.
@@ -1536,7 +1522,7 @@ standard_semantic_resolve_position(const char *text, const char *cell_id,
 	}
 
 	if (usable->len) {
-		stated = static_cast<struct standard_stated_bit_range*>(usable->items[0]);
+		stated = static_cast<StandardStatedBitRange*>(usable->items[0]);
 		geometry = geometric_position(covered_labels, ruler_labels, word_width);
 		position = position_new(stated->high_bit, stated->low_bit,
 					int_range(stated->low_bit, stated->high_bit + 1),
@@ -1544,7 +1530,7 @@ standard_semantic_resolve_position(const char *text, const char *cell_id,
 		position->stated = stated;
 		position->geometry_msb = geometry ? spv_int(geometry->msb) : NULL;
 		position->geometry_lsb = geometry ? spv_int(geometry->lsb) : NULL;
-		position->warnings = sp_strv_copy(stated->warnings);
+		position->warnings = stated->warnings->copy();
 
 		return position;
 	}
@@ -1582,7 +1568,7 @@ standard_semantic_resolve_position(const char *text, const char *cell_id,
 		return geometry;
 
 	if (ranges->len) {
-		const struct standard_stated_bit_range *first = static_cast<const struct standard_stated_bit_range*>(ranges->items[0]);
+		const StandardStatedBitRange *first = static_cast<const StandardStatedBitRange*>(ranges->items[0]);
 		const char *reason = first->warnings->len ? sp_join(", ", first->warnings)
 							  : "the stated range is not usable";
 
@@ -1634,7 +1620,7 @@ struct word_group {
 	sp_val *word_index;
 	const char *word_label;
 	const char *key;        /**< word_key() of the pair. */
-	struct sp_vec *fields;  /**< struct standard_field_definition *. */
+	Vec *fields;  /**< StandardFieldDefinition *. */
 	sp_val *named;          /**< List of the orphaned cells of the word. */
 };
 
@@ -1647,20 +1633,20 @@ struct word_group {
  * @return The group.
  */
 
-static struct word_group *group_for(struct sp_map *groups, sp_val *word_index,
+static struct word_group *group_for(Map *groups, sp_val *word_index,
 				    const char *word_label)
 {
 	char *key = word_key(word_index, word_label);
-	struct word_group *group = static_cast<struct word_group*>(sp_map_get(groups, key));
+	struct word_group *group = static_cast<struct word_group*>(groups->get(key));
 
 	if (!group) {
 		group = SP_NEW(struct word_group);
 		group->word_index = word_index;
 		group->word_label = word_label;
 		group->key = key;
-		group->fields = sp_vec_new();
+		group->fields = Vec::create();
 		group->named = spv_list();
-		sp_map_set(groups, key, group);
+		groups->set(key, group);
 	}
 
 	return group;
@@ -1712,25 +1698,25 @@ static int cmp_word_index(const void *a, const void *b, void *ctx)
 
 static int cmp_unresolved_label(const void *a, const void *b, void *ctx)
 {
-	return strcmp(((const struct standard_unresolved_label *)a)->label,
-		      ((const struct standard_unresolved_label *)b)->label);
+	return strcmp(((const StandardUnresolvedLabel *)a)->label,
+		      ((const StandardUnresolvedLabel *)b)->label);
 }
 
 /**
  * @brief Gives the association of a cell, or the shared unresolved one.
  *
- * @param associations  Cell id to struct standard_word_association *.
+ * @param associations  Cell id to StandardWordAssociation *.
  * @param cell_id       Cell, or NULL.
  * @return The association.
  */
 
-static const struct standard_word_association *association_of(const struct sp_map *associations,
+static const StandardWordAssociation *association_of(const Map *associations,
 							       const char *cell_id)
 {
-	const struct standard_word_association *found =
-		static_cast<const struct standard_word_association*>(cell_id ? sp_map_get(associations, cell_id) : NULL);
+	const StandardWordAssociation *found =
+		static_cast<const StandardWordAssociation*>(cell_id ? associations->get(cell_id) : NULL);
 
-	return found ? found : standard_word_association_unresolved();
+	return found ? found : StandardWordAssociation::unresolved();
 }
 
 /**
@@ -1743,7 +1729,7 @@ static const struct standard_word_association *association_of(const struct sp_ma
  * @return NULL.
  */
 
-static struct standard_bitfield_definition *refuse(sp_val **blocked, const char *candidate_id,
+static StandardBitfieldDefinition *refuse(sp_val **blocked, const char *candidate_id,
 						   const char *reason, const char *detail)
 {
 	*blocked = blocked_record(candidate_id, reason, detail);
@@ -1758,9 +1744,9 @@ static struct standard_bitfield_definition *refuse(sp_val **blocked, const char 
  * @return Its keys.
  */
 
-static struct sp_set *key_set(const struct sp_map *map)
+static Set *key_set(const Map *map)
 {
-	return sp_set_from_strv(sp_map_keys(map));
+	return Set::from_strv(Map::keys(map));
 }
 
 /**
@@ -1788,10 +1774,10 @@ static struct sp_set *key_set(const struct sp_map *map)
  *         sentinel: test sp_err().
  */
 
-struct standard_bitfield_definition *
-standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *candidate,
-				   const struct standard_table_candidate *table,
-				   const struct standard_bitfield_approval *approval,
+StandardBitfieldDefinition *
+standard_semantic_promote_bitfield(const StandardBitfieldCandidate *candidate,
+				   const StandardTableCandidate *table,
+				   const StandardBitfieldApproval *approval,
 				   const char *standard_id, const char *revision,
 				   const char *corpus_fingerprint, const char *layout_fingerprint,
 				   const char *structure_fingerprint,
@@ -1800,13 +1786,13 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 {
 	struct standard_semantic_promote_bitfield_opts defaults = { 0 };
 	const char *id = candidate->bitfield_id;
-	struct sp_map *available, *packed, *associations, *segments, *groups, *accepted, *links;
-	struct sp_map *by_word, *by_orphan, *universe_map;
-	struct sp_vec *pairs, *originals, *entries, *fields, *sorted_words, *universe;
-	struct sp_vec *unresolved_words;
-	struct sp_strv *roles, *warnings, *supporting, *unresolved, *keys;
-	struct sp_set *value_cells, *field_cells;
-	struct standard_bitfield_definition *definition;
+	Map *available, *packed, *associations, *segments, *groups, *accepted, *links;
+	Map *by_word, *by_orphan, *universe_map;
+	Vec *pairs, *originals, *entries, *fields, *sorted_words, *universe;
+	Vec *unresolved_words;
+	Strv *roles, *warnings, *supporting, *unresolved, *keys;
+	Set *value_cells, *field_cells;
+	StandardBitfieldDefinition *definition;
 	enum structural_completeness structural;
 	enum bit_order order;
 	sp_val *payload, *table_payload, *labels, *refusals = NULL, *orphaned, *orphans, *cell;
@@ -1826,7 +1812,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 		return refuse(blocked, id, "NO_HUMAN_REVIEW",
 			      "no human approval recorded for this candidate");
 
-	if (!standard_bitfield_approval_approves(approval))
+	if (!approval->approves())
 		return refuse(blocked, id, "HUMAN_REVIEW_REJECTED",
 			      sp_fmt("human verdict is %s", approval->verdict));
 
@@ -1841,7 +1827,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 	labels = spv_list();
 
 	for (i = 0; i < candidate->bit_labels->len; i++)
-		spv_append(labels, spv_int(((const struct standard_bit_label *)
+		spv_append(labels, spv_int(((const StandardBitLabel *)
 						    candidate->bit_labels->items[i])->value));
 
 	order = standard_semantic_bit_order_of(labels);
@@ -1850,10 +1836,10 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 		return refuse(blocked, id, "AMBIGUOUS_BIT_ORDER",
 			      "the ruler is not a single ascending or descending run");
 
-	available = opts->prose_links ? sp_map_copy(opts->prose_links) : sp_map_new();
-	payload = standard_bitfield_candidate_to_val(candidate);
-	table_payload = standard_table_candidate_to_val(table);
-	associations = standard_word_association_associate_words(table_payload);
+	available = opts->prose_links ? opts->prose_links->copy() : Map::create();
+	payload = candidate->to_val();
+	table_payload = table->to_val();
+	associations = StandardWordAssociation::associate_words(table_payload);
 
 	if (!associations)
 		return NULL;
@@ -1865,31 +1851,31 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 	 * counted against the candidates.
 	 */
 
-	packed = opts->packed_slots ? sp_map_copy(opts->packed_slots) : sp_map_new();
-	pairs = standard_value_pair_value_local_pairs(payload, table_payload, word_width, &refusals);
+	packed = opts->packed_slots ? opts->packed_slots->copy() : Map::create();
+	pairs = StandardValuePair::value_local_pairs(payload, table_payload, word_width, &refusals);
 
 	if (!pairs)
 		return NULL;
 
-	segments = sp_map_new();
-	groups = sp_map_new();
+	segments = Map::create();
+	groups = Map::create();
 
 	for (i = 0; i < pairs->len; i++) {
-		struct standard_value_pair *pair = static_cast<struct standard_value_pair*>(pairs->items[i]);
-		struct sp_map *by_cell = standard_value_pair_by_cell(pair);
-		struct sp_strv *cell_ids = standard_value_pair_cell_ids(pair);
+		StandardValuePair *pair = static_cast<StandardValuePair*>(pairs->items[i]);
+		Map *by_cell = pair->by_cell();
+		Strv *cell_ids = pair->cell_ids();
 		const char *cell_id;
 		void *segment;
 
 		SP_MAP_FOREACH(by_cell, cell_id, segment)
-			sp_map_set(segments, cell_id, segment);
+			segments->set(cell_id, segment);
 
 		for (j = 0; j < cell_ids->len; j++)
-			sp_map_set(groups, cell_ids->items[j], pair);
+			groups->set(cell_ids->items[j], pair);
 	}
 
 	value_cells = key_set(segments);
-	originals = standard_word_association_field_candidates(payload, table_payload, opts->words,
+	originals = StandardWordAssociation::field_candidates(payload, table_payload, opts->words,
 								NULL, value_cells);
 
 	if (!originals)
@@ -1901,13 +1887,13 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 				     "the approval classifies %zu",
 				     originals->len, approval->span_roles->len));
 
-	accepted = sp_map_new();
-	keys = sp_strv_sorted(sp_map_keys(available));
+	accepted = Map::create();
+	keys = (Map::keys(available))->sorted();
 
 	for (i = 0; i < keys->len; i++) {
 		const char *cell_id = keys->items[i];
-		const struct standard_normative_range_link *link = static_cast<const struct standard_normative_range_link*>(sp_map_get(available, cell_id));
-		struct standard_reviewed_link *decision =
+		const StandardNormativeRangeLink *link = static_cast<const StandardNormativeRangeLink*>(available->get(cell_id));
+		StandardReviewedLink *decision =
 			standard_bitfield_approval_reviewed(approval, cell_id);
 
 		/* Silence is not consent. */
@@ -1918,20 +1904,20 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 					     "does not review it",
 					     link->link_fingerprint, sp_repr(link->target_label)));
 
-		if (!standard_reviewed_link_matches(decision, link))
+		if (!decision->matches(link))
 			return refuse(blocked, id, "STALE_PROSE_LINK",
 				      sp_fmt("normative link for %s no longer matches the "
 					     "evidence the reviewer accepted",
 					     sp_repr(link->target_label)));
 
 		if (decision->accepted)
-			sp_map_set(accepted, cell_id, decision);
+			accepted->set(cell_id, decision);
 	}
 
 	for (i = 0; i < approval->reviewed_links->len; i++) {
-		const struct standard_reviewed_link *decision = static_cast<const struct standard_reviewed_link*>(approval->reviewed_links->items[i]);
+		const StandardReviewedLink *decision = static_cast<const StandardReviewedLink*>(approval->reviewed_links->items[i]);
 
-		if (!sp_map_has(available, decision->target_cell_id))
+		if (!available->has(decision->target_cell_id))
 			return refuse(blocked, id, "PROSE_LINK_MISSING",
 				      sp_fmt("the approval reviews link %s, which this candidate "
 					     "no longer offers",
@@ -1952,57 +1938,57 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 				      "now");
 	}
 
-	links = sp_map_new();
-	keys = sp_map_keys(accepted);
+	links = Map::create();
+	keys = Map::keys(accepted);
 
 	for (i = 0; i < keys->len; i++)
-		sp_map_set(links, keys->items[i], sp_map_get(available, keys->items[i]));
+		links->set(keys->items[i], available->get(keys->items[i]));
 
-	entries = standard_word_association_field_candidates(payload, table_payload, opts->words,
+	entries = StandardWordAssociation::field_candidates(payload, table_payload, opts->words,
 							      key_set(links), value_cells);
 
 	if (!entries)
 		return NULL;
 
-	roles = sp_strv_copy(approval->span_roles);
+	roles = approval->span_roles->copy();
 
 	for (i = originals->len; i < entries->len; i++) {
-		const struct field_candidate *entry = static_cast<const struct field_candidate*>(entries->items[i]);
-		const struct standard_reviewed_link *decision =
-			static_cast<const struct standard_reviewed_link*>(entry->cell_id ? sp_map_get(accepted, entry->cell_id) : NULL);
+		const FieldCandidate *entry = static_cast<const FieldCandidate*>(entries->items[i]);
+		const StandardReviewedLink *decision =
+			static_cast<const StandardReviewedLink*>(entry->cell_id ? accepted->get(entry->cell_id) : NULL);
 
 		if (!decision)
-			return static_cast<struct standard_bitfield_definition*>(sp_raise(&KeyError, "%s", sp_repr(sp_or(entry->cell_id, ""))));
+			return static_cast<StandardBitfieldDefinition*>(sp_raise(&KeyError, "%s", sp_repr(sp_or(entry->cell_id, ""))));
 
-		sp_strv_push(roles, decision->role);
+		roles->push(decision->role);
 	}
 
-	fields = sp_vec_new();
-	warnings = sp_strv_new();
-	supporting = sp_strv_new();
-	unresolved = sp_strv_new();
+	fields = Vec::create();
+	warnings = Strv::create();
+	supporting = Strv::create();
+	unresolved = Strv::create();
 
 	for (i = 0; i < entries->len && i < roles->len; i++) {
-		const struct field_candidate *entry = static_cast<const struct field_candidate*>(entries->items[i]);
-		const struct standard_word_association *association;
+		const FieldCandidate *entry = static_cast<const FieldCandidate*>(entries->items[i]);
+		const StandardWordAssociation *association;
 		struct standard_semantic_resolve_position_opts resolve = { 0 };
-		struct standard_semantic_position *position;
-		const struct standard_normative_range_link *link;
-		const struct standard_value_segment *segment;
-		const struct standard_value_pair *pair;
-		const struct standard_packed_slot *slot;
-		struct standard_field_definition *field;
-		const struct standard_stated_bit_range *stated;
+		StandardSemanticPosition *position;
+		const StandardNormativeRangeLink *link;
+		const StandardValueSegment *segment;
+		const StandardValuePair *pair;
+		const StandardPackedSlot *slot;
+		StandardFieldDefinition *field;
+		const StandardStatedBitRange *stated;
 		enum semantic_role semantic;
 		enum span_role role;
 		const char *why, *label_text;
 		int64_t index = entry->index, declared_msb, declared_lsb;
 		bool blocking;
 		sp_val *identity;
-		struct sp_strv *field_warnings;
+		Strv *field_warnings;
 
 		if (!span_role_parse(roles->items[i], &role))
-			return static_cast<struct standard_bitfield_definition*>(sp_raise(&ValueError, "%s is not a valid SpanRole",
+			return static_cast<StandardBitfieldDefinition*>(sp_raise(&ValueError, "%s is not a valid SpanRole",
 					sp_repr(roles->items[i])));
 
 		if (role == SPAN_ROLE_UNKNOWN)
@@ -2031,7 +2017,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 		 * this stage exists to stop.
 		 */
 
-		if (!standard_word_association_resolved(association))
+		if (!association->resolved())
 			return refuse(blocked, id, "WORD_ASSOCIATION_UNRESOLVED",
 				      sp_fmt("field candidate %lld belongs to no resolvable word (%s)",
 					     (long long)index,
@@ -2039,10 +2025,10 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 						     ? sp_join(", ", association->warnings)
 						     : "no word evidence"));
 
-		link = static_cast<const struct standard_normative_range_link*>(sp_map_get(links, entry->cell_id));
-		segment = static_cast<const struct standard_value_segment*>(sp_map_get(segments, entry->cell_id));
-		pair = static_cast<const struct standard_value_pair*>(sp_map_get(groups, entry->cell_id));
-		slot = static_cast<const struct standard_packed_slot*>(sp_map_get(packed, entry->cell_id));
+		link = static_cast<const StandardNormativeRangeLink*>(links->get(entry->cell_id));
+		segment = static_cast<const StandardValueSegment*>(segments->get(entry->cell_id));
+		pair = static_cast<const StandardValuePair*>(groups->get(entry->cell_id));
+		slot = static_cast<const StandardPackedSlot*>(packed->get(entry->cell_id));
 		resolve.word_width = word_width;
 		resolve.prose = link;
 		resolve.segment = segment;
@@ -2071,7 +2057,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 		 */
 
 		if (!position) {
-			sp_strv_push(unresolved, sp_fmt("field candidate %lld: %s", (long long)index,
+			unresolved->push(sp_fmt("field candidate %lld: %s", (long long)index,
 							why));
 			continue;
 		}
@@ -2111,9 +2097,9 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 		if (!fingerprint)
 			return NULL;
 
-		standard_semantic_position_declared(position, &declared_msb, &declared_lsb);
+		position->declared(&declared_msb, &declared_lsb);
 		label_text = stated ? stated->display_label : entry->text;
-		field = standard_field_definition_new();
+		field = StandardFieldDefinition::create();
 		field->field_id = sp_cat("fld-", sp_slice(fingerprint, 0, 16), NULL);
 		field->label = entry->text;
 		field->display_label = label_text;
@@ -2122,11 +2108,11 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 		field->word_index = association->word_index;
 		field->msb = position->msb;
 		field->lsb = position->lsb;
-		field->width = standard_semantic_position_width(position);
+		field->width = position->width();
 		field->covered_bit_labels = spv_copy(position->covered);
-		sp_strv_push(field->source_cell_ids, entry->cell_id);
-		field->supporting_source_ids = sp_strv_copy(entry->source_ids);
-		sp_strv_push(field->provenance_grades, entry->provenance);
+		field->source_cell_ids->push(entry->cell_id);
+		field->supporting_source_ids = entry->source_ids->copy();
+		field->provenance_grades->push(entry->provenance);
 		field->word_label = association->word_label;
 		field->word_association_source = association->association_source;
 
@@ -2139,7 +2125,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 
 		field->position_source = position->source;
 		field->stated_range_text = stated ? stated->range_text : NULL;
-		field->stated_range_syntax = stated ? syntax_kind_str(stated->syntax_kind) : NULL;
+		field->stated_range_syntax = stated ? Syntax::kind_str(stated->syntax_kind) : NULL;
 		field->geometry_conflict = stated && stated->geometry_conflict;
 		field->geometry_msb = position->geometry_msb;
 		field->geometry_lsb = position->geometry_lsb;
@@ -2147,7 +2133,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 		if (slot && slot->slot == PACKING_SLOT_HIGH_SLOT)
 			field->coordinate_domain = COORDINATE_DOMAIN_VALUE_LOCAL;
 		else if (segment)
-			field->coordinate_domain = standard_value_segment_coordinate_domain(segment);
+			field->coordinate_domain = segment->coordinate_domain();
 		else
 			field->coordinate_domain = COORDINATE_DOMAIN_WORD_LOCAL;
 
@@ -2161,7 +2147,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 			field->value_width = spv_int(slot->value_width);
 
 		field->segment_index = segment ? spv_int(segment->segment_index) : NULL;
-		field->segment_count = pair ? spv_int(standard_value_pair_segment_count(pair)) : NULL;
+		field->segment_count = pair ? spv_int(pair->segment_count()) : NULL;
 
 		if (position->source == POSITION_SOURCE_VALUE_LOCAL_PROJECTION)
 			field->projection_source = pair->projection_source;
@@ -2171,11 +2157,11 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 		field->packing_group_id = slot ? slot->packing_group_id : NULL;
 		field->packing_slot = slot ? packing_slot_str(slot->slot) : NULL;
 		field->projection_reference = slot ? slot->cross_reference : NULL;
-		field_warnings = sp_strv_copy(entry->warnings);
-		sp_strv_extend(field_warnings, position->warnings);
+		field_warnings = entry->warnings->copy();
+		field_warnings->extend(position->warnings);
 		field->warnings = dedupe(field_warnings);
-		sp_vec_push(fields, field);
-		sp_strv_extend(supporting, entry->source_ids);
+		fields->push(field);
+		supporting->extend(entry->source_ids);
 	}
 
 	if (!fields->len)
@@ -2184,27 +2170,27 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 			      unresolved->len ? unresolved->items[0]
 					      : "no candidate was classified as a field");
 
-	sp_strv_extend(warnings, unresolved);
+	warnings->extend(unresolved);
 
 	/* Bits are local to their word, so only fields sharing a word can collide. */
 
-	by_word = sp_map_new();
+	by_word = Map::create();
 
 	for (i = 0; i < fields->len; i++) {
-		struct standard_field_definition *field = static_cast<struct standard_field_definition*>(fields->items[i]);
+		StandardFieldDefinition *field = static_cast<StandardFieldDefinition*>(fields->items[i]);
 
-		sp_vec_push(group_for(by_word, field->word_index, field->word_label)->fields, field);
+		group_for(by_word, field->word_index, field->word_label)->fields->push(field);
 	}
 
-	sorted_words = sp_map_values(by_word);
-	sp_vec_sort(sorted_words, cmp_word_key, NULL);
+	sorted_words = Map::values(by_word);
+	sorted_words->sort(cmp_word_key, NULL);
 
 	for (i = 0; i < sorted_words->len; i++) {
 		const struct word_group *word = static_cast<const struct word_group*>(sorted_words->items[i]);
-		struct sp_set *occupied = sp_set_new();
+		Set *occupied = Set::create();
 
 		for (j = 0; j < word->fields->len; j++) {
-			const struct standard_field_definition *field = static_cast<const struct standard_field_definition*>(word->fields->items[j]);
+			const StandardFieldDefinition *field = static_cast<const StandardFieldDefinition*>(word->fields->items[j]);
 
 			if (meets_bits(occupied, field->lsb, field->msb))
 				return refuse(blocked, id, "OVERLAPPING_FIELDS",
@@ -2216,9 +2202,9 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 
 		/* Gaps are the document's, and are left exactly as they are. */
 
-		if ((int64_t)sp_set_len(occupied) <
+		if ((int64_t)Set::len(occupied) <
 		    int_extreme(labels, true) - int_extreme(labels, false) + 1)
-			sp_strv_push(warnings,
+			warnings->push(
 				     sp_fmt("word %s does not cover every ruler position",
 					    word_name(word->word_index, word->word_label)));
 	}
@@ -2232,29 +2218,29 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 	 */
 
 	structural = STRUCTURAL_COMPLETENESS_STRUCTURALLY_COMPLETE;
-	orphans = standard_word_association_unpositioned_labels(payload, table_payload,
+	orphans = StandardWordAssociation::unpositioned_labels(payload, table_payload,
 								 opts->words);
 
 	if (!orphans)
 		return NULL;
 
-	field_cells = sp_set_new();
+	field_cells = Set::create();
 
 	for (i = 0; i < fields->len; i++)
-		sp_set_add(field_cells, ((const struct standard_field_definition *)fields->items[i])
+		Set::add(field_cells, ((const StandardFieldDefinition *)fields->items[i])
 						->source_cell_ids->items[0]);
 
 	orphaned = spv_list();
 
 	SPV_LIST_FOREACH(orphans, cell) {
-		if (!sp_set_has(field_cells, text_of(spv_get(cell, "cell_id"))))
+		if (!Set::has(field_cells, text_of(spv_get(cell, "cell_id"))))
 			spv_append(orphaned, cell);
 	}
 
-	by_orphan = sp_map_new();
+	by_orphan = Map::create();
 
 	SPV_LIST_FOREACH(orphaned, cell) {
-		const struct standard_word_association *association =
+		const StandardWordAssociation *association =
 			association_of(associations, text_of(spv_get(cell, "cell_id")));
 
 		spv_append(group_for(by_orphan, association->word_index,
@@ -2262,7 +2248,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 			   cell);
 	}
 
-	universe_map = sp_map_new();
+	universe_map = Map::create();
 
 	{
 		const char *key;
@@ -2273,7 +2259,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 			struct word_group *merged = group_for(universe_map, word->word_index,
 							      word->word_label);
 
-			sp_vec_extend(merged->fields, word->fields);
+			merged->fields->extend(word->fields);
 		}
 
 		SP_MAP_FOREACH(by_orphan, key, value) {
@@ -2287,52 +2273,52 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 		(void)key;
 	}
 
-	universe = sp_map_values(universe_map);
-	sp_vec_sort(universe, cmp_word_index, NULL);
-	unresolved_words = sp_vec_new();
+	universe = Map::values(universe_map);
+	universe->sort(cmp_word_index, NULL);
+	unresolved_words = Vec::create();
 
 	for (i = 0; i < universe->len; i++) {
 		const struct word_group *word = static_cast<const struct word_group*>(universe->items[i]);
-		struct sp_set *occupied = sp_set_new(), *sources = sp_set_new();
-		struct standard_unresolved_word *record;
-		struct sp_vec *classified = sp_vec_new();
-		struct sp_strv *texts = sp_strv_new();
+		Set *occupied = Set::create(), *sources = Set::create();
+		StandardUnresolvedWord *record;
+		Vec *classified = Vec::create();
+		Strv *texts = Strv::create();
 		const char *name;
 		size_t named = spv_len(word->named), deferred = 0;
 		int64_t unclaimed;
 
 		for (j = 0; j < word->fields->len; j++) {
-			const struct standard_field_definition *field = static_cast<const struct standard_field_definition*>(word->fields->items[j]);
+			const StandardFieldDefinition *field = static_cast<const StandardFieldDefinition*>(word->fields->items[j]);
 
 			add_bits(occupied, field->lsb, field->msb);
 		}
 
-		if ((int64_t)sp_set_len(occupied) >= word_width || !named)
+		if ((int64_t)Set::len(occupied) >= word_width || !named)
 			continue;
 
 		structural = STRUCTURAL_COMPLETENESS_STRUCTURALLY_INCOMPLETE;
 		name = word_name(word->word_index, word->word_label);
 
 		SPV_LIST_FOREACH(word->named, cell) {
-			struct standard_unresolved_label *item =
+			StandardUnresolvedLabel *item =
 				standard_semantic_unresolved_label_of(cell, labels, word_width);
 
 			if (!item)
 				return NULL;
 
-			sp_vec_push(classified, item);
+			classified->push(item);
 		}
 
-		sp_vec_sort(classified, cmp_unresolved_label, NULL);
+		classified->sort(cmp_unresolved_label, NULL);
 
 		for (j = 0; j < classified->len; j++) {
-			const struct standard_unresolved_label *item = static_cast<const struct standard_unresolved_label*>(classified->items[j]);
+			const StandardUnresolvedLabel *item = static_cast<const StandardUnresolvedLabel*>(classified->items[j]);
 
 			if (item->cause == UNRESOLVED_CAUSE_VALUE_LOCAL_DEFERRED)
 				deferred++;
 		}
 
-		unclaimed = word_width - (int64_t)sp_set_len(occupied);
+		unclaimed = word_width - (int64_t)Set::len(occupied);
 
 		/*
 		 * The sentence for a word of plain unpositioned labels stays as
@@ -2340,43 +2326,43 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 		 */
 
 		if (deferred != named || !deferred)
-			sp_strv_push(warnings, sp_fmt("word %s has %lld unclaimed bit(s) and %zu "
+			warnings->push(sp_fmt("word %s has %lld unclaimed bit(s) and %zu "
 						      "label(s) the diagram never positions",
 						      name, (long long)unclaimed, named - deferred));
 		else
-			sp_strv_push(warnings, sp_fmt("word %s has %lld unclaimed bit(s) and %zu "
+			warnings->push(sp_fmt("word %s has %lld unclaimed bit(s) and %zu "
 						      "value-local label(s) not yet projected",
 						      name, (long long)unclaimed, deferred));
 
 		if (deferred && deferred != named)
-			sp_strv_push(warnings, sp_fmt("word %s also has %zu value-local label(s) "
+			warnings->push(sp_fmt("word %s also has %zu value-local label(s) "
 						      "not yet projected",
 						      name, deferred));
 
 		SPV_LIST_FOREACH(word->named, cell) {
 			sp_val *value;
 
-			sp_strv_push(texts, sp_strip(text_of(spv_get(cell, "text"))));
+			texts->push(sp_strip(text_of(spv_get(cell, "text"))));
 
 			SPV_LIST_FOREACH(spv_get(cell, "source_ids"), value)
-				sp_set_add(sources, text_of(value));
+				Set::add(sources, text_of(value));
 		}
 
-		record = standard_unresolved_word_new();
+		record = StandardUnresolvedWord::create();
 		record->word_index = word->word_index;
 		record->word_label = word->word_label;
-		record->unpositioned_labels = sp_strv_sorted(texts);
-		record->supporting_source_ids = sp_set_sorted(sources);
+		record->unpositioned_labels = texts->sorted();
+		record->supporting_source_ids = sources->sorted();
 		record->field_count = (int64_t)word->fields->len;
 		record->unresolved_labels = classified;
-		sp_vec_push(unresolved_words, record);
+		unresolved_words->push(record);
 	}
 
 	if (!standard_stated_range_ruler_is_trusted(labels, word_width))
-		sp_strv_push(warnings, STANDARD_SEMANTIC_RULER_FRAGMENTED);
+		warnings->push(STANDARD_SEMANTIC_RULER_FRAGMENTED);
 
 	for (i = 0; i < fields->len; i++) {
-		const struct standard_field_definition *field = static_cast<const struct standard_field_definition*>(fields->items[i]);
+		const StandardFieldDefinition *field = static_cast<const StandardFieldDefinition*>(fields->items[i]);
 
 		if (field->word_association_source == ASSOCIATION_SOURCE_GEOMETRIC_ROW)
 			geometric_row = true;
@@ -2387,15 +2373,15 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 	 * thing that produced false overlaps before.
 	 */
 
-	if (geometric_row && sp_map_len(by_word) > 1) {
-		sp_strv_push(warnings, "word identity for a multi-word definition rests on geometry");
-		sp_strv_push(unresolved, "multi-word grouping is geometric, not stated");
+	if (geometric_row && Map::get_len(by_word) > 1) {
+		warnings->push("word identity for a multi-word definition rests on geometry");
+		unresolved->push("multi-word grouping is geometric, not stated");
 	}
 
 	field_ids = spv_list();
 
 	for (i = 0; i < fields->len; i++)
-		spv_append(field_ids, spv_str(((const struct standard_field_definition *)
+		spv_append(field_ids, spv_str(((const StandardFieldDefinition *)
 						       fields->items[i])->field_id));
 
 	fingerprint = standard_schema_sha256_json(spv_list_of(
@@ -2405,7 +2391,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 	if (!fingerprint)
 		return NULL;
 
-	definition = standard_bitfield_definition_new();
+	definition = StandardBitfieldDefinition::create();
 	definition->schema_version = STANDARD_SEMANTIC_SEMANTIC_SCHEMA_VERSION;
 	definition->definition_id = sp_cat("bfd-", sp_slice(fingerprint, 0, 16), NULL);
 	definition->standard_id = standard_id;
@@ -2433,7 +2419,7 @@ standard_semantic_promote_bitfield(const struct standard_bitfield_candidate *can
 	definition->unresolved_words = unresolved_words;
 	definition->unresolved_field_count = (int64_t)unresolved->len;
 	definition->warnings = warnings;
-	fingerprint = standard_schema_sha256_json(standard_bitfield_definition_to_val(definition));
+	fingerprint = standard_schema_sha256_json(definition->to_val());
 
 	if (!fingerprint)
 		return NULL;
@@ -2511,8 +2497,8 @@ static sp_val *canonical_texts(const sp_val *table)
 
 static int cmp_link_fingerprint(const void *a, const void *b, void *ctx)
 {
-	return strcmp(((const struct standard_reviewed_link *)a)->link_fingerprint,
-		      ((const struct standard_reviewed_link *)b)->link_fingerprint);
+	return strcmp(((const StandardReviewedLink *)a)->link_fingerprint,
+		      ((const StandardReviewedLink *)b)->link_fingerprint);
 }
 
 /**
@@ -2536,14 +2522,14 @@ static int cmp_link_fingerprint(const void *a, const void *b, void *ctx)
  * @param candidate_id           Identifier of the bitfield candidate.
  * @param structure_fingerprint  Fingerprint of the structures it was read from.
  * @param table                  Table payload (dict) with its "rows" and their "cells".
- * @param originals              Vector of struct field_candidate *, in the
+ * @param originals              Vector of FieldCandidate *, in the
  *                               order they were shown.
  * @param roles                  Role given to each of @p originals.
- * @param associations           Cell id to struct standard_word_association *.
- * @param reviewed_links         Vector of struct standard_reviewed_link *.
- * @param value_segments         Cell id to struct standard_value_segment *;
+ * @param associations           Cell id to StandardWordAssociation *.
+ * @param reviewed_links         Vector of StandardReviewedLink *.
+ * @param value_segments         Cell id to StandardValueSegment *;
  *                               NULL reads as empty.
- * @param packed_slots           Cell id to struct standard_packed_slot *; NULL
+ * @param packed_slots           Cell id to StandardPackedSlot *; NULL
  *                               reads as empty.
  * @return A dict with "model", "approval_schema", "candidate", "structure",
  *         "candidates" and "links"; NULL with a pending error on failure.
@@ -2552,29 +2538,29 @@ static int cmp_link_fingerprint(const void *a, const void *b, void *ctx)
 
 sp_val *standard_semantic_review_evidence(const char *candidate_id,
 					  const char *structure_fingerprint, const sp_val *table,
-					  const struct sp_vec *originals,
-					  const struct sp_strv *roles,
-					  const struct sp_map *associations,
-					  const struct sp_vec *reviewed_links,
-					  const struct sp_map *value_segments,
-					  const struct sp_map *packed_slots)
+					  const Vec *originals,
+					  const Strv *roles,
+					  const Map *associations,
+					  const Vec *reviewed_links,
+					  const Map *value_segments,
+					  const Map *packed_slots)
 {
 	sp_val *canonical = canonical_texts(table), *candidates = spv_list(), *links = spv_list();
-	struct sp_vec *sorted_links;
+	Vec *sorted_links;
 	size_t i;
 
 	if (!canonical)
 		return NULL;
 
 	for (i = 0; i < originals->len && i < roles->len; i++) {
-		const struct field_candidate *entry = static_cast<const struct field_candidate*>(originals->items[i]);
-		const struct standard_word_association *association =
+		const FieldCandidate *entry = static_cast<const FieldCandidate*>(originals->items[i]);
+		const StandardWordAssociation *association =
 			association_of(associations, entry->cell_id);
-		const struct standard_value_segment *segment =
-			static_cast<const struct standard_value_segment*>(entry->cell_id && value_segments ? sp_map_get(value_segments, entry->cell_id)
+		const StandardValueSegment *segment =
+			static_cast<const StandardValueSegment*>(entry->cell_id && value_segments ? value_segments->get(entry->cell_id)
 							 : NULL);
-		const struct standard_packed_slot *slot =
-			static_cast<const struct standard_packed_slot*>(entry->cell_id && packed_slots ? sp_map_get(packed_slots, entry->cell_id)
+		const StandardPackedSlot *slot =
+			static_cast<const StandardPackedSlot*>(entry->cell_id && packed_slots ? packed_slots->get(entry->cell_id)
 						       : NULL);
 		sp_val *text = entry->cell_id ? spv_get(canonical, entry->cell_id) : NULL;
 		sp_val *item;
@@ -2609,12 +2595,12 @@ sp_val *standard_semantic_review_evidence(const char *candidate_id,
 		spv_append(candidates, item);
 	}
 
-	sorted_links = reviewed_links ? sp_vec_copy(reviewed_links) : sp_vec_new();
-	sp_vec_sort(sorted_links, cmp_link_fingerprint, NULL);
+	sorted_links = reviewed_links ? reviewed_links->copy() : Vec::create();
+	sorted_links->sort(cmp_link_fingerprint, NULL);
 
 	for (i = 0; i < sorted_links->len; i++) {
-		const struct standard_reviewed_link *link = static_cast<const struct standard_reviewed_link*>(sorted_links->items[i]);
-		sp_val *bound = spv_copy(standard_reviewed_link_bound(link));
+		const StandardReviewedLink *link = static_cast<const StandardReviewedLink*>(sorted_links->items[i]);
+		sp_val *bound = spv_copy(link->bound());
 
 		spv_append(bound, spv_bool(link->accepted));
 		spv_append(bound, str_or_none(link->role));
@@ -2636,12 +2622,12 @@ sp_val *standard_semantic_review_evidence(const char *candidate_id,
  * @param candidate_id           Identifier of the bitfield candidate.
  * @param structure_fingerprint  Fingerprint of the structures it was read from.
  * @param table                  Table payload (dict).
- * @param originals              Vector of struct field_candidate *.
+ * @param originals              Vector of FieldCandidate *.
  * @param roles                  Role given to each of @p originals.
- * @param associations           Cell id to struct standard_word_association *.
- * @param reviewed_links         Vector of struct standard_reviewed_link *.
- * @param value_segments         Cell id to struct standard_value_segment *, or NULL.
- * @param packed_slots           Cell id to struct standard_packed_slot *, or NULL.
+ * @param associations           Cell id to StandardWordAssociation *.
+ * @param reviewed_links         Vector of StandardReviewedLink *.
+ * @param value_segments         Cell id to StandardValueSegment *, or NULL.
+ * @param packed_slots           Cell id to StandardPackedSlot *, or NULL.
  * @return SHA-256, in hex, of the canonical JSON of the evidence; NULL with a
  *         pending error on failure.
  * @exception KeyError when the table, a row or a cell lacks a required key.
@@ -2650,12 +2636,12 @@ sp_val *standard_semantic_review_evidence(const char *candidate_id,
 char *standard_semantic_review_evidence_fingerprint(const char *candidate_id,
 						    const char *structure_fingerprint,
 						    const sp_val *table,
-						    const struct sp_vec *originals,
-						    const struct sp_strv *roles,
-						    const struct sp_map *associations,
-						    const struct sp_vec *reviewed_links,
-						    const struct sp_map *value_segments,
-						    const struct sp_map *packed_slots)
+						    const Vec *originals,
+						    const Strv *roles,
+						    const Map *associations,
+						    const Vec *reviewed_links,
+						    const Map *value_segments,
+						    const Map *packed_slots)
 {
 	sp_val *evidence = standard_semantic_review_evidence(
 		candidate_id, structure_fingerprint, table, originals, roles, associations,
@@ -2672,9 +2658,9 @@ char *standard_semantic_review_evidence_fingerprint(const char *candidate_id,
  *         when a row or a cell lacks a required key.
  */
 
-static struct sp_set *cited_sources(const sp_val *table)
+static Set *cited_sources(const sp_val *table)
 {
-	struct sp_set *cited = sp_set_new();
+	Set *cited = Set::create();
 	sp_val *rows, *row, *cells, *cell, *value;
 
 	rows = required(table, "rows");
@@ -2690,7 +2676,7 @@ static struct sp_set *cited_sources(const sp_val *table)
 
 		SPV_LIST_FOREACH(cells, cell) {
 			SPV_LIST_FOREACH(spv_get(cell, "source_ids"), value)
-				sp_set_add(cited, text_of(value));
+				Set::add(cited, text_of(value));
 		}
 	}
 
@@ -2701,28 +2687,28 @@ static struct sp_set *cited_sources(const sp_val *table)
  * @brief Gives the sections of the cited units, without repeats.
  *
  * @param cited  Source ids the diagram cites.
- * @param units  Vector of struct standard_document_unit *.
+ * @param units  Vector of StandardDocumentUnit *.
  * @return The non-empty sections of the cited units that are known.
  */
 
-static struct sp_set *cited_sections(const struct sp_set *cited, const struct sp_vec *units)
+static Set *cited_sections(const Set *cited, const Vec *units)
 {
-	struct sp_map *by_id = sp_map_new();
-	struct sp_set *sections = sp_set_new();
-	struct sp_strv *values = sp_set_items(cited);
+	Map *by_id = Map::create();
+	Set *sections = Set::create();
+	Strv *values = Set::items(cited);
 	size_t i;
 
 	for (i = 0; i < units->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(units->items[i]);
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(units->items[i]);
 
-		sp_map_set(by_id, sp_or(unit->source_id, ""), (void *)unit);
+		by_id->set(sp_or(unit->source_id, ""), (void *)unit);
 	}
 
 	for (i = 0; i < values->len; i++) {
-		const struct standard_document_unit *unit = static_cast<const struct standard_document_unit*>(sp_map_get(by_id, values->items[i]));
+		const StandardDocumentUnit *unit = static_cast<const StandardDocumentUnit*>(by_id->get(values->items[i]));
 
 		if (unit && !sp_empty(unit->section))
-			sp_set_add(sections, unit->section);
+			Set::add(sections, unit->section);
 	}
 
 	return sections;
@@ -2740,22 +2726,22 @@ static struct sp_set *cited_sections(const struct sp_set *cited, const struct sp
  *
  * @param candidate   Bitfield candidate payload (dict).
  * @param table       Table payload (dict) with its "rows" and their "cells".
- * @param units       Vector of struct standard_document_unit *; NULL or empty
+ * @param units       Vector of StandardDocumentUnit *; NULL or empty
  *                    yields nothing.
  * @param word_width  Width of one word; STANDARD_SEMANTIC_DEFAULT_WORD_WIDTH
  *                    by default.
- * @return Map of cell id to struct standard_packed_slot *, possibly empty;
+ * @return Map of cell id to StandardPackedSlot *, possibly empty;
  *         NULL with a pending error on failure.
  * @exception KeyError when the table, a row or a cell lacks a required key.
  */
 
-struct sp_map *standard_semantic_packed_slots_for(const sp_val *candidate, const sp_val *table,
-						  const struct sp_vec *units,
+Map *standard_semantic_packed_slots_for(const sp_val *candidate, const sp_val *table,
+						  const Vec *units,
 						  int64_t word_width)
 {
-	struct sp_map *associated, *found = sp_map_new();
-	struct sp_set *cited;
-	struct sp_strv *sections;
+	Map *associated, *found = Map::create();
+	Set *cited;
+	Strv *sections;
 	sp_val *associations = spv_dict();
 	const char *cell_id;
 	void *value;
@@ -2767,25 +2753,25 @@ struct sp_map *standard_semantic_packed_slots_for(const sp_val *candidate, const
 	if (!word_width)
 		word_width = STANDARD_SEMANTIC_DEFAULT_WORD_WIDTH;
 
-	associated = standard_word_association_associate_words(table);
+	associated = StandardWordAssociation::associate_words(table);
 
 	if (!associated)
 		return NULL;
 
 	SP_MAP_FOREACH(associated, cell_id, value)
 		spv_set(associations, cell_id,
-			((const struct standard_word_association *)value)->word_index);
+			((const StandardWordAssociation *)value)->word_index);
 
 	cited = cited_sources(table);
 
 	if (!cited)
 		return NULL;
 
-	sections = sp_set_sorted(cited_sections(cited, units));
+	sections = cited_sections(cited, units)->sorted();
 
 	for (i = 0; i < sections->len; i++) {
 		sp_val *refusals = NULL;
-		struct sp_map *projected = standard_subfield_assignment_packed_slot_projection(
+		Map *projected = StandardSubfieldAssignment::packed_slot_projection(
 			candidate, table, units, associations, sections->items[i], word_width,
 			&refusals);
 
@@ -2793,16 +2779,16 @@ struct sp_map *standard_semantic_packed_slots_for(const sp_val *candidate, const
 			return NULL;
 
 		SP_MAP_FOREACH(projected, cell_id, value) {
-			const struct standard_packed_slot *slot = static_cast<const struct standard_packed_slot*>(value);
-			const struct standard_packed_slot *previous = static_cast<const struct standard_packed_slot*>(sp_map_get(found, cell_id));
+			const StandardPackedSlot *slot = static_cast<const StandardPackedSlot*>(value);
+			const StandardPackedSlot *previous = static_cast<const StandardPackedSlot*>(found->get(cell_id));
 
 			/* Two applicable sections place the same quantity differently. */
 
 			if (previous && (previous->msb != slot->msb || previous->lsb != slot->lsb))
-				return sp_map_new();
+				return Map::create();
 
 			if (!previous)
-				sp_map_set(found, cell_id, value);
+				found->set(cell_id, value);
 		}
 	}
 
@@ -2842,25 +2828,25 @@ static void insert_distinct(int64_t *values, size_t *n, int64_t value)
  *
  * @param candidate   Bitfield candidate.
  * @param table       Table the candidate was read from.
- * @param units       Vector of struct standard_document_unit *; NULL or empty
+ * @param units       Vector of StandardDocumentUnit *; NULL or empty
  *                    yields nothing.
  * @param layout      Layout artifact (dict) the page's words are read from;
  *                    NULL when there is none.
  * @param word_width  Width of one word; STANDARD_SEMANTIC_DEFAULT_WORD_WIDTH
  *                    by default.
- * @return Map of target cell id to struct standard_normative_range_link *,
+ * @return Map of target cell id to StandardNormativeRangeLink *,
  *         possibly empty; NULL with a pending error on failure.
  */
 
-struct sp_map *
-standard_semantic_normative_links_for(const struct standard_bitfield_candidate *candidate,
-				      const struct standard_table_candidate *table,
-				      const struct sp_vec *units, const sp_val *layout,
+Map *
+standard_semantic_normative_links_for(const StandardBitfieldCandidate *candidate,
+				      const StandardTableCandidate *table,
+				      const Vec *units, const sp_val *layout,
 				      int64_t word_width)
 {
-	struct sp_map *found = sp_map_new(), *associations;
-	struct sp_vec *pairs, *targets, *linked, *refused = NULL;
-	struct sp_set *paired, *cited;
+	Map *found = Map::create(), *associations;
+	Vec *pairs, *targets, *linked, *refused = NULL;
+	Set *paired, *cited;
 	sp_val *payload, *table_payload, *words, *refusals = NULL, *orphans, *cell;
 	sp_val *diagram_words;
 	int64_t *numbers;
@@ -2874,9 +2860,9 @@ standard_semantic_normative_links_for(const struct standard_bitfield_candidate *
 	if (!word_width)
 		word_width = STANDARD_SEMANTIC_DEFAULT_WORD_WIDTH;
 
-	payload = standard_bitfield_candidate_to_val(candidate);
-	table_payload = standard_table_candidate_to_val(table);
-	words = standard_word_association_page_words(layout, candidate->page);
+	payload = candidate->to_val();
+	table_payload = table->to_val();
+	words = StandardWordAssociation::page_words(layout, candidate->page);
 
 	/*
 	 * A label a proven word pair already positions is not waiting for a
@@ -2884,56 +2870,56 @@ standard_semantic_normative_links_for(const struct standard_bitfield_candidate *
 	 * cell.
 	 */
 
-	pairs = standard_value_pair_value_local_pairs(payload, table_payload, word_width, &refusals);
+	pairs = StandardValuePair::value_local_pairs(payload, table_payload, word_width, &refusals);
 
 	if (!pairs)
 		return NULL;
 
-	paired = sp_set_new();
+	paired = Set::create();
 
 	for (i = 0; i < pairs->len; i++) {
-		struct sp_strv *cell_ids = standard_value_pair_cell_ids(static_cast<const struct standard_value_pair*>(pairs->items[i]));
+		Strv *cell_ids = (static_cast<const StandardValuePair*>(pairs->items[i]))->cell_ids();
 
 		for (j = 0; j < cell_ids->len; j++)
-			sp_set_add(paired, cell_ids->items[j]);
+			Set::add(paired, cell_ids->items[j]);
 	}
 
-	orphans = standard_word_association_unpositioned_labels(payload, table_payload, words);
+	orphans = StandardWordAssociation::unpositioned_labels(payload, table_payload, words);
 
 	if (!orphans)
 		return NULL;
 
-	targets = sp_vec_new();
+	targets = Vec::create();
 	associations = NULL;
 
 	SPV_LIST_FOREACH(orphans, cell) {
-		struct prose_field_target *target;
+		ProseFieldTarget *target;
 		sp_val *source;
 
-		if (sp_set_has(paired, text_of(spv_get(cell, "cell_id"))))
+		if (Set::has(paired, text_of(spv_get(cell, "cell_id"))))
 			continue;
 
 		if (!associations) {
-			associations = standard_word_association_associate_words(table_payload);
+			associations = StandardWordAssociation::associate_words(table_payload);
 
 			if (!associations)
 				return NULL;
 		}
 
 		if (!spv_has(cell, "provenance"))
-			return static_cast<struct sp_map*>(sp_raise(&KeyError, "'provenance'"));
+			return static_cast<Map*>(sp_raise(&KeyError, "'provenance'"));
 
-		target = prose_field_target_new();
+		target = ProseFieldTarget::create();
 		target->cell_id = text_of(spv_get(cell, "cell_id"));
 		target->label = sp_strip(text_of(spv_get(cell, "text")));
 		target->word_index = association_of(associations, target->cell_id)->word_index;
-		target->source_ids = sp_strv_new();
+		target->source_ids = Strv::create();
 
 		SPV_LIST_FOREACH(spv_get(cell, "source_ids"), source)
-			sp_strv_push(target->source_ids, text_of(source));
+			target->source_ids->push(text_of(source));
 
 		target->provenance = text_of(spv_get(cell, "provenance"));
-		sp_vec_push(targets, target);
+		targets->push(target);
 	}
 
 	if (!targets->len)
@@ -2949,17 +2935,17 @@ standard_semantic_normative_links_for(const struct standard_bitfield_candidate *
 	if (!cited)
 		return NULL;
 
-	numbers = static_cast<int64_t*>(sp_alloc_atomic(sizeof(int64_t) * (targets->len + sp_map_len(associations) + 1)));
+	numbers = static_cast<int64_t*>(sp_alloc_atomic(sizeof(int64_t) * (targets->len + Map::get_len(associations) + 1)));
 
 	for (i = 0; i < targets->len; i++) {
-		const struct prose_field_target *target = static_cast<const struct prose_field_target*>(targets->items[i]);
+		const ProseFieldTarget *target = static_cast<const ProseFieldTarget*>(targets->items[i]);
 
 		if (target->word_index)
 			insert_distinct(numbers, &count, spv_as_int(target->word_index, 0));
 	}
 
 	SP_MAP_FOREACH(associations, cell_id, value) {
-		const struct standard_word_association *association = static_cast<const struct standard_word_association*>(value);
+		const StandardWordAssociation *association = static_cast<const StandardWordAssociation*>(value);
 
 		if (association->word_index)
 			insert_distinct(numbers, &count, spv_as_int(association->word_index, 0));
@@ -2979,9 +2965,9 @@ standard_semantic_normative_links_for(const struct standard_bitfield_candidate *
 		return NULL;
 
 	for (i = 0; i < linked->len; i++) {
-		struct standard_normative_range_link *item = static_cast<struct standard_normative_range_link*>(linked->items[i]);
+		StandardNormativeRangeLink *item = static_cast<StandardNormativeRangeLink*>(linked->items[i]);
 
-		sp_map_set(found, item->target_cell_id, item);
+		found->set(item->target_cell_id, item);
 	}
 
 	return found;
@@ -2994,42 +2980,42 @@ standard_semantic_normative_links_for(const struct standard_bitfield_candidate *
  * packets, by identity.
  *
  * @param structures             Structure set holding the tables and the candidates.
- * @param approvals              Candidate id to struct standard_bitfield_approval *.
+ * @param approvals              Candidate id to StandardBitfieldApproval *.
  * @param standard_id            Identifier of the standard.
  * @param revision               Revision of the standard.
  * @param corpus_fingerprint     Fingerprint of the current corpus.
  * @param layout_fingerprint     Fingerprint of the current layout.
  * @param structure_fingerprint  Fingerprint of the current structures.
  * @param layout                 Layout artifact (dict); NULL when there is none.
- * @param units                  Vector of struct standard_document_unit *;
+ * @param units                  Vector of StandardDocumentUnit *;
  *                               NULL reads as empty.
  * @return The semantic set; NULL with a pending error on failure.
  */
 
-struct standard_semantic_set *
-standard_semantic_build_semantics(const struct standard_structure_set *structures,
-				  const struct sp_map *approvals, const char *standard_id,
+StandardSemanticSet *
+standard_semantic_build_semantics(const StandardStructureSet *structures,
+				  const Map *approvals, const char *standard_id,
 				  const char *revision, const char *corpus_fingerprint,
 				  const char *layout_fingerprint, const char *structure_fingerprint,
-				  const sp_val *layout, const struct sp_vec *units)
+				  const sp_val *layout, const Vec *units)
 {
-	struct standard_semantic_set *set = standard_semantic_set_new();
-	struct sp_map *tables = sp_map_new(), *grouped = sp_map_new();
-	struct sp_strv *identities;
+	StandardSemanticSet *set = StandardSemanticSet::create();
+	Map *tables = Map::create(), *grouped = Map::create();
+	Strv *identities;
 	size_t i, j, k;
 
 	for (i = 0; i < structures->tables->len; i++) {
-		struct standard_table_candidate *table = static_cast<struct standard_table_candidate*>(structures->tables->items[i]);
+		StandardTableCandidate *table = static_cast<StandardTableCandidate*>(structures->tables->items[i]);
 
-		sp_map_set(tables, table->table_id, table);
+		tables->set(table->table_id, table);
 	}
 
 	for (i = 0; i < structures->bitfields->len; i++) {
-		const struct standard_bitfield_candidate *candidate = static_cast<const struct standard_bitfield_candidate*>(structures->bitfields->items[i]);
-		const struct standard_table_candidate *table = static_cast<const struct standard_table_candidate*>(sp_map_get(tables, candidate->table_id));
+		const StandardBitfieldCandidate *candidate = static_cast<const StandardBitfieldCandidate*>(structures->bitfields->items[i]);
+		const StandardTableCandidate *table = static_cast<const StandardTableCandidate*>(tables->get(candidate->table_id));
 		struct standard_semantic_promote_bitfield_opts opts = { 0 };
-		struct standard_bitfield_definition *definition;
-		struct sp_map *prose_links, *packed_slots;
+		StandardBitfieldDefinition *definition;
+		Map *prose_links, *packed_slots;
 		sp_val *reason = NULL;
 
 		if (!table) {
@@ -3045,22 +3031,22 @@ standard_semantic_build_semantics(const struct standard_structure_set *structure
 			return NULL;
 
 		packed_slots = standard_semantic_packed_slots_for(
-			standard_bitfield_candidate_to_val(candidate),
-			standard_table_candidate_to_val(table), units, 0);
+			candidate->to_val(),
+			table->to_val(), units, 0);
 
 		if (!packed_slots)
 			return NULL;
 
-		opts.words = standard_word_association_page_words(layout, candidate->page);
+		opts.words = StandardWordAssociation::page_words(layout, candidate->page);
 		opts.prose_links = prose_links;
 		opts.packed_slots = packed_slots;
 		definition = standard_semantic_promote_bitfield(
-			candidate, table, static_cast<const struct standard_bitfield_approval*>(sp_map_get(approvals, candidate->bitfield_id)), standard_id,
+			candidate, table, static_cast<const StandardBitfieldApproval*>(approvals->get(candidate->bitfield_id)), standard_id,
 			revision, corpus_fingerprint, layout_fingerprint, structure_fingerprint, &opts,
 			&reason);
 
 		if (definition)
-			sp_vec_push(set->bitfields, definition);
+			set->bitfields->push(definition);
 		else if (reason)
 			spv_append(set->blocked, reason);
 		else
@@ -3068,43 +3054,43 @@ standard_semantic_build_semantics(const struct standard_structure_set *structure
 	}
 
 	for (i = 0; i < set->bitfields->len; i++) {
-		struct standard_bitfield_definition *definition = static_cast<struct standard_bitfield_definition*>(set->bitfields->items[i]);
-		const struct standard_bitfield_approval *approval =
-			static_cast<const struct standard_bitfield_approval*>(sp_map_get(approvals, definition->source_bitfield_candidate_id));
+		StandardBitfieldDefinition *definition = static_cast<StandardBitfieldDefinition*>(set->bitfields->items[i]);
+		const StandardBitfieldApproval *approval =
+			static_cast<const StandardBitfieldApproval*>(approvals->get(definition->source_bitfield_candidate_id));
 
 		if (!sp_empty(approval->packet_identity)) {
-			struct sp_vec *members = static_cast<struct sp_vec*>(sp_map_get(grouped, approval->packet_identity));
+			Vec *members = static_cast<Vec*>(grouped->get(approval->packet_identity));
 
 			if (!members) {
-				members = sp_vec_new();
-				sp_map_set(grouped, approval->packet_identity, members);
+				members = Vec::create();
+				grouped->set(approval->packet_identity, members);
 			}
 
-			sp_vec_push(members, definition);
+			members->push(definition);
 		}
 	}
 
-	identities = sp_strv_sorted(sp_map_keys(grouped));
+	identities = (Map::keys(grouped))->sorted();
 
 	for (i = 0; i < identities->len; i++) {
 		const char *identity = identities->items[i];
-		struct sp_vec *members = static_cast<struct sp_vec*>(sp_map_get(grouped, identity));
-		const struct standard_bitfield_definition *first = static_cast<const struct standard_bitfield_definition*>(members->items[0]);
-		const struct standard_bitfield_approval *approval =
-			static_cast<const struct standard_bitfield_approval*>(sp_map_get(approvals, first->source_bitfield_candidate_id));
-		struct standard_packet_definition *packet = standard_packet_definition_new();
-		struct sp_strv *supporting = sp_strv_new();
+		Vec *members = static_cast<Vec*>(grouped->get(identity));
+		const StandardBitfieldDefinition *first = static_cast<const StandardBitfieldDefinition*>(members->items[0]);
+		const StandardBitfieldApproval *approval =
+			static_cast<const StandardBitfieldApproval*>(approvals->get(first->source_bitfield_candidate_id));
+		StandardPacketDefinition *packet = StandardPacketDefinition::create();
+		Strv *supporting = Strv::create();
 		sp_val *ids = spv_list();
 		char *fingerprint;
 
 		for (j = 0; j < members->len; j++) {
-			const struct standard_bitfield_definition *member = static_cast<const struct standard_bitfield_definition*>(members->items[j]);
+			const StandardBitfieldDefinition *member = static_cast<const StandardBitfieldDefinition*>(members->items[j]);
 
 			spv_append(ids, spv_str(member->definition_id));
-			sp_strv_push(packet->bitfield_definition_ids, member->definition_id);
+			packet->bitfield_definition_ids->push(member->definition_id);
 
 			for (k = 0; k < member->supporting_source_ids->len; k++)
-				sp_strv_push(supporting, member->supporting_source_ids->items[k]);
+				supporting->push(member->supporting_source_ids->items[k]);
 		}
 
 		fingerprint = standard_schema_sha256_json(spv_list_of(
@@ -3122,7 +3108,7 @@ standard_semantic_build_semantics(const struct standard_structure_set *structure
 		packet->supporting_source_ids = dedupe(supporting);
 		packet->approved_by = approval->reviewer;
 		packet->approved_at = approval->reviewed_at;
-		sp_vec_push(set->packets, packet);
+		set->packets->push(packet);
 	}
 
 	return set;
@@ -3136,12 +3122,12 @@ standard_semantic_build_semantics(const struct standard_structure_set *structure
  * @return true when set(items) <= set.
  */
 
-static bool strv_subset(const struct sp_strv *items, const struct sp_set *set)
+static bool strv_subset(const Strv *items, const Set *set)
 {
 	size_t i;
 
 	for (i = 0; i < items->len; i++) {
-		if (!sp_set_has(set, items->items[i]))
+		if (!Set::has(set, items->items[i]))
 			return false;
 	}
 
@@ -3166,27 +3152,27 @@ static bool strv_subset(const struct sp_strv *items, const struct sp_set *set)
  * @exception StandardSemanticError naming the first inconsistency found.
  */
 
-int standard_semantic_validate_semantics(const struct standard_semantic_set *semantics,
-					 const struct standard_structure_set *structures,
-					 const struct sp_set *source_ids,
+int standard_semantic_validate_semantics(const StandardSemanticSet *semantics,
+					 const StandardStructureSet *structures,
+					 const Set *source_ids,
 					 const char *corpus_fingerprint,
 					 const char *layout_fingerprint,
 					 const char *structure_fingerprint)
 {
-	struct sp_set *candidates = sp_set_new(), *known = sp_set_new();
+	Set *candidates = Set::create(), *known = Set::create();
 	size_t i, j;
 
 	for (i = 0; i < structures->bitfields->len; i++)
-		sp_set_add(candidates, ((const struct standard_bitfield_candidate *)
+		Set::add(candidates, ((const StandardBitfieldCandidate *)
 						structures->bitfields->items[i])->bitfield_id);
 
 	for (i = 0; i < semantics->bitfields->len; i++)
-		sp_set_add(known, ((const struct standard_bitfield_definition *)
+		Set::add(known, ((const StandardBitfieldDefinition *)
 					   semantics->bitfields->items[i])->definition_id);
 
 	for (i = 0; i < semantics->bitfields->len; i++) {
-		const struct standard_bitfield_definition *definition = static_cast<const struct standard_bitfield_definition*>(semantics->bitfields->items[i]);
-		struct sp_map *seen = sp_map_new();
+		const StandardBitfieldDefinition *definition = static_cast<const StandardBitfieldDefinition*>(semantics->bitfields->items[i]);
+		Map *seen = Map::create();
 
 		if (!sp_streq(definition->corpus_fingerprint, corpus_fingerprint))
 			return SP_RAISE_INT(&StandardSemanticError,
@@ -3200,23 +3186,23 @@ int standard_semantic_validate_semantics(const struct standard_semantic_set *sem
 			return SP_RAISE_INT(&StandardSemanticError,
 					    "definition pins a stale structure fingerprint");
 
-		if (!sp_set_has(candidates, definition->source_bitfield_candidate_id))
+		if (!Set::has(candidates, definition->source_bitfield_candidate_id))
 			return SP_RAISE_INT(&StandardSemanticError,
 					    "definition names an unknown candidate");
 
 		if (definition->bit_order == BIT_ORDER_UNKNOWN)
 			return SP_RAISE_INT(&StandardSemanticError, "definition has no bit order");
 
-		if (sp_re_match(standard_semantic_assistant_identity(),
+		if (standard_semantic_assistant_identity()->match(
 				sp_strip(sp_or(definition->approved_by, ""))))
 			return SP_RAISE_INT(&StandardSemanticError,
 					    "definition was approved by an assistant");
 
 		for (j = 0; j < definition->fields->len; j++) {
-			const struct standard_field_definition *field = static_cast<const struct standard_field_definition*>(definition->fields->items[j]);
+			const StandardFieldDefinition *field = static_cast<const StandardFieldDefinition*>(definition->fields->items[j]);
 			int64_t span = field->msb - field->lsb;
 			sp_val *bounds = int_range(field->lsb, field->msb + 1);
-			struct sp_set *occupied;
+			Set *occupied;
 			char *key;
 
 			if (field->width != (span < 0 ? -span : span) + 1)
@@ -3257,7 +3243,7 @@ int standard_semantic_validate_semantics(const struct standard_semantic_set *sem
 				return SP_RAISE_INT(&StandardSemanticError,
 						    "field has no canonical source");
 
-			if (sp_strv_contains(field->provenance_grades,
+			if (field->provenance_grades->contains(
 					     provenance_quality_str(PROVENANCE_QUALITY_UNRESOLVED)))
 				return SP_RAISE_INT(&StandardSemanticError,
 						    "field rests on unresolved provenance");
@@ -3267,11 +3253,11 @@ int standard_semantic_validate_semantics(const struct standard_semantic_set *sem
 						    "field belongs to no resolvable word");
 
 			key = word_key(field->word_index, field->word_label);
-			occupied = static_cast<struct sp_set*>(sp_map_get(seen, key));
+			occupied = static_cast<Set*>(seen->get(key));
 
 			if (!occupied) {
-				occupied = sp_set_new();
-				sp_map_set(seen, key, occupied);
+				occupied = Set::create();
+				seen->set(key, occupied);
 			}
 
 			if (meets_bits(occupied, field->lsb, field->msb))
@@ -3283,7 +3269,7 @@ int standard_semantic_validate_semantics(const struct standard_semantic_set *sem
 	}
 
 	for (i = 0; i < semantics->packets->len; i++) {
-		const struct standard_packet_definition *packet = static_cast<const struct standard_packet_definition*>(semantics->packets->items[i]);
+		const StandardPacketDefinition *packet = static_cast<const StandardPacketDefinition*>(semantics->packets->items[i]);
 
 		if (!strv_subset(packet->bitfield_definition_ids, known))
 			return SP_RAISE_INT(&StandardSemanticError,

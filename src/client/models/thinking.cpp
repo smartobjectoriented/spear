@@ -20,12 +20,12 @@ SP_EXC_DEFINE(ThinkingConfigurationError, ValueError);
  * @return A shared vector the caller must not modify.
  */
 
-const struct sp_strv *thinking_profiles(void)
+const Strv *thinking_profiles(void)
 {
-	static struct sp_strv *profiles;
+	static Strv *profiles;
 
 	if (!profiles)
-		profiles = sp_strv_of("unrestricted", "off", "bounded", NULL);
+		profiles = Strv::of("unrestricted", "off", "bounded", NULL);
 
 	return profiles;
 }
@@ -40,9 +40,9 @@ const struct sp_strv *thinking_profiles(void)
  *            to another profile.
  */
 
-static int post_init(const struct thinking_policy *self)
+static int post_init(const ThinkingPolicy *self)
 {
-	if (!sp_strv_contains(thinking_profiles(), self->profile))
+	if (!thinking_profiles()->contains(self->profile))
 		return SP_RAISE_INT(&ThinkingConfigurationError,
 				    "SPEAR_THINKING=%s: expected one of %s",
 				    sp_repr(self->profile), sp_join(", ", thinking_profiles()));
@@ -74,9 +74,9 @@ static int post_init(const struct thinking_policy *self)
  *            to another profile.
  */
 
-struct thinking_policy *thinking_policy_new(const char *profile, const sp_val *budget)
+ThinkingPolicy *ThinkingPolicy::create(const char *profile, const sp_val *budget)
 {
-	struct thinking_policy *self = SP_NEW(struct thinking_policy);
+	ThinkingPolicy *self = SP_NEW(ThinkingPolicy);
 
 	self->profile = sp_strdup(profile ? profile : "unrestricted");
 	self->budget = spv_copy(budget);
@@ -100,7 +100,7 @@ struct thinking_policy *thinking_policy_new(const char *profile, const sp_val *b
  *            the resulting policy is invalid.
  */
 
-struct thinking_policy *thinking_policy_from_env(const sp_val *env)
+ThinkingPolicy *ThinkingPolicy::from_env(const sp_val *env)
 {
 	const char *profile, *budget;
 	sp_val *value = NULL;
@@ -114,33 +114,32 @@ struct thinking_policy *thinking_policy_from_env(const sp_val *env)
 
 	if (!sp_empty(budget)) {
 		if (!sp_parse_int(budget, &number))
-			return static_cast<struct thinking_policy*>(sp_raise(&ThinkingConfigurationError,
+			return static_cast<ThinkingPolicy*>(sp_raise(&ThinkingConfigurationError,
 					"SPEAR_THINKING_BUDGET=%s is not a number of tokens",
 					sp_repr(budget)));
 
 		value = spv_int(number);
 	}
 
-	return thinking_policy_new(profile, value);
+	return ThinkingPolicy::create(profile, value);
 }
 
 /**
  * @brief The fields this profile adds to a llama.cpp chat completion.
  *
- * @param self  The policy.
  * @return A fresh dict: {"chat_template_kwargs": {"enable_thinking": false}}
  *         for "off", {"thinking_budget_tokens": N} for "bounded", empty
  *         otherwise.
  */
 
-sp_val *thinking_policy_request_fields(const struct thinking_policy *self)
+sp_val *ThinkingPolicy::request_fields() const
 {
-	if (sp_streq(self->profile, "off"))
+	if (sp_streq(this->profile, "off"))
 		return spv_dict_of("chat_template_kwargs",
 				   spv_dict_of("enable_thinking", spv_bool(false), NULL), NULL);
 
-	if (sp_streq(self->profile, "bounded"))
-		return spv_dict_of("thinking_budget_tokens", spv_copy(self->budget), NULL);
+	if (sp_streq(this->profile, "bounded"))
+		return spv_dict_of("thinking_budget_tokens", spv_copy(this->budget), NULL);
 
 	return spv_dict();
 }
@@ -151,35 +150,33 @@ sp_val *thinking_policy_request_fields(const struct thinking_policy *self)
  * A budget that closes the reasoning leaves it at the budget or one token
  * short (the forced end tag), so both count as reached.
  *
- * @param self              The policy.
  * @param reasoning_tokens  Reasoning tokens of the call (int), or NULL when
  *                          the server did not report them.
  * @return A bool value, or NULL when unknown: the profile is not "bounded"
  *         or the count is NULL.
  */
 
-sp_val *thinking_policy_reached(const struct thinking_policy *self, const sp_val *reasoning_tokens)
+sp_val *ThinkingPolicy::reached(const sp_val *reasoning_tokens) const
 {
-	if (!sp_streq(self->profile, "bounded") || !reasoning_tokens)
+	if (!sp_streq(this->profile, "bounded") || !reasoning_tokens)
 		return NULL;
 
-	return spv_bool(spv_as_float(reasoning_tokens, 0.0) >= spv_as_float(self->budget, 0.0) - 1);
+	return spv_bool(spv_as_float(reasoning_tokens, 0.0) >= spv_as_float(this->budget, 0.0) - 1);
 }
 
 /**
  * @brief The policy in words, for banners and session headers.
  *
- * @param self  The policy.
  * @return A one-line description.
  */
 
-char *thinking_policy_describe(const struct thinking_policy *self)
+char *ThinkingPolicy::describe() const
 {
-	if (sp_streq(self->profile, "bounded"))
+	if (sp_streq(this->profile, "bounded"))
 		return sp_fmt("bounded, %s reasoning tokens per model call",
-			      spv_to_str(self->budget));
+			      spv_to_str(this->budget));
 
-	if (sp_streq(self->profile, "off"))
+	if (sp_streq(this->profile, "off"))
 		return sp_strdup("off (enable_thinking=false)");
 
 	return sp_strdup("unrestricted (the server's default)");
@@ -188,12 +185,11 @@ char *thinking_policy_describe(const struct thinking_policy *self)
 /**
  * @brief The policy as recorded with a call's measurements.
  *
- * @param self  The policy.
  * @return A fresh dict {"profile": str, "budget": int or None}.
  */
 
-sp_val *thinking_policy_as_metadata(const struct thinking_policy *self)
+sp_val *ThinkingPolicy::as_metadata() const
 {
-	return spv_dict_of("profile", spv_str(self->profile), "budget", spv_copy(self->budget),
+	return spv_dict_of("profile", spv_str(this->profile), "budget", spv_copy(this->budget),
 			   NULL);
 }

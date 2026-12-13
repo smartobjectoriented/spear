@@ -76,7 +76,7 @@ static const char *or_str(const char *a, const char *b)
 
 static char *now(void)
 {
-	return sp_datetime_now_iso(true, "seconds");
+	return Datetime::now_iso(true, "seconds");
 }
 
 /**
@@ -103,7 +103,7 @@ static void *wrap_error(const char *prefix)
  * @return true when the PDF and the corpus manifest agree.
  */
 
-static bool same_source(const struct standard_binding *a, const struct standard_binding *b)
+static bool same_source(const StandardBinding *a, const StandardBinding *b)
 {
 	return sp_streq(a->pdf_sha256, b->pdf_sha256) &&
 	       sp_streq(a->corpus_manifest_sha256, b->corpus_manifest_sha256);
@@ -116,7 +116,7 @@ static bool same_source(const struct standard_binding *a, const struct standard_
  * @return Its retrieval fingerprint, else its lexical index fingerprint.
  */
 
-static const char *retrieval_identity(const struct standard_binding *binding)
+static const char *retrieval_identity(const StandardBinding *binding)
 {
 	return or_str(binding->retrieval_fingerprint, binding->index_fingerprint);
 }
@@ -131,9 +131,9 @@ static const char *retrieval_identity(const struct standard_binding *binding)
  * @return The operator.
  */
 
-struct standard_operator *standard_operator_new(struct standard_store *store)
+StandardOperator *StandardOperator::create(StandardStore *store)
 {
-	struct standard_operator *self = SP_NEW(struct standard_operator);
+	StandardOperator *self = SP_NEW(StandardOperator);
 
 	self->store = store;
 	self->active_path = sp_path_join(store->root, ".active-binding.json", NULL);
@@ -153,7 +153,7 @@ struct standard_operator *standard_operator_new(struct standard_store *store)
  * @exception OSError when the file exists and cannot be read.
  */
 
-static sp_val *read_raw(struct standard_operator *self)
+static sp_val *read_raw(StandardOperator *self)
 {
 	char *text = sp_fs_read_text(self->active_path);
 	sp_val *raw = text ? sp_json_loads(text) : NULL;
@@ -225,7 +225,7 @@ out:
  * @return 0, or -1 with a pending error.
  */
 
-static int write_document(struct standard_operator *self, const sp_val *document)
+static int write_document(StandardOperator *self, const sp_val *document)
 {
 	struct sp_bytes bytes = standard_schema_canonical_json(document);
 
@@ -243,13 +243,13 @@ static int write_document(struct standard_operator *self, const sp_val *document
  *
  * @param self        The operator.
  * @param binding     The active binding.
- * @param companions  Vector of struct standard_binding *; NULL keeps the
+ * @param companions  Vector of StandardBinding *; NULL keeps the
  *                    companions already recorded.
  * @return 0, or -1 with a pending error.
  */
 
-static int write_active(struct standard_operator *self, const struct standard_binding *binding,
-			const struct sp_vec *companions)
+static int write_active(StandardOperator *self, const StandardBinding *binding,
+			const Vec *companions)
 {
 	sp_val *kept = spv_list(), *document;
 
@@ -271,11 +271,11 @@ static int write_active(struct standard_operator *self, const struct standard_bi
 		}
 	} else {
 		for (size_t i = 0; i < companions->len; i++)
-			spv_append(kept, standard_binding_to_val(static_cast<const struct standard_binding*>(companions->items[i])));
+			spv_append(kept, (static_cast<const StandardBinding*>(companions->items[i]))->to_val());
 	}
 
 	document = spv_dict_of("schema_version", spv_int(1),
-			       "active", standard_binding_to_val(binding), NULL);
+			       "active", binding->to_val(), NULL);
 
 	if (spv_len(kept))
 		spv_set(document, "companions", kept);
@@ -293,8 +293,8 @@ static int write_active(struct standard_operator *self, const struct standard_bi
  * @return 0, or -1 with a pending error.
  */
 
-static int register_profile(struct standard_operator *self,
-			    const struct standard_binding *binding)
+static int register_profile(StandardOperator *self,
+			    const StandardBinding *binding)
 {
 	standard_profiles_register_for(self->store, binding->standard_id, binding->revision);
 
@@ -308,23 +308,22 @@ static int register_profile(struct standard_operator *self,
  * that moved over an unchanged corpus is refreshed in the binding file. The
  * role taxonomy the standard ships is registered on the way.
  *
- * @param self  The operator.
  * @return The current binding; NULL when none is bound, and NULL with a
  *         pending error on failure (test sp_err()).
  * @exception StandardCommandError when the binding file is invalid or the
  *            canonical source changed.
  */
 
-struct standard_binding *standard_operator_active_binding(struct standard_operator *self)
+StandardBinding *StandardOperator::active_binding()
 {
-	struct standard_binding *persisted, *current;
+	StandardBinding *persisted, *current;
 	char *text;
 	sp_val *raw;
 
-	if (!sp_fs_exists(self->active_path))
+	if (!sp_fs_exists(this->active_path))
 		return NULL;
 
-	text = sp_fs_read_text(self->active_path);
+	text = sp_fs_read_text(this->active_path);
 	raw = text ? sp_json_loads(text) : NULL;
 
 	if (sp_err())
@@ -341,12 +340,12 @@ struct standard_binding *standard_operator_active_binding(struct standard_operat
 	if (!spv_get(raw, "active"))
 		return NULL;
 
-	persisted = standard_binding_from_val(spv_get(raw, "active"));
+	persisted = StandardBinding::from_val(spv_get(raw, "active"));
 
 	if (!persisted)
 		goto invalid;
 
-	current = standard_store_binding(self->store, persisted->standard_id, persisted->revision,
+	current = this->store->binding(persisted->standard_id, persisted->revision,
 					 persisted->bound_at);
 
 	if (!current)
@@ -358,7 +357,7 @@ struct standard_binding *standard_operator_active_binding(struct standard_operat
 	 */
 
 	if (!same_source(persisted, current))
-		return static_cast<struct standard_binding*>(sp_raise(&StandardCommandError,
+		return static_cast<StandardBinding*>(sp_raise(&StandardCommandError,
 				"active standard canonical source changed; rebind refused"));
 
 	/*
@@ -367,10 +366,10 @@ struct standard_binding *standard_operator_active_binding(struct standard_operat
 	 */
 
 	if (!sp_streq(retrieval_identity(persisted), retrieval_identity(current)) &&
-	    write_active(self, current, NULL) < 0)
+	    write_active(this, current, NULL) < 0)
 		return NULL;
 
-	if (register_profile(self, current) < 0)
+	if (register_profile(this, current) < 0)
 		return NULL;
 
 	return current;
@@ -379,7 +378,7 @@ invalid:
 	if (!sp_err_is(&Exception))
 		return NULL;
 
-	return static_cast<struct standard_binding*>(wrap_error("active standard binding is invalid: "));
+	return static_cast<StandardBinding*>(wrap_error("active standard binding is invalid: "));
 }
 
 /**
@@ -387,7 +386,6 @@ invalid:
  *
  * Companions already bound are kept, except the one that becomes active.
  *
- * @param self         The operator.
  * @param standard_id  Identifier of the stored standard.
  * @param revision     Its revision.
  * @return The new binding; NULL with a pending error on failure.
@@ -395,17 +393,16 @@ invalid:
  * @exception FileNotFoundError when the revision is not in the store.
  */
 
-struct standard_binding *standard_operator_use(struct standard_operator *self,
-					       const char *standard_id, const char *revision)
+StandardBinding *StandardOperator::use(const char *standard_id, const char *revision)
 {
-	struct standard_binding *binding = standard_store_binding(self->store, standard_id,
+	StandardBinding *binding = this->store->binding(standard_id,
 								  revision, now());
 
-	if (!binding || write_active(self, binding, NULL) < 0 ||
-	    register_profile(self, binding) < 0)
+	if (!binding || write_active(this, binding, NULL) < 0 ||
+	    register_profile(this, binding) < 0)
 		return NULL;
 
-	self->selected_this_session = true;
+	this->selected_this_session = true;
 
 	return binding;
 }
@@ -416,17 +413,16 @@ struct standard_binding *standard_operator_use(struct standard_operator *self,
  * A companion is read, searched and cited like the active standard and is
  * held to the same rule: a corpus that moved underneath it is refused.
  *
- * @param self  The operator.
- * @return Vector of `struct standard_binding *`, possibly empty; NULL with a
+ * @return Vector of `StandardBinding *`, possibly empty; NULL with a
  *         pending error on failure.
  * @exception StandardCommandError when a companion binding is invalid or its
  *            canonical source changed.
  */
 
-struct sp_vec *standard_operator_companion_bindings(struct standard_operator *self)
+Vec *StandardOperator::companion_bindings()
 {
-	struct sp_vec *companions = sp_vec_new();
-	sp_val *raw = read_raw(self), *recorded;
+	Vec *companions = Vec::create();
+	sp_val *raw = read_raw(this), *recorded;
 
 	if (!raw)
 		return NULL;
@@ -434,30 +430,30 @@ struct sp_vec *standard_operator_companion_bindings(struct standard_operator *se
 	recorded = spv_get(raw, "companions");
 
 	for (size_t i = 0; spv_is_list(recorded) && i < spv_len(recorded); i++) {
-		struct standard_binding *persisted, *current = NULL;
+		StandardBinding *persisted, *current = NULL;
 
-		persisted = standard_binding_from_val(spv_at(recorded, (int64_t)i));
+		persisted = StandardBinding::from_val(spv_at(recorded, (int64_t)i));
 
 		if (persisted)
-			current = standard_store_binding(self->store, persisted->standard_id,
+			current = this->store->binding(persisted->standard_id,
 							 persisted->revision, persisted->bound_at);
 
 		if (!current) {
 			if (!sp_err_is(&Exception))
 				return NULL;
 
-			return static_cast<struct sp_vec*>(wrap_error("companion standard binding is invalid: "));
+			return static_cast<Vec*>(wrap_error("companion standard binding is invalid: "));
 		}
 
 		if (!same_source(persisted, current))
-			return static_cast<struct sp_vec*>(sp_raise(&StandardCommandError,
+			return static_cast<Vec*>(sp_raise(&StandardCommandError,
 					"companion standard %s canonical source changed; rebind "
 					"refused", persisted->standard_id));
 
-		if (register_profile(self, current) < 0)
+		if (register_profile(this, current) < 0)
 			return NULL;
 
-		sp_vec_push(companions, current);
+		companions->push(current);
 	}
 
 	return companions;
@@ -466,7 +462,6 @@ struct sp_vec *standard_operator_companion_bindings(struct standard_operator *se
 /**
  * @brief Binds one more standard beside the active one.
  *
- * @param self         The operator.
  * @param standard_id  Identifier of the stored standard.
  * @param revision     Its revision.
  * @return The companion's binding; NULL with a pending error on failure.
@@ -475,51 +470,50 @@ struct sp_vec *standard_operator_companion_bindings(struct standard_operator *se
  * @exception StandardStoreError when the store cannot bind that revision.
  */
 
-struct standard_binding *standard_operator_add_companion(struct standard_operator *self,
-							 const char *standard_id,
+StandardBinding *StandardOperator::add_companion(const char *standard_id,
 							 const char *revision)
 {
-	struct standard_binding *active = standard_operator_active_binding(self);
-	struct standard_binding *binding;
-	struct sp_vec *companions, *kept;
+	StandardBinding *active = this->active_binding();
+	StandardBinding *binding;
+	Vec *companions, *kept;
 
 	if (!active) {
 		if (sp_err())
 			return NULL;
 
-		return static_cast<struct standard_binding*>(sp_raise(&StandardCommandError,
+		return static_cast<StandardBinding*>(sp_raise(&StandardCommandError,
 				"no active standard: bind one with /standard use first"));
 	}
 
 	if (sp_streq(standard_id, active->standard_id))
-		return static_cast<struct standard_binding*>(sp_raise(&StandardCommandError, "%s is already the active standard",
+		return static_cast<StandardBinding*>(sp_raise(&StandardCommandError, "%s is already the active standard",
 				standard_id));
 
-	binding = standard_store_binding(self->store, standard_id, revision, now());
+	binding = this->store->binding(standard_id, revision, now());
 
 	if (!binding)
 		return NULL;
 
-	companions = standard_operator_companion_bindings(self);
+	companions = this->companion_bindings();
 
 	if (!companions)
 		return NULL;
 
-	kept = sp_vec_new();
+	kept = Vec::create();
 
 	for (size_t i = 0; i < companions->len; i++) {
-		struct standard_binding *item = static_cast<struct standard_binding*>(companions->items[i]);
+		StandardBinding *item = static_cast<StandardBinding*>(companions->items[i]);
 
 		if (!sp_streq(item->standard_id, standard_id))
-			sp_vec_push(kept, item);
+			kept->push(item);
 	}
 
-	sp_vec_push(kept, binding);
+	kept->push(binding);
 
-	if (write_active(self, active, kept) < 0 || register_profile(self, binding) < 0)
+	if (write_active(this, active, kept) < 0 || register_profile(this, binding) < 0)
 		return NULL;
 
-	self->selected_this_session = true;
+	this->selected_this_session = true;
 
 	return binding;
 }
@@ -527,7 +521,6 @@ struct standard_binding *standard_operator_add_companion(struct standard_operato
 /**
  * @brief Unbinds one companion standard.
  *
- * @param self         The operator.
  * @param standard_id  Identifier of the companion.
  * @return true when it was bound and is no longer; false when nothing is
  *         active or it was not a companion, and false with a pending error
@@ -535,55 +528,54 @@ struct standard_binding *standard_operator_add_companion(struct standard_operato
  * @exception StandardCommandError when a binding is invalid.
  */
 
-bool standard_operator_drop_companion(struct standard_operator *self, const char *standard_id)
+bool StandardOperator::drop_companion(const char *standard_id)
 {
-	struct standard_binding *active = standard_operator_active_binding(self);
-	struct sp_vec *companions, *kept;
+	StandardBinding *active = this->active_binding();
+	Vec *companions, *kept;
 
 	if (sp_err())
 		return false;
 
-	companions = standard_operator_companion_bindings(self);
+	companions = this->companion_bindings();
 
 	if (!companions)
 		return false;
 
-	kept = sp_vec_new();
+	kept = Vec::create();
 
 	for (size_t i = 0; i < companions->len; i++) {
-		struct standard_binding *item = static_cast<struct standard_binding*>(companions->items[i]);
+		StandardBinding *item = static_cast<StandardBinding*>(companions->items[i]);
 
 		if (!sp_streq(item->standard_id, standard_id))
-			sp_vec_push(kept, item);
+			kept->push(item);
 	}
 
 	if (!active || kept->len == companions->len)
 		return false;
 
-	return write_active(self, active, kept) == 0;
+	return write_active(this, active, kept) == 0;
 }
 
 /**
  * @brief Gives the active binding as a session carries it.
  *
- * @param self  The operator.
  * @return The binding as a dict, with a "companions" list when there are
  *         any; NULL when none is bound, and NULL with a pending error on
  *         failure (test sp_err()).
  * @exception StandardCommandError when a binding is invalid.
  */
 
-sp_val *standard_operator_session_binding(struct standard_operator *self)
+sp_val *StandardOperator::session_binding()
 {
-	struct standard_binding *active = standard_operator_active_binding(self);
-	struct sp_vec *companions;
+	StandardBinding *active = this->active_binding();
+	Vec *companions;
 	sp_val *payload;
 
 	if (!active)
 		return NULL;
 
-	payload = standard_binding_to_val(active);
-	companions = standard_operator_companion_bindings(self);
+	payload = active->to_val();
+	companions = this->companion_bindings();
 
 	if (!companions)
 		return NULL;
@@ -592,7 +584,7 @@ sp_val *standard_operator_session_binding(struct standard_operator *self)
 		sp_val *list = spv_list();
 
 		for (size_t i = 0; i < companions->len; i++)
-			spv_append(list, standard_binding_to_val(static_cast<const struct standard_binding*>(companions->items[i])));
+			spv_append(list, (static_cast<const StandardBinding*>(companions->items[i]))->to_val());
 
 		spv_set(payload, "companions", list);
 	}
@@ -606,18 +598,16 @@ sp_val *standard_operator_session_binding(struct standard_operator *self)
  * Reports what the binding file names and, best effort, what the store still
  * holds for that revision with the commands that recover it.
  *
- * @param self    The operator.
  * @param reason  Message of the StandardCommandError that refused the binding.
  * @return The status text, one fact per line. Never fails.
  */
 
-char *standard_operator_stale_binding_status(struct standard_operator *self,
-					     const char *reason)
+char *StandardOperator::stale_binding_status(const char *reason)
 {
-	struct sp_strv *lines = sp_strv_of("Active standard: unavailable",
+	Strv *lines = Strv::of("Active standard: unavailable",
 					   sp_fmt("Reason: %s", reason), NULL);
-	struct standard_binding *persisted = NULL;
-	struct standard_ingestion_manifest *current;
+	StandardBinding *persisted = NULL;
+	StandardIngestionManifest *current;
 	const char *state;
 	char *text;
 	sp_val *raw = NULL;
@@ -627,13 +617,13 @@ char *standard_operator_stale_binding_status(struct standard_operator *self,
 	 * be parsed there is nothing further to report.
 	 */
 
-	text = sp_fs_read_text(self->active_path);
+	text = sp_fs_read_text(this->active_path);
 
 	if (text)
 		raw = sp_json_loads(text);
 
 	if (spv_is_dict(raw) && spv_has(raw, "active"))
-		persisted = standard_binding_from_val(spv_get(raw, "active"));
+		persisted = StandardBinding::from_val(spv_get(raw, "active"));
 
 	if (!persisted) {
 		sp_err_clear();
@@ -641,26 +631,26 @@ char *standard_operator_stale_binding_status(struct standard_operator *self,
 		return sp_join("\n", lines);
 	}
 
-	sp_strv_push(lines, sp_fmt("Bound: %s %s", persisted->standard_id, persisted->revision));
-	sp_strv_push(lines, sp_fmt("Bound corpus: %s", persisted->corpus_manifest_sha256));
+	lines->push(sp_fmt("Bound: %s %s", persisted->standard_id, persisted->revision));
+	lines->push(sp_fmt("Bound corpus: %s", persisted->corpus_manifest_sha256));
 
 	/*
 	 * Whatever the store still holds for that revision is best-effort
 	 * context for the operator, so a second failure stays silent.
 	 */
 
-	current = standard_store_load_manifest(self->store, persisted->standard_id,
+	current = this->store->load_manifest(persisted->standard_id,
 					       persisted->revision);
 
 	if (current) {
-		sp_strv_push(lines, sp_fmt("Active corpus: %s", current->corpus_manifest_sha256));
-		sp_strv_push(lines, sp_fmt("Extractor: %s", current->extractor_version));
-		state = standard_store_index_state(self->store, persisted->standard_id,
+		lines->push(sp_fmt("Active corpus: %s", current->corpus_manifest_sha256));
+		lines->push(sp_fmt("Extractor: %s", current->extractor_version));
+		state = this->store->index_state(persisted->standard_id,
 						   persisted->revision);
 
 		if (state) {
-			sp_strv_push(lines, sp_fmt("Retrieval indexes: %s", state));
-			sp_strv_push(lines, sp_fmt("Recover with: /standard rebuild %s %s then "
+			lines->push(sp_fmt("Retrieval indexes: %s", state));
+			lines->push(sp_fmt("Recover with: /standard rebuild %s %s then "
 						   "/standard use %s %s",
 						   persisted->standard_id, persisted->revision,
 						   persisted->standard_id, persisted->revision));
@@ -675,7 +665,6 @@ char *standard_operator_stale_binding_status(struct standard_operator *self,
 /**
  * @brief Summarises the candidate corpora awaiting review, on one line.
  *
- * @param self         The operator.
  * @param standard_id  Identifier of the stored standard.
  * @param revision     Its revision.
  * @return "Candidates: none" or the list of candidate identifiers; NULL with
@@ -683,10 +672,9 @@ char *standard_operator_stale_binding_status(struct standard_operator *self,
  * @exception StandardStoreError when the revision cannot be listed.
  */
 
-char *standard_operator_candidate_summary(struct standard_operator *self,
-					  const char *standard_id, const char *revision)
+char *StandardOperator::candidate_summary(const char *standard_id, const char *revision)
 {
-	struct sp_strv *names = standard_store_list_candidates(self->store, standard_id, revision);
+	Strv *names = this->store->list_candidates(standard_id, revision);
 
 	if (!names)
 		return NULL;
@@ -729,20 +717,18 @@ static sp_val *get_dict(const sp_val *d, const char *name)
  * A candidate that cannot be loaded is reported as unreadable, with the
  * error, instead of failing.
  *
- * @param self          The operator.
  * @param standard_id   Identifier of the stored standard.
  * @param revision      Its revision.
  * @param candidate_id  Candidate to report.
  * @return The indented report.
  */
 
-char *standard_operator_candidate_report(struct standard_operator *self,
-					 const char *standard_id, const char *revision,
+char *StandardOperator::candidate_report(const char *standard_id, const char *revision,
 					 const char *candidate_id)
 {
-	struct standard_ingestion_manifest *manifest = NULL;
+	StandardIngestionManifest *manifest = NULL;
 	sp_val *diagnostics = NULL, *comparison, *old, *new_, *ids;
-	struct sp_strv *lines;
+	Strv *lines;
 
 	static const char *const pairs[][2] = {
 		{ "units", "unit_count" },
@@ -758,9 +744,9 @@ char *standard_operator_candidate_report(struct standard_operator *self,
 		{ "retrievable units", "retrievable_units" },
 	};
 
-	if (standard_store_load_candidate(self->store, standard_id, revision, candidate_id,
+	if (this->store->load_candidate(standard_id, revision, candidate_id,
 					  &manifest, NULL) == 0)
-		diagnostics = standard_store_load_candidate_diagnostics(self->store, standard_id,
+		diagnostics = this->store->load_candidate_diagnostics(standard_id,
 									revision, candidate_id);
 
 	if (!diagnostics) {
@@ -776,23 +762,23 @@ char *standard_operator_candidate_report(struct standard_operator *self,
 	old = get_dict(comparison, "old");
 	new_ = get_dict(comparison, "candidate");
 	ids = get_dict(comparison, "source_ids");
-	lines = sp_strv_of(sp_fmt("  %s", candidate_id),
+	lines = Strv::of(sp_fmt("  %s", candidate_id),
 			   sp_fmt("    corpus: %s", manifest->corpus_manifest_sha256),
 			   sp_fmt("    extractor: %s -> %s",
 				  text_of(spv_get(diagnostics, "active_extractor_version")),
 				  manifest->extractor_version), NULL);
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(pairs); i++)
-		sp_strv_push(lines, sp_fmt("    %s: %s -> %s", pairs[i][0],
+		lines->push(sp_fmt("    %s: %s -> %s", pairs[i][0],
 					   get_or_ask(old, pairs[i][1]),
 					   get_or_ask(new_, pairs[i][1])));
 
-	sp_strv_push(lines, sp_fmt("    source ids retained/removed/added: %s/%s/%s",
+	lines->push(sp_fmt("    source ids retained/removed/added: %s/%s/%s",
 				   get_or_ask(ids, "retained"), get_or_ask(ids, "removed"),
 				   get_or_ask(ids, "added")));
-	sp_strv_push(lines, sp_fmt("    layout artifact: %s",
+	lines->push(sp_fmt("    layout artifact: %s",
 				   text_of(spv_get(diagnostics, "layout_artifact_present"))));
-	sp_strv_push(lines, "    review status: READY_FOR_OPERATOR_REVIEW");
+	lines->push("    review status: READY_FOR_OPERATOR_REVIEW");
 
 	return sp_join("\n", lines);
 }
@@ -800,14 +786,13 @@ char *standard_operator_candidate_report(struct standard_operator *self,
 /**
  * @brief Clears the binding: the file then records no active standard.
  *
- * @param self  The operator.
  * @return 0, or -1 with a pending error.
  * @exception OSError when the binding file cannot be written.
  */
 
-int standard_operator_unbind(struct standard_operator *self)
+int StandardOperator::unbind()
 {
-	return write_document(self, spv_dict_of("schema_version", spv_int(1), "active", NULL,
+	return write_document(this, spv_dict_of("schema_version", spv_int(1), "active", NULL,
 						NULL));
 }
 
@@ -817,16 +802,15 @@ int standard_operator_unbind(struct standard_operator *self)
  * Nothing is verified, so nothing slow runs: the binding file is read and
  * that is all.
  *
- * @param self  The operator.
  * @return Vector of `struct standard_operator_bound_name *`, the active one
  *         first; NULL with a pending error on failure.
  * @exception OSError when the binding file exists and cannot be read.
  */
 
-struct sp_vec *standard_operator_bound_names(struct standard_operator *self)
+Vec *StandardOperator::bound_names()
 {
-	sp_val *raw = read_raw(self), *entries, *companions;
-	struct sp_vec *names = sp_vec_new();
+	sp_val *raw = read_raw(this), *entries, *companions;
+	Vec *names = Vec::create();
 
 	if (!raw)
 		return NULL;
@@ -847,7 +831,7 @@ struct sp_vec *standard_operator_bound_names(struct standard_operator *self)
 		name = SP_NEW(struct standard_operator_bound_name);
 		name->standard_id = text_of(spv_get(item, "standard_id"));
 		name->revision = text_of(spv_get(item, "revision"));
-		sp_vec_push(names, name);
+		names->push(name);
 	}
 
 	return names;
@@ -901,10 +885,10 @@ const struct standard_commands_action *standard_commands_standard_actions(void)
 
 char *standard_commands_standard_usage(void)
 {
-	struct sp_strv *names = sp_strv_new();
+	Strv *names = Strv::create();
 
 	for (const struct standard_commands_action *a = standard_actions; a->name; a++)
-		sp_strv_push(names, a->name);
+		names->push(a->name);
 
 	return sp_fmt("usage: /standard %s", sp_join("|", names));
 }
@@ -916,15 +900,15 @@ char *standard_commands_standard_usage(void)
  *         verbatim.
  */
 
-struct sp_strv *standard_commands_standard_help_lines(void)
+Strv *standard_commands_standard_help_lines(void)
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 
 	for (const struct standard_commands_action *a = standard_actions; a->name; a++) {
 		if (*a->arguments)
-			sp_strv_push(lines, sp_fmt("  /standard %s %s", a->name, a->arguments));
+			lines->push(sp_fmt("  /standard %s %s", a->name, a->arguments));
 		else
-			sp_strv_push(lines, sp_fmt("  /standard %s", a->name));
+			lines->push(sp_fmt("  /standard %s", a->name));
 	}
 
 	return lines;
@@ -946,13 +930,13 @@ struct sp_strv *standard_commands_standard_help_lines(void)
  *            names no retrieval mode.
  */
 
-char *standard_commands_retrieval_summary(struct standard_store *store,
+char *standard_commands_retrieval_summary(StandardStore *store,
 					  const char *standard_id, const char *revision)
 {
-	sp_val *declared = standard_store_load_retrieval_settings(store, standard_id, revision);
+	sp_val *declared = store->load_retrieval_settings(standard_id, revision);
 	sp_val *mode_value, *recorded;
 	const char *mode, *env_completion, *env_mode, *origin;
-	struct sp_strv *overrides = sp_strv_new();
+	Strv *overrides = Strv::create();
 	int64_t completion = 0;
 
 	if (!declared) {
@@ -993,10 +977,10 @@ char *standard_commands_retrieval_summary(struct standard_store *store,
 	}
 
 	if (*env_mode)
-		sp_strv_push(overrides, "SPEAR_STANDARD_RETRIEVAL_MODE");
+		overrides->push("SPEAR_STANDARD_RETRIEVAL_MODE");
 
 	if (*env_completion)
-		sp_strv_push(overrides, "SPEAR_STANDARD_EVIDENCE_COMPLETION");
+		overrides->push("SPEAR_STANDARD_EVIDENCE_COMPLETION");
 
 	if (overrides->len)
 		origin = sp_fmt("overridden by %s", sp_join(", ", overrides));
@@ -1023,19 +1007,19 @@ char *standard_commands_retrieval_summary(struct standard_store *store,
  *         pending error on failure.
  */
 
-static struct standard_vector_index_manifest *build_vector_index(struct standard_operator *op,
+static StandardVectorIndexManifest *build_vector_index(StandardOperator *op,
 								  const char *standard_id,
 								  const char *revision,
 								  bool allow_offload,
 								  const char **error)
 {
-	struct standard_ingestion_manifest *source;
+	StandardIngestionManifest *source;
 	struct local_standard_embedder *embedder;
-	struct standard_vector_index_manifest *manifest;
+	StandardVectorIndexManifest *manifest;
 	const char *origin;
 
 	*error = NULL;
-	source = standard_store_load_manifest(op->store, standard_id, revision);
+	source = op->store->load_manifest(standard_id, revision);
 
 	if (!source)
 		return NULL;
@@ -1107,16 +1091,16 @@ static const char *const targeted_actions[] = {
  * @return The completions.
  */
 
-static struct sp_strv *starting(const struct sp_strv *values, const char *text)
+static Strv *starting(const Strv *values, const char *text)
 {
-	struct sp_set *found = sp_set_new();
+	Set *found = Set::create();
 
 	for (size_t i = 0; i < values->len; i++) {
 		if (sp_startswith(values->items[i], text))
-			sp_set_add(found, values->items[i]);
+			Set::add(found, values->items[i]);
 	}
 
-	return sp_set_sorted(found);
+	return found->sorted();
 }
 
 /**
@@ -1134,47 +1118,47 @@ static struct sp_strv *starting(const struct sp_strv *values, const char *text)
  *         with a pending error on failure.
  */
 
-struct sp_strv *standard_commands_complete_standard(const struct sp_strv *words,
+Strv *standard_commands_complete_standard(const Strv *words,
 						    const char *text,
-						    struct standard_store *store)
+						    StandardStore *store)
 {
-	const struct sp_strv *modes = standard_store_retrieval_modes();
-	struct sp_strv *values = sp_strv_new(), *args, *positional;
-	struct sp_vec *stored;
+	const Strv *modes = StandardStore::retrieval_modes();
+	Strv *values = Strv::create(), *args, *positional;
+	Vec *stored;
 	const char *action, *last;
 	bool targeted = false;
 
 	if (!words->len) {
 		for (const struct standard_commands_action *a = standard_actions; a->name; a++)
-			sp_strv_push(values, a->name);
+			values->push(a->name);
 
 		return starting(values, text);
 	}
 
 	action = words->items[0];
-	args = sp_strv_slice(words, 1, SP_END);
+	args = Strv::slice(words, 1, SP_END);
 	last = args->len ? args->items[args->len - 1] : NULL;
-	stored = standard_store_list_standards(store);
+	stored = store->list_standards();
 
 	if (!stored) {
 		if (!sp_err_is(&OSError))
 			return NULL;
 
 		sp_err_clear();
-		stored = sp_vec_new();
+		stored = Vec::create();
 	}
 
 	if (sp_streq(action, "ingest")) {
 		if (sp_streq(last, "--origin"))
-			return starting(sp_strv_of("LICENSED_STANDARD", "PUBLIC", NULL), text);
+			return starting(Strv::of("LICENSED_STANDARD", "PUBLIC", NULL), text);
 
 		if (sp_streq(last, "--id") || sp_streq(last, "--revision"))
-			return sp_strv_new();
+			return Strv::create();
 
 		if (!args->len)
-			return sp_strv_new();
+			return Strv::create();
 
-		return starting(sp_strv_of("--id", "--revision", "--origin", "--retain-pdf",
+		return starting(Strv::of("--id", "--revision", "--origin", "--retain-pdf",
 					   "--allow-offload", "--candidate", "--layout", NULL),
 				text);
 	}
@@ -1183,35 +1167,35 @@ struct sp_strv *standard_commands_complete_standard(const struct sp_strv *words,
 		targeted = targeted || sp_streq(action, targeted_actions[i]);
 
 	if (!targeted)
-		return sp_strv_new();
+		return Strv::create();
 
-	positional = sp_strv_new();
+	positional = Strv::create();
 
 	for (size_t i = 0; i < args->len; i++) {
 		if (!sp_startswith(args->items[i], "--"))
-			sp_strv_push(positional, args->items[i]);
+			positional->push(args->items[i]);
 	}
 
 	if (!positional->len) {
 		for (size_t i = 0; i < stored->len; i++)
-			sp_strv_push(values, SP_VEC_AT(struct standard_store_revision, stored,
+			values->push(SP_VEC_AT(StandardStoreRevision, stored,
 						       i)->standard_id);
 
 		if (sp_streq(action, "retrieval"))
-			sp_strv_extend(values, modes);
+			values->extend(modes);
 
 		return starting(values, text);
 	}
 
 	if (positional->len == 1) {
-		if (sp_streq(action, "retrieval") && sp_strv_contains(modes, positional->items[0]))
-			return starting(sp_strv_of("--completion", NULL), text);
+		if (sp_streq(action, "retrieval") && modes->contains(positional->items[0]))
+			return starting(Strv::of("--completion", NULL), text);
 
 		for (size_t i = 0; i < stored->len; i++) {
-			struct standard_store_revision *item = static_cast<struct standard_store_revision*>(stored->items[i]);
+			StandardStoreRevision *item = static_cast<StandardStoreRevision*>(stored->items[i]);
 
 			if (sp_streq(item->standard_id, positional->items[0]))
-				sp_strv_push(values, item->revision);
+				values->push(item->revision);
 		}
 
 		return starting(values, text);
@@ -1219,20 +1203,20 @@ struct sp_strv *standard_commands_complete_standard(const struct sp_strv *words,
 
 	if (sp_streq(action, "retrieval")) {
 		if (sp_streq(last, "--completion"))
-			return sp_strv_new();
+			return Strv::create();
 
 		if (positional->len == 2)
-			sp_strv_extend(values, modes);
+			values->extend(modes);
 
-		sp_strv_push(values, "--completion");
+		values->push("--completion");
 
 		return starting(values, text);
 	}
 
 	if (sp_streq(action, "rebuild"))
-		return starting(sp_strv_of("--allow-offload", NULL), text);
+		return starting(Strv::of("--allow-offload", NULL), text);
 
-	return sp_strv_new();
+	return Strv::create();
 }
 
 /**
@@ -1248,10 +1232,10 @@ struct sp_strv *standard_commands_complete_standard(const struct sp_strv *words,
  * @exception StandardCommandError when nothing is named and nothing is bound.
  */
 
-static int target(struct standard_operator *op, const struct sp_strv *args,
+static int target(StandardOperator *op, const Strv *args,
 		  const char **standard_id, const char **revision)
 {
-	struct standard_binding *active;
+	StandardBinding *active;
 
 	if (args->len) {
 		*standard_id = args->items[0];
@@ -1260,7 +1244,7 @@ static int target(struct standard_operator *op, const struct sp_strv *args,
 		return 0;
 	}
 
-	active = standard_operator_active_binding(op);
+	active = op->active_binding();
 
 	if (!active && sp_err()) {
 		if (!sp_err_is(&StandardCommandError))
@@ -1290,7 +1274,7 @@ static int target(struct standard_operator *op, const struct sp_strv *args,
  * @return The report; NULL with a pending error.
  */
 
-static char *render_candidate(struct standard_operator *op, const char *standard_id,
+static char *render_candidate(StandardOperator *op, const char *standard_id,
 			      const char *revision, const char *pdf, bool layout)
 {
 	struct standard_ingest_ingest_candidate_opts opts = { .with_layout = layout };
@@ -1336,17 +1320,17 @@ static char *render_candidate(struct standard_operator *op, const char *standard
  * @exception StandardCommandError when the build is refused.
  */
 
-static char *build_structure(struct standard_operator *op, const char *standard_id,
+static char *build_structure(StandardOperator *op, const char *standard_id,
 			     const char *revision)
 {
 	struct standard_commands_load_structure_set_result *set;
-	struct standard_approval_store *approval_store;
-	struct standard_semantic_set *semantics;
-	struct standard_semantic_manifest *semantic_manifest;
-	struct sp_map *approvals = NULL;
-	struct sp_vec *units;
-	struct sp_set *source_ids;
-	struct sp_strv *lines, *reasons_sorted;
+	StandardApprovalStore *approval_store;
+	StandardSemanticSet *semantics;
+	StandardSemanticManifest *semantic_manifest;
+	Map *approvals = NULL;
+	Vec *units;
+	Set *source_ids;
+	Strv *lines, *reasons_sorted;
 	sp_val *refused = NULL, *reasons;
 	const char *layout_fingerprint, *corpus;
 	int64_t approved = 0;
@@ -1356,9 +1340,9 @@ static char *build_structure(struct standard_operator *op, const char *standard_
 	if (!set)
 		goto failed;
 
-	approval_store = standard_approval_store_new(op->store);
+	approval_store = StandardApprovalStore::create(op->store);
 
-	if (standard_approval_store_load(approval_store, standard_id, revision, &approvals,
+	if (approval_store->load(standard_id, revision, &approvals,
 					 &refused) < 0)
 		goto failed;
 
@@ -1367,7 +1351,7 @@ static char *build_structure(struct standard_operator *op, const char *standard_
 
 	layout_fingerprint = text_of(spv_get(set->layout, "layout_fingerprint"));
 	corpus = set->corpus->corpus_manifest_sha256;
-	units = standard_store_load_units(op->store, standard_id, revision);
+	units = op->store->load_units(standard_id, revision);
 
 	if (!units)
 		goto failed;
@@ -1384,10 +1368,10 @@ static char *build_structure(struct standard_operator *op, const char *standard_
 	 * layout and geometry fingerprints they claim to have been built from.
 	 */
 
-	source_ids = sp_set_new();
+	source_ids = Set::create();
 
 	for (size_t i = 0; i < units->len; i++)
-		sp_set_add(source_ids, SP_VEC_AT(struct standard_document_unit, units,
+		Set::add(source_ids, SP_VEC_AT(StandardDocumentUnit, units,
 						 i)->source_id);
 
 	if (standard_semantic_validate_semantics(semantics, set->structures, source_ids, corpus,
@@ -1396,16 +1380,16 @@ static char *build_structure(struct standard_operator *op, const char *standard_
 		goto failed;
 
 	for (size_t i = 0; approvals && i < approvals->len; i++) {
-		if (standard_bitfield_approval_approves(static_cast<const struct standard_bitfield_approval*>(approvals->entries[i].value)))
+		if ((static_cast<const StandardBitfieldApproval*>(approvals->entries[i].value))->approves())
 			approved++;
 	}
 
-	semantic_manifest = standard_semantic_store_build_semantic_manifest(
+	semantic_manifest = StandardSemanticStore::build_semantic_manifest(
 		semantics, standard_id, revision, corpus, layout_fingerprint,
 		set->manifest->structure_fingerprint, approved, NULL);
 
 	if (!semantic_manifest ||
-	    !standard_semantic_store_save(standard_semantic_store_new(op->store),
+	    !(StandardSemanticStore::create(op->store))->save(
 					  semantic_manifest, semantics))
 		goto failed;
 
@@ -1423,12 +1407,12 @@ static char *build_structure(struct standard_operator *op, const char *standard_
 		spv_set_int(reasons, reason, spv_get_int(reasons, reason, 0) + 1);
 	}
 
-	lines = sp_strv_of(
+	lines = Strv::of(
 		sp_fmt("Built semantic structure for %s %s.", standard_id, revision),
 		sp_fmt("Bitfield candidates:    %zu", set->structures->bitfields->len),
 		spv_len(refused) ? sp_fmt("Human approvals usable: %zu (%zu refused)",
-					  sp_map_len(approvals), spv_len(refused))
-				 : sp_fmt("Human approvals usable: %zu", sp_map_len(approvals)),
+					  Map::get_len(approvals), spv_len(refused))
+				 : sp_fmt("Human approvals usable: %zu", Map::get_len(approvals)),
 		sp_fmt("Bitfield definitions:   %lld",
 		       (long long)semantic_manifest->bitfield_definition_count),
 		sp_fmt("Field definitions:      %lld",
@@ -1437,14 +1421,14 @@ static char *build_structure(struct standard_operator *op, const char *standard_
 		       (long long)semantic_manifest->packet_definition_count),
 		sp_fmt("Blocked candidates:     %lld", (long long)semantic_manifest->blocked_count),
 		NULL);
-	reasons_sorted = sp_strv_sorted(spv_keys(reasons));
+	reasons_sorted = spv_keys(reasons)->sorted();
 
 	for (size_t i = 0; i < reasons_sorted->len; i++)
-		sp_strv_push(lines, sp_fmt("  %s: %lld", reasons_sorted->items[i],
+		lines->push(sp_fmt("  %s: %lld", reasons_sorted->items[i],
 					   (long long)spv_get_int(reasons, reasons_sorted->items[i],
 								  0)));
 
-	sp_strv_push(lines, sp_fmt("Semantic fingerprint: %s",
+	lines->push(sp_fmt("Semantic fingerprint: %s",
 				   semantic_manifest->semantic_fingerprint));
 
 	return sp_join("\n", lines);
@@ -1469,17 +1453,17 @@ failed:
  *            blocks approval.
  */
 
-static char *approve(struct standard_operator *op, const char *standard_id,
+static char *approve(StandardOperator *op, const char *standard_id,
 		     const char *revision, const char *reviewer)
 {
-	struct standard_review *review;
-	struct standard_ingestion_manifest *manifest, *updated;
+	StandardReview *review;
+	StandardIngestionManifest *manifest, *updated;
 	sp_val *summary, *blocking, *evidence;
 	const char *reviewed_at;
 
 	/* Loading verifies the corpus and refuses a review of another generation. */
 
-	review = standard_review_load(op->store, standard_id, revision, NULL, reviewer);
+	review = StandardReview::load(op->store, standard_id, revision, NULL, reviewer);
 
 	if (!review) {
 		if (sp_err_is(&StandardReviewError) || sp_err_is(&StandardStoreError) ||
@@ -1489,23 +1473,23 @@ static char *approve(struct standard_operator *op, const char *standard_id,
 		return NULL;
 	}
 
-	summary = standard_review_summary(review);
+	summary = review->summary();
 
-	if (!standard_review_is_complete(review))
+	if (!review->is_complete())
 		return static_cast<char*>(sp_raise(&StandardCommandError,
 				"approval refused: %lld of %lld review rows are not human-reviewed",
 				(long long)spv_get_int(summary, "UNREVIEWED", 0),
 				(long long)spv_get_int(summary, "TOTAL", 0)));
 
-	blocking = standard_review_blocking(review);
+	blocking = review->blocking();
 
 	if (spv_len(blocking)) {
-		struct sp_strv *detail = sp_strv_new();
+		Strv *detail = Strv::create();
 		const char *key;
 		sp_val *value;
 
 		SPV_DICT_FOREACH(blocking, key, value)
-			sp_strv_push(detail, sp_fmt("%s=%lld", key,
+			detail->push(sp_fmt("%s=%lld", key,
 						    (long long)spv_as_int(value, 0)));
 
 		return static_cast<char*>(sp_raise(&StandardCommandError,
@@ -1513,7 +1497,7 @@ static char *approve(struct standard_operator *op, const char *standard_id,
 				sp_join(", ", detail)));
 	}
 
-	manifest = standard_store_load_manifest(op->store, standard_id, revision);
+	manifest = op->store->load_manifest(standard_id, revision);
 
 	if (!manifest)
 		return NULL;
@@ -1530,7 +1514,7 @@ static char *approve(struct standard_operator *op, const char *standard_id,
 			       spv_int(STANDARD_REVIEW_REVIEW_SCHEMA_VERSION),
 			       "rows_reviewed", spv_int(spv_get_int(summary, "TOTAL", 0)),
 			       "summary", summary, NULL);
-	updated = standard_store_record_human_validation(op->store, standard_id, revision,
+	updated = op->store->record_human_validation(standard_id, revision,
 							 HUMAN_VALIDATION_STATUS_APPROVED,
 							 review->reviewer, reviewed_at, evidence);
 
@@ -1561,7 +1545,7 @@ static char *approve(struct standard_operator *op, const char *standard_id,
  * @return The text a report shows.
  */
 
-static const char *vector_outcome(const struct standard_vector_index_manifest *vector,
+static const char *vector_outcome(const StandardVectorIndexManifest *vector,
 				  const char *error)
 {
 	if (vector)
@@ -1580,13 +1564,13 @@ static const char *vector_outcome(const struct standard_vector_index_manifest *v
  * @return The listing; NULL with a pending error.
  */
 
-static char *action_list(struct standard_operator *op)
+static char *action_list(StandardOperator *op)
 {
-	struct sp_vec *values = standard_store_list_standards(op->store);
-	struct standard_binding *bound;
-	struct sp_vec *companions;
-	struct sp_set *companion_keys = sp_set_new();
-	struct sp_strv *lines;
+	Vec *values = op->store->list_standards();
+	StandardBinding *bound;
+	Vec *companions;
+	Set *companion_keys = Set::create();
+	Strv *lines;
 
 	if (!values)
 		return NULL;
@@ -1594,7 +1578,7 @@ static char *action_list(struct standard_operator *op)
 	if (!values->len)
 		return sp_strdup("No standards ingested.");
 
-	bound = standard_operator_active_binding(op);
+	bound = op->active_binding();
 
 	if (!bound && sp_err()) {
 		if (!sp_err_is(&Exception))
@@ -1603,37 +1587,37 @@ static char *action_list(struct standard_operator *op)
 		sp_err_clear();
 	}
 
-	companions = standard_operator_companion_bindings(op);
+	companions = op->companion_bindings();
 
 	if (!companions) {
 		if (!sp_err_is(&Exception))
 			return NULL;
 
 		sp_err_clear();
-		companions = sp_vec_new();
+		companions = Vec::create();
 	}
 
 	for (size_t i = 0; i < companions->len; i++) {
-		struct standard_binding *item = static_cast<struct standard_binding*>(companions->items[i]);
+		StandardBinding *item = static_cast<StandardBinding*>(companions->items[i]);
 
-		sp_set_add(companion_keys, sp_fmt("%s\n%s", item->standard_id, item->revision));
+		Set::add(companion_keys, sp_fmt("%s\n%s", item->standard_id, item->revision));
 	}
 
-	lines = sp_strv_of("Available standards:", NULL);
+	lines = Strv::of("Available standards:", NULL);
 
 	for (size_t i = 0; i < values->len; i++) {
-		struct standard_store_revision *value = static_cast<struct standard_store_revision*>(values->items[i]);
-		struct standard_ingestion_manifest *manifest;
+		StandardStoreRevision *value = static_cast<StandardStoreRevision*>(values->items[i]);
+		StandardIngestionManifest *manifest;
 		const char *mark = "";
 
 		if (bound && sp_streq(bound->standard_id, value->standard_id) &&
 		    sp_streq(bound->revision, value->revision))
 			mark = "  <- bound";
-		else if (sp_set_has(companion_keys,
+		else if (Set::has(companion_keys,
 				    sp_fmt("%s\n%s", value->standard_id, value->revision)))
 			mark = "  <- companion";
 
-		sp_strv_push(lines, sp_fmt("\n  %s %s%s", value->standard_id, value->revision,
+		lines->push(sp_fmt("\n  %s %s%s", value->standard_id, value->revision,
 					   mark));
 
 		/*
@@ -1642,35 +1626,35 @@ static char *action_list(struct standard_operator *op)
 		 * needs to be told about.
 		 */
 
-		manifest = standard_store_load_manifest(op->store, value->standard_id,
+		manifest = op->store->load_manifest(value->standard_id,
 							value->revision);
 
 		if (!manifest) {
 			if (!sp_err_is(&Exception))
 				return NULL;
 
-			sp_strv_push(lines, sp_fmt("    manifest unreadable (%s)",
+			lines->push(sp_fmt("    manifest unreadable (%s)",
 						   sp_err_type()->name));
 			sp_err_clear();
 			continue;
 		}
 
-		sp_strv_push(lines, sp_fmt("    origin      %s  ·  %s", manifest->source_origin,
+		lines->push(sp_fmt("    origin      %s  ·  %s", manifest->source_origin,
 					   manifest->raw_pdf_retained
 						   ? "the document itself is retained"
 						   : "extraction only"));
-		sp_strv_push(lines, sp_fmt("    extractor   %s", manifest->extractor_version));
-		sp_strv_push(lines, sp_fmt("    corpus      %lld units  ·  %lld requirements  ·  "
+		lines->push(sp_fmt("    extractor   %s", manifest->extractor_version));
+		lines->push(sp_fmt("    corpus      %lld units  ·  %lld requirements  ·  "
 					   "%lld recommendations  ·  %lld pages",
 					   (long long)manifest->canonical_unit_count,
 					   (long long)manifest->requirement_count,
 					   (long long)manifest->recommendation_count,
 					   (long long)manifest->page_count));
-		sp_strv_push(lines, sp_fmt("    validation  %s", human_validation_status_str(
+		lines->push(sp_fmt("    validation  %s", human_validation_status_str(
 						   manifest->human_validation_status)));
 
 		if (manifest->extraction_errors && manifest->extraction_errors->len)
-			sp_strv_push(lines, sp_fmt("    errors      %zu at extraction",
+			lines->push(sp_fmt("    errors      %zu at extraction",
 						   manifest->extraction_errors->len));
 	}
 
@@ -1687,14 +1671,14 @@ static char *action_list(struct standard_operator *op)
  * @return The status; NULL with a pending error.
  */
 
-static char *action_status(struct standard_operator *op)
+static char *action_status(StandardOperator *op)
 {
-	struct standard_binding *binding = standard_operator_active_binding(op);
-	struct standard_ingestion_manifest *manifest;
-	struct standard_vector_index_manifest *vector = NULL;
-	struct standard_cross_reference_index_manifest *crossrefs = NULL;
-	struct sp_vec *companions;
-	struct sp_strv *lines, *disclosure_lines;
+	StandardBinding *binding = op->active_binding();
+	StandardIngestionManifest *manifest;
+	StandardVectorIndexManifest *vector = NULL;
+	StandardCrossReferenceIndexManifest *crossrefs = NULL;
+	Vec *companions;
+	Strv *lines, *disclosure_lines;
 	sp_val *disclosures;
 	const char *vector_status, *crossref_status, *state, *summary, *candidates;
 
@@ -1704,7 +1688,7 @@ static char *action_status(struct standard_operator *op)
 
 			sp_err_clear();
 
-			return standard_operator_stale_binding_status(op, reason);
+			return op->stale_binding_status(reason);
 		}
 
 		if (sp_err())
@@ -1713,7 +1697,7 @@ static char *action_status(struct standard_operator *op)
 		return sp_strdup("Active standard: none");
 	}
 
-	manifest = standard_store_load_manifest(op->store, binding->standard_id,
+	manifest = op->store->load_manifest(binding->standard_id,
 						binding->revision);
 
 	if (!manifest)
@@ -1725,7 +1709,7 @@ static char *action_status(struct standard_operator *op)
 	 * is the normal state when no embedding model is configured.
 	 */
 
-	if (standard_store_load_vector_index(op->store, binding->standard_id, binding->revision,
+	if (op->store->load_vector_index(binding->standard_id, binding->revision,
 					     false, &vector, NULL) == 0) {
 		vector_status = sp_fmt("Vector: READY\nmodel: %s\nmodel revision: %s",
 				       vector->embedding_model_id,
@@ -1759,7 +1743,7 @@ static char *action_status(struct standard_operator *op)
 		return NULL;
 	}
 
-	if (standard_store_load_cross_reference_index(op->store, binding->standard_id,
+	if (op->store->load_cross_reference_index(binding->standard_id,
 						      binding->revision, false, &crossrefs,
 						      NULL) == 0) {
 		crossref_status = sp_fmt("Cross references: READY\nresolved: %lld\n"
@@ -1785,12 +1769,12 @@ static char *action_status(struct standard_operator *op)
 	if (!disclosures)
 		return NULL;
 
-	disclosure_lines = sp_strv_of(sp_fmt("Origin: %s", manifest->source_origin), NULL);
+	disclosure_lines = Strv::of(sp_fmt("Origin: %s", manifest->source_origin), NULL);
 
 	for (size_t i = 0; i < spv_len(disclosures); i++) {
 		sp_val *item = spv_at(disclosures, (int64_t)i);
 
-		sp_strv_push(disclosure_lines,
+		disclosure_lines->push(
 			     sp_fmt("⚠ text sent off this machine: %s on %s (%s units, %s, "
 				    "operator override)",
 				    text_of(spv_get(item, "target")), text_of(spv_get(item, "at")),
@@ -1798,7 +1782,7 @@ static char *action_status(struct standard_operator *op)
 				    text_of(spv_get(item, "model_id"))));
 	}
 
-	state = standard_store_index_state(op->store, binding->standard_id, binding->revision);
+	state = op->store->index_state(binding->standard_id, binding->revision);
 
 	if (!state)
 		return NULL;
@@ -1809,18 +1793,18 @@ static char *action_status(struct standard_operator *op)
 	if (!summary)
 		return NULL;
 
-	candidates = standard_operator_candidate_summary(op, binding->standard_id,
+	candidates = op->candidate_summary(binding->standard_id,
 							 binding->revision);
 
 	if (!candidates)
 		return NULL;
 
-	companions = standard_operator_companion_bindings(op);
+	companions = op->companion_bindings();
 
 	if (!companions)
 		return NULL;
 
-	lines = sp_strv_of(
+	lines = Strv::of(
 		sp_fmt("Active: %s", binding->standard_id),
 		sp_fmt("Revision: %s", binding->revision),
 		sp_fmt("PDF SHA: %s", binding->pdf_sha256),
@@ -1837,9 +1821,9 @@ static char *action_status(struct standard_operator *op)
 		candidates, NULL);
 
 	for (size_t i = 0; i < companions->len; i++) {
-		struct standard_binding *item = static_cast<struct standard_binding*>(companions->items[i]);
+		StandardBinding *item = static_cast<StandardBinding*>(companions->items[i]);
 
-		sp_strv_push(lines, sp_fmt("Companion: %s %s", item->standard_id, item->revision));
+		lines->push(sp_fmt("Companion: %s %s", item->standard_id, item->revision));
 	}
 
 	return sp_join("\n", lines);
@@ -1853,20 +1837,20 @@ static char *action_status(struct standard_operator *op)
  * @return The report; NULL with a pending error.
  */
 
-static char *action_rebuild(struct standard_operator *op, const struct sp_strv *args)
+static char *action_rebuild(StandardOperator *op, const Strv *args)
 {
 	const char *usage = "usage: /standard rebuild [<id> <revision>] [--allow-offload]";
-	struct sp_strv *rest = sp_strv_new();
+	Strv *rest = Strv::create();
 	const char *standard_id, *revision, *vector_error;
-	struct standard_index_manifest *index;
-	struct standard_cross_reference_index_manifest *crossrefs;
-	struct standard_vector_index_manifest *vector;
-	struct standard_binding *active;
-	bool allow_offload = sp_strv_contains(args, "--allow-offload");
+	StandardIndexManifest *index;
+	StandardCrossReferenceIndexManifest *crossrefs;
+	StandardVectorIndexManifest *vector;
+	StandardBinding *active;
+	bool allow_offload = args->contains("--allow-offload");
 
 	for (size_t i = 0; i < args->len; i++) {
 		if (!sp_streq(args->items[i], "--allow-offload"))
-			sp_strv_push(rest, args->items[i]);
+			rest->push(args->items[i]);
 	}
 
 	if (rest->len != 0 && rest->len != 2)
@@ -1876,7 +1860,7 @@ static char *action_rebuild(struct standard_operator *op, const struct sp_strv *
 		standard_id = rest->items[0];
 		revision = rest->items[1];
 	} else {
-		active = standard_operator_active_binding(op);
+		active = op->active_binding();
 
 		if (!active) {
 			if (sp_err())
@@ -1889,7 +1873,7 @@ static char *action_rebuild(struct standard_operator *op, const struct sp_strv *
 		revision = active->revision;
 	}
 
-	index = standard_retrieval_rebuild_lexical_index(
+	index = StandardRetrieval::rebuild_lexical_index(
 		op->store, standard_id, revision,
 		SP_TEMP(struct standard_retrieval_rebuild_lexical_index_opts, {
 			.progress = op->progress, .progress_ctx = op->progress_ctx }));
@@ -1917,14 +1901,14 @@ static char *action_rebuild(struct standard_operator *op, const struct sp_strv *
 	 * but only for the revision that is actually bound right now.
 	 */
 
-	active = standard_operator_active_binding(op);
+	active = op->active_binding();
 
 	if (!active && sp_err())
 		return NULL;
 
 	if (active && sp_streq(active->standard_id, standard_id) &&
 	    sp_streq(active->revision, revision) &&
-	    !standard_operator_use(op, standard_id, revision))
+	    !op->use(standard_id, revision))
 		return NULL;
 
 	return sp_fmt("Rebuilt lexical index %s; cross references %s; vector %s.",
@@ -1940,15 +1924,15 @@ static char *action_rebuild(struct standard_operator *op, const struct sp_strv *
  * @return The summary; NULL with a pending error.
  */
 
-static char *action_retrieval(struct standard_operator *op, const struct sp_strv *args)
+static char *action_retrieval(StandardOperator *op, const Strv *args)
 {
 	const char *usage = "usage: /standard retrieval [<id> <revision>] [lexical|vector|hybrid] "
 			    "[--completion <n>]";
-	struct sp_strv *rest = sp_strv_copy(args);
+	Strv *rest = args->copy();
 	const char *standard_id, *revision, *mode = NULL;
 	bool has_completion = false;
 	int64_t completion = 0;
-	ssize_t at = sp_strv_index(rest, "--completion");
+	ssize_t at = Strv::index(rest, "--completion");
 	char *summary;
 
 	if (at >= 0) {
@@ -1957,15 +1941,15 @@ static char *action_retrieval(struct standard_operator *op, const struct sp_strv
 			return static_cast<char*>(sp_raise(&StandardCommandError, "%s", usage));
 
 		has_completion = true;
-		sp_strv_pop(rest, at);
-		sp_strv_pop(rest, at);
+		rest->pop(at);
+		rest->pop(at);
 	}
 
 	if (rest->len == 1 || rest->len == 3) {
 		mode = sp_lower(rest->items[rest->len - 1]);
-		sp_strv_pop(rest, -1);
+		rest->pop(-1);
 
-		if (!sp_strv_contains(standard_store_retrieval_modes(), mode))
+		if (!(StandardStore::retrieval_modes())->contains(mode))
 			return static_cast<char*>(sp_raise(&StandardCommandError, "%s", usage));
 	}
 
@@ -1973,7 +1957,7 @@ static char *action_retrieval(struct standard_operator *op, const struct sp_strv
 		standard_id = rest->items[0];
 		revision = rest->items[1];
 	} else if (!rest->len) {
-		struct standard_binding *active = standard_operator_active_binding(op);
+		StandardBinding *active = op->active_binding();
 
 		if (!active) {
 			if (sp_err())
@@ -1990,7 +1974,7 @@ static char *action_retrieval(struct standard_operator *op, const struct sp_strv
 	}
 
 	if (mode || has_completion) {
-		sp_val *current = standard_store_load_retrieval_settings(op->store, standard_id,
+		sp_val *current = op->store->load_retrieval_settings(standard_id,
 									 revision);
 		const char *saved_mode = mode;
 		int64_t saved_completion = completion;
@@ -2010,7 +1994,7 @@ static char *action_retrieval(struct standard_operator *op, const struct sp_strv
 		if (!has_completion)
 			saved_completion = spv_get_int(current, "evidence_completion", 0);
 
-		if (standard_store_save_retrieval_settings(op->store, standard_id, revision,
+		if (op->store->save_retrieval_settings(standard_id, revision,
 							   saved_mode, saved_completion) < 0) {
 			if (sp_err_is(&FileNotFoundError) || sp_err_is(&StandardStoreError))
 				return static_cast<char*>(wrap_error(""));
@@ -2038,16 +2022,16 @@ static char *action_retrieval(struct standard_operator *op, const struct sp_strv
  * @return The report; NULL with a pending error.
  */
 
-static char *action_ingest(struct standard_operator *op, const struct sp_strv *args)
+static char *action_ingest(StandardOperator *op, const Strv *args)
 {
 	const char *pdf, *standard_id = NULL, *revision = NULL, *origin = NULL;
 	const char *reclassified = NULL, *vector_error;
 	bool retain = false, candidate = false, layout = false, allow_offload = false;
-	struct standard_ingestion_manifest *manifest;
-	struct standard_index_manifest *lexical;
-	struct standard_cross_reference_index_manifest *crossrefs;
-	struct standard_vector_index_manifest *vector;
-	struct sp_strv *options;
+	StandardIngestionManifest *manifest;
+	StandardIndexManifest *lexical;
+	StandardCrossReferenceIndexManifest *crossrefs;
+	StandardVectorIndexManifest *vector;
+	Strv *options;
 	size_t index = 0;
 
 	if (!args->len)
@@ -2056,7 +2040,7 @@ static char *action_ingest(struct standard_operator *op, const struct sp_strv *a
 				"[--retain-pdf] [--origin LICENSED_STANDARD|PUBLIC]"));
 
 	pdf = args->items[0];
-	options = sp_strv_slice(args, 1, SP_END);
+	options = Strv::slice(args, 1, SP_END);
 
 	while (index < options->len) {
 		const char *option = options->items[index];
@@ -2127,19 +2111,19 @@ static char *action_ingest(struct standard_operator *op, const struct sp_strv *a
 		return NULL;
 
 	if (origin && !sp_streq(manifest->source_origin, origin)) {
-		reclassified = standard_store_reclassify_origin(op->store, standard_id, revision,
+		reclassified = op->store->reclassify_origin(standard_id, revision,
 								origin);
 
 		if (!reclassified)
 			return NULL;
 
-		manifest = standard_store_load_manifest(op->store, standard_id, revision);
+		manifest = op->store->load_manifest(standard_id, revision);
 
 		if (!manifest)
 			return NULL;
 	}
 
-	lexical = standard_retrieval_rebuild_lexical_index(
+	lexical = StandardRetrieval::rebuild_lexical_index(
 		op->store, standard_id, revision,
 		SP_TEMP(struct standard_retrieval_rebuild_lexical_index_opts, {
 			.progress = op->progress, .progress_ctx = op->progress_ctx }));
@@ -2186,10 +2170,10 @@ static char *action_ingest(struct standard_operator *op, const struct sp_strv *a
  * @return The report; NULL with a pending error.
  */
 
-static char *action_candidates(struct standard_operator *op, const struct sp_strv *args)
+static char *action_candidates(StandardOperator *op, const Strv *args)
 {
 	const char *standard_id, *revision;
-	struct sp_strv *names, *lines;
+	Strv *names, *lines;
 
 	if (args->len != 0 && args->len != 2)
 		return static_cast<char*>(sp_raise(&StandardCommandError,
@@ -2198,7 +2182,7 @@ static char *action_candidates(struct standard_operator *op, const struct sp_str
 	if (target(op, args, &standard_id, &revision) < 0)
 		return NULL;
 
-	names = standard_store_list_candidates(op->store, standard_id, revision);
+	names = op->store->list_candidates(standard_id, revision);
 
 	if (!names)
 		return NULL;
@@ -2206,14 +2190,14 @@ static char *action_candidates(struct standard_operator *op, const struct sp_str
 	if (!names->len)
 		return sp_fmt("No candidate corpora for %s %s.", standard_id, revision);
 
-	lines = sp_strv_of(sp_fmt("Candidates for %s %s:", standard_id, revision), NULL);
+	lines = Strv::of(sp_fmt("Candidates for %s %s:", standard_id, revision), NULL);
 
 	for (size_t i = 0; i < names->len; i++)
-		sp_strv_push(lines, standard_operator_candidate_report(op, standard_id, revision,
+		lines->push(op->candidate_report(standard_id, revision,
 								       names->items[i]));
 
-	sp_strv_push(lines, "Promotion replaces the active corpus and requires operator review:");
-	sp_strv_push(lines, sp_fmt("  /standard promote-candidate %s %s %s", standard_id,
+	lines->push("Promotion replaces the active corpus and requires operator review:");
+	lines->push(sp_fmt("  /standard promote-candidate %s %s %s", standard_id,
 				   revision, names->items[0]));
 
 	return sp_join("\n", lines);
@@ -2231,10 +2215,10 @@ static char *action_candidates(struct standard_operator *op, const struct sp_str
  * @return The report; NULL with a pending error.
  */
 
-static char *action_promote(struct standard_operator *op, const struct sp_strv *args)
+static char *action_promote(StandardOperator *op, const Strv *args)
 {
-	struct standard_ingestion_manifest *previous, *manifest = NULL;
-	struct standard_binding *bound;
+	StandardIngestionManifest *previous, *manifest = NULL;
+	StandardBinding *bound;
 	const char *standard_id, *revision, *candidate_id;
 	bool unbound;
 
@@ -2246,10 +2230,10 @@ static char *action_promote(struct standard_operator *op, const struct sp_strv *
 	standard_id = args->items[0];
 	revision = args->items[1];
 	candidate_id = args->items[2];
-	previous = standard_store_load_manifest(op->store, standard_id, revision);
+	previous = op->store->load_manifest(standard_id, revision);
 
 	if (previous)
-		manifest = standard_store_promote_candidate(op->store, standard_id, revision,
+		manifest = op->store->promote_candidate(standard_id, revision,
 							    candidate_id);
 
 	if (!manifest) {
@@ -2259,7 +2243,7 @@ static char *action_promote(struct standard_operator *op, const struct sp_strv *
 		return NULL;
 	}
 
-	bound = standard_operator_active_binding(op);
+	bound = op->active_binding();
 
 	if (!bound && sp_err()) {
 		/* Already failing closed. */
@@ -2273,7 +2257,7 @@ static char *action_promote(struct standard_operator *op, const struct sp_strv *
 	unbound = !bound || (sp_streq(bound->standard_id, standard_id) &&
 			     sp_streq(bound->revision, revision));
 
-	if (unbound && standard_operator_unbind(op) < 0)
+	if (unbound && op->unbind() < 0)
 		return NULL;
 
 	return sp_fmt("Promoted %s for %s %s.\n"
@@ -2304,11 +2288,11 @@ static char *action_promote(struct standard_operator *op, const struct sp_strv *
  * @return The report; NULL with a pending error.
  */
 
-static char *action_verify(struct standard_operator *op, const struct sp_strv *args)
+static char *action_verify(StandardOperator *op, const Strv *args)
 {
 	const char *standard_id, *revision, *key;
-	struct sp_strv *lines;
-	struct sp_vec *units;
+	Strv *lines;
+	Vec *units;
 	sp_val *integrity, *report, *value, *rate, *missing, *disagreements;
 	char *agreement;
 
@@ -2320,19 +2304,19 @@ static char *action_verify(struct standard_operator *op, const struct sp_strv *a
 
 	/* Everything checked in full: this is the command that exists to find out. */
 
-	integrity = standard_store_verify_everything(op->store, standard_id, revision);
+	integrity = op->store->verify_everything(standard_id, revision);
 
 	if (!integrity)
 		return NULL;
 
-	lines = sp_strv_of(sp_fmt("Integrity of %s %s (checked in full):", standard_id,
+	lines = Strv::of(sp_fmt("Integrity of %s %s (checked in full):", standard_id,
 				  revision), NULL);
 
 	SPV_DICT_FOREACH(integrity, key, value)
-		sp_strv_push(lines, sp_fmt("  %s: %s", sp_ljust(key, 10, ' '), text_of(value)));
+		lines->push(sp_fmt("  %s: %s", sp_ljust(key, 10, ' '), text_of(value)));
 
-	sp_strv_push(lines, "");
-	units = standard_store_load_units(op->store, standard_id, revision);
+	lines->push("");
+	units = op->store->load_units(standard_id, revision);
 
 	if (!units)
 		return NULL;
@@ -2347,24 +2331,24 @@ static char *action_verify(struct standard_operator *op, const struct sp_strv *a
 	if (rate)
 		agreement = sp_fmt("%s (%.1f%%)", agreement, spv_as_float(rate, 0) * 100);
 
-	sp_strv_push(lines, sp_fmt("Contents cross-check for %s %s:", standard_id, revision));
-	sp_strv_push(lines, sp_fmt("  clauses in the contents table : %s",
+	lines->push(sp_fmt("Contents cross-check for %s %s:", standard_id, revision));
+	lines->push(sp_fmt("  clauses in the contents table : %s",
 				   text_of(spv_get(report, "contents_entries_with_a_page"))));
-	sp_strv_push(lines, sp_fmt("  clause headings detected      : %s",
+	lines->push(sp_fmt("  clause headings detected      : %s",
 				   text_of(spv_get(report, "headings_detected"))));
-	sp_strv_push(lines, sp_fmt("  comparable clauses            : %s",
+	lines->push(sp_fmt("  comparable clauses            : %s",
 				   text_of(spv_get(report, "clauses_in_both"))));
-	sp_strv_push(lines, sp_fmt("  printed-page offset           : %s",
+	lines->push(sp_fmt("  printed-page offset           : %s",
 				   text_of(spv_get(report, "printed_page_offset"))));
-	sp_strv_push(lines, agreement);
-	sp_strv_push(lines, sp_fmt("  advertised but not detected   : %zu%s", spv_len(missing),
+	lines->push(agreement);
+	lines->push(sp_fmt("  advertised but not detected   : %zu%s", spv_len(missing),
 				   spv_truthy(missing) ? sp_fmt(" %s", spv_repr(missing)) : ""));
 	disagreements = spv_get(report, "disagreements");
 
 	for (size_t i = 0; i < spv_len(disagreements); i++) {
 		sp_val *item = spv_at(disagreements, (int64_t)i);
 
-		sp_strv_push(lines, sp_fmt("    clause %s: contents p%s (= p%s) but detected p%s "
+		lines->push(sp_fmt("    clause %s: contents p%s (= p%s) but detected p%s "
 					   "(%+lld)",
 					   text_of(spv_get(item, "clause")),
 					   text_of(spv_get(item, "contents_page")),
@@ -2387,15 +2371,15 @@ static char *action_verify(struct standard_operator *op, const struct sp_strv *a
  * @return The report; NULL with a pending error.
  */
 
-static char *action_approve_bitfield(struct standard_operator *op, const struct sp_strv *args)
+static char *action_approve_bitfield(StandardOperator *op, const Strv *args)
 {
 	const char *usage = "usage: /standard approve-bitfield <id> <revision> <candidate-id> "
 			    "<verdict> <role,role,...> [--accept-link <link-id>[=ROLE]] "
 			    "[--decline-link <link-id>] [<packet-identity>]";
-	struct sp_strv *accept = sp_strv_new(), *decline = sp_strv_new(), *rest = sp_strv_new();
-	struct sp_strv *span_roles = sp_strv_new(), *pieces, *lines;
-	struct sp_map *link_roles = sp_map_new();
-	struct standard_bitfield_approval *approval;
+	Strv *accept = Strv::create(), *decline = Strv::create(), *rest = Strv::create();
+	Strv *span_roles = Strv::create(), *pieces, *lines;
+	Map *link_roles = Map::create();
+	StandardBitfieldApproval *approval;
 	size_t i = 5;
 
 	if (args->len < 5)
@@ -2416,12 +2400,12 @@ static char *action_approve_bitfield(struct standard_operator *op, const struct 
 			 */
 
 			sp_partition(args->items[i++], "=", &value, &role);
-			sp_strv_push(sp_streq(token, "--accept-link") ? accept : decline, value);
+			(sp_streq(token, "--accept-link") ? accept : decline)->push(value);
 
 			if (*role)
-				sp_map_set(link_roles, value, sp_upper(sp_strip(role)));
+				link_roles->set(value, sp_upper(sp_strip(role)));
 		} else {
-			sp_strv_push(rest, token);
+			rest->push(token);
 		}
 	}
 
@@ -2432,11 +2416,10 @@ static char *action_approve_bitfield(struct standard_operator *op, const struct 
 
 	for (size_t j = 0; j < pieces->len; j++) {
 		if (*sp_strip(pieces->items[j]))
-			sp_strv_push(span_roles, sp_strip(pieces->items[j]));
+			span_roles->push(sp_strip(pieces->items[j]));
 	}
 
-	approval = standard_approval_store_approve(
-		standard_approval_store_new(op->store), args->items[0], args->items[1],
+	approval = (StandardApprovalStore::create(op->store))->approve(args->items[0], args->items[1],
 		args->items[2], args->items[3], span_roles,
 		SP_TEMP(struct standard_approval_store_approve_opts, {
 			.packet_identity = rest->len ? rest->items[0] : NULL,
@@ -2450,23 +2433,23 @@ static char *action_approve_bitfield(struct standard_operator *op, const struct 
 		return NULL;
 	}
 
-	lines = sp_strv_of(sp_fmt("Recorded %s for %s.", approval->verdict, approval->candidate_id),
+	lines = Strv::of(sp_fmt("Recorded %s for %s.", approval->verdict, approval->candidate_id),
 			   !sp_empty(approval->supersedes) ? "Transition: REAPPROVAL"
 							   : "Transition: INITIAL_APPROVAL",
 			   sp_fmt("New event: %s", text_or_none(approval->event_id)), NULL);
 
 	if (!sp_empty(approval->supersedes))
-		sp_strv_push(lines, sp_fmt("Supersedes: %s", approval->supersedes));
+		lines->push(sp_fmt("Supersedes: %s", approval->supersedes));
 
-	sp_strv_push(lines, sp_fmt("Reviewer: %s at %s", approval->reviewer,
+	lines->push(sp_fmt("Reviewer: %s at %s", approval->reviewer,
 				   approval->reviewed_at));
-	sp_strv_push(lines, sp_fmt("Geometry: %s", approval->structure_fingerprint));
-	sp_strv_push(lines, sp_fmt("Diagram field roles: %s", sp_join(", ", approval->span_roles)));
+	lines->push(sp_fmt("Geometry: %s", approval->structure_fingerprint));
+	lines->push(sp_fmt("Diagram field roles: %s", sp_join(", ", approval->span_roles)));
 
 	for (size_t j = 0; approval->reviewed_links && j < approval->reviewed_links->len; j++) {
-		struct standard_reviewed_link *item = static_cast<struct standard_reviewed_link*>(approval->reviewed_links->items[j]);
+		StandardReviewedLink *item = static_cast<StandardReviewedLink*>(approval->reviewed_links->items[j]);
 
-		sp_strv_push(lines, sp_fmt("Normative link %s: %s (bits %lld..%lld, word %s, "
+		lines->push(sp_fmt("Normative link %s: %s (bits %lld..%lld, word %s, "
 					   "source %s)",
 					   item->link_fingerprint,
 					   item->accepted ? sp_fmt("ACCEPTED as %s", item->role)
@@ -2475,9 +2458,9 @@ static char *action_approve_bitfield(struct standard_operator *op, const struct 
 					   text_of(item->word_index), item->normative_source_id));
 	}
 
-	sp_strv_push(lines, sp_fmt("Review evidence: %s",
+	lines->push(sp_fmt("Review evidence: %s",
 				   text_or_none(approval->review_evidence_fingerprint)));
-	sp_strv_push(lines, sp_fmt("Packet identity: %s",
+	lines->push(sp_fmt("Packet identity: %s",
 				   or_str(approval->packet_identity, "none")));
 
 	return sp_join("\n", lines);
@@ -2503,13 +2486,13 @@ static bool history_refusal(void)
  * @return The report; NULL with a pending error.
  */
 
-static char *action_approval_history(struct standard_operator *op, const struct sp_strv *args)
+static char *action_approval_history(StandardOperator *op, const Strv *args)
 {
-	struct standard_approval_history *history;
-	struct sp_vec *events;
-	struct sp_map *approvals = NULL;
-	struct sp_set *active = sp_set_new();
-	struct sp_strv *lines, *keys, *carried = sp_strv_new();
+	StandardApprovalHistory *history;
+	Vec *events;
+	Map *approvals = NULL;
+	Set *active = Set::create();
+	Strv *lines, *keys, *carried = Strv::create();
 	enum evidence_status status;
 	const char *standard_id, *revision, *candidate_id, *for_target;
 	sp_val *problems = NULL;
@@ -2522,12 +2505,12 @@ static char *action_approval_history(struct standard_operator *op, const struct 
 	standard_id = args->items[0];
 	revision = args->items[1];
 	candidate_id = args->len == 3 ? args->items[2] : NULL;
-	history = standard_approval_history_new(op->store);
-	events = standard_approval_history_events(history, standard_id, revision, candidate_id);
+	history = StandardApprovalHistory::create(op->store);
+	events = history->events(standard_id, revision, candidate_id);
 
-	if (events && standard_approval_store_load(standard_approval_store_new(op->store),
+	if (events && (StandardApprovalStore::create(op->store))->load(
 						   standard_id, revision, &approvals, NULL) == 0)
-		problems = standard_approval_history_verify(history, standard_id, revision,
+		problems = history->verify(standard_id, revision,
 							    approvals);
 
 	if (!problems) {
@@ -2538,10 +2521,10 @@ static char *action_approval_history(struct standard_operator *op, const struct 
 	}
 
 	for (size_t i = 0; approvals && i < approvals->len; i++) {
-		struct standard_bitfield_approval *item = static_cast<struct standard_bitfield_approval*>(approvals->entries[i].value);
+		StandardBitfieldApproval *item = static_cast<StandardBitfieldApproval*>(approvals->entries[i].value);
 
 		if (!sp_empty(item->event_id))
-			sp_set_add(active, item->event_id);
+			Set::add(active, item->event_id);
 	}
 
 	for_target = candidate_id ? sp_fmt(" for %s", candidate_id) : "";
@@ -2555,59 +2538,59 @@ static char *action_approval_history(struct standard_operator *op, const struct 
 		return sp_fmt("No recorded approval decisions%s in %s %s.\n"
 			      "Active approvals: %zu; none names an event, so every one predates "
 			      "the history log.", for_target, standard_id, revision,
-			      sp_map_len(approvals));
+			      Map::get_len(approvals));
 
-	lines = sp_strv_of(sp_fmt("Approval history%s for %s %s:", for_target, standard_id,
+	lines = Strv::of(sp_fmt("Approval history%s for %s %s:", for_target, standard_id,
 				  revision), NULL);
 
 	for (size_t i = 0; i < events->len; i++) {
-		struct standard_approval_event *event = static_cast<struct standard_approval_event*>(events->items[i]);
+		StandardApprovalEvent *event = static_cast<StandardApprovalEvent*>(events->items[i]);
 
-		bool current = sp_set_has(active, event->event_id);
+		bool current = Set::has(active, event->event_id);
 
-		sp_strv_push(lines, sp_fmt("  %s  %s%s", event->event_id,
+		lines->push(sp_fmt("  %s  %s%s", event->event_id,
 					   approval_event_type_str(event->event_type),
 					   current ? "  [ACTIVE]" : ""));
-		sp_strv_push(lines, sp_fmt("    %s  %s  %zu role(s)  by %s at %s",
+		lines->push(sp_fmt("    %s  %s  %zu role(s)  by %s at %s",
 					   event->candidate_id, event->verdict,
 					   event->span_roles ? event->span_roles->len : 0,
 					   event->reviewer, event->approved_at));
-		sp_strv_push(lines, sp_fmt("    geometry %s", event->structure_fingerprint));
-		status = standard_approval_event_evidence_status(event);
-		sp_strv_push(lines, sp_fmt("    evidence %s (%s)",
+		lines->push(sp_fmt("    geometry %s", event->structure_fingerprint));
+		status = event->evidence_status();
+		lines->push(sp_fmt("    evidence %s (%s)",
 					   or_str(event->review_evidence_fingerprint, "-"),
 					   evidence_status_str(status)));
 
 		if (!sp_empty(event->supersedes))
-			sp_strv_push(lines, sp_fmt("    supersedes %s", event->supersedes));
+			lines->push(sp_fmt("    supersedes %s", event->supersedes));
 	}
 
-	keys = sp_strv_sorted(sp_map_keys(approvals));
+	keys = (Map::keys(approvals))->sorted();
 
 	for (size_t i = 0; i < keys->len; i++) {
-		struct standard_bitfield_approval *item = static_cast<struct standard_bitfield_approval*>(sp_map_get(approvals, keys->items[i]));
+		StandardBitfieldApproval *item = static_cast<StandardBitfieldApproval*>(approvals->get(keys->items[i]));
 
 		if (!item->event_id && (!candidate_id || sp_streq(keys->items[i], candidate_id)))
-			sp_strv_push(carried, keys->items[i]);
+			carried->push(keys->items[i]);
 	}
 
 	if (carried->len)
-		sp_strv_push(lines, sp_fmt("Active approvals predating the history log: %zu (%s)",
+		lines->push(sp_fmt("Active approvals predating the history log: %zu (%s)",
 					   carried->len, sp_join(", ", carried)));
 
 	if (!spv_len(problems)) {
-		sp_strv_push(lines, "Consistency: OK");
+		lines->push("Consistency: OK");
 	} else {
-		struct sp_strv *found = sp_strv_new();
+		Strv *found = Strv::create();
 
 		for (size_t i = 0; i < spv_len(problems); i++) {
 			sp_val *item = spv_at(problems, (int64_t)i);
 
-			sp_strv_push(found, sp_fmt("%s: %s", text_of(spv_get(item, "candidate_id")),
+			found->push(sp_fmt("%s: %s", text_of(spv_get(item, "candidate_id")),
 						   text_of(spv_get(item, "reason"))));
 		}
 
-		sp_strv_push(lines, sp_fmt("Consistency: %s", sp_join("; ", found)));
+		lines->push(sp_fmt("Consistency: %s", sp_join("; ", found)));
 	}
 
 	return sp_join("\n", lines);
@@ -2624,13 +2607,13 @@ static char *action_approval_history(struct standard_operator *op, const struct 
  * @return The report; NULL with a pending error.
  */
 
-static char *action_migrate(struct standard_operator *op, const struct sp_strv *args)
+static char *action_migrate(StandardOperator *op, const Strv *args)
 {
-	struct standard_approval_store *approvals;
-	struct standard_approval_history *history;
-	struct sp_vec *before;
-	struct sp_map *active = NULL;
-	struct sp_strv *rest = sp_strv_new(), *lines;
+	StandardApprovalStore *approvals;
+	StandardApprovalHistory *history;
+	Vec *before;
+	Map *active = NULL;
+	Strv *rest = Strv::create(), *lines;
 	const char *standard_id, *revision;
 	sp_val *planned = NULL;
 	size_t legacy = 0, count;
@@ -2649,7 +2632,7 @@ static char *action_migrate(struct standard_operator *op, const struct sp_strv *
 					"unknown option %s for /standard migrate-approval-history",
 					token));
 
-		sp_strv_push(rest, token);
+		rest->push(token);
 	}
 
 	if (rest->len != 2)
@@ -2659,13 +2642,13 @@ static char *action_migrate(struct standard_operator *op, const struct sp_strv *
 
 	standard_id = rest->items[0];
 	revision = rest->items[1];
-	approvals = standard_approval_store_new(op->store);
-	history = standard_approval_history_new(op->store);
-	before = standard_approval_history_events(history, standard_id, revision, NULL);
+	approvals = StandardApprovalStore::create(op->store);
+	history = StandardApprovalHistory::create(op->store);
+	before = history->events(standard_id, revision, NULL);
 
-	if (before && standard_approval_store_load(approvals, standard_id, revision, &active,
+	if (before && approvals->load(standard_id, revision, &active,
 						   NULL) == 0)
-		planned = standard_approval_store_migrate_history(approvals, standard_id, revision,
+		planned = approvals->migrate_history(standard_id, revision,
 								  !apply);
 
 	if (!planned) {
@@ -2696,9 +2679,9 @@ static char *action_migrate(struct standard_operator *op, const struct sp_strv *
 		return text;
 	}
 
-	lines = sp_strv_of(
+	lines = Strv::of(
 		sp_fmt("Approval-history migration plan for %s %s:", standard_id, revision),
-		sp_fmt("  Active approvals                     : %zu", sp_map_len(active)),
+		sp_fmt("  Active approvals                     : %zu", Map::get_len(active)),
 		sp_fmt("  Existing historical events           : %zu", before->len),
 		sp_fmt("  Approvals requiring migration        : %zu", count),
 		sp_fmt("  Events to create                     : %zu", count),
@@ -2709,19 +2692,19 @@ static char *action_migrate(struct standard_operator *op, const struct sp_strv *
 		sp_val *item = spv_at(planned, (int64_t)i);
 		sp_val *evidence = spv_get(item, "review_evidence_fingerprint");
 
-		sp_strv_push(lines, sp_fmt("  %s  %s  %s role(s)  by %s at %s",
+		lines->push(sp_fmt("  %s  %s  %s role(s)  by %s at %s",
 					   text_of(spv_get(item, "candidate_id")),
 					   text_of(spv_get(item, "verdict")),
 					   text_of(spv_get(item, "roles")),
 					   text_of(spv_get(item, "reviewer")),
 					   text_of(spv_get(item, "approved_at"))));
-		sp_strv_push(lines, sp_fmt("    evidence %s%s",
+		lines->push(sp_fmt("    evidence %s%s",
 					   spv_truthy(evidence) ? text_of(evidence) : "<none>",
 					   spv_truthy(evidence) ? ""
 								: "  (predates evidence binding)"));
 	}
 
-	sp_strv_push(lines, count ? "Nothing was written. Re-run with --apply to record these."
+	lines->push(count ? "Nothing was written. Re-run with --apply to record these."
 				  : "Nothing to migrate; every approval is already recorded.");
 
 	return sp_join("\n", lines);
@@ -2746,11 +2729,11 @@ static char *action_migrate(struct standard_operator *op, const struct sp_strv *
  */
 
 char *standard_commands_handle_standard_command(const char *command,
-						struct standard_operator *op)
+						StandardOperator *op)
 {
-	struct sp_strv *parts = sp_shlex_split(command), *args;
+	Strv *parts = sp_shlex_split(command), *args;
 	const char *action;
-	struct standard_binding *binding;
+	StandardBinding *binding;
 
 	if (!parts) {
 		if (sp_err_is(&ValueError))
@@ -2766,7 +2749,7 @@ char *standard_commands_handle_standard_command(const char *command,
 		return static_cast<char*>(sp_raise(&StandardCommandError, "%s", standard_commands_standard_usage()));
 
 	action = parts->items[1];
-	args = sp_strv_slice(parts, 2, SP_END);
+	args = Strv::slice(parts, 2, SP_END);
 
 	if (sp_streq(action, "list")) {
 		if (args->len)
@@ -2787,7 +2770,7 @@ char *standard_commands_handle_standard_command(const char *command,
 			return static_cast<char*>(sp_raise(&StandardCommandError,
 					"usage: /standard use <id> <revision>"));
 
-		binding = standard_operator_use(op, args->items[0], args->items[1]);
+		binding = op->use(args->items[0], args->items[1]);
 
 		if (!binding)
 			return NULL;
@@ -2799,7 +2782,7 @@ char *standard_commands_handle_standard_command(const char *command,
 		if (args->len)
 			return static_cast<char*>(sp_raise(&StandardCommandError, "usage: /standard unbind"));
 
-		if (standard_operator_unbind(op) < 0)
+		if (op->unbind() < 0)
 			return NULL;
 
 		return sp_strdup("Standard binding cleared.");
@@ -2810,7 +2793,7 @@ char *standard_commands_handle_standard_command(const char *command,
 			return static_cast<char*>(sp_raise(&StandardCommandError,
 					"usage: /standard add <id> <revision>"));
 
-		binding = standard_operator_add_companion(op, args->items[0], args->items[1]);
+		binding = op->add_companion(args->items[0], args->items[1]);
 
 		if (!binding)
 			return NULL;
@@ -2823,7 +2806,7 @@ char *standard_commands_handle_standard_command(const char *command,
 		if (args->len != 1)
 			return static_cast<char*>(sp_raise(&StandardCommandError, "usage: /standard drop <id>"));
 
-		if (!standard_operator_drop_companion(op, args->items[0])) {
+		if (!op->drop_companion(args->items[0])) {
 			if (sp_err())
 				return NULL;
 
@@ -2905,27 +2888,27 @@ char *standard_commands_handle_standard_command(const char *command,
  */
 
 struct standard_commands_load_structure_set_result *
-standard_commands_load_structure_set(struct standard_store *store, const char *standard_id,
+standard_commands_load_structure_set(StandardStore *store, const char *standard_id,
 				     const char *revision)
 {
 	struct standard_commands_load_structure_set_result *result;
-	struct standard_structure_manifest *manifest = NULL;
-	struct standard_ingestion_manifest *corpus;
-	struct standard_structure_set *structures;
-	struct sp_vec *units;
+	StandardStructureManifest *manifest = NULL;
+	StandardIngestionManifest *corpus;
+	StandardStructureSet *structures;
+	Vec *units;
 	char *directory, *text, *fingerprint;
 	sp_val *layout;
 
-	if (standard_structure_store_load(standard_structure_store_new(store), standard_id,
+	if ((StandardStructureStore::create(store))->load(standard_id,
 					  revision, &manifest, NULL) < 0)
 		return NULL;
 
-	corpus = standard_store_verify_corpus(store, standard_id, revision, false);
+	corpus = store->verify_corpus(standard_id, revision, false);
 
 	if (!corpus)
 		return NULL;
 
-	directory = standard_store_revision_dir(store, standard_id, revision, false);
+	directory = StandardStoreRevision::dir(store, standard_id, revision, false);
 
 	if (!directory)
 		return NULL;
@@ -2940,7 +2923,7 @@ standard_commands_load_structure_set(struct standard_store *store, const char *s
 	if (sp_err())
 		return NULL;
 
-	units = standard_store_load_units(store, standard_id, revision);
+	units = store->load_units(standard_id, revision);
 
 	if (!units)
 		return NULL;

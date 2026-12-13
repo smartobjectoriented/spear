@@ -131,7 +131,7 @@ bool state_source_parse(const char *text, enum state_source *out)
  * @return Its lower-case name, e.g. "plan_step_added".
  */
 
-const char *state_event_type_str(enum state_event_type type)
+const char *StateEvent::type_str(enum state_event_type type)
 {
 	if ((size_t)type >= SP_ARRAY_LEN(state_event_type_names))
 		return "unknown";
@@ -147,7 +147,7 @@ const char *state_event_type_str(enum state_event_type type)
  * @return False when text names no event type.
  */
 
-bool state_event_type_parse(const char *text, enum state_event_type *out)
+bool StateEvent::type_parse(const char *text, enum state_event_type *out)
 {
 	int found = enum_lookup(state_event_type_names, SP_ARRAY_LEN(state_event_type_names),
 				text);
@@ -199,7 +199,7 @@ bool terminal_status_parse(const char *text, enum terminal_status *out)
  * @return Its lower-case name, e.g. "active".
  */
 
-const char *plan_step_status_str(enum plan_step_status status)
+const char *PlanStep::status_str(enum plan_step_status status)
 {
 	return plan_step_status_names[status];
 }
@@ -212,7 +212,7 @@ const char *plan_step_status_str(enum plan_step_status status)
  * @return False when text names no plan step status.
  */
 
-bool plan_step_status_parse(const char *text, enum plan_step_status *out)
+bool PlanStep::status_parse(const char *text, enum plan_step_status *out)
 {
 	int found = enum_lookup(plan_step_status_names, SP_ARRAY_LEN(plan_step_status_names),
 				text);
@@ -459,9 +459,9 @@ static int required_int(const sp_val *data, const char *name, int64_t minimum, i
  * @exception StateTransitionError when the field is not such a list.
  */
 
-static struct sp_strv *string_tuple(const sp_val *data, const char *name)
+static Strv *string_tuple(const sp_val *data, const char *name)
 {
-	struct sp_strv *found = sp_strv_new();
+	Strv *found = Strv::create();
 	const sp_val *value;
 	sp_val *item;
 
@@ -477,13 +477,13 @@ static struct sp_strv *string_tuple(const sp_val *data, const char *name)
 		if (!spv_is_str(item) || !*sp_strip(spv_as_str(item)))
 			goto invalid;
 
-		sp_strv_push(found, spv_as_str(item));
+		found->push(spv_as_str(item));
 	}
 
 	return found;
 
 invalid:
-	return static_cast<struct sp_strv*>(sp_raise(&StateTransitionError, "%s must be a list of non-empty strings", name));
+	return static_cast<Strv*>(sp_raise(&StateTransitionError, "%s must be a list of non-empty strings", name));
 }
 
 /**
@@ -504,12 +504,12 @@ invalid:
  *            not a dict, or data is not JSON-compatible.
  */
 
-struct state_event *state_event_new(enum state_event_type event_type, const char *task_id,
-				    enum state_source source, const sp_val *data,
-				    const char *event_id, const char *timestamp_text,
-				    const sp_val *monotonic)
+StateEvent *StateEvent::create_(enum state_event_type event_type, const char *task_id,
+					enum state_source source, const sp_val *data,
+					const char *event_id, const char *timestamp_text,
+					const sp_val *monotonic)
 {
-	struct state_event *event;
+	StateEvent *event;
 	const char *reason;
 	char *text;
 
@@ -517,13 +517,13 @@ struct state_event *state_event_new(enum state_event_type event_type, const char
 		event_id = opaque_id("stateevt");
 
 	if (sp_empty(task_id))
-		return static_cast<struct state_event*>(sp_raise(&StateTransitionError, "event task_id must be a non-empty string"));
+		return static_cast<StateEvent*>(sp_raise(&StateTransitionError, "event task_id must be a non-empty string"));
 
 	if (!*event_id)
-		return static_cast<struct state_event*>(sp_raise(&StateTransitionError, "event_id must be a non-empty string"));
+		return static_cast<StateEvent*>(sp_raise(&StateTransitionError, "event_id must be a non-empty string"));
 
 	if (data && !spv_is_dict(data))
-		return static_cast<struct state_event*>(sp_raise(&StateTransitionError, "event data must be a mapping"));
+		return static_cast<StateEvent*>(sp_raise(&StateTransitionError, "event data must be a mapping"));
 
 	/*
 	 * The JSON round trip gives the event an independent, JSON-compatible
@@ -541,18 +541,18 @@ struct state_event *state_event_new(enum state_event_type event_type, const char
 		reason = sp_strdup(sp_err_msg());
 		sp_err_clear();
 
-		return static_cast<struct state_event*>(sp_raise(&StateTransitionError, "event data is not JSON-compatible: %s",
+		return static_cast<StateEvent*>(sp_raise(&StateTransitionError, "event data is not JSON-compatible: %s",
 				reason));
 	}
 
-	event = SP_NEW(struct state_event);
+	event = SP_NEW(StateEvent);
 	event->event_type = event_type;
 	event->task_id = sp_strdup(task_id);
 	event->source = source;
 	event->data = sp_json_loads(text);
 	event->event_id = sp_strdup(event_id);
-	event->timestamp = timestamp_text ? sp_strdup(timestamp_text) : timestamp();
-	event->monotonic_ns = monotonic ? spv_as_int(monotonic, 0) : monotonic_ns();
+	event->timestamp = timestamp_text ? sp_strdup(timestamp_text) : ::timestamp();
+	event->monotonic_ns = monotonic ? spv_as_int(monotonic, 0) : ::monotonic_ns();
 
 	if (!event->data && sp_err())
 		return NULL;
@@ -568,31 +568,30 @@ struct state_event *state_event_new(enum state_event_type event_type, const char
  * @param source      Who asserts it.
  * @param data        Payload dict, one key per fact; NULL for an empty one.
  * @return The event; NULL with a pending error.
- * @exception StateTransitionError as state_event_new().
+ * @exception StateTransitionError as StateEvent::create_().
  */
 
-struct state_event *state_event_create(enum state_event_type event_type, const char *task_id,
+StateEvent *StateEvent::create(enum state_event_type event_type, const char *task_id,
 				       enum state_source source, const sp_val *data)
 {
-	return state_event_new(event_type, task_id, source, data, NULL, NULL, NULL);
+	return StateEvent::create_(event_type, task_id, source, data, NULL, NULL, NULL);
 }
 
 /**
  * @brief The event as a dict, for the event log.
  *
- * @param self  Event.
  * @return {"event_id", "event_type", "task_id", "source", "timestamp",
  *         "monotonic_ns", "data"}; NULL with a pending error.
  * @exception SerializationError when the payload is not JSON-compatible.
  */
 
-sp_val *state_event_to_val(const struct state_event *self)
+sp_val *StateEvent::to_val() const
 {
 	const char *reason;
 	sp_val *data;
 	char *text;
 
-	text = sp_json_dumps_ex(self->data, SP_JSON_UNICODE, -1);
+	text = sp_json_dumps_ex(this->data, SP_JSON_UNICODE, -1);
 	data = text ? sp_json_loads(text) : NULL;
 
 	if (sp_err()) {
@@ -607,25 +606,25 @@ sp_val *state_event_to_val(const struct state_event *self)
 				reason));
 	}
 
-	return spv_dict_of("event_id", spv_str(self->event_id),
-			   "event_type", spv_str(state_event_type_str(self->event_type)),
-			   "task_id", spv_str(self->task_id),
-			   "source", spv_str(state_source_str(self->source)),
-			   "timestamp", spv_str(self->timestamp),
-			   "monotonic_ns", spv_int(self->monotonic_ns),
+	return spv_dict_of("event_id", spv_str(this->event_id),
+			   "event_type", spv_str(StateEvent::type_str(this->event_type)),
+			   "task_id", spv_str(this->task_id),
+			   "source", spv_str(state_source_str(this->source)),
+			   "timestamp", spv_str(this->timestamp),
+			   "monotonic_ns", spv_int(this->monotonic_ns),
 			   "data", data, NULL);
 }
 
 /**
  * @brief Restores an event from its dict form.
  *
- * @param raw  What state_event_to_val() produced; unknown keys are ignored.
+ * @param raw  What StateEvent::to_val() produced; unknown keys are ignored.
  * @return The event; NULL with a pending error.
  * @exception SerializationError when raw is not a dict, a field is missing or
  *            mistyped, or the event fails validation.
  */
 
-struct state_event *state_event_from_val(const sp_val *raw)
+StateEvent *StateEvent::from_val(const sp_val *raw)
 {
 	static const char *const required[] = {
 		"event_type", "source", "task_id", "event_id", "timestamp", "monotonic_ns",
@@ -633,12 +632,12 @@ struct state_event *state_event_from_val(const sp_val *raw)
 	enum state_event_type event_type = STATE_EVENT_TYPE_TASK_STARTED;
 	enum state_source source = STATE_SOURCE_USER;
 	const sp_val *task_id, *event_id, *timestamp_val, *monotonic, *data;
-	struct state_event *event;
+	StateEvent *event;
 	const char *reason;
 	size_t i;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct state_event*>(sp_raise(&SerializationError, "event must be an object"));
+		return static_cast<StateEvent*>(sp_raise(&SerializationError, "event must be an object"));
 
 	/* The fields are looked up in order; the first failure names the event's fault. */
 
@@ -646,16 +645,16 @@ struct state_event *state_event_from_val(const sp_val *raw)
 		const sp_val *value = spv_get(raw, required[i]);
 
 		if (!spv_has(raw, required[i]))
-			return static_cast<struct state_event*>(sp_raise(&SerializationError, "malformed state event: '%s'",
+			return static_cast<StateEvent*>(sp_raise(&SerializationError, "malformed state event: '%s'",
 					required[i]));
 
-		if (i == 0 && !state_event_type_parse(spv_as_str(value), &event_type))
-			return static_cast<struct state_event*>(sp_raise(&SerializationError,
+		if (i == 0 && !StateEvent::type_parse(spv_as_str(value), &event_type))
+			return static_cast<StateEvent*>(sp_raise(&SerializationError,
 					"malformed state event: %s is not a valid StateEventType",
 					spv_repr(value)));
 
 		if (i == 1 && !state_source_parse(spv_as_str(value), &source))
-			return static_cast<struct state_event*>(sp_raise(&SerializationError,
+			return static_cast<StateEvent*>(sp_raise(&SerializationError,
 					"malformed state event: %s is not a valid StateSource",
 					spv_repr(value)));
 	}
@@ -667,10 +666,10 @@ struct state_event *state_event_from_val(const sp_val *raw)
 	data = spv_has(raw, "data") ? spv_get(raw, "data") : spv_dict();
 
 	if (!spv_is_str(timestamp_val) || !*spv_as_str(timestamp_val))
-		return static_cast<struct state_event*>(sp_raise(&SerializationError, "event timestamp must be a non-empty string"));
+		return static_cast<StateEvent*>(sp_raise(&SerializationError, "event timestamp must be a non-empty string"));
 
 	if (!spv_is_int(monotonic))
-		return static_cast<struct state_event*>(sp_raise(&SerializationError, "event monotonic_ns must be an integer"));
+		return static_cast<StateEvent*>(sp_raise(&SerializationError, "event monotonic_ns must be an integer"));
 
 	/*
 	 * Construction validates the payload again; a rejection here is a
@@ -678,22 +677,22 @@ struct state_event *state_event_from_val(const sp_val *raw)
 	 */
 
 	if (!spv_is_str(task_id))
-		return static_cast<struct state_event*>(sp_raise(&SerializationError, "event task_id must be a non-empty string"));
+		return static_cast<StateEvent*>(sp_raise(&SerializationError, "event task_id must be a non-empty string"));
 
 	if (!spv_is_str(event_id))
-		return static_cast<struct state_event*>(sp_raise(&SerializationError, "event_id must be a non-empty string"));
+		return static_cast<StateEvent*>(sp_raise(&SerializationError, "event_id must be a non-empty string"));
 
 	if (!spv_is_dict(data))
-		return static_cast<struct state_event*>(sp_raise(&SerializationError, "event data must be a mapping"));
+		return static_cast<StateEvent*>(sp_raise(&SerializationError, "event data must be a mapping"));
 
-	event = state_event_new(event_type, spv_as_str(task_id), source, data,
+	event = StateEvent::create_(event_type, spv_as_str(task_id), source, data,
 				spv_as_str(event_id), spv_as_str(timestamp_val), monotonic);
 
 	if (!event && sp_err_is(&WorkingStateError)) {
 		reason = sp_strdup(sp_err_msg());
 		sp_err_clear();
 
-		return static_cast<struct state_event*>(sp_raise(&SerializationError, "%s", reason));
+		return static_cast<StateEvent*>(sp_raise(&SerializationError, "%s", reason));
 	}
 
 	return event;
@@ -705,16 +704,16 @@ struct state_event *state_event_from_val(const sp_val *raw)
  * @return The step; step_id and description are for the caller to fill.
  */
 
-struct plan_step *plan_step_new(void)
+PlanStep *PlanStep::create()
 {
-	struct plan_step *step = SP_NEW(struct plan_step);
+	PlanStep *step = SP_NEW(PlanStep);
 
 	step->step_id = "";
 	step->description = "";
 	step->status = PLAN_STEP_STATUS_PENDING;
-	step->evidence_action_ids = sp_strv_new();
-	step->dependencies = sp_strv_new();
-	step->completion_criteria = sp_strv_new();
+	step->evidence_action_ids = Strv::create();
+	step->dependencies = Strv::create();
+	step->completion_criteria = Strv::create();
 	step->requires_evidence = false;
 
 	return step;
@@ -726,9 +725,9 @@ struct plan_step *plan_step_new(void)
  * @return The record, for the caller to fill.
  */
 
-struct plan_revision *plan_revision_new(void)
+PlanRevision *PlanRevision::create()
 {
-	struct plan_revision *revision = SP_NEW(struct plan_revision);
+	PlanRevision *revision = SP_NEW(PlanRevision);
 
 	revision->step_id = "";
 	revision->prior_description = "";
@@ -746,9 +745,9 @@ struct plan_revision *plan_revision_new(void)
  * @return The record, for the caller to fill.
  */
 
-struct discovery *discovery_new(void)
+Discovery *Discovery::create()
 {
-	struct discovery *found = SP_NEW(struct discovery);
+	Discovery *found = SP_NEW(Discovery);
 
 	found->summary = "";
 
@@ -761,9 +760,9 @@ struct discovery *discovery_new(void)
  * @return The record, for the caller to fill.
  */
 
-struct working_state_decision *working_state_decision_new(void)
+WorkingStateDecision *WorkingStateDecision::create()
 {
-	struct working_state_decision *decision = SP_NEW(struct working_state_decision);
+	WorkingStateDecision *decision = SP_NEW(WorkingStateDecision);
 
 	decision->summary = "";
 
@@ -776,9 +775,9 @@ struct working_state_decision *working_state_decision_new(void)
  * @return The record, for the caller to fill.
  */
 
-struct action_record *action_record_new(void)
+ActionRecord *ActionRecord::create()
 {
-	struct action_record *record = SP_NEW(struct action_record);
+	ActionRecord *record = SP_NEW(ActionRecord);
 
 	record->action_id = "";
 	record->name = "";
@@ -794,9 +793,9 @@ struct action_record *action_record_new(void)
  * @return The record, for the caller to fill.
  */
 
-struct failure_record *failure_record_new(void)
+FailureRecord *FailureRecord::create()
 {
-	struct failure_record *record = SP_NEW(struct failure_record);
+	FailureRecord *record = SP_NEW(FailureRecord);
 
 	record->failure_id = "";
 	record->category = "";
@@ -813,9 +812,9 @@ struct failure_record *failure_record_new(void)
  * @return The record, for the caller to fill.
  */
 
-struct verification_record *verification_record_new(void)
+VerificationRecord *VerificationRecord::create()
 {
-	struct verification_record *record = SP_NEW(struct verification_record);
+	VerificationRecord *record = SP_NEW(VerificationRecord);
 
 	record->verification_id = "";
 	record->kind = "";
@@ -833,9 +832,9 @@ struct verification_record *verification_record_new(void)
  * @return The record, for the caller to fill.
  */
 
-struct review_record *review_record_new(void)
+ReviewRecord *ReviewRecord::create()
 {
-	struct review_record *record = SP_NEW(struct review_record);
+	ReviewRecord *record = SP_NEW(ReviewRecord);
 
 	record->review_id = "";
 	record->verdict = "";
@@ -890,34 +889,34 @@ static bool grounded_action_source(enum state_source source)
  * @exception StateTransitionError when task_id is empty.
  */
 
-struct working_state *working_state_new(const char *task_id)
+WorkingState *WorkingState::create(const char *task_id)
 {
-	struct working_state *state;
+	WorkingState *state;
 
 	if (sp_empty(task_id))
-		return static_cast<struct working_state*>(sp_raise(&StateTransitionError, "task_id must be a non-empty string"));
+		return static_cast<WorkingState*>(sp_raise(&StateTransitionError, "task_id must be a non-empty string"));
 
-	state = SP_NEW(struct working_state);
+	state = SP_NEW(WorkingState);
 	state->task_id = sp_strdup(task_id);
 	state->objective = "";
-	state->user_constraints = sp_strv_new();
-	state->acceptance_criteria = sp_strv_new();
-	state->plan_steps = sp_map_new();
-	state->plan_revisions = sp_vec_new();
-	state->discoveries = sp_vec_new();
-	state->decisions = sp_vec_new();
-	state->files_read = sp_set_new();
-	state->modified_files = sp_set_new();
-	state->created_files = sp_set_new();
-	state->deleted_files = sp_set_new();
-	state->actions = sp_vec_new();
-	state->failures = sp_map_new();
-	state->verifications = sp_vec_new();
-	state->reviews = sp_vec_new();
-	state->mutation_action_ids = sp_set_new();
+	state->user_constraints = Strv::create();
+	state->acceptance_criteria = Strv::create();
+	state->plan_steps = Map::create();
+	state->plan_revisions = Vec::create();
+	state->discoveries = Vec::create();
+	state->decisions = Vec::create();
+	state->files_read = Set::create();
+	state->modified_files = Set::create();
+	state->created_files = Set::create();
+	state->deleted_files = Set::create();
+	state->actions = Vec::create();
+	state->failures = Map::create();
+	state->verifications = Vec::create();
+	state->reviews = Vec::create();
+	state->mutation_action_ids = Set::create();
 	state->terminal_status = TERMINAL_STATUS_RUNNING;
-	state->events = sp_vec_new();
-	state->applied_event_ids = sp_set_new();
+	state->events = Vec::create();
+	state->applied_event_ids = Set::create();
 
 	return state;
 }
@@ -934,23 +933,23 @@ struct working_state *working_state_new(const char *task_id)
  *            limit is not a positive int.
  */
 
-struct working_state *working_state_start(const char *task_id, const char *objective,
+WorkingState *WorkingState::start(const char *task_id, const char *objective,
 					  const sp_val *max_model_rounds,
 					  const sp_val *max_tool_actions)
 {
-	struct working_state *state = working_state_new(task_id);
-	struct state_event *event;
+	WorkingState *state = WorkingState::create(task_id);
+	StateEvent *event;
 
 	if (!state)
 		return NULL;
 
-	event = state_event_create(STATE_EVENT_TYPE_TASK_STARTED, task_id, STATE_SOURCE_USER,
+	event = StateEvent::create(STATE_EVENT_TYPE_TASK_STARTED, task_id, STATE_SOURCE_USER,
 				   spv_dict_of("objective", spv_str(objective),
 					       "max_model_rounds", spv_copy(max_model_rounds),
 					       "max_tool_actions", spv_copy(max_tool_actions),
 					       NULL));
 
-	if (!event || working_state_apply(state, event) < 0)
+	if (!event || state->apply(event) < 0)
 		return NULL;
 
 	return state;
@@ -961,20 +960,20 @@ struct working_state *working_state_start(const char *task_id, const char *objec
  *
  * @param self    State.
  * @param status  Status wanted.
- * @return The steps (struct plan_step *).
+ * @return The steps (PlanStep *).
  */
 
-static struct sp_vec *steps_with_status(const struct working_state *self,
+static Vec *steps_with_status(const WorkingState *self,
 					enum plan_step_status status)
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t i;
 
 	for (i = 0; i < self->plan_steps->len; i++) {
-		struct plan_step *step = static_cast<struct plan_step*>(self->plan_steps->entries[i].value);
+		PlanStep *step = static_cast<PlanStep*>(self->plan_steps->entries[i].value);
 
 		if (step->status == status)
-			sp_vec_push(found, step);
+			found->push(step);
 	}
 
 	return found;
@@ -983,52 +982,48 @@ static struct sp_vec *steps_with_status(const struct working_state *self,
 /**
  * @brief The plan steps already completed, in plan order.
  *
- * @param self  State.
- * @return The steps (struct plan_step *).
+ * @return The steps (PlanStep *).
  */
 
-struct sp_vec *working_state_completed_steps(const struct working_state *self)
+Vec *WorkingState::completed_steps() const
 {
-	return steps_with_status(self, PLAN_STEP_STATUS_COMPLETED);
+	return steps_with_status(this, PLAN_STEP_STATUS_COMPLETED);
 }
 
 /**
  * @brief The plan steps not started yet, in plan order.
  *
- * @param self  State.
- * @return The steps (struct plan_step *).
+ * @return The steps (PlanStep *).
  */
 
-struct sp_vec *working_state_pending_steps(const struct working_state *self)
+Vec *WorkingState::pending_steps() const
 {
-	return steps_with_status(self, PLAN_STEP_STATUS_PENDING);
+	return steps_with_status(this, PLAN_STEP_STATUS_PENDING);
 }
 
 /**
  * @brief The plan steps that are blocked, in plan order.
  *
- * @param self  State.
- * @return The steps (struct plan_step *).
+ * @return The steps (PlanStep *).
  */
 
-struct sp_vec *working_state_blocked_steps(const struct working_state *self)
+Vec *WorkingState::blocked_steps() const
 {
-	return steps_with_status(self, PLAN_STEP_STATUS_BLOCKED);
+	return steps_with_status(this, PLAN_STEP_STATUS_BLOCKED);
 }
 
 /**
  * @brief The one active plan step.
  *
- * @param self  State.
  * @return The step, or NULL when none is active.
  */
 
-struct plan_step *working_state_current_step(const struct working_state *self)
+PlanStep *WorkingState::current_step() const
 {
 	size_t i;
 
-	for (i = 0; i < self->plan_steps->len; i++) {
-		struct plan_step *step = static_cast<struct plan_step*>(self->plan_steps->entries[i].value);
+	for (i = 0; i < this->plan_steps->len; i++) {
+		PlanStep *step = static_cast<PlanStep*>(this->plan_steps->entries[i].value);
 
 		if (step->status == PLAN_STEP_STATUS_ACTIVE)
 			return step;
@@ -1040,20 +1035,19 @@ struct plan_step *working_state_current_step(const struct working_state *self)
 /**
  * @brief The recorded failures nothing has resolved yet.
  *
- * @param self  State.
- * @return The failures (struct failure_record *), in recording order.
+ * @return The failures (FailureRecord *), in recording order.
  */
 
-struct sp_vec *working_state_unresolved_failures(const struct working_state *self)
+Vec *WorkingState::unresolved_failures() const
 {
-	struct sp_vec *found = sp_vec_new();
+	Vec *found = Vec::create();
 	size_t i;
 
-	for (i = 0; i < self->failures->len; i++) {
-		struct failure_record *failure = static_cast<struct failure_record*>(self->failures->entries[i].value);
+	for (i = 0; i < this->failures->len; i++) {
+		FailureRecord *failure = static_cast<FailureRecord*>(this->failures->entries[i].value);
 
 		if (!failure->resolved)
-			sp_vec_push(found, failure);
+			found->push(failure);
 	}
 
 	return found;
@@ -1065,11 +1059,10 @@ struct sp_vec *working_state_unresolved_failures(const struct working_state *sel
  * Older generations describe code that has since changed, and a verification
  * whose coverage is "none" covers nothing: neither counts.
  *
- * @param self  State.
  * @return The outcome, NOT_RUN when no verification counts.
  */
 
-enum verification_outcome working_state_verification_outcome(const struct working_state *self)
+enum verification_outcome WorkingState::verification_outcome() const
 {
 	enum verification_outcome outcome = VERIFICATION_OUTCOME_NOT_RUN;
 	size_t i;
@@ -1079,11 +1072,11 @@ enum verification_outcome working_state_verification_outcome(const struct workin
 	 * anything older describes code that has since changed.
 	 */
 
-	for (i = 0; i < self->verifications->len; i++) {
-		struct verification_record *item =
-			SP_VEC_AT(struct verification_record, self->verifications, i);
+	for (i = 0; i < this->verifications->len; i++) {
+		VerificationRecord *item =
+			SP_VEC_AT(VerificationRecord, this->verifications, i);
 
-		if (item->mutation_generation == self->mutation_generation &&
+		if (item->mutation_generation == this->mutation_generation &&
 		    !sp_streq(item->coverage, "none"))
 			outcome = item->outcome;
 	}
@@ -1094,18 +1087,17 @@ enum verification_outcome working_state_verification_outcome(const struct workin
 /**
  * @brief The latest review of the current mutation generation.
  *
- * @param self  State.
  * @return The review, or NULL when the current generation was not reviewed.
  */
 
-struct review_record *working_state_current_review(const struct working_state *self)
+ReviewRecord *WorkingState::current_review() const
 {
 	size_t i;
 
-	for (i = self->reviews->len; i > 0; i--) {
-		struct review_record *item = SP_VEC_AT(struct review_record, self->reviews, i - 1);
+	for (i = this->reviews->len; i > 0; i--) {
+		ReviewRecord *item = SP_VEC_AT(ReviewRecord, this->reviews, i - 1);
 
-		if (item->mutation_generation == self->mutation_generation)
+		if (item->mutation_generation == this->mutation_generation)
 			return item;
 	}
 
@@ -1115,13 +1107,12 @@ struct review_record *working_state_current_review(const struct working_state *s
 /**
  * @brief Whether the current generation was accepted without blockers.
  *
- * @param self  State.
  * @return True when the current review's verdict is "accept" with no blocking finding.
  */
 
-bool working_state_current_review_accepted(const struct working_state *self)
+bool WorkingState::current_review_accepted() const
 {
-	struct review_record *review = working_state_current_review(self);
+	ReviewRecord *review = this->current_review();
 
 	return review && sp_streq(review->verdict, "accept") && review->blocking_count == 0;
 }
@@ -1129,24 +1120,23 @@ bool working_state_current_review_accepted(const struct working_state *self)
 /**
  * @brief Every file the task read, changed or made a discovery about.
  *
- * @param self  State.
  * @return A fresh set of paths.
  */
 
-struct sp_set *working_state_relevant_files(const struct working_state *self)
+Set *WorkingState::relevant_files() const
 {
-	struct sp_set *paths = sp_set_copy(self->files_read);
+	Set *paths = this->files_read->copy();
 	size_t i;
 
-	sp_set_update(paths, self->modified_files);
-	sp_set_update(paths, self->created_files);
-	sp_set_update(paths, self->deleted_files);
+	paths->update(this->modified_files);
+	paths->update(this->created_files);
+	paths->update(this->deleted_files);
 
-	for (i = 0; i < self->discoveries->len; i++) {
-		struct discovery *item = SP_VEC_AT(struct discovery, self->discoveries, i);
+	for (i = 0; i < this->discoveries->len; i++) {
+		Discovery *item = SP_VEC_AT(Discovery, this->discoveries, i);
 
 		if (!sp_empty(item->file_path))
-			sp_set_add(paths, item->file_path);
+			Set::add(paths, item->file_path);
 	}
 
 	return paths;
@@ -1159,9 +1149,9 @@ struct sp_set *working_state_relevant_files(const struct working_state *self)
  * @return The copy; its lists are shared with the original.
  */
 
-static struct plan_step *plan_step_copy(const struct plan_step *step)
+static PlanStep *plan_step_copy(const PlanStep *step)
 {
-	struct plan_step *copy = SP_NEW(struct plan_step);
+	PlanStep *copy = SP_NEW(PlanStep);
 
 	*copy = *step;
 
@@ -1176,12 +1166,12 @@ static struct plan_step *plan_step_copy(const struct plan_step *step)
  * @return True when a different step is active.
  */
 
-static bool other_step_active(const struct working_state *self, const char *step_id)
+static bool other_step_active(const WorkingState *self, const char *step_id)
 {
 	size_t i;
 
 	for (i = 0; i < self->plan_steps->len; i++) {
-		struct plan_step *item = static_cast<struct plan_step*>(self->plan_steps->entries[i].value);
+		PlanStep *item = static_cast<PlanStep*>(self->plan_steps->entries[i].value);
 
 		if (item->status == PLAN_STEP_STATUS_ACTIVE && !sp_streq(item->step_id, step_id))
 			return true;
@@ -1198,12 +1188,12 @@ static bool other_step_active(const struct working_state *self, const char *step
  * @return The action, or NULL when none was recorded under it.
  */
 
-static struct action_record *find_action(const struct working_state *self, const char *action_id)
+static ActionRecord *find_action(const WorkingState *self, const char *action_id)
 {
 	size_t i;
 
 	for (i = 0; i < self->actions->len; i++) {
-		struct action_record *item = SP_VEC_AT(struct action_record, self->actions, i);
+		ActionRecord *item = SP_VEC_AT(ActionRecord, self->actions, i);
 
 		if (sp_streq(item->action_id, action_id))
 			return item;
@@ -1235,12 +1225,12 @@ static bool null_or_int_from(const sp_val *value, int64_t minimum)
  *            or the evidence is not acceptable.
  */
 
-static int update_plan_step(struct working_state *self, const struct state_event *event)
+static int update_plan_step(WorkingState *self, const StateEvent *event)
 {
 	const sp_val *data = event->data;
-	struct sp_strv *evidence = sp_strv_new();
+	Strv *evidence = Strv::create();
 	enum plan_step_status status;
-	struct plan_step *step, *updated;
+	PlanStep *step, *updated;
 	const sp_val *raw_evidence;
 	const char *step_id;
 	bool allowed;
@@ -1256,12 +1246,12 @@ static int update_plan_step(struct working_state *self, const struct state_event
 	if (!step_id)
 		return -1;
 
-	step = static_cast<struct plan_step*>(sp_map_get(self->plan_steps, step_id));
+	step = static_cast<PlanStep*>(self->plan_steps->get(step_id));
 
 	if (!step)
 		return SP_RAISE_INT(&StateTransitionError, "unknown plan step: %s", step_id);
 
-	if (!plan_step_status_parse(spv_as_str(spv_get(data, "status")), &status))
+	if (!PlanStep::status_parse(spv_as_str(spv_get(data, "status")), &status))
 		return SP_RAISE_INT(&StateTransitionError, "invalid plan step status");
 
 	/*
@@ -1288,8 +1278,8 @@ static int update_plan_step(struct working_state *self, const struct state_event
 
 	if (!allowed)
 		return SP_RAISE_INT(&StateTransitionError, "invalid plan transition: %s -> %s",
-				    plan_step_status_str(step->status),
-				    plan_step_status_str(status));
+				    PlanStep::status_str(step->status),
+				    PlanStep::status_str(status));
 
 	if (status == PLAN_STEP_STATUS_ACTIVE && other_step_active(self, step_id))
 		return SP_RAISE_INT(&StateTransitionError, "only one plan step may be active");
@@ -1304,14 +1294,14 @@ static int update_plan_step(struct working_state *self, const struct state_event
 			if (!spv_is_str(item) || !*spv_as_str(item))
 				goto bad_evidence;
 
-			sp_strv_push(evidence, spv_as_str(item));
+			evidence->push(spv_as_str(item));
 		}
 	}
 
 	if (status == PLAN_STEP_STATUS_ACTIVE) {
 		for (i = 0; i < step->dependencies->len; i++) {
-			struct plan_step *needed =
-				static_cast<struct plan_step*>(sp_map_get(self->plan_steps, step->dependencies->items[i]));
+			PlanStep *needed =
+				static_cast<PlanStep*>(self->plan_steps->get(step->dependencies->items[i]));
 
 			if (needed->status != PLAN_STEP_STATUS_COMPLETED &&
 			    needed->status != PLAN_STEP_STATUS_SKIPPED)
@@ -1321,7 +1311,7 @@ static int update_plan_step(struct working_state *self, const struct state_event
 	}
 
 	if (status == PLAN_STEP_STATUS_COMPLETED && step->requires_evidence) {
-		struct sp_set *grounded = sp_set_new();
+		Set *grounded = Set::create();
 
 		if (event->source == STATE_SOURCE_MODEL || evidence->len == 0)
 			return SP_RAISE_INT(&StateTransitionError,
@@ -1334,43 +1324,43 @@ static int update_plan_step(struct working_state *self, const struct state_event
 		 */
 
 		for (i = 0; i < self->actions->len; i++) {
-			struct action_record *action =
-				SP_VEC_AT(struct action_record, self->actions, i);
+			ActionRecord *action =
+				SP_VEC_AT(ActionRecord, self->actions, i);
 
 			if (action->status == ACTION_STATUS_SUCCEEDED)
-				sp_set_add(grounded, action->action_id);
+				Set::add(grounded, action->action_id);
 		}
 
 		for (i = 0; i < self->discoveries->len; i++) {
-			struct discovery *found = SP_VEC_AT(struct discovery, self->discoveries, i);
+			Discovery *found = SP_VEC_AT(Discovery, self->discoveries, i);
 
 			if (!sp_empty(found->action_id))
-				sp_set_add(grounded, found->action_id);
+				Set::add(grounded, found->action_id);
 		}
 
 		for (i = 0; i < self->verifications->len; i++) {
-			struct verification_record *record =
-				SP_VEC_AT(struct verification_record, self->verifications, i);
+			VerificationRecord *record =
+				SP_VEC_AT(VerificationRecord, self->verifications, i);
 
 			if (record->outcome != VERIFICATION_OUTCOME_PASSED)
 				continue;
 
-			sp_set_add(grounded, record->verification_id);
+			Set::add(grounded, record->verification_id);
 
 			if (!sp_empty(record->action_id))
-				sp_set_add(grounded, record->action_id);
+				Set::add(grounded, record->action_id);
 		}
 
 		for (i = 0; i < self->reviews->len; i++) {
-			struct review_record *review =
-				SP_VEC_AT(struct review_record, self->reviews, i);
+			ReviewRecord *review =
+				SP_VEC_AT(ReviewRecord, self->reviews, i);
 
 			if (sp_streq(review->verdict, "accept") && review->blocking_count == 0)
-				sp_set_add(grounded, review->review_id);
+				Set::add(grounded, review->review_id);
 		}
 
 		for (i = 0; i < evidence->len; i++) {
-			if (!sp_set_has(grounded, evidence->items[i]))
+			if (!Set::has(grounded, evidence->items[i]))
 				return SP_RAISE_INT(&StateTransitionError,
 						    "plan completion references ungrounded evidence");
 		}
@@ -1379,7 +1369,7 @@ static int update_plan_step(struct working_state *self, const struct state_event
 	updated = plan_step_copy(step);
 	updated->status = status;
 	updated->evidence_action_ids = evidence;
-	sp_map_set(self->plan_steps, step_id, updated);
+	self->plan_steps->set(step_id, updated);
 
 	return 0;
 
@@ -1400,9 +1390,9 @@ bad_evidence:
  *            the action is unknown or cannot have mutated a file.
  */
 
-static int record_file_event(struct working_state *self, const struct state_event *event)
+static int record_file_event(WorkingState *self, const StateEvent *event)
 {
-	struct action_record *action;
+	ActionRecord *action;
 	const char *path, *action_id;
 
 	if (!grounded_file_source(event->source))
@@ -1436,16 +1426,16 @@ static int record_file_event(struct working_state *self, const struct state_even
 	 */
 
 	if (event->event_type == STATE_EVENT_TYPE_FILE_READ) {
-		sp_set_add(self->files_read, path);
+		Set::add(self->files_read, path);
 	} else if (event->event_type == STATE_EVENT_TYPE_FILE_MODIFIED) {
-		sp_set_add(self->modified_files, path);
+		Set::add(self->modified_files, path);
 	} else if (event->event_type == STATE_EVENT_TYPE_FILE_CREATED) {
-		sp_set_add(self->created_files, path);
-		sp_set_del(self->deleted_files, path);
+		Set::add(self->created_files, path);
+		Set::del(self->deleted_files, path);
 	} else {
-		sp_set_add(self->deleted_files, path);
-		sp_set_del(self->created_files, path);
-		sp_set_del(self->modified_files, path);
+		Set::add(self->deleted_files, path);
+		Set::del(self->created_files, path);
+		Set::del(self->modified_files, path);
 	}
 
 	/*
@@ -1454,7 +1444,7 @@ static int record_file_event(struct working_state *self, const struct state_even
 	 */
 
 	if (event->event_type != STATE_EVENT_TYPE_FILE_READ &&
-	    sp_set_add(self->mutation_action_ids, action_id))
+	    Set::add(self->mutation_action_ids, action_id))
 		self->mutation_generation++;
 
 	return 0;
@@ -1470,13 +1460,13 @@ static int record_file_event(struct working_state *self, const struct state_even
  *            was already recorded, or its payload contradicts the event kind.
  */
 
-static int record_action(struct working_state *self, const struct state_event *event)
+static int record_action(WorkingState *self, const StateEvent *event)
 {
 	const sp_val *data = event->data;
 	const sp_val *round_number, *output_chars, *exit_code;
 	const char *action_id, *expected, *name, *summary, *category;
 	const char *failure_category = NULL;
-	struct action_record *record;
+	ActionRecord *record;
 	enum action_status status;
 	enum action_kind kind;
 
@@ -1514,7 +1504,7 @@ static int record_action(struct working_state *self, const struct state_event *e
 
 	if (!sp_streq(spv_as_str(spv_get(data, "observed_status")), expected))
 		return SP_RAISE_INT(&StateTransitionError, "%s requires observed_status=%s",
-				    state_event_type_str(event->event_type), sp_repr(expected));
+				    StateEvent::type_str(event->event_type), sp_repr(expected));
 
 	round_number = spv_get(data, "round_number");
 
@@ -1550,7 +1540,7 @@ static int record_action(struct working_state *self, const struct state_event *e
 		failure_category = category ? category : "action_failed";
 	}
 
-	record = action_record_new();
+	record = ActionRecord::create();
 	record->action_id = action_id;
 	record->kind = kind;
 	record->name = name;
@@ -1561,7 +1551,7 @@ static int record_action(struct working_state *self, const struct state_event *e
 	record->exit_code = spv_copy(exit_code);
 	record->event_id = event->event_id;
 	record->timestamp = event->timestamp;
-	sp_vec_push(self->actions, record);
+	self->actions->push(record);
 
 	/*
 	 * Model turns and tool work draw on separate budgets; a command is a
@@ -1584,7 +1574,7 @@ static int record_action(struct working_state *self, const struct state_event *e
 	 */
 
 	if (status == ACTION_STATUS_FAILED) {
-		struct failure_record *failure = failure_record_new();
+		FailureRecord *failure = FailureRecord::create();
 
 		failure->failure_id = sp_fmt("failure:%s", action_id);
 		failure->action_id = action_id;
@@ -1594,7 +1584,7 @@ static int record_action(struct working_state *self, const struct state_event *e
 		failure->resolved = false;
 		failure->event_id = event->event_id;
 		failure->timestamp = event->timestamp;
-		sp_map_set(self->failures, failure->failure_id, failure);
+		self->failures->set(failure->failure_id, failure);
 	}
 
 	return 0;
@@ -1613,14 +1603,14 @@ static int record_action(struct working_state *self, const struct state_event *e
  *            payload is inconsistent or already recorded.
  */
 
-static int record_verification(struct working_state *self, const struct state_event *event)
+static int record_verification(WorkingState *self, const StateEvent *event)
 {
 	const sp_val *data = event->data;
 	const sp_val *executed = spv_get(data, "executed");
 	const char *verification_id, *category, *coverage, *kind;
 	const char *action_id, *summary, *result_reference, *command;
 	int64_t generation = self->mutation_generation;
-	struct verification_record *record;
+	VerificationRecord *record;
 	enum verification_outcome outcome;
 	bool project_bench = false;
 	size_t i;
@@ -1649,8 +1639,8 @@ static int record_verification(struct working_state *self, const struct state_ev
 		return -1;
 
 	for (i = 0; i < self->verifications->len; i++) {
-		struct verification_record *item =
-			SP_VEC_AT(struct verification_record, self->verifications, i);
+		VerificationRecord *item =
+			SP_VEC_AT(VerificationRecord, self->verifications, i);
 
 		if (sp_streq(item->verification_id, verification_id))
 			return SP_RAISE_INT(&StateTransitionError,
@@ -1701,7 +1691,7 @@ static int record_verification(struct working_state *self, const struct state_ev
 	    optional_text(data, "command", &command) < 0)
 		return -1;
 
-	record = verification_record_new();
+	record = VerificationRecord::create();
 	record->verification_id = verification_id;
 	record->kind = kind;
 	record->executed = executed->u.b;
@@ -1716,7 +1706,7 @@ static int record_verification(struct working_state *self, const struct state_ev
 	record->result_reference = result_reference;
 	record->command = command;
 	record->project_bench = project_bench;
-	sp_vec_push(self->verifications, record);
+	self->verifications->push(record);
 
 	/*
 	 * A failure that covered nothing is not evidence of a problem, so only
@@ -1724,7 +1714,7 @@ static int record_verification(struct working_state *self, const struct state_ev
 	 */
 
 	if (outcome == VERIFICATION_OUTCOME_FAILED && !sp_streq(coverage, "none")) {
-		struct failure_record *failure = failure_record_new();
+		FailureRecord *failure = FailureRecord::create();
 
 		failure->failure_id = sp_fmt("verification:%s", verification_id);
 		failure->action_id = record->action_id;
@@ -1735,7 +1725,7 @@ static int record_verification(struct working_state *self, const struct state_ev
 		failure->resolved = false;
 		failure->event_id = event->event_id;
 		failure->timestamp = event->timestamp;
-		sp_map_set(self->failures, failure->failure_id, failure);
+		self->failures->set(failure->failure_id, failure);
 	}
 
 	return 0;
@@ -1751,7 +1741,7 @@ static int record_verification(struct working_state *self, const struct state_ev
  * @exception ValueError when a revised plan step names an unknown status.
  */
 
-static int reduce(struct working_state *self, const struct state_event *event)
+static int reduce(WorkingState *self, const StateEvent *event)
 {
 	enum state_event_type kind = event->event_type;
 	const sp_val *data = event->data;
@@ -1813,8 +1803,8 @@ static int reduce(struct working_state *self, const struct state_event *event)
 		if (!text)
 			return -1;
 
-		if (!sp_strv_contains(self->user_constraints, text))
-			sp_strv_push(self->user_constraints, text);
+		if (!self->user_constraints->contains(text))
+			self->user_constraints->push(text);
 
 		return 0;
 
@@ -1828,15 +1818,15 @@ static int reduce(struct working_state *self, const struct state_event *event)
 		if (!text)
 			return -1;
 
-		if (!sp_strv_contains(self->acceptance_criteria, text))
-			sp_strv_push(self->acceptance_criteria, text);
+		if (!self->acceptance_criteria->contains(text))
+			self->acceptance_criteria->push(text);
 
 		return 0;
 
 	case STATE_EVENT_TYPE_PLAN_STEP_ADDED: {
-		struct sp_strv *dependencies, *criteria;
+		Strv *dependencies, *criteria;
 		bool requires_evidence = false;
-		struct plan_step *step;
+		PlanStep *step;
 
 		if (event->source != STATE_SOURCE_USER && event->source != STATE_SOURCE_HARNESS)
 			return SP_RAISE_INT(&StateTransitionError,
@@ -1847,7 +1837,7 @@ static int reduce(struct working_state *self, const struct state_event *event)
 		if (!text)
 			return -1;
 
-		if (sp_map_has(self->plan_steps, text))
+		if (self->plan_steps->has(text))
 			return SP_RAISE_INT(&StateTransitionError, "plan step already exists: %s",
 					    text);
 
@@ -1864,7 +1854,7 @@ static int reduce(struct working_state *self, const struct state_event *event)
 
 		for (i = 0; i < dependencies->len; i++) {
 			if (sp_streq(dependencies->items[i], text) ||
-			    !sp_map_has(self->plan_steps, dependencies->items[i]))
+			    !self->plan_steps->has(dependencies->items[i]))
 				return SP_RAISE_INT(&StateTransitionError,
 						    "plan dependencies must reference earlier steps");
 		}
@@ -1889,13 +1879,13 @@ static int reduce(struct working_state *self, const struct state_event *event)
 		if (!other)
 			return -1;
 
-		step = plan_step_new();
+		step = PlanStep::create();
 		step->step_id = text;
 		step->description = other;
 		step->dependencies = dependencies;
 		step->completion_criteria = criteria;
 		step->requires_evidence = requires_evidence;
-		sp_map_set(self->plan_steps, text, step);
+		self->plan_steps->set(text, step);
 
 		return 0;
 	}
@@ -1905,8 +1895,8 @@ static int reduce(struct working_state *self, const struct state_event *event)
 
 	case STATE_EVENT_TYPE_PLAN_STEP_REVISED: {
 		enum plan_step_status status = PLAN_STEP_STATUS_PENDING;
-		struct plan_step *step, *revised;
-		struct plan_revision *revision;
+		PlanStep *step, *revised;
+		PlanRevision *revision;
 		const char *reason;
 
 		if (event->source != STATE_SOURCE_HARNESS)
@@ -1918,7 +1908,7 @@ static int reduce(struct working_state *self, const struct state_event *event)
 		if (!text)
 			return -1;
 
-		step = static_cast<struct plan_step*>(sp_map_get(self->plan_steps, text));
+		step = static_cast<PlanStep*>(self->plan_steps->get(text));
 
 		if (!step)
 			return SP_RAISE_INT(&StateTransitionError, "unknown plan step: %s", text);
@@ -1934,7 +1924,7 @@ static int reduce(struct working_state *self, const struct state_event *event)
 			return -1;
 
 		if (spv_has(data, "status") &&
-		    !plan_step_status_parse(spv_as_str(spv_get(data, "status")), &status))
+		    !PlanStep::status_parse(spv_as_str(spv_get(data, "status")), &status))
 			return SP_RAISE_INT(&ValueError, "%s is not a valid PlanStepStatus",
 					    spv_repr(spv_get(data, "status")));
 
@@ -1951,28 +1941,28 @@ static int reduce(struct working_state *self, const struct state_event *event)
 			return SP_RAISE_INT(&StateTransitionError,
 					    "only one plan step may be active");
 
-		revision = plan_revision_new();
+		revision = PlanRevision::create();
 		revision->step_id = text;
 		revision->prior_description = step->description;
 		revision->revised_description = other;
 		revision->reason = reason;
 		revision->event_id = event->event_id;
 		revision->timestamp = event->timestamp;
-		sp_vec_push(self->plan_revisions, revision);
+		self->plan_revisions->push(revision);
 
 		/* The old evidence proved the old description; it is dropped. */
 
 		revised = plan_step_copy(step);
 		revised->description = other;
 		revised->status = status;
-		revised->evidence_action_ids = sp_strv_new();
-		sp_map_set(self->plan_steps, text, revised);
+		revised->evidence_action_ids = Strv::create();
+		self->plan_steps->set(text, revised);
 
 		return 0;
 	}
 
 	case STATE_EVENT_TYPE_DISCOVERY_RECORDED: {
-		struct discovery *found;
+		Discovery *found;
 		const char *file_path, *symbol, *action_id;
 
 		if (!grounded_fact_source(event->source))
@@ -1986,18 +1976,18 @@ static int reduce(struct working_state *self, const struct state_event *event)
 		    optional_text(data, "action_id", &action_id) < 0)
 			return -1;
 
-		found = discovery_new();
+		found = Discovery::create();
 		found->summary = text;
 		found->file_path = file_path;
 		found->symbol = symbol;
 		found->action_id = action_id;
-		sp_vec_push(self->discoveries, found);
+		self->discoveries->push(found);
 
 		return 0;
 	}
 
 	case STATE_EVENT_TYPE_DECISION_RECORDED: {
-		struct working_state_decision *decision;
+		WorkingStateDecision *decision;
 		const char *rationale, *action_id;
 
 		/*
@@ -2015,11 +2005,11 @@ static int reduce(struct working_state *self, const struct state_event *event)
 		    optional_text(data, "action_id", &action_id) < 0)
 			return -1;
 
-		decision = working_state_decision_new();
+		decision = WorkingStateDecision::create();
 		decision->summary = text;
 		decision->rationale = rationale;
 		decision->action_id = action_id;
-		sp_vec_push(self->decisions, decision);
+		self->decisions->push(decision);
 
 		return 0;
 	}
@@ -2036,14 +2026,14 @@ static int reduce(struct working_state *self, const struct state_event *event)
 		return record_action(self, event);
 
 	case STATE_EVENT_TYPE_FAILURE_RESOLVED: {
-		struct failure_record *failure, *resolved;
+		FailureRecord *failure, *resolved;
 
 		text = required_text(data, "failure_id");
 
 		if (!text)
 			return -1;
 
-		failure = static_cast<struct failure_record*>(sp_map_get(self->failures, text));
+		failure = static_cast<FailureRecord*>(self->failures->get(text));
 
 		if (!failure)
 			return SP_RAISE_INT(&StateTransitionError, "unknown failure: %s", text);
@@ -2052,11 +2042,11 @@ static int reduce(struct working_state *self, const struct state_event *event)
 			return SP_RAISE_INT(&StateTransitionError, "failure already resolved: %s",
 					    text);
 
-		resolved = SP_NEW(struct failure_record);
+		resolved = SP_NEW(FailureRecord);
 		*resolved = *failure;
 		resolved->resolved = true;
 		resolved->resolved_by_event_id = event->event_id;
-		sp_map_set(self->failures, text, resolved);
+		self->failures->set(text, resolved);
 
 		return 0;
 	}
@@ -2067,7 +2057,7 @@ static int reduce(struct working_state *self, const struct state_event *event)
 	case STATE_EVENT_TYPE_REVIEW_RECORDED: {
 		const sp_val *generation = spv_get(data, "mutation_generation");
 		const sp_val *blocking = spv_get(data, "blocking_count");
-		struct review_record *review;
+		ReviewRecord *review;
 		const char *evidence_reference;
 
 		if (event->source != STATE_SOURCE_HARNESS)
@@ -2102,7 +2092,7 @@ static int reduce(struct working_state *self, const struct state_event *event)
 			return -1;
 
 		for (i = 0; i < self->reviews->len; i++) {
-			if (sp_streq(SP_VEC_AT(struct review_record, self->reviews, i)->review_id,
+			if (sp_streq(SP_VEC_AT(ReviewRecord, self->reviews, i)->review_id,
 				     other))
 				return SP_RAISE_INT(&StateTransitionError,
 						    "review already recorded: %s", other);
@@ -2115,7 +2105,7 @@ static int reduce(struct working_state *self, const struct state_event *event)
 		if (optional_text(data, "evidence_reference", &evidence_reference) < 0)
 			return -1;
 
-		review = review_record_new();
+		review = ReviewRecord::create();
 		review->review_id = other;
 		review->mutation_generation = generation->u.i;
 		review->verdict = text;
@@ -2123,7 +2113,7 @@ static int reduce(struct working_state *self, const struct state_event *event)
 		review->evidence_reference = evidence_reference;
 		review->event_id = event->event_id;
 		review->timestamp = event->timestamp;
-		sp_vec_push(self->reviews, review);
+		self->reviews->push(review);
 
 		return 0;
 	}
@@ -2244,7 +2234,7 @@ static int reduce(struct working_state *self, const struct state_event *event)
 	}
 
 	return SP_RAISE_INT(&StateTransitionError, "unsupported state event: %s",
-			    state_event_type_str(kind));
+			    StateEvent::type_str(kind));
 }
 
 /**
@@ -2254,7 +2244,6 @@ static int reduce(struct working_state *self, const struct state_event *event)
  * state and the log untouched. A terminal task accepts only FAILURE_RESOLVED
  * and TASK_RESUMED.
  *
- * @param self   State.
  * @param event  Transition to apply.
  * @return 0; -1 with a pending error.
  * @exception DuplicateEventError when the event id was already applied.
@@ -2263,13 +2252,13 @@ static int reduce(struct working_state *self, const struct state_event *event)
  *            transition is not allowed from the current state.
  */
 
-int working_state_apply(struct working_state *self, struct state_event *event)
+int WorkingState::apply(StateEvent *event)
 {
-	if (!sp_streq(event->task_id, self->task_id))
+	if (!sp_streq(event->task_id, this->task_id))
 		return SP_RAISE_INT(&StateTransitionError,
 				    "event task_id does not match WorkingState");
 
-	if (sp_set_has(self->applied_event_ids, event->event_id))
+	if (Set::has(this->applied_event_ids, event->event_id))
 		return SP_RAISE_INT(&DuplicateEventError, "duplicate state event: %s",
 				    event->event_id);
 
@@ -2278,20 +2267,20 @@ int working_state_apply(struct working_state *self, struct state_event *event)
 	 * follow it: resolving a recorded failure, and resuming an interrupt.
 	 */
 
-	if (self->terminal_status != TERMINAL_STATUS_RUNNING &&
+	if (this->terminal_status != TERMINAL_STATUS_RUNNING &&
 	    event->event_type != STATE_EVENT_TYPE_FAILURE_RESOLVED &&
 	    event->event_type != STATE_EVENT_TYPE_TASK_RESUMED)
 		return SP_RAISE_INT(&StateTransitionError, "cannot apply %s after %s",
-				    state_event_type_str(event->event_type),
-				    terminal_status_str(self->terminal_status));
+				    StateEvent::type_str(event->event_type),
+				    terminal_status_str(this->terminal_status));
 
 	/* Reduce first: a rejected event must leave the log untouched. */
 
-	if (reduce(self, event) < 0)
+	if (reduce(this, event) < 0)
 		return -1;
 
-	sp_vec_push(self->events, event);
-	sp_set_add(self->applied_event_ids, event->event_id);
+	this->events->push(event);
+	Set::add(this->applied_event_ids, event->event_id);
 
 	return 0;
 }
@@ -2299,23 +2288,22 @@ int working_state_apply(struct working_state *self, struct state_event *event)
 /**
  * @brief The persisted form: the schema version, the task id and the event log.
  *
- * @param self  State.
  * @return {"schema_version", "task_id", "events"}; NULL with a pending error.
  * @exception SerializationError when an event payload is not JSON-compatible.
  */
 
-sp_val *working_state_to_val(const struct working_state *self)
+sp_val *WorkingState::to_val() const
 {
 	sp_val *events = spv_list();
 	size_t i;
 
 	/*
 	 * Only the event log is persisted; every derived field is rebuilt by
-	 * replaying it in working_state_from_val().
+	 * replaying it in WorkingState::from_val().
 	 */
 
-	for (i = 0; i < self->events->len; i++) {
-		sp_val *event = state_event_to_val(SP_VEC_AT(struct state_event, self->events, i));
+	for (i = 0; i < this->events->len; i++) {
+		sp_val *event = SP_VEC_AT(StateEvent, this->events, i)->to_val();
 
 		if (!event)
 			return NULL;
@@ -2324,20 +2312,19 @@ sp_val *working_state_to_val(const struct working_state *self)
 	}
 
 	return spv_dict_of("schema_version", spv_int(WORKING_STATE_SCHEMA_VERSION),
-			   "task_id", spv_str(self->task_id), "events", events, NULL);
+			   "task_id", spv_str(this->task_id), "events", events, NULL);
 }
 
 /**
  * @brief The persisted form as one line of JSON with sorted keys.
  *
- * @param self  State.
  * @return The JSON text; NULL with a pending error.
- * @exception SerializationError as working_state_to_val().
+ * @exception SerializationError as WorkingState::to_val().
  */
 
-char *working_state_to_json(const struct working_state *self)
+char *WorkingState::to_json() const
 {
-	sp_val *raw = working_state_to_val(self);
+	sp_val *raw = this->to_val();
 
 	if (!raw)
 		return NULL;
@@ -2348,55 +2335,55 @@ char *working_state_to_json(const struct working_state *self)
 /**
  * @brief Rebuilds a state by replaying a persisted event log.
  *
- * Replay goes through working_state_apply(), so a stored log is held to the
+ * Replay goes through WorkingState::apply(), so a stored log is held to the
  * same invariants as a live one.
  *
- * @param raw  What working_state_to_val() produced; unknown keys are ignored.
+ * @param raw  What WorkingState::to_val() produced; unknown keys are ignored.
  * @return The state; NULL with a pending error.
  * @exception SerializationError when raw is malformed, its schema version is
  *            not supported, or an event cannot be restored or applied.
  */
 
-struct working_state *working_state_from_val(const sp_val *raw)
+WorkingState *WorkingState::from_val(const sp_val *raw)
 {
 	const sp_val *version, *task_id, *events;
-	struct working_state *state;
+	WorkingState *state;
 	const char *reason;
 	sp_val *raw_event;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct working_state*>(sp_raise(&SerializationError, "working state must be an object"));
+		return static_cast<WorkingState*>(sp_raise(&SerializationError, "working state must be an object"));
 
 	version = spv_get(raw, "schema_version");
 
 	if (!spv_is_int(version) || version->u.i != WORKING_STATE_SCHEMA_VERSION)
-		return static_cast<struct working_state*>(sp_raise(&SerializationError, "unsupported working state schema: %s",
+		return static_cast<WorkingState*>(sp_raise(&SerializationError, "unsupported working state schema: %s",
 				spv_repr(version)));
 
 	task_id = spv_get(raw, "task_id");
 	events = spv_get(raw, "events");
 
 	if (!spv_is_str(task_id) || !*spv_as_str(task_id))
-		return static_cast<struct working_state*>(sp_raise(&SerializationError,
+		return static_cast<WorkingState*>(sp_raise(&SerializationError,
 				"working state task_id must be a non-empty string"));
 
 	if (!spv_is_list(events))
-		return static_cast<struct working_state*>(sp_raise(&SerializationError, "working state events must be an array"));
+		return static_cast<WorkingState*>(sp_raise(&SerializationError, "working state events must be an array"));
 
-	state = working_state_new(spv_as_str(task_id));
+	state = WorkingState::create(spv_as_str(task_id));
 
 	if (!state)
 		return NULL;
 
 	/*
-	 * Replay goes through working_state_apply(), so a stored log is held
+	 * Replay goes through WorkingState::apply(), so a stored log is held
 	 * to exactly the same invariants as a live one.
 	 */
 
 	SPV_LIST_FOREACH(events, raw_event) {
-		struct state_event *event = state_event_from_val(raw_event);
+		StateEvent *event = StateEvent::from_val(raw_event);
 
-		if (event && working_state_apply(state, event) == 0)
+		if (event && state->apply(event) == 0)
 			continue;
 
 		if (sp_err_is(&SerializationError) ||
@@ -2406,7 +2393,7 @@ struct working_state *working_state_from_val(const sp_val *raw)
 		reason = sp_strdup(sp_err_msg());
 		sp_err_clear();
 
-		return static_cast<struct working_state*>(sp_raise(&SerializationError, "could not restore working state: %s", reason));
+		return static_cast<WorkingState*>(sp_raise(&SerializationError, "could not restore working state: %s", reason));
 	}
 
 	return state;
@@ -2415,19 +2402,19 @@ struct working_state *working_state_from_val(const sp_val *raw)
 /**
  * @brief Rebuilds a state from its JSON text.
  *
- * @param value  What working_state_to_json() produced.
+ * @param value  What WorkingState::to_json() produced.
  * @return The state; NULL with a pending error.
  * @exception SerializationError when value is not valid JSON, or as
- *            working_state_from_val().
+ *            WorkingState::from_val().
  */
 
-struct working_state *working_state_from_json(const char *value)
+WorkingState *WorkingState::from_json(const char *value)
 {
 	const char *reason;
 	sp_val *raw;
 
 	if (!value)
-		return static_cast<struct working_state*>(sp_raise(&SerializationError,
+		return static_cast<WorkingState*>(sp_raise(&SerializationError,
 				"invalid working state JSON: the JSON object must be str, bytes "
 				"or bytearray, not NoneType"));
 
@@ -2440,33 +2427,32 @@ struct working_state *working_state_from_json(const char *value)
 		reason = sp_strdup(sp_err_msg());
 		sp_err_clear();
 
-		return static_cast<struct working_state*>(sp_raise(&SerializationError, "invalid working state JSON: %s", reason));
+		return static_cast<WorkingState*>(sp_raise(&SerializationError, "invalid working state JSON: %s", reason));
 	}
 
-	return working_state_from_val(raw);
+	return WorkingState::from_val(raw);
 }
 
 /**
  * @brief Builds a state by applying events in order.
  *
  * @param task_id  Identifier of the task.
- * @param events   Events to apply (struct state_event *); may be NULL.
+ * @param events   Events to apply (StateEvent *); may be NULL.
  * @return The state; NULL with a pending error.
- * @exception DuplicateEventError as working_state_apply().
- * @exception StateTransitionError as working_state_apply() and working_state_new().
+ * @exception DuplicateEventError as WorkingState::apply().
+ * @exception StateTransitionError as WorkingState::apply() and WorkingState::create().
  */
 
-struct working_state *working_state_replay_state(const char *task_id,
-						 const struct sp_vec *events)
+WorkingState *WorkingState::replay_state(const char *task_id, const Vec *events)
 {
-	struct working_state *state = working_state_new(task_id);
+	WorkingState *state = WorkingState::create(task_id);
 	size_t i;
 
 	if (!state)
 		return NULL;
 
 	for (i = 0; events && i < events->len; i++) {
-		if (working_state_apply(state, SP_VEC_AT(struct state_event, events, i)) < 0)
+		if (state->apply(SP_VEC_AT(StateEvent, events, i)) < 0)
 			return NULL;
 	}
 

@@ -17,7 +17,7 @@
 
 #include <common/sp.h>
 
-struct normative_evidence;
+class NormativeEvidence;
 
 /**
  * @brief The repair asserts something and names no flagged identifier.
@@ -47,7 +47,7 @@ struct normative_evidence;
  * @return The finding kinds; never NULL.
  */
 
-const struct sp_set *answer_repair_repairable(void);
+const Set *answer_repair_repairable(void);
 
 /**
  * @brief Findings a rewrite cannot fix: a bound nothing states is not a wording problem.
@@ -55,7 +55,7 @@ const struct sp_set *answer_repair_repairable(void);
  * @return The finding kinds; never NULL.
  */
 
-const struct sp_set *answer_repair_not_repairable(void);
+const Set *answer_repair_not_repairable(void);
 
 /**
  * @brief Findings that bear on what was concluded.
@@ -65,7 +65,7 @@ const struct sp_set *answer_repair_not_repairable(void);
  * @return The finding kinds; never NULL.
  */
 
-const struct sp_set *answer_repair_conclusion_bearing(void);
+const Set *answer_repair_conclusion_bearing(void);
 
 /**
  * @brief Findings about the wording around a conclusion that still stands.
@@ -73,7 +73,7 @@ const struct sp_set *answer_repair_conclusion_bearing(void);
  * @return The finding kinds; never NULL.
  */
 
-const struct sp_set *answer_repair_presentation_only(void);
+const Set *answer_repair_presentation_only(void);
 
 /**
  * @brief Asks the model one question and returns its text.
@@ -166,7 +166,7 @@ bool answer_repair_is_repairable(const sp_val *problems);
  */
 
 char *answer_repair_prompt(const char *question, const char *rejected,
-			   const struct normative_evidence *evidence, const sp_val *problems);
+			   const NormativeEvidence *evidence, const sp_val *problems);
 
 /**
  * @brief Makes one repair attempt.
@@ -187,7 +187,7 @@ char *answer_repair_prompt(const char *question, const char *rejected,
  */
 
 char *answer_repair_attempt(const char *question, const char *rejected,
-			    const struct normative_evidence *evidence, const sp_val *problems,
+			    const NormativeEvidence *evidence, const sp_val *problems,
 			    answer_repair_ask_fn ask, void *ctx);
 
 #endif

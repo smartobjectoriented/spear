@@ -17,7 +17,7 @@
 
 static const char *parsed(const char *text)
 {
-	struct finetune_command *command = finetune_commands_parse_finetune_command(text);
+	FinetuneCommand *command = finetune_commands_parse_finetune_command(text);
 	const char *shown;
 
 	if (!command) {

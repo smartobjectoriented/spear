@@ -9,20 +9,19 @@
  * @return A zeroed review.
  */
 
-struct review *review_new(void)
+Review *Review::create()
 {
-	return SP_NEW(struct review);
+	return SP_NEW(Review);
 }
 
 /**
  * @brief Words the review for the model.
  *
- * @param self       Review.
  * @param objective  Operator objective quoted verbatim; NULL or "" omits it.
  * @return The diagnostic text.
  */
 
-char *review_diagnostic(const struct review *self, const char *objective)
+char *Review::diagnostic(const char *objective) const
 {
 	char *quoted = const_cast<char*>(!sp_empty(objective) ?
 		sp_fmt("Current operator objective (verbatim):\n%s\n", objective) : "");
@@ -43,9 +42,9 @@ char *review_diagnostic(const struct review *self, const char *objective)
 		      "retrieved evidence and prior verified knowledge before rediscovering "
 		      "the build system. Continue normally; no tool or permission has changed. "
 		      "Do not claim a check passed unless its result supports that claim.",
-		      (long long)self->actions, (long long)self->changes,
-		      (long long)self->successful_checks, (long long)self->failed_actions,
-		      (long long)self->outside_focus, quoted);
+		      (long long)this->actions, (long long)this->changes,
+		      (long long)this->successful_checks, (long long)this->failed_actions,
+		      (long long)this->outside_focus, quoted);
 }
 
 /**
@@ -54,7 +53,7 @@ char *review_diagnostic(const struct review *self, const char *objective)
  * @param self  Cadence.
  */
 
-static void reset(struct progress_review *self)
+static void reset(ProgressReview *self)
 {
 	self->actions = self->changes = self->checks = self->failures = self->outside = 0;
 }
@@ -68,14 +67,14 @@ static void reset(struct progress_review *self)
  * @exception ValueError when the interval is below 2.
  */
 
-struct progress_review *progress_review_new(int64_t interval)
+ProgressReview *ProgressReview::create(int64_t interval)
 {
-	struct progress_review *self;
+	ProgressReview *self;
 
 	if (interval < 2)
-		return static_cast<struct progress_review*>(sp_raise(&ValueError, "invalid review interval"));
+		return static_cast<ProgressReview*>(sp_raise(&ValueError, "invalid review interval"));
 
-	self = SP_NEW(struct progress_review);
+	self = SP_NEW(ProgressReview);
 	self->interval = interval;
 	self->total = 0;
 	reset(self);
@@ -86,7 +85,6 @@ struct progress_review *progress_review_new(int64_t interval)
 /**
  * @brief Records one action.
  *
- * @param self      Cadence.
  * @param changed   Whether a change was observed; false by default.
  * @param verified  Whether the action is a relevant verification; false by default.
  * @param ok        Whether the action succeeded; true by default.
@@ -94,27 +92,26 @@ struct progress_review *progress_review_new(int64_t interval)
  * @return The review of the interval when it is complete, else NULL.
  */
 
-struct review *progress_review_observe(struct progress_review *self, bool changed, bool verified,
-				       bool ok, bool outside)
+Review *ProgressReview::observe(bool changed, bool verified, bool ok, bool outside)
 {
-	struct review *review;
+	Review *review;
 
-	self->total += 1;
-	self->actions += 1;
-	self->changes += changed;
-	self->checks += verified && ok;
-	self->failures += !ok;
-	self->outside += outside;
-	if (self->actions < self->interval)
+	this->total += 1;
+	this->actions += 1;
+	this->changes += changed;
+	this->checks += verified && ok;
+	this->failures += !ok;
+	this->outside += outside;
+	if (this->actions < this->interval)
 		return NULL;
 
-	review = review_new();
-	review->actions = self->actions;
-	review->changes = self->changes;
-	review->successful_checks = self->checks;
-	review->failed_actions = self->failures;
-	review->outside_focus = self->outside;
-	reset(self);
+	review = Review::create();
+	review->actions = this->actions;
+	review->changes = this->changes;
+	review->successful_checks = this->checks;
+	review->failed_actions = this->failures;
+	review->outside_focus = this->outside;
+	reset(this);
 
 	return review;
 }

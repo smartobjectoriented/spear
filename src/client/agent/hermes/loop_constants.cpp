@@ -42,6 +42,6 @@ bool loop_constants_trailing_continue_intent(const char *text)
 	if (sp_empty(t) || sp_cplen(t) > TRAILING_CONTINUE_INTENT_MAX_CHARS)
 		return false;
 
-	return sp_re_search_p(TRAILING_CONTINUE_INTENT_RE, SP_RE_I, sp_cpslice(t, -160, SP_END)) !=
+	return Re::search_p(TRAILING_CONTINUE_INTENT_RE, SP_RE_I, sp_cpslice(t, -160, SP_END)) !=
 	       NULL;
 }

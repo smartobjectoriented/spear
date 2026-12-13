@@ -20,7 +20,7 @@
  * @return Map from pair id to the answer text (const char *); shared.
  */
 
-struct sp_map *authored_over_abstention(void);
+Map *authored_over_abstention(void);
 
 /**
  * @brief The answers used when the model declines to fail on a prompt built for it.
@@ -30,6 +30,6 @@ struct sp_map *authored_over_abstention(void);
  * @return Map from failure class to the answer text (const char *); shared.
  */
 
-struct sp_map *authored_fallback(void);
+Map *authored_fallback(void);
 
 #endif

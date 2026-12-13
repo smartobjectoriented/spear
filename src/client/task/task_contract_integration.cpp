@@ -24,11 +24,11 @@
  * @return The integration.
  */
 
-struct contract_integration *contract_integration_new(
-	struct task_contract_declaration *declaration,
-	task_contract_runner_check_runner_fn executor, void *executor_ctx)
+ContractIntegration *ContractIntegration::create(TaskContractDeclaration *declaration,
+							 task_contract_runner_check_runner_fn executor,
+							 void *executor_ctx)
 {
-	struct contract_integration *self = SP_NEW(struct contract_integration);
+	ContractIntegration *self = SP_NEW(ContractIntegration);
 
 	self->declaration = declaration;
 	self->executor = executor;
@@ -40,13 +40,13 @@ struct contract_integration *contract_integration_new(
 /**
  * @brief The context's working state mutation generation, read at each use.
  *
- * @param ctx  The struct agent_context.
+ * @param ctx  The AgentContext.
  * @return The generation as an int value.
  */
 
 static sp_val *context_generation(void *ctx)
 {
-	struct agent_context *context = static_cast<struct agent_context*>(ctx);
+	AgentContext *context = static_cast<AgentContext*>(ctx);
 
 	return spv_int(context->working_state->mutation_generation);
 }
@@ -54,13 +54,13 @@ static sp_val *context_generation(void *ctx)
 /**
  * @brief The context's core source epoch, read at each use.
  *
- * @param ctx  The struct agent_context.
+ * @param ctx  The AgentContext.
  * @return The epoch; NULL for none.
  */
 
 static sp_val *context_source_epoch(void *ctx)
 {
-	struct agent_context *context = static_cast<struct agent_context*>(ctx);
+	AgentContext *context = static_cast<AgentContext*>(ctx);
 
 	return context->core_source_epoch;
 }
@@ -71,15 +71,13 @@ static sp_val *context_source_epoch(void *ctx)
  * The generation is the context's working state mutation generation and the
  * epoch its core source epoch, both read at each use.
  *
- * @param self     Integration.
  * @param context  Turn whose tree the checks describe.
  * @return The runner.
  */
 
-struct contract_runner *contract_integration_make_runner(const struct contract_integration *self,
-							 struct agent_context *context)
+ContractRunner *ContractIntegration::make_runner(AgentContext *context) const
 {
-	return contract_runner_new(self->declaration, self->executor, self->executor_ctx,
+	return ContractRunner::create(this->declaration, this->executor, this->executor_ctx,
 				   context_generation, context, context_source_epoch, context);
 }
 
@@ -90,7 +88,7 @@ struct contract_runner *contract_integration_make_runner(const struct contract_i
  * @return The list [mutation generation, core source epoch]; compare with spv_eq().
  */
 
-sp_val *task_contract_integration_tree_key(struct agent_context *context)
+sp_val *task_contract_integration_tree_key(AgentContext *context)
 {
 	return spv_list_of(2, spv_int(context->working_state->mutation_generation),
 			   context->core_source_epoch);
@@ -108,7 +106,7 @@ sp_val *task_contract_integration_tree_key(struct agent_context *context)
  */
 
 int task_contract_integration_attach_contract_integration(
-	struct agent_context *context, struct task_contract_declaration *declaration,
+	AgentContext *context, TaskContractDeclaration *declaration,
 	task_contract_runner_check_runner_fn executor, void *executor_ctx)
 {
 	if (context->contract_integration) {
@@ -117,10 +115,10 @@ int task_contract_integration_attach_contract_integration(
 		return -1;
 	}
 
-	context->contract_integration = contract_integration_new(declaration, executor,
+	context->contract_integration = ContractIntegration::create(declaration, executor,
 								 executor_ctx);
 	context->contract_runner =
-		contract_integration_make_runner(context->contract_integration, context);
+		context->contract_integration->make_runner(context);
 
 	return 0;
 }
@@ -136,7 +134,7 @@ int task_contract_integration_attach_contract_integration(
  * @return True when the command must be skipped.
  */
 
-bool task_contract_integration_should_suppress_generic_check(struct agent_context *context,
+bool task_contract_integration_should_suppress_generic_check(AgentContext *context,
 							     const char *command)
 {
 	const char *core = context->execution_core ? context->execution_core : "coding";
@@ -145,7 +143,7 @@ bool task_contract_integration_should_suppress_generic_check(struct agent_contex
 		return false;
 
 	return context->project_commands &&
-	       sp_streq(project_commands_origin(context->project_commands, command), "probed");
+	       sp_streq(context->project_commands->origin(command), "probed");
 }
 
 /**
@@ -153,22 +151,22 @@ bool task_contract_integration_should_suppress_generic_check(struct agent_contex
  *
  * @param context  Turn to evaluate.
  * @return The evaluation, or NULL when no contract is bound; test sp_err().
- * @exception TypeError as contract_runner_evaluate().
- * @exception ValueError as contract_runner_evaluate().
+ * @exception TypeError as ContractRunner::evaluate().
+ * @exception ValueError as ContractRunner::evaluate().
  */
 
-struct contract_evaluation *task_contract_integration_run_contract_checks(
-	struct agent_context *context)
+ContractEvaluation *task_contract_integration_run_contract_checks(
+	AgentContext *context)
 {
-	struct contract_integration *integration = context->contract_integration;
+	ContractIntegration *integration = context->contract_integration;
 
 	if (!integration)
 		return NULL;
 
 	if (!context->contract_runner)
-		context->contract_runner = contract_integration_make_runner(integration, context);
+		context->contract_runner = integration->make_runner(context);
 
-	return contract_runner_evaluate(context->contract_runner);
+	return context->contract_runner->evaluate();
 }
 
 /**
@@ -178,14 +176,14 @@ struct contract_evaluation *task_contract_integration_run_contract_checks(
  *
  * @param context  Turn to evaluate.
  * @return The evaluation, or NULL when no contract is bound; test sp_err().
- * @exception TypeError as contract_runner_evaluate().
- * @exception ValueError as contract_runner_evaluate().
+ * @exception TypeError as ContractRunner::evaluate().
+ * @exception ValueError as ContractRunner::evaluate().
  */
 
-struct contract_evaluation *task_contract_integration_get_contract_evaluation(
-	struct agent_context *context)
+ContractEvaluation *task_contract_integration_get_contract_evaluation(
+	AgentContext *context)
 {
-	struct contract_evaluation *evaluation;
+	ContractEvaluation *evaluation;
 	sp_val *before;
 
 	if (!context->contract_integration)
@@ -212,7 +210,7 @@ struct contract_evaluation *task_contract_integration_get_contract_evaluation(
  */
 
 bool task_contract_integration_contract_prevents_completion(
-	struct agent_context *context, const struct contract_evaluation *evaluation)
+	AgentContext *context, const ContractEvaluation *evaluation)
 {
 	if (!context || !context->contract_integration)
 		return false;
@@ -232,23 +230,23 @@ bool task_contract_integration_contract_prevents_completion(
  * @return One line per check and a closing statement, or "" without evaluation.
  */
 
-const char *task_contract_integration_contract_note(const struct contract_evaluation *evaluation)
+const char *task_contract_integration_contract_note(const ContractEvaluation *evaluation)
 {
-	struct sp_strv *lines;
+	Strv *lines;
 	size_t i;
 
 	if (!evaluation)
 		return "";
 
-	lines = sp_strv_of("", "", NULL);
-	sp_strv_push(lines, sp_cat("TASK CONTRACT \xE2\x80\x94 ",
+	lines = Strv::of("", "", NULL);
+	lines->push(sp_cat("TASK CONTRACT \xE2\x80\x94 ",
 				   sp_upper(contract_outcome_str(evaluation->outcome)), NULL));
 
 	for (i = 0; i < evaluation->results->len; i++) {
-		const struct check_result *result =
-			SP_VEC_AT(struct check_result, evaluation->results, i);
+		const CheckResult *result =
+			SP_VEC_AT(CheckResult, evaluation->results, i);
 
-		sp_strv_push(lines, sp_fmt("- %s [%s] \xE2\x80\x94 %s | scope: %s | %s",
+		lines->push(sp_fmt("- %s [%s] \xE2\x80\x94 %s | scope: %s | %s",
 					   result->check_id,
 					   result->required ? "required" : "optional",
 					   sp_upper(check_status_str(result->status)),
@@ -257,15 +255,15 @@ const char *task_contract_integration_contract_note(const struct contract_evalua
 	}
 
 	if (evaluation->outcome == CONTRACT_OUTCOME_VERIFIED)
-		sp_strv_push(lines, "All required checks passed within the declared scope; "
+		lines->push("All required checks passed within the declared scope; "
 				    "this does not establish broader project correctness.");
 	else if (evaluation->outcome == CONTRACT_OUTCOME_BLOCKED_EXTERNAL)
-		sp_strv_push(lines, "All required checks passed; an optional check could not run. "
+		lines->push("All required checks passed; an optional check could not run. "
 				    "Broader verification remains incomplete.");
 	else if (evaluation->outcome == CONTRACT_OUTCOME_FAILED)
-		sp_strv_push(lines, "One or more checks failed. The contract is not satisfied.");
+		lines->push("One or more checks failed. The contract is not satisfied.");
 	else
-		sp_strv_push(lines, "Current required evidence is incomplete or stale.");
+		lines->push("Current required evidence is incomplete or stale.");
 
 	return sp_join("\n", lines);
 }
@@ -277,7 +275,7 @@ const char *task_contract_integration_contract_note(const struct contract_evalua
  * @return The notice, or "" when completion is not prevented.
  */
 
-const char *task_contract_integration_contract_blocks_finalization(struct agent_context *context)
+const char *task_contract_integration_contract_blocks_finalization(AgentContext *context)
 {
 	if (!task_contract_integration_contract_prevents_completion(context,
 								    context->contract_evaluation))
@@ -295,8 +293,8 @@ const char *task_contract_integration_contract_blocks_finalization(struct agent_
  * @return True when both are NULL or every field matches.
  */
 
-static bool observation_eq(const struct task_contract_observation *a,
-			   const struct task_contract_observation *b)
+static bool observation_eq(const TaskContractObservation *a,
+			   const TaskContractObservation *b)
 {
 	if (!a || !b)
 		return a == b;
@@ -313,7 +311,7 @@ static bool observation_eq(const struct task_contract_observation *a,
  * @return True when the outcome and every result match.
  */
 
-static bool evaluation_eq(const struct contract_evaluation *a, const struct contract_evaluation *b)
+static bool evaluation_eq(const ContractEvaluation *a, const ContractEvaluation *b)
 {
 	size_t i;
 
@@ -324,8 +322,8 @@ static bool evaluation_eq(const struct contract_evaluation *a, const struct cont
 		return false;
 
 	for (i = 0; i < a->results->len; i++) {
-		const struct check_result *x = SP_VEC_AT(struct check_result, a->results, i);
-		const struct check_result *y = SP_VEC_AT(struct check_result, b->results, i);
+		const CheckResult *x = SP_VEC_AT(CheckResult, a->results, i);
+		const CheckResult *y = SP_VEC_AT(CheckResult, b->results, i);
 
 		if (!sp_streq(x->check_id, y->check_id) || x->required != y->required ||
 		    !sp_streq(x->scope, y->scope) || x->status != y->status ||
@@ -346,8 +344,8 @@ static bool evaluation_eq(const struct contract_evaluation *a, const struct cont
  * @return True when the context's recorded pair equals [key, evaluation].
  */
 
-static bool already_recorded(const struct agent_context *context, const sp_val *key,
-			     const struct contract_evaluation *evaluation)
+static bool already_recorded(const AgentContext *context, const sp_val *key,
+			     const ContractEvaluation *evaluation)
 {
 	const sp_val *recorded = context->contract_recorded_evaluation;
 
@@ -355,7 +353,7 @@ static bool already_recorded(const struct agent_context *context, const sp_val *
 		return false;
 
 	return spv_eq(spv_at(recorded, 0), key) &&
-	       evaluation_eq(static_cast<const struct contract_evaluation*>(spv_as_ptr(spv_at(recorded, 1))), evaluation);
+	       evaluation_eq(static_cast<const ContractEvaluation*>(spv_as_ptr(spv_at(recorded, 1))), evaluation);
 }
 
 /**
@@ -369,8 +367,8 @@ static bool already_recorded(const struct agent_context *context, const sp_val *
  * @return 0; -1 with a pending error raised while recording.
  */
 
-int task_contract_integration_record_contract_verification(struct agent_context *context,
-							   struct contract_evaluation *evaluation)
+int task_contract_integration_record_contract_verification(AgentContext *context,
+							   ContractEvaluation *evaluation)
 {
 	sp_val *key = context->contract_evaluation_key;
 	int64_t generation;
@@ -388,17 +386,17 @@ int task_contract_integration_record_contract_verification(struct agent_context 
 	generation = spv_as_int(spv_at(key, 0), 0);
 
 	for (i = 0; i < evaluation->results->len; i++) {
-		const struct check_result *result =
-			SP_VEC_AT(struct check_result, evaluation->results, i);
+		const CheckResult *result =
+			SP_VEC_AT(CheckResult, evaluation->results, i);
 		enum verification_outcome outcome = VERIFICATION_OUTCOME_NOT_RUN;
-		struct verification_evidence *evidence;
+		VerificationEvidence *evidence;
 
 		if (result->status == CHECK_STATUS_VERIFIED)
 			outcome = VERIFICATION_OUTCOME_PASSED;
 		else if (result->status == CHECK_STATUS_FAILED)
 			outcome = VERIFICATION_OUTCOME_FAILED;
 
-		evidence = verification_evidence_new(sp_cat("contract_", sp_uuid4_hex(), NULL),
+		evidence = VerificationEvidence::create(sp_cat("contract_", sp_uuid4_hex(), NULL),
 						     VERIFICATION_CATEGORY_UNKNOWN,
 						     VERIFICATION_COVERAGE_NONE,
 						     outcome != VERIFICATION_OUTCOME_NOT_RUN, outcome,

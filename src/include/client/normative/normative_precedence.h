@@ -21,7 +21,7 @@
 
 #include <common/sp.h>
 
-struct clause_ledger;
+class ClauseLedger;
 
 /* The "kind" of a finding. */
 
@@ -133,7 +133,7 @@ const char *normative_precedence_stated_content(const char *sentence, const sp_v
  * @return The non-blank parts between sentence ends and line breaks, in order.
  */
 
-struct sp_strv *normative_precedence_sentences(const char *text);
+Strv *normative_precedence_sentences(const char *text);
 
 /**
  * @brief Lists every statement of what the standard requires that nothing backs.
@@ -150,7 +150,7 @@ struct sp_strv *normative_precedence_sentences(const char *text);
  *         sentence itself names}, in answer order.
  */
 
-sp_val *normative_precedence_findings(const char *answer, const struct clause_ledger *ledger,
+sp_val *normative_precedence_findings(const char *answer, const ClauseLedger *ledger,
 				      const sp_val *binding);
 
 /**
@@ -171,9 +171,9 @@ sp_val *normative_precedence_findings(const char *answer, const struct clause_le
  * @return The cleaned text, or the answer unchanged when nothing was unbacked.
  */
 
-char *normative_precedence_sanitize(const char *answer, const struct clause_ledger *ledger,
+char *normative_precedence_sanitize(const char *answer, const ClauseLedger *ledger,
 				    const char *standard_id, const char *revision,
-				    const sp_val *binding, struct sp_strv **replaced);
+				    const sp_val *binding, Strv **replaced);
 
 /**
  * @brief What normative_precedence_guard() decided about one answer.
@@ -182,7 +182,7 @@ char *normative_precedence_sanitize(const char *answer, const struct clause_ledg
 struct normative_precedence_guard_result {
 	const char *answer;       /**< the answer, cleaned when the guard fired */
 	sp_val *problems;         /**< findings, as normative_precedence_findings() */
-	struct sp_strv *replaced; /**< sentences taken out of the answer */
+	Strv *replaced; /**< sentences taken out of the answer */
 	bool fired;               /**< whether anything was unbacked */
 };
 
@@ -199,7 +199,7 @@ struct normative_precedence_guard_result {
  */
 
 struct normative_precedence_guard_result *
-normative_precedence_guard(const char *answer, const struct clause_ledger *ledger,
+normative_precedence_guard(const char *answer, const ClauseLedger *ledger,
 			   const char *standard_id, const char *revision,
 			   const sp_val *binding);
 

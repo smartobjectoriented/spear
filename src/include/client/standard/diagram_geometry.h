@@ -19,6 +19,8 @@
 
 #include <common/sp.h>
 
+class Cell;
+
 #define DIAGRAM_GEOMETRY_DIAGRAM_CELL "DIAGRAM_CELL"
 #define DIAGRAM_GEOMETRY_CELL_LOCAL_FIELD_RANGE "CELL_LOCAL_FIELD_RANGE"
 
@@ -28,7 +30,8 @@
 
 /** One diagram cell, with the box it was printed in. */
 
-struct cell {
+class Cell {
+public:
 	const char *label;	/**< the line's text without its range */
 	const char *text;	/**< the layout line as printed */
 	int64_t msb;		/**< high bit of the range, local to the cell */
@@ -39,42 +42,39 @@ struct cell {
 	sp_val *bbox;		/**< list of four numbers: x0, y0, x1, y1 */
 	const char *source_id;	/**< unit the cell was joined to; defaults to "" */
 	const char *range_text;	/**< the range as printed; defaults to "" */
+
+	/**
+	 * @brief Allocates a cell holding the defaults.
+	 *
+	 * @return The cell; its required fields are zero until the caller sets them.
+	 */
+
+	static Cell *create();
+
+	/**
+	 * @brief Gives the name a cell is matched by.
+	 *
+	 * @return The label in lower case, reduced to its ASCII letters and digits.
+	 */
+
+	char *key() const;
+
+	/**
+	 * @brief Gives the horizontal span a cell occupies, which is its identity.
+	 *
+	 * @return A list of two numbers: the left and right edges of the box.
+	 */
+
+	sp_val *column() const;
+
+	/**
+	 * @brief Says where in the layout a cell was read.
+	 *
+	 * @return A dict: source_id, page, block, line, bbox, text, range_text.
+	 */
+
+	sp_val *provenance() const;
 };
-
-/**
- * @brief Allocates a cell holding the defaults.
- *
- * @return The cell; its required fields are zero until the caller sets them.
- */
-
-struct cell *cell_new(void);
-
-/**
- * @brief Gives the name a cell is matched by.
- *
- * @param self  Cell.
- * @return The label in lower case, reduced to its ASCII letters and digits.
- */
-
-char *cell_key(const struct cell *self);
-
-/**
- * @brief Gives the horizontal span a cell occupies, which is its identity.
- *
- * @param self  Cell.
- * @return A list of two numbers: the left and right edges of the box.
- */
-
-sp_val *cell_column(const struct cell *self);
-
-/**
- * @brief Says where in the layout a cell was read.
- *
- * @param self  Cell.
- * @return A dict: source_id, page, block, line, bbox, text, range_text.
- */
-
-sp_val *cell_provenance(const struct cell *self);
 
 /**
  * @brief Locates the layout artifact of a revision in the standards store.
@@ -114,21 +114,21 @@ const char *diagram_geometry_layout_fingerprint(const char *standard_id,
  *                     "source_id"; anything else yields no cell.
  * @param standard_id  Standard the unit belongs to.
  * @param revision     Revision of that standard.
- * @return The cells, top to bottom then left to right (struct cell *); empty
+ * @return The cells, top to bottom then left to right (Cell *); empty
  *         when the unit has no page or text or the revision no layout. NULL
  *         with a pending error on failure.
  * @exception JSONDecodeError when the layout artifact is not valid JSON.
  * @exception OSError when the layout artifact cannot be read.
  */
 
-struct sp_vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *standard_id,
+Vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *standard_id,
 					       const char *revision);
 
 /** Two cells whose printed columns do not overlap. */
 
 struct diagram_geometry_independent_pair {
-	const struct cell *first;
-	const struct cell *second;
+	const Cell *first;
+	const Cell *second;
 };
 
 /**
@@ -136,11 +136,11 @@ struct diagram_geometry_independent_pair {
  *
  * Cells whose printed columns do not overlap are separate fields.
  *
- * @param cells  Cells of one unit (struct cell *).
+ * @param cells  Cells of one unit (Cell *).
  * @return Every such pair, the earlier cell first
  *         (struct diagram_geometry_independent_pair *).
  */
 
-struct sp_vec *diagram_geometry_independent(const struct sp_vec *cells);
+Vec *diagram_geometry_independent(const Vec *cells);
 
 #endif

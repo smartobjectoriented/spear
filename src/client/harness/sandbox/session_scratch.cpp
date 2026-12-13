@@ -57,7 +57,7 @@ static char *parent(void)
 
 static int prune(const char *scratch_parent)
 {
-	struct sp_strv *entries = sp_fs_iterdir(scratch_parent);
+	Strv *entries = sp_fs_iterdir(scratch_parent);
 	size_t i;
 
 	if (!entries)
@@ -310,7 +310,7 @@ static bool is_wrapper_file(const char *name)
 void session_scratch_sweep_wrappers(void)
 {
 	const char *root = session_scratch_directory(false);
-	struct sp_strv *entries, *children;
+	Strv *entries, *children;
 	size_t i, j;
 
 	if (!root)

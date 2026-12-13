@@ -39,12 +39,12 @@ SP_EXC_DEFINE(IncompleteEvidence, Exception);
  * @return "done", "blocked", "stopped", "waiting", in that order.
  */
 
-const struct sp_strv *local_supervisor_run_ends(void)
+const Strv *local_supervisor_run_ends(void)
 {
-	static struct sp_strv *ends;
+	static Strv *ends;
 
 	if (!ends)
-		ends = sp_strv_of(LOCAL_SUPERVISOR_CTRL_DONE, LOCAL_SUPERVISOR_CTRL_BLOCKED,
+		ends = Strv::of(LOCAL_SUPERVISOR_CTRL_DONE, LOCAL_SUPERVISOR_CTRL_BLOCKED,
 				  LOCAL_SUPERVISOR_CTRL_STOPPED, LOCAL_SUPERVISOR_CTRL_WAITING,
 				  NULL);
 
@@ -60,12 +60,12 @@ const struct sp_strv *local_supervisor_run_ends(void)
  * @return The set of reason values.
  */
 
-const struct sp_set *local_supervisor_abnormal_reasons(void)
+const Set *local_supervisor_abnormal_reasons(void)
 {
-	static struct sp_set *reasons;
+	static Set *reasons;
 
 	if (!reasons) {
-		struct sp_set *built = sp_set_new();
+		Set *built = Set::create();
 
 		for (int reason = RUNTIME_TERMINAL_REASON_COMPLETED;
 		     reason <= RUNTIME_TERMINAL_REASON_BUDGET_EXHAUSTED; reason++) {
@@ -74,7 +74,7 @@ const struct sp_set *local_supervisor_abnormal_reasons(void)
 			if (!sp_streq(value, LOCAL_SUPERVISOR_REASON_COMPLETED) &&
 			    !sp_streq(value, runtime_terminal_reason_str(
 					      RUNTIME_TERMINAL_REASON_INTERRUPTED)))
-				sp_set_add(built, value);
+				Set::add(built, value);
 		}
 
 		reasons = built;
@@ -92,12 +92,12 @@ const struct sp_set *local_supervisor_abnormal_reasons(void)
  * @return The set of reason values, a subset of local_supervisor_abnormal_reasons().
  */
 
-const struct sp_set *local_supervisor_recoverable_reasons(void)
+const Set *local_supervisor_recoverable_reasons(void)
 {
-	static struct sp_set *reasons;
+	static Set *reasons;
 
 	if (!reasons)
-		reasons = sp_set_of(
+		reasons = Set::of(
 			runtime_terminal_reason_str(RUNTIME_TERMINAL_REASON_STALLED),
 			runtime_terminal_reason_str(RUNTIME_TERMINAL_REASON_TOOL_BUDGET_EXHAUSTED),
 			runtime_terminal_reason_str(RUNTIME_TERMINAL_REASON_ROUND_BUDGET_EXHAUSTED),
@@ -113,12 +113,12 @@ const struct sp_set *local_supervisor_recoverable_reasons(void)
  * @return The set "bash", "terminal".
  */
 
-const struct sp_set *local_supervisor_command_tools(void)
+const Set *local_supervisor_command_tools(void)
 {
-	static struct sp_set *tools;
+	static Set *tools;
 
 	if (!tools)
-		tools = sp_set_of("bash", "terminal", NULL);
+		tools = Set::of("bash", "terminal", NULL);
 
 	return tools;
 }
@@ -164,9 +164,9 @@ static bool is_text(const sp_val *value, const char *text)
  * @return true when it is a member.
  */
 
-static bool in_set(const sp_val *value, const struct sp_set *set)
+static bool in_set(const sp_val *value, const Set *set)
 {
-	return spv_is_str(value) && sp_set_has(set, spv_as_str(value));
+	return spv_is_str(value) && Set::has(set, spv_as_str(value));
 }
 
 /**
@@ -367,7 +367,7 @@ sp_val *local_supervisor_validate_plan(sp_val *plan)
 	session = spv_get(plan, "session");
 
 	if (!spv_is_str(session) ||
-	    !sp_re_fullmatch_p("^[A-Za-z0-9_.-]{1,128}$", 0, spv_as_str(session)))
+	    !Re::fullmatch_p("^[A-Za-z0-9_.-]{1,128}$", 0, spv_as_str(session)))
 		return static_cast<sp_val*>(sp_raise(&PlanError,
 				"'session' must name the worker session (letters, digits, . _ -)"));
 
@@ -803,9 +803,9 @@ sp_val *local_supervisor_validate_required(int64_t position, sp_val *requires_)
  * @return The baseline.
  */
 
-struct baseline *baseline_new(void)
+Baseline *Baseline::create()
 {
-	struct baseline *self = SP_NEW(struct baseline);
+	Baseline *self = SP_NEW(Baseline);
 
 	self->identity = spv_list();
 	self->audits = spv_list();
@@ -816,20 +816,19 @@ struct baseline *baseline_new(void)
 /**
  * @brief Renders the baseline as it is persisted in the state.
  *
- * @param self  The baseline.
  * @return A dict; "turns_seen" is present only when it is known.
  */
 
-sp_val *baseline_as_dict(const struct baseline *self)
+sp_val *Baseline::as_dict() const
 {
-	sp_val *dict = spv_dict_of("cursor", spv_int(self->cursor),
-				   "messages_sent", spv_int(self->messages_sent),
-				   "identity", spv_copy(self->identity),
-				   "audits", spv_copy(self->audits),
-				   "captured_at", spv_float(self->captured_at), NULL);
+	sp_val *dict = spv_dict_of("cursor", spv_int(this->cursor),
+				   "messages_sent", spv_int(this->messages_sent),
+				   "identity", spv_copy(this->identity),
+				   "audits", spv_copy(this->audits),
+				   "captured_at", spv_float(this->captured_at), NULL);
 
-	if (self->turns_seen)
-		spv_set(dict, "turns_seen", self->turns_seen);
+	if (this->turns_seen)
+		spv_set(dict, "turns_seen", this->turns_seen);
 
 	return dict;
 }
@@ -837,20 +836,20 @@ sp_val *baseline_as_dict(const struct baseline *self)
 /**
  * @brief Rebuilds a baseline from its persisted form.
  *
- * @param raw  The dict baseline_as_dict() wrote.
+ * @param raw  The dict Baseline::as_dict() wrote.
  * @return The baseline; NULL with a pending error.
  * @exception KeyError when "cursor", "messages_sent" or "captured_at" is missing.
  * @exception ValueError, TypeError when one of them is not a number.
  */
 
-struct baseline *baseline_from_dict(const sp_val *raw)
+Baseline *Baseline::from_dict(const sp_val *raw)
 {
-	struct baseline *self = baseline_new();
+	Baseline *self = Baseline::create();
 	static const char *const required[] = { "cursor", "messages_sent", "captured_at" };
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(required); i++)
 		if (!spv_has(raw, required[i]))
-			return static_cast<struct baseline*>(sp_raise(&KeyError, "%s", sp_repr(required[i])));
+			return static_cast<Baseline*>(sp_raise(&KeyError, "%s", sp_repr(required[i])));
 
 	if (to_int(spv_get(raw, "cursor"), &self->cursor) < 0 ||
 	    to_int(spv_get(raw, "messages_sent"), &self->messages_sent) < 0)
@@ -896,16 +895,16 @@ static sp_val *session_entry(const sp_val *listed, const char *session)
  * @return The text of every truthy "audit_session", in the answer's order.
  */
 
-static struct sp_strv *audit_ids(const sp_val *listed)
+static Strv *audit_ids(const sp_val *listed)
 {
 	const sp_val *audits = list_or_empty(spv_get(listed, "audit_sessions"));
-	struct sp_strv *ids = sp_strv_new();
+	Strv *ids = Strv::create();
 
 	for (size_t i = 0; i < spv_len(audits); i++) {
 		const sp_val *audit = spv_get(spv_at(audits, (int64_t)i), "audit_session");
 
 		if (spv_truthy(audit))
-			sp_strv_push(ids, spv_to_str(audit));
+			ids->push(spv_to_str(audit));
 	}
 
 	return ids;
@@ -934,9 +933,9 @@ static sp_val *identity_of(const sp_val *entry)
  *         sp_err()), NULL with one when the bridge call failed.
  */
 
-sp_val *local_supervisor_find_session(struct client *client, const char *session)
+sp_val *local_supervisor_find_session(Client *client, const char *session)
 {
-	sp_val *listed = client_call(client, "list_sessions", spv_dict());
+	sp_val *listed = client->get_call("list_sessions", spv_dict());
 
 	if (sp_err())
 		return NULL;
@@ -958,15 +957,15 @@ sp_val *local_supervisor_find_session(struct client *client, const char *session
  * @exception SupervisorError when the session is absent or not idle.
  */
 
-struct baseline *local_supervisor_capture_baseline(struct client *client, const char *session)
+Baseline *local_supervisor_capture_baseline(Client *client, const char *session)
 {
-	struct baseline *baseline = baseline_new();
+	Baseline *baseline = Baseline::create();
 	const sp_val *turns_seen;
 	sp_val *listed, *entry;
 	char *state;
 	int64_t turns;
 
-	listed = client_call(client, "list_sessions", spv_dict());
+	listed = client->get_call("list_sessions", spv_dict());
 
 	if (sp_err())
 		return NULL;
@@ -974,15 +973,15 @@ struct baseline *local_supervisor_capture_baseline(struct client *client, const 
 	entry = session_entry(listed, session);
 
 	if (!entry)
-		return static_cast<struct baseline*>(sp_raise(&SupervisorError, "the bridge has no session %s", session));
+		return static_cast<Baseline*>(sp_raise(&SupervisorError, "the bridge has no session %s", session));
 
 	state = text_or_empty(spv_get(entry, "state"));
 
 	if (!sp_streq(state, "idle"))
-		return static_cast<struct baseline*>(sp_raise(&SupervisorError, "session %s is '%s', not idle: the supervisor "
+		return static_cast<Baseline*>(sp_raise(&SupervisorError, "session %s is '%s', not idle: the supervisor "
 				"dispatches into an idle worker only", session, state));
 
-	baseline->audits = spv_from_strv(sp_strv_sorted(audit_ids(listed)));
+	baseline->audits = spv_from_strv(audit_ids(listed)->sorted());
 	baseline->identity = identity_of(entry);
 	turns_seen = spv_get(entry, "turns_seen");
 
@@ -1018,11 +1017,11 @@ struct baseline *local_supervisor_capture_baseline(struct client *client, const 
  * @return 0, or -1 with a pending error when a bridge call failed.
  */
 
-int local_supervisor_read_pages(struct client *client, const char *name,
+int local_supervisor_read_pages(Client *client, const char *name,
 				const sp_val *arguments, char **body, sp_val **total,
 				bool *complete)
 {
-	struct sp_buf *pages = sp_buf_new();
+	Buf *pages = Buf::create();
 	int64_t cursor = 0, spent = 0, next, count;
 
 	*total = NULL;
@@ -1032,14 +1031,14 @@ int local_supervisor_read_pages(struct client *client, const char *name,
 		sp_val *args, *page;
 
 		if (spent >= LOCAL_SUPERVISOR_MAX_EVIDENCE_READS) {
-			*body = sp_buf_str(pages);
+			*body = pages->str();
 
 			return 0;
 		}
 
 		args = spv_copy(arguments);
 		spv_set_int(args, "cursor", cursor);
-		page = client_call(client, name, args);
+		page = client->get_call(name, args);
 
 		if (sp_err())
 			return -1;
@@ -1054,11 +1053,11 @@ int local_supervisor_read_pages(struct client *client, const char *name,
 			*total = spv_int(count);
 		}
 
-		sp_buf_add(pages, spv_str_or(spv_get(page, "json"), ""));
+		pages->add(spv_str_or(spv_get(page, "json"), ""));
 		spent++;
 
 		if (next <= cursor) {
-			*body = sp_buf_str(pages);
+			*body = pages->str();
 
 			return 0;
 		}
@@ -1069,7 +1068,7 @@ int local_supervisor_read_pages(struct client *client, const char *name,
 			break;
 	}
 
-	*body = sp_buf_str(pages);
+	*body = pages->str();
 
 	/* The pages must add up to the total exactly: a short read is incomplete. */
 
@@ -1084,9 +1083,9 @@ int local_supervisor_read_pages(struct client *client, const char *name,
  * @return The evidence.
  */
 
-struct local_supervisor_evidence *local_supervisor_evidence_new(void)
+LocalSupervisorEvidence *LocalSupervisorEvidence::create()
 {
-	struct local_supervisor_evidence *self = SP_NEW(struct local_supervisor_evidence);
+	LocalSupervisorEvidence *self = SP_NEW(LocalSupervisorEvidence);
 
 	self->tool_calls = spv_list();
 
@@ -1096,21 +1095,20 @@ struct local_supervisor_evidence *local_supervisor_evidence_new(void)
 /**
  * @brief Renders the evidence as it is persisted: identifiers and counts, no text.
  *
- * @param self  The evidence.
  * @return A dict with "console_chars" and "tool_calls" as counts.
  */
 
-sp_val *local_supervisor_evidence_as_dict(const struct local_supervisor_evidence *self)
+sp_val *LocalSupervisorEvidence::as_dict() const
 {
-	return spv_dict_of("session", spv_str(self->session),
-			   "console_chars", spv_int((int64_t)sp_cplen(sp_or(self->console, ""))),
-			   "tool_calls", spv_int((int64_t)spv_len(self->tool_calls)),
-			   "audit_session", spv_str(self->audit_session),
-			   "task_id", self->task_id,
-			   "turn_outcome", spv_str(self->turn_outcome),
-			   "turn_reason", spv_str(self->turn_reason),
-			   "complete", spv_bool(self->complete),
-			   "truncated", spv_bool(self->truncated), NULL);
+	return spv_dict_of("session", spv_str(this->session),
+			   "console_chars", spv_int((int64_t)sp_cplen(sp_or(this->console, ""))),
+			   "tool_calls", spv_int((int64_t)spv_len(this->tool_calls)),
+			   "audit_session", spv_str(this->audit_session),
+			   "task_id", this->task_id,
+			   "turn_outcome", spv_str(this->turn_outcome),
+			   "turn_reason", spv_str(this->turn_reason),
+			   "complete", spv_bool(this->complete),
+			   "truncated", spv_bool(this->truncated), NULL);
 }
 
 /**
@@ -1120,16 +1118,15 @@ sp_val *local_supervisor_evidence_as_dict(const struct local_supervisor_evidence
  * index, and the worker's final text. No plan, no baseline, no session
  * state beyond what the turn recorded.
  *
- * @param self  The evidence.
  * @return A dict.
  */
 
-sp_val *local_supervisor_evidence_for_review(const struct local_supervisor_evidence *self)
+sp_val *LocalSupervisorEvidence::for_review() const
 {
 	sp_val *calls = spv_list();
 
-	for (size_t i = 0; i < spv_len(self->tool_calls); i++) {
-		const sp_val *call = spv_at(self->tool_calls, (int64_t)i);
+	for (size_t i = 0; i < spv_len(this->tool_calls); i++) {
+		const sp_val *call = spv_at(this->tool_calls, (int64_t)i);
 
 		spv_append(calls, spv_dict_of("index", spv_get(call, "index"),
 					      "tool", spv_get(call, "tool"),
@@ -1137,13 +1134,13 @@ sp_val *local_supervisor_evidence_for_review(const struct local_supervisor_evide
 					      "result", spv_get(call, "result"), NULL));
 	}
 
-	return spv_dict_of("console", spv_str(sp_or(self->console, "")),
+	return spv_dict_of("console", spv_str(sp_or(this->console, "")),
 			   "tool_calls", calls,
-			   "assistant_text", spv_str(sp_or(self->assistant_text, "")),
-			   "audit_session", spv_str(self->audit_session),
-			   "turn_reason", spv_str(self->turn_reason),
-			   "complete", spv_bool(self->complete),
-			   "truncated", spv_bool(self->truncated), NULL);
+			   "assistant_text", spv_str(sp_or(this->assistant_text, "")),
+			   "audit_session", spv_str(this->audit_session),
+			   "turn_reason", spv_str(this->turn_reason),
+			   "complete", spv_bool(this->complete),
+			   "truncated", spv_bool(this->truncated), NULL);
 }
 
 /**
@@ -1155,7 +1152,7 @@ sp_val *local_supervisor_evidence_for_review(const struct local_supervisor_evide
 
 static char *message_text(const sp_val *content)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 
 	if (spv_is_str(content))
 		return sp_strdup(spv_as_str(content));
@@ -1164,7 +1161,7 @@ static char *message_text(const sp_val *content)
 		const sp_val *block = spv_at(content, (int64_t)i);
 
 		if (spv_is_dict(block))
-			sp_strv_push(parts, spv_str_or(spv_get(block, "text"), ""));
+			parts->push(spv_str_or(spv_get(block, "text"), ""));
 	}
 
 	return sp_join("\n", parts);
@@ -1183,7 +1180,7 @@ static char *message_text(const sp_val *content)
 
 const char *local_supervisor_canonical_request(const char *message)
 {
-	struct sp_strv *parts = sp_split_n(message, NULL, 2);
+	Strv *parts = sp_split_n(message, NULL, 2);
 	int64_t budget;
 
 	/*
@@ -1294,7 +1291,7 @@ static sp_val *one_session(const char *text, const char *audit)
  * @return 0, or -1 with a pending error when a bridge call failed.
  */
 
-static int last_request(struct client *client, const char *audit, const char **out)
+static int last_request(Client *client, const char *audit, const char **out)
 {
 	sp_val *total, *record;
 	bool complete;
@@ -1330,7 +1327,7 @@ static int last_request(struct client *client, const char *audit, const char **o
  * @exception IncompleteEvidence when the dispatch cannot be verified as the turn that ended.
  */
 
-static int verify_turn(const sp_val *entry, const struct baseline *baseline, bool allow,
+static int verify_turn(const sp_val *entry, const Baseline *baseline, bool allow,
 		       const char **outcome, const char **reason)
 {
 	const sp_val *turns_seen, *last, *value;
@@ -1454,10 +1451,10 @@ static int verify_turn(const sp_val *entry, const struct baseline *baseline, boo
  * @exception IncompleteEvidence when the slice is not the turn's or ran past the budget.
  */
 
-static int read_console(struct client *client, const char *session,
-			const struct baseline *baseline, char **body, int64_t *spent)
+static int read_console(Client *client, const char *session,
+			const Baseline *baseline, char **body, int64_t *spent)
 {
-	struct sp_buf *pages = sp_buf_new();
+	Buf *pages = Buf::create();
 	int64_t cursor = baseline->cursor, next;
 
 	*spent = 0;
@@ -1471,7 +1468,7 @@ static int read_console(struct client *client, const char *session,
 					    "the console read from the baseline cursor ran past its "
 					    "page budget: the evidence is incomplete");
 
-		page = client_call(client, "read_output",
+		page = client->get_call("read_output",
 				   spv_dict_of("session", spv_str(session),
 					       "cursor", spv_int(cursor),
 					       "max_chars", spv_int(BRIDGE_WATCH_PAGE), NULL));
@@ -1504,7 +1501,7 @@ static int read_console(struct client *client, const char *session,
 					    "the console shrank under the baseline cursor: the text "
 					    "changed under the read and the slice is not the turn's");
 
-		sp_buf_add(pages, text);
+		pages->add(text);
 		(*spent)++;
 		cursor = next;
 
@@ -1512,7 +1509,7 @@ static int read_console(struct client *client, const char *session,
 			break;
 	}
 
-	*body = sp_buf_str(pages);
+	*body = pages->str();
 
 	return 0;
 }
@@ -1531,28 +1528,28 @@ static int read_console(struct client *client, const char *session,
  * @exception IncompleteEvidence when the attribution is not exactly one candidate.
  */
 
-static const char *attribute_audit(struct client *client, const struct baseline *baseline,
+static const char *attribute_audit(Client *client, const Baseline *baseline,
 				   const char *message)
 {
-	struct sp_strv *known = spv_to_strv(baseline->audits);
-	struct sp_set *seen = sp_set_from_strv(known);
-	struct sp_strv *fresh = sp_strv_new();
-	struct sp_strv *carrying = sp_strv_new();
-	struct sp_strv *current;
+	Strv *known = spv_to_strv(baseline->audits);
+	Set *seen = Set::from_strv(known);
+	Strv *fresh = Strv::create();
+	Strv *carrying = Strv::create();
+	Strv *current;
 	sp_val *listed;
 
-	listed = client_call(client, "list_sessions", spv_dict());
+	listed = client->get_call("list_sessions", spv_dict());
 
 	if (sp_err())
 		return NULL;
 
-	current = sp_strv_unique(audit_ids(listed));
+	current = Strv::unique(audit_ids(listed));
 
 	for (size_t i = 0; i < current->len; i++)
-		if (!sp_set_has(seen, current->items[i]))
-			sp_strv_push(fresh, current->items[i]);
+		if (!Set::has(seen, current->items[i]))
+			fresh->push(current->items[i]);
 
-	sp_strv_sort(fresh);
+	fresh->sort();
 
 	if (fresh->len == 1)
 		return fresh->items[0];
@@ -1572,7 +1569,7 @@ static const char *attribute_audit(struct client *client, const struct baseline 
 
 		if (request && sp_streq(local_supervisor_canonical_request(message),
 					local_supervisor_canonical_request(request)))
-			sp_strv_push(carrying, known->items[i]);
+			carrying->push(known->items[i]);
 	}
 
 	if (carrying->len != 1)
@@ -1607,14 +1604,14 @@ static const char *attribute_audit(struct client *client, const struct baseline 
  * @exception IncompleteEvidence when the turn cannot be verified or its evidence attributed.
  */
 
-struct local_supervisor_evidence *
-local_supervisor_collect_evidence(struct client *client, const char *session,
-				  const struct baseline *baseline, const char *message,
+LocalSupervisorEvidence *
+local_supervisor_collect_evidence(Client *client, const char *session,
+				  const Baseline *baseline, const char *message,
 				  const struct local_supervisor_collect_evidence_opts *opts)
 {
 	static const struct local_supervisor_collect_evidence_opts defaults =
 		LOCAL_SUPERVISOR_COLLECT_EVIDENCE_OPTS_DEFAULTS;
-	struct local_supervisor_evidence *evidence = local_supervisor_evidence_new();
+	LocalSupervisorEvidence *evidence = LocalSupervisorEvidence::create();
 	const char *outcome = NULL, *reason = NULL, *audit_id, *request;
 	sp_val *entry, *total, *entry_record, *calls_record, *task_id, *raw_calls;
 	char *body, *transcript_text, *calls_text;
@@ -1630,7 +1627,7 @@ local_supervisor_collect_evidence(struct client *client, const char *session,
 		return NULL;
 
 	if (!entry)
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence, "the bridge has no session %s", session));
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence, "the bridge has no session %s", session));
 
 	if (verify_turn(entry, baseline, opts->allow_attributed_abnormal, &outcome, &reason) < 0)
 		return NULL;
@@ -1666,7 +1663,7 @@ local_supervisor_collect_evidence(struct client *client, const char *session,
 		return NULL;
 
 	if (!transcript_complete)
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence, "the transcript of %s could not be read in full",
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence, "the transcript of %s could not be read in full",
 				audit_id));
 
 	entry_record = sp_json_loads(transcript_text);
@@ -1677,25 +1674,25 @@ local_supervisor_collect_evidence(struct client *client, const char *session,
 
 		sp_err_clear();
 
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence, "the transcript of %s is not JSON", audit_id));
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence, "the transcript of %s is not JSON", audit_id));
 	}
 
 	if (!spv_is_list(entry_record) || spv_len(entry_record) != 1 ||
 	    !spv_is_dict(spv_at(entry_record, 0)))
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence,
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence,
 				"the transcript of %s is not one recorded session", audit_id));
 
 	entry_record = spv_at(entry_record, 0);
 
 	if (!is_text(spv_get(entry_record, "audit_session"), audit_id))
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence,
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence,
 				"the transcript's audit id is not the one attributed"));
 
 	request = local_supervisor_recorded_request(entry_record);
 
 	if (!request || !sp_streq(local_supervisor_canonical_request(message),
 				  local_supervisor_canonical_request(request)))
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence,
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence,
 				"the dispatched message is not the recorded request of %s", audit_id));
 
 	/* The tool calls, from that one audit id only. */
@@ -1706,7 +1703,7 @@ local_supervisor_collect_evidence(struct client *client, const char *session,
 		return NULL;
 
 	if (!calls_complete)
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence, "tool_results of %s could not be read in full",
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence, "tool_results of %s could not be read in full",
 				audit_id));
 
 	calls_record = sp_json_loads(calls_text);
@@ -1717,23 +1714,23 @@ local_supervisor_collect_evidence(struct client *client, const char *session,
 
 		sp_err_clear();
 
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence, "tool_results of %s is not JSON", audit_id));
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence, "tool_results of %s is not JSON", audit_id));
 	}
 
 	if (!spv_is_list(calls_record) || spv_len(calls_record) != 1 ||
 	    !spv_is_dict(spv_at(calls_record, 0)) ||
 	    !is_text(spv_get(spv_at(calls_record, 0), "audit_session"), audit_id))
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence, "tool_results of %s is not one recorded session",
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence, "tool_results of %s is not one recorded session",
 				audit_id));
 
 	calls_record = spv_at(calls_record, 0);
 	task_id = spv_get(calls_record, "task_id");
 
 	if (!spv_truthy(task_id) || !spv_eq(task_id, spv_get(entry_record, "task_id")))
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence, "task identity mismatch in %s", audit_id));
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence, "task identity mismatch in %s", audit_id));
 
 	if (spv_truthy(spv_get(calls_record, "in_flight")))
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&IncompleteEvidence, "the audit %s still records work in flight",
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&IncompleteEvidence, "the audit %s still records work in flight",
 				audit_id));
 
 	/*
@@ -1778,9 +1775,9 @@ local_supervisor_collect_evidence(struct client *client, const char *session,
  * @return The reviewer.
  */
 
-struct reviewer *reviewer_new(local_supervisor_review_evaluate_fn evaluate, void *evaluate_ctx)
+Reviewer *Reviewer::create(local_supervisor_review_evaluate_fn evaluate, void *evaluate_ctx)
 {
-	struct reviewer *self = SP_NEW(struct reviewer);
+	Reviewer *self = SP_NEW(Reviewer);
 
 	self->evaluate = evaluate;
 	self->evaluate_ctx = evaluate_ctx;
@@ -1795,25 +1792,23 @@ struct reviewer *reviewer_new(local_supervisor_review_evaluate_fn evaluate, void
  * verdict answers "ambiguous" too: the operator decides, the item never
  * passes on either. Only an interrupt is left pending.
  *
- * @param self      The reviewer.
  * @param plan      The operator's plan.
  * @param item      The plan entry under review.
- * @param evidence  The evidence dict, as local_supervisor_evidence_for_review() renders it.
+ * @param evidence  The evidence dict, as LocalSupervisorEvidence::for_review() renders it.
  * @return The verdict dict, or NULL when there is no evaluator; NULL with a pending error only
  *         for an interrupt.
  * @exception KeyboardInterrupt when the evaluation was interrupted.
  */
 
-sp_val *reviewer_verdict(struct reviewer *self, const sp_val *plan, const sp_val *item,
-			 const sp_val *evidence)
+sp_val *Reviewer::verdict(const sp_val *plan, const sp_val *item, const sp_val *evidence)
 {
 	const sp_val *value;
 	sp_val *verdict;
 
-	if (!self->evaluate)
+	if (!this->evaluate)
 		return NULL;
 
-	verdict = self->evaluate(self->evaluate_ctx, plan, item, evidence);
+	verdict = this->evaluate(this->evaluate_ctx, plan, item, evidence);
 
 	if (sp_err()) {
 		/*
@@ -1845,7 +1840,7 @@ sp_val *reviewer_verdict(struct reviewer *self, const sp_val *plan, const sp_val
  * @return Seconds since the epoch.
  */
 
-static double now(const struct supervisor *self)
+static double now(const Supervisor *self)
 {
 	return self->clock ? self->clock(self->clock_ctx) : sp_time_now();
 }
@@ -1858,7 +1853,7 @@ static double now(const struct supervisor *self)
  * @return 0, or -1 with a pending error when the wait was interrupted.
  */
 
-static int pause_for(struct supervisor *self, double seconds)
+static int pause_for(Supervisor *self, double seconds)
 {
 	if (self->sleep)
 		return self->sleep(self->sleep_ctx, seconds);
@@ -1873,7 +1868,7 @@ static int pause_for(struct supervisor *self, double seconds)
  * @param event  The event dict.
  */
 
-static void log_event(struct supervisor *self, sp_val *event)
+static void log_event(Supervisor *self, sp_val *event)
 {
 	if (self->log)
 		self->log(self->log_ctx, event);
@@ -1887,9 +1882,9 @@ static void log_event(struct supervisor *self, sp_val *event)
  * @return 0, or -1 with a pending error.
  */
 
-static int record(struct supervisor *self, sp_val *event)
+static int record(Supervisor *self, sp_val *event)
 {
-	return journal_record(self->journal, event);
+	return self->journal->record(event);
 }
 
 /**
@@ -1913,7 +1908,7 @@ static char *item_id(int64_t index)
  * @return The list of item dicts.
  */
 
-static sp_val *state_items(const struct supervisor *self)
+static sp_val *state_items(const Supervisor *self)
 {
 	return list_or_empty(spv_get(self->state, "items"));
 }
@@ -1930,12 +1925,12 @@ static sp_val *state_items(const struct supervisor *self)
  * @exception SupervisorError when the state holds another plan.
  */
 
-static sp_val *load_or_start(struct supervisor *self)
+static sp_val *load_or_start(Supervisor *self)
 {
 	const sp_val *plan_items = spv_get(self->plan, "items");
 	sp_val *persisted, *items, *fresh;
 
-	persisted = journal_load(self->journal);
+	persisted = self->journal->load();
 
 	if (sp_err())
 		return NULL;
@@ -1956,7 +1951,7 @@ static sp_val *load_or_start(struct supervisor *self)
 				    "session", spv_get(self->plan, "session"),
 				    "stop_reason", NULL, "items", items, NULL);
 
-		if (journal_save(self->journal, fresh) < 0)
+		if (self->journal->save(fresh) < 0)
 			return NULL;
 
 		if (record(self, spv_dict_of("event", spv_str("plan_loaded"),
@@ -1988,7 +1983,7 @@ static sp_val *load_or_start(struct supervisor *self)
 		spv_set_str(persisted, "controller", LOCAL_SUPERVISOR_CTRL_BLOCKED);
 		spv_set_str(persisted, "stop_reason", LOCAL_SUPERVISOR_STOP_UNRECONCILABLE);
 
-		if (journal_save(self->journal, persisted) < 0)
+		if (self->journal->save(persisted) < 0)
 			return NULL;
 
 		if (record(self, spv_dict_of("event", spv_str("unreconcilable_intent"),
@@ -2016,11 +2011,11 @@ static sp_val *load_or_start(struct supervisor *self)
  * @exception OSError when the state cannot be written.
  */
 
-struct supervisor *supervisor_new(struct client *client, struct journal *journal,
-				  sp_val *plan, const struct supervisor_new_opts *opts)
+Supervisor *Supervisor::create(Client *client, Journal *journal, sp_val *plan,
+				      const struct supervisor_new_opts *opts)
 {
 	static const struct supervisor_new_opts defaults = SUPERVISOR_NEW_OPTS_DEFAULTS;
-	struct supervisor *self = SP_NEW(struct supervisor);
+	Supervisor *self = SP_NEW(Supervisor);
 
 	if (!opts)
 		opts = &defaults;
@@ -2029,7 +2024,7 @@ struct supervisor *supervisor_new(struct client *client, struct journal *journal
 	self->journal = journal;
 	self->plan = plan;
 	self->fingerprint = local_supervisor_plan_fingerprint(plan);
-	self->reviewer = opts->reviewer ? opts->reviewer : reviewer_new(NULL, NULL);
+	self->reviewer = opts->reviewer ? opts->reviewer : Reviewer::create(NULL, NULL);
 
 	/*
 	 * The repair callback's answer is untrusted data: it is appended to the
@@ -2060,7 +2055,7 @@ struct supervisor *supervisor_new(struct client *client, struct journal *journal
  * @return The item dict, or NULL.
  */
 
-static sp_val *open_item(struct supervisor *self)
+static sp_val *open_item(Supervisor *self)
 {
 	sp_val *items = state_items(self);
 
@@ -2085,7 +2080,7 @@ static sp_val *open_item(struct supervisor *self)
  * @return The item dict, or NULL.
  */
 
-static sp_val *next_ready(struct supervisor *self)
+static sp_val *next_ready(Supervisor *self)
 {
 	sp_val *items = state_items(self);
 
@@ -2105,11 +2100,11 @@ static sp_val *next_ready(struct supervisor *self)
  * @return 0, or -1 with a pending error.
  */
 
-static int save_state(struct supervisor *self, const sp_val *changes)
+static int save_state(Supervisor *self, const sp_val *changes)
 {
 	spv_update(self->state, changes);
 
-	return journal_save(self->journal, self->state);
+	return self->journal->save(self->state);
 }
 
 /**
@@ -2121,7 +2116,7 @@ static int save_state(struct supervisor *self, const sp_val *changes)
  * @return 0, or -1 with a pending error.
  */
 
-static int save_controller(struct supervisor *self, const char *controller, const char *reason)
+static int save_controller(Supervisor *self, const char *controller, const char *reason)
 {
 	sp_val *changes = spv_dict_of("controller", spv_str(controller), NULL);
 
@@ -2145,11 +2140,11 @@ static int save_controller(struct supervisor *self, const char *controller, cons
  * @return 0, or -1 with a pending error.
  */
 
-static int transition(struct supervisor *self, sp_val *item, const char *state,
+static int transition(Supervisor *self, sp_val *item, const char *state,
 		      const sp_val *extra)
 {
 	static const char *const verdict_keys[] = { "verdict", "reviewer", "reason" };
-	struct sp_strv *keys = extra ? spv_keys(extra) : sp_strv_new();
+	Strv *keys = extra ? spv_keys(extra) : Strv::create();
 	sp_val *journal;
 
 	spv_set_str(item, "state", state);
@@ -2157,7 +2152,7 @@ static int transition(struct supervisor *self, sp_val *item, const char *state,
 	if (extra)
 		spv_update(item, extra);
 
-	if (journal_save(self->journal, self->state) < 0)
+	if (self->journal->save(self->state) < 0)
 		return -1;
 
 	journal = spv_dict_of("event", spv_str("item_state"), "item", spv_get(item, "id"),
@@ -2196,7 +2191,7 @@ static int transition(struct supervisor *self, sp_val *item, const char *state,
  * @return 0, or -1 with a pending error.
  */
 
-static int park(struct supervisor *self, const char *reason)
+static int park(Supervisor *self, const char *reason)
 {
 	if (save_controller(self, LOCAL_SUPERVISOR_CTRL_BLOCKED, reason) < 0)
 		return -1;
@@ -2215,7 +2210,7 @@ static int park(struct supervisor *self, const char *reason)
  * @return 0, or -1 with a pending error.
  */
 
-static int record_item(struct supervisor *self, const char *event, const sp_val *item,
+static int record_item(Supervisor *self, const char *event, const sp_val *item,
 		       const sp_val *more)
 {
 	sp_val *line = spv_dict_of("event", spv_str(event), "item", spv_get(item, "id"), NULL);
@@ -2236,7 +2231,7 @@ static int record_item(struct supervisor *self, const char *event, const sp_val 
  * @return 0, or -1 with a pending error.
  */
 
-static int block_exited(struct supervisor *self, sp_val *item)
+static int block_exited(Supervisor *self, sp_val *item)
 {
 	if (transition(self, item, LOCAL_SUPERVISOR_ITEM_BLOCKED,
 		       spv_dict_of("reason", spv_str(LOCAL_SUPERVISOR_REASON_WORKER_EXITED),
@@ -2249,15 +2244,14 @@ static int block_exited(struct supervisor *self, sp_val *item)
 /**
  * @brief Summarises the run for the operator.
  *
- * @param self  The supervisor.
  * @return A dict: "controller", "plan_fingerprint" (16 digits), "session", "stop_reason" and
  *         "items" with each item's id, state, turn and expected_turn.
  */
 
-sp_val *supervisor_status(const struct supervisor *self)
+sp_val *Supervisor::status() const
 {
 	sp_val *items = spv_list();
-	const sp_val *state_list = state_items(self);
+	const sp_val *state_list = state_items(this);
 
 	for (size_t i = 0; i < spv_len(state_list); i++) {
 		const sp_val *item = spv_at(state_list, (int64_t)i);
@@ -2269,10 +2263,10 @@ sp_val *supervisor_status(const struct supervisor *self)
 					      NULL));
 	}
 
-	return spv_dict_of("controller", spv_get(self->state, "controller"),
-			   "plan_fingerprint", spv_str(sp_slice(self->fingerprint, 0, 16)),
-			   "session", spv_get(self->state, "session"),
-			   "stop_reason", spv_get(self->state, "stop_reason"),
+	return spv_dict_of("controller", spv_get(this->state, "controller"),
+			   "plan_fingerprint", spv_str(sp_slice(this->fingerprint, 0, 16)),
+			   "session", spv_get(this->state, "session"),
+			   "stop_reason", spv_get(this->state, "stop_reason"),
 			   "items", items, NULL);
 }
 
@@ -2284,7 +2278,7 @@ sp_val *supervisor_status(const struct supervisor *self)
  * @return The plan's item dict.
  */
 
-static sp_val *plan_entry(const struct supervisor *self, const sp_val *item)
+static sp_val *plan_entry(const Supervisor *self, const sp_val *item)
 {
 	return spv_at(spv_get(self->plan, "items"), spv_get_int(item, "index", 0));
 }
@@ -2344,7 +2338,7 @@ static bool sent_before(const sp_val *attempts, const char *sha)
  * @return true, or false with a pending error.
  */
 
-static bool refuse_dispatch(struct supervisor *self, sp_val *item, const char *why,
+static bool refuse_dispatch(Supervisor *self, sp_val *item, const char *why,
 			    int64_t attempt)
 {
 	if (record_item(self, "dispatch_refused", item,
@@ -2374,12 +2368,12 @@ static bool refuse_dispatch(struct supervisor *self, sp_val *item, const char *w
  * @return true when it moved; false with a pending error.
  */
 
-static bool dispatch(struct supervisor *self, sp_val *item)
+static bool dispatch(Supervisor *self, sp_val *item)
 {
 	sp_val *entry = plan_entry(self, item);
 	const char *session = spv_get_str(self->state, "session");
 	const sp_val *authorized, *stored;
-	struct baseline *baseline;
+	Baseline *baseline;
 	sp_val *attempts, *result, *previous;
 	const char *message;
 	char *sha;
@@ -2469,7 +2463,7 @@ static bool dispatch(struct supervisor *self, sp_val *item)
 
 	if (transition(self, item, LOCAL_SUPERVISOR_ITEM_INTENT,
 		       spv_dict_of("dispatched_at", spv_float(at),
-				   "baseline", baseline_as_dict(baseline),
+				   "baseline", baseline->as_dict(),
 				   "attempts", attempts,
 				   "attempt", spv_int((int64_t)spv_len(attempts)),
 				   "dispatched_message", spv_str(message), NULL)) < 0)
@@ -2477,7 +2471,7 @@ static bool dispatch(struct supervisor *self, sp_val *item)
 
 	log_event(self, spv_dict_of("event", spv_str("dispatch"), "item", spv_get(item, "id"),
 				    NULL));
-	result = client_call(self->client, "send",
+	result = self->client->get_call("send",
 			     spv_dict_of("session", spv_str(session), "message", spv_str(message),
 					 "wait_seconds", spv_int(0), NULL));
 
@@ -2532,7 +2526,7 @@ static bool dispatch(struct supervisor *self, sp_val *item)
  * @return 0, or -1 with a pending error.
  */
 
-static int wait_turn(struct supervisor *self, const sp_val *item, const char **state)
+static int wait_turn(Supervisor *self, const sp_val *item, const char **state)
 {
 	sp_val *wait_seconds, *page;
 
@@ -2544,7 +2538,7 @@ static int wait_turn(struct supervisor *self, const sp_val *item, const char **s
 		wait_seconds = spv_int(LOCAL_SUPERVISOR_MAX_POLL_SECONDS);
 
 	*state = NULL;
-	page = client_call(self->client, "wait",
+	page = self->client->get_call("wait",
 			   spv_dict_of("session", spv_get(self->state, "session"),
 				       "cursor", spv_int(0), "wait_seconds", wait_seconds, NULL));
 
@@ -2578,7 +2572,7 @@ static int wait_turn(struct supervisor *self, const sp_val *item, const char **s
  * @return true when it moved; false when it did not, or with a pending error.
  */
 
-static bool confirm_submitted(struct supervisor *self, sp_val *item)
+static bool confirm_submitted(Supervisor *self, sp_val *item)
 {
 	const char *state;
 
@@ -2603,7 +2597,7 @@ static bool confirm_submitted(struct supervisor *self, sp_val *item)
  * @return true when it moved; false when it did not, or with a pending error.
  */
 
-static bool await_turn(struct supervisor *self, sp_val *item)
+static bool await_turn(Supervisor *self, sp_val *item)
 {
 	const char *state;
 
@@ -2631,7 +2625,7 @@ static bool await_turn(struct supervisor *self, sp_val *item)
  * @return true when a bounded recovery may be requested.
  */
 
-static bool recovery_enabled(const struct supervisor *self, const sp_val *item)
+static bool recovery_enabled(const Supervisor *self, const sp_val *item)
 {
 	if (!self->repair)
 		return false;
@@ -2653,28 +2647,28 @@ static bool recovery_enabled(const struct supervisor *self, const sp_val *item)
  * @exception IncompleteEvidence as local_supervisor_collect_evidence().
  */
 
-static struct local_supervisor_evidence *collect(struct supervisor *self, const sp_val *item,
+static LocalSupervisorEvidence *collect(Supervisor *self, const sp_val *item,
 						 const sp_val *entry)
 {
 	struct local_supervisor_collect_evidence_opts opts =
 		LOCAL_SUPERVISOR_COLLECT_EVIDENCE_OPTS_DEFAULTS;
 	const sp_val *stored = spv_get(item, "dispatched_message");
-	struct baseline *baseline;
+	Baseline *baseline;
 	const char *message;
 
 	if (!spv_has(item, "baseline"))
-		return static_cast<struct local_supervisor_evidence*>(sp_raise(&KeyError, "'baseline'"));
+		return static_cast<LocalSupervisorEvidence*>(sp_raise(&KeyError, "'baseline'"));
 
 	if (spv_truthy(stored)) {
 		message = spv_to_str(stored);
 	} else {
 		if (!spv_has(entry, "message"))
-			return static_cast<struct local_supervisor_evidence*>(sp_raise(&KeyError, "'message'"));
+			return static_cast<LocalSupervisorEvidence*>(sp_raise(&KeyError, "'message'"));
 
 		message = spv_to_str(spv_get(entry, "message"));
 	}
 
-	baseline = baseline_from_dict(spv_get(item, "baseline"));
+	baseline = Baseline::from_dict(spv_get(item, "baseline"));
 
 	if (!baseline)
 		return NULL;
@@ -2697,8 +2691,8 @@ static struct local_supervisor_evidence *collect(struct supervisor *self, const 
  * @param cause     The explicit failure cause.
  */
 
-static void record_failure(struct supervisor *self, sp_val *item,
-			   const struct local_supervisor_evidence *evidence, const char *cause)
+static void record_failure(Supervisor *self, sp_val *item,
+			   const LocalSupervisorEvidence *evidence, const char *cause)
 {
 	const sp_val *previous = list_or_empty(spv_get(item, "attempts"));
 	const sp_val *stored = spv_get(item, "attempt");
@@ -2713,7 +2707,7 @@ static void record_failure(struct supervisor *self, sp_val *item,
 
 	entry = spv_dict_of("n", spv_int(n), "cause", spv_str(cause),
 			    "ended_at", spv_float(now(self)),
-			    "evidence", evidence ? local_supervisor_evidence_as_dict(evidence)
+			    "evidence", evidence ? evidence->as_dict()
 			    : NULL, NULL);
 
 	for (size_t i = 0; i < spv_len(previous); i++) {
@@ -2731,7 +2725,7 @@ static void record_failure(struct supervisor *self, sp_val *item,
 		spv_append(attempts, entry);
 
 	spv_set(item, "attempts", attempts);
-	spv_set(item, "evidence", evidence ? local_supervisor_evidence_as_dict(evidence) : NULL);
+	spv_set(item, "evidence", evidence ? evidence->as_dict() : NULL);
 	spv_set_str(item, "failure", cause);
 }
 
@@ -2748,8 +2742,8 @@ static void record_failure(struct supervisor *self, sp_val *item,
  * @return true, or false with a pending error.
  */
 
-static bool stop_recovery(struct supervisor *self, sp_val *item,
-			  const struct local_supervisor_evidence *evidence, int64_t used,
+static bool stop_recovery(Supervisor *self, sp_val *item,
+			  const LocalSupervisorEvidence *evidence, int64_t used,
 			  const char *result, const char *park_reason, const char *error_type)
 {
 	sp_val *verdict = spv_dict_of("kind", spv_str("recovery"), "result", spv_str(result),
@@ -2760,7 +2754,7 @@ static bool stop_recovery(struct supervisor *self, sp_val *item,
 
 	if (transition(self, item, LOCAL_SUPERVISOR_ITEM_FAILED,
 		       spv_dict_of("verdict", verdict,
-				   "evidence", local_supervisor_evidence_as_dict(evidence),
+				   "evidence", evidence->as_dict(),
 				   NULL)) < 0)
 		return false;
 
@@ -2789,8 +2783,8 @@ static bool stop_recovery(struct supervisor *self, sp_val *item,
  * @return true, or false with a pending error.
  */
 
-static bool repair_attempt(struct supervisor *self, sp_val *item, const sp_val *entry,
-			   const struct local_supervisor_evidence *evidence, const char *cause)
+static bool repair_attempt(Supervisor *self, sp_val *item, const sp_val *entry,
+			   const LocalSupervisorEvidence *evidence, const char *cause)
 {
 	int64_t max_attempts = max_attempts_of(entry);
 	int64_t used = attempt_of(item);
@@ -2801,7 +2795,7 @@ static bool repair_attempt(struct supervisor *self, sp_val *item, const sp_val *
 
 	/* Unreachable in practice: such a raise never returns evidence. */
 
-	if (!reason || (!sp_set_has(local_supervisor_recoverable_reasons(), reason) &&
+	if (!reason || (!Set::has(local_supervisor_recoverable_reasons(), reason) &&
 			!sp_streq(reason, LOCAL_SUPERVISOR_REASON_COMPLETED)))
 		return stop_recovery(self, item, evidence, used,
 				     LOCAL_SUPERVISOR_STOP_REPAIR_UNUSABLE,
@@ -2813,7 +2807,7 @@ static bool repair_attempt(struct supervisor *self, sp_val *item, const sp_val *
 				     LOCAL_SUPERVISOR_REASON_ITEM_FAILED, NULL);
 
 	instruction = self->repair(self->repair_ctx, self->plan, entry,
-				   local_supervisor_evidence_for_review(evidence), used + 1);
+				   evidence->for_review(), used + 1);
 
 	if (sp_err()) {
 		/* A failed repair is neither a pass nor a retry: the operator decides. */
@@ -2858,8 +2852,8 @@ static bool repair_attempt(struct supervisor *self, sp_val *item, const sp_val *
 				       "result", spv_str("retry_authorized"),
 				       "attempt", spv_int(used),
 				       "instruction_sha256", spv_str(message_sha256(instruction)),
-				       "evidence", local_supervisor_evidence_as_dict(evidence), NULL),
-			       "evidence", local_supervisor_evidence_as_dict(evidence),
+				       "evidence", evidence->as_dict(), NULL),
+			       "evidence", evidence->as_dict(),
 			       "repair_instruction", spv_str(instruction),
 			       "repair_for_attempt", spv_int(used),
 			       "dispatched_message", spv_str(message), NULL)) < 0)
@@ -2880,11 +2874,11 @@ static bool repair_attempt(struct supervisor *self, sp_val *item, const sp_val *
  * @return true, or false with a pending error.
  */
 
-static bool await_operator(struct supervisor *self, sp_val *item, sp_val *verdict)
+static bool await_operator(Supervisor *self, sp_val *item, sp_val *verdict)
 {
 	spv_set(item, "verdict", verdict);
 
-	if (journal_save(self->journal, self->state) < 0)
+	if (self->journal->save(self->state) < 0)
 		return false;
 
 	if (record_item(self, "awaiting_operator", item, NULL) < 0)
@@ -2902,7 +2896,7 @@ static bool await_operator(struct supervisor *self, sp_val *item, sp_val *verdic
  * @return true, or false with a pending error.
  */
 
-static bool block_item(struct supervisor *self, sp_val *item, const char *reason)
+static bool block_item(Supervisor *self, sp_val *item, const char *reason)
 {
 	if (transition(self, item, LOCAL_SUPERVISOR_ITEM_BLOCKED,
 		       spv_dict_of("reason", spv_str(reason), NULL)) < 0)
@@ -2921,12 +2915,12 @@ static bool block_item(struct supervisor *self, sp_val *item, const char *reason
  * @return true, or false with a pending error.
  */
 
-static bool fail_item(struct supervisor *self, sp_val *item, sp_val *verdict,
-		      const struct local_supervisor_evidence *evidence)
+static bool fail_item(Supervisor *self, sp_val *item, sp_val *verdict,
+		      const LocalSupervisorEvidence *evidence)
 {
 	if (transition(self, item, LOCAL_SUPERVISOR_ITEM_FAILED,
 		       spv_dict_of("verdict", verdict,
-				   "evidence", local_supervisor_evidence_as_dict(evidence),
+				   "evidence", evidence->as_dict(),
 				   NULL)) < 0)
 		return false;
 
@@ -2943,12 +2937,12 @@ static bool fail_item(struct supervisor *self, sp_val *item, sp_val *verdict,
  * @return true, or false with a pending error.
  */
 
-static bool pass_item(struct supervisor *self, sp_val *item, sp_val *verdict,
-		      const struct local_supervisor_evidence *evidence)
+static bool pass_item(Supervisor *self, sp_val *item, sp_val *verdict,
+		      const LocalSupervisorEvidence *evidence)
 {
 	if (transition(self, item, LOCAL_SUPERVISOR_ITEM_PASSED,
 		       spv_dict_of("verdict", verdict,
-				   "evidence", local_supervisor_evidence_as_dict(evidence),
+				   "evidence", evidence->as_dict(),
 				   NULL)) < 0)
 		return false;
 
@@ -2972,12 +2966,12 @@ static bool pass_item(struct supervisor *self, sp_val *item, sp_val *verdict,
  * @return true when it moved; false with a pending error.
  */
 
-static bool review_item(struct supervisor *self, sp_val *item)
+static bool review_item(Supervisor *self, sp_val *item)
 {
 	sp_val *entry = plan_entry(self, item);
 	const sp_val *accepts = spv_get(entry, "accepts");
 	const sp_val *predicate = spv_truthy(accepts) ? accepts : spv_dict();
-	struct local_supervisor_evidence *evidence;
+	LocalSupervisorEvidence *evidence;
 	const sp_val *decision_value, *requires_;
 	sp_val *verdict, *judged;
 	const char *reason;
@@ -3036,7 +3030,7 @@ static bool review_item(struct supervisor *self, sp_val *item)
 		const char *cause = reason && *reason ? sp_fmt("turn_%s", reason)
 				    : "turn_reason_absent";
 
-		if (reason && sp_set_has(local_supervisor_recoverable_reasons(), reason) &&
+		if (reason && Set::has(local_supervisor_recoverable_reasons(), reason) &&
 		    recovery_enabled(self, item))
 			return repair_attempt(self, item, entry, evidence, cause);
 
@@ -3054,8 +3048,8 @@ static bool review_item(struct supervisor *self, sp_val *item)
 					 "attempt", spv_int(attempt_of(item)), NULL), evidence);
 	}
 
-	verdict = reviewer_verdict(self->reviewer, self->plan, entry,
-				   local_supervisor_evidence_for_review(evidence));
+	verdict = self->reviewer->verdict(self->plan, entry,
+				   evidence->for_review());
 
 	if (sp_err())
 		return false;
@@ -3164,7 +3158,7 @@ static bool review_item(struct supervisor *self, sp_val *item)
 
 	if (transition(self, item, LOCAL_SUPERVISOR_ITEM_FAILED,
 		       spv_dict_of("verdict", spv_bool(false),
-				   "evidence", local_supervisor_evidence_as_dict(evidence),
+				   "evidence", evidence->as_dict(),
 				   NULL)) < 0)
 		return false;
 
@@ -3180,16 +3174,15 @@ static bool review_item(struct supervisor *self, sp_val *item)
  * One call is one transition, never a whole item: dispatch, then wait, then
  * review, then the next item.
  *
- * @param self  The supervisor.
  * @return true when it moved; false when it did not, or with a pending error (test sp_err()).
  * @exception WatchError when the bridge refused a wait.
  * @exception OSError when the state cannot be written.
  * @exception KeyboardInterrupt when a wait was interrupted.
  */
 
-bool supervisor_step(struct supervisor *self)
+bool Supervisor::step()
 {
-	const sp_val *controller = spv_get(self->state, "controller");
+	const sp_val *controller = spv_get(this->state, "controller");
 	const sp_val *state;
 	sp_val *item;
 
@@ -3201,23 +3194,23 @@ bool supervisor_step(struct supervisor *self)
 
 	/* The item in flight first: a ready item behind it waits. */
 
-	item = open_item(self);
+	item = open_item(this);
 
 	if (!item)
-		item = next_ready(self);
+		item = next_ready(this);
 
 	if (!item) {
-		if (save_controller(self, LOCAL_SUPERVISOR_CTRL_DONE, NULL) < 0)
+		if (save_controller(this, LOCAL_SUPERVISOR_CTRL_DONE, NULL) < 0)
 			return false;
 
-		return record(self, spv_dict_of("event", spv_str("plan_complete"),
-						"at", spv_float(now(self)), NULL)) == 0;
+		return record(this, spv_dict_of("event", spv_str("plan_complete"),
+						"at", spv_float(now(this)), NULL)) == 0;
 	}
 
 	state = spv_get(item, "state");
 
 	if (is_text(state, LOCAL_SUPERVISOR_ITEM_READY))
-		return dispatch(self, item);
+		return dispatch(this, item);
 
 	if (is_text(state, LOCAL_SUPERVISOR_ITEM_INTENT)) {
 		/*
@@ -3226,24 +3219,24 @@ bool supervisor_step(struct supervisor *self)
 		 * is neither resent nor guessed at.
 		 */
 
-		if (save_controller(self, LOCAL_SUPERVISOR_CTRL_BLOCKED,
+		if (save_controller(this, LOCAL_SUPERVISOR_CTRL_BLOCKED,
 				    LOCAL_SUPERVISOR_STOP_UNRECONCILABLE) < 0)
 			return false;
 
-		return record(self, spv_dict_of("event", spv_str("blocked"),
+		return record(this, spv_dict_of("event", spv_str("blocked"),
 						"item", spv_get(item, "id"),
 						"reason", spv_str(LOCAL_SUPERVISOR_STOP_UNRECONCILABLE),
-						"at", spv_float(now(self)), NULL)) == 0;
+						"at", spv_float(now(this)), NULL)) == 0;
 	}
 
 	if (is_text(state, LOCAL_SUPERVISOR_ITEM_SUBMITTED))
-		return confirm_submitted(self, item);
+		return confirm_submitted(this, item);
 
 	if (is_text(state, LOCAL_SUPERVISOR_ITEM_RUNNING))
-		return await_turn(self, item);
+		return await_turn(this, item);
 
 	if (is_text(state, LOCAL_SUPERVISOR_ITEM_REVIEW))
-		return review_item(self, item);
+		return review_item(this, item);
 
 	return false;
 }
@@ -3254,13 +3247,12 @@ bool supervisor_step(struct supervisor *self)
  * Never a busy loop: a step that did not move is followed by a wait of
  * poll_seconds.
  *
- * @param self  The supervisor.
  * @param opts  NULL for an unbounded run.
  * @return The controller state the run ended in; NULL with a pending error.
- * @exception WatchError, OSError, KeyboardInterrupt as supervisor_step().
+ * @exception WatchError, OSError, KeyboardInterrupt as Supervisor::step().
  */
 
-const char *supervisor_run(struct supervisor *self, const struct supervisor_run_opts *opts)
+const char *Supervisor::run(const struct supervisor_run_opts *opts)
 {
 	int64_t steps = 0;
 
@@ -3269,50 +3261,49 @@ const char *supervisor_run(struct supervisor *self, const struct supervisor_run_
 		bool moved;
 
 		if (opts && opts->stop_when && opts->stop_when(opts->stop_when_ctx)) {
-			if (supervisor_stop(self, LOCAL_SUPERVISOR_STOP_OPERATOR) < 0)
+			if (this->stop(LOCAL_SUPERVISOR_STOP_OPERATOR) < 0)
 				return NULL;
 
-			return spv_get_str(self->state, "controller");
+			return spv_get_str(this->state, "controller");
 		}
 
-		controller = spv_get_str(self->state, "controller");
+		controller = spv_get_str(this->state, "controller");
 
-		if (controller && sp_strv_contains(local_supervisor_run_ends(), controller))
+		if (controller && local_supervisor_run_ends()->contains(controller))
 			return controller;
 
-		moved = supervisor_step(self);
+		moved = this->step();
 
 		if (sp_err())
 			return NULL;
 
 		steps++;
 
-		if (!moved && pause_for(self, self->poll_seconds) < 0)
+		if (!moved && pause_for(this, this->poll_seconds) < 0)
 			return NULL;
 
 		if (opts && opts->max_steps && steps >= spv_as_int(opts->max_steps, 0))
-			return spv_get_str(self->state, "controller");
+			return spv_get_str(this->state, "controller");
 	}
 }
 
 /**
  * @brief Records an explicit stop, durably.
  *
- * @param self    The supervisor.
  * @param reason  The stop reason; NULL for LOCAL_SUPERVISOR_STOP_OPERATOR.
  * @return 0, or -1 with a pending error.
  * @exception OSError when the state cannot be written.
  */
 
-int supervisor_stop(struct supervisor *self, const char *reason)
+int Supervisor::stop(const char *reason)
 {
 	reason = sp_or(reason, LOCAL_SUPERVISOR_STOP_OPERATOR);
 
-	if (save_controller(self, LOCAL_SUPERVISOR_CTRL_STOPPED, reason) < 0)
+	if (save_controller(this, LOCAL_SUPERVISOR_CTRL_STOPPED, reason) < 0)
 		return -1;
 
-	return record(self, spv_dict_of("event", spv_str("stopped"), "reason", spv_str(reason),
-					"at", spv_float(now(self)), NULL));
+	return record(this, spv_dict_of("event", spv_str("stopped"), "reason", spv_str(reason),
+					"at", spv_float(now(this)), NULL));
 }
 
 /**
@@ -3320,15 +3311,14 @@ int supervisor_stop(struct supervisor *self, const char *reason)
  *
  * The run resumes: the controller is set running again.
  *
- * @param self    The supervisor.
  * @param accept  true passes the item, false fails it.
  * @return The id of the item judged; NULL with a pending error.
  * @exception SupervisorError when no item awaits the operator's review.
  */
 
-const char *supervisor_review(struct supervisor *self, bool accept)
+const char *Supervisor::review(bool accept)
 {
-	sp_val *items = state_items(self);
+	sp_val *items = state_items(this);
 	sp_val *item = NULL;
 
 	for (size_t i = 0; i < spv_len(items) && !item; i++) {
@@ -3343,19 +3333,19 @@ const char *supervisor_review(struct supervisor *self, bool accept)
 	if (!item)
 		return static_cast<const char*>(sp_raise(&SupervisorError, "no item awaits the operator's review"));
 
-	if (transition(self, item, accept ? LOCAL_SUPERVISOR_ITEM_PASSED : LOCAL_SUPERVISOR_ITEM_FAILED,
+	if (transition(this, item, accept ? LOCAL_SUPERVISOR_ITEM_PASSED : LOCAL_SUPERVISOR_ITEM_FAILED,
 		       spv_dict_of("verdict", spv_dict_of(
 					   "kind", spv_str("manual"),
 					   "state", spv_str(accept ? "accepted" : "refused"),
 					   "by", spv_str("operator"), NULL), NULL)) < 0)
 		return NULL;
 
-	log_event(self, spv_dict_of("event", spv_str("operator_review"), "item", spv_get(item, "id"),
+	log_event(this, spv_dict_of("event", spv_str("operator_review"), "item", spv_get(item, "id"),
 				    "accept", spv_bool(accept), NULL));
 
 	/* The run resumes: the next ready item follows, or the plan is done. */
 
-	if (save_controller(self, LOCAL_SUPERVISOR_CTRL_RUNNING, NULL) < 0)
+	if (save_controller(this, LOCAL_SUPERVISOR_CTRL_RUNNING, NULL) < 0)
 		return NULL;
 
 	return spv_get_str(item, "id");
@@ -3366,7 +3356,7 @@ const char *supervisor_review(struct supervisor *self, bool accept)
  *
  * Every other tool goes to the watch client's own exchange.
  *
- * @param ctx        The struct bridge_client.
+ * @param ctx        The BridgeClient.
  * @param name       The tool.
  * @param arguments  Its arguments dict.
  * @return The tool's decoded answer; NULL with a pending error.
@@ -3374,7 +3364,7 @@ const char *supervisor_review(struct supervisor *self, bool accept)
 
 static sp_val *bridge_client_dispatch(void *ctx, const char *name, const sp_val *arguments)
 {
-	return bridge_client_call(static_cast<struct bridge_client*>(ctx), name, arguments);
+	return (static_cast<BridgeClient*>(ctx))->call(name, arguments);
 }
 
 /**
@@ -3382,14 +3372,14 @@ static sp_val *bridge_client_dispatch(void *ctx, const char *name, const sp_val 
  *
  * @param url    The bridge's MCP endpoint.
  * @param token  The bridge token.
- * @return The client; its client member is what supervisor_new() takes.
+ * @return The client; its client member is what Supervisor::create() takes.
  */
 
-struct bridge_client *bridge_client_new(const char *url, const char *token)
+BridgeClient *BridgeClient::create(const char *url, const char *token)
 {
-	struct bridge_client *self = SP_NEW(struct bridge_client);
+	BridgeClient *self = SP_NEW(BridgeClient);
 
-	self->client = client_new(url, token);
+	self->client = Client::create(url, token);
 	self->client->call = bridge_client_dispatch;
 	self->client->call_ctx = self;
 
@@ -3399,7 +3389,6 @@ struct bridge_client *bridge_client_new(const char *url, const char *token)
 /**
  * @brief Calls one bridge tool.
  *
- * @param self       The client.
  * @param name       The tool; "send" and "wait" are sent as spear-supervisor.
  * @param arguments  Its arguments, a dict.
  * @return The tool's decoded JSON answer; NULL with a pending error.
@@ -3408,17 +3397,16 @@ struct bridge_client *bridge_client_new(const char *url, const char *token)
  * @exception JSONDecodeError when the tool's own text is not JSON.
  */
 
-sp_val *bridge_client_call(struct bridge_client *self, const char *name,
-			   const sp_val *arguments)
+sp_val *BridgeClient::call(const char *name, const sp_val *arguments)
 {
-	struct sp_http_req *req;
-	struct sp_http_resp *resp;
+	HttpReq *req;
+	HttpResp *resp;
 	sp_val *payload, *reply, *result, *content;
-	struct sp_buf *text = sp_buf_new();
+	Buf *text = Buf::create();
 	char *body;
 
 	if (!sp_streq(name, "send") && !sp_streq(name, "wait"))
-		return client_call_base(self->client, name, arguments);
+		return this->client->call_base(name, arguments);
 
 	payload = spv_dict_of(
 		"jsonrpc", spv_str("2.0"), "id", spv_int(1), "method", spv_str("tools/call"),
@@ -3437,13 +3425,13 @@ sp_val *bridge_client_call(struct bridge_client *self, const char *name,
 	if (!body)
 		return NULL;
 
-	req = sp_http_req_new("POST", self->client->url);
-	sp_http_req_header(req, "Authorization", sp_cat("Bearer ", self->client->token, NULL));
-	sp_http_req_header(req, "Content-Type", "application/json");
-	sp_http_req_header(req, "Accept", "application/json, text/event-stream");
-	sp_http_req_header(req, "MCP-Protocol-Version", LOCAL_SUPERVISOR_PROTOCOL);
-	sp_http_req_header(req, "Mcp-Method", "tools/call");
-	sp_http_req_header(req, "Mcp-Name", name);
+	req = HttpReq::create("POST", this->client->url);
+	req->header("Authorization", sp_cat("Bearer ", this->client->token, NULL));
+	req->header("Content-Type", "application/json");
+	req->header("Accept", "application/json, text/event-stream");
+	req->header("MCP-Protocol-Version", LOCAL_SUPERVISOR_PROTOCOL);
+	req->header("Mcp-Method", "tools/call");
+	req->header("Mcp-Name", name);
 	req->body = body;
 	req->body_len = strlen(body);
 	req->timeout = 30;
@@ -3463,7 +3451,7 @@ sp_val *bridge_client_call(struct bridge_client *self, const char *name,
 		sp_err_clear();
 
 		return static_cast<sp_val*>(sp_raise(&BridgeUnreachable, "no bridge at %s (%s): spear-connect status",
-				self->client->url, why));
+				this->client->url, why));
 	}
 
 	if (resp->status < 200 || resp->status >= 300)
@@ -3490,18 +3478,18 @@ sp_val *bridge_client_call(struct bridge_client *self, const char *name,
 	content = list_or_empty(spv_get(result, "content"));
 
 	for (size_t i = 0; i < spv_len(content); i++)
-		sp_buf_add(text, spv_str_or(spv_get(spv_at(content, (int64_t)i), "text"), ""));
+		text->add(spv_str_or(spv_get(spv_at(content, (int64_t)i), "text"), ""));
 
 	if (spv_truthy(spv_get(result, "isError")))
-		return static_cast<sp_val*>(sp_raise(&WatchError, "%s", sp_buf_str(text)));
+		return static_cast<sp_val*>(sp_raise(&WatchError, "%s", text->str()));
 
-	return sp_json_loads(sp_buf_str(text));
+	return sp_json_loads(text->str());
 }
 
 /**
  * @brief Renders a status for the terminal.
  *
- * @param status  A dict as supervisor_status() returns it.
+ * @param status  A dict as Supervisor::status() returns it.
  * @return One line each for the controller, the plan and the session, then one per item; NULL
  *         with a pending error.
  * @exception KeyError when the status lacks a field.
@@ -3511,7 +3499,7 @@ char *local_supervisor_render_status(const sp_val *status)
 {
 	static const char *const required[] = { "controller", "plan_fingerprint", "session",
 						"items" };
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	const sp_val *items, *stop_reason;
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(required); i++)
@@ -3519,12 +3507,12 @@ char *local_supervisor_render_status(const sp_val *status)
 			return static_cast<char*>(sp_raise(&KeyError, "%s", sp_repr(required[i])));
 
 	stop_reason = spv_get(status, "stop_reason");
-	sp_strv_push(lines, sp_fmt("controller  %s%s", spv_to_str(spv_get(status, "controller")),
+	lines->push(sp_fmt("controller  %s%s", spv_to_str(spv_get(status, "controller")),
 				   spv_truthy(stop_reason) ?
 				   sp_fmt(" (%s)", spv_to_str(stop_reason)) : ""));
-	sp_strv_push(lines, sp_fmt("plan        %s",
+	lines->push(sp_fmt("plan        %s",
 				   spv_to_str(spv_get(status, "plan_fingerprint"))));
-	sp_strv_push(lines, sp_fmt("session     %s", spv_to_str(spv_get(status, "session"))));
+	lines->push(sp_fmt("session     %s", spv_to_str(spv_get(status, "session"))));
 	items = list_or_empty(spv_get(status, "items"));
 
 	for (size_t i = 0; i < spv_len(items); i++) {
@@ -3535,7 +3523,7 @@ char *local_supervisor_render_status(const sp_val *status)
 		if (!spv_has(item, "id") || !spv_has(item, "state"))
 			return static_cast<char*>(sp_raise(&KeyError, "%s", spv_has(item, "id") ? "'state'" : "'id'"));
 
-		sp_strv_push(lines, sp_fmt("  %s  %s%s%s", spv_to_str(spv_get(item, "id")),
+		lines->push(sp_fmt("  %s  %s%s%s", spv_to_str(spv_get(item, "id")),
 					   spv_to_str(spv_get(item, "state")),
 					   spv_truthy(turn) ?
 					   sp_fmt("  turn %s", spv_to_str(turn)) : "",
@@ -3577,9 +3565,9 @@ static bool stop_requested(void *ctx)
  * @return The exit code; -1 with a pending error.
  */
 
-static int print_persisted(struct journal *journal)
+static int print_persisted(Journal *journal)
 {
-	sp_val *persisted = journal_load(journal), *items, *listed;
+	sp_val *persisted = journal->load(), *items, *listed;
 	char *text;
 
 	if (sp_err())
@@ -3627,9 +3615,9 @@ static int print_persisted(struct journal *journal)
  * @return 0; -1 with a pending error.
  */
 
-static int print_journal(struct journal *journal)
+static int print_journal(Journal *journal)
 {
-	sp_val *events = journal_read_journal(journal, LOCAL_SUPERVISOR_STORE_JOURNAL_LIMIT);
+	sp_val *events = journal->read_journal(LOCAL_SUPERVISOR_STORE_JOURNAL_LIMIT);
 
 	if (!events)
 		return -1;
@@ -3660,13 +3648,13 @@ static int print_journal(struct journal *journal)
  * @exception ReviewConfigError when the selected configuration is not runnable.
  */
 
-static int wire_judges(const sp_val *args, struct reviewer **reviewer,
+static int wire_judges(const sp_val *args, Reviewer **reviewer,
 		       struct supervisor_new_opts *opts)
 {
-	const char *choice = sp_args_get_str(args, "reviewer");
-	const char *repair = sp_args_get_str(args, "repair");
-	const char *api_base = sp_args_get_str(args, "api_base");
-	const char *model = sp_args_get_str(args, "model");
+	const char *choice = Args::get_str(args, "reviewer");
+	const char *repair = Args::get_str(args, "repair");
+	const char *api_base = Args::get_str(args, "api_base");
+	const char *model = Args::get_str(args, "model");
 	const char *key = sp_env_get("SPEAR_SUPERVISOR_OPENAI_API_KEY", "");
 	local_supervisor_review_evaluate_fn evaluate;
 	void *ctx;
@@ -3683,7 +3671,7 @@ static int wire_judges(const sp_val *args, struct reviewer **reviewer,
 		if (local_supervisor_review_model_reviewer(&local, &evaluate, &ctx) < 0)
 			return -1;
 
-		*reviewer = reviewer_new(evaluate, ctx);
+		*reviewer = Reviewer::create(evaluate, ctx);
 	}
 
 	if (sp_streq(choice, "openai")) {
@@ -3694,7 +3682,7 @@ static int wire_judges(const sp_val *args, struct reviewer **reviewer,
 		if (local_supervisor_review_openai_reviewer(&remote, &evaluate, &ctx) < 0)
 			return -1;
 
-		*reviewer = reviewer_new(evaluate, ctx);
+		*reviewer = Reviewer::create(evaluate, ctx);
 	}
 
 	if (sp_streq(repair, "local")) {
@@ -3734,20 +3722,20 @@ static int wire_judges(const sp_val *args, struct reviewer **reviewer,
  * @return The exit code; -1 with a pending error.
  */
 
-static int run_action(struct sp_args *parser, const sp_val *args, struct journal *journal,
-		      sp_val *plan, struct worker_lease **lease, int *stop)
+static int run_action(Args *parser, const sp_val *args, Journal *journal,
+		      sp_val *plan, WorkerLease **lease, int *stop)
 {
 	struct supervisor_new_opts opts = SUPERVISOR_NEW_OPTS_DEFAULTS;
-	const char *url = sp_args_get_str(args, "url");
-	struct bridge_client *client;
-	struct supervisor *supervisor;
+	const char *url = Args::get_str(args, "url");
+	BridgeClient *client;
+	Supervisor *supervisor;
 	const char *review, *controller;
 	char *token, *text;
 
-	if (sp_args_get_bool(args, "status"))
+	if (Args::get_bool(args, "status"))
 		return print_persisted(journal);
 
-	if (sp_args_get_bool(args, "journal"))
+	if (Args::get_bool(args, "journal"))
 		return print_journal(journal);
 
 	/*
@@ -3756,10 +3744,10 @@ static int run_action(struct sp_args *parser, const sp_val *args, struct journal
 	 * and does not take it.
 	 */
 
-	*lease = worker_lease_new(local_supervisor_lease_root(), url,
+	*lease = WorkerLease::create(local_supervisor_lease_root(), url,
 				  spv_get_str(plan, "session"));
 
-	if (worker_lease_acquire(*lease) < 0) {
+	if ((*lease)->acquire() < 0) {
 		if (!sp_err_is(&SupervisorLockError))
 			return -1;
 
@@ -3769,26 +3757,26 @@ static int run_action(struct sp_args *parser, const sp_val *args, struct journal
 		return 3;
 	}
 
-	token = bridge_watch_load_token(sp_args_get_str(args, "state_dir"));
+	token = bridge_watch_load_token(Args::get_str(args, "state_dir"));
 
 	if (!token)
 		return -1;
 
-	client = bridge_client_new(url, token);
+	client = BridgeClient::create(url, token);
 
 	if (wire_judges(args, &opts.reviewer, &opts) < 0)
 		return -1;
 
-	opts.poll_seconds = sp_args_get_float(args, "interval", 5.0);
-	supervisor = supervisor_new(client->client, journal, plan, &opts);
+	opts.poll_seconds = Args::get_float(args, "interval", 5.0);
+	supervisor = Supervisor::create(client->client, journal, plan, &opts);
 
 	if (!supervisor)
 		return -1;
 
-	review = sp_args_get_str(args, "review");
+	review = Args::get_str(args, "review");
 
 	if (review) {
-		const char *id = supervisor_review(supervisor, sp_streq(review, "accept"));
+		const char *id = supervisor->review(sp_streq(review, "accept"));
 
 		if (!id) {
 			if (!sp_err_is(&SupervisorError))
@@ -3805,16 +3793,16 @@ static int run_action(struct sp_args *parser, const sp_val *args, struct journal
 		return 0;
 	}
 
-	if (sp_args_get_bool(args, "stop"))
-		return supervisor_stop(supervisor, NULL) < 0 ? -1 : 0;
+	if (Args::get_bool(args, "stop"))
+		return supervisor->stop(NULL) < 0 ? -1 : 0;
 
-	if (sp_args_get_bool(args, "step")) {
-		supervisor_step(supervisor);
+	if (Args::get_bool(args, "step")) {
+		supervisor->step();
 
 		if (sp_err())
 			return -1;
 
-		text = local_supervisor_render_status(supervisor_status(supervisor));
+		text = local_supervisor_render_status(supervisor->status());
 
 		if (!text)
 			return -1;
@@ -3824,17 +3812,17 @@ static int run_action(struct sp_args *parser, const sp_val *args, struct journal
 		return 0;
 	}
 
-	if (sp_args_get_bool(args, "run")) {
+	if (Args::get_bool(args, "run")) {
 		/* A SIGTERM during the run ends it as a durable operator stop. */
 
 		struct supervisor_run_opts run = { .stop_when = stop_requested, .stop_when_ctx = stop };
 
-		controller = supervisor_run(supervisor, &run);
+		controller = supervisor->run(&run);
 
 		if (!controller)
 			return -1;
 
-		text = local_supervisor_render_status(supervisor_status(supervisor));
+		text = local_supervisor_render_status(supervisor->status());
 
 		if (!text)
 			return -1;
@@ -3845,7 +3833,7 @@ static int run_action(struct sp_args *parser, const sp_val *args, struct journal
 		       sp_streq(controller, LOCAL_SUPERVISOR_CTRL_STOPPED) ? 0 : 1;
 	}
 
-	sp_args_error(parser, "nothing to do: give --status, --journal, --step, --run, "
+	parser->error("nothing to do: give --status, --journal, --step, --run, "
 		      "--review or --stop");
 
 	return -1;
@@ -3857,10 +3845,10 @@ static int run_action(struct sp_args *parser, const sp_val *args, struct journal
  * @return The parser.
  */
 
-static struct sp_args *build_parser(void)
+static Args *build_parser(void)
 {
 	const char *model = sp_env_get("SPEAR_MODEL_NAME", NULL);
-	struct sp_args *parser;
+	Args *parser;
 
 	if (!model || !*model) {
 		const char *fallback = sp_env_get("SPEAR_SUPERVISOR_OPENAI_MODEL", NULL);
@@ -3868,46 +3856,46 @@ static struct sp_args *build_parser(void)
 		model = fallback;
 	}
 
-	parser = sp_args_new(SP_TEMP(struct sp_args_parser_opt, {
+	parser = Args::create(SP_TEMP(struct sp_args_parser_opt, {
 		.prog = "spear-supervisor",
 		.description = "Drive an operator-authored plan over a bridge-driven SPEAR "
 			       "session, one authorized item at a time." }));
-	sp_args_add(parser, "plan", SP_TEMP(struct sp_args_opt, {
+	parser->add("plan", SP_TEMP(struct sp_args_opt, {
 		.help = "the operator's plan JSON document" }));
-	sp_args_add(parser, "--state-dir", SP_TEMP(struct sp_args_opt, {
+	parser->add("--state-dir", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_env_get("SPEAR_STATE_DIR", "/state")) }));
-	sp_args_add(parser, "--url", SP_TEMP(struct sp_args_opt, {
+	parser->add("--url", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_env_get("SPEAR_BRIDGE_URL", bridge_watch_default_url())) }));
-	sp_args_add(parser, "--interval", SP_TEMP(struct sp_args_opt, { .dflt = spv_float(5.0),
+	parser->add("--interval", SP_TEMP(struct sp_args_opt, { .dflt = spv_float(5.0),
 		.type = &sp_args_type_float,
 		.help = "seconds between polls in --run" }));
-	sp_args_add(parser, "--step", SP_TEMP(struct sp_args_opt, {
+	parser->add("--step", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "advance the state machine by one transition, then stop" }));
-	sp_args_add(parser, "--run", SP_TEMP(struct sp_args_opt, {
+	parser->add("--run", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "run to done or blocked, with bounded polling" }));
-	sp_args_add(parser, "--status", SP_TEMP(struct sp_args_opt, {
+	parser->add("--status", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE, .help = "print the persisted state and exit" }));
-	sp_args_add(parser, "--journal", SP_TEMP(struct sp_args_opt, {
+	parser->add("--journal", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE, .help = "print the step journal and exit" }));
-	sp_args_add(parser, "--review", SP_TEMP(struct sp_args_opt, {
-		.choices = sp_args_choices("accept", "refuse", NULL),
+	parser->add("--review", SP_TEMP(struct sp_args_opt, {
+		.choices = Args::choices("accept", "refuse", NULL),
 		.help = "the operator's verdict on the item awaiting review" }));
-	sp_args_add(parser, "--reviewer", SP_TEMP(struct sp_args_opt, {
+	parser->add("--reviewer", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str("predicate"),
-		.choices = sp_args_choices("predicate", "local", "openai", NULL),
+		.choices = Args::choices("predicate", "local", "openai", NULL),
 		.help = "who judges a finished turn: the plan's own predicate (default), the "
 			"local model at --api-base (SPEAR_API_BASE), or the OpenAI API with an "
 			"operator-configured key (SPEAR_SUPERVISOR_OPENAI_API_KEY -- transmits "
 			"the selected evidence to OpenAI, separate API usage); an unavailable "
 			"review parks the item for the operator" }));
-	sp_args_add(parser, "--api-base", SP_TEMP(struct sp_args_opt, {
+	parser->add("--api-base", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_env_get("SPEAR_API_BASE", NULL)), .dflt_set = true,
 		.help = "the local OpenAI-compatible endpoint for --reviewer local (default "
 			"SPEAR_API_BASE)" }));
-	sp_args_add(parser, "--repair", SP_TEMP(struct sp_args_opt, {
-		.choices = sp_args_choices("local", "openai", NULL),
+	parser->add("--repair", SP_TEMP(struct sp_args_opt, {
+		.choices = Args::choices("local", "openai", NULL),
 		.help = "the bounded-recovery repair architect for opt-in items "
 			"(max_attempts > 1): 'local' asks the operator's own loopback endpoint "
 			"(--api-base / SPEAR_API_BASE, --model) for one scoped corrective "
@@ -3919,12 +3907,12 @@ static struct sp_args *build_parser(void)
 			"failed turn's evidence is transmitted off the machine, with separate "
 			"API usage). Without it, or for any item that did not opt in, no retry "
 			"is ever requested." }));
-	sp_args_add(parser, "--model", SP_TEMP(struct sp_args_opt, {
+	parser->add("--model", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(model), .dflt_set = true,
 		.help = "the model the endpoint serves (--reviewer local) or the model called "
 			"against the API (--reviewer openai: SPEAR_SUPERVISOR_OPENAI_MODEL when "
 			"not given)" }));
-	sp_args_add(parser, "--stop", SP_TEMP(struct sp_args_opt, {
+	parser->add("--stop", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE, .help = "record an explicit operator stop" }));
 
 	return parser;
@@ -3942,7 +3930,7 @@ static int report_error(void)
 	int code = 1;
 
 	if (sp_err_is(&SystemExit))
-		return sp_args_exit_code();
+		return Args::exit_code();
 
 	if (sp_err_is(&ReviewConfigError)) {
 		/* Refused before any call, by name. */
@@ -3984,9 +3972,9 @@ static int report_error(void)
 int local_supervisor_main(int argc, char **argv)
 {
 	static int stop;
-	struct worker_lease *lease = NULL;
-	struct sp_args *parser;
-	struct journal *journal;
+	WorkerLease *lease = NULL;
+	Args *parser;
+	Journal *journal;
 	sp_val *args, *plan;
 	int code;
 
@@ -4002,12 +3990,12 @@ int local_supervisor_main(int argc, char **argv)
 		sp_err_clear();
 
 	parser = build_parser();
-	args = sp_args_parse_argv(parser, argc, argv);
+	args = parser->parse_argv(argc, argv);
 
 	if (!args)
-		return sp_args_exit_code();
+		return Args::exit_code();
 
-	journal = journal_new(sp_path_div(sp_args_get_str(args, "state_dir"), "supervisor", NULL),
+	journal = Journal::create(sp_path_div(Args::get_str(args, "state_dir"), "supervisor", NULL),
 			      NULL, NULL);
 
 	if (!journal) {
@@ -4017,7 +4005,7 @@ int local_supervisor_main(int argc, char **argv)
 		return 1;
 	}
 
-	plan = local_supervisor_load_plan(sp_args_get_str(args, "plan"));
+	plan = local_supervisor_load_plan(Args::get_str(args, "plan"));
 
 	if (!plan) {
 		if (!sp_err_is(&PlanError))
@@ -4029,7 +4017,7 @@ int local_supervisor_main(int argc, char **argv)
 		return 2;
 	}
 
-	if (journal_acquire(journal) < 0) {
+	if (journal->acquire() < 0) {
 		if (!sp_err_is(&SupervisorLockError))
 			return report_error();
 
@@ -4044,10 +4032,10 @@ int local_supervisor_main(int argc, char **argv)
 	if (code < 0)
 		code = report_error();
 
-	if (lease && worker_lease_release(lease) < 0 && code == 0)
+	if (lease && WorkerLease::release(lease) < 0 && code == 0)
 		code = report_error();
 
-	if (journal_release(journal) < 0 && code == 0)
+	if (Journal::release(journal) < 0 && code == 0)
 		code = report_error();
 
 	sp_err_clear();

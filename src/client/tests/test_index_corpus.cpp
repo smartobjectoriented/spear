@@ -24,16 +24,16 @@
  * @param resp  Response.
  */
 
-static void fake_server(void *ctx, struct sp_httpd_req *req, struct sp_httpd_resp *resp)
+static void fake_server(void *ctx, HttpdReq *req, HttpdResp *resp)
 {
 	size_t len;
-	char *raw = const_cast<char*>(sp_streq(req->method, "POST") ? sp_httpd_req_body(req, &len) : "");
+	char *raw = const_cast<char*>(sp_streq(req->method, "POST") ? req->body(&len) : "");
 	sp_val *body = raw && *raw ? sp_json_loads(raw) : NULL, *data = spv_list(), *t;
 	int64_t i = 0;
 
 	sp_err_clear();
 	if (sp_streq(req->path, "/v1/models")) {
-		sp_httpd_reply(resp, 200, "application/json",
+		Httpd::reply(resp, 200, "application/json",
 			       "{\"data\": [{\"id\": \"all-MiniLM-L6-v2\"}, {\"id\": \"BAAI/bge-m3\"}]}");
 
 		return;
@@ -45,7 +45,7 @@ static void fake_server(void *ctx, struct sp_httpd_req *req, struct sp_httpd_res
 							 spv_float(1)),
 					     NULL));
 
-	sp_httpd_reply(resp, 200, "application/json", sp_json_dumps(spv_dict_of("data", data, NULL)));
+	Httpd::reply(resp, 200, "application/json", sp_json_dumps(spv_dict_of("data", data, NULL)));
 }
 
 /**
@@ -70,30 +70,30 @@ static void put_file(const char *root, const char *rel, const char *text)
 
 static void test_chunks(void)
 {
-	struct sp_buf *b = sp_buf_new();
-	struct sp_strv *ranges = sp_strv_new(), *texts = sp_strv_new();
+	Buf *b = Buf::create();
+	Strv *ranges = Strv::create(), *texts = Strv::create();
 	sp_val *chunks, *ch;
 	int i, j;
 
 	for (i = 0; i < 60; i++) {
 		for (j = 0; j < i * 37 % 160; j++)
-			sp_buf_add(b, "\xc3\xa9");
+			b->add("\xc3\xa9");
 
-		sp_buf_add(b, sp_fmt("x%d\n", i));
+		b->add(sp_fmt("x%d\n", i));
 	}
 
 	for (j = 0; j < 7000; j++)
-		sp_buf_add(b, "L");
+		b->add("L");
 
-	sp_buf_add(b, "\nend");
-	chunks = index_corpus_chunk_text(sp_buf_str(b), "f", INDEX_CORPUS_CHUNK_SIZE,
+	b->add("\nend");
+	chunks = index_corpus_chunk_text(b->str(), "f", INDEX_CORPUS_CHUNK_SIZE,
 					 INDEX_CORPUS_CHUNK_OVERLAP);
 	SPV_LIST_FOREACH(chunks, ch) {
-		sp_strv_push(ranges, sp_fmt("(%lld, %lld, %zu)",
+		ranges->push(sp_fmt("(%lld, %lld, %zu)",
 					    (long long)spv_get_int(ch, "start_line", 0),
 					    (long long)spv_get_int(ch, "end_line", 0),
 					    sp_cplen(spv_get_str(ch, "text"))));
-		sp_strv_push(texts, spv_get_str(ch, "text"));
+		texts->push(spv_get_str(ch, "text"));
 	}
 
 	SP_EXPECT_STR(sp_join(", ", ranges),
@@ -110,8 +110,8 @@ static void test_chunks(void)
 	SP_EXPECT_STR(index_corpus_classify_file("linux/target/a.its"), "its-image");
 	SP_EXPECT_STR(index_corpus_classify_file("memory/a.md"), "project-knowledge");
 	SP_EXPECT_STR(index_corpus_classify_file("x"), "other");
-	SP_EXPECT_STR(index_corpus_file_type("a/b.bbappend"), "bitbake-append");
-	SP_EXPECT_STR(index_corpus_file_type("a/b.rst"), "unknown");
+	SP_EXPECT_STR(IndexCorpusFile::type("a/b.bbappend"), "bitbake-append");
+	SP_EXPECT_STR(IndexCorpusFile::type("a/b.rst"), "unknown");
 }
 
 /**
@@ -141,21 +141,21 @@ static void test_run(void)
 {
 	char *dir = sp_fs_mkdtemp("test_index_corpus.", NULL, scratch_dir());
 	char *root = sp_path_join(dir, "tree", NULL), *db = sp_path_join(dir, "db", NULL);
-	struct sp_httpd *server = sp_httpd_new(NULL, fake_server, NULL);
-	struct sp_strv *rels = sp_strv_new();
-	struct sp_vec *files;
-	struct vector_store *store;
-	struct vector_collection *coll;
-	struct sp_buf *big = sp_buf_new();
+	Httpd *server = Httpd::create(NULL, fake_server, NULL);
+	Strv *rels = Strv::create();
+	Vec *files;
+	VectorStore *store;
+	VectorCollection *coll;
+	Buf *big = Buf::create();
 	sp_val *got;
 	size_t i;
 
 	for (i = 0; i < 200; i++)
-		sp_buf_add(big, sp_fmt("VAR_%zu = \"value number %zu\"\n", i, i));
+		big->add(sp_fmt("VAR_%zu = \"value number %zu\"\n", i, i));
 
 	put_file(root, "build/meta-bsp/recipes/a.bb", "SRC_URI = \"x\"\n");
 	put_file(root, "build/tmp/work/b.bb", "skipped\n");
-	put_file(root, "build/conf/local.conf", sp_buf_str(big));
+	put_file(root, "build/conf/local.conf", big->str());
 	put_file(root, "build/meta-bsp/COPYING", "licence\n");
 	put_file(root, "build/meta-rootfs/recipes-rootfs/buildroot/files/a.patch", "+x\n");
 	put_file(root, "build/meta-bsp/b.patch", "+y\n");
@@ -172,7 +172,7 @@ static void test_run(void)
 	SP_EXPECT_INT(sp_fs_symlink("missing", sp_path_join(root, "home_assistant/dangling", NULL)), 0);
 
 	sp_env_set("SPEAR_DB_PATH", db);
-	index_corpus_configure(sp_strv_of("--exclude", "x", root, "--include-build", NULL));
+	index_corpus_configure(Strv::of("--exclude", "x", root, "--include-build", NULL));
 	SP_EXPECT_STR(index_corpus_project_root(), root);
 	SP_EXPECT_STR(index_corpus_collection_name(),
 		      sp_cat("adhoc_", sp_slice(sp_md5_hex(sp_path_realpath(root)), 0, 8), NULL));
@@ -183,49 +183,49 @@ static void test_run(void)
 	/* A project that itself lives under a tmp directory is still indexed. */
 
 	put_file(dir, "tmp/proj/doc/a.rst", "Title\n=====\n");
-	index_corpus_configure(sp_strv_of(sp_path_join(dir, "tmp/proj", NULL), NULL));
+	index_corpus_configure(Strv::of(sp_path_join(dir, "tmp/proj", NULL), NULL));
 	SP_EXPECT(index_corpus_should_index(sp_path_join(dir, "tmp/proj/doc/a.rst", NULL)));
 	SP_EXPECT(!index_corpus_should_index(sp_path_join(dir, "tmp/proj/cache/a.rst", NULL)));
-	index_corpus_configure(sp_strv_of("--exclude", "x", root, "--include-build", NULL));
+	index_corpus_configure(Strv::of("--exclude", "x", root, "--include-build", NULL));
 
 	files = index_corpus_collect_files();
 	SP_EXPECT(files != NULL);
 	for (i = 0; files && i < files->len; i++)
-		sp_strv_push(rels, ((struct index_corpus_file *)files->items[i])->relpath);
+		rels->push(((IndexCorpusFile *)files->items[i])->relpath);
 
-	sp_strv_sort(rels);
+	rels->sort();
 	SP_EXPECT_STR(sp_join(" ", rels),
 		      "avz/kernel/main.c build/conf/local.conf build/meta-bsp/recipes/a.bb "
 		      "build/meta-rootfs/recipes-rootfs/buildroot/files/a.patch doc/a.rst env.sh "
 		      "home_assistant/conf.yaml home_assistant/empty linux/target/board.its "
 		      "scripts/tool");
 
-	SP_EXPECT(sp_httpd_start(server) == 0);
-	sp_env_set("SPEAR_EMBED_URL", sp_fmt("http://127.0.0.1:%d", sp_httpd_port(server)));
+	SP_EXPECT(Httpd::start(server) == 0);
+	sp_env_set("SPEAR_EMBED_URL", sp_fmt("http://127.0.0.1:%d", server->get_port()));
 	sp_env_set("SPEAR_EMBED_REMOTE", "");
 	sp_env_unset("SPEAR_EMBED_MODEL");
 	SP_EXPECT_INT(index_corpus_main(4, SP_ARRAY(char *, { (char*)"spear-corpus index", root, (char*)"--collection",
 						      (char*)"corpus_test", NULL })), 0);
 
-	store = vector_store_open(db);
-	coll = vector_store_get_collection(store, "corpus_test");
+	store = VectorStore::open(db);
+	coll = VectorStore::get_collection(store, "corpus_test");
 	SP_EXPECT(coll != NULL);
-	SP_EXPECT(coll && vector_collection_count(coll) > 10);
-	got = vector_collection_get(coll, SP_TEMP(struct vector_store_get_opts, {
-		.ids = sp_strv_of(sp_slice(sp_md5_hex("env.sh"), 0, 16), NULL) }));
+	SP_EXPECT(coll && VectorCollection::count(coll) > 10);
+	got = VectorCollection::get(coll, SP_TEMP(struct vector_store_get_opts, {
+		.ids = Strv::of(sp_slice(sp_md5_hex("env.sh"), 0, 16), NULL) }));
 	SP_EXPECT_STR(spv_as_str(spv_at(spv_get(got, "documents"), 0)),
 		      "# File: env.sh\n# Type: shell-script | Category: other\n\nexport A=1\n");
 	SP_EXPECT_STR(sp_json_dumps(spv_at(spv_get(got, "metadatas"), 0)),
 		      "{\"filepath\": \"env.sh\", \"category\": \"other\", \"filetype\": "
 		      "\"shell-script\", \"chunk\": \"full\"}");
-	got = vector_collection_get(coll, SP_TEMP(struct vector_store_get_opts, {
-		.ids = sp_strv_of(sp_slice(sp_md5_hex("build/conf/local.conf:0"), 0, 16), NULL) }));
+	got = VectorCollection::get(coll, SP_TEMP(struct vector_store_get_opts, {
+		.ids = Strv::of(sp_slice(sp_md5_hex("build/conf/local.conf:0"), 0, 16), NULL) }));
 	SP_EXPECT(sp_startswith(spv_as_str(spv_at(spv_get(got, "documents"), 0)),
 				"# File: build/conf/local.conf (lines 1-"));
-	vector_store_close(store);
+	VectorStore::close(store);
 
 	SP_EXPECT_INT(index_corpus_main(2, SP_ARRAY(char *, { (char*)"spear-corpus index", (char*)"--help", NULL })), 0);
-	sp_httpd_close(server);
+	Httpd::close(server);
 	if (!getenv("KEEP"))
 		sp_fs_rmtree(dir, true);
 }

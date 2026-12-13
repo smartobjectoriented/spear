@@ -26,7 +26,7 @@
  *            "s argument must not be None" when s is NULL.
  */
 
-struct sp_strv *sp_shlex_split(const char *s);
+Strv *sp_shlex_split(const char *s);
 
 /**
  * @brief Splits a command line and drops comments: shlex.split(s, comments=True).
@@ -39,7 +39,7 @@ struct sp_strv *sp_shlex_split(const char *s);
  * @exception ValueError as sp_shlex_split().
  */
 
-struct sp_strv *sp_shlex_split_comments(const char *s);
+Strv *sp_shlex_split_comments(const char *s);
 
 /**
  * @brief Tokens of a lexer built with punctuation characters.
@@ -55,7 +55,7 @@ struct sp_strv *sp_shlex_split_comments(const char *s);
  * @exception ValueError "No closing quotation" or "No escaped character".
  */
 
-struct sp_strv *sp_shlex_tokens(const char *s, const char *punctuation_chars);
+Strv *sp_shlex_tokens(const char *s, const char *punctuation_chars);
 
 /**
  * @brief Quotes one word for a POSIX shell: shlex.quote(s).
@@ -76,6 +76,6 @@ char *sp_shlex_quote(const char *s);
  * @return The quoted words separated by one space.
  */
 
-char *sp_shlex_join(const struct sp_strv *argv);
+char *sp_shlex_join(const Strv *argv);
 
 #endif

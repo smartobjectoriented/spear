@@ -19,10 +19,10 @@
  * @return The message.
  */
 
-static struct conversation_message *message(const char *role, const char *authored_by,
+static ConversationMessage *message(const char *role, const char *authored_by,
 					    const char *text)
 {
-	return conversation_message_of(role, authored_by, text_block_new(text), NULL);
+	return ConversationMessage::of(role, authored_by, TextBlock::create(text), NULL);
 }
 
 /**
@@ -31,7 +31,7 @@ static struct conversation_message *message(const char *role, const char *author
 
 static void test_sentences(void)
 {
-	const struct sp_re *write = sp_re_compile(WRITE_PATTERN, SP_RE_I);
+	const Re *write = Re::compile(WRITE_PATTERN, SP_RE_I);
 
 	SP_EXPECT_STR(request_intent_without_noun_uses("down to the GIC register write and apply "
 						       "the fix"),
@@ -64,22 +64,22 @@ static void test_sentences(void)
 
 static void test_answered_and_resolve(void)
 {
-	struct sp_vec *conversation = sp_vec_new();
+	Vec *conversation = Vec::create();
 
-	sp_vec_push(conversation, message("user", NULL, "fix main.c"));
-	sp_vec_push(conversation, message("assistant", NULL, "ok"));
-	sp_vec_push(conversation, message("user", "harness", "nudge"));
-	sp_vec_push(conversation, message("user", NULL, "what about"));
+	conversation->push(message("user", NULL, "fix main.c"));
+	conversation->push(message("assistant", NULL, "ok"));
+	conversation->push(message("user", "harness", "nudge"));
+	conversation->push(message("user", NULL, "what about"));
 	SP_EXPECT(request_intent_answered(conversation));
 
-	conversation = sp_vec_new();
-	sp_vec_push(conversation, message("user", NULL, "a"));
-	sp_vec_push(conversation, message("user", NULL, "b"));
+	conversation = Vec::create();
+	conversation->push(message("user", NULL, "a"));
+	conversation->push(message("user", NULL, "b"));
 	SP_EXPECT(!request_intent_answered(conversation));
 
-	conversation = sp_vec_new();
-	sp_vec_push(conversation, message("assistant", NULL, "hi"));
-	sp_vec_push(conversation, message("user", NULL, "b"));
+	conversation = Vec::create();
+	conversation->push(message("assistant", NULL, "hi"));
+	conversation->push(message("user", NULL, "b"));
 	SP_EXPECT(request_intent_answered(conversation));
 
 	SP_EXPECT(!request_intent_resolve(false, NULL));

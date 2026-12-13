@@ -17,9 +17,9 @@
 #include <common/sp.h>
 #include <client/standard/standard_progress.h>
 
-struct standard_document_unit;
-struct standard_ingestion_manifest;
-struct standard_store;
+class StandardDocumentUnit;
+class StandardIngestionManifest;
+class StandardStore;
 
 /**
  * Version 3 recognises clause numbers carrying a part letter (A2.2.5) in
@@ -66,8 +66,8 @@ SP_EXC_DECLARE(StandardIngestionError);
  *            unknown or no page holds text.
  */
 
-int standard_ingest_extract_pdf_pages(const char *path, struct sp_strv **pages,
-				      struct sp_strv **warnings);
+int standard_ingest_extract_pdf_pages(const char *path, Strv **pages,
+				      Strv **warnings);
 
 /**
  * @brief Segments page texts into the canonical units of a corpus.
@@ -83,13 +83,13 @@ int standard_ingest_extract_pdf_pages(const char *path, struct sp_strv **pages,
  *                           STANDARD_INGEST_EXTRACTOR_VERSION.
  * @param progress           Progress callback, or NULL.
  * @param progress_ctx       Context of the callback.
- * @return The units in reading order (struct standard_document_unit *); NULL
+ * @return The units in reading order (StandardDocumentUnit *); NULL
  *         with a pending error on failure.
  * @exception StandardSchemaError when a unit cannot be built, e.g. on a
  *            malformed PDF hash.
  */
 
-struct sp_vec *standard_ingest_canonical_units(const struct sp_strv *pages,
+Vec *standard_ingest_canonical_units(const Strv *pages,
 					       const char *standard_id, const char *revision,
 					       const char *pdf_sha256,
 					       const char *extractor_version,
@@ -102,13 +102,13 @@ struct sp_vec *standard_ingest_canonical_units(const struct sp_strv *pages,
  * position; for an older corpus only page-then-id order is available, so
  * those measures are approximate and reading_order_recoverable is false.
  *
- * @param units  Units of one corpus (struct standard_document_unit *).
+ * @param units  Units of one corpus (StandardDocumentUnit *).
  * @return A dict of counts and versions, from "extractor_version" to
  *         "content_type_counts"; heading_units is None when reading order is
  *         not recoverable.
  */
 
-sp_val *standard_ingest_extraction_diagnostics(const struct sp_vec *units);
+sp_val *standard_ingest_extraction_diagnostics(const Vec *units);
 
 /**
  * @brief Checks detected clause headings against the document's contents table.
@@ -116,19 +116,19 @@ sp_val *standard_ingest_extraction_diagnostics(const struct sp_vec *units);
  * The contents table names each clause and the page it opens on. Comparing
  * the two is the one check on extraction that does not consult the extractor.
  *
- * @param units  Units of one corpus (struct standard_document_unit *).
+ * @param units  Units of one corpus (StandardDocumentUnit *).
  * @return A dict: contents_entries_with_a_page, headings_detected,
  *         clauses_in_both, printed_page_offset, page_agreement,
  *         page_disagreement, agreement_rate, advertised_not_detected,
  *         detected_not_advertised, disagreements.
  */
 
-sp_val *standard_ingest_verify_against_contents(const struct sp_vec *units);
+sp_val *standard_ingest_verify_against_contents(const Vec *units);
 
 /**
  * @brief Builds the ingestion manifest of freshly extracted units.
  *
- * @param units                Units of the corpus (struct standard_document_unit *).
+ * @param units                Units of the corpus (StandardDocumentUnit *).
  * @param standard_id          Standard being ingested.
  * @param revision             Revision of that standard.
  * @param pdf_sha256           Hash of the source PDF.
@@ -144,10 +144,10 @@ sp_val *standard_ingest_verify_against_contents(const struct sp_vec *units);
  *            document or carry a malformed hash.
  */
 
-struct standard_ingestion_manifest *standard_ingest_build_manifest(
-	const struct sp_vec *units, const char *standard_id, const char *revision,
+StandardIngestionManifest *standard_ingest_build_manifest(
+	const Vec *units, const char *standard_id, const char *revision,
 	const char *pdf_sha256, const char *filename, int64_t page_count,
-	const struct sp_strv *warnings, const char *source_origin, bool retain_pdf,
+	const Strv *warnings, const char *source_origin, bool retain_pdf,
 	const char *ingestion_timestamp);
 
 /** Options of standard_ingest_extract_corpus(). */
@@ -163,8 +163,8 @@ struct standard_ingest_extract_corpus_opts {
 /** What standard_ingest_extract_corpus() returns. */
 
 struct standard_ingest_extract_corpus_result {
-	struct standard_ingestion_manifest *manifest;
-	struct sp_vec *units;		/**< struct standard_document_unit * */
+	StandardIngestionManifest *manifest;
+	Vec *units;		/**< StandardDocumentUnit * */
 	struct sp_bytes pdf_bytes;	/**< the source PDF as read */
 };
 
@@ -190,14 +190,14 @@ struct standard_ingest_extract_corpus_result *standard_ingest_extract_corpus(
  *
  * Never returns any normative text.
  *
- * @param old        Units of the active corpus (struct standard_document_unit *).
+ * @param old        Units of the active corpus (StandardDocumentUnit *).
  * @param candidate  Units of the candidate corpus.
  * @return A dict: "old" and "candidate" diagnostics, then retained, removed
  *         and added counts under "source_ids" and "unit_text".
  */
 
-sp_val *standard_ingest_compare_extractions(const struct sp_vec *old,
-					    const struct sp_vec *candidate);
+sp_val *standard_ingest_compare_extractions(const Vec *old,
+					    const Vec *candidate);
 
 /** Options of standard_ingest_ingest_candidate(). */
 
@@ -230,7 +230,7 @@ struct standard_ingest_ingest_candidate_opts {
  */
 
 const char *standard_ingest_ingest_candidate(
-	struct standard_store *store, const char *pdf_path, const char *standard_id,
+	StandardStore *store, const char *pdf_path, const char *standard_id,
 	const char *revision, const struct standard_ingest_ingest_candidate_opts *opts,
 	sp_val **diagnostics);
 
@@ -262,8 +262,8 @@ struct standard_ingest_ingest_pdf_opts {
  * @exception StandardCollisionError when the revision exists with another PDF.
  */
 
-struct standard_ingestion_manifest *standard_ingest_ingest_pdf(
-	struct standard_store *store, const char *pdf_path, const char *standard_id,
+StandardIngestionManifest *standard_ingest_ingest_pdf(
+	StandardStore *store, const char *pdf_path, const char *standard_id,
 	const char *revision, const struct standard_ingest_ingest_pdf_opts *opts);
 
 #endif

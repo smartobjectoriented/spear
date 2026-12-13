@@ -94,15 +94,15 @@ training_strategy_recommendation_str(enum training_strategy_recommendation recom
  * @return The new verdict.
  */
 
-struct training_stage_readiness *training_stage_readiness_new(void)
+TrainingStageReadiness *TrainingStageReadiness::create()
 {
-	struct training_stage_readiness *self = SP_NEW(struct training_stage_readiness);
+	TrainingStageReadiness *self = SP_NEW(TrainingStageReadiness);
 
 	self->stage = "";
 	self->state = "";
 	self->level = "";
-	self->reasons = sp_strv_new();
-	self->warnings = sp_strv_new();
+	self->reasons = Strv::create();
+	self->warnings = Strv::create();
 	self->metrics = spv_dict();
 
 	return self;
@@ -120,11 +120,11 @@ struct training_stage_readiness *training_stage_readiness_new(void)
  * @return The verdict.
  */
 
-static struct training_stage_readiness *make_stage(const char *stage, const char *state,
-						   const char *level, struct sp_strv *reasons,
-						   struct sp_strv *warnings, sp_val *metrics)
+static TrainingStageReadiness *make_stage(const char *stage, const char *state,
+						   const char *level, Strv *reasons,
+						   Strv *warnings, sp_val *metrics)
 {
-	struct training_stage_readiness *result = training_stage_readiness_new();
+	TrainingStageReadiness *result = TrainingStageReadiness::create();
 
 	result->stage = stage;
 	result->state = state;
@@ -139,18 +139,17 @@ static struct training_stage_readiness *make_stage(const char *stage, const char
 /**
  * @brief Gives a stage verdict as a dict of its fields.
  *
- * @param self  Verdict to serialise.
  * @return A dict holding every field under its own name.
  */
 
-sp_val *training_stage_readiness_to_val(const struct training_stage_readiness *self)
+sp_val *TrainingStageReadiness::to_val() const
 {
-	return spv_dict_of("stage", spv_str(self->stage),
-			   "state", spv_str(self->state),
-			   "level", spv_str(self->level),
-			   "reasons", spv_from_strv(self->reasons),
-			   "warnings", spv_from_strv(self->warnings),
-			   "metrics", spv_deepcopy(self->metrics), NULL);
+	return spv_dict_of("stage", spv_str(this->stage),
+			   "state", spv_str(this->state),
+			   "level", spv_str(this->level),
+			   "reasons", spv_from_strv(this->reasons),
+			   "warnings", spv_from_strv(this->warnings),
+			   "metrics", spv_deepcopy(this->metrics), NULL);
 }
 
 /**
@@ -159,9 +158,9 @@ sp_val *training_stage_readiness_to_val(const struct training_stage_readiness *s
  * @return The new report, with no stage and empty dicts.
  */
 
-struct training_readiness_report *training_readiness_report_new(void)
+TrainingReadinessReport *TrainingReadinessReport::create()
 {
-	struct training_readiness_report *self = SP_NEW(struct training_readiness_report);
+	TrainingReadinessReport *self = SP_NEW(TrainingReadinessReport);
 
 	self->schema_version = TRAINING_READINESS_READINESS_SCHEMA_VERSION;
 	self->policy_version = TRAINING_READINESS_READINESS_POLICY_VERSION;
@@ -180,29 +179,28 @@ struct training_readiness_report *training_readiness_report_new(void)
  * @return Its dict, or None.
  */
 
-static sp_val *stage_val(const struct training_stage_readiness *stage)
+static sp_val *stage_val(const TrainingStageReadiness *stage)
 {
-	return stage ? training_stage_readiness_to_val(stage) : NULL;
+	return stage ? stage->to_val() : NULL;
 }
 
 /**
  * @brief Gives the report as the dict stored in readiness.json.
  *
- * @param self  Report to serialise.
  * @return A dict holding every field under its own name, stages included.
  */
 
-sp_val *training_readiness_report_to_val(const struct training_readiness_report *self)
+sp_val *TrainingReadinessReport::to_val() const
 {
-	return spv_dict_of("schema_version", spv_int(self->schema_version),
-			   "policy_version", spv_int(self->policy_version),
-			   "sft", stage_val(self->sft),
-			   "unpaired_preference", stage_val(self->unpaired_preference),
-			   "paired_preference", stage_val(self->paired_preference),
-			   "recommendation", spv_str(self->recommendation),
-			   "governance", spv_deepcopy(self->governance),
-			   "distribution", spv_deepcopy(self->distribution),
-			   "token_validation", spv_deepcopy(self->token_validation), NULL);
+	return spv_dict_of("schema_version", spv_int(this->schema_version),
+			   "policy_version", spv_int(this->policy_version),
+			   "sft", stage_val(this->sft),
+			   "unpaired_preference", stage_val(this->unpaired_preference),
+			   "paired_preference", stage_val(this->paired_preference),
+			   "recommendation", spv_str(this->recommendation),
+			   "governance", spv_deepcopy(this->governance),
+			   "distribution", spv_deepcopy(this->distribution),
+			   "token_validation", spv_deepcopy(this->token_validation), NULL);
 }
 
 /**
@@ -212,7 +210,7 @@ sp_val *training_readiness_report_to_val(const struct training_readiness_report 
  * @return The items separated by ", ", or "none".
  */
 
-static char *joined_or_none(const struct sp_strv *items)
+static char *joined_or_none(const Strv *items)
 {
 	char *text = sp_join(", ", items);
 
@@ -222,30 +220,29 @@ static char *joined_or_none(const struct sp_strv *items)
 /**
  * @brief Renders the report as the Markdown page shipped in a bundle.
  *
- * @param self  Report to render.
  * @return The Markdown text.
  */
 
-char *training_readiness_report_to_markdown(const struct training_readiness_report *self)
+char *TrainingReadinessReport::to_markdown() const
 {
-	const struct training_stage_readiness *stages[3];
-	struct sp_strv *lines = sp_strv_of("# Training readiness", "", NULL);
+	const TrainingStageReadiness *stages[3];
+	Strv *lines = Strv::of("# Training readiness", "", NULL);
 	size_t i;
 
-	sp_strv_push(lines, sp_fmt("Recommendation: **%s**", self->recommendation));
-	sp_strv_push(lines, "");
+	lines->push(sp_fmt("Recommendation: **%s**", this->recommendation));
+	lines->push("");
 
-	stages[0] = self->sft;
-	stages[1] = self->unpaired_preference;
-	stages[2] = self->paired_preference;
+	stages[0] = this->sft;
+	stages[1] = this->unpaired_preference;
+	stages[2] = this->paired_preference;
 
 	for (i = 0; i < 3; i++) {
-		sp_strv_push(lines, sp_fmt("## %s", stages[i]->stage));
-		sp_strv_push(lines, "");
-		sp_strv_push(lines, sp_fmt("State: %s (%s)", stages[i]->state, stages[i]->level));
-		sp_strv_push(lines, sp_fmt("Reasons: %s", joined_or_none(stages[i]->reasons)));
-		sp_strv_push(lines, sp_fmt("Warnings: %s", joined_or_none(stages[i]->warnings)));
-		sp_strv_push(lines, "");
+		lines->push(sp_fmt("## %s", stages[i]->stage));
+		lines->push("");
+		lines->push(sp_fmt("State: %s (%s)", stages[i]->state, stages[i]->level));
+		lines->push(sp_fmt("Reasons: %s", joined_or_none(stages[i]->reasons)));
+		lines->push(sp_fmt("Warnings: %s", joined_or_none(stages[i]->warnings)));
+		lines->push("");
 	}
 
 	return sp_join("\n", lines);
@@ -257,9 +254,9 @@ char *training_readiness_report_to_markdown(const struct training_readiness_repo
  * @return The new policy.
  */
 
-struct training_readiness_policy *training_readiness_policy_new(void)
+TrainingReadinessPolicy *TrainingReadinessPolicy::create()
 {
-	struct training_readiness_policy *self = SP_NEW(struct training_readiness_policy);
+	TrainingReadinessPolicy *self = SP_NEW(TrainingReadinessPolicy);
 
 	self->sft_smoke_train_samples = 1;
 	self->sft_experiment_samples = 100;
@@ -288,15 +285,14 @@ struct training_readiness_policy *training_readiness_policy_new(void)
  *
  * Call it after changing a policy, before using it.
  *
- * @param self  Policy to check.
  * @return 0 when the thresholds are coherent, -1 with a pending error otherwise.
  * @exception ValueError when a count is negative, a rate is outside [0, 1] or
  *            the class ratio is below one.
  */
 
-int training_readiness_policy_validate(const struct training_readiness_policy *self)
+int TrainingReadinessPolicy::validate() const
 {
-	sp_val *fields = training_readiness_policy_to_val(self);
+	sp_val *fields = this->to_val();
 	const char *name;
 	sp_val *value;
 
@@ -314,16 +310,16 @@ int training_readiness_policy_validate(const struct training_readiness_policy *s
 					    "readiness count thresholds cannot be negative");
 	}
 
-	if (!(self->maximum_quarantine_rate >= 0 && self->maximum_quarantine_rate <= 1))
+	if (!(this->maximum_quarantine_rate >= 0 && this->maximum_quarantine_rate <= 1))
 		return SP_RAISE_INT(&ValueError, "quarantine rate must be between zero and one");
 
-	if (!(self->maximum_duplicate_rate >= 0 && self->maximum_duplicate_rate <= 1))
+	if (!(this->maximum_duplicate_rate >= 0 && this->maximum_duplicate_rate <= 1))
 		return SP_RAISE_INT(&ValueError, "duplicate rate must be between zero and one");
 
-	if (!(self->minimum_strong_evidence_rate >= 0 && self->minimum_strong_evidence_rate <= 1))
+	if (!(this->minimum_strong_evidence_rate >= 0 && this->minimum_strong_evidence_rate <= 1))
 		return SP_RAISE_INT(&ValueError, "evidence rate must be between zero and one");
 
-	if (self->maximum_preference_class_ratio < 1)
+	if (this->maximum_preference_class_ratio < 1)
 		return SP_RAISE_INT(&ValueError, "class ratio must be at least one");
 
 	return 0;
@@ -332,32 +328,31 @@ int training_readiness_policy_validate(const struct training_readiness_policy *s
 /**
  * @brief Gives the policy as a dict of its thresholds.
  *
- * @param self  Policy to serialise.
  * @return A dict holding every field under its own name.
  */
 
-sp_val *training_readiness_policy_to_val(const struct training_readiness_policy *self)
+sp_val *TrainingReadinessPolicy::to_val() const
 {
 	return spv_dict_of(
-		"sft_smoke_train_samples", spv_int(self->sft_smoke_train_samples),
-		"sft_experiment_samples", spv_int(self->sft_experiment_samples),
-		"sft_experiment_split_groups", spv_int(self->sft_experiment_split_groups),
-		"sft_experiment_projects", spv_int(self->sft_experiment_projects),
-		"minimum_validation_samples", spv_int(self->minimum_validation_samples),
-		"minimum_test_samples", spv_int(self->minimum_test_samples),
-		"unpaired_smoke_per_class", spv_int(self->unpaired_smoke_per_class),
-		"unpaired_experiment_per_class", spv_int(self->unpaired_experiment_per_class),
-		"unpaired_experiment_groups", spv_int(self->unpaired_experiment_groups),
-		"paired_smoke_pairs", spv_int(self->paired_smoke_pairs),
-		"paired_experiment_pairs", spv_int(self->paired_experiment_pairs),
-		"paired_experiment_contexts", spv_int(self->paired_experiment_contexts),
-		"maximum_quarantine_rate", spv_float(self->maximum_quarantine_rate),
-		"maximum_duplicate_rate", spv_float(self->maximum_duplicate_rate),
-		"minimum_strong_evidence_rate", spv_float(self->minimum_strong_evidence_rate),
-		"maximum_preference_class_ratio", spv_float(self->maximum_preference_class_ratio),
+		"sft_smoke_train_samples", spv_int(this->sft_smoke_train_samples),
+		"sft_experiment_samples", spv_int(this->sft_experiment_samples),
+		"sft_experiment_split_groups", spv_int(this->sft_experiment_split_groups),
+		"sft_experiment_projects", spv_int(this->sft_experiment_projects),
+		"minimum_validation_samples", spv_int(this->minimum_validation_samples),
+		"minimum_test_samples", spv_int(this->minimum_test_samples),
+		"unpaired_smoke_per_class", spv_int(this->unpaired_smoke_per_class),
+		"unpaired_experiment_per_class", spv_int(this->unpaired_experiment_per_class),
+		"unpaired_experiment_groups", spv_int(this->unpaired_experiment_groups),
+		"paired_smoke_pairs", spv_int(this->paired_smoke_pairs),
+		"paired_experiment_pairs", spv_int(this->paired_experiment_pairs),
+		"paired_experiment_contexts", spv_int(this->paired_experiment_contexts),
+		"maximum_quarantine_rate", spv_float(this->maximum_quarantine_rate),
+		"maximum_duplicate_rate", spv_float(this->maximum_duplicate_rate),
+		"minimum_strong_evidence_rate", spv_float(this->minimum_strong_evidence_rate),
+		"maximum_preference_class_ratio", spv_float(this->maximum_preference_class_ratio),
 		"allow_preference_without_sft_baseline",
-		spv_bool(self->allow_preference_without_sft_baseline),
-		"policy_version", spv_int(self->policy_version), NULL);
+		spv_bool(this->allow_preference_without_sft_baseline),
+		"policy_version", spv_int(this->policy_version), NULL);
 }
 
 /**
@@ -371,17 +366,17 @@ sp_val *training_readiness_policy_to_val(const struct training_readiness_policy 
  */
 
 struct training_readiness_evaluator *
-training_readiness_evaluator_new(struct training_store *store,
-				 struct training_readiness_policy *policy,
-				 struct training_data_governance_policy *governance,
-				 struct split_configuration *split)
+training_readiness_evaluator_new(TrainingStore *store,
+				 TrainingReadinessPolicy *policy,
+				 TrainingDataGovernancePolicy *governance,
+				 SplitConfiguration *split)
 {
 	struct training_readiness_evaluator *self = SP_NEW(struct training_readiness_evaluator);
 
 	self->store = store;
-	self->policy = policy ? policy : training_readiness_policy_new();
-	self->governance = governance ? governance : training_data_governance_policy_new();
-	self->split = split ? split : split_configuration_new();
+	self->policy = policy ? policy : TrainingReadinessPolicy::create();
+	self->governance = governance ? governance : TrainingDataGovernancePolicy::create();
+	self->split = split ? split : SplitConfiguration::create();
 
 	return self;
 }
@@ -408,7 +403,7 @@ static void count(sp_val *counter, const char *key)
 
 static sp_val *sorted_dict(const sp_val *dict)
 {
-	struct sp_strv *keys = sp_strv_sorted(spv_keys(dict));
+	Strv *keys = spv_keys(dict)->sorted();
 	sp_val *result = spv_dict();
 	size_t i;
 
@@ -468,34 +463,34 @@ static sp_val *lengths(int64_t *values, size_t n)
  * @return true when the chosen and the rejected episode are both allowed.
  */
 
-static bool pair_allowed(const struct preference_candidate *item, const struct sp_set *allowed)
+static bool pair_allowed(const PreferenceCandidate *item, const Set *allowed)
 {
-	return sp_set_has(allowed, item->chosen_episode_id) &&
-	       sp_set_has(allowed, item->rejected_episode_id);
+	return Set::has(allowed, item->chosen_episode_id) &&
+	       Set::has(allowed, item->rejected_episode_id);
 }
 
 /**
  * @brief Counts the distinct completions of a context that carry a label.
  *
- * @param values  struct turn_observation * of one context.
+ * @param values  TurnObservation * of one context.
  * @param label   Label wanted; NULL counts every completion.
  * @return Number of distinct completion hashes.
  */
 
-static int64_t distinct_completions(const struct sp_vec *values, const char *label)
+static int64_t distinct_completions(const Vec *values, const char *label)
 {
-	struct sp_set *hashes = sp_set_new();
-	const struct turn_observation *item;
+	Set *hashes = Set::create();
+	const TurnObservation *item;
 	size_t i;
 
 	for (i = 0; i < values->len; i++) {
-		item = static_cast<const struct turn_observation*>(values->items[i]);
+		item = static_cast<const TurnObservation*>(values->items[i]);
 
 		if (!label || sp_streq(item->label, label))
-			sp_set_add(hashes, item->completion_hash ? item->completion_hash : "");
+			Set::add(hashes, item->completion_hash ? item->completion_hash : "");
 	}
 
-	return (int64_t)sp_set_len(hashes);
+	return (int64_t)Set::len(hashes);
 }
 
 /**
@@ -510,18 +505,18 @@ static int64_t distinct_completions(const struct sp_vec *values, const char *lab
  * @return The report dict.
  */
 
-static sp_val *filtered_preference_report(const struct preference_build_result *build,
-					  const struct sp_set *allowed)
+static sp_val *filtered_preference_report(const PreferenceBuildResult *build,
+					  const Set *allowed)
 {
 	const char *desirable = outcome_label_str(OUTCOME_LABEL_DESIRABLE);
 	const char *undesirable = outcome_label_str(OUTCOME_LABEL_UNDESIRABLE);
 	const char *unknown = outcome_label_str(OUTCOME_LABEL_UNKNOWN);
-	struct sp_vec *observations = sp_vec_new();
-	struct sp_map *by_context = sp_map_new();
-	const struct turn_observation *observation;
-	const struct preference_candidate *pair;
-	const struct outcome_preference_sample *sample;
-	struct sp_vec *group;
+	Vec *observations = Vec::create();
+	Map *by_context = Map::create();
+	const TurnObservation *observation;
+	const PreferenceCandidate *pair;
+	const OutcomePreferenceSample *sample;
+	Vec *group;
 	sp_val *labels = spv_dict();
 	int64_t approved_pairs = 0;
 	int64_t needs_review = 0;
@@ -537,14 +532,14 @@ static sp_val *filtered_preference_report(const struct preference_build_result *
 	size_t i;
 
 	for (i = 0; i < build->observations->len; i++) {
-		observation = static_cast<const struct turn_observation*>(build->observations->items[i]);
+		observation = static_cast<const TurnObservation*>(build->observations->items[i]);
 
-		if (sp_set_has(allowed, observation->episode_id))
-			sp_vec_push(observations, (void *)observation);
+		if (Set::has(allowed, observation->episode_id))
+			observations->push((void *)observation);
 	}
 
 	for (i = 0; i < build->all_paired->len; i++) {
-		pair = static_cast<const struct preference_candidate*>(build->all_paired->items[i]);
+		pair = static_cast<const PreferenceCandidate*>(build->all_paired->items[i]);
 
 		if (!pair_allowed(pair, allowed))
 			continue;
@@ -554,12 +549,12 @@ static sp_val *filtered_preference_report(const struct preference_build_result *
 	}
 
 	for (i = 0; i < build->paired->len; i++)
-		approved_pairs += pair_allowed(static_cast<const struct preference_candidate*>(build->paired->items[i]), allowed);
+		approved_pairs += pair_allowed(static_cast<const PreferenceCandidate*>(build->paired->items[i]), allowed);
 
 	for (i = 0; i < build->unpaired->len; i++) {
-		sample = static_cast<const struct outcome_preference_sample*>(build->unpaired->items[i]);
+		sample = static_cast<const OutcomePreferenceSample*>(build->unpaired->items[i]);
 
-		if (!sp_set_has(allowed, sample->source_episode_id))
+		if (!Set::has(allowed, sample->source_episode_id))
 			continue;
 
 		positive += sample->desirable;
@@ -567,17 +562,17 @@ static sp_val *filtered_preference_report(const struct preference_build_result *
 	}
 
 	for (i = 0; i < observations->len; i++) {
-		observation = static_cast<const struct turn_observation*>(observations->items[i]);
+		observation = static_cast<const TurnObservation*>(observations->items[i]);
 		count(labels, observation->label);
 		recoveries += observation->recovery_turn_ids && observation->recovery_turn_ids->len;
-		group = static_cast<struct sp_vec*>(sp_map_get(by_context, sp_or(observation->context_hash, "")));
+		group = static_cast<Vec*>(by_context->get(sp_or(observation->context_hash, "")));
 
 		if (!group) {
-			group = sp_vec_new();
-			sp_map_set(by_context, sp_or(observation->context_hash, ""), group);
+			group = Vec::create();
+			by_context->set(sp_or(observation->context_hash, ""), group);
 		}
 
-		sp_vec_push(group, (void *)observation);
+		group->push((void *)observation);
 	}
 
 	/*
@@ -589,9 +584,9 @@ static sp_val *filtered_preference_report(const struct preference_build_result *
 
 	SP_MAP_FOREACH(by_context, key, value) {
 		(void)key;
-		exact_relationships += distinct_completions(static_cast<const struct sp_vec*>(value), desirable) *
-				       distinct_completions(static_cast<const struct sp_vec*>(value), undesirable);
-		collisions += distinct_completions(static_cast<const struct sp_vec*>(value), NULL) > 1;
+		exact_relationships += distinct_completions(static_cast<const Vec*>(value), desirable) *
+				       distinct_completions(static_cast<const Vec*>(value), undesirable);
+		collisions += distinct_completions(static_cast<const Vec*>(value), NULL) > 1;
 	}
 
 	grounded = exact_relationships + recoveries;
@@ -622,38 +617,38 @@ static sp_val *filtered_preference_report(const struct preference_build_result *
  * @return true when one of them is a failure label.
  */
 
-static bool contaminated(const struct sp_strv *labels)
+static bool contaminated(const Strv *labels)
 {
-	return labels && (sp_strv_contains(labels, "failed_tool_action") ||
-			  sp_strv_contains(labels, "repeated_action") ||
-			  sp_strv_contains(labels, "stalled") ||
-			  sp_strv_contains(labels, "stale_verification"));
+	return labels && (labels->contains("failed_tool_action") ||
+			  labels->contains("repeated_action") ||
+			  labels->contains("stalled") ||
+			  labels->contains("stale_verification"));
 }
 
 /**
  * @brief Gives the SFT stage verdict: enough samples, spread widely enough, clean enough.
  *
  * @param self           Evaluator.
- * @param samples        struct sft_sample * approved and allowed.
- * @param all_samples    struct sft_sample * allowed, held-back ones included.
+ * @param samples        SftSample * approved and allowed.
+ * @param all_samples    SftSample * allowed, held-back ones included.
  * @param episode_count  Allowed source episodes.
  * @param project_count  Distinct allowed projects.
  * @param duplicate      Duplicates dropped from allowed episodes.
  * @return The verdict.
  */
 
-static struct training_stage_readiness *sft_stage(struct training_readiness_evaluator *self,
-						  const struct sp_vec *samples,
-						  const struct sp_vec *all_samples,
+static TrainingStageReadiness *sft_stage(struct training_readiness_evaluator *self,
+						  const Vec *samples,
+						  const Vec *all_samples,
 						  int64_t episode_count, int64_t project_count,
 						  int64_t duplicate)
 {
 	const char *approved = review_status_str(REVIEW_STATUS_AUTO_APPROVED);
-	const struct training_readiness_policy *policy = self->policy;
-	struct sp_strv *reasons = sp_strv_new();
-	struct sp_strv *warnings = sp_strv_new();
-	struct sp_set *groups = sp_set_new();
-	const struct sft_sample *item;
+	const TrainingReadinessPolicy *policy = self->policy;
+	Strv *reasons = Strv::create();
+	Strv *warnings = Strv::create();
+	Set *groups = Set::create();
+	const SftSample *item;
 	sp_val *splits = spv_dict();
 	sp_val *verification_states = spv_dict();
 	sp_val *target_types = spv_dict();
@@ -670,16 +665,16 @@ static struct training_stage_readiness *sft_stage(struct training_readiness_eval
 	size_t i;
 
 	for (i = 0; i < samples->len; i++) {
-		item = static_cast<const struct sft_sample*>(samples->items[i]);
+		item = static_cast<const SftSample*>(samples->items[i]);
 		count(splits, item->split);
-		sp_set_add(groups, sp_or(item->split_group_id, ""));
+		Set::add(groups, sp_or(item->split_group_id, ""));
 		contamination += contaminated(item->source_labels);
 		count(verification_states, item->verification_state);
 		count(target_types, item->sample_type);
 	}
 
 	for (i = 0; i < all_samples->len; i++) {
-		item = static_cast<const struct sft_sample*>(all_samples->items[i]);
+		item = static_cast<const SftSample*>(all_samples->items[i]);
 		quarantine += !sp_streq(item->review_status, approved);
 		overlong += sp_streq(item->length_status, "OVERLONG");
 	}
@@ -695,7 +690,7 @@ static struct training_stage_readiness *sft_stage(struct training_readiness_eval
 			      "train", spv_int(train),
 			      "validation", spv_int(validation),
 			      "test", spv_int(test),
-			      "split_groups", spv_int((int64_t)sp_set_len(groups)),
+			      "split_groups", spv_int((int64_t)Set::len(groups)),
 			      "projects", spv_int(project_count),
 			      "quarantine_rate", spv_float(qrate),
 			      "duplicate_rate", spv_float(drate),
@@ -719,21 +714,21 @@ static struct training_stage_readiness *sft_stage(struct training_readiness_eval
 					  quarantined ? TRAINING_READINESS_STATE_NEEDS_REVIEW
 						      : TRAINING_READINESS_STATE_COLLECTING),
 				  readiness_level_str(READINESS_LEVEL_NOT_READY),
-				  sp_strv_of(quarantined ? "too_many_quarantined_samples"
+				  Strv::of(quarantined ? "too_many_quarantined_samples"
 							 : "no_real_auto_approved_samples", NULL),
-				  sp_strv_new(), metrics);
+				  Strv::create(), metrics);
 	}
 
 	/* Reasons block the stage; warnings only keep it out of EXPERIMENT. */
 
 	if (train < policy->sft_smoke_train_samples)
-		sp_strv_push(reasons, "insufficient_train_samples");
+		reasons->push("insufficient_train_samples");
 
 	if (qrate > policy->maximum_quarantine_rate)
-		sp_strv_push(reasons, "too_many_quarantined_samples");
+		reasons->push("too_many_quarantined_samples");
 
 	if (drate > policy->maximum_duplicate_rate)
-		sp_strv_push(warnings, "excessive_duplicate_rate");
+		warnings->push("excessive_duplicate_rate");
 
 	/*
 	 * A real experiment needs volume AND spread: a hundred samples from one
@@ -741,19 +736,19 @@ static struct training_stage_readiness *sft_stage(struct training_readiness_eval
 	 */
 
 	experiment = (int64_t)samples->len >= policy->sft_experiment_samples &&
-		     (int64_t)sp_set_len(groups) >= policy->sft_experiment_split_groups &&
+		     (int64_t)Set::len(groups) >= policy->sft_experiment_split_groups &&
 		     project_count >= policy->sft_experiment_projects &&
 		     validation >= policy->minimum_validation_samples &&
 		     test >= policy->minimum_test_samples;
 
 	if (validation < policy->minimum_validation_samples)
-		sp_strv_push(warnings, "no_validation_split");
+		warnings->push("no_validation_split");
 
 	if (test < policy->minimum_test_samples)
-		sp_strv_push(warnings, "no_test_split");
+		warnings->push("no_test_split");
 
-	if ((int64_t)sp_set_len(groups) < policy->sft_experiment_split_groups)
-		sp_strv_push(warnings, "insufficient_task_diversity");
+	if ((int64_t)Set::len(groups) < policy->sft_experiment_split_groups)
+		warnings->push("insufficient_task_diversity");
 
 	return make_stage("SFT",
 			  training_readiness_state_str(
@@ -762,29 +757,29 @@ static struct training_stage_readiness *sft_stage(struct training_readiness_eval
 			  readiness_level_str(reasons->len ? READINESS_LEVEL_NOT_READY
 					      : experiment ? READINESS_LEVEL_READY_FOR_EXPERIMENT
 							   : READINESS_LEVEL_READY_FOR_SMOKE),
-			  reasons, sp_strv_unique(warnings), metrics);
+			  reasons, Strv::unique(warnings), metrics);
 }
 
 /**
  * @brief Gives the unpaired stage verdict: both classes present, and not too lopsided.
  *
  * @param self         Evaluator.
- * @param samples      struct outcome_preference_sample * approved and allowed.
- * @param all_samples  struct outcome_preference_sample * allowed; unused by the verdict.
+ * @param samples      OutcomePreferenceSample * approved and allowed.
+ * @param all_samples  OutcomePreferenceSample * allowed; unused by the verdict.
  * @param report       Filtered preference report.
  * @return The verdict.
  */
 
-static struct training_stage_readiness *unpaired_stage(struct training_readiness_evaluator *self,
-						       const struct sp_vec *samples,
-						       const struct sp_vec *all_samples,
+static TrainingStageReadiness *unpaired_stage(struct training_readiness_evaluator *self,
+						       const Vec *samples,
+						       const Vec *all_samples,
 						       const sp_val *report)
 {
-	const struct training_readiness_policy *policy = self->policy;
-	struct sp_strv *reasons = sp_strv_new();
-	struct sp_strv *warnings = sp_strv_new();
-	struct sp_set *groups = sp_set_new();
-	const struct outcome_preference_sample *item;
+	const TrainingReadinessPolicy *policy = self->policy;
+	Strv *reasons = Strv::create();
+	Strv *warnings = Strv::create();
+	Set *groups = Set::create();
+	const OutcomePreferenceSample *item;
 	sp_val *splits = spv_dict();
 	sp_val *metrics;
 	int64_t positive = 0;
@@ -798,10 +793,10 @@ static struct training_stage_readiness *unpaired_stage(struct training_readiness
 	size_t i;
 
 	for (i = 0; i < samples->len; i++) {
-		item = static_cast<const struct outcome_preference_sample*>(samples->items[i]);
+		item = static_cast<const OutcomePreferenceSample*>(samples->items[i]);
 		positive += item->desirable;
 		strong += sp_streq(item->evidence_strength, "STRONG");
-		sp_set_add(groups, sp_or(item->split_group_id, ""));
+		Set::add(groups, sp_or(item->split_group_id, ""));
 		count(splits, item->split);
 	}
 
@@ -812,7 +807,7 @@ static struct training_stage_readiness *unpaired_stage(struct training_readiness
 	strong_rate = samples->len ? (double)strong / (double)samples->len : 0.0;
 	metrics = spv_dict_of("positive", spv_int(positive),
 			      "negative", spv_int(negative),
-			      "split_groups", spv_int((int64_t)sp_set_len(groups)),
+			      "split_groups", spv_int((int64_t)Set::len(groups)),
 			      "strong_evidence_rate", spv_float(strong_rate),
 			      "class_ratio", spv_float(samples->len ? ratio : 0.0),
 			      "split_sizes", splits,
@@ -822,7 +817,7 @@ static struct training_stage_readiness *unpaired_stage(struct training_readiness
 
 	if (!samples->len)
 		return make_stage("UNPAIRED_PREFERENCE", "COLLECTING", "NOT_READY",
-				  sp_strv_of("no_grounded_outcome_samples", NULL), sp_strv_new(),
+				  Strv::of("no_grounded_outcome_samples", NULL), Strv::create(),
 				  metrics);
 
 	/*
@@ -831,16 +826,16 @@ static struct training_stage_readiness *unpaired_stage(struct training_readiness
 	 */
 
 	if (smaller < policy->unpaired_smoke_per_class)
-		sp_strv_push(reasons, "missing_preference_class");
+		reasons->push("missing_preference_class");
 
 	if (ratio > policy->maximum_preference_class_ratio)
-		sp_strv_push(warnings, "preference_class_imbalance");
+		warnings->push("preference_class_imbalance");
 
 	if (strong_rate < policy->minimum_strong_evidence_rate)
-		sp_strv_push(warnings, "insufficient_strong_evidence");
+		warnings->push("insufficient_strong_evidence");
 
 	experiment = smaller >= policy->unpaired_experiment_per_class &&
-		     (int64_t)sp_set_len(groups) >= policy->unpaired_experiment_groups &&
+		     (int64_t)Set::len(groups) >= policy->unpaired_experiment_groups &&
 		     spv_get_int(splits, "validation", 0) >= policy->minimum_validation_samples &&
 		     spv_get_int(splits, "test", 0) >= policy->minimum_test_samples &&
 		     !warnings->len;
@@ -855,19 +850,19 @@ static struct training_stage_readiness *unpaired_stage(struct training_readiness
  * @brief Gives the paired stage verdict; any contradiction blocks it outright.
  *
  * @param self     Evaluator.
- * @param samples  struct preference_candidate * approved and allowed.
+ * @param samples  PreferenceCandidate * approved and allowed.
  * @param report   Filtered preference report.
  * @return The verdict.
  */
 
-static struct training_stage_readiness *paired_stage(struct training_readiness_evaluator *self,
-						     const struct sp_vec *samples,
+static TrainingStageReadiness *paired_stage(struct training_readiness_evaluator *self,
+						     const Vec *samples,
 						     const sp_val *report)
 {
-	const struct training_readiness_policy *policy = self->policy;
-	struct sp_strv *reasons = sp_strv_new();
-	struct sp_set *contexts = sp_set_new();
-	const struct preference_candidate *item;
+	const TrainingReadinessPolicy *policy = self->policy;
+	Strv *reasons = Strv::create();
+	Set *contexts = Set::create();
+	const PreferenceCandidate *item;
 	sp_val *splits = spv_dict();
 	sp_val *metrics;
 	int64_t conflicts;
@@ -875,14 +870,14 @@ static struct training_stage_readiness *paired_stage(struct training_readiness_e
 	size_t i;
 
 	for (i = 0; i < samples->len; i++) {
-		item = static_cast<const struct preference_candidate*>(samples->items[i]);
-		sp_set_add(contexts, sp_or(item->decision_context_hash, ""));
+		item = static_cast<const PreferenceCandidate*>(samples->items[i]);
+		Set::add(contexts, sp_or(item->decision_context_hash, ""));
 		count(splits, item->split);
 	}
 
 	conflicts = spv_get_int(spv_get(report, "paired_candidates"), "conflicts", 0);
 	metrics = spv_dict_of("auto_approved", spv_int((int64_t)samples->len),
-			      "decision_contexts", spv_int((int64_t)sp_set_len(contexts)),
+			      "decision_contexts", spv_int((int64_t)Set::len(contexts)),
 			      "conflicts", spv_int(conflicts),
 			      "pairability_rate", spv_copy(spv_get(report, "pairability_rate")),
 			      "split_sizes", splits, NULL);
@@ -890,25 +885,25 @@ static struct training_stage_readiness *paired_stage(struct training_readiness_e
 	if (!samples->len)
 		return make_stage("PAIRED_PREFERENCE", conflicts ? "NEEDS_REVIEW" : "COLLECTING",
 				  "NOT_READY",
-				  sp_strv_of(conflicts ? "preference_conflicts"
+				  Strv::of(conflicts ? "preference_conflicts"
 						       : "no_exact_context_pairs", NULL),
-				  sp_strv_new(), metrics);
+				  Strv::create(), metrics);
 
 	if (conflicts)
-		sp_strv_push(reasons, "preference_conflicts");
+		reasons->push("preference_conflicts");
 
 	if ((int64_t)samples->len < policy->paired_smoke_pairs)
-		sp_strv_push(reasons, "insufficient_exact_context_pairs");
+		reasons->push("insufficient_exact_context_pairs");
 
 	experiment = (int64_t)samples->len >= policy->paired_experiment_pairs &&
-		     (int64_t)sp_set_len(contexts) >= policy->paired_experiment_contexts &&
+		     (int64_t)Set::len(contexts) >= policy->paired_experiment_contexts &&
 		     spv_get_int(splits, "validation", 0) >= policy->minimum_validation_samples &&
 		     spv_get_int(splits, "test", 0) >= policy->minimum_test_samples && !conflicts;
 
 	return make_stage("PAIRED_PREFERENCE", reasons->len ? "NEEDS_REVIEW" : "READY",
 			  reasons->len ? "NOT_READY"
 			  : experiment ? "READY_FOR_EXPERIMENT" : "READY_FOR_SMOKE",
-			  reasons, sp_strv_new(), metrics);
+			  reasons, Strv::create(), metrics);
 }
 
 /**
@@ -922,9 +917,9 @@ static struct training_stage_readiness *paired_stage(struct training_readiness_e
  */
 
 static enum training_strategy_recommendation
-recommend(struct training_readiness_evaluator *self, const struct training_stage_readiness *sft,
-	  const struct training_stage_readiness *unpaired,
-	  const struct training_stage_readiness *paired)
+recommend(struct training_readiness_evaluator *self, const TrainingStageReadiness *sft,
+	  const TrainingStageReadiness *unpaired,
+	  const TrainingStageReadiness *paired)
 {
 	const char *experiment = readiness_level_str(READINESS_LEVEL_READY_FOR_EXPERIMENT);
 
@@ -934,7 +929,7 @@ recommend(struct training_readiness_evaluator *self, const struct training_stage
 	 */
 
 	if (sp_streq(sft->state, "NEEDS_REVIEW") ||
-	    sp_strv_contains(paired->reasons, "preference_conflicts"))
+	    paired->reasons->contains("preference_conflicts"))
 		return TRAINING_STRATEGY_RECOMMENDATION_NEEDS_MANUAL_DATA_REVIEW;
 
 	if (sp_streq(sft->level, readiness_level_str(READINESS_LEVEL_NOT_READY)))
@@ -971,32 +966,32 @@ recommend(struct training_readiness_evaluator *self, const struct training_stage
  * @exception PreferenceDatasetError when the preference builder fails.
  */
 
-struct training_readiness_report *
+TrainingReadinessReport *
 training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 				      const sp_val *token_validation)
 {
-	struct training_readiness_report *report;
-	struct sft_export_configuration *sft_configuration;
-	struct preference_configuration *pref_configuration;
-	struct sft_dataset_builder *sft_builder;
-	struct preference_dataset_builder *pref_builder;
-	struct sft_build_result *sft_build;
-	struct preference_build_result *pref_build;
-	struct training_stage_readiness *sft;
-	struct training_stage_readiness *unpaired;
-	struct training_stage_readiness *paired;
-	struct governance_decision *decision;
-	struct training_episode *episode;
-	struct sp_vec *entries;
-	struct sp_vec *sft_samples = sp_vec_new();
-	struct sp_vec *all_sft = sp_vec_new();
-	struct sp_vec *unpaired_samples = sp_vec_new();
-	struct sp_vec *all_unpaired = sp_vec_new();
-	struct sp_vec *paired_samples = sp_vec_new();
-	struct sp_set *allowed_ids = sp_set_new();
-	struct sp_strv *warnings;
-	const struct sft_sample *sample;
-	const struct outcome_preference_sample *outcome;
+	TrainingReadinessReport *report;
+	SftExportConfiguration *sft_configuration;
+	PreferenceConfiguration *pref_configuration;
+	SftDatasetBuilder *sft_builder;
+	PreferenceDatasetBuilder *pref_builder;
+	SftBuildResult *sft_build;
+	PreferenceBuildResult *pref_build;
+	TrainingStageReadiness *sft;
+	TrainingStageReadiness *unpaired;
+	TrainingStageReadiness *paired;
+	GovernanceDecision *decision;
+	TrainingEpisode *episode;
+	Vec *entries;
+	Vec *sft_samples = Vec::create();
+	Vec *all_sft = Vec::create();
+	Vec *unpaired_samples = Vec::create();
+	Vec *all_unpaired = Vec::create();
+	Vec *paired_samples = Vec::create();
+	Set *allowed_ids = Set::create();
+	Strv *warnings;
+	const SftSample *sample;
+	const OutcomePreferenceSample *outcome;
 	const sp_val *metadata;
 	sp_val *exclusions = spv_dict();
 	sp_val *origins = spv_dict();
@@ -1015,21 +1010,21 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 	size_t i;
 	size_t j;
 
-	entries = training_store_iterate_metadata(self->store, NULL);
+	entries = self->store->iterate_metadata(NULL);
 
 	if (!entries)
 		return NULL;
 
-	entries = sp_vec_copy(entries);
-	sp_vec_sort(entries, by_episode_id, NULL);
+	entries = entries->copy();
+	entries->sort(by_episode_id, NULL);
 
 	for (i = 0; i < entries->len; i++) {
 		metadata = static_cast<const sp_val*>(entries->items[i]);
 
 		if (!spv_has(metadata, "episode_id"))
-			return static_cast<struct training_readiness_report*>(sp_raise(&KeyError, "'episode_id'"));
+			return static_cast<TrainingReadinessReport*>(sp_raise(&KeyError, "'episode_id'"));
 
-		episode = training_store_load_episode(self->store,
+		episode = self->store->load_episode(
 						      spv_to_str(spv_get(metadata, "episode_id")));
 
 		if (!episode)
@@ -1063,50 +1058,50 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 
 	SPV_DICT_FOREACH(checksums, key, source) {
 		(void)source;
-		sp_set_add(allowed_ids, key);
+		Set::add(allowed_ids, key);
 	}
 
-	sft_configuration = sft_export_configuration_new();
+	sft_configuration = SftExportConfiguration::create();
 	sft_configuration->split = self->split;
-	sft_builder = sft_dataset_builder_new(self->store, sft_configuration, NULL, NULL);
+	sft_builder = SftDatasetBuilder::create(self->store, sft_configuration, NULL, NULL);
 
 	if (!sft_builder)
 		return NULL;
 
-	sft_build = sft_dataset_builder_build(sft_builder);
+	sft_build = sft_builder->build();
 
 	if (!sft_build)
 		return NULL;
 
-	pref_configuration = preference_configuration_new();
+	pref_configuration = PreferenceConfiguration::create();
 	pref_configuration->split = self->split;
-	pref_builder = preference_dataset_builder_new(self->store, pref_configuration, NULL, NULL);
+	pref_builder = PreferenceDatasetBuilder::create(self->store, pref_configuration, NULL, NULL);
 
 	if (!pref_builder)
 		return NULL;
 
-	pref_build = preference_dataset_builder_build(pref_builder);
+	pref_build = pref_builder->build();
 
 	if (!pref_build)
 		return NULL;
 
 	for (i = 0; i < sft_build->samples->len; i++) {
-		sample = static_cast<const struct sft_sample*>(sft_build->samples->items[i]);
+		sample = static_cast<const SftSample*>(sft_build->samples->items[i]);
 
-		if (sp_set_has(allowed_ids, sample->episode_id))
-			sp_vec_push(sft_samples, (void *)sample);
+		if (Set::has(allowed_ids, sample->episode_id))
+			sft_samples->push((void *)sample);
 	}
 
 	for (i = 0; i < pref_build->unpaired->len; i++) {
-		outcome = static_cast<const struct outcome_preference_sample*>(pref_build->unpaired->items[i]);
+		outcome = static_cast<const OutcomePreferenceSample*>(pref_build->unpaired->items[i]);
 
-		if (sp_set_has(allowed_ids, outcome->source_episode_id))
-			sp_vec_push(unpaired_samples, (void *)outcome);
+		if (Set::has(allowed_ids, outcome->source_episode_id))
+			unpaired_samples->push((void *)outcome);
 	}
 
 	for (i = 0; i < pref_build->paired->len; i++) {
-		if (pair_allowed(static_cast<const struct preference_candidate*>(pref_build->paired->items[i]), allowed_ids))
-			sp_vec_push(paired_samples, pref_build->paired->items[i]);
+		if (pair_allowed(static_cast<const PreferenceCandidate*>(pref_build->paired->items[i]), allowed_ids))
+			paired_samples->push(pref_build->paired->items[i]);
 	}
 
 	/*
@@ -1115,17 +1110,17 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 	 */
 
 	for (i = 0; i < sft_build->all_samples->len; i++) {
-		sample = static_cast<const struct sft_sample*>(sft_build->all_samples->items[i]);
+		sample = static_cast<const SftSample*>(sft_build->all_samples->items[i]);
 
-		if (sp_set_has(allowed_ids, sample->episode_id))
-			sp_vec_push(all_sft, (void *)sample);
+		if (Set::has(allowed_ids, sample->episode_id))
+			all_sft->push((void *)sample);
 	}
 
 	for (i = 0; i < pref_build->all_unpaired->len; i++) {
-		outcome = static_cast<const struct outcome_preference_sample*>(pref_build->all_unpaired->items[i]);
+		outcome = static_cast<const OutcomePreferenceSample*>(pref_build->all_unpaired->items[i]);
 
-		if (sp_set_has(allowed_ids, outcome->source_episode_id))
-			sp_vec_push(all_unpaired, (void *)outcome);
+		if (Set::has(allowed_ids, outcome->source_episode_id))
+			all_unpaired->push((void *)outcome);
 	}
 
 	SPV_DICT_FOREACH(sft_build->duplicate_sources, key, sources) {
@@ -1133,7 +1128,7 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 
 		SPV_LIST_FOREACH(sources, source) {
 			if (spv_is_str(spv_get(source, "episode_id")) &&
-			    sp_set_has(allowed_ids, spv_get_str(source, "episode_id")))
+			    Set::has(allowed_ids, spv_get_str(source, "episode_id")))
 				duplicate_count++;
 		}
 	}
@@ -1157,16 +1152,16 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 	 */
 
 	if (!spv_truthy(spv_get(validation, "exact"))) {
-		warnings = sp_strv_copy(sft->warnings);
-		sp_strv_push(warnings, "token_lengths_unvalidated");
+		warnings = sft->warnings->copy();
+		warnings->push("token_lengths_unvalidated");
 		sft = make_stage(sft->stage, sft->state, sft->level, sft->reasons,
-				 sp_strv_unique(warnings), sft->metrics);
+				 Strv::unique(warnings), sft->metrics);
 	}
 
 	token_counts = SP_NEW_N(int64_t, sft_samples->len + 1);
 
 	for (i = 0; i < sft_samples->len; i++) {
-		sample = static_cast<const struct sft_sample*>(sft_samples->items[i]);
+		sample = static_cast<const SftSample*>(sft_samples->items[i]);
 		count(sample_types, sample->sample_type);
 		token_counts[i] = sample->token_count;
 	}
@@ -1178,7 +1173,7 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 				   "sft_context_lengths", lengths(token_counts, sft_samples->len),
 				   "preference", preference_report, NULL);
 
-	report = training_readiness_report_new();
+	report = TrainingReadinessReport::create();
 	report->policy_version = self->policy->policy_version;
 	report->sft = sft;
 	report->unpaired_preference = unpaired;
@@ -1186,7 +1181,7 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 	report->recommendation =
 		training_strategy_recommendation_str(recommend(self, sft, unpaired, paired));
 	report->governance =
-		spv_dict_of("policy", training_data_governance_policy_to_val(self->governance),
+		spv_dict_of("policy", self->governance->to_val(),
 			    "origin_distribution", sorted_dict(origins),
 			    "exclusions", sorted_dict(exclusions), NULL);
 	report->distribution = distribution;
@@ -1202,9 +1197,9 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
  * @return The new index.
  */
 
-struct training_readiness_index *training_readiness_index_new(const char *root)
+TrainingReadinessIndex *TrainingReadinessIndex::create(const char *root)
 {
-	struct training_readiness_index *self = SP_NEW(struct training_readiness_index);
+	TrainingReadinessIndex *self = SP_NEW(TrainingReadinessIndex);
 	char *resolved = sp_path_resolve(root, false);
 
 	self->directory = sp_path_div(resolved ? resolved : sp_path_abspath(root), "datasets",
@@ -1234,15 +1229,13 @@ static int index_write(const char *path, const char *content)
 /**
  * @brief Records one episode in the index and rewrites it atomically.
  *
- * @param self     Index.
  * @param episode  Episode just sealed.
  * @return 0 on success, -1 with a pending error on failure.
  * @exception ValueError when the existing index is corrupt or unsupported.
  * @exception OSError on a filesystem failure.
  */
 
-int training_readiness_index_update_episode(struct training_readiness_index *self,
-					    const struct training_episode *episode)
+int TrainingReadinessIndex::update_episode(const TrainingEpisode *episode)
 {
 	sp_val *value;
 	sp_val *episodes;
@@ -1250,10 +1243,10 @@ int training_readiness_index_update_episode(struct training_readiness_index *sel
 	char *group;
 	char *encoded;
 
-	if (sp_fs_mkdir(self->directory, 0700, true, true) < 0)
+	if (sp_fs_mkdir(this->directory, 0700, true, true) < 0)
 		return -1;
 
-	value = training_readiness_index_load(self);
+	value = this->load();
 
 	if (!value)
 		return -1;
@@ -1271,7 +1264,7 @@ int training_readiness_index_update_episode(struct training_readiness_index *sel
 	project = spv_get(episode->provenance, "project");
 	spv_set(episodes, episode->episode_id,
 		spv_dict_of("origin",
-			    spv_str(training_data_governance_policy_origin_for(episode)),
+			    spv_str(TrainingDataGovernancePolicy::origin_for(episode)),
 			    "eligibility", spv_get(episode->training_metadata, "eligibility"),
 			    "project", spv_truthy(project) ? project : spv_str("unknown"),
 			    "split_group_id", spv_str(group),
@@ -1281,16 +1274,15 @@ int training_readiness_index_update_episode(struct training_readiness_index *sel
 	encoded = sp_cat(sp_json_dumps_ex(value, SP_JSON_SORT_KEYS | SP_JSON_COMPACT, -1), "\n",
 			 NULL);
 
-	if (index_write(self->path, encoded) < 0)
+	if (index_write(this->path, encoded) < 0)
 		return -1;
 
-	return index_write(self->checksum_path, sp_cat(sp_sha256_hex(encoded), "\n", NULL));
+	return index_write(this->checksum_path, sp_cat(sp_sha256_hex(encoded), "\n", NULL));
 }
 
 /**
  * @brief Reads the index after verifying its checksum.
  *
- * @param self  Index.
  * @return The index dict (schema_version, episodes), empty when nothing was
  *         written yet; NULL with a pending error on failure.
  * @exception ValueError when the checksum disagrees or the schema is unsupported.
@@ -1298,23 +1290,23 @@ int training_readiness_index_update_episode(struct training_readiness_index *sel
  * @exception JSONDecodeError when the summary is not JSON.
  */
 
-sp_val *training_readiness_index_load(struct training_readiness_index *self)
+sp_val *TrainingReadinessIndex::load()
 {
 	struct sp_bytes *content;
 	char *expected;
 	sp_val *value;
 
-	if (!sp_fs_exists(self->path) && !sp_fs_exists(self->checksum_path))
+	if (!sp_fs_exists(this->path) && !sp_fs_exists(this->checksum_path))
 		return spv_dict_of("schema_version",
 				   spv_int(TRAINING_READINESS_READINESS_SCHEMA_VERSION),
 				   "episodes", spv_dict(), NULL);
 
-	content = sp_fs_read_bytes(self->path);
+	content = sp_fs_read_bytes(this->path);
 
 	if (!content)
 		return NULL;
 
-	expected = sp_fs_read_text(self->checksum_path);
+	expected = sp_fs_read_text(this->checksum_path);
 
 	if (!expected)
 		return NULL;

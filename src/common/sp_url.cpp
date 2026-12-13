@@ -163,7 +163,7 @@ static void hostinfo(const char *netloc, const char **hostname, const char **por
 
 static int check_bracketed_host(const char *hostname)
 {
-	struct sp_ip *ip;
+	Ip *ip;
 	size_t i;
 
 	if (hostname[0] == 'v') {
@@ -176,7 +176,7 @@ static int check_bracketed_host(const char *hostname)
 		return 0;
 	}
 
-	ip = sp_ip_parse(hostname);
+	ip = Ip::parse(hostname);
 
 	if (!ip)
 		return -1;
@@ -256,18 +256,18 @@ static int check_netloc(const char *netloc)
 }
 
 /**
- * @brief sp_url_split() with its two options.
+ * @brief Url::split() with its two options.
  *
  * @param url              The URL.
  * @param scheme           Scheme given to a URL that has none; NULL for "".
  * @param allow_fragments  False leaves a '#' and what follows where it is.
  * @return The components; NULL with a pending error.
- * @exception ValueError as sp_url_split().
+ * @exception ValueError as Url::split().
  */
 
-struct sp_url *sp_url_split_ex(const char *url, const char *scheme, bool allow_fragments)
+Url *Url::split_ex(const char *url, const char *scheme, bool allow_fragments)
 {
-	struct sp_url *out = SP_NEW(struct sp_url);
+	Url *out = SP_NEW(Url);
 	char *u = cleaned(url, false);
 	char *colon, *mark;
 	size_t i;
@@ -296,7 +296,7 @@ struct sp_url *sp_url_split_ex(const char *url, const char *scheme, bool allow_f
 		close = strchr(out->netloc, ']') != NULL;
 
 		if (open != close)
-			return static_cast<sp_url*>(sp_raise(&ValueError, "Invalid IPv6 URL"));
+			return static_cast<Url*>(sp_raise(&ValueError, "Invalid IPv6 URL"));
 
 		if (open && check_bracketed_netloc(out->netloc) < 0)
 			return NULL;
@@ -337,24 +337,24 @@ struct sp_url *sp_url_split_ex(const char *url, const char *scheme, bool allow_f
  *            holding a delimiter.
  */
 
-struct sp_url *sp_url_split(const char *url)
+Url *Url::split(const char *url)
 {
-	return sp_url_split_ex(url, "", true);
+	return Url::split_ex(url, "", true);
 }
 
 /**
- * @brief sp_url_parse() with its two options.
+ * @brief Url::parse() with its two options.
  *
  * @param url              The URL.
  * @param scheme           Scheme given to a URL that has none; NULL for "".
  * @param allow_fragments  False leaves a '#' and what follows where it is.
  * @return The components; NULL with a pending error.
- * @exception ValueError as sp_url_split().
+ * @exception ValueError as Url::split().
  */
 
-struct sp_url *sp_url_parse_ex(const char *url, const char *scheme, bool allow_fragments)
+Url *Url::parse_ex(const char *url, const char *scheme, bool allow_fragments)
 {
-	struct sp_url *out = sp_url_split_ex(url, scheme, allow_fragments);
+	Url *out = Url::split_ex(url, scheme, allow_fragments);
 	const char *semi, *slash;
 
 	if (!out)
@@ -380,12 +380,12 @@ struct sp_url *sp_url_parse_ex(const char *url, const char *scheme, bool allow_f
  *
  * @param url  The URL; NULL reads as "".
  * @return The components; NULL with a pending error.
- * @exception ValueError as sp_url_split().
+ * @exception ValueError as Url::split().
  */
 
-struct sp_url *sp_url_parse(const char *url)
+Url *Url::parse(const char *url)
 {
-	return sp_url_parse_ex(url, "", true);
+	return Url::parse_ex(url, "", true);
 }
 
 /**
@@ -394,98 +394,94 @@ struct sp_url *sp_url_parse(const char *url)
  * An empty query or fragment loses its delimiter, so the result may differ
  * from the text that was split.
  *
- * @param url  The components; a NULL field reads as "".
  * @return The URL.
  */
 
-char *sp_url_unsplit(const struct sp_url *url)
+char *Url::unsplit() const
 {
-	const char *scheme = sp_or(url->scheme, ""), *netloc = sp_or(url->netloc, "");
-	const char *path = sp_or(url->path, "");
-	struct sp_buf *buf = sp_buf_new();
+	const char *scheme = sp_or(this->scheme, ""), *netloc = sp_or(this->netloc, "");
+	const char *path = sp_or(this->path, "");
+	Buf *buf = Buf::create();
 
 	if (*scheme) {
-		sp_buf_add(buf, scheme);
-		sp_buf_addc(buf, ':');
+		buf->add(scheme);
+		buf->addc(':');
 	}
 
 	if (*netloc || (*scheme && listed(uses_netloc, SP_ARRAY_LEN(uses_netloc), scheme) &&
 			!sp_startswith(path, "//"))) {
-		sp_buf_add(buf, "//");
-		sp_buf_add(buf, netloc);
+		buf->add("//");
+		buf->add(netloc);
 
 		if (*path && path[0] != '/')
-			sp_buf_addc(buf, '/');
+			buf->addc('/');
 	}
 
-	sp_buf_add(buf, path);
+	buf->add(path);
 
-	if (!sp_empty(url->query)) {
-		sp_buf_addc(buf, '?');
-		sp_buf_add(buf, url->query);
+	if (!sp_empty(this->query)) {
+		buf->addc('?');
+		buf->add(this->query);
 	}
 
-	if (!sp_empty(url->fragment)) {
-		sp_buf_addc(buf, '#');
-		sp_buf_add(buf, url->fragment);
+	if (!sp_empty(this->fragment)) {
+		buf->addc('#');
+		buf->add(this->fragment);
 	}
 
-	return sp_strdup(sp_buf_str(buf));
+	return sp_strdup(buf->str());
 }
 
 /**
  * @brief Puts six components back together.
  *
- * @param url  The components; a NULL field reads as "".
  * @return The URL.
  */
 
-char *sp_url_unparse(const struct sp_url *url)
+char *Url::unparse() const
 {
-	struct sp_url copy = *url;
+	Url copy = *this;
 
-	if (!sp_empty(url->params))
-		copy.path = sp_cat(sp_or(url->path, ""), ";", url->params, NULL);
+	if (!sp_empty(this->params))
+		copy.path = sp_cat(sp_or(this->path, ""), ";", this->params, NULL);
 
-	return sp_url_unsplit(&copy);
+	return copy.unsplit();
 }
 
 /**
  * @brief The user name of the netloc.
  *
- * @param url  Split URL.
  * @return The text before ':' in the userinfo; NULL when there is no '@'.
  */
 
-const char *sp_url_username(const struct sp_url *url)
+const char *Url::username() const
 {
-	const char *at = strrchr(url->netloc, '@');
+	const char *at = strrchr(this->netloc, '@');
 	const char *colon;
 
 	if (!at)
 		return NULL;
 
-	colon = static_cast<const char*>(memchr(url->netloc, ':', (size_t)(at - url->netloc)));
+	colon = static_cast<const char*>(memchr(this->netloc, ':', (size_t)(at - this->netloc)));
 
-	return sp_strndup(url->netloc, (size_t)((colon ? colon : at) - url->netloc));
+	return sp_strndup(this->netloc, (size_t)((colon ? colon : at) - this->netloc));
 }
 
 /**
  * @brief The password of the netloc.
  *
- * @param url  Split URL.
  * @return The text after the first ':' of the userinfo; NULL without one.
  */
 
-const char *sp_url_password(const struct sp_url *url)
+const char *Url::password() const
 {
-	const char *at = strrchr(url->netloc, '@');
+	const char *at = strrchr(this->netloc, '@');
 	const char *colon;
 
 	if (!at)
 		return NULL;
 
-	colon = static_cast<const char*>(memchr(url->netloc, ':', (size_t)(at - url->netloc)));
+	colon = static_cast<const char*>(memchr(this->netloc, ':', (size_t)(at - this->netloc)));
 
 	return colon ? sp_strndup(colon + 1, (size_t)(at - colon - 1)) : NULL;
 }
@@ -495,15 +491,14 @@ const char *sp_url_password(const struct sp_url *url)
  *
  * The zone of a scoped IPv6 address keeps its case.
  *
- * @param url  Split URL.
  * @return The host; NULL when it is empty.
  */
 
-const char *sp_url_hostname(const struct sp_url *url)
+const char *Url::hostname() const
 {
 	const char *hostname, *port, *zone;
 
-	hostinfo(url->netloc, &hostname, &port);
+	hostinfo(this->netloc, &hostname, &port);
 
 	if (!*hostname)
 		return NULL;
@@ -519,18 +514,17 @@ const char *sp_url_hostname(const struct sp_url *url)
 /**
  * @brief The port of the netloc.
  *
- * @param url  Split URL.
  * @return The port; -1 when there is none, and -1 with a pending error when
  *         it is not a number (test sp_err()).
  * @exception ValueError when the port is not decimal or is above 65535.
  */
 
-int sp_url_port(const struct sp_url *url)
+int Url::port() const
 {
 	const char *hostname, *port, *p;
 	int value = 0;
 
-	hostinfo(url->netloc, &hostname, &port);
+	hostinfo(this->netloc, &hostname, &port);
 
 	if (!port)
 		return -1;
@@ -552,19 +546,19 @@ int sp_url_port(const struct sp_url *url)
 }
 
 /**
- * @brief sp_url_join() that can leave fragments unparsed.
+ * @brief Url::join() that can leave fragments unparsed.
  *
  * @param base             Absolute URL.
  * @param url              Reference.
  * @param allow_fragments  False leaves a '#' and what follows where it is.
  * @return The absolute URL; NULL with a pending error.
- * @exception ValueError as sp_url_split().
+ * @exception ValueError as Url::split().
  */
 
-char *sp_url_join_ex(const char *base, const char *url, bool allow_fragments)
+char *Url::join_ex(const char *base, const char *url, bool allow_fragments)
 {
-	struct sp_url *b, *u;
-	struct sp_strv *base_parts, *segments, *resolved;
+	Url *b, *u;
+	Strv *base_parts, *segments, *resolved;
 	const char *last;
 	size_t i;
 
@@ -574,12 +568,12 @@ char *sp_url_join_ex(const char *base, const char *url, bool allow_fragments)
 	if (sp_empty(url))
 		return sp_strdup(base);
 
-	b = sp_url_parse_ex(base, "", allow_fragments);
+	b = Url::parse_ex(base, "", allow_fragments);
 
 	if (!b)
 		return NULL;
 
-	u = sp_url_parse_ex(url, b->scheme, allow_fragments);
+	u = Url::parse_ex(url, b->scheme, allow_fragments);
 
 	if (!u)
 		return NULL;
@@ -590,7 +584,7 @@ char *sp_url_join_ex(const char *base, const char *url, bool allow_fragments)
 
 	if (listed(uses_netloc, SP_ARRAY_LEN(uses_netloc), u->scheme)) {
 		if (*u->netloc)
-			return sp_url_unparse(u);
+			return u->unparse();
 
 		u->netloc = b->netloc;
 	}
@@ -602,7 +596,7 @@ char *sp_url_join_ex(const char *base, const char *url, bool allow_fragments)
 		if (!*u->query)
 			u->query = b->query;
 
-		return sp_url_unparse(u);
+		return u->unparse();
 	}
 
 	base_parts = sp_split(b->path, "/");
@@ -610,47 +604,47 @@ char *sp_url_join_ex(const char *base, const char *url, bool allow_fragments)
 	/* The last item of the base is a file, not a directory to resolve in. */
 
 	if (base_parts->len && *base_parts->items[base_parts->len - 1])
-		sp_strv_pop(base_parts, -1);
+		base_parts->pop(-1);
 
 	if (u->path[0] == '/') {
 		segments = sp_split(u->path, "/");
 	} else {
-		struct sp_strv *all = sp_strv_copy(base_parts);
+		Strv *all = base_parts->copy();
 
-		sp_strv_extend(all, sp_split(u->path, "/"));
-		segments = sp_strv_new();
+		all->extend(sp_split(u->path, "/"));
+		segments = Strv::create();
 
 		/* Empty inner items would come back as doubled slashes. */
 
 		for (i = 0; i < all->len; i++)
 			if (i == 0 || i + 1 == all->len || *all->items[i])
-				sp_strv_push(segments, all->items[i]);
+				segments->push(all->items[i]);
 	}
 
-	resolved = sp_strv_new();
+	resolved = Strv::create();
 
 	for (i = 0; i < segments->len; i++) {
 		const char *seg = segments->items[i];
 
 		if (!strcmp(seg, "..")) {
 			if (resolved->len)
-				sp_strv_pop(resolved, -1);
+				resolved->pop(-1);
 		} else if (strcmp(seg, ".")) {
-			sp_strv_push(resolved, seg);
+			resolved->push(seg);
 		}
 	}
 
 	last = segments->items[segments->len - 1];
 
 	if (!strcmp(last, ".") || !strcmp(last, ".."))
-		sp_strv_push(resolved, "");
+		resolved->push("");
 
 	u->path = sp_join("/", resolved);
 
 	if (!*u->path)
 		u->path = "/";
 
-	return sp_url_unparse(u);
+	return u->unparse();
 }
 
 /**
@@ -659,12 +653,12 @@ char *sp_url_join_ex(const char *base, const char *url, bool allow_fragments)
  * @param base  Absolute URL the reference was found in.
  * @param url   Reference: absolute, or relative to base.
  * @return The absolute URL; NULL with a pending error.
- * @exception ValueError as sp_url_split().
+ * @exception ValueError as Url::split().
  */
 
-char *sp_url_join(const char *base, const char *url)
+char *Url::join(const char *base, const char *url)
 {
-	return sp_url_join_ex(base, url, true);
+	return Url::join_ex(base, url, true);
 }
 
 /**
@@ -673,12 +667,12 @@ char *sp_url_join(const char *base, const char *url)
  * @param url       The URL.
  * @param fragment  Receives the fragment, "" when there is none; may be NULL.
  * @return The URL without its fragment; NULL with a pending error.
- * @exception ValueError as sp_url_split().
+ * @exception ValueError as Url::split().
  */
 
-char *sp_url_defrag(const char *url, char **fragment)
+char *Url::defrag(const char *url, char **fragment)
 {
-	struct sp_url *u;
+	Url *u;
 
 	if (fragment)
 		*fragment = sp_strdup("");
@@ -686,7 +680,7 @@ char *sp_url_defrag(const char *url, char **fragment)
 	if (!url || !strchr(url, '#'))
 		return sp_strdup(sp_or(url, ""));
 
-	u = sp_url_parse(url);
+	u = Url::parse(url);
 
 	if (!u)
 		return NULL;
@@ -696,7 +690,7 @@ char *sp_url_defrag(const char *url, char **fragment)
 
 	u->fragment = "";
 
-	return sp_url_unparse(u);
+	return u->unparse();
 }
 
 /**
@@ -752,7 +746,7 @@ static char *quote_impl(const uint8_t *data, size_t len, const char *safe, bool 
  * @return The encoded text.
  */
 
-char *sp_url_quote(const char *s, const char *safe)
+char *Url::quote(const char *s, const char *safe)
 {
 	s = sp_or(s, "");
 
@@ -760,14 +754,14 @@ char *sp_url_quote(const char *s, const char *safe)
 }
 
 /**
- * @brief sp_url_quote() for form values: a space becomes '+'.
+ * @brief Url::quote() for form values: a space becomes '+'.
  *
  * @param s     Text to encode.
  * @param safe  ASCII characters left as they are; NULL for none.
  * @return The encoded text.
  */
 
-char *sp_url_quote_plus(const char *s, const char *safe)
+char *Url::quote_plus(const char *s, const char *safe)
 {
 	s = sp_or(s, "");
 
@@ -775,7 +769,7 @@ char *sp_url_quote_plus(const char *s, const char *safe)
 }
 
 /**
- * @brief sp_url_quote() of arbitrary bytes.
+ * @brief Url::quote() of arbitrary bytes.
  *
  * @param data  Bytes to encode.
  * @param len   Their number.
@@ -783,7 +777,7 @@ char *sp_url_quote_plus(const char *s, const char *safe)
  * @return The encoded text, always ASCII.
  */
 
-char *sp_url_quote_bytes(const uint8_t *data, size_t len, const char *safe)
+char *Url::quote_bytes(const uint8_t *data, size_t len, const char *safe)
 {
 	return quote_impl(data, len, safe ? safe : "/", false);
 }
@@ -795,7 +789,7 @@ char *sp_url_quote_bytes(const uint8_t *data, size_t len, const char *safe)
  * @return The bytes; data is NUL-terminated past len.
  */
 
-struct sp_bytes sp_url_unquote_to_bytes(const char *s)
+struct sp_bytes Url::unquote_to_bytes(const char *s)
 {
 	struct sp_bytes out;
 	uint8_t *data;
@@ -883,7 +877,7 @@ static size_t utf8_error(const uint8_t *p, size_t len, uint32_t *cp)
 
 static char *decode_replace(const uint8_t *data, size_t len)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	size_t i = 0;
 
 	while (i < len) {
@@ -891,22 +885,22 @@ static char *decode_replace(const uint8_t *data, size_t len)
 		size_t bad;
 
 		if (data[i] && data[i] < 0x80) {
-			sp_buf_addc(buf, (char)data[i++]);
+			buf->addc((char)data[i++]);
 			continue;
 		}
 
 		bad = data[i] ? utf8_error(data + i, len - i, &cp) : 1;
 
 		if (bad) {
-			sp_buf_addcp(buf, 0xFFFD);
+			buf->addcp(0xFFFD);
 			i += bad;
 		} else {
-			sp_buf_addcp(buf, cp);
+			buf->addcp(cp);
 			i += cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
 		}
 	}
 
-	return sp_strdup(sp_buf_str(buf));
+	return sp_strdup(buf->str());
 }
 
 /**
@@ -920,7 +914,7 @@ static char *decode_replace(const uint8_t *data, size_t len)
  * @return The decoded text.
  */
 
-char *sp_url_unquote(const char *s)
+char *Url::unquote(const char *s)
 {
 	struct sp_bytes raw;
 
@@ -929,21 +923,21 @@ char *sp_url_unquote(const char *s)
 	if (!strchr(s, '%'))
 		return sp_strdup(s);
 
-	raw = sp_url_unquote_to_bytes(s);
+	raw = Url::unquote_to_bytes(s);
 
 	return decode_replace(raw.data, raw.len);
 }
 
 /**
- * @brief sp_url_unquote() for form values: '+' is a space.
+ * @brief Url::unquote() for form values: '+' is a space.
  *
  * @param s  Encoded text.
  * @return The decoded text.
  */
 
-char *sp_url_unquote_plus(const char *s)
+char *Url::unquote_plus(const char *s)
 {
-	return sp_url_unquote(sp_replace(sp_or(s, ""), "+", " "));
+	return Url::unquote(sp_replace(sp_or(s, ""), "+", " "));
 }
 
 /**
@@ -955,25 +949,25 @@ char *sp_url_unquote_plus(const char *s)
  * @param doseq  True writes one item per element of a list value.
  */
 
-static void encode_entry(struct sp_strv *parts, const char *name, const sp_val *value, bool doseq)
+static void encode_entry(Strv *parts, const char *name, const sp_val *value, bool doseq)
 {
-	const char *key = sp_url_quote_plus(name, NULL);
+	const char *key = Url::quote_plus(name, NULL);
 	const sp_val *item;
 
 	if (doseq && spv_is_list(value)) {
 		SPV_LIST_FOREACH(value, item)
-			sp_strv_push(parts, sp_cat(key, "=",
-						   sp_url_quote_plus(spv_to_str(item), NULL),
+			parts->push(sp_cat(key, "=",
+						   Url::quote_plus(spv_to_str(item), NULL),
 						   NULL));
 	} else if (doseq && spv_is_dict(value)) {
-		struct sp_strv *keys = spv_keys(value);
+		Strv *keys = spv_keys(value);
 		size_t i;
 
 		for (i = 0; i < keys->len; i++)
-			sp_strv_push(parts, sp_cat(key, "=",
-						   sp_url_quote_plus(keys->items[i], NULL), NULL));
+			parts->push(sp_cat(key, "=",
+						   Url::quote_plus(keys->items[i], NULL), NULL));
 	} else {
-		sp_strv_push(parts, sp_cat(key, "=", sp_url_quote_plus(spv_to_str(value), NULL),
+		parts->push(sp_cat(key, "=", Url::quote_plus(spv_to_str(value), NULL),
 					   NULL));
 	}
 }
@@ -982,7 +976,7 @@ static void encode_entry(struct sp_strv *parts, const char *name, const sp_val *
  * @brief Builds a query string from names and values.
  *
  * Names and values are converted to text as str() does, then encoded with
- * sp_url_quote_plus().
+ * Url::quote_plus().
  *
  * @param query  A dict, or a list of [name, value] pairs.
  * @param doseq  True writes one name=item per item of a value that is a
@@ -991,9 +985,9 @@ static void encode_entry(struct sp_strv *parts, const char *name, const sp_val *
  * @exception TypeError when query is neither a dict nor a list of pairs.
  */
 
-char *sp_url_encode(const sp_val *query, bool doseq)
+char *Url::encode(const sp_val *query, bool doseq)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	const sp_val *value, *pair;
 	const char *name;
 
@@ -1016,16 +1010,16 @@ char *sp_url_encode(const sp_val *query, bool doseq)
 }
 
 /**
- * @brief sp_url_encode() of string pairs given as arguments.
+ * @brief Url::encode() of string pairs given as arguments.
  *
  * @param name  First name, then its value, then further name, value pairs
  *              and a NULL.
  * @return "a=1&b=2".
  */
 
-char *sp_url_encode_of(const char *name, ...)
+char *Url::encode_of(const char *name, ...)
 {
-	struct sp_strv *parts = sp_strv_new();
+	Strv *parts = Strv::create();
 	va_list ap;
 
 	va_start(ap, name);
@@ -1033,8 +1027,8 @@ char *sp_url_encode_of(const char *name, ...)
 	while (name) {
 		const char *value = va_arg(ap, const char *);
 
-		sp_strv_push(parts, sp_cat(sp_url_quote_plus(name, NULL), "=",
-					   sp_url_quote_plus(sp_or(value, ""), NULL), NULL));
+		parts->push(sp_cat(Url::quote_plus(name, NULL), "=",
+					   Url::quote_plus(sp_or(value, ""), NULL), NULL));
 		name = va_arg(ap, const char *);
 	}
 
@@ -1051,10 +1045,10 @@ char *sp_url_encode_of(const char *name, ...)
  * @return A list of [name, value] lists, both decoded.
  */
 
-sp_val *sp_url_parse_qsl(const char *qs, bool keep_blank_values)
+sp_val *Url::parse_qsl(const char *qs, bool keep_blank_values)
 {
 	sp_val *out = spv_list();
-	struct sp_strv *fields;
+	Strv *fields;
 	size_t i;
 
 	if (sp_empty(qs))
@@ -1071,8 +1065,8 @@ sp_val *sp_url_parse_qsl(const char *qs, bool keep_blank_values)
 		sp_partition(fields->items[i], "=", &name, &value);
 
 		if (*value || keep_blank_values)
-			spv_append(out, spv_list_of(2, spv_str(sp_url_unquote_plus(name)),
-						    spv_str(sp_url_unquote_plus(value))));
+			spv_append(out, spv_list_of(2, spv_str(Url::unquote_plus(name)),
+						    spv_str(Url::unquote_plus(value))));
 	}
 
 	return out;
@@ -1087,9 +1081,9 @@ sp_val *sp_url_parse_qsl(const char *qs, bool keep_blank_values)
  *         appearance.
  */
 
-sp_val *sp_url_parse_qs(const char *qs, bool keep_blank_values)
+sp_val *Url::parse_qs(const char *qs, bool keep_blank_values)
 {
-	sp_val *pairs = sp_url_parse_qsl(qs, keep_blank_values);
+	sp_val *pairs = Url::parse_qsl(qs, keep_blank_values);
 	sp_val *out = spv_dict();
 	sp_val *pair;
 

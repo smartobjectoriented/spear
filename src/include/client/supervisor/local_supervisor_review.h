@@ -41,7 +41,7 @@
  * @return The set "127.0.0.1", "::1", "localhost".
  */
 
-const struct sp_set *local_supervisor_review_local_hosts(void);
+const Set *local_supervisor_review_local_hosts(void);
 
 /**
  * @brief The review endpoint is not one this reviewer may call.
@@ -72,7 +72,7 @@ SP_EXC_DECLARE(ReviewConfigError);
  * @return "pass", "fail", "ambiguous", in that order.
  */
 
-const struct sp_strv *local_supervisor_review_verdicts(void);
+const Strv *local_supervisor_review_verdicts(void);
 
 /**
  * @brief The endpoint did not give a usable answer.
@@ -108,7 +108,7 @@ SP_EXC_DECLARE(ReviewUnavailable);
  * @return "retry", "stop", in that order.
  */
 
-const struct sp_strv *local_supervisor_review_repair_actions(void);
+const Strv *local_supervisor_review_repair_actions(void);
 
 /**
  * @brief One HTTP request of a reviewer or an architect.
@@ -244,7 +244,7 @@ char *local_supervisor_review_build_prompt(const sp_val *item, const sp_val *evi
  */
 
 sp_val *local_supervisor_review_parse_verdict(const char *text,
-					      const struct sp_strv *recorded_tools);
+					      const Strv *recorded_tools);
 
 /**
  * @brief Arguments of local_supervisor_review_model_reviewer().

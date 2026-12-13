@@ -29,9 +29,10 @@
 
 #include <common/sp.h>
 
-struct sp_re;
-struct provision_key;
-struct provision_ledger;
+class ClauseLedger;
+class ProvisionKey;
+class ProvisionLedger;
+class Re;
 
 /**
  * @brief Finding kind: an affirmative verdict that names no clause, or the whole.
@@ -58,7 +59,7 @@ struct provision_ledger;
  *         a pattern that matches nothing. NULL with a pending error on failure.
  */
 
-struct sp_re *conformance_guard_bare_standard(const sp_val *binding);
+Re *conformance_guard_bare_standard(const sp_val *binding);
 
 /**
  * @brief Gives the names this standard goes by, as one alternation, longest first.
@@ -88,7 +89,7 @@ const char *conformance_guard_standard_names(const sp_val *binding);
  */
 
 bool conformance_guard_names_standard_as_object(const char *sentence,
-						const struct sp_re *pattern);
+						const Re *pattern);
 
 /**
  * @brief Collects the section numbers named in a text, as the standard numbers them.
@@ -100,89 +101,83 @@ bool conformance_guard_names_standard_as_object(const char *sentence,
  * @return The set of sections.
  */
 
-struct sp_set *conformance_guard_clauses_in(const char *text);
+Set *conformance_guard_clauses_in(const char *text);
 
 /**
  * @brief Exactly the clauses the tools put in front of the model this turn.
  */
 
-struct clause_ledger {
-	struct sp_set *sections;		/**< Section numbers, e.g. "8.4.1.1". */
-	struct provision_ledger *provisions;	/**< The provisions retrieved, one by one. */
+class ClauseLedger {
+public:
+	Set *sections;		/**< Section numbers, e.g. "8.4.1.1". */
+	ProvisionLedger *provisions;	/**< The provisions retrieved, one by one. */
+
+	/**
+	 * @brief Creates an empty ledger.
+	 *
+	 * @return The ledger.
+	 */
+
+	static ClauseLedger *create();
+
+	/**
+	 * @brief Reads one tool result.
+	 *
+	 * Sections come from the payload's own metadata first -- the retrieval names
+	 * its section -- and from clause identifiers in the text second. Nothing is
+	 * derived, and the payload is not modified.
+	 *
+	 * @param payload  Parsed result; anything but a dict contributes nothing.
+	 * @param text     The result as the model was shown it; NULL or "" for none.
+	 * @return `self`; NULL with a pending error on failure.
+	 */
+
+	ClauseLedger *observe(const sp_val *payload, const char *text);
+
+	/**
+	 * @brief Tells whether this very provision was retrieved.
+	 *
+	 * Provision-level grounding. ClauseLedger::covers() is section-level and
+	 * must never stand in for this: a section holds many provisions.
+	 *
+	 * @param key   Printed citation key of the provision.
+	 * @return true when the label was retrieved and names one declaration.
+	 */
+
+	bool covers_provision(ProvisionKey *key) const;
+
+	/**
+	 * @brief Lists every provision kind retrieved under one section and ordinal.
+	 *
+	 * @param section  Section number.
+	 * @param ordinal  Ordinal within the section, an int; NULL for none.
+	 * @return The kinds, sorted.
+	 */
+
+	Strv *kinds_sharing(const char *section, const sp_val *ordinal) const;
+
+	/**
+	 * @brief Tells whether a retrieval backs a verdict on this section.
+	 *
+	 * A retrieval of §8.4.1 covers a verdict on Rule 8.4.1-2, and one of
+	 * §8.4.1.1 covers a verdict on §8.4.1; a retrieval of the parent §8.4 alone
+	 * does not cover a child clause, because the child's text was never in front
+	 * of the model.
+	 *
+	 * @param section  Section number.
+	 * @return true when the section, or one below it, was read.
+	 */
+
+	bool covers(const char *section) const;
+
+	/**
+	 * @brief Tells whether any section was read.
+	 *
+	 * @return true when the ledger holds a section.
+	 */
+
+	bool knows_anything() const;
 };
-
-/**
- * @brief Creates an empty ledger.
- *
- * @return The ledger.
- */
-
-struct clause_ledger *clause_ledger_new(void);
-
-/**
- * @brief Reads one tool result.
- *
- * Sections come from the payload's own metadata first -- the retrieval names
- * its section -- and from clause identifiers in the text second. Nothing is
- * derived, and the payload is not modified.
- *
- * @param self     Ledger to extend.
- * @param payload  Parsed result; anything but a dict contributes nothing.
- * @param text     The result as the model was shown it; NULL or "" for none.
- * @return `self`; NULL with a pending error on failure.
- */
-
-struct clause_ledger *clause_ledger_observe(struct clause_ledger *self, const sp_val *payload,
-					    const char *text);
-
-/**
- * @brief Tells whether this very provision was retrieved.
- *
- * Provision-level grounding. clause_ledger_covers() is section-level and
- * must never stand in for this: a section holds many provisions.
- *
- * @param self  Ledger to ask.
- * @param key   Printed citation key of the provision.
- * @return true when the label was retrieved and names one declaration.
- */
-
-bool clause_ledger_covers_provision(const struct clause_ledger *self, struct provision_key *key);
-
-/**
- * @brief Lists every provision kind retrieved under one section and ordinal.
- *
- * @param self     Ledger to ask.
- * @param section  Section number.
- * @param ordinal  Ordinal within the section, an int; NULL for none.
- * @return The kinds, sorted.
- */
-
-struct sp_strv *clause_ledger_kinds_sharing(const struct clause_ledger *self,
-					    const char *section, const sp_val *ordinal);
-
-/**
- * @brief Tells whether a retrieval backs a verdict on this section.
- *
- * A retrieval of §8.4.1 covers a verdict on Rule 8.4.1-2, and one of
- * §8.4.1.1 covers a verdict on §8.4.1; a retrieval of the parent §8.4 alone
- * does not cover a child clause, because the child's text was never in front
- * of the model.
- *
- * @param self     Ledger to ask.
- * @param section  Section number.
- * @return true when the section, or one below it, was read.
- */
-
-bool clause_ledger_covers(const struct clause_ledger *self, const char *section);
-
-/**
- * @brief Tells whether any section was read.
- *
- * @param self  Ledger to ask.
- * @return true when the ledger holds a section.
- */
-
-bool clause_ledger_knows_anything(const struct clause_ledger *self);
 
 /**
  * @brief Finds every affirmative verdict the turn is not entitled to.
@@ -196,7 +191,7 @@ bool clause_ledger_knows_anything(const struct clause_ledger *self);
  *         a pending error on failure.
  */
 
-sp_val *conformance_guard_findings(const char *answer, const struct clause_ledger *ledger,
+sp_val *conformance_guard_findings(const char *answer, const ClauseLedger *ledger,
 				   const sp_val *binding);
 
 /**
@@ -214,9 +209,9 @@ sp_val *conformance_guard_findings(const char *answer, const struct clause_ledge
  *         verdict; NULL with a pending error on failure.
  */
 
-const char *conformance_guard_sanitize(const char *answer, const struct clause_ledger *ledger,
+const char *conformance_guard_sanitize(const char *answer, const ClauseLedger *ledger,
 				       const char *standard_id, const char *revision,
-				       const sp_val *binding, struct sp_strv **replaced);
+				       const sp_val *binding, Strv **replaced);
 
 /**
  * @brief What conformance_guard_guard() decided.
@@ -225,7 +220,7 @@ const char *conformance_guard_sanitize(const char *answer, const struct clause_l
 struct conformance_guard_guard_result {
 	const char *answer;		/**< The answer to show; the caller's own when !fired. */
 	sp_val *findings;		/**< As conformance_guard_findings(); empty when !fired. */
-	struct sp_strv *replaced;	/**< Sentences taken out; empty when !fired. */
+	Strv *replaced;	/**< Sentences taken out; empty when !fired. */
 	bool fired;			/**< The answer held an unentitled verdict. */
 };
 
@@ -242,7 +237,7 @@ struct conformance_guard_guard_result {
  */
 
 struct conformance_guard_guard_result *conformance_guard_guard(const char *answer,
-								const struct clause_ledger *ledger,
+								const ClauseLedger *ledger,
 								const char *standard_id,
 								const char *revision,
 								const sp_val *binding);

@@ -34,7 +34,7 @@
 
 /* Corpora already named once this session. */
 
-static struct sp_set *hinted_corpora;
+static Set *hinted_corpora;
 
 /**
  * @brief Tells a corpus name that is also an ordinary directory word.
@@ -47,13 +47,13 @@ static struct sp_set *hinted_corpora;
 
 static bool hint_stopword(const char *name)
 {
-	static struct sp_set *words;
+	static Set *words;
 
 	if (!words)
-		words = sp_set_of("src", "lib", "bin", "doc", "docs", "test", "tests", "build",
+		words = Set::of("src", "lib", "bin", "doc", "docs", "test", "tests", "build",
 				  "include", "data", "tmp", NULL);
 
-	return sp_set_has(words, name);
+	return Set::has(words, name);
 }
 
 /**
@@ -88,13 +88,13 @@ char *operator_input_corpus_mention_hint(const char *user_input, const sp_val *p
 					 const char *current)
 {
 	sp_val *own = spv_get(projects, current);
-	struct sp_strv *names = spv_keys(projects);
-	struct sp_vec *order = sp_vec_new();
-	struct sp_strv *attached_names;
-	struct sp_set *attached;
+	Strv *names = spv_keys(projects);
+	Vec *order = Vec::create();
+	Strv *attached_names;
+	Set *attached;
 
 	if (!hinted_corpora)
-		hinted_corpora = sp_set_new();
+		hinted_corpora = Set::create();
 
 	/* A corpus this session already retrieves from is not somewhere to go. */
 
@@ -103,12 +103,12 @@ char *operator_input_corpus_mention_hint(const char *user_input, const sp_val *p
 								   : spv_dict();
 
 	attached_names = corpus_search_attached_corpus_names(own, projects);
-	attached = attached_names ? sp_set_from_strv(attached_names) : sp_set_new();
+	attached = attached_names ? Set::from_strv(attached_names) : Set::create();
 
 	for (size_t i = 0; i < names->len; i++)
-		sp_vec_push(order, (void *)names->items[i]);
+		order->push((void *)names->items[i]);
 
-	sp_vec_sort(order, longer_first, NULL);
+	order->sort(longer_first, NULL);
 
 	for (size_t i = 0; i < order->len; i++) {
 		const char *name = static_cast<const char*>(order->items[i]);
@@ -116,8 +116,8 @@ char *operator_input_corpus_mention_hint(const char *user_input, const sp_val *p
 		const char *path;
 		char *pattern;
 
-		if (sp_streq(name, current) || sp_set_has(hinted_corpora, name) ||
-		    sp_set_has(attached, name))
+		if (sp_streq(name, current) || Set::has(hinted_corpora, name) ||
+		    Set::has(attached, name))
 			continue;
 
 		if (hint_stopword(sp_lower(name)))
@@ -125,9 +125,9 @@ char *operator_input_corpus_mention_hint(const char *user_input, const sp_val *p
 
 		/* A trailing slash makes the word a path fragment, not a corpus named. */
 
-		pattern = sp_fmt("\\b%s\\b(?!/)", sp_re_escape(name));
+		pattern = sp_fmt("\\b%s\\b(?!/)", Re::escape(name));
 
-		if (!sp_re_search_p(pattern, SP_RE_I, user_input))
+		if (!Re::search_p(pattern, SP_RE_I, user_input))
 			continue;
 
 		path = spv_str_or(spv_get(spec, "path"), "");
@@ -135,7 +135,7 @@ char *operator_input_corpus_mention_hint(const char *user_input, const sp_val *p
 		if (!sp_fs_is_dir(path))
 			continue;
 
-		sp_set_add(hinted_corpora, name);
+		Set::add(hinted_corpora, name);
 
 		return sp_fmt("'%s' is a registered corpus (%s), but your tools run "
 			      "in %s. To work there: cd %s && spear-chat", name, path,
@@ -154,15 +154,15 @@ char *operator_input_corpus_mention_hint(const char *user_input, const sp_val *p
 
 static char *spun_web_search(const char *query)
 {
-	struct spinner *spinner;
+	Spinner *spinner;
 	struct sp_err_state *failure;
 	char *result;
 
 	terminal_ui_tool_use("Web", query, C_TOOL);
-	spinner = spinner_enter(spinner_new("Searching the web…"));
+	spinner = (Spinner::create("Searching the web…"))->enter();
 	result = tool_handlers_web_search(query, 6);
 	failure = sp_err_fetch();
-	spinner_exit(spinner);
+	spinner->exit();
 	sp_err_restore(failure);
 
 	if (!result)
@@ -180,7 +180,7 @@ static char *spun_web_search(const char *query)
  * about a latest release, and a request to read, list, search or fix a file.
  *
  * @param user_msg     The operator's message.
- * @param collection   The session's retrieval set (struct corpus_search_corpus *);
+ * @param collection   The session's retrieval set (CorpusSearchCorpus *);
  *                     not consulted.
  * @param description  Receives a one-line description of what was run; NULL
  *                     when nothing was.
@@ -188,23 +188,23 @@ static char *spun_web_search(const char *query)
  *         recognised, or with a pending error.
  */
 
-char *operator_input_auto_detect_and_run(const char *user_msg, const struct sp_vec *collection,
+char *operator_input_auto_detect_and_run(const char *user_msg, const Vec *collection,
 					 char **description)
 {
 	char *msg = sp_lower(user_msg);
-	struct sp_match *m;
+	Match *m;
 	char *result;
 
 	*description = NULL;
 
 	/* A web search comes before the local grep detection, which also matches "cherche". */
 
-	m = sp_re_search_p("(?:cherche|recherche|trouve|regarde)[a-z]*\\s+(?:moi\\s+)?(?:sur\\s+)?"
+	m = Re::search_p("(?:cherche|recherche|trouve|regarde)[a-z]*\\s+(?:moi\\s+)?(?:sur\\s+)?"
 			   "(?:internet|le web|le net|en ligne|web|google)\\s*[:,]?\\s*(.+)",
 			   0, msg);
 
 	if (m) {
-		char *query = sp_strip(sp_rstrip_chars(sp_strip(sp_match_group(m, 1)), "?"));
+		char *query = sp_strip(sp_rstrip_chars(sp_strip(Match::group(m, 1)), "?"));
 
 		if (*query) {
 			result = spun_web_search(query);
@@ -220,7 +220,7 @@ char *operator_input_auto_detect_and_run(const char *user_msg, const struct sp_v
 
 	/* A reference to a past conversation: the archive, not the polluted rolling history. */
 
-	if (sp_re_search_p("souviens|rappelle[sz]?[- ]|derni[eè]re fois|qu'?on avait|"
+	if (Re::search_p("souviens|rappelle[sz]?[- ]|derni[eè]re fois|qu'?on avait|"
 			   "on avait (vu|fait|corrig|r[ée]solu)|remember when|"
 			   "last time we", 0, msg)) {
 		terminal_ui_tool_use("History", sp_cpslice(user_msg, 0, 70), C_TOOL);
@@ -234,11 +234,11 @@ char *operator_input_auto_detect_and_run(const char *user_msg, const struct sp_v
 
 	/* A release question: the model answers those from stale training data. */
 
-	if (sp_re_search_p("(derni[eè]re|latest|last|newest|nouvelle|plus r[ée]cente)"
+	if (Re::search_p("(derni[eè]re|latest|last|newest|nouvelle|plus r[ée]cente)"
 			   "\\s+(version|release|stable)|vient de sortir|just released", 0, msg) &&
-	    !sp_re_search_p("projet|notre|utilis|du repo|dans le code|"
+	    !Re::search_p("projet|notre|utilis|du repo|dans le code|"
 			    "du build|in the (project|repo|code)", 0, msg)) {
-		char *query = sp_re_sub_p("^(quelle?\\s+est\\s+la\\s+|what\\s+is\\s+the\\s+)", 0, "",
+		char *query = Re::sub_p("^(quelle?\\s+est\\s+la\\s+|what\\s+is\\s+the\\s+)", 0, "",
 					  sp_rstrip_chars(sp_strip(user_msg), " ?"), 0);
 
 		result = spun_web_search(query);
@@ -252,11 +252,11 @@ char *operator_input_auto_detect_and_run(const char *user_msg, const struct sp_v
 			      "data is outdated for release questions]\n%s", result);
 	}
 
-	m = sp_re_search_p("(?:lis|lire|montre|affiche|ouvre|cat|regarde|voir)\\s+"
+	m = Re::search_p("(?:lis|lire|montre|affiche|ouvre|cat|regarde|voir)\\s+"
 			   "(?:le fichier\\s+|moi\\s+)?([^\\s,]+\\.\\w+)", 0, msg);
 
 	if (m) {
-		const char *path = sp_match_group(m, 1);
+		const char *path = Match::group(m, 1);
 
 		terminal_ui_tool_use("Read", path, NULL);
 		result = session_workspace_read_file(path);
@@ -269,11 +269,11 @@ char *operator_input_auto_detect_and_run(const char *user_msg, const struct sp_v
 		return result;
 	}
 
-	m = sp_re_search_p("(?:liste|parcour[st]?|ls|quels? fichiers?|répertoire|dossier|contenu de|"
+	m = Re::search_p("(?:liste|parcour[st]?|ls|quels? fichiers?|répertoire|dossier|contenu de|"
 			   "contenu du)\\s+(?:le |du |de |dans |)\\s*([^\\s,]+/?)", 0, msg);
 
 	if (m) {
-		char *path = sp_rstrip_chars(sp_match_group(m, 1), "?");
+		char *path = sp_rstrip_chars(Match::group(m, 1), "?");
 		static const char *const skipped[] = { ".bb", ".bbclass", ".inc", ".conf", ".py",
 						       ".sh", ".md" };
 		bool listed = *path != '\0';
@@ -295,12 +295,12 @@ char *operator_input_auto_detect_and_run(const char *user_msg, const struct sp_v
 		}
 	}
 
-	m = sp_re_search_p("(?:cherche|grep|trouve|recherche|où est)\\s+['\"]?(\\S+)['\"]?\\s*"
+	m = Re::search_p("(?:cherche|grep|trouve|recherche|où est)\\s+['\"]?(\\S+)['\"]?\\s*"
 			   "(?:dans\\s+(\\S+))?", 0, msg);
 
 	if (m) {
-		const char *pattern = sp_match_group(m, 1);
-		const char *where = sp_or(sp_match_group(m, 2), "build/");
+		const char *pattern = Match::group(m, 1);
+		const char *where = sp_or(Match::group(m, 2), "build/");
 		char *cmd = sp_fmt("grep -rn --max-count=30 '%s' %s --include='*.bb' "
 				   "--include='*.bbclass' --include='*.bbappend' --include='*.inc' "
 				   "--include='*.conf'", pattern, where);
@@ -316,11 +316,11 @@ char *operator_input_auto_detect_and_run(const char *user_msg, const struct sp_v
 		return result;
 	}
 
-	m = sp_re_search_p("(?:corrige|fixe|répare|remplace|change|modifie|renomme|fix|correct|"
+	m = Re::search_p("(?:corrige|fixe|répare|remplace|change|modifie|renomme|fix|correct|"
 			   "replace).*?(?:dans|in|le fichier|fichier)\\s+([^\\s,]+\\.\\w+)", 0, msg);
 
 	if (m) {
-		const char *path = sp_match_group(m, 1);
+		const char *path = Match::group(m, 1);
 
 		terminal_ui_tool_use("Read", sp_fmt("%s (pour modification)", path), NULL);
 		result = session_workspace_read_file(path);
@@ -366,7 +366,7 @@ static char *local_shell(const char *command)
 	struct sp_proc_result *result;
 
 	opts.cwd = session_workspace_project_root();
-	result = sp_proc_run(sp_strv_of("/bin/bash", "-c", command, NULL), &opts);
+	result = sp_proc_run(Strv::of("/bin/bash", "-c", command, NULL), &opts);
 
 	if (result) {
 		if (result->returncode)
@@ -392,7 +392,7 @@ static char *local_shell(const char *command)
 
 static bool gitlab_iid(const char *text, int64_t *iid)
 {
-	if (!sp_re_fullmatch_p("[1-9][0-9]*", 0, sp_or(text, "")))
+	if (!Re::fullmatch_p("[1-9][0-9]*", 0, sp_or(text, "")))
 		return false;
 
 	return sp_parse_int(text, iid);
@@ -405,7 +405,7 @@ static bool gitlab_iid(const char *text, int64_t *iid)
  * @return Its text; NULL with a pending error.
  */
 
-static char *print_handler(struct tool_handler_result *result)
+static char *print_handler(ToolHandlerResult *result)
 {
 	if (!result)
 		return NULL;
@@ -429,8 +429,8 @@ static char *print_handler(struct tool_handler_result *result)
 
 static char *handle_gitlab_command(const char *arg)
 {
-	struct sp_strv *words = sp_split(arg, NULL);
-	struct sp_strv *rest;
+	Strv *words = sp_split(arg, NULL);
+	Strv *rest;
 	const char *usage = C_ERR "Usage: !gitlab status <iid>\n"
 			    "       !gitlab checks <iid>\n"
 			    "       !gitlab merge <iid> <full-40-hex-sha> [--skip-ci "
@@ -445,7 +445,7 @@ static char *handle_gitlab_command(const char *arg)
 	}
 
 	action = words->items[0];
-	rest = sp_strv_slice(words, 1, SP_END);
+	rest = Strv::slice(words, 1, SP_END);
 
 	if (sp_streq(action, "checks") && rest->len == 1) {
 		if (!gitlab_iid(rest->items[0], &iid)) {
@@ -488,12 +488,12 @@ static char *handle_gitlab_command(const char *arg)
 			}
 
 			has_cancel = true;
-			rest = sp_strv_slice(rest, 0, -1);
+			rest = Strv::slice(rest, 0, -1);
 		}
 
 		if (sp_streq(rest->items[rest->len - 1], "--skip-ci")) {
 			skip_ci = true;
-			rest = sp_strv_slice(rest, 0, -1);
+			rest = Strv::slice(rest, 0, -1);
 		}
 
 		if (has_cancel && !skip_ci) {
@@ -510,7 +510,7 @@ static char *handle_gitlab_command(const char *arg)
 
 		sha = sp_lower(rest->items[1]);
 
-		if (!gitlab_iid(rest->items[0], &iid) || !sp_re_fullmatch_p("[0-9a-f]{40}", 0, sha)) {
+		if (!gitlab_iid(rest->items[0], &iid) || !Re::fullmatch_p("[0-9a-f]{40}", 0, sha)) {
 			printf("%s\n", usage);
 
 			return NULL;
@@ -570,7 +570,7 @@ static char *sandboxed(const char *cmd)
 
 char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell_allowed)
 {
-	struct sp_strv *parts = sp_split_n(cmd_line, NULL, 1);
+	Strv *parts = sp_split_n(cmd_line, NULL, 1);
 	bool local = local_shell_allowed && operator_input_local_operator_terminal();
 	const char *cmd = parts->len ? sp_lower(parts->items[0]) : "";
 	const char *arg = parts->len > 1 ? parts->items[1] : "";
@@ -627,7 +627,7 @@ char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell_
 	}
 
 	if (sp_streq(cmd, "!grep")) {
-		struct sp_strv *parts2;
+		Strv *parts2;
 		char *grep_cmd;
 
 		if (!*arg) {
@@ -734,12 +734,12 @@ char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell_
  * @return The commands, in display order.
  */
 
-const struct sp_strv *operator_input_session_commands(void)
+const Strv *operator_input_session_commands(void)
 {
-	static struct sp_strv *commands;
+	static Strv *commands;
 
 	if (!commands)
-		commands = sp_strv_of("/search", "/cd", "/reindex", "/corpus", "/history", "/skills",
+		commands = Strv::of("/search", "/cd", "/reindex", "/corpus", "/history", "/skills",
 				      "/remember", "/recall", "/knowledge", "/forget", "/good",
 				      "/bad", "/fix", "/undo", "/clear", "/session", "/model",
 				      "/tools", NULL);
@@ -753,12 +753,12 @@ const struct sp_strv *operator_input_session_commands(void)
  * @return The commands, in display order.
  */
 
-const struct sp_strv *operator_input_operator_commands(void)
+const Strv *operator_input_operator_commands(void)
 {
-	static struct sp_strv *commands;
+	static Strv *commands;
 
 	if (!commands)
-		commands = sp_strv_of("/standard", "/finetune", NULL);
+		commands = Strv::of("/standard", "/finetune", NULL);
 
 	return commands;
 }
@@ -773,27 +773,27 @@ const struct sp_strv *operator_input_operator_commands(void)
  * @return The candidates; NULL with a pending error.
  */
 
-static struct sp_strv *path_candidates(const char *text)
+static Strv *path_candidates(const char *text)
 {
 	char *expanded = sp_path_expanduser(text);
 	char *home = sp_path_expanduser("~");
-	struct sp_strv *found = sp_glob(sp_cat(sp_glob_escape(expanded), "*", NULL), false);
-	struct sp_strv *out = sp_strv_new();
+	Strv *found = sp_glob(sp_cat(sp_glob_escape(expanded), "*", NULL), false);
+	Strv *out = Strv::create();
 
 	if (!found)
 		return NULL;
 
-	sp_strv_sort(found);
+	found->sort();
 
 	if (found->len == 1 && sp_fs_is_dir(found->items[0])) {
-		struct sp_strv *inside = sp_glob(
+		Strv *inside = sp_glob(
 			sp_path_join(sp_glob_escape(found->items[0]), "*", NULL), false);
 
 		if (!inside)
 			return NULL;
 
-		sp_strv_sort(inside);
-		found = inside->len ? inside : sp_strv_of(sp_cat(found->items[0], "/", NULL), NULL);
+		inside->sort();
+		found = inside->len ? inside : Strv::of(sp_cat(found->items[0], "/", NULL), NULL);
 	}
 
 	for (size_t i = 0; i < found->len; i++) {
@@ -805,7 +805,7 @@ static struct sp_strv *path_candidates(const char *text)
 		if (sp_fs_is_dir(sp_path_expanduser(item)) && !sp_endswith(item, "/"))
 			item = sp_cat(item, "/", NULL);
 
-		sp_strv_push(out, item);
+		out->push(item);
 	}
 
 	return out;
@@ -822,35 +822,35 @@ static struct sp_strv *path_candidates(const char *text)
  * @return The candidates; NULL with a pending error.
  */
 
-struct sp_strv *operator_input_completion_candidates(const char *line, const char *text)
+Strv *operator_input_completion_candidates(const char *line, const char *text)
 {
-	struct sp_strv *words = sp_split(line, NULL);
-	struct sp_strv *before, *out;
+	Strv *words = sp_split(line, NULL);
+	Strv *before, *out;
 	bool trailing = sp_endswith(line, " ");
 
 	if (!sp_startswith(line, "/"))
-		return sp_strv_new();
+		return Strv::create();
 
 	if (!words->len || (words->len == 1 && !trailing)) {
-		const struct sp_strv *lists[2] = { operator_input_session_commands(),
+		const Strv *lists[2] = { operator_input_session_commands(),
 						   operator_input_operator_commands() };
 
-		out = sp_strv_new();
+		out = Strv::create();
 
 		for (size_t l = 0; l < 2; l++)
 			for (size_t i = 0; i < lists[l]->len; i++)
 				if (sp_startswith(lists[l]->items[i], text))
-					sp_strv_push(out, lists[l]->items[i]);
+					out->push(lists[l]->items[i]);
 
-		sp_strv_sort(out);
+		out->sort();
 
 		return out;
 	}
 
 	if (!sp_streq(words->items[0], "/standard"))
-		return sp_strv_new();
+		return Strv::create();
 
-	before = sp_strv_slice(words, 1, trailing ? SP_END : -1);
+	before = Strv::slice(words, 1, trailing ? SP_END : -1);
 
 	if (before->len == 1 && sp_streq(before->items[0], "ingest"))
 		return path_candidates(text);
@@ -860,7 +860,7 @@ struct sp_strv *operator_input_completion_candidates(const char *line, const cha
 
 /* The candidates of the completion in progress. */
 
-static struct sp_strv *completions;
+static Strv *completions;
 
 /**
  * @brief Completer of the line editor.
@@ -883,7 +883,7 @@ static const char *complete(void *ctx, const char *text, int state)
 
 		if (!completions) {
 			sp_err_clear();
-			completions = sp_strv_new();
+			completions = Strv::create();
 		}
 	}
 

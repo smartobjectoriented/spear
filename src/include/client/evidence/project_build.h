@@ -19,6 +19,8 @@
 
 #include <common/sp.h>
 
+class ProjectCommands;
+
 /**
  * @brief Name of the cache file, kept beside the corpus state and not in the tree.
  */
@@ -41,7 +43,8 @@
  * @brief What to run to build this tree, and what to run to test it.
  */
 
-struct project_commands {
+class ProjectCommands {
+public:
 	const char *build;  /**< "" when the tree has no build step. */
 	const char *test;   /**< "" when the tree has no test command. */
 	const char *source; /**< Where the commands come from; "none" by default. */
@@ -56,77 +59,72 @@ struct project_commands {
 
 	/** Paths, relative to the tree, that the declared commands need. */
 
-	struct sp_strv *requires_;
+	Strv *requires_;
+
+	/**
+	 * @brief Creates the commands of a tree that has none.
+	 *
+	 * @return Commands with "" strings, source "none" and nothing required.
+	 */
+
+	static ProjectCommands *create();
+
+	/**
+	 * @brief Gives the commands a writing turn must survive, in order.
+	 *
+	 * @return `build` then `test`, without the empty ones.
+	 */
+
+	Strv *verifies() const;
+
+	/**
+	 * @brief Gives the required paths absent from the tree.
+	 *
+	 * @param root  Root of the tree; NULL or "" reads as ".".
+	 * @return The paths of `requires` that do not exist under `root`.
+	 */
+
+	Strv *missing(const char *root) const;
+
+	/**
+	 * @brief Tells whether the project declared how it is verified.
+	 *
+	 * What declaring changes is precedence: for a kind the project declared, no
+	 * probe stands in for its command.
+	 *
+	 * @return true when `source` is a declared one.
+	 */
+
+	bool configured() const;
+
+	/**
+	 * @brief Tells where one of this tree's commands comes from.
+	 *
+	 * @param command  A command; may be NULL.
+	 * @return "configured" or "probed" for the build or the test command, else "".
+	 */
+
+	const char *origin(const char *command) const;
+
+	/**
+	 * @brief Gives the commands as written to the cache file.
+	 *
+	 * @return A dict with "schema_version", "build", "test", "source", then
+	 *         "build_source" and "test_source" when they are set.
+	 */
+
+	sp_val *to_val() const;
+
+	/**
+	 * @brief Reads commands back from the cache file's content.
+	 *
+	 * @param raw  The parsed content.
+	 * @return The commands; NULL, with no error, when `raw` is not a dict of the
+	 *         current schema version.
+	 */
+
+	static ProjectCommands *from_val(const sp_val *raw);
 };
-
-/**
- * @brief Creates the commands of a tree that has none.
- *
- * @return Commands with "" strings, source "none" and nothing required.
- */
-
-struct project_commands *project_commands_new(void);
-
-/**
- * @brief Gives the commands a writing turn must survive, in order.
- *
- * @param self  The commands.
- * @return `build` then `test`, without the empty ones.
- */
-
-struct sp_strv *project_commands_verifies(const struct project_commands *self);
-
-/**
- * @brief Gives the required paths absent from the tree.
- *
- * @param self  The commands.
- * @param root  Root of the tree; NULL or "" reads as ".".
- * @return The paths of `requires` that do not exist under `root`.
- */
-
-struct sp_strv *project_commands_missing(const struct project_commands *self, const char *root);
-
-/**
- * @brief Tells whether the project declared how it is verified.
- *
- * What declaring changes is precedence: for a kind the project declared, no
- * probe stands in for its command.
- *
- * @param self  The commands.
- * @return true when `source` is a declared one.
- */
-
-bool project_commands_configured(const struct project_commands *self);
-
-/**
- * @brief Tells where one of this tree's commands comes from.
- *
- * @param self     The commands.
- * @param command  A command; may be NULL.
- * @return "configured" or "probed" for the build or the test command, else "".
- */
-
-const char *project_commands_origin(const struct project_commands *self, const char *command);
-
-/**
- * @brief Gives the commands as written to the cache file.
- *
- * @param self  The commands.
- * @return A dict with "schema_version", "build", "test", "source", then
- *         "build_source" and "test_source" when they are set.
- */
-
-sp_val *project_commands_to_val(const struct project_commands *self);
-
-/**
- * @brief Reads commands back from the cache file's content.
- *
- * @param raw  The parsed content.
- * @return The commands; NULL, with no error, when `raw` is not a dict of the
- *         current schema version.
- */
-
-struct project_commands *project_commands_from_val(const sp_val *raw);
 
 /**
  * @brief Probes the build and test commands this tree actually supports.
@@ -138,7 +136,7 @@ struct project_commands *project_commands_from_val(const sp_val *raw);
  * @return The commands; source "none" when no shape is recognised.
  */
 
-struct project_commands *project_build_probe(const char *root, bool infer_unittest);
+ProjectCommands *project_build_probe(const char *root, bool infer_unittest);
 
 /**
  * @brief Gives what projects.json says, which wins over every probe.
@@ -148,7 +146,7 @@ struct project_commands *project_build_probe(const char *root, bool infer_unitte
  *         when the entry declares neither a build nor a test command.
  */
 
-struct project_commands *project_build_declared(const sp_val *spec);
+ProjectCommands *project_build_declared(const sp_val *spec);
 
 /**
  * @brief Options of project_build_commands().
@@ -173,7 +171,7 @@ struct project_build_commands_opts {
  * @return The commands.
  */
 
-struct project_commands *project_build_commands(const char *root,
+ProjectCommands *project_build_commands(const char *root,
 						const struct project_build_commands_opts *opts);
 
 /**

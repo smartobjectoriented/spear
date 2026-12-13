@@ -1183,10 +1183,10 @@ static struct ustr decode(const char *s)
  * @param n    How many.
  */
 
-static void add_cps(struct sp_buf *buf, const uint32_t *p, size_t n)
+static void add_cps(Buf *buf, const uint32_t *p, size_t n)
 {
 	for (size_t i = 0; i < n; i++)
-		sp_buf_addcp(buf, p[i]);
+		buf->addcp(p[i]);
 }
 
 /**
@@ -1242,7 +1242,7 @@ static void chunks_push(struct chunks *v, const uint32_t *p, size_t n)
 
 char *sp_text_expandtabs(const char *text, int64_t tabsize)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 	const char *p = text ? text : "";
 	int64_t col = 0;
 
@@ -1255,15 +1255,15 @@ char *sp_text_expandtabs(const char *text, int64_t tabsize)
 
 				col += n;
 				while (n-- > 0)
-					sp_buf_addc(buf, ' ');
+					buf->addc(' ');
 			}
 			continue;
 		}
-		sp_buf_addcp(buf, cp);
+		buf->addcp(cp);
 		col = (cp == '\n' || cp == '\r') ? 0 : col + 1;
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1541,15 +1541,15 @@ static void handle_long_word(const struct sp_text_wrap_opts *o, struct chunks *v
 
 static char *join_line(const char *indent, const struct chunks *parts, size_t n, const char *tail)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 
-	sp_buf_add(buf, indent);
+	buf->add(indent);
 	for (size_t i = 0; i < n; i++)
 		add_cps(buf, parts->items[i].p, parts->items[i].len);
 	if (tail)
-		sp_buf_add(buf, tail);
+		buf->add(tail);
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1566,9 +1566,9 @@ static char *join_line(const char *indent, const struct chunks *parts, size_t n,
  *            cannot fit.
  */
 
-static struct sp_strv *wrap_chunks(const struct sp_text_wrap_opts *o, struct chunks *v)
+static Strv *wrap_chunks(const struct sp_text_wrap_opts *o, struct chunks *v)
 {
-	struct sp_strv *lines = sp_strv_new();
+	Strv *lines = Strv::create();
 	int64_t ph_len = (int64_t)sp_cplen(o->placeholder);
 	size_t next = 0;
 
@@ -1632,7 +1632,7 @@ static struct sp_strv *wrap_chunks(const struct sp_text_wrap_opts *o, struct chu
 			  blank(v->items[next].p, v->items[next].len))) &&
 			cur.len <= width);
 		if (keep) {
-			sp_strv_push(lines, join_line(indent, &cur.parts, cur.parts.len, NULL));
+			lines->push(join_line(indent, &cur.parts, cur.parts.len, NULL));
 			continue;
 		}
 
@@ -1640,7 +1640,7 @@ static struct sp_strv *wrap_chunks(const struct sp_text_wrap_opts *o, struct chu
 			struct chunk *last = &cur.parts.items[cur.parts.len - 1];
 
 			if (!blank(last->p, last->len) && cur.len + ph_len <= width) {
-				sp_strv_push(lines, join_line(indent, &cur.parts, cur.parts.len,
+				lines->push(join_line(indent, &cur.parts, cur.parts.len,
 							      o->placeholder));
 
 				return lines;
@@ -1657,7 +1657,7 @@ static struct sp_strv *wrap_chunks(const struct sp_text_wrap_opts *o, struct chu
 				return lines;
 			}
 		}
-		sp_strv_push(lines, sp_cat(indent, sp_lstrip(o->placeholder), NULL));
+		lines->push(sp_cat(indent, sp_lstrip(o->placeholder), NULL));
 		break;
 	}
 
@@ -1696,7 +1696,7 @@ static struct sp_text_wrap_opts resolve(const struct sp_text_wrap_opts *opts)
  * @exception ValueError as wrap_chunks().
  */
 
-static struct sp_strv *wrap_resolved(const char *text, const struct sp_text_wrap_opts *o)
+static Strv *wrap_resolved(const char *text, const struct sp_text_wrap_opts *o)
 {
 	struct ustr u = munge_whitespace(text, o);
 	struct chunks v = split_chunks(&u, o);
@@ -1717,7 +1717,7 @@ static struct sp_strv *wrap_resolved(const char *text, const struct sp_text_wrap
  *            placeholder does not fit on a line.
  */
 
-struct sp_strv *sp_text_wrap(const char *text, const struct sp_text_wrap_opts *opts)
+Strv *sp_text_wrap(const char *text, const struct sp_text_wrap_opts *opts)
 {
 	struct sp_text_wrap_opts o = resolve(opts);
 
@@ -1733,7 +1733,7 @@ struct sp_strv *sp_text_wrap(const char *text, const struct sp_text_wrap_opts *o
  * @exception ValueError when the width is not positive.
  */
 
-struct sp_strv *sp_text_wrap_width(const char *text, int64_t width)
+Strv *sp_text_wrap_width(const char *text, int64_t width)
 {
 	struct sp_text_wrap_opts o = SP_TEXT_WRAP_DEFAULTS;
 
@@ -1753,7 +1753,7 @@ struct sp_strv *sp_text_wrap_width(const char *text, int64_t width)
 
 char *sp_text_fill(const char *text, const struct sp_text_wrap_opts *opts)
 {
-	struct sp_strv *lines = sp_text_wrap(text, opts);
+	Strv *lines = sp_text_wrap(text, opts);
 
 	return lines ? sp_join("\n", lines) : NULL;
 }
@@ -1774,8 +1774,8 @@ char *sp_text_fill(const char *text, const struct sp_text_wrap_opts *opts)
 char *sp_text_shorten(const char *text, int64_t width, const struct sp_text_wrap_opts *opts)
 {
 	struct sp_text_wrap_opts o = resolve(opts);
-	struct sp_strv *words = sp_split(sp_strip(text ? text : ""), NULL);
-	struct sp_strv *lines;
+	Strv *words = sp_split(sp_strip(text ? text : ""), NULL);
+	Strv *lines;
 
 	o.width = width;
 	o.max_lines = 1;
@@ -1815,10 +1815,10 @@ static bool spaces_only(const char *p, size_t n)
 
 char *sp_text_dedent(const char *text)
 {
-	struct sp_strv *lines = sp_split(text ? text : "", "\n");
+	Strv *lines = sp_split(text ? text : "", "\n");
 	const char *margin = NULL;
 	size_t margin_len = 0;
-	struct sp_buf *buf;
+	Buf *buf;
 
 	for (size_t i = 0; i < lines->len; i++) {
 		const char *line = lines->items[i];
@@ -1847,18 +1847,18 @@ char *sp_text_dedent(const char *text)
 		}
 	}
 
-	buf = sp_buf_new();
+	buf = Buf::create();
 	for (size_t i = 0; i < lines->len; i++) {
 		const char *line = lines->items[i];
 
 		if (i)
-			sp_buf_addc(buf, '\n');
+			buf->addc('\n');
 		if (margin_len && !strncmp(line, margin, margin_len))
 			line += margin_len;
-		sp_buf_add(buf, line);
+		buf->add(line);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1893,18 +1893,18 @@ static bool not_blank(void *ctx, const char *line)
 
 char *sp_text_indent(const char *text, const char *prefix, sp_text_line_fn predicate, void *ctx)
 {
-	struct sp_strv *lines = sp_splitlines(text ? text : "", true);
-	struct sp_buf *buf = sp_buf_new();
+	Strv *lines = sp_splitlines(text ? text : "", true);
+	Buf *buf = Buf::create();
 
 	if (!predicate)
 		predicate = not_blank;
 	for (size_t i = 0; i < lines->len; i++) {
 		if (predicate(ctx, lines->items[i]))
-			sp_buf_add(buf, prefix ? prefix : "");
-		sp_buf_add(buf, lines->items[i]);
+			buf->add(prefix ? prefix : "");
+		buf->add(lines->items[i]);
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1917,31 +1917,31 @@ char *sp_text_indent(const char *text, const char *prefix, sp_text_line_fn predi
 
 char *sp_html_escape(const char *s, bool quote)
 {
-	struct sp_buf *buf = sp_buf_new();
+	Buf *buf = Buf::create();
 
 	for (const char *p = s ? s : ""; *p; p++) {
 		switch (*p) {
 		case '&':
-			sp_buf_add(buf, "&amp;");
+			buf->add("&amp;");
 			break;
 		case '<':
-			sp_buf_add(buf, "&lt;");
+			buf->add("&lt;");
 			break;
 		case '>':
-			sp_buf_add(buf, "&gt;");
+			buf->add("&gt;");
 			break;
 		case '"':
-			sp_buf_add(buf, quote ? "&quot;" : "\"");
+			buf->add(quote ? "&quot;" : "\"");
 			break;
 		case '\'':
-			sp_buf_add(buf, quote ? "&#x27;" : "'");
+			buf->add(quote ? "&#x27;" : "'");
 			break;
 		default:
-			sp_buf_addc(buf, *p);
+			buf->addc(*p);
 		}
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }
 
 /**
@@ -1985,7 +1985,7 @@ static const char *entity_lookup(const char *name, size_t n)
  * @param num  The number, saturated above the code point range.
  */
 
-static void add_charref(struct sp_buf *buf, uint64_t num)
+static void add_charref(Buf *buf, uint64_t num)
 {
 	static const uint16_t cp1252[32] = {
 		0x20AC, 0x81,   0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
@@ -1995,18 +1995,18 @@ static void add_charref(struct sp_buf *buf, uint64_t num)
 	};
 
 	if (num == 0) {
-		sp_buf_addcp(buf, 0xFFFD);
+		buf->addcp(0xFFFD);
 	} else if (num == 0x0D) {
-		sp_buf_addc(buf, '\r');
+		buf->addc('\r');
 	} else if (num >= 0x80 && num <= 0x9F) {
-		sp_buf_addcp(buf, cp1252[num - 0x80]);
+		buf->addcp(cp1252[num - 0x80]);
 	} else if ((num >= 0xD800 && num <= 0xDFFF) || num > 0x10FFFF) {
-		sp_buf_addcp(buf, 0xFFFD);
+		buf->addcp(0xFFFD);
 	} else if ((num >= 0x01 && num <= 0x08) || num == 0x0B || (num >= 0x0E && num <= 0x1F) ||
 		   num == 0x7F || (num >= 0xFDD0 && num <= 0xFDEF) || (num & 0xFFFE) == 0xFFFE) {
 		return;
 	} else {
-		sp_buf_addcp(buf, (uint32_t)num);
+		buf->addcp((uint32_t)num);
 	}
 }
 
@@ -2039,7 +2039,7 @@ static int digit_value(char c, bool hex)
  *         (the caller then copies the "&").
  */
 
-static const char *unescape_ref(struct sp_buf *buf, const char *p)
+static const char *unescape_ref(Buf *buf, const char *p)
 {
 	const char *q = p, *name_end;
 	const char *value;
@@ -2076,21 +2076,21 @@ static const char *unescape_ref(struct sp_buf *buf, const char *p)
 	name_end = q;
 	value = entity_lookup(p, (size_t)(name_end - p));
 	if (value) {
-		sp_buf_add(buf, value);
+		buf->add(value);
 
 		return name_end;
 	}
 	for (size_t x = (size_t)(name_end - p) - 1; x >= 2; x--) {
 		value = entity_lookup(p, x);
 		if (value) {
-			sp_buf_add(buf, value);
-			sp_buf_addn(buf, p + x, (size_t)(name_end - p) - x);
+			buf->add(value);
+			buf->addn(p + x, (size_t)(name_end - p) - x);
 
 			return name_end;
 		}
 	}
-	sp_buf_addc(buf, '&');
-	sp_buf_addn(buf, p, (size_t)(name_end - p));
+	buf->addc('&');
+	buf->addn(p, (size_t)(name_end - p));
 
 	return name_end;
 }
@@ -2108,24 +2108,24 @@ static const char *unescape_ref(struct sp_buf *buf, const char *p)
 
 char *sp_html_unescape(const char *s)
 {
-	struct sp_buf *buf;
+	Buf *buf;
 	const char *p = s ? s : "";
 
 	if (!strchr(p, '&'))
 		return sp_strdup(p);
-	buf = sp_buf_new();
+	buf = Buf::create();
 	while (*p) {
 		const char *amp = strchr(p, '&');
 
 		if (!amp) {
-			sp_buf_add(buf, p);
+			buf->add(p);
 			break;
 		}
-		sp_buf_addn(buf, p, (size_t)(amp - p));
+		buf->addn(p, (size_t)(amp - p));
 		p = unescape_ref(buf, amp + 1);
 		if (p == amp + 1)
-			sp_buf_addc(buf, '&');
+			buf->addc('&');
 	}
 
-	return sp_buf_str(buf);
+	return buf->str();
 }

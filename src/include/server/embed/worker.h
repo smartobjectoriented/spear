@@ -62,7 +62,7 @@ struct worker_encoder {
  *         alone or SPEAR_GPU_UUID is empty.
  */
 
-const char *worker_pin_gpu(struct sp_map *env);
+const char *worker_pin_gpu(Map *env);
 
 /**
  * @brief Chooses the device this machine encodes on.
@@ -76,7 +76,7 @@ const char *worker_pin_gpu(struct sp_map *env);
  * @return SPEAR_EMBED_DEVICE stripped when not empty, else "cuda" or "cpu".
  */
 
-const char *worker_select_device(const struct sp_map *env, const sp_val *cuda_available);
+const char *worker_select_device(const Map *env, const sp_val *cuda_available);
 
 /**
  * @brief Gives the embedding endpoint of this host.
@@ -85,7 +85,7 @@ const char *worker_select_device(const struct sp_map *env, const sp_val *cuda_av
  * @return SPEAR_EMBED_URL stripped; NULL when it is unset or empty.
  */
 
-const char *worker_endpoint_url(const struct sp_map *env);
+const char *worker_endpoint_url(const Map *env);
 
 /**
  * @brief Gives the encoder of a model, kept per (model, device).

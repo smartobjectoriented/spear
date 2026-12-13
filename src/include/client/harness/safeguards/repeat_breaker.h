@@ -14,22 +14,13 @@
 
 #include <common/sp.h>
 
+class RepeatBreaker;
+
 /**
  * @brief The reason a turn stopped by this breaker is recorded under.
  */
 
 #define REPEAT_BREAKER_REASON "repeated_success_loop"
-
-/**
- * @brief Identical successful calls in a row that stop a turn.
- *
- * Read once from SPEAR_SUCCESS_REPEATS; 4 when the variable is unset.
- *
- * @return The limit; 0 with a pending error on failure.
- * @exception ValueError when the variable is not an integer.
- */
-
-int64_t repeat_breaker_limit(void);
 
 /**
  * @brief One successful call, as compared with the next.
@@ -54,51 +45,60 @@ struct repeat_breaker_tripped {
  * @brief Counts consecutive identical successful calls; trips at the limit.
  */
 
-struct repeat_breaker {
+class RepeatBreaker {
+public:
 	int64_t limit;
 	struct repeat_breaker_key *last;        /**< previous counted call; NULL when none */
 	int64_t count;                          /**< length of the current run */
 	struct repeat_breaker_tripped *tripped; /**< NULL until the breaker trips */
+
+	/**
+	 * @brief Identical successful calls in a row that stop a turn.
+	 *
+	 * Read once from SPEAR_SUCCESS_REPEATS; 4 when the variable is unset.
+	 *
+	 * @return The limit; 0 with a pending error on failure.
+	 * @exception ValueError when the variable is not an integer.
+	 */
+
+	static int64_t get_limit();
+
+	/**
+	 * @brief Builds a breaker with nothing counted.
+	 *
+	 * @param limit  Identical calls in a row that trip it, at least 2;
+	 *               RepeatBreaker::get_limit() by default.
+	 * @return The breaker.
+	 */
+
+	static RepeatBreaker *create(int64_t limit);
+
+	/**
+	 * @brief Records one tool call.
+	 *
+	 * A failed call, a pure observation, a read or a search, and a tool the
+	 * stall guard lets repeat all end the current run.
+	 *
+	 * @param name              Tool called.
+	 * @param arguments         The call's arguments; anything but a dict reads
+	 *                          as an empty one.
+	 * @param result            What the tool answered.
+	 * @param ok                Whether the call succeeded and was not refused.
+	 * @param observation_only  Whether the call only observed; false by default.
+	 * @return true once the breaker has tripped.
+	 */
+
+	bool observe(const char *name, const sp_val *arguments, const char *result, bool ok,
+		     bool observation_only);
+
+	/**
+	 * @brief What the turn says when it is stopped.
+	 *
+	 * @return The final answer; NULL with a pending error on failure.
+	 * @exception TypeError when the breaker has not tripped.
+	 */
+
+	char *conclusion() const;
 };
-
-/**
- * @brief Builds a breaker with nothing counted.
- *
- * @param limit  Identical calls in a row that trip it, at least 2;
- *               repeat_breaker_limit() by default.
- * @return The breaker.
- */
-
-struct repeat_breaker *repeat_breaker_new(int64_t limit);
-
-/**
- * @brief Records one tool call.
- *
- * A failed call, a pure observation, a read or a search, and a tool the
- * stall guard lets repeat all end the current run.
- *
- * @param self              Breaker.
- * @param name              Tool called.
- * @param arguments         The call's arguments; anything but a dict reads
- *                          as an empty one.
- * @param result            What the tool answered.
- * @param ok                Whether the call succeeded and was not refused.
- * @param observation_only  Whether the call only observed; false by default.
- * @return true once the breaker has tripped.
- */
-
-bool repeat_breaker_observe(struct repeat_breaker *self, const char *name,
-			    const sp_val *arguments, const char *result, bool ok,
-			    bool observation_only);
-
-/**
- * @brief What the turn says when it is stopped.
- *
- * @param self  A breaker that tripped.
- * @return The final answer; NULL with a pending error on failure.
- * @exception TypeError when the breaker has not tripped.
- */
-
-char *repeat_breaker_conclusion(const struct repeat_breaker *self);
 
 #endif

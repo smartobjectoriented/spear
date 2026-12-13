@@ -23,7 +23,46 @@
 
 #include <common/sp.h>
 
-struct sp_cond;
+class BridgeWebhooksTransport;
+class Cond;
+class Dispatcher;
+
+/**
+ * @brief Resolves a host name for a delivery.
+ *
+ * @param ctx   The resolver's own state.
+ * @param host  The name to resolve.
+ * @param port  The port the connection will go to.
+ * @return Every address answered, as literals, in the order answered; NULL
+ *         with a pending OSError when the name does not resolve.
+ */
+
+typedef Strv *(*bridge_webhooks_resolver_fn)(void *ctx, const char *host,
+							int64_t port);
+
+/**
+ * @brief Posts one body in place of the transport's own HTTPS exchange.
+ *
+ * @param ctx      The replacement's own state.
+ * @param url      The callback URL.
+ * @param body     The bytes to post.
+ * @param headers  Dict of header name to value.
+ * @return The 2xx answer; NULL with a pending DeliveryError otherwise.
+ */
+
+typedef struct bridge_webhooks_post_result *(*bridge_webhooks_post_fn)(
+	void *ctx, const char *url, const struct sp_bytes *body, const sp_val *headers);
+
+/**
+ * @brief One unit of scheduled work.
+ *
+ * A task that wants another attempt schedules itself again. An error it
+ * leaves pending is counted and logged by its type only, then dropped.
+ *
+ * @param ctx  The task's own state.
+ */
+
+typedef void (*bridge_webhooks_task_fn)(void *ctx);
 
 /**
  * @brief Limits and identity of one delivery attempt.
@@ -80,7 +119,7 @@ extern const double bridge_webhooks_backoff[BRIDGE_WEBHOOKS_BACKOFF_LEN];
  * @return The six BRIDGE_WEBHOOKS_ category values; shared, never modified.
  */
 
-const struct sp_strv *bridge_webhooks_categories(void);
+const Strv *bridge_webhooks_categories(void);
 
 /**
  * @brief One attempt that reached no 2xx.
@@ -117,7 +156,7 @@ struct sp_bytes *bridge_webhooks_parse_secret(const char *value);
  * @return "v1,<base64>" for each key, joined by one space.
  */
 
-char *bridge_webhooks_sign(const struct sp_vec *keys, const char *message_id,
+char *bridge_webhooks_sign(const Vec *keys, const char *message_id,
 			   const char *timestamp, const struct sp_bytes *body);
 
 /**
@@ -133,7 +172,7 @@ char *bridge_webhooks_sign(const struct sp_vec *keys, const char *message_id,
  *         webhook-timestamp, webhook-signature, X-MCP-Subscription-Id.
  */
 
-sp_val *bridge_webhooks_signed_headers(const struct sp_vec *keys, const char *message_id,
+sp_val *bridge_webhooks_signed_headers(const Vec *keys, const char *message_id,
 				       const char *subscription_id,
 				       const struct sp_bytes *body, const sp_val *now);
 
@@ -148,7 +187,7 @@ sp_val *bridge_webhooks_signed_headers(const struct sp_vec *keys, const char *me
  * @return True when the host is allowed.
  */
 
-bool bridge_webhooks_host_allowed(const char *host, const struct sp_strv *hosts);
+bool bridge_webhooks_host_allowed(const char *host, const Strv *hosts);
 
 /**
  * @brief The parts of a callback URL that a delivery uses.
@@ -177,7 +216,7 @@ struct bridge_webhooks_url {
  */
 
 struct bridge_webhooks_url *bridge_webhooks_check_callback_url(const char *url,
-							       const struct sp_strv *hosts);
+							       const Strv *hosts);
 
 /**
  * @brief Tells whether a delivery may connect to an address.
@@ -196,19 +235,6 @@ struct bridge_webhooks_url *bridge_webhooks_check_callback_url(const char *url,
 bool bridge_webhooks_address_allowed(const char *address, bool allow_private);
 
 /**
- * @brief Resolves a host name for a delivery.
- *
- * @param ctx   The resolver's own state.
- * @param host  The name to resolve.
- * @param port  The port the connection will go to.
- * @return Every address answered, as literals, in the order answered; NULL
- *         with a pending OSError when the name does not resolve.
- */
-
-typedef struct sp_strv *(*bridge_webhooks_resolver_fn)(void *ctx, const char *host,
-							int64_t port);
-
-/**
  * @brief What a 2xx endpoint answered.
  */
 
@@ -216,19 +242,6 @@ struct bridge_webhooks_post_result {
 	int64_t status;
 	struct sp_bytes answer;	/**< At most BRIDGE_WEBHOOKS_MAX_RESPONSE bytes. */
 };
-
-/**
- * @brief Posts one body in place of the transport's own HTTPS exchange.
- *
- * @param ctx      The replacement's own state.
- * @param url      The callback URL.
- * @param body     The bytes to post.
- * @param headers  Dict of header name to value.
- * @return The 2xx answer; NULL with a pending DeliveryError otherwise.
- */
-
-typedef struct bridge_webhooks_post_result *(*bridge_webhooks_post_fn)(
-	void *ctx, const char *url, const struct sp_bytes *body, const sp_val *headers);
 
 /**
  * @brief What a transport is built with; a zeroed one gives the defaults.
@@ -240,7 +253,7 @@ struct bridge_webhooks_transport_opts {
 	double timeout;				/**< 0: BRIDGE_WEBHOOKS_TIMEOUT. */
 	bridge_webhooks_resolver_fn resolver;	/**< NULL: the system's resolver. */
 	void *resolver_ctx;
-	const struct sp_strv *hosts;		/**< Allowed hosts; NULL for any. */
+	const Strv *hosts;		/**< Allowed hosts; NULL for any. */
 };
 
 /**
@@ -248,15 +261,32 @@ struct bridge_webhooks_transport_opts {
  *        request forgery at every connection.
  */
 
-struct bridge_webhooks_transport {
+class BridgeWebhooksTransport {
+public:
 	bool allow_private;
 	const char *ca_file;		/**< CA bundle certificates are checked against. */
 	double timeout;			/**< Seconds, for the connection and the answer. */
 	bridge_webhooks_resolver_fn resolver;
 	void *resolver_ctx;
-	struct sp_strv *hosts;
+	Strv *hosts;
 	bridge_webhooks_post_fn post;	/**< Replaces the HTTPS exchange; NULL normally. */
 	void *post_ctx;
+
+	/**
+	 * @brief Picks the address a delivery connects to.
+	 *
+	 * Every address the name resolves to must be allowed, so that a mixed answer
+	 * cannot slip an internal one past the check. An IP literal is its own
+	 * answer.
+	 *
+	 * @param host  The URL's host name or IP literal.
+	 * @param port  The port the connection will go to.
+	 * @return The first address; NULL with a pending error.
+	 * @exception DeliveryError "connection_refused" when the name does not
+	 *            resolve or an answer is not an allowed address.
+	 */
+
+	char *resolve(const char *host, int64_t port);
 };
 
 /**
@@ -266,26 +296,8 @@ struct bridge_webhooks_transport {
  * @return The transport.
  */
 
-struct bridge_webhooks_transport *
+BridgeWebhooksTransport *
 bridge_webhooks_transport_new(const struct bridge_webhooks_transport_opts *opts);
-
-/**
- * @brief Picks the address a delivery connects to.
- *
- * Every address the name resolves to must be allowed, so that a mixed answer
- * cannot slip an internal one past the check. An IP literal is its own
- * answer.
- *
- * @param self  The transport.
- * @param host  The URL's host name or IP literal.
- * @param port  The port the connection will go to.
- * @return The first address; NULL with a pending error.
- * @exception DeliveryError "connection_refused" when the name does not
- *            resolve or an answer is not an allowed address.
- */
-
-char *bridge_webhooks_transport_resolve(struct bridge_webhooks_transport *self,
-					const char *host, int64_t port);
 
 /**
  * @brief Posts one body to a callback URL.
@@ -304,19 +316,8 @@ char *bridge_webhooks_transport_resolve(struct bridge_webhooks_transport *self,
  */
 
 struct bridge_webhooks_post_result *
-bridge_webhooks_transport_post(struct bridge_webhooks_transport *self, const char *url,
+bridge_webhooks_transport_post(BridgeWebhooksTransport *self, const char *url,
 			       const struct sp_bytes *body, const sp_val *headers);
-
-/**
- * @brief One unit of scheduled work.
- *
- * A task that wants another attempt schedules itself again. An error it
- * leaves pending is counted and logged by its type only, then dropped.
- *
- * @param ctx  The task's own state.
- */
-
-typedef void (*bridge_webhooks_task_fn)(void *ctx);
 
 /**
  * @brief A bounded schedule of tasks, run when due by a few worker threads.
@@ -326,71 +327,67 @@ typedef void (*bridge_webhooks_task_fn)(void *ctx);
  * refusal is counted, never waited on.
  */
 
-struct dispatcher {
-	struct sp_vec *heap;	/**< Pending tasks, earliest due first. */
+class Dispatcher {
+public:
+	Vec *heap;	/**< Pending tasks, earliest due first. */
 	int64_t seq;		/**< Orders tasks due at the same time. */
-	struct sp_cond *lock;	/**< Guards all of it; notified when the schedule changes. */
+	Cond *lock;	/**< Guards all of it; notified when the schedule changes. */
 	int64_t limit;
 	bool stopping;
 	int64_t running;	/**< Tasks being run right now. */
 	int64_t dropped;	/**< Tasks refused: schedule full, or closing. */
 	int64_t failed;		/**< Tasks that ended with an error. */
-	struct sp_vec *threads;	/**< The workers (struct sp_thread *). */
+	Vec *threads;	/**< The workers (Thread *). */
+
+	/**
+	 * @brief Creates a schedule and starts its workers.
+	 *
+	 * @param workers  Number of worker threads; BRIDGE_WEBHOOKS_WORKERS usually.
+	 * @param limit    Most tasks pending at once; BRIDGE_WEBHOOKS_MAX_PENDING
+	 *                 usually.
+	 * @param name     Prefix of the workers' thread names; NULL for "events".
+	 * @return The schedule.
+	 */
+
+	static Dispatcher *create(int64_t workers, int64_t limit, const char *name);
+
+	/**
+	 * @brief Schedules a task to run after a delay.
+	 *
+	 * @param task   The work.
+	 * @param ctx    Passed to the task.
+	 * @param delay  Seconds from now; a negative one reads as 0.
+	 * @return False when the schedule is full or closing: the task is dropped.
+	 */
+
+	bool schedule(bridge_webhooks_task_fn task, void *ctx, double delay);
+
+	/**
+	 * @brief Counts the tasks waiting or running.
+	 *
+	 * @return Their number.
+	 */
+
+	int64_t pending();
+
+	/**
+	 * @brief Waits until nothing is due or running.
+	 *
+	 * Work scheduled for later is not waited on.
+	 *
+	 * @param timeout  Seconds to wait at most (10 for a test, a few at shutdown).
+	 * @return False when the wait timed out with work still due or running.
+	 */
+
+	bool idle(double timeout);
+
+	/**
+	 * @brief Stops the workers and drops what is still pending.
+	 *
+	 * @param timeout  Seconds each worker is given to end its task (2 usually).
+	 */
+
+	void close(double timeout);
 };
-
-/**
- * @brief Creates a schedule and starts its workers.
- *
- * @param workers  Number of worker threads; BRIDGE_WEBHOOKS_WORKERS usually.
- * @param limit    Most tasks pending at once; BRIDGE_WEBHOOKS_MAX_PENDING
- *                 usually.
- * @param name     Prefix of the workers' thread names; NULL for "events".
- * @return The schedule.
- */
-
-struct dispatcher *dispatcher_new(int64_t workers, int64_t limit, const char *name);
-
-/**
- * @brief Schedules a task to run after a delay.
- *
- * @param self   The schedule.
- * @param task   The work.
- * @param ctx    Passed to the task.
- * @param delay  Seconds from now; a negative one reads as 0.
- * @return False when the schedule is full or closing: the task is dropped.
- */
-
-bool dispatcher_schedule(struct dispatcher *self, bridge_webhooks_task_fn task, void *ctx,
-			 double delay);
-
-/**
- * @brief Counts the tasks waiting or running.
- *
- * @param self  The schedule.
- * @return Their number.
- */
-
-int64_t dispatcher_pending(struct dispatcher *self);
-
-/**
- * @brief Waits until nothing is due or running.
- *
- * Work scheduled for later is not waited on.
- *
- * @param self     The schedule.
- * @param timeout  Seconds to wait at most (10 for a test, a few at shutdown).
- * @return False when the wait timed out with work still due or running.
- */
-
-bool dispatcher_idle(struct dispatcher *self, double timeout);
-
-/**
- * @brief Stops the workers and drops what is still pending.
- *
- * @param self     The schedule.
- * @param timeout  Seconds each worker is given to end its task (2 usually).
- */
-
-void dispatcher_close(struct dispatcher *self, double timeout);
 
 #endif

@@ -14,9 +14,9 @@
  * @return The record, executed, with a command key and an environment key.
  */
 
-static struct tool_record *terminal(const char *command, int64_t code)
+static ToolRecord *terminal(const char *command, int64_t code)
 {
-	struct tool_record *item = tool_record_new("c1", "terminal", spv_dict(), "{}", true);
+	ToolRecord *item = ToolRecord::create("c1", "terminal", spv_dict(), "{}", true);
 
 	item->command = command;
 	item->exit_code = spv_int(code);
@@ -32,16 +32,16 @@ static struct tool_record *terminal(const char *command, int64_t code)
 
 static void test_possibly_masked(void)
 {
-	struct tool_record *item = terminal("make", 0);
+	ToolRecord *item = terminal("make", 0);
 
-	SP_EXPECT(causal_review_possibly_masked(terminal("make test; echo done", 0)));
-	SP_EXPECT(causal_review_possibly_masked(terminal("make || true", 0)));
-	SP_EXPECT(!causal_review_possibly_masked(terminal("make && echo ok", 0)));
-	SP_EXPECT(!causal_review_possibly_masked(terminal("ls 'a;b'", 0)));
-	SP_EXPECT(!causal_review_possibly_masked(terminal("echo 'unterminated", 0)));
-	SP_EXPECT(!causal_review_possibly_masked(terminal("make; echo x", 1)));
+	SP_EXPECT(CausalReview::possibly_masked(terminal("make test; echo done", 0)));
+	SP_EXPECT(CausalReview::possibly_masked(terminal("make || true", 0)));
+	SP_EXPECT(!CausalReview::possibly_masked(terminal("make && echo ok", 0)));
+	SP_EXPECT(!CausalReview::possibly_masked(terminal("ls 'a;b'", 0)));
+	SP_EXPECT(!CausalReview::possibly_masked(terminal("echo 'unterminated", 0)));
+	SP_EXPECT(!CausalReview::possibly_masked(terminal("make; echo x", 1)));
 	item->result = "{\"hint\": \"exit_code 0 here, beware\"}";
-	SP_EXPECT(causal_review_possibly_masked(item));
+	SP_EXPECT(CausalReview::possibly_masked(item));
 	SP_EXPECT(!sp_err());
 }
 
@@ -51,27 +51,27 @@ static void test_possibly_masked(void)
 
 static void test_observe(void)
 {
-	struct causal_review *review = causal_review_new(NULL);
-	struct comparison *c;
-	struct tool_record *refused;
+	CausalReview *review = CausalReview::create(NULL);
+	Comparison *c;
+	ToolRecord *refused;
 
-	c = causal_review_observe(review, terminal("make", 2), 1, 1);
+	c = review->observe(terminal("make", 2), 1, 1);
 	SP_EXPECT_STR(c->kind, "initial_failure");
-	SP_EXPECT_STR(comparison_environment(c), "unknown");
-	c = causal_review_observe(review, terminal("make", 2), 1, 1);
+	SP_EXPECT_STR(c->environment(), "unknown");
+	c = review->observe(terminal("make", 2), 1, 1);
 	SP_EXPECT_STR(c->kind, "repeated_failure");
 	SP_EXPECT_STR(
-		sp_json_dumps(comparison_metadata(c)),
+		sp_json_dumps(c->metadata()),
 		"{\"comparison\": \"repeated_failure\", \"call_id\": \"c1\", \"exit_code\": 2, "
 		"\"generation_before\": 1, \"generation_after\": 1, \"previous_call_id\": "
 		"\"c1\", \"previous_exit_code\": 2, \"previous_generation_before\": 1, "
 		"\"previous_generation_after\": 1, \"environment\": \"same_snapshot\"}");
-	SP_EXPECT(causal_review_observe(review, terminal("make", 2), 1, 1) == NULL);
-	c = causal_review_observe(review, terminal("make", 0), 1, 2);
+	SP_EXPECT(review->observe(terminal("make", 2), 1, 1) == NULL);
+	c = review->observe(terminal("make", 0), 1, 2);
 	SP_EXPECT_STR(c->kind, "transition");
-	c = causal_review_observe(review, terminal("make", 1), 2, 2);
+	c = review->observe(terminal("make", 1), 2, 2);
 	SP_EXPECT_STR(
-		comparison_diagnostic(c),
+		c->diagnostic(),
 		"Causal review: the same command, requested starting directory and timeout "
 		"produced exit 0 then 1 (observed generations 1→2, 2→2; carried shell "
 		"environment: same_snapshot). This is an observed exit-status transition, not "
@@ -82,7 +82,7 @@ static void test_observe(void)
 
 	refused = terminal("make", 0);
 	refused->refused = true;
-	c = causal_review_observe(review, refused, 0, 0);
+	c = review->observe(refused, 0, 0);
 	SP_EXPECT_STR(c->kind, "not_executed");
 	SP_EXPECT(c->current->exit_code == NULL);
 }

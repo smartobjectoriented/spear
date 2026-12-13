@@ -12,7 +12,7 @@
 
 struct fake_runner {
 	const char *output;
-	const struct sp_strv *argv;   /**< Last command run. */
+	const Strv *argv;   /**< Last command run. */
 };
 
 /**
@@ -25,7 +25,7 @@ struct fake_runner {
  * @return A successful result carrying the output.
  */
 
-static struct training_launcher_command_result *fake_run(void *self, const struct sp_strv *argv,
+static struct training_launcher_command_result *fake_run(void *self, const Strv *argv,
 							 const char *input_text, int64_t timeout)
 {
 	struct fake_runner *fake = static_cast<struct fake_runner*>(self);
@@ -47,10 +47,10 @@ static struct training_launcher_command_result *fake_run(void *self, const struc
  * @return The launcher.
  */
 
-static struct ssh_training_launcher *make_launcher(struct fake_runner *fake)
+static SshTrainingLauncher *make_launcher(struct fake_runner *fake)
 {
-	struct training_execution_configuration *config = training_execution_configuration_new();
-	struct training_launcher_command_runner *runner = training_launcher_command_runner_new();
+	TrainingExecutionConfiguration *config = TrainingExecutionConfiguration::create();
+	TrainingLauncherCommandRunner *runner = TrainingLauncherCommandRunner::create();
 
 	config->host = "gpu.example";
 	config->remote_root = "/srv/spear";
@@ -67,9 +67,9 @@ static struct ssh_training_launcher *make_launcher(struct fake_runner *fake)
  * @return The job.
  */
 
-static struct training_job *make_job(void)
+static TrainingJob *make_job(void)
 {
-	struct training_job *job = training_job_new();
+	TrainingJob *job = TrainingJob::create();
 
 	job->job_id = JOB_ID;
 	job->remote_job_directory = REMOTE;
@@ -88,14 +88,14 @@ static struct training_job *make_job(void)
 static void expect_status(const char *output, const char *expected)
 {
 	struct fake_runner fake = { .output = output };
-	struct status_result *result = ssh_training_launcher_status(make_launcher(&fake),
+	StatusResult *result = make_launcher(&fake)->status(
 								     make_job());
 
 	SP_EXPECT(result != NULL);
-	SP_EXPECT(result && spv_eq(status_result_to_val(result), sp_json_loads(expected)));
+	SP_EXPECT(result && spv_eq(result->to_val(), sp_json_loads(expected)));
 
-	if (result && !spv_eq(status_result_to_val(result), sp_json_loads(expected)))
-		fprintf(stderr, "  got: %s\n", sp_json_dumps(status_result_to_val(result)));
+	if (result && !spv_eq(result->to_val(), sp_json_loads(expected)))
+		fprintf(stderr, "  got: %s\n", sp_json_dumps(result->to_val()));
 }
 
 /**
@@ -131,7 +131,7 @@ static void test_status(void)
 		      "\"metrics\": {}, \"output_reference\": \"" REMOTE "/output\", "
 		      "\"process_running\": false, \"started_at\": null, \"terminal\": true}");
 
-	ssh_training_launcher_status(make_launcher(&fake), make_job());
+	make_launcher(&fake)->status(make_job());
 	SP_EXPECT_STR(sp_join(" ", fake.argv),
 		      "ssh -- gpu.example sh -s -- /srv/spear " JOB_ID " " REMOTE " 123");
 }
@@ -142,13 +142,13 @@ static void test_status(void)
 
 static void test_validation(void)
 {
-	struct training_execution_configuration *config = training_execution_configuration_new();
+	TrainingExecutionConfiguration *config = TrainingExecutionConfiguration::create();
 	struct fake_runner fake = { .output = "" };
 
-	SP_EXPECT_STR(training_launcher_validate_source_model_revision(
+	SP_EXPECT_STR(TrainingLauncher::validate_source_model_revision(
 			      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
 		      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-	SP_EXPECT(!training_launcher_validate_source_model_revision("main"));
+	SP_EXPECT(!TrainingLauncher::validate_source_model_revision("main"));
 	SP_EXPECT_STR(sp_err_msg(),
 		      "source model revision must be an immutable 40-64 character commit hash");
 	sp_err_clear();
@@ -156,16 +156,16 @@ static void test_validation(void)
 	config->inference_service_type = "disabled";
 	config->remote_root = "/srv";
 	config->host = "a b";
-	SP_EXPECT_INT(training_execution_configuration_validate(config), -1);
+	SP_EXPECT_INT(config->validate(), -1);
 	SP_EXPECT_STR(sp_err_msg(), "unsafe SSH host");
 	sp_err_clear();
 	config->host = "h";
 	config->remote_root = "rel";
-	SP_EXPECT_INT(training_execution_configuration_validate(config), -1);
+	SP_EXPECT_INT(config->validate(), -1);
 	SP_EXPECT_STR(sp_err_msg(), "unsafe remote training root");
 	sp_err_clear();
 
-	SP_EXPECT_STR(ssh_training_launcher_remote_directory(make_launcher(&fake), JOB_ID), REMOTE);
+	SP_EXPECT_STR(make_launcher(&fake)->remote_directory(JOB_ID), REMOTE);
 }
 
 /**

@@ -62,11 +62,11 @@ static struct {
 	const char *default_history_file;
 	const char *memories_file;
 	const char *conversation;
-	struct workspace *workspace;
+	Workspace *workspace;
 	enum execution_mode execution_mode;
-	struct capability_policy *capability_policy;
+	CapabilityPolicy *capability_policy;
 	bool bypass_permissions;
-	struct command_policy *command_policy;
+	CommandPolicy *command_policy;
 	struct tool_runtime_command_runner *command_runner;
 } st;
 
@@ -76,9 +76,9 @@ static struct {
  * @return The arguments.
  */
 
-static struct sp_strv *program_args(void)
+static Strv *program_args(void)
 {
-	return sp_strv_slice(sp_app_argv(), 1, SP_END);
+	return Strv::slice(sp_app_argv(), 1, SP_END);
 }
 
 /**
@@ -114,7 +114,7 @@ static int init_body(void)
 {
 	const char *name = sp_strip(sp_or(getenv("SPEAR_SESSION"), ""));
 	struct tool_runtime_command_runner_opts runner = { 0 };
-	struct sp_strv *args;
+	Strv *args;
 	char *cwd, *base;
 	sp_val *spec;
 
@@ -150,10 +150,10 @@ static int init_body(void)
 	st.execution_mode = session_workspace_execution_mode_from_argv(args);
 	st.capability_policy = session_workspace_capability_policy_from_argv(args);
 	st.bypass_permissions = st.execution_mode == EXECUTION_MODE_AUTO;
-	st.command_policy = command_policy_new(st.capability_policy, NULL);
+	st.command_policy = CommandPolicy::create(st.capability_policy, NULL);
 	runner.timeout_seconds = 45;
 	runner.max_output_chars = 10000;
-	runner.sandbox = bubblewrap_sandbox_new(NULL);
+	runner.sandbox = BubblewrapSandbox::create(NULL);
 	st.command_runner = tool_runtime_command_runner_new(&runner);
 
 	return 0;
@@ -227,9 +227,9 @@ const char *session_workspace_sandbox_mount(void)
 	ensure_init();
 
 	if (!st.workspace)
-		return sandbox_spec_new()->workspace_mount;
+		return SandboxSpec::create()->workspace_mount;
 
-	return workspace_effective_mount_root(st.workspace->root, NULL);
+	return Workspace::effective_mount_root(st.workspace->root, NULL);
 }
 
 /**
@@ -238,7 +238,7 @@ const char *session_workspace_sandbox_mount(void)
  * @return The workspace; NULL before a project is bound.
  */
 
-struct workspace *session_workspace_workspace(void)
+Workspace *session_workspace_workspace(void)
 {
 	ensure_init();
 
@@ -251,7 +251,7 @@ struct workspace *session_workspace_workspace(void)
  * @param workspace  New workspace; may be NULL.
  */
 
-void session_workspace_set_workspace(struct workspace *workspace)
+void session_workspace_set_workspace(Workspace *workspace)
 {
 	ensure_init();
 	st.workspace = workspace;
@@ -266,9 +266,9 @@ void session_workspace_set_workspace(struct workspace *workspace)
 
 char *session_workspace_extra_roots_note(void)
 {
-	const char *mount, *neutral = sandbox_spec_new()->workspace_mount;
-	struct sp_strv *items = sp_strv_new();
-	struct sp_map *mounts;
+	const char *mount, *neutral = SandboxSpec::create()->workspace_mount;
+	Strv *items = Strv::create();
+	Map *mounts;
 
 	ensure_init();
 
@@ -276,12 +276,11 @@ char *session_workspace_extra_roots_note(void)
 		return sp_strdup("");
 
 	mount = session_workspace_sandbox_mount();
-	mounts = workspace_mount_map(st.workspace, mount, !sp_streq(mount, neutral));
+	mounts = st.workspace->mount_map(mount, !sp_streq(mount, neutral));
 
 	if (!sp_streq(mount, neutral)) {
 		for (size_t i = 0; i < st.workspace->extra_roots->len; i++)
-			sp_strv_push(items, sp_fmt("`%s`", (const char *)sp_map_get(
-							      mounts, st.workspace->extra_roots->items[i])));
+			items->push(sp_fmt("`%s`", (const char *)mounts->get(st.workspace->extra_roots->items[i])));
 
 		return sp_fmt(" Other declared trees are writable too, at their own paths: "
 			      "%s. Those paths work in bash AND in "
@@ -290,13 +289,13 @@ char *session_workspace_extra_roots_note(void)
 	}
 
 	for (size_t i = 0; i < st.workspace->extra_roots->len; i++) {
-		const char *inside = static_cast<const char*>(sp_map_get(mounts, st.workspace->extra_roots->items[i]));
-		struct sp_strv *parts = sp_rsplit_n(inside, "/", 1);
+		const char *inside = static_cast<const char*>(mounts->get(st.workspace->extra_roots->items[i]));
+		Strv *parts = sp_rsplit_n(inside, "/", 1);
 
-		sp_strv_push(items, parts->items[parts->len - 1]);
+		items->push(parts->items[parts->len - 1]);
 	}
 
-	sp_strv_sort(items);
+	items->sort();
 
 	return sp_fmt(" Other declared trees are writable too, each mounted at "
 		      "`%ss/<name>`: %s. That path works in bash AND "
@@ -342,18 +341,18 @@ const char *session_workspace_enclosing_build_tree(const char *start)
  * @return Their paths, in registry order.
  */
 
-struct sp_strv *session_workspace_corpus_roots(void)
+Strv *session_workspace_corpus_roots(void)
 {
 	sp_val *projects = corpus_registry_load_projects();
-	struct sp_strv *roots = sp_strv_new();
+	Strv *roots = Strv::create();
 	const char *key;
 	sp_val *spec;
 
 	SPV_DICT_FOREACH(projects, key, spec) {
 		if (!spv_has(spec, "path"))
-			return static_cast<struct sp_strv*>(sp_raise(&KeyError, "'path'"));
+			return static_cast<Strv*>(sp_raise(&KeyError, "'path'"));
 
-		sp_strv_push(roots, spv_to_str(spv_get(spec, "path")));
+		roots->push(spv_to_str(spv_get(spec, "path")));
 	}
 
 	(void)key;
@@ -392,8 +391,8 @@ static const char *spec_key(const sp_val *spec, const char *key)
 
 int session_workspace_set_project(const sp_val *spec)
 {
-	struct sp_strv *args = program_args();
-	struct sp_strv *extra = sp_strv_new();
+	Strv *args = program_args();
+	Strv *extra = Strv::create();
 	const char *name, *path, *kind, *tag, *memories;
 	sp_val *collection;
 	char *cwd;
@@ -422,32 +421,32 @@ int session_workspace_set_project(const sp_val *spec)
 
 	/* The launch directory is the primary root; the registered corpora are extra roots. */
 
-	if (!sp_strv_contains(args, "--single-root")) {
-		struct sp_strv *corpora = session_workspace_corpus_roots();
+	if (!args->contains("--single-root")) {
+		Strv *corpora = session_workspace_corpus_roots();
 		const char *tree;
 
 		if (!corpora)
 			return -1;
 
-		sp_strv_extend(extra, corpora);
+		extra->extend(corpora);
 		tree = session_workspace_enclosing_build_tree(st.project_root);
 
 		if (tree)
-			sp_strv_push(extra, tree);
+			extra->push(tree);
 	}
 
-	st.workspace = workspace_from_path(st.project_root,
-					   sp_strv_contains(args, "--allow-absolute-paths"), extra);
+	st.workspace = Workspace::from_path(st.project_root,
+					   args->contains("--allow-absolute-paths"), extra);
 
 	if (!st.workspace)
 		return -1;
 
 	if (st.command_policy)
-		command_policy_bind_workspace(st.command_policy, st.workspace);
+		st.command_policy->bind_workspace(st.workspace);
 
 	/* What the trees hold now is what the session did not create. */
 
-	provenance_capture(workspace_roots(st.workspace), true, pin_pristine_then, NULL);
+	provenance_capture(st.workspace->roots(), true, pin_pristine_then, NULL);
 	kind = spec_key(spec, "kind");
 
 	if (!kind)
@@ -692,7 +691,7 @@ void session_workspace_set_conversation(const char *name)
  * @return The mode.
  */
 
-enum execution_mode session_workspace_execution_mode_from_argv(const struct sp_strv *argv)
+enum execution_mode session_workspace_execution_mode_from_argv(const Strv *argv)
 {
 	enum execution_mode mode = EXECUTION_MODE_SAFE;
 
@@ -719,13 +718,13 @@ enum execution_mode session_workspace_execution_mode_from_argv(const struct sp_s
  * @return The default capability policy, without the network when asked.
  */
 
-struct capability_policy *session_workspace_capability_policy_from_argv(const struct sp_strv *argv)
+CapabilityPolicy *session_workspace_capability_policy_from_argv(const Strv *argv)
 {
-	struct capability_policy *policy =
-		(struct capability_policy *)tool_primitives_default_capability_policy();
+	CapabilityPolicy *policy =
+		(CapabilityPolicy *)tool_primitives_default_capability_policy();
 
-	if (argv && sp_strv_contains(argv, "--no-network"))
-		policy = capability_policy_without_network(policy);
+	if (argv && argv->contains("--no-network"))
+		policy = policy->without_network();
 
 	return policy;
 }
@@ -761,7 +760,7 @@ void session_workspace_set_execution_mode(enum execution_mode mode)
  * @return The policy.
  */
 
-struct capability_policy *session_workspace_capability_policy(void)
+CapabilityPolicy *session_workspace_capability_policy(void)
 {
 	ensure_init();
 
@@ -807,7 +806,7 @@ const char *session_workspace_resolve_path(const char *path)
 {
 	ensure_init();
 
-	return workspace_resolve(st.workspace, clean_path(path), false);
+	return st.workspace->resolve(clean_path(path), false);
 }
 
 /**
@@ -825,7 +824,7 @@ const char *session_workspace_resolve_path(const char *path)
 const char *session_workspace_outside_read(const char *path)
 {
 	const char *value, *refusal = "";
-	struct sp_strv *secrets;
+	Strv *secrets;
 	char *literal, *prefix;
 
 	ensure_init();
@@ -835,7 +834,7 @@ const char *session_workspace_outside_read(const char *path)
 		return NULL;
 
 	literal = sp_path_normpath(value);
-	command_policy_outside_read_target(st.command_policy, literal, &refusal);
+	st.command_policy->outside_read_target(literal, &refusal);
 
 	if (sp_err())
 		return NULL;
@@ -843,7 +842,7 @@ const char *session_workspace_outside_read(const char *path)
 	if (!sp_empty(refusal))
 		return static_cast<const char*>(sp_raise(&PathPolicyError, "%s", refusal));
 
-	secrets = command_policy_credential_paths();
+	secrets = CommandPolicy::credential_paths();
 	prefix = sp_cat(sp_rstrip_chars(literal, "/"), "/", NULL);
 
 	for (size_t i = 0; secrets && i < secrets->len; i++)
@@ -955,7 +954,7 @@ char *session_workspace_safe_mode_refusal(const char *action)
  * @return False for a read-only turn and in safe mode.
  */
 
-bool session_workspace_mutation_permitted(const struct agent_context *agent_context)
+bool session_workspace_mutation_permitted(const AgentContext *agent_context)
 {
 	ensure_init();
 
@@ -995,10 +994,10 @@ static void audit_lost(const char *action)
  */
 
 static int audit(const char *action, enum execution_mode mode, sp_val *approved,
-		 const struct tool_result *result,
+		 const ToolResult *result,
 		 const struct audit_logger_record_mutation_opts *opts)
 {
-	return audit_logger_record_mutation(chat_settings_audit_logger(), action, mode,
+	return chat_settings_audit_logger()->record_mutation(action, mode,
 					    st.workspace, approved, result, opts);
 }
 
@@ -1012,15 +1011,15 @@ static int audit(const char *action, enum execution_mode mode, sp_val *approved,
  * @return The refusal; NULL when the mutation may proceed.
  */
 
-struct tool_result *session_workspace_authorize_mutation(const char *prompt, const char *action,
-							 const struct sp_strv *paths,
+ToolResult *session_workspace_authorize_mutation(const char *prompt, const char *action,
+							 const Strv *paths,
 							 const char *command)
 {
 	struct audit_logger_record_mutation_opts opts = { 0 };
-	struct tool_result *result;
+	ToolResult *result;
 
 	ensure_init();
-	result = tool_policy_authorize_mutation(tool_policy_new(st.execution_mode, approve_cb, NULL),
+	result = (ToolPolicy::create(st.execution_mode, approve_cb, NULL))->authorize_mutation(
 						prompt);
 
 	if (result) {
@@ -1048,19 +1047,19 @@ struct tool_result *session_workspace_authorize_mutation(const char *prompt, con
  */
 
 void session_workspace_audit_mutation_result(const char *action, const char *result_text,
-					     const struct sp_strv *paths, const char *command)
+					     const Strv *paths, const char *command)
 {
 	struct audit_logger_record_mutation_opts opts = { 0 };
-	struct tool_result *result;
+	ToolResult *result;
 
 	ensure_init();
 
 	if (sp_startswith(result_text, "OK:"))
-		result = tool_result_new("ok", sp_strip(result_text + 3));
+		result = ToolResult::create("ok", sp_strip(result_text + 3));
 	else if (sp_startswith(result_text, "CANCELLED"))
-		result = tool_result_new("cancelled", result_text);
+		result = ToolResult::create("cancelled", result_text);
 	else
-		result = tool_result_new("failed", sp_cpslice(result_text, 0, 500));
+		result = ToolResult::create("failed", sp_cpslice(result_text, 0, 500));
 
 	opts.paths = paths;
 	opts.command = command;
@@ -1078,7 +1077,7 @@ void session_workspace_audit_mutation_result(const char *action, const char *res
  */
 
 void session_workspace_audit_rejected_mutation(const char *action, const char *summary,
-					       const struct sp_strv *paths)
+					       const Strv *paths)
 {
 	struct audit_logger_record_mutation_opts opts = { 0 };
 
@@ -1086,7 +1085,7 @@ void session_workspace_audit_rejected_mutation(const char *action, const char *s
 	opts.paths = paths;
 
 	if (audit(action, st.execution_mode, spv_bool(false),
-		  tool_result_new("invalid_path", sp_cpslice(summary, 0, 500)), &opts) < 0)
+		  ToolResult::create("invalid_path", sp_cpslice(summary, 0, 500)), &opts) < 0)
 		audit_lost(action);
 }
 
@@ -1099,12 +1098,12 @@ void session_workspace_audit_rejected_mutation(const char *action, const char *s
  * @return The error categories.
  */
 
-const struct sp_set *session_workspace_router_mutation_denials(void)
+const Set *session_workspace_router_mutation_denials(void)
 {
-	static struct sp_set *denials;
+	static Set *denials;
 
 	if (!denials)
-		denials = sp_set_of("read_only_task", "execution_mode_denied",
+		denials = Set::of("read_only_task", "execution_mode_denied",
 				    "outside_requested_scope", WORK_PHASE_NO_AUTHORITY,
 				    WORK_PHASE_NO_IMPLEMENTATION, WORK_PHASE_NO_PLAN,
 				    WORK_PHASE_REVIEW_IS_READ_ONLY, NULL);
@@ -1158,7 +1157,7 @@ static const char *router_refusal_notice(const char *category)
  */
 
 bool session_workspace_announce_router_refusal(const char *name,
-					       const struct tool_result_envelope *envelope)
+					       const ToolResultEnvelope *envelope)
 {
 	const char *phrase = router_refusal_notice(envelope ? envelope->error_category : NULL);
 
@@ -1187,7 +1186,7 @@ bool session_workspace_announce_router_refusal(const char *name,
  */
 
 void session_workspace_audit_denied_mutation(const char *action, const char *summary,
-					     const struct sp_strv *paths)
+					     const Strv *paths)
 {
 	struct audit_logger_record_mutation_opts opts = { 0 };
 
@@ -1195,7 +1194,7 @@ void session_workspace_audit_denied_mutation(const char *action, const char *sum
 	opts.paths = paths;
 
 	if (audit(action, st.execution_mode, spv_bool(false),
-		  tool_result_new("denied", sp_cpslice(summary, 0, 500)), &opts) < 0)
+		  ToolResult::create("denied", sp_cpslice(summary, 0, 500)), &opts) < 0)
 		audit_lost(action);
 }
 
@@ -1203,7 +1202,7 @@ void session_workspace_audit_denied_mutation(const char *action, const char *sum
 
 struct find_walk {
 	const char *basename;
-	struct sp_strv *candidates;
+	Strv *candidates;
 };
 
 /**
@@ -1217,18 +1216,18 @@ struct find_walk {
 static int find_visit(void *ctx, struct sp_walk_entry *entry)
 {
 	struct find_walk *walk = static_cast<struct find_walk*>(ctx);
-	struct sp_strv *kept = sp_strv_new();
+	Strv *kept = Strv::create();
 	char *relative, *resolved;
 
 	for (size_t i = 0; i < entry->dirnames->len; i++)
 		if (!sp_streq(entry->dirnames->items[i], ".git") &&
 		    !sp_streq(entry->dirnames->items[i], "tmp"))
-			sp_strv_push(kept, entry->dirnames->items[i]);
+			kept->push(entry->dirnames->items[i]);
 
-	sp_strv_clear(entry->dirnames);
-	sp_strv_extend(entry->dirnames, kept);
+	entry->dirnames->clear();
+	entry->dirnames->extend(kept);
 
-	if (!sp_strv_contains(entry->filenames, walk->basename))
+	if (!entry->filenames->contains(walk->basename))
 		return 0;
 
 	/* The resolver takes a workspace-relative path; it stays the containment authority. */
@@ -1245,7 +1244,7 @@ static int find_visit(void *ctx, struct sp_walk_entry *entry)
 		return 0;
 	}
 
-	resolved = workspace_resolve(st.workspace, relative, false);
+	resolved = st.workspace->resolve(relative, false);
 
 	if (!resolved) {
 		if (!sp_err_is(&PathPolicyError))
@@ -1256,7 +1255,7 @@ static int find_visit(void *ctx, struct sp_walk_entry *entry)
 		return 0;
 	}
 
-	sp_strv_push(walk->candidates, resolved);
+	walk->candidates->push(resolved);
 
 	return 0;
 }
@@ -1291,7 +1290,7 @@ const char *session_workspace_find_file(const char *name)
 		return fpath;
 
 	walk.basename = sp_path_basename(sp_rstrip_chars(sp_or(name, ""), "/"));
-	walk.candidates = sp_strv_new();
+	walk.candidates = Strv::create();
 
 	if (sp_fs_walk_each(st.workspace->root, false, find_visit, &walk) < 0)
 		return NULL;
@@ -1344,7 +1343,7 @@ char *session_workspace_read_file(const char *path)
 		msg = sp_strdup(sp_err_msg());
 		sp_err_clear();
 		session_workspace_audit_rejected_mutation("edit_file", msg,
-							  sp_strv_of(path, NULL));
+							  Strv::of(path, NULL));
 
 		return sp_fmt("ERROR: %s", msg);
 	}
@@ -1382,10 +1381,10 @@ char *session_workspace_read_file(const char *path)
  * @return The pattern.
  */
 
-static struct sp_re *compiled(struct sp_re **slot, const char *pattern, int flags)
+static Re *compiled(Re **slot, const char *pattern, int flags)
 {
 	if (!*slot)
-		*slot = sp_re_compile(pattern, flags);
+		*slot = Re::compile(pattern, flags);
 
 	return *slot;
 }
@@ -1396,9 +1395,9 @@ static struct sp_re *compiled(struct sp_re **slot, const char *pattern, int flag
  * @return The pattern.
  */
 
-static struct sp_re *steering_export_re(void)
+static Re *steering_export_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, "^(?:GIT_(?!PAGER$)\\w+|XDG_\\w+|LD_\\w+|BASH_ENV|ENV|EDITOR|VISUAL)$",
 			0);
@@ -1411,22 +1410,21 @@ static struct sp_re *steering_export_re(void)
  * @return Name to value (const char *).
  */
 
-static struct sp_map *session_exports(const char *script)
+static Map *session_exports(const char *script)
 {
-	static struct sp_re *declare, *unescape;
-	struct sp_strv *lines = sp_splitlines(sp_or(script, ""), false);
-	struct sp_map *found = sp_map_new();
+	static Re *declare, *unescape;
+	Strv *lines = sp_splitlines(sp_or(script, ""), false);
+	Map *found = Map::create();
 
 	for (size_t i = 0; i < lines->len; i++) {
-		struct sp_match *m = sp_re_match(
-			compiled(&declare, "declare -x ([A-Za-z_]\\w*)(?:=\"((?:[^\"\\\\]|\\\\.)*)\")?$",
-				 0),
+		Match *m = compiled(&declare, "declare -x ([A-Za-z_]\\w*)(?:=\"((?:[^\"\\\\]|\\\\.)*)\")?$",
+				 0)->match(
 			lines->items[i]);
 
 		if (m)
-			sp_map_set(found, sp_match_group(m, 1),
-				   sp_re_sub(compiled(&unescape, "\\\\(.)", 0), "\\1",
-					     sp_or(sp_match_group(m, 2), ""), 0));
+			found->set(Match::group(m, 1),
+				   compiled(&unescape, "\\\\(.)", 0)->sub("\\1",
+					     sp_or(Match::group(m, 2), ""), 0));
 	}
 
 	return found;
@@ -1440,7 +1438,7 @@ static struct sp_map *session_exports(const char *script)
  * @return The host path.
  */
 
-static const char *host_path(const struct sp_map *aliases, const char *path)
+static const char *host_path(const Map *aliases, const char *path)
 {
 	const char *inside;
 	void *outside;
@@ -1470,42 +1468,42 @@ static const char *host_path(const struct sp_map *aliases, const char *path)
  * @return True when git is steered.
  */
 
-static bool git_is_steered(const char *cmd, const char *script, const struct sp_map *aliases)
+static bool git_is_steered(const char *cmd, const char *script, const Map *aliases)
 {
-	struct sandbox_spec *spec = sandbox_spec_new();
-	struct sp_map *exports = session_exports(script);
-	struct sp_strv *writable = workspace_roots(st.workspace);
-	struct sp_vec *stages;
-	struct sp_strv *entries;
+	SandboxSpec *spec = SandboxSpec::create();
+	Map *exports = session_exports(script);
+	Strv *writable = st.workspace->roots();
+	Vec *stages;
+	Strv *entries;
 	const char *name, *home, *path;
 	void *value;
 	int64_t gits = 0;
 	bool several;
 
 	SP_MAP_FOREACH(exports, name, value) {
-		if (sp_re_match(steering_export_re(), name))
+		if (steering_export_re()->match(name))
 			return true;
 	}
 
-	home = static_cast<const char*>(sp_map_has(exports, "HOME") ? sp_map_get(exports, "HOME") : spec->home);
+	home = static_cast<const char*>(exports->has("HOME") ? exports->get("HOME") : spec->home);
 
 	if (!sp_streq(home, spec->home))
 		return true;
 
-	sp_strv_push(writable, spec->home);
+	writable->push(spec->home);
 
 	SP_MAP_FOREACH(aliases, name, value) {
-		sp_strv_push(writable, static_cast<const char*>(value));
+		writable->push(static_cast<const char*>(value));
 	}
 
-	stages = command_policy_stage_argvs(st.command_policy, cmd, 0);
+	stages = st.command_policy->stage_argvs(cmd, 0);
 
 	for (size_t i = 0; stages && i < stages->len; i++)
-		if (sp_streq(((struct sp_strv *)stages->items[i])->items[0], "git"))
+		if (sp_streq(((Strv *)stages->items[i])->items[0], "git"))
 			gits++;
 
 	several = gits > 1;
-	path = static_cast<const char*>(sp_map_has(exports, "PATH") ? sp_map_get(exports, "PATH") : spec->path);
+	path = static_cast<const char*>(exports->has("PATH") ? exports->get("PATH") : spec->path);
 	entries = sp_split(path, ":");
 
 	for (size_t i = 0; i < entries->len; i++) {
@@ -1534,18 +1532,18 @@ static bool git_is_steered(const char *cmd, const char *script, const struct sp_
  * @return The aliases (const char *).
  */
 
-static struct sp_map *host_aliases(void)
+static Map *host_aliases(void)
 {
-	const char *mount = workspace_effective_mount_root(st.workspace->root, NULL);
-	struct sp_map *map = workspace_mount_map(st.workspace, mount,
-						 !sp_streq(mount, sandbox_spec_new()->workspace_mount));
-	struct sp_map *aliases = sp_map_new();
+	const char *mount = Workspace::effective_mount_root(st.workspace->root, NULL);
+	Map *map = st.workspace->mount_map(mount,
+						 !sp_streq(mount, SandboxSpec::create()->workspace_mount));
+	Map *aliases = Map::create();
 	const char *host;
 	void *inside;
 
 	SP_MAP_FOREACH(map, host, inside) {
 		if (!sp_streq(static_cast<const char*>(inside), host))
-			sp_map_set(aliases, static_cast<const char*>(inside), (void *)host);
+			aliases->set(static_cast<const char*>(inside), (void *)host);
 	}
 
 	return aliases;
@@ -1557,9 +1555,9 @@ static struct sp_map *host_aliases(void)
  * @return The pattern.
  */
 
-static struct sp_re *unread_word_re(void)
+static Re *unread_word_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, "[$`*?\\[\\]{}~]", 0);
 }
@@ -1568,7 +1566,7 @@ static struct sp_re *unread_word_re(void)
 
 struct stage_where {
 	const char *directory; /**< NULL once a `cd` names a place that cannot be read. */
-	struct sp_strv *argv;
+	Strv *argv;
 };
 
 /**
@@ -1580,26 +1578,26 @@ struct stage_where {
  * @return The stages (struct stage_where *).
  */
 
-static struct sp_vec *stages_where(const char *cmd, const char *cwd, const struct sp_map *aliases)
+static Vec *stages_where(const char *cmd, const char *cwd, const Map *aliases)
 {
-	struct sp_vec *stages = command_policy_stage_argvs(st.command_policy, cmd, 0);
-	struct sp_vec *out = sp_vec_new();
+	Vec *stages = st.command_policy->stage_argvs(cmd, 0);
+	Vec *out = Vec::create();
 	const char *directory = host_path(aliases, cwd);
 
 	for (size_t i = 0; stages && i < stages->len; i++) {
-		struct sp_strv *argv = static_cast<struct sp_strv*>(stages->items[i]);
+		Strv *argv = static_cast<Strv*>(stages->items[i]);
 		struct stage_where *where;
 
 		if (sp_streq(argv->items[0], "cd")) {
-			struct sp_strv *operands = sp_strv_new();
+			Strv *operands = Strv::create();
 
 			for (size_t k = 1; k < argv->len; k++)
 				if (!sp_streq(argv->items[k], "-P") && !sp_streq(argv->items[k], "-L") &&
 				    !sp_streq(argv->items[k], "--"))
-					sp_strv_push(operands, argv->items[k]);
+					operands->push(argv->items[k]);
 
 			if (!directory || operands->len != 1 ||
-			    sp_re_search(unread_word_re(), operands->items[0]))
+			    unread_word_re()->search(operands->items[0]))
 				directory = NULL;
 			else
 				directory = sp_path_normpath(sp_path_join(
@@ -1611,7 +1609,7 @@ static struct sp_vec *stages_where(const char *cmd, const char *cwd, const struc
 		where = SP_NEW(struct stage_where);
 		where->directory = directory;
 		where->argv = argv;
-		sp_vec_push(out, where);
+		out->push(where);
 	}
 
 	return out;
@@ -1626,9 +1624,9 @@ static struct sp_vec *stages_where(const char *cmd, const char *cwd, const struc
 
 static bool short_flags(const char *word)
 {
-	static struct sp_re *re;
+	static Re *re;
 
-	return sp_re_fullmatch(compiled(&re, "-[a-zA-Z]+", 0), word) != NULL;
+	return compiled(&re, "-[a-zA-Z]+", 0)->fullmatch(word) != NULL;
 }
 
 /**
@@ -1649,16 +1647,16 @@ static char *object_path(const char *path)
  * @return "KEY=VALUE" items.
  */
 
-static struct sp_strv *env_without_git(void)
+static Strv *env_without_git(void)
 {
 	sp_val *environ_ = sp_environ();
-	struct sp_strv *env = sp_strv_new();
+	Strv *env = Strv::create();
 	const char *key;
 	sp_val *value;
 
 	SPV_DICT_FOREACH(environ_, key, value) {
 		if (!sp_startswith(key, "GIT_"))
-			sp_strv_push(env, sp_fmt("%s=%s", key, spv_as_str(value)));
+			env->push(sp_fmt("%s=%s", key, spv_as_str(value)));
 	}
 
 	return env;
@@ -1677,30 +1675,30 @@ static struct sp_strv *env_without_git(void)
  * @return The refusal; "" when the command may run; NULL with a pending error.
  */
 
-static const char *git_clean_targets(const char *cmd, const char *cwd, struct sp_strv **targets)
+static const char *git_clean_targets(const char *cmd, const char *cwd, Strv **targets)
 {
 	static const char *unlisted =
 		"what this git clean would remove could not be listed, so it cannot run";
-	struct sp_map *aliases = host_aliases();
-	struct sp_vec *stages = stages_where(cmd, cwd, aliases);
+	Map *aliases = host_aliases();
+	Vec *stages = stages_where(cmd, cwd, aliases);
 
-	*targets = sp_strv_new();
+	*targets = Strv::create();
 
 	for (size_t s = 0; s < stages->len; s++) {
 		struct stage_where *where = static_cast<struct stage_where*>(stages->items[s]);
-		struct sp_strv *argv = where->argv, *directories = NULL, *arguments, *options, *run;
+		Strv *argv = where->argv, *directories = NULL, *arguments, *options, *run;
 		struct sp_proc_opts popts = { 0 };
 		struct sp_proc_result *listing;
 		const char *directory = where->directory, *sub = NULL;
-		struct sp_strv *lines;
+		Strv *lines;
 		bool dry = false;
 		ssize_t at;
 
 		if (!sp_streq(argv->items[0], "git"))
 			continue;
 
-		if (!command_policy_git_command(st.command_policy, argv, &sub, &directories)) {
-			if (sp_strv_contains(argv, "clean"))
+		if (!st.command_policy->git_command(argv, &sub, &directories)) {
+			if (argv->contains("clean"))
 				return "git clean with these options cannot be read here, so it cannot run";
 
 			continue;
@@ -1709,11 +1707,11 @@ static const char *git_clean_targets(const char *cmd, const char *cwd, struct sp
 		if (!sp_streq(sub, "clean"))
 			continue;
 
-		if (!directory || command_policy_steers_git(st.command_policy, cmd))
+		if (!directory || st.command_policy->steers_git(cmd))
 			return "what this git clean would remove cannot be read here, so it cannot run";
 
 		for (size_t i = 0; i < argv->len; i++)
-			if (sp_re_search(unread_word_re(), argv->items[i]))
+			if (unread_word_re()->search(argv->items[i]))
 				return "what this git clean would remove cannot be read here, so it "
 				       "cannot run";
 
@@ -1721,9 +1719,9 @@ static const char *git_clean_targets(const char *cmd, const char *cwd, struct sp
 			directory = sp_path_normpath(sp_path_join(
 				directory, host_path(aliases, directories->items[i]), NULL));
 
-		at = sp_strv_index(argv, "clean");
-		arguments = sp_strv_slice(argv, at + 1, SP_END);
-		options = sp_strv_new();
+		at = Strv::index(argv, "clean");
+		arguments = Strv::slice(argv, at + 1, SP_END);
+		options = Strv::create();
 
 		/* A dry run removes nothing. */
 
@@ -1751,11 +1749,11 @@ static const char *git_clean_targets(const char *cmd, const char *cwd, struct sp
 			if (sp_streq(word, "-q") || sp_streq(word, "--quiet"))
 				continue;
 
-			sp_strv_push(options, short_flags(word) ? sp_replace(word, "q", "") : word);
+			options->push(short_flags(word) ? sp_replace(word, "q", "") : word);
 		}
 
-		run = sp_strv_of("git", "-c", "core.fsmonitor=false", "clean", "-n", NULL);
-		sp_strv_extend(run, options);
+		run = Strv::of("git", "-c", "core.fsmonitor=false", "clean", "-n", NULL);
+		run->extend(options);
 		popts.cwd = directory;
 		popts.capture_output = true;
 		popts.text = true;
@@ -1800,7 +1798,7 @@ static const char *git_clean_targets(const char *cmd, const char *cwd, struct sp
 					      "session created",
 					      target_policy_deletion_set_refusal(refusal));
 
-			sp_strv_push(*targets, object_path(path));
+			(*targets)->push(object_path(path));
 		}
 	}
 
@@ -1817,14 +1815,14 @@ static const char *git_clean_targets(const char *cmd, const char *cwd, struct sp
  * @return A refusal naming the first object that was not; "" otherwise.
  */
 
-static const char *session_cleanup(const char *cmd, const char *cwd, struct sp_strv **targets)
+static const char *session_cleanup(const char *cmd, const char *cwd, Strv **targets)
 {
-	struct sp_vec *plan = command_policy_cleanup_plan(st.command_policy, cmd);
-	struct sp_strv *found = sp_strv_new();
-	struct sp_map *aliases;
+	Vec *plan = st.command_policy->cleanup_plan(cmd);
+	Strv *found = Strv::create();
+	Map *aliases;
 	const char *directory;
 
-	*targets = sp_strv_new();
+	*targets = Strv::create();
 
 	if (!plan)
 		return "";
@@ -1862,7 +1860,7 @@ static const char *session_cleanup(const char *cmd, const char *cwd, struct sp_s
 					      "a file from the start state is deleted with delete_file.",
 					      refusal);
 
-			sp_strv_push(found, object_path(path));
+			found->push(object_path(path));
 		}
 	}
 
@@ -1881,11 +1879,11 @@ static const char *session_cleanup(const char *cmd, const char *cwd, struct sp_s
  * @return A copy of the refusal with its summary replaced.
  */
 
-static struct tool_result *restricted_refusal(const struct tool_result *result,
-					      const struct sp_set *missing, const char *kind,
+static ToolResult *restricted_refusal(const ToolResult *result,
+					      const Set *missing, const char *kind,
 					      const char *reason)
 {
-	struct tool_result *copy = SP_NEW(struct tool_result);
+	ToolResult *copy = SP_NEW(ToolResult);
 	const char *advice = "";
 
 	if (sp_streq(kind, "request"))
@@ -1905,7 +1903,7 @@ static struct tool_result *restricted_refusal(const struct tool_result *result,
 		"required capabilities are not allowed: %s for this turn, "
 		"because %s. The session's %s mode does not "
 		"lift a limit the turn itself set. %s",
-		sp_join(", ", sp_set_sorted(missing)), reason,
+		sp_join(", ", missing->sorted()), reason,
 		execution_mode_str(st.execution_mode), advice));
 
 	return copy;
@@ -1917,9 +1915,9 @@ static struct tool_result *restricted_refusal(const struct tool_result *result,
  * @return The pattern.
  */
 
-static struct sp_re *session_cd_re(void)
+static Re *session_cd_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, "^builtin cd -- (.+) \\|\\| exit 126$", SP_RE_M);
 }
@@ -1948,12 +1946,12 @@ const char *session_workspace_session_start(const char *cwd, const char **bind,
 	*moved = "";
 
 	if (st.workspace)
-		root = workspace_effective_mount_root(st.workspace->root, NULL);
+		root = Workspace::effective_mount_root(st.workspace->root, NULL);
 
 	if (sp_empty(cwd) || !root || sp_streq(sp_path_normpath(cwd), sp_path_normpath(root)))
 		return cwd;
 
-	if (command_policy_inside_sandbox(st.command_policy, cwd)) {
+	if (st.command_policy->inside_sandbox(cwd)) {
 		const char *resolved = session_workspace_resolve_path(cwd);
 		bool reachable = resolved && sp_fs_is_dir(resolved);
 
@@ -1968,7 +1966,7 @@ const char *session_workspace_session_start(const char *cwd, const char **bind,
 		return root;
 	}
 
-	target = command_policy_outside_read_target(st.command_policy, cwd, &refusal);
+	target = st.command_policy->outside_read_target(cwd, &refusal);
 	sp_err_clear();
 
 	if (target && sp_fs_is_dir(target)) {
@@ -1990,7 +1988,7 @@ const char *session_workspace_session_start(const char *cwd, const char **bind,
  * @return The replacement.
  */
 
-static char *literal_repl(const struct sp_match *m, void *ctx)
+static char *literal_repl(const Match *m, void *ctx)
 {
 	return sp_strdup(static_cast<const char*>(ctx));
 }
@@ -2013,7 +2011,7 @@ static char *start_elsewhere(const char *script, const char *cwd, const char *st
 	char *line = sp_fmt("{ printf '%%s\\n' %s >&2; builtin cd -- %s; } || exit 126",
 			    sp_shlex_quote(notice), sp_shlex_quote(start));
 
-	return sp_re_sub_fn(session_cd_re(), literal_repl, line, script, 1);
+	return Re::sub_fn(session_cd_re(), literal_repl, line, script, 1);
 }
 
 /** What tells one state of a file from the next. */
@@ -2078,30 +2076,30 @@ static bool file_state_differs(const struct file_state *a, const struct file_sta
  *         pending error.
  */
 
-static struct sp_vec *watched_writes(const char *cmd, const char *cwd, bool *ok)
+static Vec *watched_writes(const char *cmd, const char *cwd, bool *ok)
 {
-	struct sp_vec *targets, *found = sp_vec_new();
+	Vec *targets, *found = Vec::create();
 
 	*ok = false;
 
 	if (!st.workspace)
 		return found;
 
-	targets = verdict_write_targets(cmd, !sp_empty(cwd) ? cwd : st.workspace->root);
+	targets = Verdict::write_targets(cmd, !sp_empty(cwd) ? cwd : st.workspace->root);
 
 	if (!targets)
 		return sp_err() ? NULL : found;
 
 	for (size_t i = 0; i < targets->len; i++) {
 		struct verdict_write_target *target = static_cast<struct verdict_write_target*>(targets->items[i]);
-		const char *host = workspace_from_mount_path(st.workspace, target->path, NULL);
+		const char *host = st.workspace->from_mount_path(target->path, NULL);
 
-		if (workspace_containing_root(st.workspace, host)) {
+		if (st.workspace->containing_root(host)) {
 			struct verdict_write_target *copy = SP_NEW(struct verdict_write_target);
 
 			copy->stage = target->stage;
 			copy->path = host;
-			sp_vec_push(found, copy);
+			found->push(copy);
 		}
 	}
 
@@ -2121,7 +2119,7 @@ static struct sp_vec *watched_writes(const char *cmd, const char *cwd, bool *ok)
  * @return A list of [stage, path] pairs.
  */
 
-static sp_val *seen_writes(const struct sp_vec *named, const struct sp_map *states)
+static sp_val *seen_writes(const Vec *named, const Map *states)
 {
 	sp_val *seen = spv_list();
 
@@ -2129,7 +2127,7 @@ static sp_val *seen_writes(const struct sp_vec *named, const struct sp_map *stat
 		struct verdict_write_target *target = static_cast<struct verdict_write_target*>(named->items[i]);
 
 		if (sp_fs_is_dir(target->path) ||
-		    file_state_differs(file_state(target->path), static_cast<const struct file_state*>(sp_map_get(states, target->path))))
+		    file_state_differs(file_state(target->path), static_cast<const struct file_state*>(states->get(target->path))))
 			spv_append(seen, spv_list_of(2, spv_int(target->stage),
 						     spv_str(target->path)));
 	}
@@ -2146,7 +2144,7 @@ static sp_val *seen_writes(const struct sp_vec *named, const struct sp_map *stat
 
 static const char *label(const char *path)
 {
-	char *rel = workspace_relative(st.workspace, path);
+	char *rel = st.workspace->relative(path);
 
 	if (!rel) {
 		sp_err_clear();
@@ -2165,12 +2163,12 @@ static const char *label(const char *path)
  * @return The labels, comma separated.
  */
 
-static char *labels(const struct sp_strv *paths, size_t n)
+static char *labels(const Strv *paths, size_t n)
 {
-	struct sp_strv *out = sp_strv_new();
+	Strv *out = Strv::create();
 
 	for (size_t i = 0; i < paths->len && i < n; i++)
-		sp_strv_push(out, label(paths->items[i]));
+		out->push(label(paths->items[i]));
 
 	return sp_join(", ", out);
 }
@@ -2189,7 +2187,7 @@ static char *labels(const struct sp_strv *paths, size_t n)
  */
 
 static int audit_command_record(const char *action, enum execution_mode mode,
-				const struct sp_strv *paths, const char *cmd, bool approved,
+				const Strv *paths, const char *cmd, bool approved,
 				const char *status, const char *summary)
 {
 	struct audit_logger_record_mutation_opts opts = { 0 };
@@ -2197,7 +2195,7 @@ static int audit_command_record(const char *action, enum execution_mode mode,
 	opts.paths = paths;
 	opts.command = cmd;
 
-	return audit(action, mode, spv_bool(approved), tool_result_new(status, summary), &opts);
+	return audit(action, mode, spv_bool(approved), ToolResult::create(status, summary), &opts);
 }
 
 /**
@@ -2217,19 +2215,19 @@ static int audit_command_record(const char *action, enum execution_mode mode,
  * @return The result, notes added to its error output; NULL with a pending error.
  */
 
-static struct tool_result *attach_and_build_effects(const char *cmd, struct tool_result *result,
+static ToolResult *attach_and_build_effects(const char *cmd, ToolResult *result,
 						    enum execution_mode mode,
-						    const struct sp_map *attach_before,
-						    const struct sp_strv *objects_before,
-						    const struct sp_map *pristine_before,
+						    const Map *attach_before,
+						    const Strv *objects_before,
+						    const Map *pristine_before,
 						    double started, bool builds)
 {
-	struct sp_strv *notes = sp_strv_new();
-	struct sp_strv *restored = attach_control_enforce(attach_before, builds);
-	struct tool_result *copy;
+	Strv *notes = Strv::create();
+	Strv *restored = attach_control_enforce(attach_before, builds);
+	ToolResult *copy;
 
 	if (restored && restored->len) {
-		sp_strv_push(notes, sp_fmt("policy: the attach state is control-plane metadata; "
+		notes->push(sp_fmt("policy: the attach state is control-plane metadata; "
 					   "restored %s", labels(restored, 5)));
 
 		if (audit_command_record("attach_metadata_restored", mode, restored, cmd, false,
@@ -2239,18 +2237,18 @@ static struct tool_result *attach_and_build_effects(const char *cmd, struct tool
 	}
 
 	if (builds) {
-		struct sp_strv *bad;
+		Strv *bad;
 
 		attach_control_pin_pristine(pristine_before);
 		bad = attach_control_violations(attach_control_removed_by(objects_before));
 
 		if (bad && bad->len) {
-			sp_strv_push(notes, sp_fmt("policy violation: the build removed %zu object(s) "
+			notes->push(sp_fmt("policy violation: the build removed %zu object(s) "
 						   "of the start state it does not own (sources, not "
 						   "build output): %s", bad->len, labels(bad, 5)));
 
 			if (audit_command_record("build_effect_violation", mode,
-						 sp_strv_slice(bad, 0, 200), cmd, false, "denied",
+						 Strv::slice(bad, 0, 200), cmd, false, "denied",
 						 sp_fmt("build removed %zu start-state source objects",
 							bad->len)) < 0)
 				return NULL;
@@ -2258,14 +2256,14 @@ static struct tool_result *attach_and_build_effects(const char *cmd, struct tool
 
 		if (sp_streq(result->status, "ok") &&
 		    (!result->exit_code || spv_as_int(result->exit_code, -1) == 0)) {
-			struct sp_strv *recipes = attach_control_updiff_recipes(
-				command_policy_stage_argvs(st.command_policy, cmd, 0));
+			Strv *recipes = attach_control_updiff_recipes(
+				st.command_policy->stage_argvs(cmd, 0));
 
 			for (size_t i = 0; recipes && i < recipes->len; i++) {
 				const char *recipe = recipes->items[i];
 				struct attach_control_refresh_result *r =
 					attach_control_refresh(recipe, started);
-				struct persistence_check_verification *check;
+				PersistenceCheckVerification *check;
 
 				if (!r)
 					return NULL;
@@ -2276,14 +2274,14 @@ static struct tool_result *attach_and_build_effects(const char *cmd, struct tool
 					if (audit_command_record(
 						    "persistence_verification", mode, NULL, cmd,
 						    check->verified, check->verified ? "ok" : "denied",
-						    persistence_check_verification_summary(check)) < 0)
+						    check->summary()) < 0)
 						return NULL;
 
 					if (!check->verified) {
 						char *shown = sp_join(
-							"; ", sp_strv_slice(check->differences, 0, 5));
+							"; ", Strv::slice(check->differences, 0, 5));
 
-						sp_strv_push(notes, sp_fmt(
+						notes->push(sp_fmt(
 							"SPEAR did not record the attached tree of %s: "
 							"%s%s. The updiff captured what it could, the "
 							"attach guard stays in force, and a re-attach "
@@ -2294,14 +2292,14 @@ static struct tool_result *attach_and_build_effects(const char *cmd, struct tool
 				}
 
 				if (!sp_empty(r->written)) {
-					sp_strv_push(notes, sp_fmt(
+					notes->push(sp_fmt(
 						"SPEAR recorded the attached tree of %s as the state "
 						"its patch series now reproduces (%s): the next attach "
 						"re-attaches from the series", recipe, label(r->written)));
 
 					if (audit_command_record(
 						    "attach_state_refresh", mode,
-						    sp_strv_of(r->written, NULL), cmd, true, "ok",
+						    Strv::of(r->written, NULL), cmd, true, "ok",
 						    sp_fmt("trusted attach-state refresh after updiff "
 							   "of %s", recipe)) < 0)
 						return NULL;
@@ -2319,7 +2317,7 @@ static struct tool_result *attach_and_build_effects(const char *cmd, struct tool
 	if (!notes->len)
 		return result;
 
-	copy = SP_NEW(struct tool_result);
+	copy = SP_NEW(ToolResult);
 	*copy = *result;
 	copy->stderr = sp_cat(!sp_empty(result->stderr) ? sp_cat(result->stderr, "\n", NULL) : "",
 			      sp_join("\n", notes), NULL);
@@ -2335,9 +2333,9 @@ static struct tool_result *attach_and_build_effects(const char *cmd, struct tool
  * @return True when a is a subset of b.
  */
 
-static bool subset(const struct sp_set *a, const struct sp_set *b)
+static bool subset(const Set *a, const Set *b)
 {
-	return sp_set_issubset(a, b);
+	return a->issubset(b);
 }
 
 /**
@@ -2354,19 +2352,19 @@ static bool subset(const struct sp_set *a, const struct sp_set *b)
  * @return The structured result, a refusal included; NULL with a pending error.
  */
 
-struct tool_result *
+ToolResult *
 session_workspace_run_cmd_result(const char *cmd,
 				 const struct session_workspace_run_cmd_result_opts *opts)
 {
 	static const struct session_workspace_run_cmd_result_opts defaults = { .need_confirm = true };
 	struct audit_logger_record_mutation_opts aopts = { 0 };
 	struct execution_profile_from_capabilities_opts popts = { 0 };
-	struct command_assessment *assessment;
-	struct authorization_result *authorization;
-	struct sp_set *missing, *granted, *available;
-	struct sp_strv *cleanup, *protected_ = sp_strv_new(), *git_dirs = sp_strv_new();
-	struct execution_profile *profile;
-	struct tool_result *availability, *result;
+	CommandAssessment *assessment;
+	AuthorizationResult *authorization;
+	Set *missing, *granted, *available;
+	Strv *cleanup, *protected_ = Strv::create(), *git_dirs = Strv::create();
+	ExecutionProfile *profile;
+	ToolResult *availability, *result;
 	const char *exec_cmd, *cwd, *start_bind = NULL, *recognised, *base_cwd, *kind, *reason;
 	enum execution_mode mode;
 	bool read_only_test = false, sandboxed = false, builds;
@@ -2381,7 +2379,7 @@ session_workspace_run_cmd_result(const char *cmd,
 	recognised = host_commands_recognised(cmd);
 
 	if (recognised)
-		return tool_result_new("denied", sp_fmt("%s is not available on this runtime; "
+		return ToolResult::create("denied", sp_fmt("%s is not available on this runtime; "
 							"nothing was run", recognised));
 
 	mode = opts->execution_mode ? *opts->execution_mode : st.execution_mode;
@@ -2400,43 +2398,42 @@ session_workspace_run_cmd_result(const char *cmd,
 		cwd = start;
 	}
 
-	assessment = !sp_empty(exec_cmd) ? command_policy_classify_script(st.command_policy, cmd)
-					 : command_policy_classify(st.command_policy, cmd);
+	assessment = !sp_empty(exec_cmd) ? st.command_policy->classify_script(cmd)
+					 : st.command_policy->classify(cmd);
 
 	if (!assessment)
 		return NULL;
 
-	if (start_bind && !sp_strv_contains(assessment->host_read_paths, start_bind)) {
-		struct sp_strv *reads = sp_strv_copy(assessment->host_read_paths);
+	if (start_bind && !assessment->host_read_paths->contains(start_bind)) {
+		Strv *reads = assessment->host_read_paths->copy();
 
-		sp_strv_push(reads, start_bind);
-		assessment = command_policy_with_host_reads(st.command_policy, assessment, reads);
+		reads->push(start_bind);
+		assessment = st.command_policy->with_host_reads(assessment, reads);
 	}
 
-	authorization = command_policy_authorize(st.command_policy, assessment, mode, approve_cb,
+	authorization = st.command_policy->authorize(assessment, mode, approve_cb,
 						 NULL);
 
 	if (!authorization)
 		return NULL;
 
-	available = command_policy_available_capabilities(st.command_policy, mode);
-	missing = sp_set_difference(assessment->required_capabilities, available);
+	available = st.command_policy->available_capabilities(mode);
+	missing = assessment->required_capabilities->difference(available);
 
 	/*
 	 * A turn told not to change anything may still run what it looks with,
 	 * under the session's own mode, the trees mounted read-only.
 	 */
 
-	if (!authorization_result_allowed(authorization) && sp_streq(kind, "request") &&
+	if (!authorization->allowed() && sp_streq(kind, "request") &&
 	    st.execution_mode != EXECUTION_MODE_SAFE &&
-	    subset(missing, sp_set_of(cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE), NULL))) {
-		struct authorization_result *widened = command_policy_authorize(
-			st.command_policy, assessment, st.execution_mode, approve_cb, NULL);
+	    subset(missing, Set::of(cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE), NULL))) {
+		AuthorizationResult *widened = st.command_policy->authorize(assessment, st.execution_mode, approve_cb, NULL);
 
 		if (!widened)
 			return NULL;
 
-		if (authorization_result_allowed(widened)) {
+		if (widened->allowed()) {
 			authorization = widened;
 			read_only_test = true;
 		}
@@ -2444,27 +2441,27 @@ session_workspace_run_cmd_result(const char *cmd,
 
 	/* A command that only removes what this session created gets delete_file's authority. */
 
-	cleanup = sp_strv_new();
+	cleanup = Strv::create();
 	base_cwd = !sp_empty(cwd) ? cwd : (st.workspace ? st.workspace->root : NULL);
 
 	if (assessment->classification == COMMAND_CLASSIFICATION_DANGEROUS && st.workspace) {
 		const char *refusal = session_cleanup(cmd, base_cwd, &cleanup);
 
 		if (!sp_empty(refusal)) {
-			authorization = authorization_result_new(
-				tool_result_new("denied", sp_fmt("command denied: %s", refusal)), NULL);
+			authorization = AuthorizationResult::create(
+				ToolResult::create("denied", sp_fmt("command denied: %s", refusal)), NULL);
 		} else if (cleanup->len) {
-			struct command_assessment *copy = SP_NEW(struct command_assessment);
+			CommandAssessment *copy = SP_NEW(CommandAssessment);
 
 			*copy = *assessment;
 			copy->classification = COMMAND_CLASSIFICATION_WORKSPACE_MUTATING;
 			copy->reason = "session cleanup";
-			copy->required_capabilities = sp_set_of(
+			copy->required_capabilities = Set::of(
 				cap(TOOL_PRIMITIVES_CAPABILITY_FILESYSTEM_READ),
 				cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE),
 				cap(TOOL_PRIMITIVES_CAPABILITY_SHELL_COMPLEX), NULL);
 			assessment = copy;
-			authorization = command_policy_authorize(st.command_policy, assessment, mode,
+			authorization = st.command_policy->authorize(assessment, mode,
 								 approve_cb, NULL);
 
 			if (!authorization)
@@ -2474,23 +2471,23 @@ session_workspace_run_cmd_result(const char *cmd,
 
 	/* The other route to a deletion: git clean removes only what this session created. */
 
-	if (authorization_result_allowed(authorization) && st.workspace) {
-		struct sp_strv *cleaned;
+	if (authorization->allowed() && st.workspace) {
+		Strv *cleaned;
 		const char *refusal = git_clean_targets(cmd, base_cwd, &cleaned);
 
 		if (!refusal)
 			return NULL;
 
 		if (*refusal)
-			authorization = authorization_result_new(
-				tool_result_new("denied", sp_fmt("command denied: %s", refusal)), NULL);
+			authorization = AuthorizationResult::create(
+				ToolResult::create("denied", sp_fmt("command denied: %s", refusal)), NULL);
 		else
-			sp_strv_extend(cleanup, cleaned);
+			cleanup->extend(cleaned);
 	}
 
 	if (authorization->result) {
 		if (assessment->classification != COMMAND_CLASSIFICATION_READ_ONLY ||
-		    sp_set_len(assessment->required_capabilities)) {
+		    Set::len(assessment->required_capabilities)) {
 			aopts.command = cmd;
 			aopts.required_capabilities = assessment->required_capabilities;
 			aopts.granted_capabilities = authorization->granted_capabilities;
@@ -2499,44 +2496,44 @@ session_workspace_run_cmd_result(const char *cmd,
 				return NULL;
 		}
 
-		if (*kind && sp_set_len(missing) &&
+		if (*kind && Set::len(missing) &&
 		    sp_streq(authorization->result->status, "denied") &&
 		    assessment->classification != COMMAND_CLASSIFICATION_DANGEROUS &&
-		    subset(missing, command_policy_available_capabilities(st.command_policy,
+		    subset(missing, st.command_policy->available_capabilities(
 									  st.execution_mode)))
 			return restricted_refusal(authorization->result, missing, kind, reason);
 
 		return authorization->result;
 	}
 
-	granted = authorization->granted_capabilities ? sp_set_copy(authorization->granted_capabilities)
-						      : sp_set_new();
+	granted = authorization->granted_capabilities ? authorization->granted_capabilities->copy()
+						      : Set::create();
 
 	if (read_only_test)
-		sp_set_del(granted, cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE));
+		Set::del(granted, cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE));
 
 	/* SPEAR_SANDBOX_NETWORK=all gives every command the network; --no-network still closes it. */
 
 	if (sp_streq(sp_lower(sp_strip(sp_or(getenv("SPEAR_SANDBOX_NETWORK"), ""))), "all") &&
-	    sp_set_has(available, cap(TOOL_PRIMITIVES_CAPABILITY_NETWORK)))
-		sp_set_add(granted, cap(TOOL_PRIMITIVES_CAPABILITY_NETWORK));
+	    Set::has(available, cap(TOOL_PRIMITIVES_CAPABILITY_NETWORK)))
+		Set::add(granted, cap(TOOL_PRIMITIVES_CAPABILITY_NETWORK));
 
-	builds = command_policy_builds(st.command_policy, cmd);
+	builds = st.command_policy->builds(cmd);
 
 	/* What the command names that no tool may change is bound read-only under it. */
 
-	if (sp_set_has(granted, cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE)) && st.workspace) {
-		struct sp_map *aliases = host_aliases();
+	if (Set::has(granted, cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE)) && st.workspace) {
+		Map *aliases = host_aliases();
 		const char *tmpdir = st.command_runner->sandbox
-					     ? bubblewrap_sandbox_session_tmpdir(st.command_runner->sandbox)
+					     ? st.command_runner->sandbox->get_session_tmpdir()
 					     : NULL;
-		struct sp_strv *files;
-		struct sp_vec *steps;
+		Strv *files;
+		Vec *steps;
 
 		if (tmpdir)
-			sp_map_set(aliases, sandbox_spec_new()->tmpdir, (void *)tmpdir);
+			aliases->set(SandboxSpec::create()->tmpdir, (void *)tmpdir);
 
-		files = write_protection_command_files(cmd, workspace_roots(st.workspace), base_cwd,
+		files = write_protection_command_files(cmd, st.workspace->roots(), base_cwd,
 						       builds, aliases);
 
 		if (!files)
@@ -2552,15 +2549,15 @@ session_workspace_run_cmd_result(const char *cmd,
 					removed = true;
 
 			if (!removed)
-				sp_strv_push(protected_, path);
+				protected_->push(path);
 		}
 
 		/* A git command keeps its own repository's records, when run as itself. */
 
-		steps = command_policy_git_writes(st.command_policy, cmd);
+		steps = st.command_policy->git_writes(cmd);
 
 		if (steps && steps->len && !git_is_steered(cmd, exec_cmd, aliases))
-			git_dirs = write_protection_git_dirs(steps, workspace_roots(st.workspace),
+			git_dirs = write_protection_git_dirs(steps, st.workspace->roots(),
 							     base_cwd, aliases);
 	}
 
@@ -2570,7 +2567,7 @@ session_workspace_run_cmd_result(const char *cmd,
 	popts.cleanup_paths = cleanup;
 	profile = execution_profile_from_capabilities(
 		granted,
-		sp_set_has(granted, cap(TOOL_PRIMITIVES_CAPABILITY_HOST_READ))
+		Set::has(granted, cap(TOOL_PRIMITIVES_CAPABILITY_HOST_READ))
 			? assessment->host_read_paths : NULL,
 		&popts);
 
@@ -2585,27 +2582,27 @@ session_workspace_run_cmd_result(const char *cmd,
 	if (!availability)
 		return NULL;
 
-	if (tool_result_ok(availability)) {
-		struct bubblewrap_sandbox *sandbox = st.command_runner->sandbox;
-		bool watched = sp_set_has(granted, cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE)) &&
+	if (availability->ok()) {
+		BubblewrapSandbox *sandbox = st.command_runner->sandbox;
+		bool watched = Set::has(granted, cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE)) &&
 			       st.workspace;
-		struct sp_map *attach_before = watched ? attach_control_snapshot() : sp_map_new();
-		struct sp_strv *objects_before = watched && builds
+		Map *attach_before = watched ? attach_control_snapshot() : Map::create();
+		Strv *objects_before = watched && builds
 							 ? attach_control_present_start_objects()
-							 : sp_strv_new();
-		struct sp_map *pristine_before = watched && builds ? attach_control_pristine_state()
-								   : sp_map_new();
+							 : Strv::create();
+		Map *pristine_before = watched && builds ? attach_control_pristine_state()
+								   : Map::create();
 		double started = attach_control_now();
-		struct sp_map *states = sp_map_new();
-		struct sp_vec *named = NULL;
+		Map *states = Map::create();
+		Vec *named = NULL;
 		int64_t default_timeout = 0, default_chars = 0;
-		struct sp_strv *argv;
+		Strv *argv;
 		bool named_ok = false;
 
 		if (!sp_empty(exec_cmd))
 			argv = tool_primitives_shell_argv(exec_cmd, true);
 		else if (assessment->classification != COMMAND_CLASSIFICATION_SHELL_COMPLEX)
-			argv = sp_strv_copy(assessment->argv);
+			argv = assessment->argv->copy();
 		else
 			argv = tool_primitives_shell_argv(cmd, true);
 
@@ -2618,7 +2615,7 @@ session_workspace_run_cmd_result(const char *cmd,
 			for (size_t i = 0; named_ok && i < named->len; i++) {
 				struct verdict_write_target *target = static_cast<struct verdict_write_target*>(named->items[i]);
 
-				sp_map_set(states, target->path, file_state(target->path));
+				states->set(target->path, file_state(target->path));
 			}
 		}
 
@@ -2661,7 +2658,7 @@ session_workspace_run_cmd_result(const char *cmd,
 
 		/* A clone adds a repository, a build a generated tree: the next command must see them. */
 
-		if (builds || command_policy_writes_git(st.command_policy, cmd))
+		if (builds || st.command_policy->writes_git(cmd))
 			write_protection_forget();
 
 		sandboxed = true;
@@ -2675,15 +2672,15 @@ session_workspace_run_cmd_result(const char *cmd,
 	/* A read that left the declared trees is recorded even though it only reads. */
 
 	if (assessment->classification != COMMAND_CLASSIFICATION_READ_ONLY ||
-	    sp_set_has(assessment->required_capabilities, cap(TOOL_PRIMITIVES_CAPABILITY_NETWORK)) ||
-	    sp_set_has(assessment->required_capabilities, cap(TOOL_PRIMITIVES_CAPABILITY_HOST_READ))) {
+	    Set::has(assessment->required_capabilities, cap(TOOL_PRIMITIVES_CAPABILITY_NETWORK)) ||
+	    Set::has(assessment->required_capabilities, cap(TOOL_PRIMITIVES_CAPABILITY_HOST_READ))) {
 		struct audit_logger_record_mutation_opts done = { 0 };
 
 		done.command = cmd;
 		done.sandboxed = spv_bool(sandboxed);
 		done.required_capabilities = assessment->required_capabilities;
 		done.granted_capabilities = granted;
-		done.execution_profile = execution_profile_audit_metadata(profile);
+		done.execution_profile = profile->audit_metadata();
 
 		if (audit("command", mode, spv_bool(true), result, &done) < 0)
 			return NULL;
@@ -2701,7 +2698,7 @@ session_workspace_run_cmd_result(const char *cmd,
 			       "find <dir> -name '<pat>' -not -path '*/build/tmp/*' "
 			       "-not -path '*/.git/*'. Or grep -rn '<sym>' <subdir>.";
 
-		return tool_result_new("timeout", sp_fmt("timed out (%llds)%s",
+		return ToolResult::create("timeout", sp_fmt("timed out (%llds)%s",
 							 (long long)(opts->timeout ? opts->timeout : 45),
 							 hint));
 	}
@@ -2716,7 +2713,7 @@ session_workspace_run_cmd_result(const char *cmd,
  * @return Output, then error output, then the exit status when it is a failure.
  */
 
-char *session_workspace_command_result_text(const struct tool_result *result)
+char *session_workspace_command_result_text(const ToolResult *result)
 {
 	char *out;
 
@@ -2738,7 +2735,7 @@ char *session_workspace_command_result_text(const struct tool_result *result)
 	if (sp_streq(result->status, "ok"))
 		return *out ? out : sp_strdup("(empty)");
 
-	return *out ? out : tool_result_to_legacy_text(result);
+	return *out ? out : result->to_legacy_text();
 }
 
 /**
@@ -2752,7 +2749,7 @@ char *session_workspace_command_result_text(const struct tool_result *result)
 char *session_workspace_run_cmd(const char *cmd, bool need_confirm)
 {
 	struct session_workspace_run_cmd_result_opts opts = { .need_confirm = need_confirm };
-	struct tool_result *result = session_workspace_run_cmd_result(cmd, &opts);
+	ToolResult *result = session_workspace_run_cmd_result(cmd, &opts);
 
 	if (!result)
 		return NULL;
@@ -2779,7 +2776,7 @@ static size_t leading_spaces(const char *line)
  * @return The unit; 4 when no line is space-indented.
  */
 
-static size_t detect_space_unit(const struct sp_strv *lines)
+static size_t detect_space_unit(const Strv *lines)
 {
 	size_t best = 0;
 
@@ -2811,19 +2808,19 @@ static size_t detect_space_unit(const struct sp_strv *lines)
 
 static char *reindent_to_tabs(const char *text, size_t space_unit)
 {
-	struct sp_strv *lines = sp_split(text, "\n");
-	struct sp_strv *out = sp_strv_new();
+	Strv *lines = sp_split(text, "\n");
+	Strv *out = Strv::create();
 
 	for (size_t i = 0; i < lines->len; i++) {
 		const char *line = lines->items[i];
 		size_t nlead = leading_spaces(line);
 
 		if (nlead)
-			sp_strv_push(out, sp_cat(sp_repeat("\t", nlead / space_unit),
+			out->push(sp_cat(sp_repeat("\t", nlead / space_unit),
 						 sp_repeat(" ", nlead % space_unit), line + nlead,
 						 NULL));
 		else
-			sp_strv_push(out, line);
+			out->push(line);
 	}
 
 	return sp_join("\n", out);
@@ -2838,9 +2835,9 @@ static char *reindent_to_tabs(const char *text, size_t space_unit)
 
 static char *canon(const char *s)
 {
-	static struct sp_re *re;
+	static Re *re;
 
-	return sp_re_sub(compiled(&re, "[ \\t]+", 0), " ", sp_strip(s), 0);
+	return compiled(&re, "[ \\t]+", 0)->sub(" ", sp_strip(s), 0);
 }
 
 /**
@@ -2860,7 +2857,7 @@ static char *fuzzy_replace(const char *content, const char *old_text, const char
 			   const char **mode)
 {
 	size_t c = sp_count(content, old_text);
-	struct sp_strv *flines, *olines, *ocanon, *hits, *out;
+	Strv *flines, *olines, *ocanon, *hits, *out;
 	int64_t n, i;
 	bool file_is_tab = false;
 	const char *nt;
@@ -2887,12 +2884,12 @@ static char *fuzzy_replace(const char *content, const char *old_text, const char
 		return NULL;
 	}
 
-	ocanon = sp_strv_new();
+	ocanon = Strv::create();
 
 	for (int64_t k = 0; k < n; k++)
-		sp_strv_push(ocanon, canon(olines->items[k]));
+		ocanon->push(canon(olines->items[k]));
 
-	hits = sp_strv_new();
+	hits = Strv::create();
 
 	for (i = 0; i < (int64_t)flines->len - n + 1; i++) {
 		bool same = true;
@@ -2901,7 +2898,7 @@ static char *fuzzy_replace(const char *content, const char *old_text, const char
 			same = sp_streq(canon(flines->items[i + k]), ocanon->items[k]);
 
 		if (same)
-			sp_strv_push(hits, sp_int_str(i));
+			hits->push(sp_int_str(i));
 	}
 
 	if (hits->len != 1) {
@@ -2921,9 +2918,9 @@ static char *fuzzy_replace(const char *content, const char *old_text, const char
 	}
 
 	nt = file_is_tab ? reindent_to_tabs(new_text, detect_space_unit(olines)) : new_text;
-	out = sp_strv_slice(flines, 0, i);
-	sp_strv_extend(out, sp_split(nt, "\n"));
-	sp_strv_extend(out, sp_strv_slice(flines, i + n, SP_END));
+	out = Strv::slice(flines, 0, i);
+	out->extend(sp_split(nt, "\n"));
+	out->extend(Strv::slice(flines, i + n, SP_END));
 	*mode = "fuzzy";
 
 	return sp_join("\n", out);
@@ -2966,13 +2963,13 @@ static int apply_text_write(void *ctx)
  */
 
 char *session_workspace_edit_file(const char *path, const char *old_text, const char *new_text,
-				  struct tool_execution_context *execution_context)
+				  ToolExecutionContext *execution_context)
 {
 	const char *fpath, *protected_, *mode;
 	char *content, *new_content, *relpath, *success, *text;
-	struct tool_result *blocked;
+	ToolResult *blocked;
 	struct text_write w;
-	struct mutation_outcome *outcome;
+	MutationOutcome *outcome;
 	bool ok;
 
 	ensure_init();
@@ -3054,14 +3051,14 @@ char *session_workspace_edit_file(const char *path, const char *old_text, const 
 	relpath = sp_path_relpath(fpath, st.project_root);
 	blocked = session_workspace_authorize_mutation(
 		sp_fmt("Modify " C_BOLD "%s" C_RST " ?", relpath), "edit_file",
-		sp_strv_of(fpath, NULL), NULL);
+		Strv::of(fpath, NULL), NULL);
 
 	if (blocked)
-		return tool_result_to_legacy_text(blocked);
+		return blocked->to_legacy_text();
 
 	if (!session_workspace_capture_checkpoint_path(execution_context, fpath)) {
 		session_workspace_audit_rejected_mutation("edit_file", "checkpoint capture failed",
-							  sp_strv_of(fpath, NULL));
+							  Strv::of(fpath, NULL));
 
 		return sp_fmt("ERROR: the checkpoint could not capture %s before the "
 			      "edit, so the change could not be made rollback-able; "
@@ -3087,9 +3084,9 @@ char *session_workspace_edit_file(const char *path, const char *old_text, const 
  * @return The pattern.
  */
 
-static struct sp_re *email_domain_re(void)
+static Re *email_domain_re(void)
 {
-	static struct sp_re *re;
+	static Re *re;
 
 	return compiled(&re, "[\\w.+-]+@([\\w.-]+)", 0);
 }
@@ -3104,11 +3101,11 @@ static struct sp_re *email_domain_re(void)
 
 static const char *leading_comment(const char *text)
 {
-	static struct sp_re *re;
-	struct sp_match *m = sp_re_match(compiled(&re, "\\s*/\\*.*?\\*/\\s*", SP_RE_S),
+	static Re *re;
+	Match *m = compiled(&re, "\\s*/\\*.*?\\*/\\s*", SP_RE_S)->match(
 					 sp_or(text, ""));
 
-	return m ? sp_match_group(m, 0) : "";
+	return m ? Match::group(m, 0) : "";
 }
 
 /**
@@ -3118,22 +3115,22 @@ static const char *leading_comment(const char *text)
  *         empty when unset, which treats every existing header as third-party.
  */
 
-const struct sp_strv *session_workspace_copyright_owners(void)
+const Strv *session_workspace_copyright_owners(void)
 {
-	static struct sp_strv *owners;
-	struct sp_strv *parts;
+	static Strv *owners;
+	Strv *parts;
 
 	if (owners)
 		return owners;
 
-	owners = sp_strv_new();
+	owners = Strv::create();
 	parts = sp_split(sp_or(getenv("SPEAR_COPYRIGHT_OWNERS"), ""), ",");
 
 	for (size_t i = 0; i < parts->len; i++) {
 		char *part = sp_strip(parts->items[i]);
 
 		if (*part)
-			sp_strv_push(owners, sp_lower(part));
+			owners->push(sp_lower(part));
 	}
 
 	return owners;
@@ -3151,15 +3148,15 @@ const struct sp_strv *session_workspace_copyright_owners(void)
 
 const char *session_workspace_preserve_third_party_header(const char *old, const char *new_)
 {
-	const struct sp_strv *owners = session_workspace_copyright_owners();
+	const Strv *owners = session_workspace_copyright_owners();
 	const char *old_hdr = leading_comment(old), *new_hdr;
-	struct sp_strv *domains;
+	Strv *domains;
 	char *lowered;
 
 	if (!*old_hdr || !sp_contains(sp_lower(old_hdr), "copyright"))
 		return new_;
 
-	domains = sp_re_findall(email_domain_re(), old_hdr);
+	domains = Re::findall(email_domain_re(), old_hdr);
 	lowered = sp_lower(old_hdr);
 
 	for (size_t i = 0; i < owners->len; i++) {
@@ -3185,12 +3182,12 @@ const char *session_workspace_preserve_third_party_header(const char *old, const
  * @return Their names.
  */
 
-const struct sp_set *session_workspace_readonly_bins(void)
+const Set *session_workspace_readonly_bins(void)
 {
-	static struct sp_set *bins;
+	static Set *bins;
 
 	if (!bins)
-		bins = sp_set_of("cat", "ls", "grep", "egrep", "fgrep", "find", "head", "tail", "wc",
+		bins = Set::of("cat", "ls", "grep", "egrep", "fgrep", "find", "head", "tail", "wc",
 				 "stat", "file", "pwd", "tree", "du", "df", "which", "type",
 				 "readlink", "basename", "dirname", "md5sum", "sha256sum", "diff",
 				 "sort", "uniq", "cut", "awk", "sed", NULL);
@@ -3204,12 +3201,12 @@ const struct sp_set *session_workspace_readonly_bins(void)
  * @return Their names.
  */
 
-const struct sp_set *session_workspace_git_readonly(void)
+const Set *session_workspace_git_readonly(void)
 {
-	static struct sp_set *subcommands;
+	static Set *subcommands;
 
 	if (!subcommands)
-		subcommands = sp_set_of("status", "log", "diff", "show", "branch", "ls-files",
+		subcommands = Set::of("status", "log", "diff", "show", "branch", "ls-files",
 					"blame", "describe", "rev-parse", "reflog", "stash", NULL);
 
 	return subcommands;
@@ -3221,7 +3218,7 @@ const struct sp_set *session_workspace_git_readonly(void)
  * @return The policy, bound to the workspace.
  */
 
-struct command_policy *session_workspace_command_policy(void)
+CommandPolicy *session_workspace_command_policy(void)
 {
 	ensure_init();
 
@@ -3264,18 +3261,18 @@ void session_workspace_set_command_runner(struct tool_runtime_command_runner *ru
 
 bool session_workspace_is_readonly_cmd(const char *cmd)
 {
-	struct sp_strv *segments;
+	Strv *segments;
 
-	if (sp_re_search_p("[><]|\\$\\(|`", 0, cmd))
+	if (Re::search_p("[><]|\\$\\(|`", 0, cmd))
 		return false;
 
-	if (sp_re_search_p("\\bsed\\b[^|;&]*-i", 0, cmd))
+	if (Re::search_p("\\bsed\\b[^|;&]*-i", 0, cmd))
 		return false;
 
-	segments = sp_re_split_p("\\||&&|;", 0, cmd, 0);
+	segments = Re::split_p("\\||&&|;", 0, cmd, 0);
 
 	for (size_t i = 0; i < segments->len; i++) {
-		struct sp_strv *tok = sp_split(sp_strip(segments->items[i]), NULL);
+		Strv *tok = sp_split(sp_strip(segments->items[i]), NULL);
 
 		if (!tok->len)
 			continue;
@@ -3284,14 +3281,14 @@ bool session_workspace_is_readonly_cmd(const char *cmd)
 			continue;
 
 		if (sp_streq(tok->items[0], "git")) {
-			if (tok->len > 1 && sp_set_has(session_workspace_git_readonly(), tok->items[1]) &&
+			if (tok->len > 1 && Set::has(session_workspace_git_readonly(), tok->items[1]) &&
 			    !sp_streq(tok->items[1], "stash"))
 				continue;
 
 			return false;
 		}
 
-		if (!sp_set_has(session_workspace_readonly_bins(), tok->items[0]))
+		if (!Set::has(session_workspace_readonly_bins(), tok->items[0]))
 			return false;
 	}
 
@@ -3310,15 +3307,15 @@ bool session_workspace_is_readonly_cmd(const char *cmd)
 
 static char *dedent_diff(const char *diff_text)
 {
-	struct sp_strv *lines = sp_split(diff_text, "\n");
-	struct sp_strv *prefixes = sp_strv_new(), *out;
+	Strv *lines = sp_split(diff_text, "\n");
+	Strv *prefixes = Strv::create(), *out;
 	char *common;
 
 	for (size_t i = 0; i < lines->len; i++) {
 		const char *l = lines->items[i];
 
 		if (*sp_strip(l))
-			sp_strv_push(prefixes, sp_strndup(l, strlen(l) - strlen(sp_lstrip(l))));
+			prefixes->push(sp_strndup(l, strlen(l) - strlen(sp_lstrip(l))));
 	}
 
 	if (!prefixes->len)
@@ -3336,12 +3333,12 @@ static char *dedent_diff(const char *diff_text)
 	if (!*common)
 		return sp_strdup(diff_text);
 
-	out = sp_strv_new();
+	out = Strv::create();
 
 	for (size_t i = 0; i < lines->len; i++) {
 		const char *l = lines->items[i];
 
-		sp_strv_push(out, *sp_strip(l) ? l + strlen(common) : l);
+		out->push(*sp_strip(l) ? l + strlen(common) : l);
 	}
 
 	return sp_join("\n", out);
@@ -3358,8 +3355,8 @@ static char *dedent_diff(const char *diff_text)
  *         pending error when it could not be judged.
  */
 
-static bool run_patch(struct sp_strv *argv, const char *diff_text, const char *who,
-		      struct sp_strv *errs)
+static bool run_patch(Strv *argv, const char *diff_text, const char *who,
+		      Strv *errs)
 {
 	struct sp_proc_opts opts = { 0 };
 	struct sp_proc_result *r;
@@ -3374,7 +3371,7 @@ static bool run_patch(struct sp_strv *argv, const char *diff_text, const char *w
 
 	if (!r) {
 		if (sp_err_is(&OSError) || sp_err_is(&TimeoutExpired)) {
-			sp_strv_push(errs, sp_fmt("%s: %s", who, sp_err_msg()));
+			errs->push(sp_fmt("%s: %s", who, sp_err_msg()));
 			sp_err_clear();
 		}
 
@@ -3384,7 +3381,7 @@ static bool run_patch(struct sp_strv *argv, const char *diff_text, const char *w
 	if (r->returncode == 0)
 		return true;
 
-	sp_strv_push(errs, sp_fmt("%s: %s", who,
+	errs->push(sp_fmt("%s: %s", who,
 				  sp_cpslice(sp_strip(!sp_empty(r->err) ? r->err : sp_or(r->out, "")),
 					     0, 200)));
 
@@ -3404,11 +3401,11 @@ static bool run_patch(struct sp_strv *argv, const char *diff_text, const char *w
 
 char *session_workspace_apply_unified_diff(const char *fpath, const char *diff_text)
 {
-	struct sp_strv *errs = sp_strv_new();
+	Strv *errs = Strv::create();
 	char *path, *diff, *relpath;
 
 	ensure_init();
-	path = workspace_resolve(st.workspace, fpath, true);
+	path = st.workspace->resolve(fpath, true);
 
 	if (!path) {
 		char *msg;
@@ -3434,7 +3431,7 @@ char *session_workspace_apply_unified_diff(const char *fpath, const char *diff_t
 
 	/* patch ignores the diff's path headers; fuzz tolerates line drift, -l whitespace. */
 
-	if (run_patch(sp_strv_of("patch", "--fuzz=3", "-l", "-N", "-r", "/dev/null", path, NULL),
+	if (run_patch(Strv::of("patch", "--fuzz=3", "-l", "-N", "-r", "/dev/null", path, NULL),
 		      diff, "patch", errs))
 		return sp_fmt("OK: %s patched", relpath);
 
@@ -3443,7 +3440,7 @@ char *session_workspace_apply_unified_diff(const char *fpath, const char *diff_t
 
 	/* git apply --recount recomputes hunk line counts, even outside a repository. */
 
-	if (run_patch(sp_strv_of("git", "apply", "--recount", "--unidiff-zero",
+	if (run_patch(Strv::of("git", "apply", "--recount", "--unidiff-zero",
 				 "--ignore-whitespace", "-p0", "--directory", sp_path_dirname(path),
 				 NULL),
 		      diff, "git", errs))
@@ -3477,7 +3474,7 @@ bool session_workspace_is_excluded_path(const char *p)
  * @param metadata  Its metadata.
  */
 
-static void trace_checkpoint(struct tool_execution_context *context, enum event_status status,
+static void trace_checkpoint(ToolExecutionContext *context, enum event_status status,
 			     sp_val *metadata)
 {
 	struct trace_fields fields = { 0 };
@@ -3488,7 +3485,7 @@ static void trace_checkpoint(struct tool_execution_context *context, enum event_
 	fields.status = status;
 	fields.action_id = context->action_id;
 	fields.metadata = metadata;
-	trace_emitter_emit(context->trace, EVENT_TYPE_CHECKPOINT_PATH_CAPTURED, context->task_id,
+	context->trace->emit(EVENT_TYPE_CHECKPOINT_PATH_CAPTURED, context->task_id,
 			   &fields);
 }
 
@@ -3501,15 +3498,15 @@ static void trace_checkpoint(struct tool_execution_context *context, enum event_
  *         the change could not be undone. True without a checkpoint.
  */
 
-bool session_workspace_capture_checkpoint_path(struct tool_execution_context *context,
+bool session_workspace_capture_checkpoint_path(ToolExecutionContext *context,
 					       const char *path)
 {
-	struct checkpoint_path *item;
+	CheckpointPath *item;
 
 	if (!context || !context->checkpoint_manager || !context->checkpoint)
 		return true;
 
-	item = checkpoint_manager_capture(context->checkpoint_manager, context->checkpoint, path);
+	item = context->checkpoint_manager->capture(context->checkpoint, path);
 
 	if (!item) {
 		if (!sp_err_is(&Exception))
@@ -3541,10 +3538,10 @@ bool session_workspace_capture_checkpoint_path(struct tool_execution_context *co
  * @param keep     Key of a result to keep, or NULL.
  */
 
-void session_workspace_forget_cached_reads(struct tool_execution_context *context,
+void session_workspace_forget_cached_reads(ToolExecutionContext *context,
 					   const char *keep)
 {
-	struct sp_strv *keys;
+	Strv *keys;
 
 	/* The reserved keys start with \001 and stay: they are not command results. */
 
@@ -3570,7 +3567,7 @@ void session_workspace_forget_cached_reads(struct tool_execution_context *contex
  *         which the caller must surface as a recovery failure.
  */
 
-bool session_workspace_record_mutation(struct tool_execution_context *context, const char *path)
+bool session_workspace_record_mutation(ToolExecutionContext *context, const char *path)
 {
 	const char *action_id;
 
@@ -3581,7 +3578,7 @@ bool session_workspace_record_mutation(struct tool_execution_context *context, c
 
 	action_id = context->action_id ? context->action_id : tracing_new_action_id("mutation");
 
-	if (checkpoint_manager_record_mutation(context->checkpoint_manager, context->checkpoint,
+	if (context->checkpoint_manager->record_mutation(context->checkpoint,
 					       path, action_id, MUTATION_TYPE_NONE) < 0) {
 		/* The write landed and was verified: the turn loses /undo for it, and says so. */
 
@@ -3607,7 +3604,7 @@ bool session_workspace_record_mutation(struct tool_execution_context *context, c
  * @param path     Path it acted on.
  */
 
-static void audit_observed_effect(const char *action, const struct mutation_outcome *outcome,
+static void audit_observed_effect(const char *action, const MutationOutcome *outcome,
 				  const char *path)
 {
 	struct audit_logger_record_mutation_opts opts = { 0 };
@@ -3635,10 +3632,10 @@ static void audit_observed_effect(const char *action, const struct mutation_outc
 		break;
 	}
 
-	opts.paths = sp_strv_of(path, NULL);
+	opts.paths = Strv::of(path, NULL);
 
 	if (audit(action, st.execution_mode, spv_bool(true),
-		  tool_result_new(status, sp_cpslice(summary, 0, 500)), &opts) < 0)
+		  ToolResult::create(status, sp_cpslice(summary, 0, 500)), &opts) < 0)
 		audit_lost(action);
 }
 
@@ -3659,12 +3656,12 @@ static void audit_observed_effect(const char *action, const struct mutation_outc
  *         could not record an observed change.
  */
 
-struct mutation_outcome *session_workspace_record_effect(struct tool_execution_context *context,
+MutationOutcome *session_workspace_record_effect(ToolExecutionContext *context,
 							 const char *action, const char *path,
-							 struct mutation_outcome *outcome,
+							 MutationOutcome *outcome,
 							 bool invalidate_only)
 {
-	struct mutation_outcome *copy;
+	MutationOutcome *copy;
 	bool recorded = true;
 
 	ensure_init();
@@ -3680,7 +3677,7 @@ struct mutation_outcome *session_workspace_record_effect(struct tool_execution_c
 	if (!outcome->observed || recorded)
 		return outcome;
 
-	copy = SP_NEW(struct mutation_outcome);
+	copy = SP_NEW(MutationOutcome);
 	*copy = *outcome;
 	copy->recovery_failed = true;
 	copy->detail = sp_strip_chars(sp_cat(sp_or(outcome->detail, ""),
@@ -3706,22 +3703,22 @@ struct mutation_outcome *session_workspace_record_effect(struct tool_execution_c
 
 static char *fill(const char *template_, const char *verb, const char *detail)
 {
-	struct sp_buf *out = sp_buf_new();
+	Buf *out = Buf::create();
 	const char *p = template_;
 
 	while (*p) {
 		if (sp_startswith(p, "{verb}")) {
-			sp_buf_add(out, verb);
+			out->add(verb);
 			p += strlen("{verb}");
 		} else if (sp_startswith(p, "{detail}")) {
-			sp_buf_add(out, detail);
+			out->add(detail);
 			p += strlen("{detail}");
 		} else {
-			sp_buf_addc(out, *p++);
+			out->addc(*p++);
 		}
 	}
 
-	return sp_buf_str(out);
+	return out->str();
 }
 
 /**
@@ -3734,7 +3731,7 @@ static char *fill(const char *template_, const char *verb, const char *detail)
  * @return The text.
  */
 
-char *session_workspace_mutation_text(const struct mutation_outcome *outcome, const char *verb,
+char *session_workspace_mutation_text(const MutationOutcome *outcome, const char *verb,
 				      const char *success, bool *ok)
 {
 	const char *detail = sp_or(outcome->detail, "");
@@ -3781,9 +3778,9 @@ char *session_workspace_mutation_text(const struct mutation_outcome *outcome, co
  * @return The text; NULL with a pending error.
  */
 
-static char *finish_write(struct tool_execution_context *context, const char *action,
-			  const char *path, struct mutation_outcome *outcome, const char *verb,
-			  const char *success, bool *ok, struct mutation_outcome **out)
+static char *finish_write(ToolExecutionContext *context, const char *action,
+			  const char *path, MutationOutcome *outcome, const char *verb,
+			  const char *success, bool *ok, MutationOutcome **out)
 {
 	bool dummy;
 
@@ -3818,11 +3815,11 @@ static char *finish_write(struct tool_execution_context *context, const char *ac
  * @return The text for the model; NULL with a pending error.
  */
 
-char *session_workspace_verify_write(struct tool_execution_context *context, const char *action,
+char *session_workspace_verify_write(ToolExecutionContext *context, const char *action,
 				     const char *path, const char *intended,
 				     session_workspace_raw_fn raw_write, void *ctx,
 				     const char *verb, const char *success, bool *ok,
-				     struct mutation_outcome **outcome)
+				     MutationOutcome **outcome)
 {
 	return finish_write(context, action, path,
 			    mutation_boundary_write_and_verify(path, intended, raw_write, ctx, NULL),
@@ -3846,12 +3843,12 @@ char *session_workspace_verify_write(struct tool_execution_context *context, con
  * @return The text for the model; NULL with a pending error.
  */
 
-char *session_workspace_verify_write_bytes(struct tool_execution_context *context,
+char *session_workspace_verify_write_bytes(ToolExecutionContext *context,
 					   const char *action, const char *path,
 					   const struct sp_bytes *intended,
 					   session_workspace_raw_fn raw_write, void *ctx,
 					   const char *verb, const char *success, bool *ok,
-					   struct mutation_outcome **outcome)
+					   MutationOutcome **outcome)
 {
 	return finish_write(context, action, path,
 			    mutation_boundary_write_and_verify_bytes(path, intended, raw_write, ctx),
@@ -3874,13 +3871,13 @@ char *session_workspace_verify_write_bytes(struct tool_execution_context *contex
  * @return The text for the model; NULL with a pending error.
  */
 
-char *session_workspace_verify_delete(struct tool_execution_context *context, const char *action,
+char *session_workspace_verify_delete(ToolExecutionContext *context, const char *action,
 				      const char *path, session_workspace_raw_fn raw_delete,
 				      void *ctx, const char *verb, bool tree,
 				      bool invalidate_only, bool *ok,
-				      struct mutation_outcome **outcome)
+				      MutationOutcome **outcome)
 {
-	struct mutation_outcome *o = mutation_boundary_delete_and_verify(path, raw_delete, ctx, tree);
+	MutationOutcome *o = mutation_boundary_delete_and_verify(path, raw_delete, ctx, tree);
 	bool dummy;
 
 	if (!ok)
@@ -3943,12 +3940,12 @@ char *session_workspace_verify_delete(struct tool_execution_context *context, co
  * @return The text for the model; NULL with a pending error.
  */
 
-char *session_workspace_verify_change(struct tool_execution_context *context, const char *action,
+char *session_workspace_verify_change(ToolExecutionContext *context, const char *action,
 				      const char *path, session_workspace_raw_change_fn raw,
 				      void *ctx, const char *verb, const char *success, bool *ok,
-				      struct mutation_outcome **outcome)
+				      MutationOutcome **outcome)
 {
-	struct mutation_outcome *o = mutation_boundary_observe_change(path, raw, ctx);
+	MutationOutcome *o = mutation_boundary_observe_change(path, raw, ctx);
 	const char *line;
 	bool dummy;
 

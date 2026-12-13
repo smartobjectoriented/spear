@@ -109,14 +109,14 @@ static void test_claude_context(void)
 
 	in = fmemopen((void*)("[1, 2]"), 6, "r");
 	out = open_memstream(&buf, &len);
-	SP_EXPECT_INT(claude_context_hook(sp_strv_new(), in, out), 0);
+	SP_EXPECT_INT(claude_context_hook(Strv::create(), in, out), 0);
 	fclose(out);
 	SP_EXPECT_INT(len, 0);
 	fclose(in);
 
 	in = fmemopen((void*)("{\"prompt\": \"  \"}"), 16, "r");
 	out = open_memstream(&buf, &len);
-	SP_EXPECT_INT(claude_context_hook(sp_strv_new(), in, out), 0);
+	SP_EXPECT_INT(claude_context_hook(Strv::create(), in, out), 0);
 	fclose(out);
 	SP_EXPECT_INT(len, 0);
 	fclose(in);

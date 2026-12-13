@@ -11,9 +11,9 @@
  * @return A binding naming EXAMPLE-STD-1.0, revision 2024.
  */
 
-static struct standard_binding *binding(void)
+static StandardBinding *binding(void)
 {
-	struct standard_binding *b = standard_binding_new();
+	StandardBinding *b = StandardBinding::create();
 
 	b->standard_id = "EXAMPLE-STD-1.0";
 	b->revision = "2024";
@@ -27,8 +27,8 @@ static struct standard_binding *binding(void)
 
 static void test_identity_terms(void)
 {
-	struct sp_strv *terms = sp_set_sorted(standard_scope_identity_terms("EXAMPLE-STD-1.0",
-									     "2024"));
+	Strv *terms = standard_scope_identity_terms("EXAMPLE-STD-1.0",
+									     "2024")->sorted();
 
 	SP_EXPECT_STR(sp_join("|", terms),
 		      "1.0|2024|example|example std|example-std|example-std-1.0|std 1.0|std-1.0");
@@ -40,7 +40,7 @@ static void test_identity_terms(void)
 
 static void test_engages(void)
 {
-	struct standard_binding *b = binding();
+	StandardBinding *b = binding();
 
 	SP_EXPECT(!standard_scope_engages(b, "how do I download the pdf", false, NULL));
 	SP_EXPECT(!standard_scope_engages(b, "inject it in our RAG as a standard", false, NULL));

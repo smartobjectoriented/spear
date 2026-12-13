@@ -79,16 +79,16 @@ static void test_validate_structure(void)
 static void test_dataset(void)
 {
 	char *root = sp_fs_mkdtemp("test-sft-", NULL, NULL);
-	struct training_store *store = training_fixture_store(sp_path_div(root, "store", NULL));
-	struct sft_export_configuration *config = sft_export_configuration_new();
-	struct sft_dataset_builder *builder;
+	TrainingStore *store = training_fixture_store(sp_path_div(root, "store", NULL));
+	SftExportConfiguration *config = SftExportConfiguration::create();
+	SftDatasetBuilder *builder;
 	const char *directory = NULL;
 
 	SP_EXPECT(store != NULL);
 	SP_EXPECT_STR(config->profile, "qwen_axolotl");
-	builder = sft_dataset_builder_new(store, config, training_redaction_policy_new(NULL),
+	builder = SftDatasetBuilder::create(store, config, TrainingRedactionPolicy::create(NULL),
 					  NULL);
-	SP_EXPECT(builder && sft_dataset_builder_materialize(builder, sp_path_div(root, "out", NULL),
+	SP_EXPECT(builder && builder->materialize(sp_path_div(root, "out", NULL),
 							     false, false, &directory));
 	SP_EXPECT_STR(directory ? sp_path_name(directory) : NULL, "sft_e2c39c55d09e1f903522");
 	SP_EXPECT_STR(sp_sha256_hex(sp_fs_read_text(sp_path_div(directory, "train.jsonl", NULL))),

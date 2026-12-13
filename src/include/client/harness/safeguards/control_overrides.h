@@ -24,7 +24,7 @@
  * @return A shared map whose values are `const char *`; not to be modified.
  */
 
-const struct sp_map *control_overrides_overrides(void);
+const Map *control_overrides_overrides(void);
 
 /**
  * @brief The switches the operator granted this session.
@@ -35,7 +35,7 @@ const struct sp_map *control_overrides_overrides(void);
  * @return The granted names; empty when the variable is unset.
  */
 
-struct sp_set *control_overrides_authorized(void);
+Set *control_overrides_authorized(void);
 
 /**
  * @brief Why a command may not run because it sets an override.

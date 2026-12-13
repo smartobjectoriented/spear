@@ -36,10 +36,10 @@ static char *digest(const char *value)
  *         only shows or searches files.
  */
 
-bool exploration_monitor_is_inspection(const char *name, const sp_val *arguments)
+bool ExplorationMonitor::is_inspection(const char *name, const sp_val *arguments)
 {
 	const sp_val *command;
-	struct sp_strv *words;
+	Strv *words;
 	const char *program, *slash;
 	ssize_t amp;
 
@@ -57,9 +57,9 @@ bool exploration_monitor_is_inspection(const char *name, const sp_val *arguments
 		return false;
 	}
 
-	amp = sp_strv_index(words, "&&");
+	amp = Strv::index(words, "&&");
 	if (words->len && sp_streq(words->items[0], "cd") && amp >= 0)
-		words = sp_strv_slice(words, amp + 1, SP_END);
+		words = Strv::slice(words, amp + 1, SP_END);
 
 	if (!words->len)
 		return false;
@@ -82,19 +82,18 @@ bool exploration_monitor_is_inspection(const char *name, const sp_val *arguments
  * @return A zeroed advisory.
  */
 
-struct exploration_advisory *exploration_advisory_new(void)
+ExplorationAdvisory *ExplorationAdvisory::create()
 {
-	return SP_NEW(struct exploration_advisory);
+	return SP_NEW(ExplorationAdvisory);
 }
 
 /**
  * @brief Words the advisory for the model.
  *
- * @param self  Advisory.
  * @return The diagnostic text.
  */
 
-char *exploration_advisory_diagnostic(const struct exploration_advisory *self)
+char *ExplorationAdvisory::diagnostic() const
 {
 	return sp_fmt("%lld actions since an observed change or relevant "
 		      "successful verification (%lld inspections, "
@@ -105,8 +104,8 @@ char *exploration_advisory_diagnostic(const struct exploration_advisory *self)
 		      "Otherwise identify the specific missing fact or blocker and "
 		      "choose a different way to obtain it. Do not edit merely to "
 		      "satisfy this advisory.",
-		      (long long)self->actions, (long long)self->inspections,
-		      (long long)self->failures, (long long)self->repeated_results);
+		      (long long)this->actions, (long long)this->inspections,
+		      (long long)this->failures, (long long)this->repeated_results);
 }
 
 /**
@@ -115,10 +114,10 @@ char *exploration_advisory_diagnostic(const struct exploration_advisory *self)
  * @param self  Monitor.
  */
 
-static void reset(struct exploration_monitor *self)
+static void reset(ExplorationMonitor *self)
 {
 	self->actions = self->inspections = self->failures = self->repeated = 0;
-	sp_strv_clear(self->results);
+	self->results->clear();
 	self->gap = self->threshold;
 	self->next = self->threshold;
 }
@@ -136,19 +135,19 @@ static void reset(struct exploration_monitor *self)
  * @exception ValueError when the spacing is invalid.
  */
 
-struct exploration_monitor *exploration_monitor_new(bool implementation_task, int64_t threshold,
-						    int64_t max_gap)
+ExplorationMonitor *ExplorationMonitor::create(bool implementation_task, int64_t threshold,
+						       int64_t max_gap)
 {
-	struct exploration_monitor *self;
+	ExplorationMonitor *self;
 
 	if (threshold < 2 || max_gap < threshold)
-		return static_cast<struct exploration_monitor*>(sp_raise(&ValueError, "invalid exploration nudge spacing"));
+		return static_cast<ExplorationMonitor*>(sp_raise(&ValueError, "invalid exploration nudge spacing"));
 
-	self = SP_NEW(struct exploration_monitor);
+	self = SP_NEW(ExplorationMonitor);
 	self->implementation_task = implementation_task;
 	self->threshold = threshold;
 	self->max_gap = max_gap;
-	self->results = sp_strv_new();
+	self->results = Strv::create();
 	reset(self);
 
 	return self;
@@ -159,7 +158,6 @@ struct exploration_monitor *exploration_monitor_new(bool implementation_task, in
  *
  * A mutation or a successful relevant verification starts the count again.
  *
- * @param self          Monitor.
  * @param name          Tool name.
  * @param arguments     Arguments of the call, a dict.
  * @param result        Text the model read.
@@ -169,47 +167,46 @@ struct exploration_monitor *exploration_monitor_new(bool implementation_task, in
  * @return An advisory when one is due, else NULL.
  */
 
-struct exploration_advisory *exploration_monitor_observe(struct exploration_monitor *self,
-							 const char *name, const sp_val *arguments,
-							 const char *result, bool ok,
-							 bool mutation, bool verification)
+ExplorationAdvisory *ExplorationMonitor::observe(const char *name, const sp_val *arguments,
+							 const char *result, bool ok, bool mutation,
+							 bool verification)
 {
-	struct exploration_advisory *advisory;
+	ExplorationAdvisory *advisory;
 
-	if (!self->implementation_task)
+	if (!this->implementation_task)
 		return NULL;
 
 	if (mutation || (ok && verification)) {
-		reset(self);
+		reset(this);
 
 		return NULL;
 	}
 
-	self->actions += 1;
-	self->inspections += exploration_monitor_is_inspection(name, arguments);
-	self->failures += !ok;
+	this->actions += 1;
+	this->inspections += ExplorationMonitor::is_inspection(name, arguments);
+	this->failures += !ok;
 	if (ok) {
 		char *d = digest(result);
 
-		if (sp_strv_remove(self->results, d))
-			self->repeated += 1;
+		if (this->results->remove(d))
+			this->repeated += 1;
 
-		sp_strv_push(self->results, d);
-		if (self->results->len > EXPLORATION_MONITOR_MAX_IDENTITIES)
-			sp_strv_pop(self->results, 0);
+		this->results->push(d);
+		if (this->results->len > EXPLORATION_MONITOR_MAX_IDENTITIES)
+			this->results->pop(0);
 	}
 
-	if (self->actions < self->next)
+	if (this->actions < this->next)
 		return NULL;
 
-	self->next = self->actions + self->gap;
-	self->gap = self->gap * 2 < self->max_gap ? self->gap * 2 : self->max_gap;
-	advisory = exploration_advisory_new();
-	advisory->actions = self->actions;
-	advisory->inspections = self->inspections;
-	advisory->failures = self->failures;
-	advisory->repeated_results = self->repeated;
-	advisory->recent_distinct_results = (int64_t)self->results->len;
+	this->next = this->actions + this->gap;
+	this->gap = this->gap * 2 < this->max_gap ? this->gap * 2 : this->max_gap;
+	advisory = ExplorationAdvisory::create();
+	advisory->actions = this->actions;
+	advisory->inspections = this->inspections;
+	advisory->failures = this->failures;
+	advisory->repeated_results = this->repeated;
+	advisory->recent_distinct_results = (int64_t)this->results->len;
 
 	return advisory;
 }
@@ -217,16 +214,15 @@ struct exploration_advisory *exploration_monitor_observe(struct exploration_moni
 /**
  * @brief Reports aggregate metrics only: never commands, paths or digests.
  *
- * @param self  Monitor.
  * @return A dict with the keys actions, inspections, failures,
  *         repeated_results and recent_distinct_results.
  */
 
-sp_val *exploration_monitor_to_dict(const struct exploration_monitor *self)
+sp_val *ExplorationMonitor::to_dict() const
 {
-	return spv_dict_of("actions", spv_int(self->actions),
-			   "inspections", spv_int(self->inspections),
-			   "failures", spv_int(self->failures),
-			   "repeated_results", spv_int(self->repeated),
-			   "recent_distinct_results", spv_int((int64_t)self->results->len), NULL);
+	return spv_dict_of("actions", spv_int(this->actions),
+			   "inspections", spv_int(this->inspections),
+			   "failures", spv_int(this->failures),
+			   "repeated_results", spv_int(this->repeated),
+			   "recent_distinct_results", spv_int((int64_t)this->results->len), NULL);
 }

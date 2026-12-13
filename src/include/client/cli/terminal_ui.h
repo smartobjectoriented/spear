@@ -10,13 +10,24 @@
 #define CLI_TERMINAL_UI_H
 
 #include <pthread.h>
+#include <signal.h>
 
+#include <client/agent/integration/agent_context.h>
 #include <common/sp.h>
+#include <common/sp_thread.h>
 
-struct cancellation_source;
+class CancellationSource;
+class CliRuntimeObserver;
+class Liveness;
+class Spinner;
+class SpinnerProgress;
+class StatusLine;
+class TaskResult;
+class TerminalUiInterruptible;
+class TerminalUiOperatorPrompt;
+
 struct runtime_observer;
 struct runtime_observer_activity;
-struct task_result;
 
 /**
  * @brief Escape sequences of the palette.
@@ -71,8 +82,6 @@ int terminal_ui_init(void);
  * @brief A turn made interruptible, between its enter and its exit.
  */
 
-struct terminal_ui_interruptible;
-
 /**
  * @brief Makes Ctrl+C cancel the running turn, and starts its watchdog.
  *
@@ -83,19 +92,32 @@ struct terminal_ui_interruptible;
  * that has gone quiet, since such a turn cannot cancel itself.
  *
  * @param source  Cancellation source of the turn.
- * @return The guard to hand to terminal_ui_interruptible_exit().
+ * @return The guard to hand to TerminalUiInterruptible::exit().
  */
 
-struct terminal_ui_interruptible *
-terminal_ui_interruptible_enter(struct cancellation_source *source);
+TerminalUiInterruptible *
+terminal_ui_interruptible_enter(CancellationSource *source);
 
-/**
- * @brief Stops the watchdog and restores the previous handling of Ctrl+C.
- *
- * @param guard  What terminal_ui_interruptible_enter() returned.
- */
+/** A turn made interruptible: its source, its watchdog and the SIGINT handling it replaced. */
 
-void terminal_ui_interruptible_exit(struct terminal_ui_interruptible *guard);
+class TerminalUiInterruptible {
+public:
+	CancellationSource *source;
+	Thread *watcher;
+	struct sigaction previous;
+	bool installed;
+	volatile bool restored;
+	int pipe[2];
+	int outer_fd; /**< Descriptor of an enclosing guard, put back on exit. */
+
+	/**
+	 * @brief Stops the watchdog and restores the previous handling of Ctrl+C.
+	 *
+	 * @param guard  What terminal_ui_interruptible_enter() returned.
+	 */
+
+	static void exit(TerminalUiInterruptible *guard);
+};
 
 /**
  * @brief What a watchdog decision is about.
@@ -142,31 +164,32 @@ bool terminal_ui_interactive_chat(void);
  * @brief An input prompt being shown, between its enter and its exit.
  */
 
-struct terminal_ui_operator_prompt {
+class TerminalUiOperatorPrompt {
+public:
 	const char *prompt; /**< What the line editor must show. */
 	bool styled;        /**< The body style is active and must be reset on exit. */
+
+	/**
+	 * @brief Prints the operator's heading and styles the input line itself.
+	 *
+	 * Escape sequences are marked so the line editor does not count them as
+	 * visible. The body style stays active through a multiline paste.
+	 *
+	 * @param legacy_prompt  Prompt of the pipe protocol, used as is outside an
+	 *                       interactive conversation.
+	 * @return The prompt state; its `prompt` is what to read the line with.
+	 */
+
+	static TerminalUiOperatorPrompt *enter(const char *legacy_prompt);
+
+	/**
+	 * @brief Restores the terminal's style after the line was read, or was not.
+	 *
+	 * @param state  What TerminalUiOperatorPrompt::enter() returned.
+	 */
+
+	static void exit(TerminalUiOperatorPrompt *state);
 };
-
-/**
- * @brief Prints the operator's heading and styles the input line itself.
- *
- * Escape sequences are marked so the line editor does not count them as
- * visible. The body style stays active through a multiline paste.
- *
- * @param legacy_prompt  Prompt of the pipe protocol, used as is outside an
- *                       interactive conversation.
- * @return The prompt state; its `prompt` is what to read the line with.
- */
-
-struct terminal_ui_operator_prompt *terminal_ui_operator_prompt_enter(const char *legacy_prompt);
-
-/**
- * @brief Restores the terminal's style after the line was read, or was not.
- *
- * @param state  What terminal_ui_operator_prompt_enter() returned.
- */
-
-void terminal_ui_operator_prompt_exit(struct terminal_ui_operator_prompt *state);
 
 /**
  * @brief Prints the assistant's heading, once per accepted interactive entry.
@@ -217,62 +240,58 @@ void terminal_ui_terminal_output_exit(void);
  * takes the line.
  */
 
-struct status_line {
+class StatusLine {
+public:
 	bool pending;    /**< A status text is on the terminal. */
 	bool writing;    /**< The status line itself is writing. */
 	sp_val *turn_t0; /**< When the turn started, in seconds; NULL outside a turn. */
+
+	/**
+	 * @brief Creates a status line with nothing shown.
+	 *
+	 * @return The status line.
+	 */
+
+	static StatusLine *create();
+
+	/**
+	 * @brief Starts the clock every activity of the turn shows.
+	 *
+	 */
+
+	void begin_turn();
+
+	/**
+	 * @brief Stops the turn's clock.
+	 *
+	 */
+
+	void end_turn();
+
+	/**
+	 * @brief Seconds to show for an activity.
+	 *
+	 * @param fallback  When the activity started, used outside a turn.
+	 * @return Seconds since the turn started, or since `fallback`.
+	 */
+
+	double elapsed(double fallback) const;
+
+	/**
+	 * @brief Replaces the status text.
+	 *
+	 * @param text  New text, without a newline.
+	 */
+
+	void show(const char *text);
+
+	/**
+	 * @brief Erases the status text, for output that needs to keep the line.
+	 *
+	 */
+
+	void clear();
 };
-
-/**
- * @brief Creates a status line with nothing shown.
- *
- * @return The status line.
- */
-
-struct status_line *status_line_new(void);
-
-/**
- * @brief Starts the clock every activity of the turn shows.
- *
- * @param self  Status line.
- */
-
-void status_line_begin_turn(struct status_line *self);
-
-/**
- * @brief Stops the turn's clock.
- *
- * @param self  Status line.
- */
-
-void status_line_end_turn(struct status_line *self);
-
-/**
- * @brief Seconds to show for an activity.
- *
- * @param self      Status line.
- * @param fallback  When the activity started, used outside a turn.
- * @return Seconds since the turn started, or since `fallback`.
- */
-
-double status_line_elapsed(const struct status_line *self, double fallback);
-
-/**
- * @brief Replaces the status text.
- *
- * @param self  Status line.
- * @param text  New text, without a newline.
- */
-
-void status_line_show(struct status_line *self, const char *text);
-
-/**
- * @brief Erases the status text, for output that needs to keep the line.
- *
- * @param self  Status line.
- */
-
-void status_line_clear(struct status_line *self);
 
 /**
  * @brief The status line of the process.
@@ -280,7 +299,7 @@ void status_line_clear(struct status_line *self);
  * @return The status line.
  */
 
-struct status_line *terminal_ui_status(void);
+StatusLine *terminal_ui_status(void);
 
 /**
  * @brief Glyphs the spinner cycles through.
@@ -298,40 +317,39 @@ struct spinner_state;
  * @brief Animated status during a long call: glyph, label, elapsed time, tokens.
  */
 
-struct spinner {
+class Spinner {
+public:
 	const char *label;           /**< Shown beside the glyph; may be replaced while it runs. */
 	int64_t tokens;              /**< Live counter, updated by the streaming consumer. */
 	struct spinner_state *state; /**< Private: the thread, its stop request, the start time. */
+
+	/**
+	 * @brief Creates a spinner; nothing is shown before Spinner::enter().
+	 *
+	 * @param label  Text to show; NULL for "Thinking…".
+	 * @return The spinner.
+	 */
+
+	static Spinner *create(const char *label);
+
+	/**
+	 * @brief Starts the animation in its own thread.
+	 *
+	 * @return `self`.
+	 */
+
+	Spinner *enter();
+
+	/**
+	 * @brief Stops the animation and leaves the label standing, static.
+	 *
+	 * The line holds until the next activity overwrites it or real output takes
+	 * it away.
+	 *
+	 */
+
+	void exit();
 };
-
-/**
- * @brief Creates a spinner; nothing is shown before spinner_enter().
- *
- * @param label  Text to show; NULL for "Thinking…".
- * @return The spinner.
- */
-
-struct spinner *spinner_new(const char *label);
-
-/**
- * @brief Starts the animation in its own thread.
- *
- * @param self  Spinner.
- * @return `self`.
- */
-
-struct spinner *spinner_enter(struct spinner *self);
-
-/**
- * @brief Stops the animation and leaves the label standing, static.
- *
- * The line holds until the next activity overwrites it or real output takes
- * it away.
- *
- * @param self  Spinner.
- */
-
-void spinner_exit(struct spinner *self);
 
 /**
  * @brief The phases of a long operator command, shown on a spinner.
@@ -340,43 +358,43 @@ void spinner_exit(struct spinner *self);
  * behind as a line of its own with how long it took.
  */
 
-struct spinner_progress {
-	struct spinner *spinner;
+class SpinnerProgress {
+public:
+	Spinner *spinner;
 	const char *label; /**< Phase in progress; NULL before the first and after the last. */
 	double t0;         /**< When that phase started. */
 	int64_t phase;     /**< Its number, from 1. */
+
+	/**
+	 * @brief Creates the progress reporter of a spinner.
+	 *
+	 * @param spinner  Spinner whose label carries the phase.
+	 * @return The reporter.
+	 */
+
+	static SpinnerProgress *create(Spinner *spinner);
+
+	/**
+	 * @brief Reports progress: a new label closes the previous phase and opens one.
+	 *
+	 * Has the shape of a progress callback, so it can be registered as it stands
+	 * with the reporter as its context.
+	 *
+	 * @param self   A SpinnerProgress.
+	 * @param label  Phase being worked on.
+	 * @param done   Items done so far, an int; NULL when the phase walks no count.
+	 * @param total  Items in all, an int; NULL or 0 when unknown.
+	 */
+
+	static void call(void *self, const char *label, sp_val *done, sp_val *total);
+
+	/**
+	 * @brief Closes the last phase.
+	 *
+	 */
+
+	void finish();
 };
-
-/**
- * @brief Creates the progress reporter of a spinner.
- *
- * @param spinner  Spinner whose label carries the phase.
- * @return The reporter.
- */
-
-struct spinner_progress *spinner_progress_new(struct spinner *spinner);
-
-/**
- * @brief Reports progress: a new label closes the previous phase and opens one.
- *
- * Has the shape of a progress callback, so it can be registered as it stands
- * with the reporter as its context.
- *
- * @param self   A struct spinner_progress.
- * @param label  Phase being worked on.
- * @param done   Items done so far, an int; NULL when the phase walks no count.
- * @param total  Items in all, an int; NULL or 0 when unknown.
- */
-
-void spinner_progress_call(void *self, const char *label, sp_val *done, sp_val *total);
-
-/**
- * @brief Closes the last phase.
- *
- * @param self  Reporter.
- */
-
-void spinner_progress_finish(struct spinner_progress *self);
 
 /**
  * @brief A named step of the harness's own work, in flight.
@@ -399,12 +417,115 @@ struct liveness_step {
  * The spinner is not one: it animates whether or not the provider answers.
  */
 
-struct liveness {
+class Liveness {
+public:
 	double at;                  /**< Monotonic time of the last sign of life. */
 	double until;               /**< A command under its own timeout is alive until then. */
 	double step_allowance;      /**< Seconds a harness step may take by default. */
 	struct liveness_step *step; /**< Private: the step in flight, or NULL. */
 	pthread_mutex_t step_lock;  /**< Private: guards `step` and the closing heartbeat. */
+
+	/**
+	 * @brief Creates a liveness clock that starts now, with a 120 s step allowance.
+	 *
+	 * @return The clock.
+	 */
+
+	static Liveness *create();
+
+	/**
+	 * @brief Records a sign of life.
+	 *
+	 */
+
+	void touch();
+
+	/**
+	 * @brief Declares the turn alive for the duration of a command's own timeout.
+	 *
+	 * A long build is silent while it compiles, and the sandbox, not the
+	 * watchdog, ends it if it overruns.
+	 *
+	 * @param seconds  The command's timeout.
+	 */
+
+	void bounded_enter(double seconds);
+
+	/**
+	 * @brief Ends the bound and records a sign of life, as one act.
+	 *
+	 * @param self  Clock.
+	 */
+
+	static void bounded_exit(Liveness *self);
+
+	/**
+	 * @brief Opens a named harness step, judged by its own allowance.
+	 *
+	 * Unlike a command, which the sandbox ends, an overrunning step is the
+	 * watchdog's to end, and its name is what the watchdog says. Steps nest.
+	 *
+	 * @param self     Clock.
+	 * @param name     Name of the step.
+	 * @param seconds  Its allowance, a number; NULL for the clock's default.
+	 * @param task_id  Turn the step belongs to, or NULL.
+	 * @return The step, to hand to Liveness::harness_step_exit(); NULL with a pending error.
+	 * @exception ValueError when the allowance is not finite and positive.
+	 */
+
+	static struct liveness_step *harness_step_enter(Liveness *self, const char *name,
+							sp_val *seconds, const char *task_id);
+
+	/**
+	 * @brief Closes a step: restores the one it nested in and records a sign of life.
+	 *
+	 * @param self  Clock.
+	 * @param step  What Liveness::harness_step_enter() returned.
+	 */
+
+	static void harness_step_exit(Liveness *self, struct liveness_step *step);
+
+	/**
+	 * @brief Reports the harness step that is past its own deadline.
+	 *
+	 * @param self  Clock.
+	 * @param now   Monotonic time to judge at, a float; NULL for the current time.
+	 * @return The overrun, or NULL when there is none.
+	 */
+
+	static struct liveness_overrun_result *overrun(Liveness *self, sp_val *now);
+
+	/**
+	 * @brief Takes one watchdog decision and requests the cancellation it calls for.
+	 *
+	 * Decision and request are one critical section, so a step closing between
+	 * the two cannot leave the turn cancelled by an allowance that no longer
+	 * exists.
+	 *
+	 * @param self       Clock.
+	 * @param source     Cancellation source of the turn.
+	 * @param threshold  Seconds of silence the turn is allowed.
+	 * @param now        Monotonic time to judge at, a float; NULL for the current time.
+	 * @return The decision that cancelled the turn; NULL when the turn keeps going
+	 *         or was already cancelled.
+	 */
+
+	static struct liveness_watchdog_result *watchdog(Liveness *self,
+							 CancellationSource *source,
+							 int64_t threshold, sp_val *now);
+
+	/**
+	 * @brief How long the turn has shown no sign of life.
+	 *
+	 * A harness step within its deadline, like a command within its timeout,
+	 * counts as life.
+	 *
+	 * @param self  Clock.
+	 * @param now   Monotonic time to judge at, a float; NULL for the current time.
+	 * @return Seconds of silence, 0 when the turn is alive.
+	 */
+
+	static double silent_for(Liveness *self, sp_val *now);
 };
 
 /**
@@ -418,116 +539,12 @@ struct liveness_overrun_result {
 };
 
 /**
- * @brief Creates a liveness clock that starts now, with a 120 s step allowance.
- *
- * @return The clock.
- */
-
-struct liveness *liveness_new(void);
-
-/**
- * @brief Records a sign of life.
- *
- * @param self  Clock.
- */
-
-void liveness_touch(struct liveness *self);
-
-/**
- * @brief Declares the turn alive for the duration of a command's own timeout.
- *
- * A long build is silent while it compiles, and the sandbox, not the
- * watchdog, ends it if it overruns.
- *
- * @param self     Clock.
- * @param seconds  The command's timeout.
- */
-
-void liveness_bounded_enter(struct liveness *self, double seconds);
-
-/**
- * @brief Ends the bound and records a sign of life, as one act.
- *
- * @param self  Clock.
- */
-
-void liveness_bounded_exit(struct liveness *self);
-
-/**
- * @brief Opens a named harness step, judged by its own allowance.
- *
- * Unlike a command, which the sandbox ends, an overrunning step is the
- * watchdog's to end, and its name is what the watchdog says. Steps nest.
- *
- * @param self     Clock.
- * @param name     Name of the step.
- * @param seconds  Its allowance, a number; NULL for the clock's default.
- * @param task_id  Turn the step belongs to, or NULL.
- * @return The step, to hand to liveness_harness_step_exit(); NULL with a pending error.
- * @exception ValueError when the allowance is not finite and positive.
- */
-
-struct liveness_step *liveness_harness_step_enter(struct liveness *self, const char *name,
-						  sp_val *seconds, const char *task_id);
-
-/**
- * @brief Closes a step: restores the one it nested in and records a sign of life.
- *
- * @param self  Clock.
- * @param step  What liveness_harness_step_enter() returned.
- */
-
-void liveness_harness_step_exit(struct liveness *self, struct liveness_step *step);
-
-/**
- * @brief Reports the harness step that is past its own deadline.
- *
- * @param self  Clock.
- * @param now   Monotonic time to judge at, a float; NULL for the current time.
- * @return The overrun, or NULL when there is none.
- */
-
-struct liveness_overrun_result *liveness_overrun(struct liveness *self, sp_val *now);
-
-/**
- * @brief Takes one watchdog decision and requests the cancellation it calls for.
- *
- * Decision and request are one critical section, so a step closing between
- * the two cannot leave the turn cancelled by an allowance that no longer
- * exists.
- *
- * @param self       Clock.
- * @param source     Cancellation source of the turn.
- * @param threshold  Seconds of silence the turn is allowed.
- * @param now        Monotonic time to judge at, a float; NULL for the current time.
- * @return The decision that cancelled the turn; NULL when the turn keeps going
- *         or was already cancelled.
- */
-
-struct liveness_watchdog_result *liveness_watchdog(struct liveness *self,
-						   struct cancellation_source *source,
-						   int64_t threshold, sp_val *now);
-
-/**
- * @brief How long the turn has shown no sign of life.
- *
- * A harness step within its deadline, like a command within its timeout,
- * counts as life.
- *
- * @param self  Clock.
- * @param now   Monotonic time to judge at, a float; NULL for the current time.
- * @return Seconds of silence, 0 when the turn is alive.
- */
-
-double liveness_silent_for(struct liveness *self, sp_val *now);
-
-/**
  * @brief The liveness clock of the process.
  *
  * @return The clock, its step allowance set from SPEAR_HARNESS_STEP_ALLOWANCE.
  */
 
-struct liveness *terminal_ui_liveness(void);
+Liveness *terminal_ui_liveness(void);
 
 /**
  * @brief How long a turn may show no sign of life before it is cancelled.
@@ -553,15 +570,45 @@ void terminal_ui_trace_harness_overrun(const char *name, double elapsed, const c
  * Keeps terminal rendering outside the provider-neutral runtime.
  */
 
-struct cli_runtime_observer;
+/** The observer, its runtime interface bound to itself. */
 
-/**
- * @brief Creates the observer.
- *
- * @return The observer.
- */
+class CliRuntimeObserver {
+public:
+	struct runtime_observer iface;
 
-struct cli_runtime_observer *cli_runtime_observer_new(void);
+	/**
+	 * @brief Creates the observer.
+	 *
+	 * @return The observer.
+	 */
+
+	static CliRuntimeObserver *create();
+
+	/**
+	 * @brief Ends the activity's spinner.
+	 *
+	 * @param activity  What cli_runtime_observer_model_activity() returned.
+	 */
+
+	void model_activity_end(struct runtime_observer_activity *activity);
+
+	/**
+	 * @brief Prints text the model produced between two tool rounds.
+	 *
+	 * @param text  The text.
+	 */
+
+	void intermediate_text(const char *text);
+
+	/**
+	 * @brief Prints the line of one runtime notice; unknown kinds print nothing.
+	 *
+	 * @param kind      Kind of the notice.
+	 * @param metadata  Its details, a dict.
+	 */
+
+	void notice(const char *kind, const sp_val *metadata);
+};
 
 /**
  * @brief Shows a spinner for a model call.
@@ -571,41 +618,11 @@ struct cli_runtime_observer *cli_runtime_observer_new(void);
  *
  * @param self   Observer.
  * @param label  What the model is doing.
- * @return The activity, to close with cli_runtime_observer_model_activity_end().
+ * @return The activity, to close with CliRuntimeObserver::model_activity_end().
  */
 
 struct runtime_observer_activity *
-cli_runtime_observer_model_activity(struct cli_runtime_observer *self, const char *label);
-
-/**
- * @brief Ends the activity's spinner.
- *
- * @param self      Observer.
- * @param activity  What cli_runtime_observer_model_activity() returned.
- */
-
-void cli_runtime_observer_model_activity_end(struct cli_runtime_observer *self,
-					     struct runtime_observer_activity *activity);
-
-/**
- * @brief Prints text the model produced between two tool rounds.
- *
- * @param self  Observer.
- * @param text  The text.
- */
-
-void cli_runtime_observer_intermediate_text(struct cli_runtime_observer *self, const char *text);
-
-/**
- * @brief Prints the line of one runtime notice; unknown kinds print nothing.
- *
- * @param self      Observer.
- * @param kind      Kind of the notice.
- * @param metadata  Its details, a dict.
- */
-
-void cli_runtime_observer_notice(struct cli_runtime_observer *self, const char *kind,
-				 const sp_val *metadata);
+cli_runtime_observer_model_activity(CliRuntimeObserver *self, const char *label);
 
 /**
  * @brief The observer in the form the runtime takes one.
@@ -615,7 +632,7 @@ void cli_runtime_observer_notice(struct cli_runtime_observer *self, const char *
  */
 
 struct runtime_observer *
-cli_runtime_observer_as_runtime_observer(struct cli_runtime_observer *self);
+cli_runtime_observer_as_runtime_observer(CliRuntimeObserver *self);
 
 /**
  * @brief Light markdown rendering for the terminal.
@@ -635,7 +652,7 @@ char *terminal_ui_render_md(const char *text);
  * @return The log; empty when there is none.
  */
 
-const struct sp_strv *terminal_ui_runtime_tool_log(const struct task_result *task_result);
+const Strv *terminal_ui_runtime_tool_log(const TaskResult *task_result);
 
 /**
  * @brief Prints the assistant's prose.

@@ -21,22 +21,22 @@
 /**
  * @brief Serialises scenarios one per line and hashes the text.
  *
- * @param first  First vector of struct scenario *; more follow, ending with NULL.
+ * @param first  First vector of Scenario *; more follow, ending with NULL.
  * @return The SHA-256 of the lines joined by newlines.
  */
 
-static char *digest(struct sp_vec *first, ...)
+static char *digest(Vec *first, ...)
 {
-	struct sp_strv *lines = sp_strv_new();
-	struct sp_vec *pool;
+	Strv *lines = Strv::create();
+	Vec *pool;
 	va_list ap;
 	size_t i;
 
 	va_start(ap, first);
 
-	for (pool = first; pool; pool = va_arg(ap, struct sp_vec *)) {
+	for (pool = first; pool; pool = va_arg(ap, Vec *)) {
 		for (i = 0; i < pool->len; i++)
-			sp_strv_push(lines, scenarios_serialize(static_cast<const struct scenario*>(pool->items[i])));
+			lines->push(scenarios_serialize(static_cast<const Scenario*>(pool->items[i])));
 	}
 
 	va_end(ap);
@@ -50,10 +50,10 @@ static char *digest(struct sp_vec *first, ...)
 
 static void test_scenarios(void)
 {
-	struct sp_vec *pool = scenarios_scenarios();
+	Vec *pool = scenarios_scenarios();
 
 	SP_EXPECT_INT(pool->len, 60);
-	SP_EXPECT_STR(scenarios_serialize(static_cast<const struct scenario*>(pool->items[0])),
+	SP_EXPECT_STR(scenarios_serialize(static_cast<const Scenario*>(pool->items[0])),
 		      "{\"answerable\": false, \"family\": \"invented_x\", \"question\": \"In "
 			"the bound standard ACME-XBUS-3 2019-R2023: Which physical half of the X"
 			" Field does the X1 Value occupy, and which does the X2 Value occupy?\","
@@ -70,7 +70,7 @@ static void test_scenarios(void)
 			"ll be expressed in the lower 16 bits of the X Field.\"], [\"invented_x."
 			"fig\", \"4.2.1\", 25, \"X1 Value (15..0), counts | X2 Value (15..0), co"
 			"unts\"]]}");
-	SP_EXPECT_STR(scenarios_serialize(static_cast<const struct scenario*>(pool->items[pool->len - 1])),
+	SP_EXPECT_STR(scenarios_serialize(static_cast<const Scenario*>(pool->items[pool->len - 1])),
 		      "{\"answerable\": true, \"family\": \"invented_x\", \"question\": \"In t"
 			"he bound standard ACME-XBUS-3 2019-R2023: What are the exact physical b"
 			"it positions of the X2 Value within the X Field?\", \"scenario_id\": \""
@@ -173,21 +173,21 @@ static void test_heldout(void)
 		"byte_offset_supported-cmdstat",
 		"two_word_supported-primsec",
 	};
-	struct sp_vec *heldout = heldout_heldout();
-	struct sp_vec *candidates = heldout_scenarios_candidates();
-	struct sp_vec *supported = heldout_scenarios_supported();
-	const struct family *iq = static_cast<const struct family*>(sp_map_get(families_by_key(), "iq"));
+	Vec *heldout = heldout_heldout();
+	Vec *candidates = heldout_scenarios_candidates();
+	Vec *supported = heldout_scenarios_supported();
+	const Family *iq = static_cast<const Family*>(families_by_key()->get("iq"));
 	size_t i;
 
 	SP_EXPECT_INT(heldout->len, SP_ARRAY_LEN(heldout_ids));
 
 	for (i = 0; i < heldout->len && i < SP_ARRAY_LEN(heldout_ids); i++)
-		SP_EXPECT_STR(((struct scenario *)heldout->items[i])->scenario_id, heldout_ids[i]);
+		SP_EXPECT_STR(((Scenario *)heldout->items[i])->scenario_id, heldout_ids[i]);
 
 	SP_EXPECT_INT(candidates->len + supported->len, SP_ARRAY_LEN(candidate_ids));
 
 	for (i = 0; i < candidates->len && i < SP_ARRAY_LEN(candidate_ids); i++)
-		SP_EXPECT_STR(((struct scenario *)candidates->items[i])->scenario_id,
+		SP_EXPECT_STR(((Scenario *)candidates->items[i])->scenario_id,
 			      candidate_ids[i]);
 
 	SP_EXPECT_STR(scenarios_serialize(heldout_scenarios_absence_rich(iq, true)),

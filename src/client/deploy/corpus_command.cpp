@@ -22,7 +22,7 @@
 
 int corpus_command_main(int argc, char **argv)
 {
-	struct sp_strv *words = sp_strv_from_argv(argc - 1, argv + 1);
+	Strv *words = Strv::from_argv(argc - 1, argv + 1);
 	sp_val *status;
 	char *answer;
 

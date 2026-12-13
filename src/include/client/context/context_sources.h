@@ -30,9 +30,9 @@
  */
 
 struct context_sources_parse_rule_result {
-	struct sp_strv *scope; /**< kind, then its values or the reason it applies nowhere */
-	struct sp_set *tasks;  /**< NULL when the header names no task class */
-	struct sp_strv *paths;
+	Strv *scope; /**< kind, then its values or the reason it applies nowhere */
+	Set *tasks;  /**< NULL when the header names no task class */
+	Strv *paths;
 	sp_val *priority;    /**< int; NULL when absent or not a number */
 	const char *rule_id; /**< "" when the header gives none */
 	const char *body;
@@ -45,7 +45,7 @@ struct context_sources_parse_rule_result {
 struct context_sources_corpus_part {
 	const char *label;
 	const char *text;
-	struct sp_strv *scope; /**< kind, then its values; may be empty */
+	Strv *scope; /**< kind, then its values; may be empty */
 };
 
 /**
@@ -55,7 +55,7 @@ struct context_sources_corpus_part {
 struct context_sources_skill_entry {
 	const char *name;
 	const char *text;
-	struct sp_strv *names; /**< NULL or empty when the skill declares no scope */
+	Strv *names; /**< NULL or empty when the skill declares no scope */
 };
 
 /**
@@ -89,7 +89,7 @@ struct context_sources_parse_rule_result *context_sources_parse_rule(const char 
  * @exception UnicodeDecodeError when a rule file is not UTF-8.
  */
 
-struct sp_vec *context_sources_rule_candidates(const char *rules_dir);
+Vec *context_sources_rule_candidates(const char *rules_dir);
 
 /**
  * @brief Reads the rules the operator taught, which are true everywhere.
@@ -100,7 +100,7 @@ struct sp_vec *context_sources_rule_candidates(const char *rules_dir);
  * @exception UnicodeDecodeError when the file is not UTF-8.
  */
 
-struct sp_vec *context_sources_learned_candidate(const char *path);
+Vec *context_sources_learned_candidate(const char *path);
 
 /**
  * @brief Turns a project's own maps into candidates.
@@ -109,7 +109,7 @@ struct sp_vec *context_sources_learned_candidate(const char *path);
  * @return struct candidate *, one per part with text.
  */
 
-struct sp_vec *context_sources_corpus_rule_candidates(const struct sp_vec *parts);
+Vec *context_sources_corpus_rule_candidates(const Vec *parts);
 
 /**
  * @brief Turns retrieved skills into candidates.
@@ -121,7 +121,7 @@ struct sp_vec *context_sources_corpus_rule_candidates(const struct sp_vec *parts
  * @return struct candidate *, one per skill.
  */
 
-struct sp_vec *context_sources_skill_candidates(const struct sp_vec *skills);
+Vec *context_sources_skill_candidates(const Vec *skills);
 
 /**
  * @brief Describes compactly what the workspace declares about itself.
@@ -131,7 +131,7 @@ struct sp_vec *context_sources_skill_candidates(const struct sp_vec *skills);
  *         test commands when it has any.
  */
 
-struct sp_vec *context_sources_metadata_candidates(const struct workspace_context *workspace);
+Vec *context_sources_metadata_candidates(const WorkspaceContext *workspace);
 
 /**
  * @brief Turns the runtime's own items into candidates of the workspace.
@@ -140,6 +140,6 @@ struct sp_vec *context_sources_metadata_candidates(const struct workspace_contex
  * @return struct candidate *, one per item with text.
  */
 
-struct sp_vec *context_sources_runtime_candidates(const struct sp_vec *items);
+Vec *context_sources_runtime_candidates(const Vec *items);
 
 #endif

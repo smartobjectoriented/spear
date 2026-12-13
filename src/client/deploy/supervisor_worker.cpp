@@ -49,12 +49,12 @@ static bool in_state(const sp_val *session, const char *state)
  * @exception KeyError when the bridge's answer names no session.
  */
 
-static sp_val *open_session(struct client *client, const sp_val *arguments, const char **name)
+static sp_val *open_session(Client *client, const sp_val *arguments, const char **name)
 {
 	sp_val *session, *page;
 	int round;
 
-	session = client_call(client, "start_session", arguments);
+	session = client->get_call("start_session", arguments);
 	if (!session)
 		return NULL;
 
@@ -67,7 +67,7 @@ static sp_val *open_session(struct client *client, const sp_val *arguments, cons
 		if (!in_state(session, "running"))
 			break;
 
-		page = client_call(client, "wait",
+		page = client->get_call("wait",
 				   spv_dict_of("session", spv_str(*name), "wait_seconds",
 					       spv_int(20), NULL));
 		if (!page)
@@ -88,20 +88,20 @@ static sp_val *open_session(struct client *client, const sp_val *arguments, cons
  * @return The lines joined by newlines; NULL with a pending error.
  */
 
-static char *console_tail(struct client *client, const char *name)
+static char *console_tail(Client *client, const char *name)
 {
-	struct sp_strv *lines, *tail = sp_strv_new();
+	Strv *lines, *tail = Strv::create();
 	sp_val *last;
 	size_t i;
 
-	last = client_call(client, "read_output",
+	last = client->get_call("read_output",
 			   spv_dict_of("session", spv_str(name), "cursor", spv_int(0), NULL));
 	if (!last)
 		return NULL;
 
 	lines = sp_splitlines(spv_str_or(spv_get(last, "output"), ""), false);
 	for (i = lines->len > 3 ? lines->len - 3 : 0; i < lines->len; i++)
-		sp_strv_push(tail, lines->items[i]);
+		tail->push(lines->items[i]);
 
 	return sp_join("\n", tail);
 }
@@ -124,7 +124,7 @@ static char *console_tail(struct client *client, const char *name)
 int supervisor_worker_main(int argc, char **argv)
 {
 	const char *name = NULL;
-	struct client *client;
+	Client *client;
 	sp_val *arguments, *session;
 	char *token, *tail;
 
@@ -138,7 +138,7 @@ int supervisor_worker_main(int argc, char **argv)
 	if (!token)
 		goto fail;
 
-	client = client_new(argv[1], token);
+	client = Client::create(argv[1], token);
 	arguments = spv_dict_of("wait_seconds", spv_int(20), "args",
 				spv_list_of(2, spv_str("--fresh"), spv_str("--single-root")), NULL);
 	if (!sp_empty(argv[3]))

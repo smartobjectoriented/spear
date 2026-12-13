@@ -15,16 +15,16 @@
 
 static sp_val *record(const char *log, const char *command)
 {
-	struct audit_logger *logger = audit_logger_new(log);
-	struct workspace *ws = workspace_new("/srv/a", false, NULL);
+	AuditLogger *logger = AuditLogger::create(log);
+	Workspace *ws = Workspace::create("/srv/a", false, NULL);
 	struct audit_logger_record_mutation_opts opts = { 0 };
-	struct tool_result *result = tool_result_new("ok", "done");
-	struct sp_strv *lines;
+	ToolResult *result = ToolResult::create("ok", "done");
+	Strv *lines;
 
 	opts.command = command;
-	opts.paths = sp_strv_of("sub/f", "/elsewhere/g", NULL);
-	opts.granted_capabilities = sp_set_of("network", "filesystem:read", NULL);
-	SP_EXPECT_INT(audit_logger_record_mutation(logger, "write_file", EXECUTION_MODE_AUTO, ws,
+	opts.paths = Strv::of("sub/f", "/elsewhere/g", NULL);
+	opts.granted_capabilities = Set::of("network", "filesystem:read", NULL);
+	SP_EXPECT_INT(logger->record_mutation("write_file", EXECUTION_MODE_AUTO, ws,
 						   NULL, result, &opts),
 		      0);
 	lines = sp_fs_read_lines(log, false);
@@ -64,7 +64,7 @@ static void test_record_fields(void)
 	char *dir = sp_fs_mkdtemp("audit-", NULL, NULL);
 	char *log = sp_path_div(dir, "audit.jsonl", NULL);
 	sp_val *rec = record(log, NULL);
-	struct sp_strv *lines = sp_fs_read_lines(log, false);
+	Strv *lines = sp_fs_read_lines(log, false);
 
 	SP_EXPECT_STR(sp_json_dumps(spv_get(rec, "paths")), "[\"sub/f\", \"[rejected path]\"]");
 	SP_EXPECT_STR(sp_json_dumps(spv_get(rec, "granted_capabilities")),

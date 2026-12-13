@@ -314,7 +314,7 @@ char *standard_schema_make_source_id(const char *standard_id, const char *revisi
 
 static int require_sha(const char *value, const char *name)
 {
-	if (!value || !sp_re_fullmatch_p(SHA256_RE, 0, value))
+	if (!value || !Re::fullmatch_p(SHA256_RE, 0, value))
 		return SP_RAISE_INT(&StandardSchemaError, "%s must be a lowercase SHA-256", name);
 
 	return 0;
@@ -346,7 +346,7 @@ static int require_optional_sha(const char *value, const char *name)
 
 static bool is_source_id(const char *value)
 {
-	return value && sp_re_fullmatch_p(SOURCE_ID_RE, 0, value);
+	return value && Re::fullmatch_p(SOURCE_ID_RE, 0, value);
 }
 
 /**
@@ -380,7 +380,7 @@ enum field_kind {
 	F_STR,		/**< const char *, None reads as NULL */
 	F_INT,		/**< int64_t */
 	F_BOOL,		/**< bool */
-	F_STRV,		/**< struct sp_strv * */
+	F_STRV,		/**< Strv * */
 	F_SPECIAL,	/**< read by the caller */
 };
 
@@ -468,7 +468,7 @@ static int bind_fields(const char *cls, const struct field_spec *specs, size_t n
 {
 	const char *key;
 	sp_val *value;
-	struct sp_strv *missing = sp_strv_new();
+	Strv *missing = Strv::create();
 
 	if (!spv_is_dict(kw))
 		return SP_RAISE_INT(&TypeError, "%s() argument after ** must be a mapping", cls);
@@ -482,7 +482,7 @@ static int bind_fields(const char *cls, const struct field_spec *specs, size_t n
 
 	for (size_t i = 0; i < n; i++) {
 		if (specs[i].required && !spv_has(kw, specs[i].name))
-			sp_strv_push(missing, sp_fmt("'%s'", specs[i].name));
+			missing->push(sp_fmt("'%s'", specs[i].name));
 	}
 
 	if (missing->len > 0) {
@@ -493,7 +493,7 @@ static int bind_fields(const char *cls, const struct field_spec *specs, size_t n
 		} else if (missing->len == 2) {
 			names = sp_fmt("%s and %s", missing->items[0], missing->items[1]);
 		} else {
-			struct sp_strv *head = sp_strv_slice(missing, 0, (int64_t)missing->len - 1);
+			Strv *head = Strv::slice(missing, 0, (int64_t)missing->len - 1);
 
 			names = sp_fmt("%s, and %s", sp_join(", ", head),
 				       missing->items[missing->len - 1]);
@@ -532,7 +532,7 @@ static int bind_fields(const char *cls, const struct field_spec *specs, size_t n
 			break;
 		case F_STRV: {
 			sp_val *item;
-			struct sp_strv *items = sp_strv_new();
+			Strv *items = Strv::create();
 
 			if (!spv_is_list(value))
 				return SP_RAISE_INT(&TypeError, "%s.%s must be a list, not %s",
@@ -542,9 +542,9 @@ static int bind_fields(const char *cls, const struct field_spec *specs, size_t n
 					return SP_RAISE_INT(&TypeError,
 							    "%s.%s must hold strings, not %s", cls,
 							    specs[i].name, spv_repr(item));
-				sp_strv_push(items, spv_as_str(item));
+				items->push(spv_as_str(item));
 			}
-			*(struct sp_strv **)slot = items;
+			*(Strv **)slot = items;
 			break;
 		}
 		case F_SPECIAL:
@@ -688,7 +688,7 @@ static sp_val *get_or(const sp_val *d, const char *key, sp_val *dflt)
 
 /* StandardBinding */
 
-#define B(f, k, r) { #f, k, r, offsetof(struct standard_binding, f) }
+#define B(f, k, r) { #f, k, r, offsetof(StandardBinding, f) }
 
 static const struct field_spec binding_fields[] = {
 	B(standard_id, F_STR, true),
@@ -713,9 +713,9 @@ static const struct field_spec binding_fields[] = {
  * @return The binding; its required fields are NULL until the caller sets them.
  */
 
-struct standard_binding *standard_binding_new(void)
+StandardBinding *StandardBinding::create()
 {
-	struct standard_binding *self = SP_NEW(struct standard_binding);
+	StandardBinding *self = SP_NEW(StandardBinding);
 
 	self->corpus_schema_version = STANDARD_SCHEMA_STANDARD_SCHEMA_VERSION;
 	self->data_origin = "LICENSED_STANDARD";
@@ -726,31 +726,30 @@ struct standard_binding *standard_binding_new(void)
 /**
  * @brief Validates a binding once its fields are set.
  *
- * @param self  Binding to validate.
  * @return 0, or -1 with a pending error.
  * @exception StandardSchemaError when a fingerprint is not a lowercase
  *            SHA-256, an identifier is empty or the corpus schema is unknown.
  */
 
-int standard_binding_post_init(const struct standard_binding *self)
+int StandardBinding::post_init() const
 {
-	if (require_sha(self->pdf_sha256, "pdf_sha256") < 0 ||
-	    require_sha(self->corpus_manifest_sha256, "corpus_manifest_sha256") < 0 ||
-	    require_sha(self->index_fingerprint, "index_fingerprint") < 0)
+	if (require_sha(this->pdf_sha256, "pdf_sha256") < 0 ||
+	    require_sha(this->corpus_manifest_sha256, "corpus_manifest_sha256") < 0 ||
+	    require_sha(this->index_fingerprint, "index_fingerprint") < 0)
 		return -1;
 
-	if (require_optional_sha(self->vector_index_fingerprint, "vector_index_fingerprint") < 0 ||
-	    require_optional_sha(self->cross_reference_index_fingerprint,
+	if (require_optional_sha(this->vector_index_fingerprint, "vector_index_fingerprint") < 0 ||
+	    require_optional_sha(this->cross_reference_index_fingerprint,
 				 "cross_reference_index_fingerprint") < 0 ||
-	    require_optional_sha(self->retrieval_fingerprint, "retrieval_fingerprint") < 0)
+	    require_optional_sha(this->retrieval_fingerprint, "retrieval_fingerprint") < 0)
 		return -1;
 
-	if (sp_empty(self->standard_id) || sp_empty(self->revision) ||
-	    sp_empty(self->extractor_version))
+	if (sp_empty(this->standard_id) || sp_empty(this->revision) ||
+	    sp_empty(this->extractor_version))
 		return SP_RAISE_INT(&StandardSchemaError, "binding identifiers must not be empty");
 
 	if (!version_in(standard_schema_supported_corpus_schema_versions, 3,
-			self->corpus_schema_version))
+			this->corpus_schema_version))
 		return SP_RAISE_INT(&StandardSchemaError, "unsupported corpus schema version");
 
 	return 0;
@@ -771,26 +770,25 @@ static sp_val *opt_str(const char *s)
 /**
  * @brief Serializes a binding, fields in declaration order.
  *
- * @param self  Binding to serialize.
  * @return A dict with one key per field.
  */
 
-sp_val *standard_binding_to_val(const struct standard_binding *self)
+sp_val *StandardBinding::to_val() const
 {
 	return spv_dict_of(
-		"standard_id", opt_str(self->standard_id),
-		"revision", opt_str(self->revision),
-		"pdf_sha256", opt_str(self->pdf_sha256),
-		"corpus_manifest_sha256", opt_str(self->corpus_manifest_sha256),
-		"index_fingerprint", opt_str(self->index_fingerprint),
-		"extractor_version", opt_str(self->extractor_version),
-		"corpus_schema_version", spv_int(self->corpus_schema_version),
-		"bound_at", opt_str(self->bound_at),
-		"data_origin", opt_str(self->data_origin),
-		"vector_index_fingerprint", opt_str(self->vector_index_fingerprint),
+		"standard_id", opt_str(this->standard_id),
+		"revision", opt_str(this->revision),
+		"pdf_sha256", opt_str(this->pdf_sha256),
+		"corpus_manifest_sha256", opt_str(this->corpus_manifest_sha256),
+		"index_fingerprint", opt_str(this->index_fingerprint),
+		"extractor_version", opt_str(this->extractor_version),
+		"corpus_schema_version", spv_int(this->corpus_schema_version),
+		"bound_at", opt_str(this->bound_at),
+		"data_origin", opt_str(this->data_origin),
+		"vector_index_fingerprint", opt_str(this->vector_index_fingerprint),
 		"cross_reference_index_fingerprint",
-		opt_str(self->cross_reference_index_fingerprint),
-		"retrieval_fingerprint", opt_str(self->retrieval_fingerprint), NULL);
+		opt_str(this->cross_reference_index_fingerprint),
+		"retrieval_fingerprint", opt_str(this->retrieval_fingerprint), NULL);
 }
 
 /**
@@ -802,9 +800,9 @@ sp_val *standard_binding_to_val(const struct standard_binding *self)
  *            required field is missing, mistyped or invalid.
  */
 
-struct standard_binding *standard_binding_from_val(const sp_val *raw)
+StandardBinding *StandardBinding::from_val(const sp_val *raw)
 {
-	struct standard_binding *self = standard_binding_new();
+	StandardBinding *self = StandardBinding::create();
 	sp_val *kw = spv_dict();
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(binding_fields); i++) {
@@ -814,15 +812,15 @@ struct standard_binding *standard_binding_from_val(const sp_val *raw)
 
 	if (bind_fields("StandardBinding", binding_fields, SP_ARRAY_LEN(binding_fields), kw,
 			self) < 0 ||
-	    standard_binding_post_init(self) < 0)
-		return static_cast<struct standard_binding*>(malformed("malformed standard binding"));
+	    self->post_init() < 0)
+		return static_cast<StandardBinding*>(malformed("malformed standard binding"));
 
 	return self;
 }
 
 /* StandardTableCell */
 
-#define C(f, k, r) { #f, k, r, offsetof(struct standard_schema_standard_table_cell, f) }
+#define C(f, k, r) { #f, k, r, offsetof(StandardSchemaStandardTableCell, f) }
 
 static const struct field_spec table_cell_fields[] = {
 	C(column_index, F_INT, true),
@@ -840,13 +838,13 @@ static const struct field_spec table_cell_fields[] = {
  * @return The cell; column_index is 0 and text NULL until the caller sets them.
  */
 
-struct standard_schema_standard_table_cell *standard_schema_standard_table_cell_new(void)
+StandardSchemaStandardTableCell *StandardSchemaStandardTableCell::create()
 {
-	struct standard_schema_standard_table_cell *self =
-		SP_NEW(struct standard_schema_standard_table_cell);
+	StandardSchemaStandardTableCell *self =
+		SP_NEW(StandardSchemaStandardTableCell);
 
 	self->column = "";
-	self->span_ids = sp_strv_new();
+	self->span_ids = Strv::create();
 
 	return self;
 }
@@ -854,15 +852,13 @@ struct standard_schema_standard_table_cell *standard_schema_standard_table_cell_
 /**
  * @brief Validates a table cell once its fields are set.
  *
- * @param self  Cell to validate.
  * @return 0, or -1 with a pending error.
  * @exception StandardSchemaError when the column position is negative.
  */
 
-int standard_schema_standard_table_cell_post_init(
-	const struct standard_schema_standard_table_cell *self)
+int StandardSchemaStandardTableCell::post_init() const
 {
-	if (self->column_index < 0)
+	if (this->column_index < 0)
 		return SP_RAISE_INT(&StandardSchemaError, "table cell needs a column position");
 
 	return 0;
@@ -871,18 +867,16 @@ int standard_schema_standard_table_cell_post_init(
 /**
  * @brief Serializes a table cell, fields in declaration order.
  *
- * @param self  Cell to serialize.
  * @return A dict; span_ids and bbox are lists, an absent bbox is None.
  */
 
-sp_val *standard_schema_standard_table_cell_to_val(
-	const struct standard_schema_standard_table_cell *self)
+sp_val *StandardSchemaStandardTableCell::to_val() const
 {
-	return spv_dict_of("column_index", spv_int(self->column_index),
-			   "text", opt_str(self->text),
-			   "column", opt_str(self->column),
-			   "span_ids", spv_from_strv(self->span_ids),
-			   "bbox", bbox_val(self->bbox), NULL);
+	return spv_dict_of("column_index", spv_int(this->column_index),
+			   "text", opt_str(this->text),
+			   "column", opt_str(this->column),
+			   "span_ids", spv_from_strv(this->span_ids),
+			   "bbox", bbox_val(this->bbox), NULL);
 }
 
 /**
@@ -896,17 +890,16 @@ sp_val *standard_schema_standard_table_cell_to_val(
  * @exception ValueError when a bbox item is not a number.
  */
 
-struct standard_schema_standard_table_cell *standard_schema_standard_table_cell_from_val(
-	const sp_val *raw)
+StandardSchemaStandardTableCell *StandardSchemaStandardTableCell::from_val(const sp_val *raw)
 {
-	struct standard_schema_standard_table_cell *self;
+	StandardSchemaStandardTableCell *self;
 	sp_val *value, *span_ids;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct standard_schema_standard_table_cell*>(sp_raise(&TypeError, "'%s' object is not iterable",
+		return static_cast<StandardSchemaStandardTableCell*>(sp_raise(&TypeError, "'%s' object is not iterable",
 				raw ? "object" : "NoneType"));
 
-	self = standard_schema_standard_table_cell_new();
+	self = StandardSchemaStandardTableCell::create();
 	value = spv_copy(raw);
 	span_ids = spv_get(value, "span_ids");
 	spv_set(value, "span_ids", spv_truthy(span_ids) ? span_ids : spv_list());
@@ -918,7 +911,7 @@ struct standard_schema_standard_table_cell *standard_schema_standard_table_cell_
 		      &self->bbox) < 0)
 		return NULL;
 
-	if (standard_schema_standard_table_cell_post_init(self) < 0)
+	if (self->post_init() < 0)
 		return NULL;
 
 	return self;
@@ -926,7 +919,7 @@ struct standard_schema_standard_table_cell *standard_schema_standard_table_cell_
 
 /* StandardTableStructure */
 
-#define S(f, k, r) { #f, k, r, offsetof(struct standard_table_structure, f) }
+#define S(f, k, r) { #f, k, r, offsetof(StandardTableStructure, f) }
 
 static const struct field_spec table_structure_fields[] = {
 	S(table_id, F_STR, true),
@@ -948,12 +941,12 @@ static const struct field_spec table_structure_fields[] = {
  * @return The structure; table_id is NULL until the caller sets it.
  */
 
-struct standard_table_structure *standard_table_structure_new(void)
+StandardTableStructure *StandardTableStructure::create()
 {
-	struct standard_table_structure *self = SP_NEW(struct standard_table_structure);
+	StandardTableStructure *self = SP_NEW(StandardTableStructure);
 
-	self->columns = sp_strv_new();
-	self->cells = sp_vec_new();
+	self->columns = Strv::create();
+	self->cells = Vec::create();
 	self->row_key = "";
 	self->caption = "";
 
@@ -963,26 +956,25 @@ struct standard_table_structure *standard_table_structure_new(void)
 /**
  * @brief Validates a table structure once its fields are set.
  *
- * @param self  Structure to validate.
  * @return 0, or -1 with a pending error.
  * @exception StandardSchemaError when the table identity is empty, the row
  *            position negative or two cells claim one column.
  */
 
-int standard_table_structure_post_init(const struct standard_table_structure *self)
+int StandardTableStructure::post_init() const
 {
-	struct sp_set *seen = sp_set_new();
+	Set *seen = Set::create();
 
-	if (sp_empty(self->table_id))
+	if (sp_empty(this->table_id))
 		return SP_RAISE_INT(&StandardSchemaError, "table structure needs a table identity");
 
-	if (self->row_index < 0)
+	if (this->row_index < 0)
 		return SP_RAISE_INT(&StandardSchemaError, "table structure needs a row position");
 
-	for (size_t i = 0; i < self->cells->len; i++) {
-		const struct standard_schema_standard_table_cell *cell = static_cast<const struct standard_schema_standard_table_cell*>(self->cells->items[i]);
+	for (size_t i = 0; i < this->cells->len; i++) {
+		const StandardSchemaStandardTableCell *cell = static_cast<const StandardSchemaStandardTableCell*>(this->cells->items[i]);
 
-		if (!sp_set_add(seen, sp_int_str(cell->column_index)))
+		if (!Set::add(seen, sp_int_str(cell->column_index)))
 			return SP_RAISE_INT(&StandardSchemaError, "two cells claim one column");
 	}
 
@@ -992,21 +984,18 @@ int standard_table_structure_post_init(const struct standard_table_structure *se
 /**
  * @brief Names the column of a cell: the printed header, or its position.
  *
- * @param self  Structure the cell belongs to.
  * @param cell  Cell to name.
  * @return The cell's own header, else the header at its index, else "col<index>".
  */
 
-const char *standard_table_structure_column_of(
-	const struct standard_table_structure *self,
-	const struct standard_schema_standard_table_cell *cell)
+const char *StandardTableStructure::column_of(const StandardSchemaStandardTableCell *cell) const
 {
 	if (!sp_empty(cell->column))
 		return cell->column;
 
-	if (cell->column_index < (int64_t)self->columns->len &&
-	    !sp_empty(self->columns->items[cell->column_index]))
-		return self->columns->items[cell->column_index];
+	if (cell->column_index < (int64_t)this->columns->len &&
+	    !sp_empty(this->columns->items[cell->column_index]))
+		return this->columns->items[cell->column_index];
 
 	return sp_fmt("col%lld", (long long)cell->column_index);
 }
@@ -1014,28 +1003,27 @@ const char *standard_table_structure_column_of(
 /**
  * @brief Serializes a table structure.
  *
- * @param self  Structure to serialize.
  * @return A dict: table_id, row_index, columns, cells, row_key, caption, page,
  *         bbox, is_header.
  */
 
-sp_val *standard_table_structure_to_val(const struct standard_table_structure *self)
+sp_val *StandardTableStructure::to_val() const
 {
 	sp_val *cells = spv_list();
 
-	for (size_t i = 0; i < self->cells->len; i++)
+	for (size_t i = 0; i < this->cells->len; i++)
 		spv_append(cells,
-			   standard_schema_standard_table_cell_to_val(static_cast<const struct standard_schema_standard_table_cell*>(self->cells->items[i])));
+			   (static_cast<const StandardSchemaStandardTableCell*>(this->cells->items[i]))->to_val());
 
-	return spv_dict_of("table_id", opt_str(self->table_id),
-			   "row_index", spv_int(self->row_index),
-			   "columns", spv_from_strv(self->columns),
+	return spv_dict_of("table_id", opt_str(this->table_id),
+			   "row_index", spv_int(this->row_index),
+			   "columns", spv_from_strv(this->columns),
 			   "cells", cells,
-			   "row_key", opt_str(self->row_key),
-			   "caption", opt_str(self->caption),
-			   "page", self->page ? spv_copy(self->page) : NULL,
-			   "bbox", bbox_val(self->bbox),
-			   "is_header", spv_bool(self->is_header), NULL);
+			   "row_key", opt_str(this->row_key),
+			   "caption", opt_str(this->caption),
+			   "page", this->page ? spv_copy(this->page) : NULL,
+			   "bbox", bbox_val(this->bbox),
+			   "is_header", spv_bool(this->is_header), NULL);
 }
 
 /**
@@ -1049,29 +1037,29 @@ sp_val *standard_table_structure_to_val(const struct standard_table_structure *s
  * @exception ValueError when a bbox item is not a number.
  */
 
-struct standard_table_structure *standard_table_structure_from_val(const sp_val *raw)
+StandardTableStructure *StandardTableStructure::from_val(const sp_val *raw)
 {
-	struct standard_table_structure *self;
+	StandardTableStructure *self;
 	sp_val *value, *columns, *cells, *item, *page;
 
 	if (!spv_is_dict(raw))
-		return static_cast<struct standard_table_structure*>(sp_raise(&TypeError, "'%s' object is not iterable",
+		return static_cast<StandardTableStructure*>(sp_raise(&TypeError, "'%s' object is not iterable",
 				raw ? "object" : "NoneType"));
 
-	self = standard_table_structure_new();
+	self = StandardTableStructure::create();
 	value = spv_copy(raw);
 	columns = spv_get(value, "columns");
 	spv_set(value, "columns", spv_truthy(columns) ? columns : spv_list());
 	cells = spv_get(value, "cells");
 	spv_set(value, "cells", spv_truthy(cells) ? cells : spv_list());
 	SPV_LIST_FOREACH(spv_get(value, "cells"), item) {
-		struct standard_schema_standard_table_cell *cell =
-			standard_schema_standard_table_cell_from_val(item);
+		StandardSchemaStandardTableCell *cell =
+			StandardSchemaStandardTableCell::from_val(item);
 
 		if (!cell)
 			return NULL;
 
-		sp_vec_push(self->cells, cell);
+		self->cells->push(cell);
 	}
 
 	if (bind_fields("StandardTableStructure", table_structure_fields,
@@ -1084,12 +1072,12 @@ struct standard_table_structure *standard_table_structure_from_val(const sp_val 
 
 	page = spv_get(value, "page");
 	if (page && !spv_is_int(page) && !spv_is_bool(page))
-		return static_cast<struct standard_table_structure*>(sp_raise(&TypeError,
+		return static_cast<StandardTableStructure*>(sp_raise(&TypeError,
 				"StandardTableStructure.page must be an integer, not %s",
 				spv_repr(page)));
 
 	self->page = page ? spv_int(spv_as_int(page, 0)) : NULL;
-	if (standard_table_structure_post_init(self) < 0)
+	if (self->post_init() < 0)
 		return NULL;
 
 	return self;
@@ -1097,7 +1085,7 @@ struct standard_table_structure *standard_table_structure_from_val(const sp_val 
 
 /* StandardDocumentUnit */
 
-#define U(f, k, r) { #f, k, r, offsetof(struct standard_document_unit, f) }
+#define U(f, k, r) { #f, k, r, offsetof(StandardDocumentUnit, f) }
 
 static const struct field_spec unit_fields[] = {
 	U(source_id, F_STR, true),
@@ -1140,13 +1128,13 @@ static const char *const unit_schema_2_fields[] = {
  * @return The unit; its required fields are zero until the caller sets them.
  */
 
-struct standard_document_unit *standard_document_unit_new(void)
+StandardDocumentUnit *StandardDocumentUnit::create()
 {
-	struct standard_document_unit *self = SP_NEW(struct standard_document_unit);
+	StandardDocumentUnit *self = SP_NEW(StandardDocumentUnit);
 
-	self->heading_path = sp_strv_new();
-	self->cross_references = sp_strv_new();
-	self->warnings = sp_strv_new();
+	self->heading_path = Strv::create();
+	self->cross_references = Strv::create();
+	self->warnings = Strv::create();
 	self->schema_version = STANDARD_SCHEMA_STANDARD_UNIT_SCHEMA_VERSION;
 	self->layout_kind = STANDARD_LAYOUT_KIND_PROSE;
 	self->retrievable = true;
@@ -1160,7 +1148,6 @@ struct standard_document_unit *standard_document_unit_new(void)
  * The recorded content hash must be a hash of this very text: a unit whose
  * content and fingerprint disagree would make the whole corpus unverifiable.
  *
- * @param self  Unit to validate.
  * @return 0, or -1 with a pending error.
  * @exception StandardSchemaError when an identity is malformed, the page is
  *            not positive, the text is blank, the schema version is unknown
@@ -1168,19 +1155,19 @@ struct standard_document_unit *standard_document_unit_new(void)
  *            malformed or does not match the text.
  */
 
-int standard_document_unit_post_init(const struct standard_document_unit *self)
+int StandardDocumentUnit::post_init() const
 {
-	if (!is_source_id(self->source_id))
+	if (!is_source_id(this->source_id))
 		return SP_RAISE_INT(&StandardSchemaError, "malformed source_id");
 
-	if (self->parent_source_id && !is_source_id(self->parent_source_id))
+	if (this->parent_source_id && !is_source_id(this->parent_source_id))
 		return SP_RAISE_INT(&StandardSchemaError, "malformed parent_source_id");
 
-	if (self->page < 1 || sp_empty(sp_strip(self->text ? self->text : "")))
+	if (this->page < 1 || sp_empty(sp_strip(this->text ? this->text : "")))
 		return SP_RAISE_INT(&StandardSchemaError,
 				    "source unit needs a positive page and text");
 
-	if (!version_in(standard_schema_supported_unit_schema_versions, 3, self->schema_version))
+	if (!version_in(standard_schema_supported_unit_schema_versions, 3, this->schema_version))
 		return SP_RAISE_INT(&StandardSchemaError, "unsupported source unit schema");
 
 	/*
@@ -1188,23 +1175,23 @@ int standard_document_unit_post_init(const struct standard_document_unit *self)
 	 * field means the version and the content disagree.
 	 */
 
-	if (self->schema_version < 3 && self->table_structure)
+	if (this->schema_version < 3 && this->table_structure)
 		return SP_RAISE_INT(&StandardSchemaError,
 				    "table structure needs source unit schema 3");
 
-	if (self->schema_version < 2 &&
-	    (self->layout_kind != STANDARD_LAYOUT_KIND_PROSE || !self->retrievable ||
-	     self->is_front_matter || self->is_toc_entry || self->possible_table_continuation ||
-	     self->unit_position))
+	if (this->schema_version < 2 &&
+	    (this->layout_kind != STANDARD_LAYOUT_KIND_PROSE || !this->retrievable ||
+	     this->is_front_matter || this->is_toc_entry || this->possible_table_continuation ||
+	     this->unit_position))
 		return SP_RAISE_INT(&StandardSchemaError,
 				    "layout evidence needs source unit schema 2");
 
-	if (require_sha(self->source_pdf_sha256, "source_pdf_sha256") < 0 ||
-	    require_sha(self->source_content_sha256, "source_content_sha256") < 0)
+	if (require_sha(this->source_pdf_sha256, "source_pdf_sha256") < 0 ||
+	    require_sha(this->source_content_sha256, "source_content_sha256") < 0)
 		return -1;
 
-	if (strcmp(standard_schema_source_content_sha256(self->text),
-		   self->source_content_sha256) != 0)
+	if (strcmp(standard_schema_source_content_sha256(this->text),
+		   this->source_content_sha256) != 0)
 		return SP_RAISE_INT(&StandardSchemaError, "source content hash mismatch");
 
 	return 0;
@@ -1213,53 +1200,52 @@ int standard_document_unit_post_init(const struct standard_document_unit *self)
 /**
  * @brief Serializes a unit exactly as its schema version stored it.
  *
- * @param self  Unit to serialize.
  * @return A dict, fields in declaration order; a unit older than schema 3
  *         has no table_structure key and one older than schema 2 no layout
  *         keys.
  */
 
-sp_val *standard_document_unit_to_val(const struct standard_document_unit *self)
+sp_val *StandardDocumentUnit::to_val() const
 {
 	sp_val *value = spv_dict_of(
-		"source_id", opt_str(self->source_id),
-		"standard_id", opt_str(self->standard_id),
-		"revision", opt_str(self->revision),
-		"section", opt_str(self->section),
-		"page", spv_int(self->page),
-		"heading_path", spv_from_strv(self->heading_path),
-		"content_type", spv_str(standard_content_type_str(self->content_type)),
-		"modality", spv_str(standard_modality_str(self->modality)),
-		"text", opt_str(self->text),
-		"source_pdf_sha256", opt_str(self->source_pdf_sha256),
-		"source_content_sha256", opt_str(self->source_content_sha256),
-		"extractor_version", opt_str(self->extractor_version),
-		"parent_source_id", opt_str(self->parent_source_id),
-		"cross_references", spv_from_strv(self->cross_references),
-		"warnings", spv_from_strv(self->warnings),
-		"needs_review", spv_bool(self->needs_review),
-		"needs_structured_review", spv_bool(self->needs_structured_review),
-		"schema_version", spv_int(self->schema_version), NULL);
+		"source_id", opt_str(this->source_id),
+		"standard_id", opt_str(this->standard_id),
+		"revision", opt_str(this->revision),
+		"section", opt_str(this->section),
+		"page", spv_int(this->page),
+		"heading_path", spv_from_strv(this->heading_path),
+		"content_type", spv_str(standard_content_type_str(this->content_type)),
+		"modality", spv_str(standard_modality_str(this->modality)),
+		"text", opt_str(this->text),
+		"source_pdf_sha256", opt_str(this->source_pdf_sha256),
+		"source_content_sha256", opt_str(this->source_content_sha256),
+		"extractor_version", opt_str(this->extractor_version),
+		"parent_source_id", opt_str(this->parent_source_id),
+		"cross_references", spv_from_strv(this->cross_references),
+		"warnings", spv_from_strv(this->warnings),
+		"needs_review", spv_bool(this->needs_review),
+		"needs_structured_review", spv_bool(this->needs_structured_review),
+		"schema_version", spv_int(this->schema_version), NULL);
 
 	/*
 	 * A unit serializes exactly as it was stored, so an already-ingested
 	 * corpus keeps its fingerprint while the schema grows underneath it.
 	 */
 
-	if (self->schema_version >= 2) {
-		spv_set(value, "layout_kind", spv_str(standard_layout_kind_str(self->layout_kind)));
-		spv_set_bool(value, "retrievable", self->retrievable);
-		spv_set_bool(value, "is_front_matter", self->is_front_matter);
-		spv_set_bool(value, "is_toc_entry", self->is_toc_entry);
+	if (this->schema_version >= 2) {
+		spv_set(value, "layout_kind", spv_str(standard_layout_kind_str(this->layout_kind)));
+		spv_set_bool(value, "retrievable", this->retrievable);
+		spv_set_bool(value, "is_front_matter", this->is_front_matter);
+		spv_set_bool(value, "is_toc_entry", this->is_toc_entry);
 		spv_set_bool(value, "possible_table_continuation",
-			     self->possible_table_continuation);
-		spv_set_int(value, "unit_position", self->unit_position);
+			     this->possible_table_continuation);
+		spv_set_int(value, "unit_position", this->unit_position);
 	}
 
-	if (self->schema_version >= 3)
+	if (this->schema_version >= 3)
 		spv_set(value, "table_structure",
-			self->table_structure
-				? standard_table_structure_to_val(self->table_structure)
+			this->table_structure
+				? this->table_structure->to_val()
 				: NULL);
 
 	return value;
@@ -1277,9 +1263,9 @@ sp_val *standard_document_unit_to_val(const struct standard_document_unit *self)
  *            is missing, mistyped, unknown or invalid.
  */
 
-struct standard_document_unit *standard_document_unit_from_val(const sp_val *raw)
+StandardDocumentUnit *StandardDocumentUnit::from_val(const sp_val *raw)
 {
-	struct standard_document_unit *self = standard_document_unit_new();
+	StandardDocumentUnit *self = StandardDocumentUnit::create();
 	sp_val *value, *table_structure;
 	int64_t schema_version;
 	int index;
@@ -1287,28 +1273,28 @@ struct standard_document_unit *standard_document_unit_from_val(const sp_val *raw
 
 	if (!spv_is_dict(raw)) {
 		sp_raise(&TypeError, "'%s' object is not iterable", raw ? "object" : "NoneType");
-		return static_cast<struct standard_document_unit*>(malformed("malformed source unit"));
+		return static_cast<StandardDocumentUnit*>(malformed("malformed source unit"));
 	}
 
 	value = spv_copy(raw);
 	if (!spv_has(value, "content_type")) {
 		sp_raise(&KeyError, "'content_type'");
-		return static_cast<struct standard_document_unit*>(malformed("malformed source unit"));
+		return static_cast<StandardDocumentUnit*>(malformed("malformed source unit"));
 	}
 
 	if (parse_enum(spv_get(value, "content_type"), "StandardContentType", content_type_names,
 		       SP_ARRAY_LEN(content_type_names), &index) < 0)
-		return static_cast<struct standard_document_unit*>(malformed("malformed source unit"));
+		return static_cast<StandardDocumentUnit*>(malformed("malformed source unit"));
 
 	self->content_type = (enum standard_content_type)index;
 	if (!spv_has(value, "modality")) {
 		sp_raise(&KeyError, "'modality'");
-		return static_cast<struct standard_document_unit*>(malformed("malformed source unit"));
+		return static_cast<StandardDocumentUnit*>(malformed("malformed source unit"));
 	}
 
 	if (parse_enum(spv_get(value, "modality"), "StandardModality", modality_names,
 		       SP_ARRAY_LEN(modality_names), &index) < 0)
-		return static_cast<struct standard_document_unit*>(malformed("malformed source unit"));
+		return static_cast<StandardDocumentUnit*>(malformed("malformed source unit"));
 
 	self->modality = (enum standard_modality)index;
 
@@ -1318,7 +1304,7 @@ struct standard_document_unit *standard_document_unit_from_val(const sp_val *raw
 		spv_set_int(value, "schema_version", 1);
 
 	if (to_int(spv_get(value, "schema_version"), &schema_version) < 0)
-		return static_cast<struct standard_document_unit*>(malformed("malformed source unit"));
+		return static_cast<StandardDocumentUnit*>(malformed("malformed source unit"));
 
 	/*
 	 * A stored v1 unit is read back as v1, layout fields dropped, so it
@@ -1330,9 +1316,9 @@ struct standard_document_unit *standard_document_unit_from_val(const sp_val *raw
 	} else {
 		table_structure = spv_get(value, "table_structure");
 		if (spv_truthy(table_structure)) {
-			self->table_structure = standard_table_structure_from_val(table_structure);
+			self->table_structure = StandardTableStructure::from_val(table_structure);
 			if (!self->table_structure)
-				return static_cast<struct standard_document_unit*>(malformed("malformed source unit"));
+				return static_cast<StandardDocumentUnit*>(malformed("malformed source unit"));
 		}
 	}
 
@@ -1342,7 +1328,7 @@ struct standard_document_unit *standard_document_unit_from_val(const sp_val *raw
 	} else if (spv_has(value, "layout_kind")) {
 		if (parse_enum(spv_get(value, "layout_kind"), "StandardLayoutKind",
 			       layout_kind_names, SP_ARRAY_LEN(layout_kind_names), &index) < 0)
-			return static_cast<struct standard_document_unit*>(malformed("malformed source unit"));
+			return static_cast<StandardDocumentUnit*>(malformed("malformed source unit"));
 
 		self->layout_kind = (enum standard_layout_kind)index;
 	}
@@ -1352,15 +1338,15 @@ struct standard_document_unit *standard_document_unit_from_val(const sp_val *raw
 
 	if (bind_fields("StandardDocumentUnit", unit_fields, SP_ARRAY_LEN(unit_fields), value,
 			self) < 0 ||
-	    standard_document_unit_post_init(self) < 0)
-		return static_cast<struct standard_document_unit*>(malformed("malformed source unit"));
+	    self->post_init() < 0)
+		return static_cast<StandardDocumentUnit*>(malformed("malformed source unit"));
 
 	return self;
 }
 
 /* StandardIngestionManifest */
 
-#define M(f, k, r) { #f, k, r, offsetof(struct standard_ingestion_manifest, f) }
+#define M(f, k, r) { #f, k, r, offsetof(StandardIngestionManifest, f) }
 
 static const struct field_spec ingestion_fields[] = {
 	M(standard_id, F_STR, true),
@@ -1395,12 +1381,12 @@ static const struct field_spec ingestion_fields[] = {
  *         them, warnings and extraction_errors are empty.
  */
 
-struct standard_ingestion_manifest *standard_ingestion_manifest_new(void)
+StandardIngestionManifest *StandardIngestionManifest::create()
 {
-	struct standard_ingestion_manifest *self = SP_NEW(struct standard_ingestion_manifest);
+	StandardIngestionManifest *self = SP_NEW(StandardIngestionManifest);
 
-	self->warnings = sp_strv_new();
-	self->extraction_errors = sp_strv_new();
+	self->warnings = Strv::create();
+	self->extraction_errors = Strv::create();
 	self->source_origin = "LICENSED_STANDARD";
 	self->corpus_schema_version = STANDARD_SCHEMA_STANDARD_SCHEMA_VERSION;
 	self->schema_version = STANDARD_SCHEMA_STANDARD_SCHEMA_VERSION;
@@ -1411,27 +1397,26 @@ struct standard_ingestion_manifest *standard_ingestion_manifest_new(void)
 /**
  * @brief Validates an ingestion manifest once its fields are set.
  *
- * @param self  Manifest to validate.
  * @return 0, or -1 with a pending error.
  * @exception StandardSchemaError when a hash is malformed, the document is
  *            empty or a schema version is unsupported.
  */
 
-int standard_ingestion_manifest_post_init(const struct standard_ingestion_manifest *self)
+int StandardIngestionManifest::post_init() const
 {
-	if (require_sha(self->source_pdf_sha256, "source_pdf_sha256") < 0 ||
-	    require_sha(self->corpus_manifest_sha256, "corpus_manifest_sha256") < 0)
+	if (require_sha(this->source_pdf_sha256, "source_pdf_sha256") < 0 ||
+	    require_sha(this->corpus_manifest_sha256, "corpus_manifest_sha256") < 0)
 		return -1;
 
-	if (self->page_count < 1 || self->canonical_unit_count < 1)
+	if (this->page_count < 1 || this->canonical_unit_count < 1)
 		return SP_RAISE_INT(&StandardSchemaError,
 				    "manifest must describe a non-empty document");
 
-	if (self->schema_version != STANDARD_SCHEMA_STANDARD_SCHEMA_VERSION)
+	if (this->schema_version != STANDARD_SCHEMA_STANDARD_SCHEMA_VERSION)
 		return SP_RAISE_INT(&StandardSchemaError, "unsupported ingestion manifest schema");
 
 	if (!version_in(standard_schema_supported_corpus_schema_versions, 3,
-			self->corpus_schema_version))
+			this->corpus_schema_version))
 		return SP_RAISE_INT(&StandardSchemaError, "unsupported corpus schema version");
 
 	return 0;
@@ -1440,35 +1425,34 @@ int standard_ingestion_manifest_post_init(const struct standard_ingestion_manife
 /**
  * @brief Serializes an ingestion manifest, fields in declaration order.
  *
- * @param self  Manifest to serialize.
  * @return A dict with one key per field.
  */
 
-sp_val *standard_ingestion_manifest_to_val(const struct standard_ingestion_manifest *self)
+sp_val *StandardIngestionManifest::to_val() const
 {
 	return spv_dict_of(
-		"standard_id", opt_str(self->standard_id),
-		"revision", opt_str(self->revision),
-		"source_pdf_sha256", opt_str(self->source_pdf_sha256),
-		"logical_source_filename", opt_str(self->logical_source_filename),
-		"ingestion_timestamp", opt_str(self->ingestion_timestamp),
-		"extractor_version", opt_str(self->extractor_version),
-		"page_count", spv_int(self->page_count),
-		"canonical_unit_count", spv_int(self->canonical_unit_count),
-		"section_count", spv_int(self->section_count),
-		"requirement_count", spv_int(self->requirement_count),
-		"recommendation_count", spv_int(self->recommendation_count),
-		"definition_count", spv_int(self->definition_count),
-		"table_figure_marker_count", spv_int(self->table_figure_marker_count),
-		"warnings", spv_from_strv(self->warnings),
-		"extraction_errors", spv_from_strv(self->extraction_errors),
+		"standard_id", opt_str(this->standard_id),
+		"revision", opt_str(this->revision),
+		"source_pdf_sha256", opt_str(this->source_pdf_sha256),
+		"logical_source_filename", opt_str(this->logical_source_filename),
+		"ingestion_timestamp", opt_str(this->ingestion_timestamp),
+		"extractor_version", opt_str(this->extractor_version),
+		"page_count", spv_int(this->page_count),
+		"canonical_unit_count", spv_int(this->canonical_unit_count),
+		"section_count", spv_int(this->section_count),
+		"requirement_count", spv_int(this->requirement_count),
+		"recommendation_count", spv_int(this->recommendation_count),
+		"definition_count", spv_int(this->definition_count),
+		"table_figure_marker_count", spv_int(this->table_figure_marker_count),
+		"warnings", spv_from_strv(this->warnings),
+		"extraction_errors", spv_from_strv(this->extraction_errors),
 		"human_validation_status",
-		spv_str(human_validation_status_str(self->human_validation_status)),
-		"corpus_manifest_sha256", opt_str(self->corpus_manifest_sha256),
-		"source_origin", opt_str(self->source_origin),
-		"raw_pdf_retained", spv_bool(self->raw_pdf_retained),
-		"corpus_schema_version", spv_int(self->corpus_schema_version),
-		"schema_version", spv_int(self->schema_version), NULL);
+		spv_str(human_validation_status_str(this->human_validation_status)),
+		"corpus_manifest_sha256", opt_str(this->corpus_manifest_sha256),
+		"source_origin", opt_str(this->source_origin),
+		"raw_pdf_retained", spv_bool(this->raw_pdf_retained),
+		"corpus_schema_version", spv_int(this->corpus_schema_version),
+		"schema_version", spv_int(this->schema_version), NULL);
 }
 
 /**
@@ -1480,41 +1464,41 @@ sp_val *standard_ingestion_manifest_to_val(const struct standard_ingestion_manif
  *            field is missing, mistyped, unknown or invalid.
  */
 
-struct standard_ingestion_manifest *standard_ingestion_manifest_from_val(const sp_val *raw)
+StandardIngestionManifest *StandardIngestionManifest::from_val(const sp_val *raw)
 {
-	struct standard_ingestion_manifest *self = standard_ingestion_manifest_new();
+	StandardIngestionManifest *self = StandardIngestionManifest::create();
 	sp_val *value;
 	int index;
 
 	if (!spv_is_dict(raw)) {
 		sp_raise(&TypeError, "'%s' object is not iterable", raw ? "object" : "NoneType");
-		return static_cast<struct standard_ingestion_manifest*>(malformed("malformed ingestion manifest"));
+		return static_cast<StandardIngestionManifest*>(malformed("malformed ingestion manifest"));
 	}
 
 	value = spv_copy(raw);
 	if (!spv_has(value, "human_validation_status")) {
 		sp_raise(&KeyError, "'human_validation_status'");
-		return static_cast<struct standard_ingestion_manifest*>(malformed("malformed ingestion manifest"));
+		return static_cast<StandardIngestionManifest*>(malformed("malformed ingestion manifest"));
 	}
 
 	if (parse_enum(spv_get(value, "human_validation_status"), "HumanValidationStatus",
 		       validation_status_names, SP_ARRAY_LEN(validation_status_names), &index) < 0)
-		return static_cast<struct standard_ingestion_manifest*>(malformed("malformed ingestion manifest"));
+		return static_cast<StandardIngestionManifest*>(malformed("malformed ingestion manifest"));
 
 	self->human_validation_status = (enum human_validation_status)index;
 	spv_set(value, "warnings", get_or(value, "warnings", spv_list()));
 	spv_set(value, "extraction_errors", get_or(value, "extraction_errors", spv_list()));
 	if (bind_fields("StandardIngestionManifest", ingestion_fields,
 			SP_ARRAY_LEN(ingestion_fields), value, self) < 0 ||
-	    standard_ingestion_manifest_post_init(self) < 0)
-		return static_cast<struct standard_ingestion_manifest*>(malformed("malformed ingestion manifest"));
+	    self->post_init() < 0)
+		return static_cast<StandardIngestionManifest*>(malformed("malformed ingestion manifest"));
 
 	return self;
 }
 
 /* StandardIndexManifest */
 
-#define I(f, k, r) { #f, k, r, offsetof(struct standard_index_manifest, f) }
+#define I(f, k, r) { #f, k, r, offsetof(StandardIndexManifest, f) }
 
 static const struct field_spec index_fields[] = {
 	I(standard_id, F_STR, true),
@@ -1538,9 +1522,9 @@ static const struct field_spec index_fields[] = {
  * @return The manifest; its required fields are zero until the caller sets them.
  */
 
-struct standard_index_manifest *standard_index_manifest_new(void)
+StandardIndexManifest *StandardIndexManifest::create()
 {
-	struct standard_index_manifest *self = SP_NEW(struct standard_index_manifest);
+	StandardIndexManifest *self = SP_NEW(StandardIndexManifest);
 
 	self->schema_version = STANDARD_SCHEMA_INDEX_SCHEMA_VERSION;
 
@@ -1550,21 +1534,20 @@ struct standard_index_manifest *standard_index_manifest_new(void)
 /**
  * @brief Validates an index manifest once its fields are set.
  *
- * @param self  Manifest to validate.
  * @return 0, or -1 with a pending error.
  * @exception StandardSchemaError when a hash is malformed or the index is
  *            not a supported lexical index.
  */
 
-int standard_index_manifest_post_init(const struct standard_index_manifest *self)
+int StandardIndexManifest::post_init() const
 {
-	if (require_sha(self->source_pdf_sha256, "source_pdf_sha256") < 0 ||
-	    require_sha(self->source_corpus_sha256, "source_corpus_sha256") < 0 ||
-	    require_sha(self->tokenizer_config_fingerprint, "tokenizer_config_fingerprint") < 0 ||
-	    require_sha(self->index_fingerprint, "index_fingerprint") < 0)
+	if (require_sha(this->source_pdf_sha256, "source_pdf_sha256") < 0 ||
+	    require_sha(this->source_corpus_sha256, "source_corpus_sha256") < 0 ||
+	    require_sha(this->tokenizer_config_fingerprint, "tokenizer_config_fingerprint") < 0 ||
+	    require_sha(this->index_fingerprint, "index_fingerprint") < 0)
 		return -1;
 
-	if (!sp_streq(self->index_type, "bm25") || self->index_version < 1)
+	if (!sp_streq(this->index_type, "bm25") || this->index_version < 1)
 		return SP_RAISE_INT(&StandardSchemaError, "unsupported lexical index");
 
 	return 0;
@@ -1573,24 +1556,23 @@ int standard_index_manifest_post_init(const struct standard_index_manifest *self
 /**
  * @brief Serializes an index manifest, fields in declaration order.
  *
- * @param self  Manifest to serialize.
  * @return A dict with one key per field.
  */
 
-sp_val *standard_index_manifest_to_val(const struct standard_index_manifest *self)
+sp_val *StandardIndexManifest::to_val() const
 {
 	return spv_dict_of(
-		"standard_id", opt_str(self->standard_id),
-		"revision", opt_str(self->revision),
-		"source_pdf_sha256", opt_str(self->source_pdf_sha256),
-		"source_corpus_sha256", opt_str(self->source_corpus_sha256),
-		"index_type", opt_str(self->index_type),
-		"index_version", spv_int(self->index_version),
-		"indexer_version", opt_str(self->indexer_version),
-		"tokenizer_config_fingerprint", opt_str(self->tokenizer_config_fingerprint),
-		"index_fingerprint", opt_str(self->index_fingerprint),
-		"created_at", opt_str(self->created_at),
-		"schema_version", spv_int(self->schema_version), NULL);
+		"standard_id", opt_str(this->standard_id),
+		"revision", opt_str(this->revision),
+		"source_pdf_sha256", opt_str(this->source_pdf_sha256),
+		"source_corpus_sha256", opt_str(this->source_corpus_sha256),
+		"index_type", opt_str(this->index_type),
+		"index_version", spv_int(this->index_version),
+		"indexer_version", opt_str(this->indexer_version),
+		"tokenizer_config_fingerprint", opt_str(this->tokenizer_config_fingerprint),
+		"index_fingerprint", opt_str(this->index_fingerprint),
+		"created_at", opt_str(this->created_at),
+		"schema_version", spv_int(this->schema_version), NULL);
 }
 
 /**
@@ -1602,21 +1584,21 @@ sp_val *standard_index_manifest_to_val(const struct standard_index_manifest *sel
  *            field is missing, mistyped, unknown or invalid.
  */
 
-struct standard_index_manifest *standard_index_manifest_from_val(const sp_val *raw)
+StandardIndexManifest *StandardIndexManifest::from_val(const sp_val *raw)
 {
-	struct standard_index_manifest *self = standard_index_manifest_new();
+	StandardIndexManifest *self = StandardIndexManifest::create();
 
 	if (bind_fields("StandardIndexManifest", index_fields, SP_ARRAY_LEN(index_fields), raw,
 			self) < 0 ||
-	    standard_index_manifest_post_init(self) < 0)
-		return static_cast<struct standard_index_manifest*>(malformed("malformed index manifest"));
+	    self->post_init() < 0)
+		return static_cast<StandardIndexManifest*>(malformed("malformed index manifest"));
 
 	return self;
 }
 
 /* StandardVectorIndexManifest */
 
-#define V(f, k, r) { #f, k, r, offsetof(struct standard_vector_index_manifest, f) }
+#define V(f, k, r) { #f, k, r, offsetof(StandardVectorIndexManifest, f) }
 
 static const struct field_spec vector_index_fields[] = {
 	V(standard_id, F_STR, true),
@@ -1644,9 +1626,9 @@ static const struct field_spec vector_index_fields[] = {
  * @return The manifest; its required fields are zero until the caller sets them.
  */
 
-struct standard_vector_index_manifest *standard_vector_index_manifest_new(void)
+StandardVectorIndexManifest *StandardVectorIndexManifest::create()
 {
-	struct standard_vector_index_manifest *self = SP_NEW(struct standard_vector_index_manifest);
+	StandardVectorIndexManifest *self = SP_NEW(StandardVectorIndexManifest);
 
 	self->schema_version = STANDARD_SCHEMA_INDEX_SCHEMA_VERSION;
 
@@ -1656,31 +1638,30 @@ struct standard_vector_index_manifest *standard_vector_index_manifest_new(void)
 /**
  * @brief Validates a vector index manifest once its fields are set.
  *
- * @param self  Manifest to validate.
  * @return 0, or -1 with a pending error.
  * @exception StandardSchemaError when a hash is malformed or the index is
  *            not a supported vector index.
  */
 
-int standard_vector_index_manifest_post_init(const struct standard_vector_index_manifest *self)
+int StandardVectorIndexManifest::post_init() const
 {
-	bool known_format = self->vector_index_format &&
-			    (sp_streq(self->vector_index_format,
+	bool known_format = this->vector_index_format &&
+			    (sp_streq(this->vector_index_format,
 				      standard_schema_vector_index_formats[0]) ||
-			     sp_streq(self->vector_index_format,
+			     sp_streq(this->vector_index_format,
 				      standard_schema_vector_index_formats[1]));
 
-	if (require_sha(self->source_pdf_sha256, "source_pdf_sha256") < 0 ||
-	    require_sha(self->source_corpus_sha256, "source_corpus_sha256") < 0 ||
-	    require_sha(self->embedding_config_fingerprint, "embedding_config_fingerprint") < 0 ||
-	    require_sha(self->vector_index_fingerprint, "vector_index_fingerprint") < 0)
+	if (require_sha(this->source_pdf_sha256, "source_pdf_sha256") < 0 ||
+	    require_sha(this->source_corpus_sha256, "source_corpus_sha256") < 0 ||
+	    require_sha(this->embedding_config_fingerprint, "embedding_config_fingerprint") < 0 ||
+	    require_sha(this->vector_index_fingerprint, "vector_index_fingerprint") < 0)
 		return -1;
 
-	if (sp_empty(self->embedding_model_id) || sp_empty(self->embedding_model_revision) ||
-	    self->embedding_dimension < 1 || self->indexed_source_count < 1 ||
-	    !sp_streq(self->normalization_policy, "l2-unit") || !known_format ||
-	    self->vector_index_version < 1 ||
-	    self->schema_version != STANDARD_SCHEMA_INDEX_SCHEMA_VERSION)
+	if (sp_empty(this->embedding_model_id) || sp_empty(this->embedding_model_revision) ||
+	    this->embedding_dimension < 1 || this->indexed_source_count < 1 ||
+	    !sp_streq(this->normalization_policy, "l2-unit") || !known_format ||
+	    this->vector_index_version < 1 ||
+	    this->schema_version != STANDARD_SCHEMA_INDEX_SCHEMA_VERSION)
 		return SP_RAISE_INT(&StandardSchemaError, "unsupported vector index");
 
 	return 0;
@@ -1689,28 +1670,27 @@ int standard_vector_index_manifest_post_init(const struct standard_vector_index_
 /**
  * @brief Serializes a vector index manifest, fields in declaration order.
  *
- * @param self  Manifest to serialize.
  * @return A dict with one key per field.
  */
 
-sp_val *standard_vector_index_manifest_to_val(const struct standard_vector_index_manifest *self)
+sp_val *StandardVectorIndexManifest::to_val() const
 {
 	return spv_dict_of(
-		"standard_id", opt_str(self->standard_id),
-		"revision", opt_str(self->revision),
-		"source_pdf_sha256", opt_str(self->source_pdf_sha256),
-		"source_corpus_sha256", opt_str(self->source_corpus_sha256),
-		"embedding_model_id", opt_str(self->embedding_model_id),
-		"embedding_model_revision", opt_str(self->embedding_model_revision),
-		"embedding_dimension", spv_int(self->embedding_dimension),
-		"normalization_policy", opt_str(self->normalization_policy),
-		"vector_index_format", opt_str(self->vector_index_format),
-		"vector_index_version", spv_int(self->vector_index_version),
-		"indexed_source_count", spv_int(self->indexed_source_count),
-		"embedding_config_fingerprint", opt_str(self->embedding_config_fingerprint),
-		"vector_index_fingerprint", opt_str(self->vector_index_fingerprint),
-		"created_at", opt_str(self->created_at),
-		"schema_version", spv_int(self->schema_version), NULL);
+		"standard_id", opt_str(this->standard_id),
+		"revision", opt_str(this->revision),
+		"source_pdf_sha256", opt_str(this->source_pdf_sha256),
+		"source_corpus_sha256", opt_str(this->source_corpus_sha256),
+		"embedding_model_id", opt_str(this->embedding_model_id),
+		"embedding_model_revision", opt_str(this->embedding_model_revision),
+		"embedding_dimension", spv_int(this->embedding_dimension),
+		"normalization_policy", opt_str(this->normalization_policy),
+		"vector_index_format", opt_str(this->vector_index_format),
+		"vector_index_version", spv_int(this->vector_index_version),
+		"indexed_source_count", spv_int(this->indexed_source_count),
+		"embedding_config_fingerprint", opt_str(this->embedding_config_fingerprint),
+		"vector_index_fingerprint", opt_str(this->vector_index_fingerprint),
+		"created_at", opt_str(this->created_at),
+		"schema_version", spv_int(this->schema_version), NULL);
 }
 
 /**
@@ -1722,22 +1702,21 @@ sp_val *standard_vector_index_manifest_to_val(const struct standard_vector_index
  *            a field is missing, mistyped, unknown or invalid.
  */
 
-struct standard_vector_index_manifest *standard_vector_index_manifest_from_val(
-	const sp_val *raw)
+StandardVectorIndexManifest *StandardVectorIndexManifest::from_val(const sp_val *raw)
 {
-	struct standard_vector_index_manifest *self = standard_vector_index_manifest_new();
+	StandardVectorIndexManifest *self = StandardVectorIndexManifest::create();
 
 	if (bind_fields("StandardVectorIndexManifest", vector_index_fields,
 			SP_ARRAY_LEN(vector_index_fields), raw, self) < 0 ||
-	    standard_vector_index_manifest_post_init(self) < 0)
-		return static_cast<struct standard_vector_index_manifest*>(malformed("malformed vector index manifest"));
+	    self->post_init() < 0)
+		return static_cast<StandardVectorIndexManifest*>(malformed("malformed vector index manifest"));
 
 	return self;
 }
 
 /* StandardCrossReferenceIndexManifest */
 
-#define X(f, k, r) { #f, k, r, offsetof(struct standard_cross_reference_index_manifest, f) }
+#define X(f, k, r) { #f, k, r, offsetof(StandardCrossReferenceIndexManifest, f) }
 
 static const struct field_spec cross_reference_fields[] = {
 	X(standard_id, F_STR, true),
@@ -1761,11 +1740,10 @@ static const struct field_spec cross_reference_fields[] = {
  * @return The manifest; its required fields are zero until the caller sets them.
  */
 
-struct standard_cross_reference_index_manifest *standard_cross_reference_index_manifest_new(
-	void)
+StandardCrossReferenceIndexManifest *StandardCrossReferenceIndexManifest::create()
 {
-	struct standard_cross_reference_index_manifest *self =
-		SP_NEW(struct standard_cross_reference_index_manifest);
+	StandardCrossReferenceIndexManifest *self =
+		SP_NEW(StandardCrossReferenceIndexManifest);
 
 	self->schema_version = STANDARD_SCHEMA_INDEX_SCHEMA_VERSION;
 
@@ -1775,30 +1753,28 @@ struct standard_cross_reference_index_manifest *standard_cross_reference_index_m
 /**
  * @brief Validates a cross-reference index manifest once its fields are set.
  *
- * @param self  Manifest to validate.
  * @return 0, or -1 with a pending error.
  * @exception StandardSchemaError when a hash is malformed, the resolver is
  *            unnamed, the schema unknown or a count negative.
  */
 
-int standard_cross_reference_index_manifest_post_init(
-	const struct standard_cross_reference_index_manifest *self)
+int StandardCrossReferenceIndexManifest::post_init() const
 {
-	int64_t lowest = self->resolved_count;
+	int64_t lowest = this->resolved_count;
 
-	if (require_sha(self->source_pdf_sha256, "source_pdf_sha256") < 0 ||
-	    require_sha(self->source_corpus_sha256, "source_corpus_sha256") < 0 ||
-	    require_sha(self->cross_reference_index_fingerprint,
+	if (require_sha(this->source_pdf_sha256, "source_pdf_sha256") < 0 ||
+	    require_sha(this->source_corpus_sha256, "source_corpus_sha256") < 0 ||
+	    require_sha(this->cross_reference_index_fingerprint,
 			"cross_reference_index_fingerprint") < 0)
 		return -1;
 
-	if (self->ambiguous_count < lowest)
-		lowest = self->ambiguous_count;
-	if (self->unresolved_count < lowest)
-		lowest = self->unresolved_count;
+	if (this->ambiguous_count < lowest)
+		lowest = this->ambiguous_count;
+	if (this->unresolved_count < lowest)
+		lowest = this->unresolved_count;
 
-	if (sp_empty(self->resolver_version) ||
-	    self->schema_version != STANDARD_SCHEMA_INDEX_SCHEMA_VERSION || lowest < 0)
+	if (sp_empty(this->resolver_version) ||
+	    this->schema_version != STANDARD_SCHEMA_INDEX_SCHEMA_VERSION || lowest < 0)
 		return SP_RAISE_INT(&StandardSchemaError, "unsupported cross-reference index");
 
 	return 0;
@@ -1807,26 +1783,24 @@ int standard_cross_reference_index_manifest_post_init(
 /**
  * @brief Serializes a cross-reference index manifest, fields in declaration order.
  *
- * @param self  Manifest to serialize.
  * @return A dict with one key per field.
  */
 
-sp_val *standard_cross_reference_index_manifest_to_val(
-	const struct standard_cross_reference_index_manifest *self)
+sp_val *StandardCrossReferenceIndexManifest::to_val() const
 {
 	return spv_dict_of(
-		"standard_id", opt_str(self->standard_id),
-		"revision", opt_str(self->revision),
-		"source_pdf_sha256", opt_str(self->source_pdf_sha256),
-		"source_corpus_sha256", opt_str(self->source_corpus_sha256),
-		"resolver_version", opt_str(self->resolver_version),
-		"resolved_count", spv_int(self->resolved_count),
-		"ambiguous_count", spv_int(self->ambiguous_count),
-		"unresolved_count", spv_int(self->unresolved_count),
+		"standard_id", opt_str(this->standard_id),
+		"revision", opt_str(this->revision),
+		"source_pdf_sha256", opt_str(this->source_pdf_sha256),
+		"source_corpus_sha256", opt_str(this->source_corpus_sha256),
+		"resolver_version", opt_str(this->resolver_version),
+		"resolved_count", spv_int(this->resolved_count),
+		"ambiguous_count", spv_int(this->ambiguous_count),
+		"unresolved_count", spv_int(this->unresolved_count),
 		"cross_reference_index_fingerprint",
-		opt_str(self->cross_reference_index_fingerprint),
-		"created_at", opt_str(self->created_at),
-		"schema_version", spv_int(self->schema_version), NULL);
+		opt_str(this->cross_reference_index_fingerprint),
+		"created_at", opt_str(this->created_at),
+		"schema_version", spv_int(this->schema_version), NULL);
 }
 
 /**
@@ -1838,16 +1812,16 @@ sp_val *standard_cross_reference_index_manifest_to_val(
  *            ..." when a field is missing, mistyped, unknown or invalid.
  */
 
-struct standard_cross_reference_index_manifest *
+StandardCrossReferenceIndexManifest *
 standard_cross_reference_index_manifest_from_val(const sp_val *raw)
 {
-	struct standard_cross_reference_index_manifest *self =
-		standard_cross_reference_index_manifest_new();
+	StandardCrossReferenceIndexManifest *self =
+		StandardCrossReferenceIndexManifest::create();
 
 	if (bind_fields("StandardCrossReferenceIndexManifest", cross_reference_fields,
 			SP_ARRAY_LEN(cross_reference_fields), raw, self) < 0 ||
-	    standard_cross_reference_index_manifest_post_init(self) < 0)
-		return static_cast<struct standard_cross_reference_index_manifest*>(malformed("malformed cross-reference index manifest"));
+	    self->post_init() < 0)
+		return static_cast<StandardCrossReferenceIndexManifest*>(malformed("malformed cross-reference index manifest"));
 
 	return self;
 }
@@ -1860,23 +1834,22 @@ standard_cross_reference_index_manifest_from_val(const sp_val *raw)
  * @return The citation; every field is zero until the caller sets it.
  */
 
-struct standard_citation *standard_citation_new(void)
+StandardCitation *StandardCitation::create()
 {
-	return SP_NEW(struct standard_citation);
+	return SP_NEW(StandardCitation);
 }
 
 /**
  * @brief Validates a citation once its fields are set.
  *
- * @param self  Citation to validate.
  * @return 0, or -1 with a pending error.
  * @exception StandardSchemaError when the source id is malformed or the page
  *            is not positive.
  */
 
-int standard_citation_post_init(const struct standard_citation *self)
+int StandardCitation::post_init() const
 {
-	if (!is_source_id(self->source_id) || self->page < 1)
+	if (!is_source_id(this->source_id) || this->page < 1)
 		return SP_RAISE_INT(&StandardSchemaError, "malformed citation identity");
 
 	return 0;
@@ -1885,32 +1858,30 @@ int standard_citation_post_init(const struct standard_citation *self)
 /**
  * @brief Renders a citation the way an answer prints it.
  *
- * @param self  Citation to render.
  * @return "[<standard> <revision> §<section>, p.<page>, source <id>]", the
  *         section part left out when there is none.
  */
 
-char *standard_citation_render(const struct standard_citation *self)
+char *StandardCitation::render() const
 {
-	char *section = const_cast<char*>(!sp_empty(self->section) ? sp_fmt(" §%s", self->section) : "");
+	char *section = const_cast<char*>(!sp_empty(this->section) ? sp_fmt(" §%s", this->section) : "");
 
-	return sp_fmt("[%s %s%s, p.%lld, source %s]", self->standard_id, self->revision, section,
-		      (long long)self->page, self->source_id);
+	return sp_fmt("[%s %s%s, p.%lld, source %s]", this->standard_id, this->revision, section,
+		      (long long)this->page, this->source_id);
 }
 
 /**
  * @brief Serializes a citation together with its rendered form.
  *
- * @param self  Citation to serialize.
  * @return A dict with one key per field, then "rendered".
  */
 
-sp_val *standard_citation_to_val(const struct standard_citation *self)
+sp_val *StandardCitation::to_val() const
 {
-	return spv_dict_of("standard_id", opt_str(self->standard_id),
-			   "revision", opt_str(self->revision),
-			   "section", opt_str(self->section),
-			   "page", spv_int(self->page),
-			   "source_id", opt_str(self->source_id),
-			   "rendered", spv_str(standard_citation_render(self)), NULL);
+	return spv_dict_of("standard_id", opt_str(this->standard_id),
+			   "revision", opt_str(this->revision),
+			   "section", opt_str(this->section),
+			   "page", spv_int(this->page),
+			   "source_id", opt_str(this->source_id),
+			   "rendered", spv_str(this->render()), NULL);
 }

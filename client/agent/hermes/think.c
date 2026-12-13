@@ -45,6 +45,26 @@ static const char *const tool_call_tag_names[] = {
 
 #define STRAY_TOOL_CALL_CLOSER_PATTERN "</(?:" TOOL_CALL_TAG_ALTERNATION "|function)>\\s*"
 
+/**
+ * @brief Returns only the visible text of an assistant's content.
+ *
+ * Removes, case ignored:
+ * - closed reasoning blocks: think, thinking, reasoning,
+ *   REASONING_SCRATCHPAD and thought tags;
+ * - tool-call blocks emitted as text: tool_call, tool_calls, tool_result,
+ *   function_call and function_calls tags, and a function tag carrying a
+ *   name attribute when it starts a line or follows punctuation;
+ * - an unterminated reasoning block opened at the start of the text or of a
+ *   line, up to the end of the text;
+ * - the orphan reasoning tags and tool-call closers left over.
+ *
+ * A bare or unterminated function tag is kept: the tail of a truncated
+ * stream may still be worth showing.
+ *
+ * @param content  Content of the message; NULL reads as "".
+ * @return The visible text, "" when nothing remains to strip from.
+ */
+
 const char *think_strip_think_blocks(const char *content)
 {
 	size_t i;
@@ -94,6 +114,19 @@ const char *think_strip_think_blocks(const char *content)
 
 	return sp_re_sub_p(STRAY_TOOL_CALL_CLOSER_PATTERN, SP_RE_I, "", content, 0);
 }
+
+/**
+ * @brief The same for content that is not a plain string.
+ *
+ * Some providers return the content as a list of blocks or as a dict. A list
+ * is flattened to the concatenation of its strings and of the "text" of its
+ * dict blocks, the thinking, reasoning and redacted_thinking blocks being
+ * dropped; a dict gives its "text", else its "content"; any other value is
+ * converted to its string form.
+ *
+ * @param content  Content of the message, of any kind; None gives "".
+ * @return The visible text.
+ */
 
 const char *think_strip_think_blocks_val(const sp_val *content)
 {

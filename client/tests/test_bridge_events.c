@@ -87,6 +87,12 @@ static void test_tracker(void)
 		      "\"state\":\"idle\",\"id\":\"spear.turn.finished:s1:3\"},\"open_turn\":4}");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

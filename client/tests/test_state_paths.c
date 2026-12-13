@@ -43,6 +43,12 @@ static void test_under_test(void)
 	SP_EXPECT_STR(state_paths_test_state_root(), root);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(int argc, char **argv)
 {
 	sp_init();

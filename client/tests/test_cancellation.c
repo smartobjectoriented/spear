@@ -42,6 +42,12 @@ static void test_linked(void)
 	SP_EXPECT(!cancellation_token_is_cancelled(cancellation_never_cancelled()));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

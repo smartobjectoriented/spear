@@ -58,6 +58,16 @@
 
 #define HAS_UNICODE_TAG "[\\U000E0000-\\U000E007F]"
 
+/**
+ * @brief Removes the ANSI escape sequences of a text.
+ *
+ * A text holding neither ESC nor a C1 control (U+0080 to U+009F) is returned
+ * as it is, without a copy.
+ *
+ * @param text  Text to clean; NULL is returned as NULL.
+ * @return The text without its escape sequences.
+ */
+
 const char *ansi_strip_strip_ansi(const char *text)
 {
 	if (sp_empty(text) || !sp_re_search_p(HAS_ESCAPE, 0, text))
@@ -65,6 +75,19 @@ const char *ansi_strip_strip_ansi(const char *text)
 
 	return sp_re_sub_p(ANSI_ESCAPE_RE, SP_RE_S, "", text, 0);
 }
+
+/**
+ * @brief Makes stored or untrusted text safe to echo to a terminal.
+ *
+ * Removes the escape sequences and the bare control characters, keeping only
+ * newlines and tabs; a carriage return becomes a newline, so that an
+ * overwrite cannot hide content. Replayed text can then neither clear the
+ * screen, move the cursor nor restyle what surrounds it.
+ *
+ * @param text  Text to clean; NULL is returned as NULL.
+ * @return The sanitised text, or text itself when it holds no control
+ *         character.
+ */
 
 const char *ansi_strip_sanitize_display_text(const char *text)
 {
@@ -90,6 +113,18 @@ static char *keep_emoji_tag_sequence(const struct sp_match *m, void *ctx)
 {
 	return sp_strdup(sp_or(sp_match_group(m, 1), ""));
 }
+
+/**
+ * @brief Removes the invisible Unicode TAG characters (U+E0000 to U+E007F).
+ *
+ * These render as nothing but a tokenizer reads them: a channel to smuggle
+ * instructions through tool output. A valid emoji tag sequence (U+1F3F4, tag
+ * characters, then U+E007F) is kept.
+ *
+ * @param text  Text to clean; NULL is returned as NULL.
+ * @return The text without its stray tag characters, or text itself when it
+ *         holds none.
+ */
 
 const char *ansi_strip_strip_unicode_tags(const char *text)
 {

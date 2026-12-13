@@ -19,6 +19,14 @@
 
 #define PUNCTUATION ";&|()<>"
 
+/**
+ * @brief Gives the names of the host commands.
+ *
+ * "spear-capability", "spear-knowledge" and "spear-status".
+ *
+ * @return The shared list: do not modify it.
+ */
+
 const struct sp_strv *host_commands_names(void)
 {
 	static const struct sp_strv *names;
@@ -42,6 +50,16 @@ static struct sp_re *named(const char *name)
 				    "(?![\\w./-])", NULL),
 			     0);
 }
+
+/**
+ * @brief Finds the host command a terminal command addresses.
+ *
+ * When several names appear where a shell would run them, the one that comes
+ * first in the text wins.
+ *
+ * @param command  The terminal command; NULL reads as "".
+ * @return One of host_commands_names(), or NULL for an ordinary command.
+ */
 
 const char *host_commands_recognised(const char *command)
 {
@@ -84,6 +102,21 @@ static bool punctuation_only(const char *word)
 
 	return strspn(word, PUNCTUATION) == strlen(word);
 }
+
+/**
+ * @brief Splits one plain host command into its words.
+ *
+ * The words are split as a shell would quote them, with the characters
+ * `;&|()<>` kept apart, and nothing is expanded. The command must be no
+ * longer than HOST_COMMANDS_MAX_COMMAND_CHARS, hold no line break, start with
+ * @p name and contain no word made of punctuation alone.
+ *
+ * @param command  The terminal command.
+ * @param name     The host command it was recognised as.
+ * @param problem  Receives "" with the words, or why this is not one plain
+ *                 @p name command.
+ * @return The words, @p name first; an empty list when @p problem is set.
+ */
 
 struct sp_strv *host_commands_words(const char *command, const char *name,
 				    const char **problem)
@@ -136,6 +169,16 @@ struct sp_strv *host_commands_words(const char *command, const char *name,
 
 	return found;
 }
+
+/**
+ * @brief Wraps an answer in the session format the core's terminal reads.
+ *
+ * An exit code, the output's size and the output, and no change of directory.
+ *
+ * @param code  Exit code of the answer.
+ * @param text  What the model reads.
+ * @return An "ok" outcome carrying the framed answer and @p code.
+ */
 
 struct command_outcome *host_commands_session_outcome(int64_t code, const char *text)
 {

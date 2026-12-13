@@ -45,6 +45,15 @@ static int64_t limit_from_env(const char *name, const char *dflt, int64_t *cache
 	return value;
 }
 
+/**
+ * @brief Refusals of one operation that stop a turn.
+ *
+ * Read once from SPEAR_REFUSAL_REPEATS; 5 when the variable is unset.
+ *
+ * @return The limit; 0 with a pending error on failure.
+ * @exception ValueError when the variable is not an integer.
+ */
+
 int64_t refusal_breaker_limit(void)
 {
 	static int64_t cached;
@@ -52,6 +61,15 @@ int64_t refusal_breaker_limit(void)
 
 	return limit_from_env("SPEAR_REFUSAL_REPEATS", "5", &cached, &known);
 }
+
+/**
+ * @brief Refusals for one missing capability that stop a turn.
+ *
+ * Read once from SPEAR_CAPABILITY_REFUSALS; 2 when the variable is unset.
+ *
+ * @return The limit; 0 with a pending error on failure.
+ * @exception ValueError when the variable is not an integer.
+ */
 
 int64_t refusal_breaker_capability_limit(void)
 {
@@ -148,6 +166,15 @@ static struct refusal_breaker_key *key_new(const char *name, const char *target,
 	return key;
 }
 
+/**
+ * @brief The operation a refused call stands for.
+ *
+ * @param name       Tool called.
+ * @param arguments  The call's arguments; anything but a dict reads as none.
+ * @param result     The refusal the tool answered; NULL reads as "".
+ * @return The operation.
+ */
+
 struct refusal_breaker_key *refusal_breaker_signature(const char *name, const sp_val *arguments,
 						      const char *result)
 {
@@ -188,6 +215,17 @@ static const char *authorization_repr(const sp_val *authorization)
 	return sp_strdup(sp_buf_str(buf));
 }
 
+/**
+ * @brief The operation a capability refusal stands for.
+ *
+ * @param name           Tool called.
+ * @param result         The refusal the tool answered; NULL reads as "".
+ * @param authorization  What the call was authorized under: the session's
+ *                       mode and the turn's own limit. NULL is none.
+ * @return The operation; NULL, with no error, when the refusal is not for a
+ *         missing capability.
+ */
+
 struct refusal_breaker_key *refusal_breaker_capability_signature(const char *name,
 								 const char *result,
 								 const sp_val *authorization)
@@ -214,6 +252,16 @@ static const char *key_text(const struct refusal_breaker_key *key)
 		      sp_repr(key->reason));
 }
 
+/**
+ * @brief Builds a breaker with nothing counted.
+ *
+ * @param limit             Refusals of one operation that trip it, at least
+ *                          1; refusal_breaker_limit() by default.
+ * @param capability_limit  Refusals for one capability that trip it, at least
+ *                          1; refusal_breaker_capability_limit() by default.
+ * @return The breaker.
+ */
+
 struct refusal_breaker *refusal_breaker_new(int64_t limit, int64_t capability_limit)
 {
 	struct refusal_breaker *self = SP_NEW(struct refusal_breaker);
@@ -226,6 +274,21 @@ struct refusal_breaker *refusal_breaker_new(int64_t limit, int64_t capability_li
 
 	return self;
 }
+
+/**
+ * @brief Records one tool call.
+ *
+ * A call that was not refused, and any call after the breaker tripped,
+ * counts nothing.
+ *
+ * @param self           Breaker.
+ * @param name           Tool called.
+ * @param arguments      The call's arguments; anything but a dict reads as none.
+ * @param result         What the tool answered; NULL reads as "".
+ * @param refused        Whether the call was refused.
+ * @param authorization  What the call was authorized under; NULL by default.
+ * @return true once the breaker has tripped.
+ */
 
 bool refusal_breaker_observe(struct refusal_breaker *self, const char *name,
 			     const sp_val *arguments, const char *result, bool refused,
@@ -261,6 +324,14 @@ bool refusal_breaker_observe(struct refusal_breaker *self, const char *name,
 	return self->tripped != NULL;
 }
 
+/**
+ * @brief How many refusals were counted under an operation.
+ *
+ * @param self  Breaker.
+ * @param key   Operation; NULL counts nothing.
+ * @return The count, 0 for an operation never refused.
+ */
+
 int64_t refusal_breaker_count(const struct refusal_breaker *self,
 			      const struct refusal_breaker_key *key)
 {
@@ -269,6 +340,14 @@ int64_t refusal_breaker_count(const struct refusal_breaker *self,
 
 	return spv_as_int(sp_map_get(self->counts, key_text(key)), 0);
 }
+
+/**
+ * @brief What the turn says when it is stopped.
+ *
+ * @param self  A breaker that tripped.
+ * @return The final answer; NULL with a pending error on failure.
+ * @exception TypeError when the breaker has not tripped.
+ */
 
 char *refusal_breaker_conclusion(const struct refusal_breaker *self)
 {

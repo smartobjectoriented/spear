@@ -264,6 +264,12 @@ static void test_workspace(void)
 	SP_EXPECT_STR(request_scope_missing_command_hint("foo", "foo: not found", NULL, fix), "");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

@@ -97,6 +97,10 @@ static void init_state(void)
 	complete = sp_strv_new();
 }
 
+/**
+ * @brief Waits for the start inventory, and for what was run after it.
+ */
+
 void provenance_ready(void)
 {
 	if (pending && pending != sp_thread_current()) {
@@ -232,6 +236,20 @@ static void run(void *ctx)
 		job->then(job->ctx);
 }
 
+/**
+ * @brief Takes the start inventory of the declared trees, once per set of roots.
+ *
+ * In the background, readers of the inventory wait for it and for `then`,
+ * which runs after it on the same thread. An object made while the walk
+ * runs may be taken for one of the start: refused to the session's cleanup,
+ * never handed to it.
+ *
+ * @param roots       The declared trees.
+ * @param background  Walk on a separate thread instead of before returning.
+ * @param then        Called after the inventory; NULL for nothing.
+ * @param ctx         Context passed to then.
+ */
+
 void provenance_capture(const struct sp_strv *roots, bool background, provenance_then_fn then,
 			void *ctx)
 {
@@ -325,6 +343,10 @@ static void inventory(const struct sp_strv *roots)
 	complete = done;
 }
 
+/**
+ * @brief Starts over: no inventory, nothing counts as created.
+ */
+
 void provenance_forget(void)
 {
 	init_state();
@@ -337,6 +359,12 @@ void provenance_forget(void)
 	complete = sp_strv_new();
 }
 
+/**
+ * @brief Every object of the inventoried trees at the start, by name.
+ *
+ * @return The paths, in walk order; owned by the inventory, not to be modified.
+ */
+
 struct sp_strv *provenance_start_paths(void)
 {
 	init_state();
@@ -344,6 +372,13 @@ struct sp_strv *provenance_start_paths(void)
 
 	return names;
 }
+
+/**
+ * @brief Whether a path lies in a tree whose start state was inventoried.
+ *
+ * @param path  The path.
+ * @return true when the start state around the path is known.
+ */
 
 bool provenance_known(const char *path)
 {
@@ -379,6 +414,15 @@ static const char *inside(const char *path)
 	return "";
 }
 
+/**
+ * @brief Whether the object at a path was created in this session.
+ *
+ * A link is judged as the link, not as what it points at.
+ *
+ * @param path  The path.
+ * @return true when neither the path nor its inode was in the start inventory.
+ */
+
 bool provenance_created(const char *path)
 {
 	const char *where = where_of(path);
@@ -401,6 +445,16 @@ bool provenance_created(const char *path)
 
 	return !sp_set_has(paths, key(where)) && !sp_set_has(inodes, inode_key(&status));
 }
+
+/**
+ * @brief Whether a path is a file of the start state.
+ *
+ * Inventoried, present, not a directory and not this session's: its changes
+ * go through the checkpointed tools.
+ *
+ * @param path  The path.
+ * @return true for a start-state file.
+ */
 
 bool provenance_start_state_file(const char *path)
 {
@@ -497,6 +551,20 @@ static int removal_visit(void *ctx, struct sp_walk_entry *entry)
 
 	return 0;
 }
+
+/**
+ * @brief Why the session may not delete a path as cleanup.
+ *
+ * A file or link must have been created in this session and not be
+ * protected (git state, a snapshot copy, a guard's fingerprint). A
+ * directory must be so itself and for every object under it, links judged
+ * as links and refused when they point at anything the session did not
+ * create.
+ *
+ * @param path   The path to delete.
+ * @param label  How to name the path in the answer; NULL or "" uses the path.
+ * @return The reason for the refusal; "" when the session may delete it.
+ */
 
 const char *provenance_removal_refusal(const char *path, const char *label)
 {

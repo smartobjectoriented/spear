@@ -121,6 +121,12 @@ static void test_structural_context(void)
 	SP_EXPECT(completion_score(c, sp_strv_of("ackv", NULL), "std-d") == 0.0);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

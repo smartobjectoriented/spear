@@ -143,6 +143,12 @@ static void test_store(void)
 	knowledge_store_close(store);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(int argc, char **argv)
 {
 	sp_init();

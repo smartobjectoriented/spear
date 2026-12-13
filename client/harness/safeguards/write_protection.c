@@ -73,6 +73,12 @@ __attribute__((constructor)) static void record_start(void)
 	started_at = (double)now.tv_sec + (double)now.tv_nsec / 1e9;
 }
 
+/**
+ * @brief Builds a record that holds nothing.
+ *
+ * @return The record, its three lists empty.
+ */
+
 struct protected_trees *protected_trees_new(void)
 {
 	struct protected_trees *self = SP_NEW(struct protected_trees);
@@ -197,6 +203,17 @@ static struct protected_trees *walk(const char *root)
 	return found;
 }
 
+/**
+ * @brief The protected trees under a root, walked once and then cached.
+ *
+ * Walked again when the root itself changes, or after
+ * write_protection_forget(). A build's own output trees are not walked.
+ *
+ * @param root  Top of the tree to walk.
+ * @return What the root holds; an empty record when the root cannot be
+ *         looked at.
+ */
+
 struct protected_trees *write_protection_trees(const char *root)
 {
 	struct cached_trees *cached;
@@ -232,6 +249,10 @@ struct protected_trees *write_protection_trees(const char *root)
 
 	return found;
 }
+
+/**
+ * @brief Drops the cache: the next command walks every root again.
+ */
 
 void write_protection_forget(void)
 {
@@ -403,6 +424,23 @@ static struct sp_strv *repository(const char *directory, const struct sp_strv *r
 	}
 }
 
+/**
+ * @brief The git directories the git commands of a command keep their records in.
+ *
+ * Each git command's repository is the one holding the directory it runs in,
+ * followed through the cd and -C steps before it. Nothing when a step cannot
+ * be followed, and nothing outside the roots.
+ *
+ * @param steps    What command_policy_git_writes() found, in order, as
+ *                 struct command_policy_git_step. NULL holds no step.
+ * @param roots    The workspace's roots.
+ * @param cwd      Directory the command starts in, when absolute; NULL, the
+ *                 default, or a relative one starts in the first root.
+ * @param aliases  Path inside the sandbox -> host path it is bound from, as
+ *                 `const char *`; NULL, the default, holds none.
+ * @return The git directories, each once, in the order they were met.
+ */
+
 struct sp_strv *write_protection_git_dirs(const struct sp_vec *steps,
 					  const struct sp_strv *roots, const char *cwd,
 					  const struct sp_map *aliases)
@@ -457,6 +495,15 @@ struct sp_strv *write_protection_git_dirs(const struct sp_vec *steps,
 
 	return found;
 }
+
+/**
+ * @brief The root among several that holds a path.
+ *
+ * @param path   Path to place.
+ * @param roots  Candidate roots; the longest that is the path or a parent
+ *               of it wins.
+ * @return The root, or "" when none holds the path.
+ */
 
 const char *write_protection_within(const char *path, const struct sp_strv *roots)
 {
@@ -666,6 +713,29 @@ static struct sp_strv *keys_of(const struct sp_map *map)
 	return keys;
 }
 
+/**
+ * @brief Protected files a command may reach, as host paths under the roots.
+ *
+ * The ones its words name (a directory named among them stands for the file
+ * of each word's basename inside it), and the ones named inside the tests a
+ * runner discovers. Unless the command builds, also the ones named inside
+ * the files it names, and every file refused this session. A build is spared
+ * those: what it regenerates is exactly what a refusal sent the model to
+ * rebuild, and its scripts name its outputs.
+ *
+ * @param command  Shell command text.
+ * @param roots    The workspace's roots.
+ * @param cwd      Directory the command runs in; NULL by default.
+ * @param build    Whether the command builds; false by default.
+ * @param aliases  Path inside the sandbox -> host path it is bound from, as
+ *                 `const char *`; NULL, the default, holds none.
+ * @return The files, resolved, each once, in the order they were found; NULL
+ *         with a pending error on failure.
+ * @exception IndexError when there is neither a cwd nor a root to read a
+ *            relative word from.
+ * @exception OSError when a named file vanishes while it is being sized.
+ */
+
 struct sp_strv *write_protection_command_files(const char *command, const struct sp_strv *roots,
 					       const char *cwd, bool build,
 					       const struct sp_map *aliases)
@@ -824,10 +894,23 @@ struct sp_strv *write_protection_command_files(const char *command, const struct
 	return result;
 }
 
+/**
+ * @brief When SPEAR started: a file changed since is this session's work.
+ *
+ * @return Seconds since the epoch.
+ */
+
 double write_protection_started(void)
 {
 	return started_at;
 }
+
+/**
+ * @brief Whether a command runs a test runner.
+ *
+ * @param command  Shell command text.
+ * @return true when one of its words names a test runner.
+ */
 
 bool write_protection_is_test_run(const char *command)
 {

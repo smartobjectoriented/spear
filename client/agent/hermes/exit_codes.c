@@ -118,6 +118,19 @@ static const char *interpret_signal_exit(int64_t exit_code)
 	return NULL;
 }
 
+/**
+ * @brief Explains a non-zero exit code that is a signal death or not an error.
+ *
+ * A negative code, or one above 128, is first read as a termination by
+ * signal (SIGINT excepted: the executor handles it). Otherwise the last
+ * command of the pipeline or chain decides, through a table of the codes
+ * grep, diff, find, test, curl and git use for ordinary outcomes.
+ *
+ * @param command    Command line that ran.
+ * @param exit_code  Its exit status; negative for a death by that signal.
+ * @return The note; NULL when the code is 0 or is a plain error.
+ */
+
 const char *exit_codes_interpret_exit_code(const char *command, int64_t exit_code)
 {
 	static const struct command_semantics semantics[] = {

@@ -52,6 +52,12 @@ static struct project_commands *make_commands(const char *build, const char *tes
 	return self;
 }
 
+/**
+ * @brief Creates the commands of a tree that has none.
+ *
+ * @return Commands with "" strings, source "none" and nothing required.
+ */
+
 struct project_commands *project_commands_new(void)
 {
 	struct project_commands *self = SP_NEW(struct project_commands);
@@ -66,6 +72,13 @@ struct project_commands *project_commands_new(void)
 	return self;
 }
 
+/**
+ * @brief Gives the commands a writing turn must survive, in order.
+ *
+ * @param self  The commands.
+ * @return `build` then `test`, without the empty ones.
+ */
+
 struct sp_strv *project_commands_verifies(const struct project_commands *self)
 {
 	struct sp_strv *found = sp_strv_new();
@@ -78,6 +91,14 @@ struct sp_strv *project_commands_verifies(const struct project_commands *self)
 
 	return found;
 }
+
+/**
+ * @brief Gives the required paths absent from the tree.
+ *
+ * @param self  The commands.
+ * @param root  Root of the tree; NULL or "" reads as ".".
+ * @return The paths of `requires` that do not exist under `root`.
+ */
 
 struct sp_strv *project_commands_missing(const struct project_commands *self, const char *root)
 {
@@ -94,10 +115,28 @@ struct sp_strv *project_commands_missing(const struct project_commands *self, co
 	return found;
 }
 
+/**
+ * @brief Tells whether the project declared how it is verified.
+ *
+ * What declaring changes is precedence: for a kind the project declared, no
+ * probe stands in for its command.
+ *
+ * @param self  The commands.
+ * @return true when `source` is a declared one.
+ */
+
 bool project_commands_configured(const struct project_commands *self)
 {
 	return configured_source(self->source);
 }
+
+/**
+ * @brief Tells where one of this tree's commands comes from.
+ *
+ * @param self     The commands.
+ * @param command  A command; may be NULL.
+ * @return "configured" or "probed" for the build or the test command, else "".
+ */
 
 const char *project_commands_origin(const struct project_commands *self, const char *command)
 {
@@ -112,6 +151,14 @@ const char *project_commands_origin(const struct project_commands *self, const c
 
 	return configured_source(source) ? "configured" : "probed";
 }
+
+/**
+ * @brief Gives the commands as written to the cache file.
+ *
+ * @param self  The commands.
+ * @return A dict with "schema_version", "build", "test", "source", then
+ *         "build_source" and "test_source" when they are set.
+ */
 
 sp_val *project_commands_to_val(const struct project_commands *self)
 {
@@ -144,6 +191,14 @@ static const char *text_or(const sp_val *raw, const char *key, const char *dflt)
 
 	return spv_truthy(value) ? spv_to_str(value) : dflt;
 }
+
+/**
+ * @brief Reads commands back from the cache file's content.
+ *
+ * @param raw  The parsed content.
+ * @return The commands; NULL, with no error, when `raw` is not a dict of the
+ *         current schema version.
+ */
 
 struct project_commands *project_commands_from_val(const sp_val *raw)
 {
@@ -303,6 +358,16 @@ static bool here(const char *root, const char *name)
 	return sp_fs_exists(sp_path_join(root, name, NULL));
 }
 
+/**
+ * @brief Probes the build and test commands this tree actually supports.
+ *
+ * @param root            Root of the tree.
+ * @param infer_unittest  Take a plain `tests` package as a test command;
+ *                        false by default, because such a package says where
+ *                        the tests live, not how their owner runs them.
+ * @return The commands; source "none" when no shape is recognised.
+ */
+
 struct project_commands *project_build_probe(const char *root, bool infer_unittest)
 {
 	if (here(root, "CMakeLists.txt")) {
@@ -365,6 +430,14 @@ static const char *first_command(const sp_val *spec, const char *name)
 
 	return "";
 }
+
+/**
+ * @brief Gives what projects.json says, which wins over every probe.
+ *
+ * @param spec  The project's entry; NULL reads as empty.
+ * @return The commands, with source "projects.json"; NULL, with no error,
+ *         when the entry declares neither a build nor a test command.
+ */
 
 struct project_commands *project_build_declared(const sp_val *spec)
 {
@@ -456,6 +529,18 @@ static struct project_commands *probed(const char *root, const char *cache_dir, 
 	return found;
 }
 
+/**
+ * @brief Gives this tree's build and test commands: declared, else cached or probed.
+ *
+ * Each kind on its own: what projects.json declares wins for that kind, and a
+ * probe only fills the kind it leaves out. A cache that cannot be read or
+ * written is ignored.
+ *
+ * @param root  Root of the tree.
+ * @param opts  Options; NULL for the defaults.
+ * @return The commands.
+ */
+
 struct project_commands *project_build_commands(const char *root,
 						const struct project_build_commands_opts *opts)
 {
@@ -487,6 +572,13 @@ struct project_commands *project_build_commands(const char *root,
 	return merged;
 }
 
+/**
+ * @brief Gives the last words of a failed command: its errors, or its final lines.
+ *
+ * @param text  The command's output; NULL reads as "".
+ * @return At most six lines and 1200 code points.
+ */
+
 char *project_build_summarize(const char *text)
 {
 	struct sp_strv *all = sp_splitlines(sp_or(text, ""), false);
@@ -507,6 +599,20 @@ char *project_build_summarize(const char *text)
 	return sp_cpslice(sp_join("\n", sp_strv_slice(errors->len ? errors : lines, -6, SP_END)),
 			  0, 1200);
 }
+
+/**
+ * @brief Runs one verification command on the host.
+ *
+ * The fallback for callers with no sandbox. Never raises for a command that
+ * cannot be started or that times out: that is a failure, with its name as
+ * the message.
+ *
+ * @param command  The shell command; NULL or "" passes without running.
+ * @param root     Directory the command runs in.
+ * @param timeout  Seconds before it is abandoned; PROJECT_BUILD_RUN_TIMEOUT by default.
+ * @param output   Receives what went wrong, "" on success. May be NULL.
+ * @return true when the command exited with status 0.
+ */
 
 bool project_build_run(const char *command, const char *root, double timeout,
 		       const char **output)
@@ -564,10 +670,31 @@ static const char *kind_of(const char *command)
 		       "build";
 }
 
+/**
+ * @brief Tells whether a command builds or tests.
+ *
+ * @param command  The command.
+ * @return "tests" or "build".
+ */
+
 const char *project_build_kind(const char *command)
 {
 	return kind_of(command);
 }
+
+/**
+ * @brief Gives the failure lines this attempt added, or all of them the first time.
+ *
+ * What a repair needs is the difference: the lines that were not there before
+ * its edit. Nothing is hidden: when the difference is empty the full output
+ * is returned, because "nothing new broke" and "nothing is broken" are not
+ * the same thing.
+ *
+ * @param output    Output of this attempt; may be NULL.
+ * @param previous  Output of the attempt before; NULL or "" for none.
+ * @param filtered  Receives whether the result is only the new lines. May be NULL.
+ * @return The new lines, else `output` itself.
+ */
 
 const char *project_build_new_errors(const char *output, const char *previous, bool *filtered)
 {
@@ -610,6 +737,17 @@ const char *project_build_new_errors(const char *output, const char *previous, b
 	return sp_join("\n", fresh);
 }
 
+/**
+ * @brief Gives what to hand back to a turn whose change does not survive the project.
+ *
+ * Building and testing are different failures and the message says which.
+ *
+ * @param command   The command that failed.
+ * @param output    Its output.
+ * @param previous  Output of the attempt before; "" by default.
+ * @return The message.
+ */
+
 char *project_build_demand(const char *command, const char *output, const char *previous)
 {
 	bool filtered;
@@ -629,6 +767,14 @@ char *project_build_demand(const char *command, const char *output, const char *
 		      "the test to make it pass.", NULL);
 }
 
+/**
+ * @brief Gives what to append when a turn ends with the project still broken.
+ *
+ * @param command  The command that fails.
+ * @param output   Its output; NULL or "" adds no detail line.
+ * @return The note, starting with a blank line.
+ */
+
 char *project_build_note(const char *command, const char *output)
 {
 	const char *what = sp_streq(kind_of(command), "build") ? "does not build" :
@@ -644,6 +790,13 @@ char *project_build_note(const char *command, const char *output)
 
 	return sp_cat(head, "\n", sp_cpslice(lines->len ? lines->items[0] : "", 0, 200), NULL);
 }
+
+/**
+ * @brief Tells whether a command is one the sandbox can be asked to run at all.
+ *
+ * @param command  The command.
+ * @return true when it splits into at least one shell word.
+ */
 
 bool project_build_shlex_ok(const char *command)
 {

@@ -116,6 +116,18 @@ static struct sp_re *says_document(void)
 		SP_RE_I);
 }
 
+/**
+ * @brief Tells whether a turn asks what the bound document defines or how it works.
+ *
+ * Two shapes, both needing a question that asks to be told something: an
+ * explanation of how a named technical term works, is composed or is to be
+ * parsed, the term being an acronym or a word carrying a digit; or a question
+ * about what the document itself requires or says.
+ *
+ * @param text  The question in its original casing; NULL reads as "".
+ * @return true when the question is one the document settles.
+ */
+
 bool standard_scope_asks_what_the_document_settles(const char *text)
 {
 	const char *lowered = sp_or(text, "");
@@ -152,6 +164,21 @@ static bool has_digit(const char *text)
 
 	return false;
 }
+
+/**
+ * @brief Gives every way a user might name a standard, taken from its binding.
+ *
+ * The identifier and the revision in lower case, their parts, and adjacent
+ * pairs of parts joined by "-" and by " ". Single parts of three characters
+ * or fewer with no digit are dropped: they are initials.
+ *
+ * Only the two names of a binding are read, so they are what is passed: a
+ * caller holding a binding struct or a binding dict gives its fields.
+ *
+ * @param standard_id  Identifier of the standard; NULL reads as "".
+ * @param revision     Revision of the standard; NULL reads as "".
+ * @return The terms, all in lower case.
+ */
 
 struct sp_set *standard_scope_identity_terms(const char *standard_id, const char *revision)
 {
@@ -222,6 +249,21 @@ static bool names_standard(const struct sp_set *terms, const char *text)
 
 	return false;
 }
+
+/**
+ * @brief Tells whether this turn should carry the bound standard.
+ *
+ * @param binding         The binding; NULL engages nothing.
+ * @param question        The question; NULL or blank engages nothing.
+ * @param engaged_before  A previous turn of this session engaged the
+ *                        standard and the session was not cleared since: the
+ *                        session is then bound whatever this turn says.
+ * @param context         Text the operator put in front of the model for
+ *                        this turn without typing it; NULL reads as "". Only
+ *                        the standard's own name counts there, never the
+ *                        subject nouns.
+ * @return true when the turn engages the binding.
+ */
 
 bool standard_scope_engages(const struct standard_binding *binding, const char *question,
 			    bool engaged_before, const char *context)

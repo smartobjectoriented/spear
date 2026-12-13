@@ -28,6 +28,15 @@ static void *missing(const char *key)
 	return sp_raise(&KeyError, "%s", sp_repr(key));
 }
 
+/**
+ * @brief Keeps one row per scenario and attempt, preferring the most recent sampling.
+ *
+ * @param rows  List of harvest row dicts.
+ * @return List of the retained rows, in order of first appearance; NULL with a
+ *         pending error on failure.
+ * @exception KeyError when a row lacks "scenario_id" or "attempt".
+ */
+
 sp_val *review_latest(const sp_val *rows)
 {
 	sp_val *found = spv_dict();
@@ -90,6 +99,14 @@ static bool any_prefixed(const sp_val *contamination, const char *const *prefixe
 
 	return false;
 }
+
+/**
+ * @brief Builds the sign-off table: one dict per scenario, sorted by scenario id.
+ *
+ * @param rows  List of harvest row dicts.
+ * @return List of table row dicts; NULL with a pending error on failure.
+ * @exception KeyError when a row lacks one of the harvest keys.
+ */
 
 sp_val *review_summarise(const sp_val *rows)
 {
@@ -183,6 +200,16 @@ static const char *yes_no(const sp_val *v)
 	return spv_truthy(v) ? "y" : "n";
 }
 
+/**
+ * @brief Prints the sign-off table of a harvest, with the totals a reviewer needs.
+ *
+ * @param path  Harvest JSON file.
+ * @return The table, as review_summarise() built it; NULL with a pending error on failure.
+ * @exception OSError when the file cannot be read.
+ * @exception JSONDecodeError when the file is not JSON.
+ * @exception KeyError when a row lacks one of the harvest keys.
+ */
+
 sp_val *review_main_with(const char *path)
 {
 	char *text = sp_fs_read_text(path);
@@ -242,6 +269,14 @@ sp_val *review_main_with(const char *path)
 
 	return table;
 }
+
+/**
+ * @brief Program entry: review_main_with() on argv[1].
+ *
+ * @param argc  Number of arguments.
+ * @param argv  Arguments; argv[1] is the harvest JSON file.
+ * @return The process exit code.
+ */
 
 int review_main(int argc, char **argv)
 {

@@ -18,6 +18,17 @@
 #define SED_RANGE "^(\\d+)(?:,(\\d+|\\$))?p$"
 #define GREP_MEANING "ivwxFEPr"
 
+/**
+ * @brief How many times one turn may be sent back to the evidence it already holds.
+ *
+ * Read once from SPEAR_EVIDENCE_REDIRECTS, 2 by default; 0 disables the
+ * redirect. Any integer is a valid result: test sp_err() after the first
+ * call.
+ *
+ * @return The configured number of redirects.
+ * @exception ValueError when the variable is not an integer.
+ */
+
 int64_t observation_ledger_redirects(void)
 {
 	static bool known;
@@ -398,6 +409,23 @@ static bool int_arg(const sp_val *arguments, const char *name, int64_t dflt, int
 	return false;
 }
 
+/**
+ * @brief The observations one call would make.
+ *
+ * Understands read_file, search_files on content, and terminal commands
+ * that are a plain cat, nl, sed -n range, head or grep of named targets.
+ * Never leaves an error pending: a path the resolver refuses is not this
+ * module's to judge.
+ *
+ * @param name        Tool name.
+ * @param arguments   The call's arguments, a dict.
+ * @param cwd         Directory a terminal command's relative paths start from.
+ * @param resolve     Resolver of read_file and search_files paths.
+ * @param ctx         Context passed to resolve.
+ * @param generation  The ledger's change generation.
+ * @return A list of keys; NULL when the call is not a pure read of known targets.
+ */
+
 sp_val *observation_ledger_observations(const char *name, const sp_val *arguments,
 					const char *cwd,
 					observation_ledger_resolve_fn resolve, void *ctx,
@@ -461,6 +489,14 @@ sp_val *observation_ledger_observations(const char *name, const sp_val *argument
 	return NULL;
 }
 
+/**
+ * @brief Builds an empty ledger.
+ *
+ * @param redirects  Redirects allowed, clamped to 0; callers wanting the
+ *                   default pass observation_ledger_redirects().
+ * @return The ledger.
+ */
+
 struct ledger *ledger_new(int64_t redirects)
 {
 	struct ledger *self = SP_NEW(struct ledger);
@@ -496,6 +532,18 @@ static char *describe(const sp_val *key)
 
 	return sp_strdup("this target");
 }
+
+/**
+ * @brief Records one call's observations.
+ *
+ * A call that showed anything the turn did not hold is fresh and resets the
+ * run of stale calls; a call whose every key was already seen counts
+ * towards the redirect.
+ *
+ * @param self  The ledger.
+ * @param keys  Keys from observation_ledger_observations(); NULL for none.
+ * @param tool  Name of the tool that made the call.
+ */
 
 void ledger_observed(struct ledger *self, const sp_val *keys, const char *tool)
 {
@@ -543,6 +591,16 @@ static int by_key(const void *a, const void *b, void *ctx)
 	return spv_cmp(left->key, right->key);
 }
 
+/**
+ * @brief The evidence the turn already holds, as an advisory reminder.
+ *
+ * Given after OBSERVATION_LEDGER_STALE stale calls in a row, at most
+ * `redirects` times a turn.
+ *
+ * @param self  The ledger.
+ * @return The reminder; "" when none is due.
+ */
+
 const char *ledger_redirect(struct ledger *self)
 {
 	struct sp_vec *entries;
@@ -570,6 +628,12 @@ const char *ledger_redirect(struct ledger *self)
 		      "required merely to demonstrate progress.",
 		      sp_join(", ", known));
 }
+
+/**
+ * @brief Notes a change to the workspace: earlier observations of trees are stale.
+ *
+ * @param self  The ledger.
+ */
 
 void ledger_changed(struct ledger *self)
 {

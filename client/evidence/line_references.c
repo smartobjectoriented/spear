@@ -242,6 +242,21 @@ static bool holds(const struct sp_strv *content, int64_t n, const char *name)
 			      content->items[n - 1]) != NULL;
 }
 
+/**
+ * @brief Gives the answer with drifted references corrected, and what was corrected.
+ *
+ * A corrected answer ends with a note listing each correction.
+ *
+ * @param answer       The answer; NULL or "" is returned as it is.
+ * @param root         Root relative paths of the tool log are read against;
+ *                     NULL or "" reads as ".".
+ * @param tool_log     The turn's tool log, whose path tokens name the files
+ *                     that may be opened; NULL reads as empty.
+ * @param corrections  Receives the corrections (struct line_references_correction *),
+ *                     in the order made; empty when nothing changed. May be NULL.
+ * @return The corrected answer, or `answer` itself when nothing was corrected.
+ */
+
 const char *line_references_check(const char *answer, const char *root,
 				  const struct sp_strv *tool_log, struct sp_vec **corrections)
 {

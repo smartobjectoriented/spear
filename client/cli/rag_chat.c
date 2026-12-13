@@ -85,15 +85,35 @@ SP_PROGRAM("spear-rag-chat", rag_chat_main)
 static const char *trace_provider;
 static const char *trace_model;
 
+/**
+ * @brief Gives the provider recorded with the session's turns.
+ *
+ * @return The provider of the model backend; NULL until the backend exists.
+ */
+
 const char *rag_chat_trace_provider(void)
 {
 	return trace_provider;
 }
 
+/**
+ * @brief Gives the model recorded with the session's turns.
+ *
+ * @return The backend's model, else the name the server reported; NULL
+ *         until the model is known.
+ */
+
 const char *rag_chat_trace_model(void)
 {
 	return trace_model;
 }
+
+/**
+ * @brief Gives the per-turn tool budget /budget set for the session.
+ *
+ * @return A dict whose "session" key holds the int limit, or None to leave
+ *         SPEAR_MAX_COMMANDS in charge. Shared: /budget changes it in place.
+ */
 
 sp_val *rag_chat_turn_budget(void)
 {
@@ -104,6 +124,17 @@ sp_val *rag_chat_turn_budget(void)
 
 	return turn_budget;
 }
+
+/**
+ * @brief Parses a /budget line.
+ *
+ * "/budget" shows the limit ("show", ""), "/budget off" clears it
+ * (None, ""), "/budget N" sets it for every turn (N, "") and
+ * "/budget N <request>" bounds that one request (N, request).
+ *
+ * @param line  The line, starting with "/budget".
+ * @return The limit and the request; NULL when the line is malformed.
+ */
 
 struct rag_chat_parse_budget_command_result *rag_chat_parse_budget_command(const char *line)
 {
@@ -144,6 +175,19 @@ struct rag_chat_parse_budget_command_result *rag_chat_parse_budget_command(const
 
 	return result;
 }
+
+/**
+ * @brief Builds the operator's fine-tuning control plane.
+ *
+ * Never exposed to the model through the tool registry.
+ *
+ * @return The controller over the session's training data, with the
+ *         execution configuration of the state directory when it has one;
+ *         NULL with a pending error.
+ * @exception OSError when the execution configuration cannot be read.
+ * @exception ValueError when it is not JSON (JSONDecodeError); also what
+ *            its validation raises (TrainingLauncherError).
+ */
 
 struct training_controller *rag_chat_operator_training_controller(void)
 {
@@ -204,6 +248,15 @@ static bool env_int(const char *name, const char *dflt, int64_t *value)
 	return !sp_err();
 }
 
+/**
+ * @brief Builds the compaction policy of a task from the environment.
+ *
+ * Automatic compaction, tuned by the SPEAR_COMPACTION_* variables.
+ *
+ * @return The policy; the default one when a variable does not parse or
+ *         holds a value the policy refuses.
+ */
+
 struct compaction_policy *rag_chat_compaction_policy_from_environment(void)
 {
 	struct compaction_policy init = COMPACTION_POLICY_DEFAULT;
@@ -235,6 +288,17 @@ struct compaction_policy *rag_chat_compaction_policy_from_environment(void)
 
 	return compaction_policy_new(NULL);
 }
+
+/**
+ * @brief Gives the session corpus's prompt and rules.
+ *
+ * A corpus may declare a domain prompt of its own; the generic one is used
+ * otherwise, and when the declared file cannot be read (a warning says so).
+ *
+ * @return The instructions, their source, the global rules and the corpus
+ *         rules; NULL with a pending error.
+ * @exception OSError when a rule file cannot be read.
+ */
 
 struct rag_chat_corpus_prompt_result *rag_chat_corpus_prompt(void)
 {
@@ -286,6 +350,13 @@ struct rag_chat_corpus_prompt_result *rag_chat_corpus_prompt(void)
 	return result;
 }
 
+/**
+ * @brief Forgets what the last answer engaged.
+ *
+ * The turn a follow-up would refer back to is gone with the history
+ * (/clear) or belongs to another conversation (/session switch).
+ */
+
 void rag_chat_reset_conversation_state(void)
 {
 	standard_session_set_standard_engaged_before(false);
@@ -293,6 +364,17 @@ void rag_chat_reset_conversation_state(void)
 	standard_session_set_standard_prior_answer("");
 	standard_session_set_standard_prior_requirements(requirement_set_new(sp_vec_new(), ""));
 }
+
+/**
+ * @brief Points the history at a conversation and holds its lock.
+ *
+ * @param name  The conversation; NULL for the default one.
+ * @param lock  The session's lock.
+ * @return 0, or -1 with a pending error.
+ * @exception ConversationError when the name is invalid or the conversation
+ *            is open in another process.
+ * @exception OSError when the lock file cannot be created.
+ */
 
 int rag_chat_use_conversation(const char *name, struct conversation_lock *lock)
 {
@@ -398,6 +480,20 @@ static sp_val *session_request(const struct sp_strv *words, sp_val *history,
 	return history;
 }
 
+/**
+ * @brief Runs /session: lists, creates, switches to or removes a named conversation.
+ *
+ * A request that cannot be honoured is reported on the terminal and leaves
+ * the session as it was.
+ *
+ * @param argument  What follows "/session" on the line.
+ * @param history   The conversation in progress, a list.
+ * @param lock      The session's lock.
+ * @return The history to continue with: the one given, or that of the
+ *         conversation switched to; NULL with a pending error.
+ * @exception OSError when a history file cannot be read or written.
+ */
+
 sp_val *rag_chat_session_command(const char *argument, sp_val *history,
 				 struct conversation_lock *lock)
 {
@@ -453,6 +549,23 @@ static void record_terminal_reason(int64_t turn_index, const char *terminal_reas
 	if (sp_fs_append_text(path, sp_cat(line, "\n", NULL)) < 0)
 		sp_err_clear();
 }
+
+/**
+ * @brief Gives the training episode of the exchange at the end of the history.
+ *
+ * It is the one its answer was recorded with, not the last one run: /undo
+ * and a direct command both leave the last session pointing at an answer
+ * that is no longer the one being rated.
+ *
+ * @param store            The training store.
+ * @param history          The conversation, a list that is not empty.
+ * @param last_session_id  Session of the last answered turn, used when the
+ *                         last message names none; NULL for none.
+ * @return The episode id; NULL when the exchange has no session or no
+ *         episode. A NULL return is an error only when sp_err() says so.
+ * @exception IndexError when the history is empty; also what the store
+ *            raises.
+ */
 
 const char *rag_chat_exchange_episode(struct training_store *store, const sp_val *history,
 				      const char *last_session_id)
@@ -3350,6 +3463,19 @@ static int chat_loop(struct session *s)
 
 	return 0;
 }
+
+/**
+ * @brief Entry point of spear-chat.
+ *
+ * Prints the banner, opens the session's corpus, conversation and model
+ * backend, then reads the operator's lines until end of input, running
+ * each as a command or as a turn of the model.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return The exit status: 0, also when the session could not start for a
+ *         reason already reported on the terminal.
+ */
 
 int rag_chat_main(int argc, char **argv)
 {

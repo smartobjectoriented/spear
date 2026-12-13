@@ -23,6 +23,14 @@ SP_EXC_DEFINE(CapabilityUnavailable, CapabilityError);
 SP_EXC_DEFINE(CapabilityTimeout, CapabilityError);
 SP_EXC_DEFINE(CapabilityProtocolError, CapabilityError);
 
+/**
+ * @brief Gives the task classes a provider may be limited to.
+ *
+ * "implementation", "general" and "mixed".
+ *
+ * @return The shared set: do not modify it.
+ */
+
 const struct sp_set *capabilities_tasks(void)
 {
 	static const struct sp_set *tasks;
@@ -32,6 +40,16 @@ const struct sp_set *capabilities_tasks(void)
 
 	return tasks;
 }
+
+/**
+ * @brief Builds a capability with every field at its default.
+ *
+ * Strings start as "", the schema as an empty dict, the family as
+ * CAPABILITIES_EXTERNAL. Set the fields directly; capabilities_capability()
+ * is the way to build one from a provider's declaration.
+ *
+ * @return The capability.
+ */
 
 struct capabilities_capability *capabilities_capability_new(void)
 {
@@ -51,12 +69,27 @@ struct capabilities_capability *capabilities_capability_new(void)
 	return self;
 }
 
+/**
+ * @brief Gives what a trace records of a capability.
+ *
+ * @param self  Capability.
+ * @return {"id", "provider", "name", "action", "family", "provenance"}.
+ */
+
 sp_val *capabilities_capability_to_val(const struct capabilities_capability *self)
 {
 	return spv_dict_of("id", spv_str(self->id), "provider", spv_str(self->provider), "name",
 			   spv_str(self->name), "action", spv_str(self->action), "family",
 			   spv_str(self->family), "provenance", spv_str(self->provenance), NULL);
 }
+
+/**
+ * @brief Builds an invocation result.
+ *
+ * @param text      What the provider returned; NULL reads as "".
+ * @param is_error  Whether the provider reported a failure.
+ * @return The result.
+ */
 
 struct invocation *invocation_new(const char *text, bool is_error)
 {
@@ -67,6 +100,17 @@ struct invocation *invocation_new(const char *text, bool is_error)
 
 	return self;
 }
+
+/**
+ * @brief Builds a provider registration with its required fields.
+ *
+ * The other fields start at the defaults struct provider_config documents,
+ * with empty collections. Set them directly.
+ *
+ * @param id         Provider id.
+ * @param transport  Transport, e.g. "stdio".
+ * @return The registration.
+ */
 
 struct provider_config *provider_config_new(const char *id, const char *transport)
 {
@@ -89,6 +133,16 @@ struct provider_config *provider_config_new(const char *id, const char *transpor
 
 	return self;
 }
+
+/**
+ * @brief Gives the identity of the configuration.
+ *
+ * A change of any field but enabled and timeout changes it, which invalidates
+ * what was cached for the provider.
+ *
+ * @param self  Registration.
+ * @return 16 hexadecimal digits.
+ */
 
 char *provider_config_digest(const struct provider_config *self)
 {
@@ -501,6 +555,22 @@ static sp_val *provider_entries(const sp_val *providers)
 	return texts ? spv_from_strv(texts) : NULL;
 }
 
+/**
+ * @brief Reads a capabilities file.
+ *
+ * A provider whose entry cannot be read is left out and reported; it never
+ * takes the others with it. A missing file is no provider and no problem; a
+ * file that cannot be read or parsed is one problem.
+ *
+ * @param path      The capabilities file; NULL, "" or a missing one gives nothing.
+ * @param problems  Receives one line per entry that was left out; never NULL
+ *                  on return.
+ * @return A vector of struct provider_config *, the enabled providers in file
+ *         order; NULL with a pending error.
+ * @exception TypeError when the file's "providers" is neither a list nor
+ *            anything else that can be walked entry by entry.
+ */
+
 struct sp_vec *capabilities_load_configs(const char *path, struct sp_strv **problems)
 {
 	struct sp_vec *configs = sp_vec_new();
@@ -561,6 +631,18 @@ struct sp_vec *capabilities_load_configs(const char *path, struct sp_strv **prob
 	return configs;
 }
 
+/**
+ * @brief Makes provider text safe to show.
+ *
+ * One bounded, inert paragraph: no control character, no markdown heading or
+ * code fence that could pass for one of SPEAR's own sections, whitespace runs
+ * collapsed. A text longer than the limit is cut and ends with an ellipsis.
+ *
+ * @param text   What the provider wrote; NULL reads as "".
+ * @param limit  Largest length, in code points.
+ * @return The paragraph.
+ */
+
 char *capabilities_plain(const char *text, int64_t limit)
 {
 	char *out = sp_re_sub_p("[\\x00-\\x08\\x0b-\\x1f\\x7f]", 0, " ", sp_or(text, ""), 0);
@@ -574,6 +656,22 @@ char *capabilities_plain(const char *text, int64_t limit)
 
 	return sp_cat(sp_cpslice(out, 0, limit - 1), "\xe2\x80\xa6", NULL);
 }
+
+/**
+ * @brief Turns a provider's declaration into a capability.
+ *
+ * Its action is the deployment's word, read only if the configuration says
+ * so, never the server's.
+ *
+ * @param config       Registration of the provider.
+ * @param name         Name the provider gives the operation.
+ * @param description  The provider's description; NULL reads as "".
+ * @param schema       The input schema the provider declares.
+ * @param provenance   Where the declaration came from.
+ * @return The capability; NULL with a pending error.
+ * @exception CapabilityError when the schema is not an object schema, or when
+ *            its properties are not a dict.
+ */
 
 struct capabilities_capability *capabilities_capability(const struct provider_config *config,
 							 const char *name,
@@ -614,15 +712,37 @@ struct capabilities_capability *capabilities_capability(const struct provider_co
 	return item;
 }
 
+/**
+ * @brief Gives a capability's input schema as one line of JSON, keys sorted.
+ *
+ * @param item  Capability.
+ * @return The JSON text.
+ */
+
 char *capabilities_schema_text(const struct capabilities_capability *item)
 {
 	return sp_json_dumps_ex(item->schema, SP_JSON_SORT_KEYS | SP_JSON_UNICODE, -1);
 }
 
+/**
+ * @brief Estimates what a text costs in the context window.
+ *
+ * @param text  Text to measure.
+ * @return A third of its code points, plus one.
+ */
+
 int64_t capabilities_estimate(const char *text)
 {
 	return (int64_t)sp_cplen(text) / 3 + 1;
 }
+
+/**
+ * @brief Decides how a family is shown.
+ *
+ * @param items  Vector of struct capabilities_capability *.
+ * @return CAPABILITIES_DIRECT for a family within both CAPABILITIES_DIRECT_LIMIT
+ *         and CAPABILITIES_DIRECT_TOKENS, else CAPABILITIES_INDEXED.
+ */
 
 const char *capabilities_exposure(const struct sp_vec *items)
 {
@@ -638,10 +758,25 @@ const char *capabilities_exposure(const struct sp_vec *items)
 	return CAPABILITIES_INDEXED;
 }
 
+/**
+ * @brief Gives a capability's line in an index.
+ *
+ * @param item  Capability.
+ * @return "- <id> [<action>] <summary>".
+ */
+
 char *capabilities_index_line(const struct capabilities_capability *item)
 {
 	return sp_fmt("- %s [%s] %s", item->id, item->action, item->summary);
 }
+
+/**
+ * @brief Gives a capability in full: its description and its argument schema.
+ *
+ * @param item  Capability.
+ * @return Two lines: the index line with the description in place of the
+ *         summary when there is one, then the JSON schema of the arguments.
+ */
 
 char *capabilities_described(const struct capabilities_capability *item)
 {
@@ -666,6 +801,16 @@ static int by_id(const void *a, const void *b, void *ctx)
 
 	return strcmp(left->id, right->id);
 }
+
+/**
+ * @brief Renders the model-visible section for a turn's eligible capabilities.
+ *
+ * @param items  Vector of struct capabilities_capability *, in any order.
+ * @param mode   CAPABILITIES_DIRECT to show each one in full, anything else
+ *               for the index.
+ * @return The "## External capabilities" section, sorted by id; "" when there
+ *         is no capability.
+ */
 
 char *capabilities_render(const struct sp_vec *items, const char *mode)
 {

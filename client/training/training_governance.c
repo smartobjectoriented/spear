@@ -15,10 +15,25 @@ static const char *const data_origin_values[] = {
 	[DATA_ORIGIN_LICENSED_STANDARD] = "LICENSED_STANDARD",
 };
 
+/**
+ * @brief Gives the stored text of a data origin.
+ *
+ * @param origin  Origin to name.
+ * @return The value written in episodes and reports, e.g. "NORMAL_USAGE".
+ */
+
 const char *data_origin_str(enum data_origin origin)
 {
 	return data_origin_values[origin];
 }
+
+/**
+ * @brief Reads a data origin from its stored text.
+ *
+ * @param text    Candidate value; NULL matches nothing.
+ * @param origin  Receives the origin on success; may be NULL.
+ * @return true when text names a known origin.
+ */
 
 bool data_origin_parse(const char *text, enum data_origin *origin)
 {
@@ -39,6 +54,12 @@ bool data_origin_parse(const char *text, enum data_origin *origin)
 	return false;
 }
 
+/**
+ * @brief Allocates a decision with no reason and every other field unset.
+ *
+ * @return The new decision.
+ */
+
 struct governance_decision *governance_decision_new(void)
 {
 	struct governance_decision *self = SP_NEW(struct governance_decision);
@@ -47,6 +68,15 @@ struct governance_decision *governance_decision_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Allocates the production policy.
+ *
+ * No project filter, no holdout group, and only normal usage and manual
+ * imports allowed.
+ *
+ * @return The new policy.
+ */
 
 struct training_data_governance_policy *training_data_governance_policy_new(void)
 {
@@ -62,6 +92,17 @@ struct training_data_governance_policy *training_data_governance_policy_new(void
 
 	return self;
 }
+
+/**
+ * @brief Applies the checks a policy must pass once its fields are set.
+ *
+ * Call it after filling or changing a policy, before using it.
+ *
+ * @param self  Policy to check.
+ * @return 0 when the policy is coherent, -1 with a pending error otherwise.
+ * @exception ValueError when an allowed origin is unknown, or a project is
+ *            both included and excluded.
+ */
 
 int training_data_governance_policy_validate(const struct training_data_governance_policy *self)
 {
@@ -94,6 +135,17 @@ static const char *text_or(const sp_val *value, const char *dflt)
 	return spv_truthy(value) ? spv_to_str(value) : dflt;
 }
 
+/**
+ * @brief Gives an episode's data origin.
+ *
+ * A licensed standard binding overrides what the episode claims, unless the
+ * binding is public. An origin nobody can classify becomes "UNKNOWN", which
+ * no profile allows.
+ *
+ * @param episode  Episode to classify.
+ * @return A data origin value or "UNKNOWN".
+ */
+
 const char *training_data_governance_policy_origin_for(const struct training_episode *episode)
 {
 	const sp_val *binding = spv_get(episode->provenance, "standard_binding");
@@ -124,6 +176,14 @@ const char *training_data_governance_policy_origin_for(const struct training_epi
 
 	return data_origin_parse(value, NULL) ? value : "UNKNOWN";
 }
+
+/**
+ * @brief Decides whether one episode may be used, and names every reason it may not.
+ *
+ * @param self     Policy to apply.
+ * @param episode  Episode to assess.
+ * @return The decision; NULL with a pending error when the split group cannot be derived.
+ */
 
 struct governance_decision *
 training_data_governance_policy_assess(const struct training_data_governance_policy *self,
@@ -174,6 +234,13 @@ training_data_governance_policy_assess(const struct training_data_governance_pol
 
 	return decision;
 }
+
+/**
+ * @brief Gives the policy as the dict written in readiness and governance reports.
+ *
+ * @param self  Policy to serialise.
+ * @return A dict with policy_version and the four lists.
+ */
 
 sp_val *training_data_governance_policy_to_val(const struct training_data_governance_policy *self)
 {

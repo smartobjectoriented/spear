@@ -33,6 +33,18 @@ static const char *env_lookup(const struct sp_map *env, const char *name)
 	return env ? sp_map_get(env, name) : sp_env_get(name, NULL);
 }
 
+/**
+ * @brief Honours SPEAR_GPU_UUID unless the caller already chose a card.
+ *
+ * Must run before anything that starts GPU work, the children of this
+ * process included.
+ *
+ * @param env  Environment to read and update (const char * values); NULL for
+ *             the process's.
+ * @return The UUID written to CUDA_VISIBLE_DEVICES; NULL when it was left
+ *         alone or SPEAR_GPU_UUID is empty.
+ */
+
 const char *worker_pin_gpu(struct sp_map *env)
 {
 	const char *uuid;
@@ -74,6 +86,18 @@ static bool host_has_card(void)
 	return found;
 }
 
+/**
+ * @brief Chooses the device this machine encodes on.
+ *
+ * An explicit SPEAR_EMBED_DEVICE is never second-guessed.
+ *
+ * @param env             Environment (const char * values); NULL for the
+ *                        process's.
+ * @param cuda_available  A bool; NULL to find out whether the host has a
+ *                        card.
+ * @return SPEAR_EMBED_DEVICE stripped when not empty, else "cuda" or "cpu".
+ */
+
 const char *worker_select_device(const struct sp_map *env, const sp_val *cuda_available)
 {
 	const char *forced = sp_strip(sp_or(env_lookup(env, "SPEAR_EMBED_DEVICE"), ""));
@@ -86,6 +110,13 @@ const char *worker_select_device(const struct sp_map *env, const sp_val *cuda_av
 
 	return cuda ? "cuda" : "cpu";
 }
+
+/**
+ * @brief Gives the embedding endpoint of this host.
+ *
+ * @param env  Environment (const char * values); NULL for the process's.
+ * @return SPEAR_EMBED_URL stripped; NULL when it is unset or empty.
+ */
 
 const char *worker_endpoint_url(const struct sp_map *env)
 {
@@ -138,6 +169,20 @@ static int64_t endpoint_window(const char *url)
 
 	return n > 0 ? n : 0;
 }
+
+/**
+ * @brief Gives the encoder of a model, kept per (model, device).
+ *
+ * The first call checks that the endpoint answers and lists the model under
+ * this name, and reads the token window it serves it with.
+ *
+ * @param model_name         The identifier to load.
+ * @param device             Device selected for the encoding.
+ * @param trust_remote_code  As the request stated it.
+ * @return The encoder; NULL with a pending error on failure.
+ * @exception EncodingError when no endpoint is configured on this host, it
+ *            cannot be reached, or it does not serve the model.
+ */
 
 struct worker_encoder *worker_load(const char *model_name, const char *device,
 				   bool trust_remote_code)
@@ -198,6 +243,18 @@ struct worker_encoder *worker_load(const char *model_name, const char *device,
 
 	return enc;
 }
+
+/**
+ * @brief Bounds the token window of an encoder, never widens it.
+ *
+ * The request carries the client's cap; a model whose own limit is lower
+ * keeps it.
+ *
+ * @param encoder         Encoder to bound.
+ * @param max_seq_length  An int, or NULL to leave the window as it is.
+ * @return The window now in force, as an int; NULL when the encoder states
+ *         none and no cap was given.
+ */
 
 sp_val *worker_apply_sequence_cap(struct worker_encoder *encoder, const sp_val *max_seq_length)
 {
@@ -312,6 +369,24 @@ static int embed_batch(const struct worker_encoder *enc, sp_val *input, float **
 	return 0;
 }
 
+/**
+ * @brief Computes the vectors of a request.
+ *
+ * The prefix is prepended to every text, a text longer than the window is
+ * cut, the texts are sent "batch_size" at a time and the vectors are scaled
+ * to unit length when "normalize" is true.
+ *
+ * @param request  A request as protocol_decode_request() validated it.
+ * @param device   Device to encode on; NULL to select it.
+ * @param count    Receives the number of vectors.
+ * @param dim      Receives the components per vector.
+ * @return *count * *dim float32 values, one vector after the other; NULL
+ *         with a pending error on failure.
+ * @exception EncodingError when the model cannot be loaded, the endpoint
+ *            fails, or it returns vectors that do not line up with the
+ *            texts.
+ */
+
 float *worker_encode(const sp_val *request, const char *device, size_t *count, size_t *dim)
 {
 	struct worker_encoder *enc;
@@ -382,6 +457,20 @@ static void put(FILE *out, struct sp_bytes data)
 	fwrite(data.data, 1, data.len, out);
 }
 
+/**
+ * @brief Serves one request: one request in, one response out.
+ *
+ * Every failure becomes a structured response before it becomes an exit
+ * status: a diagnostic on the error stream alone cannot be told from the
+ * command not being a worker at all.
+ *
+ * @param in      Stream the request is read from, to its end.
+ * @param out     Stream the response is written to.
+ * @param err     Stream for diagnostics; nothing of the protocol goes there.
+ * @param device  Device to encode on; NULL to select it.
+ * @return PROTOCOL_EXIT_OK, PROTOCOL_EXIT_PROTOCOL or PROTOCOL_EXIT_ENCODING.
+ */
+
 int worker_run(FILE *in, FILE *out, FILE *err, const char *device)
 {
 	struct sp_buf *raw = sp_buf_new();
@@ -432,6 +521,16 @@ int worker_run(FILE *in, FILE *out, FILE *err, const char *device)
 
 	return PROTOCOL_EXIT_OK;
 }
+
+/**
+ * @brief Entry point of WORKER_PROGRAM.
+ *
+ * Pins the card, then serves the request on the standard streams.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector; no argument is read.
+ * @return The exit status worker_run() gives.
+ */
 
 int worker_main(int argc, char **argv)
 {

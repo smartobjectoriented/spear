@@ -14,6 +14,14 @@
 #include "agent/tools.h"
 #include "models/model_backend.h"
 
+/**
+ * @brief Builds a result for a conversation that has not stopped yet.
+ *
+ * @param final     The answer so far; NULL reads as "".
+ * @param messages  List of the conversation's messages, kept by reference.
+ * @return A result with no record, stop "completed", no iteration, no error.
+ */
+
 struct core_result *core_result_new(const char *final, sp_val *messages)
 {
 	struct core_result *self = SP_NEW(struct core_result);
@@ -364,6 +372,18 @@ static int run_calls(struct run *run, struct tool_call_guardrail_controller *gua
 
 	return 0;
 }
+
+/**
+ * @brief Runs one user turn to its answer.
+ *
+ * The tool surface is checked before the first request. Every tool call is
+ * recorded, the ones the guardrails block included.
+ *
+ * @param opts  Arguments of the run; not NULL.
+ * @return The result; NULL with a pending error.
+ * @exception dispatch_ToolContractError when a tool, or one of its
+ *            arguments, would be offered that nothing here executes.
+ */
 
 struct core_result *loop_run(const struct loop_run_opts *opts)
 {

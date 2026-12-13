@@ -13,6 +13,13 @@
 
 SP_EXC_DEFINE(FinetuneCommandError, ValueError);
 
+/**
+ * @brief Tells where the trajectory recorder writes, resolved as it resolves it.
+ *
+ * @return SPEAR_TRAJECTORY_FILE, else trajectories.jsonl under
+ *         SPEAR_STATE_DIR, else NULL: the command then asks for the path.
+ */
+
 const char *finetune_commands_default_trajectory_file(void)
 {
 	const char *named = sp_env_get("SPEAR_TRAJECTORY_FILE", NULL);
@@ -25,6 +32,15 @@ const char *finetune_commands_default_trajectory_file(void)
 
 	return sp_empty(state) ? NULL : sp_path_join(state, "trajectories.jsonl", NULL);
 }
+
+/**
+ * @brief Creates a command with the defaults.
+ *
+ * Method "sft", no force, no job, 100 lines, local only.
+ *
+ * @param action  The action.
+ * @return The command.
+ */
 
 struct finetune_command *finetune_command_new(const char *action)
 {
@@ -78,6 +94,17 @@ static int64_t line_count(const char *text)
 
 	return sp_to_int(text);
 }
+
+/**
+ * @brief Parses one /finetune line.
+ *
+ * The line is split as a shell would. Unknown actions, surplus or repeated
+ * arguments and a line count outside 1..500 are refused.
+ *
+ * @param text  The line, starting with "/finetune".
+ * @return The command; NULL with a pending error on failure.
+ * @exception FinetuneCommandError when the line is not a valid command.
+ */
 
 struct finetune_command *finetune_commands_parse_finetune_command(const char *text)
 {
@@ -771,6 +798,19 @@ static char *run_command(const struct finetune_command *command,
 
 	return sp_raise(&AssertionError, "unhandled fine-tuning command");
 }
+
+/**
+ * @brief Runs one /finetune line and formats its outcome for the operator.
+ *
+ * A refusal by the training layer or a system error is answered as text
+ * ("Fine-tuning command refused: ..."), not raised.
+ *
+ * @param text        The line, starting with "/finetune".
+ * @param controller  The training controller the action is run on.
+ * @return The text to show; NULL with a pending error on failure.
+ * @exception FinetuneCommandError when the line is not a valid command, or
+ *            ingest has no path and none can be assumed.
+ */
 
 char *finetune_commands_handle_finetune_command(const char *text,
 						struct training_controller *controller)

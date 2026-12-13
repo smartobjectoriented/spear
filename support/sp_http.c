@@ -87,6 +87,14 @@ static double now_s(void)
 	return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 }
 
+/**
+ * @brief A new request with a method and a URL; every other field zeroed.
+ *
+ * @param method  Method; NULL for the default.
+ * @param url     URL.
+ * @return The request.
+ */
+
 struct sp_http_req *sp_http_req_new(const char *method, const char *url)
 {
 	struct sp_http_req *req = SP_NEW(struct sp_http_req);
@@ -96,6 +104,14 @@ struct sp_http_req *sp_http_req_new(const char *method, const char *url)
 
 	return req;
 }
+
+/**
+ * @brief Appends a "Name: value" header to a request.
+ *
+ * @param req    The request.
+ * @param name   Header name.
+ * @param value  Its value.
+ */
 
 void sp_http_req_header(struct sp_http_req *req, const char *name, const char *value)
 {
@@ -145,12 +161,28 @@ static const char *header_value(const char *line)
 	return p;
 }
 
+/**
+ * @brief A response header, whatever its case.
+ *
+ * @param resp  The response.
+ * @param name  Header name.
+ * @return The value of the first header of that name; NULL when absent.
+ */
+
 const char *sp_http_resp_header(const struct sp_http_resp *resp, const char *name)
 {
 	ssize_t i = header_index(resp->headers, name, 0);
 
 	return i < 0 ? NULL : header_value(resp->headers->items[i]);
 }
+
+/**
+ * @brief Every value of a repeated response header, whatever its case.
+ *
+ * @param resp  The response.
+ * @param name  Header name.
+ * @return The values in order; empty when absent.
+ */
 
 struct sp_strv *sp_http_resp_header_all(const struct sp_http_resp *resp, const char *name)
 {
@@ -163,10 +195,30 @@ struct sp_strv *sp_http_resp_header_all(const struct sp_http_resp *resp, const c
 	return out;
 }
 
+/**
+ * @brief The body parsed as JSON.
+ *
+ * @param resp  The response.
+ * @return The value; NULL with a pending error.
+ * @exception JSONDecodeError when the body is not JSON.
+ */
+
 sp_val *sp_http_resp_json(const struct sp_http_resp *resp)
 {
 	return sp_json_loads(resp->body ? resp->body : "");
 }
+
+/**
+ * @brief Raises for a 4xx or 5xx status.
+ *
+ * The message reads "404 Client Error: Not Found for url: <url>" ("Server
+ * Error" for 5xx); the payload is a dict with "status", "reason", "url" and
+ * "body".
+ *
+ * @param resp  The response.
+ * @return 0 for any other status; -1 with a pending error.
+ * @exception HTTPStatusError for a status from 400 to 599.
+ */
 
 int sp_http_raise_for_status(const struct sp_http_resp *resp)
 {
@@ -675,6 +727,26 @@ static void drop_header(struct sp_strv *headers, const char *name)
 		sp_strv_pop(headers, i);
 }
 
+/**
+ * @brief Does one exchange.
+ *
+ * On a redirect that is followed, a 302 or 303 answering anything but HEAD
+ * and a 301 answering a POST become a GET; the body (with its Content-Type
+ * and Content-Length) is sent again only on 307 and 308; Authorization
+ * headers are dropped when the host changes. A redirect without Location is
+ * the final response. With resolve_ip, a redirect to another host is
+ * refused.
+ *
+ * @param req  The request.
+ * @return The response, also for a 4xx or 5xx status; NULL with a pending
+ *         error.
+ * @exception HTTPConnectError, HTTPTimeoutError, HTTPTLSError, HTTPTooLarge,
+ *            HTTPRedirectError, HTTPAborted, HTTPError (any other failure).
+ * @exception ValueError when the URL is not http(s) or the method is empty.
+ * @exception KeyboardInterrupt on SIGINT, in whichever thread runs the
+ *            transfer.
+ */
+
 struct sp_http_resp *sp_http_request(const struct sp_http_req *req)
 {
 	struct sp_http_resp *resp = SP_NEW(struct sp_http_resp);
@@ -749,6 +821,15 @@ struct sp_http_resp *sp_http_request(const struct sp_http_req *req)
 	return resp;
 }
 
+/**
+ * @brief GET a URL, following redirects.
+ *
+ * @param url      URL.
+ * @param headers  "Name: value" lines; may be NULL.
+ * @param timeout  Seconds for the whole exchange; 0 for none.
+ * @return The response; NULL with a pending error, as sp_http_request().
+ */
+
 struct sp_http_resp *sp_http_get(const char *url, struct sp_strv *headers, double timeout)
 {
 	struct sp_http_req *req = sp_http_req_new("GET", url);
@@ -759,6 +840,16 @@ struct sp_http_resp *sp_http_get(const char *url, struct sp_strv *headers, doubl
 
 	return sp_http_request(req);
 }
+
+/**
+ * @brief POST a JSON document (compact UTF-8, Content-Type application/json).
+ *
+ * @param url      URL.
+ * @param body     Document to send.
+ * @param headers  More "Name: value" lines; may be NULL.
+ * @param timeout  Seconds for the whole exchange; 0 for none.
+ * @return The response; NULL with a pending error, as sp_http_request().
+ */
 
 struct sp_http_resp *sp_http_post_json(const char *url, const sp_val *body,
 				       struct sp_strv *headers, double timeout)
@@ -778,6 +869,12 @@ struct sp_http_resp *sp_http_post_json(const char *url, const sp_val *body,
 
 	return sp_http_request(req);
 }
+
+/**
+ * @brief A new, empty parser.
+ *
+ * @return The parser.
+ */
 
 struct sp_sse *sp_sse_new(void)
 {
@@ -843,6 +940,14 @@ static void sse_line(struct sp_sse *sse, const char *line)
 		sse->retry = retry;
 }
 
+/**
+ * @brief Feeds bytes; complete events become available to sp_sse_next().
+ *
+ * @param sse   The parser.
+ * @param data  Bytes of the stream.
+ * @param len   Their number.
+ */
+
 void sp_sse_feed(struct sp_sse *sse, const char *data, size_t len)
 {
 	for (size_t i = 0; i < len; i++) {
@@ -862,6 +967,13 @@ void sp_sse_feed(struct sp_sse *sse, const char *data, size_t len)
 	}
 }
 
+/**
+ * @brief Ends the stream: a last unterminated line is read, and an event
+ *        that no blank line closed is dropped.
+ *
+ * @param sse  The parser.
+ */
+
 void sp_sse_finish(struct sp_sse *sse)
 {
 	if (sse->line->len)
@@ -872,6 +984,13 @@ void sp_sse_finish(struct sp_sse *sse)
 	sse->data = sp_strv_new();
 	sse->retry = -1;
 }
+
+/**
+ * @brief Takes the next complete event.
+ *
+ * @param sse  The parser.
+ * @return The event; NULL when none is ready.
+ */
 
 struct sp_sse_event *sp_sse_next(struct sp_sse *sse)
 {
@@ -946,6 +1065,20 @@ static int sse_on_data(void *arg, const char *data, size_t len)
 
 	return 0;
 }
+
+/**
+ * @brief Does an exchange whose body is an event stream.
+ *
+ * Adds "Accept: text/event-stream" unless the request has an Accept
+ * header. When the status is not 2xx the body is not parsed but collected
+ * in resp->body (capped at max_bytes, or 1 MiB), so that the caller can
+ * report the error. The request's on_data and on_response are not used.
+ *
+ * @param req       The request.
+ * @param on_event  Called for each event, in the transfer's thread.
+ * @param ctx       Passed to on_event.
+ * @return The response; NULL with a pending error, as sp_http_request().
+ */
 
 struct sp_http_resp *sp_http_stream_sse(const struct sp_http_req *req, sp_http_sse_fn on_event,
 					void *ctx)

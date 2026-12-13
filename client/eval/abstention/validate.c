@@ -114,6 +114,15 @@ static void tables_init(void)
 		sp_strv_push(required_list, required_fields[i]);
 }
 
+/**
+ * @brief The ways an answer can mark a boundary, in lowercase.
+ *
+ * Long because honest gap-marking is written in English rather than in a
+ * formula, and a list that knows one phrasing reports good answers as bad.
+ *
+ * @return The shared list of phrases; read only.
+ */
+
 const struct sp_strv *validate_abstention_tells(void)
 {
 	pthread_once(&tables_once, tables_init);
@@ -121,12 +130,26 @@ const struct sp_strv *validate_abstention_tells(void)
 	return abstention_list;
 }
 
+/**
+ * @brief The behaviours a losing side is allowed to be an example of.
+ *
+ * A label outside this set means the pair was filed under something nobody defined.
+ *
+ * @return The shared set of class labels; read only.
+ */
+
 const struct sp_set *validate_failure_classes(void)
 {
 	pthread_once(&tables_once, tables_init);
 
 	return failure_set;
 }
+
+/**
+ * @brief The metadata keys every record has to carry.
+ *
+ * @return The shared list of keys; read only.
+ */
 
 const struct sp_strv *validate_required_fields(void)
 {
@@ -691,6 +714,28 @@ static int audit_one(struct sp_strv *problems, const sp_val *record, struct sp_m
 	return 0;
 }
 
+/**
+ * @brief Audits preference records.
+ *
+ * Checks, per record: both sides are legal single-assistant continuations,
+ * neither is empty and they differ, the metadata is complete, entailment
+ * was audited and cleared, the class and the provenance are known, an
+ * observed failure was reproduced, the tool path was clean, every cited
+ * identifier was returned by the evidence, the defect sits on the losing
+ * side, and the prompt neither duplicates another one nor leaks a held-out
+ * case.
+ *
+ * @param records              List of record dicts.
+ * @param eval_prompts         Held-out prompts the set must not leak; NULL for none.
+ * @param duplicate_threshold  Similarity ratio from which two prompts count as
+ *                             near duplicates, 0.92 as a rule.
+ * @return One problem string per failed check, empty when the set is clean; NULL
+ *         with a pending error on failure.
+ * @exception KeyError when a record lacks "pair_id", "prompt", "chosen", "rejected"
+ *            or "class".
+ * @exception ValueError when "reproductions" is not a number.
+ */
+
 struct sp_strv *validate_audit(const sp_val *records, const struct sp_strv *eval_prompts,
 			       double duplicate_threshold)
 {
@@ -745,6 +790,18 @@ static sp_val *read_jsonl(const char *path)
 	return found;
 }
 
+/**
+ * @brief Audits a pair file and prints every problem found.
+ *
+ * @param path       JSONL file of records, one per non-blank line.
+ * @param eval_path  JSONL file of held-out cases carrying "prompt_text"; NULL for none.
+ * @return 1 when a problem was found, 0 when the set is clean; -1 with a pending
+ *         error on failure.
+ * @exception OSError when a file cannot be read.
+ * @exception JSONDecodeError when a line is not JSON.
+ * @exception KeyError when a held-out case lacks "prompt_text" or a record a required key.
+ */
+
 int validate_main_with(const char *path, const char *eval_path)
 {
 	struct sp_strv *held = sp_strv_new();
@@ -783,6 +840,14 @@ int validate_main_with(const char *path, const char *eval_path)
 
 	return problems->len ? 1 : 0;
 }
+
+/**
+ * @brief Program entry: validate_main_with() on argv[1] and the optional argv[2].
+ *
+ * @param argc  Number of arguments.
+ * @param argv  Arguments; argv[1] is the pair file, argv[2] the held-out file.
+ * @return The process exit code: 1 when a problem was found, 0 when the set is clean.
+ */
 
 int validate_main(int argc, char **argv)
 {

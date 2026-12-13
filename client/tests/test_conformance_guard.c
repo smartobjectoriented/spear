@@ -137,6 +137,12 @@ static void test_observe(void)
 	SP_EXPECT_STR(sp_join(",", sp_set_sorted(ledger->sections)), "5.5,6.1,7.2,7.3.1");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

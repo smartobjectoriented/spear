@@ -33,6 +33,16 @@
 #define C_RST TERMINAL_UI_C_RST
 #define C_WARN TERMINAL_UI_C_WARN
 
+/**
+ * @brief Gives the file of the external capability providers this deployment registers.
+ *
+ * The deployment's own file, never the repository's: commands, endpoints
+ * and server names are not public material.
+ *
+ * @return SPEAR_CAPABILITIES_FILE when set and not empty, else
+ *         capabilities.json under the application directory.
+ */
+
 const char *turn_context_capabilities_file(void)
 {
 	static const char *capabilities_file;
@@ -64,6 +74,15 @@ static int push_item(struct sp_vec *items, struct context_item *item)
 
 	return 0;
 }
+
+/**
+ * @brief Collects the current prompt fragments, with provenance, in render order.
+ *
+ * @param opts  The fragments.
+ * @return The items (struct context_item *): one per fragment that is not
+ *         empty, the working state always; NULL with a pending error.
+ * @exception ContextError when an item cannot be built.
+ */
 
 struct sp_vec *turn_context_build_task_context_items(
 	const struct turn_context_build_task_context_items_opts *opts)
@@ -170,6 +189,14 @@ struct sp_vec *turn_context_build_task_context_items(
 	return items;
 }
 
+/**
+ * @brief Appends one rule the user taught, dated, to the set injected everywhere.
+ *
+ * @param note  The rule; surrounding blanks and leading dashes are dropped.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the learned rules file cannot be written.
+ */
+
 int turn_context_save_learned_rule(const char *note)
 {
 	const char *path = chat_settings_learned_rules_file();
@@ -184,6 +211,22 @@ int turn_context_save_learned_rule(const char *note)
 
 	return sp_fs_append_text(path, sp_fmt("- %s  (%s)\n", line, date));
 }
+
+/**
+ * @brief Splits a rule file into where it applies and what it says.
+ *
+ * A rule file may begin with a header between two "---" lines declaring
+ * "scope: corpus <name>[, <name>...]", "scope: path <dir>" or
+ * "scope: global". Without a header a rule is global.
+ *
+ * @param content  Text of the rule file.
+ * @param scope    Receives the scope: its kind ("global", "corpus" or
+ *                 "path") followed by its values. NULL when a header is
+ *                 present but says nothing that can be matched: such a rule
+ *                 claims a scope it cannot prove and is injected nowhere.
+ * @param body     Receives the rule itself: the content as given without a
+ *                 header, else what follows the header, stripped.
+ */
 
 void turn_context_rule_scope(const char *content, struct sp_strv **scope, char **body)
 {
@@ -236,6 +279,14 @@ void turn_context_rule_scope(const char *content, struct sp_strv **scope, char *
 	*scope = NULL;
 }
 
+/**
+ * @brief Gives what a scoped rule is matched against.
+ *
+ * @param names  Receives the session's own corpus and the corpora it
+ *               federates (not the shared ones attached to every session).
+ * @param roots  Receives the resolved trees the session runs in.
+ */
+
 void turn_context_session_scope(struct sp_set **names, struct sp_set **roots)
 {
 	const char *project = session_workspace_project();
@@ -264,6 +315,16 @@ void turn_context_session_scope(struct sp_set **names, struct sp_set **roots)
 			sp_set_add(*roots, sp_path_realpath(tree_roots[i]));
 	}
 }
+
+/**
+ * @brief Tells whether a rule's scope matches this session.
+ *
+ * @param scope  A scope as turn_context_rule_scope() gives it; NULL matches
+ *               nothing.
+ * @return true for a global rule, for a corpus rule naming one of the
+ *         session's corpora, and for a path rule one of whose directories
+ *         holds one of the session's trees.
+ */
 
 bool turn_context_rule_applies(const struct sp_strv *scope)
 {
@@ -303,6 +364,18 @@ bool turn_context_rule_applies(const struct sp_strv *scope)
 
 	return false;
 }
+
+/**
+ * @brief Loads the rules that apply to this session.
+ *
+ * The *.md files of the rules directory in file-name order, each under a
+ * "## Rule: <name>" title without its ordering prefix, then the learned
+ * rules. Prints a warning when the result exceeds the rules budget.
+ *
+ * @return The rules, starting with a blank line; "" when there are none;
+ *         NULL with a pending error.
+ * @exception OSError when a rule file cannot be read.
+ */
 
 char *turn_context_load_rules(void)
 {
@@ -410,6 +483,15 @@ static char *to_sandbox_paths(const char *text, const char *root)
 	return result;
 }
 
+/**
+ * @brief Gives the directory of the shipped orientation maps, one per corpus name.
+ *
+ * Derived from the rules directory: a deployment that relocates its rules
+ * relocates the maps with them.
+ *
+ * @return "<rules directory>/corpora".
+ */
+
 const char *turn_context_shipped_corpus_rules(void)
 {
 	static const char *shipped;
@@ -419,6 +501,18 @@ const char *turn_context_shipped_corpus_rules(void)
 
 	return shipped;
 }
+
+/**
+ * @brief Loads the rules of the session's own corpus.
+ *
+ * The rules file carried by the tree, looked for where the tools run and at
+ * the corpus root; failing both, the shipped map named after the corpus.
+ * Host paths into the corpus are rewritten to what the sandbox shows.
+ *
+ * @return The rules, starting with a blank line; "" when there are none;
+ *         NULL with a pending error.
+ * @exception OSError when a rules file cannot be read.
+ */
 
 char *turn_context_load_corpus_rules(void)
 {
@@ -497,6 +591,12 @@ char *turn_context_load_corpus_rules(void)
 
 	return sp_cat("\n\n", sp_join("\n\n", parts), NULL);
 }
+
+/**
+ * @brief Gives the selector that decides which context each runtime is shown.
+ *
+ * @return The session's selector, shared.
+ */
 
 struct deterministic_context_selector *turn_context_context_selector(void)
 {
@@ -671,6 +771,20 @@ static void emit(struct trace_emitter *trace, enum event_type type, const char *
 
 	trace_emitter_emit(trace, type, sp_or(task_id, ""), &fields);
 }
+
+/**
+ * @brief Gives the session's registered capability providers, read once.
+ *
+ * The first call reads the capabilities file, arranges for the providers to
+ * be closed when the program ends and, when a trace is given, records every
+ * provider registered and every registration problem.
+ *
+ * @param trace       Where the registration is traced; NULL traces nothing.
+ * @param task_id     Task the events are recorded under; NULL reads as "".
+ * @param session_id  Session the events are recorded under; NULL for none.
+ * @return The registry; NULL when the deployment registers no provider. A
+ *         NULL return is an error only when sp_err() says so.
+ */
 
 struct registry *turn_context_capability_registry(struct trace_emitter *trace,
 						   const char *task_id, const char *session_id)
@@ -1233,6 +1347,22 @@ static int output_reserve(bool on_core, int64_t *reserve)
 
 	return sp_err() ? -1 : 0;
 }
+
+/**
+ * @brief Selects the context of every phase one turn may run.
+ *
+ * The turn's own phase and, for a mixed change, the pre-pass and the
+ * implementation. Deterministic: no model, no embedder. Every decision is
+ * traced and none is shown to the model.
+ *
+ * @param opts  The turn and the material it may be shown.
+ * @return The workspace, the selection of each phase and what each phase
+ *         renders to; NULL with a pending error.
+ * @exception OSError when a rule file cannot be read.
+ * @exception ValueError when SPEAR_MAX_TOKENS is not an integer.
+ * @exception Exception what the knowledge store, the capability registry or
+ *            a gateway raises.
+ */
 
 struct turn_context_select_turn_context_result *
 turn_context_select_turn_context(const struct turn_context_select_turn_context_opts *opts)

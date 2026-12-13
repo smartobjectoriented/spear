@@ -51,6 +51,13 @@ static char *truncate_content(struct context_engine *self, const char *content,
 static struct sp_map *layer_statistics(const struct sp_vec *selected,
 				       const struct sp_vec *excluded);
 
+/**
+ * @brief Gives the stored name of a layer.
+ *
+ * @param layer  Layer.
+ * @return Its lower-case value, e.g. "system_rules"; NULL for an unknown one.
+ */
+
 const char *context_layer_str(enum context_layer layer)
 {
 	if ((unsigned)layer >= LAYER_COUNT)
@@ -58,6 +65,14 @@ const char *context_layer_str(enum context_layer layer)
 
 	return layer_names[layer];
 }
+
+/**
+ * @brief Reads a layer from its stored name.
+ *
+ * @param value  Stored name.
+ * @param out    Receives the layer.
+ * @return false when the name is not a layer.
+ */
 
 bool context_layer_parse(const char *value, enum context_layer *out)
 {
@@ -74,6 +89,13 @@ bool context_layer_parse(const char *value, enum context_layer *out)
 	return false;
 }
 
+/**
+ * @brief Gives the stored name of a freshness.
+ *
+ * @param freshness  Freshness.
+ * @return "stale", "recent" or "current"; NULL for an unknown one.
+ */
+
 const char *freshness_str(enum freshness freshness)
 {
 	if ((unsigned)freshness >= SP_ARRAY_LEN(freshness_names))
@@ -81,6 +103,14 @@ const char *freshness_str(enum freshness freshness)
 
 	return freshness_names[freshness];
 }
+
+/**
+ * @brief Reads a freshness from its stored name.
+ *
+ * @param value  Stored name.
+ * @param out    Receives the freshness.
+ * @return false when the name is not a freshness.
+ */
 
 bool freshness_parse(const char *value, enum freshness *out)
 {
@@ -97,6 +127,12 @@ bool freshness_parse(const char *value, enum freshness *out)
 	return false;
 }
 
+/**
+ * @brief Allocates an approximate estimator with its defaults.
+ *
+ * @return An estimator of three characters per token, marked approximate.
+ */
+
 struct approximate_token_estimator *approximate_token_estimator_new(void)
 {
 	struct approximate_token_estimator *self = SP_NEW(struct approximate_token_estimator);
@@ -106,6 +142,15 @@ struct approximate_token_estimator *approximate_token_estimator_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Estimates the tokens of a text.
+ *
+ * @param self     Estimator.
+ * @param content  Text to measure, in code points.
+ * @return 0 for an empty text, else length / chars_per_token + 1; -1 on error.
+ * @exception ContextError when content is NULL.
+ */
 
 int64_t approximate_token_estimator_estimate(const struct approximate_token_estimator *self,
 					     const char *content)
@@ -132,6 +177,13 @@ static int64_t approximate_estimate_thunk(void *self, const char *content)
 	return approximate_token_estimator_estimate(self, content);
 }
 
+/**
+ * @brief Presents an approximate estimator through the estimator interface.
+ *
+ * @param self  Estimator.
+ * @return The interface the engine takes.
+ */
+
 struct token_estimator *
 approximate_token_estimator_as_estimator(struct approximate_token_estimator *self)
 {
@@ -145,6 +197,16 @@ approximate_token_estimator_as_estimator(struct approximate_token_estimator *sel
 	return estimator;
 }
 
+/**
+ * @brief Allocates an item with the default field values.
+ *
+ * The caller fills in the identifier, layer, source and content, then calls
+ * context_item_validate(): an item is only usable once it has passed.
+ *
+ * @return An item of priority 50, recent, unprotected, truncatable, with no
+ *         estimate and the inclusion reason "available context".
+ */
+
 struct context_item *context_item_new(void)
 {
 	struct context_item *self = SP_NEW(struct context_item);
@@ -156,6 +218,14 @@ struct context_item *context_item_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Checks the invariants every item must hold.
+ *
+ * @param self  Item.
+ * @return 0 when the item is valid, -1 otherwise.
+ * @exception ContextError naming the first field that is wrong.
+ */
 
 int context_item_validate(const struct context_item *self)
 {
@@ -199,6 +269,13 @@ int context_item_validate(const struct context_item *self)
 	return 0;
 }
 
+/**
+ * @brief Allocates a request with the default field values.
+ *
+ * @return A request with no item, a 32768-token window, 8192 reserved for the
+ *         output, a 768-token margin and no fixed input.
+ */
+
 struct context_request *context_request_new(void)
 {
 	struct context_request *self = SP_NEW(struct context_request);
@@ -210,6 +287,14 @@ struct context_request *context_request_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Checks the invariants every request must hold.
+ *
+ * @param self  Request.
+ * @return 0 when the request is valid, -1 otherwise.
+ * @exception ContextError naming the first field that is wrong.
+ */
 
 int context_request_validate(const struct context_request *self)
 {
@@ -239,20 +324,44 @@ int context_request_validate(const struct context_request *self)
 	return 0;
 }
 
+/**
+ * @brief Allocates an empty exclusion record.
+ *
+ * @return A zeroed record.
+ */
+
 struct excluded_context_item *excluded_context_item_new(void)
 {
 	return SP_NEW(struct excluded_context_item);
 }
+
+/**
+ * @brief Allocates an empty truncation record.
+ *
+ * @return A zeroed record.
+ */
 
 struct truncation_decision *truncation_decision_new(void)
 {
 	return SP_NEW(struct truncation_decision);
 }
 
+/**
+ * @brief Allocates statistics with every counter at zero.
+ *
+ * @return The statistics.
+ */
+
 struct layer_statistics *layer_statistics_new(void)
 {
 	return SP_NEW(struct layer_statistics);
 }
+
+/**
+ * @brief Allocates an empty snapshot.
+ *
+ * @return A snapshot with empty collections and zeroed counters.
+ */
 
 struct context_snapshot *context_snapshot_new(void)
 {
@@ -266,10 +375,24 @@ struct context_snapshot *context_snapshot_new(void)
 	return self;
 }
 
+/**
+ * @brief Tells whether the selection fits the window.
+ *
+ * @param self  Snapshot.
+ * @return true when nothing overflows.
+ */
+
 bool context_snapshot_within_budget(const struct context_snapshot *self)
 {
 	return self->overflow_tokens == 0;
 }
+
+/**
+ * @brief Creates an engine.
+ *
+ * @param estimator  Token estimator; NULL selects the approximate one.
+ * @return The engine.
+ */
 
 struct context_engine *context_engine_new(struct token_estimator *estimator)
 {
@@ -293,6 +416,15 @@ static int64_t item_tokens(const struct context_item *item)
 {
 	return spv_as_int(item->token_estimate, 0);
 }
+
+/**
+ * @brief Estimates the input size of a request before eviction or truncation.
+ *
+ * @param self     Engine.
+ * @param request  Request to measure.
+ * @return Fixed input tokens plus every item's estimate; -1 on error.
+ * @exception ContextError when an item is invalid or an identifier repeats.
+ */
 
 int64_t context_engine_estimate_request_tokens(struct context_engine *self,
 					       const struct context_request *request)
@@ -352,6 +484,19 @@ static int key_cmp(const int64_t *a, const int64_t *b, size_t count)
 
 	return 0;
 }
+
+/**
+ * @brief Fits a request into its window and reports exactly what that cost.
+ *
+ * Whole eviction groups are dropped first, cheapest layer first; text is
+ * truncated only when what remains is protected or required and still too
+ * large. A request that cannot fit is reported as overflowing.
+ *
+ * @param self     Engine.
+ * @param request  Request to compose.
+ * @return The snapshot; NULL with a pending error on failure.
+ * @exception ContextError when an item is invalid or an identifier repeats.
+ */
 
 struct context_snapshot *context_engine_compose(struct context_engine *self,
 						const struct context_request *request)
@@ -742,6 +887,17 @@ static void add_section(struct sp_strv *lines, const char *heading)
 	sp_strv_push(lines, heading);
 }
 
+/**
+ * @brief Renders the model-facing task truth of a working state.
+ *
+ * Deterministic, and never the event log: objective, constraints, plan,
+ * unresolved failures, discoveries, latest verification and recovery point.
+ *
+ * @param state  Working state of the task.
+ * @return The projection text; NULL with a pending error on failure.
+ * @exception ContextError when state is NULL.
+ */
+
 char *context_engine_working_state_projection(const struct working_state *state)
 {
 	struct sp_strv *lines;
@@ -867,6 +1023,14 @@ char *context_engine_working_state_projection(const struct working_state *state)
 
 	return sp_join("\n", lines);
 }
+
+/**
+ * @brief Wraps the working-state projection as a protected context item.
+ *
+ * @param state  Working state of the task.
+ * @return The item, of priority 100 and current; NULL with a pending error.
+ * @exception ContextError when state is NULL.
+ */
 
 struct context_item *context_engine_working_state_context_item(const struct working_state *state)
 {

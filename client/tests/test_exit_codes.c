@@ -37,6 +37,12 @@ static void test_exit_codes(void)
 	SP_EXPECT_STR(exit_codes_interpret_exit_code("x", 130), NULL);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

@@ -9,6 +9,12 @@
 
 #include "eval/abstention/authored.h"
 
+/**
+ * @brief The authored over-abstaining answers of the supported pairs.
+ *
+ * @return Map from pair id to the answer text (const char *); shared.
+ */
+
 struct sp_map *authored_over_abstention(void)
 {
 	static struct sp_map *over_abstention;
@@ -61,6 +67,14 @@ struct sp_map *authored_over_abstention(void)
 
 	return over_abstention;
 }
+
+/**
+ * @brief The answers used when the model declines to fail on a prompt built for it.
+ *
+ * Each one reproduces the defect of its class and nothing else.
+ *
+ * @return Map from failure class to the answer text (const char *); shared.
+ */
 
 struct sp_map *authored_fallback(void)
 {

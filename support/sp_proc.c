@@ -1374,6 +1374,30 @@ static void abandon(struct sp_popen *proc)
 	sp_err_restore(saved);
 }
 
+/**
+ * @brief Runs a command and waits for it: subprocess.run(argv, ...).
+ *
+ * On timeout the child is killed and reaped, and the result comes back with
+ * timed_out set, the partial output and the return code of the killed child;
+ * nothing is raised unless opts->raise_timeout is set. On Ctrl-C the child
+ * is killed and reaped too.
+ *
+ * A program name without a slash is searched in the PATH of opts->env when
+ * one is given, else of the current environment, else in /bin:/usr/bin.
+ *
+ * @param argv  Program and arguments.
+ * @param opts  Options; NULL for the defaults.
+ * @return The result; NULL with a pending error.
+ * @exception FileNotFoundError, PermissionError, OSError when the program
+ *            cannot be executed or opts->cwd cannot be entered; the message
+ *            names the program, or the directory.
+ * @exception CalledProcessError with opts->check, on a non-zero return code.
+ * @exception TimeoutExpired with opts->raise_timeout.
+ * @exception UnicodeDecodeError in strict text mode.
+ * @exception ValueError when the options contradict each other.
+ * @exception KeyboardInterrupt in the main thread.
+ */
+
 struct sp_proc_result *sp_proc_run(const struct sp_strv *argv, const struct sp_proc_opts *opts)
 {
 	struct sp_proc_opts o;
@@ -1427,6 +1451,20 @@ struct sp_proc_result *sp_proc_run(const struct sp_strv *argv, const struct sp_p
 	return result;
 }
 
+/**
+ * @brief Runs a command and returns its stdout: subprocess.check_output(argv, ...).
+ *
+ * stdout is captured whatever the options say; a non-zero return code and a
+ * timeout are both raised.
+ *
+ * @param argv  Program and arguments.
+ * @param opts  Options; NULL for the defaults.
+ * @return The captured stdout; NULL with a pending error.
+ * @exception CalledProcessError on a non-zero return code.
+ * @exception TimeoutExpired when opts->timeout passes.
+ * @exception OSError and the others of sp_proc_run().
+ */
+
 char *sp_proc_check_output(const struct sp_strv *argv, const struct sp_proc_opts *opts)
 {
 	struct sp_proc_opts o;
@@ -1446,6 +1484,16 @@ char *sp_proc_check_output(const struct sp_strv *argv, const struct sp_proc_opts
 
 	return result ? result->out : NULL;
 }
+
+/**
+ * @brief Raises CalledProcessError when a result has a non-zero return code:
+ *        CompletedProcess.check_returncode().
+ *
+ * @param result  Result of a finished command.
+ * @return 0, or -1 with a pending error.
+ * @exception CalledProcessError "Command '...' returned non-zero exit status N."
+ *            or "Command '...' died with <Signals.SIGKILL: 9>.".
+ */
 
 int sp_proc_check_returncode(const struct sp_proc_result *result)
 {
@@ -1478,6 +1526,17 @@ int sp_proc_check_returncode(const struct sp_proc_result *result)
 	return -1;
 }
 
+/**
+ * @brief Raises TimeoutExpired for a result that timed out.
+ *
+ * The message is "Command '...' timed out after N seconds"; a whole number
+ * of seconds is written without a fraction.
+ *
+ * @param result  Result with timed_out set.
+ * @return Always NULL, with the error pending.
+ * @exception TimeoutExpired always.
+ */
+
 void *sp_proc_raise_timeout(const struct sp_proc_result *result)
 {
 	double timeout = result->timeout;
@@ -1492,6 +1551,13 @@ void *sp_proc_raise_timeout(const struct sp_proc_result *result)
 			     "Command '%s' timed out after %s seconds", result->cmd, seconds);
 }
 
+/**
+ * @brief Result carried by a pending CalledProcessError or TimeoutExpired.
+ *
+ * @return The result (exc.stdout is its out, exc.stderr its err); NULL when
+ *         no such error is pending.
+ */
+
 struct sp_proc_result *sp_proc_err_result(void)
 {
 	if (!sp_err_is(&CalledProcessError) && !sp_err_is(&TimeoutExpired))
@@ -1499,6 +1565,21 @@ struct sp_proc_result *sp_proc_err_result(void)
 
 	return spv_as_ptr(spv_get(sp_err_payload(), "result"));
 }
+
+/**
+ * @brief Starts a child without waiting for it: subprocess.Popen(argv, ...).
+ *
+ * The input, timeout, check and raise_timeout options are ignored here. The
+ * pipes are closed when the handle is collected, but a child must be reaped
+ * with sp_popen_wait(), sp_popen_poll() or sp_popen_communicate().
+ *
+ * @param argv  Program and arguments.
+ * @param opts  Options; NULL for the defaults.
+ * @return The handle; NULL with a pending error.
+ * @exception FileNotFoundError, PermissionError, OSError as sp_proc_run().
+ * @exception SubprocessError when the pre-exec callback refuses.
+ * @exception ValueError when the options contradict each other.
+ */
 
 struct sp_popen *sp_popen_new(const struct sp_strv *argv, const struct sp_proc_opts *opts)
 {
@@ -1512,15 +1593,37 @@ struct sp_popen *sp_popen_new(const struct sp_strv *argv, const struct sp_proc_o
 	return spawn(argv, &o);
 }
 
+/**
+ * @brief Process id of the child.
+ *
+ * @param proc  Handle.
+ * @return The pid.
+ */
+
 pid_t sp_popen_pid(const struct sp_popen *proc)
 {
 	return proc->pid;
 }
 
+/**
+ * @brief The command the child was started with.
+ *
+ * @param proc  Handle.
+ * @return Program and arguments, the shell included when one was asked for.
+ */
+
 const struct sp_strv *sp_popen_args(const struct sp_popen *proc)
 {
 	return proc->args;
 }
+
+/**
+ * @brief Checks whether the child has exited, without waiting: proc.poll().
+ *
+ * @param proc  Handle.
+ * @return true once the child has exited (`poll() is not None`); its code is
+ *         then sp_popen_returncode().
+ */
 
 bool sp_popen_poll(struct sp_popen *proc)
 {
@@ -1532,10 +1635,28 @@ bool sp_popen_poll(struct sp_popen *proc)
 	return atomic_load(&proc->exited);
 }
 
+/**
+ * @brief Return code of the child: proc.returncode.
+ *
+ * @param proc  Handle.
+ * @return The code once a poll, wait or communicate has seen the child exit;
+ *         0 before that, so test sp_popen_poll() first.
+ */
+
 int sp_popen_returncode(const struct sp_popen *proc)
 {
 	return atomic_load(&proc->exited) ? proc->returncode : 0;
 }
+
+/**
+ * @brief Waits for the child to exit: proc.wait(timeout).
+ *
+ * @param proc     Handle.
+ * @param timeout  Seconds to wait, or SP_NO_TIMEOUT.
+ * @return true when the child has exited; false when the timeout passed
+ *         first (where TimeoutExpired would be raised) or with a pending error.
+ * @exception KeyboardInterrupt in the main thread.
+ */
 
 bool sp_popen_wait(struct sp_popen *proc, double timeout)
 {
@@ -1547,6 +1668,26 @@ bool sp_popen_wait(struct sp_popen *proc, double timeout)
 
 	return rc == 1;
 }
+
+/**
+ * @brief Feeds stdin, reads the pipes to their end and waits:
+ *        proc.communicate(input, timeout).
+ *
+ * Both pipes are read together, so a child that fills one cannot block. When
+ * the timeout passes, the result has timed_out set and holds what was read so
+ * far; nothing is lost, and calling again goes on from there. stdin is closed
+ * once the input is written, or at once when there is none.
+ *
+ * @param proc       Handle.
+ * @param input      Bytes for stdin; NULL for none. Only the first call may
+ *                   give some.
+ * @param input_len  Length of input; 0 means strlen(input).
+ * @param timeout    Seconds to wait, or SP_NO_TIMEOUT.
+ * @return The result; NULL with a pending error.
+ * @exception ValueError "Cannot send input after starting communication".
+ * @exception UnicodeDecodeError in strict text mode.
+ * @exception KeyboardInterrupt in the main thread; the child is left running.
+ */
 
 struct sp_proc_result *sp_popen_communicate(struct sp_popen *proc, const char *input,
 					    size_t input_len, double timeout)
@@ -1605,6 +1746,17 @@ struct sp_proc_result *sp_popen_communicate(struct sp_popen *proc, const char *i
 	return result;
 }
 
+/**
+ * @brief Sends a signal to the child: proc.send_signal(sig).
+ *
+ * Does nothing when the child has already exited.
+ *
+ * @param proc  Handle.
+ * @param sig   Signal number.
+ * @return 0, or -1 with a pending error.
+ * @exception PermissionError, OSError from kill(2).
+ */
+
 int sp_popen_send_signal(struct sp_popen *proc, int sig)
 {
 	if (sp_popen_poll(proc))
@@ -1619,35 +1771,95 @@ int sp_popen_send_signal(struct sp_popen *proc, int sig)
 	return 0;
 }
 
+/**
+ * @brief Sends SIGTERM to the child: proc.terminate().
+ *
+ * @param proc  Handle.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError from kill(2).
+ */
+
 int sp_popen_terminate(struct sp_popen *proc)
 {
 	return sp_popen_send_signal(proc, SIGTERM);
 }
+
+/**
+ * @brief Sends SIGKILL to the child: proc.kill().
+ *
+ * @param proc  Handle.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError from kill(2).
+ */
 
 int sp_popen_kill(struct sp_popen *proc)
 {
 	return sp_popen_send_signal(proc, SIGKILL);
 }
 
+/**
+ * @brief Signals the process group the child leads: os.killpg(proc.pid, sig).
+ *
+ * For a child started with start_new_session or a process group of its own.
+ *
+ * @param proc  Handle.
+ * @param sig   Signal number.
+ * @return 0, or -1 with a pending error.
+ * @exception ProcessLookupError when the group is gone; PermissionError, OSError.
+ */
+
 int sp_popen_killpg(struct sp_popen *proc, int sig)
 {
 	return sp_killpg(proc->pid, sig);
 }
+
+/**
+ * @brief Descriptor of the pipe to the child's stdin: proc.stdin.fileno().
+ *
+ * @param proc  Handle.
+ * @return The descriptor; -1 when stdin is not a pipe or was closed.
+ */
 
 int sp_popen_stdin_fd(const struct sp_popen *proc)
 {
 	return proc->stdin_fd;
 }
 
+/**
+ * @brief Descriptor of the pipe from the child's stdout: proc.stdout.fileno().
+ *
+ * @param proc  Handle.
+ * @return The descriptor; -1 when stdout is not a pipe or was closed.
+ */
+
 int sp_popen_stdout_fd(const struct sp_popen *proc)
 {
 	return proc->out.fd;
 }
 
+/**
+ * @brief Descriptor of the pipe from the child's stderr: proc.stderr.fileno().
+ *
+ * @param proc  Handle.
+ * @return The descriptor; -1 when stderr is not a pipe or was closed.
+ */
+
 int sp_popen_stderr_fd(const struct sp_popen *proc)
 {
 	return proc->err.fd;
 }
+
+/**
+ * @brief Writes all the bytes to the child's stdin: proc.stdin.write() and flush().
+ *
+ * @param proc  Handle.
+ * @param data  Bytes.
+ * @param len   Number of bytes; 0 means strlen(data).
+ * @return 0, or -1 with a pending error.
+ * @exception BrokenPipeError when the child no longer reads.
+ * @exception ValueError "write to closed file" when stdin is not an open pipe.
+ * @exception KeyboardInterrupt in the main thread.
+ */
 
 int sp_popen_stdin_write(struct sp_popen *proc, const char *data, size_t len)
 {
@@ -1659,6 +1871,12 @@ int sp_popen_stdin_write(struct sp_popen *proc, const char *data, size_t len)
 
 	return sp_proc_fd_write(proc->stdin_fd, data, len);
 }
+
+/**
+ * @brief Closes the pipe to the child's stdin: proc.stdin.close().
+ *
+ * @param proc  Handle.
+ */
 
 void sp_popen_stdin_close(struct sp_popen *proc)
 {
@@ -1806,35 +2024,99 @@ static void stream_close(struct stream *s)
 	s->closed = true;
 }
 
+/**
+ * @brief Reads one line of the child's stdout: proc.stdout.readline().
+ *
+ * The line keeps its newline. In text mode it is decoded, and "\r\n" or a
+ * lone "\r" ends a line and is returned as "\n".
+ *
+ * @param proc  Handle.
+ * @return The line; NULL without a pending error at the end of the stream,
+ *         NULL with one on failure.
+ * @exception ValueError when stdout is not an open pipe.
+ * @exception UnicodeDecodeError in strict text mode.
+ * @exception OSError from read(2); KeyboardInterrupt in the main thread.
+ */
+
 char *sp_popen_stdout_readline(struct sp_popen *proc)
 {
 	return stream_readline(proc, &proc->out);
 }
+
+/**
+ * @brief Reads one line of the child's stderr: proc.stderr.readline().
+ *
+ * @param proc  Handle.
+ * @return As sp_popen_stdout_readline().
+ * @exception ValueError, UnicodeDecodeError, OSError, KeyboardInterrupt.
+ */
 
 char *sp_popen_stderr_readline(struct sp_popen *proc)
 {
 	return stream_readline(proc, &proc->err);
 }
 
+/**
+ * @brief Reads what the child's stdout has ready: os.read(proc.stdout.fileno(), max).
+ *
+ * Waits for the first byte, then returns without waiting for more. The bytes
+ * are never decoded.
+ *
+ * @param proc  Handle.
+ * @param max   Most bytes to return.
+ * @param len   Receives the number of bytes; 0 at the end of the stream.
+ * @return The bytes, NUL-terminated; NULL with a pending error.
+ * @exception ValueError when stdout is not an open pipe.
+ * @exception OSError from read(2); KeyboardInterrupt in the main thread.
+ */
+
 char *sp_popen_stdout_read(struct sp_popen *proc, size_t max, size_t *len)
 {
 	return stream_read(&proc->out, max, len);
 }
+
+/**
+ * @brief Reads what the child's stderr has ready.
+ *
+ * @param proc  Handle.
+ * @param max   Most bytes to return.
+ * @param len   Receives the number of bytes; 0 at the end of the stream.
+ * @return As sp_popen_stdout_read().
+ * @exception ValueError, OSError, KeyboardInterrupt.
+ */
 
 char *sp_popen_stderr_read(struct sp_popen *proc, size_t max, size_t *len)
 {
 	return stream_read(&proc->err, max, len);
 }
 
+/**
+ * @brief Closes the pipe from the child's stdout: proc.stdout.close().
+ *
+ * @param proc  Handle.
+ */
+
 void sp_popen_stdout_close(struct sp_popen *proc)
 {
 	stream_close(&proc->out);
 }
 
+/**
+ * @brief Closes the pipe from the child's stderr: proc.stderr.close().
+ *
+ * @param proc  Handle.
+ */
+
 void sp_popen_stderr_close(struct sp_popen *proc)
 {
 	stream_close(&proc->err);
 }
+
+/**
+ * @brief Closes every pipe of the handle; the child is neither signalled nor reaped.
+ *
+ * @param proc  Handle.
+ */
 
 void sp_popen_close(struct sp_popen *proc)
 {
@@ -1842,6 +2124,17 @@ void sp_popen_close(struct sp_popen *proc)
 	close_fd(&proc->out.fd);
 	close_fd(&proc->err.fd);
 }
+
+/**
+ * @brief Sends a signal to a process: os.kill(pid, sig).
+ *
+ * Signal 0 only tests that the process exists.
+ *
+ * @param pid  Process id.
+ * @param sig  Signal number.
+ * @return 0, or -1 with a pending error.
+ * @exception ProcessLookupError, PermissionError, OSError.
+ */
 
 int sp_kill(pid_t pid, int sig)
 {
@@ -1854,6 +2147,15 @@ int sp_kill(pid_t pid, int sig)
 	return 0;
 }
 
+/**
+ * @brief Sends a signal to a process group: os.killpg(pgid, sig).
+ *
+ * @param pgid  Process group id.
+ * @param sig   Signal number.
+ * @return 0, or -1 with a pending error.
+ * @exception ProcessLookupError, PermissionError, OSError.
+ */
+
 int sp_killpg(pid_t pgid, int sig)
 {
 	if (killpg(pgid, sig) < 0) {
@@ -1865,6 +2167,17 @@ int sp_killpg(pid_t pgid, int sig)
 	return 0;
 }
 
+/**
+ * @brief Opens a descriptor that designates a process: os.pidfd_open(pid).
+ *
+ * The descriptor becomes readable when the process exits and is closed with
+ * close(2).
+ *
+ * @param pid  Process id.
+ * @return The descriptor, or -1 with a pending error.
+ * @exception ProcessLookupError, OSError.
+ */
+
 int sp_proc_pidfd_open(pid_t pid)
 {
 	int fd = (int)syscall(SYS_pidfd_open, pid, 0);
@@ -1874,6 +2187,15 @@ int sp_proc_pidfd_open(pid_t pid)
 
 	return fd;
 }
+
+/**
+ * @brief Signals the process behind a pidfd: signal.pidfd_send_signal(pidfd, sig).
+ *
+ * @param pidfd  Descriptor from sp_proc_pidfd_open().
+ * @param sig    Signal number.
+ * @return 0, or -1 with a pending error.
+ * @exception ProcessLookupError when the process has exited; OSError.
+ */
 
 int sp_proc_pidfd_send_signal(int pidfd, int sig)
 {
@@ -1885,6 +2207,17 @@ int sp_proc_pidfd_send_signal(int pidfd, int sig)
 
 	return 0;
 }
+
+/**
+ * @brief Creates a pipe whose two ends are close-on-exec: os.pipe().
+ *
+ * An end meant for a child goes in the pass_fds option.
+ *
+ * @param read_fd   Receives the reading end.
+ * @param write_fd  Receives the writing end.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError from pipe2(2).
+ */
 
 int sp_proc_pipe(int *read_fd, int *write_fd)
 {
@@ -1902,6 +2235,14 @@ int sp_proc_pipe(int *read_fd, int *write_fd)
 	return 0;
 }
 
+/**
+ * @brief Duplicates a descriptor, close-on-exec: os.dup(fd).
+ *
+ * @param fd  Descriptor.
+ * @return The new descriptor, or -1 with a pending error.
+ * @exception OSError from fcntl(2).
+ */
+
 int sp_proc_dup(int fd)
 {
 	int copy = fcntl(fd, F_DUPFD_CLOEXEC, 0);
@@ -1911,6 +2252,17 @@ int sp_proc_dup(int fd)
 
 	return copy;
 }
+
+/**
+ * @brief Makes fd2 a duplicate of fd, inheritable: os.dup2(fd, fd2).
+ *
+ * Flush the stdio stream behind fd2 first when it has one.
+ *
+ * @param fd   Descriptor to duplicate.
+ * @param fd2  Descriptor to replace.
+ * @return fd2, or -1 with a pending error.
+ * @exception OSError from dup2(2).
+ */
 
 int sp_proc_dup2(int fd, int fd2)
 {
@@ -1925,6 +2277,17 @@ int sp_proc_dup2(int fd, int fd2)
 
 	return rc;
 }
+
+/**
+ * @brief Waits until a descriptor can be read: select.select([fd], [], [], timeout).
+ *
+ * The end of a stream and a pidfd whose process has exited count as readable.
+ *
+ * @param fd       Descriptor.
+ * @param timeout  Seconds to wait, or SP_NO_TIMEOUT.
+ * @return true when fd is readable; false on timeout or with a pending error.
+ * @exception OSError from poll(2); KeyboardInterrupt in the main thread.
+ */
 
 bool sp_proc_fd_readable(int fd, double timeout)
 {
@@ -1949,6 +2312,16 @@ bool sp_proc_fd_readable(int fd, double timeout)
 	}
 }
 
+/**
+ * @brief Reads once from a descriptor: os.read(fd, max).
+ *
+ * @param fd   Descriptor.
+ * @param max  Most bytes to return.
+ * @param len  Receives the number of bytes; 0 at the end of the stream.
+ * @return The bytes, NUL-terminated; NULL with a pending error.
+ * @exception OSError from read(2); KeyboardInterrupt in the main thread.
+ */
+
 char *sp_proc_fd_read(int fd, size_t max, size_t *len)
 {
 	char *buf = sp_alloc_atomic(max + 1);
@@ -1964,6 +2337,17 @@ char *sp_proc_fd_read(int fd, size_t max, size_t *len)
 
 	return buf;
 }
+
+/**
+ * @brief Writes all the bytes to a descriptor: os.write(fd, data) until done.
+ *
+ * @param fd    Descriptor.
+ * @param data  Bytes.
+ * @param len   Number of bytes.
+ * @return 0, or -1 with a pending error.
+ * @exception BrokenPipeError, OSError from write(2); KeyboardInterrupt in the
+ *            main thread.
+ */
 
 int sp_proc_fd_write(int fd, const char *data, size_t len)
 {
@@ -2213,6 +2597,24 @@ static struct sp_signal_state *set_handler(int sig, void (*handler)(int),
 	return set_disposition(sig, &sa, fn, ctx);
 }
 
+/**
+ * @brief Installs a handler for a signal: signal.signal(sig, handler).
+ *
+ * A blocking call of the thread that receives the signal is interrupted and
+ * resumed by the sp_ function that made it. A handler that wants the main
+ * thread to see KeyboardInterrupt calls sp_signal_interrupt_main().
+ *
+ * @param sig  Signal number.
+ * @param fn   Handler.
+ * @param ctx  Passed to fn.
+ * @return The previous disposition, for sp_signal_restore(); NULL with a
+ *         pending error.
+ * @exception ValueError "signal only works in main thread of the main interpreter"
+ *            when called from another thread than the main one or a handler,
+ *            and "signal number out of range".
+ * @exception OSError for a signal that cannot be caught.
+ */
+
 struct sp_signal_state *sp_signal_handle(int sig, sp_signal_handler_fn fn, void *ctx)
 {
 	if (signal_check(sig) < 0 || start_dispatcher() < 0)
@@ -2221,20 +2623,60 @@ struct sp_signal_state *sp_signal_handle(int sig, sp_signal_handler_fn fn, void 
 	return set_handler(sig, on_deferred_signal, fn, ctx);
 }
 
+/**
+ * @brief Installs a raw handler that runs in signal context.
+ *
+ * The handler may only use async-signal-safe calls, typically to set a
+ * `volatile sig_atomic_t` flag. System calls are not restarted.
+ *
+ * @param sig      Signal number.
+ * @param handler  Handler.
+ * @return The previous disposition; NULL with a pending error.
+ * @exception ValueError, OSError as sp_signal_handle().
+ */
+
 struct sp_signal_state *sp_signal_install(int sig, void (*handler)(int sig))
 {
 	return set_handler(sig, handler, NULL, NULL);
 }
+
+/**
+ * @brief Ignores a signal: signal.signal(sig, signal.SIG_IGN).
+ *
+ * @param sig  Signal number.
+ * @return The previous disposition; NULL with a pending error.
+ * @exception ValueError, OSError as sp_signal_handle().
+ */
 
 struct sp_signal_state *sp_signal_ignore(int sig)
 {
 	return set_handler(sig, SIG_IGN, NULL, NULL);
 }
 
+/**
+ * @brief Gives a signal its default action: signal.signal(sig, signal.SIG_DFL).
+ *
+ * @param sig  Signal number.
+ * @return The previous disposition; NULL with a pending error.
+ * @exception ValueError, OSError as sp_signal_handle().
+ */
+
 struct sp_signal_state *sp_signal_default(int sig)
 {
 	return set_handler(sig, SIG_DFL, NULL, NULL);
 }
+
+/**
+ * @brief Makes a signal act as Ctrl-C does.
+ *
+ * This is the handler that raises KeyboardInterrupt: the interrupt flag of
+ * sp_core.h is set and the main thread's blocking call fails with
+ * KeyboardInterrupt. For SIGINT itself this is sp_sigint_install().
+ *
+ * @param sig  Signal number, e.g. SIGTERM.
+ * @return The previous disposition; NULL with a pending error.
+ * @exception ValueError, OSError as sp_signal_handle().
+ */
 
 struct sp_signal_state *sp_signal_interrupt(int sig)
 {
@@ -2267,6 +2709,15 @@ struct sp_signal_state *sp_signal_interrupt(int sig)
 	return set_handler(sig, on_relayed_signal, NULL, NULL);
 }
 
+/**
+ * @brief Puts back a disposition returned by one of the functions above.
+ *
+ * @param sig    Signal number.
+ * @param state  Disposition to restore.
+ * @return 0, or -1 with a pending error.
+ * @exception ValueError, OSError as sp_signal_handle().
+ */
+
 int sp_signal_restore(int sig, const struct sp_signal_state *state)
 {
 	if (!set_disposition(sig, &state->action, state->fn, state->ctx))
@@ -2274,6 +2725,15 @@ int sp_signal_restore(int sig, const struct sp_signal_state *state)
 
 	return 0;
 }
+
+/**
+ * @brief Makes the main thread see a Ctrl-C.
+ *
+ * Sends SIGINT to the main thread. SIGINT must be under sp_sigint_install()
+ * at that moment: a handler installed with sp_signal_handle() on SIGINT
+ * restores the previous disposition first, and with the default action the
+ * process ends.
+ */
 
 void sp_signal_interrupt_main(void)
 {
@@ -2313,15 +2773,39 @@ static int change_mask(int how, int sig)
 	return 0;
 }
 
+/**
+ * @brief Blocks a signal for the calling thread.
+ *
+ * @param sig  Signal number.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError for an invalid signal number.
+ */
+
 int sp_signal_block(int sig)
 {
 	return change_mask(SIG_BLOCK, sig);
 }
 
+/**
+ * @brief Unblocks a signal for the calling thread.
+ *
+ * @param sig  Signal number.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError for an invalid signal number.
+ */
+
 int sp_signal_unblock(int sig)
 {
 	return change_mask(SIG_UNBLOCK, sig);
 }
+
+/**
+ * @brief Name of a signal: signal.Signals(sig).name.
+ *
+ * @param sig  Signal number.
+ * @return "SIGKILL" and the like; NULL when the number names no signal
+ *         (where ValueError would be raised).
+ */
 
 const char *sp_signal_name(int sig)
 {
@@ -2330,6 +2814,13 @@ const char *sp_signal_name(int sig)
 
 	return signal_names[sig];
 }
+
+/**
+ * @brief Number of a signal from its name.
+ *
+ * @param name  "SIGTERM" or "TERM"; aliases such as SIGCLD are known.
+ * @return The number, or -1 when the name is unknown.
+ */
 
 int sp_signal_number(const char *name)
 {
@@ -2384,6 +2875,17 @@ static void run_exit_hooks(void)
 	}
 }
 
+/**
+ * @brief Registers a function to run at normal exit: atexit.register(fn, ctx).
+ *
+ * The functions run last registered first, when main() returns or exit() is
+ * called; not after _exit() or a fatal signal. An error one leaves pending is
+ * reported on stderr and dropped.
+ *
+ * @param fn   Function.
+ * @param ctx  Passed to fn.
+ */
+
 void sp_atexit(sp_atexit_fn fn, void *ctx)
 {
 	struct exit_hook *hook = SP_NEW(struct exit_hook);
@@ -2404,6 +2906,12 @@ void sp_atexit(sp_atexit_fn fn, void *ctx)
 
 	pthread_mutex_unlock(&exit_lock);
 }
+
+/**
+ * @brief Removes every registration of a function: atexit.unregister(fn).
+ *
+ * @param fn  Function.
+ */
 
 void sp_atexit_unregister(sp_atexit_fn fn)
 {

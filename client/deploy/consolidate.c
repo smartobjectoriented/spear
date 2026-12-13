@@ -155,6 +155,15 @@ static void print_totals(const sp_val *counts)
 	printf("   %s\n", parts->len ? sp_join(", ", parts) : "nothing to consolidate");
 }
 
+/**
+ * @brief Entry point of spear-consolidate.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0; 1 when a record conflicts or a store cannot be read or written;
+ *         2 on a usage error.
+ */
+
 int consolidate_main(int argc, char **argv)
 {
 	struct sp_args *parser = make_parser();

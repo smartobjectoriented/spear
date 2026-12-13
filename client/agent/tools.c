@@ -40,6 +40,14 @@
 
 #define WORKDIR_SAFE_ASCII "/\\:_-.~ +@=,"
 
+/**
+ * @brief Cuts an error text at the cap and marks the cut.
+ *
+ * @param text  Error text.
+ * @return text itself when it fits, else its first
+ *         TOOLS_MAX_TOOL_ERROR_CHARS code points and the marker.
+ */
+
 const char *tools_bound_error_text(const char *text)
 {
 	if (sp_cplen(text) <= TOOLS_MAX_TOOL_ERROR_CHARS)
@@ -48,6 +56,16 @@ const char *tools_bound_error_text(const char *text)
 	return sp_cat(sp_cpslice(text, 0, TOOLS_MAX_TOOL_ERROR_CHARS),
 		      TOOLS_TOOL_ERROR_TRUNCATION_MARKER, NULL);
 }
+
+/**
+ * @brief Trims an oversized "error" field of a JSON tool result.
+ *
+ * Anything else passes through unchanged: a short result, one that is not a
+ * JSON object, one whose error is not an oversized string.
+ *
+ * @param result  What a tool returned.
+ * @return result itself, or the object serialised again with its error cut.
+ */
 
 const char *tools_bound_json_error_result(const char *result)
 {
@@ -75,6 +93,14 @@ const char *tools_bound_json_error_result(const char *result)
 	return sp_json_dumps_ex(payload, SP_JSON_UNICODE, -1);
 }
 
+/**
+ * @brief The JSON a failed tool call answers: {"error": message, ...}.
+ *
+ * @param message  Error text, cut at the cap.
+ * @param extra    Dict of further fields added after "error"; NULL for none.
+ * @return The JSON text.
+ */
+
 char *tools_tool_error(const char *message, const sp_val *extra)
 {
 	sp_val *result = spv_dict_of("error", spv_str(tools_bound_error_text(message)), NULL);
@@ -84,6 +110,19 @@ char *tools_tool_error(const char *message, const sp_val *extra)
 
 	return sp_json_dumps_ex(result, SP_JSON_UNICODE, -1);
 }
+
+/**
+ * @brief A fresh tool state for one turn.
+ *
+ * A dict with: "last_key" (the last read or search, None at first),
+ * "consecutive" (how many times in a row), "read_history", "dedup" and
+ * "dedup_hits" (keyed by path, offset and limit), "read_timestamps" and
+ * "file_state" (keyed by resolved path), "patch_failures" (failure count
+ * per resolved path). dispatch_terminal() adds "terminal", the shell
+ * session: {"cwd", "env", "last"}.
+ *
+ * @return The state.
+ */
 
 sp_val *tools_new_state(void)
 {
@@ -183,11 +222,25 @@ static char *check_stale(sp_val *state, const char *resolved)
 	return NULL;
 }
 
+/**
+ * @brief Forgets which reads were already served: after a compaction they
+ *        are new again.
+ *
+ * @param state  The turn's tool state.
+ */
+
 void tools_reset_dedup(sp_val *state)
 {
 	spv_set(state, "dedup", spv_dict());
 	spv_set(state, "dedup_hits", spv_dict());
 }
+
+/**
+ * @brief Forgets the served reads of one file: a write makes them stale.
+ *
+ * @param state     The turn's tool state.
+ * @param resolved  Absolute path of the file.
+ */
 
 void tools_invalidate_path(sp_val *state, const char *resolved)
 {
@@ -600,6 +653,25 @@ static void count_call(sp_val *state, sp_val *key)
 		spv_set_int(state, "consecutive", 1);
 	}
 }
+
+/**
+ * @brief The read_file tool: a numbered window of a text file.
+ *
+ * offset and limit take any value: an int is used as is, a value that
+ * converts to an int is converted, anything else gives the default. offset
+ * is at least 1, limit between 1 and TOOLS_MAX_LINES.
+ *
+ * @param state      The turn's tool state.
+ * @param display    Path as the model gave it, used in messages.
+ * @param resolved   Absolute path the host resolved it to.
+ * @param offset     First line, from 1; NULL = 1.
+ * @param limit      Number of lines; NULL = TOOLS_DEFAULT_READ_LIMIT.
+ * @param collation  Locale the coding environment's commands run under,
+ *                   which orders the suggestions for a missing file; NULL
+ *                   keeps this process's environment.
+ * @return The JSON the model reads; NULL with a pending error.
+ * @exception OSError when the file exists but cannot be read.
+ */
 
 char *tools_read_file(sp_val *state, const char *display, const char *resolved,
 		      const sp_val *offset_val, const sp_val *limit_val, const char *collation)
@@ -1271,6 +1343,24 @@ static sp_val *search_content(const char *path_arg, const char *cwd, const char 
 	return result;
 }
 
+/**
+ * @brief The search_files tool: ripgrep for content or for file names.
+ *
+ * ripgrep runs from cwd with path_arg as the model gave it, so results name
+ * files the way Hermes' do ("./build/...").
+ *
+ * @param state     The turn's tool state.
+ * @param cwd       Directory ripgrep runs from (the workspace root).
+ * @param path_arg  Path to search, as the model gave it.
+ * @param resolved  Absolute path the host resolved it to.
+ * @param pattern   Regular expression, or file name glob when the target
+ *                  is "files".
+ * @param opts      Optional arguments; NULL = defaults.
+ * @return The JSON the model reads, followed by a hint when results were
+ *         truncated; NULL with a pending error.
+ * @exception OSError when the directory of a missing path cannot be listed.
+ */
+
 char *tools_search(sp_val *state, const char *cwd, const char *path_arg, const char *resolved,
 		   const char *pattern, const struct tools_search_opts *opts)
 {
@@ -1321,6 +1411,19 @@ char *tools_search(sp_val *state, const char *cwd, const char *path_arg, const c
 }
 
 /* ----------------------------------------------------------------- lint */
+
+/**
+ * @brief Syntax-checks a file after an edit, with the in-process linters.
+ *
+ * When the file was already broken, only the errors the edit introduced are
+ * reported.
+ *
+ * @param path  Path of the file; its extension picks the linter.
+ * @param pre   Content before the edit; NULL for a new file.
+ * @param post  Content after the edit.
+ * @return A dict: "status" ("ok", "error" or "skipped") with "output"
+ *         and/or "message".
+ */
 
 sp_val *tools_lint_delta(const char *path, const char *pre, const char *post)
 {
@@ -1434,6 +1537,15 @@ static void after_write(sp_val *state, const char *resolved)
 
 /* ---------------------------------------------------------------- patch */
 
+/**
+ * @brief A unified diff between two versions of a file.
+ *
+ * @param before  Content before.
+ * @param after   Content after.
+ * @param label   Path named in the headers, as "a/<label>" and "b/<label>".
+ * @return The diff; "" when the versions are equal.
+ */
+
 char *tools_unified_diff(const char *before, const char *after, const char *label)
 {
 	return sp_unified_diff_text(before, after, sp_cat("a/", label, NULL),
@@ -1461,6 +1573,25 @@ static char *read_raw(const char *path)
 
 	return sp_strndup((const char *)data->data, data->len);
 }
+
+/**
+ * @brief The patch tool in replace mode: swaps old_string for new_string.
+ *
+ * The diff labels and the messages name the resolved file, whatever form the
+ * model wrote; only the repeated-failure hint quotes the path as given.
+ *
+ * @param state        The turn's tool state.
+ * @param display      Path as the model gave it.
+ * @param resolved     Absolute path the host resolved it to.
+ * @param old_string   Text to find; NULL when the call gave none.
+ * @param new_string   Replacement; NULL when the call gave none.
+ * @param replace_all  Replace every occurrence instead of requiring one.
+ * @param write        Performs the authorised write of the new content.
+ * @param ctx          Context of write.
+ * @param changed      Receives whether the file changed.
+ * @return The JSON the model reads; NULL with a pending error.
+ * @exception OSError when the file exists but cannot be read.
+ */
 
 char *tools_patch(sp_val *state, const char *display, const char *resolved,
 		  const char *old_string, const char *new_string, bool replace_all,
@@ -1615,6 +1746,22 @@ static uint32_t lone_surrogate(const char *content)
 	return 0;
 }
 
+/**
+ * @brief The write_file tool: replaces a file's whole content.
+ *
+ * Refuses read_file display text, content that cannot be encoded and
+ * structured data that does not parse, before anything is written.
+ *
+ * @param state     The turn's tool state.
+ * @param display   Path as the model gave it.
+ * @param resolved  Absolute path the host resolved it to.
+ * @param content   New content; NULL when the call gave no string.
+ * @param write     Creates the parent directories and writes.
+ * @param ctx       Context of write.
+ * @param written   Receives whether the file was written.
+ * @return The JSON the model reads; NULL with a pending error.
+ */
+
 char *tools_write_file(sp_val *state, const char *display, const char *resolved,
 		       const char *content, tools_write_fn write, void *ctx, bool *written)
 {
@@ -1718,6 +1865,21 @@ char *tools_write_file(sp_val *state, const char *display, const char *resolved,
 
 /* ------------------------------------------------------------- terminal */
 
+/**
+ * @brief The JSON a terminal call returns, from its output-shaping steps.
+ *
+ * The head/tail cut is made inside the session script; this applies the
+ * rest in Hermes' order: ANSI strip, strip, exit-code interpretation, then a
+ * failure or masked-success hint.
+ *
+ * @param command      Command as the model wrote it.
+ * @param output       What it printed; NULL reads as "".
+ * @param exit_code    An int value, or NULL when there is none.
+ * @param error        Error reported instead of an interpretation, or NULL.
+ * @param cwd_changed  Directory the session moved to, or NULL.
+ * @return The JSON text.
+ */
+
 char *tools_terminal_result(const char *command, const char *output, const sp_val *exit_code,
 			    const char *error, const char *cwd_changed)
 {
@@ -1752,6 +1914,15 @@ char *tools_terminal_result(const char *command, const char *output, const sp_va
 	return sp_json_dumps_ex(result, SP_JSON_UNICODE, -1);
 }
 
+/**
+ * @brief The timeout of a terminal call, in seconds.
+ *
+ * @param value  The call's "timeout" argument, of any kind; None, "" and a
+ *               value that is not a number give the default.
+ * @return An int of at least 1; NULL when it exceeds
+ *         TOOLS_TERMINAL_MAX_TIMEOUT.
+ */
+
 sp_val *tools_terminal_timeout(const sp_val *value)
 {
 	int64_t timeout = TOOLS_TERMINAL_DEFAULT_TIMEOUT;
@@ -1764,6 +1935,16 @@ sp_val *tools_terminal_timeout(const sp_val *value)
 
 	return spv_int(timeout < 1 ? 1 : timeout);
 }
+
+/**
+ * @brief Refuses a workdir that does not look like a path.
+ *
+ * An allowlist of characters, so no shell metacharacter reaches the `cd`
+ * even before it is quoted.
+ *
+ * @param workdir  Directory the call asked to run in.
+ * @return NULL when acceptable, else the refusal naming the character.
+ */
 
 char *tools_workdir_refusal(const char *workdir)
 {
@@ -1784,6 +1965,13 @@ char *tools_workdir_refusal(const char *workdir)
 	return NULL;
 }
 
+/**
+ * @brief The terminal's answer to a call refused before it runs.
+ *
+ * @param error  The refusal.
+ * @return The JSON text, with exit code -1 and status "blocked".
+ */
+
 char *tools_terminal_blocked(const char *error)
 {
 	return sp_json_dumps_ex(spv_dict_of("output", spv_str(""), "exit_code", spv_int(-1),
@@ -1791,6 +1979,13 @@ char *tools_terminal_blocked(const char *error)
 					    NULL),
 				SP_JSON_UNICODE, -1);
 }
+
+/**
+ * @brief Quotes a directory for `cd`, with `~` and `~/...` still expanded.
+ *
+ * @param cwd  Directory as recorded or as given.
+ * @return The shell word.
+ */
 
 const char *tools_quote_cwd_for_cd(const char *cwd)
 {
@@ -1818,6 +2013,18 @@ static bool enterable(const char *path)
 	return sp_fs_is_dir(path) && sp_fs_access(path, X_OK);
 }
 
+/**
+ * @brief A directory, or its nearest ancestor that can be entered.
+ *
+ * Where the shell starts: the directory the last command finished in, or
+ * above it once that directory has been deleted. A relative workdir is
+ * resolved from here.
+ *
+ * @param path  Absolute directory.
+ * @return path, an ancestor of it, or the temporary directory when none
+ *         can be entered.
+ */
+
 const char *tools_usable_dir(const char *path)
 {
 	char *parent;
@@ -1840,6 +2047,23 @@ const char *tools_usable_dir(const char *path)
 
 	return sp_fs_gettempdir();
 }
+
+/**
+ * @brief The sandboxed script that runs a command in the carried-over session.
+ *
+ * The command runs in an inner shell under `timeout`, so a timeout keeps the
+ * partial output. The script prints the state header between two
+ * TOOLS_MARK lines before the output, so the sandbox's own output cap can
+ * never cut the state off.
+ *
+ * @param command  Command as the model wrote it.
+ * @param cwd      What the command's `cd` enters, as given; NULL = ".".
+ * @param exports  `declare -x` lines of the previous command; "" for none.
+ * @param timeout  Seconds the command may run.
+ * @param start    Where the shell starts, which a relative cwd is resolved
+ *                 from; NULL to stay where the sandbox starts.
+ * @return The script.
+ */
 
 char *tools_session_script(const char *command, const char *cwd, const char *exports,
 			   int64_t timeout, const char *start)
@@ -1898,6 +2122,14 @@ char *tools_session_script(const char *command, const char *cwd, const char *exp
 
 	return sp_join("\n", s);
 }
+
+/**
+ * @brief Reads back what a session script printed.
+ *
+ * @param text  Output of the script; NULL reads as "".
+ * @return The parsed session; NULL when the output does not carry a
+ *         complete state header.
+ */
 
 struct tools_parse_session_result *tools_parse_session(const char *text)
 {
@@ -1973,6 +2205,24 @@ static char *realpath_quiet(const char *path)
 
 	return real;
 }
+
+/**
+ * @brief Turns a command's outcome into the terminal tool's answer.
+ *
+ * The session keeps two directories: "cwd", the one later commands enter,
+ * and "last", the one the last command finished in. A command given a
+ * workdir moves only "last": the override is for that command alone.
+ *
+ * @param command    Command as the model wrote it.
+ * @param outcome    What the host's sandbox reported.
+ * @param session    The shell session dict of the tool state, updated.
+ * @param root       Workspace root.
+ * @param timeout    Seconds the command was given.
+ * @param workdir    The call's workdir, or NULL.
+ * @param exit_code  Receives the exit code reported to the model.
+ * @param timed_out  Receives whether the command timed out.
+ * @return The JSON the model reads.
+ */
 
 char *tools_terminal_from_outcome(const char *command, const struct command_outcome *outcome,
 				  sp_val *session, const char *root, int64_t timeout,
@@ -2168,6 +2418,16 @@ static char *git(const char *root, struct sp_strv *args)
 
 	return sp_strip(done->out);
 }
+
+/**
+ * @brief The workspace lines of the system prompt, from git.
+ *
+ * Root, branch and upstream, linked worktree, status counts and the last
+ * three commits, as a snapshot taken when the session starts.
+ *
+ * @param cwd  Directory of the session.
+ * @return The block; "" outside a git work tree.
+ */
 
 char *tools_workspace_block(const char *cwd)
 {

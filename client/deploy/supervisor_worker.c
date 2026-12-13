@@ -106,6 +106,21 @@ static char *console_tail(struct client *client, const char *name)
 	return sp_join("\n", tail);
 }
 
+/**
+ * @brief Entry point of spear-supervisor-worker.
+ *
+ *     spear-supervisor-worker URL STATE_DIR CWD GROUP
+ *
+ * URL is the bridge's MCP endpoint, STATE_DIR the state directory holding
+ * its token; an empty CWD or GROUP is not passed on. Prints the session's id
+ * on the standard output once it is idle, progress on the standard error.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0 when the session is idle; 1 when the bridge refused or the
+ *         session did not become idle; 2 on a usage error.
+ */
+
 int supervisor_worker_main(int argc, char **argv)
 {
 	const char *name = NULL;

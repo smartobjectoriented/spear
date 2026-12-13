@@ -16,6 +16,14 @@
 
 SP_EXC_DEFINE(TrajectoryConversionError, RuntimeError);
 
+/**
+ * @brief Gives what a recorded verdict licenses.
+ *
+ * @param verdict      "pass", "fail" or "unrated".
+ * @param eligibility  Receives the eligibility.
+ * @return False when the verdict is not a recorded one.
+ */
+
 bool trajectory_episodes_eligibility_by_verdict(const char *verdict,
 						enum training_eligibility *eligibility)
 {
@@ -183,6 +191,22 @@ static const char *text_of(const sp_val *v)
 	return spv_is_str(v) ? spv_as_str(v) : spv_to_str(v);
 }
 
+/**
+ * @brief Gives a stable identifier for a recorded row.
+ *
+ * It comes from the row's content, so converting the same file twice writes
+ * the same episodes. The task id alone will not do: a session answers many
+ * turns under one task.
+ *
+ * @param row    The recorded row, a dict.
+ * @param index  Position of the row in its file.
+ * @return The sanitised task id, at most 40 characters, a dash and 16 hex
+ *         digits; NULL with a pending error.
+ * @exception TrajectoryConversionError when the row's steps are not a list of
+ *            dicts that each name a tool.
+ * @exception AttributeError when row is not a dict.
+ */
+
 char *trajectory_episodes_episode_id_for(const sp_val *row, int64_t index)
 {
 	sp_val *task_value;
@@ -275,6 +299,16 @@ static sp_val *field_or_empty(const sp_val *row, const char *key)
 
 	return spv_truthy(value) ? value : spv_str("");
 }
+
+/**
+ * @brief Converts one recorded turn to a canonical training episode.
+ *
+ * @param row   The recorded row.
+ * @param opts  Optional arguments; NULL for the defaults.
+ * @return The episode; NULL with a pending error.
+ * @exception TrajectoryConversionError when row is not a dict, carries no
+ *            question or answer, has malformed steps or an unknown verdict.
+ */
 
 struct training_episode *trajectory_episodes_episode_from_row(
 	const sp_val *row, const struct trajectory_episodes_episode_from_row_opts *opts)
@@ -502,6 +536,20 @@ static struct sp_strv *file_lines(const char *path)
 	return sp_split(text, "\n");
 }
 
+/**
+ * @brief Reads every non-blank line of a trajectories file, in order.
+ *
+ * Rows rather than episodes, because the promotion policy's redaction has to
+ * see a row before it is shaped. A malformed line is reported rather than
+ * fatal: the file is appended to by a live session, and one bad line must
+ * not cost the rest of the history. Invalid UTF-8 is replaced.
+ *
+ * @param path  The trajectories.jsonl file.
+ * @return struct trajectory_episodes_rows_from_file_result *; NULL with a
+ *         pending error.
+ * @exception OSError when the file cannot be read.
+ */
+
 struct sp_vec *trajectory_episodes_rows_from_file(const char *path)
 {
 	struct sp_strv *lines = file_lines(path);
@@ -537,6 +585,21 @@ struct sp_vec *trajectory_episodes_rows_from_file(const char *path)
 
 	return out;
 }
+
+/**
+ * @brief Converts every non-blank line of a trajectories file, in order.
+ *
+ * A line that does not parse or cannot be converted is reported rather than
+ * fatal. Each row is converted with its zero-based line number as index.
+ *
+ * @param path          The trajectories.jsonl file.
+ * @param system        System prompt of every turn; NULL for "".
+ * @param session_id    NULL when none.
+ * @param tool_schemas  Dict: tool name -> {"description", "input_schema"}; NULL for none.
+ * @return struct trajectory_episodes_episodes_from_file_result *; NULL with a
+ *         pending error.
+ * @exception OSError when the file cannot be read.
+ */
 
 struct sp_vec *trajectory_episodes_episodes_from_file(const char *path, const char *system,
 						      const char *session_id,

@@ -241,6 +241,19 @@ static struct sp_strv *lex(const char *s, const char *commenters, const char *pu
 	return rc < 0 ? NULL : tokens;
 }
 
+/**
+ * @brief Splits a command line into words: shlex.split(s).
+ *
+ * Quotes and backslashes are interpreted and removed; `#` is an ordinary
+ * character.
+ *
+ * @param s  Command line.
+ * @return The words; NULL with a pending error on failure.
+ * @exception ValueError "No closing quotation" for an unbalanced quote,
+ *            "No escaped character" for a trailing backslash, and
+ *            "s argument must not be None" when s is NULL.
+ */
+
 struct sp_strv *sp_shlex_split(const char *s)
 {
 	if (!s)
@@ -248,6 +261,17 @@ struct sp_strv *sp_shlex_split(const char *s)
 
 	return lex(s, "", "");
 }
+
+/**
+ * @brief Splits a command line and drops comments: shlex.split(s, comments=True).
+ *
+ * A `#` outside quotes starts a comment that runs to the end of the line,
+ * even in the middle of a word.
+ *
+ * @param s  Command line.
+ * @return The words; NULL with a pending error on failure.
+ * @exception ValueError as sp_shlex_split().
+ */
 
 struct sp_strv *sp_shlex_split_comments(const char *s)
 {
@@ -257,10 +281,34 @@ struct sp_strv *sp_shlex_split_comments(const char *s)
 	return lex(s, "#", "");
 }
 
+/**
+ * @brief Tokens of a lexer built with punctuation characters.
+ *
+ * This is list(lexer) for shlex.shlex(s, posix=True, punctuation_chars=...)
+ * with whitespace_split set: a run of punctuation characters is a token of
+ * its own (`a&&b` gives `a`, `&&`, `b`), and `#` starts a comment.
+ *
+ * @param s                  Command line; NULL reads as "".
+ * @param punctuation_chars  ASCII characters that form operator tokens, e.g.
+ *                           ";&|"; NULL or "" for none.
+ * @return The tokens; NULL with a pending error on failure.
+ * @exception ValueError "No closing quotation" or "No escaped character".
+ */
+
 struct sp_strv *sp_shlex_tokens(const char *s, const char *punctuation_chars)
 {
 	return lex(s ? s : "", "#", punctuation_chars ? punctuation_chars : "");
 }
+
+/**
+ * @brief Quotes one word for a POSIX shell: shlex.quote(s).
+ *
+ * A word made only of ASCII letters, digits and `_@%+=:,./-` is returned as
+ * it is; anything else, the empty word included, goes in single quotes.
+ *
+ * @param s  Word; NULL reads as "".
+ * @return The quoted word.
+ */
 
 char *sp_shlex_quote(const char *s)
 {
@@ -297,6 +345,13 @@ char *sp_shlex_quote(const char *s)
 
 	return sp_strdup(sp_buf_str(buf));
 }
+
+/**
+ * @brief Builds a command line from its words: shlex.join(argv).
+ *
+ * @param argv  Words; NULL reads as an empty list.
+ * @return The quoted words separated by one space.
+ */
 
 char *sp_shlex_join(const struct sp_strv *argv)
 {

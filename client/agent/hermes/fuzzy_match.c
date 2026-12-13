@@ -137,6 +137,17 @@ static const char *unicode_map_get(uint32_t cp)
 	return NULL;
 }
 
+/**
+ * @brief The typographic characters read as their ASCII equivalent.
+ *
+ * Smart quotes, dashes, the ellipsis, the minus sign and the space separators
+ * other than the plain space. A replacement may be longer than one character
+ * (the em dash gives "--").
+ *
+ * @return A map from one character to its replacement (const char *), which
+ *         must not be modified.
+ */
+
 const struct sp_map *fuzzy_match_unicode_map(void)
 {
 	static struct sp_map *map;
@@ -186,6 +197,19 @@ static char *unicode_normalize(const char *text)
 
 	return sp_buf_str(out);
 }
+
+/**
+ * @brief Whether the requested edit is already present in the file.
+ *
+ * The usual patch failure is an edit sent again after it landed. Conservative
+ * on purpose: new_string must hold at least 8 characters once stripped and be
+ * in the content exactly, and old_string, when it differs, must be gone.
+ *
+ * @param content     Current content of the file.
+ * @param old_string  Text the edit wanted to replace.
+ * @param new_string  Text the edit wanted in its place.
+ * @return true when the edit can be reported as an already applied no-op.
+ */
 
 bool fuzzy_match_is_already_applied(const char *content, const char *old_string,
 				    const char *new_string)
@@ -296,6 +320,25 @@ static struct fuzzy_match_fuzzy_find_and_replace_result failed(const char *conte
 
 	return r;
 }
+
+/**
+ * @brief Finds and replaces text through the chain of strategies.
+ *
+ * Refuses, with an error and the content untouched: an empty or blank
+ * old_string, identical strings, several matches without replace_all (the
+ * error lists their lines), several approximate matches under replace_all,
+ * and a new_string whose backslashes show an escaping artifact of the tool
+ * call. After a non-exact match the replacement is re-indented to the file's
+ * indentation, its literal \t and \r become the characters where the matched
+ * region has them, and after unicode_normalized the file's typographic
+ * characters are kept in the unchanged parts.
+ *
+ * @param content      Content of the file.
+ * @param old_string   Text to find.
+ * @param new_string   Replacement text.
+ * @param replace_all  Replace every occurrence instead of requiring one.
+ * @return The edited content, the count and the strategy, or the error.
+ */
 
 struct fuzzy_match_fuzzy_find_and_replace_result
 fuzzy_match_fuzzy_find_and_replace(const char *content, const char *old_string,
@@ -842,6 +885,14 @@ static char *apply_replacements(const char *content, const struct sp_vec *matche
 	return result;
 }
 
+/**
+ * @brief Strategy 1: exact occurrences, not overlapping.
+ *
+ * @param content  Text to search in.
+ * @param pattern  Text to find.
+ * @return Vector of struct fuzzy_match_span *.
+ */
+
 struct sp_vec *fuzzy_match_strategy_exact(const char *content, const char *pattern)
 {
 	struct sp_vec *matches = sp_vec_new();
@@ -886,6 +937,14 @@ static struct sp_strv *strip_lines(const struct sp_strv *lines, char *(*strip)(c
 	return out;
 }
 
+/**
+ * @brief Strategy 2: blocks of lines equal once each line is stripped.
+ *
+ * @param content  Text to search in.
+ * @param pattern  Text to find.
+ * @return Vector of struct fuzzy_match_span *.
+ */
+
 struct sp_vec *fuzzy_match_strategy_line_trimmed(const char *content, const char *pattern)
 {
 	char *pattern_normalized = sp_join("\n", strip_lines(sp_split(pattern, "\n"), sp_strip));
@@ -919,6 +978,14 @@ static char *collapse_blanks(const char *s)
 	return sp_buf_str(out);
 }
 
+/**
+ * @brief Strategy 3: occurrences once runs of spaces and tabs are one space.
+ *
+ * @param content  Text to search in.
+ * @param pattern  Text to find.
+ * @return Vector of struct fuzzy_match_span *.
+ */
+
 struct sp_vec *fuzzy_match_strategy_whitespace_normalized(const char *content,
 							  const char *pattern)
 {
@@ -933,6 +1000,14 @@ struct sp_vec *fuzzy_match_strategy_whitespace_normalized(const char *content,
 	return map_normalized_positions(content, content_normalized, matches_in_normalized);
 }
 
+/**
+ * @brief Strategy 4: blocks of lines equal once their indentation is removed.
+ *
+ * @param content  Text to search in.
+ * @param pattern  Text to find.
+ * @return Vector of struct fuzzy_match_span *.
+ */
+
 struct sp_vec *fuzzy_match_strategy_indentation_flexible(const char *content,
 							 const char *pattern)
 {
@@ -943,6 +1018,17 @@ struct sp_vec *fuzzy_match_strategy_indentation_flexible(const char *content,
 				       strip_lines(content_lines, sp_lstrip), pattern,
 				       sp_join("\n", pattern_lines));
 }
+
+/**
+ * @brief Strategy 5: exact occurrences of the pattern with its escapes decoded.
+ *
+ * The two-character sequences \n, \t and \r become the characters. Finds
+ * nothing when the pattern has none.
+ *
+ * @param content  Text to search in.
+ * @param pattern  Text to find.
+ * @return Vector of struct fuzzy_match_span *.
+ */
 
 struct sp_vec *fuzzy_match_strategy_escape_normalized(const char *content, const char *pattern)
 {
@@ -968,6 +1054,14 @@ static void strip_boundary_lines(struct sp_strv *lines)
 	if (lines->len > 1)
 		lines->items[lines->len - 1] = sp_strip(lines->items[lines->len - 1]);
 }
+
+/**
+ * @brief Strategy 6: blocks equal once their first and last lines are stripped.
+ *
+ * @param content  Text to search in.
+ * @param pattern  Text to find.
+ * @return Vector of struct fuzzy_match_span *.
+ */
 
 struct sp_vec *fuzzy_match_strategy_trimmed_boundary(const char *content, const char *pattern)
 {
@@ -1086,6 +1180,18 @@ static struct sp_vec *map_positions_norm_to_orig(const int64_t *orig_to_norm,
 	return results;
 }
 
+/**
+ * @brief Strategy 7: exact, then line-trimmed, on ASCII-normalised copies.
+ *
+ * Both sides go through fuzzy_match_unicode_map(). Finds nothing when the
+ * normalisation changes neither. The regions are mapped back to the original
+ * content, a replacement being possibly longer than its character.
+ *
+ * @param content  Text to search in.
+ * @param pattern  Text to find.
+ * @return Vector of struct fuzzy_match_span *.
+ */
+
 struct sp_vec *fuzzy_match_strategy_unicode_normalized(const char *content,
 						       const char *pattern)
 {
@@ -1126,6 +1232,18 @@ static char *join_lines(const struct sp_strv *lines, int64_t start, int64_t end)
 {
 	return sp_join("\n", sp_strv_slice(lines, start, end));
 }
+
+/**
+ * @brief Strategy 8: blocks anchored on the pattern's first and last lines.
+ *
+ * The middle lines are compared by similarity: at least 0.50 for a single
+ * candidate, 0.70 when there are several. Needs a pattern of two lines or
+ * more.
+ *
+ * @param content  Text to search in.
+ * @param pattern  Text to find.
+ * @return Vector of struct fuzzy_match_span *.
+ */
 
 struct sp_vec *fuzzy_match_strategy_block_anchor(const char *content, const char *pattern)
 {
@@ -1209,6 +1327,18 @@ static double sim(const char *a, const char *b)
 	return sp_ratio(a, b);
 }
 
+/**
+ * @brief Strategy 9: blocks whose every line resembles its pattern line.
+ *
+ * The first and last lines must reach a similarity of 0.80, then every
+ * non-blank pattern line too: one line that does not match disqualifies the
+ * block.
+ *
+ * @param content  Text to search in.
+ * @param pattern  Text to find.
+ * @return Vector of struct fuzzy_match_span *.
+ */
+
 struct sp_vec *fuzzy_match_strategy_context_aware(const char *content, const char *pattern)
 {
 	const double anchor_threshold = 0.80;
@@ -1265,6 +1395,13 @@ struct sp_vec *fuzzy_match_strategy_context_aware(const char *content, const cha
 
 	return matches;
 }
+
+/**
+ * @brief The strategy of a name, as the result's strategy field gives it.
+ *
+ * @param name  "exact", "line_trimmed", ... "context_aware".
+ * @return The strategy; NULL for an unknown name.
+ */
 
 fuzzy_match_strategy_fn fuzzy_match_strategy_lookup(const char *name)
 {
@@ -1509,6 +1646,21 @@ static int scored_cmp(const void *a, const void *b, void *ctx)
 	return (y->ratio > x->ratio) - (y->ratio < x->ratio);
 }
 
+/**
+ * @brief Shows the lines of a content closest to an old_string that did not match.
+ *
+ * The first non-blank line of old_string is the anchor; the lines whose
+ * similarity to it exceeds 0.3 are shown with their context, numbered, best
+ * first. When the best line differs from the anchor by whitespace only, both
+ * are added with their leading whitespace made visible.
+ *
+ * @param old_string     Text that was not found.
+ * @param content        Content of the file.
+ * @param context_lines  Lines shown around each candidate; 2 by default.
+ * @param max_results    Number of candidates kept; 3 by default.
+ * @return The formatted sections, "" when nothing is close enough.
+ */
+
 const char *fuzzy_match_find_closest_lines(const char *old_string, const char *content,
 					   int64_t context_lines, int64_t max_results)
 {
@@ -1609,6 +1761,20 @@ const char *fuzzy_match_find_closest_lines(const char *old_string, const char *c
 
 	return result;
 }
+
+/**
+ * @brief The "Did you mean" suffix of a plain no-match error.
+ *
+ * Only for an error that starts with "Could not find" and a count of 0: the
+ * other failures with no replacement (ambiguity, escape drift, identical
+ * strings) have another cause and the snippet would mislead.
+ *
+ * @param error        Error of the failed edit; may be NULL.
+ * @param match_count  Its match count.
+ * @param old_string   Text that was not found.
+ * @param content      Content of the file.
+ * @return Text to append to the error, "" when there is nothing useful.
+ */
 
 const char *fuzzy_match_format_no_match_hint(const char *error, int64_t match_count,
 					     const char *old_string, const char *content)

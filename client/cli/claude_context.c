@@ -20,11 +20,32 @@
 
 SP_PROGRAM("spear-claude-context", claude_context_main)
 
+/**
+ * @brief Tells where a user's session server answers the hook.
+ *
+ * @return The socket's path, in the temporary directory, named after the user id.
+ */
+
 char *claude_context_socket_path(void)
 {
 	return sp_path_join(sp_fs_gettempdir(),
 			    sp_fmt("spear-context-%lld.sock", (long long)getuid()), NULL);
 }
+
+/**
+ * @brief Names a workspace as SPEAR does.
+ *
+ * A registered corpus is named by its name and rooted at its tree; any other
+ * tree is "adhoc:<root>", rooted where it is.
+ *
+ * @param corpus        Corpus the directory is in, or NULL.
+ * @param cwd           The directory; NULL or "" for the current one.
+ * @param projects      The projects, {name: spec}.
+ * @param workspace_id  Receives the workspace id.
+ * @param root          Receives the resolved root.
+ * @return 0, or -1 with a pending error.
+ * @exception KeyError when the corpus entry has no "path".
+ */
 
 int claude_context_workspace(const char *corpus, const char *cwd, const sp_val *projects,
 			     char **workspace_id, char **root)
@@ -49,6 +70,19 @@ int claude_context_workspace(const char *corpus, const char *cwd, const sp_val *
 
 	return 0;
 }
+
+/**
+ * @brief Retrieves the passages of a prompt that fit in a given room.
+ *
+ * Whole passages only: the first that does not fit ends the list.
+ *
+ * @param index   The corpus index, or NULL.
+ * @param prompt  The request.
+ * @param corpus  Corpus to search, or NULL.
+ * @param room    Characters available.
+ * @return The headed passages; "" when the corpus has no index, nothing
+ *         matched or nothing fits. NULL with a pending error on failure.
+ */
 
 char *claude_context_retrieved(struct corpus_index *index, const char *prompt,
 			       const char *corpus, int64_t room)
@@ -86,6 +120,17 @@ char *claude_context_retrieved(struct corpus_index *index, const char *prompt,
 	return kept ? text : sp_strdup("");
 }
 
+/**
+ * @brief Selects the workspace's active records for a prompt, as a turn does.
+ *
+ * @param prompt        The request.
+ * @param workspace_id  The workspace.
+ * @param root          Its root, against which the records are validated.
+ * @return The selected records as text, possibly ""; NULL with a pending
+ *         error on failure.
+ * @exception Exception when the knowledge store cannot be opened or read.
+ */
+
 char *claude_context_knowledge(const char *prompt, const char *workspace_id, const char *root)
 {
 	static const enum lifecycle active[] = { LIFECYCLE_ACTIVE };
@@ -119,6 +164,19 @@ static void report_failure(void)
 	sp_eprint("spear-claude-context: %s: %s", sp_err_type()->name, sp_err_msg());
 	sp_err_clear();
 }
+
+/**
+ * @brief Builds everything a prompt is shown, as one text.
+ *
+ * The knowledge comes first: it is short, and what is cut is retrieval. A
+ * part that fails is reported on the standard error stream and left out.
+ *
+ * @param index     The corpus index, or NULL.
+ * @param prompt    The request.
+ * @param cwd       Directory the request was made in; NULL for the current one.
+ * @param projects  The projects, {name: spec}.
+ * @return The text; "" when there is nothing to add.
+ */
 
 char *claude_context_compose(struct corpus_index *index, const char *prompt, const char *cwd,
 			     const sp_val *projects)
@@ -270,6 +328,22 @@ static void warm_up(void *ctx)
 		sp_err_clear();
 }
 
+/**
+ * @brief Starts answering the hook on the user's socket, from a thread.
+ *
+ * Returns at once; the thread serves until the process ends. One request per
+ * connection: a JSON object, then the text. One server answers for all the
+ * sessions of a user: a second one waits, and takes over when the first is
+ * gone. A second thread runs a first retrieval on the default corpus, so the
+ * first question does not wait for the embedder.
+ *
+ * @param index     The corpus index.
+ * @param projects  The projects, {name: spec}.
+ * @param path      Socket path; NULL for the user's own.
+ * @return 0, or -1 with a pending error.
+ * @exception RuntimeError when a thread cannot be started.
+ */
+
 int claude_context_serve(struct corpus_index *index, const sp_val *projects, const char *path)
 {
 	struct server *srv = SP_NEW(struct server);
@@ -288,6 +362,16 @@ int claude_context_serve(struct corpus_index *index, const sp_val *projects, con
 
 	return 0;
 }
+
+/**
+ * @brief Asks the session server.
+ *
+ * @param path     Socket path.
+ * @param request  The request, a dict; an empty one only asks whether a
+ *                 server lives.
+ * @return The server's answer, possibly ""; NULL without a pending error
+ *         when nobody answers at `path`.
+ */
 
 char *claude_context_ask(const char *path, const sp_val *request)
 {
@@ -359,6 +443,19 @@ static char *alone(const char *prompt, const char *cwd)
 
 	return claude_context_compose(index, prompt, cwd, projects);
 }
+
+/**
+ * @brief Runs Claude Code's UserPromptSubmit hook.
+ *
+ * The event is read as JSON; the context is written followed by a newline.
+ * It never fails a prompt: with nothing to add it writes nothing. `--socket
+ * PATH` names another socket than the user's own.
+ *
+ * @param argv  The program's arguments, without its name.
+ * @param in    Stream the event is read from.
+ * @param out   Stream the context is written to.
+ * @return The exit status, always 0.
+ */
 
 int claude_context_hook(const struct sp_strv *argv, FILE *in, FILE *out)
 {
@@ -436,6 +533,17 @@ int claude_context_hook(const struct sp_strv *argv, FILE *in, FILE *out)
 	return 0;
 }
 
+/**
+ * @brief Runs `spear-knowledge` as SPEAR's own turns have it.
+ *
+ * Works on the workspace of the tree the current directory is in.
+ *
+ * @param argv  The command's arguments, without its name.
+ * @param out   Stream the answer is written to.
+ * @return The command's exit status; -1 with a pending error on failure.
+ * @exception Exception when the knowledge store cannot be opened.
+ */
+
 int claude_context_knowledge_command(const struct sp_strv *argv, FILE *out)
 {
 	struct knowledge_store *store;
@@ -476,6 +584,17 @@ int claude_context_knowledge_command(const struct sp_strv *argv, FILE *out)
 
 	return (int)code;
 }
+
+/**
+ * @brief Entry point of the spear-claude-context program.
+ *
+ * A first argument "knowledge" runs the knowledge command with the rest;
+ * anything else runs the hook on the standard streams.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return The exit status.
+ */
 
 int claude_context_main(int argc, char **argv)
 {

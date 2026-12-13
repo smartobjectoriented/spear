@@ -40,6 +40,20 @@ static int64_t floormod(int64_t a, int64_t b)
 	return a - floordiv(a, b) * b;
 }
 
+/**
+ * @brief Forwards one step to a progress callback, throttled.
+ *
+ * A step with no count, or with no total, is forwarded with the label alone.
+ * A counted one is forwarded when it is the last of its phase or falls on one
+ * of the STANDARD_PROGRESS_STEPS updates of the phase.
+ *
+ * @param progress  Callback; NULL makes this a no-op.
+ * @param ctx       Context of the callback.
+ * @param label     Name of the phase.
+ * @param done      Items done so far, an int; NULL when not counted.
+ * @param total     Items of the phase, an int; NULL when not counted.
+ */
+
 void standard_progress_report(standard_progress_fn progress, void *ctx, const char *label,
 			      sp_val *done, sp_val *total)
 {
@@ -118,6 +132,13 @@ static void terminal_progress_write(struct terminal_progress *self, const char *
 	clearerr(self->stream);
 }
 
+/**
+ * @brief Creates a progress line writer.
+ *
+ * @param stream  Where to write; NULL means the standard error stream.
+ * @return The writer.
+ */
+
 struct terminal_progress *terminal_progress_new(FILE *stream)
 {
 	struct terminal_progress *self = SP_NEW(struct terminal_progress);
@@ -129,6 +150,17 @@ struct terminal_progress *terminal_progress_new(FILE *stream)
 
 	return self;
 }
+
+/**
+ * @brief Shows one step, opening a new line when the phase changes.
+ *
+ * A stream that cannot be written is ignored.
+ *
+ * @param self   Writer.
+ * @param label  Name of the phase.
+ * @param done   Items done so far, an int; NULL when not counted.
+ * @param total  Items of the phase, an int; NULL when not counted.
+ */
 
 void terminal_progress_call(struct terminal_progress *self, const char *label, sp_val *done,
 			    sp_val *total)
@@ -167,10 +199,25 @@ void terminal_progress_call(struct terminal_progress *self, const char *label, s
 	terminal_progress_write(self, sp_cat("\r\x1b[K", sp_buf_str(line), NULL));
 }
 
+/**
+ * @brief The standard_progress_fn form of terminal_progress_call().
+ *
+ * @param ctx    The struct terminal_progress to write through.
+ * @param label  Name of the phase.
+ * @param done   Items done so far, an int; NULL when not counted.
+ * @param total  Items of the phase, an int; NULL when not counted.
+ */
+
 void terminal_progress_callback(void *ctx, const char *label, sp_val *done, sp_val *total)
 {
 	terminal_progress_call(ctx, label, done, total);
 }
+
+/**
+ * @brief Ends the line of the last phase and resets the phase count.
+ *
+ * @param self  Writer.
+ */
 
 void terminal_progress_finish(struct terminal_progress *self)
 {

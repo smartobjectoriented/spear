@@ -59,6 +59,12 @@ static void test_leaked_calls(void)
 		      "[[\"w\",{\"t\":\"q\\\"}\"}]]");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

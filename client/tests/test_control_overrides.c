@@ -59,6 +59,12 @@ static void test_authorized(void)
 	SP_EXPECT_STR(control_overrides_command_refusal("IB_FORCE_ATTACH=1 make"), REFUSAL);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

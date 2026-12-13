@@ -141,6 +141,20 @@ static int run(const sp_val *args)
 	return 0;
 }
 
+/**
+ * @brief Mines grounded preference data from the episodes of a training store.
+ *
+ * Takes --source and --output, and optionally --profile, --train-percent,
+ * --validation-percent, --test-percent, --max-approximate-tokens, --project,
+ * --split, --superseded-memory-id, --allow-external-web, --dry-run,
+ * --report-only and --rebuild-index. Prints the dataset directory and the
+ * quality report as indented JSON with sorted keys.
+ *
+ * @param argc  Argument count, program name included.
+ * @param argv  Arguments.
+ * @return 0 on success, 2 on a usage error, 1 when the export fails.
+ */
+
 int preference_export_main(int argc, char **argv)
 {
 	struct sp_args *parser = make_parser();

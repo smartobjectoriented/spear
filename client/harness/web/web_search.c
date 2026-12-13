@@ -65,6 +65,12 @@ static const struct engine engines[] = {
 	},
 };
 
+/**
+ * @brief The keyless backends, in the order they are tried.
+ *
+ * @return "yandex", then "mojeek"; not to be modified.
+ */
+
 const struct sp_strv *web_search_search_backends(void)
 {
 	static struct sp_strv *backends;
@@ -724,6 +730,24 @@ static sp_val *engine_search(const struct engine *engine, const char *query, int
 	return spv_slice(results, 0, max_results);
 }
 
+/**
+ * @brief Searches the web and returns validated, deduplicated results.
+ *
+ * "No results" is an answer and returns an empty list; a provider failure
+ * or malformed-only results are not, and raise.
+ *
+ * @param query        The query; NULL or blank returns an empty list.
+ * @param max_results  Most results wanted, clamped to 1..20; callers wanting
+ *                     the default pass 6.
+ * @return A list of dicts with the keys title, url and snippet, and
+ *         published when the provider gave a date or age; NULL with a pending
+ *         error on failure.
+ * @exception SearchProviderError when every bounded attempt failed, or the
+ *            search was incomplete and found nothing usable.
+ * @exception NoUsableSourcesError when results came back but every URL was
+ *            malformed or unusable.
+ */
+
 sp_val *web_search_search_web(const char *query, int64_t max_results)
 {
 	const struct sp_strv *backends = web_search_search_backends();
@@ -815,6 +839,17 @@ sp_val *web_search_search_web(const char *query, int64_t max_results)
 
 	return spv_list();
 }
+
+/**
+ * @brief Formats results the way the tool handler and the source display expect.
+ *
+ * The layout is a contract: a numbered title line, the URL on its own
+ * line, the provider's date or age on a separate line when present, then
+ * the snippet; results are separated by one empty line.
+ *
+ * @param results  A list from web_search_search_web().
+ * @return The formatted text; "" for an empty list.
+ */
 
 char *web_search_format_results(const sp_val *results)
 {

@@ -248,6 +248,13 @@ static size_t osc_len(const char *s)
 	return (s[i] == '\033' && s[i + 1] == '\\') ? i + 2 : 0;
 }
 
+/**
+ * @brief Removes the colour sequences, and only those: ESC [ digits and ';' m.
+ *
+ * @param s  Text, NULL reads as "".
+ * @return The text without its SGR sequences.
+ */
+
 char *sp_term_strip_sgr(const char *s)
 {
 	struct sp_buf *out = sp_buf_new();
@@ -266,10 +273,27 @@ char *sp_term_strip_sgr(const char *s)
 	return sp_strdup(sp_buf_str(out));
 }
 
+/**
+ * @brief Counts the code points left once the colour sequences are removed.
+ *
+ * @param s  Text, NULL reads as "".
+ * @return Its visible length in code points (wide characters count for one).
+ */
+
 size_t sp_term_vlen(const char *s)
 {
 	return sp_cplen(sp_term_strip_sgr(s));
 }
+
+/**
+ * @brief Removes every CSI sequence, every terminated OSC sequence and the
+ *        prompt ignore markers.
+ *
+ * An unterminated sequence is left as it is.
+ *
+ * @param s  Text, NULL reads as "".
+ * @return The text as a terminal would show it.
+ */
 
 char *sp_term_strip_ansi(const char *s)
 {
@@ -321,6 +345,14 @@ static bool in_ranges(const struct cp_range *table, size_t count, uint32_t cp)
 	return false;
 }
 
+/**
+ * @brief Columns one code point takes on a terminal.
+ *
+ * @param cp  Code point.
+ * @return 2 for East Asian wide and fullwidth characters, 0 for controls,
+ *         combining marks and format characters, else 1.
+ */
+
 int sp_term_cp_width(uint32_t cp)
 {
 	if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0))
@@ -335,6 +367,13 @@ int sp_term_cp_width(uint32_t cp)
 	return in_ranges(wide, SP_ARRAY_LEN(wide), cp) ? 2 : 1;
 }
 
+/**
+ * @brief Columns a string takes on a terminal, escape sequences left out.
+ *
+ * @param s  Text, NULL reads as "".
+ * @return The sum of sp_term_cp_width() over sp_term_strip_ansi(s).
+ */
+
 size_t sp_term_width(const char *s)
 {
 	const char *p = sp_term_strip_ansi(s);
@@ -345,6 +384,16 @@ size_t sp_term_width(const char *s)
 
 	return width;
 }
+
+/**
+ * @brief Wraps the escape sequences of a prompt in the ignore markers, so the
+ *        line editor does not count them as columns.
+ *
+ * Sequences already between markers are left alone.
+ *
+ * @param prompt  Prompt with CSI or OSC sequences.
+ * @return The prompt to give to sp_term_input().
+ */
 
 char *sp_term_prompt_escape(const char *prompt)
 {
@@ -378,6 +427,13 @@ char *sp_term_prompt_escape(const char *prompt)
 	return sp_strdup(sp_buf_str(out));
 }
 
+/**
+ * @brief Tells whether a file descriptor is a terminal.
+ *
+ * @param fd  File descriptor.
+ * @return True for a tty; false for anything else, a closed descriptor included.
+ */
+
 bool sp_term_isatty(int fd)
 {
 	return isatty(fd) == 1;
@@ -400,6 +456,19 @@ static int64_t env_dimension(const char *name)
 
 	return value;
 }
+
+/**
+ * @brief Size of the terminal.
+ *
+ * COLUMNS and LINES win when they hold a positive integer; a dimension
+ * they do not give is asked to the terminal on standard output, and the
+ * fallback is used when that is not a terminal or reports zero.
+ *
+ * @param cols      Receives the columns, may be NULL.
+ * @param lines     Receives the lines, may be NULL.
+ * @param fb_cols   Columns when nothing else is known.
+ * @param fb_lines  Lines when nothing else is known.
+ */
 
 void sp_term_size_fallback(int *cols, int *lines, int fb_cols, int fb_lines)
 {
@@ -428,10 +497,27 @@ void sp_term_size_fallback(int *cols, int *lines, int fb_cols, int fb_lines)
 		*lines = (int)rows;
 }
 
+/**
+ * @brief Size of the terminal, with 80 columns and 24 lines as the fallback.
+ *
+ * @param cols   Receives the columns, may be NULL.
+ * @param lines  Receives the lines, may be NULL.
+ */
+
 void sp_term_size(int *cols, int *lines)
 {
 	sp_term_size_fallback(cols, lines, 80, 24);
 }
+
+/**
+ * @brief Window size of the terminal behind a file descriptor.
+ *
+ * @param fd     File descriptor of a tty.
+ * @param cols   Receives the columns, may be NULL.
+ * @param lines  Receives the lines, may be NULL.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when fd is not a terminal.
+ */
 
 int sp_term_fd_size(int fd, int *cols, int *lines)
 {
@@ -452,6 +538,15 @@ int sp_term_fd_size(int fd, int *cols, int *lines)
 	return 0;
 }
 
+/**
+ * @brief Reads the colour rule from NO_COLOR, TERM and COLORTERM.
+ *
+ * NO_COLOR counts as soon as it is defined, even empty. Whether the output
+ * is a terminal is not part of this rule: see sp_term_color_enabled().
+ *
+ * @return The depth to style for.
+ */
+
 enum sp_term_color_depth sp_term_color_depth(void)
 {
 	const char *term = sp_or(getenv("TERM"), "");
@@ -469,6 +564,13 @@ enum sp_term_color_depth sp_term_color_depth(void)
 
 	return SP_TERM_COLOR_16;
 }
+
+/**
+ * @brief Tells whether colours should be written to a descriptor.
+ *
+ * @param fd  Output descriptor.
+ * @return True when fd is a terminal and the environment allows colours.
+ */
 
 bool sp_term_color_enabled(int fd)
 {
@@ -489,6 +591,15 @@ static int raise_termios(int err)
 	return -1;
 }
 
+/**
+ * @brief Reads the attributes of a tty.
+ *
+ * @param fd     File descriptor of a tty.
+ * @param attrs  Receives the attributes.
+ * @return 0, or -1 with a pending error.
+ * @exception TermiosError when fd is not a terminal.
+ */
+
 int sp_term_getattr(int fd, struct termios *attrs)
 {
 	if (tcgetattr(fd, attrs) != 0)
@@ -496,6 +607,16 @@ int sp_term_getattr(int fd, struct termios *attrs)
 
 	return 0;
 }
+
+/**
+ * @brief Sets the attributes of a tty.
+ *
+ * @param fd     File descriptor of a tty.
+ * @param when   TCSANOW, TCSADRAIN or TCSAFLUSH.
+ * @param attrs  Attributes to install.
+ * @return 0, or -1 with a pending error.
+ * @exception TermiosError when the terminal refuses.
+ */
 
 int sp_term_setattr(int fd, int when, const struct termios *attrs)
 {
@@ -506,6 +627,13 @@ int sp_term_setattr(int fd, int when, const struct termios *attrs)
 
 	return 0;
 }
+
+/**
+ * @brief Turns attributes into raw mode: no input or output processing, no
+ *        echo, no signals, bytes delivered one by one.
+ *
+ * @param attrs  Attributes to change in place.
+ */
 
 void sp_term_cfmakeraw(struct termios *attrs)
 {
@@ -520,12 +648,29 @@ void sp_term_cfmakeraw(struct termios *attrs)
 	attrs->c_cc[VTIME] = 0;
 }
 
+/**
+ * @brief Turns attributes into cbreak mode: no echo and no line assembly,
+ *        signals and output processing kept.
+ *
+ * @param attrs  Attributes to change in place.
+ */
+
 void sp_term_cfmakecbreak(struct termios *attrs)
 {
 	attrs->c_lflag &= ~(tcflag_t)(ECHO | ICANON);
 	attrs->c_cc[VMIN] = 1;
 	attrs->c_cc[VTIME] = 0;
 }
+
+/**
+ * @brief Puts a tty in raw mode, after pending output is written and pending
+ *        input discarded.
+ *
+ * @param fd     File descriptor of a tty.
+ * @param saved  Receives the attributes to restore later, may be NULL.
+ * @return 0, or -1 with a pending error.
+ * @exception TermiosError when fd is not a terminal.
+ */
 
 int sp_term_setraw(int fd, struct termios *saved)
 {
@@ -541,6 +686,16 @@ int sp_term_setraw(int fd, struct termios *saved)
 
 	return sp_term_setattr(fd, TCSAFLUSH, &mode);
 }
+
+/**
+ * @brief Puts a tty in cbreak mode, after pending output is written and
+ *        pending input discarded.
+ *
+ * @param fd     File descriptor of a tty.
+ * @param saved  Receives the attributes to restore later, may be NULL.
+ * @return 0, or -1 with a pending error.
+ * @exception TermiosError when fd is not a terminal.
+ */
 
 int sp_term_setcbreak(int fd, struct termios *saved)
 {
@@ -579,6 +734,16 @@ static void restore_ttys(void)
 		tcsetattr(exit_restores[i].fd, TCSANOW, &exit_restores[i].attrs);
 }
 
+/**
+ * @brief Restores, when the process exits, the attributes a tty has now.
+ *
+ * A program that changes modes calls this first, so an exit path that
+ * skips its own restore does not leave the shell with a raw terminal.
+ * Does nothing when fd is not a terminal.
+ *
+ * @param fd  File descriptor of a tty.
+ */
+
 void sp_term_restore_at_exit(int fd)
 {
 	struct exit_restore *slot;
@@ -596,6 +761,18 @@ void sp_term_restore_at_exit(int fd)
 	if (exit_restore_count++ == 0)
 		atexit(restore_ttys);
 }
+
+/**
+ * @brief Waits until a descriptor can be read.
+ *
+ * End of file and hang-up count as readable, as a read() would not block.
+ *
+ * @param fd       File descriptor.
+ * @param timeout  Seconds to wait; negative waits without limit.
+ * @return 1 when readable, 0 on timeout, -1 with a pending error.
+ * @exception KeyboardInterrupt when SIGINT arrived while waiting.
+ * @exception OSError when the descriptor is not valid.
+ */
 
 int sp_term_select(int fd, double timeout)
 {
@@ -637,6 +814,16 @@ int sp_term_select(int fd, double timeout)
 	}
 }
 
+/**
+ * @brief Switches a descriptor between blocking and non-blocking reads.
+ *
+ * @param fd  File descriptor.
+ * @param on  True for non-blocking.
+ * @return 1 when it was non-blocking before, 0 when it was blocking, -1 with
+ *         a pending error.
+ * @exception OSError when the descriptor is not valid.
+ */
+
 int sp_term_set_nonblocking(int fd, bool on)
 {
 	int flags = fcntl(fd, F_GETFL);
@@ -649,6 +836,18 @@ int sp_term_set_nonblocking(int fd, bool on)
 
 	return (flags & O_NONBLOCK) ? 1 : 0;
 }
+
+/**
+ * @brief Reads once from a descriptor, without any buffering.
+ *
+ * @param fd    File descriptor.
+ * @param buf   Receives the bytes.
+ * @param size  Room in buf.
+ * @return The bytes read, 0 at end of file, -1 with a pending error.
+ * @exception BlockingIOError when fd is non-blocking and nothing is pending.
+ * @exception KeyboardInterrupt when SIGINT arrived while reading.
+ * @exception OSError for any other failure.
+ */
 
 ssize_t sp_term_read(int fd, void *buf, size_t size)
 {
@@ -957,6 +1156,21 @@ static size_t decode_key(const char *buf, size_t len, bool final, struct sp_term
 	return 1;
 }
 
+/**
+ * @brief Decodes the key at the start of a buffer of terminal input.
+ *
+ * Understands control characters, UTF-8, the CSI and SS3 sequences of the
+ * cursor, editing and function keys with their modifiers, ESC as the Alt
+ * prefix and the bracketed-paste markers.
+ *
+ * @param buf    Bytes read from the terminal.
+ * @param len    How many there are.
+ * @param final  True when no more bytes are coming: a lone ESC is then the
+ *               Escape key, and a cut sequence is SP_TERM_KEY_UNKNOWN.
+ * @param key    Receives the key.
+ * @return The bytes the key took; 0 when more bytes are needed to tell.
+ */
+
 size_t sp_term_key_decode(const char *buf, size_t len, bool final, struct sp_term_key *key)
 {
 	size_t n, kept;
@@ -973,6 +1187,21 @@ size_t sp_term_key_decode(const char *buf, size_t len, bool final, struct sp_ter
 
 	return n;
 }
+
+/**
+ * @brief Reads one key from a tty in raw or cbreak mode.
+ *
+ * Reads byte by byte and never past the key. After an ESC, the rest of
+ * the sequence must follow within 50 ms, or the key is Escape.
+ *
+ * @param fd       File descriptor of the terminal.
+ * @param timeout  Seconds to wait for the key; negative waits without limit.
+ * @param key      Receives the key.
+ * @return 1 with a key, 0 on timeout, -1 with a pending error.
+ * @exception EOFError at end of input.
+ * @exception KeyboardInterrupt when SIGINT arrived while waiting.
+ * @exception OSError when reading fails.
+ */
 
 int sp_term_read_key(int fd, double timeout, struct sp_term_key *key)
 {
@@ -1020,6 +1249,13 @@ int sp_term_read_key(int fd, double timeout, struct sp_term_key *key)
 
 	return 1;
 }
+
+/**
+ * @brief Names a key: "up", "f5", "ctrl+c", "alt+x", "shift+tab", "é".
+ *
+ * @param key  Decoded key.
+ * @return Modifiers in the order ctrl, alt, shift, then the key.
+ */
 
 char *sp_term_key_name(const struct sp_term_key *key)
 {
@@ -1073,16 +1309,36 @@ static void term_mutex_init(void)
 	pthread_mutexattr_destroy(&attr);
 }
 
+/**
+ * @brief Takes the lock that serialises terminal output between threads.
+ *
+ * Reentrant. Held around a group of lines that the status line must not
+ * be repainted through.
+ */
+
 void sp_term_lock(void)
 {
 	pthread_once(&term_mutex_once, term_mutex_init);
 	pthread_mutex_lock(&term_mutex);
 }
 
+/**
+ * @brief Releases the lock taken by sp_term_lock().
+ */
+
 void sp_term_unlock(void)
 {
 	pthread_mutex_unlock(&term_mutex);
 }
+
+/**
+ * @brief Paints the status line: carriage return, erase to end of line, text.
+ *
+ * The text stays until another status replaces it or something is
+ * printed through sp_term_write(). No newline is written.
+ *
+ * @param text  What the program is doing right now.
+ */
 
 void sp_term_status_show(const char *text)
 {
@@ -1093,6 +1349,10 @@ void sp_term_status_show(const char *text)
 	status_pending = true;
 	sp_term_unlock();
 }
+
+/**
+ * @brief Erases the status line, if one is shown.
+ */
 
 void sp_term_status_clear(void)
 {
@@ -1107,6 +1367,12 @@ void sp_term_status_clear(void)
 	sp_term_unlock();
 }
 
+/**
+ * @brief Tells whether a status line is shown.
+ *
+ * @return True between sp_term_status_show() and the next clear or print.
+ */
+
 bool sp_term_status_pending(void)
 {
 	bool pending;
@@ -1117,6 +1383,14 @@ bool sp_term_status_pending(void)
 
 	return pending;
 }
+
+/**
+ * @brief Writes text on standard output, taking the status line back first.
+ *
+ * Nothing is flushed: standard output keeps its own buffering.
+ *
+ * @param text  Text to write; NULL and "" write nothing and keep the status.
+ */
 
 void sp_term_write(const char *text)
 {
@@ -1129,6 +1403,12 @@ void sp_term_write(const char *text)
 	sp_term_unlock();
 }
 
+/**
+ * @brief Formats and writes on standard output, as sp_term_write().
+ *
+ * @param fmt  printf format.
+ */
+
 void sp_term_printf(const char *fmt, ...)
 {
 	va_list ap;
@@ -1138,6 +1418,12 @@ void sp_term_printf(const char *fmt, ...)
 	va_end(ap);
 }
 
+/**
+ * @brief Writes a line on standard output, as sp_term_write(), and its newline.
+ *
+ * @param line  Text of the line, NULL reads as "".
+ */
+
 void sp_term_puts(const char *line)
 {
 	sp_term_lock();
@@ -1145,6 +1431,10 @@ void sp_term_puts(const char *line)
 	sp_term_write("\n");
 	sp_term_unlock();
 }
+
+/**
+ * @brief Flushes standard output.
+ */
 
 void sp_term_flush(void)
 {
@@ -1167,11 +1457,23 @@ static void emit(const char *seq)
 	sp_term_unlock();
 }
 
+/**
+ * @brief Moves the cursor up.
+ *
+ * @param n  Lines; nothing is written for n <= 0.
+ */
+
 void sp_term_cursor_up(int n)
 {
 	if (n > 0)
 		emit(sp_fmt("\033[%dA", n));
 }
+
+/**
+ * @brief Moves the cursor down.
+ *
+ * @param n  Lines; nothing is written for n <= 0.
+ */
 
 void sp_term_cursor_down(int n)
 {
@@ -1179,35 +1481,67 @@ void sp_term_cursor_down(int n)
 		emit(sp_fmt("\033[%dB", n));
 }
 
+/**
+ * @brief Moves the cursor to a column of its line.
+ *
+ * @param col  Column, 1 being the first.
+ */
+
 void sp_term_cursor_column(int col)
 {
 	emit(sp_fmt("\033[%dG", col > 0 ? col : 1));
 }
+
+/**
+ * @brief Remembers the cursor position.
+ */
 
 void sp_term_cursor_save(void)
 {
 	emit(SP_TERM_CURSOR_SAVE);
 }
 
+/**
+ * @brief Moves the cursor back to the remembered position.
+ */
+
 void sp_term_cursor_restore(void)
 {
 	emit(SP_TERM_CURSOR_RESTORE);
 }
+
+/**
+ * @brief Shows or hides the cursor.
+ *
+ * @param visible  True to show it.
+ */
 
 void sp_term_cursor_visible(bool visible)
 {
 	emit(visible ? SP_TERM_CURSOR_SHOW : SP_TERM_CURSOR_HIDE);
 }
 
+/**
+ * @brief Erases the cursor's line and leaves the cursor at its start.
+ */
+
 void sp_term_clear_line(void)
 {
 	emit(SP_TERM_ERASE_LINE);
 }
 
+/**
+ * @brief Erases from the cursor to the end of its line.
+ */
+
 void sp_term_clear_eol(void)
 {
 	emit(SP_TERM_ERASE_EOL);
 }
+
+/**
+ * @brief Erases from the cursor to the end of the screen.
+ */
 
 void sp_term_clear_eos(void)
 {
@@ -1239,6 +1573,17 @@ static void fd_write(int fd, const char *text)
 		left -= (size_t)n;
 	}
 }
+
+/**
+ * @brief Asks the terminal to bracket pasted text with the paste markers,
+ *        or to stop doing so.
+ *
+ * The line editor does this by itself around each line it reads; this is
+ * for a program that reads keys on its own.
+ *
+ * @param fd  Descriptor of the terminal to write the mode switch to.
+ * @param on  True to turn the mode on.
+ */
 
 void sp_term_bracketed_paste(int fd, bool on)
 {
@@ -1316,6 +1661,19 @@ static void *ticker_run(void *arg)
 	return NULL;
 }
 
+/**
+ * @brief Starts a thread that repaints the status line at a fixed pace.
+ *
+ * The first frame is painted at once. The thread only ever writes through
+ * sp_term_status_show(), under the terminal lock.
+ *
+ * @param interval  Seconds between two frames.
+ * @param frame     Gives the text of each frame.
+ * @param ctx       Passed to frame.
+ * @return The ticker; NULL with a pending error when no thread could start.
+ * @exception RuntimeError when the thread cannot be created.
+ */
+
 struct sp_term_ticker *sp_term_ticker_start(double interval, sp_term_frame_fn frame, void *ctx)
 {
 	struct sp_term_ticker *ticker = SP_NEW(struct sp_term_ticker);
@@ -1335,6 +1693,18 @@ struct sp_term_ticker *sp_term_ticker_start(double interval, sp_term_frame_fn fr
 
 	return ticker;
 }
+
+/**
+ * @brief Stops a ticker and waits for its thread.
+ *
+ * The status line is left as the last frame painted it: the caller shows
+ * a final text or clears it.
+ *
+ * @param ticker   Ticker to stop; NULL does nothing.
+ * @param timeout  Seconds to wait for the thread; negative waits without
+ *                 limit. A thread still busy after that is left to finish
+ *                 by itself.
+ */
 
 void sp_term_ticker_stop(struct sp_term_ticker *ticker, double timeout)
 {
@@ -1398,6 +1768,16 @@ static char *spinner_frame(void *ctx, int64_t tick)
 		      sp_cpslice(SP_TERM_SPINNER_FRAMES, at, at + 1), label);
 }
 
+/**
+ * @brief Starts a spinner on the status line: an animated glyph and a label.
+ *
+ * Does nothing, and returns a spinner whose other calls do nothing, when
+ * standard output is not a terminal.
+ *
+ * @param label  Text beside the glyph.
+ * @return The spinner, never NULL.
+ */
+
 struct sp_term_spinner *sp_term_spinner_start(const char *label)
 {
 	struct sp_term_spinner *spinner = SP_NEW(struct sp_term_spinner);
@@ -1417,6 +1797,13 @@ struct sp_term_spinner *sp_term_spinner_start(const char *label)
 	return spinner;
 }
 
+/**
+ * @brief Changes the label of a running spinner.
+ *
+ * @param spinner  Spinner.
+ * @param label    New text, shown from the next frame.
+ */
+
 void sp_term_spinner_update(struct sp_term_spinner *spinner, const char *label)
 {
 	if (!spinner)
@@ -1427,10 +1814,24 @@ void sp_term_spinner_update(struct sp_term_spinner *spinner, const char *label)
 	pthread_mutex_unlock(&spinner->lock);
 }
 
+/**
+ * @brief Seconds since a spinner was started.
+ *
+ * @param spinner  Spinner.
+ * @return Elapsed wall time.
+ */
+
 double sp_term_spinner_elapsed(const struct sp_term_spinner *spinner)
 {
 	return spinner ? mono_now() - spinner->started : 0.0;
 }
+
+/**
+ * @brief Stops a spinner.
+ *
+ * @param spinner     Spinner; NULL does nothing.
+ * @param final_text  Left on the status line; NULL erases the line.
+ */
 
 void sp_term_spinner_stop(struct sp_term_spinner *spinner, const char *final_text)
 {
@@ -1538,21 +1939,44 @@ static struct sp_strv *history_entries(void)
 	return editor.history;
 }
 
+/**
+ * @brief Appends a line to the history.
+ *
+ * @param line  Entry to add.
+ */
+
 void sp_term_history_add(const char *line)
 {
 	sp_strv_push(history_entries(), sp_strdup(sp_or(line, "")));
 
 }
 
+/**
+ * @brief Empties the history.
+ */
+
 void sp_term_history_clear(void)
 {
 	sp_strv_clear(history_entries());
 }
 
+/**
+ * @brief Number of entries in the history.
+ *
+ * @return The count, which is also the index of the last entry.
+ */
+
 int64_t sp_term_history_length(void)
 {
 	return (int64_t)history_entries()->len;
 }
+
+/**
+ * @brief Reads an entry of the history.
+ *
+ * @param index  1 for the oldest entry.
+ * @return The entry, or NULL when there is none at that index.
+ */
 
 const char *sp_term_history_item(int64_t index)
 {
@@ -1582,6 +2006,14 @@ static int history_check(int64_t pos)
 	return 0;
 }
 
+/**
+ * @brief Removes an entry of the history.
+ *
+ * @param pos  0 for the oldest entry.
+ * @return 0, or -1 with a pending error.
+ * @exception ValueError when pos is negative or past the last entry.
+ */
+
 int sp_term_history_remove(int64_t pos)
 {
 	if (history_check(pos) < 0)
@@ -1591,6 +2023,15 @@ int sp_term_history_remove(int64_t pos)
 
 	return 0;
 }
+
+/**
+ * @brief Replaces an entry of the history.
+ *
+ * @param pos   0 for the oldest entry.
+ * @param line  New text.
+ * @return 0, or -1 with a pending error.
+ * @exception ValueError when pos is negative or past the last entry.
+ */
 
 int sp_term_history_replace(int64_t pos, const char *line)
 {
@@ -1602,11 +2043,25 @@ int sp_term_history_replace(int64_t pos, const char *line)
 	return 0;
 }
 
+/**
+ * @brief Sets how many lines sp_term_history_write() keeps in the file.
+ *
+ * The history in memory is not shortened.
+ *
+ * @param length  Lines to keep; negative for no limit, the default.
+ */
+
 void sp_term_history_set_length(int64_t length)
 {
 	editor.history_length = length;
 	editor.history_length_set = true;
 }
+
+/**
+ * @brief Reads the limit set by sp_term_history_set_length().
+ *
+ * @return The limit, negative when there is none.
+ */
 
 int64_t sp_term_history_get_length(void)
 {
@@ -1624,6 +2079,19 @@ static const char *history_path(const char *path)
 {
 	return path ? path : sp_cat(sp_or(getenv("HOME"), ""), "/.history", NULL);
 }
+
+/**
+ * @brief Appends the lines of a history file to the history.
+ *
+ * The file holds one entry per line; empty lines are skipped, and so is a
+ * last line that no newline ends.
+ *
+ * @param path  File to read; NULL for ~/.history.
+ * @return 0, or -1 with a pending error.
+ * @exception FileNotFoundError when the file does not exist.
+ * @exception PermissionError when it cannot be read.
+ * @exception OSError for any other failure.
+ */
 
 int sp_term_history_read(const char *path)
 {
@@ -1658,6 +2126,17 @@ int sp_term_history_read(const char *path)
 
 	return 0;
 }
+
+/**
+ * @brief Writes the history to a file, replacing it, one entry per line.
+ *
+ * Only the last lines are kept when a limit is set. The file is created
+ * readable by its owner alone.
+ *
+ * @param path  File to write; NULL for ~/.history.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the file cannot be written.
+ */
 
 int sp_term_history_write(const char *path)
 {
@@ -1722,6 +2201,14 @@ static void history_exit(void)
 
 	sp_err_restore(saved);
 }
+
+/**
+ * @brief Writes the history to a file when the process exits.
+ *
+ * A failure at that point is ignored.
+ *
+ * @param path  File to write.
+ */
 
 void sp_term_history_write_at_exit(const char *path)
 {
@@ -2397,6 +2884,26 @@ static char *piped_line(void)
 	return sp_replace(sp_join("\n", parts), SP_TERM_PASTE_END, "");
 }
 
+/**
+ * @brief Reads one line from standard input, after writing a prompt.
+ *
+ * When standard input and output are both terminals, the line is edited in
+ * place: cursor and word moves, deletion, history (up and down), completion
+ * (tab) and bracketed paste, whose text comes back whole with its newlines.
+ * Ctrl+C abandons the line, Ctrl+D on an empty line ends the input. The
+ * terminal is in raw mode for the read only, so no line length limit
+ * applies. A non-empty line is added to the history unless it repeats the
+ * last entry. The prompt's readline ignore markers are removed.
+ *
+ * From a pipe, the prompt is written on standard output and a line is read;
+ * text between the bracketed-paste markers comes back whole.
+ *
+ * @param prompt  Prompt, NULL for none.
+ * @return The line without its newline; NULL with a pending error.
+ * @exception EOFError at end of input, or on Ctrl+D on an empty line.
+ * @exception KeyboardInterrupt on Ctrl+C, or when SIGINT arrived.
+ */
+
 char *sp_term_input(const char *prompt)
 {
 	char *line;
@@ -2432,21 +2939,49 @@ char *sp_term_input(const char *prompt)
 	return line;
 }
 
+/**
+ * @brief Sets the function the completion key asks for candidates.
+ *
+ * Tab calls it with the word before the cursor and a state of 0, 1, 2...
+ * until it returns NULL.
+ *
+ * @param fn   Completer, NULL to remove it.
+ * @param ctx  Passed to fn.
+ */
+
 void sp_term_set_completer(sp_term_completer_fn fn, void *ctx)
 {
 	editor.completer = fn;
 	editor.completer_ctx = ctx;
 }
 
+/**
+ * @brief Sets the characters that separate the words completion works on.
+ *
+ * @param delims  Delimiters.
+ */
+
 void sp_term_set_completer_delims(const char *delims)
 {
 	editor.delims = sp_strdup(sp_or(delims, ""));
 }
 
+/**
+ * @brief The line being edited.
+ *
+ * @return Its text so far, "" outside of line editing.
+ */
+
 const char *sp_term_get_line_buffer(void)
 {
 	return sp_or(editor.line, "");
 }
+
+/**
+ * @brief Where the word being completed ends in the line.
+ *
+ * @return An index in code points, valid inside a completer.
+ */
 
 int64_t sp_term_get_endidx(void)
 {
@@ -2515,6 +3050,20 @@ static char *password_line(const char *prompt, int out_fd, int in_fd)
 	return line;
 }
 
+/**
+ * @brief Asks for a password without showing it.
+ *
+ * Talks to the controlling terminal; without one, to standard input with
+ * the prompt on standard error. When echo cannot be turned off, a warning
+ * is written on standard error and the password is read all the same.
+ * The terminal gets its attributes back before returning.
+ *
+ * @param prompt  Prompt, NULL for "Password: ".
+ * @return The password without its newline; NULL with a pending error.
+ * @exception EOFError when the input was closed.
+ * @exception KeyboardInterrupt when SIGINT arrived while waiting.
+ */
+
 char *sp_term_getpass(const char *prompt)
 {
 	int tty = open("/dev/tty", O_RDWR | O_NOCTTY | O_CLOEXEC);
@@ -2556,6 +3105,16 @@ char *sp_term_getpass(const char *prompt)
 
 	return password;
 }
+
+/**
+ * @brief Name of the user running the process.
+ *
+ * The first non-empty of LOGNAME, USER, LNAME and USERNAME, else the
+ * account database.
+ *
+ * @return The login name; NULL with a pending error.
+ * @exception KeyError when the user id has no account.
+ */
 
 char *sp_term_getuser(void)
 {

@@ -53,6 +53,12 @@ static void test_coding_block(void)
 	SP_EXPECT(sp_endswith(prompt_coding_block(NULL), PROMPT_TEXT_EDIT_FORMAT_LINE_QWEN));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

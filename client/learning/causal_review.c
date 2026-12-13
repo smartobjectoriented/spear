@@ -24,6 +24,12 @@ struct seen_entry {
 	const char *marker_env;  /**< environment of that remark; may be NULL */
 };
 
+/**
+ * @brief Tells whether the causal review is enabled.
+ *
+ * @return false only when SPEAR_CAUSAL_REVIEW is "0".
+ */
+
 bool causal_review_enabled(void)
 {
 	return !sp_streq(sp_env_get("SPEAR_CAUSAL_REVIEW", "1"), "0");
@@ -40,6 +46,16 @@ static bool is_zero(const sp_val *value)
 {
 	return spv_is_int(value) && value->u.i == 0;
 }
+
+/**
+ * @brief Recognizes the known ambiguous zero statuses of a command.
+ *
+ * Not a full shell parser: a zero status the tool itself flagged, or a
+ * command ending in a status print after ";" or "||".
+ *
+ * @param item  Record of the call.
+ * @return true when the zero exit may not belong to the intended check.
+ */
 
 bool causal_review_possibly_masked(const struct tool_record *item)
 {
@@ -88,6 +104,12 @@ bool causal_review_possibly_masked(const struct tool_record *item)
 	return sp_streq(next, "echo") || sp_streq(next, "printf") || sp_streq(next, "true");
 }
 
+/**
+ * @brief Allocates an empty observation.
+ *
+ * @return A zeroed observation.
+ */
+
 struct causal_review_observation *causal_review_observation_new(void)
 {
 	struct causal_review_observation *self = SP_NEW(struct causal_review_observation);
@@ -123,6 +145,12 @@ static struct causal_review_observation *observation_of(const char *call_id, sp_
 	return self;
 }
 
+/**
+ * @brief Allocates an empty comparison.
+ *
+ * @return A zeroed comparison.
+ */
+
 struct comparison *comparison_new(void)
 {
 	struct comparison *self = SP_NEW(struct comparison);
@@ -153,6 +181,14 @@ static struct comparison *comparison_of(const char *kind, struct causal_review_o
 	return self;
 }
 
+/**
+ * @brief Compares the shell environment of the two observations.
+ *
+ * @param self  Comparison.
+ * @return "same_snapshot", "changed_snapshot", or "unknown" when either
+ *         side has no environment identity.
+ */
+
 const char *comparison_environment(const struct comparison *self)
 {
 	const struct causal_review_observation *p = self->previous;
@@ -163,6 +199,14 @@ const char *comparison_environment(const struct comparison *self)
 	return sp_streq(p->environment, self->current->environment) ? "same_snapshot"
 								     : "changed_snapshot";
 }
+
+/**
+ * @brief Renders the comparison for the trace.
+ *
+ * @param self  Comparison.
+ * @return A dict with the kind, both call ids, exit codes and generations,
+ *         and the environment comparison.
+ */
 
 sp_val *comparison_metadata(const struct comparison *self)
 {
@@ -177,6 +221,13 @@ sp_val *comparison_metadata(const struct comparison *self)
 		p ? spv_int(p->after) : NULL, "environment", spv_str(comparison_environment(self)),
 		NULL);
 }
+
+/**
+ * @brief Words the comparison for the model.
+ *
+ * @param self  Comparison.
+ * @return The diagnostic text.
+ */
 
 char *comparison_diagnostic(const struct comparison *self)
 {
@@ -233,6 +284,13 @@ char *comparison_diagnostic(const struct comparison *self)
 		      "independent check if needed; do not undo unrelated work.",
 		      NULL);
 }
+
+/**
+ * @brief Creates a causal review.
+ *
+ * @param opts  Limits; NULL for the defaults.
+ * @return The review.
+ */
 
 struct causal_review *causal_review_new(const struct causal_review_opts *opts)
 {
@@ -292,6 +350,21 @@ static const char *meta_text(const sp_val *meta, const char *key)
 
 	return spv_is_none(value) ? NULL : spv_to_str(value);
 }
+
+/**
+ * @brief Records one call and returns a comparison when one is worth a remark.
+ *
+ * Only a completed shell result with a known identity is an experiment
+ * result; a refused, cancelled or timed-out command is reported as not
+ * executed. A nonzero exit is a valid negative observation.
+ *
+ * @param self    Review.
+ * @param item    Record of the call.
+ * @param before  Mutation generation before the call.
+ * @param after   Mutation generation after the call.
+ * @return The comparison, or NULL when there is nothing to remark or the
+ *         limit for its kind is reached.
+ */
 
 struct comparison *causal_review_observe(struct causal_review *self, const struct tool_record *item,
 					 int64_t before, int64_t after)

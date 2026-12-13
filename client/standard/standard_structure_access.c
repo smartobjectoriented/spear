@@ -35,6 +35,15 @@ static const char *const CANDIDATE_ID = "^bit-[0-9a-f]{16}$";
 
 #define MAX_LABEL_CHARS 80
 
+/**
+ * @brief Raises a StructureAccessError.
+ *
+ * @param reason    One of the refusal constants.
+ * @param detail    What happened; NULL or "" to use the reason as the message.
+ * @param recovery  What the caller can do instead, a dict; may be NULL.
+ * @return Always NULL, with the error pending.
+ */
+
 void *structure_access_error_new(const char *reason, const char *detail,
 				 const sp_val *recovery)
 {
@@ -46,6 +55,13 @@ void *structure_access_error_new(const char *reason, const char *detail,
 
 	return sp_raise_with(&StructureAccessError, payload, "%s", message);
 }
+
+/**
+ * @brief A refusal as the data a caller is answered with.
+ *
+ * @param payload  Payload of a StructureAccessError, as sp_err_payload() gives it.
+ * @return A dict with "error" and "detail", plus "recovery" when there is one.
+ */
 
 sp_val *structure_access_error_to_val(const sp_val *payload)
 {
@@ -466,6 +482,13 @@ static struct sp_map *packed_slots(struct standard_store *store, const char *sta
 	return standard_semantic_store_packed_slots(store, standard_id, revision, bitfield, table);
 }
 
+/**
+ * @brief The structure access over a standard store.
+ *
+ * @param store  The standard store holding the revisions.
+ * @return The access object.
+ */
+
 struct standard_structure_access *standard_structure_access_new(struct standard_store *store)
 {
 	struct standard_structure_access *self = SP_NEW(struct standard_structure_access);
@@ -589,6 +612,20 @@ static int by_definition_id(const void *a, const void *b, void *ctx)
 {
 	return spv_cmp(spv_get(a, "definition_id"), spv_get(b, "definition_id"));
 }
+
+/**
+ * @brief What can be asked for, by identity. No fields, no inference.
+ *
+ * @param self         The access object.
+ * @param standard_id  Standard identifier.
+ * @param revision     Revision label.
+ * @return A dict with "standard_id", "revision", "semantic_fingerprint",
+ *         "approved_structure_count" and "structures", the approved
+ *         structures ordered by definition id; NULL with a pending error on
+ *         failure.
+ * @exception StructureAccessError with NO_STRUCTURE_STORE or
+ *            STALE_SEMANTIC_STORE when the stores cannot be read as current.
+ */
 
 sp_val *standard_structure_access_index(struct standard_structure_access *self,
 					const char *standard_id, const char *revision)
@@ -1272,6 +1309,22 @@ static int check_evidence(struct standard_structure_access *self, const char *st
 
 	return 0;
 }
+
+/**
+ * @brief One approved structure, rendered word by word and field by field.
+ *
+ * With neither identifier in opts, every definition matches, and more than
+ * one is a refusal. Nothing is guessed at or matched by name: a refusal
+ * carries what a valid identifier is and where to get one.
+ *
+ * @param self         The access object.
+ * @param standard_id  Standard identifier.
+ * @param revision     Revision label.
+ * @param opts         Which structure, and how strictly; NULL for the defaults.
+ * @return The structure, a dict; NULL with a pending error on failure.
+ * @exception StructureAccessError with the refusal constant that names the
+ *            fact that stopped the request.
+ */
 
 sp_val *standard_structure_access_get(struct standard_structure_access *self,
 				      const char *standard_id, const char *revision,

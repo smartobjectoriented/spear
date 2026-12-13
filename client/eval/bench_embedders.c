@@ -52,6 +52,12 @@ static void init(void)
 		sp_map_set(models, table[i].name, (void *)&table[i].model);
 }
 
+/**
+ * @brief Gives the directory this bench keeps its result file in.
+ *
+ * @return The eval directory of the application tree.
+ */
+
 const char *bench_embedders_here(void)
 {
 	static const char *here;
@@ -62,6 +68,12 @@ const char *bench_embedders_here(void)
 	return here;
 }
 
+/**
+ * @brief Gives the collection whose chunks are embedded again.
+ *
+ * @return SPEAR_EVAL_COLLECTION as first read, "" when unset.
+ */
+
 const char *bench_embedders_source(void)
 {
 	pthread_once(&once, init);
@@ -69,12 +81,24 @@ const char *bench_embedders_source(void)
 	return source;
 }
 
+/**
+ * @brief Gives the file of the question set.
+ *
+ * @return SPEAR_EVAL_QUESTIONS as first read, "" when unset.
+ */
+
 const char *bench_embedders_questions(void)
 {
 	pthread_once(&once, init);
 
 	return questions;
 }
+
+/**
+ * @brief Gives the file the scores of every candidate accumulate in.
+ *
+ * @return bench_results.json under bench_embedders_here().
+ */
 
 const char *bench_embedders_results(void)
 {
@@ -85,6 +109,13 @@ const char *bench_embedders_results(void)
 
 	return results;
 }
+
+/**
+ * @brief Gives the candidates, the reference EMBEDDING_DEFAULT ("store-default") first.
+ *
+ * @return The shared table, model name -> struct bench_embedders_model *;
+ *         not to be modified.
+ */
 
 const struct sp_map *bench_embedders_models(void)
 {
@@ -111,6 +142,15 @@ static const struct bench_embedders_model *candidate(const char *model)
 	return entry;
 }
 
+/**
+ * @brief Derives the collection suffix of a model.
+ *
+ * @param model  Model name.
+ * @return The name in lower case, every run of characters other than a-z and
+ *         0-9 replaced by one dash, without leading or trailing dash, cut to
+ *         40 characters.
+ */
+
 char *bench_embedders_tag(const char *model)
 {
 	char *tag = sp_re_sub_p("[^a-z0-9]+", 0, "-", sp_lower(model), 0);
@@ -128,6 +168,15 @@ static struct vector_store *open_store(void)
 {
 	return vector_store_open(chat_settings_db_path());
 }
+
+/**
+ * @brief Reads every chunk of the source collection.
+ *
+ * @param ids        Receives the chunk identifiers.
+ * @param documents  Receives the chunk texts, in the same order.
+ * @param metadatas  Receives the list of the chunks' metadata dicts.
+ * @return 0; -1 with a pending error when the collection cannot be read.
+ */
 
 int bench_embedders_source_chunks(struct sp_strv **ids, struct sp_strv **documents,
 				  sp_val **metadatas)
@@ -174,6 +223,21 @@ static sp_val *semantics(const char *model, const struct bench_embedders_model *
 			   spv_int(16), "trust_remote_code", spv_bool(entry->trust_remote_code),
 			   NULL);
 }
+
+/**
+ * @brief Creates `bench_<tag>` with the candidate's embeddings.
+ *
+ * The reference model is already indexed: its collection is the source one
+ * and nothing is built. For another model, an existing bench collection of
+ * that name is replaced; chunks are added by batches of 500 under the cosine
+ * metric.
+ *
+ * @param model    A key of bench_embedders_models().
+ * @param seconds  Receives the time spent embedding, 0 for the reference.
+ * @return The name of the collection to score; NULL with a pending error on
+ *         failure.
+ * @exception KeyError when the model is not a candidate.
+ */
 
 const char *bench_embedders_build(const char *model, double *seconds)
 {
@@ -258,6 +322,24 @@ static int compare_hits(const void *a, const void *b, void *ctx)
 
 	return (x < y) - (x > y);
 }
+
+/**
+ * @brief Retrieves for one question, on a supplied query vector.
+ *
+ * Follows the session's retrieval on one collection, but with the candidate's
+ * query vector: the candidate is not the collection's embedding function.
+ * With `hybrid`, the lexical hits of the query's identifier terms are fused
+ * with the dense ranking. Chunks are counted against the context budget the
+ * way a turn does, a chunk that would exceed it being skipped.
+ *
+ * @param col     Collection to search.
+ * @param qvec    Query vector; NULL to let the collection embed the query.
+ * @param dim     Number of components of `qvec`.
+ * @param query   The question.
+ * @param hybrid  Whether to add the lexical rankings.
+ * @return The file paths of the chunks that fit in the context; NULL with a
+ *         pending error on failure.
+ */
 
 struct sp_set *bench_embedders_retrieve(struct vector_collection *col, const float *qvec,
 					size_t dim, const char *query, bool hybrid)
@@ -395,6 +477,19 @@ static sp_val *load_json(const char *path)
 	return value;
 }
 
+/**
+ * @brief Scores a candidate on the question set, dense then hybrid.
+ *
+ * @param model      A key of bench_embedders_models().
+ * @param coll_name  Collection holding its embeddings.
+ * @return {"dense": {...}, "hybrid": {...}}, each with the recall per
+ *         question kind, "global" and "ms" per question; NULL with a pending
+ *         error on failure.
+ * @exception KeyError when the model is not a candidate.
+ * @exception OSError when the question set cannot be read.
+ * @exception JSONDecodeError when it is not JSON.
+ */
+
 sp_val *bench_embedders_score(const char *model, const char *coll_name)
 {
 	static const char *const modes[] = { "dense", "hybrid" };
@@ -527,6 +622,15 @@ static int compare_global(const void *a, const void *b, void *ctx)
 	return (x < y) - (x > y);
 }
 
+/**
+ * @brief Prints the summary tables of the accumulated results.
+ *
+ * One table per mode, best global recall first. Says so when there is no
+ * result file yet.
+ *
+ * @return 0; -1 with a pending error when the result file cannot be read.
+ */
+
 int bench_embedders_report(void)
 {
 	static const char *const modes[] = { "dense", "hybrid" };
@@ -639,6 +743,19 @@ static int bench_one(const char *model, bool rescore)
 
 	return 0;
 }
+
+/**
+ * @brief Entry point of the bake-off.
+ *
+ * Without argument or with --list, prints the candidates; --report prints
+ * the summary tables; MODEL builds and scores one candidate and records it;
+ * with --rescore, replays the questions without embedding the chunks again.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return 0 on success, 1 when the model is unknown or the question set or
+ *         collection is not named.
+ */
 
 int bench_embedders_main(int argc, char **argv)
 {

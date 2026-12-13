@@ -10,6 +10,12 @@
 #include "training/training_data.h"
 #include "training/trajectory_episodes.h"
 
+/**
+ * @brief Gives the findings that cannot be made safe by replacing them.
+ *
+ * @return The set of redaction categories that refuse a row: "private_key".
+ */
+
 const struct sp_set *training_promotion_refused_findings(void)
 {
 	static struct sp_set *refused;
@@ -39,6 +45,12 @@ static sp_val *report(const struct sp_strv *categories, int64_t count)
 			   "redaction_count", spv_int(count), NULL);
 }
 
+/**
+ * @brief Allocates a decision: not stored, not positive, no reason, no redaction report.
+ *
+ * @return The new decision.
+ */
+
 struct promotion_decision *promotion_decision_new(void)
 {
 	struct promotion_decision *self = SP_NEW(struct promotion_decision);
@@ -47,6 +59,14 @@ struct promotion_decision *promotion_decision_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Gives the decision as one line for the operator.
+ *
+ * @param self  Decision to describe.
+ * @return The reasons joined by "; ", or "promoted" / "stored, not to imitate"
+ *         when there is none.
+ */
 
 char *promotion_decision_describe(const struct promotion_decision *self)
 {
@@ -96,6 +116,19 @@ static sp_val *redact(const sp_val *row, const struct training_redaction_policy 
 
 	return cleaned;
 }
+
+/**
+ * @brief Decides whether a recorded row may be stored, and whether it may be imitated.
+ *
+ * Reads the row and nothing else. The verdict it reads was decided when the
+ * turn ran, by the project's own build and tests; nothing here judges the
+ * work again, only what may be done with the record of it.
+ *
+ * @param row      Recorded row; anything but a dict is refused.
+ * @param policy   Redaction policy; NULL builds one from the environment.
+ * @param cleaned  Receives the scrubbed row, or NULL when the row is refused.
+ * @return The decision; NULL with a pending error on failure.
+ */
 
 struct promotion_decision *training_promotion_decide(const sp_val *row,
 						     struct training_redaction_policy *policy,
@@ -189,6 +222,19 @@ static sp_val *demote(sp_val *eligibility)
 
 	return eligibility;
 }
+
+/**
+ * @brief Builds the episode to store for a row, and gives the decision behind it.
+ *
+ * An episode that may be stored but not imitated carries the promotion
+ * reasons and no longer claims to be a positive candidate.
+ *
+ * @param row      Recorded row.
+ * @param opts     Options; NULL for the defaults.
+ * @param episode  Receives the episode, or NULL when the row must not be stored.
+ * @return The decision; NULL with a pending error on failure.
+ * @exception TrajectoryConversionError when the row cannot be shaped into an episode.
+ */
 
 struct promotion_decision *
 training_promotion_promote(const sp_val *row, const struct training_promotion_promote_opts *opts,

@@ -18,6 +18,17 @@ static const char *const runtime_mounts[] = {
 	"/usr", "/bin", "/lib", "/lib64", "/etc", "/proc", "/dev", "/sys", "/run", "/boot",
 };
 
+/**
+ * @brief Paths the sandbox builds its own runtime from.
+ *
+ * A workspace mounted at, or containing, one of these would either be
+ * shadowed by it or make it writable, so such a workspace keeps the neutral
+ * mount instead.
+ *
+ * @return "/usr", "/bin", "/lib", "/lib64", "/etc", "/proc", "/dev", "/sys",
+ *         "/run", "/boot", in that order. Shared: do not modify.
+ */
+
 const struct sp_strv *workspace_runtime_mounts(void)
 {
 	static struct sp_strv *mounts;
@@ -48,6 +59,19 @@ static bool under(const char *path, const char *parent)
 {
 	return sp_startswith(path, sp_cat(sp_rstrip_chars(parent, "/"), "/", NULL));
 }
+
+/**
+ * @brief Where to mount `root` so that its path is the same inside and outside.
+ *
+ * Tools that record absolute paths (build caches, generated makefiles, object
+ * files) break when the tree answers to another name inside the sandbox.
+ *
+ * @param root      Host tree; symbolic links are followed.
+ * @param reserved  Sandbox paths created before the bind (home, tmpdir) that
+ *                  the mount may neither be nor hide; NULL for none.
+ * @return The canonical path of `root`, or NULL (no error pending) when
+ *         binding it at its own path is unsafe and the neutral mount applies.
+ */
 
 const char *workspace_identity_mount_for(const char *root, const struct sp_strv *reserved)
 {
@@ -95,6 +119,12 @@ const char *workspace_identity_mount_for(const char *root, const struct sp_strv 
 	return r;
 }
 
+/**
+ * @brief Creates the default contract.
+ *
+ * @return A fresh spec holding the values given with each field.
+ */
+
 struct sandbox_spec *sandbox_spec_new(void)
 {
 	struct sandbox_spec *spec = SP_NEW(struct sandbox_spec);
@@ -120,6 +150,19 @@ struct sandbox_spec *sandbox_spec_new(void)
 	return spec;
 }
 
+/**
+ * @brief Where a workspace rooted at `root` is exposed inside the sandbox.
+ *
+ * The prompt must name the path the sandbox really binds, so both go through
+ * this one function. SPEAR_SANDBOX_IDENTITY_MOUNT=0 restores the neutral
+ * mount.
+ *
+ * @param root  Host root of the workspace.
+ * @param spec  Contract to read the mount, home and tmpdir from; NULL for
+ *              the default one.
+ * @return The tree's own canonical path, or spec->workspace_mount.
+ */
+
 const char *workspace_effective_mount_root(const char *root, const struct sandbox_spec *spec)
 {
 	const char *mount;
@@ -137,6 +180,15 @@ const char *workspace_effective_mount_root(const char *root, const struct sandbo
 
 	return sp_empty(mount) ? spec->workspace_mount : mount;
 }
+
+/**
+ * @brief Builds a workspace from fields taken as they are, without any check.
+ *
+ * @param root                  Primary root, already canonical.
+ * @param allow_absolute_paths  See struct workspace.
+ * @param extra_roots           Secondary roots, already canonical; NULL for none.
+ * @return The workspace.
+ */
 
 struct workspace *workspace_new(const char *root, bool allow_absolute_paths,
 				const struct sp_strv *extra_roots)
@@ -222,6 +274,22 @@ static struct sp_strv *canonical_extra_roots(const char *root, const struct sp_s
 	return kept;
 }
 
+/**
+ * @brief Builds a workspace from a directory given by the caller.
+ *
+ * The path has its leading ~ expanded and its symbolic links followed. The
+ * extra roots are made canonical, deduplicated and freed of nesting; one that
+ * does not exist, is not a directory or lies under the primary root is
+ * dropped silently.
+ *
+ * @param path                  Directory that becomes the primary root.
+ * @param allow_absolute_paths  See struct workspace.
+ * @param extra_roots           Candidate secondary roots; NULL for none.
+ * @return The workspace; NULL with a pending error on failure.
+ * @exception PathPolicyError when `path` is not a directory.
+ * @exception OSError when `path` does not exist or cannot be resolved.
+ */
+
 struct workspace *workspace_from_path(const char *path, bool allow_absolute_paths,
 				      const struct sp_strv *extra_roots)
 {
@@ -242,6 +310,13 @@ struct workspace *workspace_from_path(const char *path, bool allow_absolute_path
 	return workspace_new(root, allow_absolute_paths, extra);
 }
 
+/**
+ * @brief Every writable tree, primary first.
+ *
+ * @param self  The workspace.
+ * @return A fresh list: root, then the extra roots in order.
+ */
+
 struct sp_strv *workspace_roots(const struct workspace *self)
 {
 	struct sp_strv *roots = sp_strv_of(self->root, NULL);
@@ -250,6 +325,15 @@ struct sp_strv *workspace_roots(const struct workspace *self)
 
 	return roots;
 }
+
+/**
+ * @brief Names the trees a refusal leaves available, and the way out of it.
+ *
+ * @param self                The workspace.
+ * @param readable_elsewhere  Add that every other path is read-only and how
+ *                            to reach it (the default behaviour is true).
+ * @return The sentence, starting with a space, to append to a refusal.
+ */
 
 char *workspace_boundary_hint(const struct workspace *self, bool readable_elsewhere)
 {
@@ -273,6 +357,20 @@ char *workspace_boundary_hint(const struct workspace *self, bool readable_elsewh
 
 	return hint;
 }
+
+/**
+ * @brief Maps each host root to the path it is exposed at inside the sandbox.
+ *
+ * Without identity the secondary roots go to "<primary_mount>s/<basename>",
+ * made unique with a numeric suffix. With identity each secondary root keeps
+ * its own path when that is safe.
+ *
+ * @param self           The workspace.
+ * @param primary_mount  Mount of the primary root; NULL for "/workspace".
+ * @param identity       The roots are bound at their own host path.
+ * @return Map of host root to mount path (values are `const char *`), in the
+ *         order of workspace_roots().
+ */
 
 struct sp_map *workspace_mount_map(const struct workspace *self, const char *primary_mount,
 				   bool identity)
@@ -356,6 +454,20 @@ static const char *host_of_mount(const struct sp_map *mounts, const char *candid
 	return NULL;
 }
 
+/**
+ * @brief Translates a sandbox mount path back to its host path.
+ *
+ * Both namings are accepted: the neutral mounts and the mounts actually in
+ * force. The translation is purely lexical and happens before containment is
+ * checked, so a ".." out of a mount is still caught by the caller.
+ *
+ * @param self        The workspace.
+ * @param candidate   Path as a tool received it.
+ * @param from_mount  Set to true when the path named a mount; may be NULL.
+ * @return The host path, or `candidate` itself when it is relative or names
+ *         no mount.
+ */
+
 const char *workspace_from_mount_path(const struct workspace *self, const char *candidate,
 				      bool *from_mount)
 {
@@ -402,6 +514,15 @@ const char *workspace_from_mount_path(const struct workspace *self, const char *
 
 	return host;
 }
+
+/**
+ * @brief Finds the root a resolved path lies in.
+ *
+ * @param self      The workspace.
+ * @param resolved  Canonical host path.
+ * @return The first root that is `resolved` or one of its parents; NULL (no
+ *         error pending) when the path is outside every root.
+ */
 
 const char *workspace_containing_root(const struct workspace *self, const char *resolved)
 {
@@ -478,6 +599,24 @@ static char *scratch_path(const struct workspace *self, const char *candidate)
 	return resolved;
 }
 
+/**
+ * @brief Resolves a user path and rejects traversal, symlink or root escapes.
+ *
+ * Every existing symbolic link component is followed, including in the parent
+ * of a target that does not exist yet, and the canonical result is what gets
+ * checked. A /tmp path resolves inside the session's scratch. A relative path
+ * resolves against the primary root only; a host absolute path into the
+ * primary root needs allow_absolute_paths.
+ *
+ * @param self        The workspace.
+ * @param raw_path    Path as the user or the model wrote it.
+ * @param must_exist  Refuse a path that does not exist.
+ * @return The canonical host path; NULL with a pending error on refusal.
+ * @exception PathPolicyError when the path is empty, escapes the workspace or
+ *            the session's /tmp, or is a refused absolute path.
+ * @exception PathNotFoundError when `must_exist` is set and nothing is there.
+ */
+
 char *workspace_resolve(const struct workspace *self, const char *raw_path, bool must_exist)
 {
 	char *value = sp_strip(raw_path);
@@ -551,6 +690,20 @@ char *workspace_resolve(const struct workspace *self, const char *raw_path, bool
 
 	return resolved;
 }
+
+/**
+ * @brief Formats a checked label for a path, relative to the root holding it.
+ *
+ * Grants no access: it only names. A path of a secondary root is qualified
+ * as "<root basename>:<relative path>", a scratch file by its /tmp path, and
+ * a root itself is ".".
+ *
+ * @param self  The workspace.
+ * @param path  Absolute path, or a path relative to the primary root.
+ * @return The label; NULL with a pending error on refusal.
+ * @exception PathPolicyError when the path is in no root and not in the
+ *            session's scratch.
+ */
 
 char *workspace_relative(const struct workspace *self, const char *path)
 {

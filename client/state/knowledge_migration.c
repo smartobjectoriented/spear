@@ -15,6 +15,13 @@
 #include "state/memory_store.h"
 #include "state/workspace_knowledge.h"
 
+/**
+ * @brief The outcomes a migration counts notes under, in report order.
+ *
+ * @return "user_confirmed", "proposed_model_derived", "imported_unknown",
+ *         "duplicate", "skipped_rule_like", "invalid", "superseded".
+ */
+
 const struct sp_strv *knowledge_migration_outcomes(void)
 {
 	static struct sp_strv *outcomes;
@@ -53,10 +60,27 @@ static const char *origin(enum memory_source source, enum provenance *provenance
 	}
 }
 
+/**
+ * @brief The file that records a legacy file was migrated.
+ *
+ * @param path  The legacy Markdown file.
+ * @return `<path>.migrated.json`.
+ */
+
 char *knowledge_migration_marker(const char *path)
 {
 	return sp_cat(path, ".migrated.json", NULL);
 }
+
+/**
+ * @brief The notes of one legacy file, read with their sidecar when it reads.
+ *
+ * A sidecar that is malformed is ignored rather than fatal.
+ *
+ * @param path  The legacy Markdown file.
+ * @return The notes (struct memory_record *); NULL with a pending error.
+ * @exception MemoryStoreError when the Markdown itself cannot be read.
+ */
 
 struct sp_vec *knowledge_migration_legacy_notes(const char *path)
 {
@@ -85,6 +109,23 @@ static void count(sp_val *counts, const char *outcome)
 {
 	spv_set_int(counts, outcome, spv_get_int(counts, outcome, 0) + 1);
 }
+
+/**
+ * @brief Migrates a legacy file's notes into a workspace's knowledge.
+ *
+ * Note text is never part of the report. When applied, the marker file is
+ * written beside the legacy file.
+ *
+ * @param store         The knowledge store.
+ * @param workspace_id  Workspace the notes belong to.
+ * @param path          The legacy Markdown file; a missing one reports nothing found.
+ * @param apply         false counts only; true also creates the records.
+ * @return A dict with "file", "found", "applied", "counts" by outcome and
+ *         the "created" record ids; NULL with a pending error.
+ * @exception MemoryStoreError when the legacy file cannot be read.
+ * @exception KnowledgeError, SqliteError when a record cannot be stored.
+ * @exception OSError when the marker cannot be written.
+ */
 
 sp_val *knowledge_migration_migrate(struct knowledge_store *store, const char *workspace_id,
 				    const char *path, bool apply)

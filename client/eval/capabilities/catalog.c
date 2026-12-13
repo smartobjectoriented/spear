@@ -275,12 +275,29 @@ static void build(void)
 	}
 }
 
+/**
+ * @brief Gives the fifty tool declarations, the ten every case is answered from first.
+ *
+ * Built and checked on first use: fifty tools, fifty distinct names, and
+ * every case's target among the first ten.
+ *
+ * @return The shared list of dicts {"name", "description", "inputSchema"},
+ *         the schema being an object schema with "properties" and
+ *         "required"; not to be modified.
+ */
+
 const sp_val *catalog_tools(void)
 {
 	pthread_once(&once, build);
 
 	return tools;
 }
+
+/**
+ * @brief Gives the labelled discovery cases.
+ *
+ * @return The shared table (struct catalog_case *); not to be modified.
+ */
 
 const struct sp_vec *catalog_cases(void)
 {

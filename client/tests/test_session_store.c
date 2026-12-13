@@ -135,6 +135,12 @@ static void test_malformed_message(void)
 	sp_fs_rmtree(root, true);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(int argc, char **argv)
 {
 	sp_init();

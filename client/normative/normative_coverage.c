@@ -12,6 +12,12 @@
 #define SECTION_CITATION "§\\s*([A-Z]?\\d+(?:\\.\\d+)*)"
 #define QUOTE "[\"“]([^\"“”]{30,})[\"”]"
 
+/**
+ * @brief Creates an entry with the defaults.
+ *
+ * @return An entry whose texts are ""; record and origin are left to the caller.
+ */
+
 struct coverage_entry *coverage_entry_new(void)
 {
 	struct coverage_entry *self = SP_NEW(struct coverage_entry);
@@ -24,10 +30,23 @@ struct coverage_entry *coverage_entry_new(void)
 	return self;
 }
 
+/**
+ * @brief Gives the identity of the entry's provision.
+ *
+ * @param self  Entry.
+ * @return normative_coverage_instance_of() of its record.
+ */
+
 const char *coverage_entry_instance(const struct coverage_entry *self)
 {
 	return normative_coverage_instance_of(self->record);
 }
+
+/**
+ * @brief Creates an empty coverage set.
+ *
+ * @return A set without entries, not complete, with "" as its reason.
+ */
 
 struct coverage *coverage_new(void)
 {
@@ -64,15 +83,37 @@ static struct sp_vec *entries_of(const struct coverage *self, const char *origin
 	return found;
 }
 
+/**
+ * @brief Selects the entries the normative pass cited.
+ *
+ * @param self  Coverage set.
+ * @return Vector of struct coverage_entry * whose origin is NORMATIVE_COVERAGE_CITED.
+ */
+
 struct sp_vec *coverage_cited(const struct coverage *self)
 {
 	return entries_of(self, NORMATIVE_COVERAGE_CITED);
 }
 
+/**
+ * @brief Selects the entries structural closure added.
+ *
+ * @param self  Coverage set.
+ * @return Vector of struct coverage_entry * whose origin is NORMATIVE_COVERAGE_CLOSURE.
+ */
+
 struct sp_vec *coverage_added(const struct coverage *self)
 {
 	return entries_of(self, NORMATIVE_COVERAGE_CLOSURE);
 }
+
+/**
+ * @brief Gives the identity of a provision record.
+ *
+ * @param record  Provision record.
+ * @return Its instance identity as text; its printed key when it has no
+ *         instance identity.
+ */
 
 const char *normative_coverage_instance_of(const struct provision_record *record)
 {
@@ -86,6 +127,14 @@ const char *normative_coverage_instance_of(const struct provision_record *record
 
 	return provision_instance_id_str(identity);
 }
+
+/**
+ * @brief Tells whether a record is normative.
+ *
+ * @param record  Provision record.
+ * @return True when its effective force is a permission, a recommendation or
+ *         a requirement.
+ */
 
 bool normative_coverage_normative(const struct provision_record *record)
 {
@@ -182,6 +231,19 @@ static const struct provision_key *numbered(const struct provision_identity_key 
 	return provision && provision->ordinal ? provision : NULL;
 }
 
+/**
+ * @brief Indexes the records of a revision.
+ *
+ * Only declarations enter the lists, the tables and the sections; every
+ * record is filed under its printed key.
+ *
+ * @param records  Vector of struct provision_record *.
+ * @param units    List of the units the records come from (dicts with
+ *                 "source_id", "heading_path" and "unit_position"); may be
+ *                 empty or NULL.
+ * @return The universe.
+ */
+
 struct universe *universe_new(const struct sp_vec *records, const sp_val *units)
 {
 	struct universe *self = SP_NEW(struct universe);
@@ -222,6 +284,21 @@ struct universe *universe_new(const struct sp_vec *records, const sp_val *units)
 	return self;
 }
 
+/**
+ * @brief Finds the structural group a record is in.
+ *
+ * A numbered provision belongs to the list of its section, kind and immediate
+ * heading; a table row to its table.
+ *
+ * @param self     Universe.
+ * @param record   Provision record.
+ * @param parent   Receives a description of the group, "" when there is none.
+ * @param members  Receives the vector of struct provision_record * of the group,
+ *                 empty when there is none.
+ * @return NORMATIVE_COVERAGE_SAME_NORMATIVE_LIST or NORMATIVE_COVERAGE_SAME_TABLE;
+ *         NULL when the record is in no group.
+ */
+
 const char *universe_group(const struct universe *self, const struct provision_record *record,
 			   const char **parent, struct sp_vec **members)
 {
@@ -257,12 +334,31 @@ const char *universe_group(const struct universe *self, const struct provision_r
 	return NULL;
 }
 
+/**
+ * @brief Gives the normative declarations the store files under one section.
+ *
+ * @param self     Universe.
+ * @param section  Section number.
+ * @return Vector of struct provision_record *, empty when there is none.
+ */
+
 struct sp_vec *universe_in_section(const struct universe *self, const char *section)
 {
 	struct sp_vec *found = sp_map_get(self->sections, section);
 
 	return found ? found : sp_vec_new();
 }
+
+/**
+ * @brief Finds the records a stated identity names.
+ *
+ * An instance identity ("key@digest") matches exactly; a printed key matches
+ * only when it names exactly one instance. Anything else names none.
+ *
+ * @param self      Universe.
+ * @param identity  Instance identity or printed key.
+ * @return Vector of struct provision_record *, possibly empty.
+ */
 
 struct sp_vec *universe_resolve(const struct universe *self, const char *identity)
 {
@@ -288,6 +384,15 @@ struct sp_vec *universe_resolve(const struct universe *self, const char *identit
 
 	return found && found->len == 1 ? found : named;
 }
+
+/**
+ * @brief Gives the sort key of a record in document order.
+ *
+ * @param self    Universe.
+ * @param record  Provision record.
+ * @return List of the ordinal the document prints (0 when none), the position
+ *         of the record's unit and its source id, to compare with spv_cmp().
+ */
 
 sp_val *universe_order(const struct universe *self, const struct provision_record *record)
 {
@@ -330,6 +435,19 @@ static char *collapse(const char *text)
 {
 	return sp_join(" ", sp_split(sp_or(text, ""), NULL));
 }
+
+/**
+ * @brief Finds the provisions an answer cites by section and verbatim quotation.
+ *
+ * A provision without a printed label can only be cited as a section sign
+ * followed by a quotation. The quote settles which body is meant when its
+ * words, in order, are that body's own; each fragment of a quote shortened
+ * with an ellipsis counts on its own, and short fragments identify nothing.
+ *
+ * @param answer    Answer of the normative pass.
+ * @param universe  Records of the bound revision.
+ * @return Vector of struct provision_record *, each once, in order of discovery.
+ */
 
 struct sp_vec *normative_coverage_quoted(const char *answer, const struct universe *universe)
 {
@@ -433,6 +551,20 @@ static struct coverage_entry *entry_of(const struct provision_record *record,
 
 	return entry;
 }
+
+/**
+ * @brief Builds the coverage set: the cited provisions and their structural groups.
+ *
+ * Each cited provision brings the normative members of its list or table and,
+ * one step and never onward, the declarations its text names outright. A
+ * group or a closure over its limit is not absorbed and leaves the coverage
+ * incomplete, as does an empty citation.
+ *
+ * @param cited      Vector of struct provision_record * the answer cites.
+ * @param universe   Records of the bound revision.
+ * @param retrieved  Instance ids the normative pass looked at; may be NULL.
+ * @return The coverage set; NULL with a pending error on failure.
+ */
 
 struct coverage *normative_coverage_close(const struct sp_vec *cited,
 					  const struct universe *universe,
@@ -562,6 +694,13 @@ struct coverage *normative_coverage_close(const struct sp_vec *cited,
 	return coverage;
 }
 
+/**
+ * @brief Creates an applicability with the defaults.
+ *
+ * @return An applicability whose advisory is ""; status and basis are left to
+ *         the caller.
+ */
+
 struct applicability *applicability_new(void)
 {
 	struct applicability *self = SP_NEW(struct applicability);
@@ -592,6 +731,15 @@ static struct applicability *applicability_of(const char *status, const char *ba
 	return self;
 }
 
+/**
+ * @brief Tells how the user's request names a provision, if it does.
+ *
+ * @param objective  The request; NULL reads as empty.
+ * @param record     Provision record.
+ * @return "the request names ..." with the printed label or the section; ""
+ *         when the request names neither.
+ */
+
 const char *normative_coverage_named_by(const char *objective,
 					const struct provision_record *record)
 {
@@ -619,6 +767,23 @@ const char *normative_coverage_named_by(const char *objective,
 
 	return "";
 }
+
+/**
+ * @brief Decides an entry's applicability, from deterministic facts only.
+ *
+ * In order: what the project declares (contradictory declarations resolve
+ * nothing), a conformance check the project binds to the provision, then the
+ * wording of the request. A citation by the normative pass is recorded as
+ * advice and decides nothing.
+ *
+ * @param entry      Coverage entry.
+ * @param objective  The user's request.
+ * @param declared   Map from an instance id to the project's statements about
+ *                   it (struct sp_vec * of struct normative_coverage_statement *).
+ * @param bound      Map from an instance id to the ids of the project checks
+ *                   bound to it (struct sp_set *).
+ * @return The applicability.
+ */
 
 struct applicability *normative_coverage_decide(const struct coverage_entry *entry,
 						const char *objective,

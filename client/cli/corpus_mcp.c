@@ -16,6 +16,14 @@ SP_PROGRAM("spear-corpus-mcp", corpus_mcp_main)
 
 SP_EXC_DEFINE(corpus_mcp_ToolError, Exception);
 
+/**
+ * @brief Lists the protocol versions the server speaks, newest first.
+ *
+ * A client asking for a version not listed is answered with the first one.
+ *
+ * @return The versions.
+ */
+
 const struct sp_strv *corpus_mcp_protocol_versions(void)
 {
 	static struct sp_strv *versions;
@@ -25,6 +33,13 @@ const struct sp_strv *corpus_mcp_protocol_versions(void)
 
 	return versions;
 }
+
+/**
+ * @brief Describes the tools the server offers.
+ *
+ * @return A list of two tool definitions, each a dict with "name",
+ *         "description" and "inputSchema".
+ */
 
 sp_val *corpus_mcp_tools(void)
 {
@@ -71,6 +86,14 @@ sp_val *corpus_mcp_tools(void)
 
 	return spv_list_of(2, list_corpora, search_corpus);
 }
+
+/**
+ * @brief Reads the registry and opens the vector store.
+ *
+ * @param default_  Corpus searched when a call names none, or NULL.
+ * @return The index; NULL with a pending error on failure.
+ * @exception Exception when the vector store cannot be opened.
+ */
 
 struct corpus_index *corpus_index_new(const char *default_)
 {
@@ -144,6 +167,13 @@ static struct sp_strv *attached(struct corpus_index *self, const char *name)
 	return out;
 }
 
+/**
+ * @brief Lists the registered corpora that have an index.
+ *
+ * @param self  The index.
+ * @return Their names, sorted.
+ */
+
 struct sp_strv *corpus_index_names(struct corpus_index *self)
 {
 	struct sp_strv *out = sp_strv_new();
@@ -161,6 +191,17 @@ struct sp_strv *corpus_index_names(struct corpus_index *self)
 
 	return out;
 }
+
+/**
+ * @brief Describes each indexed corpus on one line.
+ *
+ * A line gives the name, the number of chunks, the indexed corpora searched
+ * along with it, and marks the default one.
+ *
+ * @param self  The index.
+ * @return The lines, or "(no indexed corpus)"; NULL with a pending error on
+ *         failure.
+ */
 
 char *corpus_index_describe(struct corpus_index *self)
 {
@@ -270,6 +311,19 @@ static char *locked_retrieve(struct corpus_index *self, const char *query, const
 	return context;
 }
 
+/**
+ * @brief Searches a corpus and the ones attached to it.
+ *
+ * @param self    The index.
+ * @param query   What to look for.
+ * @param corpus  Corpus name; NULL for the default one, or the only one.
+ * @param top_k   Breadth of the search (CORPUS_MCP_TOP_K by default).
+ * @return The matching chunks, cut at CORPUS_MCP_MAX_CHARS characters, or
+ *         "(no match)"; NULL with a pending error on failure.
+ * @exception corpus_mcp_ToolError when no corpus can be chosen, or the named
+ *            one has no index.
+ */
+
 char *corpus_index_search(struct corpus_index *self, const char *query, const char *corpus,
 			  int64_t top_k)
 {
@@ -310,10 +364,35 @@ char *corpus_index_search(struct corpus_index *self, const char *query, const ch
 	return context;
 }
 
+/**
+ * @brief Retrieves what a SPEAR turn retrieves for a request, unasked.
+ *
+ * The corpus and the ones attached to it, at the breadth a turn uses.
+ *
+ * @param self   The index.
+ * @param query  The request.
+ * @param name   Corpus name.
+ * @return The retrieved chunks, "" when nothing matched; NULL with a pending
+ *         error on failure.
+ * @exception KeyError when the corpus is not registered.
+ */
+
 char *corpus_index_context(struct corpus_index *self, const char *query, const char *name)
 {
 	return locked_retrieve(self, query, name, CORPUS_SEARCH_TOP_K);
 }
+
+/**
+ * @brief Runs one tool and returns its text.
+ *
+ * @param index      The index.
+ * @param name       The tool's name as the request gave it, of any kind.
+ * @param arguments  The call's arguments.
+ * @return The text; NULL with a pending error on failure.
+ * @exception corpus_mcp_ToolError when the tool is unknown, the arguments are
+ *            not an object or one of them is of the wrong kind, or the search
+ *            cannot be served.
+ */
 
 char *corpus_mcp_call_tool(struct corpus_index *index, const sp_val *name,
 			   const sp_val *arguments)
@@ -432,6 +511,18 @@ static const char *version(void)
 	return "0";
 }
 
+/**
+ * @brief Answers one JSON-RPC message.
+ *
+ * Serves initialize, ping, tools/list and tools/call. A failing tool is
+ * answered with a result marked "isError", not with a protocol error.
+ *
+ * @param index    The index.
+ * @param message  The decoded message, of any kind.
+ * @return The response; NULL when the message gets none (a notification, or
+ *         a response to a request this server never sends).
+ */
+
 sp_val *corpus_mcp_handle(struct corpus_index *index, const sp_val *message)
 {
 	const sp_val *method, *ident, *params;
@@ -512,6 +603,19 @@ sp_val *corpus_mcp_handle(struct corpus_index *index, const sp_val *message)
 	return error(ident, CORPUS_MCP_METHOD_NOT_FOUND, sp_fmt("method not found: %s", m));
 }
 
+/**
+ * @brief Answers newline-delimited JSON-RPC until the end of the input.
+ *
+ * Blank lines are skipped; a line that is not JSON is answered with a parse
+ * error. Each response is written on one line and flushed.
+ *
+ * @param index  The index.
+ * @param lines  Stream the requests are read from.
+ * @param out    Stream the responses are written to.
+ * @return 0 at the end of the input, -1 with a pending error.
+ * @exception OSError when a response cannot be written.
+ */
+
 int corpus_mcp_serve(struct corpus_index *index, FILE *lines, FILE *out)
 {
 	char *line;
@@ -546,6 +650,21 @@ int corpus_mcp_serve(struct corpus_index *index, FILE *lines, FILE *out)
 
 	return sp_err() ? -1 : 0;
 }
+
+/**
+ * @brief Entry point of the spear-mcp program.
+ *
+ * `--corpus NAME` (or SPEAR_MCP_CORPUS) sets the default corpus; without one
+ * it is the corpus the server was started in, if indexed. `--context` also
+ * answers the prompt hook on the user's socket. The standard output carries
+ * the protocol alone: everything else printed by the process goes to the
+ * standard error stream.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return The exit status: 0, or 2 when --corpus has no value or names a
+ *         corpus without index.
+ */
 
 int corpus_mcp_main(int argc, char **argv)
 {

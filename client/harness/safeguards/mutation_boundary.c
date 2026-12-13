@@ -39,10 +39,25 @@ struct signature {
 	uint64_t ino;
 };
 
+/**
+ * @brief The effect's wire value: "changed", "noop", "failed", "partial" or "unverified".
+ *
+ * @param effect  Effect to name.
+ * @return A static string.
+ */
+
 const char *mutation_effect_str(enum mutation_effect effect)
 {
 	return effect_names[effect];
 }
+
+/**
+ * @brief Reads an effect from its wire value.
+ *
+ * @param value   Text to read; NULL matches nothing.
+ * @param effect  Receives the effect when the text names one.
+ * @return false when the text names no effect, and then *effect is untouched.
+ */
 
 bool mutation_effect_parse(const char *value, enum mutation_effect *effect)
 {
@@ -62,6 +77,18 @@ bool mutation_effect_parse(const char *value, enum mutation_effect *effect)
 	return false;
 }
 
+/**
+ * @brief Builds an outcome.
+ *
+ * @param effect           What was observed.
+ * @param path             File the mutation aimed at.
+ * @param observed         Whether the file's content was seen to change.
+ * @param detail           Explanation; NULL reads as "", the default.
+ * @param recovery_failed  Whether recording the effect for recovery failed;
+ *                         false by default.
+ * @return The outcome.
+ */
+
 struct mutation_outcome *mutation_outcome_new(enum mutation_effect effect, const char *path,
 					      bool observed, const char *detail,
 					      bool recovery_failed)
@@ -76,6 +103,17 @@ struct mutation_outcome *mutation_outcome_new(enum mutation_effect effect, const
 
 	return self;
 }
+
+/**
+ * @brief Whether the outcome may be reported as a completed mutation.
+ *
+ * Only a CHANGED or NOOP effect whose recovery was recorded. The observed
+ * change of any other outcome stays visible to recovery, but it is never a
+ * completion.
+ *
+ * @param self  Outcome to read.
+ * @return true for a completion.
+ */
 
 bool mutation_outcome_verified(const struct mutation_outcome *self)
 {
@@ -193,6 +231,19 @@ static const char *consume_io_error(void)
 
 	return error;
 }
+
+/**
+ * @brief Runs a mutation, then reports whether the file was observed to change.
+ *
+ * With no intended bytes to check against, the change itself is the only
+ * claim success may rest on. A failure text with the file observed changed
+ * is a PARTIAL: the applier said no, and the file moved anyway.
+ *
+ * @param path  File the mutation aims at.
+ * @param raw   The mutation.
+ * @param ctx   Context handed to raw.
+ * @return The outcome; NULL with the pending error raw left, whatever it is.
+ */
 
 struct mutation_outcome *mutation_boundary_observe_change(const char *path,
 							  mutation_boundary_change_fn raw,
@@ -345,6 +396,26 @@ static struct mutation_outcome *write_verified(const char *path, const struct sp
 	return mutation_outcome_new(MUTATION_EFFECT_UNVERIFIED, path, observed, detail, false);
 }
 
+/**
+ * @brief Runs a write of text, then verifies the file from the disk.
+ *
+ * Parent directories, encodings and newline handling stay the caller's;
+ * nothing is added between the caller and the disk. An OSError or a
+ * UnicodeError left by raw_write is consumed and becomes the detail of a
+ * FAILED or PARTIAL outcome.
+ *
+ * @param path       File the write aims at.
+ * @param intended   Exact text the file must hold afterwards; NULL when it
+ *                   is unknown and only observation counts.
+ * @param raw_write  The real I/O.
+ * @param ctx        Context handed to raw_write.
+ * @param opts       How the text is encoded; NULL = defaults.
+ * @return The outcome; NULL with a pending error when raw_write left one of
+ *         another kind, or when the text cannot be encoded.
+ * @exception LookupError when opts names an unknown encoding.
+ * @exception UnicodeEncodeError when the text does not fit the encoding.
+ */
+
 struct mutation_outcome *
 mutation_boundary_write_and_verify(const char *path, const char *intended,
 				   mutation_boundary_io_fn raw_write, void *ctx,
@@ -353,12 +424,42 @@ mutation_boundary_write_and_verify(const char *path, const char *intended,
 	return write_verified(path, NULL, intended, opts, raw_write, ctx);
 }
 
+/**
+ * @brief The same for intended content given as exact bytes.
+ *
+ * For content that is not text, or that holds a NUL byte.
+ *
+ * @param path       File the write aims at.
+ * @param intended   Exact bytes the file must hold afterwards; NULL when
+ *                   they are unknown and only observation counts.
+ * @param raw_write  The real I/O.
+ * @param ctx        Context handed to raw_write.
+ * @return The outcome; NULL with a pending error when raw_write left one
+ *         that is neither an OSError nor a UnicodeError.
+ */
+
 struct mutation_outcome *
 mutation_boundary_write_and_verify_bytes(const char *path, const struct sp_bytes *intended,
 					 mutation_boundary_io_fn raw_write, void *ctx)
 {
 	return write_verified(path, intended, NULL, NULL, raw_write, ctx);
 }
+
+/**
+ * @brief Runs a deletion, then verifies the path's absence from the disk.
+ *
+ * An OSError or a UnicodeError left by raw_delete is consumed and becomes
+ * the detail of a FAILED or PARTIAL outcome when the path is still there.
+ *
+ * @param path        Path the deletion aims at; a dangling link counts as present.
+ * @param raw_delete  The real I/O.
+ * @param ctx         Context handed to raw_delete.
+ * @param tree        true for a recursive removal, whose failure can leave
+ *                    part of the tree gone: a PARTIAL, never a plain FAILED.
+ *                    false by default.
+ * @return The outcome; NULL with a pending error when raw_delete left one of
+ *         another kind.
+ */
 
 struct mutation_outcome *mutation_boundary_delete_and_verify(const char *path,
 							     mutation_boundary_io_fn raw_delete,

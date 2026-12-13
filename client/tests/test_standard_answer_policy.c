@@ -97,6 +97,12 @@ static void test_turn(void)
 		      "raw_answer,evidence_guarded_answer");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

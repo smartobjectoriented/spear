@@ -54,6 +54,12 @@ static void test_classify(void)
 		      "invalid_tool_arguments");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

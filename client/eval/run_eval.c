@@ -18,6 +18,12 @@
 
 SP_PROGRAM("spear-run-eval", run_eval_main)
 
+/**
+ * @brief Gives the directory of the eval programs in the application tree.
+ *
+ * @return The eval directory.
+ */
+
 const char *run_eval_here(void)
 {
 	static const char *here;
@@ -216,6 +222,19 @@ static int run(const char *coll_name, const char *questions_file, const char *ou
 
 	return 0;
 }
+
+/**
+ * @brief Entry point of the retrieval eval.
+ *
+ * Options: --collection NAME, --questions FILE, --json FILE. Prints the
+ * recall per question class and overall, the latency, and the misses;
+ * --json also writes one row per question.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return 0 on success, 1 when the collection or the question set is not
+ *         named or the run fails.
+ */
 
 int run_eval_main(int argc, char **argv)
 {

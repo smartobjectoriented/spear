@@ -19,6 +19,13 @@
 
 static const char safe_value_re[] = "^[A-Za-z0-9_.+:/ -]{0,240}$";
 
+/**
+ * @brief The text value of a readiness state, as stored in reports.
+ *
+ * @param state  The state.
+ * @return The value, e.g. "READY".
+ */
+
 const char *remote_readiness_state_str(enum remote_readiness_state state)
 {
 	switch (state) {
@@ -34,6 +41,13 @@ const char *remote_readiness_state_str(enum remote_readiness_state state)
 
 	return "UNKNOWN";
 }
+
+/**
+ * @brief The text value of a diagnosis, as stored in reports.
+ *
+ * @param diagnosis  The diagnosis.
+ * @return The value, e.g. "host_key_failure".
+ */
 
 const char *ssh_diagnosis_str(enum ssh_diagnosis diagnosis)
 {
@@ -59,6 +73,16 @@ const char *ssh_diagnosis_str(enum ssh_diagnosis diagnosis)
 	return "ssh_configuration_failure";
 }
 
+/**
+ * @brief Builds an environment with the optional fields at their defaults.
+ *
+ * @param host                    SSH host alias.
+ * @param remote_root             Training root on the host.
+ * @param interpreter_executable  Interpreter of the training tools.
+ * @param axolotl_executable      The axolotl program.
+ * @return The environment.
+ */
+
 struct remote_training_environment *
 remote_training_environment_new(const char *host, const char *remote_root,
 				const char *interpreter_executable,
@@ -74,6 +98,13 @@ remote_training_environment_new(const char *host, const char *remote_root,
 
 	return self;
 }
+
+/**
+ * @brief Takes the environment out of an execution configuration.
+ *
+ * @param value  The execution configuration.
+ * @return The environment, all eight fields copied.
+ */
 
 struct remote_training_environment *
 remote_training_environment_from_configuration(
@@ -92,6 +123,17 @@ remote_training_environment_from_configuration(
 	return self;
 }
 
+/**
+ * @brief Builds a report at the current schema version.
+ *
+ * @param state       Readiness state value.
+ * @param reasons     Reasons; kept, not copied. NULL for none.
+ * @param checks      Dict of checks; kept, not copied.
+ * @param host        The host probed.
+ * @param checked_at  When, ISO 8601.
+ * @return The report.
+ */
+
 struct remote_readiness_report *remote_readiness_report_new(const char *state,
 							    struct sp_strv *reasons,
 							    sp_val *checks, const char *host,
@@ -108,6 +150,14 @@ struct remote_readiness_report *remote_readiness_report_new(const char *state,
 
 	return self;
 }
+
+/**
+ * @brief The report as a JSON-ready dict.
+ *
+ * @param self  The report.
+ * @return A fresh dict with the keys state, reasons, checks, host,
+ *         checked_at, schema_version, in that order; checks is copied deeply.
+ */
 
 sp_val *remote_readiness_report_to_val(const struct remote_readiness_report *self)
 {
@@ -162,6 +212,17 @@ static int schema_int(const sp_val *value, int64_t *out)
 			    "or a real number");
 }
 
+/**
+ * @brief Reads a report back from its dict form.
+ *
+ * @param value  The dict, as remote_readiness_report_to_val() wrote it.
+ * @return The report; NULL with a pending error.
+ * @exception ValueError when the schema version is not the current one, or
+ *            is not a number.
+ * @exception KeyError when state, host or checked_at is absent.
+ * @exception TypeError when reasons or checks has the wrong shape.
+ */
+
 struct remote_readiness_report *remote_readiness_report_from_val(const sp_val *value)
 {
 	struct sp_strv *reasons = sp_strv_new();
@@ -212,6 +273,15 @@ struct remote_readiness_report *remote_readiness_report_from_val(const sp_val *v
 					   spv_to_str(spv_get(value, "checked_at")));
 }
 
+/**
+ * @brief Builds a local report.
+ *
+ * @param checks   Dict of checks; kept, not copied.
+ * @param state    Readiness state value.
+ * @param reasons  Reasons; kept, not copied. NULL for none.
+ * @return The report.
+ */
+
 struct local_doctor_report *local_doctor_report_new(sp_val *checks, const char *state,
 						    struct sp_strv *reasons)
 {
@@ -223,6 +293,14 @@ struct local_doctor_report *local_doctor_report_new(sp_val *checks, const char *
 
 	return self;
 }
+
+/**
+ * @brief The report as a JSON-ready dict.
+ *
+ * @param self  The report.
+ * @return A fresh dict with the keys checks, state, reasons, in that order;
+ *         checks is copied deeply.
+ */
 
 sp_val *local_doctor_report_to_val(const struct local_doctor_report *self)
 {
@@ -309,6 +387,18 @@ static enum ssh_diagnosis diagnose_error(const char *stderr_text, int64_t return
 
 	return returncode ? SSH_DIAGNOSIS_REMOTE_SHELL_FAILURE : SSH_DIAGNOSIS_OK;
 }
+
+/**
+ * @brief Builds a probe of the configured training host.
+ *
+ * @param configuration  The execution configuration; validated here.
+ * @param runner         Runs the ssh commands; NULL for the real runner.
+ * @param timeout        Connection bound in seconds, clamped to [2, 30] so a
+ *                       diagnostic never hangs the terminal; pass
+ *                       REMOTE_READINESS_SSH_REMOTE_PROBE_TIMEOUT by default.
+ * @return The probe; NULL with a pending error.
+ * @exception TrainingLauncherError when the configuration is invalid.
+ */
 
 struct ssh_remote_probe *
 ssh_remote_probe_new(const struct training_execution_configuration *configuration,
@@ -412,6 +502,21 @@ static void set_detail(sp_val **detail, const char *text)
 	if (detail)
 		*detail = spv_dict_of("detail", spv_str(text), NULL);
 }
+
+/**
+ * @brief Tells why SSH works or not, without running anything remote but `true`.
+ *
+ * The alias is first resolved without connecting, which separates a host
+ * that is not configured from one that is unreachable.
+ *
+ * @param self    The probe.
+ * @param detail  Receives a dict {"detail": text} explaining the diagnosis;
+ *                may be NULL.
+ * @return The diagnosis; SSH_DIAGNOSIS_CONFIGURATION_FAILURE with a pending
+ *         error on an unexpected failure, so test sp_err().
+ * @exception Whatever the runner raises besides TimeoutError and OSError,
+ *            which are diagnoses.
+ */
 
 enum ssh_diagnosis ssh_remote_probe_diagnose_ssh(struct ssh_remote_probe *self, sp_val **detail)
 {
@@ -810,6 +915,19 @@ static struct remote_readiness_report *unknown_report(struct ssh_remote_probe *s
 					   self->configuration->host, now());
 }
 
+/**
+ * @brief One bounded probe of the training host, returning a fail-closed verdict.
+ *
+ * Without SSH the verdict is UNKNOWN rather than BLOCKED: the host was never
+ * examined. Otherwise every reason is collected before the verdict is
+ * formed, and only the reasons that make a launch impossible block it.
+ *
+ * @param self  The probe.
+ * @return The report; NULL with a pending error.
+ * @exception TrainingLauncherError when a configured value is unsafe to pass
+ *            to the remote script.
+ */
+
 struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe *self)
 {
 	static const char *const modules[] = { "torch", "transformers", "peft", "bitsandbytes" };
@@ -968,6 +1086,21 @@ struct remote_readiness_report *ssh_remote_probe_inspect(struct ssh_remote_probe
 	return remote_readiness_report_new(state, sp_strv_unique(reasons), checks, c->host, now());
 }
 
+/**
+ * @brief What can be established without leaving this machine.
+ *
+ * A store that has never been used is reported as not yet created rather
+ * than missing: its absence blocks nothing.
+ *
+ * @param store           The training store.
+ * @param training_root   Root holding the bundles and jobs directories.
+ * @param configuration   The execution configuration, or NULL to report on
+ *                        the defaults.
+ * @param model_revision  Pinned model revision overriding the configured
+ *                        one, or NULL.
+ * @return The report. An invalid configuration is reported in it, not raised.
+ */
+
 struct local_doctor_report *
 remote_readiness_local_doctor(struct training_store *store, const char *training_root,
 			      const struct training_execution_configuration *configuration,
@@ -1035,6 +1168,15 @@ remote_readiness_local_doctor(struct training_store *store, const char *training
 		reasons);
 }
 
+/**
+ * @brief Reads the cached verdict of the store.
+ *
+ * @param store  The training store.
+ * @return The report; NULL, with no error pending, when the file is absent,
+ *         unreadable, malformed or of another schema: no verdict is
+ *         available and the launch gate stays closed.
+ */
+
 struct remote_readiness_report *
 remote_readiness_load_cached_remote_readiness(struct training_store *store)
 {
@@ -1058,6 +1200,16 @@ remote_readiness_load_cached_remote_readiness(struct training_store *store)
 	return report;
 }
 
+/**
+ * @brief Reads the cached verdict of the store rooted at a directory.
+ *
+ * Same as remote_readiness_load_cached_remote_readiness() for a caller that
+ * holds the store's path and not the store; nothing is created.
+ *
+ * @param root  The store's root directory; resolved to an absolute path.
+ * @return The report, or NULL with no error pending.
+ */
+
 struct remote_readiness_report *remote_readiness_load_cached_remote_readiness_at(const char *root)
 {
 	struct training_store shim = { 0 };
@@ -1070,11 +1222,37 @@ struct remote_readiness_report *remote_readiness_load_cached_remote_readiness_at
 	return remote_readiness_load_cached_remote_readiness(&shim);
 }
 
+/**
+ * @brief Writes the verdict to the store, atomically and durably.
+ *
+ * The file is remote-readiness.json under the store's root: compact JSON
+ * with sorted keys and a final newline, mode 0600, written to a temporary
+ * file, synced, then renamed, so a reader sees the whole previous verdict or
+ * the whole new one.
+ *
+ * @param store   The training store.
+ * @param report  The verdict.
+ * @return The path written; NULL with a pending error.
+ * @exception OSError when the file cannot be written.
+ */
+
 char *remote_readiness_save_remote_readiness(struct training_store *store,
 					     const struct remote_readiness_report *report)
 {
 	return remote_readiness_save_remote_readiness_at(store->root, report);
 }
+
+/**
+ * @brief Writes the verdict under a store root given as a path.
+ *
+ * Same as remote_readiness_save_remote_readiness() for a caller that holds
+ * the store's path and not the store.
+ *
+ * @param root    The store's root directory; resolved to an absolute path.
+ * @param report  The verdict.
+ * @return The path written; NULL with a pending error.
+ * @exception OSError when the file cannot be written.
+ */
 
 char *remote_readiness_save_remote_readiness_at(const char *root,
 						const struct remote_readiness_report *report)

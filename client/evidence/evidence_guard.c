@@ -262,6 +262,12 @@ static char *tail(const char *label)
 					  (int64_t)words->len));
 }
 
+/**
+ * @brief Creates an empty ledger.
+ *
+ * @return The ledger.
+ */
+
 struct evidence_ledger *evidence_ledger_new(void)
 {
 	struct evidence_ledger *self = SP_NEW(struct evidence_ledger);
@@ -322,6 +328,16 @@ static void append_new(sp_val *list, sp_val *value)
 	if (!spv_contains(list, value))
 		spv_append(list, value);
 }
+
+/**
+ * @brief Reads one result of the structure tool. The payload is not modified.
+ *
+ * @param self     Ledger to extend.
+ * @param payload  Parsed result; anything but a dict contributes nothing.
+ * @return `self`; NULL with a pending error on failure.
+ * @exception AttributeError, KeyError when an entry of the payload does not
+ *            have the shape the structure tool gives.
+ */
 
 struct evidence_ledger *evidence_ledger_observe(struct evidence_ledger *self,
 						const sp_val *payload)
@@ -415,6 +431,18 @@ struct evidence_ledger *evidence_ledger_observe(struct evidence_ledger *self,
 }
 
 static void record_fact(struct evidence_ledger *self, struct normative_fact *fact);
+
+/**
+ * @brief Reads one result of the fetch tool. The payload is not modified.
+ *
+ * Only what the requirement says is stored. A length without an offset stays
+ * a length: deriving the offset from the record's spare octets is arithmetic
+ * about a hole, not an assignment.
+ *
+ * @param self     Ledger to extend.
+ * @param payload  Parsed result.
+ * @return `self`; NULL with a pending error on failure.
+ */
 
 struct evidence_ledger *evidence_ledger_observe_fetch(struct evidence_ledger *self,
 						      const sp_val *payload)
@@ -513,6 +541,15 @@ static void record_fact(struct evidence_ledger *self, struct normative_fact *fac
 	}
 }
 
+/**
+ * @brief Reads the diagram cells behind one fetched unit. Nothing is derived.
+ *
+ * @param self   Ledger to extend.
+ * @param cells  The cells, struct cell * of standard/diagram_geometry; NULL
+ *               for none.
+ * @return `self`.
+ */
+
 struct evidence_ledger *evidence_ledger_observe_cells(struct evidence_ledger *self,
 						      const struct sp_vec *cells)
 {
@@ -566,6 +603,14 @@ static void add_positioned(const struct evidence_ledger *self, struct sp_set *co
 	}
 }
 
+/**
+ * @brief Collects the octets the evidence actually places.
+ *
+ * @param self  Ledger to ask.
+ * @return The octet indexes of every field with an offset and a length, each
+ *         as decimal text.
+ */
+
 struct sp_set *evidence_ledger_positioned_octets(const struct evidence_ledger *self)
 {
 	struct sp_set *covered = sp_set_new();
@@ -574,6 +619,13 @@ struct sp_set *evidence_ledger_positioned_octets(const struct evidence_ledger *s
 
 	return covered;
 }
+
+/**
+ * @brief Tells whether the ledger holds any structural fact.
+ *
+ * @param self  Ledger to ask.
+ * @return true when a field, a label, a record or a cell was observed.
+ */
 
 bool evidence_ledger_knows_anything(const struct evidence_ledger *self)
 {
@@ -1081,6 +1133,21 @@ static sp_val *octet_violations(const char *text, const struct evidence_ledger *
 
 static sp_val *cell_violations(const char *text, const struct evidence_ledger *ledger);
 
+/**
+ * @brief Finds the unsupported concrete structural claims in a finished answer.
+ *
+ * A label bound to a bit range, a width or an octet position is checked
+ * against the ledger; a range described as a hole ("bits 31..16 remain
+ * unclaimed") is an arithmetic observation and is left alone. A ledger that
+ * knows nothing judges nothing.
+ *
+ * @param answer  Answer to read, markdown included; NULL reads as "".
+ * @param ledger  What the evidence established.
+ * @return A list of dicts, each a claim ("label", "kind", "detail", "span" as
+ *         [start, end] in code points, and what its kind carries) with the
+ *         "reason" it is refused. NULL with a pending error on failure.
+ */
+
 sp_val *evidence_guard_validate(const char *answer, const struct evidence_ledger *ledger)
 {
 	char *text = readable(answer);
@@ -1536,6 +1603,14 @@ static sp_val *octet_violations(const char *text, const struct evidence_ledger *
 	return found;
 }
 
+/**
+ * @brief Lists the members with no stated offset whose position the constraints force.
+ *
+ * @param ledger  What the evidence established.
+ * @return A dict: key -> [low, high], the only octet interval the member's
+ *         stated length can occupy. NULL with a pending error on failure.
+ */
+
 sp_val *evidence_guard_entailed_octets(const struct evidence_ledger *ledger)
 {
 	sp_val *total = spv_get(ledger->record, "octets");
@@ -1797,6 +1872,15 @@ static int index_order(const void *a, const void *b, void *ctx)
 	return spv_cmp(spv_at(a, 0), spv_at(b, 0));
 }
 
+/**
+ * @brief Writes a grounded partial answer: what is established, what is not, and why.
+ *
+ * @param ledger      What the evidence established.
+ * @param violations  What evidence_guard_validate() found; not read.
+ * @return The rendering, several lines without a final newline; NULL with a
+ *         pending error on failure.
+ */
+
 char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
 				    const sp_val *violations)
 {
@@ -1951,6 +2035,20 @@ char *evidence_guard_safe_rendering(const struct evidence_ledger *ledger,
 	return sp_join("\n", lines);
 }
 
+/**
+ * @brief Tells which path allowed or refused every octet placement in the answer.
+ *
+ * Three outcomes: the evidence states the position; it does not, but the
+ * established constraints leave exactly one interval the claim could occupy;
+ * or neither, and the claim is rejected.
+ *
+ * @param answer  Answer to read; NULL reads as "".
+ * @param ledger  What the evidence established.
+ * @return A list of dicts: "label", "detail", "path", "reason" and "proof"
+ *         (None unless the placement was entailed). NULL with a pending
+ *         error on failure.
+ */
+
 sp_val *evidence_guard_explain(const char *answer, const struct evidence_ledger *ledger)
 {
 	sp_val *paths = octet_paths(readable(answer), ledger);
@@ -1969,6 +2067,15 @@ sp_val *evidence_guard_explain(const char *answer, const struct evidence_ledger 
 
 	return found;
 }
+
+/**
+ * @brief Gives the answer, or a grounded replacement, plus what was found.
+ *
+ * @param answer  Answer to guard; handed back untouched, NULL included, when
+ *                nothing is found.
+ * @param ledger  What the evidence established.
+ * @return The decision; NULL with a pending error on failure.
+ */
 
 struct evidence_guard_guard_result *evidence_guard_guard(const char *answer,
 							 const struct evidence_ledger *ledger)

@@ -67,6 +67,12 @@ static void test_expand(void)
 	SP_EXPECT_STR(sp_json_dumps(provenance), "{}");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

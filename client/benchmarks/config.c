@@ -8,6 +8,12 @@
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static struct sp_map *configurations;
 
+/**
+ * @brief Builds the configuration with every part on, named "full".
+ *
+ * @return A new configuration the caller may adjust before sharing it.
+ */
+
 struct ablation_config *ablation_config_new(void)
 {
 	struct ablation_config *self = SP_NEW(struct ablation_config);
@@ -23,6 +29,13 @@ struct ablation_config *ablation_config_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Gives the configuration as a dict, for a manifest row.
+ *
+ * @param self  The configuration.
+ * @return A dict with the eight fields under their names, in declaration order.
+ */
 
 sp_val *ablation_config_to_val(const struct ablation_config *self)
 {
@@ -96,12 +109,29 @@ static void build(void)
 	sp_map_set(configurations, config->name, config);
 }
 
+/**
+ * @brief Gives the named configurations a campaign can select.
+ *
+ * In order: full, production-default, no-explorer, no-reviewer, no-planning,
+ * no-compaction, full-tools, no-memory, no-repair.
+ *
+ * @return The shared table, name -> struct ablation_config *; not to be modified.
+ */
+
 const struct sp_map *config_configurations(void)
 {
 	pthread_once(&once, build);
 
 	return configurations;
 }
+
+/**
+ * @brief Looks a configuration up by name.
+ *
+ * @param name  One of the keys of config_configurations().
+ * @return The shared configuration; NULL with a pending error when unknown.
+ * @exception ValueError "unknown benchmark configuration: <name>".
+ */
 
 const struct ablation_config *config_get_configuration(const char *name)
 {

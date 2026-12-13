@@ -11,6 +11,12 @@
 
 SP_PROGRAM("spear-logo-proof", proof_main)
 
+/**
+ * @brief The proof page, every "{i}" standing for the image directory's URI.
+ *
+ * @return The HTML template.
+ */
+
 const char *proof_html(void)
 {
 	return "<!doctype html><meta charset=\"utf-8\"><style>\n"
@@ -55,6 +61,14 @@ const char *proof_html(void)
 	       "<img src=\"{i}/spear-favicon.svg\" height=\"16\"></div>\n"
 	       " <div class=\"b d\"><img src=\"{i}/spear-favicon.svg\" height=\"32\"></div></div>\n";
 }
+
+/**
+ * @brief Program entry: writes the page, screenshots it, removes the page.
+ *
+ * @param argc  Argument count (arguments are ignored).
+ * @param argv  Arguments.
+ * @return 0, or 1 when the page cannot be written or the browser fails.
+ */
 
 int proof_main(int argc, char **argv)
 {

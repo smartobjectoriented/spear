@@ -113,6 +113,12 @@ static const struct claim CLAIMS[] = {
 
 #define N_CLAIMS (sizeof(CLAIMS) / sizeof(CLAIMS[0]))
 
+/**
+ * @brief The tools whose call writes a file: "patch" and "write_file".
+ *
+ * @return The names, in declaration order; never NULL.
+ */
+
 const struct sp_strv *verdict_write_tools(void)
 {
 	static struct sp_strv *tools;
@@ -122,6 +128,12 @@ const struct sp_strv *verdict_write_tools(void)
 
 	return tools;
 }
+
+/**
+ * @brief Allocates a verdict with an empty state, no changed file and no reason.
+ *
+ * @return The verdict, for the caller to fill.
+ */
 
 struct verdict *verdict_new(void)
 {
@@ -133,6 +145,15 @@ struct verdict *verdict_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Allocates an evidence record with the defaults.
+ *
+ * The name is empty, nothing changed, there is no command, no exit status and
+ * no observation of what was written.
+ *
+ * @return The record, for the caller to fill.
+ */
 
 struct verdict_evidence *verdict_evidence_new(void)
 {
@@ -220,6 +241,20 @@ static sp_val *json_dict(const char *text)
 
 	return spv_is_dict(data) ? data : NULL;
 }
+
+/**
+ * @brief Reads one tool record as evidence.
+ *
+ * Taken from the record's own fields and metadata, never from a rendering of
+ * it.
+ *
+ * @param record  The record the host was given after the call.
+ * @param label   Names each path; NULL keeps the paths as they are.
+ * @param ctx     Context of label.
+ * @return The evidence; NULL with a pending error on failure.
+ * @exception ValueError when the metadata's "written" entry is not a list of
+ *            (stage, path) pairs.
+ */
 
 struct verdict_evidence *verdict_evidence(const struct tool_record *record, verdict_label_fn label,
 					  void *ctx)
@@ -310,6 +345,13 @@ struct verdict_evidence *verdict_evidence(const struct tool_record *record, verd
 	return ev;
 }
 
+/**
+ * @brief Every file the turn changed, in the order it first changed.
+ *
+ * @param log  The turn's struct verdict_evidence, in call order.
+ * @return The files, each once.
+ */
+
 struct sp_strv *verdict_changed_files(const struct sp_vec *log)
 {
 	struct sp_strv *files = sp_strv_new();
@@ -328,10 +370,25 @@ struct sp_strv *verdict_changed_files(const struct sp_vec *log)
 	return files;
 }
 
+/**
+ * @brief Tells whether a path's change is a build's side effect, not a source change.
+ *
+ * Covers the control plane's generated trees and the usual tool caches.
+ *
+ * @param path  A path, relative or absolute.
+ * @return true for a generated path.
+ */
+
 bool verdict_generated_path(const char *path)
 {
 	return sp_re_search_p(GENERATED, 0, path) != NULL;
 }
+
+/**
+ * @brief Allocates a check with empty strings, not passed, epoch and index 0.
+ *
+ * @return The check, for the caller to fill.
+ */
 
 struct check *check_new(void)
 {
@@ -499,6 +556,25 @@ static const char *in_tree(const char *path, const char *root)
 	return NULL;
 }
 
+/**
+ * @brief Names the files a command's stages write, each at the last stage that names it.
+ *
+ * Each path is absolute, resolved from where its stage runs. The last stage
+ * is the cautious one: a write seen after the command is placed after every
+ * check that ran before that stage. A directory change the parse cannot
+ * resolve to where the shell goes leaves the whole observation inconclusive:
+ * one inside a conditional or a loop, one that may fail and still let the
+ * next stage run, and one whose operand walks ".." through a symlink.
+ *
+ * @param command  The shell command.
+ * @param cwd      Directory the command starts in; NULL or "" when unknown.
+ * @return A vector of struct verdict_write_target, possibly empty; NULL, with
+ *         no pending error, when a destination cannot be named or more than
+ *         VERDICT_WATCHED_TARGETS are. NULL with a pending error when a
+ *         symbolic link on the way could not be read.
+ * @exception OSError when a symbolic link cannot be read.
+ */
+
 struct sp_vec *verdict_write_targets(const char *command, const char *cwd)
 {
 	char *stripped = command_policy_strip_heredoc_bodies(command);
@@ -602,6 +678,8 @@ struct sp_vec *verdict_write_targets(const char *command, const char *cwd)
 	return result;
 }
 
+static bool has_any(const struct sp_strv *args, ...) __attribute__((sentinel));
+
 /**
  * @brief Tells whether any of the flags given is set.
  *
@@ -609,8 +687,6 @@ struct sp_vec *verdict_write_targets(const char *command, const char *cwd)
  * @param ...   Flags to look for, ended by NULL.
  * @return true when one of the flags is among the words.
  */
-
-static bool has_any(const struct sp_strv *args, ...) __attribute__((sentinel));
 
 static bool has_any(const struct sp_strv *args, ...)
 {
@@ -770,6 +846,25 @@ static bool is_generated(verdict_generated_fn generated, void *ctx, const char *
 {
 	return generated ? generated(ctx, path) : verdict_generated_path(path);
 }
+
+/**
+ * @brief Walks the log into its source epochs, its checks and its changed source files.
+ *
+ * A check proves the state the tree was in when it ran, and no later one:
+ * every successful change to delivered source opens a new source epoch. A
+ * refused call changes nothing. A command's own writes move the epoch at the
+ * stage that makes them, so an edit followed by a build in one command is
+ * validated by it, and a build followed by an edit is not.
+ *
+ * @param log        The turn's struct verdict_evidence, in call order.
+ * @param generated  Tells build outputs from source; NULL uses verdict_generated_path().
+ * @param ctx        Context of generated.
+ * @param root       The tree's root, to tell writes inside it; NULL or "" when unknown.
+ * @param epoch      Receives the final source epoch; may be NULL.
+ * @param checks     Receives the struct check found, in order; may be NULL.
+ * @param changed    Receives the source files changed, each once; may be NULL.
+ * @return 0.
+ */
 
 int verdict_timeline(const struct sp_vec *log, verdict_generated_fn generated, void *ctx,
 		     const char *root, int64_t *epoch_out, struct sp_vec **checks_out,
@@ -1014,6 +1109,15 @@ static bool shown(const struct sp_vec *checks, const struct claim *claim)
 	return position >= claim->n_needs;
 }
 
+/**
+ * @brief Lists every verifying command after the last change, and whether it passed.
+ *
+ * @param log     The turn's struct verdict_evidence, in call order.
+ * @param policy  Classifies the commands; NULL uses a policy without hints.
+ * @return A vector of struct agent_verification_run, in order: passed means
+ *         not refused, not timed out, and exited 0.
+ */
+
 struct sp_vec *verdict_verification_runs(const struct sp_vec *log,
 					 const struct verification_policy *policy)
 {
@@ -1051,6 +1155,18 @@ struct sp_vec *verdict_verification_runs(const struct sp_vec *log,
 
 	return runs;
 }
+
+/**
+ * @brief Writes the compact text of one call for the transcript and the tool log.
+ *
+ * A display ("OK: <path> updated", "(exit N)", "ERROR: ..."): its head is
+ * cut to 200 characters, so nothing is decided from it.
+ *
+ * @param record  The record the host was given after the call.
+ * @param label   Names the changed path shown; NULL keeps it as it is.
+ * @param ctx     Context of label.
+ * @return The entry.
+ */
 
 char *verdict_canonical_entry(const struct tool_record *record, verdict_label_fn label, void *ctx)
 {
@@ -1113,6 +1229,12 @@ char *verdict_canonical_entry(const struct tool_record *record, verdict_label_fn
 	return sp_fmt("%s\n%s", head, sp_cpslice(sp_or(record->result, ""), 0, 400));
 }
 
+/**
+ * @brief Allocates a validation record: empty strings, epoch 0, no exit status.
+ *
+ * @return The record, for the caller to fill.
+ */
+
 struct project_validation_evidence *project_validation_evidence_new(void)
 {
 	struct project_validation_evidence *self = SP_NEW(struct project_validation_evidence);
@@ -1157,6 +1279,23 @@ static bool masked_command(const char *command)
 
 	return false;
 }
+
+/**
+ * @brief Reads the harness runs of the project's commands as validation evidence.
+ *
+ * A (command, status, output) run carries no epoch of its own: it is taken to
+ * have run on the tree as it stands, epoch. Its exit status counts only when
+ * nothing filters it: piped into a filter without pipefail, or sent to the
+ * background, a pass says nothing and a failure in its output is still a
+ * failure.
+ *
+ * @param project_runs      The harness's runs, struct agent_verification_project_run *
+ *                          (status "passed", "failed" or "not_run"); NULL
+ *                          reads as no run.
+ * @param project_commands  The project's declared commands; NULL when unknown.
+ * @param epoch             The source epoch the runs are taken to have run on.
+ * @return A vector of struct project_validation_evidence, in order.
+ */
 
 struct sp_vec *verdict_project_evidence(const struct sp_vec *project_runs,
 					const struct project_commands *project_commands,
@@ -1237,6 +1376,21 @@ static const char *needed(const char *name)
 
 	return "test run";
 }
+
+/**
+ * @brief Decides the verdict of a turn from its structured evidence alone.
+ *
+ * VERIFIED only when the checks that would show what the answer claims ran
+ * and passed in the final source epoch, after the last change to the
+ * delivered source. A check from before that change proves an earlier tree,
+ * a failed project validation on the final tree is never outweighed, and no
+ * completion stands on a mutation whose effect was not verified. NO_CHANGE
+ * when no source changed.
+ *
+ * @param log   The turn's struct verdict_evidence, in call order.
+ * @param opts  Optional arguments; NULL for the defaults.
+ * @return The verdict.
+ */
 
 struct verdict *verdict_decide(const struct sp_vec *log, const struct verdict_decide_opts *opts)
 {
@@ -1490,6 +1644,18 @@ static char *mark(const char *sentence)
 
 	return sp_strdup(sentence);
 }
+
+/**
+ * @brief Makes the answer consistent with its verdict.
+ *
+ * An UNVERIFIED answer opens with the verdict, and every sentence that
+ * asserts success unconditionally is marked as not verified where it stands.
+ *
+ * @param answer   The core's final answer.
+ * @param verdict  The verdict decided for the turn.
+ * @return The answer as handed over: answer itself unless the verdict is
+ *         UNVERIFIED.
+ */
 
 const char *verdict_qualify(const char *answer, const struct verdict *verdict)
 {

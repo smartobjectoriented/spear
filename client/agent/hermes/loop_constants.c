@@ -24,6 +24,17 @@
 
 #define TRAILING_CONTINUE_INTENT_MAX_CHARS 400
 
+/**
+ * @brief Whether a text is a short reply ending on an announced next action.
+ *
+ * "Let me now ...", "I'll now ...", "Next, I ..." closing a reply of at most
+ * 400 characters: the turn would end on a promise, with no tool call. The
+ * loop then asks the model again instead of stopping.
+ *
+ * @param text  Visible content of the assistant's reply; may be NULL.
+ * @return true when the reply has that shape.
+ */
+
 bool loop_constants_trailing_continue_intent(const char *text)
 {
 	const char *t = sp_strip(sp_or(text, ""));

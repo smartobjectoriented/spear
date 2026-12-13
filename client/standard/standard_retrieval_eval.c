@@ -15,6 +15,12 @@
 #include "standard/standard_retrieval.h"
 #include "standard/standard_vector_index.h"
 
+/**
+ * @brief Creates an empty labelled query.
+ *
+ * @return A zeroed item with no expected source and no expected section.
+ */
+
 struct standard_retrieval_evaluation_item *standard_retrieval_evaluation_item_new(void)
 {
 	struct standard_retrieval_evaluation_item *self =
@@ -25,6 +31,13 @@ struct standard_retrieval_evaluation_item *standard_retrieval_evaluation_item_ne
 
 	return self;
 }
+
+/**
+ * @brief Serializes metrics.
+ *
+ * @param self  Metrics.
+ * @return A dict with one key per field, in declaration order.
+ */
 
 sp_val *standard_retrieval_metrics_to_val(const struct standard_retrieval_metrics *self)
 {
@@ -57,6 +70,14 @@ static sp_val *modes_to_val(const struct sp_map *modes)
 	return out;
 }
 
+/**
+ * @brief Serializes a report.
+ *
+ * @param self  Report.
+ * @return A dict with "modes", "by_category", "embedding_model" and
+ *         "retrieval_policy".
+ */
+
 sp_val *standard_retrieval_evaluation_report_to_val(
 	const struct standard_retrieval_evaluation_report *self)
 {
@@ -73,12 +94,27 @@ sp_val *standard_retrieval_evaluation_report_to_val(
 			   "retrieval_policy", self->retrieval_policy, NULL);
 }
 
+/**
+ * @brief Writes a report as JSON.
+ *
+ * @param self  Report.
+ * @return The serialized report with sorted keys, indented by two spaces.
+ */
+
 char *standard_retrieval_evaluation_report_to_json(
 	const struct standard_retrieval_evaluation_report *self)
 {
 	return sp_json_dumps_ex(standard_retrieval_evaluation_report_to_val(self),
 				SP_JSON_SORT_KEYS, 2);
 }
+
+/**
+ * @brief Writes the overall metrics, one mode per line.
+ *
+ * @param self  Report.
+ * @return Lines of the form "<mode>: R@1=... R@3=... R@5=... MRR=...
+ *         exact-section=...", to three decimals, joined by "\n".
+ */
 
 char *standard_retrieval_evaluation_report_to_text(
 	const struct standard_retrieval_evaluation_report *self)
@@ -287,6 +323,21 @@ static struct standard_retrieval_metrics *evaluate_mode(struct standard_retrieva
 
 	return metrics;
 }
+
+/**
+ * @brief Scores a retrieval against labelled queries.
+ *
+ * Every query is searched with a limit of 5 and cross references expanded. A
+ * query that expects nothing is a hit at rank 1 exactly when nothing is
+ * returned.
+ *
+ * @param retrieval  Retrieval to score.
+ * @param items      Vector of struct standard_retrieval_evaluation_item *.
+ * @param modes      Modes to run; NULL for "lexical", "vector" and "hybrid".
+ * @return The report; NULL with a pending error on failure.
+ * @exception ValueError when @p items is empty, or a search refuses a query.
+ * @exception StandardStoreError when the store cannot serve a search.
+ */
 
 struct standard_retrieval_evaluation_report *
 standard_retrieval_eval_evaluate_retrieval(struct standard_retrieval *retrieval,

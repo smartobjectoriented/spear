@@ -104,12 +104,25 @@ static const char *const key_tags[] = {
 	[PROVISION_IDENTITY_KEY_SCOPE_PREAMBLE] = "scope_preamble_key",
 };
 
+/**
+ * @brief Gives the kinds a label can print.
+ *
+ * @return Rule, Recommendation, Permission, Observation, Definition, in this order.
+ */
+
 const struct sp_strv *provision_identity_labelled_kinds(void)
 {
 	return sp_strv_of(PROVISION_IDENTITY_RULE, PROVISION_IDENTITY_RECOMMENDATION,
 			  PROVISION_IDENTITY_PERMISSION, PROVISION_IDENTITY_OBSERVATION,
 			  PROVISION_IDENTITY_DEFINITION, NULL);
 }
+
+/**
+ * @brief Gives every kind of evidence the store contains.
+ *
+ * @return The labelled kinds, then Requirement, Informative, ScopePreamble and
+ *         TableRow.
+ */
 
 const struct sp_strv *provision_identity_kinds(void)
 {
@@ -122,6 +135,13 @@ const struct sp_strv *provision_identity_kinds(void)
 
 	return kinds;
 }
+
+/**
+ * @brief Finds every printed label of a text, declarations and references alike.
+ *
+ * @param text  Text to scan; NULL reads as empty.
+ * @return Vector of struct provision_identity_label *, in text order.
+ */
 
 struct sp_vec *provision_identity_labels_in(const char *text)
 {
@@ -143,6 +163,15 @@ struct sp_vec *provision_identity_labels_in(const char *text)
 	return labels;
 }
 
+/**
+ * @brief Reads the key and the name a table row opens with.
+ *
+ * @param text  Row text, whitespace runs already collapsed; NULL reads as empty.
+ * @param key   Receives the row's leading number; may be NULL.
+ * @param name  Receives the short name that follows it; may be NULL.
+ * @return true when the text has the shape of a row.
+ */
+
 bool provision_identity_table_row_match(const char *text, int64_t *key, const char **name)
 {
 	struct sp_match *m = sp_re_match_p(PROVISION_IDENTITY_TABLE_ROW_PATTERN, 0, text);
@@ -158,6 +187,21 @@ bool provision_identity_table_row_match(const char *text, int64_t *key, const ch
 
 	return true;
 }
+
+/**
+ * @brief Tells whether one label occurrence declares a provision or mentions one.
+ *
+ * Several signals, because no single one is safe. A colon after the label
+ * (possibly after a letter suffix of the ordinal) is decisive. Otherwise
+ * position decides: a label that follows citation language mid-sentence, that
+ * is followed by a reporting verb, or that a sentence runs through, is a
+ * reference; a label opening a sentence is a declaration whose colon was
+ * lost, kept as a candidate because that cannot be proven.
+ *
+ * @param text   Text the label occurs in.
+ * @param match  The occurrence, as provision_identity_labels_in() gives it.
+ * @return PROVISION_IDENTITY_DECLARATION, _CANDIDATE or _REFERENCE.
+ */
 
 const char *provision_identity_classify_label(const char *text,
 					      const struct provision_identity_label *match)
@@ -224,6 +268,19 @@ static bool ordinal_eq(const sp_val *a, const sp_val *b)
 	return spv_eq(a, b);
 }
 
+/**
+ * @brief Writes a key as its class prints it.
+ *
+ * "Rule 8.3.1.5-1" or "Rule §8.3" for a provision key without ordinal,
+ * "TableRow <table>:<row>", "TableCell <table>:<row>[<column>]",
+ * "ScopePreamble §<section>@<discriminator>" and
+ * "<body kind> §<section>@<discriminator>", the discriminator cut to 12 code
+ * points. The structural forms are for a reader and are not unique.
+ *
+ * @param key  Key of any class.
+ * @return The text; "" when key is NULL.
+ */
+
 char *provision_identity_key_str(const struct provision_identity_key *key)
 {
 	const struct provision_key *provision;
@@ -266,6 +323,16 @@ char *provision_identity_key_str(const struct provision_identity_key *key)
 
 	return "";
 }
+
+/**
+ * @brief Gives a string that is equal for two keys exactly when the keys are equal.
+ *
+ * This is what the maps and sets of the ledger are keyed by, since the printed
+ * form of a structural key leaves fields out.
+ *
+ * @param key  Key of any class.
+ * @return The identity string: the class and every field.
+ */
 
 char *provision_identity_key_id(const struct provision_identity_key *key)
 {
@@ -313,6 +380,14 @@ char *provision_identity_key_id(const struct provision_identity_key *key)
 	return sp_json_dumps_ex(fields, SP_JSON_UNICODE | SP_JSON_COMPACT, -1);
 }
 
+/**
+ * @brief Tells whether two keys are the same class with the same fields.
+ *
+ * @param a  Key, or NULL.
+ * @param b  Key, or NULL.
+ * @return true when they are equal; NULL equals only NULL.
+ */
+
 bool provision_identity_key_eq(const struct provision_identity_key *a,
 			       const struct provision_identity_key *b)
 {
@@ -349,6 +424,18 @@ static int int_cmp(int64_t a, int64_t b)
 {
 	return (a > b) - (a < b);
 }
+
+/**
+ * @brief Orders two keys.
+ *
+ * Keys of one class compare field by field in declaration order, the fixed
+ * kind of a structural key last; a missing ordinal sorts before any ordinal.
+ * Keys of different classes are ordered by class.
+ *
+ * @param a  Key.
+ * @param b  Key.
+ * @return Negative, zero or positive.
+ */
 
 int provision_identity_key_cmp(const struct provision_identity_key *a,
 			       const struct provision_identity_key *b)
@@ -413,6 +500,15 @@ int provision_identity_key_cmp(const struct provision_identity_key *a,
 	return order ? order : str_cmp(a->kind, b->kind);
 }
 
+/**
+ * @brief Wraps a key as a value, to carry it in a dict or a list.
+ *
+ * @param key  Key of any class.
+ * @return A SPV_PTR to the key, tagged with the name of its struct:
+ *         "provision_key", "table_row_key", "unlabelled_body_key",
+ *         "table_cell_key" or "scope_preamble_key". NULL when key is NULL.
+ */
+
 sp_val *provision_identity_key_to_val(const struct provision_identity_key *key)
 {
 	if (!key)
@@ -420,6 +516,13 @@ sp_val *provision_identity_key_to_val(const struct provision_identity_key *key)
 
 	return spv_ptr((void *)key, key_tags[key->type]);
 }
+
+/**
+ * @brief Reads a key back from a value.
+ *
+ * @param value  Value as provision_identity_key_to_val() gives it.
+ * @return The key, or NULL when value is not a pointer tagged as a key.
+ */
 
 const struct provision_identity_key *provision_identity_key_from_val(const sp_val *value)
 {
@@ -434,6 +537,15 @@ const struct provision_identity_key *provision_identity_key_from_val(const sp_va
 	return NULL;
 }
 
+/**
+ * @brief Creates a table row key.
+ *
+ * @param section  Section the row sits in.
+ * @param table    Identity of its table.
+ * @param row      The row's own printed number.
+ * @return The key.
+ */
+
 struct table_row_key *table_row_key_new(const char *section, const char *table, int64_t row)
 {
 	struct table_row_key *self = SP_NEW(struct table_row_key);
@@ -447,6 +559,13 @@ struct table_row_key *table_row_key_new(const char *section, const char *table, 
 	return self;
 }
 
+/**
+ * @brief Narrows a key to a table row key.
+ *
+ * @param key  Key of any class, or NULL.
+ * @return The row key, or NULL when key is of another class.
+ */
+
 const struct table_row_key *table_row_key_of(const struct provision_identity_key *key)
 {
 	if (!key || key->type != PROVISION_IDENTITY_KEY_TABLE_ROW)
@@ -454,6 +573,15 @@ const struct table_row_key *table_row_key_of(const struct provision_identity_key
 
 	return (const struct table_row_key *)key;
 }
+
+/**
+ * @brief Creates an unlabelled body key.
+ *
+ * @param section        Section the text sits in.
+ * @param body_kind      Kind the extractor gave the text.
+ * @param discriminator  Id of the unit that carries it.
+ * @return The key.
+ */
 
 struct unlabelled_body_key *unlabelled_body_key_new(const char *section, const char *body_kind,
 						    const char *discriminator)
@@ -469,6 +597,13 @@ struct unlabelled_body_key *unlabelled_body_key_new(const char *section, const c
 	return self;
 }
 
+/**
+ * @brief Narrows a key to an unlabelled body key.
+ *
+ * @param key  Key of any class, or NULL.
+ * @return The body key, or NULL when key is of another class.
+ */
+
 const struct unlabelled_body_key *unlabelled_body_key_of(const struct provision_identity_key *key)
 {
 	if (!key || key->type != PROVISION_IDENTITY_KEY_UNLABELLED_BODY)
@@ -476,6 +611,16 @@ const struct unlabelled_body_key *unlabelled_body_key_of(const struct provision_
 
 	return (const struct unlabelled_body_key *)key;
 }
+
+/**
+ * @brief Creates a table cell key.
+ *
+ * @param section  Section the table sits in.
+ * @param table    Identity of the table.
+ * @param row      The row's own printed number.
+ * @param column   Name of the column.
+ * @return The key.
+ */
 
 struct table_cell_key *table_cell_key_new(const char *section, const char *table, int64_t row,
 					  const char *column)
@@ -492,6 +637,13 @@ struct table_cell_key *table_cell_key_new(const char *section, const char *table
 	return self;
 }
 
+/**
+ * @brief Narrows a key to a table cell key.
+ *
+ * @param key  Key of any class, or NULL.
+ * @return The cell key, or NULL when key is of another class.
+ */
+
 const struct table_cell_key *table_cell_key_of(const struct provision_identity_key *key)
 {
 	if (!key || key->type != PROVISION_IDENTITY_KEY_TABLE_CELL)
@@ -499,6 +651,14 @@ const struct table_cell_key *table_cell_key_of(const struct provision_identity_k
 
 	return (const struct table_cell_key *)key;
 }
+
+/**
+ * @brief Creates a scope preamble key.
+ *
+ * @param section        Section the block opens.
+ * @param discriminator  Id of the unit that carries it.
+ * @return The key.
+ */
 
 struct scope_preamble_key *scope_preamble_key_new(const char *section,
 						  const char *discriminator)
@@ -512,6 +672,13 @@ struct scope_preamble_key *scope_preamble_key_new(const char *section,
 
 	return self;
 }
+
+/**
+ * @brief Narrows a key to a scope preamble key.
+ *
+ * @param key  Key of any class, or NULL.
+ * @return The preamble key, or NULL when key is of another class.
+ */
 
 const struct scope_preamble_key *scope_preamble_key_of(const struct provision_identity_key *key)
 {
@@ -549,6 +716,18 @@ static const char *text_of(const sp_val *d, const char *key, const char *dflt)
 	return spv_truthy(value) ? spv_to_str(value) : dflt;
 }
 
+/**
+ * @brief Gives a stable identity for a table, from the best evidence available.
+ *
+ * The caption's printed label first ("Table 8.3.1-1: ..." gives "8.3.1-1"):
+ * it is what the document calls the table and it survives re-extraction.
+ * Failing that, the caption unit's id with a hash of its text. Never array
+ * position.
+ *
+ * @param caption  Caption unit, a dict with "text" and "source_id".
+ * @return The identity; "" when caption is not a dict or carries neither.
+ */
+
 const char *provision_identity_table_identity(const sp_val *caption)
 {
 	struct sp_match *match;
@@ -571,6 +750,15 @@ const char *provision_identity_table_identity(const sp_val *caption)
 	return sp_fmt("%s:%s", source, sp_slice(sp_sha256_hex(text), 0, 12));
 }
 
+/**
+ * @brief Creates a provision key.
+ *
+ * @param section  Dotted section number.
+ * @param kind     Printed kind.
+ * @param ordinal  Ordinal, or NULL.
+ * @return The key.
+ */
+
 struct provision_key *provision_key_new(const char *section, const char *kind, sp_val *ordinal)
 {
 	struct provision_key *self = SP_NEW(struct provision_key);
@@ -583,6 +771,13 @@ struct provision_key *provision_key_new(const char *section, const char *kind, s
 	return self;
 }
 
+/**
+ * @brief Narrows a key to a provision key.
+ *
+ * @param key  Key of any class, or NULL.
+ * @return The provision key, or NULL when key is of another class.
+ */
+
 const struct provision_key *provision_key_of(const struct provision_identity_key *key)
 {
 	if (!key || key->type != PROVISION_IDENTITY_KEY_PROVISION)
@@ -590,6 +785,13 @@ const struct provision_key *provision_key_of(const struct provision_identity_key
 
 	return (const struct provision_key *)key;
 }
+
+/**
+ * @brief Gives what a careless citation would write. Not an identity.
+ *
+ * @param self  Provision key.
+ * @return "<section>-<ordinal>", or the section alone without ordinal.
+ */
 
 char *provision_key_bare_label(const struct provision_key *self)
 {
@@ -629,6 +831,16 @@ static const char *modality_of(const char *text)
 	return "NONE";
 }
 
+/**
+ * @brief Creates an instance id from its fields.
+ *
+ * @param standard_id  Standard the declaration belongs to.
+ * @param revision     Its revision.
+ * @param key          Printed key.
+ * @param digest       Digest of the declaring span.
+ * @return The instance id.
+ */
+
 struct provision_instance_id *provision_instance_id_new(const char *standard_id,
 							const char *revision,
 							const struct provision_identity_key *key,
@@ -644,10 +856,30 @@ struct provision_instance_id *provision_instance_id_new(const char *standard_id,
 	return self;
 }
 
+/**
+ * @brief Writes an instance id: the printed key, "@", the digest.
+ *
+ * This is the identity string the ledger's instance map is keyed by.
+ *
+ * @param self  Instance id.
+ * @return The text.
+ */
+
 char *provision_instance_id_str(const struct provision_instance_id *self)
 {
 	return sp_fmt("%s@%s", provision_identity_key_str(self->key), self->digest);
 }
+
+/**
+ * @brief Gives the human citation of an instance.
+ *
+ * The document's real printed label, plus only as much locator as is needed
+ * to tell two of them apart.
+ *
+ * @param self  Instance id.
+ * @param page  Page to add as " (p. N)", or NULL for the label alone.
+ * @return The citation.
+ */
 
 char *provision_instance_id_render(const struct provision_instance_id *self, const sp_val *page)
 {
@@ -659,6 +891,14 @@ char *provision_instance_id_render(const struct provision_instance_id *self, con
 	return sp_fmt("%s (p. %s)", printed, spv_to_str(page));
 }
 
+/**
+ * @brief Tells whether two instance ids name the same declaration.
+ *
+ * @param a  Instance id, or NULL.
+ * @param b  Instance id, or NULL.
+ * @return true when standard, revision, key and digest are equal.
+ */
+
 bool provision_instance_id_eq(const struct provision_instance_id *a,
 			      const struct provision_instance_id *b)
 {
@@ -668,6 +908,14 @@ bool provision_instance_id_eq(const struct provision_instance_id *a,
 	return sp_streq(a->standard_id, b->standard_id) && sp_streq(a->revision, b->revision) &&
 	       provision_identity_key_eq(a->key, b->key) && sp_streq(a->digest, b->digest);
 }
+
+/**
+ * @brief Orders two instance ids by standard, revision, key, then digest.
+ *
+ * @param a  Instance id.
+ * @param b  Instance id.
+ * @return Negative, zero or positive.
+ */
 
 int provision_instance_id_cmp(const struct provision_instance_id *a,
 			      const struct provision_instance_id *b)
@@ -686,6 +934,20 @@ int provision_instance_id_cmp(const struct provision_instance_id *a,
 	return order;
 }
 
+/**
+ * @brief Derives the instance id of one declaration.
+ *
+ * The digest is the first 12 hex digits of the SHA-256 of
+ * "<standard_id>|<revision>|<printed key>|<source_id>|<text>".
+ *
+ * @param key          Printed key of the declaration.
+ * @param standard_id  Standard the declaration belongs to.
+ * @param revision     Its revision.
+ * @param source_id    Id of the unit that carries the declaration.
+ * @param text         The declaration's own text.
+ * @return The instance id.
+ */
+
 struct provision_instance_id *provision_identity_instance_id(
 	const struct provision_identity_key *key, const char *standard_id, const char *revision,
 	const char *source_id, const char *text)
@@ -696,6 +958,15 @@ struct provision_instance_id *provision_identity_instance_id(
 
 	return provision_instance_id_new(standard_id, revision, key, sp_slice(digest, 0, 12));
 }
+
+/**
+ * @brief Creates a record with only its key set.
+ *
+ * @param key  Key of the record.
+ * @return A record with empty strings, no page, modality and unit modality
+ *         NONE, declaration status DECLARATION, an empty span list and an
+ *         empty cell vector.
+ */
 
 struct provision_record *provision_record_new(const struct provision_identity_key *key)
 {
@@ -721,6 +992,13 @@ struct provision_record *provision_record_new(const struct provision_identity_ke
 	return self;
 }
 
+/**
+ * @brief Gives the record's printed role.
+ *
+ * @param self  Record.
+ * @return provision_role, or the role its key's kind stands for when unset.
+ */
+
 const char *provision_record_role(const struct provision_record *self)
 {
 	if (!sp_empty(self->provision_role))
@@ -728,6 +1006,16 @@ const char *provision_record_role(const struct provision_record *self)
 
 	return normative_force_role_of(self->key ? self->key->kind : "");
 }
+
+/**
+ * @brief Assesses what this provision may be used as evidence for, and why.
+ *
+ * Its own words, capped by what its printed role is entitled to establish
+ * under the taxonomy its standard declares.
+ *
+ * @param self  Record.
+ * @return The assessment; NULL with a pending error when it fails.
+ */
 
 struct force_assessment *provision_record_force(const struct provision_record *self)
 {
@@ -739,6 +1027,14 @@ struct force_assessment *provision_record_force(const struct provision_record *s
 
 	return normative_force_assess(self->text, provision_record_role(self), NULL, taxonomy);
 }
+
+/**
+ * @brief Lists every modal verb in the text, whoever it belongs to.
+ *
+ * @param self  Record.
+ * @return The modal words in lower case, each once, in order of first occurrence;
+ *         NULL with a pending error when the assessment fails.
+ */
 
 struct sp_strv *provision_record_lexical_modalities(const struct provision_record *self)
 {
@@ -759,12 +1055,26 @@ struct sp_strv *provision_record_lexical_modalities(const struct provision_recor
 	return words;
 }
 
+/**
+ * @brief Gives the ceiling: the strongest force this role could ever establish.
+ *
+ * @param self  Record.
+ * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
+ */
+
 int64_t provision_record_normative_authority(const struct provision_record *self)
 {
 	struct force_assessment *force = provision_record_force(self);
 
 	return force ? force->authority : 0;
 }
+
+/**
+ * @brief Gives the ceiling and the words together: what grounds a claim.
+ *
+ * @param self  Record.
+ * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
+ */
 
 int64_t provision_record_effective_force(const struct provision_record *self)
 {
@@ -773,17 +1083,40 @@ int64_t provision_record_effective_force(const struct provision_record *self)
 	return force ? force_assessment_effective(force) : 0;
 }
 
+/**
+ * @brief Gives what the document prints. May not be unique.
+ *
+ * @param self  Record.
+ * @return The record's key.
+ */
+
 const struct provision_identity_key *provision_record_citation_key(
 	const struct provision_record *self)
 {
 	return self->key;
 }
 
+/**
+ * @brief Gives what identifies this declaration.
+ *
+ * @param self  Record.
+ * @return The instance id derived from the key, the standard, the revision,
+ *         the source id and the text.
+ */
+
 struct provision_instance_id *provision_record_instance_id(const struct provision_record *self)
 {
 	return provision_identity_instance_id(self->key, self->standard_id, self->revision,
 					      self->source_id, self->text);
 }
+
+/**
+ * @brief Gives the printed label, with a locator only when one is needed.
+ *
+ * @param self          Record.
+ * @param disambiguate  Add the page, for a label the document reuses.
+ * @return The citation.
+ */
 
 char *provision_record_rendered_citation(const struct provision_record *self, bool disambiguate)
 {
@@ -793,10 +1126,24 @@ char *provision_record_rendered_citation(const struct provision_record *self, bo
 	return provision_identity_key_str(self->key);
 }
 
+/**
+ * @brief Hashes the provision's own text.
+ *
+ * @param self  Record.
+ * @return SHA-256 of the text, 64 hex digits.
+ */
+
 char *provision_record_text_sha256(const struct provision_record *self)
 {
 	return sp_sha256_hex(sp_or(self->text, ""));
 }
+
+/**
+ * @brief Hashes the text of the unit that carries the provision.
+ *
+ * @param self  Record.
+ * @return SHA-256 of the unit text, 64 hex digits.
+ */
 
 char *provision_record_unit_text_sha256(const struct provision_record *self)
 {
@@ -1033,6 +1380,26 @@ static struct provision_record *legacy_row(const sp_val *unit, const char *text,
 	return record;
 }
 
+/**
+ * @brief Derives every provision a returned unit carries.
+ *
+ * A unit is the storage and retrieval container; it is not the provision. A
+ * row whose grid the store kept gives one table row record with its cells. A
+ * unit without grid that opens with a row key gives a reconstructed row,
+ * owned by table or, failing that, by "unit:<source id>". Any other unit
+ * gives one record per declared or candidate label, each running to the next
+ * declaration, and one structural record for the text before the first label
+ * or for an unlabelled unit: a scope preamble, or unlabelled body text of the
+ * kind its content type names.
+ *
+ * @param unit   Unit as a dict ("text" or "snippet", "section", "source_id",
+ *               "page", "modality", "content_type", "needs_review",
+ *               "standard_id", "revision", "table_structure", "table_header",
+ *               "cells"); anything else gives no record.
+ * @param table  Identity of the table a legacy row belongs to, or NULL.
+ * @return Vector of struct provision_record *, possibly empty.
+ */
+
 struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const char *table)
 {
 	struct sp_vec *found = sp_vec_new();
@@ -1181,6 +1548,17 @@ struct sp_vec *provision_identity_records_from_unit(const sp_val *unit, const ch
 	return found;
 }
 
+/**
+ * @brief Infers tables from what sits next to what: the legacy fallback.
+ *
+ * Only the units the store could not describe are considered: a store whose
+ * rows all carry their own grid does no reconstruction at all.
+ *
+ * @param units  List of unit dicts.
+ * @return Vector of struct table * (evidence/evidence_graph.h), empty when no
+ *         unit needs it; NULL with a pending error on failure.
+ */
+
 struct sp_vec *provision_identity_reconstructed_tables(const sp_val *units)
 {
 	sp_val *legacy = spv_list();
@@ -1193,6 +1571,21 @@ struct sp_vec *provision_identity_reconstructed_tables(const sp_val *units)
 
 	return spv_len(legacy) ? evidence_graph_tables_in(legacy) : sp_vec_new();
 }
+
+/**
+ * @brief Derives every provision in a set of units, with table context applied.
+ *
+ * A unit that carries its own grid needs nothing from here. For the rest, a
+ * row is owned by the table whose rows hold its source id, and a unit that
+ * names its own table ("table") overrides that.
+ *
+ * @param units   List of unit dicts; other items are skipped.
+ * @param tables  Vector of struct table * (evidence/evidence_graph.h) that
+ *                knows which rows belong together; NULL runs the legacy
+ *                reconstruction over the units that need it.
+ * @return Vector of struct provision_record *, in unit order; NULL with a
+ *         pending error on failure.
+ */
 
 struct sp_vec *provision_identity_records_for_units(const sp_val *units,
 						    const struct sp_vec *tables)
@@ -1291,6 +1684,22 @@ static int printed_cmp(const void *a, const void *b, void *ctx)
 {
 	return str_cmp(provision_identity_key_str(a), provision_identity_key_str(b));
 }
+
+/**
+ * @brief Joins a declaration split across an extraction boundary, read-only.
+ *
+ * One logical provision occupying two extraction units is one instance with
+ * two provenance spans. The conditions are strict: exactly two records share
+ * a provision key (or a section and body kind, for unlabelled body text), on
+ * adjacent pages, the first one stopping mid-clause and the second not
+ * declaring the label again. Anything else stays as it is.
+ *
+ * @param records  Vector of struct provision_record *.
+ * @param joined   Receives the keys of the joined records (const struct
+ *                 provision_identity_key *), sorted by printed form; may be NULL.
+ * @return Vector of struct provision_record *: the records, each joined pair
+ *         replaced by one record.
+ */
 
 struct sp_vec *provision_identity_reconstruct_page_splits(const struct sp_vec *records,
 							  struct sp_vec **joined)
@@ -1445,6 +1854,12 @@ static void *raise_ambiguous(const char *reference, struct sp_vec *candidates, b
 			     problem->message);
 }
 
+/**
+ * @brief Creates an empty ledger.
+ *
+ * @return The ledger.
+ */
+
 struct provision_ledger *provision_ledger_new(void)
 {
 	struct provision_ledger *self = SP_NEW(struct provision_ledger);
@@ -1456,6 +1871,17 @@ struct provision_ledger *provision_ledger_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Gives the records of the labels naming exactly one declaration.
+ *
+ * Deliberately lossy and narrow: a reused label has no single record, and a
+ * caller that wants one must ask for instances.
+ *
+ * @param self  Ledger.
+ * @return Map from the printed form of a key, provision_identity_key_str(), to
+ *         its struct provision_record *, in arrival order of the keys.
+ */
 
 struct sp_map *provision_ledger_records(const struct provision_ledger *self)
 {
@@ -1541,6 +1967,19 @@ static void ledger_add(struct provision_ledger *self, const struct sp_vec *recor
 	}
 }
 
+/**
+ * @brief Collects the provisions of one tool result. The payload is untouched.
+ *
+ * Every dict with "text" or "snippet", at any depth, is read as a unit, the
+ * inside of a "table_structure" excepted. Table context comes from the
+ * payload itself. The same declaration seen again in the same unit is kept
+ * once, the longest text winning: a snippet is a prefix of the truth.
+ *
+ * @param self     Ledger.
+ * @param payload  Tool result.
+ * @return self; NULL with a pending error on failure.
+ */
+
 struct provision_ledger *provision_ledger_observe(struct provision_ledger *self,
 						  const sp_val *payload)
 {
@@ -1557,6 +1996,15 @@ struct provision_ledger *provision_ledger_observe(struct provision_ledger *self,
 
 	return self;
 }
+
+/**
+ * @brief Lists every declaration carrying a printed label.
+ *
+ * @param self  Ledger.
+ * @param key   Printed key.
+ * @return Vector of struct provision_record *, in arrival order; empty when
+ *         the label was not retrieved.
+ */
 
 struct sp_vec *provision_ledger_instances_for(const struct provision_ledger *self,
 					      const struct provision_identity_key *key)
@@ -1576,11 +2024,27 @@ struct sp_vec *provision_ledger_instances_for(const struct provision_ledger *sel
 	return found;
 }
 
+/**
+ * @brief Tells whether a declaration is in the ledger.
+ *
+ * @param self      Ledger.
+ * @param identity  Instance id.
+ * @return true when it is.
+ */
+
 bool provision_ledger_contains_instance(const struct provision_ledger *self,
 					const struct provision_instance_id *identity)
 {
 	return sp_map_has(self->instances, provision_instance_id_str(identity));
 }
+
+/**
+ * @brief Tells whether this declaration was retrieved and is a proven declaration.
+ *
+ * @param self      Ledger.
+ * @param identity  Instance id.
+ * @return true when it is present with status DECLARATION.
+ */
 
 bool provision_ledger_covers_instance(const struct provision_ledger *self,
 				      const struct provision_instance_id *identity)
@@ -1590,6 +2054,17 @@ bool provision_ledger_covers_instance(const struct provision_ledger *self,
 
 	return record && sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION);
 }
+
+/**
+ * @brief Tells whether at least one proven declaration carries this printed label.
+ *
+ * Weaker than it looks when the label is reused: it says something with that
+ * label was read, never which one.
+ *
+ * @param self  Ledger.
+ * @param key   Printed key.
+ * @return true when one is present.
+ */
 
 bool provision_ledger_covers_citation(const struct provision_ledger *self,
 				      const struct provision_identity_key *key)
@@ -1606,6 +2081,17 @@ bool provision_ledger_covers_citation(const struct provision_ledger *self,
 	return false;
 }
 
+/**
+ * @brief Tells whether a printed label was retrieved and is unambiguous.
+ *
+ * False when the label names several declarations: grounding a claim on it
+ * would be picking one.
+ *
+ * @param self  Ledger.
+ * @param key   Printed key.
+ * @return true when exactly one declaration carries it and it is proven.
+ */
+
 bool provision_ledger_has(const struct provision_ledger *self,
 			  const struct provision_identity_key *key)
 {
@@ -1615,6 +2101,16 @@ bool provision_ledger_has(const struct provision_ledger *self,
 	       sp_streq(((const struct provision_record *)found->items[0])->declaration_status,
 			PROVISION_IDENTITY_DECLARATION);
 }
+
+/**
+ * @brief Lists the occurrences that could not be proven declarations.
+ *
+ * Preserved rather than discarded, so an extraction diagnostic can show them.
+ * They ground nothing.
+ *
+ * @param self  Ledger.
+ * @return Map from provision_instance_id_str() to struct provision_record *.
+ */
 
 struct sp_map *provision_ledger_candidates(const struct provision_ledger *self)
 {
@@ -1633,6 +2129,14 @@ struct sp_map *provision_ledger_candidates(const struct provision_ledger *self)
 	return found;
 }
 
+/**
+ * @brief Gives the sole declaration for a label.
+ *
+ * @param self  Ledger.
+ * @param key   Printed key, or NULL.
+ * @return The record, or NULL when the label is absent or reused.
+ */
+
 struct provision_record *provision_ledger_get(const struct provision_ledger *self,
 					      const struct provision_identity_key *key)
 {
@@ -1640,6 +2144,15 @@ struct provision_record *provision_ledger_get(const struct provision_ledger *sel
 
 	return found->len == 1 ? found->items[0] : NULL;
 }
+
+/**
+ * @brief Lists every provision kind sharing one section and ordinal.
+ *
+ * @param self     Ledger.
+ * @param section  Dotted section number.
+ * @param ordinal  Ordinal, or NULL for the provisions without one.
+ * @return The kinds, sorted, each once.
+ */
 
 struct sp_strv *provision_ledger_kinds_for(const struct provision_ledger *self,
 					   const char *section, const sp_val *ordinal)
@@ -1659,6 +2172,17 @@ struct sp_strv *provision_ledger_kinds_for(const struct provision_ledger *self,
 	return sp_set_sorted(kinds);
 }
 
+/**
+ * @brief Tells whether something from a section was read. Informational only.
+ *
+ * It never establishes that the provision an answer relies on was among it,
+ * and must not satisfy a provision-level grounding requirement.
+ *
+ * @param self     Ledger.
+ * @param section  Dotted section number.
+ * @return true when a key of the ledger sits in the section or below it.
+ */
+
 bool provision_ledger_covers_section(const struct provision_ledger *self, const char *section)
 {
 	const char *below = sp_cat(sp_or(section, ""), ".", NULL);
@@ -1674,6 +2198,22 @@ bool provision_ledger_covers_section(const struct provision_ledger *self, const 
 
 	return false;
 }
+
+/**
+ * @brief Finds the provision a citation names.
+ *
+ * A citation with its kind names that key when exactly one proven declaration
+ * carries it. A bare "8.3.1.5-2" names the only kind with a proven
+ * declaration at that section and ordinal, and is never resolved by picking
+ * one of several. Only numbered provisions are citable.
+ *
+ * @param self       Ledger.
+ * @param reference  Citation, as an answer writes it.
+ * @return The key; NULL without a pending error when the citation names
+ *         nothing retrieved.
+ * @exception AmbiguousReference when it names several kinds, or a label the
+ *            document declares more than once.
+ */
 
 const struct provision_key *provision_ledger_resolve(const struct provision_ledger *self,
 						     const char *reference)
@@ -1757,6 +2297,21 @@ const struct provision_key *provision_ledger_resolve(const struct provision_ledg
 
 	return candidates->items[0];
 }
+
+/**
+ * @brief Collects every citation an answer makes, resolved or reported ambiguous.
+ *
+ * A bare section is not a citation, and a number introduced by "Table",
+ * "Figure", "Section" and the like names something that is not a provision.
+ *
+ * @param self       Ledger.
+ * @param text       Answer; NULL reads as empty.
+ * @param resolved   Receives the keys resolved (const struct provision_key *),
+ *                   in text order, repeats included.
+ * @param ambiguous  Receives a struct ambiguous_reference * per ambiguous
+ *                   citation, in text order.
+ * @return 0; -1 with a pending error on failure.
+ */
 
 int provision_ledger_references_in(const struct provision_ledger *self, const char *text,
 				   struct sp_vec **resolved, struct sp_vec **ambiguous)

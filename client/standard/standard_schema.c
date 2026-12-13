@@ -62,10 +62,25 @@ static int name_index(const char *const *names, size_t n, const char *text)
 	return -1;
 }
 
+/**
+ * @brief Gives the stored name of a content type.
+ *
+ * @param value  Content type.
+ * @return Its name, e.g. "REQUIREMENT".
+ */
+
 const char *standard_content_type_str(enum standard_content_type value)
 {
 	return content_type_names[value];
 }
+
+/**
+ * @brief Reads a content type from its stored name.
+ *
+ * @param text  Name to read; NULL matches nothing.
+ * @param out   Receives the content type.
+ * @return false when the name is not a content type.
+ */
 
 bool standard_content_type_parse(const char *text, enum standard_content_type *out)
 {
@@ -79,10 +94,25 @@ bool standard_content_type_parse(const char *text, enum standard_content_type *o
 	return true;
 }
 
+/**
+ * @brief Gives the stored name of a layout kind.
+ *
+ * @param value  Layout kind.
+ * @return Its name, e.g. "PROSE".
+ */
+
 const char *standard_layout_kind_str(enum standard_layout_kind value)
 {
 	return layout_kind_names[value];
 }
+
+/**
+ * @brief Reads a layout kind from its stored name.
+ *
+ * @param text  Name to read; NULL matches nothing.
+ * @param out   Receives the layout kind.
+ * @return false when the name is not a layout kind.
+ */
 
 bool standard_layout_kind_parse(const char *text, enum standard_layout_kind *out)
 {
@@ -96,10 +126,25 @@ bool standard_layout_kind_parse(const char *text, enum standard_layout_kind *out
 	return true;
 }
 
+/**
+ * @brief Gives the stored name of a modality.
+ *
+ * @param value  Modality.
+ * @return Its name, e.g. "SHALL".
+ */
+
 const char *standard_modality_str(enum standard_modality value)
 {
 	return modality_names[value];
 }
+
+/**
+ * @brief Reads a modality from its stored name.
+ *
+ * @param text  Name to read; NULL matches nothing.
+ * @param out   Receives the modality.
+ * @return false when the name is not a modality.
+ */
 
 bool standard_modality_parse(const char *text, enum standard_modality *out)
 {
@@ -113,10 +158,25 @@ bool standard_modality_parse(const char *text, enum standard_modality *out)
 	return true;
 }
 
+/**
+ * @brief Gives the stored name of a validation status.
+ *
+ * @param value  Validation status.
+ * @return Its name, e.g. "NOT_REVIEWED".
+ */
+
 const char *human_validation_status_str(enum human_validation_status value)
 {
 	return validation_status_names[value];
 }
+
+/**
+ * @brief Reads a validation status from its stored name.
+ *
+ * @param text  Name to read; NULL matches nothing.
+ * @param out   Receives the validation status.
+ * @return false when the name is not a validation status.
+ */
 
 bool human_validation_status_parse(const char *text, enum human_validation_status *out)
 {
@@ -130,6 +190,13 @@ bool human_validation_status_parse(const char *text, enum human_validation_statu
 	return true;
 }
 
+/**
+ * @brief Builds the default retrieval configuration recorded with a binding.
+ *
+ * @return A fresh dict (version, fusion, rrf_constant, candidate counts,
+ *         final_top_k, neighbor_context_size, cross_reference_expansion_limit).
+ */
+
 sp_val *standard_schema_default_standard_retrieval_configuration(void)
 {
 	return spv_dict_of("version", spv_str("standard-retrieval-policy-v1"),
@@ -141,6 +208,19 @@ sp_val *standard_schema_default_standard_retrieval_configuration(void)
 			   "neighbor_context_size", spv_int(1),
 			   "cross_reference_expansion_limit", spv_int(2), NULL);
 }
+
+/**
+ * @brief Serializes a value the one way every fingerprint is taken over.
+ *
+ * Sorted keys, compact separators and unescaped UTF-8 make the bytes depend
+ * on the value alone, so a hash of them identifies content rather than a
+ * particular dump.
+ *
+ * @param value  Value to serialize.
+ * @return The UTF-8 bytes, followed by a NUL that len does not count; data is
+ *         NULL with a pending error on failure.
+ * @exception ValueError when the value holds a NaN or an infinity.
+ */
 
 struct sp_bytes standard_schema_canonical_json(const sp_val *value)
 {
@@ -157,6 +237,14 @@ struct sp_bytes standard_schema_canonical_json(const sp_val *value)
 	return out;
 }
 
+/**
+ * @brief Hashes the canonical serialization of a value.
+ *
+ * @param value  Value to fingerprint.
+ * @return 64 lowercase hex digits; NULL with a pending error on failure.
+ * @exception ValueError when the value holds a NaN or an infinity.
+ */
+
 char *standard_schema_sha256_json(const sp_val *value)
 {
 	struct sp_bytes bytes = standard_schema_canonical_json(value);
@@ -167,10 +255,33 @@ char *standard_schema_sha256_json(const sp_val *value)
 	return sp_sha256_hex_bytes(bytes.data, bytes.len);
 }
 
+/**
+ * @brief Hashes the text of a canonical unit.
+ *
+ * @param text  Unit text.
+ * @return 64 lowercase hex digits.
+ */
+
 char *standard_schema_source_content_sha256(const char *text)
 {
 	return sp_sha256_hex(text);
 }
+
+/**
+ * @brief Builds an index-independent unit identity that includes the text.
+ *
+ * A re-extraction that changes what a unit says produces a different id.
+ * Position is included as well, so two units with identical text on one page
+ * stay distinguishable.
+ *
+ * @param standard_id    Standard the unit belongs to.
+ * @param revision       Revision of that standard.
+ * @param page           Page the unit sits on.
+ * @param section        Clause number, NULL when the unit has none.
+ * @param unit_position  Position of the unit in reading order.
+ * @param text           Canonical text of the unit.
+ * @return "std-" followed by 32 lowercase hex digits.
+ */
 
 char *standard_schema_make_source_id(const char *standard_id, const char *revision,
 				     int64_t page, const char *section,
@@ -596,6 +707,12 @@ static const struct field_spec binding_fields[] = {
 
 #undef B
 
+/**
+ * @brief Allocates a binding holding the defaults.
+ *
+ * @return The binding; its required fields are NULL until the caller sets them.
+ */
+
 struct standard_binding *standard_binding_new(void)
 {
 	struct standard_binding *self = SP_NEW(struct standard_binding);
@@ -605,6 +722,15 @@ struct standard_binding *standard_binding_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Validates a binding once its fields are set.
+ *
+ * @param self  Binding to validate.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardSchemaError when a fingerprint is not a lowercase
+ *            SHA-256, an identifier is empty or the corpus schema is unknown.
+ */
 
 int standard_binding_post_init(const struct standard_binding *self)
 {
@@ -642,6 +768,13 @@ static sp_val *opt_str(const char *s)
 	return s ? spv_str(s) : NULL;
 }
 
+/**
+ * @brief Serializes a binding, fields in declaration order.
+ *
+ * @param self  Binding to serialize.
+ * @return A dict with one key per field.
+ */
+
 sp_val *standard_binding_to_val(const struct standard_binding *self)
 {
 	return spv_dict_of(
@@ -659,6 +792,15 @@ sp_val *standard_binding_to_val(const struct standard_binding *self)
 		opt_str(self->cross_reference_index_fingerprint),
 		"retrieval_fingerprint", opt_str(self->retrieval_fingerprint), NULL);
 }
+
+/**
+ * @brief Reads and validates a binding; keys that are not fields are ignored.
+ *
+ * @param raw  Dict to read.
+ * @return The binding; NULL with a pending error on failure.
+ * @exception StandardSchemaError "malformed standard binding: ..." when a
+ *            required field is missing, mistyped or invalid.
+ */
 
 struct standard_binding *standard_binding_from_val(const sp_val *raw)
 {
@@ -692,6 +834,12 @@ static const struct field_spec table_cell_fields[] = {
 
 #undef C
 
+/**
+ * @brief Allocates a table cell holding the defaults.
+ *
+ * @return The cell; column_index is 0 and text NULL until the caller sets them.
+ */
+
 struct standard_schema_standard_table_cell *standard_schema_standard_table_cell_new(void)
 {
 	struct standard_schema_standard_table_cell *self =
@@ -703,6 +851,14 @@ struct standard_schema_standard_table_cell *standard_schema_standard_table_cell_
 	return self;
 }
 
+/**
+ * @brief Validates a table cell once its fields are set.
+ *
+ * @param self  Cell to validate.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardSchemaError when the column position is negative.
+ */
+
 int standard_schema_standard_table_cell_post_init(
 	const struct standard_schema_standard_table_cell *self)
 {
@@ -711,6 +867,13 @@ int standard_schema_standard_table_cell_post_init(
 
 	return 0;
 }
+
+/**
+ * @brief Serializes a table cell, fields in declaration order.
+ *
+ * @param self  Cell to serialize.
+ * @return A dict; span_ids and bbox are lists, an absent bbox is None.
+ */
 
 sp_val *standard_schema_standard_table_cell_to_val(
 	const struct standard_schema_standard_table_cell *self)
@@ -721,6 +884,17 @@ sp_val *standard_schema_standard_table_cell_to_val(
 			   "span_ids", spv_from_strv(self->span_ids),
 			   "bbox", bbox_val(self->bbox), NULL);
 }
+
+/**
+ * @brief Reads and validates a table cell.
+ *
+ * @param raw  Dict to read.
+ * @return The cell; NULL with a pending error on failure.
+ * @exception StandardSchemaError when the cell is invalid or its bbox does
+ *            not hold four numbers.
+ * @exception TypeError when a required field is missing or a key is unknown.
+ * @exception ValueError when a bbox item is not a number.
+ */
 
 struct standard_schema_standard_table_cell *standard_schema_standard_table_cell_from_val(
 	const sp_val *raw)
@@ -768,6 +942,12 @@ static const struct field_spec table_structure_fields[] = {
 
 #undef S
 
+/**
+ * @brief Allocates a table structure holding the defaults.
+ *
+ * @return The structure; table_id is NULL until the caller sets it.
+ */
+
 struct standard_table_structure *standard_table_structure_new(void)
 {
 	struct standard_table_structure *self = SP_NEW(struct standard_table_structure);
@@ -779,6 +959,15 @@ struct standard_table_structure *standard_table_structure_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Validates a table structure once its fields are set.
+ *
+ * @param self  Structure to validate.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardSchemaError when the table identity is empty, the row
+ *            position negative or two cells claim one column.
+ */
 
 int standard_table_structure_post_init(const struct standard_table_structure *self)
 {
@@ -800,6 +989,14 @@ int standard_table_structure_post_init(const struct standard_table_structure *se
 	return 0;
 }
 
+/**
+ * @brief Names the column of a cell: the printed header, or its position.
+ *
+ * @param self  Structure the cell belongs to.
+ * @param cell  Cell to name.
+ * @return The cell's own header, else the header at its index, else "col<index>".
+ */
+
 const char *standard_table_structure_column_of(
 	const struct standard_table_structure *self,
 	const struct standard_schema_standard_table_cell *cell)
@@ -813,6 +1010,14 @@ const char *standard_table_structure_column_of(
 
 	return sp_fmt("col%lld", (long long)cell->column_index);
 }
+
+/**
+ * @brief Serializes a table structure.
+ *
+ * @param self  Structure to serialize.
+ * @return A dict: table_id, row_index, columns, cells, row_key, caption, page,
+ *         bbox, is_header.
+ */
 
 sp_val *standard_table_structure_to_val(const struct standard_table_structure *self)
 {
@@ -832,6 +1037,17 @@ sp_val *standard_table_structure_to_val(const struct standard_table_structure *s
 			   "bbox", bbox_val(self->bbox),
 			   "is_header", spv_bool(self->is_header), NULL);
 }
+
+/**
+ * @brief Reads and validates a table structure and its cells.
+ *
+ * @param raw  Dict to read.
+ * @return The structure; NULL with a pending error on failure.
+ * @exception StandardSchemaError when the structure or one of its cells is
+ *            invalid, or a bbox does not hold four numbers.
+ * @exception TypeError when a required field is missing or a key is unknown.
+ * @exception ValueError when a bbox item is not a number.
+ */
 
 struct standard_table_structure *standard_table_structure_from_val(const sp_val *raw)
 {
@@ -918,6 +1134,12 @@ static const char *const unit_schema_2_fields[] = {
 	"possible_table_continuation", "unit_position",
 };
 
+/**
+ * @brief Allocates a unit holding the defaults.
+ *
+ * @return The unit; its required fields are zero until the caller sets them.
+ */
+
 struct standard_document_unit *standard_document_unit_new(void)
 {
 	struct standard_document_unit *self = SP_NEW(struct standard_document_unit);
@@ -931,6 +1153,20 @@ struct standard_document_unit *standard_document_unit_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Validates a unit once its fields are set.
+ *
+ * The recorded content hash must be a hash of this very text: a unit whose
+ * content and fingerprint disagree would make the whole corpus unverifiable.
+ *
+ * @param self  Unit to validate.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardSchemaError when an identity is malformed, the page is
+ *            not positive, the text is blank, the schema version is unknown
+ *            or older than the evidence the unit carries, or a hash is
+ *            malformed or does not match the text.
+ */
 
 int standard_document_unit_post_init(const struct standard_document_unit *self)
 {
@@ -973,6 +1209,15 @@ int standard_document_unit_post_init(const struct standard_document_unit *self)
 
 	return 0;
 }
+
+/**
+ * @brief Serializes a unit exactly as its schema version stored it.
+ *
+ * @param self  Unit to serialize.
+ * @return A dict, fields in declaration order; a unit older than schema 3
+ *         has no table_structure key and one older than schema 2 no layout
+ *         keys.
+ */
 
 sp_val *standard_document_unit_to_val(const struct standard_document_unit *self)
 {
@@ -1019,6 +1264,18 @@ sp_val *standard_document_unit_to_val(const struct standard_document_unit *self)
 
 	return value;
 }
+
+/**
+ * @brief Reads and validates a unit; an absent schema_version means 1.
+ *
+ * Fields newer than the unit's own schema version are dropped, so the unit
+ * keeps producing the fingerprint it was stored under.
+ *
+ * @param raw  Dict to read.
+ * @return The unit; NULL with a pending error on failure.
+ * @exception StandardSchemaError "malformed source unit: ..." when a field
+ *            is missing, mistyped, unknown or invalid.
+ */
 
 struct standard_document_unit *standard_document_unit_from_val(const sp_val *raw)
 {
@@ -1131,6 +1388,13 @@ static const struct field_spec ingestion_fields[] = {
 
 #undef M
 
+/**
+ * @brief Allocates an ingestion manifest holding the defaults.
+ *
+ * @return The manifest; its required fields are zero until the caller sets
+ *         them, warnings and extraction_errors are empty.
+ */
+
 struct standard_ingestion_manifest *standard_ingestion_manifest_new(void)
 {
 	struct standard_ingestion_manifest *self = SP_NEW(struct standard_ingestion_manifest);
@@ -1143,6 +1407,15 @@ struct standard_ingestion_manifest *standard_ingestion_manifest_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Validates an ingestion manifest once its fields are set.
+ *
+ * @param self  Manifest to validate.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardSchemaError when a hash is malformed, the document is
+ *            empty or a schema version is unsupported.
+ */
 
 int standard_ingestion_manifest_post_init(const struct standard_ingestion_manifest *self)
 {
@@ -1163,6 +1436,13 @@ int standard_ingestion_manifest_post_init(const struct standard_ingestion_manife
 
 	return 0;
 }
+
+/**
+ * @brief Serializes an ingestion manifest, fields in declaration order.
+ *
+ * @param self  Manifest to serialize.
+ * @return A dict with one key per field.
+ */
 
 sp_val *standard_ingestion_manifest_to_val(const struct standard_ingestion_manifest *self)
 {
@@ -1190,6 +1470,15 @@ sp_val *standard_ingestion_manifest_to_val(const struct standard_ingestion_manif
 		"corpus_schema_version", spv_int(self->corpus_schema_version),
 		"schema_version", spv_int(self->schema_version), NULL);
 }
+
+/**
+ * @brief Reads and validates an ingestion manifest.
+ *
+ * @param raw  Dict to read.
+ * @return The manifest; NULL with a pending error on failure.
+ * @exception StandardSchemaError "malformed ingestion manifest: ..." when a
+ *            field is missing, mistyped, unknown or invalid.
+ */
 
 struct standard_ingestion_manifest *standard_ingestion_manifest_from_val(const sp_val *raw)
 {
@@ -1243,6 +1532,12 @@ static const struct field_spec index_fields[] = {
 
 #undef I
 
+/**
+ * @brief Allocates an index manifest holding the defaults.
+ *
+ * @return The manifest; its required fields are zero until the caller sets them.
+ */
+
 struct standard_index_manifest *standard_index_manifest_new(void)
 {
 	struct standard_index_manifest *self = SP_NEW(struct standard_index_manifest);
@@ -1251,6 +1546,15 @@ struct standard_index_manifest *standard_index_manifest_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Validates an index manifest once its fields are set.
+ *
+ * @param self  Manifest to validate.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardSchemaError when a hash is malformed or the index is
+ *            not a supported lexical index.
+ */
 
 int standard_index_manifest_post_init(const struct standard_index_manifest *self)
 {
@@ -1265,6 +1569,13 @@ int standard_index_manifest_post_init(const struct standard_index_manifest *self
 
 	return 0;
 }
+
+/**
+ * @brief Serializes an index manifest, fields in declaration order.
+ *
+ * @param self  Manifest to serialize.
+ * @return A dict with one key per field.
+ */
 
 sp_val *standard_index_manifest_to_val(const struct standard_index_manifest *self)
 {
@@ -1281,6 +1592,15 @@ sp_val *standard_index_manifest_to_val(const struct standard_index_manifest *sel
 		"created_at", opt_str(self->created_at),
 		"schema_version", spv_int(self->schema_version), NULL);
 }
+
+/**
+ * @brief Reads and validates an index manifest.
+ *
+ * @param raw  Dict to read.
+ * @return The manifest; NULL with a pending error on failure.
+ * @exception StandardSchemaError "malformed index manifest: ..." when a
+ *            field is missing, mistyped, unknown or invalid.
+ */
 
 struct standard_index_manifest *standard_index_manifest_from_val(const sp_val *raw)
 {
@@ -1318,6 +1638,12 @@ static const struct field_spec vector_index_fields[] = {
 
 #undef V
 
+/**
+ * @brief Allocates a vector index manifest holding the defaults.
+ *
+ * @return The manifest; its required fields are zero until the caller sets them.
+ */
+
 struct standard_vector_index_manifest *standard_vector_index_manifest_new(void)
 {
 	struct standard_vector_index_manifest *self = SP_NEW(struct standard_vector_index_manifest);
@@ -1326,6 +1652,15 @@ struct standard_vector_index_manifest *standard_vector_index_manifest_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Validates a vector index manifest once its fields are set.
+ *
+ * @param self  Manifest to validate.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardSchemaError when a hash is malformed or the index is
+ *            not a supported vector index.
+ */
 
 int standard_vector_index_manifest_post_init(const struct standard_vector_index_manifest *self)
 {
@@ -1351,6 +1686,13 @@ int standard_vector_index_manifest_post_init(const struct standard_vector_index_
 	return 0;
 }
 
+/**
+ * @brief Serializes a vector index manifest, fields in declaration order.
+ *
+ * @param self  Manifest to serialize.
+ * @return A dict with one key per field.
+ */
+
 sp_val *standard_vector_index_manifest_to_val(const struct standard_vector_index_manifest *self)
 {
 	return spv_dict_of(
@@ -1370,6 +1712,15 @@ sp_val *standard_vector_index_manifest_to_val(const struct standard_vector_index
 		"created_at", opt_str(self->created_at),
 		"schema_version", spv_int(self->schema_version), NULL);
 }
+
+/**
+ * @brief Reads and validates a vector index manifest.
+ *
+ * @param raw  Dict to read.
+ * @return The manifest; NULL with a pending error on failure.
+ * @exception StandardSchemaError "malformed vector index manifest: ..." when
+ *            a field is missing, mistyped, unknown or invalid.
+ */
 
 struct standard_vector_index_manifest *standard_vector_index_manifest_from_val(
 	const sp_val *raw)
@@ -1404,6 +1755,12 @@ static const struct field_spec cross_reference_fields[] = {
 
 #undef X
 
+/**
+ * @brief Allocates a cross-reference index manifest holding the defaults.
+ *
+ * @return The manifest; its required fields are zero until the caller sets them.
+ */
+
 struct standard_cross_reference_index_manifest *standard_cross_reference_index_manifest_new(
 	void)
 {
@@ -1414,6 +1771,15 @@ struct standard_cross_reference_index_manifest *standard_cross_reference_index_m
 
 	return self;
 }
+
+/**
+ * @brief Validates a cross-reference index manifest once its fields are set.
+ *
+ * @param self  Manifest to validate.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardSchemaError when a hash is malformed, the resolver is
+ *            unnamed, the schema unknown or a count negative.
+ */
 
 int standard_cross_reference_index_manifest_post_init(
 	const struct standard_cross_reference_index_manifest *self)
@@ -1438,6 +1804,13 @@ int standard_cross_reference_index_manifest_post_init(
 	return 0;
 }
 
+/**
+ * @brief Serializes a cross-reference index manifest, fields in declaration order.
+ *
+ * @param self  Manifest to serialize.
+ * @return A dict with one key per field.
+ */
+
 sp_val *standard_cross_reference_index_manifest_to_val(
 	const struct standard_cross_reference_index_manifest *self)
 {
@@ -1456,6 +1829,15 @@ sp_val *standard_cross_reference_index_manifest_to_val(
 		"schema_version", spv_int(self->schema_version), NULL);
 }
 
+/**
+ * @brief Reads and validates a cross-reference index manifest.
+ *
+ * @param raw  Dict to read.
+ * @return The manifest; NULL with a pending error on failure.
+ * @exception StandardSchemaError "malformed cross-reference index manifest:
+ *            ..." when a field is missing, mistyped, unknown or invalid.
+ */
+
 struct standard_cross_reference_index_manifest *
 standard_cross_reference_index_manifest_from_val(const sp_val *raw)
 {
@@ -1472,10 +1854,25 @@ standard_cross_reference_index_manifest_from_val(const sp_val *raw)
 
 /* StandardCitation */
 
+/**
+ * @brief Allocates an empty citation.
+ *
+ * @return The citation; every field is zero until the caller sets it.
+ */
+
 struct standard_citation *standard_citation_new(void)
 {
 	return SP_NEW(struct standard_citation);
 }
+
+/**
+ * @brief Validates a citation once its fields are set.
+ *
+ * @param self  Citation to validate.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardSchemaError when the source id is malformed or the page
+ *            is not positive.
+ */
 
 int standard_citation_post_init(const struct standard_citation *self)
 {
@@ -1485,6 +1882,14 @@ int standard_citation_post_init(const struct standard_citation *self)
 	return 0;
 }
 
+/**
+ * @brief Renders a citation the way an answer prints it.
+ *
+ * @param self  Citation to render.
+ * @return "[<standard> <revision> §<section>, p.<page>, source <id>]", the
+ *         section part left out when there is none.
+ */
+
 char *standard_citation_render(const struct standard_citation *self)
 {
 	char *section = !sp_empty(self->section) ? sp_fmt(" §%s", self->section) : "";
@@ -1492,6 +1897,13 @@ char *standard_citation_render(const struct standard_citation *self)
 	return sp_fmt("[%s %s%s, p.%lld, source %s]", self->standard_id, self->revision, section,
 		      (long long)self->page, self->source_id);
 }
+
+/**
+ * @brief Serializes a citation together with its rendered form.
+ *
+ * @param self  Citation to serialize.
+ * @return A dict with one key per field, then "rendered".
+ */
 
 sp_val *standard_citation_to_val(const struct standard_citation *self)
 {

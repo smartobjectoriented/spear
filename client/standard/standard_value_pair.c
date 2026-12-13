@@ -25,15 +25,40 @@
 const int64_t standard_value_pair_high_segment[2] = { 63, 32 };
 const int64_t standard_value_pair_low_segment[2] = { 31, 0 };
 
+/**
+ * @brief Serialized name of a segment role.
+ *
+ * @param role  Segment role.
+ * @return "HIGH" or "LOW".
+ */
+
 const char *segment_role_str(enum segment_role role)
 {
 	return role == SEGMENT_ROLE_HIGH ? "HIGH" : "LOW";
 }
 
+/**
+ * @brief Serialized name of a coordinate domain.
+ *
+ * @param domain  Coordinate domain.
+ * @return "WORD_LOCAL" or "VALUE_LOCAL".
+ */
+
 const char *coordinate_domain_str(enum coordinate_domain domain)
 {
 	return domain == COORDINATE_DOMAIN_WORD_LOCAL ? "WORD_LOCAL" : "VALUE_LOCAL";
 }
+
+/**
+ * @brief Gives what a label names once its range token and punctuation are gone.
+ *
+ * Units stay in. Two halves of one quantity print the same unit, so keeping
+ * it makes a unit that differs a mismatch rather than something to reconcile.
+ *
+ * @param text        Label as printed.
+ * @param range_text  Range token to remove; NULL or "" to remove none.
+ * @return The base name, in upper case with single spaces.
+ */
 
 char *standard_value_pair_normalize_value_base(const char *text, const char *range_text)
 {
@@ -44,6 +69,12 @@ char *standard_value_pair_normalize_value_base(const char *text, const char *ran
 
 	return sp_join(" ", sp_split(sp_upper(sp_re_sub_p(NOT_WORD, 0, " ", value, 0)), NULL));
 }
+
+/**
+ * @brief Creates an empty segment.
+ *
+ * @return A zeroed segment with an empty source list.
+ */
 
 struct standard_value_segment *standard_value_segment_new(void)
 {
@@ -59,11 +90,25 @@ struct standard_value_segment *standard_value_segment_new(void)
 	return self;
 }
 
+/**
+ * @brief Whether the declared numbers mean something other than word bits.
+ *
+ * @param self  Segment.
+ * @return true unless the segment declares the low half's range.
+ */
+
 bool standard_value_segment_value_local(const struct standard_value_segment *self)
 {
 	return self->declared_msb != standard_value_pair_low_segment[0] ||
 	       self->declared_lsb != standard_value_pair_low_segment[1];
 }
+
+/**
+ * @brief Gives the coordinate system the segment's range is expressed in.
+ *
+ * @param self  Segment.
+ * @return VALUE_LOCAL for a value-local segment, else WORD_LOCAL.
+ */
 
 enum coordinate_domain standard_value_segment_coordinate_domain(
 		const struct standard_value_segment *self)
@@ -71,6 +116,13 @@ enum coordinate_domain standard_value_segment_coordinate_domain(
 	return standard_value_segment_value_local(self) ? COORDINATE_DOMAIN_VALUE_LOCAL :
 							  COORDINATE_DOMAIN_WORD_LOCAL;
 }
+
+/**
+ * @brief Serializes a segment.
+ *
+ * @param self  Segment.
+ * @return A dict with one key per field plus "coordinate_domain", enums as their names.
+ */
 
 sp_val *standard_value_segment_to_val(const struct standard_value_segment *self)
 {
@@ -93,6 +145,12 @@ sp_val *standard_value_segment_to_val(const struct standard_value_segment *self)
 	return value;
 }
 
+/**
+ * @brief Creates an empty pair.
+ *
+ * @return A zeroed pair whose projection source is STANDARD_VALUE_PAIR_ADJACENT_WORD_PAIR.
+ */
+
 struct standard_value_pair *standard_value_pair_new(void)
 {
 	struct standard_value_pair *self = SP_NEW(struct standard_value_pair);
@@ -104,6 +162,13 @@ struct standard_value_pair *standard_value_pair_new(void)
 	return self;
 }
 
+/**
+ * @brief Lists the pair's segments, high first.
+ *
+ * @param self  Pair.
+ * @return Vector of struct standard_value_segment *.
+ */
+
 struct sp_vec *standard_value_pair_segments(const struct standard_value_pair *self)
 {
 	struct sp_vec *segments = sp_vec_new();
@@ -114,15 +179,36 @@ struct sp_vec *standard_value_pair_segments(const struct standard_value_pair *se
 	return segments;
 }
 
+/**
+ * @brief Lists the cells of the pair's segments, high first.
+ *
+ * @param self  Pair.
+ * @return The two cell identifiers.
+ */
+
 struct sp_strv *standard_value_pair_cell_ids(const struct standard_value_pair *self)
 {
 	return sp_strv_of(self->high->cell_id, self->low->cell_id, NULL);
 }
 
+/**
+ * @brief Counts the pair's segments.
+ *
+ * @param self  Pair.
+ * @return The number of segments.
+ */
+
 int64_t standard_value_pair_segment_count(const struct standard_value_pair *self)
 {
 	return (int64_t)standard_value_pair_segments(self)->len;
 }
+
+/**
+ * @brief Indexes the pair's segments by cell.
+ *
+ * @param self  Pair.
+ * @return Map of cell id to struct standard_value_segment *.
+ */
 
 struct sp_map *standard_value_pair_by_cell(const struct standard_value_pair *self)
 {
@@ -136,6 +222,14 @@ struct sp_map *standard_value_pair_by_cell(const struct standard_value_pair *sel
 
 	return by_cell;
 }
+
+/**
+ * @brief Serializes a pair.
+ *
+ * @param self  Pair.
+ * @return A dict: "group_id", "base", "value_width", "projection_source",
+ *         "segment_count" and "segments".
+ */
 
 sp_val *standard_value_pair_to_val(const struct standard_value_pair *self)
 {
@@ -369,6 +463,22 @@ static sp_val *refusal(const sp_val *note, const char *reason, const char *detai
 
 	return value;
 }
+
+/**
+ * @brief Finds every 64-bit word pair the diagram proves, and every one it refuses.
+ *
+ * The canonical cell text is what is read, never a label derived from it, so
+ * a pairing is the same fact wherever it is asked for.
+ *
+ * @param bitfield    Bitfield candidate payload (dict); "bit_labels" is read.
+ * @param table       Table payload (dict) with its "rows" and their "cells".
+ * @param word_width  Width of one word; STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH by default.
+ * @param refusals    Receives a list of dicts carrying "reason" and "detail"; may be
+ *                    NULL when not wanted.
+ * @return Vector of struct standard_value_pair *, ordered by base name; NULL with a
+ *         pending error on failure.
+ * @exception KeyError when the table, a row, a cell or a bit label lacks a required key.
+ */
 
 struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
 		const sp_val *table, int64_t word_width, sp_val **refusals_out)
@@ -614,6 +724,17 @@ struct sp_vec *standard_value_pair_value_local_pairs(const sp_val *bitfield,
 
 	return pairs;
 }
+
+/**
+ * @brief Gives every paired cell, with the pair it belongs to.
+ *
+ * @param bitfield    Bitfield candidate payload (dict).
+ * @param table       Table payload (dict).
+ * @param word_width  Width of one word; STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH by default.
+ * @return Map of cell id to struct standard_value_pair_member *; NULL with a pending
+ *         error on failure.
+ * @exception KeyError when the table, a row, a cell or a bit label lacks a required key.
+ */
 
 struct sp_map *standard_value_pair_pair_segments(const sp_val *bitfield, const sp_val *table,
 		int64_t word_width)

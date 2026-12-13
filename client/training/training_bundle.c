@@ -34,10 +34,25 @@ static const char *const vram_feasibility_values[] = {
 	[VRAM_FEASIBILITY_UNKNOWN] = "UNKNOWN",
 };
 
+/**
+ * @brief Gives the stored text of a source model kind.
+ *
+ * @param kind  Kind to name.
+ * @return "instruct_post_trained" or "base_pretrained".
+ */
+
 const char *source_model_kind_str(enum source_model_kind kind)
 {
 	return source_model_kind_values[kind];
 }
+
+/**
+ * @brief Reads a source model kind from its stored text.
+ *
+ * @param text  Candidate value; NULL matches nothing.
+ * @param kind  Receives the kind on success; may be NULL.
+ * @return true when text names a kind.
+ */
 
 bool source_model_kind_parse(const char *text, enum source_model_kind *kind)
 {
@@ -57,6 +72,13 @@ bool source_model_kind_parse(const char *text, enum source_model_kind *kind)
 
 	return false;
 }
+
+/**
+ * @brief Gives the stored text of a feasibility verdict.
+ *
+ * @param feasibility  Verdict to name.
+ * @return The value written in reports, e.g. "MAY_FIT".
+ */
 
 const char *vram_feasibility_str(enum vram_feasibility feasibility)
 {
@@ -80,6 +102,12 @@ static sp_val *need(const sp_val *value, const char *key)
 	return spv_get(value, key);
 }
 
+/**
+ * @brief Allocates the profile of the model production serves, unpinned.
+ *
+ * @return The new profile.
+ */
+
 struct source_model_profile *source_model_profile_new(void)
 {
 	struct source_model_profile *self = SP_NEW(struct source_model_profile);
@@ -90,6 +118,14 @@ struct source_model_profile *source_model_profile_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Gives a profile by name.
+ *
+ * @param name  Profile name; only "qwen4_35b_a3b_sft" exists.
+ * @return The profile; NULL with a pending error on failure.
+ * @exception ValueError when the name is unknown.
+ */
 
 struct source_model_profile *source_model_profile_named(const char *name)
 {
@@ -104,6 +140,17 @@ struct source_model_profile *source_model_profile_named(const char *name)
 
 	return sp_raise(&ValueError, "unknown source model profile: %s", name ? name : "None");
 }
+
+/**
+ * @brief Refuses a source that cannot be fine-tuned.
+ *
+ * A GGUF path means training was pointed at a quantized inference build.
+ *
+ * @param self  Profile to check.
+ * @return 0 when the profile is usable, -1 with a pending error otherwise.
+ * @exception TrainingBundleError when the base model is a GGUF artifact or
+ *            the source kind is unknown.
+ */
 
 int source_model_profile_validate(const struct source_model_profile *self)
 {
@@ -124,6 +171,13 @@ int source_model_profile_validate(const struct source_model_profile *self)
 	return 0;
 }
 
+/**
+ * @brief Gives a profile as a dict of its fields.
+ *
+ * @param self  Profile to serialise.
+ * @return A dict holding every field under its own name.
+ */
+
 sp_val *source_model_profile_to_val(const struct source_model_profile *self)
 {
 	return spv_dict_of("profile", spv_str(self->profile),
@@ -131,6 +185,16 @@ sp_val *source_model_profile_to_val(const struct source_model_profile *self)
 			   "source_kind", spv_str(self->source_kind),
 			   "revision", spv_str(self->revision), NULL);
 }
+
+/**
+ * @brief Builds a profile from the dict stored in a manifest.
+ *
+ * Absent fields take their default.
+ *
+ * @param value  Dict as written by source_model_profile_to_val().
+ * @return The profile; NULL with a pending error on failure.
+ * @exception TypeError when value is not a dict or names an unknown field.
+ */
 
 struct source_model_profile *source_model_profile_from_val(const sp_val *value)
 {
@@ -165,6 +229,12 @@ struct source_model_profile *source_model_profile_from_val(const sp_val *value)
 	return self;
 }
 
+/**
+ * @brief Allocates a profile with the default hyper-parameters.
+ *
+ * @return The new profile.
+ */
+
 struct axolotl_profile *axolotl_profile_new(void)
 {
 	struct axolotl_profile *self = SP_NEW(struct axolotl_profile);
@@ -182,6 +252,15 @@ struct axolotl_profile *axolotl_profile_new(void)
 	return self;
 }
 
+/**
+ * @brief Applies the checks a profile must pass once its fields are set.
+ *
+ * @param self  Profile to check.
+ * @return 0 when the sizes are usable, -1 with a pending error otherwise.
+ * @exception ValueError when the sequence length or the micro batch size is
+ *            not positive.
+ */
+
 int axolotl_profile_validate(const struct axolotl_profile *self)
 {
 	if (self->sequence_len <= 0 || self->micro_batch_size <= 0)
@@ -189,6 +268,13 @@ int axolotl_profile_validate(const struct axolotl_profile *self)
 
 	return 0;
 }
+
+/**
+ * @brief Gives a profile as a dict of its fields.
+ *
+ * @param self  Profile to serialise.
+ * @return A dict holding every field under its own name.
+ */
 
 sp_val *axolotl_profile_to_val(const struct axolotl_profile *self)
 {
@@ -204,6 +290,12 @@ sp_val *axolotl_profile_to_val(const struct axolotl_profile *self)
 			   "lora_r", spv_int(self->lora_r),
 			   "lora_alpha", spv_int(self->lora_alpha), NULL);
 }
+
+/**
+ * @brief Allocates a report with nothing known: empty lists, feasibility "UNKNOWN".
+ *
+ * @return The new report.
+ */
 
 struct training_hardware_report *training_hardware_report_new(void)
 {
@@ -322,6 +414,18 @@ static sp_val *system_ram(void)
 	return ram;
 }
 
+/**
+ * @brief Detects the hardware of this host.
+ *
+ * Every GPU and memory probe is best-effort: this host is not necessarily the
+ * training host, and an undetectable GPU is reported as absent, not raised.
+ *
+ * @param path  Where the bundle will be written, to measure free disk space
+ *              on its nearest existing ancestor; NULL for the current directory.
+ * @return The report; NULL with a pending error on failure.
+ * @exception OSError when the free space cannot be measured.
+ */
+
 struct training_hardware_report *training_hardware_report_detect(const char *path)
 {
 	struct training_hardware_report *report = training_hardware_report_new();
@@ -429,6 +533,15 @@ static int text_items(const sp_val *value, struct sp_strv **out)
 	return 0;
 }
 
+/**
+ * @brief Builds a report from a dict supplied by the operator.
+ *
+ * @param value  Dict with the report's field names; absent fields take a default.
+ * @return The report; NULL with a pending error on failure.
+ * @exception ValueError when a figure is not a number.
+ * @exception TypeError when a list field is not a list.
+ */
+
 struct training_hardware_report *training_hardware_report_from_val(const sp_val *value)
 {
 	struct training_hardware_report *report = training_hardware_report_new();
@@ -474,6 +587,15 @@ struct training_hardware_report *training_hardware_report_from_val(const sp_val 
 	return report;
 }
 
+/**
+ * @brief Classifies the coarse feasibility of a 4-bit QLoRA run of the source model.
+ *
+ * MAY_FIT means "run the load preflight", not "go".
+ *
+ * @param self  Report to classify; left untouched.
+ * @return A copy carrying the verdict and the memory warning.
+ */
+
 struct training_hardware_report *
 training_hardware_report_classify(const struct training_hardware_report *self)
 {
@@ -501,6 +623,13 @@ training_hardware_report_classify(const struct training_hardware_report *self)
 	return report;
 }
 
+/**
+ * @brief Gives a report as a dict of its fields.
+ *
+ * @param self  Report to serialise.
+ * @return A dict holding every field under its own name.
+ */
+
 sp_val *training_hardware_report_to_val(const struct training_hardware_report *self)
 {
 	return spv_dict_of("cuda_available", spv_copy(self->cuda_available),
@@ -515,6 +644,12 @@ sp_val *training_hardware_report_to_val(const struct training_hardware_report *s
 			   "vram_feasibility", spv_str(self->vram_feasibility),
 			   "warnings", spv_from_strv(self->warnings), NULL);
 }
+
+/**
+ * @brief Allocates an empty snapshot.
+ *
+ * @return The new snapshot, with empty dicts.
+ */
 
 struct frozen_dataset_snapshot *frozen_dataset_snapshot_new(void)
 {
@@ -532,6 +667,13 @@ struct frozen_dataset_snapshot *frozen_dataset_snapshot_new(void)
 	return self;
 }
 
+/**
+ * @brief Gives a snapshot as the dict stored in a manifest.
+ *
+ * @param self  Snapshot to serialise.
+ * @return A dict holding every field under its own name.
+ */
+
 sp_val *frozen_dataset_snapshot_to_val(const struct frozen_dataset_snapshot *self)
 {
 	return spv_dict_of("snapshot_id", spv_str(self->snapshot_id),
@@ -543,6 +685,12 @@ sp_val *frozen_dataset_snapshot_to_val(const struct frozen_dataset_snapshot *sel
 			   "split_policy", spv_deepcopy(self->split_policy),
 			   "policy_versions", spv_deepcopy(self->policy_versions), NULL);
 }
+
+/**
+ * @brief Allocates a configuration made of the default profiles and policies.
+ *
+ * @return The new configuration.
+ */
 
 struct training_bundle_configuration *training_bundle_configuration_new(void)
 {
@@ -634,6 +782,15 @@ static char *yaml_scalar(const sp_val *value)
 	return sp_json_dumps(spv_str(spv_to_str(value)));
 }
 
+/**
+ * @brief Binds a generator to a validated source model and to a profile.
+ *
+ * @param model    Source model.
+ * @param profile  Hyper-parameters.
+ * @return The generator; NULL with a pending error on failure.
+ * @exception TrainingBundleError when the source model does not validate.
+ */
+
 struct axolotl_config_generator *axolotl_config_generator_new(struct source_model_profile *model,
 							      struct axolotl_profile *profile)
 {
@@ -704,6 +861,14 @@ static struct sp_strv *common_lines(const struct axolotl_config_generator *self,
 	return lines;
 }
 
+/**
+ * @brief Writes the supervised fine-tuning configuration.
+ *
+ * @param self                Generator.
+ * @param include_validation  Adds the validation dataset as test dataset.
+ * @return The YAML text.
+ */
+
 char *axolotl_config_generator_sft(const struct axolotl_config_generator *self,
 				   bool include_validation)
 {
@@ -727,6 +892,13 @@ char *axolotl_config_generator_sft(const struct axolotl_config_generator *self,
 	return sp_cat(sp_join("\n", lines), "\n", NULL);
 }
 
+/**
+ * @brief Writes the unpaired preference (KTO) configuration.
+ *
+ * @param self  Generator.
+ * @return The YAML text.
+ */
+
 char *axolotl_config_generator_kto(const struct axolotl_config_generator *self)
 {
 	struct sp_strv *lines = common_lines(self, "datasets/unpaired/train.jsonl",
@@ -745,6 +917,13 @@ char *axolotl_config_generator_kto(const struct axolotl_config_generator *self)
 	return sp_cat(sp_join("\n", lines), "\n", NULL);
 }
 
+/**
+ * @brief Writes the paired preference (DPO) configuration.
+ *
+ * @param self  Generator.
+ * @return The YAML text.
+ */
+
 char *axolotl_config_generator_dpo(const struct axolotl_config_generator *self)
 {
 	struct sp_strv *lines = common_lines(self, "datasets/paired/train.jsonl", "outputs/dpo");
@@ -759,6 +938,14 @@ char *axolotl_config_generator_dpo(const struct axolotl_config_generator *self)
 
 	return sp_cat(sp_join("\n", lines), "\n", NULL);
 }
+
+/**
+ * @brief Allocates a validator.
+ *
+ * @param tokenizer_path  Local tokenizer to load when none is supplied; may be NULL.
+ * @param tokenizer       Tokenizer to use; may be NULL.
+ * @return The new validator.
+ */
 
 struct tokenizer_validator *tokenizer_validator_new(const char *tokenizer_path,
 						    struct training_bundle_tokenizer *tokenizer)
@@ -832,6 +1019,20 @@ static sp_val *approximate(const char *reason)
 			   "requires_axolotl_preprocessing_validation", spv_bool(true),
 			   "reason", spv_str(reason), NULL);
 }
+
+/**
+ * @brief Counts the tokens of each record and lists the ones over the sequence length.
+ *
+ * Without a usable tokenizer no exact count is possible: the result says so
+ * and defers the check to the trainer's own preprocessing step.
+ *
+ * @param self          Validator.
+ * @param records       List of SFT trainer records (dicts with messages and
+ *                      optionally tools).
+ * @param sequence_len  Longest sequence the training run accepts.
+ * @return A dict: exact, kind and either a reason or the counts and
+ *         overlong_indexes; NULL with a pending error when the tokenizer fails.
+ */
 
 sp_val *tokenizer_validator_validate(struct tokenizer_validator *self, const sp_val *records,
 				     int64_t sequence_len)
@@ -925,6 +1126,19 @@ sp_val *tokenizer_validator_validate(struct tokenizer_validator *self, const sp_
 			   "requires_axolotl_preprocessing_validation", spv_bool(true), NULL);
 }
 
+/**
+ * @brief Checks that an SFT record trains on its final assistant message and nothing else.
+ *
+ * Masking must be stated, not merely absent: a context message without an
+ * explicit false flag is refused.
+ *
+ * @param record  SFT trainer record, a dict.
+ * @return 0 when the invariant holds, -1 with a pending error otherwise.
+ * @exception TrainingBundleError when the record has no messages, does not
+ *            have exactly one trainable final assistant message, or leaves a
+ *            context message unmasked.
+ */
+
 int training_bundle_validate_loss_mask_intent(const sp_val *record)
 {
 	const sp_val *messages = spv_get(record, "messages");
@@ -982,6 +1196,16 @@ int training_bundle_validate_loss_mask_intent(const sp_val *record)
 
 	return 0;
 }
+
+/**
+ * @brief Binds a builder to a store.
+ *
+ * @param store          Store to freeze.
+ * @param configuration  Policies and profiles; NULL for the defaults.
+ * @param tokenizer      Tokenizer for exact length checks; may be NULL.
+ * @return The builder; NULL with a pending error on failure.
+ * @exception TrainingBundleError when the source model does not validate.
+ */
 
 struct training_bundle_builder *
 training_bundle_builder_new(struct training_store *store,
@@ -1915,6 +2139,27 @@ static struct bundle_plan *plan_bundle(struct training_bundle_builder *self)
 	return plan;
 }
 
+/**
+ * @brief Builds the bundle of the store's current content, or only reports on it.
+ *
+ * The bundle identifier is the fingerprint of the inputs: an existing
+ * directory with that name is already this exact bundle, and is validated and
+ * handed back unchanged. A new one is built under a temporary name and
+ * renamed at the end, so a half-written bundle never exists.
+ *
+ * @param self         Builder.
+ * @param output_root  Directory under which bundles/ is created.
+ * @param dry_run      Computes everything and writes nothing.
+ * @param directory    Receives the bundle directory, or NULL on a dry run;
+ *                     may itself be NULL.
+ * @return On a dry run a dict with manifest, readiness and governance;
+ *         otherwise the manifest dict. NULL with a pending error on failure.
+ * @exception TrainingBundleError when a record breaks the masking invariant
+ *            or the written bundle does not validate.
+ * @exception TrainingStoreError when an indexed episode cannot be loaded.
+ * @exception OSError on a filesystem failure.
+ */
+
 sp_val *training_bundle_builder_freeze(struct training_bundle_builder *self,
 				       const char *output_root, bool dry_run,
 				       const char **directory)
@@ -2331,6 +2576,26 @@ static const sp_val *stage_level(const sp_val *readiness, const char *stage)
 
 	return need(value, "level");
 }
+
+/**
+ * @brief Verifies a bundle directory end to end.
+ *
+ * Checks the required files, every checksum, the agreement of manifest and
+ * checksum list, the structure and masking of every record, split leakage,
+ * forbidden origins, and that configurations match the readiness verdict.
+ * Given the originating store, the frozen samples are rebuilt from it and
+ * compared.
+ *
+ * @param bundle  Bundle directory.
+ * @param store   Store the bundle was frozen from; NULL skips the source checks.
+ * @return The manifest dict; NULL with a pending error on failure.
+ * @exception TrainingBundleError naming the first inconsistency found.
+ * @exception SFTDatasetError when a record is structurally invalid.
+ * @exception KeyError when a manifest, snapshot or readiness entry is missing.
+ * @exception ValueError when a line of the checksum list is malformed.
+ * @exception OSError when a file cannot be read.
+ * @exception JSONDecodeError when a JSON file is malformed.
+ */
 
 sp_val *training_bundle_validate_training_bundle(const char *bundle, struct training_store *store)
 {

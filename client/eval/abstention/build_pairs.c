@@ -66,12 +66,25 @@ static void tables_init(void)
 	builders_init(builders);
 }
 
+/**
+ * @brief The state directory the traces are read from, resolved once.
+ *
+ * @return The directory path.
+ */
+
 const char *build_pairs_state(void)
 {
 	pthread_once(&tables_once, tables_init);
 
 	return state;
 }
+
+/**
+ * @brief The harvest file of each source phase.
+ *
+ * @return A shared map from phase ("FT0.1", "FT0.1P", "FT0.1C") to the path of
+ *         its trace file (`const char *`); read only.
+ */
 
 const struct sp_map *build_pairs_traces(void)
 {
@@ -80,12 +93,26 @@ const struct sp_map *build_pairs_traces(void)
 	return traces;
 }
 
+/**
+ * @brief The four keys a DPO record is read through.
+ *
+ * Everything else in an audited pair is provenance for people, not input for a trainer.
+ *
+ * @return The shared list "prompt", "chosen", "rejected", "tools"; read only.
+ */
+
 const struct sp_strv *build_pairs_trainer_fields(void)
 {
 	pthread_once(&tables_once, tables_init);
 
 	return trainer_fields;
 }
+
+/**
+ * @brief What the DPO field-mapping strategy reads: three strings, nothing else.
+ *
+ * @return The shared list "prompt", "chosen", "rejected"; read only.
+ */
 
 const struct sp_strv *build_pairs_axolotl_fields(void)
 {
@@ -371,6 +398,13 @@ static void builders_init(struct sp_map *found)
 		sp_map_set(found, builder_table[i].name, (void *)&builder_table[i]);
 }
 
+/**
+ * @brief The scenario builders a pair specification may name.
+ *
+ * @return A shared map from "module.function" to its `const struct build_pairs_builder *`;
+ *         read only.
+ */
+
 const struct sp_map *build_pairs_builders(void)
 {
 	pthread_once(&tables_once, tables_init);
@@ -406,6 +440,20 @@ static const char *type_name(const sp_val *value)
 		return "object";
 	}
 }
+
+/**
+ * @brief Converts tool-call arguments to the form the chat template reads.
+ *
+ * The evaluation harness records them as a JSON string, which is what the
+ * wire format uses; the chat template iterates them as a mapping. A string
+ * that is not a JSON object is refused rather than repaired: guessing what
+ * a broken argument meant would put invented evidence into training data.
+ *
+ * @param arguments  A dict, or a str holding a JSON object; a blank str is an empty dict.
+ * @return A fresh dict; NULL with a pending error on failure.
+ * @exception ValueError when arguments is neither, is not valid JSON, or does
+ *            not decode to an object.
+ */
 
 sp_val *build_pairs_trainer_arguments(const sp_val *arguments)
 {
@@ -443,6 +491,19 @@ sp_val *build_pairs_trainer_arguments(const sp_val *arguments)
 	return spv_copy(parsed);
 }
 
+/**
+ * @brief Reduces one audited pair to what the trainer reads.
+ *
+ * Keeps the trainer fields the record has and turns the arguments of every
+ * tool call of the prompt into a mapping. Nothing else is touched: not the
+ * call id, the tool name, the ordering, the tool results, nor either answer.
+ *
+ * @param record  Audited pair; not modified.
+ * @return A deep duplicate restricted to the trainer fields; NULL with a pending
+ *         error on failure.
+ * @exception ValueError when the arguments of a tool call cannot be converted.
+ */
+
 sp_val *build_pairs_trainer_record(const sp_val *record)
 {
 	const struct sp_strv *fields = build_pairs_trainer_fields();
@@ -474,6 +535,19 @@ sp_val *build_pairs_trainer_record(const sp_val *record)
 
 	return found;
 }
+
+/**
+ * @brief Renders one assistant turn as the trainer wants it: content plus its terminator.
+ *
+ * No header and no generation marker: the prompt already ends with one.
+ *
+ * @param turn       Assistant message dict.
+ * @param tokenizer  Chat template to render with.
+ * @return The text from the answer's content onward, without trailing whitespace;
+ *         NULL with a pending error on failure.
+ * @exception ValueError when the turn carries no text, or the template does not
+ *            reproduce it.
+ */
 
 char *build_pairs_render_completion(const sp_val *turn,
 				    const struct build_pairs_tokenizer *tokenizer)
@@ -532,6 +606,21 @@ static const sp_val *record_tools(const sp_val *record)
 	return spv_truthy(tools) ? tools : NULL;
 }
 
+/**
+ * @brief Renders a record as a shared prompt and two competing continuations.
+ *
+ * The prompt carries the whole shared prefix and stops where the assistant
+ * is expected to speak; each completion carries only its own answer.
+ *
+ * @param record     Trainer record from build_pairs_trainer_record().
+ * @param tokenizer  Chat template to render with.
+ * @return The dict {"prompt", "chosen", "rejected"} of strings; NULL with a pending
+ *         error on failure.
+ * @exception KeyError when the record lacks one of the three fields.
+ * @exception ValueError when a side is not exactly one assistant target, the
+ *            prefix already ends in an answer, or a completion cannot be rendered.
+ */
+
 sp_val *build_pairs_render_dpo_strings(const sp_val *record,
 				       const struct build_pairs_tokenizer *tokenizer)
 {
@@ -585,6 +674,16 @@ sp_val *build_pairs_render_dpo_strings(const sp_val *record,
 	return spv_dict_of("prompt", spv_str(rendered), "chosen", spv_str(chosen),
 			   "rejected", spv_str(rejected), NULL);
 }
+
+/**
+ * @brief Renders the whole conversation with one answer attached, for equivalence checks.
+ *
+ * @param record     Trainer record.
+ * @param side       "chosen" or "rejected".
+ * @param tokenizer  Chat template to render with.
+ * @return The rendered conversation; NULL with a pending error on failure.
+ * @exception KeyError when the record lacks "prompt" or the side.
+ */
 
 char *build_pairs_conversational_reference(const sp_val *record, const char *side,
 					   const struct build_pairs_tokenizer *tokenizer)
@@ -947,6 +1046,20 @@ static int build_one(const struct pair_spec *spec, struct sp_map *all, sp_val *r
 	return 0;
 }
 
+/**
+ * @brief Builds every audited pair the specifications and the traces allow.
+ *
+ * A specification without a trace, whose negative is entailed by the
+ * evidence, whose trace does not end in an answer or which has no rejected
+ * text is excluded and reported instead.
+ *
+ * @param problems  Receives one line per excluded specification.
+ * @return The list of record dicts; NULL with a pending error on failure.
+ * @exception OSError when a trace file cannot be read.
+ * @exception JSONDecodeError when a trace file is not JSON.
+ * @exception KeyError when a trace row, a builder name or a family is unknown.
+ */
+
 sp_val *build_pairs_build(struct sp_strv **problems)
 {
 	struct sp_vec *specs = sp_vec_copy(pair_spec_specs());
@@ -1114,6 +1227,13 @@ static char *server_apply_chat_template(void *self, const sp_val *messages, cons
 	return sp_slice(full, 0, (int64_t)(strlen(full) - strlen(turn)));
 }
 
+/**
+ * @brief Loads the chat template of the pinned model.
+ *
+ * @return The tokenizer; NULL with a pending error when it is not available.
+ * @exception OSError when the template cannot be obtained.
+ */
+
 struct build_pairs_tokenizer *build_pairs_load_tokenizer(void)
 {
 	struct build_pairs_tokenizer *found = SP_NEW(struct build_pairs_tokenizer);
@@ -1228,6 +1348,20 @@ static int write_split(const char *out, const char *split, const char *name,
 	return 0;
 }
 
+/**
+ * @brief Writes the train and eval pair files and their trainer-facing views.
+ *
+ * Writes preference_train.jsonl, preference_eval.jsonl and the
+ * *_trainer.jsonl rendering of each under out_dir, printing the excluded
+ * specifications and one count per file.
+ *
+ * @param out_dir    Directory receiving the files; created when missing.
+ * @param tokenizer  Chat template to render with; NULL loads the pinned one.
+ * @return The list of record dicts; NULL with a pending error on failure.
+ * @exception OSError when a trace cannot be read or a file cannot be written.
+ * @exception ValueError when a record cannot be rendered for the trainer.
+ */
+
 sp_val *build_pairs_main_with(const char *out_dir, const struct build_pairs_tokenizer *tokenizer)
 {
 	struct sp_strv *problems;
@@ -1258,6 +1392,14 @@ sp_val *build_pairs_main_with(const char *out_dir, const struct build_pairs_toke
 
 	return records;
 }
+
+/**
+ * @brief Program entry: build_pairs_main_with() on argv[1], "<state>/ft0.2" when absent.
+ *
+ * @param argc  Number of arguments.
+ * @param argv  Arguments; argv[1] is the optional output directory.
+ * @return The process exit code.
+ */
 
 int build_pairs_main(int argc, char **argv)
 {

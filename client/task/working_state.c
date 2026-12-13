@@ -92,10 +92,25 @@ static int enum_lookup(const char *const *names, size_t count, const char *text)
 	return -1;
 }
 
+/**
+ * @brief The wire value of a state source.
+ *
+ * @param source  Source to name.
+ * @return Its lower-case name, e.g. "tool_runtime".
+ */
+
 const char *state_source_str(enum state_source source)
 {
 	return state_source_names[source];
 }
+
+/**
+ * @brief Reads a state source from its wire value.
+ *
+ * @param text  Wire value; may be NULL.
+ * @param out   Receives the source on success.
+ * @return False when text names no source.
+ */
 
 bool state_source_parse(const char *text, enum state_source *out)
 {
@@ -109,6 +124,13 @@ bool state_source_parse(const char *text, enum state_source *out)
 	return true;
 }
 
+/**
+ * @brief The wire value of an event type.
+ *
+ * @param type  Event type to name.
+ * @return Its lower-case name, e.g. "plan_step_added".
+ */
+
 const char *state_event_type_str(enum state_event_type type)
 {
 	if ((size_t)type >= SP_ARRAY_LEN(state_event_type_names))
@@ -116,6 +138,14 @@ const char *state_event_type_str(enum state_event_type type)
 
 	return state_event_type_names[type];
 }
+
+/**
+ * @brief Reads an event type from its wire value.
+ *
+ * @param text  Wire value; may be NULL.
+ * @param out   Receives the type on success.
+ * @return False when text names no event type.
+ */
 
 bool state_event_type_parse(const char *text, enum state_event_type *out)
 {
@@ -130,10 +160,25 @@ bool state_event_type_parse(const char *text, enum state_event_type *out)
 	return true;
 }
 
+/**
+ * @brief The wire value of a terminal status.
+ *
+ * @param status  Status to name.
+ * @return Its lower-case name, e.g. "budget_exhausted".
+ */
+
 const char *terminal_status_str(enum terminal_status status)
 {
 	return terminal_status_names[status];
 }
+
+/**
+ * @brief Reads a terminal status from its wire value.
+ *
+ * @param text  Wire value; may be NULL.
+ * @param out   Receives the status on success.
+ * @return False when text names no terminal status.
+ */
 
 bool terminal_status_parse(const char *text, enum terminal_status *out)
 {
@@ -147,10 +192,25 @@ bool terminal_status_parse(const char *text, enum terminal_status *out)
 	return true;
 }
 
+/**
+ * @brief The wire value of a plan step status.
+ *
+ * @param status  Status to name.
+ * @return Its lower-case name, e.g. "active".
+ */
+
 const char *plan_step_status_str(enum plan_step_status status)
 {
 	return plan_step_status_names[status];
 }
+
+/**
+ * @brief Reads a plan step status from its wire value.
+ *
+ * @param text  Wire value; may be NULL.
+ * @param out   Receives the status on success.
+ * @return False when text names no plan step status.
+ */
 
 bool plan_step_status_parse(const char *text, enum plan_step_status *out)
 {
@@ -165,10 +225,25 @@ bool plan_step_status_parse(const char *text, enum plan_step_status *out)
 	return true;
 }
 
+/**
+ * @brief The wire value of an action kind.
+ *
+ * @param kind  Kind to name.
+ * @return "model", "tool" or "command".
+ */
+
 const char *action_kind_str(enum action_kind kind)
 {
 	return action_kind_names[kind];
 }
+
+/**
+ * @brief Reads an action kind from its wire value.
+ *
+ * @param text  Wire value; may be NULL.
+ * @param out   Receives the kind on success.
+ * @return False when text names no action kind.
+ */
 
 bool action_kind_parse(const char *text, enum action_kind *out)
 {
@@ -182,10 +257,25 @@ bool action_kind_parse(const char *text, enum action_kind *out)
 	return true;
 }
 
+/**
+ * @brief The wire value of an action status.
+ *
+ * @param status  Status to name.
+ * @return "succeeded", "failed" or "cancelled".
+ */
+
 const char *action_status_str(enum action_status status)
 {
 	return action_status_names[status];
 }
+
+/**
+ * @brief Reads an action status from its wire value.
+ *
+ * @param text  Wire value; may be NULL.
+ * @param out   Receives the status on success.
+ * @return False when text names no action status.
+ */
 
 bool action_status_parse(const char *text, enum action_status *out)
 {
@@ -199,10 +289,25 @@ bool action_status_parse(const char *text, enum action_status *out)
 	return true;
 }
 
+/**
+ * @brief The wire value of a verification outcome.
+ *
+ * @param outcome  Outcome to name.
+ * @return "not_run", "passed" or "failed".
+ */
+
 const char *verification_outcome_str(enum verification_outcome outcome)
 {
 	return verification_outcome_names[outcome];
 }
+
+/**
+ * @brief Reads a verification outcome from its wire value.
+ *
+ * @param text  Wire value; may be NULL.
+ * @param out   Receives the outcome on success.
+ * @return False when text names no verification outcome.
+ */
 
 bool verification_outcome_parse(const char *text, enum verification_outcome *out)
 {
@@ -381,6 +486,24 @@ invalid:
 	return sp_raise(&StateTransitionError, "%s must be a list of non-empty strings", name);
 }
 
+/**
+ * @brief Builds an event and validates it.
+ *
+ * The payload is copied through a JSON round trip, so the event never shares
+ * mutable data with its caller; NaN and infinities are refused.
+ *
+ * @param event_type    Kind of transition.
+ * @param task_id       Task the event belongs to.
+ * @param source        Who asserts it.
+ * @param data          Payload dict; NULL for an empty one.
+ * @param event_id      Identifier; NULL generates an opaque "stateevt_" one.
+ * @param timestamp     Wall-clock time; NULL takes the current UTC time.
+ * @param monotonic_ns  Monotonic clock reading as an int value; NULL reads the clock.
+ * @return The event; NULL with a pending error.
+ * @exception StateTransitionError when task_id or event_id is empty, data is
+ *            not a dict, or data is not JSON-compatible.
+ */
+
 struct state_event *state_event_new(enum state_event_type event_type, const char *task_id,
 				    enum state_source source, const sp_val *data,
 				    const char *event_id, const char *timestamp_text,
@@ -437,11 +560,31 @@ struct state_event *state_event_new(enum state_event_type event_type, const char
 	return event;
 }
 
+/**
+ * @brief Builds a fresh event with a generated id and the current time.
+ *
+ * @param event_type  Kind of transition.
+ * @param task_id     Task the event belongs to.
+ * @param source      Who asserts it.
+ * @param data        Payload dict, one key per fact; NULL for an empty one.
+ * @return The event; NULL with a pending error.
+ * @exception StateTransitionError as state_event_new().
+ */
+
 struct state_event *state_event_create(enum state_event_type event_type, const char *task_id,
 				       enum state_source source, const sp_val *data)
 {
 	return state_event_new(event_type, task_id, source, data, NULL, NULL, NULL);
 }
+
+/**
+ * @brief The event as a dict, for the event log.
+ *
+ * @param self  Event.
+ * @return {"event_id", "event_type", "task_id", "source", "timestamp",
+ *         "monotonic_ns", "data"}; NULL with a pending error.
+ * @exception SerializationError when the payload is not JSON-compatible.
+ */
 
 sp_val *state_event_to_val(const struct state_event *self)
 {
@@ -472,6 +615,15 @@ sp_val *state_event_to_val(const struct state_event *self)
 			   "monotonic_ns", spv_int(self->monotonic_ns),
 			   "data", data, NULL);
 }
+
+/**
+ * @brief Restores an event from its dict form.
+ *
+ * @param raw  What state_event_to_val() produced; unknown keys are ignored.
+ * @return The event; NULL with a pending error.
+ * @exception SerializationError when raw is not a dict, a field is missing or
+ *            mistyped, or the event fails validation.
+ */
 
 struct state_event *state_event_from_val(const sp_val *raw)
 {
@@ -547,6 +699,12 @@ struct state_event *state_event_from_val(const sp_val *raw)
 	return event;
 }
 
+/**
+ * @brief A plan step with the defaults: pending, no evidence, no dependencies.
+ *
+ * @return The step; step_id and description are for the caller to fill.
+ */
+
 struct plan_step *plan_step_new(void)
 {
 	struct plan_step *step = SP_NEW(struct plan_step);
@@ -562,6 +720,12 @@ struct plan_step *plan_step_new(void)
 	return step;
 }
 
+/**
+ * @brief An empty plan revision record.
+ *
+ * @return The record, for the caller to fill.
+ */
+
 struct plan_revision *plan_revision_new(void)
 {
 	struct plan_revision *revision = SP_NEW(struct plan_revision);
@@ -576,6 +740,12 @@ struct plan_revision *plan_revision_new(void)
 	return revision;
 }
 
+/**
+ * @brief An empty discovery.
+ *
+ * @return The record, for the caller to fill.
+ */
+
 struct discovery *discovery_new(void)
 {
 	struct discovery *found = SP_NEW(struct discovery);
@@ -585,6 +755,12 @@ struct discovery *discovery_new(void)
 	return found;
 }
 
+/**
+ * @brief An empty decision.
+ *
+ * @return The record, for the caller to fill.
+ */
+
 struct working_state_decision *working_state_decision_new(void)
 {
 	struct working_state_decision *decision = SP_NEW(struct working_state_decision);
@@ -593,6 +769,12 @@ struct working_state_decision *working_state_decision_new(void)
 
 	return decision;
 }
+
+/**
+ * @brief An empty action record.
+ *
+ * @return The record, for the caller to fill.
+ */
 
 struct action_record *action_record_new(void)
 {
@@ -605,6 +787,12 @@ struct action_record *action_record_new(void)
 
 	return record;
 }
+
+/**
+ * @brief An empty, unresolved failure record.
+ *
+ * @return The record, for the caller to fill.
+ */
 
 struct failure_record *failure_record_new(void)
 {
@@ -619,6 +807,12 @@ struct failure_record *failure_record_new(void)
 	return record;
 }
 
+/**
+ * @brief A verification record with the defaults: unknown category and coverage.
+ *
+ * @return The record, for the caller to fill.
+ */
+
 struct verification_record *verification_record_new(void)
 {
 	struct verification_record *record = SP_NEW(struct verification_record);
@@ -632,6 +826,12 @@ struct verification_record *verification_record_new(void)
 
 	return record;
 }
+
+/**
+ * @brief An empty review record.
+ *
+ * @return The record, for the caller to fill.
+ */
 
 struct review_record *review_record_new(void)
 {
@@ -682,6 +882,14 @@ static bool grounded_action_source(enum state_source source)
 	return source == STATE_SOURCE_HARNESS || source == STATE_SOURCE_TOOL_RUNTIME;
 }
 
+/**
+ * @brief An empty state for a task, before its TASK_STARTED event.
+ *
+ * @param task_id  Identifier of the task.
+ * @return The state; NULL with a pending error.
+ * @exception StateTransitionError when task_id is empty.
+ */
+
 struct working_state *working_state_new(const char *task_id)
 {
 	struct working_state *state;
@@ -713,6 +921,18 @@ struct working_state *working_state_new(const char *task_id)
 
 	return state;
 }
+
+/**
+ * @brief A state with its TASK_STARTED event already applied.
+ *
+ * @param task_id           Identifier of the task.
+ * @param objective         What the user asked for.
+ * @param max_model_rounds  Positive int value, or NULL for no limit.
+ * @param max_tool_actions  Positive int value, or NULL for no limit.
+ * @return The state; NULL with a pending error.
+ * @exception StateTransitionError when task_id or objective is empty, or a
+ *            limit is not a positive int.
+ */
 
 struct working_state *working_state_start(const char *task_id, const char *objective,
 					  const sp_val *max_model_rounds,
@@ -760,20 +980,48 @@ static struct sp_vec *steps_with_status(const struct working_state *self,
 	return found;
 }
 
+/**
+ * @brief The plan steps already completed, in plan order.
+ *
+ * @param self  State.
+ * @return The steps (struct plan_step *).
+ */
+
 struct sp_vec *working_state_completed_steps(const struct working_state *self)
 {
 	return steps_with_status(self, PLAN_STEP_STATUS_COMPLETED);
 }
+
+/**
+ * @brief The plan steps not started yet, in plan order.
+ *
+ * @param self  State.
+ * @return The steps (struct plan_step *).
+ */
 
 struct sp_vec *working_state_pending_steps(const struct working_state *self)
 {
 	return steps_with_status(self, PLAN_STEP_STATUS_PENDING);
 }
 
+/**
+ * @brief The plan steps that are blocked, in plan order.
+ *
+ * @param self  State.
+ * @return The steps (struct plan_step *).
+ */
+
 struct sp_vec *working_state_blocked_steps(const struct working_state *self)
 {
 	return steps_with_status(self, PLAN_STEP_STATUS_BLOCKED);
 }
+
+/**
+ * @brief The one active plan step.
+ *
+ * @param self  State.
+ * @return The step, or NULL when none is active.
+ */
 
 struct plan_step *working_state_current_step(const struct working_state *self)
 {
@@ -789,6 +1037,13 @@ struct plan_step *working_state_current_step(const struct working_state *self)
 	return NULL;
 }
 
+/**
+ * @brief The recorded failures nothing has resolved yet.
+ *
+ * @param self  State.
+ * @return The failures (struct failure_record *), in recording order.
+ */
+
 struct sp_vec *working_state_unresolved_failures(const struct working_state *self)
 {
 	struct sp_vec *found = sp_vec_new();
@@ -803,6 +1058,16 @@ struct sp_vec *working_state_unresolved_failures(const struct working_state *sel
 
 	return found;
 }
+
+/**
+ * @brief What the latest verification of the current mutation generation said.
+ *
+ * Older generations describe code that has since changed, and a verification
+ * whose coverage is "none" covers nothing: neither counts.
+ *
+ * @param self  State.
+ * @return The outcome, NOT_RUN when no verification counts.
+ */
 
 enum verification_outcome working_state_verification_outcome(const struct working_state *self)
 {
@@ -826,6 +1091,13 @@ enum verification_outcome working_state_verification_outcome(const struct workin
 	return outcome;
 }
 
+/**
+ * @brief The latest review of the current mutation generation.
+ *
+ * @param self  State.
+ * @return The review, or NULL when the current generation was not reviewed.
+ */
+
 struct review_record *working_state_current_review(const struct working_state *self)
 {
 	size_t i;
@@ -840,12 +1112,26 @@ struct review_record *working_state_current_review(const struct working_state *s
 	return NULL;
 }
 
+/**
+ * @brief Whether the current generation was accepted without blockers.
+ *
+ * @param self  State.
+ * @return True when the current review's verdict is "accept" with no blocking finding.
+ */
+
 bool working_state_current_review_accepted(const struct working_state *self)
 {
 	struct review_record *review = working_state_current_review(self);
 
 	return review && sp_streq(review->verdict, "accept") && review->blocking_count == 0;
 }
+
+/**
+ * @brief Every file the task read, changed or made a discovery about.
+ *
+ * @param self  State.
+ * @return A fresh set of paths.
+ */
 
 struct sp_set *working_state_relevant_files(const struct working_state *self)
 {
@@ -1961,6 +2247,22 @@ static int reduce(struct working_state *self, const struct state_event *event)
 			    state_event_type_str(kind));
 }
 
+/**
+ * @brief Applies one event, once.
+ *
+ * The event is reduced before it is logged, so a rejected event leaves the
+ * state and the log untouched. A terminal task accepts only FAILURE_RESOLVED
+ * and TASK_RESUMED.
+ *
+ * @param self   State.
+ * @param event  Transition to apply.
+ * @return 0; -1 with a pending error.
+ * @exception DuplicateEventError when the event id was already applied.
+ * @exception StateTransitionError when the event belongs to another task, its
+ *            source may not assert it, its payload is invalid, or the
+ *            transition is not allowed from the current state.
+ */
+
 int working_state_apply(struct working_state *self, struct state_event *event)
 {
 	if (!sp_streq(event->task_id, self->task_id))
@@ -1994,6 +2296,14 @@ int working_state_apply(struct working_state *self, struct state_event *event)
 	return 0;
 }
 
+/**
+ * @brief The persisted form: the schema version, the task id and the event log.
+ *
+ * @param self  State.
+ * @return {"schema_version", "task_id", "events"}; NULL with a pending error.
+ * @exception SerializationError when an event payload is not JSON-compatible.
+ */
+
 sp_val *working_state_to_val(const struct working_state *self)
 {
 	sp_val *events = spv_list();
@@ -2017,6 +2327,14 @@ sp_val *working_state_to_val(const struct working_state *self)
 			   "task_id", spv_str(self->task_id), "events", events, NULL);
 }
 
+/**
+ * @brief The persisted form as one line of JSON with sorted keys.
+ *
+ * @param self  State.
+ * @return The JSON text; NULL with a pending error.
+ * @exception SerializationError as working_state_to_val().
+ */
+
 char *working_state_to_json(const struct working_state *self)
 {
 	sp_val *raw = working_state_to_val(self);
@@ -2026,6 +2344,18 @@ char *working_state_to_json(const struct working_state *self)
 
 	return sp_json_dumps_ex(raw, SP_JSON_UNICODE | SP_JSON_SORT_KEYS, -1);
 }
+
+/**
+ * @brief Rebuilds a state by replaying a persisted event log.
+ *
+ * Replay goes through working_state_apply(), so a stored log is held to the
+ * same invariants as a live one.
+ *
+ * @param raw  What working_state_to_val() produced; unknown keys are ignored.
+ * @return The state; NULL with a pending error.
+ * @exception SerializationError when raw is malformed, its schema version is
+ *            not supported, or an event cannot be restored or applied.
+ */
 
 struct working_state *working_state_from_val(const sp_val *raw)
 {
@@ -2082,6 +2412,15 @@ struct working_state *working_state_from_val(const sp_val *raw)
 	return state;
 }
 
+/**
+ * @brief Rebuilds a state from its JSON text.
+ *
+ * @param value  What working_state_to_json() produced.
+ * @return The state; NULL with a pending error.
+ * @exception SerializationError when value is not valid JSON, or as
+ *            working_state_from_val().
+ */
+
 struct working_state *working_state_from_json(const char *value)
 {
 	const char *reason;
@@ -2106,6 +2445,16 @@ struct working_state *working_state_from_json(const char *value)
 
 	return working_state_from_val(raw);
 }
+
+/**
+ * @brief Builds a state by applying events in order.
+ *
+ * @param task_id  Identifier of the task.
+ * @param events   Events to apply (struct state_event *); may be NULL.
+ * @return The state; NULL with a pending error.
+ * @exception DuplicateEventError as working_state_apply().
+ * @exception StateTransitionError as working_state_apply() and working_state_new().
+ */
 
 struct working_state *working_state_replay_state(const char *task_id,
 						 const struct sp_vec *events)

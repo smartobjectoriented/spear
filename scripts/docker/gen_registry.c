@@ -11,6 +11,16 @@
 
 SP_PROGRAM("spear-gen-registry", gen_registry_main)
 
+/**
+ * @brief Where a corpus is mounted under /corpora.
+ *
+ * A relative path is inside the repository; an absolute one must lie under
+ * the home directory or /opt/llm, whose prefix is dropped.
+ *
+ * @param raw  The corpus path of the host registry.
+ * @return The path under /corpora; NULL when it is unreachable.
+ */
+
 char *gen_registry_container_path(const char *raw)
 {
 	const char *prefixes[2];
@@ -32,6 +42,18 @@ char *gen_registry_container_path(const char *raw)
 	return NULL;
 }
 
+/**
+ * @brief The collection of a corpus: the one it names, or one derived from its tree.
+ *
+ * The same rule the platform uses. The kind decides nothing, so this
+ * generator and the chat cannot disagree about a corpus's collection.
+ *
+ * @param spec      The corpus entry of the host registry.
+ * @param resolved  The corpus's absolute host path.
+ * @return spec["collection"] when it is set and not empty, else
+ *         "adhoc_" and the first 8 hex digits of the md5 of the real path.
+ */
+
 sp_val *gen_registry_collection_of(const sp_val *spec, const char *resolved)
 {
 	sp_val *named = spv_get(spec, "collection");
@@ -42,6 +64,20 @@ sp_val *gen_registry_collection_of(const sp_val *spec, const char *resolved)
 	return spv_str(sp_cat("adhoc_", sp_slice(sp_md5_hex(sp_path_realpath(resolved)), 0, 8),
 			      NULL));
 }
+
+/**
+ * @brief What this machine has registered, or nothing.
+ *
+ * projects.json is per-machine and gitignored, so a clean clone does not
+ * have one -- and the example beside it is a template full of `/path/to/...`
+ * placeholders, which would bake fictional corpora into the image. An empty
+ * registry is the honest answer: the image carries the harness and whatever
+ * index the host had, and the operator registers their own trees.
+ *
+ * @return The parsed client/projects.json, or an empty dict when there is
+ *         none; NULL with a pending error when it cannot be read or parsed.
+ * @exception OSError, JSONDecodeError for an unreadable registry.
+ */
 
 sp_val *gen_registry_host_registry(void)
 {
@@ -61,6 +97,14 @@ sp_val *gen_registry_host_registry(void)
 
 	return sp_json_loads(text);
 }
+
+/**
+ * @brief Program entry: writes docker/projects.docker.json.
+ *
+ * @param argc  Argument count.
+ * @param argv  Arguments: [--profile public|reds|private].
+ * @return 0; 1 when a corpus lies under no known root or on an error.
+ */
 
 int gen_registry_main(int argc, char **argv)
 {

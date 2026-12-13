@@ -61,6 +61,12 @@ static void test_door(void)
 	sp_fs_rmtree(state, true);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

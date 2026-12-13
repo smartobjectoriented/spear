@@ -8,6 +8,15 @@
 
 #include "evidence/evidence_bootstrap.h"
 
+/**
+ * @brief Gives the two tools that reach normative text.
+ *
+ * A turn that used either of them after the empty result went looking on its
+ * own and needs nothing from here.
+ *
+ * @return "standard.search" and "standard.fetch"; shared, never modified.
+ */
+
 const struct sp_strv *evidence_recovery_prose_tools(void)
 {
 	static struct sp_strv *tools;
@@ -17,6 +26,17 @@ const struct sp_strv *evidence_recovery_prose_tools(void)
 
 	return tools;
 }
+
+/**
+ * @brief Gives the origins of injected calls.
+ *
+ * Only what the model asked for itself counts towards the trigger, so neither
+ * policy can recover the other's turn.
+ *
+ * @return EVIDENCE_RECOVERY_EMPTY_STRUCTURE_RECOVERY,
+ *         EVIDENCE_RECOVERY_ZERO_TOOL_BOOTSTRAP, "BOOTSTRAP" and "RECOVERY";
+ *         shared, never modified.
+ */
 
 const struct sp_strv *evidence_recovery_injected(void)
 {
@@ -29,6 +49,17 @@ const struct sp_strv *evidence_recovery_injected(void)
 
 	return origins;
 }
+
+/**
+ * @brief Tells whether a standard.get_structure result offers no usable structure.
+ *
+ * A named structure that is merely misspelled is not an empty registry: the
+ * payload still lists the identifiers that do exist.
+ *
+ * @param payload  The tool's result; anything but a dict is not empty.
+ * @return true for a zero structure count, a counted result with no structure,
+ *         or a STRUCTURE_NOT_FOUND error that lists no valid identifier.
+ */
 
 bool evidence_recovery_is_empty_structure(const sp_val *payload)
 {
@@ -71,6 +102,14 @@ static bool model_issued(const sp_val *call)
 				 spv_str_or(spv_get(call, "origin"), ""));
 }
 
+/**
+ * @brief Gives the index of the last empty structure result the model asked for itself.
+ *
+ * @param calls  List of call dicts with "tool", "origin" and "empty_structure";
+ *               NULL reads as empty.
+ * @return The index as an int value; NULL when there is none.
+ */
+
 sp_val *evidence_recovery_last_empty_structure(const sp_val *calls)
 {
 	sp_val *found = NULL;
@@ -89,6 +128,21 @@ sp_val *evidence_recovery_last_empty_structure(const sp_val *calls)
 
 	return found;
 }
+
+/**
+ * @brief Tells whether the one recovery search has to be made now.
+ *
+ * Exactly the situation this policy exists for: a bound turn about to answer
+ * with words, whose last own structure lookup came back empty and was not
+ * followed by a search or a fetch.
+ *
+ * @param question       The user's question.
+ * @param calls          List of call dicts made so far this turn.
+ * @param bound          Whether a standard is bound; true by default.
+ * @param already_fired  Whether the recovery already ran this turn; false by default.
+ * @param answer         The answer about to leave; NULL reads as "".
+ * @return true when the search should be injected.
+ */
 
 bool evidence_recovery_should_recover(const char *question, const sp_val *calls, bool bound,
 				      bool already_fired, const char *answer)
@@ -121,6 +175,16 @@ bool evidence_recovery_should_recover(const char *question, const sp_val *calls,
 
 	return evidence_bootstrap_is_normative_turn(question, bound);
 }
+
+/**
+ * @brief Gives the search to make: the question as the user wrote it.
+ *
+ * Nothing rewrites it, and nothing invents an identifier for it.
+ *
+ * @param question   The user's question; NULL reads as "".
+ * @param tool       Receives "standard.search".
+ * @param arguments  Receives the arguments dict {"query": ...}.
+ */
 
 void evidence_recovery_route(const char *question, const char **tool, sp_val **arguments)
 {

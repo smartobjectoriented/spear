@@ -103,6 +103,17 @@ static const char *block_text(const struct content_block *block)
 	return text ? text : "";
 }
 
+/**
+ * @brief The work order this turn is working from.
+ *
+ * The most recent file read into the conversation wins, and it counts only if
+ * it has at least two lettered sections: a file read for reference is not a
+ * task list.
+ *
+ * @param conversation  History entries (struct conversation_message *); may be NULL.
+ * @return The file's text, or "" when the turn has no work order.
+ */
+
 const char *work_order_find(const struct sp_vec *conversation)
 {
 	static const struct sp_re *read_re;
@@ -134,6 +145,14 @@ const char *work_order_find(const struct sp_vec *conversation)
 
 	return "";
 }
+
+/**
+ * @brief Each lettered section, with the files it names.
+ *
+ * @param text  Work order; may be NULL.
+ * @return A list of {"label", "title", "files"} dicts, files by base name
+ *         without duplicates.
+ */
 
 sp_val *work_order_sections(const char *text)
 {
@@ -174,6 +193,15 @@ sp_val *work_order_sections(const char *text)
 	return found;
 }
 
+/**
+ * @brief The checks a work order supplies for its own sections.
+ *
+ * Read from the lines `LETTER: command` under an "Acceptance" heading.
+ *
+ * @param text  Work order; may be NULL.
+ * @return A list of {"label", "check"} dicts, empty without such a heading.
+ */
+
 sp_val *work_order_acceptance(const char *text)
 {
 	static const struct sp_re *head_re, *stop_re, *acceptance_re;
@@ -205,6 +233,18 @@ sp_val *work_order_acceptance(const char *text)
 
 	return checks;
 }
+
+/**
+ * @brief Sections whose own acceptance check does not pass.
+ *
+ * A failing gate check makes every section unverified: the result is then the
+ * gate followed by all the section checks, none of which was run.
+ *
+ * @param text  Work order.
+ * @param run   Runs a check; an error it leaves pending is propagated.
+ * @param ctx   State handed to run.
+ * @return The failing checks; NULL with run's pending error.
+ */
 
 sp_val *work_order_unmet(const char *text, work_order_run_fn run, void *ctx)
 {
@@ -289,6 +329,14 @@ static bool section_written(const sp_val *item, const struct sp_set *written)
 	return false;
 }
 
+/**
+ * @brief Sections naming files, none of which this turn wrote to.
+ *
+ * @param text     Work order.
+ * @param changed  Paths the turn changed.
+ * @return The untouched sections, as work_order_sections() gives them.
+ */
+
 sp_val *work_order_unaddressed(const char *text, const struct sp_strv *changed)
 {
 	struct sp_set *written = written_names(changed);
@@ -349,6 +397,13 @@ static char *names(const sp_val *missing)
 
 	return sp_join("; ", parts);
 }
+
+/**
+ * @brief The one message that sends a turn back to the sections it skipped.
+ *
+ * @param missing  Sections or checks still owed.
+ * @return The message.
+ */
 
 const char *work_order_demand(const sp_val *missing)
 {
@@ -442,6 +497,18 @@ static const char *record_checks(const sp_val *checks, const sp_val *missing)
 
 	return sp_cat("\n\n---\n", sp_join("\n", lines), NULL);
 }
+
+/**
+ * @brief The tally appended to a work-order turn.
+ *
+ * Built from the acceptance checks when the order supplies them and missing
+ * was computed, and from the diff otherwise.
+ *
+ * @param text     Work order.
+ * @param changed  Paths the turn changed.
+ * @param missing  What work_order_unmet() returned; NULL when no check was run.
+ * @return The tally, or "" when nothing is missing.
+ */
 
 const char *work_order_record(const char *text, const struct sp_strv *changed,
 			      const sp_val *missing)

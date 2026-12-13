@@ -17,6 +17,13 @@
 #include "sp_hash.h"
 #include "sp_proc.h"
 
+/**
+ * @brief The value of a cgroup availability state.
+ *
+ * @param availability  The state.
+ * @return The string given with each enumerator.
+ */
+
 const char *cgroup_availability_str(enum cgroup_availability availability)
 {
 	switch (availability) {
@@ -40,6 +47,19 @@ const char *cgroup_availability_str(enum cgroup_availability availability)
 
 	return "unknown";
 }
+
+/**
+ * @brief Builds a profile from its required fields, without any check.
+ *
+ * The other booleans are false and the path lists empty; the caller sets
+ * them on the result before sharing it.
+ *
+ * @param capabilities     Granted capability values; copied, NULL for none.
+ * @param workspace_read   The workspace is visible.
+ * @param workspace_write  The workspace is writable.
+ * @param shell_complex    The command is a shell script, not a plain argv.
+ * @return The profile.
+ */
 
 struct execution_profile *execution_profile_new(const struct sp_set *capabilities,
 						bool workspace_read, bool workspace_write,
@@ -83,6 +103,18 @@ static struct sp_strv *copy_or_empty(const struct sp_strv *v)
 {
 	return v ? sp_strv_copy(v) : sp_strv_new();
 }
+
+/**
+ * @brief Derives the execution contract from a set of granted capabilities.
+ *
+ * @param capabilities     Granted capability values; NULL for none.
+ * @param host_read_paths  Outside paths to expose read-only; NULL for none.
+ * @param opts             Write-protection inputs; NULL for the defaults.
+ * @return The profile; NULL with a pending error when the grant is incoherent.
+ * @exception ValueError when workspace:write comes without filesystem:read,
+ *            when ssh, remote:write, git:publish or git:fetch-verify comes
+ *            without network, or when outside paths come without host:read.
+ */
 
 struct execution_profile *
 execution_profile_from_capabilities(const struct sp_set *capabilities,
@@ -143,6 +175,15 @@ execution_profile_from_capabilities(const struct sp_set *capabilities,
 	return self;
 }
 
+/**
+ * @brief The booleans of a profile, for the audit log.
+ *
+ * @param self  The profile.
+ * @return A dict of bools with the keys "host_read", "workspace_read",
+ *         "workspace_write", "shell_complex", "network", "gpu", "ssh",
+ *         "container_runtime" and "secrets_allowed", in that order.
+ */
+
 sp_val *execution_profile_audit_metadata(const struct execution_profile *self)
 {
 	bool host_read = self->host_read_paths && self->host_read_paths->len;
@@ -158,6 +199,18 @@ sp_val *execution_profile_audit_metadata(const struct execution_profile *self)
 			   "secrets_allowed", spv_bool(self->secrets_allowed),
 			   NULL);
 }
+
+/**
+ * @brief Builds and validates a per-process resource contract.
+ *
+ * @param nofile           Int or NULL.
+ * @param core_bytes       Int or NULL.
+ * @param cpu_seconds      Int or NULL.
+ * @param file_size_bytes  Int or NULL.
+ * @return The limits; NULL with a pending error when a value is invalid.
+ * @exception ValueError when a value is not an int (a bool is not one), is
+ *            negative, or when `nofile` is 0.
+ */
 
 struct resource_limits *resource_limits_new(sp_val *nofile, sp_val *core_bytes,
 					    sp_val *cpu_seconds, sp_val *file_size_bytes)
@@ -187,10 +240,25 @@ struct resource_limits *resource_limits_new(sp_val *nofile, sp_val *core_bytes,
 	return self;
 }
 
+/**
+ * @brief Tells whether at least one limit is set.
+ *
+ * @param self  The limits.
+ * @return true when a field is not NULL.
+ */
+
 bool resource_limits_active(const struct resource_limits *self)
 {
 	return self->nofile || self->core_bytes || self->cpu_seconds || self->file_size_bytes;
 }
+
+/**
+ * @brief The util-linux prlimit options of the set limits, in a stable order.
+ *
+ * @param self  The limits.
+ * @return "--nofile=N:N", "--core=N:N", "--cpu=N:N", "--fsize=N:N", each
+ *         present only when its limit is set.
+ */
 
 struct sp_strv *resource_limits_prlimit_options(const struct resource_limits *self)
 {
@@ -211,6 +279,15 @@ struct sp_strv *resource_limits_prlimit_options(const struct resource_limits *se
 	return out;
 }
 
+/**
+ * @brief The default per-process contract: 4096 descriptors, no core dump.
+ *
+ * CPU and file-size limits stay opt-in: the wall timeout already exists, and
+ * a file-size limit is not a workspace quota and breaks legitimate links.
+ *
+ * @return The shared default limits; do not modify.
+ */
+
 const struct resource_limits *resource_control_default_resource_limits(void)
 {
 	static struct resource_limits *limits;
@@ -220,6 +297,18 @@ const struct resource_limits *resource_control_default_resource_limits(void)
 
 	return limits;
 }
+
+/**
+ * @brief Builds and validates a process-tree resource contract.
+ *
+ * @param memory_max_bytes       Int or NULL.
+ * @param memory_swap_max_bytes  Int or NULL.
+ * @param tasks_max              Int or NULL.
+ * @param cpu_quota_percent      Int or NULL.
+ * @return The limits; NULL with a pending error when a value is invalid.
+ * @exception ValueError when a value is not an int (a bool is not one) or is
+ *            below its minimum.
+ */
 
 struct cgroup_limits *cgroup_limits_new(sp_val *memory_max_bytes, sp_val *memory_swap_max_bytes,
 					sp_val *tasks_max, sp_val *cpu_quota_percent)
@@ -252,11 +341,25 @@ struct cgroup_limits *cgroup_limits_new(sp_val *memory_max_bytes, sp_val *memory
 	return self;
 }
 
+/**
+ * @brief Tells whether at least one limit is set.
+ *
+ * @param self  The limits.
+ * @return true when a field is not NULL.
+ */
+
 bool cgroup_limits_active(const struct cgroup_limits *self)
 {
 	return self->memory_max_bytes || self->memory_swap_max_bytes || self->tasks_max ||
 	       self->cpu_quota_percent;
 }
+
+/**
+ * @brief Only the controllers the set fields actually need.
+ *
+ * @param self  The limits.
+ * @return A subset of "memory", "pids", "cpu".
+ */
 
 struct sp_set *cgroup_limits_required_controllers(const struct cgroup_limits *self)
 {
@@ -273,6 +376,14 @@ struct sp_set *cgroup_limits_required_controllers(const struct cgroup_limits *se
 
 	return controllers;
 }
+
+/**
+ * @brief The unit properties of the set limits, in a stable order.
+ *
+ * @param self  The limits.
+ * @return "MemoryMax=N", "MemorySwapMax=N", "TasksMax=N", "CPUQuota=N%", each
+ *         present only when its limit is set.
+ */
 
 struct sp_strv *cgroup_limits_systemd_properties(const struct cgroup_limits *self)
 {
@@ -295,6 +406,15 @@ struct sp_strv *cgroup_limits_systemd_properties(const struct cgroup_limits *sel
 	return properties;
 }
 
+/**
+ * @brief The production contract: 6 GiB of memory, no swap, 256 tasks, 800% CPU.
+ *
+ * Swap is pinned to zero on purpose: a memory cap a workload can escape into
+ * swap is not a cap. The values are relative to the host they were chosen on.
+ *
+ * @return The shared default limits; do not modify.
+ */
+
 const struct cgroup_limits *resource_control_default_cgroup_limits(void)
 {
 	static struct cgroup_limits *limits;
@@ -305,6 +425,13 @@ const struct cgroup_limits *resource_control_default_cgroup_limits(void)
 
 	return limits;
 }
+
+/**
+ * @brief Creates a scope runner whose availability is still unknown.
+ *
+ * @param opts  Overrides; NULL for the defaults.
+ * @return The runner.
+ */
 
 struct systemd_scope_runner *systemd_scope_runner_new(const struct systemd_scope_runner_opts *opts)
 {
@@ -326,10 +453,24 @@ struct systemd_scope_runner *systemd_scope_runner_new(const struct systemd_scope
 	return self;
 }
 
+/**
+ * @brief Generates a unique unit name, never built from caller data.
+ *
+ * @return "spear-tool-<32 random hex digits>.scope".
+ */
+
 char *systemd_scope_runner_unit_name(void)
 {
 	return sp_fmt("%s%s.scope", SYSTEMD_SCOPE_RUNNER_UNIT_PREFIX, sp_uuid4_hex());
 }
+
+/**
+ * @brief The runtime directory of the user's systemd manager.
+ *
+ * @param self  The runner.
+ * @return The forced directory, else XDG_RUNTIME_DIR when set and not empty,
+ *         else "/run/user/<uid>".
+ */
 
 const char *systemd_scope_runner_runtime_dir(const struct systemd_scope_runner *self)
 {
@@ -345,6 +486,16 @@ const char *systemd_scope_runner_runtime_dir(const struct systemd_scope_runner *
 
 	return sp_fmt("/run/user/%lld", (long long)sp_os_getuid());
 }
+
+/**
+ * @brief Minimal environment letting systemd-run reach the user manager.
+ *
+ * This is the supervisor's environment, never the sandboxed command's:
+ * Bubblewrap's --clearenv remains the boundary.
+ *
+ * @param self  The runner.
+ * @return Map with the single key "XDG_RUNTIME_DIR" (values are `const char *`).
+ */
 
 struct sp_map *systemd_scope_runner_supervisor_env(const struct systemd_scope_runner *self)
 {
@@ -424,6 +575,20 @@ static bool binary_missing(const char *binary)
 
 	return !sp_fs_which(binary, NULL);
 }
+
+/**
+ * @brief Tells whether the limits can be applied, and records the state seen.
+ *
+ * Fail-closed: there is no degraded mode. An unusable mechanism with an
+ * active contract is an error, never plain Bubblewrap. A contract enforced
+ * one level up by the container runtime counts as honoured (see
+ * systemd_scope_runner_delegated()).
+ *
+ * @param self    The runner; its availability field is updated.
+ * @param limits  The contract to apply.
+ * @return NULL (no error pending) when the limits are inactive or can be
+ *         applied; otherwise a "failed" result naming what is missing.
+ */
 
 struct tool_result *systemd_scope_runner_availability_for(struct systemd_scope_runner *self,
 							  const struct cgroup_limits *limits)
@@ -507,12 +672,30 @@ struct tool_result *systemd_scope_runner_availability_for(struct systemd_scope_r
 	return NULL;
 }
 
+/**
+ * @brief Tells whether an outer runtime owns the cgroup.
+ *
+ * @return true when SPEAR_RESOURCE_CONTROL is exactly "delegated".
+ */
+
 bool systemd_scope_runner_delegated(void)
 {
 	const char *value = sp_env_get("SPEAR_RESOURCE_CONTROL", NULL);
 
 	return value && sp_streq(value, "delegated");
 }
+
+/**
+ * @brief Returns the argv unchanged, or wrapped in a transient scope.
+ *
+ * @param self    The runner.
+ * @param argv    Command to run; not modified.
+ * @param limits  The contract; inactive limits or a delegated cgroup leave
+ *                the argv as it is.
+ * @param unit    Unit name from systemd_scope_runner_unit_name().
+ * @return A fresh argv; NULL with a pending error on failure.
+ * @exception ValueError when `argv` is empty.
+ */
 
 struct sp_strv *systemd_scope_runner_wrap(const struct systemd_scope_runner *self,
 					  const struct sp_strv *argv,
@@ -546,6 +729,18 @@ struct sp_strv *systemd_scope_runner_wrap(const struct systemd_scope_runner *sel
 
 	return wrapped;
 }
+
+/**
+ * @brief Kills every process of a unit and lets systemd collect it.
+ *
+ * The unit is addressed by its unique generated name, so there is no PID
+ * reuse race. The call is bounded by terminate_timeout_seconds.
+ *
+ * @param self  The runner.
+ * @param unit  Unit name the scope was created with.
+ * @return true when systemctl exited 0; false when it failed, could not be
+ *         run or timed out. Never leaves an error pending.
+ */
 
 bool systemd_scope_runner_terminate(const struct systemd_scope_runner *self, const char *unit)
 {

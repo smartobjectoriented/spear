@@ -74,6 +74,12 @@ static void test_terminal_hints(void)
 	SP_EXPECT_STR(terminal_hints_annotate_masked_success("make | tee log", "ok"), NULL);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

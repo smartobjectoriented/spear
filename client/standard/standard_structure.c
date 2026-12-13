@@ -80,10 +80,25 @@ static int name_index(const char *const *names, size_t n, const char *text)
 	return -1;
 }
 
+/**
+ * @brief Gives the stored name of a geometry status.
+ *
+ * @param value  Geometry status.
+ * @return Its name, e.g. "NEEDS_REVIEW".
+ */
+
 const char *geometry_status_str(enum geometry_status value)
 {
 	return geometry_status_names[value];
 }
+
+/**
+ * @brief Reads a geometry status from its stored name.
+ *
+ * @param text  Name to read; NULL matches nothing.
+ * @param out   Receives the geometry status.
+ * @return false when the name is not a geometry status.
+ */
 
 bool geometry_status_parse(const char *text, enum geometry_status *out)
 {
@@ -97,10 +112,25 @@ bool geometry_status_parse(const char *text, enum geometry_status *out)
 	return true;
 }
 
+/**
+ * @brief Gives the stored name of a provenance quality.
+ *
+ * @param value  Provenance quality.
+ * @return Its name, e.g. "ROW_INHERITED".
+ */
+
 const char *provenance_quality_str(enum provenance_quality value)
 {
 	return provenance_quality_names[value];
 }
+
+/**
+ * @brief Reads a provenance quality from its stored name.
+ *
+ * @param text  Name to read; NULL matches nothing.
+ * @param out   Receives the provenance quality.
+ * @return false when the name is not a provenance quality.
+ */
 
 bool provenance_quality_parse(const char *text, enum provenance_quality *out)
 {
@@ -114,10 +144,25 @@ bool provenance_quality_parse(const char *text, enum provenance_quality *out)
 	return true;
 }
 
+/**
+ * @brief Gives the stored name of a header verdict.
+ *
+ * @param value  Header verdict.
+ * @return Its name, e.g. "UNKNOWN".
+ */
+
 const char *header_candidate_str(enum header_candidate value)
 {
 	return header_candidate_names[value];
 }
+
+/**
+ * @brief Reads a header verdict from its stored name.
+ *
+ * @param text  Name to read; NULL matches nothing.
+ * @param out   Receives the header verdict.
+ * @return false when the name is not a header verdict.
+ */
 
 bool header_candidate_parse(const char *text, enum header_candidate *out)
 {
@@ -146,6 +191,12 @@ static sp_val *box_val(const double bbox[4])
 
 /* Derived types */
 
+/**
+ * @brief Allocates a cell holding the defaults.
+ *
+ * @return The cell; its required fields are zero until the caller sets them.
+ */
+
 struct standard_structure_standard_table_cell *standard_structure_standard_table_cell_new(
 	void)
 {
@@ -161,6 +212,13 @@ struct standard_structure_standard_table_cell *standard_structure_standard_table
 
 	return self;
 }
+
+/**
+ * @brief Serializes a cell, fields in declaration order.
+ *
+ * @param self  Cell to serialize.
+ * @return A dict with one key per field.
+ */
 
 sp_val *standard_structure_standard_table_cell_to_val(
 	const struct standard_structure_standard_table_cell *self)
@@ -179,6 +237,12 @@ sp_val *standard_structure_standard_table_cell_to_val(
 			   "semantic", spv_bool(self->semantic), NULL);
 }
 
+/**
+ * @brief Allocates a row holding the defaults.
+ *
+ * @return The row; its required fields are zero and cells is empty.
+ */
+
 struct standard_table_row *standard_table_row_new(void)
 {
 	struct standard_table_row *self = SP_NEW(struct standard_table_row);
@@ -190,6 +254,14 @@ struct standard_table_row *standard_table_row_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Serializes a row and its cells.
+ *
+ * @param self  Row to serialize.
+ * @return A dict: row_index, page, bbox, cells, header_candidate, evidence,
+ *         warnings.
+ */
 
 sp_val *standard_table_row_to_val(const struct standard_table_row *self)
 {
@@ -209,10 +281,23 @@ sp_val *standard_table_row_to_val(const struct standard_table_row *self)
 			   "warnings", spv_from_strv(self->warnings), NULL);
 }
 
+/**
+ * @brief Allocates a zeroed bit label.
+ *
+ * @return The label.
+ */
+
 struct standard_bit_label *standard_bit_label_new(void)
 {
 	return SP_NEW(struct standard_bit_label);
 }
+
+/**
+ * @brief Serializes a bit label.
+ *
+ * @param self  Label to serialize.
+ * @return A dict: value, column_index, bbox.
+ */
 
 sp_val *standard_bit_label_to_val(const struct standard_bit_label *self)
 {
@@ -220,6 +305,12 @@ sp_val *standard_bit_label_to_val(const struct standard_bit_label *self)
 			   "column_index", spv_int(self->column_index),
 			   "bbox", box_val(self->bbox), NULL);
 }
+
+/**
+ * @brief Allocates a span holding the defaults.
+ *
+ * @return The span; text is NULL and covered_labels an empty list.
+ */
 
 struct standard_bitfield_span *standard_bitfield_span_new(void)
 {
@@ -232,6 +323,13 @@ struct standard_bitfield_span *standard_bitfield_span_new(void)
 	return self;
 }
 
+/**
+ * @brief Serializes a span.
+ *
+ * @param self  Span to serialize.
+ * @return A dict: text, row_index, bbox, covered_labels, source_ids, warnings.
+ */
+
 sp_val *standard_bitfield_span_to_val(const struct standard_bitfield_span *self)
 {
 	return spv_dict_of("text", spv_str(self->text),
@@ -241,6 +339,12 @@ sp_val *standard_bitfield_span_to_val(const struct standard_bitfield_span *self)
 			   "source_ids", spv_from_strv(self->source_ids),
 			   "warnings", spv_from_strv(self->warnings), NULL);
 }
+
+/**
+ * @brief Allocates a bitfield candidate holding the defaults.
+ *
+ * @return The candidate; its identities are NULL and its lists empty.
+ */
 
 struct standard_bitfield_candidate *standard_bitfield_candidate_new(void)
 {
@@ -254,6 +358,13 @@ struct standard_bitfield_candidate *standard_bitfield_candidate_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Serializes a bitfield candidate with its labels and spans.
+ *
+ * @param self  Candidate to serialize.
+ * @return A dict with one key per field, in declaration order.
+ */
 
 sp_val *standard_bitfield_candidate_to_val(const struct standard_bitfield_candidate *self)
 {
@@ -276,6 +387,12 @@ sp_val *standard_bitfield_candidate_to_val(const struct standard_bitfield_candid
 			   "review_status", spv_str(self->review_status), NULL);
 }
 
+/**
+ * @brief Allocates a continuation holding the defaults.
+ *
+ * @return The continuation; its table identities are NULL.
+ */
+
 struct standard_table_continuation *standard_table_continuation_new(void)
 {
 	struct standard_table_continuation *self = SP_NEW(struct standard_table_continuation);
@@ -286,6 +403,13 @@ struct standard_table_continuation *standard_table_continuation_new(void)
 	return self;
 }
 
+/**
+ * @brief Serializes a continuation.
+ *
+ * @param self  Continuation to serialize.
+ * @return A dict: from_table_id, to_table_id, evidence, warnings.
+ */
+
 sp_val *standard_table_continuation_to_val(const struct standard_table_continuation *self)
 {
 	return spv_dict_of("from_table_id", spv_str(self->from_table_id),
@@ -293,6 +417,12 @@ sp_val *standard_table_continuation_to_val(const struct standard_table_continuat
 			   "evidence", spv_from_strv(self->evidence),
 			   "warnings", spv_from_strv(self->warnings), NULL);
 }
+
+/**
+ * @brief Allocates a table candidate holding the defaults.
+ *
+ * @return The candidate; its required fields are zero and its lists empty.
+ */
 
 struct standard_table_candidate *standard_table_candidate_new(void)
 {
@@ -309,6 +439,13 @@ struct standard_table_candidate *standard_table_candidate_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Serializes a table candidate with its rows and cells.
+ *
+ * @param self  Candidate to serialize.
+ * @return A dict with one key per field, in declaration order.
+ */
 
 sp_val *standard_table_candidate_to_val(const struct standard_table_candidate *self)
 {
@@ -339,6 +476,14 @@ sp_val *standard_table_candidate_to_val(const struct standard_table_candidate *s
 		"geometry_status", spv_str(geometry_status_str(self->geometry_status)),
 		"review_status", spv_str(self->review_status), NULL);
 }
+
+/**
+ * @brief Lays the table out as text, for an operator to read at a glance.
+ *
+ * @param self  Table to lay out.
+ * @return One struct sp_strv * per row, column_count texts each; a column no
+ *         cell of the row occupies holds "".
+ */
 
 struct sp_vec *standard_table_candidate_grid(const struct standard_table_candidate *self)
 {
@@ -1211,6 +1356,12 @@ static char *identifier(const char *prefix, sp_val *parts)
 	return sp_fmt("%s-%s", prefix, hash ? sp_slice(hash, 0, 16) : "");
 }
 
+/**
+ * @brief Allocates an empty structure set.
+ *
+ * @return The set, with three empty lists.
+ */
+
 struct standard_structure_set *standard_structure_set_new(void)
 {
 	struct standard_structure_set *self = SP_NEW(struct standard_structure_set);
@@ -1221,6 +1372,13 @@ struct standard_structure_set *standard_structure_set_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Serializes a structure set.
+ *
+ * @param self  Set to serialize.
+ * @return A dict: tables, bitfields, continuations.
+ */
 
 sp_val *standard_structure_set_to_val(const struct standard_structure_set *self)
 {
@@ -2147,6 +2305,21 @@ static struct standard_bitfield_candidate *bitfield_for(
 	return NULL;
 }
 
+/**
+ * @brief Proposes table and bitfield geometry for one revision. Reads only.
+ *
+ * @param units               Canonical units of the revision
+ *                            (struct standard_document_unit *).
+ * @param artifact            Layout artifact of the same revision, a dict.
+ * @param standard_id         Standard the units belong to.
+ * @param revision            Revision of that standard.
+ * @param corpus_fingerprint  Fingerprint of the corpus the units come from.
+ * @return The proposed structures; NULL with a pending error on failure.
+ * @exception StandardStructureError when the artifact has no pages or no
+ *            fingerprint.
+ * @exception KeyError when a page, block or line of the artifact lacks a key.
+ */
+
 struct standard_structure_set *standard_structure_extract_structures(
 	const struct sp_vec *units, const sp_val *artifact, const char *standard_id,
 	const char *revision, const char *corpus_fingerprint)
@@ -2305,6 +2478,18 @@ static bool all_known(const struct sp_strv *ids, const struct sp_set *known)
 	return true;
 }
 
+/**
+ * @brief Checks geometry and provenance integrity. Not normative compliance.
+ *
+ * @param structures  Structures to check.
+ * @param artifact    Layout artifact they were derived from, a dict.
+ * @param source_ids  Every source id of the corpus.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardStructureError when a box is not finite, inverted or
+ *            off its page, rows or columns are out of order, a source or a
+ *            table is unknown, or bit labels are not a consecutive run.
+ */
+
 int standard_structure_validate_structures(const struct standard_structure_set *structures,
 					   const sp_val *artifact,
 					   const struct sp_set *source_ids)
@@ -2449,6 +2634,14 @@ int standard_structure_validate_structures(const struct standard_structure_set *
 	return 0;
 }
 
+/**
+ * @brief Lists the text-bearing cells that carry no canonical source at all.
+ *
+ * @param table  Table to inspect.
+ * @return The cells, in row then column order
+ *         (struct standard_structure_standard_table_cell *).
+ */
+
 struct sp_vec *standard_structure_unresolved_semantic_cells(
 	const struct standard_table_candidate *table)
 {
@@ -2468,12 +2661,31 @@ struct sp_vec *standard_structure_unresolved_semantic_cells(
 	return cells;
 }
 
+/**
+ * @brief Says whether a later phase could promote this geometry to meaning.
+ *
+ * Provenance is the gate: a semantic cell with no canonical source behind it
+ * would become an uncited assertion, so the table stays blocked. Blank and
+ * punctuation-only cells are structural and carry no meaning to cite.
+ *
+ * @param table  Table to judge.
+ * @return "BLOCKED_UNRESOLVED_PROVENANCE" or "PROVENANCE_SUFFICIENT".
+ */
+
 const char *standard_structure_promotion_state(const struct standard_table_candidate *table)
 {
 	return standard_structure_unresolved_semantic_cells(table)->len
 		       ? "BLOCKED_UNRESOLVED_PROVENANCE"
 		       : "PROVENANCE_SUFFICIENT";
 }
+
+/**
+ * @brief Counts the cells of some tables by provenance quality.
+ *
+ * @param tables  Tables to count (struct standard_table_candidate *).
+ * @return A dict of int: one key per quality met, "UNRESOLVED_SEMANTIC" when
+ *         a semantic cell has no source, and "TOTAL" last.
+ */
 
 sp_val *standard_structure_provenance_counts(const struct sp_vec *tables)
 {
@@ -2507,6 +2719,14 @@ sp_val *standard_structure_provenance_counts(const struct sp_vec *tables)
 
 	return counts;
 }
+
+/**
+ * @brief Fingerprints a structure set together with the extractor that made it.
+ *
+ * @param structures  Structures to fingerprint.
+ * @return 64 lowercase hex digits; NULL with a pending error on failure.
+ * @exception ValueError when a box holds a NaN or an infinity.
+ */
 
 char *standard_structure_structure_fingerprint(const struct standard_structure_set *structures)
 {

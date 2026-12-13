@@ -187,6 +187,20 @@ static int parse_header(const char *header, struct vector_matrix *matrix, size_t
 	return 0;
 }
 
+/**
+ * @brief Maps an array file read-only and reads its header.
+ *
+ * The values are not read: the file must only be long enough to hold what
+ * its header declares.
+ *
+ * @param path  File to map.
+ * @return The matrix; NULL with a pending error on failure.
+ * @exception FileNotFoundError when the file does not exist.
+ * @exception OSError when it cannot be opened or mapped.
+ * @exception ValueError when it is not an array file, holds objects rather
+ *            than numbers, or is shorter than its header declares.
+ */
+
 struct vector_matrix *vector_matrix_load(const char *path)
 {
 	struct vector_matrix *matrix = SP_NEW(struct vector_matrix);
@@ -330,6 +344,18 @@ struct vector_matrix *vector_matrix_load(const char *path)
 
 	return matrix;
 }
+
+/**
+ * @brief The array file holding count rows of dimension float32 values.
+ *
+ * Deterministic: the same rows always give the same bytes, which is what
+ * lets a checksum of the file identify the vectors.
+ *
+ * @param rows       count * dimension values in row order; may be NULL when count is 0.
+ * @param count      Number of rows.
+ * @param dimension  Values per row.
+ * @return The file's bytes.
+ */
 
 struct sp_bytes vector_matrix_encode(const float *rows, size_t count, size_t dimension)
 {

@@ -54,10 +54,25 @@ static bool parse_value(const char *const *values, size_t count, const char *val
 	return false;
 }
 
+/**
+ * @brief The stored value of a checkpoint status.
+ *
+ * @param status  The status.
+ * @return Its value, a static string.
+ */
+
 const char *checkpoint_status_str(enum checkpoint_status status)
 {
 	return status_values[status];
 }
+
+/**
+ * @brief Reads a checkpoint status from its stored value.
+ *
+ * @param value  The value; NULL names no status.
+ * @param out    Receives the status on success.
+ * @return true when the value names a status.
+ */
 
 bool checkpoint_status_parse(const char *value, enum checkpoint_status *out)
 {
@@ -71,10 +86,25 @@ bool checkpoint_status_parse(const char *value, enum checkpoint_status *out)
 	return true;
 }
 
+/**
+ * @brief The stored value of a mutation type.
+ *
+ * @param type  The mutation type.
+ * @return Its value, a static string; NULL for MUTATION_TYPE_NONE.
+ */
+
 const char *mutation_type_str(enum mutation_type type)
 {
 	return mutation_values[type];
 }
+
+/**
+ * @brief Reads a mutation type from its stored value.
+ *
+ * @param value  The value; NULL names no type.
+ * @param out    Receives the type on success, never MUTATION_TYPE_NONE.
+ * @return true when the value names a mutation type.
+ */
 
 bool mutation_type_parse(const char *value, enum mutation_type *out)
 {
@@ -88,10 +118,25 @@ bool mutation_type_parse(const char *value, enum mutation_type *out)
 	return true;
 }
 
+/**
+ * @brief The value of a path rollback status.
+ *
+ * @param status  The status.
+ * @return Its value, a static string.
+ */
+
 const char *path_rollback_status_str(enum path_rollback_status status)
 {
 	return path_status_values[status];
 }
+
+/**
+ * @brief Reads a path rollback status from its value.
+ *
+ * @param value  The value; NULL names no status.
+ * @param out    Receives the status on success.
+ * @return true when the value names a status.
+ */
 
 bool path_rollback_status_parse(const char *value, enum path_rollback_status *out)
 {
@@ -105,10 +150,25 @@ bool path_rollback_status_parse(const char *value, enum path_rollback_status *ou
 	return true;
 }
 
+/**
+ * @brief The value of a rollback status.
+ *
+ * @param status  The status.
+ * @return Its value, a static string.
+ */
+
 const char *rollback_status_str(enum rollback_status status)
 {
 	return rollback_values[status];
 }
+
+/**
+ * @brief Reads a rollback status from its value.
+ *
+ * @param value  The value; NULL names no status.
+ * @param out    Receives the status on success.
+ * @return true when the value names a status.
+ */
 
 bool rollback_status_parse(const char *value, enum rollback_status *out)
 {
@@ -177,6 +237,12 @@ static int validate_id_str(const char *value, const char *label)
 									   "invalid %s", label);
 }
 
+/**
+ * @brief Builds a captured path with its defaults: no mutation recorded.
+ *
+ * @return The path record; the caller fills the capture fields.
+ */
+
 struct checkpoint_path *checkpoint_path_new(void)
 {
 	struct checkpoint_path *self = SP_NEW(struct checkpoint_path);
@@ -198,6 +264,13 @@ static sp_val *optional(const char *text)
 {
 	return text ? spv_str(text) : NULL;
 }
+
+/**
+ * @brief The path record as stored in the checkpoint metadata.
+ *
+ * @param self  The path record.
+ * @return A dict with the record's eight fields, in declaration order.
+ */
 
 sp_val *checkpoint_path_to_val(const struct checkpoint_path *self)
 {
@@ -250,6 +323,14 @@ static const char *type_name(const sp_val *value)
 	return spv_is_list(value) ? "list" : "dict";
 }
 
+/**
+ * @brief Reads a path record from checkpoint metadata.
+ *
+ * @param raw  The stored dict.
+ * @return The path record; NULL with a pending error on failure.
+ * @exception CheckpointError when a required field is missing or malformed.
+ */
+
 struct checkpoint_path *checkpoint_path_from_val(const sp_val *raw)
 {
 	static const char *const required[] = { "relative_path", "original_exists" };
@@ -288,6 +369,12 @@ struct checkpoint_path *checkpoint_path_from_val(const sp_val *raw)
 	return self;
 }
 
+/**
+ * @brief Builds an active checkpoint with no captured path.
+ *
+ * @return The checkpoint; the caller fills its identity fields.
+ */
+
 struct checkpoint *checkpoint_new(void)
 {
 	struct checkpoint *self = SP_NEW(struct checkpoint);
@@ -301,6 +388,13 @@ struct checkpoint *checkpoint_new(void)
 
 	return self;
 }
+
+/**
+ * @brief The checkpoint as stored in metadata.json.
+ *
+ * @param self  The checkpoint.
+ * @return A dict: schema_version, the identity fields, status and paths.
+ */
 
 sp_val *checkpoint_to_val(const struct checkpoint *self)
 {
@@ -319,6 +413,16 @@ sp_val *checkpoint_to_val(const struct checkpoint *self)
 			   "status", spv_str(checkpoint_status_str(self->status)),
 			   "paths", paths, NULL);
 }
+
+/**
+ * @brief Reads a checkpoint from its stored metadata.
+ *
+ * @param raw  The stored dict.
+ * @return The checkpoint; NULL with a pending error on failure.
+ * @exception CheckpointError when the schema version is not supported, a field
+ *            is missing or malformed, an identifier is invalid, or a path's
+ *            key differs from its relative_path.
+ */
 
 struct checkpoint *checkpoint_from_val(const sp_val *raw)
 {
@@ -388,6 +492,12 @@ struct checkpoint *checkpoint_from_val(const sp_val *raw)
 	return self;
 }
 
+/**
+ * @brief Builds an empty path result.
+ *
+ * @return The result; the caller fills path and status.
+ */
+
 struct path_rollback_result *path_rollback_result_new(void)
 {
 	struct path_rollback_result *self = SP_NEW(struct path_rollback_result);
@@ -419,6 +529,12 @@ static struct path_rollback_result *path_result(const char *path,
 	return self;
 }
 
+/**
+ * @brief Builds an empty rollback result.
+ *
+ * @return The result, with an empty list of paths.
+ */
+
 struct rollback_result *rollback_result_new(void)
 {
 	struct rollback_result *self = SP_NEW(struct rollback_result);
@@ -428,6 +544,14 @@ struct rollback_result *rollback_result_new(void)
 
 	return self;
 }
+
+/**
+ * @brief The rollback result as a dict.
+ *
+ * @param self  The result.
+ * @return A dict: checkpoint_id, status, and paths as a list of
+ *         {path, status, summary}.
+ */
 
 sp_val *rollback_result_to_val(const struct rollback_result *self)
 {
@@ -446,6 +570,19 @@ sp_val *rollback_result_to_val(const struct rollback_result *self)
 			   "status", spv_str(rollback_status_str(self->status)),
 			   "paths", paths, NULL);
 }
+
+/**
+ * @brief Builds a manager and creates its private storage directory.
+ *
+ * @param storage_root  Directory for the checkpoints, outside the workspace.
+ * @param workspace     Primary workspace; must exist.
+ * @param extra_roots   Other writable roots; NULL for none. One that does not
+ *                      exist, is not a directory or is the workspace is left out.
+ * @return The manager; NULL with a pending error on failure.
+ * @exception CheckpointError when the workspace is not a directory.
+ * @exception OSError when the workspace does not resolve or the storage
+ *            directory cannot be created.
+ */
 
 struct checkpoint_manager *checkpoint_manager_new(const char *storage_root,
 						  const char *workspace,
@@ -506,6 +643,17 @@ static int require_active(const struct checkpoint *checkpoint);
 static const char *target_of(struct checkpoint_manager *self, const char *target,
 			     const char **relative);
 
+/**
+ * @brief Opens a new active checkpoint for a task and stores it.
+ *
+ * @param self        The manager.
+ * @param task_id     Task identifier.
+ * @param session_id  Session identifier.
+ * @return The checkpoint; NULL with a pending error on failure.
+ * @exception CheckpointError when an identifier is invalid.
+ * @exception OSError when the checkpoint directory cannot be written.
+ */
+
 struct checkpoint *checkpoint_manager_begin_checkpoint(struct checkpoint_manager *self,
 						       const char *task_id,
 						       const char *session_id)
@@ -535,6 +683,19 @@ struct checkpoint *checkpoint_manager_begin_checkpoint(struct checkpoint_manager
 
 	return checkpoint;
 }
+
+/**
+ * @brief Loads a stored checkpoint by its identifier, whatever its session.
+ *
+ * @param self           The manager.
+ * @param checkpoint_id  Identifier of the checkpoint.
+ * @param task_id        Task the checkpoint must belong to; NULL for any.
+ * @param session_id     Session the checkpoint must belong to; NULL for any.
+ * @return The checkpoint; NULL with a pending error on failure.
+ * @exception CheckpointError when the identifier is invalid, no single
+ *            checkpoint has it, its metadata is malformed, or it belongs to
+ *            another task or session.
+ */
 
 struct checkpoint *checkpoint_manager_load(struct checkpoint_manager *self,
 					   const char *checkpoint_id, const char *task_id,
@@ -606,6 +767,22 @@ static bool irregular(const char *path)
 {
 	return sp_fs_is_link(path) || !sp_fs_is_file(path);
 }
+
+/**
+ * @brief Records a file's pre-task content so it can be restored later.
+ *
+ * The first capture of a path is its original: a later one returns the
+ * existing record unchanged.
+ *
+ * @param self        The manager.
+ * @param checkpoint  An active checkpoint.
+ * @param target      Path to capture, absolute or relative to the workspace.
+ * @return The path record; NULL with a pending error on failure.
+ * @exception CheckpointError when the checkpoint is not active, the target
+ *            escapes the writable roots, crosses a symlink, lies in the
+ *            checkpoint storage, or is not a regular file.
+ * @exception OSError when the file or the storage cannot be read or written.
+ */
 
 struct checkpoint_path *checkpoint_manager_capture(struct checkpoint_manager *self,
 						   struct checkpoint *checkpoint,
@@ -682,6 +859,21 @@ struct checkpoint_path *checkpoint_manager_capture(struct checkpoint_manager *se
 	return item;
 }
 
+/**
+ * @brief Records what a mutation left behind, so a rollback can detect interference.
+ *
+ * @param self           The manager.
+ * @param checkpoint     An active checkpoint.
+ * @param target         The mutated path, captured beforehand.
+ * @param action_id      Action that made the mutation.
+ * @param mutation_type  What was done; MUTATION_TYPE_NONE infers it from what
+ *                       the file was and now is.
+ * @return 0 on success; -1 with a pending error on failure.
+ * @exception CheckpointError when the checkpoint is not active, the path was
+ *            not captured, or the target is invalid or not a regular file.
+ * @exception OSError when the file or the storage cannot be read or written.
+ */
+
 int checkpoint_manager_record_mutation(struct checkpoint_manager *self,
 				       struct checkpoint *checkpoint, const char *target,
 				       const char *action_id, enum mutation_type mutation_type)
@@ -740,6 +932,16 @@ int checkpoint_manager_record_mutation(struct checkpoint_manager *self,
 	return save(self, checkpoint);
 }
 
+/**
+ * @brief Closes an active checkpoint: its changes are kept.
+ *
+ * @param self        The manager.
+ * @param checkpoint  An active checkpoint.
+ * @return 0 on success; -1 with a pending error on failure.
+ * @exception CheckpointError when the checkpoint is not active.
+ * @exception OSError when the storage cannot be written.
+ */
+
 int checkpoint_manager_finalize(struct checkpoint_manager *self, struct checkpoint *checkpoint)
 {
 	if (require_active(checkpoint) < 0)
@@ -770,6 +972,24 @@ static bool unrestorable(enum path_rollback_status status)
 	return status == PATH_ROLLBACK_STATUS_CONFLICT || status == PATH_ROLLBACK_STATUS_MISSING ||
 	       status == PATH_ROLLBACK_STATUS_ERROR;
 }
+
+/**
+ * @brief Puts every mutated file back.
+ *
+ * A file that no longer matches what the task left was changed by someone
+ * else and is reported as a conflict, never overwritten. With
+ * all_or_nothing, one such path refuses the whole rollback before anything
+ * is written.
+ *
+ * @param self            The manager.
+ * @param checkpoint      An active or conflicted checkpoint.
+ * @param all_or_nothing  Refuse everything when one path cannot be restored;
+ *                        callers wanting the default pass true.
+ * @return The rollback result; NULL with a pending error on failure.
+ * @exception CheckpointError when the checkpoint is finalized or already
+ *            rolled back.
+ * @exception OSError when the storage cannot be written.
+ */
 
 struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *self,
 						    struct checkpoint *checkpoint,
@@ -888,6 +1108,14 @@ struct rollback_result *checkpoint_manager_rollback(struct checkpoint_manager *s
 	return result;
 }
 
+/**
+ * @brief The checkpoint as a dict, for display.
+ *
+ * @param self        The manager.
+ * @param checkpoint  The checkpoint.
+ * @return The same dict as checkpoint_to_val().
+ */
+
 sp_val *checkpoint_manager_inspect(struct checkpoint_manager *self,
 				   const struct checkpoint *checkpoint)
 {
@@ -933,6 +1161,21 @@ static struct sp_bytes *read_blob(struct checkpoint_manager *self,
 	return payload;
 }
 
+/**
+ * @brief Reads captured pre-task bytes without exposing checkpoint paths.
+ *
+ * NULL without a pending error means the file did not exist before the
+ * task: test sp_err() to tell it from a failure.
+ *
+ * @param self           The manager.
+ * @param checkpoint     The checkpoint, verified against the stored one.
+ * @param relative_path  Key of a captured path.
+ * @return The original content; NULL when there was none or on failure.
+ * @exception CheckpointError when the checkpoint is not the stored one, the
+ *            path is not captured, or the blob reference or hash is wrong.
+ * @exception OSError when the blob cannot be read.
+ */
+
 struct sp_bytes *checkpoint_manager_original_bytes(struct checkpoint_manager *self,
 						   struct checkpoint *checkpoint,
 						   const char *relative_path)
@@ -952,6 +1195,22 @@ struct sp_bytes *checkpoint_manager_original_bytes(struct checkpoint_manager *se
 
 	return read_blob(self, checkpoint, item);
 }
+
+/**
+ * @brief Reads current workspace bytes through the manager's scoped path gate.
+ *
+ * NULL without a pending error means the file does not exist now: test
+ * sp_err() to tell it from a failure.
+ *
+ * @param self           The manager.
+ * @param checkpoint     The checkpoint, verified against the stored one.
+ * @param relative_path  Key of a captured path.
+ * @return The current content; NULL when there is none or on failure.
+ * @exception CheckpointError when the checkpoint is not the stored one, the
+ *            path is not captured, no longer resolves to its key, or is not a
+ *            regular file.
+ * @exception OSError when the file cannot be read.
+ */
 
 struct sp_bytes *checkpoint_manager_current_bytes(struct checkpoint_manager *self,
 						  struct checkpoint *checkpoint,

@@ -280,6 +280,12 @@ static void test_contract(void)
 	SP_EXPECT_INT(dispatch_check_contract(spv_list()), 0);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

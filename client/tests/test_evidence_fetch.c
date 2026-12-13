@@ -119,6 +119,12 @@ static void test_progress(void)
 						      sp_json_loads("[{\"tool\": \"standard.fetch\"}]")));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

@@ -1740,6 +1740,13 @@ static struct sp_args_arg *make_action(struct sp_args *p, const char *names,
 	return a;
 }
 
+/**
+ * @brief Creates a parser, with its -h/--help option unless opts says not to.
+ *
+ * @param opts  Program name, texts and behaviour; NULL for the defaults.
+ * @return The parser.
+ */
+
 struct sp_args *sp_args_new(const struct sp_args_parser_opt *opts)
 {
 	static const struct sp_args_parser_opt none;
@@ -1770,6 +1777,23 @@ struct sp_args *sp_args_new(const struct sp_args_parser_opt *opts)
 	return p;
 }
 
+/**
+ * @brief Declares an argument.
+ *
+ * names holds one positional name ("plan"), or the option strings separated
+ * by spaces ("-o --output"). An option's dest is its first long name without
+ * the dashes and with '-' turned into '_'. An empty names with opts->dest
+ * declares a positional under that dest.
+ *
+ * @param parser  The parser.
+ * @param names   Positional name or option strings.
+ * @param opts    The argument's properties; NULL for a plain stored string.
+ * @return The argument; NULL with a pending error when the declaration is wrong.
+ * @exception ValueError a malformed declaration.
+ * @exception TypeError a positional declared required.
+ * @exception ArgumentError an option string that is already declared.
+ */
+
 struct sp_args_arg *sp_args_add(struct sp_args *parser, const char *names,
 				const struct sp_args_opt *opts)
 {
@@ -1781,6 +1805,16 @@ struct sp_args_arg *sp_args_add(struct sp_args *parser, const char *names,
 	return register_action(parser, is_optional(a) ? parser->optionals : parser->positionals, a);
 }
 
+/**
+ * @brief Creates a titled section of the help; arguments are added to it with
+ *        sp_args_group_add().
+ *
+ * @param parser       The parser.
+ * @param title        Heading of the section; may be NULL.
+ * @param description  Text under the heading; may be NULL.
+ * @return The group.
+ */
+
 struct sp_args_group *sp_args_add_group(struct sp_args *parser, const char *title,
 					const char *description)
 {
@@ -1790,6 +1824,14 @@ struct sp_args_group *sp_args_add_group(struct sp_args *parser, const char *titl
 
 	return g;
 }
+
+/**
+ * @brief Creates a group of options of which at most one may be given.
+ *
+ * @param parser    The parser.
+ * @param required  Exactly one of them must be given.
+ * @return The group.
+ */
 
 struct sp_args_group *sp_args_add_mutex(struct sp_args *parser, bool required)
 {
@@ -1802,6 +1844,15 @@ struct sp_args_group *sp_args_add_mutex(struct sp_args *parser, bool required)
 	return g;
 }
 
+/**
+ * @brief Creates a mutually exclusive group whose options are listed in a
+ *        titled group's section.
+ *
+ * @param group     A group made by sp_args_add_group().
+ * @param required  Exactly one of them must be given.
+ * @return The mutually exclusive group.
+ */
+
 struct sp_args_group *sp_args_group_add_mutex(struct sp_args_group *group, bool required)
 {
 	struct sp_args_group *g = sp_args_add_mutex(group->parser, required);
@@ -1810,6 +1861,18 @@ struct sp_args_group *sp_args_group_add_mutex(struct sp_args_group *group, bool 
 
 	return g;
 }
+
+/**
+ * @brief Declares an argument in a group; as sp_args_add().
+ *
+ * @param group  The group.
+ * @param names  Positional name or option strings.
+ * @param opts   The argument's properties; NULL for a plain stored string.
+ * @return The argument; NULL with a pending error when the declaration is wrong.
+ * @exception ValueError a malformed declaration, or a required argument in a
+ *            mutually exclusive group.
+ * @exception ArgumentError an option string that is already declared.
+ */
 
 struct sp_args_arg *sp_args_group_add(struct sp_args_group *group, const char *names,
 				      const struct sp_args_opt *opts)
@@ -1861,6 +1924,15 @@ static struct sp_vec *positional_actions(const struct sp_args *p)
 	return out;
 }
 
+/**
+ * @brief Declares the subcommand argument; a parser has at most one.
+ *
+ * @param parser  The parser.
+ * @param opts    Its properties; NULL for the defaults.
+ * @return The subcommand argument, for sp_args_add_parser(); NULL with a
+ *         pending SystemExit when the parser already has one.
+ */
+
 struct sp_args_arg *sp_args_add_subparsers(struct sp_args *parser,
 					   const struct sp_args_sub_opt *opts)
 {
@@ -1904,6 +1976,19 @@ struct sp_args_arg *sp_args_add_subparsers(struct sp_args *parser,
 
 	return register_action(parser, parser->subparsers, a);
 }
+
+/**
+ * @brief Declares one subcommand and returns the parser of its arguments.
+ *
+ * Its program name is the parent's followed by the name, unless opts gives
+ * one. What it parses lands in the parent's namespace.
+ *
+ * @param sub   The subcommand argument.
+ * @param name  The subcommand's name.
+ * @param opts  The subcommand parser's properties; NULL for the defaults.
+ * @return The subcommand's parser; NULL with a pending error on a duplicate.
+ * @exception ArgumentError a name or an alias that is already declared.
+ */
 
 struct sp_args *sp_args_add_parser(struct sp_args_arg *sub, const char *name,
 				   const struct sp_args_parser_opt *opts)
@@ -1956,6 +2041,18 @@ struct sp_args *sp_args_add_parser(struct sp_args_arg *sub, const char *name,
 	return p;
 }
 
+/**
+ * @brief Gives a namespace key a default, attached to this parser.
+ *
+ * The key need not be an argument's dest: a subcommand's parser uses this to
+ * record which function handles it (spv_ptr()). An argument already declared
+ * under that dest takes the value as its default.
+ *
+ * @param parser  The parser.
+ * @param dest    The namespace key.
+ * @param value   Its default value.
+ */
+
 void sp_args_set_default(struct sp_args *parser, const char *dest, sp_val *value)
 {
 	struct sp_args_arg *a;
@@ -1975,6 +2072,13 @@ void sp_args_set_default(struct sp_args *parser, const char *dest, sp_val *value
  * Usage, help and exits.
  */
 
+/**
+ * @brief The usage text: "usage: prog [-h] ...", wrapped to the terminal.
+ *
+ * @param parser  The parser.
+ * @return The text, ended by a newline.
+ */
+
 char *sp_args_format_usage(struct sp_args *parser)
 {
 	struct formatter *f = fmt_new(parser);
@@ -1983,6 +2087,13 @@ char *sp_args_format_usage(struct sp_args *parser)
 
 	return fmt_format_help(f);
 }
+
+/**
+ * @brief The full help: usage, description, arguments by section, epilog.
+ *
+ * @param parser  The parser.
+ * @return The text, ended by a newline.
+ */
 
 char *sp_args_format_help(struct sp_args *parser)
 {
@@ -2025,20 +2136,50 @@ static void print_message(const char *message, FILE *file)
 	fflush(file);
 }
 
+/**
+ * @brief Writes the usage text.
+ *
+ * @param parser  The parser.
+ * @param file    Where to; NULL for stdout.
+ */
+
 void sp_args_print_usage(struct sp_args *parser, FILE *file)
 {
 	print_message(sp_args_format_usage(parser), file ? file : stdout);
 }
+
+/**
+ * @brief Writes the full help.
+ *
+ * @param parser  The parser.
+ * @param file    Where to; NULL for stdout.
+ */
 
 void sp_args_print_help(struct sp_args *parser, FILE *file)
 {
 	print_message(sp_args_format_help(parser), file ? file : stdout);
 }
 
+/**
+ * @brief The program name the parser prints.
+ *
+ * @param parser  The parser.
+ * @return The name.
+ */
+
 const char *sp_args_prog(const struct sp_args *parser)
 {
 	return parser->prog;
 }
+
+/**
+ * @brief Ends the program from argument handling.
+ *
+ * @param parser   The parser.
+ * @param status   The exit status.
+ * @param message  Printed on stderr first; may be NULL.
+ * @return NULL, always, with a pending SystemExit carrying the status.
+ */
 
 void *sp_args_exit(struct sp_args *parser, int status, const char *message)
 {
@@ -2046,6 +2187,16 @@ void *sp_args_exit(struct sp_args *parser, int status, const char *message)
 
 	return sp_raise_with(&SystemExit, spv_int(status), "%s", "");
 }
+
+/**
+ * @brief Reports a command-line mistake found after parsing.
+ *
+ * Prints the usage and "prog: error: message" on stderr.
+ *
+ * @param parser  The parser.
+ * @param fmt     The message, printf style.
+ * @return NULL, always, with a pending SystemExit carrying status 2.
+ */
 
 void *sp_args_error(struct sp_args *parser, const char *fmt, ...)
 {
@@ -2061,6 +2212,14 @@ void *sp_args_error(struct sp_args *parser, const char *fmt, ...)
 
 	return sp_args_exit(parser, 2, sp_fmt("%s: error: %s\n", parser->prog, msg));
 }
+
+/**
+ * @brief The exit status a main() returns when parsing gave NULL.
+ *
+ * @return The status carried by the pending SystemExit, which is cleared (0
+ *         when it carries none); 1, with the error left pending, for any other
+ *         error.
+ */
 
 int sp_args_exit_code(void)
 {
@@ -3077,6 +3236,15 @@ static sp_val *parse_known(struct sp_args *p, const struct sp_strv *args, struct
 	return ns;
 }
 
+/**
+ * @brief Parses what it knows and hands back the strings it does not.
+ *
+ * @param parser  The parser.
+ * @param args    The strings, without the program name.
+ * @param extras  Receives the unrecognised strings, in order.
+ * @return The namespace; NULL with a pending error, as sp_args_parse().
+ */
+
 sp_val *sp_args_parse_known(struct sp_args *parser, const struct sp_strv *args,
 			    struct sp_strv **extras)
 {
@@ -3088,6 +3256,16 @@ sp_val *sp_args_parse_known(struct sp_args *parser, const struct sp_strv *args,
 
 	return ns;
 }
+
+/**
+ * @brief Parses a list of command-line strings; an unknown one is a mistake.
+ *
+ * @param parser  The parser.
+ * @param args    The strings, without the program name.
+ * @return The namespace; NULL with a pending error.
+ * @exception SystemExit status 2 after a mistake, 0 after help or version.
+ * @exception ArgumentError a mistake, when the parser does not exit.
+ */
 
 sp_val *sp_args_parse(struct sp_args *parser, const struct sp_strv *args)
 {
@@ -3102,6 +3280,15 @@ sp_val *sp_args_parse(struct sp_args *parser, const struct sp_strv *args)
 
 	return ns;
 }
+
+/**
+ * @brief Parses a main()'s arguments: argv[1] and the following.
+ *
+ * @param parser  The parser.
+ * @param argc    Number of items of argv.
+ * @param argv    The program name, then its arguments.
+ * @return The namespace; NULL with a pending error, as sp_args_parse().
+ */
 
 sp_val *sp_args_parse_argv(struct sp_args *parser, int argc, char **argv)
 {
@@ -3194,6 +3381,13 @@ const struct sp_args_type sp_args_type_float = { "float", type_float, NULL };
 const struct sp_args_type sp_args_type_str = { "str", type_str, NULL };
 const struct sp_args_type sp_args_type_path = { "Path", type_path, NULL };
 
+/**
+ * @brief A list of string choices, for struct sp_args_opt.
+ *
+ * @param first  The first choice, followed by the others and a NULL.
+ * @return The list.
+ */
+
 sp_val *sp_args_choices(const char *first, ...)
 {
 	sp_val *list = spv_list();
@@ -3210,35 +3404,96 @@ sp_val *sp_args_choices(const char *first, ...)
 	return list;
 }
 
+/**
+ * @brief Whether the namespace has this key at all.
+ *
+ * False only for a key no argument declares, or one whose default is
+ * suppressed and that was not given.
+ *
+ * @param ns    The namespace.
+ * @param dest  The key.
+ * @return true when the key is there, whatever its value.
+ */
+
 bool sp_args_has(const sp_val *ns, const char *dest)
 {
 	return spv_has(ns, dest);
 }
+
+/**
+ * @brief The value of a namespace key.
+ *
+ * @param ns    The namespace.
+ * @param dest  The key.
+ * @return The value; NULL when it is None or the key is absent.
+ */
 
 sp_val *sp_args_get(const sp_val *ns, const char *dest)
 {
 	return spv_get(ns, dest);
 }
 
+/**
+ * @brief A string argument.
+ *
+ * @param ns    The namespace.
+ * @param dest  The key.
+ * @return The string; NULL when the value is None or not a string.
+ */
+
 const char *sp_args_get_str(const sp_val *ns, const char *dest)
 {
 	return spv_get_str(ns, dest);
 }
+
+/**
+ * @brief An integer argument.
+ *
+ * @param ns    The namespace.
+ * @param dest  The key.
+ * @param dflt  Returned when the value is None or not a number.
+ * @return The integer.
+ */
 
 int64_t sp_args_get_int(const sp_val *ns, const char *dest, int64_t dflt)
 {
 	return spv_get_int(ns, dest, dflt);
 }
 
+/**
+ * @brief A float argument.
+ *
+ * @param ns    The namespace.
+ * @param dest  The key.
+ * @param dflt  Returned when the value is None or not a number.
+ * @return The number.
+ */
+
 double sp_args_get_float(const sp_val *ns, const char *dest, double dflt)
 {
 	return spv_get_float(ns, dest, dflt);
 }
 
+/**
+ * @brief A flag, or the truth of any other value.
+ *
+ * @param ns    The namespace.
+ * @param dest  The key.
+ * @return false when the value is None, False, 0, "" or an empty list.
+ */
+
 bool sp_args_get_bool(const sp_val *ns, const char *dest)
 {
 	return spv_truthy(spv_get(ns, dest));
 }
+
+/**
+ * @brief A list argument, as strings.
+ *
+ * @param ns    The namespace.
+ * @param dest  The key.
+ * @return The items; NULL when the value is None or not a list.
+ */
 
 struct sp_strv *sp_args_get_strv(const sp_val *ns, const char *dest)
 {
@@ -3246,6 +3501,15 @@ struct sp_strv *sp_args_get_strv(const sp_val *ns, const char *dest)
 
 	return spv_is_list(value) ? spv_to_strv(value) : NULL;
 }
+
+/**
+ * @brief An opaque default set with sp_args_set_default(), such as the
+ *        function that handles a subcommand.
+ *
+ * @param ns    The namespace.
+ * @param dest  The key.
+ * @return The pointer; NULL when the value is not one.
+ */
 
 void *sp_args_get_ptr(const sp_val *ns, const char *dest)
 {

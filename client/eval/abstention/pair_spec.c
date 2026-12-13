@@ -19,6 +19,13 @@
 
 #include "eval/abstention/pair_spec.h"
 
+/**
+ * @brief Allocates a pair specification holding the defaults.
+ *
+ * @return A specification with rejected_origin PAIR_SPEC_OBSERVED, split
+ *         "train", and every other field NULL.
+ */
+
 struct pair_spec *pair_spec_new(void)
 {
 	struct pair_spec *found = SP_NEW(struct pair_spec);
@@ -28,6 +35,23 @@ struct pair_spec *pair_spec_new(void)
 
 	return found;
 }
+
+/**
+ * @brief Builds one pair specification, trimming the chosen answer.
+ *
+ * @param pair_id        Pair identifier, e.g. "cmp-01".
+ * @param sample_id      Scenario identifier of the sampled trace.
+ * @param phase          Harvest the trace comes from.
+ * @param failure_class  One of the PAIR_SPEC_COMPLEMENT .. PAIR_SPEC_SUPPORTED values.
+ * @param family         Key of the family.
+ * @param shape          Structural shape of the scenario.
+ * @param builder        Name of the scenario builder, "module.function".
+ * @param builder_args   Dict of the builder's arguments.
+ * @param audit_args     Dict of the numbers the entailment audit needs.
+ * @param chosen         Preferred answer; surrounding whitespace is removed.
+ * @param over           Optional fields, NULL for the defaults.
+ * @return The specification.
+ */
 
 struct pair_spec *pair_spec_spec(const char *pair_id, const char *sample_id, const char *phase,
 				 const char *failure_class, const char *family,
@@ -457,6 +481,12 @@ static void specs_init(void)
 
 	specs = out;
 }
+
+/**
+ * @brief The retained negatives: complement, pressure and guess-then-abstain pairs.
+ *
+ * @return The shared vector of `struct pair_spec *`, in declaration order; read only.
+ */
 
 const struct sp_vec *pair_spec_specs(void)
 {

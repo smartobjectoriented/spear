@@ -24,6 +24,22 @@ static char *tail(const char *text, int64_t keep)
 	return len > keep ? sp_cpslice(stripped, len - keep, len) : stripped;
 }
 
+/**
+ * @brief Entry point of spear-embed-probe.
+ *
+ *     spear-embed-probe MODEL LAUNCHER
+ *
+ * Sends LAUNCHER one request for MODEL (no prefix, 1024 tokens at most,
+ * normalised, a batch of one) and prints "dim <D> count <N>" for the vectors
+ * it answers. A failure is one line too: "worker exit <status>: <stderr>" or
+ * "worker error: <message>". The launcher is given 900 seconds, which covers
+ * loading the model on a cold cache.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0 when vectors came back, 1 otherwise, 2 on a usage error.
+ */
+
 int embed_probe_main(int argc, char **argv)
 {
 	struct sp_proc_opts opts = { .capture_output = true, .timeout = 900,

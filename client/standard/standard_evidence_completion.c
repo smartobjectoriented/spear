@@ -34,6 +34,13 @@ static sp_val *counter_of(const char *text)
 	return counts;
 }
 
+/**
+ * @brief Indexes a set of documents.
+ *
+ * @param documents  Text of each document; NULL reads as empty.
+ * @return The scorer.
+ */
+
 struct bm25 *bm25_new(const struct sp_strv *documents)
 {
 	struct bm25 *self = SP_NEW(struct bm25);
@@ -67,6 +74,16 @@ struct bm25 *bm25_new(const struct sp_strv *documents)
 
 	return self;
 }
+
+/**
+ * @brief Scores one document against the terms of a query.
+ *
+ * @param self         Scorer.
+ * @param query_terms  Tokens of the query.
+ * @param index        Position of the document among those indexed.
+ * @return The BM25 score; 0.0 when no term occurs in the document.
+ * @exception IndexError when @p index names no document; test sp_err().
+ */
 
 double bm25_score(const struct bm25 *self, const struct sp_strv *query_terms, int64_t index)
 {
@@ -139,6 +156,19 @@ static char *searchable(const sp_val *unit)
 
 	return sp_join(" ", parts);
 }
+
+/**
+ * @brief Gives the relations, ordered by how much the document is claiming.
+ *
+ * A citation is the document saying outright that one provision bears on
+ * another. An adjacent declaration under the same immediate parent is the
+ * document's own ordering of a subject. A field name shared between a table
+ * row and a provision is that row's own designation being discussed. A field
+ * name shared between two arbitrary provisions is the weakest, and is last.
+ *
+ * @return EXPLICIT_REFERENCE, DECLARATION_SIBLING, TABLE_IDENTIFIER and
+ *         SHARED_IDENTIFIER, in that order; shared, never modified.
+ */
 
 const struct sp_strv *standard_evidence_completion_priority(void)
 {
@@ -265,6 +295,14 @@ static int cmp_declaration(const void *a, const void *b, void *ctx)
 
 	return strcmp(x->source, y->source);
 }
+
+/**
+ * @brief Builds the graph of a corpus.
+ *
+ * @param units  List of unit dicts, each with a "source_id".
+ * @return The graph; NULL with a pending error on failure.
+ * @exception KeyError when a unit has no "source_id".
+ */
 
 struct relation_graph *relation_graph_new(const sp_val *units)
 {
@@ -449,6 +487,18 @@ static void add_edge(struct sp_vec *found, struct sp_set *seen, const char *rela
 	sp_vec_push(found, edge);
 }
 
+/**
+ * @brief Gives everything a unit is related to, and how.
+ *
+ * Sorted by relation priority, then by target, so the recorded reason a
+ * companion was reached is the same from run to run.
+ *
+ * @param self       Graph.
+ * @param source_id  Unit to start from.
+ * @return Vector of struct relation_graph_neighbour *, without duplicates;
+ *         empty when the unit is unknown.
+ */
+
 struct sp_vec *relation_graph_neighbours(const struct relation_graph *self,
 					 const char *source_id)
 {
@@ -503,6 +553,17 @@ struct sp_vec *relation_graph_neighbours(const struct relation_graph *self,
 	return found;
 }
 
+/**
+ * @brief Prepares completion over a corpus.
+ *
+ * The graph covers every unit; only the units not marked as non-retrievable
+ * are scored.
+ *
+ * @param units  List of unit dicts.
+ * @return The completion; NULL with a pending error on failure.
+ * @exception KeyError when a unit has no "source_id".
+ */
+
 struct completion *completion_new(const sp_val *units)
 {
 	struct completion *self = SP_NEW(struct completion);
@@ -533,6 +594,15 @@ struct completion *completion_new(const sp_val *units)
 
 	return self;
 }
+
+/**
+ * @brief Scores one unit against the terms of a query.
+ *
+ * @param self       Completion.
+ * @param terms      Tokens of the query.
+ * @param source_id  Unit to score.
+ * @return The BM25 score; 0.0 for a unit that is not scored.
+ */
 
 double completion_score(const struct completion *self, const struct sp_strv *terms,
 			const char *source_id)
@@ -565,6 +635,20 @@ static int cmp_candidate(const void *a, const void *b, void *ctx)
 
 	return strcmp(spv_get_str(x, "source_id"), spv_get_str(y, "source_id"));
 }
+
+/**
+ * @brief Gives every companion the graph offers, with why it was reached.
+ *
+ * One target reached by several relations, or from several primaries, keeps
+ * the strongest relation and, on a tie, the lowest primary source id.
+ *
+ * @param self     Completion.
+ * @param query    The question, for ranking companions of equal relation.
+ * @param primary  Source ids of the primary hits; none of them is offered.
+ * @return A list of dicts with "source_id", "relation", "priority",
+ *         "reached_from" and "score", sorted by priority, then by falling
+ *         score, then by source id.
+ */
 
 sp_val *completion_candidates(const struct completion *self, const char *query,
 			      const struct sp_strv *primary)
@@ -624,6 +708,18 @@ sp_val *completion_candidates(const struct completion *self, const char *query,
 
 	return out;
 }
+
+/**
+ * @brief Gives the primary hits, in their own order, then the chosen companions.
+ *
+ * @param self     Completion.
+ * @param query    The question.
+ * @param primary  Source ids of the primary hits.
+ * @param budget   Most companions to append; 3 by default.
+ * @return A list of dicts: {"source_id", "role": "PRIMARY", "relation": None}
+ *         for each primary, then {"source_id", "role": "COMPANION",
+ *         "relation", "reached_from"} for each companion.
+ */
 
 sp_val *completion_complete(const struct completion *self, const char *query,
 			    const struct sp_strv *primary, int64_t budget)

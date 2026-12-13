@@ -90,6 +90,12 @@ static void test_capability(void)
 	SP_EXPECT_INT(refusal_breaker_capability_limit(), 2);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

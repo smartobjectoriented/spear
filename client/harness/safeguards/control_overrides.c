@@ -46,12 +46,27 @@ static void overrides_init(void)
 	sp_map_set(overrides, "IB_FORCE_ATTACH", "the attach guard");
 }
 
+/**
+ * @brief The judged switches: name -> the guard it turns off.
+ *
+ * @return A shared map whose values are `const char *`; not to be modified.
+ */
+
 const struct sp_map *control_overrides_overrides(void)
 {
 	pthread_once(&overrides_once, overrides_init);
 
 	return overrides;
 }
+
+/**
+ * @brief The switches the operator granted this session.
+ *
+ * Read from SPEAR_AUTHORIZED_OVERRIDES at every call: a comma-separated list
+ * of names, blanks around a name ignored.
+ *
+ * @return The granted names; empty when the variable is unset.
+ */
 
 struct sp_set *control_overrides_authorized(void)
 {
@@ -107,6 +122,17 @@ static const char *refusal(const char *name, const char *guard)
 		      "is wrong, say so and leave it to the operator",
 		      name, guard);
 }
+
+/**
+ * @brief Why a command may not run because it sets an override.
+ *
+ * The whole text is read, heredoc bodies included: a line written into a
+ * configuration file or a script is the same switch, thrown later.
+ *
+ * @param command  Shell command text; NULL reads as "".
+ * @return The refusal, or "" when the command sets no guarded switch and no
+ *         variable whose name is built at run time.
+ */
 
 const char *control_overrides_command_refusal(const char *command)
 {
@@ -174,6 +200,18 @@ const char *control_overrides_command_refusal(const char *command)
 
 	return "";
 }
+
+/**
+ * @brief Why a write that turns one content into another may not happen.
+ *
+ * Only an assignment the write adds counts: a class that declares the
+ * switch's default stays editable.
+ *
+ * @param old   Content before the write; NULL reads as "".
+ * @param new_  Content after the write; NULL reads as "".
+ * @return The refusal, or "" when the write adds no assignment of a guarded
+ *         switch.
+ */
 
 const char *control_overrides_content_refusal(const char *old, const char *new_)
 {

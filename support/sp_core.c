@@ -99,6 +99,12 @@ static void GC_CALLBACK gc_warn(char *msg, GC_word arg)
 }
 #endif
 
+/**
+ * @brief Starts the collector, selects a UTF-8 locale and ignores SIGPIPE.
+ *
+ * Must be the first call of every main(). Later calls do nothing.
+ */
+
 void sp_init(void)
 {
 	static bool done;
@@ -131,6 +137,13 @@ void sp_init(void)
 	signal(SIGPIPE, SIG_IGN);
 }
 
+/**
+ * @brief Allocates zeroed, collected memory that may hold pointers.
+ *
+ * @param size  Number of bytes.
+ * @return The block. Never NULL: running out of memory is fatal.
+ */
+
 void *sp_alloc(size_t size)
 {
 	void *ptr;
@@ -146,6 +159,16 @@ void *sp_alloc(size_t size)
 
 	return ptr;
 }
+
+/**
+ * @brief Allocates zeroed, collected memory that the collector does not scan.
+ *
+ * The block must not hold pointers to collected memory: use it for text and
+ * numbers.
+ *
+ * @param size  Number of bytes.
+ * @return The block. Never NULL: running out of memory is fatal.
+ */
 
 void *sp_alloc_atomic(size_t size)
 {
@@ -164,6 +187,14 @@ void *sp_alloc_atomic(size_t size)
 
 	return ptr;
 }
+
+/**
+ * @brief Resizes a block obtained from sp_alloc() or sp_alloc_atomic().
+ *
+ * @param ptr   Block to resize; NULL allocates a new one.
+ * @param size  New number of bytes.
+ * @return The block, which may have moved. Never NULL.
+ */
 
 void *sp_realloc(void *ptr, size_t size)
 {
@@ -204,6 +235,17 @@ static void run_finalizer(void *obj, void *data)
 }
 #endif
 
+/**
+ * @brief Registers a function to run when an object is collected.
+ *
+ * Releases an external resource the object owns. Does nothing when the
+ * library is built without the collector.
+ *
+ * @param obj  Collected object to watch.
+ * @param fn   Called as fn(obj, ctx) once obj is unreachable.
+ * @param ctx  Passed to fn.
+ */
+
 void sp_set_finalizer(void *obj, void (*fn)(void *obj, void *ctx), void *ctx)
 {
 #ifndef SP_NO_GC
@@ -218,6 +260,13 @@ void sp_set_finalizer(void *obj, void (*fn)(void *obj, void *ctx), void *ctx)
 	(void)ctx;
 #endif
 }
+
+/**
+ * @brief Prints a fatal message on stderr and aborts.
+ *
+ * @param fmt  printf format of the message.
+ * @param ...  Arguments of the format.
+ */
 
 void sp_panic(const char *fmt, ...)
 {
@@ -274,6 +323,15 @@ static void set_error(const struct sp_exc_type *type, struct sp_val *payload,
 	state->payload = payload;
 }
 
+/**
+ * @brief Records a pending error for the calling thread.
+ *
+ * @param type  Exception type.
+ * @param fmt   printf format of the message: the text the exception prints as.
+ * @param ...   Arguments of the format.
+ * @return Always NULL, so that a function can end with `return sp_raise(...)`.
+ */
+
 void *sp_raise(const struct sp_exc_type *type, const char *fmt, ...)
 {
 	va_list ap;
@@ -284,6 +342,16 @@ void *sp_raise(const struct sp_exc_type *type, const char *fmt, ...)
 
 	return NULL;
 }
+
+/**
+ * @brief Records a pending error that carries the exception's attributes.
+ *
+ * @param type     Exception type.
+ * @param payload  The attributes, usually a dict; read back with sp_err_payload().
+ * @param fmt      printf format of the message.
+ * @param ...      Arguments of the format.
+ * @return Always NULL.
+ */
 
 void *sp_raise_with(const struct sp_exc_type *type, struct sp_val *payload,
 		    const char *fmt, ...)
@@ -344,6 +412,17 @@ static const struct sp_exc_type *errno_type(int err)
 	}
 }
 
+/**
+ * @brief Records the OSError subtype that matches an errno value.
+ *
+ * The message is "[Errno N] description", followed by ": 'path'" when a path
+ * is given.
+ *
+ * @param err   errno value.
+ * @param path  File the error is about; may be NULL.
+ * @return Always NULL.
+ */
+
 void *sp_raise_errno(int err, const char *path)
 {
 	const char *msg;
@@ -358,10 +437,24 @@ void *sp_raise_errno(int err, const char *path)
 	return NULL;
 }
 
+/**
+ * @brief Tells whether the calling thread has a pending error.
+ *
+ * @return true when an error is pending.
+ */
+
 bool sp_err(void)
 {
 	return tls_err && tls_err->type;
 }
+
+/**
+ * @brief Tells whether an exception type derives from another.
+ *
+ * @param type  Type to test.
+ * @param base  Candidate ancestor.
+ * @return true when type is base or one of its subtypes.
+ */
 
 bool sp_exc_issubclass(const struct sp_exc_type *type, const struct sp_exc_type *base)
 {
@@ -372,36 +465,78 @@ bool sp_exc_issubclass(const struct sp_exc_type *type, const struct sp_exc_type 
 	return false;
 }
 
+/**
+ * @brief Tells whether the pending error is of a type or of one of its subtypes.
+ *
+ * @param type  Exception type to test against.
+ * @return false when it is not, and when no error is pending.
+ */
+
 bool sp_err_is(const struct sp_exc_type *type)
 {
 	return sp_err() && sp_exc_issubclass(tls_err->type, type);
 }
+
+/**
+ * @brief Gives the type of the pending error.
+ *
+ * @return The type; NULL when no error is pending.
+ */
 
 const struct sp_exc_type *sp_err_type(void)
 {
 	return sp_err() ? tls_err->type : NULL;
 }
 
+/**
+ * @brief Gives the message of the pending error.
+ *
+ * @return The message; "" when no error is pending.
+ */
+
 const char *sp_err_msg(void)
 {
 	return sp_err() ? tls_err->msg : "";
 }
+
+/**
+ * @brief Gives the errno value of the pending error.
+ *
+ * @return The value sp_raise_errno() recorded; 0 for any other error or none.
+ */
 
 int sp_err_errno(void)
 {
 	return sp_err() ? tls_err->err : 0;
 }
 
+/**
+ * @brief Gives the attributes of the pending error.
+ *
+ * @return The payload sp_raise_with() recorded; NULL for any other error or none.
+ */
+
 struct sp_val *sp_err_payload(void)
 {
 	return sp_err() ? tls_err->payload : NULL;
 }
+
+/**
+ * @brief Clears the pending error: the caller has handled it.
+ */
 
 void sp_err_clear(void)
 {
 	if (tls_err)
 		memset(tls_err, 0, sizeof(*tls_err));
 }
+
+/**
+ * @brief Formats the pending error as "ValueError: message".
+ *
+ * @return The text; the type name alone when the message is empty, "" when no
+ *         error is pending.
+ */
 
 const char *sp_err_format(void)
 {
@@ -414,6 +549,13 @@ const char *sp_err_format(void)
 	return sp_fmt("%s: %s", tls_err->type->name, tls_err->msg);
 }
 
+/**
+ * @brief Formats the pending error as "ValueError('message')".
+ *
+ * @return The text; "ValueError()" when the message is empty, "" when no
+ *         error is pending.
+ */
+
 const char *sp_err_repr(void)
 {
 	if (!sp_err())
@@ -424,6 +566,15 @@ const char *sp_err_repr(void)
 
 	return sp_fmt("%s(%s)", tls_err->type->name, sp_repr(tls_err->msg));
 }
+
+/**
+ * @brief Sets the pending error aside and clears it.
+ *
+ * For cleanup that must run whether or not an error is pending: fetch, run
+ * the cleanup, then sp_err_restore().
+ *
+ * @return The saved error; NULL when none was pending.
+ */
 
 struct sp_err_state *sp_err_fetch(void)
 {
@@ -438,6 +589,12 @@ struct sp_err_state *sp_err_fetch(void)
 
 	return saved;
 }
+
+/**
+ * @brief Makes an error saved by sp_err_fetch() pending again.
+ *
+ * @param state  The saved error; NULL leaves the pending state as it is.
+ */
 
 void sp_err_restore(struct sp_err_state *state)
 {
@@ -457,6 +614,13 @@ static void on_sigint(int sig)
 	sigint_flag = 1;
 }
 
+/**
+ * @brief Makes SIGINT set a flag instead of ending the process.
+ *
+ * Blocking sp_ calls and long loops then call sp_check_interrupt() to turn
+ * the flag into a pending error.
+ */
+
 void sp_sigint_install(void)
 {
 	struct sigaction sa;
@@ -469,15 +633,32 @@ void sp_sigint_install(void)
 	sigaction(SIGINT, &sa, NULL);
 }
 
+/**
+ * @brief Tells whether a SIGINT is waiting to be handled.
+ *
+ * @return true when the flag is set.
+ */
+
 bool sp_sigint_pending(void)
 {
 	return sigint_flag != 0;
 }
 
+/**
+ * @brief Forgets a SIGINT that has not been handled.
+ */
+
 void sp_sigint_clear(void)
 {
 	sigint_flag = 0;
 }
+
+/**
+ * @brief Turns a received SIGINT into a pending error and resets the flag.
+ *
+ * @return 0 when no SIGINT was received; -1 with a pending error otherwise.
+ * @exception KeyboardInterrupt when the flag was set.
+ */
 
 int sp_check_interrupt(void)
 {
@@ -490,6 +671,18 @@ int sp_check_interrupt(void)
 	return -1;
 }
 
+/**
+ * @brief Starts a thread.
+ *
+ * Threads must be created here so that the collector knows their stacks.
+ * Mutexes and condition variables are plain pthreads.
+ *
+ * @param thread  Receives the thread's identifier; may be NULL.
+ * @param fn      Function the thread runs.
+ * @param arg     Passed to fn.
+ * @return 0, or an errno value; no pending error is recorded.
+ */
+
 int sp_thread_create(unsigned long *thread, void *(*fn)(void *), void *arg)
 {
 	pthread_t tid;
@@ -501,10 +694,25 @@ int sp_thread_create(unsigned long *thread, void *(*fn)(void *), void *arg)
 	return rc;
 }
 
+/**
+ * @brief Waits for a thread to end.
+ *
+ * @param thread  Identifier from sp_thread_create().
+ * @param result  Receives the value fn returned; may be NULL.
+ * @return 0, or an errno value; no pending error is recorded.
+ */
+
 int sp_thread_join(unsigned long thread, void **result)
 {
 	return pthread_join((pthread_t)thread, result);
 }
+
+/**
+ * @brief Lets a thread release its resources by itself when it ends.
+ *
+ * @param thread  Identifier from sp_thread_create().
+ * @return 0, or an errno value; no pending error is recorded.
+ */
 
 int sp_thread_detach(unsigned long thread)
 {

@@ -40,21 +40,48 @@ static const char *const training_strategy_recommendation_values[] = {
 	[TRAINING_STRATEGY_RECOMMENDATION_NEEDS_MANUAL_DATA_REVIEW] = "NEEDS_MANUAL_DATA_REVIEW",
 };
 
+/**
+ * @brief Gives the stored text of a readiness state.
+ *
+ * @param state  State to name.
+ * @return The value written in reports, e.g. "NEEDS_REVIEW".
+ */
+
 const char *training_readiness_state_str(enum training_readiness_state state)
 {
 	return training_readiness_state_values[state];
 }
+
+/**
+ * @brief Gives the stored text of a readiness level.
+ *
+ * @param level  Level to name.
+ * @return The value written in reports, e.g. "READY_FOR_SMOKE".
+ */
 
 const char *readiness_level_str(enum readiness_level level)
 {
 	return readiness_level_values[level];
 }
 
+/**
+ * @brief Gives the stored text of a recommendation.
+ *
+ * @param recommendation  Recommendation to name.
+ * @return The value written in reports, e.g. "SFT_ONLY".
+ */
+
 const char *
 training_strategy_recommendation_str(enum training_strategy_recommendation recommendation)
 {
 	return training_strategy_recommendation_values[recommendation];
 }
+
+/**
+ * @brief Allocates a stage verdict with empty reasons, warnings and metrics.
+ *
+ * @return The new verdict.
+ */
 
 struct training_stage_readiness *training_stage_readiness_new(void)
 {
@@ -98,6 +125,13 @@ static struct training_stage_readiness *make_stage(const char *stage, const char
 	return result;
 }
 
+/**
+ * @brief Gives a stage verdict as a dict of its fields.
+ *
+ * @param self  Verdict to serialise.
+ * @return A dict holding every field under its own name.
+ */
+
 sp_val *training_stage_readiness_to_val(const struct training_stage_readiness *self)
 {
 	return spv_dict_of("stage", spv_str(self->stage),
@@ -107,6 +141,12 @@ sp_val *training_stage_readiness_to_val(const struct training_stage_readiness *s
 			   "warnings", spv_from_strv(self->warnings),
 			   "metrics", spv_deepcopy(self->metrics), NULL);
 }
+
+/**
+ * @brief Allocates an empty report.
+ *
+ * @return The new report, with no stage and empty dicts.
+ */
 
 struct training_readiness_report *training_readiness_report_new(void)
 {
@@ -133,6 +173,13 @@ static sp_val *stage_val(const struct training_stage_readiness *stage)
 {
 	return stage ? training_stage_readiness_to_val(stage) : NULL;
 }
+
+/**
+ * @brief Gives the report as the dict stored in readiness.json.
+ *
+ * @param self  Report to serialise.
+ * @return A dict holding every field under its own name, stages included.
+ */
 
 sp_val *training_readiness_report_to_val(const struct training_readiness_report *self)
 {
@@ -161,6 +208,13 @@ static char *joined_or_none(const struct sp_strv *items)
 	return text[0] ? text : "none";
 }
 
+/**
+ * @brief Renders the report as the Markdown page shipped in a bundle.
+ *
+ * @param self  Report to render.
+ * @return The Markdown text.
+ */
+
 char *training_readiness_report_to_markdown(const struct training_readiness_report *self)
 {
 	const struct training_stage_readiness *stages[3];
@@ -185,6 +239,12 @@ char *training_readiness_report_to_markdown(const struct training_readiness_repo
 
 	return sp_join("\n", lines);
 }
+
+/**
+ * @brief Allocates a policy with the default thresholds.
+ *
+ * @return The new policy.
+ */
 
 struct training_readiness_policy *training_readiness_policy_new(void)
 {
@@ -211,6 +271,17 @@ struct training_readiness_policy *training_readiness_policy_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Applies the checks a policy must pass once its fields are set.
+ *
+ * Call it after changing a policy, before using it.
+ *
+ * @param self  Policy to check.
+ * @return 0 when the thresholds are coherent, -1 with a pending error otherwise.
+ * @exception ValueError when a count is negative, a rate is outside [0, 1] or
+ *            the class ratio is below one.
+ */
 
 int training_readiness_policy_validate(const struct training_readiness_policy *self)
 {
@@ -247,6 +318,13 @@ int training_readiness_policy_validate(const struct training_readiness_policy *s
 	return 0;
 }
 
+/**
+ * @brief Gives the policy as a dict of its thresholds.
+ *
+ * @param self  Policy to serialise.
+ * @return A dict holding every field under its own name.
+ */
+
 sp_val *training_readiness_policy_to_val(const struct training_readiness_policy *self)
 {
 	return spv_dict_of(
@@ -270,6 +348,16 @@ sp_val *training_readiness_policy_to_val(const struct training_readiness_policy 
 		spv_bool(self->allow_preference_without_sft_baseline),
 		"policy_version", spv_int(self->policy_version), NULL);
 }
+
+/**
+ * @brief Binds an evaluator to a store and to its policies.
+ *
+ * @param store       Store to read.
+ * @param policy      Thresholds; NULL for the defaults.
+ * @param governance  Governance policy; NULL for the production one.
+ * @param split       Split percentages; NULL for the defaults.
+ * @return The new evaluator.
+ */
 
 struct training_readiness_evaluator *
 training_readiness_evaluator_new(struct training_store *store,
@@ -857,6 +945,21 @@ recommend(struct training_readiness_evaluator *self, const struct training_stage
 	return TRAINING_STRATEGY_RECOMMENDATION_SFT_ONLY;
 }
 
+/**
+ * @brief Builds the readiness report of the store.
+ *
+ * The dataset builders run over the whole store and their output is filtered
+ * afterwards: split assignment must not depend on what governance allows.
+ *
+ * @param self              Evaluator.
+ * @param token_validation  Result of an exact tokenizer check, a dict; NULL
+ *                          when lengths were only estimated.
+ * @return The report; NULL with a pending error on failure.
+ * @exception TrainingStoreError when an indexed episode cannot be loaded.
+ * @exception SFTDatasetError when the SFT builder fails.
+ * @exception PreferenceDatasetError when the preference builder fails.
+ */
+
 struct training_readiness_report *
 training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 				      const sp_val *token_validation)
@@ -1081,6 +1184,13 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 	return report;
 }
 
+/**
+ * @brief Names the index of a training store; nothing is created yet.
+ *
+ * @param root  Root directory of the training store.
+ * @return The new index.
+ */
+
 struct training_readiness_index *training_readiness_index_new(const char *root)
 {
 	struct training_readiness_index *self = SP_NEW(struct training_readiness_index);
@@ -1109,6 +1219,16 @@ static int index_write(const char *path, const char *content)
 
 	return sp_fs_write_atomic(path, content, strlen(content), &opts);
 }
+
+/**
+ * @brief Records one episode in the index and rewrites it atomically.
+ *
+ * @param self     Index.
+ * @param episode  Episode just sealed.
+ * @return 0 on success, -1 with a pending error on failure.
+ * @exception ValueError when the existing index is corrupt or unsupported.
+ * @exception OSError on a filesystem failure.
+ */
 
 int training_readiness_index_update_episode(struct training_readiness_index *self,
 					    const struct training_episode *episode)
@@ -1155,6 +1275,17 @@ int training_readiness_index_update_episode(struct training_readiness_index *sel
 
 	return index_write(self->checksum_path, sp_cat(sp_sha256_hex(encoded), "\n", NULL));
 }
+
+/**
+ * @brief Reads the index after verifying its checksum.
+ *
+ * @param self  Index.
+ * @return The index dict (schema_version, episodes), empty when nothing was
+ *         written yet; NULL with a pending error on failure.
+ * @exception ValueError when the checksum disagrees or the schema is unsupported.
+ * @exception OSError when one of the two files cannot be read.
+ * @exception JSONDecodeError when the summary is not JSON.
+ */
 
 sp_val *training_readiness_index_load(struct training_readiness_index *self)
 {

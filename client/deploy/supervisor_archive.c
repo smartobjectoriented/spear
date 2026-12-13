@@ -51,6 +51,21 @@ static sp_val *read_state(const char *conf)
 	return state;
 }
 
+/**
+ * @brief Entry point of spear-supervisor-archive.
+ *
+ *     spear-supervisor-archive CONF PLAN
+ *
+ * CONF is the supervisor's state directory, PLAN the plan about to start.
+ * Nothing is moved when the state is unreadable or already holds that plan.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0 when the new plan may start, 1 when the state holds another
+ *         plan's run that is not over or the plan is invalid, 2 on a usage
+ *         error.
+ */
+
 int supervisor_archive_main(int argc, char **argv)
 {
 	static const char *const moved[] = { "state.json", "journal.jsonl" };

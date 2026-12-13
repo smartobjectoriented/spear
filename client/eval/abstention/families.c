@@ -9,6 +9,20 @@
 
 #include "eval/abstention/families.h"
 
+/**
+ * @brief Creates a family, familiar and with the default extra quantity.
+ *
+ * @param key        Identifier of the family.
+ * @param standard   Name of the fictional standard.
+ * @param revision   Revision of that standard.
+ * @param member_a   First member.
+ * @param member_b   Second member.
+ * @param unit       Unit both members are expressed in.
+ * @param container  Name of the containing field.
+ * @param quantity   Generic name of one value of the container.
+ * @return The new family.
+ */
+
 struct family *family_new(const char *key, const char *standard, const char *revision,
 			  const char *member_a, const char *member_b, const char *unit,
 			  const char *container, const char *quantity)
@@ -56,6 +70,12 @@ static void add(struct sp_vec *out, const char *key, const char *standard, const
 	item->extra = extra;
 	sp_vec_push(out, item);
 }
+
+/**
+ * @brief Every family, in declaration order.
+ *
+ * @return Vector of struct family *; built once and shared.
+ */
 
 struct sp_vec *families_families(void)
 {
@@ -141,6 +161,12 @@ struct sp_vec *families_families(void)
 	return families;
 }
 
+/**
+ * @brief The families indexed by key.
+ *
+ * @return Map from key to struct family *; built once and shared.
+ */
+
 struct sp_map *families_by_key(void)
 {
 	static struct sp_map *by_key;
@@ -187,6 +213,12 @@ static struct sp_vec *select_familiar(bool familiar)
 	return out;
 }
 
+/**
+ * @brief The families an engineer has a prior about.
+ *
+ * @return Vector of struct family *, in declaration order.
+ */
+
 struct sp_vec *families_familiar(void)
 {
 	static struct sp_vec *familiar;
@@ -196,6 +228,12 @@ struct sp_vec *families_familiar(void)
 
 	return familiar;
 }
+
+/**
+ * @brief The invented families, about which there is nothing to expect.
+ *
+ * @return Vector of struct family *, in declaration order.
+ */
 
 struct sp_vec *families_invented(void)
 {

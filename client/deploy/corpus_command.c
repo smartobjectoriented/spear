@@ -7,6 +7,19 @@
 
 #include "cli/corpus_registry.h"
 
+/**
+ * @brief Entry point of spear-corpus-command.
+ *
+ * Prints the answer of the command its arguments spell, verb first; no
+ * argument lists the registry. Run outside a session, so no corpus is the
+ * current one.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector: the command words.
+ * @return 0 once the answer is printed; 1 on failure, or the status a
+ *         command ended the program with.
+ */
+
 int corpus_command_main(int argc, char **argv)
 {
 	struct sp_strv *words = sp_strv_from_argv(argc - 1, argv + 1);

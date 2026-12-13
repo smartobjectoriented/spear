@@ -18,6 +18,12 @@ SP_EXC_DEFINE(DeliveryError, Exception);
 
 const double bridge_webhooks_backoff[BRIDGE_WEBHOOKS_BACKOFF_LEN] = { 5.0, 30.0, 120.0, 480.0 };
 
+/**
+ * @brief Lists the failure categories.
+ *
+ * @return The six BRIDGE_WEBHOOKS_ category values; shared, never modified.
+ */
+
 const struct sp_strv *bridge_webhooks_categories(void)
 {
 	static const struct sp_strv *categories;
@@ -51,6 +57,16 @@ static void *delivery_error(const char *category, const char *detail, int64_t st
 	return sp_raise_with(&DeliveryError, payload, "%s", category);
 }
 
+/**
+ * @brief Extracts the signing key of a whsec_ secret.
+ *
+ * @param value  The secret as the subscriber gave it; NULL when it gave
+ *               something that is not a string.
+ * @return The key, 24 to 64 bytes; NULL with a pending error otherwise.
+ * @exception ValueError when the value is not a whsec_ secret, is not valid
+ *            base64, or decodes to a key of another length.
+ */
+
 struct sp_bytes *bridge_webhooks_parse_secret(const char *value)
 {
 	struct sp_bytes *key;
@@ -80,6 +96,19 @@ struct sp_bytes *bridge_webhooks_parse_secret(const char *value)
 	return key;
 }
 
+/**
+ * @brief Computes the webhook-signature header value.
+ *
+ * One v1 signature per key, space-separated, so a receiver holding either
+ * secret of a rotation verifies it.
+ *
+ * @param keys        Signing keys (struct sp_bytes *).
+ * @param message_id  The webhook-id.
+ * @param timestamp   The webhook-timestamp, as sent.
+ * @param body        The exact bytes posted.
+ * @return "v1,<base64>" for each key, joined by one space.
+ */
+
 char *bridge_webhooks_sign(const struct sp_vec *keys, const char *message_id,
 			   const char *timestamp, const struct sp_bytes *body)
 {
@@ -102,6 +131,19 @@ char *bridge_webhooks_sign(const struct sp_vec *keys, const char *message_id,
 	return sp_join(" ", parts);
 }
 
+/**
+ * @brief Builds the headers of one attempt: a fresh timestamp and its
+ *        signature.
+ *
+ * @param keys             Signing keys (struct sp_bytes *).
+ * @param message_id       The webhook-id.
+ * @param subscription_id  The subscription the body is for.
+ * @param body             The exact bytes posted.
+ * @param now              Epoch seconds to stamp with; NULL for the clock.
+ * @return A dict of header name to value: Content-Type, webhook-id,
+ *         webhook-timestamp, webhook-signature, X-MCP-Subscription-Id.
+ */
+
 sp_val *bridge_webhooks_signed_headers(const struct sp_vec *keys, const char *message_id,
 				       const char *subscription_id,
 				       const struct sp_bytes *body, const sp_val *now)
@@ -116,6 +158,17 @@ sp_val *bridge_webhooks_signed_headers(const struct sp_vec *keys, const char *me
 			   spv_str(bridge_webhooks_sign(keys, message_id, timestamp, body)),
 			   "X-MCP-Subscription-Id", spv_str(subscription_id), NULL);
 }
+
+/**
+ * @brief Tells whether the operator's list lets callbacks go to a host.
+ *
+ * No list allows any host; otherwise the host itself, or a subdomain of an
+ * entry written with a leading dot. Case and a trailing dot are ignored.
+ *
+ * @param host   The URL's host name.
+ * @param hosts  The allowed hosts; NULL or empty for any.
+ * @return True when the host is allowed.
+ */
 
 bool bridge_webhooks_host_allowed(const char *host, const struct sp_strv *hosts)
 {
@@ -134,6 +187,20 @@ bool bridge_webhooks_host_allowed(const char *host, const struct sp_strv *hosts)
 
 	return false;
 }
+
+/**
+ * @brief Validates the URL a subscription may deliver to, and splits it.
+ *
+ * It must be an absolute https URL of at most BRIDGE_WEBHOOKS_MAX_URL
+ * characters, in printable ASCII without spaces, with no credentials and no
+ * fragment, and to a host the operator allows.
+ *
+ * @param url    The URL as the subscriber gave it; NULL when it gave
+ *               something that is not a string.
+ * @param hosts  The allowed hosts; NULL or empty for any.
+ * @return The split URL; NULL with a pending error when it is refused.
+ * @exception ValueError naming the rule the URL breaks.
+ */
 
 struct bridge_webhooks_url *bridge_webhooks_check_callback_url(const char *url,
 							       const struct sp_strv *hosts)
@@ -186,6 +253,20 @@ struct bridge_webhooks_url *bridge_webhooks_check_callback_url(const char *url,
 	return out;
 }
 
+/**
+ * @brief Tells whether a delivery may connect to an address.
+ *
+ * A globally routable unicast address, by the IANA special-purpose
+ * registries; an IPv4-mapped IPv6 address is judged as its IPv4 one. With
+ * allow_private, any address but the unspecified and multicast ones: for a
+ * test receiver the operator runs.
+ *
+ * @param address        An IPv4 or IPv6 literal; a zone suffix is ignored.
+ * @param allow_private  Accept private and loopback addresses too.
+ * @return True when allowed; false also on error, so test sp_err().
+ * @exception ValueError when the text is not an IP address.
+ */
+
 bool bridge_webhooks_address_allowed(const char *address, bool allow_private)
 {
 	struct sp_ip *ip, *mapped;
@@ -222,6 +303,13 @@ static struct sp_strv *system_resolver(void *ctx, const char *host, int64_t port
 	return sp_net_resolve(host, (int)port);
 }
 
+/**
+ * @brief Creates a transport.
+ *
+ * @param opts  Its settings; NULL for the defaults.
+ * @return The transport.
+ */
+
 struct bridge_webhooks_transport *
 bridge_webhooks_transport_new(const struct bridge_webhooks_transport_opts *opts)
 {
@@ -236,6 +324,21 @@ bridge_webhooks_transport_new(const struct bridge_webhooks_transport_opts *opts)
 
 	return self;
 }
+
+/**
+ * @brief Picks the address a delivery connects to.
+ *
+ * Every address the name resolves to must be allowed, so that a mixed answer
+ * cannot slip an internal one past the check. An IP literal is its own
+ * answer.
+ *
+ * @param self  The transport.
+ * @param host  The URL's host name or IP literal.
+ * @param port  The port the connection will go to.
+ * @return The first address; NULL with a pending error.
+ * @exception DeliveryError "connection_refused" when the name does not
+ *            resolve or an answer is not an allowed address.
+ */
 
 char *bridge_webhooks_transport_resolve(struct bridge_webhooks_transport *self,
 					const char *host, int64_t port)
@@ -382,6 +485,22 @@ static int pinned_post(struct bridge_webhooks_transport *self,
 	return 0;
 }
 
+/**
+ * @brief Posts one body to a callback URL.
+ *
+ * The URL is validated again, its host resolved and checked, and the
+ * connection pinned to the checked address. A redirect is not followed: it
+ * is the endpoint's failure.
+ *
+ * @param self     The transport.
+ * @param url      The callback URL.
+ * @param body     The bytes to post, at most BRIDGE_WEBHOOKS_MAX_BODY.
+ * @param headers  Dict of header name to value; User-Agent is added.
+ * @return The answer of a 2xx; NULL with a pending error for anything else.
+ * @exception DeliveryError with the category of the failure, and the HTTP
+ *            status in its payload when the endpoint answered.
+ */
+
 struct bridge_webhooks_post_result *
 bridge_webhooks_transport_post(struct bridge_webhooks_transport *self, const char *url,
 			       const struct sp_bytes *body, const sp_val *headers)
@@ -443,6 +562,16 @@ struct dispatcher_entry {
 
 static void work(void *ctx);
 
+/**
+ * @brief Creates a schedule and starts its workers.
+ *
+ * @param workers  Number of worker threads; BRIDGE_WEBHOOKS_WORKERS usually.
+ * @param limit    Most tasks pending at once; BRIDGE_WEBHOOKS_MAX_PENDING
+ *                 usually.
+ * @param name     Prefix of the workers' thread names; NULL for "events".
+ * @return The schedule.
+ */
+
 struct dispatcher *dispatcher_new(int64_t workers, int64_t limit, const char *name)
 {
 	struct dispatcher *self = SP_NEW(struct dispatcher);
@@ -470,6 +599,16 @@ struct dispatcher *dispatcher_new(int64_t workers, int64_t limit, const char *na
 
 	return self;
 }
+
+/**
+ * @brief Schedules a task to run after a delay.
+ *
+ * @param self   The schedule.
+ * @param task   The work.
+ * @param ctx    Passed to the task.
+ * @param delay  Seconds from now; a negative one reads as 0.
+ * @return False when the schedule is full or closing: the task is dropped.
+ */
 
 bool dispatcher_schedule(struct dispatcher *self, bridge_webhooks_task_fn task, void *ctx,
 			 double delay)
@@ -508,6 +647,13 @@ bool dispatcher_schedule(struct dispatcher *self, bridge_webhooks_task_fn task, 
 	return true;
 }
 
+/**
+ * @brief Counts the tasks waiting or running.
+ *
+ * @param self  The schedule.
+ * @return Their number.
+ */
+
 int64_t dispatcher_pending(struct dispatcher *self)
 {
 	int64_t count;
@@ -518,6 +664,16 @@ int64_t dispatcher_pending(struct dispatcher *self)
 
 	return count;
 }
+
+/**
+ * @brief Waits until nothing is due or running.
+ *
+ * Work scheduled for later is not waited on.
+ *
+ * @param self     The schedule.
+ * @param timeout  Seconds to wait at most (10 for a test, a few at shutdown).
+ * @return False when the wait timed out with work still due or running.
+ */
 
 bool dispatcher_idle(struct dispatcher *self, double timeout)
 {
@@ -559,6 +715,13 @@ bool dispatcher_idle(struct dispatcher *self, double timeout)
 
 	return true;
 }
+
+/**
+ * @brief Stops the workers and drops what is still pending.
+ *
+ * @param self     The schedule.
+ * @param timeout  Seconds each worker is given to end its task (2 usually).
+ */
 
 void dispatcher_close(struct dispatcher *self, double timeout)
 {

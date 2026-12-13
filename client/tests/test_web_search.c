@@ -25,6 +25,12 @@ static void test_format(void)
 	SP_EXPECT_STR(web_search_search_backends()->items[1], "mojeek");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

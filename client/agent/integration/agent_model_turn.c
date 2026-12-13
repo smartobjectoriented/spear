@@ -91,6 +91,15 @@ static const struct sp_vec *narrowed(const struct sp_vec *tools, const struct sp
 	return kept->len ? kept : tools;
 }
 
+/**
+ * @brief Rounds between two compactions.
+ *
+ * Read once from SPEAR_COMPACTION_COOLDOWN, 4 when unset.
+ *
+ * @return The number of rounds.
+ * @exception ValueError when the variable is not an integer; test with sp_err().
+ */
+
 int64_t agent_model_turn_compaction_cooldown_rounds(void)
 {
 	static int64_t value;
@@ -110,6 +119,15 @@ int64_t agent_model_turn_compaction_cooldown_rounds(void)
 
 	return value;
 }
+
+/**
+ * @brief The context pressure that overrides the cooldown.
+ *
+ * Read once from SPEAR_COMPACTION_URGENT, 0.92 when unset.
+ *
+ * @return The fraction of the window in use past which compaction cannot wait.
+ * @exception ValueError when the variable is not a number; test with sp_err().
+ */
 
 double agent_model_turn_compaction_urgent(void)
 {
@@ -289,6 +307,15 @@ static struct sp_vec *conversation_context_items(const struct sp_vec *conversati
 
 	return items;
 }
+
+/**
+ * @brief The tool calls whose results these messages carry.
+ *
+ * A result with no content does not count.
+ *
+ * @param messages  Messages to read, struct conversation_message *; NULL for none.
+ * @return The identifiers of those calls.
+ */
 
 struct sp_set *agent_model_turn_tool_result_ids(const struct sp_vec *messages)
 {
@@ -545,6 +572,21 @@ static void training_capture_failed(struct agent_context *context, const char *s
 	context->training_recorder = NULL;
 }
 
+/**
+ * @brief One model call, repeated as long as the retry policy allows.
+ *
+ * A cancellation and a spent budget are never retried. A failed attempt is
+ * refunded to the budget, since it gave the turn nothing to build on.
+ *
+ * @param self       Runtime the call runs on.
+ * @param context    Task the call belongs to.
+ * @param use_tools  Whether the tools are offered.
+ * @param opts       Optional parts; NULL for the defaults.
+ * @return The model's turn; NULL with a pending error on failure.
+ * @exception OperationCancelled when the task was cancelled.
+ * @exception BudgetExceeded when a budget is spent.
+ */
+
 struct model_turn *model_turn_mixin_complete_with_retry(
 	struct agent_runtime *self, struct agent_context *context, bool use_tools,
 	const struct model_turn_mixin_complete_model_turn_opts *opts)
@@ -691,6 +733,21 @@ static void model_call_raised(struct agent_context *context, struct training_rec
 
 	sp_err_restore(error);
 }
+
+/**
+ * @brief One model call: composed, charged, traced and recorded.
+ *
+ * Input tokens are charged from the composed snapshot. A backend that
+ * reports an error in the turn instead of failing is still recorded as a
+ * failed action, and the turn is returned.
+ *
+ * @param self       Runtime the call runs on.
+ * @param context    Task the call belongs to.
+ * @param use_tools  Whether the tools are offered.
+ * @param opts       Optional parts; NULL for the defaults.
+ * @return The model's turn; NULL with a pending error on failure.
+ * @exception BudgetExceeded when a budget is spent.
+ */
 
 struct model_turn *model_turn_mixin_complete_model_turn(
 	struct agent_runtime *self, struct agent_context *context, bool use_tools,
@@ -1066,6 +1123,23 @@ static struct context_request *compact_context(struct agent_context *context,
 	return effective;
 }
 
+/**
+ * @brief Composes what one model request carries, compacting when it must.
+ *
+ * The working-state projection is regenerated and replaces the stale one in
+ * the context items. Records in the context which tool results the request
+ * left out.
+ *
+ * @param self          Runtime the call runs on.
+ * @param context       Task the request belongs to.
+ * @param conversation  Messages to compose from, struct conversation_message *.
+ * @param use_tools     Whether the tool schemas count against the input.
+ * @param snapshot      Receives the engine's snapshot.
+ * @param system        Receives the system prompt.
+ * @param selected      Receives the messages kept, struct conversation_message *.
+ * @return 0, or -1 with a pending error.
+ */
+
 int model_turn_mixin_compose_context(struct agent_runtime *self, struct agent_context *context,
 				     const struct sp_vec *conversation, bool use_tools,
 				     struct context_snapshot **snapshot, const char **system,
@@ -1159,6 +1233,14 @@ int model_turn_mixin_compose_context(struct agent_runtime *self, struct agent_co
 	return 0;
 }
 
+/**
+ * @brief A rough token count of the tool schemas one request carries.
+ *
+ * @param tools      Tools offered, struct tool_definition *.
+ * @param use_tools  Whether they are sent at all.
+ * @return 0 when they are not sent, else a quarter of their characters plus one.
+ */
+
 int64_t model_turn_mixin_tool_schema_tokens(const struct sp_vec *tools, bool use_tools)
 {
 	int64_t chars = 0;
@@ -1181,6 +1263,16 @@ int64_t model_turn_mixin_tool_schema_tokens(const struct sp_vec *tools, bool use
 
 	return chars / 4 + 1;
 }
+
+/**
+ * @brief Shows text the model wrote before its final answer, and keeps it.
+ *
+ * Does nothing for an empty text.
+ *
+ * @param context     Task whose observer is told.
+ * @param transcript  Receives the text.
+ * @param text        What the model wrote; NULL reads as empty.
+ */
 
 void model_turn_mixin_show_intermediate(struct agent_context *context,
 					struct sp_strv *transcript, const char *text)

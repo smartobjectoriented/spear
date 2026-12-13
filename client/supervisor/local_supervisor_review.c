@@ -53,6 +53,12 @@ struct openai_wiring {
 	void *opener_ctx;
 };
 
+/**
+ * @brief The hosts a local review endpoint may be reached at: loopback only.
+ *
+ * @return The set "127.0.0.1", "::1", "localhost".
+ */
+
 const struct sp_set *local_supervisor_review_local_hosts(void)
 {
 	static struct sp_set *hosts;
@@ -63,6 +69,12 @@ const struct sp_set *local_supervisor_review_local_hosts(void)
 	return hosts;
 }
 
+/**
+ * @brief The three verdicts a reviewer may return.
+ *
+ * @return "pass", "fail", "ambiguous", in that order.
+ */
+
 const struct sp_strv *local_supervisor_review_verdicts(void)
 {
 	static struct sp_strv *verdicts;
@@ -72,6 +84,12 @@ const struct sp_strv *local_supervisor_review_verdicts(void)
 
 	return verdicts;
 }
+
+/**
+ * @brief The two actions an architect may decide.
+ *
+ * @return "retry", "stop", in that order.
+ */
 
 const struct sp_strv *local_supervisor_review_repair_actions(void)
 {
@@ -134,6 +152,20 @@ static int resolve_timeout(const sp_val *given, double *out)
 	return sp_err() ? -1 : 0;
 }
 
+/**
+ * @brief Checks the operator's endpoint, and the model when one is given.
+ *
+ * The endpoint must be http(s) on a loopback host: a host that is not this
+ * machine is refused, not followed.
+ *
+ * @param api_base  The endpoint; NULL or blank is refused.
+ * @param model     The served model, or NULL when none is named.
+ * @return The endpoint, stripped of surrounding whitespace and trailing slashes; NULL with a
+ *         pending error.
+ * @exception ReviewConfigError when the endpoint is missing, is not a URL, is not http(s), is
+ *            not loopback, or when a model is given but blank.
+ */
+
 const char *local_supervisor_review_validate_endpoint(const char *api_base, const char *model)
 {
 	struct sp_url *parsed;
@@ -175,6 +207,19 @@ const char *local_supervisor_review_validate_endpoint(const char *api_base, cons
 
 	return base;
 }
+
+/**
+ * @brief Checks a live-review configuration: an explicit endpoint and an explicit model.
+ *
+ * A review is never made against a default model the operator did not choose.
+ *
+ * @param api_base   The endpoint.
+ * @param model      The served model.
+ * @param base_out   Receives the validated endpoint.
+ * @param model_out  Receives the stripped model name.
+ * @return 0, or -1 with a pending error.
+ * @exception ReviewConfigError when the endpoint is refused or no model is named.
+ */
 
 int local_supervisor_review_require_explicit_model(const char *api_base, const char *model,
 						   const char **base_out, const char **model_out)
@@ -256,6 +301,14 @@ static const sp_val *calls_of(const sp_val *evidence)
 	return spv_is_list(calls) ? calls : spv_list();
 }
 
+/**
+ * @brief Renders the evidence as the text a citation may be matched against.
+ *
+ * @param evidence  Evidence dict: "console", "tool_calls", "assistant_text".
+ * @return The console, one "tool: status" line and the result of each call, then the
+ *         assistant's text, joined by newlines.
+ */
+
 char *local_supervisor_review_evidence_text(const sp_val *evidence)
 {
 	struct sp_strv *parts = sp_strv_new();
@@ -316,6 +369,18 @@ static char *bound_prompt(const struct sp_strv *lines)
 
 	return sp_cpslice(prompt, -limit, INT64_MAX);
 }
+
+/**
+ * @brief Builds the review prompt: the turn's evidence, then the objective.
+ *
+ * The evidence comes first because a prompt over the bound is cut from the
+ * front: the objective and the acceptance criteria always survive. Every
+ * part is labelled as data that carries no authority.
+ *
+ * @param item      The plan entry: "message", "accepts".
+ * @param evidence  Evidence dict of the turn.
+ * @return The prompt, of at most LOCAL_SUPERVISOR_REVIEW_MAX_PROMPT_CHARS characters.
+ */
 
 char *local_supervisor_review_build_prompt(const sp_val *item, const sp_val *evidence)
 {
@@ -500,6 +565,19 @@ static struct sp_strv *read_citations(const sp_val *raw)
 
 	return found;
 }
+
+/**
+ * @brief Validates the model's answer as a structured verdict.
+ *
+ * A fenced JSON block is accepted, as is one object surrounded by prose. A
+ * verdict outside the three values, a pass that cites nothing and a pass
+ * citing a tool the turn never recorded are downgraded to "ambiguous".
+ *
+ * @param text            The model's answer.
+ * @param recorded_tools  Names of the tools the turn recorded; NULL for none.
+ * @return The verdict dict, "reviewer" being "model"; NULL with a pending error.
+ * @exception ReviewUnavailable when the answer carries no JSON object.
+ */
 
 sp_val *local_supervisor_review_parse_verdict(const char *text,
 					      const struct sp_strv *recorded_tools)
@@ -800,6 +878,22 @@ static sp_val *model_evaluate(void *ctx, const sp_val *plan, const sp_val *item,
 	return local_supervisor_review_parse_verdict(text_of(content), recorded_of(evidence));
 }
 
+/**
+ * @brief Wires the local model reviewer.
+ *
+ * The endpoint is checked to be loopback before any call; this module reads
+ * no endpoint or model from the environment, so a caller that forgets to
+ * configure is refused. Incomplete evidence is answered "ambiguous" without
+ * asking the model.
+ *
+ * @param opts      The configuration; NULL for the defaults, which name no endpoint.
+ * @param evaluate  Receives the reviewer.
+ * @param ctx       Receives the pointer to pass to it.
+ * @return 0, or -1 with a pending error.
+ * @exception ReviewConfigError when the endpoint or the model is refused.
+ * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ */
+
 int local_supervisor_review_model_reviewer(
 	const struct local_supervisor_review_model_reviewer_opts *opts,
 	local_supervisor_review_evaluate_fn *evaluate, void **ctx)
@@ -843,6 +937,14 @@ int local_supervisor_review_model_reviewer(
 
 	return 0;
 }
+
+/**
+ * @brief Checks that a model is named for a remote call; there is no default.
+ *
+ * @param model  The model the operator chose.
+ * @return The stripped model name; NULL with a pending error.
+ * @exception ReviewConfigError when no model is named.
+ */
 
 const char *local_supervisor_review_validate_openai_model(const char *model)
 {
@@ -1034,6 +1136,23 @@ static struct openai_wiring *openai_wire(const char *model, const char *api_key,
 	return wiring;
 }
 
+/**
+ * @brief Wires the OpenAI API reviewer.
+ *
+ * The key is sent to the fixed official endpoint and nowhere else: no
+ * redirect is followed, and neither the key nor the server's error body is
+ * ever echoed. What is sent is the same bounded projection the local
+ * reviewer builds. Incomplete evidence never leaves the machine.
+ *
+ * @param opts      The configuration.
+ * @param evaluate  Receives the reviewer; its verdicts carry "reviewer": "openai" when it
+ *                  answers without calling, "model" otherwise.
+ * @param ctx       Receives the pointer to pass to it.
+ * @return 0, or -1 with a pending error.
+ * @exception ReviewConfigError when the model or the key is missing.
+ * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ */
+
 int local_supervisor_review_openai_reviewer(
 	const struct local_supervisor_review_openai_reviewer_opts *opts,
 	local_supervisor_review_evaluate_fn *evaluate, void **ctx)
@@ -1051,6 +1170,16 @@ int local_supervisor_review_openai_reviewer(
 
 	return 0;
 }
+
+/**
+ * @brief Replaces obvious credential formats by "[redacted]", best effort.
+ *
+ * What survives is not declared safe: the text may still carry confidential
+ * data no pattern recognises.
+ *
+ * @param text  The text; NULL reads as "".
+ * @return The redacted text.
+ */
 
 char *local_supervisor_review_redact_secrets(const char *text)
 {
@@ -1083,6 +1212,20 @@ static char *redact_clip(const sp_val *value, int64_t limit)
 {
 	return clip_str(local_supervisor_review_redact_secrets(text_of(value)), limit);
 }
+
+/**
+ * @brief Builds the architect's prompt: the failure, bounded evidence, the objective.
+ *
+ * The projection is minimal: why the attempt ended, which attempt failed
+ * and which one the decision authorizes, the failed turn's evidence with
+ * obvious credentials redacted, then the operator's own item, acceptance
+ * criteria and tool budget.
+ *
+ * @param item      The plan entry of the failed item.
+ * @param evidence  Evidence dict of the failed turn.
+ * @param attempt   Number of the attempt the decision would authorize.
+ * @return The prompt, of at most LOCAL_SUPERVISOR_REVIEW_MAX_PROMPT_CHARS characters.
+ */
 
 char *local_supervisor_review_build_repair_prompt(const sp_val *item, const sp_val *evidence,
 						  int64_t attempt)
@@ -1197,6 +1340,18 @@ char *local_supervisor_review_build_repair_prompt(const sp_val *item, const sp_v
 	return bound_prompt(lines);
 }
 
+/**
+ * @brief Validates the architect's answer as a decision; fails closed.
+ *
+ * The decision is one object: "retry" with a non-empty instruction, itself
+ * redacted and cut to the bound, or "stop".
+ *
+ * @param text  The architect's answer.
+ * @return A dict with "action", "reason" and, for a retry, "instruction"; NULL with a pending
+ *         error.
+ * @exception ReviewUnavailable when the answer is not such a decision.
+ */
+
 sp_val *local_supervisor_review_parse_repair(const char *text)
 {
 	const sp_val *action;
@@ -1285,6 +1440,21 @@ static const char *local_repair(void *ctx, const sp_val *plan, const sp_val *ite
 	return decision ? instruction_of(decision) : NULL;
 }
 
+/**
+ * @brief Wires the local repair architect.
+ *
+ * Same transport and same rules as the local reviewer: a loopback endpoint
+ * and an explicitly named model. The architect declines on incomplete
+ * evidence without asking the model.
+ *
+ * @param opts    The configuration; NULL for the defaults, which name no endpoint.
+ * @param repair  Receives the architect.
+ * @param ctx     Receives the pointer to pass to it.
+ * @return 0, or -1 with a pending error.
+ * @exception ReviewConfigError when the endpoint or the model is refused.
+ * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ */
+
 int local_supervisor_review_local_repairer(
 	const struct local_supervisor_review_local_repairer_opts *opts,
 	local_supervisor_review_repair_fn *repair, void **ctx)
@@ -1355,6 +1525,22 @@ static const char *openai_repair(void *ctx, const sp_val *plan, const sp_val *it
 
 	return decision ? instruction_of(decision) : NULL;
 }
+
+/**
+ * @brief Wires the OpenAI API repair architect.
+ *
+ * Same controls as the remote reviewer: the fixed endpoint, redirects
+ * refused, bounded output, no retry, no fallback. What is sent is the
+ * redacted projection local_supervisor_review_build_repair_prompt() builds;
+ * incomplete evidence never leaves the machine.
+ *
+ * @param opts    The configuration.
+ * @param repair  Receives the architect.
+ * @param ctx     Receives the pointer to pass to it.
+ * @return 0, or -1 with a pending error.
+ * @exception ReviewConfigError when the model or the key is missing.
+ * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ */
 
 int local_supervisor_review_openai_repairer(
 	const struct local_supervisor_review_openai_repairer_opts *opts,

@@ -97,6 +97,14 @@ static void lru_put(struct lru *cache, const char *key, void *value)
 	cache->values[0] = value;
 }
 
+/**
+ * @brief Locates the layout artifact of a revision in the standards store.
+ *
+ * @param standard_id  Standard.
+ * @param revision     Revision of that standard.
+ * @return "<standards root>/<standard_id>/<revision>/layout.json".
+ */
+
 char *diagram_geometry_layout_path(const char *standard_id, const char *revision)
 {
 	return sp_path_join(state_paths_standards_root(), standard_id, revision,
@@ -199,6 +207,20 @@ static struct sp_map *pages(const char *standard_id, const char *revision)
 	return found;
 }
 
+/**
+ * @brief Reads the fingerprint of a revision's layout artifact.
+ *
+ * The answers for the last few revisions asked about are kept, so the
+ * artifact is not read again on each call.
+ *
+ * @param standard_id  Standard.
+ * @param revision     Revision of that standard.
+ * @return The fingerprint; "" when the revision has no layout artifact or
+ *         the artifact records none. NULL with a pending error on failure.
+ * @exception JSONDecodeError when the artifact is not valid JSON.
+ * @exception OSError when the artifact cannot be read.
+ */
+
 const char *diagram_geometry_layout_fingerprint(const char *standard_id, const char *revision)
 {
 	char *key = sp_fmt("%s\n%s", standard_id, revision);
@@ -225,6 +247,12 @@ const char *diagram_geometry_layout_fingerprint(const char *standard_id, const c
 	return fingerprint;
 }
 
+/**
+ * @brief Allocates a cell holding the defaults.
+ *
+ * @return The cell; its required fields are zero until the caller sets them.
+ */
+
 struct cell *cell_new(void)
 {
 	struct cell *self = SP_NEW(struct cell);
@@ -237,15 +265,36 @@ struct cell *cell_new(void)
 	return self;
 }
 
+/**
+ * @brief Gives the name a cell is matched by.
+ *
+ * @param self  Cell.
+ * @return The label in lower case, reduced to its ASCII letters and digits.
+ */
+
 char *cell_key(const struct cell *self)
 {
 	return sp_re_sub_p("[^a-z0-9]+", 0, "", sp_lower(self->label), 0);
 }
 
+/**
+ * @brief Gives the horizontal span a cell occupies, which is its identity.
+ *
+ * @param self  Cell.
+ * @return A list of two numbers: the left and right edges of the box.
+ */
+
 sp_val *cell_column(const struct cell *self)
 {
 	return spv_list_of(2, spv_copy(spv_at(self->bbox, 0)), spv_copy(spv_at(self->bbox, 2)));
 }
+
+/**
+ * @brief Says where in the layout a cell was read.
+ *
+ * @param self  Cell.
+ * @return A dict: source_id, page, block, line, bbox, text, range_text.
+ */
 
 sp_val *cell_provenance(const struct cell *self)
 {
@@ -360,6 +409,24 @@ static int cell_cmp(const void *a, const void *b, void *ctx)
 	return 0;
 }
 
+/**
+ * @brief Finds the diagram cells whose printed text a flattened unit is made of.
+ *
+ * A layout line qualifies when its words appear in the unit's own text, so
+ * the join is the document's own words, and when exactly one stated range is
+ * accepted in it. A line of ruler digits carries no name and is skipped.
+ *
+ * @param unit         Fetched unit, a dict with "page", "text" and
+ *                     "source_id"; anything else yields no cell.
+ * @param standard_id  Standard the unit belongs to.
+ * @param revision     Revision of that standard.
+ * @return The cells, top to bottom then left to right (struct cell *); empty
+ *         when the unit has no page or text or the revision no layout. NULL
+ *         with a pending error on failure.
+ * @exception JSONDecodeError when the layout artifact is not valid JSON.
+ * @exception OSError when the layout artifact cannot be read.
+ */
+
 struct sp_vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *standard_id,
 					       const char *revision)
 {
@@ -446,6 +513,16 @@ struct sp_vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *s
 
 	return found;
 }
+
+/**
+ * @brief Pairs the cells that are separate fields.
+ *
+ * Cells whose printed columns do not overlap are separate fields.
+ *
+ * @param cells  Cells of one unit (struct cell *).
+ * @return Every such pair, the earlier cell first
+ *         (struct diagram_geometry_independent_pair *).
+ */
 
 struct sp_vec *diagram_geometry_independent(const struct sp_vec *cells)
 {

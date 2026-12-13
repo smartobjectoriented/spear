@@ -3,10 +3,24 @@
 
 #include "exploration/progress_review.h"
 
+/**
+ * @brief Allocates an empty review.
+ *
+ * @return A zeroed review.
+ */
+
 struct review *review_new(void)
 {
 	return SP_NEW(struct review);
 }
+
+/**
+ * @brief Words the review for the model.
+ *
+ * @param self       Review.
+ * @param objective  Operator objective quoted verbatim; NULL or "" omits it.
+ * @return The diagnostic text.
+ */
 
 char *review_diagnostic(const struct review *self, const char *objective)
 {
@@ -45,6 +59,15 @@ static void reset(struct progress_review *self)
 	self->actions = self->changes = self->checks = self->failures = self->outside = 0;
 }
 
+/**
+ * @brief Creates a review cadence.
+ *
+ * @param interval  Actions between two reviews, at least 2;
+ *                  PROGRESS_REVIEW_DEFAULT_INTERVAL by default.
+ * @return The cadence; NULL with a pending error on failure.
+ * @exception ValueError when the interval is below 2.
+ */
+
 struct progress_review *progress_review_new(int64_t interval)
 {
 	struct progress_review *self;
@@ -59,6 +82,17 @@ struct progress_review *progress_review_new(int64_t interval)
 
 	return self;
 }
+
+/**
+ * @brief Records one action.
+ *
+ * @param self      Cadence.
+ * @param changed   Whether a change was observed; false by default.
+ * @param verified  Whether the action is a relevant verification; false by default.
+ * @param ok        Whether the action succeeded; true by default.
+ * @param outside   Whether a change fell outside the initial focus; false by default.
+ * @return The review of the interval when it is complete, else NULL.
+ */
 
 struct review *progress_review_observe(struct progress_review *self, bool changed, bool verified,
 				       bool ok, bool outside)

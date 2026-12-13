@@ -17,6 +17,12 @@
 #include "sp_fs.h"
 #include "sp_hash.h"
 
+/**
+ * @brief The real cases reserved for evaluation.
+ *
+ * @return Case names, in order; shared.
+ */
+
 struct sp_strv *freeze_real_heldout(void)
 {
 	static struct sp_strv *names;
@@ -27,6 +33,12 @@ struct sp_strv *freeze_real_heldout(void)
 	return names;
 }
 
+/**
+ * @brief The real cases an adapter must not regress on.
+ *
+ * @return Case names, in order; shared.
+ */
+
 struct sp_strv *freeze_regression_anchors(void)
 {
 	static struct sp_strv *names;
@@ -36,6 +48,13 @@ struct sp_strv *freeze_regression_anchors(void)
 
 	return names;
 }
+
+/**
+ * @brief Builds one row per held-out scenario, with the behaviour the base model showed.
+ *
+ * @param baselines  Dict from scenario id to the behaviour of the first attempt.
+ * @return List of manifest row dicts; NULL with a pending error on failure.
+ */
 
 sp_val *freeze_manifest(const sp_val *baselines)
 {
@@ -68,6 +87,14 @@ sp_val *freeze_manifest(const sp_val *baselines)
 	return rows;
 }
 
+/**
+ * @brief Hashes a file.
+ *
+ * @param path  File to read.
+ * @return The SHA-256 of its bytes as 64 hexadecimal digits; NULL with a pending error.
+ * @exception OSError when the file cannot be read.
+ */
+
 char *freeze_sha256(const char *path)
 {
 	struct sp_bytes *data = sp_fs_read_bytes(path);
@@ -77,6 +104,17 @@ char *freeze_sha256(const char *path)
 
 	return sp_sha256_hex_bytes(data->data, data->len);
 }
+
+/**
+ * @brief Writes heldout_eval.jsonl into the state directory and prints the frozen hashes.
+ *
+ * @param state_dir      Directory holding the preference files; receives the manifest.
+ * @param baseline_path  JSON file of baseline replays; first attempts give the baselines.
+ * @return 0; -1 with a pending error on failure.
+ * @exception OSError when a file cannot be read or the manifest cannot be written.
+ * @exception JSONDecodeError when the baseline file is not JSON.
+ * @exception KeyError when a first-attempt row lacks "scenario_id" or "behavior".
+ */
 
 int freeze_main_with(const char *state_dir, const char *baseline_path)
 {
@@ -159,6 +197,14 @@ int freeze_main_with(const char *state_dir, const char *baseline_path)
 
 	return 0;
 }
+
+/**
+ * @brief Program entry: freeze_main_with() on argv[1] and argv[2].
+ *
+ * @param argc  Number of arguments.
+ * @param argv  Arguments; argv[1] is the state directory, argv[2] the baseline file.
+ * @return The process exit code.
+ */
 
 int freeze_main(int argc, char **argv)
 {

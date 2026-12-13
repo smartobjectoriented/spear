@@ -26,15 +26,36 @@ static char *ident(const char *prefix, const char *seed, int64_t width)
 	return sp_cat(prefix, sp_slice(sp_sha256_hex(seed), 0, width), NULL);
 }
 
+/**
+ * @brief Derives the source identifier of a seed.
+ *
+ * @param seed  Name of the source unit inside the synthetic set.
+ * @return "std-" followed by 32 hexadecimal digits.
+ */
+
 char *synthetic_src(const char *seed)
 {
 	return ident("std-", sp_cat("src:", seed, NULL), 32);
 }
 
+/**
+ * @brief Derives the definition identifier of a seed.
+ *
+ * @param seed  Name of the structure inside the synthetic set.
+ * @return "bfd-" followed by 16 hexadecimal digits.
+ */
+
 char *synthetic_dfn(const char *seed)
 {
 	return ident("bfd-", sp_cat("def:", seed, NULL), 16);
 }
+
+/**
+ * @brief Derives the field identifier of a seed.
+ *
+ * @param seed  Name of the field inside the synthetic set.
+ * @return "fld-" followed by 16 hexadecimal digits.
+ */
 
 char *synthetic_fld(const char *seed)
 {
@@ -57,6 +78,22 @@ static sp_val *pop_or(sp_val *over, const char *key, sp_val *dflt)
 
 	return spv_pop_key(over, key);
 }
+
+/**
+ * @brief Builds one field the way standard.get_structure serves it.
+ *
+ * A NULL msb or lsb is how an unresolved position is served: the field is
+ * known to exist and to have a declared width, and nothing places it.
+ *
+ * @param seed   Name the field identifier is derived from.
+ * @param label  Display and normative label.
+ * @param word   Word index.
+ * @param msb    Int most significant bit, or NULL.
+ * @param lsb    Int least significant bit, or NULL.
+ * @param over   Dict of keys that replace the computed ones or are added; NULL = none.
+ *               It is not modified.
+ * @return The field dict.
+ */
 
 sp_val *synthetic_field(const char *seed, const char *label, int64_t word, sp_val *msb,
 			sp_val *lsb, const sp_val *over)
@@ -102,6 +139,16 @@ sp_val *synthetic_field(const char *seed, const char *label, int64_t word, sp_va
 
 	return found;
 }
+
+/**
+ * @brief Builds an approved structure the way standard.get_structure serves it.
+ *
+ * @param seed    Name the definition and candidate identifiers are derived from.
+ * @param fields  List of field dicts, from synthetic_field().
+ * @param opts    Optional inputs; NULL = defaults.
+ * @return The structure dict; NULL with a pending error on failure.
+ * @exception KeyError when a field lacks "canonical_source_ids".
+ */
 
 sp_val *synthetic_structure(const char *seed, sp_val *fields,
 			    const struct synthetic_structure_opts *opts)
@@ -171,6 +218,16 @@ static sp_val *member_ids(const sp_val *members)
 	return out;
 }
 
+/**
+ * @brief Groups fields that are segments of one semantic value.
+ *
+ * @param seed     Name the group identifier is derived from.
+ * @param members  List of field dicts.
+ * @param width    Width of the whole value in bits; 64 unless the caller knows otherwise.
+ * @return The value group dict; NULL with a pending error on failure.
+ * @exception KeyError when a member lacks "field_id".
+ */
+
 sp_val *synthetic_value_group(const char *seed, sp_val *members, int64_t width)
 {
 	sp_val *ids = member_ids(members);
@@ -189,6 +246,16 @@ sp_val *synthetic_value_group(const char *seed, sp_val *members, int64_t width)
 						     "describe them as independent values"),
 			   NULL);
 }
+
+/**
+ * @brief Groups independent values that share one physical container.
+ *
+ * @param seed     Name the group identifier is derived from.
+ * @param members  List of field dicts.
+ * @param width    Width of the container in bits; 32 unless the caller knows otherwise.
+ * @return The packing group dict; NULL with a pending error on failure.
+ * @exception KeyError when a member lacks "field_id".
+ */
 
 sp_val *synthetic_packing_group(const char *seed, sp_val *members, int64_t width)
 {
@@ -210,6 +277,16 @@ sp_val *synthetic_packing_group(const char *seed, sp_val *members, int64_t width
 			   NULL);
 }
 
+/**
+ * @brief Builds one search result.
+ *
+ * @param seed     Name the source identifier is derived from.
+ * @param section  Section number, as text.
+ * @param page     Page number.
+ * @param snippet  The unit's prose.
+ * @return The result dict.
+ */
+
 sp_val *synthetic_hit(const char *seed, const char *section, int64_t page, const char *snippet)
 {
 	return spv_dict_of("source_id", spv_str(synthetic_src(seed)),
@@ -222,6 +299,13 @@ sp_val *synthetic_hit(const char *seed, const char *section, int64_t page, const
 			   "score", spv_float(11.5),
 			   NULL);
 }
+
+/**
+ * @brief Wraps search results in the answer standard.search gives.
+ *
+ * @param results  List of result dicts, from synthetic_hit().
+ * @return The search answer dict.
+ */
 
 sp_val *synthetic_search(sp_val *results)
 {

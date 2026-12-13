@@ -21,6 +21,13 @@
 
 SP_EXC_DEFINE(EventError, Exception);
 
+/**
+ * @brief Lists the events/ methods the extension defines.
+ *
+ * @return events/list, subscribe, unsubscribe, poll, stream; shared, never
+ *         modified.
+ */
+
 const struct sp_strv *bridge_subscriptions_methods(void)
 {
 	static const struct sp_strv *methods;
@@ -31,6 +38,13 @@ const struct sp_strv *bridge_subscriptions_methods(void)
 
 	return methods;
 }
+
+/**
+ * @brief Lists the events/ methods whose params name an event.
+ *
+ * @return events/subscribe, unsubscribe, poll, stream; shared, never
+ *         modified.
+ */
 
 const struct sp_strv *bridge_subscriptions_named_methods(void)
 {
@@ -43,6 +57,12 @@ const struct sp_strv *bridge_subscriptions_named_methods(void)
 	return methods;
 }
 
+/**
+ * @brief Pattern of a supervision group name: 1 to 64 of [A-Za-z0-9_.-].
+ *
+ * @return The compiled pattern, shared and never modified.
+ */
+
 const struct sp_re *bridge_subscriptions_group(void)
 {
 	static const struct sp_re *pattern;
@@ -53,6 +73,12 @@ const struct sp_re *bridge_subscriptions_group(void)
 	return pattern;
 }
 
+/**
+ * @brief Pattern of a bridge session id: 1 to 128 of [A-Za-z0-9_.-].
+ *
+ * @return The compiled pattern, shared and never modified.
+ */
+
 const struct sp_re *bridge_subscriptions_session(void)
 {
 	static const struct sp_re *pattern;
@@ -62,6 +88,12 @@ const struct sp_re *bridge_subscriptions_session(void)
 
 	return pattern;
 }
+
+/**
+ * @brief JSON Schema of an event's data.
+ *
+ * @return The schema dict; shared, never modified.
+ */
 
 sp_val *bridge_subscriptions_payload_schema(void)
 {
@@ -110,6 +142,12 @@ sp_val *bridge_subscriptions_payload_schema(void)
 	return schema;
 }
 
+/**
+ * @brief Keys an event's data may carry: the schema's properties, in order.
+ *
+ * @return The key names; shared, never modified.
+ */
+
 const struct sp_strv *bridge_subscriptions_data_fields(void)
 {
 	static const struct sp_strv *fields;
@@ -137,15 +175,42 @@ static void *event_error(int64_t code, const char *message, sp_val *data)
 			     "%s", message);
 }
 
+/**
+ * @brief Names the subject of the bridge's token.
+ *
+ * Stable for a token, and nothing of it that would let the token be
+ * recovered.
+ *
+ * @param token  The bridge's token.
+ * @return "bridge-token:" and 16 hex digits.
+ */
+
 char *bridge_subscriptions_principal_for(const char *token)
 {
 	return sp_cat("bridge-token:", sp_slice(sp_sha256_hex(token), 0, 16), NULL);
 }
 
+/**
+ * @brief Serialises a value the one way an identifier is derived from.
+ *
+ * @param value  Any JSON value.
+ * @return Its JSON text: keys sorted, no spaces, non-ASCII kept.
+ */
+
 char *bridge_subscriptions_canonical(const sp_val *value)
 {
 	return sp_json_dumps_ex(value, SP_JSON_SORT_KEYS | SP_JSON_COMPACT | SP_JSON_UNICODE, -1);
 }
+
+/**
+ * @brief Derives the id of a subscription from what defines it.
+ *
+ * @param principal  The subscriber.
+ * @param url        The callback URL.
+ * @param name       The event name.
+ * @param arguments  The subscription's arguments dict.
+ * @return "sub_" and 24 hex digits.
+ */
 
 char *bridge_subscriptions_subscription_id(const char *principal, const char *url,
 					   const char *name, const sp_val *arguments)
@@ -157,6 +222,16 @@ char *bridge_subscriptions_subscription_id(const char *principal, const char *ur
 	return sp_cat("sub_", sp_slice(sp_sha256_hex(key), 0, 24), NULL);
 }
 
+/**
+ * @brief Derives the eventId of a tracker event, also its webhook-id.
+ *
+ * Stable for a turn, in the webhook-id alphabet.
+ *
+ * @param tracker_event  An event of a turn tracker.
+ * @return "evt_" and 32 hex digits; NULL with a pending error.
+ * @exception KeyError when the event has no "id".
+ */
+
 char *bridge_subscriptions_event_id(const sp_val *tracker_event)
 {
 	if (!spv_has(tracker_event, "id"))
@@ -167,10 +242,26 @@ char *bridge_subscriptions_event_id(const sp_val *tracker_event)
 		      NULL);
 }
 
+/**
+ * @brief Formats a moment as a UTC timestamp, seconds precision.
+ *
+ * @param moment  Seconds since the epoch.
+ * @return E.g. "2026-12-05T09:00:00Z".
+ */
+
 char *bridge_subscriptions_iso(double moment)
 {
 	return sp_time_strftime("%Y-%m-%dT%H:%M:%SZ", moment, false);
 }
+
+/**
+ * @brief Builds the EventOccurrence of a tracker event: its metadata only.
+ *
+ * @param tracker_event  An event of a turn tracker.
+ * @return A dict: eventId, name, timestamp, data, cursor (None); NULL with a
+ *         pending error.
+ * @exception KeyError when the event lacks "id" or "finished_at".
+ */
 
 sp_val *bridge_subscriptions_occurrence(const sp_val *tracker_event)
 {
@@ -196,6 +287,15 @@ sp_val *bridge_subscriptions_occurrence(const sp_val *tracker_event)
 			   "cursor", NULL, NULL);
 }
 
+/**
+ * @brief Serialises a webhook body.
+ *
+ * @param body  The envelope to post.
+ * @return Its compact UTF-8 JSON; NULL with a pending error.
+ * @exception ValueError when it is over 256 KiB or holds a number JSON
+ *            cannot carry (NaN, an infinity).
+ */
+
 struct sp_bytes *bridge_subscriptions_encode(const sp_val *body)
 {
 	struct sp_bytes *raw;
@@ -214,6 +314,14 @@ struct sp_bytes *bridge_subscriptions_encode(const sp_val *body)
 
 	return raw;
 }
+
+/**
+ * @brief Builds the events/list catalog for a set of groups.
+ *
+ * @param groups  The supervision groups the operator authorized.
+ * @return A list of the one event definition, its input schema naming the
+ *         groups in sorted order.
+ */
 
 sp_val *bridge_subscriptions_catalog(const struct sp_set *groups)
 {
@@ -367,6 +475,23 @@ static int load(struct event_service *self);
 static void terminate(struct event_service *self, const sp_val *record, const char *reason);
 static void attempt(void *ctx);
 
+/**
+ * @brief Creates the service and loads its stored subscriptions.
+ *
+ * Expired subscriptions are forgotten. Those of another principal, or of a
+ * group no longer authorized, are sent a "terminated" envelope and dropped.
+ * An unreadable store starts the service empty.
+ *
+ * @param groups     The supervision groups the operator authorized.
+ * @param path       The store file; created, with its directory, on the
+ *                   first save.
+ * @param principal  The subscriber the bridge's token names.
+ * @param opts       Transport, schedule, clock, retry waits and allowed
+ *                   callback hosts; NULL for the defaults.
+ * @return The service; NULL with a pending error.
+ * @exception OSError when the pruned store cannot be written back.
+ */
+
 struct event_service *event_service_new(const struct sp_set *groups, const char *path,
 					const char *principal,
 					const struct event_service_opts *opts)
@@ -415,6 +540,14 @@ struct event_service *event_service_new(const struct sp_set *groups, const char 
 
 	return self;
 }
+
+/**
+ * @brief Tells the service how to learn a live session's group.
+ *
+ * @param self           The service.
+ * @param session_group  The lookup; it answers NULL for an unknown session.
+ * @param ctx            Passed to the lookup.
+ */
 
 void event_service_attach(struct event_service *self,
 			  bridge_subscriptions_session_group_fn session_group, void *ctx)
@@ -665,12 +798,32 @@ static struct sp_vec *keys_locked(struct event_service *self, const sp_val *reco
 	return keys;
 }
 
+/**
+ * @brief Gives what initialize and server/discover announce.
+ *
+ * @param self  The service.
+ * @return {"events": {}, "extensions": {<extension key>: {}}}.
+ */
+
 sp_val *event_service_capabilities(const struct event_service *self)
 {
 	return spv_dict_of("events", spv_dict(),
 			   "extensions", spv_dict_of(BRIDGE_SUBSCRIPTIONS_EXTENSION, spv_dict(), NULL),
 			   NULL);
 }
+
+/**
+ * @brief Answers one events/ request.
+ *
+ * @param self       The service.
+ * @param method     One of bridge_subscriptions_methods().
+ * @param params     The request's params dict.
+ * @param principal  The authenticated caller; NULL for none.
+ * @return The result dict; NULL with a pending error.
+ * @exception EventError Unsupported for poll and stream, Forbidden for a
+ *            caller that is not the service's principal, -32601 for another
+ *            method, and whatever subscribe or unsubscribe refuse with.
+ */
 
 sp_val *event_service_handle(struct event_service *self, const char *method,
 			     const sp_val *params, const char *principal)
@@ -857,6 +1010,24 @@ static sp_val *status_locked(const sp_val *record)
 	return status;
 }
 
+/**
+ * @brief Creates a subscription, or refreshes the one already there.
+ *
+ * An unverified callback URL is first sent a signed challenge it must echo;
+ * that exchange is made with no lock held. A refresh with another secret
+ * keeps the previous one valid for the rotation grace.
+ *
+ * @param self       The service.
+ * @param params     name, arguments (group, session), delivery (mode, url,
+ *                   secret) and ttlMs.
+ * @param principal  The authenticated caller.
+ * @return {resultType, id, refreshBefore, cursor, truncated}, and
+ *         deliveryStatus on a refresh; NULL with a pending error.
+ * @exception EventError NotFound, InvalidParams, Unsupported, Forbidden,
+ *            ResourceExhausted or CallbackEndpointError, by what is wrong.
+ * @exception OSError when the store cannot be written.
+ */
+
 sp_val *event_service_subscribe(struct event_service *self, const sp_val *params,
 				const char *principal)
 {
@@ -1013,6 +1184,17 @@ sp_val *event_service_subscribe(struct event_service *self, const sp_val *params
 
 	return result;
 }
+
+/**
+ * @brief Removes a subscription; one already gone is not an error.
+ *
+ * @param self       The service.
+ * @param params     name, arguments and delivery.url, as subscribed.
+ * @param principal  The authenticated caller.
+ * @return {"resultType": "complete"}; NULL with a pending error.
+ * @exception EventError NotFound or InvalidParams, by what is wrong.
+ * @exception OSError when the store cannot be written.
+ */
 
 sp_val *event_service_unsubscribe(struct event_service *self, const sp_val *params,
 				  const char *principal)
@@ -1171,6 +1353,17 @@ struct fan_out_task {
 };
 
 static void fan_out(void *ctx);
+
+/**
+ * @brief Takes the end of a turn and schedules its delivery.
+ *
+ * Called under the session's lock: it never waits. An event of a group the
+ * operator did not authorize is ignored.
+ *
+ * @param self           The service.
+ * @param tracker_event  The event of a turn tracker.
+ * @return True when the fan-out was scheduled.
+ */
 
 bool event_service_publish(struct event_service *self, const sp_val *tracker_event)
 {
@@ -1439,6 +1632,13 @@ static void failed(struct delivery *delivery, sp_val *record, const sp_val *erro
 	}
 }
 
+/**
+ * @brief Counts what the service holds and did.
+ *
+ * @param self  The service.
+ * @return {subscriptions, delivered, abandoned, dropped, pending}.
+ */
+
 sp_val *event_service_status(struct event_service *self)
 {
 	sp_val *status;
@@ -1453,6 +1653,16 @@ sp_val *event_service_status(struct event_service *self)
 
 	return status;
 }
+
+/**
+ * @brief Lets due deliveries leave, then stops the schedule.
+ *
+ * The ends of the sessions the bridge just stopped get a short chance to
+ * leave; what is still due later is dropped.
+ *
+ * @param self   The service.
+ * @param drain  Seconds given to what is due now (3 usually).
+ */
 
 void event_service_close(struct event_service *self, double drain)
 {

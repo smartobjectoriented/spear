@@ -93,6 +93,20 @@ static const struct policy_class_entry policy_classes[] = {
 			     "action|in-place sed|find -\\w+ without" },
 };
 
+/**
+ * @brief Names the class of the rule behind a refusal.
+ *
+ * The class says what kind of rule refused, never how the rule decides, so
+ * that the model can tell a protected file from an interpreter or a boundary
+ * without parsing prose. The first class whose wording the text holds wins,
+ * among: "capability", "control_plane_override", "deletion_set",
+ * "control_plane", "start_state_edit", "unreadable", "protected_target",
+ * "interpreter", "outside_workspace", "scope" and "not_allowlisted".
+ *
+ * @param text  The refusal line.
+ * @return The class, or "" for any other failure.
+ */
+
 const char *control_plane_policy_class(const char *text)
 {
 	size_t i;
@@ -104,6 +118,19 @@ const char *control_plane_policy_class(const char *text)
 
 	return "";
 }
+
+/**
+ * @brief Rewrites a SPEAR refusal in the coding core's tool vocabulary.
+ *
+ * The refusals were written for the native tools (edit_file with old_text and
+ * new_text, a scope_reason argument, no deletion tool). The core offers none
+ * of those, so a refusal that pointed at them would send the model after a
+ * tool or an argument it does not have.
+ *
+ * @param text  The refusal line.
+ * @return The line with each native wording replaced by what the core's
+ *         tools make of it.
+ */
 
 char *control_plane_core_vocabulary(const char *text)
 {
@@ -498,6 +525,13 @@ static const char *view_execute_tool(void *self, struct host *host, sp_val *stat
 				       record);
 }
 
+/**
+ * @brief Builds a host over its ports.
+ *
+ * @param opts  The workspace root, the ports and the doors; copied.
+ * @return The host.
+ */
+
 struct spear_host *spear_host_new(const struct spear_host_opts *opts)
 {
 	struct spear_host *self = SP_NEW(struct spear_host);
@@ -517,6 +551,16 @@ struct spear_host *spear_host_new(const struct spear_host_opts *opts)
 
 	return self;
 }
+
+/**
+ * @brief Gives the host as the interface the coding core calls.
+ *
+ * The same struct host on every call, with self pointing at @p self. Its
+ * execute_tool member is NULL unless an execution port was supplied.
+ *
+ * @param self  Host.
+ * @return The host view.
+ */
 
 struct host *spear_host_as_host(struct spear_host *self)
 {
@@ -545,6 +589,14 @@ struct host *spear_host_as_host(struct spear_host *self)
 	return view;
 }
 
+/**
+ * @brief Gives the SPEAR host behind a host view.
+ *
+ * @param host  A host the core runs against; may be NULL.
+ * @return The host that spear_host_as_host() built the view from, or NULL
+ *         when the view belongs to another implementation.
+ */
+
 struct spear_host *spear_host_from_host(struct host *host)
 {
 	if (!host || host->authorize != view_authorize)
@@ -552,6 +604,14 @@ struct spear_host *spear_host_from_host(struct host *host)
 
 	return host->self;
 }
+
+/**
+ * @brief Gives what decides whether a refused capability could be granted now.
+ *
+ * @param self  Host.
+ * @return The port's answer; NULL when no port was supplied. NULL is also
+ *         returned with a pending error when the port failed: test sp_err().
+ */
 
 sp_val *spear_host_authorization_state(struct spear_host *self)
 {
@@ -562,6 +622,21 @@ sp_val *spear_host_authorization_state(struct spear_host *self)
 
 	return ports->authorization_state(ports->authorization_state_ctx);
 }
+
+/**
+ * @brief Hands one whole call to the execution port.
+ *
+ * @param self       Host.
+ * @param host       The host the core runs against.
+ * @param state      The turn's tool state.
+ * @param call_id    Identifier of the call.
+ * @param name       Tool name.
+ * @param arguments  Dict of the call's arguments.
+ * @param available  Names of the tools offered this turn.
+ * @param record     Receives the record of the call.
+ * @return What the model reads; NULL with a pending error.
+ * @exception RuntimeError when no execution port was supplied.
+ */
 
 const char *spear_host_execute_tool(struct spear_host *self, struct host *host, sp_val *state,
 				    const char *call_id, const char *name, sp_val *arguments,
@@ -575,6 +650,17 @@ const char *spear_host_execute_tool(struct spear_host *self, struct host *host, 
 	return ports->execute_tool(ports->execute_tool_ctx, host, state, call_id, name, arguments,
 				   available, record);
 }
+
+/**
+ * @brief Tells where a terminal call runs.
+ *
+ * Its "workdir" argument, taken from where the last command finished; else
+ * where the session stands; else the workspace root.
+ *
+ * @param self       Host.
+ * @param arguments  Dict of the terminal call's arguments; NULL reads as empty.
+ * @return The directory.
+ */
 
 const char *spear_host_command_cwd(struct spear_host *self, const sp_val *arguments)
 {
@@ -590,6 +676,23 @@ const char *spear_host_command_cwd(struct spear_host *self, const sp_val *argume
 
 	return sp_or(state->session_cwd, self->workspace_root);
 }
+
+/**
+ * @brief Decides whether a call may run.
+ *
+ * A search_files call aimed at /tmp is pointed at the session's scratch, by
+ * rewriting "path" in @p arguments. A terminal call that addresses a host
+ * command is allowed without asking: SPEAR answers it and never runs it.
+ * Everything else is the authorize port's verdict, asked without
+ * scope_reason.
+ *
+ * @param self       Host.
+ * @param name       Tool name.
+ * @param arguments  Dict of the call's arguments; may be rewritten.
+ * @return NULL to allow the call, or "refused: ..." as the model reads it.
+ *         NULL is also returned with a pending error when the port failed:
+ *         test sp_err().
+ */
 
 const char *spear_host_authorize(struct spear_host *self, const char *name, sp_val *arguments)
 {
@@ -648,11 +751,29 @@ const char *spear_host_authorize(struct spear_host *self, const char *name, sp_v
 	return sp_empty(refusal) ? NULL : short_refusal(refusal);
 }
 
+/**
+ * @brief Resolves a path the model wants to read.
+ *
+ * @param self     Host.
+ * @param path     Path as the model gave it; NULL or "" reads as ".".
+ * @param refusal  Receives NULL, or the refusal as the model reads it.
+ * @return The absolute path, or NULL when the workspace policy refused it.
+ */
+
 const char *spear_host_resolve_read(struct spear_host *self, const char *path,
 				    const char **refusal)
 {
 	return resolved(self, path, "read", refusal);
 }
+
+/**
+ * @brief Resolves a path the model wants to write or delete.
+ *
+ * @param self     Host.
+ * @param path     Path as the model gave it; NULL or "" reads as ".".
+ * @param refusal  Receives NULL, or the refusal as the model reads it.
+ * @return The absolute path, or NULL when the workspace policy refused it.
+ */
 
 const char *spear_host_resolve_write(struct spear_host *self, const char *path,
 				     const char **refusal)
@@ -660,11 +781,33 @@ const char *spear_host_resolve_write(struct spear_host *self, const char *path,
 	return resolved(self, path, "write", refusal);
 }
 
+/**
+ * @brief Resolves a directory a command may start in.
+ *
+ * @param self     Host.
+ * @param path     Directory as asked; NULL or "" reads as ".".
+ * @param refusal  Receives NULL, or the refusal as the model reads it.
+ * @return The absolute path, or NULL when the workspace policy refused it.
+ */
+
 const char *spear_host_resolve_workdir(struct spear_host *self, const char *path,
 				       const char **refusal)
 {
 	return resolved(self, path, "workdir", refusal);
 }
+
+/**
+ * @brief Writes a file through the write port.
+ *
+ * A port that breaks ends the call, not the session: its error is cleared and
+ * reported as a refusal.
+ *
+ * @param self     Host.
+ * @param path     Resolved absolute path.
+ * @param content  Whole new content.
+ * @param action   Tool that asks: "patch" or "write_file".
+ * @return NULL on success, else "refused: ..." as the model reads it.
+ */
 
 const char *spear_host_write_file(struct spear_host *self, const char *path, const char *content,
 				  const char *action)
@@ -677,6 +820,19 @@ const char *spear_host_write_file(struct spear_host *self, const char *path, con
 
 	return sp_empty(failure) ? NULL : short_refusal(failure);
 }
+
+/**
+ * @brief Deletes a file through the delete port.
+ *
+ * When the path the delete_file call asked for names a symbolic link, the
+ * link is what is deleted, not what it points at. A port that breaks ends
+ * the call, not the session.
+ *
+ * @param self    Host.
+ * @param path    Resolved absolute path.
+ * @param reason  Why the model deletes it.
+ * @return NULL on success, else "refused: ..." as the model reads it.
+ */
 
 const char *spear_host_delete_file(struct spear_host *self, const char *path, const char *reason)
 {
@@ -698,6 +854,20 @@ const char *spear_host_delete_file(struct spear_host *self, const char *path, co
 
 	return sp_empty(failure) ? NULL : short_refusal(failure);
 }
+
+/**
+ * @brief Reads public web evidence through the web port.
+ *
+ * Only search_internet with "query", and fetch_url with "url" and "pages",
+ * are passed on. Never leaves an error pending: a port that breaks is
+ * answered as a failed operation.
+ *
+ * @param self       Host.
+ * @param name       "search_internet" or "fetch_url".
+ * @param arguments  Dict of the call's arguments.
+ * @param status     Receives the status: the port's, "denied" or "failed".
+ * @return The text the model reads.
+ */
 
 const char *spear_host_web(struct spear_host *self, const char *name, sp_val *arguments,
 			   const char **status)
@@ -749,6 +919,22 @@ const char *spear_host_web(struct spear_host *self, const char *name, sp_val *ar
 	return text;
 }
 
+/**
+ * @brief Runs one command of the core's terminal.
+ *
+ * A host command is answered by its door, in the session format the terminal
+ * reads, and reaches no shell. Any other command goes to the run port; a
+ * denial comes back as "refused: ...", and a port that breaks as an "error"
+ * outcome.
+ *
+ * @param self          Host.
+ * @param command       Command as the model wrote it.
+ * @param script        Shell script that runs it in the carried-over session.
+ * @param timeout       Limit of the whole run, in seconds.
+ * @param output_chars  Cap on the output kept.
+ * @return The outcome.
+ */
+
 struct command_outcome *spear_host_run_command(struct spear_host *self, const char *command,
 					       const char *script, int64_t timeout,
 					       int64_t output_chars)
@@ -774,6 +960,17 @@ struct command_outcome *spear_host_run_command(struct spear_host *self, const ch
 
 	return outcome;
 }
+
+/**
+ * @brief Records one completed call.
+ *
+ * A terminal call that ran moves the mirror of the core's session to the
+ * directory its result reports. The record then goes to the record port,
+ * whose error, if any, is left pending: test sp_err().
+ *
+ * @param self    Host.
+ * @param record  Record of the call.
+ */
 
 void spear_host_after_tool(struct spear_host *self, struct tool_record *record)
 {

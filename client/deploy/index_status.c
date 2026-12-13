@@ -22,6 +22,20 @@ static int by_name(const void *a, const void *b, void *ctx)
 	return strcmp(vector_collection_name(a), vector_collection_name(b));
 }
 
+/**
+ * @brief Entry point of spear-index-status.
+ *
+ *     spear-index-status [STORE]
+ *
+ * STORE defaults to the vector-store directory of the application. The store is only
+ * read; benchmark collections (bench_*) are left out.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0 once the summary is printed, 1 when there is no store or it
+ *         cannot be read.
+ */
+
 int index_status_main(int argc, char **argv)
 {
 	const char *path = argc > 1 ? argv[1] : vector_store_dir_in(sp_app_dir());

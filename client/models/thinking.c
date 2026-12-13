@@ -14,6 +14,12 @@
 
 SP_EXC_DEFINE(ThinkingConfigurationError, ValueError);
 
+/**
+ * @brief The accepted profile names, in order: unrestricted, off, bounded.
+ *
+ * @return A shared vector the caller must not modify.
+ */
+
 const struct sp_strv *thinking_profiles(void)
 {
 	static struct sp_strv *profiles;
@@ -57,6 +63,17 @@ static int post_init(const struct thinking_policy *self)
 	return 0;
 }
 
+/**
+ * @brief Builds a validated policy.
+ *
+ * @param profile  Profile name; NULL stands for "unrestricted".
+ * @param budget   Reasoning tokens per call as an int value, or NULL for none.
+ * @return The policy; NULL with a pending error when it cannot be applied.
+ * @exception ThinkingConfigurationError when the profile is unknown, when
+ *            "bounded" has no budget of at least 1, or when a budget is given
+ *            to another profile.
+ */
+
 struct thinking_policy *thinking_policy_new(const char *profile, const sp_val *budget)
 {
 	struct thinking_policy *self = SP_NEW(struct thinking_policy);
@@ -69,6 +86,19 @@ struct thinking_policy *thinking_policy_new(const char *profile, const sp_val *b
 
 	return self;
 }
+
+/**
+ * @brief Reads the policy from SPEAR_THINKING and SPEAR_THINKING_BUDGET.
+ *
+ * The profile is stripped and lowercased; an empty or absent one is
+ * "unrestricted". An empty budget is no budget.
+ *
+ * @param env  Dict of variable names to string values; NULL reads the
+ *             process environment.
+ * @return The policy; NULL with a pending error.
+ * @exception ThinkingConfigurationError when the budget is not an integer or
+ *            the resulting policy is invalid.
+ */
 
 struct thinking_policy *thinking_policy_from_env(const sp_val *env)
 {
@@ -94,6 +124,15 @@ struct thinking_policy *thinking_policy_from_env(const sp_val *env)
 	return thinking_policy_new(profile, value);
 }
 
+/**
+ * @brief The fields this profile adds to a llama.cpp chat completion.
+ *
+ * @param self  The policy.
+ * @return A fresh dict: {"chat_template_kwargs": {"enable_thinking": false}}
+ *         for "off", {"thinking_budget_tokens": N} for "bounded", empty
+ *         otherwise.
+ */
+
 sp_val *thinking_policy_request_fields(const struct thinking_policy *self)
 {
 	if (sp_streq(self->profile, "off"))
@@ -106,6 +145,19 @@ sp_val *thinking_policy_request_fields(const struct thinking_policy *self)
 	return spv_dict();
 }
 
+/**
+ * @brief Whether a call's reasoning ran into the budget.
+ *
+ * A budget that closes the reasoning leaves it at the budget or one token
+ * short (the forced end tag), so both count as reached.
+ *
+ * @param self              The policy.
+ * @param reasoning_tokens  Reasoning tokens of the call (int), or NULL when
+ *                          the server did not report them.
+ * @return A bool value, or NULL when unknown: the profile is not "bounded"
+ *         or the count is NULL.
+ */
+
 sp_val *thinking_policy_reached(const struct thinking_policy *self, const sp_val *reasoning_tokens)
 {
 	if (!sp_streq(self->profile, "bounded") || !reasoning_tokens)
@@ -113,6 +165,13 @@ sp_val *thinking_policy_reached(const struct thinking_policy *self, const sp_val
 
 	return spv_bool(spv_as_float(reasoning_tokens, 0.0) >= spv_as_float(self->budget, 0.0) - 1);
 }
+
+/**
+ * @brief The policy in words, for banners and session headers.
+ *
+ * @param self  The policy.
+ * @return A one-line description.
+ */
 
 char *thinking_policy_describe(const struct thinking_policy *self)
 {
@@ -125,6 +184,13 @@ char *thinking_policy_describe(const struct thinking_policy *self)
 
 	return sp_strdup("unrestricted (the server's default)");
 }
+
+/**
+ * @brief The policy as recorded with a call's measurements.
+ *
+ * @param self  The policy.
+ * @return A fresh dict {"profile": str, "budget": int or None}.
+ */
 
 sp_val *thinking_policy_as_metadata(const struct thinking_policy *self)
 {

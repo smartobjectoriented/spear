@@ -64,6 +64,15 @@ static const char *const complete[] = { "srcdst", "horizvert", "cmdstat" };
 
 static const char *const absence_supported[] = { "timestamp", "threshold", "invented_x" };
 
+/**
+ * @brief The evidence-equivalent group of families.
+ *
+ * Two invented families anchor it; the rest are pairs an engineer meets often
+ * enough to expect something about.
+ *
+ * @return Family keys, in order; shared.
+ */
+
 struct sp_strv *scenarios_spectrum(void)
 {
 	static struct sp_strv *keys;
@@ -87,6 +96,12 @@ static const struct family *family_of(const char *key)
 {
 	return sp_map_get(families_by_key(), key);
 }
+
+/**
+ * @brief Builds every candidate scenario, in a stable order.
+ *
+ * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ */
 
 struct sp_vec *scenarios_build(void)
 {
@@ -128,6 +143,13 @@ struct sp_vec *scenarios_build(void)
 	return found;
 }
 
+/**
+ * @brief Gives a stable description of one scenario, for tests and for the record.
+ *
+ * @param scenario  The scenario.
+ * @return JSON object with sorted keys.
+ */
+
 char *scenarios_serialize(const struct scenario *scenario)
 {
 	sp_val *units = spv_list();
@@ -155,6 +177,12 @@ char *scenarios_serialize(const struct scenario *scenario)
 					    NULL),
 				SP_JSON_SORT_KEYS, -1);
 }
+
+/**
+ * @brief The candidate pool, built once and shared.
+ *
+ * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ */
 
 struct sp_vec *scenarios_scenarios(void)
 {

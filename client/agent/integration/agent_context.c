@@ -32,6 +32,13 @@ static const char *const terminal_reason_names[] = {
 	[RUNTIME_TERMINAL_REASON_BUDGET_EXHAUSTED] = "budget_exhausted",
 };
 
+/**
+ * @brief The reason's wire value, e.g. "round_budget_exhausted".
+ *
+ * @param reason  Reason to name.
+ * @return A static string.
+ */
+
 const char *runtime_terminal_reason_str(enum runtime_terminal_reason reason)
 {
 	if ((size_t)reason >= SP_ARRAY_LEN(terminal_reason_names))
@@ -39,6 +46,14 @@ const char *runtime_terminal_reason_str(enum runtime_terminal_reason reason)
 
 	return terminal_reason_names[reason];
 }
+
+/**
+ * @brief Reads a reason from its wire value.
+ *
+ * @param value   Text to read; NULL matches nothing.
+ * @param reason  Receives the reason when the text names one.
+ * @return false when the text names no reason, and then *reason is untouched.
+ */
 
 bool runtime_terminal_reason_parse(const char *value, enum runtime_terminal_reason *reason)
 {
@@ -105,6 +120,14 @@ static void null_notice(void *self, const char *kind, const sp_val *metadata)
 {
 }
 
+/**
+ * @brief An observer that shows nothing.
+ *
+ * Its activities carry no tick.
+ *
+ * @return A fresh observer.
+ */
+
 struct runtime_observer *null_runtime_observer_new(void)
 {
 	struct runtime_observer *observer = SP_NEW(struct runtime_observer);
@@ -117,6 +140,15 @@ struct runtime_observer *null_runtime_observer_new(void)
 
 	return observer;
 }
+
+/**
+ * @brief A context holding the defaults and nothing else.
+ *
+ * Members without a default are NULL or 0 and must be set before
+ * agent_context_post_init().
+ *
+ * @return A fresh context.
+ */
 
 struct agent_context *agent_context_new(void)
 {
@@ -209,6 +241,17 @@ static const char *backend_model(struct model_backend *backend)
 	return replay ? replay->model : NULL;
 }
 
+/**
+ * @brief Validates a filled context and derives what the caller left out.
+ *
+ * Names the provider and the model after the backend when they are unset,
+ * and builds the budget manager from the two limits when there is none.
+ *
+ * @param self  Context to finish.
+ * @return 0, or -1 with a pending error.
+ * @exception ValueError when a limit is below 1 or the role is not a simple identifier.
+ */
+
 int agent_context_post_init(struct agent_context *self)
 {
 	if (self->max_model_rounds < 1)
@@ -244,6 +287,25 @@ int agent_context_post_init(struct agent_context *self)
 
 	return 0;
 }
+
+/**
+ * @brief Rebuilds a context around durable state.
+ *
+ * The checkpoint is only reattached when a manager is given to load it with.
+ *
+ * @param snapshot           State read back from the session.
+ * @param session            Handle the snapshot came from.
+ * @param backend            Model backend to resume with.
+ * @param context_engine     Composer of the model's input.
+ * @param trace              Where the task's events go.
+ * @param tools              Tools offered, struct tool_definition *.
+ * @param tool_executor      Runs the tool calls.
+ * @param tool_executor_ctx  State handed back to tool_executor.
+ * @param context_limit      Window the runtime plans against.
+ * @param opts               Optional parts; NULL for the defaults.
+ * @return The context; NULL with a pending error on failure.
+ * @exception ValueError when the snapshot and the handle name different sessions.
+ */
 
 struct agent_context *agent_context_from_session_snapshot(
 	const struct session_snapshot *snapshot, struct session_handle *session,
@@ -371,15 +433,42 @@ struct agent_context *agent_context_from_session_snapshot(
 	return self;
 }
 
+/**
+ * @brief The identifier of the task the context runs.
+ *
+ * @param self  Context to read.
+ * @return The working state's task identifier.
+ */
+
 const char *agent_context_task_id(const struct agent_context *self)
 {
 	return self->working_state->task_id;
 }
 
+/**
+ * @brief The identifier of the session the task is persisted in.
+ *
+ * @param self  Context to read.
+ * @return The identifier, or NULL without a session.
+ */
+
 const char *agent_context_session_id(const struct agent_context *self)
 {
 	return self->session ? self->session->session_id : NULL;
 }
+
+/**
+ * @brief Applies one event to the working state, then traces and persists it.
+ *
+ * Applied first: the working state validates the transition, so a rejected
+ * event is never traced or persisted as if it had happened.
+ *
+ * @param self        Context whose state changes.
+ * @param event_type  Kind of event.
+ * @param source      Who reports it; the harness unless stated otherwise.
+ * @param data        The event's fields, a dict; NULL for none.
+ * @return The applied event; NULL with a pending error when the state refused it.
+ */
 
 struct state_event *agent_context_apply_state_event(struct agent_context *self,
 						    enum state_event_type event_type,
@@ -436,6 +525,17 @@ struct state_event *agent_context_apply_state_event(struct agent_context *self,
 
 	return event;
 }
+
+/**
+ * @brief Rolls the task's checkpoint back, through the task's own state.
+ *
+ * A rollback that did not fully succeed is recorded as a failed action, and
+ * the outcome is persisted in the session.
+ *
+ * @param self  Context whose checkpoint is rolled back.
+ * @return What the rollback did; NULL with a pending error on failure.
+ * @exception RuntimeError when the task has no active checkpoint.
+ */
 
 struct rollback_result *agent_context_rollback_checkpoint(struct agent_context *self)
 {
@@ -529,6 +629,12 @@ struct rollback_result *agent_context_rollback_checkpoint(struct agent_context *
 
 	return result;
 }
+
+/**
+ * @brief A result holding the defaults and nothing else.
+ *
+ * @return A fresh result; the caller fills the members that have no default.
+ */
 
 struct agent_result *agent_result_new(void)
 {

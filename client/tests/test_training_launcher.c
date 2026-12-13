@@ -168,6 +168,12 @@ static void test_validation(void)
 	SP_EXPECT_STR(ssh_training_launcher_remote_directory(make_launcher(&fake), JOB_ID), REMOTE);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

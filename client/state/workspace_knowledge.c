@@ -75,10 +75,25 @@ static int enum_index(const char *const *values, size_t n, const char *value)
 	return -1;
 }
 
+/**
+ * @brief The string value of a kind, e.g. "PROJECT_FACT".
+ *
+ * @param kind  The kind.
+ * @return The stored value; NULL for a value out of range.
+ */
+
 const char *kind_str(enum kind kind)
 {
 	return (unsigned)kind < SP_ARRAY_LEN(kind_values) ? kind_values[kind] : NULL;
 }
+
+/**
+ * @brief Finds the kind that has this string value.
+ *
+ * @param value  A value such as "BUILD_FACT".
+ * @param out    Receives the kind.
+ * @return false when no kind has this value; *out is then untouched.
+ */
 
 bool kind_parse(const char *value, enum kind *out)
 {
@@ -92,6 +107,13 @@ bool kind_parse(const char *value, enum kind *out)
 	return true;
 }
 
+/**
+ * @brief The string value of a provenance, e.g. "USER_CONFIRMED".
+ *
+ * @param provenance  The provenance.
+ * @return The stored value; NULL for a value out of range.
+ */
+
 const char *provenance_str(enum provenance provenance)
 {
 	if ((unsigned)provenance >= SP_ARRAY_LEN(provenance_values))
@@ -99,6 +121,14 @@ const char *provenance_str(enum provenance provenance)
 
 	return provenance_values[provenance];
 }
+
+/**
+ * @brief Finds the provenance that has this string value.
+ *
+ * @param value  A value such as "MODEL_DERIVED".
+ * @param out    Receives the provenance.
+ * @return false when no provenance has this value; *out is then untouched.
+ */
 
 bool provenance_parse(const char *value, enum provenance *out)
 {
@@ -112,6 +142,13 @@ bool provenance_parse(const char *value, enum provenance *out)
 	return true;
 }
 
+/**
+ * @brief The string value of a verification, e.g. "SOURCE_VERIFIED".
+ *
+ * @param verification  The verification.
+ * @return The stored value; NULL for a value out of range.
+ */
+
 const char *workspace_knowledge_verification_str(
 	enum workspace_knowledge_verification verification)
 {
@@ -120,6 +157,14 @@ const char *workspace_knowledge_verification_str(
 
 	return verification_values[verification];
 }
+
+/**
+ * @brief Finds the verification that has this string value.
+ *
+ * @param value  A value such as "OBSERVED".
+ * @param out    Receives the verification.
+ * @return false when no verification has this value; *out is then untouched.
+ */
 
 bool workspace_knowledge_verification_parse(const char *value,
 					    enum workspace_knowledge_verification *out)
@@ -134,6 +179,13 @@ bool workspace_knowledge_verification_parse(const char *value,
 	return true;
 }
 
+/**
+ * @brief The string value of a lifecycle, e.g. "ACTIVE".
+ *
+ * @param lifecycle  The lifecycle.
+ * @return The stored value; NULL for a value out of range.
+ */
+
 const char *lifecycle_str(enum lifecycle lifecycle)
 {
 	if ((unsigned)lifecycle >= SP_ARRAY_LEN(lifecycle_values))
@@ -141,6 +193,14 @@ const char *lifecycle_str(enum lifecycle lifecycle)
 
 	return lifecycle_values[lifecycle];
 }
+
+/**
+ * @brief Finds the lifecycle that has this string value.
+ *
+ * @param value  A value such as "STALE".
+ * @param out    Receives the lifecycle.
+ * @return false when no lifecycle has this value; *out is then untouched.
+ */
 
 bool lifecycle_parse(const char *value, enum lifecycle *out)
 {
@@ -154,6 +214,12 @@ bool lifecycle_parse(const char *value, enum lifecycle *out)
 	return true;
 }
 
+/**
+ * @brief Provenances that can never make a record active on their own word.
+ *
+ * @return The string values of those provenances.
+ */
+
 const struct sp_set *workspace_knowledge_propose_only(void)
 {
 	static struct sp_set *set;
@@ -164,6 +230,17 @@ const struct sp_set *workspace_knowledge_propose_only(void)
 
 	return set;
 }
+
+/**
+ * @brief Creates a source reference.
+ *
+ * @param kind     "file", "command" or "capability".
+ * @param locator  What to look at again.
+ * @param digest   Content digest; NULL for "".
+ * @param line     An int, or NULL.
+ * @param quote    Quoted evidence; NULL for "".
+ * @return The reference.
+ */
 
 struct source_ref *source_ref_new(const char *kind, const char *locator, const char *digest,
 				  sp_val *line, const char *quote)
@@ -178,6 +255,13 @@ struct source_ref *source_ref_new(const char *kind, const char *locator, const c
 
 	return self;
 }
+
+/**
+ * @brief The reference as a dict, without its empty and absent fields.
+ *
+ * @param self  The reference.
+ * @return The dict.
+ */
 
 sp_val *source_ref_to_val(const struct source_ref *self)
 {
@@ -216,6 +300,20 @@ static struct source_ref *source_ref_copy(const struct source_ref *source)
 
 	return copy;
 }
+
+/**
+ * @brief Creates a record at version 1, without tags, paths, sources or dates.
+ *
+ * @param record_id     Stable identifier.
+ * @param workspace_id  Workspace the record describes.
+ * @param kind          What it is.
+ * @param subject       What it is about.
+ * @param statement     What it says.
+ * @param provenance    Where it came from.
+ * @param verification  How it is known.
+ * @param lifecycle     Where it stands.
+ * @return The record.
+ */
 
 struct record *record_new(const char *record_id, const char *workspace_id, enum kind kind,
 			  const char *subject, const char *statement,
@@ -278,6 +376,13 @@ static sp_val *sources_to_val(const struct sp_vec *sources)
 	return result;
 }
 
+/**
+ * @brief A short digest of what the record says and rests on.
+ *
+ * @param self  The record.
+ * @return 16 hexadecimal digits.
+ */
+
 char *record_fingerprint(const struct record *self)
 {
 	sp_val *value = spv_list_of(4, spv_str(kind_str(self->kind)), spv_str(self->subject),
@@ -286,6 +391,13 @@ char *record_fingerprint(const struct record *self)
 
 	return sp_slice(sp_sha256_hex(text), 0, 16);
 }
+
+/**
+ * @brief The record as the dict stored in the database, fingerprint included.
+ *
+ * @param self  The record.
+ * @return The dict.
+ */
 
 sp_val *record_to_val(const struct record *self)
 {
@@ -375,6 +487,16 @@ static struct sp_strv *strv_field(const sp_val *data, const char *key)
 
 	return result;
 }
+
+/**
+ * @brief Reads a record back from its stored dict.
+ *
+ * @param data  A dict as record_to_val() makes it; the fingerprint is ignored.
+ * @return The record; NULL with a pending error.
+ * @exception KeyError when kind, provenance, verification or lifecycle is missing.
+ * @exception ValueError when one of them has an unknown value.
+ * @exception TypeError when a required field is missing or a field is unknown.
+ */
 
 struct record *record_from_val(const sp_val *data)
 {
@@ -478,6 +600,16 @@ struct record *record_from_val(const sp_val *data)
 	return record;
 }
 
+/**
+ * @brief Tells whether a statement reads as an instruction rather than a description.
+ *
+ * Read from the opening words and kept narrow: "the build uses make" is a
+ * fact, "always run make" is a rule.
+ *
+ * @param statement  The statement; NULL reads as "".
+ * @return true for an instruction.
+ */
+
 bool workspace_knowledge_instruction(const char *statement)
 {
 	/*
@@ -495,6 +627,13 @@ bool workspace_knowledge_instruction(const char *statement)
 
 	return sp_re_match(re, sp_or(statement, "")) != NULL;
 }
+
+/**
+ * @brief Tells whether a statement describes a moment rather than the workspace.
+ *
+ * @param statement  The statement; NULL reads as "".
+ * @return true for a guess, the state of this session, or a passing event.
+ */
 
 bool workspace_knowledge_transient(const char *statement)
 {
@@ -532,6 +671,13 @@ static char *words_of(const char *text)
 	return sp_join(" ", found ? found : sp_strv_new());
 }
 
+/**
+ * @brief Lower-cases a text and keeps its words, dots, slashes and dashes.
+ *
+ * @param text  The text; NULL reads as "".
+ * @return The kept runs joined by single spaces.
+ */
+
 char *workspace_knowledge_normalise(const char *text)
 {
 	char *spaced = sp_re_sub_p("[^\\w./-]+", 0, " ", sp_lower(sp_or(text, "")), 0);
@@ -557,10 +703,26 @@ static char *now_text(void)
 	return sp_strdup(text);
 }
 
+/**
+ * @brief The SHA-256 of a byte string.
+ *
+ * @param data  The bytes; may be NULL when len is 0.
+ * @param len   Number of bytes.
+ * @return 64 hexadecimal digits.
+ */
+
 char *workspace_knowledge_digest(const uint8_t *data, size_t len)
 {
 	return sp_sha256_hex_bytes(data, len);
 }
+
+/**
+ * @brief The SHA-256 of a file's content.
+ *
+ * @param path  The file.
+ * @return 64 hexadecimal digits, or NULL when the file cannot be read; no
+ *         error is left pending.
+ */
 
 char *workspace_knowledge_file_digest(const char *path)
 {
@@ -574,6 +736,21 @@ char *workspace_knowledge_file_digest(const char *path)
 
 	return workspace_knowledge_digest(data->data, data->len);
 }
+
+/**
+ * @brief Checks that a workspace file holds the evidence a fact rests on.
+ *
+ * The evidence is the quote, or the named line when no quote is given; it
+ * has to be in the file now, as written, for the fact to be source-verified.
+ *
+ * @param root   The workspace directory.
+ * @param path   The file, relative to the workspace.
+ * @param quote  The quoted text; NULL or "" to use the line.
+ * @param line   The 1-based line number as an int, or NULL.
+ * @param why    Receives "" on success, else why the evidence is refused.
+ * @return A file reference bound to the file's digest, or NULL when the
+ *         evidence is not there; no error is left pending.
+ */
 
 struct source_ref *workspace_knowledge_source_evidence(const char *root, const char *path,
 						       const char *quote, const sp_val *line,
@@ -651,6 +828,19 @@ static void no_audit(void *ctx, const char *kind, sp_val *metadata)
 {
 }
 
+/**
+ * @brief Opens a store, creating the file and its tables when missing.
+ *
+ * @param path       The database file, or ":memory:".
+ * @param common     File of a common store read underneath, or NULL.
+ * @param read_only  Open the file for reading only; nothing is created.
+ * @param audit      Receives every change; NULL for none.
+ * @param audit_ctx  Passed to audit.
+ * @return The store; NULL with a pending error.
+ * @exception OSError when the directory cannot be created.
+ * @exception SqliteError when a database cannot be opened or initialised.
+ */
+
 struct knowledge_store *knowledge_store_new(const char *path, const char *common,
 					    bool read_only, workspace_knowledge_audit_fn audit,
 					    void *audit_ctx)
@@ -700,6 +890,12 @@ struct knowledge_store *knowledge_store_new(const char *path, const char *common
 
 	return self;
 }
+
+/**
+ * @brief Closes the local database and the common one.
+ *
+ * @param self  The store.
+ */
 
 void knowledge_store_close(struct knowledge_store *self)
 {
@@ -771,6 +967,17 @@ static sp_val *all_rows(struct knowledge_store *self, const char *sql, const sp_
 
 	return rows;
 }
+
+/**
+ * @brief Where a record is served from.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace of the record.
+ * @param record_id     Identifier of the record.
+ * @return "local", "common", or NULL when the record does not exist; test
+ *         sp_err() to tell a failure from an absent record.
+ * @exception SqliteError when a query fails.
+ */
 
 const char *knowledge_store_layer(struct knowledge_store *self, const char *workspace_id,
 				  const char *record_id)
@@ -878,6 +1085,26 @@ static char *collapse(const char *text)
 {
 	return sp_join(" ", sp_split(sp_or(text, ""), NULL));
 }
+
+/**
+ * @brief Stores one record, in the state its provenance allows.
+ *
+ * A record that says what an active or proposed one already says is not
+ * stored again: the existing record is returned.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace the record describes.
+ * @param kind          What the record is.
+ * @param subject       What it is about; "" for the start of the statement.
+ * @param statement     What it says.
+ * @param provenance    Where it came from.
+ * @param opts          The optional arguments; NULL for the defaults.
+ * @return The stored record; NULL with a pending error.
+ * @exception KnowledgeError for a missing workspace or statement, a text too
+ *            long, an instruction, a transient statement, or a source-verified
+ *            record without its file.
+ * @exception SqliteError when the database refuses the write.
+ */
 
 struct record *knowledge_store_add(struct knowledge_store *self, const char *workspace_id,
 				   enum kind kind, const char *subject, const char *statement,
@@ -1022,6 +1249,23 @@ static struct sp_strv *source_keys(const struct sp_vec *sources)
 	return keys;
 }
 
+/**
+ * @brief An active or proposed record saying the same thing.
+ *
+ * Same kind, same subject, the same statement word for word, the same
+ * sources.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace to look in.
+ * @param kind          Kind of the fact.
+ * @param subject       Its subject.
+ * @param statement     Its statement.
+ * @param sources       Its sources (struct source_ref *); NULL for none.
+ * @return The record, or NULL when there is none; test sp_err() to tell a
+ *         failure from an absent record.
+ * @exception SqliteError when a query fails.
+ */
+
 struct record *knowledge_store_duplicate(struct knowledge_store *self,
 					 const char *workspace_id, enum kind kind,
 					 const char *subject, const char *statement,
@@ -1048,6 +1292,18 @@ struct record *knowledge_store_duplicate(struct knowledge_store *self,
 
 	return NULL;
 }
+
+/**
+ * @brief The record, in any state, that rests on a source.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace to look in.
+ * @param kind          Kind of the source, e.g. "file".
+ * @param locator       Locator of the source.
+ * @return The record, or NULL when there is none; test sp_err() to tell a
+ *         failure from an absent record.
+ * @exception SqliteError when a query fails.
+ */
 
 struct record *knowledge_store_find_source(struct knowledge_store *self,
 					   const char *workspace_id, const char *kind,
@@ -1076,6 +1332,17 @@ struct record *knowledge_store_find_source(struct knowledge_store *self,
 static struct record *own(struct knowledge_store *self, const char *workspace_id,
 			  const char *record_id);
 
+/**
+ * @brief The operator confirms a proposed record; it becomes theirs.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace of the record.
+ * @param record_id     Identifier of the record.
+ * @return The record, now active, at its next version; NULL with a pending error.
+ * @exception KnowledgeError when the record does not exist or is not proposed.
+ * @exception SqliteError when the database refuses the write.
+ */
+
 struct record *knowledge_store_accept(struct knowledge_store *self, const char *workspace_id,
 				      const char *record_id)
 {
@@ -1101,6 +1368,22 @@ struct record *knowledge_store_accept(struct knowledge_store *self, const char *
 
 	return record;
 }
+
+/**
+ * @brief Stores a corrected statement as the record's next version.
+ *
+ * It is the operator's word, so the record becomes user-confirmed and any
+ * source binding is dropped.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace of the record.
+ * @param record_id     Identifier of the record.
+ * @param statement     The corrected statement.
+ * @return The amended record; NULL with a pending error.
+ * @exception KnowledgeError when the record does not exist, is revoked, or
+ *            the statement is empty, too long or an instruction.
+ * @exception SqliteError when the database refuses the write.
+ */
 
 struct record *knowledge_store_amend(struct knowledge_store *self, const char *workspace_id,
 				     const char *record_id, const char *statement)
@@ -1137,6 +1420,18 @@ struct record *knowledge_store_amend(struct knowledge_store *self, const char *w
 	return record;
 }
 
+/**
+ * @brief Revokes a record; it is kept, with its history.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace of the record.
+ * @param record_id     Identifier of the record.
+ * @param reason        Why; NULL or "" for "revoked by the operator".
+ * @return The revoked record; NULL with a pending error.
+ * @exception KnowledgeError when the record does not exist.
+ * @exception SqliteError when the database refuses the write.
+ */
+
 struct record *knowledge_store_revoke(struct knowledge_store *self, const char *workspace_id,
 				      const char *record_id, const char *reason)
 {
@@ -1157,6 +1452,17 @@ struct record *knowledge_store_revoke(struct knowledge_store *self, const char *
 
 	return record;
 }
+
+/**
+ * @brief Physically deletes one workspace's local records and their history.
+ *
+ * Its common records stay: they are the image's, not this user's.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace to empty.
+ * @return Number of records deleted; -1 with a pending error.
+ * @exception SqliteError when the database refuses the deletion.
+ */
 
 int64_t knowledge_store_purge(struct knowledge_store *self, const char *workspace_id)
 {
@@ -1201,6 +1507,17 @@ static struct record *record_from_body(const sp_val *body)
 
 	return record_from_val(data);
 }
+
+/**
+ * @brief Reads one record, the local one before the common one.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace of the record.
+ * @param record_id     Identifier of the record.
+ * @return The record, or NULL when it does not exist; test sp_err() to tell
+ *         a failure from an absent record.
+ * @exception SqliteError when a query fails.
+ */
 
 struct record *knowledge_store_get(struct knowledge_store *self, const char *workspace_id,
 				   const char *record_id)
@@ -1258,6 +1575,20 @@ static int compare_created(const void *a, const void *b, void *ctx)
 	return strcmp(x->created_at, y->created_at);
 }
 
+/**
+ * @brief The records of a workspace, oldest first.
+ *
+ * The lifecycle is filtered after the layers are merged: a common active
+ * record that this user revoked does not come back through it.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace to list.
+ * @param lifecycles    Lifecycles wanted; ignored when n_lifecycles is 0.
+ * @param n_lifecycles  Number of lifecycles; 0 for every lifecycle.
+ * @return The records (struct record *); NULL with a pending error.
+ * @exception SqliteError when a query fails.
+ */
+
 struct sp_vec *knowledge_store_list(struct knowledge_store *self, const char *workspace_id,
 				    const enum lifecycle *lifecycles, size_t n_lifecycles)
 {
@@ -1310,6 +1641,17 @@ struct sp_vec *knowledge_store_list(struct knowledge_store *self, const char *wo
 	return result;
 }
 
+/**
+ * @brief Every version of a record, oldest first.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace of the record.
+ * @param record_id     Identifier of the record.
+ * @return The versions (struct record *); NULL with a pending error.
+ * @exception KnowledgeError when the record does not exist.
+ * @exception SqliteError when a query fails.
+ */
+
 struct sp_vec *knowledge_store_history(struct knowledge_store *self, const char *workspace_id,
 				       const char *record_id)
 {
@@ -1347,6 +1689,16 @@ struct sp_vec *knowledge_store_history(struct knowledge_store *self, const char 
 
 	return result;
 }
+
+/**
+ * @brief Everything known about a workspace, with layers and histories.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace to export.
+ * @return A dict with "workspace", "exported_at" and "records"; NULL with a
+ *         pending error.
+ * @exception SqliteError when a query fails.
+ */
 
 sp_val *knowledge_store_export(struct knowledge_store *self, const char *workspace_id)
 {
@@ -1388,6 +1740,18 @@ sp_val *knowledge_store_export(struct knowledge_store *self, const char *workspa
 
 	return result;
 }
+
+/**
+ * @brief Marks stale every active record whose source file no longer reads as it did.
+ *
+ * A file's digest is computed once per call.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace to check.
+ * @param root          The workspace directory.
+ * @return The records that went stale (struct record *); NULL with a pending error.
+ * @exception SqliteError when the database refuses a read or a write.
+ */
 
 struct sp_vec *knowledge_store_validate(struct knowledge_store *self, const char *workspace_id,
 					const char *root)
@@ -1450,6 +1814,18 @@ struct sp_vec *knowledge_store_validate(struct knowledge_store *self, const char
 	return stale;
 }
 
+/**
+ * @brief Makes active again every stale record whose evidence is found again.
+ *
+ * The record is bound to the file as it now is.
+ *
+ * @param self          The store.
+ * @param workspace_id  Workspace to check.
+ * @param root          The workspace directory.
+ * @return The restored records (struct record *); NULL with a pending error.
+ * @exception SqliteError when the database refuses a read or a write.
+ */
+
 struct sp_vec *knowledge_store_revalidate(struct knowledge_store *self,
 					  const char *workspace_id, const char *root)
 {
@@ -1508,6 +1884,15 @@ struct sp_vec *knowledge_store_revalidate(struct knowledge_store *self,
 	return restored;
 }
 
+/**
+ * @brief Creates an outcome.
+ *
+ * @param action  One of the consolidation actions.
+ * @param record  The record concerned.
+ * @param why     Explanation; NULL for "".
+ * @return The outcome.
+ */
+
 struct outcome *outcome_new(const char *action, struct record *record, const char *why)
 {
 	struct outcome *self = SP_NEW(struct outcome);
@@ -1521,6 +1906,23 @@ struct outcome *outcome_new(const char *action, struct record *record, const cha
 
 static struct outcome *merge_one(struct knowledge_store *common, struct knowledge_store *local,
 				 struct record *record);
+
+/**
+ * @brief What merging a user's store into the common one would do, record by record.
+ *
+ * A user's accepted records are added, and their changes to a common record
+ * replace it, history included. A proposal waits for the user to accept it,
+ * and a stale record says only that the user's tree differs. Nothing that
+ * disagrees is merged. Both stores are opened on their own files, without a
+ * common layer.
+ *
+ * @param common      The team's store.
+ * @param local       The user's store.
+ * @param workspaces  Workspaces to merge; NULL or empty for every workspace
+ *                    of the user's store that is not ad hoc.
+ * @return The outcomes (struct outcome *); NULL with a pending error.
+ * @exception SqliteError when a query fails.
+ */
 
 struct sp_vec *workspace_knowledge_consolidate(struct knowledge_store *common,
 					       struct knowledge_store *local,
@@ -1686,6 +2088,18 @@ static struct outcome *merge_one(struct knowledge_store *common, struct knowledg
 			   record, "");
 }
 
+/**
+ * @brief Writes the added, updated and revoked records into the common store.
+ *
+ * They are written as the user's store has them, with their history.
+ *
+ * @param common    The team's store.
+ * @param local     The user's store.
+ * @param outcomes  Outcomes of workspace_knowledge_consolidate() (struct outcome *).
+ * @return Number of records written; -1 with a pending error.
+ * @exception SqliteError when the database refuses a read or a write.
+ */
+
 int64_t workspace_knowledge_apply_consolidation(struct knowledge_store *common,
 						struct knowledge_store *local,
 						const struct sp_vec *outcomes)
@@ -1741,6 +2155,13 @@ int64_t workspace_knowledge_apply_consolidation(struct knowledge_store *common,
 	return written;
 }
 
+/**
+ * @brief Groups of active records that say different things about one subject.
+ *
+ * @param records  Records to compare (struct record *).
+ * @return The groups: a vector of struct sp_vec *, each of struct record *.
+ */
+
 struct sp_vec *workspace_knowledge_conflicts(const struct sp_vec *records)
 {
 	struct sp_map *groups = sp_map_new();
@@ -1781,6 +2202,13 @@ struct sp_vec *workspace_knowledge_conflicts(const struct sp_vec *records)
 	return result;
 }
 
+/**
+ * @brief A rough token count of a text.
+ *
+ * @param text  The text.
+ * @return A third of its length in characters, plus one.
+ */
+
 int64_t workspace_knowledge_estimate(const char *text)
 {
 	return (int64_t)sp_cplen(sp_or(text, "")) / 3 + 1;
@@ -1816,11 +2244,28 @@ static char *source_text(const struct record *record)
 		      sp_empty(sources) ? "" : ", ", sources);
 }
 
+/**
+ * @brief A record in full, on one line, with where it came from.
+ *
+ * @param record  The record.
+ * @return "- id [KIND] subject: statement (provenance, verification, sources)".
+ */
+
 char *workspace_knowledge_full(const struct record *record)
 {
 	return sp_fmt("- %s [%s] %s: %s (%s)", record->record_id, kind_str(record->kind),
 		      record->subject, record->statement, source_text(record));
 }
+
+/**
+ * @brief A record as one short line.
+ *
+ * @param record  The record.
+ * @param chars   Most characters of the statement, an ellipsis included;
+ *                WORKSPACE_KNOWLEDGE_SUMMARY_CHARS by default.
+ * @param kind    Show the kind after the id; true by default.
+ * @return The line.
+ */
 
 char *workspace_knowledge_summary(const struct record *record, int64_t chars, bool kind)
 {
@@ -1833,6 +2278,15 @@ char *workspace_knowledge_summary(const struct record *record, int64_t chars, bo
 		      kind ? sp_fmt(" [%s]", kind_str(record->kind)) : "", record->subject,
 		      statement);
 }
+
+/**
+ * @brief One line a record, grouped under its kind, so a kind is said once.
+ *
+ * @param records  Records to list (struct record *).
+ * @param chars    Most characters of each statement;
+ *                 WORKSPACE_KNOWLEDGE_SUMMARY_CHARS by default.
+ * @return The lines, without a final newline.
+ */
 
 char *workspace_knowledge_index(const struct sp_vec *records, int64_t chars)
 {
@@ -1859,6 +2313,14 @@ char *workspace_knowledge_index(const struct sp_vec *records, int64_t chars)
 
 	return sp_join("\n", lines);
 }
+
+/**
+ * @brief Everything about one record: state, dates, sources, earlier versions.
+ *
+ * @param record   The record.
+ * @param history  Its versions, oldest first (struct record *); NULL for none.
+ * @return The lines, without a final newline.
+ */
 
 char *workspace_knowledge_detail(const struct record *record, const struct sp_vec *history)
 {
@@ -1892,6 +2354,16 @@ char *workspace_knowledge_detail(const struct record *record, const struct sp_ve
 	return sp_join("\n", lines);
 }
 
+/**
+ * @brief Tells whether a request names a record's subject, a tag or one of its paths.
+ *
+ * Exact words, never resemblance.
+ *
+ * @param record   The record.
+ * @param request  The request text.
+ * @return true when the request names the record.
+ */
+
 bool workspace_knowledge_matches(const struct record *record, const char *request)
 {
 	char *words = sp_cat(" ", workspace_knowledge_normalise(request), " ", NULL);
@@ -1919,6 +2391,12 @@ bool workspace_knowledge_matches(const struct record *record, const char *reques
 	return false;
 }
 
+/**
+ * @brief Creates an empty selection in direct mode.
+ *
+ * @return The selection.
+ */
+
 struct selection *selection_new(void)
 {
 	struct selection *self = SP_NEW(struct selection);
@@ -1931,6 +2409,18 @@ struct selection *selection_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Chooses what a turn is shown of a workspace's active records.
+ *
+ * All of them in full when they are few, else those the request names in
+ * full and the rest as an index. A conflict is shown as one, both sides with
+ * their sources.
+ *
+ * @param records  The workspace's records (struct record *).
+ * @param request  The request text.
+ * @return The selection.
+ */
 
 struct selection *workspace_knowledge_select(const struct sp_vec *records, const char *request)
 {
@@ -2024,6 +2514,14 @@ struct selection *workspace_knowledge_select(const struct sp_vec *records, const
 
 	return result;
 }
+
+/**
+ * @brief Creates the door of one workspace.
+ *
+ * @param store         The knowledge store.
+ * @param workspace_id  The workspace the turn works in.
+ * @return The door.
+ */
 
 struct workspace_knowledge_door *workspace_knowledge_door_new(struct knowledge_store *store,
 							      const char *workspace_id)
@@ -2142,6 +2640,17 @@ static struct record *door_propose(struct workspace_knowledge_door *self, const 
 				   PROVENANCE_MODEL_DERIVED, &opts);
 }
 
+/**
+ * @brief Runs one `spear-knowledge` command line.
+ *
+ * @param self     The door.
+ * @param command  The command line as the model wrote it.
+ * @param output   Receives the text the model reads.
+ * @return The exit code: 0 on success, 1 for an unknown record, 2 for a
+ *         refused or malformed command; -1 with a pending error.
+ * @exception SqliteError when a query fails.
+ */
+
 int64_t workspace_knowledge_door_run(struct workspace_knowledge_door *self,
 				     const char *command, char **output)
 {
@@ -2235,6 +2744,17 @@ int64_t workspace_knowledge_door_run(struct workspace_knowledge_door *self,
 	return 2;
 }
 
+/**
+ * @brief Where the knowledge database is.
+ *
+ * SPEAR_KNOWLEDGE_DB, else knowledge.sqlite3 under the state root.
+ *
+ * @return The file name; NULL with a pending error.
+ * @exception RealStateInTest for a test run that names neither
+ *            SPEAR_KNOWLEDGE_DB nor SPEAR_STATE_DIR: the default is a
+ *            person's own knowledge, and no test may open it.
+ */
+
 char *workspace_knowledge_default_path(void)
 {
 	const char *configured = sp_env_get("SPEAR_KNOWLEDGE_DB", NULL);
@@ -2248,6 +2768,12 @@ char *workspace_knowledge_default_path(void)
 
 	return sp_path_div(state_paths_state_dir(), "knowledge.sqlite3", NULL);
 }
+
+/**
+ * @brief knowledge.sqlite3 under the common state root, when there is one.
+ *
+ * @return The file name, or NULL when there is no common root or no such file.
+ */
 
 char *workspace_knowledge_default_common_path(void)
 {

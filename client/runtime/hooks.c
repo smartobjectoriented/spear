@@ -21,6 +21,22 @@ static const char *const hook_method_names[] = {
 	[HOOK_ON_TOOL_FAILURE] = "on_tool_failure",
 };
 
+/**
+ * @brief Creates a hook event.
+ *
+ * @param phase             Lifecycle point the event describes.
+ * @param task_id           Task the call belongs to.
+ * @param action_id         Identifier of the call.
+ * @param tool_name         Tool called.
+ * @param category          Category of the tool.
+ * @param argument_keys     Argument names; NULL means none.
+ * @param success           Bool outcome; NULL when not known yet.
+ * @param status            Result status; NULL when not known yet.
+ * @param duration_seconds  Float duration; NULL when not known yet.
+ * @param metadata          Extra dict; may be NULL.
+ * @return The event.
+ */
+
 struct tool_hook_event *tool_hook_event_new(const char *phase, const char *task_id,
 					    const char *action_id, const char *tool_name,
 					    const char *category,
@@ -43,6 +59,13 @@ struct tool_hook_event *tool_hook_event_new(const char *phase, const char *task_
 
 	return self;
 }
+
+/**
+ * @brief Creates a hook manager.
+ *
+ * @param hooks  struct tool_lifecycle_hook * items, copied; NULL means none.
+ * @return The manager, with no recorded failure.
+ */
 
 struct hook_manager *hook_manager_new(const struct sp_vec *hooks)
 {
@@ -99,15 +122,42 @@ static void notify(struct hook_manager *self, enum hook_method method,
 	}
 }
 
+/**
+ * @brief Tells every hook a tool call is about to run.
+ *
+ * Never leaves an error pending.
+ *
+ * @param self   Manager.
+ * @param event  Event to pass on.
+ */
+
 void hook_manager_before_tool(struct hook_manager *self, const struct tool_hook_event *event)
 {
 	notify(self, HOOK_BEFORE_TOOL, event);
 }
 
+/**
+ * @brief Tells every hook a tool call succeeded.
+ *
+ * Never leaves an error pending.
+ *
+ * @param self   Manager.
+ * @param event  Event to pass on.
+ */
+
 void hook_manager_after_tool(struct hook_manager *self, const struct tool_hook_event *event)
 {
 	notify(self, HOOK_AFTER_TOOL, event);
 }
+
+/**
+ * @brief Tells every hook a tool call failed or was refused.
+ *
+ * Never leaves an error pending.
+ *
+ * @param self   Manager.
+ * @param event  Event to pass on.
+ */
 
 void hook_manager_on_tool_failure(struct hook_manager *self, const struct tool_hook_event *event)
 {

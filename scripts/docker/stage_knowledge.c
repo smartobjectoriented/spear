@@ -14,6 +14,15 @@
 
 SP_PROGRAM("spear-stage-knowledge", stage_knowledge_main)
 
+/**
+ * @brief Program entry: stages OUT/knowledge.sqlite3.
+ *
+ * @param argc  Argument count.
+ * @param argv  Arguments: [--workspaces a,b|all] [--store FILE] OUT.
+ * @return 0; 1 when a named workspace has no knowledge, or on an error; 2 on
+ *         a command-line mistake.
+ */
+
 int stage_knowledge_main(int argc, char **argv)
 {
 	struct sp_args *ap = sp_args_new(NULL);

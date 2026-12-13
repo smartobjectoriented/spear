@@ -33,12 +33,29 @@ static void nouns_init(void)
 	nouns = map;
 }
 
+/**
+ * @brief How each dimension is spoken about.
+ *
+ * The order inside a dimension does not matter; what matters is which
+ * dimension is named earliest in a text.
+ *
+ * @return Map from a dimension to its noun patterns (struct sp_strv * of regular
+ *         expression sources), dimensions in declaration order.
+ */
+
 const struct sp_map *normative_dimensions_nouns(void)
 {
 	pthread_once(&nouns_once, nouns_init);
 
 	return nouns;
 }
+
+/**
+ * @brief Finds the dimension named earliest in a text.
+ *
+ * @param text  Text to read; NULL reads as empty.
+ * @return One of the NORMATIVE_DIMENSIONS_* names, or NULL when none is named.
+ */
 
 const char *normative_dimensions_first_noun(const char *text)
 {
@@ -71,6 +88,18 @@ const char *normative_dimensions_first_noun(const char *text)
 
 	return best;
 }
+
+/**
+ * @brief Tells which dimension the denial ending at an offset is talking about.
+ *
+ * The subject may sit on either side of the denial. What follows it wins,
+ * within the subject window, because that is where an object goes; failing
+ * that the clause is read from its head, the noun it opens with.
+ *
+ * @param segment  Sentence or clause holding the denial.
+ * @param at       Byte offset in segment where the denial ends.
+ * @return One of the NORMATIVE_DIMENSIONS_* names, or NULL when none is named.
+ */
 
 const char *normative_dimensions_dimension_of(const char *segment, int64_t at)
 {

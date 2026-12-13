@@ -6,6 +6,18 @@
 
 #include "evidence/structural_entailment.h"
 
+/**
+ * @brief Creates a member.
+ *
+ * Takes the optional fields too, because callers build members from what a
+ * ledger holds for all three.
+ *
+ * @param label   Name of the component.
+ * @param offset  Its established offset; NULL for none.
+ * @param length  Its established length; NULL for none.
+ * @return The member.
+ */
+
 struct member *member_new(const char *label, sp_val *offset, sp_val *length)
 {
 	struct member *self = SP_NEW(struct member);
@@ -16,6 +28,13 @@ struct member *member_new(const char *label, sp_val *offset, sp_val *length)
 
 	return self;
 }
+
+/**
+ * @brief Creates a proof with nothing decided beyond its verdict.
+ *
+ * @param entailed  Whether the placement follows.
+ * @return The proof, with "" reason, empty lists and every other field unset.
+ */
 
 struct proof *proof_new(bool entailed)
 {
@@ -28,6 +47,15 @@ struct proof *proof_new(bool entailed)
 
 	return self;
 }
+
+/**
+ * @brief Gives the interval a closed proof establishes.
+ *
+ * @param self  The proof.
+ * @param low   Receives the first unit of the interval.
+ * @param high  Receives the last unit of the interval.
+ * @return false, leaving `low` and `high` alone, when nothing is entailed.
+ */
 
 bool proof_interval(const struct proof *self, int64_t *low, int64_t *high)
 {
@@ -83,6 +111,20 @@ static sp_val *interval(int64_t low, int64_t high)
 {
 	return spv_list_of(2, spv_int(low), spv_int(high));
 }
+
+/**
+ * @brief Gives the one interval a candidate can occupy, or a proof that there is none.
+ *
+ * Only members with both an offset and a length constrain anything; one with
+ * a length and no offset still has to be accounted for, because a container
+ * with room for it has room for the candidate somewhere else too.
+ *
+ * @param candidate  The component to place; only its label and length are read.
+ * @param members    The other components the evidence names
+ *                   (struct member *); one with the candidate's label is skipped.
+ * @param extent     The container's extent, an int value; NULL when not established.
+ * @return The proof: entailed with its interval, or not, with the reason.
+ */
 
 struct proof *structural_entailment_unique_placement(const struct member *candidate,
 						     const struct sp_vec *members,

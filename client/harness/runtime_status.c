@@ -207,6 +207,14 @@ static int supervisor(const char *state, struct sp_strv *lines)
 	return 0;
 }
 
+/**
+ * @brief Builds the door.
+ *
+ * @param facts  Source of the session's facts.
+ * @param ctx    Context passed to facts.
+ * @return The door.
+ */
+
 struct runtime_status_door *runtime_status_door_new(runtime_status_facts_fn facts, void *ctx)
 {
 	struct runtime_status_door *self = SP_NEW(struct runtime_status_door);
@@ -216,6 +224,21 @@ struct runtime_status_door *runtime_status_door_new(runtime_status_facts_fn fact
 
 	return self;
 }
+
+/**
+ * @brief Answers one spear-status command.
+ *
+ * The command must stand on its own, without arguments: anything else is
+ * answered with exit code 2 and the reason. Otherwise the answer lists the
+ * session's facts, its state directory, and what the bridge and the local
+ * supervisor show from here.
+ *
+ * @param self     The door.
+ * @param command  The command line as the model wrote it.
+ * @param text     Receives the output, or the reason for a refusal.
+ * @return The exit code, 0 or 2; -1 with a pending error when the facts
+ *         could not be obtained.
+ */
 
 int64_t runtime_status_door_run(struct runtime_status_door *self, const char *command,
 				const char **text)

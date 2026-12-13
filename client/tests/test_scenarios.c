@@ -219,6 +219,12 @@ static void test_heldout(void)
 		      "7753a10c735aa65a44fb050a30bf2135034d5c164bbbf87368eda5517dda7a16");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

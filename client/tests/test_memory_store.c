@@ -132,6 +132,12 @@ static void test_empty_entries(void)
 	sp_fs_unlink(store->metadata_path, true);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(int argc, char **argv)
 {
 	sp_init();

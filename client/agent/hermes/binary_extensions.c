@@ -14,6 +14,15 @@
 
 #include "agent/hermes/binary_extensions.h"
 
+/**
+ * @brief The binary extensions, lower case with their dot (".png", ".zip").
+ *
+ * ".pdf" is not one of them: its syntax is text and an agent may want to
+ * inspect it.
+ *
+ * @return The set, which must not be modified.
+ */
+
 const struct sp_set *binary_extensions_binary_extensions(void)
 {
 	static struct sp_set *extensions;
@@ -52,6 +61,15 @@ const struct sp_set *binary_extensions_binary_extensions(void)
 	return extensions;
 }
 
+/**
+ * @brief Whether a path has a binary extension.
+ *
+ * A string test only: what follows the last dot, case ignored.
+ *
+ * @param path  File path.
+ * @return true when the extension is in binary_extensions_binary_extensions().
+ */
+
 bool binary_extensions_has_binary_extension(const char *path)
 {
 	ssize_t dot = sp_rfind(path, ".");
@@ -61,6 +79,16 @@ bool binary_extensions_has_binary_extension(const char *path)
 
 	return sp_set_has(binary_extensions_binary_extensions(), sp_lower(path + dot));
 }
+
+/**
+ * @brief The extensions of container documents a text write cannot produce.
+ *
+ * OOXML, OLE, ODF and EPUB containers and RTF: reading extracts their text,
+ * and writing that text back would destroy the document. ".pdf" is left out
+ * because creating one from text is legitimate.
+ *
+ * @return The set, which must not be modified.
+ */
 
 const struct sp_set *binary_extensions_opaque_document_extensions(void)
 {
@@ -77,6 +105,14 @@ const struct sp_set *binary_extensions_opaque_document_extensions(void)
 	return extensions;
 }
 
+/**
+ * @brief Whether a path names an opaque container document (.docx and such).
+ *
+ * @param path  File path.
+ * @return true when the extension, case ignored, is in
+ *         binary_extensions_opaque_document_extensions().
+ */
+
 bool binary_extensions_has_opaque_document_extension(const char *path)
 {
 	ssize_t dot = sp_rfind(path, ".");
@@ -86,6 +122,13 @@ bool binary_extensions_has_opaque_document_extension(const char *path)
 
 	return sp_set_has(binary_extensions_opaque_document_extensions(), sp_lower(path + dot));
 }
+
+/**
+ * @brief Whether a path ends with ".pdf", case ignored.
+ *
+ * @param path  File path.
+ * @return true for a PDF path.
+ */
 
 bool binary_extensions_is_pdf_path(const char *path)
 {

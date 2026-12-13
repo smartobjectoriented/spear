@@ -29,6 +29,12 @@ static void test_tool_result_classification(void)
 	SP_EXPECT(tool_result_classification_tool_may_have_side_effect("mcp_x"));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

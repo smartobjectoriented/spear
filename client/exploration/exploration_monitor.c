@@ -25,6 +25,17 @@ static char *digest(const char *value)
 	return sp_sha256_hex(value ? value : "");
 }
 
+/**
+ * @brief Tells whether a call only inspects.
+ *
+ * A diagnostic heuristic: the classification never affects progress.
+ *
+ * @param name       Tool name.
+ * @param arguments  Arguments of the call, a dict.
+ * @return true for a read or search tool, and for a command whose program
+ *         only shows or searches files.
+ */
+
 bool exploration_monitor_is_inspection(const char *name, const sp_val *arguments)
 {
 	const sp_val *command;
@@ -65,10 +76,23 @@ bool exploration_monitor_is_inspection(const char *name, const sp_val *arguments
 	return false;
 }
 
+/**
+ * @brief Allocates an empty advisory.
+ *
+ * @return A zeroed advisory.
+ */
+
 struct exploration_advisory *exploration_advisory_new(void)
 {
 	return SP_NEW(struct exploration_advisory);
 }
+
+/**
+ * @brief Words the advisory for the model.
+ *
+ * @param self  Advisory.
+ * @return The diagnostic text.
+ */
 
 char *exploration_advisory_diagnostic(const struct exploration_advisory *self)
 {
@@ -99,6 +123,19 @@ static void reset(struct exploration_monitor *self)
 	self->next = self->threshold;
 }
 
+/**
+ * @brief Creates a monitor.
+ *
+ * @param implementation_task  Whether the task asks for a change; the monitor
+ *                             stays silent otherwise.
+ * @param threshold            Actions before the first advisory, at least 2;
+ *                             EXPLORATION_MONITOR_DEFAULT_THRESHOLD by default.
+ * @param max_gap              Largest spacing, at least threshold;
+ *                             EXPLORATION_MONITOR_DEFAULT_MAX_GAP by default.
+ * @return The monitor; NULL with a pending error on failure.
+ * @exception ValueError when the spacing is invalid.
+ */
+
 struct exploration_monitor *exploration_monitor_new(bool implementation_task, int64_t threshold,
 						    int64_t max_gap)
 {
@@ -116,6 +153,21 @@ struct exploration_monitor *exploration_monitor_new(bool implementation_task, in
 
 	return self;
 }
+
+/**
+ * @brief Records one action and says when the exploration deserves a remark.
+ *
+ * A mutation or a successful relevant verification starts the count again.
+ *
+ * @param self          Monitor.
+ * @param name          Tool name.
+ * @param arguments     Arguments of the call, a dict.
+ * @param result        Text the model read.
+ * @param ok            Whether the call succeeded.
+ * @param mutation      Whether a change was observed.
+ * @param verification  Whether the call is a relevant verification.
+ * @return An advisory when one is due, else NULL.
+ */
 
 struct exploration_advisory *exploration_monitor_observe(struct exploration_monitor *self,
 							 const char *name, const sp_val *arguments,
@@ -161,6 +213,14 @@ struct exploration_advisory *exploration_monitor_observe(struct exploration_moni
 
 	return advisory;
 }
+
+/**
+ * @brief Reports aggregate metrics only: never commands, paths or digests.
+ *
+ * @param self  Monitor.
+ * @return A dict with the keys actions, inspections, failures,
+ *         repeated_results and recent_distinct_results.
+ */
 
 sp_val *exploration_monitor_to_dict(const struct exploration_monitor *self)
 {

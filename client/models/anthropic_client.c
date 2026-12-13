@@ -502,6 +502,14 @@ static int bind_base_url(struct anthropic_credentials *self, const char *base_ur
 	return 0;
 }
 
+/**
+ * @brief Headers the profile wants on every request.
+ *
+ * @param self  The credentials.
+ * @return A dict of str, e.g. {"anthropic-workspace-id": ...}; empty for
+ *         credentials that come from no profile.
+ */
+
 sp_val *anthropic_credentials_extra_headers(const struct anthropic_credentials *self)
 {
 	struct anthropic_credentials *mutable_self = (struct anthropic_credentials *)self;
@@ -530,6 +538,13 @@ sp_val *anthropic_credentials_extra_headers(const struct anthropic_credentials *
 	return headers;
 }
 
+/**
+ * @brief The API host the profile is configured for.
+ *
+ * @param self  The credentials.
+ * @return The URL without a trailing "/", or NULL when the profile names none.
+ */
+
 const char *anthropic_credentials_base_url(const struct anthropic_credentials *self)
 {
 	sp_val *config;
@@ -550,6 +565,23 @@ const char *anthropic_credentials_base_url(const struct anthropic_credentials *s
 
 	return sp_rstrip_chars(spv_to_str(spv_get(config, "base_url")), "/");
 }
+
+/**
+ * @brief Runs steps 2 to 4 of the resolution described at the top of this file.
+ *
+ * Selecting a credential is not holding one: a profile left behind by a
+ * sign-out still resolves here. anthropic_credentials_token() settles it.
+ *
+ * @param base_url  Where token exchanges go unless the profile names its own
+ *                  host; NULL for the default URL.
+ * @return The credentials. NULL without a pending error when nothing
+ *         matches, and also when ANTHROPIC_API_KEY is set, since an API key
+ *         is not a bearer token; NULL with a pending error when an
+ *         explicitly selected profile is broken.
+ * @exception anthropic_AnthropicError for a missing, unreadable or malformed
+ *            selected profile, an unsafe profile name, or a base URL that is
+ *            neither https nor a loopback http address.
+ */
 
 struct anthropic_credentials *anthropic_client_default_credentials(const char *base_url)
 {
@@ -1019,6 +1051,24 @@ static struct anthropic_access_token *call_user_oauth(struct anthropic_credentia
 				  client_id);
 }
 
+/**
+ * @brief Returns a valid token, minting or refreshing one when needed.
+ *
+ * A fixed token is returned as it is. A signed-in session returns the stored
+ * token while it is fresh, else refreshes it at the provider and rewrites the
+ * credentials file atomically. A profile of another authentication type is
+ * refused.
+ *
+ * @param self           The credentials.
+ * @param force_refresh  Ignore any stored token that still looks fresh.
+ * @return The token; NULL with a pending error when there is nothing to
+ *         mint from or the exchange fails.
+ * @exception anthropic_AnthropicError for a missing, unreadable, malformed or
+ *            world-readable credentials file, or an unsupported profile type.
+ * @exception anthropic_WorkloadIdentityError when the provider refuses the
+ *            exchange or cannot be reached.
+ */
+
 struct anthropic_access_token *anthropic_credentials_token(struct anthropic_credentials *self,
 							    bool force_refresh)
 {
@@ -1180,6 +1230,24 @@ static int http_stream(void *self, const char *method, const char *path, const s
 
 static const struct anthropic_client_ops http_ops = { http_request, http_stream };
 
+/**
+ * @brief Builds a client that talks HTTP, resolving its credential.
+ *
+ * With none of api_key, auth_token, credentials and profile set, the whole
+ * resolution of this file's first comment runs. Nothing is contacted here: a
+ * credential that resolves to nothing only fails at the first request.
+ * Every request carries "anthropic-version", "Accept" and "Content-Type:
+ * application/json", a User-Agent, the profile's headers, the default
+ * headers, and X-Api-Key or a bearer token; a minted token also adds the
+ * OAuth beta flag to "anthropic-beta".
+ *
+ * @param opts  Options; NULL for all defaults.
+ * @return The client; NULL with a pending error.
+ * @exception TypeError when both credentials and profile are given.
+ * @exception anthropic_AnthropicError when the named or explicitly selected
+ *            profile is broken.
+ */
+
 struct anthropic_client *anthropic_client_new(const struct anthropic_client_opts *opts)
 {
 	static const struct anthropic_client_opts defaults;
@@ -1298,6 +1366,15 @@ struct anthropic_client *anthropic_client_new(const struct anthropic_client_opts
 	return self;
 }
 
+/**
+ * @brief Builds a client whose exchanges are performed by the caller.
+ *
+ * @param ops       The two entry points; must outlive the client.
+ * @param self      Passed back as their first argument.
+ * @param base_url  Reported as the client's base URL; NULL for "".
+ * @return The client.
+ */
+
 struct anthropic_client *anthropic_client_new_with_ops(const struct anthropic_client_ops *ops,
 							void *self, const char *base_url)
 {
@@ -1314,6 +1391,30 @@ struct anthropic_client *anthropic_client_new_with_ops(const struct anthropic_cl
 
 	return client;
 }
+
+/**
+ * @brief Creates a message and returns it whole.
+ *
+ * POST <base_url>v1/messages.
+ *
+ * @param client  The client.
+ * @param params  The request.
+ * @return The message object: "id", "type", "role", "model", "content" (a
+ *         list of blocks), "stop_reason", "stop_sequence", "usage"; NULL with
+ *         a pending error.
+ * @exception ValueError when params asks for "stream", or when "max_tokens"
+ *            is so large that the answer may take longer than ten minutes
+ *            and no "timeout" is given: such a request must be streamed.
+ * @exception TypeError when no credential could be resolved.
+ * @exception anthropic_APIStatusError (or its subtype for the status) on a
+ *            4xx or 5xx answer left after the retries.
+ * @exception anthropic_APIConnectionError, anthropic_APITimeoutError when no
+ *            answer came back.
+ * @exception anthropic_APIResponseValidationError when the answer is not JSON.
+ * @exception anthropic_AnthropicError, anthropic_WorkloadIdentityError when
+ *            the bearer token cannot be minted.
+ * @exception KeyboardInterrupt when interrupted.
+ */
 
 sp_val *anthropic_client_messages_create(struct anthropic_client *client, const sp_val *params)
 {
@@ -1381,6 +1482,45 @@ static int accumulate(void *ctx, sp_val *event)
 	return 0;
 }
 
+/**
+ * @brief Creates a message, follows it as it streams and returns it whole.
+ *
+ * Sends params with "stream": true and reads the stream to its end, building
+ * the message from the events: "message_start" gives its envelope, each
+ * "content_block_start" appends a block, a "text_delta" extends a text
+ * block's "text", the "input_json_delta" fragments of a tool_use block are
+ * joined and decoded into its "input" (an empty dict when there are none),
+ * "thinking_delta" and "signature_delta" fill a thinking block, a
+ * "citations_delta" appends to a text block's "citations", and
+ * "message_delta" sets "stop_reason", "stop_sequence" and the usage counts
+ * it reports. on_event sees every event before it is applied, on_text every
+ * text delta after it.
+ *
+ * @param client     The client.
+ * @param params     The request, as for the non-streaming call.
+ * @param on_text    Receives each text delta; may be NULL.
+ * @param text_ctx   Context of on_text.
+ * @param on_event   Receives each event; may be NULL.
+ * @param event_ctx  Context of on_event.
+ * @return The final message, shaped as the non-streaming answer; when a
+ *         callback closed the stream, the message as accumulated so far.
+ *         NULL with a pending error.
+ * @exception TypeError when no credential could be resolved.
+ * @exception anthropic_APIStatusError, anthropic_APIConnectionError,
+ *            anthropic_APITimeoutError before the stream opens, after the
+ *            retries.
+ * @exception anthropic_APIStatusError when the stream carries an "error" event.
+ * @exception anthropic_AnthropicError, anthropic_WorkloadIdentityError when
+ *            the bearer token cannot be minted.
+ * @exception openai_TransportError (one of its subtypes) when the connection
+ *            fails or times out while the stream is read.
+ * @exception RuntimeError when an event precedes "message_start".
+ * @exception ValueError when a tool's streamed input is not valid JSON.
+ * @exception JSONDecodeError when an event is not valid JSON.
+ * @exception KeyboardInterrupt when interrupted; whatever a callback left
+ *            pending.
+ */
+
 sp_val *anthropic_client_messages_stream(struct anthropic_client *client, const sp_val *params,
 					 anthropic_client_text_fn on_text, void *text_ctx,
 					 anthropic_client_event_fn on_event, void *event_ctx)
@@ -1438,6 +1578,20 @@ static int decode_tool_input(sp_val *block, bool strict)
 
 	return 0;
 }
+
+/**
+ * @brief Applies one stream event to the message being accumulated.
+ *
+ * The rules are those listed with anthropic_client_messages_stream().
+ *
+ * @param snapshot  The message so far; NULL before "message_start".
+ * @param event     The decoded event.
+ * @return The updated message (snapshot itself once it exists); NULL with a
+ *         pending error.
+ * @exception RuntimeError when snapshot is NULL and the event is not
+ *            "message_start".
+ * @exception ValueError when a tool's streamed input is not valid JSON.
+ */
 
 sp_val *anthropic_client_accumulate_event(sp_val *snapshot, const sp_val *event)
 {
@@ -1633,6 +1787,16 @@ static void *raise_status(int64_t status, const sp_val *headers, const char *tex
 
 	return sp_raise_with(status_type(status), payload, "%s", message);
 }
+
+/**
+ * @brief Raises the error of a 4xx or 5xx response.
+ *
+ * @param status   The HTTP status.
+ * @param headers  The response headers as a dict of str, or NULL.
+ * @param text     The response body, or NULL when it could not be read.
+ * @return Always NULL, with the error pending.
+ * @exception anthropic_APIStatusError or its subtype for the status.
+ */
 
 void *anthropic_client_raise_status_error(int64_t status, const sp_val *headers, const char *text)
 {

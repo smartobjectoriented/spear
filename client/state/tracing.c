@@ -134,6 +134,13 @@ static const char *const event_status_values[] = {
 	[EVENT_STATUS_DETECTED] = "detected",
 };
 
+/**
+ * @brief The string value of an event type, e.g. "task_started".
+ *
+ * @param type  The event type.
+ * @return The value written in a trace line; NULL for a value out of range.
+ */
+
 const char *event_type_str(enum event_type type)
 {
 	if ((unsigned)type >= SP_ARRAY_LEN(event_type_values))
@@ -141,6 +148,14 @@ const char *event_type_str(enum event_type type)
 
 	return event_type_values[type];
 }
+
+/**
+ * @brief Finds the event type that has this string value.
+ *
+ * @param value  A value such as "task_started".
+ * @param out    Receives the event type.
+ * @return false when no event type has this value; *out is then untouched.
+ */
 
 bool event_type_parse(const char *value, enum event_type *out)
 {
@@ -157,6 +172,13 @@ bool event_type_parse(const char *value, enum event_type *out)
 	return false;
 }
 
+/**
+ * @brief The string value of a status, e.g. "ok".
+ *
+ * @param status  The status.
+ * @return The value written in a trace line; NULL for EVENT_STATUS_NONE.
+ */
+
 const char *event_status_str(enum event_status status)
 {
 	if ((unsigned)status >= SP_ARRAY_LEN(event_status_values))
@@ -164,6 +186,14 @@ const char *event_status_str(enum event_status status)
 
 	return event_status_values[status];
 }
+
+/**
+ * @brief Finds the status that has this string value.
+ *
+ * @param value  A value such as "ok".
+ * @param out    Receives the status.
+ * @return false when no status has this value; *out is then untouched.
+ */
 
 bool event_status_parse(const char *value, enum event_status *out)
 {
@@ -180,15 +210,37 @@ bool event_status_parse(const char *value, enum event_status *out)
 	return false;
 }
 
+/**
+ * @brief Returns an opaque task identifier unrelated to prompt contents.
+ *
+ * @return "task_" followed by 32 hexadecimal digits.
+ */
+
 char *tracing_new_task_id(void)
 {
 	return sp_cat("task_", sp_uuid4_hex(), NULL);
 }
 
+/**
+ * @brief Returns a new event identifier.
+ *
+ * @return "evt_" followed by 32 hexadecimal digits.
+ */
+
 char *tracing_new_event_id(void)
 {
 	return sp_cat("evt_", sp_uuid4_hex(), NULL);
 }
+
+/**
+ * @brief Returns an action identifier carrying a readable prefix.
+ *
+ * The prefix is sanitized so the identifier stays one token: every character
+ * outside [a-zA-Z0-9_-] becomes "_" and it is cut to 32 characters.
+ *
+ * @param prefix  The readable part; NULL or "" gives "action".
+ * @return The prefix, "_" and 32 hexadecimal digits.
+ */
 
 char *tracing_new_action_id(const char *prefix)
 {
@@ -333,6 +385,18 @@ static sp_val *safe_value_at(const sp_val *value, int depth, struct sp_vec *seen
 	return result;
 }
 
+/**
+ * @brief Converts arbitrary metadata to bounded, JSON-safe, redacted values.
+ *
+ * Strings lose inline credentials, a dict key that names a credential drops
+ * its value entirely, nesting stops at a fixed depth ("[MAX_DEPTH]"), a
+ * container met again inside itself becomes "[CYCLE]" and an opaque object
+ * is named by its tag ("[tag]") without being rendered.
+ *
+ * @param value  Any value, NULL included.
+ * @return A new value that holds nothing of the original; NULL for None.
+ */
+
 sp_val *tracing_safe_value(const sp_val *value)
 {
 	return safe_value_at(value, 0, sp_vec_new());
@@ -371,6 +435,15 @@ static int64_t monotonic_ns(void)
 
 	return (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
 }
+
+/**
+ * @brief Creates an event stamped with a new id, the time and the clock.
+ *
+ * @param event_type  What the event reports.
+ * @param task_id     Task the event belongs to.
+ * @param fields      The optional fields; NULL for none.
+ * @return The event.
+ */
 
 struct trace_event *trace_event_new(enum event_type event_type, const char *task_id,
 				    const struct trace_fields *fields)
@@ -432,6 +505,17 @@ static void put_val(sp_val *result, const char *name, const sp_val *value)
 		spv_set(result, name, tracing_safe_value(value));
 }
 
+/**
+ * @brief The event as the dict written in a trace line.
+ *
+ * Absent fields are omitted rather than written as null, values are passed
+ * through tracing_safe_value() and the metadata is present only when it is
+ * not empty.
+ *
+ * @param self  The event.
+ * @return The dict, in the order of the trace format.
+ */
+
 sp_val *trace_event_to_val(const struct trace_event *self)
 {
 	sp_val *result = spv_dict();
@@ -469,6 +553,13 @@ sp_val *trace_event_to_val(const struct trace_event *self)
 	return result;
 }
 
+/**
+ * @brief Hands an event to a recorder.
+ *
+ * @param self   The recorder.
+ * @param event  The event to keep.
+ */
+
 void trace_recorder_record(struct trace_recorder *self, const struct trace_event *event)
 {
 	self->record(self->self, event);
@@ -486,6 +577,12 @@ static void null_record(void *self, const struct trace_event *event)
 	null_trace_recorder_record(self, event);
 }
 
+/**
+ * @brief Creates a recorder that keeps nothing.
+ *
+ * @return The recorder.
+ */
+
 struct null_trace_recorder *null_trace_recorder_new(void)
 {
 	struct null_trace_recorder *self = SP_NEW(struct null_trace_recorder);
@@ -495,6 +592,13 @@ struct null_trace_recorder *null_trace_recorder_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Drops the event.
+ *
+ * @param self   The recorder.
+ * @param event  Ignored.
+ */
 
 void null_trace_recorder_record(struct null_trace_recorder *self,
 				const struct trace_event *event)
@@ -513,6 +617,15 @@ static void jsonl_record(void *self, const struct trace_event *event)
 	jsonl_trace_recorder_record(self, event);
 }
 
+/**
+ * @brief Creates a recorder that appends to a JSONL file.
+ *
+ * Nothing is opened or created before the first event.
+ *
+ * @param path  The trace file.
+ * @return The recorder.
+ */
+
 struct jsonl_trace_recorder *jsonl_trace_recorder_new(const char *path)
 {
 	struct jsonl_trace_recorder *self = SP_NEW(struct jsonl_trace_recorder);
@@ -526,6 +639,16 @@ struct jsonl_trace_recorder *jsonl_trace_recorder_new(const char *path)
 
 	return self;
 }
+
+/**
+ * @brief Appends the event as one compact JSON line.
+ *
+ * The parent directory is created when missing. A failure is counted in
+ * failure_count and described in last_error; it never reaches the caller.
+ *
+ * @param self   The recorder.
+ * @param event  The event to write.
+ */
 
 void jsonl_trace_recorder_record(struct jsonl_trace_recorder *self,
 				 const struct trace_event *event)
@@ -564,6 +687,13 @@ void jsonl_trace_recorder_record(struct jsonl_trace_recorder *self,
 	sp_err_clear();
 }
 
+/**
+ * @brief Creates an emitter in front of a recorder.
+ *
+ * @param recorder  Where the events go; NULL for a recorder that keeps nothing.
+ * @return The emitter.
+ */
+
 struct trace_emitter *trace_emitter_new(struct trace_recorder *recorder)
 {
 	struct trace_emitter *self = SP_NEW(struct trace_emitter);
@@ -573,6 +703,19 @@ struct trace_emitter *trace_emitter_new(struct trace_recorder *recorder)
 
 	return self;
 }
+
+/**
+ * @brief Builds an event and records it.
+ *
+ * A failing recorder never affects the caller: the event that comes back is
+ * then a bare one, with the type and the task only.
+ *
+ * @param self        The emitter.
+ * @param event_type  What the event reports.
+ * @param task_id     Task the event belongs to.
+ * @param fields      The optional fields; NULL for none.
+ * @return The event, or NULL when the emitter is disabled.
+ */
 
 struct trace_event *trace_emitter_emit(struct trace_emitter *self, enum event_type event_type,
 				       const char *task_id, const struct trace_fields *fields)
@@ -599,6 +742,21 @@ struct trace_event *trace_emitter_emit(struct trace_emitter *self, enum event_ty
 	return event;
 }
 
+/**
+ * @brief Opens a started / finished-or-failed pair sharing one action id.
+ *
+ * The started event is emitted now with the status "started". The action id
+ * is the one of the fields, or a new one prefixed with the started type.
+ *
+ * @param self           The emitter.
+ * @param started_type   Event emitted now.
+ * @param finished_type  Event emitted by trace_span_finish().
+ * @param failed_type    Event emitted by trace_span_fail().
+ * @param task_id        Task the span belongs to.
+ * @param fields         The optional fields of the started event; NULL for none.
+ * @return The span; a null span, which emits nothing, when the emitter is disabled.
+ */
+
 struct trace_span *trace_emitter_start_span(struct trace_emitter *self,
 					    enum event_type started_type,
 					    enum event_type finished_type,
@@ -622,6 +780,16 @@ struct trace_span *trace_emitter_start_span(struct trace_emitter *self,
 
 	return trace_span_new(self, started, finished_type, failed_type);
 }
+
+/**
+ * @brief Creates a span around an already emitted started event.
+ *
+ * @param emitter        The emitter the closing event goes through.
+ * @param started        The started event.
+ * @param finished_type  Event emitted by trace_span_finish().
+ * @param failed_type    Event emitted by trace_span_fail().
+ * @return The open span.
+ */
 
 struct trace_span *trace_span_new(struct trace_emitter *emitter, struct trace_event *started,
 				  enum event_type finished_type, enum event_type failed_type)
@@ -669,6 +837,19 @@ static struct trace_fields closing_fields(const struct trace_span *self,
 	return result;
 }
 
+/**
+ * @brief Closes the span with its finished event.
+ *
+ * The event carries the span's action id, the started event as its parent
+ * and the duration. The status is "ok" unless the fields state one, and the
+ * session id is the started event's unless the fields state one.
+ *
+ * @param self    The span.
+ * @param fields  The optional fields; NULL for none.
+ * @return The event; NULL when the span was already closed, is a null span,
+ *         or the emitter is disabled.
+ */
+
 struct trace_event *trace_span_finish(struct trace_span *self,
 				      const struct trace_fields *fields)
 {
@@ -691,6 +872,22 @@ struct trace_event *trace_span_finish(struct trace_span *self,
 	return trace_emitter_emit(self->emitter, self->finished_type, self->started->task_id,
 				  &closing);
 }
+
+/**
+ * @brief Closes the span with its failed event.
+ *
+ * The error category is the fields' own when they state one, else the name
+ * of the error type, else "error". The summary is the first 240 characters
+ * of the message and the status is "failed" unless the fields state one.
+ *
+ * @param self        The span.
+ * @param error_type  Type of the error that ended the work; NULL when the
+ *                    error is only a message.
+ * @param error       The error message.
+ * @param fields      The optional fields; NULL for none.
+ * @return The event; NULL when the span was already closed, is a null span,
+ *         or the emitter is disabled.
+ */
 
 struct trace_event *trace_span_fail(struct trace_span *self,
 				    const struct sp_exc_type *error_type, const char *error,
@@ -716,6 +913,12 @@ struct trace_event *trace_span_fail(struct trace_span *self,
 				  &closing);
 }
 
+/**
+ * @brief Creates a span that emits nothing.
+ *
+ * @return The span.
+ */
+
 struct null_trace_span *null_trace_span_new(void)
 {
 	struct null_trace_span *self = SP_NEW(struct null_trace_span);
@@ -726,9 +929,25 @@ struct null_trace_span *null_trace_span_new(void)
 	return self;
 }
 
+/**
+ * @brief Does nothing.
+ *
+ * @param self    The span.
+ * @param fields  Ignored.
+ */
+
 void null_trace_span_finish(struct null_trace_span *self, const struct trace_fields *fields)
 {
 }
+
+/**
+ * @brief Does nothing.
+ *
+ * @param self        The span.
+ * @param error_type  Ignored.
+ * @param error       Ignored.
+ * @param fields      Ignored.
+ */
 
 void null_trace_span_fail(struct null_trace_span *self, const struct sp_exc_type *error_type,
 			  const char *error, const struct trace_fields *fields)
@@ -751,6 +970,14 @@ static const char *env_lookup(const struct sp_map *environment, const char *name
 	return sp_map_get(environment, name);
 }
 
+/**
+ * @brief Tells whether SPEAR_TRACE asks for tracing.
+ *
+ * @param environment  Variables to read (values are `const char *`); NULL for
+ *                     the process environment.
+ * @return true when the variable is "1", "true", "yes" or "on", in any case.
+ */
+
 bool tracing_tracing_enabled(const struct sp_map *environment)
 {
 	char *value = sp_lower(sp_strip(sp_or(env_lookup(environment, "SPEAR_TRACE"), "")));
@@ -758,6 +985,15 @@ bool tracing_tracing_enabled(const struct sp_map *environment)
 	return sp_streq(value, "1") || sp_streq(value, "true") || sp_streq(value, "yes") ||
 	       sp_streq(value, "on");
 }
+
+/**
+ * @brief Creates the emitter the environment asks for.
+ *
+ * @param default_path  Trace file used when SPEAR_TRACE_FILE names none.
+ * @param environment   Variables to read (values are `const char *`); NULL
+ *                      for the process environment.
+ * @return An emitter writing JSONL when tracing is enabled, else a disabled one.
+ */
 
 struct trace_emitter *tracing_create_trace_emitter(const char *default_path,
 						   const struct sp_map *environment)

@@ -5,6 +5,7 @@
 
 #include <client/deploy/index_status.h>
 
+#include <client/cli/chat_settings.h>
 #include <client/retrieval/embedding.h>
 #include <client/retrieval/vector_store.h>
 
@@ -27,8 +28,9 @@ static int by_name(const void *a, const void *b, void *ctx)
  *
  *     spear-corpus status [STORE]
  *
- * STORE defaults to the vector-store directory of the application. The store is only
- * read; benchmark collections (bench_*) are left out.
+ * STORE defaults to the store the chat uses: SPEAR_DB_PATH, else the
+ * vector-store directory of the application. The store is only read;
+ * benchmark collections (bench_*) are left out.
  *
  * @param argc  Argument count.
  * @param argv  Argument vector.
@@ -38,7 +40,7 @@ static int by_name(const void *a, const void *b, void *ctx)
 
 int IndexStatus::main(int argc, char **argv)
 {
-	const char *path = argc > 1 ? argv[1] : VectorStore::dir_in(sp_app_dir());
+	const char *path = argc > 1 ? argv[1] : chat_settings_db_path();
 	VectorCollection *collection;
 	Vec *all, *kept;
 	VectorStore *store;

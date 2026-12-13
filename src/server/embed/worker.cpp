@@ -9,6 +9,8 @@
 
 #include <dirent.h>
 #include <math.h>
+#include <pthread.h>
+#include <stdlib.h>
 
 #include <common/sp_fs.h>
 #include <common/sp_http.h>
@@ -17,6 +19,13 @@
 /* Endpoint requests wait this long, enough for a server loading its model. */
 
 #define ENDPOINT_TIMEOUT 600.0
+
+/*
+ * Batches in flight at once. One alone leaves the GPU idle while the server
+ * tokenizes the next; SPEAR_EMBED_CONCURRENCY overrides it.
+ */
+
+#define ENCODE_CONCURRENCY 4
 
 static Map *loaded; /* struct worker_encoder * by "model\ndevice" */
 
@@ -369,12 +378,75 @@ static int embed_batch(const struct worker_encoder *enc, sp_val *input, float **
 	return 0;
 }
 
+/** The batches of one request, shared by the threads that encode them. */
+struct encode_job {
+	const struct worker_encoder *enc;
+	const char *prefix;
+	sp_val *texts;
+	size_t n, batch;
+	float **rows;
+	size_t dim;          /**< components, once a batch has told */
+	size_t next;         /**< first text of the next batch to take */
+	char *error;         /**< the first failure; stops the others */
+	pthread_mutex_t lock;
+};
+
+/**
+ * @brief Encodes batches of a job until none is left or one failed.
+ *
+ * @param arg  The job.
+ * @return NULL.
+ */
+
+static void *encode_batches(void *arg)
+{
+	struct encode_job *job = static_cast<struct encode_job *>(arg);
+
+	for (;;) {
+		size_t i, end, j, dim;
+		sp_val *input = spv_list();
+
+		pthread_mutex_lock(&job->lock);
+		i = job->next;
+		job->next += job->batch;
+		dim = job->dim;
+		pthread_mutex_unlock(&job->lock);
+
+		if (i >= job->n || job->error)
+			return NULL;
+
+		end = i + job->batch < job->n ? i + job->batch : job->n;
+
+		for (j = i; j < end; j++)
+			spv_append(input, spv_str(truncate_tokens(
+					job->enc, sp_cat(job->prefix,
+							 spv_str_or(spv_at(job->texts, (int64_t)j), ""),
+							 NULL))));
+
+		if (embed_batch(job->enc, input, job->rows + i, &dim) < 0) {
+			pthread_mutex_lock(&job->lock);
+			if (!job->error)
+				job->error = sp_strdup(sp_err_msg());
+			pthread_mutex_unlock(&job->lock);
+			sp_err_clear();
+
+			return NULL;
+		}
+
+		pthread_mutex_lock(&job->lock);
+		if (job->dim && dim != job->dim && !job->error)
+			job->error = sp_strdup("the endpoint returned vectors of different sizes");
+		job->dim = dim;
+		pthread_mutex_unlock(&job->lock);
+	}
+}
+
 /**
  * @brief Computes the vectors of a request.
  *
  * The prefix is prepended to every text, a text longer than the window is
- * cut, the texts are sent "batch_size" at a time and the vectors are scaled
- * to unit length when "normalize" is true.
+ * cut, the texts are sent "batch_size" at a time, several batches at once,
+ * and the vectors are scaled to unit length when "normalize" is true.
  *
  * @param request  A request as EmbedProtocol::decode_request() validated it.
  * @param device   Device to encode on; NULL to select it.
@@ -394,8 +466,11 @@ float *EmbedServer::encode(const sp_val *request, const char *device, size_t *co
 	sp_val *texts = spv_get(request, "texts");
 	int64_t batch = spv_as_int(spv_get(request, "batch_size"), 1);
 	bool normalize = spv_truthy(spv_get(request, "normalize"));
-	size_t n = spv_len(texts), i, j, k;
-	float **rows, *data;
+	size_t n = spv_len(texts), i, k, threads;
+	unsigned long tid[16];
+	struct encode_job job = {};
+	float *data;
+	long wanted = strtol(sp_env_get("SPEAR_EMBED_CONCURRENCY", ""), NULL, 10);
 
 	if (!device)
 		device = EmbedServer::select_device(NULL, NULL);
@@ -406,32 +481,46 @@ float *EmbedServer::encode(const sp_val *request, const char *device, size_t *co
 		return NULL;
 
 	EmbedServer::apply_sequence_cap(enc, spv_get(request, "max_seq_length"));
-	rows = static_cast<float**>(sp_alloc(n * sizeof(*rows) + 1));
-	*dim = 0;
-	for (i = 0; i < n; i += (size_t)batch) {
-		size_t end = i + (size_t)batch < n ? i + (size_t)batch : n;
-		sp_val *input = spv_list();
 
-		for (j = i; j < end; j++)
-			spv_append(input, spv_str(truncate_tokens(
-					enc, sp_cat(prefix, spv_str_or(spv_at(texts, (int64_t)j), ""),
-						    NULL))));
+	job.enc = enc;
+	job.prefix = prefix;
+	job.texts = texts;
+	job.n = n;
+	job.batch = batch > 0 ? (size_t)batch : 1;
+	job.rows = static_cast<float**>(sp_alloc(n * sizeof(*job.rows) + 1));
+	pthread_mutex_init(&job.lock, NULL);
 
-		if (embed_batch(enc, input, rows + i, dim) < 0) {
-			char *msg = sp_strdup(sp_err_msg());
+	threads = wanted > 0 ? (size_t)wanted : ENCODE_CONCURRENCY;
+	if (threads > SP_ARRAY_LEN(tid))
+		threads = SP_ARRAY_LEN(tid);
+	if (threads > (n + job.batch - 1) / job.batch)
+		threads = (n + job.batch - 1) / job.batch;
 
-			sp_err_clear();
+	/* The calling thread takes a share too; a thread that cannot start leaves it more. */
 
-			return static_cast<float*>(sp_raise(&EncodingError, "encoding %zu texts on %s failed: %s", n, device,
-					msg));
-		}
-	}
+	for (i = 1; i < threads; i++)
+		if (sp_thread_create(&tid[i], encode_batches, &job))
+			threads = i;
+
+	encode_batches(&job);
+
+	for (i = 1; i < threads; i++)
+		sp_thread_join(tid[i], NULL);
+
+	pthread_mutex_destroy(&job.lock);
+
+	if (job.error)
+		return static_cast<float*>(sp_raise(&EncodingError,
+						    "encoding %zu texts on %s failed: %s", n, device,
+						    job.error));
+
+	*dim = job.dim;
 
 	data = static_cast<float*>(sp_alloc_atomic(n * *dim * sizeof(float) + 1));
 	for (i = 0; i < n; i++) {
 		double norm = 0;
 
-		memcpy(data + i * *dim, rows[i], *dim * sizeof(float));
+		memcpy(data + i * *dim, job.rows[i], *dim * sizeof(float));
 		for (k = 0; k < *dim; k++)
 			norm += (double)data[i * *dim + k] * data[i * *dim + k];
 

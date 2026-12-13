@@ -67,6 +67,7 @@ PRESET="$RUN/models.ini"
     echo "c = $(jq -r .embedding.endpoint.ctx_size "$MANIFEST")"
     echo "b = $(jq -r .embedding.endpoint.batch_size "$MANIFEST")"
     echo "ub = $(jq -r .embedding.endpoint.batch_size "$MANIFEST")"
+    echo "np = $(jq -r '.embedding.endpoint.parallel // 1' "$MANIFEST")"
 } > "$PRESET"
 
 count=0

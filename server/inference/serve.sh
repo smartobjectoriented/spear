@@ -24,7 +24,8 @@
 # mode -- owns the output, and that is also who owns where the output goes.
 set -euo pipefail
 
-KEYS=(LLAMA_BIN MODEL CTX HOST PORT PARALLEL NGL THREADS NCPUMOE LORA GPU_UUID GPU_WAIT)
+KEYS=(LLAMA_BIN MODEL CTX NATIVE_CTX ARCH HOST PORT PARALLEL NGL THREADS NCPUMOE LORA
+      MODEL_ARGS GPU_UUID GPU_WAIT)
 
 # The environment must survive the config file, so capture it first and put it
 # back afterwards. Sourcing is what lets an operator keep a readable file with
@@ -77,6 +78,9 @@ fi
 }
 case "$SPEAR_SERVER_CTX" in
     ''|*[!0-9]*) echo "serve.sh: SPEAR_SERVER_CTX is not a number: $SPEAR_SERVER_CTX" >&2; exit 78 ;;
+esac
+case "${SPEAR_SERVER_PARALLEL:-1}" in
+    ''|*[!0-9]*|0) echo "serve.sh: SPEAR_SERVER_PARALLEL is not a positive number: $SPEAR_SERVER_PARALLEL" >&2; exit 78 ;;
 esac
 case "${SPEAR_SERVER_NATIVE_CTX:-0}" in
     *[!0-9]*) echo "serve.sh: SPEAR_SERVER_NATIVE_CTX is not a number: $SPEAR_SERVER_NATIVE_CTX" >&2; exit 78 ;;
@@ -183,14 +187,27 @@ ARGS=(--model "$SPEAR_SERVER_MODEL"
 [ "$NCPUMOE" -gt 0 ] 2>/dev/null && ARGS+=(--n-cpu-moe "$NCPUMOE")
 [ -n "$LORA" ] && ARGS+=(--lora "$LORA")
 
+# The model card's sampling and reasoning flags, one word each: the
+# manifest's model_flags, written into server.conf by the bootstrap.
+
+if [ -n "${SPEAR_SERVER_MODEL_ARGS:-}" ]; then
+    read -r -a MODEL_ARGS <<< "$SPEAR_SERVER_MODEL_ARGS"
+    ARGS+=("${MODEL_ARGS[@]}")
+fi
+
 # ── context beyond the trained window ────────────────────────────────
 # Past the length the model was trained at, RoPE positions it has never seen
 # degrade attention; YaRN rescales them. It is static: the scaling applies to
 # every request, short ones included, so it is switched on only when the
 # window asked for actually exceeds the trained one.
+#
+# The window that matters is a slot's: --ctx-size is shared by the --parallel
+# slots, so three slots of the trained length need no scaling at all.
+
+SLOT_CTX=$((SPEAR_SERVER_CTX / ${SPEAR_SERVER_PARALLEL:-1}))
 if [ "${SPEAR_SERVER_NATIVE_CTX:-0}" -gt 0 ] \
-        && [ "$SPEAR_SERVER_CTX" -gt "$SPEAR_SERVER_NATIVE_CTX" ]; then
-    SCALE=$(awk -v c="$SPEAR_SERVER_CTX" -v n="$SPEAR_SERVER_NATIVE_CTX" \
+        && [ "$SLOT_CTX" -gt "$SPEAR_SERVER_NATIVE_CTX" ]; then
+    SCALE=$(awk -v c="$SLOT_CTX" -v n="$SPEAR_SERVER_NATIVE_CTX" \
                 'BEGIN { printf "%g", c / n }')
     # llama-server caps each slot at the trained length it reads from the
     # GGUF, YaRN or not: measured, --ctx-size 524288 served 262144. Raising
@@ -203,8 +220,8 @@ if [ "${SPEAR_SERVER_NATIVE_CTX:-0}" -gt 0 ] \
     }
     ARGS+=(--rope-scaling yarn --rope-scale "$SCALE"
            --yarn-orig-ctx "$SPEAR_SERVER_NATIVE_CTX"
-           --override-kv "$SPEAR_SERVER_ARCH.context_length=int:$SPEAR_SERVER_CTX")
-    echo "context $SPEAR_SERVER_CTX > trained $SPEAR_SERVER_NATIVE_CTX: YaRN x$SCALE" >&2
+           --override-kv "$SPEAR_SERVER_ARCH.context_length=int:$SLOT_CTX")
+    echo "slot context $SLOT_CTX > trained $SPEAR_SERVER_NATIVE_CTX: YaRN x$SCALE" >&2
 fi
 
 exec "$SPEAR_SERVER_LLAMA_BIN" "${ARGS[@]}" "$@"

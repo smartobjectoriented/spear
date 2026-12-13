@@ -1,11 +1,14 @@
 #!/bin/bash
 # Print the spear-inference unit, ready to install, on stdout.
 #
-#     render-unit.sh --user
-#     render-unit.sh --system --account NAME [--home DIR] [--log FILE]
+#     render-unit.sh --user [--root DIR]
+#     render-unit.sh --system --account NAME [--home DIR] [--root DIR] [--log FILE]
 #
-# --user prints the template unchanged: under a user manager %h is the
-# account's home and the journal is the account's journal.
+# --user prints the template with only its paths adapted: under a user
+# manager %h is the account's home and the journal is the account's journal.
+#
+# The unit starts serve.sh from this checkout, wherever it is, and serves the
+# runtime --root names (default: ~/spear-runtime, the template's).
 #
 # --system makes the three adaptations a system unit needs, and only those:
 #   User=/Group=     a system unit runs as root unless told otherwise
@@ -23,7 +26,8 @@
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TEMPLATE="$HERE/spear-inference.service"
-MODE="" ACCOUNT="" HOMEDIR="" LOG=""
+MODE="" ACCOUNT="" HOMEDIR="" LOG="" ROOT=""
+REPO="$(cd "$HERE/../.." && pwd)"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -32,14 +36,29 @@ while [ $# -gt 0 ]; do
         --account) ACCOUNT="$2"; shift 2 ;;
         --home)    HOMEDIR="$2"; shift 2 ;;
         --log)     LOG="$2"; shift 2 ;;
-        -h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --root)    ROOT="$2"; shift 2 ;;
+        -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "render-unit.sh: unknown argument: $1" >&2; exit 64 ;;
     esac
 done
 
+case "$ROOT" in ""|/*) ;; *) echo "render-unit.sh: --root must be absolute" >&2; exit 64 ;; esac
+
+# The template's two paths, the runtime and the checkout, made this
+# deployment's: a checkout or a runtime elsewhere than the template assumes
+# is otherwise a hand edit of the installed unit.
+
+paths() {
+    awk -v root="$ROOT" -v repo="$REPO" '
+        !/^#/ && root != "" { gsub(/%h\/spear-runtime/, root) }
+        /^ExecStart=/       { sub(/=.*\/server\//, "=" repo "/server/") }
+        { print }
+    ' "$TEMPLATE"
+}
+
 case "$MODE" in
     user)
-        exec cat "$TEMPLATE" ;;
+        paths; exit 0 ;;
     system) ;;
     *) echo "render-unit.sh: say --user or --system" >&2; exit 64 ;;
 esac
@@ -61,4 +80,4 @@ awk -v acct="$ACCOUNT" -v home="$HOMEDIR" -v logfile="$LOG" '
     /^StandardError=/  && logfile != "" { print "StandardError=append:" logfile; next }
     /^WantedBy=/      { print "WantedBy=multi-user.target"; next }
     { print }
-' "$TEMPLATE"
+' < <(paths)

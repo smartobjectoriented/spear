@@ -65,6 +65,7 @@ if [ ! -s "$DIR/auth/htpasswd" ]; then
 		password="$(openssl rand -hex 12)"
 		generated=1
 	fi
+	docker pull -q httpd:2.4-alpine >/dev/null
 	docker run --rm --entrypoint htpasswd httpd:2.4-alpine -Bbn "$USER_NAME" "$password" \
 		> "$DIR/auth/htpasswd"
 	chmod 600 "$DIR/auth/htpasswd"

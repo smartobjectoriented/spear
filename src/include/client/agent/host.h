@@ -102,10 +102,8 @@ public:
  * is required.
  */
 
-class Host {
+class Host : public Object {
 public:
-	void *self; /**< The implementation's object, handed back to every function. */
-
 	const char *workspace_root; /**< Directory relative paths and commands start from. */
 
 	/**
@@ -117,77 +115,6 @@ public:
 	const char *collation_locale;
 
 	/**
-	 * Decides whether a call may run. May rewrite arguments in place.
-	 * Returns NULL to allow the call, or the short refusal the model reads.
-	 */
-
-	const char *(*authorize)(void *self, const char *name, sp_val *arguments);
-
-	/**
-	 * Resolves a path inside the read boundary. Returns the absolute path
-	 * with *refusal NULL, or NULL with *refusal set.
-	 */
-
-	const char *(*resolve_read)(void *self, const char *path, const char **refusal);
-
-	/** The same inside the write boundary. */
-
-	const char *(*resolve_write)(void *self, const char *path, const char **refusal);
-
-	/**
-	 * The same for a directory a command may start in. The directory need
-	 * not exist: entering it is the command's own first step, and its
-	 * failure the command's result.
-	 */
-
-	const char *(*resolve_workdir)(void *self, const char *path, const char **refusal);
-
-	/**
-	 * Writes content after every policy check; action names the tool that
-	 * asks ("patch", "write_file"). Returns NULL on success, else the reason.
-	 */
-
-	const char *(*write_file)(void *self, const char *path, const char *content,
-				  const char *action);
-
-	/** Deletes after every policy check. Returns NULL on success, else the reason. */
-
-	const char *(*delete_file)(void *self, const char *path, const char *reason);
-
-	/**
-	 * Authorises command and runs script, which wraps it, sandboxed.
-	 * timeout is in seconds, output_chars caps the output kept.
-	 */
-
-	CommandOutcome *(*run_command)(void *self, const char *command,
-					       const char *script, int64_t timeout,
-					       int64_t output_chars);
-
-	/**
-	 * Optional. Reads public web evidence for "search_internet" or
-	 * "fetch_url" and never writes files. Returns the text and sets
-	 * *status ("ok", "cached", "denied", "timeout", "failed", ...).
-	 */
-
-	const char *(*web)(void *self, const char *name, sp_val *arguments, const char **status);
-
-	/** Audit and evidence for one completed call. */
-
-	void (*after_tool)(void *self, ToolRecord *record);
-
-	/**
-	 * Optional, prepared but not yet active. A host that sets it owns the
-	 * whole call (authorisation, execution and the record), and
-	 * dispatch_execute() delegates to it instead of running the
-	 * authorise-then-handler path. Returns what the model reads and sets
-	 * *record. A host that leaves it NULL keeps the legacy path.
-	 */
-
-	const char *(*execute_tool)(void *self, Host *host, sp_val *state,
-				    const char *call_id, const char *name, sp_val *arguments,
-				    const Strv *available, ToolRecord **record);
-
-	/**
 	 * @brief Asks the host whether a call may run.
 	 *
 	 * @param name       Tool name.
@@ -196,7 +123,7 @@ public:
 	 *         NULL is also returned with an error pending: test sp_err().
 	 */
 
-	const char *get_authorize(const char *name, sp_val *arguments);
+	const char *authorize(const char *name, sp_val *arguments);
 
 	/**
 	 * @brief Resolves a path the model wants to read.
@@ -207,7 +134,7 @@ public:
 	 * @return The absolute path; NULL when refused or with an error pending.
 	 */
 
-	const char *get_resolve_read(const char *path, const char **refusal);
+	const char *resolve_read(const char *path, const char **refusal);
 
 	/**
 	 * @brief Resolves a path the model wants to write or delete.
@@ -218,7 +145,7 @@ public:
 	 * @return The absolute path; NULL when refused or with an error pending.
 	 */
 
-	const char *get_resolve_write(const char *path, const char **refusal);
+	const char *resolve_write(const char *path, const char **refusal);
 
 	/**
 	 * @brief Resolves a directory a command may start in.
@@ -228,7 +155,7 @@ public:
 	 * @return The absolute path; NULL when refused or with an error pending.
 	 */
 
-	const char *get_resolve_workdir(const char *path, const char **refusal);
+	const char *resolve_workdir(const char *path, const char **refusal);
 
 	/**
 	 * @brief Writes a file through the host's policy checks.
@@ -240,7 +167,7 @@ public:
 	 *         error pending: test sp_err().
 	 */
 
-	const char *get_write_file(const char *path, const char *content, const char *action);
+	const char *write_file(const char *path, const char *content, const char *action);
 
 	/**
 	 * @brief Deletes a file through the host's policy checks.
@@ -251,7 +178,7 @@ public:
 	 *         error pending: test sp_err().
 	 */
 
-	const char *get_delete_file(const char *path, const char *reason);
+	const char *delete_file(const char *path, const char *reason);
 
 	/**
 	 * @brief Authorises a command and runs the script that wraps it, sandboxed.
@@ -263,13 +190,13 @@ public:
 	 * @return The outcome; NULL with an error pending.
 	 */
 
-	CommandOutcome *get_run_command(const char *command, const char *script,
+	CommandOutcome *run_command(const char *command, const char *script,
 						int64_t timeout, int64_t output_chars);
 
 	/**
 	 * @brief Reads public web evidence.
 	 *
-	 * Only for a host whose web member is set.
+	 * Only for a host whose has_web() is true.
 	 *
 	 * @param name       "search_internet" or "fetch_url".
 	 * @param arguments  Dict of the call's arguments.
@@ -277,7 +204,7 @@ public:
 	 * @return The text the model reads; NULL with an error pending.
 	 */
 
-	const char *get_web(const char *name, sp_val *arguments, const char **status);
+	const char *web(const char *name, sp_val *arguments, const char **status);
 
 	/**
 	 * @brief Tells the host what one completed call did.
@@ -287,7 +214,7 @@ public:
 	 * @param record  Record of the call.
 	 */
 
-	void get_after_tool(ToolRecord *record);
+	void after_tool(ToolRecord *record);
 
 	/**
 	 * @brief Hands one whole call to a host that executes tools itself.
@@ -303,9 +230,139 @@ public:
 	 * @return What the model reads; NULL with an error pending.
 	 */
 
-	const char *get_execute_tool(sp_val *state, const char *call_id, const char *name,
+	const char *execute_tool(sp_val *state, const char *call_id, const char *name,
 				     sp_val *arguments, const Strv *available,
 				     ToolRecord **record);
+
+	/**
+	 * @brief Whether the host reads web evidence.
+	 *
+	 * @return false unless the host overrides web_hook().
+	 */
+
+	virtual bool has_web() const;
+
+	/**
+	 * @brief Whether the host owns whole calls, execution and record included.
+	 *
+	 * A prepared seam: dispatch delegates a call to execute_tool() only when
+	 * this is true, and keeps the authorise-then-handler path otherwise.
+	 *
+	 * @return false unless the host overrides execute_tool_hook().
+	 */
+
+	virtual bool has_execute_tool() const;
+
+protected:
+	/**
+	 * @brief Decides whether a call may run; may rewrite arguments in place.
+	 *
+	 * @param name       Tool name.
+	 * @param arguments  Dict of the call's arguments.
+	 * @return NULL to allow the call, or the short refusal the model reads.
+	 */
+
+	virtual const char *authorize_hook(const char *name, sp_val *arguments) = 0;
+
+	/**
+	 * @brief Resolves a path inside the read boundary.
+	 *
+	 * @param path     Path as the model gave it.
+	 * @param refusal  Set when refused; NULL on entry.
+	 * @return The absolute path, or NULL with *refusal set.
+	 */
+
+	virtual const char *resolve_read_hook(const char *path, const char **refusal) = 0;
+
+	/**
+	 * @brief Resolves a path inside the write boundary.
+	 *
+	 * @param path     Path as the model gave it.
+	 * @param refusal  Set when refused; NULL on entry.
+	 * @return The absolute path, or NULL with *refusal set.
+	 */
+
+	virtual const char *resolve_write_hook(const char *path, const char **refusal) = 0;
+
+	/**
+	 * @brief Resolves a directory a command may start in; it need not exist.
+	 *
+	 * @param path     Absolute, normalised directory.
+	 * @param refusal  Set when refused; NULL on entry.
+	 * @return The absolute path, or NULL with *refusal set.
+	 */
+
+	virtual const char *resolve_workdir_hook(const char *path, const char **refusal) = 0;
+
+	/**
+	 * @brief Writes content after every policy check.
+	 *
+	 * @param path     Resolved absolute path.
+	 * @param content  Whole new content.
+	 * @param action   Tool that asks: "patch" or "write_file".
+	 * @return NULL on success, else the reason.
+	 */
+
+	virtual const char *write_file_hook(const char *path, const char *content,
+					    const char *action) = 0;
+
+	/**
+	 * @brief Deletes a file after every policy check.
+	 *
+	 * @param path    Resolved absolute path.
+	 * @param reason  Why the model deletes it.
+	 * @return NULL on success, else the reason.
+	 */
+
+	virtual const char *delete_file_hook(const char *path, const char *reason) = 0;
+
+	/**
+	 * @brief Authorises a command and runs the script that wraps it, sandboxed.
+	 *
+	 * @param command       Command as the model wrote it.
+	 * @param script        Shell script that runs it.
+	 * @param timeout       Limit of the whole run, in seconds.
+	 * @param output_chars  Cap on the output kept.
+	 * @return The outcome; NULL with an error pending.
+	 */
+
+	virtual CommandOutcome *run_command_hook(const char *command, const char *script,
+						 int64_t timeout, int64_t output_chars) = 0;
+
+	/**
+	 * @brief Reads public web evidence; called only when has_web() is true.
+	 *
+	 * @param name       "search_internet" or "fetch_url".
+	 * @param arguments  Dict of the call's arguments.
+	 * @param status     Set to the status of the operation; NULL on entry.
+	 * @return The text the model reads; NULL with an error pending.
+	 */
+
+	virtual const char *web_hook(const char *name, sp_val *arguments, const char **status);
+
+	/**
+	 * @brief Audit and evidence for one completed call; nothing by default.
+	 *
+	 * @param record  What the call did.
+	 */
+
+	virtual void after_tool_hook(ToolRecord *record);
+
+	/**
+	 * @brief Runs a whole call; called only when has_execute_tool() is true.
+	 *
+	 * @param state      The tool state.
+	 * @param call_id    The call's id.
+	 * @param name       Tool name.
+	 * @param arguments  Dict of the call's arguments.
+	 * @param available  Tools the model may call.
+	 * @param record     Set to the call's record; NULL on entry.
+	 * @return What the model reads; NULL with an error pending.
+	 */
+
+	virtual const char *execute_tool_hook(sp_val *state, const char *call_id,
+					      const char *name, sp_val *arguments,
+					      const Strv *available, ToolRecord **record);
 };
 
 #endif

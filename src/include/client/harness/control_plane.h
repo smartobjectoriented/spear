@@ -26,6 +26,7 @@
 #ifndef HARNESS_CONTROL_PLANE_H
 #define HARNESS_CONTROL_PLANE_H
 
+#include <client/agent/host.h>
 #include <common/sp.h>
 
 class CommandOutcome;
@@ -217,9 +218,8 @@ struct spear_host_state;
  * The three doors may be set or replaced after SpearHost::create().
  */
 
-class SpearHost {
+class SpearHost : public Host {
 public:
-	const char *workspace_root; /**< Directory relative paths and commands start from. */
 
 	/** Answers spear-capability; NULL when the turn has no external capability. */
 
@@ -233,13 +233,6 @@ public:
 
 	struct control_plane_door *status;
 
-	/**
-	 * Locale the sandboxed commands run under, so that a listing the core
-	 * makes itself is ordered the way the model's own `ls` would order it.
-	 * NULL when unknown.
-	 */
-
-	const char *collation_locale;
 
 	/**
 	 * Private: the ports, the mirror of the core's terminal session and
@@ -450,6 +443,25 @@ public:
 	 */
 
 	static void after_tool(SpearHost *self, ToolRecord *record);
+
+	bool has_web() const override;
+	bool has_execute_tool() const override;
+
+protected:
+	const char *authorize_hook(const char *name, sp_val *arguments) override;
+	const char *resolve_read_hook(const char *path, const char **refusal) override;
+	const char *resolve_write_hook(const char *path, const char **refusal) override;
+	const char *resolve_workdir_hook(const char *path, const char **refusal) override;
+	const char *write_file_hook(const char *path, const char *content,
+				    const char *action) override;
+	const char *delete_file_hook(const char *path, const char *reason) override;
+	CommandOutcome *run_command_hook(const char *command, const char *script,
+					 int64_t timeout, int64_t output_chars) override;
+	const char *web_hook(const char *name, sp_val *arguments, const char **status) override;
+	void after_tool_hook(ToolRecord *record) override;
+	const char *execute_tool_hook(sp_val *state, const char *call_id, const char *name,
+				      sp_val *arguments, const Strv *available,
+				      ToolRecord **record) override;
 };
 
 /**

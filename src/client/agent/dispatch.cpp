@@ -148,7 +148,7 @@ const char *dispatch_read_file(Host *host, sp_val *state, const char *call_id,
 	char *text;
 	bool ok;
 
-	resolved = host->get_resolve_read(path, &refusal);
+	resolved = host->resolve_read(path, &refusal);
 	if (!resolved && sp_err())
 		return NULL;
 	if (refusal && *refusal)
@@ -194,7 +194,7 @@ const char *dispatch_search_files(Host *host, sp_val *state, const char *call_id
 
 	if (!*where)
 		where = ".";
-	resolved = host->get_resolve_read(where, &refusal);
+	resolved = host->resolve_read(where, &refusal);
 	if (!resolved && sp_err())
 		return NULL;
 	if (refusal && *refusal)
@@ -237,7 +237,7 @@ static const char *host_write(void *ctx, const char *content)
 {
 	struct write_ctx *w = static_cast<struct write_ctx*>(ctx);
 
-	return w->host->get_write_file(w->resolved, content, w->action);
+	return w->host->write_file(w->resolved, content, w->action);
 }
 
 /**
@@ -264,7 +264,7 @@ const char *dispatch_patch(Host *host, sp_val *state, const char *call_id,
 	bool changed = false;
 	char *text;
 
-	resolved = host->get_resolve_write(path, &refusal);
+	resolved = host->resolve_write(path, &refusal);
 	if (!resolved && sp_err())
 		return NULL;
 	if (refusal && *refusal)
@@ -310,7 +310,7 @@ const char *dispatch_write_file(Host *host, sp_val *state, const char *call_id,
 	bool written = false;
 	char *text;
 
-	resolved = host->get_resolve_write(path, &refusal);
+	resolved = host->resolve_write(path, &refusal);
 	if (!resolved && sp_err())
 		return NULL;
 	if (refusal && *refusal)
@@ -354,13 +354,13 @@ const char *dispatch_delete_file(Host *host, sp_val *state, const char *call_id,
 	const char *resolved, *refusal, *failure;
 	char *text;
 
-	resolved = host->get_resolve_write(path, &refusal);
+	resolved = host->resolve_write(path, &refusal);
 	if (!resolved && sp_err())
 		return NULL;
 	if (refusal && *refusal)
 		return refused("delete_file", args, call_id, refusal, record);
 
-	failure = host->get_delete_file(resolved, arg_text(args, "reason", ""));
+	failure = host->delete_file(resolved, arg_text(args, "reason", ""));
 	if (!failure && sp_err())
 		return NULL;
 	if (failure && *failure) {
@@ -471,7 +471,7 @@ const char *dispatch_terminal(Host *host, sp_val *state, const char *call_id,
 		if (!refusal) {
 			char *target = sp_path_join(start, sp_path_expanduser(workdir), NULL);
 
-			if (!host->get_resolve_workdir(sp_path_normpath(target), &refusal) &&
+			if (!host->resolve_workdir(sp_path_normpath(target), &refusal) &&
 			    sp_err())
 				return NULL;
 		}
@@ -506,7 +506,7 @@ const char *dispatch_terminal(Host *host, sp_val *state, const char *call_id,
 		env_key = causal_fingerprint(carried);
 
 	script = tools_session_script(command, cwd, carried, timeout, start);
-	outcome = host->get_run_command(command, script, timeout + 15,
+	outcome = host->run_command(command, script, timeout + 15,
 				   TOOLS_MAX_OUTPUT_CHARS + 30000);
 	if (!outcome)
 		return NULL;
@@ -569,10 +569,10 @@ static const char *web(Host *host, const char *call_id, const char *name, sp_val
 
 	if (extra || !spv_is_str(value) || !*sp_strip(spv_as_str(value)))
 		return refused(name, args, call_id, "invalid read-only web arguments", record);
-	if (!host->web)
+	if (!host->has_web())
 		return refused(name, args, call_id, "web access unavailable", record);
 
-	text = host->get_web(name, args, &status);
+	text = host->web(name, args, &status);
 	if (!text)
 		return NULL;
 	if (!status)
@@ -809,7 +809,7 @@ const char *dispatch_execute(Host *host, sp_val *state, const char *call_id,
 
 	*record = NULL;
 
-	if (host->execute_tool) {
+	if (host->has_execute_tool()) {
 		/*
 		 * The host owns the whole call: authorisation, execution and the
 		 * record. A prepared seam toward router-executed coding calls; no
@@ -817,7 +817,7 @@ const char *dispatch_execute(Host *host, sp_val *state, const char *call_id,
 		 * authoritative.
 		 */
 
-		text = host->get_execute_tool(state, call_id, name, arguments, available, record);
+		text = host->execute_tool(state, call_id, name, arguments, available, record);
 		if (!text)
 			return NULL;
 	} else {
@@ -832,12 +832,12 @@ const char *dispatch_execute(Host *host, sp_val *state, const char *call_id,
 			text = tools_tool_error(message, NULL);
 			*record = ToolRecord::create(call_id, name, arguments, text, false);
 			(*record)->refused = true;
-			host->get_after_tool(*record);
+			host->after_tool(*record);
 
 			return sp_err() ? NULL : text;
 		}
 
-		refusal = host->get_authorize(name, arguments);
+		refusal = host->authorize(name, arguments);
 		if (!refusal && sp_err())
 			return NULL;
 
@@ -858,7 +858,7 @@ const char *dispatch_execute(Host *host, sp_val *state, const char *call_id,
 		(*record)->result = bounded;
 	}
 
-	host->get_after_tool(*record);
+	host->after_tool(*record);
 	if (sp_err())
 		return NULL;
 

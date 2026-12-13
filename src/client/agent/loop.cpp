@@ -333,7 +333,7 @@ static int run_calls(struct run *run, ToolCallGuardrailController *guard, sp_val
 				*halt = blocked;
 			record = ToolRecord::create(id, name, arguments, output, false);
 			record->refused = true;
-			opts->host->get_after_tool(record);
+			opts->host->after_tool(record);
 			if (sp_err())
 				return -1;
 		} else {

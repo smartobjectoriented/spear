@@ -161,7 +161,6 @@ struct spear_host_state {
 	const char *session_cwd;      /**< Where a command without workdir starts. */
 	const char *session_last;     /**< Where the last command finished. */
 	const char *deleting;         /**< Path the delete_file call being authorised asked for. */
-	Host *view;            /**< The interface handed to the core. */
 };
 
 /**
@@ -433,95 +432,93 @@ static int follow(SpearHost *self, ToolRecord *record)
  * @brief Host adapter of SpearHost::authorize().
  */
 
-static const char *view_authorize(void *self, const char *name, sp_val *arguments)
+const char *SpearHost::authorize_hook(const char *name, sp_val *arguments)
 {
-	return (static_cast<SpearHost*>(self))->authorize(name, arguments);
+	return this->authorize(name, arguments);
 }
 
 /**
  * @brief Host adapter of SpearHost::resolve_read().
  */
 
-static const char *view_resolve_read(void *self, const char *path, const char **refusal)
+const char *SpearHost::resolve_read_hook(const char *path, const char **refusal)
 {
-	return (static_cast<SpearHost*>(self))->resolve_read(path, refusal);
+	return this->resolve_read(path, refusal);
 }
 
 /**
  * @brief Host adapter of SpearHost::resolve_write().
  */
 
-static const char *view_resolve_write(void *self, const char *path, const char **refusal)
+const char *SpearHost::resolve_write_hook(const char *path, const char **refusal)
 {
-	return (static_cast<SpearHost*>(self))->resolve_write(path, refusal);
+	return this->resolve_write(path, refusal);
 }
 
 /**
  * @brief Host adapter of SpearHost::resolve_workdir().
  */
 
-static const char *view_resolve_workdir(void *self, const char *path, const char **refusal)
+const char *SpearHost::resolve_workdir_hook(const char *path, const char **refusal)
 {
-	return (static_cast<SpearHost*>(self))->resolve_workdir(path, refusal);
+	return this->resolve_workdir(path, refusal);
 }
 
 /**
  * @brief Host adapter of SpearHost::write_file().
  */
 
-static const char *view_write_file(void *self, const char *path, const char *content,
-				   const char *action)
+const char *SpearHost::write_file_hook(const char *path, const char *content, const char *action)
 {
-	return SpearHost::write_file(static_cast<SpearHost*>(self), path, content, action);
+	return SpearHost::write_file(this, path, content, action);
 }
 
 /**
  * @brief Host adapter of SpearHost::delete_file().
  */
 
-static const char *view_delete_file(void *self, const char *path, const char *reason)
+const char *SpearHost::delete_file_hook(const char *path, const char *reason)
 {
-	return SpearHost::delete_file(static_cast<SpearHost*>(self), path, reason);
+	return SpearHost::delete_file(this, path, reason);
 }
 
 /**
  * @brief Host adapter of SpearHost::run_command().
  */
 
-static CommandOutcome *view_run_command(void *self, const char *command,
-						const char *script, int64_t timeout,
-						int64_t output_chars)
+CommandOutcome *SpearHost::run_command_hook(const char *command, const char *script,
+					    int64_t timeout, int64_t output_chars)
 {
-	return SpearHost::run_command(static_cast<SpearHost*>(self), command, script, timeout, output_chars);
+	return SpearHost::run_command(this, command, script, timeout, output_chars);
 }
 
 /**
  * @brief Host adapter of SpearHost::web().
  */
 
-static const char *view_web(void *self, const char *name, sp_val *arguments, const char **status)
+const char *SpearHost::web_hook(const char *name, sp_val *arguments, const char **status)
 {
-	return SpearHost::web(static_cast<SpearHost*>(self), name, arguments, status);
+	return SpearHost::web(this, name, arguments, status);
 }
 
 /**
  * @brief Host adapter of SpearHost::after_tool().
  */
 
-static void view_after_tool(void *self, ToolRecord *record)
+void SpearHost::after_tool_hook(ToolRecord *record)
 {
-	SpearHost::after_tool(static_cast<SpearHost*>(self), record);
+	SpearHost::after_tool(this, record);
 }
 
 /**
  * @brief Host adapter of SpearHost::execute_tool().
  */
 
-static const char *view_execute_tool(void *self, Host *host, sp_val *state,
-				     const char *call_id, const char *name, sp_val *arguments,
-				     const Strv *available, ToolRecord **record)
+const char *SpearHost::execute_tool_hook(sp_val *state, const char *call_id, const char *name,
+					 sp_val *arguments, const Strv *available,
+					 ToolRecord **record)
 {
-	return SpearHost::execute_tool(static_cast<SpearHost*>(self), host, state, call_id, name, arguments, available,
+	return SpearHost::execute_tool(this, this, state, call_id, name, arguments, available,
 				       record);
 }
 
@@ -534,7 +531,7 @@ static const char *view_execute_tool(void *self, Host *host, sp_val *state,
 
 SpearHost *SpearHost::create(const struct spear_host_opts *opts)
 {
-	SpearHost *self = SP_NEW(SpearHost);
+	SpearHost *self = new SpearHost();
 	struct spear_host_state *state = SP_NEW(struct spear_host_state);
 
 	state->ports = *opts;
@@ -555,8 +552,7 @@ SpearHost *SpearHost::create(const struct spear_host_opts *opts)
 /**
  * @brief Gives the host as the interface the coding core calls.
  *
- * The same Host on every call, with self pointing at @p self. Its
- * execute_tool member is NULL unless an execution port was supplied.
+ * A SpearHost is a Host: the view is the host itself.
  *
  * @param self  Host.
  * @return The host view.
@@ -564,29 +560,7 @@ SpearHost *SpearHost::create(const struct spear_host_opts *opts)
 
 Host *SpearHost::as_host(SpearHost *self)
 {
-	struct spear_host_state *state = self->state;
-	Host *view = state->view;
-
-	if (!view) {
-		view = SP_NEW(Host);
-		view->self = self;
-		view->authorize = view_authorize;
-		view->resolve_read = view_resolve_read;
-		view->resolve_write = view_resolve_write;
-		view->resolve_workdir = view_resolve_workdir;
-		view->write_file = view_write_file;
-		view->delete_file = view_delete_file;
-		view->run_command = view_run_command;
-		view->web = view_web;
-		view->after_tool = view_after_tool;
-		view->execute_tool = state->ports.execute_tool ? view_execute_tool : NULL;
-		state->view = view;
-	}
-
-	view->workspace_root = self->workspace_root;
-	view->collation_locale = self->collation_locale;
-
-	return view;
+	return self;
 }
 
 /**
@@ -599,10 +573,7 @@ Host *SpearHost::as_host(SpearHost *self)
 
 SpearHost *SpearHost::from_host(Host *host)
 {
-	if (!host || host->authorize != view_authorize)
-		return NULL;
-
-	return static_cast<SpearHost*>(host->self);
+	return dynamic_cast<SpearHost *>(host);
 }
 
 /**
@@ -974,4 +945,26 @@ void SpearHost::after_tool(SpearHost *self, ToolRecord *record)
 	}
 
 	ports->record(ports->record_ctx, record);
+}
+
+/**
+ * @brief Whether the host reads web evidence: always, through its web port.
+ *
+ * @return true.
+ */
+
+bool SpearHost::has_web() const
+{
+	return true;
+}
+
+/**
+ * @brief Whether the host owns whole calls: when an execution port was supplied.
+ *
+ * @return true with an execute_tool port.
+ */
+
+bool SpearHost::has_execute_tool() const
+{
+	return this->state->ports.execute_tool != NULL;
 }

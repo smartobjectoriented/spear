@@ -14,15 +14,35 @@ struct fake {
 };
 
 /**
+ * @brief A host over a fake: every door answers from the fake's script.
+ */
+
+class FakeHost : public Host {
+public:
+	struct fake *f; /**< The fake behind the host. */
+
+protected:
+	const char *authorize_hook(const char *name, sp_val *arguments) override;
+	const char *resolve_read_hook(const char *path, const char **refusal) override;
+	const char *resolve_write_hook(const char *path, const char **refusal) override;
+	const char *resolve_workdir_hook(const char *path, const char **refusal) override;
+	const char *write_file_hook(const char *path, const char *content,
+				    const char *action) override;
+	const char *delete_file_hook(const char *path, const char *reason) override;
+	CommandOutcome *run_command_hook(const char *command, const char *script,
+					 int64_t timeout, int64_t output_chars) override;
+	void after_tool_hook(ToolRecord *record) override;
+};
+
+/**
  * @brief Refuses write_file as a read-only turn would.
  *
- * @param self       The fake.
  * @param name       Tool name.
  * @param arguments  Arguments.
  * @return The refusal, or NULL.
  */
 
-static const char *fake_authorize(void *self, const char *name, sp_val *arguments)
+const char *FakeHost::authorize_hook(const char *name, sp_val *arguments)
 {
 	return sp_streq(name, "write_file") ? "read-only turn" : NULL;
 }
@@ -30,13 +50,12 @@ static const char *fake_authorize(void *self, const char *name, sp_val *argument
 /**
  * @brief Resolves every path under /tmp.
  *
- * @param self     The fake.
  * @param path     Path given.
  * @param refusal  Receives NULL.
  * @return The path under /tmp.
  */
 
-static const char *fake_resolve_read(void *self, const char *path, const char **refusal)
+const char *FakeHost::resolve_read_hook(const char *path, const char **refusal)
 {
 	return sp_cat("/tmp/", path, NULL);
 }
@@ -44,13 +63,12 @@ static const char *fake_resolve_read(void *self, const char *path, const char **
 /**
  * @brief Refuses /etc, resolves the rest under /tmp.
  *
- * @param self     The fake.
  * @param path     Path given.
  * @param refusal  Receives "outside" for /etc.
  * @return The path, or NULL when refused.
  */
 
-static const char *fake_resolve_write(void *self, const char *path, const char **refusal)
+const char *FakeHost::resolve_write_hook(const char *path, const char **refusal)
 {
 	if (sp_startswith(path, "/etc")) {
 		*refusal = "outside";
@@ -64,13 +82,12 @@ static const char *fake_resolve_write(void *self, const char *path, const char *
 /**
  * @brief Accepts every directory.
  *
- * @param self     The fake.
  * @param path     Directory.
  * @param refusal  Receives NULL.
  * @return path.
  */
 
-static const char *fake_resolve_workdir(void *self, const char *path, const char **refusal)
+const char *FakeHost::resolve_workdir_hook(const char *path, const char **refusal)
 {
 	return path;
 }
@@ -78,15 +95,13 @@ static const char *fake_resolve_workdir(void *self, const char *path, const char
 /**
  * @brief Pretends to write.
  *
- * @param self     The fake.
  * @param path     File.
  * @param content  Content.
  * @param action   Tool.
  * @return NULL.
  */
 
-static const char *fake_write_file(void *self, const char *path, const char *content,
-				   const char *action)
+const char *FakeHost::write_file_hook(const char *path, const char *content, const char *action)
 {
 	return NULL;
 }
@@ -94,13 +109,12 @@ static const char *fake_write_file(void *self, const char *path, const char *con
 /**
  * @brief Pretends to delete.
  *
- * @param self    The fake.
  * @param path    File.
  * @param reason  Why.
  * @return NULL.
  */
 
-static const char *fake_delete_file(void *self, const char *path, const char *reason)
+const char *FakeHost::delete_file_hook(const char *path, const char *reason)
 {
 	return NULL;
 }
@@ -108,7 +122,6 @@ static const char *fake_delete_file(void *self, const char *path, const char *re
 /**
  * @brief A command that printed "hi" and finished in /tmp.
  *
- * @param self          The fake.
  * @param command       Command.
  * @param script        Script.
  * @param timeout       Seconds.
@@ -116,9 +129,10 @@ static const char *fake_delete_file(void *self, const char *path, const char *re
  * @return The outcome.
  */
 
-static CommandOutcome *fake_run_command(void *self, const char *command,
-						const char *script, int64_t timeout,
-						int64_t output_chars)
+CommandOutcome *FakeHost::run_command_hook(const char *command,
+					   const char *script,
+					   int64_t timeout,
+					   int64_t output_chars)
 {
 	return CommandOutcome::create("ok", TOOLS_MARK "\nexit 0\nsize 3\ncwd /tmp\n" TOOLS_MARK
 				   "\nhi\n", NULL, NULL);
@@ -127,13 +141,12 @@ static CommandOutcome *fake_run_command(void *self, const char *command,
 /**
  * @brief Counts the records.
  *
- * @param self    The fake.
  * @param record  Record of the call.
  */
 
-static void fake_after_tool(void *self, ToolRecord *record)
+void FakeHost::after_tool_hook(ToolRecord *record)
 {
-	struct fake *f = static_cast<struct fake*>(self);
+	struct fake *f = this->f;
 
 	f->records++;
 	f->last = record;
@@ -148,18 +161,10 @@ static void fake_after_tool(void *self, ToolRecord *record)
 
 static Host *fake_host(struct fake *f)
 {
-	Host *h = SP_NEW(Host);
+	FakeHost *h = new FakeHost();
 
-	h->self = f;
+	h->f = f;
 	h->workspace_root = "/tmp";
-	h->authorize = fake_authorize;
-	h->resolve_read = fake_resolve_read;
-	h->resolve_write = fake_resolve_write;
-	h->resolve_workdir = fake_resolve_workdir;
-	h->write_file = fake_write_file;
-	h->delete_file = fake_delete_file;
-	h->run_command = fake_run_command;
-	h->after_tool = fake_after_tool;
 
 	return h;
 }

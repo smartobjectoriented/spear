@@ -73,9 +73,9 @@ ToolRecord *ToolRecord::create(const char *call_id, const char *name, sp_val *ar
  *         NULL is also returned with an error pending: test sp_err().
  */
 
-const char *Host::get_authorize(const char *name, sp_val *arguments)
+const char *Host::authorize(const char *name, sp_val *arguments)
 {
-	return this->authorize(this->self, name, arguments);
+	return this->authorize_hook(name, arguments);
 }
 
 /**
@@ -87,11 +87,11 @@ const char *Host::get_authorize(const char *name, sp_val *arguments)
  * @return The absolute path; NULL when refused or with an error pending.
  */
 
-const char *Host::get_resolve_read(const char *path, const char **refusal)
+const char *Host::resolve_read(const char *path, const char **refusal)
 {
 	*refusal = NULL;
 
-	return this->resolve_read(this->self, path, refusal);
+	return this->resolve_read_hook(path, refusal);
 }
 
 /**
@@ -103,11 +103,11 @@ const char *Host::get_resolve_read(const char *path, const char **refusal)
  * @return The absolute path; NULL when refused or with an error pending.
  */
 
-const char *Host::get_resolve_write(const char *path, const char **refusal)
+const char *Host::resolve_write(const char *path, const char **refusal)
 {
 	*refusal = NULL;
 
-	return this->resolve_write(this->self, path, refusal);
+	return this->resolve_write_hook(path, refusal);
 }
 
 /**
@@ -118,11 +118,11 @@ const char *Host::get_resolve_write(const char *path, const char **refusal)
  * @return The absolute path; NULL when refused or with an error pending.
  */
 
-const char *Host::get_resolve_workdir(const char *path, const char **refusal)
+const char *Host::resolve_workdir(const char *path, const char **refusal)
 {
 	*refusal = NULL;
 
-	return this->resolve_workdir(this->self, path, refusal);
+	return this->resolve_workdir_hook(path, refusal);
 }
 
 /**
@@ -135,9 +135,9 @@ const char *Host::get_resolve_workdir(const char *path, const char **refusal)
  *         error pending: test sp_err().
  */
 
-const char *Host::get_write_file(const char *path, const char *content, const char *action)
+const char *Host::write_file(const char *path, const char *content, const char *action)
 {
-	return this->write_file(this->self, path, content, action);
+	return this->write_file_hook(path, content, action);
 }
 
 /**
@@ -149,9 +149,9 @@ const char *Host::get_write_file(const char *path, const char *content, const ch
  *         error pending: test sp_err().
  */
 
-const char *Host::get_delete_file(const char *path, const char *reason)
+const char *Host::delete_file(const char *path, const char *reason)
 {
-	return this->delete_file(this->self, path, reason);
+	return this->delete_file_hook(path, reason);
 }
 
 /**
@@ -164,10 +164,10 @@ const char *Host::get_delete_file(const char *path, const char *reason)
  * @return The outcome; NULL with an error pending.
  */
 
-CommandOutcome *Host::get_run_command(const char *command, const char *script,
+CommandOutcome *Host::run_command(const char *command, const char *script,
 					      int64_t timeout, int64_t output_chars)
 {
-	return this->run_command(this->self, command, script, timeout, output_chars);
+	return this->run_command_hook(command, script, timeout, output_chars);
 }
 
 /**
@@ -181,11 +181,11 @@ CommandOutcome *Host::get_run_command(const char *command, const char *script,
  * @return The text the model reads; NULL with an error pending.
  */
 
-const char *Host::get_web(const char *name, sp_val *arguments, const char **status)
+const char *Host::web(const char *name, sp_val *arguments, const char **status)
 {
 	*status = NULL;
 
-	return this->web(this->self, name, arguments, status);
+	return this->web_hook(name, arguments, status);
 }
 
 /**
@@ -196,9 +196,9 @@ const char *Host::get_web(const char *name, sp_val *arguments, const char **stat
  * @param record  Record of the call.
  */
 
-void Host::get_after_tool(ToolRecord *record)
+void Host::after_tool(ToolRecord *record)
 {
-	this->after_tool(this->self, record);
+	this->after_tool_hook(record);
 }
 
 /**
@@ -215,12 +215,76 @@ void Host::get_after_tool(ToolRecord *record)
  * @return What the model reads; NULL with an error pending.
  */
 
-const char *Host::get_execute_tool(sp_val *state, const char *call_id, const char *name,
+const char *Host::execute_tool(sp_val *state, const char *call_id, const char *name,
 				   sp_val *arguments, const Strv *available,
 				   ToolRecord **record)
 {
 	*record = NULL;
 
-	return this->execute_tool(this->self, this, state, call_id, name, arguments, available,
+	return this->execute_tool_hook(state, call_id, name, arguments, available,
 				  record);
+}
+
+/**
+ * @brief Whether the host reads web evidence.
+ *
+ * @return false: a host reads none unless it says so.
+ */
+
+bool Host::has_web() const
+{
+	return false;
+}
+
+/**
+ * @brief Whether the host owns whole calls.
+ *
+ * @return false: the core keeps the authorise-then-handler path.
+ */
+
+bool Host::has_execute_tool() const
+{
+	return false;
+}
+
+/**
+ * @brief Reads no web evidence: has_web() is false.
+ *
+ * @param name       Ignored.
+ * @param arguments  Ignored.
+ * @param status     Ignored.
+ * @return NULL with a NotImplementedError pending.
+ */
+
+const char *Host::web_hook(const char *name, sp_val *arguments, const char **status)
+{
+	return static_cast<const char *>(sp_raise(&NotImplementedError, "the host reads no web evidence"));
+}
+
+/**
+ * @brief Keeps no audit of its own.
+ *
+ * @param record  Ignored.
+ */
+
+void Host::after_tool_hook(ToolRecord *record)
+{
+}
+
+/**
+ * @brief Runs no whole call: has_execute_tool() is false.
+ *
+ * @param state      Ignored.
+ * @param call_id    Ignored.
+ * @param name       Ignored.
+ * @param arguments  Ignored.
+ * @param available  Ignored.
+ * @param record     Ignored.
+ * @return NULL with a NotImplementedError pending.
+ */
+
+const char *Host::execute_tool_hook(sp_val *state, const char *call_id, const char *name,
+				    sp_val *arguments, const Strv *available, ToolRecord **record)
+{
+	return static_cast<const char *>(sp_raise(&NotImplementedError, "the host runs no whole call"));
 }

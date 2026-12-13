@@ -191,10 +191,70 @@ def print_spear_heading():
         print(f"\n{colors[3]}◆ SPEAR{C_RST}", flush=True)
 
 
+# The operator's typed line arrives through the terminal's line discipline,
+# which in canonical mode delivers at most N_TTY_BUF_SIZE/2 bytes (4095 on
+# Linux) per line and silently discards the rest. Readline assembles the
+# line itself, so canonical mode's buffer is a cap nothing here needs.
+# Clearing ICANON on the pty removes the cap; bracketed paste, editing and
+# history all live above the line discipline and are untouched. The flag is
+# cleared only around the read and restored immediately after it returns or
+# raises, so SPEAR's work and any subprocess it launches never inherit a
+# noncanonical tty.
+
+def _uncapped_input_line(prompt):
+    """Capture one input line with the canonical line-length cap removed.
+
+    GNU readline assembles the line itself and reads with VMIN/VTIME, so
+    it does not need the line discipline's line buffer -- which in Linux
+    canonical mode delivers at most 4095 bytes and discards the rest of
+    a longer line silently. setcbreak clears ICANON and leaves VMIN/VTIME
+    at readline's values, which is exactly the mode readline prefers.
+    Ctrl+D no longer ends an empty line at the kernel; readline reports
+    end-of-file on it itself, as it already did for non-empty lines.
+
+    The cap is lifted only for the duration of this one capture -- the
+    whole bracketed/unbracketed paste slurp included -- and the exact
+    original attrs are restored in a finally as soon as input returns or
+    raises, including on Ctrl-C and EOF. If setting cbreak fails the
+    captured attrs are restored anyway and the plain read runs as before,
+    with the canonical cap intact.
+    """
+    import termios
+    import tty
+
+    fd = sys.stdin.fileno()
+
+    if not sys.stdin.isatty():
+        return _capture_user_input(prompt)
+
+    attrs = None
+    try:
+        attrs = termios.tcgetattr(fd)
+        tty.setcbreak(fd)
+    except (ValueError, OSError):
+        # Not a pty we may control, or cbreak refused: if attrs were
+        # captured, restore them; the canonical cap then stays, as it
+        # always did.
+        if attrs is not None:
+            try:
+                termios.tcsetattr(fd, termios.TCSANOW, attrs)
+            except (ValueError, OSError):
+                pass
+
+    try:
+        return _capture_user_input(prompt)
+    finally:
+        if attrs is not None:
+            try:
+                termios.tcsetattr(fd, termios.TCSANOW, attrs)
+            except (ValueError, OSError):
+                pass
+
+
 def read_user_input(legacy_prompt):
     """Keep input capture and display separate from the submitted text."""
     with operator_prompt(legacy_prompt) as prompt:
-        text = _capture_user_input(prompt)
+        text = _uncapped_input_line(prompt)
     n = text.count("\n") + 1
     if n > 1:
         notice = f"  ({n} lines pasted)"

@@ -135,9 +135,10 @@ Authoritative standards
    * - Flag / variable
      - Meaning
    * - ``--standard-embed-model`` · ``SPEAR_STANDARD_EMBED_MODEL``
-     - embedding model for ``/standard`` indexes
+     - embedding model for ``/standard`` indexes (default ``BAAI/bge-m3``;
+       ``--embed-model`` on the command wins)
    * - ``--standard-embed-revision`` · ``SPEAR_STANDARD_EMBED_REVISION``
-     - its pinned revision (required with the model)
+     - its revision (default: the cached one; ``--embed-revision`` wins)
    * - ``--standard-embed-device`` · ``SPEAR_STANDARD_EMBED_DEVICE``
      - ``cpu`` (default) or ``cuda``, for a local build
    * - ``--standard-embed-remote`` · ``SPEAR_STANDARD_EMBED_REMOTE``
@@ -145,10 +146,15 @@ Authoritative standards
    * - ``SPEAR_STANDARDS_ROOT``
      - the normative store
 
+None of these is needed: ``/standard ingest`` and ``/standard rebuild`` take
+``--offload``, ``--local``, ``--embed-model`` and ``--embed-revision``
+(``/standard help rebuild``), and the defaults cover the usual case.
+
 .. warning::
 
-   ``SPEAR_STANDARD_EMBED_REMOTE`` sends document text to another host. It is
-   for public specifications. A licensed document is embedded locally.
+   ``--offload`` and ``SPEAR_STANDARD_EMBED_REMOTE`` send document text to
+   another host.  A licensed document goes there only with ``--offload`` on
+   the command.
 
 Permissions and execution
 *************************

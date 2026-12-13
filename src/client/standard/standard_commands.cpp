@@ -10,6 +10,7 @@
 #include <common/sp_fs.h>
 #include <common/sp_shlex.h>
 #include <common/sp_time.h>
+#include <client/retrieval/embedding.h>
 #include <client/standard/standard_approval_history.h>
 #include <client/standard/standard_crossrefs.h>
 #include <client/standard/standard_ingest.h>
@@ -837,30 +838,107 @@ Vec *StandardOperator::bound_names()
 	return names;
 }
 
+/** The embedding options ingest and rebuild take. */
+#define EMBED_OPTIONS_USAGE \
+	"[--offload [<host>]] [--local] [--embed-model <model>] [--embed-revision <revision>]"
+
+/** What the embedding options mean, for the help of ingest and rebuild. */
+#define EMBED_OPTIONS_HELP \
+	"\n" \
+	"Embedding (the vector index; without one, search is lexical):\n" \
+	"  --offload [<host>]   embed on the GPU host: the one the corpora use\n" \
+	"                       (client/active-embed-remote.conf) unless <host>\n" \
+	"                       names another. For a LICENSED_STANDARD this is also\n" \
+	"                       your consent to send its text there; it is recorded.\n" \
+	"  --local              embed on this machine instead.\n" \
+	"  --embed-model <m>    the model (default BAAI/bge-m3).\n" \
+	"  --embed-revision <r> its revision (default: the one the local model\n" \
+	"                       cache holds; the GPU host must resolve the same).\n" \
+	"Without --offload or --local, the vector index is not built and the\n" \
+	"report says why."
+
 /** Every operator action, with the arguments it takes. */
 
 static const struct standard_commands_action standard_actions[] = {
-	{ "list", "" },
+	{ "list", "", "the ingested documents and revisions",
+	  "Lists every ingested document and revision, with the parameters it was\n"
+	  "ingested with (origin, extractor, retrieval mode)." },
 	{ "ingest", "<pdf> --id <id> --revision <revision> [--retain-pdf] "
-		    "[--origin LICENSED_STANDARD|PUBLIC] [--allow-offload]" },
-	{ "use", "<id> <revision>" },
-	{ "add", "<id> <revision>" },
-	{ "drop", "<id>" },
-	{ "status", "" },
-	{ "rebuild", "[<id> <revision>] [--allow-offload]" },
-	{ "retrieval", "[<id> <revision>] [lexical|vector|hybrid] [--completion <n>]" },
-	{ "unbind", "" },
-	{ "verify", "[<id> <revision>]" },
-	{ "candidates", "[<id> <revision>]" },
-	{ "promote-candidate", "<id> <revision> <candidate-id>" },
-	{ "approve", "<id> <revision> [<reviewer>]" },
+		    "[--origin LICENSED_STANDARD|PUBLIC] " EMBED_OPTIONS_USAGE,
+	  "extract a PDF and build its indexes",
+	  "Extracts the PDF into canonical units (sections, requirements, tables),\n"
+	  "then builds the lexical index, the cross references and, when asked, the\n"
+	  "vector index. Ingesting a revision already in the store replaces its\n"
+	  "corpus: to rebuild indexes only, use /standard rebuild.\n"
+	  "\n"
+	  "  --id <id>, --revision <revision>\n"
+	  "                       how the document is named afterwards, e.g.\n"
+	  "                       --id ANSI-VITA-49.2 --revision 2017-R2024.\n"
+	  "  --origin <origin>    LICENSED_STANDARD (the default) or PUBLIC. A\n"
+	  "                       licensed text leaves this machine only with\n"
+	  "                       --offload, and stays out of images.\n"
+	  "  --retain-pdf         keep the original PDF in the store.\n"
+	  EMBED_OPTIONS_HELP "\n"
+	  "\n"
+	  "Example:\n"
+	  "  /standard ingest ~/vita492.pdf --id ANSI-VITA-49.2 --revision 2017-R2024 --offload" },
+	{ "use", "<id> <revision>", "bind a document to the session",
+	  "Binds the document: normative answers cite it, and only it, until\n"
+	  "/standard unbind. Companions bound with /standard add are dropped." },
+	{ "add", "<id> <revision>", "bind another document beside the active one",
+	  "Binds a companion beside the active document, e.g. an architecture\n"
+	  "manual beside the specification that refers to it. /standard drop removes it." },
+	{ "drop", "<id>", "remove a companion",
+	  "Removes the companion <id>; the active document stays bound." },
+	{ "status", "", "what is bound, and the state of its indexes",
+	  "Reports the bound document and its companions, the state of each index\n"
+	  "(lexical, cross references, vector), and how it is searched." },
+	{ "rebuild", "[<id> <revision>] " EMBED_OPTIONS_USAGE,
+	  "rebuild the indexes without extracting again",
+	  "Rebuilds the lexical index, the cross references and, when asked, the\n"
+	  "vector index of a document (the bound one when none is named). The\n"
+	  "corpus, its reviews and approvals are left as they are.\n"
+	  EMBED_OPTIONS_HELP "\n"
+	  "\n"
+	  "Example:\n"
+	  "  /standard rebuild ANSI-VITA-49.2 2017-R2024 --offload\n"
+	  "  /standard retrieval ANSI-VITA-49.2 2017-R2024 hybrid" },
+	{ "retrieval", "[<id> <revision>] [lexical|vector|hybrid] [--completion <n>]",
+	  "show or set how a document is searched",
+	  "Without a mode, shows how the document is searched. With one, records it\n"
+	  "in the document: lexical (words), vector (meaning, needs the vector\n"
+	  "index) or hybrid (both). --completion <n> sets how many neighbouring\n"
+	  "units complete a piece of evidence." },
+	{ "unbind", "", "bind nothing", "Clears the binding, companions included." },
+	{ "verify", "[<id> <revision>]", "check a document in full",
+	  "Rehashes every unit and recomputes every index fingerprint, then checks\n"
+	  "the contents table; the bound document when none is named." },
+	{ "candidates", "[<id> <revision>]", "alternative extractions of a document",
+	  "Lists the candidate extractions held beside the promoted corpus." },
+	{ "promote-candidate", "<id> <revision> <candidate-id>",
+	  "make a candidate the corpus that answers",
+	  "Replaces the corpus by the candidate <candidate-id> and rebuilds what\n"
+	  "depends on it." },
+	{ "approve", "<id> <revision> [<reviewer>]", "record human validation",
+	  "Records that a person reviewed the extraction of the document." },
 	{ "approve-bitfield", "<id> <revision> <candidate-id> <verdict> <role,role,...> "
 			      "[--accept-link <link-id>[=ROLE]] [--decline-link <link-id>] "
-			      "[<packet-identity>]" },
-	{ "approval-history", "<id> <revision> [<candidate-id>]" },
-	{ "migrate-approval-history", "<id> <revision> [--apply]" },
-	{ "build-structure", "[<id> <revision>]" },
-	{ NULL, NULL },
+			      "[<packet-identity>]",
+	  "approve one candidate structure",
+	  "Records a person's verdict on a candidate register map, with the role of\n"
+	  "each field. spear-standard structure-review prints this command ready to\n"
+	  "run." },
+	{ "approval-history", "<id> <revision> [<candidate-id>]", "the recorded approvals",
+	  "Shows the recorded approval decisions, and whether they agree with the\n"
+	  "active approvals." },
+	{ "migrate-approval-history", "<id> <revision> [--apply]",
+	  "carry approvals over to the current format",
+	  "Plans the migration of the approval history to the current format;\n"
+	  "--apply carries it out." },
+	{ "build-structure", "[<id> <revision>]", "build the structure registry",
+	  "Builds the registry standard.get_structure reads from the approved\n"
+	  "candidate structures, and only those." },
+	{ NULL, NULL, NULL, NULL },
 };
 
 /**
@@ -912,6 +990,43 @@ Strv *standard_commands_standard_help_lines(void)
 	}
 
 	return lines;
+}
+
+/**
+ * @brief Gives the help of `/standard`, or of one of its actions.
+ *
+ * @param name  The action; NULL for the list of every action.
+ * @return The text; NULL with a pending error when no action has that name.
+ * @exception StandardCommandError when no action has that name.
+ */
+
+char *standard_commands_standard_help(const char *name)
+{
+	Strv *lines = Strv::create();
+	const struct standard_commands_action *a;
+
+	if (!name) {
+		lines->push(standard_commands_standard_usage());
+		lines->push("");
+
+		for (a = standard_actions; a->name; a++)
+			lines->push(sp_fmt("  %-26s %s", a->name, a->summary));
+
+		lines->push("");
+		lines->push("'/standard help <action>' or '/standard <action> --help' describes one.");
+
+		return sp_join("\n", lines);
+	}
+
+	for (a = standard_actions; a->name && !sp_streq(a->name, name); a++)
+		;
+
+	if (!a->name)
+		return static_cast<char*>(sp_raise(&StandardCommandError, "no /standard action %s; %s",
+						   name, standard_commands_standard_usage()));
+
+	return sp_fmt("/standard %s%s%s\n\n%s", a->name, *a->arguments ? " " : "", a->arguments,
+		      a->help);
 }
 
 /**
@@ -992,6 +1107,70 @@ char *standard_commands_retrieval_summary(StandardStore *store,
 	return sp_fmt("%s, completion %lld (%s)", mode, (long long)completion, origin);
 }
 
+/** How a command embeds a standard, as its options say. */
+struct embed_choice {
+	struct standard_vector_index_embedder_opts opts; /**< Model, revision, host, consent. */
+	bool offload;                                     /**< --offload: on the GPU host. */
+	bool local;                                       /**< --local: on this machine. */
+};
+
+/**
+ * @brief Reads one embedding option of a command.
+ *
+ * --offload embeds on the GPU host, the one the corpora use unless a host
+ * follows; for a licensed standard it is also the consent to send its text
+ * there (--allow-offload says the same). --local embeds on this machine.
+ *
+ * @param options  The command's options.
+ * @param index    The option to read; moved past it and its value.
+ * @param choice   Receives the choice.
+ * @return 1 when the option was an embedding one, 0 when it was not, -1
+ *         with a pending error when its value is missing.
+ * @exception StandardCommandError when a value is missing.
+ */
+
+static int embed_option(const Strv *options, size_t *index, struct embed_choice *choice)
+{
+	const char *option = options->items[*index];
+	const char *next = *index + 1 < options->len ? options->items[*index + 1] : NULL;
+
+	if (sp_streq(option, "--offload") || sp_streq(option, "--allow-offload")) {
+		choice->offload = true;
+		choice->opts.allow_offload = true;
+		(*index)++;
+
+		if (sp_streq(option, "--offload") && next && !sp_startswith(next, "--")) {
+			choice->opts.target = next;
+			(*index)++;
+		}
+
+		return 1;
+	}
+
+	if (sp_streq(option, "--local")) {
+		choice->local = true;
+		(*index)++;
+
+		return 1;
+	}
+
+	if (sp_streq(option, "--embed-model") || sp_streq(option, "--embed-revision")) {
+		if (!next)
+			return SP_RAISE_INT(&StandardCommandError, "%s needs a value", option);
+
+		if (sp_streq(option, "--embed-model"))
+			choice->opts.model_id = next;
+		else
+			choice->opts.model_revision = next;
+
+		*index += 2;
+
+		return 1;
+	}
+
+	return 0;
+}
+
 /**
  * @brief Builds the vector index; its absence degrades retrieval, never fails a rebuild.
  *
@@ -1001,8 +1180,8 @@ char *standard_commands_retrieval_summary(StandardStore *store,
  * @param op             The operator.
  * @param standard_id    Standard identifier.
  * @param revision       Revision label.
- * @param allow_offload  The operator allows a licensed corpus to leave the machine.
- * @param error          Receives why no index was built; NULL when none is configured.
+ * @param choice         How the command's options say to embed.
+ * @param error          Receives why no index was built.
  * @return The manifest; NULL when not built (see `error`), and NULL with a
  *         pending error on failure.
  */
@@ -1010,9 +1189,10 @@ char *standard_commands_retrieval_summary(StandardStore *store,
 static StandardVectorIndexManifest *build_vector_index(StandardOperator *op,
 								  const char *standard_id,
 								  const char *revision,
-								  bool allow_offload,
+								  const struct embed_choice *choice,
 								  const char **error)
 {
+	struct standard_vector_index_embedder_opts opts = choice->opts;
 	StandardIngestionManifest *source;
 	StandardEmbedder *embedder;
 	StandardVectorIndexManifest *manifest;
@@ -1026,7 +1206,27 @@ static StandardVectorIndexManifest *build_vector_index(StandardOperator *op,
 
 	origin = source->source_origin;
 	standard_progress_report(op->progress, op->progress_ctx, "preparing embedder", NULL, NULL);
-	embedder = standard_vector_index_configured_embedder(origin, allow_offload);
+
+	/* --offload with no host names the one the corpora embed on. */
+
+	if (choice->offload && sp_empty(opts.target)) {
+		opts.target = sp_strip(sp_env_get("SPEAR_STANDARD_EMBED_REMOTE", ""));
+
+		if (sp_empty(opts.target))
+			opts.target = embedding_remote_target();
+
+		if (sp_empty(opts.target)) {
+			*error = "not built: --offload found no GPU host (name one after it, or "
+				 "configure the corpora's in client/active-embed-remote.conf)";
+
+			return NULL;
+		}
+	}
+
+	if (choice->local)
+		opts.target = "";
+
+	embedder = standard_vector_index_embedder(origin, &opts);
 
 	if (!embedder) {
 		if (!sp_err())
@@ -1040,11 +1240,10 @@ static StandardVectorIndexManifest *build_vector_index(StandardOperator *op,
 	 * the GPU host does in seconds: skipped unless a device was named.
 	 */
 
-	if (!embedder->target &&
+	if (sp_empty(embedder->target) && !choice->local &&
 	    sp_streq(sp_env_get("SPEAR_STANDARD_EMBED_DEVICE", "cpu"), "cpu")) {
-		*error = "not built: this would embed the corpus on the local CPU (set "
-			 "SPEAR_STANDARD_EMBED_DEVICE, or for a licensed standard pass "
-			 "--allow-offload)";
+		*error = "not built: this would embed the corpus on this machine; pass "
+			 "--offload to embed it on the GPU host, or --local to embed it here";
 
 		return NULL;
 	}
@@ -1132,11 +1331,23 @@ Strv *standard_commands_complete_standard(const Strv *words,
 		for (const struct standard_commands_action *a = standard_actions; a->name; a++)
 			values->push(a->name);
 
+		values->push("help");
+
 		return starting(values, text);
 	}
 
 	action = words->items[0];
 	args = Strv::slice(words, 1, SP_END);
+
+	if (sp_streq(action, "help")) {
+		if (args->len)
+			return Strv::create();
+
+		for (const struct standard_commands_action *a = standard_actions; a->name; a++)
+			values->push(a->name);
+
+		return starting(values, text);
+	}
 	last = args->len ? args->items[args->len - 1] : NULL;
 	stored = store->list_standards();
 
@@ -1159,7 +1370,8 @@ Strv *standard_commands_complete_standard(const Strv *words,
 			return Strv::create();
 
 		return starting(Strv::of("--id", "--revision", "--origin", "--retain-pdf",
-					   "--allow-offload", "--candidate", "--layout", NULL),
+					   "--offload", "--local", "--embed-model", "--embed-revision",
+					   "--candidate", "--layout", NULL),
 				text);
 	}
 
@@ -1214,7 +1426,8 @@ Strv *standard_commands_complete_standard(const Strv *words,
 	}
 
 	if (sp_streq(action, "rebuild"))
-		return starting(Strv::of("--allow-offload", NULL), text);
+		return starting(Strv::of("--offload", "--local", "--embed-model", "--embed-revision",
+					 NULL), text);
 
 	return Strv::create();
 }
@@ -1715,27 +1928,15 @@ static char *action_status(StandardOperator *op)
 				       vector->embedding_model_id,
 				       vector->embedding_model_revision);
 	} else if (sp_err_is(&FileNotFoundError)) {
-		/* Mirrors the embedder configuration without building one. */
-
-		const char *remote = sp_strip(sp_env_get("SPEAR_STANDARD_EMBED_REMOTE", ""));
-		bool local_cpu = sp_streq(sp_env_get("SPEAR_STANDARD_EMBED_DEVICE", "cpu"), "cpu");
-
 		sp_err_clear();
 
-		if (sp_empty(sp_env_get("SPEAR_STANDARD_EMBED_MODEL", NULL)))
-			vector_status = "Vector: NOT CONFIGURED (no embedding model, lexical "
-					"retrieval)";
-		else if (!local_cpu ||
-			 (*remote && !sp_streq(manifest->source_origin,
-					       STANDARD_VECTOR_INDEX_LICENSED_ORIGIN)))
-			vector_status = "Vector: NOT BUILT (run /standard rebuild)";
-		else if (*remote)
-			vector_status = sp_fmt("Vector: NOT BUILT (licensed, kept off the local "
-					       "CPU; /standard rebuild --allow-offload would "
-					       "send its text to %s)", remote);
+		if (sp_streq(manifest->source_origin, STANDARD_VECTOR_INDEX_LICENSED_ORIGIN))
+			vector_status = "Vector: NOT BUILT (lexical retrieval; /standard rebuild "
+					"--offload embeds it on the GPU host, which receives the "
+					"text of this licensed standard, or --local here)";
 		else
-			vector_status = "Vector: NOT BUILT (no remote embedder, and the local CPU "
-					"is not used for a corpus)";
+			vector_status = "Vector: NOT BUILT (lexical retrieval; /standard rebuild "
+					"--offload embeds it on the GPU host, --local here)";
 	} else if (sp_err_is(&Exception)) {
 		vector_status = sp_fmt("Vector: UNAVAILABLE (%s)", sp_err_type()->name);
 		sp_err_clear();
@@ -1839,18 +2040,28 @@ static char *action_status(StandardOperator *op)
 
 static char *action_rebuild(StandardOperator *op, const Strv *args)
 {
-	const char *usage = "usage: /standard rebuild [<id> <revision>] [--allow-offload]";
+	const char *usage = "usage: /standard rebuild [<id> <revision>] " EMBED_OPTIONS_USAGE;
 	Strv *rest = Strv::create();
 	const char *standard_id, *revision, *vector_error;
 	StandardIndexManifest *index;
 	StandardCrossReferenceIndexManifest *crossrefs;
 	StandardVectorIndexManifest *vector;
 	StandardBinding *active;
-	bool allow_offload = args->contains("--allow-offload");
+	struct embed_choice choice = {};
+	size_t i = 0;
 
-	for (size_t i = 0; i < args->len; i++) {
-		if (!sp_streq(args->items[i], "--allow-offload"))
-			rest->push(args->items[i]);
+	while (i < args->len) {
+		int taken = embed_option(args, &i, &choice);
+
+		if (taken < 0)
+			return NULL;
+
+		if (!taken) {
+			if (sp_startswith(args->items[i], "--"))
+				return static_cast<char*>(sp_raise(&StandardCommandError, "%s", usage));
+
+			rest->push(args->items[i++]);
+		}
 	}
 
 	if (rest->len != 0 && rest->len != 2)
@@ -1891,7 +2102,7 @@ static char *action_rebuild(StandardOperator *op, const Strv *args)
 
 	/* The vector index degrades retrieval when absent; it never fails a rebuild. */
 
-	vector = build_vector_index(op, standard_id, revision, allow_offload, &vector_error);
+	vector = build_vector_index(op, standard_id, revision, &choice, &vector_error);
 
 	if (!vector && sp_err())
 		return NULL;
@@ -2026,7 +2237,9 @@ static char *action_ingest(StandardOperator *op, const Strv *args)
 {
 	const char *pdf, *standard_id = NULL, *revision = NULL, *origin = NULL;
 	const char *reclassified = NULL, *vector_error;
-	bool retain = false, candidate = false, layout = false, allow_offload = false;
+	bool retain = false, candidate = false, layout = false;
+	struct embed_choice choice = {};
+	int taken;
 	StandardIngestionManifest *manifest;
 	StandardIndexManifest *lexical;
 	StandardCrossReferenceIndexManifest *crossrefs;
@@ -2037,7 +2250,8 @@ static char *action_ingest(StandardOperator *op, const Strv *args)
 	if (!args->len)
 		return static_cast<char*>(sp_raise(&StandardCommandError,
 				"usage: /standard ingest <pdf> --id <id> --revision <revision> "
-				"[--retain-pdf] [--origin LICENSED_STANDARD|PUBLIC]"));
+				"[--retain-pdf] [--origin LICENSED_STANDARD|PUBLIC] "
+				EMBED_OPTIONS_USAGE));
 
 	pdf = args->items[0];
 	options = Strv::slice(args, 1, SP_END);
@@ -2045,11 +2259,15 @@ static char *action_ingest(StandardOperator *op, const Strv *args)
 	while (index < options->len) {
 		const char *option = options->items[index];
 
-		if (sp_streq(option, "--retain-pdf")) {
+		taken = embed_option(options, &index, &choice);
+
+		if (taken < 0)
+			return NULL;
+
+		if (taken) {
+			continue;
+		} else if (sp_streq(option, "--retain-pdf")) {
 			retain = true;
-			index++;
-		} else if (sp_streq(option, "--allow-offload")) {
-			allow_offload = true;
 			index++;
 		} else if (sp_streq(option, "--candidate")) {
 			candidate = true;
@@ -2139,7 +2357,7 @@ static char *action_ingest(StandardOperator *op, const Strv *args)
 	if (!crossrefs)
 		return NULL;
 
-	vector = build_vector_index(op, standard_id, revision, allow_offload, &vector_error);
+	vector = build_vector_index(op, standard_id, revision, &choice, &vector_error);
 
 	if (!vector && sp_err())
 		return NULL;
@@ -2746,10 +2964,16 @@ char *standard_commands_handle_standard_command(const char *command,
 		return static_cast<char*>(sp_raise(&StandardCommandError, "not a /standard command"));
 
 	if (parts->len < 2)
-		return static_cast<char*>(sp_raise(&StandardCommandError, "%s", standard_commands_standard_usage()));
+		return standard_commands_standard_help(NULL);
 
 	action = parts->items[1];
 	args = Strv::slice(parts, 2, SP_END);
+
+	if (sp_streq(action, "help"))
+		return standard_commands_standard_help(args->len ? args->items[0] : NULL);
+
+	if (args->contains("--help") || args->contains("-h"))
+		return standard_commands_standard_help(action);
 
 	if (sp_streq(action, "list")) {
 		if (args->len)

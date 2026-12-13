@@ -103,6 +103,7 @@
 # published for no benefit, and stale the moment a corpus is added.
 /docker/projects.docker.json
 /build*/
+/build.log
 /.cache/
 
 # The built programs.

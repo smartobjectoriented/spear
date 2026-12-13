@@ -6,6 +6,7 @@
  */
 
 #include <client/retrieval/embedding.h>
+#include <common/sp_embed_protocol.h>
 
 #include <dirent.h>
 #include <math.h>
@@ -937,7 +938,7 @@ static char *worker_diagnosis(const struct sp_proc_result *res)
  * @param texts      Texts to embed.
  * @param semantics  Dict as embedding_document_semantics() gives it.
  * @return The JSON object as bytes: the semantics, then
- *         EMBEDDING_PROTOCOL_KEY and "texts".
+ *         EMBED_PROTOCOL_VERSION_KEY and "texts".
  */
 
 struct sp_bytes embedding_protocol_request(const Strv *texts, const sp_val *semantics)
@@ -949,7 +950,7 @@ struct sp_bytes embedding_protocol_request(const Strv *texts, const sp_val *sema
 	if (!spv_is_dict(request))
 		request = spv_dict();
 
-	spv_set(request, EMBEDDING_PROTOCOL_KEY, spv_int(EMBEDDING_EMBED_PROTOCOL_VERSION));
+	spv_set(request, EMBED_PROTOCOL_VERSION_KEY, spv_int(EMBED_PROTOCOL_VERSION));
 	spv_set(request, "texts", spv_from_strv(texts));
 	text = sp_json_dumps(request);
 	out.data = (const uint8_t *)text;
@@ -996,7 +997,7 @@ VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_l
 	char *head;
 	sp_val *header, *version, *count, *dim;
 	const uint8_t *body;
-	size_t body_len, i, n;
+	size_t body_len, n;
 	VectorStoreVectors *out;
 	float *data;
 
@@ -1014,15 +1015,15 @@ VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_l
 		return static_cast<VectorStoreVectors*>(not_a_worker(target));
 	}
 
-	if (!spv_is_dict(header) || !spv_has(header, EMBEDDING_PROTOCOL_KEY))
+	if (!spv_is_dict(header) || !spv_has(header, EMBED_PROTOCOL_VERSION_KEY))
 		return static_cast<VectorStoreVectors*>(not_a_worker(target));
 
-	version = spv_get(header, EMBEDDING_PROTOCOL_KEY);
-	if (!spv_eq(version, spv_int(EMBEDDING_EMBED_PROTOCOL_VERSION)))
+	version = spv_get(header, EMBED_PROTOCOL_VERSION_KEY);
+	if (!spv_eq(version, spv_int(EMBED_PROTOCOL_VERSION)))
 		return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError,
 				"protocol version mismatch with the worker on %s: it speaks version %s "
 				"and this client speaks version %d. Deploy them together.",
-				target, spv_repr(version), EMBEDDING_EMBED_PROTOCOL_VERSION));
+				target, spv_repr(version), EMBED_PROTOCOL_VERSION));
 
 	if (!spv_eq(spv_get(header, "status"), spv_str("ok")) || !spv_is_str(spv_get(header, "status")))
 		return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError, "remote embedding on %s failed (%s): %s", target,
@@ -1051,13 +1052,7 @@ VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_l
 				target, spv_to_str(count), spv_to_str(dim), body_len, (long long)expected));
 
 	n = (size_t)(expected * dim->u.i);
-	data = static_cast<float*>(sp_alloc_atomic(n * sizeof(float) + 1));
-	for (i = 0; i < n; i++) {
-		uint32_t bits = (uint32_t)body[4 * i] | (uint32_t)body[4 * i + 1] << 8 |
-				(uint32_t)body[4 * i + 2] << 16 | (uint32_t)body[4 * i + 3] << 24;
-
-		memcpy(&data[i], &bits, sizeof(float));
-	}
+	data = EmbedProtocol::unpack_floats(body, n);
 
 	out = SP_NEW(VectorStoreVectors);
 	out->data = data;

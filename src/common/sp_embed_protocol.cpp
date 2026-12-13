@@ -4,7 +4,7 @@
  * responses. The format and the reasons behind it are in embed/protocol.h.
  */
 
-#include <server/embed/protocol.h>
+#include <common/sp_embed_protocol.h>
 
 SP_EXC_DEFINE(ProtocolError, Exception);
 SP_EXC_DEFINE(EncodingError, Exception);
@@ -13,17 +13,17 @@ SP_EXC_DEFINE(EncodingError, Exception);
  * @brief Gives the `kind` a failure of this type is reported under.
  *
  * @param type  ProtocolError or EncodingError.
- * @return PROTOCOL_KIND_PROTOCOL or PROTOCOL_KIND_ENCODING; NULL for any
+ * @return EMBED_PROTOCOL_KIND_PROTOCOL or EMBED_PROTOCOL_KIND_ENCODING; NULL for any
  *         other type.
  */
 
-const char *protocol_error_kind(const struct sp_exc_type *type)
+const char *EmbedProtocol::error_kind(const struct sp_exc_type *type)
 {
 	if (type == &ProtocolError)
-		return PROTOCOL_KIND_PROTOCOL;
+		return EMBED_PROTOCOL_KIND_PROTOCOL;
 
 	if (type == &EncodingError)
-		return PROTOCOL_KIND_ENCODING;
+		return EMBED_PROTOCOL_KIND_ENCODING;
 
 	return NULL;
 }
@@ -32,17 +32,17 @@ const char *protocol_error_kind(const struct sp_exc_type *type)
  * @brief Gives the exit status of a failure of this type.
  *
  * @param type  ProtocolError or EncodingError.
- * @return PROTOCOL_EXIT_PROTOCOL or PROTOCOL_EXIT_ENCODING; -1 for any
+ * @return EMBED_PROTOCOL_EXIT_PROTOCOL or EMBED_PROTOCOL_EXIT_ENCODING; -1 for any
  *         other type.
  */
 
-int protocol_error_exit_status(const struct sp_exc_type *type)
+int EmbedProtocol::error_exit_status(const struct sp_exc_type *type)
 {
 	if (type == &ProtocolError)
-		return PROTOCOL_EXIT_PROTOCOL;
+		return EMBED_PROTOCOL_EXIT_PROTOCOL;
 
 	if (type == &EncodingError)
-		return PROTOCOL_EXIT_ENCODING;
+		return EMBED_PROTOCOL_EXIT_ENCODING;
 
 	return -1;
 }
@@ -113,16 +113,16 @@ static sp_val *require(const sp_val *request, const char *field, enum spv_kind k
  * @brief Builds a request.
  *
  * @param fields  The fields of the request.
- * @return The JSON object as bytes, with PROTOCOL_VERSION_KEY first.
+ * @return The JSON object as bytes, with EMBED_PROTOCOL_VERSION_KEY first.
  */
 
-struct sp_bytes protocol_encode_request(const struct protocol_request_fields *fields)
+struct sp_bytes EmbedProtocol::encode_request(const struct embed_request_fields *fields)
 {
 	sp_val *request = spv_dict();
 	struct sp_bytes out;
 	char *text;
 
-	spv_set(request, PROTOCOL_VERSION_KEY, spv_int(PROTOCOL_PROTOCOL_VERSION));
+	spv_set(request, EMBED_PROTOCOL_VERSION_KEY, spv_int(EMBED_PROTOCOL_VERSION));
 	spv_set(request, "model", spv_str(fields->model));
 	spv_set(request, "texts", spv_from_strv(fields->texts));
 	spv_set(request, "prefix", spv_str(fields->prefix));
@@ -219,7 +219,7 @@ static char *utf8_error(const uint8_t *s, size_t n)
  *            the wrong type, or has no text.
  */
 
-sp_val *protocol_decode_request(const uint8_t *raw, size_t raw_len)
+sp_val *EmbedProtocol::decode_request(const uint8_t *raw, size_t raw_len)
 {
 	char *text, *bad = utf8_error(raw, raw_len);
 	sp_val *request, *version, *texts;
@@ -242,17 +242,17 @@ sp_val *protocol_decode_request(const uint8_t *raw, size_t raw_len)
 		return static_cast<sp_val*>(sp_raise(&ProtocolError, "request must be a JSON object, got %s",
 				type_name(request)));
 
-	if (!spv_has(request, PROTOCOL_VERSION_KEY))
+	if (!spv_has(request, EMBED_PROTOCOL_VERSION_KEY))
 		return static_cast<sp_val*>(sp_raise(&ProtocolError,
 				"request carries no %s; this worker speaks version %d",
-				PROTOCOL_VERSION_KEY, PROTOCOL_PROTOCOL_VERSION));
+				EMBED_PROTOCOL_VERSION_KEY, EMBED_PROTOCOL_VERSION));
 
-	version = spv_get(request, PROTOCOL_VERSION_KEY);
-	if (spv_is_str(version) || !spv_eq(version, spv_int(PROTOCOL_PROTOCOL_VERSION)))
+	version = spv_get(request, EMBED_PROTOCOL_VERSION_KEY);
+	if (spv_is_str(version) || !spv_eq(version, spv_int(EMBED_PROTOCOL_VERSION)))
 		return static_cast<sp_val*>(sp_raise(&ProtocolError,
 				"protocol version mismatch: the request is version %s and this worker "
 				"speaks version %d. Deploy the worker and the client together.",
-				spv_repr(version), PROTOCOL_PROTOCOL_VERSION));
+				spv_repr(version), EMBED_PROTOCOL_VERSION));
 
 	if (!require(request, "model", SPV_STR, true, "a non-empty string"))
 		return NULL;
@@ -313,30 +313,30 @@ static struct sp_bytes header_line(const sp_val *header)
  * @return The JSON header and its newline, as bytes.
  */
 
-struct sp_bytes protocol_encode_response_header(int64_t count, int64_t dim)
+struct sp_bytes EmbedProtocol::encode_response_header(int64_t count, int64_t dim)
 {
-	return header_line(spv_dict_of(PROTOCOL_VERSION_KEY, spv_int(PROTOCOL_PROTOCOL_VERSION),
+	return header_line(spv_dict_of(EMBED_PROTOCOL_VERSION_KEY, spv_int(EMBED_PROTOCOL_VERSION),
 				       "status", spv_str("ok"),
 				       "count", spv_int(count),
 				       "dim", spv_int(dim),
-				       "dtype", spv_str(PROTOCOL_DTYPE),
-				       "byte_count", spv_int(count * dim * PROTOCOL_ITEM_SIZE), NULL));
+				       "dtype", spv_str(EMBED_PROTOCOL_DTYPE),
+				       "byte_count", spv_int(count * dim * EMBED_PROTOCOL_ITEM_SIZE), NULL));
 }
 
 /**
  * @brief Builds a failure, which is the whole response: there is no body.
  *
  * @param message  What went wrong.
- * @param kind     PROTOCOL_KIND_PROTOCOL or PROTOCOL_KIND_ENCODING; NULL for
+ * @param kind     EMBED_PROTOCOL_KIND_PROTOCOL or EMBED_PROTOCOL_KIND_ENCODING; NULL for
  *                 the former.
  * @return The JSON header and its newline, as bytes.
  */
 
-struct sp_bytes protocol_encode_error(const char *message, const char *kind)
+struct sp_bytes EmbedProtocol::encode_error(const char *message, const char *kind)
 {
-	return header_line(spv_dict_of(PROTOCOL_VERSION_KEY, spv_int(PROTOCOL_PROTOCOL_VERSION),
+	return header_line(spv_dict_of(EMBED_PROTOCOL_VERSION_KEY, spv_int(EMBED_PROTOCOL_VERSION),
 				       "status", spv_str("error"),
-				       "kind", spv_str(kind ? kind : PROTOCOL_KIND_PROTOCOL),
+				       "kind", spv_str(kind ? kind : EMBED_PROTOCOL_KIND_PROTOCOL),
 				       "error", spv_str(message ? message : "None"), NULL));
 }
 
@@ -357,7 +357,7 @@ struct sp_bytes protocol_encode_error(const char *message, const char *kind)
  *            the body has not the length the header states.
  */
 
-int protocol_decode_response(const uint8_t *raw, size_t raw_len, sp_val **header,
+int EmbedProtocol::decode_response(const uint8_t *raw, size_t raw_len, sp_val **header,
 			     struct sp_bytes *body)
 {
 	const uint8_t *nl = static_cast<const uint8_t*>(memchr(raw, '\n', raw_len));
@@ -378,16 +378,16 @@ int protocol_decode_response(const uint8_t *raw, size_t raw_len, sp_val **header
 		return SP_RAISE_INT(&ProtocolError, "response header is not JSON");
 	}
 
-	if (!spv_is_dict(h) || !spv_has(h, PROTOCOL_VERSION_KEY))
+	if (!spv_is_dict(h) || !spv_has(h, EMBED_PROTOCOL_VERSION_KEY))
 		return SP_RAISE_INT(&ProtocolError, "response header carries no %s",
-				    PROTOCOL_VERSION_KEY);
+				    EMBED_PROTOCOL_VERSION_KEY);
 
-	version = spv_get(h, PROTOCOL_VERSION_KEY);
-	if (spv_is_str(version) || !spv_eq(version, spv_int(PROTOCOL_PROTOCOL_VERSION)))
+	version = spv_get(h, EMBED_PROTOCOL_VERSION_KEY);
+	if (spv_is_str(version) || !spv_eq(version, spv_int(EMBED_PROTOCOL_VERSION)))
 		return SP_RAISE_INT(&ProtocolError,
 				    "protocol version mismatch: the response is version %s and this "
 				    "reader speaks version %d",
-				    spv_repr(version), PROTOCOL_PROTOCOL_VERSION);
+				    spv_repr(version), EMBED_PROTOCOL_VERSION);
 
 	status = spv_get(h, "status");
 	if (spv_is_str(status) && !strcmp(status->u.s, "error")) {
@@ -425,11 +425,11 @@ int protocol_decode_response(const uint8_t *raw, size_t raw_len, sp_val **header
  * @exception ValueError when the body has not count * dim elements.
  */
 
-float *protocol_unpack_vectors(const sp_val *header, struct sp_bytes body, size_t *count,
+float *EmbedProtocol::unpack_vectors(const sp_val *header, struct sp_bytes body, size_t *count,
 			       size_t *dim)
 {
 	int64_t c, d;
-	size_t i, n;
+	size_t n;
 	float *out;
 
 	if (!spv_has(header, "count"))
@@ -440,22 +440,39 @@ float *protocol_unpack_vectors(const sp_val *header, struct sp_bytes body, size_
 
 	c = spv_as_int(spv_get(header, "count"), -1);
 	d = spv_as_int(spv_get(header, "dim"), -1);
-	if (c < 0 || d < 0 || (size_t)(c * d) * PROTOCOL_ITEM_SIZE != body.len)
+	if (c < 0 || d < 0 || (size_t)(c * d) * EMBED_PROTOCOL_ITEM_SIZE != body.len)
 		return static_cast<float*>(sp_raise(&ValueError, "unpack requires a buffer of %lld bytes",
-				(long long)(c * d * PROTOCOL_ITEM_SIZE)));
+				(long long)(c * d * EMBED_PROTOCOL_ITEM_SIZE)));
 
 	n = (size_t)(c * d);
-	out = static_cast<float*>(sp_alloc_atomic(n * sizeof(float) + 1));
+	out = EmbedProtocol::unpack_floats(body.data, n);
+
+	*count = (size_t)c;
+	*dim = (size_t)d;
+
+	return out;
+}
+
+/**
+ * @brief Reads n little-endian float32 values.
+ *
+ * @param data  At least 4 * n bytes.
+ * @param n     Number of values.
+ * @return The values, in collected memory.
+ */
+
+float *EmbedProtocol::unpack_floats(const uint8_t *data, size_t n)
+{
+	float *out = static_cast<float*>(sp_alloc_atomic(n * sizeof(float) + 1));
+	size_t i;
+
 	for (i = 0; i < n; i++) {
-		const uint8_t *p = body.data + 4 * i;
+		const uint8_t *p = data + 4 * i;
 		uint32_t bits = (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 |
 				(uint32_t)p[3] << 24;
 
 		memcpy(&out[i], &bits, sizeof(float));
 	}
-
-	*count = (size_t)c;
-	*dim = (size_t)d;
 
 	return out;
 }

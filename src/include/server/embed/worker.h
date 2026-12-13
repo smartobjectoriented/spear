@@ -125,7 +125,7 @@ sp_val *worker_apply_sequence_cap(struct worker_encoder *encoder, const sp_val *
  * cut, the texts are sent "batch_size" at a time and the vectors are scaled
  * to unit length when "normalize" is true.
  *
- * @param request  A request as protocol_decode_request() validated it.
+ * @param request  A request as EmbedProtocol::decode_request() validated it.
  * @param device   Device to encode on; NULL to select it.
  * @param count    Receives the number of vectors.
  * @param dim      Receives the components per vector.
@@ -149,7 +149,7 @@ float *worker_encode(const sp_val *request, const char *device, size_t *count, s
  * @param out     Stream the response is written to.
  * @param err     Stream for diagnostics; nothing of the protocol goes there.
  * @param device  Device to encode on; NULL to select it.
- * @return PROTOCOL_EXIT_OK, PROTOCOL_EXIT_PROTOCOL or PROTOCOL_EXIT_ENCODING.
+ * @return EMBED_PROTOCOL_EXIT_OK, EMBED_PROTOCOL_EXIT_PROTOCOL or EMBED_PROTOCOL_EXIT_ENCODING.
  */
 
 int worker_run(FILE *in, FILE *out, FILE *err, const char *device);

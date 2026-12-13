@@ -16,7 +16,7 @@
  * Vectors of the other models are computed by an OpenAI-compatible
  * /v1/embeddings endpoint (llama-server --embedding) named by SPEAR_EMBED_URL,
  * or, for indexing only, by a worker on another host reached over ssh with
- * the wire format of src/include/server/embed/protocol.h. A configured remote host is
+ * the wire format of src/include/common/sp_embed_protocol.h. A configured remote host is
  * the embedder, never a preference to fall back from.
  */
 
@@ -24,6 +24,7 @@
 #define RETRIEVAL_EMBEDDING_H
 
 #include <common/sp.h>
+#include <common/sp_embed_protocol.h>
 
 #include <client/retrieval/vector_store.h>
 
@@ -65,14 +66,6 @@ SP_EXC_DECLARE(EmbeddingEndpointError);
 /** @brief Texts sent to the model per batch when the caller names no size. */
 
 #define EMBEDDING_BATCH_SIZE 16
-
-/** @brief Version of the wire format spoken with the remote worker. */
-
-#define EMBEDDING_EMBED_PROTOCOL_VERSION 1
-
-/** @brief Key carrying the version in a request and in a response header. */
-
-#define EMBEDDING_PROTOCOL_KEY "spear_embed_protocol"
 
 /** @brief Suffix of the collection an index is built in before it replaces the live one. */
 
@@ -321,7 +314,7 @@ sp_val *embedding_document_semantics(const char *model, int64_t batch_size);
  * @param texts      Texts to embed.
  * @param semantics  Dict as embedding_document_semantics() gives it.
  * @return The JSON object as bytes: the semantics, then
- *         EMBEDDING_PROTOCOL_KEY and "texts".
+ *         EMBED_PROTOCOL_VERSION_KEY and "texts".
  */
 
 struct sp_bytes embedding_protocol_request(const Strv *texts, const sp_val *semantics);

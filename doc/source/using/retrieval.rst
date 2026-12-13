@@ -218,7 +218,7 @@ The client sends the semantics; the worker executes
 ---------------------------------------------------
 
 The client and the worker speak a versioned protocol, defined in
-``src/include/server/embed/protocol.h``.  Every field that decides what a vector *means*
+``src/include/common/sp_embed_protocol.h``.  Every field that decides what a vector *means*
 travels in the request:
 
 .. list-table::

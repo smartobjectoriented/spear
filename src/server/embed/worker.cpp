@@ -12,7 +12,7 @@
 
 #include <common/sp_fs.h>
 #include <common/sp_http.h>
-#include <server/embed/protocol.h>
+#include <common/sp_embed_protocol.h>
 
 /* Endpoint requests wait this long, enough for a server loading its model. */
 
@@ -376,7 +376,7 @@ static int embed_batch(const struct worker_encoder *enc, sp_val *input, float **
  * cut, the texts are sent "batch_size" at a time and the vectors are scaled
  * to unit length when "normalize" is true.
  *
- * @param request  A request as protocol_decode_request() validated it.
+ * @param request  A request as EmbedProtocol::decode_request() validated it.
  * @param device   Device to encode on; NULL to select it.
  * @param count    Receives the number of vectors.
  * @param dim      Receives the components per vector.
@@ -468,7 +468,7 @@ static void put(FILE *out, struct sp_bytes data)
  * @param out     Stream the response is written to.
  * @param err     Stream for diagnostics; nothing of the protocol goes there.
  * @param device  Device to encode on; NULL to select it.
- * @return PROTOCOL_EXIT_OK, PROTOCOL_EXIT_PROTOCOL or PROTOCOL_EXIT_ENCODING.
+ * @return EMBED_PROTOCOL_EXIT_OK, EMBED_PROTOCOL_EXIT_PROTOCOL or EMBED_PROTOCOL_EXIT_ENCODING.
  */
 
 int worker_run(FILE *in, FILE *out, FILE *err, const char *device)
@@ -482,13 +482,13 @@ int worker_run(FILE *in, FILE *out, FILE *err, const char *device)
 	while ((got = fread(chunk, 1, sizeof(chunk), in)) > 0)
 		raw->addn(chunk, got);
 
-	request = protocol_decode_request((const uint8_t *)raw->data, raw->len);
+	request = EmbedProtocol::decode_request((const uint8_t *)raw->data, raw->len);
 	if (!request) {
-		put(out, protocol_encode_error(sp_err_msg(), PROTOCOL_KIND_PROTOCOL));
+		put(out, EmbedProtocol::encode_error(sp_err_msg(), EMBED_PROTOCOL_KIND_PROTOCOL));
 		fflush(out);
 		sp_err_clear();
 
-		return PROTOCOL_EXIT_PROTOCOL;
+		return EMBED_PROTOCOL_EXIT_PROTOCOL;
 	}
 
 	vectors = worker_encode(request, device, &count, &dim);
@@ -497,14 +497,14 @@ int worker_run(FILE *in, FILE *out, FILE *err, const char *device)
 					  ? sp_err_msg()
 					  : sp_fmt("%s: %s", sp_err_type()->name, sp_err_msg());
 
-		put(out, protocol_encode_error(msg, PROTOCOL_KIND_ENCODING));
+		put(out, EmbedProtocol::encode_error(msg, EMBED_PROTOCOL_KIND_ENCODING));
 		fflush(out);
 		sp_err_clear();
 
-		return PROTOCOL_EXIT_ENCODING;
+		return EMBED_PROTOCOL_EXIT_ENCODING;
 	}
 
-	put(out, protocol_encode_response_header((int64_t)count, (int64_t)dim));
+	put(out, EmbedProtocol::encode_response_header((int64_t)count, (int64_t)dim));
 	for (i = 0; i < count * dim; i++) {
 		uint32_t bits;
 		uint8_t le[4];
@@ -519,7 +519,7 @@ int worker_run(FILE *in, FILE *out, FILE *err, const char *device)
 
 	fflush(out);
 
-	return PROTOCOL_EXIT_OK;
+	return EMBED_PROTOCOL_EXIT_OK;
 }
 
 /**

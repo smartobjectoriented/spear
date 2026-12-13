@@ -10,7 +10,7 @@
 #include <common/sp_fs.h>
 #include <common/sp_httpd.h>
 #include <common/sp_test.h>
-#include <server/embed/protocol.h>
+#include <common/sp_embed_protocol.h>
 #include <server/embed/worker.h>
 
 /**
@@ -58,7 +58,7 @@ static void fake_server(void *ctx, HttpdReq *req, HttpdResp *resp)
 
 static void expect_refused(const char *raw, const char *want)
 {
-	SP_EXPECT(protocol_decode_request((const uint8_t *)raw, strlen(raw)) == NULL);
+	SP_EXPECT(EmbedProtocol::decode_request((const uint8_t *)raw, strlen(raw)) == NULL);
 	SP_EXPECT(sp_err_is(&ProtocolError));
 	SP_EXPECT_STR(sp_err_msg(), want);
 	sp_err_clear();
@@ -97,7 +97,7 @@ static void test_requests(void)
 		       "request is missing 'max_seq_length'");
 	expect_refused("\xff", "request is not JSON: 'utf-8' codec can't decode byte 0xff in "
 			       "position 0: invalid start byte");
-	SP_EXPECT(protocol_decode_request((const uint8_t *)sp_cat(good, "\"max_seq_length\":null}",
+	SP_EXPECT(EmbedProtocol::decode_request((const uint8_t *)sp_cat(good, "\"max_seq_length\":null}",
 								  NULL),
 					  strlen(good) + 22) != NULL);
 }
@@ -108,34 +108,34 @@ static void test_requests(void)
 
 static void test_responses(void)
 {
-	struct protocol_request_fields f = { "m", Strv::of("a", NULL), "p", NULL, true, 2, false };
+	struct embed_request_fields f = { "m", Strv::of("a", NULL), "p", NULL, true, 2, false };
 	sp_val *header;
 	struct sp_bytes body;
 	const char *raw;
 
-	SP_EXPECT_STR((const char *)protocol_encode_response_header(2, 3).data,
+	SP_EXPECT_STR((const char *)EmbedProtocol::encode_response_header(2, 3).data,
 		      "{\"spear_embed_protocol\": 1, \"status\": \"ok\", \"count\": 2, \"dim\": 3, "
 		      "\"dtype\": \"float32\", \"byte_count\": 24}\n");
-	SP_EXPECT_STR((const char *)protocol_encode_error("x\xc3\xa9", "encoding").data,
+	SP_EXPECT_STR((const char *)EmbedProtocol::encode_error("x\xc3\xa9", "encoding").data,
 		      "{\"spear_embed_protocol\": 1, \"status\": \"error\", \"kind\": \"encoding\", "
 		      "\"error\": \"x\\u00e9\"}\n");
-	SP_EXPECT_STR((const char *)protocol_encode_request(&f).data,
+	SP_EXPECT_STR((const char *)EmbedProtocol::encode_request(&f).data,
 		      "{\"spear_embed_protocol\": 1, \"model\": \"m\", \"texts\": [\"a\"], \"prefix\": "
 		      "\"p\", \"max_seq_length\": null, \"normalize\": true, \"batch_size\": 2, "
 		      "\"trust_remote_code\": false}");
-	SP_EXPECT(protocol_decode_response((const uint8_t *)"x", 1, &header, &body) < 0);
+	SP_EXPECT(EmbedProtocol::decode_response((const uint8_t *)"x", 1, &header, &body) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "response has no header line");
 	sp_err_clear();
 	raw = "{\"spear_embed_protocol\":1,\"status\":\"weird\"}\n";
-	SP_EXPECT(protocol_decode_response((const uint8_t *)raw, strlen(raw), &header, &body) < 0);
+	SP_EXPECT(EmbedProtocol::decode_response((const uint8_t *)raw, strlen(raw), &header, &body) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "unknown response status 'weird'");
 	sp_err_clear();
 	raw = "{\"spear_embed_protocol\":1,\"status\":\"ok\",\"byte_count\":3}\nab";
-	SP_EXPECT(protocol_decode_response((const uint8_t *)raw, strlen(raw), &header, &body) < 0);
+	SP_EXPECT(EmbedProtocol::decode_response((const uint8_t *)raw, strlen(raw), &header, &body) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "response body is 2 bytes, header says 3");
 	sp_err_clear();
 	raw = "{\"spear_embed_protocol\":1}\n";
-	SP_EXPECT(protocol_decode_response((const uint8_t *)raw, strlen(raw), &header, &body) < 0);
+	SP_EXPECT(EmbedProtocol::decode_response((const uint8_t *)raw, strlen(raw), &header, &body) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "unknown response status None");
 	sp_err_clear();
 }
@@ -174,19 +174,19 @@ static void test_worker(void)
 	in = fopen(sp_path_join(dir, "in", NULL), "rb");
 	out = fopen(outp, "wb");
 	err = fopen(errp, "wb");
-	SP_EXPECT_INT(worker_run(in, out, err, "cpu"), PROTOCOL_EXIT_OK);
+	SP_EXPECT_INT(worker_run(in, out, err, "cpu"), EMBED_PROTOCOL_EXIT_OK);
 	fclose(in);
 	fclose(out);
 	fclose(err);
 	raw = sp_fs_read_bytes(outp);
-	SP_EXPECT(protocol_decode_response(raw->data, raw->len, &header, &body) == 0);
-	v = protocol_unpack_vectors(header, body, &count, &dim);
+	SP_EXPECT(EmbedProtocol::decode_response(raw->data, raw->len, &header, &body) == 0);
+	v = EmbedProtocol::unpack_vectors(header, body, &count, &dim);
 	SP_EXPECT(v && count == 2 && dim == 2 && v[0] == 4.0f && v[2] == 3.0f);
 
 	sp_fs_write_text(sp_path_join(dir, "in", NULL), sp_replace(req, "\"m\"", "\"other\""));
 	in = fopen(sp_path_join(dir, "in", NULL), "rb");
 	out = fopen(outp, "wb");
-	SP_EXPECT_INT(worker_run(in, out, stderr, "cpu"), PROTOCOL_EXIT_ENCODING);
+	SP_EXPECT_INT(worker_run(in, out, stderr, "cpu"), EMBED_PROTOCOL_EXIT_ENCODING);
 	fclose(in);
 	fclose(out);
 	raw = sp_fs_read_bytes(outp);
@@ -195,7 +195,7 @@ static void test_worker(void)
 	sp_fs_write_text(sp_path_join(dir, "in", NULL), "{}");
 	in = fopen(sp_path_join(dir, "in", NULL), "rb");
 	out = fopen(outp, "wb");
-	SP_EXPECT_INT(worker_run(in, out, stderr, "cpu"), PROTOCOL_EXIT_PROTOCOL);
+	SP_EXPECT_INT(worker_run(in, out, stderr, "cpu"), EMBED_PROTOCOL_EXIT_PROTOCOL);
 	fclose(in);
 	fclose(out);
 	Httpd::close(server);

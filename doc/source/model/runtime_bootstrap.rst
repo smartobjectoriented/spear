@@ -159,7 +159,7 @@ runs the real launcher, sends one short text through the real wire protocol,
 and checks that the answer has the dimension the profile says it must —
 1024, for ``BAAI/bge-m3``.  Nothing is reimplemented: the request is sent by
 ``spear-embed-probe`` (``src/client/deploy/embed_probe.cpp``), built from the same
-protocol code (``src/server/embed/protocol.cpp``) both ends already use.
+protocol code (``src/common/sp_embed_protocol.cpp``) both ends already use.
 
 It is opt-in because it loads the model, which on a cold cache is a
 download.  On the deployment this profile was measured against it returns in
